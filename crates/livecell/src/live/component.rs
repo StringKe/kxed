@@ -3,7 +3,7 @@ use super::{
     Viewer,
 };
 use crate::runtime::{ProcedureUsage, TopicMessage};
-use crate::{BlockSnapshot, HeadTag, RenderCtx, RenderSink, Script, Style};
+use crate::{BlockSnapshot, HeadTag, RenderCtx, RenderSsr, Script, Style};
 use serde_json::Value;
 use std::future::Future;
 
@@ -105,7 +105,8 @@ pub trait LiveComponent: Send + 'static {
         async { Err(LiveError::not_found("query is not supported")) }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>);
+    /// 返回本次同步渲染的内容。可直接返回 `view!`、带上下文的 Schema 或多个视图组成的元组。
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a;
 
     /// 可选：返回当前视图的 `BlockSnapshot`，启用服务端 `BlockArena` 双缓冲 Diff 与 `Effect::Patch` 增量下发。
     fn snapshot(&self, _ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {

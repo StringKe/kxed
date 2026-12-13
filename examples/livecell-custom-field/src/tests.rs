@@ -1,16 +1,38 @@
 //! 断言第三方字段经公开扩展点拿到的渲染结果，不读框架源码文本。
 
+use crate::page::Feedback;
 use crate::rating::Rating;
-use kxed::plugins::livecell::sdui::{ClosureCtx, Schema, SchemaComponent, Section};
+use kxed::plugins::livecell::sdui::{
+    ClosureCtx, Schema, SchemaComponent, SchemaComponentExt, Section,
+};
+use kxed::plugins::livecell::{LiveComponent, RenderCtx, RenderSsrExt, ViewAsset};
 
 fn render(component: impl SchemaComponent) -> String {
-    let mut buf = kxed::view::HtmlBuffer::new();
-    let mut assets = kxed::view::AssetCollector::new();
-    let mut sink = kxed::view::RenderSink::new(&mut buf, &mut assets);
     Schema::new()
         .component(component)
-        .render(&ClosureCtx::empty(), &mut sink);
-    buf.into_string()
+        .render_schema_to_string(&ClosureCtx::empty())
+}
+
+#[test]
+fn feedback_view_reuses_the_field_and_collects_its_styles() {
+    let page = Feedback::default();
+    let view = page.render(RenderCtx::new("feedback", 1));
+    let (html, assets) = view.render_with_assets();
+    assert_eq!(
+        html.matches(r#"class="kxed-input demo-rating-star""#)
+            .count(),
+        5
+    );
+    assert_eq!(
+        assets
+            .iter()
+            .filter(|asset| matches!(asset, ViewAsset::StyleSheet { href, .. } if href.ends_with("/rating.css")))
+            .count(),
+        1,
+    );
+    let (next_html, next_assets) = view.render_with_assets();
+    assert_eq!(next_html, html);
+    assert_eq!(next_assets.items(), assets.items());
 }
 
 #[test]

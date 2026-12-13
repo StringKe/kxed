@@ -15,7 +15,7 @@ use crate::fly::resource::{
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
     Button, Color, ComponentEvent, ComponentOperation, EventCtx, FormState, Language, Lazy, Link,
-    LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSink, Style,
+    LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSsr, Style,
     Text,
 };
 use serde_json::Value;
@@ -291,23 +291,17 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        if let Some(error) = &self.error {
-            let (l, loc) = (self.list.clone(), self.location());
-            let kind = HookResourcePageKind::Create;
-            hook_bridge::render_failure_outcome::<R>(&self.page, ctx, kind, error, l, loc, sink);
-            return;
-        }
-        let slug = hook_bridge::resource_slug::<R>();
-        let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::Create, None);
-        let page = self
-            .actions
-            .page(self.page.clone(), None, PageHeader::default());
-        page.render(
-            &ctx,
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
-                let body = Lazy(|inner: &mut crate::RenderSink<'_>| {
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        hook_bridge::page::<R>(
+            ctx,
+            HookResourcePageKind::Create,
+            self.error.as_ref(),
+            || (self.page.clone(), self.list.clone(), self.location()),
+            |ctx, sink| {
+                let page = self
+                    .actions
+                    .page(self.page.clone(), None, PageHeader::default());
+                let form = || {
                     let submit = Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary);
@@ -315,7 +309,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                         Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone())
                             .skeleton(crate::sdui::RouteSkeleton::List);
                     form::render(
-                        &ctx,
+                        ctx,
                         FormView {
                             schema: self.resource.create_form(),
                             key: None,
@@ -325,13 +319,15 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                             unsaved: self.form.is_dirty(),
                             submit_any_step: false,
                         },
-                        inner,
-                    );
+                    )
+                };
+                let body = Lazy::new(|s| {
+                    render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+                    hook_bridge::wrap_create_body(&self.resource, &ctx, form, s);
                 });
-                hook_bridge::wrap_create_body(&self.resource, &ctx, body, s);
-            }),
-            sink,
-        );
+                sink.render(page.render(ctx, body));
+            },
+        )
     }
 
     fn schema_state(&self) -> Value {

@@ -100,8 +100,8 @@ fn infolist_writes_each_surface_and_only_the_cell_surfaces_load_the_cell_sheet()
         render_with_assets(|sink| {
             let list = Infolist::make(json!({"name": "kxed"})).entry(TextEntry::make("name"));
             match surface {
-                Some(surface) => list.surface(surface).render(sink),
-                None => list.render(sink),
+                Some(surface) => sink.render(list.surface(surface)),
+                None => sink.render(list),
             }
         })
     };

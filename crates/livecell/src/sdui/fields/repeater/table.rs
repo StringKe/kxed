@@ -113,7 +113,7 @@ impl Repeater {
                         }
                         s.render(view! {
                             <td ..cell>
-                                {Lazy::new(|s| column.schema.get(item_ctx).render(item_ctx, s))}
+                                {column.schema.view_in(item_ctx)}
                             </td>
                         });
                     }

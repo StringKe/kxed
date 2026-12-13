@@ -4,7 +4,7 @@ use super::ComboboxState;
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::fields::select::SelectOption;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsrExt};
+use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt};
 
 struct PanelOption {
     group: Option<String>,
@@ -154,7 +154,7 @@ fn panel_option(
                     }
                 </span>
             }
-            {Lazy::new(|s| text.render(s))}
+            {text.view()}
         </button>
     }
     .render_to_string();

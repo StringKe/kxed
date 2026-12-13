@@ -2,7 +2,7 @@
 
 本指南说明如何为 kxed Server-Driven UI 编写自定义字段（Field）、布局（Layout）、详情项（Entry）、表格列（Column）、仪表盘卡片（Widget），以及配套的 CSS 与浏览器扩展脚本。
 
-把样式和脚本声明放在实际输出控件的渲染分支。嵌套组件优先共用外层 `RenderSink`。需要先生成片段时，用 `render_with_assets` 保存 HTML 和资源，再把两者一起交给外层。仅保存 `render_to_string` 的返回值会丢掉子组件声明的脚本。验收时先在新标签页直达组件，再从不含该组件的页面切入，核对提交值和刷新后的结果。
+把样式和脚本声明放在实际输出控件的渲染分支。普通组件返回 `impl View`，可直接写进父模板的 `{...}`。页面返回 `impl RenderSsr`，需要表单状态时用 `ctx.render`。`SchemaComponent`、表格列和小部件等动态扩展点由框架传入 `RenderSink`。在扩展点内需要检查子组件的 HTML 时，用 `sink.capture(|s| s.render(child))`，资源和事件登记仍归当前页面。独立生成片段时，用 `render_with_assets` 一起保存 HTML 和资源。仅保存 `render_to_string` 的返回值会丢掉子组件声明的脚本。验收时先在新标签页直达组件，再从不含该组件的页面切入，核对提交值和刷新后的结果。
 
 框架不设全局组件注册表，仅通过公开 trait、公开类型与 builder 宏扩展：自定义组件就是应用或独立 crate 中的普通 Rust 类型，无需修改 `kxed-livecell` 运行时或 `sdui` 组件库源码。
 
@@ -52,7 +52,7 @@ kxed = { version = "0.0.19-alpha", features = ["livecell-sdui"] }
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
     Closure, ClosureCtx, ComponentEvent, ElementKind, EventCtx, Field, FieldChrome, IntoClosure,
-    Lazy, LiveComponent, LiveError, LiveResult, RenderCtx, RenderSink, RenderSsr as _, Schema,
+    LiveComponent, LiveError, LiveResult, RenderCtx, RenderSink, RenderSsr, Schema,
     SchemaComponent, SchemaRender, Section,
 };
 use kxed::plugins::livecell::style;
@@ -134,29 +134,25 @@ impl LiveComponent for Booking {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         view! {
             <section>
                 <h1>"Booking"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(
-                        Section::make("Slot").schema(
-                            Schema::new().component(
-                                Duration::make("minutes")
-                                    .label("Duration")
-                                    .helper_text("整数分钟")
-                                    .unit("min")
-                                    .value(self.minutes.clone())
-                                    .required()
-                                    .live(),
-                            ),
+                {ctx.render(
+                    Section::make("Slot").schema(
+                        Schema::new().component(
+                            Duration::make("minutes")
+                                .label("Duration")
+                                .helper_text("整数分钟")
+                                .unit("min")
+                                .value(self.minutes.clone())
+                                .required()
+                                .live(),
                         ),
-                        sink,
-                    );
-                })}
+                    ),
+                )}
             </section>
         }
-        .render_to(sink);
     }
 }
 
@@ -253,7 +249,7 @@ impl LiveComponent for Booking {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         ctx.render(
             Section::make("时段").schema(
                 Schema::new().component(
@@ -266,8 +262,7 @@ impl LiveComponent for Booking {
                         .live(),
                 ),
             ),
-            sink,
-        );
+        )
     }
 }
 ```
@@ -331,10 +326,10 @@ impl LiveComponent for Booking {
 `PreparedField` 负责一次性装配 HTML 控件属性并包裹外部表单容器；原生不支持 `readonly` 的选择类控件使用 `choice_control_attributes` 渲染：
 
 ```rust
-use kxed::plugins::livecell::sdui::{ChoiceControlKind, PreparedField, RenderSink, RenderSsr as _};
+use kxed::plugins::livecell::sdui::{ChoiceControlKind, PreparedField, View};
 use kxed::view::view;
 
-fn plan_card(prepared: &PreparedField<'_>, value: &str, selected: &str, sink: &mut RenderSink<'_>) {
+fn plan_card<'a>(prepared: &'a PreparedField<'_>, value: &'a str, selected: &str) -> impl View + 'a {
     let id = format!("{}-{value}", prepared.name);
     let key = format!("plan:{}:{value}", prepared.name);
     let attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
@@ -352,7 +347,6 @@ fn plan_card(prepared: &PreparedField<'_>, value: &str, selected: &str, sink: &m
             {value}
         </label>
     }
-    .render_to(sink);
 }
 ```
 
@@ -473,8 +467,8 @@ let submitted = Dehydrator::new()
 use kxed::plugins::livecell::sdui::layouts::layout_span_builders;
 use kxed::plugins::livecell::sdui::schema::field_api::component_asset_builders;
 use kxed::plugins::livecell::sdui::{
-    Assets, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, IntoSchema, Lazy,
-    RenderSink, RenderSsr as _, Schema, SchemaComponent, SchemaSource,
+    Assets, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, IntoSchema,
+    RenderSink, RenderSsr, Schema, SchemaComponent, SchemaSource,
 };
 use kxed::plugins::livecell::style;
 use kxed::view::view;
@@ -523,19 +517,18 @@ impl SchemaComponent for Callout {
         sink.merge_assets(&self.assets);
         let style = self.span.style(context);
         let title = self.title.get(context);
-        view! {
+        sink.render(view! {
             <div class={CALLOUT.default_classes()} style={style.as_deref()}>
                 <h3 class={CALLOUT_TITLE.default_classes()}>{title}</h3>
-                {Lazy::new(|sink: &mut RenderSink<'_>| self.schema.get(context).render(context, sink))}
+                {self.schema.view_in(context)}
             </div>
-        }
-        .render_to(sink);
+        });
     }
 }
 ```
 
 - `IntoSchema` 支持直接传入 `Schema`、数组、`Vec`、最多 12 元元组或按运行期状态动态构建子树的 `Fn(&ClosureCtx) -> Schema` 闭包。
-- 必须原样传递当前上下文 `self.schema.get(context).render(context, sink)`，切勿构造 `ClosureCtx::empty()` 导致子字段丢失 store、viewer 与校验错误。
+- 必须原样传递当前上下文 `self.schema.view_in(context)`，切勿构造 `ClosureCtx::empty()` 导致子字段丢失 store、viewer 与校验错误。
 - 隐藏时直接 `return` 不向 `sink` 写入内容，让补丁器移除节点；自身作为多列栅格时可添加 `GridColumns` 成员与 `layout_columns_builders!(columns)`，并将 `GridColumns::declarations(ctx)` 拼入 `style`；样式通过 `sink.merge_assets(&self.assets)` 写入 `AssetCollector` 并自动按哈希去重。
 
 ## 5. 自定义 Entry
@@ -587,10 +580,9 @@ impl InfolistEntry for RatioEntry {
             0.0
         };
         let label = format!("{done} / {}", self.total);
-        view! {
+        sink.render(view! {
             <span role="img" aria-label={label.as_str()}>{format!("{percent:.0}%")}</span>
-        }
-        .render_to(sink);
+        });
     }
 }
 
@@ -704,7 +696,7 @@ impl Widget for NoteWidget {
     }
 
     fn body(&self, _context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        view! { <p>{self.text.as_str()}</p> }.render_to(sink);
+        sink.render(view! { <p>{self.text.as_str()}</p> });
     }
 }
 
@@ -1029,7 +1021,7 @@ impl RecordSource for UserRecords {
 
 ### 13.1 单元级：直接渲染断言
 
-使用 `Schema::render(&ClosureCtx::empty())` 可脱离 runtime 直接校验外壳结构、槽位 class、错误态属性（`kxed-field-invalid`、`data-livecell-error-for`）与链式 builder 效果：
+使用 `Schema::render_to_string(&ClosureCtx::empty())` 可脱离 runtime 直接校验外壳结构、槽位 class、错误态属性（`kxed-field-invalid`、`data-livecell-error-for`）与链式 builder 效果：
 
 <!-- 不编译：测试模块接在 1.3 节 src/main.rs 末尾，引用其中的 Duration -->
 ```rust,ignore
@@ -1038,8 +1030,7 @@ use kxed::plugins::livecell::sdui::{ClosureCtx, Schema, SchemaComponent, Section
 fn render(component: impl SchemaComponent) -> String {
     Schema::new()
         .component(component)
-        .render(&ClosureCtx::empty())
-        .into_string()
+        .render_to_string(&ClosureCtx::empty())
 }
 
 #[test]
@@ -1128,6 +1119,6 @@ async fn store_value_wins_over_the_authored_default() {
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
 | 自定义组件在 `Repeater` 或弹窗内表单值串位 | 直接读取了未限定的 `self.field.name` 作为控件 `id` / `name` | 统一使用 `Field::bind` 返回的 `prepared.name`（已自动带上外层作用域前缀） |
-| 嵌套布局内的子字段丢失了已填值与错误提示 | 在自定义 Layout 的 `render_schema` 中构造了 `ClosureCtx::empty()` | 原样透传外层上下文 `self.schema.get(context).render(context)` |
+| 嵌套布局内的子字段丢失了已填值与错误提示 | 在自定义 Layout 的 `render_schema` 中构造了 `ClosureCtx::empty()` | 原样透传外层上下文 `self.schema.view_in(context)` |
 | 自定义前端控件改动后服务端收不到更新 | 浏览器 runtime 只监听原生输入载体上的冒泡事件 | 将 `prepared.control_attributes()` 挂在隐藏 `input` 上，并在自定义脚本中派发 `{ bubbles: true }` 的 `input` 事件 |
 | 报错找不到样式文件 `assets/xxx.css` | `style!(file: ..)` 在编译期按所属 crate 的 `Cargo.toml` 相对路径读取文件 | 确认 CSS 文件路径相对于当前子包的 `Cargo.toml` 存在且无拼写错误 |

@@ -3,8 +3,7 @@
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::{
-    render_to_string, view, Action, AttrBag, HtmlBuffer, Link, Popconfirm, PostForm, PreEscaped,
-    RenderSink, RenderSsr,
+    view, Action, AttrBag, Link, Popconfirm, PostForm, PreEscaped, RenderSink, RenderSsr,
 };
 
 const ITEM_CLASS: &str = "kxed-menu-item";
@@ -167,30 +166,20 @@ impl MenuItem {
         }
     }
 
-    fn render(
-        &self,
-        ctx: &ClosureCtx<'_>,
-        id: &str,
-        assets: &mut crate::sdui::AssetCollector,
-    ) -> Option<Piece> {
-        let mut buf = HtmlBuffer::new();
-        {
-            let mut sink = RenderSink::new(&mut buf, assets);
-            match &self.kind {
-                Kind::Divider => return Some(Piece::Divider),
-                Kind::Group(label, items) => return group(label, items, ctx, id, assets),
-                Kind::Submenu(submenu) => return submenu.render(ctx, id, assets),
-                Kind::Action(action) => action.render_with_context(ctx, &mut sink),
-                Kind::Link(link) => link.render_with_context(ctx, &mut sink),
-                Kind::PostForm(form) => form.render_with_context(ctx, &mut sink),
-                Kind::Popconfirm(popconfirm) => popconfirm.render_schema(ctx, &mut sink),
-            }
-        }
-        let html = buf.into_string();
-        (!html.is_empty()).then(|| Piece::Row(self.row(&html, ctx)))
+    fn render(&self, ctx: &ClosureCtx<'_>, id: &str, sink: &mut RenderSink<'_>) -> Option<Piece> {
+        let html = match &self.kind {
+            Kind::Divider => return Some(Piece::Divider),
+            Kind::Group(label, items) => return group(label, items, ctx, id, sink),
+            Kind::Submenu(submenu) => return submenu.render(ctx, id, sink),
+            Kind::Action(action) => sink.capture(|s| action.render_with_context(ctx, s)),
+            Kind::Link(link) => sink.capture(|s| link.render_with_context(ctx, s)),
+            Kind::PostForm(form) => sink.capture(|s| form.render_with_context(ctx, s)),
+            Kind::Popconfirm(popconfirm) => sink.capture(|s| popconfirm.render_schema(ctx, s)),
+        };
+        (!html.is_empty()).then(|| Piece::Row(self.row(&html, ctx, sink)))
     }
 
-    fn row(&self, item: &str, ctx: &ClosureCtx<'_>) -> String {
+    fn row(&self, item: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> String {
         let mut attrs = AttrBag::new();
         if let Kind::Popconfirm(popconfirm) = &self.kind {
             let action = serde_json::to_string(&popconfirm.action_name(ctx))
@@ -206,7 +195,7 @@ impl MenuItem {
             .map(|shortcut| shortcut.get(ctx))
             .filter(|shortcut| !shortcut.is_empty());
         let data_shortcut = shortcut.as_ref().map(|_| "");
-        render_to_string(|sink| {
+        sink.capture(|sink| {
             view! {
                 <div class="kxed-menu-row" role="none" ..&attrs data-shortcut={data_shortcut}>
                     {PreEscaped(item)}
@@ -226,12 +215,12 @@ pub(super) fn render_items(
     ctx: &ClosureCtx<'_>,
     prefix: &str,
     sink: &mut RenderSink<'_>,
-) -> bool {
+) {
     let mut rendered = false;
     let mut pending_divider = false;
     let mut prev_was_danger = false;
     for (index, item) in items.iter().enumerate() {
-        match item.render(ctx, &format!("{prefix}-{index}"), sink.assets) {
+        match item.render(ctx, &format!("{prefix}-{index}"), sink) {
             None => {}
             Some(Piece::Divider) => pending_divider = rendered,
             Some(Piece::Row(html)) => {
@@ -249,7 +238,6 @@ pub(super) fn render_items(
             }
         }
     }
-    rendered
 }
 
 fn group(
@@ -257,17 +245,16 @@ fn group(
     items: &[MenuItem],
     ctx: &ClosureCtx<'_>,
     id: &str,
-    assets: &mut crate::sdui::AssetCollector,
+    sink: &mut RenderSink<'_>,
 ) -> Option<Piece> {
-    let mut rows_buf = HtmlBuffer::new();
-    let mut rows_sink = RenderSink::new(&mut rows_buf, assets);
-    if !render_items(items, ctx, id, &mut rows_sink) {
+    let rows_html = sink.capture(|s| render_items(items, ctx, id, s));
+    if rows_html.is_empty() {
         return None;
     }
     let heading_id = format!("{id}-label");
     let label_text = label.get(ctx);
-    let rows_html = rows_buf.into_string();
-    let html = render_to_string(|sink| {
+
+    let html = sink.capture(|sink| {
         view! {
             <div class="kxed-menu-group" role="group" aria-labelledby={&heading_id}>
                 <div id={&heading_id} class="kxed-menu-heading" role="presentation">{&label_text}</div>
@@ -280,27 +267,19 @@ fn group(
 }
 
 impl Submenu {
-    fn render(
-        &self,
-        ctx: &ClosureCtx<'_>,
-        id: &str,
-        assets: &mut crate::sdui::AssetCollector,
-    ) -> Option<Piece> {
-        let mut rows_buf = HtmlBuffer::new();
-        let mut rows_sink = RenderSink::new(&mut rows_buf, assets);
-        if !render_items(&self.items, ctx, id, &mut rows_sink) {
+    fn render(&self, ctx: &ClosureCtx<'_>, id: &str, sink: &mut RenderSink<'_>) -> Option<Piece> {
+        let rows_html = sink.capture(|s| render_items(&self.items, ctx, id, s));
+        if rows_html.is_empty() {
             return None;
         }
-        let rows_html = rows_buf.into_string();
+
         let trigger_id = format!("{id}-trigger");
         let icon_html = self.icon.as_ref().map(|icon| icon.get(ctx));
         let label_text = self.label.get(ctx);
         let transition_attrs = DROPDOWN_TRANSITION
             .iter()
             .fold(AttrBag::new(), |bag, &(name, value)| bag.attr(name, value));
-        let mut buf = HtmlBuffer::new();
-        let mut sink = RenderSink::new(&mut buf, assets);
-        view! {
+        let html = sink.capture(|s| s.render(view! {
             <div
                 class="kxed-menu-row kxed-menu-sub"
                 role="none"
@@ -341,8 +320,7 @@ impl Submenu {
                     {PreEscaped(&rows_html)}
                 </div>
             </div>
-        }
-        .render_to(&mut sink);
-        Some(Piece::Row(buf.into_string()))
+        }));
+        Some(Piece::Row(html))
     }
 }

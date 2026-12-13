@@ -1,8 +1,8 @@
 //! Spin 与 LoadingOverlay：加载指示。可见性有两个来源：服务端求值的 `spinning`/`visible`，或 runtime 已实现的在途命令态（`data-livecell-loading` 加 target），后者不需要任何往返，命令发出即显示、响应到达即隐藏。
 
-use super::{progress_style, write_screen_reader_text};
+use super::{progress_style, screen_reader_text};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, StateAttrs};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, RenderSsr, StateAttrs};
 
 /// 指示器何时可见。
 #[derive(Clone)]
@@ -36,24 +36,21 @@ impl Visibility {
     }
 }
 
-fn render_indicator(size: Size, label: &str, tip: Option<&str>, sink: &mut RenderSink<'_>) {
+fn indicator(size: Size, label: String, tip: Option<String>) -> impl crate::View {
     let mut attrs = AttrBag::new().class("kxed-spin");
     if let Some(size) = size.data_value() {
         attrs = attrs.data(Size::DATA, size);
     }
-    let sr = Lazy::new(|s: &mut RenderSink<'_>| write_screen_reader_text(label, s));
-    let sr_ref = &sr;
     crate::view! {
         <span role="status" aria-live="polite" ..attrs>
             <span class="kxed-spin-dot" aria-hidden="true"></span>
-            @if let Some(tip) = tip {
+            @if let Some(ref tip) = tip {
                 <span class="kxed-spin-tip">{tip}</span>
             } else {
-                {sr_ref}
+                {screen_reader_text(&label)}
             }
         </span>
     }
-    .render_to(sink);
 }
 
 pub struct Spin {
@@ -125,60 +122,58 @@ impl Spin {
         self
     }
 
-    fn render_spinner(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn spinner(&self, ctx: &ClosureCtx<'_>) -> impl crate::View {
         let label = self.label.get(ctx);
         let tip = match &self.tip {
             Some(tip) => Some(tip.get(ctx)),
             None => (!self.silent).then(|| label.clone()),
         };
-        render_indicator(self.size.get(ctx), &label, tip.as_deref(), sink);
+        indicator(self.size.get(ctx), label, tip)
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let Some(content) = &self.content else {
-            let Some(host_attrs) = self.visibility.attributes(ctx, "kxed-spin-host") else {
-                return;
-            };
-            let spinner = Lazy::new(|s: &mut RenderSink<'_>| self.render_spinner(ctx, s));
-            crate::view! {
-                <span ..host_attrs>{spinner}</span>
-            }
-            .render_to(sink);
-            push_style(sink, progress_style());
-            return;
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
+        let host = self.content.is_none();
+        let class = if host {
+            "kxed-spin-host"
+        } else {
+            "kxed-spin-overlay"
         };
-        let overlay_attrs = self.visibility.attributes(ctx, "kxed-spin-overlay");
-        let mut container_attrs = AttrBag::new().class("kxed-spin-container");
-        if overlay_attrs.is_some() && self.visibility.is_server() {
-            container_attrs = container_attrs.aria("busy", "true").data("spinning", "");
-        }
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            content.get(ctx).render(ctx, s);
-        });
-        let overlay = overlay_attrs.map(|overlay_attrs| {
-            Lazy::new(move |s: &mut RenderSink<'_>| {
-                let spinner = Lazy::new(|s2: &mut RenderSink<'_>| self.render_spinner(ctx, s2));
-                let attrs_ref = &overlay_attrs;
-                crate::view! {
-                    <div ..attrs_ref>{spinner}</div>
-                }
-                .render_to(s);
+        let mut attrs = self.visibility.attributes(ctx, class);
+        let visible = attrs.is_some();
+        let busy = visible && self.visibility.is_server();
+        let standalone = if host {
+            attrs.take().map(|attrs| {
+                let spinner = self.spinner(ctx);
+                crate::view! { <span ..attrs>{spinner}</span> }
             })
-        });
-        crate::view! {
-            <div ..container_attrs>
-                <div class="kxed-spin-content">{body}</div>
-                @if let Some(ref overlay) = overlay {
+        } else {
+            None
+        };
+        let container = self.content.as_ref().map(|content| {
+            let mut container_attrs = AttrBag::new().class("kxed-spin-container");
+            if busy {
+                container_attrs = container_attrs.aria("busy", "true").data("spinning", "");
+            }
+            let overlay = attrs.map(|attrs| {
+                let spinner = self.spinner(ctx);
+                crate::view! { <div ..attrs>{spinner}</div> }
+            });
+            crate::view! {
+                <div ..container_attrs>
+                    <div class="kxed-spin-content">{content.view_in(ctx)}</div>
                     {overlay}
-                }
-            </div>
-        }
-        .render_to(sink);
-        push_style(sink, progress_style());
+                </div>
+            }
+        });
+        (
+            standalone,
+            container,
+            (!host || visible).then(|| stylesheet(progress_style())),
+        )
     }
 }
 
-crate::sdui::schema::impl_schema_render!(Spin);
+crate::sdui::schema::impl_schema_render!(view Spin);
 
 /// 覆盖整个父容器的加载层。不带 `content` 时父元素需要 `position: relative`。
 pub struct LoadingOverlay {
@@ -233,60 +228,39 @@ impl LoadingOverlay {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let overlay_attrs = self.visibility.attributes(ctx, "kxed-loading-overlay");
-        let Some(content) = &self.content else {
-            let Some(overlay_attrs) = overlay_attrs else {
-                return;
-            };
-            let label = self.label.get(ctx);
-            let indicator = Lazy::new(|s: &mut RenderSink<'_>| {
-                render_indicator(Size::Lg, &label, None, s);
-            });
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
+        let attrs = self.visibility.attributes(ctx, "kxed-loading-overlay");
+        let busy = attrs.is_some() && self.visibility.is_server();
+        let overlay = attrs.map(|attrs| {
+            let spinner = indicator(Size::Lg, self.label.get(ctx), None);
             crate::view! {
-                <div ..overlay_attrs>
+                <div ..attrs>
                     <div class="kxed-loading-overlay-backdrop"></div>
-                    {indicator}
+                    {spinner}
                 </div>
             }
-            .render_to(sink);
-            push_style(sink, progress_style());
-            return;
-        };
-        let mut container_attrs = AttrBag::new().class("kxed-loading-container");
-        if overlay_attrs.is_some() && self.visibility.is_server() {
-            container_attrs = container_attrs.aria("busy", "true");
-        }
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            content.get(ctx).render(ctx, s);
         });
-        let overlay = overlay_attrs.map(|overlay_attrs| {
-            let label = self.label.get(ctx);
-            Lazy::new(move |s: &mut RenderSink<'_>| {
-                let indicator = Lazy::new(|s2: &mut RenderSink<'_>| {
-                    render_indicator(Size::Lg, &label, None, s2);
-                });
-                let attrs_ref = &overlay_attrs;
-                crate::view! {
-                    <div ..attrs_ref>
-                        <div class="kxed-loading-overlay-backdrop"></div>
-                        {indicator}
-                    </div>
-                }
-                .render_to(s);
-            })
+        let visible = self.content.is_some() || overlay.is_some();
+        let mut overlay = overlay;
+        let container = self.content.as_ref().map(|content| {
+            let mut attrs = AttrBag::new().class("kxed-loading-container");
+            if busy {
+                attrs = attrs.aria("busy", "true");
+            }
+            let layer = overlay.take();
+            crate::view! {
+                <div ..attrs>
+                    {content.view_in(ctx)}
+                    {layer}
+                </div>
+            }
         });
-        crate::view! {
-            <div ..container_attrs>
-                {body}
-                @if let Some(ref overlay) = overlay {
-                    {overlay}
-                }
-            </div>
-        }
-        .render_to(sink);
-        push_style(sink, progress_style());
+        (
+            overlay,
+            container,
+            visible.then(|| stylesheet(progress_style())),
+        )
     }
 }
 
-crate::sdui::schema::impl_schema_render!(LoadingOverlay);
+crate::sdui::schema::impl_schema_render!(view LoadingOverlay);

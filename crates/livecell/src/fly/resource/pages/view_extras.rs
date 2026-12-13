@@ -3,7 +3,6 @@
 use super::ViewPage;
 use crate::fly::i18n;
 use crate::fly::resource::{hook_bridge, EmbeddedRelation, ResourceContract, ResourcePage};
-use crate::hooks::HookResourcePageKind;
 use crate::sdui::{Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style, Text};
 use serde_json::Value;
 
@@ -55,39 +54,32 @@ impl CopyableHeading {
     }
 }
 
-/// 详情页正常态正文组装：派生资源作用域、渲染 `detail` 与可选内嵌关联子表并接入全部 `View*`/`Relations*` 钩子。
+/// 详情页沿用资源作用域，先收集关联子表钩子，再渲染页头、详情和子表。
 pub(super) fn render_view_ready<R: ResourceContract>(
     page: &ViewPage<R>,
     ctx: RenderCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let slug = hook_bridge::resource_slug::<R>();
-    let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::View, None);
     let owner = page.id.as_ref().map(ToString::to_string);
     let relation_hooks = (!page.relations.is_empty())
         .then(|| hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record));
-    page.chrome().render(
-        &ctx,
-        Lazy(|s: &mut crate::RenderSink<'_>| {
-            crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
-            hook_bridge::render_view_body(
-                &page.resource,
-                &ctx,
-                &page.record,
-                Lazy(|detail_sink: &mut crate::RenderSink<'_>| {
-                    ctx.render(R::detail(&page.record), detail_sink)
-                }),
-                Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
-                    if let Some(hooks) = &relation_hooks {
-                        page.relations
-                            .render(ctx, owner.as_deref(), hooks, rel_sink);
-                    }
-                }),
-                s,
-            );
-        }),
-        sink,
-    );
+    let body = Lazy::new(|s| {
+        crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
+        hook_bridge::render_view_body(
+            &page.resource,
+            &ctx,
+            &page.record,
+            || ctx.render(R::detail(&page.record)),
+            Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
+                if let Some(hooks) = &relation_hooks {
+                    page.relations
+                        .render(ctx, owner.as_deref(), hooks, rel_sink);
+                }
+            }),
+            s,
+        );
+    });
+    sink.render(page.chrome().render(ctx, body));
 }
 
 pub(crate) fn merge_styles(mut base: Vec<Style>, extra: Vec<Style>) -> Vec<Style> {

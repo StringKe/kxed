@@ -2,7 +2,6 @@
 
 use super::support::message;
 use super::*;
-use crate::RenderSink;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
@@ -51,8 +50,8 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("probe");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "probe"
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {

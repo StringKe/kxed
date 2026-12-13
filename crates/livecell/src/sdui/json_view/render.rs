@@ -11,8 +11,8 @@ use crate::sdui::{push_style, view, ClosureCtx, HtmlBuffer, PreEscaped, RenderSi
 use serde_json::Value;
 
 /// 渲染一棵只读 JSON 树。它不依赖求值上下文，自定义组件直接调用它；未设置的文案与截断说明按英文补齐。
-pub fn render_json(value: &Value, view: &JsonView, sink: &mut RenderSink<'_>) {
-    render_json_in(value, view, &ClosureCtx::empty(), sink);
+pub fn render_json<'a>(value: &'a Value, view: &'a JsonView) -> impl RenderSsr + 'a {
+    crate::Lazy::new(move |sink| render_json_in(value, view, &ClosureCtx::empty(), sink))
 }
 
 /// infolist entry 与表格列的入口：文案与截断说明按 `ctx` 的 page 语言取。

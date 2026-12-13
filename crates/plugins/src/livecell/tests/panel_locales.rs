@@ -86,7 +86,7 @@ mod panel_page_labels {
     use axum::body::Body;
     use axum::http::{header, Request};
     use kxed_livecell::fly::{Label, Panel, PanelAccess};
-    use kxed_livecell::{LiveComponent, PreEscaped, RenderCtx, RenderSink, Viewer};
+    use kxed_livecell::{LiveComponent, PreEscaped, RenderCtx, RenderSsr, Viewer};
     use std::sync::Arc;
     use tower::ServiceExt;
 
@@ -109,8 +109,8 @@ mod panel_page_labels {
     struct Report;
 
     impl LiveComponent for Report {
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_static("report body");
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+            "report body"
         }
     }
 

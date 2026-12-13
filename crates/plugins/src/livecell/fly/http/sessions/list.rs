@@ -4,7 +4,7 @@ use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::sdui::{render_timestamp_in_tz, Badge, Color, EmptyState, Size};
-use kxed_livecell::{RenderSink, RenderSsr};
+use kxed_livecell::View;
 
 pub(super) fn session_list(
     accounts: &FlyAccounts,
@@ -18,76 +18,65 @@ pub(super) fn session_list(
     let has_others = sessions
         .iter()
         .any(|session| session.id != current_session_id);
-    RenderedFragment::render(|sink| {
-        let heading = t("fly-sessions-list-heading");
-        let cols = [
-            "fly-sessions-device",
-            "fly-sessions-ip",
-            "fly-sessions-created-at",
-            "fly-sessions-last-seen-at",
-            "fly-sessions-expires-at",
-            "fly-sessions-actions",
-        ];
-        sink.render(kxed_view::view! {
-            <div class="kxed-account-form">
-                <div class="kxed-fly-sessions-header">
-                    <h2>{heading.as_str()}</h2>
-                    @if has_others {
-                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                            render_revoke_others_control(accounts, words, csrf, return_to, sink);
-                        })}
-                    }
-                </div>
-                @if sessions.is_empty() {
-                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                        EmptyState::make()
-                            .title(t("fly-sessions-empty"))
-                            .description(t("fly-sessions-empty-description"))
-                            .render_to(sink);
-                    })}
-                } else {
-                    <div class="kxed-fly-sessions-table-wrap">
-                        <table class="kxed-fly-sessions-table">
-                            <thead>
-                                <tr>
-                                    @for key in cols key=key {
-                                        <th>{t(key)}</th>
-                                    }
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @for info in sessions key=info.id.as_str() {
-                                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                                        render_session_row(
-                                            accounts,
-                                            words,
-                                            info,
-                                            info.id == current_session_id,
-                                            csrf,
-                                            return_to,
-                                            sink,
-                                        );
-                                    })}
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+    let heading = t("fly-sessions-list-heading");
+    let cols = [
+        "fly-sessions-device",
+        "fly-sessions-ip",
+        "fly-sessions-created-at",
+        "fly-sessions-last-seen-at",
+        "fly-sessions-expires-at",
+        "fly-sessions-actions",
+    ];
+    RenderedFragment::render(kxed_view::view! {
+        <div class="kxed-account-form">
+            <div class="kxed-fly-sessions-header">
+                <h2>{heading.as_str()}</h2>
+                @if has_others {
+                    {render_revoke_others_control(accounts, words, csrf, return_to)}
                 }
             </div>
-        });
+            @if sessions.is_empty() {
+                {EmptyState::make()
+                    .title(t("fly-sessions-empty"))
+                    .description(t("fly-sessions-empty-description"))}
+            } else {
+                <div class="kxed-fly-sessions-table-wrap">
+                    <table class="kxed-fly-sessions-table">
+                        <thead>
+                            <tr>
+                                @for key in cols key=key {
+                                    <th>{t(key)}</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for info in sessions key=info.id.as_str() {
+                                {render_session_row(
+                                    accounts,
+                                    words,
+                                    info,
+                                    info.id == current_session_id,
+                                    csrf,
+                                    return_to,
+                                )}
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
     })
 }
 
-fn render_session_row(
-    accounts: &FlyAccounts,
-    words: &Words,
-    info: &AuthSessionInfo,
+fn render_session_row<'a>(
+    accounts: &'a FlyAccounts,
+    words: &'a Words,
+    info: &'a AuthSessionInfo,
     is_current: bool,
-    csrf: &str,
-    return_to: Option<&str>,
-    sink: &mut RenderSink<'_>,
-) {
-    let t = |key: &str| words.t(key);
+    csrf: &'a str,
+    return_to: Option<&'a str>,
+) -> impl View + 'a {
+    let t = move |key: &str| words.t(key);
     let raw_ua = info
         .user_agent
         .as_deref()
@@ -101,30 +90,18 @@ fn render_session_row(
         .map(|ip| ip.to_string())
         .unwrap_or_else(|| t("fly-sessions-ip-unknown"));
     let tz = words.timezone();
-    let created_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        render_timestamp_in_tz(info.created_at, tz).render_to(sink);
-    });
-    let last_seen_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        render_timestamp_in_tz(info.last_seen_at, tz).render_to(sink);
-    });
-    let expires_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        render_timestamp_in_tz(info.expires_at, tz).render_to(sink);
-    });
+    let created_view = render_timestamp_in_tz(info.created_at, tz);
+    let last_seen_view = render_timestamp_in_tz(info.last_seen_at, tz);
+    let expires_view = render_timestamp_in_tz(info.expires_at, tz);
     let current_note = t("fly-sessions-current-note");
-    let current_note_str = current_note.as_str();
 
-    sink.render(kxed_view::view! {
+    kxed_view::view! {
         <tr>
             <td>
                 <div class="kxed-fly-sessions-device" title={raw_ua}>
                     <span class="kxed-fly-sessions-device-name">{label.as_str()}</span>
                     @if is_current {
-                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                            Badge::make(t("fly-sessions-current"))
-                                .color(Color::Success)
-                                .size(Size::Sm)
-                                .render_to(sink);
-                        })}
+                        {Badge::make(t("fly-sessions-current")).color(Color::Success).size(Size::Sm)}
                     }
                 </div>
             </td>
@@ -136,33 +113,29 @@ fn render_session_row(
             <td class="kxed-fly-sessions-meta">{expires_view}</td>
             <td class="kxed-fly-sessions-actions-cell">
                 @if is_current {
-                    <span class="kxed-fly-sessions-current-note">{current_note_str}</span>
+                    <span class="kxed-fly-sessions-current-note">{current_note.as_str()}</span>
                 } else {
-                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                        render_revoke_session_control(accounts, words, &info.id, csrf, return_to, sink);
-                    })}
+                    {render_revoke_session_control(accounts, words, &info.id, csrf, return_to)}
                 }
             </td>
         </tr>
-    });
+    }
 }
 
-fn render_revoke_session_control(
-    accounts: &FlyAccounts,
-    words: &Words,
-    session_id: &str,
-    csrf: &str,
-    return_to: Option<&str>,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_revoke_session_control<'a>(
+    accounts: &'a FlyAccounts,
+    words: &'a Words,
+    session_id: &'a str,
+    csrf: &'a str,
+    return_to: Option<&'a str>,
+) -> impl View + 'a {
     let t = |key: &str| words.t(key);
     let action = accounts.path("sessions/revoke");
     let revoke_label = t("fly-sessions-revoke");
     let confirm_text = t("fly-sessions-revoke-confirm");
     let confirm_action = t("fly-sessions-revoke-confirm-action");
     let back = return_to.and_then(|path| accounts.return_path(path));
-    let back_str = back.as_deref();
-    sink.render(kxed_view::view! {
+    kxed_view::view! {
         <details class="kxed-fly-sessions-details">
             <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
                 {revoke_label.as_str()}
@@ -171,7 +144,7 @@ fn render_revoke_session_control(
             <form method="post" action={action.as_str()} data-kxed-submit-guard="true">
                 <input type="hidden" name="csrf" value={csrf}>
                 <input type="hidden" name="session_id" value={session_id}>
-                @match back_str {
+                @match back.as_deref() {
                     Some(back_val) => {
                         <input type="hidden" name="return_to" value={back_val}>
                     },
@@ -182,24 +155,22 @@ fn render_revoke_session_control(
                 </button>
             </form>
         </details>
-    });
+    }
 }
 
-fn render_revoke_others_control(
-    accounts: &FlyAccounts,
-    words: &Words,
-    csrf: &str,
-    return_to: Option<&str>,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_revoke_others_control<'a>(
+    accounts: &'a FlyAccounts,
+    words: &'a Words,
+    csrf: &'a str,
+    return_to: Option<&'a str>,
+) -> impl View + 'a {
     let t = |key: &str| words.t(key);
     let action = accounts.path("sessions/revoke-others");
     let revoke_label = t("fly-sessions-revoke-others");
     let confirm_text = t("fly-sessions-revoke-others-confirm");
     let confirm_action = t("fly-sessions-revoke-others-confirm-action");
     let back = return_to.and_then(|path| accounts.return_path(path));
-    let back_str = back.as_deref();
-    sink.render(kxed_view::view! {
+    kxed_view::view! {
         <details class="kxed-fly-sessions-details">
             <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
                 {revoke_label.as_str()}
@@ -207,7 +178,7 @@ fn render_revoke_others_control(
             <p class="kxed-fly-sessions-confirm">{confirm_text.as_str()}</p>
             <form method="post" action={action.as_str()} data-kxed-submit-guard="true">
                 <input type="hidden" name="csrf" value={csrf}>
-                @match back_str {
+                @match back.as_deref() {
                     Some(back_val) => {
                         <input type="hidden" name="return_to" value={back_val}>
                     },
@@ -218,7 +189,7 @@ fn render_revoke_others_control(
                 </button>
             </form>
         </details>
-    });
+    }
 }
 
 #[cfg(test)]

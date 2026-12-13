@@ -2,7 +2,7 @@ use super::{
     ComponentEvent, ComponentFuture, EventCtx, LiveComponent, MountCtx, QueryCtx, StreamItem,
     StreamSpec, TopicMessage, Viewer,
 };
-use crate::{BlockSnapshot, HeadTag, RenderCtx, RenderSink, Script, Style};
+use crate::{BlockSnapshot, HeadTag, RenderCtx, RenderSink, RenderSsr, Script, Style};
 use serde_json::Value;
 
 /// 返回 `impl Future` 的 trait 不能做成 trait object，runtime 与组合页面经这一层装箱持有组件。
@@ -116,7 +116,7 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
     }
 
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        LiveComponent::render(self, ctx, sink)
+        LiveComponent::render(self, ctx).render_to(sink)
     }
 
     fn snapshot(&self, ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {

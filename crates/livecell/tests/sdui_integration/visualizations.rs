@@ -48,7 +48,7 @@ impl LiveComponent for AnalyticsPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let option = CustomIslandState {
             selected: self.selected_stage.clone(),
             island: self.last_island.clone(),
@@ -82,8 +82,7 @@ impl LiveComponent for AnalyticsPage {
                 .widget(heatmap)
                 .widget(overlay)
                 .widget(island),
-            sink,
-        );
+        )
     }
 }
 

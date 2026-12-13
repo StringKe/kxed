@@ -1,8 +1,8 @@
 //! Skeleton：内容到达前按最终版式占位。占位块对读屏隐藏，外层以 `role="status"` 加 `aria-busy` 宣告「正在加载」；`loading(false)` 时直接渲染真实内容。
 
-use super::{feedback_style, write_screen_reader_text};
+use super::{feedback_style, screen_reader_text};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, RenderSsr, View};
 
 /// 段落最多行数。骨架只示意版式，行数再多也不会更像真实内容，反而拉长首屏。
 const MAX_ROWS: u8 = 12;
@@ -24,7 +24,7 @@ pub enum SkeletonBlock {
 }
 
 impl SkeletonBlock {
-    fn render(self, sink: &mut RenderSink<'_>) {
+    fn view(self) -> impl View {
         let (class, width) = match self {
             Self::Avatar { circle } => (
                 if circle {
@@ -45,7 +45,6 @@ impl SkeletonBlock {
         crate::view! {
             <span class={full_class.as_str()} style=style></span>
         }
-        .render_to(sink);
     }
 }
 
@@ -168,36 +167,32 @@ impl Skeleton {
         self
     }
 
-    fn render_paragraph(&self, sink: &mut RenderSink<'_>) {
-        if !self.title && self.rows == 0 {
-            return;
-        }
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            if self.title {
-                SkeletonBlock::Title.render(s);
-            }
-            for row in 1..=self.rows {
-                let width = if row == self.rows && self.rows > 1 {
-                    61
-                } else {
-                    100
-                };
-                SkeletonBlock::Line { width }.render(s);
-            }
-        });
+    fn paragraph(&self) -> impl View + '_ {
         crate::view! {
-            <div class="kxed-skeleton-paragraph">{body}</div>
+            <div class="kxed-skeleton-paragraph">
+                {self.title.then(|| SkeletonBlock::Title.view())}
+                @for row in 1..=self.rows {
+                    @let width = if row == self.rows && row > 1 { 61 } else { 100 };
+                    {SkeletonBlock::Line { width }.view()}
+                }
+            </div>
         }
-        .render_to(sink);
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        if !self.loading.get(ctx) {
-            if let Some(content) = &self.content {
-                content.get(ctx).render(ctx, sink);
-            }
-            return;
-        }
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
+        let loading = self.loading.get(ctx);
+        let content = self
+            .content
+            .as_ref()
+            .filter(|_| !loading)
+            .map(|content| content.view_in(ctx));
+        (
+            content,
+            loading.then(|| (self.placeholder(ctx), stylesheet(feedback_style()))),
+        )
+    }
+
+    fn placeholder<'a>(&'a self, ctx: &ClosureCtx<'_>) -> impl View + 'a {
         let mut attrs = AttrBag::new()
             .class("kxed-skeleton")
             .role("status")
@@ -213,25 +208,19 @@ impl Skeleton {
             attrs = attrs.data("kxed-size", size);
         }
         let label = self.label.get(ctx);
-        let sr = Lazy::new(|s: &mut RenderSink<'_>| write_screen_reader_text(&label, s));
-        let body = Lazy::new(|s2: &mut RenderSink<'_>| {
-            if let Some(circle) = self.avatar {
-                SkeletonBlock::Avatar { circle }.render(s2);
-            }
-            self.render_paragraph(s2);
-            for block in &self.blocks {
-                block.render(s2);
-            }
-        });
         crate::view! {
             <div ..attrs>
-                {sr}
-                <div class="kxed-skeleton-body" aria-hidden="true">{body}</div>
+                {screen_reader_text(&label)}
+                <div class="kxed-skeleton-body" aria-hidden="true">
+                    {self.avatar.map(|circle| SkeletonBlock::Avatar { circle }.view())}
+                    {(self.title || self.rows > 0).then(|| self.paragraph())}
+                    @for block in &self.blocks {
+                        {block.view()}
+                    }
+                </div>
             </div>
         }
-        .render_to(sink);
-        push_style(sink, feedback_style());
     }
 }
 
-crate::sdui::schema::impl_schema_render!(Skeleton);
+crate::sdui::schema::impl_schema_render!(view Skeleton);

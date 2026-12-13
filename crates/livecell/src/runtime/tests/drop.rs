@@ -1,5 +1,4 @@
 use super::*;
-use crate::RenderSink;
 
 struct FailingDrop;
 
@@ -17,7 +16,7 @@ impl LiveComponent for FailingDrop {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {}
 
     async fn drop_component(&mut self) -> crate::LiveResult {
         Err(crate::LiveError::internal("drop failed"))

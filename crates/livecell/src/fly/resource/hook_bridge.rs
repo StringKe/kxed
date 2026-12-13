@@ -21,8 +21,8 @@ pub(crate) struct RenderedSlot {
     pub(crate) assets: kxed_view::Assets,
 }
 
-impl RenderedSlot {
-    pub(crate) fn write_to(&self, sink: &mut RenderSink<'_>) {
+impl RenderSsr for RenderedSlot {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
         if !self.html.is_empty() {
             sink.buf.push_raw(&self.html);
         }
@@ -137,26 +137,26 @@ fn capture_slot<R: ResourceContract>(
 }
 
 /// 列表页错误态正文：跳过全部 `ResourceHook`，仅触发 `PageHook::ErrorPageBefore/After`。
-pub(crate) fn wrap_error_body(
+pub(crate) fn wrap_error_body<B: RenderSsr>(
     ctx: &RenderCtx<'_>,
-    body: impl RenderSsr,
+    body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
     ctx.render_hook_to(PageHook::ErrorPageBefore, HookPayload::Page, sink);
-    body.render_to(sink);
+    sink.render(body());
     ctx.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, sink);
 }
 
 /// 列表页正常态正文：`ListBefore` -> `header_widgets` -> `ListHeaderWidgetsAfter` -> `body` -> `ListAfter`。
-pub(crate) fn render_list_body<R: ResourceContract>(
+pub(crate) fn render_list_body<R: ResourceContract, B: RenderSsr>(
     resource: &R,
     ctx: &RenderCtx<'_>,
     header_widgets: impl RenderSsr,
-    body: impl RenderSsr,
+    body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
     render_slot(resource, ctx, ResourceHook::ListBefore, None, sink);
-    header_widgets.render_to(sink);
+    sink.render(header_widgets);
     render_slot(
         resource,
         ctx,
@@ -164,28 +164,28 @@ pub(crate) fn render_list_body<R: ResourceContract>(
         None,
         sink,
     );
-    body.render_to(sink);
+    sink.render(body());
     render_slot(resource, ctx, ResourceHook::ListAfter, None, sink);
 }
 
 /// 新建页表单正文：`CreateFormBefore` -> `body` -> `CreateFormAfter`。
-pub(crate) fn wrap_create_body<R: ResourceContract>(
+pub(crate) fn wrap_create_body<R: ResourceContract, B: RenderSsr>(
     resource: &R,
     ctx: &RenderCtx<'_>,
-    body: impl RenderSsr,
+    body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
     render_slot(resource, ctx, ResourceHook::CreateFormBefore, None, sink);
-    body.render_to(sink);
+    sink.render(body());
     render_slot(resource, ctx, ResourceHook::CreateFormAfter, None, sink);
 }
 
 /// 编辑页表单正文：`EditFormBefore` -> `body` -> `EditFormAfter`（载荷携带当前 `record`）。
-pub(crate) fn wrap_edit_body<R: ResourceContract>(
+pub(crate) fn wrap_edit_body<R: ResourceContract, B: RenderSsr>(
     resource: &R,
     ctx: &RenderCtx<'_>,
     record: &Value,
-    body: impl RenderSsr,
+    body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
     render_slot(
@@ -195,7 +195,7 @@ pub(crate) fn wrap_edit_body<R: ResourceContract>(
         Some(record),
         sink,
     );
-    body.render_to(sink);
+    sink.render(body());
     render_slot(
         resource,
         ctx,
@@ -206,16 +206,16 @@ pub(crate) fn wrap_edit_body<R: ResourceContract>(
 }
 
 /// 详情页正文：`ViewBefore` -> `detail` -> `ViewDetailAfter` -> `relations` -> `ViewAfter`（载荷携带当前 `record`）。
-pub(crate) fn render_view_body<R: ResourceContract>(
+pub(crate) fn render_view_body<R: ResourceContract, B: RenderSsr>(
     resource: &R,
     ctx: &RenderCtx<'_>,
     record: &Value,
-    detail: impl RenderSsr,
+    detail: impl FnOnce() -> B,
     relations: impl RenderSsr,
     sink: &mut RenderSink<'_>,
 ) {
     render_slot(resource, ctx, ResourceHook::ViewBefore, Some(record), sink);
-    detail.render_to(sink);
+    sink.render(detail());
     render_slot(
         resource,
         ctx,
@@ -223,7 +223,7 @@ pub(crate) fn render_view_body<R: ResourceContract>(
         Some(record),
         sink,
     );
-    relations.render_to(sink);
+    sink.render(relations);
     render_slot(resource, ctx, ResourceHook::ViewAfter, Some(record), sink);
 }
 
@@ -246,26 +246,25 @@ pub(crate) fn collect_relations_hooks<R: ResourceContract>(
     }
 }
 
-/// 资源页错误结论统一渲染：派生带 `status_code` 的 `RenderCtx` 并调用 `ResourcePage::render_outcome`。
-pub(crate) fn render_failure_outcome<R: ResourceContract>(
-    page: &crate::sdui::ResourcePage,
-    ctx: RenderCtx<'_>,
+/// 资源钩子借用本次渲染的 slug，派生的上下文仅在写入页面期间有效。
+pub(crate) fn page<'a, R: ResourceContract>(
+    ctx: RenderCtx<'a>,
     kind: HookResourcePageKind,
-    error: &super::ResourceError,
-    list_url: String,
-    location: String,
-    sink: &mut RenderSink<'_>,
-) {
-    let slug = resource_slug::<R>();
-    let ctx = error_ctx(ctx, &slug, kind, error.page_status());
-    page.render_outcome(
-        &ctx,
-        Lazy(|s: &mut crate::RenderSink<'_>| {
-            let back =
-                super::feedback::back_link(R::localized_plural_label(&ctx), list_url.clone());
-            let view = super::feedback::failure_view(error, Some(back), location.clone());
-            ctx.render(view, s);
-        }),
-        sink,
-    );
+    error: Option<&'a super::ResourceError>,
+    failure: impl Fn() -> (crate::sdui::ResourcePage, String, String) + 'a,
+    ready: impl Fn(RenderCtx<'_>, &mut RenderSink<'_>) + 'a,
+) -> impl RenderSsr + 'a {
+    Lazy::new(move |sink| {
+        let slug = resource_slug::<R>();
+        if let Some(error) = error {
+            let ctx = error_ctx(ctx, &slug, kind, error.page_status());
+            let (page, list, location) = failure();
+            let back = super::feedback::back_link(R::localized_plural_label(&ctx), list);
+            let view = super::feedback::failure_view(error, Some(back), location);
+            sink.render(page.render_outcome(ctx, ctx.render(view)));
+        } else {
+            let ctx = resource_ctx(ctx, &slug, kind, None);
+            ready(ctx, sink);
+        }
+    })
 }

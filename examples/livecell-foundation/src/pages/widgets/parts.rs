@@ -1,10 +1,10 @@
 //! 交互组件页的组件声明与演示数据：`render` 与 `event` 复用同一纯函数声明，折叠面板的 `change` 按渲染时的面板集合解析事件。
 
 use kxed::plugins::livecell::sdui::{
-    search_loader, ClosureCtx, Collapse, CollapsePanel, GlobalSearchSource, RenderSink,
-    RenderSsr as _, Schema, SchemaComponent, SchemaNode, SearchResult, Spoiler, Tab, Tabs,
+    search_loader, Collapse, CollapsePanel, GlobalSearchSource, Schema, SchemaNode, SearchResult,
+    Spoiler, Tab, Tabs,
 };
-use kxed::view::view;
+use kxed::view::{view, View};
 
 pub const TABS: [(&str, &str); 3] = [
     ("overview", "Overview"),
@@ -48,7 +48,7 @@ pub fn tabs(open: &[(&'static str, &'static str)], path: &str, query: Option<&st
         .tabs(open.iter().map(|(slug, label)| {
             Tab::make(*label)
                 .slug(*slug)
-                .schema(Schema::new().component(Paragraph(format!("{label} panel"))))
+                .schema(Schema::new().view(paragraph(format!("{label} panel"))))
         }))
 }
 
@@ -70,20 +70,13 @@ pub fn spoiler() -> Spoiler {
 
 pub fn collapse() -> Collapse {
     Collapse::make("faq").live().panels([
-        CollapsePanel::make("billing", "How is usage billed?").schema(
-            Schema::new().component(Paragraph("Usage is billed monthly per workspace.".into())),
-        ),
+        CollapsePanel::make("billing", "How is usage billed?")
+            .schema(Schema::new().view(paragraph("Usage is billed monthly per workspace.".into()))),
         CollapsePanel::make("export", "Can I export my data?")
-            .schema(Schema::new().component(Paragraph("Every table exports to CSV.".into()))),
+            .schema(Schema::new().view(paragraph("Every table exports to CSV.".into()))),
     ])
 }
 
-/// 页签与折叠面板正文的最小 schema 组件：一段纯文本。
-struct Paragraph(String);
-
-impl SchemaComponent for Paragraph {
-    fn render_schema(&self, _context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let text = self.0.as_str();
-        view! { <p>{text}</p> }.render_to(sink);
-    }
+fn paragraph(text: String) -> impl View {
+    view! { <p>{text}</p> }
 }

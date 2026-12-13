@@ -10,8 +10,7 @@ use kxed::plugins::livecell::sdui::{
     ResourcePage, Schema, Section, Select, SelectOption, TextInput, Textarea, Validator,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::serde_json::{json, Value};
 
@@ -185,20 +184,13 @@ impl LiveComponent for Place {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let submit = Button::make("提交订单")
+            .action("place")
+            .color(Color::Primary);
+        let cancel = Link::make("返回订单列表", self.ctx.url("/orders"));
         ResourcePage::make("代客下单")
             .subheading("电话或门店客户由店员代为下单，下单即确认收款")
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| {
-                    let submit = Button::make("提交订单")
-                        .action("place")
-                        .color(Color::Primary);
-                    let cancel = Link::make("返回订单列表", self.ctx.url("/orders"));
-                    let schema = self.schema();
-                    render_form(&ctx, schema, submit, Some(cancel), sink);
-                }),
-                sink,
-            );
+            .render(ctx, render_form(ctx, self.schema(), submit, Some(cancel)))
     }
 }

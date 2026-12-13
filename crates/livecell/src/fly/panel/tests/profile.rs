@@ -2,7 +2,7 @@
 
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::{
-    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSink, Viewer,
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Viewer,
     ViewerProfile,
 };
 use std::sync::{Arc, Mutex};
@@ -41,9 +41,8 @@ impl LiveComponent for Greeter {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf
-            .push_escaped(&format!("page:{}", shown(ctx.viewer_profile())));
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        format!("page:{}", shown(ctx.viewer_profile()))
     }
 }
 

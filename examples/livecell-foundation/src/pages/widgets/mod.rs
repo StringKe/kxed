@@ -5,8 +5,8 @@ mod parts;
 
 use kxed::plugins::livecell::sdui::{
     Action, Alert, Avatar, Code, ComponentEvent, ComponentOperation, EventCtx, GlobalSearch,
-    GlobalSearchState, Image, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
-    Notification, RenderCtx, RenderSink, RenderSsr as _, SchemaRender, Stat, StatWidget,
+    GlobalSearchState, Image, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
+    Notification, RenderCtx, RenderSsr, SchemaRender, Stat, StatWidget,
 };
 use kxed::serde_json::{json, Value};
 use kxed::view::view;
@@ -112,65 +112,50 @@ impl LiveComponent for WidgetsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         view! {
             <section>
                 <h1>"Interactive widgets"</h1>
                 <h2>"Notifications and shortcuts"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(Action::make("notify").label("Save draft"), sink);
+                {(
+                    ctx.render(Action::make("notify").label("Save draft")),
                     ctx.render(
                         Action::make("export")
                             .label("Export report")
-                            .keybinding("mod+e"),
-                        sink,
-                    );
-                })}
+                            .keybinding("mod+e")),
+                )}
                 <h2>"Tabs"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(parts::tabs(&self.tabs, &self.path, self.query.as_deref()), sink);
-                })}
+                {ctx.render(parts::tabs(&self.tabs, &self.path, self.query.as_deref()))}
                 <h2>"Release notes"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(parts::spoiler(), sink))}
+                {ctx.render(parts::spoiler())}
                 <h2>"Export window"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(
-                        StatWidget::make().stat(
-                            Stat::countdown("Export closes in", self.deadline.unwrap_or(UNIX_EPOCH))
-                                .countdown_finish("countdown_done"),
-                        ),
-                        sink,
-                    );
-                })}
+                {ctx.render(
+                    StatWidget::make().stat(
+                        Stat::countdown("Export closes in", self.deadline.unwrap_or(UNIX_EPOCH))
+                            .countdown_finish("countdown_done"),
+                    ))}
                 <h2>"Search"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(
-                        GlobalSearch::make(&self.search)
-                            .label("Search pages")
-                            .placeholder("Search pages")
-                            .debounce(Duration::from_millis(100)),
-                        sink,
-                    );
-                })}
+                {ctx.render(
+                    GlobalSearch::make(&self.search)
+                        .label("Search pages")
+                        .placeholder("Search pages")
+                        .debounce(Duration::from_millis(100)))}
                 <h2>"Frequently asked questions"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(parts::collapse(), sink))}
+                {ctx.render(parts::collapse())}
                 <h2>"Install command"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(Code::block(parts::INSTALL).syntax("sh").copyable(), sink);
-                })}
+                {ctx.render(Code::block(parts::INSTALL).syntax("sh").copyable())}
                 <h2>"Media"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(Image::make(BROKEN_IMAGE, "Product photo").dimensions(96, 96), sink);
-                    ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE), sink);
-                })}
+                {(
+                    ctx.render(Image::make(BROKEN_IMAGE, "Product photo").dimensions(96, 96)),
+                    ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE)),
+                )}
                 <h2>"Alerts"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(Alert::info("Plain alert"), sink);
-                    ctx.render(Alert::info("Closable alert").closable(), sink);
-                })}
-                {Lazy::new(|sink: &mut RenderSink<'_>| super::state_dump("widget-state", &self.log, sink))}
+                {(
+                    ctx.render(Alert::info("Plain alert")),
+                    ctx.render(Alert::info("Closable alert").closable()),
+                )}
+                {super::state_dump("widget-state", &self.log)}
             </section>
         }
-        .render_to(sink);
     }
 }

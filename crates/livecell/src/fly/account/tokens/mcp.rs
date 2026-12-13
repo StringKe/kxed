@@ -1,7 +1,7 @@
 //! `/account/tokens` 可选的「AI / MCP 接入指南与提示词」配置与渲染器。
 
-use crate::sdui::{render_to_string, Code, RenderSink};
-use kxed_view::{view, Lazy, PreEscaped};
+use crate::sdui::Code;
+use kxed_view::{view, PreEscaped, View};
 use serde_json::{Map, Value};
 
 /// 单个业务应用的 MCP 接入端点描述。
@@ -107,12 +107,7 @@ impl McpGuideConfig {
 }
 
 /// 将 [`McpGuideConfig`] 渲染为自包含的账户卡片正文（含端点清单、一键复制 JSON 配置与提示词模板）。
-pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> String {
-    render_to_string(|sink| render_mcp_guide_to(guide, lang, sink))
-}
-
-/// 将 [`McpGuideConfig`] 直接渲染到共享 [`RenderSink`]，保留代码块资产上浮。
-pub fn render_mcp_guide_to(guide: &McpGuideConfig, lang: &str, sink: &mut RenderSink<'_>) {
+pub fn render_mcp_guide<'a>(guide: &'a McpGuideConfig, lang: &str) -> impl View + 'a {
     let zh = is_zh(lang);
     let title = guide.resolved_title(lang);
     let copy_label = if zh { "复制" } else { "Copy" };
@@ -141,12 +136,11 @@ pub fn render_mcp_guide_to(guide: &McpGuideConfig, lang: &str, sink: &mut Render
     } else {
         Some(build_mcp_json(&guide.endpoints))
     };
-    let json = json.as_deref();
-    let title = title.as_str();
+    let config = json.map(|text| Code::block(text).copyable().copy_label(copy_label));
 
-    sink.render(view! {
+    view! {
         <div class="kxed-fly-pat-mcp">
-            <h2>{title}</h2>
+            <h2>{&title}</h2>
             @if let Some(desc) = &guide.description {
                 <p class="kxed-account-note">{desc}</p>
             }
@@ -173,32 +167,20 @@ pub fn render_mcp_guide_to(guide: &McpGuideConfig, lang: &str, sink: &mut Render
                 <div class="kxed-fly-pat-mcp-section">
                     <h3>{config_heading}</h3>
                     <p class="kxed-fly-pat-ability-desc">{config_hint}</p>
-                    {Lazy::new(|s: &mut RenderSink<'_>| {
-                        if let Some(json) = json {
-                            Code::block(json.to_owned())
-                                .copyable()
-                                .copy_label(copy_label)
-                                .render(s);
-                        }
-                    })}
+                    {&config}
                 </div>
             }
             @if let Some(prompt) = &guide.prompt_template {
                 <div class="kxed-fly-pat-mcp-section">
                     <h3>{prompt_heading}</h3>
-                    {Lazy::new(|s: &mut RenderSink<'_>| {
-                        Code::block(prompt.clone())
-                            .copyable()
-                            .copy_label(copy_label)
-                            .render(s);
-                    })}
+                    {Code::block(prompt.clone()).copyable().copy_label(copy_label)}
                 </div>
             }
             @if let Some(extra) = &guide.extra_html {
                 {PreEscaped(extra.as_str())}
             }
         </div>
-    });
+    }
 }
 
 fn build_mcp_json(endpoints: &[McpEndpoint]) -> String {
@@ -228,6 +210,7 @@ fn is_zh(lang: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{render_mcp_guide, McpEndpoint, McpGuideConfig};
+    use kxed_view::RenderSsrExt;
 
     #[test]
     fn mcp_guide_renders_endpoints_json_and_prompt_with_copyable_blocks() {
@@ -240,7 +223,7 @@ mod tests {
             .endpoint(McpEndpoint::new("gw-attr", "https://attr.example.com/mcp"))
             .prompt_template("你是平台运维助手，请通过 MCP 工具查询状态。");
 
-        let html = render_mcp_guide(&guide, "zh-CN");
+        let html = render_mcp_guide(&guide, "zh-CN").render_to_string();
         assert!(html.contains("AI / MCP 接入指南"));
         assert!(html.contains("https://hub.example.com/mcp"));
         assert!(html.contains("https://attr.example.com/mcp"));

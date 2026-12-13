@@ -232,7 +232,7 @@ impl Action {
                     .key(&key)
                     .keyboard(hint.clone())
                     .wrap(sink, |sink| {
-                        trigger.render_control(ctx, sink);
+                        sink.render(trigger.control(ctx));
                         modal.render_with_context(
                             ctx,
                             trigger_color,

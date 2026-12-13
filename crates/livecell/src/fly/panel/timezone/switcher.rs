@@ -248,7 +248,7 @@ impl TimezoneSwitcher {
                 current.as_str(),
             ));
         }
-        ctx.render(switch, sink);
+        sink.render(ctx.render(switch));
         let set_cookie = self.set_cookie_header(current);
         sink.render(kxed_view::view! {
             <span hidden data-kxed-tz-set-cookie=&set_cookie></span>

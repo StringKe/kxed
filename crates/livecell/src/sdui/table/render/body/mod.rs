@@ -12,7 +12,7 @@ use crate::sdui::RenderSink;
 
 pub(in crate::sdui::table::render) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let class = ElementKind::TABLE_BODY.default_classes();
-    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| render_rows(frame, s));
+    let body = crate::Lazy::new(|s| render_rows(frame, s));
     sink.render(crate::view! {
         <tbody class={class}>{&body}</tbody>
     });
@@ -43,6 +43,11 @@ fn render_rows(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         }
         _ => {}
     }
+    sink.without_anchors(|rows| render_records(frame, rows));
+}
+
+fn render_records(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    let records = frame.state.records();
     let groups = frame.state.snapshot().groups();
     if groups.is_empty() {
         for (index, record) in records.iter().enumerate() {

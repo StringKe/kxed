@@ -3,7 +3,7 @@
 use super::builders::{action_chrome_builders, action_control_builders};
 use super::chrome::ActionChrome;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::Value;
 
 pub struct Button {
@@ -55,20 +55,15 @@ impl Button {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        if !self.chrome.is_rendered(ctx) {
-            return;
+        if let Some(control) = self.control(ctx) {
+            self.chrome.wrap_tooltip(ctx, control, sink);
         }
-        self.chrome.wrap_tooltip(
-            ctx,
-            Lazy(|sink: &mut crate::RenderSink<'_>| self.render_control(ctx, sink)),
-            sink,
-        );
     }
 
     /// 不带悬停说明的按钮。带 modal 的 Action 把说明包在整个 action 外壳上，触发按钮的 `x-ref` 才留在外壳的作用域里。
-    pub(crate) fn render_control(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(crate) fn control(&self, ctx: &ClosureCtx<'_>) -> Option<impl RenderSsr + '_> {
         if !self.chrome.is_rendered(ctx) {
-            return;
+            return None;
         }
         let mut attrs = self
             .chrome
@@ -79,14 +74,11 @@ impl Button {
             attrs = attrs.data("livecell-click", action);
             attrs = self.call_data(attrs, ctx);
         }
-        let content = Lazy::new(|sink: &mut RenderSink<'_>| {
-            self.chrome.content(ctx, sink);
-        });
-        crate::view! {
-            <button ..attrs>{content}</button>
-        }
-        .render_to(sink);
-        push_assets(sink, &self.chrome.assets);
+        let content = self.chrome.content(ctx);
+        Some((
+            crate::view! { <button ..attrs>{content}</button> },
+            &self.chrome.assets,
+        ))
     }
 
     /// 调用参数与元数据只在真的有动作名时写出，纯装饰按钮不带任何 wire 属性。

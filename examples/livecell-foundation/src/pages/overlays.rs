@@ -4,9 +4,9 @@
 use kxed::plugins::livecell::sdui::{
     record_loader, Action, ActionGroup, ActionOutcome, ActionSet, Autocomplete, AutocompleteOption,
     Button, Card, Closure, ComponentEvent, DeleteAction, Drawer, EventCtx, FilterOption,
-    FiltersLayout, Infolist, Lazy, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx,
-    OverlayPlacement, OverlaySize, Popconfirm, RecordSource, RenderCtx, RenderSink, RenderSsr as _,
-    Schema, SchemaRender, Select, SelectFilter, SelectOption, SharedRecordSource, Surface, Table,
+    FiltersLayout, Infolist, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx,
+    OverlayPlacement, OverlaySize, Popconfirm, RecordSource, RenderCtx, RenderSsr, Schema,
+    SchemaRender, Select, SelectFilter, SelectOption, SharedRecordSource, Surface, Table,
     TableEvent, TableQuery, TableState, TextColumn, TextEntry, TextInput,
 };
 use kxed::prelude::*;
@@ -327,20 +327,19 @@ impl LiveComponent for OverlaysPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         view! {
             <section>
                 <h1>"Overlays"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(summary_card(), sink);
-                    ctx.render(dispatch_card(&self.dispatch), sink);
-                    ctx.render(shipment_facts(), sink);
-                    ctx.render(shipments_table(&self.table), sink);
-                    ctx.render(warehouses_table(&self.warehouses, &self.warehouse_actions), sink);
-                    ctx.render(shipment_drawer(&self.rates), sink);
-                })}
+                {(
+                    ctx.render(summary_card()),
+                    ctx.render(dispatch_card(&self.dispatch)),
+                    ctx.render(shipment_facts()),
+                    ctx.render(shipments_table(&self.table)),
+                    ctx.render(warehouses_table(&self.warehouses, &self.warehouse_actions)),
+                    ctx.render(shipment_drawer(&self.rates)),
+                )}
             </section>
         }
-        .render_to(sink);
     }
 }

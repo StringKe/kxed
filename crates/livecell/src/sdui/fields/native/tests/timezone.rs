@@ -118,7 +118,7 @@ async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
     };
     use crate::sdui::{
         ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, LiveComponent, LiveResult,
-        LivecellRuntime, RenderCtx, RenderOperation, RenderSink, SchemaComponent, Viewer,
+        LivecellRuntime, RenderCtx, RenderOperation, SchemaComponent, Viewer,
     };
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -155,21 +155,28 @@ async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            let errors = BTreeMap::new();
-            let state = json!({"at": "2026-09-05T11:22:00Z"});
-            let viewer = Viewer::anonymous();
-            let cctx =
-                ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-            sink.render(crate::sdui::view! {
-                <div data-saved={&self.saved_utc}>
-                    {crate::sdui::Lazy::new(|s| {
-                        DateTimePicker::make("at")
-                            .viewer_time_zone()
-                            .render_schema(&cctx, s);
-                    })}
-                </div>
-            });
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            crate::Lazy::new(move |sink| {
+                let errors = BTreeMap::new();
+                let state = json!({"at": "2026-09-05T11:22:00Z"});
+                let viewer = Viewer::anonymous();
+                let cctx = ClosureCtx::for_render(
+                    &errors,
+                    &state,
+                    &viewer,
+                    RenderOperation::Direct,
+                    false,
+                );
+                sink.render(crate::sdui::view! {
+                    <div data-saved={&self.saved_utc}>
+                        {crate::sdui::Lazy::new(|s| {
+                            DateTimePicker::make("at")
+                                .viewer_time_zone()
+                                .render_schema(&cctx, s);
+                        })}
+                    </div>
+                });
+            })
         }
     }
 

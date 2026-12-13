@@ -23,8 +23,8 @@ impl LiveComponent for Parked {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("parked");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "parked"
     }
 }
 
@@ -53,8 +53,8 @@ impl LiveComponent for StuckFirstDrop {
         self.parked.event(event, ctx).await
     }
 
-    fn render(&self, ctx: crate::RenderCtx<'_>, sink: &mut crate::RenderSink<'_>) {
-        self.parked.render(ctx, sink)
+    fn render<'a>(&'a self, ctx: crate::RenderCtx<'a>) -> impl crate::RenderSsr + 'a {
+        self.parked.render(ctx)
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {

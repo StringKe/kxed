@@ -6,9 +6,7 @@ use crate::sdui::infolist::text_size_style;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IconPosition, SchemaComponent};
 use crate::sdui::value::{cell_text, truncate};
-use crate::sdui::{
-    render_with_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, Style, Tooltip,
-};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, Style, Tooltip};
 
 /// 列装饰与展示型列的样式。第三方 crate 展开 `column_builders!` 时也要拿到这份 CSS，因此它是函数而不是宏：`style!` 的 include 基准是调用宏的 crate，宏展开在别处会找不到文件。
 pub fn column_style() -> Style {
@@ -129,8 +127,7 @@ impl PreparedColumn<'_> {
             .filter(|text| !text.is_empty())
         {
             Some(text) => {
-                let (raw_html, assets) = render_with_assets(|inner| body.render_to(inner));
-                sink.assets.extend_assets(&assets);
+                let raw_html = sink.capture(|inner| inner.render(body));
                 Tooltip::raw_html(text, raw_html)
                     .key(format!("cell-{}", hashed_key(&self.field_path())))
                     .render_schema(self.ctx(), sink);

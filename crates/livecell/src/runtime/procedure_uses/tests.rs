@@ -92,7 +92,7 @@ fn each_usage_requires_its_kind_and_a_single_value() {
 struct Uses;
 
 impl crate::LiveComponent for Uses {
-    fn render(&self, _ctx: crate::RenderCtx<'_>, _sink: &mut crate::RenderSink<'_>) {}
+    fn render(&self, _ctx: crate::RenderCtx<'_>) -> impl crate::RenderSsr {}
 
     fn procedure_uses() -> Vec<(&'static str, ProcedureUsage)> {
         vec![
@@ -106,7 +106,7 @@ impl crate::LiveComponent for Uses {
 struct Records;
 
 impl crate::LiveComponent for Records {
-    fn render(&self, _ctx: crate::RenderCtx<'_>, _sink: &mut crate::RenderSink<'_>) {
+    fn render(&self, _ctx: crate::RenderCtx<'_>) -> impl crate::RenderSsr {
         crate::record_procedure_use("q.list", ProcedureUsage::Action);
         crate::record_procedure_use("q.list", ProcedureUsage::Action);
     }
@@ -115,8 +115,8 @@ impl crate::LiveComponent for Records {
 struct CannotRenderFresh;
 
 impl crate::LiveComponent for CannotRenderFresh {
-    fn render(&self, _ctx: crate::RenderCtx<'_>, _sink: &mut crate::RenderSink<'_>) {
-        panic!("rendered before mount")
+    fn render(&self, _ctx: crate::RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::Lazy::new(|_| panic!("rendered before mount"))
     }
 }
 

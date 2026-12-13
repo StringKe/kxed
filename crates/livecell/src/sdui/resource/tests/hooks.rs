@@ -1,7 +1,7 @@
 use crate::hooks::{
     HookAmbient, PageHook, RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
 };
-use crate::sdui::{render_to_string, RenderCtx, ResourcePage};
+use crate::sdui::{RenderCtx, RenderSsrExt, ResourcePage};
 
 #[test]
 fn resource_page_renders_page_and_header_hooks_and_lifts_empty_actions_guard() {
@@ -30,7 +30,9 @@ fn resource_page_renders_page_and_header_hooks_and_lifts_empty_actions_guard() {
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
     // actions 为空，但 HeaderActionsBefore/After 非空，应放开守卫渲染容器
-    let html = render_to_string(|sink| ResourcePage::make("Orders").render(&ctx, "[body]", sink));
+    let html = ResourcePage::make("Orders")
+        .render(ctx, "[body]")
+        .render_to_string();
 
     let p_start = html.find("[page-start]").expect("PageStart");
     let h_before = html.find("[hdr-before]").expect("HeaderBefore");
@@ -52,7 +54,9 @@ fn resource_page_renders_page_and_header_hooks_and_lifts_empty_actions_guard() {
 #[test]
 fn resource_page_zero_cost_omits_actions_container_when_unused() {
     let ctx = RenderCtx::new("test", 0);
-    let html = render_to_string(|sink| ResourcePage::make("Orders").render(&ctx, "[body]", sink));
+    let html = ResourcePage::make("Orders")
+        .render(ctx, "[body]")
+        .render_to_string();
     assert!(!html.contains("kxed-resource-page-actions"), "{html}");
 }
 
@@ -79,9 +83,9 @@ fn resource_page_render_outcome_fires_error_page_and_page_hooks_without_header()
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new().with_status_code(Some(404)));
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
-    let html = render_to_string(|sink| {
-        ResourcePage::make("Orders").render_outcome(&ctx, "[404-view]", sink)
-    });
+    let html = ResourcePage::make("Orders")
+        .render_outcome(ctx, "[404-view]")
+        .render_to_string();
 
     assert!(!html.contains("[hdr-should-not-render]"), "{html}");
     assert!(!html.contains("<header"), "{html}");

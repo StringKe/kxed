@@ -4,7 +4,7 @@ use super::super::{DescriptionsLayout, Infolist, TextEntry};
 use crate::sdui::json_view::JsonEntry;
 use crate::sdui::schema::{Size, Surface};
 use crate::sdui::table::TableDensity;
-use crate::sdui::{render_with_assets, ViewAsset};
+use crate::sdui::ViewAsset;
 use serde_json::json;
 
 fn descriptions(
@@ -13,7 +13,7 @@ fn descriptions(
     let infolist = build(Infolist::make(json!({"name": "kxed", "plan": "pro"})))
         .entry(TextEntry::make("name"))
         .entry(TextEntry::make("plan"));
-    let (html, assets) = render_with_assets(|sink| infolist.render(sink));
+    let (html, assets) = crate::RenderSsrExt::render_with_assets(&infolist);
     (super::strip_kx_anchors(&html), assets)
 }
 

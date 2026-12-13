@@ -8,7 +8,7 @@ use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::table::column::{css_length, PreparedColumn, RecordLink, TableColumn};
 use crate::sdui::table::records::Record;
 use crate::sdui::table::state::RowCheckState;
-use crate::sdui::{render_with_assets, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink};
 use controls::{
     expand_cell, record_link, reorder_cell, select_cell, tree_toggle, write_lead_td_open,
 };
@@ -196,7 +196,7 @@ fn cell(
             attrs = attrs.data("stack-title", "");
             None
         } else {
-            let (html, assets) = render_with_assets(|s| {
+            let html = sink.capture(|s| {
                 prepared.wrap_cell_tooltip(
                     Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)),
                     s,
@@ -206,7 +206,7 @@ fn cell(
                 // 没有内容的格子在卡片里不留列名，否则整张卡片多出一行只有标签的空白。
                 attrs = attrs.data("stack-empty", "");
             }
-            Some((html, assets))
+            Some(html)
         }
     } else {
         None
@@ -218,8 +218,7 @@ fn cell(
         if let Some(text) = &chrome.description_above {
             write_description(&text.get(ctx), s);
         }
-        if let Some((html, assets)) = &buffered_content {
-            s.assets.extend_assets(assets);
+        if let Some(html) = &buffered_content {
             s.buf.push_raw(html);
         } else {
             prepared.wrap_cell_tooltip(

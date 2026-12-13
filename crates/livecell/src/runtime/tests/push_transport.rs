@@ -19,8 +19,8 @@ impl LiveComponent for TransportPage {
         vec![crate::style!(file: "tests/fixtures/plugin.css")]
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<section>feed</section>");
+    fn render(&self, _: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped("<section>feed</section>")
     }
 }
 
@@ -94,8 +94,8 @@ impl LiveComponent for SdkPage {
         Some(PushTransport::WebTransport)
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<section>client</section>");
+    fn render(&self, _: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped("<section>client</section>")
     }
 }
 

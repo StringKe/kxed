@@ -4,7 +4,6 @@ use crate::livecell::fly::FlyAccounts;
 use axum::response::{Html, IntoResponse, Response};
 use kxed_livecell::fly::account::AccountPage;
 use kxed_livecell::sdui::{PreEscaped, SchemaNode, SchemaRender};
-use kxed_livecell::RenderSsr;
 
 /// 登录后账户工作区统一外壳渲染：命中宿主 `PanelShellHandle` 时继承其框架与顶栏，
 /// 无 Panel 或无权进入时平滑降级为同一套 `AppLayout` + `SubNavigation` 静态文档。
@@ -97,7 +96,7 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
         base_ctx.with_hook_runtime(runtime)
     };
     let ctx = base_ctx.with_schema(&state, viewer, kxed_livecell::RenderOperation::Direct);
-    let body = status::RenderedFragment::render(|sink| {
+    let body = status::RenderedFragment::capture(|sink| {
         if bypass_hooks {
             page.render_panel_body(csrf, sink);
         } else {
@@ -166,14 +165,9 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
             )
             .external()
             .button()]);
-            status::RenderedFragment::render(|sink| {
-                let inner = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
-                    banner.render_to(sink);
-                    body.render_to(sink);
-                });
-                sink.render(kxed_view::view! {
-                    <div class="kxed-fly-impersonating">{inner}</div>
-                });
+            let inner = (banner, body);
+            status::RenderedFragment::render(kxed_view::view! {
+                <div class="kxed-fly-impersonating">{inner}</div>
             })
         }
         None => body,
@@ -205,17 +199,10 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
     if let Some(back_href) = return_to.and_then(|path| accounts.return_path(path)) {
         layout = layout.back_link(back_label, back_href);
     }
-    let layout_rendered = status::RenderedFragment::render(|sink| {
-        ctx.render(layout, sink);
-    });
-    let rendered = status::RenderedFragment::render(|sink| {
-        let layout_view = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
-            layout_rendered.render_to(sink);
-        });
-        sink.render(kxed_view::view! {
-            <div class="kxed-fly">{layout_view}</div>
-        });
-    });
+    let layout_view = ctx.render(layout);
+    let rendered = kxed_view::view! {
+        <div class="kxed-fly">{layout_view}</div>
+    };
     let html = words.render_panel_document(title, rendered, true, &styles);
     protected(Html(html).into_response())
 }

@@ -1,7 +1,6 @@
 use super::JsIsland;
-use crate::sdui::{
-    render_with_assets, script, style, ClosureCtx, SchemaComponentExt, ViewAsset, Widgets,
-};
+use crate::sdui::{script, style, ClosureCtx, SchemaComponentExt, ViewAsset, Widgets};
+use crate::RenderSsrExt;
 use serde::Serialize;
 
 fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {
@@ -32,7 +31,7 @@ fn island_renders_stable_keys_metadata_payload_and_morph_ignore_slot() {
         .on_event("brush_select")
         .on_event("point_click");
 
-    let (markup, assets) = render_with_assets(|sink| island.render(sink));
+    let (markup, assets) = island.render_with_assets();
     let markup = crate::sdui::widgets::tests::strip_kx_anchors(&markup);
 
     assert_eq!(island.id(), "sales-echart");

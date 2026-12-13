@@ -2,9 +2,10 @@
 
 use super::{OneTimeSecret, ACTION_DISMISS_SECRET};
 use crate::fly::i18n;
-use crate::sdui::{push_style, Alert, Button, Code, RenderCtx, RenderSink, SchemaRender, Size};
-use kxed_view::{view, Lazy};
-use std::cell::RefCell;
+use crate::sdui::{
+    stylesheet, Alert, Button, Code, RenderCtx, RenderSink, RenderSsr, SchemaRender, Size,
+};
+use kxed_view::view;
 
 /// 一次性密文回显视图组件；复用 Livecell `data-livecell-copy` 一键复制能力，零内联复杂表达式。
 pub struct SecretReveal<'a> {
@@ -27,75 +28,58 @@ impl<'a> SecretReveal<'a> {
     }
 
     /// 渲染一次性密文回显卡片；不写入 `schema_state()`，明文仅出现在当次响应 DOM 中。
-    pub fn render(&self, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub fn render<'b, 'ctx>(&'b self, ctx: RenderCtx<'ctx>) -> impl RenderSsr + use<'a, 'b, 'ctx> {
         let title = self
             .secret
             .title_text()
             .map(str::to_owned)
-            .unwrap_or_else(|| i18n::text(ctx, "fly-secret-reveal-title", &[]));
+            .unwrap_or_else(|| i18n::text(&ctx, "fly-secret-reveal-title", &[]));
         let warning = self
             .secret
             .warning_text()
             .map(str::to_owned)
-            .unwrap_or_else(|| i18n::text(ctx, "fly-secret-reveal-warning", &[]));
+            .unwrap_or_else(|| i18n::text(&ctx, "fly-secret-reveal-warning", &[]));
         let copy_label = self
             .secret
             .copy_label_text()
             .map(str::to_owned)
-            .unwrap_or_else(|| i18n::text(ctx, "fly-secret-reveal-copy", &[]));
+            .unwrap_or_else(|| i18n::text(&ctx, "fly-secret-reveal-copy", &[]));
 
-        let alert = RefCell::new(Some(Alert::warning(title).description(warning)));
-        let code = RefCell::new(Some(
+        let alert = ctx.render(Alert::warning(title).description(warning));
+        let code = ctx.render(
             Code::block(self.secret.expose().to_owned())
                 .copyable()
                 .copy_label(copy_label),
-        ));
+        );
         let label = self.secret.label_text().filter(|value| !value.is_empty());
-
-        push_style(sink, crate::sdui::style!(file: "assets/resource.css"));
-        sink.render(view! {
+        let card = view! {
             <section
                 class="kxed-secret-reveal"
                 role="status"
                 aria-live="polite"
                 data-kxed-secret-reveal="once"
             >
-                {Lazy::new(|s: &mut RenderSink<'_>| {
-                    if let Some(alert) = alert.borrow_mut().take() {
-                        ctx.render(alert, s);
-                    }
-                })}
+                {&alert}
                 @if let Some(label) = label {
                     <p class="kxed-secret-reveal-label">{label}</p>
                 }
                 <div class="kxed-secret-reveal-value">
-                    {Lazy::new(|s: &mut RenderSink<'_>| {
-                        if let Some(code) = code.borrow_mut().take() {
-                            ctx.render(code, s);
-                        }
-                    })}
+                    {&code}
                 </div>
                 @if let Some(action) = &self.dismiss_action {
                     <div class="kxed-secret-reveal-actions">
-                        {Lazy::new(|s: &mut RenderSink<'_>| {
-                            let dismiss_label = self
-                                .secret
-                                .dismiss_label_text()
-                                .map(str::to_owned)
-                                .unwrap_or_else(|| {
-                                    i18n::text(ctx, "fly-secret-reveal-dismiss", &[])
-                                });
-                            ctx.render(
-                                Button::make(dismiss_label)
-                                    .size(Size::Sm)
-                                    .action(action.clone()),
-                                s,
-                            );
-                        })}
+                        @let dismiss_label = self.secret.dismiss_label_text()
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| i18n::text(&ctx, "fly-secret-reveal-dismiss", &[]));
+                        {ctx.render(Button::make(dismiss_label).size(Size::Sm).action(action.clone()))}
                     </div>
                 }
             </section>
-        });
+        };
+        (
+            stylesheet(crate::sdui::style!(file: "assets/resource.css")),
+            card,
+        )
     }
 }
 
@@ -108,7 +92,9 @@ pub(crate) fn render_secret_reveal(
     let Some(secret) = secret else {
         return;
     };
-    SecretReveal::new(secret)
-        .dismiss_action(ACTION_DISMISS_SECRET)
-        .render(ctx, sink);
+    sink.render(
+        SecretReveal::new(secret)
+            .dismiss_action(ACTION_DISMISS_SECRET)
+            .render(*ctx),
+    );
 }

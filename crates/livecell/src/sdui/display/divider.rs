@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{push_style, view, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, view, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DividerOrientation {
@@ -64,26 +64,25 @@ impl Divider {
         self
     }
 
-    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        if self.orientation == DividerOrientation::Vertical {
-            view! {
-                <div class="kxed-divider kxed-divider-vertical" role="separator" aria-orientation="vertical"></div>
-            }
-            .render_to(sink);
-        } else if let Some(label) = &self.label {
-            let pos = self.label_position.token();
-            let text = label.get(ctx);
-            view! {
-                <div class="kxed-divider kxed-divider-labelled" data-label-position={pos} role="separator" aria-orientation="horizontal">
-                    <span class="kxed-divider-line" aria-hidden="true"></span>
-                    <span class="kxed-divider-text">{&text}</span>
-                    <span class="kxed-divider-line" aria-hidden="true"></span>
-                </div>
-            }
-            .render_to(sink);
-        } else {
-            view! { <hr class="kxed-divider"> }.render_to(sink);
-        }
-        push_style(sink, display_style());
+    pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
+        let vertical = self.orientation == DividerOrientation::Vertical;
+        let label = self
+            .label
+            .as_ref()
+            .filter(|_| !vertical)
+            .map(|label| label.get(ctx));
+        let pos = self.label_position.token();
+        let rule = (!vertical && label.is_none()).then(|| view! { <hr class="kxed-divider"> });
+        let divider = vertical.then(|| view! {
+            <div class="kxed-divider kxed-divider-vertical" role="separator" aria-orientation="vertical"></div>
+        });
+        let labelled = label.map(|text| view! {
+            <div class="kxed-divider kxed-divider-labelled" data-label-position={pos} role="separator" aria-orientation="horizontal">
+                <span class="kxed-divider-line" aria-hidden="true"></span>
+                <span class="kxed-divider-text">{&text}</span>
+                <span class="kxed-divider-line" aria-hidden="true"></span>
+            </div>
+        });
+        (rule, divider, labelled, stylesheet(display_style()))
     }
 }

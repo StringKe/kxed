@@ -93,16 +93,12 @@ impl PanelPage {
         );
         let content = context::scope_sync(&self.shared.defaults, &self.timezone, || {
             RenderedFragment::capture(|inner_sink| match self.inner.as_ref() {
-                None => wrap_error_page(
-                    &ctx,
-                    |s| {
-                        ctx.render(
-                            ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
-                            s,
-                        );
-                    },
-                    inner_sink,
-                ),
+                None => inner_sink.render(wrap_error_page(
+                    ctx,
+                    ctx.render(
+                        ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
+                    ),
+                )),
                 Some(inner) => inner.render(ctx, inner_sink),
             })
         });
@@ -248,17 +244,11 @@ impl Shell<'_> {
                 layout = layout.topbar_end(item);
             }
         }
-        let layout = std::cell::RefCell::new(Some(layout));
+        let offline = offline_notice.then(|| ctx.render(OfflineNotice::make()));
+        let layout = ctx.render(layout);
         sink.render(kxed_view::view! {
             <div class="kxed-fly">
-                {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
-                    if offline_notice {
-                        ctx.render(OfflineNotice::make(), s);
-                    }
-                    if let Some(layout) = layout.borrow_mut().take() {
-                        ctx.render(layout, s);
-                    }
-                })}
+                {(&offline, &layout)}
             </div>
         });
     }
@@ -281,16 +271,13 @@ pub(in crate::fly::panel) fn wrap_impersonation_banner(
         return RenderedFragment::capture(|sink| {
             sink.render(kxed_view::view! {
                 <div class="kxed-fly-impersonating">
-                    {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
-                        banner.render_to(s);
-                        content.render_to(s);
-                    })}
+                    {(&banner, &content)}
                 </div>
             });
         })
         .into_node();
     }
-    RenderedFragment::capture(|sink| content.render_to(sink)).into_node()
+    RenderedFragment::capture(|sink| sink.render(content)).into_node()
 }
 
 /// 供 `PanelLayout` 与 `AppLayout` 共用的宿主顶栏右侧工具项装配：可选时区切换、语言切换、自定义 `topbar_items` 与账户菜单。

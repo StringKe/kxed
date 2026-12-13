@@ -7,7 +7,7 @@ use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::display::MoneyDisplay;
 use crate::sdui::schema::{Closure, ElementKind};
-use crate::sdui::{Assets, Lazy, RenderSink};
+use crate::sdui::{Assets, RenderSink};
 use kxed_utils::money::Currency;
 use std::sync::{Arc, RwLock};
 
@@ -99,19 +99,9 @@ impl TableColumn for MoneyColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let display = self.display.read().expect("money display lock");
-        cell.decorated(
-            Lazy(|sink: &mut RenderSink<'_>| {
-                if !display.render_value(
-                    cell.ctx(),
-                    cell.value(),
-                    |text| cell.decorated_text(text),
-                    sink,
-                ) {
-                    sink.buf.push_escaped(&cell.display_text());
-                }
-            }),
-            sink,
-        );
+        let amount = display.value_view(cell.ctx(), cell.value(), |text| cell.decorated_text(text));
+        let fallback = amount.is_none().then(|| cell.display_text());
+        cell.decorated((amount, fallback), sink);
     }
 }
 

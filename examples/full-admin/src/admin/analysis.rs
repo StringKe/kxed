@@ -6,11 +6,11 @@ use crate::shop::orders::status_label;
 use crate::shop::stats::{range_label, Analysis as Reading, Period, RANGES};
 use crate::shop::{yuan, CURRENCY};
 use kxed::plugins::livecell::sdui::{
-    render_widget, ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid, Lazy,
-    NumberColumn, PreEscaped, Record, RecordPage, RenderSink, RenderSsr as _, ResourcePage,
-    RingProgress, RingSection, Schema, SchemaComponent, SchemaNode, SchemaRender, SegmentedControl,
-    SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget, Table, TableState, TextColumn,
-    Widget, WidgetChrome, Widgets,
+    render_widget, ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid,
+    NumberColumn, PreEscaped, Record, RecordPage, RenderSink, RenderSsr, ResourcePage,
+    RingProgress, RingSection, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
+    SchemaRender, SegmentedControl, SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget,
+    Table, TableState, TextColumn, Widget, WidgetChrome, Widgets,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
@@ -195,13 +195,12 @@ impl Analysis {
         impl SchemaComponent for Captioned {
             fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
                 let caption = self.caption;
-                view! {
+                sink.render(view! {
                     <div class="kxed-widget-figure">
                         <p class="kxed-widget-group-label">{caption}</p>
-                        {Lazy::new(|sink: &mut RenderSink<'_>| self.body.render(ctx, sink))}
+                        {self.body.view_in(ctx)}
                     </div>
-                }
-                .render_to(sink);
+                });
             }
         }
         struct GaugeBody(GaugeChart);
@@ -279,7 +278,7 @@ impl LiveComponent for Analysis {
         json!({ RANGE_FIELD: self.days.to_string() })
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let range = SegmentedControl::make(RANGE_FIELD)
             .label("统计范围")
             .hidden_label()
@@ -339,10 +338,6 @@ impl LiveComponent for Analysis {
                 range_label(self.days)
             ))
             .action(Schema::new().component(range))
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
-                sink,
-            );
+            .render(ctx, ctx.render(body))
     }
 }

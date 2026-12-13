@@ -1,5 +1,4 @@
 use super::*;
-use crate::RenderSink;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,8 +35,8 @@ impl LiveComponent for ProbePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped(self.label);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        self.label
     }
 }
 

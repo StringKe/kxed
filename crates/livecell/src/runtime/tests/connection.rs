@@ -1,5 +1,5 @@
 use super::*;
-use crate::{QueryCtx, RenderSink};
+use crate::QueryCtx;
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -25,8 +25,8 @@ impl LiveComponent for Page {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div></div>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped("<div></div>")
     }
 }
 
@@ -46,8 +46,8 @@ impl LiveComponent for DroppedPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div></div>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped("<div></div>")
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {

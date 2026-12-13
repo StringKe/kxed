@@ -6,7 +6,7 @@ use crate::hooks::{
 };
 use crate::page::Layout as DocumentLayout;
 use crate::sdui::{
-    Language, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Viewer, ViewerProfile,
+    Language, LiveComponent, LivecellRuntime, RenderCtx, RenderSsr, Viewer, ViewerProfile,
     ViewerTenant,
 };
 use std::collections::BTreeMap;
@@ -45,19 +45,18 @@ impl PanelAccess for MenuAccess {
 struct InspectRuntimePage;
 
 impl LiveComponent for InspectRuntimePage {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let Some(rt) = ctx.hook_runtime() else {
-            sink.buf.push_static("NO_RUNTIME");
-            return;
+            return "NO_RUNTIME".to_owned();
         };
         let ambient = rt.ambient();
-        sink.buf.push_escaped(&format!(
+        format!(
             "RUNTIME_OK:{}:{:?}:{}:{}",
             ambient.panel_id.unwrap_or(""),
             ambient.layout,
             ambient.route_path,
             ambient.has_inner_page
-        ));
+        )
     }
 }
 

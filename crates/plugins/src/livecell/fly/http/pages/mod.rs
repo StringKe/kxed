@@ -20,12 +20,10 @@ use std::sync::Arc;
 pub(super) use workspace::{render_workspace_page_with_csrf, render_workspace_with_csrf};
 
 pub(super) fn link(href: String, label: &str) -> status::RenderedFragment {
-    status::RenderedFragment::render(|sink| {
-        sink.render(kxed_view::view! {
-            <div class="kxed-simple-page-footer">
-                <a class="kxed-link" href={href.as_str()}>{label}</a>
-            </div>
-        });
+    status::RenderedFragment::render(kxed_view::view! {
+        <div class="kxed-simple-page-footer">
+            <a class="kxed-link" href={href.as_str()}>{label}</a>
+        </div>
     })
 }
 

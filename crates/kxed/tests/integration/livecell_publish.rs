@@ -6,7 +6,7 @@ use futures_util::StreamExt;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
-    EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSink,
+    EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSsr,
     TopicMessage,
 };
 use kxed::App;
@@ -38,8 +38,8 @@ impl LiveComponent for Board {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text(&format!("board saw {:?}", self.seen));
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        format!("board saw {:?}", self.seen)
     }
 }
 

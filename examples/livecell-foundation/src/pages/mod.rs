@@ -17,23 +17,22 @@ pub(super) mod widgets;
 use crate::notes::ExportNotes;
 use kxed::plugins::livecell::sdui::FormState;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, LivecellAppCtx, MountCtx,
-    RenderCtx, RenderSink, RenderSsr as _,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellAppCtx, MountCtx,
+    RenderCtx, RenderSsr,
 };
 use kxed::prelude::*;
 use kxed::serde_json;
-use kxed::view::view;
+use kxed::view::{view, View};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static SAVES: AtomicU64 = AtomicU64::new(0);
 
 /// 服务端看到的页面状态，写成一行 JSON 供浏览器回归核对；折行后窄屏也不横向溢出。
-fn state_dump(id: &str, state: &serde_json::Value, sink: &mut RenderSink<'_>) {
+fn state_dump(id: &'static str, state: &serde_json::Value) -> impl View {
     let text = state.to_string();
     view! {
         <pre id={id} style="white-space:pre-wrap;overflow-wrap:anywhere">{text}</pre>
     }
-    .render_to(sink);
 }
 
 pub struct PageA {
@@ -105,7 +104,7 @@ impl LiveComponent for PageA {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let count = self.count;
         let name = self.name.as_str();
         let uploaded = self
@@ -116,7 +115,7 @@ impl LiveComponent for PageA {
             .unwrap_or_default();
         view! {
             <section x-data="{open:true}">
-                {Lazy::new(|sink: &mut RenderSink<'_>| chrome::nav_bar("/", sink))}
+                {chrome::nav_bar("/")}
                 <h1>"Page A"</h1>
                 <p class="foundation-lead">
                     "Livecell protocol & SDUI workbench: real-time server state, Alpine local state, direct object-store uploads, and DOM morph navigation."
@@ -128,7 +127,7 @@ impl LiveComponent for PageA {
                         <button type="button" data-livecell-click="increment">{format!("Count {count}")}</button>
                         <div id="lc-clock" class="foundation-status" data-livecell-id="clock">"Waiting for realtime"</div>
                     </div>
-                    {Lazy::new(|sink: &mut RenderSink<'_>| form::page_a(ctx, name, sink))}
+                    {form::page_a(ctx, name)}
                     <p class="foundation-status">{uploaded}</p>
                     <div class="foundation-row">
                         <a href="/b" data-livecell-navigate="">"Page B"</a>
@@ -138,7 +137,6 @@ impl LiveComponent for PageA {
                 </div>
             </section>
         }
-        .render_to(sink);
     }
 }
 
@@ -168,7 +166,7 @@ impl LiveComponent for PageB {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
         let saves = SAVES.load(Ordering::Acquire);
         view! {
             <section x-data="{open:true}">
@@ -181,7 +179,6 @@ impl LiveComponent for PageB {
                 <a href="/a?tab=return" data-livecell-navigate="">"Page A"</a>
             </section>
         }
-        .render_to(sink);
     }
 }
 
@@ -201,7 +198,7 @@ impl LiveComponent for PagePrivate {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        view! { <h1>"Private"</h1> }.render_to(sink);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        view! { <h1>"Private"</h1> }
     }
 }

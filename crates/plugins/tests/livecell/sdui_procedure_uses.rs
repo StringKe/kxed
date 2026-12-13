@@ -4,7 +4,7 @@
 use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::livecell::sdui::{Action, ActionSet, Schema, SchemaRender, Select};
-use kxed_plugins::livecell::{LiveComponent, LivecellPlugin, RenderCtx, RenderSink};
+use kxed_plugins::livecell::{LiveComponent, LivecellPlugin, RenderCtx, RenderSsr};
 use kxed_runtime::procedure::{mutation, query};
 use serde_json::json;
 
@@ -47,8 +47,8 @@ async fn build_failure(plugin: LivecellPlugin) -> String {
 struct BoundToQuery;
 
 impl LiveComponent for BoundToQuery {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Schema::bind(lookup), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Schema::bind(lookup))
     }
 }
 
@@ -56,11 +56,8 @@ impl LiveComponent for BoundToQuery {
 struct OptionsFromMutation;
 
 impl LiveComponent for OptionsFromMutation {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(
-            Schema::new().component(Select::make("word").remote(save)),
-            sink,
-        );
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Schema::new().component(Select::make("word").remote(save)))
     }
 }
 
@@ -78,27 +75,24 @@ impl Default for ActionOnQuery {
 }
 
 impl LiveComponent for ActionOnQuery {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(self.actions.page_actions(), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(self.actions.page_actions())
     }
 }
 
 struct Correct;
 
 impl LiveComponent for Correct {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(
-            Schema::bind(save).component(Select::make("word").remote(lookup)),
-            sink,
-        );
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Schema::bind(save).component(Select::make("word").remote(lookup)))
     }
 }
 
 struct Misspelled;
 
 impl LiveComponent for Misspelled {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Schema::bind("lc.sdui.sav"), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Schema::bind("lc.sdui.sav"))
     }
 }
 

@@ -212,7 +212,7 @@ impl TenantSwitcher {
         let trigger = dropdown::trigger(attributes, ids);
         view! {
             <button ..&trigger>
-                {Lazy::new(|s| self.chrome.content(ctx, s))}
+                {self.chrome.content(ctx)}
             </button>
         }
         .render_to(sink);

@@ -3,13 +3,13 @@
 
 use kxed::plugins::livecell::sdui::{
     render_json, Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, Chip, ChipGroup,
-    ChipOption, ComponentEvent, DatePicker, EventCtx, JsonView, Lazy, LiveComponent, LiveError,
-    LiveResult, Pagination, PaginationState, PinInput, Rating, RenderCtx, RenderSink,
-    RenderSsr as _, Repeater, RepeaterItem, Schema, SchemaRender, Select, SelectOption, Size, Stat,
-    StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState, Widgets,
+    ChipOption, ComponentEvent, DatePicker, EventCtx, JsonView, LiveComponent, LiveError,
+    LiveResult, Pagination, PaginationState, PinInput, Rating, RenderCtx, RenderSsr, Repeater,
+    RepeaterItem, Schema, SchemaRender, Select, SelectOption, Size, Stat, StatWidget, TextInput,
+    TreeNode, TreeSelect, TreeState, ViewState, Widgets,
 };
 use kxed::serde_json::{json, Value};
-use kxed::view::view;
+use kxed::view::{view, View};
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 四个 TreeSelect 的字段名、标签、档位与校验错误。
@@ -97,82 +97,73 @@ impl LiveComponent for ComponentsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let payload = json!({"id": 42, "tags": ["new", "vip"]});
         view! {
             <section>
                 <h1>"Components"</h1>
                 <h2>"Rating"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(Rating::make("score").label("Score").live(), sink);
+                {(
+                    ctx.render(Rating::make("score").label("Score").live()),
                     ctx.render(
                         Rating::make("half")
                             .label("Half stars")
                             .allow_half()
                             .allow_clear()
                             .value("2.5")
-                            .live(),
-                        sink,
-                    );
+                            .live()),
                     ctx.render(
                         Rating::make("average")
                             .label("Average rating")
                             .value("4")
-                            .readonly(),
-                        sink,
-                    );
-                })}
+                            .readonly()),
+                )}
                 <h2>"Pin input"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(PinInput::make("code").label("Verification code").length(6), sink);
-                    ctx.render(PinInput::make("voucher").label("Voucher").alphanumeric(), sink);
-                })}
+                {(
+                    ctx.render(PinInput::make("code").label("Verification code").length(6)),
+                    ctx.render(PinInput::make("voucher").label("Voucher").alphanumeric()),
+                )}
                 <h2>"Date picker sizes"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(due("due_sm", "Due (small)", Size::Sm), sink);
-                    ctx.render(due("due_md", "Due (medium)", Size::Md), sink);
-                    ctx.render(due("due_lg", "Due (large)", Size::Lg), sink);
-                })}
+                {(
+                    ctx.render(due("due_sm", "Due (small)", Size::Sm)),
+                    ctx.render(due("due_md", "Due (medium)", Size::Md)),
+                    ctx.render(due("due_lg", "Due (large)", Size::Lg)),
+                )}
                 <h2>"Tree select sizes"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    for (index, state) in self.regions.iter().enumerate() {
-                        ctx.render(region(index, state), sink);
-                    }
-                    for (index, state) in self.picked.iter().enumerate() {
-                        ctx.render(picked(index, state), sink);
-                    }
-                    ctx.render(TextInput::make("city").label("City").error("Enter a city"), sink);
-                })}
+                @for (index, state) in self.regions.iter().enumerate() key=index {
+                    {ctx.render(region(index, state))}
+                }
+                @for (index, state) in self.picked.iter().enumerate() key=index {
+                    {ctx.render(picked(index, state))}
+                }
+                {ctx.render(TextInput::make("city").label("City").error("Enter a city"))}
                 <h2>"Choice sizes"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(choices(), sink))}
+                {ctx.render(choices())}
                 <h2>"Searchable select"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(plan(), sink))}
+                {ctx.render(plan())}
                 <h2>"Collapsible repeater"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(contacts(), sink))}
+                {ctx.render(contacts())}
                 <h2>"Collapsible builder"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(sections(), sink))}
+                {ctx.render(sections())}
                 <h2>"Locked and large fields"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(super::locked::collections(), sink))}
+                {ctx.render(super::locked::collections())}
                 <h2>"Widget states"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(states(), sink))}
+                {ctx.render(states())}
                 <h2>"Invoices"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    invoices(&self.invoices, sink);
-                    ctx.render(Pagination::make(&self.invoices).with_total_count(), sink);
-                })}
+                {(
+                    invoices(&self.invoices),
+                    ctx.render(Pagination::make(&self.invoices).with_total_count()),
+                )}
                 <h2>"JSON view"</h2>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    render_json(&payload, &JsonView::make().label("Order payload"), sink);
-                })}
-                {Lazy::new(|sink: &mut RenderSink<'_>| super::state_dump("component-state", &self.form, sink))}
+                {render_json(&payload, &JsonView::make().label("Order payload"))}
+                {super::state_dump("component-state", &self.form)}
             </section>
         }
-        .render_to(sink);
     }
 }
 
 /// 当前页的发票编号，按分页状态的区间算出。
-fn invoices(pager: &PaginationState, sink: &mut RenderSink<'_>) {
+fn invoices(pager: &PaginationState) -> impl View {
     let (start, end) = pager.range();
     view! {
         <ul id="invoice-list">
@@ -181,7 +172,6 @@ fn invoices(pager: &PaginationState, sink: &mut RenderSink<'_>) {
             }
         </ul>
     }
-    .render_to(sink);
 }
 
 /// 服务端月历的三个档位：月历的标题、导航按钮与日期格子随字段档位取高度。

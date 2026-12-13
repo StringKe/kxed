@@ -1,5 +1,4 @@
 use super::*;
-use crate::RenderSink;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 struct PrivatePage {
@@ -26,7 +25,7 @@ impl LiveComponent for PrivatePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {}
 
     async fn drop_component(&mut self) -> crate::LiveResult {
         self.dropped.store(true, Ordering::Release);

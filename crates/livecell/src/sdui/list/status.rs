@@ -118,7 +118,7 @@ pub(super) fn render_banner(
                     }
                     @if let Some(actions) = &list.empty_actions {
                         <div class="kxed-list-actions">
-                            {Lazy::new(|s| actions.get(ctx).render(ctx, s))}
+                            {actions.view_in(ctx)}
                         </div>
                     }
                 </div>

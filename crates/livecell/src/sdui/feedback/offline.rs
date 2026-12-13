@@ -1,7 +1,7 @@
 //! OfflineNotice：已建立的连接断开后由 runtime 显示的断线提示条（`data-livecell-offline`），首屏隐藏，重连握手完成后收起；内容是一条通栏 warning Alert，固定在视口底部。
 
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, StateAttrs};
-use crate::sdui::{push_style, Alert, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponentExt, StateAttrs};
+use crate::sdui::{stylesheet, Alert, AttrBag, AttrBagExt, RenderSsr};
 
 pub struct OfflineNotice {
     title: Closure<String>,
@@ -27,23 +27,19 @@ impl OfflineNotice {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let mut attrs = AttrBag::new().class("kxed-offline-notice");
         for (name, value) in StateAttrs::offline().pairs() {
             attrs = attrs.attr(name, value);
         }
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            Alert::warning(self.title.get(ctx))
-                .description(self.description.get(ctx))
-                .banner()
-                .render_schema(ctx, s);
-        });
-        crate::view! {
-            <div hidden aria-hidden="true" ..attrs>{body}</div>
-        }
-        .render_to(sink);
-        push_style(sink, super::offline_style());
+        let alert = Alert::warning(self.title.get(ctx))
+            .description(self.description.get(ctx))
+            .banner();
+        let body = crate::view! {
+            <div hidden aria-hidden="true" ..attrs>{alert.view_in(ctx)}</div>
+        };
+        (body, stylesheet(super::offline_style()))
     }
 }
 
-crate::sdui::schema::impl_schema_render!(OfflineNotice);
+crate::sdui::schema::impl_schema_render!(view OfflineNotice);

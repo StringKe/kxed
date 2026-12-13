@@ -275,18 +275,16 @@ fn render_identifiers(
     heading: &str,
     identifiers: &[AccountIdentifier],
 ) -> RenderedFragment {
-    RenderedFragment::render(|sink| {
-        sink.render(kxed_view::view! {
-            <section class="kxed-account-group">
-                <h2 class="kxed-account-group-title">{heading}</h2>
-                <dl class="kxed-infolist kxed-account-identifiers">
-                    @for (idx, item) in identifiers.iter().enumerate() key=idx {
-                        <dt class="kxed-infolist-label">{identifier_label(words, &item.kind)}</dt>
-                        <dd class="kxed-infolist-value">{item.value.as_str()}</dd>
-                    }
-                </dl>
-            </section>
-        });
+    RenderedFragment::render(kxed_view::view! {
+        <section class="kxed-account-group">
+            <h2 class="kxed-account-group-title">{heading}</h2>
+            <dl class="kxed-infolist kxed-account-identifiers">
+                @for (idx, item) in identifiers.iter().enumerate() key=idx {
+                    <dt class="kxed-infolist-label">{identifier_label(words, &item.kind)}</dt>
+                    <dd class="kxed-infolist-value">{item.value.as_str()}</dd>
+                }
+            </dl>
+        </section>
     })
 }
 

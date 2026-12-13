@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ClientMessage, ComponentCall, QueryCtx, RenderSink, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentCall, QueryCtx, PROTOCOL_VERSION};
 use serde_json::json;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -47,10 +47,10 @@ impl LiveComponent for Trap {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
         let first = self.renders.fetch_add(1, Ordering::SeqCst) == 0;
         self.trip(if first { "render" } else { "rerender" });
-        sink.buf.push_static("trap");
+        "trap"
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {

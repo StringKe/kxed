@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 #[cfg(test)]
 use crate::{
-    ClientMessage, ComponentEvent, Effect, EventCtx, MountCtx, PreEscaped, RenderCtx, RenderSink,
+    ClientMessage, ComponentEvent, Effect, EventCtx, MountCtx, PreEscaped, RenderCtx,
     PROTOCOL_VERSION,
 };
 

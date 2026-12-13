@@ -1,6 +1,6 @@
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::schema::{prepared::PreparedField, ChoiceControlKind, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_option(
@@ -47,7 +47,7 @@ pub(super) fn render_option(
     sink.render(view! {
         <label ..item_attrs>
             <input ..input_attrs>
-            {Lazy::new(|s: &mut RenderSink<'_>| text.render(s))}
+            {text.view()}
         </label>
     });
 }

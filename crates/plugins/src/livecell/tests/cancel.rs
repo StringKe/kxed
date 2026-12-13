@@ -3,7 +3,7 @@ use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginTasks};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, LiveComponent, LiveResult,
-    LivecellLimits, LivecellRuntime, MountedPage, QueryCtx, RenderCtx, RenderSink, RuntimeError,
+    LivecellLimits, LivecellRuntime, MountedPage, QueryCtx, RenderCtx, RenderSsr, RuntimeError,
     Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
@@ -43,8 +43,8 @@ impl LiveComponent for Gate {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("gate");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "gate"
     }
 }
 
@@ -226,8 +226,8 @@ impl LiveComponent for SlowDrop {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("slow");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "slow"
     }
 }
 

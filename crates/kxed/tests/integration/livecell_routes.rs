@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
-    RenderSink,
+    RenderSsr,
 };
 use kxed::App;
 use std::net::SocketAddr;
@@ -38,8 +38,8 @@ impl LiveComponent for RoutePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text(&self.state);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        self.state.as_str()
     }
 }
 

@@ -102,7 +102,7 @@ fn page(config: &OpenApiConfig, scalar: &str, script: &str) -> String {
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <TitleTag text={title.as_str()} />
+                <title>{title.as_str()}</title>
                 @match favicon_href {
                     Some(href) => {
                         <link rel="icon" type={favicon_type} href={href}>
@@ -118,57 +118,6 @@ fn page(config: &OpenApiConfig, scalar: &str, script: &str) -> String {
         </html>
     }
     .render_to_clean_string()
-}
-
-#[derive(Default)]
-struct TitleTagProps<'a> {
-    text: &'a str,
-}
-
-struct TitleTagView<'a>(&'a str);
-
-impl kxed_view::RenderSsr for TitleTagView<'_> {
-    fn render_to(&self, sink: &mut kxed_view::RenderSink<'_>) {
-        sink.buf.push_static("<title>");
-        sink.buf.push_escaped(self.0);
-        sink.buf.push_static("</title>");
-    }
-}
-
-impl kxed_view::View for TitleTagView<'_> {
-    fn template_id(&self) -> kxed_view::WireTemplateId {
-        kxed_view::WireTemplateId(0)
-    }
-
-    fn statics(&self) -> &'static [&'static str] {
-        &["<title>", "</title>"]
-    }
-
-    fn slot_count(&self) -> u32 {
-        1
-    }
-
-    fn eval(&self, mode: kxed_view::EvalMode<'_, '_>) {
-        match mode {
-            kxed_view::EvalMode::Ssr(sink) => kxed_view::RenderSsr::render_to(self, sink),
-            kxed_view::EvalMode::Snapshot(snap) => {
-                snap.push_slot(kxed_view::DynamicSlot::Text(self.0.to_owned()))
-            }
-            kxed_view::EvalMode::EvalSlot { slot_id: 0, out } => {
-                *out = Some(kxed_view::DynamicSlot::Text(self.0.to_owned()));
-            }
-            kxed_view::EvalMode::EvalSlot { .. }
-            | kxed_view::EvalMode::DispatchEvent { .. }
-            | kxed_view::EvalMode::CountEventMatches { .. }
-            | kxed_view::EvalMode::DispatchByPath { .. }
-            | kxed_view::EvalMode::CountByPath { .. } => {}
-        }
-    }
-}
-
-#[allow(non_snake_case)]
-fn TitleTag<'a>(props: TitleTagProps<'a>) -> TitleTagView<'a> {
-    TitleTagView(props.text)
 }
 
 #[cfg(test)]

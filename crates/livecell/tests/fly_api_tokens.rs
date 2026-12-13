@@ -7,17 +7,15 @@ use kxed_livecell::fly::account::{
     ACTION_CONFIRM_REVOKE, ACTION_DISMISS_TOKEN, ACTION_ISSUE, MAX_API_TOKEN_NAME_CHARS,
 };
 use kxed_livecell::fly::{AccountLinks, Panel, PanelAccess};
-use kxed_livecell::{
-    LiveComponent, LivecellRuntime, Locale, MountError, RenderCtx, RenderSink, Viewer,
-};
+use kxed_livecell::{LiveComponent, LivecellRuntime, Locale, MountError, RenderCtx, Viewer};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
 struct Work;
 
 impl LiveComponent for Work {
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("Workbench");
+    fn render(&self, _: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        "Workbench"
     }
 }
 

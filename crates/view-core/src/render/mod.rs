@@ -12,6 +12,7 @@ mod sink;
 mod slot_ops;
 mod ssr;
 mod ssr_ext;
+mod tuple;
 mod view;
 
 pub use attr_value::RenderAttrValue;

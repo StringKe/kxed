@@ -9,7 +9,7 @@ use kxed_plugins::livecell::mesh::{
     InstalledLivecellMesh, LivecellMesh, MeshAskError, MeshAskFuture, OwnerId, PinnedTag,
 };
 use kxed_plugins::livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSsr,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -154,8 +154,8 @@ impl LiveComponent for ProbePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("mesh-spi-probe");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "mesh-spi-probe"
     }
 }
 

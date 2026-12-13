@@ -4,10 +4,10 @@ use crate::admin::VARIANTS;
 use crate::brand;
 use crate::shop::{DEMO_PASSWORD, DEMO_USERNAME, TENANT_NAME};
 use kxed::plugins::livecell::sdui::{
-    push_style, Alert, AlertKind, Card, Code, Grid, Link, Schema, SchemaNode, SchemaRender,
+    stylesheet, Alert, AlertKind, Card, Code, Grid, Link, Schema, SchemaNode, SchemaRender,
     Section, SimplePage, Surface,
 };
-use kxed::plugins::livecell::{style, LiveComponent, RenderCtx, RenderSink};
+use kxed::plugins::livecell::{style, LiveComponent, RenderCtx, RenderSsr};
 
 pub const PATH: &str = "/";
 
@@ -27,7 +27,7 @@ impl LiveComponent for Home {
         Some(format!("{TENANT_NAME} 演示后台"))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let account = Alert::make(AlertKind::Info, "演示账号")
             .description("演示数据每次重启重置，可以放心增删改。")
             .actions(Schema::new().component(
@@ -41,16 +41,16 @@ impl LiveComponent for Home {
             .description("四个入口共用同一份数据，登录一次即可切换")
             .surface(Surface::Plain)
             .schema(Schema::new().component(layouts));
-        ctx.render(
-            SimplePage::make()
-                .wide()
-                .brand(SchemaNode::view(brand::account_brand()))
-                .heading(format!("{TENANT_NAME} 演示后台"))
-                .subheading("同一套商品、订单、客户与店铺设置，挂在四种后台布局上")
-                .child(account)
-                .child(section),
-            sink,
-        );
-        push_style(sink, style!(file: "assets/home.css"));
+        let page = SimplePage::make()
+            .wide()
+            .brand(SchemaNode::view(brand::account_brand()))
+            .heading(format!("{TENANT_NAME} 演示后台"))
+            .subheading("同一套商品、订单、客户与店铺设置，挂在四种后台布局上")
+            .child(account)
+            .child(section);
+        (
+            ctx.render(page),
+            stylesheet(style!(file: "assets/home.css")),
+        )
     }
 }

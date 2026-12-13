@@ -10,8 +10,7 @@ use kxed::plugins::livecell::sdui::{
     TextColumn, TextInputColumn, ToggleColumn,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::serde_json::Value;
 
@@ -173,13 +172,9 @@ impl LiveComponent for QuickEdit {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         ResourcePage::make("上下架与预警")
             .subheading("逐行切换上下架、修改库存预警线，改完立即生效")
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(self.table(), sink)),
-                sink,
-            );
+            .render(ctx, ctx.render(self.table()))
     }
 }

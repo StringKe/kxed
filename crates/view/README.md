@@ -2,6 +2,23 @@
 
 `kxed` 统一前端视图门面 crate，聚合 `kxed-view-core` 运行时与 `kxed-view-macros` 的 `view!` 过程宏。
 
+## 组合组件
+
+普通组件返回 `impl View`。父视图直接嵌入子视图，最外层再生成 HTML。
+
+```rust
+use kxed_view::prelude::*;
+
+fn badge(label: &str) -> impl View + '_ {
+    view! { <span class="badge">{label}</span> }
+}
+
+let page = view! { <main>{badge("已保存")}</main> };
+assert_eq!(page.render_to_clean_string(), r#"<main><span class="badge">已保存</span></main>"#);
+```
+
+需要快照、差异计算或事件派发的模板保留 `impl View`。只需按顺序输出多段内容时，可以返回 `impl RenderSsr`，用元组组合视图、文本和 `Option`。各项共用同一个输出缓冲区和资源收集器。实现动态插件或自定义输出时才需要直接操作 `RenderSink`。
+
 ## 行事件与跨进程交接
 
 事件 ID 只在生成它的页面和模板版本内有效。普通 `dispatch_event_checked` 对重复键或已发现的路径碰撞返回 `Ambiguous`，对已删除的行返回 `NotFound`。两种情况都不会执行回调。单层无符号整数行在键小于 2²¹、槽号和局部处理器编号均小于 16 时直接编码，其他嵌套路径使用进程内指纹。两个进程可能各自只见过碰撞路径中的一条，接管节点不能仅凭指纹确定原事件属于哪一行。

@@ -4,7 +4,7 @@ use crate::fly::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoute
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Lazy, Link, LiveComponent, LiveError,
-    LiveResult, MountCtx, QueryCtx, RenderCtx, RenderSink, ResourcePage, ResultView, Schema,
+    LiveResult, MountCtx, QueryCtx, RenderCtx, RenderSsr, ResourcePage, ResultView, Schema,
     SchemaRender, Script, Style,
 };
 use serde_json::Value;
@@ -134,40 +134,34 @@ where
         future
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        match &self.inner {
-            Some(inner) => {
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        Lazy::new(move |sink| {
+            if let Some(inner) = &self.inner {
                 let ctx = hook_bridge::with_parent_id(ctx, self.parent_id.as_deref());
                 inner.render(ctx, sink);
+                return;
             }
-            None => {
-                let slug = hook_bridge::resource_slug::<R>();
-                let ctx = hook_bridge::error_ctx(ctx, &slug, self.kind.into(), Some(404));
-                // 父记录参数解析不了，上一级只能是父资源的列表：父记录段之前的路径。
-                let owner = format!("/{{{}}}", self.owner_param);
-                let list = match self.routes.base().split_once(&owner) {
-                    Some((list, _)) if !list.is_empty() => list.to_string(),
-                    _ => "/".to_string(),
-                };
-                ResourcePage::make(R::localized_plural_label(&ctx)).render_outcome(
-                    &ctx,
-                    Lazy(|s: &mut crate::RenderSink<'_>| {
-                        let missing = ResultView::not_found()
-                            .title(crate::fly::i18n::msg("fly-record-not-found"))
-                            .subtitle(crate::fly::i18n::msg("fly-record-id-missing"))
-                            .extra(
-                                Schema::new().component(
-                                    Link::make(crate::fly::i18n::msg("fly-back-up"), list.clone())
-                                        .skeleton(crate::sdui::RouteSkeleton::List)
-                                        .button(),
-                                ),
-                            );
-                        ctx.render(missing, s);
-                    }),
-                    sink,
+            let slug = hook_bridge::resource_slug::<R>();
+            let ctx = hook_bridge::error_ctx(ctx, &slug, self.kind.into(), Some(404));
+            // 父记录参数解析不了，上一级只能是父资源的列表：父记录段之前的路径。
+            let owner = format!("/{{{}}}", self.owner_param);
+            let list = match self.routes.base().split_once(&owner) {
+                Some((list, _)) if !list.is_empty() => list.to_string(),
+                _ => "/".to_string(),
+            };
+            let missing = ResultView::not_found()
+                .title(crate::fly::i18n::msg("fly-record-not-found"))
+                .subtitle(crate::fly::i18n::msg("fly-record-id-missing"))
+                .extra(
+                    Schema::new().component(
+                        Link::make(crate::fly::i18n::msg("fly-back-up"), list)
+                            .skeleton(crate::sdui::RouteSkeleton::List)
+                            .button(),
+                    ),
                 );
-            }
-        }
+            let page = ResourcePage::make(R::localized_plural_label(&ctx));
+            sink.render(page.render_outcome(ctx, ctx.render(missing)));
+        })
     }
 
     fn schema_state(&self) -> Value {

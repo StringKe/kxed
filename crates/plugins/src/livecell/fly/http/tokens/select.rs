@@ -1,15 +1,14 @@
-use kxed_livecell::RenderSink;
+use kxed_livecell::View;
 
 /// 账户中心原生 HTTP 表单用的原生 `<select class="kxed-select">`，复用 `livecell.css`
 /// `:is(.kxed-field, .kxed-pagination-size) > .kxed-select` 样式，与同排 `名称` 输入框等高对齐。
-pub(super) fn render_expiry_select(
-    aria_label: &str,
-    selected: &str,
-    options: &[(String, String)],
+pub(super) fn render_expiry_select<'a>(
+    aria_label: &'a str,
+    selected: &'a str,
+    options: &'a [(String, String)],
     disabled: bool,
-    sink: &mut RenderSink<'_>,
-) {
-    sink.render(kxed_view::view! {
+) -> impl View + 'a {
+    kxed_view::view! {
         <select
             id="kxed-fly-pat-expiry"
             name="expires_in_days"
@@ -23,5 +22,5 @@ pub(super) fn render_expiry_select(
                 </option>
             }
         </select>
-    });
+    }
 }

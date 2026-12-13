@@ -114,7 +114,7 @@ impl<'a> TopbarCtx<'a> {
         let args = vec![("user", MessageArg::from(name))];
         let title = crate::fly::i18n::msg_with("fly-panel-impersonating", args);
         let exit = link("fly-account-stop-impersonating-title", stop).button();
-        ctx.render(Alert::warning(title).banner().actions([exit]), sink);
+        sink.render(ctx.render(Alert::warning(title).banner().actions([exit])));
         true
     }
 }
@@ -141,7 +141,7 @@ impl AccountLinks {
                     wrap_shell_slot(
                         ctx,
                         ShellHook::TenantMenuBefore,
-                        |s| ctx.render(switcher, s),
+                        ctx.render(switcher),
                         ShellHook::TenantMenuAfter,
                         sink,
                     );
@@ -188,7 +188,7 @@ impl AccountLinks {
                 wrap_shell_slot(
                     ctx,
                     ShellHook::UserMenuBefore,
-                    |s| ctx.render(menu, s),
+                    ctx.render(menu),
                     ShellHook::UserMenuAfter,
                     sink,
                 );

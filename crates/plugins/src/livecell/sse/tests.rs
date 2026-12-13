@@ -8,7 +8,7 @@ use kxed_core::auth::IdentityRevalidation;
 use kxed_core::plugin::AppState;
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_livecell::{
-    LiveComponent, LiveResult, MountCtx, MountedPage, RenderCtx, RenderSink, Viewer,
+    LiveComponent, LiveResult, MountCtx, MountedPage, RenderCtx, RenderSsr, Viewer,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -27,8 +27,8 @@ impl LiveComponent for SubscribedPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped(self.topic);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        self.topic
     }
 }
 

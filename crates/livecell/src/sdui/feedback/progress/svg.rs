@@ -1,7 +1,7 @@
 //! 环形进度的 inline SVG。圆弧用 `stroke-dasharray` 截一段周长画出，坐标与长度全部经 `svg_number` 写成有限小数；viewBox 固定 100×100，尺寸交给 CSS。
 
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, View};
 use std::f64::consts::PI;
 
 pub(super) const VIEWBOX: f64 = 100.0;
@@ -34,13 +34,7 @@ impl Ring {
     }
 
     /// 从 `start` 百分比开始画 `length` 百分比长的一段弧。
-    pub(super) fn render_arc(
-        self,
-        start: f64,
-        length: f64,
-        class: &str,
-        sink: &mut RenderSink<'_>,
-    ) {
+    pub(super) fn arc(self, start: f64, length: f64, class: &str) -> impl View + '_ {
         let from = self.visible * start / 100.0;
         let span = self.visible * length / 100.0;
         let cx = svg_number(CENTER);
@@ -66,7 +60,6 @@ impl Ring {
                 transform={transform.as_str()}
             ></circle>
         }
-        .render_to(sink);
     }
 }
 
@@ -82,19 +75,16 @@ pub(super) fn root_attrs() -> AttrBag {
 }
 
 /// `Progress` 的环形与仪表盘图形：一条底轨加一段进度弧。进度为 0 时不画弧，圆头线帽会留下一个点。
-pub(super) fn render_dial(dashboard: bool, percent: f64, sink: &mut RenderSink<'_>) {
+pub(super) fn dial(dashboard: bool, percent: f64) -> impl View {
     let ring = Ring::new(DIAL_STROKE, if dashboard { DASHBOARD_GAP } else { 0.0 });
     let attrs = root_attrs()
         .class("kxed-progress-dial")
         .attr("stroke-width", svg_number(DIAL_STROKE));
-    let arcs = Lazy::new(|s: &mut RenderSink<'_>| {
-        ring.render_arc(0.0, 100.0, "kxed-progress-rail", s);
-        if percent > 0.0 {
-            ring.render_arc(0.0, percent, "kxed-progress-arc", s);
-        }
-    });
+    let arcs = (
+        ring.arc(0.0, 100.0, "kxed-progress-rail"),
+        (percent > 0.0).then(|| ring.arc(0.0, percent, "kxed-progress-arc")),
+    );
     crate::view! {
         <svg ..attrs>{arcs}</svg>
     }
-    .render_to(sink);
 }

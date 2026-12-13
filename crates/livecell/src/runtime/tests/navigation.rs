@@ -35,8 +35,8 @@ impl LiveComponent for EventNavigator {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("Page A");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "Page A"
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -63,8 +63,8 @@ impl LiveComponent for MountProbe {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("Page B");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "Page B"
     }
 }
 
@@ -73,8 +73,8 @@ impl LiveComponent for AssetCounter {
         self.0.event(event, ctx).await
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.0.render(ctx, sink)
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl crate::RenderSsr + 'a {
+        self.0.render(ctx)
     }
 
     fn styles(&self) -> Vec<crate::Style> {

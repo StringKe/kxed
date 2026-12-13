@@ -80,7 +80,7 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
                 if let Some(id) = chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
                     trigger = trigger.extra_attribute("aria-describedby", id);
                 }
-                trigger.render_control(ctx, sink);
+                sink.render(trigger.control(ctx));
             }
             let backdrop_click = backdrop_close.then_some("kxedSet(false)");
             let panel = Lazy::new(|sink: &mut RenderSink<'_>| {

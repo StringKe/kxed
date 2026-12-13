@@ -4,7 +4,7 @@ use super::{
 };
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError, LiveResult,
-    MountCtx, RenderCtx, RenderSink, Style, Viewer,
+    MountCtx, RenderCtx, RenderSsr, Style, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -258,8 +258,8 @@ impl LiveComponent for ApiTokensPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        render::page(self, &ctx, sink);
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        render::page(self, ctx)
     }
 
     fn schema_state(&self) -> Value {

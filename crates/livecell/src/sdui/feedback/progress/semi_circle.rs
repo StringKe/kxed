@@ -3,7 +3,7 @@
 use crate::sdui::feedback::{clamp_percent, progress_style};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, RenderSsr};
 use std::f64::consts::PI;
 
 const WIDTH: f64 = 100.0;
@@ -172,7 +172,7 @@ impl SemiCircleProgress {
         }
     }
 
-    fn render_figure(&self, percent: f64, text: Option<&str>, sink: &mut RenderSink<'_>) {
+    fn figure<'a>(&self, percent: f64, text: Option<&'a str>) -> impl crate::View + 'a {
         let view_box = format!("0 0 {} {}", svg_number(WIDTH), svg_number(HEIGHT));
         let stroke_width = svg_number(f64::from(self.thickness));
         let rail_d = self.path(1.0);
@@ -188,10 +188,6 @@ impl SemiCircleProgress {
         let text_x = svg_number(CENTER);
         let text_y = svg_number(self.label_y());
         let font_size = svg_number(FONT_SIZE);
-        let arc_class_ref = arc_class.as_str();
-        let text_x_ref = text_x.as_str();
-        let text_y_ref = text_y.as_str();
-        let font_size_ref = font_size.as_str();
         crate::view! {
             <svg
                 class="kxed-semi-circle-progress-svg"
@@ -204,38 +200,32 @@ impl SemiCircleProgress {
             >
                 <path class={rail_class.as_str()} d={rail_d.as_str()} fill="none" style=rail_style></path>
                 @if let Some(ref arc_d) = arc_d {
-                    <path class={arc_class_ref} d={arc_d.as_str()} fill="none"></path>
+                    <path class={arc_class.as_str()} d={arc_d.as_str()} fill="none"></path>
                 }
                 @if let Some(text) = text {
                     <text
                         class="kxed-semi-circle-progress-label"
-                        x={text_x_ref}
-                        y={text_y_ref}
+                        x={text_x.as_str()}
+                        y={text_y.as_str()}
                         text-anchor="middle"
-                        font-size={font_size_ref}
+                        font-size={font_size.as_str()}
                         fill="currentcolor"
                     >{text}</text>
                 }
             </svg>
         }
-        .render_to(sink);
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let percent = clamp_percent(self.value.get(ctx));
         let text = self.text.as_ref().map(|text| text.get(ctx));
-        let value_text = text
-            .clone()
-            .unwrap_or_else(|| format!("{}%", svg_number(percent)));
+        let value_text = text.unwrap_or_else(|| format!("{}%", svg_number(percent)));
         let orientation = if self.up() { "up" } else { "down" };
         let style = format!("display:inline-block;max-width:100%;width:{}px", self.size);
         let label = self.label.get(ctx);
         let valuenow = svg_number(percent);
-        let value_text_ref = value_text.as_str();
-        let figure = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.render_figure(percent, Some(value_text_ref), s);
-        });
-        crate::view! {
+
+        let body = crate::view! {
             <div
                 class="kxed-semi-circle-progress"
                 data-orientation={orientation}
@@ -245,12 +235,11 @@ impl SemiCircleProgress {
                 aria-valuemin="0"
                 aria-valuemax="100"
                 aria-valuenow={valuenow.as_str()}
-                aria-valuetext={value_text_ref}
-            >{figure}</div>
-        }
-        .render_to(sink);
-        push_style(sink, progress_style());
+                aria-valuetext={value_text.as_str()}
+            >{self.figure(percent, Some(&value_text))}</div>
+        };
+        (body, stylesheet(progress_style()))
     }
 }
 
-crate::sdui::schema::impl_schema_render!(SemiCircleProgress);
+crate::sdui::schema::impl_schema_render!(view SemiCircleProgress);

@@ -13,7 +13,7 @@ impl LiveComponent for SchemaStatePage {
         json!({"status": "active"})
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         ctx.render(
             TextInput::make("company")
                 .visible(|ctx: &ClosureCtx| {
@@ -31,8 +31,7 @@ impl LiveComponent for SchemaStatePage {
                         operation
                     )
                 }),
-            sink,
-        );
+        )
     }
 }
 

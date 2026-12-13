@@ -246,9 +246,10 @@ mod tests {
                 .insert(Some("1".to_owned()));
         }
         let page = state.page(ResourcePage::make("User"), Some("1"), PageHeader::default());
-        let html = crate::sdui::render_to_string(|sink| {
-            page.render(&crate::sdui::RenderCtx::new("test", 0), "", sink);
-        });
+        use kxed_view::RenderSsrExt;
+        let html = page
+            .render(crate::sdui::RenderCtx::new("test", 0), "")
+            .render_to_string();
         let panel_idx = html
             .find("id=\"kxed-menu-resource-page-header\"")
             .expect("overflow menu");

@@ -10,7 +10,7 @@ impl LiveComponent for NestedFields {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         ctx.render(
             Repeater::make("members").schema(
                 Schema::new()
@@ -20,8 +20,7 @@ impl LiveComponent for NestedFields {
                             .schema(Schema::new().component(TextInput::make("number").live())),
                     ),
             ),
-            sink,
-        );
+        )
     }
 }
 

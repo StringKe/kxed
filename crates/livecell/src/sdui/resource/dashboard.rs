@@ -296,15 +296,13 @@ impl LiveComponent for Dashboard {
         self.push_transport
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.page.render(
-            &ctx,
-            Lazy(|body_sink: &mut RenderSink<'_>| {
-                let cctx = super::closure_ctx(&ctx).with_render_ctx(&ctx);
-                self.render_widgets(&cctx, body_sink);
-            }),
-            sink,
-        );
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let inner = ResourcePage::inner_ctx(&ctx);
+        Lazy::new(move |sink| {
+            let cctx = super::closure_ctx(&ctx).with_render_ctx(&ctx);
+            let widgets = Lazy::new(|s| self.render_widgets(&cctx, s));
+            self.page.shell(&inner, true, widgets, sink);
+        })
     }
 
     fn schema_state(&self) -> Value {

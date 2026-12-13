@@ -2,7 +2,7 @@
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::value::cell_text;
-use crate::sdui::{view, RenderSink, RenderSsr};
+use crate::sdui::{view, View};
 use kxed_utils::money::{
     format_minor_grouped_i128, format_summary_i128, parse_minor_units_i128, Currency,
 };
@@ -47,29 +47,28 @@ impl MoneyDisplay {
     }
 
     /// 渲染金额节点：严格零 `f64`，合法 ISO/自定义币种保留标识，非法/XSS 字符不拼 raw 字符，所有文本经 `HtmlBuffer::push_escaped` 自动转义。
-    pub(crate) fn render_value(
+    pub(crate) fn value_view(
         &self,
         ctx: &ClosureCtx<'_>,
         raw: Option<&Value>,
         decorate_text: impl FnOnce(&str) -> String,
-        sink: &mut RenderSink<'_>,
-    ) -> bool {
-        let Some(value) = raw else {
-            return false;
-        };
+    ) -> Option<impl View> {
+        let value = raw?;
         let currency = self.resolve_currency(ctx);
         let decimals = currency.map_or(FALLBACK_DECIMALS, |ccy| ccy.decimals());
-        let Some(minor) = parse_value_minor_i128(value, decimals, self.minor_units) else {
-            return false;
-        };
+        let minor = parse_value_minor_i128(value, decimals, self.minor_units)?;
 
         let formatted = match currency {
             Some(ccy) => format_summary_i128(minor, ccy, self.show_code, self.signed),
             None => format_unknown_currency(minor, decimals, self.signed),
         };
         let display_text = decorate_text(&formatted);
-        render_money_span(minor, &display_text, self.colored, currency.is_none(), sink);
-        true
+        Some(money_span(
+            minor,
+            display_text,
+            self.colored,
+            currency.is_none(),
+        ))
     }
 
     /// 汇总行格式化：动态币种表必须汇总行本身携带单一合法币种（拒绝 `MIXED` 与非法币种），否则拒绝混算并降级返回空串。
@@ -148,13 +147,7 @@ fn format_unknown_currency(minor: i128, decimals: u8, signed: bool) -> String {
     }
 }
 
-fn render_money_span(
-    minor: i128,
-    text: &str,
-    colored: bool,
-    unknown_currency: bool,
-    sink: &mut RenderSink<'_>,
-) {
+fn money_span(minor: i128, text: String, colored: bool, unknown_currency: bool) -> impl View {
     let (sign_state, semantic_class) = if minor > 0 {
         ("positive", "kxed-money-positive")
     } else if minor < 0 {
@@ -178,5 +171,4 @@ fn render_money_span(
             {text}
         </span>
     }
-    .render_to(sink);
 }

@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
-use crate::sdui::{push_style, view, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, view, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BadgeVariant {
@@ -63,22 +63,21 @@ impl Badge {
         self
     }
 
-    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let color = self.color.get(ctx);
         let class = format!("kxed-badge {}", color.class());
         let variant = self.variant.token();
         let size = self.size.get(ctx).data_value();
         let is_dot = self.variant == BadgeVariant::Dot;
         let content = self.content.get(ctx);
-        view! {
+        let body = view! {
             <span class={&class} data-variant={variant} data-kxed-size={size}>
                 @if is_dot {
                     <span class="kxed-badge-dot" aria-hidden="true"></span>
                 }
                 {&content}
             </span>
-        }
-        .render_to(sink);
-        push_style(sink, display_style());
+        };
+        (body, stylesheet(display_style()))
     }
 }

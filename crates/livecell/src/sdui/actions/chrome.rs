@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, Size, Variant,
 };
 use crate::sdui::{
-    Assets, AttrBag, AttrBagExt, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Tooltip, Viewer,
+    Assets, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, Tooltip, View, Viewer,
 };
 
 /// action 的通用 chrome 载体，本身不是 action。自定义 action 把它作为名为 `chrome` 的成员，再用 `action_chrome_builders!` 或 `action_builders!` 生成链式 builder。
@@ -71,23 +71,13 @@ impl ActionChrome {
     }
 
     /// 控件内容：图标、文字与 badge。`hidden_label` 成立时不渲染文字，可访问名改由 `attributes` 写出的 aria-label 提供。
-    pub fn content(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub fn content(&self, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
         let show_label = !self.hidden_label.get(ctx);
-        match self.icon_position {
-            IconPosition::Before => {
-                self.write_icon(ctx, sink);
-                if show_label {
-                    sink.buf.push_escaped(&self.label.get(ctx));
-                }
-            }
-            IconPosition::After => {
-                if show_label {
-                    sink.buf.push_escaped(&self.label.get(ctx));
-                }
-                self.write_icon(ctx, sink);
-            }
-        }
-        self.write_badge(ctx, sink);
+        let before = matches!(self.icon_position, IconPosition::Before);
+        let leading = before.then(|| self.icon_view(ctx));
+        let label = show_label.then(|| self.label.get(ctx));
+        let trailing = (!before).then(|| self.icon_view(ctx));
+        (leading, label, trailing, self.badge_view(ctx))
     }
 
     /// 通用属性：槽位 class、额外 class、颜色、可访问名、额外属性与 Alpine 指令。tooltip 不是属性，由 `wrap_tooltip` 包在渲染好的控件外；不含尺寸与 variant，链接叠上按钮的内边距与字号会整体改变正文排版。
@@ -130,12 +120,7 @@ impl ActionChrome {
             control.render_to(sink);
             return;
         };
-        let mut control_buf = HtmlBuffer::new();
-        {
-            let mut control_sink = RenderSink::new(&mut control_buf, sink.assets);
-            control.render_to(&mut control_sink);
-        }
-        let control_html = control_buf.into_string();
+        let control_html = sink.capture(|s| s.render(control));
         let key = format!(
             "action-{}",
             hashed_key(&format!("{text}\u{0}{}\u{0}{control_html}", ctx.name()))
@@ -158,12 +143,7 @@ impl ActionChrome {
             dropdown.render_to(sink);
             return;
         };
-        let mut dropdown_buf = HtmlBuffer::new();
-        {
-            let mut dropdown_sink = RenderSink::new(&mut dropdown_buf, sink.assets);
-            dropdown.render_to(&mut dropdown_sink);
-        }
-        let dropdown_html = dropdown_buf.into_string();
+        let dropdown_html = sink.capture(|s| s.render(dropdown));
         Tooltip::raw_html(text, dropdown_html)
             .key(key.to_string())
             .described_inside()
@@ -190,33 +170,25 @@ impl ActionChrome {
         (!self.keybindings.is_empty()).then(|| self.keybindings.join(" "))
     }
 
-    fn write_icon(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let Some(icon) = &self.icon else {
-            return;
-        };
-        let icon = icon.get(ctx);
-        crate::view! {
+    fn icon_view(&self, ctx: &ClosureCtx<'_>) -> Option<impl View> {
+        let icon = self.icon.as_ref()?.get(ctx);
+        Some(crate::view! {
             <span class={ElementKind::ACTION_ICON.default_classes()} aria-hidden="true">{icon}</span>
-        }
-        .render_to(sink);
+        })
     }
 
-    fn write_badge(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let Some(badge) = &self.badge else {
-            return;
-        };
-        let text = badge.get(ctx);
+    fn badge_view(&self, ctx: &ClosureCtx<'_>) -> Option<impl View> {
+        let text = self.badge.as_ref()?.get(ctx);
         if text.is_empty() {
-            return;
+            return None;
         }
         let mut attrs = AttrBag::new().class(ElementKind::ACTION_BADGE.default_classes());
         if let Some(color) = &self.badge_color {
             attrs = attrs.class(color.get(ctx).class());
         }
-        crate::view! {
+        Some(crate::view! {
             <span ..attrs>{text}</span>
-        }
-        .render_to(sink);
+        })
     }
 }
 

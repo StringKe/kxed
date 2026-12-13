@@ -23,8 +23,8 @@ impl crate::sdui::LiveComponent for InspectEdit {
         self.0.event(event, ctx).await
     }
 
-    fn render(&self, ctx: crate::sdui::RenderCtx<'_>, sink: &mut crate::sdui::RenderSink<'_>) {
-        self.0.render(ctx, sink);
+    fn render<'a>(&'a self, ctx: crate::sdui::RenderCtx<'a>) -> impl crate::sdui::RenderSsr + 'a {
+        self.0.render(ctx)
     }
 }
 

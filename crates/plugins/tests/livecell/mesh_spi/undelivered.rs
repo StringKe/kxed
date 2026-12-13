@@ -6,7 +6,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellLimits, MountedPage};
 use kxed_plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellForward, LivecellInbound,
-    LivecellPlugin, RenderCtx, RenderSink, Viewer,
+    LivecellPlugin, RenderCtx, RenderSsr, Viewer,
 };
 use serde_json::{json, Value};
 
@@ -23,9 +23,8 @@ impl LiveComponent for Padded {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf
-            .push_escaped(&format!("{}{}", self.clicks, "x".repeat(self.bytes)));
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        format!("{}{}", self.clicks, "x".repeat(self.bytes))
     }
 }
 

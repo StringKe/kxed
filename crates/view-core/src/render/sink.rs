@@ -133,15 +133,39 @@ impl<'a> RenderSink<'a> {
             parent: self.event_path,
             segment,
         };
-        let mut child = RenderSink {
+        let mut child = self.reborrow();
+        child.event_path = Some(&node);
+        f(&mut child)
+    }
+
+    #[inline]
+    fn reborrow(&mut self) -> RenderSink<'_> {
+        RenderSink {
             buf: self.buf,
             assets: self.assets,
             emit_anchors: self.emit_anchors,
             rcdata_depth: self.rcdata_depth,
             event_scope: self.event_scope,
             event_registry: self.event_registry.as_deref_mut(),
-            event_path: Some(&node),
-        };
+            event_path: self.event_path,
+        }
+    }
+
+    /// 需要检查或包裹子树 HTML 时只替换缓冲区，沿用父级的资源、事件路径和锚点模式。
+    pub fn capture(&mut self, render: impl FnOnce(&mut RenderSink<'_>)) -> String {
+        let mut buf = HtmlBuffer::new();
+        render(&mut RenderSink {
+            buf: &mut buf,
+            ..self.reborrow()
+        });
+        buf.into_string()
+    }
+
+    /// 仅在整体更新的子树内省略水合标记，保留事件路径、页面登记表和资源收集器。
+    #[inline]
+    pub fn without_anchors<R>(&mut self, f: impl FnOnce(&mut RenderSink<'_>) -> R) -> R {
+        let mut child = self.reborrow();
+        child.emit_anchors = false;
         f(&mut child)
     }
 

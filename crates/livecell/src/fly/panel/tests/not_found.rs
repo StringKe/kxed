@@ -4,7 +4,7 @@ use super::{Access, Counter};
 use crate::fly::panel::{Layout, Panel};
 use crate::sdui::{
     LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, MountError, RenderCtx,
-    RenderSink, Viewer,
+    RenderSsr, Viewer,
 };
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -99,7 +99,7 @@ impl LiveComponent for Gone {
         Err(LiveError::not_found("Order not found"))
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {}
 }
 
 fn orders(layout: Layout) -> Panel {

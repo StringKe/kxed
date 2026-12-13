@@ -1,5 +1,4 @@
-//! `kxed-view`: 统一前端视图门面，整合 `kxed-view-core` 渲染/响应式运行时与 `kxed-view-macros` 的 `view!` 过程宏。
-
+#![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 
 pub use kxed_view_core::*;

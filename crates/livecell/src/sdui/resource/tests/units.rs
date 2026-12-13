@@ -206,15 +206,12 @@ fn dashboard_status_replaces_the_widgets_with_loading_empty_or_error() {
 #[test]
 fn the_form_shell_scopes_validation_and_the_submit_button_asks_for_it() {
     let ctx = crate::sdui::RenderCtx::new("page", 1);
-    let html = render_to_string(|sink| {
-        crate::sdui::render_form(
-            &ctx,
-            crate::sdui::Schema::new().component(crate::sdui::TextInput::make("title")),
-            crate::sdui::Button::make("Save").action("save"),
-            None,
-            sink,
-        )
-    });
+    let html = crate::RenderSsrExt::render_to_string(&crate::sdui::render_form(
+        ctx,
+        crate::sdui::Schema::new().component(crate::sdui::TextInput::make("title")),
+        crate::sdui::Button::make("Save").action("save"),
+        None,
+    ));
     let shell = html.split('>').next().expect("shell tag");
     assert!(shell.contains("data-livecell-validate-scope"), "{html}");
     let button = html

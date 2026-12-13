@@ -1,7 +1,6 @@
 use super::*;
 use crate::{
-    ClientKind, ClientMessage, LiveComponent, MountCtx, MountReason, RenderCtx, RenderSink,
-    DETACHED_PAGE,
+    ClientKind, ClientMessage, LiveComponent, MountCtx, MountReason, RenderCtx, DETACHED_PAGE,
 };
 use std::sync::Mutex;
 
@@ -56,8 +55,8 @@ impl LiveComponent for DocPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_raw(&format!("<p>docs {}</p>", self.greeting));
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped(format!("<p>docs {}</p>", self.greeting))
     }
 }
 

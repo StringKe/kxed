@@ -13,7 +13,7 @@ use kxed_core::auth::{
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::Brand;
-use kxed_livecell::{LiveComponent, RenderCtx, RenderSink};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -43,10 +43,8 @@ impl LiveComponent for RootPage {
         Some(self.0.to_owned())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_raw("<section>");
-        sink.buf.push_text(self.0);
-        sink.buf.push_raw("</section>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        kxed_view::view! { <section>{self.0}</section> }
     }
 }
 

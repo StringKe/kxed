@@ -4,7 +4,7 @@ use super::svg::{root_attrs, Ring};
 use crate::sdui::feedback::{clamp_percent, progress_style};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, PreEscaped, RenderSsr};
 
 /// 线宽上限（viewBox 单位）。超过半径的一半，环心就没有地方放标签了。
 const MAX_THICKNESS: u8 = 25;
@@ -81,7 +81,7 @@ impl RingProgress {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let ring = Ring::new(f64::from(self.thickness), 0.0);
         let mut svg_attrs = root_attrs()
             .class("kxed-ring-progress-svg")
@@ -114,36 +114,29 @@ impl RingProgress {
         if let Some(size) = self.size.get(ctx).data_value() {
             attrs = attrs.data(Size::DATA, size);
         }
-        let svg_arcs = Lazy::new(|s2: &mut RenderSink<'_>| {
-            ring.render_arc(0.0, 100.0, "kxed-progress-rail", s2);
-            for &(start, length, color) in &arcs {
-                ring.render_arc(
-                    start,
-                    length,
-                    &format!("kxed-progress-arc {}", color.class()),
-                    s2,
-                );
-            }
-        });
+        let rail = ring.arc(0.0, 100.0, "kxed-progress-rail");
         let center_html = self.center.as_ref().map(|center| center.get(ctx));
         let default_center =
             (center_html.is_none() && used > 0.0).then(|| format!("{}%", svg_number(used)));
-        let default_center_ref = default_center.as_deref();
-        crate::view! {
+        let body = crate::view! {
             <div ..attrs>
-                <svg ..svg_attrs>{svg_arcs}</svg>
+                <svg ..svg_attrs>
+                    {rail}
+                    @for arc in &arcs {
+                        {ring.arc(arc.0, arc.1, &format!("kxed-progress-arc {}", arc.2.class()))}
+                    }
+                </svg>
                 <div class="kxed-ring-progress-center" aria-hidden="true">
                     @if let Some(ref html) = center_html {
                         {PreEscaped(html.0.as_str())}
-                    } else if let Some(pct) = default_center_ref {
+                    } else if let Some(pct) = default_center.as_deref() {
                         {pct}
                     }
                 </div>
             </div>
-        }
-        .render_to(sink);
-        push_style(sink, progress_style());
+        };
+        (body, stylesheet(progress_style()))
     }
 }
 
-crate::sdui::schema::impl_schema_render!(RingProgress);
+crate::sdui::schema::impl_schema_render!(view RingProgress);

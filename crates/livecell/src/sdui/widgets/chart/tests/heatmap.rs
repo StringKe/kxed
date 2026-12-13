@@ -1,6 +1,7 @@
 use super::{attribute, has_asset, island_payload};
 use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget};
-use crate::sdui::{render_with_assets, ClosureCtx, Color, Locale, RenderCtx, SchemaComponentExt};
+use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponentExt};
+use crate::RenderSsrExt;
 use serde_json::json;
 
 fn render(chart: ChartWidget) -> String {
@@ -13,7 +14,7 @@ fn heatmap_compiles_matrix_cells_visual_map_and_assets() {
         .labels(["00h", "08h", "16h"])
         .series(ChartSeries::new("Mon", [0.0, 50.0, 100.0]))
         .series(ChartSeries::new("Tue", [25.0, 75.0, 50.0]));
-    let (markup, assets) = render_with_assets(|sink| chart.render(sink));
+    let (markup, assets) = chart.render_with_assets();
     assert!(has_asset(&assets, "chart.css"));
     assert!(has_asset(&assets, "vendor/echarts.min.js"));
     assert!(has_asset(&assets, "echarts-driver.js"));

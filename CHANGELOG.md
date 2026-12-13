@@ -15,6 +15,8 @@
 
 ### 变更
 
+- **Livecell 页面直接返回视图**。`LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。`ctx.render`、`ctx.render_ref`、`ResourcePage::render`、`render_form` 和 `render_json` 返回可渲染值。`ActionChrome::content(ctx)` 也可以直接嵌入父模板。原有接收 `sink` 的页面写法和组件的 `render(sink)` 已移除。动态扩展点继续共享输出缓冲区和资源清单。`RenderSink::capture` 可在保留资源和事件路径时临时收集子树 HTML。
+
 - **Fly 列表标签改为异步生成（`kxed-livecell`：`fly`）**。`ResourceContract::filter_tabs` 返回 `impl Future<Output = Result<FilterTabs, ResourceError>>`，可以按 viewer 查库生成标签（如只列员工可见的站点）。列表页在授权通过后才取标签；首屏取不到时整页显示错误，写入后重新取数时取不到则沿用旧标签并弹通知。地址里的标签键不在新标签组里时，取数和高亮都回落到默认标签。已覆写 `filter_tabs` 的资源改成 `async fn` 并用 `Ok(..)` 包住返回值。
 
 - **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。

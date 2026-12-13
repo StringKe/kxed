@@ -90,7 +90,7 @@ impl PostForm {
                 sink.buf.push_static("<button");
                 button_attrs.write_to(sink.buf);
                 sink.buf.push_static(">");
-                self.chrome.content(ctx, sink);
+                sink.render(self.chrome.content(ctx));
                 sink.buf.push_static("</button></form>");
                 push_assets(sink, &self.chrome.assets);
             }),

@@ -140,8 +140,8 @@ impl LiveComponent for Broadcaster {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div></div>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped("<div></div>")
     }
 }
 

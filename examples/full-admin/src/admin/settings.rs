@@ -11,8 +11,7 @@ use kxed::plugins::livecell::sdui::{
     TextInput, TimePicker, Toggle, Validator,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink, RenderSsr as _,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::serde_json::{json, Value};
 use kxed::view::view;
@@ -231,32 +230,26 @@ impl LiveComponent for Settings {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let anchor = Anchor::make("设置分组").horizontal().links(
             GROUPS
                 .iter()
                 .map(|(key, heading)| AnchorLink::new(anchor_id(key), *heading)),
         );
-        let anchor_ref = &anchor;
-        let body = Lazy::new(|sink: &mut RenderSink<'_>| {
-            view! {
-                <div>
-                    {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(anchor_ref, sink))}
-                    {Lazy::new(|sink: &mut RenderSink<'_>| {
-                        render_form(
-                            &ctx,
-                            Self::schema(),
-                            Button::make("保存设置")
-                                .action("save")
-                                .color(Color::Primary),
-                            None,
-                            sink,
-                        );
-                    })}
-                </div>
-            }
-            .render_to(sink);
-        });
+        let form = render_form(
+            ctx,
+            Self::schema(),
+            Button::make("保存设置")
+                .action("save")
+                .color(Color::Primary),
+            None,
+        );
+        let body = view! {
+            <div>
+                {ctx.render_ref(&anchor)}
+                {form}
+            </div>
+        };
         ResourcePage::make("店铺设置")
             .subheading(format!(
                 "最近保存：{}",
@@ -265,6 +258,6 @@ impl LiveComponent for Settings {
                     .unwrap_or_default()
                     .replace('T', " ")
             ))
-            .render(&ctx, body, sink);
+            .render(ctx, body)
     }
 }

@@ -10,7 +10,7 @@ use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ConnectionSink, Reject, RequestContext, Uid, Ws};
 use kxed_livecell::{
     ComponentEvent, EventCtx, Layout, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
-    MountedPage, RenderCtx, RenderSink, TopicMessage,
+    MountedPage, RenderCtx, RenderSsr, TopicMessage,
 };
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -131,8 +131,8 @@ impl LiveComponent for ProbePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("probe");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "probe"
     }
 }
 
@@ -307,8 +307,8 @@ impl LiveComponent for Leaving {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("leaving");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "leaving"
     }
 
     async fn drop_component(&mut self) -> LiveResult {
@@ -339,10 +339,10 @@ impl LiveComponent for Loaded {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
         match &self.total {
-            Some(total) => sink.buf.push_escaped(&format!("loaded total={total}")),
-            None => sink.buf.push_escaped("loading"),
+            Some(total) => std::borrow::Cow::Owned(format!("loaded total={total}")),
+            None => std::borrow::Cow::Borrowed("loading"),
         }
     }
 }

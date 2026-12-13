@@ -14,7 +14,7 @@ impl LiveComponent for PlainPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {}
 }
 
 struct StyledPage;
@@ -28,7 +28,7 @@ impl LiveComponent for StyledPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {}
 
     fn styles(&self) -> Vec<crate::Style> {
         vec![crate::style!(file: "assets/livecell.css")]
@@ -47,7 +47,7 @@ impl LiveComponent for RenderStyledPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {}
 
     fn styles(&self) -> Vec<crate::Style> {
         vec![crate::style!(file: "assets/components.css")]

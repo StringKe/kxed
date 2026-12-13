@@ -7,10 +7,9 @@ use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::widgets::iso_utc;
 use crate::sdui::{
     ActionChrome, Badge, Button, Closure, Color, Drawer, EmptyState, Link, MessageArg, RenderCtx,
-    RenderSink, Schema, SchemaNode, SchemaRender, Size, StatusView, Timeline, TimelineItem,
-    Variant, ViewState,
+    Schema, SchemaNode, SchemaRender, Size, StatusView, Timeline, TimelineItem, Variant, ViewState,
 };
-use kxed_view::{view, Lazy};
+use kxed_view::view;
 use serde_json::json;
 
 /// 徽标最多写到 99，更多写 `99+`，与 SDUI `Indicator` 的缺省上限一致。
@@ -59,7 +58,7 @@ impl Inbox {
             };
             drawer = drawer.footer(Schema::new().component(button));
         }
-        RenderedFragment::capture(|sink| ctx.render(drawer, sink)).into_node()
+        RenderedFragment::capture(|sink| sink.render(ctx.render(drawer))).into_node()
     }
 
     fn body(&self, ctx: &RenderCtx<'_>) -> SchemaNode {
@@ -72,22 +71,15 @@ impl Inbox {
             List::Ready { .. } => ViewState::Ready,
         };
         let content = if let List::Ready { items, next } = &self.list {
-            let timeline = std::cell::RefCell::new(Some(
-                Timeline::make().items(items.iter().map(|item| entry(ctx, item))),
-            ));
+            let timeline = Timeline::make().items(items.iter().map(|item| entry(ctx, item)));
+            let more = next.as_ref().map(|_| {
+                let label = crate::fly::i18n::text(ctx, "fly-notifications-more", &[]);
+                ctx.render(Button::make(label).action(ACTION_MORE.to_owned()))
+            });
             RenderedFragment::capture(|sink| {
                 sink.render(view! {
                     <div class="kxed-fly-inbox">
-                        {Lazy::new(|s: &mut RenderSink<'_>| {
-                            if let Some(timeline) = timeline.borrow_mut().take() {
-                                ctx.render(timeline, s);
-                            }
-                            if next.is_some() {
-                                let more = crate::fly::i18n::text(ctx, "fly-notifications-more", &[]);
-                                let more = Button::make(more).action(ACTION_MORE.to_owned());
-                                ctx.render(more, s);
-                            }
-                        })}
+                        {(ctx.render_ref(&timeline), &more)}
                     </div>
                 });
             })
@@ -102,12 +94,13 @@ impl Inbox {
                 &[],
             ));
         RenderedFragment::capture(|sink| {
-            ctx.render(
-                StatusView::make(state)
-                    .content(Schema::new().component(content))
-                    .empty(empty)
-                    .retry(ACTION_RETRY.to_owned()),
-                sink,
+            sink.render(
+                ctx.render(
+                    StatusView::make(state)
+                        .content(Schema::new().component(content))
+                        .empty(empty)
+                        .retry(ACTION_RETRY.to_owned()),
+                ),
             );
         })
         .into_node()
@@ -123,47 +116,43 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         .as_ref()
         .map(|body| crate::fly::i18n::label(ctx, body));
     let has_actions = item.url.is_some() || unread;
+    let open = item.url.as_ref().map(|url| {
+        let label = crate::fly::i18n::text(ctx, "fly-notifications-open", &[]);
+        ctx.render(
+            Link::make(label, url.clone())
+                .ghost()
+                .size(Size::Sm)
+                .color(Color::Primary),
+        )
+    });
+    let read = unread.then(|| {
+        let label = crate::fly::i18n::text(ctx, "fly-notifications-read", &[]);
+        ctx.render(
+            Button::make(label)
+                .ghost()
+                .size(Size::Sm)
+                .color(Color::Primary)
+                .action(ACTION_READ.to_owned())
+                .arguments(vec![json!(item.id)]),
+        )
+    });
     let content = RenderedFragment::capture(|sink| {
         sink.render(view! {
             <div class="kxed-fly-inbox-entry">
                 @if unread {
-                    {Lazy::new(|s: &mut RenderSink<'_>| {
-                        let badge = Badge::make(crate::fly::i18n::text(
+                    {ctx.render(Badge::make(crate::fly::i18n::text(
                             ctx,
                             "fly-notifications-unread-badge",
                             &[],
                         ))
-                        .color(Color::Primary);
-                        ctx.render(badge, s);
-                    })}
+                        .color(Color::Primary))}
                 }
                 @if let Some(body) = &body_text {
                     <p>{body}</p>
                 }
                 @if has_actions {
                     <div class="kxed-fly-inbox-actions">
-                        {Lazy::new(|s: &mut RenderSink<'_>| {
-                            if let Some(url) = &item.url {
-                                let open =
-                                    crate::fly::i18n::text(ctx, "fly-notifications-open", &[]);
-                                let open = Link::make(open, url.clone())
-                                    .ghost()
-                                    .size(Size::Sm)
-                                    .color(Color::Primary);
-                                ctx.render(open, s);
-                            }
-                            if unread {
-                                let label =
-                                    crate::fly::i18n::text(ctx, "fly-notifications-read", &[]);
-                                let read = Button::make(label)
-                                    .ghost()
-                                    .size(Size::Sm)
-                                    .color(Color::Primary)
-                                    .action(ACTION_READ.to_owned())
-                                    .arguments(vec![json!(item.id)]);
-                                ctx.render(read, s);
-                            }
-                        })}
+                        {(&open, &read)}
                     </div>
                 }
             </div>

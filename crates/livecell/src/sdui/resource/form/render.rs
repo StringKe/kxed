@@ -1,33 +1,31 @@
 use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
 use crate::sdui::actions::{Button, Link};
 use crate::sdui::schema::{ElementKind, Schema};
-use crate::sdui::{view, Lazy, RenderCtx, RenderSink, RenderSsr, SchemaRender};
+use crate::sdui::{view, Lazy, RenderCtx, SchemaRender, View};
 
 /// 动作由应用层提供，使通用表单不依赖 Resource 的事件名称与保存流程。
 pub fn render_form(
-    ctx: &RenderCtx<'_>,
+    ctx: RenderCtx<'_>,
     schema: Schema,
     submit: Button,
     cancel: Option<Link>,
-    sink: &mut RenderSink<'_>,
-) {
+) -> impl View + '_ {
     let mut actions =
         Schema::new().component(submit.extra_attribute("data-livecell-validate", "true"));
     // 与 Fly 新建、编辑页的提交区同形：取消是默认按钮，不是文字链接。
     if let Some(cancel) = cancel {
         actions = actions.component(cancel.button());
     }
-    render_form_shell(ctx, schema, actions, "form", false, sink);
+    render_form_shell(ctx, schema, actions, "form", false)
 }
 
-fn render_form_shell(
-    ctx: &RenderCtx<'_>,
+fn render_form_shell<'a>(
+    ctx: RenderCtx<'a>,
     fields: Schema,
     actions: Schema,
     fallback_op: &'static str,
     is_dirty: bool,
-    sink: &mut RenderSink<'_>,
-) {
+) -> impl View + 'a {
     let operation = match ctx
         .hook_runtime()
         .and_then(|r| r.ambient().resource_page_kind)
@@ -44,20 +42,18 @@ fn render_form_shell(
     };
     let form_class = ElementKind::RESOURCE_FORM.default_classes();
     let actions_class = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
-    let fields_ref = &fields;
-    let actions_ref = &actions;
     view! {
         <div class={form_class} data-livecell-validate-scope="true">
             {Lazy::new(|s| {
                 ctx.render_hook_to(FormHook::FieldsBefore, payload, s);
-                ctx.render_ref(fields_ref, s);
+                s.render(ctx.render_ref(&fields));
                 ctx.render_hook_to(FormHook::FieldsAfter, payload, s);
                 ctx.render_hook_to(FormHook::ActionsBefore, payload, s);
             })}
             <div class={actions_class}>
                 {Lazy::new(|s| {
                     ctx.render_hook_to(FormHook::ActionsStart, payload, s);
-                    ctx.render_ref(actions_ref, s);
+                    s.render(ctx.render_ref(&actions));
                     ctx.render_hook_to(FormHook::ActionsEnd, payload, s);
                 })}
             </div>
@@ -66,5 +62,4 @@ fn render_form_shell(
             })}
         </div>
     }
-    .render_to(sink);
 }

@@ -28,32 +28,34 @@ pub use state_attrs::{
 pub use theme::{Color, ElementKind, IconPosition, Size, Surface, ThemeMode, Variant};
 pub use validation::{Rule, Validator};
 
-/// 为实现 `render_with_context(&self, &ClosureCtx<'_>, &mut RenderSink<'_>)` 的 SDUI 组件统一生成 `RenderSsr`、`SchemaComponent` 与便捷渲染方法。
 macro_rules! impl_schema_render {
-    ($($component:ty),+ $(,)?) => {$(
+    (view $($component:ty),+ $(,)?) => {
+        crate::sdui::schema::impl_schema_render!(@impl [this, ctx, sink] {
+            sink.render(this.view(ctx));
+        } $($component),+);
+    };
+    ($($component:ty),+ $(,)?) => {
+        crate::sdui::schema::impl_schema_render!(@impl [this, ctx, sink] {
+            this.render_with_context(ctx, sink);
+        } $($component),+);
+    };
+    (@impl [$this:ident, $ctx:ident, $sink:ident] $body:block $($component:ty),+) => {$(
         impl $component {
-            pub fn render(&self, sink: &mut crate::sdui::RenderSink<'_>) {
-                self.render_with_context(&crate::sdui::ClosureCtx::empty(), sink);
-            }
-
             pub fn render_to_string(&self) -> String {
-                crate::sdui::render_to_string(|sink| self.render(sink))
+                crate::RenderSsrExt::render_to_string(self)
             }
         }
 
-        impl crate::sdui::RenderSsr for $component {
-            fn render_to(&self, sink: &mut crate::sdui::RenderSink<'_>) {
-                self.render_with_context(&crate::sdui::ClosureCtx::empty(), sink);
+        impl crate::RenderSsr for $component {
+            fn render_to(&self, sink: &mut crate::RenderSink<'_>) {
+                crate::sdui::SchemaComponent::render_schema(self, &crate::sdui::ClosureCtx::empty(), sink);
             }
         }
 
         impl crate::sdui::schema::SchemaComponent for $component {
-            fn render_schema(
-                &self,
-                ctx: &crate::sdui::ClosureCtx<'_>,
-                sink: &mut crate::sdui::RenderSink<'_>,
-            ) {
-                self.render_with_context(ctx, sink);
+            fn render_schema(&self, $ctx: &crate::sdui::ClosureCtx<'_>, $sink: &mut crate::RenderSink<'_>) {
+                let $this = self;
+                $body
             }
         }
     )+};

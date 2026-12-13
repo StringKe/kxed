@@ -8,7 +8,7 @@ use super::support::{
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, PreEscaped, RenderCtx,
-    RenderSink,
+    RenderSsr,
 };
 use kxed_runtime::fabric::{FabricHandle, NodeId, KIND_PLUGIN_SESSION};
 use serde_json::{json, Value};
@@ -23,9 +23,8 @@ impl LiveComponent for Streaming {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf
-            .push_raw("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        PreEscaped("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
     }
 }
 

@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventCtx, Lazy, LiveBinding, LiveComponent, LiveError, LiveResult, RenderCtx,
-    RenderSink, RenderSsr as _, Schema, SchemaRender, Select, SelectOption, TextInput,
+    ComponentEvent, EventCtx, LiveBinding, LiveComponent, LiveError, LiveResult, RenderCtx,
+    RenderSsr, Schema, SchemaRender, Select, SelectOption, TextInput,
 };
 use kxed::serde_json::{json, Value};
 use kxed::view::view;
@@ -35,7 +35,7 @@ impl LiveComponent for EventsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let schema = Schema::new()
             .component(
                 TextInput::make("typing")
@@ -86,11 +86,10 @@ impl LiveComponent for EventsPage {
         view! {
             <section>
                 <h1>"Live events"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&schema, sink))}
+                {ctx.render_ref(&schema)}
                 <button type="button" data-livecell-on-click={save_action.as_str()}>"Save"</button>
                 <pre id="event-state">{state}</pre>
             </section>
         }
-        .render_to(sink);
     }
 }

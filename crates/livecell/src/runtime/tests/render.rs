@@ -35,10 +35,9 @@ impl LiveComponent for PatchPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
         self.renders.fetch_add(1, Ordering::AcqRel);
-        sink.buf
-            .push_static("<div id=\"lc-region\" data-livecell-id=\"region\">full</div>");
+        crate::PreEscaped("<div id=\"lc-region\" data-livecell-id=\"region\">full</div>")
     }
 }
 
@@ -196,7 +195,7 @@ fn connect_command(mounted: &MountedPage, event_id: &str) -> ClientMessage {
 
 #[tokio::test]
 async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_replay() {
-    use crate::{view, BlockSnapshot, ConnectOutcome, PatchOp, RenderSsr, View};
+    use crate::{view, BlockSnapshot, ConnectOutcome, PatchOp, View};
 
     struct ViewCounter {
         count: u64,
@@ -225,8 +224,8 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            self.build_view().render_to(sink);
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            self.build_view()
         }
 
         fn snapshot(&self, _ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {
@@ -326,7 +325,7 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
 #[tokio::test]
 async fn view_component_without_snapshot_auto_patches_single_field_and_falls_back_on_structural_change(
 ) {
-    use crate::{view, PatchOp, RenderSsr};
+    use crate::{view, PatchOp};
 
     struct AutoNoteForm {
         title: String,
@@ -355,7 +354,7 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
             let title = self.title.as_str();
             let status = self.status.as_str();
             let show_banner = self.show_banner;
@@ -369,7 +368,6 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
                     }
                 </article>
             }
-            .render_to(sink);
         }
     }
 

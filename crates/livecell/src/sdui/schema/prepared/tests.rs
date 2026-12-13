@@ -91,7 +91,7 @@ fn hidden_controls_keep_write_locks_and_only_emit_assets_when_present_in_the_dom
 async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_values() {
     use crate::sdui::{
         ComponentEvent, Dehydrator, EventCtx, FormState, Hidden, LiveComponent, LiveResult,
-        LivecellRuntime, MountCtx, RenderCtx, RenderSink, Schema, SchemaRender,
+        LivecellRuntime, MountCtx, RenderCtx, Schema, SchemaRender,
     };
     use std::sync::{Arc, Mutex};
 
@@ -132,8 +132,8 @@ async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_
             self.form.state()
         }
 
-        fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            ctx.render(Self::schema(), sink);
+        fn render(&self, ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            ctx.render(Self::schema())
         }
     }
 

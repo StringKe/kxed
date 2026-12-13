@@ -60,8 +60,8 @@ impl LiveComponent for UsersPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(users_table(&self.table), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        ctx.render(users_table(&self.table))
     }
 }
 

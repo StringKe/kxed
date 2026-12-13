@@ -2,10 +2,10 @@
 
 use crate::sdui::schema::{ClosureCtx, Schema};
 use crate::sdui::{
-    push_style, Action, Color, ComponentEvent, ComponentOperation, EventCtx, RenderCtx, RenderSink,
-    SchemaRender,
+    stylesheet, Action, Color, ComponentEvent, ComponentOperation, EventCtx, RenderCtx, RenderSsr,
+    SchemaComponentExt, SchemaRender,
 };
-use kxed_view::{view, Lazy};
+use kxed_view::view;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -162,37 +162,35 @@ pub(super) fn closure_ctx<'a>(ctx: &'a RenderCtx<'a>, state: &'a Value) -> Closu
 }
 
 /// 渲染仪表盘全局筛选栏（包含 Schema 表单与筛选/重置按钮）。
-pub(super) fn render_bar(
-    schema: &Schema,
+pub(super) fn render_bar<'a>(
+    schema: &'a Schema,
     filters: &DashboardFilters,
-    ctx: &RenderCtx<'_>,
-    sink: &mut RenderSink<'_>,
-) {
+    ctx: &'a RenderCtx<'a>,
+) -> impl RenderSsr + 'a {
     let state = serde_json::json!({ FILTER_FIELD_ROOT: filters.to_value() });
-    let closure_ctx = closure_ctx(ctx, &state);
-    push_style(sink, crate::sdui::style!(file: "assets/widget.css"));
-    sink.render(view! {
+    let apply = ctx.render(
+        Action::make(ACTION_FILTER_APPLY)
+            .label(crate::sdui::i18n::msg("sdui-filters-apply"))
+            .color(Color::Primary),
+    );
+    let reset = ctx.render(
+        Action::make(ACTION_FILTER_RESET)
+            .label(crate::sdui::i18n::msg("sdui-filters-reset"))
+            .color(Color::Default)
+            .outlined(),
+    );
+    let bar = view! {
         <section class="kxed-dashboard-filters" data-kxed-dashboard-filters="true">
             <div class="kxed-dashboard-filters-fields">
-                {Lazy::new(|s: &mut RenderSink<'_>| schema.render(&closure_ctx, s))}
+                {schema.view_in(&closure_ctx(ctx, &state))}
             </div>
             <div class="kxed-dashboard-filters-actions">
-                {Lazy::new(|s: &mut RenderSink<'_>| {
-                    ctx.render(
-                        Action::make(ACTION_FILTER_APPLY)
-                            .label(crate::sdui::i18n::msg("sdui-filters-apply"))
-                            .color(Color::Primary),
-                        s,
-                    );
-                    ctx.render(
-                        Action::make(ACTION_FILTER_RESET)
-                            .label(crate::sdui::i18n::msg("sdui-filters-reset"))
-                            .color(Color::Default)
-                            .outlined(),
-                        s,
-                    );
-                })}
+                {(&apply, &reset)}
             </div>
         </section>
-    });
+    };
+    (
+        stylesheet(crate::sdui::style!(file: "assets/widget.css")),
+        bar,
+    )
 }

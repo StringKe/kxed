@@ -127,66 +127,64 @@ fn search_form(
         None => action.clone(),
     });
     let clear_label = head.search.map(|_| words.t("fly-account-clear-search"));
-    RenderedFragment::render(|sink| {
-        let current = head.current.as_deref();
-        let back_str = back.as_deref();
-        let search_val = head.search.unwrap_or_default();
-        let outcome = head.outcome.as_deref();
-        let clear_pair = clear_href.as_deref().zip(clear_label.as_deref());
-        sink.render(kxed_view::view! {
-            <form
-                method="get"
-                action={action.as_str()}
-                class="kxed-account-form"
-                role="search"
-                aria-labelledby="kxed-account-tenants-heading"
-            >
-                <h2 id="kxed-account-tenants-heading">{tenants_heading.as_str()}</h2>
-                @match current {
-                    Some(text) => {
-                        <p class="kxed-account-note">{text}</p>
-                    },
-                    None => {},
-                }
-                @match back_str {
-                    Some(path) => {
-                        <input type="hidden" name="return_to" value={path}>
-                    },
-                    None => {},
-                }
-                <div class="kxed-field">
-                    <label for="kxed-account-tenant-search" class="kxed-label">
-                        {label_text.as_str()}
-                    </label>
-                    <div class="kxed-input-wrap">
-                        <input
-                            class="kxed-input"
-                            type="search"
-                            name="search"
-                            id="kxed-account-tenant-search"
-                            autocomplete="off"
-                            data-1p-ignore="true"
-                            maxlength="256"
-                            value={search_val}
-                        >
-                    </div>
+    let current = head.current.as_deref();
+    let back_str = back.as_deref();
+    let search_val = head.search.unwrap_or_default();
+    let outcome = head.outcome.as_deref();
+    let clear_pair = clear_href.as_deref().zip(clear_label.as_deref());
+    RenderedFragment::render(kxed_view::view! {
+        <form
+            method="get"
+            action={action.as_str()}
+            class="kxed-account-form"
+            role="search"
+            aria-labelledby="kxed-account-tenants-heading"
+        >
+            <h2 id="kxed-account-tenants-heading">{tenants_heading.as_str()}</h2>
+            @match current {
+                Some(text) => {
+                    <p class="kxed-account-note">{text}</p>
+                },
+                None => {},
+            }
+            @match back_str {
+                Some(path) => {
+                    <input type="hidden" name="return_to" value={path}>
+                },
+                None => {},
+            }
+            <div class="kxed-field">
+                <label for="kxed-account-tenant-search" class="kxed-label">
+                    {label_text.as_str()}
+                </label>
+                <div class="kxed-input-wrap">
+                    <input
+                        class="kxed-input"
+                        type="search"
+                        name="search"
+                        id="kxed-account-tenant-search"
+                        autocomplete="off"
+                        data-1p-ignore="true"
+                        maxlength="256"
+                        value={search_val}
+                    >
                 </div>
-                <button type="submit" class="kxed-button kxed-color-default">
-                    {search_button.as_str()}
-                </button>
-                @match outcome {
-                    Some(text) => {
-                        <p class="kxed-account-note">{text}</p>
-                    },
-                    None => {},
-                }
-                @match clear_pair {
-                    Some((clear, clear_text)) => {
-                        <a class="kxed-link" href={clear}>{clear_text}</a>
-                    },
-                    None => {},
-                }
-            </form>
-        });
+            </div>
+            <button type="submit" class="kxed-button kxed-color-default">
+                {search_button.as_str()}
+            </button>
+            @match outcome {
+                Some(text) => {
+                    <p class="kxed-account-note">{text}</p>
+                },
+                None => {},
+            }
+            @match clear_pair {
+                Some((clear, clear_text)) => {
+                    <a class="kxed-link" href={clear}>{clear_text}</a>
+                },
+                None => {},
+            }
+        </form>
     })
 }

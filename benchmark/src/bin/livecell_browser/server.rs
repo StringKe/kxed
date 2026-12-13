@@ -6,7 +6,7 @@ use kxed::axum::routing::get;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
-    RenderSink, RenderSsr as _,
+    RenderSsr,
 };
 use kxed::view::view;
 use kxed::App;
@@ -20,19 +20,20 @@ pub(crate) const FORM_PATH: &str = "/form";
 struct Form;
 
 impl LiveComponent for Form {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         use kxed::plugins::livecell::sdui::{
             Cascader, MaskInput, NumberInput, SchemaRender, TagsInput,
         };
-        ctx.render(MaskInput::make("phone", "999 9999 9999").unmasked(), sink);
-        ctx.render(Cascader::make("region"), sink);
-        ctx.render(NumberInput::make("quantity").step("0.5"), sink);
-        ctx.render(
-            TagsInput::make("tags")
-                .tags(["a", "b"])
-                .split_keys(["Enter"]),
-            sink,
-        );
+        (
+            ctx.render(MaskInput::make("phone", "999 9999 9999").unmasked()),
+            ctx.render(Cascader::make("region")),
+            ctx.render(NumberInput::make("quantity").step("0.5")),
+            ctx.render(
+                TagsInput::make("tags")
+                    .tags(["a", "b"])
+                    .split_keys(["Enter"]),
+            ),
+        )
     }
 }
 
@@ -52,7 +53,7 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
         let count = self.count;
         view! {
             <div>
@@ -60,7 +61,6 @@ impl LiveComponent for Counter {
                 <button type="button" id="bench-increment" data-livecell-click="increment">"+"</button>
             </div>
         }
-        .render_to(sink);
     }
 }
 

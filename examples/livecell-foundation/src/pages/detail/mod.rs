@@ -2,9 +2,9 @@
 
 mod dashboard;
 use kxed::plugins::livecell::sdui::{
-    ColorEntry, ComponentEvent, EventCtx, IconEntry, Infolist, Lazy, ListEntry, LiveComponent,
-    LiveError, LiveResult, NumberEntry, PreEscaped, RenderCtx, RenderSink, RenderSsr as _,
-    RenderSsrExt as _, RepeatableEntry, SchemaRender, TextEntry,
+    ColorEntry, ComponentEvent, EventCtx, IconEntry, Infolist, ListEntry, LiveComponent, LiveError,
+    LiveResult, NumberEntry, PreEscaped, RenderCtx, RenderSsr, RenderSsrExt as _, RepeatableEntry,
+    SchemaRender, TextEntry,
 };
 use kxed::serde_json::{json, Value};
 use kxed::view::view;
@@ -141,13 +141,13 @@ impl LiveComponent for DetailPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         view! {
             <section>
-                {Lazy::new(|sink: &mut RenderSink<'_>| super::chrome::nav_bar("/detail", sink))}
+                {super::chrome::nav_bar("/detail")}
                 <h1>"Order detail"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(self.infolist(), sink))}
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(dashboard::widgets(&self.record), sink))}
+                {ctx.render(self.infolist())}
+                {ctx.render(dashboard::widgets(&self.record))}
                 <div class="foundation-row">
                     <button
                         class="kxed-button kxed-color-default"
@@ -161,6 +161,5 @@ impl LiveComponent for DetailPage {
                 </div>
             </section>
         }
-        .render_to(sink);
     }
 }

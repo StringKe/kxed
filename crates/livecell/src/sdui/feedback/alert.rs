@@ -2,7 +2,7 @@
 
 use super::feedback_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, PreEscaped, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlertKind {
@@ -131,7 +131,7 @@ impl Alert {
         self
     }
 
-    fn render_close_button(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn close_button(&self, ctx: &ClosureCtx<'_>) -> impl crate::View {
         let close_label = self.close_label.get(ctx);
         let close_action = self.close_action.as_ref().map(|a| a.get(ctx));
         let icon = crate::sdui::icons::x();
@@ -144,10 +144,9 @@ impl Alert {
                 data-livecell-click=close_action
             >{icon}</button>
         }
-        .render_to(sink);
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let mut attrs = AttrBag::new()
             .class("kxed-alert")
             .class(self.kind.color().class())
@@ -175,17 +174,9 @@ impl Alert {
         };
         let title = self.title.get(ctx);
         let description = self.description.as_ref().map(|d| d.get(ctx));
-        let actions_view = self.actions.as_ref().map(|actions| {
-            Lazy::new(|s: &mut RenderSink<'_>| {
-                actions.get(ctx).render(ctx, s);
-            })
-        });
-        let close_view = Lazy::new(|s: &mut RenderSink<'_>| {
-            if self.closable {
-                self.render_close_button(ctx, s);
-            }
-        });
-        crate::view! {
+        let actions_view = self.actions.as_ref().map(|actions| actions.view_in(ctx));
+        let close_view = self.closable.then(|| self.close_button(ctx));
+        let body = crate::view! {
             <div ..attrs>
                 @if let Some(ref icon) = icon {
                     <div class="kxed-alert-icon" aria-hidden="true">{PreEscaped(icon.0.as_str())}</div>
@@ -201,13 +192,12 @@ impl Alert {
                 }
                 {close_view}
             </div>
-        }
-        .render_to(sink);
-        push_style(sink, feedback_style());
+        };
+        (body, stylesheet(feedback_style()))
     }
 }
 
-crate::sdui::schema::impl_schema_render!(Alert);
+crate::sdui::schema::impl_schema_render!(view Alert);
 
 /// 默认图标：统一使用 `sdui::icons` 的语义线性图标，颜色随当前角色色渲染。
 fn glyph(kind: AlertKind) -> PreEscaped<String> {

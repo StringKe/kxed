@@ -13,7 +13,7 @@ use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Language,
     LiveComponent, LiveErrorKind, LiveResult, LiveResultExt, MountCtx, Navigation, QueryCtx,
-    RenderCtx, RenderSink, ResolvedNavigation, Script, StreamItem, StreamSpec, Style, TopicMessage,
+    RenderCtx, RenderSsr, ResolvedNavigation, Script, StreamItem, StreamSpec, Style, TopicMessage,
     Viewer, ViewerProfile,
 };
 use serde_json::Value;
@@ -302,8 +302,8 @@ impl LiveComponent for PanelPage {
         future
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.render_shell(ctx, sink);
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        crate::Lazy::new(move |sink| self.render_shell(ctx, sink))
     }
 
     fn schema_state(&self) -> Value {

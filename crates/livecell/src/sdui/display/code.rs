@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_style, view, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, view, RenderSsr};
 
 pub struct Code {
     text: Closure<String>,
@@ -48,41 +48,35 @@ impl Code {
         self
     }
 
-    fn copy_button(&self, text: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_ui_extras(sink);
-        let classes = ElementKind::COPY_BUTTON.default_classes();
-        let label = self.copy_label.get(ctx);
-        view! {
-            <button type="button" class={classes} data-livecell-copy={text}>
-                {&label}
-            </button>
-        }
-        .render_to(sink);
-    }
-    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn view(&self, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
         let text = self.text.get(ctx);
-        if !self.block {
-            view! { <code class="kxed-code">{&text}</code> }.render_to(sink);
-        } else {
-            let syntax = self
-                .syntax
-                .as_ref()
-                .map(|syntax| syntax.get(ctx))
-                .filter(|syntax| !syntax.is_empty());
-            let show_copy = self.copyable && !text.is_empty();
-            let text_ref = text.as_str();
-            view! {
+        let block = self.block;
+        let syntax = self
+            .syntax
+            .as_ref()
+            .filter(|_| block)
+            .map(|syntax| syntax.get(ctx))
+            .filter(|syntax| !syntax.is_empty());
+        let copy = (block && self.copyable && !text.is_empty()).then(|| self.copy_label.get(ctx));
+        let script = copy
+            .as_ref()
+            .map(|_| crate::Lazy::new(crate::sdui::bundles::push_ui_extras));
+        let classes = ElementKind::COPY_BUTTON.default_classes();
+        let (inline, code) = if block {
+            let code = view! {
                 <div class="kxed-code-block">
                     <pre class="kxed-code-pre" data-language={syntax.as_deref()}>
-                        <code>{text_ref}</code>
+                        <code>{text.as_str()}</code>
                     </pre>
-                    @if show_copy {
-                        {crate::sdui::Lazy::new(|s| self.copy_button(text_ref, ctx, s))}
+                    @if let Some(label) = &copy {
+                        <button type="button" class={classes} data-livecell-copy={text.as_str()}>{label}</button>
                     }
                 </div>
-            }
-            .render_to(sink);
-        }
-        push_style(sink, display_style());
+            };
+            (None, Some(code))
+        } else {
+            (Some(view! { <code class="kxed-code">{&text}</code> }), None)
+        };
+        (inline, code, script, stylesheet(display_style()))
     }
 }

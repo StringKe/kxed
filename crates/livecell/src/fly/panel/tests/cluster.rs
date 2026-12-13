@@ -2,7 +2,7 @@ use super::{Access, Panel};
 use crate::fly::panel::Cluster;
 use crate::sdui::panel::SubNavigationPosition;
 use crate::sdui::{
-    LiveComponent, LiveErrorKind, LivecellRuntime, MountError, RenderCtx, RenderSink, Viewer,
+    LiveComponent, LiveErrorKind, LivecellRuntime, MountError, RenderCtx, RenderSsr, Viewer,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -14,8 +14,8 @@ impl LiveComponent for StaticPage {
         Some(self.0.to_owned())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped(self.0);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        self.0
     }
 }
 

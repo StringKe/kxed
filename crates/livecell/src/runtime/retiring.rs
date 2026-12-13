@@ -2,9 +2,7 @@
 //! `drop_component` 进队列，由周期 sweep 与 shutdown 执行。
 
 use super::{unwind, LivecellRuntime, RuntimeInner};
-use crate::{
-    ComponentBox, ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink,
-};
+use crate::{ComponentBox, ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -28,7 +26,7 @@ impl LiveComponent for Tombstone {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {}
 }
 
 impl RuntimeInner {

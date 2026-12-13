@@ -99,7 +99,7 @@ impl LocaleSwitcher {
         let switch = LocaleSwitch::make(current, self.options.clone())
             .cookie_name(&self.cookie_name)
             .aria_label(aria);
-        Some(RenderedFragment::capture(|sink| ctx.render(switch, sink)).into_node())
+        Some(RenderedFragment::capture(|sink| sink.render(ctx.render(switch))).into_node())
     }
 }
 

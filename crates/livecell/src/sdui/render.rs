@@ -1,40 +1,37 @@
 use crate::asset::{AssetDescriptor, AssetDescriptorSource, AssetSource};
 use crate::sdui::{
-    AssetCollector, Assets, AttrBag, ClosureCtx, HtmlBuffer, RenderCtx, RenderSink,
-    SchemaComponent, Script, Style, ViewAsset,
+    AssetCollector, Assets, AttrBag, HtmlBuffer, Lazy, RenderCtx, RenderSink, RenderSsr,
+    RenderSsrExt, SchemaComponent, Script, Style, ViewAsset,
 };
 
 /// runtime 层的 `RenderCtx` 不认识 schema 类型，schema 层用扩展 trait 补上产品组件的求值入口。求值内核 `ClosureCtx` 与主题槽位同属 schema 层，这条边界让 runtime 不必反向依赖字段与布局类型。
-pub trait SchemaRender {
-    fn render<C: SchemaComponent>(&self, component: C, sink: &mut RenderSink<'_>);
+pub trait SchemaRender: Sized {
+    fn render<C: SchemaComponent>(self, component: C) -> impl RenderSsr;
 
-    fn render_ref<C: SchemaComponent>(&self, component: &C, sink: &mut RenderSink<'_>);
+    fn render_ref<C: SchemaComponent>(self, component: &C) -> impl RenderSsr;
 
-    fn render_to_string<C: SchemaComponent>(&self, component: C) -> String {
-        render_to_string(|sink| self.render(component, sink))
+    fn render_to_string<C: SchemaComponent>(self, component: C) -> String {
+        self.render(component).render_to_string()
     }
 }
 
 impl SchemaRender for RenderCtx<'_> {
-    fn render<C: SchemaComponent>(&self, component: C, sink: &mut RenderSink<'_>) {
-        self.render_ref(&component, sink);
+    fn render<C: SchemaComponent>(self, component: C) -> impl RenderSsr {
+        Lazy::new(move |sink| render_component(&self, &component, sink))
     }
 
-    fn render_ref<C: SchemaComponent>(&self, component: &C, sink: &mut RenderSink<'_>) {
-        let ctx = match (self.schema_state(), self.viewer()) {
-            (Some(state), Some(viewer)) => ClosureCtx::for_render(
-                self.validation_errors(),
-                state,
-                viewer,
-                self.operation(),
-                self.is_recovery_enabled(),
-            ),
-            _ => ClosureCtx::with_validation("", None, self.validation_errors()),
-        }
-        .with_page_language(*self)
-        .with_render_ctx(self);
-        component.render_schema(&ctx, sink);
+    fn render_ref<C: SchemaComponent>(self, component: &C) -> impl RenderSsr {
+        Lazy::new(move |sink| render_component(&self, component, sink))
     }
+}
+
+fn render_component(
+    ctx: &RenderCtx<'_>,
+    component: &impl SchemaComponent,
+    sink: &mut RenderSink<'_>,
+) {
+    let context = super::resource::closure_ctx(ctx).with_render_ctx(ctx);
+    component.render_schema(&context, sink);
 }
 
 /// 在独立 `HtmlBuffer` 与 `AssetCollector` 中执行渲染回调并返回最终 HTML 字符串。
@@ -72,6 +69,11 @@ fn asset_source_url(source: AssetSource) -> String {
     }
 }
 
+/// 随视图一起登记样式，按组件的输出顺序收集，页面内去重。
+pub fn stylesheet(style: Style) -> impl RenderSsr {
+    Lazy::new(move |sink| push_style(sink, style))
+}
+
 /// 将 Livecell 静态 `Style` 资产上浮到 `RenderSink`。
 pub fn push_style(sink: &mut RenderSink<'_>, style: Style) {
     sink.push_asset(ViewAsset::StyleSheet {
@@ -95,6 +97,12 @@ pub(super) fn script_asset(script: Script) -> ViewAsset {
 }
 
 /// 将 Livecell `Assets` 集合中的全部样式与脚本上浮到 `RenderSink`。
+impl RenderSsr for Assets {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        push_assets(sink, self);
+    }
+}
+
 pub fn push_assets(sink: &mut RenderSink<'_>, assets: &Assets) {
     for descriptor in assets.descriptors() {
         match descriptor {

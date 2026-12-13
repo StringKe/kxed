@@ -1,7 +1,7 @@
 use crate::{
     ComponentEvent, ComponentOperation, ConnectOutcome, Effect, EventCtx, LiveComponent, LiveError,
     LiveResult, LivecellRuntime, MountCtx, MountError, MountReason, QueryCtx, RenderCtx,
-    RenderSink, TopicMessage, Viewer,
+    TopicMessage, Viewer,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;
@@ -50,12 +50,14 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<p>");
-        sink.buf.push_escaped(&self.name);
-        sink.buf.push_static(" counted ");
-        sink.buf.push_u64(self.count);
-        sink.buf.push_static("</p>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        (
+            crate::PreEscaped("<p>"),
+            &self.name,
+            " counted ",
+            self.count,
+            crate::PreEscaped("</p>"),
+        )
     }
 }
 
@@ -135,10 +137,8 @@ impl LiveComponent for Loading {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("total=");
-        sink.buf
-            .push_escaped(self.total.as_deref().unwrap_or("loading"));
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        ("total=", self.total.as_deref().unwrap_or("loading"))
     }
 }
 
@@ -208,9 +208,8 @@ impl LiveComponent for Lookup {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("lookup ");
-        sink.buf.push_escaped(&self.name);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        ("lookup ", &self.name)
     }
 }
 
@@ -244,9 +243,8 @@ impl LiveComponent for Done {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("done page ");
-        sink.buf.push_escaped(&self.name);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        ("done page ", &self.name)
     }
 }
 
@@ -273,8 +271,8 @@ impl LiveComponent for Tracked {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("tracked");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "tracked"
     }
 }
 

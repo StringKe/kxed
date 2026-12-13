@@ -1,5 +1,5 @@
 use super::markup::check_markup;
-use kxed_livecell::{AssetCollector, HtmlBuffer, RenderSink};
+use kxed_livecell::RenderSsrExt;
 
 const ATTACKS: [&str; 38] = [
     "<div x-html=\"body\"></div>",
@@ -52,12 +52,9 @@ fn executable_or_ambiguous_markup_is_refused() {
 
 #[test]
 fn typed_html_with_alpine_directives_and_inert_markup_is_admitted() {
-    let mut buf = HtmlBuffer::new();
-    let mut assets = AssetCollector::new();
-    let mut sink = RenderSink::new(&mut buf, &mut assets);
     let animate = kxed_view::PreEscaped(r#"<animate attributeName="opacity" values="0;1"/>"#);
     let css = kxed_view::PreEscaped(".a > .b { color: red }");
-    sink.render(kxed_view::view! {
+    let html = kxed_view::view! {
         <div
             x-data="kxedNotification({ms: 5000})"
             x-on:mouseenter="stop()"
@@ -75,8 +72,8 @@ fn typed_html_with_alpine_directives_and_inert_markup_is_admitted() {
             {"1 < 2 and <script> as text"}
             <button type="button" x-on:click.prevent="open = !open">"Open"</button>
         </div>
-    });
-    let html = buf.into_string();
+    }
+    .render_to_string();
     assert_eq!(check_markup(&html), Ok(()), "{html}");
     for link in [
         "<a href=\"/orders?id=1&amp;tab=2\">x</a>",

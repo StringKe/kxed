@@ -6,7 +6,7 @@ use crate::hooks::{
     RenderHookRuntime,
 };
 use crate::sdui::{
-    render_to_string, Dashboard, LiveComponent, PageLanguage, RenderCtx, Schema, SchemaNode, Stat,
+    Dashboard, LiveComponent, PageLanguage, RenderCtx, RenderSsrExt, Schema, SchemaNode, Stat,
     StatWidget, TextInput, Viewer,
 };
 
@@ -95,7 +95,7 @@ fn dashboard_page_renders_filters_before_and_after_hooks() {
     let page = DashboardPage::make(FilteredBoard);
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("analytics-dash", 1).with_hook_runtime(runtime);
-    let html = render_to_string(|sink| page.render(ctx, sink));
+    let html = page.render(ctx).render_to_string();
 
     let before_at = html
         .find("[filters-before:analytics-dash]")
@@ -131,7 +131,7 @@ fn dashboard_page_without_filters_schema_still_renders_filter_hooks_when_registe
     let page = DashboardPage::make(PlainBoard);
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("plain-dash", 1).with_hook_runtime(runtime);
-    let html = render_to_string(|sink| page.render(ctx, sink));
+    let html = page.render(ctx).render_to_string();
 
     let before_at = html
         .find("[plain-filters-before]")
@@ -191,7 +191,7 @@ fn dashboard_renders_header_and_footer_widget_hooks_in_exact_positions() {
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("dashboard", 1).with_hook_runtime(runtime);
-    let html = render_to_string(|sink| dashboard.render(ctx, sink));
+    let html = dashboard.render(ctx).render_to_string();
 
     let hdr_before = html
         .find("[hdr-before:exec-board]")
@@ -258,7 +258,7 @@ fn widget_chrome_hooks_respect_widget_scope_and_exact_dom_placement() {
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("dashboard", 1).with_hook_runtime(runtime);
-    let html = render_to_string(|sink| dashboard.render(ctx, sink));
+    let html = dashboard.render(ctx).render_to_string();
 
     // Scoped WidgetBodyBefore hits only "revenue", inside .kxed-widget-body before stat content.
     assert_eq!(
@@ -290,8 +290,8 @@ fn dashboard_and_widget_produce_identical_dom_with_no_hooks() {
     let hook_ctx = RenderCtx::new("analytics", 1).with_hook_runtime(empty_rt);
 
     assert_eq!(
-        render_to_string(|sink| page.render(plain_ctx, sink)),
-        render_to_string(|sink| page.render(hook_ctx, sink))
+        page.render(plain_ctx).render_to_string(),
+        page.render(hook_ctx).render_to_string()
     );
 
     let dashboard = Dashboard::make("Overview")
@@ -315,7 +315,7 @@ fn dashboard_and_widget_produce_identical_dom_with_no_hooks() {
         );
 
     assert_eq!(
-        render_to_string(|sink| dashboard.render(plain_ctx, sink)),
-        render_to_string(|sink| dashboard.render(hook_ctx, sink))
+        dashboard.render(plain_ctx).render_to_string(),
+        dashboard.render(hook_ctx).render_to_string()
     );
 }

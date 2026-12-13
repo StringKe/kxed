@@ -10,8 +10,7 @@ use kxed::plugins::livecell::sdui::{
     Schema, SchemaRender, Section, Table, TableState, TextColumn,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::serde_json::Value;
 
@@ -137,7 +136,7 @@ impl LiveComponent for OrderDetail {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let status =
             Badge::make(text(&self.order, "status_label")).color(status_color(self.status()));
         let lines = Table::make(&self.lines)
@@ -174,10 +173,6 @@ impl LiveComponent for OrderDetail {
         ResourcePage::make(format!("订单 {}", text(&self.order, "number")))
             .status(status)
             .action(actions)
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
-                sink,
-            );
+            .render(ctx, ctx.render(body))
     }
 }

@@ -11,8 +11,7 @@ use kxed::plugins::livecell::sdui::{
     TableState, TextColumn, Tree, TreeEvent, TreeNode, TreeState,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::plugins::seaorm::sea_orm::EntityTrait;
 use kxed::serde_json::{json, Value};
@@ -255,7 +254,7 @@ impl LiveComponent for Stocktake {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let counted = self
             .table
             .records()
@@ -289,10 +288,6 @@ impl LiveComponent for Stocktake {
             .schema(Schema::new().component(tree).component(list));
         ResourcePage::make("盘点清单")
             .subheading("按类目挑出规格逐个勾选，勾选只保存在本页")
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
-                sink,
-            );
+            .render(ctx, ctx.render(body))
     }
 }

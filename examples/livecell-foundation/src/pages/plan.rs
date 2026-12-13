@@ -2,10 +2,9 @@
 //! 清单顺序存在进程内共享集合里，重排在服务端应用后重新取数，`#plan-state` 写出服务端看到的顺序与选中集合。
 
 use kxed::plugins::livecell::sdui::{
-    record_loader, table::tree_records, ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError,
+    record_loader, table::tree_records, ComponentEvent, EventCtx, LiveComponent, LiveError,
     LiveResult, MemoryRecords, MountCtx, RecordError, RecordPage, RecordSource, RenderCtx,
-    RenderSink, RenderSsr as _, SchemaRender, Table, TableEvent, TableQuery, TableState,
-    TextColumn,
+    RenderSsr, SchemaRender, Table, TableEvent, TableQuery, TableState, TextColumn,
 };
 use kxed::serde_json::{json, Value};
 use kxed::view::view;
@@ -148,7 +147,7 @@ impl LiveComponent for PlanPage {
         )))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let state = json!({
             "order": self.store.order(),
             "reorders": self.reorders,
@@ -157,11 +156,10 @@ impl LiveComponent for PlanPage {
         view! {
             <section>
                 <h1>"Release plan"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(tasks_table(&self.tasks), sink))}
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(checklist_table(&self.checklist), sink))}
-                {Lazy::new(|sink: &mut RenderSink<'_>| super::state_dump("plan-state", &state, sink))}
+                {ctx.render(tasks_table(&self.tasks))}
+                {ctx.render(checklist_table(&self.checklist))}
+                {super::state_dump("plan-state", &state)}
             </section>
         }
-        .render_to(sink);
     }
 }

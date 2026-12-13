@@ -6,7 +6,7 @@ use crate::hooks::{
 use crate::sdui::actions::{Button, Link};
 use crate::sdui::fields::TextInput;
 use crate::sdui::render_form;
-use crate::sdui::{render_to_string, RenderCtx, RenderSink, Schema, SchemaComponentExt};
+use crate::sdui::{RenderCtx, RenderSink, Schema, SchemaComponentExt};
 use serde_json::json;
 
 fn write_marker(tag: &'static str, sink: &mut RenderSink<'_>) {
@@ -105,15 +105,12 @@ fn infolist_hooks_respect_scope_and_keep_dom_identical_when_unused() {
 #[test]
 fn sdui_render_form_mounts_all_six_form_hooks_in_order_and_respects_scope() {
     let build = |ctx: &RenderCtx<'_>| {
-        render_to_string(|sink| {
-            render_form(
-                ctx,
-                Schema::new().component(TextInput::make("title")),
-                Button::make("Save"),
-                Some(Link::make("Cancel", "/users")),
-                sink,
-            );
-        })
+        crate::RenderSsrExt::render_to_string(&render_form(
+            *ctx,
+            Schema::new().component(TextInput::make("title")),
+            Button::make("Save"),
+            Some(Link::make("Cancel", "/users")),
+        ))
     };
 
     let base_ctx = RenderCtx::new("form-base", 0);

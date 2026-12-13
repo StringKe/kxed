@@ -3,9 +3,9 @@
 
 use kxed::plugins::livecell::sdui::{
     Action, ActionOutcome, ActionSet, ComponentEvent, DateColumn, EventCtx, FilterOption,
-    IconColumn, Lazy, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, PreEscaped,
-    RecordSource, RenderCtx, RenderSink, RenderSsr as _, SchemaRender, SelectFilter,
-    SharedRecordSource, Table, TableEvent, TableQuery, TableState, TernaryFilter, TextColumn,
+    IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, PreEscaped,
+    RecordSource, RenderCtx, RenderSsr, SchemaRender, SelectFilter, SharedRecordSource, Table,
+    TableEvent, TableQuery, TableState, TernaryFilter, TextColumn,
 };
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -214,18 +214,17 @@ impl LiveComponent for UsersPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let table = users_table(&self.table)
             .bulk_actions(self.actions.bulk_actions())
             .row_actions(self.actions.row_actions());
         view! {
             <section>
                 <h1>"Users"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&table, sink))}
+                {ctx.render_ref(&table)}
                 <a href="/a" data-livecell-navigate="">"Page A"</a>
             </section>
         }
-        .render_to(sink);
     }
 }
 

@@ -11,15 +11,14 @@ impl LiveComponent for TeamPage {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         ctx.render(
             Repeater::make("members").schema(
                 Schema::new()
                     .component(TextInput::make("name").live())
                     .component(TextInput::make("password").password().live()),
             ),
-            sink,
-        );
+        )
     }
 }
 
@@ -31,7 +30,7 @@ impl LiveComponent for FlowPage {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         ctx.render(
             Wizard::make("flow").steps([
                 Step::make("Credentials")
@@ -39,8 +38,7 @@ impl LiveComponent for FlowPage {
                 Step::make("Profile")
                     .schema(Schema::new().component(TextInput::make("nickname").live())),
             ]),
-            sink,
-        );
+        )
     }
 }
 

@@ -11,7 +11,7 @@ use futures_util::future::BoxFuture;
 use kxed_core::{CallFailure, ConnectionSink, FailureClass, Reject, RequestContext, Uid, Ws};
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, PreEscaped, RenderCtx,
-    RenderSink, Viewer,
+    RenderSsr, Viewer,
 };
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -115,10 +115,10 @@ impl LiveComponent for Streaming {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.render(kxed_view::view! {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        kxed_view::view! {
             <ol data-livecell-id="log" id="lc-log"></ol>
-        });
+        }
     }
 }
 
@@ -186,10 +186,10 @@ impl LiveComponent for SlowCommand {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.render(kxed_view::view! {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        kxed_view::view! {
             <div>"slow"</div>
-        });
+        }
     }
 }
 
@@ -264,8 +264,8 @@ impl LiveComponent for TopicPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped(self.0);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        self.0
     }
 }
 

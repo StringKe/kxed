@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
-use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, view, RenderSsr};
 use serde_json::Value;
 
 pub struct Tag {
@@ -52,7 +52,7 @@ impl Tag {
         self
     }
 
-    fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn close_button<'a>(&self, action: &'a str, ctx: &ClosureCtx<'_>) -> impl crate::View + 'a {
         let classes = ElementKind::TAG_CLOSE.default_classes();
         let label = self.close_label.get(ctx);
         let arguments = self.close_arguments.get(ctx);
@@ -69,23 +69,21 @@ impl Tag {
                 {crate::sdui::close_icon()}
             </button>
         }
-        .render_to(sink);
     }
-    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let color = self.color.get(ctx);
         let class = format!("{} {}", ElementKind::TAG.default_classes(), color.class());
         let size = self.size.get(ctx).data_value();
         let content = self.content.get(ctx);
         let action = self.close_action.as_ref().map(|a| a.get(ctx));
-        view! {
+        let body = view! {
             <span class={&class} data-kxed-size={size}>
                 {&content}
                 @if let Some(action) = &action {
-                    {Lazy::new(|s| self.close_button(action, ctx, s))}
+                    {self.close_button(action, ctx)}
                 }
             </span>
-        }
-        .render_to(sink);
-        push_style(sink, display_style());
+        };
+        (body, stylesheet(display_style()))
     }
 }

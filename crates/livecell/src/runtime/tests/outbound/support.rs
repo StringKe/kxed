@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::{AssetDescriptor, AssetDescriptorSource, CommandError, RenderSink, ScriptOrder};
+use crate::{AssetDescriptor, AssetDescriptorSource, CommandError, ScriptOrder};
 use serde_json::{json, Map, Value};
 
 pub(super) struct InvalidOutput;
@@ -14,8 +14,8 @@ impl LiveComponent for InvalidOutput {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("authoritative");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "authoritative"
     }
 }
 
@@ -30,8 +30,8 @@ impl LiveComponent for UnsafeAsset {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("unsafe");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "unsafe"
     }
 
     fn styles(&self) -> Vec<crate::Style> {

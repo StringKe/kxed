@@ -3,7 +3,8 @@
 use crate::sdui::widgets::{
     ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget, StatWidget,
 };
-use crate::sdui::{render_with_assets, Color, ViewAsset};
+use crate::sdui::{Color, ViewAsset};
+use crate::RenderSsrExt;
 use serde_json::{json, Value};
 
 fn render(chart: ChartWidget) -> String {
@@ -84,14 +85,14 @@ fn doughnut_chart_uses_ring_radius_and_splits_by_positive_total() {
 #[test]
 fn charts_attach_echarts_assets_on_demand_and_stat_widgets_do_not() {
     let chart = ChartWidget::make(ChartKind::Bar).series(ChartSeries::new("Revenue", [1.0, 2.0]));
-    let (_, chart_assets) = render_with_assets(|sink| chart.render(sink));
+    let (_, chart_assets) = chart.render_with_assets();
     assert!(has_asset(&chart_assets, "vendor/echarts.min.js"));
     assert!(has_asset(&chart_assets, "echarts-driver.js"));
     assert!(has_asset(&chart_assets, "chart.css"));
     assert!(has_asset(&chart_assets, "island.css"));
 
     let stat = StatWidget::make();
-    let (_, stat_assets) = render_with_assets(|sink| stat.render(sink));
+    let (_, stat_assets) = stat.render_with_assets();
     assert!(!has_asset(&stat_assets, "vendor/echarts.min.js"));
     assert!(!has_asset(&stat_assets, "echarts-driver.js"));
 }
@@ -109,7 +110,7 @@ fn empty_data_renders_message_without_mounting_echarts_island() {
         (unusable, "No data"),
         (hollow, "No data"),
     ] {
-        let (markup, assets) = render_with_assets(|sink| chart.render(sink));
+        let (markup, assets) = chart.render_with_assets();
         let markup = super::strip_kx_anchors(&markup);
         assert!(!has_asset(&assets, "vendor/echarts.min.js"));
         assert!(markup.contains(&format!("<p class=\"kxed-chart-empty\">{expected}</p>")));
