@@ -155,7 +155,7 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugins --features seaorm --test 
 
 | 步骤名 | 运行前提与覆盖范围 |
 |---|---|
-| `freeze-linux` | Linux 环境；校验进程冻结前读取 `/proc/locks` 避开共享 SQLite 写锁的基础设施 |
+| `freeze-linux` | Linux 环境；校验进程冻结前用 `F_GETLK` 避开共享 SQLite 写锁、读 `/proc/<pid>/stat` 确认已停住的基础设施 |
 | `resident-orchestrator` | 运行 R0-R14 稳态、冻结、崩溃接管、分区与滚动自排空门禁（见 [BENCH 第 3.5 节](benchmark/docs/BENCH.md#35-resident-多进程门禁)） |
 | `fabric-over-limit` | 运行 33 个真实节点验证超出 32 成员上限时的放置面 fail-closed 与恢复（见 [BENCH 第 3.4 节](benchmark/docs/BENCH.md#34-多进程-fabric-门禁)） |
 | `task-partition` / `task-partition-vm` | Docker 或四台 QEMU guest（`cargo xtask vm up`）下验证 Task 集群分区与数据源断网接管 T-DS |
