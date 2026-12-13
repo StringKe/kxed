@@ -30,6 +30,8 @@ interface SubmenuState {
   back(event: KeyboardEvent): void
 }
 
+const lastMenu = new WeakMap<Element | Document, () => void>()
+
 function focusEdge(menu: Element | null | undefined, last: boolean) {
   if (!(menu instanceof HTMLElement)) return
   focusWhenShown(() => {
@@ -51,11 +53,19 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
   const trigger = options.trigger || 'trigger'
   const panel = options.panel || 'panel'
   let self: MenuState & AlpineMagics
+  let scope: Element | Document
   let floating: FloatingHandle | null = null
+  const replace = () => {
+    self.close()
+    // 上一个菜单可能还在退场。切换时立即隐藏，普通收起仍由 x-show 播完动画。
+    const previous = self.$refs[panel]
+    if (previous) previous.style.display = 'none'
+  }
   return {
     open: false,
     init() {
       self = this
+      scope = self.$el.parentElement?.closest('[role=menu],[role=dialog],[role=alertdialog]') || self.$el.ownerDocument
       self.$watch('open', (value) => {
         const panelEl = self.$refs[panel]
         if (value) {
@@ -70,6 +80,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
       })
     },
     destroy() {
+      if (lastMenu.get(scope) === replace) lastMenu.delete(scope)
       floating?.stop(true)
       floating = null
     },
@@ -78,8 +89,15 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
       else self.openAt(false)
     },
     openAt(last) {
+      const previous = lastMenu.get(scope)
+      if (previous !== replace) {
+        previous?.()
+        lastMenu.set(scope, replace)
+      }
       self.open = true
-      self.$nextTick(() => focusEdge(self.$refs[panel], last))
+      self.$nextTick(() => {
+        if (self.open) focusEdge(self.$refs[panel], last)
+      })
     },
     close() {
       self.open = false
