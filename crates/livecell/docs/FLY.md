@@ -675,7 +675,7 @@ fn actions() -> Vec<ResourceAction> {
 
 | 接入方式 | 权限裁决 | 执行与错误回填 |
 | --- | --- | --- |
-| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`（默认返回 `false`；批量动作须选中集合全部通过） | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值；弹窗内的 `.on_field` 错误贴在字段下方，成功刷新页面或列表 |
+| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`（默认返回 `false`；批量动作须选中集合全部通过） | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值；弹窗内的 `.on_field` 错误贴在字段下方，其余失败显示在弹窗顶部，都不再弹通知；没有弹窗、字段不在弹窗里或批量动作失败时弹通知；成功刷新页面或列表 |
 | `ResourceAction::run(procedure)` | 自动委托 procedure 的 `admit`（列表页整页调一次 `admit_many`），不再走 `authorize_action` | 自动将 modal 脱水值拼上 `id` 或 `ids` 调用 procedure；`AppErr` 的 `field_errors`（含 garde 规则）自动回填至弹窗字段（示例见 [便签 procedure](../../../examples/livecell-foundation/src/notes/procedures.rs)） |
 
 跨能力调用与事务约定：

@@ -29,7 +29,7 @@ pub struct NotesData {
     pub viewer: Option<Viewer>,
     pub record_access: BTreeMap<u64, ResourceAccess>,
     pub action_access: BTreeMap<(String, Option<u64>), bool>,
-    pub action_failure: bool,
+    pub action_failure: Option<ResourceError>,
     pub remove_before_bulk_failure: Option<u64>,
     pub action_authorization_failure: bool,
     pub load_failures: u32,
@@ -91,7 +91,11 @@ impl Notes {
     }
 
     pub fn fail_actions(&self) {
-        self.data().action_failure = true;
+        self.fail_actions_with(ResourceError::conflict("Cannot change these notes"));
+    }
+
+    pub fn fail_actions_with(&self, error: ResourceError) {
+        self.data().action_failure = Some(error);
     }
 
     /// 接下来的 `count` 次列表取数以可重试错误失败，模拟连接池短暂超时。

@@ -74,8 +74,8 @@ impl Notes {
         self.check_viewer(viewer)?;
         let mut notes = self.data();
         notes.action_load.close_window();
-        if notes.action_failure {
-            return Err(ResourceError::conflict("Cannot change these notes"));
+        if let Some(error) = &notes.action_failure {
+            return Err(error.clone());
         }
         let title = cell_text(data.get("title"));
         let ids = match (action, target) {

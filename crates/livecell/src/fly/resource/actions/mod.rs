@@ -14,6 +14,7 @@ pub(crate) use state::ActionState;
 pub use transfer::{ExportAction, ImportAction};
 
 use crate::fly::i18n;
+use crate::fly::ResourceError;
 use crate::sdui::{
     Action, Color, Dehydrator, IntoSchema, PageLanguage, Schema, SchemaSource, Text, Validator,
 };
@@ -128,6 +129,24 @@ impl ResourceAction {
         self.dehydrator
             .clone()
             .unwrap_or_else(|| Dehydrator::from_schema(self.modal_form()))
+    }
+
+    pub(crate) fn modal_shows(&self, error: &ResourceError) -> bool {
+        let Some(form) = self.action.modal_form() else {
+            return false;
+        };
+        let Some(field) = error.field() else {
+            return true;
+        };
+        let names: std::collections::BTreeSet<String> =
+            crate::sdui::schema::derived::plain_fields(form)
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect();
+        match error.field_errors().is_empty() {
+            true => names.contains(field),
+            false => error.field_errors().keys().all(|name| names.contains(name)),
+        }
     }
 
     fn modal_form(&self) -> SchemaSource {

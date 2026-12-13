@@ -171,7 +171,7 @@ pub(crate) async fn resolve_actor_names(
         let Some(accounts) = ctx.state::<crate::livecell::fly::FlyAccounts>() else {
             return names;
         };
-        let Ok(admin) = accounts.admin() else {
+        let Some(admin) = accounts.admin_if_supported() else {
             return names;
         };
         let ids: BTreeSet<i64> = rows

@@ -20,6 +20,8 @@ mod register;
 mod roles;
 mod shell;
 mod sso;
+#[cfg(feature = "testing")]
+mod testing;
 #[cfg(test)]
 mod tests;
 mod validate;
@@ -296,6 +298,12 @@ impl FlyAccounts {
             AppErr::wiring("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
                 .with_code(super::admin::ADMIN_UNSUPPORTED_CODE)
         })
+    }
+
+    /// 只读展示用：不构造接线错误，免得无状态 Spoke 每次刷新都记 ERROR。
+    pub(crate) fn admin_if_supported(&self) -> Option<FlyAdmin<'_>> {
+        let admin = self.service().ok()?.admin_ref()?;
+        Some(FlyAdmin::registered(admin, self))
     }
 
     /// `fly` 运维命令开户与管理成员用的管理面，审计日志的 `source` 是 `command`。

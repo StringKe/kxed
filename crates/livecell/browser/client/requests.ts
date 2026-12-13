@@ -109,7 +109,8 @@ export class KxedRequests implements KxedRequestBrowser {
             (failure: unknown) => failure,
           )
         : null
-      this.hooks.emit('upload.failed', { field, error, files: uploaded, committed: partial && commitError === null, commitError })
+      const rejection = (error as { rejection?: unknown } | null)?.rejection
+      this.hooks.emit('upload.failed', { field, error, ...(typeof rejection === 'string' ? { message: rejection } : {}), files: uploaded, committed: partial && commitError === null, commitError })
       throw error
     }
   }

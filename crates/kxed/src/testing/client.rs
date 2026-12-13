@@ -187,13 +187,23 @@ impl IntoFuture for TestRequest {
 impl TestApp {
     /// 自带 cookie 存储的独立客户端：登录响应设置的 session cookie 在后续请求里带上，每个请求补上本应用的同源 `Origin`，注册了 SecurityPlugin 时带 cookie 的写请求因此通过同源检查；两个会话客户端互不共享 cookie。
     pub fn session_client(&self) -> TestClient {
+        self.session_client_with(None)
+    }
+
+    /// `cookie` 放进 cookie 罐而不写成请求头：带了 `Cookie` 头时 reqwest 不再附加罐里服务端后设的 cookie。
+    pub(super) fn session_client_with(&self, cookie: Option<&str>) -> TestClient {
+        let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+        if let Some(cookie) = cookie {
+            let url = self.url("").parse().expect("the TestApp URL parses");
+            jar.add_cookie_str(cookie, &url);
+        }
         let mut headers = HeaderMap::new();
         let origin = format!("http://{}", self.running.http_addr());
         let origin =
             HeaderValue::from_str(&origin).expect("a socket address is a valid header value");
         headers.insert(ORIGIN, origin);
         let client = http::builder()
-            .cookie_store(true)
+            .cookie_provider(jar)
             .default_headers(headers)
             .build()
             .expect("the test HTTP client builds");

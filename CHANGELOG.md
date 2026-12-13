@@ -9,6 +9,8 @@
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
   - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
 
+- **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。注册了 `MeshPlugin` 的子应用在测试里要把 `fly.accounts.sso.revocation.mode` 设为 `off`。
+
 ### 变更
 
 - **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
@@ -17,6 +19,12 @@
   - `static_files.spa.assets_prefix` / `spas[].assets_prefix` 替换为 `immutable`（默认 `["assets/**"]`，与原默认行为一致），可为根目录带内容哈希的产物（如 `*.*.js`、`chunk.*/**`）发 `public, max-age=31536000, immutable`；规则命中 `index` 入口时 `config check` 与启动均失败。原先设置过 `assets_prefix` 的应用改写为 `immutable = ["<prefix>/**"]`。
 
 ### 修复
+
+- **上传被拒的原因**。上传处理器用 `LiveError::invalid` 拒绝文件（422）时，上传控件显示处理器给出的文案，不再只显示「上传失败」。其余失败仍显示通用文案。
+
+- **Fly 动作失败只提示一次**。带弹窗的单条或页面动作失败时，错误只显示在弹窗里，不再同时弹出内容相同的通知。没有弹窗、错误字段不在弹窗里或批量动作失败时仍弹通知。
+
+- **无状态子应用的操作日志**。账户服务没有管理面时，操作日志页直接显示操作者 ID，不再每次刷新都记一条接线错误日志。
 
 - **Livecell 组件加载与表单提交**。直接打开表单和站内切页都会加载可见控件需要的脚本。掩码、PIN 和日期范围的同步脚本未就绪时，页面保留输入并阻止提交，脚本恢复后可原地重试。通知、跨节点推送和补丁回放也携带相应的资源。
 - **Livecell 浏览器接口**。公开上传接口可在没有上传控件的页面按需加载。切页时重新读取推送模式，独立登录页可以启动通行密钥认证。复制请求编号失败时保留可选中的编号。
