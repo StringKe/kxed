@@ -369,3 +369,34 @@ async fn a_tab_that_disappears_after_a_write_falls_back_to_the_default_tab_for_r
         "{html}"
     );
 }
+
+#[tokio::test]
+async fn the_header_summary_sees_the_active_tab_filter() {
+    let queue = ReviewQueue::<false>::seeded();
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/reviews", move || {
+            ListPage::with_routes(queue.clone(), ResourceRoutes::new("/reviews")).header_summary(
+                |_, _, query| {
+                    let scope = query.filter("status").cloned().unwrap_or(Value::Null);
+                    async move {
+                        Ok(vec![crate::sdui::Stat::make(
+                            "Scope",
+                            format!("scope={scope}"),
+                        )])
+                    }
+                },
+            )
+        })
+        .expect("register review list route");
+    let mut page = runtime
+        .test("/reviews?tab=pending", Viewer::anonymous())
+        .await
+        .expect("mount pending tab");
+    page.assert_see("scope=\"pending\"");
+
+    page.call("$resource.action.approve", [json!("1")])
+        .await
+        .expect("approve a pending row");
+    page.assert_see("scope=\"pending\"");
+}

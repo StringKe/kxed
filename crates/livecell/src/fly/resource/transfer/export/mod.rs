@@ -1,4 +1,4 @@
-//! 导出：按列表页同一份 `TableState` 声明解出筛选、排序与搜索，逐页经 `list` 取数，每行再按 `access(viewer, Some(id))`
+//! 导出：按列表页同一份 `TableState` 声明（含 viewer 的筛选标签）解出筛选、排序、搜索与标签范围，逐页经 `list` 取数，每行再按 `access(viewer, Some(id))`
 //! 要求 `View`，没放行的行不写出。通过可插拔 [`ExportFormat`] 按 `?format=` 切换 CSV/XLSX 等格式。
 
 mod labels;
@@ -60,6 +60,8 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         TableState::new(routes.key(), Arc::new(MemoryRecords::new([]))).with_defaults(defaults);
     let capabilities = R::table(&state).capabilities();
     let mut state = state.declare(capabilities);
+    // 标签要先登记，`tab` 才能从地址解码；取不到标签时报错，不静默导出全部范围。
+    state.declare_tabs(&resource.filter_tabs(&request.viewer).await?);
     state.read_location(&routes.index(), request.query.as_deref());
     // 列与列表页同一个判定：按这个 viewer 求值每列的 `visible`，URL 的列选择只能在可见列里挑。
     let table = R::table(&state);
@@ -68,7 +70,7 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     let export_tz = resolve_export_timezone(request.query.as_deref());
     let column_labels =
         labels::visible_column_labels(&table, &request.viewer, &request.language, columns.len());
-    let mut query = state.query().clone();
+    let mut query = state.source_query();
     query.set_per_page(MAX_PER_PAGE);
     match query.uses_cursor() {
         true => query.set_cursor(None),
