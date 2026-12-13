@@ -109,6 +109,7 @@ impl Link {
     }
 
     /// 当前行/页上下文下是否需要渲染此链接（`visible`/`hidden` 判定）。
+    #[cfg(feature = "fly")]
     pub(crate) fn is_rendered(&self, ctx: &ClosureCtx<'_>) -> bool {
         self.chrome.is_rendered(ctx)
     }
