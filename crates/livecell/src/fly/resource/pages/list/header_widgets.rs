@@ -80,7 +80,7 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
 }
 
 impl<R: ResourceContract> ListPage<R> {
-    /// 声明列表页顶部统计卡片组：每次挂载、筛选/搜索变更或写入重载时自动接收当前 `TableQuery` 重算。
+    /// 声明列表页顶部统计卡片组：每次挂载、筛选/搜索变更或写入重载时自动接收当前 `TableQuery`（已并入激活标签的附加筛选）重算。
     pub fn header_widgets<F>(mut self, loader: F) -> Self
     where
         F: for<'a> Fn(
@@ -122,7 +122,7 @@ impl<R: ResourceContract> ListPage<R> {
             return;
         }
         self.header_widgets
-            .refresh(self.resource.as_ref(), viewer, self.table.query())
+            .refresh(self.resource.as_ref(), viewer, &self.table.source_query())
             .await;
     }
 

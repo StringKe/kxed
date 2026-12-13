@@ -119,7 +119,8 @@ impl TableState {
         self.url = self.url.clone().with_capabilities(merged);
     }
 
-    pub(super) fn source_query(&self) -> TableQuery {
+    /// 交给数据源的查询：当前查询并入激活标签的附加筛选。导出与页头统计用它，范围才与表格一致。
+    pub fn source_query(&self) -> TableQuery {
         let mut capabilities = self.capabilities().including(&self.defaults);
         let mut query = self.query.clone();
         if let Some(extra) = self

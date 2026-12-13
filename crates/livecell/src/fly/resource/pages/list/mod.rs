@@ -178,7 +178,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let viewer = ctx.viewer();
         let runner = runner_of(ctx.procedures());
         let table_def = self.resource.table_for(&self.table);
-        let query = self.table.query().clone();
+        let query = self.table.source_query();
         let resource = self.resource.as_ref();
         let language = &self.language;
         let trash = self.trash;
