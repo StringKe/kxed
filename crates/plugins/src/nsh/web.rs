@@ -117,10 +117,7 @@ async fn serve_static(state: &WebState, rel_path: &str) -> Result<Response, AppE
         .map_err(|_| AppErr::not_found())?;
     let content_type = web_content_type(&target);
     // 只看托管目录内的相对路径：部署目录名里的时间戳或哈希不能让 `index.html` 变成长缓存。
-    let cache_control = if target
-        .strip_prefix(root)
-        .is_ok_and(|served| is_content_hashed(served))
-    {
+    let cache_control = if target.strip_prefix(root).is_ok_and(is_content_hashed) {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
