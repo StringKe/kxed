@@ -88,8 +88,9 @@ pub use session_whitelist::{
 #[doc(hidden)]
 pub use sql::statement as sql_statement;
 pub use tidb::{
-    create_table_with_options, ensure_tiflash_replica, render_create_table, ColumnCommentExt,
-    RangeBound, RangePartition, TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome,
+    create_table_with_options, ensure_tiflash_replica, render_create_index, render_create_table,
+    ColumnCommentExt, RangeBound, RangePartition, TiDbMigrationTarget, TiDbTableOptions, TiDbTtl,
+    TiFlashOutcome,
 };
 pub use translatable::Translatable;
 

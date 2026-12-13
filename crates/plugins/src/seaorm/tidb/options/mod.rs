@@ -1,6 +1,6 @@
 mod render;
 
-pub use render::{render_create_table, ColumnCommentExt};
+pub use render::{render_create_index, render_create_table, ColumnCommentExt};
 
 use kxed_core::database::validate_table_name;
 use render::{validate_sql_expr, validate_ttl_interval};

@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **TiDB/MySQL 索引注释（`kxed`：`seaorm`）**。`render_create_index(&IndexCreateStatement, dialect, Some("注释"))` 按方言渲染独立 `CREATE INDEX`：MySQL 与 TiDB 追加 `COMMENT '...'`（转义单引号，拒绝 NUL），SQLite 与 PostgreSQL 忽略注释。
+
 - **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。
 
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：

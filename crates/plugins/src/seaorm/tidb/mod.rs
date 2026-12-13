@@ -7,7 +7,8 @@ mod tests;
 mod tiflash;
 
 pub use options::{
-    render_create_table, ColumnCommentExt, RangeBound, RangePartition, TiDbTableOptions, TiDbTtl,
+    render_create_index, render_create_table, ColumnCommentExt, RangeBound, RangePartition,
+    TiDbTableOptions, TiDbTtl,
 };
 pub use tiflash::{ensure_tiflash_replica, TiFlashOutcome};
 

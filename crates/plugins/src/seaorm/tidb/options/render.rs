@@ -1,7 +1,8 @@
 use super::{RangeBound, TiDbTableOptions};
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{
-    ColumnDef, MysqlQueryBuilder, PostgresQueryBuilder, SqliteQueryBuilder, TableCreateStatement,
+    ColumnDef, IndexCreateStatement, MysqlQueryBuilder, PostgresQueryBuilder, SqliteQueryBuilder,
+    TableCreateStatement,
 };
 use sea_orm::DbErr;
 
@@ -80,6 +81,29 @@ pub fn render_create_table(
     if !suffix.is_empty() {
         sql.push(' ');
         sql.push_str(&suffix);
+    }
+    Ok(sql)
+}
+
+/// 按目标方言渲染独立的 `CREATE INDEX`；`comment` 只在 MySQL / TiDB 写成索引选项 `COMMENT '...'`，SQLite / PostgreSQL 忽略。
+/// sea-query 的 `IndexCreateStatement` 没有注释字段，所以注释由这里追加在列清单和 `USING` 之后。
+pub fn render_create_index(
+    stmt: &IndexCreateStatement,
+    dialect: SqlDialect,
+    comment: Option<&str>,
+) -> Result<String, DbErr> {
+    let mut sql = match dialect {
+        SqlDialect::Sqlite => stmt.to_string(SqliteQueryBuilder),
+        SqlDialect::Postgres => stmt.to_string(PostgresQueryBuilder),
+        SqlDialect::MySql | SqlDialect::TiDb => stmt.to_string(MysqlQueryBuilder),
+    };
+    if let Some(comment) = comment.filter(|_| dialect.is_mysql_family()) {
+        if comment.contains('\0') {
+            return Err(DbErr::Custom(
+                "index comment must not contain NUL bytes".to_owned(),
+            ));
+        }
+        sql.push_str(&format!(" COMMENT '{}'", escape_sql_string(comment)));
     }
     Ok(sql)
 }
