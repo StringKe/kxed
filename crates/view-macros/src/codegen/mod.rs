@@ -14,8 +14,7 @@ use slot_body::nodes_have_let;
 use slots::{collect_child_slot_helpers, collect_render_ops, collect_slot_stmts};
 use ssr::{generate_ssr_stmts_coalesced, nodes_have_ssr_anchors};
 
-/// Resolves the path to `kxed_view_core` (works whether the caller depends on
-/// `kxed-view-core` directly or via the `kxed-view` / `kxed` facade).
+/// 优先使用直接依赖，再从调用方启用的门面解析视图运行时。
 fn core_crate_path() -> TokenStream {
     if let Ok(found) = crate_name("kxed-view-core") {
         match found {
@@ -47,6 +46,14 @@ fn core_crate_path() -> TokenStream {
             FoundCrate::Name(name) => {
                 let ident = Ident::new(&name, Span::call_site());
                 quote!(::#ident::kxed_view)
+            }
+        }
+    } else if let Ok(found) = crate_name("kxed-plugins") {
+        match found {
+            FoundCrate::Itself => quote!(crate::livecell::kxed_view),
+            FoundCrate::Name(name) => {
+                let ident = Ident::new(&name, Span::call_site());
+                quote!(::#ident::livecell::kxed_view)
             }
         }
     } else {

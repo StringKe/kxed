@@ -3,7 +3,7 @@ use crate::fly::account::tokens::{
     AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, IssueApiTokenRequest,
     SharedApiTokenService,
 };
-use crate::sdui::{render_to_string, Viewer};
+use crate::sdui::{RenderSsrExt, Viewer};
 use std::sync::Arc;
 
 struct StubTokenService;
@@ -37,7 +37,10 @@ fn ability_toggles_declare_ui_extras_without_token_rows() {
         Arc::from([ability().group("Orders")]),
     ] {
         let state = ApiTokensPage::new(service.clone(), abilities);
-        let (html, assets) = crate::sdui::render_with_assets(|sink| page(&state, &ctx, sink));
+        let view = page(&state, ctx);
+        let rendered = view.render_with_assets();
+        assert_eq!(view.render_with_assets(), rendered);
+        let (html, assets) = rendered;
         let has_toggle = !state.abilities.is_empty();
         assert_eq!(html.contains("data-kxed-pat-group-toggle"), has_toggle);
         assert_eq!(
@@ -72,7 +75,7 @@ fn issue_form_uses_inline_fields_with_and_without_abilities_and_table_wrap_is_fo
             last_used_at: None,
             expires_at: 1_700_604_800,
         });
-        let html = render_to_string(|sink| page(&page_state, &ctx, sink));
+        let html = page(&page_state, ctx).render_to_string();
         let inline_pos = html
             .find("class=\"kxed-fly-pat-inline-fields\"")
             .expect("inline fields wrapper");
@@ -148,7 +151,7 @@ fn paused_issuance_hides_create_form_and_abilities_but_keeps_list_and_revoke() {
             last_used_at: None,
             expires_at: 1_700_604_800,
         });
-        let html = render_to_string(|sink| page(&page_state, &ctx, sink));
+        let html = page(&page_state, ctx).render_to_string();
         assert!(html.contains("API token issuance is paused"), "{html}");
         assert!(html.contains("MCP tools are under rollout"), "{html}");
         assert!(!html.contains("kxed-fly-pat-form"), "{html}");
@@ -167,7 +170,7 @@ fn paused_issuance_hides_create_form_and_abilities_but_keeps_list_and_revoke() {
         blank_reason_page.token_issuance_paused_reason(),
         Some("   ")
     );
-    let blank_html = render_to_string(|sink| page(&blank_reason_page, &ctx, sink));
+    let blank_html = page(&blank_reason_page, ctx).render_to_string();
     assert!(
         blank_html.contains("API token issuance is paused"),
         "{blank_html}"

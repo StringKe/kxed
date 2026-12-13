@@ -1,12 +1,12 @@
 //! JSON 查看器合同：路径写法、截断预算、转义与复用入口。
 
 use super::{json_path_child, render_json, JsonColumn, JsonEntry, JsonSegment, JsonView};
-use crate::sdui::{render_to_string, Infolist, MemoryRecords, Table, TableState};
+use crate::sdui::{Infolist, MemoryRecords, RenderSsrExt, Table, TableState};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 fn markup(value: &Value, view: &JsonView) -> String {
-    let html = render_to_string(|sink| render_json(value, view, sink));
+    let html = render_json(value, view).render_to_string();
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }

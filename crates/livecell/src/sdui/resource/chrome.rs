@@ -80,39 +80,40 @@ impl ResourcePage {
         self.subheading.as_deref()
     }
 
-    pub fn render(&self, ctx: &RenderCtx<'_>, body: impl RenderSsr, sink: &mut RenderSink<'_>) {
-        let inner = Self::inner_ctx(ctx);
-        self.shell(&inner, true, body, sink);
+    pub fn render<'a, B: RenderSsr>(
+        self,
+        ctx: RenderCtx<'a>,
+        body: B,
+    ) -> impl RenderSsr + use<'a, B> {
+        let inner = Self::inner_ctx(&ctx);
+        Lazy::new(move |sink| self.shell(&inner, true, &body, sink))
     }
 
-    /// 整页结论（记录不存在、无权访问）只画 body：结果页自带标题，页头再写一遍页面标题只会重复；文档标题与 `data-kxed-title` 照常带上。
-    pub fn render_outcome(
-        &self,
-        ctx: &RenderCtx<'_>,
-        body: impl RenderSsr,
-        sink: &mut RenderSink<'_>,
-    ) {
-        let inner = Self::inner_ctx(ctx);
-        self.shell(
-            &inner,
-            false,
-            Lazy(|body_sink: &mut RenderSink<'_>| {
-                inner.render_hook_to(PageHook::ErrorPageBefore, HookPayload::Page, body_sink);
-                body.render_to(body_sink);
-                inner.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, body_sink);
-            }),
-            sink,
-        );
+    /// 结果页自带标题，省略页头，保留文档标题与错误页钩子。
+    pub fn render_outcome<'a, B: RenderSsr>(
+        self,
+        ctx: RenderCtx<'a>,
+        body: B,
+    ) -> impl RenderSsr + use<'a, B> {
+        let inner = Self::inner_ctx(&ctx);
+        Lazy::new(move |sink| {
+            let content = Lazy::new(|s| {
+                inner.render_hook_to(PageHook::ErrorPageBefore, HookPayload::Page, s);
+                s.render(&body);
+                inner.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, s);
+            });
+            self.shell(&inner, false, content, sink);
+        })
     }
 
-    fn inner_ctx<'a>(ctx: &RenderCtx<'a>) -> RenderCtx<'a> {
+    pub(super) fn inner_ctx<'a>(ctx: &RenderCtx<'a>) -> RenderCtx<'a> {
         match ctx.hook_runtime() {
             Some(rt) => ctx.with_hook_ambient(rt.ambient().with_inner_page(true)),
             None => *ctx,
         }
     }
 
-    fn shell(
+    pub(super) fn shell(
         &self,
         ctx: &RenderCtx<'_>,
         with_header: bool,
@@ -179,7 +180,7 @@ impl ResourcePage {
                     <h1 class={heading_class}>{heading}</h1>
                     @if let Some(status) = &self.status {
                         <div class={status_class}>
-                            {Lazy::new(|s| ctx.render_ref(status, s))}
+                            {ctx.render_ref(status)}
                         </div>
                     }
                     @if let Some(subheading) = subheading {
@@ -191,7 +192,7 @@ impl ResourcePage {
                         {PreEscaped(before_ref)}
                         {Lazy::new(|s| {
                             for action in &self.actions {
-                                ctx.render_ref(action, s);
+                                s.render(ctx.render_ref(action));
                             }
                         })}
                         {PreEscaped(after_ref)}
@@ -205,10 +206,9 @@ impl ResourcePage {
 }
 
 /// 页面级提示：找不到记录、加载失败与无权访问都用它，文案由调用方给出。
-pub fn page_message(message: &str, sink: &mut RenderSink<'_>) {
+pub fn page_message(message: &str) -> impl crate::View + '_ {
     let class = ElementKind::RESOURCE_PAGE_MESSAGE.default_classes();
     view! {
         <p class={class}>{message}</p>
     }
-    .render_to(sink);
 }

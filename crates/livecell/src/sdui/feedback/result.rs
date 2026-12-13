@@ -2,7 +2,7 @@
 
 use super::{feedback_style, illustration};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, PreEscaped, RenderSsr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultStatus {
@@ -175,35 +175,24 @@ impl ResultView {
         self
     }
 
-    fn render_figure(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn figure<'a>(&'a self, ctx: &ClosureCtx<'_>) -> impl crate::View + 'a {
         let code = self.status_code.as_deref().or_else(|| self.status.code());
-        let body = Lazy::new(|s: &mut RenderSink<'_>| match (&self.icon, code) {
-            (Some(icon), _) => {
-                let html = icon.get(ctx);
-                s.buf.push_raw(&html.0);
-            }
-            (None, Some(code)) => {
-                let art = illustration::art(self.status);
-                crate::view! {
-                    @if let Some(ref art) = art {
-                        {PreEscaped(art.0.as_str())}
-                    }
-                    <span class="kxed-result-code">{code}</span>
-                }
-                .render_to(s);
-            }
-            (None, None) => {
-                let icon = glyph(self.status);
-                s.buf.push_raw(&icon.0);
-            }
-        });
+        let icon = self.icon.as_ref().map(|icon| icon.get(ctx));
         crate::view! {
-            <div class="kxed-result-icon" aria-hidden="true">{body}</div>
+            <div class="kxed-result-icon" aria-hidden="true">
+                @if let Some(ref icon) = icon {
+                    {icon}
+                } else if let Some(code) = code {
+                    {illustration::art(self.status)}
+                    <span class="kxed-result-code">{code}</span>
+                } else {
+                    {glyph(self.status)}
+                }
+            </div>
         }
-        .render_to(sink);
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let title = self
             .title
             .as_ref()
@@ -217,25 +206,16 @@ impl ResultView {
             attrs = attrs.data("full-page", "true");
         }
         let subtitle = self.subtitle.as_ref().map(|s| s.get(ctx));
-        let figure = Lazy::new(|s: &mut RenderSink<'_>| self.render_figure(ctx, s));
-        let extra_view = self.extra.as_ref().map(|extra| {
-            Lazy::new(|s: &mut RenderSink<'_>| {
-                extra.get(ctx).render(ctx, s);
-            })
-        });
-        let content_view = self.content.as_ref().map(|content| {
-            Lazy::new(|s: &mut RenderSink<'_>| {
-                content.get(ctx).render(ctx, s);
-            })
-        });
-        let title_ref = title.as_str();
-        crate::view! {
+        let figure = self.figure(ctx);
+        let extra_view = self.extra.as_ref().map(|extra| extra.view_in(ctx));
+        let content_view = self.content.as_ref().map(|content| content.view_in(ctx));
+        let body = crate::view! {
             <section ..attrs>
                 {figure}
                 @if self.page_heading {
-                    <h1 class="kxed-result-title">{title_ref}</h1>
+                    <h1 class="kxed-result-title">{title}</h1>
                 } else {
-                    <h2 class="kxed-result-title">{title_ref}</h2>
+                    <h2 class="kxed-result-title">{title}</h2>
                 }
                 @if let Some(ref text) = subtitle {
                     <p class="kxed-result-subtitle">{text}</p>
@@ -247,13 +227,12 @@ impl ResultView {
                     <div class="kxed-result-content">{content_view}</div>
                 }
             </section>
-        }
-        .render_to(sink);
-        push_style(sink, feedback_style());
+        };
+        (body, stylesheet(feedback_style()))
     }
 }
 
-crate::sdui::schema::impl_schema_render!(ResultView);
+crate::sdui::schema::impl_schema_render!(view ResultView);
 
 /// 四种语义结论的默认图形：统一使用 `sdui::icons` 的语义线性图标，颜色取 `currentColor`。
 fn glyph(status: ResultStatus) -> PreEscaped<String> {

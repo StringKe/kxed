@@ -3,7 +3,9 @@
 use super::status::{self, ListView};
 use super::{list_style, List};
 use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Variant};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, SchemaComponent, SchemaComponentExt, Variant,
+};
 use crate::sdui::table::{table_view_style, LoadStatus, Record};
 use crate::sdui::{push_assets, push_style, view, Color, Lazy, RenderSink, RenderSsr};
 use serde_json::json;
@@ -120,7 +122,7 @@ fn render_item(
             })}
             @if let Some(avatar) = &list.avatar {
                 <div class="kxed-list-avatar">
-                    {Lazy::new(|s| avatar.render(rctx, s))}
+                    {avatar.view_in(rctx)}
                 </div>
             }
             <div class="kxed-list-main">
@@ -134,18 +136,18 @@ fn render_item(
                 }
                 @if let Some(content) = &list.content {
                     <div class="kxed-list-content">
-                        {Lazy::new(|s| content.render(rctx, s))}
+                        {content.view_in(rctx)}
                     </div>
                 }
             </div>
             @if let Some(extra) = &list.extra {
                 <div class="kxed-list-extra">
-                    {Lazy::new(|s| extra.render(rctx, s))}
+                    {extra.view_in(rctx)}
                 </div>
             }
             @if let Some(actions) = &list.actions {
                 <div class="kxed-list-actions">
-                    {Lazy::new(|s| actions.get(rctx).render(rctx, s))}
+                    {actions.view_in(rctx)}
                 </div>
             }
         </li>

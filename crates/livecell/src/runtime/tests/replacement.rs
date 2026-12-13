@@ -15,8 +15,8 @@ impl LiveComponent for Origin {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("origin");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "origin"
     }
 }
 
@@ -41,8 +41,8 @@ impl LiveComponent for Slow {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("slow");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "slow"
     }
 }
 

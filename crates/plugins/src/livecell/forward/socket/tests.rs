@@ -7,7 +7,7 @@ use crate::livecell::metrics::LivecellMetrics;
 use bytes::Bytes;
 use kxed_livecell::{
     ComponentEvent, ConnectOutcome, Effect, EventCtx, Layout, LiveComponent, LiveResult,
-    LivecellRuntime, MountCtx, RenderCtx, RenderSink, Viewer,
+    LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Viewer,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,8 +58,8 @@ impl LiveComponent for Room {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("room");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "room"
     }
 }
 

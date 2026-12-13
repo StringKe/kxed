@@ -1,6 +1,5 @@
 use super::session::message;
 use super::*;
-use crate::RenderSink;
 use std::sync::atomic::{AtomicU8, AtomicUsize};
 
 const ALLOW: u8 = 0;
@@ -41,8 +40,8 @@ impl LiveComponent for Desk {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("desk");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "desk"
     }
 
     async fn query(

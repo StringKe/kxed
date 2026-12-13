@@ -5,7 +5,7 @@ use crate::fly::panel::{
 };
 use crate::sdui::table::{SortDirection, TableDensity, TableQuery};
 use crate::sdui::{
-    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSink, Viewer,
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Viewer,
 };
 use serde_json::json;
 use std::sync::atomic::AtomicBool;
@@ -27,10 +27,10 @@ impl LiveComponent for ContextProbe {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
         let defaults = PanelDefaults::current();
         let tz = ViewerTimezone::current();
-        sink.buf.push_escaped(&format!(
+        format!(
             "mount-density={} render-density={} sort={} trim={} date={} datetime={} mount-tz={} render-tz={}",
             self.mounted_density,
             defaults.current_table_density().as_str(),
@@ -42,7 +42,7 @@ impl LiveComponent for ContextProbe {
             defaults.current_datetime_format(),
             self.mounted_tz,
             tz.as_str(),
-        ));
+        )
     }
 }
 

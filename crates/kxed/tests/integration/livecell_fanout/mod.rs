@@ -10,7 +10,7 @@ mod support;
 use kxed::app::AppCtxAccess as _;
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
-    RenderSink,
+    RenderSsr,
 };
 use serde_json::json;
 use std::time::Duration;
@@ -37,8 +37,8 @@ impl LiveComponent for FanoutPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text("fanout-marker");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "fanout-marker"
     }
 }
 

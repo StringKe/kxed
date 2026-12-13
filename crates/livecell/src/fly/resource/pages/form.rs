@@ -5,11 +5,10 @@ use crate::fly::i18n;
 use crate::fly::resource::{ResourceContract, ResourceError};
 use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
 use crate::sdui::{
-    observe_wizard, render_with_assets, Alert, Button, ElementKind, FormState, Link, MountReason,
-    PageLanguage, RenderCtx, RenderSink, Schema, SchemaRender, Viewer,
+    observe_wizard, Alert, Button, ElementKind, FormState, Link, MountReason, PageLanguage,
+    RenderCtx, RenderSink, Schema, SchemaRender, Viewer,
 };
-use kxed_view::{view, Lazy, PreEscaped};
-use std::cell::RefCell;
+use kxed_view::{view, Lazy, PreEscaped, RenderSsr, RenderSsrExt};
 
 /// 新建页装载初始表单并并发预加载 `Select::options_async` 选项。
 pub(super) async fn mount_create_form<R: ResourceContract>(
@@ -42,9 +41,9 @@ pub(super) struct FormView<'a> {
     pub submit_any_step: bool,
 }
 
-pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>, sink: &mut RenderSink<'_>) {
+pub(super) fn render<'a>(ctx: RenderCtx<'a>, view: FormView<'a>) -> impl RenderSsr + 'a {
     let ((fields_html, fields_assets), wizard) =
-        observe_wizard(|| render_with_assets(|s| ctx.render(view.schema, s)));
+        observe_wizard(|| ctx.render(view.schema).render_with_assets());
     // 未到最后一步时「下一步」是这一屏唯一的主按钮。
     let submit = match wizard {
         Some(position) if !position.is_last() => {
@@ -57,7 +56,7 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>, sink: &mut RenderS
         .map(|button| button.extra_attribute("data-livecell-validate", "true"))
         .fold(Schema::new(), Schema::component)
         .component(view.cancel.button());
-    let limit_message = i18n::text(ctx, "fly-form-limit", &[]);
+    let limit_message = i18n::text(&ctx, "fly-form-limit", &[]);
     let kind = ctx
         .hook_runtime()
         .and_then(|rt| rt.ambient().resource_page_kind);
@@ -77,12 +76,8 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>, sink: &mut RenderS
     let form_classes = ElementKind::RESOURCE_FORM.default_classes();
     let actions_classes = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
     let unsaved_attr = view.unsaved.then_some("");
-    let actions_cell = RefCell::new(Some(actions));
     let error = view.error;
-    let fields_html = fields_html.as_str();
-
-    sink.assets.extend_assets(&fields_assets);
-    sink.render(view! {
+    let form = view! {
         <div
             class=form_classes
             data-livecell-confirm-leave=""
@@ -95,21 +90,19 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>, sink: &mut RenderS
                 ctx.render_hook_to(FormHook::FieldsBefore, payload, s);
             })}
             @if !fields_html.is_empty() {
-                {PreEscaped(fields_html)}
+                {PreEscaped(fields_html.as_str())}
             }
             {Lazy::new(|s: &mut RenderSink<'_>| {
                 ctx.render_hook_to(FormHook::FieldsAfter, payload, s);
                 if let Some(error) = error {
-                    ctx.render(Alert::error(error.to_string()), s);
+                    s.render(ctx.render(Alert::error(error.to_string())));
                 }
                 ctx.render_hook_to(FormHook::ActionsBefore, payload, s);
             })}
             <div class=actions_classes>
                 {Lazy::new(|s: &mut RenderSink<'_>| {
                     ctx.render_hook_to(FormHook::ActionsStart, payload, s);
-                    if let Some(actions) = actions_cell.borrow_mut().take() {
-                        ctx.render(actions, s);
-                    }
+                    s.render(ctx.render_ref(&actions));
                     ctx.render_hook_to(FormHook::ActionsEnd, payload, s);
                 })}
             </div>
@@ -117,7 +110,11 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>, sink: &mut RenderS
                 ctx.render_hook_to(FormHook::ActionsAfter, payload, s);
             })}
         </div>
-    });
+    };
+    (
+        Lazy::new(move |sink| sink.merge_assets(&fields_assets)),
+        form,
+    )
 }
 
 #[cfg(test)]
@@ -128,7 +125,7 @@ mod tests {
         RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
     };
     use crate::sdui::fields::TextInput;
-    use crate::sdui::{render_to_string, Button, Link, RenderCtx, RenderSink, Schema};
+    use crate::sdui::{Button, Link, RenderCtx, RenderSink, RenderSsrExt, Schema};
 
     fn write_marker(tag: &'static str, sink: &mut RenderSink<'_>) {
         sink.render(kxed_view::view! {
@@ -151,15 +148,12 @@ mod tests {
     #[test]
     fn fly_form_mounts_all_six_hooks_with_dirty_payload_and_scope() {
         let base_ctx = RenderCtx::new("fly-form", 0);
-        let baseline = render_to_string(|sink| render(&base_ctx, build_view(), sink));
+        let baseline = render(base_ctx, build_view()).render_to_string();
 
         let empty_registry = RenderHookRegistry::new();
         let empty_rt = RenderHookRuntime::new(&empty_registry, HookAmbient::new());
         let empty_ctx = RenderCtx::new("fly-form", 0).with_hook_runtime(empty_rt);
-        assert_eq!(
-            baseline,
-            render_to_string(|sink| render(&empty_ctx, build_view(), sink))
-        );
+        assert_eq!(baseline, render(empty_ctx, build_view()).render_to_string());
 
         let mut registry = RenderHookRegistry::new();
         for (slot, tag) in [
@@ -191,7 +185,7 @@ mod tests {
         let ambient = HookAmbient::new().with_resource("users", HookResourcePageKind::Edit, None);
         let runtime = RenderHookRuntime::new(&registry, ambient);
         let ctx = RenderCtx::new("fly-form", 0).with_hook_runtime(runtime);
-        let html = render_to_string(|sink| render(&ctx, build_view(), sink));
+        let html = render(ctx, build_view()).render_to_string();
 
         assert!(!html.contains("data-hook=\"wrong-resource\""));
         let ordered = [

@@ -13,7 +13,7 @@ use crate::settings::{
 use kxed_core::AppCtx;
 use kxed_livecell::fly::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, FormState, Language, LiveComponent, LiveError,
-    LiveResult, MountCtx, RenderCtx, RenderSink, ResourcePage, Style, Viewer,
+    LiveResult, MountCtx, RenderCtx, RenderSsr, ResourcePage, Style, Viewer,
 };
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use render::text;
@@ -311,8 +311,8 @@ impl LiveComponent for FeaturesPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        render::render_page(&ctx, self, sink);
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        render::render_page(ctx, self)
     }
 
     fn schema_state(&self) -> Value {

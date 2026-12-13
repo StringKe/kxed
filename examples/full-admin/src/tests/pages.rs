@@ -72,3 +72,34 @@ fn every_page_of_every_panel_opens_without_page_warnings() {
         demo.shutdown().await;
     });
 }
+
+#[test]
+fn customer_and_stocktake_pages_show_distinct_records() {
+    runtime().block_on(async {
+        let demo = Demo::start().await;
+        let client = demo.signed_in().await;
+        let keys = |html: &str| {
+            html.split("data-livecell-key=\"row:")
+                .skip(1)
+                .map(|row| row.split_once('"').unwrap().0.to_owned())
+                .collect::<std::collections::HashSet<_>>()
+        };
+        for (path, page_two) in [
+            (
+                "/admin/customers?admin-customers_sort=orders&admin-customers_dir=asc",
+                "&admin-customers_page=2",
+            ),
+            ("/admin/components/stocktake", "?stocktake_page=2"),
+        ] {
+            let first = client.get(path).await;
+            let second = client.get(&format!("{path}{page_two}")).await;
+            first.assert_status(200);
+            second.assert_status(200);
+            let first = keys(&first.text());
+            let second = keys(&second.text());
+            assert!(!first.is_empty() && !second.is_empty(), "{path}");
+            assert!(first.is_disjoint(&second), "{path}");
+        }
+        demo.shutdown().await;
+    });
+}

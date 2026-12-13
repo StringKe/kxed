@@ -69,8 +69,8 @@ impl LiveComponent for SizedPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped(&self.body);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        &self.body
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -90,8 +90,8 @@ impl LiveComponent for AssetHeavy {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("assets");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "assets"
     }
 
     fn scripts(&self) -> Vec<crate::Script> {

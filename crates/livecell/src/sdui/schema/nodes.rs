@@ -7,6 +7,14 @@ pub trait SchemaComponent: Send + Sync + 'static {
 }
 
 pub trait SchemaComponentExt: SchemaComponent {
+    /// 在父视图中组合借用的组件，沿用当前字段状态、校验和语言。
+    fn view_in(&self, ctx: &ClosureCtx<'_>) -> impl RenderSsr
+    where
+        Self: Sized,
+    {
+        crate::Lazy::new(move |sink| self.render_schema(ctx, sink))
+    }
+
     fn render_schema_to_string(&self, ctx: &ClosureCtx<'_>) -> String {
         render_to_string(|sink| self.render_schema(ctx, sink))
     }
@@ -187,6 +195,10 @@ pub struct SchemaSource {
 }
 
 impl SchemaSource {
+    pub fn view_in<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
+        crate::Lazy::new(move |sink| self.get(ctx).render(ctx, sink))
+    }
+
     pub fn get(&self, ctx: &ClosureCtx<'_>) -> Schema {
         (self.resolve)(ctx)
     }

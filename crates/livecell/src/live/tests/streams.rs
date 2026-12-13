@@ -3,8 +3,8 @@
 use super::until;
 use crate::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ConnectOutcome, EventCtx,
-    LiveComponent, LiveResult, LivecellRuntime, MountedPage, RenderCtx, RenderSink, StreamItem,
-    StreamSpec, Viewer, PROTOCOL_VERSION,
+    LiveComponent, LiveResult, LivecellRuntime, MountedPage, RenderCtx, StreamItem, StreamSpec,
+    Viewer, PROTOCOL_VERSION,
 };
 use futures_util::{Stream, StreamExt};
 use serde_json::{json, Value};
@@ -88,10 +88,12 @@ impl LiveComponent for Streamer {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<p>");
-        sink.buf.push_escaped(&self.tenant);
-        sink.buf.push_static("</p>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        (
+            crate::PreEscaped("<p>"),
+            &self.tenant,
+            crate::PreEscaped("</p>"),
+        )
     }
 }
 

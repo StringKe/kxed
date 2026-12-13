@@ -313,18 +313,15 @@ fn render_context_propagates_cross_field_state_and_identity() {
 fn component_assets_follow_html_composition_and_deduplicate() {
     let style = crate::sdui::style!(remote: "https://example.test/profile.css");
     let script = crate::sdui::script!(remote: "https://example.test/profile.js");
-    let (_html, assets) = render_with_assets(|sink| {
-        Section::make("Profile")
-            .style(style)
-            .schema((
-                TextInput::make("name")
-                    .class("profile-name")
-                    .style(style)
-                    .script(script),
-                Button::make("Save").action("save").script(script),
-            ))
-            .render(sink);
-    });
+    let (_html, assets) = crate::RenderSsrExt::render_with_assets(
+        &Section::make("Profile").style(style).schema((
+            TextInput::make("name")
+                .class("profile-name")
+                .style(style)
+                .script(script),
+            Button::make("Save").action("save").script(script),
+        )),
+    );
     let items = assets.items();
 
     assert_eq!(items.len(), 2);

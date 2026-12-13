@@ -3,8 +3,7 @@
 use super::procedures::Runner;
 use crate::sdui::{
     Autocomplete, Cascader, ComponentEvent, EventCtx, FormState, LiveComponent, LiveError,
-    LiveResult, LivecellRuntime, Mentions, RenderCtx, RenderSink, Schema, SchemaRender, Transfer,
-    Viewer,
+    LiveResult, LivecellRuntime, Mentions, RenderCtx, Schema, SchemaRender, Transfer, Viewer,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -36,8 +35,8 @@ impl LiveComponent for Picker {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Self::schema(), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        ctx.render(Self::schema())
     }
 }
 

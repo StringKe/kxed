@@ -4,8 +4,8 @@ use super::render::text;
 use super::{SCOPE_RESET, SCOPE_SAVE};
 use crate::settings::{FeatureSummary, ScopeOption};
 use kxed_livecell::fly::sdui::{
-    Alert, Badge, Button, Color, PageLanguage, RenderCtx, RenderSink, Schema, SchemaRender, Select,
-    SelectOption, Size, TextInput, Toggle,
+    Alert, Badge, Button, Color, PageLanguage, RenderCtx, Schema, SchemaRender, Select,
+    SelectOption, Size, TextInput, Toggle, View,
 };
 use serde_json::json;
 
@@ -44,40 +44,29 @@ pub(super) fn scope_form_schema(page: &impl PageLanguage, input: ScopeInput<'_>)
     )
 }
 
-pub(super) fn render_expanded_row(
-    ctx: &RenderCtx<'_>,
-    item: &FeatureSummary,
-    input: ScopeInput<'_>,
+pub(super) fn render_expanded_row<'a>(
+    ctx: RenderCtx<'a>,
+    item: &'a FeatureSummary,
+    input: ScopeInput<'a>,
     load_error: bool,
-    sink: &mut RenderSink<'_>,
-) {
-    let form_heading = text(ctx, "features-scope-form-heading");
-    let form_fields = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        ctx.render(scope_form_schema(ctx, input), sink);
-    });
-    let form_actions = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        ctx.render(
-            Button::make(text(ctx, "features-scope-save"))
-                .color(Color::Primary)
-                .size(Size::Sm)
-                .extra_attribute("data-livecell-validate", "true")
-                .action(SCOPE_SAVE.to_owned())
-                .arguments(vec![json!(item.name)]),
-            sink,
-        );
-    });
+) -> impl View + 'a {
+    let form_heading = text(&ctx, "features-scope-form-heading");
+    let form_fields = ctx.render(scope_form_schema(&ctx, input));
+    let form_actions = ctx.render(
+        Button::make(text(&ctx, "features-scope-save"))
+            .color(Color::Primary)
+            .size(Size::Sm)
+            .extra_attribute("data-livecell-validate", "true")
+            .action(SCOPE_SAVE.to_owned())
+            .arguments(vec![json!(item.name)]),
+    );
 
-    sink.render(kxed_view::view! {
+    kxed_view::view! {
         <tr class="kxed-table-expanded-row">
             <td class="kxed-table-expanded-cell" colspan="3">
                 <div class="kxed-features-scope-panel">
                     @if load_error {
-                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                            ctx.render(
-                                Alert::warning(text(ctx, "features-scope-options-load-failed")),
-                                sink,
-                            );
-                        })}
+                        {ctx.render(Alert::warning(text(&ctx, "features-scope-options-load-failed")))}
                     }
                     @if !item.scopes.is_empty() {
                         <div class="kxed-features-scope-list">
@@ -98,32 +87,19 @@ pub(super) fn render_expanded_row(
                                             None => {},
                                         }
                                         <code class="kxed-features-key">{entry.scope.as_str()}</code>
-                                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                                            if entry.active {
-                                                ctx.render(
-                                                    Badge::make(text(ctx, "features-scope-enabled"))
-                                                        .color(Color::Success),
-                                                    sink,
-                                                );
-                                            } else {
-                                                ctx.render(
-                                                    Badge::make(text(ctx, "features-scope-disabled"))
-                                                        .color(Color::Danger),
-                                                    sink,
-                                                );
-                                            }
+                                        {ctx.render(if entry.active {
+                                            Badge::make(text(&ctx, "features-scope-enabled")).color(Color::Success)
+                                        } else {
+                                            Badge::make(text(&ctx, "features-scope-disabled")).color(Color::Danger)
                                         })}
                                     </div>
-                                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                                        ctx.render(
-                                            Button::make(text(ctx, "features-scope-reset"))
-                                                .ghost()
-                                                .size(Size::Sm)
-                                                .action(SCOPE_RESET.to_owned())
-                                                .arguments(vec![json!(item.name), json!(entry.scope)]),
-                                            sink,
-                                        );
-                                    })}
+                                    {ctx.render(
+                                        Button::make(text(&ctx, "features-scope-reset"))
+                                            .ghost()
+                                            .size(Size::Sm)
+                                            .action(SCOPE_RESET.to_owned())
+                                            .arguments(vec![json!(item.name), json!(entry.scope)]),
+                                    )}
                                 </div>
                             }
                         </div>
@@ -136,5 +112,5 @@ pub(super) fn render_expanded_row(
                 </div>
             </td>
         </tr>
-    });
+    }
 }

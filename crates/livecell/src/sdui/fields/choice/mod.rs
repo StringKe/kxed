@@ -4,7 +4,7 @@
 mod tests;
 
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, Style};
+use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSsr, Style};
 
 /// 选项在多列栅格里的填充顺序。`Row` 逐行铺开，`Column` 先填满一列再换列。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,6 +70,7 @@ pub(super) fn apply_grid(
 }
 
 /// 一条选项的可见文案。`html` 是显式出口，默认关，打开时经 `sanitize_html` 清洗后不转义；作者不主动打开时标签与描述一律转义输出。
+#[derive(Clone, Copy)]
 pub(super) struct OptionText<'a> {
     label: &'a str,
     description: Option<&'a str>,
@@ -108,41 +109,37 @@ impl<'a> OptionText<'a> {
         self.description.is_some()
     }
 
-    pub fn render(&self, sink: &mut RenderSink<'_>) {
-        if self.description.is_none() && self.wrap {
-            self.write_markup(self.label, sink);
-            return;
-        }
-        let mut attrs = AttrBag::new().class(ElementKind::OPTION_TEXT.default_classes());
-        if !self.wrap {
-            attrs = attrs.class(ElementKind::OPTION_NOWRAP.default_classes());
-        }
-        let label_class = ElementKind::OPTION_LABEL.default_classes();
-        let desc_class = ElementKind::OPTION_DESCRIPTION.default_classes();
-        sink.render(view! {
-            <span ..attrs>
-                <span class=label_class>
-                    {Lazy::new(|s: &mut RenderSink<'_>| self.write_markup(self.label, s))}
+    pub fn view(self) -> impl RenderSsr + 'a {
+        let plain = self.description.is_none() && self.wrap;
+        let label = plain.then(|| self.markup(self.label));
+        let wrapped = (!plain).then(|| {
+            let mut attrs = AttrBag::new().class(ElementKind::OPTION_TEXT.default_classes());
+            if !self.wrap {
+                attrs = attrs.class(ElementKind::OPTION_NOWRAP.default_classes());
+            }
+            let label_class = ElementKind::OPTION_LABEL.default_classes();
+            let desc_class = ElementKind::OPTION_DESCRIPTION.default_classes();
+            view! {
+                <span ..attrs>
+                    <span class=label_class>{self.markup(self.label)}</span>
+                    @match self.description {
+                        Some(description) => {
+                            <span class=desc_class>{self.markup(description)}</span>
+                        },
+                        None => {},
+                    }
                 </span>
-                @match self.description {
-                    Some(description) => {
-                        <span class=desc_class>
-                            {Lazy::new(|s: &mut RenderSink<'_>| self.write_markup(description, s))}
-                        </span>
-                    },
-                    None => {},
-                }
-            </span>
+            }
         });
+        (label, wrapped)
     }
 
-    fn write_markup(&self, text: &str, sink: &mut RenderSink<'_>) {
-        if self.html {
-            let clean = crate::sdui::sanitize_html(text);
-            sink.buf.push_raw(&clean);
-        } else {
-            sink.buf.push_escaped(text);
-        }
+    fn markup(self, text: &'a str) -> impl RenderSsr + 'a {
+        (
+            self.html
+                .then(|| PreEscaped(crate::sdui::sanitize_html(text))),
+            (!self.html).then_some(text),
+        )
     }
 }
 

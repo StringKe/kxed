@@ -14,7 +14,7 @@ use kxed::config::ConfigLoader;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{
     fly::Panel, ComponentEvent, Effect, EventCtx, FlyAccountPlugin, FlyAccounts, LiveComponent,
-    LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSink,
+    LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::plugins::session::SessionPlugin;
 use kxed::App;
@@ -47,8 +47,8 @@ impl LiveComponent for Page {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text("Protected page");
+    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        "Protected page"
     }
 }
 

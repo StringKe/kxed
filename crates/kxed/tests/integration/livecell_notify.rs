@@ -5,14 +5,14 @@ use crate::support::http;
 use kxed::net::Uid;
 use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::livecell::sdui::Notification;
-use kxed::plugins::livecell::{LiveComponent, LivecellPlugin, RenderCtx, RenderSink};
+use kxed::plugins::livecell::{LiveComponent, LivecellPlugin, RenderCtx, RenderSsr};
 use kxed::prelude::*;
 
 struct Inbox;
 
 impl LiveComponent for Inbox {
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text("inbox");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "inbox"
     }
 }
 

@@ -1,6 +1,6 @@
 use super::connection::connect_attached;
 use super::*;
-use crate::{ComponentCall, RenderSink};
+use crate::ComponentCall;
 use serde_json::json;
 use std::time::Duration;
 
@@ -17,8 +17,8 @@ impl LiveComponent for Subscribed {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div></div>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped("<div></div>")
     }
 }
 

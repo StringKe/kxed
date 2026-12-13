@@ -17,7 +17,7 @@ use kxed_livecell::url::is_safe_href;
 use kxed_livecell::{
     escape_attr_into, escape_text_into, is_safe_attr_name, ClientKind, ClientMessage,
     ComponentUpdate, LiveComponent, LivecellRuntime, PreEscaped, ProtocolError, RenderCtx,
-    RenderSink, PROTOCOL_VERSION,
+    PROTOCOL_VERSION,
 };
 use proptest::prelude::*;
 use serde_json::{json, Value};
@@ -92,7 +92,7 @@ impl LiveComponent for SelectPage {
         self.async_state.clone()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let select = Select::make("tenant")
             .options(
                 self.static_opts
@@ -100,7 +100,7 @@ impl LiveComponent for SelectPage {
                     .map(|(v, l)| SelectOption::new(v.clone(), l.clone())),
             )
             .options_async(|_| async { Ok(Vec::new()) });
-        ctx.render(Schema::new().component(select), sink);
+        ctx.render(Schema::new().component(select))
     }
 }
 
@@ -115,7 +115,7 @@ impl LiveComponent for SelectFilterPage {
         self.async_state.clone()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let filter = SelectFilter::make("status")
             .options(
                 self.static_opts
@@ -127,8 +127,7 @@ impl LiveComponent for SelectFilterPage {
             Table::make(&self.table)
                 .column(TextColumn::make("id"))
                 .filter(filter),
-            sink,
-        );
+        )
     }
 }
 
@@ -138,7 +137,7 @@ struct CustomFilterPage {
 }
 
 impl LiveComponent for CustomFilterPage {
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let outer = self.label.clone();
         let inner = self.label.clone();
         ctx.render(
@@ -150,16 +149,15 @@ impl LiveComponent for CustomFilterPage {
                         TextInput::make(filter.field_name("entity")).label(inner.clone()),
                     )
                 })),
-            sink,
-        );
+        )
     }
 }
 
 struct WorkPage;
 
 impl LiveComponent for WorkPage {
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("Workbench");
+    fn render(&self, _: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        "Workbench"
     }
 }
 

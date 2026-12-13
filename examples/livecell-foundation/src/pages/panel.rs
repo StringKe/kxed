@@ -4,7 +4,7 @@ use kxed::plugins::livecell::sdui::{
     navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
     navigation_badge_target, Action, Brand, Breadcrumb, Color, ComponentEvent, ContentWidth,
     EventCtx, Link, LiveComponent, LiveError, LiveResult, LiveResultExt, MountCtx, Navigation,
-    NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx, RenderSink,
+    NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx, RenderSsr,
     ResolvedNavigation, SchemaNode, SchemaRender, Stat, StatWidget, TenantChoice, TenantSwitcher,
     UserMenu, Viewer, Widgets,
 };
@@ -123,7 +123,7 @@ impl LiveComponent for PanelPage {
         Some("Admin panel".to_string())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let stats = Widgets::make().widget(
             StatWidget::make()
                 .heading("Workspace overview")
@@ -166,14 +166,12 @@ impl LiveComponent for PanelPage {
                 "CRUD table, create/edit forms & export",
             ),
         ];
-        let action_html = ctx.render_to_string(
-            Action::make(LOAD_USER_COUNT)
-                .label("Load user count")
-                .primary(),
-        );
-        let action_bar = SchemaNode::raw_html(format!(
-            "<div class=\"foundation-panel-actions\">{action_html}<p class=\"foundation-status\" data-panel-body=\"\">Panel content area</p></div>"
-        ));
+        let action_bar = SchemaNode::view(view! {
+            <div class="foundation-panel-actions">
+                {Action::make(LOAD_USER_COUNT).label("Load user count").primary()}
+                <p class="foundation-status" data-panel-body="">"Panel content area"</p>
+            </div>
+        });
         let tiles_grid = SchemaNode::view(view! {
             <div class="foundation-panel-grid">
                 @for (href, title, desc) in tiles key=href {
@@ -201,7 +199,6 @@ impl LiveComponent for PanelPage {
                 .child(action_bar)
                 .child(stats)
                 .child(tiles_grid),
-            sink,
-        );
+        )
     }
 }

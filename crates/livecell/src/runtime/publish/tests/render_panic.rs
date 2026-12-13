@@ -3,7 +3,7 @@
 use super::{command, feed_runtime, morph_html, next_push, open, until, TOPIC};
 use crate::{
     ClientKind, ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits,
-    LivecellRuntime, MountCtx, RenderCtx, RenderSink, RuntimeError, TopicMessage, Viewer,
+    LivecellRuntime, MountCtx, RenderCtx, RuntimeError, TopicMessage, Viewer,
 };
 
 /// 负数消息或 `poison` 事件之后，下一次渲染 panic。
@@ -28,9 +28,9 @@ impl LiveComponent for Brittle {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
         assert!(!self.poisoned, "brittle render panicked");
-        sink.buf.push_static("brittle");
+        "brittle"
     }
 }
 

@@ -14,7 +14,7 @@ use kxed_core::auth::{
 };
 use kxed_livecell::{
     ClientKind, ClientMessage, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
-    RenderSink, Viewer, PROTOCOL_VERSION,
+    RenderSsr, Viewer, PROTOCOL_VERSION,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -207,10 +207,10 @@ async fn setup_authorizer(delay: Duration) -> (Arc<LatencyCountingStore>, Arc<dy
 struct StartPage;
 
 impl LiveComponent for StartPage {
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.render(kxed_view::view! {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        kxed_view::view! {
             <main>"start"</main>
-        });
+        }
     }
 }
 
@@ -232,10 +232,10 @@ impl LiveComponent for AuthzHeavyTargetPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.render(kxed_view::view! {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        kxed_view::view! {
             <main>"users-list"</main>
-        });
+        }
     }
 }
 

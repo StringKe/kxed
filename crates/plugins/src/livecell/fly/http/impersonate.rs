@@ -62,11 +62,9 @@ pub(super) async fn confirm(
     let hint = words.t_with("fly-account-impersonate-hint", &name);
     let back = operator_back_link(&accounts, &words, target.return_to.as_deref());
     let page = status::page(&words, "fly-account-impersonate-title", None)
-        .child(status::RenderedFragment::render(|sink| {
-            sink.render(kxed_view::view! {
-                <p class="kxed-account-note">{hint.as_str()}</p>
-            });
-        }))
+        .child(kxed_view::view! {
+            <p class="kxed-account-note">{hint.as_str()}</p>
+        })
         .form(form)
         .child(back);
     let csrf = forms::csrf(&session).await?;

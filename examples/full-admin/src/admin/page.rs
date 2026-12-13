@@ -143,15 +143,28 @@ pub async fn memory_list(
     query: &TableQuery,
     searchable: &[&str],
 ) -> Result<RecordPage, ResourceError> {
-    let filters = query.filters().clone();
+    let filters = query.filters();
     let rows = rows.into_iter().filter(|row| {
         filters
             .iter()
             .all(|(name, expected)| admits(row, name, expected))
     });
+    filtered_page(rows, query, searchable).await
+}
+
+pub async fn filtered_page(
+    rows: impl IntoIterator<Item = Value>,
+    query: &TableQuery,
+    searchable: &[&str],
+) -> Result<RecordPage, ResourceError> {
     let mut rest = query.clone();
     rest.clear_filters();
-    Ok(MemoryRecords::new(rows.collect::<Vec<_>>())
+    if query.uses_cursor() {
+        rest.set_cursor(query.cursor().map(str::to_owned));
+    } else {
+        rest.set_page(query.page());
+    }
+    Ok(MemoryRecords::new(rows)
         .searchable(searchable.iter().copied())
         .load(&rest)
         .await?)

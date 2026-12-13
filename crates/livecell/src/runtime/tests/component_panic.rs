@@ -1,7 +1,5 @@
 use super::*;
-use crate::{
-    ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, RenderSink, PROTOCOL_VERSION,
-};
+use crate::{ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, PROTOCOL_VERSION};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -26,12 +24,12 @@ impl LiveComponent for Fragile {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
         assert!(
             !self.render_panics.load(Ordering::SeqCst),
             "component render panicked"
         );
-        sink.buf.push_static("fragile");
+        "fragile"
     }
 }
 

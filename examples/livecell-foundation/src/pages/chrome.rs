@@ -1,7 +1,6 @@
 //! Foundation 体验站共用的顶部导航条：串联所有独立演示页面，保持各页面体验统一且不引入额外菜单面板干扰 E2E 回归。
 
-use kxed::plugins::livecell::sdui::{RenderSink, RenderSsr as _};
-use kxed::view::view;
+use kxed::view::{view, View};
 
 const LINKS: [(&str, &str); 7] = [
     ("Form & Upload", "/"),
@@ -13,7 +12,7 @@ const LINKS: [(&str, &str); 7] = [
     ("Editors", "/editors"),
 ];
 
-pub fn nav_bar(current: &str, sink: &mut RenderSink<'_>) {
+pub fn nav_bar(current: &str) -> impl View + '_ {
     let logo = crate::brand::LOGO_MARK;
     view! {
         <nav class="foundation-nav" aria-label="Foundation pages">
@@ -35,5 +34,4 @@ pub fn nav_bar(current: &str, sink: &mut RenderSink<'_>) {
             </div>
         </nav>
     }
-    .render_to(sink);
 }

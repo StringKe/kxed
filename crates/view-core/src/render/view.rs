@@ -44,6 +44,7 @@ pub enum EvalMode<'a, 'b> {
 }
 
 /// 统一视图 trait（由 `view!` 宏生成的 `CompiledView` 实现）。
+#[must_use = "将视图嵌入父视图或在输出端渲染"]
 pub trait View: RenderSsr {
     fn template_id(&self) -> WireTemplateId;
     fn statics(&self) -> &'static [&'static str];
@@ -208,6 +209,7 @@ pub trait View: RenderSsr {
 }
 
 /// `view!` 过程宏展开后的统一编译视图载体。
+#[must_use = "将视图嵌入父视图或在输出端渲染"]
 pub struct CompiledView<F> {
     template_id: WireTemplateId,
     statics: &'static [&'static str],

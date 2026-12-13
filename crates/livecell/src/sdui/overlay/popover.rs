@@ -113,7 +113,7 @@ impl Popover {
             &tooltip_key,
             Lazy(|sink: &mut RenderSink<'_>| {
                 let trigger_view = Lazy::new(|sink: &mut RenderSink<'_>| {
-                    trigger.render_control(ctx, sink);
+                    sink.render(trigger.control(ctx));
                 });
                 let body_view = Lazy::new(|sink: &mut RenderSink<'_>| {
                     self.schema.get(ctx).render(ctx, sink);

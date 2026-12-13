@@ -2,7 +2,8 @@ use super::{attribute, has_asset, island_payload};
 use crate::sdui::widgets::{
     ChartRenderer, ChartTheme, GaugeChart, GaugeIndicator, GaugeSweep, Widgets,
 };
-use crate::sdui::{render_with_assets, ClosureCtx, Color, SchemaComponentExt};
+use crate::sdui::{ClosureCtx, Color, SchemaComponentExt};
+use crate::RenderSsrExt;
 use serde_json::json;
 
 fn render(gauge: GaugeChart) -> String {
@@ -12,7 +13,7 @@ fn render(gauge: GaugeChart) -> String {
 #[test]
 fn half_gauge_exposes_meter_accessibility_and_echarts_gauge_option() {
     let gauge = GaugeChart::make(50.0);
-    let (markup, assets) = render_with_assets(|sink| gauge.render(sink));
+    let (markup, assets) = gauge.render_with_assets();
     assert!(has_asset(&assets, "vendor/echarts.min.js"));
     assert!(has_asset(&assets, "echarts-driver.js"));
     assert!(has_asset(&assets, "chart.css"));

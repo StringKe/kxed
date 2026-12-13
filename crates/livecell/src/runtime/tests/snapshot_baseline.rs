@@ -103,13 +103,15 @@ impl LiveComponent for SwitchableSnapshotPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        if self.extra_wrapper {
-            let label = self.label.as_str();
-            view! { <article><div><p>{label}</p></div></article> }.render_to(sink);
-        } else {
-            self.build_view().render_to(sink);
-        }
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::Lazy::new(move |sink| {
+            if self.extra_wrapper {
+                let label = self.label.as_str();
+                view! { <article><div><p>{label}</p></div></article> }.render_to(sink);
+            } else {
+                self.build_view().render_to(sink);
+            }
+        })
     }
 
     fn snapshot(&self, _ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {
@@ -285,8 +287,8 @@ impl LiveComponent for KeyedSnapshotPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.build_view().render_to(sink);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        self.build_view()
     }
 
     fn snapshot(&self, _ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {

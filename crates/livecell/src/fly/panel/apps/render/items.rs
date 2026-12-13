@@ -3,19 +3,18 @@ use super::super::AppLink;
 use crate::fly::i18n;
 use crate::sdui::icons;
 use crate::sdui::{PreEscaped, RenderCtx, RenderSink, RenderSsr};
-use kxed_view::{view, Lazy};
+use kxed_view::{view, Lazy, View};
 
-pub(super) fn render_category(
+pub(super) fn render_category<'a>(
     ctx: &RenderCtx<'_>,
-    section: &CategorySection<'_>,
+    section: &'a CategorySection<'a>,
     is_flat_menu: bool,
-    sink: &mut RenderSink<'_>,
-) {
+) -> impl View + 'a {
     let title = section
         .name
         .map(str::to_owned)
         .unwrap_or_else(|| i18n::text(ctx, "fly-apps-uncategorized", &[]));
-    sink.render(view! {
+    view! {
         <section class="kxed-fly-app-category" data-kxed-app-category="">
             <div class="kxed-fly-app-category-header">
                 <span class="kxed-fly-app-category-title">{&title}</span>
@@ -29,7 +28,7 @@ pub(super) fn render_category(
                 })}
             </div>
         </section>
-    });
+    }
 }
 
 pub(super) fn render_entries(
@@ -40,16 +39,16 @@ pub(super) fn render_entries(
     for entry in entries {
         match entry {
             CategoryEntry::App(app) => render_item(app, is_flat_menu, sink),
-            CategoryEntry::Folder(folder) => render_folder(folder, sink),
+            CategoryEntry::Folder(folder) => sink.render(render_folder(folder)),
         }
     }
 }
 
-fn render_folder(folder: &AppFolder<'_>, sink: &mut RenderSink<'_>) {
+fn render_folder<'a>(folder: &'a AppFolder<'a>) -> impl View + 'a {
     let expanded = if folder.has_active { "true" } else { "false" };
     let body_id = format!("kxed-fly-app-{}", folder.key);
 
-    sink.render(view! {
+    view! {
         <div
             class="kxed-fly-app-folder"
             data-kxed-app-folder=&folder.key
@@ -64,7 +63,7 @@ fn render_folder(folder: &AppFolder<'_>, sink: &mut RenderSink<'_>) {
                 x-on:click="toggleFolder($event)"
             >
                 <span class="kxed-fly-app-folder-icon" aria-hidden="true">
-                    {Lazy::new(|s: &mut RenderSink<'_>| icons::folder().render_to(s))}
+                    {icons::folder()}
                 </span>
                 <span class="kxed-fly-app-folder-name">{folder.name}</span>
                 <span class="kxed-fly-app-folder-count" aria-hidden="true">
@@ -89,33 +88,34 @@ fn render_folder(folder: &AppFolder<'_>, sink: &mut RenderSink<'_>) {
                 </div>
             </div>
         </div>
-    });
-}
-
-pub(super) fn render_leading(app: &AppLink, sink: &mut RenderSink<'_>) {
-    match app.icon_html() {
-        Some(icon) => render_icon(icon, sink),
-        None => render_initial(app.name(), sink),
     }
 }
 
-fn render_icon(icon: &PreEscaped<String>, sink: &mut RenderSink<'_>) {
-    sink.render(view! {
-        <span class="kxed-fly-app-icon" aria-hidden="true">
-            {Lazy::new(|s: &mut RenderSink<'_>| icon.render_to(s))}
-        </span>
-    });
+pub(super) fn render_leading(app: &AppLink) -> impl RenderSsr + '_ {
+    let icon = app.icon_html();
+    (
+        icon.map(render_icon),
+        icon.is_none().then(|| render_initial(app.name())),
+    )
 }
 
-fn render_initial(name: &str, sink: &mut RenderSink<'_>) {
+fn render_icon(icon: &PreEscaped<String>) -> impl View + '_ {
+    view! {
+        <span class="kxed-fly-app-icon" aria-hidden="true">
+            {icon}
+        </span>
+    }
+}
+
+fn render_initial(name: &str) -> impl View {
     let initial: String = name
         .chars()
         .next()
         .map(|c| c.to_uppercase().collect())
         .unwrap_or_default();
-    sink.render(view! {
+    view! {
         <span class="kxed-fly-app-badge" aria-hidden="true">{&initial}</span>
-    });
+    }
 }
 
 fn search_haystack(app: &AppLink) -> String {
@@ -133,17 +133,17 @@ fn search_haystack(app: &AppLink) -> String {
     .to_lowercase()
 }
 
-fn render_item_body(app: &AppLink, sink: &mut RenderSink<'_>) {
+fn render_item_body(app: &AppLink) -> impl View + '_ {
     let description = app.description_text().filter(|d| !d.is_empty());
-    sink.render(view! {
-        {Lazy::new(|s: &mut RenderSink<'_>| render_leading(app, s))}
+    view! {
+        {render_leading(app)}
         <span class="kxed-fly-app-meta">
             <span class="kxed-fly-app-name">{app.name()}</span>
             @if let Some(description) = description {
                 <span class="kxed-fly-app-description">{description}</span>
             }
         </span>
-    });
+    }
 }
 
 fn render_item(app: &AppLink, is_flat_menu: bool, sink: &mut RenderSink<'_>) {
@@ -165,7 +165,7 @@ fn render_item(app: &AppLink, is_flat_menu: bool, sink: &mut RenderSink<'_>) {
                 role=menu_role
                 tabindex=menu_tabindex
             >
-                {Lazy::new(|s: &mut RenderSink<'_>| render_item_body(app, s))}
+                {render_item_body(app)}
             </span>
         });
         return;
@@ -182,7 +182,7 @@ fn render_item(app: &AppLink, is_flat_menu: bool, sink: &mut RenderSink<'_>) {
             tabindex=menu_tabindex
             aria-current=aria_current
         >
-            {Lazy::new(|s: &mut RenderSink<'_>| render_item_body(app, s))}
+            {render_item_body(app)}
         </a>
     });
 }

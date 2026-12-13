@@ -2,9 +2,8 @@
 
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
-    AssetCollector, ChoiceControlKind, Closure, ClosureCtx, ElementKind, Field, FieldChrome,
-    HtmlBuffer, IntoClosure, Lazy, PreEscaped, PreparedField, RenderSink, RenderSsr as _,
-    SchemaComponent,
+    AttrBag, ChoiceControlKind, Closure, ClosureCtx, ElementKind, Field, FieldChrome, IntoClosure,
+    RenderSink, SchemaComponent, View,
 };
 use kxed::plugins::livecell::style;
 use kxed::view::view;
@@ -45,39 +44,24 @@ impl SchemaComponent for Rating {
         let (prepared, selected) = self.field.bind(&self.value, ctx);
         let stars = self.stars;
         let group_class = RATING_GROUP.default_classes();
-        let mut group_buf = HtmlBuffer::new();
-        let mut group_assets = AssetCollector::new();
-        {
-            let prepared_ref = &prepared;
-            let selected_ref = selected.as_str();
-            let mut group_sink = RenderSink::new(&mut group_buf, &mut group_assets);
-            view! {
-                <div class={group_class} role="radiogroup">
-                    {Lazy::new(|sink: &mut RenderSink<'_>| {
-                        for star in 1..=stars {
-                            star_option(prepared_ref, star, selected_ref, sink);
-                        }
-                    })}
-                </div>
-            }
-            .render_to(&mut group_sink);
-        }
-        sink.merge_assets(&group_assets.finish());
-        prepared.wrap(
-            PreEscaped(group_buf.into_string()),
-            FieldChrome::Group,
-            None,
-            sink,
-        );
+        let attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+        let name = prepared.name.as_str();
+        let group = view! {
+            <div class={group_class} role="radiogroup">
+                @for star in 1..=stars key=star {
+                    {star_option(name, &attrs, star, &selected)}
+                }
+            </div>
+        };
+        prepared.wrap(group, FieldChrome::Group, None, sink);
     }
 }
 
 /// 每颗星是一个原生 radio 控件，由 `choice_control_attributes` 统一注入默认 class、必填、禁用、只读、aria 关联与 live 绑定属性。
-fn star_option(prepared: &PreparedField<'_>, star: u8, selected: &str, sink: &mut RenderSink<'_>) {
+fn star_option<'a>(name: &'a str, attrs: &'a AttrBag, star: u8, selected: &str) -> impl View + 'a {
     let value = star.to_string();
-    let id = format!("{}-{star}", prepared.name);
-    let key = format!("star:{}:{value}", prepared.name);
-    let attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+    let id = format!("{name}-{star}");
+    let key = format!("star:{name}:{value}");
     let is_checked = selected == value;
     view! {
         <label for={id.as_str()} class="demo-rating-option" data-livecell-key={key.as_str()}>
@@ -85,14 +69,13 @@ fn star_option(prepared: &PreparedField<'_>, star: u8, selected: &str, sink: &mu
                 ..attrs
                 id={id.as_str()}
                 type="radio"
-                name={prepared.name.as_str()}
+                name={name}
                 value={value.as_str()}
                 checked={is_checked}
             >
             {value.as_str()}
         </label>
     }
-    .render_to(sink);
 }
 
 field_builders!(Rating);

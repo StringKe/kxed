@@ -90,7 +90,7 @@ impl LiveComponent for NotesFormPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
         let form_class = if self.unsaved {
             "kxed-resource-form is-dirty"
         } else {
@@ -131,7 +131,6 @@ impl LiveComponent for NotesFormPage {
                 </main>
             </div>
         }
-        .render_to(sink);
     }
 }
 
@@ -284,7 +283,7 @@ impl LiveComponent for FoundationCounterPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
         let count = self.count;
         view! {
             <section x-data="{open:true}">
@@ -294,7 +293,6 @@ impl LiveComponent for FoundationCounterPage {
                 {Lazy::new(NotesFormPage::render_help_footer)}
             </section>
         }
-        .render_to(sink);
     }
 }
 
@@ -362,8 +360,8 @@ impl LiveComponent for SnapshotRawPage {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.view().render_to(sink);
+    fn render(&self, _: RenderCtx<'_>) -> impl crate::RenderSsr {
+        self.view()
     }
 
     fn snapshot(&self, _: RenderCtx<'_>) -> Option<BlockSnapshot> {
@@ -415,7 +413,7 @@ impl LiveComponent for AutoTemplatePage {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, _: RenderCtx<'_>) -> impl crate::RenderSsr {
         let title = self.tpl_title;
         let body = self.body;
         view! {
@@ -425,7 +423,6 @@ impl LiveComponent for AutoTemplatePage {
                 <p>{"B"}</p>
             </div>
         }
-        .render_to(sink);
     }
 }
 

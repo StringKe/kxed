@@ -256,7 +256,7 @@ impl Popconfirm {
             &tooltip_key,
             Lazy(|sink: &mut RenderSink<'_>| {
                 let content = Lazy::new(|sink: &mut RenderSink<'_>| {
-                    trigger.render_control(ctx, sink);
+                    sink.render(trigger.control(ctx));
                     self.write_panel(ctx, &token, &action, sink);
                 });
                 let attrs_ref = &popconfirm_attrs;

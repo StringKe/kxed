@@ -8,7 +8,7 @@ use crate::hooks::{
 };
 use crate::sdui::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
-    RenderSink, Stat, Viewer,
+    RenderSsr, Stat, Viewer,
 };
 use std::sync::Arc;
 
@@ -26,10 +26,10 @@ impl<C: LiveComponent> LiveComponent for WithHooks<C> {
         self.inner.event(event, ctx).await
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
         let runtime = RenderHookRuntime::new(&self.registry, HookAmbient::new());
         let ctx = ctx.with_hook_runtime(runtime);
-        self.inner.render(ctx, sink);
+        self.inner.render(ctx)
     }
 
     fn schema_state(&self) -> serde_json::Value {

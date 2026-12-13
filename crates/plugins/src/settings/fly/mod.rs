@@ -10,8 +10,8 @@ use kxed_core::AppCtx;
 use kxed_livecell::fly::sdui::i18n::Builtin;
 use kxed_livecell::fly::sdui::{
     render_form, Alert, Button, Color, ComponentEvent, ComponentOperation, Dehydrator, EventCtx,
-    FormState, Language, Lazy, Link, LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage,
-    RenderCtx, RenderSink, ResourcePage, Schema, SchemaRender, Style, Validator, Viewer,
+    FormState, Language, Link, LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage,
+    RenderCtx, RenderSsr, ResourcePage, Schema, SchemaRender, Style, Validator, Viewer,
 };
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use serde_json::Value;
@@ -267,29 +267,22 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
     }
 
     /// 提示与表单直接放进页体，表单因此与 Fly 新建、编辑页同样限宽。
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let label = group_label::<T>(&ctx);
-        ResourcePage::make(label.clone()).title(label).render(
-            &ctx,
-            Lazy(|body: &mut RenderSink<'_>| {
-                if let Some(error) = &self.error {
-                    let mut alert = Alert::error(error.clone());
-                    if self.conflict {
-                        alert = alert.actions(
-                            Schema::new().component(
-                                Link::make(text(&ctx, "settings-reload"), self.location.clone())
-                                    .button(),
-                            ),
-                        );
-                    }
-                    ctx.render(alert, body);
-                }
-                let save = kxed_livecell::fly::i18n::builtin().text(&ctx, "fly-save");
-                let submit = Button::make(save).action(SAVE).color(Color::Primary);
-                render_form(&ctx, form::schema(T::FIELDS), submit, None, body);
-            }),
-            sink,
-        );
+        let alert = self.error.as_ref().map(|error| {
+            let mut alert = Alert::error(error.clone());
+            if self.conflict {
+                let reload = Link::make(text(&ctx, "settings-reload"), self.location.clone());
+                alert = alert.actions(Schema::new().component(reload.button()));
+            }
+            ctx.render(alert)
+        });
+        let save = kxed_livecell::fly::i18n::builtin().text(&ctx, "fly-save");
+        let submit = Button::make(save).action(SAVE).color(Color::Primary);
+        let form = render_form(ctx, form::schema(T::FIELDS), submit, None);
+        ResourcePage::make(label.clone())
+            .title(label)
+            .render(ctx, (alert, form))
     }
 
     fn schema_state(&self) -> Value {

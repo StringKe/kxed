@@ -122,7 +122,7 @@ impl SimplePage {
                     </div>
                     @if let Some(footer) = &self.footer {
                         <div class={footer_class}>
-                            {Lazy::new(|s| footer.get(ctx).render(ctx, s))}
+                            {footer.view_in(ctx)}
                         </div>
                     }
                     {Lazy::new(|s| {

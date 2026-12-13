@@ -131,10 +131,6 @@ impl TimeDisplay {
         self
     }
 
-    pub fn render(&self, sink: &mut RenderSink<'_>) {
-        self.render_with_localized(sink);
-    }
-
     pub(crate) fn render_with_localized(&self, sink: &mut RenderSink<'_>) -> bool {
         if self.calendar_date {
             self.render_calendar_date(sink);

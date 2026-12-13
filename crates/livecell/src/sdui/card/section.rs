@@ -2,9 +2,10 @@
 
 use super::card_style;
 use crate::sdui::schema::{
-    ClosureCtx, ElementKind, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
+    ClosureCtx, ElementKind, IntoSchema, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
+    SchemaSource,
 };
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, RenderSsr};
 
 const CARD_SECTION: ElementKind = ElementKind::new("kxed-card-section");
 const CARD_SECTION_DIVIDED: ElementKind = ElementKind::new("kxed-card-section-divided");
@@ -60,7 +61,7 @@ impl CardSection {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let mut attrs = AttrBag::new().class(CARD_SECTION.default_classes());
         if self.divided {
             attrs = attrs.class(CARD_SECTION_DIVIDED.default_classes());
@@ -68,18 +69,17 @@ impl CardSection {
         if self.inherit_padding {
             attrs = attrs.class(CARD_SECTION_INSET.default_classes());
         }
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.schema.get(ctx).render(ctx, s);
-            for child in &self.children {
-                child.render(ctx, s);
-            }
-        });
-        crate::view! {
-            <div ..attrs>{body}</div>
-        }
-        .render_to(sink);
-        push_style(sink, card_style());
+
+        let body = crate::view! {
+            <div ..attrs>
+                {self.schema.view_in(ctx)}
+                @for child in &self.children {
+                    {child.view_in(ctx)}
+                }
+            </div>
+        };
+        (body, stylesheet(card_style()))
     }
 }
 
-crate::sdui::schema::impl_schema_render!(CardSection);
+crate::sdui::schema::impl_schema_render!(view CardSection);

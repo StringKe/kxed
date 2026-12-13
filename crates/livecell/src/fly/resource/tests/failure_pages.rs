@@ -6,7 +6,7 @@ use crate::fly::resource::feedback::failure_view;
 use crate::fly::{RelationPages, ResourceAccess, ResourceError, ResourceErrorKind, ResourceRoutes};
 use crate::sdui::{
     ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
-    RenderCtx, RenderSink, SchemaRender, ServerMessage, Viewer,
+    RenderCtx, RenderSsr, SchemaRender, ServerMessage, Viewer,
 };
 
 const RELOAD: &str = "$table.notes.$reload";
@@ -130,9 +130,9 @@ impl LiveComponent for InvalidProbe {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let error = ResourceError::operation(ResourceErrorKind::Invalid);
-        ctx.render(failure_view(&error, None, "/invalid".to_string()), sink);
+        ctx.render(failure_view(&error, None, "/invalid".to_string()))
     }
 }
 

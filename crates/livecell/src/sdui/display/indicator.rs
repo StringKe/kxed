@@ -1,8 +1,10 @@
 //! Indicator：在子元素角落显示圆点或数字。数字超过 `max` 显示 `<max>+`，取值为 0 时默认隐藏，`with_zero` 可以强制显示；纯展示，不取数、不轮询。
 
 use super::display_style;
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaComponentExt, SchemaNode,
+};
+use crate::sdui::{stylesheet, view, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndicatorPosition {
@@ -81,7 +83,7 @@ impl Indicator {
         self
     }
 
-    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let count = self.value.as_ref().map(|value| value.get(ctx));
         let visible = !matches!(count, Some(0)) || self.show_zero;
         let badge = visible.then(|| {
@@ -102,9 +104,9 @@ impl Indicator {
             (class, text, label)
         });
         let placement = self.position.token();
-        view! {
+        let body = view! {
             <span class="kxed-indicator">
-                {Lazy::new(|s| self.content.render(ctx, s))}
+                {self.content.view_in(ctx)}
                 @if let Some((class, text, label)) = &badge {
                     <span class={class} data-placement={placement} aria-hidden="true">
                         {text}
@@ -114,8 +116,7 @@ impl Indicator {
                     }
                 }
             </span>
-        }
-        .render_to(sink);
-        push_style(sink, display_style());
+        };
+        (body, stylesheet(display_style()))
     }
 }

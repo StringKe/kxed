@@ -5,8 +5,8 @@ use crate::shop::CURRENCY;
 use kxed::plugins::livecell::sdui::{
     Avatar, AvatarGroup, Badge, BooleanEntry, Card, ClosureCtx, CodeEntry, Collapse, CollapsePanel,
     Color, ColorEntry, Divider, Grid, Highlight, HoverCard, IconEntry, Image, Indicator, Infolist,
-    JsonEntry, Kbd, Lazy, NumberEntry, OfflineNotice, Popover, PreEscaped, RenderSink,
-    RenderSsr as _, ResourcePage, Schema, SchemaComponent, SchemaNode, SchemaRender,
+    JsonEntry, Kbd, NumberEntry, OfflineNotice, Popover, PreEscaped, RenderSink, RenderSsr,
+    ResourcePage, Schema, SchemaComponent, SchemaComponentExt, SchemaNode, SchemaRender,
     SemiCircleLabelPosition, SemiCircleProgress, Skeleton, Spin, Split, Spoiler, StatusView, Tab,
     Tabs, Tag, TextEntry, Tooltip, UrlEntry, ViewState,
 };
@@ -22,19 +22,14 @@ struct InlineRow(Vec<SchemaNode>);
 
 impl SchemaComponent for InlineRow {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        view! {
+        sink.render(view! {
             <p>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    for (index, item) in self.0.iter().enumerate() {
-                        if index > 0 {
-                            sink.buf.push_text(" ");
-                        }
-                        item.render(ctx, sink);
-                    }
-                })}
+                @for (index, item) in self.0.iter().enumerate() key=index {
+                    @if index > 0 { " " }
+                    {item.view_in(ctx)}
+                }
             </p>
-        }
-        .render_to(sink);
+        });
     }
 }
 
@@ -240,7 +235,7 @@ impl LiveComponent for Display {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let body = Grid::make(1u8).schema(
             Schema::new()
                 .component(self.product())
@@ -250,10 +245,6 @@ impl LiveComponent for Display {
         );
         ResourcePage::make("展示组件")
             .subheading("业务页里没有位置的展示类组件，数据取自本店")
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
-                sink,
-            );
+            .render(ctx, ctx.render(body))
     }
 }

@@ -2,10 +2,11 @@ use super::contact;
 use kxed::plugins::livecell::sdui::{
     Action, ActionGroup, Autocomplete, AutocompleteOption, Builder, BuilderType, Checkbox,
     DeleteAction, EditAction, FileUpload, KeyValue, Link, Menu, MenuItem, Modal, RenderCtx,
-    RenderSink, Repeater, Schema, SchemaRender, Select, SelectOption, Slider, Step, TagsInput,
-    TextInput, ViewAction, Wizard,
+    Repeater, Schema, SchemaRender, Select, SelectOption, Slider, Step, TagsInput, TextInput,
+    ViewAction, Wizard,
 };
 use kxed::prelude::*;
+use kxed::view::{view, View};
 
 const COUNTRIES: &[(&str, &str)] = &[
     ("ae", "United Arab Emirates"),
@@ -18,76 +19,57 @@ const COUNTRIES: &[(&str, &str)] = &[
     ("us", "United States"),
 ];
 
-pub fn page_a(ctx: RenderCtx<'_>, name: &str, sink: &mut RenderSink<'_>) {
-    ctx.render(
-        TextInput::make("name")
-            .label("Name")
-            .value(name)
-            .required()
-            .live(),
-        sink,
-    );
-    ctx.render(contact::schema(), sink);
-    // 单用户演示：上传 handler 不签 token，显式接受只过结构检查的 token；多租户应用挂 `verify_token`。
-    ctx.render(
-        FileUpload::make("avatar")
-            .label("Avatar")
-            .accept("image/*")
-            .unverified_tokens(),
-        sink,
-    );
-    // 字节直接 PUT 进存储，不经过 Livecell 上传端点；回报换来的 token 按租户验签。
-    ctx.render(
-        FileUpload::make("attachment")
-            .label("Attachment")
-            .direct()
-            .verify_token(crate::direct_storage::accepts),
-        sink,
-    );
-    ctx.render(
-        Repeater::make("members")
-            .label("Members")
-            .schema(Schema::new().component(TextInput::make("email").live())),
-        sink,
-    );
-    ctx.render(KeyValue::make("headers").label("Headers").live(), sink);
-    ctx.render(TagsInput::make("tags").label("Tags").live(), sink);
-    ctx.render(
-        Builder::make("content")
-            .label("Content")
-            .types([BuilderType::new("hero", "Hero")
-                .schema(Schema::new().component(TextInput::make("headline").live()))]),
-        sink,
-    );
-    ctx.render(
-        Select::make("status")
-            .label("Status")
-            .options([
-                SelectOption::new("open", "Open"),
-                SelectOption::new("closed", "Closed"),
-            ])
-            .searchable()
-            .live(),
-        sink,
-    );
-    ctx.render(country_schema(), sink);
-    ctx.render(
-        Wizard::make("onboarding").steps([
-            Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),
-            Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
-        ]),
-        sink,
-    );
-    ctx.render(Checkbox::make("agree").label("Agree").live(), sink);
-    ctx.render(Slider::make("volume").label("Volume").live(), sink);
-    ctx.render(
-        Action::make("save")
-            .label("Save")
-            .modal(Modal::make("Save profile").description("Persist the current server state")),
-        sink,
-    );
-    ctx.render(record_actions(), sink);
-    page_links().render(sink);
+pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str) -> impl View + 'a {
+    // 单用户演示的 avatar 只检查 token 结构。attachment 直传存储，按租户验签。
+    let avatar = FileUpload::make("avatar")
+        .label("Avatar")
+        .accept("image/*")
+        .unverified_tokens();
+    let attachment = FileUpload::make("attachment")
+        .label("Attachment")
+        .direct()
+        .verify_token(crate::direct_storage::accepts);
+    let members = Repeater::make("members")
+        .label("Members")
+        .schema(Schema::new().component(TextInput::make("email").live()));
+    let content = Builder::make("content")
+        .label("Content")
+        .types([BuilderType::new("hero", "Hero")
+            .schema(Schema::new().component(TextInput::make("headline").live()))]);
+    let status = Select::make("status")
+        .label("Status")
+        .options([
+            SelectOption::new("open", "Open"),
+            SelectOption::new("closed", "Closed"),
+        ])
+        .searchable()
+        .live();
+    let onboarding = Wizard::make("onboarding").steps([
+        Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),
+        Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
+    ]);
+    let save = Action::make("save")
+        .label("Save")
+        .modal(Modal::make("Save profile").description("Persist the current server state"));
+
+    view! {
+        {ctx.render(TextInput::make("name").label("Name").value(name).required().live())}
+        {ctx.render(contact::schema())}
+        {ctx.render_ref(&avatar)}
+        {ctx.render_ref(&attachment)}
+        {ctx.render_ref(&members)}
+        {ctx.render(KeyValue::make("headers").label("Headers").live())}
+        {ctx.render(TagsInput::make("tags").label("Tags").live())}
+        {ctx.render_ref(&content)}
+        {ctx.render_ref(&status)}
+        {ctx.render(country_schema())}
+        {ctx.render_ref(&onboarding)}
+        {ctx.render(Checkbox::make("agree").label("Agree").live())}
+        {ctx.render(Slider::make("volume").label("Volume").live())}
+        {ctx.render_ref(&save)}
+        {ctx.render(record_actions())}
+        {page_links()}
+    }
 }
 
 /// 带分组标题的菜单，浏览器回归据此核对菜单项与分组标题的内边距，以及禁用链接不导航、漫游时被跳过。

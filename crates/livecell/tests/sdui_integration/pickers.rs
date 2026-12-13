@@ -19,25 +19,21 @@ impl LiveComponent for Pickers {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let loaded = self.loaded.clone();
-        ctx.render(
-            Cascader::make("region").options_with(move |_| {
+        (
+            ctx.render(Cascader::make("region").options_with(move |_| {
                 let mut shanghai = CascaderOption::new("sh", "Shanghai").lazy();
                 if loaded.iter().any(|parent| parent == "sh") {
                     shanghai = shanghai.children([CascaderOption::new("pd", "Pudong")]);
                 }
                 vec![shanghai]
-            }),
-            sink,
-        );
-        ctx.render(
-            Transfer::make("members").items([
+            })),
+            ctx.render(Transfer::make("members").items([
                 TransferItem::new("1", "Alice"),
                 TransferItem::new("2", "Bob"),
-            ]),
-            sink,
-        );
+            ])),
+        )
     }
 }
 

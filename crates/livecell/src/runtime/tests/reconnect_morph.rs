@@ -43,15 +43,17 @@ impl LiveComponent for ReconnectMorphPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        let label = self.label.as_str();
-        if label != "A" {
-            sink.push_asset(crate::ViewAsset::StyleSheet {
-                href: "/counter.css".to_owned(),
-                integrity: None,
-            });
-        }
-        view! { <section><p>{label}</p></section> }.render_to(sink);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::Lazy::new(move |sink| {
+            let label = self.label.as_str();
+            if label != "A" {
+                sink.push_asset(crate::ViewAsset::StyleSheet {
+                    href: "/counter.css".to_owned(),
+                    integrity: None,
+                });
+            }
+            view! { <section><p>{label}</p></section> }.render_to(sink);
+        })
     }
 
     fn styles(&self) -> Vec<crate::Style> {

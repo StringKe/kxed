@@ -3,8 +3,8 @@ mod streams;
 
 use crate::{
     ClientKind, ClientMessage, ComponentEvent, ConnectOutcome, ConnectedPage, Effect, EventCtx,
-    LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountedPage, RenderCtx, RenderSink,
-    ServerMessage, TopicMessage, Viewer, PROTOCOL_VERSION,
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountedPage, RenderCtx, ServerMessage,
+    TopicMessage, Viewer, PROTOCOL_VERSION,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;
@@ -37,14 +37,17 @@ impl LiveComponent for Loader {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        if self.seen.is_empty() {
-            sink.buf.push_static("<p>loading</p>");
-            return;
-        }
-        sink.buf.push_static("<p>");
-        sink.buf.push_raw(&self.seen.join(","));
-        sink.buf.push_static("</p>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        let body = if self.seen.is_empty() {
+            "loading".to_owned()
+        } else {
+            self.seen.join(",")
+        };
+        (
+            crate::PreEscaped("<p>"),
+            crate::PreEscaped(body),
+            crate::PreEscaped("</p>"),
+        )
     }
 }
 

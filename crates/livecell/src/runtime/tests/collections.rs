@@ -28,7 +28,7 @@ impl LiveComponent for RecordForm {
         })
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
         let state = ctx.schema_state().cloned().unwrap_or(Value::Null);
         let labels = match state.get("labels") {
             Some(Value::Array(items)) => {
@@ -51,14 +51,14 @@ impl LiveComponent for RecordForm {
                 .collect::<Vec<_>>()
                 .join("+")
         };
-        sink.buf.push_escaped(&format!(
+        format!(
             "name={} team={} ids={} emails={} labels={}",
             state["profile"]["name"].as_str().unwrap_or(""),
             state["profile"]["team"].as_str().unwrap_or(""),
             text(&members, Some("id")),
             text(&members, Some("email")),
             text(&labels, None),
-        ));
+        )
     }
 }
 

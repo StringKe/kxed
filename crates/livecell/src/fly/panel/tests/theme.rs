@@ -23,7 +23,7 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
     use super::{Access, Panel};
     use crate::fly::{DocumentLayout, PanelShellLayout, PanelTheme, Radius};
     use crate::sdui::{
-        Color, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, RouteSkeleton, SchemaNode,
+        Color, LiveComponent, LivecellRuntime, RenderCtx, RenderSsr, RouteSkeleton, SchemaNode,
         ThemeMode, Viewer,
     };
     use std::sync::atomic::AtomicBool;
@@ -33,8 +33,8 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
     struct Home;
 
     impl LiveComponent for Home {
-        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_static("panel-home");
+        fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+            "panel-home"
         }
     }
 
@@ -88,7 +88,7 @@ async fn app_layout_theme_switch_localizes_zh_and_account_tokens_url_fallback_wo
     use super::Panel;
     use crate::fly::panel::{collect_shells, AccountLinks, FrameVisit, PanelAccess};
     use crate::sdui::{
-        Language, LiveComponent, LivecellRuntime, Locale, RenderCtx, RenderSink, Viewer,
+        Language, LiveComponent, LivecellRuntime, Locale, RenderCtx, RenderSsr, Viewer,
     };
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -119,8 +119,8 @@ async fn app_layout_theme_switch_localizes_zh_and_account_tokens_url_fallback_wo
     struct Home;
 
     impl LiveComponent for Home {
-        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_static("home");
+        fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+            "home"
         }
     }
 

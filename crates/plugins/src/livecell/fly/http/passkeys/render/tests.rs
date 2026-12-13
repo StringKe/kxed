@@ -1,10 +1,10 @@
 use super::list::credential_list;
-use super::register_card;
+use super::{login_passkey_block, register_card};
 use crate::auth::PasskeyCredential;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{AccountError, AccountProfile, AccountService, AccountTenant};
-use kxed_livecell::Viewer;
+use kxed_livecell::{RenderSsrExt, ViewAsset, Viewer};
 use std::sync::Arc;
 
 struct DummyService;
@@ -143,6 +143,24 @@ fn passkey_never_used_renders_single_local_time() {
         "{html}"
     );
     assert!(html.contains("Never used"), "{html}");
+}
+
+#[test]
+fn composing_passkey_blocks_preserves_both_controls_and_one_script() {
+    let accounts =
+        FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+    let words = Words::english();
+    let login = login_passkey_block(&accounts, &words, "csrf-tok");
+    let register = register_card(&accounts, &words, "csrf-tok");
+    assert_eq!(login.assets.items(), register.assets.items());
+
+    let (html, assets) = (login, register).render_with_assets();
+    assert!(html.contains("data-kxed-passkey-login="));
+    assert!(html.contains("data-kxed-passkey-register="));
+    assert!(matches!(
+        assets.items(),
+        [ViewAsset::Script { src, .. }] if src.ends_with("/kxed-passkey.js")
+    ));
 }
 
 #[test]

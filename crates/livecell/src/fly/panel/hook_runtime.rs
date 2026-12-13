@@ -113,23 +113,24 @@ impl SchemaComponent for RenderedFragment {
 pub(in crate::fly::panel) fn wrap_shell_slot(
     ctx: &RenderCtx<'_>,
     before: ShellHook,
-    inner: impl FnOnce(&mut RenderSink<'_>),
+    inner: impl RenderSsr,
     after: ShellHook,
     sink: &mut RenderSink<'_>,
 ) {
     ctx.render_hook_to(before, HookPayload::Shell, sink);
-    inner(sink);
+    sink.render(inner);
     ctx.render_hook_to(after, HookPayload::Shell, sink);
 }
 
-pub(in crate::fly::panel) fn wrap_error_page(
-    ctx: &RenderCtx<'_>,
-    view: impl FnOnce(&mut RenderSink<'_>),
-    sink: &mut RenderSink<'_>,
-) {
-    ctx.render_hook_to(PageHook::ErrorPageBefore, HookPayload::Page, sink);
-    view(sink);
-    ctx.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, sink);
+pub(in crate::fly::panel) fn wrap_error_page<'a, V: RenderSsr>(
+    ctx: RenderCtx<'a>,
+    view: V,
+) -> impl RenderSsr + use<'a, V> {
+    crate::Lazy::new(move |sink| {
+        ctx.render_hook_to(PageHook::ErrorPageBefore, HookPayload::Page, sink);
+        sink.render(&view);
+        ctx.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, sink);
+    })
 }
 
 /// 为 `PanelFrame` 静态页统一构造带 `ViewerProfile` 与 `RenderHookRuntime` 的 `RenderCtx`。

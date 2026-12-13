@@ -103,8 +103,7 @@ async fn retire(
 mod tests {
     use super::*;
     use crate::{
-        ComponentEvent, EventCtx, LiveComponent, LiveResult, MountError, RenderCtx, RenderSink,
-        Viewer,
+        ComponentEvent, EventCtx, LiveComponent, LiveResult, MountError, RenderCtx, Viewer,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -115,8 +114,8 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_escaped("page");
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            "page"
         }
 
         async fn drop_component(&mut self) -> LiveResult {
@@ -160,8 +159,8 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_escaped("stuck");
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            "stuck"
         }
 
         async fn drop_component(&mut self) -> LiveResult {
@@ -214,8 +213,8 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_escaped("failing");
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            "failing"
         }
 
         async fn drop_component(&mut self) -> LiveResult {

@@ -3,8 +3,8 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx,
-    RenderCtx, RenderSink, Viewer,
+    view, ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellRuntime,
+    MountCtx, RenderCtx, RenderSsr, Viewer,
 };
 use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
 use std::sync::Arc;
@@ -33,8 +33,13 @@ impl LiveComponent for DirectPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text(&format!("visits={}", self.visits));
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let visits = self.visits;
+        view! {
+            <button type="button" data-livecell-click="visit" data-visits={visits}>
+                "Visits: "{visits}
+            </button>
+        }
     }
 }
 
@@ -82,8 +87,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     livecell.page("/direct", || DirectPage { visits: 0 })?;
     let viewer = Viewer::anonymous();
     let mut page = livecell.test("/direct", viewer).await?;
+    page.assert_see(r#"data-visits="0""#);
     page.call("visit", []).await?;
-    page.assert_see("visits=1");
+    page.assert_see(r#"data-visits="1""#)
+        .assert_dont_see(r#"data-visits="0""#);
     livecell.shutdown().await?;
     println!("PASS: direct core, cache, Livecell, and consumer plugin composition");
     Ok(())

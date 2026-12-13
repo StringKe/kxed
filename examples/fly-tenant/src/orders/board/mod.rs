@@ -7,9 +7,9 @@ use super::CURRENCY;
 use crate::i18n::MESSAGES;
 use kxed::plugins::livecell::sdui::{
     escape_text_into, Action, ActionOutcome, ActionSet, ClosureCtx, Color, ComponentEvent,
-    EventCtx, IconColumn, Language, Lazy, LiveComponent, LiveError, LiveResult, MountCtx,
-    NumberColumn, PreEscaped, ProcedureRecordsExt, RecordPage, RenderCtx, RenderSink, ResourcePage,
-    SchemaRender, StreamItem, StreamSpec, Style, Table, TableEvent, TableState, TextColumn,
+    EventCtx, IconColumn, Language, LiveComponent, LiveError, LiveResult, MountCtx, NumberColumn,
+    PreEscaped, ProcedureRecordsExt, RecordPage, RenderCtx, RenderSsr, ResourcePage, SchemaRender,
+    StreamItem, StreamSpec, Style, Table, TableEvent, TableState, TextColumn,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
@@ -150,7 +150,7 @@ impl LiveComponent for Board {
         ResourcePage::styles()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let table = table(&self.orders)
             .bulk_actions(self.actions.bulk_actions())
             .row_actions(self.actions.row_actions());
@@ -158,12 +158,6 @@ impl LiveComponent for Board {
         ResourcePage::make(&heading)
             .title(&heading)
             .subheading(MESSAGES.text(&ctx, "order-board-description"))
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render_ref(&table, sink);
-                }),
-                sink,
-            );
+            .render(ctx, ctx.render(table))
     }
 }

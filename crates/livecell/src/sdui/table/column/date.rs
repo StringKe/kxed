@@ -197,7 +197,7 @@ mod tz_tests {
         ACTION_SET_TIMEZONE,
     };
     use crate::sdui::table::column::tests::cell;
-    use crate::sdui::{ClosureCtx, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Viewer};
+    use crate::sdui::{ClosureCtx, LiveComponent, LivecellRuntime, RenderCtx, Viewer};
     use serde_json::json;
     use std::sync::Arc;
 
@@ -218,35 +218,37 @@ mod tz_tests {
     struct DateProbe;
 
     impl LiveComponent for DateProbe {
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            let record = json!({"created_at": "2026-09-05T11:22:33Z"});
-            let viewer = cell(
-                &DateColumn::make("created_at").viewer_time_zone(),
-                record.clone(),
-            );
-            let biz = cell(
-                &DateColumn::make("created_at")
-                    .date_only()
-                    .viewer_time_zone(),
-                record.clone(),
-            );
-            let plain = cell(&DateColumn::make("created_at").utc(), record.clone());
-            let custom = cell(
-                &DateColumn::make("created_at")
-                    .viewer_time_zone()
-                    .format_state_using(|_: &ClosureCtx| "刚刚"),
-                record,
-            );
-            let viewer = crate::PreEscaped(viewer);
-            let biz = crate::PreEscaped(biz);
-            let plain = crate::PreEscaped(plain);
-            let custom = crate::PreEscaped(custom);
-            sink.render(crate::view! {
-                <div data-case="viewer">{&viewer}</div>
-                <div data-case="biz">{&biz}</div>
-                <div data-case="plain">{&plain}</div>
-                <div data-case="custom">{&custom}</div>
-            });
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+            crate::Lazy::new(move |sink| {
+                let record = json!({"created_at": "2026-09-05T11:22:33Z"});
+                let viewer = cell(
+                    &DateColumn::make("created_at").viewer_time_zone(),
+                    record.clone(),
+                );
+                let biz = cell(
+                    &DateColumn::make("created_at")
+                        .date_only()
+                        .viewer_time_zone(),
+                    record.clone(),
+                );
+                let plain = cell(&DateColumn::make("created_at").utc(), record.clone());
+                let custom = cell(
+                    &DateColumn::make("created_at")
+                        .viewer_time_zone()
+                        .format_state_using(|_: &ClosureCtx| "刚刚"),
+                    record,
+                );
+                let viewer = crate::PreEscaped(viewer);
+                let biz = crate::PreEscaped(biz);
+                let plain = crate::PreEscaped(plain);
+                let custom = crate::PreEscaped(custom);
+                sink.render(crate::view! {
+                    <div data-case="viewer">{&viewer}</div>
+                    <div data-case="biz">{&biz}</div>
+                    <div data-case="plain">{&plain}</div>
+                    <div data-case="custom">{&custom}</div>
+                });
+            })
         }
     }
 

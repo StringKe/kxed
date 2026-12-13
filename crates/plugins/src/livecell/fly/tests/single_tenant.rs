@@ -250,15 +250,15 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
     use kxed_core::{GuardName, SecretString};
     use kxed_livecell::fly::account::NewAccount;
     use kxed_livecell::fly::Panel;
-    use kxed_livecell::{LiveComponent, RenderCtx, RenderSink};
+    use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
     use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
     use std::time::Duration;
     use tempfile::NamedTempFile;
 
     struct Work;
     impl LiveComponent for Work {
-        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_static("ok");
+        fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+            "ok"
         }
     }
 

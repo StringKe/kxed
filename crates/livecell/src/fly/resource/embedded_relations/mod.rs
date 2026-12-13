@@ -209,7 +209,7 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         if self.tabs.is_empty() || self.owner.is_none() {
             return false;
         }
-        hooks.before.write_to(sink);
+        sink.render(&hooks.before);
         crate::sdui::bundles::push_ui_extras(sink);
         push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
         let active_slug = self.active_slug().unwrap_or_default();
@@ -234,7 +234,7 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         sink.render(view! {
             <div class="kxed-tabs kxed-embedded-relations" data-kxed-embedded-relations="true">
                 <div class="kxed-tab-list" role="tablist" data-livecell-tabs="">
-                    {Lazy::new(|s: &mut RenderSink<'_>| hooks.tabs_start.write_to(s))}
+                    {&hooks.tabs_start}
                     @for (url, label, slug, selected, badge) in &tab_items key=*slug {
                         <a
                             href=url
@@ -256,7 +256,7 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
                             }
                         </a>
                     }
-                    {Lazy::new(|s: &mut RenderSink<'_>| hooks.tabs_end.write_to(s))}
+                    {&hooks.tabs_end}
                 </div>
                 <div
                     class="kxed-tab-panel"
@@ -271,7 +271,7 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
                 </div>
             </div>
         });
-        hooks.after.write_to(sink);
+        sink.render(&hooks.after);
         true
     }
 

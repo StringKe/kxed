@@ -12,19 +12,20 @@ impl LiveComponent for LockedFields {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let line = || Schema::new().component(TextInput::make("qty"));
-        ctx.render(Repeater::make("lines").schema(line()).disabled(), sink);
-        ctx.render(KeyValue::make("meta").readonly(), sink);
-        ctx.render(
-            Builder::make("content")
-                .types([BuilderType::new("hero", "Hero")
-                    .schema(Schema::new().component(TextInput::make("headline")))])
-                .disabled(),
-            sink,
-        );
-        ctx.render(FileUpload::make("files").multiple().disabled(), sink);
-        ctx.render(Repeater::make("open").schema(line()), sink);
+        (
+            ctx.render(Repeater::make("lines").schema(line()).disabled()),
+            ctx.render(KeyValue::make("meta").readonly()),
+            ctx.render(
+                Builder::make("content")
+                    .types([BuilderType::new("hero", "Hero")
+                        .schema(Schema::new().component(TextInput::make("headline")))])
+                    .disabled(),
+            ),
+            ctx.render(FileUpload::make("files").multiple().disabled()),
+            ctx.render(Repeater::make("open").schema(line())),
+        )
     }
 }
 
@@ -78,16 +79,17 @@ impl LiveComponent for ReadonlyFields {
         Ok(())
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(TextInput::make("code").value("A-1").readonly(), sink);
-        ctx.render(TextInput::make("internal").value("secret").disabled(), sink);
-        ctx.render(
-            TagsInput::make("tags")
-                .values(vec!["base".to_string()])
-                .disabled(),
-            sink,
-        );
-        ctx.render(TextInput::make("note"), sink);
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        (
+            ctx.render(TextInput::make("code").value("A-1").readonly()),
+            ctx.render(TextInput::make("internal").value("secret").disabled()),
+            ctx.render(
+                TagsInput::make("tags")
+                    .values(vec!["base".to_string()])
+                    .disabled(),
+            ),
+            ctx.render(TextInput::make("note")),
+        )
     }
 }
 
@@ -128,13 +130,10 @@ impl LiveComponent for PricedLines {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let price = TextInput::make("price")
             .readonly_if(|ctx: &ClosureCtx<'_>| ctx.get("id") == Some(&json!("a")));
-        ctx.render(
-            Repeater::make("lines").schema(Schema::new().component(price)),
-            sink,
-        );
+        ctx.render(Repeater::make("lines").schema(Schema::new().component(price)))
     }
 
     fn schema_state(&self) -> serde_json::Value {
@@ -186,13 +185,10 @@ impl LiveComponent for UnkeyedLines {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let price = TextInput::make("price")
             .readonly_if(|ctx: &ClosureCtx<'_>| ctx.get("kind") == Some(&json!("fixed")));
-        ctx.render(
-            Repeater::make("lines").schema(Schema::new().component(price)),
-            sink,
-        );
+        ctx.render(Repeater::make("lines").schema(Schema::new().component(price)))
     }
 
     fn schema_state(&self) -> serde_json::Value {

@@ -5,7 +5,6 @@ use super::TopbarCtx;
 use crate::hooks::HookLayoutKind;
 use crate::sdui::panel::{AppLayout, SubNavigation};
 use crate::sdui::{render_with_assets, Language, RenderSink, RenderSsr, SchemaRender};
-use std::cell::RefCell;
 
 impl PanelFrame {
     /// 以 `AppLayout` 渲染无左侧业务侧栏的应用页（供 `/account/*` 个人账号中心等独立页使用）：
@@ -107,14 +106,9 @@ impl PanelFrame {
                 for item in host_topbar_end_items(&self.shared, ctx, &topbar, true) {
                     layout = layout.topbar_end(item);
                 }
-                let layout = RefCell::new(Some(layout));
                 sink.render(kxed_view::view! {
                     <div class="kxed-fly">
-                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
-                            if let Some(layout) = layout.borrow_mut().take() {
-                                ctx.render(layout, s);
-                            }
-                        })}
+                        {ctx.render_ref(&layout)}
                     </div>
                 });
             },

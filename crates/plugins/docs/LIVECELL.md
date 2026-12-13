@@ -24,11 +24,15 @@ kxed-plugins = { version = "0.0.19-alpha", features = ["livecell-sdui"] }
 | `livecell-object-store` | `livecell-object-store` | 导出基于 `ObjectStorePlugin` 的共享上传存储与预签名直传组件 `ObjectStoreUploads` |
 | `livecell-auth`、`livecell-security`、`testing` | `auth`、`security`、`testing` | 分别对接认证、客户端真实 IP 限流与 `LiveBrowser` 端到端测试驱动 |
 
+用 `kxed` 主包注册一个计数器页面。`render` 直接返回 `view!`，点击按钮后，Livecell 会用更新后的计数重新渲染页面。
+
 <!-- 不编译：宿主接入示例会启动 HTTP 监听，本 README 未挂入 lib.rs doctest -->
 ```rust,ignore
-use kxed_core::App;
-use kxed_plugins::livecell::elements::{HtmlButton, HtmlSection, ToHtml};
-use kxed_plugins::livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx};
+use kxed::plugins::livecell::{
+    view, ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin,
+    RenderCtx, RenderSsr,
+};
+use kxed::App;
 
 #[derive(Default)]
 struct Counter(u32);
@@ -36,22 +40,30 @@ struct Counter(u32);
 impl LiveComponent for Counter {
     async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         match event.target.as_str() {
-            "inc" => Ok(self.0 += 1),
+            "inc" => {
+                self.0 += 1;
+                Ok(())
+            }
             other => Err(LiveError::not_found(format!("unknown event {other}"))),
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlButton::new().r#type("button").data("livecell-click", "inc").child(Html::text(&format!("Count: {}", self.0))))
-            .to_html()
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let count = self.0;
+        view! {
+            <section>
+                <button type="button" data-livecell-click="inc">"Count: "{count}</button>
+            </section>
+        }
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    App::new().plugin(LivecellPlugin::new().page("/", Counter::default)?).run().await?;
-    Ok(())
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(LivecellPlugin::new().page("/", Counter::default)?)
+        .run()
+        .await
 }
 ```
 

@@ -119,11 +119,8 @@ proptest! {
                 fn schema_state(&self) -> Value {
                     self.state.clone()
                 }
-                fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-                    ctx.render(
-                        Schema::new().component(SecretInput::make("api_key").revealable()),
-                        sink,
-                    );
+                fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+                    ctx.render(Schema::new().component(SecretInput::make("api_key").revealable()))
                 }
             }
             let runtime = LivecellRuntime::default();
@@ -362,13 +359,10 @@ proptest! {
                 state: TableState,
             }
             impl LiveComponent for PagedTable {
-                fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-                    ctx.render(
-                        Table::make(&self.state)
+                fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+                    ctx.render(Table::make(&self.state)
                             .column(TextColumn::make("id"))
-                            .column(TextColumn::make("name")),
-                        sink,
-                    );
+                            .column(TextColumn::make("name")))
                 }
             }
             let runtime = LivecellRuntime::default();

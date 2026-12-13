@@ -164,10 +164,6 @@ impl Pagination {
         self
     }
 
-    pub fn render(&self, sink: &mut RenderSink<'_>) {
-        render::render(self, &ClosureCtx::empty(), sink);
-    }
-
     pub fn render_to_string(&self) -> String {
         RenderSsrExt::render_to_string(self)
     }

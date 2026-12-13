@@ -65,7 +65,7 @@ pub(super) fn render_single_page(
                 .with_render_ctx(render_ctx);
             page.render_with_context(&closure, sink);
         }
-        None => page.render(sink),
+        None => sink.render(page),
     }
 }
 

@@ -19,8 +19,10 @@ impl LiveComponent for Page {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        (self.render)(ctx, sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        kxed_livecell::Lazy::new(move |sink| {
+            (self.render)(ctx, sink);
+        })
     }
 
     fn schema_state(&self) -> Value {

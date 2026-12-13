@@ -1,6 +1,5 @@
 use super::session::message;
 use super::*;
-use crate::RenderSink;
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 use tokio::sync::{Notify, Semaphore};
@@ -26,8 +25,8 @@ impl LiveComponent for Slow {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("slow");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "slow"
     }
 }
 

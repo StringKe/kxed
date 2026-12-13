@@ -188,7 +188,7 @@ fn standalone_affordances_only_load_scripts_for_rendered_features() {
         } else {
             JsonView::make().without_copy_paths()
         };
-        let (html, assets) = render_with_assets(|s| render_json(&json!({"v": 1}), &config, s));
+        let (html, assets) = render_json(&json!({"v": 1}), &config).render_with_assets();
         assert_eq!(html.contains("data-livecell-copy"), copy);
         assert_scripts(&assets, if copy { &[UI] } else { &[] });
     }

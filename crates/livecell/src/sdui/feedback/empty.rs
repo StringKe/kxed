@@ -2,7 +2,7 @@
 
 use super::feedback_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{push_style, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, PreEscaped, RenderSsr};
 
 pub struct EmptyState {
     title: Option<Closure<String>>,
@@ -58,7 +58,7 @@ impl EmptyState {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let class = if self.simple {
             "kxed-empty kxed-empty-simple"
         } else {
@@ -71,32 +71,26 @@ impl EmptyState {
             None
         };
         let description = self.description.get(ctx);
-        let actions_view = self.actions.as_ref().map(|actions| {
-            Lazy::new(|s: &mut RenderSink<'_>| {
-                actions.get(ctx).render(ctx, s);
-            })
-        });
-        let description_ref = description.as_str();
-        crate::view! {
+        let actions_view = self.actions.as_ref().map(|actions| actions.view_in(ctx));
+        let body = crate::view! {
             <div class={class}>
                 <div class="kxed-empty-icon" aria-hidden="true">{icon}</div>
                 @if let Some(ref title) = title {
                     <p class="kxed-empty-title">{title}</p>
                 }
-                @if !description_ref.is_empty() {
-                    <p class="kxed-empty-description">{description_ref}</p>
+                @if !description.is_empty() {
+                    <p class="kxed-empty-description">{description}</p>
                 }
                 @if let Some(ref actions_view) = actions_view {
                     <div class="kxed-empty-actions">{actions_view}</div>
                 }
             </div>
-        }
-        .render_to(sink);
-        push_style(sink, feedback_style());
+        };
+        (body, stylesheet(feedback_style()))
     }
 }
 
-crate::sdui::schema::impl_schema_render!(EmptyState);
+crate::sdui::schema::impl_schema_render!(view EmptyState);
 
 /// 默认图形：一个敞口的空盒，线条取 `currentcolor`，深浅色主题下都跟随正文弱化色。
 pub(crate) fn tray() -> PreEscaped<String> {

@@ -10,7 +10,7 @@ impl LiveComponent for DefaultsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
         let email = || Schema::new().component(TextInput::make("email"));
         ctx.render(
             Schema::new()
@@ -23,8 +23,7 @@ impl LiveComponent for DefaultsPage {
                     RepeaterItem::make("alice").schema(email()),
                     RepeaterItem::make("bob").schema(email()),
                 ])),
-            sink,
-        );
+        )
     }
 }
 
@@ -104,14 +103,11 @@ impl LiveComponent for HeadersForm {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(
-            Schema::new().component(KeyValue::make("headers").entries([
-                KeyValueEntry::new("accept", "application/json"),
-                KeyValueEntry::new("x-trace", "on"),
-            ])),
-            sink,
-        );
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        ctx.render(Schema::new().component(KeyValue::make("headers").entries([
+            KeyValueEntry::new("accept", "application/json"),
+            KeyValueEntry::new("x-trace", "on"),
+        ])))
     }
 
     fn schema_state(&self) -> Value {

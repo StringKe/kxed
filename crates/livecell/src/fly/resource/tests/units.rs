@@ -167,12 +167,8 @@ impl LiveComponent for RouteProbe {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut crate::sdui::RenderSink<'_>) {
-        sink.buf.push_escaped(&format!(
-            "{}:{}",
-            self.page,
-            self.id.as_deref().unwrap_or("-")
-        ));
+    fn render(&self, _: RenderCtx<'_>) -> impl crate::sdui::RenderSsr {
+        format!("{}:{}", self.page, self.id.as_deref().unwrap_or("-"))
     }
 }
 

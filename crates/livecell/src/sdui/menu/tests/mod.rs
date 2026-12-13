@@ -134,8 +134,6 @@ fn menu_ships_its_stylesheet() {
     let mut buf = crate::HtmlBuffer::new();
     let mut assets = crate::AssetCollector::new();
     let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
-    Menu::make("More")
-        .action(Action::make("edit"))
-        .render(&mut sink);
+    sink.render(Menu::make("More").action(Action::make("edit")));
     assert!(!assets.finish().is_empty());
 }

@@ -3,8 +3,7 @@
 use super::ListPage;
 use crate::fly::resource::{ResourceContract, ResourceError};
 use crate::sdui::{
-    ClosureCtx, ComponentFuture, RenderCtx, RenderSink, SchemaComponent, Stat, StatWidget,
-    TableQuery, Viewer, Widgets,
+    ComponentFuture, RenderCtx, SchemaComponentExt, Stat, StatWidget, TableQuery, Viewer, Widgets,
 };
 use std::future::Future;
 
@@ -49,33 +48,6 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
             Ok(widgets) if !widgets.is_empty() => self.widgets = Some(widgets),
             Ok(_) | Err(_) => self.widgets = None,
         }
-    }
-
-    pub(super) fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        let Some(widgets) = self.widgets.as_ref() else {
-            return;
-        };
-        if widgets.is_empty() {
-            return;
-        }
-        let closure_ctx = match (ctx.schema_state(), ctx.viewer()) {
-            (Some(state), Some(viewer)) => ClosureCtx::for_render(
-                ctx.validation_errors(),
-                state,
-                viewer,
-                ctx.operation(),
-                ctx.is_recovery_enabled(),
-            ),
-            _ => ClosureCtx::with_validation("", None, ctx.validation_errors()),
-        }
-        .with_page_language(ctx);
-        sink.render(kxed_view::view! {
-            <div class="kxed-list-header-widgets" data-kxed-header-widgets="true">
-                {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
-                    widgets.render_schema(&closure_ctx, s);
-                })}
-            </div>
-        });
     }
 }
 
@@ -126,10 +98,23 @@ impl<R: ResourceContract> ListPage<R> {
             .await;
     }
 
-    pub(super) fn render_header_widgets(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn render_header_widgets<'a>(
+        &'a self,
+        ctx: RenderCtx<'a>,
+    ) -> Option<impl kxed_view::View + 'a> {
         if self.error.is_some() || self.trash {
-            return;
+            return None;
         }
-        self.header_widgets.render(ctx, sink);
+        let widgets = self
+            .header_widgets
+            .widgets
+            .as_ref()
+            .filter(|w| !w.is_empty())?;
+        let closure_ctx = crate::sdui::resource::closure_ctx(&ctx);
+        Some(kxed_view::view! {
+            <div class="kxed-list-header-widgets" data-kxed-header-widgets="true">
+                {widgets.view_in(&closure_ctx)}
+            </div>
+        })
     }
 }

@@ -44,11 +44,11 @@ flowchart LR
 
 ## 3. HTML 与浏览器运行时
 
-组件单次 `render` 同步产出 HTML、CSS class、Alpine 指令、事件绑定和资源清单。浏览器加载 `runtime.js`、Alpine CSP 和页面声明的功能脚本。`window.$kxed` 提供本地状态读写与通信接口。
+`LiveComponent::render` 同步返回 `impl RenderSsr`。模板函数可返回 `impl View`，由父视图直接嵌入。`ctx.render(component)` 持有组件，`ctx.render_ref(&component)` 借用组件，两种写法都沿用页面的语言、权限和校验状态。运行时将返回值写入同一个 HTML 缓冲区并收集资源。浏览器加载 `runtime.js`、Alpine CSP 和页面声明的功能脚本。`window.$kxed` 提供本地状态读写与通信接口。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn browser(_ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn browser() -> impl View {
     view! {
         <div x-data="{}">
             <p>"主题："<span x-text="$theme.resolved"></span></p>
@@ -76,7 +76,6 @@ fn browser(_ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             </button>
         </div>
     }
-    .render_to(sink);
 }
 ```
 
@@ -262,7 +261,7 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let summary = match &self.file {
             Some(file) => format!(
                 "{} · {} 字节 · {}",
@@ -272,14 +271,13 @@ impl LiveComponent for Probe {
             ),
             None => "未选择文件".to_owned(),
         };
-        ctx.render(
+        let upload = ctx.render(
             FileUpload::make("probe_file")
                 .label("不超过 1 MB 的文件")
                 .max_size(1_000_000)
                 .unverified_tokens(),
-            sink,
         );
-        view! { <p>{summary}</p> }.render_to(sink);
+        (upload, view! { <p>{summary}</p> })
     }
 }
 ```
@@ -440,7 +438,7 @@ struct Messages {
     next: u64,
 }
 
-fn message_row(id: u64) -> impl RenderSsr {
+fn message_row(id: u64) -> impl View {
     let remove = Button::make("删除")
         .action("message_remove")
         .arguments([json!(id)])
@@ -449,7 +447,7 @@ fn message_row(id: u64) -> impl RenderSsr {
     view! {
         <li data-kxed-stream-key={id.to_string()}>
             {format!("消息 {id} ")}
-            {Lazy::new(move |sink: &mut RenderSink<'_>| remove.render_to(sink))}
+            {remove}
         </li>
     }
 }
@@ -481,9 +479,11 @@ impl LiveComponent for Messages {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Button::make("添加消息").action("message_add").primary(), sink);
-        view! { <ul data-kxed-stream="messages"></ul> }.render_to(sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(Button::make("添加消息").action("message_add").primary()),
+            view! { <ul data-kxed-stream="messages"></ul> },
+        )
     }
 }
 ```
@@ -618,13 +618,12 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         view! {
             <p>"计数："<span>{self.count}</span></p>
+            {ctx.render(Button::make("加一").action("counter_add").primary())}
+            {ctx.render(Button::make("重置").action("counter_reset").outlined())}
         }
-        .render_to(sink);
-        ctx.render(Button::make("加一").action("counter_add").primary(), sink);
-        ctx.render(Button::make("重置").action("counter_reset").outlined(), sink);
     }
 }
 ```
@@ -662,20 +661,14 @@ impl LiveComponent for Region {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.card().render_to(sink);
-        ctx.render(
-            Button::make("只更新这一区域")
-                .action("region_patch")
-                .primary(),
-            sink,
-        );
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         view! {
+            {self.card()}
+            {ctx.render(Button::make("只更新这一区域").action("region_patch").primary())}
             <a href="/docs/reference/livecell" data-livecell-navigate="">
                 "打开 Livecell 参考文档"
             </a>
         }
-        .render_to(sink);
     }
 }
 ```
@@ -749,7 +742,7 @@ impl LiveComponent for Slugger {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         ctx.render(
             Schema::new()
                 .component(TextInput::make("sync_title").label("标题").live())
@@ -759,8 +752,7 @@ impl LiveComponent for Slugger {
                         .helper_text("由服务端写入，可在这里修改")
                         .live(),
                 ),
-            sink,
-        );
+        )
     }
 }
 ```
@@ -1011,11 +1003,13 @@ impl LiveComponent for Ticker {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let label = if self.running { "暂停" } else { "开始" };
-        ctx.render(Progress::make(f64::from(self.percent)).label("服务端每秒推送一拍"), sink);
-        ctx.render(Button::make(label).action("ticker_toggle").primary(), sink);
-        ctx.render(Button::make("重置").action("ticker_reset").outlined(), sink);
+        (
+            ctx.render(Progress::make(f64::from(self.percent)).label("服务端每秒推送一拍")),
+            ctx.render(Button::make(label).action("ticker_toggle").primary()),
+            ctx.render(Button::make("重置").action("ticker_reset").outlined()),
+        )
     }
 }
 ```

@@ -7,9 +7,9 @@ use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::account::dropdown::DropdownIds;
 use crate::sdui::icons;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
-use crate::sdui::{push_style, RenderCtx, RenderSink, RenderSsr, SchemaNode};
+use crate::sdui::{push_style, RenderCtx, RenderSink, SchemaNode};
 use items::{render_category, render_entries, render_leading};
-use kxed_view::{view, AttrBag, Lazy};
+use kxed_view::{view, AttrBag, Lazy, View};
 
 pub(super) fn render(
     ctx: &RenderCtx<'_>,
@@ -76,7 +76,7 @@ pub(super) fn render(
                     x-on:keydown.arrow-down.prevent="openAt(false)"
                     x-on:keydown.arrow-up.prevent="openAt(true)"
                 >
-                    {Lazy::new(|s: &mut RenderSink<'_>| render_leading(current, s))}
+                    {render_leading(current)}
                     <span class="kxed-fly-app-switcher-label">{current.name()}</span>
                 </button>
                 <div
@@ -92,14 +92,14 @@ pub(super) fn render(
                     ..transition_attrs
                 >
                     @if resolved.searchable() {
-                        {Lazy::new(|s: &mut RenderSink<'_>| render_search(ctx, s))}
+                        {render_search(ctx)}
                     }
                     <div class="kxed-fly-app-switcher-body">
                         @if tree.has_categories {
                             {Lazy::new(|s: &mut RenderSink<'_>| {
-                                render_heading(heading_id, heading_text, s);
+                                s.render(render_heading(heading_id, heading_text));
                                 for section in &tree.categories {
-                                    render_category(ctx, section, is_flat_menu, s);
+                                    s.render(render_category(ctx, section, is_flat_menu));
                                 }
                             })}
                         } else {
@@ -109,7 +109,7 @@ pub(super) fn render(
                                 aria-labelledby=heading_id
                             >
                                 {Lazy::new(|s: &mut RenderSink<'_>| {
-                                    render_heading(heading_id, heading_text, s);
+                                    s.render(render_heading(heading_id, heading_text));
                                     if let Some(cat) = tree.categories.first() {
                                         render_entries(&cat.entries, is_flat_menu, s);
                                     }
@@ -127,7 +127,7 @@ pub(super) fn render(
                             {empty_text}
                         </p>
                     }
-                    {Lazy::new(|s: &mut RenderSink<'_>| render_launcher_footer(ctx, launcher_url, s))}
+                    {render_launcher_footer(ctx, launcher_url)}
                 </div>
             </div>
         });
@@ -136,23 +136,23 @@ pub(super) fn render(
     Some(fragment.into_node())
 }
 
-fn render_heading(heading_id: &str, heading_text: &str, sink: &mut RenderSink<'_>) {
-    sink.render(view! {
+fn render_heading<'a>(heading_id: &'a str, heading_text: &'a str) -> impl View + 'a {
+    view! {
         <p id=heading_id class="kxed-fly-app-switcher-heading" role="presentation">
             {heading_text}
         </p>
-    });
+    }
 }
 
-fn render_search(ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn render_search(ctx: &RenderCtx<'_>) -> impl View {
     let placeholder = i18n::text(ctx, "fly-apps-search-placeholder", &[]);
     let label = i18n::text(ctx, "fly-apps-search-label", &[]);
     let clear = i18n::text(ctx, "fly-apps-search-clear", &[]);
 
-    sink.render(view! {
+    view! {
         <div class="kxed-fly-app-switcher-search">
             <span class="kxed-fly-app-switcher-search-icon" aria-hidden="true">
-                {Lazy::new(|s: &mut RenderSink<'_>| icons::search().render_to(s))}
+                {icons::search()}
             </span>
             <input
                 type="search"
@@ -173,25 +173,22 @@ fn render_search(ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                 x-cloak=""
                 x-on:click="clearSearch()"
             >
-                {Lazy::new(|s: &mut RenderSink<'_>| icons::x().render_to(s))}
+                {icons::x()}
             </button>
         </div>
-    });
+    }
 }
 
-fn render_launcher_footer(
+fn render_launcher_footer<'a>(
     ctx: &RenderCtx<'_>,
-    launcher_url: Option<&str>,
-    sink: &mut RenderSink<'_>,
-) {
-    let Some(url) = launcher_url.map(str::trim) else {
-        return;
-    };
+    launcher_url: Option<&'a str>,
+) -> Option<impl View + 'a> {
+    let url = launcher_url?.trim();
     if url.is_empty() || !crate::sdui::url::is_safe_href(url) {
-        return;
+        return None;
     }
     let label = i18n::text(ctx, "fly-app-launcher-open", &[]);
-    sink.render(view! {
+    Some(view! {
         <div class="kxed-fly-app-switcher-footer">
             <a
                 href=url
@@ -199,11 +196,11 @@ fn render_launcher_footer(
                 data-livecell-external="true"
             >
                 <span class="kxed-fly-app-switcher-launcher-icon" aria-hidden="true">
-                    {Lazy::new(|s: &mut RenderSink<'_>| icons::app_launcher().render_to(s))}
+                    {icons::app_launcher()}
                 </span>
                 <span class="kxed-fly-app-switcher-launcher-label">{&label}</span>
                 <span class="kxed-fly-app-switcher-launcher-arrow" aria-hidden="true">"→"</span>
             </a>
         </div>
-    });
+    })
 }

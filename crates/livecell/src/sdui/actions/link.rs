@@ -4,7 +4,7 @@ use super::builders::action_chrome_builders;
 use super::chrome::ActionChrome;
 use crate::sdui::panel::RouteSkeleton;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size, Variant};
-use crate::sdui::{push_assets, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBagExt, RenderSink};
 
 pub struct Link {
     chrome: ActionChrome,
@@ -154,17 +154,10 @@ impl Link {
         }
         self.chrome.wrap_tooltip(
             ctx,
-            Lazy(|sink: &mut RenderSink<'_>| {
-                let content = Lazy::new(|sink: &mut RenderSink<'_>| {
-                    self.chrome.content(ctx, sink);
-                });
-                let attrs_ref = &attrs;
-                crate::view! {
-                    <a ..attrs_ref>{content}</a>
-                }
-                .render_to(sink);
-                push_assets(sink, &self.chrome.assets);
-            }),
+            (
+                crate::view! { <a ..attrs>{self.chrome.content(ctx)}</a> },
+                &self.chrome.assets,
+            ),
             sink,
         );
     }

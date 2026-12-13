@@ -8,8 +8,7 @@ use kxed::plugins::livecell::sdui::{
     Section, TextInput, Textarea, TreeNode, TreeSelect, TreeState, Validator,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::serde_json::{json, Value};
 
@@ -161,23 +160,12 @@ impl LiveComponent for Inputs {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let submit = Button::make("校验草稿")
+            .action("check")
+            .color(Color::Primary);
         ResourcePage::make("输入组件")
             .subheading("业务页里没有位置的输入控件，提交只校验不写库")
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| {
-                    render_form(
-                        &ctx,
-                        self.schema(),
-                        Button::make("校验草稿")
-                            .action("check")
-                            .color(Color::Primary),
-                        None,
-                        sink,
-                    );
-                }),
-                sink,
-            );
+            .render(ctx, render_form(ctx, self.schema(), submit, None))
     }
 }

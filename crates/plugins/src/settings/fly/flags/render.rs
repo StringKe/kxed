@@ -2,12 +2,12 @@
 
 use super::scopes::render_expanded_row;
 use super::{FeaturesPage, GLOBAL_DISABLE, GLOBAL_ENABLE, GLOBAL_RESET, SCOPE_TOGGLE};
-use crate::settings::{FeatureMeta, FeatureRollout, FeatureSummary};
+use crate::settings::{FeatureRollout, FeatureSummary};
 use kxed_core::audit::Actor;
 use kxed_livecell::fly::sdui::i18n::Builtin;
 use kxed_livecell::fly::sdui::{
-    push_style, Alert, Badge, Button, Color, EmptyState, Lazy, PageLanguage, RenderCtx, RenderSink,
-    ResourcePage, SchemaRender, Size, Style, Viewer,
+    Alert, Badge, Button, Color, EmptyState, PageLanguage, RenderCtx, RenderSsr, ResourcePage,
+    SchemaRender, Size, Style, View, Viewer,
 };
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -47,34 +47,27 @@ pub(super) fn viewer_actor(viewer: &Viewer) -> Actor {
         .unwrap_or_else(Actor::system)
 }
 
-pub(super) fn render_page(ctx: &RenderCtx<'_>, page: &FeaturesPage, sink: &mut RenderSink<'_>) {
-    let title = text(ctx, "features-title");
+pub(super) fn render_page<'a>(ctx: RenderCtx<'a>, page: &'a FeaturesPage) -> impl RenderSsr + 'a {
+    let title = text(&ctx, "features-title");
+    let error = page
+        .error
+        .as_ref()
+        .map(|error| ctx.render(Alert::error(error.clone())));
+    let empty = page.items.is_empty().then(|| {
+        ctx.render(
+            EmptyState::make()
+                .title(text(&ctx, "features-empty"))
+                .description(text(&ctx, "features-empty-description")),
+        )
+    });
+    let table = (!page.items.is_empty()).then(|| render_table(ctx, page));
     ResourcePage::make(title.clone())
         .title(title)
-        .subheading(text(ctx, "features-subheading"))
-        .render(
-            ctx,
-            Lazy(|body: &mut RenderSink<'_>| {
-                if let Some(error) = page.error.as_deref() {
-                    ctx.render(Alert::error(error.to_owned()), body);
-                }
-                if page.items.is_empty() {
-                    ctx.render(
-                        EmptyState::make()
-                            .title(text(ctx, "features-empty"))
-                            .description(text(ctx, "features-empty-description")),
-                        body,
-                    );
-                } else {
-                    render_table(ctx, page, body);
-                }
-            }),
-            sink,
-        );
-    push_style(sink, page_style());
+        .subheading(text(&ctx, "features-subheading"))
+        .render(ctx, (error, empty, table))
 }
 
-fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage, sink: &mut RenderSink<'_>) {
+fn render_table<'a>(ctx: RenderCtx<'a>, page: &'a FeaturesPage) -> impl View + 'a {
     let any_scoped = page
         .items
         .iter()
@@ -84,25 +77,10 @@ fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage, sink: &mut RenderSink<
     } else {
         "features-col-actions-global"
     };
-    let col_feature = text(ctx, "features-col-feature");
-    let col_status = text(ctx, "features-col-status");
-    let col_actions = text(ctx, actions_col_key);
-    let rows = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        for item in &page.items {
-            let scope_input = page.scope_input(&item.name);
-            let has_scope = scope_input.is_some();
-            let is_expanded = has_scope && page.expanded.as_deref() == Some(item.name.as_str());
-            let page_meta = page.shared.metas.get(&item.name);
-            render_feature_row(ctx, item, page_meta, has_scope, is_expanded, sink);
-            if is_expanded {
-                if let Some(input) = scope_input {
-                    let load_error = page.scope_load_errors.contains_key(&item.name);
-                    render_expanded_row(ctx, item, input, load_error, sink);
-                }
-            }
-        }
-    });
-    sink.render(kxed_view::view! {
+    let col_feature = text(&ctx, "features-col-feature");
+    let col_status = text(&ctx, "features-col-status");
+    let col_actions = text(&ctx, actions_col_key);
+    kxed_view::view! {
         <div class="kxed-table-wrap">
             <div class="kxed-table-scroll">
                 <table class="kxed-table kxed-features-table">
@@ -114,22 +92,24 @@ fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage, sink: &mut RenderSink<
                         </tr>
                     </thead>
                     <tbody class="kxed-table-body">
-                        {rows}
+                        @for item in &page.items key=item.name.as_str() {
+                            {render_feature_row(ctx, page, item)}
+                        }
                     </tbody>
                 </table>
             </div>
         </div>
-    });
+    }
 }
 
-fn render_feature_row(
-    ctx: &RenderCtx<'_>,
-    item: &FeatureSummary,
-    page_meta: Option<&FeatureMeta>,
-    has_scope: bool,
-    is_expanded: bool,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_feature_row<'a>(
+    ctx: RenderCtx<'a>,
+    page: &'a FeaturesPage,
+    item: &'a FeatureSummary,
+) -> impl RenderSsr + 'a {
+    let scope_input = page.scope_input(&item.name);
+    let expanded = scope_input.filter(|_| page.expanded.as_deref() == Some(item.name.as_str()));
+    let page_meta = page.shared.metas.get(&item.name);
     let label = page_meta
         .and_then(|meta| meta.label.as_deref())
         .or(item.label.as_deref());
@@ -137,32 +117,30 @@ fn render_feature_row(
         .and_then(|meta| meta.description.as_deref())
         .or(item.description.as_deref());
 
-    let identity = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        render_identity(item, label, description, sink);
-    });
-    let status = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        render_status(ctx, item, sink);
-    });
-    let actions = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        render_actions(ctx, item, has_scope, is_expanded, sink);
-    });
-    sink.render(kxed_view::view! {
+    let identity = render_identity(item, label, description);
+    let status = render_status(ctx, item);
+    let actions = render_actions(ctx, item, scope_input.is_some(), expanded.is_some());
+    let row = kxed_view::view! {
         <tr class="kxed-table-row" data-feature={item.name.as_str()}>
             <td class="kxed-table-cell" data-wrap="true">{identity}</td>
             <td class="kxed-table-cell">{status}</td>
             <td class="kxed-table-cell">{actions}</td>
         </tr>
+    };
+    let panel = expanded.map(|input| {
+        let load_error = page.scope_load_errors.contains_key(&item.name);
+        render_expanded_row(ctx, item, input, load_error)
     });
+    (row, panel)
 }
 
-fn render_identity(
-    item: &FeatureSummary,
-    label: Option<&str>,
-    description: Option<&str>,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_identity<'a>(
+    item: &'a FeatureSummary,
+    label: Option<&'a str>,
+    description: Option<&'a str>,
+) -> impl View + 'a {
     let display_label = label.filter(|display| *display != item.name);
-    sink.render(kxed_view::view! {
+    kxed_view::view! {
         <div class="kxed-features-identity">
             <div class="kxed-features-heading">
                 @match display_label {
@@ -182,23 +160,19 @@ fn render_identity(
                 None => {},
             }
         </div>
-    });
+    }
 }
 
-fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary, sink: &mut RenderSink<'_>) {
-    let rollout_text = rollout_label(ctx, item.rollout);
-    let note = match item.global {
-        Some(_) => rollout_text.clone(),
-        None => text(ctx, "features-global-default"),
-    };
-    let badge_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| match item.global {
-        Some(true) => ctx.render(
-            Badge::make(text(ctx, "features-global-enabled")).color(Color::Success),
-            sink,
+fn render_status<'a>(ctx: RenderCtx<'a>, item: &FeatureSummary) -> impl View + 'a {
+    let rollout = rollout_label(&ctx, item.rollout);
+    let (badge, note) = match item.global {
+        Some(true) => (
+            Badge::make(text(&ctx, "features-global-enabled")).color(Color::Success),
+            rollout,
         ),
-        Some(false) => ctx.render(
-            Badge::make(text(ctx, "features-global-disabled")).color(Color::Danger),
-            sink,
+        Some(false) => (
+            Badge::make(text(&ctx, "features-global-disabled")).color(Color::Danger),
+            rollout,
         ),
         None => {
             let color = if item.rollout.is_all() {
@@ -208,99 +182,95 @@ fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary, sink: &mut RenderSi
             } else {
                 Color::Warning
             };
-            ctx.render(Badge::make(rollout_text.clone()).color(color), sink);
+            (
+                Badge::make(rollout).color(color),
+                text(&ctx, "features-global-default"),
+            )
         }
-    });
-    sink.render(kxed_view::view! {
+    };
+    let badge = ctx.render(badge);
+    kxed_view::view! {
         <div class="kxed-features-status">
-            {badge_view}
+            {badge}
             <span class="kxed-features-rollout-note">{note.as_str()}</span>
         </div>
-    });
+    }
 }
 
-fn render_actions(
-    ctx: &RenderCtx<'_>,
+fn render_actions<'a>(
+    ctx: RenderCtx<'a>,
     item: &FeatureSummary,
     has_scope: bool,
     is_expanded: bool,
-    sink: &mut RenderSink<'_>,
-) {
+) -> impl View + 'a {
     let effective_all_on =
         item.global == Some(true) || (item.global.is_none() && item.rollout.is_all());
     let effective_all_off =
         item.global == Some(false) || (item.global.is_none() && item.rollout.is_none());
 
-    let primary_actions = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-        let enable_btn = if effective_all_on {
-            Button::make(text(ctx, "features-enable-global"))
-                .ghost()
-                .size(Size::Sm)
-                .disabled()
+    let global_action = |label: &str, target: &str, color, disabled| {
+        let button = Button::make(text(&ctx, label)).size(Size::Sm);
+        let button = if disabled {
+            button.ghost().disabled()
         } else {
-            Button::make(text(ctx, "features-enable-global"))
+            button
                 .outlined()
-                .color(Color::Success)
-                .size(Size::Sm)
-                .action(GLOBAL_ENABLE.to_owned())
+                .color(color)
+                .action(target.to_owned())
                 .arguments(vec![json!(item.name)])
         };
-        let disable_btn = if effective_all_off {
-            Button::make(text(ctx, "features-disable-global"))
+        ctx.render(button)
+    };
+    let enable = global_action(
+        "features-enable-global",
+        GLOBAL_ENABLE,
+        Color::Success,
+        effective_all_on,
+    );
+    let disable = global_action(
+        "features-disable-global",
+        GLOBAL_DISABLE,
+        Color::Danger,
+        effective_all_off,
+    );
+    let reset = item.global.map(|_| {
+        ctx.render(
+            Button::make(text(&ctx, "features-reset-global"))
                 .ghost()
                 .size(Size::Sm)
-                .disabled()
-        } else {
-            Button::make(text(ctx, "features-disable-global"))
-                .outlined()
-                .color(Color::Danger)
-                .size(Size::Sm)
-                .action(GLOBAL_DISABLE.to_owned())
-                .arguments(vec![json!(item.name)])
-        };
-        ctx.render(enable_btn, sink);
-        ctx.render(disable_btn, sink);
-
-        if item.global.is_some() {
-            ctx.render(
-                Button::make(text(ctx, "features-reset-global"))
-                    .ghost()
-                    .size(Size::Sm)
-                    .action(GLOBAL_RESET.to_owned())
-                    .arguments(vec![json!(item.name)]),
-                sink,
-            );
-        }
+                .action(GLOBAL_RESET.to_owned())
+                .arguments(vec![json!(item.name)]),
+        )
     });
-
-    sink.render(kxed_view::view! {
+    let primary_actions = (enable, disable, reset);
+    let toggle = has_scope.then(|| {
+        let scope_count = item.scopes.len();
+        let scope_label = messages().text_with(
+            &ctx,
+            "features-scope-manage",
+            &[("count", (scope_count as i64).into())],
+        );
+        let button = Button::make(scope_label)
+            .size(Size::Sm)
+            .class("kxed-features-scope-toggle")
+            .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
+            .action(SCOPE_TOGGLE.to_owned())
+            .arguments(vec![json!(item.name)]);
+        ctx.render(if scope_count > 0 {
+            button.light().color(Color::Info)
+        } else {
+            button.ghost()
+        })
+    });
+    kxed_view::view! {
         <div class="kxed-table-row-actions kxed-features-actions">
             {primary_actions}
             @if has_scope {
                 <span class="kxed-features-actions-divider"></span>
-                {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                    let scope_count = item.scopes.len();
-                    let scope_label = messages().text_with(
-                        ctx,
-                        "features-scope-manage",
-                        &[("count", (scope_count as i64).into())],
-                    );
-                    let mut toggle_btn = Button::make(scope_label)
-                        .size(Size::Sm)
-                        .class("kxed-features-scope-toggle")
-                        .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
-                        .action(SCOPE_TOGGLE.to_owned())
-                        .arguments(vec![json!(item.name)]);
-                    toggle_btn = if scope_count > 0 {
-                        toggle_btn.light().color(Color::Info)
-                    } else {
-                        toggle_btn.ghost()
-                    };
-                    ctx.render(toggle_btn, sink);
-                })}
+                {toggle}
             }
         </div>
-    });
+    }
 }
 
 fn rollout_label(ctx: &RenderCtx<'_>, rollout: FeatureRollout) -> String {

@@ -15,6 +15,8 @@
 
 ### 变更
 
+- **Livecell 页面直接返回视图**。`LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。`ctx.render`、`ctx.render_ref`、`ResourcePage::render`、`render_form` 和 `render_json` 返回可渲染值。`ActionChrome::content(ctx)` 也可以直接嵌入父模板。原有接收 `sink` 的页面写法和组件的 `render(sink)` 已移除。动态扩展点继续共享输出缓冲区和资源清单。`RenderSink::capture` 可在保留资源和事件路径时临时收集子树 HTML。
+
 - **Fly 列表标签改为异步生成（`kxed-livecell`：`fly`）**。`ResourceContract::filter_tabs` 返回 `impl Future<Output = Result<FilterTabs, ResourceError>>`，可以按 viewer 查库生成标签（如只列员工可见的站点）。列表页在授权通过后才取标签；首屏取不到时整页显示错误，写入后重新取数时取不到则沿用旧标签并弹通知。地址里的标签键不在新标签组里时，取数和高亮都回落到默认标签。已覆写 `filter_tabs` 的资源改成 `async fn` 并用 `Ok(..)` 包住返回值。
 
 - **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
@@ -25,6 +27,10 @@
 ### 修复
 
 - **集群测试冻结节点（`kxed`：`testing`）**。在 Linux 上，`TestCluster::stop` 和 xtask 可靠性场景冻结节点前改用 `F_GETLK` 检查节点是否持有共享 SQLite 的写锁，不再读 `/proc/locks`。并行测试频繁加锁、放锁时，`/proc/locks` 会漏掉条目，偶尔会冻住正持写锁的节点，让其余节点的写入一直卡住。
+
+- **Livecell 表单保留单选值**。带独立键的单选项在其他字段更新时保留当前选择。
+
+- **示例后台翻页**。`full-admin` 的客户、商品和盘点列表在处理筛选后保留请求的页码，第二页能显示下一批记录。
 
 - **上传被拒的原因**。上传处理器用 `LiveError::invalid` 拒绝文件（422）时，上传控件显示处理器给出的文案，不再只显示「上传失败」。其余失败仍显示通用文案。
 

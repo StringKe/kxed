@@ -5,7 +5,8 @@ use super::{
     HeatmapBackdrop, HeatmapOverlay, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint,
     ReachSegment, HEATMAP_OVERLAY_ISLAND_KIND,
 };
-use crate::sdui::{render_with_assets, ViewAsset};
+use crate::sdui::ViewAsset;
+use crate::RenderSsrExt;
 use serde_json::Value;
 
 fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {
@@ -41,7 +42,7 @@ fn click_overlay_attaches_only_canvas_driver_assets_without_echarts() {
             HeatmapPoint::new(f64::NAN, 10.0, 5.0),
             HeatmapPoint::new(100.0, 200.0, 0.0),
         ]);
-    let (markup, assets) = render_with_assets(|sink| overlay.render(sink));
+    let (markup, assets) = overlay.render_with_assets();
     assert!(has_asset(&assets, "heatmap-overlay.js"));
     assert!(has_asset(&assets, "heatmap-overlay.css"));
     assert!(!has_asset(&assets, "vendor/echarts.min.js"));

@@ -4,6 +4,7 @@
 
 ## 核心看点
 
+- [反馈页](src/page.rs)直接返回 `view!`，用 `{ctx.render(self.form())}` 插入表单。[星级字段](src/rating.rs)让每颗星返回 `impl View`，再把整组控件传给 `prepared.wrap`。各颗星与字段外框共用页面的输出缓冲区。
 - 组合 `SchemaComponent` trait、`Field` 通用包装层与 `field_builders!` 宏三步完成控件封装，规范见 [SDUI 扩展指南](../../crates/livecell/docs/LIVECELL-COMPONENT.md) 与 [三步骨架](../../crates/livecell/docs/LIVECELL-COMPONENT.md#31-三步骨架)。
 - 通过 `ElementKind::input_control` 继承内置 `kxed-input` 视觉基类，并用 `style!(file: "assets/rating.css")` 按需挂载组件私有样式，见 [ElementKind 主题槽位](../../crates/livecell/docs/LIVECELL-COMPONENT.md#8-elementkind-主题槽位)。
 - 复用 `prepared.choice_control_attributes(ChoiceControlKind::Radio)` 自动接入 `.live()` 实时回传通道、禁用/只读锁定与 `aria-*` 关联，并用 `field_builders!(Rating)` 生成全套链式 builder，见 [控件属性与 wrap](../../crates/livecell/docs/LIVECELL-COMPONENT.md#34-控件属性与-wrap) 与 [builder 宏清单](../../crates/livecell/docs/LIVECELL-COMPONENT.md#37-builder-宏清单)。

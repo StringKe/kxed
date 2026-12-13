@@ -99,12 +99,14 @@ impl InfolistEntry for MoneyEntry {
 
     fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let resolved = prepared.resolved();
-        if !self.display.render_value(
-            prepared.ctx(),
-            resolved.as_deref(),
-            |text| self.decorate(prepared.ctx(), text),
-            sink,
-        ) {
+        if let Some(amount) = self
+            .display
+            .value_view(prepared.ctx(), resolved.as_deref(), |text| {
+                self.decorate(prepared.ctx(), text)
+            })
+        {
+            sink.render(amount);
+        } else {
             prepared.text_or_placeholder(&prepared.state(), sink);
         }
     }

@@ -1,121 +1,80 @@
 use crate::livecell::fly::http::words::Words;
 use kxed_livecell::fly::account::AbilityOption;
-use kxed_livecell::RenderSink;
+use kxed_livecell::View;
 use std::collections::BTreeSet;
 
-pub(super) fn render_abilities_block(
+pub(super) fn render_abilities_block<'a>(
     words: &Words,
-    catalog: &[AbilityOption],
+    catalog: &'a [AbilityOption],
     impersonating: bool,
-    selected: &BTreeSet<String>,
-    sink: &mut RenderSink<'_>,
-) {
-    let t = |key: &str| words.t(key);
-    if catalog.is_empty() {
-        let hint = t("fly-api-tokens-abilities-full-hint");
-        sink.render(kxed_view::view! {
-            <p class="kxed-account-note">{hint.as_str()}</p>
-        });
-        return;
-    }
-    let select_all_label = t("fly-api-tokens-select-all");
-    let select_all_str = select_all_label.as_str();
-    let deselect_all_label = t("fly-api-tokens-deselect-all");
-    let deselect_all_str = deselect_all_label.as_str();
-    let other_group_label = t("fly-api-tokens-other-group");
-    let legend_text = t("fly-api-tokens-abilities");
-    let optional_hint = t("fly-api-tokens-abilities-optional-hint");
-    let has_groups = catalog.iter().any(|a| a.group.is_some());
-
-    if has_groups {
-        type AbilityGroup<'a> = (Option<&'a str>, Vec<(usize, &'a AbilityOption)>);
-        let mut groups: Vec<AbilityGroup<'_>> = Vec::new();
+    selected: &'a BTreeSet<String>,
+) -> impl View + 'a {
+    let select_all = words.t("fly-api-tokens-select-all");
+    let deselect_all = words.t("fly-api-tokens-deselect-all");
+    let other_group = words.t("fly-api-tokens-other-group");
+    let legend = words.t("fly-api-tokens-abilities");
+    let hint = words.t("fly-api-tokens-abilities-optional-hint");
+    type AbilityGroup<'a> = (Option<&'a str>, Vec<(usize, &'a AbilityOption)>);
+    let mut groups: Vec<AbilityGroup<'_>> = Vec::new();
+    if catalog.iter().any(|ability| ability.group.is_some()) {
         for (index, ability) in catalog.iter().enumerate() {
             let key = ability.group.as_deref();
-            if let Some((_, items)) = groups.iter_mut().find(|(k, _)| *k == key) {
+            if let Some((_, items)) = groups.iter_mut().find(|(name, _)| *name == key) {
                 items.push((index, ability));
             } else {
                 groups.push((key, vec![(index, ability)]));
             }
         }
-        let other_group_str = other_group_label.as_str();
-        let groups_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-            for (group_name, items) in &groups {
-                let title = group_name.unwrap_or(other_group_str);
-                let all_selected =
-                    !items.is_empty() && items.iter().all(|(_, a)| selected.contains(&a.code));
-                let toggle = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                    render_toggle(
-                        all_selected,
-                        select_all_str,
-                        deselect_all_str,
-                        impersonating,
-                        sink,
-                    );
-                });
-                let grid_items = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-                    for (index, ability) in items {
-                        render_ability(*index, ability, selected, impersonating, sink);
-                    }
-                });
-                sink.render(kxed_view::view! {
-                    <div class="kxed-fly-pat-ability-group">
-                        <div class="kxed-fly-pat-ability-group-header">
-                            <span class="kxed-fly-pat-ability-group-title">{title}</span>
-                            {toggle}
-                        </div>
-                        <div class="kxed-fly-pat-ability-grid">{grid_items}</div>
-                    </div>
-                });
-            }
-        });
-        sink.render(kxed_view::view! {
-            <fieldset class="kxed-fly-pat-abilities">
-                <legend>{legend_text.as_str()}</legend>
-                <p class="kxed-account-note">{optional_hint.as_str()}</p>
-                <div class="kxed-fly-pat-ability-groups">{groups_view}</div>
-            </fieldset>
-        });
-    } else {
-        let all_selected =
-            !catalog.is_empty() && catalog.iter().all(|a| selected.contains(&a.code));
-        let toggle = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-            render_toggle(
-                all_selected,
-                select_all_str,
-                deselect_all_str,
-                impersonating,
-                sink,
-            );
-        });
-        let grid_items = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
-            for (index, ability) in catalog.iter().enumerate() {
-                render_ability(index, ability, selected, impersonating, sink);
-            }
-        });
-        sink.render(kxed_view::view! {
-            <fieldset class="kxed-fly-pat-abilities">
-                <legend>{legend_text.as_str()}</legend>
+    }
+
+    kxed_view::view! {
+        <fieldset class="kxed-fly-pat-abilities">
+            <legend>{legend.as_str()}</legend>
+            @if groups.is_empty() {
                 <div class="kxed-fly-pat-abilities-head">
-                    <p class="kxed-account-note">{optional_hint.as_str()}</p>
-                    {toggle}
+                    <p class="kxed-account-note">{hint.as_str()}</p>
+                    @let all_selected = catalog.iter().all(|a| selected.contains(&a.code));
+                    {render_toggle(all_selected, &select_all, &deselect_all, impersonating)}
                 </div>
-                <div class="kxed-fly-pat-ability-grid">{grid_items}</div>
-            </fieldset>
-        });
+                <div class="kxed-fly-pat-ability-grid">
+                    @for (index, ability) in catalog.iter().enumerate() key=index {
+                        {render_ability(index, ability, selected, impersonating)}
+                    }
+                </div>
+            } else {
+                <p class="kxed-account-note">{hint.as_str()}</p>
+                <div class="kxed-fly-pat-ability-groups">
+                    @for (group_name, items) in &groups {
+                        <div class="kxed-fly-pat-ability-group">
+                            <div class="kxed-fly-pat-ability-group-header">
+                                <span class="kxed-fly-pat-ability-group-title">
+                                    {group_name.unwrap_or(other_group.as_str())}
+                                </span>
+                                @let all_selected = items.iter().all(|(_, a)| selected.contains(&a.code));
+                                {render_toggle(all_selected, &select_all, &deselect_all, impersonating)}
+                            </div>
+                            <div class="kxed-fly-pat-ability-grid">
+                                @for (index, ability) in items key=*index {
+                                    {render_ability(*index, ability, selected, impersonating)}
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </fieldset>
     }
 }
 
-fn render_ability(
+fn render_ability<'a>(
     index: usize,
-    ability: &AbilityOption,
+    ability: &'a AbilityOption,
     selected: &BTreeSet<String>,
     impersonating: bool,
-    sink: &mut RenderSink<'_>,
-) {
+) -> impl View + 'a {
     let id = format!("kxed-fly-pat-ability-{index}");
     let is_checked = selected.contains(&ability.code);
-    sink.render(kxed_view::view! {
+    kxed_view::view! {
         <label class="kxed-fly-pat-ability" for={id.as_str()}>
             <input
                 class="kxed-checkbox"
@@ -136,22 +95,21 @@ fn render_ability(
                 }
             </div>
         </label>
-    });
+    }
 }
 
-fn render_toggle(
+fn render_toggle<'a>(
     all_selected: bool,
-    select_all_label: &str,
-    deselect_all_label: &str,
+    select_all_label: &'a str,
+    deselect_all_label: &'a str,
     impersonating: bool,
-    sink: &mut RenderSink<'_>,
-) {
+) -> impl View + 'a {
     let label = if all_selected {
         deselect_all_label
     } else {
         select_all_label
     };
-    sink.render(kxed_view::view! {
+    kxed_view::view! {
         <button
             type="button"
             class="kxed-button kxed-button-ghost kxed-button-xs kxed-fly-pat-group-toggle"
@@ -163,5 +121,5 @@ fn render_toggle(
         >
             {label}
         </button>
-    });
+    }
 }

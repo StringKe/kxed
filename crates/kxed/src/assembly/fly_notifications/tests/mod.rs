@@ -5,7 +5,7 @@ use kxed_core::plugin::AppState;
 use kxed_core::Uid;
 use kxed_livecell::fly::ResourceErrorKind;
 use kxed_livecell::{
-    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSink, Text, Viewer,
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Text, Viewer,
 };
 use kxed_plugins::notify::DatabaseNotification;
 use serde_json::json;
@@ -78,8 +78,8 @@ impl LiveComponent for Bell {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text("bell");
+    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        "bell"
     }
 }
 

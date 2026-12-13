@@ -2,9 +2,9 @@ use super::super::page::{ApiTokensPage, ACTION_ISSUE};
 use super::super::{expiry_choices, AbilityOption, MAX_API_TOKEN_NAME_CHARS};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::{MessageArg, RenderCtx, RenderSink};
-use kxed_view::{view, Lazy};
+use kxed_view::{view, Lazy, View};
 
-pub(super) fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+pub(super) fn issue_card<'a>(page: &'a ApiTokensPage, ctx: &'a RenderCtx<'a>) -> impl View + 'a {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
     let max_days = page.service.max_expiry_days();
     let choices = expiry_choices(max_days);
@@ -15,7 +15,7 @@ pub(super) fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut R
     let max_len = MAX_API_TOKEN_NAME_CHARS.to_string();
     let submit_label = t("fly-api-tokens-create");
 
-    sink.render(view! {
+    view! {
         <section class="kxed-fly-pat-card">
             <h2>{&heading}</h2>
             <form class="kxed-fly-pat-form" data-livecell-submit=ACTION_ISSUE>
@@ -69,7 +69,7 @@ pub(super) fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut R
                 </button>
             </form>
         </section>
-    });
+    }
 }
 
 fn render_abilities_block(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {

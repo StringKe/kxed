@@ -116,14 +116,11 @@ pub(super) fn render(ctx: &RenderCtx<'_>, state: &GlobalSearchState) -> SchemaNo
         wrap_shell_slot(
             ctx,
             ShellHook::GlobalSearchBefore,
-            |s| {
-                ctx.render(
-                    GlobalSearch::make(state)
-                        .label(crate::fly::i18n::msg("fly-search-label"))
-                        .placeholder(placeholder),
-                    s,
-                );
-            },
+            ctx.render(
+                GlobalSearch::make(state)
+                    .label(crate::fly::i18n::msg("fly-search-label"))
+                    .placeholder(placeholder),
+            ),
             ShellHook::GlobalSearchAfter,
             sink,
         );

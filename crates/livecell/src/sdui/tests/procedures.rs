@@ -1,9 +1,9 @@
 use crate::sdui::{
     list_input, record_failure, record_page, ComponentEvent, ComponentFuture, Effect, EventCtx,
     FormState, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, ProcedureInfo,
-    ProcedureKind, ProcedureRecordsExt, ProcedureRunner, RenderCtx, RenderSink, Schema,
-    SchemaRender, Select, SortDirection, Table, TableDensity, TableQuery, TableSort, TableState,
-    TextColumn, TextInput, Viewer,
+    ProcedureKind, ProcedureRecordsExt, ProcedureRunner, RenderCtx, Schema, SchemaRender, Select,
+    SortDirection, Table, TableDensity, TableQuery, TableSort, TableState, TextColumn, TextInput,
+    Viewer,
 };
 use serde_json::{json, Value};
 use std::any::Any;
@@ -141,11 +141,13 @@ impl LiveComponent for Editor {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(self.schema(), sink);
-        if let Some(table) = &self.table {
-            ctx.render(Table::make(table).column(TextColumn::make("title")), sink);
-        }
+    fn render(&self, ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        (
+            ctx.render(self.schema()),
+            self.table
+                .as_ref()
+                .map(|table| ctx.render(Table::make(table).column(TextColumn::make("title")))),
+        )
     }
 }
 

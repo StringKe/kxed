@@ -255,7 +255,7 @@ impl<'a> RenderCtx<'a> {
         self.validation_errors
     }
 
-    pub fn validation_error(&self, field: &str) -> Option<&str> {
+    pub fn validation_error(&self, field: &str) -> Option<&'a str> {
         self.validation_errors
             .get(field)?
             .first()

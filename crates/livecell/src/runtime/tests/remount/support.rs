@@ -22,10 +22,10 @@ impl LiveComponent for FormPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static(
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        crate::PreEscaped(
             "<input name=\"name\" aria-label=\"Name\"><input name=\"note\" aria-label=\"Note\">",
-        );
+        )
     }
 }
 
@@ -41,11 +41,9 @@ impl LiveComponent for SecretPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: crate::RenderCtx<'_>, sink: &mut crate::RenderSink<'_>) {
+    fn render(&self, _ctx: crate::RenderCtx<'_>) -> impl crate::RenderSsr {
         crate::store::sensitive::mark("password");
-        sink.buf.push_static(
-            "<input name=\"name\" aria-label=\"Name\"><input name=\"password\" aria-label=\"Password\">",
-        );
+        crate::PreEscaped("<input name=\"name\" aria-label=\"Name\"><input name=\"password\" aria-label=\"Password\">")
     }
 }
 

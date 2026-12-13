@@ -16,7 +16,7 @@ use kxed_core::{
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::i18n::Builtin;
 use kxed_livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr, Viewer,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -383,7 +383,7 @@ impl LiveComponent for Workbench {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("Account-protected workbench");
+    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        "Account-protected workbench"
     }
 }

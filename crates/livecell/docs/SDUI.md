@@ -14,7 +14,7 @@ SDUI 组件分为 `schema`、`fields`、`layouts` 和 `actions` 四类。`Schema
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn inputs(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn inputs(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Schema::new()
             .component(
@@ -28,35 +28,36 @@ fn inputs(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             .component(Slider::make("inputs_volume").label("音量").value("40"))
             .component(Checkbox::make("inputs_terms").label("接受条款"))
             .component(Toggle::make("inputs_alerts").label("邮件提醒")),
-        sink,
-    );
+    )
 }
 ```
 
 | 接口 | 作用 |
 | --- | --- |
 | `Schema::new().component(...)` | 收集顶层组件；`Section`、`Fieldset` 与 `Grid` 通过 `.schema(...)` 嵌套组合 |
-| `SchemaRender` | 为 `RenderCtx` 扩展 `ctx.render(component, sink)` 方法，引入 `use kxed_livecell::sdui::SchemaRender` 后可用 |
+| `SchemaRender` | `ctx.render(component)` 接收组件，`ctx.render_ref(&component)` 借用组件。两者都返回 `impl RenderSsr`，由当前 `RenderCtx` 提供字段状态、身份和校验结果 |
 | `LiveComponent::schema_state()` | 提供当前组件的结构化状态（默认 `Value::Null`），供 `ClosureCtx::get(path)` 按键名、点分路径或数组下标读取 |
 | `ClosureCtx` | 渲染期上下文，提供当前字段的 `name()`、`state()`、`validation_error(field)`、`viewer()` 与 `operation()` |
 | `RenderOperation` | 区分 `Mount`、`Event` 与脱离 runtime 直接渲染的 `Direct` 阶段 |
 
-利用 `ClosureCtx` 与 `RenderOperation`，字段的显隐、必填、标签、格式化和动作参数均可在服务端基于跨字段状态与身份求值，无需把业务状态放进 Alpine。脱离 `RenderCtx` 时也可直接将 SDUI 组件嵌入 `view!` 树写入 `RenderSink`：
+`ClosureCtx` 和 `RenderOperation` 让服务端根据当前用户、其他字段的值和渲染阶段决定字段是否显示、是否必填，以及标签、格式和动作参数。
+
+`LiveComponent::render` 可以直接返回 `ctx.render(field)`。并列内容可用元组组合，例如 `(ctx.render(field), ctx.render(button))`。需要 HTML 外壳时，在 `view!` 内嵌入子视图。用 `{ctx.render_ref(&field)}` 借用已构建的字段，可以重复渲染同一份视图。
+
+不依赖页面状态时，普通函数可以返回 `impl View`，模板内直接放入 SDUI 组件。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use kxed::view::view;
-use kxed_livecell::sdui::{Lazy, RenderSink, RenderSsr as _, TextInput};
+use kxed_livecell::sdui::{view, TextInput, View};
 
-fn page(sink: &mut RenderSink<'_>) {
+fn page() -> impl View {
     view! {
         <section x-data="{open:true}">
             <h1>"Page A"</h1>
-            {Lazy::new(|sink: &mut RenderSink<'_>| TextInput::make("name").required().live().render_to(sink))}
+            {TextInput::make("name").required().live()}
             <button type="button" data-livecell-click="save">"Save"</button>
         </section>
     }
-    .render_to(sink);
 }
 ```
 
@@ -117,14 +118,13 @@ impl LiveComponent for Removal {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         ctx.render(
             Action::make("remove_user")
                 .label("移除用户")
                 .color(Color::Danger)
                 .modal(Modal::make("移除用户").description("此操作无法撤销。")),
-            sink,
-        );
+        )
     }
 }
 ```
@@ -158,7 +158,7 @@ Modal 与结构化动作的运行规则：
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn buttons(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn buttons(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         FusedGroup::make().schema(
             Schema::new()
@@ -167,8 +167,7 @@ fn buttons(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                 .component(Button::make("归档").ghost())
                 .component(Button::make("删除").color(Color::Danger).outlined()),
         ),
-        sink,
-    );
+    )
 }
 ```
 
@@ -197,13 +196,13 @@ impl LiveComponent for Notify {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Action::make("notify_save").label("保存草稿").primary(), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Action::make("notify_save").label("保存草稿").primary())
     }
 }
 ```
 
-底层 HTML 标记统一通过 `kxed-view` 的 `view!` 过程宏与 `RenderSink` 流式输出；字段外壳、语义 class 与 Livecell 数据绑定由 `TextInput`、`Select`、`Button` 等 SDUI 组件提供。
+框架把组件返回的视图按顺序写入同一个 `RenderSink`，同时收集样式和脚本。`TextInput`、`Select`、`Button` 等组件负责生成字段外壳、语义 class 和 Livecell 数据绑定。自定义字段实现 `SchemaComponent::render_schema` 时直接接收 `sink`，可用 `sink.render(view! { ... })` 输出模板，或交给 `PreparedField::wrap` 统一输出外壳和控件。在模板中嵌入其他字段时，用 `{child.view_in(context)}` 沿用父字段的 `ClosureCtx`。
 
 **编写自定义字段**无需向全局注册表登记，按以下步骤组合 `ElementKind` 与 `Field` 即可接入 `Schema`、`Section`、`Grid`、`Tabs`、`Repeater`、`Validator::from_schema` 与 `Dehydrator::from_schema`：
 
@@ -214,14 +213,26 @@ impl LiveComponent for Notify {
 5. 钩子与布局：同宏还含 `format_state_using`/`after_state_hydrated`/`dehydrate_state_using`/`saved`/`trim`/`strip_characters`/`transform`（见[校验与提交面](#校验与提交面)）及 `autofocus`/`hidden`/`tooltip`/`column_span[_sm|_md|_lg]`/`copyable`。
 6. 细分宏：`field_class_builders!`、`field_input_attribute_builders!`、`field_live_builders!`、`field_visibility_builders!`、`field_alpine_builders!`、`field_asset_builders!` 与 `component_asset_builders!(assets)`。
 
-<!-- 不编译：`Rating` 的字段与 `stars` 函数定义在 examples/livecell-custom-field，名字也与内置 `Rating` 字段相同 -->
+<!-- 不编译：Rating 结构体与 star_option 函数见 examples/livecell-custom-field/src/rating.rs -->
 ```rust,ignore
+const RATING_GROUP: ElementKind = ElementKind::new("demo-rating");
 const RATING_STAR: ElementKind = ElementKind::input_control("demo-rating-star");
 
 impl SchemaComponent for Rating {
     fn render_schema(&self, context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, selected) = self.field.bind(&self.value, context);
-        prepared.wrap(stars(&prepared, &selected), FieldChrome::Group, None, sink);
+        let stars = self.stars;
+        let group_class = RATING_GROUP.default_classes();
+        let attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+        let name = prepared.name.as_str();
+        let group = view! {
+            <div class={group_class} role="radiogroup">
+                @for star in 1..=stars key=star {
+                    {star_option(name, &attrs, star, &selected)}
+                }
+            </div>
+        };
+        prepared.wrap(group, FieldChrome::Group, None, sink);
     }
 }
 
@@ -282,15 +293,16 @@ impl LiveComponent for LiveField {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(
-            TextInput::make("live_query")
-                .label("搜索")
-                .placeholder("在这里输入")
-                .live(),
-            sink,
-        );
-        view! { <p>{format!("服务端收到：{}", self.typed)}</p> }.render_to(sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(
+                TextInput::make("live_query")
+                    .label("搜索")
+                    .placeholder("在这里输入")
+                    .live(),
+            ),
+            view! { <p>{format!("服务端收到：{}", self.typed)}</p> },
+        )
     }
 }
 ```
@@ -399,8 +411,8 @@ impl LiveComponent for Members {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Self::view(&self.table), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Self::view(&self.table))
     }
 }
 ```
@@ -669,8 +681,8 @@ impl LiveComponent for Members {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Self::view(&self.table), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Self::view(&self.table))
     }
 }
 ```
@@ -697,7 +709,7 @@ impl LiveComponent for Members {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn infolist(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn infolist(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     let record = json!({
         "id": "ORD-4821",
         "customer": {"name": "Ada Lovelace", "email": "ada@example.com"},
@@ -713,8 +725,7 @@ fn infolist(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             .entry(TextEntry::make("note").label("备注").placeholder("无备注"))
             .entry(ListEntry::make("tags").label("标签").limit(3))
             .entry(NumberEntry::make("total").label("合计").currency("¥")),
-        sink,
-    );
+    )
 }
 ```
 
@@ -722,7 +733,7 @@ fn infolist(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn dashboard(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn dashboard(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     let days = ["周一", "周二", "周三", "周四", "周五"].map(String::from);
     let revenue = vec![820.0, 940.0, 610.0, 1180.0, 1330.0];
     ctx.render(
@@ -750,8 +761,7 @@ fn dashboard(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                     .labels(days)
                     .series(ChartSeries::new("收入", revenue).color(Color::Primary)),
             ),
-        sink,
-    );
+    )
 }
 ```
 
@@ -841,7 +851,7 @@ fn summary(trend: &[f64]) -> Widgets {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn gauge(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn gauge(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         GaugeChart::make(68.0)
             .range(0.0, 100.0)
@@ -849,8 +859,7 @@ fn gauge(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             .threshold(0.0, Color::Success)
             .threshold(60.0, Color::Warning)
             .threshold(85.0, Color::Danger),
-        sink,
-    );
+    )
 }
 ```
 
@@ -858,20 +867,20 @@ fn gauge(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn progress(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-    ctx.render(Progress::make(64.0).label("上传"), sink);
-    ctx.render(
-        Progress::make(40.0)
-            .kind(ProgressKind::Circle)
-            .label("构建"),
-        sink,
-    );
-    ctx.render(
-        RingProgress::make([RingSection::new(40.0, Color::Primary, "完成")]).label("发布"),
-        sink,
-    );
-    ctx.render(SemiCircleProgress::make(72.0).label_position(SemiCircleLabelPosition::Center), sink);
-    ctx.render(Spin::make().label("加载中"), sink);
+fn progress(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    (
+        ctx.render(Progress::make(64.0).label("上传")),
+        ctx.render(
+            Progress::make(40.0)
+                .kind(ProgressKind::Circle)
+                .label("构建"),
+        ),
+        ctx.render(
+            RingProgress::make([RingSection::new(40.0, Color::Primary, "完成")]).label("发布"),
+        ),
+        ctx.render(SemiCircleProgress::make(72.0).label_position(SemiCircleLabelPosition::Center)),
+        ctx.render(Spin::make().label("加载中")),
+    )
 }
 ```
 
@@ -921,7 +930,7 @@ impl LiveComponent for AdvancedCharts {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let funnel = ChartWidget::funnel()
             .id("demo-funnel")
             .heading("转化漏斗")
@@ -1035,8 +1044,7 @@ impl LiveComponent for AdvancedCharts {
                 .widget(scatter)
                 .widget(radar)
                 .widget(needle),
-            sink,
-        );
+        )
     }
 }
 ```
@@ -1082,7 +1090,7 @@ impl LiveComponent for HeatmapOverlayDemo {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let click_btn = if self.mode == HeatmapOverlayMode::Click {
             Action::make("overlay_mode_click")
                 .label("点击径向热力")
@@ -1102,16 +1110,13 @@ impl LiveComponent for HeatmapOverlayDemo {
                 .outlined()
         };
         let picked = self.picked.as_str();
-        view! {
+        let toolbar = view! {
             <div class="site-overlay-toolbar">
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(click_btn, sink);
-                    ctx.render(reach_btn, sink);
-                })}
+                {ctx.render_ref(&click_btn)}
+                {ctx.render_ref(&reach_btn)}
                 <span class="site-overlay-status">{picked}</span>
             </div>
-        }
-        .render_to(sink);
+        };
         let overlay = HeatmapOverlay::make("demo-page-heatmap")
             .heading("页面热力图叠加层（原生 Canvas 2D，零第三方依赖）")
             .mode(self.mode)
@@ -1136,7 +1141,7 @@ impl LiveComponent for HeatmapOverlayDemo {
                 ReachSegment::new(420.0, 560.0, 49.0).label("深度能力对比"),
                 ReachSegment::new(560.0, 680.0, 28.0).label("页脚入口"),
             ]);
-        ctx.render(overlay, sink);
+        (toolbar, ctx.render(overlay))
     }
 }
 ```
@@ -1160,7 +1165,7 @@ impl LiveComponent for HeatmapOverlayDemo {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn timeline(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn timeline(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Timeline::make().label("部署").items([
             TimelineItem::make("构建通过").time("09:00"),
@@ -1171,8 +1176,7 @@ fn timeline(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                 .time("09:25")
                 .color(Color::Warning),
         ]),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1180,12 +1184,10 @@ fn timeline(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn json_view(_ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-    render_json(
-        &json!({"id": 42, "tags": ["新", "VIP"], "address": {"city": "柏林"}}),
-        &JsonView::make().label("订单数据").expand_depth(2),
-        sink,
-    );
+fn json_view() -> impl View {
+    let data = json!({"id": 42, "tags": ["新", "VIP"], "address": {"city": "柏林"}});
+    let options = JsonView::make().label("订单数据").expand_depth(2);
+    view! { {render_json(&data, &options)} }
 }
 ```
 
@@ -1209,14 +1211,16 @@ fn json_view(_ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn badges(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-    ctx.render(Badge::make("新").color(Color::Success), sink);
-    ctx.render(Badge::make("内测").variant(BadgeVariant::Outline), sink);
-    ctx.render(Badge::make("在线").color(Color::Danger).dot(), sink);
-    ctx.render(Tag::make("rust").color(Color::Primary), sink);
-    ctx.render(Kbd::keys(["Ctrl", "K"]), sink);
-    ctx.render(Code::inline("cargo run"), sink);
-    ctx.render(Highlight::make("服务端驱动 UI").terms(vec!["驱动".to_owned()]), sink);
+fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    (
+        ctx.render(Badge::make("新").color(Color::Success)),
+        ctx.render(Badge::make("内测").variant(BadgeVariant::Outline)),
+        ctx.render(Badge::make("在线").color(Color::Danger).dot()),
+        ctx.render(Tag::make("rust").color(Color::Primary)),
+        ctx.render(Kbd::keys(["Ctrl", "K"])),
+        ctx.render(Code::inline("cargo run")),
+        ctx.render(Highlight::make("服务端驱动 UI").terms(vec!["驱动".to_owned()])),
+    )
 }
 ```
 
@@ -1235,15 +1239,14 @@ fn badges(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn card(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn card(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Card::make()
             .title("订单 #42")
             .extra(PreEscaped(Badge::make("已支付").color(Color::Success).render_to_string()))
             .child(SchemaNode::view(view! { "两份许可证，已于 8 月 31 日发出。" }))
             .footer(Schema::new().component(Button::make("查看订单").outlined())),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1272,7 +1275,7 @@ fn order_card(view_all_link: PreEscaped<String>, cover_image_html: PreEscaped<St
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn media(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn media(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     let people = [
         "Ada Lovelace",
         "Grace Hopper",
@@ -1280,14 +1283,15 @@ fn media(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         "Edsger Dijkstra",
         "Barbara Liskov",
     ];
-    ctx.render(Avatar::make("Ada Lovelace").size(Size::Lg), sink);
-    ctx.render(AvatarGroup::make().avatars(people.map(Avatar::make)).max(3), sink);
-    ctx.render(
-        Image::make("/favicon.svg", "kxed 标志")
-            .dimensions(64, 64)
-            .rounded(),
-        sink,
-    );
+    (
+        ctx.render(Avatar::make("Ada Lovelace").size(Size::Lg)),
+        ctx.render(AvatarGroup::make().avatars(people.map(Avatar::make)).max(3)),
+        ctx.render(
+            Image::make("/favicon.svg", "kxed 标志")
+                .dimensions(64, 64)
+                .rounded(),
+        ),
+    )
 }
 ```
 
@@ -1341,24 +1345,17 @@ impl LiveComponent for Invoices {
         )))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let (start, end) = self.pager.range();
-        view! {
+        let invoices = view! {
             <ul>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    for number in start..=end {
-                        view! { <li>{format!("发票 {number:03}")}</li> }.render_to(sink);
-                    }
-                })}
+                @for number in start..=end key=number {
+                    <li>{format!("发票 {number:03}")}</li>
+                }
             </ul>
-        }
-        .render_to(sink);
-        ctx.render(
-            Pagination::make(&self.pager)
-                .with_edges()
-                .with_total_count(),
-            sink,
-        );
+        };
+        let pager = Pagination::make(&self.pager).with_edges().with_total_count();
+        (invoices, ctx.render(pager))
     }
 }
 ```
@@ -1397,7 +1394,7 @@ ctx.render(Pagination::make(&self.pager).with_edges().with_total_count())
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn collapse(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn collapse(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Collapse::make("faq")
             .panel(
@@ -1410,8 +1407,7 @@ fn collapse(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             )
             .open(vec!["billing".to_owned()])
             .accordion(),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1419,7 +1415,7 @@ fn collapse(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn tabs(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn tabs(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Tabs::make("plan-tabs").tabs([
             Tab::make("概览").schema(Schema::new().component(Alert::info("一切运行正常。"))),
@@ -1427,8 +1423,7 @@ fn tabs(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             Tab::make("设置")
                 .schema(Schema::new().component(TextInput::make("tabs_name").label("项目名称"))),
         ]),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1436,26 +1431,26 @@ fn tabs(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn steps(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-    ctx.render(
-        Wizard::make("onboarding").steps([
-            Step::make("资料")
-                .schema(Schema::new().component(TextInput::make("steps_name").label("姓名"))),
-            Step::make("团队").schema(
-                Schema::new().component(TextInput::make("steps_team").label("团队名称")),
-            ),
-            Step::make("完成").schema(Schema::new().component(Alert::success("全部就绪。"))),
-        ]),
-        sink,
-    );
-    ctx.render(
-        FlowSteps::make().label("订单").steps([
-            FlowStep::make("已下单").status(StepStatus::Finish),
-            FlowStep::make("已付款").status(StepStatus::Process),
-            FlowStep::make("已发货").status(StepStatus::Wait),
-        ]),
-        sink,
-    );
+fn steps(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    (
+        ctx.render(
+            Wizard::make("onboarding").steps([
+                Step::make("资料")
+                    .schema(Schema::new().component(TextInput::make("steps_name").label("姓名"))),
+                Step::make("团队").schema(
+                    Schema::new().component(TextInput::make("steps_team").label("团队名称")),
+                ),
+                Step::make("完成").schema(Schema::new().component(Alert::success("全部就绪。"))),
+            ]),
+        ),
+        ctx.render(
+            FlowSteps::make().label("订单").steps([
+                FlowStep::make("已下单").status(StepStatus::Finish),
+                FlowStep::make("已付款").status(StepStatus::Process),
+                FlowStep::make("已发货").status(StepStatus::Wait),
+            ]),
+        ),
+    )
 }
 ```
 
@@ -1511,15 +1506,16 @@ impl LiveComponent for Files {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(
-            Tree::make(&self.tree)
-                .label("文件")
-                .searchable()
-                .with_lines(),
-            sink,
-        );
-        view! { <p>{format!("已选：{}", self.tree.checked().checked.len())}</p> }.render_to(sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(
+                Tree::make(&self.tree)
+                    .label("文件")
+                    .searchable()
+                    .with_lines(),
+            ),
+            view! { <p>{format!("已选：{}", self.tree.checked().checked.len())}</p> },
+        )
     }
 }
 ```
@@ -1543,8 +1539,8 @@ async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> Live
     Ok(())
 }
 
-fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-    ctx.render(Tree::make(&self.files).label("Files").searchable().with_lines(), sink);
+fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+    ctx.render(Tree::make(&self.files).label("Files").searchable().with_lines())
 }
 ```
 
@@ -1594,8 +1590,8 @@ impl LiveComponent for Regions {
         )))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(self.field(), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(self.field())
     }
 }
 ```
@@ -1678,10 +1674,12 @@ impl LiveComponent for Signup {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Self::email(), sink);
-        ctx.render(Self::password(), sink);
-        ctx.render(Action::make("signup_submit").label("注册").primary(), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(Self::email()),
+            ctx.render(Self::password()),
+            ctx.render(Action::make("signup_submit").label("注册").primary()),
+        )
     }
 }
 ```
@@ -1790,13 +1788,13 @@ fn tax_id() -> TextInput {
 
 ## 编辑器字段
 
-`RichText`、`CodeEditor` 与 `MarkdownEditor` 的字段值均为纯字符串，共享统一的 field store、校验规则与提交面，对应的前端脚本仅在页面实际渲染该字段时随 `Html` 按需加载。
+`RichText`、`CodeEditor` 与 `MarkdownEditor` 的字段值均为纯字符串，共享统一的 field store、校验规则与提交面，框架仅在页面实际渲染该字段时收集对应的前端脚本。
 
 以下示例展示 Trix 富文本、Prism 代码编辑器与服务端实时预览的 Markdown 编辑器：
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn editors(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn editors(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Schema::new()
             .component(RichText::make("editors_body").label("正文").toolbar(&[
@@ -1818,8 +1816,7 @@ fn editors(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                     .rows(5u16)
                     .value("## 说明\n\n- 预览由服务端渲染"),
             ),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1854,7 +1851,7 @@ fn editors() {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn pickers(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn pickers(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     let ada = MentionOption::new("ada");
     ctx.render(
         Schema::new()
@@ -1881,8 +1878,7 @@ fn pickers(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                     .min_chars(0)
                     .suggestions(["柏林", "北京", "波士顿"].map(AutocompleteOption::new)),
             ),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1890,7 +1886,7 @@ fn pickers(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn choices(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn choices(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     let plans = [
         SelectOption::new("free", "免费版"),
         SelectOption::new("team", "团队版"),
@@ -1923,8 +1919,7 @@ fn choices(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                 RadioOption::new("monthly", "按月"),
                 RadioOption::new("yearly", "按年"),
             ])),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1967,13 +1962,12 @@ fn pickers() {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn pin_and_mask(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn pin_and_mask(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Schema::new()
             .component(PinInput::make("pin_code").label("验证码").length(6))
             .component(MaskInput::make("pin_phone", "(999) 999-9999").label("手机号")),
-        sink,
-    );
+    )
 }
 ```
 
@@ -1988,7 +1982,7 @@ fn pin_and_mask(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn rating_segmented_chip(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn rating_segmented_chip(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Schema::new()
             .component(
@@ -2011,8 +2005,7 @@ fn rating_segmented_chip(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                 ChipOption::new("red", "红色"),
                 ChipOption::new("blue", "蓝色"),
             ])),
-        sink,
-    );
+    )
 }
 ```
 
@@ -2038,7 +2031,7 @@ fn choices() {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn dates(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn dates(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Schema::new()
             .component(
@@ -2058,8 +2051,7 @@ fn dates(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                     .label("主题色")
                     .value("#228be6"),
             ),
-        sink,
-    );
+    )
 }
 ```
 
@@ -2088,13 +2080,12 @@ fn dates(value: String) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn tags(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn tags(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         TagsInput::make("tags_topics")
             .label("主题")
             .tags(["rust", "livecell"]),
-        sink,
-    );
+    )
 }
 ```
 
@@ -2131,15 +2122,17 @@ SDUI 提供三段式应用外壳、多级导航树、全局搜索与页面级仪
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn surfaces(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     let section = |title: &'static str, surface| {
         Section::make(title)
             .surface(surface)
             .schema(Schema::new().component(Placeholder::make("surface_note").content("区块内容")))
     };
-    ctx.render(section("卡片", Surface::Card), sink);
-    ctx.render(section("填充", Surface::Filled), sink);
-    ctx.render(section("朴素", Surface::Plain), sink);
+    (
+        ctx.render(section("卡片", Surface::Card)),
+        ctx.render(section("填充", Surface::Filled)),
+        ctx.render(section("朴素", Surface::Plain)),
+    )
 }
 ```
 
@@ -2158,8 +2151,7 @@ fn profile_card() -> Card {
     Card::make().title("Profile").child(
         Section::make("Contact")
             .surface(Surface::Plain)
-            .schema(Schema::new().component(TextInput::make("email")))
-            .render(),
+            .schema(Schema::new().component(TextInput::make("email"))),
     )
 }
 
@@ -2204,7 +2196,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | `GlobalSearch` | `GlobalSearchState`（`MAX_SEARCH_CHARS`、`DEFAULT_MIN_LENGTH`）调 `GlobalSearchSource::search`/`search_loader`（`SearchResult`），`kxedSearch` 响应 `⌘K` |
 | `FusedGroup` | 将一组相邻控件与按钮去除内侧圆角拼成一体，通过 `label(..)` 设置 `aria-label` |
 | `Dashboard` | 分 header/body/footer 排布 widget，支持 `data(Value)`/`set_data` 与整页 `state(ViewState)`/`set_state`/`view_state()`/`status_view`（单卡状态见[只读详情与仪表盘](#只读详情与仪表盘)） |
-| `ResourcePage` | 提供标题、页头动作与 `status(Html)`，配合 `FormState` 与 `render_form` 承载表单页（CRUD 约束见 [Fly](FLY.md)） |
+| `ResourcePage` | 提供标题、页头动作与 `status(impl SchemaComponent)`。将 `render_form(ctx, schema, submit, cancel)` 返回的视图传给 `page.render(ctx, body)` 即可组成表单页（CRUD 约束见 [Fly](FLY.md)） |
 
 ## 认证表单
 
@@ -2214,7 +2206,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | --- | --- |
 | `LoginForm` | 含 `username`、`password`（走敏感 `TextInput::password()`）与 `remember`（对接 `LoginOptions::remember`，见[认证配置](../../plugins/docs/AUTH.md#配置)） |
 | `TotpChallengeForm` | 6 位数字验证码表单，带 `inputmode="numeric"`、`autocomplete="one-time-code"` 与 `Rule::regex("[0-9]{6}")` |
-| `TotpSetupForm` | 绑定两步验证表单，展示只读可复制且不进提交面的密钥与 otpauth URI、外部传入的 `qr(Html)` 二维码插槽及带 `Rule::accepted()` 确认框的恢复码列表 |
+| `TotpSetupForm` | 绑定两步验证表单，展示只读可复制且不进提交面的密钥与 otpauth URI、外部传入的 `qr(PreEscaped<String>)` 二维码插槽及带 `Rule::accepted()` 确认框的恢复码列表 |
 | `TotpDisableForm` | 关闭两步验证表单，校验当前密码或验证码二选一（错误统一挂在密码字段上） |
 | `SimplePage` | 登录等非侧栏页面的居中窄面板外壳（`wide()` 放宽至 44rem）；上述四个表单均提供 `schema()`、`validator()` 与 `submit(Action)` |
 | `AccountPage` | 原生账户页：`document(csrf)` 注入令牌；支持 `brand`、`Layout::theme_script()`、`headless()`、`user` 与 `workspace` + `card(label, html)` |
@@ -2288,16 +2280,17 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn feedback(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-    ctx.render(Alert::info("每小时自动部署一次。"), sink);
-    ctx.render(Alert::success("备份已完成。").closable(), sink);
-    ctx.render(
-        EmptyState::make()
-            .title("还没有发票")
-            .description("第一笔订单完成后，发票会显示在这里。"),
-        sink,
-    );
-    ctx.render(Skeleton::input(), sink);
+fn feedback(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    (
+        ctx.render(Alert::info("每小时自动部署一次。")),
+        ctx.render(Alert::success("备份已完成。").closable()),
+        ctx.render(
+            EmptyState::make()
+                .title("还没有发票")
+                .description("第一笔订单完成后，发票会显示在这里。"),
+        ),
+        ctx.render(Skeleton::input()),
+    )
 }
 ```
 
@@ -2348,11 +2341,10 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn tooltip(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn tooltip(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Tooltip::make("悬停或用键盘聚焦时显示", Button::make("悬停我")),
-        sink,
-    );
+    )
 }
 ```
 
@@ -2380,9 +2372,11 @@ impl LiveComponent for Reset {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Popconfirm::make("reset_cache").label("清除缓存"), sink);
-        view! { <p>{format!("已清除 {} 次", self.resets)}</p> }.render_to(sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(Popconfirm::make("reset_cache").label("清除缓存")),
+            view! { <p>{format!("已清除 {} 次", self.resets)}</p> },
+        )
     }
 }
 ```
@@ -2391,7 +2385,7 @@ impl LiveComponent for Reset {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn drawer(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn drawer(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Drawer::make("profile")
             .heading("编辑资料")
@@ -2401,8 +2395,7 @@ fn drawer(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
                     .component(TextInput::make("drawer_name").label("姓名"))
                     .component(TextInput::make("drawer_email").label("邮箱")),
             ),
-        sink,
-    );
+    )
 }
 ```
 
@@ -2443,14 +2436,13 @@ fn order_overlays(id: u64) {
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn menu(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+fn menu(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     ctx.render(
         Menu::make("更多")
             .key("demo-menu")
             .item(MenuItem::link(Link::make("文档", "/docs")))
             .item(MenuItem::link(Link::make("示例", "/examples"))),
-        sink,
-    );
+    )
 }
 ```
 
@@ -2699,7 +2691,7 @@ SDUI、Fly 与自定义扩展共用同一套面向高密度操作界面的设计
 
 ## 样式与资产
 
-组件样式采用原生 CSS 文件、语义 class 或 `style!`，不依赖原子类 CSS 框架或预处理器；组件所需的 `Style` 与 `Script` 随 `Html` 自动上浮并由 runtime 去重挂载（详见 [资产交付](LIVECELL.md#资产交付)）。
+组件样式采用原生 CSS 文件、语义 class 或 `style!`，不依赖原子类 CSS 框架或预处理器；框架渲染视图时收集所需的 `Style` 与 `Script`，由 runtime 去重挂载（详见 [资产交付](LIVECELL.md#资产交付)）。
 
 - 按需样式与专属类：`Slider`（`slider.css`）、`Repeater` 与 `KeyValue`（`collection.css`）等低频样式仅在渲染对应字段时下发；`KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 删除按钮带 `kxed-file-delete` 呈现危险色。
 

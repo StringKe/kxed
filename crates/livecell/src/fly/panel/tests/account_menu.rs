@@ -2,8 +2,7 @@
 
 use crate::fly::panel::{AccountLinks, Panel, PanelAccess};
 use crate::sdui::{
-    LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Text, Viewer, ViewerProfile,
-    ViewerTenant,
+    LiveComponent, LivecellRuntime, RenderCtx, RenderSsr, Text, Viewer, ViewerProfile, ViewerTenant,
 };
 use std::sync::Arc;
 
@@ -60,8 +59,8 @@ impl PanelAccess for Accounts {
 struct Work;
 
 impl LiveComponent for Work {
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("Workbench");
+    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        "Workbench"
     }
 }
 

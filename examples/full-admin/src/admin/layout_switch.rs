@@ -18,13 +18,14 @@ pub fn item(
             };
             MenuItem::link(Link::make(label, format!("{}{rest}", variant.base)).external())
         });
-        ctx.render(
-            Menu::make("布局")
-                .key("layout-switch")
-                .color(Color::Default)
-                .ghost()
-                .items(items),
-            sink,
+        sink.render(
+            ctx.render(
+                Menu::make("布局")
+                    .key("layout-switch")
+                    .color(Color::Default)
+                    .ghost()
+                    .items(items),
+            ),
         );
     }
 }

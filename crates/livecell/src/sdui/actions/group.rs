@@ -5,7 +5,7 @@ use super::chrome::ActionChrome;
 use super::Action;
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_assets, HtmlBuffer, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{push_assets, Lazy, RenderSink, RenderSsr};
 
 /// 菜单面板相对触发按钮的对齐方向。分组按它选 `MenuPlacement`；账户菜单与租户切换的面板仍用 `style` 给出的 inline 定位，`End` 是它们的默认定位，因此不写样式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -132,12 +132,7 @@ impl ActionGroup {
         let mut folded = Vec::new();
         for action in &self.actions {
             if inline.len() < visible {
-                let mut buf = HtmlBuffer::new();
-                {
-                    let mut action_sink = RenderSink::new(&mut buf, sink.assets);
-                    action.render_with_context(ctx, &mut action_sink);
-                }
-                let rendered = buf.into_string();
+                let rendered = sink.capture(|s| action.render_with_context(ctx, s));
                 if !rendered.is_empty() {
                     inline.push(rendered);
                 }

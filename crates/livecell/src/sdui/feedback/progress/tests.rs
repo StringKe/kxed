@@ -111,8 +111,7 @@ fn fill_and_empty_colors_come_from_semantic_tokens() {
 
 #[test]
 fn the_shipped_stylesheet_exposes_semi_circle_theme_variables() {
-    let (_, assets) =
-        crate::sdui::render_with_assets(|sink| SemiCircleProgress::make(40.0).render(sink));
+    let (_, assets) = crate::RenderSsrExt::render_with_assets(&SemiCircleProgress::make(40.0));
     assert!(assets.iter().any(|asset| matches!(
         asset,
         crate::sdui::ViewAsset::StyleSheet { href, .. } if href.ends_with("progress.css")

@@ -140,9 +140,8 @@ impl LiveComponent for Greeting {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf
-            .push_escaped(&format!("{}:{}", ctx.locale(), ctx.t("greeting")));
+    fn render(&self, ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        format!("{}:{}", ctx.locale(), ctx.t("greeting"))
     }
 }
 

@@ -3,7 +3,7 @@ use crate::sdui::table::query::{TableCapabilities, TableQuery};
 use crate::sdui::table::records::{MemoryRecords, Record, RecordError, RecordPage, RecordSource};
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{Table, TextColumn, ToggleColumn};
-use crate::sdui::{render_with_assets, Button, ClosureCtx, SchemaComponentExt, TextInput};
+use crate::sdui::{Button, ClosureCtx, SchemaComponentExt, TextInput};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -83,6 +83,28 @@ async fn rows_carry_a_stable_key_and_cells_follow_the_declared_order() {
 }
 
 #[tokio::test]
+async fn only_record_contents_omit_nested_anchors() {
+    let state = located(None).await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("name").sortable())
+        .column(TextColumn::make("team.name").badge())
+        .stacked_on_narrow()
+        .render_schema_to_string(&context.ctx());
+    let (header, body) = html.split_once("<tbody").unwrap();
+    let (body, _) = body.split_once("</tbody>").unwrap();
+    let first = body.find("<tr").unwrap();
+    let last = body.rfind("</tr>").unwrap();
+    assert!(header.contains("<!--kx:"));
+    assert!(body[..first].contains("<!--kx:"));
+    assert!(body[last..].contains("<!--/kx:"));
+    assert!(!body[first..last].contains("<!--kx:"));
+    assert!(!body[first..last].contains("data-kx-s="));
+    assert!(body.contains("team 1"));
+    assert!(body.contains(r#"data-livecell-key="row:1""#));
+}
+
+#[tokio::test]
 async fn a_toggle_cell_writes_its_state_next_to_the_switch() {
     let state = located(None).await;
     let context = Render::empty();
@@ -154,9 +176,8 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
     assert!(first.contains("href=\"/users?users_page=4\""));
     assert!(!first.contains("kxed-table-page-link"));
     let located_first = located(None).await;
-    let (_, pagination_assets) = render_with_assets(|sink| {
-        Table::make(&located_first).render(sink);
-    });
+    let (_, pagination_assets) =
+        crate::RenderSsrExt::render_with_assets(&Table::make(&located_first));
     assert!(format!("{:?}", pagination_assets.items()).contains("pagination"));
 
     let last = super::support::strip_kx_anchors(

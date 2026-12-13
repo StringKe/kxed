@@ -58,28 +58,26 @@ pub(super) fn render_recovery_codes_card(
     let hint = words.t("fly-account-recovery-codes-once-hint");
     let joined = codes.join("\n");
     let copy_label = words.t("fly-totp-copy-recovery");
-    RenderedFragment::render(|sink| {
-        sink.render(kxed_view::view! {
-            <section class="kxed-account-group" data-kxed-recovery-codes-once="true">
-                <h2 class="kxed-account-group-title">{heading}</h2>
-                <p class="kxed-account-note">{hint.as_str()}</p>
-                <ul class="kxed-recovery-codes">
-                    @for (idx, code) in codes.iter().enumerate() key=idx {
-                        <li class="kxed-recovery-code">{code.as_str()}</li>
-                    }
-                </ul>
-                <div class="kxed-actions">
-                    <button
-                        type="button"
-                        class="kxed-button kxed-button-outlined"
-                        data-kxed-size="sm"
-                        data-livecell-copy={joined.as_str()}
-                    >
-                        {copy_label.as_str()}
-                    </button>
-                </div>
-            </section>
-        });
+    RenderedFragment::render(kxed_view::view! {
+        <section class="kxed-account-group" data-kxed-recovery-codes-once="true">
+            <h2 class="kxed-account-group-title">{heading}</h2>
+            <p class="kxed-account-note">{hint.as_str()}</p>
+            <ul class="kxed-recovery-codes">
+                @for (idx, code) in codes.iter().enumerate() key=idx {
+                    <li class="kxed-recovery-code">{code.as_str()}</li>
+                }
+            </ul>
+            <div class="kxed-actions">
+                <button
+                    type="button"
+                    class="kxed-button kxed-button-outlined"
+                    data-kxed-size="sm"
+                    data-livecell-copy={joined.as_str()}
+                >
+                    {copy_label.as_str()}
+                </button>
+            </div>
+        </section>
     })
 }
 

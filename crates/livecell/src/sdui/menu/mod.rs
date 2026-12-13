@@ -146,13 +146,10 @@ impl Menu {
         let key = self.key.as_ref().map_or(label, |key| key.get(ctx));
         let token = state_key(&key, "menu");
         let panel_id = format!("kxed-menu-{token}");
-        let mut rows_buf = crate::sdui::HtmlBuffer::new();
-        let mut rows_sink = RenderSink::new(&mut rows_buf, sink.assets);
-        let has_rows = item::render_items(&self.items, ctx, &panel_id, &mut rows_sink);
-        if !has_rows {
+        let rows_html = sink.capture(|s| item::render_items(&self.items, ctx, &panel_id, s));
+        if rows_html.is_empty() {
             return;
         }
-        let rows_html = rows_buf.into_string();
         let trigger_id = format!("{panel_id}-trigger");
         let tooltip_key = format!("{panel_id}-tooltip");
         let livecell_key = format!("menu:{token}");
@@ -244,7 +241,7 @@ impl Menu {
             <button ..&attributes>
                 {Lazy::new(|s| match &self.trigger {
                     Some(content) => content.render(ctx, s),
-                    None => self.chrome.content(ctx, s),
+                    None => s.render(self.chrome.content(ctx)),
                 })}
             </button>
         }

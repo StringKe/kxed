@@ -12,7 +12,7 @@ use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::ResourceError;
 use crate::sdui::{
     ConnectOutcome, ConnectedPage, Effect, LiveComponent, LiveTest, LivecellRuntime, PageLanguage,
-    PreEscaped, RenderCtx, RenderSink, ServerMessage, Stat, StatWidget, Viewer,
+    PreEscaped, RenderCtx, RenderSsr, ServerMessage, Stat, StatWidget, Viewer,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -104,8 +104,8 @@ impl PanelAccess for Open {
 struct Work;
 
 impl LiveComponent for Work {
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("Work queue");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "Work queue"
     }
 }
 

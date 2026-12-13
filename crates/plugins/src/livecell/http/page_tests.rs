@@ -8,7 +8,7 @@ use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits,
-    RenderCtx, RenderSink, Viewer, PROTOCOL_VERSION,
+    RenderCtx, RenderSsr, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use tower::ServiceExt;
@@ -20,8 +20,8 @@ impl LiveComponent for AdminPage {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("admin-dashboard-ok");
+    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        "admin-dashboard-ok"
     }
 }
 

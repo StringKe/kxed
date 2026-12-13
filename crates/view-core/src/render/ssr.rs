@@ -5,6 +5,7 @@ use crate::block::DynamicSlot;
 use crate::buffer::HtmlBuffer;
 
 /// 核心 SSR 渲染 trait（严格保持 dyn-compatible，确保 `&dyn RenderSsr` 与 `Box<dyn RenderSsr>` 插件边界零摩擦）。
+#[must_use = "将返回的内容嵌入父视图或在输出端渲染"]
 pub trait RenderSsr {
     fn render_to(&self, sink: &mut RenderSink<'_>);
 

@@ -122,12 +122,8 @@ pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>, sink: &mut Rende
 macro_rules! schema_widget {
     ($($widget:ty),+ $(,)?) => {$(
         impl $widget {
-            pub fn render(&self, sink: &mut RenderSink<'_>) {
-                render_widget(self, &ClosureCtx::empty(), sink);
-            }
-
             pub fn render_to_string(&self) -> String {
-                crate::sdui::render_to_string(|sink| self.render(sink))
+                crate::RenderSsrExt::render_to_string(self)
             }
         }
 

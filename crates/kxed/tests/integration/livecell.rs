@@ -1,10 +1,10 @@
 // Counter 页面用 schema 层的 TextInput 证明 `field:*` wire 契约端到端成立，因此整文件按 sdui feature 编译。
 
 use futures_util::StreamExt;
-use kxed::plugins::livecell::sdui::TextInput;
+use kxed::plugins::livecell::sdui::{SchemaRender, TextInput};
 use kxed::plugins::livecell::{
     ComponentEvent, Effect, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin,
-    MountCtx, PreEscaped, QueryCtx, RenderCtx, RenderSink, RenderSsr as _,
+    MountCtx, QueryCtx, RenderCtx, RenderSsr,
 };
 use kxed::view::view;
 use kxed::App;
@@ -26,8 +26,8 @@ impl LiveComponent for LeakyPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text("leaky");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "leaky"
     }
 }
 
@@ -113,14 +113,13 @@ impl LiveComponent for Counter {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        let input = PreEscaped(
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let input = ctx.render(
             TextInput::make("name")
                 .label("Name")
                 .value(&self.name)
                 .required()
-                .live()
-                .render_to_string(),
+                .live(),
         );
         let id = ctx.component_id();
         let value = self.value;
@@ -130,7 +129,6 @@ impl LiveComponent for Counter {
                 {input}
             </section>
         }
-        .render_to(sink);
     }
 
     async fn query(&self, event: ComponentEvent, ctx: &mut QueryCtx<'_>) -> LiveResult {

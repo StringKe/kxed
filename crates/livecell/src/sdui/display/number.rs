@@ -3,7 +3,7 @@
 use super::display_style;
 use crate::sdui::i18n::{I18n, Locale};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{push_style, view, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, view, RenderSsr};
 
 /// 金额的小数位，各组件的 `currency` 共用。
 pub(crate) const CURRENCY_PRECISION: u8 = 2;
@@ -135,7 +135,7 @@ impl NumberFormatter {
         self
     }
 
-    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let mut text = String::new();
         if let Some(prefix) = &self.prefix {
             text.push_str(&prefix.get(ctx));
@@ -144,11 +144,10 @@ impl NumberFormatter {
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(ctx));
         }
-        view! {
+        let body = view! {
             <span class="kxed-number">{&text}</span>
-        }
-        .render_to(sink);
-        push_style(sink, display_style());
+        };
+        (body, stylesheet(display_style()))
     }
 }
 

@@ -7,7 +7,7 @@ use crate::sdui::schema::{ClosureCtx, ElementKind, IntoSchema, SchemaComponent};
 use crate::sdui::widgets::{render_widget, ChartWidget, Stat, StatWidget, Widget};
 use crate::sdui::{
     Action, Alert, Color, ComponentEvent, ComponentFuture, EventCtx, Lazy, LiveComponent,
-    LiveResult, RenderCtx, RenderSink, ResourcePage, Style, Tabs,
+    LiveResult, RenderCtx, RenderSink, RenderSsr, ResourcePage, SchemaComponentExt, Style, Tabs,
 };
 use kxed_view::view;
 use serde_json::Value;
@@ -130,7 +130,7 @@ impl PageSchema {
                 let schema = &schema;
                 sink.render(view! {
                     <div class="kxed-page-schema-form">
-                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| schema.get(ctx).render(ctx, s))}
+                        {schema.view_in(ctx)}
                     </div>
                 });
             }),
@@ -157,9 +157,9 @@ impl PageSchema {
                 let submit = &submit;
                 sink.render(view! {
                     <div class="kxed-page-schema-form">
-                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| schema.get(ctx).render(ctx, s))}
+                        {schema.view_in(ctx)}
                         <div class="kxed-page-schema-form-actions">
-                            {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| submit.render_schema(ctx, s))}
+                            {submit.view_in(ctx)}
                         </div>
                     </div>
                 });
@@ -242,7 +242,7 @@ impl LiveComponent for PageSchema {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
         let mut page = ResourcePage::make(self.heading.clone()).title(self.title.clone());
         if let Some(subheading) = &self.subheading {
             page = page.subheading(subheading.clone());
@@ -250,35 +250,27 @@ impl LiveComponent for PageSchema {
         if let Some(help) = &self.help_action {
             page = page.action(help.clone());
         }
-        let closure_ctx = closure_ctx(&ctx, &self.state);
         let grid_class = format!("{} kxed-page-schema", ElementKind::GRID.default_classes());
         let grid_style = format!("--kxed-cols:{}", self.columns);
-        let grid_class = grid_class.as_str();
-        let grid_style = grid_style.as_str();
-        let closure_ctx = &closure_ctx;
-        page.render(
-            &ctx,
-            Lazy(|sink: &mut crate::RenderSink<'_>| {
-                sink.render(view! {
+        let grid = view! {
+            <div
+                class=grid_class
+                data-kxed-page-schema="true"
+                style=grid_style
+            >
+                @let closure = closure_ctx(&ctx, &self.state);
+                @for (idx, item) in self.items.iter().enumerate() key=idx {
                     <div
-                        class=grid_class
-                        data-kxed-page-schema="true"
-                        style=grid_style
+                        class="kxed-page-schema-item"
+                        data-kxed-block-kind=item.kind
+                        style={format!("grid-column:span {}", item.span)}
                     >
-                        @for (idx, item) in self.items.iter().enumerate() key=idx {
-                            <div
-                                class="kxed-page-schema-item"
-                                data-kxed-block-kind=item.kind
-                                style={format!("grid-column:span {}", item.span)}
-                            >
-                                {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| (item.render)(closure_ctx, s))}
-                            </div>
-                        }
+                        {Lazy::new(|s| (item.render)(&closure, s))}
                     </div>
-                });
-            }),
-            sink,
-        );
+                }
+            </div>
+        };
+        page.render(ctx, grid)
     }
 
     fn schema_state(&self) -> Value {

@@ -87,7 +87,7 @@ impl<'a> PreparedField<'a> {
 
     /// 把渲染好的控件套进字段外壳：wrapper class、内容槽位、label、helper、error 与 assets。字段不可见时登记锁定并不输出任何节点，因此这是自定义字段渲染的最后一步。
     pub fn wrap(
-        self,
+        &self,
         control: impl RenderSsr,
         chrome: FieldChrome,
         extra_class: Option<&'static str>,

@@ -46,8 +46,8 @@ impl LiveComponent for FilesPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(Tree::make(&self.tree).label("Files"), sink);
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        ctx.render(Tree::make(&self.tree).label("Files"))
     }
 }
 
@@ -62,11 +62,8 @@ impl LiveComponent for CategoryPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(
-            TreeSelect::make("category", &self.tree).label("Category"),
-            sink,
-        );
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        ctx.render(TreeSelect::make("category", &self.tree).label("Category"))
     }
 }
 

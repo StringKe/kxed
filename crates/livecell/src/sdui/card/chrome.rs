@@ -172,7 +172,7 @@ impl Card {
         let aria_busy = loading.then_some("true");
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             if loading {
-                crate::sdui::Skeleton::make().rows(3).render(s);
+                s.render(crate::sdui::Skeleton::make().rows(3));
             } else {
                 self.schema.get(ctx).render(ctx, s);
                 for child in &self.children {

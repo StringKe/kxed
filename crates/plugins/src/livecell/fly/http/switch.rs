@@ -65,11 +65,9 @@ pub(super) async fn confirm(
     if let Some(current) = current {
         let name = [("tenant", MessageArg::from(current.name))];
         let line = words.t_with("fly-account-current-tenant", &name);
-        page = page.child(status::RenderedFragment::render(|sink| {
-            sink.render(kxed_view::view! {
-                <p class="kxed-account-note">{line.as_str()}</p>
-            });
-        }));
+        page = page.child(kxed_view::view! {
+            <p class="kxed-account-note">{line.as_str()}</p>
+        });
     }
     let back = pages::back_link(&accounts, &words, &viewer, choice.return_to.as_deref());
     let csrf = super::forms::csrf(&session).await?;

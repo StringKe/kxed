@@ -7,8 +7,7 @@ use crate::fly::panel::PanelFrame;
 use crate::fly::resource::{ResourceError, ResourceErrorKind};
 use crate::sdui::account::AccountPage;
 use crate::sdui::{
-    render_with_assets, Color, Language, Lazy, Link, RenderSink, RenderSsr, ResultStatus,
-    ResultView, Schema,
+    Color, Language, Link, RenderSink, RenderSsr, RenderSsrExt, ResultStatus, ResultView, Schema,
 };
 use crate::{Layout, StaticDocumentOptions};
 use kxed_view::view;
@@ -20,14 +19,14 @@ pub(super) struct RenderedBlock {
 }
 
 impl RenderedBlock {
-    fn from_sink(f: impl FnOnce(&mut RenderSink<'_>)) -> Self {
-        let (html, assets) = render_with_assets(f);
+    fn from_view(view: impl RenderSsr) -> Self {
+        let (html, assets) = view.render_with_assets();
         Self { html, assets }
     }
 
     #[cfg(test)]
     pub(super) fn text(value: &str) -> Self {
-        Self::from_sink(|sink| sink.buf.push_escaped(value))
+        Self::from_view(value)
     }
 }
 
@@ -81,17 +80,9 @@ fn framed(
     let shell = frame.render(
         language,
         title,
-        Lazy(|sink: &mut crate::RenderSink<'_>| {
-            sink.render(view! {
-                <div class="kxed-fly-transfer">
-                    {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
-                        for block in blocks {
-                            block.render_to(s);
-                        }
-                    })}
-                </div>
-            });
-        }),
+        view! {
+            <div class="kxed-fly-transfer">{blocks}</div>
+        },
     );
     let extra_styles = [crate::fly::ADMIN_STYLE];
     let lang = language.locale().as_str();
@@ -167,19 +158,17 @@ pub(super) fn result(
     if let Some(detail) = detail {
         view = view.subtitle(detail);
     }
-    RenderedBlock::from_sink(|sink| view.render(sink))
+    RenderedBlock::from_view(view)
 }
 
 pub(super) fn bullet_list(items: impl IntoIterator<Item = String>) -> RenderedBlock {
     let items: Vec<String> = items.into_iter().collect();
-    RenderedBlock::from_sink(|sink| {
-        sink.render(view! {
-            <ul class="kxed-account-note">
-                @for (idx, item) in items.iter().enumerate() key=idx {
-                    <li>{item}</li>
-                }
-            </ul>
-        });
+    RenderedBlock::from_view(view! {
+        <ul class="kxed-account-note">
+            @for (idx, item) in items.iter().enumerate() key=idx {
+                <li>{item}</li>
+            }
+        </ul>
     })
 }
 
@@ -197,48 +186,42 @@ pub(super) fn upload_form(
     let submit_label = t("fly-import-submit");
     let file_label = t("fly-import-file");
     let cancel_label = t("fly-cancel");
-    RenderedBlock::from_sink(|sink| {
-        sink.render(view! {
-            <form
-                class="kxed-account-form"
-                method="post"
-                enctype="multipart/form-data"
-                action=action
-                aria-label=&submit_label
-            >
-                <input name="csrf" type="hidden" value=csrf>
-                <p class="kxed-account-note">{note}</p>
-                <div class="kxed-field">
-                    <label class="kxed-label" for="kxed-import-file">{&file_label}</label>
-                    <div class="kxed-input-wrap">
-                        <input
-                            class="kxed-input"
-                            type="file"
-                            name="file"
-                            id="kxed-import-file"
-                            accept=accept
-                            required
-                            aria-required="true"
-                        >
-                    </div>
+    RenderedBlock::from_view(view! {
+        <form
+            class="kxed-account-form"
+            method="post"
+            enctype="multipart/form-data"
+            action=action
+            aria-label=&submit_label
+        >
+            <input name="csrf" type="hidden" value=csrf>
+            <p class="kxed-account-note">{note}</p>
+            <div class="kxed-field">
+                <label class="kxed-label" for="kxed-import-file">{&file_label}</label>
+                <div class="kxed-input-wrap">
+                    <input
+                        class="kxed-input"
+                        type="file"
+                        name="file"
+                        id="kxed-import-file"
+                        accept=accept
+                        required
+                        aria-required="true"
+                    >
                 </div>
-                <div class="kxed-account-actions">
-                    <button class="kxed-button kxed-color-primary" type="submit">
-                        {&submit_label}
-                    </button>
-                    {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
-                        Link::make(cancel_label.clone(), cancel.to_string())
-                            .button()
-                            .render(s);
-                        for link in template_links {
-                            Link::make(link.label.clone(), link.href.clone())
-                                .button()
-                                .render(s);
-                        }
-                    })}
-                </div>
-            </form>
-        });
+            </div>
+            <div class="kxed-account-actions">
+                <button class="kxed-button kxed-color-primary" type="submit">
+                    {&submit_label}
+                </button>
+                {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                    s.render(Link::make(cancel_label.clone(), cancel.to_string()).button());
+                    for link in template_links {
+                        s.render(Link::make(link.label.clone(), link.href.clone()).button());
+                    }
+                })}
+            </div>
+        </form>
     })
 }
 
@@ -249,25 +232,23 @@ pub(super) fn error_receipt_form(
     payload: &str,
     formats: &[(&'static str, String)],
 ) -> RenderedBlock {
-    RenderedBlock::from_sink(|sink| {
-        sink.render(view! {
-            <form class="kxed-account-form" method="post" action=action>
-                <input name="csrf" type="hidden" value=csrf>
-                <input type="hidden" name="receipt" value=payload>
-                <div class="kxed-account-actions">
-                    @for (id, label) in formats key=*id {
-                        <button
-                            class="kxed-button"
-                            type="submit"
-                            name="format"
-                            value=*id
-                        >
-                            {label}
-                        </button>
-                    }
-                </div>
-            </form>
-        });
+    RenderedBlock::from_view(view! {
+        <form class="kxed-account-form" method="post" action=action>
+            <input name="csrf" type="hidden" value=csrf>
+            <input type="hidden" name="receipt" value=payload>
+            <div class="kxed-account-actions">
+                @for (id, label) in formats key=*id {
+                    <button
+                        class="kxed-button"
+                        type="submit"
+                        name="format"
+                        value=*id
+                    >
+                        {label}
+                    </button>
+                }
+            </div>
+        </form>
     })
 }
 

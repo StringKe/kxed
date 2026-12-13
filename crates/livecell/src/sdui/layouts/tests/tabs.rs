@@ -14,9 +14,8 @@ fn account_tabs() -> Tabs {
 
 #[test]
 fn tabs_render_accessible_alpine_local_state_without_server_binding() {
-    let (_, assets) = crate::sdui::render_with_assets(|sink| {
-        Tabs::make("bare").tabs([Tab::make("A")]).render(sink)
-    });
+    let (_, assets) =
+        crate::RenderSsrExt::render_with_assets(&Tabs::make("bare").tabs([Tab::make("A")]));
     assert!(!assets.is_empty());
     let html = account_tabs().active(1).render_to_string();
     assert!(html.contains("x-data=\"{active:1}\""));

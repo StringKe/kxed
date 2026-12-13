@@ -189,8 +189,8 @@ async fn first_realtime_form_carries_the_same_compiled_assets_to_both_subscriber
     use kxed_livecell::sdui::{bundles::FORM_WIDGETS_SCRIPT, NumberInput, SchemaRender};
     use kxed_livecell::{
         AssetDescriptor, AssetDescriptorSource, ClusterRelay, ComponentEvent, ConnectOutcome,
-        ConnectedPage, EventCtx, Lazy, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
-        RenderCtx, RenderSink, Viewer,
+        ConnectedPage, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
+        RenderSsr, Viewer,
     };
 
     struct Room;
@@ -204,8 +204,8 @@ async fn first_realtime_form_carries_the_same_compiled_assets_to_both_subscriber
             Ok(())
         }
 
-        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_static("<div id=\"lc-room\"></div>");
+        fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+            kxed_view::view! { <div id="lc-room"></div> }
         }
     }
 
@@ -236,9 +236,7 @@ async fn first_realtime_form_carries_the_same_compiled_assets_to_both_subscriber
         [9; 8],
         Arc::new(RelaySequencer::new(8)),
     ));
-    let form = Lazy(|sink: &mut RenderSink<'_>| {
-        RenderCtx::new("room", 0).render(NumberInput::make("amount"), sink);
-    });
+    let form = RenderCtx::new("room", 0).render(NumberInput::make("amount"));
     assert_eq!(
         source.realtime("public:room", "room", form).await.unwrap(),
         1

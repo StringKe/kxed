@@ -28,8 +28,7 @@ kxed-livecell = { version = "0.0.19-alpha", features = ["sdui"] }
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use kxed_livecell::elements::{HtmlButton, HtmlP, HtmlSection, ToHtml};
-use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellRuntime, RenderCtx, Viewer};
+use kxed_livecell::{ComponentEvent, EventCtx, view, RenderSsr, LiveComponent, LiveError, LiveResult, LivecellRuntime, RenderCtx, Viewer};
 
 #[derive(Default)]
 struct Counter(u32);
@@ -42,11 +41,13 @@ impl LiveComponent for Counter {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlP::new().child(Html::text(&format!("Count: {}", self.0))))
-            .child(HtmlButton::new().r#type("button").data("livecell-click", "inc").child(Html::text("+1")))
-            .to_html()
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        view! {
+            <section>
+                <p>"计数 "{self.0}</p>
+                <button type="button" data-livecell-click="inc">"+1"</button>
+            </section>
+        }
     }
 }
 
@@ -57,7 +58,7 @@ let mut page = runtime.test("/", Viewer::anonymous()).await?;
 
 ## 核心入口
 
-- **运行时层（顶层）**：`LivecellRuntime`、`LiveComponent`、`MountCtx`、`EventCtx`、`RenderCtx`、`Html`、`elements`、`html!`、`style!`、`script!`、`Catalog`、`LiveTest`。
+- **运行时层（顶层）**：`LivecellRuntime`、`LiveComponent`、`MountCtx`、`EventCtx`、`RenderCtx`、`View`、`RenderSsr`、`view!`、`style!`、`script!`、`Catalog`、`LiveTest`。
 - **SDUI 层（`sdui`）**：`Schema`、`SchemaRender`、`Closure`、`TextInput`/`Select`/`DatePicker`/`RichText` 等字段、`Rule`/`Validator`/`Dehydrator`、`Table`/`RecordSource`、`Infolist`、`Widgets`、`PanelLayout`、`field_builders!`。
 - **Fly 应用层（`fly`）**：`Panel`、`PanelAccess`、`ResourceContract`、`DashboardContract`、`account::AccountService`、`ops` 运维页 trait，以及 `fly-seaorm` 下的 `seaorm::SeaOrmStore` 与 `seaorm::SeaOrmAccountService`。
 

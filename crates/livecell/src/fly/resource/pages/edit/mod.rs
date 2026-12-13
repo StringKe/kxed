@@ -11,16 +11,17 @@ pub(crate) use origin::{edit_from_view, view_return};
 use super::form::{self, FormView};
 use super::runner_of;
 use crate::fly::i18n;
-use crate::fly::resource::feedback::{back_link, failure_view};
+use crate::fly::resource::hook_bridge;
 use crate::fly::resource::{
     access::authorize, actions::ActionState, render_secret_reveal, OneTimeSecret, ResourceAccess,
     ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
     ACTION_DELETE, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
-use crate::sdui::{Button, Color, FormState, Link, SchemaRender};
+use crate::hooks::HookResourcePageKind;
+use crate::sdui::{Button, Color, FormState, Link};
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Language, Lazy, LiveComponent, LiveError,
-    LiveResult, MountCtx, RenderCtx, RenderSink, Style, Text,
+    LiveResult, MountCtx, RenderCtx, RenderSsr, Style, Text,
 };
 use serde_json::Value;
 
@@ -262,67 +263,49 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        use crate::fly::resource::hook_bridge;
-        use crate::hooks::HookResourcePageKind;
-        let slug = hook_bridge::resource_slug::<R>();
-        if let Some(error) = &self.error {
-            let ctx =
-                hook_bridge::error_ctx(ctx, &slug, HookResourcePageKind::Edit, error.page_status());
-            self.chrome().render_outcome(
-                &ctx,
-                Lazy(|s: &mut crate::RenderSink<'_>| {
-                    let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
-                    ctx.render(failure_view(error, Some(back), self.location.clone()), s);
-                }),
-                sink,
-            );
-            return;
-        }
-        let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::Edit, None);
-        self.version.remember(&ctx, R::version_field());
-        self.chrome().render(
-            &ctx,
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
-                hook_bridge::wrap_edit_body(
-                    &self.resource,
-                    &ctx,
-                    &self.record,
-                    Lazy(|inner: &mut crate::RenderSink<'_>| {
-                        let submit = if self.refresh_pending {
-                            Button::make(i18n::text(&ctx, "fly-reload-record", &[]))
-                                .action(submit::ACTION_RELOAD)
-                                .color(Color::Primary)
-                        } else {
-                            Button::make(i18n::label(&ctx, &self.submit_label))
-                                .action(ACTION_SAVE)
-                                .color(Color::Primary)
-                        };
-                        form::render(
-                            &ctx,
-                            FormView {
-                                schema: self.resource.edit_form(),
-                                key: Some(self.version.form_key()),
-                                submit,
-                                cancel: Link::make(
-                                    i18n::label(&ctx, &self.cancel_label),
-                                    self.cancel_url(),
-                                )
-                                .skeleton(self.cancel_skeleton()),
-                                error: self.form_error.as_deref(),
-                                unsaved: !self.refresh_pending
-                                    && (self.form.is_dirty() || self.version.restored()),
-                                submit_any_step: true,
-                            },
-                            inner,
-                        );
-                    }),
-                    s,
-                );
-            }),
-            sink,
-        );
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        hook_bridge::page::<R>(
+            ctx,
+            HookResourcePageKind::Edit,
+            self.error.as_ref(),
+            || (self.chrome(), self.list.clone(), self.location.clone()),
+            |ctx, sink| {
+                self.version.remember(&ctx, R::version_field());
+                let form = || {
+                    let submit = if self.refresh_pending {
+                        Button::make(i18n::text(&ctx, "fly-reload-record", &[]))
+                            .action(submit::ACTION_RELOAD)
+                            .color(Color::Primary)
+                    } else {
+                        Button::make(i18n::label(&ctx, &self.submit_label))
+                            .action(ACTION_SAVE)
+                            .color(Color::Primary)
+                    };
+                    form::render(
+                        ctx,
+                        FormView {
+                            schema: self.resource.edit_form(),
+                            key: Some(self.version.form_key()),
+                            submit,
+                            cancel: Link::make(
+                                i18n::label(&ctx, &self.cancel_label),
+                                self.cancel_url(),
+                            )
+                            .skeleton(self.cancel_skeleton()),
+                            error: self.form_error.as_deref(),
+                            unsaved: !self.refresh_pending
+                                && (self.form.is_dirty() || self.version.restored()),
+                            submit_any_step: true,
+                        },
+                    )
+                };
+                let body = Lazy::new(|s| {
+                    render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+                    hook_bridge::wrap_edit_body(&self.resource, &ctx, &self.record, form, s);
+                });
+                sink.render(self.chrome().render(ctx, body));
+            },
+        )
     }
 
     fn schema_state(&self) -> Value {

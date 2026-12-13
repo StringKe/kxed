@@ -1,7 +1,7 @@
 use crate::livecell::{handle_detached, CommandTasks};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, EventCtx,
-    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx, RenderSink, Viewer,
+    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx, RenderSsr, Viewer,
     PROTOCOL_VERSION,
 };
 use serde_json::json;
@@ -27,8 +27,8 @@ impl LiveComponent for Failing {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("failing");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "failing"
     }
 }
 

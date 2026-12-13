@@ -14,8 +14,8 @@ impl LiveComponent for AssetPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("asset page");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        "asset page"
     }
 
     fn styles(&self) -> Vec<crate::Style> {

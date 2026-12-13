@@ -1,5 +1,5 @@
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSsr,
     UploadHandler, UploadedFile,
 };
 use kxed::App;
@@ -15,8 +15,8 @@ impl LiveComponent for UploadPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_text("upload");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        "upload"
     }
 }
 

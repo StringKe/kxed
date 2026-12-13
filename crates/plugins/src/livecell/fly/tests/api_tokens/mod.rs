@@ -16,7 +16,7 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::{AppCtx, AppErr, RequestContext};
 use kxed_livecell::fly::account::AbilityOption;
 use kxed_livecell::fly::Panel;
-use kxed_livecell::{LiveComponent, RenderCtx, RenderSink};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use serde_json::json;
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -24,8 +24,8 @@ use tokio::sync::mpsc;
 struct Work;
 
 impl LiveComponent for Work {
-    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("Workbench");
+    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+        "Workbench"
     }
 }
 

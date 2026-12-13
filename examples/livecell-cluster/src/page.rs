@@ -1,7 +1,7 @@
 use kxed::plugins::livecell::sdui::{
-    Action, ComponentEvent, EventCtx, FileUpload, Lazy, LiveComponent, LiveResult, MountCtx,
-    RenderCtx, RenderSink, RenderSsr as _, Repeater, Schema, SchemaRender, Select, SelectOption,
-    Step, TextInput, TopicMessage, UploadTokenKey, Wizard,
+    Action, ComponentEvent, EventCtx, FileUpload, LiveComponent, LiveResult, MountCtx, RenderCtx,
+    RenderSsr, Repeater, Schema, SchemaRender, Select, SelectOption, Step, TextInput, TopicMessage,
+    UploadTokenKey, Wizard,
 };
 use kxed::serde_json;
 use kxed::view::view;
@@ -106,20 +106,17 @@ impl LiveComponent for ClusterPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let note = &self.note;
         let announcement = &self.announcement;
         view! {
             <section>
                 <h1>"Livecell Cluster Demo"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| {
-                    render_cluster_form(ctx, note, &self.token_key, sink);
-                })}
+                {cluster_form(ctx, note, &self.token_key)}
                 <p>{format!("Note: {note}")}</p>
                 <p>{format!("Announcement: {announcement}")}</p>
             </section>
         }
-        .render_to(sink);
     }
 }
 
@@ -131,46 +128,40 @@ fn stored_only(target: &str) -> bool {
     matches!(path.split('.').next(), Some("role" | "members"))
 }
 
-pub fn render_cluster_form(
-    ctx: RenderCtx<'_>,
+fn cluster_form<'a>(
+    ctx: RenderCtx<'a>,
     note: &str,
     token_key: &UploadTokenKey,
-    sink: &mut RenderSink<'_>,
-) {
+) -> impl RenderSsr + 'a {
     // 字段值由浏览器写回，只认本集群为同一租户签发的上传 token
     let key = token_key.clone();
     let avatar = FileUpload::make("avatar")
         .label("Avatar")
         .accept("image/*")
         .verify_token(move |token, viewer| key.open(token, viewer).is_some());
-    ctx.render(
-        Wizard::make("wizard").steps([
-            Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),
-            Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
-        ]),
-        sink,
-    );
-    ctx.render(
-        Repeater::make("members")
-            .label("Members")
-            .schema(Schema::new().component(TextInput::make("email").live())),
-        sink,
-    );
-    ctx.render(
-        Select::make("status")
-            .label("Status")
-            .options([
-                SelectOption::new("open", "Open"),
-                SelectOption::new("closed", "Closed"),
-            ])
-            .searchable()
-            .live(),
-        sink,
-    );
-    // 非 live 字段仅在表单整批提交时传递
-    ctx.render(TextInput::make("note").label("Note").value(note), sink);
-    ctx.render(avatar, sink);
-    ctx.render(Action::make("save").label("Save"), sink);
+    let wizard = Wizard::make("wizard").steps([
+        Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),
+        Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
+    ]);
+    let members = Repeater::make("members")
+        .label("Members")
+        .schema(Schema::new().component(TextInput::make("email").live()));
+    let status = Select::make("status")
+        .label("Status")
+        .options([
+            SelectOption::new("open", "Open"),
+            SelectOption::new("closed", "Closed"),
+        ])
+        .searchable()
+        .live();
+    (
+        ctx.render(wizard),
+        ctx.render(members),
+        ctx.render(status),
+        ctx.render(TextInput::make("note").label("Note").value(note)),
+        ctx.render(avatar),
+        ctx.render(Action::make("save").label("Save")),
+    )
 }
 
 #[cfg(test)]

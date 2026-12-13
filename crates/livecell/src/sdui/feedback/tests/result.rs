@@ -94,7 +94,7 @@ fn title_subtitle_and_extra_are_escaped_and_ordered() {
     let content = html.find("kxed-result-content").unwrap();
     assert!(title < extra && extra < content);
     assert!(html.contains("data-livecell-click=\"back\""));
-    let (_, assets) = crate::sdui::render_with_assets(|sink| ResultView::success().render(sink));
+    let (_, assets) = crate::RenderSsrExt::render_with_assets(&ResultView::success());
     assert!(assets.iter().any(|asset| matches!(
         asset,
         crate::sdui::ViewAsset::StyleSheet { href, .. } if href.ends_with("feedback.css")

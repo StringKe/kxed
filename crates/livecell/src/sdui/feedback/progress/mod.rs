@@ -13,7 +13,7 @@ pub use semi_circle::{SemiCircleLabelPosition, SemiCircleOrientation, SemiCircle
 use super::{clamp_percent, progress_style};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, RenderSsr};
 
 /// 分段条最多段数，再多就退化成看不清的细线。
 const MAX_STEPS: u8 = 50;
@@ -175,37 +175,31 @@ impl Progress {
             .collect()
     }
 
-    fn render_line(&self, percent: f64, widths: &[(f64, &Section)], sink: &mut RenderSink<'_>) {
+    fn line<'a>(&'a self, percent: f64, widths: &'a [(f64, &Section)]) -> impl crate::View + 'a {
         let class = if widths.is_empty() && self.steps > 0 {
             "kxed-progress-track kxed-progress-steps"
         } else {
             "kxed-progress-track"
         };
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            if !widths.is_empty() {
-                for (width, section) in widths {
-                    render_bar(*width, Some(section.color), s);
-                }
-            } else if self.steps > 0 {
-                let filled = ((percent / 100.0) * f64::from(self.steps)).round() as u8;
-                for step in 1..=self.steps {
-                    let is_filled = (step <= filled).then_some("");
-                    crate::view! {
-                        <span class="kxed-progress-step" data-filled=is_filled></span>
-                    }
-                    .render_to(s);
-                }
-            } else {
-                render_bar(percent, None, s);
-            }
-        });
+        let filled = ((percent / 100.0) * f64::from(self.steps)).round() as u8;
         crate::view! {
-            <div class={class}>{body}</div>
+            <div class={class}>
+                @if !widths.is_empty() {
+                    @for part in widths {
+                        {bar(part.0, Some(part.1.color))}
+                    }
+                } else if self.steps > 0 {
+                    @for step in 1..=self.steps {
+                        <span class="kxed-progress-step" data-filled={(step <= filled).then_some("")}></span>
+                    }
+                } else {
+                    {bar(percent, None)}
+                }
+            </div>
         }
-        .render_to(sink);
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let widths = self.section_widths(ctx);
         let percent = if widths.is_empty() {
             clamp_percent(self.percent.get(ctx))
@@ -244,25 +238,23 @@ impl Progress {
         if let Some(size) = self.size.get(ctx).data_value() {
             attrs = attrs.data(Size::DATA, size);
         }
-        let graphic = Lazy::new(|s: &mut RenderSink<'_>| match self.kind {
-            ProgressKind::Line => self.render_line(percent, &widths, s),
-            kind => svg::render_dial(kind == ProgressKind::Dashboard, percent, s),
-        });
-        let text_ref = text.as_str();
-        crate::view! {
+        let body = crate::view! {
             <div ..attrs>
-                {graphic}
+                @if self.kind == ProgressKind::Line {
+                    {self.line(percent, &widths)}
+                } else {
+                    {svg::dial(self.kind == ProgressKind::Dashboard, percent)}
+                }
                 @if self.show_info {
-                    <span class="kxed-progress-info" aria-hidden="true">{text_ref}</span>
+                    <span class="kxed-progress-info" aria-hidden="true">{text.as_str()}</span>
                 }
             </div>
-        }
-        .render_to(sink);
-        push_style(sink, progress_style());
+        };
+        (body, stylesheet(progress_style()))
     }
 }
 
-fn render_bar(width: f64, color: Option<Color>, sink: &mut RenderSink<'_>) {
+fn bar(width: f64, color: Option<Color>) -> impl crate::View {
     let class = match color {
         Some(color) => format!("kxed-progress-bar {}", color.class()),
         None => "kxed-progress-bar".to_owned(),
@@ -271,10 +263,9 @@ fn render_bar(width: f64, color: Option<Color>, sink: &mut RenderSink<'_>) {
     crate::view! {
         <span class={class.as_str()} style={style.as_str()}></span>
     }
-    .render_to(sink);
 }
 
-crate::sdui::schema::impl_schema_render!(Progress);
+crate::sdui::schema::impl_schema_render!(view Progress);
 
 const fn kind_token(kind: ProgressKind) -> &'static str {
     match kind {

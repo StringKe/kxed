@@ -1,7 +1,7 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::livecell::{
     ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, LiveComponent, LiveResult,
-    LivecellRuntime, MountCtx, PreEscaped, RenderCtx, RenderSink, Viewer, PROTOCOL_VERSION,
+    LivecellRuntime, MountCtx, PreEscaped, RenderCtx, RenderSsr, Viewer, PROTOCOL_VERSION,
 };
 use kxed::serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -21,8 +21,8 @@ impl LiveComponent for Feed {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_raw("<div id=\"feed\"></div>");
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        PreEscaped("<div id=\"feed\"></div>")
     }
 }
 

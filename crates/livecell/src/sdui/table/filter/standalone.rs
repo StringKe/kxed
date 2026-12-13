@@ -135,18 +135,14 @@ macro_rules! filter_set_builders {
                 self.set.capabilities()
             }
 
-            pub fn render(&self, sink: &mut RenderSink<'_>) {
-                self.render_schema(&ClosureCtx::empty(), sink);
-            }
-
             pub fn render_to_string(&self) -> String {
-                crate::sdui::render_to_string(|sink| self.render(sink))
+                crate::RenderSsrExt::render_to_string(self)
             }
         }
 
         impl RenderSsr for $component {
             fn render_to(&self, sink: &mut RenderSink<'_>) {
-                self.render(sink);
+                self.render_schema(&ClosureCtx::empty(), sink);
             }
         }
     };

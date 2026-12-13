@@ -43,7 +43,11 @@ pub(in crate::livecell::fly::http) struct RenderedFragment {
 }
 
 impl RenderedFragment {
-    pub(in crate::livecell::fly::http) fn render(f: impl FnOnce(&mut RenderSink<'_>)) -> Self {
+    pub(in crate::livecell::fly::http) fn render(view: impl RenderSsr) -> Self {
+        Self::capture(|sink| sink.render(view))
+    }
+
+    pub(in crate::livecell::fly::http) fn capture(f: impl FnOnce(&mut RenderSink<'_>)) -> Self {
         let (html, assets) = render_with_assets(f);
         Self { html, assets }
     }

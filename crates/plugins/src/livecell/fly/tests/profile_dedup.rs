@@ -18,7 +18,7 @@ use kxed_core::auth::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::{AppLink, Panel, PanelAccess};
-use kxed_livecell::{LiveComponent, RenderCtx, RenderSink, Viewer};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr, Viewer};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -136,8 +136,8 @@ impl SessionBackend for CountingSessionBackend {
 struct DummyPage(&'static str);
 
 impl LiveComponent for DummyPage {
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped(self.0);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        self.0
     }
 }
 

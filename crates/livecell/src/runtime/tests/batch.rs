@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ClientMessage, ComponentCall, ComponentEvent, RenderSink, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentCall, ComponentEvent, PROTOCOL_VERSION};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -22,9 +22,8 @@ impl LiveComponent for PartialFailure {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("value=");
-        sink.buf.push_usize(self.value);
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
+        ("value=", self.value)
     }
 }
 

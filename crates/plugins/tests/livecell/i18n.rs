@@ -10,7 +10,7 @@ use kxed_core::ConfigLoader;
 use kxed_plugins::i18n::I18nPlugin;
 use kxed_plugins::livecell::{
     Catalog, ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
-    RenderSink, RequestLanguage, Text,
+    RenderSsr, RequestLanguage, Text,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -22,8 +22,8 @@ impl LiveComponent for Greeting {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped(&ctx.t("greeting"));
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.t("greeting")
     }
 }
 

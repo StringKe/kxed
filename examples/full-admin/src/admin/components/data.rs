@@ -1,6 +1,6 @@
 //! 盘点清单：按类目树挑商品并逐个规格勾选已盘点（勾选仅保存在本页），覆盖类目树、可勾选列、颜色列、评级列、库存区间筛选、加载遮罩、按钮组与吸顶操作条。
 
-use crate::admin::page::{field, memory_list, PageCtx};
+use crate::admin::page::{field, filtered_page, PageCtx};
 use crate::seed::catalog::CATEGORIES;
 use crate::shop::entity::{product, sku};
 use kxed::plugins::livecell::fly::ResourceError;
@@ -11,8 +11,7 @@ use kxed::plugins::livecell::sdui::{
     TableState, TextColumn, Tree, TreeEvent, TreeNode, TreeState,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::plugins::seaorm::sea_orm::EntityTrait;
 use kxed::serde_json::{json, Value};
@@ -129,10 +128,7 @@ impl Stocktake {
                     let stock = row["stock"].as_i64().unwrap_or_default();
                     low.is_none_or(|low| stock >= low) && high.is_none_or(|high| stock <= high)
                 });
-                let mut rest = query.clone();
-                rest.clear_filter("stock_min");
-                rest.clear_filter("stock_max");
-                Ok(memory_list(rows.collect(), &rest, &["product", "code"]).await?)
+                Ok(filtered_page(rows, &query, &["product", "code"]).await?)
             }
         })
     }
@@ -255,7 +251,7 @@ impl LiveComponent for Stocktake {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let counted = self
             .table
             .records()
@@ -289,10 +285,6 @@ impl LiveComponent for Stocktake {
             .schema(Schema::new().component(tree).component(list));
         ResourcePage::make("盘点清单")
             .subheading("按类目挑出规格逐个勾选，勾选只保存在本页")
-            .render(
-                &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
-                sink,
-            );
+            .render(ctx, ctx.render(body))
     }
 }

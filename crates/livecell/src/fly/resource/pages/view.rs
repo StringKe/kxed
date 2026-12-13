@@ -4,7 +4,7 @@ use super::runner_of;
 use super::view_extras::{merge_styles, render_view_ready, CopyableHeading};
 use crate::fly::i18n;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
-use crate::fly::resource::feedback::{back_link, failure_view, header_delete, notify_error};
+use crate::fly::resource::feedback::{header_delete, notify_error};
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
@@ -14,8 +14,8 @@ use crate::fly::resource::{
 use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
 use crate::sdui::{
-    Color, ComponentEvent, ComponentOperation, EventCtx, Language, Lazy, LiveComponent, LiveError,
-    LiveResult, MountCtx, RenderCtx, RenderSink, RouteSkeleton, SchemaRender, Style, Text, Viewer,
+    Color, ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError,
+    LiveResult, MountCtx, RenderCtx, RenderSsr, RouteSkeleton, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -320,26 +320,14 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         )))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        if let Some(error) = &self.error {
-            let slug = crate::fly::resource::hook_bridge::resource_slug::<R>();
-            let ctx = crate::fly::resource::hook_bridge::error_ctx(
-                ctx,
-                &slug,
-                crate::hooks::HookResourcePageKind::View,
-                error.page_status(),
-            );
-            self.chrome().render_outcome(
-                &ctx,
-                Lazy(|s: &mut crate::RenderSink<'_>| {
-                    let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
-                    ctx.render(failure_view(error, Some(back), self.location.clone()), s);
-                }),
-                sink,
-            );
-            return;
-        }
-        render_view_ready(self, ctx, sink);
+    fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+        crate::fly::resource::hook_bridge::page::<R>(
+            ctx,
+            crate::hooks::HookResourcePageKind::View,
+            self.error.as_ref(),
+            || (self.chrome(), self.list.clone(), self.location.clone()),
+            |ctx, sink| render_view_ready(self, ctx, sink),
+        )
     }
 
     fn styles(&self) -> Vec<Style> {

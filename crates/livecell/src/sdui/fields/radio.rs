@@ -7,7 +7,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
 
 define_choice_option!(RadioOption);
 
@@ -136,7 +136,7 @@ impl Radio {
                     @for (key, item, input, label, description) in &items key=key.as_str() {
                         <label ..item>
                             <input ..input>
-                            {Lazy::new(|s| OptionText::plain(label).describe(description.as_deref()).render(s))}
+                            {OptionText::plain(label).describe(description.as_deref()).view()}
                         </label>
                     }
                 </div>

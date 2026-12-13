@@ -180,3 +180,69 @@ fn unkeyed_at_for_renders_diffs_and_dispatches_events() {
     let s3 = v2.snapshot();
     assert!(diff_blocks(&s2, &s3, &mut scratch).is_empty());
 }
+
+#[test]
+fn sibling_components_keep_distinct_handlers_across_render_and_snapshot() {
+    fn button(count: Arc<AtomicUsize>, step: usize) -> impl View {
+        view! {
+            <button on:click={
+                let count = Arc::clone(&count);
+                move || { count.fetch_add(step, SeqCst); }
+            }>{step}</button>
+        }
+    }
+
+    let count = Arc::new(AtomicUsize::new(0));
+    let children = (
+        button(Arc::clone(&count), 1),
+        "<&",
+        Some(button(Arc::clone(&count), 10)),
+    );
+    let page = view! { <main>{&children}</main> };
+    let html = page.render_to_string();
+    let ids = extract_click_ids(&html);
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    assert!(html.contains("&lt;&amp;"));
+    assert_eq!(html, page.render_to_string());
+    assert_eq!(html, page.snapshot().materialize_html());
+    for (id, expected) in ids.into_iter().zip([1, 11]) {
+        assert_eq!(
+            page.dispatch_event_checked(id, &Event::click()),
+            DispatchOutcome::Handled
+        );
+        assert_eq!(count.load(SeqCst), expected);
+    }
+}
+
+#[test]
+fn captured_children_keep_their_event_scope_and_share_assets() {
+    let mut buf = HtmlBuffer::new();
+    let mut assets = AssetCollector::new();
+    let mut registry = kxed_view::render::EventRegistry::default();
+    let mut sink = RenderSink::new(&mut buf, &mut assets).with_event_registry(&mut registry);
+    let child = view! { <button on:click={|| {}}>{42}</button> };
+    let scoped = sink.with_dynamic_scope(7, |parent| {
+        let captured = parent.without_anchors(|nested| {
+            nested.capture(|inner| {
+                inner.assets.push(Asset::InlineCss {
+                    key: "button".into(),
+                    css: "button { color: blue }".into(),
+                });
+                inner.render(&child);
+            })
+        });
+        assert!(!captured.contains("<!--kx:"));
+        parent.render(&child);
+        captured
+    });
+    assert_eq!(assets.len(), 1);
+    let html = buf.into_string();
+    assert!(html.contains("<!--kx:"));
+    assert_eq!(extract_click_ids(&html).len(), 1);
+    assert_eq!(extract_click_ids(&html), extract_click_ids(&scoped));
+    assert_ne!(
+        extract_click_ids(&html),
+        extract_click_ids(&child.render_to_string())
+    );
+}

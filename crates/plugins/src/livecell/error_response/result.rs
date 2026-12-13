@@ -77,57 +77,38 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
 
 #[cfg(not(feature = "livecell-sdui"))]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
-    use kxed_livecell::{Layout, RenderSink, RenderSsr, StaticDocumentOptions};
+    use kxed_livecell::{Layout, StaticDocumentOptions};
 
-    struct ErrorPageBody<'a> {
-        brand: Option<&'a str>,
-        status_code: String,
-        title: &'a str,
-        detail: &'a str,
-        exits: &'a [Exit<'a>],
-    }
-
-    impl RenderSsr for ErrorPageBody<'_> {
-        fn render_to(&self, sink: &mut RenderSink<'_>) {
-            let brand = self.brand.map(kxed_view::PreEscaped);
-            sink.render(kxed_view::view! {
-                <div class="kxed-simple-page">
-                    <main class="kxed-simple-page-panel">
-                        @match brand {
-                            Some(raw_brand) => {
-                                <div class="kxed-simple-page-brand">{raw_brand}</div>
-                            },
-                            None => {},
-                        }
-                        <span class="kxed-result-code">{self.status_code.as_str()}</span>
-                        <h1>{self.title}</h1>
-                        <p>{self.detail}</p>
-                        <p>
-                            @for (index, exit) in self.exits.iter().enumerate() key=index {
-                                <a
-                                    href={exit.href}
-                                    class={if index == 0 {
-                                        "kxed-button kxed-color-primary"
-                                    } else {
-                                        "kxed-button kxed-color-default"
-                                    }}
-                                >
-                                    {exit.label.as_str()}
-                                </a>
-                            }
-                        </p>
-                    </main>
-                </div>
-            });
-        }
-    }
-
-    let main = ErrorPageBody {
-        brand: input.brand,
-        status_code: input.status.as_u16().to_string(),
-        title: input.title,
-        detail: input.detail,
-        exits: input.exits,
+    let brand = input.brand.map(kxed_view::PreEscaped);
+    let status_code = input.status.as_u16().to_string();
+    let main = kxed_view::view! {
+        <div class="kxed-simple-page">
+            <main class="kxed-simple-page-panel">
+                @match brand {
+                    Some(raw_brand) => {
+                        <div class="kxed-simple-page-brand">{raw_brand}</div>
+                    },
+                    None => {},
+                }
+                <span class="kxed-result-code">{status_code.as_str()}</span>
+                <h1>{input.title}</h1>
+                <p>{input.detail}</p>
+                <p>
+                    @for (index, exit) in input.exits.iter().enumerate() key=index {
+                        <a
+                            href={exit.href}
+                            class={if index == 0 {
+                                "kxed-button kxed-color-primary"
+                            } else {
+                                "kxed-button kxed-color-default"
+                            }}
+                        >
+                            {exit.label.as_str()}
+                        </a>
+                    }
+                </p>
+            </main>
+        </div>
     };
     let fallback = Layout::new();
     let layout = input.layout.unwrap_or(&fallback);

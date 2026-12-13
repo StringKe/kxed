@@ -23,7 +23,7 @@ mod tests {
     use super::*;
     use kxed_core::plugin::PluginStopSignal;
     use kxed_livecell::{
-        ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits, RenderCtx, RenderSink,
+        ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits, RenderCtx, RenderSsr,
         Viewer,
     };
 
@@ -34,8 +34,8 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_escaped("stuck");
+        fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+            "stuck"
         }
 
         async fn drop_component(&mut self) -> LiveResult {

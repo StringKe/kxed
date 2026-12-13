@@ -10,9 +10,9 @@ use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
 };
 use kxed::plugins::livecell::sdui::{
-    push_style, sanitize_html as sanitize, ClosureCtx, Color, Grid, Lazy, Link, PageLanguage,
-    PreEscaped, Progress, RenderSink, RenderSsr as _, RouteSkeleton, Schema, SchemaComponent,
-    SchemaNode, Stat, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
+    push_style, sanitize_html as sanitize, ClosureCtx, Color, Grid, Link, PageLanguage, PreEscaped,
+    Progress, RenderSink, RouteSkeleton, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
+    Stat, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
 };
 use kxed::plugins::livecell::style;
 use kxed::serde_json::Value;
@@ -127,7 +127,7 @@ impl DashboardWidget for Notice {
         impl SchemaComponent for NoticeBody {
             fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
                 let notice = PreEscaped(self.notice_html.as_str());
-                view! {
+                sink.render(view! {
                     <div class="kxed-widget-group board-notice">
                         <p class="kxed-widget-group-label">"公告"</p>
                         {notice}
@@ -135,11 +135,10 @@ impl DashboardWidget for Notice {
                     <div class="kxed-widget-group">
                         <p class="kxed-widget-group-label">"常用入口"</p>
                         <div class="kxed-widget-links">
-                            {Lazy::new(|sink: &mut RenderSink<'_>| self.shortcuts.render(ctx, sink))}
+                            {self.shortcuts.view_in(ctx)}
                         </div>
                     </div>
-                }
-                .render_to(sink);
+                });
                 push_style(sink, style!(file: "assets/board.css"));
             }
         }
@@ -254,14 +253,13 @@ impl DashboardWidget for Alerts {
         impl SchemaComponent for AlertItem {
             fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
                 let caption = self.caption.as_str();
-                view! {
+                sink.render(view! {
                     <p>
                         {caption}
                         " "
-                        {Lazy::new(|sink: &mut RenderSink<'_>| self.link.render_schema(ctx, sink))}
+                        {self.link.view_in(ctx)}
                     </p>
-                }
-                .render_to(sink);
+                });
                 self.bar.render_schema(ctx, sink);
             }
         }
