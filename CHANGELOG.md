@@ -9,9 +9,13 @@
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
   - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
 
-- **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。注册了 `MeshPlugin` 的子应用在测试里要把 `fly.accounts.sso.revocation.mode` 设为 `off`。
+- **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。测试里启用了 `MeshPlugin`（`mesh.enabled = true`）又没有 Hub 时，要把 `fly.accounts.sso.revocation.mode` 设为 `off`；`mesh.enabled = false` 时不核对吊销，无需设置。
+
+- **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
 
 ### 变更
+
+- **Fly 列表标签改为异步生成（`kxed-livecell`：`fly`）**。`ResourceContract::filter_tabs` 返回 `impl Future<Output = Result<FilterTabs, ResourceError>>`，可以按 viewer 查库生成标签（如只列员工可见的站点）。列表页在授权通过后才取标签；首屏取不到时整页显示错误，写入后重新取数时取不到则沿用旧标签并弹通知。地址里的标签键不在新标签组里时，取数和高亮都回落到默认标签。已覆写 `filter_tabs` 的资源改成 `async fn` 并用 `Ok(..)` 包住返回值。
 
 - **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
 

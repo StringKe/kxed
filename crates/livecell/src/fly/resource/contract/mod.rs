@@ -75,9 +75,12 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn table_for(&self, state: &TableState) -> Table {
         Self::table(state)
     }
-    /// 列表页顶部筛选标签，支持角标计数、URL `?tab=` 同步与可选列集/附加筛选；缺省为空。
-    fn filter_tabs(&self, _viewer: &Viewer) -> FilterTabs {
-        FilterTabs::new()
+    /// 列表页顶部筛选标签，可按 viewer 异步生成，缺省为空；标签不是权限边界，可见范围仍须在 `list` 里按 viewer 过滤。
+    fn filter_tabs(
+        &self,
+        _viewer: &Viewer,
+    ) -> impl Future<Output = Result<FilterTabs, ResourceError>> + Send {
+        async { Ok(FilterTabs::new()) }
     }
     /// 列表页分页模式，缺省 `Standard`；千万级大表可设为 `Simple` 跳过 `COUNT(*)`。
     fn pagination_mode() -> PaginationMode {

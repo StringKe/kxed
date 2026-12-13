@@ -1,5 +1,5 @@
 //! 表格顶部快捷标签页：支持角标计数、URL `?tab=` 同步、可选附加筛选条件与可选列集覆盖。
-//! 切换标签保留用户当前筛选器并重置分页，附加筛选只在发给数据源时合并，切回其他标签自动解除。
+//! 切换标签重置分页，缺省保留用户当前筛选器，`reset_filters_on_switch` 时回到默认查询的筛选；附加筛选只在发给数据源时合并，切回其他标签自动解除。
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use serde_json::Value;
@@ -89,6 +89,7 @@ pub struct FilterTabs {
     tabs: Vec<TableTab>,
     default_tab: Option<String>,
     label: Closure<String>,
+    reset_filters_on_switch: bool,
 }
 
 impl Default for FilterTabs {
@@ -103,6 +104,7 @@ impl FilterTabs {
             tabs: Vec::new(),
             default_tab: None,
             label: crate::sdui::i18n::msg("sdui-table-filter-tabs"),
+            reset_filters_on_switch: false,
         }
     }
 
@@ -129,6 +131,16 @@ impl FilterTabs {
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
         self.label = label.into_closure();
         self
+    }
+
+    /// 切换到另一个标签时清空筛选、全局搜索与单列搜索；适合每个标签是独立数据范围（如按站点分 Tab）的列表。
+    pub fn reset_filters_on_switch(mut self) -> Self {
+        self.reset_filters_on_switch = true;
+        self
+    }
+
+    pub const fn should_reset_filters_on_switch(&self) -> bool {
+        self.reset_filters_on_switch
     }
 
     pub fn is_empty(&self) -> bool {
@@ -160,11 +172,10 @@ impl FilterTabs {
             .or_else(|| self.default_key().and_then(|key| self.find(key)))
     }
 
-    /// 收集所有标签附加筛选映射，供 `TableState` 合并到数据源查询。
+    /// 每个标签键到它的附加筛选（可为空），供 `TableState` 合并到数据源查询并识别已失效的标签键。
     pub fn tab_filters_map(&self) -> BTreeMap<String, BTreeMap<String, Value>> {
         self.tabs
             .iter()
-            .filter(|tab| !tab.filters.is_empty())
             .map(|tab| (tab.key.clone(), tab.filters.clone()))
             .collect()
     }

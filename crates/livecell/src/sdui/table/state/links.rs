@@ -52,17 +52,7 @@ impl TableState {
     /// 清掉全部筛选、全局搜索与单列搜索之后的地址。
     pub fn clear_all_filters_url(&self) -> String {
         let mut query = self.query.clone();
-        query.clear_filters();
-        query.set_search("");
-        for column in self
-            .query
-            .column_searches()
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>()
-        {
-            query.set_column_search(column, "");
-        }
+        query.reset_filters_to(&TableQuery::new());
         self.url_for(&query)
     }
 
@@ -76,11 +66,30 @@ impl TableState {
         self.url_for(&query)
     }
 
-    /// 切换顶部筛选标签的链接：保留当前筛选器与搜索词，并重置分页。
+    /// 切换顶部筛选标签的链接：重置分页；标签组声明了 `reset_filters_on_switch` 时同时清空筛选与搜索词，否则保留。
     pub fn tab_url(&self, tab: &str) -> String {
         let mut query = self.query.clone();
-        query.set_tab((!tab.is_empty()).then(|| tab.to_string()));
+        self.switch_tab(&mut query, (!tab.is_empty()).then(|| tab.to_string()));
         self.url_for(&query)
+    }
+
+    /// 点当前激活的标签不算切换，不清空筛选。清空回到 `defaults`，`table_defaults()` 的固定范围不能因切标签丢掉。
+    pub(super) fn switch_tab(&self, query: &mut TableQuery, tab: Option<String>) {
+        if self.tabs_reset_filters
+            && self.active_tab(tab.as_deref()) != self.active_tab(query.tab())
+        {
+            query.reset_filters_to(&self.defaults);
+        }
+        query.set_tab(tab);
+    }
+
+    /// 与 `FilterTabs::active` 同一套回落规则：已不在当前标签组里的键按默认标签处理，取数与高亮才不会错位。
+    fn active_tab<'a>(&'a self, tab: Option<&'a str>) -> Option<&'a str> {
+        let declared =
+            |key: &&str| self.tab_filters.is_empty() || self.tab_filters.contains_key(*key);
+        tab.filter(declared)
+            .or(self.defaults.tab().filter(declared))
+            .or(self.default_tab.as_deref())
     }
 
     /// 同时写入多维筛选值之后的地址，日期区间预设用它一步写入起止两端并重置分页。
@@ -93,7 +102,11 @@ impl TableState {
     }
 
     /// 登记顶部标签组的能力与附加筛选条件；激活标签时自动把附加筛选并入发给数据源的查询。
+    /// 标签组可按 viewer 动态生成，每次登记都整体替换上一次的标签键、附加筛选与切换策略。
     pub fn declare_tabs(&mut self, tabs: &FilterTabs) {
+        self.tab_filters = tabs.tab_filters_map();
+        self.default_tab = tabs.default_key().map(str::to_string);
+        self.tabs_reset_filters = tabs.should_reset_filters_on_switch();
         if tabs.is_empty() {
             return;
         }
@@ -104,21 +117,15 @@ impl TableState {
             .tabs(tabs.items().iter().map(|tab| tab.key().to_string()))
             .filters(tabs.filter_keys());
         self.url = self.url.clone().with_capabilities(merged);
-        self.tab_filters = tabs.tab_filters_map();
-        self.default_tab = tabs.default_key().map(str::to_string);
     }
 
     pub(super) fn source_query(&self) -> TableQuery {
         let mut capabilities = self.capabilities().including(&self.defaults);
         let mut query = self.query.clone();
-        let active_tab = query
-            .tab()
-            .or(self.defaults.tab())
-            .or(self.default_tab.as_deref())
-            .map(str::to_string);
-        if let Some(extra) = active_tab
-            .as_deref()
+        if let Some(extra) = self
+            .active_tab(query.tab())
             .and_then(|key| self.tab_filters.get(key))
+            .filter(|extra| !extra.is_empty())
         {
             let page = query.pagination().clone();
             capabilities = capabilities.filters(extra.keys().cloned());

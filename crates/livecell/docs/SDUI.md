@@ -565,6 +565,7 @@ fn feed(source: SharedRecordSource) {
 **工具条、列配置、树形表与展开行**：
 
 - 区域顺序与吸顶：自上而下依次为查询表单、工具条（起始侧 `kxed-table-toolbar-search` 放搜索与筛选，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置）、生效筛选条、批量操作条、表格（带键盘可聚焦横向滚动区，由 `caption` 提供可访问名）与分页条。Panel 内无自带纵向滚动的表格在 48rem 以上自动将表头吸顶于顶栏下方。
+- 顶部筛选标签：`Table::filter_tabs(FilterTabs)` 渲染标签栏，`TableState::declare_tabs` 登记标签键与附加筛选（每次登记整体替换，标签组可动态生成）。切换标签写 URL 的 `tab` 并重置分页，缺省保留当前筛选；`FilterTabs::reset_filters_on_switch()` 时筛选、全局搜索与单列搜索回到 `with_defaults` 的取值（默认查询里的固定范围不丢），排序、分组、每页条数与列设置保留，点当前标签不清空。
 - 汇总与分组：数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总；列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染。
 - 列显隐与密度：`toggleable()`/`toggleable_hidden()` 写 `<表>_cols`（`Table::visible_column_names` 读取）；`reorderable_columns()` 写 `order`；`density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](#尺寸体系)）。
 - 宽度与窄屏：`width`、`min_width`、`align` 控制列宽与对齐；`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 40rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 40rem 以下将每行转为堆叠卡片。
