@@ -222,6 +222,12 @@ async fn an_unreachable_hub_answers_503_instead_of_bouncing_to_the_hub_login() {
         !cleared_sso(&cookies),
         "the ticket must survive a Hub outage"
     );
+    for page in ["/account/profile", "/account/sessions"] {
+        let (status, cookies, loc, _) =
+            send(&pair.mini, "GET", page, Some(&sso), &MINI, String::new()).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{page} {loc:?}");
+        assert!(!cleared_sso(&cookies), "{page}");
+    }
 
     let forged = "kxed_sso=not-a-ticket";
     let (status, _, loc, _) = send(

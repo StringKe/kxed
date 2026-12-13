@@ -2,7 +2,7 @@ mod claims;
 pub(crate) mod hub_logout;
 pub(crate) mod mesh_revocation;
 mod roles;
-mod verify;
+pub(crate) mod verify;
 
 pub(crate) use claims::{now_unix, RevocationHook};
 pub use claims::{SsoRevocationCheck, StatelessSsoClaims};

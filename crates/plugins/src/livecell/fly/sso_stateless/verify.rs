@@ -101,8 +101,11 @@ impl StatelessSsoRuntime {
     }
 
     pub(crate) async fn verify_headers(&self, headers: &HeaderMap) -> Option<StatelessSsoClaims> {
-        let token = extract_cookie(headers, &self.cookie_name)?;
-        self.verify_token(&token).await
+        self.verify_token(&self.ticket(headers)?).await
+    }
+
+    pub(crate) fn ticket(&self, headers: &HeaderMap) -> Option<String> {
+        extract_cookie(headers, &self.cookie_name)
     }
 
     pub(crate) fn cached_claims(

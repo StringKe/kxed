@@ -5,6 +5,7 @@ use crate::auth::{
 use crate::livecell::fly::sso::{self, FlySsoConfig};
 use crate::livecell::fly::sso_revocation::SsoRevocationMode;
 use crate::livecell::fly::sso_stateless::mesh_revocation::SsoRevokedEvent;
+use crate::livecell::fly::sso_stateless::verify::TicketCheck;
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::session::{Session, SessionConfig};
 use axum::http::{HeaderMap, HeaderValue};
@@ -149,13 +150,20 @@ impl FlyAccounts {
         let Some(rt) = installed.stateless_sso.as_ref() else {
             return Ok(None);
         };
-        Ok(rt.verify_headers(headers).await.map(|claims| {
-            let viewer = claims.to_viewer_with_principal_type(
-                rt.guard().as_str(),
-                installed.principal_type.as_deref(),
-            );
-            self.enrich_viewer(viewer, None)
-        }))
+        let Some(token) = rt.ticket(headers) else {
+            return Ok(None);
+        };
+        // Hub 失联不能当成未登录：账户页会跳回 Hub 登录，Hub 认得会话又签回来，形成循环。
+        let claims = match rt.check_ticket(&token).await {
+            TicketCheck::Valid(claims) => *claims,
+            TicketCheck::Rejected => return Ok(None),
+            TicketCheck::Unavailable => return Err(AccountError::Unavailable),
+        };
+        let viewer = claims.to_viewer_with_principal_type(
+            rt.guard().as_str(),
+            installed.principal_type.as_deref(),
+        );
+        Ok(Some(self.enrich_viewer(viewer, None)))
     }
 
     /// Hub 侧在业务推进用户吊销水位（如 `sso_revoked_before`、离职、强制下线）后主动向已连接 Spoke 推送失效通知；
