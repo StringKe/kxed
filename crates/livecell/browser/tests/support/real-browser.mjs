@@ -27,9 +27,11 @@ export function bundle(entry) {
 }
 
 const runtimeBundle = () => bundle('browser/index.ts')
-const BEFORE_ALPINE_BUNDLES = [['/kxed-sdui-components.js', 'browser/bundles/sdui-components.ts']]
-const AFTER_ALPINE_BUNDLES = [
+const BEFORE_ALPINE_BUNDLES = [
+  ['/kxed-sdui-components.js', 'browser/bundles/sdui-components.ts'],
   ['/kxed-form-widgets.js', 'browser/bundles/form-widgets.ts'],
+]
+const AFTER_ALPINE_BUNDLES = [
   ['/kxed-table-grid.js', 'browser/bundles/table-grid.ts'],
   ['/kxed-passkey.js', 'browser/bundles/passkey.ts'],
   ['/kxed-upload.js', 'browser/bundles/upload.ts'],

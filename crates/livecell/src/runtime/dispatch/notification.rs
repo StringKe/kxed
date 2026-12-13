@@ -33,7 +33,7 @@ impl LivecellRuntime {
                 returns: vec![serde_json::Value::Null],
                 dispatches: Vec::new(),
                 error: None,
-                assets: delivery.assets.descriptors(),
+                assets: delivery.descriptors(),
                 effects: vec![delivery.effect],
             },
             1,

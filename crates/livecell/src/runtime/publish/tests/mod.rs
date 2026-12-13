@@ -49,9 +49,24 @@ impl LiveComponent for Feed {
         Ok(())
     }
 
-    async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> LiveResult {
+    async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.subject == "mallory" {
             return Err(LiveError::forbidden("access revoked"));
+        }
+        if message.is("patch") {
+            let fragment = |href: &'static str| {
+                crate::Lazy(move |sink: &mut RenderSink<'_>| {
+                    sink.push_asset(crate::ViewAsset::StyleSheet {
+                        href: href.to_owned(),
+                        integrity: None,
+                    });
+                    sink.buf.push_static("<p>feed</p>");
+                })
+            };
+            ctx.append_html("log", fragment("/log.css"));
+            ctx.patch("region", fragment("/region.css"));
+            ctx.notify("success", "done");
+            return Ok(());
         }
         assert!(message.is("added"));
         self.seen.push(message.decode()?);

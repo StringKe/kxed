@@ -11,9 +11,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, PreparedField,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{
-    push_style, render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
-};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 pub(super) fn render_upload(
     field: &Field,
@@ -22,82 +20,82 @@ pub(super) fn render_upload(
     parent_ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    crate::sdui::bundles::push_sdui_components(sink);
-    crate::sdui::bundles::push_upload(sink);
     let prepared = field.prepare(parent_ctx);
-    let control = {
-        let ctx = prepared.ctx();
-        let multiple = core.multiple.get(&ctx);
-        let policy = core.limits.resolve(&ctx);
-        let current = ctx.get(&prepared.name);
-        let entries = descriptor::entries(current, multiple, &policy);
-        // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
-        let array = matches!(current, Some(serde_json::Value::Array(_)));
-        let visible = field.visible.get(&ctx);
-        if array && visible {
-            register_rendered(parent_ctx, &prepared.name, RenderedCollection::View);
-        }
-        let interactive = field.is_interactive(&ctx);
-        let target = prepared.wire_target(&prepared.name);
-        if core.direct && core.presign_url.is_none() && interactive && visible {
-            register_direct_upload(parent_ctx, &target);
-        }
-        let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());
-        let list = core.view.list(
-            &ctx,
-            &prepared.name,
-            multiple && array,
-            interactive,
-            aspect_ratio.clone(),
-        );
-        let delete_label = core.view.delete_label.get(&ctx);
-        let status_config = StatusConfig {
-            target: &target,
-            local_preview: core.local_preview,
-            remove_label: &delete_label,
-            aspect_ratio: aspect_ratio.as_deref(),
-        };
-        let root_class = ElementKind::FILE_UPLOAD.default_classes();
-        let prepared_ref = &prepared;
-        let ctx_ref = &ctx;
-        let policy_ref = &policy;
-        let target_ref = target.as_str();
-        let hints_ref = hints.as_ref();
-        let status_config_ref = &status_config;
-        let list_ref = &list;
-        let entries_ref = entries.as_slice();
-        render_to_string(|s| {
-            s.render(view! {
-                <div class=root_class>
-                    {Lazy::new(|s2: &mut RenderSink<'_>| {
-                        render_input(
-                            field,
-                            core,
-                            prepared_ref,
-                            ctx_ref,
-                            policy_ref,
-                            multiple,
-                            entries_ref.len(),
-                            target_ref,
-                            s2,
-                        );
-                    })}
-                    @match hints_ref {
-                        Some(hints) => {
-                            {Lazy::new(|s2: &mut RenderSink<'_>| render_image_hints(hints, s2))}
-                        },
-                        None => {},
-                    }
-                    {Lazy::new(|s2: &mut RenderSink<'_>| {
-                        status::render_progress(status_config_ref, ctx_ref, s2);
-                        list_ref.render(ctx_ref, entries_ref, s2);
-                    })}
-                </div>
-            });
-        })
+    let ctx = prepared.ctx();
+    let multiple = core.multiple.get(&ctx);
+    let policy = core.limits.resolve(&ctx);
+    let current = ctx.get(&prepared.name);
+    let entries = descriptor::entries(current, multiple, &policy);
+    // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
+    let array = matches!(current, Some(serde_json::Value::Array(_)));
+    let visible = field.visible.get(&ctx);
+    if array && visible {
+        register_rendered(parent_ctx, &prepared.name, RenderedCollection::View);
+    }
+    let interactive = field.is_interactive(&ctx);
+    let target = prepared.wire_target(&prepared.name);
+    if core.direct && core.presign_url.is_none() && interactive && visible {
+        register_direct_upload(parent_ctx, &target);
+    }
+    let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());
+    let list = core.view.list(
+        &ctx,
+        &prepared.name,
+        multiple && array,
+        interactive,
+        aspect_ratio.clone(),
+    );
+    let delete_label = core.view.delete_label.get(&ctx);
+    let status_config = StatusConfig {
+        target: &target,
+        local_preview: core.local_preview,
+        remove_label: &delete_label,
+        aspect_ratio: aspect_ratio.as_deref(),
     };
-    push_style(sink, crate::sdui::style!(file: "assets/fileupload.css"));
-    prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
+    let root_class = ElementKind::FILE_UPLOAD.default_classes();
+    let prepared_ref = &prepared;
+    let ctx_ref = &ctx;
+    let policy_ref = &policy;
+    let target_ref = target.as_str();
+    let hints_ref = hints.as_ref();
+    let status_config_ref = &status_config;
+    let list_ref = &list;
+    let entries_ref = entries.as_slice();
+    let control = view! {
+        <div class=root_class>
+            {Lazy::new(|s2: &mut RenderSink<'_>| {
+                render_input(
+                    field,
+                    core,
+                    prepared_ref,
+                    ctx_ref,
+                    policy_ref,
+                    multiple,
+                    entries_ref.len(),
+                    target_ref,
+                    s2,
+                );
+            })}
+            @match hints_ref {
+                Some(hints) => {
+                    {Lazy::new(|s2: &mut RenderSink<'_>| render_image_hints(hints, s2))}
+                },
+                None => {},
+            }
+            {Lazy::new(|s2: &mut RenderSink<'_>| {
+                status::render_progress(status_config_ref, ctx_ref, s2);
+                list_ref.render(ctx_ref, entries_ref, s2);
+            })}
+        </div>
+    };
+    prepared.wrap_control(
+        FieldChrome::Group,
+        |s| {
+            push_style(s, crate::sdui::style!(file: "assets/fileupload.css"));
+            control.render_to(s);
+        },
+        sink,
+    );
 }
 
 fn render_image_hints(hints: &ImageHints, sink: &mut RenderSink<'_>) {

@@ -1,10 +1,12 @@
 // 浏览器全局对象的内部声明。runtime 不发布类型，这里只让 TypeScript 认识页面上已经存在的 Alpine 与 runtime 自己挂的 $kxed，不描述对外 SDK。
 import type { KxedClientsApi } from './clients'
+import type { ComponentStack } from './dom/stack-manager'
 import type { createViewPatcher, patchDomTree } from './dom/view-patcher'
 import type { KxedBrowser, KxedDispose, KxedPlugin } from './extensions/hooks'
 import type { UploadDeadlines, UploadTransport } from './transports/upload'
 
 export interface AlpineRuntime {
+  deferInit?(element: Element, ready: Promise<void>): void
   magic(name: string, factory: () => unknown): void
   data(name: string, factory: (...args: never[]) => object): void
   reactive?<T extends object>(target: T): T
@@ -13,17 +15,20 @@ export interface AlpineRuntime {
   mutateDom?(callback: () => void): void
 }
 
-export type KxedComponentRegistrar = (alpine: AlpineRuntime, kxed: KxedBrowser) => void
+export type KxedComponentRegistrar = (alpine: AlpineRuntime, kxed: KxedBrowser, stack: ComponentStack) => void
+export type ComponentBundle = 'form-widgets' | 'sdui-components'
 
 export interface KxedGlobalApi {
   clients?: KxedClientsApi
   viewPatcher?: typeof createViewPatcher
   patchDomTree?: typeof patchDomTree
   use?: (plugin: KxedPlugin) => KxedDispose
-  registerComponents?: (register: KxedComponentRegistrar) => void
+  registerComponents?: (register: KxedComponentRegistrar, bundle: ComponentBundle) => void
   attachClients?: (clients: KxedClientsApi) => void
   syncSelectPanelUi?: (panel: Element, value: unknown) => void
   copy?: (button: HTMLElement, text: string) => void
+  syncCarriers?: (scope: Element) => void
+  syncDateRanges?: (scope: Element) => void
   createUploadTransport?: (deadlines: () => UploadDeadlines) => UploadTransport
 }
 

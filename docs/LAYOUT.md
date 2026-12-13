@@ -70,6 +70,7 @@ crates/                    主包与冒烟测试
   livecell/                服务端驱动 UI 引擎、SDUI 组件库、Fly 后台与应用前端构建资产
     assets/                Livecell / SDUI / Fly 样式与浏览器运行时产物
     browser/               浏览器端 TypeScript 运行时源码
+    browser-build/         浏览器打包插件，构建时复用高频字符串和属性名
     docs/                  LIVECELL、SDUI、LIVECELL-COMPONENT、FLY、FLY-DESIGN 与 FLY-GUIDE 手册
     e2e/                   真实浏览器端到端回归测试
     src/                   engine、sdui 与 fly 源码实现
@@ -134,7 +135,7 @@ benchmark/                 唯一的性能、容量饱和与多进程门禁套�
       fabric_node/         Fabric 多进程被测工作节点
       fabric_orchestrator/ Fabric 汇合、流控、死节点摘除与 33 节点超限门禁
       gates/               单进程微基准、框架持久 Task 与多进程容量门禁
-      livecell_browser/    真实无头 Chrome 下的 Livecell 首连与 morph 延迟测量
+      livecell_browser/    真实无头 Chrome 下的 Livecell 首连、morph 延迟与表单脚本体积测量
       micro_hotpaths/      内存检索、本地有序集合、Duration 与 HTML 转义热路径微基准
       resident_node/       带持久计数与 fence 存储的 Resident 被测节点
       resident_orchestrator/ Resident 稳态、冻结、崩溃接管、网络分区与虚拟机暂停门禁

@@ -262,6 +262,29 @@ test('failure notice exposes x-request-id in custom event detail and rendered al
     assert.deepEqual(copied, ['req-trace-42'])
     assert.equal(copyBtn.attributes.get('data-kxed-copied'), 'true')
 
+    const result = badge.find('kxed-command-notice-copy-result')
+    const clipboard = navigator.clipboard
+    for (const unavailable of [
+      undefined,
+      {},
+      {
+        writeText: async () => {
+          throw new DOMException('denied', 'NotAllowedError')
+        },
+      },
+    ]) {
+      navigator.clipboard = unavailable
+      await copyBtn.listeners.get('click')({ stopPropagation() {} })
+      assert.equal(copyBtn.attributes.get('data-kxed-copied'), 'false')
+      assert.match(result.textContent, /Select the text and copy it by hand/)
+      assert.equal(badge.textContent, 'Request ID: req-trace-42')
+    }
+    navigator.clipboard = clipboard
+    await copyBtn.listeners.get('click')({ stopPropagation() {} })
+    assert.deepEqual(copied, ['req-trace-42', 'req-trace-42'])
+    assert.equal(copyBtn.attributes.get('data-kxed-copied'), 'true')
+    assert.equal(result.textContent, 'Copied')
+
     globalThis.document.documentElement = { lang: 'zh-CN' }
     notice.show(command(null), new LivecellHttpError(500, true, 'internal', 1000, 'req-zh-99'))
     const zhBadge = shown().find('kxed-command-notice-request-id')

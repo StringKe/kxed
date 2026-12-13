@@ -14,9 +14,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, PreparedField,
 };
-use crate::sdui::{
-    render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
-};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use alpine::{EDITOR_REF, TOOLBAR_SCOPE};
 use std::time::Duration;
 
@@ -88,35 +86,35 @@ impl MarkdownEditor {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
-        let control = {
-            let ctx = prepared.ctx();
-            let locked = !prepared.field().is_interactive(&ctx);
-            let show_preview = self.preview.get(&ctx);
-            let wrap_class = ElementKind::MARKDOWN_WRAP.default_classes();
-            let preview_class = ElementKind::MARKDOWN_PREVIEW.default_classes();
-            let editor_attrs = self.editor_attributes(&prepared, &ctx);
-            let field_name = prepared.name.as_str();
-            let value_ref = value.as_str();
-            let ctx_ref = &ctx;
-            render_to_string(|s| {
-                s.render(view! {
-                    <div class=wrap_class>
-                        @if !self.buttons.is_empty() {
-                            {Lazy::new(|s2: &mut RenderSink<'_>| {
-                                toolbar::render(&self.buttons, locked, field_name, ctx_ref, s2);
-                            })}
-                        }
-                        <textarea ..editor_attrs>{value_ref}</textarea>
-                        @if show_preview {
-                            <div class=preview_class>
-                                {Lazy::new(|s2: &mut RenderSink<'_>| markdown_body(value_ref).render_to(s2))}
-                            </div>
-                        }
+        let ctx = prepared.ctx();
+        let locked = !prepared.field().is_interactive(&ctx);
+        let show_preview = self.preview.get(&ctx);
+        let wrap_class = ElementKind::MARKDOWN_WRAP.default_classes();
+        let preview_class = ElementKind::MARKDOWN_PREVIEW.default_classes();
+        let editor_attrs = self.editor_attributes(&prepared, &ctx);
+        let field_name = prepared.name.as_str();
+        let value_ref = value.as_str();
+        let control = view! {
+            <div class=wrap_class>
+                @if !self.buttons.is_empty() {
+                    {Lazy::new(|s| toolbar::render(&self.buttons, locked, field_name, &ctx, s))}
+                }
+                <textarea ..editor_attrs>{value_ref}</textarea>
+                @if show_preview {
+                    <div class=preview_class>
+                        {Lazy::new(|s| markdown_body(value_ref).render_to(s))}
                     </div>
-                });
-            })
+                }
+            </div>
         };
-        prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
+        prepared.wrap_control(
+            FieldChrome::Group,
+            |s| {
+                crate::sdui::bundles::push_sdui_components(s);
+                control.render_to(s);
+            },
+            sink,
+        );
     }
 
     fn editor_attributes(&self, prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>) -> AttrBag {

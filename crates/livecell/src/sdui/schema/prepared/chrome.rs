@@ -76,7 +76,14 @@ impl PreparedField<'_> {
             FieldChrome::Boolean => self.render_titled_label(ctx, sink),
             _ => self.render_header(ctx, header_action, sink),
         }
-        render_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, sink);
+        if let (None, Some(component)) = (&slots.after_label, &self.field.after_label_component) {
+            let body = Lazy::new(|s| component.render(ctx, s));
+            sink.render(crate::view! {
+                <div class={ElementKind::SLOT_AFTER_LABEL.default_classes()}>{body}</div>
+            });
+        } else {
+            render_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, sink);
+        }
         render_slot(ElementKind::SLOT_BELOW_LABEL, &slots.below_label, ctx, sink);
     }
 
@@ -300,6 +307,7 @@ impl PreparedField<'_> {
         if !self.field.copyable.get(ctx) || text.is_empty() {
             return;
         }
+        crate::sdui::bundles::push_ui_extras(sink);
         let label = self.field.copy_label.get(ctx);
         crate::view! {
             <button

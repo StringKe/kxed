@@ -193,6 +193,7 @@ fn document_emits_command_transport_attribute_only_for_websocket() {
 fn document_emits_push_transport_and_allows_page_chrome_override() {
     let mut page = super::mounted();
     let default_html = Layout::new().document("t", &page).to_html().unwrap();
+    assert!(!default_html.contains("data-livecell-push-default"));
     assert!(
         default_html.contains(r#"data-livecell-push="sse""#),
         "{default_html}"
@@ -212,8 +213,111 @@ fn document_emits_push_transport_and_allows_page_chrome_override() {
         .document("t", &page)
         .to_html()
         .unwrap();
+    assert!(none_html.contains(r#"data-livecell-push-default="websocket""#));
     assert!(
         none_html.contains(r#"data-livecell-push="none""#),
         "{none_html}"
     );
+}
+
+#[cfg(feature = "sdui")]
+#[test]
+fn view_assets_keep_endpoint_file_identity_order_and_integrity() {
+    use crate::sdui::{bundles, push_style, render_with_assets};
+    let mut page = super::mounted();
+    let render = |sink: &mut RenderSink<'_>| {
+        bundles::push_sdui_components(sink);
+        bundles::push_form_widgets(sink);
+        push_style(sink, crate::style!(file: "assets/widget.css"));
+        sink.push_asset(crate::ViewAsset::Script {
+            src: "https://example.test/kxed-sdui-components.js".into(),
+            defer: true,
+            is_module: false,
+            integrity: Some("sha384-abc".into()),
+        });
+    };
+    page.view_assets = render_with_assets(render).1;
+    let layout = Layout::new().with_endpoint("/custom/");
+    let html = layout
+        .clone()
+        .with_scripts([bundles::FORM_WIDGETS_SCRIPT])
+        .document("page", &page)
+        .to_html()
+        .unwrap();
+    let assets = crate::asset::view_assets_to_descriptors(&page.view_assets);
+    assert_eq!(assets.len(), 4);
+    let component = &assets[0];
+    let crate::AssetDescriptor::Script {
+        source: crate::AssetDescriptorSource::File { url },
+        order: crate::ScriptOrder::BeforeAlpine,
+        ..
+    } = component
+    else {
+        panic!("{component:?}")
+    };
+    assert!(html.contains(&format!("src=\"/custom/{url}\"")));
+    assert!(html.contains(&format!("data-kxed-asset=\"{}\"", component.key())));
+    assert!(html.find(url).unwrap() < html.find("alpine-csp.min.js").unwrap());
+    assert!(!html.contains("/_livecell/assets/"));
+    assert!(!html.contains("/widget.css\""));
+    assert_eq!(html.matches("/kxed-form-widgets.js\"").count(), 1);
+    assert!(html.find("/kxed-form-widgets.js").unwrap() < html.find("alpine-csp.min.js").unwrap());
+    assert!(matches!(
+        &assets[1],
+        crate::AssetDescriptor::Script {
+            order: crate::ScriptOrder::BeforeAlpine,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &assets[3],
+        crate::AssetDescriptor::Script {
+            source: crate::AssetDescriptorSource::Remote { .. },
+            order: crate::ScriptOrder::Application,
+            ..
+        }
+    ));
+    assert!(html.contains("integrity=\"sha384-abc\""));
+    let html = layout.static_document(
+        crate::StaticDocumentOptions::new("t"),
+        crate::Lazy::new(render),
+    );
+    assert!(html.contains(&format!("src=\"/custom/{url}\"")));
+    assert!(!html.contains("/_livecell/assets/"));
+}
+
+#[test]
+fn client_sdk_tracks_the_effective_mode_and_can_be_requested_explicitly() {
+    let mut page = super::mounted();
+    let count = |layout: Layout, page: &crate::MountedPage| {
+        layout
+            .document("page", page)
+            .to_html()
+            .unwrap()
+            .matches("/kxed-clients.js\"")
+            .count()
+    };
+    let layout = Layout::new();
+    let clients_hash =
+        crate::asset::static_content_hash(crate::asset::CLIENTS_SCRIPT.source.content());
+    assert!(layout
+        .document("page", &page)
+        .to_html()
+        .unwrap()
+        .contains(&format!("clients:{clients_hash:016x}")));
+    assert_eq!(count(layout.clone(), &page), 0);
+    page.chrome.push_transport = Some(crate::PushTransport::WebTransport);
+    assert_eq!(count(layout.clone(), &page), 1);
+    assert_eq!(count(layout.clone().with_clients_sdk(), &page), 1);
+    page.chrome.push_transport = Some(crate::PushTransport::None);
+    assert_eq!(
+        count(
+            layout
+                .clone()
+                .with_push_transport(crate::PushTransport::WebTransport),
+            &page
+        ),
+        0
+    );
+    assert_eq!(count(layout.with_clients_sdk(), &page), 1);
 }

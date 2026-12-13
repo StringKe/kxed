@@ -304,6 +304,7 @@ fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
     if text.is_empty() {
         return;
     }
+    crate::sdui::bundles::push_ui_extras(sink);
     let label = prepared.entry().copy_label.get(prepared.ctx());
     let class = ElementKind::INFOLIST_COPY.default_classes();
     sink.render(crate::view! {

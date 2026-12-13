@@ -173,6 +173,7 @@ impl LivecellRuntime {
         let language = self.inner.language(locale.clone());
         let mut reactive = ScopedRuntime::with_limits(self.inner.config.reactive_limits());
         let rendered = unwind::guarded_sync(|| {
+            let chrome = PageChrome::capture(&component);
             let rendered = render_page(
                 &component,
                 &mut reactive,
@@ -186,9 +187,9 @@ impl LivecellRuntime {
                     known_sensitive: &mut BTreeSet::new(),
                     collections: &mut Default::default(),
                     language: &language,
+                    push_transport: chrome.push_transport,
                 },
             );
-            let chrome = PageChrome::capture(&component);
             let assets = Assets::default()
                 .styles(component.styles())
                 .scripts(component.scripts());
@@ -202,10 +203,7 @@ impl LivecellRuntime {
                 "component panicked during render",
             )));
         };
-        let mut descriptors = assets.descriptors();
-        descriptors.extend(crate::asset::view_assets_to_descriptors(
-            &rendered.view_assets,
-        ));
+        let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
         let checked = self
             .inner
             .check_html(&rendered.html)

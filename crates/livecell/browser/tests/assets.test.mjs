@@ -193,3 +193,55 @@ test('scripts in the same order group are inserted in parallel with async=false 
   await installing
   assert.equal(settled, true)
 })
+
+for (const name of ['sdui-components', 'form-widgets']) {
+  test(`only the compiled ${name} file can register after Alpine and concurrent callers share a retry`, async () => {
+    const hash = '0123456789abcdef'
+    const key = `script:file:assets/kxed-${name}.js:${hash}`
+    const source = { kind: 'file', url: `assets/${hash}/kxed-${name}.js` }
+    const asset = { kind: 'script', key, source, defer: true, module: false, order: 'before_alpine' }
+    const node = new FakeAssetElement('script')
+    node.setAttribute('data-kxed-asset', key)
+    const appended = browser([node])
+    document.querySelector = () => ({ getAttribute: () => `${name}:${hash}` })
+    const registry = new KxedAssetRegistry()
+    const install = (extra = {}) => registry.install([{ ...asset, ...extra }], '/custom')
+    for (const extra of [{ key: 'script:file:plugin' }, { source: { ...source, url: source.url.replace(hash, '0000000000000000') } }, { source: { ...source, kind: 'remote' } }, { module: true }, { defer: false }, { order: 'alpine' }, { order: 'application' }]) {
+      await assert.rejects(install(extra), /after Alpine started/)
+    }
+    assert.equal(appended.length, 0)
+    await assert.rejects(install(), /failed to load/)
+    assert.ok(appended[0].removed)
+    const calls = [install(), install()]
+    assert.equal(appended.length, 2)
+    assert.equal(appended[1].src, 'https://example.test/custom/' + source.url)
+    assert.equal(appended[1].getAttribute('data-kxed-asset-order'), 'before_alpine')
+    appended[1].setAttribute('data-kxed-ready', '1')
+    await Promise.all(calls)
+    await install()
+    assert.equal(appended.length, 2)
+    node.setAttribute('data-kxed-ready', '1')
+    await new KxedAssetRegistry().install([asset], '/custom')
+    assert.equal(appended.length, 2)
+  })
+}
+
+test('application files with the same name have their own identity and cannot register after Alpine', async () => {
+  const appended = browser()
+  document.querySelector = () => ({ getAttribute: () => 'upload:0123456789abcdef sdui-components:0123456789abcdef form-widgets:0123456789abcdef' })
+  const registry = new KxedAssetRegistry()
+  const app = (name, order) => ({
+    kind: 'script',
+    key: `script:file:assets/kxed-${name}.js:1111111111111111`,
+    source: { kind: 'file', url: `assets/1111111111111111/kxed-${name}.js` },
+    defer: true,
+    module: false,
+    order,
+  })
+  await assert.rejects(registry.install([app('sdui-components', 'before_alpine')], '/custom'), /after Alpine started/)
+  await assert.rejects(registry.install([app('form-widgets', 'before_alpine')], '/custom'), /after Alpine started/)
+  await assert.rejects(registry.install([{ ...app('upload', 'before_alpine'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom'), /after Alpine started/)
+  for (let i = 0; i < 2; i++) await registry.install([app('upload', 'application')], '/custom')
+  assert.equal(appended.length, 1)
+  await assert.rejects(registry.install([{ ...app('upload', 'application'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom'), /failed to load/)
+})

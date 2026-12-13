@@ -45,26 +45,29 @@ fn skips_snapshot_over_the_byte_budget() {
 fn patch_history_ring_replays_in_window_and_falls_back_when_evicted() {
     let mut ring = PatchHistoryRing::new(2, 4096);
     for seq in 0..3u32 {
-        ring.push(JsonPatchFrame {
-            base_seq: seq,
-            next_seq: seq + 1,
-            templates: Vec::new(),
-            ops: vec![PatchOp::SetText {
-                slot: 0,
-                text: format!("v{}", seq + 1),
-            }],
-        });
+        ring.push(
+            JsonPatchFrame {
+                base_seq: seq,
+                next_seq: seq + 1,
+                templates: Vec::new(),
+                ops: vec![PatchOp::SetText {
+                    slot: 0,
+                    text: format!("v{}", seq + 1),
+                }],
+            },
+            Vec::new(),
+        );
     }
     assert!(ring.replay_since(0, 3).is_none());
-    let replayed = ring.replay_since(1, 3).expect("in-window replay");
+    let (replayed, _) = ring.replay_since(1, 3).expect("in-window replay");
     assert_eq!(replayed.len(), 2);
     assert_eq!(replayed[0].next_seq, 2);
     assert_eq!(replayed[1].next_seq, 3);
-    assert!(ring.replay_since(3, 3).expect("up-to-date").is_empty());
+    assert!(ring.replay_since(3, 3).expect("up-to-date").0.is_empty());
     assert!(ring.replay_since(4, 3).is_none());
     ring.reset_evicted(3);
     assert!(ring.replay_since(1, 3).is_none());
-    assert!(ring.replay_since(3, 3).expect("after reset").is_empty());
+    assert!(ring.replay_since(3, 3).expect("after reset").0.is_empty());
 }
 
 #[test]

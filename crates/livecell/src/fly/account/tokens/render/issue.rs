@@ -81,6 +81,7 @@ fn render_abilities_block(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut 
         });
         return;
     }
+    crate::sdui::bundles::push_ui_extras(sink);
     let select_all_label = t("fly-api-tokens-select-all");
     let deselect_all_label = t("fly-api-tokens-deselect-all");
     let other_group_label = t("fly-api-tokens-other-group");

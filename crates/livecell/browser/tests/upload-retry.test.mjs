@@ -137,6 +137,53 @@ test('an upload that keeps making progress outlives any fixed total and fails on
   assert.deepEqual(sentBody.value, stored())
 })
 
+test('request.upload uses 40 s idle and 330 s response defaults while capabilities are pending or unavailable, and can retry', async () => {
+  vi.useFakeTimers()
+  const { sent, reply } = scriptedUploads()
+  const dispatched = []
+  const capabilities = vi
+    .fn()
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ limits: { upload_idle_timeout_ms: 7000, upload_response_timeout_ms: 13000 } })
+  globalThis.window = { Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) } }
+  const requests = new KxedRequests(
+    {
+      capabilities,
+      dispatch: async (request) => dispatched.push(request),
+    },
+    { emit() {} },
+  )
+  const upload = () => requests.upload('field:docs', [textFile()])
+  const idle = outcome(upload())
+  await vi.advanceTimersByTimeAsync(39_999)
+  assert.equal(idle.settled, false)
+  await vi.advanceTimersByTimeAsync(1)
+  assert.match(idle.error?.message ?? '', /timed out/)
+
+  const response = outcome(upload())
+  sent[1].uploadListeners.load()
+  await vi.advanceTimersByTimeAsync(329_999)
+  assert.equal(response.settled, false)
+  await vi.advanceTimersByTimeAsync(1)
+  assert.match(response.error?.message ?? '', /timed out/)
+  assert.equal(dispatched.length, 0)
+
+  const limited = outcome(upload())
+  await settle()
+  sent[2].uploadListeners.load()
+  await vi.advanceTimersByTimeAsync(13_000)
+  assert.match(limited.error?.message ?? '', /timed out/)
+
+  const retried = upload()
+  reply(sent[3], 200, stored())
+  await retried
+  assert.deepEqual(
+    dispatched.map((item) => item.updates),
+    [[{ path: 'field:docs', value: stored() }]],
+  )
+})
+
 test('files that were stored before a later file failed are written to the field and reported', async () => {
   globalThis.CustomEvent = class {
     constructor(type, options = {}) {

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite-plus'
+import { internProperties } from './browser-build/intern.mjs'
 
 const BUNDLES = [
   ['browser/index.ts', 'runtime.js'],
@@ -34,6 +35,7 @@ export default defineConfig({
     sourcemap: true,
     // minify 是硬要求：code-shape 对 assets/*.js 同样限 350 行。
     minify: true,
+    plugins: [internProperties()],
     clean: false,
     hash: false,
     outDir: 'assets',
@@ -53,7 +55,7 @@ export default defineConfig({
       bundle: {
         command: 'vp pack',
         cache: {
-          input: ['browser/**/*.ts', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts'],
+          input: ['browser/**/*.ts', 'browser-build/**/*.mjs', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts'],
           output: BUNDLES.flatMap(([, fileName]) => [`assets/${fileName}`, `assets/${fileName}.map`]),
         },
       },

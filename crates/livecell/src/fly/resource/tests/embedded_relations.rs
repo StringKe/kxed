@@ -10,6 +10,45 @@ use std::sync::{
     Arc,
 };
 
+fn has_ui_extras(assets: &kxed_view::Assets) -> bool {
+    assets.items().iter().any(|asset| {
+        matches!(
+            asset, crate::ViewAsset::Script { src, .. } if src.ends_with("/kxed-ui-extras.js")
+        )
+    })
+}
+
+#[tokio::test]
+async fn embedded_tabs_declare_ui_extras_even_without_a_rendered_child_table() {
+    let runtime = LivecellRuntime::default();
+    for (path, with_tabs) in [("/plain/{id}", false), ("/projects/{id}", true)] {
+        runtime
+            .page(path, move || {
+                let view = ViewPage::make(Notes::seed())
+                    .without_edit()
+                    .without_delete();
+                if with_tabs {
+                    view.relation(EmbeddedRelation::new("notes", "Notes", |_: u64| {
+                        Notes::default()
+                    }))
+                } else {
+                    view
+                }
+            })
+            .unwrap();
+    }
+    for (path, with_tabs) in [("/plain/1", false), ("/projects/1", true)] {
+        let page = runtime
+            .mount(path, None, Viewer::anonymous())
+            .await
+            .unwrap();
+        assert!(page.html.contains("First note"), "{}", page.html);
+        assert!(!page.html.contains("<table"), "{}", page.html);
+        assert_eq!(page.html.contains("data-livecell-tabs"), with_tabs);
+        assert_eq!(has_ui_extras(&page.view_assets), with_tabs, "{}", page.html);
+    }
+}
+
 #[tokio::test]
 async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label() {
     let notes = Notes::seed();
@@ -32,6 +71,7 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
         .await
         .unwrap();
     let html = page.html.as_str();
+    assert!(has_ui_extras(&page.view_assets), "{html}");
     assert!(html.contains("data-kxed-copy=\"First note\""), "{html}");
     assert!(html.contains("data-livecell-copy=\"First note\""), "{html}");
     assert!(html.contains("aria-label=\"Copy First note\""), "{html}");

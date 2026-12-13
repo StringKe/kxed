@@ -1,4 +1,4 @@
-import { modalStack, type StackEntry } from '../dom/stack-manager'
+import type { ComponentStack, StackEntry } from '../dom/stack-manager'
 import type { KxedBrowser } from '../extensions/hooks'
 import { completedFor, emitInput, finishLeaveIfStalled, focusWhenShown, ownsEvent, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
 
@@ -27,7 +27,7 @@ const STATE = 'kxedDrawerState'
 
 // 开合存在 field store：隐藏 input 承载值，set 与服务端 morph 都改它，浏览器与服务端只有一个来源。
 // 成员带 kxed 前缀，抽屉内容里的表达式不会误取到抽屉自己的状态。
-export function drawer(kxed: KxedBrowser, options: DrawerOptions): Component<DrawerState> {
+export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: DrawerOptions): Component<DrawerState> {
   let self: DrawerState & AlpineMagics
   let overlayEl: HTMLElement | null = null
   let panelEl: HTMLElement | null = null

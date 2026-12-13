@@ -7,6 +7,7 @@ import { KxedInteractions, type KxedInteractionHost } from '../dom/interactions'
 import { FullPageNavFeedback } from '../dom/nav-feedback'
 import { OptimisticFields } from '../dom/optimistic'
 import { previewCurrent } from '../dom/nav-preview'
+import { modalStack } from '../dom/stack-manager'
 import { KxedTheme, type KxedThemeControl } from '../dom/theme'
 import { KxedEffects } from '../extensions/effects'
 import { KxedHooks, type KxedBrowser, type KxedDispose } from '../extensions/hooks'
@@ -279,10 +280,9 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     return switchLocale(this.state.endpoint, locale, () => this.remount())
   }
   registerComponents(register: KxedComponentRegistrar) {
-    if (this.alpineReady && window.Alpine) return register(window.Alpine, this.api)
+    if (this.alpineReady && window.Alpine) return register(window.Alpine, this.api, modalStack)
     this.pendingComponents.push(register)
   }
-
   private initializeAlpine() {
     const alpine = window.Alpine
     this.alpineReady = true
@@ -293,7 +293,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     alpine.magic('set', () => (path: string, value: unknown) => this.fields.set(path, value))
     // $theme 让切换按钮直接写 <html> 上的 data-kxed-theme，配色是纯 UI 偏好，不发请求。
     alpine.magic('theme', () => this.theme)
-    for (const register of this.pendingComponents.splice(0)) register(alpine, this.api)
+    for (const register of this.pendingComponents.splice(0)) register(alpine, this.api, modalStack)
     window.$kxed = this.api
     this.effects.ready()
     this.startTransport()

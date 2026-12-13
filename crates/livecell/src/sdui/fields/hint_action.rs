@@ -2,7 +2,38 @@
 
 use crate::sdui::actions::Action;
 use crate::sdui::schema::{field::Field, Closure};
-use crate::sdui::{render_to_string, view, PreEscaped, SchemaComponentExt};
+use crate::sdui::{
+    view, ClosureCtx, HtmlBuffer, PreEscaped, RenderSink, SchemaComponent, SchemaNode,
+};
+
+struct HintActions {
+    prefix: Option<Closure<String>>,
+    previous: Option<SchemaNode>,
+    actions: Vec<Action>,
+}
+
+impl SchemaComponent for HintActions {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if let Some(prefix) = &self.prefix {
+            sink.buf.push_raw(&prefix.get(ctx));
+        } else if let Some(previous) = &self.previous {
+            previous.render(ctx, sink);
+        }
+        let mut buf = HtmlBuffer::new();
+        let mut inner = RenderSink::new(&mut buf, sink.assets);
+        for action in &self.actions {
+            action.render_schema(ctx, &mut inner);
+        }
+        let content = buf.into_string();
+        if !content.is_empty() {
+            sink.render(view! {
+                <span class="kxed-field-hint-action" data-kxed-hint-action="">
+                    {PreEscaped(content.as_str())}
+                </span>
+            });
+        }
+    }
+}
 
 pub(super) fn attach_hint_action(field: &mut Field, action: Action) {
     attach_hint_actions(field, [action]);
@@ -13,28 +44,15 @@ pub(super) fn attach_hint_actions(field: &mut Field, actions: impl IntoIterator<
     if actions.is_empty() {
         return;
     }
-    let previous = field.slots.after_label.take();
-    field.slots.after_label = Some(Closure::new(move |ctx| {
-        let mut out = String::new();
-        if let Some(prev) = &previous {
-            out.push_str(&prev.get(ctx));
-        }
-        let rendered: Vec<String> = actions
-            .iter()
-            .map(|action| action.render_schema_to_string(ctx))
-            .filter(|html| !html.is_empty())
-            .collect();
-        if !rendered.is_empty() {
-            let combined = rendered.concat();
-            out.push_str(&render_to_string(|sink| {
-                sink.render(view! {
-                    <span class="kxed-field-hint-action" data-kxed-hint-action="">
-                        {PreEscaped(combined.as_str())}
-                    </span>
-                });
-            }));
-        }
-        out
+    let prefix = field.slots.after_label.take();
+    let previous = field
+        .after_label_component
+        .take()
+        .filter(|_| prefix.is_none());
+    field.after_label_component = Some(SchemaNode::component(HintActions {
+        prefix,
+        previous,
+        actions,
     }));
 }
 

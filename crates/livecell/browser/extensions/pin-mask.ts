@@ -1,3 +1,4 @@
+import { needsCarrierSync } from '../dom/field-write'
 import type { KxedPlugin } from './hooks'
 
 // PinInput 与 MaskInput 的编辑行为。可见输入框只是编辑面，整值写进带 data-kxed-carrier 的隐藏载体后派发 input，runtime 照常从载体回传；长度、字符集与 mask 由服务端复核，这里只负责手感。
@@ -236,6 +237,22 @@ function maskEvent(field: HTMLElement, event: Event) {
   const raw = extractMask(tokens, text)
   const caretRaw = extractMask(tokens, text.slice(0, caret)).length
   commitMask(input, tokens, raw, caretRaw)
+}
+
+export function syncCarriers(scope: Element) {
+  for (const input of scope.querySelectorAll<HTMLInputElement>('input[data-livecell-mask]')) {
+    if (!needsCarrierSync(input)) continue
+    const tokens = parseMask(input.dataset.livecellMask || '')
+    const raw = extractMask(tokens, input.value)
+    commitMask(input, tokens, raw, Array.from(raw).length)
+  }
+  for (const root of scope.querySelectorAll<HTMLElement>('[data-livecell-pin]')) {
+    const cells = Array.from(root.querySelectorAll<HTMLInputElement>(CELL))
+    if (cells.some(needsCarrierSync)) {
+      const value = cells.map((cell) => cell.value).join('')
+      writeCarrier(root.querySelector<HTMLInputElement>(CARRIER), value, value.length === cells.length)
+    }
+  }
 }
 
 export const pinMaskPlugin: KxedPlugin = {

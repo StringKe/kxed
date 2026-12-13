@@ -1,4 +1,4 @@
-//! S22 browser runtime：headless Chrome 经 DevTools 打开 Livecell 计数器页，测首连耗时、runtime.js 体积、click 到 morph 落到 DOM 的延迟与 morph 本身耗时，同一页面内对 axum WebSocket echo 的 64B 往返作传输对照。
+//! S22 在 Livecell 计数器页测首连、脚本体积和点击延迟，在独立同源页测 axum 64B WebSocket 往返，在表单页核对实际加载量。
 //! 用法 `kxed-livecell-browser`；`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 
 mod cdp;
@@ -29,6 +29,10 @@ fn main() {
     match runtime.block_on(run()) {
         Ok(report) => {
             println!("BROWSER_SURFACE {report}");
+            if report["form"]["withinBudget"] != true {
+                eprintln!("BROWSER_FAIL form assets exceed the S22 byte budget");
+                std::process::exit(1);
+            }
             println!("BROWSER PASS");
         }
         Err(error) => {
@@ -50,9 +54,11 @@ async fn run() -> Result<Value, String> {
         )
         .await?;
     let page_url = format!("http://{}{}", servers.livecell, server::PAGE_PATH);
-    let probe = format!(
+    let probe = format!("({})({EVENTS}, {WARMUP})", include_str!("probe.js"));
+    let echo_url = format!("http://{}/echo-probe", servers.echo);
+    let echo_probe = format!(
         "({})({EVENTS}, {WARMUP}, {})",
-        include_str!("probe.js"),
+        include_str!("echo.js"),
         json!(format!("ws://{}/echo", servers.echo))
     );
     let mut loads = Vec::with_capacity(LOADS);
@@ -63,7 +69,7 @@ async fn run() -> Result<Value, String> {
         browser
             .call(Some(&session), "Page.navigate", json!({ "url": page_url }))
             .await?;
-        wait_for_page(&mut browser, &session).await?;
+        wait_for_page(&mut browser, &session, server::PAGE_PATH).await?;
         let result = tokio::time::timeout(PROBE_LIMIT, browser.evaluate(&session, &probe))
             .await
             .map_err(|_| format!("load {load}: probe timed out"))??;
@@ -72,7 +78,14 @@ async fn run() -> Result<Value, String> {
             return Err(format!("load {load}: livecell:error {errors:?}"));
         }
         clicks.extend(samples(&result["clicks"], EVENTS, "clicks")?);
-        echoes.extend(samples(&result["echoes"], EVENTS, "echoes")?);
+        browser
+            .call(Some(&session), "Page.navigate", json!({"url":echo_url}))
+            .await?;
+        wait_for_page(&mut browser, &session, "/echo-probe").await?;
+        let echo = tokio::time::timeout(PROBE_LIMIT, browser.evaluate(&session, &echo_probe))
+            .await
+            .map_err(|_| format!("load {load}: echo timed out"))??;
+        echoes.extend(samples(&echo, EVENTS, "echoes")?);
         morphs.extend(samples(&result["morphs"], EVENTS, "morphs")?);
         loads.push(json!({
             "connected_ms": result["connectedMs"],
@@ -80,18 +93,32 @@ async fn run() -> Result<Value, String> {
             "runtime": result["runtime"],
         }));
     }
+    let form_url = format!("http://{}{}", servers.livecell, server::FORM_PATH);
+    browser
+        .call(Some(&session), "Page.navigate", json!({"url":form_url}))
+        .await?;
+    wait_for_page(&mut browser, &session, server::FORM_PATH).await?;
+    let form = browser.evaluate(&session, include_str!("form.js")).await?;
+    if form["complete"] != true {
+        return Err(format!("form runtime assets were not registered: {form}"));
+    }
     let version = browser.version.clone();
     browser.close().await?;
     servers.stop().await?;
     let click = quantiles(&mut clicks);
     Ok(json!({
         "surface": "S22", "browser": version, "loads": loads, "events_per_load": EVENTS, "warmup": WARMUP,
+        "form": form,
         "click_to_dom_ms": click, "morph_work_ms": quantiles(&mut morphs), "echo_ms": quantiles(&mut echoes),
     }))
 }
 
 /// `Page.navigate` 在新文档就绪前返回；轮询到目标路径且 readyState 为 complete 才注入探针，否则会在前序文档里求值。
-async fn wait_for_page(browser: &mut cdp::Browser, session: &str) -> Result<(), String> {
+async fn wait_for_page(
+    browser: &mut cdp::Browser,
+    session: &str,
+    path: &str,
+) -> Result<(), String> {
     let deadline = Instant::now() + PAGE_LIMIT;
     loop {
         let ready = browser
@@ -99,7 +126,7 @@ async fn wait_for_page(browser: &mut cdp::Browser, session: &str) -> Result<(), 
                 session,
                 &format!(
                     "location.pathname === {} && document.readyState === 'complete'",
-                    json!(server::PAGE_PATH)
+                    json!(path)
                 ),
             )
             .await
@@ -110,7 +137,7 @@ async fn wait_for_page(browser: &mut cdp::Browser, session: &str) -> Result<(), 
         if Instant::now() >= deadline {
             return Err(format!(
                 "{} did not finish loading within {PAGE_LIMIT:?}",
-                server::PAGE_PATH
+                path
             ));
         }
         tokio::time::sleep(Duration::from_millis(20)).await;

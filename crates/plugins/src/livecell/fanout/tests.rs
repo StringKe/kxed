@@ -181,3 +181,92 @@ fn a_full_relay_queue_drops_frames_before_parsing_them() {
     assert_eq!((from, epoch), (source, [1; 8]));
     assert!(matches!(body, LcRelayBody::Retire { .. }));
 }
+
+#[cfg(feature = "livecell-sdui")]
+#[tokio::test]
+async fn first_realtime_form_carries_the_same_compiled_assets_to_both_subscribers() {
+    use crate::livecell::mesh::scripted::connect_message;
+    use kxed_livecell::sdui::{bundles::FORM_WIDGETS_SCRIPT, NumberInput, SchemaRender};
+    use kxed_livecell::{
+        AssetDescriptor, AssetDescriptorSource, ClusterRelay, ComponentEvent, ConnectOutcome,
+        ConnectedPage, EventCtx, Lazy, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
+        RenderCtx, RenderSink, Viewer,
+    };
+
+    struct Room;
+    impl LiveComponent for Room {
+        async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+            ctx.subscribe("public:room");
+            Ok(())
+        }
+
+        async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
+            Ok(())
+        }
+
+        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_static("<div id=\"lc-room\"></div>");
+        }
+    }
+
+    async fn open(runtime: &LivecellRuntime, viewer: &Viewer) -> ConnectedPage {
+        runtime.page("/room", || Room).unwrap();
+        let page = runtime.mount("/room", None, viewer.clone()).await.unwrap();
+        let connect = runtime.decode_message(&connect_message(&page)).unwrap();
+        let ConnectOutcome::Attached(socket) = runtime.connect(connect, viewer).await.unwrap()
+        else {
+            panic!("未连接订阅页");
+        };
+        assert!(socket.response.assets.is_empty());
+        socket
+    }
+
+    let viewer = Viewer::anonymous();
+    let source = LivecellRuntime::default();
+    let forward = super::admit_tests::forward();
+    let peer = forward.runtime();
+    let mut local = open(&source, &viewer).await;
+    let mut remote = open(&peer, &viewer).await;
+    peer.set_cluster_relay(ClusterRelay::new(|_| panic!("入站消息不得二次扇出")));
+    let mesh = Arc::new(Recorder::new(None));
+    source.set_cluster_relay(super::relay_closure(
+        mesh.clone(),
+        Arc::new(stage()),
+        Arc::new(LivecellMetrics::new()),
+        [9; 8],
+        Arc::new(RelaySequencer::new(8)),
+    ));
+    let form = Lazy(|sink: &mut RenderSink<'_>| {
+        RenderCtx::new("room", 0).render(NumberInput::make("amount"), sink);
+    });
+    assert_eq!(
+        source.realtime("public:room", "room", form).await.unwrap(),
+        1
+    );
+    let body = mesh.bodies().into_iter().next().unwrap();
+    super::ingress::deliver_relayed(
+        forward,
+        Arc::new(tokio::sync::Mutex::new(())),
+        OwnerId::new(3),
+        [9; 8],
+        body,
+    )
+    .await;
+    let mut responses = Vec::new();
+    for (runtime, socket) in [(&source, &mut local), (peer.as_ref(), &mut remote)] {
+        let push = socket.receiver.try_recv().expect("订阅页收到表单");
+        let response = runtime
+            .push_response(&socket.session, &socket.page, &viewer, &push)
+            .await
+            .unwrap();
+        assert!(
+            matches!(&response.effects[..], [Effect::Morph { html, .. }] if html.contains("data-livecell-number-input"))
+        );
+        assert!(response.assets.iter().any(|asset| matches!(asset,
+            AssetDescriptor::Script { source: AssetDescriptorSource::File { url }, .. }
+            if runtime.asset(url.strip_prefix("assets/").unwrap()) == Some(FORM_WIDGETS_SCRIPT.source.content())
+        )));
+        responses.push((response.assets, response.effects));
+    }
+    assert_eq!(responses[0], responses[1]);
+}

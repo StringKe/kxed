@@ -161,7 +161,6 @@ pub(super) fn render(
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    crate::sdui::bundles::push_sdui_components(sink);
     let class = ElementKind::MARKDOWN_TOOLBAR.default_classes();
     sink.render(view! {
         <div class=class role="toolbar">

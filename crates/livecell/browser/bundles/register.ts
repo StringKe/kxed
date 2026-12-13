@@ -2,10 +2,11 @@ import type { KxedGlobalApi } from '../globals'
 
 export function withKxed(fn: (api: KxedGlobalApi) => void) {
   if (typeof window === 'undefined') return
-  if (window.Kxed?.use) {
-    fn(window.Kxed)
-    return
+  const script = document.currentScript
+  const register = (api: KxedGlobalApi) => {
+    fn(api)
+    script?.setAttribute('data-kxed-ready', '1')
   }
-  const queue = window.__kxedPending || (window.__kxedPending = [])
-  queue.push(fn)
+  if (window.Kxed?.use) register(window.Kxed)
+  else (window.__kxedPending ||= []).push(register)
 }

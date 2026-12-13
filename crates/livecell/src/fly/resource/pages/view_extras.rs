@@ -4,9 +4,7 @@ use super::ViewPage;
 use crate::fly::i18n;
 use crate::fly::resource::{hook_bridge, EmbeddedRelation, ResourceContract, ResourcePage};
 use crate::hooks::HookResourcePageKind;
-use crate::sdui::{
-    render_to_string, Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style, Text,
-};
+use crate::sdui::{Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style, Text};
 use serde_json::Value;
 
 /// 详情页标题复制配置。
@@ -38,20 +36,22 @@ impl CopyableHeading {
             Some(_) => copy_word.clone(),
             None => format!("{copy_word} {heading}"),
         };
-        let html = render_to_string(|sink| {
+        let heading = heading.to_owned();
+        Some(SchemaNode::view(Lazy(move |sink: &mut RenderSink<'_>| {
+            crate::sdui::bundles::push_ui_extras(sink);
+            let (heading, copy_word, aria_label) = (&heading, &copy_word, &aria_label);
             sink.render(kxed_view::view! {
                 <button
                     type="button"
                     class="kxed-copy-button"
-                    data-kxed-copy=heading
-                    data-livecell-copy=heading
+                    data-kxed-copy=&heading
+                    data-livecell-copy=&heading
                     aria-label=&aria_label
                 >
                     {&copy_word}
                 </button>
             });
-        });
-        Some(SchemaNode::raw_html(html))
+        })))
     }
 }
 

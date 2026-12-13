@@ -49,6 +49,7 @@ impl Code {
     }
 
     fn copy_button(&self, text: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_ui_extras(sink);
         let classes = ElementKind::COPY_BUTTON.default_classes();
         let label = self.copy_label.get(ctx);
         view! {

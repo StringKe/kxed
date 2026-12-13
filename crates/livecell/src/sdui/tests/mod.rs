@@ -1,3 +1,4 @@
+mod component_assets;
 mod i18n;
 mod procedures;
 mod remote_fields;

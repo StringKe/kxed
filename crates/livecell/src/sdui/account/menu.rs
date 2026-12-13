@@ -136,8 +136,10 @@ impl UserMenu {
             &ids.tooltip_key(),
             Lazy(|s: &mut RenderSink<'_>| {
                 push_assets(s, &self.chrome.assets);
-                let mut wrapper =
-                    dropdown::root(AttrBag::new().class(ElementKind::USER_MENU.default_classes()));
+                let mut wrapper = dropdown::root(
+                    AttrBag::new().class(ElementKind::USER_MENU.default_classes()),
+                    s,
+                );
                 if let Some(key) = key_ref {
                     wrapper = wrapper.data("livecell-key", format!("user-menu:{key}"));
                 }

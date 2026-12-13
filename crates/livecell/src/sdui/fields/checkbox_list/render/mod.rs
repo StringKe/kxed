@@ -3,7 +3,7 @@ mod controls;
 use super::{CheckboxGroup, CheckboxList, CheckboxOption};
 use crate::sdui::fields::choice::apply_grid;
 use crate::sdui::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
-use crate::sdui::{render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use controls::{render_bulk_toggle_button, render_option, show_expression};
 
 impl CheckboxList {
@@ -11,17 +11,18 @@ impl CheckboxList {
         let (prepared, values) = self.field.bind_values(ctx, |ctx| {
             self.values.iter().map(|value| value.get(ctx)).collect()
         });
-        let (grouped_html, flat_result) = {
-            let ctx = prepared.ctx();
-            let searchable = self.searchable.get(&ctx);
-            let bulk = self.bulk_toggleable.get(&ctx);
-            let select_all_label = self.select_all_label.get(&ctx);
-            let deselect_all_label = self.deselect_all_label.get(&ctx);
+        let ctx = prepared.ctx();
+        let searchable = self.searchable.get(&ctx);
+        let bulk = self.bulk_toggleable.get(&ctx);
+        let select_all_label = self.select_all_label.get(&ctx);
+        let deselect_all_label = self.deselect_all_label.get(&ctx);
 
-            let mut groups = self.groups.clone();
-            groups.extend(self.groups_resolver.get(&ctx));
-            if !groups.is_empty() {
-                let html = render_to_string(|s| {
+        let mut groups = self.groups.clone();
+        groups.extend(self.groups_resolver.get(&ctx));
+        if !groups.is_empty() {
+            prepared.wrap_control(
+                FieldChrome::Group,
+                |s| {
                     self.render_grouped(
                         &prepared,
                         &ctx,
@@ -33,34 +34,21 @@ impl CheckboxList {
                         &deselect_all_label,
                         s,
                     );
-                });
-                (Some(html), None)
-            } else {
-                let mut all_options = self.options.clone();
-                all_options.extend(self.options_resolver.get(&ctx));
-                let pair = self.render_flat(
-                    &prepared,
-                    &ctx,
-                    &values,
-                    &all_options,
-                    searchable,
-                    bulk,
-                    &select_all_label,
-                    &deselect_all_label,
-                );
-                (None, Some(pair))
-            }
-        };
-        if let Some(content) = grouped_html {
-            prepared.wrap(PreEscaped(content), FieldChrome::Group, None, sink);
-            return;
-        }
-        if let Some((content, header_action)) = flat_result {
-            prepared.wrap_with_header_action(
-                PreEscaped(content),
-                FieldChrome::Group,
-                None,
-                header_action.map(PreEscaped),
+                },
+                sink,
+            );
+        } else {
+            let mut all_options = self.options.clone();
+            all_options.extend(self.options_resolver.get(&ctx));
+            self.render_flat(
+                &prepared,
+                &ctx,
+                &values,
+                &all_options,
+                searchable,
+                bulk,
+                &select_all_label,
+                &deselect_all_label,
                 sink,
             );
         }
@@ -77,7 +65,8 @@ impl CheckboxList {
         bulk: bool,
         select_all_label: &str,
         deselect_all_label: &str,
-    ) -> (String, Option<String>) {
+        sink: &mut RenderSink<'_>,
+    ) {
         let mut option_values = Vec::with_capacity(all_options.len());
         let mut resolved_options = Vec::with_capacity(all_options.len());
         for option in all_options {
@@ -110,35 +99,33 @@ impl CheckboxList {
             group_attrs = group_attrs.attr("x-data", "{search:''}");
         }
         let resolved_ref = resolved_options.as_slice();
-        let content = render_to_string(|s| {
-            s.render(view! {
-                <div ..group_attrs>
-                    @if searchable {
-                        {Lazy::new(|s2: &mut RenderSink<'_>| self.render_search_input(prepared, ctx, s2))}
+        let content = view! {
+            <div ..group_attrs>
+                @if searchable {
+                    {Lazy::new(|s2: &mut RenderSink<'_>| self.render_search_input(prepared, ctx, s2))}
+                }
+                {Lazy::new(|s2: &mut RenderSink<'_>| {
+                    for (index, (value, label, description, disabled)) in
+                        resolved_ref.iter().enumerate()
+                    {
+                        render_option(
+                            prepared,
+                            &format!("{}-{index}", prepared.name),
+                            value,
+                            label,
+                            description.as_deref(),
+                            values.iter().any(|selected| selected == value),
+                            *disabled,
+                            searchable,
+                            None,
+                            s2,
+                        );
                     }
-                    {Lazy::new(|s2: &mut RenderSink<'_>| {
-                        for (index, (value, label, description, disabled)) in
-                            resolved_ref.iter().enumerate()
-                        {
-                            render_option(
-                                prepared,
-                                &format!("{}-{index}", prepared.name),
-                                value,
-                                label,
-                                description.as_deref(),
-                                values.iter().any(|selected| selected == value),
-                                *disabled,
-                                searchable,
-                                None,
-                                s2,
-                            );
-                        }
-                    })}
-                </div>
-            });
-        });
+                })}
+            </div>
+        };
         let header_action = (bulk && !option_values.is_empty()).then(|| {
-            render_to_string(|s| {
+            Lazy::new(|s| {
                 render_bulk_toggle_button(
                     &prepared.name,
                     &option_values,
@@ -149,7 +136,7 @@ impl CheckboxList {
                 );
             })
         });
-        (content, header_action)
+        prepared.wrap_with_header_action(content, FieldChrome::Group, None, header_action, sink);
     }
 
     #[allow(clippy::too_many_arguments)]

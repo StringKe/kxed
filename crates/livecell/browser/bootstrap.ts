@@ -1,6 +1,8 @@
+import { componentsReady, deferMissingComponents } from './assets/builtin'
 import { PageSession } from './client/page-session'
 import { createViewPatcher, KxedUiState, patchDomTree } from './dom'
 import { KxedHooks } from './extensions/hooks'
+import type { ComponentBundle, KxedComponentRegistrar } from './globals'
 
 // 引导核心 runtime。可选控件扩展、Alpine SDUI 组件与 clients SDK 拆入按需脚本，经 window.Kxed 挂入当前 session。
 export function bootstrap() {
@@ -15,17 +17,21 @@ export function bootstrap() {
     viewPatcher: createViewPatcher,
     patchDomTree,
     use: (plugin: Parameters<typeof session.api.use>[0]) => session.api.use(plugin),
-    registerComponents: (register: Parameters<typeof session.registerComponents>[0]) => session.registerComponents(register),
+    registerComponents: (register: KxedComponentRegistrar, bundle: ComponentBundle) => {
+      session.registerComponents(register)
+      componentsReady(bundle)
+    },
     attachClients: (clients: NonNullable<NonNullable<typeof window.Kxed>['clients']>) => {
       if (window.Kxed) window.Kxed.clients = clients
     },
   }
   window.Kxed = api
-  session.start()
   const pending = window.__kxedPending
   if (pending?.length) {
     window.__kxedPending = []
     for (const register of pending) register(api)
   }
+  session.start()
+  document.addEventListener('alpine:init', () => deferMissingComponents(window.Alpine), { once: true })
   new KxedUiState(hooks).start()
 }

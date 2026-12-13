@@ -2,14 +2,14 @@ use super::{static_content_hash, AssetSource, Assets, Style};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum AssetSourceKey {
+pub(super) enum AssetSourceKey {
     File(&'static str, u64),
     Remote(&'static str),
 }
 
 impl AssetSourceKey {
     #[inline]
-    fn from_source(source: AssetSource) -> Self {
+    pub(super) fn from_source(source: AssetSource) -> Self {
         match source {
             AssetSource::File {
                 logical_path,
@@ -143,4 +143,44 @@ impl Assets {
         self.styles = next;
         Some(bundled)
     }
+}
+
+pub(crate) fn bundle_manifest() -> &'static str {
+    use super::{CLIENTS_SCRIPT, UPLOAD_SCRIPT};
+    use std::sync::OnceLock;
+    static MANIFEST: OnceLock<String> = OnceLock::new();
+    MANIFEST.get_or_init(|| {
+        #[cfg(feature = "sdui")]
+        use crate::sdui::bundles;
+        let scripts = [
+            UPLOAD_SCRIPT,
+            CLIENTS_SCRIPT,
+            #[cfg(feature = "sdui")]
+            bundles::SDUI_COMPONENTS_SCRIPT,
+            #[cfg(feature = "sdui")]
+            bundles::FORM_WIDGETS_SCRIPT,
+            #[cfg(feature = "sdui")]
+            bundles::TABLE_GRID_SCRIPT,
+            #[cfg(feature = "sdui")]
+            bundles::PASSKEY_SCRIPT,
+            #[cfg(feature = "sdui")]
+            bundles::UI_EXTRAS_SCRIPT,
+        ];
+        scripts
+            .into_iter()
+            .map(|script| {
+                let name = script
+                    .source
+                    .public_path()
+                    .and_then(|path| path.strip_prefix("kxed-"))
+                    .and_then(|path| path.strip_suffix(".js"))
+                    .expect("built-in script");
+                format!(
+                    "{name}:{:016x}",
+                    static_content_hash(script.source.content())
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    })
 }

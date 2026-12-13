@@ -56,6 +56,42 @@ async fn a_command_between_render_and_delivery_makes_the_push_render_the_current
 }
 
 #[tokio::test]
+async fn info_append_patch_and_notification_keep_their_rendered_assets() {
+    let runtime = feed_runtime(LivecellLimits {
+        max_assets_per_response: 2,
+        ..LivecellLimits::default()
+    });
+    runtime.set_notification_renderer(crate::NotificationRenderer::new(|_, sink| {
+        sink.push_asset(crate::ViewAsset::StyleSheet {
+            href: "/notice.css".to_owned(),
+            integrity: None,
+        });
+        sink.buf.push_static("<p>done</p>");
+    }));
+    let viewer = Viewer::authenticated("alice");
+    let (_, mut socket) = open(&runtime, "/feed", &viewer).await;
+    assert_eq!(runtime.publish(TOPIC, "patch", 1).await.unwrap(), 1);
+    for (target, key) in [
+        ("log", "style:remote:/log.css"),
+        ("region", "style:remote:/region.css"),
+        ("livecell-notifications", "style:remote:/notice.css"),
+    ] {
+        let push = next_push(&mut socket).await;
+        let response = runtime
+            .push_response(&socket.session, &socket.page, &viewer, &push)
+            .await
+            .unwrap();
+        assert!(matches!(&response.effects[..],
+            [Effect::Append {target: id, ..} | Effect::Morph {target: id, ..}] if id == target
+        ));
+        assert!(
+            response.assets.iter().any(|asset| asset.key() == key),
+            "{response:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_page_without_info_ignores_the_message() {
     let runtime = feed_runtime(LivecellLimits::default());
     let alice = Viewer::authenticated("alice");

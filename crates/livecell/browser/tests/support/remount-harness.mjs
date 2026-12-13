@@ -161,13 +161,22 @@ export function bootBrowser(root) {
 }
 
 export function makeRoot(store, controls, proof) {
+  const attributes = new Map()
   return {
     isConnected: true,
     dataset: { livecellEndpoint: '/_livecell', livecellConnection: 'connection-a', livecellPage: 'page-a', livecellId: 'page-a', livecellCsrf: 'csrf-a', livecellRevision: '3' },
     store,
     controls,
     proof,
-    setAttribute() {},
+    setAttribute(name, value) {
+      attributes.set(name, String(value))
+    },
+    getAttribute(name) {
+      return attributes.get(name) ?? null
+    },
+    removeAttribute(name) {
+      attributes.delete(name)
+    },
     querySelector(selector) {
       if (selector === '[data-livecell-recovery-proof]' && this.proof) return { dataset: { livecellRecoveryProof: this.proof } }
       return selector === 'script[data-livecell-store]' && this.store !== null ? { textContent: this.store } : null

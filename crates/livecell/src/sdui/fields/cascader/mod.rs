@@ -20,7 +20,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{render_to_string, PreEscaped, RenderSink, ShowChecked};
+use crate::sdui::{RenderSink, ShowChecked};
 use checked::Checked;
 use serde_json::Value;
 use std::sync::Arc;
@@ -270,8 +270,11 @@ impl Cascader {
         };
         let state: Vec<String> = paths.iter().map(|path| path.join("/")).collect();
         let prepared = prepared.with_state(state.join(","));
-        let control = render_to_string(|s| render::render(self, &prepared, &paths, multiple, s));
-        prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
+        prepared.wrap_control(
+            FieldChrome::Group,
+            |s| render::render(self, &prepared, &paths, multiple, s),
+            sink,
+        );
     }
 
     /// 规则捕获的是选项来源与开关的快照，因此每次改动它们都重建这一条，其余规则保持原位。

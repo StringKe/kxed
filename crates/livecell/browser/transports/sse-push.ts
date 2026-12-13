@@ -1,3 +1,4 @@
+import { ensureBundle } from '../assets/builtin'
 import { SseClient, SseHttpError } from '../clients/sse-client'
 import type { HeaderMap, SseEvent } from '../clients/types'
 import type { WebTransportClient } from '../clients/webtransport-client'
@@ -65,8 +66,9 @@ export class SsePushTransport {
     const creds = this.credentials()
     if (!creds.endpoint) return
     const gen = this.generation
-    if (mode === 'webtransport' && window.Kxed?.clients?.WebTransportClient?.isSupported() && creds.wtUrl) {
-      this.startWebTransport(creds.wtUrl, gen)
+    if (mode === 'webtransport' && creds.wtUrl && typeof globalThis.WebTransport === 'function') {
+      this.activeMode = 'webtransport'
+      void this.startWebTransport(creds, gen)
       return
     }
     this.startSse(creds.endpoint, gen)
@@ -85,7 +87,7 @@ export class SsePushTransport {
   }
 
   async rebindPage(mode: 'sse' | 'webtransport'): Promise<void> {
-    if (this.activeMode === 'webtransport') {
+    if (mode === 'webtransport' || this.activeMode === 'webtransport') {
       this.start(mode)
       return
     }
@@ -155,13 +157,14 @@ export class SsePushTransport {
     client.connect()
   }
 
-  private startWebTransport(url: string, gen: number): void {
-    const Wt = window.Kxed?.clients?.WebTransportClient
-    if (!Wt) {
-      this.lifecycle.malformed(new Error('WebTransportClient requires kxed-clients.js'))
-      return
+  private async startWebTransport(creds: PushPageCredentials, gen: number) {
+    if (!window.Kxed?.clients?.WebTransportClient) {
+      await ensureBundle('clients').catch(() => {})
+      if (gen !== this.generation) return
     }
-    const client = new Wt({ url })
+    const Wt = window.Kxed?.clients?.WebTransportClient
+    if (!Wt?.isSupported()) return this.startSse(creds.endpoint, gen)
+    const client = new Wt({ url: creds.wtUrl })
     client.onState((state) => {
       if (gen === this.generation && state === 'open') this.lifecycle.connected?.()
     })
@@ -180,10 +183,11 @@ export class SsePushTransport {
       this.lifecycle.malformed(error)
     })
     this.wt = client
-    this.activeMode = 'webtransport'
     void client.connect().catch((error) => {
       if (gen !== this.generation) return
       this.lifecycle.malformed(error)
+      this.stop()
+      this.startSse(creds.endpoint, this.generation)
     })
   }
 

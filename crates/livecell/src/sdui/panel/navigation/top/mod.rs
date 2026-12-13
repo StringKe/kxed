@@ -27,6 +27,7 @@ pub(crate) fn render_top_navigation(
     if entries.is_empty() {
         return;
     }
+    crate::sdui::bundles::push_sdui_components(sink);
     let nav_attrs = AttrBag::new()
         .class(ElementKind::TOPNAV.default_classes())
         .class(ElementKind::PANEL_SCROLL_EDGES.default_classes())

@@ -7,7 +7,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
 
 const COLOR_PICKER: ElementKind = ElementKind::new("kxed-color-picker");
 const COLOR_TRIGGER: ElementKind = ElementKind::new("kxed-color-swatch-trigger");
@@ -47,8 +47,6 @@ impl ColorPicker {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_sdui_components(sink);
-        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let interactive = prepared.field().is_interactive(&ctx);
@@ -164,43 +162,47 @@ impl ColorPicker {
             })
             .collect();
 
-        prepared.wrap(
-            view! {
-                <div ..root>
-                    <div class={ElementKind::INPUT_WRAP.default_classes()}>
-                        {prefix.as_deref().map(|p| view! {
-                            <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
-                        })}
-                        <button ..trigger>
-                            <span ..swatch></span>
-                        </button>
-                        <input ..input>
-                        {suffix.as_deref().map(|s| view! {
-                            <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
-                        })}
+        let control = view! {
+            <div ..root>
+                <div class={ElementKind::INPUT_WRAP.default_classes()}>
+                    {prefix.as_deref().map(|p| view! {
+                        <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
+                    })}
+                    <button ..trigger>
+                        <span ..swatch></span>
+                    </button>
+                    <input ..input>
+                    {suffix.as_deref().map(|s| view! {
+                        <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
+                    })}
+                </div>
+                <div ..popover>
+                    <div ..saturation>
+                        <div class={COLOR_SAT_WHITE.default_classes()}></div>
+                        <div class={COLOR_SAT_BLACK.default_classes()}></div>
+                        <div class={COLOR_THUMB.default_classes()}></div>
                     </div>
-                    <div ..popover>
-                        <div ..saturation>
-                            <div class={COLOR_SAT_WHITE.default_classes()}></div>
-                            <div class={COLOR_SAT_BLACK.default_classes()}></div>
-                            <div class={COLOR_THUMB.default_classes()}></div>
-                        </div>
-                        <div ..hue_slider>
-                            <div class={COLOR_HUE_THUMB.default_classes()}></div>
-                        </div>
-                        <div class={COLOR_SWATCHES.default_classes()}>
-                            @for (hex, item) in &swatch_items key=*hex {
-                                <button ..item></button>
-                            }
-                        </div>
+                    <div ..hue_slider>
+                        <div class={COLOR_HUE_THUMB.default_classes()}></div>
+                    </div>
+                    <div class={COLOR_SWATCHES.default_classes()}>
+                        @for (hex, item) in &swatch_items key=*hex {
+                            <button ..item></button>
+                        }
                     </div>
                 </div>
-            },
+            </div>
+        };
+        prepared.wrap_control(
             FieldChrome::Group,
-            None,
+            |s| {
+                crate::sdui::bundles::push_sdui_components(s);
+                crate::sdui::bundles::push_form_widgets(s);
+                control.render_to(s);
+                push_style(s, crate::sdui::style!(file: "assets/color-input.css"));
+            },
             sink,
         );
-        push_style(sink, crate::sdui::style!(file: "assets/color-input.css"));
     }
 }
 

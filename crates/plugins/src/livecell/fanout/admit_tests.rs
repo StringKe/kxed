@@ -15,7 +15,7 @@ use std::time::Duration;
 
 const PEER: OwnerId = OwnerId::new(3);
 
-fn forward() -> Arc<LivecellForward> {
+pub(super) fn forward() -> Arc<LivecellForward> {
     Arc::new(LivecellForward::new(
         Arc::new(Recorder::new(None)),
         Arc::new(LivecellRuntime::default()),

@@ -18,8 +18,6 @@ impl TreeSelect {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_sdui_components(sink);
-        crate::sdui::bundles::push_form_widgets(sink);
         let prepared = self.field.prepare(ctx);
         let binding = ValueBinding {
             path: prepared.name.clone(),
@@ -94,13 +92,14 @@ impl TreeSelect {
                 </div>
             });
         });
-        prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
+        prepared.wrap_control(
+            FieldChrome::Group,
+            |s| {
+                crate::sdui::bundles::push_sdui_components(s);
+                crate::sdui::bundles::push_form_widgets(s);
                 s.buf.push_raw(&control_html);
                 s.merge_assets(&control_assets);
-            }),
-            FieldChrome::Group,
-            None,
+            },
             sink,
         );
     }

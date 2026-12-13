@@ -226,6 +226,8 @@ impl SelectFilter {
     /// 多选收成与单选同高的触发器，点开是一列勾选框。
     /// 原生 `<select multiple>` 渲染成多行列表框，会把同一行的筛选控件撑成不同高度。
     fn checklist(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_form_widgets(sink);
         push_style(sink, crate::sdui::style!(file: "assets/pickers.css"));
         push_style(
             sink,

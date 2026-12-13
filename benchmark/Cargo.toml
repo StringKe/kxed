@@ -68,7 +68,7 @@ path = "src/bin/micro_hotpaths/main.rs"
 bytes = { workspace = true, default-features = true, features = ["serde"] }
 futures-util = { workspace = true, default-features = true }
 fred = { workspace = true, features = ["i-scripts"] }
-kxed = { workspace = true, features = ["analytics-clickhouse", "auth-session", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }
+kxed = { workspace = true, features = ["analytics-clickhouse", "auth-session", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis", "task-sqlite"] }
 kxed-runtime = { workspace = true, features = ["fabric", "event", "presence", "task", "testing"] }
 kxed-view.workspace = true
 moka = { workspace = true, default-features = true }

@@ -4,11 +4,10 @@
 use super::syntax::CodeSyntax;
 use super::CodeEditor;
 use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr};
 
 impl CodeEditor {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_sdui_components(sink);
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let (wrap_attrs, show_line_numbers, textarea_attrs) = {
             let ctx = prepared.ctx();
@@ -24,18 +23,21 @@ impl CodeEditor {
         let syntax = self.syntax;
         let value_ref = value.as_str();
         let textarea_value = format!("\n{value}");
-        prepared.wrap(
-            view! {
-                <div ..wrap_attrs>
-                    @if show_line_numbers {
-                        {Lazy::new(|s: &mut RenderSink<'_>| render_gutter(value_ref, s))}
-                    }
-                    {Lazy::new(|s: &mut RenderSink<'_>| render_highlight(syntax, value_ref, s))}
-                    <textarea ..textarea_attrs>{textarea_value.as_str()}</textarea>
-                </div>
-            },
+        let control = view! {
+            <div ..wrap_attrs>
+                @if show_line_numbers {
+                    {Lazy::new(|s: &mut RenderSink<'_>| render_gutter(value_ref, s))}
+                }
+                {Lazy::new(|s: &mut RenderSink<'_>| render_highlight(syntax, value_ref, s))}
+                <textarea ..textarea_attrs>{textarea_value.as_str()}</textarea>
+            </div>
+        };
+        prepared.wrap_control(
             FieldChrome::Group,
-            None,
+            |s| {
+                crate::sdui::bundles::push_sdui_components(s);
+                control.render_to(s);
+            },
             sink,
         );
     }

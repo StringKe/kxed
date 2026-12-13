@@ -287,9 +287,11 @@ test('private topic page rejects an anonymous visitor', async () => {
   }
 })
 
-test('runtime size stays within budget', () => {
+test('runtime and form widgets together stay within the form budget', () => {
   const runtime = readFileSync(new URL('../assets/runtime.js', import.meta.url))
-  assert.ok(runtime.length <= RUNTIME_BYTES_BUDGET, `runtime.js is ${runtime.length} bytes`)
+  const widgets = readFileSync(new URL('../assets/kxed-form-widgets.js', import.meta.url))
+  const bytes = runtime.length + widgets.length
+  assert.ok(bytes <= RUNTIME_BYTES_BUDGET, `runtime.js + kxed-form-widgets.js is ${bytes} bytes`)
 })
 
 // 只计计数器所在页面的更新，排除同时下发的通知和时钟。Patch 不带 HTML，取更新后的同一段 DOM 作为空 morph 基线。

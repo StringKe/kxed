@@ -77,9 +77,13 @@ impl LivecellRuntime {
             Err(_) => return,
         }
         let callback = Callback::Info(&message);
-        if let InfoRun::Output(output) = self.run_info(&page, &mut state, callback, deadline).await
+        let mut views = crate::AssetCollector::new();
+        if let InfoRun::Output(output) = self
+            .run_info(&page, &mut state, callback, deadline, &mut views)
+            .await
         {
-            self.send_info_output(&page, &mut state, *output).await;
+            self.send_info_output(&page, &mut state, *output, views.finish())
+                .await;
         }
     }
 
@@ -90,6 +94,7 @@ impl LivecellRuntime {
         state: &mut PageState,
         callback: Callback<'_>,
         deadline: Instant,
+        views: &mut crate::AssetCollector,
     ) -> InfoRun {
         let viewer = state.viewer.clone();
         let (topic, name) = callback.label();
@@ -138,7 +143,10 @@ impl LivecellRuntime {
         if write_fields(state, writes, self.inner.config.max_field_store_bytes).is_err() {
             tracing::warn!(target: "kxed::livecell", page = %page, topic = %topic, "livecell info field writes exceed the field store limit and were not all applied");
         }
-        InfoRun::Output(Box::new(ctx.into_output()))
+        let output = ctx.into_output();
+        views.extend_assets(&output.view_assets);
+        views.extend_assets(&output.retained_view_assets);
+        InfoRun::Output(Box::new(output))
     }
 
     /// 整页重渲染。push 送达前若有命令推进过 revision，`push_response` 按当时状态再调一次。
@@ -182,6 +190,7 @@ impl LivecellRuntime {
                     known_sensitive: &mut known_sensitive,
                     collections: &mut collections,
                     language: &language,
+                    push_transport: state.push_transport,
                 },
             );
             let assets = Assets::default()
@@ -211,8 +220,9 @@ impl LivecellRuntime {
         page: &str,
         state: &mut PageState,
         mut output: EventOutput,
+        view_assets: kxed_view::Assets,
     ) {
-        let mut effects: Vec<Effect> = std::mem::take(&mut output.effects)
+        let effects: Vec<Effect> = std::mem::take(&mut output.effects)
             .into_iter()
             .filter(|effect| !matches!(effect, Effect::Validation { .. } | Effect::Remount { .. }))
             .collect();
@@ -221,18 +231,21 @@ impl LivecellRuntime {
         self.start_once(page, state, std::mem::take(&mut output.streams));
         self.reconcile_streams(page, state);
         let drafts = std::mem::take(&mut output.notifications);
-        if let Err(error) =
-            self.inner
-                .record_notifications(&state.session, page, drafts, &mut effects, &mut assets)
-        {
-            tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell info notifications were not recorded");
-        }
+        let notification = self
+            .inner
+            .record_notifications(&state.session, page, drafts);
         let mut deliveries = Vec::with_capacity(output.appended.len() + effects.len() + 1);
-        deliveries.extend(output.appended.into_iter().map(|effect| {
-            let mut delivery = EffectDelivery::new(effect);
-            delivery.assets.extend(&assets);
-            (delivery, None)
-        }));
+        let local = |effect| {
+            (
+                EffectDelivery {
+                    effect,
+                    assets: assets.clone(),
+                    view_assets: view_assets.clone(),
+                },
+                None,
+            )
+        };
+        deliveries.extend(output.appended.into_iter().map(local));
         if output.render_page {
             let Ok(rendered) = self.render_published(page, state).await else {
                 return;
@@ -240,11 +253,14 @@ impl LivecellRuntime {
             deliveries.push((rendered, Some(state.revision)));
         }
         // 整页渲染在送达时可能按当时状态重做、换掉自己的 assets，局部 effect 各自带上 info 产出的 assets。
-        deliveries.extend(effects.into_iter().map(|effect| {
-            let mut delivery = EffectDelivery::new(effect);
-            delivery.assets.extend(&assets);
-            (delivery, None)
-        }));
+        deliveries.extend(effects.into_iter().map(local));
+        match notification {
+            Ok(Some(delivery)) => deliveries.push((delivery, None)),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell info notifications were not recorded");
+            }
+        }
         let Ok((_, channel)) = self.inner.session_lane(&state.session) else {
             return;
         };

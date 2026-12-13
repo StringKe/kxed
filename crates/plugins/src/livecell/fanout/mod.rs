@@ -28,11 +28,6 @@ use kxed_livecell::{ClusterRelay, RelayFrame, RelayTarget, Viewer};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
-tokio::task_local! {
-    /// 入站 Relay 引发的本地投递正在本 task 内执行：一跳封顶，本机投递不再扇出，否则 N 个节点互相转发会形成指数级投递风暴。
-    static RELAY_INGRESS: ();
-}
-
 /// 注入 engine 的 ClusterRelay：本地投递完成后把 RelayFrame 序列化并向每个 live peer tell。
 /// 小载荷内联直发，超过 LC_INLINE_BYTES 的载荷在本机 StreamStage 的 relay 预算里暂存一份，全部 peer 共用同一个 stream 用 Fetch ask 拉回。
 pub(crate) fn relay_closure(
@@ -43,9 +38,6 @@ pub(crate) fn relay_closure(
     sequencer: Arc<RelaySequencer>,
 ) -> ClusterRelay {
     ClusterRelay::new(move |frame: RelayFrame| {
-        if RELAY_INGRESS.try_with(|_| ()).is_ok() {
-            return;
-        }
         fan_out(&*mesh, &stage, &metrics, epoch, &sequencer, frame);
     })
 }
@@ -70,7 +62,7 @@ fn fan_out(
         target,
         delivery: LcRelayDelivery {
             effect,
-            assets: frame.delivery.assets.descriptors(),
+            assets: frame.delivery.descriptors(),
         },
     };
     let payload = match relay.encode() {

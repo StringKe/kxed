@@ -20,6 +20,7 @@ pub(super) struct NavigationPayload {
     pub dispatches: Vec<Dispatch>,
     pub effects: Vec<Effect>,
     pub assets: Assets,
+    pub view_assets: kxed_view::Assets,
     pub error: Option<CommandError>,
 }
 
@@ -300,13 +301,14 @@ pub(super) fn navigation_response(
     let mut assets = mounted.assets.clone();
     assets.extend(&payload.assets);
     assets.extend(&notification.assets);
-    let mut descriptors = assets.descriptors();
-    descriptors.extend(crate::asset::view_assets_to_descriptors(
-        &mounted.view_assets,
-    ));
-    descriptors.extend(crate::asset::view_assets_to_descriptors(
-        &notification.view_assets,
-    ));
+    let descriptors = super::delivery::merged_descriptors(
+        &assets,
+        &[
+            &mounted.view_assets,
+            &payload.view_assets,
+            &notification.view_assets,
+        ],
+    );
     ServerMessage {
         version: PROTOCOL_VERSION,
         page: mounted.page.clone(),

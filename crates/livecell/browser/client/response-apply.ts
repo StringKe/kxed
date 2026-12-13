@@ -13,6 +13,10 @@ import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
 const DOM_EFFECT_KINDS = new Set(['morph', 'patch', 'append', 'stream_insert', 'stream_delete'])
 
+function isPatch(effect: WireEffect) {
+  return effect.kind === 'patch' && 'frame' in effect
+}
+
 function hasFullSync(frame: WirePatchFrame) {
   return frame.ops.some((op) => 'FullSync' in op)
 }
@@ -250,18 +254,18 @@ export class ResponseApply {
     const base = command?.superseded
       ? response.effects.filter((effect) => effect.kind !== 'validation')
       : latePush
-        ? response.effects.filter((effect) => (effect.kind === 'morph' ? effect.target === 'livecell-notifications' : effect.kind !== 'patch' && effect.kind !== 'navigate' && effect.kind !== 'redirect'))
+        ? response.effects.filter((effect) => (effect.kind === 'morph' ? 'target' in effect && effect.target === 'livecell-notifications' : effect.kind !== 'patch' && effect.kind !== 'navigate' && effect.kind !== 'redirect'))
         : response.effects
     if (response.event_id) return base
     return base.filter((effect) => {
-      if (effect.kind !== 'patch' || hasFullSync(effect.frame)) return true
+      if (!isPatch(effect) || hasFullSync(effect.frame)) return true
       const applied = this.appliedPatchSeq.get(effect.target)
       return applied === undefined || !isSeqAlreadyApplied(applied, effect.frame.base_seq, effect.frame.next_seq)
     })
   }
 
   private async applyEffects(effects: WireEffect[]): Promise<boolean> {
-    if (!effects.some((effect) => effect.kind === 'patch')) {
+    if (!effects.some(isPatch)) {
       await this.effects.applyAll(effects)
       return true
     }
@@ -278,7 +282,7 @@ export class ResponseApply {
       let batch: WireEffect[] = []
       for (const effect of domEffects) {
         batch.push(effect)
-        if (effect.kind !== 'patch') continue
+        if (!isPatch(effect)) continue
         try {
           await this.effects.applyAll(batch)
         } catch (error) {

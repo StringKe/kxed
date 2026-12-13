@@ -96,6 +96,7 @@ impl HoverCard {
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let token = state_key(&self.key.get(ctx), "hover-card");
         let card_id = format!("kxed-hover-card-{token}");
         let mut card_attrs = AttrBag::new()

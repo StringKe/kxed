@@ -122,6 +122,7 @@ impl LivecellRuntime {
         let language = self.inner.language(turn.locale.clone());
         let mut reactive = ScopedRuntime::with_limits(self.inner.config.reactive_limits());
         let rendered = unwind::guarded_sync(|| {
+            let chrome = crate::PageChrome::capture(&component);
             let rendered = render_page(
                 &component,
                 &mut reactive,
@@ -135,9 +136,9 @@ impl LivecellRuntime {
                     known_sensitive: &mut sensitive,
                     collections: &mut collections,
                     language: &language,
+                    push_transport: chrome.push_transport,
                 },
             );
-            let chrome = crate::PageChrome::capture(&component);
             let assets = crate::Assets::default()
                 .styles(component.styles())
                 .scripts(component.scripts());
@@ -147,10 +148,7 @@ impl LivecellRuntime {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Component(mount_panic(path, "render")));
         };
-        let mut descriptors = assets.descriptors();
-        descriptors.extend(crate::asset::view_assets_to_descriptors(
-            &rendered.view_assets,
-        ));
+        let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
         if let Err(error) = self
             .inner
             .check_html(&rendered.html)
@@ -188,6 +186,7 @@ impl LivecellRuntime {
             viewer: viewer.clone(),
             session: String::new(),
             locale: turn.locale.clone(),
+            push_transport: chrome.push_transport,
             topics: topics.clone(),
             component,
             field_store: std::sync::Arc::new(serde_json::Value::Object(Default::default())),

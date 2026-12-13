@@ -67,12 +67,22 @@ export class FailureNotice {
           'aria-label': `${reqText.copy} ${reqText.label}`,
         },
       )
-      copyButton.addEventListener('click', (event) => {
+      const feedback = node('span', { className: 'kxed-command-notice-copy-result' }, { role: 'status' })
+      copyButton.addEventListener('click', async (event) => {
         event?.stopPropagation?.()
-        if (window.Kxed?.copy) window.Kxed.copy(copyButton, requestId)
-        else void Promise.resolve(navigator.clipboard?.writeText?.(requestId)).then(() => copyButton.setAttribute('data-kxed-copied', 'true'))
+        feedback.textContent = ''
+        copyButton.removeAttribute('data-kxed-copied')
+        if (window.Kxed?.copy) return window.Kxed.copy(copyButton, requestId)
+        try {
+          await navigator.clipboard.writeText(requestId)
+          copyButton.setAttribute('data-kxed-copied', 'true')
+          feedback.textContent = reqText.copied
+        } catch {
+          copyButton.setAttribute('data-kxed-copied', 'false')
+          feedback.textContent = noticeText('copy', command.loading).failed
+        }
       })
-      extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: reqText.format(requestId) }, { 'data-request-id': requestId }, copyButton))
+      extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: reqText.format(requestId) }, { 'data-request-id': requestId }, copyButton, feedback))
     }
     extras.push(node('div', { className: 'kxed-command-notice-actions' }, {}, retry))
     this.mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, ...extras), dismiss))

@@ -178,7 +178,6 @@ impl Mentions {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, text) = self.field.bind(&self.value, ctx);
         let list_id = listbox::list_id(&prepared.name);
         let (textarea_attrs, root_attrs, query_input_attrs, popup_data) = {
@@ -300,6 +299,7 @@ struct MentionPopup {
 
 /// 没有查询时浮层整体 hidden：可见性完全由服务端决定，插件清空查询词后下一次渲染即收起。
 fn render_mention_popup(popup: &MentionPopup, list_id: &str, sink: &mut RenderSink<'_>) {
+    crate::sdui::bundles::push_form_widgets(sink);
     let class = POPUP.default_classes();
     sink.render(view! {
         <div class=class hidden=popup.hidden>

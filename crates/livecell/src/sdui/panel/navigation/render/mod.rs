@@ -80,6 +80,7 @@ fn render_group(
         .class(ElementKind::NAV_GROUP.default_classes())
         .data("kxed-group", group.group_key());
     if group.is_collapsible() {
+        crate::sdui::bundles::push_sdui_components(sink);
         block_attrs = block_attrs
             .attr("x-data", "kxedNavGroup()")
             .data("kxed-group-open", expanded.to_string())

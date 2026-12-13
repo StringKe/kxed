@@ -239,6 +239,7 @@ impl Modal {
         sink: &mut RenderSink<'_>,
     ) {
         crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_ui_extras(sink);
         let heading = self.resolve_heading(ctx, label);
         render::render(
             self,

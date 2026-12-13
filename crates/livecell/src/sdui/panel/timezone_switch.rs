@@ -113,7 +113,7 @@ impl TimezoneSwitch {
                 .data("placement", "bottom-end"),
             &ids,
         );
-        let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"))
+        let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"), sink)
             .data("livecell-key", "timezone-switch");
         let root_attrs = AttrBag::new()
             .class("kxed-timezone-switch")

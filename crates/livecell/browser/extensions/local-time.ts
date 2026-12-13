@@ -54,9 +54,16 @@ export const localTimePlugin: KxedPlugin = {
     })
     localizeTimes(document)
     updateTimezoneClocks(document)
+    const warmup =
+      typeof requestIdleCallback === 'function' && dateTimeFormatCache.size === 0 && document.querySelector('a[data-livecell-navigate]')
+        ? requestIdleCallback((deadline) => {
+            if (deadline.timeRemaining() >= 20 && dateTimeFormatCache.size === 0) getDateTimeFormatter(document.documentElement.lang)
+          })
+        : undefined
     const timer = typeof setInterval === 'function' ? setInterval(() => updateTimezoneClocks(document), 1000) : null
     return () => {
       dispose()
+      if (warmup !== undefined) cancelIdleCallback(warmup)
       if (timer !== null) clearInterval(timer)
     }
   },

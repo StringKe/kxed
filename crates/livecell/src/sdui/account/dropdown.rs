@@ -2,7 +2,7 @@
 
 use crate::sdui::menu::{PANEL_REF, STATE, TRIGGER_REF};
 use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
-use crate::sdui::{AttrBag, AttrBagExt};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 
 pub(crate) struct DropdownIds {
     pub trigger: String,
@@ -25,7 +25,9 @@ impl DropdownIds {
     }
 }
 
-pub(crate) fn root(attrs: AttrBag) -> AttrBag {
+pub(crate) fn root(attrs: AttrBag, sink: &mut RenderSink<'_>) -> AttrBag {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_ui_extras(sink);
     attrs
         .data("livecell-menu", "")
         .attr("x-data", STATE)

@@ -36,6 +36,57 @@ fn the_error_slot_is_always_rendered_and_hidden_until_there_is_an_error() {
     assert!(failed.contains("aria-invalid=\"true\""), "{failed}");
 }
 
+#[test]
+fn hidden_controls_keep_write_locks_and_only_emit_assets_when_present_in_the_dom() {
+    use crate::sdui::bundles::{FORM_WIDGETS_SCRIPT as FORM, SDUI_COMPONENTS_SCRIPT as COMPONENTS};
+    use crate::sdui::{
+        push_script, render_with_assets, CodeEditor, ColorPicker, Condition, DatePicker,
+        DateTimePicker, RangePicker, Slider, TagsInput, TimePicker, TreeNode, TreeSelect,
+        TreeState,
+    };
+    use crate::store::rendered::{self, RenderedCollection};
+
+    let ctx = ClosureCtx::empty();
+    macro_rules! check {
+        ($field:expr, $scripts:expr) => {{
+            let ((html, assets), paths) = rendered::collect(|| {
+                $field.hidden().render_schema_with_assets(&ctx)
+            });
+            assert!(html.is_empty(), "{html}");
+            assert!(assets.is_empty(), "{assets:?}");
+            assert!(matches!(
+                paths.get(rendered::LOCKED_KEY),
+                Some(RenderedCollection::Locked(locked)) if locked.contains("choice")
+            ));
+
+            let (_, expected) = $field.render_schema_with_assets(&ctx);
+            let (html, assets) = $field
+                .visible_when(Condition::field("mode").eq("enabled"))
+                .render_schema_with_assets(&ctx);
+            assert!(html.contains("x-show=") && html.contains("display:none"), "{html}");
+            assert_eq!(assets, expected);
+            for script in $scripts {
+                let (_, reference) = render_with_assets(|sink| push_script(sink, script));
+                assert!(assets.items().contains(&reference.items()[0]), "{assets:?}");
+            }
+        }};
+    }
+
+    let tree = TreeState::new("regions", [TreeNode::new("cn", "China").leaf()]);
+    check!(TreeSelect::make("choice", &tree), [COMPONENTS, FORM]);
+    check!(Slider::make("choice"), [FORM]);
+    check!(CodeEditor::make("choice"), [COMPONENTS]);
+    check!(
+        TagsInput::make("choice").tags(["a"]).split_keys(["Enter"]),
+        [FORM]
+    );
+    check!(ColorPicker::make("choice"), [COMPONENTS, FORM]);
+    check!(RangePicker::make("choice"), [COMPONENTS, FORM]);
+    check!(DatePicker::make("choice"), [COMPONENTS, FORM]);
+    check!(DateTimePicker::make("choice"), [COMPONENTS, FORM]);
+    check!(TimePicker::make("choice"), [COMPONENTS, FORM]);
+}
+
 #[tokio::test]
 async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_values() {
     use crate::sdui::{

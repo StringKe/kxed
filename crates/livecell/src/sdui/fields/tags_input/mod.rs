@@ -8,7 +8,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use serde_json::Value;
 
 const TAGS_CLEAR: ElementKind = ElementKind::new("kxed-tags-clear");
@@ -132,8 +132,6 @@ impl TagsInput {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_sdui_components(sink);
-        crate::sdui::bundles::push_form_widgets(sink);
         let prepared = self.field.prepare(ctx);
         let ctx = prepared.ctx();
         // store 里已有的数组优先，声明值只是 default；登记后标签的移除键才作用在这组声明值上。
@@ -187,7 +185,8 @@ impl TagsInput {
         if self.unique {
             input = input.data("livecell-unique", "");
         }
-        if let Some(options) = self.split_options(&separator) {
+        let split_options = self.split_options(&separator);
+        if let Some(options) = &split_options {
             input = input
                 .attr("x-data", format!("kxedTagsInput({options})"))
                 .attr("x-on:keydown", "keydown($event)");
@@ -200,28 +199,34 @@ impl TagsInput {
         let remove_label_ref = remove_label.as_deref();
         let list_id_ref = list_id.as_str();
         let suggestions_ref = &suggestions;
-        prepared.wrap(
-            view! {
-                <div class={ElementKind::TAGS_INPUT.default_classes()}>
-                    @for (index, value) in &tags key=*index {
-                        {Lazy::new(|s| render_tag(field_name_ref, target_ref, *index, value, remove_label_ref, s))}
-                    }
-                    <input ..input>
-                    {clear_label.as_deref().map(|label| Lazy::new(move |s| render_clear_button(target_ref, label, s)))}
-                    @if !suggestions_ref.is_empty() {
-                        <datalist id={list_id_ref}>
-                            @for text in suggestions_ref key=text.as_str() {
-                                <option value={text}></option>
-                            }
-                        </datalist>
-                    }
-                </div>
-            },
+        let needs_widgets = split_options.is_some() || (editable && !tags.is_empty());
+        let control = view! {
+            <div class={ElementKind::TAGS_INPUT.default_classes()}>
+                @for (index, value) in &tags key=*index {
+                    {Lazy::new(|s| render_tag(field_name_ref, target_ref, *index, value, remove_label_ref, s))}
+                }
+                <input ..input>
+                {clear_label.as_deref().map(|label| Lazy::new(move |s| render_clear_button(target_ref, label, s)))}
+                @if !suggestions_ref.is_empty() {
+                    <datalist id={list_id_ref}>
+                        @for text in suggestions_ref key=text.as_str() {
+                            <option value={text}></option>
+                        }
+                    </datalist>
+                }
+            </div>
+        };
+        prepared.wrap_control(
             FieldChrome::Group,
-            None,
+            |s| {
+                if needs_widgets {
+                    crate::sdui::bundles::push_form_widgets(s);
+                }
+                control.render_to(s);
+                push_style(s, crate::sdui::style!(file: "assets/tags-input.css"));
+            },
             sink,
         );
-        push_style(sink, crate::sdui::style!(file: "assets/tags-input.css"));
     }
 
     /// 按分隔键把草稿收成 tag 的 `kxedTagsInput` 参数；上限与去重由组件在按键时判断。

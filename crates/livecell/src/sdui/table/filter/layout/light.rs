@@ -14,6 +14,7 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     if area.filters.is_empty() {
         return false;
     }
+    crate::sdui::bundles::push_sdui_components(sink);
     push_style(sink, filter_layout_style());
     let bar_attrs = AttrBag::new()
         .class(ElementKind::LIGHT_FILTER.default_classes())

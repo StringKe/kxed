@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 const SLIDER_ROOT: ElementKind = ElementKind::new("kxed-slider-root");
 const SLIDER_TRACK: ElementKind = ElementKind::new("kxed-slider-track");
@@ -153,7 +153,6 @@ impl Slider {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let (min, max, step) = (self.min.get(&ctx), self.max.get(&ctx), self.step.get(&ctx));
@@ -223,26 +222,29 @@ impl Slider {
             .collect();
 
         let marks_ref = &marks;
-        prepared.wrap(
-            view! {
-                <div ..root_attrs>
-                    <input ..carrier>
-                    <div class={SLIDER_TRACK.default_classes()}>
-                        <div class={SLIDER_BAR.default_classes()}></div>
-                        @for (idx, mark_attrs) in &mark_attrs_list key=*idx {
-                            <span ..mark_attrs></span>
-                        }
-                        <div ..thumb_attrs>
-                            <span class={SLIDER_TOOLTIP.default_classes()} aria-hidden="true">{&value}</span>
-                        </div>
-                    </div>
-                    @if !marks_ref.is_empty() {
-                        {Lazy::new(|s| render_labels(marks_ref, s))}
+        let control = view! {
+            <div ..root_attrs>
+                <input ..carrier>
+                <div class={SLIDER_TRACK.default_classes()}>
+                    <div class={SLIDER_BAR.default_classes()}></div>
+                    @for (idx, mark_attrs) in &mark_attrs_list key=*idx {
+                        <span ..mark_attrs></span>
                     }
+                    <div ..thumb_attrs>
+                        <span class={SLIDER_TOOLTIP.default_classes()} aria-hidden="true">{&value}</span>
+                    </div>
                 </div>
-            },
+                @if !marks_ref.is_empty() {
+                    {Lazy::new(|s| render_labels(marks_ref, s))}
+                }
+            </div>
+        };
+        prepared.wrap_control(
             FieldChrome::Group,
-            None,
+            |s| {
+                crate::sdui::bundles::push_form_widgets(s);
+                control.render_to(s);
+            },
             sink,
         );
     }

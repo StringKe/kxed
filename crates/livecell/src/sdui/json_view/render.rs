@@ -22,6 +22,9 @@ pub(crate) fn render_json_in(
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
+    if view.copy_paths {
+        crate::sdui::bundles::push_ui_extras(sink);
+    }
     let view = &view.resolve_labels(ctx);
     let mut walker = Walker {
         view,

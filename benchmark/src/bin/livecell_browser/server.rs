@@ -15,6 +15,26 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 pub(crate) const PAGE_PATH: &str = "/counter";
+pub(crate) const FORM_PATH: &str = "/form";
+
+struct Form;
+
+impl LiveComponent for Form {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        use kxed::plugins::livecell::sdui::{
+            Cascader, MaskInput, NumberInput, SchemaRender, TagsInput,
+        };
+        ctx.render(MaskInput::make("phone", "999 9999 9999").unmasked(), sink);
+        ctx.render(Cascader::make("region"), sink);
+        ctx.render(NumberInput::make("quantity").step("0.5"), sink);
+        ctx.render(
+            TagsInput::make("tags")
+                .tags(["a", "b"])
+                .split_keys(["Enter"]),
+            sink,
+        );
+    }
+}
 
 struct Counter {
     count: u64,
@@ -64,6 +84,8 @@ impl Servers {
             loader = loader.with_override(key, "127.0.0.1:0").map_err(text)?;
         }
         let plugin = LivecellPlugin::new()
+            .page(FORM_PATH, || Form)
+            .map_err(text)?
             .page(PAGE_PATH, || Counter { count: 0 })
             .map_err(text)?;
         let running = App::new()
@@ -74,7 +96,12 @@ impl Servers {
             .map_err(text)?;
         let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
         let echo = listener.local_addr().map_err(text)?;
-        let router = axum::Router::new().route("/echo", get(echo_socket));
+        let router = axum::Router::new()
+            .route(
+                "/echo-probe",
+                get(|| async { axum::response::Html("<!doctype html><title>Echo</title>") }),
+            )
+            .route("/echo", get(echo_socket));
         let echo_task = tokio::spawn(async move {
             let _ = axum::serve(listener, router).await;
         });

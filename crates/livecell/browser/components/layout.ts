@@ -1,4 +1,4 @@
-import { modalStack, type StackEntry } from '../dom/stack-manager'
+import type { ComponentStack, StackEntry } from '../dom/stack-manager'
 import { finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, type AlpineMagics, type Component } from './alpine'
 
 interface ScrollShadowState {
@@ -39,7 +39,7 @@ export function scrollShadow(): Component<ScrollShadowState> {
     actions: {},
     init() {
       self = this
-      const element = this.$el
+      const element = self.$el
       const refresh = () => {
         measure(element)
         self.sync(element)
@@ -131,7 +131,7 @@ const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 // 面板骨架的侧栏：宽屏的折叠偏好（desktop，写在 data-kxed-sidebar，读不到时用其服务端默认值）与窄屏的抽屉（sidebar，写在 data-kxed-drawer）分开，跨断点不互相当成折叠。
 // ready 经 x-bind 绑到 data-kxed-sidebar-ready 打开宽度过渡，morph 换掉根节点属性后由绑定写回；
 // 推迟一帧，首帧从服务端默认值切到本地偏好时不播动画。
-export function sidebar(): Component<SidebarState> {
+export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
   let self: SidebarState & AlpineMagics
   let media: MediaQueryList | null = null
   let stackEntry: StackEntry | null = null

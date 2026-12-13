@@ -212,6 +212,7 @@ impl LivecellRuntime {
             }
         }
         let mut merged: Option<EventOutput> = None;
+        let mut views = crate::AssetCollector::new();
         if arrivals
             .iter()
             .any(|arrival| matches!(arrival, Arrival::Lagged))
@@ -227,7 +228,10 @@ impl LivecellRuntime {
                 Arrival::Stream(item, _) => Callback::Stream(item.clone()),
                 Arrival::Lagged => continue,
             };
-            match self.run_info(page, &mut state, callback, deadline).await {
+            match self
+                .run_info(page, &mut state, callback, deadline, &mut views)
+                .await
+            {
                 InfoRun::Output(output) => merged = Some(merge(merged, *output)),
                 InfoRun::Rejected => {}
                 InfoRun::Retired => return true,
@@ -236,7 +240,8 @@ impl LivecellRuntime {
         match merged {
             Some(output) => {
                 self.inner.note_unsent_load(page, &mut state);
-                self.send_info_output(page, &mut state, output).await;
+                self.send_info_output(page, &mut state, output, views.finish())
+                    .await;
             }
             None => self.reconcile_streams(page, &mut state),
         }

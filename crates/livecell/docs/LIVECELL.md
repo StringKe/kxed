@@ -44,7 +44,7 @@ flowchart LR
 
 ## 3. HTML 与浏览器运行时
 
-组件单次 `render` 同步产出 DOM、CSS class、Alpine 指令与服务端事件绑定；前端由打包好的单一 `runtime.js` 与 CSP 构建的 Alpine.js 驱动，通过 `window.$kxed` 提供本地状态读写与通信接口：
+组件单次 `render` 同步产出 HTML、CSS class、Alpine 指令、事件绑定和资源清单。浏览器加载 `runtime.js`、Alpine CSP 和页面声明的功能脚本。`window.$kxed` 提供本地状态读写与通信接口。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -86,7 +86,7 @@ HTML 构建、资产加载、客户端 API 与导航骨架反馈的核心规则�
 | --- | --- |
 | 统一视图与响应式渲染（`kxed-view`） | 使用 `view!` 过程宏与 `RenderSsr` trait 直接向 `RenderSink`（内部含 `HtmlBuffer` 与 `AssetCollector`）流式写入 HTML 与静态资产；支持基于 `Signal`/`Memo` 的细粒度响应式求值与 `KxedViewPatcher` 差量补丁 |
 | 链接协议过滤 | `href`/`src`/`action` 默认做属性转义；外部输入须先经 `kxed_livecell::url::is_safe_href` 放行相对路径与 `http`/`https`（SDUI `Link` 已内置），配合 CSP 双重防护 |
-| 静态资产宏 | `style!` 与 `script!` 仅接受编译期 `file:`（`include_str!` + `inventory` 全局登记）与 `remote:`，无任何内联样式或脚本；动态导航仅允许新增 `Application` 脚本 |
+| 静态资产宏 | `style!` 与 `script!` 接受编译期 `file:` 和 `remote:`。Alpine 启动后允许加载 `Application` 脚本，以及与页面资源清单匹配的内置 SDUI 组件和表单脚本。同名远程脚本不能替代内置脚本 |
 | 脚本加载顺序 | `Assets::livecell()` 固定按 `1. theme.js -> 2. runtime.js（内置 KxedViewPatcher 与 patchDomTree） -> 3. before_alpine -> 4. alpine-csp.min.js (3.17.5) -> 5. application` 输出 |
 | 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$theme`（`kxed:theme.changed`）；含 `send`、`navigate`、`request.*` 与 `use` |
 | 命令错误回执 | 终局错误先应用 `revision`/`assets`/`morph`，再以 `KxedCommandError`（含 `code`/`operationIndex`/`target`/`field`/`returns`/`revision`）拒绝 Promise；字段 `Err` 保留 store 并写校验信息 |
@@ -95,8 +95,11 @@ HTML 构建、资产加载、客户端 API 与导航骨架反馈的核心规则�
 | 页内与菜单高亮 | 跨页点击当下乐观高亮 `nav` 与 `.kxed-panel-tabs`；仅改查询串的链接按页内局部刷新处理，不触发顶栏进度条与淡入 |
 
 - 无 page root 宿主页面（如 Fly 导入页）：通过 `Layout::head_tags()` 渲染相同顺序的 `<head>` 标签（若 runtime 晚于 Alpine 加载会抛 `Livecell runtime must load before Alpine`），仅启用主题、magic 与内置组件，不启动 transport。
-- 前端工程源码：位于 `crates/livecell/browser/index.ts`（按 `assets/`、`client/`、`protocol/`、`transports/`、`dom/`、`extensions/` 划分），产出唯一 ES2017 IIFE `runtime.js` 与 source map，不发 npm 包或 `.d.ts`。
-- 前端工具链：统一使用 `vp run bundle`（打包）、`vp test`（Vitest）与 `vp check`（Oxfmt `printWidth = 320`、Oxlint 与 `tsc --noEmit`）。
+- 核心入口为 `browser/index.ts`。当前 `vite.config.ts` 以 ES2022 IIFE 构建核心和七个可选脚本，分别提供 SDUI 组件、表单控件、表格、通行密钥、上传、界面交互与客户端 SDK。源码映射不随 Rust 包分发。
+- 首屏需要的 `kxed-form-widgets.js` 和 `kxed-sdui-components.js` 在 Alpine 之前注册。前者提供 `kxedPicker`、`kxedTagsInput` 与基础表单交互，后者提供其余 Alpine 组件和日期范围、颜色、时间、自定义选择等交互。需要两组能力的控件会同时声明两个脚本。任一脚本首屏加载失败时，依赖它的组件等待注册，聚焦或按下控件可触发重试。
+- 在 `crates/livecell` 运行 `vp run bundle`、`vp check`、`node_modules/.bin/tsc --noEmit` 和 `vp test run`，分别验证产物、格式与 lint、类型和行为。
+- 首屏和后续响应使用相同的资源键。同源文件以页面 endpoint 为基准，只有已导出到静态目录的文件才能使用配置的静态地址。同一脚本的并发请求共享加载结果。页面根节点的 `data-livecell-bundles` 记录内置脚本名和内容哈希，应用里的同名文件按各自的哈希独立加载。内置脚本注册完成后才算可用。失败后可由下次依赖该脚本的响应重试。
+- `MaskInput`、`PinInput` 和 `RangePicker` 的编辑区域与提交值分开。同步脚本未就绪时页面会保留输入、提示失败并尝试重新加载，用户需要再次提交。页面覆盖的推送模式在站内导航后生效，离开覆盖页时恢复布局默认值。使用 `Layout::with_clients_sdk()` 可显式加载客户端 SDK。
 - 状态归属边界：纯 UI 开合放 Alpine；筛选、排序、页码、tab 与记录 ID 放 URL；未提交表单与向导步骤留在服务端组件；浏览器不使用 WASM、React、Vue 或前端虚拟 DOM。
 
 ### Alpine CSP 子集

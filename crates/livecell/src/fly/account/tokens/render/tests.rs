@@ -27,6 +27,30 @@ impl ApiTokenService for StubTokenService {
 }
 
 #[test]
+fn ability_toggles_declare_ui_extras_without_token_rows() {
+    let service = SharedApiTokenService::new(StubTokenService);
+    let ctx = RenderCtx::new("tokens", 0);
+    let ability = || AbilityOption::new("orders.read", "Read orders", "View order records");
+    for abilities in [
+        Arc::from([]),
+        Arc::from([ability()]),
+        Arc::from([ability().group("Orders")]),
+    ] {
+        let state = ApiTokensPage::new(service.clone(), abilities);
+        let (html, assets) = crate::sdui::render_with_assets(|sink| page(&state, &ctx, sink));
+        let has_toggle = !state.abilities.is_empty();
+        assert_eq!(html.contains("data-kxed-pat-group-toggle"), has_toggle);
+        assert_eq!(
+            assets.items().iter().any(|asset| matches!(
+                asset, crate::ViewAsset::Script { src, .. } if src.ends_with("/kxed-ui-extras.js")
+            )),
+            has_toggle,
+            "{html}"
+        );
+    }
+}
+
+#[test]
 fn issue_form_uses_inline_fields_with_and_without_abilities_and_table_wrap_is_focusable() {
     let service = SharedApiTokenService::new(StubTokenService);
     let ctx = RenderCtx::new("tokens", 0);

@@ -183,9 +183,9 @@ export class SseClient implements PushStreamClient<SseEvent> {
         if (done) break
         if (value && value.byteLength > 0) parser.feed(value)
       }
-      if (gen !== this.generation || this.currentState === 'closed') return
+      if (gen !== this.generation || this.state() === 'closed') return
       parser.flush()
-      if (gen !== this.generation || this.currentState === 'closed') return
+      if (gen !== this.generation || this.state() === 'closed') return
       if (receivedHealthy && this.now() - openedAt >= this.minStableMs) this.attempt = 0
       this.scheduleReconnect(gen, new Error('SSE stream ended'))
     } catch (error) {

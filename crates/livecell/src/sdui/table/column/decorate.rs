@@ -173,6 +173,7 @@ impl PreparedColumn<'_> {
         if text.is_empty() {
             return;
         }
+        crate::sdui::bundles::push_ui_extras(sink);
         let attrs = AttrBag::new()
             .attr("type", "button")
             .class(ElementKind::COPY_BUTTON.default_classes())

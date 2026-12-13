@@ -1,7 +1,7 @@
 //! 入站 Relay 的受管泵：帧从 tell 入口进有界队列，泵在 TaskGroup 里以 max_in_flight 为并发上限消费，进程 shutdown 能把它一并收走。
 
 use super::admit::{admit_relay, admit_source, Refusal};
-use super::{seq_key, target_label, RELAY_INGRESS};
+use super::{seq_key, target_label};
 use crate::livecell::forward::{
     assets_from_descriptors, LcRelay, LcRelayBody, LcRelayTarget, LcReply, LivecellForward,
     SeqVerdict,
@@ -10,9 +10,7 @@ use crate::livecell::mesh::OwnerId;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use kxed_core::plugin::{PluginResult, PluginRun};
-use kxed_livecell::{
-    AssetDescriptor, AssetDescriptorSource, Effect, RenderSink, RenderSsr, ViewAsset, Viewer,
-};
+use kxed_livecell::{RelayTarget, Viewer};
 use std::sync::Arc;
 
 pub(crate) fn spawn_relay_ingress(ctx: &PluginRun, forward: Arc<LivecellForward>) -> PluginResult {
@@ -96,14 +94,14 @@ pub(super) async fn deliver_relayed(
             return refuse(&forward, label, source, "relayed effect is not admissible");
         }
     };
-    if assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics).is_err() {
+    let Ok(assets) = assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics) else {
         return refuse(
             &forward,
             label,
             source,
             "relayed asset does not match the local registry",
         );
-    }
+    };
     // 拉取并发、序号判定与投递串行：大载荷拉取中的先发帧晚于后发帧完成时放弃，不覆盖最新 DOM；缺口证明中间有帧被丢弃，先补 lagged 让浏览器重取状态。
     let _ordered = order.lock().await;
     match forward
@@ -118,66 +116,13 @@ pub(super) async fn deliver_relayed(
         SeqVerdict::Gap => notify_lagged(&runtime, &relay.target),
         SeqVerdict::Next => {}
     }
-    let delivery = RELAY_INGRESS.scope((), async move {
-        match relay.target {
-            LcRelayTarget::Topic(topic) => match effect {
-                Effect::Morph {
-                    target: selector,
-                    html,
-                } => {
-                    // 已经过 admit：可执行标记已被结构检查拒绝，其余惰性 HTML 按集群成员信任原样投递。
-                    let view = RelayedHtml {
-                        html,
-                        descriptors: relay.delivery.assets,
-                    };
-                    runtime.realtime(&topic, selector, view).await
-                }
-                effect => runtime.broadcast(&topic, effect).await,
-            },
-            LcRelayTarget::All => runtime.broadcast_all(effect),
-        }
-    });
-    match delivery.await {
+    let target = match relay.target {
+        LcRelayTarget::Topic(topic) => RelayTarget::Topic(topic),
+        LcRelayTarget::All => RelayTarget::All,
+    };
+    match runtime.deliver_relayed(target, effect, assets) {
         Ok(_) => metrics.record_relay(label, "delivered"),
         Err(_) => metrics.record_relay(label, "rejected"),
-    }
-}
-
-struct RelayedHtml {
-    html: String,
-    descriptors: Vec<AssetDescriptor>,
-}
-
-impl RenderSsr for RelayedHtml {
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        sink.buf.push_raw(&self.html);
-        for descriptor in &self.descriptors {
-            match descriptor {
-                AssetDescriptor::Style {
-                    source: AssetDescriptorSource::Remote { url },
-                    ..
-                } => {
-                    sink.assets.push(ViewAsset::StyleSheet {
-                        href: url.as_ref().to_owned(),
-                        integrity: None,
-                    });
-                }
-                AssetDescriptor::Script {
-                    source: AssetDescriptorSource::Remote { url },
-                    defer,
-                    module,
-                    ..
-                } => {
-                    sink.assets.push(ViewAsset::Script {
-                        src: url.as_ref().to_owned(),
-                        defer: *defer,
-                        is_module: *module,
-                        integrity: None,
-                    });
-                }
-                _ => {}
-            }
-        }
     }
 }
 

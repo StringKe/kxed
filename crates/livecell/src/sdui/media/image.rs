@@ -116,6 +116,9 @@ impl Image {
         let alt = self.alt.get(ctx);
         let source = self.src.get(ctx);
         let safe = !source.is_empty() && crate::sdui::url::is_safe_href(&source);
+        if safe {
+            crate::sdui::bundles::push_ui_extras(sink);
+        }
         let image_class = IMAGE.default_classes();
         let frame_style = self.frame_style();
         let fallback_class = IMAGE_FALLBACK.default_classes();

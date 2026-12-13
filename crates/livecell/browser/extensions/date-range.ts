@@ -1,3 +1,4 @@
+import { carrierWasSet, needsCarrierSync } from '../dom/field-write'
 import type { KxedPlugin } from './hooks'
 
 // RangePicker 的起止文本框与自定义区间月历浮层交互：支持纯前端翻月、两次点选自动排序起止日期、区间高亮及单端禁用，最终把 `start/end` 写进隐藏载体派发 input/change。
@@ -94,6 +95,14 @@ function writeCarrier(carrier: HTMLInputElement, value: string, emitChange: bool
     carrier.dispatchEvent(new Event('input', { bubbles: true }))
   }
   if (emitChange) carrier.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+export function syncDateRanges(scope: Element) {
+  for (const root of scope.querySelectorAll<HTMLElement>('[data-livecell-date-range]')) {
+    const { start, end, carrier } = readParts(root)
+    if (!start || !end || !carrier || ![start, end].some(needsCarrierSync)) continue
+    writeCarrier(carrier, joinRange(start.value, end.value), false)
+  }
 }
 
 function parseMonthNames(root: HTMLElement): string[] {
@@ -276,6 +285,7 @@ function rangeEvent(root: HTMLElement, event: Event) {
   if (event.type === 'click') return rangeClick(root, event.target)
   if (event.type === 'pointerover' || event.type === 'pointerout') return rangeHover(root, event)
   if (!event.target.matches(PART)) return
+  if (event.type === 'change' && carrierWasSet(event.target as HTMLInputElement)) return
   const { start, end, carrier } = readParts(root)
   if (!start || !end || !carrier) return
   const locked = (start.disabled && end.disabled) || (start.readOnly && end.readOnly)

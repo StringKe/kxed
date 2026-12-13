@@ -89,7 +89,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     if (this.currentState !== 'open' || !this.socket || this.socket.readyState !== 1) return false
     const frame = typeof payload === 'string' || payload instanceof ArrayBuffer || ArrayBuffer.isView(payload) || (typeof Blob !== 'undefined' && payload instanceof Blob) ? payload : JSON.stringify(payload)
     try {
-      this.socket.send(frame as string | ArrayBufferLike | Blob | ArrayBufferView)
+      this.socket.send(frame as Parameters<WebSocket['send']>[0])
       return true
     } catch (error) {
       this.emitError(error)

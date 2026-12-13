@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, MessageArg, PreEscaped, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, MessageArg, RenderSink, RenderSsr};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -147,7 +147,6 @@ impl PinInput {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let characters: Vec<char> = value.chars().collect();
@@ -204,22 +203,15 @@ impl PinInput {
             group = group.aria("label", label);
         }
         let carrier_prepared = &prepared;
-        let carrier_html = crate::sdui::render_to_string(|s| {
-            carrier::carrier(carrier_prepared, &value, s);
-        });
-        prepared.wrap(
-            view! {
-                <div ..group>
-                    @for (index, attrs) in cell_attrs.iter().enumerate() key=index {
-                        <input ..attrs>
-                    }
-                    {PreEscaped(carrier_html.as_str())}
-                </div>
-            },
-            FieldChrome::Group,
-            None,
-            sink,
-        );
+        let control = view! {
+            <div ..group>
+                @for (index, attrs) in cell_attrs.iter().enumerate() key=index {
+                    <input ..attrs>
+                }
+                {Lazy::new(|s| carrier::carrier(carrier_prepared, &value, s))}
+            </div>
+        };
+        prepared.wrap_control(FieldChrome::Group, |s| control.render_to(s), sink);
     }
 
     /// 规则按当前 length 与 type 重建，因此 builder 调用顺序不影响服务端判定。

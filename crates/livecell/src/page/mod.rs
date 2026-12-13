@@ -78,7 +78,7 @@ pub struct Layout {
 impl Layout {
     pub fn new() -> Self {
         Self {
-            endpoint: "/_livecell".to_owned(),
+            endpoint: crate::asset::DEFAULT_ENDPOINT.to_owned(),
             base_path: None,
             command_transport: CommandTransport::default(),
             push_transport: PushTransport::default(),
@@ -156,9 +156,8 @@ impl Layout {
     }
 
     /// 显式附加按需拆出的 `window.Kxed.clients` 多协议客户端 SDK 脚本（`kxed-clients.js`）。
-    #[cfg(feature = "sdui")]
     pub fn with_clients_sdk(self) -> Self {
-        self.with_scripts([crate::sdui::bundles::CLIENTS_SCRIPT])
+        self.with_scripts([crate::asset::CLIENTS_SCRIPT])
     }
 
     /// head 里的 `<link>` 与 `<script>` 改指这个前缀，形如 `<prefix>/<hash>/<public path>`，与 `publish_assets_to` 写出的目录逐段对应。

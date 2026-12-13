@@ -145,7 +145,7 @@ impl LivecellRuntime {
         self.start_once(&message.page, state, std::mem::take(&mut output.streams));
         self.reconcile_streams(&message.page, state);
         let mut effects = std::mem::take(&mut output.effects);
-        let drafts = Some(std::mem::take(&mut output.notifications));
+        let drafts = std::mem::take(&mut output.notifications);
         if error.is_none()
             && output.validation_errors.is_empty()
             && !effects
@@ -171,11 +171,15 @@ impl LivecellRuntime {
                         url: navigation.url.clone(),
                     }),
                     Ok(Some(mounted)) => {
+                        let mut view_assets = crate::AssetCollector::new();
+                        view_assets.extend_assets(&output.view_assets);
+                        view_assets.extend_assets(&output.retained_view_assets);
                         let payload = NavigationPayload {
                             returns: returns.clone(),
                             dispatches: output.dispatches.clone(),
                             effects: effects.clone(),
                             assets: output.assets.clone(),
+                            view_assets: view_assets.finish(),
                             error: error.clone(),
                         };
                         let notification_effect = self.inner.finalize_navigation_notifications(
@@ -183,7 +187,7 @@ impl LivecellRuntime {
                             &old_page,
                             &mounted.page,
                             &mounted.locale,
-                            drafts.as_ref().expect("event notification drafts").clone(),
+                            drafts.clone(),
                             |effect| {
                                 let response = navigation_response(
                                     &old_page,
@@ -247,14 +251,18 @@ impl LivecellRuntime {
         let mut assets = crate::Assets::default()
             .styles(state.component.styles())
             .scripts(state.component.scripts());
-        if let Some(drafts) = drafts {
-            if let Err(finalization_error) = self.inner.record_notifications(
-                &state.session,
-                &message.page,
-                drafts,
-                &mut effects,
-                &mut assets,
-            ) {
+        let mut view_assets = crate::AssetCollector::new();
+        match self
+            .inner
+            .record_notifications(&state.session, &message.page, drafts)
+        {
+            Ok(Some(notification)) => {
+                assets.extend(&notification.assets);
+                view_assets.extend_assets(&notification.view_assets);
+                effects.push(notification.effect);
+            }
+            Ok(None) => {}
+            Err(finalization_error) => {
                 error = Some(runtime_command_error(
                     finalization_error,
                     operation_count,
@@ -267,7 +275,6 @@ impl LivecellRuntime {
             || effects
                 .iter()
                 .any(|effect| matches!(effect, Effect::Validation { .. }));
-        let mut view_assets = crate::AssetCollector::new();
         if force_full_render {
             effects.retain(|effect| {
                 !matches!(
@@ -288,6 +295,7 @@ impl LivecellRuntime {
                 state,
                 viewer,
                 &output.validation_errors,
+                &assets,
                 &mut view_assets,
             );
             effects.insert(0, page_effect);
@@ -302,10 +310,8 @@ impl LivecellRuntime {
             state.invalidate_snapshot_baseline();
         }
         effects.splice(0..0, output.appended);
-        let mut asset_descriptors = assets.descriptors();
-        asset_descriptors.extend(crate::asset::view_assets_to_descriptors(
-            &view_assets.finish(),
-        ));
+        let asset_descriptors =
+            crate::runtime::delivery::merged_descriptors(&assets, &[&view_assets.finish()]);
         let response = self.inner.finalize_command_response(
             ServerMessage {
                 version: PROTOCOL_VERSION,

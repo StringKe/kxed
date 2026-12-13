@@ -11,7 +11,7 @@ categories = ["web-programming", "web-programming::websocket"]
 description = "Server-driven reactive HTML component engine, SDUI schema layer, and Fly admin application layer for kxed"
 documentation = "https://docs.rs/kxed-livecell"
 readme = "README.md"
-exclude = ["assets/runtime.js.map", "browser/**", "docs/**", "e2e/**", "node_modules/**", "package.json", "package-lock.json", "tests/**"]
+exclude = ["assets/*.js.map", "browser/**", "browser-build/**", "docs/**", "e2e/**", "node_modules/**", "package.json", "package-lock.json", "tests/**"]
 
 [features]
 default = []

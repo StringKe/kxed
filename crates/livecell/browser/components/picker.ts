@@ -62,7 +62,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
     search: options.search ?? '',
     init() {
       self = this
-      const root = this.$el
+      const root = self.$el
       if (root.classList.contains('kxed-select-panel')) {
         const placeholder = readSelectPlaceholder(root)
         const onHiddenChange = (event: Event) => {

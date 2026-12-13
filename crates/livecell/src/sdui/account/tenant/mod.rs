@@ -182,6 +182,7 @@ impl TenantSwitcher {
                 push_assets(s, &self.chrome.assets);
                 let mut wrapper = dropdown::root(
                     AttrBag::new().class(ElementKind::TENANT_SWITCHER.default_classes()),
+                    s,
                 );
                 if let Some(key) = key_ref {
                     wrapper = wrapper.data("livecell-key", format!("tenant-switcher:{key}"));

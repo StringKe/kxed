@@ -176,6 +176,7 @@ impl Action {
         let hint = shortcut.as_ref().and(self.chrome.keybinding_hint());
         let mut trigger = Button::from_chrome(self.chrome.clone());
         if let Some(bindings) = &shortcut {
+            crate::sdui::bundles::push_ui_extras(sink);
             trigger = trigger.extra_attribute("data-livecell-shortcut", bindings.clone());
         }
         let Some(modal) = &self.modal else {

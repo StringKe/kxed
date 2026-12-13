@@ -45,7 +45,21 @@ impl LiveComponent for ReconnectMorphPage {
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let label = self.label.as_str();
+        if label != "A" {
+            sink.push_asset(crate::ViewAsset::StyleSheet {
+                href: "/counter.css".to_owned(),
+                integrity: None,
+            });
+        }
         view! { <section><p>{label}</p></section> }.render_to(sink);
+    }
+
+    fn styles(&self) -> Vec<crate::Style> {
+        if self.label == "C" {
+            vec![crate::style!(remote: "/counter.css")]
+        } else {
+            Vec::new()
+        }
     }
 }
 
@@ -249,4 +263,50 @@ async fn delivered_pushed_morph_keeps_patch_seq_continuous_and_blocks_stale_repl
         panic!("expected Attached");
     };
     assert!(fresh.response.effects.is_empty());
+}
+
+#[tokio::test]
+async fn reconnect_replays_dependencies_once_and_counts_them_in_the_history_budget() {
+    for budget in [4096, 220] {
+        let rt = LivecellRuntime::with_limits(LivecellLimits {
+            max_patch_history_bytes: budget,
+            max_assets_per_response: 1,
+            ..LivecellLimits::default()
+        })
+        .unwrap();
+        rt.page("/room", || ReconnectMorphPage::new("A")).unwrap();
+        let viewer = Viewer::anonymous();
+        let mounted = rt.mount("/room", None, viewer.clone()).await.unwrap();
+        let mut frame_bytes = 0;
+        for (revision, target) in [(0, "to_b_auto"), (1, "to_c_auto")] {
+            let response = rt
+                .handle(event_msg(&mounted, target, target, revision), &viewer)
+                .await
+                .unwrap();
+            assert!(response.error.is_none(), "{response:?}");
+            assert_eq!(response.assets.len(), 1);
+            let [Effect::Patch { frame, .. }] = &response.effects[..] else {
+                panic!("应为增量补丁");
+            };
+            frame_bytes += frame.to_json_bytes().unwrap().len();
+        }
+        assert!(frame_bytes <= budget);
+        let ConnectOutcome::Attached(socket) = rt
+            .connect(connect_msg(&mounted, "resume", 2, Some(0)), &viewer)
+            .await
+            .unwrap()
+        else {
+            panic!("应能恢复连接");
+        };
+        assert_eq!(socket.response.assets.len(), 1);
+        assert_eq!(socket.response.assets[0].key(), "style:remote:/counter.css");
+        if budget == 4096 {
+            assert_eq!(socket.response.effects.len(), 2);
+        } else {
+            assert!(
+                matches!(&socket.response.effects[..], [Effect::Patch {frame, ..}]
+                if matches!(&frame.ops[..], [PatchOp::FullSync { .. }]))
+            );
+        }
+    }
 }

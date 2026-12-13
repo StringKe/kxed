@@ -50,6 +50,7 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     if area.filters.is_empty() {
         return false;
     }
+    crate::sdui::bundles::push_sdui_components(sink);
     push_style(sink, filter_layout_style());
     if area.trigger {
         let attrs = scope_attrs(area, AttrBag::new().class("kxed-query-filter-scope"));

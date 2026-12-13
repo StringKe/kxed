@@ -141,6 +141,11 @@ impl AssetCollector {
         }
     }
 
+    /// 以预先计算的 [Asset::dedup_key] 判重，重复渲染静态资源时无需构造新的 URL。
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.seen.contains(key)
+    }
+
     pub fn extend_assets(&mut self, other: &Assets) {
         for item in other.items() {
             self.push(item.clone());

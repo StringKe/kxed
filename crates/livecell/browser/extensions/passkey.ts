@@ -1,5 +1,5 @@
 import { reportError } from '../client/errors'
-import type { KxedPlugin } from './hooks'
+import type { KxedBrowser, KxedPlugin } from './hooks'
 import { decodeBase64Url, decodeCreationOptions, decodeRequestOptions, encodeAuthenticationCredential, encodeBase64Url, encodeRegistrationCredential, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, PASSKEY_ATTR as ATTR, PasskeyHttpError } from './passkey-codec'
 
 export { decodeBase64Url, decodeCreationOptions, decodeRequestOptions, encodeAuthenticationCredential, encodeBase64Url, encodeRegistrationCredential, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError }
@@ -202,7 +202,7 @@ export function loginPasskey(trigger: HTMLElement): Promise<boolean> {
 
 export async function startConditionalPasskey(trigger: HTMLElement): Promise<boolean> {
   const urls = resolveUrls(trigger)
-  if (!urls || !(await isConditionalMediationAvailable())) return false
+  if (!urls || activeTriggers.has(trigger)) return false
   if (conditionalTrigger === trigger && conditionalController) return false
   abortConditionalPasskey()
 
@@ -212,6 +212,7 @@ export async function startConditionalPasskey(trigger: HTMLElement): Promise<boo
   const csrf = resolveCsrf(trigger)
   let credential: PublicKeyCredential | null = null
   try {
+    if (!(await isConditionalMediationAvailable()) || controller.signal.aborted) return false
     const rawOptions = await postJson<unknown>(urls.startUrl, {}, csrf, controller.signal)
     if (controller.signal.aborted) return false
     const publicKey = decodeRequestOptions(rawOptions)
@@ -231,9 +232,13 @@ export async function startConditionalPasskey(trigger: HTMLElement): Promise<boo
   }
 }
 
-export const passkeyPlugin: KxedPlugin = {
+const installed = Symbol.for('kxed.passkey')
+
+export const passkeyPlugin = {
   name: 'kxed:passkey',
-  setup(kxed) {
+  setup(kxed?: KxedBrowser) {
+    const page = document as Document & { [installed]?: boolean }
+    if (page[installed]) return
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || !(event.target instanceof Element)) return
       const trigger = event.target.closest<HTMLElement>(`[${ATTR.register}], [${ATTR.login}]`)
@@ -248,16 +253,16 @@ export const passkeyPlugin: KxedPlugin = {
       if (trigger) void startConditionalPasskey(trigger)
     }
     document.addEventListener('click', onClick)
-    const disposeMorph = kxed.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element || document))
-    const disposePage = kxed.hook('page.changed', () => {
-      abortConditionalPasskey()
-    })
+    const disposeMorph = kxed?.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element || document))
+    const disposePage = kxed?.hook('page.changed', abortConditionalPasskey)
     syncScope(document)
+    page[installed] = true
     return () => {
+      delete page[installed]
       document.removeEventListener('click', onClick)
-      disposeMorph()
-      disposePage()
+      disposeMorph?.()
+      disposePage?.()
       abortConditionalPasskey()
     }
   },
-}
+} satisfies KxedPlugin

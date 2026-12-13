@@ -2,6 +2,8 @@
 
 本指南说明如何为 kxed Server-Driven UI 编写自定义字段（Field）、布局（Layout）、详情项（Entry）、表格列（Column）、仪表盘卡片（Widget），以及配套的 CSS 与浏览器扩展脚本。
 
+把样式和脚本声明放在实际输出控件的渲染分支。嵌套组件优先共用外层 `RenderSink`。需要先生成片段时，用 `render_with_assets` 保存 HTML 和资源，再把两者一起交给外层。仅保存 `render_to_string` 的返回值会丢掉子组件声明的脚本。验收时先在新标签页直达组件，再从不含该组件的页面切入，核对提交值和刷新后的结果。
+
 框架不设全局组件注册表，仅通过公开 trait、公开类型与 builder 宏扩展：自定义组件就是应用或独立 crate 中的普通 Rust 类型，无需修改 `kxed-livecell` 运行时或 `sdui` 组件库源码。
 
 - 契约文档：内置组件行为见 [SDUI 合同](SDUI.md)，生命周期与协议见 [Livecell](LIVECELL.md)，后台资源见 [Fly](FLY.md)。

@@ -44,6 +44,7 @@ pub(in crate::runtime) struct Snapshot<'a> {
     /// 只保留本次渲染的登记：没渲染出来的集合没有可点的按钮，也不能被引用。
     pub(in crate::runtime) collections: &'a mut RenderedCollections,
     pub(in crate::runtime) language: &'a crate::Language,
+    pub(in crate::runtime) push_transport: Option<crate::PushTransport>,
 }
 
 pub(in crate::runtime) struct RenderedPage {
@@ -67,6 +68,7 @@ pub(in crate::runtime) fn render_page<'a>(
         known_sensitive,
         collections,
         language,
+        push_transport,
     } = snapshot;
     let page = ctx.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
@@ -107,6 +109,11 @@ pub(in crate::runtime) fn render_page<'a>(
     out.push_static("\" data-livecell-id=\"");
     out.push_attr_escaped(page);
     out.push_static("\"");
+    if let Some(push) = push_transport {
+        out.push_static(" data-livecell-push-override=\"");
+        out.push_static(push.as_str());
+        out.push_static("\"");
+    }
     if let Some(proof) = recovery_proof.into_inner() {
         out.push_static(" data-livecell-recovery-proof=\"");
         out.push_attr_escaped(&proof);
@@ -173,7 +180,7 @@ pub(in crate::runtime) struct PatchHistoryRing {
     max_bytes: usize,
     total_bytes: usize,
     evicted_through: u32,
-    entries: VecDeque<(JsonPatchFrame, usize)>,
+    entries: VecDeque<(JsonPatchFrame, Vec<crate::AssetDescriptor>, usize)>,
 }
 
 impl PatchHistoryRing {
@@ -187,17 +194,25 @@ impl PatchHistoryRing {
         }
     }
 
-    pub(in crate::runtime) fn push(&mut self, frame: JsonPatchFrame) {
-        let bytes = frame
-            .to_json_bytes()
-            .map(|encoded| encoded.len())
-            .unwrap_or(0);
+    pub(in crate::runtime) fn push(
+        &mut self,
+        frame: JsonPatchFrame,
+        assets: Vec<crate::AssetDescriptor>,
+    ) {
+        let bytes = if assets.is_empty() {
+            frame.to_json_bytes()
+        } else {
+            serde_json::to_vec(&(&frame, &assets))
+        }
+        .map_or(usize::MAX, |encoded| encoded.len());
+        if bytes > self.max_bytes {
+            self.reset_evicted(frame.next_seq);
+            return;
+        }
         self.total_bytes = self.total_bytes.saturating_add(bytes);
-        self.entries.push_back((frame, bytes));
-        while self.entries.len() > self.max_entries
-            || (self.entries.len() > 1 && self.total_bytes > self.max_bytes)
-        {
-            if let Some((evicted, evicted_bytes)) = self.entries.pop_front() {
+        self.entries.push_back((frame, assets, bytes));
+        while self.entries.len() > self.max_entries || self.total_bytes > self.max_bytes {
+            if let Some((evicted, _, evicted_bytes)) = self.entries.pop_front() {
                 self.total_bytes = self.total_bytes.saturating_sub(evicted_bytes);
                 self.evicted_through = self.evicted_through.max(evicted.next_seq);
             }
@@ -209,19 +224,20 @@ impl PatchHistoryRing {
         &self,
         last_applied_seq: u32,
         current_seq: u32,
-    ) -> Option<Vec<JsonPatchFrame>> {
+    ) -> Option<(Vec<JsonPatchFrame>, Vec<crate::AssetDescriptor>)> {
         if last_applied_seq > current_seq {
             return None;
         }
         if last_applied_seq == current_seq {
-            return Some(Vec::new());
+            return Some((Vec::new(), Vec::new()));
         }
         if last_applied_seq < self.evicted_through {
             return None;
         }
         let mut frames = Vec::new();
+        let mut assets = Vec::new();
         let mut expected = last_applied_seq;
-        for (frame, _) in &self.entries {
+        for (frame, descriptors, _) in &self.entries {
             if frame.next_seq <= last_applied_seq {
                 continue;
             }
@@ -230,8 +246,9 @@ impl PatchHistoryRing {
             }
             expected = frame.next_seq;
             frames.push(frame.clone());
+            assets.extend_from_slice(descriptors);
         }
-        (expected == current_seq).then_some(frames)
+        (expected == current_seq).then_some((frames, assets))
     }
 
     pub(in crate::runtime) fn reset_evicted(&mut self, current_seq: u32) {

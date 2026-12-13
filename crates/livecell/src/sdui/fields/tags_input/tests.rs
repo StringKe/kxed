@@ -5,6 +5,32 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 #[test]
+fn scripts_follow_split_keys_and_removable_tags() {
+    for (tags, expected) in [
+        (TagsInput::make("tags"), (false, false)),
+        (TagsInput::make("tags").split_keys(["Enter"]), (false, true)),
+        (TagsInput::make("tags").tags(["a", "b"]), (false, true)),
+        (
+            TagsInput::make("tags")
+                .tags(["a", "b"])
+                .split_keys(["Enter"]),
+            (false, true),
+        ),
+    ] {
+        let (_, assets) = tags.render_schema_with_assets(&ClosureCtx::empty());
+        let has = |suffix: &str| {
+            assets.iter().any(
+                |item| matches!(item, crate::ViewAsset::Script {src, ..} if src.ends_with(suffix)),
+            )
+        };
+        assert_eq!(
+            (has("kxed-sdui-components.js"), has("kxed-form-widgets.js")),
+            expected
+        );
+    }
+}
+
+#[test]
 fn suggestions_reach_the_browser_as_a_native_datalist() {
     let html = TagsInput::make("tags")
         .suggestions(["rust", "alpine"])

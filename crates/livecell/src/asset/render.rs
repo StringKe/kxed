@@ -1,3 +1,4 @@
+use super::bundle::AssetSourceKey;
 use super::{
     static_content_hash, AssetDescriptor, AssetDescriptorSource, AssetSource, Script, ScriptOrder,
     Style,
@@ -64,10 +65,10 @@ fn base_for<'a>(urls: &HeadUrls<'a>, descriptor_key: &str) -> Option<&'a str> {
 }
 
 pub(super) fn render_descriptors(styles: &[Style], scripts: &[Script]) -> Vec<AssetDescriptor> {
-    let mut assets = Vec::new();
+    let mut assets = Vec::with_capacity(styles.len() + scripts.len());
     let mut seen = HashSet::new();
     for style in styles {
-        if !seen.insert(style.source.key()) {
+        if !seen.insert(AssetSourceKey::from_source(style.source)) {
             continue;
         }
         assets.push(AssetDescriptor::Style {
@@ -85,7 +86,7 @@ pub(super) fn render_descriptors(styles: &[Style], scripts: &[Script]) -> Vec<As
     .into_iter()
     .flat_map(|order| scripts.iter().filter(move |script| script.order == order))
     {
-        if !seen.insert(script.source.key()) {
+        if !seen.insert(AssetSourceKey::from_source(script.source)) {
             continue;
         }
         assets.push(AssetDescriptor::Script {
@@ -99,7 +100,7 @@ pub(super) fn render_descriptors(styles: &[Style], scripts: &[Script]) -> Vec<As
     assets
 }
 
-fn descriptor_source(source: AssetSource) -> AssetDescriptorSource {
+pub(super) fn descriptor_source(source: AssetSource) -> AssetDescriptorSource {
     match source {
         AssetSource::File { content, .. } => AssetDescriptorSource::File {
             url: format!(
@@ -112,7 +113,7 @@ fn descriptor_source(source: AssetSource) -> AssetDescriptorSource {
     }
 }
 
-fn head_tag(endpoint: &str, base: Option<&str>, asset: AssetDescriptor) -> HeadTag {
+pub(super) fn head_tag(endpoint: &str, base: Option<&str>, asset: AssetDescriptor) -> HeadTag {
     match asset {
         AssetDescriptor::Style { key, source } => {
             let mut tag = HeadTag::link("stylesheet", source_url(endpoint, base, &source));

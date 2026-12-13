@@ -47,6 +47,7 @@ pub(super) fn render(
     let transition_attrs = &transition_attrs;
 
     let fragment = RenderedFragment::capture(|sink| {
+        crate::sdui::bundles::push_sdui_components(sink);
         push_style(sink, crate::sdui::style!(file: "assets/account-menus.css"));
         push_style(sink, crate::sdui::style!(file: "assets/app-switcher.css"));
 

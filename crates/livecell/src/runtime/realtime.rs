@@ -1,7 +1,7 @@
 use super::delivery::EffectDelivery;
 use super::relay::RelayTarget;
 use super::{LivecellRuntime, RuntimeError};
-use crate::{Effect, RenderSsr};
+use crate::{Assets, Effect, RenderSsr};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -9,18 +9,47 @@ impl LivecellRuntime {
     /// 与 `ctx.livecell()?.broadcast(topic, effect)` 同名同址。返回本进程内投递成功的 page 数；
     /// N>1 时跨节点扇出是 fire-and-forget，其它节点不计入，不能用它判断房间是否为空，存活的权威判据是 Resident。
     pub async fn broadcast(&self, topic: &str, effect: Effect) -> Result<usize, RuntimeError> {
-        reject_remount(&effect)?;
-        self.deliver_to_topic(topic, EffectDelivery::new(effect))
-            .await
+        self.deliver(
+            RelayTarget::Topic(topic.to_owned()),
+            EffectDelivery::new(effect),
+            true,
+        )
     }
 
-    async fn deliver_to_topic(
+    /// 宿主已按本机注册表重建资源。入站帧只送本地订阅者，避免再次扇出。
+    #[doc(hidden)]
+    pub fn deliver_relayed(
         &self,
-        topic: &str,
-        delivery: EffectDelivery,
+        target: RelayTarget,
+        effect: Effect,
+        assets: Assets,
     ) -> Result<usize, RuntimeError> {
+        let mut delivery = EffectDelivery::new(effect);
+        delivery.assets = assets;
+        self.deliver(target, delivery, false)
+    }
+
+    fn deliver(
+        &self,
+        target: RelayTarget,
+        delivery: EffectDelivery,
+        relay: bool,
+    ) -> Result<usize, RuntimeError> {
+        reject_remount(&delivery.effect)?;
         let bytes = self.inner.delivery_bytes(&delivery)?;
         let delivery = Arc::new(delivery);
+        let delivered = match &target {
+            RelayTarget::Topic(topic) => self.deliver_to_topic(topic, &delivery, bytes),
+            RelayTarget::All => self.deliver_to_all(&delivery, bytes),
+        };
+        self.inner.register_delivery(&delivery);
+        if relay {
+            self.inner.relay_delivery(target, &delivery);
+        }
+        Ok(delivered)
+    }
+
+    fn deliver_to_topic(&self, topic: &str, delivery: &Arc<EffectDelivery>, bytes: usize) -> usize {
         let targets = self
             .inner
             .topics
@@ -52,15 +81,11 @@ impl LivecellRuntime {
                 continue;
             }
             let pages = include_pages.len();
-            if state.send_push(&self.inner, include_pages, Arc::clone(&delivery), bytes) {
+            if state.send_push(&self.inner, include_pages, Arc::clone(delivery), bytes) {
                 delivered += pages;
             }
         }
-        self.inner.register_delivery(&delivery);
-        // 本地投递完成后交给宿主向其余 live 节点扇出；未注入 ClusterRelay（N=1）时是 no-op。
-        self.inner
-            .relay_delivery(RelayTarget::Topic(topic.to_string()), &delivery);
-        Ok(delivered)
+        delivered
     }
     /// 返回值语义同 `broadcast`：只统计本进程投递到的 page 数，不含其它节点。
     pub async fn realtime(
@@ -69,16 +94,20 @@ impl LivecellRuntime {
         target: impl Into<String>,
         view: impl RenderSsr,
     ) -> Result<usize, RuntimeError> {
-        self.deliver_to_topic(topic, EffectDelivery::morph(target, view))
-            .await
+        self.deliver(
+            RelayTarget::Topic(topic.to_owned()),
+            EffectDelivery::morph(target, view),
+            true,
+        )
     }
 
     /// 与 `ctx.livecell()?.broadcast_all(effect)` 同名同址：不按 topic 也不按用户筛选。
     /// 返回本进程内收到该 effect 的 page 数；N>1 时其它节点各自本地投递、计数不回填，不能用它推断全集群在线页面数。
     pub fn broadcast_all(&self, effect: Effect) -> Result<usize, RuntimeError> {
-        reject_remount(&effect)?;
-        let delivery = Arc::new(EffectDelivery::new(effect));
-        let bytes = self.inner.delivery_bytes(&delivery)?;
+        self.deliver(RelayTarget::All, EffectDelivery::new(effect), true)
+    }
+
+    fn deliver_to_all(&self, delivery: &Arc<EffectDelivery>, bytes: usize) -> usize {
         let sessions = self
             .inner
             .sessions
@@ -96,12 +125,11 @@ impl LivecellRuntime {
                 continue;
             }
             let pages = include_pages.len();
-            if state.send_push(&self.inner, include_pages, Arc::clone(&delivery), bytes) {
+            if state.send_push(&self.inner, include_pages, Arc::clone(delivery), bytes) {
                 delivered += pages;
             }
         }
-        self.inner.relay_delivery(RelayTarget::All, &delivery);
-        Ok(delivered)
+        delivered
     }
 }
 

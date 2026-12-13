@@ -8,7 +8,7 @@ use crate::sdui::schema::{
     field::{Field, FieldChrome},
     Closure, ClosureCtx,
 };
-use crate::sdui::{push_style, render_with_assets, view, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{push_style, render_with_assets, view, AttrBagExt, RenderSink};
 
 /// 三个时间字段共享的声明面。默认走自定义月历或时间面板，不再退化为浏览器原生控件。
 pub(super) struct Temporal {
@@ -131,19 +131,20 @@ pub(super) fn render(
             }
         }
     });
-    prepared.wrap(
-        Lazy(|s: &mut crate::RenderSink<'_>| {
+    prepared.wrap_control(
+        FieldChrome::Group,
+        |s| {
             s.buf.push_raw(&control_html);
             s.merge_assets(&control_assets);
-        }),
-        FieldChrome::Group,
-        None,
+            push_style(s, crate::sdui::style!(file: "assets/datetime.css"));
+            if matches!(kind, TemporalKind::Time | TemporalKind::DateTime)
+                || temporal.datalist.is_some()
+            {
+                push_style(s, crate::sdui::style!(file: "assets/time-picker.css"));
+            }
+        },
         sink,
     );
-    push_style(sink, crate::sdui::style!(file: "assets/datetime.css"));
-    if matches!(kind, TemporalKind::Time | TemporalKind::DateTime) || temporal.datalist.is_some() {
-        push_style(sink, crate::sdui::style!(file: "assets/time-picker.css"));
-    }
 }
 
 fn resolve_active_tz(

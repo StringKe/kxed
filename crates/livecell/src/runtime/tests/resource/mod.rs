@@ -126,6 +126,10 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
         },
         ServerMessage {
             assets: vec![asset("a"), asset("b")],
+            effects: vec![Effect::Morph {
+                target: "region".to_owned(),
+                html: "<p>needs assets</p>".to_owned(),
+            }],
             ..base.clone()
         },
         ServerMessage {
@@ -156,6 +160,54 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
         assert!(bounded.dispatches.is_empty());
         assert_eq!(runtime.encode_response(&bounded).unwrap(), encoded);
     }
+}
+
+#[test]
+fn terminal_reply_never_sends_a_morph_without_its_required_assets() {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
+        max_response_bytes: 8192,
+        max_html_bytes: 4096,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let assets = (0..40)
+        .map(|i| asset(&format!("script-{i}")))
+        .collect::<Vec<_>>();
+    let effects = vec![
+        Effect::Morph {
+            target: "region".to_owned(),
+            html: "x".repeat(3500),
+        },
+        Effect::Validation {
+            errors: json!({"field": ["invalid"]}),
+        },
+    ];
+    runtime
+        .encode_response(&ServerMessage {
+            assets: assets.clone(),
+            ..response()
+        })
+        .unwrap();
+    runtime
+        .encode_response(&ServerMessage {
+            effects: effects.clone(),
+            ..response()
+        })
+        .unwrap();
+    let (terminal, _) = runtime
+        .inner
+        .finalize_command_response(
+            ServerMessage {
+                assets,
+                effects,
+                ..response()
+            },
+            1,
+        )
+        .unwrap();
+    assert_eq!(terminal.error.unwrap().code, "resource_limit");
+    assert!(terminal.assets.is_empty());
+    assert!(matches!(&terminal.effects[..], [Effect::Validation { .. }]));
 }
 
 #[tokio::test]

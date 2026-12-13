@@ -60,6 +60,7 @@ pub(super) fn render_bulk_toggle_button(
     deselect_all_label: &str,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_sdui_components(sink);
     let all_selected = !group_values.is_empty()
         && group_values
             .iter()

@@ -145,16 +145,17 @@ impl TimeDisplay {
             && !self.machine.is_empty();
         let (tz_attr, effective_tz) = self.resolve_effective_tz();
         let display_text = self.resolve_display_text(&effective_tz);
-        let show_title = self.tooltip.unwrap_or(localized);
-
         let datetime = (!self.machine.is_empty()).then_some(self.machine.as_str());
-        let title = if show_title {
+        let title = if self.tooltip.unwrap_or(localized) {
             self.timestamp
                 .map(|ts| format_title_text(ts, &effective_tz))
         } else {
             None
         };
-        let local_time = localized.then(|| self.style.local_time_attr());
+        let local_time = localized.then(|| {
+            crate::sdui::bundles::push_ui_extras(sink);
+            self.style.local_time_attr()
+        });
         let tz = if localized { tz_attr } else { None };
         crate::view! {
             <time

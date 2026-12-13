@@ -1,4 +1,4 @@
-import { modalStack, type StackEntry } from '../dom/stack-manager'
+import type { ComponentStack, StackEntry } from '../dom/stack-manager'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { completedFor, finishLeaveIfStalled, focusTarget, focusWhenShown, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
 
@@ -30,7 +30,7 @@ interface DisclosureState {
 
 // 弹出层的开合与焦点：Popover、Popconfirm、Modal、筛选浮层与动作组共用。
 // trigger 与 panel 是 x-ref 名，嵌套浮层各用自己的 ref 名，焦点不会被送到外层。
-export function disclosure(options: DisclosureOptions = {}): Component<DisclosureState> {
+export function disclosure(modalStack: ComponentStack, options: DisclosureOptions = {}): Component<DisclosureState> {
   const trigger = options.trigger || 'trigger'
   const panel = options.panel || 'panel'
   let self: DisclosureState & AlpineMagics

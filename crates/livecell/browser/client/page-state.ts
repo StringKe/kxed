@@ -31,7 +31,9 @@ export class LivecellPageState {
     const element = this.root()
     if (!element) return
     this.commandTransport = element.dataset.livecellCommandTransport === 'websocket' ? 'websocket' : 'http'
-    this.pushTransport = parsePushTransport(element.dataset.livecellPush)
+    const region = document.getElementById?.('lc-' + this.page)
+    const override = region?.parentElement === element && region.dataset.livecellId === this.page ? region.dataset.livecellPushOverride : undefined
+    this.pushTransport = parsePushTransport(override ?? element.dataset.livecellPushDefault ?? element.dataset.livecellPush)
     this.wtUrl = element.dataset.livecellWtUrl || ''
   }
 

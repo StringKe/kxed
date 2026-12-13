@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use listbox::{ListOption, CLOSE_ON_PICK, OPEN_SCOPE, POPUP, ROOT};
 
 const AUTOCOMPLETE: ElementKind = ElementKind::input_control("kxed-autocomplete");
@@ -192,22 +192,25 @@ impl Autocomplete {
         let target_ref = target.as_str();
         let text_ref = text.as_str();
         let popup_ref = popup_data.as_ref();
-        prepared.wrap(
-            view! {
-                <div ..root_attrs>
-                    <input ..input_attrs>
-                    @if interactive {
-                        @match popup_ref {
-                            Some(popup) => {
-                                {Lazy::new(|s: &mut RenderSink<'_>| render_popup(popup, list_id_ref, target_ref, text_ref, s))}
-                            },
-                            None => {},
-                        }
+        let control = view! {
+            <div ..root_attrs>
+                <input ..input_attrs>
+                @if interactive {
+                    @match popup_ref {
+                        Some(popup) => {
+                            {Lazy::new(|s: &mut RenderSink<'_>| render_popup(popup, list_id_ref, target_ref, text_ref, s))}
+                        },
+                        None => {},
                     }
-                </div>
-            },
+                }
+            </div>
+        };
+        prepared.wrap_control(
             FieldChrome::Group,
-            None,
+            |s| {
+                crate::sdui::bundles::push_form_widgets(s);
+                control.render_to(s);
+            },
             sink,
         );
     }

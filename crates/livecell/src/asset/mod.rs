@@ -311,7 +311,13 @@ pub(crate) fn static_content_hash(content: &'static str) -> u64 {
 
 mod view_bridge;
 
-pub(crate) use view_bridge::{view_assets_to_descriptors, view_assets_to_head_tags};
+pub const UPLOAD_SCRIPT: Script = crate::script!(file: "assets/kxed-upload.js");
+pub const CLIENTS_SCRIPT: Script = crate::script!(file: "assets/kxed-clients.js");
+
+pub(crate) use bundle::bundle_manifest;
+pub(crate) use view_bridge::{
+    view_assets_to_descriptors, view_assets_to_head_tags, DEFAULT_ENDPOINT,
+};
 
 #[cfg(test)]
 mod tests;

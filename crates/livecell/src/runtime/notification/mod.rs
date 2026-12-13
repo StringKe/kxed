@@ -85,9 +85,7 @@ impl RuntimeInner {
         session: &str,
         page: &str,
         drafts: Vec<NotificationDraft>,
-        effects: &mut Vec<Effect>,
-        assets: &mut Assets,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<Option<EffectDelivery>, RuntimeError> {
         if drafts.is_empty() {
             if !self
                 .sessions
@@ -97,7 +95,7 @@ impl RuntimeInner {
             {
                 return Err(RuntimeError::SessionNotFound);
             }
-            return Ok(());
+            return Ok(None);
         }
         let records = self.notifications_from_drafts(drafts)?;
         let locale = self.page_locale(session, page);
@@ -115,10 +113,8 @@ impl RuntimeInner {
             self.check_delivery(&current)?;
             Ok((current, Vec::new()))
         })?;
-        assets.extend(&current.assets);
-        effects.push(current.effect.clone());
         self.register_delivery(&current);
-        Ok(())
+        Ok(Some(current))
     }
 
     fn notification_transaction<T>(

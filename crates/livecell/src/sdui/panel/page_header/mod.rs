@@ -69,6 +69,7 @@ impl HelpAction {
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let title_id = "kxed-page-help-title";
         let close_label = ctx.sdui("sdui-close");
         let trigger_label = self

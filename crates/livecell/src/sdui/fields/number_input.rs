@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
 
 const NUMBER_CONTROLS: ElementKind = ElementKind::new("kxed-number-controls");
 const NUMBER_STEP_UP: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-up");
@@ -151,24 +151,27 @@ impl NumberInput {
         let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
         let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
 
-        prepared.wrap(
-            view! {
-                <div ..wrap_attrs>
-                    {prefix.as_deref().map(|p| view! {
-                        <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
-                    })}
-                    <input ..input>
-                    <div class={NUMBER_CONTROLS.default_classes()}>
-                        <button ..up_attrs>{chevron(true)}</button>
-                        <button ..down_attrs>{chevron(false)}</button>
-                    </div>
-                    {suffix.as_deref().map(|s| view! {
-                        <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
-                    })}
+        let control = view! {
+            <div ..wrap_attrs>
+                {prefix.as_deref().map(|p| view! {
+                    <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
+                })}
+                <input ..input>
+                <div class={NUMBER_CONTROLS.default_classes()}>
+                    <button ..up_attrs>{chevron(true)}</button>
+                    <button ..down_attrs>{chevron(false)}</button>
                 </div>
-            },
+                {suffix.as_deref().map(|s| view! {
+                    <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
+                })}
+            </div>
+        };
+        prepared.wrap_control(
             FieldChrome::Group,
-            None,
+            |s| {
+                crate::sdui::bundles::push_form_widgets(s);
+                control.render_to(s);
+            },
             sink,
         );
     }

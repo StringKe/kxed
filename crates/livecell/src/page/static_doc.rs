@@ -166,7 +166,7 @@ impl Layout {
             }
         }
 
-        for tag in crate::asset::view_assets_to_head_tags(&view_assets) {
+        for tag in crate::asset::view_assets_to_head_tags(&view_assets, &self.endpoint) {
             push_unique_head_tag(&mut head, tag);
         }
 

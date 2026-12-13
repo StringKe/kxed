@@ -1,9 +1,8 @@
 import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, KxedMutationOptions, KxedMutationRequest, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUploadOptions, MutationPolicy, WireCall, WireUpdate } from '../protocol'
 import type { KxedHooks } from '../extensions'
+import { ensureBundle } from '../assets/builtin'
 import { FIELD_PREFIX } from '../dom/field-path'
-import type { KxedUploadedFile, UploadDeadlines, UploadTransport } from '../transports/upload'
-
-const DEFAULT_UPLOAD_DEADLINES: UploadDeadlines = { idleMs: 30_000, responseMs: 120_000 }
+import { DEFAULT_UPLOAD_DEADLINES, type KxedUploadedFile, type UploadDeadlines, type UploadTransport } from '../transports/upload'
 
 function isUploadGoneError(error: unknown): boolean {
   return error instanceof Error && error.name === 'LivecellUploadGoneError'
@@ -13,6 +12,7 @@ const FIELD_APPEND = '$field.append'
 
 export interface KxedRequestHost {
   capabilities(): Promise<KxedCapabilities>
+  currentPage(): string
   dispatch(request: DispatchRequest): Promise<KxedResult>
   remount(): Promise<boolean>
 }
@@ -20,6 +20,7 @@ export interface KxedRequestHost {
 export class KxedRequests implements KxedRequestBrowser {
   private uploadDeadlines: UploadDeadlines = DEFAULT_UPLOAD_DEADLINES
   private uploads: UploadTransport | null = null
+  private generation = 0
 
   constructor(
     private readonly host: KxedRequestHost,
@@ -68,6 +69,7 @@ export class KxedRequests implements KxedRequestBrowser {
   }
 
   abortUploads() {
+    this.generation += 1
     this.uploads?.stop()
   }
 
@@ -81,6 +83,12 @@ export class KxedRequests implements KxedRequestBrowser {
     const uploaded: KxedUploadedFile[] = []
     let committing = false
     try {
+      if (!this.uploads && !window.Kxed?.createUploadTransport) {
+        const page = this.host.currentPage()
+        const generation = this.generation
+        await ensureBundle('upload')
+        if (generation !== this.generation || page !== this.host.currentPage()) throw new Error('Livecell upload aborted')
+      }
       const endpoints = options.uploadUrl || options.presignUrl ? { uploadUrl: options.uploadUrl, presignUrl: options.presignUrl } : undefined
       const transport = this.uploadTransport()
       for (const file of selected) uploaded.push(await transport.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))

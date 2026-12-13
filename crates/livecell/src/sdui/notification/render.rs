@@ -54,7 +54,6 @@ impl NotificationTheme {
 
     /// 脱离 runtime 按英文渲染，等同 `render_localized(notifications, &Language::default(), sink)`。
     pub fn render(&self, notifications: &[NotificationRecord], sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_sdui_components(sink);
         self.render_localized(notifications, &Language::default(), sink);
     }
 
@@ -188,7 +187,7 @@ fn write_item(
     for class in &payload.classes {
         attrs = attrs.class(class);
     }
-    attrs = with_timer(attrs, &id, payload);
+    attrs = with_timer(attrs, &id, payload, sink);
 
     let body = Lazy::new(|sink: &mut RenderSink<'_>| {
         write_content(payload, sink);
@@ -256,10 +255,16 @@ fn region_attrs(role: &str, live: &str) -> AttrBag {
 }
 
 /// 没有 id 就不挂计时器：到点后的关闭指令要拿 id 当入参，发不出去的计时器只会白转。
-fn with_timer(attrs: AttrBag, id: &str, payload: &NotificationPayload) -> AttrBag {
+fn with_timer(
+    attrs: AttrBag,
+    id: &str,
+    payload: &NotificationPayload,
+    sink: &mut RenderSink<'_>,
+) -> AttrBag {
     if payload.duration.auto_dismiss().is_none() || id.is_empty() {
         return attrs;
     }
+    crate::sdui::bundles::push_sdui_components(sink);
     let milliseconds = payload.duration.wire();
     attrs
         .attr(

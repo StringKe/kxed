@@ -63,7 +63,8 @@ fn asset_source_url(source: AssetSource) -> String {
         } => {
             let public_path = logical_path.strip_prefix("assets/").unwrap_or(logical_path);
             format!(
-                "/_livecell/assets/{:016x}/{public_path}",
+                "{}/assets/{:016x}/{public_path}",
+                crate::asset::DEFAULT_ENDPOINT,
                 crate::asset::static_content_hash(content)
             )
         }
@@ -81,12 +82,16 @@ pub fn push_style(sink: &mut RenderSink<'_>, style: Style) {
 
 /// 将 Livecell 静态 `Script` 资产上浮到 `RenderSink`。
 pub fn push_script(sink: &mut RenderSink<'_>, script: Script) {
-    sink.push_asset(ViewAsset::Script {
+    sink.push_asset(script_asset(script));
+}
+
+pub(super) fn script_asset(script: Script) -> ViewAsset {
+    ViewAsset::Script {
         src: asset_source_url(script.source),
         defer: script.defer,
         is_module: script.module,
         integrity: None,
-    });
+    }
 }
 
 /// 将 Livecell `Assets` 集合中的全部样式与脚本上浮到 `RenderSink`。
@@ -95,7 +100,9 @@ pub fn push_assets(sink: &mut RenderSink<'_>, assets: &Assets) {
         match descriptor {
             AssetDescriptor::Style { source, .. } => {
                 let href = match source {
-                    AssetDescriptorSource::File { url } => format!("/_livecell/{url}"),
+                    AssetDescriptorSource::File { url } => {
+                        format!("{}/{url}", crate::asset::DEFAULT_ENDPOINT)
+                    }
                     AssetDescriptorSource::Remote { url } => url.into_owned(),
                 };
                 sink.push_asset(ViewAsset::StyleSheet {
@@ -110,7 +117,9 @@ pub fn push_assets(sink: &mut RenderSink<'_>, assets: &Assets) {
                 ..
             } => {
                 let src = match source {
-                    AssetDescriptorSource::File { url } => format!("/_livecell/{url}"),
+                    AssetDescriptorSource::File { url } => {
+                        format!("{}/{url}", crate::asset::DEFAULT_ENDPOINT)
+                    }
                     AssetDescriptorSource::Remote { url } => url.into_owned(),
                 };
                 sink.push_asset(ViewAsset::Script {

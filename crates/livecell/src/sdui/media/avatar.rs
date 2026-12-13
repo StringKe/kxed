@@ -85,6 +85,9 @@ impl Avatar {
             .as_ref()
             .map(|src| src.get(ctx))
             .filter(|source| !source.is_empty() && crate::sdui::url::is_safe_href(source));
+        if image_src.is_some() {
+            crate::sdui::bundles::push_ui_extras(sink);
+        }
         let image_class = AVATAR_IMAGE.default_classes();
         view! {
             <span class={&class} role="img" aria-label={&label} data-kxed-size={size}>
@@ -119,6 +122,9 @@ pub(crate) fn decorative(
     let size = size.data_value();
     let fallback_class = AVATAR_FALLBACK.default_classes();
     let safe_src = src.filter(|src| !src.is_empty() && crate::sdui::url::is_safe_href(src));
+    if safe_src.is_some() {
+        crate::sdui::bundles::push_ui_extras(sink);
+    }
     let image_class = AVATAR_IMAGE.default_classes();
     view! {
         <span class={&class} aria-hidden="true" data-kxed-size={size}>

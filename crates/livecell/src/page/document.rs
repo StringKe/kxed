@@ -41,10 +41,6 @@ impl Layout {
 
     pub fn with_push_transport(mut self, transport: PushTransport) -> Self {
         self.push_transport = transport;
-        #[cfg(feature = "sdui")]
-        if transport == PushTransport::WebTransport {
-            self = self.with_clients_sdk();
-        }
         self
     }
 
@@ -75,7 +71,8 @@ impl Layout {
             .attribute("data-livecell-connection", &mounted.connection)
             .attribute("data-livecell-csrf", &mounted.csrf)
             .attribute("data-livecell-revision", mounted.revision.to_string())
-            .attribute("data-livecell-endpoint", &self.endpoint);
+            .attribute("data-livecell-endpoint", &self.endpoint)
+            .attribute("data-livecell-bundles", crate::asset::bundle_manifest());
         if let Some(base) = &self.base_path {
             main = main.attribute("data-livecell-base", base);
         }
@@ -84,6 +81,9 @@ impl Layout {
         }
         let push = mounted.chrome.push_transport.unwrap_or(self.push_transport);
         main = main.attribute("data-livecell-push", push.as_str());
+        if push != self.push_transport {
+            main = main.attribute("data-livecell-push-default", self.push_transport.as_str());
+        }
         if let Some(guard) = &mounted.guard {
             main = main.attribute("data-livecell-guard", guard);
         }
@@ -120,6 +120,9 @@ impl Layout {
                 let exported = self.assets.source_keys();
                 let mut assets = self.assets.clone();
                 assets.extend(&mounted.assets);
+                if push == PushTransport::WebTransport {
+                    assets = assets.scripts([crate::asset::CLIENTS_SCRIPT]);
+                }
                 let bundled_keys = assets.collapse_core_styles();
                 let mut head_assets = assets.head_tags_with_base(&crate::asset::HeadUrls {
                     endpoint: &self.endpoint,
@@ -139,9 +142,32 @@ impl Layout {
                         }
                     }
                 }
-                let view_tags = crate::asset::view_assets_to_head_tags(&mounted.view_assets);
-                let (before_alpine, other_view): (Vec<_>, Vec<_>) =
-                    view_tags.into_iter().partition(|tag| {
+                let view_tags =
+                    crate::asset::view_assets_to_head_tags(&mounted.view_assets, &self.endpoint);
+                let installed: std::collections::HashSet<_> = head_assets
+                    .iter()
+                    .flat_map(|tag| {
+                        let attrs = tag.attributes();
+                        attrs
+                            .get("data-kxed-asset")
+                            .map(String::as_str)
+                            .into_iter()
+                            .chain(
+                                attrs
+                                    .get("data-kxed-bundle")
+                                    .into_iter()
+                                    .flat_map(|keys| keys.split_ascii_whitespace()),
+                            )
+                    })
+                    .collect();
+                let (before_alpine, other_view): (Vec<_>, Vec<_>) = view_tags
+                    .into_iter()
+                    .filter(|tag| {
+                        tag.attributes()
+                            .get("data-kxed-asset")
+                            .is_none_or(|key| !installed.contains(key.as_str()))
+                    })
+                    .partition(|tag| {
                         tag.attributes()
                             .get("data-kxed-asset-order")
                             .is_some_and(|order| order == "before_alpine")

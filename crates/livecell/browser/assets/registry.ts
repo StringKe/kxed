@@ -2,9 +2,23 @@ import type { WireAsset, WireAssetSource } from '../protocol'
 
 const SCRIPT_ORDER = { before_alpine: 1, alpine: 2, application: 3 } as const
 export const ASSET_LOAD_TIMEOUT_MS = 10_000
+export function bundleHash(name: string) {
+  const manifest = document.querySelector?.('[data-livecell-bundles]')?.getAttribute('data-livecell-bundles')
+  const hash = manifest
+    ?.split(' ')
+    .find((entry) => entry.startsWith(name + ':'))
+    ?.slice(name.length + 1)
+  return hash && /^[a-f0-9]{16}$/.test(hash) ? hash : undefined
+}
+
+function extension(key: string) {
+  const match = /^script:file:assets\/kxed-([a-z-]+)\.js:([0-9a-f]{16})$/.exec(key)
+  return match && match[2] === bundleHash(match[1]) ? match : null
+}
 
 export class KxedAssetRegistry {
   private readonly known = new Set<string>()
+  private readonly pending = new Map<string, Promise<void>>()
   private seeded = false
 
   async install(value: unknown, endpoint: string) {
@@ -24,7 +38,7 @@ export class KxedAssetRegistry {
       for (const asset of assets) {
         if (asset.kind !== 'script' || asset.order !== order || this.known.has(asset.key) || seenScripts.has(asset.key)) continue
         seenScripts.add(asset.key)
-        if (asset.order !== 'application' && window.Alpine && !isLateRegistrableBundle(asset)) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
+        if (window.Alpine && !canInstallAfterAlpine(asset)) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
         batch.push(asset)
       }
       if (batch.length > 0) await Promise.all(batch.map((asset) => this.installOne(asset, endpoint)))
@@ -37,7 +51,7 @@ export class KxedAssetRegistry {
     const nodes = document.head?.querySelectorAll('[data-kxed-asset]') || []
     for (let index = 0; index < nodes.length; index += 1) {
       const key = nodes[index].getAttribute('data-kxed-asset')
-      if (key) this.known.add(key)
+      if (key && (!extension(key) || nodes[index].getAttribute('data-kxed-ready'))) this.known.add(key)
       const bundled = nodes[index].getAttribute('data-kxed-bundle')
       if (bundled) {
         for (const item of bundled.split(/\s+/)) if (item) this.known.add(item)
@@ -45,7 +59,17 @@ export class KxedAssetRegistry {
     }
   }
 
-  private async installOne(asset: WireAsset, endpoint: string) {
+  private installOne(asset: WireAsset, endpoint: string) {
+    const current = this.pending.get(asset.key)
+    if (current) return current
+    const load = this.load(asset, endpoint)
+    this.pending.set(asset.key, load)
+    const clear = () => this.pending.delete(asset.key)
+    load.then(clear, clear)
+    return load
+  }
+
+  private async load(asset: WireAsset, endpoint: string) {
     if (!document.head) throw new Error('Missing document head for Livecell assets')
     if (asset.kind === 'style') await this.installStyle(asset, endpoint)
     else await this.installScript(asset, endpoint)
@@ -61,6 +85,7 @@ export class KxedAssetRegistry {
   }
 
   private installScript(asset: Extract<WireAsset, { kind: 'script' }>, endpoint: string) {
+    if (extension(asset.key) && document.head.querySelector?.(`script[data-kxed-asset="${asset.key}"][data-kxed-ready]`)) return
     const element = document.createElement('script')
     mark(element, asset.key)
     element.setAttribute('data-kxed-asset-order', asset.order)
@@ -85,14 +110,20 @@ function appendExternal(element: HTMLLinkElement | HTMLScriptElement, key: strin
       reject(new Error(`Livecell asset failed to load: ${key}`))
     }
     const deadline = setTimeout(() => settle(false), ASSET_LOAD_TIMEOUT_MS)
-    element.addEventListener('load', () => settle(true), { once: true })
+    element.addEventListener('load', () => settle(!extension(key) || !!element.getAttribute('data-kxed-ready')), { once: true })
     element.addEventListener('error', () => settle(false), { once: true })
     document.head.appendChild(element)
   })
 }
 
-function isLateRegistrableBundle(asset: Extract<WireAsset, { kind: 'script' }>) {
-  return asset.order === 'before_alpine' && asset.source.kind === 'file' && /\/kxed-[^/]+\.js$/.test(asset.source.url)
+export function isComponentBundle(name: string) {
+  return name === 'sdui-components' || name === 'form-widgets'
+}
+
+function canInstallAfterAlpine(asset: Extract<WireAsset, { kind: 'script' }>) {
+  const match = extension(asset.key)
+  if (!match || !isComponentBundle(match[1])) return asset.order === 'application'
+  return asset.order === 'before_alpine' && asset.source.kind === 'file' && asset.source.url === `assets/${match[2]}/kxed-${match[1]}.js` && asset.defer && !asset.module
 }
 
 function mark(element: HTMLElement, key: string) {

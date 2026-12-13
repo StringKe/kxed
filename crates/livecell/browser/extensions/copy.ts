@@ -108,11 +108,11 @@ function copyViaExecCommand(text: string): boolean {
   }
 }
 
-export function writeClipboardText(text: string): Promise<void> {
+export async function writeClipboardText(text: string): Promise<void> {
   if (typeof navigator.clipboard?.writeText === 'function') {
     return navigator.clipboard.writeText(text)
   }
-  return copyViaExecCommand(text) ? Promise.resolve() : Promise.reject(new Error('Clipboard is unavailable'))
+  if (!copyViaExecCommand(text)) throw new Error('Clipboard is unavailable')
 }
 
 export function performCopy(element: Element, text: string) {

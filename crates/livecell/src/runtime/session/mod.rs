@@ -111,6 +111,7 @@ impl LivecellRuntime {
         };
         // 断线重连基线同步：未带序号或未跨过 Morph 屏障时补发完整对齐，否则按历史环补发或回退 `FullSync`。
         let mut patch_replays = Vec::new();
+        let mut assets = Vec::new();
         if loaded.is_none() {
             match message.last_applied_seq {
                 None => {
@@ -139,7 +140,8 @@ impl LivecellRuntime {
                             })
                             .flatten();
                         match replayed {
-                            Some(frames) => {
+                            Some((frames, replay_assets)) => {
+                                assets = replay_assets;
                                 for frame in frames {
                                     patch_replays.push(crate::EffectDelivery::patch(
                                         message.page.clone(),
@@ -194,10 +196,12 @@ impl LivecellRuntime {
             .chain(notification)
             .collect();
         let mut effects = Vec::with_capacity(deliveries.len());
-        let mut assets = Vec::new();
         for delivery in &deliveries {
             effects.push(delivery.effect.clone());
             assets.extend(self.inner.check_delivery(delivery)?);
+        }
+        if deliveries.len() > 1 {
+            super::delivery::normalize_descriptors(&mut assets);
         }
         let response = ServerMessage {
             version: PROTOCOL_VERSION,

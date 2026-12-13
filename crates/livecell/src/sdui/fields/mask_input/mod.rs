@@ -12,7 +12,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{view, AttrBagExt, RenderSink, RenderSsr};
 use pattern::Mask;
 use serde_json::Value;
 
@@ -93,17 +93,13 @@ impl MaskInput {
             let ctx = prepared.ctx();
             input_attrs = input_attrs.attr("autocomplete", autocomplete.get(&ctx));
         }
-        let prepared_ref = &prepared;
-        let carrier_html = crate::sdui::render_to_string(|s| {
-            carrier::carrier(prepared_ref, &carried, s);
-        });
-        prepared.wrap(
-            view! {
-                <input ..input_attrs>
-                {PreEscaped(carrier_html.as_str())}
-            },
+        let input = view! { <input ..input_attrs> };
+        prepared.wrap_control(
             FieldChrome::Input,
-            None,
+            |s| {
+                input.render_to(s);
+                carrier::carrier(&prepared, &carried, s);
+            },
             sink,
         );
     }

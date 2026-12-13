@@ -151,6 +151,7 @@ struct PageState {
     session: String,
     /// mount 时协商出的语言，此后每次 render 都用它；导航沿用，重挂按请求重新协商。
     locale: crate::Locale,
+    push_transport: Option<crate::PushTransport>,
     topics: Vec<String>,
     component: ComponentBox,
     /// 组件处理事件时经 `EventCtx::field_store` 共享同一份 store。

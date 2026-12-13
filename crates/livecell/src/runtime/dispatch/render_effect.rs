@@ -11,6 +11,7 @@ impl LivecellRuntime {
         state: &mut PageState,
         viewer: &Viewer,
         validation_errors: &BTreeMap<String, Vec<String>>,
+        assets: &crate::Assets,
         view_assets: &mut AssetCollector,
     ) -> Effect {
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
@@ -29,6 +30,7 @@ impl LivecellRuntime {
                 known_sensitive: &mut known_sensitive,
                 collections: &mut collections,
                 language: &language,
+                push_transport: state.push_transport,
             },
         );
         state.sensitive = known_sensitive;
@@ -57,7 +59,15 @@ impl LivecellRuntime {
                     if crate::runtime::outbound::validate_patch_ops(&ops, &self.inner.config)
                         .is_ok()
                     {
-                        return commit_patch_frame(page, state, ops, rendered.html, true);
+                        return commit_patch_frame(
+                            page,
+                            state,
+                            ops,
+                            rendered.html,
+                            assets,
+                            &rendered.view_assets,
+                            true,
+                        );
                     }
                 }
                 return fallback_morph(page, state, rendered.html, true);
@@ -76,7 +86,15 @@ impl LivecellRuntime {
                 crate::runtime::outbound::validate_patch_ops(ops, &self.inner.config).is_ok()
             })
         {
-            return commit_patch_frame(page, state, ops, rendered.html, false);
+            return commit_patch_frame(
+                page,
+                state,
+                ops,
+                rendered.html,
+                assets,
+                &rendered.view_assets,
+                false,
+            );
         }
 
         fallback_morph(page, state, rendered.html, false)
@@ -88,6 +106,8 @@ fn commit_patch_frame(
     state: &mut PageState,
     ops: Vec<PatchOp>,
     html: String,
+    assets: &crate::Assets,
+    view_assets: &kxed_view::Assets,
     keep_snapshot_baseline: bool,
 ) -> Effect {
     let epoch = state.advance_render_epoch();
@@ -105,7 +125,8 @@ fn commit_patch_frame(
         templates: Vec::new(),
         ops,
     };
-    state.patch_history.push(frame.clone());
+    let descriptors = crate::runtime::delivery::merged_descriptors(assets, &[view_assets]);
+    state.patch_history.push(frame.clone(), descriptors);
     state.last_html = Some(html);
     Effect::Patch {
         target: page.to_owned(),

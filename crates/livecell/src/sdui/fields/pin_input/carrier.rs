@@ -70,6 +70,7 @@ pub(in crate::sdui::fields) fn carrier(
     value: &str,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_form_widgets(sink);
     let attrs = without_attrs(&prepared.control_attributes(), &VISIBLE_ONLY)
         .id(format!("{}-value", prepared.name))
         .attr("type", "text")

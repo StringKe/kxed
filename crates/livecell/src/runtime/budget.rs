@@ -76,36 +76,34 @@ impl RuntimeInner {
             ),
             error => return Err(error),
         };
-        let recoverable_effects = response
-            .effects
-            .iter()
-            .filter(|effect| {
-                matches!(
-                    effect,
-                    Effect::Morph { .. } | Effect::Patch { .. } | Effect::Validation { .. }
-                )
-            })
-            .filter(|effect| self.check_effect(effect).is_ok())
-            .cloned()
-            .collect::<Vec<_>>();
-        let recoverable_assets = if self.check_assets(&response.assets).is_ok() {
-            response.assets.clone()
-        } else {
-            Default::default()
-        };
+        let effects = std::mem::take(&mut response.effects);
         response.returns.clear();
         response.dispatches.clear();
-        response.assets.clear();
-        response.effects.clear();
         response.error = Some(terminal);
-        for effect in recoverable_effects {
+        // 补丁和 HTML 共享整份依赖清单。缺少清单时只能保留独立的校验提示。
+        let with_assets = self.check_response(&response).is_ok();
+        if !with_assets {
+            response.assets.clear();
+        }
+        for effect in effects {
+            let recoverable = match effect {
+                Effect::Morph { .. } | Effect::Patch { .. } => with_assets,
+                Effect::Validation { .. } => true,
+                _ => false,
+            };
+            if !recoverable || self.check_effect(&effect).is_err() {
+                continue;
+            }
             response.effects.push(effect);
             if self.check_response(&response).is_err() {
                 response.effects.pop();
             }
         }
-        response.assets = recoverable_assets;
-        if self.check_response(&response).is_err() {
+        if !response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Morph { .. } | Effect::Patch { .. }))
+        {
             response.assets.clear();
         }
         let encoded = outbound::encode_response(&response, &self.config)?;

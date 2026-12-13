@@ -294,6 +294,7 @@ impl LivecellRuntime {
                 known_sensitive: &mut known_sensitive,
                 collections: &mut collections,
                 language: &language,
+                push_transport: page_state.push_transport,
             },
         );
         state.sensitive = known_sensitive;
@@ -309,10 +310,7 @@ impl LivecellRuntime {
         state.last_morph_patch_seq = None;
         state.patch_history.reset_evicted(0);
         let assets = mounted.assets.clone();
-        let mut descriptors = assets.descriptors();
-        descriptors.extend(crate::asset::view_assets_to_descriptors(
-            &rendered.view_assets,
-        ));
+        let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
         self.inner
             .check_html(&rendered.html)
             .and_then(|()| self.inner.check_assets(&descriptors))?;

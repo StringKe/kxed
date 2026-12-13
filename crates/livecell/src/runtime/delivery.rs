@@ -1,6 +1,42 @@
-use crate::{AssetCollector, Assets, Effect, HtmlBuffer, JsonPatchFrame, RenderSink, RenderSsr};
+use crate::{
+    AssetCollector, AssetDescriptor, Assets, Effect, HtmlBuffer, JsonPatchFrame, RenderSink,
+    RenderSsr,
+};
+use std::collections::HashSet;
 
 use super::{outbound, RuntimeError, RuntimeInner};
+
+pub(super) fn merged_descriptors(
+    assets: &Assets,
+    views: &[&kxed_view::Assets],
+) -> Vec<AssetDescriptor> {
+    let mut descriptors = assets.descriptors();
+    if views.iter().any(|view| !view.is_empty()) {
+        for view in views {
+            descriptors.extend(crate::asset::view_assets_to_descriptors(view));
+        }
+        normalize_descriptors(&mut descriptors);
+    }
+    descriptors
+}
+
+pub(super) fn normalize_descriptors(descriptors: &mut Vec<AssetDescriptor>) {
+    if descriptors.len() > 1 {
+        descriptors.sort_by_key(|descriptor| match descriptor {
+            AssetDescriptor::Style { .. } => None,
+            AssetDescriptor::Script { order, .. } => Some(*order),
+        });
+        let mut seen = HashSet::with_capacity(descriptors.len());
+        let keep: Vec<_> = descriptors
+            .iter()
+            .map(|descriptor| seen.insert(descriptor.key()))
+            .collect();
+        if seen.len() < descriptors.len() {
+            let mut keep = keep.into_iter();
+            descriptors.retain(|_| keep.next().expect("one flag per descriptor"));
+        }
+    }
+}
 
 /// 一次 effect 投递连同它渲染所需的 assets；同时是跨节点 Relay 扇出的载荷单位。
 #[derive(Clone, Debug)]
@@ -11,6 +47,11 @@ pub struct EffectDelivery {
 }
 
 impl EffectDelivery {
+    /// 本机响应、会话字节预算与跨节点转发必须使用同一份清单。
+    pub fn descriptors(&self) -> Vec<AssetDescriptor> {
+        merged_descriptors(&self.assets, &[&self.view_assets])
+    }
+
     pub fn new(effect: Effect) -> Self {
         Self {
             effect,
@@ -77,21 +118,14 @@ impl RuntimeInner {
         &self,
         delivery: &EffectDelivery,
     ) -> Result<Vec<crate::AssetDescriptor>, RuntimeError> {
-        let mut assets = delivery.assets.descriptors();
-        assets.extend(crate::asset::view_assets_to_descriptors(
-            &delivery.view_assets,
-        ));
+        let assets = delivery.descriptors();
         outbound::validate_delivery(&delivery.effect, &assets, &self.config)?;
         Ok(assets)
     }
 
     /// 与 `check_delivery` 同一校验，返回值是这条推送计入 session 推送字节预算的序列化字节数。
     pub(super) fn delivery_bytes(&self, delivery: &EffectDelivery) -> Result<usize, RuntimeError> {
-        let mut assets = delivery.assets.descriptors();
-        assets.extend(crate::asset::view_assets_to_descriptors(
-            &delivery.view_assets,
-        ));
-        outbound::validate_delivery(&delivery.effect, &assets, &self.config)
+        outbound::validate_delivery(&delivery.effect, &delivery.descriptors(), &self.config)
     }
 
     pub(super) fn register_delivery(&self, delivery: &EffectDelivery) {

@@ -96,8 +96,17 @@ impl<'a> PreparedField<'a> {
         self.wrap_with_header_action(control, chrome, extra_class, None::<&str>, sink);
     }
 
+    pub(crate) fn wrap_control(
+        &self,
+        chrome: FieldChrome,
+        render: impl Fn(&mut RenderSink<'_>),
+        sink: &mut RenderSink<'_>,
+    ) {
+        self.wrap_with_header_action(Lazy::new(render), chrome, None, None::<&str>, sink);
+    }
+
     pub(crate) fn wrap_with_header_action(
-        self,
+        &self,
         control: impl RenderSsr,
         chrome: FieldChrome,
         extra_class: Option<&'static str>,

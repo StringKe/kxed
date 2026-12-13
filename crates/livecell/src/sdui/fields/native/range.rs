@@ -166,8 +166,6 @@ impl RangePicker {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_sdui_components(sink);
-        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, display) = self.field.bind(&self.value, ctx);
         let (control_html, control_assets) = render_with_assets(|s| {
             let ctx = prepared.ctx();
@@ -317,16 +315,17 @@ impl RangePicker {
                 </div>
             });
         });
-        prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
+        prepared.wrap_control(
+            FieldChrome::Group,
+            |s| {
+                crate::sdui::bundles::push_sdui_components(s);
+                crate::sdui::bundles::push_form_widgets(s);
                 s.buf.push_raw(&control_html);
                 s.merge_assets(&control_assets);
-            }),
-            FieldChrome::Group,
-            None,
+                push_style(s, crate::sdui::style!(file: "assets/datetime.css"));
+            },
             sink,
         );
-        push_style(sink, crate::sdui::style!(file: "assets/datetime.css"));
     }
 }
 

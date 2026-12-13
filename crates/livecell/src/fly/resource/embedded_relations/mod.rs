@@ -210,6 +210,7 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
             return false;
         }
         hooks.before.write_to(sink);
+        crate::sdui::bundles::push_ui_extras(sink);
         push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
         let active_slug = self.active_slug().unwrap_or_default();
         let child_ctx = hook_bridge::with_parent_id(ctx, owner_id);

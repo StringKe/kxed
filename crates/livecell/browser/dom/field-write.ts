@@ -1,5 +1,24 @@
 import type { BindableElement } from './field-value'
 
+// $set 只更新载体。可见格可能改回原文，故跨 runtime 与按需脚本只标记最后写入方，不存 PIN。
+const editedAfterSet = Symbol.for('kxed.editedAfterSet')
+type CarrierEditor = HTMLInputElement & { [editedAfterSet]?: boolean }
+
+function noteEdit(this: CarrierEditor) {
+  this[editedAfterSet] = true
+}
+
+export function carrierWasSet(input: CarrierEditor): boolean {
+  return input[editedAfterSet] === false
+}
+
+export function needsCarrierSync(input: CarrierEditor): boolean {
+  if (input.disabled || input.readOnly) return false
+  const edited = input[editedAfterSet]
+  if (edited) delete input[editedAfterSet]
+  return edited ?? input.value !== input.defaultValue
+}
+
 // $set 的 DOM 写入是 fieldValue 的逆运算：tags/array/radio/checkbox 的形状约定必须与读取端一致，否则写进去的值下一轮读出来就换了形状，脏值回传会把错误形状灌进服务端 field_store。
 export function writeFieldValue(elements: readonly BindableElement[], value: unknown): boolean {
   let written = false
@@ -38,6 +57,12 @@ function writeControl(element: BindableElement, value: unknown): boolean {
     }
   }
   element.value = asText(value)
+  if (element.dataset.kxedCarrier !== undefined && element.parentElement) {
+    for (const editor of element.parentElement.querySelectorAll<CarrierEditor>('input[data-livecell-mask],input[data-kxed-pin-index],input[data-kxed-range-part]')) {
+      editor[editedAfterSet] = false
+      editor.addEventListener('input', noteEdit, { capture: true, once: true })
+    }
+  }
   return true
 }
 

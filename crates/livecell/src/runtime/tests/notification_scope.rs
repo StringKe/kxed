@@ -10,6 +10,16 @@ struct Navigator;
 
 impl LiveComponent for Navigator {
     async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
+        ctx.morph(
+            "banner",
+            crate::Lazy(|sink: &mut RenderSink<'_>| {
+                sink.push_asset(crate::ViewAsset::StyleSheet {
+                    href: "/banner.css".to_owned(),
+                    integrity: None,
+                });
+                sink.buf.push_static("<strong>Moving</strong>");
+            }),
+        );
         ctx.notify("success", "moving");
         ctx.navigate("/b");
         Ok(())
@@ -90,8 +100,54 @@ async fn a_navigation_notification_shows_only_on_the_new_page() {
         .unwrap();
     assert_ne!(navigated.page, first.page, "{navigated:?}");
     assert!(has_notification(&navigated, "moving"), "{navigated:?}");
+    assert!(navigated
+        .assets
+        .iter()
+        .any(|asset| asset.key() == "style:remote:/banner.css"));
     assert!(
         matches!(other.receiver.try_recv(), Err(TryRecvError::Empty)),
         "the other page receives no notification push"
     );
+}
+
+#[cfg(feature = "sdui")]
+#[tokio::test]
+async fn event_read_and_close_deliver_the_visible_notification_timer() {
+    use crate::sdui::{bundles::SDUI_COMPONENTS_SCRIPT, NotificationTheme};
+    let runtime = LivecellRuntime::default();
+    runtime.set_notification_renderer(NotificationTheme::new().limit(1).renderer());
+    runtime.page("/counter", || Subscribed).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/counter", None, viewer.clone())
+        .await
+        .unwrap();
+    let first = runtime
+        .notify_session(&mounted.session, "info", "first")
+        .unwrap();
+    let timer = crate::Assets::default()
+        .scripts([SDUI_COMPONENTS_SCRIPT])
+        .descriptors();
+    for (revision, method, visible) in [
+        (0, "notify", "first"),
+        (1, "$notifications.read", "first"),
+        (2, "$notifications.close", "updated"),
+    ] {
+        let mut command = message(&mounted, ClientKind::Event, method);
+        command.revision = revision;
+        command.calls[0].params = vec![serde_json::json!({"id": first.id})];
+        let response = runtime.handle(command, &viewer).await.unwrap();
+        assert!(response.error.is_none(), "{response:?}");
+        assert!(has_notification(&response, visible), "{response:?}");
+        assert!(has_notification(&response, "kxedNotification("));
+        assert_eq!(
+            response
+                .assets
+                .iter()
+                .filter(|asset| **asset == timer[0])
+                .count(),
+            1,
+            "{method}"
+        );
+    }
 }

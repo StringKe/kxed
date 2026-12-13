@@ -1,3 +1,4 @@
+import { prepareCarriers } from '../assets/builtin'
 import { KxedCommandError, reportError } from '../client/errors'
 import { fallbackNavigation, withinLivecellBase } from '../client/nav-fallback'
 import { restoreLimits, type RestoreLimits } from '../client/page-restore'
@@ -176,8 +177,6 @@ export class KxedInteractions {
     return [...pending].map(([path, value]) => ({ path, value }))
   }
 
-  // 动作批次：同一 form 或 page 里非 live 字段的当前值打底，待发送的 live 值与 $set 暂存覆盖同一路径。
-  // 超出服务端单条消息的上限时整批不发，输入留在页面上；重挂抓取不走这里，敏感字段的值因此不进重挂回放。
   private send(trigger: HTMLElement, method: string, params: unknown[], metadata: Record<string, unknown>, op: OptimisticOp | null = null) {
     if (this.limitsLoad && !this.limitsTried) return this.afterLimits(trigger, method, params, metadata, op)
     this.loadLimits()
@@ -243,7 +242,8 @@ export class KxedInteractions {
   }
 
   // 带 data-livecell-validate 的动作先过客户端校验：有错误就不发命令，错误位与焦点由校验模块处理。
-  private passes(trigger: Element, submitter: Element | null = null): boolean {
+  private passes(trigger: HTMLElement, submitter: Element | null = null): boolean {
+    if (!prepareCarriers(trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]'), trigger, this.limitDialog)) return false
     if (!this.local.validation) return true
     if (!trigger.hasAttribute('data-livecell-validate') && !submitter?.hasAttribute('data-livecell-validate')) return true
     return this.local.validation.check(trigger)
