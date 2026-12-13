@@ -71,6 +71,36 @@ async fn presenter_resolves_entity_and_subject_labels_in_single_deduplicated_bat
 }
 
 #[test]
+fn date_filters_become_utc_day_bounds_and_reject_other_shapes() {
+    let input = |date: &str| ListInput {
+        filters: [(
+            "created_at_to".to_owned(),
+            FilterValue::Text(date.to_owned()),
+        )]
+        .into(),
+        ..ListInput::default()
+    };
+    // 不在页面上下文里时 viewer 时区回退 UTC：上界是次日零点。
+    assert_eq!(
+        day_bound(&input("2026-01-01"), "created_at_to", |range| range
+            .end_iso())
+        .unwrap(),
+        Some("2026-01-02T00:00:00Z".to_owned())
+    );
+    assert_eq!(
+        day_bound(&ListInput::default(), "created_at_to", |range| range
+            .end_iso())
+        .unwrap(),
+        None
+    );
+    assert!(
+        day_bound(&input("2026-13-40"), "created_at_to", |range| range
+            .end_iso())
+        .is_err()
+    );
+}
+
+#[test]
 fn effective_per_page_defaults_to_25_and_clamps_to_bounds() {
     assert_eq!(effective_per_page(None), 25);
     assert_eq!(effective_per_page(Some(0)), 1);

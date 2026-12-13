@@ -479,6 +479,7 @@ fly-audit-log-action = Action
 fly-audit-log-actor = Actor
 fly-audit-log-actor-id = Actor ID
 fly-audit-log-actor-id-placeholder = Operator or user ID
+fly-audit-log-subject-id-placeholder = Exact subject ID
 fly-audit-log-tenant = Tenant
 fly-audit-log-changes = Changes
 fly-audit-log-redacted = Redacted fields

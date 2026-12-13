@@ -4,7 +4,7 @@ use crate::seaorm::audit::history::{
     AuditStoreFuture, AuditTables, LogLine,
 };
 use crate::seaorm::audit::{self, now, within_actor, Actor};
-use crate::seaorm::sea_orm::{Database, DbErr};
+use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbErr};
 use crate::seaorm::sea_orm_migration::{MigratorTrait, SchemaManager};
 use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogSource};
 use serde_json::json;
@@ -116,6 +116,53 @@ async fn queries_filters_paginates_and_preserves_redacted_changes_from_kxed_audi
         .as_str()
         .unwrap()
         .contains("plaintext"));
+}
+
+#[tokio::test]
+async fn filters_by_subject_id_and_half_open_created_at_range() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let manager = SchemaManager::new(&db);
+    for migration in Migrator::migrations() {
+        migration.up(&manager).await.unwrap();
+    }
+    // SQLite 存 RFC 3339 文本：整秒边界和带毫秒的行混排，验证文本比较下的半开区间。
+    for (subject_id, created_at) in [
+        ("7", "2026-01-01T00:00:00+00:00"),
+        ("7", "2026-01-01T23:59:59.999+00:00"),
+        ("7", "2026-01-02T00:00:00+00:00"),
+        ("8", "2026-01-01T12:00:00.5+00:00"),
+    ] {
+        db.execute_unprepared(&format!(
+            "INSERT INTO kxed_audit_log (kind, subject, subject_id, tenant_id, action, changes, actor_type, actor_id, created_at) \
+             VALUES ('record', 'orders', '{subject_id}', '', 'update', '{{}}', 'user', 'alice', '{created_at}')"
+        ))
+        .await
+        .unwrap();
+    }
+    let source = SeaOrmAuditLog::new(db);
+    let day = |subject_id: Option<&str>| AuditLogFilter {
+        subject_id: subject_id.map(str::to_owned),
+        created_from: Some("2026-01-01T00:00:00Z".to_owned()),
+        created_to: Some("2026-01-02T00:00:00Z".to_owned()),
+        ..AuditLogFilter::default()
+    };
+    let times = |rows: Vec<kxed_livecell::fly::ops::AuditLogRecord>| {
+        rows.into_iter()
+            .map(|row| (row.subject_id, row.created_at))
+            .collect::<Vec<_>>()
+    };
+    let subject_7 = times(source.entries(&day(Some("7")), None, 10).await.unwrap());
+    assert_eq!(subject_7.len(), 2, "{subject_7:?}");
+    assert!(subject_7
+        .iter()
+        .all(|(id, at)| id == "7" && at.starts_with("2026-01-01")));
+    assert_eq!(source.entries(&day(None), None, 10).await.unwrap().len(), 3);
+
+    let bad = AuditLogFilter {
+        created_from: Some("2026-01-01".to_owned()),
+        ..AuditLogFilter::default()
+    };
+    assert!(source.entries(&bad, None, 10).await.is_err());
 }
 
 #[tokio::test]

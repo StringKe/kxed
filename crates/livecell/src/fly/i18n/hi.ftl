@@ -479,6 +479,7 @@ fly-audit-log-action = क्रिया
 fly-audit-log-actor = कर्ता
 fly-audit-log-actor-id = कर्ता ID
 fly-audit-log-actor-id-placeholder = ऑपरेटर या उपयोगकर्ता ID
+fly-audit-log-subject-id-placeholder = पूरा विषय ID
 fly-audit-log-tenant = टेनेंट
 fly-audit-log-changes = परिवर्तन
 fly-audit-log-redacted = छिपाए गए फ़ील्ड

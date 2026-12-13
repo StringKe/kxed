@@ -33,6 +33,10 @@ pub struct AuditLogQuery {
     pub subject_id: Option<String>,
     pub tenant_id: Option<String>,
     pub actor_id: Option<String>,
+    /// `created_at` 下界（含）。
+    pub created_from: Option<DateTimeUtc>,
+    /// `created_at` 上界（不含），与 `created_from` 组成半开区间。
+    pub created_to: Option<DateTimeUtc>,
     pub before_id: Option<i64>,
     pub limit: Option<u64>,
     /// 为 `true` 时按 `created_at DESC, id DESC` 排序；否则按 `id DESC` 排序。
@@ -146,6 +150,12 @@ pub async fn query_on(
     }
     if let Some(actor_id) = query.actor_id.as_deref().filter(|value| !value.is_empty()) {
         select.and_where(Expr::col(row::Col::ActorId).eq(actor_id));
+    }
+    if let Some(from) = query.created_from {
+        select.and_where(Expr::col(row::Col::CreatedAt).gte(from));
+    }
+    if let Some(to) = query.created_to {
+        select.and_where(Expr::col(row::Col::CreatedAt).lt(to));
     }
     if let Some(before_id) = query.before_id {
         select.and_where(Expr::col(row::Col::Id).lt(before_id));

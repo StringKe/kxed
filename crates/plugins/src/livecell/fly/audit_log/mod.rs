@@ -3,6 +3,7 @@
 use crate::seaorm::audit::history::{
     AuditLogEntry, AuditLogQuery, AuditLogStore, AuditTables, AuditTablesError, SqlAuditLogStore,
 };
+use crate::seaorm::audit::DateTimeUtc;
 use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogRecord, AuditLogSource};
 use kxed_livecell::fly::sdui::ComponentFuture;
@@ -81,18 +82,33 @@ impl AuditLogSource for SeaOrmAuditLog {
         before: Option<i64>,
         limit: usize,
     ) -> ComponentFuture<'_, Result<Vec<AuditLogRecord>, ResourceError>> {
-        let query = AuditLogQuery {
+        let bound = |raw: &Option<String>| {
+            raw.as_deref()
+                .map(|text| {
+                    // 归一到 UTC：SQLite 按文本比较时刻，带非零偏移的边界会比错。
+                    DateTimeUtc::parse(text, &time::format_description::well_known::Rfc3339)
+                        .map(|at| DateTimeUtc::from(at.0.to_offset(time::UtcOffset::UTC)))
+                        .map_err(|_| ResourceError::operation(ResourceErrorKind::Invalid))
+                })
+                .transpose()
+        };
+        let range =
+            bound(&filter.created_from).and_then(|from| Ok((from, bound(&filter.created_to)?)));
+        let query = range.map(|(created_from, created_to)| AuditLogQuery {
             kind: filter.kind.clone(),
             exclude_kinds: filter.exclude_kinds.clone(),
             subject: filter.entity.clone(),
-            subject_id: None,
+            subject_id: filter.subject_id.clone(),
             tenant_id: None,
             actor_id: filter.actor_id.clone(),
+            created_from,
+            created_to,
             before_id: before,
             limit: Some(limit as u64),
             order_by_created_at_desc: false,
-        };
+        });
         Box::pin(async move {
+            let query = query?;
             let rows = self
                 .store
                 .query(query)

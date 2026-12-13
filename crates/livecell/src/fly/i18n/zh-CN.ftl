@@ -467,6 +467,7 @@ fly-audit-log-action = 动作
 fly-audit-log-actor = 操作者
 fly-audit-log-actor-id = 操作者 ID
 fly-audit-log-actor-id-placeholder = 运维或用户标识
+fly-audit-log-subject-id-placeholder = 完整的记录标识
 fly-audit-log-tenant = 租户
 fly-audit-log-changes = 变更明细
 fly-audit-log-redacted = 已脱敏字段

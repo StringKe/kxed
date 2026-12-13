@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **操作日志页按记录标识与时间筛选（`kxed`：`livecell-fly-seaorm`）**。审计日志页新增 `subject_id` 精确筛选和 `created_at` 日期区间筛选，日期按 viewer 时区换算成 UTC 半开区间，走已有的 `(created_at, id)` 索引。`AuditLogFilter` 新增 `subject_id`、`created_from`、`created_to`（RFC 3339 UTC），`AuditLogQuery` 新增 `created_from`、`created_to`；按字段名逐个构造这两个结构体的代码需补上新字段或改用 `..Default::default()`。
+
 - **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。
 
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
