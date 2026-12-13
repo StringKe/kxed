@@ -307,3 +307,62 @@ test('request.upload failure is visible on the matching FileUpload field', async
   assert.equal(other.uploading, false)
   assert.equal(other.failed, false)
 })
+
+test('a 422 upload rejection shows the handler message while other failures keep the generic label', async () => {
+  const field = uploadStatus({ field: 'field:cover', failedLabel: '上传失败' })
+  field.init.call(field)
+  globalThis.CustomEvent = class {
+    constructor(type, options = {}) {
+      this.type = type
+      this.detail = options.detail
+    }
+  }
+  globalThis.window = {
+    Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) },
+    dispatchEvent(event) {
+      field.receive(event)
+      return true
+    },
+  }
+  globalThis.document = {
+    querySelector: () => ({ dataset: { livecellEndpoint: '/_livecell', livecellPage: 'page-a', livecellConnection: 'connection-a', livecellCsrf: 'csrf-a', livecellRevision: '0' } }),
+  }
+  let request
+  globalThis.XMLHttpRequest = class {
+    constructor() {
+      request = this
+      this.listeners = {}
+      this.upload = { addEventListener() {} }
+    }
+    open() {}
+    setRequestHeader() {}
+    getResponseHeader() {
+      return null
+    }
+    addEventListener(name, handler) {
+      this.listeners[name] = handler
+    }
+    send() {}
+  }
+  const requests = new KxedRequests(
+    {
+      capabilities: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] }),
+      dispatch: async () => {
+        throw new Error('upload failure must not dispatch a state update')
+      },
+    },
+    new KxedHooks(),
+  )
+  const reply = async (status, body, direct = false) => {
+    const pending = requests.upload('field:cover', [{ name: 'cover.png', type: 'image/png', size: 4 }], { direct })
+    request.status = status
+    request.responseText = JSON.stringify(body)
+    request.listeners.load()
+    await assert.rejects(pending)
+    return field.errorMessage
+  }
+
+  assert.equal(await reply(422, { error: 'component_invalid', message: '封面必须是正方形', status: 422 }), '封面必须是正方形')
+  assert.equal(await reply(413, { error: 'payload_too_large', message: 'too large', status: 413 }), '上传失败')
+  assert.equal(await reply(422, { error: 'component_invalid', message: 'direct upload size is out of range', status: 422 }, true), '上传失败')
+})

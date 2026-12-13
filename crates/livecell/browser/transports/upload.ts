@@ -167,8 +167,8 @@ export class UploadTransport {
         cleanup()
         if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
         const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
-        if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request), retryAfterMs(retryAfter)))
-        if (request.status < 200 || request.status >= 300) return reject(responseError(request))
+        if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
+        if (request.status < 200 || request.status >= 300) return reject(responseError(request, progress !== undefined))
         resolve(request.responseText)
       })
       request.addEventListener('error', () => {
@@ -282,18 +282,19 @@ function decodeUploadedFile(source: string): KxedUploadedFile {
   return { token: file.token, name: file.name, content_type: file.content_type, size: file.size }
 }
 
-function responseError(request: XMLHttpRequest): Error & { code?: string } {
+type UploadResponseError = Error & { code?: string; rejection?: string }
+
+// 只有中转上传的 422 文案来自应用 UploadHandler；直传授权与回报的 422 是框架内部英文，不给用户看。
+function responseError(request: XMLHttpRequest, rejectable: boolean): UploadResponseError {
   try {
     const value = JSON.parse(request.responseText) as { error?: unknown; message?: unknown }
-    if (typeof value.error === 'string') {
-      const error = new Error(typeof value.message === 'string' && value.message ? value.message : 'Livecell upload failed with HTTP ' + request.status) as Error & { code?: string }
-      error.code = value.error
-      return error
-    }
-    if (value.error && typeof value.error === 'object') {
-      const detail = value.error as { code?: unknown; message?: unknown }
-      const error = new Error(typeof detail.message === 'string' && detail.message ? detail.message : 'Livecell upload failed with HTTP ' + request.status) as Error & { code?: string }
-      if (typeof detail.code === 'string') error.code = detail.code
+    const nested = value.error && typeof value.error === 'object' ? (value.error as { code?: unknown; message?: unknown }) : undefined
+    const code = typeof value.error === 'string' ? value.error : typeof nested?.code === 'string' ? nested.code : undefined
+    const message = typeof value.error === 'string' ? value.message : nested?.message
+    if (code !== undefined || nested) {
+      const error: UploadResponseError = new Error(typeof message === 'string' && message ? message : 'Livecell upload failed with HTTP ' + request.status)
+      if (code !== undefined) error.code = code
+      if (rejectable && request.status === 422 && typeof message === 'string' && message) error.rejection = message
       return error
     }
   } catch {}
