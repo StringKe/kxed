@@ -75,15 +75,29 @@ impl TransportPlugin {
             .as_ref()
             .filter(|_| self.public_enabled)
             .and_then(|tls| tls.http_redirect_bind);
-        self.listener_plan(
-            http_addr,
-            ws_addr.filter(|_| separate_ws),
-            http_redirect_addr,
-        )
-        .check_distinct()?;
-        let (http_listener, actual_http) = http_bind(http_addr)
-            .await
-            .map_err(bind_failed("server.http.bind".into(), http_addr))?;
+        let mut inherited = super::systemd::take_inherited_listeners()?;
+        let worker_mgmt_only = !self.public_enabled
+            && (self.management_addr.is_some() || inherited.management.is_some())
+            && inherited.http.is_none();
+        if !worker_mgmt_only && inherited.http.is_none() && inherited.management.is_none() {
+            self.listener_plan(
+                http_addr,
+                ws_addr.filter(|_| separate_ws),
+                http_redirect_addr,
+            )
+            .check_distinct()?;
+        }
+        let http_bound = if worker_mgmt_only {
+            None
+        } else if let Some(pair) = inherited.http.take() {
+            Some(pair)
+        } else {
+            Some(
+                http_bind(http_addr)
+                    .await
+                    .map_err(bind_failed("server.http.bind".into(), http_addr))?,
+            )
+        };
         let http_redirect_listener = match http_redirect_addr {
             Some(addr) => {
                 let failed = bind_failed("server.tls.http_redirect_bind".into(), addr);
@@ -100,12 +114,26 @@ impl TransportPlugin {
         };
         let tcp = self.bind_tcp().await?;
         let udp = self.bind_udp().await?;
-        let management_listener = match self.management_addr {
-            Some(addr) => {
-                let failed = bind_failed("server.management.bind".into(), addr);
-                Some(http_bind(addr).await.map_err(failed)?)
+        let management_listener = if let Some(pair) = inherited.management.take() {
+            Some(pair)
+        } else {
+            match self.management_addr {
+                Some(addr) => {
+                    let failed = bind_failed("server.management.bind".into(), addr);
+                    Some(http_bind(addr).await.map_err(failed)?)
+                }
+                None => None,
             }
-            None => None,
+        };
+        let (http_listener, actual_http) = match http_bound {
+            Some((listener, addr)) => (Some(listener), addr),
+            None => (
+                None,
+                management_listener
+                    .as_ref()
+                    .map(|(_, addr)| *addr)
+                    .unwrap_or(http_addr),
+            ),
         };
         let addresses = TransportState {
             http: actual_http,

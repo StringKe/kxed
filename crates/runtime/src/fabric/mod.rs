@@ -52,9 +52,9 @@ pub use task_load::TaskLoadSnapshot;
 pub use types::{
     allows_metadata_kind, is_credit_floor_kind, is_presence_control_kind, is_resident_kind,
     is_task_transport_kind, AckError, AskError, AskHandlerError, ConnId, Dest, Envelope,
-    InboundMode, MailboxHandler, NodeId, ProcessCapabilities, Reject, TopicId, Uid, ACK_BATCH_IDS,
-    ACK_SLOTS, APP_INBOUND, ASK_SLOTS, BATCH_BYTES, BATCH_FRAMES, CREDIT_BATCH, CTRL_Q,
-    HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT, KIND_BROADCAST, KIND_BROADCAST_EVENT,
+    InboundMode, MailboxHandler, NodeId, ProcessCapabilities, ProcessRole, Reject, TopicId, Uid,
+    ACK_BATCH_IDS, ACK_SLOTS, APP_INBOUND, ASK_SLOTS, BATCH_BYTES, BATCH_FRAMES, CREDIT_BATCH,
+    CTRL_Q, HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT, KIND_BROADCAST, KIND_BROADCAST_EVENT,
     KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_CRON_SEEN, KIND_EVENT, KIND_JOB_DELAY_CANCEL,
     KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_NODE_STAT, KIND_PLACEMENT_VIEW,
     KIND_PLUGIN_SESSION, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_RESERVED,

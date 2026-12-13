@@ -211,7 +211,7 @@ pub mod fabric {
         ChitchatMembership, DiscoveryCancel, DiscoveryCtx, FabricDiscoveryMode,
         FabricMembershipBackend, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot,
         MembershipBackend, MembershipTermination, MulticastDiscovery, NodeId, PeerDiscovery,
-        PeerSink, ProcessCapabilities, SeedDiscovery, StaticMembership, StaticPeer,
+        PeerSink, ProcessCapabilities, ProcessRole, SeedDiscovery, StaticMembership, StaticPeer,
         StaticPeerDiscovery, StorageDiscovery, StorageDiscoveryClient, TaskAdmissionGates,
     };
 }

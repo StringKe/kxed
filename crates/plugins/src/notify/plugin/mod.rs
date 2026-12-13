@@ -148,7 +148,7 @@ impl Plugin for NotifyPlugin {
         // 命令进程没有连接，推送在那里只会被拒绝：outbox 留给服务进程消费。
         if !command {
             let running = relay.clone().run(ctx.app_state(), ctx.stop_token());
-            ctx.spawn("notify-relay", running)?;
+            ctx.spawn_worker("notify-relay", running)?;
             self.relay = Some(relay);
         }
         Ok(())

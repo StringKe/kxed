@@ -27,7 +27,7 @@ const OPERATIONS_BODY_LIMIT: usize = 4_096;
 const OPERATIONS_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) struct BoundSockets {
-    pub(super) http_listener: TcpListener,
+    pub(super) http_listener: Option<TcpListener>,
     pub(super) http_port: u16,
     pub(super) http_redirect_listener: Option<(TcpListener, SocketAddr)>,
     pub(super) ws_listener: Option<(TcpListener, SocketAddr)>,
@@ -121,13 +121,15 @@ impl TransportPlugin {
                 .map(|signal| signal.0.clone()),
             trailing_slash,
         };
-        spawn_http(
-            &runtime,
-            http_listener,
-            public_router,
-            public_kind,
-            public_options,
-        );
+        if let Some(http_listener) = http_listener {
+            spawn_http(
+                &runtime,
+                http_listener,
+                public_router,
+                public_kind,
+                public_options,
+            );
+        }
         if let Some((redirect_listener, _)) = http_redirect_listener {
             #[cfg(any(feature = "tls", feature = "tls-ring"))]
             {

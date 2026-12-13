@@ -245,7 +245,7 @@ impl Plugin for RollupsPlugin {
         if !command && config.scheduler_enabled && !self.specs.is_empty() {
             let stop = ctx.stop_token();
             let scheduled = handle.clone();
-            ctx.spawn("rollups-scheduler", run_scheduler(scheduled, stop))?;
+            ctx.spawn_worker("rollups-scheduler", run_scheduler(scheduled, stop))?;
         }
         Ok(())
     }

@@ -6,6 +6,8 @@ mod registrations;
 mod spawn;
 pub(crate) mod startup_log;
 mod supervisor;
+pub(crate) mod systemd;
+pub(crate) use systemd::has_inherited_management_fd;
 
 use super::MailboxPlugin;
 use crate::app::Listeners;

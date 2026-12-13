@@ -37,6 +37,7 @@ use std::time::Duration;
 
 #[derive(Clone)]
 pub(crate) struct ServerBindings {
+    pub(crate) role: kxed_core::ProcessRole,
     pub(crate) http: SocketAddr,
     pub(crate) websocket: Option<SocketAddr>,
     pub(crate) tcp: ListenerBinds,
@@ -62,6 +63,8 @@ pub(crate) struct HttpServeConfig {
 
 #[derive(serde::Deserialize)]
 pub(crate) struct ServerConfig {
+    #[serde(default)]
+    role: kxed_core::ProcessRole,
     #[serde(rename = "public")]
     public: EnabledSection,
     http: HttpListenerSection,
@@ -128,6 +131,7 @@ impl ConfigSection for ServerConfig {
 
     fn defaults() -> serde_json::Value {
         serde_json::json!({
+            "role": "all",
             "public": { "enabled": true },
             "http": http::defaults(),
             "websocket": { "bind": null, "read_idle_timeout": "60s" },
@@ -240,6 +244,7 @@ impl TryFrom<&ServerConfig> for ServerBindings {
             shutdown: config.shutdown.budget()?,
         };
         Ok(Self {
+            role: config.role,
             http: config_addr("server.http.bind", &config.http.bind)?,
             websocket: optional_config_addr(
                 "server.websocket.bind",
@@ -273,15 +278,18 @@ pub(crate) fn process_capabilities(
     server: &ServerConfig,
     tasks: &TasksConfig,
 ) -> kxed_core::ProcessCapabilities {
-    let mut capabilities = kxed_core::ProcessCapabilities::NONE;
-    if server.public.enabled {
-        capabilities |= kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS;
+    use kxed_core::{ProcessCapabilities, ProcessRole};
+    let mut capabilities = ProcessCapabilities::NONE;
+    if server.public.enabled && server.role != ProcessRole::Worker {
+        capabilities |= ProcessCapabilities::PUBLIC_CONNECTIONS;
     }
-    if tasks.execution_enabled() {
-        capabilities |= kxed_core::ProcessCapabilities::TASK_EXECUTION;
-    }
-    if tasks.scheduling_enabled() {
-        capabilities |= kxed_core::ProcessCapabilities::TASK_SCHEDULING;
+    if server.role != ProcessRole::Web {
+        if tasks.execution_enabled() {
+            capabilities |= ProcessCapabilities::TASK_EXECUTION;
+        }
+        if tasks.scheduling_enabled() {
+            capabilities |= ProcessCapabilities::TASK_SCHEDULING;
+        }
     }
     capabilities
 }

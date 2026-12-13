@@ -111,11 +111,50 @@ impl PluginRun {
         self.gate.while_open(|| Ok(self.tasks.scope()))
     }
 
+    /// 当前进程运行角色（`server.role`）；测试 harness 未注入时默认为 `ProcessRole::All`。
+    pub fn process_role(&self) -> crate::ProcessRole {
+        self.state
+            .get::<crate::ProcessRole>()
+            .map(|role| *role)
+            .unwrap_or(crate::ProcessRole::All)
+    }
+
+    /// 当前进程是否允许运行后台工作（Task/Cron/Outbox/定时器）；
+    /// `server.role = "web"` 或同时关闭 `tasks.execution.enabled` 与 `tasks.scheduling.enabled` 时返回 `false`。
+    pub fn has_background_workers(&self) -> bool {
+        if self.process_role() == crate::ProcessRole::Web {
+            return false;
+        }
+        self.state
+            .get::<crate::ProcessCapabilities>()
+            .map(|caps| caps.has_background_workers())
+            .unwrap_or(true)
+    }
+
     pub fn spawn<F>(&self, name: impl Into<String>, future: F) -> PluginResult
     where
         F: Future<Output = PluginResult> + Send + 'static,
     {
         self.gate.while_open(|| self.tasks.spawn(name, future))
+    }
+
+    /// 启动仅在 worker/all 角色下运行的后台任务（如 Outbox 中继、定时器、巡检）；
+    /// 当 `has_background_workers()` 为 `false`（如 `server.role = "web"`）时静默跳过，不产生并发双写。
+    pub fn spawn_worker<F>(&self, name: impl Into<String>, future: F) -> PluginResult
+    where
+        F: Future<Output = PluginResult> + Send + 'static,
+    {
+        let name = name.into();
+        if !self.has_background_workers() {
+            tracing::info!(
+                target: "kxed::runtime",
+                task = %name,
+                role = %self.process_role(),
+                "skipping background worker task in web-only role"
+            );
+            return Ok(());
+        }
+        self.spawn(name, future)
     }
 
     pub fn http_transform<F>(&self, stage: HttpStage, transform: F) -> PluginResult

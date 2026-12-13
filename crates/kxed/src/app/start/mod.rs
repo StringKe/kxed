@@ -86,6 +86,7 @@ impl App {
             self.management_addr = server.management;
         }
         let capabilities = config.capabilities;
+        let process_role = server.role;
         let addr_file = server.addr_file;
         let mut transport = server.limits;
         self.apply_overrides(&mut task, &mut transport)?;
@@ -122,6 +123,8 @@ impl App {
             .ok()
             .and_then(|app| app.keyring());
         plugins.provide_framework_state(repository)?;
+        plugins.provide_framework_state(process_role)?;
+        plugins.provide_framework_state(capabilities)?;
         if let Some(keyring) = app_keyring {
             plugins.provide_framework_state(keyring.current().clone())?;
             plugins.provide_framework_state(keyring)?;
@@ -129,7 +132,9 @@ impl App {
         plugins.provide_framework_state(kxed_core::WsRoutes::default())?;
         plugins.provide_framework_state(kxed_core::command::StatSections::default())?;
         let management_routes = kxed_core::ManagementRoutes::default();
-        if self.management_addr.is_some() {
+        if self.management_addr.is_some()
+            || crate::assembly::transport::has_inherited_management_fd()
+        {
             management_routes.merge(crate::protocol::http::task_drain_router(
                 plugins.app_state(),
             ))?;
