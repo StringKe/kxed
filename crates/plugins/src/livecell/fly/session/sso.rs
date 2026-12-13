@@ -119,7 +119,6 @@ pub(in crate::livecell::fly) fn install_sso(
 
 impl FlyAccounts {
     /// 验签单个无状态 SSO Cookie 值（校验 AEAD 签名、Cookie 名称域绑定、版本号、过期时间与 `revocation_check` 撤销钩子）。
-    ///
     /// 未启用无状态 SSO、Cookie 为空/篡改/过期/已撤销时均返回 `None`。
     pub async fn verify_sso_cookie(&self, cookie_value: &str) -> Option<StatelessSsoClaims> {
         let token = cookie_value.trim();
