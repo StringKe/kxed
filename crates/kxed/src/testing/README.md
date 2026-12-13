@@ -35,6 +35,7 @@ SSE 流式响应可先调 `send().await` 逐块消费，也可交给 `TestRespon
 | 构造方法 | 认证与请求头机制 | 所需 Feature |
 | --- | --- | --- |
 | `app.acting_as(principal).await` | 在默认 guard 签发真实可撤销会话 Token（`acting_as_on` 指定 guard，`acting_as_from` 附来源 IP/UA） | `auth` |
+| `app.acting_as_sso(&claims)` | stateless SSO 子应用用：按 `StatelessSsoClaims`（用户、租户、岗位、有效期）封出与 Hub 同格式的 SSO Cookie，照常验签、查吊销、同步岗位，不用起 Hub 就能断言受限岗位的 403；注册了 `MeshPlugin` 时把 `fly.accounts.sso.revocation.mode` 设为 `off`，否则缺省模式向 Hub 核对吊销，Hub 不在时拒绝 | `livecell-fly` |
 | `app.client().with_token(token)`、`with_header(name, value)` | 为客户端所有后续请求注入 `Authorization: Bearer <token>` 或默认请求头（单次 `.header(..)` 可覆盖） | 无 |
 | `app.session_client()` | 独立维护 Cookie 罐并自动附带同源 `Origin` 头（通过 `SecurityPlugin` CSRF 检查） | 无 |
 

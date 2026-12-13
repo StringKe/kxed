@@ -4,6 +4,8 @@ mod request;
 mod response;
 #[cfg(all(feature = "auth-session", feature = "security"))]
 mod session;
+#[cfg(feature = "livecell-fly")]
+mod sso;
 
 use kxed::app::AppCtxAccess as _;
 use kxed::plugin::{Plugin, PluginBuild, PluginResult};

@@ -20,6 +20,8 @@ mod register;
 mod roles;
 mod shell;
 mod sso;
+#[cfg(feature = "testing")]
+mod testing;
 #[cfg(test)]
 mod tests;
 mod validate;

@@ -12,6 +12,8 @@ mod command;
 mod cron;
 mod diagnosis;
 mod events;
+#[cfg(feature = "livecell-fly")]
+mod fly;
 #[cfg(unix)]
 mod freeze;
 #[cfg(all(test, unix))]
