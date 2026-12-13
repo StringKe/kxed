@@ -16,6 +16,7 @@ fn a_service_without_admin_operations_is_a_wiring_error() {
     let cause = error.internal_cause().unwrap_or_default();
     assert!(cause.contains("no admin operations"), "{cause}");
     assert_settled(&error);
+    assert!(accounts.admin_if_supported().is_none());
 }
 
 /// 接线错误重发得到同样结果、什么都没执行：Task 不按幂等重试到死信，Fly 页面不说「可能已经生效」。

@@ -298,6 +298,12 @@ impl FlyAccounts {
         })
     }
 
+    /// 只读展示用：不构造接线错误，免得无状态 Spoke 每次刷新都记 ERROR。
+    pub(crate) fn admin_if_supported(&self) -> Option<FlyAdmin<'_>> {
+        let admin = self.service().ok()?.admin_ref()?;
+        Some(FlyAdmin::registered(admin, self))
+    }
+
     /// `fly` 运维命令开户与管理成员用的管理面，审计日志的 `source` 是 `command`。
     pub(in crate::livecell::fly) fn command_admin(&self) -> Result<FlyAdmin<'_>, AppErr> {
         Ok(self.admin()?.in_command())
