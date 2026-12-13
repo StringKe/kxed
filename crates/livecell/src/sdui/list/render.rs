@@ -6,7 +6,7 @@ use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, SchemaComponent, SchemaComponentExt, Variant,
 };
-use crate::sdui::table::{table_view_style, LoadStatus, Record};
+use crate::sdui::table::{LoadStatus, Record};
 use crate::sdui::{push_assets, push_style, view, Color, Lazy, RenderSink, RenderSsr};
 use serde_json::json;
 
@@ -48,7 +48,6 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_
         </div>
     }
     .render_to(sink);
-    push_style(sink, table_view_style());
     push_style(sink, list_style());
     push_assets(sink, &list.assets);
 }

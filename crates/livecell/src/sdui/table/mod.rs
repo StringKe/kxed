@@ -38,7 +38,6 @@ pub use records::{
     PageCursors, ProcedureRecords, ProcedureRecordsExt, Record, RecordError, RecordGroup,
     RecordLoader, RecordPage, RecordSource, SharedRecordSource,
 };
-pub(crate) use render::table_view_style;
 pub use state::{
     LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, COLUMN_PIN, DRAFT_PREFIX,
     FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN,

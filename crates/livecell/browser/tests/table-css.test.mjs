@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { launchBrowser, openPage } from './support/real-browser.mjs'
+
+const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
+const core = ['tokens', 'motion', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-tools', 'fly-table-ux', 'fly-enhancements']
+let browser
+
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+async function within(body, extra, run) {
+  const head = `<style>${[...core, ...extra].map(css).join('\n')}</style>`
+  const opened = await openPage(browser, body, { head })
+  try {
+    await run(opened.page)
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+}
+
+test('基础表格的表头、正文与汇总共用密度，加载 Table 后保留自定义间距', async () => {
+  const body = `
+    <div class="kxed-table-scroll">
+      <table class="kxed-table" data-density="middle">
+        <thead><tr><th class="kxed-table-header-cell">客户</th></tr></thead>
+        <tbody><tr><td class="kxed-table-cell">张三</td></tr></tbody>
+        <tfoot><tr><td class="kxed-table-summary-cell">合计</td></tr></tfoot>
+      </table>
+    </div>`
+  await within(body, [], async (page) => {
+    const padding = (density) =>
+      page.locator('table').evaluate((table, value) => {
+        if (value) table.dataset.density = value
+        return [...table.querySelectorAll('th, td')].map((cell) => getComputedStyle(cell).padding)
+      }, density)
+    assert.deepEqual(await padding(), Array(3).fill('8px 12px'))
+    assert.deepEqual(await padding('large'), Array(3).fill('12px 16px'))
+    for (const density of ['small', 'compact']) assert.deepEqual(await padding(density), Array(3).fill('4px 8px'))
+    await page.addStyleTag({ content: css('table-view') })
+    assert.deepEqual(await padding('middle'), Array(3).fill('8px 12px'))
+    await page.locator('table').evaluate((table) => {
+      table.style.setProperty('--kxed-table-cell-x', '15px')
+      table.style.setProperty('--kxed-table-cell-y', '6px')
+    })
+    assert.deepEqual(await padding(), Array(3).fill('6px 15px'))
+  })
+})
+
+test('Descriptions 和 List 的显式密度无需加载 Table 就能生效', async () => {
+  const entry = '<div class="kxed-infolist-entry"><dt class="kxed-infolist-entry-label">姓名</dt><dd class="kxed-infolist-entry-value">张三</dd></div>'
+  const body = `
+    <dl class="kxed-infolist" data-kxed-surface="filled" data-density="middle">${entry}</dl>
+    <dl class="kxed-infolist kxed-infolist-horizontal" data-kxed-surface="card" data-density="small">${entry}</dl>
+    <ul class="kxed-list kxed-list-bordered" data-density="middle"><li class="kxed-list-item">客户</li></ul>`
+  await within(body, ['infolist', 'descriptions', 'list'], async (page) => {
+    const paddings = await page.locator('[data-kxed-surface="filled"] > div, [data-kxed-surface="card"] :is(dt, dd), li').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).padding))
+    assert.deepEqual(paddings, ['8px 12px', '4px 8px', '4px 8px', '8px 12px'])
+  })
+})
+
+test('搜索框、筛选下拉和普通输入框共用边框色，展开筛选时保留焦点环', async () => {
+  const body = `<input type="search" class="kxed-table-search"><div class="kxed-input-wrap"><input class="kxed-input"></div>
+    <button class="kxed-light-filter-trigger" aria-expanded="false">等级</button>`
+  await within(body, ['filter-layout'], async (page) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const border = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).border)
+    const trigger = '.kxed-light-filter-trigger'
+    const input = '.kxed-table-search'
+    assert.equal(await border(input), await border('.kxed-input-wrap'))
+    assert.equal(await border(trigger), await border(input))
+    await page.hover(input)
+    const hover = await border(input)
+    await page.hover(trigger)
+    assert.equal(await border(trigger), hover)
+    await page.focus(input)
+    await page.locator(trigger).evaluate((el) => el.setAttribute('aria-expanded', 'true'))
+    assert.equal(await border(trigger), await border(input))
+  })
+})
+
+test('表头全选与行复选框在可选和禁用时分别同色', async () => {
+  const body = '<button class="kxed-table-select-all" aria-checked="false"></button><input type="checkbox" class="kxed-checkbox">'
+  await within(body, ['table-view'], async (page) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const disabled of [false, true]) {
+      const borders = await page.locator('button,input').evaluateAll(
+        (nodes, disabled) =>
+          nodes.map((node) => {
+            node.disabled = disabled
+            return getComputedStyle(node).borderColor
+          }),
+        disabled,
+      )
+      assert.equal(borders[0], borders[1])
+    }
+  })
+})
+
+async function checkIcon(icon, container, width) {
+  const box = await icon.boundingBox()
+  assert.equal(box.width, width)
+  const offset = box.x + box.width / 2 - container.x - container.width / 2
+  assert.ok(Math.abs(offset) < 1, `图标水平偏移 ${offset}px`)
+}
+
+test('独立 EmptyState 的默认和紧凑图标保持各自尺寸并居中', async () => {
+  const icon = '<div class="kxed-empty-icon" aria-hidden="true"><svg viewBox="0 0 64 48"></svg></div>'
+  const body = `<div class="kxed-empty">${icon}</div><div class="kxed-empty kxed-empty-simple">${icon}</div>`
+  await within(body, ['feedback'], async (page) => {
+    const states = page.locator('.kxed-empty')
+    await checkIcon(states.first().locator('svg'), await states.first().boundingBox(), 64)
+    await checkIcon(states.last().locator('svg'), await states.last().boundingBox(), 40)
+  })
+})
+
+test('无数据和筛选无结果时，图标均在整行居中，不依赖其他反馈组件', async () => {
+  const body = `
+    <div class="kxed-table-scroll" style="max-width:1092px">
+      <table class="kxed-table" data-stack="narrow">
+        <thead class="kxed-table-head"><tr><th>客户</th><th>电话</th></tr></thead>
+        <tbody class="kxed-table-body">
+          <tr class="kxed-table-row" data-state="empty"><td class="kxed-table-empty" colspan="2">
+            <div class="kxed-empty-icon" aria-hidden="true"><svg viewBox="0 0 64 48"></svg></div>
+            <p class="kxed-label">暂无客户</p>
+          </td></tr>
+          <tr class="kxed-table-row" data-state="empty"><td class="kxed-table-empty" colspan="2">
+            <div class="kxed-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em"></svg></div>
+            <p class="kxed-label">没有匹配结果</p>
+            <div class="kxed-table-state-actions"><a class="kxed-button" href="/">清除筛选</a></div>
+          </td></tr>
+          <tr class="kxed-table-row" data-state="error"><td class="kxed-table-error" colspan="2"><div role="alert">读取失败</div></td></tr>
+          <tr class="kxed-table-row" data-state="forbidden"><td class="kxed-table-forbidden" colspan="2"><p class="kxed-label">无权查看</p></td></tr>
+        </tbody>
+      </table>
+    </div>`
+  await within(body, ['table-view', 'table-stack'], async (page) => {
+    const check = async () => {
+      const table = await page.locator('table').boundingBox()
+      const icons = await page.locator('.kxed-empty-icon').all()
+      assert.equal(icons.length, 2)
+      for (const icon of icons) await checkIcon(icon, table, 64)
+      const cells = await page.locator('.kxed-table-error, .kxed-table-forbidden').all()
+      assert.equal(cells.length, 2)
+      for (const cell of cells) {
+        const box = await cell.boundingBox()
+        assert.ok(Math.abs(box.x + box.width / 2 - table.x - table.width / 2) < 1)
+      }
+    }
+    await check()
+    await page.addStyleTag({ content: css('feedback') })
+    await check()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await check()
+  })
+})
+
+for (const dir of ['ltr', 'rtl']) {
+  test(`${dir} 末列拖拽区可命中 6px，窄屏隐藏列后只为超宽内容滚动`, async () => {
+    const body = `
+      <div class="kxed-table-scroll" dir="${dir}" style="max-width:640px">
+        <table class="kxed-table" data-density="middle">
+          <thead class="kxed-table-head"><tr>
+            <th class="kxed-table-header-cell"><span class="kxed-col-resize-handle" data-kxed-col-resize="name"></span>客户</th>
+            <th class="kxed-table-header-cell kxed-col-narrow-hidden"><span class="kxed-col-resize-handle" data-kxed-col-resize="tel"></span>电话</th>
+          </tr></thead>
+        </table>
+      </div>`
+    await within(body, ['table-view'], async (page) => {
+      const scroll = page.locator('.kxed-table-scroll')
+      const check = async (last) => {
+        assert.equal(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
+        const handle = page.locator(`[data-kxed-col-resize="${last}"]`)
+        const box = await handle.boundingBox()
+        assert.equal(box.width, 6)
+        for (const x of [box.x + 0.5, box.x + 5.5]) {
+          await page.mouse.move(x, box.y + box.height / 2)
+          assert.ok(await handle.evaluate((el) => el.matches(':hover')))
+        }
+        return box
+      }
+      const handle = await check('tel')
+      const last = page.locator('th').last()
+      const before = await last.boundingBox()
+      const x = handle.x + handle.width / 2
+      const y = handle.y + handle.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + (dir === 'rtl' ? 40 : -40), y)
+      await page.mouse.up()
+      assert.ok(Math.abs((await last.boundingBox()).width - (before.width - 40)) < 1)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await check('name')
+      await page.locator('table').evaluate((table) => (table.style.minWidth = '700px'))
+      await scroll.hover()
+      await page.mouse.wheel(dir === 'rtl' ? -100 : 100, 0)
+      await page.waitForFunction(() => Math.abs(document.querySelector('.kxed-table-scroll').scrollLeft) > 0)
+      assert.equal(await scroll.evaluate((el) => el.scrollWidth), 700)
+    })
+  })
+}

@@ -85,9 +85,7 @@ impl Infolist {
         sink.render(crate::view! {
             <dl ..&attrs>{&body}</dl>
         });
-        // 带边框的格子留白读 table-view.css 里的密度变量，两张样式表一起挂。
         if styled {
-            push_style(sink, crate::sdui::table::table_view_style());
             push_style(sink, descriptions_style());
         }
         push_assets(sink, &self.assets);

@@ -19,11 +19,6 @@
 }
 
 @media (max-width: 48rem) {
-  .kxed-table-scroll {
-    overflow-x: auto;
-    overflow-y: clip;
-  }
-
   .kxed-table-cell:not(.kxed-table-lead, .kxed-table-reorder-handle, :has(> input[type="checkbox"]), :has(> .kxed-table-tree-toggle)) {
     min-width: 8ch;
   }
@@ -68,7 +63,7 @@
   max-width: 22rem;
   box-sizing: border-box;
   height: var(--kxed-input-height);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-input-px);
   background: var(--kxed-surface);
@@ -84,7 +79,17 @@
   color: var(--kxed-placeholder);
 }
 
-/* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。数字统一等宽，纵向可比。单元格内边距只来自 table-view.css 的密度变量。 */
+/* 基础表格、Descriptions 和 List 共用密度，单独使用时也要有完整间距。 */
+.kxed-table,
+.kxed-infolist:where([data-kxed-surface="card"], [data-kxed-surface="filled"]),
+.kxed-list { --kxed-table-cell-x: var(--kxed-space-4); --kxed-table-cell-y: var(--kxed-space-3); }
+[data-density="middle"] { --kxed-table-cell-x: var(--kxed-space-3); --kxed-table-cell-y: var(--kxed-space-2); }
+[data-density="small"], [data-density="compact"] { --kxed-table-cell-x: var(--kxed-space-2); --kxed-table-cell-y: var(--kxed-space-1); }
+.kxed-table :is(.kxed-table-cell, .kxed-table-header-cell, .kxed-table-summary-cell) {
+  padding-block: var(--kxed-table-cell-y);
+  padding-inline: var(--kxed-table-cell-x);
+}
+
 .kxed-table {
   box-sizing: border-box;
   width: 100%;
@@ -292,18 +297,26 @@
 }
 
 .kxed-table-empty,
+.kxed-table-forbidden,
 .kxed-table-error {
+  grid-column: 1 / -1;
   padding: var(--kxed-space-6) var(--kxed-space-4);
   text-align: center;
 }
 
-.kxed-table-empty {
-  color: var(--kxed-muted);
-}
+.kxed-table-empty,
+.kxed-table-forbidden { color: var(--kxed-muted); }
 
-.kxed-table-error {
-  color: var(--kxed-danger-text);
+.kxed-table-error { color: var(--kxed-danger-text); }
+
+/* Table 和 EmptyState 共用图标，表格单独出现时不会加载 feedback.css。 */
+.kxed-empty-icon {
+  width: var(--kxed-empty-icon-md);
+  margin-bottom: var(--kxed-space-2);
+  color: var(--kxed-placeholder);
 }
+.kxed-empty-icon > svg { display: block; width: 100%; }
+.kxed-table-empty > .kxed-empty-icon { margin-inline: auto; }
 
 /* 空态与读取失败的动作按自身档位显示，不受行内操作的 compact 规则影响。 */
 .kxed-table-state-actions {

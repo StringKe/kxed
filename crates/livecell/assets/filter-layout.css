@@ -205,7 +205,7 @@
   gap: var(--kxed-space-2);
   box-sizing: border-box;
   height: var(--kxed-input-height);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-3);
   background: var(--kxed-surface);
@@ -227,6 +227,7 @@
 }
 
 .kxed-light-filter-trigger:hover {
+  border-color: var(--kxed-control-border-hover);
   background: var(--kxed-default-hover);
 }
 
@@ -250,7 +251,12 @@
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
-.kxed-light-filter-trigger:focus-visible,
+.kxed-light-filter-trigger:is(:focus, [aria-expanded="true"]) {
+  border-color: var(--kxed-ring);
+  outline: none;
+  box-shadow: var(--kxed-focus-ring-shadow);
+}
+
 .kxed-light-filter-clear:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);

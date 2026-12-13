@@ -44,7 +44,7 @@
   border-inline-end: 0;
 }
 
-/* 紧凑表格 Repeater 与 RepeatableEntry：缩减字阶与行高，单元格内边距与 table-view.css 的 compact 别名保持一致。 */
+/* 紧凑表格 Repeater 与 RepeatableEntry：缩减字阶与行高，单元格内边距与 tables.css 的 compact 别名保持一致。 */
 .kxed-table[data-density="compact"],
 .kxed-infolist .kxed-table[data-density="compact"] {
   font-size: var(--kxed-font-size-xs);
@@ -155,7 +155,7 @@
   text-align: center;
 }
 
-/* 列宽拖拽手柄：中心对齐列右缘，表头预留 6px 右内边距避免与排序三角重叠。 */
+/* 拖拽区留在表头末端的内边距内，隐藏相邻列后也不会撑宽滚动区。 */
 .kxed-table-header-cell:has(> .kxed-col-resize-handle) {
   padding-inline-end: calc(var(--kxed-table-cell-x) + 6px);
 }
@@ -163,7 +163,7 @@
 .kxed-col-resize-handle {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: -3px;
+  inset-inline-end: 0;
   z-index: 1;
   width: 6px;
   padding: 0;
@@ -178,7 +178,7 @@
   content: "";
   position: absolute;
   inset-block: var(--kxed-space-1);
-  inset-inline-end: 2px;
+  inset-inline-end: 0;
   width: 2px;
   border-radius: var(--kxed-radius-pill);
   background: transparent;

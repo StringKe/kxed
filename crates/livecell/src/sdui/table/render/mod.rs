@@ -25,8 +25,8 @@ use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{push_assets, push_style, AttrBag, AttrBagExt, RenderSink, Style};
 use std::collections::HashSet;
 
-/// 树形、展开行、密度、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。
-pub fn table_view_style() -> Style {
+/// 树形、展开行、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。
+fn table_view_style() -> Style {
     crate::sdui::style!(file: "assets/table-view.css")
 }
 

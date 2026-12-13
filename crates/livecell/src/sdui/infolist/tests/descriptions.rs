@@ -53,7 +53,7 @@ fn card_surface_and_horizontal_are_attributes_and_classes_and_density_is_the_sha
     );
     assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Name</dt><dd class=\"kxed-infolist-entry-value\">kxed</dd>"));
     assert!(styled(&assets));
-    assert!(has_asset(&assets, "table-view"));
+    assert!(!has_asset(&assets, "table-view"));
     assert!(descriptions(|infolist| infolist.size(Size::Lg))
         .0
         .starts_with(

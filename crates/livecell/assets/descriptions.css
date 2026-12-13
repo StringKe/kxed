@@ -41,7 +41,7 @@
   column-gap: var(--kxed-space-3);
 }
 
-/* 外观 card 外框画上、左两边，每个格子画右、下两边，相邻格子之间只留一条线；外框直角且不裁切，首行条目的 Tooltip 与值里的浮层能伸出外框，因此不用 data-kxed-surface 通用规则的圆角、底色与阴影。filled 只给 label 浅底，不画线。两者的格子内边距读 table-view.css 的表格密度变量。 */
+/* 外观 card 外框画上、左两边，每个格子画右、下两边，相邻格子之间只留一条线；外框直角且不裁切，首行条目的 Tooltip 与值里的浮层能伸出外框，因此不用 data-kxed-surface 通用规则的圆角、底色与阴影。filled 只给 label 浅底，不画线。两者的格子内边距读 tables.css 的表格密度变量。 */
 .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]) {
   --kxed-surface-pad: 0;
   --kxed-infolist-pad: var(--kxed-table-cell-y) var(--kxed-table-cell-x);
