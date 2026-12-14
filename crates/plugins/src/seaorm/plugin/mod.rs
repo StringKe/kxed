@@ -13,12 +13,20 @@ use tokio::time::timeout;
 
 const CLOSE_FRACTION: f32 = 0.1;
 const CLOSE_FLOOR: Duration = Duration::from_millis(250);
+/// 停机关池最多等待 2s，避免挂起的归还检查或未归还连接拖满整个停机窗口。
+const SHUTDOWN_CLOSE_CAP: Duration = Duration::from_secs(2);
+/// 为排在 SeaOrmPlugin 之后的关停 hook（如 RedisPlugin）预留预算，避免关库吃光剩余期限。
+const SHUTDOWN_TAIL_RESERVE: Duration = Duration::from_secs(1);
 
-/// 计算停机关池的等待预算：覆盖在途归还检查的硬关闭期限 `release`，将其余停机期限留给后续插件。
+/// 计算停机关池的等待预算：覆盖在途归还检查（上限 2s+floor），并为后续插件保留收尾余量。
 pub fn close_budget(ctx: &PluginStop, release: Duration) -> Duration {
+    let remaining = ctx.remaining();
+    let reserve = SHUTDOWN_TAIL_RESERVE.min(remaining / 4);
+    let available = remaining.saturating_sub(reserve);
     ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR)
         .max(release + CLOSE_FLOOR)
-        .min(ctx.remaining())
+        .min(SHUTDOWN_CLOSE_CAP + CLOSE_FLOOR)
+        .min(available)
 }
 
 /// SeaORM 数据库插件：管理主库与具名连接池、启动迁移、数据播种、健康探活及停机关池。
@@ -175,6 +183,32 @@ pub(crate) async fn abandon_start(
             primary: Box::new(primary),
             errors: vec![error],
         },
+    }
+}
+
+/// 正常停机阶段的关池：超时说明仍有未归还连接或慢归还检查，记 WARN 并继续停机，避免正常重启报 ERROR 与退出码 1。
+pub(crate) async fn close_connection_for_shutdown(
+    connection: &DatabaseConnection,
+    pool: &'static str,
+    duration: Duration,
+) -> PluginResult {
+    match timeout(duration, connection.close_by_ref()).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => {
+            cause::warn("database close failed", &error);
+            Err(database_error("database close failed"))
+        }
+        Err(_) => {
+            let (size, idle, _) = pool_counts(connection).unwrap_or_default();
+            let in_use = size.saturating_sub(idle);
+            tracing::warn!(
+                reason = "timeout",
+                pool,
+                in_use,
+                "database close timed out; continuing shutdown"
+            );
+            Ok(())
+        }
     }
 }
 

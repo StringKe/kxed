@@ -224,16 +224,19 @@ async fn a_leaked_connection_does_not_hold_shutdown_until_the_deadline() {
     let leaked = connection.begin().await.unwrap();
 
     let started = std::time::Instant::now();
-    let error = manager.shutdown().await.unwrap_err();
+    manager
+        .shutdown()
+        .await
+        .expect("database close timeout during shutdown logs WARN and finishes cleanly");
     let elapsed = started.elapsed();
     assert!(
         elapsed >= Duration::from_secs(2),
         "database close gave up after {elapsed:?}, before the release check deadline"
     );
-    // 借出的连接直到断言之后才释放，shutdown 能返回只可能是归还检查期限到期，而不是连接被归还。
+    const CLOSE_UPPER_BOUND: Duration = Duration::from_secs(4);
     assert!(
-        error.to_string().contains("database close timed out"),
-        "{error}"
+        elapsed < CLOSE_UPPER_BOUND,
+        "database close should stay bounded by the shutdown cap instead of consuming the entire window: {elapsed:?}"
     );
     drop(leaked);
 }

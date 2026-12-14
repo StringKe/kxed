@@ -1,6 +1,6 @@
 //! `database.connections.<name>` 的具名连接池：随 `SeaOrmPlugin` 建池、启动前检查与停机关池，handler 经 `ctx.db_of(name)` 取用。
 
-use crate::seaorm::plugin::close_connection;
+use crate::seaorm::plugin::{close_connection, close_connection_for_shutdown};
 use crate::seaorm::pool::health::{check, ProbeError};
 use crate::seaorm::pool::memory::{self, Keepalive};
 use crate::seaorm::{DatabaseConfig, ErrorCause};
@@ -154,9 +154,25 @@ impl Named {
 
     /// 逐个关池，全部关完再报第一个失败；保活连接在池关闭之后才释放。
     pub(crate) async fn close(&mut self, left: impl Fn() -> Duration) -> PluginResult {
+        self.close_with(left, false).await
+    }
+
+    pub(crate) async fn close_for_shutdown(&mut self, left: impl Fn() -> Duration) -> PluginResult {
+        self.close_with(left, true).await
+    }
+
+    async fn close_with(
+        &mut self,
+        left: impl Fn() -> Duration,
+        allow_timeout: bool,
+    ) -> PluginResult {
         let mut first = Ok(());
         for pool in self.pools.drain(..) {
-            let closed = close_connection(&pool.connection, "named", left()).await;
+            let closed = if allow_timeout {
+                close_connection_for_shutdown(&pool.connection, "named", left()).await
+            } else {
+                close_connection(&pool.connection, "named", left()).await
+            };
             if first.is_ok() {
                 first = closed;
             }

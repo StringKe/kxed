@@ -1,4 +1,4 @@
-use super::{close_budget, close_connection, database_error, SeaOrmPlugin};
+use super::{close_budget, close_connection_for_shutdown, database_error, SeaOrmPlugin};
 use crate::seaorm::audit::check_entities;
 use crate::seaorm::connection::{cause, dialect::dialect, replica};
 use crate::seaorm::pool::{
@@ -221,16 +221,18 @@ impl Plugin for SeaOrmPlugin {
         let probe = self.probe.take();
         let connection = self.connection.take();
         let (named, probe, closed) = tokio::join!(
-            self.named.close(left),
+            self.named.close_for_shutdown(left),
             async {
                 match probe {
-                    Some(probe) => close_connection(&probe, "probe", left()).await,
+                    Some(probe) => close_connection_for_shutdown(&probe, "probe", left()).await,
                     None => Ok(()),
                 }
             },
             async {
                 match connection {
-                    Some(connection) => close_connection(&connection, "business", left()).await,
+                    Some(connection) => {
+                        close_connection_for_shutdown(&connection, "business", left()).await
+                    }
                     None => Ok(()),
                 }
             },
