@@ -871,7 +871,9 @@ flowchart LR
 
 ### 8.3 状态恢复
 
-原节点离线或重启时，`livecell.recovery`（默认 `auto`）可触发 `Effect::Remount`。浏览器合并 `data-livecell-store` 快照与尚未提交的输入，在存活节点重建页面。
+原节点离线或重启时，开启 `livecell.recovery` 后可触发 `Effect::Remount`。浏览器合并 `data-livecell-store` 快照与尚未提交的输入，在存活节点重建页面。
+
+默认值 `auto` 只在集群下开启：启动配置声明了组网时立即开启，否则在运行期首次发现集群成员时开启。单进程部署要在重启后无刷新恢复页面，需设 `livecell.recovery.enabled = true`。不开启时，重启后旧页面一律返回 `page_gone`。页面上没有正在填写的表单时，浏览器整页重载；有的话，先暂存草稿并显示提示条。开启后，首屏和每次命令响应都附带签名的 store 快照，单页体积受 `max_store_bytes` 限制。
 
 - 响应需包含新凭据和指向原页面的 `Morph`。原 ID 缺失时，运行时通过 `data-livecell-id` 定位唯一外层渲染区。
 - 原页面已切换、候选不唯一、ID 被占用或缺少 `Morph` 时，保留旧凭据且不发出 `livecell:remounted`。

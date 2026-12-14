@@ -48,6 +48,8 @@
 
 ### 修复
 
+- **Livecell 状态恢复文档（`kxed-livecell`）**。补充说明：`livecell.recovery.enabled` 的默认值 `auto` 只在集群下开启，单进程部署重启后页面会整页重载一次，表单草稿会暂存。要在重启后无刷新恢复页面，需设 `true`。行为不变。
+
 - **日期区间筛选的预设链接挤成一串（`kxed-livecell`：`sdui`）**。`DateRangeFilter` 上方的「今日」「昨日」「近 7 天」等预设以前没有样式，彼此没有间距。现在按胶囊排开、窄屏换行，当前生效的预设高亮。
 
 - **表格面板筛选里的文本框与日期区间不生效（`kxed-livecell`：`sdui`；`kxed`：`livecell-fly`）**。`Panel` 排布没有提交按钮，操作日志页的对象、记录标识、操作者筛选和 `DateRangeFilter` 的起止日期以前改了也不回传，表格不刷新。现在它们按 change（回车或失焦）回传；三个文本框回显已生效的值，包括直接打开带筛选参数的地址，删空后回车即去掉该筛选；即时回传的日期字段在月历上选日改走 `field:` 更新，表格能收到。自己用 `CustomFilter::bound` 写的面板筛选需在 `is_drafting()` 为假时给字段加 `live_with(LiveBinding::new().on_change())`。

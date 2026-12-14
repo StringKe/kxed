@@ -595,7 +595,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串（不导出）；指定已存在目录后，启动时自动导出带内容哈希前缀的静态资源供 CDN 托管 |
 | `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串（默认走 `/_livecell/assets/`）；CDN 或自定义静态前缀 URL |
 | `livecell.session_cookie.secure` | `KXED__LIVECELL__SESSION_COOKIE__SECURE` | `true`；未显式配置且 `app.url` 为 `http://` 时自动省略 `Secure`，也可在本地纯 HTTP 调试时显式设为 `false` |
-| `livecell.recovery.enabled` | `KXED__LIVECELL__RECOVERY__ENABLED` | `auto`，可选 `true` / `false`；节点切换后浏览器携带状态快照无缝重挂页面的开关 |
+| `livecell.recovery.enabled` | `KXED__LIVECELL__RECOVERY__ENABLED` | `auto`，可选 `true` / `false`；节点切换或重启后浏览器携带状态快照无缝重挂页面的开关。`auto` 只在集群下开启，单进程部署要在重启后免整页重载需设 `true`，代价是每次渲染附带 store 快照 |
 | `livecell.recovery.max_store_bytes` | `KXED__LIVECELL__RECOVERY__MAX_STORE_BYTES` | `262144`（256KiB），范围 `4096..=4194304`（4KiB..=4MiB）；单页可恢复状态快照体积上限 |
 | `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`；多实例下将落到非持有节点的请求透明代理到页面持有节点（见 [LIVECELL.md 第 8.2 节](../../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)） |
 | `livecell.forward.timeout` | `KXED__LIVECELL__FORWARD__TIMEOUT` | `5s`，范围 `100ms..=30s` 且须小于前端 8s 超时 |
