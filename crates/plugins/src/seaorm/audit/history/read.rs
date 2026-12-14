@@ -4,7 +4,7 @@ use crate::seaorm::audit::{Audited, DateTimeUtc};
 use crate::seaorm::tenant::{tenant_value, TenantScoped};
 use crate::seaorm::AsConnection;
 use kxed_core::{AppErr, TenantSource};
-use sea_orm::sea_query::{Expr, ExprTrait, IntoValueTuple, Order, Query};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, IntoValueTuple, Order, Query};
 use sea_orm::{ConnectionTrait, DbErr, FromQueryResult, PrimaryKeyTrait};
 
 /// 审计日志表的一行。实体变更的 `changes` 是 `{"before": {..}, "after": {..}, "redacted": [..]}`：update 只含变化的业务列，删除的 `before` 是删除前的整行业务列，`#[audit(redact)]` 的列只在 `redacted` 里出现列名；`audit::record` 的行是写入时的 payload。
@@ -29,10 +29,12 @@ pub struct AuditLogEntry {
 pub struct AuditLogQuery {
     pub kind: Option<String>,
     pub exclude_kinds: Vec<String>,
-    pub subject: Option<String>,
+    /// 命中其中任一 `subject`；空表示不限。
+    pub subjects: Vec<String>,
     pub subject_id: Option<String>,
     pub tenant_id: Option<String>,
-    pub actor_id: Option<String>,
+    /// 命中其中任一操作者；空表示不限。
+    pub actors: Vec<AuditLogActor>,
     /// `created_at` 下界（含）。
     pub created_from: Option<DateTimeUtc>,
     /// `created_at` 上界（不含），与 `created_from` 组成半开区间。
@@ -41,6 +43,13 @@ pub struct AuditLogQuery {
     pub limit: Option<u64>,
     /// 为 `true` 时按 `created_at DESC, id DESC` 排序；否则按 `id DESC` 排序。
     pub order_by_created_at_desc: bool,
+}
+
+/// [`AuditLogQuery::actors`] 的一项：`actor_type` 为 `None` 时只按 `actor_id` 匹配。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditLogActor {
+    pub actor_type: Option<String>,
+    pub actor_id: String,
 }
 
 /// 只由不带 `#[tenant]` 的 `#[audit(history)]` 实体实现，[`history`] 据此在类型检查时拒绝其余实体。
@@ -81,7 +90,7 @@ pub async fn history_with<E: Recorded>(
         tables,
         &AuditLogQuery {
             kind: Some(KIND_ENTITY.to_owned()),
-            subject: Some(E::default().table_name().to_owned()),
+            subjects: vec![E::default().table_name().to_owned()],
             subject_id: Some(key),
             tenant_id: Some(String::new()),
             order_by_created_at_desc: true,
@@ -114,7 +123,7 @@ pub async fn history_in_with<E: TenantRecorded>(
         tables,
         &AuditLogQuery {
             kind: Some(KIND_ENTITY.to_owned()),
-            subject: Some(E::default().table_name().to_owned()),
+            subjects: vec![E::default().table_name().to_owned()],
             subject_id: Some(key),
             tenant_id: Some(tenant),
             order_by_created_at_desc: true,
@@ -139,8 +148,8 @@ pub async fn query_on(
     } else if !query.exclude_kinds.is_empty() {
         select.and_where(Expr::col(row::Col::Kind).is_not_in(query.exclude_kinds.clone()));
     }
-    if let Some(subject) = query.subject.as_deref().filter(|value| !value.is_empty()) {
-        select.and_where(Expr::col(row::Col::Subject).eq(subject));
+    if !query.subjects.is_empty() {
+        select.and_where(Expr::col(row::Col::Subject).is_in(query.subjects.clone()));
     }
     if let Some(subject_id) = query.subject_id.as_deref() {
         select.and_where(Expr::col(row::Col::SubjectId).eq(subject_id));
@@ -148,8 +157,19 @@ pub async fn query_on(
     if let Some(tenant_id) = query.tenant_id.as_deref() {
         select.and_where(Expr::col(row::Col::TenantId).eq(tenant_id));
     }
-    if let Some(actor_id) = query.actor_id.as_deref().filter(|value| !value.is_empty()) {
-        select.and_where(Expr::col(row::Col::ActorId).eq(actor_id));
+    if !query.actors.is_empty() {
+        let any = query.actors.iter().fold(Cond::any(), |any, actor| {
+            let id = Expr::col(row::Col::ActorId).eq(actor.actor_id.as_str());
+            match actor.actor_type.as_deref() {
+                Some(actor_type) => any.add(
+                    Cond::all()
+                        .add(Expr::col(row::Col::ActorType).eq(actor_type))
+                        .add(id),
+                ),
+                None => any.add(id),
+            }
+        });
+        select.cond_where(any);
     }
     if let Some(from) = query.created_from {
         select.and_where(Expr::col(row::Col::CreatedAt).gte(from));

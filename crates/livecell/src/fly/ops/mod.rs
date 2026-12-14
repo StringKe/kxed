@@ -12,9 +12,10 @@ mod requests;
 mod tests;
 
 pub use admin::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
-pub use audit::AuditLogResource;
+pub use audit::{audit_entity_candidates, AuditLogResource};
 pub use audit_log::{
-    AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource, AuditSubjectBatchResolver,
+    AuditActorMatch, AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource,
+    AuditSubjectBatchResolver,
 };
 pub use dead_letters::DeadLettersResource;
 pub use queues::QueuesResource;

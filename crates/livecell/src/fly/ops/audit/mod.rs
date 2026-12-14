@@ -11,6 +11,7 @@ use crate::sdui::{
     cell_text, Infolist, PageLanguage, PreEscaped, Schema, Section, Surface, Table, TableQuery,
     TableState, TextEntry,
 };
+pub use labels::audit_entity_candidates;
 use labels::{action_label_key, entity_label_key};
 use serde_json::Value;
 use view::{build_table, changes_entry, has_tenant_values, summary_infolist};

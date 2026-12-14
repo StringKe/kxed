@@ -93,6 +93,16 @@ impl AuditLogPresenter {
         self.entity_labels.get(entity).map(String::as_str)
     }
 
+    pub(super) fn entities_labelled(
+        &self,
+        matches: impl Fn(&str) -> bool,
+    ) -> impl Iterator<Item = &str> {
+        self.entity_labels
+            .iter()
+            .filter(move |(_, label)| matches(label))
+            .map(|(entity, _)| entity.as_str())
+    }
+
     pub fn action_display(&self, action: &str) -> Option<&str> {
         self.action_labels.get(action).map(String::as_str)
     }
@@ -128,19 +138,56 @@ pub struct AuditLogRecord {
     pub created_at: String,
 }
 
-/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth` / `authz_change` / `authz_decision`）、对象、对象标识、操作者标识精确匹配，
+/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth` / `authz_change` / `authz_decision`）、对象、对象标识、操作者精确匹配，
 /// 按 `created_at` 半开区间筛选，支持 `exclude_kinds` 排除高频判定记录（例如默认隐藏 `authz_decision`，不改数据库全量落库）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AuditLogFilter {
     pub kind: Option<String>,
     pub exclude_kinds: Vec<String>,
-    pub entity: Option<String>,
+    /// 命中其中任一对象；空表示不限。一个展示名可能对应多个原始名，例如内置的「用户」对应 `user` 与 `kxed_users`。
+    pub entities: Vec<String>,
     pub subject_id: Option<String>,
-    pub actor_id: Option<String>,
+    /// 命中其中任一操作者；空表示不限。由 [`AuditActorMatch::candidates`] 从筛选框文字得出。
+    pub actors: Vec<AuditActorMatch>,
     /// `created_at` 的 RFC 3339 UTC 下界（含），与 [`AuditLogRecord::created_at`] 同形。
     pub created_from: Option<String>,
     /// `created_at` 的 RFC 3339 UTC 上界（不含）。
     pub created_to: Option<String>,
+}
+
+/// 操作者筛选的一个候选：`actor_type` 为 `None` 时只按 `actor_id` 匹配。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditActorMatch {
+    pub actor_type: Option<String>,
+    pub actor_id: String,
+}
+
+impl AuditActorMatch {
+    /// 表格把操作者显示成 `类型:id`，而类型可带 `::`、id 也可能含 `:`，单看文字分不清，所以整串当 id 给一个候选，
+    /// 再在每个左边是合法 actor 类型的单冒号处切一次，裸 id 与表格上的写法都能命中。
+    pub fn candidates(text: &str) -> Vec<Self> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Vec::new();
+        }
+        let bytes = text.as_bytes();
+        let typed = (0..bytes.len()).filter(|&at| {
+            bytes[at] == b':'
+                && at > 0
+                && bytes[at - 1] != b':'
+                && bytes.get(at + 1).is_some_and(|&next| next != b':')
+                && kxed_core::auth::is_valid_entity_type(&text[..at])
+        });
+        std::iter::once(Self {
+            actor_type: None,
+            actor_id: text.to_owned(),
+        })
+        .chain(typed.map(|at| Self {
+            actor_type: Some(text[..at].to_owned()),
+            actor_id: text[at + 1..].to_owned(),
+        }))
+        .collect()
+    }
 }
 
 /// 操作审计日志的只读查询面，直接读取框架已有的 `kxed_audit_log` 表，不另建重复审计表。

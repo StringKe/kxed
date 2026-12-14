@@ -178,8 +178,11 @@ mod tests {
         let entries = store
             .query(AuditLogQuery {
                 kind: Some(KIND_RECORD.to_owned()),
-                subject: Some("orders".to_owned()),
-                actor_id: Some("alice".to_owned()),
+                subjects: vec!["orders".to_owned()],
+                actors: vec![crate::seaorm::audit::AuditLogActor {
+                    actor_type: None,
+                    actor_id: "alice".to_owned(),
+                }],
                 ..AuditLogQuery::default()
             })
             .await
@@ -236,10 +239,7 @@ mod tests {
                 .iter()
                 .filter(|entry| {
                     query.kind.as_deref().is_none_or(|kind| entry.kind == kind)
-                        && query
-                            .subject
-                            .as_deref()
-                            .is_none_or(|subject| entry.subject == subject)
+                        && (query.subjects.is_empty() || query.subjects.contains(&entry.subject))
                 })
                 .cloned()
                 .collect();
@@ -281,7 +281,7 @@ mod tests {
             .unwrap();
         let found = store
             .query(AuditLogQuery {
-                subject: Some("jobs".to_owned()),
+                subjects: vec!["jobs".to_owned()],
                 ..AuditLogQuery::default()
             })
             .await

@@ -26,8 +26,8 @@ pub use migration::{
 };
 #[allow(unused_imports)]
 pub use read::{
-    find_by_id_on, history, history_in, history_in_with, history_with, query_on, AuditLogEntry,
-    AuditLogQuery, Recorded, TenantRecorded,
+    find_by_id_on, history, history_in, history_in_with, history_with, query_on, AuditLogActor,
+    AuditLogEntry, AuditLogQuery, Recorded, TenantRecorded,
 };
 #[allow(unused_imports)]
 pub use record::{record, record_with, records, records_with, KIND_RECORD};

@@ -18,8 +18,8 @@ pub use history::{
 };
 pub use history::{
     history, history_in, history_in_with, history_with, record, record_with, records, records_with,
-    AuditLogEntry, AuditLogQuery, AuditLogStore, AuditStoreFuture, AuditTables, AuditTablesError,
-    SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
+    AuditLogActor, AuditLogEntry, AuditLogQuery, AuditLogStore, AuditStoreFuture, AuditTables,
+    AuditTablesError, SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
 };
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;

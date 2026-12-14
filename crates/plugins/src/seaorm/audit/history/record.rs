@@ -60,7 +60,7 @@ pub async fn records_with(
         tables,
         &AuditLogQuery {
             kind: Some(KIND_RECORD.to_owned()),
-            subject: Some(entity.to_owned()),
+            subjects: vec![entity.to_owned()],
             order_by_created_at_desc: true,
             ..AuditLogQuery::default()
         },

@@ -42,6 +42,8 @@
 
 - **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
 
+- **操作日志按表格上的写法筛选（`kxed-livecell`：`fly`；`kxed`：`livecell-fly`、`seaorm`）**。对象筛选可以填列表里显示的对象名，按内置文案和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略大小写；操作者筛选可以填表格显示的 `类型:id`，同时约束类型与 id，裸 id 照旧可用。`AuditLogFilter::entity`、`actor_id` 换成 `entities: Vec<String>`、`actors: Vec<AuditActorMatch>`，`AuditLogQuery::subject`、`actor_id` 换成 `subjects: Vec<String>`、`actors: Vec<AuditLogActor>`，都按「命中任一」、空表示不限；自己实现 `AuditLogSource` 或构造这两个结构的代码需要跟着改。
+
 - **SPA 缓存**。将单站点和多站点的 `assets_prefix` 改为 `immutable = ["<prefix>/**"]`。默认值为 `["assets/**"]`。匹配的文件缓存一年。规则命中首页时，配置预检和启动都会失败。
 
 ### 修复

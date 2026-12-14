@@ -178,6 +178,57 @@ async fn panel_text_filters_show_the_applied_value() {
     assert!(input.contains("value=\"257\""), "{input}");
 }
 
+/// 对象筛选按表格上的写法也能命中：内置展示名在任一语言下、登记的展示名（忽略大小写），原文始终保留。
+#[test]
+fn entity_filter_text_maps_display_labels_to_raw_entities() {
+    use crate::fly::ops::{audit_entity_candidates, AuditLogPresenter};
+
+    let languages = [
+        Language::parse("en").unwrap(),
+        Language::parse("zh-CN").unwrap(),
+    ];
+    let presenter = AuditLogPresenter::new()
+        .entity_label("gw_articles", "文章")
+        .entity_label("gw_banners", "Banner");
+    let candidates = |text| audit_entity_candidates(text, Some(&presenter), &languages);
+    assert_eq!(candidates("文章"), ["gw_articles", "文章"]);
+    assert_eq!(candidates(" banner "), ["banner", "gw_banners"]);
+    assert_eq!(
+        candidates("用户"),
+        ["User", "kxed_users", "user", "users", "用户"]
+    );
+    assert_eq!(candidates("tenant"), ["Tenant", "kxed_tenants", "tenant"]);
+    assert_eq!(candidates("orders"), ["orders"]);
+    assert!(candidates("  ").is_empty());
+}
+
+/// 表格显示的 `类型:id` 与裸 id 都要命中；类型可带 `::`，id 可含 `:`，所以整串当 id 的候选始终在。
+#[test]
+fn actor_filter_text_yields_typed_and_bare_candidates() {
+    use crate::fly::ops::AuditActorMatch;
+
+    let pairs = |text| {
+        AuditActorMatch::candidates(text)
+            .into_iter()
+            .map(|actor| (actor.actor_type, actor.actor_id))
+            .collect::<Vec<_>>()
+    };
+    let typed = |actor_type: &str, id: &str| (Some(actor_type.to_owned()), id.to_owned());
+    let bare = |id: &str| (None, id.to_owned());
+    assert_eq!(
+        pairs("employee:257"),
+        [bare("employee:257"), typed("employee", "257")]
+    );
+    assert_eq!(pairs("257"), [bare("257")]);
+    assert_eq!(
+        pairs("App::User:urn:x"),
+        [bare("App::User:urn:x"), typed("App::User", "urn:x")]
+    );
+    assert_eq!(pairs("urn:x"), [bare("urn:x"), typed("urn", "x")]);
+    assert_eq!(pairs(":5"), [bare(":5")]);
+    assert!(pairs(" ").is_empty());
+}
+
 #[test]
 fn table_defaults_use_cursor_pagination_with_25_per_page() {
     let defaults = AuditLogResource::table_defaults();

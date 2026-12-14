@@ -1,7 +1,8 @@
 //! Fly 操作审计日志页的 SeaORM / AuditLogStore 数据面：通过 [`AuditLogStore`] 读取审计日志，支持自定义 Store 与自定义 [`AuditTables`]。
 
 use crate::seaorm::audit::history::{
-    AuditLogEntry, AuditLogQuery, AuditLogStore, AuditTables, AuditTablesError, SqlAuditLogStore,
+    AuditLogActor, AuditLogEntry, AuditLogQuery, AuditLogStore, AuditTables, AuditTablesError,
+    SqlAuditLogStore,
 };
 use crate::seaorm::audit::DateTimeUtc;
 use crate::seaorm::sea_orm::DatabaseConnection;
@@ -97,10 +98,17 @@ impl AuditLogSource for SeaOrmAuditLog {
         let query = range.map(|(created_from, created_to)| AuditLogQuery {
             kind: filter.kind.clone(),
             exclude_kinds: filter.exclude_kinds.clone(),
-            subject: filter.entity.clone(),
+            subjects: filter.entities.clone(),
             subject_id: filter.subject_id.clone(),
             tenant_id: None,
-            actor_id: filter.actor_id.clone(),
+            actors: filter
+                .actors
+                .iter()
+                .map(|actor| AuditLogActor {
+                    actor_type: actor.actor_type.clone(),
+                    actor_id: actor.actor_id.clone(),
+                })
+                .collect(),
             created_from,
             created_to,
             before_id: before,

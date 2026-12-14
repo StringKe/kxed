@@ -2,8 +2,12 @@
 
 use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
-use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource};
+use kxed_livecell::fly::ops::{
+    audit_entity_candidates, AuditActorMatch, AuditLogFilter, AuditLogPresenter, AuditLogRecord,
+    AuditLogSource,
+};
 use kxed_livecell::fly::{UtcRange, ViewerTimezone};
+use kxed_livecell::{Language, LivecellRuntime};
 use kxed_runtime::procedure::{query, FilterValue, ListInput};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -79,12 +83,17 @@ pub(super) async fn list(
         Some("all") => (None, Vec::new()),
         Some(specific) => (Some(specific.to_owned()), Vec::new()),
     };
+    let presenter = ctx.state::<AuditLogPresenter>();
     let filter = AuditLogFilter {
         kind,
         exclude_kinds,
-        entity: filter_text(&input, "entity"),
+        entities: filter_text(&input, "entity")
+            .map(|text| audit_entity_candidates(&text, presenter.as_deref(), &languages(ctx)))
+            .unwrap_or_default(),
         subject_id: filter_text(&input, "subject_id"),
-        actor_id: filter_text(&input, "actor_id"),
+        actors: filter_text(&input, "actor_id")
+            .map(|text| AuditActorMatch::candidates(&text))
+            .unwrap_or_default(),
         created_from: day_bound(&input, "created_at_from", |range| range.start_iso())?,
         created_to: day_bound(&input, "created_at_to", |range| range.end_iso())?,
     };
@@ -98,7 +107,6 @@ pub(super) async fn list(
         rows.truncate(limit);
         rows.last().map(|row| row.id.to_string())
     });
-    let presenter = ctx.state::<AuditLogPresenter>();
     let (actor_names, subject_names) = tokio::join!(
         resolve_actor_names(ctx, &rows),
         resolve_subject_names(presenter.as_deref(), &rows),
@@ -164,6 +172,19 @@ fn day_bound(
                 .map_err(|_| AppErr::unprocessable("the audit log date filter is not YYYY-MM-DD"))
         })
         .transpose()
+}
+
+/// procedure 不知道 viewer 的语言，所以对象展示名按每种可协商语言都比一次，文案与页面同一份目录。
+fn languages(ctx: &AppCtx) -> Vec<Language> {
+    ctx.state::<LivecellRuntime>()
+        .map(|runtime| {
+            runtime
+                .supported_locales()
+                .into_iter()
+                .map(|locale| runtime.language(locale))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn filter_text(input: &ListInput, key: &str) -> Option<String> {

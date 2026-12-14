@@ -6,7 +6,7 @@ use crate::seaorm::audit::history::{
 use crate::seaorm::audit::{self, now, within_actor, Actor};
 use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbErr};
 use crate::seaorm::sea_orm_migration::{MigratorTrait, SchemaManager};
-use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogSource};
+use kxed_livecell::fly::ops::{AuditActorMatch, AuditLogFilter, AuditLogSource};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
@@ -74,21 +74,22 @@ async fn queries_filters_paginates_and_preserves_redacted_changes_from_kxed_audi
     assert_eq!(page2.len(), 1);
     assert_eq!(page2[0].entity, "kxed_features");
 
-    // 按 kind / entity / actor_id 筛选
-    let filtered = source
-        .entries(
-            &AuditLogFilter {
-                kind: Some("record".to_owned()),
-                entity: Some("users".to_owned()),
-                actor_id: Some("alice".to_owned()),
-                ..AuditLogFilter::default()
-            },
-            None,
-            10,
-        )
-        .await
-        .unwrap();
-    assert_eq!(filtered.len(), 1);
+    // 对象取任一；操作者按「类型:id」同时约束类型与 id，裸 id 只约束 id
+    let count = |entities: &[&str], actor: &str| {
+        let filter = AuditLogFilter {
+            kind: Some("record".to_owned()),
+            entities: entities.iter().map(|entity| (*entity).to_owned()).collect(),
+            actors: AuditActorMatch::candidates(actor),
+            ..AuditLogFilter::default()
+        };
+        let source = &source;
+        async move { source.entries(&filter, None, 10).await.unwrap().len() }
+    };
+    assert_eq!(count(&["users", "orders"], "").await, 2);
+    assert_eq!(count(&["users", "orders"], "web:alice").await, 1);
+    assert_eq!(count(&["users", "orders"], "alice").await, 1);
+    assert_eq!(count(&["users", "orders"], "api:alice").await, 0);
+    assert_eq!(count(&[], "web:bob").await, 1);
 
     // 按 exclude_kinds 排除指定类型（模拟默认隐藏 authz_decision）
     let excluded = source
@@ -106,7 +107,12 @@ async fn queries_filters_paginates_and_preserves_redacted_changes_from_kxed_audi
         excluded.iter().all(|row| row.kind != "record"),
         "exclude_kinds must filter out excluded kinds"
     );
-    let found = source.entry(filtered[0].id).await.unwrap().unwrap();
+    let users = AuditLogFilter {
+        entities: vec!["users".to_owned()],
+        ..AuditLogFilter::default()
+    };
+    let users = source.entries(&users, None, 10).await.unwrap();
+    let found = source.entry(users[0].id).await.unwrap().unwrap();
     let view = crate::livecell::procedures::ops::audit_log::view(&found);
     assert_eq!(
         serde_json::to_value(&view).unwrap()["redacted_summary"],

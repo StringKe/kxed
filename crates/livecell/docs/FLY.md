@@ -584,13 +584,14 @@ panel.register(&runtime)?;
 | 筛选项 | 如何填写 |
 | --- | --- |
 | `kind` | 默认 `operations` 隐藏 `authz_decision`。选 `all` 显示全部，或指定 `entity`、`record`、`auth`、`authz_change`、`authz_decision` |
-| `entity`、`subject_id` | 分别精确匹配表名或业务实体名、记录标识。查单条记录的变更时同时填写两项 |
-| `actor_id` | 精确匹配操作者标识 |
+| `entity` | 填原始对象名或表格上显示的对象名。显示名按内置文案（每种可协商语言，含应用目录的覆盖）和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略首尾空白与大小写；一个显示名可对应多个原始名 |
+| `subject_id` | 精确匹配记录标识。查单条记录的变更时与 `entity` 同时填写 |
+| `actor_id` | 填裸 id，或表格上显示的 `类型:id`（如 `employee:42`）。后者同时约束操作者类型与 id；整串仍按 id 匹配，含 `:` 的 id 不受影响。按解析后的人名搜索不支持 |
 | `created_at` | 按查看者时区选择日期范围，含起止两天。接口参数为 `created_at_from` 和 `created_at_to`，格式 `YYYY-MM-DD` |
 
 详情展示元数据和 `changes` JSON。实体变更包含 `before` 和 `after`，脱敏字段只在 `redacted` 中列出名称。
 
-`ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 后可用 `FlyPanels::audit_log()` 获取数据源。自定义实现从 `AuditLogFilter::created_from`、`created_to` 读取 RFC 3339 UTC 边界，按 `created_from <= created_at < created_to` 查询。上界为结束日期次日零点换算后的 UTC 时间。
+`ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 后可用 `FlyPanels::audit_log()` 获取数据源。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。从 `created_from`、`created_to` 读取 RFC 3339 UTC 边界，按 `created_from <= created_at < created_to` 查询。上界为结束日期次日零点换算后的 UTC 时间。
 
 ## Resource 与页面
 
