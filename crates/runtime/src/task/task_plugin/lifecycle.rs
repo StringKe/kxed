@@ -146,6 +146,13 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .await;
             return match (drain, shutdown) {
                 (Ok(()), Ok(())) => Ok(()),
+                (Err(crate::task::TaskControlError::Timeout), Ok(())) => {
+                    tracing::warn!(
+                        target: "kxed::task",
+                        "task drain window elapsed; remaining in-flight tasks were cancelled and leases released cleanly"
+                    );
+                    Ok(())
+                }
                 (Err(error), Ok(())) => Err(format!("Task drain failed: {error}").into()),
                 (Ok(()), Err(error)) => Err(format!("Task cleanup failed: {error}").into()),
                 (Err(drain), Err(shutdown)) => {

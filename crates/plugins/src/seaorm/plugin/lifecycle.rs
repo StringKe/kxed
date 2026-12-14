@@ -218,15 +218,23 @@ impl Plugin for SeaOrmPlugin {
         let release = ctx.config::<DatabaseConfig>()?.release_ping_timeout();
         let deadline = Instant::now() + close_budget(&ctx, release);
         let left = || deadline.saturating_duration_since(Instant::now());
-        let named = self.named.close(left).await;
-        let probe = match self.probe.take() {
-            Some(probe) => close_connection(&probe, "probe", left()).await,
-            None => Ok(()),
-        };
-        let Some(connection) = self.connection.take() else {
-            return probe.and(named);
-        };
-        let closed = close_connection(&connection, "business", left()).await;
+        let probe = self.probe.take();
+        let connection = self.connection.take();
+        let (named, probe, closed) = tokio::join!(
+            self.named.close(left),
+            async {
+                match probe {
+                    Some(probe) => close_connection(&probe, "probe", left()).await,
+                    None => Ok(()),
+                }
+            },
+            async {
+                match connection {
+                    Some(connection) => close_connection(&connection, "business", left()).await,
+                    None => Ok(()),
+                }
+            },
+        );
         self.keepalive = None;
         closed.and(probe).and(named)
     }

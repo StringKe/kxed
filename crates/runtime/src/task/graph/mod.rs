@@ -102,7 +102,7 @@ impl GraphRoot {
             result_limit,
             shared: Arc::downgrade(shared),
             app: shared.app.clone(),
-            drain_token: shared.drain_token.clone(),
+            drain_token: shared.current_drain_token(),
             actor,
             in_flight: Arc::new(Semaphore::new(shared.settings.map_per_root_in_flight)),
             root_pool: CapacityPool::new(

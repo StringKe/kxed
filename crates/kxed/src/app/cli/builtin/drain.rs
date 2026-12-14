@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 const ADDR: &str = "addr";
 const WAIT: &str = "wait";
 const STATUS: &str = "status";
+const RESUME: &str = "resume";
 const TIMEOUT: &str = "timeout";
 const INTERVAL: &str = "interval";
 
@@ -34,6 +35,10 @@ pub(super) const DRAIN: Builtin = Builtin {
         ),
         flag(WAIT, "Poll GET /drain/tasks until in_flight reaches 0"),
         flag(STATUS, "Query GET /drain/tasks without starting drain"),
+        flag(
+            RESUME,
+            "Resume task claiming via DELETE /drain/tasks after a failed rollout",
+        ),
         optional(
             TIMEOUT,
             ArgKind::Value,
@@ -62,6 +67,12 @@ async fn drain(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
         .map_err(|error| usage_error(error.to_string()))?;
     let wait = args.has_flag(WAIT);
     let status_only = args.has_flag(STATUS);
+    let resume = args.has_flag(RESUME);
+    if resume && (wait || status_only) {
+        return Err(usage_error(
+            "--resume cannot be combined with --wait or --status",
+        ));
+    }
     let timeout = parse_duration_arg(&args, TIMEOUT, DEFAULT_TIMEOUT)?;
     let interval = parse_duration_arg(&args, INTERVAL, DEFAULT_INTERVAL)?;
     if interval.is_zero() {
@@ -78,7 +89,9 @@ async fn drain(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     let addr = local_http::resolve_target(explicit.as_deref(), fallback).await?;
 
     let started = Instant::now();
-    let method = if status_only {
+    let method = if resume {
+        Method::DELETE
+    } else if status_only {
         Method::GET
     } else {
         Method::POST

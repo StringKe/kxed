@@ -79,11 +79,15 @@ async fn management_port_exposes_task_drain_endpoints_and_triggers_drain_token()
     let public_addr = running.http_addr();
     let mgmt_addr = running.management_addr().expect("management addr");
 
-    // 业务端口绝不暴露 /drain/tasks。
+    // 业务端口绝不暴露 /drain/tasks 与 /drain/tasks/resume。
     let (pub_status, _) = http_call(public_addr, "GET", "/drain/tasks").await;
     assert_eq!(pub_status, 404);
     let (pub_post, _) = http_call(public_addr, "POST", "/drain/tasks").await;
     assert_eq!(pub_post, 404);
+    let (pub_delete, _) = http_call(public_addr, "DELETE", "/drain/tasks").await;
+    assert_eq!(pub_delete, 404);
+    let (pub_resume, _) = http_call(public_addr, "POST", "/drain/tasks/resume").await;
+    assert_eq!(pub_resume, 404);
 
     let (status, body) = http_call(mgmt_addr, "GET", "/drain/tasks").await;
     assert_eq!(status, 200);
@@ -124,5 +128,52 @@ async fn management_port_exposes_task_drain_endpoints_and_triggers_drain_token()
     assert!(after.draining);
     assert_eq!(after.in_flight, 0);
 
+    // 解除预排空（DELETE /drain/tasks）后恢复未排空状态，且幂等可重入。
+    let (status, body) = http_call(mgmt_addr, "DELETE", "/drain/tasks").await;
+    assert_eq!(status, 200);
+    let resumed: TaskDrainStatus = serde_json::from_str(&body).unwrap();
+    assert!(!resumed.draining);
+    assert_eq!(resumed.in_flight, 0);
+
+    let (status, body) = http_call(mgmt_addr, "DELETE", "/drain/tasks").await;
+    assert_eq!(status, 200);
+    let idempotent: TaskDrainStatus = serde_json::from_str(&body).unwrap();
+    assert!(!idempotent.draining);
+
+    // 再次进入预排空并通过 POST /drain/tasks/resume 解除，新提交的任务拿到未取消的 drain_token 并正常执行。
+    let (status, _) = http_call(mgmt_addr, "POST", "/drain/tasks").await;
+    assert_eq!(status, 200);
+    let (status, body) = http_call(mgmt_addr, "POST", "/drain/tasks/resume").await;
+    assert_eq!(status, 200);
+    let resumed_via_post: TaskDrainStatus = serde_json::from_str(&body).unwrap();
+    assert!(!resumed_via_post.draining);
+
+    probe.entered.store(false, Ordering::Release);
+    probe.saw_drain.store(false, Ordering::Release);
+    let handle2 = running.app().submit(DrainProbeTask).await.unwrap();
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while !probe.entered.load(Ordering::Acquire) {
+            probe.entered_notify.notified().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        !probe.saw_drain.load(Ordering::Acquire),
+        "new task after resume must not see cancelled drain_token"
+    );
+
+    // 再次触发预排空让第二个任务退出并验证停机后不可恢复。
+    let (status, _) = http_call(mgmt_addr, "POST", "/drain/tasks").await;
+    assert_eq!(status, 200);
+    tokio::time::timeout(EVENT_LIMIT, handle2.output())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(probe.saw_drain.load(Ordering::Acquire));
+
     running.shutdown().await.expect("shutdown");
+    let (resumed_after_shutdown, final_status) = service.resume_task_drain();
+    assert!(!resumed_after_shutdown);
+    assert!(final_status.draining);
 }

@@ -124,7 +124,7 @@ impl TaskService {
         let context = remote_context(
             &request,
             token.clone(),
-            shared.drain_token.clone(),
+            shared.current_drain_token(),
             scoped_app,
             control.clone(),
         );

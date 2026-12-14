@@ -310,7 +310,10 @@ async fn a_stalled_event_handler_is_cut_at_its_drain_slice() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stalled_task_leaves_the_resident_reserve() {
     let message = shutdown_with("task", &[Phase::Task]).await;
-    assert!(message.contains("Task drain failed"), "{message}");
+    assert!(
+        message.is_empty(),
+        "cleanly cancelled task drain should not fail shutdown: {message}"
+    );
 }
 
 /// Mailbox drain 有上界的见证是接收侧按自己的 `dispatch.timeout` 截断那次 ask，见 `expect_cut_at_receiver_limit`。
@@ -332,7 +335,6 @@ async fn every_phase_stalled_at_once_still_fits_the_window() {
     for expected in [
         "HTTP connection drain slice elapsed",
         "UDP handler drain slice elapsed",
-        "Task drain failed",
         "event handler drain slice elapsed",
     ] {
         assert!(message.contains(expected), "{expected}: {message}");

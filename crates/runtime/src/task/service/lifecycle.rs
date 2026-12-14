@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 const SUPERVISOR_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
-/// 任务预排空状态快照，供管理端口 `GET/POST /drain/tasks` 与调用方轮询在途任务归零。
+/// 任务预排空状态快照，供管理端口 `GET/POST/DELETE /drain/tasks` 与 `POST /drain/tasks/resume` 返回。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TaskDrainStatus {
     pub draining: bool,
@@ -126,6 +126,19 @@ impl TaskService {
     pub fn begin_task_drain(&self) -> TaskDrainStatus {
         self.inner.runtime.begin_task_drain();
         self.task_drain_status()
+    }
+
+    /// 解除任务预排空：恢复本实例领取新任务与新 Cron 触发。
+    /// 返回 `(resumed, status)`；若实例已进入不可逆的停机阶段，返回 `(false, status)` 且 `draining` 保持为 `true`。
+    pub fn resume_task_drain(&self) -> (bool, TaskDrainStatus) {
+        let resumed = self.inner.runtime.resume_task_drain();
+        if resumed {
+            if let Some(durable) = self.inner.durable.get() {
+                durable.signals.admitted[0].notify_one();
+                durable.signals.admitted[1].notify_one();
+            }
+        }
+        (resumed, self.task_drain_status())
     }
 
     /// 本实例是否已进入任务预排空或停机排空状态。

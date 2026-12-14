@@ -195,3 +195,42 @@ async fn begin_drain_context_reports_its_own_bounded_budget() {
     assert!(observed[0] <= Duration::from_secs(2), "{observed:?}");
     assert!(observed[1] > Duration::from_secs(2), "{observed:?}");
 }
+
+struct ExhaustedDrainShutdownProbe {
+    remaining: Arc<Mutex<Option<Duration>>>,
+}
+
+impl Plugin for ExhaustedDrainShutdownProbe {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
+        std::future::pending::<()>().await;
+        Ok(())
+    }
+
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
+        *self.remaining.lock().unwrap() = Some(ctx.remaining());
+        tokio::task::yield_now().await;
+        Ok(())
+    }
+}
+
+/// drain 超时耗尽共享 deadline 后，shutdown 阶段仍拿到独立保底清理窗口，不会因为 remaining=0 立即超时。
+#[tokio::test]
+async fn shutdown_nodes_keeps_a_cleanup_floor_after_drain_exhausts_deadline() {
+    let remaining = Arc::new(Mutex::new(None));
+    let mut manager = PluginManager::new();
+    manager.set_shutdown_timeout(Duration::from_millis(200));
+    manager
+        .register(ExhaustedDrainShutdownProbe {
+            remaining: remaining.clone(),
+        })
+        .unwrap();
+    manager.boot().await.unwrap();
+    let error = manager.shutdown().await.unwrap_err().to_string();
+    assert!(error.contains("during drain"), "{error}");
+    assert!(
+        !error.contains("during shutdown"),
+        "shutdown should have a cleanup floor even after drain timed out: {error}"
+    );
+    let left = remaining.lock().unwrap().expect("shutdown must run");
+    assert!(left > Duration::ZERO, "shutdown received zero budget");
+}

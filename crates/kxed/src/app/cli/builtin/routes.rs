@@ -25,9 +25,10 @@ pub(super) const ROUTES: Builtin = Builtin {
     run,
 };
 
-/// `GET /stat` 与 `GET, POST /drain/tasks` 只挂在分离的 management 监听上，不在保留路径表里。
+/// `GET /stat`、`GET, POST, DELETE /drain/tasks` 与 `POST /drain/tasks/resume` 只挂在分离的 management 监听上，不在保留路径表里。
 const STAT_PATH: &str = "/stat";
 const DRAIN_TASKS_PATH: &str = "/drain/tasks";
+const DRAIN_TASKS_RESUME_PATH: &str = "/drain/tasks/resume";
 
 struct Row {
     info: RouteInfo,
@@ -149,7 +150,16 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     if management {
         rows.push(kxed_row(STAT_PATH, "management"));
         rows.push(Row {
-            info: RouteInfo::http([Method::GET, Method::POST], DRAIN_TASKS_PATH),
+            info: RouteInfo::http(
+                [Method::GET, Method::POST, Method::DELETE],
+                DRAIN_TASKS_PATH,
+            ),
+            source: "kxed".to_owned(),
+            listener: "management",
+            host: None,
+        });
+        rows.push(Row {
+            info: RouteInfo::http([Method::POST], DRAIN_TASKS_RESUME_PATH),
             source: "kxed".to_owned(),
             listener: "management",
             host: None,

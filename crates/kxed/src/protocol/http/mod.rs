@@ -46,7 +46,7 @@ pub use trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashS
 
 use axum::extract::State;
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -93,8 +93,11 @@ pub(crate) fn task_drain_router(state: kxed_core::plugin::AppState) -> Router {
     Router::new()
         .route(
             "/drain/tasks",
-            get(task_drain_status).post(begin_task_drain),
+            get(task_drain_status)
+                .post(begin_task_drain)
+                .delete(resume_task_drain),
         )
+        .route("/drain/tasks/resume", post(resume_task_drain))
         .with_state(state)
 }
 
@@ -118,6 +121,24 @@ async fn begin_task_drain(
             service.begin_task_drain()
         });
     axum::Json(status)
+}
+
+async fn resume_task_drain(
+    State(state): State<kxed_core::plugin::AppState>,
+) -> (
+    axum::http::StatusCode,
+    axum::Json<kxed_runtime::task::TaskDrainStatus>,
+) {
+    let (resumed, status) = state.get::<kxed_runtime::task::TaskService>().map_or_else(
+        || (true, kxed_runtime::task::TaskDrainStatus::idle()),
+        |service| service.resume_task_drain(),
+    );
+    let code = if resumed {
+        axum::http::StatusCode::OK
+    } else {
+        axum::http::StatusCode::CONFLICT
+    };
+    (code, axum::Json(status))
 }
 
 pub(crate) async fn bind(addr: SocketAddr) -> std::io::Result<(TcpListener, SocketAddr)> {

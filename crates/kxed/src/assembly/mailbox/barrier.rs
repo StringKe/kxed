@@ -29,6 +29,13 @@ pub(super) async fn run_task_barrier(ctx: &PluginStop) -> PluginResult {
         .await;
     match (drain, shutdown) {
         (Ok(()), Ok(())) => Ok(()),
+        (Err(kxed_runtime::task::TaskControlError::Timeout), Ok(())) => {
+            tracing::warn!(
+                target: "kxed::mailbox",
+                "task drain window elapsed; remaining in-flight tasks were cancelled and leases released cleanly"
+            );
+            Ok(())
+        }
         (Err(error), Ok(())) => Err(format!("Task drain failed: {error}").into()),
         (Ok(()), Err(error)) => Err(format!("Task cleanup failed: {error}").into()),
         (Err(drain), Err(shutdown)) => {

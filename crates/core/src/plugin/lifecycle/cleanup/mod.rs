@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 /// begin_drain 只负责停止接纳，把它限制在总窗口的一小段，剩下的留给真正的收尾。
 const BEGIN_DRAIN_SHARE: f32 = 0.25;
+/// drain 阶段超时耗尽共享 deadline 时，shutdown 阶段（关数据库连接池、释放外部资源等）仍保底这段独立收尾窗口。
+const SHUTDOWN_CLEANUP_FLOOR: Duration = Duration::from_secs(3);
 
 impl PluginManager {
     pub async fn shutdown(&mut self) -> PluginResult {
@@ -102,12 +104,15 @@ impl PluginManager {
     }
 
     async fn shutdown_nodes(&mut self, deadline: Instant) -> Vec<PluginError> {
+        let floor = self.shutdown_timeout.min(SHUTDOWN_CLEANUP_FLOOR);
+        let shutdown_deadline = deadline.max(cleanup_deadline(floor));
         let mut errors = Vec::new();
         for position in self.started.iter().rev().copied() {
             let total = self.shutdown_timeout;
             let state = self.app_state.clone();
             let node = &mut self.nodes[position];
-            let outcome = run_stop_hook(node, state, deadline, total, PluginPhase::Shutdown).await;
+            let outcome =
+                run_stop_hook(node, state, shutdown_deadline, total, PluginPhase::Shutdown).await;
             record(node, PluginPhase::Shutdown, outcome, &mut errors);
         }
         errors

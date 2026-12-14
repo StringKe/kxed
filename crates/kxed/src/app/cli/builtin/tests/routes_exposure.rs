@@ -44,7 +44,11 @@ async fn routes_lists_management_drain_tasks_and_public_routes_when_public_enabl
     let drain = rows_at(&table, "/drain/tasks");
     assert_eq!(drain.len(), 1, "{table}");
     assert_eq!(drain[0]["listener"], "management");
-    assert_eq!(drain[0]["method"], json!(["GET", "POST"]));
+    assert_eq!(drain[0]["method"], json!(["GET", "POST", "DELETE"]));
+    let resume = rows_at(&table, "/drain/tasks/resume");
+    assert_eq!(resume.len(), 1, "{table}");
+    assert_eq!(resume[0]["listener"], "management");
+    assert_eq!(resume[0]["method"], json!(["POST"]));
 }
 
 #[tokio::test]
@@ -69,7 +73,11 @@ async fn routes_hides_business_routes_when_public_connections_are_disabled() {
     let drain = rows_at(&table, "/drain/tasks");
     assert_eq!(drain.len(), 1, "{table}");
     assert_eq!(drain[0]["listener"], "management");
-    assert_eq!(drain[0]["method"], json!(["GET", "POST"]));
+    assert_eq!(drain[0]["method"], json!(["GET", "POST", "DELETE"]));
+    let resume = rows_at(&table, "/drain/tasks/resume");
+    assert_eq!(resume.len(), 1, "{table}");
+    assert_eq!(resume[0]["listener"], "management");
+    assert_eq!(resume[0]["method"], json!(["POST"]));
     assert_eq!(rows_at(&table, "/stat")[0]["listener"], "management");
     let probes = rows_at(&table, "/healthz");
     assert_eq!(probes.len(), 2, "{table}");
