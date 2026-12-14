@@ -30,6 +30,8 @@ pub const EXEMPT: &[&str] = &[
     "Effect",
     "EnvironmentOrigin",
     "ErrorOrigin",
+    "IdAlphabet",
+    "IdFormat",
     "LiveErrorKind",
     "LogFormat",
     "LogRotation",

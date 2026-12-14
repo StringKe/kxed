@@ -3,6 +3,7 @@
 
 pub mod auth;
 pub mod edge;
+pub mod id;
 mod markup;
 pub mod navigation;
 pub mod sdui;
@@ -74,6 +75,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("http_multipart", upload::http_multipart),
     ("http_page_query", text::http_page_query),
     ("i18n_locale", text::i18n_locale),
+    ("id_codec", id::id_codec),
     ("livecell_client_message", wire::livecell_client_message),
     (
         "livecell_forward_wire",
@@ -184,6 +186,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(sdui::seeds());
     seeds.extend(auth::seeds());
     seeds.extend(navigation::seeds());
+    seeds.extend(id::seeds());
     seeds.extend(
         [
             &br#"{"kind":"SendMessage","body":{"at":[1,2.5,null]},"topic":"room.7","ref":"12"}"#[..],

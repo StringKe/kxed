@@ -16,18 +16,18 @@ readme = "README.md"
 default = []
 crypto = [
     "dep:aes-gcm",
-    "dep:getrandom",
     "dep:hkdf",
     "dep:hmac",
     "dep:sha2",
     "dep:subtle",
     "dep:zeroize",
 ]
-draw = ["dep:blake3", "dep:getrandom"]
+draw = ["dep:blake3"]
 
 [dependencies]
 base64 = { workspace = true, default-features = true }
 const-hex = { workspace = true, default-features = true }
+getrandom = "0.4.3"
 ipnet = { workspace = true, default-features = true }
 jiff = { workspace = true, default-features = true }
 kxed-duration = { workspace = true, default-features = true }
@@ -35,11 +35,11 @@ kxed-view-core = { workspace = true }
 percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
+sqids = { workspace = true }
 unicode-normalization = "0.1"
 
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"], optional = true }
 blake3 = { workspace = true, optional = true }
-getrandom = { version = "0.4.3", optional = true }
 hkdf = { version = "0.13.0", optional = true }
 hmac = { version = "0.13.0", optional = true }
 sha2 = { version = "0.11.1", optional = true }

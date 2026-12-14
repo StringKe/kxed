@@ -3,18 +3,39 @@
 
 mod generator;
 mod global;
+mod obfuscate;
+mod prefixed;
+mod radix;
+mod serde_codec;
 mod serde_fmt;
+mod short_code;
 mod snowflake;
+mod sqid;
 
 use std::fmt;
 
 pub use generator::{SnowflakeConfig, SnowflakeGenerator, DEFAULT_MAX_BACKWARD_DRIFT_MS};
 pub use global::{global_generator, init_node_id, next_id, next_id_i64};
+pub use obfuscate::{
+    IdObfuscator, DEFAULT_OBFUSCATOR_BITS, MAX_OBFUSCATOR_BITS, MIN_OBFUSCATOR_BITS,
+};
+pub use prefixed::{IdFormat, PrefixedId, PrefixedIdCodec};
+pub use radix::{IdAlphabet, RadixCodec};
+pub use serde_codec::{
+    serde_base36, serde_base62, serde_crockford32, serde_obfuscated_base36,
+    serde_obfuscated_base62, serde_opt_base36, serde_opt_base62, serde_opt_crockford32,
+    serde_opt_obfuscated_base36, serde_opt_obfuscated_base62, serde_opt_sqid, serde_sqid,
+};
 pub use serde_fmt::{serde_opt_string, serde_string, SnowflakeSerdeTarget};
+pub use short_code::{
+    random_short_code, random_short_code_with, ShortCodeGenerator, ShortCodeOptions,
+    DEFAULT_SHORT_CODE_LEN, MAX_SHORT_CODE_LEN, MIN_SHORT_CODE_LEN,
+};
 pub use snowflake::{
     SnowflakeId, DEFAULT_EPOCH_MS, MAX_NODE_ID, MAX_SEQUENCE, MAX_TIMESTAMP_OFFSET_MS,
     NODE_ID_BITS, SEQUENCE_BITS, TIMESTAMP_BITS,
 };
+pub use sqid::{SqidCodec, SqidOptions};
 
 /// 标识生成、解析或规范化失败错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +75,48 @@ pub enum IdError {
         /// 本次尝试设置的节点编号。
         requested: u16,
     },
+    /// 字符表不符合最小长度、单字节 ASCII 或无重复约束。
+    InvalidAlphabet(String),
+    /// 编码文本为空、超长、含非法字符或未通过规范化校验。
+    InvalidEncoding(String),
+    /// 混淆器位宽超出允许范围。
+    InvalidBitWidth {
+        /// 传入的位宽。
+        bits: u8,
+        /// 允许的最小位宽。
+        min: u8,
+        /// 允许的最大位宽。
+        max: u8,
+    },
+    /// 数值超出当前位宽可表达上限。
+    ValueOutOfRange {
+        /// 传入的数值。
+        value: u64,
+        /// 当前配置允许的最大值。
+        max: u64,
+    },
+    /// 短码或编码结果长度超出允许范围。
+    InvalidLength {
+        /// 实际或请求的长度。
+        length: usize,
+        /// 允许的最小长度。
+        min: usize,
+        /// 允许的最大长度。
+        max: usize,
+    },
+    /// ID 前缀不符合 `1..=32` 字节 `[a-z][a-z0-9]*` 约定。
+    InvalidPrefix(String),
+    /// 带前缀 ID 的实际前缀与预期不符。
+    PrefixMismatch {
+        /// 调用方预期的前缀。
+        expected: String,
+        /// 输入文本中解析出的实际前缀。
+        actual: String,
+    },
+    /// Sqids 编码或解码操作失败。
+    SqidFailed(String),
+    /// 系统密码学随机数源不可用。
+    RandomUnavailable(String),
 }
 
 impl fmt::Display for IdError {
@@ -88,8 +151,50 @@ impl fmt::Display for IdError {
                 formatter,
                 "global snowflake node_id already initialized to {existing}, cannot re-initialize to {requested}"
             ),
+            Self::InvalidAlphabet(reason) => write!(formatter, "invalid id alphabet: {reason}"),
+            Self::InvalidEncoding(reason) => write!(formatter, "invalid encoded id: {reason}"),
+            Self::InvalidBitWidth { bits, min, max } => write!(
+                formatter,
+                "obfuscator bit width {bits} is out of range ({min}..={max})"
+            ),
+            Self::ValueOutOfRange { value, max } => {
+                write!(formatter, "id value {value} exceeds max {max}")
+            }
+            Self::InvalidLength { length, min, max } => {
+                write!(formatter, "id length {length} is out of range ({min}..={max})")
+            }
+            Self::InvalidPrefix(reason) => write!(formatter, "invalid id prefix: {reason}"),
+            Self::PrefixMismatch { expected, actual } => write!(
+                formatter,
+                "id prefix mismatch: expected {expected:?}, got {actual:?}"
+            ),
+            Self::SqidFailed(reason) => write!(formatter, "sqid operation failed: {reason}"),
+            Self::RandomUnavailable(reason) => {
+                write!(formatter, "cryptographic randomness unavailable: {reason}")
+            }
         }
     }
 }
 
 impl std::error::Error for IdError {}
+
+/// 统一前缀格式约束，避免调用方拼接出含分隔符或大小写混杂的歧义 ID。
+pub(crate) fn validate_prefix(prefix: &str) -> Result<(), IdError> {
+    let bytes = prefix.as_bytes();
+    if bytes.is_empty() || bytes.len() > 32 {
+        return Err(IdError::InvalidPrefix(format!(
+            "prefix length must be 1..=32, got {}",
+            bytes.len()
+        )));
+    }
+    if !bytes[0].is_ascii_lowercase()
+        || !bytes[1..]
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+    {
+        return Err(IdError::InvalidPrefix(format!(
+            "prefix must start with lowercase ASCII letter and contain only a-z0-9, got {prefix:?}"
+        )));
+    }
+    Ok(())
+}

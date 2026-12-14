@@ -1,3 +1,4 @@
+use super::prefixed::{IdFormat, PrefixedId};
 use super::IdError;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -145,6 +146,59 @@ impl SnowflakeId {
     pub fn to_sortable_string(self) -> String {
         format!("{:019}", self.0)
     }
+
+    /// 编码为紧凑 `Sqid` 字符串（默认带 63 位混淆，隐藏时序递增特征）。
+    pub fn to_sqid(self) -> Result<String, IdError> {
+        super::sqid::default_sqid_codec().encode_snowflake(self)
+    }
+
+    /// 从 `Sqid` 字符串解码还原 [`SnowflakeId`]。
+    pub fn from_sqid(input: &str) -> Result<Self, IdError> {
+        super::sqid::default_sqid_codec().decode_snowflake(input)
+    }
+
+    /// 编码为 `<prefix>_<obfuscated_base36>` 业务前缀标识。
+    pub fn to_prefixed(self, prefix: &str) -> Result<String, IdError> {
+        let prefixed = PrefixedId::with_format(prefix, self, IdFormat::ObfuscatedBase36)?;
+        Ok(prefixed.as_str().to_owned())
+    }
+
+    /// 解析带预期前缀的业务标识并校验前缀匹配。
+    pub fn from_prefixed(input: &str, expected_prefix: &str) -> Result<Self, IdError> {
+        PrefixedId::parse(input, expected_prefix, IdFormat::ObfuscatedBase36)
+            .map(|prefixed| prefixed.id())
+    }
+}
+
+macro_rules! impl_snowflake_radix_methods {
+    ($(($enc:ident, $dec:ident, $codec:ident, $enc_doc:literal, $dec_doc:literal);)+) => {
+        impl SnowflakeId {
+            $(
+                #[doc = $enc_doc]
+                pub fn $enc(self) -> String {
+                    super::radix::$codec()
+                        .encode_snowflake(self)
+                        .expect("builtin snowflake radix encoding is infallible")
+                }
+
+                #[doc = $dec_doc]
+                pub fn $dec(input: &str) -> Result<Self, IdError> {
+                    super::radix::$codec().decode_snowflake(input)
+                }
+            )+
+        }
+    };
+}
+
+impl_snowflake_radix_methods! {
+    (to_base36, from_base36, plain_base36_codec, "编码为明文 `Base36` 字符串。", "从明文 `Base36` 字符串解码。");
+    (to_base62, from_base62, plain_base62_codec, "编码为明文 `Base62` 字符串。", "从明文 `Base62` 字符串解码。");
+    (to_crockford32, from_crockford32, plain_crockford32_codec, "编码为明文 `Crockford Base32` 字符串。", "从明文 `Crockford Base32` 字符串解码（容忍大小写与 `I/L/O/-`）。");
+    (to_base58, from_base58, plain_base58_codec, "编码为明文 `Base58` 字符串。", "从明文 `Base58` 字符串解码。");
+    (to_obfuscated_base36, from_obfuscated_base36, obfuscated_base36_codec, "编码为混淆 `Base36` 字符串，消除连续 ID 的公共前缀。", "从混淆 `Base36` 字符串解码。");
+    (to_obfuscated_base62, from_obfuscated_base62, obfuscated_base62_codec, "编码为混淆 `Base62` 字符串，消除连续 ID 的公共前缀。", "从混淆 `Base62` 字符串解码。");
+    (to_obfuscated_crockford32, from_obfuscated_crockford32, obfuscated_crockford32_codec, "编码为混淆 `Crockford Base32` 字符串。", "从混淆 `Crockford Base32` 字符串解码。");
+    (to_obfuscated_base58, from_obfuscated_base58, obfuscated_base58_codec, "编码为混淆 `Base58` 字符串。", "从混淆 `Base58` 字符串解码。");
 }
 
 fn offset_for_unix_ms(unix_ms: u64, epoch_ms: u64) -> Result<u64, IdError> {

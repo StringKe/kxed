@@ -30,6 +30,7 @@ bin = [
     { name = "http_multipart", path = "fuzz_targets/http_multipart.rs", test = false, doc = false, bench = false },
     { name = "http_page_query", path = "fuzz_targets/http_page_query.rs", test = false, doc = false, bench = false },
     { name = "i18n_locale", path = "fuzz_targets/i18n_locale.rs", test = false, doc = false, bench = false },
+    { name = "id_codec", path = "fuzz_targets/id_codec.rs", test = false, doc = false, bench = false },
     { name = "livecell_client_message", path = "fuzz_targets/livecell_client_message.rs", test = false, doc = false, bench = false },
     { name = "livecell_forward_wire", path = "fuzz_targets/livecell_forward_wire.rs", test = false, doc = false, bench = false },
     { name = "livecell_relay_markup", path = "fuzz_targets/livecell_relay_markup.rs", test = false, doc = false, bench = false },

@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **URL 友好 ID 编解码、反枚举混淆与规则短码（`kxed-utils`：`id`）**。在 `kxed::id` / `kxed_utils::id` 中新增对外短 ID 与混淆能力，替代暴露递增主键或原始长整数：
+  - `SnowflakeId` 新增 `to_base36`/`to_base62`/`to_crockford32`/`to_base58`、`to_obfuscated_*`、`to_sqid` 与 `to_prefixed` 及对应解析方法。
+  - 新增 `IdObfuscator`（2–64 位可配置 6 轮 Feistel 置换，按 key 与 namespace 隔离，消除同毫秒前导公共前缀并防顺序枚举）、`RadixCodec`（配合 `IdAlphabet` 支持 Base36、Base62、Crockford Base32 `I/L/O/-` 规范化、Base58、无易混淆字符集及定长短链码）与 `SqidCodec`/`SqidOptions`（多整数编码、keyed alphabet、最小长度、blocklist 与规范重编码校验）。
+  - 新增 `PrefixedId` / `PrefixedIdCodec` / `IdFormat`（`<prefix>_<encoded>` 类型前缀标识，支持 `Display`/`FromStr`/`Serialize`/`Deserialize`）、`ShortCodeGenerator`/`ShortCodeOptions`/`random_short_code`（CSPRNG 拒绝采样生成 6–32 位无易混淆字符短码），以及 `serde_{base36,base62,crockford32,obfuscated_base36,obfuscated_base62,sqid}` 与 `serde_opt_*` 模块。
+
 - **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。加载器返回的 `NshPage` 可用 `.status()` 以 404 或 410 渲染页面；请求先占渲染名额再运行加载器，`with_limits` 的预算覆盖加载器和渲染。
 
 - **NSH 按路由跳过服务端渲染（`kxed`：`nsh-ssr`）**。`NshSsr::with_unrendered_routes(routes)` 列出的路由按路径段匹配，命中时直接返回未渲染的 `index.html`，不占渲染名额也不运行加载器，适合个人页和登录页。根路径 `/` 会命中全部页面，传入时返回错误。不调用时所有页面照旧渲染。

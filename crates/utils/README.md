@@ -32,7 +32,7 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 | `draw` | （`draw` / `utils-draw` feature）拒绝采样无偏随机、Fisher-Yates 洗牌、不放回抽取与 blake3 commit-reveal 公开验证见证 |
 | `fs` | 原子文件写入（`atomic_write`）：同目录唯一临时文件、`sync_all`、Unix 可选权限（如 `0o600`/`0o644`/`0o755`）、原子 `rename` 与失败自动清理 |
 | `time` | 复用 `kxed-duration` 的时长编解码、UTC 日边界、秒级时间分桶对齐与宽松时间解析 |
-| `id` | 无锁 64 位时间有序数字 ID（`SnowflakeId`、`SnowflakeGenerator`、`SnowflakeConfig`、`next_id`/`next_id_i64`/`init_node_id`、按毫秒区间直查主键 `min_for_timestamp_ms`/`max_for_timestamp_ms`、防 JS 53 位精度丢失 `serde_string`/`serde_opt_string`） |
+| `id` | 无锁 64 位时间有序数字 ID（`SnowflakeId`、`SnowflakeGenerator`、`SnowflakeConfig`、`next_id`/`next_id_i64`/`init_node_id`、按毫秒区间直查主键 `min_for_timestamp_ms`/`max_for_timestamp_ms`）、URL 友好编码与反枚举混淆（`IdObfuscator`、`RadixCodec`、`SqidCodec`、`PrefixedId`、`IdFormat`，支持 Base36/Base62/Crockford Base32/Base58/Sqids）、规则短码生成器（`ShortCodeGenerator`、`ShortCodeOptions`、`random_short_code`）与防 JS 精度丢失及短码序列化模块（`serde_string`、`serde_obfuscated_base36`、`serde_sqid` 等） |
 | `money` | 零 `f64` 多币种整数金额体系（`Money`、`Currency`、`MoneyError`，另经 `kxed::money::*` 顶层导出）：完整内置活跃 ISO 4217 标准币种（0/2/3 位小数）与常见稳定币（`USDT`/`USDC`），并支持合法自定义币种码（`Currency::custom`，`[A-Z0-9]{2,8}`，无专属符号保留 `<code> <amount>` 前缀），提供纯按位十进制解析、千分位格式化、同币种 checked 算术与 `i128` 安全汇总 |
 | `text` | NFKC 规范化、Slug、零分配 HTML/XML 转义（`escape_html`/`escape_html_text`/`escape_html_attr`/`escape_xml`）、文件名清洗（`sanitize_filename`/`sanitize_filename_ascii`）、UTF-8 字符/字节边界截断、电子表格公式防注入、敏感字段脱敏与 URL / Host 规范化 |
 | `algo` | 数量与字节分批、键值映射确定性 Diff、HRW 一致性哈希、稳定分桶与有界 LRU 微缓存 |
@@ -45,7 +45,8 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 
 - **kxed 统一主键与业务 ID 方案**：新建数据库主键、业务单号、站内信、上传对象 key、节点/实例标识统一推荐使用 63 位非负时间有序数字 ID `SnowflakeId(i64)`（直接经 `kxed::id::*` 或 `kxed::utils::id::*` 使用，零额外依赖、默认可用），不再推荐新建业务使用 UUID（UUIDv4 随机写导致 B-Tree 页分裂、排序与时间范围扫描差）。
 - **位布局与性能**：`1 bit 符号位(0) | 41 bits 毫秒时间戳偏移（自 2025-01-01T00:00:00Z，可用 69.7 年）| 10 bits 节点 ID(0..=1023) | 12 bits 毫秒内序列号(0..=4095)`；单 `AtomicU64` 无锁 CAS 零 `Mutex` 争用，支持小幅时钟回拨（默认 <= 5ms）平滑推进逻辑时钟与大幅回拨安全兜底。
-- **时间范围直查与防 JS 精度丢失**：`SnowflakeId::min_for_timestamp_ms` / `max_for_timestamp_ms` 可直接构造 `WHERE id BETWEEN min AND max` 聚簇主键时间范围查询；对外 JSON 响应配合 `#[serde(with = "kxed::id::serde_string")]`（或 `serde_opt_string`）输出十进制字符串且反序列化同时兼容字符串与数字，彻底避免 JavaScript `Number` 53 位精度丢失。
+- **时间范围直查与防 JS 精度丢失**：`SnowflakeId::min_for_timestamp_ms` / `max_for_timestamp_ms` 可直接构造 `WHERE id BETWEEN min AND max` 聚簇主键时间范围查询；对外 JSON 响应配合 `#[serde(with = "kxed::id::serde_string")]`（或 `serde_opt_string`、`serde_obfuscated_base36`、`serde_sqid` 等 `serde_*` / `serde_opt_*` 模块）输出字符串并避免 JavaScript `Number` 53 位精度丢失。
+- **URL 友好短 ID、反枚举混淆与规则短码**：`SnowflakeId` 内置 `to_base36`/`to_base62`/`to_crockford32`/`to_base58` 与 `to_obfuscated_*`、`to_sqid`、`to_prefixed`；`IdObfuscator` 以 6 轮 Feistel（支持 2–64 位，如 36 位 7 字符 Base36 短链码）消除同毫秒生成 ID 的公共前缀并防止相邻枚举；`RadixCodec`、`SqidCodec`（支持多整数编码、keyed alphabet 与 blocklist）及 `PrefixedId` / `PrefixedIdCodec`（如 `usr_<id>`）统一对外标识格式；`ShortCodeGenerator` / `random_short_code` 基于 CSPRNG 拒绝采样生成默认 6–32 位无易混淆字符（`NoLookalike`）规则短码。
 - **极少数底层协议边界**：仅底层强绑定 16 字节二进制线格式或加密随机性的内部句柄（如 `TaskId`、Mesh 握手加密 `nonce`、外部系统既有 UUID 审计列互操作）保留原格式。
 
 [源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)
