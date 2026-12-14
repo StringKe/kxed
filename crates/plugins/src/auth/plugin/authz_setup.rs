@@ -7,6 +7,7 @@ use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use std::sync::Arc;
 
 /// 周期对账连续失败到这个次数时升级为 warn，恢复时再记一条 info。
+#[cfg(feature = "mesh")]
 const RECONCILE_WARN_AFTER: u32 = 2;
 
 impl AuthPlugin {
