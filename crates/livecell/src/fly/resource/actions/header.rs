@@ -7,6 +7,7 @@ use crate::sdui::{
     ResourcePage, Variant,
 };
 use serde_json::Value;
+use std::sync::Arc;
 
 /// 页头最多平铺的操作控件数，溢出时「More」触发按钮占其中一个，与行操作上限一致。
 pub(crate) const HEADER_ACTION_LIMIT: usize = 3;
@@ -22,10 +23,11 @@ pub(crate) struct PageHeader {
 }
 
 impl ActionState {
+    /// `record` 是详情或编辑页的记录标识与投影，Record 动作带上投影，弹窗字段经 `ClosureCtx::record` 读取。
     pub fn page(
         &self,
         mut page: ResourcePage,
-        record: Option<&str>,
+        record: Option<(&str, &Value)>,
         header: PageHeader,
     ) -> ResourcePage {
         let actions = normalize_header_actions(
@@ -89,12 +91,13 @@ impl ActionState {
         page.action(menu)
     }
 
-    fn page_actions(&self, record: Option<&str>) -> Vec<Action> {
+    fn page_actions(&self, record: Option<(&str, &Value)>) -> Vec<Action> {
+        let projection = record.map(|(_, value)| Arc::new(value.clone()));
         let mut bound = Vec::new();
         for action in &self.actions {
             let id = match action.scope {
                 ActionScope::Page => None,
-                ActionScope::Record if record.is_some() => record.map(str::to_string),
+                ActionScope::Record if record.is_some() => record.map(|(id, _)| id.to_string()),
                 _ => continue,
             };
             if !self
@@ -105,7 +108,11 @@ impl ActionState {
                 continue;
             }
             let arguments = id.clone().map(Value::String).into_iter().collect();
-            bound.push(action.bound(id.as_deref(), arguments));
+            let mut control = action.bound(id.as_deref(), arguments);
+            if let (ActionScope::Record, Some(projection)) = (action.scope, &projection) {
+                control = control.with_record(projection.clone());
+            }
+            bound.push(control);
         }
         bound
     }
@@ -245,7 +252,12 @@ mod tests {
                 .or_default()
                 .insert(Some("1".to_owned()));
         }
-        let page = state.page(ResourcePage::make("User"), Some("1"), PageHeader::default());
+        let record = Value::Null;
+        let page = state.page(
+            ResourcePage::make("User"),
+            Some(("1", &record)),
+            PageHeader::default(),
+        );
         use kxed_view::RenderSsrExt;
         let html = page
             .render(crate::sdui::RenderCtx::new("test", 0), "")

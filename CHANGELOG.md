@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **Record 动作弹窗读取所属记录（`kxed-livecell`：`fly`）**。新增 `ClosureCtx::record()`。列表行、详情页和编辑页页头的 `Record` 动作及其弹窗字段可以读到这条记录的投影，用来按记录算下拉选项或文案。以前弹窗字段只能读弹窗自己的输入，按记录算的下拉在详情页上是空的。弹窗字段的 `ctx.get` 行为不变。详见 [弹窗读取所属记录](crates/livecell/docs/FLY.md#弹窗读取所属记录)。
+
 - **Fly 越权提交写入操作日志（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly-seaorm`）**。资源的删除、保存、新建、行内编辑、恢复、转移和自定义动作在提交时被授权拒绝，或直接打开无权查看的记录页时，写一行 `kind = denied`，记下资源、操作、记录标识、租户和真实操作者。渲染时的权限探测、表单校验失败和版本冲突不记。同一操作者对同一资源同一操作 60 秒内只写一行，其余次数记在下一行的 `suppressed`。操作审计日志页新增该类型。详见 [越权提交留痕](crates/livecell/docs/FLY.md#越权提交留痕)。
 
 - **URL 友好 ID 编解码、反枚举混淆与规则短码（`kxed-utils`：`id`）**。在 `kxed::id` / `kxed_utils::id` 中新增对外短 ID 与混淆能力，替代暴露递增主键或原始长整数：

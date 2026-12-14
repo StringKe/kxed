@@ -1,6 +1,6 @@
 use super::{title_field, Notes};
 use crate::fly::{ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError};
-use crate::sdui::{cell_text, ClosureCtx, Link, Modal, Viewer};
+use crate::sdui::{cell_text, ClosureCtx, Link, Modal, Select, SelectOption, Viewer};
 use serde_json::{json, Value};
 
 pub(super) fn definitions() -> Vec<ResourceAction> {
@@ -14,12 +14,26 @@ pub(super) fn definitions() -> Vec<ResourceAction> {
     .into_iter()
     .map(|(name, scope)| {
         ResourceAction::new(name, scope).configure(|action| {
-            action
-                .label(name)
-                .modal(Modal::make(name).schema([title_field()]))
+            let modal = Modal::make(name);
+            let modal = match name {
+                "duplicate" => modal.schema((title_field(), source_field())),
+                _ => modal.schema([title_field()]),
+            };
+            action.label(name).modal(modal)
         })
     })
     .collect()
+}
+
+/// 选项按动作所属的记录算出，验证弹窗能读到这条记录。
+fn source_field() -> Select {
+    Select::make("source").options_with(|ctx: &ClosureCtx<'_>| {
+        let title = ctx.record().map(|record| cell_text(record.get("title")));
+        title
+            .map(|title| SelectOption::new(title.clone(), format!("copy of {title}")))
+            .into_iter()
+            .collect()
+    })
 }
 
 impl super::NotesData {

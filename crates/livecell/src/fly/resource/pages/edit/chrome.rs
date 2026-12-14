@@ -42,10 +42,8 @@ impl<R: ResourceContract> EditPage<R> {
             let recoverable = self.access.allows(ResourceOperation::Restore);
             header.delete = Some(header_delete(R::localized_label(language), recoverable));
         }
-        self.actions.page(
-            page,
-            self.id.as_ref().map(ToString::to_string).as_deref(),
-            header,
-        )
+        let id = self.id.as_ref().map(ToString::to_string);
+        self.actions
+            .page(page, id.as_deref().map(|id| (id, &self.record)), header)
     }
 }

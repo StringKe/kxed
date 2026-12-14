@@ -32,6 +32,7 @@ pub struct ClosureCtx<'a> {
     locked: bool,
     item_paths: Option<&'a ItemPaths<'a>>,
     render_ctx: Option<&'a RenderCtx<'a>>,
+    record: Option<&'a Value>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -53,6 +54,7 @@ impl<'a> ClosureCtx<'a> {
             locked: false,
             item_paths: None,
             render_ctx: None,
+            record: None,
         }
     }
 
@@ -136,6 +138,17 @@ impl<'a> ClosureCtx<'a> {
 
     pub const fn render_ctx(&self) -> Option<&'a RenderCtx<'a>> {
         self.render_ctx
+    }
+
+    /// 动作所属那条记录的投影，只读：Fly 列表行、详情页与编辑页页头的 Record 动作（含弹窗里的字段）可读，其余为 `None`。
+    /// 弹窗字段值仍从 `get` 读自己的作用域，记录只走这里，同名字段不会被记录值顶替。
+    pub const fn record(&self) -> Option<&'a Value> {
+        self.record
+    }
+
+    pub(crate) const fn with_record(mut self, record: &'a Value) -> Self {
+        self.record = Some(record);
+        self
     }
 
     pub(crate) const fn with_language(

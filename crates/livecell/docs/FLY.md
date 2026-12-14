@@ -733,6 +733,25 @@ fn actions() -> Vec<ResourceAction> {
 }
 ```
 
+### 弹窗读取所属记录
+
+弹窗字段的 `ctx.get` 只读弹窗自己的输入，读不到记录。`Record` 动作的弹窗要按当前记录算选项或文案时，用 `ctx.record()` 读这条记录的投影。列表行读该行的列表投影，详情页读 `view_record_value` 的结果，编辑页读表单填充值。`Page` 和 `Bulk` 动作里为 `None`。
+
+<!-- 不编译：弹窗里的一个字段 -->
+```rust,ignore
+Select::make("role").options_with(|ctx| {
+    ctx.record()
+        .and_then(|record| record.get("bindable_roles"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|role| Some(SelectOption::new(role["id"].as_str()?, role["name"].as_str()?)))
+        .collect()
+})
+```
+
+选项只决定弹窗里显示什么。提交的值仍要在 `run_action` 或 procedure 里按记录重新校验。
+
 ### 行内与页头折叠布局
 
 行操作和页头操作各最多平铺三个控件。

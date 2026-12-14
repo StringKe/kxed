@@ -173,3 +173,19 @@ async fn page_actions_run_with_trusted_viewer_and_same_event_replay_does_not_rep
         assert_eq!(notes.titles().len(), 3);
     }
 }
+
+#[tokio::test]
+async fn record_action_modals_compute_options_from_their_own_record() {
+    let notes = Notes::seed();
+    notes.allow_action("duplicate", Some(1), true);
+    notes.allow_action("duplicate", Some(2), true);
+    let runtime = runtime_for(&notes);
+    let list = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    list.assert_see("copy of First note")
+        .assert_see("copy of Second note");
+    for path in ["/notes/2", "/notes/2/edit"] {
+        let page = runtime.test(path, Viewer::anonymous()).await.unwrap();
+        page.assert_see("copy of Second note")
+            .assert_dont_see("copy of First note");
+    }
+}

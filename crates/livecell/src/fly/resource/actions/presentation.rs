@@ -165,6 +165,15 @@ impl SchemaComponent for RowActions {
             }
             return;
         }
+        // 行上下文的求值根就是这行记录投影，交给行内 Record 动作的弹窗经 `ClosureCtx::record` 读取。
+        let row;
+        let ctx = match ctx.get("") {
+            Some(record) => {
+                row = ctx.with_record(record);
+                &row
+            }
+            None => ctx,
+        };
         // 先按 `is_rendered` 过滤再计数：不提前整树渲染弹窗，避免被收进「更多」的动作重复渲染两遍。
         let record_links = self
             .record_links

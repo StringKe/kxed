@@ -8,6 +8,7 @@ use super::scope::Scope;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaSource};
 use crate::sdui::{Button, Lazy, RenderSink};
 use serde_json::Value;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct Action {
@@ -22,6 +23,8 @@ pub struct Action {
     pending_success: Option<Closure<String>>,
     /// 写过 `.arguments` 或 `.metadata`：与 `.run` 互斥，`ActionSet` 收入时拒绝。
     pub(super) wired: bool,
+    /// 动作所属的记录投影，渲染时经 `ClosureCtx::record` 交给按钮与弹窗。
+    record: Option<Arc<Value>>,
 }
 
 /// `.run` 绑定的 procedure 与页面动作的 input、成功文案。
@@ -45,6 +48,7 @@ impl Action {
             pending_input: None,
             pending_success: None,
             wired: false,
+            record: None,
         }
     }
 
@@ -171,7 +175,21 @@ impl Action {
         self.chrome.is_rendered(ctx)
     }
 
+    #[cfg(feature = "fly")]
+    pub(crate) fn with_record(mut self, record: Arc<Value>) -> Self {
+        self.record = Some(record);
+        self
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let bound;
+        let ctx = match &self.record {
+            Some(record) => {
+                bound = ctx.with_record(record);
+                &bound
+            }
+            None => ctx,
+        };
         if !self.chrome.is_rendered(ctx) {
             return;
         }
