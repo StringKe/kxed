@@ -28,7 +28,7 @@ pub struct Viewer {
     auth_context: Option<Arc<AuthContext>>,
     /// 进程内唯一 `Authorizer` 句柄（不参与页面身份比对）。
     authorizer: Option<Arc<dyn Authorizer>>,
-    /// 会话自带的当前租户岗位（不参与页面身份比对）。
+    /// 会话自带的当前租户成员角色（不参与页面身份比对）。
     roles: Option<Arc<[String]>>,
 }
 
@@ -277,8 +277,8 @@ impl Viewer {
         self
     }
 
-    /// 会话凭据自带的当前租户岗位：Fly 无状态 SSO 子站给出 Cookie 里的岗位（可能为空列表）。
-    /// `None` 表示会话不携带岗位（如有状态会话），应用要按 `subject` 与 `tenant` 自行查询，不能当作没有岗位。
+    /// 会话凭据自带的当前租户成员角色：Fly 无状态 SSO 子站给出 Cookie 里总台签发的角色（可能为空列表），不含授权同步下发的应用岗位。
+    /// `None` 表示会话不携带角色（如有状态会话），应用要按 `subject` 与 `tenant` 自行查询，不能当作没有角色。
     pub fn roles(&self) -> Option<&[String]> {
         self.roles.as_deref()
     }

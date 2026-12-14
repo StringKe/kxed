@@ -124,7 +124,7 @@ pub(crate) fn enrich_viewer_sync(
     enrich_viewer_with(viewer, identity, fallback, principal_type.as_deref())
 }
 
-/// 无状态 SSO 访客的岗位只在验签后的 claims 缓存里；缓存未命中的访客在 procedure 入口同样按未验证拒绝，不会带着 `None` 进写方法。
+/// 无状态 SSO 访客的成员角色只在验签后的 claims 缓存里；缓存未命中的访客在 procedure 入口同样按未验证拒绝，不会带着 `None` 进写方法。
 #[cfg(feature = "livecell-fly")]
 fn with_stateless_sso_roles(state: &AppState, viewer: Viewer) -> Viewer {
     if viewer.roles().is_some() || viewer.auth_session().is_some() {
