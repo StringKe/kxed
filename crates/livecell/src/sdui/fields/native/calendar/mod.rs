@@ -38,6 +38,7 @@ struct Calendar {
     weekdays: Vec<String>,
     time: Option<String>,
     close_on_select: bool,
+    live: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -165,6 +166,7 @@ impl Calendar {
             weekdays: labels(options.weekday_labels.get(ctx), &WEEKDAYS, ctx),
             time: (kind == TemporalKind::DateTime).then(|| clock(display)),
             close_on_select: options.close_on_date_selection.get(ctx),
+            live: prepared.field().live.is_some(),
         }
     }
 

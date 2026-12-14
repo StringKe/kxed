@@ -30,6 +30,7 @@ impl CustomFilter {
     }
 
     /// 每次渲染用当前排布的 `PreparedFilter` 构造字段：字段名取 `PreparedFilter::field_name`，面板里直接写筛选，`QueryFilter` 与 `LightFilter` 里写草稿，提交才进查询，重置一并清掉。
+    /// 面板没有提交按钮，`is_drafting()` 为假时字段须自己回传（如 `live_with(LiveBinding::new().on_change())`），否则改动进不了查询。
     pub fn bound(
         label: impl IntoClosure<String>,
         keys: impl IntoIterator<Item = impl Into<String>>,

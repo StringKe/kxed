@@ -2,10 +2,26 @@ use super::labels::{kind_label_key, localized_action, localized_entity};
 use crate::fly::i18n::{builtin, msg};
 use crate::sdui::{
     cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, CustomFilter, DateColumn,
-    DateRangeFilter, FilterOption, Infolist, Schema, SelectFilter, Table, TableState, TextColumn,
-    TextEntry, TextInput,
+    DateRangeFilter, FilterOption, Infolist, LiveBinding, Schema, SelectFilter, Table, TableState,
+    TextColumn, TextEntry, TextInput,
 };
 use serde_json::Value;
+
+/// 面板排布没有提交按钮，控件不回传就永远进不了查询，所以非草稿时按 change（回车或失焦）回传。
+fn text_filter(key: &'static str, label: &'static str, placeholder: &'static str) -> CustomFilter {
+    CustomFilter::bound(msg(label), [key], move |filter| {
+        let input = TextInput::make(filter.field_name(key))
+            .label(msg(label))
+            .hidden_label()
+            .placeholder(msg(placeholder));
+        let input = if filter.is_drafting() {
+            input
+        } else {
+            input.live_with(LiveBinding::new().on_change())
+        };
+        Schema::new().component(input)
+    })
+}
 
 pub(super) fn has_tenant_values(state: &TableState) -> bool {
     state
@@ -108,34 +124,24 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
             FilterOption::new("authz_change", msg("fly-audit-log-kind-authz-change")),
             FilterOption::new("authz_decision", msg("fly-audit-log-kind-authz-decision")),
         ]);
-    let entity_filter = CustomFilter::bound(msg("fly-audit-log-entity"), ["entity"], |filter| {
-        Schema::new().component(
-            TextInput::make(filter.field_name("entity"))
-                .label(msg("fly-audit-log-entity"))
-                .hidden_label()
-                .placeholder(msg("fly-audit-log-entity-placeholder")),
-        )
-    });
-    let subject_filter =
-        CustomFilter::bound(msg("fly-audit-log-subject-id"), ["subject_id"], |filter| {
-            Schema::new().component(
-                TextInput::make(filter.field_name("subject_id"))
-                    .label(msg("fly-audit-log-subject-id"))
-                    .hidden_label()
-                    .placeholder(msg("fly-audit-log-subject-id-placeholder")),
-            )
-        });
+    let entity_filter = text_filter(
+        "entity",
+        "fly-audit-log-entity",
+        "fly-audit-log-entity-placeholder",
+    );
+    let subject_filter = text_filter(
+        "subject_id",
+        "fly-audit-log-subject-id",
+        "fly-audit-log-subject-id-placeholder",
+    );
     let created_filter = DateRangeFilter::make("created_at")
         .label(msg("fly-audit-log-created-at"))
         .viewer_time_zone();
-    let actor_filter = CustomFilter::bound(msg("fly-audit-log-actor-id"), ["actor_id"], |filter| {
-        Schema::new().component(
-            TextInput::make(filter.field_name("actor_id"))
-                .label(msg("fly-audit-log-actor-id"))
-                .hidden_label()
-                .placeholder(msg("fly-audit-log-actor-id-placeholder")),
-        )
-    });
+    let actor_filter = text_filter(
+        "actor_id",
+        "fly-audit-log-actor-id",
+        "fly-audit-log-actor-id-placeholder",
+    );
 
     let subject = TextColumn::make("subject_label")
         .label(msg("fly-audit-log-subject-id"))

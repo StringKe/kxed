@@ -5,7 +5,7 @@ use super::date_preset::{
 };
 use super::{PreparedFilter, TableFilter};
 use crate::sdui::fields::DatePicker;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Schema};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Schema};
 use crate::sdui::table::query::TableQuery;
 use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 use std::time::SystemTime;
@@ -153,6 +153,12 @@ impl DateRangeFilter {
             .hidden_label()
             .placeholder(placeholder)
             .value(filter.text(key));
+        // 面板排布没有提交按钮：选定日期就要回传，否则值只停在浏览器里。草稿排布由「查询」「应用」统一提交。
+        let picker = if filter.is_drafting() {
+            picker
+        } else {
+            picker.live_with(LiveBinding::new().on_change())
+        };
         Schema::new().component(picker).render(filter.ctx(), sink);
     }
 

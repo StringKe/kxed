@@ -1,6 +1,6 @@
 use super::view::summary_infolist;
 use super::*;
-use crate::sdui::schema::SchemaComponent;
+use crate::sdui::schema::{SchemaComponent, SchemaComponentExt};
 use crate::sdui::{ClosureCtx, Language, RenderOperation, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -129,6 +129,35 @@ async fn single_tenant_hides_empty_tenant_column_and_enables_view_row_action() {
         "audit table should show tenant_id when records contain non-empty tenant values"
     );
     assert!(AuditLogResource::should_show_view_row_action());
+}
+
+/// 面板排布没有提交按钮：文本与日期输入框不回传就永远进不了查询。
+#[tokio::test]
+async fn panel_filter_inputs_send_their_value_on_change() {
+    use crate::sdui::table::MemoryRecords;
+
+    let mut state = TableState::new("audit_logs", MemoryRecords::new([json!({"id": "1"})]));
+    state.load().await;
+    let html = AuditLogResource::table(&state).render_schema_to_string(&ClosureCtx::empty());
+    for key in [
+        "entity",
+        "subject_id",
+        "actor_id",
+        "created_at_from",
+        "created_at_to",
+    ] {
+        let model = format!(
+            "data-livecell-model=\"field:$table.audit_logs.f_{key}\" data-livecell-events=\"change\""
+        );
+        assert!(html.contains(&model), "{key} is not live: {html}");
+    }
+    for key in ["created_at_from", "created_at_to"] {
+        let pick = format!("data-livecell-update=\"field:$table.audit_logs.f_{key}\"");
+        assert!(
+            html.contains(&pick),
+            "{key} calendar pick misses the table: {html}"
+        );
+    }
 }
 
 #[test]

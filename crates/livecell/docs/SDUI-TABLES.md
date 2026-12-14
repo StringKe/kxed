@@ -244,7 +244,7 @@ impl RecordSource for Users {
 - **预设筛选器** `SelectFilter`（原生单选或 `multiple()` 勾选下拉）、`TernaryFilter`（是/否/全部）、`DateRangeFilter`（展开 `<键>_from`/`_to` 两个月历 `DatePicker`，占位键 `sdui-date-from-placeholder`/`sdui-date-to-placeholder`）。
 - **自定义筛选器**
   - `CustomFilter::make` 接收用 `TableState::filter_path` 命名的即时生效 Schema。
-  - `CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。
+  - `CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。`Panel` 没有提交按钮，`PreparedFilter::is_drafting()` 为假时字段须自行即时回传（如 `live_with(LiveBinding::new().on_change())`），否则改动进不了查询；`DateRangeFilter` 已按 change 回传，月历选日直接写筛选。
 
 | `FiltersLayout` | 展示位置与窄屏响应 | 生效方式 |
 | --- | --- | --- |

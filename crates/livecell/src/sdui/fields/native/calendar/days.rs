@@ -1,4 +1,4 @@
-//! 日面板：按周排版的一个月。日期字段选日是 `$field.select`，日期时间字段是只换日期的 `$field.date`。
+//! 日面板：按周排版的一个月。日期字段选日是 `$field.select`（即时生效的日期字段走 `field:` 更新），日期时间字段是只换日期的 `$field.date`。
 
 use super::{render_header, CalendarOptions};
 use super::{Calendar, CivilDate, CivilMonth, PanelView};
@@ -141,11 +141,17 @@ impl Calendar {
         if blocked {
             button = button.boolean("disabled", true);
         } else {
-            button = button
-                .data("kxed-date", &iso)
-                .data("livecell-click", action)
-                .data("livecell-params", params.to_string())
-                .data("livecell-label", label);
+            button = button.data("kxed-date", &iso).data("livecell-label", label);
+            // `$field.select` 由 store 直接消费、不交给组件；即时生效的日期字段（如表格面板筛选）要让组件收到这次改值，改走 `field:` 更新通道。
+            button = if self.live && self.time.is_none() {
+                button
+                    .data("livecell-update", format!("field:{}", self.target))
+                    .data("livecell-update-value", Value::String(iso).to_string())
+            } else {
+                button
+                    .data("livecell-click", action)
+                    .data("livecell-params", params.to_string())
+            };
             if self.close_on_select {
                 button = button.attr("x-on:click", "open = false");
             }
