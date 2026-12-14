@@ -13,7 +13,8 @@ fn text_filter(key: &'static str, label: &'static str, placeholder: &'static str
         let input = TextInput::make(filter.field_name(key))
             .label(msg(label))
             .hidden_label()
-            .placeholder(msg(placeholder));
+            .placeholder(msg(placeholder))
+            .value(filter.text(key));
         let input = if filter.is_drafting() {
             input
         } else {

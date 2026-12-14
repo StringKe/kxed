@@ -160,6 +160,24 @@ async fn panel_filter_inputs_send_their_value_on_change() {
     }
 }
 
+/// 面板文本筛选回显已生效的值：框里有值，删空回车才会触发 change 并去掉筛选。
+#[tokio::test]
+async fn panel_text_filters_show_the_applied_value() {
+    use crate::sdui::table::MemoryRecords;
+
+    let state = TableState::new("audit_logs", MemoryRecords::new([json!({"id": "1"})]));
+    let capabilities = AuditLogResource::table(&state).capabilities();
+    let mut state = state.declare(capabilities);
+    state.read_query_string(Some("audit_logs_f_actor_id=257"));
+    state.load().await;
+    let html = AuditLogResource::table(&state).render_schema_to_string(&ClosureCtx::empty());
+    let input = html
+        .split("<input")
+        .find(|tag| tag.contains("name=\"$table.audit_logs.f_actor_id\""))
+        .expect("actor filter input");
+    assert!(input.contains("value=\"257\""), "{input}");
+}
+
 #[test]
 fn table_defaults_use_cursor_pagination_with_25_per_page() {
     let defaults = AuditLogResource::table_defaults();
