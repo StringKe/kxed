@@ -33,6 +33,8 @@ pub struct CedarAuthorizer {
     pub(super) snapshot_gate: tokio::sync::RwLock<()>,
     pub(super) cedar: CedarCoreAuthorizer,
     pub(super) store: Arc<dyn EntityStore>,
+    /// 构建时传入的本地策略（`policies_dir` 与内联策略）；Spoke 同步 Hub 策略时叠加在它之上，不被全量快照冲掉。
+    base_policies: String,
     audit: Arc<dyn AuthzAuditSink>,
     audit_decisions: bool,
     schema_principals: Vec<String>,
@@ -75,6 +77,7 @@ impl CedarAuthorizer {
             snapshot_gate: tokio::sync::RwLock::new(()),
             cedar: CedarCoreAuthorizer::new(),
             store,
+            base_policies: policy_src.to_owned(),
             audit: Arc::new(TracingAuthzAuditSink),
             audit_decisions: true,
             schema_principals: Vec::new(),
@@ -149,6 +152,10 @@ impl CedarAuthorizer {
 
     pub fn store(&self) -> &Arc<dyn EntityStore> {
         &self.store
+    }
+
+    pub(crate) fn base_policies(&self) -> &str {
+        &self.base_policies
     }
 
     pub fn revision(&self) -> u64 {

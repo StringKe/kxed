@@ -494,6 +494,7 @@ flowchart LR
 关键机制：
 - **应用自声明清单**：Spoke 启动时上报 `AppAuthzManifest`（应用标识、Schema 片段、动作清单、默认角色模板、构建版本）。Hub 校验兼容后落库；新版本新增动作默认没有任何 `permit` 匹配，天然默认拒绝。
 - **实体与策略原子发布**：Hub 对策略或实体变更生成单调递增 `revision`，广播携带 `revision` 与受影响 `EntityUid`；Spoke 收到后按需拉取增量并原子替换内存中的 `PolicySet` 与受影响实体缓存；若广播丢失，由短周期版本探测兜底对账。
+- **本地策略保留**：Spoke 自己的策略（`[auth]` 段 `policies_dir` 目录里的策略与 `with_policies` 内联策略）是基础层，Hub 下发的策略叠加其上，全量快照也不会冲掉；两边 `@id` 重复时本次同步编译失败，保持旧快照并在下一轮重试。
 - **停用即时生效**：主体停用同时触发 `plugins::auth::authn` 撤销该主体全部有状态会话与名下 PAT，并经 `plugins::auth::sync` 广播实体失效事件，已建立的 WebSocket / Livecell 长连接在下一轮 `IdentityRevalidation` 立即断开。
 
 ### 6.2 授权数据生命周期治理

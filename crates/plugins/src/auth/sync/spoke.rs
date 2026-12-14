@@ -68,7 +68,8 @@ impl AuthSyncSpoke {
         }
 
         let prepared = if !delta.policies.is_empty() || delta.is_full {
-            let mut combined = String::new();
+            let mut combined = self.authorizer.base_policies().to_owned();
+            combined.push('\n');
             for p in &delta.policies {
                 if p.enabled {
                     combined.push_str(&p.source);
@@ -202,7 +203,7 @@ mod tests {
         let store = Arc::new(MemoryEntityStore::new());
         let policy_src =
             r#"@id("allow-read") permit(principal, action == Doc::Action::"Read", resource);"#;
-        let authz = Arc::new(CedarAuthorizer::build(&reg, policy_src, store.clone()).unwrap());
+        let authz = Arc::new(CedarAuthorizer::build(&reg, "", store.clone()).unwrap());
         let manifest = AppAuthzManifest {
             app_slug: "app-a".to_owned(),
             build_version: "1.0.0".to_owned(),
