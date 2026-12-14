@@ -234,3 +234,61 @@ async fn shutdown_nodes_keeps_a_cleanup_floor_after_drain_exhausts_deadline() {
     let left = remaining.lock().unwrap().expect("shutdown must run");
     assert!(left > Duration::ZERO, "shutdown received zero budget");
 }
+
+struct ExhaustingShutdownPlugin {
+    exhaust_for: Duration,
+}
+
+impl Plugin for ExhaustingShutdownPlugin {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
+        tokio::time::sleep(self.exhaust_for).await;
+        Ok(())
+    }
+}
+
+struct TrailingShutdownPlugin {
+    remaining: Arc<Mutex<Option<Duration>>>,
+    ran: Arc<Mutex<bool>>,
+}
+
+impl Plugin for TrailingShutdownPlugin {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
+        *self.remaining.lock().unwrap() = Some(ctx.remaining());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        *self.ran.lock().unwrap() = true;
+        Ok(())
+    }
+}
+
+/// 前序插件耗尽 `shutdown_deadline` 后，排后面的插件仍获保底窗口（不拿到 `0ns` 立即超时）。
+#[tokio::test]
+async fn trailing_shutdown_plugin_receives_per_plugin_floor_after_predecessor_exhausts_budget() {
+    let remaining = Arc::new(Mutex::new(None));
+    let ran = Arc::new(Mutex::new(false));
+    let mut manager = PluginManager::new();
+    manager.set_shutdown_timeout(Duration::from_millis(250));
+    // reverse 启动顺序：先启动 Trailing，后启动 Exhausting，shutdown 时 Exhausting 先跑并耗尽总窗口。
+    manager
+        .register(TrailingShutdownPlugin {
+            remaining: remaining.clone(),
+            ran: ran.clone(),
+        })
+        .unwrap();
+    manager
+        .register(ExhaustingShutdownPlugin {
+            exhaust_for: Duration::from_millis(320),
+        })
+        .unwrap();
+    manager.boot().await.unwrap();
+    let error = manager.shutdown().await.unwrap_err().to_string();
+    assert!(
+        !error.contains("TrailingShutdownPlugin"),
+        "trailing plugin must receive per-plugin floor and succeed: {error}"
+    );
+    let left = remaining
+        .lock()
+        .unwrap()
+        .expect("trailing shutdown must run");
+    assert!(left >= Duration::from_millis(100), "left={left:?}");
+    assert!(*ran.lock().unwrap(), "trailing shutdown must complete");
+}

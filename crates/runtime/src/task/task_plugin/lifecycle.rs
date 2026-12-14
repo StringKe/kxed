@@ -138,21 +138,36 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR)
                 .min(ctx.remaining() / 2);
             let reserve = service.shutdown_reserve(ctx.remaining());
-            let drain = service
+            let drain = match service
                 .drain_for(drain_budget(ctx.remaining(), residual, reserve))
-                .await;
-            let shutdown = service
-                .shutdown_for(shutdown_budget(ctx.remaining(), residual, reserve))
-                .await;
-            return match (drain, shutdown) {
-                (Ok(()), Ok(())) => Ok(()),
-                (Err(crate::task::TaskControlError::Timeout), Ok(())) => {
+                .await
+            {
+                Ok(()) => Ok(()),
+                Err(crate::task::TaskControlError::Timeout) => {
                     tracing::warn!(
                         target: "kxed::task",
                         "task drain window elapsed; remaining in-flight tasks were cancelled and leases released cleanly"
                     );
                     Ok(())
                 }
+                Err(error) => Err(error),
+            };
+            let shutdown = match service
+                .shutdown_for(shutdown_budget(ctx.remaining(), residual, reserve))
+                .await
+            {
+                Ok(()) => Ok(()),
+                Err(crate::task::TaskControlError::Timeout) => {
+                    tracing::warn!(
+                        target: "kxed::task",
+                        "task shutdown window elapsed after abort and lease cleanup; continuing shutdown"
+                    );
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            };
+            return match (drain, shutdown) {
+                (Ok(()), Ok(())) => Ok(()),
                 (Err(error), Ok(())) => Err(format!("Task drain failed: {error}").into()),
                 (Ok(()), Err(error)) => Err(format!("Task cleanup failed: {error}").into()),
                 (Err(drain), Err(shutdown)) => {
@@ -168,10 +183,17 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         ctx: kxed_core::plugin::PluginStop,
     ) -> kxed_core::plugin::PluginResult {
         let result = if let Some(service) = self.service.take() {
-            service
-                .shutdown_for(ctx.remaining())
-                .await
-                .map_err(|error| error.to_string())
+            match service.shutdown_for(ctx.remaining()).await {
+                Ok(()) => Ok(()),
+                Err(crate::task::TaskControlError::Timeout) => {
+                    tracing::warn!(
+                        target: "kxed::task",
+                        "task shutdown window elapsed after abort and lease cleanup; continuing shutdown"
+                    );
+                    Ok(())
+                }
+                Err(error) => Err(error.to_string()),
+            }
         } else {
             Ok(())
         };
@@ -191,15 +213,28 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         #[cfg(feature = "task-sql")]
         if let (Some(store), Some(config)) = (self.owned_store.take(), &self.sql) {
             self.store = None;
-            // 关池需等待在途回池探测释放连接，单次探测上限为 `connect_timeout`。
+            // 对齐 SeaOrmPlugin：关池等待以 2s+floor 为上限并为后续插件保留尾余量，超时记 WARN 继续停机。
+            const SHUTDOWN_CLOSE_CAP: std::time::Duration = std::time::Duration::from_secs(2);
+            const SHUTDOWN_TAIL_RESERVE: std::time::Duration = std::time::Duration::from_secs(1);
+            let remaining = ctx.remaining();
+            let reserve = SHUTDOWN_TAIL_RESERVE.min(remaining / 4);
+            let available = remaining.saturating_sub(reserve);
             let budget = ctx
                 .slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR)
                 .max(config.connect_timeout + STORE_CLOSE_FLOOR)
-                .min(ctx.remaining());
-            let close = tokio::time::timeout(budget, store.close())
-                .await
-                .map_err(|_| "Task storage close timed out".to_owned())
-                .and_then(|result| result.map_err(|error| error.to_string()));
+                .min(SHUTDOWN_CLOSE_CAP + STORE_CLOSE_FLOOR)
+                .min(available);
+            let close = match tokio::time::timeout(budget, store.close()).await {
+                Ok(inner) => inner.map_err(|error| error.to_string()),
+                Err(_) => {
+                    tracing::warn!(
+                        target: "kxed::task",
+                        reason = "timeout",
+                        "task storage close timed out; continuing shutdown"
+                    );
+                    Ok(())
+                }
+            };
             return match (result, close) {
                 (Ok(()), Ok(())) => Ok(()),
                 (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.into()),

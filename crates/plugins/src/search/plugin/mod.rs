@@ -241,9 +241,13 @@ impl Plugin for SearchPlugin {
             Ok(Err(_)) => Err(PluginError::message(
                 "search analytics connection close failed",
             )),
-            Err(_) => Err(PluginError::message(
-                "search analytics connection close timed out",
-            )),
+            Err(_) => {
+                tracing::warn!(
+                    reason = "timeout",
+                    "search analytics connection close timed out; continuing shutdown"
+                );
+                Ok(())
+            }
         }
     }
 }

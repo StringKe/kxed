@@ -109,16 +109,17 @@ impl Plugin for MailboxPlugin {
         }
         let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
         let window = ctx.remaining().saturating_sub(barrier::residual(&ctx));
-        let inbound = tokio::time::timeout(window, fabric.wait_mailbox_inbound_idle())
-            .await
-            .map_err(|_| {
+        let inbound = match tokio::time::timeout(window, fabric.wait_mailbox_inbound_idle()).await {
+            Ok(()) => Ok(()),
+            Err(_) => {
                 tracing::warn!(
                     target: "kxed::mailbox",
                     ?window,
                     "mailbox inbound drain timed out; leaving the residual budget to later drains"
                 );
-                PluginError::message("mailbox inbound drain timed out")
-            });
+                Ok(())
+            }
+        };
         match (tasks, inbound) {
             (Ok(()), Ok(())) => Ok(()),
             (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),

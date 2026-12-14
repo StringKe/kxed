@@ -75,6 +75,8 @@
 
 - **Mesh 回复超过单帧上限时调用方干等到超时（`kxed-plugins`：`mesh`）**。发送方原先只检查压缩后的线缆大小，接收方按解压后大小拒收；回复则完全不检查，超限后被写端静默丢弃。现在收发双方按同一规则判断：压缩前序列化大小加 18 字节封套预留不超过 `max_frame_bytes`。超限的调用、通知和流条目在本端直接返回 `FrameTooLarge`；超限的回复改为 `Remote { code: "mesh_reply_too_large", status: 413 }` 并写 `warn`，连接保持可用。新增 `MeshStream::max_item_bytes` 和 `MeshStreamSender::max_item_bytes`，返回单个流条目可用的最大字节数。
 
+- **发布停机窗口里的 ERROR 日志（`kxed`、`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。`shutdown` 阶段每个插件保底 500ms，前序插件耗尽期限时 `RedisPlugin` 不再以 `0ns` 超时；`TransportPlugin` 为连接收尾预留余量，不再误报 `HTTP connection drain slice elapsed`；Task 的 drain 与 shutdown 超时、Mailbox 入站排空超时、Task 存储与 Search 分析连接关池超时，在完成取消与租约释放后记 WARN 并继续停机，非超时错误照旧返回失败。
+
 - **表格标签栏没有样式（`kxed-livecell`）**。`fly-enhancements.css` 里的标签栏样式写的是 `.kxed-filter-tab*`，表格实际输出 `.kxed-table-tab*`，所以标签显示成连在一起的裸链接。现在选择器改为 `.kxed-table-tab*`：标签之间有间距，当前标签带下划线（只认 `aria-selected`），角标显示为徽标，悬停和键盘焦点可见，窄屏横向滚动。
 
 - **筛选与列设置面板开合时被表格盖住（`kxed-livecell`）**。淡入淡出原先加在 `::details-content` 上，透明度小于 1 时面板的 `z-index` 不生效，动画期间面板压在表格下面，结束才跳到上面。现在淡入淡出移到面板自身，整个动画期间面板都在表格上面。

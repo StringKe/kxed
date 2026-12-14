@@ -142,7 +142,12 @@ impl Plugin for RedisPlugin {
 
     async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let tasks = self.connections.take();
-        let limit = ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
+        // 为 close_pool 超时后的 abort_on_shutdown 预留收尾余量，确保在 bounded_hook 期限前完成退出。
+        let remaining = ctx.remaining();
+        let abort_reserve = Duration::from_millis(100).min(remaining / 4);
+        let limit = ctx
+            .slice(CLOSE_FRACTION, CLOSE_FLOOR)
+            .min(remaining.saturating_sub(abort_reserve));
         match self.pool.take() {
             // 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
             Some(pool) if pool.clients().iter().all(|client| client.is_connected()) => {

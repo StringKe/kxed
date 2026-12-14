@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 const BEGIN_DRAIN_SHARE: f32 = 0.25;
 /// drain 阶段超时耗尽共享 deadline 时，shutdown 阶段（关数据库连接池、释放外部资源等）仍保底这段独立收尾窗口。
 const SHUTDOWN_CLEANUP_FLOOR: Duration = Duration::from_secs(3);
+/// 每个插件在 `shutdown` 阶段的保底窗口，避免前序插件耗尽共享期限导致后序插件（如 RedisPlugin）拿到 `0ns` 立即超时。
+const PER_PLUGIN_SHUTDOWN_FLOOR: Duration = Duration::from_millis(500);
 
 impl PluginManager {
     pub async fn shutdown(&mut self) -> PluginResult {
@@ -106,13 +108,15 @@ impl PluginManager {
     async fn shutdown_nodes(&mut self, deadline: Instant) -> Vec<PluginError> {
         let floor = self.shutdown_timeout.min(SHUTDOWN_CLEANUP_FLOOR);
         let shutdown_deadline = deadline.max(cleanup_deadline(floor));
+        let per_plugin_floor = self.shutdown_timeout.min(PER_PLUGIN_SHUTDOWN_FLOOR);
         let mut errors = Vec::new();
         for position in self.started.iter().rev().copied() {
             let total = self.shutdown_timeout;
             let state = self.app_state.clone();
             let node = &mut self.nodes[position];
+            let hook_deadline = shutdown_deadline.max(cleanup_deadline(per_plugin_floor));
             let outcome =
-                run_stop_hook(node, state, shutdown_deadline, total, PluginPhase::Shutdown).await;
+                run_stop_hook(node, state, hook_deadline, total, PluginPhase::Shutdown).await;
             record(node, PluginPhase::Shutdown, outcome, &mut errors);
         }
         errors

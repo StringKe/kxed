@@ -279,9 +279,13 @@ impl Plugin for TransportPlugin {
         let runtime = Self::runtime(&ctx)?;
         let budget = runtime.limits.shutdown;
         let start = std::time::Instant::now();
-        let http = budget.http_drain.min(ctx.remaining());
+        let remaining = ctx.remaining();
+        // 为取消连接后的收尾与 socket/permit 归还预留余量，避免 http_window 顶到 deadline 误判为 Expired。
+        let settle_reserve = std::time::Duration::from_millis(500).min(remaining / 4);
+        let usable = remaining.saturating_sub(settle_reserve);
+        let http = budget.http_drain.min(usable);
         let http_window = start + http;
-        let connection_window = start + budget.connection_drain.min(ctx.remaining());
+        let connection_window = start + budget.connection_drain.min(usable);
         ctx.require_state::<kxed_core::HttpDrainSignal>()?
             .0
             .cancel();
