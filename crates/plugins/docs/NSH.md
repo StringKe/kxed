@@ -4,7 +4,7 @@
 
 1. **`.nshpkg` 签名包与 OTA 更新服务**：托管 `.nshpkg` 包与元数据（雪花主键、SHA-256 摘要、`min_runtime`、严格递增 `build` 防回滚），自动提供 `latest.json`、Ed25519 分离签名 `latest.json.sig`、多语言发行说明 `notes.<locale>.md`、同源资产下载与严格递增 `sequence` 的签名吊销列表 `revocations.json`（自动过滤已吊销包与密钥）。
 2. **原生 App 整包更新服务（App Updates）**：支持按平台目标（`macos-aarch64`、`windows-x86_64`、`linux-x86_64`、`ios`、`android`）发布归档、商店外链与 zstd 差分补丁。
-3. **NSH Web 静态托管与开发代理**：托管 `nsh package --target web` 静态产物（`.wasm` `application/wasm` MIME、哈希资产长缓存、`index.html` `no-cache` 与 SPA 回退、路径穿越拦截），支持开发期一键反向代理 `nsh dev`。
+3. **NSH Web 静态托管与开发代理**：托管 `nsh package --target web` 静态产物（`.wasm` `application/wasm` MIME、文件名或目录名带内容哈希的产物（如 `nsh.3ba3676485.wasm`、`browser.51da39d2f0/`、`assets/kx.<sha256>.png`）长缓存，`index.html`、`sw.js`、`manifest.webmanifest` 等固定名返回 `no-cache`，SPA 回退、路径穿越拦截），支持开发期一键反向代理 `nsh dev`。
 4. **NSH TSX RPC 客户端生成**：通过 `generate_nsh_rpc_client` 从 `./app rpc describe` 产出适配 NSH QuickJS `fetch` 与 `nsh` `signal` 的类型安全客户端（默认 `SnowflakeId = string` 防 JS 53 位精度丢失）。
 5. **服务端渲染与水合**。启用 `nsh-ssr` 后，同一应用按请求生成 HTML，浏览器接管后保留兼容的节点和用户输入。
 
@@ -31,7 +31,8 @@ App::new().plugin(NshPlugin::new().with_ssr(ssr)).run().await
 - `load` 在启动时读取构建产物中的 server/bundle.js、server/build-id 和 web/index.html，核对源码与模板的 SHA-256。只将 `web/` 作为静态目录。每个版本使用单独的目录，随进程切换版本，避免运行时覆盖正在使用的资源。
 - 页面从 `/` 挂载。根路径、无扩展名路径和 `.html` 会调用异步加载器。其他扩展名按静态文件处理，缺失返回 404。显式指定对外 HTTP(S) 源，默认 canonical 用它和请求路径组成，省略查询参数。加载器能读到完整请求，在此完成鉴权、路由和异步取数。返回 `AppErr` 时沿用 kxed 的 HTTP 错误响应。
 - `NshPage::new` 的第二个参数是可公开的 JSON 对象。两端读取 `host.params`。首屏数据写进 `#nsh-params`，页面声明的 `nsh/web` 的 `Head` 可以覆盖标题、语言、描述、canonical、meta 和 JSON-LD。不要传 Cookie、令牌、密钥或私有字段。`ServerOnly` 的 HTML、链接和图片也会发给访问者。
-- 每个请求创建独立 QuickJS 和布局树。默认同时运行 4 个实例，阻塞任务的等待预算为 2 秒，可用 `with_limits` 调整。超额请求返回 503，等待超时返回 504，应用初始化或渲染错误返回 500。加载器由外层 HTTP 超时管控。响应使用 `private, no-store`。
+- 每个请求创建独立 QuickJS 和布局树。默认同时处理 4 个页面请求，每个请求的总预算为 2 秒，可用 `with_limits` 调整。请求先占名额再运行加载器，超额请求不运行加载器、直接返回 503；预算从占到名额起算，覆盖加载器、阻塞队列和渲染，超时返回 504；应用初始化或渲染错误返回 500。响应使用 `private, no-store`。
+- 页面本身要用 404 或 410 渲染时（如商品下架），在加载器返回的 `NshPage` 上调用 `.status(StatusCode::GONE)`。只接受 2xx、404、410，传其他状态码会 panic；跳转和服务端错误请直接返回 `Err(AppErr)`。
 - 生成的 RPC 客户端可用 `createNshRpcQuery(fetcher, { data: initial })` 接收首屏结果，包括 `null`。传初值会省略首次请求，调用 `refetch()` 可主动更新。省略第二个参数时仍立即请求。
 
 ### 布局与水合

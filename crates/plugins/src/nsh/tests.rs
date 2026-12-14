@@ -276,6 +276,11 @@ async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() 
         wasm.headers().get("content-type").unwrap(),
         "application/wasm"
     );
+    assert_eq!(
+        wasm.headers().get("cache-control").unwrap(),
+        "no-cache",
+        "a fixed name must revalidate"
+    );
 
     // SPA 路由回退到 index.html
     let spa = router
@@ -374,4 +379,49 @@ async fn sql_nsh_store_with_custom_table_prefix_round_trips_and_enforces_guards(
         .unwrap()
         .unwrap();
     assert_eq!(blob, b"sql-nshpkg-bytes");
+}
+
+#[tokio::test]
+async fn nsh_web_caches_only_content_hashed_files_for_a_year() {
+    let dir = tempfile::tempdir().unwrap();
+    // 部署目录自己带时间戳，不能让里面的固定名文件变成长缓存。
+    let root = &dir.path().join("release.20261214093000");
+    std::fs::create_dir_all(root.join("browser.51da39d2f0")).unwrap();
+    std::fs::create_dir_all(root.join("assets")).unwrap();
+    for name in [
+        "index.html",
+        "sw.js",
+        "manifest.webmanifest",
+        "nsh.3ba3676485.wasm",
+        "browser.51da39d2f0/dom.js",
+        "assets/kx.4f9c2b7d0e1a3c5b7d9f1e3a5c7b9d1f3e5a7c9b1d3f5e7a9c1b3d5f7e9a1c3b.png",
+    ] {
+        std::fs::write(root.join(name), b"x").unwrap();
+    }
+    let router = web::router(&NshWebConfig::static_dir("/app", root));
+    let cache_of = |path: &'static str| {
+        let router = router.clone();
+        async move {
+            let res = router
+                .oneshot(Request::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{path}");
+            res.headers()["cache-control"].to_str().unwrap().to_owned()
+        }
+    };
+    for fixed in ["/app/sw.js", "/app/manifest.webmanifest", "/app/settings"] {
+        assert_eq!(cache_of(fixed).await, "no-cache", "{fixed}");
+    }
+    for hashed in [
+        "/app/nsh.3ba3676485.wasm",
+        "/app/browser.51da39d2f0/dom.js",
+        "/app/assets/kx.4f9c2b7d0e1a3c5b7d9f1e3a5c7b9d1f3e5a7c9b1d3f5e7a9c1b3d5f7e9a1c3b.png",
+    ] {
+        assert_eq!(
+            cache_of(hashed).await,
+            "public, max-age=31536000, immutable",
+            "{hashed}"
+        );
+    }
 }
