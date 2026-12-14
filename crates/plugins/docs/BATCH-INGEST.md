@@ -1,8 +1,6 @@
-# 高吞吐通用攒批管道（Batch Ingest）
+# 批量写入
 
-> 归属 [kxed](https://crates.io/crates/kxed) 插件生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
-
-面向埋点上报、审计日志、行情流水与 IoT 遥测等高频写入场景的协议无关攒批缓冲引擎。应用在同一个进程内可注册多条具名强类型独立管道，按「条数上限 / 字节上限 / 刷新周期」三触发条件聚合成批后调用业务 `BatchSink` 落盘，内置双水位背压、指数退避重试、二分拆条毒丸隔离、死信回调、预算内优雅停机排空，以及可选的 Redis Streams 持久化与多实例崩溃接管后端。
+高频日志或埋点可先缓存，再调用 `BatchSink` 批量写入。条数、字节数或等待时间达到上限就提交。需要进程重启后继续处理时，选择 `batch-ingest-redis`。
 
 ```mermaid
 flowchart LR
@@ -14,8 +12,6 @@ flowchart LR
 ```
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `batch-ingest` 特性（多实例持久化缓冲与崩溃接管开启 `batch-ingest-redis` 或直接使用 `cluster-backends`）：
 
 ```toml
 [dependencies]
@@ -78,7 +74,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 指定批次和处理失败记录
 
 ### 注册管道与单管道覆写
 
@@ -117,7 +113,10 @@ async fn main() -> kxed::Result<()> {
 ### 优雅停机排空与多实例 Redis Streams
 
 - **优雅停机排空**：进程收到停机信号进入 `begin_drain` 时，所有管道立即拒绝新入队（返回 503 `batch_ingest_draining`）并触发冲刷；`drain` 阶段在 `min(drain_timeout, ctx.remaining())` 预算内等待已入队内存数据落盘或转入死信。若超出排空截止时间仍未排空，内存管道会记录剩余条数与字节数、中止后台刷批 worker（`abort`）并返回 `BatchIngestError::DeadlineExceeded`，尚未落盘的内存数据可能丢失；对停机超时或强杀要求零丢数的生产场景请使用 `redis` 后端。
-- **多实例集群部署**：集群拓扑下若仍有管道使用 `memory` 后端，启动阶段会打印醒目告警（提示 `kill -9` 强杀会丢失进程内未落盘数据）。生产多实例需强持久与崩溃接管时，开启 `batch-ingest-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设置 `batch_ingest.backend = "redis"`：写入经单次原子 Lua 脚本校验 `XLEN + count <= redis_stream_max_len` 硬上限后再批量 `XADD` 写入 Redis Stream（键名 `<redis_key_prefix><pipeline>`），超限时直接拒绝整批（或按 `BackpressurePolicy::Wait` 等待释放）而不会近似裁剪头部未消费消息；消费组按 `XREADGROUP` 攒批落盘后 `XACK`，崩溃节点遗留的空闲消息超过 `redis_claim_idle_timeout` 后由存活实例通过 `XAUTOCLAIM` 自动接管。
+- **多实例部署**。使用 `memory` 的管道在集群启动时告警，进程强制退出会丢失未写入的数据。需要崩溃接管时启用 `batch-ingest-redis` 或 `cluster-backends`，注册 `RedisPlugin`，设置 `batch_ingest.backend = "redis"`。
+  - Lua 脚本先检查 `XLEN + count <= redis_stream_max_len`，再用 `XADD` 批量写入 `<redis_key_prefix><pipeline>`。
+  - 超限拒绝整批或按 `BackpressurePolicy::Wait` 等待，不裁剪未消费消息。
+  - 消费组通过 `XREADGROUP` 取批，落盘后 `XACK`。其他实例在 `redis_claim_idle_timeout` 后用 `XAUTOCLAIM` 接管。
 
 ## 配置
 

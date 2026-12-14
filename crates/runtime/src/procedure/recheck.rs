@@ -1,4 +1,4 @@
-//! 流式 query 与 subscription 在流期间复查 role、permission、`can` 与 `Found`：身份由传输层每秒复查，授权每 [`AUTHZ_RECHECK_EVERY`] 个身份间隔复查一次，撤销权限后最迟这么久流关闭。读取量见 `docs/LIMITS.md`。
+//! 流式 query 与 subscription 在流期间复查 role、permission、`can` 与 `Found`：身份由传输层每秒复查，授权每 [`AUTHZ_RECHECK_EVERY`] 个身份间隔复查一次，撤销权限后最迟这么久流关闭。读取量见 `docs/reference/LIMITS.md`。
 //! 同一会话对同一记录的多条流相位相同，复查合并成一次 `grants` 与按主键的读取。
 
 use super::auth::gate::{grant, scoped, Admitted};

@@ -25,9 +25,12 @@ for nginx_config in deploy/ec2/nginx/nginx.conf deploy/compose/nginx/nginx.conf 
   require_match '^            limit_conn kxed_client 256;$' "$nginx_config"
   require_match '^        limit_conn kxed_tcp_client 256;$' "$nginx_config"
 done
-require_match '^    nginx\.ingress\.kubernetes\.io/limit-connections: "256"$' deploy/k8s/ingress/resources/ingress.yaml
-require_match '^    nginx\.ingress\.kubernetes\.io/proxy-request-buffering: "off"$' deploy/k8s/ingress/resources/ingress.yaml
-require_match '^    nginx\.ingress\.kubernetes\.io/proxy-body-size: "2m"$' deploy/k8s/ingress/resources/ingress.yaml
+require_match '^  ingressClassName: traefik$' deploy/k8s/ingress/resources/ingress.yaml
+require_match '^    traefik\.ingress\.kubernetes\.io/router\.middlewares: kxed-kxed-client-limit@kubernetescrd$' deploy/k8s/ingress/resources/ingress.yaml
+require_match '^    amount: 256$' deploy/k8s/ingress/resources/client-limit.yaml
+require_no_match '^\s*(buffering|retry):' deploy/k8s/ingress/resources/client-limit.yaml
+require_match 'inFlightReq\.amount: 256' deploy/k8s/README.md
+require_match 'server\.http\.max_body_bytes' deploy/k8s/README.md
 require_match '@metrics path /metrics' deploy/ec2/caddy/Caddyfile
 require_match 'respond @metrics 404' deploy/ec2/caddy/Caddyfile
 require_match '^LimitNOFILE=65536$' deploy/ec2/caddy/kxed.conf
@@ -57,5 +60,5 @@ if rg -n 'fail_duration|max_fails' deploy/ec2/caddy/Caddyfile deploy/compose/cad
   echo "FAIL: Caddy must not passively eject its single upstream" >&2
   exit 1
 fi
-require_match 'upstream-keepalive-timeout: "20"' deploy/k8s/README.md
-require_match '^    nginx\.ingress\.kubernetes\.io/proxy-next-upstream-tries: "2"$' deploy/k8s/ingress/resources/ingress.yaml
+require_match 'forwardingTimeouts\.idleConnTimeout: 20s' deploy/k8s/README.md
+require_match '^    idleConnTimeout: 20s$' deploy/k8s/ingress/resources/upstream-transport.yaml

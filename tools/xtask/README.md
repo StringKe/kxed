@@ -1,6 +1,6 @@
-# xtask
+# xtask 命令
 
-`xtask` 是全 Rust 实现的仓库门禁、契约审计、测试服务与集群故障注入驱动入口，统一通过 `cargo xtask <command>` 调用，不依赖外部脚本语言解释器。
+在仓库根目录执行 `cargo xtask <子命令>`。先用 `doctor` 检查环境，用 `gate --list` 或 `release --list` 查看步骤。
 
 ```bash
 cargo xtask help
@@ -17,13 +17,13 @@ cargo xtask help
 | `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 全量收尾与定时验证入口，顺序跑完九大阶段并输出报告至 `docs/verification/` |
 | `doctor [--for gate\|release\|fuzz\|services]...` | 检查本机前置工具与冒烟端口占用，给出缺失项安装命令 |
 | `code-shape` | 审计代码物理行数（≤350 行）、注释块（≤3 行）、模块布局、测试期限、重名声明与 CSS token |
-| `manifest-check` | 核对工作区依赖继承、6 层 Cargo 依赖方向、`host` 特权特性与默认无补丁依赖树 |
+| `manifest-check` | 核对工作区依赖继承、Cargo 依赖方向、`host` 特权特性与默认无补丁依赖树 |
 | `docs-check` | 核对链接锚点、目录树、代码示例、配置键、指标、错误码、命名、去重与段落长度（见 [贡献指南](../../CONTRIBUTING.md#文档维护)） |
 | `config-check <package> [--env <environment>]` | 构建目标包并在其目录执行离线 `config check` 预检，透传退出码 |
 | `guide-check [--only <guide path>]...` | 将全部编号教程与两篇组件教程重建为独立工程编译，并启动进程核对验证块输出 |
 | `package` | 打包所有可发布 crate 并在仓库外独立编译运行 `tests/repo/fixtures/` 消费者夹具 |
-| `publish-plan` | 输出第 `0 -> 6` 层共 12 个可发布 crate 的拓扑发布计划，并按阶段门禁（当前锁定 `Alpha`）校验版本号规范 |
-| `publish <--alpha\|--beta\|--stable\|--stage <stage>> [--dry-run] [--from-layer <0..=6>] [--only <crate>] [--tag <v0.0.x...>]` | 按拓扑顺序执行 `.crate` 打包预检或幂等发布到 crates.io（默认 `KXED_RELEASE_STAGE_GATE=alpha` 仅放行 `0.0.x-alpha`） |
+| `publish-plan` | 输出可发布包及依赖顺序，校验版本号与发布阶段 |
+| `publish <--alpha\|--beta\|--stable\|--stage <stage>> [--dry-run] [--from-layer <0..=7>] [--only <crate>] [--tag <v0.0.x...>]` | 按拓扑顺序执行 `.crate` 打包预检或幂等发布到 crates.io（默认 `KXED_RELEASE_STAGE_GATE=alpha` 仅放行 `0.0.x-alpha`） |
 | `readme-consumer --out <dir> [--crates-io] [--edition <year>]` | 提取根 README 快速开始生成外部独立工程，验证零补丁下的离线打包或线上 crates.io 安装与启动 |
 
 ### 2. 本地测试服务、Fuzz、基准与虚拟机
@@ -54,7 +54,7 @@ cargo xtask help
 | `kustomize-contract <overlay>` / `kustomize-prepare <context>` | 静态校验 K8s overlay（含 quorum 滚动不变量）；在目标集群准备依赖资源 |
 | `k8s-rolling` / `k8s-runtime [gateway\|ingress\|all]` | 在独占 kind 集群实测持续负载下的滚动重启零断流，以及 Envoy Gateway 与 Traefik 全协议端到端互通 |
 
-故障场景详细判据见 [故障与恢复场景](../../docs/RELIABILITY.md#场景索引)，代码形状细则见 `.claude/rules/code-shape.md`。
+故障场景详细判据见 [故障与恢复场景](../../docs/maintainers/RELIABILITY.md#场景索引)，代码形状细则见 `.claude/rules/code-shape.md`。
 
 ## fly-cluster 与历史升级专项说明
 

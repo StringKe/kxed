@@ -1,4 +1,4 @@
-//! 键表登记的配置键按 `docs/NAMING.md` 第 5 节的固定词书写：时长用带单位的时间文本、键名不带单位，一个时间概念一个词，
+//! 键表登记的配置键按 `docs/maintainers/NAMING.md` 第 5 节的固定词书写：时长用带单位的时间文本、键名不带单位，一个时间概念一个词，
 //! `in_flight` 拆开写，旧值键以 `previous_` 开头，开关不写否定式，同一层不同时有 `<x>_id` 与子表 `<x>`。
 
 use super::config_keys::{documented, is_reference, normalized};
@@ -108,11 +108,9 @@ pub fn check(keys: &BTreeSet<String>) -> Vec<String> {
                 ));
             }
         }
-        failures.extend(
-            problems
-                .into_iter()
-                .map(|problem| format!("config key `{key}` {problem} (docs/NAMING.md section 5)")),
-        );
+        failures.extend(problems.into_iter().map(|problem| {
+            format!("config key `{key}` {problem} (docs/maintainers/NAMING.md section 5)")
+        }));
     }
     failures
 }

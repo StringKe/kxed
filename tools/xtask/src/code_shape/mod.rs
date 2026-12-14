@@ -81,7 +81,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(wire_names::stale_exemptions(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/NAMING.md, Livecell CSS reads design tokens and UI icons go through sdui::icons",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens and UI icons go through sdui::icons",
             files.len()
         );
         let near = near_limit(sizes);

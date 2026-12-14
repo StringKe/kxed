@@ -14,7 +14,7 @@ fn native_claude_documents_and_the_third_party_readme_are_checked_but_upstream_c
             ".claude/commands/gates.md",
             ".claude/agents/gate-runner.md",
             ".claude/worktrees/check/CLAUDE.md",
-            "docs/SPEC.md",
+            "docs/reference/SPEC.md",
         ]
         .map(str::to_owned),
     );
@@ -28,7 +28,7 @@ fn native_claude_documents_and_the_third_party_readme_are_checked_but_upstream_c
             ".claude/rules/code-shape.md",
             ".claude/skills/add-plugin/SKILL.md",
             "CLAUDE.md",
-            "docs/SPEC.md",
+            "docs/reference/SPEC.md",
             "third_party/README.md",
         ]
     );

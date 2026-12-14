@@ -1,35 +1,18 @@
-# 后台教程
+# 用 Fly 搭建文章后台
 
-本教程从零搭建一套叫 `newsroom` 的文章管理后台：前半部分在内存里跑通仪表盘首页、文章增删改查四个页面和侧栏导航，第 7 节再切换成 SQLite 数据库，接上账号登录、多租户隔离与角色权限（完整规范见 [Fly 合同](FLY.md)，线上同架构成品可访问 `https://admin.kxed.dev` 体验 [full-admin 示例](../../../examples/full-admin/README.md)，账号 `demo`，密码见 [示例说明页](https://kxed.dev/examples/full-admin)）。
+先在本机运行 `newsroom`，再把存储换成 SQLite，验证租户登录。
 
-- 术语与自动化门禁：组件名词见 [Livecell、SDUI 与 Fly 术语表](../../../docs/GLOSSARY.md#livecellsdui-与-fly)；仓库门禁 `cargo xtask guide-check` 会按本文代码块自动拼出工程并运行验证（见 [CONTRIBUTING](../../../CONTRIBUTING.md)）。
+| 阶段 | 从这里开始 | 完成时能看到什么 |
+| --- | --- | --- |
+| 内存版 | [建工程](#1-工程骨架) · [写页面](#3-文章首页与入口) · [检查结果](#4-跑起来) | 首页显示 3 篇文章，其中 1 篇已发布。重启会还原数据 |
+| 数据库版 | [配置和迁移](#7-登录账户与租户) · [验证登录](#验证) | `alice` 登录后只能访问自己所属租户的文章 |
+| 可选功能 | [成员管理](#可选的成员用户和租户管理页) · [单点登录](#跨应用统一登录态sso) · [反向代理](#部署到反向代理之后) | 按项目需要接入 |
 
-```mermaid
-flowchart LR
-    auth["FlyAccountPlugin<br/>登录 · TOTP · 租户成员角色"] --> panel["Panel 后台面板<br/>侧栏导航 · 明暗主题 · 布局"]
-    panel --> dash["DashboardContract<br/>并发加载 Stat / Chart 卡片"]
-    panel --> res["ResourceContract<br/>自动生成 List · Create · View · Edit 四页"]
-```
-
-本文统一从 `kxed` 根包导入；如果你在独立子 crate 中直接引用底层包，按下表对照路径（`sdui::` 已重导出全部运行时类型）：
-
-| `kxed` 统一路径 | 独立 crate 路径 | 提供什么 |
-|---|---|---|
-| `kxed::plugins::livecell::` | `kxed_livecell::` | 底层组件引擎：`LiveComponent`、`Html`、`style!`、`Layout` |
-| `kxed::plugins::livecell::sdui::` | `kxed_livecell::sdui::` | 界面组件：表单 `Schema`、输入框、表格、`StatWidget` |
-| `kxed::plugins::livecell::fly::` | `kxed_livecell::fly::` | 后台框架：`Panel`、`ResourceContract`、增删改查页面 |
-| `kxed::plugins::livecell::LivecellPlugin` | `kxed_plugins::livecell::LivecellPlugin` | 挂载到 `App` 的路由与生命周期插件 |
+准备好 [Rust 工具链](../../../README.md#快速开始)，保留本机 8080 端口。示例使用 `kxed` 主包。[独立包的导入路径](../README.md#分层与-feature)另列。
 
 ## 1. 工程骨架
 
-先建一个空目录 `newsroom`，前半部分总共只有 6 个文件：
-
-- `Cargo.toml`：引入 `livecell-fly` 特性（会自动带上组件库与会话支持，不用单写 `tokio` 或 `serde_json`，见 [README 快速开始](../../../README.md#快速开始)）。
-- `assets/app.css`：后台主题色样式表（编译期通过 `style!(file: ...)` 内嵌进二进制，编译前必须先建好该文件）。
-- `src/store.rs`：文章的增删改查数据层。
-- `src/articles.rs`：文章列表、表单与权限定义。
-- `src/home.rs`：首页统计卡片仪表盘。
-- `src/main.rs`：组装侧栏面板并启动服务。
+新建 `newsroom` 目录，进入目录后创建 `src` 和 `assets`。编译前需写完样式表和四个 Rust 文件。
 
 `Cargo.toml` 的完整内容是：
 
@@ -63,13 +46,13 @@ kxed = { version = "0.0.19-alpha", features = ["livecell-fly"] }
 }
 ```
 
-这一步新建 `assets/app.css`，把后台默认蓝色主色换成青色（teal），明暗主题都会自动适配。注意换主色时要把悬停色和焦点外框 `--kxed-ring` 一起写在 `.kxed-fly` 里覆盖掉根节点的默认值（全部颜色变量见 [Livecell 主题 token](LIVECELL.md#主题-token)）。
+应用在编译时嵌入样式。要更换主色，同时覆盖 `.kxed-fly` 内的悬停色和 [焦点色](LIVECELL.md#主题-token)。
 
 ## 3. 文章、首页与入口
 
 ### 第 1 步：数据存取层 `src/store.rs`
 
-我们先用内存数组预置 3 篇示例文章，所有读写方法都显式接收 `tenant` 参数（前半部分固定返回 `"public"`，第 7 节换 SQLite 时 `articles.rs` 不用改一行代码）。
+预置 3 篇文章。每个读写方法都接收租户名，内存版固定用 `"public"`。换数据库后可以沿用资源页。
 
 新建 `src/store.rs`：
 
@@ -193,7 +176,7 @@ impl Store {
 
 ### 第 2 步：文章资源页 `src/articles.rs`
 
-在 Fly 里，实现一个 `ResourceContract` 就能一次生成列表、新建、详情和编辑四个页面。你只需要写清表格有哪些列（`table`）、表单有哪些输入框（`form`）、当前用户能做什么操作（`access`）以及增删改查调哪个函数。
+用 `ResourceContract` 声明表格列、表单、访问权限和数据读写方法。Fly 据此生成列表、新建、详情和编辑页。
 
 新建 `src/articles.rs`：
 
@@ -340,23 +323,24 @@ impl ResourceContract for Articles {
 }
 ```
 
-- 详情标题与分页器：`record_label` 返回文章标题作为详情页和编辑页的顶栏标题（多语言接入见 [4. 跑起来](#4-跑起来)）；小表用 `MemoryRecords` 在内存搜索分页，大表换用 `SeaOrmStore::list` 让数据库执行分页（见 [Fly 合同](FLY.md)）。
-- 复用后端 `Policy`：如果你的 JSON API 已经写了对象级 `Policy`，在后台可以通过 `LivecellPlugin::app_ctx()` 直接调 `record_access` 共用同一套权限规则：
+这里用 `MemoryRecords` 在内存中搜索和分页。文章较多时让 [SeaOrmStore](FLY.md#可选-seaorm-数据服务) 在数据库分页。
 
-<!-- 不编译：find 是业务 service 的取数方法，Post 需要用 App::policy 登记 Policy -->
+已接入 [Cedar](../../plugins/docs/AUTHZ.md) 时，在 `access` 中把策略声明的查看、修改和删除动作传给 `record_access`。
+
+<!-- 不编译：应用提供 find 方法、实现 AccessResource 的 Post 和三个对应动作 -->
 ```rust,ignore
 async fn access(&self, viewer: &Viewer, id: Option<&i64>) -> Result<ResourceAccess, ResourceError> {
     let Some(id) = id else {
         return Ok(ResourceAccess::none().allow(ResourceOperation::List).allow(ResourceOperation::Create));
     };
     let post = self.find(viewer, id).await?;
-    self.app.record_access(viewer, &post).await
+    self.app.record_access(viewer, &post, "view", "update", "delete").await
 }
 ```
 
 ### 第 3 步：仪表盘首页 `src/home.rs`
 
-首页实现 `DashboardContract`，里面的每张统计卡片是一个独立的 `DashboardWidget`，打开页面时先出骨架屏，再后台并发拉数填入。
+首页实现 `DashboardContract`。每张统计卡片实现 `DashboardWidget`，页面打开后并发取数。
 
 新建 `src/home.rs`：
 
@@ -427,7 +411,7 @@ impl DashboardWidget for ArticleCounts {
 }
 ```
 
-单张卡片拉数失败不会拖垮整张首页（详见 [Fly 的仪表盘](FLY.md#仪表盘) 与 [fly-tenant 示例](../../../examples/fly-tenant/README.md)）：
+[单卡状态](FLY.md#卡片状态映射与并发预算)由各自的加载结果决定。
 
 | `load` 返回值 | 卡片在页面上的显示效果 |
 | --- | --- |
@@ -439,7 +423,7 @@ impl DashboardWidget for ArticleCounts {
 
 ### 第 4 步：组装入口 `src/main.rs`
 
-用 `Panel::new` 把品牌名、首页仪表盘和文章资源挂到根路径 `"/"`，默认监听 `127.0.0.1:8080`（见 [进程缺省行为](../../../docs/CONFIGURATION.md#进程缺省行为)）。
+用 `Panel::new` 把首页和文章资源挂到根路径。
 
 `src/main.rs` 的完整内容是：
 
@@ -479,13 +463,13 @@ async fn main() -> kxed::Result<()> {
 
 ## 4. 跑起来
 
-启动服务：
+在 `newsroom` 目录启动服务。
 
 ```bash run
 cargo run
 ```
 
-另开一个终端，测试首页、文章列表和不存在的文章 ID：
+另开终端核对首页、列表和不存在的文章。
 
 ```bash exec
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/
@@ -494,7 +478,7 @@ curl --silent http://127.0.0.1:8080/articles | grep -o 'Ship the admin panel' | 
 curl --silent http://127.0.0.1:8080/articles/999 | grep -o 'Back to Articles' | head -n 1
 ```
 
-预期输出（Livecell 首屏壳恒返回 200，找不到记录时渲染带返回按钮的 404 结果卡片）：
+预期前两项返回 200。最后一项检查错误页中能否返回列表。
 
 ```text output
 200
@@ -503,18 +487,17 @@ Ship the admin panel
 Back to Articles
 ```
 
-现在用浏览器打开 `http://127.0.0.1:8080/`，你会看到完整的管理后台：
+在浏览器打开 `http://127.0.0.1:8080/`。
 
-- 首页与侧栏：左侧导航固定显示 `Dashboard` 和 `Articles`，右上角可切换明暗主题；首页卡片显示 `All articles` 为 3、`Published` 为 1，点 `Refresh` 局部刷新读数。
-- 列表搜索与排序：点进 `Articles` 后输入关键词或点表头排序，条件实时同步到浏览器地址栏 URL，刷新页面或点后退都不会丢筛选状态。
-- 新建、编辑与删除：点 `New Article` 新建文章（标题少于 3 个字会在本地和服务端同时报错拦截），点表格行进入编辑页，点删除弹出二次确认框。
+1. 核对 `All articles` 为 3、`Published` 为 1。点 `Refresh` 更新计数。
+2. 打开 `Articles` 搜索和排序，刷新后应保留条件。
+3. 点 `New Article`，标题少于 3 个字符时应提示错误。修正并保存，打开记录编辑，删除时应出现确认框。
 
 ### 把界面切换成中文或多语言
 
-Fly 内置了英文（`en`）、简体中文（`zh-CN`）和印地语（`hi`）三套系统界面文案（详见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言) 与 [Fly 界面语言](FLY.md#界面语言)）：
+在 `config/i18n.toml` 配置 `supported = ["en", "zh-CN"]` 和 `default_locale = "zh-CN"`。内置按钮、分页和账户页使用中文。
 
-- 启用内置中文：在 `config/i18n.toml` 里写 `supported = ["en", "zh-CN"]`（可加 `default_locale = "zh-CN"`），按钮、分页、登录页会自动切换成中文。
-- 翻译你自己的列名和表单标签：把业务 `.ftl` 翻译文件编成 `static MESSAGES: LazyLock<Builtin>`，传给 `LivecellPlugin::new().with_messages(&MESSAGES)?`（普通 HTTP API 也要用时再注册 `I18nPlugin` 指向同一批文件，见 [fly-tenant](../../../examples/fly-tenant/README.md)）：
+把业务标签写入 `.ftl` 文件，编译成 `static MESSAGES: LazyLock<Builtin>`，再调用 `LivecellPlugin::new().with_messages(&MESSAGES)?`。HTTP API 也需要这些文案时，按 [fly-tenant](../../../examples/fly-tenant/README.md) 注册 `I18nPlugin`。
 
 | 业务文案所在位置 | 调用方法 |
 | --- | --- |
@@ -527,31 +510,16 @@ Fly 内置了英文（`en`）、简体中文（`zh-CN`）和印地语（`hi`）�
 
 ## 5. 四个页面各自要什么
 
-`Panel::resource` 默认把 `plural_label()` 转成小写路径，自动挂好四个标准页面（在线演示见 [`ListPage`](https://admin.kxed.dev/admin/products)、[`CreatePage`](https://admin.kxed.dev/admin/products/create)、[`ViewPage`](https://admin.kxed.dev/admin/products/1)、[`EditPage`](https://admin.kxed.dev/admin/products/1/edit)）：
+| 页面 | 路由 | 需要提供的业务逻辑 |
+| --- | --- | --- |
+| 列表 | `/articles` | `list` 或 `records` 取数，按表与行分别执行 `access` |
+| 新建 | `/articles/create` | 用 `form` 收集数据，校验后调 `create` |
+| 详情 | `/articles/{id}` | `find` 读取文章，`record_label` 返回标题 |
+| 编辑 | `/articles/{id}/edit` | `find` 填入初值，校验后调 `update` |
 
-| 页面 | 自动生成的路由 | 页面内部调用的 `ResourceContract` 方法 |
-|---|---|---|
-| `ListPage` | `/articles` | `access`（表级 `None` + 每行 `Some(id)`）、`table`、`table_defaults`、`tree_parent`、`list`/`records`、`key_field`、`delete`、自定义动作；开启回收站另调 `list_deleted` 与 `restore` |
-| `CreatePage` | `/articles/create` | `access`（`None`）、`form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、自定义动作 |
-| `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`delete`、自定义动作 |
-| `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、自定义动作 |
+[默认实现](FLY.md#默认派生方法速查)可以从表单生成列和详情。需要额外能力时查[乐观锁](FLY.md#乐观锁)、[行操作](FLY.md#自定义动作)、[批量事务](FLY.md#批量写入)、[导入导出](FLY.md#导出与导入)或[回收站](FLY.md#回收站)。
 
-写一个新的 `ResourceContract` 时，必填项只有 `Record`、`Id`、`label`、`form`、`access`、`find` 和 `list`（或 `records`），其余方法都有开箱即用的默认实现：
-
-| 可选覆写的方法 | 不写时的默认行为 |
-| --- | --- |
-| `plural_label` / `routes` | 复数名同 `label`，按它生成四条路由 |
-| `key_field` / `record_id` / `version_field` | 主键列默认 `"id"`，按 `FromStr` 解析，默认不开乐观锁 |
-| `table` / `infolist` / `record_value` | 从表单提取顶层非敏感字段生成表格列与只读详情（自动隐藏 `tenant` 等内部列） |
-| `validator` / `dehydrator` | 自动按 `form()` 上的字段规则做校验，并过滤掉只读、禁用、隐藏和未声明字段 |
-| `create` / `update` / `delete` / `actions` | 只读资源不用写增删改（默认返回 `Failed`）；自定义动作默认为空 |
-
-常用业务扩展点速查：
-
-- 防多人同时改同一行互相覆盖（乐观锁）：实体加 `#[lock_version]` 后覆写 `version_field()`，在 `update` 里调 `update_checked` 转成 `ResourceError::version_conflict()`（见 [乐观锁](../../plugins/docs/SEAORM.md#乐观锁) 与 [Fly 乐观锁](FLY.md#乐观锁)）。
-- 行操作按钮与批量事务：自定义审批或上下架按钮写进 `actions()` 并实现 `authorize_action`（或用 `ResourceAction::run(proc)` 绑 procedure，见 [FLY 自定义动作](FLY.md#自定义动作)）；批量事务用 `store.bulk(viewer, ids).transactional()`（见 [批量写入](FLY.md#批量写入)）。
-- CSV 导入导出与回收站：把内置 `ExportAction` / `ImportAction` 放进 `actions()` 即得 CSV 导入导出（见 [导出与导入](FLY.md#导出与导入)）；软删除回收站实现 `list_deleted` / `restore` 并放行 `ResourceOperation::Restore`（见 [回收站](FLY.md#回收站)）。
-- 菜单分组与顶栏布局：用 `.group("Content", ..)` 给侧栏加折叠分组，用 `.layout(..)` 切换侧栏（默认 `Layout::side()`）、混合栏（`Layout::mix()`）、纯顶栏（`Layout::top()`）和多标签页栏（`.tabs_bar()`，见 [Panel 与导航](FLY-DESIGN.md#panel-与导航)）：
+多个资源可以分组放在[侧栏](FLY-DESIGN.md#panel-与导航)。
 
 <!-- 不编译：Panel 链的片段，Articles 与 Tags 是应用自己的 Resource -->
 ```rust,ignore
@@ -563,13 +531,13 @@ Panel::new("newsroom", "/", access)
     .layout(Layout::mix().tabs_bar())
 ```
 
-- 在自定义 API 里复用表单校验规则：字段显隐联动（[visible_when](SDUI.md#本地联动-visible_when)）和基础规则（[客户端校验](SDUI.md#客户端校验)）前后端共用，唯一键冲突可在数据层返回 `ResourceError::conflict(msg).on_field(name)` 标红对应输入框。表单外的接口也能直接调用同一套 `Validator`：
+表单外的接口也可以调用 `Validator`。写入时遇到唯一键冲突，用 `ResourceError::conflict(msg).on_field(name)` 将错误显示在对应字段。
 
 ```rust
 ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?;
 ```
 
-如果该入口拿到了请求语言参数，改调本地化版本返回对应语言的报错文案：
+请求已确定语言时，调用本地化版本。
 
 ```rust
 ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, viewer, &language)?;
@@ -577,15 +545,13 @@ ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, v
 
 ## 6. 生命周期与部署
 
-把 Fly 后台部署到线上或多节点集群前，注意四条运行边界：
-
-- 渲染函数不查库：`render` 是纯同步拼接 HTML，查数据库和调外部接口一律放在 `mount`、`event`、`info`、`query` 里执行，且每次查询都要带上 `Viewer` 的租户条件（开启审计列的实体在 `SeaOrmStore` 需打开审计以走软删除，见 [审计与软删除](FLY.md#审计与软删除)）。
-- 区分首次打开与断线重连：只有 `MountReason::Initial` 代表用户新打开页面（`Navigate` 是页内跳转，`Remount` 是跨节点重连恢复），一次性写操作只放在 `Initial` 分支或加幂等键保护。
-- 多实例文件上传与静态资源：多实例部署时，`UploadHandler` 必须存到对象存储（如 `ObjectStoreUploads`）或共享磁盘，并给文件字段配 `verify_token`（见 [租户权限与数据条件](FLY.md#租户权限与数据条件) 与 [livecell-cluster](../../../examples/livecell-cluster/README.md)）；各实例的 `livecell.assets.local_dir` 静态文件也要保持一致（见 [Livecell 多实例部署](../../../deploy/README.md#livecell-多进程)）。
+- 同步 `render` 只渲染已取得的数据。在 `mount`、`event`、`info` 或 `query` 中按可信 `Viewer` 的租户查询。
+- 首次挂载、页面跳转、断线重挂都会执行 `mount`。一次性写操作只在 `MountReason::Initial` 执行，或使用幂等键。
+- 多实例共用上传存储并同步静态文件。文件字段配置 `verify_token`。见[集群示例](../../../examples/livecell-cluster/README.md)与[部署要求](LIVECELL.md#84-部署硬约束)。
 
 ### 服务端事件驱动页面自动刷新
 
-后台订单被别的接口发货后，想让正在看页面的运营人员不用点刷新就看到新状态：让自定义页面在 `mount` 里调 `ctx.subscribe(format!("orders:{tenant}"))`，并在后端事件订阅函数里往该频道发一条通知（`publish` 会自动通知全集群所有在线节点，见 [LIVECELL 第 10 节](LIVECELL.md#10-通知和-realtime)）：
+要在发货后自动刷新订单页，在 `mount` 中调用 `ctx.subscribe(format!("orders:{tenant}"))`。后端事件处理函数向同一[主题](LIVECELL.md#topic-订阅)发布通知。
 
 ```rust
 #[on(OrderShipped)]
@@ -600,17 +566,13 @@ async fn refresh_orders(ctx: &AppCtx, event: OrderShipped) -> Result<(), AppErr>
 
 ## 7. 登录、账户与租户
 
-现在把演示版升级成带真实登录、SQLite 存储和多租户隔离的后台：所有面板路径挂到 `/t/{tenant}` 下，未登录访问自动跳转到 `/account/login`。这一步由三个内置部件配合完成：
+先停止内存版服务。保留文章页、首页和 CSS，替换依赖、存储和入口。新地址为 `/t/{tenant}/articles`，未登录的浏览器会跳转到 `/account/login`。
 
-| 内置部件 | 作用 |
-|---|---|
-| `SeaOrmAccountService` | 管理用户表、密码哈希、防爆破限流、两步验证（TOTP）和租户成员关系 |
-| `FlyAccounts` | 在每次请求与点击动作时实时查表核对用户的租户成员角色 |
-| `FlyAccountPlugin::seaorm` | 一键挂载登录、退出、改密、TOTP 绑定、租户切换页面和数据库 session 存储 |
+下面会在本地创建数据库并回滚一次演示表。只在新建的 `newsroom` 目录操作。
 
 ### 依赖与配置
 
-第 1 步：把依赖切换为 `livecell-fly-seaorm`、SQLite、迁移与 `security` 安全插件，`Cargo.toml` 的完整内容是：
+改用 SQLite、SeaORM 和账户插件。`Cargo.toml` 的完整内容是：
 
 ```toml
 [package]
@@ -623,7 +585,7 @@ rust-version = "1.98.1"
 kxed = { version = "0.0.19-alpha", features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-migration", "security"] }
 ```
 
-第 2 步：准备配置文件。本地开发专属项放进 `config/environments/local/`，这样线上设 `KXED_ENV=production` 时不会误关 HTTPS Cookie 或误信直连 IP（见 [打包自有应用](../../../deploy/README.md#打包自有应用) 与 [Fly 账户与会话](FLY.md#账户与会话)）。
+将本地 HTTP 例外放在 `config/environments/local/`。生产环境设 `KXED_ENV=production` 并使用 HTTPS。
 
 本地直连开发设来源 IP 策略为 `peer`，新建 `config/environments/local/security.toml`：
 
@@ -632,7 +594,7 @@ kxed = { version = "0.0.19-alpha", features = ["livecell-fly-seaorm", "seaorm-sq
 policy = "peer"
 ```
 
-本地 `http://127.0.0.1` 没有 TLS 证书，关闭开发环境的 Cookie `Secure` 限制，新建 `config/environments/local/session.toml`：
+仅为本机 HTTP 调试关闭 Cookie 的 `Secure` 属性。新建 `config/environments/local/session.toml`。
 
 ```toml
 [cookie]
@@ -646,7 +608,7 @@ url = "sqlite://newsroom.sqlite?mode=rwc"
 max_connections = 8
 ```
 
-开启 SQLite WAL 模式避免服务运行期间跑运维命令撞锁，新建 `config/environments/local/database.toml`：
+开启 SQLite WAL，让运维命令与服务共享数据库。新建 `config/environments/local/database.toml`。
 
 ```toml
 sqlite_journal_mode = "wal"
@@ -659,17 +621,15 @@ sqlite_journal_mode = "wal"
 totp_issuer = "newsroom"
 ```
 
-填入本地开发用的固定加密密钥（线上请用 `KXED__APP__KEY` 注入新生成的随机密钥，见 [密钥生成](../../../deploy/README.md#密钥生成)），新建 `config/environments/local/app.toml`：
+演示密钥仅供本地使用。上线前通过 `KXED__APP__KEY` 注入[独立密钥](../../../deploy/README.md#密钥生成)。新建 `config/environments/local/app.toml`。
 
 ```toml
 key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhOTg3NjU0MzIxMA=="
 ```
 
-- 调大上传限制提示：`security.max_body_bytes`、`server.http.max_body_bytes` 和 Livecell 上传限制默认都是 2 MiB，允许传大文件时记得三处一起调大。
-
 ### 表与迁移
 
-迁移和账户插件使用同一份 `AccountTables`。把 `SeaOrmAccountService::migrations(account_tables())` 放在迁移列表最前面，后面接上文章表 `CreateArticles`，并写一个 `DemoSeeder` 供命令行灌入初始演示文章（`FlyAccountPlugin::seaorm` 会在启动时自动建好认证和 session 表，不用手写迁移；详见 [业务表迁移](../../plugins/docs/SEAORM.md#业务表迁移) 与 [迁移与演示数据](../../../docs/guide/06-migrations.md#演示数据)）。
+迁移和插件共用 `AccountTables`。先合入账户迁移，再建文章表。用 `DemoSeeder` 添加[演示数据](../../../docs/guide/06-migrations.md#演示数据)。认证和会话表由账户插件创建。
 
 新建 `src/db.rs`：
 
@@ -752,7 +712,7 @@ impl Seeder for DemoSeeder {
 
 ### 按租户存取
 
-把 `src/store.rs` 换成 SeaORM 数据库实现，对外方法名和参数保持原样（`articles.rs` 完全不用动）。每次调用 `tenant` 都会经 `member_role_of` 实时查库确认该用户仍在当前租户内，被踢出租户的人点任何按钮都会立刻被拦下；所有 SQL 都带 `Column::TenantId.eq(tenant)` 隔离数据（数据库报错自动转为 `ResourceError`，见 [可选 SeaORM 数据服务](FLY.md#可选-seaorm-数据服务)）。
+沿用内存版的方法签名。`member_role_of` 复核当前成员资格，查询、更新和删除都要加 `Column::TenantId.eq(tenant)`。
 
 `src/store.rs` 的完整内容是：
 
@@ -879,9 +839,9 @@ impl Store {
 }
 ```
 
-### 接线
+### 注册插件和面板
 
-更新 `src/main.rs`。用 `FlyAccountPlugin::seaorm` 注册账户路由和数据库会话，避免重复注册 `SessionPlugin` 或 `AuthPlugin`。显式启用 `Tenancy::Multi`，再在 `with_panels` 回调里把面板挂到 `/t/{tenant}` 下。
+用 `FlyAccountPlugin::seaorm` 注册账户路由和数据库会话。它已提供 `SessionPlugin` 和 `AuthPlugin`。启用 `Tenancy::Multi`，在 `with_panels` 中登记面板。
 
 `src/main.rs` 的完整内容是：
 
@@ -931,7 +891,7 @@ async fn main() -> kxed::Result<()> {
 
 ### 可选的成员、用户和租户管理页
 
-应用通过 `Authorizer` 决定谁能管理成员、用户和租户。下面沿用 [fly-tenant 的角色与授权器](../../../examples/fly-tenant/src/roles.rs)。业务租户的 `admin` 可以管理本租户成员。运维租户 `ops` 的 `operator` 可以管理全站用户和租户。完整接法见 [main.rs](../../../examples/fly-tenant/src/main.rs)。
+需要管理页时再改入口。沿用 [fly-tenant 的授权器](../../../examples/fly-tenant/src/roles.rs)，业务租户的 `admin` 管本租户成员，`ops` 租户的 `operator` 管全站用户与租户。[查看完整入口](../../../examples/fly-tenant/src/main.rs)。
 
 <!-- 不编译：在上文 main 中替换账户插件的配置，roles 由应用提供 -->
 ```rust,ignore
@@ -965,7 +925,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles", db::
 
 `with_initial_role` 指定创建租户时首位成员的角色。省略它或传入无效的角色名时，获授权的用户只能查看租户列表和详情，直接提交创建请求也会被拒绝。
 
-`with_role_labels` 只设置本应用顶栏账户菜单的角色显示名。未配置的角色显示原值。`with_role_options` 限制成员页可填写的角色。两项配置都不授予权限。显示名使用 `Text::msg` 时，把相应的文案加入应用语言目录。详见[内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)。
+`with_role_labels` 设置菜单中显示的名称，`with_role_options` 限制成员页的选项。授权仍由[应用策略](FLY.md#内置成员页与用户管理页)决定。
 
 按示例的授权规则创建运维账号后，登录 `ops` 可在 `/t/ops/users` 开户，在 `/t/ops/tenants` 创建租户。
 
@@ -996,7 +956,7 @@ let user = admin.require_user_id(&input.username).await?;
 admin.add_member_in_tenant(user, &input.tenant, &input.role).await?;
 ```
 
-- 开放自助注册：在 `FlyAccountPlugin` 链上加 `.with_registration()` 即开启 `/account/register` 页面（见 [自助注册](FLY.md#自助注册)）；自定义 JSON 注册接口把路径加入 `auth.anonymous_paths` 后调用 `register` 即可（成功建立登录 session，重名返 409 `username_taken`，密码过短返 422 `password_too_short`）：
+需要[自助注册](FLY.md#自助注册)时，加 `.with_registration()` 启用 `/account/register`。自建 JSON 路由要登记到 `auth.anonymous_paths`。
 
 <!-- 不编译：handler 主体片段，可编译完整版见 examples/fly-tenant/src/signup.rs -->
 ```rust,ignore
@@ -1004,18 +964,17 @@ let accounts = ctx.fly_accounts()?;
 let id = accounts.register(&session, ctx.client_ip(), &signup.username, &signup.password).await?;
 ```
 
-- [模拟登录](FLY.md#模拟登录)由应用授权器按 `Auth::Action::"Impersonate"` 检查操作者和目标账户。运维页面的接法见[队列页与死信页](FLY.md#队列页与死信页)和[请求记录页](FLY.md#请求记录页)。
-- 移动端 JWT 并存与上线预检：后台与移动端 API 共存时加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`（见 [认证合同](../../plugins/docs/AUTH.md)）；上线前跑 `config check` 可离线核对全部配置（见 [不在预检范围的项](../../../docs/CONFIGURATION.md#不在预检范围的项)）。
+扩展阅读包括[模拟登录](FLY.md#模拟登录)、[队列与死信](FLY.md#队列页与死信页)、[请求记录](FLY.md#请求记录页)和[认证方式](../../plugins/docs/AUTH.md)。
 
 ### 验证
 
-第 1 步：启动服务，自动完成数据库建表与迁移：
+1. 启动服务并自动迁移。
 
 ```bash run
 cargo run
 ```
 
-第 2 步：另开一个终端，用内置的 `fly` 命令创建租户 `acme`，并给成员 `alice` 指定 `admin` 角色（手工在终端跑 `fly user create` 会提示无回显输入密码，这里用临时文件重定向演示，用完删掉 `password.txt`）：
+2. 另开终端，进入同一目录。新建租户 `acme`，创建账户 `alice` 并赋予 `admin` 角色。下例使用临时密码文件，测试后删除它和 `cookies.txt`。
 
 ```bash exec
 printf '%s\n' 'newsroom-demo-password' > password.txt
@@ -1033,9 +992,7 @@ cargo run -- fly user create alice --display-name Alice < password.txt
 cargo run -- fly member add acme alice --role admin
 ```
 
-- 日常账号维护命令：重置密码用 `fly user password alice`（旧登录态立刻作废），重置两步验证用 `fly totp reset`，停用账号用 `fly user disable`，换了新 `app.key` 后跑 `fly totp rekey` 重加密密钥（完整参数见 [账户运维命令](FLY.md#账户运维命令)）。
-
-第 3 步：验证文章表回滚、查看迁移状态、重新建表并灌入 3 篇演示文章：
+3. 在演示数据库上回滚文章表，检查迁移状态，再重新建表并添加数据。
 
 ```bash exec
 cargo run -- migrate down --force
@@ -1084,11 +1041,12 @@ SEEDER
 DemoSeeder
 ```
 
-第 4 步：验证未登录访问返回 401，带上 CSRF 令牌登录成功后 303 跳转到 `/t/acme/articles` 并读出文章标题：
+4. 未登录的 curl 请求应返回 401。获取 CSRF 令牌并登录后，检查跳转地址与文章标题。
 
 ```bash exec
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/t/acme/articles
-CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
+CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | grep -o '<input[^>]*name="csrf"[^>]*>' | sed -n 's/.*value="\([^"]*\)".*/\1/p' | head -n 1)
+test -n "$CSRF"
 curl --silent --output /dev/null --write-out '%{http_code} %header{location}\n' --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode username=alice --data-urlencode password=newsroom-demo-password http://127.0.0.1:8080/account/login
 curl --silent --cookie cookies.txt http://127.0.0.1:8080/t/acme/articles | grep -o 'Ship the admin panel' | head -n 1
 ```
@@ -1101,46 +1059,63 @@ curl --silent --cookie cookies.txt http://127.0.0.1:8080/t/acme/articles | grep 
 Ship the admin panel
 ```
 
-现在用浏览器访问 `http://127.0.0.1:8080/t/acme/articles`，会自动跳到登录页；输入 `alice` 和 `newsroom-demo-password` 登录后回到文章列表。`alice` 只加入了 `acme`，顶栏显示个人账户菜单。加入多个租户后才显示租户切换菜单。扩容多实例时只需共用同一个数据库与 `app.key`，按 [多实例集群](../../../docs/guide/16-cluster.md) 配好组网方式，并把限流切到 Redis 或设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（见 [fly-tenant](../../../examples/fly-tenant/README.md)）。
+浏览器打开 `http://127.0.0.1:8080/t/acme/articles`，以 `alice` 和 `newsroom-demo-password` 登录。页面应返回文章列表。账户只属于 `acme`，顶栏不会出现租户切换菜单。访问未加入的租户，不能看到任何文章。
 
 ### 跨应用统一登录态（SSO）
 
-总台与多个子站（miniapp）各自拥有不同的 `app.slug` 或 `app.key` 时，默认会按应用前缀隔离会话 Cookie 与存储命名空间。
+默认按应用隔离登录态。启用 SSO 时，在各应用的 `config/fly.toml` 中配置 `[accounts.sso]`，或调用 `FlyAccountPlugin::with_sso`、`FlyDatabaseAccountPlugin::with_sso`。
 
-需要在多应用间无感漫游登录态时，可在代码侧通过 `FlyAccountPlugin::with_sso` / `FlyDatabaseAccountPlugin::with_sso` 启用，或在部署环境的 `fly` 配置文件中写入：
+通过密钥管理系统向各应用注入同一个 `shared_key`（别名 `cookie_key`），采用标准 Base64 编码，解码后至少 64 字节。各应用可保留自己的 `app.key`。
+
+下例用于无状态子站。总台省略 `login_url`。
 
 ```toml
-[fly.accounts.sso]
+[accounts.sso]
 enabled = true
-stateless = true                  # 方案 A：无状态自包含 AEAD Cookie SSO，子应用无需共享 Hub 数据库
-cookie_name = "kxed_sso"          # 覆盖各自 app.slug 前缀
-cookie_domain = ".example.com"    # 同根域共享；同域反代下留空走 host-only
-session_namespace = "corp_sso"    # 方案 B：共享 Redis / Valkey 时统一命名空间与键前缀
-login_url = "https://hub.example.com/account/login" # 子站未登录时 302 跳转总台并附带校验后的 next；多入口地址（localhost/局域网/Tailscale）可用 http://{host}:18000/account/login 或 {scheme}://{host}:18000/account/login
+stateless = true
+cookie_name = "kxed_sso"
+cookie_domain = "example.com"
+login_url = "https://hub.example.com/account/login"
 allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
-shared_key = "base64:..."         # AEAD 加密共享密钥（标准 Base64，>= 64 字节，与 app.key 同格式，别名 cookie_key），与各应用 app.key 解耦
 ```
 
-多应用使用 `FlyAccountPlugin::seaorm` 时，为避免被迫共用同一个业务数据库，提供两种免同库一等方案：
+| 会话存储 | 配置 | 适用条件 |
+| --- | --- | --- |
+| 加密 Cookie | `stateless = true`，可用 `with_revocation_check` 自定义吊销检查 | 子站独立存储业务数据，验签后构建 `Viewer` 与 `ViewerProfile` |
+| Redis 或 Valkey | 启用 `auth-redis`，用 `.with_redis_sessions()` 或 `auth.backend = "redis"`，会话后端选 `redis` 或 `cookie` | 各应用共用会话池和 `session_namespace`，可集中撤销 |
+| SQL | 关闭无状态模式且未启用共享 Redis | 所有应用须共用 SeaORM 数据库。启动时有 `WARN` 提醒 |
 
-- **方案 A：无状态自包含 AEAD 签名 Cookie（零共享库、零额外中间件）**：在总台与子站开启 `FlySsoConfig::enabled().with_stateless(true).with_cookie_key(key)`（或 TOML `stateless = true` + `shared_key` / `cookie_key`）。总台登录、两步验证与切租户时自动签发 AEAD 加密 Cookie（携带 `user_id`/`email`/`name`/`tenant`/`roles`/`issued_at`/`exp` 与可选 `version`）；子站连接各自独立 SeaORM 业务库即可直接验签构建 `Viewer` 与 `ViewerProfile`，并完整支持 `login_url` 跨站回跳、跨子域登出清 Cookie 以及 `with_revocation_check` 撤销钩子。
-- **方案 B：共享 Redis / Valkey 会话池（独立业务库 + 即时全网撤销）**：启用 `auth-redis` 后，在 `FlyAccountPlugin::seaorm(..)` 上链式调用 `.with_redis_sessions()`，或在配置中设置 `auth.backend = "redis"`（配合 `session.backend = "redis"` 或 `"cookie"`）。各应用业务表保持完全独立、仅共享同一 Redis/Valkey 会话池（自动复用 `sso.session_namespace` 对齐键前缀），总台撤销或踢下线后全网即时失效。
-- **启动诊断**：若开启 `sso.enabled = true` 但既未启用 `stateless` 也未配置共享 Redis，启动日志会输出 `WARN` 提示当前仍要求共用同一 SeaORM 数据库，并给出上述两种免同库切换指引。
-- **多 Host 同域登录与防死循环**：
-  - Spoke `login_url` 与 `[mesh.iam].admin_url` 均支持 `{host}` 与可选 `{scheme}` 占位符（如 `http://{host}:18000/account/login`、`http://{host}:18100/admin`）。Spoke 重定向按请求 `Host`（域名、IPv4 或 IPv6 `[::1]`）经 `allowed_redirect_hosts` 校验后展开，Hub/Spoke 侧栏应用切换器同样按当前请求 `Host` 展开；
-  - `KXED_ENV=local` 下 `allowed_redirect_hosts` 支持 `"private"`（`localhost`、`127.0.0.0/8`、`::1`、RFC 1918 与 Tailscale `100.64.0.0/10`）及显式 CIDR（如 `192.168.0.0/16`），非 `local` 环境在 `config check` 与启动期硬拦截报错；
-  - Hub 侧在 `cookie_domain` 留空（host-only Cookie）且 `next` 指向异 Host 时，优先将 `next` 的 host 改写为当前 Hub 请求 host（保留原端口与路径）并复验 `allowed_redirect_hosts`，通过则跳往同 Host 目标应用，否则记 `WARN` 并安全降级回本 Hub 默认落点，杜绝跨 Host 无法携带 Cookie 导致的无限重定向。
-- **子站退出连带结束总台会话**：子站与总台都启用 `MeshPlugin` 且吊销核对没关（`revocation.mode` 不是 `off`）时，子站退出会通过 Mesh 方法 `kxed.sso.end_session` 把 SSO 票据交给总台，总台验签后只撤销票据所属的那一条会话，并推送给其他子站。没接 Mesh、总台失联或票据不带会话 ID 时，子站照常清掉自己的会话和 SSO Cookie，但停在提示页，说明总台会话仍在，并给出前往总台的链接；这时直接回登录页会被总台静默签回。
-- **写方法里读成员角色**：无状态子站的 `Viewer::roles()` 返回 SSO Cookie 里总台签发的当前租户成员角色（总台 `AccountService` 的租户成员角色，最多一个，如 `owner`、`admin`；页面、POST、上传、导出与 `RequestViewer` 拿到同一份），可以直接写进审计行或做业务分支；授权仍走 `Authorizer`。有状态会话的 `Viewer` 不带角色，`roles()` 返回 `None`，应用按 `subject` 与 `tenant` 自己查，不能把 `None` 当成没有角色。
-- **读应用岗位**：总台经授权同步下发的应用岗位（如 `AppRole::"<app>:<key>"`）不在 Cookie 里，`roles()` 读不到。应用从 `ctx.require_state::<Arc<CedarAuthorizer>>()` 取授权引擎，用 `store().load_closure(&[principal], now_us)` 读出主体的父实体闭包，再按实体类型筛选。
-- **总台失联回 503**：吊销核对按 `on_hub_unavailable = "fail_closed"` 拿不到结论时，要求登录的页面回 `503`（code `authentication_unavailable`），不清 SSO Cookie、不跳总台登录，避免总台认得会话又签回来形成重定向循环；伪造、过期或已吊销的票据仍跳总台登录。
-- **表单提交目标**：`login_url` 带 `{host}` 或 `{scheme}` 时，子站页面 CSP 的 `form-action` 按当前请求展开出总台 origin 并放行，与跳转用同一份展开结果；不在 `allowed_redirect_hosts` 里的 Host 不放行。
-- **防开放重定向**：子站跳转与总台登录回跳均只接受合法站内路径或命中 `allowed_redirect_hosts` 白名单（支持精确主机、IPv6 与 `*.example.com` 通配）的 `http`/`https` 地址，恶意外部 `next` 直接返回 `400 Bad Request`。
-- 未开启 `sso.enabled`（默认 `false`）时行为与原有单应用完全一致。
+#### 配置回跳和表单提交
+
+- 单域反代省略 `cookie_domain`。仅在可信子域间共享 Cookie。`next` 只接受站内路径或 `allowed_redirect_hosts` 允许的 HTTP、HTTPS 地址，非法值返回 400。
+- 白名单可写精确主机、IPv6 或 `*.example.com`。仅 `KXED_ENV=local` 允许 CIDR 和 `private`（localhost、回环、RFC 1918 与 `100.64.0.0/10`），其他环境预检和启动都会拒绝。
+- 多入口可用 `{scheme}://{host}:18000/account/login`。子站按当前请求展开 `login_url`，跳转和 CSP 的 `form-action` 共用校验结果。未获允许的 Host 不会加入 CSP。`mesh.iam.admin_url` 与侧栏切换器也支持按当前主机展开。
+- 仅限当前主机的 Cookie 无法跨域。若 `next` 指向其他主机，总台用当前主机替换目标主机，保留端口和路径。再次校验失败时记录 `WARN` 并回到总台默认页。
+
+#### 区分租户成员角色与应用岗位
+
+总台在登录、通过两步验证或切换租户后签发加密 Cookie。子站可用角色写审计或选择业务分支，授权仍交给 `Authorizer`。
+
+| 要读的内容 | 读取方法 |
+| --- | --- |
+| 无状态子站的租户成员角色 | `Viewer::roles()` 读取总台 `AccountService` 签发的角色，最多一个，例如 `owner` 或 `admin`，也可能是空列表。页面、POST、上传、导出与 `RequestViewer` 取值一致 |
+| 有状态会话的成员角色 | `roles()` 返回 `None` 表示凭据未携带角色。按 `subject` 与 `tenant` 查询成员关系，不能据此判定用户没有角色 |
+| 授权同步下发的应用岗位 | `AppRole::"<app>:<key>"` 不在 Cookie 里。用 `ctx.require_state::<Arc<CedarAuthorizer>>()?` 取引擎，调用 `store().load_closure(&[principal], now_us).await?` 读取主体及未过期的父实体，按 `AppRole` 类型筛选 |
+
+#### 验证子站退出与总台失联
+
+总台和子站都注册 `MeshPlugin`，并让 `[accounts.sso.revocation]` 的 `mode` 保持 `auto` 或设为 `mesh`。`off` 会禁用远程核对。显式设为 `mesh` 而缺少插件时，启动失败。
+
+| 操作或故障 | 预期结果 |
+| --- | --- |
+| 从无状态子站退出 | 子站通过 `kxed.sso.end_session` 将票据交给总台。总台验签后仅撤销对应会话，并通知其他子站。其他设备的会话不受影响 |
+| 未接 Mesh、总台失联或票据缺少会话 ID | 子站清除本地会话和 SSO Cookie，停在提示页并提供总台链接。总台会话可能仍有效，直接访问登录页可能再次自动登录 |
+| 吊销检查无结论，`on_hub_unavailable = "fail_closed"`（默认） | 需要登录的页面和账户页返回 503 `authentication_unavailable`，保留 SSO Cookie，不跳转登录页 |
+| 票据伪造、过期或已吊销 | 需要登录时跳转总台登录页 |
 
 ### 侧栏多应用切换器与运维管理页
 
-多后台配合 SSO 部署时，可在面板上通过 `Panel::with_apps` 挂载应用切换器，并将运行期设置页（`SettingsPage`）、功能开关页（`FeaturesPage`）与只读操作审计日志页（`AuditLogResource`）统一收入运维面板：
+用 `Panel::with_apps` 添加应用切换菜单。设置、功能开关和审计页按各自权限注册。
 
 ```rust,ignore
 use kxed::plugins::livecell::fly::ops::AuditLogResource;
@@ -1176,22 +1151,24 @@ Panel::new("ops", "/ops", accounts)
     .register(&runtime)?;
 ```
 
-- **应用切换器**：侧栏顶部的跨应用链接一律走浏览器原生整页跳转，不经 Livecell 内部拦截；未配置 `with_apps` 时零 DOM 变化。
+- 切换应用时浏览器执行整页跳转。
 - 设置页和功能开关页分别按 `Settings::Action::"ManageSettings"` 和 `Features::Action::"ManageFeatures"` 请求授权。`authorized_page` 根据 `allows` 决定是否显示导航。打开页面和写入时会再次检查权限。两页都可以用 `with_action` 指定其他动作。
-- 启用 `SettingsPlugin::with_audit_log()` 后，功能开关变更会记录当前操作者。[审计日志页](FLY.md#操作审计日志页)按 `Ops::Action::"ManageOps"` 请求授权，可按类型、对象与操作者筛选记录。
+- 启用 `SettingsPlugin::with_audit_log()` 后，功能开关变更会记录当前操作者。[审计日志页](FLY.md#操作审计日志页)按 `Ops::Action::"ManageOps"` 请求授权，可按类型、对象、记录标识、操作者和日期筛选。
 
 ### 部署到反向代理之后
 
-线上把 Caddy 或 NGINX 架在 `127.0.0.1:8080` 前面时，后端看到的 TCP 连接对端永远是 `127.0.0.1`。如果忘了改代理策略，全站访客都会算在同一个 IP 头上限流，一个人输错几次密码就会把所有人都锁在门外。
+代理和后端同机时，直接读取连接地址会把访客都记为 `127.0.0.1`，导致多人共用登录限额。
 
-上线时设置环境变量 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`，或者写入对应部署环境的 `security` 配置文件：
+让代理覆盖来源头并禁止外部直连后端。在部署环境的 `security` 配置中启用转发头。
 
 ```toml
 [trusted_proxy]
 policy = "forwarded_headers"
 ```
 
-- 单层与多层代理：只有一层反向代理且后端端口不对外直连时，默认取 `X-Forwarded-For` 最右侧 IP 即可；前面经过 CDN 加网关多层代理时，用 `cidrs` 列出受信任代理网段（见 [客户端 IP](../../../docs/guide/25-tls-grpc.md#客户端-ip)）。登录限流、Livecell 连接准入和业务 `ClientIp` 都共用这一处还原结果。
+多层代理通过 `cidrs` 声明受信任的网段。核对[客户端 IP](../../../docs/guide/25-tls-grpc.md#客户端-ip)，确保登录限流、连接准入和业务请求使用正确来源。
+
+默认推送使用 [SSE](LIVECELL.md#4-transport-合同)。让代理及时转发 `/_livecell/stream` 的响应，检查浏览器能收到 `: ping` 心跳和停机前的 `kxed.drain` 事件。
 
 ## 8. 常见排错
 
@@ -1204,19 +1181,4 @@ policy = "forwarded_headers"
 
 ## 下一步
 
-| 想加什么能力 | 看哪份文档 |
-|---|---|
-| 理解 Session、JWT 与可撤销 Token 的安全边界 | [`AUTH.md`](../../plugins/docs/AUTH.md) |
-| 查阅 `ResourceContract`、`Panel` 与账户接口全部细节 | [`FLY.md`](FLY.md) |
-| 做多卡片并发仪表盘首页 | [`FLY.md` 的仪表盘](FLY.md#仪表盘) |
-| 在后台直接看任务积压、暂停队列和重放死信 | [`FLY.md` 的队列页与死信页](FLY.md#队列页与死信页) |
-| 顶栏一键跨模块全局搜索（`Panel::with_global_search()`） | [`FLY.md` 的全局搜索](FLY.md#全局搜索) |
-| 顶栏通知小铃铛与站内信抽屉 | [`FLY.md` 的通知中心](FLY.md#通知中心) |
-| 了解多实例下页面状态固定与跨节点转发 | [`LIVECELL.md` 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
-| 查阅全部表单字段、表格列与弹窗组件 | [`SDUI.md`](SDUI.md) |
-| 不启动浏览器直接用 `LiveTest` 写后台页面单测 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动) |
-| 查阅自定义页面的排版、空状态与错误页设计规范 | [`FLY-DESIGN.md`](FLY-DESIGN.md) |
-| 上线前核对多实例共享存储与反向代理配置清单 | [Livecell 多实例部署](../../../deploy/README.md#livecell-多进程) |
-| 数据库迁移与测试种子数据管理 | [迁移与演示数据](../../../docs/guide/06-migrations.md) |
-| 参考多租户、多角色完整可运行工程 | [fly-tenant 示例](../../../examples/fly-tenant/README.md) |
-| 参考多节点文件上传与实时广播完整工程 | [livecell-cluster 示例](../../../examples/livecell-cluster/README.md) |
+[账户运维](FLY.md#账户运维命令) · [页面设计](FLY-DESIGN.md) · [组件测试](LIVECELL.md#组件测试驱动) · [多租户示例](../../../examples/fly-tenant/README.md) · [多实例部署](../../../deploy/README.md#livecell-多进程)

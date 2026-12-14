@@ -1,12 +1,8 @@
-# 对象存储
+# 文件上传与对象存储
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-提供统一的 `ObjectStoreClient` 文件存储客户端：开发环境一行配置写入本机目录，生产环境无缝切换至 AWS S3、MinIO、Cloudflare R2 或 RustFS 等兼容存储，内置 Multipart 流式直传、安全下载与内联预览、签名 URL、大文件分段读写、缩略图变体、多盘路由与双盘同步镜像。实战用法见 [文件上传与对象存储教程](../../../docs/guide/20-files-storage.md)。
+`ObjectStoreClient` 可写入本机目录或兼容 S3 的存储。HTTP 表单上传还需 `multipart`。见[文件上传教程](../../../docs/guide/20-files-storage.md)。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的对象存储与文件上传特性（Livecell 上传组件开启 `livecell-object-store` 时自动包含；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["object-store", "object-store-multipart"] }`）：
 
 ```toml
 [dependencies]
@@ -16,18 +12,19 @@ kxed = { version = "0.0.19-alpha", features = [
 ] }
 ```
 
-在应用配置文件中指定存储位置（本地开发配 `[object_store.local]`，上线改配 `[object_store.s3]`，业务代码一行不改）：
+本地开发设 `object_store.local.root`。改用 S3 时，移除 `[object_store.local]`，填写 [S3 配置](#配置)。
 
 ```toml
 [object_store.local]
 root = "storage/app"
 ```
 
-在应用中注册 `ObjectStorePlugin::new()`，即可完成文件上传保存与安全下发：
+注册 `ObjectStorePlugin`。示例假设已接入身份认证。上传和下载都按当前用户定位头像。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::http::HeaderMap;
+use kxed::axum::{http::HeaderMap, response::Response};
+use kxed::http::extract::{FileRule, FormPart, Multipart};
 use kxed::plugins::object_store::{FilePartStore, ObjectPath, ObjectStorePlugin};
 use kxed::prelude::*;
 
@@ -37,16 +34,18 @@ async fn upload_avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppEr
     while let Some(part) = form.next_part(&rule).await? {
         if let FormPart::File(file) = part {
             let key = ObjectPath::from(format!("avatars/{}", who.subject()));
-            let stored = file.store(&ctx.object_store()?, &key).await?;
-            return Ok(stored.mime);
+            let stores = ctx.object_store()?;
+            let stored = file.store(&stores, &key).await?;
+            return Ok(stored.mime.to_owned());
         }
     }
     Err(AppErr::bad_request("file is required"))
 }
 
-async fn download_invoice(ctx: AppCtx, headers: HeaderMap) -> Result<kxed::http::Response, AppErr> {
-    let path = ObjectPath::from("invoices/2026-10.pdf");
-    Ok(ctx.object_store()?.download(&path, "发票-2026-10.pdf", &headers).await?)
+async fn download_avatar(ctx: AppCtx, headers: HeaderMap) -> Result<Response, AppErr> {
+    let who = ctx.require_identity().await?;
+    let path = ObjectPath::from(format!("avatars/{}", who.subject()));
+    Ok(ctx.object_store()?.download(&path, "avatar", &headers).await?)
 }
 
 #[kxed::main]
@@ -55,16 +54,18 @@ async fn main() -> kxed::Result<()> {
         .plugin(ObjectStorePlugin::new())
         .routes(|router| {
             router.route("/api/avatar", post(upload_avatar));
-            router.route("/api/invoice", get(download_invoice));
+            router.route("/api/avatar", get(download_avatar));
         })
         .run()
         .await
 }
 ```
 
+登录后向 `POST /api/avatar` 提交单张小于 2 MiB 的 PNG 图片，预期返回 `image/png`，再用相同身份请求 `GET /api/avatar`，应下载到同一张图片。
+
 ## 用法
 
-通过 `ctx.object_store()?` 获取默认存储客户端（具名存储调 `ctx.object_store_of("name")?`）。对象路径统一使用 `ObjectPath::from("dir/name")` 构造（自动将 `.` 与 `..` 段安全编码，杜绝目录穿越）：
+用 `ctx.object_store()?` 取默认盘，`ctx.object_store_of("name")?` 取具名盘。用 `ObjectPath::from("dir/name")` 构造键，`.` 和 `..` 路径段会被编码。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -77,8 +78,13 @@ async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 }
 ```
 
-- **基础小对象操作**：`get`、`put`、`delete`、`head`（取元数据）、`get_range`、`exists`、`copy` 与 `rename`（S3 单次复制上限 5 GiB）。`get` 与 `put` 将完整内容放入内存并在单次 `timeout` 内传完，适合几兆以内的头像或小附件；大文件请用下方的流式上传、分段读写或签名 URL。
-- **字典序分页列举 `list(prefix, after, limit)`**：按路径段前缀递归列出字典序排在 `after` 之后的一页 `ObjectPage { objects, next }`（每页上限 `MAX_LIST_PAGE` 即 1000 条，`next` 为 `None` 表示列完）：
+| 任务 | 方法 | 限制 |
+| --- | --- | --- |
+| 读写小文件 | `get`、`put` | 全量入内存，需在一次 `timeout` 内完成。大文件用[分段读写](#分段读写) |
+| 读取元数据或片段 | `head`、`exists`、`get_range` | 仅按需读取 |
+| 复制、改名或删除 | `copy`、`rename`、`delete` | S3 单次复制不超过 5 GiB |
+
+`list(prefix, after, limit)` 按路径段前缀递归列举，按字典序返回 `after` 之后的一页。每页最多 1,000 条（`MAX_LIST_PAGE`）。将 `ObjectPage.next` 传给下一页，直到它为 `None`。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -100,31 +106,15 @@ async fn report_keys(stores: &ObjectStoreClient) -> Result<Vec<String>, ObjectSt
 
 ### 保存上传的文件
 
-同时开启 `object-store` 与 `multipart` 后，`FilePart::store(&stores, &path)` 边读取 HTTP 上传流边写入存储（不足 8 MiB 单次原子 PUT，8 MiB 及以上自动按 8 MiB 分片并发上传、峰值驻留 <= 40 MiB，中途报错或断连自动后台 abort 清理分片），返回包含内容实测 `mime` 与字节数的 `StoredFile`：
+1. 启用 `object-store` 和 `multipart`。限制上传者身份并[配置限流](SECURITY.md#来源-key-与限流)。超过 2 MiB 时同时调大 `server.http.max_body_bytes` 和 `security.max_body_bytes`，为表单边界留出空间。
+2. 按业务主键或随机 ID 生成对象路径。不要拼接客户端文件名。
+3. 用 `FilePart::store(&stores, &path)` 写入，保存返回的 `StoredFile.mime` 和 `size`，分别为实测类型和字节数。
 
-<!-- 不编译：doctest 默认未开启 multipart 特性 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr, FileRule, FormPart, Multipart};
-use kxed_plugins::object_store::{AppCtxObjectStore, FilePartStore, ObjectPath};
-
-async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
-    let rule = FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]).max_fields(1);
-    let stores = ctx.object_store()?;
-    while let Some(part) = form.next_part(&rule).await? {
-        if let FormPart::File(file) = part {
-            let stored = file.store(&stores, &ObjectPath::from("avatars/42")).await?;
-            return Ok(format!("{} {}", stored.mime, stored.size));
-        }
-    }
-    Err(AppErr::bad_request("file is required"))
-}
-```
-
-上传安全基线：对象 `path` 必须由服务端按业务主键或随机 ID 生成，切勿拼接客户端自报文件名；接收超 2 MiB 文件需同步调大 `server.http.max_body_bytes` 与 `security.max_body_bytes`，开放大文件上传前应要求登录并配合 [Security 限流](SECURITY.md#来源-key-与限流)；生产 S3 Bucket 须配置 `AbortIncompleteMultipartUpload` 生命周期规则兜底回收进程崩溃残留分片。
+不足 8 MiB 时只发一次 PUT。达到 8 MiB 后按 8 MiB 并发分片，单次上传驻留最多 40 MiB。中断时后台清理分片。S3 桶还要设 `AbortIncompleteMultipartUpload` 生命周期规则，回收进程崩溃后的残片。
 
 ### 下载与内联显示
 
-`download(path, filename, &headers)` 与 `inline(path, content_type, &headers)` 按 8 MiB 分段流式输出响应，原生支持 HTTP 单段 `Range`（206 断点续传与音视频拖动，越界返 416）与 `ETag`，并强制附加 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: sandbox` 隔离脚本执行：
+下载用 `download(path, filename, &headers)`，预览用 `inline(path, content_type, &headers)`。两者按 8 MiB 分段，支持 ETag 和单段 `Range`。范围有效返回 206，越界返回 416。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -139,11 +129,11 @@ async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Resp
 }
 ```
 
-- **严格内联 MIME 白名单**：`inline` 仅对安全的位图（PNG/JPEG/GIF/WebP/AVIF）、PDF 与常见音视频格式输出 `Content-Disposition: inline`（请传入上传时按文件头实测落库的 `StoredFile::mime`）；遇到 HTML、SVG、XML 或纯文本等潜在跨站脚本载体时，自动降级为 `application/octet-stream` 附件下载。
+预览传入已保存的 `StoredFile.mime`。PNG、JPEG、GIF、WebP、AVIF、PDF 和常见音视频可内联。HTML、SVG、XML 和纯文本等改为 `application/octet-stream` 附件。两种方式都设置 `X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: sandbox`。
 
 ### 签名 URL
 
-大文件下载、高并发音视频分发或浏览器大文件直传时，调用 `signed_url(method, path, expires_in)` 签发短时预签名链接，让浏览器直接与 S3 交互而不占用应用带宽与连接槽位（仅 S3 存储支持，本地目录与内存存储无签名器，返回 500 `object_store_failed`）：
+让浏览器直传或直接下载时，用 `signed_url(method, path, expires_in)` 签发短期链接。仅 S3 支持，本地和内存盘返回 500 `object_store_failed`。直传不会触发[镜像](#镜像)。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -161,7 +151,7 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 ### 图片变体
 
-调用 `variant(path, &spec)` 可为存储中的原图（支持 PNG、JPEG、GIF 首帧与 WebP，自动按 EXIF 转正，保持长宽比缩小不放大）按需生成缩略图并缓存至 `<path>.variants/<spec>`（已存在则直接返回 key，不重复解码）：
+用 `variant(path, &spec)` 缩小 PNG、JPEG、GIF 首帧或 WebP。图片按 EXIF 转正、等比缩小，不放大。命中 `<path>.variants/<spec>` 缓存时直接返回键。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -177,11 +167,11 @@ async fn avatar_thumbnail(ctx: AppCtx, headers: HeaderMap) -> Result<axum::respo
 }
 ```
 
-恶意压缩炸弹防线：解码前严格核查原图 <= 32 MiB、单边 <= 16,384 像素、总像素 <= 4,000 万且纳入进程读缓冲总额度管控，超限或损坏图片返回 422 `object_store_invalid_image`；删除原图时记得一并清理对应的 `.variants` 路径。
+解码前检查图片大小（最多 32 MiB）、单边长度（最多 16,384 像素）和总像素（最多 4,000 万）。解码受进程读缓冲预算限制。超限或文件损坏返回 422 `object_store_invalid_image`。删除原图时一并清理 `.variants`。
 
 ### 分段读写
 
-后台任务流式搬运或归档超大对象时，使用 `stores.reader(from)`（首段 256 KiB 低延迟，随后倍增至 8 MiB 并发预取且校验 ETag 一致）与 `stores.writer(to)`（或已知大小上限的 `writer_bounded(to, max)`）：
+搬运大文件用 `reader(from)` 和 `writer(to)`。已知大小上限时用 `writer_bounded(to, max)`。首次读取 256 KiB，随后倍增至 8 MiB，并发预取时校验 ETag。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -206,11 +196,11 @@ async fn archive(stores: &ObjectStoreClient, from: &ObjectPath, to: &ObjectPath)
 }
 ```
 
-全进程并发流式读写的内存占用分别由 `object_store.read_buffer_bytes` 与 `write_buffer_bytes`（默认各 256 MiB）硬性封顶，额度耗尽等待超时返回 503 `object_store_busy`，杜绝并发大文件将进程 OOM。
+等待缓冲额度超时会返回 503 `object_store_busy`。检查并发数和 `object_store.read_buffer_bytes`、`object_store.write_buffer_bytes`，默认各 256 MiB。
 
 ### 具名存储
 
-需要同时操作多个存储桶或区分公开/归档盘时，配置 `object_store.disks.<name>` 并通过 `ctx.object_store_of("archive")?` 获取（可选设 `prefix` 挂载子前缀、设 `read_only = true` 禁止写入，或设 `object_store.default = "<name>"` 指向默认盘）：
+在 `object_store.disks.<name>` 声明每个盘，用 `default` 指定默认盘。下面用 `ctx.object_store_of("archive")?` 访问归档盘。
 
 ```toml
 [object_store.s3]
@@ -237,7 +227,7 @@ async fn archived(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 
 ### 镜像
 
-在具名盘上配置 `mirror_to = "<backup_disk>"` 后，所有经客户端写入与删除的操作（`put`、`delete`、`copy`、`rename`、`writer`、`FilePart::store`、`variant`）先写主盘，成功后自动同步写入镜像盘（读取始终只走主盘；直传签名 URL 不经本进程，不触发镜像）：
+在主盘指定 `mirror_to`。`put`、`delete`、`copy`、`rename`、`writer`、`FilePart::store` 和 `variant` 先改主盘，再同步镜像。读取只走主盘。
 
 ```toml
 [object_store.disks.media]
@@ -251,46 +241,55 @@ bucket = "media"
 bucket = "media-backup"
 ```
 
-镜像盘遇到网络超时或 5xx 时自动退避重试 3 次（100ms/200ms/400ms）；仍失败时递增指标 `kxed_object_store_mirror_failure_total{disk}`，并按 `mirror_policy` 处置：`fail`（默认）返回 500 `object_store_mirror_failed`，`warn` 仅记告警日志并返回主盘写入成功。
+镜像超时或返回 5xx 时依次等待 100、200、400 ms，各重试一次。仍失败会增加 `kxed_object_store_mirror_failure_total{disk}`。**主盘变更已生效**。
+
+| `mirror_policy` | 镜像最终失败时 |
+| --- | --- |
+| `fail`（默认） | 返回 500 `object_store_mirror_failed` |
+| `warn` | 记告警，向调用方返回主盘成功结果 |
 
 ### TUS 1.0 断点续传
 
-开启 `object-store-tus` feature 后，可使用 `TusService` 在任意路由前缀挂载标准 TUS 1.0.0 断点续传端点（支持 `OPTIONS`、`POST`、`HEAD`、`PATCH`、`DELETE` 及 `creation`、`termination`、`checksum` 扩展）：
+1. 开启 `object-store-tus`，在上传路由挂载 `TusService`。默认 `CacheTusSessionStore` 依赖 `CachePlugin`，用分布式锁与乐观锁控制同一会话的并发写入。
+2. 在 `TusConfig` 设置单文件和单次 `PATCH` 上限、会话期限、分片大小。每片至少 5 MiB（`MIN_PART_SIZE_BYTES`）。
+3. 在 `TusHooks` 鉴权、计算对象键，完成后写业务记录。小文件一次 `put`，大文件由 `multipart_store()` 跨请求组装。
+4. 定期调用 `TusService::sweep_expired` 清理过期分片，检查 `TusSweepReport`。
 
-- 通过 `TusConfig` 限定单文件上限、单次 `PATCH` 上限、分片大小（不低于 `MIN_PART_SIZE_BYTES = 5 MiB`，兼容 S3/R2 约束）与会话生命周期；`TusHooks` 负责上传前的鉴权与目标对象键计算及完成后的业务落库回调。
-- 默认会话存储 `CacheTusSessionStore` 复用 `CachePlugin` 分布式锁与乐观锁防止同一上传会话并发写乱序；小文件自动退化为单次 `put`，大文件经 `ObjectStoreClient::multipart_store()` 跨请求流式拼接；可定时调用 `TusService::sweep_expired` 清理超时孤儿分片并返回 `TusSweepReport`。
+支持 `OPTIONS`、`POST`、`HEAD`、`PATCH`、`DELETE` 及 `creation`、`termination`、`checksum` 扩展。
 
 ### 本机目录与内存存储
 
-- **本机目录（`object_store.local.root`）**：开发环境免装对象存储容器即可完整运行，每次写入均执行 `fsync` 落盘。
-- **单测内存存储（`ObjectStorePlugin::memory()`）**：在集成测试中替换 `ObjectStorePlugin::new()`，为主存储与所有具名盘创建纯内存实例，无需接触磁盘或网络（自定义云厂商适配器也可通过 `ObjectStorePlugin::with_stores` 注入）。
+- `object_store.local.root` 指向本机目录，每次写入执行 `fsync`。
+- 集成测试用 `ObjectStorePlugin::memory()` 将默认盘和具名盘切到内存。自定义适配器用 `ObjectStorePlugin::with_stores` 注入。
 
-## Config
+## 配置
 
-| key | default | contract |
+| 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `object_store.s3.bucket` | 无 | S3 模式下必填；集群内必须一致 |
-| `object_store.s3.region` | `us-east-1` | 非空区域名；集群内必须一致 |
-| `object_store.s3.endpoint` | 空 | 为空使用 AWS 官方端点，MinIO/R2 等兼容服务填完整 URL；集群内必须一致 |
+| `object_store.s3.bucket` | 无 | S3 必填 |
+| `object_store.s3.region` | `us-east-1` | 区域名不能为空 |
+| `object_store.s3.endpoint` | 空 | 默认 AWS 端点，MinIO、R2 等填完整 URL |
 | `object_store.s3.access_key_id`、`object_store.s3.secret_access_key` | 空 | 访问密钥（`SecretString` 自动脱敏） |
 | `object_store.s3.allow_http` | `false` | 本地测试连接明文 `http://` 端点时必须显式设为 `true` |
 | `object_store.s3.virtual_hosted_style` | `false` | 是否启用虚拟主机风格域名寻址 |
-| `object_store.s3.timeout` | `10s` | 单次请求（小对象整读整写或大对象单个 8 MiB 分片）超时上限，范围 `1s..=300s` |
-| `object_store.local.root` | 空 | 非空时切换为本机目录后端（与 `object_store.s3` 互斥，单次操作超时固定 10s） |
-| `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | 无 | 具名存储盘配置（名称仅含 `a-z`、`0-9`、`_`，两段二选一） |
-| `object_store.disks.<name>.prefix` | 空 | 该盘下所有对象自动附加的键前缀；各进程必须取同一值（见集群一致键） |
-| `object_store.disks.<name>.read_only` | `false` | 设为 `true` 时一切写入返 500 `object_store_write_forbidden`；各进程必须取同一值 |
-| `object_store.disks.<name>.mirror_to` | 空 | 同步双写的目标具名盘（目标须存在、可写且不级联）；集群内必须一致 |
-| `object_store.disks.<name>.mirror_policy` | `fail` | 镜像写失败策略：`fail` 或 `warn`（仅配了 `mirror_to` 时可写）；各进程必须取同一值 |
-| `object_store.default` | 空 | 将默认存储指向某个具名盘（此时不配顶层 `s3` / `local`）；集群内必须一致 |
-| `object_store.read_buffer_bytes` | `268435456` | 进程内未消费分段读缓冲总上限（默认 256 MiB，范围 1 MiB..=4 GiB） |
-| `object_store.write_buffer_bytes` | `268435456` | 进程内并发分片上传写缓冲总上限（默认 256 MiB，范围 1 MiB..=4 GiB） |
+| `object_store.s3.timeout` | `10s` | 单个请求或分片的超时，`1s..=300s` |
+| `object_store.local.root` | 空 | 与 `object_store.s3` 互斥，单次操作超时固定 10s |
+| `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | 无 | 两者选一，盘名仅含 `a-z`、`0-9`、`_` |
+| `object_store.disks.<name>.prefix` | 空 | 盘内对象键前缀 |
+| `object_store.disks.<name>.read_only` | `false` | 开启后写入返回 500 `object_store_write_forbidden` |
+| `object_store.disks.<name>.mirror_to` | 空 | 目标盘须存在、可写且不再配置镜像 |
+| `object_store.disks.<name>.mirror_policy` | `fail` | 仅设置 `mirror_to` 时可选 `fail` 或 `warn` |
+| `object_store.default` | 空 | 指向具名盘，此时省略顶层的 `s3` 和 `local` |
+| `object_store.read_buffer_bytes` | `268435456` | 进程分段读缓冲上限，1 MiB 至 4 GiB |
+| `object_store.write_buffer_bytes` | `268435456` | 进程分片写缓冲上限，1 MiB 至 4 GiB |
 
 ## 多实例与错误码速查
 
 ### 多实例
 
-S3 后端天然支持多实例无状态共享，`config check` 会自动计算并核对上述 [集群一致键](../../../docs/CONFIGURATION.md#集群一致键) 的指纹。`local.root` 本机目录与 `memory()` 属于进程内数据面 `object_store`：开启了 `fabric.discovery.mode` 或配置了 `fabric.seeds` 启动集群时，除非确认挂载了共享网络文件系统并在 `fabric.allow_process_local` 显式列出 `object_store`，否则预检与启动直接拦截报错。
+集群使用共享 S3。各实例保持桶、区域、端点、默认盘、前缀、只读和镜像配置一致，用 `config check` 核对[集群一致键](../../../docs/reference/CONFIGURATION.md#集群一致键)。
+
+启用 `fabric.discovery.mode` 或设置 `fabric.seeds` 后，默认拒绝本地和内存盘。确认本机目录挂载共享文件系统后，可将 `object_store` 加入 `fabric.allow_process_local`。内存盘始终无法跨进程共享。
 
 ### 错误状态码映射
 

@@ -1,12 +1,8 @@
-# 运行期动态设置
+# 运行时设置
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-将代码里用 `#[derive(SettingsGroup)]` 声明的业务配置结构体持久化在业务数据库 `kxed_settings` 表中，支持运营人员在服务运行期随时修改、乐观锁防并发覆盖、多实例自动刷新，以及在 Fly 管理后台自动生成可视化设置表单页。
+用 `#[derive(SettingsGroup)]` 定义设置项，交给 `SettingsPlugin` 写入 `kxed_settings`。启用 `livecell-fly` 可在后台编辑。按用户控制功能见[功能开关](FEATURES.md)。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的动态设置与数据库特性（同时开启 `livecell-fly` 时自动解锁后台设置页面 `SettingsPage`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["settings", "seaorm-sqlite"] }`）：
 
 ```toml
 [dependencies]
@@ -57,7 +53,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-子 crate 独立接入与迁移并入示例：
+### 合入迁移
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -95,13 +91,13 @@ async fn read_trial_days(ctx: AppCtx) -> Result<u32, AppErr> {
 }
 ```
 
-## 核心用法
+## 修改设置与处理冲突
 
 ### 设置组演进、乐观锁与审计日志
 
 - **平滑增删字段与防重名**：尚未保存过的设置组返回 `T::default()` 与版本号 `0`；后续版本新增的字段自动取 `Default` 值，删除或改名前遗留的未知 JSON 键在保存时原样保留（回退上一版本代码不丢数据）。同一二进制内两个类型声明相同组名会在 `config check` 与启动期直接报错拦截（派生宏参数详见 [kxed-macros](../../macros/README.md)）。
 - **乐观锁防并发覆盖**：`ctx.save_settings(&value, version)` 核对传入版本号并在成功时返回 `version + 1`；若其他人已抢先修改，返回 409 `settings_version_conflict`（整组 JSON 超过 `MAX_SETTINGS_BYTES` 65,535 字节返 422 `settings_too_large`）。
-- **修改留痕脱敏审计**：调用 `SettingsPlugin::new().with_audit_log()` 后，每次成功保存都会在同一数据库事务内向 `kxed_audit_log` 写入一条记录（仅记录组名、新版本号与发生变化的字段名列表，绝不把可能含密钥的字段值写进只追加审计表；需在迁移中包含 `audit::history_migrations()`，见 [审计变更历史](../../../docs/AUDIT.md#变更历史)）。
+- **修改留痕脱敏审计**：调用 `SettingsPlugin::new().with_audit_log()` 后，每次成功保存都会在同一数据库事务内向 `kxed_audit_log` 写入一条记录（仅记录组名、新版本号与发生变化的字段名列表，绝不把可能含密钥的字段值写进只追加审计表；需在迁移中包含 `audit::history_migrations()`，见 [审计变更历史](../../../docs/reference/AUDIT.md#变更历史)）。
 
 ### Fly 设置页
 
@@ -122,7 +118,7 @@ Panel::new("ops", "/ops", accounts)
 
 - **权限守护与冲突保护**：仅允许匹配 `Operators` 租户与角色的运维人员访问和保存（无权限返 403）；多人同时打开编辑时自动跟踪初始版本号，发生冲突时保留当前输入并提示「重新加载」，跨节点重挂后同样保留冲突保护。支持 `label_key` / `help_key` 多语言翻译。
 
-## Config
+## 配置
 
 | key | default | contract |
 |---|---:|---|
@@ -132,7 +128,7 @@ Panel::new("ops", "/ops", accounts)
 
 ### N>1 的一致性
 
-每个服务进程在启动时加载全量设置快照，随后由受管后台任务 `settings-refresh` 每隔 `settings.refresh_interval` 重读数据库同步其他节点的修改；本节点自己调用 `save_settings`（或遇到 409 冲突）时立即触发重读更新本地快照。若数据库短暂抖动导致重读失败，进程继续使用上一份内存快照服务读请求；收到停机信号时立即放弃未返回的后台刷新查询，不阻塞关池退出。
+启动时读取设置，之后按 `settings.refresh_interval` 刷新。保存成功或发生 409 冲突时，本节点立即重读。重读失败则继续使用上次成功的快照。
 
 ### 错误状态码映射
 

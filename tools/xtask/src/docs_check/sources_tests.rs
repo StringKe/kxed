@@ -50,11 +50,11 @@ fn unknown_metrics_and_families_missing_from_the_design_table_fail() {
         vec![
             "a.md:1: metric `kxed_gone_total` is not produced by any production source",
             "a.md:3: metric `kxed_gone` is not produced by any production source",
-            "a.md:5: `kxed_task_reject_total{reason}` names family `kxed_task_reject_total`, which is missing from docs/DESIGN.md section 18.2",
-            "a.md:7: `kxed_task_reject_total_count` names family `kxed_task_reject_total`, which is missing from docs/DESIGN.md section 18.2",
+            "a.md:5: `kxed_task_reject_total{reason}` names family `kxed_task_reject_total`, which is missing from docs/concepts/DESIGN.md section 18.2",
+            "a.md:7: `kxed_task_reject_total_count` names family `kxed_task_reject_total`, which is missing from docs/concepts/DESIGN.md section 18.2",
         ]
     );
-    assert!(metrics::skipped("CHANGELOG.md") && !metrics::skipped("docs/SPEC.md"));
+    assert!(metrics::skipped("CHANGELOG.md") && !metrics::skipped("docs/reference/SPEC.md"));
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn documented_codes_and_known_identifiers_pass() {
     let spec = "| 情形 | code |\n|---|---|\n| 关闭 | `task_closed` |\n\n响应体 `{\"error\":\"commit_unknown\"}`；`task_store` 是 builder 方法，`task_` 是前缀。\n".to_owned();
     let resident = "`resident_busy`、`resident_hosting`\n".to_owned();
     let documents = [
-        ("docs/SPEC.md", spec),
+        ("docs/reference/SPEC.md", spec),
         ("capabilities/resident/docs/RESIDENT.md", resident),
     ];
     assert_eq!(
@@ -118,14 +118,14 @@ fn documented_codes_and_known_identifiers_pass() {
 fn undocumented_and_stale_codes_fail() {
     let produced = set(&["task_closed", "task_panicked"]);
     let documents = [(
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
         "`task_closed`\n\n`task_renamed_away`\n".to_owned(),
     )];
     assert_eq!(
         codes::check(&produced, &documents, &BTreeSet::new()),
         vec![
-            "docs/SPEC.md:3: `task_renamed_away` is not an error code or identifier in the production sources",
-            "error code `task_panicked` is not documented in docs/SPEC.md, crates/runtime/docs/TASK.md, crates/runtime/docs/EVENT.md, crates/runtime/docs/PRESENCE.md, crates/runtime/docs/RESIDENT.md, crates/livecell/docs/LIVECELL.md, crates/livecell/docs/FLY.md, crates/plugins/docs/session.md",
+            "docs/reference/SPEC.md:3: `task_renamed_away` is not an error code or identifier in the production sources",
+            "error code `task_panicked` is not documented in docs/reference/SPEC.md, crates/runtime/docs/TASK.md, crates/runtime/docs/EVENT.md, crates/runtime/docs/PRESENCE.md, crates/runtime/docs/RESIDENT.md, crates/livecell/docs/LIVECELL.md, crates/livecell/docs/FLY.md, docs/reference/ERRORS.md, crates/plugins/docs/HTTP-CLIENT.md, crates/plugins/docs/OTP.md, crates/plugins/docs/OBJECT-STORE.md, crates/plugins/docs/SEAORM.md, crates/plugins/docs/SESSION.md",
         ]
     );
 }

@@ -1,4 +1,4 @@
-//! `docs/NAMING.md` 例外表里由机械规则读取的条目只在这里登记一次；code-shape、manifest-check 与 docs-check
+//! `docs/maintainers/NAMING.md` 例外表里由机械规则读取的条目只在这里登记一次；code-shape、manifest-check 与 docs-check
 //! 都从这里取例外，docs-check 的 `naming_exceptions` 要求每个名字都出现在 NAMING.md 例外表的第一列。
 
 /// 允许违反类型后缀规则的公开类型，逐个理由见 NAMING 例外表：核心名字 `AppErr`、只携带数据的三个 `Context`、

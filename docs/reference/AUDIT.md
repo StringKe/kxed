@@ -1,16 +1,8 @@
-# 审计字段
+# 审计字段与变更历史
 
-kxed 为业务实体表与框架内部表提供统一的 9 个标准审计列、异步调用链操作者（`Actor`）自动传播、`kxed_audit_log` 逐次变更历史以及软删除过期清理能力。在 [Procedure](PROCEDURE.md)、HTTP handler、Task 或 Fly 资源中读写标有 `#[kxed::audit]` 的实体时，框架自动填入操作者与 UTC 微秒时间戳，业务函数无需层层透传当前用户参数。
+`#[kxed::audit]` 自动填写操作者和 UTC 微秒时间戳。要保留每次变更，使用 `#[kxed::audit(history)]`，并先创建 `kxed_audit_log` 表。
 
-```mermaid
-flowchart LR
-    in1["HTTP / WS / Livecell<br/>当前登录身份或 system"] --> scope["调用链 current_actor()"]
-    in2["Task / dispatch<br/>自动继承提交方 Actor"] --> scope
-    in3["Cron / Event / Resident<br/>内置保留操作者"] --> scope
-    scope --> over["可选 within_actor 临时覆盖"]
-    over --> cols["#[kxed::audit] 自动维护 9 个审计列"]
-    over --> hist["#[kxed::audit(history)] 同事务写 kxed_audit_log"]
-```
+[操作者来源](#操作者actor传播规则) · [变更历史](#变更历史) · [清理软删除行](#定期清理软删除行)
 
 ## 标准 9 列与方言映射
 
@@ -53,7 +45,7 @@ flowchart LR
 
 手工读取或覆盖操作者使用四个辅助函数：`current_actor()` 读取当前操作者；`within_actor(Actor::new("webhook", "stripe"), fut)`（或 `Actor::anonymous("guest")`）在异步块内临时指定操作者（例如在 Event 或 Resident 内还原载荷携带的发起人）；自行调用 `tokio::spawn` 派生协程时须包一层 `within_current_actor(fut)` 延续上下文。
 
-业务表与内置存储统一按当前 `Actor` 落盘：SeaORM `#[kxed::audit]` 实体拦截 `ActiveModel` 写入并将删除改为 `audit::soft_delete`（批量写用 `insert_many_stamped` / `update_many_stamped`，物理删用 `force_delete`，见 [SeaORM 审计实体](../crates/plugins/docs/SEAORM.md#审计实体)）；Fly 资源（`SeaOrmStore::with_audit`）、SQL/Redis Task 存储与 `SqlAuthStore` 均遵循同一套软删除与操作者印记规则。
+业务表与内置存储统一按当前 `Actor` 落盘：SeaORM `#[kxed::audit]` 实体拦截 `ActiveModel` 写入并将删除改为 `audit::soft_delete`（批量写用 `insert_many_stamped` / `update_many_stamped`，物理删用 `force_delete`，见 [SeaORM 审计实体](../../crates/plugins/docs/SEAORM.md#审计实体)）；Fly 资源（`SeaOrmStore::with_audit`）、SQL/Redis Task 存储与 `SqlAuthStore` 均遵循同一套软删除与操作者印记规则。
 
 ## 变更历史
 
@@ -78,13 +70,13 @@ pub struct Model {
 let entries = audit::history::<Entity>(ctx.db()?.as_ref(), contract_id).await?;
 ```
 
-启用变更历史前，在应用 `Migrator::migrations()` 最前面依次加入 `audit::history_migrations()`（建表）与可选的 `audit::append_only_migrations()`（在 PostgreSQL / MySQL / SQLite 上装防篡改触发器拦截 `UPDATE`/`DELETE`，TiDB 请收回数据库账号对应写权限，见 [只追加的审计表](../crates/plugins/docs/SEAORM.md#只追加的审计表)）。
+启用变更历史前，在应用 `Migrator::migrations()` 最前面依次加入 `audit::history_migrations()`（建表）与可选的 `audit::append_only_migrations()`（在 PostgreSQL / MySQL / SQLite 上装防篡改触发器拦截 `UPDATE`/`DELETE`，TiDB 请收回数据库账号对应写权限，见 [只追加的审计表](../../crates/plugins/docs/SEAORM.md#只追加的审计表)）。
 
 `kxed_audit_log` 表结构与记录规则速查：
 
 | 字段 | 存储内容与边界约束 |
 | --- | --- |
-| `kind` | `"entity"`（实体行变更）、`"record"`（`audit::record` 自定义业务审计）、`"auth"`（`AuthPlugin::with_audit_log()` 异步写入的登录/签发/吊销事件，见 [认证事件](../crates/plugins/docs/AUTH.md#认证事件)） |
+| `kind` | `"entity"`（实体行变更）、`"record"`（`audit::record` 自定义业务审计）、`"auth"`（`AuthPlugin::with_audit_log()` 异步写入的登录/签发/吊销事件，见 [认证事件](../../crates/plugins/docs/AUTH.md#认证事件)） |
 | `subject` / `subject_id` | 表名（或业务实体名）与主键文本（复合主键存 JSON 数组，超 255 字符写库报错并整事务回滚） |
 | `tenant_id` | `#[tenant]` 实体的租户 ID（非多租户实体存空串，读回为 `None`） |
 | `action` | 实体变更为 `update`、`delete`（软删除）、`restore`、`force_delete`；自定义记录为调用方传入动作名 |
@@ -92,7 +84,10 @@ let entries = audit::history::<Entity>(ctx.db()?.as_ref(), contract_id).await?;
 | `actor_type` / `actor_id` / `created_at` | 操作者类型、ID 文本（无 ID 读回为 `None`）与应用 UTC 微秒时刻 |
 
 - **事务原子性与批量更新边界**：单行 `model.update`、`save`、`tenant::update_in`、`lock_version::update_checked`、`soft_delete`、`restore`、`force_delete` 以及批量记历史的 `audit::update_many_recorded::<E>(db, update, cond)` 均在同一事务（或 savepoint）内原子写日志；而 `update_many_stamped`、`Entity::update` 等底层批量构建器不经过单行钩子，不写 `kxed_audit_log`（直接调 `ActiveModelTrait::update(m, db)` 虽写日志但在连接池上分句提交，请调固有方法）。
-- **官方插件内置审计开关**：`SettingsPlugin::with_audit_log()`（记 `kxed_settings` 变更字段名，不含值）、`FeaturesPlugin::with_audit_log()`（记 `kxed_features` 开关与作用域）与 `FlyDatabaseAccountPlugin::with_export_audit()`（记 `fly_export` 导出条件）开启后会在启动时校验 `kxed_audit_log` 表存在性，前两者同事务提交，导出在流末尾落库。
+以下两种审计都在启动时检查 `kxed_audit_log` 表。
+
+- `SettingsPlugin::with_audit_log()` 在同一事务中记录设置变更的字段名、功能开关和作用域，不记录设置值。
+- `FlyDatabaseAccountPlugin::with_export_audit()` 在导出结束时写入 `fly_export` 和导出条件。
 
 ## 定期清理软删除行
 
@@ -121,4 +116,4 @@ App::new().cron("0 0 3 * * *", PruneNotes);
 ```
 
 - **短事务分批防锁表**：按主键升序每批独立事务删除至多 `batch_size` 行（仅删 `deleted_at < audit::now() - older_than` 的行，且 `DELETE` 语句二次核对条件，不会误删中途被 `restore` 恢复的行；中途失败时已提交批次保留，下次重跑继续推进）。
-- **多租户与手工触发**：`prune_deleted` 跨全表清理所有租户过期行；若只需清理指定租户，请改调 `audit::force_delete` 并传入 `Entity::tenant_condition(&ctx)?`。需命令行手动触发时可按 [运维命令教程](guide/04-commands.md#写一条命令) 封装一条子命令。
+- **多租户与手工触发**：`prune_deleted` 跨全表清理所有租户过期行；若只需清理指定租户，请改调 `audit::force_delete` 并传入 `Entity::tenant_condition(&ctx)?`。需命令行手动触发时可按 [运维命令教程](../guide/04-commands.md#写一条命令) 封装一条子命令。

@@ -9,7 +9,7 @@ use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-pub const SPEC: &str = "docs/SPEC.md";
+pub const SPEC: &str = "docs/reference/SPEC.md";
 pub const LIB: &str = "crates/kxed/src/lib.rs";
 pub const PLUGINS: &str = "crates/kxed/src/plugins/mod.rs";
 const PLUGINS_MODULE: &str = "plugins";

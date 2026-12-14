@@ -21,7 +21,7 @@ use tokio::time::Instant;
 
 pub(crate) const CONNECTION_OUTBOUND_BYTE_CAPACITY: usize = 1024 * 1024;
 pub(crate) const PROCESS_OUTBOUND_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
-/// 进程预算余量低于保留区即进入紧张状态；推导见 docs/DESIGN.md 的出站公平份额一节。
+/// 进程预算余量低于保留区即进入紧张状态；推导见 docs/concepts/DESIGN.md 的出站公平份额一节。
 pub(crate) const PROCESS_OUTBOUND_RESERVE: usize = PROCESS_OUTBOUND_BYTE_CAPACITY / 4;
 pub(crate) const CONNECTION_OUTBOUND_FAIR_SHARE: usize = 256 * 1024;
 

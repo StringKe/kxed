@@ -200,11 +200,18 @@ impl Sections {
         let base = document.rsplit_once('/').map_or("", |(dir, _)| dir);
         let candidates = match file.contains('/') {
             true => vec![join("", &file), join(base, &file)],
-            false => vec![
+            false => [
                 Some(format!("docs/{file}")),
                 join(base, &file),
                 Some(file.clone()),
-            ],
+            ]
+            .into_iter()
+            .chain(
+                super::doc_index::SECTIONS
+                    .iter()
+                    .map(|section| Some(format!("docs/{section}/{file}"))),
+            )
+            .collect(),
         };
         candidates
             .into_iter()

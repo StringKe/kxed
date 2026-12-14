@@ -1,5 +1,5 @@
 //! 返回 `bool` 的公开函数与 `pub trait` 块内的方法要么是谓词，要么是报告「是否生效」的动作：谓词以 `is_`、`has_`、`can_`、`should_`、`may_`
-//! 开头或首词是第三人称动词（`accepts`、`matches`），动作以动词开头（`set_`、`begin_`、`insert_`）。规则见 `docs/NAMING.md` 第 3 节。
+//! 开头或首词是第三人称动词（`accepts`、`matches`），动作以动词开头（`set_`、`begin_`、`insert_`）。规则见 `docs/maintainers/NAMING.md` 第 3 节。
 
 use super::identifier;
 use super::types::production;

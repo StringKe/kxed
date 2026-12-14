@@ -320,8 +320,8 @@ pub mod __private;
 
 #[cfg(doctest)]
 #[doc = include_str!("../../core/docs/PLUGIN.md")]
-#[doc = include_str!("../../../docs/SPEC.md")]
-#[doc = include_str!("../../../docs/PROCEDURE.md")]
+#[doc = include_str!("../../../docs/reference/SPEC.md")]
+#[doc = include_str!("../../../docs/reference/PROCEDURE.md")]
 #[doc = include_str!("../../runtime/docs/TASK.md")]
 #[doc = include_str!("../../runtime/docs/EVENT.md")]
 #[doc = include_str!("../../runtime/docs/PRESENCE.md")]

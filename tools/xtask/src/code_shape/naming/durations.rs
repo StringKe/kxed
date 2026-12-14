@@ -1,4 +1,4 @@
-//! 整数时长与 Unix 时刻的公开字段与函数名只用 `_ms` 与 `_secs` 两种后缀（`docs/NAMING.md` 第 7 节），不写 `_millis`、`_seconds`。
+//! 整数时长与 Unix 时刻的公开字段与函数名只用 `_ms` 与 `_secs` 两种后缀（`docs/maintainers/NAMING.md` 第 7 节），不写 `_millis`、`_seconds`。
 //! 只看类型里有整数的 `pub` 字段与函数返回值：`with_seconds()` 这类开关与 `whole_seconds` 这类校验不是时长；
 //! 同文件 `"kxed_.._<名字>"` 指标的快照字段随指标名，Prometheus 的时长单位是 `_seconds`。
 
@@ -42,7 +42,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             continue;
         }
         let renamed = format!("{}{current}", &item[..item.len() - old.len()]);
-        failures.push(format!("{name}:{}: `{item}` is an integer duration or Unix time; name it `{renamed}`, only `_ms` and `_secs` are used (docs/NAMING.md section 7)", index + 1));
+        failures.push(format!("{name}:{}: `{item}` is an integer duration or Unix time; name it `{renamed}`, only `_ms` and `_secs` are used (docs/maintainers/NAMING.md section 7)", index + 1));
     }
     failures
 }

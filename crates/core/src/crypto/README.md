@@ -1,6 +1,6 @@
 # 加密与签名
 
-框架内置应用级对称加解密、防篡改签名 URL、限时签名 Token、受保护 Cookie 以及第三方入站 Webhook 验签。在 `kxed` 主包中配置 `app.key` 后，直接在请求或任务上下文调用 `ctx.crypto()?`、`ctx.signer()?`、提取 `Cookies` 或 `VerifiedWebhook<S>` 即可使用。
+保护敏感数据用 `ctx.crypto()?`。需要让客户端读取内容并防止篡改时，用 `ctx.signer()?`。第三方回调见 [Webhook 验签](#webhook)。
 
 ## 配置
 
@@ -15,7 +15,7 @@
 
 ## 密钥派生
 
-每把主密钥在加载时经 BLAKE3 `derive_key` 派生出严格隔离的 AES-256-GCM 加密子密钥、BLAKE3 MAC 签名子密钥、4 字节密钥编号与扩展派生根（原始主密钥不常驻内存，且 `AppKey`、派生中间缓冲与 base64 解码缓冲在离开作用域时经 `zeroize` / `ZeroizeOnDrop` 清零）。其他官方子系统在未显式配置独立密钥时，自动通过 `AppKey::derive(purpose, out)` 从 `app.key` 派生并随其轮换：
+BLAKE3 `derive_key` 按用途派生加密、签名和扩展密钥，同时生成 4 字节密钥编号。解码和派生缓冲在释放时清零。未配置独立密钥的模块跟随 `app.key` 轮换。
 
 | 派生用途名 | 长度 | 消费模块 | 独立覆盖配置键 |
 | --- | --- | --- | --- |
@@ -38,12 +38,13 @@
 
 ## 轮换
 
-签发与加密始终使用当前 `app.key`；验签按 `app.key` -> `app.previous_keys` 依次匹配，解密按头部 4 字节密钥编号直接定位。标准不停机滚动轮换流程：
+只有 `app.key` 用于新签发和加密。`app.previous_keys` 只用于验签与解密。
 
-1. **多节点滚动混跑预装新密钥**（单节点部署可跳过）：先生成新密钥并加入全部节点的 `app.previous_keys`（当前主密钥 `app.key` 暂保持旧密钥），滚动重启全部节点，使旧节点先具备解密与验签新密钥的能力，避免混跑期间新节点签发物路由到旧节点后不可读。
-2. **切换主密钥**：将新密钥填入 `app.key`，将原主密钥移入 `app.previous_keys`，滚动重启全部节点。
-3. **重加密与等待过期**：等待短期签名 URL / Token 自然过期（Session Cookie 验签通过后当次响应自动用新密钥重签）；业务在读取持久化密文后可调用 `Crypto::needs_reencrypt(token)` 校验头部版本字节与当前主密钥编号，命中时无感用当前主密钥重加密回写；对官方持久加密列也可批量执行迁移：SeaORM `Encrypted<T>` 列逐列运行 `./app db rekey <entity> <column>`，TOTP 密钥运行 `./app fly totp rekey`，确认均输出 `unreadable 0`（若有历史业务记录仍引用旧密钥签发的 Livecell 上传令牌，需继续保留该旧密钥）。
-4. **退役旧密钥**：从 `app.previous_keys` 移除旧密钥并滚动重启，旧密钥签发物即刻全部作废。
+1. 多节点先将新密钥加入所有节点的 `app.previous_keys`，滚动重启。此时旧节点能读取新节点的签发物。
+2. 把新密钥设为 `app.key`，旧密钥加入 `app.previous_keys`，再次滚动重启。
+3. 等待短期链接和令牌过期。用 `Crypto::needs_reencrypt(token)` 查旧密文并重写。会话 Cookie 在验签后自动重签。
+4. 对 SeaORM 加密列逐列运行 `./app db rekey <entity> <column>`，对 Fly TOTP 运行 `./app fly totp rekey`。确认输出 `unreadable 0`，核对仍在用的上传令牌。
+5. 确认没有数据再依赖旧密钥后，将其移出 `app.previous_keys` 并滚动重启。此后旧签名失效。
 
 ## 失败语义与 Cookies
 
@@ -57,7 +58,7 @@
 | 目标 URL 或载荷无法签名 | 500 | `signature_unsignable` |
 | 未挂载 `CookieLayer` 即提取 `Cookies` | 500 | `cookies_unavailable` |
 
-使用提示：
+### 签名路径和 Cookie 属性
 
 - **嵌套路由验签**：`require_signature()` 按请求原始完整路径 `OriginalUri` 校验，调用 `sign_url` 时必须传入含挂载前缀的完整路径；过期时间按整秒向上取整。
 - **Cookie 默认安全属性**：`Cookies` 的 `add` 系列默认设置 `Path=/`、`HttpOnly`、`SameSite=Lax` 与 `Secure`（`app.url` 为 `http://` 时自动省略 `Secure`）；`add_signed` 与 `add_private` 将 `Max-Age` 或 `Expires` 封入内部防客户端篡改续命。
@@ -74,7 +75,7 @@
 | `standard_webhooks` | `webhook-signature`、`webhook-id`、`webhook-timestamp`（兼容 `svix-*`） | `id.时间戳.body` | 剥除可选 `whsec_` 后的 base64 解码密钥，容差 ±300 秒 |
 | `shared_token` | `WebhookScheme::SharedToken { header }` | 不签请求体，仅常量时间比对固定头 | `secret` 非空原文，业务须自行按事件 ID 去重 |
 
-防重放与出站签名：
+### 防重放与出站签名
 
 - **两阶段防重放**：配合 `kxed-plugins` 调用 `Cache::once(&hook, future)`，按受签名保护字节生成的 `replay_key()` 先写 60 秒处理中锁，成功后延长至 `replay_window()`（带时间戳 600 秒，无时间戳 72 小时），失败或取消立即删锁（多进程须配 Redis 缓存）。
 - **出站签名与轮换**：出站或测试造数调用 `ctx.webhook::<S>()?.sign(body)`；第三方平台换钥时将旧密钥配置在 `previous_secrets` 过渡。

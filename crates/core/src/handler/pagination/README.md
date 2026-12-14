@@ -1,6 +1,6 @@
-# 列表分页（Pagination）
+# 列表分页
 
-本模块提供原生 HTTP JSON 列表接口的标准页码分页与游标分页提取器及响应外壳。在 `kxed` 主包中，`PageQuery`、`CursorQuery` 与 `Collection` 已由 `kxed::prelude::*` 直接导出（`Cursor`、`PageMeta`、`PageLinks` 位于 `kxed::http`），与 SeaORM 搭配查询的完整示例见 [关系数据库教程](../../../../../docs/guide/05-database.md)。
+需要跳页或显示总数时用 `PageQuery`。按顺序加载下一批数据时用 `CursorQuery`。两者都由 `kxed::prelude::*` 导出，配套示例见[数据库教程](../../../../../docs/guide/05-database.md)。
 
 ## 核心类型速查
 
@@ -13,12 +13,19 @@
 
 ## 响应结构与边界约定
 
-页码模式与游标模式的 `meta` 字段分别输出如下结构，`links` 统一包含 `first`、`last`、`prev`、`next` 四个键（无对应页时为 `null`，游标模式仅填充 `first` 与 `next`）：
+`links` 包含 `first`、`last`、`prev`、`next`。不存在的链接为 `null`，游标模式只填写 `first` 和 `next`。
+
+按页码查询时的 `meta` 示例如下。
 
 ```json
 {"page": 2, "per_page": 20, "total": 45, "last_page": 3}
+```
+
+按游标查询的 `meta` 用 `next_cursor` 指向下一页。
+
+```json
 {"limit": 20, "next_cursor": "WzQyXQ", "has_more": true}
 ```
 
-- **非法参数拦截**：非整数、超出 `1..=100` 范围、重复同名参数、游标解码失败或游标超过 2048 字节时，统一返回 400 `invalid_page` 并在 `parameter` 字段标明出错参数；页码超过总页数不报错，正常返回空 `data` 数组。
+- `page` 必须是正整数，`per_page` 和 `limit` 限 `1..=100`。参数重复、偏移量溢出或游标无效时返回 400 `invalid_page`，`parameter` 指出出错项。超过最后一页时返回空数组。
 - **权限与租户隔离**：`Cursor` 仅编码排序位置而不附带签名，业务 SQL 查询每次加载时仍须拼接当前用户的租户与行级权限条件。

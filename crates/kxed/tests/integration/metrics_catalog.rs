@@ -1,4 +1,4 @@
-//! 指标目录与实际输出一致：all-features 默认 assembly 的 `/metrics` 里每个 `# TYPE` family 都登记在 `docs/DESIGN.md` 第 18.2 节，新增 family 不能只出现在代码里。
+//! 指标目录与实际输出一致：all-features 默认 assembly 的 `/metrics` 里每个 `# TYPE` family 都登记在 `docs/concepts/DESIGN.md` 第 18.2 节，新增 family 不能只出现在代码里。
 
 #![cfg(all(
     feature = "security",
@@ -12,7 +12,8 @@
 use kxed::prelude::*;
 
 fn catalog() -> String {
-    let design = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/DESIGN.md");
+    let design =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/concepts/DESIGN.md");
     let text = std::fs::read_to_string(design).expect("read DESIGN.md");
     let start = text.find("### 18.2 Metrics").expect("section 18.2");
     let end = text[start..]

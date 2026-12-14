@@ -12,7 +12,7 @@
 | 字段、列、Entry、Widget 与浏览器扩展 | `crates/livecell/docs/LIVECELL-COMPONENT.md` |
 | Host SPI、HTTP/WebSocket 与 mesh | `crates/plugins/docs/LIVECELL.md` |
 | Browser 构建与 vendor | `crates/livecell/README.md`、`crates/livecell/assets/vendor/README.md` |
-| typed 配置 | `docs/CONFIGURATION.md` |
+| typed 配置 | `docs/reference/CONFIGURATION.md` |
 
 ## 补充约束
 

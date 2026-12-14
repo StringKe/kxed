@@ -41,7 +41,7 @@ pub struct TotpRekey {
 /// 宿主经 [`super::AccountService::admin_ref`] 取得，不必知道具体 service 类型。
 pub trait AccountAdmin: Send + Sync + 'static {
     /// 返回是否新建：租户已存在时保留原名，返回 `Ok(false)`，同时提交的两次只有一次得到 `true`，宿主据此只记一条审计日志。
-    /// id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// [租户 ID](super::is_valid_tenant_id) 或[名称](super::is_valid_account_name)校验失败时返回 `InvalidName`。
     fn create_tenant(
         &self,
         id: &str,
@@ -78,7 +78,8 @@ pub trait AccountAdmin: Send + Sync + 'static {
     /// 新密码至少要有的字符数，运维命令在提示与报错里写出它。
     fn min_password_chars(&self) -> usize;
 
-    /// 返回新账户的 id，它就是 `Viewer::subject`。用户名已被占用返回 `UsernameTaken`，密码不合长度返回 `PasswordRejected`，用户名或显示名不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 返回新账户的 ID，即 `Viewer::subject`。用户名已被占用时返回 `UsernameTaken`，密码长度不符时返回 `PasswordRejected`。
+    /// 用户名或显示名未通过[名称校验](super::is_valid_account_name)时返回 `InvalidName`。
     fn create_user(
         &self,
         account: NewAccount<'_>,
@@ -162,7 +163,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     fn delete_user(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 返回是否新加了成员关系：已是成员时保留原角色，返回 `Ok(false)`，同时提交的两次加入只有一次得到 `true`。
-    /// 租户 id 不合 [`is_valid_tenant_id`] 或角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// [租户 ID](super::is_valid_tenant_id) 或[角色名](super::is_valid_account_name)校验失败时返回 `InvalidName`。
     fn add_member_in_tenant(
         &self,
         user: i64,
@@ -180,7 +181,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     }
 
     /// 改成员角色（权限判定由调用方经 `kxed_core::auth::Authorizer` 统一承担）。
-    /// 不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 用户不属于该租户时返回 `NotMember`，新角色未通过[名称校验](super::is_valid_account_name)时返回 `InvalidName`。
     fn update_member_in_tenant(
         &self,
         user: i64,

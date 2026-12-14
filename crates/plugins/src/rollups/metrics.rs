@@ -1,4 +1,4 @@
-//! 预聚合引擎 Prometheus 指标，指标名与标签严格对齐 `docs/NAMING.md` 第 7 节。
+//! 预聚合引擎 Prometheus 指标，指标名与标签严格对齐 `docs/maintainers/NAMING.md` 第 7 节。
 
 use std::time::Duration;
 

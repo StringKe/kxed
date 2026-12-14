@@ -97,7 +97,7 @@ pub fn run() -> Result<()> {
         || !versions.is_empty()
     {
         bail!(
-            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md; {} about.rs features drift from crates/kxed/Cargo.toml; {} facade re-exports missing; {} plugin migrations unregistered; {} config_section wiring checks failed; {} facade driver features miss an auth or session storage; {} package, binary or feature names break docs/NAMING.md; {} manifests enable kxed-runtime/procedure-host without being a host adapter; {} default dependency trees hold a patched or optional crate; {} version or crates.io metadata checks failed",
+            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/maintainers/LAYOUT.md; {} about.rs features drift from crates/kxed/Cargo.toml; {} facade re-exports missing; {} plugin migrations unregistered; {} config_section wiring checks failed; {} facade driver features miss an auth or session storage; {} package, binary or feature names break docs/maintainers/NAMING.md; {} manifests enable kxed-runtime/procedure-host without being a host adapter; {} default dependency trees hold a patched or optional crate; {} version or crates.io metadata checks failed",
             violations.len(),
             directions.len(),
             about_feats.len(),
@@ -112,7 +112,7 @@ pub fn run() -> Result<()> {
         );
     }
     println!(
-        "PASS: {} member manifests inherit every dependency the root declares ({} shared entries), follow the crate dependency direction and name packages, binaries and features as docs/NAMING.md derives them",
+        "PASS: {} member manifests inherit every dependency the root declares ({} shared entries), follow the crate dependency direction and name packages, binaries and features as docs/maintainers/NAMING.md derives them",
         members.len(),
         shared.len()
     );

@@ -1,17 +1,17 @@
-# Fabric 实现设计
+# Fabric 路由与队列
 
-> [!NOTE]
-> Fabric 是框架私有的进程间通信与成员底座，不进入 `kxed::prelude`。本文说明本机内存直通路径、gossip 成员视图、加密 TCP 会话与有界队列调度；握手加密、wire kind 与选型依据见 [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md)。
+Fabric 在运行时内部传递消息。排查本机拥塞看 mailbox 和 Ask 配额，排查跨节点失败先看[成员与连接](#2-成员和-mesh)，再查[握手与密钥](FABRIC-TRANSPORT.md)。
 
 ## 1. 本机路径
 
-Fabric 的本机投递复用与 `N>1` 相同的 local mailbox、ask table、ack table 与 deadline wheel。零配置进程虽在回环端口绑定监听，但发往本机的调用直接进入内存 mailbox，跳过 socket 与帧编解码，使 `N=1` 成为同一套运行时的最短路径而非特例分支。
+发往本机的调用直接进入内存 mailbox，跳过 socket 和帧编解码。单实例仍会监听回环端口，复用多实例的 ask table、ack table 与 deadline wheel。
 
 本机 mailbox 采用容量 4096 的 `flume` 有界通道，并受全进程 16MiB 字节预算约束（Tell 持有至出队或丢弃，Ask 持有至 handler 结束或取消）：
 
 - **Tell 非阻塞入队**：执行 `try_send`，队列满转 `Busy`，通道关闭转 `Closed`；本机载荷保持 `Bytes` 零拷贝传递（Task 输入仅在准入时序列化一次）。
 - **Ask 额度与取消对称**：先占 correlation 槽位再入队，共享全进程 1024 个 handler permit；调用方超时或丢弃 future 时立即移除槽位（与远端 `CancelAsk` 对称），取消排队或运行中的 future 并归还配额。
-- **并发派发与 panic 隔离**：local worker 用 `FuturesUnordered` 等待 Ask 额度而不阻塞后续 Tell，拿到额度后派生受 `TaskTracker` 管控的 Tokio 任务利用多核；Ask panic 转为 `AskError::Handler("handler panic")`，Tell panic 仅丢弃当帧并累加 `kxed_fabric_inbound_drop_total`。
+- local worker 用 `FuturesUnordered` 等待 Ask 额度，后续 Tell 可继续派发。拿到额度后由 `TaskTracker` 管理新建的 Tokio 任务。
+- Ask 处理函数 panic 时返回 `AskError::Handler("handler panic")`。Tell 只丢弃当帧并累加 `kxed_fabric_inbound_drop_total`。
 
 ## 2. 成员和 mesh
 
@@ -33,11 +33,22 @@ flowchart TB
     a_sess <-->|"TCP：每对实例一条，Noise 握手后加密"| b_sess
 ```
 
-节点启动后按选定的 `fabric.discovery.mode` 组网：`fabric.discovery.mode = "multicast"`（本机/局域网同集群 AEAD 组播信标）、`"storage"`（云 VPC 经宿主注入的 `FabricHandle::discover_peers` 读写共享 SQL/Redis 控制表心跳）或 `"seeds"` 搭配 `fabric.seeds`（固定种子 / K8s；省略 `mode` 且配了 `seeds` 时自动归入 `"seeds"`，未配则归入 `"none"` 单实例）。各存活实例同步 `NodeId`、generation、能力位与放置指纹，由较小 `NodeId` 一方主动建立唯一双向 TCP session；成员离开或换代时淘汰旧连接。
+用 `fabric.discovery.mode` 选择发现方式。省略时，有 `fabric.seeds` 就用 `"seeds"`，否则用 `"none"`。
+
+| 模式 | 适用场景 | 如何找到对端 |
+| --- | --- | --- |
+| `"none"` | 单实例 | 不主动发现 |
+| `"multicast"` | 本机或局域网 | 设置 `fabric.discovery.mode = "multicast"`，接收同集群的 AEAD 组播信标 |
+| `"storage"` | 云 VPC | 宿主注入 `FabricHandle::discover_peers`，在共享 SQL 或 Redis 控制表读写心跳 |
+| `"seeds"` | 固定种子或 K8s | 读取 `fabric.seeds` |
+
+存活实例同步 `NodeId`、generation、能力位与放置指纹。`NodeId` 较小的一方发起连接，两端共用一条双向 TCP session。成员离开或换代时淘汰旧连接。
 
 ### 2.1 成员面
 
-成员面基于 `kxed-chitchat`（chitchat 0.14 补丁副本，`ProtocolVersion::V0`）与 AES-256-GCM 加密 UDP 传输（按发送方 salt 维护 1024 位防重放窗口，异集群丢弃，密钥不符计 `kxed_fabric_gossip_auth_reject_total`，见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#安全与可观测性)），周期发布以下状态键：
+`kxed-chitchat` 基于 chitchat 0.14 的补丁副本，协议为 `ProtocolVersion::V0`。UDP 传输使用 AES-256-GCM，按发送方 salt 维护 1024 位防重放窗口。
+
+异集群消息直接丢弃，密钥不符计 `kxed_fabric_gossip_auth_reject_total`。见[安全与可观测性](FABRIC-TRANSPORT.md#安全与可观测性)。成员定期发布以下状态键。
 
 ```text
 node_id, generation, gossip_advertise
@@ -51,11 +62,13 @@ queue_depth
 conn_count
 ```
 
-- **视图指纹与静默列表**：`placement_view` 对按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 计算 blake3 指纹（排除静默节点能力位，不含高频负载计数）；`placement_silent` 记录连续 15 秒无探针的对端供 [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) 静默剥离。
-- **100ms 无锁投影**：mesh 循环每 100ms 扫描存活节点（要求 `fabric_addr` 为合法单播地址，同 `NodeId` 取最大 generation），在常数 `O(32)` 空间内取最小 32 个节点构建 `MembershipProjection` 经 `ArcSwap` 发布；仅拓扑或能力键变化才推进 epoch，`queue_depth` 独立刷新负载快照，单次 TCP EOF 不反推成员死亡。
+- `placement_view` 按 `NodeId` 排序，对 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 计算 blake3 指纹。排除静默节点能力位和高频负载计数。
+- `placement_silent` 记录连续 15 秒未发探针的对端，用于[剥离静默节点](RESIDENT.md#52-视图一致性-quorum)。
+- mesh 每 100ms 扫描存活节点，仅接受合法单播 `fabric_addr`。相同 `NodeId` 取最大 generation。以 `O(32)` 空间保留最小的 32 个节点，构造 `MembershipProjection` 后经 `ArcSwap` 发布。
+- 仅拓扑或能力键变化时推进 epoch。`queue_depth` 独立刷新负载快照。单次 TCP EOF 不判定成员死亡。
 - **启动突发与受控 DNS**：启动前 3 秒每 100ms 突发同步，随后恢复 `500ms` 周期；孤立期按 `gossip_interval` 轮换解析域名 seed，发现对端后降为每 60 秒解析一次未知地址愈合分区。
 
-失效检测参数（合法范围见 [配置参考](../../../docs/CONFIGURATION.md)）：
+失效检测参数（合法范围见 [配置参考](../../../docs/reference/CONFIGURATION.md)）：
 
 | 参数项 | 默认值与来源 |
 |---|---|
@@ -67,10 +80,22 @@ conn_count
 
 ### 2.2 数据面 session
 
-- **握手与准入复核**：连接先交换 5 字节明文头（`KXEN` + 版本号），经 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手后在 AES-256-GCM 记录层交换 28 字节 Hello 与至多 4096 项 wire 形状表，最后互发 1 字节接纳确认。异版本一律 fail-closed 断开并计 `kxed_fabric_hello_version_mismatch_total`；不满足同代存活、未停机或容量未满时回拒绝字节并计 `kxed_fabric_accept_peer_reject_total`（版本与密钥告警按 30s 窗口限频）。
+握手分三步完成。
+
+1. 交换 5 字节明文头（`KXEN` 和版本号），执行 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手。
+2. 在 AES-256-GCM 记录层交换 28 字节 Hello 和最多 4096 项 wire 形状表。
+3. 互发 1 字节准入结果。双方都接纳后才使用连接。
+
+| 拒绝条件 | 行为 |
+| --- | --- |
+| 版本不同 | 断开并计 `kxed_fabric_hello_version_mismatch_total`。版本与密钥告警按 30s 窗口限频 |
+| 对端非同代存活、本机正在停机或容量已满 | 回拒绝字节并计 `kxed_fabric_accept_peer_reject_total` |
+
 - **拨号退避与离开锁**：网络、密钥或版本失败按 `(NodeId, generation, capability)` 指数退避（200ms 翻倍至 5s 封顶）；因 gossip 未收敛被拒仅等一个 100ms tick；对已发 `Departing` 的同代对端停止重拨（安装连接与记录 `Departing` 共用同一把锁）。
-- **精确连接归属与终局故障**：在途 ask/ack 绑定 `(NodeId, session route token)`，断连仅将该连接上的请求置为 `Interrupted`（见 [Fabric 传输](FABRIC-TRANSPORT.md#投递结局的三分类)）；I/O 断开立即翻转 `is_closed` 退出选路，读写或消费协程异常退出会触发 `FabricHandle::task_failure` 进入进程停机。
-- **32 节点上限与峰值高水位**：存活节点超 32 个（最多 31 条远端连接）时置 `kxed_fabric_over_capacity = 1` 并令放置面 `OverLimit` fail-closed，普通协议与本机 Task 照常服务；`kxed_fabric_peak_live_nodes` 仅在对端发 `Departing` 时递减（崩溃缩容需调 `reset_fabric_peak_live_nodes`），防止对称分区后少数派误解除 `quorum_undersized`。
+- 在途 ask/ack 绑定 `(NodeId, session route token)`。断连后 `is_closed` 立即生效，选路排除该连接。仅其在途请求转为 [`Interrupted`](FABRIC-TRANSPORT.md#投递结局的三分类)。
+- 读写或消费协程异常退出时，`FabricHandle::task_failure` 触发进程停机。
+- 存活节点上限 32 个，最多 31 条远端连接。超限时 `kxed_fabric_over_capacity = 1`，放置返回 `OverLimit`。普通协议与本机 Task 继续服务。
+- 仅对端发送 `Departing` 时自动下调 `kxed_fabric_peak_live_nodes`，避免对称分区后少数派误解除 `quorum_undersized`。崩溃缩容后需调 `reset_fabric_peak_live_nodes`。
 
 ## 3. frame 和队列
 
@@ -93,12 +118,19 @@ bytes metadata
 bytes payload
 ```
 
-- **帧类型与字段边界**：含 `Tell`、`Ask`、`Reply`、`ReplyTooLarge`、`CancelAsk`、`AckBatch`、`Reject`（仅编码 `Busy`、`Closed`、`NoRoute`、`TooLarge`）、`Credit` 与 `Departing`。`FLAG_HAS_TRACE` 仅限 Tell/Ask 使用；单帧 payload 上限 64KiB，metadata 上限 2KiB（仅限 kind 13..=25 与 `KIND_PLUGIN_SESSION`），`CancelAsk` 禁带多余字段。
+- 帧类型包括 `Tell`、`Ask`、`Reply`、`ReplyTooLarge`、`CancelAsk`、`AckBatch`、`Reject`、`Credit` 与 `Departing`。`Reject` 只编码 `Busy`、`Closed`、`NoRoute`、`TooLarge`。
+- payload 上限 64KiB。metadata 上限 2KiB，仅 kind 13..=25 和 `KIND_PLUGIN_SESSION` 可带。
+- `FLAG_HAS_TRACE` 仅用于 Tell 和 Ask。`CancelAsk` 禁带多余字段。
 - **零拷贝分段与整帧校验**：出站 Tell/Ask/Reply 保持「定长头 + destination + metadata + `Bytes` payload」四段，多节点扇出 `O(1)` 共享 `Bytes`，writer 用栈上至多 `32 × 4 = 128` 个 `IoSlice` 推进；reader 完整校验整帧后才入队，半帧 EOF 或违例立即拆连。
 
 ### 3.2 Outbound credit 和调度
 
-每条 session 出站应用队列容量 256、初始信用 256 且受 8MiB 字节预算约束（不足回 `Busy`）。Tell 出队即归还信用，Ask 持有至 Reply/Reject 离开对端写队列才归还，累计满 32 条或 1ms 发一次 `Credit`（越界超 256 拆连）。writer 按五级严格优先级合批（满 32 帧或 64KiB 加密写出，未满纯 Tell 让出一次调度补齐，其余立即写出）：
+每条 session 的应用出站队列限 256 条，初始信用 256，字节预算 8MiB。余额不足返回 `Busy`。
+
+- Tell 出队即归还信用。Ask 等 Reply 或 Reject 离开对端写队列后归还。
+- 累计 32 条或经过 1ms 发一次 `Credit`。信用超过 256 时断开连接。
+
+writer 满 32 帧或 64KiB 即加密写出。未满时，纯 Tell 批次让出一次调度以补齐，其他批次立即写出。合批严格按以下顺序取帧。
 
 1. `CancelAsk`（独立 32 槽控制队列，不占应用信用，可抢占待写批次）
 2. 到期的 `Credit` 控制帧
@@ -106,7 +138,7 @@ bytes payload
 4. `Reply` 与 `Reject`（独立 256 槽应答通道，溢出判定对端越窗违例直接拆连）
 5. `Tell` 与 `Ask` 应用帧
 
-远端入站队列同样受 256 条与 8MiB 预算保护：
+远端入站队列同样限制为 256 条和 8MiB。
 
 | 入站边界条件 | 处置行为 | 指标 |
 |---|---|---|
@@ -118,5 +150,6 @@ bytes payload
 ### 3.3 Ask 和 AckBatch
 
 - **分片等待表与时间轮**：全进程 `AskTable` 与 `AckTable` 各 1024 槽（单对端限 256 槽、16 锁分片；`AckTable` 按 `(peer, id)` 索引支持多播），共享 10ms 最小堆时间轮（落在 `[deadline, deadline + 10ms)` 内的应答仍算成功）；丢弃 `PendingAsk` 立即清槽并补发 `CancelAsk`。
-- **入站 Ask 四分类隔离**：每条 session 24 个业务 Ask 执行额度前置四条上限 16 的 FIFO 队列（`KIND_TASK_EXECUTE`、`KIND_RESIDENT_CALL`、其余 Task ask、其余业务 ask），慢类别挂满仍给其他类别保底留出 8 个槽位；`KIND_RESIDENT_RELEASE` 走独立的每 session 4 个控制额度。原子取消位与 RAII 守卫确保任意阶段取消均恰好释放一次信用与租约（单连接应答缓冲上界约 16.5MiB）。
+- 每条 session 有 24 个业务 Ask 执行额度，分四条 FIFO 队列等待。`KIND_TASK_EXECUTE`、`KIND_RESIDENT_CALL`、其他 Task Ask、其他业务 Ask 各限 16 条，单类占满后还剩 8 个执行槽位。
+- `KIND_RESIDENT_RELEASE` 每条 session 独享 4 个控制额度。任一阶段取消时，原子取消位与 RAII 守卫确保信用和租约只释放一次。单连接应答缓冲上限约 16.5MiB。
 - **入队确认 `AckBatch`**：仅在接收侧准入入队后生成（Presence 控制帧在准入内直接合并状态），用 32 项定长栈数组批量唤醒 waiter；对端回 `Busy` 映射为 `AckError::PeerBusy`，与本机拒发 `AckError::Busy` 严格区分。

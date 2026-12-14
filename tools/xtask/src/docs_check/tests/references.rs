@@ -65,7 +65,7 @@ fn names_keys_urls_generated_and_application_paths_are_not_checked() {
     assert!(code_paths::skipped("CHANGELOG.md", &[]));
     let guides = ["docs/guide/01-start.md".to_owned()];
     assert!(code_paths::skipped("docs/guide/01-start.md", &guides));
-    assert!(!code_paths::skipped("docs/SPEC.md", &guides));
+    assert!(!code_paths::skipped("docs/reference/SPEC.md", &guides));
 }
 
 #[test]

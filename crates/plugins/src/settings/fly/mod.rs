@@ -78,7 +78,7 @@ pub struct SettingsPage<T: SettingsGroup> {
 }
 
 impl<T: SettingsGroup> SettingsPage<T> {
-    /// `app` 是应用的 `AppCtx`；默认按 [`DEFAULT_SETTINGS_ACTION`] 交由 `core::auth::Authorizer` 判定。
+    /// 用应用上下文创建设置页。[`Authorizer`](kxed_core::auth::Authorizer) 默认检查 `Settings::Action::"ManageSettings"`，可用 [`Self::with_action`] 修改。
     pub fn new(app: AppCtx) -> Self {
         Self::fresh(Arc::new(Shared {
             app,

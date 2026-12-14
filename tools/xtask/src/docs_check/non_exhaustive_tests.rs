@@ -100,7 +100,7 @@ fn an_unlisted_enum_and_a_stale_entry_are_reported() {
     );
     let failures = check(&text, &marked);
     assert_eq!(failures.len(), 2, "{failures:?}");
-    assert!(failures[0].starts_with("docs/DESIGN.md:3: `BroadcastError` is a public #[non_exhaustive] type but is missing from the list"), "{failures:?}");
+    assert!(failures[0].starts_with("docs/concepts/DESIGN.md:3: `BroadcastError` is a public #[non_exhaustive] type but is missing from the list"), "{failures:?}");
     assert!(
         failures[1].contains("`RetiredError` is listed as #[non_exhaustive] but no public type"),
         "{failures:?}"

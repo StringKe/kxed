@@ -1,12 +1,8 @@
-# Redis 与 Valkey
+# 连接 Redis 和 Valkey
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-管理基于 Fred 的 Redis / Valkey 连接池、命令超时、断线自动重连、健康检查与优雅关闭，同时为 Session、Cache、安全限流、可靠推送及业务自定义命令提供共享连接池。多实例部署指南见 [多实例集群教程](../../../docs/guide/16-cluster.md)。
+`RedisPlugin` 为缓存、会话、限流和业务命令提供共享连接池。使用 `rediss://` 或 `valkeys://` 时再开 `redis-tls` 或 `redis-tls-ring`。见[多实例教程](../../../docs/guide/16-cluster.md)。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `redis` 特性（连接 `rediss://` / `valkeys://` 加密实例时加开 `redis-tls` 或 `redis-tls-ring`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["redis"] }`）：
 
 ```toml
 [dependencies]
@@ -43,24 +39,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-子 crate 独立接入最小示例：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::redis::fred::interfaces::KeysInterface;
-use kxed_plugins::redis::{redis_error_of, AppCtxRedis, RedisPlugin};
-
-fn plugin() -> RedisPlugin {
-    RedisPlugin::new()
-}
-
-async fn incr_visits(ctx: &AppCtx) -> Result<i64, AppErr> {
-    ctx.redis()?.incr("visits").await.map_err(redis_error_of)
-}
-```
-
-## 核心用法
+## 执行命令与互斥操作
 
 ### 在 handler 里执行命令
 
@@ -105,7 +84,7 @@ async fn visits(ctx: AppCtx) -> Result<String, AppErr> {
 
 注意：仅注册 `RedisPlugin` 不会隐式改变其他插件的存储位置，Session、Cache、限流与可靠推送仍需在各自配置中显式设 `backend = "redis"`（或开启 `cluster-backends` 配合配置）。`redis.url` 为空字符串时插件静默跳过建连。
 
-## Config
+## 配置
 
 | key | default | contract |
 |---|---:|---|

@@ -1,16 +1,8 @@
-# 邮件收发（Mail：SMTP / IMAP / POP3）
+# 邮件收发
 
-> 归属 [kxed](https://crates.io/crates/kxed) 插件生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
-
-基于纯 Rust TLS（`rustls` + `ring` + `tokio-rustls`，零 OpenSSL / `native-tls` 依赖）的完整邮件客户端插件：
-- **SMTP 发信（feature `mail`）**：异步连接池、纯文本与 HTML 正文、MiniJinja 模板渲染、内存或对象存储流式附件、内联 CID 图片、严格 CRLF Header 注入防护、非回环防明文降级护栏、动态多账号与 `XOAUTH2` 认证、`CallFailure` 重试分级、Prometheus 指标与零网络替身 `MailFake`；与 `NotifyPlugin` 联用时可启用 `SmtpChannel` 走 Outbox 事务可靠投递。
-- **IMAP 收信（feature `mail-imap`）**：IMAP4rev1 异步客户端（IMAPS 993 / STARTTLS 143）、`LOGIN` 与 `AUTHENTICATE XOAUTH2`、邮箱列举、增量 `UID` 拉取与 `UIDVALIDITY` 变更检测、超限前查 `RFC822.SIZE` 拒拉、标记/移动/删除、`IDLE` 实时推送与 `ImapFake` 测试替身。
-- **POP3 收信（feature `mail-pop3`）**：POP3 异步客户端（POP3S 995 / STLS 110）、`USER/PASS` 与 `AUTH XOAUTH2`、`STAT`/`LIST`/`UIDL`/`TOP`/`RETR`/`DELE`/`RSET`、`UIDL` 增量拉取、超限前在 `LIST` 阶段拒拉与 `Pop3Fake` 测试替身。
-- **共享入站解析（`mail::inbound`）**：基于 `mail-parser`（含 `full_encoding`）提供统一 `InboundMail`、`InboundAttachment`、`InboundInlineAsset` 与 `InboundMailLimits` 防炸弹上限，自动解码 UTF-8/GB18030 等常见字符集，开启 `object-store` 时可直接将附件写入 `ObjectStoreClient`。
+发信用 `mail`，接收邮件另开 `mail-imap` 或 `mail-pop3`。模板和附件分别需要 `templates` 和 `object-store`。事务提交后异步发信见[通知](NOTIFY.md)。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `mail` 特性（按需一并开启 `templates` 渲染 HTML 模板、`object-store` 发送对象存储附件，或 `notify` 接入 Outbox 异步投递）：
 
 ```toml
 [dependencies]
@@ -62,7 +54,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 发送、接收与解析邮件
 
 ### 构造邮件与安全校验
 
@@ -116,7 +108,10 @@ async fn send_as_tenant(token: SecretString) -> Result<(), kxed::plugins::mail::
 kxed = { version = "0.0.19-alpha", features = ["mail", "mail-imap", "mail-pop3"] }
 ```
 
-- **IMAP（`kxed::plugins::mail::imap`）**：注册统一 `MailPlugin::new()` 后通过 `ctx.imap()?` 获取句柄，或用 `ImapClient::connect(&ImapAccountConfig)` 动态建连多账号。支持 `list_mailboxes`、`select_mailbox`、`fetch_since_uid`（返回 `UIDVALIDITY` 变更标记）、`search`、`fetch_uid`、`set_seen`/`add_flags`/`remove_flags`、`move_uid`、`delete_uid` 与 `idle`（`ImapIdleCancel` 优雅 `DONE` 退出）；测试中使用 `MailPlugin::new().with_imap_fake(ImapFake::new())`。
+- **IMAP**。注册 `MailPlugin::new()` 后用 `ctx.imap()?` 取句柄，多账号用 `ImapClient::connect(&ImapAccountConfig)`。模块为 `kxed::plugins::mail::imap`。
+  - `list_mailboxes` 与 `select_mailbox` 管理邮箱。`search`、`fetch_uid` 和 `fetch_since_uid` 查询邮件，后者会标记 `UIDVALIDITY` 变更。
+  - 用 `set_seen`、`add_flags`、`remove_flags`、`move_uid` 和 `delete_uid` 修改邮件。用 `ImapIdleCancel` 结束 `idle` 并发出 `DONE`。
+  - 测试时用 `MailPlugin::new().with_imap_fake(ImapFake::new())`。
 - **POP3（`kxed::plugins::mail::pop3`）**：注册统一 `MailPlugin::new()` 后通过 `ctx.pop3()?` 获取句柄，或用 `Pop3Client::connect(&Pop3AccountConfig)` 动态建连多账号。支持 `stat`、`list`、`uidl`、`top`、`retrieve`、`fetch_new_since`、`delete`、`reset` 与 `noop`；测试中使用 `MailPlugin::new().with_pop3_fake(Pop3Fake::new())`。
 
 ### 与 NotifyPlugin 协同投递
@@ -177,7 +172,14 @@ async fn test_welcome_email() -> kxed::Result<()> {
 | `mail.verify_on_startup` | `false` | 是否在服务 `ready` 阶段向 SMTP 服务端发起 `NOOP` 连通性检查 |
 | `mail.helo_domain` | 空 | 可选自定义 EHLO/HELO 域名，1..=255 非空白字符 |
 
-`[mail.imap]`（feature `mail-imap`）与 `[mail.pop3]`（feature `mail-pop3`）子配置段与 `[mail.smtp]` 同属 `mail` 配置树，均复用 `tls_mode`（默认 `implicit`，端口默认 `993` / `995`）、`allow_insecure_plaintext`（默认 `false`）、`connect_timeout`（`5s`）、`operation_timeout`（`30s`）、`max_message_bytes`（IMAP 默认 `25 MiB` / POP3 默认 `20 MiB`）、`max_fetch_batch`（默认 `50`）、`verify_on_startup`（`false`）以及 `username` + `password` / `oauth2_token`（互斥），`[mail.imap]` 另含 `idle_timeout`（默认 `29m`）。完整键表见 [配置参考](../../../docs/CONFIGURATION.md)。
+| 配置段 | Feature | 默认端口 | 单封上限 | 空闲等待 |
+| --- | --- | --- | --- | --- |
+| `[mail.imap]` | `mail-imap` | 993 | 25 MiB | `idle_timeout = "29m"` |
+| `[mail.pop3]` | `mail-pop3` | 995 | 20 MiB | 无 |
+
+两者默认使用 `tls_mode = "implicit"`，`allow_insecure_plaintext` 和 `verify_on_startup` 均为 `false`。用户名和密码组合与 `oauth2_token` 互斥。
+
+默认 `connect_timeout` 为 5s，`operation_timeout` 为 30s，`max_fetch_batch` 为 50。见[配置参考](../../../docs/reference/CONFIGURATION.md)。
 
 ## 错误分类与 Prometheus 指标
 

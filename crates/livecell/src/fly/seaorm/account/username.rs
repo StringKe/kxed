@@ -1,4 +1,4 @@
-//! 用户名规整，与 `plugins/auth/src/accounts/login.rs` 的 `normalized` 是同一条规则（Fly 不依赖 auth，两份按 docs/LAYOUT.md 同步）。
+//! 用户名规整，与 `plugins/auth/src/accounts/login.rs` 的 `normalized` 是同一条规则（Fly 不依赖 auth，两份按 docs/maintainers/LAYOUT.md 同步）。
 
 use unicode_normalization::UnicodeNormalization;
 

@@ -1,12 +1,6 @@
-# Domain Events 插件
+# 跨服务领域事件
 
-`domain_events` 是 `kxed-plugins` 的官方跨服务领域事件插件，提供：
-
-- **事务内 Outbox（`kxed_domain_outbox`）**：与业务写库在同一个数据库事务中原子提交，事务回滚时事件一起消失。
-- **多实例安全 Outbox Relay 与死信队列（DLQ）**：基于跨方言原子条件 `UPDATE` 的租约抢占、`tokio::sync::Notify` 即时唤醒 + 轮询兜底、指数退避重试、租约超时回收、停机交还租约、死信查询与手工重投。
-- **Mesh 事件总线与外部 Webhook 桥接**：在 `domain-events-mesh` feature 下通过 `MeshPlugin` 的 `_kxed.domain_event.v1` topic 扇出到各目标服务，对端离线或处理失败自动退避重试；同时支持挂载 `WebhookBridge` 回调桥接至 `SignedWebhookOutbox` 等外部通道。
-- **消费端幂等 Inbox（`kxed_domain_inbox`）与乱序版本裁决（`kxed_domain_watermark`）**：按 `(consumer_group, source_service, event_id)` 唯一去重，并支持按 `(consumer_group, entity_key)` 记录 `(schema_version, source_updated_at_ms)` 水位，忽略乱序旧包、允许新版本或显式撤销标记覆盖。
-- **历史事件重放（Replay）**：按 `event_name` 与 `occurred_at_ms` 时间窗口从 `kxed_domain_outbox` 重放已发送事件给指定 `consumer_group`，支持本地调用或通过 Mesh `_kxed.domain_event.replay.v1` RPC 远程触发。
+需要让其他服务看到已提交的业务变更时，用 `emit_in_tx` 将事件和业务记录放进同一事务。回滚时两者都不保留。
 
 ## Feature 开关
 
@@ -131,3 +125,9 @@ let report = ctx
     )
     .await?;
 ```
+
+## 重试与重放
+
+- 多实例按租约领取待发事件。接收方离线或处理失败时退避重试，租约过期可重新领取。超过尝试次数后查死信。
+- 消费端按 `(consumer_group, source_service, event_id)` 去重，按 `(consumer_group, entity_key)` 比较版本和更新时间，避免旧事件覆盖新状态。
+- 按事件名、时间范围和消费组重放已发送事件。跨服务用 Mesh 的 `_kxed.domain_event.replay.v1`。

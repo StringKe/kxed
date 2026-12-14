@@ -1,5 +1,5 @@
 //! C5 慢盘：full-backend 的 Task 存储放在本轮专用的 loop ext4 卷上，周期 `fsfreeze` 让写入阻塞。
-//! 存储是本机 SQLite 文件，或数据源专用容器的数据目录；判据与覆盖范围见 `docs/RELIABILITY.md` 的 C5。
+//! 存储是本机 SQLite 文件，或数据源专用容器的数据目录；判据与覆盖范围见 `docs/maintainers/RELIABILITY.md` 的 C5。
 
 mod disk;
 mod livecell;

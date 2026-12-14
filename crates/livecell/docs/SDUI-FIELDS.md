@@ -1,0 +1,476 @@
+# SDUI 字段与选择器
+
+[组件索引](SDUI.md) · [编辑器](#编辑器字段) · [选择器](#选择器字段) · [验证码](#pininput-与-maskinput) · [日期](#日期字段) · [标签](#tagsinput-与-pillsinput) · [树](#树与-treeselect)
+
+## 编辑器字段
+
+三种编辑器提交的都是字符串。只有页面渲染相应字段时才加载脚本。
+
+Trix 编辑富文本，Prism 负责代码高亮，Markdown 编辑器支持服务端预览。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn editors(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        Schema::new()
+            .component(RichText::make("editors_body").label("正文").toolbar(&[
+                RichTextTool::Bold,
+                RichTextTool::Italic,
+                RichTextTool::Link,
+            ]))
+            .component(
+                CodeEditor::make("editors_snippet")
+                    .label("代码片段")
+                    .syntax(CodeSyntax::Rust)
+                    .with_line_numbers()
+                    .rows(5u16)
+                    .value("fn main() {\n    println!(\"kxed\");\n}"),
+            )
+            .component(
+                MarkdownEditor::make("editors_notes")
+                    .label("更新说明")
+                    .rows(5u16)
+                    .value("## 说明\n\n- 预览由服务端渲染"),
+            ),
+    )
+}
+```
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{CodeEditor, CodeSyntax, MarkdownEditor, RichText, RichTextTool};
+
+fn editors() {
+    RichText::make("body").label("Body").toolbar(&[RichTextTool::Bold, RichTextTool::Italic, RichTextTool::Link]);
+    CodeEditor::make("config").syntax(CodeSyntax::Toml).with_line_numbers().rows(20u16);
+    MarkdownEditor::make("readme").label("Readme").rows(16u16);
+}
+```
+
+| 字段 | 架构与常用配置 |
+| --- | --- |
+| `RichText` | Trix 2.1.19 + `richtext.css`，`kxedRichtext` 同步隐藏 input（见 [LIVECELL 6](LIVECELL.md#6-render-和-morph)）。`RichTextTool` 13 项 |
+| `CodeEditor` | `kxedCodeEditor` + Prism 1.30.0 管高亮、`with_line_numbers()` 与缩进。`CodeSyntax` 含 `PlainText`（`language-none`）及 `Rust`/`Json`/`Bash`/`Sql`/`Python`/`Yaml`/`Toml` |
+| `MarkdownEditor` | `.kxed-markdown-wrap` 带 400 ms 防抖 `LiveBinding::input()`，服务端用 pulldown-cmark（含表格、删除线、任务列表与 `kxed-fn-` 脚注）渲染预览。`markdown_to_html` 与 `markdown_body` 可独立展示 |
+
+### 输出过滤
+
+- **富文本白名单** `sanitize_html`、`TextEntry::html()`、`Select::option_html()` 经 ammonia 仅留 `div`/`br`/`strong`/`em`/`del`/`a`/`h1`/`blockquote`/`pre`/`ul`/`ol`/`li`（`a` 限安全协议并剥离样式与脚本）。
+- **Markdown 过滤** 丢弃全部原始 HTML 块与行内 HTML 标签，链接与图片仅放行 `http`、`https`、`mailto` 与无 scheme 相对路径（拦截 `javascript:` 与 `data:`）。
+- **代码纯文本隔离** 代码高亮始终写入 `textContent` 而非 `innerHTML`，并在 `kxed:morph.updated` 时重绘，杜绝脚本注入。
+
+## 选择器字段
+
+`Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 在服务端完成候选求值与过滤，共用 `pickers.css` 与 `.kxed-picker-root` 外壳，浏览器（`combobox.ts`）仅处理浮层开合、键盘漫游与写回选中值。
+
+级联选择、穿梭框、提及与自动补全。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn pickers(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    let ada = MentionOption::new("ada");
+    ctx.render(
+        Schema::new()
+            .component(Cascader::make("pickers_region").label("地区").options([
+                CascaderOption::new("asia", "亚洲").children([
+                    CascaderOption::new("cn", "中国"),
+                    CascaderOption::new("jp", "日本"),
+                ]),
+                CascaderOption::new("eu", "欧洲").children([CascaderOption::new("de", "德国")]),
+            ]))
+            .component(Transfer::make("pickers_features").label("功能").items([
+                TransferItem::new("sso", "单点登录"),
+                TransferItem::new("audit", "审计日志"),
+                TransferItem::new("api", "API 访问"),
+            ]))
+            .component(
+                Mentions::make("pickers_comment")
+                    .label("评论")
+                    .options([ada, MentionOption::new("grace")]),
+            )
+            .component(
+                Autocomplete::make("pickers_city")
+                    .label("城市")
+                    .min_chars(0)
+                    .suggestions(["柏林", "北京", "波士顿"].map(AutocompleteOption::new)),
+            ),
+    )
+}
+```
+
+原生下拉、可搜索下拉、多选框组与单选组。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn choices(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    let plans = [
+        SelectOption::new("free", "免费版"),
+        SelectOption::new("team", "团队版"),
+        SelectOption::new("enterprise", "企业版"),
+    ];
+    ctx.render(
+        Schema::new()
+            .component(
+                Select::make("choices_plan")
+                    .label("套餐")
+                    .options(plans.clone())
+                    .value("team"),
+            )
+            .component(
+                Select::make("choices_search")
+                    .label("可搜索")
+                    .options(plans)
+                    .searchable(),
+            )
+            .component(
+                CheckboxList::make("choices_channels")
+                    .label("渠道")
+                    .options([
+                        CheckboxOption::new("email", "邮件"),
+                        CheckboxOption::new("sms", "短信"),
+                        CheckboxOption::new("push", "推送"),
+                    ]),
+            )
+            .component(Radio::make("choices_billing").label("计费").options([
+                RadioOption::new("monthly", "按月"),
+                RadioOption::new("yearly", "按年"),
+            ])),
+    )
+}
+```
+
+| 字段 | 字段值 | 辅助 store 键 | 服务端校验 |
+| --- | --- | --- | --- |
+| `Transfer` | 目标侧 id 数组 | `{name}:search`、`{name}:page` | 只接受数据源里存在的 id。远程源用 `contains_with` |
+| `Cascader` | 单选是路径数组，多选是路径数组的数组 | `{name}:active`、`{name}:search` | 路径必须沿当前树存在且未禁用。懒加载树用 `validate_path_with` |
+| `Mentions` | 纯文本 | `{name}:mention` | 无额外规则 |
+| `Autocomplete` | 自由文本 | 无 | 无额外规则 |
+
+动态远程候选与校验钩子写法。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{Autocomplete, Cascader, CascaderOption, Mentions, ShowChecked, Transfer, TransferItem};
+use kxed_livecell::sdui::{AutocompleteOption, ClosureCtx, MentionOption};
+
+fn load_page(_: &ClosureCtx<'_>) -> Vec<TransferItem> { Vec::new() }
+fn member_exists(_: &str, _: &ClosureCtx<'_>) -> bool { false }
+fn loaded_tree(_: &ClosureCtx<'_>) -> Vec<CascaderOption> { Vec::new() }
+fn region_exists(_: &[String], _: &ClosureCtx<'_>) -> bool { false }
+fn search_people(_: &ClosureCtx<'_>) -> Vec<MentionOption> { Vec::new() }
+fn suggest_cities(_: &ClosureCtx<'_>) -> Vec<AutocompleteOption> { Vec::new() }
+
+fn pickers() {
+    Transfer::make("members").items_with(|ctx| load_page(ctx)).contains_with(|id, ctx| member_exists(id, ctx)).searchable().has_more(true);
+    Cascader::make("region").options_with(|ctx| loaded_tree(ctx)).validate_path_with(|path, ctx| region_exists(path, ctx)).multiple().show_checked_strategy(ShowChecked::Child);
+    Mentions::make("comment").prefixes(['@', '#']).options_with(|ctx| search_people(ctx));
+    Autocomplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2usize);
+}
+```
+
+- **占位与颜色** `Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`。可搜索单选 `Select` 为 `role="combobox"` 浮层，多选平铺。`ColorPicker::make(name)` 渲染带圆角色块预览与自定义色板浮层的 `#rrggbb` 取色器。
+- **`Transfer` 与 `Cascader`**
+  - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
+  - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。
+- **`Mentions` 与 `Autocomplete`** `Mentions` 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 解析候选。`Autocomplete` 将服务端候选渲染为支持键盘导航、加载与空状态（`role="status"`）的 `role="listbox"`。
+
+### PinInput 与 MaskInput
+
+`PinInput` 与 `MaskInput` 由可见编辑框加一个带 `hidden` 与 `data-kxed-carrier` 的文本 input 值载体组成，由 browser runtime 的 `pinMaskPlugin` 负责跳格、格式化并向载体派发 `input`/`change`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn pin_and_mask(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        Schema::new()
+            .component(PinInput::make("pin_code").label("验证码").length(6))
+            .component(MaskInput::make("pin_phone", "(999) 999-9999").label("手机号")),
+    )
+}
+```
+
+- **`PinInput::make(name)`**
+  - `role="group"` 内渲染 `length(n)` 格（默认 4，读屏名取 `sdui-pin-cell` 或 `cell_label`）。
+  - 支持 `numeric()`、`alphanumeric()`、`mask()` 与 `without_one_time_code()`，内置 `pin_length` 与 `pin_charset` 规则。
+- **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符、`\` 转义字面量。服务端自动注册 `mask` 规则，默认提交格式化字符串，`unmasked()` 改为仅提交槽位字符（占用 `dehydrate_state_using`）。`.on(...)` 绑定在可见输入框上，`$set` 更新载体后于下次渲染同步可见格。
+
+### Rating、SegmentedControl 与 Chip
+
+`Rating`、`SegmentedControl`、`Chip` 与 `ChipGroup` 均基于原生 radio 或 checkbox 组配合纯 CSS 实现，无需额外前端脚本可获得完整键盘操作与 `Field` 状态支持。
+
+窄屏下，半星评分按分值顺序折行并保留触控区域。暗色主题使用独立的只读底色，便于区分可编辑、只读和禁用状态。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn rating_segmented_chip(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        Schema::new()
+            .component(
+                Rating::make("rsc_score")
+                    .label("评分")
+                    .value("3")
+                    .allow_clear(),
+            )
+            .component(
+                SegmentedControl::make("rsc_view")
+                    .label("视图")
+                    .options([
+                        SegmentedOption::new("list", "列表"),
+                        SegmentedOption::new("board", "看板"),
+                    ])
+                    .value("list"),
+            )
+            .component(Chip::make("rsc_agree").label("共享使用数据"))
+            .component(ChipGroup::make("rsc_colors").label("颜色").options([
+                ChipOption::new("red", "红色"),
+                ChipOption::new("blue", "蓝色"),
+            ])),
+    )
+}
+```
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
+
+fn choices() {
+    Rating::make("score").count(5u16).allow_half().allow_clear();
+    SegmentedControl::make("plan").options([SegmentedOption::new("basic", "Basic"), SegmentedOption::new("pro", "Pro")]).full_width();
+    Chip::make("agree").label("Accept terms");
+    ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::new("blue", "Blue")]).multiple();
+}
+```
+
+- **`Rating`** 渲染 `role="radiogroup"`，字段值为分数字符串（如 `"3.5"`）。支持 `count(u16)`（默认 5）、`allow_half()`、`allow_clear()`、`color(Color)`、`size(Size)`，设为 `readonly()` 时输出静态 `role="img"`。
+- **`SegmentedControl`** 单选分段控件，支持 `SegmentedOption::icon(PreEscaped<String>)`、单项 `disabled()`/`disabled_if(...)`、`full_width()` 与 `size(Size)`。
+- **`Chip` 与 `ChipGroup`** 药丸开关与选项组（样式见 `chip.css`）。`Chip` 为单个布尔勾选，`ChipGroup` 默认单选，`multiple()` 切换为多选。
+
+### 日期字段
+
+`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 和 `ColorPicker` 使用自定义浮层，提交格式化字符串。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn dates(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        Schema::new()
+            .component(
+                DatePicker::make("dates_due")
+                    .label("截止日期")
+                    .value("2026-09-05"),
+            )
+            .component(
+                DateTimePicker::make("dates_meeting")
+                    .label("会议时间")
+                    .value("2026-09-05T14:30"),
+            )
+            .component(TimePicker::make("dates_time").label("时间").value("09:30"))
+            .component(RangePicker::make("dates_range").label("住宿日期"))
+            .component(
+                ColorPicker::make("dates_color")
+                    .label("主题色")
+                    .value("#228be6"),
+            ),
+    )
+}
+```
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{CalendarLevel, DatePicker, DateRange, RangePicker};
+
+fn dates(value: String) {
+    DatePicker::make("born").calendar().min("2020-01-01").close_on_date_selection();
+    DatePicker::make("period").level(CalendarLevel::Month).max("2026-12");
+    DatePicker::make("founded").level(CalendarLevel::Year);
+    RangePicker::make("stay").label("Stay").min("2026-01-01").clearable();
+    let stay = DateRange::parse(&value).filter(DateRange::is_complete);
+    let _ = stay;
+}
+```
+
+- **三级日历面板** 状态存 `{name}:month`（日、月 `month:YYYY`、年 `year:YYYY` 跨界格标 `data-kxed-outside`），选日发 `$field.select`/`$field.date`，翻页发 `$field.prev`/`next`。
+- **粒度与边界** `level(CalendarLevel)` 切换月/年粒度，支持 `min`/`max`、`close_on_date_selection()`。
+- **日历面板文案** 支持替换 `month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`、`month_labels` 与 `previous_month_label`。
+- **`RangePicker`**
+  - `YYYY-MM-DD/YYYY-MM-DD`（`DateRange::parse`），经 `dateRangePlugin` 写 `data-kxed-carrier`。
+  - 含 `date_range*` 规则，支持 `start_label`/`end_label`、`disabled_start_if`/`end_if`、`clearable()`。
+
+### TagsInput 与 PillsInput
+
+标签与药丸数组输入统一由 `TagsInput` 提供，字段值为字符串数组，每个标签渲染为带 `kxed-tag-close` 移除按钮的 `kxed-tag`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn tags(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        TagsInput::make("tags_topics")
+            .label("主题")
+            .tags(["rust", "livecell"]),
+    )
+}
+```
+
+| 能力 | 声明 |
+| --- | --- |
+| 按键把输入断成标签 | `split_keys(["Enter"])` |
+| 移除单个标签 | 默认，`$field.remove` 带下标与 tag 本身 |
+| 数量上限 | `max_tags(n)`，分隔键到上限失效，服务端规则 `max_tags` |
+| 去重 | `unique()`，浏览器取值去重，分隔键丢弃重复草稿，服务端规则 `distinct_tags` |
+| 清空 | `clearable()`，有值且可编辑时以 `$field.select` 写成空数组 |
+| 候选 | `suggestions([...])`，走原生 datalist |
+
+- **分隔与判重细节** 输入文本也可按 `separator` 切分，退格在空输入框中移除末项。`unique()` 输出 `data-livecell-unique`，服务端规则按去除首尾空白后的文本判重。
+
+## 树与 TreeSelect
+
+`Tree` 显示可搜索、勾选、拖动和异步加载的树。`TreeSelect` 在下拉面板中显示树。两者的交互状态都存入服务端的 `TreeState`。
+
+支持搜索、展开与父子联动勾选的树。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+struct Files {
+    tree: TreeState,
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        let nodes = [
+            TreeNode::new("docs", "docs").children([
+                TreeNode::new("guide", "guide.md").leaf(),
+                TreeNode::new("faq", "faq.md").leaf(),
+            ]),
+            TreeNode::new("src", "src").children([
+                TreeNode::new("main", "main.rs").leaf(),
+                TreeNode::new("lib", "lib.rs").leaf(),
+            ]),
+        ];
+        Self {
+            tree: TreeState::new("files", nodes)
+                .checkable()
+                .default_expanded(["docs"]),
+        }
+    }
+}
+
+impl LiveComponent for Files {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        match self.tree.handle(&event, ctx).await {
+            TreeEvent::Ignored => Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(
+                Tree::make(&self.tree)
+                    .label("文件")
+                    .searchable()
+                    .with_lines(),
+            ),
+            view! { <p>{format!("已选：{}", self.tree.checked().checked.len())}</p> },
+        )
+    }
+}
+```
+
+结合异步 `TreeLoader` 懒加载子节点与拖拽移动持久化。
+
+<!-- 不编译：`event` 与 `render` 是 `LiveComponent` 的方法，引用所在组件的 `self.files`、`self.service` 与应用的 service -->
+```rust,ignore
+let files = TreeState::new("files", roots)
+    .checkable()
+    .draggable()
+    .default_expanded(["docs"])
+    .loader(tree_loader(|parent, viewer| async move { service.children(&parent, &viewer).await }));
+
+async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+    if let TreeEvent::Move(proposal) = self.files.handle(&event, ctx).await {
+        if self.service.move_node(&proposal).await.is_ok() && self.files.apply_move(&proposal) {
+            self.files.sync(ctx);
+        }
+    }
+    Ok(())
+}
+
+fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+    ctx.render(Tree::make(&self.files).label("Files").searchable().with_lines())
+}
+```
+
+以树作为下拉面板的多选字段 `TreeSelect`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+struct Regions {
+    tree: TreeState,
+}
+
+impl Default for Regions {
+    fn default() -> Self {
+        let nodes = [
+            TreeNode::new("asia", "亚洲").children([
+                TreeNode::new("cn", "中国").leaf(),
+                TreeNode::new("jp", "日本").leaf(),
+            ]),
+            TreeNode::new("eu", "欧洲").children([
+                TreeNode::new("de", "德国").leaf(),
+                TreeNode::new("fr", "法国").leaf(),
+            ]),
+        ];
+        Self {
+            tree: TreeState::new("regions", nodes).multiple(),
+        }
+    }
+}
+
+impl Regions {
+    fn field(&self) -> TreeSelect {
+        TreeSelect::make("regions_visited", &self.tree)
+            .label("已访问")
+            .searchable()
+    }
+}
+
+impl LiveComponent for Regions {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        let field = self.field();
+        if field.handle(&mut self.tree, &event, ctx).await.is_applied() {
+            return Ok(());
+        }
+        Err(LiveError::not_found(format!(
+            "unknown event {}",
+            event.target
+        )))
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(self.field())
+    }
+}
+```
+
+<!-- 不编译：最后一行写在 `event` 方法体里，引用所在组件的 `self.tree`、`event` 与 `ctx` -->
+```rust,ignore
+fn regions(state: &TreeState) -> TreeSelect {
+    TreeSelect::make("region", state).label("Region").searchable().show_checked_strategy(ShowChecked::Parent)
+}
+
+// event 里：
+regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
+```
+
+| 类型 | 关键配置与状态协议 |
+| --- | --- |
+| `TreeNode` | `new(id, label)`（重复 id 保留首个）、`icon(PreEscaped<String>)`、`disabled`、`leaf()`、`children(...)` 与未加载标记 `lazy()` |
+| `TreeState` | `$tree.<名>`。含 `default_expand_all`/`default_expanded`、`loader(TreeLoader)`、`multiple()`、`without_selection()`、`checkable()`/`check_strictly()`、`draggable()` |
+| `Tree` | 仅渲染已展开子树。支持 `searchable()`（写 `field:$tree.<名>.search`，上限 256 字符，命中词包裹 `kxed-tree-mark`）、`with_lines()`、`without_icon()`、`empty_message` 与 `no_match_message` |
+| `TreeSelect` | `kxed-picker-root`（`role="combobox"`），含 `tree_select` 规则。支持 `show_checked_strategy(ShowChecked)`（`SHOW_ALL`/`SHOW_PARENT`/`SHOW_CHILD`）与 `kxed-tag-close` 标签 |
+
+- **动作与持久化** 点击与手势发 `$tree.<名>.$toggle`、`$expand`、`$collapse`、`$select`、`$check` 或 `$move`（经 `validate_move` 返回 `TreeEvent::Move(TreeMove)`，落库后调 `apply_move` 与 `sync(ctx)`），状态按先序写回 `expanded`/`selected`/`checked`。
+- **键盘与 ARIA** 渲染标准 `role="tree"`、`role="treeitem"` 与 `role="group"`（单焦点 `tabindex="0"`），由 `kxed:tree` 扩展处理方向键、Home/End、Enter 选择、Space 勾选及按行高四分之一/二分之一划分的 `before`/`inside`/`after` 拖拽落点。

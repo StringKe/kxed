@@ -1,10 +1,6 @@
-# 关系数据库
+# 连接关系数据库
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-提供基于 SeaORM 的连接池生命周期管理、启动期串行迁移、Procedure `Found<E>` 模型绑定、`ListSpec` 分页白名单、冲突自动重试事务，以及 `#[audit]`、`#[tenant]`、`#[lock_version]` 实体属性宏。分步实战见 [关系数据库教程](../../../docs/guide/05-database.md) 与 [数据库迁移教程](../../../docs/guide/06-migrations.md)。
-
-在 `Cargo.toml` 开启主包 `kxed` 的数据库驱动与迁移特性（支持 `seaorm-sqlite`、`seaorm-postgres` 与 `seaorm-mysql`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }`）：
+选择 `seaorm-sqlite`、`seaorm-postgres` 或 `seaorm-mysql`，注册 `SeaOrmPlugin`。初次接入见[数据库教程](../../../docs/guide/05-database.md)和[迁移教程](../../../docs/guide/06-migrations.md)。
 
 ```toml
 [dependencies]
@@ -14,7 +10,7 @@ kxed = { version = "0.0.19-alpha", features = [
 ] }
 ```
 
-在应用配置文件中填写数据库连接串：
+在应用配置文件中指定数据库地址和连接数。
 
 ```toml
 [database]
@@ -22,86 +18,15 @@ url = "sqlite://data/app.db?mode=rwc"
 max_connections = 20
 ```
 
-声明一个带审计列的实体，并在业务 Procedure 中完成写入、单行绑定与分页查询：
+在应用构建链上调用 `.plugin(SeaOrmPlugin::new())`。处理请求时用 `let db = ctx.db()?;` 取得连接。
 
-<!-- 不编译：应用侧经 kxed 主包接入示例 -->
-```rust,ignore
-use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
-use kxed::plugins::seaorm::{Found, ListSpec, MigrationLock, SeaOrmPlugin};
-use kxed::prelude::*;
-
-#[kxed::audit]
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, ToSchema)]
-#[sea_orm(table_name = "notes")]
-pub struct Model {
-    #[sea_orm(primary_key)]
-    pub id: i64,
-    pub title: String,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
-
-const NOTE_LIST: ListSpec = ListSpec::new().sort(&["id", "title"]).search(&["title"]);
-
-#[mutation(name = "notes.create", post = "/api/notes")]
-pub async fn create_note(ctx: &AppCtx, title: String) -> Result<Model, AppErr> {
-    let db = ctx.db()?;
-    let active = ActiveModel { title: Set(title), ..Default::default() };
-    Ok(active.insert(&*db).await?)
-}
-
-#[query(name = "notes.list", public, get = "/api/notes")]
-pub async fn list_notes(ctx: &AppCtx, input: ListInput) -> Result<Collection<Model>, AppErr> {
-    ctx.list::<Entity>(&input, &NOTE_LIST).await
-}
-
-#[query(name = "notes.get", can = "view", get = "/api/notes/{id}")]
-pub async fn get_note(_ctx: &AppCtx, Found(note): Found<Entity>, _id: Id<i64>) -> Result<Model, AppErr> {
-    Ok(note)
-}
-
-#[kxed::main]
-async fn main() -> kxed::Result<()> {
-    App::new()
-        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations")))
-        .policy::<Model>(NotePolicy)
-        .run()
-        .await
-}
-```
-
-子 crate 独立接入最小示例（应用中始终经 `kxed::plugins::seaorm::sea_orm` 引入内置 SeaORM，不要混引 crates.io 的 `sea-orm`）：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr, Collection};
-use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};
-use kxed_plugins::seaorm::{AppCtxList, ListSpec, SeaOrmPlugin};
-use kxed_runtime::procedure::ListInput;
-
-#[kxed_plugins::seaorm::audit]
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
-#[sea_orm(table_name = "notes")]
-pub struct Model {
-    #[sea_orm(primary_key)]
-    pub id: i64,
-    pub title: String,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
-
-const SPEC: ListSpec = ListSpec::new().sort(&["id", "title"]).search(&["title"]);
-
-fn db_plugin() -> SeaOrmPlugin {
-    SeaOrmPlugin::new()
-}
-
-async fn list_notes(ctx: &AppCtx, input: &ListInput) -> Result<Collection<Model>, AppErr> {
-    ctx.list::<Entity>(input, &SPEC).await
-}
-```
+| 需求 | 入口 |
+| --- | --- |
+| 读取记录 | [连接句柄](#连接句柄) · [路由模型绑定](#路由模型绑定) · [分页](#分页) |
+| 安全写入 | [事务与重试](#事务与冲突重试) · [多租户](#多租户作用域) · [乐观锁](#乐观锁) |
+| 定义表与字段 | [迁移](#业务表迁移) · [审计](#审计实体) · [加密列](#加密列) · [附件列](#附件列) |
+| 建立测试库 | [Seeder](#seeder) · [测试数据](#测试数据) |
+| 配置和排障 | [参数](#config) · [具名连接](#具名连接) · [读写分离](#读写分离) · [慢语句和指标](#慢语句与数据库指标) |
 
 ## 连接句柄
 
@@ -125,8 +50,14 @@ pub async fn get_note(_ctx: &AppCtx, Found(note): Found<note::Entity>, _id: Id<i
 }
 ```
 
-- **Procedure 强制授权与防主键枚举**：参数含 `Found<E>` 的 `#[query]` / `#[mutation]` 编译期强制声明 `can = ".."`，取行后自动调用 `Policy<Model>` 校验权限；拒绝且无 `"view"` 权限时统一返回与记录不存在逐字节一致的 404 `not_found`。界面列表批量权限预判走 `ProcedureBind::bind_many`。
-- **原生路由提取与嵌套参数选择**：在 `App::routes` 原生 handler 中提取 URL 路径参数：
+使用 `Found<E>` 的 `#[query]` 和 `#[mutation]` 必须声明 `can`。取行后由 [`Authorizer`](../../runtime/src/procedure/bind.rs) 判定。每组动作至少允许一个，所有组都要通过。
+
+| 判断结果 | 响应 |
+| --- | --- |
+| 目标动作被拒绝，但可 `view` | 403 |
+| 同时缺少 `view`，或记录不存在 | 404 `not_found` |
+
+列表批量绑定用 `ProcedureBind::bind_many`。原生 HTTP 路由可以从 URL 提取路径参数。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -293,30 +224,6 @@ async fn create_order(ctx: AppCtx, title: String) -> Result<Model, AppErr> {
 }
 ```
 
-漏传租户参数的无作用域查询在编译期被拒绝：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, DatabaseConnection};
-
-#[kxed_plugins::seaorm::tenant]
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
-#[sea_orm(table_name = "orders")]
-pub struct Model {
-    #[sea_orm(primary_key)]
-    pub id: i64,
-    pub tenant_id: String,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
-impl ActiveModelBehavior for ActiveModel {}
-
-async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
-    Entity::find().all(db).await
-}
-```
-
 确需在运维命令或全局统计中跨租户查询时，显式书写完整 trait 路径 `<Entity as EntityTrait>::find()`。
 
 ### 租户从哪里来
@@ -337,37 +244,9 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `Entity::find(&ctx)?` / `Entity::find_by_id(&ctx, id)?` | 自动附加当前租户 `WHERE` 条件，跨租户主键返回 `None` |
 | `model.insert(&ctx, db)` / `save(&ctx, db)` | 强制将租户列覆写为当前租户后落库，并回读校验未被数据库触发器篡改 |
 | `model.update(&ctx, db)` / `delete(&ctx, db)` | `WHERE` 同时匹配主键与当前租户，目标行属于其他租户时返回 404 `not_found` |
-| `Entity::update_many(&ctx, \|u\| ..)?` / `delete_many(&ctx)?` | 返回封闭包装 `TenantUpdateMany`（禁止在闭包外二次改写租户列，如下方编译失败示例） |
+| `Entity::update_many(&ctx, \|u\| ..)?` / `delete_many(&ctx)?` | 返回封闭包装 `TenantUpdateMany`，闭包外再改租户列会编译失败 |
 | `Entity::insert(&ctx, model)?.on_conflict_update(keys, cols)?` | 租户安全 Upsert：主键冲突行属于其他租户时绝不覆盖他人数据 |
 | `Entity::tenant_condition(&ctx)?` | 生成带表名前缀的租户 `Condition`，供联表查询或 `audit::soft_delete` 组合使用 |
-
-封闭包装在编译期阻止二次篡改租户列：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, sea_query::Expr, UpdateMany};
-
-#[kxed_plugins::seaorm::tenant]
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
-#[sea_orm(table_name = "orders")]
-pub struct Model {
-    #[sea_orm(primary_key)]
-    pub id: i64,
-    pub tenant_id: String,
-    pub title: String,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
-impl ActiveModelBehavior for ActiveModel {}
-
-fn rename(ctx: &AppCtx) -> Result<(), AppErr> {
-    let title = |update: UpdateMany<Entity>| update.col_expr(Column::Title, Expr::value("t"));
-    let _moved = Entity::update_many(ctx, title)?.col_expr(Column::TenantId, Expr::value("globex"));
-    Ok(())
-}
-```
 
 ### 冲突结局
 
@@ -421,26 +300,10 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 
 ## 审计实体
 
-在 `#[derive(DeriveEntityModel)]` 前标注 `#[kxed::audit]`（主键操作者类型默认 `i64`，可选 `id = Uuid` 或 `id = String`，启动期自动核对与全局 `audit.actor_id_type` 一致），自动注入 `created_at`、`updated_at`、`created_by_id`、`created_by_type`、`updated_by_id`、`updated_by_type` 及软删除三列 `deleted_at`、`deleted_by_id`、`deleted_by_type`：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};
-
-#[kxed_plugins::seaorm::audit(id = Uuid)]
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
-#[sea_orm(table_name = "tickets")]
-pub struct Model {
-    #[sea_orm(primary_key)]
-    pub id: i64,
-    pub title: String,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
-```
-
-迁移建表时使用 `audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind())` 生成这九列定义（存量表补列调用 `audit::add_columns(db, table, kind).await?`）。需要自定义 `ActiveModelBehavior` 时加参数 `behavior = false` 并在钩子内转发 `audit::before_save` 与 `audit::before_delete`。
+1. 在 `#[derive(DeriveEntityModel)]` 前加 `#[kxed::audit]`，注入创建、更新和软删除共[九个审计字段](../../../docs/reference/AUDIT.md)。
+2. 操作者 ID 默认 `i64`，也可选 `id = Uuid` 或 `id = String`。启动时检查与 `audit.actor_id_type` 是否一致。
+3. 新表用 `audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind())`，存量表用 `audit::add_columns(db, table, kind).await?`。
+4. 自定义 `ActiveModelBehavior` 时加 `behavior = false`，在钩子内调用 `audit::before_save` 和 `audit::before_delete`。
 
 ### 写入规则
 
@@ -448,31 +311,14 @@ pub enum Relation {}
 - **软删除、恢复与定期清理**：
   - `audit::soft_delete::<E>(&db, cond)`：标记软删除时间与操作者（幂等保留首次删除者）。
   - `audit::restore::<E>(&db, cond)`：恢复已软删除记录。
-  - `audit::force_delete::<E>(&db, cond)` 与 `audit::prune_deleted::<E>(&db, older_than, batch_size)`：物理删除或按批清理超期回收站数据（见 [审计字段文档](../../../docs/AUDIT.md#定期清理软删除行)）。
+  - `audit::force_delete::<E>(&db, cond)` 与 `audit::prune_deleted::<E>(&db, older_than, batch_size)`：物理删除或按批清理超期回收站数据（见 [审计字段文档](../../../docs/reference/AUDIT.md#定期清理软删除行)）。
   - 查询未删除数据使用 `ctx.list` 或 `audit::find_visible::<E>()`（回收站用 `audit::find_deleted::<E>()`）。
 
 ### 变更历史
 
-标注 `#[kxed::audit(history)]` 后，单行更新、软删除、恢复、物理删除与批量 `audit::update_many_recorded` 会在同事务内自动将字段变更前后差异写入 `kxed_audit_log`（敏感字段标 `#[audit(redact)]` 或使用 `Encrypted<T>` 只记列名不记明文）：
+`#[kxed::audit(history)]` 在同一事务内把字段差异写入 `kxed_audit_log`。它覆盖单行更新、软删除、恢复、物理删除和批量 `audit::update_many_recorded`。
 
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};
-
-#[kxed_plugins::seaorm::audit(history)]
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
-#[sea_orm(table_name = "customers")]
-pub struct Model {
-    #[sea_orm(primary_key)]
-    pub id: i64,
-    pub name: String,
-    #[audit(redact)]
-    pub id_number: String,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
-```
+敏感字段标 `#[audit(redact)]` 或使用 `Encrypted<T>`。日志只记录这些字段的列名。
 
 启用变更历史时，把 `audit::history_migrations()` 放在应用 `Migrator::migrations()` 最前面，通过 `audit::history::<Entity>(&db, id)`（多租户用 `audit::history_in`）按时间倒序读取修改记录。
 
@@ -709,7 +555,7 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 | `database.connections.<name>.require_writable` | `false` | 该具名连接是否要求可写主节点 |
 | `database.connections.<name>.sqlite_journal_mode` | `null` | 该具名连接的 SQLite 日志模式 |
 
-连接数估算与错误码自动映射：
+### 数据库错误
 
 - **每实例连接数预算**：每个实例占用 `database.max_connections + 1`（含 1 条独立健康探测连接，同库启用 SQL Task 存储另加 `tasks.storage.max_connections` 默认 4，另加各具名连接的 `max_connections`）。多主代理（如 Galera/ProxySQL 轮询多主）会导致库身份核对不一致，请固定连接同一主节点。
 - **`DbErr` 转 `AppErr` 状态码对照**（基于 `ErrorCause::of(&DbErr)` 自动分类，日志脱敏不泄露参数）：
@@ -735,6 +581,12 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 | 共享锁 `LockType::Share` / `lock_shared()` | 报错 1235 | 改用排他锁 `LockType::Update` / `lock_exclusive()` |
 | `FOR UPDATE SKIP LOCKED` | 语法通过但不跳过已锁行，导致重复领取 | 改用普通 `FOR UPDATE`、`NOWAIT` 或条件更新租约 |
 | 只读事务 `AccessMode::ReadOnly` | 报错 1235 | 使用普通事务 |
+
+### 表与索引注释
+
+`kxed::plugins::seaorm` 按连接方言生成 SQL。建表时用 `render_create_table` 和 `TiDbTableOptions`，给列写注释用 `ColumnCommentExt::comment_for_dialect`。
+
+独立建索引时调用 `render_create_index(&stmt, dialect, Some("订单查询"))`，返回 SQL 字符串。MySQL 和 TiDB 会转义注释中的单引号，遇到 NUL 则返回 `DbErr`。SQLite 和 PostgreSQL 会忽略注释。传 `None` 可在所有方言下省略注释。
 
 ## State 与 lifecycle
 

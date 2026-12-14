@@ -15,7 +15,6 @@ pub(super) const LIMIT: usize = 530;
 pub(super) const CELL_LIMIT: usize = 280;
 /// 术语表整行源码字符数（含链接目标 URL）上限。
 pub(super) const GLOSSARY_LIMIT: usize = 600;
-const DOCS: &str = "docs/";
 /// 不在 `docs/` 直接子级、同样承载合同或入口的根文档。
 const ROOT_CONTRACTS: &[&str] = &["SECURITY.md", "CONTRIBUTING.md", "README.md"];
 const README: &str = "README.md";
@@ -38,9 +37,7 @@ pub(super) fn applies(document: &str) -> bool {
     if README_ROOTS.iter().any(|root| document.starts_with(root)) {
         return document.rsplit('/').next() == Some(README);
     }
-    document
-        .strip_prefix(DOCS)
-        .is_some_and(|name| !name.contains('/'))
+    super::doc_index::is_manual(document)
 }
 
 struct Unit {

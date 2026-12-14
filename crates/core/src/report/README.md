@@ -1,10 +1,10 @@
 # 错误上报
 
-框架提供统一的异步脱敏错误上报管道：在 `App` 上调用 `App::report_errors` 注册回调后，HTTP 5xx、未捕获 panic、后台任务失败与领域事件订阅报错都会自动汇总为 `ErrorEvent` 投递；业务代码对已降级处理的异常可调用 `ctx.report(&error)` 主动上报。
+`App::report_errors` 接收脱敏的 `ErrorEvent`。HTTP 5xx、panic、后台任务失败和事件订阅错误会自动上报。
 
 ## 快速上手
 
-在应用启动入口注册上报器、忽略特定业务机器码并设置采样率：
+示例忽略 `conflict`，其余错误按 20% 采样。
 
 ```rust
 App::new()
@@ -13,7 +13,7 @@ App::new()
     .report_sample(0.2)
 ```
 
-当外部依赖报错但接口降级返回缓存数据（HTTP 仍返回 200，不会自动触发 5xx 上报）时，可在 `AppCtx`、`TaskCtx` 或 `ResidentCtx` 中手动上报任何实现 `CallFailure` 的错误：
+外部服务失败后改用缓存返回 200 时，用 `ctx.report(&error)` 主动上报。错误类型需实现 `CallFailure`。
 
 ```rust
 match client.get(url).json::<Rates>().await {
@@ -35,7 +35,8 @@ match client.get(url).json::<Rates>().await {
 | `Event { name, handler }` | 领域事件订阅函数返回 `Err` | `durable` 订阅每次失败尝试各报一次；panic 归入 `Panic { surface: "event" }` |
 | `Reported` | 业务代码显式调用 `ctx.report(&error)` | 取 `CallFailure::code` 与调用处 `location`，请求内调用自动附带 `request_id` |
 
-投递与脱敏保障：
+## 定位漏报
 
-- **严格脱敏**：`ErrorEvent` 不包含错误消息正文、panic 文本或请求载荷，防止用户隐私外泄；开启 `otel` 且存在活跃 span 时自动附带 `trace_id`，便于结合 `request_id` 与 `location` 检索日志。
-- **有界异步投递**：上报回调在独立后台线程 `kxed-error-report` 串行执行，绝不阻塞业务请求；缓冲队列上限 1024 条（满载丢弃新事件并递增 `kxed_error_report_drop_total`），回调自身 panic 时按限频记 error 日志且不递归重入；未注册上报器时零构造开销。
+- 先查忽略列表和采样率。回调由 `kxed-error-report` 线程串行执行，1024 条缓冲用完后丢弃新事件，计入 `kxed_error_report_drop_total`。
+- 回调自身发生 panic 时只记录限频日志，不再递归上报。
+- 事件省略错误正文、panic 文本和请求载荷。用 `request_id` 和 `location` 查日志。启用 `otel` 且存在活动 span 时还会附带 `trace_id`。

@@ -1,5 +1,5 @@
 //! SDUI、Fly 与 engine 的开关只有 `x()` 加 `x_if(..)` 与 `without_x()` 加 `without_x_if(..)` 两种形状：开关不收裸 `bool`，
-//! 无参开关不以 `show_`、`hide_` 开头，`-able` 能力词不加 `with_`，有收闭包的 `visible` 的 impl 同时有 `hidden_if`。规则见 `docs/NAMING.md` 第 3 节。
+//! 无参开关不以 `show_`、`hide_` 开头，`-able` 能力词不加 `with_`，有收闭包的 `visible` 的 impl 同时有 `hidden_if`。规则见 `docs/maintainers/NAMING.md` 第 3 节。
 
 use super::exceptions::BOOL_CONDITIONS;
 use super::setters::{first_argument, takes_condition};

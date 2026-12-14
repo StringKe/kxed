@@ -1,8 +1,6 @@
-# 内外网双向对等互联（Mesh）
+# 应用间通信
 
-> 属于 [kxed](https://crates.io/crates/kxed) 官方插件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
-
-`MeshPlugin`（Cargo feature：`mesh`）用于多个独立 `kxed` 应用之间（同内网、跨云或跨机房公网）建立全双工、对称多路复用的 WebSocket / `wss://` 长连接（路径默认 `/_mesh/v1`，子协议 `kxed-mesh-v1`，线缆协议版本 `1`，帧与业务载荷均采用 `postcard` 二进制编码）。单条或多条池化连接同时承载同步 RPC、异步通知、实例扇出广播与带信用背压的双向实时流，并内置 `wss://` 私有 CA、Nonce 防重放、可选应用层 E2E AEAD 加密、来源 IP/CIDR 白名单、自适应透明压缩与 EWMA RTT 感知负载均衡。
+不同应用通过 `MeshPlugin` 建立 WebSocket 连接，发送 RPC、通知或双向数据流。默认路径 `/_mesh/v1`，子协议 `kxed-mesh-v1`，帧和消息使用 `postcard` 编码。
 
 ## 适用边界：Fabric 与 MeshPlugin
 
@@ -15,8 +13,6 @@
 | 业务侵入 | 对业务透明，无需手写调用路由 | 业务显式调用 `ctx.mesh().peer("slug")` 并注册处理器 |
 
 ## 快速接入
-
-在 `Cargo.toml` 为主包 `kxed` 开启 `mesh` feature：
 
 ```toml
 [dependencies]
@@ -249,35 +245,14 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 ## 跨应用统一授权同步（`auth-sync`）
 
-跨应用统一身份与授权同步已收敛至 `kxed::plugins::auth::sync`（开启 `auth-sync` 特性，底层基于 `MeshPlugin` 的双向通信与失效广播），详述见 [Cedar 授权统一设计](../../../docs/AUTHZ-CEDAR-REDESIGN.md)。
+启用 `auth-sync` 并注册 `MeshPlugin` 和 `AuthPlugin`。Hub 保存[授权策略](AUTHZ.md)和应用清单。Spoke 通过 `with_sync_manifest` 声明应用，接收版本变更并拉取快照。
 
-```toml
-[dependencies]
-kxed = { version = "0.0.19-alpha", features = ["auth-sync"] }
-```
+| `[auth.sync]` 字段 | 取值 |
+| --- | --- |
+| `mode` | `standalone` 关闭同步，`hub` 提供快照，`spoke` 接收快照 |
+| `hub_peer` | Spoke 连接的 Hub 名称，默认 `hub` |
+| `reconcile_interval_secs` | 定期核对版本的间隔，默认 30 秒 |
 
-### Hub（总台）与 Spoke（子站）装配
+Spoke 合并策略时报 `@id` 冲突时，先核对总台与子站文件中的策略标识。消除重复后等待下一轮同步，再比较两端版本。详见[本地策略与总台快照](../../../docs/concepts/AUTHZ-CEDAR-REDESIGN.md#子站如何合并策略)。
 
-- **Hub（总台）**：通过 `MeshPlugin::new().with_iam_hub(hub)` 挂载显式 `MeshIamHub`，或使用延迟装配方法 `with_iam_hub_sql()`（`mesh-iam-sql`，在 `start` 阶段自动从 `SeaOrmPlugin` 取连接并幂等建表）与 `with_iam_hub_redis()`（`mesh-iam-redis`，在 `start` 阶段自动从 `RedisPlugin` 取连接池并按 `app.slug` 隔离）。三者均自动注册 `iam.register_app`、`iam.resolve_access`、`iam.list_apps`；经 `AppCtxMeshIam::iam_hub()` 写入授权、撤销单条授权或封号后，自动向全部已注册在线子站扇出 `iam.invalidate` 毫秒级失效通知（同步更新目标站权限与其他子站侧栏 `accessible_apps` 导航）。
-- **Spoke（子站）**：通过 `MeshPlugin::new().with_iam_spoke(spoke)` 挂载 `MeshIamSpoke`（配置 `hub_peer`、`AppManifest`、`cache_ttl` 默认 60 秒、`max_cache_entries` 默认 10,000），启动后后台自动向 Hub 注册与断线重连注册应用清单与权限字典，并自动监听 `iam.invalidate` 通知按 `(user_id, tenant_id)`、`user_id` 或全量精准驱逐本地 Moka 缓存。业务侧单组织可直接调用 `ctx.resolve_mesh_access(user_id).await` 与 `ctx.iam_spoke()?.accessible_apps(&mesh, user_id)`（多租户显式使用 `resolve_mesh_access_in_tenant` / `accessible_apps_in_tenant`，命中缓存零网络开销），获取可直接映射为 Fly 侧栏 `AppLink` 的 `Vec<AccessibleApp>`。
-
-### 存储后端（内存 / SQL / Redis & Valkey）
-
-| 后端 | Feature | 说明 |
-| --- | --- | --- |
-| `MemoryIamStore` | `mesh-iam` | 默认进程内 `RwLock` 内存实现，无外部数据库依赖，适用于单机总台与测试 |
-| `SqlIamStore` + `iam_migrations()` | `mesh-iam-sql` | 基于 SeaORM 建表 `kxed_mesh_iam_apps`、`kxed_mesh_iam_roles` 与 `kxed_mesh_iam_user_roles`，兼容 SQLite、PostgreSQL、MySQL 与 TiDB |
-| `RedisIamStore` | `mesh-iam-redis`（或 `cluster-backends`） | 基于 `RedisPool`（`fred`），原生兼容 **Redis 与 Valkey**（RESP2/RESP3 及 Cluster）；支持 `for_app(pool, app_slug)` 与 `with_prefix(...)` 命名空间隔离，使用 `<prefix>:apps` Hash、`<prefix>:roles` Hash、`<prefix>:role_assignees:<role_id>` / `<prefix>:bound_users` Set，以及带同槽位 Cluster hash tag 的 `<prefix>:{user:<escaped>}:roles:<tenant_id>` 与 `<prefix>:{user:<escaped>}:user_tenants` Set 索引，角色写入/删除与用户角色分配/撤销均通过原子 Lua 脚本完成，版本号严格单调且零 `KEYS *` 扫描 |
-
-### `IamError` 机器错误码
-
-`IamError`（`#[non_exhaustive]`）实现 `CallFailure` 与 `Into<AppErr>`：
-
-| `IamError` 变体 | 机器错误码 | 失败分类 | HTTP 状态码 | 触发场景 |
-| --- | --- | --- | --- | --- |
-| `NotRegistered` | `mesh_iam_not_registered` | `Settled` | `500` | 当前实例未挂载 Hub 或 Spoke 角色 |
-| `InvalidInput` | `mesh_iam_rejected` | `Settled` | `400` | `user_id`、`tenant_id`、`app_slug` 或 `role` 为空或非法 |
-| `Forbidden` | `mesh_iam_forbidden` | `Settled` | `403` | 主体无权访问目标应用或缺少所需权限 |
-| `Unavailable` | `mesh_iam_unavailable` | `NotExecuted` | `503` | 总台或 Redis/Valkey 存储暂不可用 |
-| `Storage` | `mesh_iam_failed` | `Settled` | `500` | 数据库读写或 JSON 编解码失败 |
-| `Mesh` | `mesh_iam_unavailable` / `mesh_iam_failed` | 透传底层 `MeshError::class()` | `503` / `504` / `502` | 底层 Mesh RPC 或通知传输错误 |
+同步延迟时先核对 peer 和连接状态，再比较 Hub 与 Spoke 的 revision。见[同步配置与快照字段](../src/auth/sync/mod.rs)。

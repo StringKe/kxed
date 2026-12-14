@@ -1,17 +1,8 @@
-# HTTP 参考
+# HTTP 路由
 
-本文是原生 HTTP 路由层（`App::routes`）的速查手册，涵盖路由挂载、`AppErr` 错误映射、分组中间件、上下文方法、幂等键提取器与 `TestApp` 集成测试。常规业务 JSON 接口优先写成 [Procedure](PROCEDURE.md)；处理第三方 Webhook 原始字节验签、multipart 流式上传、HTML 模板、静态目录或自定义 Axum 中间件时使用本文接口（入门步骤见 [HTTP 路由教程](guide/18-http.md)）。
+使用 `App::routes` 接收原始请求体、上传文件、返回 HTML 或接入 Axum 中间件。普通 JSON 接口可直接用 [Procedure](PROCEDURE.md)。
 
-```mermaid
-flowchart LR
-    req["入站 HTTP 请求"] --> admit["连接准入与 ClientIp 还原"]
-    admit --> sec["Security 与 Auth 管线"]
-    sec --> hit{"命中业务路由?"}
-    hit -- "否" --> fb["fallback 或 404"]
-    hit -- "是" --> mw["范围 layer（顶层 -> group -> 单路由）"]
-    mw --> ext["提取器解析与 Valid 校验"]
-    ext --> h["执行 Handler 返回 Result"]
-```
+[路由和错误](#路由与错误写法) · [中间件](#路由分组与局部中间件) · [上下文](#上下文的方法) · [幂等键](#幂等键请求头) · [测试](#testapp-方法)
 
 ## 路由与错误写法
 
@@ -47,7 +38,7 @@ App::new().routes(|router| {
 | 场景需求 | `Router` 写法 | 说明 |
 | --- | --- | --- |
 | 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转原生写 `.into_axum()` |
-| 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](guide/22-openapi-http-client.md#openapi-文档) |
+| 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](../guide/22-openapi-http-client.md#openapi-文档) |
 | 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
 | 接入现成 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))` | 直接传 `MethodRouter` 会编译报错并提示该转换写法 |
 | 路由分组与局部中间件 | `group("/admin", \|g\| { g.layer(..).route(..); })` | 组内路径拼接在前缀后，`g.layer(..)` 仅作用于该组 |
@@ -58,7 +49,7 @@ App::new().routes(|router| {
 > [!IMPORTANT]
 > 重复挂载相同 `(path, method)` 或同位置路径参数名不一致（如 `/notes/{id}` 与 `/notes/{note}`）会在启动与 `config check` 时报 `conflicting HTTP route <path>: ..`；原生路由合并冲突报 `conflicting axum router: ..`。所有 handler 与 Fabric 内部通信共享 Tokio 工作线程，同步 I/O、重计算或长耗时阻塞锁必须放入 `tokio::task::spawn_blocking`（或 `PluginTasks::spawn_blocking`），否则会卡死同线程心跳与其他连接。
 
-进阶扩展见 [HTTP 进阶](guide/19-http-advanced.md)、[文件上传与对象存储](guide/20-files-storage.md)、[多语言、模板与 SSE](guide/21-i18n-templates.md) 及 [TLS 与 gRPC](guide/25-tls-grpc.md)。
+进阶扩展见 [HTTP 进阶](../guide/19-http-advanced.md)、[文件上传与对象存储](../guide/20-files-storage.md)、[多语言、模板与 SSE](../guide/21-i18n-templates.md) 及 [TLS 与 gRPC](../guide/25-tls-grpc.md)。
 
 ### 返回错误
 
@@ -75,7 +66,7 @@ handler 统一返回 `Result<T, AppErr>`，框架自动序列化为标准 JSON `
 | 请求提取失败（JSON / Form / Query / Path） | `400`（缺对应 `Content-Type` 返 `415 unsupported_media_type`） | 进入 handler 前直接拦截，分别返回 `invalid_json`、`invalid_form`、`invalid_query` 或 `invalid_path` |
 | `kxed::http::extract::Valid<Json<T>>` 校验未通过 | `422 validation_failed` | `T` 派生 `Validate` 并标 `#[garde(..)]`（仅用自定义 `Context`/`inner` 写 `#[derive(garde::Validate)]` 时才需显式依赖 `garde 0.23`） |
 
-动态查库字段校验（如邮箱已注册）在 handler 内构造 `FieldViolation` 传给 `ValidationRejection::new_localized`（配合 `HeaderMap` 与 `i18n` 插件自动按语言翻译 `validation-<rule>`，见 [i18n 校验文案](../crates/plugins/docs/I18N.md#校验文案)）；SSR 表单失败回显见 [模板重渲染](../crates/plugins/docs/TEMPLATES.md#表单校验失败后重渲染) 与 [Session 闪存](../crates/plugins/docs/SESSION.md#闪存与表单回显)。
+动态查库字段校验（如邮箱已注册）在 handler 内构造 `FieldViolation` 传给 `ValidationRejection::new_localized`（配合 `HeaderMap` 与 `i18n` 插件自动按语言翻译 `validation-<rule>`，见 [i18n 校验文案](../../crates/plugins/docs/I18N.md#校验文案)）；SSR 表单失败回显见 [模板重渲染](../../crates/plugins/docs/TEMPLATES.md#表单校验失败后重渲染) 与 [Session 闪存](../../crates/plugins/docs/SESSION.md#闪存与表单回显)。
 
 > [!WARNING]
 > **产生数据库写入等副作用后，切勿直接用 `?` 传播可能返回 503 的调用**（如 `ctx.emit` 队列满返回 `Reject::Busy`）：HTTP 503 代表「请求确定未执行」，网关或客户端自动重发会导致重复下单。请把可能过载的调用移到落库前，或在落库后改写 `.after_side_effect()?` 将 503 转为 500：
@@ -91,9 +82,9 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
 
 ## 路由分组与局部中间件
 
-通过 `layer` 在顶层、分组或单条路由三个粒度挂载中间件（外层先于内层执行，同层按书写顺序执行；`require_role` 与 `require_permission` 已在 prelude 导出，在解析请求体前拦截未授权访问）：
+`layer` 可以挂在顶层、路由组或单条路由。先执行外层，同一层按书写顺序执行。对具体记录的访问检查见 [Cedar 授权](../../crates/plugins/docs/AUTHZ.md)。
 
-<!-- 不编译：示意单条路由 layer 与分组角色守卫组合 -->
+<!-- 不编译：各 handler 与 no_store 中间件由应用提供 -->
 ```rust,ignore
 use kxed::axum::middleware::from_fn;
 
@@ -103,7 +94,7 @@ App::new().routes(|router| {
         .route("/export", get(export).layer(from_fn(no_store)))
         .group("/admin", |admin| {
             admin
-                .layer(require_role("admin"))
+                .layer(from_fn(no_store))
                 .route("/stats", get(stats))
                 .route("/users", get(users));
         });
@@ -118,12 +109,24 @@ App::new().routes(|router| {
 
 `layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
 
-启用 `static-files` feature 并配置 `static_files.spa.dir` 或 `static_files.spas[]` 后，框架会在无任何业务路由命中时提供单/多 SPA 静态托管、伪静态解析与历史路由回退（详见 [配置参考](CONFIGURATION.md)）：
+### SPA 的静态文件与回退
 
-- **路由优先级与冲突**：不影响 `/healthz`、`/readyz`、`/metrics`、`/_rpc/*`、`/openapi.json` 与业务路由；若应用同时注册了自定义 `Router::fallback`，或合并 `static_files.spa` 与 `static_files.spas[]` 后存在重复 `(host, route)`，`config check` 与启动期均 fail-closed 报错。
-- **多 SPA 分派与隔离**：先按请求 `Host`（去端口、小写）在绑定该 `host` 的 SPA 组内按路径段边界做最长 `route` 前缀匹配，未命中再匹配无 `host` 组。一旦命中子 SPA（如 `/games/wingo`），仅在该子 SPA 目录内剥离前缀处理，缺失资源或命中 `api_prefixes` 直接返回 404，绝不穿透回退到根 SPA。非根子 SPA 在 `GET`/`HEAD` 精确请求无尾斜杠路径且属于页面导航（`Accept` 含 `text/html`，开启 `navigation_accept_any` 时也含 `*/*` 或缺 `Accept`）时返回 `308 Permanent Redirect` 到带尾斜杠路径（保留 query string）。
-- **伪静态与回退查找链**：先查精确文件 `<dir>/<rel>`（命中 `immutable` glob 的返回 `public, max-age=31536000, immutable`，其余返回 `no-cache` 与 blake3 内容哈希 ETag 支持 304）；开启 `clean_urls` 时再依次探测 `<dir>/<rel>.html`（末段不含 `.`）与 `<dir>/<rel>/index.html`（直返 200、`no-cache`、blake3 ETag、SPA CSP、`Vary: Accept`，均受符号链接根边界约束）；仍未命中时，仅对 `GET`/`HEAD`、`Accept` 含 `text/html`、不在 `api_prefixes` 下且末段无 `.` 或后缀在 `fallback_extensions` 白名单内的请求回退 `index.html`；开启 `navigation_accept_any` 时，站点根与末段无 `.` 的路径在 `Accept` 缺失或含 `*/*` 时也回退，其余恒返回 404。
-- **安全与认证协同**：SPA fallback 经过与业务路由同一组 `Security`（含 `trusted_hosts`、安全响应头与限流）和 `Session` 层，同时在启用 `AuthPlugin` 时允许匿名加载 SPA 页面与静态资源，业务路由与 `/_rpc/*` 仍受 `auth.default_policy` 保护。
+启用 `static-files`，配置 `static_files.spa.dir` 或 `static_files.spas[]`。自定义 `Router::fallback` 或重复的 `(host, route)` 会使配置检查失败。
+
+1. 优先匹配业务路由、探针、RPC 和 OpenAPI 路径。
+2. 去掉 Host 的端口并转成小写。先查绑定域名的站点，再查未绑定的站点。各组按路径段选择最长前缀。
+3. 去掉站点前缀，在该目录查找文件。子站缺少资源时返回 404，不回到根站。导航到缺少末尾斜杠的子站根路径时，返回 308 并保留查询串。
+4. 开启 `clean_urls` 后，对末段无点号的路径尝试 `<rel>.html`，再查 `<rel>/index.html`。符号链接也必须留在站点根目录。
+5. 文件未命中时，按下表判断能否返回首页。
+
+| 条件 | 结果 |
+| --- | --- |
+| 命中 `api_prefixes` 或方法不是 GET、HEAD | 404 |
+| `Accept` 包含 `text/html`，且末段无点号或扩展名在 `fallback_extensions` 中 | 返回首页 |
+| 开启 `navigation_accept_any`，路径为站点根或末段无点号，且缺少 `Accept` 或包含 `*/*` | 返回首页 |
+| 其他 | 404 |
+
+匹配 `immutable` 的文件缓存一年，其余文件用 `no-cache` 和 ETag 协商。静态页面沿用 Security 和 Session，允许匿名加载。业务接口仍执行认证策略。
 
 ### 域名隔离路由（`Router::host` 与 `Router::host_from_config`）
 
@@ -162,7 +165,7 @@ App::new().routes(|router| {
 
 ## 上下文的方法
 
-`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 共用同一套扩展方法（Livecell 页面动作先调 `LivecellPlugin::app_ctx()` 获取上下文，见 [页面动作调用能力](../crates/livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)）：
+`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 共用同一套扩展方法（Livecell 页面动作先调 `LivecellPlugin::app_ctx()` 获取上下文，见 [页面动作调用能力](../../crates/livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)）：
 
 | 上下文方法 | 返回类型 | 用途说明 |
 | --- | --- | --- |
@@ -171,14 +174,13 @@ App::new().routes(|router| {
 | `app()` | `&AppCtx` | 转为 `&AppCtx` 引用，便于编写跨 HTTP / Task / WS 通用的业务辅助函数 |
 | `client_ip()` | `Option<IpAddr>` | 按 `security.trusted_proxy` 还原后的真实客户端 IP（HTTP handler 也可直接提取 `ClientIp`，切勿手读 `X-Forwarded-For`；TCP/UDP/Task/Resident 中为 `None`） |
 | `site_policy()` | `Option<&SitePolicy>` | 读取当前 HTTP 请求按 Host 与路径前缀叠加后的前置站点策略（包含会话、安全、语言与模板覆写；非 HTTP 场景为 `None`） |
-| `require_identity().await` / `grants().await` | `Result<Arc<Identity>, AppErr>` / `Result<Grants, AppErr>` | 获取已登录身份与权限集（未登录 401，认证存储暂不可用返带 `Retry-After` 的 503；Task 与 Resident 不继承请求身份，调用恒返 401） |
-| `require_role(r).await` / `require_permission(p).await` | `Result<(), AppErr>` | 校验角色或权限，缺失返 `403 forbidden`（支持 `*_of(guard)` 多域变体） |
-| `authorize(action, &obj).await` / `can(action, &obj).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 执行 `App::policy` 注册的对象级授权判定（见 [认证教程](guide/07-auth.md#对象级授权)） |
-| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 基于 `app.key` 加解密数据、签发防篡改 URL 与令牌（见 [加密与签名](guide/23-signing-webhooks.md#加密与签名)） |
+| `require_identity().await` | `Result<Arc<Identity>, AppErr>` | 未登录返回 401，认证存储暂不可用返回 503 |
+| `auth().authorize(action, &record).await` | `Result<AuthzDecision, AppErr>` | 检查当前用户能否操作该记录。详见[对象级授权](../guide/07-auth.md#对象级授权) |
+| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 基于 `app.key` 加解密数据、签发防篡改 URL 与令牌（见 [加密与签名](../guide/23-signing-webhooks.md#加密与签名)） |
 | `http_drain_signal()` | `Result<Arc<HttpDrainSignal>, AppErr>` | 自定义 SSE 或长轮询监听 `draining()` 在停机排空时主动收尾（见 [SPEC 长响应](SPEC.md#server-sent-events-与长响应)） |
 | 内置能力与官方插件句柄 | 对应句柄结果 | 内置 `submit`、`emit`、`resident`、`push`、`broadcast`、`disconnect_user`；开启插件后直接调 `db()`、`cache()`、`http()`、`notify(..)`、`render_template(..)`、`i18n()`、`accounts()` 等（见 [SPEC 公开名字](SPEC.md#公开名字与-prelude)） |
 
-HTTP 请求上 `require_identity` 直接读取准入阶段已验明的身份；而在 WebSocket 连接上调用 `require_*` 会复查服务端认证记录，确保登出或吊销后及时拦截（详见 [认证撤销合同](../crates/plugins/docs/AUTH.md#撤销与活动)）。纯内存或配置构造的单例用 `App::provide` / `provide_with` 注入；带连接池与停机排空的资源封装为 [Plugin](../crates/core/docs/PLUGIN.md#1-五分钟跑通一个-plugin)。
+HTTP 请求上 `require_identity` 直接读取准入阶段已验明的身份；而在 WebSocket 连接上调用 `require_*` 会复查服务端认证记录，确保登出或吊销后及时拦截（详见 [认证撤销合同](../../crates/plugins/docs/AUTH.md#撤销与活动)）。纯内存或配置构造的单例用 `App::provide` / `provide_with` 注入；带连接池与停机排空的资源封装为 [Plugin](../../crates/core/docs/PLUGIN.md#1-五分钟跑通一个-plugin)。
 
 ## 幂等键请求头
 
@@ -200,7 +202,7 @@ async fn submit_order(
 ```
 
 - **格式校验**：参数写成必填 `IdempotencyKeyHeader` 时缺头、空值、含不可见 ASCII 或拼接作用域后超出 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 均返回 `400 task_invalid_idempotency_key`。
-- **按用户自动隔离作用域**：已登录请求自动绑定当前用户作用域；匿名请求共享匿名作用域（客户端应传随机 UUID）。手工拼键可调 `IdempotencyKeyHeader::scope(ctx.request_context(), &raw_key)?` 复用同一隔离规则（详见 [Task 幂等合同](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)）。
+- **按用户自动隔离作用域**：已登录请求自动绑定当前用户作用域；匿名请求共享匿名作用域（客户端应传随机 UUID）。手工拼键可调 `IdempotencyKeyHeader::scope(ctx.request_context(), &raw_key)?` 复用同一隔离规则（详见 [Task 幂等合同](../../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)）。
 
 ## SEO / AIO / GEO 与 SPA 首屏注入
 
@@ -280,7 +282,7 @@ App::new().routes(move |router| {
 
 ## TestApp 方法
 
-启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认使用内存 SQLite 且隔离外部环境变量，详见 [testing 说明](../crates/kxed/src/testing/README.md) 与 [快照测试教程](guide/29-snapshot-tests.md)）：
+启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认使用内存 SQLite 且隔离外部环境变量，详见 [testing 说明](../../crates/kxed/src/testing/README.md) 与 [快照测试教程](../guide/29-snapshot-tests.md)）：
 
 | 类别 | 常用方法 | 说明 |
 | --- | --- | --- |

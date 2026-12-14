@@ -1,6 +1,6 @@
 //! tracing 字段名：错误原文写 `error`，操作名写 `operation`，时长写整数加 `_ms` 或 `_secs`，不用 Debug 打印。
 //! `<字段> = %` 与 `<字段> = ?` 只出现在 tracing 宏里，所以按行判定，不识别宏名；改名字段的 `<字段> = <值>` 在 let、const、static 行以外同样只见于 tracing 宏。
-//! 整串只有一个 Debug 时长的 `format!` 与 `format_args!` 是交给日志字段的值，同样要求整数毫秒；理由见 `docs/NAMING.md` 第 7 节。
+//! 整串只有一个 Debug 时长的 `format!` 与 `format_args!` 是交给日志字段的值，同样要求整数毫秒；理由见 `docs/maintainers/NAMING.md` 第 7 节。
 
 use super::types::production;
 

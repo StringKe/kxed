@@ -1,6 +1,6 @@
 //! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`，
 //! 有裸名 `x` 时收闭包的变体写 `x_with` 不写 `x_using`；`*Plugin`、`*Options`、`*Service`、`*Store` 与 `*Guard` 的 inherent impl 里消耗 `self`
-//! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词，消耗 `self` 的 setter 不用 `wrap_`、`append_` 前缀；收 `IntoClosure<bool>` 的开关以 `_if` 结尾，由闭包算出的状态词除外；SDUI 与 Fly 组件的开关不收裸 `bool`、无参开关不以 `show_`、`hide_` 开头，有 `visible` 的 impl 同时有 `hidden_if`。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
+//! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词，消耗 `self` 的 setter 不用 `wrap_`、`append_` 前缀；收 `IntoClosure<bool>` 的开关以 `_if` 结尾，由闭包算出的状态词除外；SDUI 与 Fly 组件的开关不收裸 `bool`、无参开关不以 `show_`、`hide_` 开头，有 `visible` 的 impl 同时有 `hidden_if`。适用范围见 `docs/maintainers/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
 use super::exceptions::PLUGIN_REGISTRATIONS;
 use super::identifier;

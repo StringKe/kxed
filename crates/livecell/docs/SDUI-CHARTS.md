@@ -1,0 +1,469 @@
+# SDUI 详情与图表
+
+[组件索引](SDUI.md) · [表单投影](#从表单生成详情和列) · [详情项](#详情项) · [统计卡片](#统计卡片和图表) · [进度](#饼图仪表盘与半圆进度) · [分析图](#高级分析图谱热力图叠加层与客户端岛屿jsisland)
+
+## 只读详情与仪表盘
+
+`Infolist` 将单条记录渲染为 `<dl>` 只读详情列表，`Widgets` 将统计卡与图表排布为响应式仪表盘栅格。两者均为同步渲染的 `SchemaComponent`，数据由调用方在 `mount` 或 `event` 中预先加载。
+
+单条记录渲染为带嵌套路径、空值占位、复制按钮、数组截断与货币格式的 `Infolist`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn infolist(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    let record = json!({
+        "id": "ORD-4821",
+        "customer": {"name": "Ada Lovelace", "email": "ada@example.com"},
+        "note": null,
+        "tags": ["加急", "礼品", "易碎", "补货"],
+        "total": 1380
+    });
+    ctx.render(
+        Infolist::make(record)
+            .entry(TextEntry::make("id").label("订单").copyable())
+            .entry(TextEntry::make("customer.name").label("客户"))
+            .entry(TextEntry::make("customer.email").label("邮箱").copyable())
+            .entry(TextEntry::make("note").label("备注").placeholder("无备注"))
+            .entry(ListEntry::make("tags").label("标签").limit(3))
+            .entry(NumberEntry::make("total").label("合计").currency("¥")),
+    )
+}
+```
+
+`StatWidget` 显示指标和迷你图。这里的柱状图和折线图由 `ChartWidget` 按需加载 ECharts。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn dashboard(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    let days = ["周一", "周二", "周三", "周四", "周五"].map(String::from);
+    let revenue = vec![820.0, 940.0, 610.0, 1180.0, 1330.0];
+    ctx.render(
+        Widgets::make()
+            .widget(
+                StatWidget::make()
+                    .heading("本周")
+                    .stat(
+                        Stat::number("收入", revenue.iter().sum::<f64>())
+                            .currency("¥")
+                            .color(Color::Success)
+                            .chart(revenue.clone()),
+                    )
+                    .stat(Stat::number("订单", 64).color(Color::Primary)),
+            )
+            .widget(
+                ChartWidget::make(ChartKind::Bar)
+                    .heading("每日收入")
+                    .labels(days.clone())
+                    .series(ChartSeries::new("收入", revenue.clone()).color(Color::Primary)),
+            )
+            .widget(
+                ChartWidget::make(ChartKind::Line)
+                    .heading("趋势")
+                    .labels(days)
+                    .series(ChartSeries::new("收入", revenue).color(Color::Primary)),
+            ),
+    )
+}
+```
+
+### 从表单生成详情和列
+
+| 方法 | 说明 |
+| --- | --- |
+| `Infolist::from_schema(record, form)` | 将表单顶层非敏感、当前可见字段自动转为同名同标签的 `TextEntry` |
+| `Table::from_schema(state, form)` | 将表单顶层非敏感字段自动转为同名同标签的 `TextColumn` |
+| `Schema::field_names()` | 按声明顺序返回全部顶层非敏感字段名（含隐藏页签/步骤，不含 `Repeater`/`Builder` 子字段） |
+| `Schema::field_label(name, page)` | 按页面语言返回字段标签（未声明时如 `unit_price` 推导为 `Unit price`，未知字段返 `None`） |
+| `Schema::project(record)` | 从完整记录中仅提取表单声明的顶层与点分嵌套字段，用于收敛详情与编辑初值 |
+
+`render` 同步使用传入的数据。组件本身不轮询，倒计时由浏览器每秒更新，到期时可以触发一次动作。
+
+### 详情项
+
+`Infolist::make` 接受 `Value` 或闭包。字段路径相对当前记录求值。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{Infolist, ListEntry, NumberEntry, RepeatableEntry, TextEntry};
+
+fn order(record: &serde_json::Value) -> Infolist {
+    Infolist::make(record.clone())
+        .entry(TextEntry::make("id").label("Order").copyable())
+        .entry(TextEntry::make("customer.team.name").label("Team"))
+        .entry(TextEntry::make("note").placeholder("no note"))
+        .entry(ListEntry::make("tags").limit(3))
+        .entry(
+            RepeatableEntry::make("lines")
+                .entry(TextEntry::make("sku").inline())
+                .entry(TextEntry::make("qty").label("Quantity").inline())
+                .entry(NumberEntry::make("amount").currency("$").inline()),
+        )
+}
+```
+
+| Entry / 布局组件 | 用途与关键配置 |
+| --- | --- |
+| `TextEntry` | 文本展示。`limit` 按字符截断，`markdown()` 复用编辑器安全排版，`html()` 经 `sanitize_html` 白名单输出（不与 `limit`/`prefix`/`suffix` 混用） |
+| `NumberEntry` | 与 `NumberColumn` 共用 `precision`、`group_separator`、`decimal_separator` 及支持闭包的 `prefix`、`suffix`、`currency("¥")` |
+| `BooleanEntry` / `IconEntry` | 布尔状态与图标。`IconEntry` 可用 `label_for(value, text)` 或 `boolean_labels(truthy, falsy)` 补齐可见文字与读屏名 |
+| `ColorEntry` / `ImageEntry` / `UrlEntry` | 颜色走 `css_color` 白名单，图片与链接走 `is_safe_href` 白名单，不合法值回退为纯文本或占位 |
+| `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。对象渲染为键值表 |
+| `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，40rem 以下每行自动堆叠为卡片 |
+| `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树 |
+| `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（48rem 起分列，`no_wrap` 强制单行） |
+
+- **通用装饰** `Entry` 含 `tooltip`、`url`/`open_in_new_tab`、`align`、`hidden_label`、`default`、`placeholder`、`column_span*`、`copyable`、`text_size(Size)`、`weight`、`color`、`icon`、`badge`（`ToggleColumn` 用 `sdui-toggle-on`/`off`）。
+- **自定义 Entry** 结构体持有 `Entry::new(name, kind)` 并实现 `InfolistEntry`，调用 `entry_builders!` 或 `entry_common_builders!` 生成链式方法（`NumberInput` 设 `step("0.01")` 补零两位）。
+- **描述外观**
+  - `surface(Surface)` 见[容器外观](SDUI-LAYOUT.md#容器外观)。
+  - 支持 `horizontal()`（`DescriptionsLayout::Horizontal`）、`label_width`、`size`、`density(TableDensity)` 与 `columns*`（写 `--kxed-cols*`、`--kxed-infolist-label-width`）。
+
+### 统计卡片和图表
+
+用 `Widgets` 组织卡片，按容器宽度排列。通过 `column_span` 调整每张卡片占用的列数。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{ChartKind, ChartSeries, ChartWidget, Color, Stat, StatWidget, Widgets};
+
+fn summary(trend: &[f64]) -> Widgets {
+    Widgets::make()
+        .widget(
+            StatWidget::make()
+                .heading("Order summary")
+                .column_span(2u8)
+                .stat(Stat::number("Revenue", 1380.0).currency("$").color(Color::Success).chart(trend.to_vec())),
+        )
+        .widget(
+            ChartWidget::make(ChartKind::Line)
+                .heading("Revenue trend")
+                .labels(["D1", "D2", "D3"])
+                .series(ChartSeries::new("Revenue", trend.to_vec()).color(Color::Primary)),
+        )
+}
+```
+
+- **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、说明、`extra`、`footer`、跨度与可见性。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
+- **`StatWidget` 与迷你图** `Stat` 排布标签、`--kxed-font-size-xl` 主数值与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
+- **`Stat` 数值与趋势** `Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。
+- **倒计时指标** `Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。
+- **图表** `ChartWidget` 通过 `JsIsland` 加载 Apache ECharts 6.1.0。数据为空时显示 `empty_message`，不加载 ECharts。
+- **图表选项** `option_patch` 深合并配置。`renderer` 选 Canvas 或 SVG，`theme` 选 Auto、Light 或 Dark。用 `without_legend` 隐藏图例。
+- **图表事件** `on_click` 与 `on_legend_change` 把点击和图例变更传给服务端。
+- **单卡状态与时效** 支持 `state(ViewState)`（`Widget::skeleton`）、`updated_at` 与 `stale(true)`（`data-kxed-stale`）。宿主（见[仪表盘页](FLY.md#仪表盘)）可注入 `WidgetStatus::with_retry`。
+
+### 饼图、仪表盘与半圆进度
+
+除柱线图外，SDUI 还提供实心饼图 `ChartKind::Pie`、阈值仪表盘 `GaugeChart`（同由 ECharts 6.1.0 渲染并附带无障碍 `role="meter"` / `aria-*` 属性）与轻量服务端 SVG 半圆进度 `SemiCircleProgress`。
+
+按阈值区间变色的 `GaugeChart`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn gauge(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        GaugeChart::make(68.0)
+            .range(0.0, 100.0)
+            .unit("%")
+            .threshold(0.0, Color::Success)
+            .threshold(60.0, Color::Warning)
+            .threshold(85.0, Color::Danger),
+    )
+}
+```
+
+线形、环形、多段环、半圆进度与旋转加载指示。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn progress(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    (
+        ctx.render(Progress::make(64.0).label("上传")),
+        ctx.render(
+            Progress::make(40.0)
+                .kind(ProgressKind::Circle)
+                .label("构建"),
+        ),
+        ctx.render(
+            RingProgress::make([RingSection::new(40.0, Color::Primary, "完成")]).label("发布"),
+        ),
+        ctx.render(SemiCircleProgress::make(72.0).label_position(SemiCircleLabelPosition::Center)),
+        ctx.render(Spin::make().label("加载中")),
+    )
+}
+```
+
+| 组件 | 关键配置与无障碍细节 |
+| --- | --- |
+| `ChartKind::Pie` / `ChartWidget::pie()` | 仅正数占位（和为 0 显示 `empty_message`），交互提示与图例由 ECharts 驱动。`slice_labels`（`SliceLabels::Percent` 或 `Value`）控制扇区标签格式 |
+| `GaugeChart::make(value)` | 外层带 `role="meter"` 与 `aria-valuemin/max/now/text`。支持 `sweep`（`GaugeSweep::Half`/`ThreeQuarter`）、`range`、`unit`、`threshold`、`indicator`（`GaugeIndicator::Arc`/`Needle`）、`renderer` 与 `theme` |
+| `SemiCircleProgress::make(value)` | `role="progressbar"`。支持 `orientation`（`Up`/`Down`）、`right_to_left()`、`thickness`、`width`、`fill_color`/`empty_color`、`text`、`label_position` |
+
+- **主题变量**
+  - `ChartWidget` 与 `GaugeChart` 的 ECharts 驱动在浏览器运行时实时解析 `var(--kxed-*)` 语义令牌并随 `data-kxed-theme` 暗色切换自动重建。
+  - `SemiCircleProgress`（`progress.css`）读取 `--kxed-semi-circle-rail`、`-label`、`-linecap`、`-label-weight`。
+
+### 高级分析图谱、热力图叠加层与客户端岛屿（JsIsland）
+
+漏斗、热力图、桑基图、箱线图和散点图用 `ChartWidget`。在整页叠加点击或滚动数据用 `HeatmapOverlay`。接入第三方库见 [JsIsland](LIVECELL-COMPONENT.md#105-客户端岛屿-jsisland-与-registerisland)。
+
+示例同时展示分析图和 270° 仪表盘。点击漏斗中的阶段会触发服务端事件。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+struct AdvancedCharts {
+    picked_stage: String,
+}
+
+impl Default for AdvancedCharts {
+    fn default() -> Self {
+        Self {
+            picked_stage: "点击漏斗任意阶段可实时回传服务端".to_owned(),
+        }
+    }
+}
+
+impl LiveComponent for AdvancedCharts {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        if event.target != "pick_funnel_stage" {
+            return Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )));
+        }
+        let detail = match &event.operation {
+            ComponentOperation::Call { params, .. } => params.first().unwrap_or(&event.payload),
+            _ => &event.payload,
+        };
+        let name = detail["name"].as_str().unwrap_or("未知阶段");
+        let val = detail["value"].as_f64().unwrap_or(0.0);
+        self.picked_stage = format!("服务端已收到点击：{name}（{val:.0}）");
+        Ok(())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let funnel = ChartWidget::funnel()
+            .id("demo-funnel")
+            .heading("转化漏斗")
+            .description(self.picked_stage.clone())
+            .on_click("pick_funnel_stage")
+            .labels(["访问", "加购", "下单", "支付"])
+            .series(ChartSeries::new("人数", [1000.0, 460.0, 210.0, 148.0]).color(Color::Primary));
+        let heatmap = ChartWidget::heatmap()
+            .id("demo-matrix-heatmap")
+            .heading("时段活跃热力图")
+            .labels(["00h", "06h", "12h", "18h"])
+            .series(ChartSeries::new("周一", [12.0, 38.0, 88.0, 64.0]).color(Color::Success))
+            .series(ChartSeries::new("周三", [16.0, 44.0, 96.0, 74.0]).color(Color::Success))
+            .series(ChartSeries::new("周五", [22.0, 51.0, 84.0, 92.0]).color(Color::Success));
+        let sankey = ChartWidget::sankey()
+            .id("demo-sankey")
+            .heading("用户路径流向（桑基图）")
+            .column_span(2u8)
+            .sankey_nodes([
+                SankeyNode::new("search", "搜索入口")
+                    .column(0)
+                    .color(Color::Primary),
+                SankeyNode::new("direct", "直接访问")
+                    .column(0)
+                    .color(Color::Info),
+                SankeyNode::new("docs", "文档阅读")
+                    .column(1)
+                    .color(Color::Success),
+                SankeyNode::new("gallery", "组件体验")
+                    .column(1)
+                    .color(Color::Warning),
+                SankeyNode::new("adopt", "接入项目")
+                    .column(2)
+                    .color(Color::Primary),
+            ])
+            .sankey_links([
+                SankeyLink::new("search", "docs", 420.0),
+                SankeyLink::new("search", "gallery", 180.0),
+                SankeyLink::new("direct", "gallery", 260.0),
+                SankeyLink::new("docs", "adopt", 290.0),
+                SankeyLink::new("gallery", "adopt", 310.0),
+            ]);
+        let boxplot = ChartWidget::boxplot()
+            .id("demo-boxplot")
+            .heading("接口耗时分布（箱线图）")
+            .y_axis_label("ms")
+            .boxplot_groups([
+                BoxplotGroup::from_samples("首页", &[12.0, 15.0, 18.0, 21.0, 24.0, 62.0])
+                    .expect("samples"),
+                BoxplotGroup::from_samples("列表", &[28.0, 34.0, 39.0, 45.0, 52.0, 118.0])
+                    .expect("samples"),
+                BoxplotGroup::from_samples("支付", &[44.0, 52.0, 60.0, 68.0, 79.0])
+                    .expect("samples"),
+            ]);
+        let scatter = ChartWidget::scatter()
+            .id("demo-scatter")
+            .heading("热点密度气泡（散点图）")
+            .x_axis_label("X px")
+            .y_axis_label("Y px")
+            .inverse_y()
+            .intensity_color()
+            .scatter_series(ScatterSeries::new(
+                "点击热点",
+                [
+                    ScatterPoint::new(220.0, 140.0).weight(82.0).label("主 CTA"),
+                    ScatterPoint::new(560.0, 260.0)
+                        .weight(46.0)
+                        .label("定价卡片"),
+                    ScatterPoint::new(900.0, 190.0)
+                        .weight(64.0)
+                        .label("快速上手"),
+                    ScatterPoint::new(420.0, 480.0)
+                        .weight(28.0)
+                        .label("文档入口"),
+                ],
+            ));
+        let radar = ChartWidget::echarts(json!({
+            "tooltip": { "trigger": "item" },
+            "radar": {
+                "indicator": [
+                    { "name": "吞吐", "max": 100 },
+                    { "name": "首屏", "max": 100 },
+                    { "name": "类型安全", "max": 100 },
+                    { "name": "内存", "max": 100 },
+                    { "name": "扩展性", "max": 100 }
+                ]
+            },
+            "series": [{
+                "type": "radar",
+                "areaStyle": { "opacity": 0.22 },
+                "data": [{ "value": [94, 92, 98, 90, 95], "name": "kxed" }]
+            }]
+        }))
+        .id("demo-radar")
+        .heading("多维评分（原始 ECharts 选项）");
+        let needle = GaugeChart::make(76.0)
+            .id("demo-needle-gauge")
+            .heading("集群负载（270° 指针仪表盘）")
+            .unit("%")
+            .sweep(GaugeSweep::ThreeQuarter)
+            .indicator(GaugeIndicator::Needle)
+            .threshold(0.0, Color::Success)
+            .threshold(65.0, Color::Warning)
+            .threshold(85.0, Color::Danger);
+        ctx.render(
+            Widgets::make()
+                .widget(funnel)
+                .widget(heatmap)
+                .widget(sankey)
+                .widget(boxplot)
+                .widget(scatter)
+                .widget(radar)
+                .widget(needle),
+        )
+    }
+}
+```
+
+使用 Canvas 2D 叠加页面热力图，可切换点击分布和滚动深度。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+struct HeatmapOverlayDemo {
+    mode: HeatmapOverlayMode,
+    picked: String,
+}
+
+impl Default for HeatmapOverlayDemo {
+    fn default() -> Self {
+        Self {
+            mode: HeatmapOverlayMode::Click,
+            picked: "点击任意热点可回传原始坐标与命中次数".to_owned(),
+        }
+    }
+}
+
+impl LiveComponent for HeatmapOverlayDemo {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        match event.target.as_str() {
+            "overlay_mode_click" => self.mode = HeatmapOverlayMode::Click,
+            "overlay_mode_reach" => self.mode = HeatmapOverlayMode::Reach,
+            "inspect_overlay_point" => {
+                let detail = match &event.operation {
+                    ComponentOperation::Call { params, .. } => {
+                        params.first().unwrap_or(&event.payload)
+                    }
+                    _ => &event.payload,
+                };
+                let label = detail["label"].as_str().unwrap_or("未命名区域");
+                let count = detail["count"].as_f64().unwrap_or(0.0);
+                let x = detail["x"].as_f64().unwrap_or(0.0);
+                let y = detail["y"].as_f64().unwrap_or(0.0);
+                self.picked = format!("命中热点：{label}（{count:.0} 次，坐标 {x:.0}, {y:.0}）");
+            }
+            other => return Err(LiveError::not_found(format!("unknown event {other}"))),
+        }
+        Ok(())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let click_btn = if self.mode == HeatmapOverlayMode::Click {
+            Action::make("overlay_mode_click")
+                .label("点击径向热力")
+                .primary()
+        } else {
+            Action::make("overlay_mode_click")
+                .label("点击径向热力")
+                .outlined()
+        };
+        let reach_btn = if self.mode == HeatmapOverlayMode::Reach {
+            Action::make("overlay_mode_reach")
+                .label("滚动触达热力带")
+                .primary()
+        } else {
+            Action::make("overlay_mode_reach")
+                .label("滚动触达热力带")
+                .outlined()
+        };
+        let picked = self.picked.as_str();
+        let toolbar = view! {
+            <div class="site-overlay-toolbar">
+                {ctx.render_ref(&click_btn)}
+                {ctx.render_ref(&reach_btn)}
+                <span class="site-overlay-status">{picked}</span>
+            </div>
+        };
+        let overlay = HeatmapOverlay::make("demo-page-heatmap")
+            .heading("页面热力图叠加层（原生 Canvas 2D，零第三方依赖）")
+            .mode(self.mode)
+            .viewport(1280, 680)
+            .palette(HeatmapPalette::Thermal)
+            .radius(28.0)
+            .fold_y(420)
+            .on_point_click("inspect_overlay_point")
+            .points([
+                HeatmapPoint::new(260.0, 150.0, 96.0).label("主按钮：立即开始"),
+                HeatmapPoint::new(290.0, 168.0, 74.0).label("主按钮周边"),
+                HeatmapPoint::new(620.0, 210.0, 68.0).label("在线组件体验"),
+                HeatmapPoint::new(980.0, 110.0, 52.0).label("顶栏搜索框"),
+                HeatmapPoint::new(410.0, 350.0, 84.0).label("架构图放大"),
+                HeatmapPoint::new(820.0, 390.0, 44.0).label("示例代码复制"),
+                HeatmapPoint::new(560.0, 540.0, 32.0).label("首屏下方卡片"),
+            ])
+            .segments([
+                ReachSegment::new(0.0, 170.0, 100.0).label("首屏导航与主视觉"),
+                ReachSegment::new(170.0, 340.0, 86.0).label("核心特性区"),
+                ReachSegment::new(340.0, 420.0, 72.0).label("首屏折线"),
+                ReachSegment::new(420.0, 560.0, 49.0).label("深度能力对比"),
+                ReachSegment::new(560.0, 680.0, 28.0).label("页脚入口"),
+            ]);
+        (toolbar, ctx.render(overlay))
+    }
+}
+```
+
+| 组件 | 数据形态与渲染行为 |
+| --- | --- |
+| `ChartKind::Funnel` / `ChartWidget::funnel()` | 支持多条序列（每条一阶段）或单条多点序列配合 `labels`。按声明顺序渲染交互漏斗与悬停提示，可绑定 `.on_click(...)` 回传点击阶段 |
+| `ChartKind::Heatmap` / `ChartWidget::heatmap()` | 每条 `ChartSeries` 代表一行、`labels` 代表列标签。自动生成交互 `visualMap` 连续色阶条并跳过非有限格 |
+| `ChartKind::Sankey` / `ChartWidget::sankey()` | 通过 `SankeyNode`（支持 `column` 固定层级与显示名映射）与 `SankeyLink` 描述有向流量，自动过滤自环与非正流量并开启邻接高亮 |
+| `ChartKind::Boxplot` / `ChartWidget::boxplot()` | 支持手填五数或 `BoxplotGroup::from_samples` 自动计算四分位并按 `1.5 * IQR` 分离离群点 |
+| `ChartKind::Scatter` / `ChartWidget::scatter()` | 通过 `ScatterSeries` / `ScatterPoint` 描述二维坐标与可选气泡权重。支持 `inverse_y()`（页面坐标系）与 `intensity_color()`（热力连续着色） |
+| `ChartWidget::echarts(option)` | 原始 ECharts JSON 选项接口（雷达、K 线、双 Y 轴、地理图等），同享按需加载、令牌色解析、暗色切换、morph 保活与 `.option_patch(...)` 深合并 |
+| `HeatmapOverlay::make(id)` | 原生 Canvas 2D 页面热力图叠加层（零第三方依赖、不加载 ECharts）：支持 `Click` 径向渐变热力与 `Reach` 滚动触达色带、`fold_y` 首屏线、同源或 HTTPS 白名单底图（`HeatmapBackdrop::Iframe` / `Image` / `Blank`）、`ResizeObserver` 等比缩放、透明度/显隐控制条与 `on_point_click` 热点回传 |
+| `JsIsland::make(id, kind)` | 经 `.payload(&data)` 或 `.try_payload(&data)` 序列化防 `</script>` 注入转义的 JSON 载荷，生成确定性 FNV-1a 摘要 `data-livecell-island-hash`。支持 `.height(...)` / `.min_height(...)`（走 `css_length` 白名单）、`.on_event(...)` / `.on_events(...)` 声明允许回传的动作名与 `.script(...)` 挂载驱动脚本。内层挂载槽带 `data-livecell-ignore`，前端生命周期详见 [LIVECELL-COMPONENT 第 10.5 节](LIVECELL-COMPONENT.md#105-客户端岛屿-jsisland-与-registerisland) |

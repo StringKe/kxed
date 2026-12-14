@@ -48,7 +48,9 @@ impl FlyPanels {
         self.notifications.clone()
     }
 
-    /// 操作审计日志只读数据面，优先使用 `AppState` 中注入的 [`AuditLogSource`] / [`AuditLogStore`] 或 [`AuditTables`]，供 `ops::AuditLogResource` 使用。
+    /// 返回 `ops::AuditLogResource` 使用的只读审计日志。优先读取 `AppState` 中的 [`AuditLogSource`]，
+    /// 其次使用 [`AuditLogStore`](crate::seaorm::audit::AuditLogStore)。
+    /// 两者都未注入时，根据 [`AuditTables`](crate::seaorm::audit::AuditTables) 或默认表名查询数据库。
     pub fn audit_log(&self) -> Arc<dyn AuditLogSource> {
         if let Some(source) = self.ctx.state::<Arc<dyn AuditLogSource>>() {
             return (*source).clone();

@@ -1,0 +1,433 @@
+# SDUI 表格与批量操作
+
+[组件索引](SDUI.md) · [查询权限](#查询权限和地址同步) · [分页](#数据源和分页) · [错误](#加载和错误状态) · [筛选](#筛选器) · [批量操作](#批量操作条) · [绑定 Procedure](#列表-procedure-作为表格数据源)
+
+## 表格
+
+`TableState` 保存查询条件和当前页。`RecordSource` 在 `mount` 或 `event` 中异步取数。`TableColumn` 在 `render` 中同步生成单元格。
+
+下面的表格支持排序、姓名搜索、分页和批量操作。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+struct Members {
+    table: TableState,
+    archived: usize,
+}
+
+impl Members {
+    fn new() -> Self {
+        let rows = [
+            ("Ada Lovelace", "管理员", 12),
+            ("Grace Hopper", "编辑", 8),
+            ("Alan Turing", "访客", 3),
+            ("Edsger Dijkstra", "编辑", 5),
+            ("Barbara Liskov", "管理员", 9),
+            ("Donald Knuth", "访客", 2),
+        ];
+        let source = record_loader(move |query: TableQuery| async move {
+            let records = rows
+                .iter()
+                .enumerate()
+                .map(|(id, (name, role, seats))| json!({"id": id, "name": name, "role": role, "seats": seats}));
+            MemoryRecords::new(records.collect::<Vec<Value>>())
+                .searchable(["name"])
+                .load(&query)
+                .await
+        });
+        let table =
+            TableState::new("members", source).with_defaults(TableQuery::new().with_per_page(4));
+        let capabilities = Self::view(&table).capabilities();
+        Self {
+            table: table.declare(capabilities),
+            archived: 0,
+        }
+    }
+
+    fn view(state: &TableState) -> Table {
+        Table::make(state)
+            .caption("成员")
+            .column(
+                TextColumn::make("name")
+                    .label("姓名")
+                    .sortable()
+                    .searchable(),
+            )
+            .column(TextColumn::make("role").label("角色").badge().sortable())
+            .column(NumberColumn::make("seats").label("席位").sortable())
+            .searchable()
+            .search_placeholder("搜索姓名")
+            .selectable()
+            .bulk_actions(
+                Schema::new().component(
+                    Action::make("archive_selected")
+                        .label("归档")
+                        .color(Color::Danger),
+                ),
+            )
+    }
+}
+
+impl LiveComponent for Members {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.table.load().await;
+        Ok(())
+    }
+
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if event.target == "archive_selected" {
+            self.archived += 1;
+            ctx.notify(
+                "success",
+                format!("已请求归档（累计 {} 次）", self.archived),
+            );
+            return Ok(());
+        }
+        match self.table.handle(&event, ctx).await {
+            TableEvent::Ignored => Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Self::view(&self.table))
+    }
+}
+```
+
+### 查询权限和地址同步
+
+在 `mount` 中从 URL 恢复查询。在 `event` 中处理交互并同步地址。
+
+<!-- 不编译：`LiveComponent` 的 `mount` 与 `event` 方法体，读写所在组件的 `self.table` -->
+```rust,ignore
+async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+    self.table.read_location(ctx.path(), ctx.query());
+    self.table.load().await;
+    Ok(())
+}
+
+async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+    if self.table.handle(&event, ctx).await == TableEvent::Reload {
+        self.table.sync_url(ctx);
+    }
+    Ok(())
+}
+```
+
+在 `read_location` 前调用 `declare`，传入 `Table::capabilities()` 允许的查询参数。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::*;
+use std::sync::Arc;
+
+fn users_table(state: &TableState) -> Table {
+    Table::make(state)
+        .column(TextColumn::make("name").sortable().searchable())
+        .filter(SelectFilter::make("role"))
+        .searchable()
+}
+
+fn users_state(source: SharedRecordSource) -> TableState {
+    let table = TableState::new("users", source);
+    let capabilities = users_table(&table).capabilities();
+    let table = table.declare(capabilities);
+    table
+}
+```
+
+- **能力收集** `TableCapabilities` 汇总 `sortable` 排序列、`searchable` 单列搜索、`TableFilter`、`group` 分组列及工具条 `searchable()`（默认排序/分组列可翻转方向。自定义筛选用 `TableCapabilities::filters` 补充后 `merge`）。
+- **白名单过滤** 未调 `declare` 时仅开放翻页、条数与列显隐。未声明的 URL 参数在 `TableUrl::decode` 中跳过，同类事件返回 `Unchanged`，`TableQuery::capabilities()` 随查询传给数据源（纯服务端构造为 `None`）。
+- **事件三态** `apply_event` 返回 `Ignored`、`Unchanged` 或 `Reload`。`handle_event` 在 `Reload` 时自动取数，`handle` 额外将整页全选写回 store。
+- **URL 同步** `sync_url` 调用 `EventCtx::navigate` 重新挂载并释放旧页。列显隐、列顺序与密度变化返回 `Unchanged`，可在 `!TableState::matches_location()` 时调 `sync_url` 写入地址。
+- **参数钳制与退页** 搜索词截断至 `MAX_SEARCH_CHARS`（256 字符），每页条数限制在 `1..=MAX_PER_PAGE`（100）。页码模式越界时 `TableState::load` 自动退回末页（总数为 0 退第 1 页，同 `PaginationState::set_total`）重查。
+
+### 数据源和分页
+
+实现 `RecordSource::load(&self, query: &TableQuery)`。数据源可从数据库、HTTP API 或缓存读取记录。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::*;
+use serde_json::Value;
+
+struct UserRepository;
+
+impl UserRepository {
+    async fn page(&self, _offset: u64, _limit: u32, _search: &str, _sort: Option<&TableSort>) -> Result<(Vec<Value>, u64), String> {
+        Ok((Vec::new(), 0))
+    }
+}
+
+struct Users { repository: UserRepository }
+
+impl RecordSource for Users {
+    async fn load(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
+        let (rows, total) = self
+            .repository
+            .page(query.offset(), query.per_page(), query.search(), query.sort())
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "users page load failed");
+                RecordError::new("用户列表暂时无法加载，请稍后重试。")
+            })?;
+        let records = rows.into_iter().enumerate().map(|(index, row)| Record::keyed(row, "id", index));
+        Ok(RecordPage::new(records).with_total(total))
+    }
+}
+```
+
+- **数据源包装**
+  - `TableState::new` 与 `ListState::new` 接受 `RecordSource`、`SharedRecordSource::new(source)` 或 `record_loader(...)` 异步闭包。
+  - `Record::keyed` 提取行主键写入 `data-livecell-key`（缺失回退行序号）供 morph 复用。
+- **内存数据源** `MemoryRecords` 为进程内副本（支持 `MemoryRecords::searchable`），多实例部署须改用共享存储数据源。
+- **页码分页（默认）**
+  - `RecordPage::with_total` 渲染完整页码条（文案键 `sdui-pagination-total`，条数下拉取 `per_page_options` 或 `per_page_options_or`，超 7 页由 `page_items` 折叠为 `kxed-pagination-ellipsis`）。
+  - 仅调 `with_more` 时只显示上下页。
+- **游标分页**
+  - `TableQuery::new().cursor_pagination()` 开启，数据源读 `query.cursor()` 并以 `RecordPage::with_cursors(previous, next)` 返回前后游标（提供 `previous_url`/`next_url`，要求唯一标量行键）。
+  - 查询条件变更会清空游标，内置游标上限 16 KiB 且不含权限签名，每次加载仍须校验权限。
+
+### 加载和错误状态
+
+表体用 `data-state` 标出加载结果。刷新保留原记录，由 `data-kxed-busy="true"` 或 `aria-busy="true"` 触发延时遮罩。
+
+| 表体 `data-state` | 触发条件与界面表现 |
+| --- | --- |
+| `loading` | 首次取数尚未返回时渲染 `skeleton_rows` 行骨架，首行带 `loading_label` 读屏提示 |
+| `empty` | 取数成功但记录为空时渲染空态与引导动作 |
+| `error` | 可重试失败保留旧行并渲染带重试键（发 `TableState::reload_action()` 即 `$table.<表>.$reload`）的 `role="alert"` 行。`RecordError::permanent` 清空记录与选中项且无重试键 |
+| `forbidden` | `RecordError::forbidden`（永久错误子类）仅渲染 `forbidden_heading`、错误说明与 `forbidden_actions(..)`，不混入空态动作 |
+
+- **错误多语言** `RecordError` 用 `with_builtin_message(builtin.message(key))` 或 `RecordError::translated(...)` 绑定目录（渲染调 `localized_message(ctx)`，日志读 `message()`，与 `ResourceError` 互转，见[界面语言](SDUI.md#界面语言)）。
+- **内置错误与日志** SDUI 取数错误带 `sdui-record-error-` 前缀。主键缺失/重复或分页模式不匹配时提示联系管理员，并在 `kxed::livecell` warn 日志记录 `reason`（`missing_key`、`duplicate_key`、`pagination_mode_mismatch`）。
+
+### URL 参数和内部状态
+
+用表名区分多张表。与 `with_defaults` 相同的参数可省略，游标首页保留游标标记。
+
+| 键 | 含义 |
+| --- | --- |
+| `<表>_search` | 全局搜索词 |
+| `<表>_sort` | 排序列名，空串表示不排序 |
+| `<表>_dir` | 排序方向 `asc`（默认）或 `desc` |
+| `<表>_page` | 1-based 页码（`TableQuery::offset()` 返回 0-based 偏移），仅页码模式有效 |
+| `<表>_cursor` | 不透明游标，空串表示首页，仅游标模式有效 |
+| `<表>_per_page` | 每页条数，限制在 `1..=MAX_PER_PAGE` |
+| `<表>_f_<名>` | 单维筛选值，空串表示清除 |
+| `<表>_s_<列>` | 单列搜索词 |
+| `<表>_group` / `<表>_group_dir` | 分组列名与方向（`asc` 或 `desc`） |
+| `<表>_cols` / `<表>_order` | 逗号分隔的可见列名与用户自定义列顺序（未列出的已声明列按原序排在末尾） |
+| `<表>_density` | 行密度：`large`、`middle`（默认）或 `small` |
+
+- **Store 查询路径** 控件写 `field:$table.<表>.<键>`（含 `search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`。纯数字表名补前缀如 `$table._2024`）。
+- **Store 视图路径** 同命名域还保存 `cols`、`order`、`density`、`selected`、`expanded`、`details`、`draft_<名>` 与 `filters_open`。全选、展开、列移动按钮经 `data-livecell-update` 与 `data-livecell-update-value` 发送。
+- **拖拽重排** 容器写 `data-livecell-reorder="$table.<表>.$reorder"`，行带 `draggable="true"`、`data-livecell-reorder-index`/`key`，落定后由 `TableState::reorder` 返回 `Option<TableReorder>`。
+- **行选择与失效** `selectable()` 开启勾选与整页全选（发 `{"$page": true}` 写回 `$table.<表>.selected`，上限 `MAX_PER_PAGE`）。查询变化默认置位 `selection_stale` 清空选中（`keep_selection_on_reload` 保留）。
+- **批量与行动作求值** 服务端应从 `TableState::selection(ctx.field_store())` 读取选中主键。`bulk_actions` 求值根为 `{"selected": [...], "count": n, "available": m}`，`row_actions` 求值根为单行记录。
+- **行内编辑** 可编辑列绑定至转义后的 `$table.<表>.$edit.<列>:<行 key>`，在 `event` 中调用 `Table::edit(ctx, event)` 解析并复核，返回 `Option<TableEdit { column, key, value }>`（业务层仍须按 `Viewer` 校验权限）。
+
+| 复核对象 | 服务端放行条件 |
+| --- | --- |
+| 列 | 已声明可编辑（`TableColumn::accepts_edit`）且表级 `visible` 为真（用户列显隐偏好不影响复核） |
+| 行 | 位于当前页，且该行 `disabled` 求值为假 |
+| 下拉 / 布尔值 | 下拉值须在候选选项内。开关与勾选框须为布尔值 |
+
+### 筛选器
+
+`TableFilter` 定义筛选条件，`filters_layout(FiltersLayout)` 选择布局。
+
+- **预设筛选器** `SelectFilter`（原生单选或 `multiple()` 勾选下拉）、`TernaryFilter`（是/否/全部）、`DateRangeFilter`（展开 `<键>_from`/`_to` 两个月历 `DatePicker`，占位键 `sdui-date-from-placeholder`/`sdui-date-to-placeholder`）。
+- **自定义筛选器**
+  - `CustomFilter::make` 接收用 `TableState::filter_path` 命名的即时生效 Schema。
+  - `CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。
+
+| `FiltersLayout` | 展示位置与窄屏响应 | 生效方式 |
+| --- | --- | --- |
+| `Panel`（默认） | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
+| `Query` | 上方 `role="search"` 栅格表单（`visible_filter_count` 默认 `DEFAULT_VISIBLE_FILTERS` = 3，写 `filters_open`）。40rem 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，点「查询」或「重置」发 `$table.<表>.$filters` |
+| `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
+
+脱离表格单独筛选 `List` 等组件时，使用同名的 `FilterState` 搭配 `QueryFilter` 或 `LightFilter` 共享 URL 查询键（文案可通过 `filter_texts(FilterTexts)` 替换）。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::*;
+use std::sync::Arc;
+
+fn status_filter() -> SelectFilter { SelectFilter::make("status") }
+
+fn feed(source: SharedRecordSource) {
+    let filters = FilterState::new("feed");
+    let capabilities = QueryFilter::make(&filters).filter(status_filter()).capabilities();
+    let filters = filters.declare(capabilities.clone());
+    let list = ListState::new("feed", source).declare(capabilities);
+
+    // render 里，`filters` 是组件持有的同一份 FilterState：
+    QueryFilter::make(&filters).filter(status_filter()).visible_filter_count(2);
+    let _ = list;
+}
+```
+
+### 工具栏和列
+
+- **区域顺序与吸顶**
+  - 自上而下依次为查询表单、工具条（起始侧 `kxed-table-toolbar-search` 放搜索与筛选，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置）、生效筛选条、批量操作条、表格（带键盘可聚焦横向滚动区，由 `caption` 提供可访问名）与分页条。
+  - Panel 内无自带纵向滚动的表格在 48rem 以上自动将表头吸顶于顶栏下方。
+- **顶部筛选标签**
+  - `Table::filter_tabs(FilterTabs)` 渲染标签栏，`TableState::declare_tabs` 登记标签键与附加筛选（每次登记整体替换，标签组可动态生成）。
+  - 切换标签写 URL 的 `tab` 并重置分页，默认保留当前筛选。
+  - `FilterTabs::reset_filters_on_switch()` 时筛选、全局搜索与单列搜索回到 `with_defaults` 的取值（默认查询里的固定范围不丢），排序、分组、每页条数与列设置保留，点当前标签不清空。
+- **汇总与分组** 数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总。列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染。
+- **列显隐与密度**
+  - `toggleable()`/`toggleable_hidden()` 写 `<表>_cols`（`Table::visible_column_names` 读取）。
+  - `reorderable_columns()` 写 `order`。
+  - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
+- **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 40rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 40rem 以下将每行转为堆叠卡片。
+- **行链接与导航骨架** `record_url` 设置整行跳转链接，配合 `record_skeleton(RouteSkeleton)` 或按行求值的 `record_skeleton_by(|ctx| ..)` 声明目标页骨架。单列链接用 `url(..)` 与 `skeleton(RouteSkeleton)`。
+- **固定列与滚动**
+  - `fixed_start()`、`fixed_end()` 固定首尾数值宽度列，`fixed_actions(width)` 固定操作列（关键字宽度由 runtime 测量 `data-kxed-table-actions` 写入 `--kxed-table-actions-width`）。
+  - `scroll_x(min_width)` 与 `max_height(height)` 控制横纵滚动，大数据集走服务端分页。
+### 树形表和展开行
+
+- **树形行**
+  - 记录带 `Record::with_children`/`with_lazy_children`（`tree_records` 组装），查询调 `TableQuery::with_tree`。
+  - 首列按 `tree_indent` 缩进，写 `$table.<表>.expanded` 调 `RecordSource::children`（深度上限 `MAX_DEPTH` = 32）。
+- **树形勾选** `aria-checked="mixed"` 与 `data-livecell-indeterminate` 表达半选，`TableState::check_strictly()` 关联动，`check_state` 返回 `RowCheckState`。
+- **展开行** `expandable(|row| ...)` 接收 `ExpandedRow { ctx, record, detail }`，经 `$table.<表>.details` 调 `RecordSource::detail` 预取详情。
+### 数值和日期
+
+- 点分列名可用 `sortable_by` 指定排序字段。`NumberColumn` 支持 `format_number`、`currency`、`prefix`、`suffix` 与 `viewer_locale()`。
+- `DateColumn` 和 `DateEntry` 接受 ISO 时间、Unix 秒或毫秒。时刻可用 `viewer_time_zone()`、`relative()`。纯日期用 `calendar_date()`，不加 `data-livecell-tz`。
+- `DatePicker` 和 `DateTimePicker` 支持双向时区转换。`DateRangeFilter` 可按 `ViewerTimezone` 或 IANA 时区转换为 UTC 半开区间。
+- 使用 `viewer_time_zone()` 显示瞬时时刻时，页面已指定的时区优先，包括显式设置的 UTC。未设置面板时区上下文时，由浏览器按本地时区显示，服务端保留 UTC 回退文本。
+- **安全与扩展** 编号列用 `nowrap()`/`wrap()`，行操作用 `ActionGroup::overflow(2)`。仅 `TextColumn::html` 直出 HTML，链接走 `is_safe_href`。
+- **自定义列** 实现 `TableColumn` 并调 `column_builders!`、`column_link_builders!`、`column_edit_builders!`（见 `examples/livecell-foundation` `/users`）。
+
+## 批量操作条
+
+`ActionBar` 在存在已选记录时展示已选计数、「全选」、「清除选择」与批量操作按钮。选中集合为空时不输出任何 DOM。
+
+勾选表格任意行可在底部看到 `ActionBar`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+struct Members {
+    table: TableState,
+    archived: usize,
+}
+
+impl Members {
+    fn new() -> Self {
+        let rows = [
+            ("Ada Lovelace", "管理员", 12),
+            ("Grace Hopper", "编辑", 8),
+            ("Alan Turing", "访客", 3),
+            ("Edsger Dijkstra", "编辑", 5),
+            ("Barbara Liskov", "管理员", 9),
+            ("Donald Knuth", "访客", 2),
+        ];
+        let source = record_loader(move |query: TableQuery| async move {
+            let records = rows
+                .iter()
+                .enumerate()
+                .map(|(id, (name, role, seats))| json!({"id": id, "name": name, "role": role, "seats": seats}));
+            MemoryRecords::new(records.collect::<Vec<Value>>())
+                .searchable(["name"])
+                .load(&query)
+                .await
+        });
+        let table =
+            TableState::new("members", source).with_defaults(TableQuery::new().with_per_page(4));
+        let capabilities = Self::view(&table).capabilities();
+        Self {
+            table: table.declare(capabilities),
+            archived: 0,
+        }
+    }
+
+    fn view(state: &TableState) -> Table {
+        Table::make(state)
+            .caption("成员")
+            .column(
+                TextColumn::make("name")
+                    .label("姓名")
+                    .sortable()
+                    .searchable(),
+            )
+            .column(TextColumn::make("role").label("角色").badge().sortable())
+            .column(NumberColumn::make("seats").label("席位").sortable())
+            .searchable()
+            .search_placeholder("搜索姓名")
+            .selectable()
+            .bulk_actions(
+                Schema::new().component(
+                    Action::make("archive_selected")
+                        .label("归档")
+                        .color(Color::Danger),
+                ),
+            )
+    }
+}
+
+impl LiveComponent for Members {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.table.load().await;
+        Ok(())
+    }
+
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if event.target == "archive_selected" {
+            self.archived += 1;
+            ctx.notify(
+                "success",
+                format!("已请求归档（累计 {} 次）", self.archived),
+            );
+            return Ok(());
+        }
+        match self.table.handle(&event, ctx).await {
+            TableEvent::Ignored => Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        ctx.render(Self::view(&self.table))
+    }
+}
+```
+
+| 方法 | 说明 |
+| --- | --- |
+| `ActionBar::make(target, selected)` | 绑定选中数组所在的 `field:` 目标路径与当前有效主键列表 |
+| `.select_all(value, available)` | 声明全选写入值与当前页可选总数（限当前已加载记录，已选满时自动隐藏按钮） |
+| `.actions(schema)` | 挂载 `Action`、`Button` 或 `ActionGroup`。求值根为 `{"selected": [...], "count": n, "available": m}` |
+| `.position(ActionBarPosition)` / `.sticky()` | `Top`（独立使用时的默认）内联在数据区上方。`Bottom` 或 `sticky()` 吸底浮动，随数据区滚出视口离开 |
+| `.texts(ActionBarTexts)` | 替换 `label`（默认 `Bulk actions`）、`selected`、`clear` 与 `select_all` 文案 |
+
+- **无障碍与样式** 外壳为 `role="toolbar"`，计数位于 `aria-live="polite"` 区域。样式见 `action-bar.css`（槽位 `kxed-action-bar`、`-count`、`-actions`、`-top`、`-bottom`），全选与清除经 `$kxed.request.update` 发送。
+- **`Table` 集成** 默认取 `ActionBarPosition::Bottom` 避免勾选时挤压表体，全选发送 `{"$page": true}`（上限 100），通过 `selected_count_label`、`action_bar_label`、`action_bar_position`、`select_all_label` 与 `clear_selection_label` 定制。
+- **`List` 集成**
+  - 未选中时显示等高的「全选」工具条。
+  - 默认取 `Top`（选中后原位替换为 `ActionBar`，设为 `Bottom` 时保留顶部条并在列表末尾浮动），通过 `ListTexts::selected_count`（默认 `sdui-action-bar-selected`「已选 { $count } 项」）、`List::action_bar_position` 与 `action_bar_label` 定制。
+
+### 列表 procedure 作为表格数据源
+
+在 `mount` 或 `event` 中通过 `ProcedureRecordsExt` 调用 `ctx.records(list_orders)?` 可将列表 query procedure 直接作为 `TableState` 的数据源（Fly 回收站等额外参数通过 `ProcedureRecords::with_input` 注入）。
+
+| `TableQuery` | `ListInput` |
+|---|---|
+| `search`、`column_searches` | `search`、`col_search` |
+| `sort` | `sort`（一个 `SortKey`） |
+| `group`、`filters`、`tree_parent` | `group`、`filters`、`parent` |
+| `pagination`（页码或游标）、`per_page` | `page` 或 `after`、`per_page` |
+| `visible_columns`、`column_order`、`density`、`capabilities` | 不进 input：只影响展示，可排序、可筛选的列由服务端的 `ListSpec` 判定 |
+
+- **错误映射与适用边界** 输出的 `Collection` 经 `record_page` 转为 `RecordPage`，报错经 `record_failure` 映射为表格四态（403 无权限、404 空页、校验与冲突为不可重试错误、其余为可重试错误）。需要分组汇总、树形子行或展开行预取的表格请继续实现自定义 `RecordSource`。

@@ -228,21 +228,24 @@ impl<Scope> Router<Scope> {
 }
 
 impl<Scope> Router<Scope> {
-    /// 中间件包住整个范围：组里是这一组的全部 HTTP 路由（含嵌套的组），顶层是全部业务 HTTP 路由，与写在哪一行无关，多个 `layer` 按书写顺序执行。
-    /// 顶层的先于组的执行；它不在未匹配的请求、`fallback` 与 plugin 注册的路由上运行，同一张表里登记了 WebSocket 路由或没有 HTTP 路由时启动失败。按角色放行用 [`crate::access::require_role`]，`from_fn` 中间件的参数里可以直接取 `AppCtx`：
+    /// 将中间件应用到本组及其子组的 HTTP 路由。顶层中间件先运行，同层按书写顺序执行。
+    /// 未匹配的路径、`fallback` 和插件路由不经过此层。路由表含 WebSocket 或不含 HTTP 路由时启动失败。
+    /// 以下示例只给报表组的响应添加禁止缓存的标头。
     /// ```
     /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
     /// use kxed::prelude::*;
     ///
-    /// async fn audit(request: Request, next: Next) -> Response {
-    ///     next.run(request).await
+    /// async fn no_store(request: Request, next: Next) -> Response {
+    ///     let mut response = next.run(request).await;
+    ///     response.headers_mut().insert("cache-control", "no-store".parse().unwrap());
+    ///     response
     /// }
     ///
     /// let mut router = kxed::http::Router::new();
-    /// router.layer(from_fn(audit)).group("/admin", |admin| {
-    ///     admin
-    ///         .layer(require_role("admin"))
-    ///         .route("/users", get(|| async { "users" }));
+    /// router.group("/reports", |reports| {
+    ///     reports
+    ///         .layer(from_fn(no_store))
+    ///         .route("/summary", get(|| async { "summary" }));
     /// });
     /// ```
     pub fn layer<L>(&mut self, layer: L) -> &mut Self

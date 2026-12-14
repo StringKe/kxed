@@ -1,5 +1,5 @@
 //! 活进程数超过 `MAX_NODES` 时的 fail-closed 证明：先起满 32 个完整应用进程，再加第 33 个，逐项核对 session、指标、Resident 放置、HTTP 与 readiness，最后让第 33 个退出确认放置恢复。
-//! 只证明功能性 fail-closed，不测性能；N>32 的容量不在支持范围内（`docs/SCALING.md`）。
+//! 只证明功能性 fail-closed，不测性能；N>32 的容量不在支持范围内（`docs/how-to/SCALING.md`）。
 
 mod node;
 mod probe;

@@ -1,8 +1,6 @@
-# 通知
+# 站内信与外部通知
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-提供业务事务一致的站内信与基于 Outbox 租约的多通道可靠通知投递。站内信随业务写入原子同提交；在线 WebSocket 实时推送与自定义外部渠道（短信、邮件、Slack/飞书 Webhook）写入 Outbox 后由后台 `NotifyRelay` 按租约投递，内置指数退避重试、死信队列与 CLI 运维工具。完整实战见 [通知教程](../../../docs/guide/13-notifications.md)。
+站内信和业务记录一起提交。外部渠道先写待发记录，再由 `NotifyRelay` 投递。使用 `HttpChannel` 时另开 `http-client`。见[通知教程](../../../docs/guide/13-notifications.md)。
 
 ```mermaid
 flowchart LR
@@ -16,14 +14,13 @@ flowchart LR
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的通知与数据库特性（若使用内置 JSON Webhook 通道 `HttpChannel`，一并开启 `http-client`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["notify", "seaorm-sqlite"] }`）：
-
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = [
     "notify",
     "http-client",
     "seaorm-sqlite",
+    "task-sqlite",
     "seaorm-migration",
 ] }
 ```
@@ -35,7 +32,7 @@ kxed = { version = "0.0.19-alpha", features = [
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, NotifyPlugin, NotifyStore, Recipient};
 use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed::prelude::*;
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 
 struct OrderShipped {
     order_id: i64,
@@ -79,7 +76,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 选择渠道与处理回执
 
 ### 定义与发送通知
 
@@ -224,7 +221,7 @@ use kxed::plugins::notify::{
     SmtpChannelMessage,
 };
 use kxed::prelude::*;
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 
 struct InvoiceEmail {
     email: String,

@@ -1,34 +1,29 @@
 # kxed-runtime
 
-`kxed-runtime` 是 [kxed](https://kxed.dev) 的核心运行时能力包，将六项核心能力收敛在单一 crate 中，并通过 Cargo feature 严格隔离各自依赖。
+应用从 [`kxed` 主包](../kxed/README.md) 接入。自行组装运行时时，`kxed-runtime` 默认不启用任何 feature，按需在 [Cargo.toml](Cargo.toml) 选择模块。
 
-- 文档与主页: https://kxed.dev
-- 源码仓库: https://github.com/StringKe/kxed
-- 主入口包: https://crates.io/crates/kxed
-
-## 能力与 Cargo Features
-
-默认 `default = []` 不启用任何能力，按需开启对应 feature：
-
-| Feature | 模块路径 | 说明 |
+| 需要做什么 | Feature | 参考 |
 | --- | --- | --- |
-| `fabric` | `kxed_runtime::fabric` | 多实例加密组网底座、成员发现（`multicast` / `storage` / `seeds`）、点对点会话与一致性放置视图 |
-| `procedure` | `kxed_runtime::procedure` | `#[query]`、`#[mutation]`、`#[subscription]` 类型化过程调用与 HTTP/REST/SSE/WebSocket 传输 |
-| `procedure-host` | `kxed_runtime::procedure` | 宿主 adapter 构造对外与凭据调用方能力（隐式开启 `procedure`） |
-| `procedure-client` | `kxed_runtime::procedure` | 经 `RpcRouter` 将远程 procedure 转发到远端节点（隐式开启 `procedure`） |
-| `task` | `kxed_runtime::task` | 有界后台任务、Cron 定时调度与 DAG 工作流 |
-| `task-sql` | `kxed_runtime::task` | 任务 SQL 持久化基础层（隐式开启 `task`） |
-| `task-sqlite` | `kxed_runtime::task` | 任务 SQLite 持久化驱动（隐式开启 `task-sql`） |
-| `task-postgres` | `kxed_runtime::task` | 任务 PostgreSQL 持久化驱动（隐式开启 `task-sql`） |
-| `task-mysql` | `kxed_runtime::task` | 任务 MySQL 持久化驱动（隐式开启 `task-sql`） |
-| `task-redis` | `kxed_runtime::task` | 任务 Redis 持久化队列（隐式开启 `task`） |
-| `task-redis-tls` | `kxed_runtime::task` | 任务 Redis TLS 传输支持（隐式开启 `task-redis`） |
-| `event` | `kxed_runtime::event` | 类型化进程内与跨节点事件总线（隐式开启 `fabric`） |
-| `presence` | `kxed_runtime::presence` | 连接在线状态、单点抢占、主题成员查询与实时状态跟踪（隐式开启 `fabric`） |
-| `resident` | `kxed_runtime::resident` | 单持有者放置路由的有状态 Resident 能力（隐式开启 `fabric`） |
-| `http-client` | `kxed_runtime::http_client` | 统一出站 HTTP 客户端构造器（供 `procedure-client`、`kxed-plugins` 与 ACME 共用） |
-| `redis-script` | `kxed_runtime::redis_script` | 统一 Redis Lua 脚本执行器（`EVALSHA` 优先遇 `NOSCRIPT` 回退 `EVAL`） |
-| `tls-client` / `tls-client-ring` / `tls-client-aws-lc-rs` | `kxed_runtime::tls_client` | 统一出站 TLS 客户端配置与明文/TLS 传输流适配器 |
-| `testing` | - | 启用 `fabric`/`event`/`task` 的测试辅助接口与 `kxed-core/testing` |
-| `fuzz` | - | 暴露模糊测试入口 |
-| `loom` | - | 配合 `cfg(kxed_loom)` 运行并发模型检验 |
+| 声明查询、写入或订阅 | `procedure` | [Procedure](../../docs/reference/PROCEDURE.md) |
+| 把过程暴露给外部调用方，或经 `RpcRouter` 转发到远端 | `procedure-host` 或 `procedure-client`，两者均含 `procedure` | [过程调用](../../docs/reference/PROCEDURE.md) |
+| 提交后台任务、定时执行或编排子任务 | `task` | [Task](docs/TASK.md) |
+| 将任务写入 SQL | `task-sqlite`、`task-postgres` 或 `task-mysql`，均含 `task-sql` 和 `task` | [持久化与事务](docs/STORAGE.md) |
+| 用 Redis 或 Valkey 存任务 | `task-redis` 含 `task`，启用 TLS 选 `task-redis-tls` | [Redis 接入](docs/REDIS.md) |
+| 通知订阅者 | `event` | [投递模式与重试](docs/EVENT.md) |
+| 查询用户在线状态、推送消息或广播 | `presence` | [接入](docs/PRESENCE-GUIDE.md) · [投递结果](docs/PRESENCE.md) |
+| 按实体串行处理请求、故障后接管 | `resident` | [Resident](docs/RESIDENT.md) |
+| 维护成员、建立节点间会话 | `fabric` | [路由与队列](docs/FABRIC.md) · [握手与密钥轮换](docs/FABRIC-TRANSPORT.md) |
+
+`event`、`presence` 和 `resident` 自动启用 `fabric`。模块路径为 `kxed_runtime::<模块名>`，如 `kxed_runtime::presence`。
+
+## 其他 feature
+
+| Feature | 用途 |
+| --- | --- |
+| `http-client` | 构造出站 HTTP 客户端 |
+| `redis-script` | 优先执行 `EVALSHA`，遇 `NOSCRIPT` 改用 `EVAL` |
+| `tls-client`、`tls-client-ring`、`tls-client-aws-lc-rs` | 生成 TLS 配置，选择加密库 |
+| `testing` | 启用运行时和 `kxed-core` 的测试接口 |
+| `fuzz` | 暴露模糊测试入口 |
+
+[文档](../../docs/README.md) · [仓库](https://github.com/StringKe/kxed) · [主包](https://crates.io/crates/kxed)

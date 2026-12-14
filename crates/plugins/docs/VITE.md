@@ -1,21 +1,15 @@
-# Vite 集成插件
+# 生成 Vite 插件
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+本地开发时，用 Vite 代理后端并同步 [TypeScript 客户端](RPC-TS.md)。主包的 `vite` feature 包含 `rpc-ts`。命令离线运行，无需向 `App` 注册插件。
 
-为应用注册离线命令 `./app vite plugin`，输出与当前二进制版本绑定的单文件 Vite 集成插件 `kxed-vite.ts`。本特性不实现 `Plugin`，不链接 `/_rpc` 运行时，也无需在 `App` 上调用 `.plugin(..)`。
+## 生成插件
 
-## 快速接入
-
-### 第 1 步：开启特性
-
-在后端 `Cargo.toml` 开启主包 `kxed` 的 `vite` 特性（隐含 `rpc-ts`）：
+在 Rust 项目中启用 feature，假设前端目录为 `web/`。
 
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["vite"] }
 ```
-
-### 第 2 步：输出或校验插件文件
 
 ```bash
 cargo run -- vite plugin web/kxed-vite.ts
@@ -23,11 +17,15 @@ cargo run -- vite plugin --check web/kxed-vite.ts
 cargo run -- vite plugin --rev
 ```
 
-- `<out.ts>`：同目录临时文件加 `rename` 原子写入单文件插件；传入 `-` 时输出到标准输出。
-- `--check <out.ts>`：逐字节比对已有文件与内嵌产物，一致返回成功，不一致以非零状态退出且不改盘（不可与 `-` 同用）。
-- `--rev`：打印内嵌的 `KXED_PLUGIN_REV` 版本标识并退出，供插件运行期校验版本漂移。
+| 参数 | 结果 |
+| --- | --- |
+| 输出路径 | 原子写入指定文件，如 [kxed-vite.ts](../../../examples/web-spa/web/kxed-vite.ts)。改传 `-` 将源码写到 stdout |
+| `--check` 加输出路径 | 逐字节比较，不写入。文件缺失或不同则失败，去掉 `--check` 重新生成 |
+| `--rev` | 只打印 `KXED_PLUGIN_REV`。不能附加路径或 `--check` |
 
-### 第 3 步：在 `vite.config.ts` 中启用
+## 在 Vite 中启用
+
+在同目录的 [vite.config.ts](../../../examples/web-spa/web/vite.config.ts) 中导入生成的插件。从 Vite 提供的地址打开页面。若代理返回 403，先确认浏览器没有直连后端。
 
 ```ts
 import { defineConfig } from 'vite'
@@ -38,9 +36,15 @@ export default defineConfig({
 })
 ```
 
+| `backend.mode` | 进程与代理 |
+| --- | --- |
+| `spawn`（默认） | 构建并启动后端，等 `/readyz` 就绪。构建失败时保留旧进程 |
+| `attach` | 连接 `backend.target` 或读取 `backend.addrFile`，适合已有服务。`vite preview` 也使用此模式 |
+| `off` | 不启动、不代理，只同步类型，适合 Tauri |
+
 ### 子路径多 SPA 开发
 
-插件支持非根同源绝对路径 `base`（例如 `base: '/admin/'`、`base: '/games/wingo/'`），可直接配合后端 `static_files.spas` 多 SPA 子路径部署进行本地联调：
+匹配 `static_files.spas` 时，`base` 用同源绝对路径，如 `/admin/`。相对路径、`//` 前缀和带协议的 URL 会被预检拒绝。
 
 ```ts
 import { defineConfig } from 'vite'
@@ -52,5 +56,4 @@ export default defineConfig({
 })
 ```
 
-- 同源代理前缀 `proxy.prefixes`（默认 `['/_rpc']`）固定挂载在根路径 `/_rpc`，子路径页面内的 `fetch('/_rpc/...')` 与 `wsTransport('/_rpc/ws')` 无需额外改写。
-- 启动预检仅允许以 `/` 开头且非 `//` 的同源绝对路径 `base`，相对路径（如 `./`）或带协议头的地址会被拒绝。
+默认 `proxy.prefixes` 仍为 `['/_rpc']`。子页面直接用 `fetch('/_rpc/...')` 和 `wsTransport('/_rpc/ws')`，不要加 `base` 前缀。见 [Vite 教程](../../../docs/guide/31-frontend-vite.md)。

@@ -28,8 +28,8 @@ fn the_scaling_table_lists_every_surface_and_nothing_else() {
     assert_eq!(
         check(&scaling(&["session", "search"]), TOPOLOGY),
         [
-            "docs/SCALING.md:7: `object_store` is a ProcessLocalSurface name in crates/core/src/topology.rs but has no row in the 进程内数据的判定 table",
-            "docs/SCALING.md:7: `search` is in the 进程内数据的判定 table but is not a ProcessLocalSurface name in crates/core/src/topology.rs",
+            "docs/how-to/SCALING.md:7: `object_store` is a ProcessLocalSurface name in crates/core/src/topology.rs but has no row in the 进程内数据的判定 table",
+            "docs/how-to/SCALING.md:7: `search` is in the 进程内数据的判定 table but is not a ProcessLocalSurface name in crates/core/src/topology.rs",
         ]
     );
     assert!(check("# 扩容指南\n", TOPOLOGY)[0]

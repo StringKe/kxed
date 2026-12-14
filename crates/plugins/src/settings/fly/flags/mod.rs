@@ -64,7 +64,7 @@ pub struct FeaturesPage {
 }
 
 impl FeaturesPage {
-    /// `app` 是应用的 `AppCtx`；默认按 [`DEFAULT_FEATURES_ACTION`] 交由 `core::auth::Authorizer` 判定。
+    /// 用应用上下文创建功能开关页。[`Authorizer`](kxed_core::auth::Authorizer) 默认检查 `Features::Action::"ManageFeatures"`，可用 [`Self::with_action`] 修改。
     pub fn new(app: AppCtx) -> Self {
         Self::fresh(Arc::new(Shared {
             app,

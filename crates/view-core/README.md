@@ -1,7 +1,14 @@
 # kxed-view-core
 
-`kxed-view` 的零 `unsafe` 核心运行时，提供共享缓冲区 SSR（`HtmlBuffer` / `RenderSink`）、`BlockSnapshot` 增量差分、`EventScope` / `EventRegistry` 精确事件派发、基于依赖版本号的 `ComponentCache` 与细粒度响应式原语。
+[视图组件](../view/README.md)使用此包生成 HTML、比较局部变化和分派事件。
 
-`ComponentCache` 在依赖写入或重置期间逐项核对已记录的版本，防止多个写入同时进行时复用旧值。没有在途写入且版本一致时，命中缓存无需扫描依赖。一次渲染读取的多个依赖仍可能来自不同时间点。
+| 类型 | 用途 |
+| --- | --- |
+| `HtmlBuffer`、`RenderSink` | 在共享缓冲区中渲染 HTML |
+| `BlockSnapshot` | 比较渲染前后的块，找出需要更新的内容 |
+| `EventScope`、`EventRegistry` | 按页面和事件编号定位回调 |
+| `ComponentCache` | 按依赖版本复用组件结果 |
 
-本 crate 隶属 [kxed](https://crates.io/crates/kxed) 工作区，源码与完整文档见 [StringKe/kxed](https://github.com/StringKe/kxed)。
+有写入或重置进行时，缓存会逐项检查版本。多个依赖可能在不同时刻读取，不能把一次渲染当成事务快照。
+
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

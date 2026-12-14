@@ -18,8 +18,8 @@ fn a_trusted_constructor_that_returns_self_must_say_unchecked() {
     assert_eq!(
         check(&source),
         [
-            "plugins/x/src/lib.rs:2: `trusted` returns `Self` from a caller-supplied value without validating it; a constructor that skips validation ends with `_unchecked`, like `FlyActor::trusted_unchecked` (docs/NAMING.md section 3)",
-            "plugins/x/src/lib.rs:5: `from_trusted_row` returns `Self` from a caller-supplied value without validating it; a constructor that skips validation ends with `_unchecked`, like `FlyActor::trusted_unchecked` (docs/NAMING.md section 3)",
+            "plugins/x/src/lib.rs:2: `trusted` returns `Self` from a caller-supplied value without validating it; a constructor that skips validation ends with `_unchecked`, like `FlyActor::trusted_unchecked` (docs/maintainers/NAMING.md section 3)",
+            "plugins/x/src/lib.rs:5: `from_trusted_row` returns `Self` from a caller-supplied value without validating it; a constructor that skips validation ends with `_unchecked`, like `FlyActor::trusted_unchecked` (docs/maintainers/NAMING.md section 3)",
         ]
     );
 }

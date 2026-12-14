@@ -102,11 +102,9 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
         if let Some(problem) = max_limit(metric) {
             problems.push(problem);
         }
-        failures.extend(
-            problems
-                .into_iter()
-                .map(|problem| format!("metric `{metric}` {problem} (docs/NAMING.md section 7)")),
-        );
+        failures.extend(problems.into_iter().map(|problem| {
+            format!("metric `{metric}` {problem} (docs/maintainers/NAMING.md section 7)")
+        }));
     }
     failures
 }

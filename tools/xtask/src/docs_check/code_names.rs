@@ -1,4 +1,4 @@
-//! 错误码是 `<域>_<情形>`：调用方看前缀知道来源、看末尾知道类别，域词与情形词都来自 docs/NAMING.md 第 6 节，
+//! 错误码是 `<域>_<情形>`：调用方看前缀知道来源、看末尾知道类别，域词与情形词都来自 docs/maintainers/NAMING.md 第 6 节，
 //! 不带域的只有 `invalid_<物>` 与那里的白名单。收集 `with_code` 的实参与 `code()`、`*_code()` 函数体里的字面量和常量，
 //! 常量先找本文件，再找全部生产源文件，跨文件共享的错误码常量同样受检。
 
@@ -55,7 +55,7 @@ const ACCOUNT_INPUT: &str = "invalid_password";
 /// HTTP 5xx 的行业叫法，`http_client_server_error` 说的是上游返回了 server error，不是本域失败。
 const SERVER_ERROR: &str = "_server_error";
 
-/// （docs/NAMING.md 第 6 节里以它开头的那一行, 这一行列出的词表）。
+/// （docs/maintainers/NAMING.md 第 6 节里以它开头的那一行, 这一行列出的词表）。
 const LINES: &[(&str, &[&str])] = &[
     ("域词：", DOMAINS),
     ("情形词：", SITUATIONS),
@@ -277,7 +277,7 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
             continue;
         }
         if let Some((ending, current)) = RETIRED.iter().find(|(ending, _)| code.ends_with(ending)) {
-            failures.push(format!("error code `{code}` ends with `{ending}`; end it with {current} (docs/NAMING.md section 6)"));
+            failures.push(format!("error code `{code}` ends with `{ending}`; end it with {current} (docs/maintainers/NAMING.md section 6)"));
             continue;
         }
         let domain = DOMAINS
@@ -297,7 +297,7 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
             _ => continue,
         };
         failures.push(format!(
-            "error code `{code}` {problem} (docs/NAMING.md section 6)"
+            "error code `{code}` {problem} (docs/maintainers/NAMING.md section 6)"
         ));
     }
     failures

@@ -1,6 +1,10 @@
 # Kubernetes 部署
 
-本目录使用同一份 `examples/full-backend` 镜像提供全功能多副本（`app`）、执行面拆分（`split`）及单节点（`rollback`）Kustomize 清单；自有应用可直接引用 `template` 基座按 [改造清单](../README.md#改造清单) 定制。
+部署 [full-backend](../../examples/full-backend/README.md) 时，只选一个最终 overlay。自有应用使用 `template` 并按[改造清单](../PACKAGING.md#改造清单)增加插件配置。
+
+开始前确认 `kubectl config current-context` 指向目标集群。准备共享任务库、Redis、业务数据库、镜像仓库摘要以及可执行 NetworkPolicy 的网络插件。生产环境还要准备 TLS 入口。
+
+[固定镜像](#构建-image) · [配置凭据并部署](#选择一个最终-overlay) · [滚动升级](#副本数hpa-与滚动) · [缩回单实例](#回到-n1) · [验证](#验证)
 
 | 目录 / Overlay | 负载组成 | 公网入口 | 适用场景 |
 | --- | --- | --- | --- |
@@ -38,13 +42,18 @@ selected_overlay=deploy/k8s/gateway-api/app
 kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 ```
 
-`App::cron` 代次默认取二进制构建时刻（固定 `SOURCE_DATE_EPOCH` 前提见 [回退到上一版 binary](../README.md#回退到上一版-binary)），正常更新 digest 无需额外配置；`kubectl rollout undo` 回退上一版 digest 且需恢复上一版 Cron 声明时，临时注入 `KXED__TASKS__CRON__GENERATION`（取当前 `date +%s`），下次发版前移除（见 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)）。
+`App::cron` 默认按构建时间确定代次。若设置 `SOURCE_DATE_EPOCH` 或要恢复旧版 Cron，按[回退表](../RECOVERY.md#回退到上一版-binary)处理 `KXED__TASKS__CRON__GENERATION`。
 
 ## 选择一个最终 overlay
 
-应用 overlay 前，必须按顺序在 `kxed` 命名空间创建三项必选 Secret（本地 `kind` 测试可用 `cargo xtask kustomize-prepare <context>` 在 `kind-kxed-runtime`、`kind-kxed-ingress-runtime` 或 `kind-kxed-rolling` 一键建好测试库与随机凭据，严禁用于生产）：
+### 准备三项 Secret
+
+首次部署时为 `kxed` 命名空间创建以下 Secret。凭据目录只允许受信任用户读取。后续部署复用原有主密钥和 PSK，换密钥按轮换流程执行。
+
+本机测试可用 `cargo xtask kustomize-prepare <context>` 准备数据库和随机凭据，仅限 `kind-kxed-runtime`、`kind-kxed-ingress-runtime`、`kind-kxed-rolling`。
 
 ```bash
+umask 077
 # 1. 创建命名空间与共享 Task 存储 Secret（严禁用单 Pod 临时目录或本地 SQLite）
 : "${TASK_URL_FILE:?set the protected file containing the shared Task database URL}"
 kubectl create namespace kxed --dry-run=client -o yaml | kubectl apply -f -
@@ -63,32 +72,35 @@ kubectl -n kxed create secret generic kxed-resources \
   --from-file=auth.toml="$RESOURCE_CONFIG_DIR/auth.toml"
 
 # 3. 创建 Fabric 集群预共享密钥 Secret（必选，缺失会停在 CreateContainerConfigError）
-kubectl -n kxed create secret generic kxed-fabric \
-  --from-literal=psk="$(openssl rand -hex 32)"
+openssl rand -hex 32 | tr -d '\n' | kubectl -n kxed create secret generic kxed-fabric \
+  --from-file=psk=/dev/stdin
 ```
 
-Secret 与配置挂载硬性约束（由 `cargo xtask kustomize-contract` 静态拦截）：
+### 应用前检查
 
-- **挂载路径边界**：`kxed-resources` 独占挂载 `/etc/kxed/environments/production`；禁止设 `KXED_CONFIG_DIR`、禁止挂载 `/etc/kxed` 根或非 production 子路径、禁止用 `envFrom` 引入 ConfigMap。
-- **密钥引用方式**：禁止用 ConfigMap 存放密钥，容器 `env` 引用 `KXED_CREDENTIALS_KEY`、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY`、`KXED__SESSION__COOKIE__PROTECTION__KEY`、`KXED__FABRIC__PSK`、`KXED__FABRIC__PSK_ACCEPT` 时只能用 `secretKeyRef`。
-- **外部存储与主密钥**：`database.toml` 必须显式写出连接池参数（覆盖基础层单连接 SQLite 默认值）；`app.toml` 全集群共用（轮换见 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换)），`auth.toml` 提供受保护路由所需的 HS256 JWT 密钥（见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)），Deployment 强制 `KXED__SESSION__COOKIE__SECURE=true` 要求前置入口终止 TLS。
-- **Fabric 发现与 PSK 轮换**：Pod 经 downward API 注入 `KXED__FABRIC__POD_IP`，并通过 `publishNotReadyAddresses: true` 的 headless `kxed-mesh` 在就绪前完成 gossip 汇合；轮换 PSK 按 [Fabric 密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) 三阶段改 `psk`/`psk_accept` 并 `rollout restart`（见 [`SECURITY.md`](../../SECURITY.md)）。
-- **可信代理与豁免网段**：直连 `app`/`split` 设 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`；`ingress/*` 与 `gateway-api/*` 设为 `forwarded_headers`（前置 L4 LB 须保留源 IP），并将 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 设为真实 Pod 网段（示例为 `10.244.0.0/16`，见 [来源地址与限流](../README.md#来源地址与限流)）。
-- **入口命名空间标签**：部署前必须给网关 Pod 所在 namespace 打标签 `kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`（`hostNetwork` 控制器改为节点 `ipBlock`），否则 `8080` 流量被 NetworkPolicy 拦截超时。
+`cargo xtask kustomize-contract` 校验清单。若 Pod 卡在 `CreateContainerConfigError`，先用 `kubectl -n kxed describe pod "$pod_name"` 核对 Secret 名称和键。
 
-按是否包含公网入口，只选择**唯一一个**最终 overlay 执行 apply（切勿叠加 apply 多个目录）：
+| 项目 | 要求 |
+| --- | --- |
+| 配置挂载 | `kxed-resources` 独占 `/etc/kxed/environments/production`。不要覆盖 `/etc/kxed`、改 `KXED_CONFIG_DIR` 或用 `envFrom` 引入 ConfigMap |
+| 密钥 | 不写 ConfigMap。`KXED_CREDENTIALS_KEY`、JWT、应用密钥、Cookie 密钥、`KXED__FABRIC__PSK` 与 `KXED__FABRIC__PSK_ACCEPT` 用 `secretKeyRef` |
+| 存储 | 在 `database.toml` 指定连接池大小，覆盖基础配置的 SQLite 单连接默认值。`kxed-task-storage` 使用全体副本共享的 URL |
+| 登录 | 各节点使用同一 [`app.toml`](../../crates/core/src/crypto/README.md#轮换) 和 [`auth.toml`](../../examples/full-backend/README.md#安全边界)。`KXED__SESSION__COOKIE__SECURE=true` 要求入口提供 HTTPS |
+| 成员发现 | downward API 注入 `KXED__FABRIC__POD_IP`。`kxed-mesh` 用 `publishNotReadyAddresses: true` 使 Pod 在就绪前发现对端。按[三阶段轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)调整 PSK |
+| 来源地址 | 直连用 `peer`，代理用 `forwarded_headers`。前置 L4 LB 保留源 IP，`KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 换成真实 Pod 网段，见[代理设置](../README.md#来源地址与限流) |
+| 入口放行 | 网关命名空间打 `kxed.io/http-ingress=true` 标签，否则 8080 超时。`hostNetwork` 控制器改用节点 `ipBlock` |
+
+### 应用所选清单
+
+带公网入口时先按 [Gateway API](#gateway-apihttpwebsockettcp-和-udp) 或 [Ingress](#ingresshttp-和-websocketl4-用-service) 安装控制器。`selected_overlay` 对应上表的一行，例如 `deploy/k8s/gateway-api/app`。不要叠加多个最终目录。
 
 ```bash
-# 仅集群内 ClusterIP（任选其一）
-kubectl apply -k deploy/k8s/app
-kubectl apply -k deploy/k8s/split
-
-# 带公网入口（四选一；首日 N=1 直接选下文对应的 rollback overlay）
-kubectl apply -k deploy/k8s/gateway-api/app
-kubectl apply -k deploy/k8s/gateway-api/split
-kubectl apply -k deploy/k8s/ingress/app
-kubectl apply -k deploy/k8s/ingress/split
+: "${selected_overlay:?请选择一个已固定镜像的 overlay}"
+kubectl apply -k "$selected_overlay"
+kubectl -n kxed get deployments,pods
 ```
+
+等待各 Deployment 达到预期就绪副本数。若 Pod 启动后反复重启，先检查[探针和启动预算](#capability-配置和生命周期)。
 
 ```mermaid
 flowchart LR
@@ -129,7 +141,7 @@ helm install eg oci://docker.io/envoyproxy/gateway-helm \
   --create-namespace \
   --set crds.enabled=false
 kubectl label namespace envoy-gateway-system kxed.io/http-ingress=true
-kubectl apply -k deploy/k8s/gateway-api/app
+kubectl apply -k "${selected_overlay:?请选择已固定镜像的 gateway-api 目录}"
 kubectl wait --for=condition=Accepted gatewayclass/kxed-envoy --timeout=120s
 ```
 
@@ -147,15 +159,15 @@ kubectl -n kxed get udproute kxed-udp -o jsonpath='{.status.parents[*].condition
 
 ## Ingress：HTTP 和 WebSocket，L4 用 Service
 
-Ingress 仅承载 HTTP/HTTPS（显式路径白名单转至 `kxed-http`，见 [Kubernetes Ingress 文档](https://kubernetes.io/docs/concepts/services-networking/ingress/)），`kxed-tcp` 与 `kxed-udp` 由独立的 `type: LoadBalancer` Service 暴露（云厂商须支持独立 TCP/UDP LB，分别检查各自的 `status.loadBalancer.ingress`）。
+Ingress 只转发 HTTP 和 WebSocket 到 `kxed-http` 的允许路径。TCP、UDP 由独立的 `LoadBalancer` Service 接入。检查 `kxed-tcp`、`kxed-udp` 各自的 `status.loadBalancer.ingress`。
 
-本目录绑定 Traefik（`spec.ingressClassName: traefik`；`ingress-nginx` 已于 2026 年 3 月退役，见 [退役公告](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)，Contour 缺少单 IP 并发限制，见 [Contour 注解文档](https://projectcontour.io/docs/main/config/annotations/)），替换其他控制器时必须等价实现下表三项能力：
+清单选择 `spec.ingressClassName: traefik`。更换控制器时，逐项验证下表行为。
 
 | 网关能力 | Traefik 资源配置 | 作用与实测行为 |
 | --- | --- | --- |
-| 单客户端并发上限 256 | `Middleware/kxed-client-limit`（`inFlightReq: 256`，`sourceCriterion.ipStrategy: {}`） | 接管被豁免 Pod 网段后的单源限制，同源第 257 个 `/ws` 升级回 429，不影响其他路径 |
-| 上游空闲连接上限 20 秒 | `ServersTransport/kxed-upstream`（`forwardingTimeouts.idleConnTimeout: 20s`） | 短于应用 30s 读头时限（Traefik 默认 90s），消除连接复用竞态导致的 502 |
-| WS 保活与流式请求体直通 | 保持默认不设限 | 已升级 WS 无空闲超时（[traefik#8668](https://github.com/traefik/traefik/issues/8668)）配合服务端 15s Ping 持续保活；关闭缓冲与重试，由 `server.http.max_body_bytes` 统一限体积 |
+| 单客户端并发上限 256 | `Middleware/kxed-client-limit`（`inFlightReq.amount: 256`，`sourceCriterion.ipStrategy: {}`） | 接管被豁免 Pod 网段后的单源限制，同源第 257 个 `/ws` 升级回 429，不影响其他路径 |
+| 上游空闲连接上限 20 秒 | `ServersTransport/kxed-upstream`（`forwardingTimeouts.idleConnTimeout: 20s`） | 先于应用的 30 秒读头时限回收空闲连接，降低复用已关闭连接的风险 |
+| WebSocket 与请求体 | 不挂载缓冲和重试中间件 | 服务端定期 Ping。请求体上限由应用的 `server.http.max_body_bytes` 控制，默认 2 MiB |
 
 本机 `kind` 验证固定使用 Traefik Helm chart `42.4.2`（Traefik `v3.7.19`），执行 `cargo xtask k8s-runtime ingress`（镜像源异常时加前缀 `KXED_SERVICES_REGISTRY=` 直连 Docker Hub）会自动按下列参数安装控制器并跑通全套准入、200s 静置保活与回滚测试（`api.insecure=true` 仅供测试脚本核对 CRD 挂载，生产严禁开启）：
 
@@ -164,9 +176,12 @@ helm install traefik traefik --repo https://traefik.github.io/charts --version 4
   --namespace traefik --create-namespace \
   --set service.spec.type=NodePort \
   --set providers.kubernetesIngress.publishedService.enabled=false \
-  --set providers.kubernetesIngress.ingressEndpoint.ip=<kind 节点地址> \
+  --set "providers.kubernetesIngress.ingressEndpoint.ip=${kind_node_ip:?请设置 kind 节点地址}" \
   --set api.insecure=true
+kubectl label namespace traefik kxed.io/http-ingress=true
 ```
+
+安装控制器后，回到[应用清单](#应用所选清单)，选择对应 `ingress` 目录。
 
 ## Capability 配置和生命周期
 
@@ -176,28 +191,32 @@ helm install traefik traefik --repo https://traefik.github.io/charts --version 4
 | `public` | `true` | `false` | `false` |
 | `background` | `false` | `true` | `true` |
 
-数据面后端与容器生命周期契约：
+多副本清单将会话、缓存和限流都交给 [Redis](../../crates/plugins/docs/CACHE.md#redis-后端)，要求 `maxmemory-policy noeviction`。`KXED__FABRIC__ALLOW_PROCESS_LOCAL` 仅列出 `cache`。`public` [不承载 Resident](../README.md#split-拓扑里的-resident)。
 
-- **共享 Redis 与进程内数据面**：`app` 与 `split` 多副本同时接 HTTP，`KXED__FABRIC__ALLOW_PROCESS_LOCAL` 仅写 `cache`，并强制将 `session`、`cache`、`security.rate_limit` 后端设为 `redis`（Redis 须配 `maxmemory-policy noeviction`，见 [cache Redis 后端](../../crates/plugins/docs/CACHE.md#redis-后端) 与 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)）；`public` 另设 `KXED__RESIDENTS__HOSTING__ENABLED=false`（见 [split 拓扑里的 Resident](../README.md#split-拓扑里的-resident)）。
-- **探针与启动预算**：`startupProbe`（`periodSeconds: 2`、`timeoutSeconds: 2`、`failureThreshold: 30`，共 60s 预算）与 `livenessProbe` 请求 `9090` 的 `/healthz`；调大数据库、Redis 或 Task 的 `startup_timeout`（默认各 10s）时必须同步调大 `failureThreshold`。
-- **就绪门控**：`readinessProbe` 请求 `9090` 的 `/readyz`；承载 Resident 的 Pod 首次就绪需等待 gossip 汇合加接管跨度（默认 7.5s，期间回 `503` `resident takeover pending`），运行期放置面连续 degraded 超 30s 也会回 `503` 摘流（见 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)）。
-- **无损停机与安全加固**：收到 SIGTERM 后 `/readyz` 立即转 `503`（`draining`），继续接纳请求满 `server.shutdown.drain_delay`（默认 5s）后再停止接纳并排空，严禁配置 `preStop`，固定 `terminationGracePeriodSeconds: 30`（见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)）；容器全程非 root、只读根文件系统、禁提权、清空 Linux capabilities 且不挂 ServiceAccount token。
+| 阶段 | 观察与处理 |
+| --- | --- |
+| 启动 | `startupProbe` 每 2s 请求 `9090/healthz`，超时 2s，允许失败 30 次。调长数据库、Redis 或 Task 的 `startup_timeout` 时同步调整 `failureThreshold` |
+| 存活 | `livenessProbe` 检查 `/healthz`。只有 `/readyz` 失败时，先排查依赖与成员视图 |
+| 就绪 | `readinessProbe` 检查 `/readyz`。初次组网后默认再等 7.5s，期间返回 503 `resident takeover pending`。[放置](../../crates/runtime/docs/RESIDENT.md)持续降级超过 30s 也会摘流 |
+| 停机 | SIGTERM 后 `/readyz` 立即返回 503 `draining`。默认再接收请求 5s，然后排空。保留 `terminationGracePeriodSeconds: 30`，不要另加 `preStop`。见[生命周期](../../docs/reference/SPEC.md#13-生命周期) |
+
+保留非 root 用户、只读根文件系统、禁止提权、清空 Linux capabilities 与不挂载 ServiceAccount token 的设置。
 
 ### 内存上限
 
-示例清单中的 `limits.memory: 512Mi` 仅作起点（假设各队列未同时打满），超限触发 OOMKill 后在途 Task 会在租约到期后由其他副本接管。框架各项有界内存预算（详见 [`docs/LIMITS.md`](../../docs/LIMITS.md#1-有界资源)）如下：
+示例清单中的 `limits.memory: 512Mi` 仅作起点（假设各队列未同时打满），超限触发 OOMKill 后在途 Task 会在租约到期后由其他副本接管。框架各项有界内存预算（详见 [`docs/reference/LIMITS.md`](../../docs/reference/LIMITS.md#1-有界资源)）如下：
 
 | 预算 | 配置键 | 默认上限 | 出处 |
 | --- | --- | --- | --- |
-| Task ready 队列 | `tasks.ready.bytes` | 64MiB | [CONFIGURATION](../../docs/CONFIGURATION.md) Task 节 |
+| Task ready 队列 | `tasks.ready.bytes` | 64MiB | [CONFIGURATION](../../docs/reference/CONFIGURATION.md) Task 节 |
 | Task 定时项 | `tasks.scheduled.bytes` | 128MiB | 同上 |
 | Task 结果 | `tasks.results.bytes` | 128MiB | 同上 |
 | MapReduce 子任务 payload 与结果 | `tasks.map.total_bytes` | 256MiB | 同上 |
 | Resident mailbox | `residents.capacity.mailbox_bytes` | 64MiB | CONFIGURATION Resident 节 |
 | Resident id | `residents.capacity.id_bytes` | 8MiB | 同上 |
 | Livecell 跨节点转发暂存 | `livecell.forward.stream_budget_bytes` | 64MiB × 2 | CONFIGURATION Livecell 节 |
-| HTTP 在途请求体 | `server.http.max_in_flight_body_bytes` | 64MiB，或 `max_body_bytes`、`grpc.max_message_bytes` 中更大者 | [SPEC](../../docs/SPEC.md) 5.1 节 |
-| WS、TCP、UDP outbound | 固定，无配置键 | 64MiB | [SPEC](../../docs/SPEC.md) 连接 outbound 一节 |
+| HTTP 在途请求体 | `server.http.max_in_flight_body_bytes` | 64MiB，或 `max_body_bytes`、`grpc.max_message_bytes` 中更大者 | [SPEC](../../docs/reference/SPEC.md) 5.1 节 |
+| WS、TCP、UDP outbound | 固定，无配置键 | 64MiB | [SPEC](../../docs/reference/SPEC.md) 连接 outbound 一节 |
 | Event subscriber 队列 | 固定，无配置键 | 64MiB | SPEC Event 一节 |
 | Presence route uid | 固定，无配置键 | 64MiB | SPEC Presence 一节 |
 | topic key | 固定，无配置键 | 16MiB | SPEC topic 一节 |
@@ -234,25 +253,31 @@ requests.memory = 压测稳态 RSS
 预设滚动参数与 PDB（PodDisruptionBudget）操作规范：
 
 - **`app`（3 副本，quorum 2）**：设 `maxUnavailable: 1, maxSurge: 0`，PDB `minAvailable: 2`。
-- **`split`（2+2 副本，quorum 3）**：`public` 设 `maxUnavailable: 0, maxSurge: 1`，`background` 设 `maxUnavailable: 1, maxSurge: 0`（峰值 5 < 6，下限 3 >= 3）；两个 PDB 各保 1 副本，因此节点维护（node drain）必须与发布错开，且**每次只 drain 一个节点**等替换 Pod 就绪后再继续（全员 NotReady 时默认 `IfHealthyBudget` 会拦阻驱逐，先恢复外部依赖，切勿改 `AlwaysAllow`）。
-- **峰值节点告警复位**：优雅退出的 Pod 会发 Departing 自动回落高水位；若发生 OOMKill 或 SIGKILL 残留 `KxedPlacementQuorumUndersized`，滚动重启或调用 `Running::reset_fabric_peak_live_nodes()` 复位（见 [`deploy/observability`](../observability/README.md)）。本机与集群滚动零损压测命令为 `cargo xtask shutdown-load` 与 `cargo xtask k8s-rolling`（判据见 [可靠性场景](../../docs/RELIABILITY.md#停机滚动发布与新旧版本混跑)）。
+- `split` 为 2+2 副本，quorum 3。`public` 设 `maxUnavailable: 0, maxSurge: 1`。`background` 设 `maxUnavailable: 1, maxSurge: 0`。峰值 5，下限 3。
+- 两个 PDB 各保 1 副本。维护与发布错开，一次只排空一个节点。等新 Pod 就绪再继续。全员 NotReady 时先恢复依赖，保留 `IfHealthyBudget`。
+- **峰值节点告警复位**：优雅退出的 Pod 会发 Departing 自动回落高水位；若发生 OOMKill 或 SIGKILL 残留 `KxedPlacementQuorumUndersized`，滚动重启或调用 `Running::reset_fabric_peak_live_nodes()` 复位（见 [`deploy/observability`](../observability/README.md)）。本机与集群滚动零损压测命令为 `cargo xtask shutdown-load` 与 `cargo xtask k8s-rolling`（判据见 [可靠性场景](../../docs/maintainers/RELIABILITY.md#停机滚动发布与新旧版本混跑)）。
 
-跨越 Fabric Hello version 或 Task `ENVELOPE_FORMAT` 等不兼容变更时（见 [不能滚动的升级](../README.md#不能滚动的升级) 与 [回退表](../README.md#回退到上一版-binary)，混跑验证用 `cargo xtask upgrade-mix`），必须在停服窗口内先缩至 0 再整批拉起新版本：
+### 停机升级
+
+`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不兼容时，按[升级与回退表](../RECOVERY.md#不能滚动的升级)预约停服窗口。先摘流、排空任务。确认旧 Pod 已退出后才能启动新版本。
 
 ```bash
 kubectl -n kxed scale deployment -l app.kubernetes.io/name=kxed-example-full-backend --replicas=0
-kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-example-full-backend --timeout=60s
-kubectl apply -k "$selected_overlay"
+kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-example-full-backend --timeout=60s &&
+  kubectl apply -k "$selected_overlay"
 ```
 
 持久 Task、定时项、Cron 与 MapReduce 状态均落库保存，Pod 重建或超时后由其他实例按租约至少一次接管；业务副作用须幂等，跨业务库与 Task 的原子提交使用 outbox。
 
 ### 多实例长任务滚动发布
 
-若 `background` 节点运行超过 `terminationGracePeriodSeconds`（30s）的长任务，推荐配合 `split` 拓扑与内网 `9090` 管理端口的 `/drain/tasks` 做两阶段滚动交还（业务代码写法见 [后台任务教程](../../docs/guide/10-tasks.md#断点续跑与滚动交还)）：
+任务可能运行超过 30s 时，在 `split` 的后台进程使用[检查点与交还](../../docs/guide/10-tasks.md#断点续跑与滚动交还)。
 
-- **先起新副本再排空旧副本**：使用 `split` 拓扑隔离 `public` 与 `background`；若不启用 Resident 或在满足 `2 × quorum > sum(replicas + maxSurge)` 的副本预算下，为执行任务的 Deployment 设置 `maxSurge: 1`、`maxUnavailable: 0`，确保新 Pod 先进入就绪态准备接手任务。
-- **两阶段预排空与秒级交还**：下线旧 Pod 前，先向其内网管理端口 `9090` 发送 `POST /drain/tasks`（绝不通过 Service/Route 暴露到公网），停止领取新任务并激活 `ctx.drain_token()`；长任务检测到 `ctx.is_draining()` 后调用 `ctx.yield_for_handoff(&state).await`，保存检查点并零延迟释放租约退回 `Queued`，由新 Pod 秒级读回检查点续跑（不消耗业务重试次数）。随后轮询 `GET /drain/tasks` 直到 `in_flight` 归零再让 Kubernetes 发送 SIGTERM 终止 Pod：
+1. 确认有其他已就绪的执行节点。仅在上面的 quorum 约束允许时，才改为 `maxSurge: 1` 与 `maxUnavailable: 0`。
+2. 选定 `old_pod`，通过内网发送 `POST /drain/tasks`。停止领取新任务后，`ctx.drain_token()` 唤醒处理函数，`ctx.yield_for_handoff(&state).await` 保存检查点并释放租约。
+3. 重复运行 GET，直到 `draining` 为 `true` 且 `in_flight` 为 0，再发送 SIGTERM。管理端口不得经公网 Service 或 Route 暴露。
+
+发布中断时，在旧 Pod 收到停机信号前用 `DELETE /drain/tasks` 恢复领取任务。确认返回 200 且 `draining` 为 `false`。收到 409 时按[滚动发布恢复步骤](../../docs/how-to/SCALING.md#多实例长任务滚动发布)处理。
 
 ```bash
 # 阶段 1：经内网 9090 端口触发旧 Pod 任务预排空
@@ -278,7 +303,7 @@ flowchart LR
     s3 --> s4["核对 EndpointSlice 仅含新 app Pod 后删除 public 与 background"]
 ```
 
-缩回 N=1 仅将负载收敛为单副本 `app` 并清空 `KXED__FABRIC__SEEDS`（版本回退见 [`deploy/README.md`](../README.md#数据层运维)）。先按下表选定与当前入口一致的 rollback overlay，并将其镜像同样固定为当前生产的 `@sha256:` digest：
+缩回 N=1 仅将负载收敛为单副本 `app` 并清空 `KXED__FABRIC__SEEDS`（版本回退见 [`deploy/README.md`](../RECOVERY.md)）。先按下表选定与当前入口一致的 rollback overlay，并将其镜像同样固定为当前生产的 `@sha256:` digest：
 
 | 当前入口类型 | 目标 `rollback_overlay` |
 | --- | --- |
@@ -306,7 +331,11 @@ for service in kxed-http kxed-tcp kxed-udp; do
     -l "kubernetes.io/service-name=$service" \
     -o jsonpath='{range .items[*].endpoints[*]}{.targetRef.name}{" ready="}{.conditions.ready}{" terminating="}{.conditions.terminating}{"\n"}{end}'
 done
-# 确认三个 Service 的 EndpointSlice 仅剩唯一 ready=true 的 app Pod 且无 public/terminating 后执行删除
+```
+
+检查三个 Service，各自只能剩下同一个 `ready=true` 的 app Pod，且无 `public` 或正在终止的端点。若仍指向旧 Pod，停止清理，核对选择器和新 Pod 的就绪状态。确认切流后才能移除旧负载。
+
+```bash
 kubectl -n kxed delete \
   deployment/kxed-public deployment/kxed-background \
   poddisruptionbudget/kxed-public poddisruptionbudget/kxed-background \
@@ -314,7 +343,13 @@ kubectl -n kxed delete \
 kubectl -n kxed get deployment kxed -o jsonpath='{.spec.replicas}{"\n"}'
 ```
 
-回退完成后核对副本数为 `1`、Pod 指标 `kxed_fabric_live_nodes 1` 且 `kxed_fabric_sessions 0`。需彻底下线整套环境时，严禁直接 `kubectl delete -k`（会同时删除 `Namespace/kxed` 打断优雅停机与云 LB 回收），必须按「负载与 PDB -> 网关路由 -> 公网 Service -> Namespace」顺序逐级清理：
+确认副本数为 1，Pod 指标 `kxed_fabric_live_nodes 1`、`kxed_fabric_sessions 0`。缩容操作到此结束。
+
+## 下线整套环境
+
+以下命令会删除所有工作负载和命名空间。仅用于专属的 `kxed` 环境，先核对集群、备份及网关归属。不要直接运行 `kubectl delete -k`，它会同时删除 Namespace，打断停机和云负载均衡器回收。
+
+先删除负载与 PDB，等待 Pod 全部退出。
 
 ```bash
 # 1. 前台级联删除负载与 PDB，等待全部 Pod 退出
@@ -323,15 +358,21 @@ kubectl -n kxed delete poddisruptionbudget --all --ignore-not-found --wait=true
 kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-example-full-backend --timeout=120s
 test -z "$(kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-example-full-backend -o name)"
 
-# 2. 按入口类型清理路由（Gateway API 执行前 5 条，Ingress 执行最后 1 条；kxed-envoy 不可跨命名空间混用）
+```
+
+再按入口删除路由。Ingress 只执行 `kubectl -n kxed delete ingress kxed-http`。使用 Gateway API 时执行下面的命令，删除 `kxed-envoy` 前确认无其他命名空间依赖它。
+
+```bash
 kubectl -n kxed delete httproute kxed-http
 kubectl -n kxed delete tcproute kxed-tcp
 kubectl -n kxed delete udproute kxed-udp
 kubectl -n kxed delete gateway kxed
 kubectl delete gatewayclass kxed-envoy
-# 或 Ingress 部署：kubectl -n kxed delete ingress kxed-http
+```
 
-# 3. 删除 Service 等待云端回收外部 LB，最后删除 namespace
+最后删除 Service，等云负载均衡器回收后再删除命名空间。
+
+```bash
 kubectl -n kxed delete service kxed-http kxed-tcp kxed-udp --wait=true
 kubectl delete namespace kxed --wait=true
 ```

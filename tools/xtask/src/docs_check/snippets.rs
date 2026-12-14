@@ -7,7 +7,6 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const DOCS: &str = "docs";
 /// FLY-GUIDE 由 guide-check 逐节重建成工程编译，`docs/guide/` 分篇不在 `docs/` 直下；
 /// LIVECELL-COMPONENT 同时挂进 rustdoc，两道都查。
 const EXEMPT: &[&str] = &["crates/livecell/docs/FLY-GUIDE.md"];
@@ -51,7 +50,7 @@ fn under_crates(path: &str) -> bool {
     CRATE_ROOTS.iter().any(|prefix| path.starts_with(prefix))
 }
 
-/// `docs/` 的直接子 Markdown（不含 `EXEMPT`）加上每个 crate 目录及其 `docs/`（与 `Cargo.toml` 同级）的 Markdown。
+/// 手册和各 crate 的 Markdown。独立教程由 guide-check 编译。
 pub(super) fn documents(tracked: &Tracked) -> Vec<String> {
     let crate_documents = tracked
         .files()
@@ -64,10 +63,9 @@ pub(super) fn documents(tracked: &Tracked) -> Vec<String> {
                 .then(|| path.to_owned())
         });
     tracked
-        .files_in(DOCS)
-        .into_iter()
-        .filter(|name| name.ends_with(".md"))
-        .map(|name| format!("{DOCS}/{name}"))
+        .markdown()
+        .filter(|name| super::doc_index::is_manual(name))
+        .map(str::to_owned)
         .chain(crate_documents)
         .filter(|document| !EXEMPT.contains(&document.as_str()))
         .collect()

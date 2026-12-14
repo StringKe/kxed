@@ -46,7 +46,7 @@ impl RangePartition {
     }
 }
 
-/// TiDB 原生行级 TTL 配置（`/*T![ttl] TTL = `<column>` + INTERVAL <expire_interval> */`）。
+/// TiDB 原生行级 TTL 配置。例如 ``/*T![ttl] TTL = `created_at` + INTERVAL 180 DAY */``。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TiDbTtl {
     /// 作为过期基准的时间列名称。
@@ -137,7 +137,7 @@ impl TiDbTableOptions {
         self
     }
 
-    /// 在 TiDB 下声明原生行级 TTL（`/*T![ttl] TTL = `<column>` + INTERVAL <expire_interval> */ /*T![ttl] TTL_ENABLE = 'ON' */`）。
+    /// 用指定的时间列和过期间隔设置 [`TiDbTtl`]，默认启用后台清理（`TTL_ENABLE = 'ON'`）。
     #[must_use]
     pub fn with_ttl(
         mut self,

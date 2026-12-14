@@ -8,7 +8,7 @@ description: 生成 kxed pull request 需要的行为变化与验证证据描述
 
 ## 受影响合同
 
-按 docs/README.md 的文档职责列出受影响的合同、设计、配置、教程与示例。文档移动时包含链接、锚点和 reference 的同步。
+按 docs/maintainers/WRITING.md 的文档职责列出受影响的合同、设计、配置、教程与示例。文档移动时包含链接、锚点和 reference 的同步。
 
 ## 验证
 

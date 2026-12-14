@@ -1,4 +1,4 @@
-//! `docs/LAYOUT.md` 的模块布局：有子模块的职责用 `<module>/mod.rs`，`#[path]` 只指回共享文件，不给模块改名。
+//! `docs/maintainers/LAYOUT.md` 的模块布局：有子模块的职责用 `<module>/mod.rs`，`#[path]` 只指回共享文件，不给模块改名。
 
 use std::collections::BTreeSet;
 use std::path::Path;

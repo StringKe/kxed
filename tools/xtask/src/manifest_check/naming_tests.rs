@@ -43,7 +43,7 @@ fn misnamed_packages_binaries_and_features_fail() {
     assert_eq!(
         violations(&manifests).unwrap(),
         [
-            "crates/macros/tests/fixtures/renamed-event/Cargo.toml: package `renamed-event-consumer` should be `kxed-renamed-event`, the name its directory gives; register a deliberate exception in code_shape/naming/exceptions.rs and docs/NAMING.md",
+            "crates/macros/tests/fixtures/renamed-event/Cargo.toml: package `renamed-event-consumer` should be `kxed-renamed-event`, the name its directory gives; register a deliberate exception in code_shape/naming/exceptions.rs and docs/maintainers/NAMING.md",
             "examples/grpc/Cargo.toml: example declares [[bin]] `kxed-grpc`; an example binary is named after its package",
             "benchmark/Cargo.toml: [[bin]] `kxed-bench-compare` lives at `src/bin/compare/main.rs`; put it at `src/bin/bench_compare/main.rs`",
             "fuzz/Cargo.toml: [[bin]] `totp_input` lives at `src/bin/totp_input/main.rs`; put it at `fuzz_targets/totp_input.rs`",

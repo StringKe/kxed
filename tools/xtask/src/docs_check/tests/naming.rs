@@ -12,7 +12,7 @@ fn every_rule_exception_is_explained_in_the_naming_exception_table() {
     assert!(naming_exceptions::check(naming, &["AppErr", "kxed-bench", "kxed-fuzz"]).is_empty());
     assert_eq!(
         naming_exceptions::check(naming, &["AppErr", "Watchdog"]),
-        ["docs/NAMING.md: the exception `Watchdog` in tools/xtask/src/code_shape/naming/exceptions.rs has no row in the 例外表; write why it is exempt"]
+        ["docs/maintainers/NAMING.md: the exception `Watchdog` in tools/xtask/src/code_shape/naming/exceptions.rs has no row in the 例外表; write why it is exempt"]
     );
     assert_eq!(
         naming_exceptions::check("# 命名规范\n", &["AppErr"]).len(),
@@ -23,7 +23,7 @@ fn every_rule_exception_is_explained_in_the_naming_exception_table() {
 #[test]
 fn document_and_script_names_follow_their_kind() {
     let markdown = [
-        "docs/RELIABILITY.md",
+        "docs/maintainers/RELIABILITY.md",
         "docs/guide/06-residents.md",
         "plugins/search/docs/SYNC.md",
         ".github/pull_request_template.md",
@@ -93,12 +93,12 @@ fn config_keys_use_the_fixed_time_and_switch_words() {
     assert_eq!(
         config_names::check(&bad),
         [
-            "config key `fabric.cluster_id` sits beside the table `fabric.cluster`; move it to `fabric.cluster.id` (docs/NAMING.md section 5)",
-            "config key `fly.accounts.totp_previous_keys` puts `previous` inside the name; rotated values are `previous_<plural>` (docs/NAMING.md section 5)",
-            "config key `livecell.forward.connection_ttl` ends with `_ttl`; write bare `ttl` for a stored record's expiry, `*_lifetime` for a credential or `*_idle_timeout` for idleness (docs/NAMING.md section 5)",
-            "config key `livecell.forward.max_inflight` writes `inflight`; write `in_flight` (docs/NAMING.md section 5)",
-            "config key `redis.connection_timeout` ends with `connection_timeout`; write `connect_timeout` (docs/NAMING.md section 5)",
-            "config key `x.disable_csrf` is a negative switch; use `enabled`, `allow_*` or `require_*` (docs/NAMING.md section 5)",
+            "config key `fabric.cluster_id` sits beside the table `fabric.cluster`; move it to `fabric.cluster.id` (docs/maintainers/NAMING.md section 5)",
+            "config key `fly.accounts.totp_previous_keys` puts `previous` inside the name; rotated values are `previous_<plural>` (docs/maintainers/NAMING.md section 5)",
+            "config key `livecell.forward.connection_ttl` ends with `_ttl`; write bare `ttl` for a stored record's expiry, `*_lifetime` for a credential or `*_idle_timeout` for idleness (docs/maintainers/NAMING.md section 5)",
+            "config key `livecell.forward.max_inflight` writes `inflight`; write `in_flight` (docs/maintainers/NAMING.md section 5)",
+            "config key `redis.connection_timeout` ends with `connection_timeout`; write `connect_timeout` (docs/maintainers/NAMING.md section 5)",
+            "config key `x.disable_csrf` is a negative switch; use `enabled`, `allow_*` or `require_*` (docs/maintainers/NAMING.md section 5)",
         ]
     );
 }
@@ -141,14 +141,14 @@ fn error_codes_carry_a_domain_and_end_with_a_situation_word() {
             "invalid_tenant_route",
         ])),
         [
-            "error code `conflicting_credentials` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/NAMING.md section 6)",
-            "error code `invalid_signature` puts a domain word after `invalid_`; write `<domain>_invalid_<thing>`, or `<domain>_invalid` when the thing is the domain (docs/NAMING.md section 6)",
-            "error code `invalid_tenant_route` puts a domain word after `invalid_`; write `<domain>_invalid_<thing>`, or `<domain>_invalid` when the thing is the domain (docs/NAMING.md section 6)",
-            "error code `object_store_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/NAMING.md section 6)",
-            "error code `page_gone` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/NAMING.md section 6)",
-            "error code `task_panicked` ends with `_panicked`; end it with `_panic` (docs/NAMING.md section 6)",
-            "error code `task_results_full` does not end with a situation word (docs/NAMING.md section 6)",
-            "error code `webhook_secret_invalid` does not end with a situation word (docs/NAMING.md section 6)",
+            "error code `conflicting_credentials` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/maintainers/NAMING.md section 6)",
+            "error code `invalid_signature` puts a domain word after `invalid_`; write `<domain>_invalid_<thing>`, or `<domain>_invalid` when the thing is the domain (docs/maintainers/NAMING.md section 6)",
+            "error code `invalid_tenant_route` puts a domain word after `invalid_`; write `<domain>_invalid_<thing>`, or `<domain>_invalid` when the thing is the domain (docs/maintainers/NAMING.md section 6)",
+            "error code `object_store_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/maintainers/NAMING.md section 6)",
+            "error code `page_gone` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/maintainers/NAMING.md section 6)",
+            "error code `task_panicked` ends with `_panicked`; end it with `_panic` (docs/maintainers/NAMING.md section 6)",
+            "error code `task_results_full` does not end with a situation word (docs/maintainers/NAMING.md section 6)",
+            "error code `webhook_secret_invalid` does not end with a situation word (docs/maintainers/NAMING.md section 6)",
         ]
     );
 }
@@ -183,9 +183,9 @@ fn naming_lists_every_word_the_code_check_reads() {
     assert_eq!(
         code_names::listed(&drifted),
         [
-            "docs/NAMING.md: `busy` is checked by docs_check/code_names.rs but missing from the `情形词：` line",
-            "docs/NAMING.md: `busy` is checked by docs_check/code_names.rs but missing from the `HTTP 通用白名单：` line",
-            "docs/NAMING.md: `teapot` on the `命令白名单：` line is not in docs_check/code_names.rs",
+            "docs/maintainers/NAMING.md: `busy` is checked by docs_check/code_names.rs but missing from the `情形词：` line",
+            "docs/maintainers/NAMING.md: `busy` is checked by docs_check/code_names.rs but missing from the `HTTP 通用白名单：` line",
+            "docs/maintainers/NAMING.md: `teapot` on the `命令白名单：` line is not in docs_check/code_names.rs",
         ]
     );
 }
@@ -210,14 +210,14 @@ fn metric_names_use_singular_outcomes_and_in_flight() {
     assert_eq!(
         metric_names::check(&set(&["kxed_fabric_ask_inflight", "kxed_http_requests_in_flight", "kxed_i18n_missing_total", "kxed_livecell_navigation_unavailability_total", "kxed_livecell_push_dropped_total", "kxed_session_evicted_total", "kxed_task_pending_total", "kxed_task_unexplained_total"])),
         [
-            "metric `kxed_fabric_ask_inflight` writes `inflight`; write `in_flight` (docs/NAMING.md section 7)",
-            "metric `kxed_http_requests_in_flight` puts the plural `requests` before `_in_flight`; the subject is singular (docs/NAMING.md section 7)",
-            "metric `kxed_i18n_missing_total` ends with `_missing_total`; write `_miss_total` (docs/NAMING.md section 7)",
-            "metric `kxed_livecell_navigation_unavailability_total` ends with `_unavailability_total`; write `_unavailable_total` (docs/NAMING.md section 7)",
-            "metric `kxed_livecell_push_dropped_total` ends with `_dropped_total`; write `_drop_total` (docs/NAMING.md section 7)",
-            "metric `kxed_session_evicted_total` ends with `_evicted_total`; write `_evict_total` (docs/NAMING.md section 7)",
-            "metric `kxed_task_pending_total` ends with the participle `pending`; write the base verb or a noun before `_total` (docs/NAMING.md section 7)",
-            "metric `kxed_task_unexplained_total` ends with the past participle `unexplained`; write the base verb or a noun before `_total` (docs/NAMING.md section 7)",
+            "metric `kxed_fabric_ask_inflight` writes `inflight`; write `in_flight` (docs/maintainers/NAMING.md section 7)",
+            "metric `kxed_http_requests_in_flight` puts the plural `requests` before `_in_flight`; the subject is singular (docs/maintainers/NAMING.md section 7)",
+            "metric `kxed_i18n_missing_total` ends with `_missing_total`; write `_miss_total` (docs/maintainers/NAMING.md section 7)",
+            "metric `kxed_livecell_navigation_unavailability_total` ends with `_unavailability_total`; write `_unavailable_total` (docs/maintainers/NAMING.md section 7)",
+            "metric `kxed_livecell_push_dropped_total` ends with `_dropped_total`; write `_drop_total` (docs/maintainers/NAMING.md section 7)",
+            "metric `kxed_session_evicted_total` ends with `_evicted_total`; write `_evict_total` (docs/maintainers/NAMING.md section 7)",
+            "metric `kxed_task_pending_total` ends with the participle `pending`; write the base verb or a noun before `_total` (docs/maintainers/NAMING.md section 7)",
+            "metric `kxed_task_unexplained_total` ends with the past participle `unexplained`; write the base verb or a noun before `_total` (docs/maintainers/NAMING.md section 7)",
         ]
     );
 }
@@ -240,7 +240,7 @@ fn object_count_gauges_end_with_a_plural_noun() {
         "kxed_connections_total",
     ]);
     assert!(metric_names::check(&good).is_empty());
-    let state = "a count of objects ends with a plural noun, and an adjective or participle ending is only for a 1/0 gauge listed in SWITCHES of docs_check/metric_names.rs (docs/NAMING.md section 7)";
+    let state = "a count of objects ends with a plural noun, and an adjective or participle ending is only for a 1/0 gauge listed in SWITCHES of docs_check/metric_names.rs (docs/maintainers/NAMING.md section 7)";
     assert_eq!(
         metric_names::check(&set(&[
             "kxed_connection_registered",
@@ -263,7 +263,7 @@ fn object_count_gauges_end_with_a_plural_noun() {
 fn a_limit_gauge_ends_with_limit_rather_than_max() {
     assert_eq!(
         metric_names::check(&set(&["kxed_database_pool_max_connections"])),
-        ["metric `kxed_database_pool_max_connections` writes a limit as `_max_connections`; write `_<singular subject>_limit` (docs/NAMING.md section 7)"]
+        ["metric `kxed_database_pool_max_connections` writes a limit as `_max_connections`; write `_<singular subject>_limit` (docs/maintainers/NAMING.md section 7)"]
     );
 }
 
@@ -322,9 +322,9 @@ fn alert_names_are_kxed_domain_subject_state() {
     assert_eq!(
         alerts::names(&rules),
         [
-            "deploy/observability/prometheus-rules.yaml: alert KxedFabricInboundDrop does not end with a state word listed in docs/NAMING.md section 7",
-            "deploy/observability/prometheus-rules.yaml: alert KxedBuildSkew does not end with a state word listed in docs/NAMING.md section 7",
-            "deploy/observability/prometheus-rules.yaml: alert KxedSearchSyncStatusStale does not end with a state word listed in docs/NAMING.md section 7",
+            "deploy/observability/prometheus-rules.yaml: alert KxedFabricInboundDrop does not end with a state word listed in docs/maintainers/NAMING.md section 7",
+            "deploy/observability/prometheus-rules.yaml: alert KxedBuildSkew does not end with a state word listed in docs/maintainers/NAMING.md section 7",
+            "deploy/observability/prometheus-rules.yaml: alert KxedSearchSyncStatusStale does not end with a state word listed in docs/maintainers/NAMING.md section 7",
             "deploy/observability/prometheus-rules.yaml: alert KxedSearchSyncStatusStale fires on increase(..) > 0, so it ends with a past participle such as Failed or Dropped",
             "deploy/observability/prometheus-rules.yaml: alert livecell_down is not named Kxed<Domain><Subject><State>",
         ]

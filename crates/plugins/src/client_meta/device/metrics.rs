@@ -1,4 +1,4 @@
-//! 设备识别与规则热更新的 Prometheus 指标埋点，遵循 `docs/NAMING.md` 第 7 节。
+//! 设备识别与规则热更新的 Prometheus 指标埋点，遵循 `docs/maintainers/NAMING.md` 第 7 节。
 
 const LOOKUP_TOTAL: &str = "kxed_device_lookup_total";
 const CACHE_HIT_TOTAL: &str = "kxed_device_cache_hit_total";

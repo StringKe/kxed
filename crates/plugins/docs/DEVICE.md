@@ -1,12 +1,8 @@
-# 客户端设备识别（Device）
+# 识别客户端设备
 
-> 归属 [kxed](https://crates.io/crates/kxed) 插件生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
-
-离线解析 HTTP 请求的 `User-Agent` 与现代浏览器 `Sec-CH-UA*` Client Hints，输出终端形态、品牌、型号、操作系统、浏览器与内核、App 内嵌 WebView 及爬虫画像。插件零外部网络依赖、内置高覆盖率预编译规则集与有界 LRU 缓存，支持加载兼容外部 JSON 格式的规则快照并通过 `device-update` 后台校验原子热更新。
+`ClientMetaPlugin` 在本机解析 User-Agent 和 Client Hints，识别系统、浏览器和设备型号。还要查询 [IP](IP.md) 时可启用 `client-meta`。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `client-meta-device`（或聚合特性 `client-meta`；需要后台定时拉取外部规则快照时加开 `client-meta-update`，自动包含 `http-client`）：
 
 ```toml
 [dependencies]
@@ -48,7 +44,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 解析请求头与更新规则
 
 ### User-Agent 与 Client Hints 融合识别
 
@@ -74,29 +70,30 @@ async fn main() -> kxed::Result<()> {
 
 ### 外部规则快照与后台原子热更新
 
-内置规则已开箱覆盖主流桌面、移动端、国产机型、常见 App WebView 与爬虫；如需快速跟进新机型或自定义内部客户端，可提供外部 JSON 规则快照（`RuleSnapshot`，包含 `version`、`bots`、`apps`、`oss`、`browsers`、`devices` 与按品牌分组的 `brands`）：
+需要补充新机型时，提供 JSON 格式的 `RuleSnapshot`。本地文件写入 `client_meta.device.rules_path`。
 
-- **安全与性能护栏**：单条 UA 送入正则匹配前先按 `device.max_ua_bytes`（默认 `1024` 字节）在 UTF-8 字符边界截断；单份规则快照不得超过 `device.update.max_rules_bytes`（上限 16 MiB），单条正则与总规则数均受硬上限（`MAX_REGEX_PATTERN_BYTES`、`MAX_TOTAL_RULES`）保护，且编译后使用线性时间 DFA 引擎无回溯 ReDoS 风险。
-- **后台热更新（`device-update`）**：开启 `device-update`、注册 `HttpClientPlugin` 并配置 `device.update.url` 后，后台任务每隔 `device.update.interval` 带 `If-None-Match`（ETag）拉取新快照；若配置了 `device.update.sha256` 先执行常量时间 SHA-256 校验，再在阻塞线程池完成 JSON 解析与正则预编译，全部校验通过后才经 `ArcSwap` 无锁替换规则集并清空旧 LRU 缓存；如同时配置了 `device.rules_path`，会先落同目录临时文件 `fsync` 再原子 `rename` 持久化。任何下载、摘要或规则错误均保留旧规则继续服务。
+1. 自动更新需启用 `client-meta-update`，注册 `HttpClientPlugin` 并填写 `client_meta.device.update.url`。
+2. 定时请求带 `If-None-Match`。先检查大小和可选的 SHA-256，再解析 JSON、编译正则。单条正则及总数受 `MAX_REGEX_PATTERN_BYTES` 和 `MAX_TOTAL_RULES` 限制。
+3. 全部成功后替换规则并清空缓存。下载、摘要或规则错误时继续使用旧版。
 
 ## 配置
 
 | 键 | 缺省 | 范围与含义 |
 | --- | ---: | --- |
-| `device.rules_path` | 空 | 可选外部 JSON 规则快照路径；未配置时仅用内置规则 |
-| `device.max_ua_bytes` | `1024` | 单条 UA 送入匹配前的截断字节上限，范围 `64..=16384` |
-| `device.cache_capacity` | `16384` | 进程内有界 LRU 缓存容量（以 UA 与 Client Hints 组合为键），`0` 为关闭，上限 `1000000` |
-| `device.builtin_fallback` | `true` | 加载外部规则后，外部规则未命中的维度是否回退内置默认规则 |
-| `device.update.url` | 空 | 远程规则快照下载地址（`SecretString`，日志与 `config show` 脱敏，须 `http://` 或 `https://`） |
-| `device.update.interval` | `24h` | 后台热更新轮询周期，范围 `10ms..=365d` |
-| `device.update.timeout` | `30s` | 单次拉取外部规则快照的 HTTP 超时，范围 `100ms..=5m` |
-| `device.update.sha256` | 空 | 可选 64 位十六进制 SHA-256 摘要，不匹配直接拒收 |
-| `device.update.max_rules_bytes` | `16777216`（16 MiB） | 单份外部规则快照允许的最大字节数，范围 `1024..=67108864`（64 MiB） |
+| `client_meta.device.rules_path` | 空 | 可选外部 JSON 规则快照路径；未配置时仅用内置规则 |
+| `client_meta.device.max_ua_bytes` | `1024` | 单条 UA 送入匹配前的截断字节上限，范围 `64..=16384` |
+| `client_meta.device.cache_capacity` | `16384` | 进程内有界 LRU 缓存容量（以 UA 与 Client Hints 组合为键），`0` 为关闭，上限 `1000000` |
+| `client_meta.device.builtin_fallback` | `true` | 加载外部规则后，外部规则未命中的维度是否回退内置默认规则 |
+| `client_meta.device.update.url` | 空 | 远程规则快照下载地址（`SecretString`，日志与 `config show` 脱敏，须 `http://` 或 `https://`） |
+| `client_meta.device.update.interval` | `24h` | 后台热更新轮询周期，范围 `10ms..=365d` |
+| `client_meta.device.update.timeout` | `30s` | 单次拉取外部规则快照的 HTTP 超时，范围 `100ms..=5m` |
+| `client_meta.device.update.sha256` | 空 | 可选 64 位十六进制 SHA-256 摘要，不匹配直接拒收 |
+| `client_meta.device.update.max_rules_bytes` | `16777216`（16 MiB） | 单份外部规则快照允许的最大字节数，范围 `1024..=67108864`（64 MiB） |
 
 ## 错误码、多实例与 Prometheus 指标
 
 - **错误码映射**：`DeviceError::InvalidRules` 映射为 422 `device_invalid_rules`；`DeviceError::DigestMismatch` 映射为 502 `device_digest_mismatch`；`DeviceError::RulesIo` 与 `DeviceError::UpdateFailed` 映射为 500 `device_rules_failed` / `device_update_failed`。
-- **多实例部署**：每个实例在进程内独立持有只读编译规则与 LRU 缓存，无跨节点锁竞争；多实例共用本地 `device.rules_path` 时采用独立临时文件原子 `rename` 互不覆盖，大集群建议把规则快照托管在内部对象存储或静态文件 CDN 上并启用 ETag 304 协商。
+- 每个实例维护自己的规则和缓存。更新不一致时检查各节点的规则版本、ETag 和最近一次下载结果。
 
 | 指标 | 类型与标签 | 含义 |
 | --- | --- | --- |

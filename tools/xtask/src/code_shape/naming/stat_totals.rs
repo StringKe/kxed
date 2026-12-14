@@ -1,4 +1,4 @@
-//! `stat --remote` 的汇总列与 `--json` 的 `total` 键取「快照段名加字段名」（`docs/NAMING.md` 第 7 节），脚本按同一个词在节点快照里找到同一个值。
+//! `stat --remote` 的汇总列与 `--json` 的 `total` 键取「快照段名加字段名」（`docs/maintainers/NAMING.md` 第 7 节），脚本按同一个词在节点快照里找到同一个值。
 //! 列名读 `aggregate.rs` 的 `COLUMNS`，段与字段读 `NodeStat` 与各段结构体；`total` 只多出节点数、可达数与版本集合三个键。
 
 pub(super) const AGGREGATE: &str = "crates/kxed/src/app/cli/stat/aggregate.rs";
@@ -31,13 +31,13 @@ pub(super) fn failures(aggregate: &str, snapshot: &str) -> Vec<String> {
     let mut failures = Vec::new();
     for (index, column) in &columns {
         if !IDENTITY.contains(&column.as_str()) && !allowed.contains(column) {
-            failures.push(format!("{AGGREGATE}:{}: stat column `{column}` is not `<snapshot section>_<field>`, like `http_in_flight` for `http.in_flight` (docs/NAMING.md section 7)", index + 1));
+            failures.push(format!("{AGGREGATE}:{}: stat column `{column}` is not `<snapshot section>_<field>`, like `http_in_flight` for `http.in_flight` (docs/maintainers/NAMING.md section 7)", index + 1));
         }
     }
     for (index, key) in block(&lines, "\"total\": {", "},") {
         let counted = columns.iter().any(|(_, column)| *column == key);
         if !counted && !TOTAL_ONLY.contains(&key.as_str()) {
-            failures.push(format!("{AGGREGATE}:{}: stat total key `{key}` is neither a table column nor one of {} (docs/NAMING.md section 7)", index + 1, TOTAL_ONLY.join(", ")));
+            failures.push(format!("{AGGREGATE}:{}: stat total key `{key}` is neither a table column nor one of {} (docs/maintainers/NAMING.md section 7)", index + 1, TOTAL_ONLY.join(", ")));
         }
     }
     failures

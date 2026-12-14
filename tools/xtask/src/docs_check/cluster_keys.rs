@@ -7,7 +7,7 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-pub const CONFIGURATION: &str = "docs/CONFIGURATION.md";
+pub const CONFIGURATION: &str = "docs/reference/CONFIGURATION.md";
 const SECTION: &str = "集群一致键";
 const CONSISTENT: &[&str] = &[
     "集群内必须一致",

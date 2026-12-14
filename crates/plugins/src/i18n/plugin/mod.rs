@@ -43,7 +43,8 @@ impl PluginCapability for I18nCapability {
     );
 }
 
-/// 从 `i18n.dir` 或声明式内存 bundle 加载 Fluent 词库，start 时提供 [`I18n`]、`RequestLanguage` 读的 [`LanguageSetup`] 与改写 `Valid<..>` 字段文案的 `ValidationMessages`。
+/// 从 `i18n.dir` 或内存加载 Fluent 词库。启动时提供 [`I18n`](crate::i18n::I18n) 和供 `RequestLanguage` 读取的 [`LanguageSetup`]。
+/// `ValidationMessages` 负责翻译 `Valid<..>` 的字段错误。
 #[derive(Default)]
 pub struct I18nPlugin {
     source: PluginCatalogSource,

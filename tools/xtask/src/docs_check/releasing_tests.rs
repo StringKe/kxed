@@ -55,7 +55,7 @@ fn a_stale_or_missing_crate_count_fails() {
     let stale = check(&ORDER.replace("的 5 个", "的 4 个"), &manifests());
     assert_eq!(
         stale,
-        ["docs/RELEASING.md:1: states 4 publishable crates but the workspace has 5"]
+        ["docs/maintainers/RELEASING.md:1: states 4 publishable crates but the workspace has 5"]
     );
     let missing = check(
         &ORDER.replace("没有 `publish = false` 的 5 个 crate 一起发版。\n", ""),

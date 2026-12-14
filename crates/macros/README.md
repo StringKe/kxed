@@ -1,13 +1,7 @@
-# 过程宏（`kxed-macros`）
+# kxed-macros
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+业务应用从 `kxed::prelude` 引入常用宏。下表按声明对象列出可用属性。
 
-`kxed-macros` 实现 `kxed` 主包、`kxed-core`、`kxed-runtime` 与 `kxed-plugins` 的全部属性宏与派生宏。业务应用无需直接依赖本 crate，在 `Cargo.toml` 引入 `kxed = "0.0.19-alpha"` 并使用 `use kxed::prelude::*;` 即可获得常用宏；宏展开会根据调用方 `Cargo.toml` 自动定位 `kxed::__private`、`kxed::plugins::{seaorm,settings}` 或底层 `kxed-core`、`kxed-runtime`、`kxed-plugins` 路径（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
-
-```toml
-[dependencies]
-kxed = "0.0.19-alpha"
-```
 
 ## 宏速查总表
 
@@ -34,7 +28,7 @@ kxed = "0.0.19-alpha"
 
 ## `#[query]`、`#[mutation]` 与 `#[subscription]`
 
-三类契约宏标注在自由无泛型 `async fn` 上，首参固定为 `ctx: &AppCtx`，其后按序可接至多一个 `Found<E>` 与一个输入结构体 `I`，详见 [Procedure 参考](../../docs/PROCEDURE.md)。
+三类契约宏标注在自由无泛型 `async fn` 上，首参固定为 `ctx: &AppCtx`，其后按序可接至多一个 `Found<E>` 与一个输入结构体 `I`，详见 [Procedure 参考](../../docs/reference/PROCEDURE.md)。
 
 <!-- 不编译：独立的契约声明示意，OrderView 由业务模块定义 -->
 ```rust,ignore
@@ -118,7 +112,17 @@ impl NormalTask for WordCount {
 
 ### 跨进程名字与 64 位形状指纹
 
-跨进程声明名与 `aliases` 规则见 [SPEC 第 7.12 节](../../docs/SPEC.md#712-跨进程名字与改名)，载荷编码见 [SPEC 第 7.10 节](../../docs/SPEC.md#710-载荷编码与兼容)，Resident 声明见 [Resident 第 2 节](../runtime/docs/RESIDENT.md#2-声明)（Resident 错误缺序列化或 `Clone` 时报 ``cannot be a Resident error: Resident errors cross processes and must be Serialize + Deserialize + Clone``）。宏在编译期按声明语法 token 计算 64 位 FNV-1a 指纹用于跨节点兼容诊断（`#[task]` 计模式与出入参，`#[event]` 计字段与 serde 属性，`#[dispatch]` 计参数与返回，`#[resident]` 计错误类型字面名，`#[handles]` 计消息与回复类型）。
+宏在编译时根据声明计算 64 位 FNV-1a 指纹。节点间声明不兼容时，可以据此定位差异。
+
+| 声明 | 参与计算的内容 |
+| --- | --- |
+| `#[task]` | 模式、输入与返回类型 |
+| `#[event]` | 字段和 serde 属性 |
+| `#[dispatch]` | 参数与返回类型 |
+| `#[resident]` | 错误类型的字面名 |
+| `#[handles]` | 消息与回复类型 |
+
+[Resident](../runtime/docs/RESIDENT.md#2-声明) 错误必须实现 `Serialize + Deserialize + Clone`。接口更名先核对[别名规则](../../docs/reference/SPEC.md#712-跨进程名字与改名)和[载荷兼容](../../docs/reference/SPEC.md#710-载荷编码与兼容)。
 
 ## `#[derive(ConfigSection)]` 与 `#[derive(CallFailure)]`
 
@@ -134,12 +138,12 @@ pub(crate) struct ChatConfig {
 fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 ```
 
-- **`ConfigSection`**：结构体支持 `namespace = ".."`、`check = fn_name`、`owners = [Plugin]`、`cluster_consistent = ["key"]`、`secret_keys = ["sub.key"]`；字段支持 `default = value` 与 `secret`（未设 `default` 的非 `Option` 字段为必填，禁用 `#[serde(rename_all)]`，归属规则见 [配置参考](../../docs/CONFIGURATION.md#section-的归属)）。
-- **`CallFailure`**：枚举变体标注 `#[call_failure(code = "..")]`，可组合 `class`、`executed`、`status`、`message` 或 `transparent`（加 `from` 生成 `From` 实现；`class = indeterminate` 加 `after_side_effect` 生成 `From<SideEffectFailure>`，详见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch) 与 [术语表](../../docs/GLOSSARY.md#失败分类)）。
+- **`ConfigSection`**：结构体支持 `namespace = ".."`、`check = fn_name`、`owners = [Plugin]`、`cluster_consistent = ["key"]`、`secret_keys = ["sub.key"]`；字段支持 `default = value` 与 `secret`（未设 `default` 的非 `Option` 字段为必填，禁用 `#[serde(rename_all)]`，归属规则见 [配置参考](../../docs/reference/CONFIGURATION.md#section-的归属)）。
+- **`CallFailure`**：枚举变体标注 `#[call_failure(code = "..")]`，可组合 `class`、`executed`、`status`、`message` 或 `transparent`（加 `from` 生成 `From` 实现；`class = indeterminate` 加 `after_side_effect` 生成 `From<SideEffectFailure>`，详见 [SPEC 第 7.8 节](../../docs/reference/SPEC.md#78-result-dispatch) 与 [术语表](../../docs/reference/GLOSSARY.md#失败分类)）。
 
 ## `#[derive(Command)]`
 
-将具名字段结构体注册为应用二进制的 CLI 子命令（退出码见 [SPEC 第 2 节](../../docs/SPEC.md#2-应用依赖和入口)，实战见 [运维命令](../../docs/guide/04-commands.md)）：
+将具名字段结构体注册为应用二进制的 CLI 子命令（退出码见 [SPEC 第 2 节](../../docs/reference/SPEC.md#2-应用依赖和入口)，实战见 [运维命令](../../docs/guide/04-commands.md)）：
 
 <!-- 不编译：`run` 的函数体是省略号示意 -->
 ```rust,ignore
@@ -181,4 +185,6 @@ impl Command for ChargeOrder {
 - `#[derive(ConfigSection)]` 的 `check` 返回错误未实现 `Display`：首行报 `` #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display` ``；数值字段把 `default` 写成字符串字面量时报 `` `usize` field takes a number literal; write default = 50 without quotes ``。
 - `#[derive(Command)]` 漏写 `impl Command`：首行报 `` `ReplayOrder` derives Command but does not implement it ``；字段类型不支持解析时报 `` `T` cannot be a command argument ``。
 
-首条诊断之后 rustc 打印的底层路径（如 `kxed_core::..`、`kxed_runtime::..`、`kxed_plugins::..`，见 [NAMING 例外表](../../docs/NAMING.md#11-例外表)）无需理会，应用代码统一按 [SPEC 的公开名字与 prelude](../../docs/SPEC.md#公开名字与-prelude) 使用 `kxed::*` 导出路径。本地文档生成：`cargo doc --locked -p kxed-macros --all-features --open`。
+首条诊断之后 rustc 打印的底层路径（如 `kxed_core::..`、`kxed_runtime::..`、`kxed_plugins::..`，见 [NAMING 例外表](../../docs/maintainers/NAMING.md#11-例外表)）无需理会，应用代码统一按 [SPEC 的公开名字与 prelude](../../docs/reference/SPEC.md#公开名字与-prelude) 使用 `kxed::*` 导出路径。本地文档生成：`cargo doc --locked -p kxed-macros --all-features --open`。
+
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

@@ -1,12 +1,8 @@
-# 会话管理
+# Cookie 会话
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-为 HTTP 管线提供安全的会话管理，支持服务端存储（仅落盘会话 ID 的 SHA-256 摘要）与无服务端 AEAD 加密 Cookie 会话（`session.backend = "cookie"`），内置一次性闪存（Flash）、表单校验失败回显、同步器 CSRF 令牌、并发会话锁及基于 `app.name`/`app.slug` 的统一前缀隔离。实战配合见 [认证教程](../../../docs/guide/07-auth.md)。
+浏览器需要保留登录态、表单输入或一次性提示时使用会话。多实例可选共享 Redis 或数据库。登录流程见[认证教程](../../../docs/guide/07-auth.md)。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `session` 特性（生产多实例共享可选 `session-redis` 或任一 `seaorm-*` 数据库特性；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["session"] }`）：
 
 ```toml
 [dependencies]
@@ -50,25 +46,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-子 crate 独立接入最小示例：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::AppErr;
-use kxed_plugins::session::{Session, SessionPlugin};
-
-fn sessions() -> SessionPlugin {
-    SessionPlugin::new()
-}
-
-async fn handler(session: Session) -> Result<String, AppErr> {
-    let count = session.get::<u64>("count").await?.unwrap_or(0);
-    session.insert("count", count + 1).await?;
-    Ok(count.to_string())
-}
-```
-
-四种内置存储后端对照：
+### 选择存储
 
 | `session.backend` | 存储实现 | 所需主包 feature 与前置插件 |
 |---|---|---|
@@ -79,7 +57,7 @@ async fn handler(session: Session) -> Result<String, AppErr> {
 
 若连接不归 `SeaOrmPlugin` 管理或需接入自定义存储，可分别调用 `SessionPlugin::sql(store)` 或 `SessionPlugin::backend(custom)`（此时不得在配置文件中再写 `session.backend`）。
 
-## 常用业务场景
+## 读写会话与保护表单
 
 ### 闪存与表单回显
 
@@ -194,7 +172,7 @@ key = "<base64-encoded-64-byte-key>"
 backend = "cookie"
 ```
 
-- **启动期强校验**：强制要求 `app.key` 或 `session.cookie.protection.key` 存在；显式设置 `protection.mode = "plaintext"` 或 `"signed"` 会在[配置预检](../../../docs/CONFIGURATION.md#配置预检)与启动期拒绝启动。`max_record_bytes` 默认收窄为 `2048` 字节，显式配置上限为 `2800` 字节；集群拓扑下视为共享存储，无降级告警。
+- **启动期强校验**：强制要求 `app.key` 或 `session.cookie.protection.key` 存在；显式设置 `protection.mode = "plaintext"` 或 `"signed"` 会在[配置预检](../../../docs/reference/CONFIGURATION.md#配置预检)与启动期拒绝启动。`max_record_bytes` 默认收窄为 `2048` 字节，显式配置上限为 `2800` 字节；集群拓扑下视为共享存储，无降级告警。
 - **AEAD 加密与轮换**：复用 `kxed_core::crypto::Crypto`（AES-256-GCM），使用域隔离前缀 `kxed cookie session v1:` 并将 Cookie 名绑定至 AAD（篡改或跨 Cookie 名重放均解封失败）。密文载荷 `{ v: 1, id, exp, created, data }` 强制核验 `exp`；配置 `app.previous_keys` 或 `cookie.protection.previous_keys` 时，旧密钥解封后自动以新密钥重加密写回。
 - **4 KiB 护栏与响应语义**：编码超 `max_record_bytes`、密文超 3800 字节或完整 `Set-Cookie` 超 4096 字节时拒绝写入，返回 `SessionError::RecordTooLarge`（500 `session_record_too_large`）并累加 `kxed_session_record_reject_total{operation="write"}`。未修改的 GET 请求不发 `Set-Cookie`，5xx 响应不写回以保留 Flash。
 - **安全边界与适用场景**：无服务端即时吊销（改密或封禁后，旧 Cookie 在 `exp` 到期或密钥轮换前仍可解密）；并发写遵循 Last-Write-Wins，且不支持服务端租约锁（挂载 `session_block` 会在启动期或运行期被拒，返回 `SessionError::Unsupported` / 500 `session_unsupported`）。适合 SSR Flash、表单回显与小型无状态会话；需即时吊销的登录态请改用 `redis`/`database` 或搭配 `AuthPlugin` 服务端会话表。
@@ -245,7 +223,7 @@ backend = "cookie"
 - **多实例集群进程内检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动集群时，若仍使用 `memory` 或内存 SQLite 且未在 `fabric.allow_process_local` 列出 `session`，启动直接报错（运行期动态入群则置 `kxed_session_store_degraded` 为 1 并写 warn）。
 - **运维命令 `session stat`**：查询当前共享后端类型与未过期会话总数（SQL 执行索引过滤 `COUNT(*)`，Redis 逐主节点执行 `SCAN`）。
 
-### Metrics
+### 监控指标
 
 开启主包 `session` 特性后，`/metrics` 自动输出以下指标：
 
@@ -257,6 +235,6 @@ backend = "cookie"
 | `kxed_session_backend_error_total{operation}` | 后端报错或超出 `session.backend_timeout` 的次数（`create`/`save`/`load`/`delete`/`lease`/`release`） |
 | `kxed_session_sweep_failure_total` | `SqlSessionStore` 在新建会话前顺带清理过期行失败的次数（不阻断新建写入） |
 
-### Ownership 与 lifecycle
+### 资源与停机
 
 `SessionPlugin` 不派生的后台孤儿线程；Redis 与 SQL 连接池的健康探针、排空与关闭分别由 `RedisPlugin` 和 `SeaOrmPlugin` 按插件拓扑逆序统一托管。需要底层 Tower Sessions 原始接口时可调用 `session.inner()`。

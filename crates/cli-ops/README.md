@@ -1,13 +1,13 @@
 # kxed-cli-ops
 
-`kxed-cli-ops` 是 `kxed` 框架的独立运维安装与操作系统服务后端 crate，承载：
+应用通过 [service 命令](../../docs/guide/04-commands.md#内建命令)管理系统服务。此包生成服务定义，并调用操作系统提供的管理工具。
 
-- `unit`：systemd service 单元模板渲染与名称/路径校验
-- `systemd`：Linux 系统级与用户级 `systemctl` 安装、启停与卸载后端
-- `launchd`：macOS LaunchAgent XML plist 渲染与 `launchctl` 后端
+| 模块 | 用途 |
+| --- | --- |
+| `unit` | 校验服务名和路径，生成 systemd 单元 |
+| `systemd` | 用 `systemctl` 管理 Linux 系统服务或用户服务 |
+| `launchd` | 生成 macOS LaunchAgent 配置并调用 `launchctl` |
 
-将其从 `kxed` 宿主中剥离，让 `kxed` 的内置 CLI 保持薄调度入口，不与操作系统服务后端实现耦合。
+Linux 实例的安装与验证见 [EC2 部署](../../deploy/ec2/README.md)。
 
-- 官网与文档：<https://kxed.dev>
-- 源代码仓库：<https://github.com/StringKe/kxed>
-- 顶层 Facade 包：<https://crates.io/crates/kxed>
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

@@ -1,17 +1,17 @@
-# 当前性能结果
+# 性能实测记录
 
-本文汇总 kxed 在标准参考环境上各类请求、长连接与后台任务的实测吞吐量、延迟和内存占用。所有数据均注明实测 revision 与日期；压测负载定义与门槛阈值见 [性能与容量验收](../benchmark/docs/BENCH.md)，复现运行方法见 [benchmark README](../benchmark/README.md)。
+AWS 测试环境于 2026-10-15 停用。下表只说明所列版本在对应负载下的表现，当前版本的多机性能为 `UNKNOWN`。
 
-## 1. 这页回答什么
+## 1. 测试环境
 
-- **多机参考环境**：AWS `ap-south-1a` 可用区内的 10 台 `c7gd.medium`（Graviton3，每台 1 vCPU，各跑 1 个 kxed 进程），由控制机 `c7gd.2xlarge` 通过 SSH 统一驱动，外部数据库部署在控制机上。AWS 环境已于 2026-10-15 停用，下文列出停用前的最后实测批次（无外部库场景取自 2026-10-12 的 `c0474457` 与 `fac7c6e6`；含数据库、Event 与有界资源的全量批次取自 2026-10-07 的 `e3868034`）。
-- **本机参考环境**：标注「本机」或 macOS 的数据取自 Apple M5 Max（18 核）。
-- **与当前 HEAD 的关系**：当前 HEAD 在上述批次之后调整过 HTTP 接入、Task 信封与出站内存预算，尚未重跑多机 AWS 压测，因此与当前 HEAD 的绝对差值为 `UNKNOWN`。日常提交是否引入性能回退，由 [BENCH 第 3.10 节](../benchmark/docs/BENCH.md#310-perf-smoke) 的 `perf-smoke` 与 [第 3.11 节](../benchmark/docs/BENCH.md#311-框架固定开销) 的 `--icount` 单请求 CPU 指令数门禁守护。
-- **读表提示**：
-  - `N=10` 倍率衡量 10 台节点合计能承接多少并发流量；单个房间（Resident）或单张任务图的处理上限请看 `N=1` 列。
-  - Task 按「提交并拿回执行结果」计数，Event 按「发布次数」计数（单次发布会触发多个订阅回调），两者吞吐数字不可直接换算。
+- AWS `ap-south-1a` 的 10 台 `c7gd.medium` 各运行一个进程，每台 1 vCPU。控制机 `c7gd.2xlarge` 运行压测程序和外部数据库。
+- 无外部库数据来自 2026-10-12 的 `c0474457` 和 `fac7c6e6`。数据库、事件和资源上限数据来自 2026-10-07 的 `e3868034`。
+- 标为本机或 macOS 的结果来自 18 核 Apple M5 Max。
 
-## 2. 一眼看的数字
+## 2. 结果摘要
+
+比较单个房间或单张任务图时看 `N=1`。`N=10` 表示全部节点的合计吞吐。Task 统计提交到返回结果，Event 统计发布次数。
+
 
 | 关注问题 | 实测结果 | 实测 revision 与日期 |
 | --- | --- | --- |
@@ -29,16 +29,16 @@
 | 浏览器点击按钮到服务端局部更新 DOM 完成 | p50 9.7ms，p99 18.5ms（本机无头 Chrome） | `2ea088fd`，2026-09-29 |
 | 满载连续运行 2 小时是否泄漏内存或句柄 | 最后半小时与第二个半小时 RSS 峰值差 <= 0.9 MiB，停机后文件描述符与线程数归零回落 | `cb9cede9`，2026-10-02 |
 
-补充说明：16 KiB 跨节点 Fabric 往返比裸 TCP 慢，是因为 1 vCPU 单核同时承担网络收发与 AES-256-GCM 加解密；大体积业务数据应存入对象存储、消息内只传对象键，加密开销明细见 [Fabric 加密成本](LIMITS.md#4-fabric-加密成本)。
+补充说明：16 KiB 跨节点 Fabric 往返比裸 TCP 慢，是因为 1 vCPU 单核同时承担网络收发与 AES-256-GCM 加解密；大体积业务数据应存入对象存储、消息内只传对象键，加密开销明细见 [Fabric 加密成本](../reference/LIMITS.md#4-fabric-加密成本)。
 
-## 3. 各面结果
+## 3. 分场景结果
 
 表格列说明：
 
 - **并发**：每个目标进程同时压测的客户端连接数（`N=1` 与 `N=10` 保持相同单机并发）。
 - **倍率**：`N=10` 总吞吐除以 `N=1` 吞吐。
 - **对照 / kxed**：同一硬件上直接跑裸 `axum` / `tokio` 的吞吐除以 kxed 吞吐（数值大于 1 代表裸库更快；两个数字分别对应 `N=1` 与 `N=10`）。
-- **门槛与状态**：对照 [BENCH 性能面](../benchmark/docs/BENCH.md#39-性能面) 判定；标「无下限」的场景只验收过载保护与恢复，不卡绝对吞吐下限。吞吐单位均为每秒完成并验过响应的操作数（次/s）。
+- **门槛与状态**：对照 [BENCH 性能面](../../benchmark/docs/BENCH.md#39-性能面) 判定；标「无下限」的场景只验收过载保护与恢复，不卡绝对吞吐下限。吞吐单位均为每秒完成并验过响应的操作数（次/s）。
 
 ### 3.1 Fabric、HTTP、WebSocket、TCP 与 UDP
 
@@ -106,7 +106,7 @@
 | Valkey | Normal | 149.55 | 1,297.95（8.679） |
 | Valkey | MapReduce | 150.91 | 1,206.76（7.996） |
 
-注：MySQL 下 MapReduce 10 节点仅扩展到 1.93 倍，受限于单台 MySQL 跨连接 binlog 组提交开销（详见 [性能与容量验收](../benchmark/docs/BENCH.md)）。
+注：MySQL 下 MapReduce 10 节点仅扩展到 1.93 倍，受限于单台 MySQL 跨连接 binlog 组提交开销（详见 [性能与容量验收](../../benchmark/docs/BENCH.md)）。
 
 ### 3.4 Livecell 与插件
 
@@ -124,7 +124,7 @@
 **浏览器端前端运行时开销（S22，`2ea088fd`，2026-09-29，本机无头 Chrome）：**
 
 - 点击触发至页面 DOM 更新完成：p50 为 9.7ms、p99 为 18.5ms（其中前端 DOM morph 比对耗时 p50 仅 0.2ms，其余为等待浏览器下一渲染帧）。
-- 前端脚本体积：`2ea088fd` 版本 `runtime.js` 原始大小 95,218 B，gzip 压缩后 28,124 B（现行体积预算见 [BENCH 第 3.9 节](../benchmark/docs/BENCH.md#39-性能面) S22）。
+- 前端脚本体积：`2ea088fd` 版本 `runtime.js` 原始大小 95,218 B，gzip 压缩后 28,124 B（现行体积预算见 [BENCH 第 3.9 节](../../benchmark/docs/BENCH.md#39-性能面) S22）。
 
 ### 3.5 单实例基线
 
@@ -163,7 +163,7 @@
 
 ### 3.7 有界资源
 
-超限过载压测验证每一项容量上限在持续打满时能否按预期返回有界错误、且内存与句柄不持续增长（各上限数值见 [容量与期限上限](LIMITS.md)）：
+超限过载压测验证每一项容量上限在持续打满时能否按预期返回有界错误、且内存与句柄不持续增长（各上限数值见 [容量与期限上限](../reference/LIMITS.md)）：
 
 | 压测范围 | 结果 | revision 与日期 |
 | --- | --- | --- |
@@ -182,14 +182,14 @@
 
 ## 4. 低于当时门槛的项
 
-以下项目在最后一次 AWS 多机实测中低于当时的静态阈值（AWS 停用后，现由本机 `perf-smoke` 与 `--icount` 指令数门禁防止继续退化，详见 [BENCH 第 3.9 节](../benchmark/docs/BENCH.md#39-性能面) 与 [第 3.11 节](../benchmark/docs/BENCH.md#311-框架固定开销)）：
+以下项目在最后一次 AWS 多机实测中低于当时的静态阈值（AWS 停用后，现由本机 `perf-smoke` 与 `--icount` 指令数门禁防止继续退化，详见 [BENCH 第 3.9 节](../../benchmark/docs/BENCH.md#39-性能面) 与 [第 3.11 节](../../benchmark/docs/BENCH.md#311-框架固定开销)）：
 
 | 项目 | 最近一次实测结果 | 门槛说明 |
 | --- | --- | --- |
-| S4 带鉴权的 HTTP GET | 28,455 次/s（`fac7c6e6` 三轮均低于静态下限） | [低于门槛](../benchmark/docs/BENCH.md#39-性能面) |
-| S9 Presence 定向推送 | 43,406 次/s（`fac7c6e6` 三轮均低于静态下限） | [低于门槛](../benchmark/docs/BENCH.md#39-性能面) |
-| S16 Livecell 事件往返 | 18,981 次/s（`fac7c6e6` 三轮均低于静态下限） | [低于门槛](../benchmark/docs/BENCH.md#39-性能面) |
-| S12 MySQL N=10 | `e3868034` 轮次出现 1 次瞬时存储不可用 | 基线阶段要求零错误，[判据](../benchmark/docs/BENCH.md#39-性能面)未满足 |
+| S4 带鉴权的 HTTP GET | 28,455 次/s（`fac7c6e6` 三轮均低于静态下限） | [低于门槛](../../benchmark/docs/BENCH.md#39-性能面) |
+| S9 Presence 定向推送 | 43,406 次/s（`fac7c6e6` 三轮均低于静态下限） | [低于门槛](../../benchmark/docs/BENCH.md#39-性能面) |
+| S16 Livecell 事件往返 | 18,981 次/s（`fac7c6e6` 三轮均低于静态下限） | [低于门槛](../../benchmark/docs/BENCH.md#39-性能面) |
+| S12 MySQL N=10 | `e3868034` 轮次出现 1 次瞬时存储不可用 | 基线阶段要求零错误，[判据](../../benchmark/docs/BENCH.md#39-性能面)未满足 |
 | 1 vCPU 单实例 HTTP 固定开销 | `c0474457` 上吞吐为裸 Axum 的 77.8% 与 75.4% | 仅作参考，不设硬门槛 |
 | 1 vCPU 单线程轻量 dispatch | `c0474457` 上为 168,925 次/s | 仅作参考，不设硬门槛 |
 
@@ -204,9 +204,9 @@
 | S25 4 KiB JSON 请求体 POST | UNKNOWN | 未在 AWS 环境运行过 |
 | S16 单操作 CPU 与 S24 服务端耗时 | UNKNOWN | 仅在本机 macOS 校准环境下判定，跨机型不设判据 |
 
-## 6. 怎么自己测
+## 6. 复测方法
 
 1. **本机快速回归对照**：运行 `cargo xtask perf-smoke`（或执行包含该步骤的 `cargo xtask release`）。
-2. **单独压测某个场景**：运行 `kxed-surfaces <编号>`，编译参数与环境变量见 [benchmark README](../benchmark/README.md)。
-3. **搭建多机云环境复现**：按 [AWS 多机验收](../benchmark/aws/README.md) 拉起测试集群。
-4. **查阅完整验收标准**：见 [性能与容量验收](../benchmark/docs/BENCH.md)。
+2. **单独压测某个场景**：运行 `kxed-surfaces <编号>`，编译参数与环境变量见 [benchmark README](../../benchmark/README.md)。
+3. **搭建多机云环境复现**：按 [AWS 多机验收](../../benchmark/aws/README.md) 拉起测试集群。
+4. **查阅完整验收标准**：见 [性能与容量验收](../../benchmark/docs/BENCH.md)。

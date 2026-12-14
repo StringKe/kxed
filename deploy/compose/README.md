@@ -1,6 +1,8 @@
 # Docker Compose 部署
 
-本目录使用同一个 `examples/full-backend` 镜像在单机提供单实例直连、反向代理、执行面拆分与完整外部存储五套参考拓扑，其中 `n1/compose.yaml` 可直接作为自有应用的通用单实例模板。
+在仓库根目录用 Bash 运行以下命令。需要 Docker Engine、Compose v2、`openssl` 和 `curl`。签发测试 JWT 或运行全协议测试还需要 Rust 工具链。
+
+初次运行选 [n1](#启动)。要验证后台任务分工选 [split](#capability-配置)，要连 PostgreSQL 和 Redis 选 [full-stack](#full-stack)。
 
 ## 拓扑
 
@@ -12,18 +14,18 @@
 | `split` | `public` + `background` + PostgreSQL 18 | `public` 直连 | `public` 直连 | `public` 直连 | `background` |
 | `full-stack` | backend + NGINX + PostgreSQL 18 + Redis | NGINX | NGINX stream | NGINX stream | backend |
 
-端口暴露与数据卷约定：
+- 宿主机默认只监听 `127.0.0.1`。Fabric `7900/tcp` 与 gossip `7901/udp` 不发布到宿主机。
+- `n1`、`nginx` 和 `caddy` 将 SQLite 任务库放在 `/var/lib/kxed`。另两种拓扑挂载 `/var/lib/postgresql`，PostgreSQL 18 数据目录为 `/var/lib/postgresql/18/docker`。
+- `down` 保留命名卷。`down --volumes` 会清空数据，只适用于可丢弃的测试环境。
 
-- **默认仅绑回环**：所有业务端口默认绑定宿主机 `127.0.0.1`（对外开放需在 override 显式改宿主机 IP 并配合防火墙）；Fabric `7900/tcp` 与 gossip `7901/udp` 从不发布到宿主机。
-- **通用模板边界**：自有应用设置 `KXED_IMAGE` 后可直接复用 `n1/compose.yaml`（见 [改造清单](../README.md#改造清单)）；`cargo xtask compose-contract` 单独校验该模板不得混入 `security`、`session`、`auth` 键或具名 TCP/UDP 监听。
-- **持久化命名卷**：`n1`、`nginx`、`caddy` 将命名卷挂在 `/var/lib/kxed` 保存 `tasks.sqlite`；`split` 与 `full-stack` 将命名卷挂在 `/var/lib/postgresql`（PostgreSQL 18 数据目录为 `/var/lib/postgresql/18/docker`，支持同卷 `pg_upgrade`）。执行 `down` 保留数据，`down --volumes` 会清空全部卷，仅用于测试清理。
+自有应用使用 [n1 通用模板](n1/compose.yaml) 和 `KXED_IMAGE`，按[改造清单](../PACKAGING.md#改造清单)补齐插件配置。`cargo xtask compose-contract` 检查通用模板不含示例专用插件和 TCP/UDP 监听。
 
 ## 启动
 
-前置条件：已安装 Docker Engine、Docker Compose v2 与 `openssl`。在仓库根目录生成必填密钥并拉起拓扑：
+在同一终端执行。临时密钥只供本机演示，生产环境使用[受保护的凭据](../README.md#密钥生成)。
 
 ```bash
-# 1. 生成 JWT 密钥与应用主密钥，启动 n1 拓扑并验证就绪
+# 生成测试凭据并启动 n1
 key_file="$(mktemp)"
 openssl rand -base64 48 | tr -d '\n' >"$key_file"
 export KXED__AUTH__JWT__SECRET="$(cat "$key_file")"
@@ -31,16 +33,25 @@ export KXED__APP__KEY="$(openssl rand 64 | base64 | tr -d '\n')"
 n1=(-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml)
 docker compose "${n1[@]}" up --build --wait
 curl --fail http://127.0.0.1:9090/readyz
+```
 
-# 2. 用同一把密钥签发测试 JWT 请求受保护接口（见 full-backend 安全边界）
+等待 `up --wait` 成功且就绪探针返回 200。失败时用 `docker compose "${n1[@]}" logs app` 检查缺失的密钥、配置或卷权限。再用同一把密钥请求[受保护接口](../../examples/full-backend/README.md#安全边界)。
+
+```bash
 curl --fail -H "authorization: Bearer $(cargo xtask full-backend-token --jwt-key-file "$key_file")" \
   -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/broadcast/lobby
+```
 
-# 3. 停止并移除容器（保留命名卷数据）
+广播请求应成功。收到 401 时核对签发 JWT 和启动应用用的密钥。验证后关闭服务并移除临时密钥文件。
+
+```bash
+rm -f -- "$key_file"
 docker compose "${n1[@]}" down
 ```
 
-切换其他拓扑或并行运行多个拓扑：
+### 更换入口或并行运行
+
+保留上一步导出的环境变量。并行运行时给每套拓扑分配不同的宿主机端口。
 
 ```bash
 # nginx 与 caddy 使用单文件启动，并经入口 8080 端口验证 /readyz
@@ -54,18 +65,23 @@ KXED_UDP_PORT=19444 \
 docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 ```
 
-配置注入与网关转发约束：
+### 端口、凭据与配置覆盖
 
-- **运维端口隔离**：各服务统一设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`；`n1` 与 `split` 将 `9090` 发布到宿主机 `127.0.0.1`，代理拓扑不发布 `9090` 且入口仅转发 `/readyz`（访问控制见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)）。
-- **密钥提供方式**：`n1`、`nginx`、`caddy` 从宿主同名环境变量读取 `KXED__AUTH__JWT__SECRET` 与 `KXED__APP__KEY`；`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh` 生成 `secrets/` 文件并挂载至 `/etc/kxed/environments/production`。
-- **禁止破坏基础配置层**：严禁设置 `KXED_CONFIG_DIR`，也严禁将卷、secret、config 或 tmpfs 挂到 `/etc/kxed` 根目录或 production overlay 之外的路径。
-- **密钥注入限制**：`KXED_CREDENTIALS_KEY`（见 [加密配置文件](../../docs/CONFIGURATION.md#加密配置文件)）、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY`、`KXED__SESSION__COOKIE__PROTECTION__KEY` 禁止写字面量、非空默认值或经 `env_file`/入库 `.env` 赋值，Fabric PSK 仅能经挂载 `fabric.toml` 提供（由 `cargo xtask compose-contract` 强制检查）。
-- **本地明文 Cookie 与 Cron 代次**：本机演示走明文 HTTP，因此显式覆盖 `secure = false`（接入 HTTPS 入口后必须删去该覆盖）；回退上一版镜像需恢复上一版 `App::cron` 声明时临时设置 `KXED__TASKS__CRON__GENERATION` 为当前 `date +%s`，再次升级前移除，见 [回退到上一版 binary](../README.md#回退到上一版-binary) 与 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)。
-- **NGINX 与 Caddy 转发细节**：标准 Caddy 仅代理 HTTP/WS（TCP/UDP 由应用直连）；NGINX 代理全协议，开启 `so_keepalive=30s:10s:3`、`proxy_timeout 3600s` 以及 `proxy_request_buffering off`、`proxy_max_temp_file_size 0` 直通流式收发，避免慢盘落盘阻塞 worker。
+| 项目 | 处理方式 |
+| --- | --- |
+| 运维端口 | 容器内 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`。仅 `n1` 和 `split` 发布到宿主机回环。代理只转发 `/readyz` |
+| JWT 与主密钥 | `n1`、`nginx`、`caddy` 读取同名环境变量。`split` 和 `full-stack` 由 `prepare-secrets.sh` 生成文件 |
+| 配置目录 | 只挂载到 `/etc/kxed/environments/production`，不要覆盖 `/etc/kxed` 根目录或改写 `KXED_CONFIG_DIR` |
+| Cookie | 本机 HTTP 使用 `secure = false`。切到 HTTPS 后移除该覆盖 |
+| Cron 回退 | 需要恢复旧声明时临时设置 `KXED__TASKS__CRON__GENERATION`，按[回退步骤](../RECOVERY.md#回退到上一版-binary)执行 |
+
+`KXED_CREDENTIALS_KEY`、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY` 和 `KXED__SESSION__COOKIE__PROTECTION__KEY` 禁止写入清单字面量、非空默认值、`env_file` 或入库的 `.env`。Fabric PSK 仅从 `fabric.toml` 挂载。参见[加密配置](../../docs/reference/CONFIGURATION.md#加密配置文件)。
+
+NGINX 的流式转发使用 `so_keepalive=30s:10s:3`、`proxy_timeout 3600s`、`proxy_request_buffering off` 和 `proxy_max_temp_file_size 0`。Caddy 仅代理 HTTP 与 WebSocket。
 
 ## Capability 配置
 
-进程职责通过统一配置键切换，不区分二进制或业务 API：
+`split` 使用同一镜像，按下表分配连接、执行与调度。
 
 | Config key | Environment key | 作用 |
 | --- | --- | --- |
@@ -104,9 +120,9 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 ## Full stack
 
-`full-stack` 演示接入外部 PostgreSQL 与 Redis 的生产配置形态：先用 `prepare-secrets.sh`（仅依赖 `sh` 与 `openssl`，目录权限 `0700`、挂载文件 `0644` 供容器非 root UID `10001:10001` 读取）生成 `redis.toml`、`database.toml`、`tasks.toml`、`app.toml`、`auth.toml` 与 `session.toml`，并将 `session`、`cache`、`security.rate_limit` 后端统一设为 `redis`。
+`prepare-secrets.sh` 用 `sh` 和 `openssl` 生成 Redis、业务库、任务、应用、认证和会话配置。`secrets/` 目录权限为 `0700`，挂载文件为 `0644`，容器用户 `10001:10001` 必须能读。
 
-启动并运行全协议冒烟验证：
+`session`、`cache` 和 `security.rate_limit` 使用 Redis。等外部存储就绪后，验证 HTTP、WebSocket、TCP、UDP 和公网指标隔离。
 
 ```bash
 deploy/compose/full-stack/prepare-secrets.sh
@@ -140,13 +156,13 @@ PostgreSQL 使用命名卷保留数据，Redis 使用 tmpfs（容器重建清空
 
 ## Security 和退出
 
-所有容器默认启用非 root 运行、只读根文件系统、`cap_drop: ALL`（官方 Caddy 因二进制 file capability 仅保留 `NET_BIND_SERVICE`）、`no-new-privileges`、有界 tmpfs 与 `30s` 停机宽限期（构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)）。
+所有容器默认启用非 root 运行、只读根文件系统、`cap_drop: ALL`（官方 Caddy 因二进制 file capability 仅保留 `NET_BIND_SERVICE`）、`no-new-privileges`、有界 tmpfs 与 `30s` 停机宽限期（构成见 [SPEC 第 13 节](../../docs/reference/SPEC.md#13-生命周期)）。
 
 有序停机时先停反向代理（`worker_shutdown_timeout=15s` / `grace_period 15s`），再停应用容器排空连接与插件：
 
 ```bash
 docker compose -f deploy/compose/nginx/compose.yaml stop --timeout 20 nginx
-docker compose -f deploy/compose/nginx/compose.yaml stop --timeout 20 app
+docker compose -f deploy/compose/nginx/compose.yaml stop --timeout 30 app
 docker compose -f deploy/compose/nginx/compose.yaml down
 ```
 
@@ -165,17 +181,17 @@ docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-ex
 docker compose -f deploy/compose/split/compose.yaml exec background /usr/local/bin/kxed-example-full-backend cron list
 ```
 
-非交互脚本中执行时加 `-T`（破坏性子命令同步加 `--force`）；服务未启动时改用 `docker compose run --rm app task list` 启动一次性容器执行。完整子命令列表见 [运维命令](../../docs/guide/04-commands.md#内建命令)。
+非交互脚本中执行时加 `-T`（破坏性子命令同步加 `--force`）；服务未启动时改用 `docker compose "${n1[@]}" run --rm app task list` 启动一次性容器执行。完整子命令列表见 [运维命令](../../docs/guide/04-commands.md#内建命令)。
 
 ## 验证
 
-执行全部拓扑静态配置解析与挂载可读性门禁：
+先校验配置解析和挂载权限，再按改动范围选择测试。
 
 ```bash
 deploy/compose/validate.sh
 ```
 
-按拓扑运行真实全协议、权限边界、容器换 IP 不断流与 SIGTERM 优雅退出冒烟测试：
+下列脚本检查各协议、权限、容器 IP 变化和 SIGTERM 退出。全部检查通过时脚本以 0 退出。
 
 ```bash
 deploy/compose/smoke.sh n1

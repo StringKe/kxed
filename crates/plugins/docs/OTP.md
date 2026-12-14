@@ -1,12 +1,8 @@
-# 通用一次性验证码与高熵令牌（OTP）
+# 一次性验证码与链接令牌
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-提供与 `AuthPlugin` 完全解耦的通用一次性验证码与高熵链接令牌服务，适用于短信/邮件登录、资金提现确认、邮箱绑定、密码重置、团队邀请与魔法链接等任意业务场景。默认基于 `CachePlugin` 存储（自动继承进程内 Moka 与跨节点共享 Redis 后端），同时支持注入自定义 `OtpStore`（例如落库审计表）。
+手机号验证、邮箱绑定和密码重置可使用 `OtpPlugin`。默认由 `CachePlugin` 保存验证码，也可以实现 `OtpStore`。多实例需要共享存储。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `auth-otp` 特性（生产多实例部署请同时开启 `cache-redis`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["auth-otp"] }`）：
 
 ```toml
 [dependencies]
@@ -32,7 +28,7 @@ default_code_len = 6
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
 use kxed::plugins::cache::CachePlugin;
-use kxed::plugins::otp::{AppCtxOtp, OtpFormat, OtpIssueOptions, OtpPlugin};
+use kxed::plugins::auth::otp::{AppCtxOtp, OtpFormat, OtpIssueOptions, OtpPlugin};
 use kxed::plugins::redis::RedisPlugin;
 use kxed::prelude::*;
 use serde_json::json;
@@ -75,11 +71,11 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-子 crate 独立接入与自定义存储注入示例：
+### 自定义存储
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use kxed_plugins::otp::{OtpFormat, OtpIssueOptions, OtpPlugin, OtpStore};
+use kxed_plugins::auth::otp::{OtpFormat, OtpIssueOptions, OtpPlugin, OtpStore};
 
 fn with_custom_store<S: OtpStore>(store: S) -> OtpPlugin {
     // 注入自定义 OtpStore 后不再强依赖 CachePlugin。
@@ -105,7 +101,7 @@ fn invite_options() -> OtpIssueOptions {
 | `Custom { alphabet, len }` | 自定义可见 ASCII 字符集（至少 2 个不重复字符），长度 `4..=128` | 支持 |
 | `UrlToken { bytes }` | Base64URL 无填充高熵链接令牌，字节数 `16..=64`（建议 32 字节） | 强制忽略（始终精确区分大小写） |
 
-## 核心操作方法
+## 签发、验证与撤销
 
 通过 `ctx.otp()?` 获取 `Arc<OtpService>`：
 
@@ -147,7 +143,10 @@ fn invite_options() -> OtpIssueOptions {
 | `Expired` | 410 `otp_expired` | 验证码已超过有效期 |
 | `Cooldown { retry_after }` | 429 `otp_rate_limited` | 处于发送冷却期内，需等待 `retry_after` 后重试 |
 | `Locked` | 429 `otp_attempts_exhausted` | 连续错误达到 `max_attempts`，当前验证码已立即作废 |
-| `Busy` / `Store` / `Entropy` / `Cache` | 503（或沿用 `CacheError`） | 锁等待超时、存储故障或系统随机源不可用 |
+| `Busy` | 503 `otp_busy` | 锁等待超时 |
+| `Store` | 503 `otp_store_unavailable` | 存储故障 |
+| `Entropy` | 503 `random_unavailable` | 系统随机源不可用 |
+| `Cache` | 沿用 `CacheError` | 见[缓存错误](../../../docs/reference/SPEC.md#插件错误) |
 
 Prometheus 指标（同时提供 `service.metrics()` 读取进程内原子计数）：
 

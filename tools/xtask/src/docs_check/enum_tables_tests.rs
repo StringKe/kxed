@@ -67,7 +67,8 @@ fn a_variant_missing_from_the_table_and_a_stale_entry_are_reported() {
     let failures = check_errors(&spec, &enums());
     assert_eq!(failures.len(), 2, "{failures:?}");
     assert!(
-        failures[0].starts_with("docs/SPEC.md:5: `AuthorizationError::Forbidden` is missing"),
+        failures[0]
+            .starts_with("docs/reference/SPEC.md:5: `AuthorizationError::Forbidden` is missing"),
         "{failures:?}"
     );
     assert!(
@@ -116,7 +117,8 @@ fn session_values_follow_the_backend_enum() {
     let failures = check_session(&design, &enums());
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(
-        failures[0].starts_with("docs/DESIGN.md:3: `SessionBackendKind::database` is missing"),
+        failures[0]
+            .starts_with("docs/concepts/DESIGN.md:3: `SessionBackendKind::database` is missing"),
         "{failures:?}"
     );
 }
@@ -134,7 +136,7 @@ fn a_renamed_density_variant_is_reported_however_the_list_is_punctuated() {
     let failures = check_density(Some(&glossary), Some(&sdui), &enums());
     assert_eq!(failures.len(), 6, "{failures:?}");
     assert!(
-        failures[0].starts_with("docs/GLOSSARY.md:1: `TableDensity::Large` is missing"),
+        failures[0].starts_with("docs/reference/GLOSSARY.md:1: `TableDensity::Large` is missing"),
         "{failures:?}"
     );
     assert!(

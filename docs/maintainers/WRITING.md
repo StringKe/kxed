@@ -1,0 +1,82 @@
+# 文档写法与检查
+
+先写读者要完成的事。标题可以是「按业务 ID 去重」或「配置加载顺序」。开头直接给结果或适用条件。
+
+## 选择位置
+
+| 文档 | 写什么 | 放在哪里 |
+| --- | --- | --- |
+| 项目首页 | 用途、最小工程、两次请求与结果 | [README](../../README.md) |
+| 教程 | 一个能运行的工程，按顺序写文件、执行命令、核对输出 | [guide](../guide/README.md) |
+| 操作指南 | 已有项目的前提、动作、成功信号和失败恢复 | [how-to](../how-to/README.md) 或对应部署目录 |
+| 参考手册 | 输入、默认值、约束、返回值与错误 | [reference](../reference/README.md) 或对应包的 `docs/` |
+| 原理 | 用一个场景解释为什么这样设计、代价和适用范围 | [concepts](../concepts/README.md) |
+| 示例 | 依赖、启动、验证和清理命令 | [examples](../../examples/README.md) 的项目目录 |
+| 维护 | 改动范围、检查命令和失败处理 | [maintainers](README.md) |
+
+每段只回答一个问题。步骤写成有序列表，字段或选项用表格。示例中的命令和结果分开放。跨页引用直接链接到目标标题。
+
+把「框架提供完善的内置配置预检能力」改为「运行 `./app config check`。命令失败时，按报告中的键名修改配置，再次检查」。读者能据此继续操作。
+
+目录用 `README.md` 导航，独立文档用大写短横线文件名。每次新增页面，在所属索引加链接。删除标题时同步修改指向它的链接。
+
+## 代码和输出
+
+1. 教程按 `01-start.md` 的格式标出文件名，首段不超过两句、120 字，先给完整工程。每篇只设一个「验证」小节，包含可执行命令。接近 400 行时按任务拆篇。
+2. 参考手册的 Rust 示例接入对应 crate 的 doctest。片段无法独立编译时，用 `rust,ignore`，紧邻上一行写 `<!-- 不编译：理由 -->`。示例不能用 rustdoc 隐藏行。
+3. 行为有变化时同步更新参考、教程、示例和 [变更记录](../../CHANGELOG.md)。术语表补定义，完整规则只放在所属页面。
+
+| 教程代码块标记 | `guide-check` 动作 |
+|---|---|
+| ```` ```bash run ```` | 按指定环境变量启动刚编译的教程二进制（同地址已有旧进程时先优雅关停） |
+| ```` ```bash exec ```` | 执行验证 shell 命令（内置替代 `websocat`，`cargo run -- <cmd>` 自动替换为已构建二进制） |
+| ```` ```text input ```` / ```` ```text output ```` | 向紧邻的 WebSocket 会话发送文本帧；逐行比对上一条 `exec` 的标准输出（`<n>` 匹配正整数） |
+| `<!-- guide-check: stop 127.0.0.1:<port> -->` | 主动向监听该地址的教程进程发送 SIGTERM 并等待干净退出 |
+
+## 验证
+
+```bash
+cargo xtask docs-check --strict-prose
+cargo xtask guide-check
+```
+
+第一条检查相对路径、标题、配置、术语、重复段落等。第二条重建教程工程并比对输出。修改首页还要跑 [README consumer](../../CONTRIBUTING.md#readme-consumer)。
+
+## 细节归属
+
+框架默认值查[配置参考](../reference/CONFIGURATION.md)，插件默认值查[对应插件](../../crates/plugins/docs/README.md)。接口和错误查[产品规格](../reference/SPEC.md)，设计理由查[框架设计](../concepts/DESIGN.md)。实测值与验收标准分别放在[性能数据](PERFORMANCE.md)和[基准规范](../../benchmark/docs/BENCH.md)。
+
+下表供 `docs-check` 查重。识别文本只出现在指定的主参考中，路径相对于本文。
+
+| 细节 | 识别文本 | 主参考 |
+| --- | --- | --- |
+| 跨进程名字的缺省值 | `缺省取类型名或函数名`、`不带 crate 前缀` | `../reference/SPEC.md#712-跨进程名字与改名` |
+| 配置预检的开启取值与退出码 | `EX_CONFIG`、`否则退出 78`、`以 78 退出`、`退出码 78` | `../reference/CONFIGURATION.md#配置预检` |
+| Task 输入与结果上限 | `63,000`、`64,504` | `../../crates/runtime/docs/TASK.md#1-封闭类型和声明` |
+| Resident 托管依赖 Task 执行面 | `residents.hosting.enabled requires tasks.execution.enabled` | `../reference/CONFIGURATION.md#推导默认值与键间约束` |
+| Resident 单帧上限 | `65024` | `../../crates/runtime/docs/RESIDENT.md#2-声明` |
+| 停机期限之和与部署退出窗口余量 | `共 22`、`仍留 8 秒`、`3 秒 Fabric` | `../reference/SPEC.md#13-生命周期` |
+| section 归属判定 | `的闭包里读过它` | `../reference/CONFIGURATION.md#section-的归属` |
+| WebSocket 连接上的身份复查与活动续期 | `按认证记录复查`、`只用 WebSocket 的客户端` | `../../crates/plugins/docs/AUTH.md#撤销与活动` |
+| WebSocket 上每次身份检查的存储读取成本 | `两次认证存储读取` | `../../crates/plugins/docs/AUTH.md#撤销与活动` |
+| 复查间隔内的检查方式 | `只查本地到期` | `../../crates/plugins/docs/AUTH.md#撤销与活动` |
+| 运维命令各退出码的含义 | `存储或远程节点不可用`、`已回滚或停机` | `../reference/SPEC.md#2-应用依赖和入口` |
+| browser-regression 的 `MORPH_RATIO` 逐批读数 | `首轮与走查修复后重跑各一次是`、`的完整 gate 一次是` | `../../benchmark/docs/BENCH.md#39-性能面` |
+| 命令进程里被拒绝的调用与进程内后端的结局 | `命令进程没有任何连接`、`不在命令进程自己的状态上执行函数体`、`只作用于命令进程自己的副本` | `../reference/SPEC.md#21-命令进程` |
+
+## 文档检查规则
+
+规则位于 [docs_check](../../tools/xtask/src/docs_check/)。增加规则时，更新 `steps.rs` 或 `documents.rs`、`registry.rs` 和下表。
+
+| 失败类型 | 源文件 |
+| --- | --- |
+| 链接、锚点与目录树 | `links.rs`、`slug.rs`、`layout.rs`、`doc_index.rs`、`table_columns.rs` |
+| 节号与外部站点链接 | `section_refs.rs`、`site_links.rs`、`published_docs.rs` |
+| 代码路径、特性与补丁 | `code_paths.rs`、`features.rs`、`patches.rs`、`patch_retirement.rs`、`licenses.rs` |
+| 代码示例、摘录与 curl | `snippets.rs`、`hidden_lines.rs`、`excerpts.rs`、`curl.rs`、`escape_hatch.rs` |
+| 配置键与进程内数据面 | `cluster_keys.rs`、`config_keys.rs`、`config_defaults.rs`、`process_local.rs` |
+| 指标、错误码、告警与工具 | `metrics.rs`、`codes.rs`、`sources.rs`、`alerts.rs`、`tools.rs`、`diagnostics.rs` |
+| 公开导出、枚举与术语覆盖 | `non_exhaustive.rs`、`config_fields.rs`、`enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`glossary_coverage.rs` |
+| 命令、打包、夹具与插件索引 | `command_names.rs`、`command_reserved.rs`、`releasing.rs`、`fixtures.rs`、`plugin_index.rs`、`round_commands.rs` |
+| 旧名拦截与命名规范 | `removed_names.rs`、`code_identifiers.rs`、`naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` |
+| 散文去重、归属、篇幅与规则表 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs`、`rule_globs.rs`、`rule_tables.rs` |

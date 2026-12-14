@@ -1,4 +1,4 @@
-//! `docs/CONFIGURATION.md` 的 residents 表是用户读到的默认值，必须与 `ResidentSettings::default()` 一致；
+//! `docs/reference/CONFIGURATION.md` 的 residents 表是用户读到的默认值，必须与 `ResidentSettings::default()` 一致；
 //! 新增或改名的配置项没有同步进表时也在这里失败。
 
 use kxed_runtime::resident::ResidentSettings;
@@ -71,8 +71,12 @@ fn expected() -> BTreeMap<&'static str, Value> {
 
 /// 只读第二列是 `KXED__` 环境变量的表格行，推导默认值表里的同名键不算；说明里写了「默认 `x`」时取 x，否则取第一个反引号片段。
 fn table() -> BTreeMap<String, (String, String)> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/CONFIGURATION.md");
-    let document = std::fs::read_to_string(path).expect("docs/CONFIGURATION.md is readable");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/reference/CONFIGURATION.md"
+    );
+    let document =
+        std::fs::read_to_string(path).expect("docs/reference/CONFIGURATION.md is readable");
     let mut rows = BTreeMap::new();
     for line in document.lines() {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
@@ -135,7 +139,7 @@ fn the_residents_configuration_table_matches_the_code_defaults() {
     let known: Vec<&str> = expected.keys().copied().collect();
     assert_eq!(
         documented, known,
-        "docs/CONFIGURATION.md lists a different set of residents keys"
+        "docs/reference/CONFIGURATION.md lists a different set of residents keys"
     );
     for (key, value) in &expected {
         let (env, default) = &table[*key];

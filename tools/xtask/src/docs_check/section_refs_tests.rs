@@ -6,7 +6,7 @@ const BENCH: &str = "# BENCH\n\n### 3.5 Resident 多进程门禁\n";
 
 fn run(document: &str, source: &str) -> Vec<String> {
     let mut sections = Sections::preloaded(&[
-        ("docs/SPEC.md", SPEC),
+        ("docs/reference/SPEC.md", SPEC),
         ("benchmark/docs/BENCH.md", BENCH),
         ("crates/core/docs/PLUGIN.md", "## 1. 五分钟\n"),
     ]);
@@ -70,9 +70,9 @@ fn a_plain_reference_to_a_missing_section_fails() {
     assert_eq!(
         run("CONTRIBUTING.md", source),
         [
-            "CONTRIBUTING.md:1: SPEC 第 7.1 节 refers to docs/SPEC.md, which has no heading numbered 7.1; fix the number or link the heading anchor",
+            "CONTRIBUTING.md:1: SPEC 第 7.1 节 refers to docs/reference/SPEC.md, which has no heading numbered 7.1; fix the number or link the heading anchor",
             "CONTRIBUTING.md:5: benchmark/docs/BENCH.md 第 3.10 节 refers to benchmark/docs/BENCH.md, which has no heading numbered 3.10; fix the number or link the heading anchor",
-            "CONTRIBUTING.md:7: SPEC 第 2 节 refers to docs/SPEC.md, which has no heading numbered 2; fix the number or link the heading anchor",
+            "CONTRIBUTING.md:7: SPEC 第 2 节 refers to docs/reference/SPEC.md, which has no heading numbered 2; fix the number or link the heading anchor",
         ]
     );
 }

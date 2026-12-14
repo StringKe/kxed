@@ -1,8 +1,6 @@
-# 文案目录与语言协商核心（kxed-i18n）
+# kxed-i18n
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-不依赖 kxed 运行时的轻量级 [Fluent](https://projectfluent.org/)（`.ftl`）文案目录、BCP 47 语言协商与 ICU4X 本地化格式化库。HTTP 层的 [`kxed-plugins` 多语言插件](../plugins/docs/I18N.md) 与服务端驱动界面 `kxed-livecell` 共用同一份 `Catalog`、`Locale` 与回退实现（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
+按请求语言选择 Fluent 翻译文件，找不到对应文案时回退到默认语言。HTTP 接入见[多语言插件](../plugins/docs/I18N.md)。
 
 ## 快速接入
 
@@ -52,3 +50,5 @@ kxed-i18n = "0.0.19-alpha"
 - **在 `.ftl` 模板中调用 `NUMBER` 与 `DATETIME`**：
   - `{ NUMBER($total, style: "currency", currency: "USD") }`：支持 `useGrouping: "false"`、`minimumFractionDigits`、`maximumFractionDigits` 与序数 `type: "ordinal"`（入参须为 `MessageArg::Number`）。
   - `{ DATETIME($at, dateStyle: "long") }`：入参须为 `MessageArg::Text` 形式的 ISO 日期/时间文本，`dateStyle` 支持 `short`、`medium`（默认）与 `long`。
+
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

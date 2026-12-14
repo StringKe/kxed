@@ -10,7 +10,7 @@ use std::path::Path;
 
 /// 阈值依据见 CONTRIBUTING「文档维护」。
 pub(super) const THRESHOLD: usize = 50;
-const OWNERS: &str = "docs/README.md#细节归属";
+const OWNERS: &str = "docs/maintainers/WRITING.md#细节归属";
 
 pub(super) fn scanned(document: &str) -> bool {
     !patch_retirement::is_history(document)

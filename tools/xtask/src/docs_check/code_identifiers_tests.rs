@@ -129,7 +129,7 @@ fn tests_are_scanned_but_upstream_copies_and_the_rename_tables_are_not() {
         "tools/xtask/src/docs_check/renames/internal.rs",
         "tools/xtask/src/docs_check/code_identifiers_tests.rs",
         ".claude/worktrees/x/src/lib.rs",
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
     ] {
         assert!(!is_scanned(path), "{path}");
     }

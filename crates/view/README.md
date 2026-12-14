@@ -1,6 +1,6 @@
 # kxed-view
 
-`kxed` 统一前端视图门面 crate，聚合 `kxed-view-core` 运行时与 `kxed-view-macros` 的 `view!` 过程宏。
+用 `view!` 将 Rust 组件组合成 HTML。模板由[过程宏](../view-macros/README.md)生成，更新和事件交给[视图运行时](../view-core/README.md)。
 
 ## 组合组件
 
@@ -21,7 +21,14 @@ assert_eq!(page.render_to_clean_string(), r#"<main><span class="badge">已保存
 
 ## 行事件与跨进程交接
 
-事件 ID 只在生成它的页面和模板版本内有效。普通 `dispatch_event_checked` 对重复键或已发现的路径碰撞返回 `Ambiguous`，对已删除的行返回 `NotFound`。两种情况都不会执行回调。单层无符号整数行在键小于 2²¹、槽号和局部处理器编号均小于 16 时直接编码，其他嵌套路径使用进程内指纹。两个进程可能各自只见过碰撞路径中的一条，接管节点不能仅凭指纹确定原事件属于哪一行。
+事件 ID 只对生成它的页面和模板版本有效。`dispatch_event_checked` 遇到以下情况时不会执行回调。
+
+| 返回值 | 原因 |
+| --- | --- |
+| `Ambiguous` | 行键重复，或当前进程已发现路径碰撞 |
+| `NotFound` | 目标行已删除 |
+
+单层无符号整数行的键小于 2²¹、槽号和局部处理器编号都小于 16 时，事件 ID 直接编码。其他路径使用进程内指纹。两个进程可能各自只见过碰撞路径中的一条，接管时不能只看指纹。
 
 跨进程接管同一页面时，宿主按以下顺序保留绑定。
 
@@ -32,4 +39,4 @@ assert_eq!(page.render_to_clean_string(), r#"<main><span class="badge">已保存
 
 不要从客户端接收登记表，也不要按当前行顺序重新编号后派发旧事件。
 
-本 crate 隶属 [kxed](https://crates.io/crates/kxed) 工作区，源码与完整文档见 [StringKe/kxed](https://github.com/StringKe/kxed)。
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

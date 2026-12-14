@@ -1,6 +1,6 @@
 # Changelog
 
-本文件记录 kxed 面向使用者的公开功能与行为变化，格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)。版本号采用三段结构（第 1 位大版本、第 2 位小版本、第 3 位日常发布递增序号及 `-alpha` / `-beta` 阶段标识），发布流程见 [发布流程](docs/RELEASING.md)。
+升级前先查看目标版本的「变更」和「修复」。未发布的内容单列在顶部。记录格式沿用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号和发布步骤见[发布流程](docs/maintainers/RELEASING.md)。
 
 ## [Unreleased]
 
@@ -8,38 +8,40 @@
 
 - **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。加载器返回的 `NshPage` 可用 `.status()` 以 404 或 410 渲染页面；请求先占渲染名额再运行加载器，`with_limits` 的预算覆盖加载器和渲染。
 
-- **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
-  - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
+- **SPA 导航**。开启 `static_files.spa.navigation_accept_any` 或 `spas[].navigation_accept_any` 后，站点根和无扩展名路径的 GET、HEAD 请求可在缺少 `Accept` 或含 `*/*` 时回退到首页。默认关闭。带扩展名的路径仍要求 `text/html`，`api_prefixes` 下仍返回 404。
 
-- **TiDB/MySQL 索引注释（`kxed`：`seaorm`）**。`render_create_index(&IndexCreateStatement, dialect, Some("注释"))` 按方言渲染独立 `CREATE INDEX`：MySQL 与 TiDB 追加 `COMMENT '...'`（转义单引号，拒绝 NUL），SQLite 与 PostgreSQL 忽略注释。
+- **TiDB 和 MySQL 索引注释**。`render_create_index` 可为独立索引添加注释。MySQL 与 TiDB 会转义单引号、拒绝 NUL。SQLite 和 PostgreSQL 忽略注释。
 
-- **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。测试里启用了 `MeshPlugin`（`mesh.enabled = true`）又没有 Hub 时，要把 `fly.accounts.sso.revocation.mode` 设为 `off`；`mesh.enabled = false` 时不核对吊销，无需设置。
+- **无状态 SSO 测试**。启用 `testing` 和 `livecell-fly` 后，`TestApp::acting_as_sso(&claims)` 可按用户、租户和成员角色签发测试 Cookie。应用照常验签并检查吊销状态。启用 Mesh 且没有 Hub 时，测试环境须把 `fly.accounts.sso.revocation.mode` 设为 `off`。
 
-- **stateless SSO 子站在 `Viewer` 上读成员角色（`kxed-livecell`；`kxed`：`livecell-fly`）**。新增 `Viewer::roles()` 与 `Viewer::with_roles`。无状态子站的页面、POST、上传、导出与 `RequestViewer` 拿到的 `Viewer` 都带 SSO Cookie 里总台签发的当前租户成员角色（最多一个），资源写方法可以直接写进操作日志。总台经授权同步下发的应用岗位不在其中。有状态会话不带角色，`roles()` 返回 `None`，应用照旧自己查。只新增 API，已有接口不变。
+- **SSO 租户成员角色**。新增 `Viewer::roles()` 和 `Viewer::with_roles`。无状态子站的页面、POST、上传、导出和 `RequestViewer` 可读取总台签发的当前租户成员角色（最多一个）。应用岗位需另查授权数据。有状态会话的 `roles()` 返回 `None`。
 
 - **CORS 按路径前缀跳过（`kxed`：`security`）**。`security.cors.exempt_path_prefixes`（默认 `[]`，最多 64 项，按段边界匹配）命中的请求不经过 CORS 层，响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，带内容哈希的静态目录不再被 CDN 按 `Origin` 分裂缓存。
 
 - **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
 
-- **操作日志页按记录标识与时间筛选（`kxed`：`livecell-fly-seaorm`）**。审计日志页新增 `subject_id` 精确筛选和 `created_at` 日期区间筛选，日期按 viewer 时区换算成 UTC 半开区间。`AuditLogFilter` 新增 `subject_id`、`created_from`、`created_to`（RFC 3339 UTC），`AuditLogQuery` 新增 `created_from`、`created_to`；按字段名逐个构造这两个结构体的代码需补上新字段或改用 `..Default::default()`，自定义 `AuditLogSource` / `AuditLogStore` 需按新字段过滤才能让筛选生效。
+- **审计日志筛选**。Fly 支持按 `subject_id` 精确匹配和按 `created_at` 日期范围过滤。日期按查看者时区换算为 UTC 半开区间。
+  - `AuditLogFilter` 增加 `subject_id`、`created_from`、`created_to`。时间字段为 RFC 3339 UTC 字符串。`AuditLogQuery` 增加后两个字段，类型为 `Option<DateTimeUtc>`。
+  - 初始化时补齐新字段或使用 `..Default::default()`。自定义 `AuditLogSource` 和 `AuditLogStore` 需要应用新筛选条件。
 
 ### 变更
 
+- **文档目录**。教程保留在 `docs/guide/`。原顶层手册按操作、参考、原理和维护分类，旧书签可从[文档首页](docs/README.md)重新定位。
+
 - **Livecell 页面直接返回视图**。`LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。`ctx.render`、`ctx.render_ref`、`ResourcePage::render`、`render_form` 和 `render_json` 返回可渲染值。`ActionChrome::content(ctx)` 也可以直接嵌入父模板。原有接收 `sink` 的页面写法和组件的 `render(sink)` 已移除。动态扩展点继续共享输出缓冲区和资源清单。`RenderSink::capture` 可在保留资源和事件路径时临时收集子树 HTML。
 
-- **Fly 列表标签改为异步生成（`kxed-livecell`：`fly`）**。`ResourceContract::filter_tabs` 返回 `impl Future<Output = Result<FilterTabs, ResourceError>>`，可以按 viewer 查库生成标签（如只列员工可见的站点）。列表页在授权通过后才取标签；首屏取不到时整页显示错误，写入后重新取数时取不到则沿用旧标签并弹通知。地址里的标签键不在新标签组里时，取数和高亮都回落到默认标签。已覆写 `filter_tabs` 的资源改成 `async fn` 并用 `Ok(..)` 包住返回值。
+- **Fly 列表标签**。将覆写的 `ResourceContract::filter_tabs` 改成 `async fn`，用 `Ok(..)` 返回 `FilterTabs`。授权后可以按用户查库生成标签。首次读取失败显示整页错误，写入后刷新失败保留旧标签并通知。无效的标签键回退到默认标签。
 
 - **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
 
-- **SPA 不可变缓存改为 glob 列表（`kxed`：`static-files`）**：
-  - `static_files.spa.assets_prefix` / `spas[].assets_prefix` 替换为 `immutable`（默认 `["assets/**"]`，与原默认行为一致），可为根目录带内容哈希的产物（如 `*.*.js`、`chunk.*/**`）发 `public, max-age=31536000, immutable`；规则命中 `index` 入口时 `config check` 与启动均失败。原先设置过 `assets_prefix` 的应用改写为 `immutable = ["<prefix>/**"]`。
+- **SPA 缓存**。将单站点和多站点的 `assets_prefix` 改为 `immutable = ["<prefix>/**"]`。默认值为 `["assets/**"]`。匹配的文件缓存一年。规则命中首页时，配置预检和启动都会失败。
 
 ### 修复
 
-- **stateless SSO 子应用退出与总台失联（`kxed`：`livecell-fly`）**：
-  - 子站退出会通过 Mesh 方法 `kxed.sso.end_session` 请总台结束票据所属的会话，之后回总台登录页不会再被静默签回。没接 Mesh、总台失联或票据不带会话 ID 时，子站仍清掉自己的会话和 SSO Cookie，停在提示页说明总台会话仍在，并给出前往总台的链接（新文案 `fly-account-hub-session-still-active`、`fly-account-go-to-hub`）。
-  - 吊销核对在 `on_hub_unavailable = "fail_closed"` 下拿不到结论时，要求登录的页面回 `503`（code `authentication_unavailable`），不再清 Cookie 跳总台登录，消除总台失联时的重定向循环。
-  - `login_url` 带 `{host}` / `{scheme}` 时，子站 CSP `form-action` 按当前请求放行总台 origin，跳到总台后的登录表单不再被浏览器拦截。
+- **无状态 SSO 退出与总台失联**。
+  - 子站通过 `kxed.sso.end_session` 结束票据所属的总台会话。没有 Mesh、总台失联或票据缺少会话 ID 时，只清除子站会话和 Cookie，显示提示及总台链接（`fly-account-hub-session-still-active`、`fly-account-go-to-hub`）。
+  - `fail_closed` 下无法确认吊销状态时，要求登录的页面返回 503 `authentication_unavailable`，保留 Cookie，避免重复跳转。
+  - `login_url` 使用 `{host}` 或 `{scheme}` 时，子站 CSP 的 `form-action` 按当前请求展开总台来源。
 
 - **Livecell 菜单**。用鼠标或键盘切换同级菜单时，前一个菜单立即收起。
 
@@ -458,7 +460,7 @@
 
 ## [0.0.1-alpha]
 
-kxed 首个公开开源与 crates.io Alpha 预发布版本：写一份 Rust 业务代码，构建成一个独立二进制，既可零外部依赖单机启动，也可原样运行多个进程组成对等集群。完整文档见 [文档索引](docs/README.md) 与 [https://kxed.dev/docs](https://kxed.dev/docs)。
+kxed 首个公开开源与 crates.io Alpha 预发布版本：写一份 Rust 业务代码，构建成一个独立二进制，既可零外部依赖单机启动，也可原样运行多个进程组成对等集群。完整文档见 [文档索引](docs/README.md)。
 
 ### 核心运行时与双模 Procedure 契约
 
@@ -496,4 +498,4 @@ kxed 首个公开开源与 crates.io Alpha 预发布版本：写一份 Rust 业�
 ### CLI 运维、AI 自省、集成测试与部署资产
 
 - **内建运维命令与 AI 自省诊断（`InspectPlugin`）**：应用二进制自带 `routes`、`rpc`、`config check`、`down`/`up`、`task`、`cron`、`migrate`、`auth`、`fly` 等全套 CLI 子命令；`./app ai create` 与 `./app ai describe --json` 导出定制开发规则与全量契约图谱，`InspectPlugin` 在运维端口提供最近请求环形缓冲、脱敏慢 SQL 统计与 `POST /inspect/mcp` 实时诊断。
-- **零外部端口测试工具与生产编排模板**：`kxed::testing` 提供 `TestApp`、`PluginHarness`、虚拟时钟 `TestClock`、`LiveTest` 与 `LiveBrowser` 端到端测试驱动；仓库配套 28 篇可执行渐进式教程、23 个完整示例工程（含 `examples/consensus-ledger` 与 [https://kxed.dev](https://kxed.dev) 官网源码），以及 Docker Compose、EC2 systemd、Kubernetes Kustomize 与 Prometheus + Grafana 可观测性生产部署模板。
+- **零外部端口测试工具与生产编排模板**：`kxed::testing` 提供 `TestApp`、`PluginHarness`、虚拟时钟 `TestClock`、`LiveTest` 与 `LiveBrowser` 端到端测试驱动；仓库配套 28 篇可执行渐进式教程、23 个完整示例工程（含 `examples/consensus-ledger` 与 当时的官网源码），以及 Docker Compose、EC2 systemd、Kubernetes Kustomize 与 Prometheus + Grafana 可观测性生产部署模板。

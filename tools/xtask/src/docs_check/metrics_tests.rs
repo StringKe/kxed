@@ -75,8 +75,8 @@ fn a_renamed_or_undocumented_label_fails() {
     assert_eq!(
         compare(&design_labels(DESIGN), &design_table(DESIGN), &produced),
         vec![
-            "docs/DESIGN.md section 18.2 labels `kxed_event_handler_total` with {name}, but the production sources write {identity}",
-            "docs/DESIGN.md section 18.2 labels `kxed_ready` with {}, but the production sources write {phase}",
+            "docs/concepts/DESIGN.md section 18.2 labels `kxed_event_handler_total` with {name}, but the production sources write {identity}",
+            "docs/concepts/DESIGN.md section 18.2 labels `kxed_ready` with {}, but the production sources write {phase}",
         ]
     );
     assert_eq!(

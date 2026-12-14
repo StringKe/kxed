@@ -1,5 +1,5 @@
 //! Livecell 浏览器侧的 data 属性：browser runtime 扩展读写的状态与跨组件档位统一写 `data-kxed-*`，禁止省略前缀。
-//! 规则与词表见 `docs/NAMING.md` 第 10 节「浏览器侧名字」。
+//! 规则与词表见 `docs/maintainers/NAMING.md` 第 10 节「浏览器侧名字」。
 
 use super::is_test_path;
 

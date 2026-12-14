@@ -1,12 +1,8 @@
-# IP 地理与自治系统查询
+# 按 IP 查询国家和自治系统
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-启动时加载本地 MaxMind DB（`.mmdb`）格式地址库，提供零网络延迟的国家、一级行政区与自治系统号（ASN）查询、客户端地址自动提取器 `IpInfo`、按国家放行的路由门禁中间件 `require_country`，以及可选的后台定时下载校验与原子热替换。
+`ClientMetaPlugin` 读取本地 MaxMind DB（`.mmdb`）。用 `IpInfo` 获取客户端归属地，用 `require_country` 限制可访问路由的国家。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `client-meta-ip`（或聚合特性 `client-meta`；需要后台自动下载热更新词库时加开 `client-meta-update`，自动包含 `http-client`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["client-meta-ip"] }`）：
 
 ```toml
 [dependencies]
@@ -57,7 +53,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 查询地址和限制访问
 
 子 crate 可编译用法示例：
 
@@ -103,19 +99,19 @@ fn routes() -> Router {
 - **方法与提取器差异**：`ctx.ip_info(ip)?` 在内网或未收录网段返回 `Ok(None)`（IPv4-mapped IPv6 自动按内嵌 IPv4 查询，记录损坏返 500 `ip_lookup_failed`）；handler 参数 `IpInfo` 自动读取 `ClientIp`（配合 `SecurityPlugin` 还原代理后真实客户端 IP），未收录时返回全 `None` 的 `IpInfo`，需区分是否收录时提取 `Option<IpInfo>`。
 - **国家门禁 `require_country(&["IN", "SG"])`**：忽略大小写比对两位 ASCII 国家码，不在白名单内或查不到国家统一返回 403 `ip_country_denied`。
 
-### 后台热更新（`ip-update`）
+### 自动更新地址库
 
-启用 `ip-update` 特性、注册 `HttpClientPlugin` 并配置 `ip.update.url`（须直接返回解压后的 `.mmdb` 二进制且 <= 16 MiB）后，后台受管任务每隔 `ip.update.interval` 自动拉取新库：先写入同目录临时文件 `fsync` 并完整校验 `verify()` 搜索树，通过后原子 `rename` 覆盖磁盘并无锁替换内存句柄。中途下载失败或文件损坏只写脱敏 `warn`，线上查询全程不中断、不读到半截数据。
+启用 `client-meta-update` 并注册 `HttpClientPlugin`。下载地址应直接返回解压后的 `.mmdb` 文件，上限 16 MiB。后台先校验临时文件的搜索树，再替换地址库。失败时记录告警并沿用旧文件。
 
 ## 配置
 
 | 键 | 缺省 | 范围与含义 |
 | --- | --- | --- |
-| `ip.database` | 空 | 必填，启动前必须已存在的本地 `.mmdb` 文件路径 |
-| `ip.update.url` | 空 | 为空不开启热更新；非空为 `.mmdb` 下载 URL（按密钥脱敏，不在 `config show` 或错误中回显） |
-| `ip.update.interval` | `24h` | 两次热更新下载之间的等待间隔，范围 `10ms..=365d` |
+| `client_meta.ip.database` | 空 | 必填，启动前必须已存在的本地 `.mmdb` 文件路径 |
+| `client_meta.ip.update.url` | 空 | 为空不开启热更新；非空为 `.mmdb` 下载 URL（按密钥脱敏，不在 `config show` 或错误中回显） |
+| `client_meta.ip.update.interval` | `24h` | 两次热更新下载之间的等待间隔，范围 `10ms..=365d` |
 
 ## 多实例与测试说明
 
 - **多实例独立加载**：每个实例在内存中独立持有一份词库（内存占用约等于文件大小）；同机多实例共用同一路径开启热更新时各自写独立临时文件再原子 `rename`，互不破坏；若上游有下载频次配额，建议通过内网对象存储或镜像站统一分发。
-- **内置测试夹具**：`tests/data/` 目录附带官方小型测试 `.mmdb` 样本，单测可通过 `ConfigLoader::testing().with_override("ip.database", path)` 直接加载验证。
+- 用[测试地址库](../tests/ip/data/README.md)和 `ConfigLoader::testing().with_override("client_meta.ip.database", path)` 验证查询结果。

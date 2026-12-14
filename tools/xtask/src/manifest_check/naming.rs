@@ -1,4 +1,4 @@
-//! package、二进制与 feature 的名字按 `docs/NAMING.md` 第 1、5 节从目录与内层 feature 推出：看路径就能写出 `cargo -p`，
+//! package、二进制与 feature 的名字按 `docs/maintainers/NAMING.md` 第 1、5 节从目录与内层 feature 推出：看路径就能写出 `cargo -p`，
 //! 看 facade feature 名就能推出它打开的内层 feature。不符合推导的 package 只能登记在 code_shape 的命名例外表里。
 
 use crate::code_shape::naming::exceptions::PACKAGES;
@@ -36,8 +36,8 @@ pub(crate) fn violations(manifests: &[(String, String)]) -> Result<Vec<String>> 
         };
         let dir = path.strip_suffix("/Cargo.toml").unwrap_or_default();
         match expected_package(dir, &has_manifest) {
-            Some(expected) if expected != name => found.push(format!("{path}: package `{name}` should be `{expected}`, the name its directory gives; register a deliberate exception in code_shape/naming/exceptions.rs and docs/NAMING.md")),
-            None => found.push(format!("{path}: no naming rule covers the directory {dir}; register the package in code_shape/naming/exceptions.rs and docs/NAMING.md")),
+            Some(expected) if expected != name => found.push(format!("{path}: package `{name}` should be `{expected}`, the name its directory gives; register a deliberate exception in code_shape/naming/exceptions.rs and docs/maintainers/NAMING.md")),
+            None => found.push(format!("{path}: no naming rule covers the directory {dir}; register the package in code_shape/naming/exceptions.rs and docs/maintainers/NAMING.md")),
             Some(_) => {}
         }
         found.extend(binaries(path, dir, &manifest));

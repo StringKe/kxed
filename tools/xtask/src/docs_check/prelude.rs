@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-pub const SPEC: &str = "docs/SPEC.md";
+pub const SPEC: &str = "docs/reference/SPEC.md";
 pub const PRELUDE: &str = "crates/kxed/src/prelude.rs";
 const OPENING: &str = "prelude 只放";
 const MACRO_ROW: &str = "宏";

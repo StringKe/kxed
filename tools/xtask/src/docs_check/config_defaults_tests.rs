@@ -17,7 +17,7 @@ fn stated(sources: &[(&str, &str)]) -> Vec<Stated> {
 
 #[test]
 fn only_values_that_open_the_default_cell_are_recorded() {
-    let found = defaults("docs/CONFIGURATION.md", REFERENCE);
+    let found = defaults("docs/reference/CONFIGURATION.md", REFERENCE);
     let pairs: Vec<(&str, &str)> = found
         .iter()
         .map(|entry| (entry.key.as_str(), entry.value.as_str()))
@@ -36,7 +36,7 @@ fn only_values_that_open_the_default_cell_are_recorded() {
 #[test]
 fn equal_defaults_across_tables_pass() {
     let found = stated(&[
-        ("docs/CONFIGURATION.md", REFERENCE),
+        ("docs/reference/CONFIGURATION.md", REFERENCE),
         ("plugins/cache/README.md", README),
     ]);
     let failures = check(&found);
@@ -54,17 +54,17 @@ fn tables_without_a_default_column_are_ignored() {
 fn a_different_default_fails_and_names_every_place() {
     let drifted = README.replace("`auto` | 选择", "`memory` | 选择");
     let failures = check(&stated(&[
-        ("docs/CONFIGURATION.md", REFERENCE),
+        ("docs/reference/CONFIGURATION.md", REFERENCE),
         ("plugins/cache/README.md", drifted.as_str()),
     ]));
     assert_eq!(failures.len(), 1, "{failures:?}");
     let failure = &failures[0];
     assert!(
-        failure.starts_with("docs/CONFIGURATION.md:3: `cache.backend`"),
+        failure.starts_with("docs/reference/CONFIGURATION.md:3: `cache.backend`"),
         "{failure}"
     );
     assert!(
-        failure.contains("docs/CONFIGURATION.md:3 `auto`"),
+        failure.contains("docs/reference/CONFIGURATION.md:3 `auto`"),
         "{failure}"
     );
     assert!(
@@ -114,7 +114,7 @@ fn a_document_that_disagrees_with_the_code_default_fails() {
 
 #[test]
 fn standalone_example_readmes_are_not_checked_against_framework_defaults() {
-    assert!(is_checked_document("docs/CONFIGURATION.md"));
+    assert!(is_checked_document("docs/reference/CONFIGURATION.md"));
     assert!(is_checked_document("crates/plugins/docs/MAIL.md"));
     assert!(is_checked_document("docs/guide/30-rollups.md"));
     assert!(!is_checked_document("examples/mailer/README.md"));

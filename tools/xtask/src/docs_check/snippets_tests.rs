@@ -77,7 +77,7 @@ fn the_scope_is_every_contract_in_docs_and_markdown_next_to_a_cargo_manifest() {
     let tracked = Tracked::new(
         [
             "docs/PLUGIN.md",
-            "docs/SPEC.md",
+            "docs/reference/SPEC.md",
             "docs/LIVECELL-COMPONENT.md",
             "docs/guide/01-start.md",
             "docs/layout.txt",
@@ -108,7 +108,7 @@ fn the_scope_is_every_contract_in_docs_and_markdown_next_to_a_cargo_manifest() {
             "crates/runtime/docs/STORAGE.md",
             "docs/LIVECELL-COMPONENT.md",
             "docs/PLUGIN.md",
-            "docs/SPEC.md",
+            "docs/reference/SPEC.md",
             "examples/hello/README.md",
         ]
     );

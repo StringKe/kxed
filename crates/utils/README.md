@@ -1,8 +1,6 @@
-# 通用工具与纯算法包（`kxed-utils`）
+# kxed-utils
 
-> 归属 [kxed](https://crates.io/crates/kxed) 生态：[官网](https://kxed.dev) | [代码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
-
-`kxed-utils` 位于 Layer 0，不依赖 `tokio`、`axum`、`sea-orm` 或任何上层框架包，全部模块默认可用。
+提供 ID、金额、编解码和集合操作。可独立使用，无需启动异步运行时。
 
 ## 快速使用
 
@@ -49,3 +47,5 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 - **位布局与性能**：`1 bit 符号位(0) | 41 bits 毫秒时间戳偏移（自 2025-01-01T00:00:00Z，可用 69.7 年）| 10 bits 节点 ID(0..=1023) | 12 bits 毫秒内序列号(0..=4095)`；单 `AtomicU64` 无锁 CAS 零 `Mutex` 争用，支持小幅时钟回拨（默认 <= 5ms）平滑推进逻辑时钟与大幅回拨安全兜底。
 - **时间范围直查与防 JS 精度丢失**：`SnowflakeId::min_for_timestamp_ms` / `max_for_timestamp_ms` 可直接构造 `WHERE id BETWEEN min AND max` 聚簇主键时间范围查询；对外 JSON 响应配合 `#[serde(with = "kxed::id::serde_string")]`（或 `serde_opt_string`）输出十进制字符串且反序列化同时兼容字符串与数字，彻底避免 JavaScript `Number` 53 位精度丢失。
 - **极少数底层协议边界**：仅底层强绑定 16 字节二进制线格式或加密随机性的内部句柄（如 `TaskId`、Mesh 握手加密 `nonce`、外部系统既有 UUID 审计列互操作）保留原格式。
+
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

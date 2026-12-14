@@ -1,22 +1,19 @@
-# Cedar 授权原型实测报告
+# Cedar 授权原型测试
 
-> [!NOTE]
-> 本文记录 `crates/authz-cedar-proto`（包名 `kxed-authz-cedar-proto`，分支 `feat/cedar-authz-prototype`，基线提交 `1bb327527`，测量日期 2026-12-08）对 `cedar-policy = "4.15.0"`（启用 `tpe` 特性）的实测结果，用于验证 [kxed 身份与授权整体重设计](AUTHZ-CEDAR-REDESIGN.md) 中的高风险路径。
+2026-12-08 在 `feat/cedar-authz-prototype` 分支测试了 `kxed-authz-cedar-proto`。基线为 `1bb327527`，使用 `cedar-policy 4.15.0` 和 `tpe`。当前接口见[授权手册](../../crates/plugins/docs/AUTHZ.md)。
 
 ## 1. 可行性结论与核心限制
 
-**结论：Cedar 路线在 kxed 中可行，已通过全部 6 类场景、认证上下文护栏与真实 SQLite 逐行对拍验证，未出现阻塞级卡点。**
+在 6 类场景中，SQLite 列表查询与逐条授权的结果一致。样本只有 12 条边界记录，不能据此推断其他数据库的行为。
 
-核心实测结果汇总：
-
-| 验证维度 | 实测结果 | 结论 |
-| --- | --- | --- |
-| 启动期 Schema 校验 | 语法错、未知属性、类型不匹配、未知动作均在 `Validator::validate(ValidationMode::Strict)` 加载期拦截 | 满足早失败要求 |
-| Fail-closed 运行时护栏 | `forbid` 出现 `i64` 溢出报错时，框架检查 `diagnostics().errors()` 强制拒绝，未放行 `permit` | 弥补了 Cedar 默认出错跳过语义 |
-| 列表过滤（TPE -> `sea_query::Condition`） | 12 条边界数据、真实内存 SQLite 执行结果与逐行 `authorize` **100% 一致**；不可翻译节点一律拒译 | 单条判定与列表查询可做到同源 |
-| Release 延迟 | 单次 `authorize` `21.29 ~ 32.28 us`；`compile_filter` `15.38 ~ 47.53 us` | 满足高频在线请求与列表过滤要求 |
-| 依赖与编译增量 | `Cargo.lock` `+56`（外部依赖 `+55`）；原型 release 冷编译 `23.55s`、热编译 `0.18s` | 增量可控 |
-| 核心接入代码量 | `src/` 共 6 文件、有效代码 `1,051` 行（其中 TPE 翻译器 `501` 行） | 框架内部维护成本可控 |
+| 验证维度 | 实测结果 |
+| --- | --- |
+| 启动期 Schema 校验 | 语法错、未知属性、类型不匹配、未知动作均在 `Validator::validate(ValidationMode::Strict)` 加载期拦截 |
+| Fail-closed 运行时护栏 | `forbid` 出现 `i64` 溢出报错时，框架检查 `diagnostics().errors()` 强制拒绝，未放行 `permit` |
+| 列表过滤（TPE -> `sea_query::Condition`） | 12 条边界数据、真实内存 SQLite 执行结果与逐行 `authorize` **100% 一致**；不可翻译节点一律拒译 |
+| Release 延迟 | 单次 `authorize` `21.29 ~ 32.28 us`；`compile_filter` `15.38 ~ 47.53 us` |
+| 依赖与编译增量 | `Cargo.lock` `+56`（外部依赖 `+55`）；原型 release 冷编译 `23.55s`、热编译 `0.18s` |
+| 核心接入代码量 | `src/` 共 6 文件、有效代码 `1,051` 行（其中 TPE 翻译器 `501` 行） |
 
 仍需关注的限制与边界：
 - **`tpe` 仍为实验特性**：`cedar-policy 4.15.0` 的 `tpe` 不在 semver 稳定性保证内；依赖按正常 semver（`cedar-policy = { version = "4.15", features = ["tpe"] }`）随上游更新，防护完全依赖架构隔离（封装在 `plugins::auth::engine::filter` 单一内部模块）与 CI 全量 SQL 对拍测试门禁。
@@ -182,15 +179,5 @@
 7. **空集合折叠可进一步化简**
    - 当 `principal.allowed_scopes` 为空集时，TPE 保留 `[].contains(resource.scope)`，原型将其翻译为 `FALSE`（如 S4 的 `"app" = 'alpha' AND FALSE AND "region" IN ('ap')`）。结果 100% 正确，正式版可在翻译器末尾增加一层简单布尔常量折叠（`x AND FALSE => FALSE`、`x OR FALSE => x`）进一步精简 SQL。
 
----
 
-## 8. 对重设计架构的验证反馈
-
-对照 [kxed 身份与授权整体重设计](AUTHZ-CEDAR-REDESIGN.md)，原型实测给出四项直接反馈：
-
-1. **证实「认证上下文入 Cedar」设计成立**：PAT 能力收窄（S5b）、敏感操作重认证（S5c）与服务委托（S5a）放入 `Context` 后，不仅能在单条判定生效，还能在 TPE 列表过滤阶段直接折叠为 `AlwaysDeny` 或下推为精确 SQL 条件（如 S5c 自动过滤掉 `sensitivity >= 3` 的机密记录），无需在业务层写重复判断。
-2. **确认「Rust 类型生成 Schema」开发成本低**：原型 `src/schema.rs` 仅 `175` 行有效代码即可产出完整 Cedar JSON Schema，正式版在 `kxed-macros` 增加派生宏后，默认层应用可零手写 Schema 与零手写 Cedar。
-3. **补充两项正式版实现细节**：
-   - 策略加载器必须强制要求每条策略带唯一 `@id`（或在 Rust 预设生成器自动赋予确定性 ID），并在诊断与审计输出统一使用映射后的 `@id`。
-   - 翻译器在 `sea_query::Condition` 输出前增加布尔常量折叠（清理空集合折叠产生的 `AND FALSE`），并在 MySQL / TiDB 集成测试中补充 `NULL` 列在 `!=` 与 `NOT (...)` 下的对拍用例。
-4. **验证了依赖隔离策略的必要性**：`cedar-policy` 带来 `+55` 个外部 crate 与约 `10 ~ 15s` 冷编译增量，将其留在 `plugins::auth::engine`（作为 `plugins::auth` 的可选 feature），可确保不启用授权引擎的轻量 kxed 应用零编译增量。
+实现中的取舍见[授权设计](AUTHZ-CEDAR-REDESIGN.md)。

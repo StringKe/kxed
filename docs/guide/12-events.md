@@ -1,10 +1,10 @@
 # 事件
 
-下单、审核这类业务完成后往往要顺带推送实时通知、更新统计或触发发信，用事件可以把主流程和下游副作用解耦。本篇在下单后发布 `OrderPlaced` 事件，交给两个订阅者分别广播实时消息与累加每实例计数。
+下单后发布 `OrderPlaced`，分别向在线客户端广播，并更新每个实例的计数。
 
-## 写代码
+## 发布订单并订阅事件
 
-第 1 步，新建 `Cargo.toml`：
+新建 `Cargo.toml`。
 
 ```toml
 [package]
@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = "0.0.19-alpha"
 ```
 
-第 2 步，新建 `src/orders.rs`，用进程内原子计数生成演示订单号，通过 `orders.place` 发布 `OrderPlaced` 事件，再挂载默认订阅者与 `every_process` 订阅者：
+新建 `src/orders.rs`，用进程内原子计数生成演示订单号，通过 `orders.place` 发布 `OrderPlaced` 事件，再挂载默认订阅者与 `every_process` 订阅者。
 
 ```rust
 use kxed::net::Ws;
@@ -82,7 +82,7 @@ async fn count_seen(_event: OrderPlaced) {
 }
 ```
 
-第 3 步，注入计数器并挂载 `/ws` 实时看板入口（`#[event]`、`#[on]` 与 `#[mutation]` 在编译期自动注册），写 `src/main.rs`：
+新建 `src/main.rs`，注入计数器并挂载 `/ws` 实时看板入口（`#[event]`、`#[on]` 与 `#[mutation]` 在编译期自动注册）。
 
 ```rust
 mod orders;
@@ -99,11 +99,11 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-- **权限提示**：本篇为方便直接验证加上了 `public`（未登录时记为 `guest`）；正式业务去掉 `public` 即可要求登录后下单（见 [认证](07-auth.md)）。
+接口为本地验证开放匿名访问。上线前要核对下单身份，见[认证](07-auth.md)。
 
 ## 验证
 
-启动 `cargo run`，另开终端发送一笔下单请求并等待异步订阅函数更新 `/metrics` 指标（约定见 [怎么读](README.md#怎么读)）：
+启动 `cargo run`，另开终端发送一笔下单请求并等待异步订阅函数更新 `/metrics` 指标：
 
 ```bash exec
 curl --fail --silent -H 'content-type: application/json' \
@@ -113,7 +113,7 @@ sleep 1
 curl --silent http://127.0.0.1:8080/metrics | grep '^order_events_' | sort
 ```
 
-预期输出：
+预期输出如下。
 
 ```text output
 {"order_id":1}
@@ -137,24 +137,12 @@ order_events_seen_total 1
 | `#[on(OrderPlaced, every_process)]` | 集群里每个在线实例各跑一次 | 清理各实例本地内存缓存、更新本机指标 |
 | `#[on(OrderPlaced, durable)]` | 先写入持久化任务队列，由工作实例至少执行一次 | 发邮件、调外部 Webhook 等不能丢的副作用 |
 
-一次 `ctx.emit(event).await` 的分发路径如下（集群机制见 [多个进程怎样组成一个集群](../MODEL.md#多个进程怎样组成一个集群)，完整规则见 [EVENT 第 1 节](../../crates/runtime/docs/EVENT.md#1-发布与投递)）：
-
-```mermaid
-flowchart LR
-    e["实例 A 调用 ctx.emit"] --> d["默认订阅<br/>仅实例 A 跑一次"]
-    e --> ev["every_process<br/>每个在线实例各跑一次"]
-    e --> du["durable<br/>写入持久化任务队列"]
-    du --> w["任意空闲实例领取<br/>失败自动重试"]
-```
-
-- **记得 `.await`**：`ctx.emit(event)` 必须 `.await` 才会发出，交出去后立即返回（写库后再发事件请用 `.await.after_side_effect()?`，见 [返回错误](../HTTP.md#返回错误)）。
-- **参数与身份**：订阅函数参数写 `(event)` 或 `(ctx: &AppCtx, event)`（`durable` 可写 `ctx: &TaskCtx`）；订阅脱离原 HTTP 请求，`ctx.identity()` 恒为 `None`，需将用户 ID 放进事件字段。
-- **跨版本兼容**：事件名同时是跨实例标识与 WebSocket 的 `kind`（可用 `#[event(name = "orders.placed")]` 固定）；后续新增字段标 `#[serde(default)]`（见 [载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)）。
+发布要执行 `ctx.emit(event).await?`。订阅不继承请求身份，把所需用户 ID 显式放进事件字段。
 
 ## 订阅里能做什么
 
-- **默认订阅与 `durable` 订阅**：可正常提交后台任务、注册 Cron、调有状态房间或继续 `emit` 下游事件。
-- **`every_process` 订阅**：只用于刷新本实例状态；在内部调 `ctx.submit` 或 `ctx.emit` 会直接返回 500 `task_origin_forbidden`，防止集群里有 N 个实例就把同一条下游任务放大 N 倍。
+默认和 `durable` 订阅可继续提交任务或发布事件。
+`every_process` 只能刷新本地状态，提交任务或再次发事件会报 `task_origin_forbidden`。
 
 ## emit、push 与 broadcast
 
@@ -168,41 +156,24 @@ flowchart LR
 
 ## durable 订阅与业务事务同提交
 
-发回执邮件、同步外部系统这类不可丢操作加上 `durable`，底层走持久化任务队列并在 5xx 时自动退避重试（发布端传 `.key(..)` 去重，订阅端用 `ctx.delivery_key()` 防外发重复，多实例连同一个共享任务存储即可协同消费）。
+发回执等操作使用 `durable` 订阅。发布时传 `.key(..)`，投递时用 `ctx.delivery_key()` 去重。
 
 ### 与业务写入同提交
 
-平时调 `ctx.emit(event).await?` 会立即派发；若后续数据库事务回滚，已发事件收不回来。加上 `.within(&txn)` 后，事件与业务行写入同一个 SQL 事务，提交成功后才真正派发（要求任务存储与业务表在同一个 SQL 库并用 `begin_write().await?` 开启写事务，详见 [下单与业务事务](../../examples/task-queues/README.md#下单与业务事务)）：
-
-<!-- 不编译：本篇未开启 seaorm-sqlite；完整可运行代码见 examples/task-queues/src/orders.rs -->
-```rust,ignore
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set};
-
-pub(crate) async fn place_order_in_tx(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
-    let txn = ctx.db()?.begin_write().await?;
-    order::ActiveModel { id: Set(id) }.insert(&txn).await?;
-    ctx.emit(OrderPlaced { order_id: id as u64, buyer: "alice".into(), item: "tea".into(), qty: 1 })
-        .within(&txn)
-        .await?;
-    txn.commit().await?;
-    Ok(StatusCode::CREATED)
-}
-```
-
-重命名 `durable` 订阅函数时，用 `name` 固定原名或用 `aliases = ["旧函数名"]` 兼容旧记录（见 [跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)）。
+在同一个 SQL 库中用 `begin_write` 开启事务，再用 `ctx.emit(event).within(&txn).await?` 写入事件。事务提交后才派发。可运行代码见[下单示例](../../examples/task-queues/src/orders.rs)。
 
 ## 测试
 
 开启 `testing` 特性后，`TestApp` 会记录成功发布的事件与广播，无需连接 WebSocket 即可断言。
 
-第 1 步，在 `Cargo.toml` 末尾追加：
+在 `Cargo.toml` 末尾追加：
 
 ```toml
 [dev-dependencies]
 kxed = { version = "0.0.19-alpha", features = ["testing"] }
 ```
 
-第 2 步，新建 `src/tests.rs`：
+新建 `src/tests.rs`。
 
 ```rust
 use crate::orders::{OrderPlaced, OrderSeq};
@@ -224,7 +195,7 @@ async fn placing_an_order_emits_order_placed() {
 }
 ```
 
-第 3 步，挂载测试模块并运行 `cargo test`，到这一步 `src/main.rs` 的完整内容是：
+运行 `cargo test` 前，`src/main.rs` 的完整内容是：
 
 ```rust
 mod orders;
@@ -252,8 +223,4 @@ async fn main() -> kxed::Result<()> {
 | `#[on(..)]` 编译提示首参类型错误 | 把事件放到了 `ctx` 前面，或 `ctx` 漏写 `&` | 统一写成 `async fn handle(ctx: &AppCtx, event: E)`（`durable` 可用 `&TaskCtx`） |
 | `emit(..).within(&txn)` 报 `event_transaction_unsupported` | 任务存储是内存 / Redis，或与业务事务不在同一个 SQL 库 | 让 `tasks.storage.url` 共用主 SQL `database.url` |
 
-## 参考
-
-- [EVENT 第 1 节](../../crates/runtime/docs/EVENT.md#1-发布与投递)：事件发布与订阅合同
-- [mailer 示例](../../examples/mailer/README.md)：用 `durable` 订阅发送事务邮件
-- [多实例集群](16-cluster.md)：集群环境下三种订阅的执行表现
+继续阅读 [EVENT 第 1 节](../../crates/runtime/docs/EVENT.md#1-发布与投递)、[mailer 示例](../../examples/mailer/README.md)、[多实例集群](16-cluster.md)。

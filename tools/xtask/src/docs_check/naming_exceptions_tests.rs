@@ -14,8 +14,8 @@ fn a_missing_or_extra_state_word_fails() {
     assert_eq!(
         states(naming, WORDS),
         [
-            "docs/NAMING.md: the state word `open` in setters::STATES is missing from the `由闭包算出的状态值（..）` list",
-            "docs/NAMING.md: `selected` in the `由闭包算出的状态值（..）` list is not in setters::STATES; add it there or drop it from the list",
+            "docs/maintainers/NAMING.md: the state word `open` in setters::STATES is missing from the `由闭包算出的状态值（..）` list",
+            "docs/maintainers/NAMING.md: `selected` in the `由闭包算出的状态值（..）` list is not in setters::STATES; add it there or drop it from the list",
         ]
     );
 }

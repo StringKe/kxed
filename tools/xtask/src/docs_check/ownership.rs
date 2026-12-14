@@ -1,4 +1,4 @@
-//! `docs/README.md` 的「细节登记」表把容易被抄走的细节句与常量登记到唯一的主参考：
+//! `docs/maintainers/WRITING.md` 的「细节登记」表把容易被抄走的细节句与常量登记到唯一的主参考：
 //! 识别文本只能在主参考里出现，别处的散文与表格要改成链接。代码块里的出现不算。
 
 use super::links::Anchors;
@@ -7,7 +7,7 @@ use super::{join, read, repetition, Tracked};
 use anyhow::Result;
 use std::path::Path;
 
-pub(super) const README: &str = "docs/README.md";
+pub(super) const README: &str = "docs/maintainers/WRITING.md";
 const HEAD: [&str; 3] = ["细节", "识别文本", "主参考"];
 
 pub(super) struct Entry {
@@ -60,7 +60,7 @@ pub(super) fn entries(readme: &str) -> (Vec<Entry>, Vec<String>) {
             Some((path, anchor)) => (path, Some(anchor.to_owned())),
             None => (reference.as_str(), None),
         };
-        let Some(owner) = join("docs", path) else {
+        let Some(owner) = join("docs/maintainers", path) else {
             failures.push(format!(
                 "{README}:{}: `{reference}` leaves the repository",
                 row.line
@@ -135,7 +135,12 @@ pub(super) fn outside(entries: &[Entry], documents: &[(String, String)]) -> Vec<
                     .iter()
                     .filter(|text| line.contains(text.as_str()))
                 {
-                    failures.push(format!("{document}:{}: `{text}` is owned by docs/{}; replace the detail with a link to docs/{}", index + 1, entry.reference, entry.reference));
+                    let mut reference = entry.owner.clone();
+                    if let Some(anchor) = &entry.anchor {
+                        reference.push('#');
+                        reference.push_str(anchor);
+                    }
+                    failures.push(format!("{document}:{}: `{text}` is owned by {reference}; replace the detail with a link to {reference}", index + 1));
                 }
             }
         }

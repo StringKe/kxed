@@ -17,7 +17,7 @@ fn numbered_pages_come_first_in_order_and_single_guides_follow() {
         "docs/guide/01-start.md",
         "docs/guide/assets/03-x.md",
         "docs/guide/notes.md",
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
     ])
     .unwrap();
     let mut expected = vec![

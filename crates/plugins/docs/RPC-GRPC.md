@@ -1,19 +1,15 @@
-# Procedure 的 gRPC 导出
+# 通过 gRPC 调用 Procedure
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-无需手写 `.proto` 文件或维护第二套代码生成流程，自动根据应用的对外 Procedure 契约动态生成 Protobuf 描述符并在 `POST /kxed.rpc.Kxed/{Method}` 上提供标准 gRPC 服务（复用同一套认证、授权、参数校验、限流与幂等流水线）。
+已有 Procedure 需要供 gRPC 客户端调用时，注册 `GrpcProceduresPlugin`。它按契约生成 `kxed.rpc.Kxed` 服务，支持单次请求和服务端流。已有手写的 `.proto` 服务可另开 `grpc`，通过 `kxed::grpc::GrpcRoutes` 挂载。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-grpc` 特性（独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["rpc-grpc"] }`）：
 
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["rpc-grpc", "http2"] }
 ```
 
-编写标准 Procedure 并在 `App` 上注册 `GrpcProceduresPlugin::new()`：
+下面的 `chat.send_message` 接收一段长度为 1 到 500 的文本，返回带 `sent: ` 前缀的字符串。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -42,13 +38,21 @@ async fn main() -> kxed::Result<()> {
 
 ## 调用与 `.proto` 导出
 
-- **服务与方法命名规则**：统一生成 `package kxed.rpc;` 下的 `service Kxed`，每个对外 Procedure 映射为一个同名帕斯卡方法，例如 `chat.send_message` 对应 `POST /kxed.rpc.Kxed/ChatSendMessage`（若两个契约折算出相同方法名，启动直接报错拦截；`internal` 契约不导出）。
-- **导出 `.proto` 供下游使用**：调用 `GrpcProceduresPlugin::proto()` 即可获取完整 `.proto` 文本，直接交给 `grpcurl -proto` 调试或交由 `protoc` 生成跨语言 gRPC 桩代码。应用若同时拥有手写的原生 `.proto` 服务，仍通过 `kxed::grpc::GrpcRoutes` 挂载，两者路径互不冲突。
-- **标准帧与错误 Trailer**：遵循标准 5 字节头 Protobuf 帧格式；业务或框架错误以 trailers-only 响应返回，自动映射 `grpc-status`、百分号编码的 `grpc-message` 以及机器错误码 `kxed-error`。
+1. 契约名按分段转为方法名。`chat.send_message` 对应 `POST /kxed.rpc.Kxed/ChatSendMessage`。标记为 `internal` 的过程不导出。
+2. 插件构建完成后，`proto()` 返回 `Some(&str)`。把文本保存成 `.proto` 后交给 `grpcurl -proto` 或 `protoc`。刚创建的插件尚未生成描述符，返回 `None`。
+3. 若启动报两个过程映射到同一方法，修改其中一个契约名，再导出客户端。
 
 ## 授权与校验
 
-与 `AuthPlugin` 组合使用时，`/kxed.rpc.Kxed/{Method}` 外层允许匿名建立连接与调用 `public` 契约，不会一刀切拦截；调用受保护契约时自动提取请求头中的 `authorization: Bearer <token>` 或 Cookie 会话完成身份认证，随后进入与 `/_rpc` 完全一致的 8 步安全流水线（`role`、`permission`、`can`、Garde 参数校验、`rate_limit` 与幂等键全部原样生效）。
+`public` 过程允许匿名调用。受保护的过程通过 `AuthPlugin` 读取 Bearer 令牌或 Cookie，会执行与 `/_rpc` 相同的授权、Garde 校验、限流与幂等检查。
+
+客户端按标准 5 字节帧头解码 Protobuf。失败时检查 `grpc-status`、百分号编码的 `grpc-message` 和机器错误码 `kxed-error`。在响应正文开始前失败时，服务端可只发 trailers。
+
+| 失败类别 | gRPC 状态 | 处理 |
+| --- | --- | --- |
+| `NotExecuted` | 14 `UNAVAILABLE` | 确认服务恢复后重试 |
+| `Indeterminate` | 2 `UNKNOWN` | 查询业务结果，避免重复写入 |
+| `Settled` | 按[状态映射](../src/rpc/grpc/status.rs)返回 | 例如 3 检查参数，16 检查凭据，7 检查权限 |
 
 ## JSON Schema 到 Protobuf 映射表
 
@@ -61,6 +65,6 @@ async fn main() -> kxed::Result<()> {
 | 无入参 / 返回 `()` 或 `null` | `kxed.rpc.Empty` |
 | 多态联合 `oneOf`、`anyOf` 或动态键值字典 | `string`（承载序列化 JSON 文本） |
 
-`Found<E>` 与业务入参组合时，生成消息包含绑定 `id` 和业务字段。调用必须提供 `id`，数值 `0` 也须显式发送。支持缺省的标量字段使用 `optional`，以区分缺席与零值。旧客户端若省略零值，就沿用缺省行为，重新生成客户端后可显式发送零值。
-
-Protobuf 的 `repeated` 线格式无法区分缺席与空列表。必填列表按空列表解码，可省略的列表字段按缺席解码，并应用 Rust 入参的缺省行为。
+- `Found<E>` 与业务字段合并时，必须传 `id`，即使值为 0。
+- 有默认值的标量使用 `optional`。旧客户端省略零值时会应用默认值，需要显式传 0 时重新生成客户端。
+- `repeated` 无法区分空列表与缺席。必填列表解码为空，可省略列表按缺席处理。

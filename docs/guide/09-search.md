@@ -1,21 +1,10 @@
 # 全文检索
 
-本篇在 SQLite 聊天消息表上接入 `SearchPlugin`，让新写入的消息在后台自动同步进搜索索引，并提供支持按房间筛选的关键词全文搜索接口。
-
-```mermaid
-flowchart LR
-    tx["业务写事务 begin_write"] --> row["写入 messages 业务表"]
-    tx --> outbox["search.record 写入同步 Outbox"]
-    outbox --> relay["后台增量同步到搜索索引"]
-    q["search.search 查询"] --> idx["1. 索引匹配主键 ID"]
-    idx --> hydrate["2. 回业务表读取最新可见行"]
-```
+在 SQLite 中存储聊天消息，按关键词检索，再用房间名缩小范围。
 
 ## 配置数据库与索引自动同步
 
-直接在业务大表上手写 `LIKE '%rust%'` 无法按匹配相关度排序，数据量大了还会拖慢数据库。`SearchPlugin` 默认直接利用你现有的关系数据库完成全文检索（开发和起步阶段无需安装任何外部搜索引擎），日后数据量增长时改一行配置就能切到 Elasticsearch 或 OpenSearch；检索时先从索引拿到匹配的主键 ID，再回数据库查最新行，刚删掉的记录绝不会返回给前端。
-
-首先开启 SQLite、迁移和搜索三个 feature，新建 `Cargo.toml`：
+新建 `Cargo.toml`。
 
 ```toml
 [package]
@@ -25,18 +14,18 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "search"] }
+kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "task-sqlite", "search"] }
 ```
 
 指定本地 SQLite 数据库文件（请把运行生成的 `chat.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`）。
 
-新建 `config/database.toml`：
+新建 `config/database.toml`。
 
 ```toml
 url = "sqlite://chat.sqlite?mode=rwc"
 ```
 
-接着开启索引同步开关，插件会自动建好变更队列表并在后台把新数据同步到搜索引擎。新建 `config/search.toml`：
+新建 `config/search.toml`，开启后台同步。
 
 ```toml
 [sync]
@@ -45,13 +34,9 @@ enabled = true
 
 ## 声明可搜索字段并编写读写接口
 
-接下来的 `src/archive.rs` 把数据表和全文检索串成了完整的三步：
+对 `text` 做全文搜索，`room` 只做精确匹配。把消息和索引变更写进同一事务，失败时一起回滚。
 
-- **声明搜索与过滤字段（`impl Searchable for Message`）**：`schema()` 指定 `text` 列做关键词全文搜索、`room` 列做精确筛选；`document()` 返回要送进索引的 JSON（如果某条记录归档隐藏、不想再被搜到，返回 `None` 就会自动从索引中删掉它）。
-- **消息与同步记录同事务保存（`archive`）**：开启数据库写事务插入聊天消息后，紧接着在同一事务里调用 `search.record::<Message>(&txn, &model)` 再提交。这样万一事务回滚，同步记录也会一起回滚；哪怕外部搜索引擎短暂抖动，后台同步协程也会自动重试补齐。
-- **关键词检索叠加房间过滤（`find`）**：构造 `SearchRequest::new(Scope::global()).text(query.q)` 搜索文本，URL 传了 `room` 参数时再追加 `Filter::eq("room", room)` 缩小范围。
-
-新建 `src/archive.rs`：
+新建 `src/archive.rs`。
 
 ```rust
 use kxed::plugins::search::{Filter, IndexSchema, Scope, SearchRequest, Searchable, Total};
@@ -227,7 +212,7 @@ pub(crate) async fn find(
 
 ## 注册同步实体并启动服务
 
-在入口先挂载 `SeaOrmPlugin` 建好 `messages` 表（锁机制说明见 [SeaORM plugin 的业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移)），再把 `archive::Message` 注册进 `SearchPlugin` 的 `SyncRegistry`，启动时就会自动准备好对应的搜索索引并开启后台同步协程。新建 `src/main.rs`：
+新建 `src/main.rs`。先建表，再把 `Message` 注册到 `SyncRegistry`。
 
 ```rust
 mod archive;
@@ -252,12 +237,11 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-> [!IMPORTANT]
-> 本篇聊天室不分租户，所以查询写了 `Scope::global()`。在多租户应用里检索数据时，必须从已验证的登录上下文提取 `tenant: CurrentTenant` 并传入 `Scope::tenant("tenant_id", tenant.as_str())`，严禁直接把前端可控的查询参数 `query.tenant` 塞进 `Scope::tenant`（详见 [SECURITY.md](../../SECURITY.md#对象级授权与租户作用域)）。
+本例所有房间共用 `Scope::global()`。多租户应用必须从认证上下文读取租户并传给 `Scope::tenant`，禁止信任客户端提供的租户 ID。
 
 ## 验证
 
-在空库状态下启动 `cargo run`（操作约定见 [怎么读](README.md#怎么读)），另开一个终端先写入三条不同房间和内容的聊天记录：
+在空库中运行 `cargo run`，另开终端写入三条消息。
 
 ```bash exec
 curl --fail -H 'content-type: application/json' -d '{"room":"lobby","author":"alice","text":"Rust async runtime"}' http://127.0.0.1:8080/archive; echo
@@ -265,7 +249,7 @@ curl --fail -H 'content-type: application/json' -d '{"room":"dev","author":"bob"
 curl --fail -H 'content-type: application/json' -d '{"room":"lobby","author":"carol","text":"lunch at noon"}' http://127.0.0.1:8080/archive; echo
 ```
 
-预期输出：
+预期输出如下。
 
 ```text output
 {"id":1}
@@ -280,23 +264,18 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust'; echo
 curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 ```
 
-预期输出（SQLite 搜索后端默认按主键升序返回命中记录）：
+搜索 `rust` 应命中两条。增加 `room=lobby` 后只保留第 1 条。
 
 ```text output
 {"total":2,"items":[{"id":1,"room":"lobby","author":"alice","text":"Rust async runtime"},{"id":2,"room":"dev","author":"bob","text":"rust error handling"}]}
 {"total":1,"items":[{"id":1,"room":"lobby","author":"alice","text":"Rust async runtime"}]}
 ```
 
-对比两次搜索结果：
-
-- 第一次搜索不区分大小写命中了 `id` 为 `1` 和 `2` 的两条含 `rust` 的消息，第 3 条无关消息被排除。
-- 第二次加上 `room=lobby` 后，只保留在 `lobby` 房间发言的第 1 条记录，`total` 同步变为 `1`。
-
 ## 扩容多实例与切换外部搜索引擎
 
-- **跑多实例集群**：默认的 `database` 搜索后端直接查询共享关系数据库（PostgreSQL 下会自动使用 `to_tsvector` 计算词频相关度排序），多个实例只要连接同一个数据库就能协同工作（见 [多实例集群](16-cluster.md)）；如果配置成了纯内存搜索后端，多实例启动会直接报错拦截。
-- **切换到独立搜索引擎**：开启 Elasticsearch 或 OpenSearch 对应 feature 并修改 `search.engine` 即可，上面的 `archive` 和 `find` 业务代码一行不用改。切换后调用一次 `Search::import` 导入历史存量数据（未用 `with_sync` 的实体可调 `Search::prepare::<M>()` 建索引）。
-- **变更已上线索引字段**：修改线上已有索引的字段类型时，平滑重建步骤见 [改字段类型](../../crates/plugins/docs/SEARCH-SYNC.md#改字段类型)，完整示例见 [search 示例](../../examples/search/README.md) 与 [search 示例测试](../../examples/search/src/tests.rs)。
+多实例要使用共享数据库或外部引擎。内存引擎只支持单实例。
+启用对应 feature，修改 `search.engine` 后，调用 `Search::import` 导入已有数据。
+索引字段类型变更见[重建索引](../../crates/plugins/docs/SEARCH-SYNC.md#改字段类型)。完整工程见[文章搜索](../../examples/search/README.md)。
 
 ## 常见排错
 
@@ -306,9 +285,3 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 | 加 `Filter::eq` 筛选时报字段不支持过滤 | 该字段未在 `Searchable::schema()` 的 `.filterable([..])` 列表中声明 | 把需要精确过滤的列名加入 `.filterable(["room"])` 并重建索引 |
 | SQLite 并发归档偶发锁冲突 | 用 `db.begin()` 开启了延迟事务，同时写业务表与 Outbox 时锁升级冲突 | 统一使用 `db.begin_write().await?` 开启立即写事务 |
 | 多实例启动拒绝内存搜索后端 | 集群模式下单机内存索引无法跨实例共享 | 保持默认的 `database` 后端，或切换为共享的 Elasticsearch / OpenSearch |
-
-## 参考
-
-- [Search README](../../crates/plugins/docs/SEARCH.md)：各搜索引擎后端与全部配置键说明
-- [search 示例](../../examples/search/README.md)：连接外部搜索引擎、删除同步与存量全量导入
-- [SeaORM plugin](../../crates/plugins/docs/SEAORM.md)：数据库连接池与启动建表迁移

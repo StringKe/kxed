@@ -1,12 +1,8 @@
-# 出站 HTTP 客户端
+# 调用外部 HTTP 服务
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-管理全进程共享的出站 HTTP 连接池，自动继承当前请求或后台 Task 的剩余截止时间并透传 `x-request-id` 与 W3C `traceparent` 链路追踪头，内置幂等安全重试、SSRF 内网地址拦截、有界并发回包内存预算以及零网络单测替身 `HttpFake`。实战示例见 [分页、OpenAPI 与出站 HTTP 教程](../../../docs/guide/22-openapi-http-client.md)。
+`HttpClient` 复用连接池，按请求或任务的剩余时间限制调用。测试替身 `HttpFake` 需在开发依赖中开启 `testing`。见[调用教程](../../../docs/guide/22-openapi-http-client.md)。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `http-client` 特性（编写单元测试替身时在 `[dev-dependencies]` 加开 `testing`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["http-client"] }`）：
 
 ```toml
 [dependencies]
@@ -16,7 +12,7 @@ kxed = { version = "0.0.19-alpha", features = ["http-client"] }
 kxed = { version = "0.0.19-alpha", features = ["http-client", "testing"] }
 ```
 
-在应用配置文件中设置默认超时（可选，开箱即有合理默认值）：
+以下为默认超时。要覆盖默认值，将配置写入应用配置文件。
 
 ```toml
 [http_client]
@@ -24,7 +20,7 @@ timeout = "10s"
 connect_timeout = "3s"
 ```
 
-在应用中注册 `HttpClientPlugin::new()`，即可在业务 Procedure、Task 或事件订阅中通过 `ctx.http()?` 调用外部第三方接口：
+注册 `HttpClientPlugin`，在 Procedure、任务或事件订阅中调用 `ctx.http()?`。示例假设上游按 `idempotency-key` 去重。域名和令牌为占位值，测试可用 [HttpFake](#单元测试替身httpfake)。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -67,53 +63,31 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 请求、重试与测试
 
 ### 发起请求、重试与期限继承
 
-通过 `ctx.http()?` 链式调用 `get`/`post`/`put`/`patch`/`delete`/`head`，搭配 `.with_token`、`.with_basic_auth`、`.header`、`.query`、`.json`、`.form` 或 `.body` 组装请求：
+| 目标 | 方法 |
+| --- | --- |
+| 选择请求方法 | `get`、`post`、`put`、`patch`、`delete`、`head` |
+| 附认证和参数 | `with_token`、`with_basic_auth`、`header`、`query` |
+| 发送 JSON、表单或字节 | `json`、`form`、`body` |
+| 只接受 2xx | `receive_json::<T>()` 解码 JSON，`receive_text()` 返回字符串 |
+| 自行检查状态和响应头 | `send()` 返回 `HttpResponse`，包括未跟随的 3xx 和上游错误响应 |
 
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::http_client::AppCtxHttp;
-use serde::{Deserialize, Serialize};
-use std::time::Duration;
+单次响应最多 16 MiB（`MAX_RESPONSE_BYTES`）。请求自动传递 `x-request-id` 和 `traceparent`。
 
-#[derive(Serialize)]
-struct Charge<'a> {
-    order_id: &'a str,
-    amount: u64,
-}
+示例的 `retry(3, Duration::from_millis(200))` 包含首次发送，最多再试两次，依次等 200 ms 和 400 ms。默认只发一次。按[失败分类](#失败分类与状态码)决定能否重试。
 
-#[derive(Deserialize)]
-struct Receipt {
-    id: String,
-}
+- `NotExecuted` 包括建连失败和上游 408、429、503，配置重试后可重发。
+- `Indeterminate` 包括超时、传输中断和其余 5xx，仅幂等请求重发。GET、HEAD、PUT、DELETE 默认幂等。POST、PATCH 需上游支持去重，自行传入幂等键后再调用 `idempotent()`，该方法不生成键。
+- `Settled` 不重试。
 
-async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
-    let receipt: Receipt = ctx
-        .http()?
-        .post("https://pay.example.com/v1/charges")
-        .with_token("sk_live_example")
-        .header("idempotency-key", order_id)
-        .idempotent()
-        .json(&Charge { order_id, amount: 4200 })
-        .timeout(Duration::from_secs(5))
-        .retry(3, Duration::from_millis(200))
-        .receive_json()
-        .await?;
-    Ok(receipt.id)
-}
-```
-
-- **三种接收方式**：`.receive_json::<T>()`（要求 2xx 并解码 JSON）、`.receive_text()`（要求 2xx 并返回字符串）、`.send()`（任意状态码均返回 `HttpResponse`，方便自行检查状态码或响应头；单次响应上限 `MAX_RESPONSE_BYTES` 16 MiB）。
-- **幂等安全重试**：`.retry(attempts, backoff)` 默认只对确定未执行的 `NotExecuted` 错误与幂等方法（`GET`/`HEAD`/`PUT`/`DELETE`）的 `Indeterminate` 错误自动重发（遵守上游 `Retry-After` 头）；携带了幂等键的 `POST`/`PATCH` 显式调用 `.idempotent()` 后才会对超时与 5xx 重发。
-- **自动继承上下文期限与链路头**：单次尝试超时取 `.timeout(..)`（或 `http_client.timeout`）与当前 `ctx.deadline()` 剩余时间的较小值，外层请求或任务已超时则不再白发网络请求；自动透传 `x-request-id` 与 `traceparent`。
+每次尝试取 `timeout` 和 `ctx.deadline()` 剩余时间中的较小值。若 `Retry-After` 比退避更长，按它等待。超过单次超时或剩余时间不足时停止重试。
 
 ### 重定向与 SSRF
 
-当请求 URL 来自用户输入（如用户自定义 Webhook 回调地址、网页链接摘要抓取、远程图片拉取）时，链式调用 `.only_public_targets()` 阻断对内网、回环与云厂商元数据地址（如 `169.254.169.254`、`100.100.100.200`）的 SSRF 探测：
+处理用户提供的 Webhook 或资源 URL 时，先在客户端调用 `only_public_targets()`。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -125,12 +99,13 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 }
 ```
 
-- **DNS Rebinding 免疫**：地址合法性直接在底层建连 DNS 解析器内核验并复用该解析地址建连（覆盖全部 IANA 保留/私网 IPv4、IPv6、IPv4-mapped IPv6 与 NAT64 段，且绕过环境变量代理直连），解析出任一非公网 IP 立即拦截并返回 422 `http_client_private_target_denied`。
-- **同源重定向限制**：客户端仅跟随同 Origin（或同主机 `http` 升 `https` 默认端口）至多 10 跳重定向，拒绝跨域名 302 跳转到内网。若整个服务只访问公网第三方 API，也可全局开启 `http_client.only_public_targets = true`（未显式调 `only_public_targets()` 却命中私网时返 500 `http_client_private_upstream_denied`）。
+解析结果中只要有一个非公网地址，请求就会失败。客户端用已检查的地址直连，忽略环境代理。显式调用被拒时返回 422，仅全局配置 `http_client.only_public_targets = true` 触发时返回 500。
+
+最多跟随 10 次同源重定向。例外是同一主机从默认端口的 HTTP 升级到默认端口的 HTTPS。
 
 ### 单元测试替身（`HttpFake`）
 
-启用 `testing` 特性后，使用 `HttpFake` 在内存中拦截出站请求并断言调用次数、请求头与 JSON 体，无需启动外部 Mock 服务器（未匹配的意外请求直接报 500 `http_client_fake_route_not_found`，防止测试误打真实外网）：
+启用 `testing` 后，给 `HttpFake` 注册预期请求并断言发送记录。未匹配的请求返回 500 `http_client_fake_route_not_found`，不会访问外网。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -146,7 +121,7 @@ async fn reads_the_rate_from_the_fake() {
 }
 ```
 
-在完整应用或插件测试中，通过 `App::provide(fake.clone())`（或 `PluginHarness::state(fake.clone())`）注入后，业务代码里的 `ctx.http()?` 会自动路由至 `HttpFake`（还可用 `FakeResponse::timeout()` 与 `connect_failure()` 测试重试与降级逻辑）：
+用 `App::provide(fake.clone())` 或 `PluginHarness::state(fake.clone())` 验证 `ctx.http()?`。下面断言只发送一次且状态是 202。改用 `FakeResponse::timeout()` 或 `connect_failure()` 可检查重试次数。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -173,18 +148,18 @@ async fn the_handler_path_uses_the_fake() {
 
 ## 配置
 
-| 键 | 缺省 | 范围与含义 |
+| 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `http_client.timeout` | `10s` | 单次尝试从建连到读完响应体的默认上限，范围 `10ms..=300s`（可按请求 `.timeout(..)` 覆盖） |
+| `http_client.timeout` | `10s` | 从建连到读完响应的上限，`10ms..=300s`。可用 `.timeout(..)` 覆盖 |
 | `http_client.connect_timeout` | `3s` | DNS 解析、TCP 与 TLS 握手上限，范围 `10ms..=timeout` |
 | `http_client.user_agent` | `kxed/` 加 crate 版本 | 默认 `User-Agent` 请求头 |
-| `http_client.max_in_flight` | `128` | 单实例同时在途的出站请求并发上限，范围 `1..=65536` |
-| `http_client.max_in_flight_response_bytes` | `268435456`（256MiB） | 单实例正在读取的在途响应体总内存预算，范围 `16MiB..=64GiB` |
-| `http_client.only_public_targets` | `false` | 设为 `true` 时全局强制拦截一切非公网目标地址，见 [重定向与 SSRF](#重定向与-ssrf) |
+| `http_client.max_in_flight` | `128` | 实例出站并发上限，`1..=65536` |
+| `http_client.max_in_flight_response_bytes` | `268435456`（256 MiB） | 实例读取响应体的内存预算，`16 MiB..=64 GiB` |
+| `http_client.only_public_targets` | `false` | 全局[限制为公网目标](#重定向与-ssrf) |
 
 ## 失败分类与状态码
 
-`HttpClientError` 实现了 `CallFailure`，在 handler 中用 `?` 自动映射为脱敏响应（上游 4xx 统一映射为 502 以免前端将第三方 401 误认为本系统掉线；告警日志自动剥离 query 参数并将路径中的长密钥段脱敏为 `{N bytes}`）：
+`HttpClientError` 实现 `CallFailure`。用 `?` 转成 `AppErr` 时，上游 401 映射到 502，408 和 429 映射到 503。告警日志移除查询参数，路径中的长密钥段替换为 `{N bytes}`。
 
 | 故障情形 | 错误变体 | 重试分类 | HTTP 状态码 | 错误码 `code` |
 | --- | --- | --- | --- | --- |

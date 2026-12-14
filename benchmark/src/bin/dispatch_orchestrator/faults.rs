@@ -1,5 +1,5 @@
 //! `--faults`：执行进程在调用途中被 SIGKILL 或 SIGSTOP 时，调用方按 Result dispatch 的错误分类在期限内得到错误。
-//! 判据见 docs/RELIABILITY.md 的 D-F 一节。
+//! 判据见 docs/maintainers/RELIABILITY.md 的 D-F 一节。
 
 use super::process::Node;
 use super::protocol::{Command, Outcome, Reply};

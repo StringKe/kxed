@@ -1,12 +1,10 @@
 # 文件上传、静态资源与对象存储
 
-本篇搭建带类型嗅探的流式文件上传、本地静态目录挂载以及基于 `ObjectStorePlugin` 的对象读写与安全下载接口。开发环境写入本地目录，上线改配置即可切换至 S3 兼容存储。
+托管静态文件，用表单上传文件，再从本地对象存储下载并核对内容。
 
 ## 配置上传、静态目录与对象存储
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。
-
-第 1 步，新建 `Cargo.toml`，启用文件上传、静态资源与对象存储特性：
+新建 `Cargo.toml`。
 
 ```toml
 [package]
@@ -19,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { version = "0.0.19-alpha", features = ["multipart", "static-files", "object-store"] }
 ```
 
-第 2 步，新建 `config/static_files.toml`，把相对工作目录的 `public` 文件夹挂载到 `/assets` 前缀：
+新建 `config/static_files.toml`，把相对工作目录的 `public` 文件夹挂载到 `/assets` 前缀。
 
 ```toml
 [[mounts]]
@@ -27,7 +25,7 @@ route = "/assets"
 dir = "public"
 ```
 
-第 3 步，新建 `config/object_store.toml`，开发阶段使用本机目录后端持久化上传对象（线上改为 `[s3]` 段即可，业务代码零改动）：
+新建 `config/object_store.toml`，用本机目录存储上传对象。
 
 ```toml
 [local]
@@ -36,7 +34,7 @@ root = "storage/app"
 
 ## 编写流式上传与安全下载接口
 
-第 4 步，新建 `src/files.rs`。上传接口用 `FileRule` 校验文件大小与魔数类型，并由服务端分配递增对象键、调用 `file.store` 边读边写入对象存储；下载接口用 `download` 流式回传并附加安全响应头：
+新建 `src/files.rs`。上传前检查大小和文件头，由服务端分配对象键。下载时分段读取并返回文件。
 
 ```rust
 use kxed::axum::http::HeaderMap;
@@ -98,7 +96,7 @@ pub(crate) async fn download(ctx: AppCtx, Path(id): Path<u64>, headers: HeaderMa
 }
 ```
 
-第 5 步，注册 `ObjectStorePlugin::new()` 并挂载上传与下载路由，写 `src/main.rs`：
+新建 `src/main.rs`，注册 `ObjectStorePlugin::new()` 并挂载上传与下载路由。
 
 ```rust
 mod files;
@@ -123,7 +121,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-先准备静态文件目录与本地对象存储根目录，再启动服务：
+准备静态目录和存储目录，然后启动服务。
 
 ```bash exec
 mkdir -p public storage/app
@@ -134,7 +132,7 @@ printf 'body { margin: 0; }\n' > public/app.css
 cargo run
 ```
 
-依次验证静态资源读取、Multipart 流式上传写入对象存储、以及下载内容与安全响应头：
+另开终端读取样式文件，再上传、下载并检查响应头。
 
 ```bash exec
 curl --fail --silent http://127.0.0.1:8080/assets/app.css
@@ -144,7 +142,7 @@ curl --silent --include http://127.0.0.1:8080/downloads/1 | tr -d '\r' | grep -i
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/downloads/999
 ```
 
-预期输出：
+预期输出如下。
 
 ```text output
 body { margin: 0; }
@@ -155,21 +153,13 @@ x-content-type-options: nosniff
 404
 ```
 
-- 第 1 行读取静态目录 `public/app.css`。
-- 第 2 行将上传内容流式落盘至 `storage/app/uploads/1`，返回实测类型 `text/plain` 与 20 字节大小。
-- 后 4 行验证 `download` 读出完整原文、强制附加 `attachment` 与 `nosniff` 响应头，访问不存在的对象键返回 `404`。
+应看到原文、`attachment` 和 `nosniff`。不存在的对象返回 `404`。
 
 ## 文件上传与对象存储生产要点
 
-| 能力 | 推荐写法 | 生产边界 |
-| --- | --- | --- |
-| 上传大小与类型校验 | `FileRule::new().max_bytes(..).mime(&[..])` | 整包同时受 `server.http.max_body_bytes`（默认 2 MiB）限制；按文件头魔数嗅探（SVG 不归入 `image/*`） |
-| 大文件流式写入 | `file.store(&stores, &key).await?` | 小于 8 MiB 单次原子 PUT，8 MiB 及以上自动分片并发上传，中断自动清理残留分片 |
-| 对象键与下载防护 | 服务端生成主键 `ObjectPath::from(..)` + `download` / `inline` | 绝不拼接客户端原始文件名；`inline` 仅放行安全位图、PDF 与音视频，HTML/SVG 强制降级附件 |
-| 静态目录与多实例 | `static_files.mounts` + S3 后端 | 静态资源随镜像一致打包；多实例集群下对象存储必须改用 `object_store.s3.*`（本地目录会被启动护栏拦截） |
-
-- **切换 S3 与多存储桶**：线上在 `config/object_store.toml` 改为 `[s3]`（配置 `bucket`、`region` 与可选 `endpoint`）即可对接 AWS S3、MinIO 或 Cloudflare R2；配置 `object_store.disks.<name>.*` 后通过 `ctx.object_store_of("archive")?` 访问多个存储桶，大文件直传可用 `signed_url`（详见 [object-store README](../../crates/plugins/docs/OBJECT-STORE.md)）。
-- **单测隔离**：自动化测试中可用 `ObjectStorePlugin::memory()` 替换 `ObjectStorePlugin::new()`，不接触本地磁盘或网络即可测试上传下载逻辑。
+- 用 `FileRule` 同时校验文件大小和类型。对象键由服务端生成，禁止直接拼接上传文件名。
+- 多实例使用共享存储，见 [S3 与多存储桶](../../crates/plugins/docs/OBJECT-STORE.md)。
+- 测试时用 `ObjectStorePlugin::memory()` 隔离文件读写。
 
 ## 常见排错
 
@@ -180,8 +170,4 @@ x-content-type-options: nosniff
 | 多实例集群启动拦截 `object_store` | 集群模式下仍配置了单机 `object_store.local.root` | 生产集群切换为 `object_store.s3.*`；确有共享网络盘时再写入 `fabric.allow_process_local` |
 | 本地测试对 `download` 或 `signed_url` 报错 | `local` / `memory` 存储不支持 `signed_url`（返 `500` `object_store_failed`） | 预签名链接仅在 S3 后端可用，本地开发改用服务端 `download` 代理或本地 MinIO |
 
-## 参考
-
-- [object-store README](../../crates/plugins/docs/OBJECT-STORE.md)：S3 配置、多盘镜像、图片缩略图变体与大对象分段读写
-- [multipart README](../../crates/core/src/handler/multipart/README.md)：流式表单解析、MIME 魔数与错误码
-- [多语言、模板与缓存](21-i18n-templates.md)：Fluent 翻译、MiniJinja 模板渲染、缓存与原生 SSE
+继续阅读 [object-store README](../../crates/plugins/docs/OBJECT-STORE.md)、[multipart README](../../crates/core/src/handler/multipart/README.md)、[多语言、模板与缓存](21-i18n-templates.md)。

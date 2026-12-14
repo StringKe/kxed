@@ -16,7 +16,7 @@ fn documents(files: &[(&str, String)]) -> Vec<String> {
 }
 
 fn tail(document: &str, line: usize, length: usize, owner: &str, owner_line: usize) -> String {
-    format!("{document}:{line}: repeats {length} characters of {owner}:{owner_line}; keep the detail in its owner listed in docs/README.md#细节归属 and link to it")
+    format!("{document}:{line}: repeats {length} characters of {owner}:{owner_line}; keep the detail in its owner listed in docs/maintainers/WRITING.md#细节归属 and link to it")
 }
 
 #[test]
@@ -39,10 +39,19 @@ fn fifty_shared_characters_across_files_fail_and_forty_nine_pass() {
 fn the_reported_length_is_the_longest_common_run() {
     let text = shared(63);
     let found = documents(&[
-        ("docs/SPEC.md", format!("甲{text}乙\n")),
-        ("docs/DESIGN.md", format!("丙{text}丁\n")),
+        ("docs/reference/SPEC.md", format!("甲{text}乙\n")),
+        ("docs/concepts/DESIGN.md", format!("丙{text}丁\n")),
     ]);
-    assert_eq!(found, [tail("docs/DESIGN.md", 1, 63, "docs/SPEC.md", 1)]);
+    assert_eq!(
+        found,
+        [tail(
+            "docs/concepts/DESIGN.md",
+            1,
+            63,
+            "docs/reference/SPEC.md",
+            1
+        )]
+    );
 }
 
 #[test]
@@ -90,7 +99,7 @@ fn history_is_not_scanned_but_native_rules_are() {
     assert!(!scanned("CHANGELOG.md"));
     for document in [
         "README.md",
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
         "docs/guide/01-start.md",
         "CLAUDE.md",
         ".claude/rules/code-shape.md",

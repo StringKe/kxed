@@ -31,7 +31,7 @@ fn the_entry_shared_helpers_and_tests_are_not_rule_modules() {
 fn a_table_listing_every_rule_module_passes() {
     let modules = set(&["links.rs", "slug.rs", "layout.rs"]);
     assert_eq!(
-        check("docs/README.md", "源文件", TABLE, &modules),
+        check("docs/maintainers/WRITING.md", "源文件", TABLE, &modules),
         Vec::<String>::new()
     );
 }
@@ -39,10 +39,11 @@ fn a_table_listing_every_rule_module_passes() {
 #[test]
 fn an_unlisted_module_and_a_stale_row_both_fail() {
     let modules = set(&["links.rs", "layout.rs", "command_names.rs"]);
-    let failures = check("docs/README.md", "源文件", TABLE, &modules);
+    let failures = check("docs/maintainers/WRITING.md", "源文件", TABLE, &modules);
     assert_eq!(failures.len(), 2, "{failures:#?}");
     assert!(
-        failures[0].starts_with("docs/README.md:5: ") && failures[0].contains("command_names.rs"),
+        failures[0].starts_with("docs/maintainers/WRITING.md:5: ")
+            && failures[0].contains("command_names.rs"),
         "{failures:#?}"
     );
     assert!(failures[1].contains("lists `slug.rs`"), "{failures:#?}");

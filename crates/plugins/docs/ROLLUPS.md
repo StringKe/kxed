@@ -1,8 +1,6 @@
-# 增量预聚合（Rollups）
+# 增量预聚合
 
-> 归属 [kxed](https://crates.io/crates/kxed) 插件生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
-
-基于 SeaORM 强类型派生宏的增量预聚合引擎，面向报表汇总、运营看板与跨服务对账。系统以 5 分钟刻度在四库一致只读快照（TiDB `AS OF TIMESTAMP`、PostgreSQL / MySQL `REPEATABLE READ READ ONLY`、SQLite 一致读事务）内发现变更并重算切片，按逐格 Diff 写入净变化行，最终在单一全局水位线 `C` 原子发布。完整可运行工程见 [增量预聚合教程](../../../docs/guide/30-rollups.md)。
+报表按 5 分钟重算发生变化的数据，整批完成后再推进查询截止时间。多实例共享写锁和报表缓存时用 `cache-redis`。见[报表教程](../../../docs/guide/30-rollups.md)。
 
 ```mermaid
 flowchart LR
@@ -16,13 +14,12 @@ flowchart LR
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `rollups` 与数据库驱动特性（多实例防脑裂写锁与跨实例报表缓存一并开启 `cache` 或 `cache-redis`）：
-
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = [
     "rollups",
     "seaorm-sqlite",
+    "task-sqlite",
     "seaorm-migration",
     "cache",
 ] }
@@ -32,7 +29,6 @@ kxed = { version = "0.0.19-alpha", features = [
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use async_trait::async_trait;
 use kxed::plugins::cache::CachePlugin;
 use kxed::plugins::rollups::{
     RollupError, RollupKey, RollupMeasures, RollupSlice, RollupSource, RollupSourceSpec,
@@ -85,7 +81,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 声明报表与更新数据
 
 ### 强类型契约与派生宏
 
@@ -229,7 +225,16 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 
 ### 错误码与 Prometheus 指标
 
-`RollupError` 转换为 `AppErr` 时，按错误原因映射至稳定 HTTP 状态码与错误码：`InvalidRequest` 为 400 `invalid_rollup_request`，`NotFound` 为 404 `not_found`，`StaleVersion` 为 409 `database_stale`，`UnmarkedSourceWrite` 为 409 `database_violation`，`CutoffNotPublished` / `Unavailable` 为 503 `database_unavailable`，`Busy` 为 503 `database_busy`，`NotRegistered` 为 500 `state_not_registered`，`Storage` 为 500 `database_failed`。
+| `RollupError` | HTTP | `AppErr` 错误码 |
+| --- | --- | --- |
+| `InvalidRequest` | 400 | `invalid_rollup_request` |
+| `NotFound` | 404 | `not_found` |
+| `StaleVersion` | 409 | `database_stale` |
+| `UnmarkedSourceWrite` | 409 | `database_violation` |
+| `CutoffNotPublished`、`Unavailable` | 503 | `database_unavailable` |
+| `Busy` | 503 | `database_busy` |
+| `NotRegistered` | 500 | `state_not_registered` |
+| `Storage` | 500 | `database_failed` |
 
 | 指标 | 类型与标签 | 含义 |
 | --- | --- | --- |

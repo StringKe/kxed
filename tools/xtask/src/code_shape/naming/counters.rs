@@ -1,4 +1,4 @@
-//! 读一个计数器的公开 getter 与快照字段同形，以 `_total` 结尾（`docs/NAMING.md` 第 7 节）；trait impl 不看。
+//! 读一个计数器的公开 getter 与快照字段同形，以 `_total` 结尾（`docs/maintainers/NAMING.md` 第 7 节）；trait impl 不看。
 //! 计数 getter 是 `impl <X>Metrics` 里返回 `u64` 的 `pub fn`，以及任一固有 impl 里返回 `u64` 或 `usize`、方法体只读同文件里仅经
 //! `fetch_add` 累加的原子，或整个方法体是一个以 `_total(..)` 调用收尾的表达式的 `pub fn`；`Metrics` 块里的 `usize` 是 gauge。
 
@@ -13,7 +13,7 @@ const BODY_INDENT: usize = 4;
 /// 签名跨行时最多看这么多行。
 const SIGNATURE_LINES: usize = 8;
 const INCREMENT: &str = ".fetch_add(";
-/// 取值由 kxed 定死的标签（`docs/NAMING.md` 第 7 节的标签词表）。
+/// 取值由 kxed 定死的标签（`docs/maintainers/NAMING.md` 第 7 节的标签词表）。
 const CLOSED_LABELS: &[&str] = &["operation", "source", "reason", "outcome"];
 const TEXT: &[&str] = &["&str", "&'static str", "String", "&String"];
 /// 收什么都能编译的转换参数，写错标签值也只读到 0。
@@ -64,7 +64,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if !counter {
             continue;
         }
-        failures.push(format!("{name}:{}: `{function}` reads a counter; name it after the metric without the `kxed_<domain>_` prefix and keep `_total`, like the snapshot fields (docs/NAMING.md section 7)", index + 1));
+        failures.push(format!("{name}:{}: `{function}` reads a counter; name it after the metric without the `kxed_<domain>_` prefix and keep `_total`, like the snapshot fields (docs/maintainers/NAMING.md section 7)", index + 1));
     }
     failures
 }
@@ -88,7 +88,7 @@ fn label_failures(name: &str, lines: &[&str]) -> Vec<String> {
             let generic = CONVERTING.contains(&kind);
             let closed = CLOSED_LABELS.contains(&parameter) && TEXT.contains(&kind);
             if generic || closed {
-                failures.push(format!("{name}:{}: `{function}` takes label `{parameter}` as `{kind}`; closed labels take the public label enum, an application-named guard takes `&str` (docs/NAMING.md section 7)", index + 1));
+                failures.push(format!("{name}:{}: `{function}` takes label `{parameter}` as `{kind}`; closed labels take the public label enum, an application-named guard takes `&str` (docs/maintainers/NAMING.md section 7)", index + 1));
             }
         }
     }

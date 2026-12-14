@@ -1,4 +1,4 @@
-//! `docs/LAYOUT.md` 第 1 节的 Cargo 依赖方向。只看 normal 与 build 依赖：dev 依赖不进下游依赖图，
+//! `docs/maintainers/LAYOUT.md` 第 1 节的 Cargo 依赖方向。只看 normal 与 build 依赖：dev 依赖不进下游依赖图，
 //! 测试可以借用 `kxed-core` 的 harness；外部生态库不在规则内。
 
 use anyhow::{Context, Result};

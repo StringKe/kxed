@@ -1,37 +1,41 @@
-# Task
+# Task 后台任务与定时调度
 
-> [!NOTE]
-> Task 是 kxed 唯一的后台任务与定时调度能力。本文定义 Task 声明、提交构建器、状态机、重试与幂等、Cron 协调、跨进程亲和路由及死信运维的完整合同。Task、Result dispatch 与 Event 的选型分工见 [SPEC 第 7 节](../../../docs/SPEC.md#7-taskresult-dispatch-和-event)，持久存储底层协议见 [STORAGE](STORAGE.md)。
+把耗时操作交给后台执行时，用 `ctx.submit(task).await?` 取得句柄。[任务教程](../../../docs/guide/10-tasks.md)提供可运行示例。仅需通知订阅方时先看 [Task 与 Event 的区别](../../../docs/reference/SPEC.md#7-taskresult-dispatch-和-event)。
 
-```mermaid
-flowchart LR
-    trig["触发来源：Now / At / After / Cron"] --> admit["TaskService 接纳（持久 TaskStore 或显式内存队列）"]
-    admit --> mode{"TaskMode"}
-    mode -->|"Normal"| norm["单次 handler 执行 -> Succeeded / 重试 / Dead"]
-    mode -->|"Map"| map["map 产出 Normal child -> 等全部结束生成 MapReport"]
-    mode -->|"MapReduce"| mr["map 产出 child -> 流式 reduce 汇总结果"]
-```
+| 要做什么 | 参考 |
+| --- | --- |
+| 查询状态、取结果或取消 | [句柄和状态](#2-taskidhandle状态和结果) |
+| 设置超时，避免重复执行副作用 | [重试与幂等](#4-deadlineretry-和幂等) |
+| 定时运行、修改或取消计划 | [Cron](#5-trigger-和-cron-occurrence) |
+| 共享队列、重放死信 | [持久化](STORAGE.md) · [队列与死信](#8-死信优先级与队列分组) |
 
 ## 1. 封闭类型和声明
 
-`TaskMode` 封闭为 `Normal`、`Map`、`MapReduce` 三种模式；触发器封闭为一次性 `Now`、`At`、`After` 与周期计划 `CronSchedule` 两套独立公开类型（不把 `reduce` 拆成第四种模式，也不设合一的公开 `Trigger` 枚举）：
+`TaskMode` 有三种模式。`Normal` 执行一次处理函数，`Map` 拆成子任务后生成 `MapReport`，`MapReduce` 逐步归并子任务结果。详见[模式与后继](#3-normalmap-和-mapreduce)。
 
-<!-- 不编译：封闭类型的形状摘要，CronSchedule 的私有字段省略 -->
-```rust,ignore
-pub enum TaskMode { Normal, Map, MapReduce }
-pub enum InstanceTrigger { Now, At(SystemTime), After(Duration) }
-pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */ }
-```
+一次性触发用 `InstanceTrigger::Now`、`At(SystemTime)` 或 `After(Duration)`。周期计划单独用 `CronSchedule`。
 
 ### Task 声明的写法
 
-`#[task]` 直接标注在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 块上（`T` 自行派生 `Serialize` 与 `Deserialize`）：
+将 `#[task]` 标在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 上。为 `T` 派生 `Serialize` 和 `Deserialize`。
 
-- **签名自动推导**：模式、输出 `O`、错误 `E` 与子任务 `type Child` 从方法签名 `Result<O, E>` 唯一推导（在宏属性中手写 `mode`、`output`、`error` 或 `child` 会编译报错）。
-- **异步方法形态**：`NormalTask::run(self, &TaskCtx)`、`MapTask::map(self, &MapCtx<Self::Child>)`、`MapReduceTask::map(&mut self, &MapCtx<Self::Child>)`（修改后的 `&mut self` 在 `seal` 后持久化为检查点供 `reduce` 重建）与 `MapReduceTask::reduce(self, &ReduceCtx<..>)`。
-- **失败钩子 `failed`**：在 `impl NormalTask` 内定义 `async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<E>)` 即可在结算为 `Failed`（含死信）时同事务原子接纳一条钩子任务（`ctx.origin()` 为 `TaskOrigin::Failed(原 TaskId)`，用 `ctx.delivery_key()` 去重；`Cancelled`、`DeadlineExceeded`、`Lost` 不触发，钩子自身不重试；显式内存模式返回 `TaskRegisterError::FailedHookRequiresDurable`）。
+宏从方法签名 `Result<O, E>` 和关联类型 `type Child` 推导模式、输出、错误和子任务。在宏属性里指定 `mode`、`output`、`error` 或 `child` 会编译失败。
 
-声明属性参数全部可选：
+| 类型 | 异步方法 |
+| --- | --- |
+| Normal | `NormalTask::run(self, &TaskCtx)` |
+| Map | `MapTask::map(self, &MapCtx<Self::Child>)` |
+| MapReduce | `MapReduceTask::map(&mut self, &MapCtx<Self::Child>)` 和 `MapReduceTask::reduce(self, &ReduceCtx<..>)` |
+
+MapReduce 在 `seal` 后把修改过的 `self` 存为检查点，供 `reduce` 重建。
+
+要在失败时执行钩子，在 `impl NormalTask` 中定义 `async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<E>)`。
+
+- 结算为 `Failed`（含死信）时，同一事务接纳一条钩子任务。`ctx.origin()` 为 `TaskOrigin::Failed(原 TaskId)`。用 `ctx.delivery_key()` 去重。
+- `Cancelled`、`DeadlineExceeded` 和 `Lost` 不触发钩子。钩子自身不重试。
+- 显式内存模式返回 `TaskRegisterError::FailedHookRequiresDurable`。
+
+声明属性中的参数均可省略。
 
 | 属性参数 | 作用与约束 | 缺省值 |
 |---|---|---|
@@ -47,8 +51,6 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `unique_period = "10m"` / `unique_on_conflict = "keep" \| "replace"` | 唯一锁有效时间窗（1ms..=365d 整毫秒）与冲突策略（`replace` 取消未开始的旧记录并入队新提交） | 挡到阶段结束 / `"keep"` |
 | `rate = "60/1m"` / `global_concurrency = 2` | 仅限持久 Normal Task：全集群窗口限速（窗口 1ms..=24h）与全集群并发上限（1..=1024） | 不限速 / 仅本机并发 |
 | `slow = "5s"` | 仅限 Normal Task：单次 attempt 超阈值限频写 WARN（`0s` 关闭，覆盖 `tasks.slow_threshold`） | `tasks.slow_threshold` |
-
-加密兼容与未认领普查：
 
 - **平滑开关 `encrypted`**：读方按首字节区分密文与明文，增删属性或配合 `aliases` 改名均可平滑读取；轮换密钥时旧 key 须留在 `app.previous_keys` 直至旧记录结束；幂等指纹使用 `app.key` 对明文做 keyed hash。
 - **启动普查 `name_census`**：`TaskPlugin` 启动时扫描无声明或别名认领的未结束记录，按 `(键, 名字)` 写 warn 并更新 `kxed_task_unregistered_name_records`（超时仅 warn 不阻断启动）。
@@ -87,7 +89,8 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 ### TaskPlugin 与执行上下文
 
 - **读取执行节点状态**：`TaskCtx`、`MapCtx` 与 `ReduceCtx` 读取实际执行进程的 `AppCtx`；连接池与请求身份不跨进程传输。
-- **审计操作者传递**：`TaskCtx::actor()` 在提交时捕获 `current_actor()`（无作用域为 `system`，Cron 为 `cron`，子任务与 reducer 继承 root）并在 `within_actor` 内运行；它仅用于审计列记录而非业务授权（授权任务请用 `task` 位置 procedure，见 [SPEC 执行位置](../../../docs/SPEC.md#执行位置)）。
+- **审计**。提交时捕获 `current_actor()`，任务在 `within_actor` 内运行，`TaskCtx::actor()` 读取操作者。无作用域时取 `system`，Cron 取 `cron`，子任务和 reducer 继承 root。
+- **授权**。操作者只用于审计列。需要权限检查时使用 `task` 位置的 procedure，见 [SPEC 执行位置](../../../docs/reference/SPEC.md#执行位置)。
 
 ### TaskSettings 与 scheduler 存活
 
@@ -99,12 +102,23 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | 启动首次受控 `poll` 发现 scheduler 已停止 | 应用启动直接失败 |
 | 运行期非停机退出，或持久 dispatcher 遇非暂时存储错误 / panic | 关闭准入并拉低 readiness；持久模式在 `control_timeout` 内并发释放已领租约供其他节点接管，内存模式将未完项置为 `Lost` |
 | Cron 扫描遇单行损坏 vs 无法定位单行的错误 | 单行按 `(id, incarnation)` 排除一租期；无法定位则暂停本机 Cron 一租期（见 `STORAGE.md`） |
-| 进入停机 `drain_for`（完成屏障） | 关闭外部与 Cron 准入，已接纳任务与子图经内部闸门跑完；超时返 `TaskControlError::Timeout` 并打细分计数 warn |
+| 进入停机 `drain_for` | 停止接收外部任务和 Cron，允许已接纳的任务及子图继续运行。停机流程每次最多等待 3 秒，时间用尽时返回 `TaskControlError::Timeout` |
+| 随后执行 `shutdown_for` | 取消剩余执行并释放持久租约。仅排空超时且清理成功时记录警告，清理出错才报告本阶段失败 |
 
 ## 2. TaskId、handle、状态和结果
 
-- **不透明标识与回查**：`TaskId` 为 16 字节（JSON/路径序列化为 32 位小写 hex，CBOR/postcard 为二进制），携带 coordinator generation 与单调 attempt。`ctx.lookup_task::<T>(id).await?` 与 `lookup_cron::<T>(id).await?` 对非法格式回 400 `task_invalid_id`，未装插件回 503 `task_owner_unavailable`，类型不符回 404。
-- **12 种状态与 5 种终态**：`TaskStatus` 含 `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing` 及六个单次 CAS 终态 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`、`Dead`（状态码 11，其 `outcome()` 仍映射为五终态 `TaskOutcome` 中的 `Failed`）。
+`TaskId` 是 16 字节的不透明标识，携带 coordinator generation 与单调 attempt。JSON 和路径使用 32 位小写 hex，CBOR 和 postcard 使用二进制。
+
+用 `ctx.lookup_task::<T>(id).await?` 或 `lookup_cron::<T>(id).await?` 回查。格式非法返回 400 `task_invalid_id`，未安装插件返回 503 `task_owner_unavailable`，类型不符返回 404。
+
+`TaskStatus` 有 12 种状态，其中 6 种通过单次 CAS 进入终态。`outcome()` 映射到 5 种 `TaskOutcome`。
+
+| 状态组 | 值 |
+| --- | --- |
+| 非终态 | `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing` |
+| 对应同名结果的终态 | `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost` |
+| 死信终态 | `Dead`（状态码 11），结果为 `Failed` |
+
 - **两阶段过期保留**：持久终态过 `tasks.results.ttl` 后先进入等长宽限期（查询回 410 `task_result_expired`，取消回 `NotFound`），宽限期结束物理回收后才回 404 `task_not_found`。
 - **取消幂等与优先检查**：`cancel()` 对已取消回 `Cancelled`、其他终态回 `TooLate { status }`（持久模式同事务关闭未完 child）；worker 每次 `poll` 前优先检查取消与 deadline。
 
@@ -120,7 +134,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 
 ### admission 期限
 
-同一次准入共享单一绝对期限，满载结局如下：
+同一次准入的各阶段共用一个绝对期限。
 
 | 容量满载位置 | 准入结局 |
 |---|---|
@@ -154,14 +168,6 @@ flowchart TD
 ### Task 状态机
 
 ```mermaid
-flowchart LR
-    AtAfter["InstanceTrigger::At/After"] --> Scheduled
-    Cron["Cron occurrence"] --> Scheduled
-    Now["InstanceTrigger::Now"] --> Queued
-    Scheduled --> Queued
-```
-
-```mermaid
 stateDiagram-v2
     state "terminal" as NormalDone
     state "terminal MapReport" as MapDone
@@ -178,8 +184,12 @@ stateDiagram-v2
 
 ## 3. Normal、Map 和 MapReduce
 
-- **分批追加与单槽防死锁**：mapper 通过 `emit_child` / `emit_children`（先整批验重 `DuplicateKey` 与容量 `Capacity`，再按 64 条 / 1MiB 分块原子落盘，崩溃重放幂等复用）产出子任务，完成后必须调用 `seal()` 才进入 `WaitingChildren`；等容量期间临时交还执行槽，故 `concurrency = 1` 也不会死锁。
-- **Map 汇总与进度查询**：`Map` 结束后产出定长 `MapReport`（全成回 `Succeeded(report)`，有败回 `Failed(Children { report })`）；`TaskHandle::progress().await` 读取 `BatchProgress`（SQL 索引聚合、Redis O(1) 累加，见 [Task 存储协议](STORAGE.md#graphstore-协议)）。
+1. mapper 调用 `emit_child` 或 `emit_children`。运行时先整批检查重复键（`DuplicateKey`）与容量（`Capacity`），再按 64 条或 1MiB 分块，每块原子落盘。崩溃重放时复用已有记录。
+2. 等待容量时临时交还执行槽，`concurrency = 1` 也能继续执行。
+3. 产出全部子任务后调用 `seal()`，任务才进入 `WaitingChildren`。
+
+- **Map** 返回定长 `MapReport`。全部成功时为 `Succeeded(report)`，有失败时为 `Failed(Children { report })`。
+- **进度**。用 `TaskHandle::progress().await` 读取 `BatchProgress`。SQL 用索引聚合，Redis 以 O(1) 累加。见 [Task 存储协议](STORAGE.md#graphstore-协议)。
 - **MapReduce 流式归约**：全部 child 终态后按 ordinal 逐条流式解码 `MapChildOutcome<T>` 运行 `reduce`；接管重跑时从 `map` 检查点与完整子结果序列重新归约，副作用须保持幂等。
 
 ### 后继与失败钩子的持久化
@@ -213,11 +223,21 @@ root 准入时冻结单一绝对 execution deadline（跨排队、map、child、
 | Normal 已开始 attempt，或 Map/MapReduce 的 mapper/reducer 运行期失联 | 在 `max_attempts` 之外至多接管 2 次；超出结算为 `Lost`（计 `kxed_task_terminal_total{state="lost"}`） |
 | 等待 child 期间失联，或已开始检查点未确认且成功写回未开始 | 不计接管次数 |
 
-中间件、检查点、推迟与事务同提交规则：
+`App::task_middleware(m)` 包裹 Normal Task 每次 attempt。调用 `ctx.snooze_for(delay)?` 后返回 `Ok`，记录回到 `Scheduled`，沿用当前 attempt 和检查点，不扣重试次数。delay 最长 30d，超限返回 400 `task_invalid_snooze`。
 
-- **中间件与推迟**：`App::task_middleware(m)` 包裹 Normal Task 每次 attempt；`ctx.snooze_for(delay)?`（`<= 30d`，超限 400 `task_invalid_snooze`）配 `Ok` 返回可将记录放回 `Scheduled` 同一 attempt，不扣重试且保留检查点。
-- **业务检查点 `ctx.checkpoint(&state)`**：在租约下保存进度（超 `max_input` 回 413 `task_too_large`），`last_checkpoint::<S>()?` 读回；失租回 503 `task_lease_lost`（转发执行的任务经 `KIND_TASK_PROGRESS` 回送持有方落盘，断连回 503 `task_owner_unavailable`；Map/reducer 调它回 500 `task_internal`）。
-- **滚动预排空与协作交还**：`ctx.is_draining()` 与 `ctx.drain_token()` 仅在实例优雅停机或管理端口触发 `POST /drain/tasks`（`TaskService::begin_task_drain`）时生效，与业务 `TaskHandle::cancel()` 严格解耦（业务取消不会触发 `is_draining()`，直接使任务结算为 `Cancelled`）。handler 调用 `return Err(ctx.yield_for_handoff(&state).await)` 先在当前租约保存检查点并返回 503 `task_handoff_draining`，调度器随即零延迟释放租约并将持久记录置回 `Queued`，供其他存活实例秒级读回 `last_checkpoint` 续跑；交还递增 `handoffs` 与 `kxed_task_handoff_total` 而不消耗业务 `attempt` 重试次数，连续交还达 `MAX_HANDOFFS`（8 次）后回落 `RetryPolicy` 处置（失租返 503 `task_lease_lost`，Map/reducer 返 500 `task_internal`）。
+在租约内用 `ctx.checkpoint(&state)` 保存进度，`last_checkpoint::<S>()?` 读回。转发执行时，`KIND_TASK_PROGRESS` 将检查点发回租约持有方落盘。
+
+| 检查点失败原因 | 返回值 |
+| --- | --- |
+| 超过 `max_input` | 413 `task_too_large` |
+| 失租 | 503 `task_lease_lost` |
+| 与持有方断连 | 503 `task_owner_unavailable` |
+| Map 或 reducer 调用 | 500 `task_internal` |
+
+- **停机时交还任务**。优雅停机或管理端口 `POST /drain/tasks` 触发 `ctx.is_draining()` 和 `ctx.drain_token()`。`TaskHandle::cancel()` 直接结算为 `Cancelled`。
+  1. handler 返回 `Err(ctx.yield_for_handoff(&state).await)`，保存检查点并报告 503 `task_handoff_draining`。
+  2. 调度器立即释放租约，任务回到 `Queued`。下一实例用 `last_checkpoint` 恢复进度。
+  3. 交还只增加 `handoffs` 与 `kxed_task_handoff_total`。连续达到 `MAX_HANDOFFS`（8 次）后按 `RetryPolicy` 处理。失租返回 503 `task_lease_lost`，Map 或 reducer 返回 500 `task_internal`。
 
 <!-- 不编译：省略业务函数 step_batch 的协作交还示例 -->
 ```rust,ignore
@@ -242,8 +262,12 @@ impl NormalTask for BackfillJob {
     }
 }
 ```
-- **幂等键格式**：`IdempotencyKeyHeader` 将登录请求编码为 `<guard>:<len>:<subject>:<key>`、匿名请求编码为 `-:<key>`（非法回 400 `task_invalid_idempotency_key`，认证不可用回 503 `authentication_unavailable`）；`.key(..)` 在保留期内对同声明同摘要复用句柄，异内容回 `IdempotencyConflict`。
-- **SQL 事务内提交 `.within(&txn)`**：写入前核对[库身份](../../../docs/GLOSSARY.md#db-identity)（见 [STORAGE.md 的事务内接纳](STORAGE.md#事务内接纳)），SQLite 须用 `db.begin_write()` 以 IMMEDIATE 开启防升级锁回 503 `task_storage_unavailable`：
+
+`IdempotencyKeyHeader` 对登录请求使用 `<guard>:<len>:<subject>:<key>`，匿名请求用 `-:<key>`。格式非法返回 400 `task_invalid_idempotency_key`，认证不可用返回 503 `authentication_unavailable`。
+
+使用 `.key(..)` 后，保留期内同键、同声明、同摘要复用句柄。内容不同返回 `IdempotencyConflict`。
+
+SQL 事务内提交 `.within(&txn)` 时，写入前[核对数据库](STORAGE.md#事务内接纳)的[身份](../../../docs/reference/GLOSSARY.md#db-identity)。SQLite 用 `db.begin_write()` 开启 IMMEDIATE 事务，避免升级锁时返回 503 `task_storage_unavailable`。
 
 | `.within(&txn)` 条件 | 结局与状态码 |
 |---|---|
@@ -265,7 +289,9 @@ impl NormalTask for BackfillJob {
 
 ### 计划句柄与命名计划
 
-- **原子换代**：`declare_cron` / `App::cron` 的计划名限 1..=256 字节（越界回 `CronScheduleError::InvalidName`）。持久 ID 由 `(声明名, 计划名)` 派生，内容变化调 `replace_cron` 换新代次（旧句柄取消回 `Superseded`，高代次记录不被低代次覆盖）；内存模式按 `(声明时刻, id)` 保留最新并广播墓碑。
+- **声明**。`declare_cron` 和 `App::cron` 的计划名限 1..=256 字节，越界返回 `CronScheduleError::InvalidName`。
+- **持久模式**。ID 由 `(声明名, 计划名)` 派生。修改内容时调用 `replace_cron` 原子换代。旧句柄取消时返回 `Superseded`。低代次不能覆盖高代次。
+- **内存模式**。按 `(声明时刻, id)` 保留最新计划，并广播墓碑。
 
 ### App::cron 的对账与代次
 
@@ -279,7 +305,13 @@ impl NormalTask for BackfillJob {
 
 ### 不比对声明类型的运维方法
 
-`TaskService` 提供供 CLI 使用的五个无类型入口：`inspect_any(id)`、`cancel_any(id)`、`cron_schedules_by_name(name, after, limit)`（未知名字 404 `task_not_found`）、`trigger_cron(id)`（立即接纳一条 `Now` 任务，内存模式回 `ProcessLocal`）、`dead_census()` 与跨声明目录 `cron_schedule_page(task, after, limit)`。
+| `TaskService` 运维接口 | 用途 |
+| --- | --- |
+| `inspect_any(id)`、`cancel_any(id)` | 查看或取消任意声明的任务 |
+| `cron_schedules_by_name(name, after, limit)` | 按名称列出计划，名称未知返回 404 `task_not_found` |
+| `cron_schedule_page(task, after, limit)` | 跨声明分页查计划 |
+| `trigger_cron(id)` | 立即提交 `Now` 任务，内存模式返回 `ProcessLocal` |
+| `dead_census()` | 统计死信 |
 
 ### 持久 Cron 的扫描、错过触发与防重叠
 
@@ -302,7 +334,9 @@ impl NormalTask for BackfillJob {
 
 ### 显式内存模式的 Cron HRW
 
-成员变化时旧 owner 经 `KIND_TASK_CRON_SEEN_HANDOFF` 移交容量 8 的已触发窗口（计 `kxed_task_cron_seen_transfer_total`，实现细节见[第 9.5 节](#95-triggercron-occurrence-和-routing)）；本机容量满时推迟游标并计 `deferred`；心跳延迟超 `tasks.cron.resume_fence`（默认 3s）时先向对端探测确认取消状态再恢复触发。
+- 成员变化时，旧 owner 经 `KIND_TASK_CRON_SEEN_HANDOFF` 移交容量为 8 的已触发窗口。计数见 `kxed_task_cron_seen_transfer_total`，实现见[第 9.5 节](#95-triggercron-occurrence-和-routing)。
+- 本机容量满时推迟游标并计 `deferred`。
+- 心跳延迟超出 `tasks.cron.resume_fence`（默认 3s）时，先向对端确认取消状态，再恢复触发。
 
 ## 6. 有界 ownership 和 Bytes
 
@@ -311,7 +345,8 @@ impl NormalTask for BackfillJob {
 ## 7. N=1、N>1、Fabric adapter 和 durability
 
 - **优先级领取与亲和选路**：持久队列按 `High > Normal > Low` 及到期时间领取（满批自动发提示接力唤醒同伴）；`.affinity(TaskAffinity::new(R::NAME, key)?)`（上限各 256 字节）复用 Resident HRW 将任务优先路由至实体所在节点（degraded 时退回普通选路）。
-- **远端执行与租约观察**：`KIND_TASK_EXECUTE` 转发持久任务时携带完整租约，接收端持续观察同一存储上的租约状态（失租立即中止回 `Aborted`，见 [`STORAGE.md`](STORAGE.md)）；亲和目标不可达或停机时，持久任务最多将同一 attempt 写回未开始交还 8 次（计 `kxed_task_handoff_total`），耗尽再交 `RetryPolicy`：
+- **远端执行**。`KIND_TASK_EXECUTE` 转发持久任务时携带完整租约。接收端持续[核对同一存储的租约](STORAGE.md#租约与执行权)，失租立即中止并返回 `Aborted`。
+- **交还**。亲和目标不可达或停机时，将同一 attempt 写回未开始状态，计 `kxed_task_handoff_total`。最多交还 8 次，耗尽后交给 `RetryPolicy`。
 
 | 亲和或远端异常条件 | 分类 | 持久任务处置 | 关键指标 |
 |---|---|---|---|
@@ -319,9 +354,10 @@ impl NormalTask for BackfillJob {
 | 目标停机（`Closed`）、不可达，或停机打断（`Interrupted`） | `NotExecuted` / `Indeterminate` | 至多指数退避交还 8 次，耗尽按对应分类交 `RetryPolicy` | `kxed_task_handoff_total{outcome="released\|exhausted"}` |
 | 传输超时、应答损坏、确定性存储错误或本机 attempt 超时 | `Indeterminate` | 不交还，直接交 `RetryPolicy` | `kxed_task_attempt_total{outcome="indeterminate\|timeout"}` |
 
-- **信封版本与损坏隔离**：持久信封读写格式 7/6、兼容读格式 5；未知格式不结算并计 `kxed_task_unexplained_records_total{outcome="foreign_format"}`（触发 `KxedTaskForeignFormatReleased`，用 `task list/cancel --foreign-format` 处置）；损坏记录在第 5 次领取时结算为 `Failed(Unreadable)`。
+- **持久信封**。读写格式 7/6，兼容读取格式 5。损坏记录在第 5 次领取时结算为 `Failed(Unreadable)`。
+- **未知格式**。不结算，计 `kxed_task_unexplained_records_total{outcome="foreign_format"}` 并触发 `KxedTaskForeignFormatReleased`。用 `task list/cancel --foreign-format` 处置。
 
-Task 公开错误的 HTTP 状态码与机器码映射汇总如下：
+Task 错误可按 HTTP 状态码和机器码定位。
 
 | 错误情形 | HTTP | 机器码 `code` |
 |---|---|---|
@@ -355,10 +391,13 @@ Task 公开错误的 HTTP 状态码与机器码映射汇总如下：
 | `requeue_dead_letters(query)` | 整页逐条重投，返回 `DeadLetterReplay { replayed, failed, next, interrupted }` 支持断点续跑 |
 | `purge_dead(ids)` | 单次至多 256 个 ID，立即置过期交回收循环物理删除 |
 
-队列控制、并发隔离与维护状态合同：
+队列控制、互斥与限额按以下规则生效。
 
 - **队列与动态控制**：至多 16 个队列（`#[task(queue = "..")]` 或 `tasks.routes.<task>` 配置改投）；`pause_queue[_for]`、`resume_queue`、`set_queue_concurrency` 与 `queue_states()` 读写共享控制行，各节点按 `poll_interval` 同步。
-- **互斥、唯一与全局限额**：均依赖持久存储（缺存储时在预检与启动期由 `storage_refusal` 拦截）：`exclusive`（1..=128B）保证同键至多单实例持租约执行；`unique`（1..=256B，禁与 `.cancellation` 同用）在阻挡期内复用句柄或 `Replace` 替换未开始旧项；`rate` 与 `global_concurrency` 跨全集群限速限并发（超限留队不扣 attempt）。
+- **存储要求**。以下选项依赖持久存储，缺失时 `storage_refusal` 在预检与启动时拒绝。
+  - `exclusive`（1..=128B）保证同键至多一个实例持租约执行。
+  - `unique`（1..=256B）在阻挡期内复用句柄，或用 `Replace` 替换尚未开始的旧项。禁止与 `.cancellation` 同用。
+  - `rate` 与 `global_concurrency` 分别限制集群速率和并发。超限时任务留队，不扣 attempt。
 - **维护模式控制行**：`maintenance()` 与 `set_maintenance(..)` 优先写 Task 控制行（回退业务库 `kxed_task_control` 或本地 `kxed-maintenance` 文件）；放行口令（32..=128 字符）只存 blake3 哈希，错误口令按来源限流每分钟 10 次（超限回 429 `rate_limited`）。
 
 ## 9. 实现
@@ -399,6 +438,14 @@ Normal worker 原地轮询业务 future 免逐任务 spawn；Map 分块接纳见
 
 ### 9.6 双 admission gate、drain 和恢复
 
-运行时分设外部根任务闸门与内部子图闸门：`begin_shutdown` 先置 `work_intake=false` 并关外部闸门切走新流量，让在途图任务经内部闸门跑完收尾，最后由 `TaskTracker` 汇合全部协程后再关闭存储连接池。
+停机时，`begin_shutdown` 将 `work_intake` 设为 `false`，停止接收根任务。在途任务仍可提交子任务。插件在共享的 12 秒内完成清理，其中单次等待任务结束最多 3 秒。任务协程退出后才关闭存储连接池。
 
-两阶段任务预排空入口通过 `TaskService::begin_task_drain()`、`is_task_draining()`、`in_flight_tasks()` 与 `task_drain_status()`（返回 `TaskDrainStatus { draining, in_flight }`）暴露，并由内网管理端口 `GET /drain/tasks` 与 `POST /drain/tasks` 代理（绝不挂载业务端口）：触发后立即停止本实例领取新任务与新 Cron 触发，同时激活在途任务的 `drain_token` 驱动长任务协作交还。
+内网管理端口提供两阶段任务排空，不在业务端口挂载。
+
+| 接口 | 对应 API | 行为 |
+| --- | --- | --- |
+| `POST /drain/tasks` | `TaskService::begin_task_drain()` | 本实例立即停止领取新任务与触发新 Cron，激活在途任务的 `drain_token`，供长任务协作交还 |
+| `GET /drain/tasks` | `task_drain_status()` | 返回 `TaskDrainStatus { draining, in_flight }` |
+| `DELETE /drain/tasks` 或 `POST /drain/tasks/resume` | `resume_task_drain()` | 取消预排空，恢复领取任务和触发 Cron。已进入停机阶段时返回 409，`draining` 仍为 `true` |
+
+进程内还可分别调用 `is_task_draining()` 和 `in_flight_tasks()`。

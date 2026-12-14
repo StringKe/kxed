@@ -1,10 +1,8 @@
-# benchmark
+# 运行性能测试
 
-本目录提供 kxed 的 release 性能、有界容量饱和与多进程门禁套件，统一通过 `cargo xtask perf-smoke` 或编译后的 `./target/release/kxed-*` 二进制运行。所有二进制共享根 `Cargo.lock` 并直接链接工作区产品代码；判定阈值见 [性能与容量验收](docs/BENCH.md)，多机自动化脚本见 [AWS 运行脚本](aws/README.md)。
+本地回归先跑 `cargo xtask perf-smoke`。吞吐量和扩容测试要记录主机、构建和存储配置，再按[验收标准](docs/BENCH.md)判定。多机运行见 [AWS 脚本](aws/README.md)。
 
 ## 本机最短路径
-
-日常开发按验证深度选择以下三条路径：
 
 | 场景 | 执行命令 | 说明 |
 | --- | --- | --- |
@@ -63,10 +61,10 @@ KXED_BENCH_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | `cargo xtask perf-smoke` | 本机 14 分钟同轮比值冒烟（支持 `--one-vcpu` 单核容器与 `--icount` 指令计数） | [perf-smoke](docs/BENCH.md#310-perf-smoke) |
 | `kxed-gates` | 单进程微基准、框架 SQLite/内存 Task 与多进程容量 sweep | [B/F/C 门禁](docs/BENCH.md#3-release-性能门禁) |
 | `kxed-fabric-orchestrator` | 驱动 `kxed-fabric-node` 验证多节点汇合、流控、死节点摘除与 O7 超限保护 | [O 门禁](docs/BENCH.md#34-多进程-fabric-门禁) |
-| `kxed-resident-orchestrator` | 驱动 `kxed-resident-node` 验证租约、冻结、崩溃接管、分区与 C1 账号连接 | [R 门禁](docs/BENCH.md#35-resident-多进程门禁)、[C1](../docs/RELIABILITY.md#c1-账号长连接) |
-| `kxed-task-orchestrator` | 四后端共享存储下的持久 Task 与 MapReduce 扩容及 `--[datasource-]partition` | [D 门禁](docs/BENCH.md#36-共享数据源的持久-task-门禁)、[T-DS](../docs/RELIABILITY.md#t-ds-task-数据源分区) |
+| `kxed-resident-orchestrator` | 驱动 `kxed-resident-node` 验证租约、冻结、崩溃接管、分区与 C1 账号连接 | [R 门禁](docs/BENCH.md#35-resident-多进程门禁)、[C1](../docs/maintainers/RELIABILITY.md#c1-账号长连接) |
+| `kxed-task-orchestrator` | 四后端共享存储下的持久 Task 与 MapReduce 扩容及 `--[datasource-]partition` | [D 门禁](docs/BENCH.md#36-共享数据源的持久-task-门禁)、[T-DS](../docs/maintainers/RELIABILITY.md#t-ds-task-数据源分区) |
 | `kxed-event-orchestrator` | 本机与跨节点 Event 回调吞吐、慢消费背压隔离、崩溃重入与排空 | [E 门禁](docs/BENCH.md#37-event-分发传播与监听者性能) |
-| `kxed-dispatch-orchestrator` | 对照 Tokio、`#[dispatch]` 与 Ask 开销（`--local-breakdown`）及 `--faults` 故障注入 | [D-F](../docs/RELIABILITY.md#d-f-dispatch-执行进程故障) |
+| `kxed-dispatch-orchestrator` | 对照 Tokio、`#[dispatch]` 与 Ask 开销（`--local-breakdown`）及 `--faults` 故障注入 | [D-F](../docs/maintainers/RELIABILITY.md#d-f-dispatch-执行进程故障) |
 | `kxed-saturate` | 有界资源超限持续施压 60s 的拒绝、内存、句柄与恢复验证 | [有界资源](docs/BENCH.md#21-有界资源) |
 | `kxed-surfaces` / `kxed-livecell-browser` | 全协议与插件性能面、2 倍过载、进程成本、2h soak 及 Chrome 点击 morph 测量 | [性能面](docs/BENCH.md#39-性能面) |
 | `kxed-bench-compare` | 离线对比两份 JSON 基线记录（由 `cargo xtask bench-compare` 调用） | [基线记录与比较](docs/BENCH.md#51-基线记录与比较) |

@@ -1,39 +1,33 @@
-# Redis/Valkey Task 存储
+# 用 Redis 或 Valkey 存储任务
 
-> [!NOTE]
-> `RedisTaskStore` 完整实现 `TaskStore`、`CronStore`、`GraphStore` 与 `DeadLetterStore`，向上提供与 SQL 后端完全一致的持久 Task、Cron、MapReduce 与死信能力（通用协议见 [STORAGE.md](STORAGE.md)）。
+`RedisTaskStore` 在同一主节点上保存任务、Cron、MapReduce 子图和死信。需要与业务 SQL 一起提交时，改用 [SQL 事务内接纳](STORAGE.md#事务内接纳)。
 
 ## 接入
 
-```toml
-[dependencies]
-kxed = { version = "0.0.19-alpha", features = ["task-redis"] }
-```
-
-依赖安装方式见 [仓库 README 快速开始](../../../README.md#快速开始)。任务配置示例：
+1. 给 `kxed` 启用 `task-redis`。使用 `rediss://` 或 `valkeys://` 时启用 `task-redis-tls`。
+2. 连接单个主端点并设置 `maxmemory-policy noeviction`。不支持 Cluster 分片、Sentinel 和读副本。
+3. 在应用配置中写入 `[tasks.storage]`。已有 `redis.url` 时可省略这里的 `url`。
 
 ```toml
-[storage]
-backend = "redis" # 未写 url 时自动复用已配置的 redis.url；亦可显式写 url 指向独立 Redis/Valkey 实例
+[tasks.storage]
+backend = "redis"
 url = "valkey://127.0.0.1:6379/0"
 namespace = "backend"
-max_connections = 4
-startup_timeout = "10s"
-connect_timeout = "5s"
-lease_duration = "30s"
-poll_interval = "100ms"
 ```
 
-- **连接协议与特性**：支持 `redis://`、`valkey://`；TLS 使用 `rediss://`、`valkeys://` 并开启 `task-redis-tls`（独立包为 `storage-redis` / `storage-redis-tls`，缺失返回 `FeatureDisabled`）。独立组装调 `TaskPlugin::with_redis_storage`，自管连接在 drain 后调 `RedisTaskStore::close`。
-- **单主端点与 `noeviction` 硬要求**：连接单个主端点（不支持 Cluster 分片、Sentinel 或读副本）；服务端必须配置 `maxmemory-policy noeviction`，否则启动与健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")`。
-- **最小命令权限**：账户需具备 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 及字符串、Hash、ZSET 读写权限（空库首次写 `:format` 另需 `EVAL` 与 `SCAN`）；日志自动脱敏连接串与载荷。
+`redis://` 和 `valkey://` 都使用明文连接。[任务配置](../../../docs/reference/CONFIGURATION.md)列出连接池、超时和租约参数。
+
+| 问题 | 处理 |
+| --- | --- |
+| 启动或健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")` | 在实际连接的主节点关闭淘汰策略 |
+| 账户权限不足 | 允许 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 和字符串、Hash、ZSET 读写。空库首次写 `:format` 另需 `EVAL` 与 `SCAN` |
+| 自行组装运行时 | 用 `TaskPlugin::with_redis_storage`。自管连接在 drain 后调 `RedisTaskStore::close` |
 
 ## 原子操作与恢复
 
-所有状态迁移均通过 Lua 脚本在主端点原子执行，租约与过期统一采用服务端 `TIME`（时钟监控指标见 [STORAGE.md](STORAGE.md#taskservice-接入)）：
+Lua 脚本在主端点原子地更新状态，用服务端 `TIME` 计算[租约与过期时间](STORAGE.md#taskservice-接入)。
 
-- **防错位 `[nonce, reply]` 包裹**：每次脚本调用生成唯一 nonce 作为返回首元素，对不上时读返 `Unavailable`、写返 `CommitUnknown`；Fred 关闭隐式重试，断线未发出命令由内置 `kxed-fred` 自动标为放弃，防止恢复后迟到写入。
-- **核心键布局一览**：
+每次调用用唯一的 nonce 核对 `[nonce, reply]`。不匹配时读返回 `Unavailable`，写返回 `CommitUnknown`。Fred 禁用隐式重试，断线前未发出的命令由 `kxed-fred` 放弃。
 
 | 功能域 | Redis 键后缀与结构 | 脚本协议要点 |
 | --- | --- | --- |
@@ -43,7 +37,9 @@ poll_interval = "100ms"
 | 死信、控制行与回收 | `:dead[:<name>]` ZSET、`:control` Hash、`:expires` ZSET | `finish` 脚本原子写入终态与 `.then`/`.catch`/`failed` 后继；`prune` 每批回收至多 64 项 |
 | Cron 计划与目录 | `:cron-ready:<摘要>`、`:cron-index:<摘要>`、`:cron-catalog` | 双 ZSET 同步推进与字典序分页；`:cron-catalog` 跨声明收录活跃计划，旧库经 `:cron-backfill` 每轮增量补齐 512 项 |
 
-- **分批领取与损坏隔离**：单次 Lua 扫至多 128 个候选，客户端至多续领 8 批（满 250ms 提前返回已得租约）；发现元数据缺失、类型不符或无法解码的损坏记录时，单条移入 `:quarantine` ZSET 并打带 `task_id` 的 error 日志，不阻塞同批其余任务（累计 5 次无法解释结算为 `Failed`）。
+一次 Lua 调用最多扫描 128 条记录。客户端最多续领 8 批，满 250ms 就返回已得租约。
+
+元数据缺失、类型错误或解码失败时，脚本把该记录移入 `:quarantine`，记录带 `task_id` 的错误日志，继续处理其余任务。累计 5 次无法解释则标记 `Failed`。
 
 ## 服务器繁忙与写满
 
@@ -75,10 +71,16 @@ Map / MapReduce 可在 Redis 内完成中间分片汇总，在 reducer 结束后
 
 ## 验证与依据
 
-真实容器套件连接根 `compose.yaml`（`--profile task`）的专用实例，覆盖网络黑洞、`noeviction` 16MB 写满、50ms `BUSY`、3s `CLIENT PAUSE`、墙钟跳变与双进程队列控制（详见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务) 与 [当前性能结果](../../../docs/PERFORMANCE.md#33-task)）：
+按[贡献指南](../../../CONTRIBUTING.md#本地测试服务)启动根目录 `compose.yaml` 的专用实例（`--profile task`）。运行容器测试。
 
 ```bash
 cargo test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry
 ```
 
-协议依据：[Redis Lua 原子性](https://redis.io/docs/latest/develop/programmability/eval-intro/)、[Redis 事务不回滚](https://redis.io/docs/latest/develop/using-commands/transactions/)、[Valkey 持久化](https://valkey.io/topics/persistence/)、[Valkey 异步复制](https://valkey.io/topics/replication/)与 [Redis INFO](https://redis.io/docs/latest/commands/info/)。
+测试覆盖网络黑洞、`noeviction` 16MB 写满、50ms `BUSY`、3s `CLIENT PAUSE`、墙钟跳变和双进程队列控制。参见[当前性能结果](../../../docs/maintainers/PERFORMANCE.md#33-task)。
+
+| 核对项 | 协议依据 |
+| --- | --- |
+| 命令执行与回滚 | [Redis Lua 原子性](https://redis.io/docs/latest/develop/programmability/eval-intro/) · [Redis 事务不回滚](https://redis.io/docs/latest/develop/using-commands/transactions/) |
+| 数据恢复与复制 | [Valkey 持久化](https://valkey.io/topics/persistence/) · [Valkey 异步复制](https://valkey.io/topics/replication/) |
+| 服务器状态 | [Redis INFO](https://redis.io/docs/latest/commands/info/) |

@@ -1,45 +1,18 @@
-## Behavior
+## 变更与影响
 
-描述用户可见行为、对应规格和失败语义。破坏性变化同时写进 `CHANGELOG.md`。
+说明用户可见的变化、失败行为和回退方式。破坏性改动附迁移步骤，并更新 `CHANGELOG.md`。
 
-## 受影响合同
+## 文档
 
-- [ ] 已按 `docs/README.md` 的文档职责同步受影响的合同、设计、配置、指南与示例
-- [ ] 文档移动后的相对链接、锚点和 `.claude/references/` reference 已同步
-- [ ] 行为变化不波及任何合同文档
+按 `docs/maintainers/WRITING.md` 列出同步修改的参考、教程和示例。移动文件或标题时检查引用和锚点。没有影响时说明原因。
 
-## Evidence
+## 验证
 
-`cargo xtask gate` 在最终 commit 上本地运行一次，下列步骤名与 `cargo xtask gate --list` 一致。首个失败修复后用 `cargo xtask gate --from <step>` 续跑，不手写等价命令。
+附提交版本、环境、实际命令、结果和原始输出位置。缺少条件的检查标为 `UNKNOWN`，写清如何补验。
 
-- [ ] `cargo xtask gate` 全部通过
-  - [ ] msrv
-  - [ ] fmt
-  - [ ] xtask-test
-  - [ ] code-shape
-  - [ ] manifest-check
-  - [ ] docs-check
-  - [ ] advisory
-  - [ ] fuzz-check
-  - [ ] clippy
-  - [ ] test-build
-  - [ ] test
-  - [ ] doctest
-  - [ ] examples-and-guides
-  - [ ] browser-check
-  - [ ] browser-test
-  - [ ] browser-bundle
-  - [ ] browser-assets-clean
-  - [ ] smoke-build
-  - [ ] cluster-smokes
-  - [ ] browser-regression
-
-按改动范围另外提供：
-
-- [ ] 发布 crate 或改动部署资产：`KXED_DEPLOY_DOCKER=1 cargo xtask release`（含 perf-smoke），deploy-static 不得出现 SKIP
-- [ ] 改动部署拓扑：deploy-verify skill（image、容器、EC2 proxy、Compose 与 kind）
-- [ ] 改动持久化或存储适配器：`cargo xtask services rounds` 覆盖受影响的后端轮次
-- [ ] 改动 Resident 放置、租约、接管门控或 fence：`kxed-runtime-orchestrator`
-- [ ] 改动热路径、队列、Fabric 或调度：bench-gate skill 的 release 性能门禁
-
-未执行的项目写明 `UNKNOWN` 和补齐条件。运行结果写进 PR 描述，包含 revision、环境和原始输出；验收规范不追加流水账。测试通过不能替代生产网络、controller condition 或云负载均衡器证据。
+- 在最终提交上运行 `cargo xtask gate`。用 `--list` 查步骤，修复后用 `--from <step>` 继续。
+- 发布包或部署资产变更另跑 `KXED_DEPLOY_DOCKER=1 cargo xtask release`，确认 `deploy-static` 没有跳过检查。
+- 拓扑变更附镜像、代理、Compose、kind 和目标环境的运行证据。
+- 存储变更附 `cargo xtask services rounds` 对应后端的结果。
+- Resident 放置、租约、接管或 fence 变更附 `kxed-resident-orchestrator` 结果。
+- 热路径、队列、Fabric 或调度变更附 release 性能对照。

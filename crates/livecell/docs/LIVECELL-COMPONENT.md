@@ -1,26 +1,19 @@
-# 自定义组件
+# 扩展 SDUI 组件
 
-本指南说明如何为 kxed Server-Driven UI 编写自定义字段（Field）、布局（Layout）、详情项（Entry）、表格列（Column）、仪表盘卡片（Widget），以及配套的 CSS 与浏览器扩展脚本。
+先做一个带单位的整数输入框，验证服务端校验和错误提示。已有组件时按用途查对应的接口。
 
-把样式和脚本声明放在实际输出控件的渲染分支。普通组件返回 `impl View`，可直接写进父模板的 `{...}`。页面返回 `impl RenderSsr`，需要表单状态时用 `ctx.render`。`SchemaComponent`、表格列和小部件等动态扩展点由框架传入 `RenderSink`。在扩展点内需要检查子组件的 HTML 时，用 `sink.capture(|s| s.render(child))`，资源和事件登记仍归当前页面。独立生成片段时，用 `render_with_assets` 一起保存 HTML 和资源。仅保存 `render_to_string` 的返回值会丢掉子组件声明的脚本。验收时先在新标签页直达组件，再从不含该组件的页面切入，核对提交值和刷新后的结果。
+| 目标 | 入口 |
+| --- | --- |
+| 让字段读写表单状态 | [字段](#3-自定义-field) · [属性](#34-控件属性与-wrap) · [校验](#35-校验) · [敏感值](#38-敏感字段) |
+| 组合组件 | [布局](#4-自定义-layout) · [详情项](#5-自定义-entry) · [表格列](#6-自定义-column) · [卡片](#7-自定义-widget) |
+| 扩展浏览器行为 | [样式](#9-样式) · [事件](#10-浏览器行为) · [JsIsland](#105-客户端岛屿-jsisland-与-registerisland) |
+| 验证组件 | [多实例](#12-多实例边界) · [测试](#13-测试) · [常见排错](#15-常见排错) |
 
-框架不设全局组件注册表，仅通过公开 trait、公开类型与 builder 宏扩展：自定义组件就是应用或独立 crate 中的普通 Rust 类型，无需修改 `kxed-livecell` 运行时或 `sdui` 组件库源码。
+完整工程可参考[星级评分字段](../../../examples/livecell-custom-field/README.md)。
 
-- 契约文档：内置组件行为见 [SDUI 合同](SDUI.md)，生命周期与协议见 [Livecell](LIVECELL.md)，后台资源见 [Fly](FLY.md)。
-- 术语与示例：名词见 [术语表的 Livecell、SDUI 与 Fly](../../../docs/GLOSSARY.md#livecellsdui-与-fly)，独立工程见 [livecell-custom-field](../../../examples/livecell-custom-field/README.md)。
-- 完整可运行自定义字段工程见 [livecell-custom-field 示例](../../../examples/livecell-custom-field/README.md)。
-- 导入路径：本文默认使用 facade 路径；直接依赖底层 crate 时，将 `kxed::plugins::livecell::sdui::` 替换为 `kxed_livecell::sdui::`、将 `kxed::plugins::livecell::` 替换为 `kxed_livecell::` 即可。
+## 1. 实现时长输入框
 
-```mermaid
-flowchart LR
-    ssr["1. 服务端同步 render()<br/>SchemaComponent -> 安全 Html + Assets"] --> dom["2. 浏览器渲染与本地联动<br/>$get / $set / 客户端 Rule 校验"]
-    dom -->|"冒泡 input / click"| evt["3. 服务端异步 event()<br/>Validator + Dehydrator 更新状态"]
-    evt --> morph["4. 再次 render() 下发 Effect::Morph<br/>浏览器局部比对更新 DOM"]
-```
-
-## 1. 起步：一个完整可跑的自定义 Field
-
-下面在应用 crate 内从零实现一个带单位后缀的时长输入框 `Duration`，涵盖依赖配置、样式文件与页面挂载。
+新建一个空目录，在其中创建下列三个文件。样式在编译时嵌入。
 
 ### 1.1 Cargo.toml
 
@@ -33,8 +26,6 @@ edition = "2024"
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["livecell-sdui"] }
 ```
-
-依赖安装写法与 [README 快速开始](../../../README.md#快速开始)一致。
 
 ### 1.2 assets/duration.css
 
@@ -167,129 +158,30 @@ async fn main() -> kxed::Result<()> {
 
 ### 1.4 跑起来
 
-启动应用并在浏览器打开 `http://127.0.0.1:8080/` 即可交互，下方在线示例直接运行同一个 `Duration` 组件（输入非整数将触发服务端校验错误）：
+在工程目录运行服务。
 
 ```bash
 cargo run
 ```
 
-<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
-```rust,ignore
-const DURATION_INPUT: ElementKind = ElementKind::input_control("app-duration");
+打开 `http://127.0.0.1:8080/`。输入 `1.5`，字段下应显示「只接受整数分钟」。改为 `15`，提示应消失，单位仍为 `min`。
 
-pub struct Duration {
-    field: Field,
-    value: Closure<String>,
-    unit: Closure<String>,
-}
+若 8080 已占用，通过 `KXED__SERVER__HTTP__BIND` 改监听地址。
 
-impl Duration {
-    pub fn make(name: impl IntoClosure<String>) -> Self {
-        Self {
-            field: Field::new(name, DURATION_INPUT),
-            value: Closure::value(String::new()),
-            unit: Closure::value("分钟".to_string()),
-        }
-    }
+## 2. 选择扩展接口
 
-    pub fn value(mut self, value: impl IntoClosure<String>) -> Self {
-        self.value = value.into_closure();
-        self
-    }
+独立组件库直接依赖 `kxed-livecell`。复用字段、表格或卡片时开启 `sdui`，导入路径见[包说明](../README.md#分层与-feature)。
 
-    pub fn unit(mut self, unit: impl IntoClosure<String>) -> Self {
-        self.unit = unit.into_closure();
-        self
-    }
-}
-
-impl SchemaComponent for Duration {
-    fn render_schema(&self, context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let (mut prepared, text) = self.field.bind(&self.value, context);
-        let unit = self.unit.get(&prepared.ctx());
-        prepared.set_suffix_if_absent(Closure::value(unit));
-        let attrs = prepared.control_attributes();
-        let name = prepared.name.clone();
-        let control = view! {
-            <input
-                ..attrs
-                id={name.as_str()}
-                type="text"
-                inputmode="numeric"
-                name={name.as_str()}
-                value={text.as_str()}
-            >
-        };
-        prepared.wrap(control, FieldChrome::Input, None, sink);
-    }
-}
-
-field_builders!(Duration);
-
-#[derive(Default)]
-struct Booking {
-    minutes: String,
-}
-
-impl LiveComponent for Booking {
-    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if event.target != "field:booking_minutes" {
-            return Err(LiveError::not_found(format!(
-                "unknown event {}",
-                event.target
-            )));
-        }
-        self.minutes = event.payload["value"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
-        if !self.minutes.is_empty() && self.minutes.parse::<u32>().is_err() {
-            ctx.add_error("booking_minutes", "只能填整数分钟");
-        }
-        Ok(())
-    }
-
-    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
-        ctx.render(
-            Section::make("时段").schema(
-                Schema::new().component(
-                    Duration::make("booking_minutes")
-                        .label("时长")
-                        .helper_text("整数分钟")
-                        .unit("分钟")
-                        .value(self.minutes.clone())
-                        .required()
-                        .live(),
-                ),
-            ),
-        )
-    }
-}
-```
-
-- 监听端口：可通过 `KXED__SERVER__HTTP__BIND` 修改（见 [上手教程](../../../docs/guide/README.md) 与 [配置参考](../../../docs/CONFIGURATION.md#来源与优先级)）。
-- 代理限速：部署在反向代理后应注册 `SecurityPlugin` 并设 `security.trusted_proxy.policy`，按真实客户端 IP 限速（见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)）。
-- 自动获得的能力：标签、必填星号、帮助文本、错误提示、无障碍关联、`data-livecell-model` 绑定以及 `.class()`、`.disabled()`、`.column_span()` 等链式方法全部由 `Field` 与 `field_builders!` 提供。
-- 生命周期方法：`LiveComponent` 仅 `render` 必填，其余直接写 `async fn`（无交互页面省略 `event` 时默认回 404 `component_not_found`）；嵌套包装页面可用 `ComponentBox::new(page)` 转发同名方法。
-- `query` 与 `Sync`：`query` 借用 `&self` 要求组件满足 `Sync`；含 `Cell`/`RefCell` 时改用普通 `fn` 先 clone 数据再返回 `async move` future。
-
-## 2. 选层：runtime 还是 schema
-
-自定义组件根据是否复用表单、表格或仪表盘外壳，选择仅依赖 `kxed-livecell` 默认引擎或加开 `sdui` 特性（单向依赖 `engine <- sdui`）。
-
-| 层 | 依赖与特性 | 负责内容 | 适用场景 |
-| --- | --- | --- | --- |
-| runtime | `kxed-livecell`（默认） | 组件生命周期、类型化 HTML 构建、wire protocol、field store、资产解析、浏览器运行时 | 仅输出独立 HTML、不复用任何字段或表格外壳的底层组件 |
-| schema | `kxed-livecell`（`features = ["sdui"]`） | `Schema`、Field、Entry、Column、Widget、Action、`ElementKind` 主题槽位（并整体重导出 runtime） | 绝大多数第三方组件：需要复用字段外壳、表格列、详情项或 `Schema` 组合 |
-
-- 第三方组件库只依赖 `kxed-livecell`（按需开启 `sdui` 特性），不依赖上层的 `kxed-plugins`、`fly` 后台层或 `kxed` facade。
-- wire protocol、page 生命周期与 field store 属于运行时内部机制，不对组件开放修改。
+| 目标 | 接口 |
+| --- | --- |
+| 嵌入父模板 | 返回 `impl View`，通过 `{...}` 插入 |
+| 作为页面渲染 | 返回 `impl RenderSsr`，用 `ctx.render` 传入表单状态 |
+| 实现字段或列 | 将控件写入框架传入的 `RenderSink`。用 `sink.capture(\|s\| s.render(child))` 检查子树，保留当前页的资源与事件 |
+| 单独生成 HTML 片段 | 用 `render_with_assets` 保留脚本和样式。只保存 `render_to_string` 的结果会丢失资源 |
 
 ## 3. 自定义 Field
 
 ### 3.1 三步骨架
-
-编写自定义表单字段只需固定三步：
 
 | 步骤 | 做法 |
 | --- | --- |
@@ -299,7 +191,7 @@ impl LiveComponent for Booking {
 
 ### 3.2 Field 通用层持有什么
 
-`Field` 是所有表单字段共用的外壳与管线载体（标记为 `#[non_exhaustive]`，仅通过 `Field::new` 构造），自定义组件只需编写核心输入控件的 HTML。
+用 `Field::new` 构造 `#[non_exhaustive]` 的 `Field`。组件只需渲染输入控件。
 
 | 分类 | `Field` 持有的状态 |
 | --- | --- |
@@ -309,21 +201,22 @@ impl LiveComponent for Booking {
 
 ### 3.3 取值时序
 
-渲染期调用 `Field::bind(&self.value, context)` 返回 `(PreparedField, String)`，按固定四步计算当前控件值：
+`Field::bind(&self.value, context)` 返回 `(PreparedField, String)`。按下列次序确定当前值。
 
 | 顺序 | 阶段 | 行为 |
 | --- | --- | --- |
 | 1 | 求值默认值 | 计算 `.value(...)` 声明的初始值 |
-| 2 | 合并 field store | 若 store 中该路径下存在字符串、数字或布尔标量，则采用 store 值；仅在缺席或值为数组/对象时回退到第 1 步的默认值 |
+| 2 | 合并 field store | 优先读取路径上的字符串、数字或布尔值。值为数组、对象或路径缺失时取默认值 |
 | 3 | 执行 `after_state_hydrated` | 返回值成为本次渲染的正式字段 state，后续同轮闭包与校验规则读到的均是该值 |
 | 4 | 执行 `format_state_using` | 仅转换交给 HTML 控件展示的文本，不改变字段 state |
 
-- 变体入口：布尔控件调用 `Field::bind_bool(&self.flag, context)` 将 `true`、`"true"`、`"1"`、`"on"` 与 `1` 归一为 `bool`（仅 `after_state_hydrated` 生效）；无值装饰型组件调用 `Field::prepare(context)` 仅完成路径限定与错误关联。
-- 作用域限定名：控件的 `id`、`name` 与 store 键统一取 `PreparedField::name`（已自动拼上 Repeater 或 Modal 的外层前缀），切勿直接读取未限定的 `self.field.name`。
+- 布尔控件调用 `Field::bind_bool(&self.flag, context)`。它将 `true`、`"true"`、`"1"`、`"on"` 与 `1` 识别为真，只执行 `after_state_hydrated`。
+- 无值的装饰组件调用 `Field::prepare(context)`，只限定路径并关联错误。
+- 控件的 `id`、`name` 与 store 键都取 `PreparedField::name`。它已包含 Repeater 或 Modal 的前缀，直接用 `self.field.name` 会丢失前缀。
 
 ### 3.4 控件属性与 wrap
 
-`PreparedField` 负责一次性装配 HTML 控件属性并包裹外部表单容器；原生不支持 `readonly` 的选择类控件使用 `choice_control_attributes` 渲染：
+`PreparedField` 生成 HTML 控件属性和表单容器。原生不支持 `readonly` 的选择类控件用 `choice_control_attributes` 渲染。
 
 ```rust
 use kxed::plugins::livecell::sdui::{ChoiceControlKind, PreparedField, View};
@@ -350,8 +243,6 @@ fn plan_card<'a>(prepared: &'a PreparedField<'_>, value: &'a str, selected: &str
 }
 ```
 
-属性方法与外壳枚举的分工如下：
-
 | 方法 / 类型 | 作用 |
 | --- | --- |
 | `control_attributes()` | 注入槽位与附加 class、HTML 校验约束、`required`/`disabled`/`readonly`/`autofocus`/`placeholder`、无障碍错误关联、live/bind/restore 绑定及 Alpine 属性 |
@@ -362,13 +253,14 @@ fn plan_card<'a>(prepared: &'a PreparedField<'_>, value: &'a str, selected: &str
 | `wrap(control, FieldChrome::Boolean, extra)` | 标签排在控件右侧，外层附加 `kxed-field-inline` |
 | `wrap(control, FieldChrome::Group, extra)` | 原样放入控件不套输入框内层（适用于选项组与富文本容器，需自行决定是否读取 `prefix`） |
 
-- 辅助方法：`set_suffix_if_absent` 在不覆盖调用方 `.suffix()` 的前提下设置默认尾缀；`is_inline()` 读取选项横竖排配置；自定义只读外观通过 `[data-kxed-readonly="true"]` 与 `--kxed-readonly` 编写（见 [SDUI 交互状态](SDUI.md#交互状态)）。
-- 乐观交互：选项按钮如需点击当帧反馈，可配合 `$field.select`/`$field.toggle`/`$field.date` 及 `data-livecell-optimistic` 等属性（见 [SDUI 合同的本地先行渲染属性](SDUI.md#本地先行的渲染属性)）。
-- 稳定对齐：动态增删的子节点应标记 `data-livecell-key`（morph 按 `data-livecell-key` > `data-livecell-id` > `id` 顺序匹配节点）。
+- 用 `set_suffix_if_absent` 设置默认尾缀，调用方的 `.suffix()` 优先。用 `is_inline()` 读取选项排列方向。
+- 用 `[data-kxed-readonly="true"]` 和 `--kxed-readonly` 定义[只读外观](SDUI.md#交互状态)。
+- 选项要在点击时立即反馈，可配合 `$field.select`、`$field.toggle`、`$field.date` 和 [`data-livecell-optimistic`](SDUI-FORMS.md#本地先行的渲染属性)。
+- 动态增删的子节点用 `data-livecell-key` 标记。morph 依次按 `data-livecell-key`、`data-livecell-id`、`id` 匹配。
 
 ### 3.5 校验
 
-`Rule` 将 HTML 约束属性映射、服务端校验逻辑与报错文案合为一处声明，并通过 `Validator` 在事件处理器中批量执行：
+在字段上声明 `Rule`，事件处理时调用 `Validator`。同一条规则提供 HTML 约束、服务端校验和错误文案。
 
 <!-- 不编译：给 1.3 节 src/main.rs 里的 Duration 补一个方法 -->
 ```rust,ignore
@@ -389,7 +281,7 @@ impl Duration {
 }
 ```
 
-在 handler 中校验多个字段（含自定义字段与内置字段混排）：
+在事件处理函数中同时校验自定义字段和内置字段。
 
 <!-- 不编译：handler 里的一句，duration、title、store 与 ctx 来自所在 handler -->
 ```rust,ignore
@@ -403,13 +295,13 @@ let valid = Validator::new().field(&duration).field(&title).report(&store, ctx);
 | `rule` / `rules` / `mark_as_required[_if]` | `field_builders!` 自动生成的校验配置方法 |
 | `validation_attribute` / `validation_message(key, text)` | 自定义报错中的 `:attribute` 名称（优先级：`validation_attribute` > `label` > 字段名），或按规则 key 覆盖错误文案 |
 | `Rule::custom` / `Rule::custom_with_key(key, fn)` | 编写自定义校验闭包，可通过 `ctx.get("other_field")` 实现跨字段联动校验 |
-| `Validator::report` / `run` / `run_as` / `run_in` | `report` 将错误直接写入 `EventCtx`；`run` 仅返回错误表；`run_as` 传入 viewer 与操作名；`run_in` 在渲染上下文中自检 |
+| `Validator::report` / `run` / `run_as` / `run_in` | `report` 将错误直接写入 `EventCtx`。`run` 仅返回错误表。`run_as` 传入 viewer 与操作名。`run_in` 在渲染上下文中自检 |
 
 - 空值规则：空值仅触发 `required` 系列、`accepted`、`declined` 与 `custom` 规则，其余格式规则对空值自动放行，因此 `custom` 闭包需自行判断空值。
 
 ### 3.6 提交面
 
-`Dehydrator` 将浏览器写入的原始 field store 清洗、转换并裁剪为业务 handler 所需的干净提交数据：
+`Dehydrator` 根据字段声明过滤并转换提交值。
 
 <!-- 不编译：handler 里的一句，duration、slug 与 store 来自所在 handler -->
 ```rust,ignore
@@ -425,13 +317,13 @@ let submitted = Dehydrator::new()
 | --- | --- |
 | `trim()` / `strip_characters(chars)` / `transform(...)` | 声明式文本预处理管线，先于自定义转换闭包执行 |
 | `dehydrate_state_using(closure)` | 自定义值转换（闭包内 `ctx.state()` 为预处理后文本，`ctx.get(path)` 为 store 原值），返回任意 `serde_json::Value` |
-| `saved(cond)` | 控制字段是否保留在提交结果中；默认跟随 `!disabled`（禁用字段在服务端剔除，需要保留时显式设 `.saved(true)`） |
+| `saved(cond)` | 控制字段是否保留在提交结果中。默认跟随 `!disabled`（禁用字段在服务端剔除，需要保留时显式设 `.saved(true)`） |
 
 - 局部改写：`Dehydrator::apply` 仅按声明字段原地改写或移除对应路径，表格筛选状态等非表单条目原样保留。
 
 ### 3.7 builder 宏清单
 
-`kxed::plugins::livecell::sdui::schema::field_api` 提供完整宏与细粒度子宏，方便为结构体批量生成链式方法。
+从 `kxed::plugins::livecell::sdui::schema::field_api` 选择需要的宏。
 
 | 宏 | 生成的方法 |
 | --- | --- |
@@ -449,18 +341,18 @@ let submitted = Dehydrator::new()
 | `field_ui_state_builders!()` | `ui_state`（连接态显隐，位于 `sdui::schema::state_attrs`） |
 | `component_asset_builders!(member)` | 为不持有 `Field` 的布局或独立组件生成 `style`、`script` |
 
-- 命名避让：`field_builders!(T)` 还生成 `prefix_html`、`suffix_html`、`inline`、`extra_attribute`、`sensitive`、`restorable`；`value` 由各字段自定义，自有方法需避开宏已占用的名字。
+- `field_builders!(T)` 还生成 `prefix_html`、`suffix_html`、`inline`、`extra_attribute`、`sensitive` 和 `restorable`。自定义方法应避开这些名称。`value` 由各字段实现。
 
 ### 3.8 敏感字段
 
-密码、令牌与一次性验证码字段调用 `.sensitive()` 后不写入 DOM 快照，重挂后保持为空，防止明文滞留页面：
+密码、令牌与一次性验证码用 `.sensitive()` 排除在恢复快照之外。
 
-- `.sensitive()` 排除该路径进入 page region 的 `data-livecell-store` 快照，同时省略控件上的 `data-livecell-restore`；非 live 字段仍保留 `data-livecell-bind`，随表单动作正常提交。
+- `.sensitive()` 从页面的 `data-livecell-store` 快照中排除该路径，并省略控件的 `data-livecell-restore`。非 live 字段保留 `data-livecell-bind`，随表单正常提交。
 - 如需恢复默认快照行为，在链式调用末尾追加 `.restorable()` 即可撤销标记。
 
 ## 4. 自定义 Layout
 
-布局组件不绑定字段值或校验规则，而是持有 `SchemaSource` 容器并在渲染期透传 `ClosureCtx` 组织子组件：
+布局持有 `SchemaSource`，把 `ClosureCtx` 原样传给子组件。
 
 <!-- 不编译：style!(file:) 在编译期读取应用 crate 里的 assets/callout.css -->
 ```rust,ignore
@@ -529,11 +421,13 @@ impl SchemaComponent for Callout {
 
 - `IntoSchema` 支持直接传入 `Schema`、数组、`Vec`、最多 12 元元组或按运行期状态动态构建子树的 `Fn(&ClosureCtx) -> Schema` 闭包。
 - 必须原样传递当前上下文 `self.schema.view_in(context)`，切勿构造 `ClosureCtx::empty()` 导致子字段丢失 store、viewer 与校验错误。
-- 隐藏时直接 `return` 不向 `sink` 写入内容，让补丁器移除节点；自身作为多列栅格时可添加 `GridColumns` 成员与 `layout_columns_builders!(columns)`，并将 `GridColumns::declarations(ctx)` 拼入 `style`；样式通过 `sink.merge_assets(&self.assets)` 写入 `AssetCollector` 并自动按哈希去重。
+- 隐藏组件时直接 `return`，不向 `sink` 写入内容。补丁器会移除节点。
+- 多列布局可添加 `GridColumns` 成员与 `layout_columns_builders!(columns)`，将 `GridColumns::declarations(ctx)` 加入 `style`。
+- 用 `sink.merge_assets(&self.assets)` 向 `AssetCollector` 写入样式，按哈希去重。
 
 ## 5. 自定义 Entry
 
-`Entry` 用于详情描述列表（`<dl>`）中的只读数据展示，以单条业务记录为求值根，实现 `InfolistEntry` 即可与内置项混排进 `Infolist`：
+`InfolistEntry` 以当前记录为求值根，渲染只读详情项。
 
 ```rust
 use kxed::plugins::livecell::sdui::infolist::entry_builders;
@@ -589,21 +483,19 @@ impl InfolistEntry for RatioEntry {
 entry_builders!(RatioEntry);
 ```
 
-`PreparedEntry` 提供的方法如下：
-
 | 方法 | 语义 |
 | --- | --- |
-| `value()` / `resolved()` | `value()` 取记录原始值；`resolved()` 在字段缺席或 `null` 时回退到 `.default(...)` |
+| `value()` / `resolved()` | `value()` 取记录原始值。`resolved()` 在字段缺席或 `null` 时回退到 `.default(...)` |
 | `state()` | `resolved()` 转成的展示字符串（可能为空串） |
 | `placeholder(sink)` / `text_or_placeholder(text, sink)` | 空串渲染占位符，非空经 `RenderSink` 自动 HTML 转义 |
 | `ctx()` / `entry()` | 以整条记录为根的 `ClosureCtx` 与底层 `Entry` 配置 |
 
-- 宏选型（位于 `sdui::infolist`）：`entry_builders!(T)` 生成含 `icon`、`color` 的全套装饰方法；值本身代表图标或颜色的组件改用 `entry_common_builders!(T)` 以避免方法重名。
+- `sdui::infolist` 中的 `entry_builders!(T)` 生成含 `icon`、`color` 的装饰方法。值本身代表图标或颜色时改用 `entry_common_builders!(T)`，避免重名。
 - 默认行为：`Entry::new(name, kind)` 的 `kind` 决定 `<dd>` 的 class，未显式设置 `label` 时按字段路径推导（如 `created_at` -> `Created at`）。
 
 ## 6. 自定义 Column
 
-`Column` 用于渲染表格数据列，实现 `TableColumn` 并通过 `PreparedColumn::decorated` 统一挂载图标、链接与复制按钮后，即可放入 `Table::make(&state).column(...)`：
+实现 `TableColumn`，用 `PreparedColumn::decorated` 添加图标、链接与复制按钮。
 
 ```rust
 use kxed::plugins::livecell::sdui::table::column::column_builders;
@@ -656,18 +548,18 @@ column_builders!(InitialsColumn);
 | 方法 / 宏 | 语义 |
 | --- | --- |
 | `value()` / `state()` / `number()` | 读取当前行该列原始值（支持 `team.name` 点号下钻）、文本化值或有限浮点数 |
-| `text()` / `display_text()` | `text()` 处理空值 placeholder；`display_text()` 叠加词数/字符截断与前后缀 |
+| `text()` / `display_text()` | `text()` 处理空值 placeholder。`display_text()` 叠加词数/字符截断与前后缀 |
 | `decorated_text(text)` / `decorated(body)` | 为格式化文本或自定义 HTML 节点统一套用列图标、跳转链接与复制按钮 |
 | `key()` / `ctx()` | 当前行的稳定主键与以整行记录为根的 `ClosureCtx` |
 | `column_builders!(T)` / `column_common_builders!(T)` | 全套列配置宏，或去掉 `icon`/`color`/`size`/`weight` 的精简宏（均已含截断与复制宏 `column_text_builders!()`） |
 | `column_link_builders!(T)` / `column_edit_builders!(T)` | 链接列（`url`/`open_in_new_tab`）与行内编辑列（`disabled`/`debounce`，需 `edit` 成员）专用宏 |
 
 - 行内可编辑列：通过 `control(kind, events, debounce)`、`field_target()` 与 `field_path()` 对接表单绑定，并务必调用 `.without_record_link()` 防止点击输入框时触发整行跳转。
-- 可见性与样式：列的 `visible` 在表级求值（逐行条件请写在 `cell` 内）；复用内置列装饰样式时调用 `column_style()` 函数。
+- 列的 `visible` 对整张表求值，逐行条件写入 `cell`。用 `column_style()` 复用内置列样式。
 
 ## 7. 自定义 Widget
 
-仪表盘卡片持有 `WidgetChrome` 并实现 `Widget` trait，标题、描述、页脚、跨列宽度与可见性均由框架自动包裹：
+实现 `Widget`，把标题、页脚、跨列宽度和可见性放在 `WidgetChrome`。
 
 ```rust
 use kxed::plugins::livecell::sdui::widgets::widget_chrome_builders;
@@ -704,12 +596,12 @@ widget_chrome_builders!(NoteWidget);
 ```
 
 - `widget_chrome_builders!(T)` 要求字段名为 `chrome`，自动生成 `heading`、`description`、`footer`、`column_span` 与 `visible`。
-- Widget 纯粹负责同步渲染，不自行拉取数据、轮询或发事件；数据在页面 `mount`/`event` 中准备，动态刷新走用户交互或 realtime 推送。
+- 在 `mount` 或 `event` 中取数，卡片只负责同步渲染。刷新由页面事件或服务端推送触发。
 - 组合方式：放入 `Widgets::make().widget(...)` 容器使用，或手动实现 `SchemaComponent` 转发给 `render_widget(self, ctx)`。
 
 ## 8. ElementKind 主题槽位
 
-`ElementKind` 用于为组件节点声明默认 CSS class 列表（无全局注册表），输入类控件通过 `input_control` 直接复用内置输入框的基础样式：
+`ElementKind` 定义组件的默认 CSS 类。输入框用 `input_control` 继承基础样式。
 
 ```rust
 use kxed::plugins::livecell::sdui::ElementKind;
@@ -735,7 +627,7 @@ const ACME_SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 | 维度 | 允许做法 | 禁止做法 |
 | --- | --- | --- |
 | 样式来源 | `style!(file: "assets/your.css")`（相对本 crate `Cargo.toml`）、外部 `style!(remote: "https://...")`、语义化 class | 内联 `<style>`、任何原子类 CSS 框架（utility CSS framework）、PostCSS |
-| 脚本来源 | `script!(file: "assets/your.js")`（默认 `defer` 归入 `Application` 组，此时 `window.$kxed` 已就绪）；`Alpine.data` 归入 `before_alpine` 组并在 `alpine:init` 内注册 | 内联 `<script>`、在 `before_alpine` 脚本顶层直接读取 `window.$kxed` |
+| 脚本来源 | `script!(file: "assets/your.js")`（默认 `defer` 归入 `Application` 组，此时 `window.$kxed` 已就绪）。`Alpine.data` 归入 `before_alpine` 组并在 `alpine:init` 内注册 | 内联 `<script>`、在 `before_alpine` 脚本顶层直接读取 `window.$kxed` |
 | 资产挂载 | 字段调用 `.style(...)`/`.script(...)`，其他组件用 `component_asset_builders!` 或 `sink.merge_assets(&assets)` | 同一页面重复下发相同哈希的静态文件（`AssetCollector` 自动按内容哈希去重） |
 
 - 脚本加载次序详见 [LIVECELL 第 3 节](LIVECELL.md#3-html-与浏览器运行时)。
@@ -749,7 +641,8 @@ const ACME_SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 | `--kxed-cols`、`--kxed-cols-sm`、`--kxed-cols-md`、`--kxed-cols-lg` | 栅格容器在基础、`30rem`、`48rem`、`64rem` 四档断点下的列数 | `layout_columns_builders!(columns)` + `GridColumns::declarations(ctx)` |
 | `--kxed-span`、`--kxed-span-sm`、`--kxed-span-md`、`--kxed-span-lg` | 子项在对应断点下横跨的列数（未设档位自动沿断点链向上继承） | `column_span[_sm/_md/_lg]` 或 `layout_span_builders!(span)` + `ColumnSpan::style(ctx)` |
 
-- 组件 CSS 内不另设私有断点；子树如需按父容器宽度响应，在容器上声明 `container-name: kxed` 与 `--kxed-query: inline-size`（注意不要放进按内容自适应宽度的父容器以免塌缩为零宽；`Widgets` 默认已是 `kxed-widgets` 尺寸容器）。
+- 组件沿用公共断点。需要按父容器宽度调整布局时，在容器上声明 `container-name: kxed` 和 `--kxed-query: inline-size`。
+- 按内容自适应宽度的父容器可能收缩至零宽。使用 `Widgets` 时可直接查询 `kxed-widgets` 容器。
 
 ### 9.3 语义色
 
@@ -778,16 +671,17 @@ const BRAND: Color = Color::custom("acme-color-brand").with_var("var(--acme-bran
 }
 ```
 
-- 内置常量包括 `Color::Primary`、`Gray`、`Success`、`Warning`、`Danger`、`Info`；因集合开放不可穷尽 `match`，分支判断使用 `==`。
-- `class()` 返回语义类名（与 `.kxed-<role>` 正交组合，不写 `kxed-button-brand` 耦合类），`css_var()` 返回 SVG 或内联样式所需的颜色值（未设 `with_var` 时回退 `currentcolor`）；深浅色统一用 `light-dark()` 切换。
+- 内置颜色有 `Color::Primary`、`Gray`、`Success`、`Warning`、`Danger` 和 `Info`。还可注册其他颜色，分支判断用 `==`。
+- 用 `class()` 返回的语义类名搭配 `.kxed-<role>`，避免按控件和品牌色的组合创建专用类。
+- SVG 或内联样式用 `css_var()` 取色。未设 `with_var` 时回退到 `currentcolor`。深浅色用 `light-dark()` 切换。
 
 ## 10. 浏览器行为
 
-仅在 Alpine CSP 表达式（见 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)）、内置 `Alpine.data` 组件、`data-livecell-*` 委托属性、`$get`/`$set` 联动以及常规服务端往返均无法满足时，才编写自定义客户端脚本。
+优先使用 [Alpine CSP 表达式](LIVECELL.md#alpine-csp-子集)、`data-livecell-*` 委托事件与 `$get`、`$set`。需要第三方控件时再注册脚本。
 
 - Alpine 表达式边界：组件入参仅在初始化时读取一次，`x-ref` 归属最近的 `x-data` 根，带点号的全局事件写成 `x-on:kxed:upload-completed.dot.window`。
 
-### 10.1 事件桥接是必答题
+### 10.1 把自定义事件传给服务端
 
 浏览器 runtime 仅委托监听 9 个原生事件（`click`、`dblclick`、`submit`、`input`、`change`、`focusin`、`focusout`、`keydown`、`keyup`），自定义组件需将私有事件桥接为隐藏 `input` 上的冒泡 `input` 事件：
 
@@ -823,11 +717,11 @@ impl SchemaComponent for Swatch {
 ```
 
 - `prepared.control_attributes()` 必须挂载在原生的 `input`、`select` 或 `textarea` 上，runtime 的取值、防抖与重挂恢复只识别这三类载体。
-- 桥接派发的 `new Event('input', { bubbles: true })` 必须开启冒泡；反之，组件在响应 morph 更新时内部触发的同步事件切勿冒泡，避免造成死循环。
+- 向表单派发输入事件时开启冒泡，使用 `new Event('input', { bubbles: true })`。组件响应 morph 时触发的内部同步事件应关闭冒泡，避免循环。
 
 ### 10.2 用普通脚本注册插件
 
-第三方组件无需引入 npm 包或类型声明，直接编写普通 JS 脚本调用 `window.$kxed.use(...)` 注册幂等插件，并通过 `script!` 按需挂载到组件上：
+普通脚本通过 `window.$kxed.use(...)` 注册插件。用 `script!` 把脚本绑定到实际渲染的组件。
 
 ```js
 window.$kxed.use({
@@ -865,7 +759,7 @@ window.$kxed.use({
 })
 ```
 
-在 Rust 侧将该脚本关联到组件（未渲染该组件的页面不会下载此脚本）：
+在 Rust 中关联脚本。页面渲染这个组件时才加载。
 
 <!-- 不编译：应用代码里的一句，field 是已有的字段，脚本文件在应用 crate 的 assets/ 下 -->
 ```rust,ignore
@@ -878,17 +772,17 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 
 ### 10.3 可用的扩展点
 
-`window.$kxed`（即 `setup(kxed)` 入参）公开了完整的客户端通信、钩子注册与自定义指令接口。
+`setup(kxed)` 接收的对象也可通过 `window.$kxed` 访问。
 
 | 成员 | 用途 |
 | --- | --- |
 | `send(target, payload?)` / `navigate(url)` | 发送单次组件事件或执行站内导航 |
 | `request` | `get`、`query`、`post`、`websocket`、`call`、`update`、`batch`、`upload` 结构化通信方法 |
-| `fields` / `theme` | `fields.get(path)` / `set(path, value)` 本地读写 field store；`theme` 控制明暗配色 |
-| `hook(name, handler, options?)` | 注册生命周期钩子（`options.priority` 范围 `-100..=100`）；所有 hook 同时向 `window` 派发 `kxed:<name>` 事件 |
+| `fields` / `theme` | `fields.get(path)` / `set(path, value)` 本地读写 field store。`theme` 控制明暗配色 |
+| `hook(name, handler, options?)` | 注册生命周期钩子（`options.priority` 范围 `-100..=100`）。所有 hook 同时向 `window` 派发 `kxed:<name>` 事件 |
 | `directive(name, events, handler)` | 注册 `data-livecell-<name>` 委托指令（`name` 匹配 `^[a-z][a-z0-9-]*$`） |
 | `registerIsland(kind, driver)` | 为 `JsIsland` 注册客户端岛屿驱动（`mount` / `update` / `unmount`），在 DOM morph 刷新时保活外部 JS 实例，返回注销函数 |
-| `effect(kind, handler)` / `use(plugin)` | 处理服务端 `Effect::custom(kind, payload)`（保留 kind 会返回 `ProtocolError::ReservedEffectKind`）；安装插件 |
+| `effect(kind, handler)` / `use(plugin)` | 处理服务端 `Effect::custom(kind, payload)`（保留 kind 会返回 `ProtocolError::ReservedEffectKind`）。安装插件 |
 
 全部 hook 名称：`message.{enqueued,sent,retrying,failed,completed,received}`、`morph.{updating,updated}`、`page.changed`、`runtime.destroyed`、`theme.changed`、`upload.{started,progress,completed,failed}`。
 
@@ -908,7 +802,7 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 
 ### 10.4 Alpine magics
 
-runtime 在 `alpine:init` 阶段注入四个全局 magic，供模板表达式在不发网络请求的前提下完成本地联动。
+模板可以用下列四个方法在本地联动字段。
 
 | magic | 语义 |
 | --- | --- |
@@ -919,13 +813,15 @@ runtime 在 `alpine:init` 阶段注入四个全局 magic，供模板表达式在
 
 - 引用边界：快照中未在客户端改过的集合元素存为 `$ref` 引用（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），`$get` 遇到引用返回 `undefined`。
 - 读后写边界：`$get` 仅用于显隐联动，切勿读出后再拼装整组新值写回（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。
-- 注入与原型链防护：表达式字符串必须由服务端生成，严禁拼接用户输入（标识符仅允许字母、数字、`-`、`_`）；含空段、`__proto__`、`constructor`、`prototype`、`$ref` 或超限路径的读写一律拒绝（`get` 回 `undefined`，`set` 回 `false`）。
+- 服务端生成表达式，禁止拼接用户输入。标识符仅允许字母、数字、`-` 和 `_`。
+- 路径超限、含空段或含 `__proto__`、`constructor`、`prototype`、`$ref` 时，`get` 返回 `undefined`，`set` 返回 `false`。
 
 ### 10.5 客户端岛屿 `JsIsland` 与 `registerIsland`
 
-需要嵌入 ECharts、Canvas、代码编辑器或地图等自带复杂 DOM / WebGL 状态的浏览器库时，用 SDUI 的 `JsIsland` 配合 `window.$kxed.registerIsland(kind, driver)` 实现受管生命周期桥接，无需手写 `MutationObserver` 或担心 morph 覆盖画布。
+图表、地图和代码编辑器需要保留自己的 DOM。用 `JsIsland` 声明容器，在浏览器通过 `window.$kxed.registerIsland(kind, driver)` 注册驱动。
 
-服务端渲染输出两层结构：外层 `.kxed-island` 携带稳定 `data-livecell-key="island:<id>"`、`data-livecell-island-id`、`data-livecell-island-kind`、`data-livecell-island-hash`、可选事件白名单 `data-livecell-island-events` 与转义后的 `<script type="application/json" data-livecell-island-payload>`；内层 `.kxed-island-mount` 标有 `data-livecell-ignore`，morph 时直接跳过该槽位，保证第三方 DOM 与画布实例不被销毁。
+- 外层 `.kxed-island` 带稳定键 `island:<id>`、ID、类型、摘要和可选的事件白名单。`<script type="application/json" data-livecell-island-payload>` 保存转义后的数据。
+- 内层 `.kxed-island-mount` 标有 `data-livecell-ignore`，页面更新时跳过，保留第三方控件实例。
 
 在组件关联的普通脚本里注册对应 `kind` 的驱动：
 
@@ -953,13 +849,13 @@ const dispose = window.$kxed.registerIsland('echarts', {
 | 阶段或成员 | 运行时行为 |
 | --- | --- |
 | 首屏与动态插入 | DOM 就绪、调用 `registerIsland` 或 `morph.updated` 后自动解析载荷并调用 `mount(el, payload, ctx)`，返回值保存为实例句柄 |
-| `morph` 刷新保活 | 比对 `data-livecell-island-hash`：摘要不变则零开销跳过；摘要变化且驱动提供 `update(instance, payload, ctx)` 时原位更新（返回非 `undefined` 则替换实例句柄），未提供 `update` 或 `kind` 切换时先 `unmount` 再重新 `mount` |
+| `morph` 刷新保活 | 比对 `data-livecell-island-hash`：摘要不变则零开销跳过。摘要变化且驱动提供 `update(instance, payload, ctx)` 时原位更新（返回非 `undefined` 则替换实例句柄），未提供 `update` 或 `kind` 切换时先 `unmount` 再重新 `mount` |
 | 自动卸载 | 岛屿节点从文档移除（由 `morph.updated` 与 `MutationObserver` 联合感知）、重新注册同名 `kind`、调用返回的 `dispose()` 或触发 `runtime.destroyed` 时保证恰好执行一次 `unmount(instance, el)` |
-| `ctx.emit(eventName, detail?)` | 将交互事件以 `{ method: eventName, params: [detail], metadata: { island, kind } }` 发回当前 Livecell 服务端组件；当服务端通过 `JsIsland::on_event` 声明了事件白名单时，未声明的事件名会被客户端直接拒绝 |
+| `ctx.emit(eventName, detail?)` | 将交互事件以 `{ method: eventName, params: [detail], metadata: { island, kind } }` 发回当前 Livecell 服务端组件。当服务端通过 `JsIsland::on_event` 声明了事件白名单时，未声明的事件名会被客户端直接拒绝 |
 
 ## 11. 数据与生命周期
 
-组件 `render` 纯粹同步执行且严禁直连 SQL，所有异步查询均放在 `mount`、`event`、`info` 或 `query` 中通过服务层或 `RecordSource` 完成：
+在 `mount`、`event`、`info` 或只读的 `query` 中异步取数。`render` 同步执行，只读取已有状态。
 
 <!-- 不编译：UserRepository 是应用自己的仓储类型 -->
 ```rust,ignore
@@ -1001,19 +897,19 @@ impl RecordSource for UserRecords {
 | `MountReason::Navigate` | 站内导航切入本页 | 按需加载数据，不重复触发首次进入专属副作用 |
 | `MountReason::Remount` | 旧节点离线后在新节点恢复页面 | 严禁重做一次性写入，避免将单次用户操作放大为多次 |
 
-- 数据源包装：`TableState::new` 直接接收实现体；跨多处复用时用 `SharedRecordSource::new` 或闭包辅助函数 `record_loader(closure)`。
-- 查询与分页：`TableQuery` 提供搜索、排序、分组、筛选及 1-based `page()` / 0-based `offset()`；游标分页用 `RecordPage::with_more(true)`，汇总与分组通过 `with_summaries` / `with_groups` 返回。
+- 将数据源直接传给 `TableState::new`。多处复用时用 `SharedRecordSource::new` 或 `record_loader(closure)`。
+- `TableQuery::page()` 从 1 开始，`offset()` 从 0 开始。游标分页返回 `RecordPage::with_cursors(previous, next)`。见[表格数据源](SDUI.md#表格)。
 
 ## 12. 多实例边界
 
-集群部署（N>1）无需网关开启 sticky session，由带 Pinned Tag 的 page token 透明转发并在节点切换时利用快照自动重挂，自定义组件需遵守以下状态与存储边界：
+集群根据页面令牌将请求转给负责节点。网关无需绑定固定后端，节点失效后按[恢复规则](LIVECELL.md#83-状态恢复)重挂页面。
 
 | 维度 | 跨节点与重挂规则 |
 | --- | --- |
 | Rust 结构体私有字段 | 重挂会执行全新 `mount`，必须跨重挂保留的数据应放入 field store（`Field`）、URL 查询串或外部数据库 |
 | Alpine `x-data` 与上传流 | 纯前端 UI 态与在途上传进度重挂后重置，切勿在 `x-data` 中存放业务状态 |
 | 文件上传 `UploadHandler` | 必须写入全集群共享存储（如对象存储或共享卷），写单机本地目录会导致跨节点读取失败 |
-| 静态资产与 `local_dir` | `style!(file:)` / `script!(file:)` 在编译期全局注册，任一节点均可按 `<hash>/<path>` 响应（手写 `AssetSource::File` 仅渲染节点可服务）；配置 `livecell.assets.local_dir` 时各节点文件内容必须完全一致 |
+| 静态资产与 `local_dir` | `style!(file:)` / `script!(file:)` 在编译期全局注册，任一节点均可按 `<hash>/<path>` 响应（手写 `AssetSource::File` 仅渲染节点可服务）。配置 `livecell.assets.local_dir` 时各节点文件内容必须完全一致 |
 
 ## 13. 测试
 
@@ -1104,15 +1000,14 @@ async fn store_value_wins_over_the_authored_default() {
 
 ### 13.3 浏览器侧
 
-组件自有的前端插件脚本由所属 crate 自行测试；框架内置浏览器运行时的测试位于 `crates/livecell` 下并通过 `vp test` 执行。
+分别测试直达、站内切入和刷新。检查样式与脚本、提交值和错误提示。框架浏览器测试在 `crates/livecell` 下运行 `vp test`。
 
 ## 14. 交付前检查
 
-- 依赖与拆分：组件 crate 仅依赖 `kxed-livecell`（按需开启 `sdui` 特性），不反向依赖 `kxed` facade；单个 `.rs` 文件不超过 350 物理行、连续注释不超过 3 行，超限按职责拆分子模块。
-- 样式与命名：自定义槽位与语义色 class 使用自有前缀（不用 `kxed-`）；不使用原子类 CSS 框架（utility CSS framework）或 PostCSS，CSS 与 Rust 代码不按列宽折行。
-- 渲染与安全：`render` 内不含 `.await` 或 SQL；所有外部文本经 `view!` 与 `RenderSink` 自动 HTML 转义，使用 `PreEscaped` 处必须在文档中注明清洗责任。
-- 交互与恢复：自定义前端事件已桥接为隐藏输入载体上的冒泡 `input` 事件；需跨重挂保留的状态存放在 field store、URL 或外部存储中。
-- 测试覆盖：单测覆盖外壳结构、槽位 class、错误态与链式 builder，并包含至少一次 `LivecellRuntime` 进程级真实往返断言。
+- 用自有前缀命名样式，保留 `kxed-` 给框架。检查[主题与交互状态](SDUI.md#设计系统)。
+- 外部文本用 `view!` 与 `RenderSink` 转义。使用 `PreEscaped` 时说明由谁清洗输入。
+- 自定义事件能更新字段，重挂后只恢复允许的状态。
+- 渲染测试覆盖外壳、错误、属性与构造方法。用 `LiveTest` 验证至少一次完整事件。
 
 ## 15. 常见排错
 

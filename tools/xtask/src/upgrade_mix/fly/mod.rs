@@ -1,5 +1,5 @@
 //! fly-tenant 跨 revision 混跑：三个容器共用同一 volume 里的 SQLite 业务库，逐台换成 HEAD 时基线签发的 cookie 仍有效、订单只落一行。
-//! 再把一台换成 `LC_VERSION` 加一的 image：同版本之间照常转发，跨版本的首屏转发以 503 拒绝，跨版本的通知 relay 帧双向拒收并计数；其余两台随后整批替换，原 page 拿到重挂信号，带表单快照重挂后保存只落一行。判据全文见 docs/RELIABILITY.md 的「新旧版本混跑」。
+//! 再把一台换成 `LC_VERSION` 加一的 image：同版本之间照常转发，跨版本的首屏转发以 503 拒绝，跨版本的通知 relay 帧双向拒收并计数；其余两台随后整批替换，原 page 拿到重挂信号，带表单快照重挂后保存只落一行。判据全文见 docs/maintainers/RELIABILITY.md 的「新旧版本混跑」。
 
 pub mod image;
 mod relay;

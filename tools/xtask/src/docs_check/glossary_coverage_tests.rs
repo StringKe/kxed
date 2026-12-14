@@ -81,7 +81,7 @@ fn a_type_missing_from_the_glossary_is_reported_once() {
     ];
     assert_eq!(
         check(glossary, &sources),
-        ["plugins/cache/src/lib.rs:1: exports `CacheConfig`, which docs/GLOSSARY.md does not mention; add a glossary entry for it"]
+        ["plugins/cache/src/lib.rs:1: exports `CacheConfig`, which docs/reference/GLOSSARY.md does not mention; add a glossary entry for it"]
     );
     let covered = format!("{glossary}| CacheConfig | 缓存配置 |\n");
     assert_eq!(check(&covered, &sources), Vec::<String>::new());
@@ -165,6 +165,6 @@ fn a_type_exported_from_a_declared_module_file_needs_a_glossary_entry() {
     )];
     assert_eq!(
         check(glossary, &sources),
-        ["crates/core/src/plugin/mod.rs:2: exports `PluginId`, which docs/GLOSSARY.md does not mention; add a glossary entry for it"]
+        ["crates/core/src/plugin/mod.rs:2: exports `PluginId`, which docs/reference/GLOSSARY.md does not mention; add a glossary entry for it"]
     );
 }

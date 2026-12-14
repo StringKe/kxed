@@ -1,19 +1,15 @@
-# 安全防护
+# HTTP 安全与限流
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-统一提供请求体大小限制、全局与路由分档限流、Procedure 主体限流、Host 白名单、HTTPS 跳转、CORS、无状态 CSRF、WebSocket Origin 校验与安全响应头。
+`SecurityPlugin` 检查 Host、来源和请求体大小，设置安全响应头并执行限流。多个实例共用计数时开启 `security-redis`。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `security` 特性（多节点集群共享限流计数时改开 `security-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["security"] }`）：
 
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["security"] }
 ```
 
-在应用配置文件中设置代理策略、跨域白名单与敏感路由分档限流：
+示例按直连部署，允许 `https://app.example.com` 跨域访问。登录路径每个来源每分钟最多 10 次。使用反向代理时先[配置可信代理](#来源-key-与限流)。
 
 ```toml
 [security]
@@ -32,7 +28,7 @@ requests_per_minute = 10
 burst = 10
 ```
 
-在应用中注册 `SecurityPlugin::new()`，并在业务 Procedure 上直接用 `rate_limit` 声明按用户限流：
+注册 `SecurityPlugin` 后，用 `rate_limit` 将每个用户的报表导出限制为每分钟 5 次。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -55,34 +51,13 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-子 crate 独立接入最小示例：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::security::{RateQuota, SecurityPlugin};
-use kxed_runtime::procedure::query;
-
-const EXPORT: RateQuota = RateQuota::per_minute("reports.export", 5, 5);
-
-#[query(name = "reports.export", rate_limit = EXPORT, get = "/api/reports/export")]
-async fn export_report(_ctx: &AppCtx) -> Result<String, AppErr> {
-    Ok("exported".to_owned())
-}
-
-fn main() {
-    let _security = SecurityPlugin::new();
-}
-```
-
-## 核心用法
+## 控制请求来源与速率
 
 ### handler 内按主体限流
 
-认证之后按用户、租户或业务动作限流共用同一个 `RateLimiter`（自动跟随 `security.rate_limit.backend` 使用内存或 Redis）：
+`#[query]`、`#[mutation]` 和 `#[subscription]` 可声明 `rate_limit = QUOTA`。登录后按 `(guard, subject, tenant)` 计数，`public` 匿名调用按客户端 IP 计数。超限返回 429 `rate_limited` 和 `Retry-After`。进程内嵌套的 `ctx.call` 不重复扣减。
 
-- **Procedure 声明式 `rate_limit = QUOTA`（首选）**：支持 `#[query]`、`#[mutation]` 与 `#[subscription]`；已登录调用按 `(guard, subject, tenant)` 独立计数，`public` 匿名调用按客户端 IP 计数，超限返回带 `Retry-After` 的 429 `rate_limited`（进程内嵌套 `ctx.call` 不重复扣减）。
-- **手工调用 `ctx.rate_limiter()?`**：适用于原生路由，或需要按执行结果退回/清零额度的场景（如登录输错密码锁定、短信发送频控）：
+原生路由或需要按结果退还额度时，用 `ctx.rate_limiter()?`。两种方式都使用 `security.rate_limit.backend`。下例先扣一次登录额度，验证成功后清空该用户名和来源的记录。`password_matches` 仅作占位，接入时换成真实校验。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -113,51 +88,73 @@ async fn login(ctx: AppCtx, client: ClientIp, Form(form): Form<LoginForm>) -> Re
 }
 ```
 
-`RateLimiter` 操作方法速查：
-
 | 方法 | 作用 |
-|---|---|
-| `check(&quota, key)` | 原子扣减 1 次，超限返回 `RateLimitError::Limited`（转 429 `rate_limited`） |
-| `hit(&quota, key, cost)` | 原子扣减 `cost` 次并返回 `RateStatus`（含 `remaining()` 与 `retry_after()`） |
-| `peek(&quota, key)` | 只查询剩余额度不扣减（`cost == 0` 等价于 `peek`） |
-| `refund(&quota, key, count)` | 原子退回 `count` 次（共享来源配额验证成功后用它，不抹除同出口其他人的失败记录） |
-| `clear(&quota, key)` | 立即清空该 key 的扣减记录，恢复满额 |
+| --- | --- |
+| `check(&quota, key)` | 原子扣减 1 次，超限返回 `RateLimitError::Limited`，转换为 429 |
+| `hit(&quota, key, cost)` | 原子扣减 `cost` 次，返回 `RateStatus`，用 `remaining()` 和 `retry_after()` 查看余量及等待时间 |
+| `peek(&quota, key)` | 只查余量，等价于 `cost = 0` |
+| `refund(&quota, key, count)` | 原子退回 `count` 次，适合多人共享来源额度，保留其他人的失败记录 |
+| `clear(&quota, key)` | 清空该键的记录，恢复满额 |
 
-使用未认证入参（如表单用户名）拼装限流 key 时，外层路由必须同时配置 `security.rate_limit.routes` 来源分档，防止攻击者用随机字符串填满进程内计数器的 65,536 个槽位（满表返 503 `rate_limit_unavailable`）。
+用表单用户名等未认证输入作为键时，同时设置 `security.rate_limit.routes` 限制来源。进程内业务计数表最多容纳 65,536 个键，满表后新键返回 503 `rate_limit_unavailable`。
 
 ### Host 白名单
 
-配置 `security.trusted_hosts` 后，最外层优先核验请求的 `Host` 头（HTTP/2 缺省时取 `:authority`），防止 Host 头注入污染同源判定与重定向地址：
+在 `security.trusted_hosts` 中写域名、IP 或 `*.example.com`，不带协议、端口和路径。通配符匹配各级子域名，放行根域名需另列 `example.com`。国际化域名写 punycode。
 
-- **规整与通配**：自动剥离端口与末尾 `.` 并转小写，IPv6 按规范地址比对，国际化域名写 punycode；`*.example.com` 匹配各级子域名，不匹配裸域名 `example.com`（两者都要放行时同时列出）。
-- **拦截与豁免**：不匹配、缺失或多个 `Host` 头直接返回 400 `http_host_denied`（不消耗限流额度）；运维端口与 `/healthz`、`/readyz`、`/metrics` 探针豁免检查，负载均衡按内网 IP 探活不受影响。
+插件优先使用授信的 `X-Forwarded-Host`，否则取唯一的 `Host` 或 URI 的 `:authority`。后两者同时存在时，主机与端口都须相同。匹配白名单时去掉端口和末尾的点，转为小写，IPv6 按规范地址比较。
+
+主机缺失、重复、冲突或未在名单内，返回 400 `http_host_denied`，不扣限流额度。运维端口及内置 `/healthz`、`/readyz`、`/metrics` 探针不受此检查。
 
 ### HTTPS 跳转
 
-开启 `security.https_redirect.enabled = true` 后，在 Host 白名单之后拦截明文 HTTP 与 `ws://` 请求：
+先配置非空的 `security.trusted_hosts`，再开启 `security.https_redirect.enabled`。缺少白名单会导致配置校验失败。
 
-- **安全重定向与写请求保护**：明文 `GET` 与 `HEAD` 返回 `308 Permanent Redirect` 跳转至 `https://<规整主机名><路径与查询串>`；`POST` 等写方法直接返回 400 `http_https_required`，避免浏览器自动重发明文暴露过的请求体。
-- **TLS 终止识别**：进程内启用 TLS 时自动识别 `Scheme::HTTPS`；由反向代理终止 TLS 时，须配置 `trusted_proxy.policy = "forwarded_headers"` 及代理 `cidrs`，并让代理覆盖写入 `X-Forwarded-Proto: https`。
+- 明文 `GET` 和 `HEAD` 返回 308，跳转到相同主机的 HTTPS 443 端口，保留路径和查询串。其他明文方法返回 400 `http_https_required`。
+- 进程内 TLS 自动识别。由代理终止 TLS 时，选择 `forwarded_headers`，限定代理网段，让代理覆盖写入 `X-Forwarded-Proto: https`。出现循环跳转时先查此头和代理网段。
+
+### 静态资源与 CORS
+
+配置 `security.cors.allow_origins` 后，CORS 层添加 `Vary: Origin`，CDN 可能按来源分别缓存同一个文件。若[静态目录](NSH.md#静态托管与开发代理)无需跨源读取，在 `[security.cors]` 中加入 `exempt_path_prefixes = ["/assets"]`。
+
+| 请求 | 处理 |
+| --- | --- |
+| `/assets` 或 `/assets/...` | 整个请求跳过 CORS 层，包括 `OPTIONS`。该层不添加 `Vary: Origin` 或 `Access-Control-Allow-*` |
+| `/assetsx` 或含 `..`、`//`、编码斜杠 `%2F` 的路径 | 不豁免。前缀按路径段匹配，路径无法规范化时仍执行 CORS |
+| 非豁免路径的 `OPTIONS` | 同时有 `Origin` 和 `Access-Control-Request-Method` 才由 CORS 层直接应答，不扣限流额度。普通 `OPTIONS` 继续进入限流和路由 |
+
+跳过 CORS 后，普通 `<img>` 和经典 `<script>` 仍可加载。浏览器跨源 `fetch` 读取资源或加载模块脚本时需要 CORS，请保留这些目录的响应头。该配置不改变 WebSocket 或 CSRF 检查。
 
 ### WebSocket Origin 与 CSRF
 
-WebSocket 升级与浏览器非安全方法（`POST`、`PUT`、`PATCH`、`DELETE`）默认受无状态同源防线保护：
+默认校验 WebSocket 握手和写请求。`Origin` 或 `Sec-Fetch-Site` 重复时返回 403。同源要求主机和端口一致，入口使用 HTTPS 时来源也须为 HTTPS。跨源例外必须精确列在 `security.cors.allow_origins`，`["*"]` 只放宽 CORS 响应头。
 
-- **同源与跨域白名单**：`Origin` 的主机加端口等于 `Host`，或精确命中 `security.cors.allow_origins` 即放行（`allow_origins = ["*"]` 仅放宽响应头，绝不放宽 CSRF 与 WebSocket Origin 门禁）。
-- **静态资源跳过 CORS**：配置了 `allow_origins` 时，CORS 层会给所有响应加 `Vary: Origin`，CDN 因此按 `Origin` 分裂缓存。带内容哈希的静态目录可写进 `security.cors.exempt_path_prefixes`（如 `["/assets"]`）：命中的请求不经过 CORS 层，响应不带 `Vary` 与 `Access-Control-Allow-*`，跨源 `fetch` 读不到这些资源，`<img>`、`<script>` 等普通加载不受影响。`/assets` 不覆盖 `/assetsx`，含 `..`、`//` 或编码 `/` 的路径不豁免。
-- **非浏览器 WebSocket 精确路径豁免**：服务端对等长连接（不发送浏览器 `Origin` 头）可在保持 `enforce_websocket_origin = true` 的前提下通过 `security.cors.websocket_origin_exempt_paths` 豁免指定非根规范路径（最多 64 项）；已启用的 `MeshPlugin` 端点（`mesh.path`，默认 `/_mesh/v1`）在同端口部署时自动纳入豁免。豁免同时校验规范化路径与保留 ASCII 百分号转义的线缆路径精确一致，拒绝路径穿越（`..`）、百分号伪装（`/%5fmesh/v1`）、尾斜杠与前缀混淆。
-- **CSRF 四步判定**：优先检查 `Sec-Fetch-Site`（`same-origin` / `none` 或白名单 `Origin` 放行），其次检查 `Origin`；两者皆无且不带 `Cookie` 头时按 API / Bearer 客户端放行，带任意 `Cookie` 头则拒绝为 403。
-- **Procedure 双重防线**：携带 Cookie 调用 `POST /_rpc/{name}` 或非安全 REST 路由时，Procedure 流水线会再次核对 `AllowedOrigins`（跨站返 403 `rpc_cross_site_denied`）；即使为外部 Webhook 关闭外层 `security.csrf.enabled`（验签见 [签名与 Webhook 教程](../../../docs/guide/23-signing-webhooks.md)），Cookie 会话的业务契约依然安全。
-- **同域多应用 Cookie 隔离与无服务端会话边界**：同一主域部署多个应用时，配置 `app.name` 或 `app.slug`（集群一致）即可统一隔离 Session、i18n、维护绕过与 `ScopedCookies` 的 Cookie 名称（非 ASCII 名称附 8 位 blake3 哈希防碰撞，`__Host-`/`__Secure-` 保持置顶）。选用 `session.backend = "cookie"` 时，虽然内容经 AES-256-GCM 加密且 AAD 绑定 Cookie 名，但不具备服务端即时吊销能力，高敏账号态仍应配合 `AuthPlugin` 服务端会话表或 `redis`/`database` 后端。
+| 请求 | 放行条件 |
+| --- | --- |
+| WebSocket 握手 | 必须有同源或明确列出的 `Origin`。若 `Sec-Fetch-Site` 存在且不是 `same-origin` 或 `none`，只接受明确列出的来源 |
+| 写请求有 `Sec-Fetch-Site` | 值为 `same-origin` 或 `none`，或 `Origin` 在明确列表中 |
+| 写请求只有 `Origin` | 同源或在明确列表中 |
+| 写请求没有这两个来源头 | 仅放行不带 `Cookie` 的请求 |
+
+不发送 `Origin` 的服务间长连接可列入 `security.cors.websocket_origin_exempt_paths`，其余路径保留握手检查。同端口的 `MeshPlugin` 自动加入 `mesh.path`（默认 `/_mesh/v1`）。规范路径和保留 ASCII 转义的请求路径都须精确匹配。尾斜杠、子路径、`..` 和 `/%5fmesh/v1` 均不豁免。
+
+带 Cookie 的 `POST /_rpc/{name}` 和非安全 REST 方法还会由 Procedure 检查 `AllowedOrigins`。即使为[签名 Webhook](../../../docs/guide/23-signing-webhooks.md)关闭 `security.csrf.enabled`，跨站请求仍可能返回 403 `rpc_cross_site_denied`。
+
+同一主域的不同应用分别配置 `app.slug` 或 `app.name`，集群内保持一致。Session、i18n、维护绕过和 `ScopedCookies` 共用此前缀。非 ASCII 名称附 8 位 BLAKE3 哈希，`__Host-` 和 `__Secure-` 保持在最前面。
+
+`session.backend = "cookie"` 用 AES-256-GCM 加密并将 Cookie 名绑定到附加认证数据，服务端无法立即吊销。需要即时吊销时，使用 `AuthPlugin` 的服务端会话表，或将会话存入 Redis 或数据库。
 
 ### 来源 key 与限流
 
-公网监听非回环地址时，必须显式设置 `security.trusted_proxy.policy`：
+监听非回环地址时，显式指定 `security.trusted_proxy.policy`。处理函数用 `ClientIp` 读取解析结果。
 
-| `trusted_proxy.policy` | 客户端 IP 取值来源 | 解析失败时行为 |
-|---|---|---|
-| `peer`（客户端直连）或 `unset`（仅限本地回环） | TCP 连接对端地址，忽略所有转发头（携带转发头计 `kxed_security_forwarded_header_ignore_total`） | 无 `ConnectInfo` 时共用单一默认键 |
-| `forwarded_headers`（位于反向代理后方） | `cidrs` 为空取单层代理最右地址；`cidrs` 非空从右向左跳过可信代理网段，取首个不可信客户端地址 | 返回 503，绝不回落到代理自身 IP |
+| 部署方式 | 取值与失败行为 |
+| --- | --- |
+| `peer` 直连，或仅回环监听的 `unset` | 取 TCP 对端地址。忽略转发头并记录指标。没有 `ConnectInfo` 时共用默认键 |
+| `forwarded_headers`，`cidrs` 为空 | 信任直连对端为唯一代理，取转发链最右地址 |
+| `forwarded_headers`，限定 `cidrs` | 从右向左跳过可信代理，取首个不可信地址。对端不在网段内则忽略转发头，使用对端 IP |
+
+可信代理未提供有效客户端地址时返回 503。回环直连且完全没有转发头时使用回环地址。
 
 ```toml
 [security.trusted_proxy]
@@ -165,25 +162,9 @@ policy = "forwarded_headers"
 cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
 
-### WAF + CDN 回源安全
+每个来源先检查全局速率，再检查最长前缀命中的路由档。IPv4 按单个地址计数，IPv6 按 `/64` 计数。进程内路由主表满 65,536 项后，新来源按 IPv4 `/24` 或 IPv6 `/48` 共用溢出额度。
 
-将应用部署在 Cloudflare、AWS CloudFront、阿里云 WAF/CDN 或腾讯云 EdgeOne 等外置 WAF/CDN 后方时，可以同时配置自定义真实客户端 IP 头与回源秘钥头校验，防止客户端伪造来源 IP 或绕过 WAF 直连源站 IP：
-
-```toml
-[security.trusted_proxy]
-policy = "forwarded_headers"
-cidrs = ["173.245.48.0/20", "103.21.244.0/22"]
-client_ip_header = "CF-Connecting-IP"
-origin_secret_header = "X-Origin-Verify"
-origin_secret = "replace-with-a-random-secret-at-least-16-bytes"
-```
-
-- **自定义客户端 IP 头（`client_ip_header`）**：支持 `CF-Connecting-IP`、`True-Client-IP`、`Ali-CDN-Real-IP`、`EO-Connecting-IP` 等由边缘节点覆盖写入的单 IP 请求头（仅在 `policy = "forwarded_headers"` 下允许配置）。仅当连接对端命中 `trusted_proxy.cidrs`（或未配置 `cidrs` 视作单跳可信代理）时，优先读取该头中的单个合法 IP；若该头不存在再回退到标准 `Forwarded` / `X-Forwarded-For` / `X-Real-IP`。若对端不在 `cidrs` 内，该头会被完全忽略并按对端 IP 限流与计数。
-- **回源秘钥头校验（`origin_secret_header` + `origin_secret`）**：须成对配置，且 `origin_secret` 长度至少 16 字节（建议通过环境变量或密钥管理系统注入，勿提交明文到仓库）。运行期在最外层以常量时间字节比对核验入站业务请求的自定义回源头，缺失、多值或不匹配直接返回 `403 Forbidden`（错误码 `http_origin_verification_failed`），不消耗限流额度；同时自动将该请求头标记为敏感位，错误消息与日志绝不输出秘钥原文。
-- **与 `trusted_proxy.cidrs` 配合**：建议同时启用回源秘钥头与 `trusted_proxy.cidrs`（或在网络层安全组仅放行 WAF/CDN 回源网段）形成纵深防御：即使回源网段变更或被同云租户共享，未携带有效回源秘钥的直连流量仍会被源站直接拦截。
-
-- **网段聚合与分档溢出保护**：IPv4 按单地址、IPv6 按 `/64` 前缀聚合（handler 内用 `ClientIp` 读取同一地址）。每个请求先扣全局速率，再扣最长前缀命中的一档 `rate_limit.routes`；进程内分档表满 65,536 项后新来源自动落入 `/48`（IPv6）或 `/24`（IPv4）溢出表隔离，避免攻击者拖垮其他网段正常用户。
-- **自定义网关标识**：若上游 API 网关已验签并注入可信客户端头，可调用 `SecurityPlugin::new().with_rate_limit_key(|headers| ...)` 改按该标识限流：
+网关已经验签并覆盖写入客户端标识时，可改按该标识计数。自定义键没有网段，主表满后新键直接返回 503。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -197,16 +178,35 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 });
 ```
 
+### WAF + CDN 回源安全
+
+让代理覆盖客户端提交的转发头。按[回源约定](../../../deploy/CDN-REVERSE-PROXY-CONTRACT.md)替换示例网段和头名。回源密钥用环境变量或密钥管理服务注入，不要提交明文。
+
+```toml
+[security.trusted_proxy]
+policy = "forwarded_headers"
+cidrs = ["173.245.48.0/20", "103.21.244.0/22"]
+client_ip_header = "CF-Connecting-IP"
+origin_secret_header = "X-Origin-Verify"
+origin_secret = "replace-with-a-random-secret-at-least-16-bytes"
+```
+
+1. 限定 `cidrs`，或用安全组只放行代理网段。`cidrs` 决定信任哪些转发头，不能单独阻止直连。
+2. 代理只传一个客户端地址时可指定 `client_ip_header`。可信代理传入的该头缺失、重复或格式非法时返回 503，不回退至 `X-Forwarded-For`。不配置时使用标准转发头。
+3. 同时设置 `origin_secret_header` 和 `origin_secret` 或 `origin_secrets`。插件以常量时间比对密钥，进入处理函数前移除该头。缺失、多值或不匹配时返回 403 `http_origin_verification_failed`，不消耗限流额度。
+4. 轮换时先让源站同时接受新旧密钥，再切换代理。确认所有代理均已更新后移除旧密钥。
+
 ### 集群共享限流
 
-多副本集群部署（开启了 `fabric.discovery.mode` 或配置了 `fabric.seeds`）必须开启 `security-redis`（或 `cluster-backends`）并设置 `security.rate_limit.backend = "redis"`，否则进程启动报错（除非在 `fabric.allow_process_local` 显式列出 `rate_limit` 接受单节点各自计数）：
+开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 时，启用 `security-redis` 或 `cluster-backends`，注册 `RedisPlugin`，配置 `redis.url`，再设置 `security.rate_limit.backend = "redis"`。若接受各节点独立计数，在 `fabric.allow_process_local` 中列出 `rate_limit`，否则使用内存后端会导致启动失败。
 
-- **单次 Lua 原子判定**：基于 Redis `TIME` 与 GCRA 算法，一次 `EVALSHA` 同时校验全局档与命中的路由分档（以来源 IP 作 `{...}` hash tag 对齐 Redis Cluster 槽位），任一超限均不扣减并返回等待秒数。
-- **集群配置一致性**：`backend`、`requests_per_second`、`burst` 与 `routes` 登记为 [集群一致键](../../../docs/CONFIGURATION.md#集群一致键)，由 `config check` 校验指纹；Redis 超出 `backend_timeout` 时快速返回带 `Retry-After: 1` 的 503。
+Redis 使用 `TIME` 和 GCRA 算法。一次 `EVALSHA` 同时检查全局档和路由档，用来源键的哈希标签将计数放在同一槽位。任一档超限均不扣减，返回等待秒数。超过 `backend_timeout` 时返回 503 和 `Retry-After: 1`。
 
-## Config
+用 `config check` 核对 `backend`、`requests_per_second`、`burst` 和 `routes` 的[集群一致性](../../../docs/reference/CONFIGURATION.md#集群一致键)。
 
-| key | default | contract |
+## 配置
+
+| 键 | 默认值 | 约束 |
 |---|---:|---|
 | `security.max_body_bytes` | `2097152` | 请求体上限 `1..=1073741824`（与 `server.http.max_body_bytes` 取较小值生效，调大超 2 MiB 需两边同调） |
 | `security.rate_limit.requests_per_second` | `100` | 单来源全局每秒请求数，范围 `1..=1000000` |
@@ -214,43 +214,56 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 | `security.rate_limit.routes` | `[]` | 最多 32 档路径前缀限流，每档写唯一 `path_prefix`、`burst` 及秒/分/时三选一速率 |
 | `security.rate_limit.backend` | `memory` | `memory` 或 `redis`（选 `redis` 需注册 `RedisPlugin` 并配 `redis.url`） |
 | `security.rate_limit.backend_timeout` | `"100ms"` | Redis 限流单次等待上限，范围 `1ms..=5s` |
-| `security.cors.allow_origins` | `[]` | 允许跨域的规范化 Origin 列表（小写无尾 `/`、省默认端口），最多 128 项 |
+| `security.cors.allow_origins` | `[]` | 最多 128 个不同的 HTTP(S) 来源。用小写，省略默认端口，不带路径或尾斜杠。`"*"` 只能单独使用 |
 | `security.cors.allow_credentials` | `false` | 是否允许跨域携带凭据（禁止与 `"*"` Origin 同时开启） |
 | `security.cors.enforce_websocket_origin` | `true` | 是否校验 WebSocket 升级请求的 `Origin` |
-| `security.cors.exempt_path_prefixes` | `[]` | 整个绕过 CORS 层的非根规范路径前缀（最多 64 项，按段边界匹配，路径无法规范化时不豁免） |
-| `security.cors.websocket_origin_exempt_paths` | `[]` | 豁免 WebSocket `Origin` 校验的非根规范精确路径列表（最多 64 项，仅精确匹配；启用 `MeshPlugin` 时自动豁免 `mesh.path`） |
+| `security.cors.exempt_path_prefixes` | `[]` | [跳过 CORS 的目录](#静态资源与-cors)，按路径段匹配。最多 64 个不重复的非根规范前缀 |
+| `security.cors.websocket_origin_exempt_paths` | `[]` | 仅跳过 WebSocket 来源检查，精确匹配。最多 64 个不重复的非根规范路径 |
 | `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | CORS 预检放行的请求头（最多 64 项，显式配置时整体替换默认四项） |
 | `security.csrf.enabled` | `true` | 是否拦截浏览器跨站非安全方法写请求 |
 | `security.trusted_proxy.policy` | `unset` | `unset`、`peer` 或 `forwarded_headers`（非回环监听必须显式设为后两者之一） |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | 进程内全局限流哈希桶数，范围 `1..=65536` |
 | `security.trusted_proxy.cidrs` | `[]` | 可信反向代理 IP/CIDR 列表（最多 64 项，仅配合 `forwarded_headers` 使用） |
-| `security.trusted_proxy.client_ip_header` | `null` | 外置 WAF/CDN 写入的自定义客户端 IP 头名（如 `CF-Connecting-IP`，仅配合 `forwarded_headers` 使用，缺失时回退标准转发头） |
-| `security.trusted_proxy.origin_secret_header` | `null` | WAF/CDN 回源鉴权自定义请求头名（须与 `origin_secret` 成对配置） |
-| `security.trusted_proxy.origin_secret` | `null` | WAF/CDN 回源鉴权共享秘钥（长度至少 16 字节，须与 `origin_secret_header` 成对配置） |
+| `security.trusted_proxy.client_ip_header` | `null` | `forwarded_headers` 下指定客户端 IP 头，可信代理必须提供单个有效地址 |
+| `security.trusted_proxy.trust_forwarded_host` | `false` | 仅限 `forwarded_headers`。采信可信代理的 `X-Forwarded-Host` |
+| `security.trusted_proxy.origin_secret_header` | `null` | 回源请求头名，配合 `origin_secret` 或 `origin_secrets` 使用 |
+| `security.trusted_proxy.origin_secret` | `null` | 回源密钥，16 至 1024 字节 |
+| `security.trusted_proxy.origin_secrets` | `[]` | 轮换时可列出最多 16 项，每项 16 至 1024 字节，与 `origin_secret` 合并去重 |
 | `security.trusted_hosts` | `[]` | 允许访问的主机名白名单（最多 64 项，空列表不检查），见 [Host 白名单](#host-白名单) |
-| `security.https_redirect.enabled` | `false` | 是否将明文请求 308 跳转至 HTTPS，见 [HTTPS 跳转](#https-跳转) |
-| `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 `Strict-Transport-Security`（默认遵守 RFC 6797 仅在 HTTPS 响应下发） |
-| `security.headers.csp_preset` | `null`（等价 `strict`） | 内置全站默认 CSP 预设模板（`strict` / `ssr` / `miniapp`）；未显式写 `content_security_policy` 时生效 |
+| `security.https_redirect.enabled` | `false` | 仅将明文 `GET` 和 `HEAD` [跳转至 HTTPS](#https-跳转)，要求非空的主机白名单 |
+| `security.headers.hsts_on_http` | `false` | 明文 HTTP 也下发 `Strict-Transport-Security` |
+| `security.headers.csp_preset` | `null` | `strict`、`ssr` 或 `miniapp`，优先于代码指定的预设 |
+| `security.headers.hsts` | `"max-age=31536000; includeSubDomains"` | `max-age` 必须大于零 |
+| `security.headers.content_security_policy` | `null` | 显式设置 CSP，优先于预设 |
+| `security.headers.x_content_type_options` | `"nosniff"` | 固定为 `nosniff` |
+| `security.headers.referrer_policy` | `"same-origin"` | 控制浏览器发送 `Referer` 的范围 |
 
-安全响应头子段 `security.headers` 支持配置 HSTS、`hsts_on_http`、`csp_preset`、显式 `content_security_policy`、`X-Content-Type-Options`（固定 `nosniff`）与 `Referrer-Policy`：
+两个路径豁免列表都不接受 `/`、尾斜杠、点段或百分号转义。例如写 `/assets`，不要写 `/assets/`。
 
-- **协议感知 HSTS（RFC 6797）**：默认仅在真实 TLS（`RequestScheme::Https`）或受信任代理携带 `X-Forwarded-Proto: https` 时下发 `Strict-Transport-Security`，本地 `http://localhost` 与明文 HTTP 调试响应不再触发浏览器强制升级；如需在明文 HTTP 上强制下发，可显式设置 `security.headers.hsts_on_http = true`。
-- **内置 CSP 预设**：`CspPreset` 提供 `Strict`（默认纯 API 策略 `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`）、`Ssr`（放行同源脚本、内联样式与 `data:` 图片）与 `Miniapp`（在 SSR 基础上允许 `https:`/`wss:` 外部资源与宿主容器嵌入）。代码侧可通过 `SecurityPlugin::new().with_csp_preset(CspPreset::Ssr)` 声明默认预设，配置优先级为「显式 `content_security_policy` > 配置 `csp_preset` > 插件 `.with_csp_preset(...)` > `Strict`」，且均仅在下游响应未自设 CSP 时补写（不覆盖 Livecell 页面自有的策略）。
+默认仅在进程内 TLS 或可信代理传入 `X-Forwarded-Proto: https` 时下发 HSTS。下游已设置 CSP 时保留原值，包括 Livecell 页面。其余页面依次使用显式策略、配置预设、`SecurityPlugin::new().with_csp_preset(CspPreset::Ssr)` 指定的预设，最后使用 `Strict`。
+
+- `Strict` 适合纯 API，策略为 `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`。
+- `Ssr` 允许同源脚本、内联样式和 `data:` 图片。
+- `Miniapp` 还允许 `https:` 资源、`wss:` 连接及宿主容器嵌入。
 
 ## 运行期管线与指标
 
 ### HTTP graph
 
-插件挂载在 `HttpStage::Security`，由外向内依次执行：敏感头脱敏 -> 安全响应头 -> 回源秘钥校验 -> Host 白名单 -> HTTPS 跳转 -> WebSocket Origin -> CORS（合法 `OPTIONS` 预检在此直接应答，不扣限流） -> CSRF -> 全局与分档限流 -> 流式请求体字节截断。被前序安全门禁拦截的非法请求不会消耗正常用户的限流配额。
+插件在 `HttpStage::Security` 按以下顺序处理请求。
+
+1. 标记敏感头，设置安全响应头，验证回源密钥，解析可信转发主机。
+2. 校验 Host，处理 HTTPS 跳转、WebSocket Origin、CORS 和 CSRF。到此已返回的请求不扣限流额度。
+3. 解析客户端 IP，检查全局和路由限流，流式读取时限制请求体大小。
 
 ### Metrics
 
-安全拦截只递增指标不逐条刷屏写日志，防止攻击流量放大磁盘 I/O。开启主包 `security` feature 后自动输出至 `/metrics`：
+启用 `security` 后，在 `/metrics` 按拒绝原因查找故障。插件只累加指标，不逐条记录被拒请求。
 
 | `kxed_security_reject_total{reason}` | HTTP 状态码 | 触发条件 |
 |---|---|---|
 | `host` | 400 `http_host_denied` | 请求 `Host` 未命中 `security.trusted_hosts` 或格式非法 |
-| `origin_secret` | 403 `http_origin_verification_failed` | 入站请求缺失或未匹配 `security.trusted_proxy.origin_secret_header` 回源秘钥 |
+| `origin_secret` | 403 `http_origin_verification_failed` | 入站请求缺失或未匹配 `security.trusted_proxy.origin_secret_header` 回源密钥 |
 | `csrf` | 403 | 浏览器跨站写请求被无状态 CSRF 拦截 |
 | `websocket_origin` | 403 | WebSocket 升级缺失 `Origin` 或跨源 |
 | `body_limit` | 413 | 读取请求体实际字节数超过 `security.max_body_bytes` |
@@ -258,4 +271,4 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 | `forwarded_header` | 503 | `forwarded_headers` 策略下转发头缺失、超长或无法提取客户端地址 |
 | `rate_backend` | 503 | Redis 限流超时/报错，或进程内分档主表与网段溢出表同时耗尽（附 `Retry-After: 1`） |
 
-同时导出集群本地限流告警指标 `kxed_security_rate_limit_process_local_clustered`（集群模式下使用内存限流时置 1）与转发头忽略计数 `kxed_security_forwarded_header_ignore_total`。
+集群使用进程内计数时，`kxed_security_rate_limit_process_local_clustered` 为 1。`kxed_security_forwarded_header_ignore_total` 记录被忽略的转发头。

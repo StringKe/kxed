@@ -1,6 +1,7 @@
-# Socket 透传通道（Relay）
+# Socket 透传通道
 
-`Socket`（`kxed::net::Socket`，通过 `App::socket` 挂载）是构建在原始 `Ws` 之上的轻量级客户端事件透传通道，专为「正在输入」「光标移动」等无需服务端业务逻辑落库的实时状态广播设计。涉及参数校验、权限控制与持久化的业务操作应编写为 Procedure 并通过 `/_rpc` 或 `/_rpc/ws` 调用（见 [SPEC 第 4.2 节](../../../../../../docs/SPEC.md#42-对外传输-_rpc) 与 [WebSocket 参考](../../../../../../docs/WEBSOCKET.md#relay-通道)）。
+光标位置或输入状态可以通过 `Socket::relay` 转发。消息需要写库或执行业务校验时，使用 [Procedure](../../../../../../docs/reference/PROCEDURE.md)。
+
 
 ## 内部模块职责
 
@@ -9,7 +10,7 @@
 | `app.rs`、`mod.rs` | `App::socket` 路由挂载、`Socket` 构建器与主循环（串行分发、独立读泵响应 ping/close、定期复查身份、断连自动退订全部主题） |
 | `join.rs`、`conn.rs` | 客户端 `subscribe` / `unsubscribe` 状态维护，以及封装已加入主题与写通道的连接句柄 `Conn` |
 | `relay.rs`、`dispatch.rs` | `relay::<E>(pattern)` 主题白名单匹配、双层滑动限速、错误码映射与 panic 隔离 |
-| `extract.rs`、`frames/` | 提取器（`Msg<E>`、`Topic`、`AppCtx`、`Conn`）与上下行 JSON 帧编解码（供模糊测试 `channel_request` 直接调用，线格式见 [SPEC 第 5.2 节](../../../../../../docs/SPEC.md#52-websocket)） |
+| `extract.rs`、`frames/` | 提取器（`Msg<E>`、`Topic`、`AppCtx`、`Conn`）与上下行 JSON 帧编解码（供模糊测试 `channel_request` 直接调用，线格式见 [SPEC 第 5.2 节](../../../../../../docs/reference/SPEC.md#52-websocket)） |
 
 ## 允许的 topic 与限速
 

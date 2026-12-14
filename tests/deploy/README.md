@@ -1,21 +1,23 @@
-# 部署验证
+# 验证部署清单
 
-本目录维护 `deploy/` 下 Compose、EC2、Kubernetes 与容器镜像资产的静态契约检查与真实控制器运行时冒烟，入口为 `tests/deploy/static.sh`、`cargo xtask k8s-runtime` 及两个容器与代理冒烟脚本。YAML 解析、Kustomize 审计与协议压测均由 Rust `xtask` 执行，Shell 脚本只编排外部容器与代理进程。
+先运行静态检查，再按目标平台测试容器、代理或 Kubernetes 控制器。清单通过后，仍需在目标环境核对就绪状态和网络可达性。
 
 ## 1. 静态契约门禁（`static.sh`）
 
-`tests/deploy/static.sh` 无需云账号即可本地校验全部部署清单。设置 `KXED_DEPLOY_DOCKER=1` 时自动通过固定 digest 容器运行本机缺失的 `promtool`、`kubeconform`、`systemd-analyze`、Caddy 与 NGINX（支持从 `.env` 读取 `KXED_SERVICES_REGISTRY` 镜像前缀）：
+在仓库根目录选择一种方式。两种方式都不需要云账号。
 
-```bash
-tests/deploy/static.sh
-KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
-```
+| 条件 | 命令 |
+| --- | --- |
+| 已安装 `promtool`、`kubeconform`、`systemd-analyze`、Caddy 和 NGINX | `tests/deploy/static.sh` |
+| 部分工具缺失，已启动 Docker | `KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh` |
+
+容器按固定 digest 运行。需要镜像前缀时，在 `.env` 设置 `KXED_SERVICES_REGISTRY`。
 
 | 检查模块 | 核心核对项 |
 | --- | --- |
 | Kustomize 与拓扑不变量 | 渲染 `template`、`app`、`split` 与两阶段 `rollback`：强制 30s 退出窗口、无 `preStop`、非 root 只读根文件系统、私网隔离运维端口、PSK 仅经 Secret/配置卷注入，以及多数派滚动不变量 `2 × quorum > sum(replicas + maxSurge)` 且 `sum(replicas) - sum(maxUnavailable) >= quorum` |
-| EC2 与 systemd 契约 | 调用 `xtask ec2-env-contract` 校验环境预设与代理句柄上限；核对 `kxed-command.sh` 的 `systemd-run` 沙箱与 `kxed.service` 对齐，且具备 `ExecStart` 预检与 `RestartPreventExitStatus=78` |
-| `static-proxy.sh` | 校验 NGINX 与 Caddy 配置语法、转发头清理及公网入口屏蔽 `/metrics`、`/healthz`、`/readyz` |
+| EC2 与 systemd | `xtask ec2-env-contract` 检查环境预设和代理句柄上限。命令与服务共用沙箱，服务另查启动预检、`RestartPreventExitStatus=78` 和 `WatchdogSec=30s` |
+| `static-proxy.sh` | 检查 NGINX、Caddy 语法和转发头，确认公网屏蔽 `/metrics`、`/healthz`、`/readyz`。核对 Traefik 每客户端并发上限 256 和上游空闲超时 20 秒 |
 | `static-entrypoint.sh` | 用替身二进制验证容器入口：服务启动前预检透传全局选项、运维命令与 `--help` 跳过预检、服务模式误传 `--json`/`--color` 以退出码 64 拦截 |
 | `static-observability.sh` | 调用 `promtool` 校验 `prometheus-*.yaml` 告警规则与单测，校验 Grafana 看板 JSON，并用失配指标反向验证私网指标断言必定输出 `FAIL` |
 | `static-manifests.sh` | 核对镜像 digest 与 Compose 一致、Dockerfile 工具链对齐 `rust-toolchain.toml` 且带 `--locked`、不暴露 `9090`、通用模板零硬编码安全配置且 `.dockerignore` 排除本地配置与库文件 |

@@ -1,7 +1,7 @@
 use super::by_name;
 use crate::{PreEscaped, RenderSink, RenderSsr};
 
-/// 内置线性图标枚举（Lucide 24×24 网格），可经 [`IntoIcon`] 与自定义 [`Html`] 互换传入各组件 `.icon(...)`。
+/// 基于 Lucide 24×24 网格的内置线性图标。组件的 `.icon(...)` 通过 [`IntoIcon`] 接受内置图标或用 [`PreEscaped`] 包装的自定义 SVG。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     // actions

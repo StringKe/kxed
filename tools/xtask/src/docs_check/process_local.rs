@@ -4,7 +4,7 @@
 use super::markdown::outline;
 use std::collections::BTreeSet;
 
-pub const SCALING: &str = "docs/SCALING.md";
+pub const SCALING: &str = "docs/how-to/SCALING.md";
 pub const TOPOLOGY: &str = "crates/core/src/topology.rs";
 const SECTION: &str = "进程内数据的判定";
 const NAME_FN: &str = "pub const fn name(self)";

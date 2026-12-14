@@ -1,5 +1,7 @@
 # kxed-view-macros
 
-`kxed-view` 的过程宏 crate，基于 `rstml` 解析 `view!` 模板并生成零额外堆分配的编译期静态块与增量快照代码。
+`view!` 在编译时解析模板，生成静态 HTML 块和增量更新所需的快照代码。模板解析使用 `rstml`。
 
-本 crate 隶属 [kxed](https://crates.io/crates/kxed) 工作区，源码与完整文档见 [StringKe/kxed](https://github.com/StringKe/kxed)。
+写组件时从 [kxed-view](../view/README.md#组合组件) 引入宏。运行时渲染和事件分派见 [kxed-view-core](../view-core/README.md)。
+
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

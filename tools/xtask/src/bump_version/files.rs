@@ -22,9 +22,9 @@ const STATIC_TARGETS: &[&str] = &[
     "README.md",
     "SECURITY.md",
     "third_party/README.md",
-    "docs/LAYOUT.md",
-    "docs/SPEC.md",
-    "docs/PROCEDURE.md",
+    "docs/maintainers/LAYOUT.md",
+    "docs/reference/SPEC.md",
+    "docs/reference/PROCEDURE.md",
     "docs/guide/README.md",
     "crates/core/docs/PLUGIN.md",
     "crates/runtime/docs/REDIS.md",
@@ -70,7 +70,7 @@ pub fn apply_version_bump(
         }
     }
 
-    let releasing_path = root.join("docs/RELEASING.md");
+    let releasing_path = root.join("docs/maintainers/RELEASING.md");
     if releasing_path.is_file() {
         let original = fs::read_to_string(&releasing_path)
             .with_context(|| format!("reading {}", releasing_path.display()))?;
@@ -85,7 +85,9 @@ pub fn apply_version_bump(
                 fs::write(&releasing_path, updated)
                     .with_context(|| format!("writing {}", releasing_path.display()))?;
             }
-            report.updated_files.push("docs/RELEASING.md".to_owned());
+            report
+                .updated_files
+                .push("docs/maintainers/RELEASING.md".to_owned());
         }
     }
 

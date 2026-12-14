@@ -1,19 +1,16 @@
-# WebSocket 参考
+# WebSocket
 
-本文是原生 WebSocket（`App::ws`）、轻量直转通道（`Socket::relay`）、跨实例单播与广播（`push` / `broadcast`）、Presence 在线成员表与连接探活的速查手册。常规实时业务调用与服务端事件流优先写成 [Procedure](PROCEDURE.md)（自带 `/_rpc/ws` 多路复用与自动身份复查，见 [SPEC 第 4.2 节](SPEC.md#42-对外传输-_rpc)）；需要自定义帧格式、客户端瞬态直转或操控底层连接时查阅本文（入门见 [WebSocket 教程](guide/24-websocket.md)）。
-
-```mermaid
-flowchart TD
-    q1{"需要自定义文本或二进制帧协议?"}
-    q1 -- "是" --> raw["App::ws 原始 Ws<br/>自管 recv 循环与编解码"]
-    q1 -- "否" --> q2{"只是无需落库与鉴权的瞬态状态?"}
-    q2 -- "是（如正在输入、光标位置）" --> relay["App::socket + Socket::relay<br/>服务端直接转发给同 topic 成员"]
-    q2 -- "否（常规业务读写与事件订阅）" --> proc["#[query] · #[mutation] · #[subscription]<br/>走内置 /_rpc/ws 强类型传输"]
-```
+| 要做什么 | 接口 |
+| --- | --- |
+| 读写业务数据、订阅事件 | [Procedure](PROCEDURE.md) 的 `/_rpc/ws` |
+| 处理自定义文本或二进制帧 | [App::ws](#原始-ws) |
+| 转发光标位置或输入状态 | [Socket::relay](#relay-通道) |
+| 按用户或主题发消息 | [推送与广播](#推送与广播) · [在线成员](#presence-成员表) |
+| 检查心跳和断线 | [连接存活](#连接存活) · [断开用户](#断开用户) |
 
 ## 原始 Ws
 
-通过 `App::ws(path, handler)` 注册 `async fn(Ws) -> Result<(), AppErr>`（仅依赖 `kxed-core` 的插件使用 `WsRoutes::ws`，见 [Plugin 指南第 6 节](../crates/core/docs/PLUGIN.md#6-注册-websocket-handler)）：
+通过 `App::ws(path, handler)` 注册 `async fn(Ws) -> Result<(), AppErr>`（仅依赖 `kxed-core` 的插件使用 `WsRoutes::ws`，见 [Plugin 指南第 6 节](../../crates/core/docs/PLUGIN.md#6-注册-websocket-handler)）：
 
 <!-- 不编译：示意原始 Ws 订阅房间并循环解析 JSON 帧，坏帧局部报错不断连 -->
 ```rust,ignore
@@ -53,7 +50,7 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 | 拒绝与未知错误 | `Rejected` 确定未送达（`InvalidGuard` 返 500 `push_invalid_guard`，自定 uid 冒号前须为合规小写 guard 名）；`Unconfirmed` 可能已送达，不可盲目重发 | 仅当本机无订阅者且远端全部拒收时返 `Rejected`（空房间远端满载也会触发，查在线请用 `topic_members` 或 `is_online`） |
 | 重试与副作用边界 | 数据库写入后调 `push` 遇到过载须接 `.after_side_effect()?`（见 [HTTP 返回错误](HTTP.md#返回错误)） | 切勿套用 `CallRetry` 重试整次广播，否则已收到的连接会重复收到消息 |
 
-需要客户端必达确认时请结合回执或持久 `Task`；单元测试无需建真实连接，直接用 `TestApp` 的 `assert_pushed::<E>` 与 `assert_broadcast::<E>` 断言（见 [testing 说明](../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)）。
+需要客户端必达确认时请结合回执或持久 `Task`；单元测试无需建真实连接，直接用 `TestApp` 的 `assert_pushed::<E>` 与 `assert_broadcast::<E>` 断言（见 [testing 说明](../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)）。
 
 ## 服务端订阅 topic
 
@@ -64,7 +61,7 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 
 ## presence 成员表
 
-按是否需要跨节点实时确认，选择以下两种在线成员查询方式（节点崩溃后的成员清理收敛窗口见 [Presence 成员跟踪](../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）：
+按是否需要跨节点实时确认，选择以下两种在线成员查询方式（节点崩溃后的成员清理收敛窗口见 [Presence 成员跟踪](../../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）：
 
 | 方法 | 网络开销 | 返回内容与适用场景 |
 | --- | --- | --- |
@@ -74,7 +71,7 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 | `ctx.topic_presence(topic, limit)?` | 零跨进程请求（直读本机同步副本） | 返回成员列表及 `App::presence_info` 登记的扩展元数据（未登记为 `null`），适合高频读取房间在线名单 |
 | `ctx.topic_members(topic, limit).await?` | 实时并发询问各存活实例（2 秒期限） | 返回在线 `uids` 与超时未答节点数 `unreachable`，适合需要当场核实存活状态的逻辑 |
 
-多实例部署下，每条 WebSocket 连接始终锚定在接入它的边缘实例（`ref` 应答在本地完成，不走 Fabric）；棋牌对局、协作文档等权威房间状态请放入 [Resident](guide/14-residents.md)，通过 `ctx.resident::<Room>(id).call(..)` 串行读写。
+多实例部署下，每条 WebSocket 连接始终锚定在接入它的边缘实例（`ref` 应答在本地完成，不走 Fabric）；棋牌对局、协作文档等权威房间状态请放入 [Resident](../guide/14-residents.md)，通过 `ctx.resident::<Room>(id).call(..)` 串行读写。
 
 ## Ws 的方法
 
@@ -87,7 +84,7 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 | `bind(uid)` / `unbind()` | 将当前连接绑定到 Presence 路由表（已登录用户传 `identity.uid()`），绑定后方可被 `ctx.push(uid, ..)` 寻址 |
 | `join(topic)` / `join_with(topic, &meta)` / `leave(topic)` | 加入或退出本机 `broadcast` 主题；`join_with` 同时以已绑定的 `uid` 写入全集群 Presence 成员表 |
 | `filter_outbound(\|topic, frame\| ..)?` | 出站广播写入该连接前按接收者脱敏改写或返回 `None` 丢弃（同步回调，panic 按丢弃处理） |
-| `identity()` / `require_identity().await?` / `require_role(r).await?` | `identity()` 为握手快照；`require_*` 默认每次核查认证存储，高频消息循环前可调 `revalidate_every(interval)` 设定复查周期（见 [认证撤销合同](../crates/plugins/docs/AUTH.md#撤销与活动)） |
+| `identity()` / `require_identity().await?` | `identity()` 为握手快照；`require_identity()` 默认每次核查认证存储，高频消息循环前可调 `revalidate_every(interval)` 设定复查周期（见 [认证撤销合同](../../crates/plugins/docs/AUTH.md#撤销与活动)） |
 | `connection_id()` / `client_ip()` / `close()` | 获取供 `.except(..)` 排除自身的连接 ID、握手客户端 IP 以及主动请求关闭连接 |
 
 ## 断开用户

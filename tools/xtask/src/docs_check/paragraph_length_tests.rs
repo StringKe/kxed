@@ -17,8 +17,8 @@ fn cell_failure(document: &str, line: usize, length: usize) -> String {
 fn a_paragraph_over_the_limit_fails_and_one_at_the_limit_passes() {
     let source = format!("# 规格\n\n{}\n\n{}\n", prose(LIMIT), prose(LIMIT + 1));
     assert_eq!(
-        check("docs/SPEC.md", &source),
-        [failure("docs/SPEC.md", 5, LIMIT + 1)]
+        check("docs/reference/SPEC.md", &source),
+        [failure("docs/reference/SPEC.md", 5, LIMIT + 1)]
     );
 }
 
@@ -39,11 +39,11 @@ fn list_items_count_one_by_one_and_splitting_a_paragraph_passes() {
 fn inline_code_counts_towards_a_paragraph() {
     let names = "a".repeat(LIMIT - 9);
     let within = format!("{}`{names}`\n", prose(9));
-    assert!(check("docs/SPEC.md", &within).is_empty());
+    assert!(check("docs/reference/SPEC.md", &within).is_empty());
     let over = format!("{}`{names}`\n", prose(10));
     assert_eq!(
-        check("docs/SPEC.md", &over),
-        [failure("docs/SPEC.md", 1, LIMIT + 1)]
+        check("docs/reference/SPEC.md", &over),
+        [failure("docs/reference/SPEC.md", 1, LIMIT + 1)]
     );
 }
 
@@ -57,7 +57,7 @@ fn link_targets_code_blocks_headings_and_punctuation_do_not_count() {
         prose(10),
         prose(LIMIT + 1)
     );
-    assert!(check("docs/DESIGN.md", &source).is_empty());
+    assert!(check("docs/concepts/DESIGN.md", &source).is_empty());
 }
 
 #[test]
@@ -67,21 +67,21 @@ fn a_table_cell_counts_its_prose_only_against_its_own_limit() {
         "| 领域 | 说明 |\n|---|---|\n| `{names}` | {} |\n",
         prose(CELL_LIMIT)
     );
-    assert!(check("docs/DESIGN.md", &within).is_empty());
+    assert!(check("docs/concepts/DESIGN.md", &within).is_empty());
     let over = format!(
         "| 领域 | 说明 |\n|---|---|\n| `{names}` | {} |\n",
         prose(CELL_LIMIT + 1)
     );
     assert_eq!(
-        check("docs/DESIGN.md", &over),
-        [cell_failure("docs/DESIGN.md", 3, CELL_LIMIT + 1)]
+        check("docs/concepts/DESIGN.md", &over),
+        [cell_failure("docs/concepts/DESIGN.md", 3, CELL_LIMIT + 1)]
     );
 }
 
 #[test]
 fn contract_documents_and_directory_readmes_are_checked() {
     for document in [
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
         "docs/README.md",
         "SECURITY.md",
         "CONTRIBUTING.md",
@@ -122,7 +122,7 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
     let long = format!("{}\n", prose(LIMIT + 1));
     let files = [
         "README.md",
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
         "docs/guide/01-start.md",
         "CHANGELOG.md",
         "examples/hello/README.md",
@@ -141,7 +141,7 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
         [
             failure("README.md", 1, LIMIT + 1),
             failure("crates/plugins/docs/SEARCH-SYNC.md", 1, LIMIT + 1),
-            failure("docs/SPEC.md", 1, LIMIT + 1),
+            failure("docs/reference/SPEC.md", 1, LIMIT + 1),
             failure("examples/hello/README.md", 1, LIMIT + 1),
             failure("third_party/README.md", 1, LIMIT + 1),
         ]
@@ -156,7 +156,7 @@ fn the_patch_readme_is_optional() {
 }
 
 fn glossary_row_failure(line: usize, length: usize) -> String {
-    format!("docs/GLOSSARY.md:{line}: a glossary row of {length} characters, link targets included; keep rows within {GLOSSARY_LIMIT} by leaving signatures, status codes and flows to the linked document")
+    format!("docs/reference/GLOSSARY.md:{line}: a glossary row of {length} characters, link targets included; keep rows within {GLOSSARY_LIMIT} by leaving signatures, status codes and flows to the linked document")
 }
 
 #[test]
@@ -166,16 +166,16 @@ fn a_glossary_row_counts_its_source_characters_and_other_documents_are_exempt() 
         "{header}| 术语 | 定义`{}` | [SPEC](SPEC.md) |\n",
         "a".repeat(GLOSSARY_LIMIT - 31)
     );
-    assert!(check("docs/GLOSSARY.md", &within).is_empty());
+    assert!(check("docs/reference/GLOSSARY.md", &within).is_empty());
     let over = format!(
         "{header}| 术语 | 定义`{}` | [SPEC](SPEC.md) |\n",
         "a".repeat(GLOSSARY_LIMIT - 30)
     );
     assert_eq!(
-        check("docs/GLOSSARY.md", &over),
+        check("docs/reference/GLOSSARY.md", &over),
         [glossary_row_failure(3, GLOSSARY_LIMIT + 1)]
     );
-    assert!(check("docs/SPEC.md", &over).is_empty());
+    assert!(check("docs/reference/SPEC.md", &over).is_empty());
 }
 
 #[test]
@@ -183,9 +183,9 @@ fn glossary_rows_are_counted_one_by_one_across_tables() {
     let long = prose(GLOSSARY_LIMIT + 1);
     let source = format!("| 术语 | 定义 |\n| --- | --- |\n| 甲 | {} |\n| 乙 | {long} |\n\n文字\n\n| 名字 | 内容 |\n| --- | --- |\n| 丙 | {} |\n", prose(10), prose(10));
     assert_eq!(
-        check("docs/GLOSSARY.md", &source),
+        check("docs/reference/GLOSSARY.md", &source),
         [
-            cell_failure("docs/GLOSSARY.md", 4, GLOSSARY_LIMIT + 1),
+            cell_failure("docs/reference/GLOSSARY.md", 4, GLOSSARY_LIMIT + 1),
             glossary_row_failure(4, GLOSSARY_LIMIT + 9)
         ]
     );

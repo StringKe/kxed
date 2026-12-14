@@ -1,8 +1,6 @@
 # 容量与限制
 
-本文汇总 kxed 单实例与集群内的固定容量上限、内存预算、停机超时与平台支持范围。所有队列、连接槽和缓冲区均在请求准入阶段限额：额度耗尽时立即返回明确的拒绝错误（如 503 或 429），不使用无界通道，也不静默丢弃任务。
-
-可调配置项的取值范围见 [配置参考](CONFIGURATION.md)；过载压测判据见 [BENCH 第 2.1 节](../benchmark/docs/BENCH.md#21-有界资源)。
+按资源查上限及耗尽时的行为。可调整的值见[配置键](CONFIGURATION.md#配置键)，复现过载用[容量测试](../../benchmark/docs/BENCH.md#21-有界资源)。
 
 ## 1. 有界资源
 
@@ -42,7 +40,7 @@
 | 对象存储流式下载缓冲 | 单响应最多驻留 2 段（每段 8MiB）；全进程默认 256MiB | `object_store.read_buffer_bytes`（1MiB..=4GiB）首段拿不到额度回 503 `object_store_busy`；`crates/plugins/src/object_store/store/download.rs` |
 | 出站 HTTP 客户端回包 | 单包上限 16MiB；并发默认 128；在途总字节默认 256MiB | 单包超限回 `TooLarge`；`http_client.max_in_flight` 最大 65536，等不到内存额度回 `Timeout`，单次请求最大超时 300s；`crates/plugins/src/http_client/client/response.rs` |
 
-补充说明：小于 8MiB 的文件通过 `FilePart::store` 上传时直接走单次 PUT，不占用分片上传缓冲池；慢速上传最长占用额度至 `server.http.body_timeout`（安全加固见 [SECURITY](../SECURITY.md)）。大文件改发预签名直链下载时不占本进程内存。
+补充说明：小于 8MiB 的文件通过 `FilePart::store` 上传时直接走单次 PUT，不占用分片上传缓冲池；慢速上传最长占用额度至 `server.http.body_timeout`（安全加固见 [SECURITY](../../SECURITY.md)）。大文件改发预签名直链下载时不占本进程内存。
 
 ### 1.4 Presence、Topic、Event 与流式 Procedure
 
@@ -52,10 +50,10 @@
 | 单实例持有在线用户路由 | 默认 8192，范围 `1..=262144` | `presence.max_owner_routes`（集群一致键），同时限制单节点路由快照大小；`crates/runtime/src/presence/config.rs` |
 | Topic 房间订阅关系 | 单连接最多 256 个；单实例 `server.connections.max × 16`（默认 65536），键总长 16MiB | 超限返回 `Reject::Busy`；`crates/kxed/src/topic/mod.rs` |
 | 跨节点查询 Topic 在线成员 | 全进程跨节点并发查询最多 64 个 | 占 Fabric `ask` 槽位的 1/16，剩余名额不足 `min(对端节点数, 8)` 时立即回 503 `Busy`；`crates/runtime/src/presence/runtime/members.rs` |
-| Presence 房间成员实时跟踪 | 单实例 16384 条 `(topic, 连接)`，单条元数据上限 512B | 单次最多读 1024 名成员；变更队列上限 16384 条，溢出时丢弃积压并全量重同步对应 topic（见 [成员跟踪](../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）；`crates/runtime/src/presence/tracking.rs` |
+| Presence 房间成员实时跟踪 | 单实例 16384 条 `(topic, 连接)`，单条元数据上限 512B | 单次最多读 1024 名成员；变更队列上限 16384 条，溢出时丢弃积压并全量重同步对应 topic（见 [成员跟踪](../../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）；`crates/runtime/src/presence/tracking.rs` |
 | Event 内存订阅者队列 | 每个订阅函数 256 项且 1MiB；全进程总计 64MiB | 队列满时丢弃事件并累加 `kxed_event_drop_total`；`crates/runtime/src/event/fanout/mod.rs` |
 | 流式 Procedure 与权限复查 | 流缓冲 16 项（`STREAM_BUFFER`）；Livecell 页收件箱 32 项 | 缓冲满时生产端背压等待；同一会话多条流合并为每秒最多 1 次认证库查询，每 15s 复查一次角色权限与 `Policy`；`crates/runtime/src/procedure/output.rs`、`crates/runtime/src/procedure/recheck.rs` |
-| 长连接登录态定期复查 | 带身份 `Socket`、SSE 与 Livecell 连接每秒最多复查 1 次 | 空闲连接按会话哈希错峰查询（N 个活跃会话约每秒 N 次查询）；原生 `Ws` 按业务调用频次与 [AUTH 撤销与活动](../crates/plugins/docs/AUTH.md#撤销与活动) 复查；`crates/core/src/stream_guard/credential.rs` |
+| 长连接登录态定期复查 | 带身份 `Socket`、SSE 与 Livecell 连接每秒最多复查 1 次 | 空闲连接按会话哈希错峰查询（N 个活跃会话约每秒 N 次查询）；原生 `Ws` 按业务调用频次与 [AUTH 撤销与活动](../../crates/plugins/docs/AUTH.md#撤销与活动) 复查；`crates/core/src/stream_guard/credential.rs` |
 
 ### 1.5 Task、Cron 与持久调度
 
@@ -69,13 +67,13 @@
 | 持久化任务结果物理清理 | 最长约 `2 × tasks.results.ttl` | 逻辑过期后再留一倍宽限期返回 410 `Expired`，随后物理删除（磁盘容量按两倍 TTL 估算）；`crates/runtime/docs/STORAGE.md` |
 | 内存定时任务（Cron） | 活跃计划 1024 个、在途触发 1024 次、去重窗每计划 8 条、单轮扫描与交接各 32 条 | 超限拒绝注册新计划或新触发；`tasks.cron.*` |
 | 任务跨节点载荷与亲和键 | 载荷受 Fabric 64KiB 帧扣除信封头限制；亲和 `namespace` 与 `key` 各 256B | 输入上限至少留 1B、结果上限至少 64B；亲和键须为非空合法 UTF-8；`crates/runtime/src/task/host/routing.rs`、`crates/runtime/src/task/task_id/affinity.rs` |
-| 持久事件（durable Event）与启动扫描 | 每个 `#[on(E, durable)]` 订阅者对应一条持久 Task | 事务内 `.within(&txn)` 同事务写入 `1 + (N + 1)` 条 SQL（见 [事务内接纳](../crates/runtime/docs/STORAGE.md#事务内接纳)）；启动自检最多扫 16 页死信与 512 条在途任务；`crates/kxed/src/assembly/durable_event/` |
+| 持久事件（durable Event）与启动扫描 | 每个 `#[on(E, durable)]` 订阅者对应一条持久 Task | 事务内 `.within(&txn)` 同事务写入 `1 + (N + 1)` 条 SQL（见 [事务内接纳](../../crates/runtime/docs/STORAGE.md#事务内接纳)）；启动自检最多扫 16 页死信与 512 条在途任务；`crates/kxed/src/assembly/durable_event/` |
 | 死信单次批量重放 | 每页最多 256 条（`MAX_DEAD_LETTER_PAGE`），单次调用耗时上界约 4 至 6 个 `control_timeout` | 单轮循环预算为 1 个 `tasks.control_timeout`，到时即停并返回游标 `next` 供续跑；`crates/runtime/src/task/service/dead/replay.rs` |
 | 维护模式与队列暂停轮询 | 开启持久任务存储时每 `poll_interval`（默认 100ms）轮询一次；仅用业务库时每 1s 一次 | 请求处理层直接读内存快照，零数据库查询开销；`crates/runtime/src/task/service/control/rows.rs` |
 | SQL 任务速率限制与进度查询 | 无待跑任务时零查询；有候选任务时每项限额最多 2 次读 | 唯一键随终态清理批次回收；`TaskHandle::progress()` 按子任务数走索引统计；`crates/runtime/src/task/storage/sql` |
-| 任务与业务共用单个 SQLite 文件 | 业务池（默认 20）+ 健康探测 1 + 任务池（默认 4）争用单文件写锁 | 按 `busy_timeout`（默认 5s）排队等锁，高频提交任务会推高业务写入尾延迟（见 [S27](../benchmark/docs/BENCH.md#39-性能面)），重度写入建议配独立 `tasks.storage.url`；`crates/runtime/src/task/storage/sql/driver/sqlite/mod.rs` |
+| 任务与业务共用单个 SQLite 文件 | 业务池（默认 20）+ 健康探测 1 + 任务池（默认 4）争用单文件写锁 | 按 `busy_timeout`（默认 5s）排队等锁，高频提交任务会推高业务写入尾延迟（见 [S27](../../benchmark/docs/BENCH.md#39-性能面)），重度写入建议配独立 `tasks.storage.url`；`crates/runtime/src/task/storage/sql/driver/sqlite/mod.rs` |
 
-使用外部数据库或 Redis 持久化后台任务时，总积压容量取决于外部存储空间，不受单实例 `ready.items` 限制（协议细节见 [Task 存储协议](../crates/runtime/docs/STORAGE.md)，压测记录见 [BENCH 第 2.1 节](../benchmark/docs/BENCH.md#21-有界资源) 与 [第 3.9 节](../benchmark/docs/BENCH.md#39-性能面)）。
+使用外部数据库或 Redis 持久化后台任务时，总积压容量取决于外部存储空间，不受单实例 `ready.items` 限制（协议细节见 [Task 存储协议](../../crates/runtime/docs/STORAGE.md)，压测记录见 [BENCH 第 2.1 节](../../benchmark/docs/BENCH.md#21-有界资源) 与 [第 3.9 节](../../benchmark/docs/BENCH.md#39-性能面)）。
 
 ### 1.6 Resident 与插件执行池
 
@@ -121,12 +119,12 @@
 | 插件排空与关闭总窗口（drain + shutdown） | 12s | 超时未结束的插件受管异步任务强制 abort；受管阻塞池取消未开始的排队项，不再等待已运行的阻塞闭包 |
 | 第一轮停止接新活（`begin_drain`） | 剩余预算的 25% 按本轮插件数均分 | 整轮全部返回后才进入 `drain`，防止单个插件卡住 `begin_drain` 吃光后续排空时间 |
 | Resident 停用屏障 | `min(call_timeout + deactivate_timeout + slice(0.1, 250ms), remaining())` | 到时打印 warn 并继续推进停机，绝不卡死退出流程 |
-| 父子任务图（Map/MapReduce）排空 | 共享插件 12s 总期限 | 先关闭外部新提交入口、保留内部子任务推进；到期后一并取消并回收 |
+| 在途任务与父子任务图（Map/MapReduce） | 单次最多 3s，受插件剩余时间和清理预留限制 | 超时后取消未完成的任务，释放持久租约。清理成功只记录警告 |
 | Presence 在线表排空与关闭 | 各取 `min(剩余预算, 1s)` | 对端节点繁忙时最多等 1s，不占满 12s 总窗口 |
 | 单条长连接发送队列排空 | 最多 1s（且不超过全局剩余期限） | 到期立即关闭底层连接并释放连接槽与出站内存配额 |
 | Fabric 节点网络最终关闭 | 插件全部关闭后独立享有 3s | 超时直接返回退出；若无异步运行时则走同步紧急关停 |
 
-补充说明：各插件子阶段的超时均由 `PluginStop::total_budget()` 与 `slice(fraction, floor)` 按比例切分；`tasks.control_timeout`（默认 1s）仅限制单次存储请求，不会截断 12s 的任务排空总窗口。业务侧若启动了同步阻塞计算，自身必须设输入与耗时上限，完整退出窗口计算见 [SPEC 第 13 节](SPEC.md#13-生命周期)。
+`tasks.control_timeout`（默认 1s）限制单次存储请求。插件共享 12 秒排空和关闭时间。同步计算要自行限制输入和耗时。各阶段时间见[退出设计](../concepts/DESIGN.md#191-drain-阶段等待点)，完整窗口见 [SPEC 第 13 节](SPEC.md#13-生命周期)。
 
 ## 3. 平台边界
 
@@ -151,4 +149,4 @@
 - 1 vCPU 单会话 16KiB 往返（并发窗口 32）：加密后 55,597 次/s（17.99 us）对比明文 117,991 次/s（8.48 us），比值 0.471，每次往返净增 9.51 us，与同核 `openssl speed -evp aes-256-gcm` 4 次 16KiB 理论耗时（10.0 us）吻合，证明框架层无额外内存拷贝损耗。
 - 14 核本机 16KiB Event 全集群广播：N=8 中位数为 190,150 次/s（明文 229,503 次/s，比值 0.83）；N=10 为 213,737 次/s（明文 267,599 次/s，比值 0.80），平均每个对端分摊约 2.1 us。
 
-多机参考环境下的各项绝对吞吐数字见 [当前性能结果](PERFORMANCE.md#32-进程内调用presence-与-event)。
+多机参考环境下的各项绝对吞吐数字见 [当前性能结果](../maintainers/PERFORMANCE.md#32-进程内调用presence-与-event)。

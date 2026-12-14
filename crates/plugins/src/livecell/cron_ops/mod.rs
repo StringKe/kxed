@@ -66,7 +66,7 @@ pub struct CronSchedulesResource {
 }
 
 impl CronSchedulesResource {
-    /// 构造 Cron 运维资源；默认按 [`DEFAULT_CRON_OPS_ACTION`] 交由 `core::auth::Authorizer` 判定。
+    /// 创建 Cron 运维资源。[`Authorizer`](kxed_core::auth::Authorizer) 默认检查 `Ops::Action::"ManageCron"`，可用 [`Self::with_action`] 修改。
     pub fn new(admin: Arc<dyn CronAdmin>) -> Self {
         Self {
             admin,

@@ -1,10 +1,10 @@
 # 配置阅读入口
 
-以下路径均相对于仓库根目录。来源、覆盖优先级、键名、默认值和错误语义以 `docs/CONFIGURATION.md` 为准。
+以下路径均相对于仓库根目录。来源、覆盖优先级、键名、默认值和错误语义以 `docs/reference/CONFIGURATION.md` 为准。
 
 | 修改范围 | 相关合同 |
 | --- | --- |
-| ConfigLoader、ConfigRepository、ConfigSection | `docs/CONFIGURATION.md`、`crates/core/docs/PLUGIN.md` |
+| ConfigLoader、ConfigRepository、ConfigSection | `docs/reference/CONFIGURATION.md`、`crates/core/docs/PLUGIN.md` |
 | Task 数据源与恢复参数 | `crates/runtime/docs/STORAGE.md` |
 | Plugin 特有配置 | 对应 `plugins/<name>/README.md` |
 | 多实例 bind、advertise、seed 与 preset | `deploy/README.md` 和具体部署 README |

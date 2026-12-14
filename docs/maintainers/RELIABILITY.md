@@ -1,8 +1,6 @@
-# 故障与恢复场景
+# 故障与恢复测试
 
-本文列出在真实业务进程上执行的故障注入测试、注入步骤与通过判据，涵盖进程强杀（SIGKILL）、进程冻结（SIGSTOP）、网络隔离分区、数据库断连、磁盘卡死（慢盘）与磁盘写满等极端异常。
-
-框架内部通信与选主底座的单元门禁（Fabric O 系列、Resident R 系列）另见 [性能与容量验收](../benchmark/docs/BENCH.md)。
+在隔离的测试环境里按故障选择命令。检查流量是否恢复、已接受的写入是否保留、退出状态是否符合预期。Fabric 与 Resident 的容量测试见[性能验收](../../benchmark/docs/BENCH.md)。
 
 ## 场景索引
 
@@ -24,7 +22,7 @@
 
 ## C1 账号长连接
 
-- **注入方式**：运行 `kxed-resident-orchestrator account`。每个 `Account` Resident 激活时连接模拟账号网关发送带 `fence` 与 `pid` 的 `HELLO`，随后每 20ms 发送心跳并监听 `lost()` 归属失效信号（见 [RESIDENT 第 3.3 节](../crates/runtime/docs/RESIDENT.md#33-归属失效信号)）。测试依次覆盖 `N=1`（冻结 2s 恢复、SIGKILL 重启）与 `N=3`（主节点 SIGSTOP 接管、SIGCONT 解冻、SIGKILL 接管与 SIGTERM 退出）。
+- **注入方式**：运行 `kxed-resident-orchestrator account`。每个 `Account` Resident 激活时连接模拟账号网关发送带 `fence` 与 `pid` 的 `HELLO`，随后每 20ms 发送心跳并监听 `lost()` 归属失效信号（见 [RESIDENT 第 3.3 节](../../crates/runtime/docs/RESIDENT.md#33-归属失效信号)）。测试依次覆盖 `N=1`（冻结 2s 恢复、SIGKILL 重启）与 `N=3`（主节点 SIGSTOP 接管、SIGCONT 解冻、SIGKILL 接管与 SIGTERM 退出）。
 - **通过判据**：
   1. 新任实例的 `fence` 编号严格大于前任实例。
   2. 新任发出 `HELLO` 后，前任绝不再发出任何一帧心跳。

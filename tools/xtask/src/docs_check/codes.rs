@@ -10,14 +10,19 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 pub const DOCUMENTS: &[&str] = &[
-    "docs/SPEC.md",
+    "docs/reference/SPEC.md",
     "crates/runtime/docs/TASK.md",
     "crates/runtime/docs/EVENT.md",
     "crates/runtime/docs/PRESENCE.md",
     "crates/runtime/docs/RESIDENT.md",
     "crates/livecell/docs/LIVECELL.md",
     "crates/livecell/docs/FLY.md",
-    "crates/plugins/docs/session.md",
+    "docs/reference/ERRORS.md",
+    "crates/plugins/docs/HTTP-CLIENT.md",
+    "crates/plugins/docs/OTP.md",
+    "crates/plugins/docs/OBJECT-STORE.md",
+    "crates/plugins/docs/SEAORM.md",
+    "crates/plugins/docs/SESSION.md",
 ];
 pub const PREFIXES: &[&str] = &["task_", "resident_", "fly_"];
 const PRODUCERS: &[&str] = &[

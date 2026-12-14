@@ -1,12 +1,8 @@
-# 服务端模板
+# 渲染服务端模板
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-基于 MiniJinja 提供 PHP / Blade 风格的服务端 HTML / XML / 文本模板 SSR：默认对 `.html`、`.htm` 与 `.xml` 开启防 XSS 自动转义，自动注入请求级 `kxed` 上下文、多语言 `t()` 与官方插件只读桥接，支持局部块刷新、单二进制嵌入式模板、表单校验回显与全站 4xx/5xx 错误页。实战教程见 [多语言、模板与缓存](../../../docs/guide/21-i18n-templates.md)。
+用 MiniJinja 渲染 HTML、XML 或纯文本。`.html`、`.htm` 和 `.xml` 默认自动转义。表单与多语言见[模板教程](../../../docs/guide/21-i18n-templates.md)。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `templates` 特性（开发期热重载改开 `templates-autoreload`；按需配合 `i18n`、`auth`、`authz`、`auth-session`、`security`、`features` 自动激活桥接）：
 
 ```toml
 [dependencies]
@@ -44,17 +40,16 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## PHP/Blade 风格自动上下文与官方插件桥接
+## 模板变量和内置函数
 
-`TemplatesPlugin` 在 `HttpStage::ApplicationHooks` 只读捕获当前请求的公开元信息并自动注入 `kxed` 命名空间，调用方在 `render_template` 显式传入的同名键始终优先。各官方插件桥接严格按 Cargo feature 编译隔离，未开启时零额外依赖：
+`TemplatesPlugin` 将请求信息写入 `kxed`。显式传给 `render_template` 的同名变量优先。权限检查在[应用代码](AUTHZ.md)中执行。
 
 | 能力类别 | 所需 feature | 注入键 / 内建函数与安全边界 |
 | --- | --- | --- |
 | 请求路径 | `templates` | `kxed.path`：当前请求路径，便于导航高亮与回跳地址拼接 |
 | 多语言与 RTL | `i18n` | `kxed.locale`、`kxed.dir`（`ltr`/`rtl`）、`kxed.is_rtl`、`kxed.locales`；`t(key, args?)` 经共享 `Catalog` 翻译（自动兼容 `i18n-db` 动态覆盖），缺失安全回退原 key |
 | 登录身份 | `auth` | `kxed.user`（脱敏 `{ id, actor_type, roles }`，不泄露凭据或会话 ID）、`is_authenticated()`、`has_role(role)` |
-| 角色权限 | `authz` | `has_permission(perm)`、`can(perm)`：基于当前登录主体的只读 RBAC 权限判定，不触发写库 |
-| 特性灰度 | `features` | `feature_enabled(name)`：无阻塞读取 `Features` 内存快照按主体评估灰度开关，不在模板内 `block_on` |
+| 功能开关 | `settings` | `feature_enabled(name)` 读取内存快照。缺少插件或快照时返回 `false` |
 | 会话与闪存 | `session` / `auth-session` | `kxed.csrf_token`、`kxed.flash`、`kxed.old`：只读透传 CSRF 令牌、闪存提示与上次输入，不消费闪存、不触发写库 |
 | CSRF 表单域 | `templates` | `csrf_field()`：输出经 HTML 属性转义的 `<input type="hidden" name="_csrf" value="...">`，无令牌时返回空串 |
 | 命名路由 | `templates` | `route(name, params?)`：桥接 `AppCtx::route_url` 生成命名路由相对路径，缺路由或参数时明确报错 |
@@ -99,7 +94,7 @@ let plugin = TemplatesPlugin::new().with_request_context(|ctx, map| {
 });
 ```
 
-## 核心用法
+## 渲染页面、表单和错误页
 
 ### 模板渲染与自定义过滤器
 
@@ -234,7 +229,7 @@ async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppE
 }
 ```
 
-## Config
+## 配置
 
 | key | default | contract |
 | --- | --- | --- |

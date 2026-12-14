@@ -1,22 +1,14 @@
-# 电子表格导入导出（Spreadsheet）
+# 导入与导出表格
 
-> 归属 [kxed](https://crates.io/crates/kxed) 插件生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
+模板、导入和错误回执共用 `TabularSchema`。只处理 CSV 时启用 `spreadsheet`，读写 XLSX 时启用 `spreadsheet-xlsx`。
 
-提供覆盖 CSV 与 XLSX 的全链路表格读写、模式声明与导入导出编排。一次声明 `TabularSchema` 即可同时驱动标准模板下载、表头别名映射、公式注入防护、Zip Bomb 安全预检、双事务模式落库与可修改重传的错误行回执；同时支持游标分页流式导出、SeaORM 强类型导入、异步大表编排与 Fly 管理后台即插即用 XLSX 适配。
-
-```mermaid
-flowchart LR
-    schema["TabularSchema（列定义 + 别名 + 格式）"] --> tpl["render_template（标准空白模板 + 填写说明）"]
-    schema --> imp["TabularReader + run_import / SeaOrmImporter"]
-    imp --> guard["魔数校验 + Zip Bomb 预检 + 行列上限"]
-    guard --> receipt["ImportReport + render_error_receipt（失败回执）"]
-    schema --> exp["StreamingExport（游标分页流式 CSV / XLSX）"]
-    exp --> big["大表转 AsyncSpreadsheetRunner + ObjectStore + Notify"]
-```
+| 任务 | 从这里开始 |
+| --- | --- |
+| 生成填写模板 | [定义列、别名与必填项](#统一模式与表头映射) |
+| 校验上传文件、导出错行 | [选择导入模式](#导入管线双事务与错误回执) |
+| 导出大表 | [按游标读取，超限时调度后台任务](#游标流式导出与异步大表编排) |
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `spreadsheet`（仅 CSV，零额外重依赖）或 `spreadsheet-xlsx`（含 XLSX/XLS/ODS 读写）；按需搭配 `seaorm-*`、`object-store`、`notify` 或 `livecell-fly`：
 
 ```toml
 [dependencies]
@@ -27,12 +19,12 @@ kxed = { version = "0.0.19-alpha", features = [
 ] }
 ```
 
-注册 `SpreadsheetPlugin::new()` 后，即可通过 `ctx.spreadsheet()?` 读取校验后的 `[spreadsheet]` 配置，并结合 `TabularSchema` 完成模板生成、导入与流式导出：
+注册 `SpreadsheetPlugin`，从 `ctx.spreadsheet()?` 读取配置。将 `export_products` 接到下载路由，打开 XLSX 应看到一行商品 `SKU-1001`，单价为 99.50。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
 use kxed::plugins::spreadsheet::{
-    CellValue, ColumnFormat, ColumnSpec, CursorPage, ExportOptions, SpreadsheetPlugin,
+    AppCtxSpreadsheet, CellValue, ColumnFormat, ColumnSpec, CursorPage, ExportOptions, SpreadsheetPlugin,
     StreamingExport, TabularFormat, TabularSchema,
 };
 use kxed::prelude::*;
@@ -79,7 +71,7 @@ async fn export_products(ctx: &AppCtx) -> Result<kxed::axum::response::Response,
             ]
         },
         |audit| {
-            tracing::info!(rows = audit.row_count, ok = audit.succeeded, "export done");
+            println!("rows={} ok={}", audit.row_count, audit.succeeded);
         },
     )
     .await?;
@@ -95,37 +87,38 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-## 核心用法
+## 导入校验与批量导出
 
 ### 统一模式与表头映射
 
-`TabularSchema` 集中维护每列的 `ColumnSpec`（规范键 `key`、展示名 `title`、别名字典 `aliases`、Excel 数字格式 `ColumnFormat`、列宽 `width`、`required`、`sensitive`、`example`、`description` 与 `allowed_values`）：
+1. 用 `ColumnSpec` 定义 `key`、`title`、`aliases`、`required` 和 `sensitive`。用 `ColumnFormat`、`width`、`example` 控制格式、列宽与示例值。
+2. 用 `schema.render_template(TabularFormat::Xlsx)` 生成模板。必填列高亮，`description` 生成批注，`allowed_values` 生成下拉选项。用 `TemplateOptions` 调整「填写说明」工作表。只需表头可选 `TabularFormat::Csv`。
+3. 调用 `schema.resolve_headers(&raw_headers)`。它去除 UTF-8 BOM、按 NFKC 规范化，忽略大小写及 `*`、`(必填)`、`（必填）`、`(required)` 后缀，再按键、标题和别名匹配。
 
-- **宽容表头解析**：`schema.resolve_headers(&raw_headers)` 自动去除 UTF-8 BOM、执行 NFKC 规范化、忽略大小写与常见必填后缀（`*`、`(必填)`、`（必填）`、`(required)`），按 `key`、`title` 与 `aliases` 映射列下标；发现空列名、重复列名或缺失必填列时直接拒绝，未知附加列记录在 `HeaderResolution::ignored` 中。
-- **一键模板生成**：调用 `schema.render_template(TabularFormat::Csv | TabularFormat::Xlsx)` 生成标准空白模板。XLSX 模板自动突出显示必填表头、为带 `description` 的列添加单元格批注、为带 `allowed_values` 的列设置下拉数据校验，并附加「填写说明」工作表（可通过 `TemplateOptions` 调整）。
+示例里「商品编码」「SKU」「编码」对应同一列。空表头、重复列或缺必填列时拒绝导入。额外列见 `HeaderResolution::ignored`。
 
 ### 安全预检与公式注入防护
 
-处理用户上传或导出的表格数据时，插件默认开启多层安全防线：
-
-- **扩展名与魔数双校验**：`TabularFormat::detect(filename, bytes)` 同时比对文件扩展名（`.csv`/`.tsv`/`.xlsx`/`.xls`/`.ods`）与字节魔数（ZIP/OLE2 或无 NUL 的 UTF-8 文本），拦截伪造扩展名上传。
-- **Zip Bomb 预检**：读取任何 ZIP 容器工作簿前，先由 `inspect_zip_bytes` 校验解压总字节数（默认上限 64 MiB）与压缩倍率（默认上限 100 倍），阻断解压内存爆炸。
-- **电子表格公式防注入**：开启 `spreadsheet.sanitize_formulas`（默认 `true`）时，所有导出与错误回执的文本单元格均经 `kxed_utils::text::sanitize_spreadsheet_cell` 转义前导公式触发符（`=`、`+`、`-`、`@` 等），防止在桌面表格软件中触发 DDE 或公式执行。
+| 阶段 | 检查 |
+| --- | --- |
+| 识别文件 | `TabularFormat::detect(filename, bytes)` 将 CSV、TSV、XLSX、XLS、ODS 扩展名与 ZIP、OLE2 或不含 NUL 的 UTF-8 文本比对 |
+| 解压前 | `inspect_zip_bytes` 默认限制解压总量 64 MiB、压缩倍率 100 倍 |
+| 导出与错误回执 | 保持 `spreadsheet.sanitize_formulas = true`。`sanitize_spreadsheet_cell` 转义文本开头的 `=`、`+`、`-`、`@` 等公式触发符 |
 
 ### 导入管线、双事务与错误回执
 
-通用导入入口 `run_import` 接收原始字节、`TabularSchema`、`ImportOptions`、`RowMapper<T>` 与分批写入回调 `apply_batch`：
+把文件字节、`TabularSchema`、`ImportOptions`、`RowMapper<T>` 和写入回调 `apply_batch` 传给 `run_import`。**自定义回调负责数据库事务和回滚**。
 
-| `ImportMode` | 事务语义 | 适用场景 |
+| `ImportMode` | 校验后怎样调用 `apply_batch` | 适用场景 |
 | --- | --- | --- |
-| `ImportMode::AllOrNothing` | 校验阶段或落库阶段任一行失败即整份回滚，`ImportReport::rolled_back = true` | 财务凭证、库存期初等必须整体生效的导入 |
-| `ImportMode::PartialCommit`（默认） | 按 `batch_size` 分批提交，批内异常时自动降级逐行落库并收集失败明细，其余合法行保留 | 运营批量录单、商品资料更新等容错导入 |
+| `AllOrNothing` | 有错行则跳过写入，否则将有效行一次传入。校验或回调报告行错误时 `rolled_back = true` | 整份凭证同时生效 |
+| `PartialCommit`（默认） | 只传校验通过的行，每批最多 `batch_size` 行，合并各批错误 | 保留正确的商品资料 |
 
-导入完成后返回的 `ImportReport` 包含总行数、成功数、失败数、忽略列与逐行错误 `Vec<ImportRowError>`。调用 `report.render_error_receipt(TabularFormat::Csv | TabularFormat::Xlsx)` 可直接生成附加「行号」「错误原因」两列并保留原始单元格值的回执文件，运营修正后可直接重新上传（英文表头可用 `ReceiptColumns::english()`）。
+检查 `ImportReport` 的总行数、成功数、失败数、忽略列和逐行错误。用 `report.render_error_receipt(TabularFormat::Xlsx)` 或 CSV 导出错行，保留原值并加上「行号」「错误原因」。英文列名用 `ReceiptColumns::english()`。
 
 ### SeaORM 强类型导入
 
-开启任一 `seaorm-*` 特性后，使用 `SeaOrmImporter<Entity>` 将解析出的业务模型安全写入数据库：
+开启对应的 `seaorm-*` 特性。`SeaOrmImporter<Entity>` 负责事务，部分提交时若批次写入失败，会回滚该批并逐行重试。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -151,24 +144,26 @@ async fn import_orders(
 }
 ```
 
-- **三种写入策略**：`InsertOnly`（仅插入）、`Upsert`（按租户与业务键查重后更新或插入）、`UpdateOnly`（目标不存在记为失败行）。
-- **租户与审计透传**：`SeaOrmImportCtx::from_app_ctx(ctx)` 从已认证身份提取可信 `TenantId` 与 `Actor`，自动包裹在 `within_actor` 审计上下文中执行；`SeaOrmRowBinder` 严禁信任表格列里传入的伪造租户 ID。
+- 只新增选 `InsertOnly`。按租户和业务键新增或更新选 `Upsert`。用 `UpdateOnly` 时，找不到目标行会记错。
+- 用 `SeaOrmImportCtx::from_app_ctx(ctx)` 读取可信 `TenantId` 和 `Actor`，写入在 `within_actor` 中执行。`SeaOrmRowBinder` 不应采用文件中的租户 ID。
 
 ### 游标流式导出与异步大表编排
 
-- **同步流式导出**：`StreamingExport::response` 通过游标分页（`CursorPage<T>`）拉取数据，CSV 逐块吐出响应体，XLSX 采用 `constant_memory` 写模式控制内存，并支持通过 `ExportOptions::with_leading_sheet` / `with_trailing_sheet` 附加「汇总概览」「口径说明」等静态工作表；流完成或中断时回调 `ExportAuditEvent` 便于记录下载审计。
-- **同步与异步分流**：调用 `classify_transfer_size(bytes, estimated_rows, &config)` 自动判断走 `TransferDispatchMode::Sync` 还是 `TransferDispatchMode::Async`（默认 `<= 2 MiB` 且 `<= 1,000` 行同步直出）。
-- **异步大表执行与通知**：同时开启 `object-store` 后，在后台 `#[task]` 中用 `AsyncSpreadsheetRunner` 暂存上传文件（`stage_source_file`）、执行异步导入（`execute_import` 自动上传失败回执并签发限时下载链接）或异步导出（`execute_export` 产物落对象存储并签发限时链接）；开启 `notify` 后可直接调用 `notify_job_completed` 推送 `SpreadsheetJobNotification` 站内信或邮件通知。
+先调用 `classify_transfer_size(bytes, estimated_rows, &config)`。默认文件不超过 2 MiB 且不超过 1,000 行时返回 `Sync`，否则返回 `Async`。调用方负责投递任务。同步导入超限返回 413。
+
+- 同步导出用 `StreamingExport::response` 和 `CursorPage<T>` 分页。CSV 分块输出，XLSX 用 `constant_memory` 模式。用 `with_leading_sheet` 或 `with_trailing_sheet` 附加静态表。记录 `ExportAuditEvent` 区分完成和中断。
+- 异步处理需启用 `object-store`。用 `AsyncSpreadsheetRunner::stage_source_file` 暂存上传文件，在 `#[task]` 中调用 `execute_import` 或 `execute_export`，分别为失败回执或导出文件签发限时链接。
+- 启用 `notify` 后，用 `notify_job_completed` 发送 `SpreadsheetJobNotification` 站内信或邮件。
 
 ### 与 Fly 管理后台集成
 
-当应用同时开启 `spreadsheet-xlsx` 与 `livecell-fly` 并注册 `SpreadsheetPlugin::new()` 时，插件启动阶段自动向 `AppState` 注入包含 CSV 与 XLSX 的 `TransferFormats`（基于 `fly_transfer_formats(&config)`）。Fly 后台中挂载了 `ExportAction` / `ImportAction` 的 Resource 自动获得 Excel（`.xlsx`）列表导出、`.xlsx/.xls/.ods` 上传解析、Excel 模板下载与失败行回执下载，无需修改业务 Resource 代码；如需定制格式列表可调用 `SpreadsheetPlugin::new().with_fly_formats(...)`。
+启用 `spreadsheet-xlsx` 和 `livecell-fly`，注册 `SpreadsheetPlugin`。插件用 `fly_transfer_formats(&config)` 注入 CSV 和 XLSX 格式。已配置 `ExportAction` 或 `ImportAction` 的资源可导出 XLSX、上传 XLSX/XLS/ODS、下载模板和失败回执。用 `with_fly_formats(...)` 覆盖格式列表。
 
 ## 配置
 
-| 键 | 缺省 | 范围与含义 |
+| 键 | 默认 | 含义 |
 | --- | ---: | --- |
-| `spreadsheet.max_sync_bytes` | `2097152`（2 MiB） | 同步导入源文件字节上限，范围 `1 KiB..=64 MiB`，超限转异步任务 |
+| `spreadsheet.max_sync_bytes` | `2097152`（2 MiB） | 同步导入文件大小上限，`1 KiB..=64 MiB` |
 | `spreadsheet.max_sync_rows` | `1000` | 同步导入最大数据行数，范围 `1..=max_import_rows` |
 | `spreadsheet.max_decompressed_bytes` | `67108864`（64 MiB） | XLSX/ODS 解压总字节上限（防 Zip Bomb），范围 `64 KiB..=1 GiB` |
 | `spreadsheet.max_compression_ratio` | `100` | ZIP 容器最大解压倍率，要求 `>= 2` |
@@ -183,7 +178,7 @@ async fn import_orders(
 
 ## 错误语义
 
-`SpreadsheetError` 经 `spreadsheet_error_of`（或 `?` 自动转换）映射为 `AppErr`：
+用 `spreadsheet_error_of` 或 `?` 将 `SpreadsheetError` 转为 `AppErr`。
 
 | 错误类型 | HTTP 状态码 | 错误码 | 说明 |
 | --- | ---: | --- | --- |

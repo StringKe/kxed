@@ -1,32 +1,10 @@
 # WebSocket
 
-单向实时事件推送优先用 `#[subscription]`，需要浏览器与服务端全双工收发自定义帧或维护连接级在线成员表时使用原生 `Ws`。本篇实现多连接实时广播的网页聊天室并编写双端测试。
-
-网页聊天室围绕三个核心概念运转：
-
-- **`Ws` 连接句柄**：代表单条升级后的长连接，`recv()` 读取客户端发来的帧，`send_text()` 向当前连接回写文本帧。
-- **房间频道（topic）**：以 `.` 分段的命名分组（如 `rooms.lobby`），连接调用 `join` 加入后即可接收该房间的广播。
-- **跨节点广播（`broadcast`）**：将类型化事件发给房间内的全部在线连接（含发送者自身，多实例集群自动跨节点投递）。
-
-一次发言从建立连接到广播送达的交互时序如下：
-
-```mermaid
-%%{init: {"sequence": {"width": 120, "actorMargin": 40, "diagramMarginX": 12, "noteMargin": 8}}}%%
-sequenceDiagram
-    participant B as 浏览器
-    participant S as 服务端
-    B->>S: 升级到 /ws
-    S->>S: join rooms.lobby
-    B->>S: {"text":"hello"}
-    S-->>B: {"from":"guest","text":"hello"}
-    S-->>B: 同房间的其他连接同步收到该帧
-```
+让两个浏览器标签页加入同一聊天室。任一端发送消息，两端都应收到广播。
 
 ## 编写聊天室服务
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。
-
-第 1 步，新建 `Cargo.toml`：
+新建 `Cargo.toml`。
 
 ```toml
 [package]
@@ -39,7 +17,7 @@ rust-version = "1.98.1"
 kxed = "0.0.19-alpha"
 ```
 
-第 2 步，新建 `src/chat.rs`，定义入站发言结构 `Say`、出站广播事件 `Said` 与连接处理函数 `chat`：
+新建 `src/chat.rs`，定义入站发言结构 `Say`、出站广播事件 `Said` 与连接处理函数 `chat`。
 
 ```rust
 use kxed::net::Ws;
@@ -80,27 +58,29 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 }
 ```
 
-- **连接生命周期**：`chat` 函数返回即关闭该条 WebSocket 连接；浏览器正常关闭标签页时 `socket.recv().await?` 返回 `None` 退出循环。
-- **单帧局部容错**：用 `let Ok(say) = frame.json::<Say>() else` 拦截畸形 JSON，回写错误提示后 `continue`，避免一条坏输入踢掉整条长连接。
-- **自动关联登录身份**：握手请求若携带有效会话或 Token，`socket.identity()` 直接拿到当前登录用户（见 [认证](07-auth.md)），未登录时回退为 `"guest"`。
-
-第 3 步，新建 `src/page.rs`，提供一个极简聊天网页用于浏览器实测：
+新建 `src/page.rs`。先等连接打开，再发消息。广播帧的 `body` 包含发言人和正文。
 
 ```rust
 use kxed::axum::response::Html;
 
 const PAGE: &str = r#"<!doctype html>
 <meta charset="utf-8">
-<title>chat</title>
-<form id="form"><input id="text" autocomplete="off"> <button>发送</button></form>
-<pre id="log"></pre>
+<title>聊天室</title>
+<form id="form"><input id="text" aria-label="消息" autocomplete="off" required> <button disabled>发送</button></form>
+<pre id="log" aria-live="polite"></pre>
 <script>
   const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   const socket = new WebSocket(`${scheme}://${location.host}/ws`);
+  const send = document.querySelector("button");
+  socket.addEventListener("open", () => { send.disabled = false; });
+  socket.addEventListener("close", () => {
+    send.disabled = true;
+    log("连接已断开，请刷新页面");
+  });
   socket.addEventListener("message", (event) => {
-    const said = JSON.parse(event.data);
-    log(said.from + ": " + said.text);
+    const frame = JSON.parse(event.data);
+    if (frame.kind === "Said") log(frame.body.from + ": " + frame.body.text);
   });
   document.getElementById("form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -116,7 +96,7 @@ pub(crate) async fn index() -> Html<&'static str> {
 }
 ```
 
-第 4 步，挂载聊天室连接与前端页面，写 `src/main.rs`：
+新建 `src/main.rs`，挂载聊天室连接与前端页面。
 
 ```rust
 mod chat;
@@ -136,17 +116,17 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`App::ws("/ws", chat::chat)` 默认与 HTTP 路由共用同一个监听端口、连接数配额与优雅停机流程（也可单独配置 `server.websocket.bind`）。
+`App::ws` 与 HTTP 共享监听端口。
 
 ## 验证
 
-启动应用：
+启动聊天服务。
 
 ```bash run
 cargo run
 ```
 
-另开终端，检查首页返回 `200`，且不带协议升级头的普通 HTTP 请求访问 `/ws` 返回 `426`：
+另开终端验证首页可访问，普通 HTTP 请求无法直接连接 WebSocket。
 
 ```bash exec
 curl --silent --output /dev/null \
@@ -157,18 +137,18 @@ curl --silent --output /dev/null \
   http://127.0.0.1:8080/ws
 ```
 
-预期输出：
+预期输出如下。
 
 ```text output
 200 text/html; charset=utf-8
 426
 ```
 
-在浏览器同时打开两个 `http://127.0.0.1:8080/` 标签页发送 `hello`，两个窗口都会实时收到消息。
+在浏览器打开两个[聊天室](http://127.0.0.1:8080/)标签页。等两边的「发送」按钮可用，在任意一页发送 `hello`。两边都应显示 `guest: hello`。
 
 ### 用 websocat 发帧
 
-命令行环境下可用 `websocat`（通过 `brew install websocat` 或 `cargo install websocat` 安装）直接收发 WebSocket 帧：
+也可以用 `websocat` 连接房间。
 
 ```bash exec
 websocat ws://127.0.0.1:8080/ws
@@ -188,28 +168,11 @@ websocat ws://127.0.0.1:8080/ws
 
 ## 房间管理、定向推送与在线成员
 
-除了全员广播，服务端还可以精细控制房间进出、单用户推送与在线成员列表（Presence）：
-
-- **房间校验与数量上限**：调用 `join(topic)` 加入、`leave(topic)` 离开，单条连接最多同时加入 256 个 topic（超出返回 429 `topic_limit_exceeded`）。客户端发来的房间参数必须先经过白名单或数据库权限校验，需要维护权威房间状态时配合 [Resident](14-residents.md)。
-- **按用户定向推送**：已登录连接自动按用户 `Uid` 注册，服务端任意位置可调 `push(uid, event)` 向该用户的所有在线设备发消息；`push` 与 `broadcast` 均为尽力实时投递，不可丢业务请走 Task 或 durable 事件订阅。
-
-广播时若不想发回给当前发送者自身，可链式排除当前连接：
-
-<!-- 不编译：示意片段，排除当前连接自身 -->
-```rust,ignore
-socket.broadcast(ROOM, said).except(socket.connection_id()).await?;
-```
-
-需要展示「当前页面有几人正在浏览」这类实时在线成员表时，为连接绑定 `Uid` 并调用 `join_with` 加入带元数据的 Presence 频道（详见 [Presence 指南](../../crates/runtime/docs/PRESENCE-GUIDE.md)）。
-
-## 心跳保活与踢人下线
-
-- **自动 Ping 与空闲回收**：服务端默认每隔 `min(15s, read_idle_timeout / 4)` 自动向客户端发送 WebSocket Ping；连续超过 `server.websocket.read_idle_timeout`（默认 60 秒）未收到任何入站帧或 Pong 时自动回收死连接。
-- **全集群强制踢下线**：后台封禁账号、顶号抢占或会话注销时，调用 `ctx.disconnect_user(uid, reason)?` 可立即关闭该用户在全集群的所有连接（`CloseReason::Unauthorized` 对应 `4001`；`CloseReason::Replaced` 对应 `4002` `session_replaced`，`presence.single_connection = true` 顶号也使用此原因；违规封禁传 `CloseReason::PolicyViolation` 对应 `1008`）。
+`join` 加入频道，`leave` 退出。向指定用户推送时，连接要先绑定相同的 `Uid`。查看[在线成员](../../crates/runtime/docs/PRESENCE.md)与[连接管理](../reference/WEBSOCKET.md)。
 
 ## 自动化测试
 
-开启 `testing` 特性后，使用 `TestApp` 的 `app.ws("/ws")` 建立多个测试客户端断言广播收发。
+用 `TestApp` 建立两条连接，检查广播是否送到双方。
 
 在 `Cargo.toml` 末尾追加：
 
@@ -218,7 +181,7 @@ socket.broadcast(ROOM, said).except(socket.connection_id()).await?;
 kxed = { version = "0.0.19-alpha", features = ["testing"] }
 ```
 
-新建 `src/tests.rs`：
+新建 `src/tests.rs`。
 
 ```rust
 use crate::chat::Said;
@@ -233,10 +196,12 @@ async fn a_message_reaches_every_connection_in_the_room() {
     let mut bob = app.ws("/ws").await.unwrap();
 
     alice.send_text(r#"{"text":"hello"}"#).await.unwrap();
-    let frame: kxed::serde_json::Value = bob.recv_json().await.unwrap();
-    assert_eq!(frame["kind"], "Said");
-    let said: Said = kxed::serde_json::from_value(frame["body"].clone()).unwrap();
-    assert_eq!((said.from.as_str(), said.text.as_str()), ("guest", "hello"));
+    for client in [&mut alice, &mut bob] {
+        let frame: kxed::serde_json::Value = client.recv_json().await.unwrap();
+        assert_eq!(frame["kind"], "Said");
+        let said: Said = kxed::serde_json::from_value(frame["body"].clone()).unwrap();
+        assert_eq!((said.from.as_str(), said.text.as_str()), ("guest", "hello"));
+    }
 
     app.shutdown().await.unwrap();
 }
@@ -264,7 +229,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-运行 `cargo test` 即可验证两个客户端之间的实时广播（测试模块挂在 binary 内的原因见 [HTTP 路由的自动化测试](18-http.md#自动化测试)）。
+运行 `cargo test`，两端都应收到同一条消息。
 
 ## 常见排错
 
@@ -275,7 +240,4 @@ async fn main() -> kxed::Result<()> {
 | 客户端发了一条错误 JSON 后整条连接直接断开 | 在读帧循环里写了 `frame.json::<Say>()?` 直接向上抛出错误结束了函数 | 改用 `let Ok(say) = frame.json::<Say>() else { .. continue; };` 单帧容错 |
 | 浏览器跨域连 `/ws` 握手返回 `403` | `SecurityPlugin` 默认开启 `security.cors.enforce_websocket_origin` 检查同源 `Origin` | 前后端分离域名部署时，在 `security.cors.allow_origins` 显式列出前端域名 |
 
-## 参考
-
-- [WebSocket 参考](../WEBSOCKET.md)：`Ws` 完整方法表、relay 通道、Presence 成员表与多实例广播合同
-- [Procedure](02-procedures.md) 与 [流式 Procedure](17-procedure-streams.md)：常规请求响应与单向事件订阅推荐写法
+继续阅读 [WebSocket 参考](../reference/WEBSOCKET.md)、[Procedure](02-procedures.md)、[流式 Procedure](17-procedure-streams.md)。

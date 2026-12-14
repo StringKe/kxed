@@ -132,8 +132,8 @@ fn the_destructive_list_matches_the_destructive_markers() {
 
     let drifted = spec.replace("`auth revoke`", "`task list`");
     assert_eq!(destructive(&drifted, &shipped), [
-        "docs/SPEC.md:3: `auth revoke` is declared #[command(destructive)] but missing from the destructive command list",
-        "docs/SPEC.md:3: `task list` is in the destructive command list but no declaration of that name is #[command(destructive)]",
+        "docs/reference/SPEC.md:3: `auth revoke` is declared #[command(destructive)] but missing from the destructive command list",
+        "docs/reference/SPEC.md:3: `task list` is in the destructive command list but no declaration of that name is #[command(destructive)]",
     ]);
     let missing = destructive("没有清单。\n", &shipped);
     assert_eq!(missing.len(), 1, "{missing:#?}");

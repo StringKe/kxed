@@ -1,12 +1,8 @@
-# 缓存
+# 缓存与互斥锁
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-提供统一的 `Cache` 句柄，底层通过配置 `cache.backend` 在进程内有界 Moka 缓存、基于 SeaORM 的 SQL 共享缓存与全集群共享 Redis / Valkey 缓存之间无缝切换，内置 JSON 读穿、后台旧值刷新（SWR）、按标签批量失效、跨实例互斥锁、表单/Webhook 去重与排行榜有序集合。实战用法见 [多语言、模板与 SSE 教程](../../../docs/guide/21-i18n-templates.md)。
+通过 `cache.backend` 选择存储。单进程用内存，多进程共享数据用 `cache-redis` 或 `cache-sql`。SQL 还需启用数据库驱动。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `cache` 特性（多实例共享 SQL 缓存开 `cache-sql` 并搭配任一 `seaorm-*` 驱动；共享 Redis / Valkey 缓存改开 `cache-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["cache"] }`）：
 
 ```toml
 [dependencies]
@@ -53,27 +49,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-子 crate 独立接入最小示例：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::cache::{AppCtxCache, CachePlugin};
-use std::time::Duration;
-
-fn plugin() -> CachePlugin {
-    CachePlugin::new()
-}
-
-async fn greeting(ctx: &AppCtx, user: &str) -> Result<String, AppErr> {
-    let key = format!("greeting:{user}");
-    ctx.cache()?
-        .get_or_compute_json(key, Duration::from_secs(60), || async { Ok::<_, AppErr>(format!("Hi, {user}")) })
-        .await
-}
-```
-
-## 核心用法
+## 读写缓存与并发控制
 
 ### `Cache` 句柄
 
@@ -171,7 +147,7 @@ fn routes(cache: Cache) -> Router {
 }
 ```
 
-## Config
+## 配置
 
 | key | default | contract |
 |---|---:|---|
@@ -199,9 +175,11 @@ fn routes(cache: Cache) -> Router {
 ### 进程内后端与多实例检查
 
 - **进程内维护与锁隔离**：`memory` 后端读取零拷贝返回 `Arc<[u8]>`，后台受管任务每 300ms 推进 Moka 维护队列；互斥锁独立存放在有序到期表中，不与普通缓存争抢容量。直接基于 `kxed-core` 自建宿主（不经 `kxed` 主包）时需在启动前注入 `ProcessTopology`。
-- **集群防误配检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动多实例集群时，若仍为 `cache.backend = "memory"` 且未在 `fabric.allow_process_local` 显式列出 `cache`，启动直接报错（运行期动态组网则将 `/metrics` 中的 `kxed_cache_degraded` 置 1 并写 warn，对比见 [扩容指南](../../../docs/SCALING.md#cache-后端对照)）。
+- **集群防误配检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动多实例集群时，若仍为 `cache.backend = "memory"` 且未在 `fabric.allow_process_local` 显式列出 `cache`，启动直接报错（运行期动态组网则将 `/metrics` 中的 `kxed_cache_degraded` 置 1 并写 warn，对比见 [扩容指南](../../../docs/how-to/SCALING.md#cache-后端对照)）。
 
 ### Redis 后端
 
-- **Redis / Valkey 后端（兼容单机、Sentinel 与 Cluster）**：`cache.backend = "redis"`（别名 `"valkey"`）下，普通读写、计数、互斥锁、标签代次与 `invalidate_all`（递增 `kxed:cache:<prefix>:gen`）均为单键操作，无需跨槽位，只有 `sorted_in(group, name)` 使用 `{group}` hash tag。读取通过 `GETRANGE` 限制最大拉取字节数，版本格式不匹配的旧值自动按未命中处理并计入 `kxed_cache_value_format_unknown_total`。承载互斥锁、Webhook 去重标记或排行榜有序集合的 Redis / Valkey 实例必须将 `maxmemory-policy` 设为 `noeviction`。
+- **Redis 和 Valkey**。`cache.backend = "redis"` 接受别名 `"valkey"`，支持单机、Sentinel 和 Cluster。若存互斥锁、Webhook 去重标记或排行榜有序集合，必须设置 `maxmemory-policy noeviction`。
+  - 读写、计数、锁、标签代次和 `invalidate_all` 都是单键操作。`invalidate_all` 递增 `kxed:cache:<prefix>:gen`。仅 `sorted_in(group, name)` 用 `{group}` hash tag。
+  - `GETRANGE` 限制读取字节数。版本不匹配的旧值视为未命中，计入 `kxed_cache_value_format_unknown_total`。
 - **SQL 后端（`cache-sql`）**：`cache.backend = "database"`（别名 `"sql"`）复用 `SeaOrmPlugin` 连接，兼容 SQLite、PostgreSQL 与 MySQL；启动时自动幂等建表（`kxed_cache_entries`、`kxed_cache_locks`、`kxed_cache_meta`、`kxed_cache_sorted_sets`），也可将 `cache_migrations()` 并入应用 `Migrator::migrations()` 统一管理。`OtpPlugin` 与 `DeviceLeasePlugin` 复用 `Cache` 时天然支持 SQL 后端。

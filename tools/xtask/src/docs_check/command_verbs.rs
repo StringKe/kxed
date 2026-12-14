@@ -51,7 +51,7 @@ pub fn check(shipped: &BTreeMap<String, bool>, samples: &BTreeSet<String>) -> Ve
             || (segments[0] == "probe" && PROBE_TARGETS.contains(&last))
             || segments == ["vite", "plugin"];
         if !VERBS.contains(&last) && !generator {
-            failures.push(format!("command `{path}` ends with `{last}`, which is not an action; end it with one of {} (docs/NAMING.md section 8)", VERBS.join(", ")));
+            failures.push(format!("command `{path}` ends with `{last}`, which is not an action; end it with one of {} (docs/maintainers/NAMING.md section 8)", VERBS.join(", ")));
         }
         if DESTRUCTIVE.contains(&last) && destructive == Some(false) {
             failures.push(format!("command `{path}` ends with `{last}` but is not marked destructive; add `destructive` to its #[command(..)]"));

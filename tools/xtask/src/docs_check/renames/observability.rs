@@ -1,4 +1,4 @@
-//! 按 `docs/NAMING.md` 第 7 节词表登记指标结局后缀、标签与告警的重命名映射；标签映射按「指标名{原标签」登记，`{a,b}` 列表写法单独登记。
+//! 按 `docs/maintainers/NAMING.md` 第 7 节词表登记指标结局后缀、标签与告警的重命名映射；标签映射按「指标名{原标签」登记，`{a,b}` 列表写法单独登记。
 
 #[rustfmt::skip]
 pub(super) const RENAMES: &[(&str, &str, &str)] = &[

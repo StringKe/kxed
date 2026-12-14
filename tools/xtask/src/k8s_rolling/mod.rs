@@ -1,4 +1,4 @@
-//! `deploy/k8s/app` 在真实 kind 集群上的滚动发布：宿主经 NodePort 持续发请求与持久 Task 时执行 `rollout restart`，判据与代表范围见 `docs/RELIABILITY.md` 的停机、滚动发布与新旧版本混跑一节。
+//! `deploy/k8s/app` 在真实 kind 集群上的滚动发布：宿主经 NodePort 持续发请求与持久 Task 时执行 `rollout restart`，判据与代表范围见 `docs/maintainers/RELIABILITY.md` 的停机、滚动发布与新旧版本混跑一节。
 
 mod cluster;
 mod diagnostics;

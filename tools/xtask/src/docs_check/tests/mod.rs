@@ -163,7 +163,7 @@ const TREE: &str = "# Layout\n\n```text layout\ncrates/kxed/src/\n  app/        
 
 fn layout_repository(layout: &str) -> Vec<String> {
     failures(&[
-        ("docs/LAYOUT.md", layout),
+        ("docs/maintainers/LAYOUT.md", layout),
         ("crates/kxed/src/app/mod.rs", ""),
         ("crates/kxed/src/lib.rs", ""),
         ("crates/kxed/src/topology.rs", ""),
@@ -187,10 +187,8 @@ fn layout_entries_must_exist_with_the_listed_kind() {
     let tree = TREE.replace("  topology.rs    topology\n", "  topology.rs    topology\n  gone.rs        removed\n  lib.rs/        wrong\n  app            wrong\n");
     let found = layout_repository(&tree);
     assert!(
-        found
-            .iter()
-            .any(|line| line
-                == "docs/LAYOUT.md:8 lists crates/kxed/src/gone.rs but it does not exist"),
+        found.iter().any(|line| line
+            == "docs/maintainers/LAYOUT.md:8 lists crates/kxed/src/gone.rs but it does not exist"),
         "{found:#?}"
     );
     assert!(
@@ -213,18 +211,18 @@ fn layout_trees_must_list_every_directory_and_rust_file() {
     let found = layout_repository(&TREE.replace("  topology.rs    topology\n", ""));
     assert_eq!(
         found,
-        vec!["docs/LAYOUT.md:6 crates/kxed/src/ omits crates/kxed/src/topology.rs"]
+        vec!["docs/maintainers/LAYOUT.md:6 crates/kxed/src/ omits crates/kxed/src/topology.rs"]
     );
     let found = layout_repository(&TREE.replace("  app/           App\n", ""));
     assert_eq!(
         found,
-        vec!["docs/LAYOUT.md:4 crates/kxed/src/ omits crates/kxed/src/app/"]
+        vec!["docs/maintainers/LAYOUT.md:4 crates/kxed/src/ omits crates/kxed/src/app/"]
     );
     let partial = "```text layout\nbenchmark/   bench\n  src/bin/   binaries\n    gates/   gate\ncrates/      crates\ndocs/        docs\n```\n";
     let found = layout_repository(partial);
     assert_eq!(
         found,
-        vec!["docs/LAYOUT.md:3 benchmark/src/bin/ omits benchmark/src/bin/node/"]
+        vec!["docs/maintainers/LAYOUT.md:3 benchmark/src/bin/ omits benchmark/src/bin/node/"]
     );
     let rooted = "```text layout\ncrates/   crates\n```\n";
     let found = layout_repository(rooted);

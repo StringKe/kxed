@@ -1,4 +1,4 @@
-//! C4 数据源断连与恢复：真实 full-backend 进程以 `KXED_ENV=external` 连接本轮专用的数据源容器，在 stop、pause 与黑洞下判定请求有界失败、readiness 按合同翻转、进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，Cron、durable 发布、维护状态、notify、Fly 仪表盘卡片与确定性触发的 504 `task_commit_unknown` 都按各自的恢复判据核对，详见 docs/RELIABILITY.md 的 C4。
+//! C4 数据源断连与恢复：真实 full-backend 进程以 `KXED_ENV=external` 连接本轮专用的数据源容器，在 stop、pause 与黑洞下判定请求有界失败、readiness 按合同翻转、进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，Cron、durable 发布、维护状态、notify、Fly 仪表盘卡片与确定性触发的 504 `task_commit_unknown` 都按各自的恢复判据核对，详见 docs/maintainers/RELIABILITY.md 的 C4。
 
 mod bounds;
 mod cell;

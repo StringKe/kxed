@@ -71,7 +71,7 @@ const STEPS: &[Step] = &[
     Step::Always(published_docs::run),
 ];
 
-const LAYOUT: &str = "docs/LAYOUT.md";
+const LAYOUT: &str = "docs/maintainers/LAYOUT.md";
 
 pub(super) fn run(
     root: &Path,

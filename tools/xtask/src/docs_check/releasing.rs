@@ -1,4 +1,4 @@
-//! `docs/RELEASING.md` 的可发布 crate 数与补传顺序表按 manifest 重算：每个可发布 crate 排在它全部 workspace 依赖
+//! `docs/maintainers/RELEASING.md` 的可发布 crate 数与补传顺序表按 manifest 重算：每个可发布 crate 排在它全部 workspace 依赖
 //! （normal、optional、dev 与 build，含 target 专属段）所在行的下一行，没有 workspace 依赖的排第 1 行。
 //! 第 0 行是 `third_party/` 的补丁副本，不在 workspace 里，不参与比对；副本删掉后的残留由 `patch_retirement` 报出。
 
@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use toml::{Table, Value};
 
-pub(super) const RELEASING: &str = "docs/RELEASING.md";
+pub(super) const RELEASING: &str = "docs/maintainers/RELEASING.md";
 const CRATE_ROOTS: &[&str] = &["crates/"];
 const SECTIONS: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
 const COUNT_PREFIX: &str = "没有 `publish = false` 的 ";

@@ -257,7 +257,7 @@ pub fn check(stated: &[Stated]) -> Vec<String> {
             .collect();
         let first = entries[0];
         failures.push(format!(
-            "{}:{}: `{key}` has different defaults across key tables ({}); keep the owner's value (the plugin README for plugin keys, docs/CONFIGURATION.md for framework keys) and correct the other tables",
+            "{}:{}: `{key}` has different defaults across key tables ({}); keep the owner's value (the plugin README for plugin keys, docs/reference/CONFIGURATION.md for framework keys) and correct the other tables",
             first.document,
             first.line,
             places.join(", ")

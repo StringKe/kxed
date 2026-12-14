@@ -185,7 +185,7 @@ impl CallFailure for HttpClientError {
     }
 }
 
-/// 状态码按 `docs/SPEC.md` 出站 HTTP 一行：未发出与上游 503、429、408 转 503（带上游的 `Retry-After`），超时转 504，上游其余 5xx、4xx 与坏回包转 502。
+/// 状态码按 `docs/reference/SPEC.md` 出站 HTTP 一行：未发出与上游 503、429、408 转 503（带上游的 `Retry-After`），超时转 504，上游其余 5xx、4xx 与坏回包转 502。
 impl From<HttpClientError> for AppErr {
     fn from(error: HttpClientError) -> Self {
         tracing::warn!(error = %error, code = error.code(), "outbound HTTP call failed");

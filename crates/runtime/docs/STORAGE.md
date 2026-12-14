@@ -1,41 +1,39 @@
 # Task 存储协议
 
-> [!NOTE]
-> 本文定义 `kxed_runtime::task::storage::TaskStore`、`CronStore`、`GraphStore` 与 `DeadLetterStore` 的持久化协议及内置 SQL 实现细节。内置 `SqlTaskStore` 支持 SQLite、PostgreSQL、MySQL 与 TiDB；`RedisTaskStore` 支持 Redis 与 Valkey（键布局见 [REDIS.md](REDIS.md)）。业务层用法见 [TASK](TASK.md)。
-
-核心协议不变量：
-
-- **单一原子后端**：任务记录、Cron 计划、Map/MapReduce 子图与死信共用同一个原子存储与 `namespace`，存储选择与进程数量无关；共享队列的节点连接同一库与同一 `namespace`，自动分担执行与调度（未装存储的独立 `TaskPlugin` 或 `TaskService::new` 运行显式内存模式）。
-- **逻辑过期与物理删除分离**：`inspect` 区分 `Found`、`Expired`（已过 `result_ttl` 处于宽限期，映射为 HTTP 410 `task_result_expired`，计 `kxed_task_result_read_total{outcome="expired"}`）与 `Absent`（404 `task_not_found`）；`prune(limit, grace)` 仅删除 `expires + grace` 到期的终态行，物理留存约 `2 × result_ttl`（实测见 [BENCH 第 2.1 节](../../../benchmark/docs/BENCH.md#21-有界资源) L40）。SQL 单条主键查询同时读出整行与数据库时钟，确保保留期内的记录对并发读者绝不误读为不存在。
-- **自定义存储构件**：第三方实现复用 `CronScheduleId::from_bytes`、`CronOccurrenceId::new`、`storage::lease_ms`（1ms..=24h）与 `storage::retention_ms`（`>= 1ms`），实现 `hold_unexplained`、`clock` 与 `DeadLetterStore`，并严格按[优先级与队列](#优先级与队列)顺序返回领取结果（内置后端共用 `tests/storage_contract/` 合同测试套件）。
+多个进程要分担执行或调度，须连接同一个库并使用相同的 `namespace`。任务、Cron、MapReduce 子图和死信共用一个原子后端。提交与查询示例见 [Task](TASK.md)。
 
 ## facade 配置
 
-当应用存在 Task 声明或 `durable` 事件订阅（或显式配置了存储）时，`App::new()` 按三档优先级自动选择后端（无声明的应用不建表）：
+`App::new()` 遇到 Task 声明、`durable` 订阅或显式存储配置时解析 [`tasks.storage`](../../../docs/reference/CONFIGURATION.md)。
 
-```mermaid
-flowchart TD
-    start["App::new() 启动（存在 Task 声明或 durable 订阅）"] --> explicit{"显式配置了 tasks.storage.url？"}
-    explicit -->|"是"| tier1["第 1 档：连接 tasks.storage.url 指定的 SQL 或 Redis/Valkey"]
-    explicit -->|"否"| db{"启用 seaorm-* 且 database.url 为非内存 SQL 库？"}
-    db -->|"是"| tier2["第 2 档：复用业务库 database.url"]
-    db -->|"否"| sqlite{"启用了 task-sqlite feature？"}
-    sqlite -->|"是"| tier3["第 3 档：默认本地文件 sqlite://kxed-tasks.sqlite?mode=rwc"]
-    sqlite -->|"否"| mem["回退：进程内存队列运行，启动输出 warn"]
-```
-
-| 配置键 | 环境变量 | 默认值与范围 |
+| `backend` | 连接方式 | 编译要求 |
 | --- | --- | --- |
-| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 未设时按上图推导；最长 8192 字节，须对应已编译驱动（命令进程遇不存在的相对路径 SQLite 不新建，以 69 退出） |
-| `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 `[A-Za-z0-9._-]` 字符（区分大小写） |
-| `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
-| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`（`(0s, 300s]`），覆盖建连、迁移、健康检查、`name_census` 与 `backlog()` |
-| `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`（`(0s, 300s]`），建连与取池期限；SQLite 上兼作写锁 `busy_timeout` |
+| `"sql"`，别名 `"database"` | 指定 `url` 或复用业务库 | SQLite 用 `task-sqlite`，PostgreSQL 用 `task-postgres`，MySQL 和 TiDB 用 `task-mysql` |
+| `"redis"`，别名 `"valkey"` | 指定 `url` 或复用 `redis.url` | [`task-redis` 或 `task-redis-tls`](REDIS.md) |
+| `"memory"` | 本进程内存，重启丢失 | 无需存储驱动 |
 
-驱动特性、失败阻断与多实例拓扑自检：
+省略 `backend` 时，优先按 `tasks.storage.url` 选驱动，再尝试非内存 SQL 的 `database.url`。两者都没有时，`task-sqlite` 使用 `sqlite://kxed-tasks.sqlite?mode=rwc`，否则使用进程内存并记录警告。
 
-- **编译期驱动与 fail-closed**：SQL 对应 `task-sqlite`、`task-postgres`、`task-mysql`（同名 `seaorm-*` 自动隐含，独立包为 `storage-*`），Redis 对应 `task-redis` / `task-redis-tls`。缺驱动返 `FeatureDisabled`，连接失败或 schema 不符直接拒绝启动，绝不回退内存且不回显连接串；测试环境默认使用 `"sqlite::memory:"`，自定义存储经 `App::task_store` 注入。
-- **拓扑分裂检测（`TaskStoreScope`）**：内存或相对路径 SQLite 在集群启动时直接拒绝（除非写入 `fabric.allow_process_local = ["task_storage"]`），运行期动态入群则写 warn 并置 `kxed_task_storage_degraded = 1`；显式内存模式跨节点可见，不判分裂。
+- 指定的驱动缺失、连接失败或表结构不符会阻止启动。命令进程找不到相对路径的 SQLite 文件时以 69 退出，避免误建空库。
+- 集群启动时拒绝进程私有的 SQLite 存储。允许独立队列时显式设 `fabric.allow_process_local = ["task_storage"]`。运行中加入集群触发同类问题时检查 `kxed_task_storage_degraded = 1`。
+- 应用用 `App::task_store` 注入自定义存储。独立的 `TaskPlugin` 或 `TaskService::new` 未装存储时使用内存。
+
+### 结果过期与删除
+
+| `inspect` | 判定 | HTTP |
+| --- | --- | --- |
+| `Found` | 记录仍有效 | 正常返回 |
+| `Expired` | 超过 `result_ttl`，仍在宽限期 | 410 `task_result_expired` |
+| `Absent` | 找不到记录 | 404 `task_not_found` |
+
+SQL 用一次主键查询读取记录和数据库时钟。过期查询计入 `kxed_task_result_read_total{outcome="expired"}`。`prune(limit, grace)` 只在 `expires + grace` 后删终态行，[实测留存](../../../benchmark/docs/BENCH.md#21-有界资源)约为 `2 × result_ttl`。
+
+### 自定义后端
+
+实现 `TaskStore`、`CronStore`、`GraphStore` 和 `DeadLetterStore`，覆盖 `hold_unexplained`、`clock` 与[领取顺序](#优先级与队列)。对照 [存储测试](../tests/task/storage_contract/) 验证。
+
+- 用 `CronScheduleId::from_bytes` 和 `CronOccurrenceId::new` 生成标识。
+- `storage::lease_ms` 允许 1ms 到 24h，`storage::retention_ms` 至少 1ms。
 
 ## TaskService 接入
 
@@ -54,7 +52,8 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 }
 ```
 
-- **启动检查与运行期隔离**：自建池在 `connect` 内用 advisory lock（[PostgreSQL 文档](https://www.postgresql.org/docs/18/explicit-locking.html)）幂等建表并验健康，注入存储在 `start` 按 `storage_startup_timeout` 检查。运行期存储故障统一按 `Unavailable` 退避重试、计 `kxed_task_storage_error_total`（触发 `KxedTaskStorageFailing`）并 30s 限频 warn，**不拉低 `/readyz`** 以免共享队列抖动导致全站 HTTP 断流。
+- **启动**。自建池在 `connect` 内用 [advisory lock](https://www.postgresql.org/docs/18/explicit-locking.html) 幂等建表并检查健康。注入存储在 `start` 阶段按 `storage_startup_timeout` 检查。
+- **运行期故障**。按 `Unavailable` 退避重试，计 `kxed_task_storage_error_total` 并触发 `KxedTaskStorageFailing`。每 30s 最多写一条 warn。`/readyz` 保持可用，避免共享队列故障中断全站 HTTP。
 - **数据源中断放大实测（`cargo xtask db-outage`）**：租期 6s 下注入 10..15s 断连（中断前提交 6 个长任务），仅中断前已在跑的 6 个任务因失租各被接管重跑一次，全场景 `Lost = 0`：
 
 | 存储后端 | 场景数 | 每场景任务数 | 每场景执行次数 | Lost |
@@ -64,10 +63,17 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 | 仅断 Redis，Task 在 SQL 上 | 20 | 3 或 9 | 与任务数相同 | 0 |
 
 - **优雅停机释放租约**：停机先在 `control_timeout` 内等在途 handler 返回补提终态，被打断的未完 attempt 写回未开始回 `Queued`，其余已领租约、重试等待与等待子任务的 root 全部主动 `release` 免等自然过期（预留 `control_timeout + poll_interval` 及后续插件四分之一窗口）。
-- **亲和租约观察与交还上限**：带 `TaskAffinity` 转发执行的节点每 `min(lease_duration, 剩余租期) / 3` 调 `observe_lease` 核对租约，失租或遇到确定性损坏立即停跑；目标停机或首次核对不可用时交还记录（最多连续交还 8 次）；持久帧版本 `0, 4` 向下兼容读版本 `3`/`2`/`1`（升级策略见 [DESIGN.md](../../../docs/DESIGN.md)）。
-- **双 lane 领取与共享轮询**：lane 0 领 Normal 与 child，lane 1 领图 root；立即任务写入 `min(本机 due, 存储时钟)` 防跨机时钟偏差漏领；长退避立即 `release` 让出槽位；本机准入满时 `release` 退避并计 `kxed_task_reject_total{scope="admission"}`；同进程全部结果等待者共享单个每批 64 ID 的 `settled_among` 轮询；PostgreSQL/MySQL 超 `control_timeout` 的在途写事务在后台 `connect_timeout` 内续提。
-- **SQL 8 分支归并与锁序**：空轮询先做无锁 `LIMIT 1` 探测；有候选时按优先级与到期时刻归并，PostgreSQL/MySQL 用 `SKIP LOCKED`、TiDB 用 `NOWAIT`、SQLite 进组提交，并在 `kxed_task_graphs` 行锁（不锁 root 任务行）与 250ms 翻页预算下核对图并发与 `reorder_window`；写图按 `root -> 图行 -> child` 固定锁序防死锁，只读进度在 `REPEATABLE READ` 快照下无锁读取。
-- **无法解释记录与异常分级隔离**：执行信封读写格式 7/6、兼容读格式 5；每 `lease_duration / 3` 采样存储时钟输出 `kxed_task_storage_clock_offset_seconds` 与跳变计数 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`；关联取消令牌（linked token）在进程存活期同步取消至存储。异常记录隔离规则如下：
+- **亲和租约**。接收 `TaskAffinity` 转发的节点每 `min(lease_duration, 剩余租期) / 3` 调用 `observe_lease`。失租或确认记录损坏时立即停止执行。
+- **交还**。目标停机或首次核对不可用时交还记录，最多连续 8 次。
+- **格式兼容**。持久帧版本 `0, 4` 向下兼容读取版本 `3`、`2`、`1`。见[升级策略](../../../docs/concepts/DESIGN.md)。
+- **领取**。lane 0 领取 Normal 和 child，lane 1 领取图 root。立即任务写入 `min(本机 due, 存储时钟)`，避免跨机时钟偏差导致漏领。
+- **退避**。长退避立即 `release` 让出槽位。本机准入已满时 `release` 并退避，计 `kxed_task_reject_total{scope="admission"}`。
+- **等待结果**。同进程等待者共享一次 `settled_among` 轮询，每批 64 个 ID。PostgreSQL 和 MySQL 的在途写事务超过 `control_timeout` 后，在后台继续尝试提交，限时 `connect_timeout`。
+- **SQL 领取**。先用无锁 `LIMIT 1` 探测。有候选时将 8 个分支按优先级与到期时刻归并。PostgreSQL 和 MySQL 用 `SKIP LOCKED`，TiDB 用 `NOWAIT`，SQLite 用组提交。
+- **图并发**。核对并发与 `reorder_window` 时只锁 `kxed_task_graphs` 的图行，root 任务行保持可用。翻页预算为 250ms。
+- **图锁顺序**。写图按 `root -> 图行 -> child` 加锁防止死锁。只读进度在 `REPEATABLE READ` 快照下无锁读取。
+- **执行信封**。读写格式 7/6，兼容读取格式 5。进程存活期间，关联取消令牌（linked token）的取消会同步至存储。
+- **存储时钟**。每 `lease_duration / 3` 采样一次，导出 `kxed_task_storage_clock_offset_seconds` 和跳变计数 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。
 
 | 异常记录或扫描条件 | 隔离处置行为 | 指标或日志 |
 | --- | --- | --- |
@@ -78,7 +84,9 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 
 ## 持久 Cron
 
-具备 `scheduling_enabled` 的节点每轮扫描 `cron_scan_limit` 条计划、每条至多推进 `cron_catch_up_limit` 步（支持 format 2..5 的 5/7 段与 `CRON_TZ=` 模板，见 [TASK 第 5 节](TASK.md#5-trigger-和-cron-occurrence)），在单事务内核对 `(incarnation, 预期游标)` 并写入游标、occurrence 与 Task。
+启用 `scheduling_enabled` 的节点每轮扫描 `cron_scan_limit` 条计划，每条最多推进 `cron_catch_up_limit` 步。
+
+每条计划在同一事务内核对 `(incarnation, 预期游标)`，再写入游标、occurrence 和 Task。format 2..5 支持 5 段、7 段和 `CRON_TZ=` 模板。见 [TASK 第 5 节](TASK.md#5-trigger-和-cron-occurrence)。
 
 ### 计划记录状态机
 
@@ -96,7 +104,13 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 
 ## 连接与 schema
 
-`SqlTaskStore::migrate` 维护 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 与 `kxed_task_control` 六张表及以 `namespace` 开头的 due、死信、租约、幂等、保留与部分格式索引（自动识别 `-TiDB-` 切换悲观锁与 `NOWAIT` 驱动）。缺失后加索引时按数据库执行在线补建：
+`SqlTaskStore::migrate` 维护六张表。
+
+- 任务和控制表为 `kxed_task_records`、`kxed_task_control`。
+- 定时任务表为 `kxed_cron_schedules`、`kxed_cron_occurrences`。
+- 任务图表为 `kxed_task_graphs`、`kxed_task_graph_children`。
+
+due、死信、租约、幂等、保留和部分格式索引均以 `namespace` 开头。缺失索引按数据库在线补建。识别到 `-TiDB-` 时自动切换到悲观锁和 `NOWAIT`。
 
 | 数据库 | 索引补建方式 | 对线上并发写入的影响 |
 | --- | --- | --- |
@@ -105,7 +119,11 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 | MySQL / TiDB | InnoDB 在线 [Online DDL](https://dev.mysql.com/doc/refman/8.0/en/innodb-online-ddl-operations.html)（[并发说明](https://dev.mysql.com/doc/refman/8.0/en/innodb-online-ddl-performance.html)）/ TiDB 异步 [DDL](https://docs.pingcap.com/tidb/stable/ddl-introduction/)（[事务说明](https://docs.pingcap.com/tidb/stable/transaction-overview/)） | 不阻塞并发 DML |
 
 - **SQLite WAL 与组提交**：默认启用 WAL 与 `synchronous=FULL`（严禁放网络文件系统），进程内 FIFO 写闸将接纳、检查点、结算与领取合并为单批至多 64 项的 IMMEDIATE 事务（队列上限 1024 项 / 16MiB，导出 `kxed_task_group_commit_*`）。
-- **连接级 5 秒超时保护**：框架不改数据库全局参数，仅在连接或事务级设置 5 秒超时（见 [PostgreSQL 超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)）：
+- **超时保护**。5 秒超时只作用于连接或事务，保留数据库全局参数。
+
+配置前核对 [PostgreSQL 超时](https://www.postgresql.org/docs/18/runtime-config-client.html)或 [MySQL 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)。
+
+MySQL 遇到锁等待超时后，按[锁回滚规则](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)判断受影响的语句与事务。
 
 | 数据库与连接来源 | 超时参数（均为 5s） | 生效范围 |
 | --- | --- | --- |
@@ -114,7 +132,11 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 
 ### 连接回池
 
-基于 `third_party/sqlx-core` 补丁（硬关闭与有界回池探测，见 [`third_party/README.md`](../../../third_party/README.md#sqlx-core-090)），PostgreSQL 比较 `now()` 与 `statement_timestamp()`、MySQL 执行 `ROLLBACK` 并在主从只读报错后淘汰旧连接，超时或残留未结事务直接丢弃连接；建议 Linux 配置 `net.ipv4.tcp_retries2 = 8`（见 [deploy/README.md](../../../deploy/README.md)）。
+[`third_party/sqlx-core` 补丁](../../../third_party/README.md#sqlx-core-090)限制回池检查时长。超时或仍有未结束的事务时，直接关闭连接。
+
+- PostgreSQL 比较 `now()` 与 `statement_timestamp()`。
+- MySQL 执行 `ROLLBACK`。主从切换后遇到只读错误，淘汰旧连接。
+- Linux 建议配置 `net.ipv4.tcp_retries2 = 8`，见[部署说明](../../../deploy/README.md)。
 
 ### 控制面连接池闸门
 
@@ -122,7 +144,7 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 
 ## 审计列
 
-业务表均含[审计字段](../../../docs/AUDIT.md)定义的九个审计列（升级自动补列，类型不符返 `SchemaMismatch`）：
+业务表均含[审计字段](../../../docs/reference/AUDIT.md)定义的九个审计列（升级自动补列，类型不符返 `SchemaMismatch`）：
 
 | 存储操作 | `created_*` | `updated_*` | `deleted_*` |
 | --- | --- | --- | --- |
@@ -196,14 +218,22 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 
 ## 持久图执行
 
-子任务 `TaskId` 由 `(root_id, incarnation, ordinal)` 确定性派生；图协调器从 `map_total_bytes` 预留内存，且仅在运行 mapper/reducer 时占用 `concurrency` 槽位、等待 child 期间让出槽位，确保单并发槽也不会死锁（阶段耗时导出 `kxed_task_graph_phase_seconds_total{phase}`）。
+子任务 `TaskId` 由 `(root_id, incarnation, ordinal)` 确定性派生。
+
+图协调器从 `map_total_bytes` 预留内存。仅运行 mapper 或 reducer 时占用 `concurrency` 槽位，等待 child 时让出槽位，单槽也可运行。阶段耗时见 `kxed_task_graph_phase_seconds_total{phase}`。
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_within` 在调用方事务内执行「1 条库身份查询 + 每条记录 1 条插入（带 `.key` 加 1 条预读）」：
+`SqlTaskStore::admit_within` 在调用方事务内先查一次库身份，再为每条记录执行 1 条插入。带 `.key` 的记录多 1 条预读。
 
-- **四方言库身份核对**：PostgreSQL 核对库名、`system_identifier` 与表 OID；MySQL 核对 `@@server_uuid` 与 `DATABASE()`（须直连同一主库）；TiDB 核对 `DATABASE()` 与 `TIDB_TABLE_ID`；SQLite 核对 `pragma_database_list` 文件路径（须用 `BeginWrite::begin_write` 开启 IMMEDIATE 事务）。
-- **错误边界**：异库或缺表返 500 `TransactionWrongDatabase`；断连或锁冲突返 503 `Unavailable`。
+| 数据库 | 身份核对项 | 事务要求 |
+| --- | --- | --- |
+| PostgreSQL | 库名、`system_identifier`、表 OID | 同库同表 |
+| MySQL | `@@server_uuid` 和 `DATABASE()` | 直连同一主库 |
+| TiDB | `DATABASE()` 和 `TIDB_TABLE_ID` | 同库同表 |
+| SQLite | `pragma_database_list` 文件路径 | 用 `BeginWrite::begin_write` 开启 IMMEDIATE 事务 |
+
+异库或缺表返回 500 `TransactionWrongDatabase`。断连或锁冲突返回 503 `Unavailable`。
 
 ## 支持与已测版本
 
@@ -219,7 +249,9 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 
 ## 启动格式扫描耗时
 
-SQLite 与 PostgreSQL 走部分索引零行扫描；MySQL 与 TiDB 扫描本 `namespace` 全表（实测斜率约 MySQL 1s/百万行、TiDB 0.6s/百万行），大表请将 `tasks.storage.startup_timeout` 设为预期扫描耗时的两倍以上（同步放大 K8s `startupProbe`，见 [deploy/k8s/README.md](../../../deploy/k8s/README.md)）：
+SQLite 与 PostgreSQL 使用部分索引，扫描 0 行。MySQL 和 TiDB 扫描本 `namespace` 的全部行，每百万行实测分别约 1s 和 0.6s。
+
+大表的 `tasks.storage.startup_timeout` 至少设为预计扫描耗时的两倍。同步放宽 [K8s `startupProbe`](../../../deploy/k8s/README.md)。
 
 | 本 namespace 行数 | MySQL 8.4 扫描估算 | 建议 `tasks.storage.startup_timeout` |
 | --- | --- | --- |
@@ -236,13 +268,18 @@ SQL 备份须对全部六张 `kxed_*` 表取同一时刻的一致快照（Redis 
 
 ## 扩容预期
 
-多节点（N=1..10）共享数据源的吞吐扩展实测见 [当前性能结果](../../../docs/PERFORMANCE.md#33-task) 与 [性能与容量验收](../../../benchmark/docs/BENCH.md)。
+多节点（N=1..10）共享数据源的吞吐扩展实测见 [当前性能结果](../../../docs/maintainers/PERFORMANCE.md#33-task) 与 [性能与容量验收](../../../benchmark/docs/BENCH.md)。
 
 ## 验证
 
 - **SQLite 默认套件**：运行 `cargo test --locked -p kxed-runtime --all-features --test task_storage_sql`。
-- **真实 SQL 轮次**：通过 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`（见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务)）执行 `cargo nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --lib --test task_storage_sql -E '(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^task::storage::sql::transaction::tests::/))'`。
+- **SQL**。按[本地测试服务](../../../CONTRIBUTING.md#本地测试服务)启动数据库，运行 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，覆盖存储接口和事务。
 - **容器暂停独立用例**：单独运行 `cargo test --locked -p kxed-runtime --all-features --test task_storage_sql paused:: -- --include-ignored`。
-- **Redis / Valkey 与分区可靠性**：KV 套件运行 `cargo test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`；跨节点与数据源断网接管由 `cargo xtask reliability` 的 `task-partition` 步验证（判据见 [RELIABILITY](../../../docs/RELIABILITY.md#t-ds-task-数据源分区)）。
+- **Redis 和 Valkey**。运行 [KV 容器测试](REDIS.md#验证与依据)。
+- **跨节点接管**。`cargo xtask reliability` 的 `task-partition` 步骤验证数据源断网后的接管，见[判据](../../../docs/maintainers/RELIABILITY.md#t-ds-task-数据源分区)。
 
-实现依据：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[SeaQuery 查询构建](https://github.com/SeaQL/sea-query/blob/master/README.md)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)与 [SQLite WAL](https://www.sqlite.org/wal.html)。
+| 实现依据 | 文档 |
+| --- | --- |
+| SQL 执行与事务 | [SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/) · [SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs) |
+| 构建查询 | [SeaQuery](https://github.com/SeaQL/sea-query/blob/master/README.md) |
+| 数据库行为 | [PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html) · [SQLite WAL](https://www.sqlite.org/wal.html) |

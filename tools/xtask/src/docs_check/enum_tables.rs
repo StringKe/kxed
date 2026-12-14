@@ -5,13 +5,13 @@ use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-pub const SPEC: &str = "docs/SPEC.md";
-pub const DESIGN: &str = "docs/DESIGN.md";
+pub const SPEC: &str = "docs/reference/SPEC.md";
+pub const DESIGN: &str = "docs/concepts/DESIGN.md";
 const ERROR_HEADER: &str = "| 错误 | 变体 | HTTP 状态 | code |";
 const SESSION_ROW: &str = "| `SessionPlugin` |";
 const SESSION_VALUES: &str = "`session.backend` 的 ";
 const SESSION_ENUM: &str = "SessionBackendKind";
-pub const GLOSSARY: &str = "docs/GLOSSARY.md";
+pub const GLOSSARY: &str = "docs/reference/GLOSSARY.md";
 pub const SDUI: &str = "crates/livecell/docs/SDUI.md";
 const DENSITY_ENUM: &str = "TableDensity";
 const DENSITY_VALUES: &str = "`TableDensity` 是表格行高的 ";

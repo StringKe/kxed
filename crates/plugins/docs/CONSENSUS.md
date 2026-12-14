@@ -1,15 +1,15 @@
-# 分布式共识
+# Raft 共识
 
-> 属于 [kxed](https://crates.io/crates/kxed) 共识与复制状态机组件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
+多个节点必须以相同顺序应用写入时，启用 `consensus`。从[共识账本示例](../../../examples/consensus-ledger/README.md)了解如何提交命令和读取结果。
 
-共识插件（`kxed-plugins` 的 `consensus` 特性）是 `kxed` 的第 3 层复制状态机与共识组件，面向需要强一致复制、批量组提交与可插拔存储层的业务场景（如轻量级分布式数据库或高吞吐复式账本服务）。
+## 选择运行方式
 
-## 四大公开正交抽象
-
-1. **`ConsensusEngine<SM>`**：共识协议内核抽象。内置纯 Rust 无 `unsafe` 的 `RaftEngine`（Leader 选举、Term/Vote 持久化、心跳、AppendEntries 批量日志复制与冲突回退、Quorum Commit、大快照流式安装、Leadership Transfer、Follower 写自动转发、幂等去重表、ReadIndex 线性一致读）与单机零配置直通的 `StandaloneEngine`。
-2. **`ConsensusTransport`**：节点间传输抽象。内置 `TcpConsensusTransport` 直接复用 `kxed-runtime::cluster_transport` 安全帧传输底座（Noise `NNpsk0_25519_AESGCM_SHA256` 双向 PSK 认证握手 + AES-256-GCM record 加密防重放 + `u32` LE 长度前缀 `postcard` 帧 + 对等连接池复用），与 `fabric` 共享同一套私网加密传输原语；内存故障注入测试桩 `InMemoryTransport` 与 `FaultNetwork` 统一归入 `testing` 模块（可注入网络分区、节点宕机、丢包与延迟）。
-3. **`LogStore`**：持久化日志、任期投票与快照存储抽象。内置 `FileWalLogStore`（顺序追加写 WAL + blake3 帧校验 + `sync_data` 组提交 + 崩溃后半写尾帧截断恢复），内存实现 `MemoryLogStore` 与 `log_store_contract_tests` 契约测试套件位于 `testing` 模块供自定义存储层验证。
-4. **`StateMachine`**：面向批量提交的确定性业务状态机抽象（`apply_batch`、`query`、`snapshot`、`install_snapshot`）。内置开箱即用的 `KvStateMachine`（`Put`、`Delete`、`CompareAndSwap`、线性一致 `Get`）。
+| 组件 | 生产实现 | 本地验证 |
+| --- | --- | --- |
+| `ConsensusEngine<SM>` | `RaftEngine` 负责选主、日志复制和 ReadIndex 一致读 | `StandaloneEngine` |
+| `ConsensusTransport` | `TcpConsensusTransport` 复用集群加密传输 | `InMemoryTransport`、`FaultNetwork` |
+| `LogStore` | `FileWalLogStore` 保存预写日志、投票和快照，恢复时截断未写完的尾帧 | `MemoryLogStore`、`log_store_contract_tests` |
+| `StateMachine` | 业务实现确定性的 `apply_batch`、`query`、`snapshot` 和 `install_snapshot` | `KvStateMachine` |
 
 ## 配置键与默认值（命名空间 `consensus`）
 

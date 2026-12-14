@@ -1,10 +1,12 @@
 # 集成测试客户端
 
-在 `kxed` 主包开启 `testing` feature 后，`kxed::testing::TestApp::start(app)` 可在回环临时端口上启动完整应用实例，支持免公网端口发送 HTTP / Procedure / WebSocket 请求、推进虚拟时钟，并直接断言后台任务提交与事件广播。
+启用 `testing` 后，用 `TestApp` 启动应用并发送请求。可直接[切换身份](#以用户身份发请求)、[执行 Task](#执行-task)或[测试 WebSocket](#websocket)。需要测试真实网络和跨进程故障时，见[进程测试](../../../../tests/runtime/README.md)。
 
 ## HTTP 请求与断言
 
-`app.get(path)`、`post`、`put`、`patch`、`delete`、`request(method, path)` 及对应的五个 `*_json` 方法均返回 `TestRequest`（支持链式附加 `header`、`with_token`、`with_basic_auth`、`idempotency_key`、`query`、`json`、`form`、`body` 或 `with(|builder| ..)`），`.await` 后得到可连续链式断言的 `TestResponse`：
+1. 用 `app.get(path)`、`post`、`put`、`patch`、`delete` 或 `request(method, path)` 创建 `TestRequest`。前五种方法各有 `*_json` 形式。
+2. 按需调用 `header`、`with_token`、`with_basic_auth`、`idempotency_key`、`query`、`json`、`form`、`body` 或 `with(|builder| ..)`。
+3. 用 `.await` 取得 `TestResponse`，逐项断言状态码和响应内容。
 
 <!-- 不编译：片段依赖测试里启动的 app 与路由 -->
 ```rust,ignore
@@ -35,7 +37,7 @@ SSE 流式响应可先调 `send().await` 逐块消费，也可交给 `TestRespon
 | 构造方法 | 认证与请求头机制 | 所需 Feature |
 | --- | --- | --- |
 | `app.acting_as(principal).await` | 在默认 guard 签发真实可撤销会话 Token（`acting_as_on` 指定 guard，`acting_as_from` 附来源 IP/UA） | `auth` |
-| `app.acting_as_sso(&claims)` | stateless SSO 子应用用：按 `StatelessSsoClaims`（用户、租户、岗位、有效期）封出与 Hub 同格式的 SSO Cookie，照常验签、查吊销、同步岗位，不用起 Hub 就能断言受限岗位的 403；启用了 `MeshPlugin`（`mesh.enabled = true`）时缺省模式向 Hub 核对吊销，Hub 不在时按 `on_hub_unavailable` 处理，没有 Hub 的测试要把 `fly.accounts.sso.revocation.mode` 设为 `off`；`mesh.enabled = false` 时不核对，无需设置 | `livecell-fly` |
+| `app.acting_as_sso(&claims)` | 用 `StatelessSsoClaims` 签发携带用户、租户、成员角色和有效期的测试 Cookie，子站照常验签、核对吊销并执行授权。启用 Mesh 但未启动 Hub 的测试中，设 `fly.accounts.sso.revocation.mode = "off"`。未启用 Mesh 时，默认模式跳过远端核对 | `livecell-fly` |
 | `app.client().with_token(token)`、`with_header(name, value)` | 为客户端所有后续请求注入 `Authorization: Bearer <token>` 或默认请求头（单次 `.header(..)` 可覆盖） | 无 |
 | `app.session_client()` | 独立维护 Cookie 罐并自动附带同源 `Origin` 头（通过 `SecurityPlugin` CSRF 检查） | 无 |
 

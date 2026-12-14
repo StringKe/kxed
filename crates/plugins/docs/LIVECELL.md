@@ -1,8 +1,6 @@
-# Livecell 宿主接入插件
+# 在应用中挂载 Livecell
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-`kxed-plugins` 将 `kxed-livecell` 组件运行时接入 `kxed` 实例的生命周期、HTTP 路由、WebSocket 通道、权限复核与多实例转发网格。日常使用 `kxed` 主包开发时，开启 `livecell`、`livecell-sdui` 或 `livecell-fly` feature 后直接从 `kxed::plugins::livecell` 导入全部入口。
+应用通过 `kxed::plugins::livecell` 挂载页面、WebSocket 和账户路由。先按[界面分层](README.md#livecell-分层)选择组件或后台。
 
 ## 快速上手
 
@@ -76,7 +74,7 @@ async fn main() -> kxed::Result<()> {
 | `FlyAccountPlugin`、`FlyAccounts` | `fly.accounts.*` | 后台登录、TOTP 两步验证、会话绑定、模拟登录与 15 条 `fly` CLI 运维命令 |
 | `LiveProcedures`、`LivecellAppCtx` | 无 | 在组件回调中类型化调用 procedure（`ctx.call`）以及 Task、Event、Resident 能力 |
 
-详细协议见 [Livecell 合同](../../livecell/docs/LIVECELL.md)、[SDUI 组件合同](../../livecell/docs/SDUI.md) 与 [Fly 合同](../../livecell/docs/FLY.md)，配置键默认值见 [配置参考](../../../docs/CONFIGURATION.md)，多节点示例见 [livecell-cluster](../../../examples/livecell-cluster/README.md)。
+详细协议见 [Livecell 合同](../../livecell/docs/LIVECELL.md)、[SDUI 组件合同](../../livecell/docs/SDUI.md) 与 [Fly 合同](../../livecell/docs/FLY.md)，配置键默认值见 [配置参考](../../../docs/reference/CONFIGURATION.md)，多节点示例见 [livecell-cluster](../../../examples/livecell-cluster/README.md)。
 
 ## 宿主接线要点
 
@@ -86,7 +84,7 @@ async fn main() -> kxed::Result<()> {
 
 - **生命周期与指标**：`build` 期挂载 WebSocket 路由与能力发现端点并执行配置预检；`start` 期挂载页面 HTTP 路由、过期清扫协程与跨节点转发面；`drain` 期回收远端附着连接；`/metrics` 输出全套 `kxed_livecell_*` 指标（含未激活时的零值 `idle_metrics`）。
 - **多实例转发与重挂（`auto`）**：当 `livecell.forward.enabled` 不为 `false` 且实例开启公网连接时，启动即建好转发器，并在开启了 `fabric.discovery.mode`、配置了 `fabric.seeds` 或运行期首次观测到集群成员时自动激活 Pinned tag 归址、Relay 广播扇出（对入站帧执行严格准入，违规计入 `kxed_livecell_relay_total{outcome="rejected"}`，见 [Livecell 安全合同](../../livecell/docs/LIVECELL.md#9-安全合同)）以及 `livecell.recovery` 快照重挂；重挂成功后向可见节点尽力发送绑定会话的旧页 Retire 摘除消息。
-- **路径与身份实时复核**：装载 `AuthPlugin` 或 `AuthorizationPlugin` 时自动注入 `NavigationAuthorizer`，站内跳转、重挂、事件、查询与上传均按页面路径实时复查登录要求与 GET 查看权限；跨节点转发到达归属节点（owner）后，再次按本机 `AuthGuards` 核对会话记录有效性（无记录的纯 JWT guard 由 Fabric PSK Noise 网格准入保障）。
+- 安装 `AuthPlugin` 后，页面跳转、重挂、事件、查询和上传会复查身份。跨节点请求由持有页面的节点核对会话。
 - **页面 CSP 与客户端 IP**：页面响应默认写入 `livecell.content_security_policy`（`REQUIRED_CSP`），`build` 期拦截封死脚本/样式或放行 `'unsafe-inline'`/`'unsafe-eval'` 脚本的危险策略；准入限流与登录限流统一读取 `SecurityPlugin` 按 `security.trusted_proxy` 还原的 `ClientIp`。
 - **多语言协商**：通过 `with_messages(&MESSAGES)` 合并应用与内置文案，或用 `with_catalog` 替换完整目录，与 `I18nPlugin` 共用 `i18n.default_locale`、`i18n.supported` 及 `RequestLanguage` 提取器；首屏按 `kxed_locale` cookie -> `Accept-Language` 协商，并通过 `POST {endpoint}/locale` 切换语言。
 - **调用框架能力**：`LivecellAppCtx::call` 将后台 Task、Event、Resident 等调用错误按 `CallFailure` 分类映射为页面 `LiveError`（`into_live_error`）或 Fly `ResourceError`（`into_resource_error`，见 [页面动作调用 kxed 能力](../../livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)）。
@@ -114,8 +112,8 @@ async fn main() -> kxed::Result<()> {
 
 当不同租户需要不同的登录首页时，可在账户插件或数据库组合插件上调用 `.with_tenant_login_home("ops", "/t/ops/users")?`。若原 `home` 为 `/t/{tenant}/orders`，`ops` 租户登录、切换到该租户或从账户页返回时，默认进入用户页。有效的站内返回地址优先。指定的固定路径须在站内，并在 `{tenant}` 对应位置写明同一租户。其他租户仍用原模板。登录首页配置不授予页面权限。
 
-- **路由与权限**：`base` 为账户路由前缀（挂载的 11 条账户路由及 `with_registration()` 开启的注册路由自动标为匿名放行；若启用 `AuthorizationPlugin`，需在 `authorization.public_paths` 放行该前缀），`home` 为登录后跳转地址（支持 `{tenant}` 参数）。返回的 `FlyAccounts` 同时实现 `PanelAccess` 与 `GuardAccess`，可直接交给 `Panel::new`。
-- **内置运维命令**：自动向应用二进制注入 `fly tenant create`、`fly user create/show/list/password/disable/enable/delete`、`fly member add/update/remove/show` 与 `fly totp import/reset/rekey` 共 15 条子命令（无终端执行破坏性子命令须传 `--force`，支持 `--id <ID>` 精确定位冲突用户名，详见 [账户运维命令](../../livecell/docs/FLY.md#账户运维命令) 与 [参考实现](../../livecell/docs/FLY.md#参考实现-seaormaccountservice)）。
+- `base` 指定账户路由前缀。`home` 是登录后的站内地址，可包含 `{tenant}`。只公开确需匿名访问的账户路由。
+- 租户、账户、成员和两步验证见 [Fly 账户命令](../../livecell/docs/FLY.md#账户运维命令)。
 
 ## 跨进程 Mesh SPI
 

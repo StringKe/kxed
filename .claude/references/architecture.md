@@ -4,18 +4,18 @@
 
 | 修改范围 | 先读 |
 | --- | --- |
-| 产品目标与能力选择 | `docs/MODEL.md`、`docs/SPEC.md` |
-| 术语含义 | `docs/GLOSSARY.md` |
-| 所有权与依赖方向 | `docs/LAYOUT.md` |
-| 内部机制与设计约束 | `docs/DESIGN.md` |
+| 产品目标与能力选择 | `docs/concepts/README.md`、`docs/reference/SPEC.md` |
+| 术语含义 | `docs/reference/GLOSSARY.md` |
+| 所有权与依赖方向 | `docs/maintainers/LAYOUT.md` |
+| 内部机制与设计约束 | `docs/concepts/DESIGN.md` |
 | Fabric、背压与 wire | `crates/runtime/docs/FABRIC-TRANSPORT.md`、`benchmark/docs/BENCH.md` |
-| Task、Cron 与 MapReduce | `crates/runtime/docs/STORAGE.md`、`docs/SPEC.md` |
+| Task、Cron 与 MapReduce | `crates/runtime/docs/STORAGE.md`、`docs/reference/SPEC.md` |
 | Resident 放置与故障恢复 | `crates/runtime/docs/RESIDENT.md` |
-| Plugin 与配置扩展 | `crates/core/docs/PLUGIN.md`、`docs/CONFIGURATION.md` |
+| Plugin 与配置扩展 | `crates/core/docs/PLUGIN.md`、`docs/reference/CONFIGURATION.md` |
 | token、session 与账户撤销 | `crates/plugins/docs/AUTH.md`、`crates/livecell/docs/FLY.md` |
 | Livecell、SDUI、Fly | `crates/livecell/docs/LIVECELL.md`、`crates/livecell/docs/SDUI.md`、`crates/livecell/docs/FLY.md` |
 | 部署与运维 | `deploy/README.md`、`SECURITY.md` |
-| 验证方法与阈值 | `CONTRIBUTING.md`、`benchmark/docs/BENCH.md`、`docs/PERFORMANCE.md` |
+| 验证方法与阈值 | `CONTRIBUTING.md`、`benchmark/docs/BENCH.md`、`docs/maintainers/PERFORMANCE.md` |
 
 ## 跨模块约束
 

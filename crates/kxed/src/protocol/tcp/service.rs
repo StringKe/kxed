@@ -52,7 +52,7 @@ impl TcpService {
     }
 
     /// 承载 procedure 的 TCP 服务：首帧 `auth`（Bearer），之后每帧一个调用，回帧是 procedure 的 `Frame`。
-    /// 帧是 CBOR，形状与 `/_rpc/ws` 相同，见 [SPEC 第 4.2 节](../../../docs/SPEC.md#42-对外传输-_rpc)。
+    /// 帧是 CBOR，形状与 `/_rpc/ws` 相同，见 [SPEC 第 4.2 节](../../../docs/reference/SPEC.md#42-对外传输-_rpc)。
     #[must_use]
     pub fn procedures() -> Self {
         Self::new(crate::protocol::tcp::procedures::serve)

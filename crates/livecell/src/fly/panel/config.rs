@@ -26,7 +26,7 @@ impl Panel {
     }
 
     /// 配置完整应用启动器（App Launcher）跳转地址；为空或仅空白时忽略。
-    /// 优先级高于 [`PanelAccess::app_launcher_url`]。
+    /// 此处设置的地址优先于 [`PanelAccess::app_launcher_url`](super::PanelAccess::app_launcher_url)。
     pub fn with_app_launcher(mut self, url: impl Into<String>) -> Self {
         let url = url.into();
         let trimmed = url.trim();
@@ -54,8 +54,9 @@ impl Panel {
         self.shared.render_hooks.clone()
     }
 
-    /// 在顶栏末端追加一项，排在缺省账户菜单之前，可多次调用。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料，不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
-    /// 要换掉缺省菜单时先 `without_account_menu()`，再在这里用 [`TopbarCtx::account_menu`] 取它的槽位与自己的条目组合，链接同样带回本页地址。
+    /// 在账户菜单前追加顶栏项，可多次调用。复用挂载时由 [`PanelAccess::profile`](super::PanelAccess::profile) 取得的资料，不再查询服务。
+    /// 用 `ctx` 按页面语言解析文案，用 `ctx.render(..)` 渲染组件。
+    /// 替换默认菜单时先调用 `without_account_menu()`，再用 [`TopbarCtx::account_menu`] 组合原有槽位与新条目，保留本页返回地址。
     pub fn topbar_item(
         mut self,
         render: impl Fn(&RenderCtx<'_>, &TopbarCtx<'_>, &mut RenderSink<'_>) + Send + Sync + 'static,
@@ -109,7 +110,8 @@ impl Panel {
         self.shared.theme.as_ref()
     }
 
-    /// 导航裁决每段的期限，缺省 [`NAVIGATION_DECISION_TIMEOUT`]。register 时取它与 runtime `command_timeout` 的 15% 中较小的一个，两段加上仪表盘一轮取数因此总在命令期限之内。
+    /// 设置每段导航裁决的时限，默认值见 [`super::NAVIGATION_DECISION_TIMEOUT`]。
+    /// 注册时，每段时限最多占运行时 `command_timeout` 的 15%，为两段裁决后的仪表盘查询留出时间。
     pub fn navigation_timeout(mut self, timeout: Duration) -> Self {
         self.navigation_timeout = timeout;
         self

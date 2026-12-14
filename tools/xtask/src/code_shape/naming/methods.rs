@@ -1,5 +1,5 @@
 //! `_of` 只表示「参数的 X」，第一个参数是记录 id 的 `_of` 函数是在按 id 操作记录，那种操作写 `<动词>_<对象>(id)` 或 `find_by_id`；
-//! `_in` 的参数里给出已有的上下文、租户或范围，第一个参数是调用方连接或事务的写 `_within`。理由与正反例见 `docs/NAMING.md` 第 3 节。
+//! `_in` 的参数里给出已有的上下文、租户或范围，第一个参数是调用方连接或事务的写 `_within`。理由与正反例见 `docs/maintainers/NAMING.md` 第 3 节。
 //! 限时变体只有 `x_for(Duration)` 与 `x_by(Instant)` 两种写法，`_for` 函数的第一个参数不是 `Instant`；按名字选实例的方法写 `x_of(name)`。
 
 use super::identifier;
@@ -21,10 +21,10 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             failures.push(format!("{name}:{}: `{function}` is a time-limited variant; take a `Duration` as `<verb>_for(timeout)` or an `Instant` as `<verb>_by(deadline)`", index + 1));
         }
         if let Some(function) = suffixed_function(line, "_locally") {
-            failures.push(format!("{name}:{}: `{function}` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/NAMING.md section 4)", index + 1));
+            failures.push(format!("{name}:{}: `{function}` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/maintainers/NAMING.md section 4)", index + 1));
         }
         if declared_function(line) == Some("localized") {
-            failures.push(format!("{name}:{}: a bare `localized` reads as neither an action nor a getter; write `<verb>_localized`, `localized_<noun>` or `new_localized` (docs/NAMING.md section 3)", index + 1));
+            failures.push(format!("{name}:{}: a bare `localized` reads as neither an action nor a getter; write `<verb>_localized`, `localized_<noun>` or `new_localized` (docs/maintainers/NAMING.md section 3)", index + 1));
         }
         failures.extend(error_mapping_failure(name, lines, index, line));
         for suffix in ["_of", "_in", "_for"] {

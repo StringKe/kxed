@@ -9,7 +9,7 @@ pub struct Rule {
 pub const RULES: &[Rule] = &[
     Rule {
         modules: &["layout.rs"],
-        text: "docs/LAYOUT.md matches the tree",
+        text: "docs/maintainers/LAYOUT.md matches the tree",
     },
     Rule {
         modules: &["links.rs", "slug.rs", "code_paths.rs", "features.rs"],
@@ -45,7 +45,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["snippets.rs"],
-        text: "Rust blocks in docs/*.md (except FLY-GUIDE) and in crate-directory Markdown are doctest-wired or ignored with a reason",
+        text: "Rust blocks in the documentation manuals (except FLY-GUIDE) and in crate-directory Markdown are doctest-wired or ignored with a reason",
     },
     Rule {
         modules: &["hidden_lines.rs"],
@@ -65,7 +65,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["naming_exceptions.rs"],
-        text: "every exception the naming rules read from tools/xtask/src/code_shape/naming/exceptions.rs has a row in the docs/NAMING.md exception table, and the switch state words NAMING lists match setters::STATES",
+        text: "every exception the naming rules read from tools/xtask/src/code_shape/naming/exceptions.rs has a row in the docs/maintainers/NAMING.md exception table, and the switch state words NAMING lists match setters::STATES",
     },
     Rule {
         modules: &["doc_names.rs"],
@@ -77,11 +77,11 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["config_names.rs"],
-        text: "config keys in key tables use the fixed time, switch, rotation and table words of docs/NAMING.md section 5",
+        text: "config keys in key tables use the fixed time, switch, rotation and table words of docs/maintainers/NAMING.md section 5",
     },
     Rule {
         modules: &["code_names.rs", "metric_names.rs"],
-        text: "error codes carry a domain word or a whitelist entry and end with a situation word listed in docs/NAMING.md section 6, and produced kxed_* metric names write in_flight, singular subjects, singular outcome suffixes, _limit for a limit and a plural noun rather than a state word or participle at the end of a gauge that is not a registered 1/0 switch",
+        text: "error codes carry a domain word or a whitelist entry and end with a situation word listed in docs/maintainers/NAMING.md section 6, and produced kxed_* metric names write in_flight, singular subjects, singular outcome suffixes, _limit for a limit and a plural noun rather than a state word or participle at the end of a gauge that is not a registered 1/0 switch",
     },
     Rule {
         modules: &["escape_hatch.rs"],
@@ -93,7 +93,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["cluster_keys.rs"],
-        text: "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
+        text: "the cluster_consistent keys in docs/reference/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
     },
     Rule {
         modules: &["config_keys.rs"],
@@ -105,19 +105,19 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["process_local.rs"],
-        text: "the docs/SCALING.md process-local table matches ProcessLocalSurface",
+        text: "the docs/how-to/SCALING.md process-local table matches ProcessLocalSurface",
     },
     Rule {
         modules: &["prelude.rs"],
-        text: "the docs/SPEC.md prelude table matches crates/kxed/src/prelude.rs",
+        text: "the docs/reference/SPEC.md prelude table matches crates/kxed/src/prelude.rs",
     },
     Rule {
         modules: &["spec_modules.rs"],
-        text: "the docs/SPEC.md root-path and module tables list every public name crates/kxed/src/lib.rs and plugins/ export",
+        text: "the docs/reference/SPEC.md root-path and module tables list every public name crates/kxed/src/lib.rs and plugins/ export",
     },
     Rule {
         modules: &["glossary_coverage.rs"],
-        text: "every type and trait name that kxed::prelude, kxed::plugins, the kxed and kxed-core crate roots or the root lib.rs of a crate under crates/ exports with a pub use at the top level or in an inline pub mod appears in docs/GLOSSARY.md",
+        text: "every type and trait name that kxed::prelude, kxed::plugins, the kxed and kxed-core crate roots or the root lib.rs of a crate under crates/ exports with a pub use at the top level or in an inline pub mod appears in docs/reference/GLOSSARY.md",
     },
     Rule {
         modules: &["round_commands.rs"],
@@ -137,11 +137,11 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["non_exhaustive.rs", "config_fields.rs"],
-        text: "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types, and public config structs with only public fields carry the attribute",
+        text: "the non_exhaustive list in docs/concepts/DESIGN.md matches the public #[non_exhaustive] types, and public config structs with only public fields carry the attribute",
     },
     Rule {
         modules: &["enum_tables.rs"],
-        text: "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
+        text: "the docs/reference/SPEC.md error table and the DESIGN session backend values match the enum variants",
     },
     Rule {
         modules: &["repetition.rs"],
@@ -149,11 +149,11 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["ownership.rs"],
-        text: "details registered in docs/README.md appear only in their owner document",
+        text: "details registered in docs/maintainers/WRITING.md appear only in their owner document",
     },
     Rule {
         modules: &["paragraph_length.rs"],
-        text: "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under crates, benchmark and tools and the READMEs under deploy, examples, fuzz and tests stay within 530 characters, table cells within 280 characters of prose",
+        text: "paragraphs in the documentation manuals, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under crates, benchmark and tools and the READMEs under deploy, examples, fuzz and tests stay within 530 characters, table cells within 280 characters of prose",
     },
     Rule {
         modules: &["guide_pages.rs"],
@@ -169,7 +169,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["rule_tables.rs"],
-        text: "this rule list and the rule tables in docs/README.md and CONTRIBUTING.md each cover exactly the rule modules under tools/xtask/src/docs_check",
+        text: "this rule list and the rule table in docs/maintainers/WRITING.md each cover exactly the rule modules under tools/xtask/src/docs_check",
     },
     Rule {
         modules: &["table_columns.rs"],
@@ -177,7 +177,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["doc_index.rs"],
-        text: "every Markdown file directly under docs/ is linked from docs/README.md",
+        text: "every manual has an index linked from docs/README.md and indexes its chapters",
     },
     Rule {
         modules: &["published_docs.rs"],

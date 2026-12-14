@@ -1,6 +1,6 @@
-# 搜索同步机制
+# 同步业务表与搜索索引
 
-`kxed_plugins::search::sync` 将 SeaORM 业务数据库的增删改异步同步到外部检索引擎（Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense）。整条链路采用「业务同事务写 Outbox + 后台租约 Relay 合批回读投递 + 别名切换零停机重建」，提供至少一次投递与基于单调序号的最终一致性。
+外部索引允许短暂延迟时，用 `Search::record_change` 在业务事务内记录变更。后台工作进程合并同一主键的变更并投递。投递可能重复，各引擎处理旧版本的方式见[版本与乱序](#版本与乱序)。
 
 ```mermaid
 flowchart TD
@@ -45,7 +45,7 @@ flowchart TD
 
 ## relay
 
-注册 `SearchPlugin::with_sync(registry)` 且 `search.sync.enabled = true` 时，后台托管运行 `SyncRelay::run`（测试与 CLI 命令也可调用 `run_once` 或 `drain_for`）：
+注册 `SearchPlugin::new().with_sync(registry)` 且 `search.sync.enabled = true` 时，后台托管运行 `SyncRelay::run`（测试与 CLI 命令也可调用 `run_once` 或 `drain_for`）：
 
 ### 单轮 7 步流水线
 
@@ -73,23 +73,34 @@ flowchart TD
     dead -->|"search dead retry 重新入队"| pending
 ```
 
-关键容错保障：
-
-- **外部故障绝不误入死信**：外部引擎网络超时、过载（429/503）、认证配置错误（401/403）、索引被误删（关闭 ES 自动建索引时自动重调 `ensure_index` 恢复）以及滚动发布期间旧副本领到新版本才认识的索引名，一律走免罚退避（不增加 `attempts`），待故障排除或新副本接手后无损恢复。
-- **本轮截止栅栏与在途保护**：单轮操作硬截止设为租约的 `3/4`；优雅停机（`stop_by`）或手动取消时自动交还尚未发出的租约并退回 `attempts`，但在无外部版本引擎（Meilisearch、Typesense）上已发出的在途批次保留租约至自然到期，防止并发旧写覆盖新写。
-- **单行坏数据隔离**：`Searchable::document` 序列化报错甚至发生 panic 时，Relay 捕获异常并将该单条记录精准移入死信队列，后台同步协程绝不崩溃退出。
+| 异常 | Relay 的处理 |
+| --- | --- |
+| 引擎超时、过载、认证失败或旧副本不认识新索引 | 退避重试，不增加 `attempts`。认证失败时先修正配置 |
+| Elasticsearch 索引被误删且未开启自动建索引 | 重新调用 `ensure_index` |
+| 停机或取消 | 交还未发送的租约并退回 `attempts`。Meilisearch 和 Typesense 已发出的批次保留租约至到期 |
+| `Searchable::document` 序列化失败或 panic | 只将出错记录移入死信队列，继续处理其他记录 |
 
 ## 版本与乱序
 
-Outbox 自增主键 `id` 即文档版本号：
+Outbox 的自增主键 `id` 是文档版本号。每轮投递的截止时间为租约时长的 3/4。
 
-- **原生支持外部版本的引擎（Elasticsearch、OpenSearch、ClickHouse、`MemoryEngine`）**：引擎直接拒绝版本号不高于当前已存版本的乱序写入（返回 `Ignored`），即使两个节点并发投递同一主键也绝不会让旧数据覆盖新数据。
-- **无外部版本的引擎（Meilisearch、Typesense）**：通过「单实例串行提交 + 领取排除同键活跃租约 + 3/4 租约截止禁发 + 全量导入写后重读复核」将并发乱序窗口压缩到极窄范围；对极端网络停顿下零乱序有硬性要求的场景，请选用 Elasticsearch、OpenSearch 或 ClickHouse。
+| 引擎 | 同一主键的多个版本如何处理 |
+| --- | --- |
+| Elasticsearch、OpenSearch、`MemoryEngine` | 只接受更高版本，重复和旧版本返回 `Ignored` |
+| ClickHouse | 写前检查最高版本。并发写入时由 `ReplacingMergeTree` 按 `_version` 去重，查询用 `FINAL` |
+| Meilisearch、Typesense | 单实例串行提交，跳过同键有效租约。长时间网络停顿仍可能导致旧值覆盖新值 |
 
 ## 全量导入与零停机重建
 
-- **断点续传全量导入（`Search::import::<M>`）**：记录起始栅栏 `started_seq` 后按主键分页扫描业务表写入索引，每页独立事务推进断点，中断后重调自动续传（在 Meilisearch/Typesense 上每页写完后自动重读比对，扫描期间并发修改的行自动补入 Outbox）。
-- **零停机重建（`SyncRelay::reindex::<M>`）**：新建 `{index}__{timestamp}` 物理索引 -> 开启 Relay 双写并全量导入 -> 分配 `horizon` 追平积压 -> 调用 `swap_alias` 原子切换线上别名（ES/OS `_aliases`、ClickHouse `EXCHANGE TABLES`、Meilisearch `/swap-indexes`、Typesense `PUT /aliases`） -> 自动删除旧物理索引。全程线上检索与写入不中断；若新索引在导入期持续报错，Relay 自动将重建置为 `failed` 止损（也可手动调 `abandon_rebuild`）。
+`Search::import::<M>` 记录起始序号 `started_seq`，按业务主键分页写入，每页提交一次断点。中断后再次调用即可续传。Meilisearch 和 Typesense 每页写完后重读数据，将并发修改的行补入 Outbox。
+
+`SyncRelay::reindex::<M>` 按下列顺序重建索引。
+
+1. 新建 `{index}__{timestamp}`，向新旧索引双写，同时全量导入。
+2. 分配 `horizon`，等待此前的积压记录处理完毕。
+3. 用 `swap_alias` 切换线上索引，再清理旧索引。各引擎的切换方式见[搜索引擎对照](SEARCH.md)。
+
+新索引持续报错时，重建会标记为 `failed`。也可以调用 `abandon_rebuild` 手动中止。
 
 ## 启动建索引
 
@@ -131,7 +142,7 @@ Outbox 自增主键 `id` 即文档版本号：
 
 | key | default | contract |
 |---|---:|---|
-| `search.sync.enabled` | `false` | 是否启动托管 `SyncRelay`（开启时必须使用 `SearchPlugin::with_sync(registry)` 注册） |
+| `search.sync.enabled` | `false` | 是否启动托管 `SyncRelay`（开启时必须使用 `SearchPlugin::new().with_sync(registry)` 注册） |
 | `search.sync.batch_size` | `500` | 单轮领取的 Outbox 最大行数，范围 `1..=5000` |
 | `search.sync.lease_duration` | `30s` | 单轮领取租约时长，范围 `1s..=1h`（必须大于 `poll_interval`，且它的 3/4 必须大于所选引擎单次写入总超时） |
 | `search.sync.poll_interval` | `500ms` | 空闲轮询间隔与失败退避起点，范围 `10ms..=1m` |

@@ -1,8 +1,8 @@
 # EC2 部署
 
-本目录在 Debian 或 Ubuntu（systemd + 私有 VPC DNS）云主机上直接部署 `kxed-example-full-backend` 二进制，同一份产物通过切换环境文件支持单机（N=1）、多机同构（`app` N>1）与执行面拆分（`split`）。
+在 Debian 或 Ubuntu 上用 systemd 托管 `kxed-example-full-backend`。多机部署需要私有 VPC DNS、共享任务库和统一密钥。先选[环境预设](#4-选择拓扑预设并启动服务)，再安装同一份产物。
 
-自有应用复用本目录资产前请对照 [改造清单](../README.md#改造清单) 修改路径与监听名（[`kxed.service`](kxed.service) 由内建 `service add` 同一份模板生成，改动须同步模板）；若单机自有应用无需本目录的目录划分，可直接执行 `sudo ./app setup --workdir /srv/app --startup` 一键初始化并注册服务（后续用 `service status|restart|disable|remove` 管理，见 [内建命令](../../docs/guide/04-commands.md#内建命令)）。
+自有应用先按[改造清单](../PACKAGING.md#改造清单)调整路径和监听名。单机也可用 `sudo ./app setup --workdir /srv/app --startup`。见[服务命令](../../docs/guide/04-commands.md#内建命令)。
 
 ## 安装应用
 
@@ -18,11 +18,11 @@ printf '%s  /opt/kxed/bin/kxed-example-full-backend\n' "$binary_sha256" > kxed.s
 
 ### 2. 安装版本目录与 systemd 单元
 
-在每台 EC2 上创建无登录权限的 `kxed` 系统用户，按 revision 独立存放产物并更新符号链接与 `/etc/kxed/kxed.sha256`（`ExecStartPre` 每次启动强制校验 sha256）：
+将同一提交的二进制、`kxed.sha256`、`deploy/ec2/` 和示例配置复制到每台实例，保留相对路径。将 `revision` 设为构建机上的提交号。仅首次安装时创建系统用户。
 
 ```bash
-revision="$(git rev-parse HEAD)"
-sudo useradd --system --home /nonexistent --shell /usr/sbin/nologin kxed
+: "${revision:?请先设置构建时的提交号}"
+id -u kxed >/dev/null 2>&1 || sudo useradd --system --home /nonexistent --shell /usr/sbin/nologin kxed
 sudo install -d -o root -g root -m 0755 /opt/kxed/bin /etc/kxed "/opt/kxed/releases/$revision"
 sudo install -o root -g root -m 0755 target/release/kxed-example-full-backend "/opt/kxed/releases/$revision/"
 sudo install -o root -g root -m 0644 kxed.sha256 "/opt/kxed/releases/$revision/"
@@ -32,19 +32,15 @@ sudo sha256sum --check /etc/kxed/kxed.sha256
 sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system/
 ```
 
-需回退到已安装的上一版本时（先按 [`deploy/README.md`](../README.md#数据层运维) 核对存储与通信兼容性；若需恢复上一版 `App::cron` 声明，在环境文件临时设 `KXED__TASKS__CRON__GENERATION=$(date +%s)` 并在下次升级前移除，见 [回退到上一版 binary](../README.md#回退到上一版-binary) 与 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)）：
-
-```bash
-sudo ln -sfn "/opt/kxed/releases/$previous/kxed-example-full-backend" /opt/kxed/bin/kxed-example-full-backend
-sudo install -o root -g root -m 0644 "/opt/kxed/releases/$previous/kxed.sha256" /etc/kxed/kxed.sha256
-sudo systemctl restart kxed
-```
+`sha256sum` 输出 `OK` 后再继续。每次启动时，`ExecStartPre` 都会重新校验符号链接指向的文件。
 
 ### 3. 安装分层配置与生产凭据
 
-安装基础配置层（必须删掉含公开演示密钥的 `environments/local`），并在 `/etc/kxed/config/environments/production/` 下以 `root:kxed`、`0640` 权限写入各实例共用的生产凭据。
+以下命令供**全新单机**安装。更新时保留已有生产配置。多机部署只生成一份凭据，经密钥管理系统分发到各节点，不能在每台机器上独立生成。
 
-`cargo xtask ec2-env-contract` 严禁将 `KXED__FABRIC__PSK`、`KXED__FABRIC__PSK_ACCEPT`、`KXED_CREDENTIALS_KEY`（见 [加密配置文件](../../docs/CONFIGURATION.md#加密配置文件)）、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY` 与 `KXED__SESSION__COOKIE__PROTECTION__KEY` 写进 `.env` 文件：
+生产文件放在 `/etc/kxed/config/environments/production/`，属主 `root:kxed`，权限 `0640`。基础目录中去掉带演示密钥的 `environments/local`。
+
+`cargo xtask ec2-env-contract` 严禁将 `KXED__FABRIC__PSK`、`KXED__FABRIC__PSK_ACCEPT`、`KXED_CREDENTIALS_KEY`（见 [加密配置文件](../../docs/reference/CONFIGURATION.md#加密配置文件)）、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY` 与 `KXED__SESSION__COOKIE__PROTECTION__KEY` 写进 `.env` 文件。
 
 ```bash
 # 1) 安装基础配置目录（保留带 secure = true 的 production/session.toml，要求前置入口终止 TLS）
@@ -68,17 +64,17 @@ printf 'key = "%s"\n' "$app_key" \
 # 4) 写入 Task 存储配置 tasks.toml（ExecStartPre 强制检查可读；单机用下面模板，N>1 必须改为共享库 URL 与统一 namespace）
 sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/config/environments/production/tasks.toml
 
-# 5) N>1 集群必配：写入统一 Fabric PSK（轮换见 Fabric 密钥轮换文档，缺此项非回环 Fabric 启动报 fabric.psk is required when Fabric binds or advertises a non-loopback address）
-printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
-  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/fabric.toml
-
-# 6) 多实例对外服务 HTTP 必配：写入共享 Redis 地址（Redis 须设 maxmemory-policy noeviction，结构参考 external/redis.toml）
-: "${REDIS_URL:?set the shared Redis URL}"
-printf 'url = "%s"\n' "$REDIS_URL" \
-  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/redis.toml
 ```
 
-补充说明：受保护路由边界见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)，配置项见 [配置参考](../../docs/CONFIGURATION.md)，密钥轮换见 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 与 [Fabric 密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)（安全边界见 [`SECURITY.md`](../../SECURITY.md)），存储连接池与 Redis 键空间见 [Task 存储合同](../../crates/runtime/docs/STORAGE.md)、[external 示例](../../examples/full-backend/config/environments/external/redis.toml) 与 [cache Redis 后端](../../crates/plugins/docs/CACHE.md#redis-后端)。自行组合 facade 的应用需显式开启 `task-sqlite`、`task-postgres`、`task-mysql` 或 `task-redis` feature。
+### 多机凭据
+
+| 文件 | 核对内容 |
+| --- | --- |
+| `auth.toml`、`app.toml` | 同组实例使用同一份密钥，见[应用密钥轮换](../../crates/core/src/crypto/README.md#轮换) |
+| `tasks.toml` | 将单机模板换为共享库 URL 和统一 `namespace`。核对[任务驱动和表](../../crates/runtime/docs/STORAGE.md) |
+| `fabric.toml` | 生成一次 `openssl rand -hex 32`，将同一值写入各节点的 `psk`。非回环地址缺 PSK 时启动失败。见[密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) |
+| `redis.toml` | 多实例 HTTP 节点使用[共享 Redis](../../examples/full-backend/config/environments/external/redis.toml)，设 `maxmemory-policy noeviction` |
+| `database.toml` | 按[示例应用](../../examples/full-backend/README.md#安全边界)提供业务库连接参数，启动前检查连接池上限 |
 
 ### 4. 选择拓扑预设并启动服务
 
@@ -105,7 +101,7 @@ printf 'url = "%s"\n' "$REDIS_URL" \
 - **私网地址替换**：N>1 预设中的示例 IP `10.0.1.10` 必须替换为本机真实私网 IP（严禁填 `0.0.0.0`、`127.0.0.1` 或公网地址），`kxed-seed.internal` 必须解析至存活节点的私网地址。
 - **回环运维端口**：全部预设将 `KXED__SERVER__MANAGEMENT__BIND` 绑在 `127.0.0.1:9090`；同机运行 Prometheus agent 时须用 `--web.listen-address=127.0.0.1:9091` 避让 `9090` 端口。
 
-安装环境文件、启动服务并核对探针与 systemd 硬限制（`LimitNOFILE=65536`、`TimeoutStopUSec=30s`）：
+以下示例使用单机 NGINX。其他拓扑替换首行环境文件。预期两个探针都返回 200，`kxed_ready` 为 1，`LimitNOFILE=65536`、`TimeoutStopUSec=30s`。
 
 ```bash
 sudo install -o root -g kxed -m 0640 deploy/ec2/kxed-n1-nginx.env /etc/kxed/kxed.env
@@ -191,14 +187,18 @@ curl --fail http://127.0.0.1/readyz
 
 ## 存活探测与自动重启
 
-- **配置错误防死循环重启**：`ExecStart` 在同一主进程内串联 `config check && exec <binary>`；配置不合法时主进程返回状态 78（见 [配置预检](../../docs/CONFIGURATION.md#配置预检)），命中 `RestartPreventExitStatus=78` 直接停在 failed 供人工排障，其余崩溃或 OOM 仍按 `Restart=on-failure` 在 2 秒后自动拉起：
+`kxed.service` 使用 `Type=notify`，通过 `sd_notify` 报告状态。`WatchdogSec=30s` 监测主进程心跳。
+
+`ExecStart` 先运行 [`config check`](../../docs/reference/CONFIGURATION.md#配置预检)。若配置预检失败，`RestartPreventExitStatus=78` 会阻止重复启动。查日志、修正配置后手动启动。其他异常或 OOM 触发 `Restart=on-failure`，间隔 2 秒。
 
 ```bash
 journalctl -u kxed -n 50
 sudo systemctl start kxed
 ```
 
-- **进程假死定时自愈**：应用不使用 `sd_notify`（禁止设 `WatchdogSec`），改由独立 `kxed-liveness.timer`（开机 90s 首探、间隔 15s）调用 [`kxed-liveness.sh`](kxed-liveness.sh)，对运行满 60s 的实例请求 `127.0.0.1:9090/healthz`（单次超时 3s × 3 次；不探 `/readyz` 以免外部依赖故障引发无效重启），连续失败即执行 `systemctl --job-mode=fail try-restart kxed.service`：
+[`kxed-liveness.timer`](kxed-liveness.timer) 补充检查 HTTP 监听。开机 90s 后开始，间隔 15s。[探测脚本](kxed-liveness.sh)只检查已运行 60s 的实例。
+
+脚本请求 `127.0.0.1:9090/healthz`。每次超时 3s，连续失败 3 次执行 `systemctl --job-mode=fail try-restart kxed.service`。外部依赖导致的 `/readyz` 失败不会触发重启。
 
 ```bash
 sudo install -o root -g root -m 0755 deploy/ec2/kxed-liveness.sh /opt/kxed/bin/
@@ -209,7 +209,7 @@ systemctl list-timers kxed-liveness.timer
 journalctl -u kxed-liveness --since "10 minutes ago"
 ```
 
-可用 `sudo kill -STOP $(systemctl show kxed -p MainPID --value)` 演练假死，约 30s 内日志打印 `restarting kxed.service` 并拉起新 PID；整机失联或重启失败由 [`deploy/observability/README.md`](../observability/README.md) 的 `KxedTargetDown` 告警兜底。
+确认定时器在 `list-timers` 中出现。若日志反复出现 `restarting kxed.service`，核对管理地址和启动日志。整机失联或重启失败时检查 [`KxedTargetDown`](../observability/README.md#告警处置速查)。
 
 ## 执行运维命令
 
@@ -227,7 +227,7 @@ sudo /opt/kxed/bin/kxed-command.sh stat --remote
 
 ## 发布和退出
 
-滚动替换 `app` 或 `public` 实例前，先从所有负载均衡 target group 注销该实例并等待 draining 结束（NGINX 需保 UDP 回包映射时至少等满 60s），再停止服务等待 30s 优雅排空（构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)）：
+滚动替换 `app` 或 `public` 实例前，先从所有负载均衡 target group 注销该实例并等待 draining 结束（NGINX 需保 UDP 回包映射时至少等满 60s），再停止服务等待 30s 优雅排空（构成见 [SPEC 第 13 节](../../docs/reference/SPEC.md#13-生命周期)）：
 
 ```bash
 sudo systemctl stop kxed
@@ -237,6 +237,19 @@ journalctl -u kxed --since "10 minutes ago"
 ```
 
 副本数与滚动约束：`app` 推荐至少 3 台实例（quorum 2），单次停 1 台不影响 Resident 可用性（若仅 2 台实例且 quorum 2，停 1 台超 30s 会触发剩余实例 `/readyz` 回 503）；`split`（4 台实例，quorum 3）每次只能停 1 台，等其恢复入网后再操作下一台。
+
+### 切回已安装的版本
+
+先核对[存储格式、通信版本和 Cron 代次](../RECOVERY.md#回退到上一版-binary)。仅在旧版本可读取当前数据后执行。设置 `previous` 为已安装的目标提交号，更新链接和校验文件后重启服务。
+
+```bash
+: "${previous:?请先指定已安装的版本}"
+sudo ln -sfn "/opt/kxed/releases/$previous/kxed-example-full-backend" /opt/kxed/bin/kxed-example-full-backend
+sudo install -o root -g root -m 0644 "/opt/kxed/releases/$previous/kxed.sha256" /etc/kxed/kxed.sha256
+sudo sha256sum --check /etc/kxed/kxed.sha256 && sudo systemctl restart kxed
+```
+
+再按[上线验证](#上线验证)确认就绪和端口隔离。协议不兼容时全组按[整批替换](../RECOVERY.md#不能滚动的升级)执行。
 
 ## 回到 N=1
 

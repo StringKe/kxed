@@ -1,5 +1,5 @@
 //! socket 协议的帧。控制帧带 `type`；没有 `type` 的上行帧是业务 Event，下行的 Event 信封由 `WsExt::send` 与 topic 广播编码，不经这里。
-//! 线格式的字段与限额见 `docs/SPEC.md` 的 5.2 节。
+//! 线格式的字段与限额见 `docs/reference/SPEC.md` 的 5.2 节。
 
 use kxed_core::WsFrame;
 use serde::{Deserialize, Serialize};

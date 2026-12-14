@@ -1,5 +1,4 @@
-//! `docs-check` 失败时贡献者按规则表找实现：`docs/README.md` 的定位表、CONTRIBUTING 的规则模块表
-//! 与通过时打印的 `registry::RULES` 各自都要列全本目录的规则模块，漏登记一处，按那一处就查不到对应规则。
+//! 维护手册与检查命令的输出都要能定位每个规则模块。
 
 use super::markdown::outline;
 use super::registry::{Rule, RULES};
@@ -11,10 +10,7 @@ use std::path::Path;
 const DIRECTORY: &str = "tools/xtask/src/docs_check";
 const REGISTRY: &str = "tools/xtask/src/docs_check/registry.rs";
 /// （文档, 表头里列出规则模块的那一列的开头）。
-const TABLES: &[(&str, &str)] = &[
-    ("docs/README.md", "源文件"),
-    ("CONTRIBUTING.md", "规则模块"),
-];
+const TABLES: &[(&str, &str)] = &[("docs/maintainers/WRITING.md", "源文件")];
 /// 各规则共用的解析、文件集合、规则清单与运行顺序，不对应单独的约定。
 const SHARED: &[&str] = &[
     "markdown.rs",

@@ -54,7 +54,7 @@ impl SinceCursor {
     }
 }
 
-/// 增量事实拉取选项包（遵守 `docs/NAMING.md` 第 2 节，以 `Options` 结尾）。
+/// 增量事实拉取选项包（遵守 `docs/maintainers/NAMING.md` 第 2 节，以 `Options` 结尾）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FactPageOptions {
     pub since_cursor: Option<SinceCursor>,

@@ -9,7 +9,7 @@ use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-pub const DESIGN: &str = "docs/DESIGN.md";
+pub const DESIGN: &str = "docs/concepts/DESIGN.md";
 pub const PREFIX: &str = "kxed_";
 const SECTION: &str = "18.2";
 const SUFFIXES: &[&str] = &["_bucket", "_sum", "_count"];

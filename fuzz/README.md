@@ -1,6 +1,8 @@
-# kxed-fuzz
+# 模糊测试
 
-本工作区基于 libFuzzer 对 kxed 所有接收不可信外部字节的解码与校验入口执行覆盖引导模糊测试，统一通过 `cargo xtask fuzz <subcommand>` 管理与运行。本目录使用 `rust-toolchain.toml` 固定的 nightly 工具链，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生。
+选择与输入格式对应的 libFuzzer 目标。运行方式见[命令](#命令)，发现异常后按[崩溃处理](#崩溃处理)保留最小样本。
+
+工具链由本目录的 `rust-toolchain.toml` 固定。根锁文件变化后，运行 `cargo xtask fuzz lock` 更新本目录的锁文件。
 
 | 安全域 | 覆盖的 fuzz target |
 | --- | --- |

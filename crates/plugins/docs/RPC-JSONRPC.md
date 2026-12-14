@@ -1,19 +1,15 @@
-# JSON-RPC 2.0 双向桥接（RPC-JSONRPC）
+# 收发 JSON-RPC 2.0 请求
 
-> 归属 [kxed](https://crates.io/crates/kxed) 插件生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
-
-将应用已注册的对外非流式 `#[query]` 与 `#[mutation]` 契约自动暴露为标准 JSON-RPC 2.0 HTTP 端点（默认挂载 `POST /jsonrpc`），同时提供复用 `HttpClient` 的出站 `JsonRpcClient`，实现与存量系统、外部网关及跨语言服务的标准 JSON-RPC 2.0 双向互通。
+`JsonRpcPlugin` 将对外的非流式 Procedure 挂在 `POST /jsonrpc`。只提供服务时启用 `rpc-jsonrpc` 即可。要[调用外部服务](#出站客户端jsonrpcclient)，再启用 `http-client`。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-jsonrpc` 特性（如需使用出站 `JsonRpcClient`，一并开启 `http-client`）：
 
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["rpc-jsonrpc", "http-client"] }
 ```
 
-服务端注册 `JsonRpcPlugin::new()`，即可自动将所有非 `internal`、非流式 Procedure 暴露为 JSON-RPC 2.0 方法；业务接口中可借助 `JsonRpcClient::new(ctx.http()?, endpoint)` 调外部 JSON-RPC 服务：
+下例同时提供加法接口和外部余额查询。运行前将示例地址和令牌换成应用配置中的值。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -59,33 +55,47 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
+启动后向 `/jsonrpc` 发送 `Content-Type: application/json` 的 POST 请求。
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"addNumbers","params":{"a":1,"b":2}}
+```
+
+响应中的 `id` 为 1，`result` 为 3。使用 `v1.add` 或 `math.add` 会调用同一个过程。
+
 ## 服务端桥接
 
-### 插件装配选项
+### 配置方法名与请求限制
 
-| 方法 | 默认值 | 说明 |
-| --- | ---: | --- |
-| `JsonRpcPlugin::new()` | 路径 `/jsonrpc` | 创建默认 JSON-RPC 2.0 服务端插件 |
-| `.with_path(path)` | `"/jsonrpc"` | 覆写挂载路径，必须以 `/` 开头且不以 `/` 结尾 |
-| `.with_max_batch_size(n)` | `32` | 批量数组请求允许的最大条目数，必须大于 `0` |
-| `.with_max_body_bytes(n)` | `1048576`（1 MiB） | 单次 HTTP 请求体字节上限，必须大于 `0` |
-| `.with_method_alias(alias, proc)` | 空 | 精确别名映射，便于无缝承接既有 RPC 方法名 |
-| `.with_prefix_mapping(ext, proc)` | 空 | 前缀改写映射，按最长前缀优先匹配 |
+按精确别名、最长前缀、原方法名的顺序解析。`internal` 方法返回 `-32601`。订阅和流式过程返回 `transport_unsupported`，请改用支持流的传输。
 
-方法名解析优先级为：精确别名 -> 最长前缀映射 -> 保持原方法名。标注 `internal` 的 Procedure 不会对外暴露，调用时统一返回 `-32601`（`METHOD_NOT_FOUND`）；`#[subscription]` 流式契约不支持经 JSON-RPC 传输，调用时返回 `transport_unsupported` 对应错误。
+| 方法 | 默认值 | 约束或示例 |
+| --- | --- | --- |
+| `with_path(path)` | `/jsonrpc` | 以 `/` 开头，末尾不能有 `/` |
+| `with_max_batch_size(n)` | 32 | 批量请求的最大条目数，须大于 0 |
+| `with_max_body_bytes(n)` | 1 MiB | 整个 HTTP 请求的字节上限，须大于 0 |
+| `with_method_alias(alias, proc)` | 无 | `addNumbers` 直接匹配 `math.add` |
+| `with_prefix_mapping(ext, proc)` | 无 | 将 `v1.` 替换为 `math.` |
 
-### 协议语义与安全流水线
+### 单次调用、批量与通知
 
-- **媒体类型与跨站保护**：端点仅接受 `Content-Type: application/json`（否则回 415 `unsupported_media_type`）。携带浏览器 `Origin` / `Sec-Fetch-Site` 或 Cookie 会话时执行同源与白名单校验，非法跨站请求返回 403 `rpc_cross_site_denied`。
-- **完整复用 Procedure 8 步流水线**：每条请求均经 `Session::call` 执行认证（支持 `Authorization: Bearer <token>` 与 Cookie 会话）、角色与 `Policy` 授权、Garde 参数校验、限流、`Idempotency-Key` 幂等重放、`X-Kxed-Api` 版本协商与 `X-Password-Confirmation` 二次确认。
-- **批量调用与 Notification**：支持单对象与 JSON 数组批量调用。空数组与超出 `max_batch_size` 的批量请求返回单条 `-32600`（`INVALID_REQUEST`）。不带 `id` 字段的请求按 Notification 静默执行：单条 Notification 或全 Notification 批量返回 `204 No Content`，混合批量中 Notification 不写入响应数组。
-- **无参方法兼容**：无入参 Procedure 自动兼容客户端省略 `params`、`params: null` 以及常见于旧 RPC 客户端的空数组 `params: []`。
+| 请求 | 响应 |
+| --- | --- |
+| 含 `id` 的单个对象 | 返回对应的 `result` 或 `error` |
+| 无入参方法 | 可省略 `params`，也可传 `null` 或 `[]` |
+| 缺少 `id` 的合法通知 | 返回 HTTP 204，无结果正文。不能据此判断业务是否成功 |
+| 混合批量 | 响应数组只含需要结果的调用。整批都是通知时返回 HTTP 204 |
+| 空数组或超出条数限制 | 整批返回一个 `-32600` 错误 |
+
+请求类型不符返回 415 `unsupported_media_type`，跨站校验失败返回 403 `rpc_cross_site_denied`。受保护方法使用 Bearer 令牌或 Cookie。`Session::call` 逐项执行授权、Garde 校验和限流。
+
+客户端可传 `X-Kxed-Api`、`X-Password-Confirmation` 和 `Idempotency-Key`。批量幂等键按条目索引派生，重试同一批时保持原顺序。
 
 ### 服务端错误码映射
 
-协议层错误使用标准 JSON-RPC 2.0 保留码；`AppErr` 业务与安全错误映射到 `-32000..-32099`，并在 `error.data` 附带 `{ code, status, message, retry_after_seconds?, fields?, violations?, details? }`（不泄露 500 内部隐藏详情）：
+先看 `error.code`，再读 `error.data` 中的业务码 `code`、`status` 和 `message`。还可能包含 `retry_after_seconds`、`fields`、`violations` 或 `details`。500 不返回隐藏详情。应用的 `SharedErrorFormatter` 可以覆盖默认格式与错误码。
 
-| JSON-RPC `code` | 常量名 | 触发条件 |
+| JSON-RPC `code` | 协议常量或 HTTP 状态 | 触发条件 |
 | ---: | --- | --- |
 | `-32700` | `PARSE_ERROR` | 请求体读取失败或非合法 JSON |
 | `-32600` | `INVALID_REQUEST` | 非对象/数组帧、版本非 `"2.0"`、方法名为空、空批或超批上限 |
@@ -100,7 +110,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 出站客户端（JsonRpcClient）
 
-开启 `http-client` 特性后，`JsonRpcClient` 基于现有 `HttpClient` 发起 JSON-RPC 2.0 调用，自动继承 SSRF 防护、调用方 `AppCtx::deadline()` 期限传递、分布式链路追踪头与 `HttpFake` 测试替身：
+注册 `HttpClientPlugin` 后，用 `ctx.http()?` 构造客户端，沿用请求期限、追踪头和目标地址检查。测试可用 `HttpFake`。
 
 <!-- 不编译：应用侧使用 JsonRpcClient 批量调用示例 -->
 ```rust,ignore
@@ -131,9 +141,12 @@ async fn sync_partner(ctx: &AppCtx) -> Result<(), AppErr> {
 }
 ```
 
+- `call` 返回反序列化后的结果，`notify` 只检查 HTTP 2xx。
+- `batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`。批量请求成功时仍须逐项检查。
+
 ### 客户端错误分类
 
-`JsonRpcClientError` 区分五类故障，并可直接通过 `?` 转为 `AppErr`：
+用 `?` 可直接把 `JsonRpcClientError` 转成 `AppErr`。
 
 | `JsonRpcClientError` 变体 | 转 `AppErr` 状态与错误码 | 说明 |
 | --- | --- | --- |

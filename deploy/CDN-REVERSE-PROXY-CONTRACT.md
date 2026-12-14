@@ -1,6 +1,8 @@
-# CDN + 反向代理部署契约
+# 在 CDN 和反向代理后部署 kxed
 
-本契约面向「浏览器 / 客户端 → CDN（如 CloudFront）→ 源站反向代理（nginx 终止 TLS）→ kxed 应用进程」的部署架构，给出 kxed 对 WebSocket 路径、HTTP 请求头、`trusted_proxy` 配置、运维端口暴露以及上线前自检的精确要求。每一项均以仓库当前源码为准。
+浏览器访问的是公网域名。CDN 回源时保留该域名和协议，nginx 把业务请求转到 `8080`。管理端口 `9090` 只允许内网访问。
+
+[WebSocket 路径](#2-websocket-路径与路由契约) · [请求头](#3-请求头精确要求) · [nginx 示例](#6-参考-nginx-片段cdn--tls-终止) · [发布检查](#7-上线前与发布后自检闭环)
 
 ## 1. 流量拓扑
 
@@ -14,7 +16,7 @@ flowchart LR
 
 ## 2. WebSocket 路径与路由契约
 
-kxed 内建插件与应用自定义路由中涉及 WebSocket Upgrade 的路径如下，CDN 与 nginx 必须对这些路径保持 HTTP/1.1 回源并完整透传 `Upgrade` / `Connection` 与 `Origin` 头：
+用 `./app routes` 核对实际路径。对于 WebSocket，CDN 和 nginx 以 HTTP/1.1 回源并透传 `Upgrade`、`Connection` 和 `Origin`。
 
 | 路径 | 来源模块 | 默认端口与协议 | 代理与安全要求 |
 | --- | --- | --- | --- |
@@ -26,14 +28,11 @@ kxed 内建插件与应用自定义路由中涉及 WebSocket Upgrade 的路径�
 
 ### 3.1 `Host` 与回源 SNI
 
-- **源码现状**：
-  - 无状态 CSRF 守卫（`crates/core/src/request/csrf.rs`：`is_same_origin_with_scheme`）与 WebSocket 同源守卫（`crates/plugins/src/security/guards/origin.rs`：`WebsocketOrigin`）做同源比对时，默认**仅读取单个规范化 `Host` 头（或 HTTP/2 `:authority`）**；仅当显式开启 `security.trusted_proxy.trust_forwarded_host = true`（且经可信代理判定通过）时，才会采信经规范化校验的 `X-Forwarded-Host` 作为权威对外主机（详见 3.4 节）。
-  - HTTP 缓存与 Livecell 响应缓存（`crates/plugins/src/cache/http/policy/mod.rs`、`crates/plugins/src/livecell/http/cache.rs`）同样**仅读 `Host`，严禁读取 `X-Forwarded-Host`** 以防缓存投毒。
-- **强制要求**：
-  - CDN 回源必须转发客户端原始公网 `Host` 头，源站 nginx 必须通过 `proxy_set_header Host $host;` 原样传给 kxed。
-  - 若 CDN 把 `Host` 改写为回源域名（例如 `origin.example.com`），浏览器携带的 `Origin: https://app.example.com` 将与 `Host` 不一致，导致 `WebsocketOrigin` 与 `Csrf` 返回 `403 Forbidden`（除非将该公网 Origin 显式加入 `security.cors.allow_origins`）。
-  - **CloudFront SNI 陷阱**：若在 CloudFront 使用 Edge Function 动态改写回源 SNI，WebSocket Upgrade 请求可能不执行该改写并触发源站 TLS 握手失败（返回 `502`）。源站 nginx 应直接配置覆盖公网域名的证书（如通配证书），让 CDN 转发公网 `Host` 并直接以该域名做 TLS SNI 握手，不要依赖 Function 改写 SNI。
-  - 建议配置 `security.trusted_hosts` 锁定允许的公网域名列表；开启 `security.https_redirect.enabled = true` 时 `trusted_hosts` 为必填项（见 `crates/plugins/src/security/config/mod.rs`）。
+1. 让 CDN 保留公网 `Host`。nginx 向应用传递相同的主机和端口。CSRF 与 WebSocket 默认比较单个 `Host`（HTTP/2 为 `:authority`）和浏览器 `Origin`。
+2. 源站证书覆盖回源 SNI 使用的域名。若只在 WebSocket 握手时报 502，核对 CloudFront 发给源站的 SNI 和证书。不要依赖边缘函数为 Upgrade 请求改写 SNI。
+3. 配置 `security.trusted_hosts` 限定允许的公网域名。开启 `security.https_redirect.enabled` 时必填。
+
+`Host` 被改写成 `origin.example.com`，而 `Origin` 仍为 `https://app.example.com` 时，同源检查可能返回 403。HTTP 与 Livecell 响应缓存始终只读 `Host`。
 
 ### 3.2 `Origin` 与 `Sec-Fetch-Site`
 
@@ -43,33 +42,44 @@ kxed 内建插件与应用自定义路由中涉及 WebSocket Upgrade 的路径�
 
 ### 3.3 `X-Forwarded-Proto`
 
-- `crates/plugins/src/security/guards/forwarded.rs` 读取首个非空 `X-Forwarded-Proto` 值；仅在 `security.trusted_proxy.policy = "forwarded_headers"` 且连接对端 IP 命中 `security.trusted_proxy.cidrs`（或 `cidrs` 为空）时采信（见 `crates/plugins/src/security/guards/client_ip.rs`）。
-- 该值决定权威 `RequestScheme`，直接影响 HSTS 注入、`https_redirect`、`Origin` 防 `http://` 降级以及 `RequestOrigin` 推导。
-- 在 `CDN(HTTPS) → nginx(HTTPS) → kxed(HTTP)` 链路下，nginx 应确保向 kxed 写入准确的 `X-Forwarded-Proto`（若外层 CDN 经 HTTP 回源，应优先映射 `CloudFront-Forwarded-Proto` 或固定由 TLS 终止层写入 `https`）。
+应用只信任 `forwarded_headers` 策略下的可信代理，读取首个非空 `X-Forwarded-Proto`。该值决定 `RequestScheme`、HSTS、HTTPS 重定向和 Origin 降级检查。
+
+CDN 和源站都用 HTTPS 时，由 nginx 写入 `$scheme`。如果回源使用 HTTP，必须由可信入口覆盖客户端伪造的协议头，向应用传递原始浏览器协议。
 
 ### 3.4 `X-Forwarded-Host`
 
-- **默认关闭（严格 fail-closed）**：`security.trusted_proxy.trust_forwarded_host` 默认为 `false`，此时 kxed **不读取也不采信 `X-Forwarded-Host`**。常规部署仍应保持 `Host` 本身为公网域名，切勿无故依赖改写后的 `Host` + `X-Forwarded-Host`。
-- **可选开启**：当上游 CDN/反代无法原样透传公网 `Host`、只能以 `X-Forwarded-Host` 传入对外主机时，可显式开启 `security.trusted_proxy.trust_forwarded_host = true`（仅允许在 `security.trusted_proxy.policy = "forwarded_headers"` 下配置，见 `crates/plugins/src/security/config/trusted_proxy.rs`）。
-  - 仅在请求来自可信代理（连接对端命中 `trusted_proxy.cidrs` 且满足已配置的 `origin_secret`/`origin_secrets` 校验）时采信，统一贯通 `RequestOrigin`、CSRF、WebSocket 同源与 `https_redirect`。
-  - 对重复值、空白或畸形 `X-Forwarded-Host` 严格 fail-closed，返回 `400 Bad Request`（`http_invalid_host`）。
-  - 仍建议同时配置 `security.trusted_hosts` 锁定允许的公网域名白名单；HTTP 响应缓存键仍仅读 `Host`。
+默认忽略该头。只有无法透传公网 `Host` 时，才设置 `security.trusted_proxy.trust_forwarded_host = true`，并同时满足以下要求。
+
+- 使用 `forwarded_headers`，连接对端命中 `trusted_proxy.cidrs`。若启用回源密钥，先通过密钥校验。
+- 入口覆盖客户端自带的 `X-Forwarded-Host`。仅发送一个规范主机名。重复、空白或畸形值返回 400 `http_invalid_host`。
+- 核对 `security.trusted_hosts`。应用用该头计算 `RequestOrigin`、CSRF、WebSocket 同源和 HTTPS 重定向，缓存仍按 `Host` 分区。
 
 ### 3.5 `X-Forwarded-For` 与自定义客户端 IP 头
 
-- 在 `security.trusted_proxy.policy = "forwarded_headers"` 下：
-  1. 若配置了 `security.trusted_proxy.client_ip_header`（如 `CF-Connecting-IP`），对端可信时优先读取该头中的单个合法 IP；头缺失时回退 `X-Forwarded-For`（从右向左跳过 `trusted_proxy.cidrs`）。
-  2. 未配置 `client_ip_header` 时按标准 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 还原。
-  3. 若 `policy` 为 `unset`/`peer` 或直连对端不在 `cidrs` 内，kxed 会忽略转发头，递增 `kxed_security_forwarded_header_ignore_total` 指标并每 60s 限频打印告警。
+使用 `security.trusted_proxy.policy = "forwarded_headers"` 时，先核对对端地址是否属于 `trusted_proxy.cidrs`。
+
+| 来源与配置 | 客户端地址的判定 |
+| --- | --- |
+| 可信代理，已设 `client_ip_header` | 自定义头须提供一个合法地址。缺失、格式错误或多值时返回 503，即使有 `X-Forwarded-For` 也一样 |
+| 回环直连且完全没有转发头 | 使用回环对端地址 |
+| 可信代理，未设 `client_ip_header` | 按 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 还原地址。解析转发链时从右向左跳过可信代理 |
+| 非可信对端，或策略为 `unset`、`peer` | 忽略转发头，计入 `kxed_security_forwarded_header_ignore_total`。告警每 60 秒最多一次 |
 
 ### 3.6 回源校验头（`X-Origin-Verify`）
 
-- 防止客户端绕过 CDN 直连源站 IP，可在 nginx 侧校验自定义共享密钥头，也可在 kxed 侧同步配置 `security.trusted_proxy.origin_secret_header` 与 `security.trusted_proxy.origin_secret` / `security.trusted_proxy.origin_secrets`（须成对配置，每个密钥 16–1024 字节且不含控制字符或空白，常量时间比对，缺失或不匹配返回 `403` `http_origin_verification_failed`，放行前自动剥离该敏感头，见 `crates/plugins/src/security/guards/origin_secret.rs`）。
-- **零停机轮换**：`origin_secrets` 支持多值密钥列表（最多 16 项），可单独配置也可与 `origin_secret` 并存（运行时合并去重校验）。轮换时先将新旧两把密钥同时放入 `origin_secrets` 并滚动上线，再切换 CDN 回源头为新密钥，最后移除旧密钥，全程零停机。
+CDN 必须覆盖客户端自带的回源头。可以在 nginx 校验，也可让应用校验。若两层都校验，密钥须一致。
+
+| 配置 | 约束 |
+| --- | --- |
+| `security.trusted_proxy.origin_secret_header` | 与 `origin_secret` 或 `origin_secrets` 成对设置 |
+| `origin_secret` | 每项 16 到 1024 字节，不含空白或控制字符 |
+| `origin_secrets` | 最多 16 项，可与单值合并去重 |
+
+应用以常量时间比较密钥。缺失或不匹配返回 403 `http_origin_verification_failed`，通过后移除该头。轮换时先让所有校验层接受新旧两把密钥，再改 CDN，确认请求通过后移除旧密钥。
 
 ## 4. `trusted_proxy` 与连接上限配置指南
 
-源站 nginx 与 kxed 同机部署（`127.0.0.1` 回环转发）时的推荐配置：
+以下配置适用于 nginx 和应用同机运行，CDN 在上游覆盖客户端传入的地址与回源头。
 
 ```toml
 [security]
@@ -90,10 +100,10 @@ cidrs = ["127.0.0.1/32", "::1/128"]
 # origin_secrets = ["<旧密钥>", "<新密钥>"]
 ```
 
-补充约束：
+### 连接与上传限制
 
 - **单客户端并发连接上限**：业务端口默认豁免 `127.0.0.0/8`（`server.connections.exempt_sources`），同机 nginx 转发时单客户端并发上限须由 nginx 的 `limit_conn` 执行；跨机 nginx 须将代理网段加入 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES`。
-- **请求体上限对齐**：`security.max_body_bytes` 默认 `2 MiB`（`2097152`），nginx 的 `client_max_body_size` 须同步匹配（使用 Livecell 文件上传时两端同步调大）。
+- 上传返回 413 时，核对 `client_max_body_size`、`server.http.max_body_bytes`、`security.max_body_bytes` 和 `LivecellLimits::max_upload_bytes`。请求受最小值限制。
 
 ## 5. 健康检查、指标与管理端口
 
@@ -109,19 +119,15 @@ cidrs = ["127.0.0.1/32", "::1/128"]
 
 ## 6. 参考 nginx 片段（CDN + TLS 终止）
 
-以下片段可直接作为 `http {}` 内单个 kxed 应用的 vhost 模板（按实际域名、证书路径、端口与密钥替换占位符）：
+将以下片段放入 `http {}`。替换域名、证书和回源密钥占位符。示例假设浏览器只用 HTTPS，CDN 用 HTTPS 回源，且源站限制为受信任的 CDN 与负载均衡器。
+
+`limit_conn` 使用 nginx 看到的地址。若连接对端是 CDN，应先在入口按可信 CDN 网段恢复客户端地址并同步核对转发头。否则多个用户会共享同一额度。
 
 ```nginx
 # 放在 http {} 顶层（每个 nginx 实例定义一次）
 map $http_upgrade $connection_upgrade {
     default upgrade;
     '' '';
-}
-
-# 若 CDN 经 HTTP 回源，可优先使用 CloudFront-Forwarded-Proto；HTTPS 回源时 $scheme 即为 https
-map $http_cloudfront_forwarded_proto $kxed_forwarded_proto {
-    default $http_cloudfront_forwarded_proto;
-    '' $scheme;
 }
 
 limit_conn_zone $binary_remote_addr zone=kxed_client:10m;
@@ -177,10 +183,10 @@ server {
         proxy_pass http://kxed_app_http;
         proxy_http_version 1.1;
 
-        # 保持公网 Host 与客户端 Origin 一致（csrf.rs / origin.rs 仅读 Host）
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto $kxed_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # 保留公网主机与端口。$remote_addr 须已按可信 CDN 来源还原。
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
 
         # WebSocket Upgrade（/_livecell 等）必填；普通请求自动保持 HTTP/1.1 keepalive
         proxy_set_header Upgrade $http_upgrade;
@@ -197,25 +203,21 @@ server {
 
 ## 7. 上线前与发布后自检闭环
 
-1. **静态配置预检**：
+在与服务相同的工作目录和环境下执行。用实际二进制名替换 `./app`。
 
-   ```bash
-   <app> config check
-   ```
+```bash
+./app config check
+nginx -t
+./app doctor --url https://app.example.com
+./app doctor --url https://app.example.com --ws-path /_livecell --json
+```
 
-2. **MySQL / TiDB 会话语句白名单预检**（在发布前确认目标库不会拒绝 kxed 的会话 `SET` 语句，如 TiDB Cloud Essential）：
+配置和 nginx 语法检查都应以 0 退出。发布后确认公网 HTTP 请求可达，WebSocket 返回 101，运维端点没有公开。若启用了 MySQL 或 TiDB，用 `./app db session check --list` 列出会话语句，再用 `./app db session check` 测试目标库。
 
-   ```bash
-   # 查看全部白名单语句
-   <app> db session check --list
-   # 对目标库逐条试跑
-   <app> db session check
-   ```
-
-3. **公网入口自检**（验证 HTTP 可达性、WebSocket 101 升级、`Origin`/`Host` 一致性与代理头透传，失败时自动归因 CDN 边缘层 / 反向代理层 / 应用层并给出修法）：
-
-   ```bash
-   <app> doctor --url https://app.example.com
-   # 指定自定义 WS 路径或 JSON 输出
-   <app> doctor --url https://app.example.com --ws-path /_livecell --json
-   ```
+| 现象 | 优先检查 |
+| --- | --- |
+| 403 `http_origin_verification_failed` | CDN 写入的回源密钥与当前接收列表 |
+| WebSocket 返回 403 | 浏览器的 `Origin` 是否唯一，`Host`、协议与端口是否一致 |
+| WebSocket 返回 502 | CDN 回源 SNI、源站证书和业务监听地址 |
+| 所有客户端共用限流额度 | 检查可信代理网段和客户端 IP 还原结果 |
+| 业务端口探针返回 404 | 改用内网 `9090`。只给上游负载均衡器转发 `/readyz` |

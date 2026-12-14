@@ -165,7 +165,7 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
-    /// 指定操作审计日志页与默认 `SqlAuditLogStore` 使用的自定义 [`AuditTables`]。
+    /// 为操作审计日志页与默认 `SqlAuditLogStore` 指定[审计表名](crate::seaorm::audit::AuditTables)。
     pub fn with_audit_tables(mut self, tables: crate::seaorm::audit::history::AuditTables) -> Self {
         self.audit_tables = Some(tables);
         self
@@ -183,7 +183,7 @@ impl FlyDatabaseAccountPlugin {
         )
     }
 
-    /// 注入自定义 [`AuditLogStore`]，供 `ops::AuditLogResource` 与 `AppState` 共用。
+    /// 注入自定义 [`AuditLogStore`](crate::seaorm::audit::AuditLogStore)，供 `ops::AuditLogResource` 与 `AppState` 共用。
     pub fn with_audit_log_store(
         mut self,
         store: Arc<dyn crate::seaorm::audit::history::AuditLogStore>,

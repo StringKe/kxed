@@ -1,5 +1,5 @@
 //! 公开类型名的后缀只表达一种含义：错误以 `Error` 结尾，不缩写，执行上下文叫 `Ctx`，计数快照叫 `MetricsSnapshot`，
-//! 配置段叫 `Config`，来历枚举叫 `Origin`。理由与正反例见 `docs/NAMING.md` 第 2 节。
+//! 配置段叫 `Config`，来历枚举叫 `Origin`。理由与正反例见 `docs/maintainers/NAMING.md` 第 2 节。
 
 use super::exceptions::TYPE_NAMES;
 use super::{identifier, is_comment};

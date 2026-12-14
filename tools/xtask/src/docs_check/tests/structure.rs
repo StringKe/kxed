@@ -1,6 +1,28 @@
 use super::super::{doc_index, table_columns};
 
 #[test]
+fn missing_manuals_and_unlisted_chapters_are_reported_separately() {
+    let (root, files) = super::repository(&[
+        ("docs/README.md", "[操作](how-to/README.md)"),
+        ("docs/reference/README.md", "[接口](HTTP.md#路由)"),
+        ("docs/reference/HTTP.md", "# 路由"),
+        ("docs/reference/AUDIT.md", "# 审计"),
+        ("docs/how-to/OPERATIONS.md", "# 运维"),
+    ]);
+    let failures = doc_index::run(root.path(), &files).unwrap();
+    assert_eq!(failures.len(), 3, "{failures:?}");
+    assert!(failures
+        .iter()
+        .any(|line| line.contains("docs/reference/AUDIT.md")));
+    assert!(failures
+        .iter()
+        .any(|line| line.contains("docs/reference/README.md is not linked")));
+    assert!(failures
+        .iter()
+        .any(|line| line == "docs/how-to/README.md is missing"));
+}
+
+#[test]
 fn a_row_merged_into_the_previous_one_is_reported_against_the_header() {
     let source = "# 能力\n\n| 能力 | 现状 | 应用怎么做 |\n| --- | --- | --- |\n| 哈希 | 内置：`a | b` 与 \\| 转义 | 写回 |\n| 哈希 | 内置；| 命名路由 | 不做 | 常量 |\n| 少一格 | 不做 |\n\n```text\n| 代码块 | 不算 |\n| --- | --- |\n| a | b | c |\n```\n\n| 单独 |\n| :-: |\n| 一格 |\n";
     assert_eq!(

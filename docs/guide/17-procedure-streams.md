@@ -1,22 +1,17 @@
 # 流式 Procedure
 
-本篇实现批量导入进度推送、大表分页流式导出与带初始快照的订单实时订阅。需要持续反馈进度、分批流式返回大量记录或实时监听事件时，在 Procedure 中返回 `Streamed<T>`。
-
-本篇在一个订单服务里提供五个流式与协同接口：
+导入订单时逐条推送进度，用游标分页导出。订阅看板时先返回快照，再推送发货事件。
 
 | 接口名 | 宏 | 返回类型 | 业务用途 |
 | --- | --- | --- | --- |
 | `orders.import` | `#[mutation]` | `Streamed<ImportEvent>` | 逐条入库并推送导入进度，末帧返回汇总 |
 | `orders.export` | `#[query]` | `Streamed<OrderView>` | 按主键游标分页读取并流式导出，开流前限流 |
 | `orders.ship` | `#[mutation]` | `()` | 更新发货状态并向订单频道广播变更 |
-| `orders.watch` | `#[subscription]` | `Streamed<OrderMoved>` | 持续接收指定订单的后续发货事件 |
 | `orders.board` | `#[subscription]` | `Streamed<BoardFrame>` | 先推送当前快照，再无缝衔接后续增量事件 |
 
 ## 搭建订单流工程
 
-工程前置见 [第一个应用](01-start.md) 与 [Procedure](02-procedures.md)。
-
-第 1 步，新建 `Cargo.toml`，启用认证、限流与 SQLite 迁移特性：
+新建 `Cargo.toml`。
 
 ```toml
 [package]
@@ -31,17 +26,15 @@ futures-util = "0.3"
 kxed = { version = "0.0.19-alpha", features = ["auth", "security", "seaorm-sqlite", "seaorm-migration"] }
 ```
 
-第 2 步，新建 `config/database.toml`：
+新建 `config/database.toml`。
 
 ```toml
 url = "sqlite://orders.sqlite?mode=rwc"
 ```
 
-第 3 步，新建 `src/auth.rs`，内置 `admin` 与 `member` 演示账号并提供免登录的 `POST /login` 签发 Bearer 令牌：
+新建 `src/auth.rs`。仅为本机测试，`/login` 按传入的角色签发令牌，禁止对外开放。两个演示账号都能读取全部订单，只有 `admin` 能导入和发货。
 
 ```rust
-use kxed::access::{AccessError, GuardAccess};
-use kxed::identity::Identity;
 use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession};
 use kxed::prelude::*;
 
@@ -54,12 +47,11 @@ impl AuthSessionValidator for Accounts {
     }
 }
 
-pub(crate) struct Roles;
-impl GuardAccess for Roles {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let role = ACCOUNTS.iter().find(|(id, _)| *id == identity.subject()).map(|(_, r)| *r);
-        Ok(Grants::roles_only(role)?)
+pub(crate) async fn check_order_writer(ctx: &AppCtx) -> Result<(), AppErr> {
+    if ctx.require_identity().await?.subject() != "1" {
+        return Err(AppErr::forbidden());
     }
+    Ok(())
 }
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
@@ -78,10 +70,9 @@ pub async fn demo_login(ctx: &AppCtx, input: DemoLogin) -> Result<String, AppErr
 }
 ```
 
-第 4 步，新建 `src/orders.rs`，定义 `orders` 表、建表迁移与对象级权限策略：
+新建 `src/orders.rs`，定义订单表和建表迁移。
 
 ```rust
-use kxed::identity::Identity;
 use kxed::plugins::seaorm::sea_orm::entity::prelude::*;
 use kxed::plugins::seaorm::sea_orm::sea_query::Table;
 use kxed::plugins::seaorm::sea_orm::{self, DbErr, Schema};
@@ -116,17 +107,6 @@ impl From<Model> for OrderView {
     }
 }
 
-pub struct OrderPolicy;
-impl Policy<Model> for OrderPolicy {
-    async fn check(&self, _who: &Identity, grants: &Grants, action: &str, _order: &Model) -> Decision {
-        match action {
-            "view" => Decision::Allow,
-            "ship" => grants.has_role("admin").into(),
-            _ => Decision::Deny,
-        }
-    }
-}
-
 pub(crate) struct Migrator;
 #[async_trait]
 impl MigratorTrait for Migrator {
@@ -148,7 +128,7 @@ impl MigrationTrait for CreateOrders {
 }
 ```
 
-第 5 步，新建 `src/streams.rs`，实现流式导入落库、分页流式导出、发货广播与带首帧快照的实时订阅：
+新建 `src/streams.rs`。先订阅频道再查询快照，以免漏掉查库期间发生的变化。
 
 ```rust
 use crate::orders::{ActiveModel, Column, Entity, OrderView};
@@ -208,8 +188,9 @@ async fn insert_order(db: &DatabaseConnection, reference: String) -> Result<(), 
 }
 
 /// 逐条把合法单号写入数据库并推送进度帧，末帧返回导入汇总。
-#[mutation(name = "orders.import", role = "admin")]
+#[mutation(name = "orders.import")]
 pub async fn import_orders(ctx: &AppCtx, input: ImportRows) -> Result<Streamed<ImportEvent>, AppErr> {
+    crate::auth::check_order_writer(ctx).await?;
     let ctx = ctx.clone();
     Ok(Streamed::new(async_stream::try_stream! {
         let db = ctx.db()?;
@@ -228,7 +209,7 @@ pub async fn import_orders(ctx: &AppCtx, input: ImportRows) -> Result<Streamed<I
     }))
 }
 
-#[query(name = "orders.export", role = ["admin", "member"], rate_limit = EXPORT_QUOTA)]
+#[query(name = "orders.export", rate_limit = EXPORT_QUOTA)]
 pub async fn export_orders(ctx: &AppCtx, input: ExportFilter) -> Result<Streamed<OrderView>, AppErr> {
     let ctx = ctx.clone();
     Ok(Streamed::new(async_stream::try_stream! {
@@ -247,31 +228,34 @@ pub async fn export_orders(ctx: &AppCtx, input: ExportFilter) -> Result<Streamed
 
 fn topic(order: i64) -> String { format!("orders.{order}") }
 
-#[mutation(name = "orders.ship", role = ["admin", "member"], can = "ship")]
-pub async fn ship_order(ctx: &AppCtx, found: Found<Entity>) -> Result<(), AppErr> {
-    Entity::update_many().col_expr(Column::Shipped, Expr::value(true)).filter(Column::Id.eq(found.id)).exec(ctx.db()?.as_ref()).await?;
-    if let Err(error) = ctx.broadcast(&topic(found.id), OrderMoved { order: found.id, shipped: true }).await {
+#[mutation(name = "orders.ship")]
+pub async fn ship_order(ctx: &AppCtx, input: Id<i64>) -> Result<(), AppErr> {
+    crate::auth::check_order_writer(ctx).await?;
+    let id = input.into_inner();
+    let update = Entity::update_many()
+        .col_expr(Column::Shipped, Expr::value(true))
+        .filter(Column::Id.eq(id))
+        .exec(ctx.db()?.as_ref()).await?;
+    if update.rows_affected == 0 {
+        return Err(AppErr::not_found());
+    }
+    if let Err(error) = ctx.broadcast(&topic(id), OrderMoved { order: id, shipped: true }).await {
         kxed::tracing::warn!(%error, "the order change was not announced");
     }
     Ok(())
 }
 
-#[subscription(name = "orders.watch", role = ["admin", "member"], can = "view")]
-pub async fn watch_order(ctx: &AppCtx, found: Found<Entity>) -> Result<Streamed<OrderMoved>, AppErr> {
-    Ok(Streamed::new(ctx.subscribe_topic(&topic(found.id))?.into_events::<OrderMoved>()))
-}
-
-/// 先建订阅缓冲、再查库取当前快照，避免两步之间的发货变更遗漏。
-#[subscription(name = "orders.board", role = ["admin", "member"], can = "view")]
-pub async fn order_board(ctx: &AppCtx, found: Found<Entity>) -> Result<Streamed<BoardFrame>, AppErr> {
-    let moves = ctx.subscribe_topic(&topic(found.id))?.into_events::<OrderMoved>();
-    let current = Entity::find_by_id(found.id).one(ctx.db()?.as_ref()).await?.ok_or_else(AppErr::not_found)?;
+#[subscription(name = "orders.board")]
+pub async fn order_board(ctx: &AppCtx, input: Id<i64>) -> Result<Streamed<BoardFrame>, AppErr> {
+    let id = input.into_inner();
+    let moves = ctx.subscribe_topic(&topic(id))?.into_events::<OrderMoved>();
+    let current = Entity::find_by_id(id).one(ctx.db()?.as_ref()).await?.ok_or_else(AppErr::not_found)?;
     let first = stream::once(std::future::ready(Ok::<_, AppErr>(BoardFrame::Snapshot(OrderView::from(current)))));
     Ok(Streamed::new(first.chain(moves.map_ok(BoardFrame::Moved))))
 }
 ```
 
-第 6 步，注册策略、安全、数据库与认证插件，写 `src/main.rs`：
+新建 `src/main.rs`，注册限流、数据库和认证插件。
 
 ```rust
 mod auth;
@@ -286,14 +270,9 @@ use kxed::prelude::*;
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .policy::<orders::Model>(orders::OrderPolicy)
         .plugin(SecurityPlugin::new())
         .plugin(SeaOrmPlugin::new().migrate::<orders::Migrator>(MigrationLock::new("orders.migrations")))
-        .plugin(
-            AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(1024)?, auth::Accounts)
-                .with_access(auth::Roles),
-        )
+        .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts))
         .run()
         .await
 }
@@ -301,7 +280,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-启动 `cargo run`，另开终端先验证匿名拦截 `401`，再用 `admin` 令牌实测流式导入、流式分页导出以及 `orders.board` 实时订阅首帧快照与发货增量帧：
+在空库中运行 `cargo run`。另开终端导入两个单号，只有 `ORD-101` 合法。订阅后发货，检查是否先收到 `snapshot`，再收到 `moved`。
 
 ```bash exec
 curl --silent -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/_rpc/orders.import -H 'content-type: application/json' -d '{"references":["ORD-101"]}'
@@ -315,39 +294,23 @@ wait
 grep '^data:' board.txt
 ```
 
-预期输出：
+预期输出如下。
 
 ```text output
 401
-data: {"kind":"item","payload":{"done":1,"total":2,"type":"progress"}}
-data: {"kind":"item","payload":{"done":2,"total":2,"type":"progress"}}
-data: {"kind":"item","payload":{"created":1,"skipped":1,"type":"finished"}}
+data: {"kind":"item","payload":{"type":"progress","done":1,"total":2}}
+data: {"kind":"item","payload":{"type":"progress","done":2,"total":2}}
+data: {"kind":"item","payload":{"type":"finished","created":1,"skipped":1}}
 data: {"kind":"done"}
 data: {"kind":"item","payload":{"id":1,"reference":"ORD-101","shipped":false}}
 data: {"kind":"done"}
-data: {"kind":"item","payload":{"id":1,"reference":"ORD-101","shipped":false,"type":"snapshot"}}
-data: {"kind":"item","payload":{"order":1,"shipped":true,"type":"moved"}}
+data: {"kind":"item","payload":{"type":"snapshot","id":1,"reference":"ORD-101","shipped":false}}
+data: {"kind":"item","payload":{"type":"moved","order":1,"shipped":true}}
 ```
 
 ## 流式读写、实时快照与安全边界
 
-```mermaid
-flowchart LR
-    A["1. subscribe_topic 建立缓冲"] --> B["2. 查库读取当前快照"]
-    B --> C["3. 先发 Snapshot 再接 Moved 流"]
-```
-
-- **生命周期与背压**：`Streamed<T>` 要求 `'static` 流，进入 `try_stream!` 前须先 `let ctx = ctx.clone();`；出站自带容量 16 缓冲，客户端变慢时自动在 `yield` 边界反压暂停，中途断连也只在 `yield` 边界安全取消。
-- **开流前鉴权与限流**：角色检查、`can` 策略与 `rate_limit` 全部在建流前完成，未通过直接返回常规 `401`/`403`/`429` JSON；长连接期间每 15 秒自动复查权限，被撤销即关闭流（见 [SPEC 第 4.2 节](../SPEC.md#42-对外传输-_rpc)）。
-- **切勿裸拼订阅频道**：`ctx.subscribe_topic(..)` 本身不鉴权，须像 `orders.board` 一样用 `Found<Entity>` + `can = "view"` 授权后再从 `found.id` 派生频道；消费滞后触发 `topic_lagged` 时客户端重调 `orders.board` 拉取最新快照恢复。
-
-`#[subscription]` 常用声明式属性速查（完整规则见 [Procedure 参考](../PROCEDURE.md)）：
-
-| 宏参数 | 写法示例 | 适用场景 |
-| --- | --- | --- |
-| `topic` | `#[subscription(topic = "orders.{id}")]` | 按入参同名字段自动订阅频道，配合 `ctx.publish::<E>(key, event)` 推送 |
-| `snapshot` | `#[subscription(snapshot = read_board)]` | 建流后自动先调一次 `read_board(ctx)` 输出首帧，重连自动重拉 |
-| `delivery` | `delivery = "ordered" \| "lossy" \| "reliable"` | 默认保序；高频行情用 `lossy`；断线按序号补发用 `reliable`（见 [reliable-push](../../crates/plugins/docs/RELIABLE-PUSH.md)） |
+`subscribe_topic` 只订阅消息。若订单按用户隔离，必须先核对[对象权限](07-auth.md#对象级授权)，再根据已授权的订单生成频道。快照与事件可能覆盖同一次变化，客户端要按订单 ID 更新状态。
 
 ## 常见排错
 
@@ -358,8 +321,4 @@ flowchart LR
 | 配了 `rate_limit` 后启动失败 | 接口限流依赖 `SecurityPlugin` 提供限流器 | 在 `App::new()` 上补挂 `.plugin(SecurityPlugin::new())` |
 | 开启 `delivery = "reliable"` 后启动失败 | 可靠续订流需要序号与保留存储支持 | 开启 `reliable-push` 特性并注册 `ReliablePushPlugin::new()` |
 
-## 参考
-
-- [Procedure](02-procedures.md)：常规 `#[query]` / `#[mutation]` 读写契约与多端 SDK 生成
-- [Procedure 参考](../PROCEDURE.md)：流式帧格式、`/_rpc/ws` 多路复用与 `snapshot` 属性细则
-- [reliable-push 插件](../../crates/plugins/docs/RELIABLE-PUSH.md)：带单调序号与断线 `resume_from` 补发的可靠订阅
+流帧格式见 [Procedure 参考](../reference/PROCEDURE.md)，断线补发见[可靠推送](../../crates/plugins/docs/RELIABLE-PUSH.md)。

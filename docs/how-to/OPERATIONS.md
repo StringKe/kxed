@@ -1,0 +1,31 @@
+# 上线与值班
+
+## 按目标环境选手册
+
+| 环境 | 从哪里开始 | 首次上线检查 |
+| --- | --- | --- |
+| 现有应用 | [打包镜像](../../deploy/PACKAGING.md) | 镜像包含运行时所需的配置目录和资源 |
+| 单机多服务 | [Docker Compose](../../deploy/compose/README.md) | 选择拓扑，检查挂载、密钥和端口 |
+| Linux 云主机 | [EC2 与 systemd](../../deploy/ec2/README.md) | 用服务账户执行预检，检查进程与日志 |
+| 多副本 | [Kubernetes](../../deploy/k8s/README.md) | 核对实例数、共享存储和滚动策略 |
+| 指标和告警 | [可观测性](../../deploy/observability/README.md) | 确认采集端能够访问内网运维端口 |
+
+## 进程守护与测试部署选型
+
+本机先用 `./app service show` 查看服务定义。没有 systemd 或 launchd 时可以用 `./app service run` 在前台守护进程。安装、更新和卸载见[命令表](../guide/04-commands.md#内建命令)。
+
+## 上线与扩容核对清单
+
+用实际的可执行文件替换 `./app`。在服务使用的目录、账户和环境中执行命令。
+
+1. 启动前运行 `./app config check`。按报告修正键名、取值或缺少的插件。通过预检后还要检查外部依赖。
+2. 把管理端口限制在私网，核对[可信代理与密钥](../../SECURITY.md)。增加副本前按[扩容指南](SCALING.md)切换共享存储。
+3. 启动后执行 `./app probe live --wait` 和 `./app probe ready --wait`。仅在就绪检查成功后接入流量。
+4. 下线前先摘流，运行 `./app drain --status` 查看任务，执行 `./app drain --wait` 等待排空。版本间协议不兼容时按[整批替换](../../deploy/RECOVERY.md#不能滚动的升级)处理。
+5. 发布后再查就绪状态并请求一个业务接口。失败时停止切流，检查[常见问题](../guide/troubleshooting.md)和[回退步骤](../../deploy/RECOVERY.md#回退到上一版-binary)。
+
+## 故障判断
+
+- 进程存活但未就绪，检查依赖状态和启动日志。
+- 任务积压或连接被拒绝，核对[资源上限](../reference/LIMITS.md)和[监控指标](../../deploy/observability/README.md)。
+- 确认接管、断连或磁盘故障后的行为，查[恢复判据](../maintainers/RELIABILITY.md)。

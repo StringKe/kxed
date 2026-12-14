@@ -1,6 +1,6 @@
 # 性能与容量验收
 
-本文定义 kxed release 性能、有界容量与多进程门禁的负载模型、判定阈值与测量口径。被测套件 `benchmark/` 直接链接工作区内的 `kxed`、`kxed-core`、`kxed-runtime`、`kxed-livecell` 与 `kxed-plugins`，运行入口见 [benchmark README](../README.md#运行)。
+先确认[负载和预算](#2-产品预算)，再按[测试项目](#3-release-性能门禁)核对阈值。发布报告保留[运行命令](#5-可重复运行命令)、版本和[实测记录](#7-结果记录格式)。启动方法见[基准测试](../README.md#运行)。
 
 ## 1. 证据语义
 
@@ -8,7 +8,7 @@
 
 | 类别 | 定义与裁决规则 |
 | --- | --- |
-| 产品固定预算 | 代码持续强制执行的队列、内存与期限硬上限，主参考见 [容量与限制](../../docs/LIMITS.md) |
+| 产品固定预算 | 代码持续强制执行的队列、内存与期限硬上限，主参考见 [容量与限制](../../docs/reference/LIMITS.md) |
 | 功能门禁 | 验证生命周期、状态机、错误码与故障恢复语义 |
 | 性能门禁 | release 构建在实际运行中必须达到的吞吐、延迟或指令数阈值 |
 | 运行证据 | 绑定具体 revision 与硬件环境的实测记录；缺失当前证据一律记 `UNKNOWN`，`INFO` 仅记录不参与裁决 |
@@ -17,7 +17,7 @@
 
 ### 1.1 证据边界
 
-本文阈值对所有 revision 生效，某次提交是否达标只看绑定该 revision 的实测记录（最新汇总见 [当前性能结果](../../docs/PERFORMANCE.md)，多机取证流程见 [benchmark/aws](../aws/README.md#新-revision-取证)）。
+本文阈值对所有 revision 生效，某次提交是否达标只看绑定该 revision 的实测记录（最新汇总见 [当前性能结果](../../docs/maintainers/PERFORMANCE.md)，多机取证流程见 [benchmark/aws](../aws/README.md#新-revision-取证)）。
 
 以下三条路径不设独立 release 基准面，按算法复杂度与单测调用计数守护：
 
@@ -31,7 +31,7 @@
 
 ### 2.1 有界资源
 
-[LIMITS 第 1 节](../../docs/LIMITS.md#1-有界资源) 列出的每项有界容量由 `kxed-saturate` 在单进程内超限并发施压 60s（L5 与 L15 设为 180s，Linux 统一导出 `MALLOC_ARENA_MAX=2`），同时满足以下四项判 `PASS`：
+[LIMITS 第 1 节](../../docs/reference/LIMITS.md#1-有界资源) 列出的每项有界容量由 `kxed-saturate` 在单进程内超限并发施压 60s（L5 与 L15 设为 180s，Linux 统一导出 `MALLOC_ARENA_MAX=2`），同时满足以下四项判 `PASS`：
 
 - 接纳与拒绝：窗口内同时观测到正常接纳与有界拒绝，且零非预期错误。
 - 内存平稳：每秒采样四等分取中位数 `Q1..Q4`，不出现 `Q3 > Q2 + max(5%, 8MiB)` 与 `Q4 > Q3 + max(5%, 8MiB)` 同时成立（更慢泄漏由 S21 soak 拦截）。
@@ -49,7 +49,7 @@
 
 ### 2.2 生命周期预算
 
-停机各阶段预算见 [LIMITS 第 2 节](../../docs/LIMITS.md#2-生命周期预算)，由包内生命周期测试与下文 O6、R5、R9、R14 多进程退出门禁共同验证。
+停机各阶段预算见 [LIMITS 第 2 节](../../docs/reference/LIMITS.md#2-生命周期预算)，由包内生命周期测试与下文 O6、R5、R9、R14 多进程退出门禁共同验证。
 
 ## 3. Release 性能门禁
 
@@ -96,7 +96,7 @@ flowchart LR
 | N=2 | `≥ N=1` | `≥ N=1` | 每进程正完成且 1s 内回 200 `ok`，ask 比例记 `INFO` |
 | N=4 / 8 / 10 | `≥ N=1 的 90%` | `≥ N=1 的 90%` | 每进程正完成，HTTP 与 ask 比例记 `INFO` |
 
-辅助对照参数：`--http-control` 同条件对比裸 Axum、完整 `kxed` 与带 JWT RBAC 的 `kxed-authz`；`--network-control` 测量本机与跨实例裸 TCP 往返，剥离内核网络栈瓶颈。
+辅助对照参数：`--http-control` 同条件对比裸 Axum、完整 `kxed` 与带认证的 `kxed-authz`；`--network-control` 测量本机与跨实例裸 TCP 往返，剥离内核网络栈瓶颈。
 
 ### 3.4 多进程 Fabric 门禁
 
@@ -192,7 +192,7 @@ flowchart LR
 | S24 | Fly Resource 表格交互 | 600 行 5 列后台表轮流执行排序、翻页与筛选并导航整页重绘 | 额外校验本机/容器 CPU 与三类回执字节上限 |
 | S26 / S26b | durable Event 可靠发布 | 带 `.key(..)` 发布事件并等待 1 个 vs 4 个 durable 订阅者全部完成（SQLite 与 PG） | 1 订阅者与 4 订阅者互比 |
 | S27 | SQLite 业务写与 Task 争用 | 半数客户端执行业务写事务（间隔 20ms），半数并发提交持久 Task | 同库共享文件 vs `split` 独立 Task 文件 |
-| S28 | WebSocket 逐帧身份复查 | 每帧执行 `require_role` 后回显（内存存储、SQLite 实时查库与 `revalidate_every(1s)`） | 无鉴权 `plain` 对照与每帧 SQL 读次数 |
+| S28 | WebSocket 逐帧身份复查 | 每帧执行 `require_identity` 后回显（内存存储、SQLite 实时查库与 `revalidate_every(1s)`） | 无鉴权 `plain` 对照与每帧 SQL 读次数 |
 
 通用判据与 AWS 10 台 `c7gd.medium`（1 vCPU，基线 `bcbec996`）SSH 放置硬下限：
 
@@ -276,7 +276,7 @@ S22 的 `MORPH_RATIO` 记录计数页 200 次点击，每次只采集计数器�
 
 ## 4. 功能门禁
 
-各层契约单测与集成测试归属见 [仓库布局第 10 节](../../docs/LAYOUT.md#10-测试所有权)，真实应用进程故障注入判据见 [可靠性场景](../../docs/RELIABILITY.md)。
+各层契约单测与集成测试归属见 [仓库布局第 10 节](../../docs/maintainers/LAYOUT.md#10-测试所有权)，真实应用进程故障注入判据见 [可靠性场景](../../docs/maintainers/RELIABILITY.md)。
 
 ## 5. 可重复运行命令
 

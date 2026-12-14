@@ -1,9 +1,10 @@
 # kxed-ledger
 
-Sans-I/O 复式记账引擎、按分片攒批运行时、两阶段预留与内存 / 本地 WAL / SQL（SeaORM）存储插件。
+用整数金额记录借贷、预留、确认和撤销。同步引擎不执行 I/O，持久化由存储层处理。
 
-可直接依赖 `kxed-ledger`，或通过 [`kxed`](https://crates.io/crates/kxed) 的 `ledger` / `ledger-sql` feature 引入并经 `kxed::plugins::ledger` 使用。
+- 单独嵌入记账引擎时依赖 `kxed-ledger`。
+- 在 kxed 应用中启用 `ledger`，通过 `kxed::plugins::ledger` 注册。SQL 存储还需要 `ledger-sql`。
 
-- 官网与文档：<https://kxed.dev>
-- 仓库：<https://github.com/StringKe/kxed>
-- 设计与合同：[`docs/LEDGER.md`](docs/LEDGER.md)
+[记账教程](../../docs/guide/27-ledger.md) · [存储与结算规则](docs/LEDGER.md) · [集群示例](../../examples/consensus-ledger/README.md)
+
+[源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

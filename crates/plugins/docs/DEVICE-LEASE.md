@@ -1,12 +1,8 @@
-# 单账号多端排他操作权
+# 单账号设备租约
 
-> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
-
-确保同一登录用户（`Uid`）名下的多台设备在同一时刻只有一台持有排他操作权（如答题交卷、单机存档同步、云端控台独占），其余设备可查询当前持有者或主动发起接管踢下线。底层租约存于 `CachePlugin` 选中的后端。
+同一账户只能在一台设备操作时，按 `Uid` 申请租约。其他设备可查看持有者或请求接管。多进程部署需要共享缓存。
 
 ## 快速接入
-
-在 `Cargo.toml` 开启主包 `kxed` 的 `session-lease` 特性（生产多进程部署请一并开启 `cache-redis`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["session-lease"] }`）：
 
 ```toml
 [dependencies]
@@ -32,7 +28,7 @@ backend = "redis"
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
 use kxed::plugins::cache::CachePlugin;
-use kxed::plugins::device_lease::{AppCtxDeviceLease, DeviceLeasePlugin};
+use kxed::plugins::session::{AppCtxDeviceLease, DeviceLeasePlugin};
 use kxed::plugins::redis::RedisPlugin;
 use kxed::prelude::*;
 use std::time::Duration;
@@ -64,26 +60,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-子 crate 独立接入最小示例：
-
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::cache::CachePlugin;
-use kxed_plugins::device_lease::{AppCtxDeviceLease, DeviceLeasePlugin, Lease};
-use std::time::Duration;
-
-fn plugins() -> (CachePlugin, DeviceLeasePlugin) {
-    (CachePlugin::new(), DeviceLeasePlugin::new())
-}
-
-async fn acquire_round(ctx: &AppCtx, device: &str) -> Result<Lease, AppErr> {
-    let uid = ctx.require_identity().await?.uid();
-    Ok(ctx.device_lease()?.acquire(&uid, device, Duration::from_secs(60)).await?)
-}
-```
-
-## 核心操作方法
+## 申请、续期和接管
 
 通过 `ctx.device_lease()?` 获取 `DeviceLease` 句柄（`device` 字符串为应用自定义的设备标识）：
 
@@ -91,8 +68,10 @@ async fn acquire_round(ctx: &AppCtx, device: &str) -> Result<Lease, AppErr> {
 | --- | --- |
 | `acquire(uid, device, ttl)` | 无人持有时获取租约；本设备已持有时直接续期；其他设备正持有时返回 `DeviceLeaseError::Taken { holder }` |
 | `renew(&lease, ttl)` | 仅当租约仍归本设备持有时延长 `ttl`，已被抢占或过期则返回 `DeviceLeaseError::Lost` |
-| `takeover(uid, device, ttl)` | CAS 原子抢占操作权：若旧持有者在线，自动推送 `device.lease.taken` 通知并断开其连接（WebSocket close code 1008） |
+| `takeover(uid, device, ttl)` | 接收 `&Uid`，成功返回新 `Lease`。无人持有时申请，同设备持有时续期，其他设备持有时尝试原子切换 |
 | `holder(uid)` | 查询当前持有操作权的设备标识，无人持有或已过期返回 `Ok(None)` |
+
+切换持有者后，框架尝试按 UID 发送 `device.lease.taken`，并在有连接控制器时调用 `disconnect_user`。同一 UID 的所有连接都可能断开，包括发起接管的设备。客户端重连后要重新确认持有者。
 
 ## 错误码与运行期边界
 

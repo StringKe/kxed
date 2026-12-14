@@ -41,8 +41,8 @@ fn the_key_table_and_consistent_rows_must_match_the_registrations() {
     assert_eq!(
         check(DOCUMENT, &keys),
         [
-            "docs/CONFIGURATION.md:15: `dispatch.timeout` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
-            "docs/CONFIGURATION.md:16: `residents.quorum` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
+            "docs/reference/CONFIGURATION.md:15: `dispatch.timeout` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
+            "docs/reference/CONFIGURATION.md:16: `residents.quorum` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
         ]
     );
     keys.insert("dispatch.timeout".to_owned());
@@ -51,9 +51,9 @@ fn the_key_table_and_consistent_rows_must_match_the_registrations() {
     assert_eq!(
         check(DOCUMENT, &keys),
         [
-            "docs/CONFIGURATION.md:7: `dispatch.timeout` is registered as cluster_consistent but missing from the 集群一致键 table",
-            "docs/CONFIGURATION.md:7: `residents.quorum` is registered as cluster_consistent but missing from the 集群一致键 table",
-            "docs/CONFIGURATION.md:7: `audit.actor_id_length` is in the 集群一致键 table but no config_section! registers it as cluster_consistent",
+            "docs/reference/CONFIGURATION.md:7: `dispatch.timeout` is registered as cluster_consistent but missing from the 集群一致键 table",
+            "docs/reference/CONFIGURATION.md:7: `residents.quorum` is registered as cluster_consistent but missing from the 集群一致键 table",
+            "docs/reference/CONFIGURATION.md:7: `audit.actor_id_length` is in the 集群一致键 table but no config_section! registers it as cluster_consistent",
         ]
     );
     assert!(check("没有表。\n", &BTreeSet::new())[0]

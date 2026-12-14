@@ -1,4 +1,4 @@
-//! 带负载的 SIGTERM 停机与本地滚动替换：真实 full-backend 进程在持续 HTTP、WebSocket 与在途持久 Task 下按 SPEC 第 13 节的 30 秒窗口以 0 退出，判据与它不代表什么见 `docs/RELIABILITY.md`。
+//! 带负载的 SIGTERM 停机与本地滚动替换：真实 full-backend 进程在持续 HTTP、WebSocket 与在途持久 Task 下按 SPEC 第 13 节的 30 秒窗口以 0 退出，判据与它不代表什么见 `docs/maintainers/RELIABILITY.md`。
 
 pub(crate) mod load;
 mod presence;
@@ -14,7 +14,7 @@ use anyhow::{bail, ensure, Context, Result};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-/// 部署资产给进程的退出窗口，含 SIGTERM 后的摘流等待，见 docs/SPEC.md 第 13 节。
+/// 部署资产给进程的退出窗口，含 SIGTERM 后的摘流等待，见 docs/reference/SPEC.md 第 13 节。
 const EXIT_WINDOW: Duration = Duration::from_secs(30);
 const RESULT_WINDOW: Duration = Duration::from_secs(30);
 

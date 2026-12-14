@@ -1,20 +1,19 @@
-# Fabric 传输选择
+# Fabric 节点间传输协议
 
-> [!NOTE]
-> 本文定义 Fabric 跨进程加密传输协议、流量分档背压、wire kind 清单、放置视图多数派门控与 PSK 密钥轮换合同。传输基准直接链接产品代码，负载阈值与最近实测分别见 [性能与容量验收](../../../benchmark/docs/BENCH.md)、[benchmark 说明](../../../benchmark/README.md) 与 [性能数据](../../../docs/PERFORMANCE.md)。
+Fabric 只承载同一集群的内部通信。`FabricKernel` 在插件 `build` 前启动，等所有插件停机后再关闭。业务调用由 [Task](TASK.md)、[Resident](RESIDENT.md) 等模块发起。
 
 ## 产品定位
 
-Fabric 是 kxed 运行时的内部通信底座，不是业务 API、Plugin 或独立中间件。`FabricKernel` 在默认装配执行任何 Plugin `build` 前启动，在全部 Plugin 完成停机后才于独立预算内最后关闭。
-
-- **单实例与多实例透明一致**：`N=1` 直走内存 mailbox，`N>1` 按 `fabric.discovery.mode`（`"multicast"` / `"storage"` / `"seeds"`）发现对端并经私网加密会话传输内部 wire kind；业务层不感知 `NodeId` 也不直接调用 `tell` / `ask`。
-- **职责分层**：Fabric 负责成员发现、加密传输、放置视图一致性与有界背压；持久任务的租约与至少一次执行由 Task 存储保证，实体串行与版本隔离由 Resident 保证，传输层严格区分「入队接纳」「执行完成」与结局未知的 `Interrupted`。
+- 本机消息走[内存队列](FABRIC.md)。远端节点通过 `fabric.discovery.mode` 指定的 `multicast`、`storage` 或 `seeds` 相互发现。
+- Fabric 区分入队、执行完成和结果未知的 `Interrupted`。任务存储负责租约与至少一次执行，Resident 负责串行处理和隔离旧版本。
 
 ## 传输结论
 
-`crates/runtime/src/fabric` 在成熟密码学与异步原语之上自主实现帧协议与多级背压：
+每对存活节点共用一条 TCP 连接。
 
-- **本机短路与单连接加密会话**：本机调用不进网络栈；每对存活节点维护唯一 TCP 连接，交换 5 字节明文头（`KXEN` + `HELLO_VERSION`）、完成 Noise 握手、在 AES-256-GCM 层交换 28 字节 Hello 与至多 4096 项 wire 形状表后互发 1 字节接纳确认（跨 `HELLO_VERSION` 须整批替换升级，Kubernetes 步骤见 [deploy/k8s](../../../deploy/k8s/README.md)）：
+1. 交换 5 字节明文头，包括 `KXEN` 和 [`HELLO_VERSION`](../src/fabric/session/mod.rs)。版本不同须[整批升级](../../../deploy/k8s/README.md)。
+2. 完成 Noise 握手后，在 AES-256-GCM 加密通道交换 28 字节 Hello 与最多 4096 项 wire 形状表。
+3. 双方各发 1 字节确认接纳。
 
 | 握手与拨号条件 | 处置行为 | 指标或日志 |
 |---|---|---|
@@ -23,7 +22,7 @@ Fabric 是 kxed 运行时的内部通信底座，不是业务 API、Plugin 或�
 | 因 gossip 未收敛被拒导致拨号失败 | 重拨间隔封顶一个 mesh tick（100ms），不翻倍 | 每次失败照常计数 |
 | 对端已发 `Departing` 宣告同代退出 | 停止对该代重拨，直至移出视图或换新代次 | - |
 | 写出接纳确认后、安装路由前本机开始停机 | 拒绝安装并关连接，窗口内在途 ask 结算为 `Interrupted` | - |
-| preamble 魔数非 `KXEN` 或 `HELLO_VERSION`（当前 18）不符 | 明文头与 gossip 层双重 fail-closed 拦截断开 | 异版本写 warn 并计 `kxed_fabric_hello_version_mismatch_total` |
+| preamble 魔数非 `KXEN` 或 `HELLO_VERSION`不符 | 明文头与 gossip 层双重 fail-closed 拦截断开 | 异版本写 warn 并计 `kxed_fabric_hello_version_mismatch_total` |
 | 版本不符或密钥不一致日志限频 | 出站在首败与原因变化时打 warn，入站按原因共享 30 秒限频窗口 | 其余降为 debug 并累计 `suppressed` |
 
 - **单条 Session 信用分档与字节双控**：每条连接维护 `0..=256` 条应用信用与 `8MiB` 字节预算，触底或超字节立即回 `Reject::Busy`，最后 1 条槽位（`PROBE_CREDIT_RESERVE`）专留给 24 字节放置探针且免计 8MiB 预算：
@@ -45,7 +44,10 @@ flowchart LR
 | 其余控制面 Tell（Presence 同步、其余 Task 传输） | 地板 1，最多用 255 条 | 洪泛与挂起 Ask 压满后仍保底 15 条控制余量 |
 | 放置探针（`KIND_PLACEMENT_VIEW`） | 地板 0，独占最后 1 条保留槽 | 免计 8MiB 预算，确保满载时不被误判静默拆连 |
 
-- **时间轮、直派与隔离**：10ms 最小堆时间轮管理超时（零时限立即回 `Timeout`，超 30 年截断为 30 年）；无积压时 reader 解码后原地直派（`crates/runtime/src/fabric/session/dispatch.rs`）；入站 24 个业务 Ask 前置四条上限 16 的分类队列防慢类别饿死其他请求；正常停机发 `Departing` 帧通知对端停止无谓重试；`tell_acked` 由业务入队与 `AckBatch` 写出共同持信用锁，保证回执必先于 `Credit` 发出。
+- **超时**。10ms 最小堆时间轮管理超时。零时限立即返回 `Timeout`，超过 30 年按 30 年计算。
+- **派发**。无积压时，[reader](../src/fabric/session/dispatch.rs) 解码后直接派发。入站 24 个业务 Ask 执行额度前有四条各限 16 条的[分类队列](FABRIC.md#33-ask-和-ackbatch)，避免慢请求占满全部额度。
+- **回执**。`tell_acked` 的业务入队与 `AckBatch` 写出共同持有信用锁，先发回执，再发 `Credit`。
+- **停机**。正常停机发送 `Departing`，通知对端停止重试。
 
 ### 依赖边界
 
@@ -76,8 +78,6 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 | `KIND_NODE_STAT` | 31 | `stat --cluster` 跨节点进程内计数采集 | management 端点 -> 全部存活成员 | `ask`，`Dest::Node`（drain 期仍应答） |
 | `DISPATCH_KIND` | 33 | `#[dispatch]` 远端函数调用 | facade -> 按负载与预占选出的执行节点 | `ask`，`Dest::Node` |
 
-多播与按用户寻址的聚合及限流规则：
-
 - **`Dest::Topic` 扇出**：任一对端接纳即回 `Ok`（部分忙碌计 `kxed_topic_partial_busy_total`），全员失败按 `Busy > TooLarge > Closed > PeerDead > NoRoute` 聚合；`tell_acked` 多播失败优先返回 `Timeout` / `Interrupted` 防误当未执行重发。
 - **`Dest::User` 收敛扇出两级限流**：已知 owner 单跳直投；路由为空时触发收敛扇出，并实施按 `uid` 窗口限流与否定缓存保护：
 
@@ -89,7 +89,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 | 全进程在途 acked 扇出已达 16 个（`ACKED_IN_FLIGHT`） | 立即回 `Busy`，不扣该 `uid` 窗口次数 | `kxed_fabric_user_convergence_acked_full_total` |
 | 4096 `uid` 表满且无过期项可清（每 250ms 至多扫一次） | 新 `uid` 共用每秒 256 次溢出池，耗尽回 `NoRoute` 或 `Busy`；已入表 `uid` 保底不变 | `kxed_fabric_user_convergence_suppression_total` |
 
-`FabricHandle::push_user` 的结局映射如下：
+`FabricHandle::push_user` 按投递结果返回不同错误。
 
 | 投递路径 | 传输结局 | 返回 `UserPushError` |
 |---|---|---|
@@ -100,7 +100,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### wire 形状表
 
-宏为 `#[task]`、`#[event]`、`#[dispatch]` 与 `#[resident]` 计算的 64 位形状指纹随 Hello 交换（业务载荷按字段名 CBOR 编码，见 [`SPEC.md` 第 7.10 节](../../../docs/SPEC.md#710-载荷编码与兼容)），仅作诊断不阻断收发：
+宏为 `#[task]`、`#[event]`、`#[dispatch]` 与 `#[resident]` 计算的 64 位形状指纹随 Hello 交换（业务载荷按字段名 CBOR 编码，见 [`SPEC.md` 第 7.10 节](../../../docs/reference/SPEC.md#710-载荷编码与兼容)），仅作诊断不阻断收发：
 
 | 比对结果 | 行为 | 指标 |
 |---|---|---|
@@ -109,7 +109,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### wire golden
 
-`crates/runtime/src/fabric/tests/wire_golden/mod.rs` 将握手、Hello、全系帧、探针与 gossip 字节钉死在 `HELLO_VERSION`（当前 `0x12` / 18）与 `pinned.rs` 追加表上；Resident、Event、Presence、facade Task/dispatch 与 `kxed-runtime` 内部共十一处 golden 测试同步守护内部 postcard 布局（Livecell 转发单独受 `LC_VERSION` 保护），任何不兼容改动均须同步抬升 `HELLO_VERSION`。
+[协议测试](../src/fabric/tests/wire_golden/mod.rs)固定握手、Hello、帧、探针和 gossip 的字节布局。修改 postcard 编码时同步检查各模块的 golden 测试和 `pinned.rs`。有不兼容改动须递增 `HELLO_VERSION`，Livecell 转发另用 `LC_VERSION`。
 
 ### trace context
 
@@ -129,7 +129,9 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### 已保留、未启用
 
-保留段内的 `1, 2, 6, 11, 12, 13, 14, 20, 23` 无生产发送方，`0` 为最后空闲保留号，绝不回收给用户声明。Livecell 多实例页面在 token 前 16 位编码 `pinned_tag(NodeId, generation)` 经 `KIND_PLUGIN_SESSION` 转发，节点下线后引导浏览器重挂（见 [Livecell 多实例部署合同](../../livecell/docs/LIVECELL.md#8-多进程与部署)）。
+保留号 `1, 2, 6, 11, 12, 13, 14, 20, 23` 无生产发送方。`0` 是最后一个空闲保留号，不用于用户声明。
+
+[Livecell 多实例页面](../../livecell/docs/LIVECELL.md#8-多进程与部署)在 token 前 16 位编码 `pinned_tag(NodeId, generation)`，经 `KIND_PLUGIN_SESSION` 转发。节点下线时引导浏览器重挂。
 
 ## 成员面与放置视图
 
@@ -142,9 +144,13 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 | `work_intake` | `true` / `false`（进入停机 drain 立即置 `false` 切走新任务与 dispatch，不改 `placement_view`） | 缺失视为 `true` |
 | `queue_depth`、`conn_count` | 十进制整数 | 视为 `0`，仅作负载选路与观测 |
 | `placement_view` / `placement_silent` | 16 位 hex blake3 指纹 / 逗号分隔升序 32 位 NodeId（至多 32 项） | 视为 `None` / 空报告 |
-| `cluster_consistent` | 16 位 hex [集群一致键](../../../docs/CONFIGURATION.md#集群一致键) 摘要（不符计 `kxed_fabric_cluster_consistent_mismatch_total` 并 30s 限频 warn，不拆网） | 跳过比对 |
+| `cluster_consistent` | 16 位 hex [集群一致键](../../../docs/reference/CONFIGURATION.md#集群一致键) 摘要（不符计 `kxed_fabric_cluster_consistent_mismatch_total` 并 30s 限频 warn，不拆网） | 跳过比对 |
 
-放置策略分两类：可从存储重建的 Resident 与显式内存 Cron 用 HRW 哈希（扩缩容仅迁移约 `1/N` 键，停机用 `resident_peers_adopted()` 确认切换，见 [`RESIDENT.md` 第 6 节](RESIDENT.md#6-接管门控)）；纯内存 Livecell 页面用 Pinned 标签直达；默认持久 Task 与 Cron 直接由共享数据库或 Redis 协调。
+| 对象 | 放置和接管 |
+| --- | --- |
+| 可从存储重建的 Resident、显式内存 Cron | HRW 哈希，扩缩容约迁移 `1/N` 的键。停机时用 `resident_peers_adopted()` [确认切换](RESIDENT.md#6-接管门控) |
+| 纯内存 Livecell 页面 | 通过 Pinned 标签直达持有页面的节点 |
+| 默认持久 Task 与 Cron | 共享数据库或 Redis 协调 |
 
 ### 失效检测与 session 生命周期的配置
 
@@ -158,13 +164,22 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### `fabric.placement.quorum` 的传输面含义
 
-- **配置推导与校验**：单实例（`fabric.seeds` 为空且未开 `fabric.discovery.mode`）时固定为 `1`；启用组网时缺省取 `fabric.placement.expected_nodes / 2 + 1`（两者均未配、最终值 `< 2` 或 `quorum * 2 <= expected_nodes` 直接拒绝启动；未开启组网的实例若运行期被连入则打 warn）。
-- **3 秒探针新鲜度与隔离范围**：`PlacementAgreement` 由每 100ms 直推的 `KIND_PLACEMENT_VIEW` 双向时钟回显验证 3 秒新鲜度 TTL，`agreeing >= quorum` 才放行有状态放置（见 [BENCH 第 3.5 节](../../../benchmark/docs/BENCH.md#35-resident-多进程门禁)）；未达多数派仅使 Resident 与内存 Cron degraded，不阻断普通 `tell`/`ask` 与推送（半死节点满 15s 静默剥离，见 [`RESIDENT.md` 第 7 节](RESIDENT.md#7-容错边界)）。
-- **运行期高水位防脑裂**：未配 `expected_nodes` 时按活节点峰值检查 `peak > 1 && quorum <= peak / 2`，触发即置 `kxed_fabric_placement_quorum_undersized = 1` 并锁定 `QuorumUndersized`（优雅退出自动下调，崩溃缩容调 `reset_fabric_peak_live_nodes()`）。
+| 部署方式 | quorum 取值 | 异常处理 |
+| --- | --- | --- |
+| 单实例，`fabric.seeds` 为空且未启用 `fabric.discovery.mode` | 固定为 `1` | 运行期被连入时写 warn |
+| 启用组网 | 默认 `fabric.placement.expected_nodes / 2 + 1` | 两项均未配置、结果 `< 2` 或 `quorum * 2 <= expected_nodes` 时拒绝启动 |
+
+- **探针**。`PlacementAgreement` 每 100ms 直推 `KIND_PLACEMENT_VIEW`，用双向时钟回显验证 3 秒 TTL。仅 `agreeing >= quorum` 时放行有状态放置。见 [BENCH 第 3.5 节](../../../benchmark/docs/BENCH.md#35-resident-多进程门禁)。
+- **未达多数派**。Resident 与内存 Cron 进入降级状态，普通 `tell`、`ask` 和推送继续。静默满 15s 的节点会被[剥离](RESIDENT.md#7-容错边界)。
+- **运行期检查**。未设置 `expected_nodes` 时，若存活节点峰值满足 `peak > 1 && quorum <= peak / 2`，锁定 `QuorumUndersized` 并置 `kxed_fabric_placement_quorum_undersized = 1`。
+- **缩容**。优雅退出会自动下调峰值。崩溃缩容后调用 `reset_fabric_peak_live_nodes()`。
 
 ## 所有权和数据路径
 
-全部队列、请求表与连接协程归 `FabricKernel` 所有，在 `PluginManager` 12 秒停机预算结束后执行独立收尾（此时尚未开始的排队 Ask 直接回 `Closed` 供对端改投，仅运行中 handler 等至截止后返回 `Interrupted`）。入站密文原地解密零拷贝交付，连接非 `Departing` 关闭时未执行帧计入 `kxed_fabric_inbound_drop_total{reason="session_closed"}`。
+`FabricKernel` 持有队列、请求表和连接协程。`PluginManager` 的 12 秒停机预算结束后，Fabric 单独收尾。
+
+- 排队未执行的 Ask 立即返回 `Closed`，对端可改投。运行中的 handler 等到截止，仍未完成时返回 `Interrupted`。
+- 入站密文原地解密，零拷贝交付。连接未发 `Departing` 就关闭时，未执行帧计入 `kxed_fabric_inbound_drop_total{reason="session_closed"}`。
 
 ### 投递结局的三分类
 
@@ -176,7 +191,9 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 | `is_backpressure()` | `Busy`、`Overloaded` | `Busy`、`PeerBusy`、`Overloaded` | 暂时过载未执行，退避后重试安全 |
 | `may_have_executed()` | `Timeout`、`Interrupted`、`TooLarge`、`Handler(_)` | `Timeout`、`Interrupted` | 对端可能已执行（含应答超限），禁止自动重发，由业务幂等裁决 |
 
-单对端在途配额上限 256 槽（超限回 `Overloaded` 并计 `kxed_fabric_ask_peer_quota_full_total` / `ack_peer_quota_full_total`），串线伪造结算帧丢弃并计 `kxed_fabric_foreign_settle_total`。每条 session 关闭与入站握手拒绝分类统计如下：
+单对端在途配额上限 256 槽（超限回 `Overloaded` 并计 `kxed_fabric_ask_peer_quota_full_total` / `ack_peer_quota_full_total`），串线伪造结算帧丢弃并计 `kxed_fabric_foreign_settle_total`。
+
+按关闭原因和入站握手拒绝原因分别统计。
 
 | 指标族 | 标签或细分计数 | 触发条件 |
 | --- | --- | --- |
@@ -185,13 +202,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ## 为什么没有直接采用 RPC 或 actor 框架
 
-多实例集群底座须同时满足「本机零网络栈开销、原生区分非阻塞 `tell` 与 `ask`、条数与字节双维背压、单连接多路优先级调度、以及与成员代际和停机预算合一」五项约束：
-
-| 底层或候选组件 | 处置结论与原因 |
-|---|---|
-| `tokio`、`bytes`、`flume`、`blake3`、`snow`、`ring`、`curve25519-dalek` | 直接复用为异步、零拷贝、通道、哈希与 Noise/AEAD 密码学基础零件 |
-| `kxed-chitchat`（[`third_party/chitchat`](../../../third_party/README.md) 安全补丁副本） | 复用承担 UDP gossip 成员控制面，不承载高吞吐业务帧流 |
-| `quinn`（QUIC） / `tarpc`、`tonic`、`remoc` / 远程 actor 框架 | 证书开销与流字节窗口无法替代本机短路与条数信用分档；RPC 缺原生非阻塞 `tell`；远程 actor 强绑业务范式 |
+Fabric 需要本机直投、非阻塞 `tell`、带应答的 `ask`，还要在一条连接上按条数、字节与优先级调度。框架自己处理这些约束，使用 [`kxed-chitchat`](../../../third_party/README.md) 做 UDP 成员发现，业务帧单独走 TCP。
 
 域名 seed 解析限制单域名至多一个后台解析线程（单轮限时 5s，超时计 `kxed_fabric_seed_resolve_failure_total` 并在下一轮复用原 future 防线程泄漏）。
 
@@ -199,7 +210,12 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### `fabric.psk` 提供什么
 
-任一 Fabric 端点（cluster/gossip 的 `bind` 或 `advertise`）离开回环地址时必须配置至少 32 UTF-8 字节的 `fabric.psk`（`KXED__FABRIC__PSK`，过短时报 `fabric.psk must be at least 32 bytes` 且不回显原值；全回环省略时单机用随机密钥，带回环 `seeds`/`bind` 用联调常量 `kxed-fabric-loopback-only`，见 [配置说明](../../../docs/CONFIGURATION.md) 与 [安全说明](../../../SECURITY.md#fabricpsk-的安全属性)）。子密钥经 `blake3::derive_key` 派生：
+检查 cluster 和 gossip 的全部 `bind` 与 `advertise` 地址。
+
+- 任一地址不在回环范围内，必须配置 `fabric.psk`（`KXED__FABRIC__PSK`）。UTF-8 编码至少 32 字节，过短时报 `fabric.psk must be at least 32 bytes`，不回显原值。
+- 地址均为回环且省略密钥时，单机使用随机密钥。带回环 `seeds` 或 `bind` 的本地联调用 `kxed-fabric-loopback-only`。
+
+参见[配置说明](../../../docs/reference/CONFIGURATION.md)和[安全说明](../../../SECURITY.md#fabricpsk-的安全属性)。子密钥由 `blake3::derive_key` 派生。
 
 | 子密钥 | 派生上下文与用途 |
 |---|---|
@@ -223,7 +239,7 @@ TCP 会话具备临时 X25519 前向保密且不绑定 IP（兼容容器 NAT）�
 
 ### 可观测性
 
-配置 `server.management.bind` 可将 `/metrics`、`/healthz`、`/readyz` 隔离至专属运维端口；内部拒绝日志按 kind 5 秒限频且绝不打印业务载荷或用户 `uid`。核心排障指标如下：
+配置 `server.management.bind` 可将 `/metrics`、`/healthz`、`/readyz` 隔离至专属运维端口。内部拒绝日志按 kind 每 5 秒最多一条，省略业务载荷和用户 `uid`。
 
 | 指标 | 排障含义 |
 |---|---|
@@ -236,4 +252,6 @@ TCP 会话具备临时 X25519 前向保密且不绑定 IP（兼容容器 NAT）�
 
 ## 产品验证
 
-传输层性能与故障恢复由顶层 [`benchmark/`](../../../benchmark/README.md#运行) 在真实 `FABRIC_PSK` 加密路径上验证（阈值见 [BENCH 第 3.1 至 3.5 节](../../../benchmark/docs/BENCH.md#3-release-性能门禁)）。未在当前工作树实测的项记为 `UNKNOWN`；对比 `--channel-control` 裸 TCP 基线时须区分多核合批摊薄环境与 1 vCPU 单核共享调度环境。
+用 [benchmark](../../../benchmark/README.md#运行) 验证真实 `FABRIC_PSK` 加密连接，并以 `--channel-control` 的裸 TCP 为基线。单核和多核分别记录。
+
+对照[验收阈值](../../../benchmark/docs/BENCH.md#3-release-性能门禁)和[实测数据](../../../docs/maintainers/PERFORMANCE.md)。

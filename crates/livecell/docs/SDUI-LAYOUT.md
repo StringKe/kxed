@@ -1,0 +1,324 @@
+# SDUI 导航与反馈
+
+[组件索引](SDUI.md) · [页面外观](#容器外观) · [导航](#布局与导航) · [反馈](#反馈) · [浮层](#浮层) · [菜单](#menu) · [页内目录](#anchor)
+
+## 面板与导航
+
+`PanelLayout` 组合侧栏、顶栏和内容区。注册后台路由与账户流程见 [Fly](FLY.md#panel)。
+
+### 页面文案与 Document
+
+| 组件 / 类型 | 作用与核心配置 |
+| --- | --- |
+| `PageChrome` / `Document` | `PageChrome::capture` 采标题。`Document` 收 `main`、`sidebar`、`topbar`、`breadcrumb`（`DocumentError::DuplicateSlot`）与 `set_body_attribute` |
+| `ThemeSwitch` | 顶栏按钮（`kxed-theme-switch-trigger`），切换 Light/Dark/Auto 并写 `THEME_ATTRIBUTE`（`data-kxed-theme`）与 `THEME_STORAGE_KEY`（`kxed-theme`），首屏由同步 `theme.js` 防闪白 |
+| `ViewerProfile` | 宿主在 `mount` 调 `set_viewer_profile`、`render` 调 `with_viewer_profile` 注入（见 [FLY.md 的 Panel](FLY.md#panel)），子组件由 `viewer_profile()` 读取 |
+| `UserMenu` | 共用 [Menu](#menu) 漫游（同名设 `key`）。`UserMenu::from_profile` 展示 `kxed-user-menu-avatar` 与角色副标题 |
+| `TenantSwitcher` | `from_profile` 支持导航式（`path_template`/`url_using`/`external()`/`more(Link)`）与 POST 式 `submit_to(TenantSubmit::new(action, csrf))`（读 `csrf_token(&session)`） |
+
+### 容器外观
+
+`Section`、`Fieldset`、`Card`、`Collapse`、`Tabs` 与 `Infolist` 统一通过 `.surface(Surface)` 设置外框风格（输出 `data-kxed-surface`）。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    let section = |title: &'static str, surface| {
+        Section::make(title)
+            .surface(surface)
+            .schema(Schema::new().component(Placeholder::make("surface_note").content("区块内容")))
+    };
+    (
+        ctx.render(section("卡片", Surface::Card)),
+        ctx.render(section("填充", Surface::Filled)),
+        ctx.render(section("朴素", Surface::Plain)),
+    )
+}
+```
+
+| `Surface` | 中文 | 外观 |
+|---|---|---|
+| `Card` | 卡片 | 分隔线色描边、md 圆角、`--kxed-surface` 底色、xs 阴影与内边距 |
+| `Plain` | 无边框分组 | 没有描边、底色、阴影与外围内边距，标题与内容之间保留分组间距，相邻分组之间用细分隔线区分 |
+| `Filled` | 浅底填充 | 没有描边，`--kxed-subtle` 浅底、md 圆角与内边距 |
+| `Auto`（默认） | 自动 | 最外层按 `Card` 渲染，嵌在 `card`、`filled` 或 `auto` 容器里按 `Plain` 渲染 |
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{Card, Fieldset, Schema, Section, Surface, TextInput};
+
+fn profile_card() -> Card {
+    Card::make().title("Profile").child(
+        Section::make("Contact")
+            .surface(Surface::Plain)
+            .schema(Schema::new().component(TextInput::make("email"))),
+    )
+}
+
+fn filled_group() -> Fieldset {
+    Fieldset::make("Address").surface(Surface::Filled).compact()
+}
+```
+
+- **自动去重** `Auto` 由 CSS 选择器在外层有框容器内自动降级为 `Plain`，避免卡片套卡片（显式嵌套两个 `Surface::Card` 会在开发期报错）。
+- **组件差异** `Section` 与 `Fieldset` 支持 `compact()`。`Tabs` 的 `surface` 控制整体外框（不影响改页签头的 `Tabs::card()`）。`Infolist` 在 `Card`/`Filled` 下用 `density(TableDensity)` 调整疏密。
+
+### 布局与导航
+
+`PanelLayout` 提供包含侧栏、顶栏、多标签页栏与响应式内容区的应用骨架，主导航位置由 `navigation_mode(NavigationMode)`（输出 `data-kxed-layout`）决定。
+
+| 取值 | 桌面 | 48rem 以下 |
+| --- | --- | --- |
+| `Side`（默认） | 侧栏放整棵导航，顶栏放折叠键、面包屑与工具区 | 侧栏是抽屉 |
+| `Top` | 顶栏横跨整行放品牌位、横排导航与工具区，无侧栏。放不下的入口收进「更多」下拉 | 横排导航隐藏，折叠键打开整棵导航抽屉。`fixed_sidebar` 与 `without_sidebar` 不生效 |
+| `Mix` | 顶栏放一级入口，侧栏切换显示当前入口的子导航段，无子项时不出侧栏 | 一级入口换到顶栏第二行横向滚动，侧栏是抽屉 |
+
+导航权限裁决是异步过程，必须在 `mount` 中调用 `Navigation::resolve` 预先生成可见导航树（公开无权限导航可用同步的 `resolve_public`）。
+
+<!-- 不编译：`LiveComponent` 的 `mount` 方法体，引用所在组件的 `self.navigation`、`self.access` 与应用的 `navigation()` -->
+```rust,ignore
+async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+    self.navigation = navigation().resolve(&self.access, ctx.viewer(), ctx.path()).await?;
+    Ok(())
+}
+```
+
+| 组件 / 能力 | 关键配置与运行行为 |
+| --- | --- |
+| `PanelLayout` 外壳 | `width(ContentWidth)`。含 `topbar_start`/`end`、`sidebar_header`/`footer`、`header_action`、`without_fixed_header`、`fixed_sidebar`、`without_sidebar` |
+| 侧栏折叠 | 展开 256px、折叠 64px、顶栏 56px（`kxedSidebar` 写 `data-kxed-sidebar` 存 `SIDEBAR_STORAGE_KEY`/`sidebar_scope`，窄屏写 `data-kxed-drawer`） |
+| 首字徽记与分组折叠 | 折叠态生成 `kxed-nav-initial` 与 `sdui-navigation-badge` 说明。`NavigationGroup::collapsible()`/`collapsed()` 由 `kxedNavGroup` 持久化 |
+| `Brand` 与骨架 | `Brand` 含 `logo_image*`、`wordmark_image*`。`NavigationItem`/`Link::skeleton`、`Table::route_skeleton()` 写 `data-kxed-skeleton`（`RouteSkeleton`） |
+| `tabs_bar()` 多标签栏 | 由 `kxedTabsBar` 在 `TABS_STORAGE_KEY`（`kxed-tabs` 或 `tabs_bar_scope`）记录访问路径并切换（不保活实例），首个导航项固定为不可关闭的首页，溢出显示横向滚动箭头 |
+| `Navigation` 裁决 | `NavigationAccess`（并发 `NAVIGATION_CONCURRENCY` = 8，`navigation_access`/`AllowAllNavigation`）配 `authorize_with`（`data-kxed-active`/`trail`） |
+| `NavigationBadge` | 支持同步计数，或调 `deferred()` 后通过 `navigation_badge_target`、`navigation_badge_html`、`navigation_badge_name_target`、`navigation_badge_name_html` 异步 morph 推送 |
+| `Breadcrumb` / `SubNavigation` | `Breadcrumb::from_navigation` 自动提取路径（超 5 段折叠中间层至 Tooltip，`link_at` 可改写链接）。`SubNavigation` 在内容区顶部渲染二级页签导航 |
+| `GlobalSearch` | `GlobalSearchState`（`MAX_SEARCH_CHARS`、`DEFAULT_MIN_LENGTH`）调 `GlobalSearchSource::search`/`search_loader`（`SearchResult`），`kxedSearch` 响应 `⌘K` |
+| `FusedGroup` | 将一组相邻控件与按钮去除内侧圆角拼成一体，通过 `label(..)` 设置 `aria-label` |
+| `Dashboard` | 分 header/body/footer 排布 widget，支持 `data(Value)`/`set_data` 与整页 `state(ViewState)`/`set_state`/`view_state()`/`status_view`（单卡状态见[只读详情与仪表盘](SDUI-CHARTS.md#只读详情与仪表盘)） |
+| `ResourcePage` | 提供标题、页头动作与 `status(impl SchemaComponent)`。将 `render_form(ctx, schema, submit, cancel)` 返回的视图传给 `page.render(ctx, body)` 可组成表单页（CRUD 约束见 [Fly](FLY.md)） |
+
+## 反馈
+
+反馈组件同步显示传入的状态。取数和轮询由宿主负责。
+
+提示条、可关闭提示条、空态与输入骨架。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn feedback(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    (
+        ctx.render(Alert::info("每小时自动部署一次。")),
+        ctx.render(Alert::success("备份已完成。").closable()),
+        ctx.render(
+            EmptyState::make()
+                .title("还没有发票")
+                .description("第一笔订单完成后，发票会显示在这里。"),
+        ),
+        ctx.render(Skeleton::input()),
+    )
+}
+```
+
+### 选择反馈组件
+
+- **操作前** 纯文本说明统一用 `Tooltip`（仅 `<option>` 与 SVG `<title>` 用原生。自定义调 `ActionChrome::wrap_tooltip`、`PreparedColumn::wrap_cell_tooltip`）。含操作用 `Popover`，不可逆确认用 `Popconfirm`。
+- **操作中** 命令在途用 `Spin` 或 `LoadingOverlay` 的 `while_loading(targets)`，首屏未就绪用 `Skeleton`，耗时超 2 秒的操作用 `Progress` 展示进度并提供取消入口。
+- **操作后** 成功用自动消失的 `Notification::success`，字段报错走校验提示，区块失败用 `Alert`，后台任务失败用常驻的 `Notification::danger`，长流程终态汇总用 `ResultView`。
+
+独立 SDUI 页面在布局骨架中放入 `OfflineNotice::make()` 可在断线超 1 秒时自动显示底部重连提示条（Fly Panel 已内置，见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)）。
+
+<!-- 不编译：写在 `render` 方法体里，引用所在组件的 `layout` -->
+```rust,ignore
+use kxed_livecell::sdui::{OfflineNotice, Schema};
+
+Schema::new().component(OfflineNotice::make()).component(layout)
+```
+
+内容区块可通过 `StatusView` 按 `ViewState` 统一分发加载、空态、报错、403 与 404 视图。
+
+<!-- 不编译：写在 `render` 方法体里，引用所在组件的 `self.state`、`self.table` 与应用的 `orders_table` -->
+```rust,ignore
+use kxed_livecell::sdui::{Schema, StatusView, ViewState};
+
+StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
+```
+
+| 组件 | 常用配置与行为细节 |
+| --- | --- |
+| `Alert` | 支持 `Success`、`Info`、`Warning`、`Error` 四类及 `description`、`actions`、`banner`、`without_icon`。`closable()` 用局部状态隐藏，`close_action(name)` 额外通知服务端 |
+| `EmptyState` | 提供图标、标题、说明与 `actions` 引导下一步，`simple()` 切换紧凑形态 |
+| `Skeleton` | 默认标题加三行段落，支持 `with_avatar`、`rows`（<= 12）、`round`、`active`、`size(Size)`、`loading(false)` 与自由组合块 `Skeleton::blocks` |
+| `Progress` / `RingProgress` | `Progress` 支持线形、`Progress::circle` 与 `Progress::dashboard`（钳制 `0..=100`，满百默认 `Success`，支持 `steps(n)` 与多段 `section`）。`RingProgress` 渲染多段圆环与 `center` 内容 |
+| `Spin` / `LoadingOverlay` | 服务端由 `Spin::spinning(bool)` / `LoadingOverlay::visible(bool)` 控制，客户端在途由 `while_loading(targets)` 控制。`Spin` 支持 `label`、`tip`、`silent()` |
+| `ResultView` | `ResultStatus` 含 `Success`/`Error`/`Info`/`Warning`/`Forbidden`/`NotFound`/`ServerError`（带 `kxed-result-code`），支持 `extra`、`content` 与 `page_heading()` |
+| `StatusView` | 将 `ViewState`（`Ready`/`Loading`/`Empty`/`Error`/`Forbidden`/`NotFound`，`result_status()` 转 `ResultStatus`）映射为对应视图，支持 `retry` 与 `retry_label` |
+| `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（`offline-notice.css`，自动避让 `--kxed-offline-notice-block-size`） |
+| `Notification` | 调 `send` 或 `notify`（见[事件之外通知用户](LIVECELL.md#事件之外通知用户)），由 `notification_renderer()`/`NotificationTheme` 渲染 |
+
+- **`Notification` 级别与存活** 含 `LEVEL_INFO`、`success`、`warning`、`danger`（`danger` 常驻，其余 5 秒消失，可用 `duration` 或 `persistent()` 调整）。同屏上限 `DEFAULT_NOTIFICATION_LIMIT`（5 条，`NotificationTheme::limit(n)` 可改）。
+- **通知无障碍与多节点** 关闭键读屏名取 `sdui-notification-close`（见[界面语言](SDUI.md#界面语言)）。多节点集群下经 relay 校验封印并扇出（见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)）。
+
+## 浮层
+
+服务端预先渲染浮层。浏览器负责开合、焦点和键盘退出。
+
+- Alpine CSP 组件包括 `kxedDisclosure`、`kxedPicker`、`kxedDrawer`、`kxedHover`、`kxedMenu` 和 `kxedSubmenu`。选择器委托 `kxed:picker-keys` 处理键盘交互。
+- 模态打开时，`:root[data-kxed-scroll-lock]` 锁定背景滚动。
+- 样式见 `overlay.css` 和 `menu.css`，进出场动画见[动效表](SDUI.md#动效)。
+
+悬停或键盘聚焦触发的 `Tooltip`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn tooltip(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        Tooltip::make("悬停或用键盘聚焦时显示", Button::make("悬停我")),
+    )
+}
+```
+
+轻量二次确认气泡 `Popconfirm`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+#[derive(Default)]
+struct Reset {
+    resets: u32,
+}
+
+impl LiveComponent for Reset {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if event.target != "reset_cache" {
+            return Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )));
+        }
+        self.resets += 1;
+        Notification::success("缓存已清除")
+            .duration(Duration::from_millis(2_000))
+            .send(ctx);
+        Ok(())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        (
+            ctx.render(Popconfirm::make("reset_cache").label("清除缓存")),
+            view! { <p>{format!("已清除 {} 次", self.resets)}</p> },
+        )
+    }
+}
+```
+
+侧滑表单面板 `Drawer`。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn drawer(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        Drawer::make("profile")
+            .heading("编辑资料")
+            .trigger("编辑资料")
+            .schema(
+                Schema::new()
+                    .component(TextInput::make("drawer_name").label("姓名"))
+                    .component(TextInput::make("drawer_email").label("邮箱")),
+            ),
+    )
+}
+```
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{Button, Drawer, DrawerPlacement, Popconfirm, Schema, TextInput};
+use serde_json::json;
+
+fn order_overlays(id: u64) {
+    Drawer::make("edit-order")
+        .heading("Edit order")
+        .placement(DrawerPlacement::End)
+        .trigger("Edit")
+        .live()
+        .schema(Schema::new().component(TextInput::make("note")))
+        .footer(Schema::new().component(Button::make("Save").action("saveOrder")))
+        .close_after("saveOrder");
+
+    Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?");
+}
+```
+
+| 组件 | 用途与常用配置 |
+| --- | --- |
+| `Drawer::make(key)` | `DrawerPlacement`、`OverlaySize`。存 `$drawer.<key>`（`DRAWER_FIELD_ROOT`/`drawer_field`），含 `live()`、`open_in`/`close_in`、`close_after`、`non_modal()` |
+| `Popconfirm::make(action)` | 不可逆操作就地 `alertdialog` 确认，动作参数仅挂在确认按钮上，同页重复时用 `key` 区分，仅在目标匹配且校验通过时收起 |
+| `Popover` | 点击展开非模态 `role="dialog"` 面板，失焦、点击外部或按 Escape 收起 |
+| `HoverCard::make(key, target)` | 悬停或聚焦展开预览卡，默认延时 `--kxed-delay-hover-open`/`close`（100 ms），可用 `open_delay`/`close_delay` 覆盖 |
+| `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::html`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
+| `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd` |
+
+- **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，支持 CSS anchor positioning 时逃逸 `overflow` 裁切，旧浏览器 40rem 以下贴底展开。
+- **关闭控制** Drawer（事件由 `DrawerToggle::from_event` 解析）与 Modal 均支持 `without_close_on_escape`、`without_close_on_backdrop` 与 `without_close_button`。
+
+### Menu
+
+`Menu::make(label)` 渲染支持方向键漫游、快捷键提示、子菜单与行内二次确认的无障碍下拉菜单（`ActionGroup::overflow(n)` 与 `menu()` 底层同样复用它）。
+
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
+fn menu(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
+    ctx.render(
+        Menu::make("更多")
+            .key("demo-menu")
+            .item(MenuItem::link(Link::make("文档", "/docs")))
+            .item(MenuItem::link(Link::make("示例", "/examples"))),
+    )
+}
+```
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{Action, ActionGroup, Link, Menu, MenuItem, OverlayPlacement, Popconfirm};
+use serde_json::json;
+
+fn order_menus(id: u64, view: Action, edit: Action, duplicate: Action, delete: Action) {
+    Menu::make("More")
+        .key(format!("order-{id}"))
+        .link(Link::make("Open invoice", format!("/orders/{id}/invoice")))
+        .item(MenuItem::action(Action::make("duplicateOrder").label("Duplicate").arguments([json!(id)])).shortcut("Control+D"))
+        .submenu("Move to", [MenuItem::action(Action::make("archiveOrder").label("Archive").arguments([json!(id)]))])
+        .divider()
+        .item(MenuItem::popconfirm(Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?").placement(OverlayPlacement::Start)).danger());
+
+    ActionGroup::make([view, edit, duplicate, delete]).label("More").key(format!("row-{id}")).overflow(2);
+}
+```
+
+- **触发器与方位** 触发按钮复用 `ActionChrome`（或用 `trigger(html)` 自定义内容），`MenuPlacement` 支持 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，多行复用时设 `key`，`size(Size)` 同步控制触发器与菜单项档位。无任何可见菜单项时整组隐藏。
+- **`MenuItem` 类型**
+  - 支持 `action(Action)`、`link(Link)`、`popconfirm(Popconfirm)`（贴边用 `OverlayPlacement::Start`）、`group`、`divider()`、`submenu`。
+  - 可加 `danger()` 与提示 `shortcut(text)`（按键由 `Action::keybinding` 注册）。
+- **键盘漫游** 由 `kxedMenu`、`kxedSubmenu` 与 `data-livecell-menu` 扩展处理方向键循环、首字母跳转、Home/End、右方向键展开子菜单与 Escape 归还焦点。
+
+### Anchor
+
+`Anchor::make(label)` 渲染页内目录导航（`<nav>`），结合 browser runtime 的 `data-livecell-anchor` 扩展通过 `IntersectionObserver` 高亮当前阅读章节并平滑滚动。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{Anchor, AnchorLink, AnchorVariant};
+
+fn toc() -> Anchor {
+    Anchor::make("On this page")
+        .offset(64)
+        .sticky()
+        .variant(AnchorVariant::Light)
+        .active("intro")
+        .link(AnchorLink::new("intro", "Introduction"))
+        .link(AnchorLink::new("usage", "Usage").children([AnchorLink::new("install", "Install"), AnchorLink::new("configure", "Configure")]))
+}
+```
+
+- **节点与配置**
+  - `AnchorLink::new(id, title)` 支持 `child`/`children` 嵌套。
+  - `Anchor` 支持 `direction(AnchorDirection)`（`horizontal()`）、`variant(AnchorVariant)`、`offset(px)`、`sticky()`、`active(id)` 与 `key`。

@@ -1,12 +1,10 @@
 # 路由与响应进阶
 
-本篇在一个服务里组合命名路由、REST 资源路由、接口弃用响应头、自动 ETag 缓存协商与响应后异步收尾。适合需要统一管理路径前缀、平滑下线旧版本或减少重复响应传输的场景。
+按路由名生成 URL，检查旧接口的弃用响应头，再用 ETag 验证浏览器能否复用缓存。
 
 ## 编写路由与响应示例
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。
-
-第 1 步，新建 `Cargo.toml`：
+新建 `Cargo.toml`。
 
 ```toml
 [package]
@@ -19,7 +17,7 @@ rust-version = "1.98.1"
 kxed = "0.0.19-alpha"
 ```
 
-第 2 步，新建 `src/handlers.rs`，实现按名反查路由、文章资源接口、带自动 ETag 的价格接口与响应后异步记账：
+新建 `src/handlers.rs`，实现按名反查路由、文章资源接口、带自动 ETag 的价格接口与响应后异步记账。
 
 ```rust
 use kxed::http::Etagged;
@@ -74,7 +72,7 @@ pub(crate) async fn receipts(ctx: AppCtx) -> Result<String, AppErr> {
 }
 ```
 
-第 3 步，挂载命名首页、`posts` 资源路由、`/v1` 弃用分组、价格缓存接口与下单回执路由，写 `src/main.rs`：
+新建 `src/main.rs`，挂载命名首页、`posts` 资源路由、`/v1` 弃用分组、价格缓存接口与下单回执路由。
 
 ```rust
 mod handlers;
@@ -114,7 +112,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-在工程目录运行 `cargo run`，另开终端验证命名路由、资源路由、弃用响应头、ETag `304` 协商与响应后异步动作（[阅读约定](README.md#怎么读)）：
+运行 `cargo run`，另开终端检查地址编码、资源路由、响应头和缓存命中。
 
 ```bash exec
 curl --fail http://127.0.0.1:8080/
@@ -134,7 +132,7 @@ curl --fail --silent -X POST http://127.0.0.1:8080/orders
 curl --fail --silent http://127.0.0.1:8080/receipts
 ```
 
-预期输出：
+预期输出如下。
 
 ```text output
 see /posts
@@ -153,9 +151,6 @@ accepted
 receipts sent: 1
 ```
 
-- 前 8 行依次验证了 `route_url` 反向拼址与空格自动编码 `%20`、资源动作 `POST` 返回 `201`、未注册的 `DELETE` 返回 `405`，以及 `/v1/posts` 附带标准 `deprecation` 与 `sunset` 头。
-- 后 6 行验证了 `Etagged` 生成弱摘要 `W/"..."`、`GET`/`HEAD` 携带一致 `If-None-Match` 返回 `304`、过期值重返 `200`，以及 `POST /orders` 响应发出后异步把回执计数加到 `1`。
-
 ## 命名路由、资源路由与弃用头
 
 `router.resource("posts", ResourceRoutes::new()..)` 按以下约定展开标准 REST 路径与全局唯一路由名：
@@ -166,23 +161,12 @@ receipts sent: 1
 | `create` / `edit` | `GET /posts/create`、`GET /posts/{id}/edit` | `posts.create`、`posts.edit` |
 | `show` / `update` / `destroy` | `GET`、`PUT`/`PATCH`、`DELETE /posts/{id}` | `posts.show`、`posts.update`、`posts.destroy` |
 
-- **反查与参数编码**：`ctx.route_url(name, &[("key", "value")])?` 按单段路径做 percent-encode 并拒绝含 `/`、`.`、`..` 的普通参数（多段路径改用 `{*rest}`）；运行 `./app routes` 可核对全部路由名，生成限时链接见 [签名 URL 与 webhook](23-signing-webhooks.md)。
-- **弃用头预检与覆盖**：`deprecated(since)` 输出 RFC 9745 `Deprecation: @<unix 秒>`，`sunset(at)` 输出 RFC 8594 `Sunset: <HTTP-date>`，作用于组内全部正常响应与 405 响应；若 `sunset` 早于 `deprecated` 或组内含 WebSocket 路由，启动预检会直接拦住。
-- **同会话并发串行**：需要防止同一浏览器连点覆盖 Session 时，开启 `session` 特性并在路由上挂载 `session_block(lease, wait)`，超时返回 429 `session_busy`（见 [Session 会话锁](../../crates/plugins/docs/SESSION.md#会话锁)）。
+`route_url` 会编码路径参数。对即将停用的接口加 `deprecated(since)`，客户端可从响应头识别弃用时间。
 
 ## ETag 缓存协商与响应后执行
 
-把返回值从 `Json<T>` 换成 `Etagged<T>` 后，框架按 JSON 字节计算 blake3 弱 ETag（多实例下与是否压缩无关、结果一致），并对 `GET`/`HEAD` 的 `If-None-Match` 自动改写为无体 `304`（保留 `ETag`、`Vary`、`Cache-Control` 与 `Set-Cookie`）。如需省去查库，可在 handler 内自行比对版本列并返回 `StatusCode::NOT_MODIFIED`。
-
-`ctx.after_response(|ctx| async move { .. })?` 把轻量收尾移到响应写完之后运行，与后台持久任务的分工如下：
-
-| 对比维度 | `ctx.after_response(..)` | `ctx.submit(task)`（[后台任务](10-tasks.md)） |
-| --- | --- | --- |
-| 运行位置 | 当前 HTTP 实例内存顺序执行 | 持久化入库，由工作池调度执行 |
-| 崩溃与重试 | 实例崩溃即丢失，失败记 warn 不重试 | 重启不丢，支持退避重试与死信队列 |
-| 适用场景 | 刷新本地缓存、轻量指标统计 | 扣款对账、交易邮件、出站 webhook |
-
-- **执行边界**：主 handler 返回 5xx、超时或 panic 时自动跳过后置闭包；单请求最多登记 16 个闭包（超限返 500 `http_after_response_exceeded`），非 HTTP 上下文调用返 500 `http_after_response_unsupported`；开启数据库读写分离时后置闭包的新 `ctx` 不继承主库 sticky 标记，读刚写数据请调 `ctx.db()?`。
+`Etagged<T>` 生成校验标记。再次请求时带上 `If-None-Match`，未变更时应得到 `304`。
+`ctx.after_response` 适合记录访问统计等短操作。需要持久保存、失败重试时使用[后台任务](10-tasks.md)。
 
 ## 常见排错
 
@@ -193,8 +177,4 @@ receipts sent: 1
 | 带上 `If-None-Match` 仍返回 `200` | 请求不是 `GET`/`HEAD`，或手写了 `ETag` 头而非返回 `Etagged<T>` | 读取接口统一返回 `Etagged<T>` 交由框架自动协商 `304` |
 | `after_response` 内查不到刚写入的数据 | 开启了读写分离，后置闭包新 `ctx` 未继承主库 sticky 标记 | 在后置闭包内显式使用主库 `ctx.db()?` 而非 `ctx.read_db()?` |
 
-## 参考
-
-- [SPEC 第 1.1 节](../SPEC.md#11-能力边界)：命名路由、资源路由、弃用响应头、动态 ETag 与响应后执行规格
-- [HTTP 路由](18-http.md)：`Router`、`MethodRoute`、提取器与 `TestApp` 集成测试
-- [Session 会话锁](../../crates/plugins/docs/SESSION.md#会话锁)：`session_block` 租约与错误码说明
+继续阅读 [SPEC 第 1.1 节](../reference/SPEC.md#11-能力边界)、[HTTP 路由](18-http.md)、[Session 会话锁](../../crates/plugins/docs/SESSION.md#会话锁)。

@@ -1,4 +1,4 @@
-//! 攒批管道 Prometheus 指标与内存实时快照，指标名与标签严格遵守 `docs/NAMING.md` 第 7 节。
+//! 攒批管道 Prometheus 指标与内存实时快照，指标名与标签严格遵守 `docs/maintainers/NAMING.md` 第 7 节。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;

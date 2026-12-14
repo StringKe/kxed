@@ -12,7 +12,7 @@ pub const DIR: &str = "deploy/observability";
 pub const README: &str = "deploy/observability/README.md";
 const COUNT_COLUMN: &str = "告警数";
 const ALERT_PREFIX: &str = "Kxed";
-/// `docs/NAMING.md` 第 7 节的告警状态词表。
+/// `docs/maintainers/NAMING.md` 第 7 节的告警状态词表。
 #[rustfmt::skip]
 const STATES: &[&str] = &[
     "Failed", "Rejected", "Dropped", "Stalled", "Retired", "Reaped", "Skipped", "Cancelled",
@@ -53,7 +53,7 @@ pub fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     Ok(failures)
 }
 
-/// 告警名是 `Kxed<域><主语><状态>`，状态取词表；`increase(..) > 0` 的一次性事件以过去分词结尾（`docs/NAMING.md` 第 7 节）。
+/// 告警名是 `Kxed<域><主语><状态>`，状态取词表；`increase(..) > 0` 的一次性事件以过去分词结尾（`docs/maintainers/NAMING.md` 第 7 节）。
 pub fn names(rules: &BTreeMap<String, Vec<(String, String)>>) -> Vec<String> {
     let mut failures = Vec::new();
     for (file, alerts) in rules {
@@ -71,7 +71,7 @@ pub fn names(rules: &BTreeMap<String, Vec<(String, String)>>) -> Vec<String> {
                 continue;
             }
             if !STATES.iter().any(|state| body.ends_with(state)) {
-                failures.push(format!("{DIR}/{file}: alert {alert} does not end with a state word listed in docs/NAMING.md section 7"));
+                failures.push(format!("{DIR}/{file}: alert {alert} does not end with a state word listed in docs/maintainers/NAMING.md section 7"));
             }
             let last = body
                 .rfind(|character: char| character.is_ascii_uppercase())

@@ -1,6 +1,13 @@
-# third_party
+# 上游补丁
 
-这里是打过补丁的上游 crate 副本。chitchat、fred、sea-orm 与 sea-orm-migration 改名为 `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration`，`[lib] name` 保持上游名，赋予统一版本号 `0.0.19-alpha` 作为第 0 层包发布至 crates.io，并由根 `Cargo.toml` 的 `[workspace.dependencies]` 引用，`Cargo.toml` 的 `[package.metadata.kxed] upstream` 记录上游名；sqlx-core、sqlx-sqlite 与 object_store 是传递依赖，由仓库根 `Cargo.toml` 的 `[patch.crates-io]` 在本仓库构建与门禁测试中替换。副本取上游发布包的内容，统一删掉打包元数据 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`（发布包里有哪几件就删哪几件），其余只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
+[补丁表](#补丁表) · [chitchat](#chitchat-0140) · [fred](#fred-1010) · [sqlx-core](#sqlx-core-090) · [sqlx-sqlite](#sqlx-sqlite-090) · [object_store](#object_store-0142) · [sea-orm](#sea-orm-204) · [sea-orm-migration](#sea-orm-migration-204)
+
+## 哪些包随框架发布
+
+- chitchat、fred、sea-orm 和 sea-orm-migration 使用 `kxed-` 包名前缀，保留上游库名。四个包随框架发布为 `0.0.19-alpha`。根清单通过 `[workspace.dependencies]` 引用，原名记录在 `[package.metadata.kxed]` 的 `upstream` 字段。
+- sqlx-core、sqlx-sqlite 和 object_store 通过根清单的 `[patch.crates-io]` 替换，只影响本仓库构建和测试。
+
+从上游发布包复制时，删去打包元数据 `.cargo_vcs_info.json`、`Cargo.toml.orig` 和 `Cargo.lock`。其余修改标明 `kxed patch`。`cargo xtask code-shape` 跳过此目录。
 
 `src/lib.rs` 与 `rustfmt.toml` 的 `kxed patch`：
 
@@ -9,7 +16,13 @@
 | 副本根目录的 `rustfmt.toml`（`disable_all_formatting = true`） | 只在 fred 与 chitchat 副本中（fred 上游原有的 nightly 格式选项已删去）。副本经 path 依赖进入 `cargo fmt --all` 的范围，这个设置让 rustfmt 不改写也不报告上游源码的差异 |
 | `#![forbid(unsafe_code)]` | 只在 fred 与 chitchat 副本中；sqlx-core 0.9.0 发布包的 `src/lib.rs` 原本就有这一行，不是补丁。副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
 
-副本取自的上游 `.crate` 发布包与 crates.io index 记录的 SHA-256 一致。核对时下载同版本发布包，`shasum -a 256` 结果应与下表相同，解包后与副本做 diff，差异只应是上面三件打包元数据、`kxed patch` 标注处，以及许可证正文：chitchat 发布包不带许可证文件，副本补了上游仓库的 MIT `LICENSE`；sqlx-core 发布包里的 `LICENSE-APACHE` 与 `LICENSE-MIT` 只有指向上游仓库根的相对路径（`../LICENSE-APACHE`），副本换成同版本 `sqlx-0.9.0` 发布包里的正文。`docs-check` 要求每个副本至少有一个超过 200 字节的 `LICENSE*` 文件。
+## 校验来源
+
+1. 下载表中同版本的 `.crate` 发布包，运行 `shasum -a 256` 核对摘要。
+2. 解包后与仓库副本比较。除打包元数据、标有 `kxed patch` 的改动和下述许可证外，内容应一致。
+3. 确认每个副本至少有一个超过 200 字节的 `LICENSE*` 文件。
+
+chitchat 发布包缺少许可证，副本补入上游 MIT `LICENSE`。sqlx-core 的两个许可证文件只含相对路径，副本取同版本 `sqlx-0.9.0` 发布包中的 Apache 和 MIT 正文。
 
 | 发布包 | SHA-256 |
 | --- | --- |
@@ -21,11 +34,11 @@
 | `sea-orm-2.0.4.crate` | `40bc08e0aa1963295a30473f98d9b4c9c2b0b3a028381e0143cb2647d0a59a32` |
 | `sea-orm-migration-2.0.4.crate` | `07970137dbbed6daf56a2429db349abfb68ed1c79206957c30d4a0e9ea808c08` |
 
-副本是 path 包，`cargo audit` 审计根锁时看不到它们对应的上游版本。gate 的 `advisory` 步因此按副本的上游名与版本另外合成一份 crates.io 来源的锁文件审计，规则见 [SECURITY.md](../SECURITY.md#依赖与-advisory-门禁)。RustSec 对这些上游版本发布 advisory 时门禁 FAIL，处置是升级到上游修复版并删除副本，不加 ignore。
+`cargo audit` 无法从根锁文件识别本地副本的上游版本。[advisory 检查](../SECURITY.md#依赖与-advisory-门禁)会按上游名和版本另建锁文件。出现公告时升级到修复版，核对是否可以移除补丁。
 
 ## 补丁表
 
-仓库根 `Cargo.toml` 的 `[patch.crates-io]` 维护下面三项传递依赖补丁，供本仓库门禁测试与官方容器镜像构建使用。外部应用从 crates.io 引入 `kxed` 时无需配置任何补丁即可直接编译运行；若外部应用自身需要在本机复现相同的连接池故障加固或清零上游传递依赖的安全公告，可按需自行参考配置。`kxed-sea-orm` 与 `kxed-sea-orm-migration` 等四个改名包已作为第 0 层直接依赖发往 crates.io，不在下表内。
+下表列出 `[patch.crates-io]` 的传递依赖。外部应用无需复制这些条目。
 
 | crate | 作用范围 | 补丁作用 |
 |---|---|---|
@@ -68,12 +81,16 @@
 1. 删除副本与根 `Cargo.toml` `exclude` 里的对应项。
 2. 把 `[workspace.dependencies]` 的 `chitchat` 改回上游 `chitchat` 的该版本（去掉 `package = "kxed-chitchat"` 与 `path`）。
 3. 运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
-4. 文档不靠手列清单：副本目录删掉后运行 `cargo xtask docs-check`，补丁退场规则（`tools/xtask/src/docs_check/patch_retirement.rs`）逐行报出仍提到 `kxed-chitchat` 或 `third_party/chitchat` 的 Markdown（含[发布流程](../docs/RELEASING.md#上游副本与本地补丁说明)与打包依赖顺序第 0 行），按报告改到清空。
-5. 不含这两种写法的副本说明（[SECURITY.md](../SECURITY.md#依赖与-advisory-门禁) 供应链段落、本文件发布包表的对应行与本节）以 `rg -n 'chitchat' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 为准一并删掉，代码注释与 rustdoc 里的副本说明同样要删，历史记录 `CHANGELOG.md` 保留原文。
+4. 运行 `cargo xtask docs-check`。用 `rg -n 'chitchat' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 查剩余引用，同步[发布顺序](../docs/maintainers/RELEASING.md#打包依赖顺序)和注释，保留历史变更记录。
 
 ## fred 10.1.0
 
-副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command`、`src/utils.rs` 的 `basic_request_response`、`request_response`，`src/router/commands.rs` 的 `process_ask`、`process_moved`，以及回复配对涉及的 `src/protocol/types.rs`（`ProtocolFrame::into_resp3_reply`）、`src/protocol/connection.rs`（`Connection::subscribed` 及其读写处）、`src/router/types.rs` 的 `poll_connection`、`src/router/responses.rs` 的 `check_pubsub_message`、`preprocess_frame` 与 `src/router/utils.rs` 的 `process_response`，以及握手读回复的 `src/protocol/connection.rs`（`ExclusiveConnection::request_response`）。
+| 问题 | 修改位置 |
+| --- | --- |
+| 命令发送和取消 | [modules/inner.rs](fred/src/modules/inner.rs) 的 `send_command`，[utils.rs](fred/src/utils.rs) 的 `basic_request_response` 和 `request_response` |
+| 重定向 | [router/commands.rs](fred/src/router/commands.rs) 的 `process_ask` 和 `process_moved` |
+| 协议帧 | [protocol/types.rs](fred/src/protocol/types.rs) 的 `ProtocolFrame::into_resp3_reply`，[protocol/connection.rs](fred/src/protocol/connection.rs) 的 `Connection::subscribed` 和 `ExclusiveConnection::request_response` |
+| 回复配对 | [router/types.rs](fred/src/router/types.rs) 的 `poll_connection`，[router/responses.rs](fred/src/router/responses.rs) 的 `check_pubsub_message`、`preprocess_frame`，[router/utils.rs](fred/src/router/utils.rs) 的 `process_response` |
 
 fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推送（2026-10-19 核对 [aembke/fred.rs](https://github.com/aembke/fred.rs)）。下面五处只有 Backpressure 一处有他人提交的上游 issue，其余未提交上游，也没有对应 issue 或 PR。
 
@@ -113,7 +130,11 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 ### 形似 pubsub 帧的数组回复被吞掉，之后的回复全部错位
 
-**上游缺陷。** 每个读到的帧在交给队首命令之前都先过 `check_pubsub_message`。长度 3 到 4、首元素是 `subscribe`、`psubscribe`、`unsubscribe` 等的数组被当成订阅确认丢弃；RESP2 解码时 `into_resp3` 还把首元素是 `message`、`pmessage`、`smessage` 的数组（任意嵌套层）改写成带 `pubsub` 前缀的 push 帧，顶层的这类帧被当成 pubsub 消息转给订阅者。连接从没发过订阅命令时这些数组只可能是普通回复，例如 `LRANGE` 读到内容为 `["message", "news", "hello"]` 的列表、`HGETALL` 读到首个字段名为 `subscribe` 的哈希。被吞掉后队首命令不出队，拿到下一条命令的回复，这条连接此后的每个回复都错后一位；任何帧到达都会清空 unresponsive 计时，所以错位一直持续到连接因别的原因断开。真实 Redis 8.10.1 与 Valkey 9.0.4 上 `LRANGE` 拿到了随后 `GET` 的回复。
+**复现**。用 `LRANGE` 读取 `["message", "news", "hello"]`，随即发送 `GET`。Redis 8.10.1 和 Valkey 9.0.4 上，前一个命令拿到了后一个命令的回复。
+
+**原因**。`check_pubsub_message` 根据数组的首元素识别订阅确认。RESP2 的 `into_resp3` 还会将以 `message`、`pmessage`、`smessage` 开头的数组转为推送帧。没有订阅的连接也可能读到这些值。
+
+普通回复被当作订阅消息时，队首命令仍在等待，后续回复全部错位。每帧都会重置无响应计时器，直到断连才恢复。
 
 **补丁。** `Connection` 记录是否写出过订阅类命令（`CommandKind::is_pubsub`）。没有订阅的连接上，RESP2 帧按结构逐层转换为 RESP3，不加 `pubsub` 前缀；`check_pubsub_message` 只把 push 帧当作带外消息，数组一律交给队首命令。发过订阅命令的 RESP2 连接保持上游判定，此时服务端只允许订阅相关命令与 PING，数组回复本来就是订阅帧。独占连接（握手与 backchannel）从不订阅，按结构转换。
 
@@ -124,8 +145,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 1. 删除副本与根 `Cargo.toml` `exclude` 里的对应项，`tools/xtask/src/services/affected.rs` 的路径前缀常量 `FRED` 与轮次触发表里对它的引用一并删除。
 2. 把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`）。
 3. 运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
-4. 副本目录删掉后同样以 `cargo xtask docs-check` 的退场报告为准，逐行改掉仍提到 `kxed-fred` 或 `third_party/fred` 的 Markdown（含发布流程的前提表与第 0 行、Redis plugin README、Task 存储合同），直到报告清空。
-5. 不含这两种写法的副本说明（SECURITY.md 供应链段落与 `crates/runtime/docs/REDIS.md` 里 Fred 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n -i 'fred' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 为准一并删掉，历史记录保留原文。
+4. 运行 `cargo xtask docs-check`。用 `rg -ni 'fred' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 查剩余引用，同步发布顺序、Redis 手册和注释，保留历史变更记录。
 
 ## sqlx-core 0.9.0
 
@@ -139,7 +159,16 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** flush 只在 rustls 有待写数据时写出 TLS 记录，再 flush 内层 socket；shutdown 写出 close_notify 后直接关闭内层 socket。读取仍由 `poll_read_ready` 驱动 `complete_io`。
 
-**回归测试。** `crates/runtime/tests/task/storage_sql/faults/blackholed.rs` 的 `an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot`（维护任务按 `idle_timeout` 回收空闲连接）与 `closing_a_pool_whose_idle_connection_is_blackholed_completes`（关池），由 `cargo xtask services rounds --sql mysql --only task-sql-blackhole` 运行，需要 `kxed-test-netfilter:local` 镜像。两条都是优雅关闭路径：连接空闲在池里时服务端黑洞，关闭必须在 15s 内返回。MySQL 上用例断言连接走 TLS（官方镜像默认开启，sqlx 默认 preferred）并调大会话 `wait_timeout`，避免服务端主动断开让挂在读上的关闭读到 EOF；PostgreSQL 轮次是明文，只证明同一场景不挂起。去掉补丁、改用 crates.io 原版 sqlx-core 0.9.0 后运行同一轮次，这两条用例都 FAIL（空闲连接回收后名额一直放不出，关池超过 15s 仍不返回），带补丁时 4 条全部 PASS（2026-10-22，`359ed484`）。补丁退场时以这两条在原版上转 PASS 为判据。
+**回归测试**。准备 `kxed-test-netfilter:local` 镜像，执行 `cargo xtask services rounds --sql mysql --only task-sql-blackhole`。在 [blackholed.rs](../crates/runtime/tests/task/storage_sql/faults/blackholed.rs) 核对两项结果。
+
+| 用例 | 通过条件 |
+| --- | --- |
+| `an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot` | 空闲连接被回收后，连接池名额在 15 秒内释放 |
+| `closing_a_pool_whose_idle_connection_is_blackholed_completes` | 连接池在 15 秒内关闭 |
+
+MySQL 用例断言使用 TLS，并延长会话 `wait_timeout`，避免服务端主动断开。PostgreSQL 使用明文，只验证关闭不会挂起。
+
+2026-10-22 在 `359ed484` 上，原版 sqlx-core 0.9.0 的两个用例均失败，带补丁时整组 4 项通过。移除补丁前，两个用例都要在上游版本通过。
 
 ### 连接池硬关闭等写缓冲写出
 
@@ -175,11 +204,19 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 1. 代码与配置：删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。`tools/xtask/src/services/affected.rs` 的路径前缀常量 `SQLX` 与轮次触发表里对它的引用一并删除：留下它时编译与 `docs-check` 都通过，受影响轮次表里却多一个永远匹配不到的前缀。xtask 里其余写到副本的位置以 `rg -n 'sqlx-core|sqlx_core' tools/xtask -g '*.rs'` 的输出为准逐处处理。
 2. fuzz 锁：`fuzz/Cargo.toml` 沿用根补丁表的 `[patch.crates-io]` 里同样删掉 `sqlx-core` 一项（补丁表里没有其他项时删整张表），再运行 `cargo xtask fuzz lock` 重新派生并提交 `fuzz/Cargo.lock`，否则 fuzz workspace 的 path 补丁指向不存在的目录，gate 的 `fuzz-check` FAIL。
-3. 文档同步：改完代码后运行 `cargo xtask docs-check`，按补丁退场规则（`tools/xtask/src/docs_check/patch_retirement.rs`）清空提及该副本路径的行，并将本文件补丁表与[发布流程](../docs/RELEASING.md#上游副本与本地补丁说明)中对应的说明一并删除。
+3. 文档同步：改完代码后运行 `cargo xtask docs-check`，按补丁退场规则（`tools/xtask/src/docs_check/patch_retirement.rs`）清空提及该副本路径的行，并将本文件补丁表与[发布流程](../docs/maintainers/RELEASING.md#上游副本与本地补丁说明)中对应的说明一并删除。
 
 ## object_store 0.14.2
 
-副本来自 crates.io 发布包 `object_store-0.14.2`，把时间类型从 chrono 换成 `time`、把时长文本从 humantime 换成内联实现，改动的文件是 `src/lib.rs`（`ObjectMeta` 与 `GetOptions` 的时间字段）、`src/util.rs` 与 `src/client/header.rs`（RFC 2822 解析与 `%Y%m%d` 格式化）、`src/client/mod.rs`（条件请求头）、`src/client/s3.rs`、`src/aws/credential.rs`、`src/gcp/credential.rs`、`src/azure/{credential,client}.rs`、`src/local.rs`、`src/memory.rs`、`src/http/client.rs`、`src/prefix.rs`、`src/integration.rs`（测试）、`src/config.rs`（`parse_duration` 与 `format_duration` 的内联替代）。
+用 `time` 替换 chrono，内联时长解析和格式化以移除 humantime。
+
+| 变更 | 修改位置 |
+| --- | --- |
+| `ObjectMeta` 和 `GetOptions` 的时间字段 | [lib.rs](object_store/src/lib.rs) |
+| RFC 2822 与日期格式 | [util.rs](object_store/src/util.rs)、[client/header.rs](object_store/src/client/header.rs) |
+| 条件请求头和签名 | [client/mod.rs](object_store/src/client/mod.rs)、[client/s3.rs](object_store/src/client/s3.rs)、[aws/credential.rs](object_store/src/aws/credential.rs)、[gcp/credential.rs](object_store/src/gcp/credential.rs)、[azure/credential.rs](object_store/src/azure/credential.rs)、[azure/client.rs](object_store/src/azure/client.rs) |
+| 读写与测试 | [local.rs](object_store/src/local.rs)、[memory.rs](object_store/src/memory.rs)、[http/client.rs](object_store/src/http/client.rs)、[prefix.rs](object_store/src/prefix.rs)、[integration.rs](object_store/src/integration.rs) |
+| `parse_duration` 和 `format_duration` | [config.rs](object_store/src/config.rs) |
 
 **上游缺陷。** chrono 0.4.45 命中 [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543)，humantime 2.4.0 命中 [RUSTSEC-2026-0542](https://rustsec.org/advisories/RUSTSEC-2026-0542)，两条都是 unmaintained，没有 patched 版本。两者在 object_store 里都是必选依赖，没有可以关闭的 feature；上游 main 分支（2026-11-18 核对）仍是 `chrono = "0.4.34"` 与 `humantime = "2.1"`，没有可升级的修复版。
 

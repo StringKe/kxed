@@ -9,7 +9,7 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-pub const GLOSSARY: &str = "docs/GLOSSARY.md";
+pub const GLOSSARY: &str = "docs/reference/GLOSSARY.md";
 
 const ROOTS: &[&str] = &["crates/"];
 const CRATE_ROOTS: &[&str] = &[

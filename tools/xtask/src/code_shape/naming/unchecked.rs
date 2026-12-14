@@ -26,7 +26,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             .copied()
             .collect();
         if returns_bare_self(&signature) && !takes_receiver(&signature) {
-            failures.push(format!("{name}:{}: `{function}` returns `Self` from a caller-supplied value without validating it; a constructor that skips validation ends with `{SUFFIX}`, like `FlyActor::trusted_unchecked` (docs/NAMING.md section 3)", index + 1));
+            failures.push(format!("{name}:{}: `{function}` returns `Self` from a caller-supplied value without validating it; a constructor that skips validation ends with `{SUFFIX}`, like `FlyActor::trusted_unchecked` (docs/maintainers/NAMING.md section 3)", index + 1));
         }
     }
     failures

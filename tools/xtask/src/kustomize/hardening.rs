@@ -40,7 +40,7 @@ pub(crate) fn validate_container_security(container: &Value, name: &str) -> Resu
     )
 }
 
-/// 进程收到 SIGTERM 后的最坏等待加余量（含摘流段），构成见 docs/SPEC.md 第 13 节。
+/// 进程收到 SIGTERM 后的最坏等待加余量（含摘流段），构成见 docs/reference/SPEC.md 第 13 节。
 pub(crate) const PROCESS_SHUTDOWN_WINDOW_SECS: i64 = 30;
 
 /// 进程收到 SIGTERM 先自己撤回 readiness 等 endpoint 摘除传播，preStop sleep 会把这段等待算两次。

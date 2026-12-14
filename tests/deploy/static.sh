@@ -120,10 +120,11 @@ require_match '^ExecStart=/opt/kxed/bin/kxed-liveness\.sh$' deploy/ec2/kxed-live
 require_match '^OnUnitInactiveSec=15s$' deploy/ec2/kxed-liveness.timer
 require_match 'http://\$\{bind\}/healthz' deploy/ec2/kxed-liveness.sh
 require_match '^exec systemctl --job-mode=fail try-restart "[$]unit"$' deploy/ec2/kxed-liveness.sh
-if rg -n '^WatchdogSec=' deploy/ec2/kxed.service; then
-  echo "FAIL: kxed.service must not set WatchdogSec: the application does not send sd_notify watchdog pings" >&2
-  exit 1
-fi
+require_match '^Type=notify$' deploy/ec2/kxed.service
+require_match '^WatchdogSec=30s$' deploy/ec2/kxed.service
+require_match 'WatchdogSec=30s' deploy/ec2/README.md
+require_match 'notifier\.spawn_watchdog\(' crates/kxed/src/app/supervised.rs
+require_match 'self\.send\("WATCHDOG=1\\n"\)' crates/kxed/src/app/sd_notify.rs
 if local_tool systemd-analyze || [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   systemd_dir="$(mktemp -d "${TMPDIR:-/tmp}/kxed-systemd.XXXXXX")"
   systemd_unit="$systemd_dir/kxed.service"
@@ -176,10 +177,10 @@ if rg -n '^ExecStartPre=.*config check' deploy/ec2/kxed.service; then
   echo "FAIL: kxed.service must run config check inside ExecStart: RestartPreventExitStatus only reads the main process exit status" >&2
   exit 1
 fi
-# 命令进程用服务的凭据执行同一份代码：unit 里除启动、重启、停机与内存上限之外的每一项，
+# 命令进程用服务的凭据执行同一份代码：unit 里除启动、心跳、重启、停机与内存上限之外的每一项，
 # 包装脚本都按同样的顺序带上，否则命令读到另一份配置，或在没有沙箱的 unit 里运行。
 unit_properties="$(sed -n '/^\[Service\]$/,/^\[Install\]$/p' deploy/ec2/kxed.service \
-  | rg -v '^(\[|$|#|Type=|ExecStartPre=|ExecStart=|Restart=|RestartSec=|RestartPreventExitStatus=|MemoryMax=|KillSignal=|TimeoutStopSec=)')"
+  | rg -v '^(\[|$|#|Type=|WatchdogSec=|ExecStartPre=|ExecStart=|Restart=|RestartSec=|RestartPreventExitStatus=|MemoryMax=|KillSignal=|TimeoutStopSec=)')"
 command_properties="$(rg --only-matching --replace '$1' -- '--property=(\S+)' deploy/ec2/kxed-command.sh)"
 if [[ "$unit_properties" != "$command_properties" ]]; then
   diff <(printf '%s\n' "$unit_properties") <(printf '%s\n' "$command_properties") >&2 || true

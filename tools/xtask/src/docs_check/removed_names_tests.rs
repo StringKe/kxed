@@ -28,9 +28,12 @@ fn a_removed_name_is_reported_with_its_replacement() {
 fn identifiers_match_whole_words_only() {
     let current =
         "`TaskOptionsError` 仍公开，`EmitError` 与 `ctx.submit(task).at(t)` 是现行写法。\n";
-    assert_eq!(found("docs/SPEC.md", current), Vec::<String>::new());
+    assert_eq!(
+        found("docs/reference/SPEC.md", current),
+        Vec::<String>::new()
+    );
     let stale = "旧写法 TaskOptions::default() 与 kxed_core::retry_class 已删除。\n";
-    let failures = found("docs/SPEC.md", stale);
+    let failures = found("docs/reference/SPEC.md", stale);
     assert_eq!(names(&failures), ["TaskOptions", "retry_class"]);
 }
 
@@ -40,7 +43,7 @@ fn literal_phrases_and_alert_rules_are_checked() {
     let failures = found("deploy/observability/prometheus-delivery.yaml", rules);
     assert_eq!(names(&failures), ["emit_durable_in", "emit_durable"]);
     let prose = "工作目录的 kxed.toml 与 config/<env>.toml。\n";
-    let failures = found("docs/SPEC.md", prose);
+    let failures = found("docs/reference/SPEC.md", prose);
     assert_eq!(names(&failures), ["kxed.toml", "config/<env>.toml"]);
 }
 
@@ -69,7 +72,7 @@ fn a_retired_qualified_method_does_not_block_a_live_namesake() {
         Vec::<String>::new()
     );
     let stale = "旧写法 `CallFailure::is_retryable` 与 `ResidentError::is_retryable`。\n";
-    let failures = found("docs/SPEC.md", stale);
+    let failures = found("docs/reference/SPEC.md", stale);
     assert_eq!(
         names(&failures),
         ["CallFailure::is_retryable", "ResidentError::is_retryable"]
@@ -93,9 +96,9 @@ fn plugin_context_state_is_retired_while_handler_state_stays() {
 #[test]
 fn the_renamed_config_rule_is_caught_without_the_app_prefix() {
     let live = "`config_rule(\\|config\\| ..)` 与 `uses_config::<S>()`；`provide_with` 与 `config_rule` 的闭包；`#[derive(ConfigSection)]` 的 `check` 函数。\n";
-    assert_eq!(found("docs/SPEC.md", live), Vec::<String>::new());
+    assert_eq!(found("docs/reference/SPEC.md", live), Vec::<String>::new());
     let stale = "| `check(\\|config\\| ..)` | 判定 |\n`provide_with` 与 `check` 的闭包。\n`provide_with`、`check`、`cron`\n";
-    assert_eq!(found("docs/SPEC.md", stale).len(), 3);
+    assert_eq!(found("docs/reference/SPEC.md", stale).len(), 3);
     let rustdoc = "/// 例如 `app.check(|config| Ok(()))`。\n";
     assert_eq!(found("src/app.rs", rustdoc).len(), 1);
 }
@@ -105,8 +108,13 @@ fn with_token_listed_as_a_test_app_method_is_caught_but_the_client_form_is_not()
     let renamed: Vec<(&str, &str)> = renames()
         .map(|(name, current, _)| (*name, *current))
         .collect();
-    let check_all =
-        |source: &str| check(&renamed, &[("docs/SPEC.md".to_owned(), source.to_owned())]).unwrap();
+    let check_all = |source: &str| {
+        check(
+            &renamed,
+            &[("docs/reference/SPEC.md".to_owned(), source.to_owned())],
+        )
+        .unwrap()
+    };
     let live = "`app.client().with_token(token)` 带 bearer；`client()`、`acting_as(principal).await`、`session_client()` 返回 `TestClient`。\n";
     assert_eq!(check_all(live), Vec::<String>::new());
     let stale = [
@@ -167,7 +175,7 @@ fn only_production_rust_files_are_scanned() {
         "third_party/fred/src/lib.rs",
         "tools/xtask/src/docs_check/renames/removed.rs",
         "fuzz/src/lib.rs",
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
     ] {
         assert!(!is_production_rust(path), "{path}");
     }
@@ -257,7 +265,7 @@ fn scripts_dashboards_and_native_configs_are_scanned_but_history_and_build_outpu
         "deploy/observability/prometheus-rules.yaml",
         ".claude/rules/code-shape.md",
         "CLAUDE.md",
-        "docs/SPEC.md",
+        "docs/reference/SPEC.md",
         "crates/core/src/lib.rs",
     ] {
         assert!(is_scanned(path), "{path}");
@@ -299,7 +307,10 @@ fn a_current_form_that_is_itself_renamed_is_reported() {
 fn task_schema_mismatch_expected_version_does_not_block_procedure_optimistic_lock() {
     let live =
         "MCP `execute_tools` 与 `procedure::expected_version()` 透传乐观锁 `expected_version`。\n";
-    assert_eq!(found("docs/PROCEDURE.md", live), Vec::<String>::new());
+    assert_eq!(
+        found("docs/reference/PROCEDURE.md", live),
+        Vec::<String>::new()
+    );
     let stale = "旧字段 `SchemaMismatch.expected_version` 已改名。\n";
     assert_eq!(
         names(&found("crates/runtime/docs/TASK.md", stale)),

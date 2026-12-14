@@ -1,48 +1,26 @@
 # 设计与取舍
 
-> [!NOTE]
-> 本文面向框架贡献者、架构评审者与底层问题排查者，按子系统解释「为什么这样设计」。日常编写业务应用请先读 [运行模型](MODEL.md) 与 [上手教程](guide/README.md)；核对公开 API 签名、状态码与边界约束请查 [产品规格](SPEC.md)；跨机通信协议细节见 [Fabric 实现设计](../crates/runtime/docs/FABRIC.md)。
+[运行模型](README.md) · [插件](#33-plugin-组合内核) · [常驻对象](#12-resident-放置与接管) · [指标](#18-readinessmetrics-和日志) · [进程退出](#19-退出设计)
 
 ## 1. 设计目标
 
-- **设计问题**：常规后端需要同时承载 HTTP、长连接、后台队列、定时调度与跨节点协作。若按功能拼装多套运行时或引入外部消息总线，单机开发与多机部署就会分裂成两套代码与运维模型。
-- **取舍结论**：将全部网络协议、异步能力与生命周期收敛在单个 Tokio runtime 与单个二进制内。`kxed` facade 提供开箱即用的默认装配；直接组合 `kxed-runtime`、`kxed-livecell` 与 `kxed-plugins` 的应用仍共享同一套 `kxed-core` 契约，不强制绑定 facade。
-- **机制要点**：
-  - HTTP、WebSocket、业务 TCP 与业务 UDP 构成对外协议面，Procedure 在其上提供统一的类型化业务契约层。
-  - Task、Result dispatch 与 Event 对应三种独立的等待与重发语义；Task 严格限定三种执行模式与四种触发器。
-  - Presence、`push` 与 `broadcast` 仅负责在线连接路由与实时投递，不充当业务用户库或持久消息日志。
-  - Fabric 作为私有底座提供本机信箱、成员视图、加密会话、信用背压与跨节点等待槽，不向业务代码暴露节点身份。
-  - 类型化配置派生内部进程能力位，仅裁剪同一二进制内的运行组件；所有队列、槽位、帧长与停机等待均设硬上限。
+一次 HTTP 请求可能写入任务、触发事件，再通知在线用户。它们共享上下文、配置和停机顺序。单实例用本地调用，多实例才需要发现成员、转发消息。
 
-```mermaid
-flowchart LR
-    business["业务应用 crate"] --> default_assembly["kxed 默认装配"] --> runtime["kxed-runtime"]
-    custom["自定义装配或第三方插件"] --> contracts["kxed-core 契约"] --> selected["按需选用的能力与插件包"]
-    client["客户端"] --> listener["公开监听器"] --> handler["本机 handler / Procedure"]
-    handler --> response["本机响应"]
-    handler --> work["Task / dispatch / Event / push"]
-    cross["显式跨进程协调"] --> fabric["私有 Fabric 底座"]
-```
+共享运行时也意味着共享资源。每类工作分别限制排队数量、消息大小和等待时间，具体数值见[容量限制](../reference/LIMITS.md)。
 
 ## 2. Workspace 和依赖方向
 
-- **设计问题**：若能力包或官方插件反向依赖顶层 `kxed`，第三方插件就会被迫拉入全量依赖图甚至形成循环依赖。
-- **取舍结论**：工作区严格按 6 层单向无环边界划分（Layer 0 叶子包 -> Layer 1 宏与迁移 -> Layer 2 `kxed-core` 与 `kxed-livecell` -> Layer 3 `kxed-runtime` -> Layer 4 `kxed-plugins` -> Layer 5 `kxed` 顶层宿主）。
-- **机制要点**：
-  - `kxed-runtime` 的 `procedure` 与 `task` 模块不依赖 `fabric`，跨节点路由由 `kxed` 私有装配经 SPI 反向注入；`kxed-plugins` 的基础插件只依赖 `kxed-core`，涉及 Procedure 或集群转发的插件按需通过可选 feature 依赖 `kxed-runtime`。
-  - Livecell 运行时、SDUI 组件库与 Fly 管理后台聚合在独立于 `kxed-core` 的 `kxed-livecell` 包内（按 feature 分层），通过宿主适配器 `kxed-plugins` 接入生命周期。
-  - 完整的 6 层 Cargo 依赖图与目录职责见 [仓库布局](LAYOUT.md)。
+应用通过 `kxed` 取得默认实现。运行时通过接口接入集群传输，业务代码无需知道节点标识。Livecell 的页面和组件由宿主接入应用生命周期。各包的职责见[仓库布局](../maintainers/LAYOUT.md)。
 
 ## 3. Facade 和 prelude
 
-- **设计问题**：框架导出符号众多，全部平铺在根路径或 `prelude` 会污染业务命名空间，而让业务手写大量第三方基础库依赖又会抬高起步门槛。
-- **取舍结论**：`kxed` 根命名空间只保留 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`、入口宏 `main` 与声明宏，其余公开类型按唯一路径归入主题模块（完整清单见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)）。`prelude` 只放高频声明宏、核心上下文类型与匿名引入的扩展 trait（`as _`）。
-- **机制要点**：
-  - **基础库重导出**：facade 直接重导出 `axum`、`bytes`、`serde`、`serde_json`、`tower_http`、`metrics` 与 `tracing`；`kxed::tokio` 将 `main` 与 `test` 包装为自带 `crate = "kxed::tokio"` 的宏，应用无需单独依赖 `tokio`。
-  - **免额外依赖派生宏**：上游 serde 派生宏硬编码 `extern crate serde`，`kxed-macros` 通过生成同字段影子结构配合 `remote` 转发消除外部依赖；`kxed::prelude::Validate` 直接展开到 `#core::__garde::Validate`，对未标字段默认跳过，免去显式依赖 `garde` 与手写 `#[garde(skip)]`。
-  - **隐藏宏展开桥**：过程宏展开统一引用 `kxed::__private`，不受公开模块重排影响；`TaskPlugin`、`ResidentPlugin` 等装配级 SPI 留在各自能力包内。
-  - **禁止 `Deref` 到 `AppCtx`**：`AppCtxAccess` 基于 `AsRef<AppCtx>` 实现，防止无请求上下文的 `TaskCtx` 与 `ResidentCtx` 误调 `ctx.identity()` 静默拿到 `None`。
-  - **统一配置入口**：配置与依赖注入收敛在 `App::new().config(ConfigLoader)` 与 `App::provide_with(|config| ..)`，`main` 无需预读配置，`config check` 与正式启动共享同一份不可变 `ConfigRepository`。
+`kxed::prelude` 只导出常用宏、类型和扩展 trait。其他类型按主题组织，减少不同模块之间的名字冲突。完整路径见[公开导出](../reference/SPEC.md#公开名字与-prelude)。
+
+- **基础库重导出**：facade 直接重导出 `axum`、`bytes`、`serde`、`serde_json`、`tower_http`、`metrics` 与 `tracing`；`kxed::tokio` 将 `main` 与 `test` 包装为自带 `crate = "kxed::tokio"` 的宏，应用无需单独依赖 `tokio`。
+- **免额外依赖派生宏**：上游 serde 派生宏硬编码 `extern crate serde`，`kxed-macros` 通过生成同字段影子结构配合 `remote` 转发消除外部依赖；`kxed::prelude::Validate` 直接展开到 `#core::__garde::Validate`，对未标字段默认跳过，免去显式依赖 `garde` 与手写 `#[garde(skip)]`。
+- **隐藏宏展开桥**：过程宏展开统一引用 `kxed::__private`，不受公开模块重排影响；`TaskPlugin`、`ResidentPlugin` 等装配级 SPI 留在各自能力包内。
+- **禁止 `Deref` 到 `AppCtx`**：`AppCtxAccess` 基于 `AsRef<AppCtx>` 实现，防止无请求上下文的 `TaskCtx` 与 `ResidentCtx` 误调 `ctx.identity()` 静默拿到 `None`。
+- **统一配置入口**：配置与依赖注入收敛在 `App::new().config(ConfigLoader)` 与 `App::provide_with(|config| ..)`，`main` 无需预读配置，`config check` 与正式启动共享同一份不可变 `ConfigRepository`。
 
 公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；没带属性的公开错误枚举与 struct（名字以 Error 或 Err 结尾）必须列在下面「不加属性」一段，docs-check 按文件逐个核对。带属性的类型按所属列出：
 
@@ -59,7 +37,9 @@ flowchart LR
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
-- plugin（存储、认证与外呼）：`ObjectStoreError`、`TusError`、`AuditTablesError`、`AuthError`、`AuthTablesError`、`AuthzTablesError`、`OAuthError`、`OtpError`、`PasskeyConfigError`、`PasskeyStoreError`、`PasswordVerifyError`、`TotpError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DomainEventError`、`DrawError`、`LedgerError`、`LedgerTablesError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`MailError`、`MeshError`、`NshError`、`NshPlatform`、`NshTablesError`、`RangeBound`、`ReliablePushTablesError`、`RestrictedMcpAuthError`、`RestrictedMcpIdentity`、`RestrictedMcpRequest`、`RollupError`、`SpreadsheetError`、`TiFlashOutcome`、`UnmarkedSourceWriteError`、`WebhookOutboxError`、`WebhookTablesError`、`WebhookTransportError`
+- plugin（存储、认证与外呼）：`ObjectStoreError`、`TusError`、`AuditTablesError`、`AuthError`、`AuthTablesError`、`AuthzTablesError`、`OAuthError`、`OtpError`、`PasskeyConfigError`、`PasskeyStoreError`、`PasswordVerifyError`、`TotpError`、`CsrfError`、`CacheError`
+- plugin（设备与投递） `DeviceLeaseError`、`DomainEventError`、`DrawError`、`LedgerError`、`LedgerTablesError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`MailError`、`MeshError`、`NshError`、`NshPlatform`、`NshTablesError`
+- plugin（查询与报表） `RangeBound`、`ReliablePushTablesError`、`RestrictedMcpAuthError`、`RestrictedMcpIdentity`、`RestrictedMcpRequest`、`RollupError`、`SpreadsheetError`、`TiFlashOutcome`、`UnmarkedSourceWriteError`、`WebhookOutboxError`、`WebhookTablesError`、`WebhookTransportError`
 - plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SearchError`、`NotifyError`、`WebPushError`、`FcmError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`SettingsTablesError`、`StateMachineError`、`StoreError`、`ConsensusError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），`AccountLifecycleEvent`，`SseWriteError`，统一渲染钩子类型（`RenderHookSlot`、`HookScope`、`HookLayoutKind`、`HookResourcePageKind`、`HookAccountPageKind`、`HookPayload`、`DocumentHook`、`ShellHook`、`PageHook`、`ResourceHook`、`TableHook`、`FormHook`、`DashboardHook`、`AccountHook`、`OverlayHook`），host adapter 的 `PageCallError` 与 `FlyAccountResourceError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
@@ -82,21 +62,21 @@ flowchart LR
 
 ### 3.1 Router
 
-- **设计问题**：原生 axum `Router::layer` 只包裹调用前已注册的路由，顺序写反就会漏掉后续路由；且路由嵌套后难以离线导出完整路径表。
-- **取舍结论**：`kxed::http::Router` 暂存作用域内的 `layer`，在分组闭包返回或顶层封口时统一按 `route_layer` 包裹该范围的全部 HTTP 路由，使 `layer` 与书写位置无关。
-- **机制要点**：
-  - `group(prefix, |r| ..)` 将完整前缀展开进静态路由表供 `./app routes` 逐条列出，与只记录挂载点的 `nest_axum` 区分。
-  - `/healthz`、`/readyz` 与 `/metrics` 为保留路径，启动前通过一次性守卫图拦截显式注册或 `merge_axum` 冲突，冲突时逆序清理已启动插件并返回错误而非 panic。
+原生 axum `Router::layer` 只包裹调用前已注册的路由，顺序写反就会漏掉后续路由；且路由嵌套后难以离线导出完整路径表。
+`kxed::http::Router` 暂存作用域内的 `layer`，在分组闭包返回或顶层封口时统一按 `route_layer` 包裹该范围的全部 HTTP 路由，使 `layer` 与书写位置无关。
+- `group(prefix, |r| ..)` 将完整前缀展开进静态路由表供 `./app routes` 逐条列出，与只记录挂载点的 `nest_axum` 区分。
+- `/healthz`、`/readyz` 与 `/metrics` 为保留路径，启动前通过一次性守卫图拦截显式注册或 `merge_axum` 冲突，冲突时逆序清理已启动插件并返回错误而非 panic。
 
 ### 3.2 App 单实例
 
-- **设计问题**：集成测试常在同一进程内连续启停多个 `App`，若用进程级全局变量保存服务句柄会导致跨测试串线。
-- **取舍结论**：进程内仅用 `APP_SLOT` 互斥锁保证同一时刻至多运行一个生产 `App`，而 Task、Event、Resident、push 与 dispatch 服务实例全部挂在当前 `AppCtx` 持有的 `AppState` 下，随生命周期干净释放。
+集成测试常在同一进程内连续启停多个 `App`，若用进程级全局变量保存服务句柄会导致跨测试串线。
+
+进程内仅用 `APP_SLOT` 互斥锁保证同一时刻至多运行一个生产 `App`，而 Task、Event、Resident、push 与 dispatch 服务实例全部挂在当前 `AppCtx` 持有的 `AppState` 下，随生命周期干净释放。
 
 ### 3.3 Plugin 组合内核
 
-- **设计问题**：多个插件同时持有数据库连接、后台协程与 HTTP 中间件时，单轮停机遍历会让上游还在排空请求时下游连接池已提前关闭。
-- **取舍结论**：`Plugin` 定义六阶段生命周期，停机拆分为 `begin_drain`（停止接纳）与 `drain`（等待排空）两轮独立的逆拓扑遍历，最后再逆序执行 `shutdown` 释放底层连接。
+多个插件同时持有数据库连接、后台协程与 HTTP 中间件时，单轮停机遍历会让上游还在排空请求时下游连接池已提前关闭。
+`Plugin` 定义六阶段生命周期，停机拆分为 `begin_drain`（停止接纳）与 `drain`（等待排空）两轮独立的逆拓扑遍历，最后再逆序执行 `shutdown` 释放底层连接。
 
 <!-- 不编译：trait 签名摘要，五个 async hook 的默认实现省略 -->
 ```rust,ignore
@@ -118,16 +98,16 @@ flowchart LR
     active["active"] --> draining["draining"] --> stop_begin["reverse begin_drain"] --> stop_finish["reverse drain"] --> not_accepting["accepting false"] --> stop_shutdown["shutdown"] --> stopped["stopped"]
 ```
 
-- **机制要点**：
-  - **拓扑与阶段租约**：`declare` 收集 `require`、`require_capability`、`provide_capability` 与软顺序 `after`；`PluginRun` 按阶段限制 `provide`（仅 `start`）与 `seal_http_pipeline`（仅 `ready`），钩子返回后上下文立即失效。
-  - **首次受控 poll 屏障**：`PluginRun::spawn` 登记的常驻协程在全部 `ready` 通过后统一做一次受控 `poll`；若提前返回、`Err` 或 panic 则立即中止启动并逆序回滚，全员 `Pending` 后才原子开放 `Active` 与外部准入。
-  - **受管任务与阻塞池**：`PluginTasks` 允许运行期派生至多 1024 个异步作业；`spawn_blocking` 使用独立进程级有界线程池（1..=32 线程，队列 1024），停机到期取消排队项并放弃观察运行中闭包，不阻塞进程退出。
-  - **子预算与三态解耦**：`begin_drain` 占剩余预算 25% 并按插件均分；`PluginStop::slice(fraction, floor)` 切分子预算，即使总期限耗尽仍对每个清理钩子偏向 `poll` 一次完成同步释放。运行态拆分为 `activation`、`admission` 与 `operational` 三个标志。
+- **拓扑与阶段租约**：`declare` 收集 `require`、`require_capability`、`provide_capability` 与软顺序 `after`；`PluginRun` 按阶段限制 `provide`（仅 `start`）与 `seal_http_pipeline`（仅 `ready`），钩子返回后上下文立即失效。
+- **首次受控 poll 屏障**：`PluginRun::spawn` 登记的常驻协程在全部 `ready` 通过后统一做一次受控 `poll`；若提前返回、`Err` 或 panic 则立即中止启动并逆序回滚，全员 `Pending` 后才原子开放 `Active` 与外部准入。
+- **受管任务与阻塞池**：`PluginTasks` 允许运行期派生至多 1024 个异步作业；`spawn_blocking` 使用独立进程级有界线程池（1..=32 线程，队列 1024），停机到期取消排队项并放弃观察运行中闭包，不阻塞进程退出。
+- **子预算与三态解耦**：`begin_drain` 占剩余预算 25% 并按插件均分；`PluginStop::slice(fraction, floor)` 切分子预算，即使总期限耗尽仍对每个清理钩子偏向 `poll` 一次完成同步释放。运行态拆分为 `activation`、`admission` 与 `operational` 三个标志。
 
 ### 3.4 HTTP request pipeline
 
-- **设计问题**：业务中间件与安全、会话、认证、授权层的叠加顺序若靠注册先后决定，极易因插件装配顺序调整导致未认证请求穿透或限流误扣。
-- **取舍结论**：设立固定的五加一阶段流水线，在 Transport `ready` 阶段一次性逆向套叠封存（seal），请求热路径零锁直走编译好的 Tower 服务图。
+业务中间件与安全、会话、认证、授权层的叠加顺序若靠注册先后决定，极易因插件装配顺序调整导致未认证请求穿透或限流误扣。
+
+设立固定的五加一阶段流水线，在 Transport `ready` 阶段一次性逆向套叠封存（seal），请求热路径零锁直走编译好的 Tower 服务图。
 
 ```mermaid
 flowchart LR
@@ -138,10 +118,10 @@ flowchart LR
 
 | Plugin | 底层依赖 | 流水线与状态设计摘要 |
 |---|---|---|
-| `SecurityPlugin` | tower-http、tower-governor | 单一静态服务层覆盖 HTTP 与 WS 升级：外层先做无状态 CSRF、CORS 与 WS Origin 拦截（被拒不扣限流令牌），内层还原可信代理 IP、执行分档限流与请求体限制；`trusted_proxy.policy` 默认 `unset`，公网监听强制显式选 `peer` 或 `forwarded_headers`（见 [SECURITY](../SECURITY.md#http-与-websocket-默认防线)） |
+| `SecurityPlugin` | tower-http、tower-governor | 单一静态服务层覆盖 HTTP 与 WS 升级：外层先做无状态 CSRF、CORS 与 WS Origin 拦截（被拒不扣限流令牌），内层还原可信代理 IP、执行分档限流与请求体限制；`trusted_proxy.policy` 默认 `unset`，公网监听强制显式选 `peer` 或 `forwarded_headers`（见 [SECURITY](../../SECURITY.md#http-与-websocket-默认防线)） |
 | `SessionPlugin` | Tower Sessions、SeaORM、SHA-256、AES-256-GCM | `new()` 按 `session.backend` 的 `memory`、`redis`、`database`、`cookie`（缺省 `memory`）选 `MemorySessionStore`、`RedisSessionStore`、`SqlSessionStore` 或 AEAD 加密 Cookie 会话；服务端存储仅存 SHA-256 会话 ID 摘要 |
 | `AuthPlugin` | SHA-256、SeaORM、jsonwebtoken、Argon2 | 分离服务端可撤销认证记录与 Cookie 会话数据，杜绝并发写回恢复已登出身份；支持可选 JWT 与有界 Argon2 校验 |
-| `AuthorizationPlugin` | 自研 guard 索引引擎 | 依赖 `AuthCapability`，启动期编译不可变的多域 RBAC 前缀索引，按解码规范化路径执行 deny 优先与默认拒绝裁决 |
+| `CedarAuthorizer` | Cedar | 判断主体、动作和资源是否匹配策略，列表过滤和单条操作共用规则，见[授权设计](AUTHZ-CEDAR-REDESIGN.md) |
 | `CachePlugin` | Moka、Fred | 内存后端用 Moka 双维权重加 300ms 维护协程；Redis 后端用代次键 `kxed:cache:<prefix>:<gen>:<key>`，`invalidate_all` 仅递增代次号免全库扫描 |
 | `RedisPlugin` | Fred | 8192B URL 解析、有界命令缓冲与周期健康探测，空 URL 不建池 |
 | `TemplatesPlugin` | MiniJinja | 按扩展名统一决定 HTML/XML 自动转义与响应 `Content-Type`，支持开发态文件指纹重建 |
@@ -149,13 +129,15 @@ flowchart LR
 
 ### 3.5 Config Repository
 
-- **设计问题**：若按运行时实际注册的插件动态认领配置段，离线 `config check` 与条件装配分支就会得出不一致的未知字段结论。
-- **取舍结论**：采用编译期节认领。所有编入当前二进制的 `#[derive(ConfigSection)]` 自动认领各自顶层命名空间；在 `config.strict = true`（默认）下，未认领的未知顶层段直接触发 `ConfigError::UnclaimedNamespaces` 拒绝启动，拦截环境变量前缀拼写错误（详见 [配置参考](CONFIGURATION.md#section-的归属)）。
+若按运行时实际注册的插件动态认领配置段，离线 `config check` 与条件装配分支就会得出不一致的未知字段结论。
+
+采用编译期节认领。所有编入当前二进制的 `#[derive(ConfigSection)]` 自动认领各自顶层命名空间；在 `config.strict = true`（默认）下，未认领的未知顶层段直接触发 `ConfigError::UnclaimedNamespaces` 拒绝启动，拦截环境变量前缀拼写错误（详见 [配置参考](../reference/CONFIGURATION.md#section-的归属)）。
 
 ### 3.6 进程内状态的降级信号
 
-- **设计问题**：单机开发常用的内存缓存、内存会话或本地 SQLite 在扩到多副本后会发生状态分裂，但运行期动态入群时若直接拉低 `/readyz` 会导致全集群同时摘流下线。
-- **取舍结论**：注入只升不降的拓扑锁存器 `ProcessTopology`（兼顾静态 `fabric.seeds`、显式 `fabric.discovery.mode` 与运行期 gossip 发现）。启动时已处集群且未在 `fabric.allow_process_local` 承认的进程内后端直接拒绝启动；运行期才入群则写 warn 并将对应 `*_degraded` 指标置 1，保持 `/readyz` 可用。Livecell 本地上传不设豁免，多实例集群强制使用共享对象存储。
+单机开发常用的内存缓存、内存会话或本地 SQLite 在扩到多副本后会发生状态分裂，但运行期动态入群时若直接拉低 `/readyz` 会导致全集群同时摘流下线。
+
+注入只升不降的拓扑锁存器 `ProcessTopology`（兼顾静态 `fabric.seeds`、显式 `fabric.discovery.mode` 与运行期 gossip 发现）。启动时已处集群且未在 `fabric.allow_process_local` 承认的进程内后端直接拒绝启动；运行期才入群则写 warn 并将对应 `*_degraded` 指标置 1，保持 `/readyz` 可用。Livecell 本地上传不设豁免，多实例集群强制使用共享对象存储。
 
 ## 4. 宏和 registration
 
@@ -163,31 +145,30 @@ flowchart LR
 
 ### 4.1 `#[task]`
 
-- **取舍结论**：`#[task]` 直接标注在 `impl NormalTask`、`impl MapTask` 或 `impl MapReduceTask` 块上，从 trait 签名唯一推导模式、输出、错误与子任务类型，避免结构体属性重复声明（参数见 [TASK 第 1 节](../crates/runtime/docs/TASK.md#1-封闭类型和声明)）。
-- **机制要点**：线上信封与存储记录使用 `kxed_core::key_of(name)` 派生的 64 位键替代易碰撞的 16 位手工编号；跨进程名称缺省直接取类型名（不含 crate 与模块路径），消除多二进制目标下 crate 名不同引发的漂移（见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)）。
+`#[task]` 直接标注在 `impl NormalTask`、`impl MapTask` 或 `impl MapReduceTask` 块上，从 trait 签名唯一推导模式、输出、错误与子任务类型，避免结构体属性重复声明（参数见 [TASK 第 1 节](../../crates/runtime/docs/TASK.md#1-封闭类型和声明)）。
+- **机制要点**：线上信封与存储记录使用 `kxed_core::key_of(name)` 派生的 64 位键替代易碰撞的 16 位手工编号；跨进程名称缺省直接取类型名（不含 crate 与模块路径），消除多二进制目标下 crate 名不同引发的漂移（见 [SPEC 第 7.12 节](../reference/SPEC.md#712-跨进程名字与改名)）。
 
 ### 4.2 `#[event]` 和 `#[on]`
 
-- **取舍结论**：`#[on(E)]` 默认采用单实例本地投递 `OnDelivery::Once`，避免应用从单实例扩到 N 副本后发信或写库副作用静默放大 N 倍；需全实例广播刷新本地缓存时显式声明 `every_process`。
+`#[on(E)]` 默认采用单实例本地投递 `OnDelivery::Once`，避免应用从单实例扩到 N 副本后发信或写库副作用静默放大 N 倍；需全实例广播刷新本地缓存时显式声明 `every_process`。
 - **机制要点**：`#[on(E, durable)]` 复用持久 Task 存储，每次 `ctx.emit` 为各订阅者接纳 `kxed.event.durable` 任务（带 `.within(&txn)` 时同事务加写一条 `after commit` 记录，确保内存订阅也在提交后触发）。`every_process` 作用域内通过 task-local 禁止再次提交 Task 或 `emit`，阻断级联风暴。
 
 ### 4.3 `#[dispatch]`
 
-- **取舍结论**：将首参为 `&AppCtx` 的异步函数编译为位置透明调用，共享 `DISPATCH_KIND` 并按 8 字节函数键路由；参数与返回值使用保留字段名的 CBOR 编解码以支持 `#[serde(default)]` 滚动升级。
-- **机制要点**：选路命中本机时跳过 TCP 与信封组装，但仍执行相同的 64KiB 帧长校验、非平凡类型编解码往返与审计操作者作用域隔离，确保单机与跨机行为一致（见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch)）。
+将首参为 `&AppCtx` 的异步函数编译为位置透明调用，共享 `DISPATCH_KIND` 并按 8 字节函数键路由；参数与返回值使用保留字段名的 CBOR 编解码以支持 `#[serde(default)]` 滚动升级。
+- **机制要点**：选路命中本机时跳过 TCP 与信封组装，但仍执行相同的 64KiB 帧长校验、非平凡类型编解码往返与审计操作者作用域隔离，确保单机与跨机行为一致（见 [SPEC 第 7.8 节](../reference/SPEC.md#78-result-dispatch)）。
 
 ### 4.4 `#[derive(Command)]` 与命令层
 
-- **取舍结论**：通过 `#[kxed::main]` 在同一个应用二进制内直接内置运维 CLI，省去维护独立管理二进制的成本。
+通过 `#[kxed::main]` 在同一个应用二进制内直接内置运维 CLI，省去维护独立管理二进制的成本。
 - **机制要点**：`kxed-core` 仅保存纯静态 `CommandRegistration`，将 clap 依赖隔离在 `kxed` facade 内，并按 `#[command(owners = [P])]` 随已注册插件裁剪可见命令。只读命令走不启插件的离线档；读写存储的命令以剥离了公开端口与集群密钥的隔离命令进程运行。
 
 ### 4.5 Procedure 流水线与 REST 投影
 
-- **设计问题**：若为 REST、RPC、WebSocket、MCP、gRPC 与桌面 IPC 分别手写 handler，鉴权、限流、参数校验与对象级权限极易在某条入口漏检。
-- **取舍结论**：`#[query]`、`#[mutation]` 与 `#[subscription]` 将函数封装为同名单元结构，隐藏裸函数体，强制所有外部适配器与进程内 `ctx.call` 汇入 `kxed_runtime::procedure::execute` 的固定 8 步安全流水线（身份解析 -> 暴露面检查 -> 角色权限 -> 近期密码确认与入口限流 -> 输入与上传令牌校验 -> `Found<E>` 记录绑定 -> `Policy` 对象授权 -> 目标位置执行）。
-- **机制要点**：
-  - **REST 输入自动合成**：启动期按输入类型的规范化 JSON Schema，将 `GET`/`DELETE` 查询串转为标量或数组，与 `POST`/`PUT`/`PATCH` 的 JSON 体合并，最后覆盖写入优先级最高的路径参数（如 `{id}`）。
-  - **双模状态码**：`/_rpc` 固定返回 HTTP 200 以便生成的跨语言客户端统一解析；REST 投影支持定制 `201 Created` 或无响应体的 `204 No Content`，兼顾标准 REST 语义与零胶水代码复用（见 [Procedure 参考](PROCEDURE.md)）。
+若为 REST、RPC、WebSocket、MCP、gRPC 与桌面 IPC 分别手写 handler，鉴权、限流、参数校验与对象级权限极易在某条入口漏检。
+`#[query]`、`#[mutation]` 与 `#[subscription]` 将函数封装为同名单元结构，隐藏裸函数体，强制所有外部适配器与进程内 `ctx.call` 汇入 `kxed_runtime::procedure::execute` 的固定 8 步安全流水线（身份解析 -> 暴露面检查 -> 角色权限 -> 近期密码确认与入口限流 -> 输入与上传令牌校验 -> `Found<E>` 记录绑定 -> `Policy` 对象授权 -> 目标位置执行）。
+- **REST 输入自动合成**：启动期按输入类型的规范化 JSON Schema，将 `GET`/`DELETE` 查询串转为标量或数组，与 `POST`/`PUT`/`PATCH` 的 JSON 体合并，最后覆盖写入优先级最高的路径参数（如 `{id}`）。
+- **双模状态码**：`/_rpc` 固定返回 HTTP 200 以便生成的跨语言客户端统一解析；REST 投影支持定制 `201 Created` 或无响应体的 `204 No Content`，兼顾标准 REST 语义与零胶水代码复用（见 [Procedure 参考](../reference/PROCEDURE.md)）。
 
 ## 5. Runtime 和私有 assembly
 
@@ -224,7 +205,7 @@ flowchart LR
 ## 6. HTTP 和 WebSocket 实现
 
 - **自管 HTTP 循环**：基于 `hyper` 自管 accept 循环与 `TaskTracker`，支持证书后台热轮换 TLS 与 HTTP/2（独立 WS 端口与运维端口保持 HTTP/1）。业务请求受默认 4096 信号量守卫，许可随响应体持有至析构；`HandlerDeadline` 扣除慢请求体读取时间，运维端点独占 64 槽信号量。
-- **流式收尾**：流式 gRPC 按 5 字节头逐帧核验 `server.http.grpc.max_message_bytes`，停机切片末尾提前写 `grpc-status: 1`；SSE 收到停机信号主动发 `event: kxed.drain` 引导客户端重连，带身份流每秒复查凭据。
+- **流式收尾**。gRPC 按 5 字节帧头核验 `server.http.grpc.max_message_bytes`，在排空期限前写出 `grpc-status: 1`。`Sse::new` 和 Livecell 内置 SSE 路由会发送 `kxed.drain`。自定义 SSE 需要[接入停机信号](../reference/SPEC.md#51-http)。
 - **WebSocket 读写泵与零拷贝广播**：升级前将单帧与单消息上限收紧至 64KiB（替代 Axum 默认 64MiB），单连接协程并发驱动 handler、1 帧预读背压读泵与有界写泵（256 项且 1MiB）。广播时 `ClientFrame` 通过 `OnceLock` 缓存单次 JSON 序列化结果，`N` 条连接仅做 `O(1)` 引用计数克隆。
 
 | 连接存活兜底机制 | 适用平台 | 触发行为 |
@@ -256,12 +237,12 @@ flowchart LR
 
 ### 9.2 Single-owner LWW Presence
 
-- **设计问题**：跨主机墙钟存在偏斜，若靠纯物理时间戳裁决在线路由归属，用户断线重连到时钟略慢的节点时会被旧路由压制。
-- **取舍结论**：集群级 `PresenceTable`（上限 262144 条且 64MiB uid 字节）采用混合逻辑时钟序号实现单持有者最后写入胜出（LWW），不依赖精准 NTP。
-- **机制要点**：
-  - **混合逻辑时钟**：高 48 位为墙钟毫秒，低 16 位同毫秒自增，收发时 `fetch_max` 吸收远端序号（超前本机墙钟逾 24 小时的异常帧以 `NoRoute` 拒收）。
-  - **孤儿连接自愈**：远端抢占路由时不强踢本机旧连接；若远端持有者随后下线，本机 250ms 对账协程从有界「被顶替集合」中为仍存活的连接重发 `Put` 恢复可达。
-  - **限频收敛扇出与流式反熵**：未知路由推送执行每秒至多 4 次限频扇出，超时归为 504 `PushError::Unconfirmed`；新节点入网与 5s 周期对账采用 `Begin/Entry/End` 流式快照配合墓碑表合并：
+跨主机墙钟存在偏斜，若靠纯物理时间戳裁决在线路由归属，用户断线重连到时钟略慢的节点时会被旧路由压制。
+
+集群级 `PresenceTable`（上限 262144 条且 64MiB uid 字节）采用混合逻辑时钟序号实现单持有者最后写入胜出（LWW），不依赖精准 NTP。
+- **混合逻辑时钟**：高 48 位为墙钟毫秒，低 16 位同毫秒自增，收发时 `fetch_max` 吸收远端序号（超前本机墙钟逾 24 小时的异常帧以 `NoRoute` 拒收）。
+- **孤儿连接自愈**：远端抢占路由时不强踢本机旧连接；若远端持有者随后下线，本机 250ms 对账协程从有界「被顶替集合」中为仍存活的连接重发 `Put` 恢复可达。
+- **限频收敛扇出与流式反熵**：未知路由推送执行每秒至多 4 次限频扇出，超时归为 504 `PushError::Unconfirmed`；新节点入网与 5s 周期对账采用 `Begin/Entry/End` 流式快照配合墓碑表合并：
 
 | 快照握手阶段 | 异常指标归类 |
 |---|---|
@@ -274,7 +255,7 @@ flowchart LR
 
 ## 10. Task 实现
 
-持久与显式内存 Task 的准入、租约续期、组提交、Cron 放置与子图重排实现见 [TASK 第 9 节](../crates/runtime/docs/TASK.md#9-实现)。
+持久与显式内存 Task 的准入、租约续期、组提交、Cron 放置与子图重排实现见 [TASK 第 9 节](../../crates/runtime/docs/TASK.md#9-实现)。
 
 ## 11. Result dispatch 和 Event
 
@@ -288,21 +269,29 @@ flowchart LR
 
 ## 12. Resident 放置与接管
 
-候选集计算、视图一致性 quorum、进程租约、接管握手与存储条件写栅栏的实现见 [RESIDENT 第 11 节](../crates/runtime/docs/RESIDENT.md#11-放置与接管实现)。
+候选集计算、视图一致性 quorum、进程租约、接管握手与存储条件写栅栏的实现见 [RESIDENT 第 11 节](../../crates/runtime/docs/RESIDENT.md#11-放置与接管实现)。
 
 ## 13. Fabric 本机路径
 
-同进程消息免过内核协议栈的内存直通实现见 [FABRIC 第 1 节](../crates/runtime/docs/FABRIC.md#1-本机路径)。
+同进程消息免过内核协议栈的内存直通实现见 [FABRIC 第 1 节](../../crates/runtime/docs/FABRIC.md#1-本机路径)。
 
 ## 14. Fabric 成员和 mesh
 
-节点组网与状态复制采用四层可插拔抽象：第 1 层 `PeerDiscovery` 负责产出与刷新候选对端地址（内置静态 seeds/DNS、UDP 组播与共享存储心跳，允许自定义注入）；第 2 层 `MembershipBackend` 维护集群存活视图（默认 `ChitchatMembership` 加密 UDP gossip，另提供无 UDP 的 `StaticMembership` 与自定义实现接口）；第 3 层 `ConsensusPlugin` 作为可选官方插件提供复制状态机与 Raft 共识（单机 `StandaloneEngine` 直通、多节点 `RaftEngine` 复制，并抽象 `ConsensusEngine`、`ConsensusTransport`、`LogStore` 与 `StateMachine`）；第 4 层由业务基于共识状态机实现分布式账本等强一致服务。
+集群如何找到其他节点、判断谁在线、复制业务状态，由不同接口负责。
 
-chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管理见 [FABRIC 第 2 节](../crates/runtime/docs/FABRIC.md#2-成员和-mesh)。
+| 问题 | 接口 | 选择 |
+| --- | --- | --- |
+| 到哪里找节点 | `PeerDiscovery` | 静态地址、DNS、UDP 组播、共享存储心跳或自定义发现 |
+| 哪些节点在线 | `MembershipBackend` | 默认用 `ChitchatMembership` 交换加密 UDP 消息。无 UDP 时可用 `StaticMembership` 或自定义实现 |
+| 哪些状态需要复制 | `ConsensusPlugin` | 单机用 `StandaloneEngine`，多节点用 `RaftEngine`。业务可在状态机上实现分布式账本 |
+
+共识插件分别通过 `ConsensusEngine`、`ConsensusTransport`、`LogStore` 和 `StateMachine` 接入引擎、传输、日志与业务状态。
+
+chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管理见 [FABRIC 第 2 节](../../crates/runtime/docs/FABRIC.md#2-成员和-mesh)。
 
 ## 15. Fabric frame 和队列
 
-帧编码、分级信用窗口、优先级写出与批量确认的实现见 [FABRIC 第 3 节](../crates/runtime/docs/FABRIC.md#3-frame-和队列)。
+帧编码、分级信用窗口、优先级写出与批量确认的实现见 [FABRIC 第 3 节](../../crates/runtime/docs/FABRIC.md#3-frame-和队列)。
 
 ## 16. Process capability 组合
 
@@ -321,7 +310,7 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 零集群配置的单实例默认在 `127.0.0.1:0` 分配临时 Fabric 端口，同机运行多个应用互不冲突（启用 `fabric.discovery.mode = "multicast"` 或 `"storage"` 且未配 `seeds` 时同样可沿用临时端口免冲突；配置 `fabric.seeds` 或显式 `fabric.discovery.mode = "seeds"` 时默认取 `127.0.0.1:7900` 与 `7901`）。
 
-多节点部署要求 advertise 为对端可达的单播地址（通配 bind 可由 `fabric.advertise_cidr` 或 `fabric.pod_ip` 自动补齐）；`fabric.node_id` 与严格递增的 `fabric.generation` 必须成对显式配置或同时省略；`fabric.placement.quorum` 默认按 `expected_nodes / 2 + 1` 推导，详见 [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md#失效检测与-session-生命周期的配置)。
+多节点部署要求 advertise 为对端可达的单播地址（通配 bind 可由 `fabric.advertise_cidr` 或 `fabric.pod_ip` 自动补齐）；`fabric.node_id` 与严格递增的 `fabric.generation` 必须成对显式配置或同时省略；`fabric.placement.quorum` 默认按 `expected_nodes / 2 + 1` 推导，详见 [Fabric 传输](../../crates/runtime/docs/FABRIC-TRANSPORT.md#失效检测与-session-生命周期的配置)。
 
 ## 18. Readiness、metrics 和日志
 
@@ -332,7 +321,7 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 ### 18.2 Metrics
 
-核心运维端点通过零全局锁的手写 Prometheus 文本渲染器输出固定 schema 指标，应用自定义 `metrics` 埋点与插件指标段追加在后；所有核心指标族在任意能力裁剪下始终输出（关闭面以 0 占位），确保监控面板与告警规则不因角色拆分断流（告警规则见 [`deploy/observability/README.md`](../deploy/observability/README.md)）。
+核心运维端点通过零全局锁的手写 Prometheus 文本渲染器输出固定 schema 指标，应用自定义 `metrics` 埋点与插件指标段追加在后；所有核心指标族在任意能力裁剪下始终输出（关闭面以 0 占位），确保监控面板与告警规则不因角色拆分断流（告警规则见 [`deploy/observability/README.md`](../../deploy/observability/README.md)）。
 
 #### 18.2.1 核心运行时、Procedure、传输与 Fabric 指标
 
@@ -362,8 +351,8 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 ### 18.3 Logging
 
-- **设计问题**：同步 stdout 日志在容器或管道拥塞时会阻塞 Tokio 工作线程，拖垮心跳与请求响应。
-- **取舍结论**：`App::run()` 与 `supervise()` 默认安装容量 8192 行的有界非阻塞 stdout 写入器，缓冲满时丢行并累加 `kxed_log_line_drop_total`；命令进程改为同步写 stderr（默认 `warn`），将纯净 stdout 留给 `--json` 输出。
+同步 stdout 日志在容器或管道拥塞时会阻塞 Tokio 工作线程，拖垮心跳与请求响应。
+`App::run()` 与 `supervise()` 默认安装容量 8192 行的有界非阻塞 stdout 写入器，缓冲满时丢行并累加 `kxed_log_line_drop_total`；命令进程改为同步写 stderr（默认 `warn`），将纯净 stdout 留给 `--json` 输出。
 
 | 环境条件 | 默认日志行为 |
 |---|---|
@@ -375,16 +364,19 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 ## 19. 退出设计
 
-收到停机信号（SIGTERM 先撤回 `/readyz` 等待 `server.shutdown.drain_delay` 让负载均衡摘流）或调用 `Running::shutdown()` 后，插件图在共享 12 秒预算内完成两轮排空与关闭，随后 `FabricKernel` 在独立预算内收尾（总预算构成见 [SPEC 第 13 节](SPEC.md#13-生命周期)）。
+收到停机信号（SIGTERM 先撤回 `/readyz` 等待 `server.shutdown.drain_delay` 让负载均衡摘流）或调用 `Running::shutdown()` 后，插件图在共享 12 秒预算内完成两轮排空与关闭，随后 `FabricKernel` 在独立预算内收尾（总预算构成见 [SPEC 第 13 节](../reference/SPEC.md#13-生命周期)）。
 
 ### 19.1 Drain 阶段等待点
 
 | 阶段顺序 | 等待点 | 预算约束 | 超时动作 |
 | --- | --- | --- | --- |
 | `begin_drain` | 全部插件逆拓扑停止接纳 | 剩余时间的 25% 按插件数均分 | 丢弃钩子 future 并记超时 |
-| Transport | 在途 HTTP 请求、SSE/长轮询连接与 UDP handler | HTTP 切片（总窗口 10%，至少 100ms） | 取消连接与 `after_response` 任务，中止 UDP 接收协程 |
+| Transport | 等待 HTTP 监听循环退出并释放端口 | 全局剩余时间 | 终止监听循环并报告停机错误 |
+| Transport | HTTP 请求、SSE 和长轮询 | `server.shutdown.http_drain` 默认 5 秒 | 取消剩余连接与 `after_response` 任务，记录警告 |
+| Transport | WebSocket、TCP 与 UDP 处理函数 | `server.shutdown.connection_drain` 默认 3 秒，与 HTTP 窗口同时起算。两者均受总剩余时间限制 | 关闭剩余连接，取消未结束的 UDP 处理函数并告警 |
 | Transport | WS/TCP 写协程排空与运行时监听协程 join | 单连接写上限 1s，汇合受全局剩余约束 | abort 残余协程并 join |
-| Mailbox | Task 完成屏障（`drain_for` 与 `shutdown_for`）及在途路由调用 | 剩余窗口扣除为 Resident 预留的 `max(25%, 1s)` | 中止调度器、记录入站超时告警并推进下游 |
+| Mailbox | 先调用 `drain_for`，再用 `shutdown_for` 清理任务 | 单次排空上限 3 秒，还需扣除后续清理的预留时间 | 取消剩余任务，交还持久租约。清理成功时只告警 |
+| Mailbox | 等待已接收的路由调用 | 为后续阶段预留总窗口的 25%，至少 1 秒 | 记录入站超时警告，继续关闭其他插件 |
 | 自定义与官方插件 | 插件 `drain` 钩子与受管任务（含 `reserve_after_drain` 预留） | 全局剩余减去声明的后置预留 | 丢弃钩子、abort 未完受管任务并 join |
 | Resident | 在册活跃实体 `deactivate` 回调与放置视图摘除确认 | `min(call + deactivate + 10%≥250ms, 剩余 - 10%≥250ms)` | abort 实体协程后在预留窗内 join 并报告清理错误 |
 | Event / Presence | 在途 `#[on]` 订阅与 Presence 退场 `Empty` 快照确认 | Event 取 10%（≥100ms）；Presence 取 `min(剩余, 1s)` | 丢弃未完订阅；对无响应死节点放弃重试并记 warn |
@@ -403,7 +395,7 @@ Presence 退场同步在多节点同时停机时识别对端 `Departing` 或已�
 
 ## 20. 安全边界
 
-跨节点通信由 `fabric.psk` 派生的 Noise 会话与 AES-256-GCM gossip 封装保护，非回环部署缺 PSK 直接拒绝启动；运维端口与 Fabric 端口由网络策略隔离在私网。HTTP 公开监听离开回环时强制核验 `SecurityPlugin`、独立运维端口、`security.trusted_proxy.policy` 与 `KXED_ENV`。完整威胁模型与默认防线由 [`SECURITY.md`](../SECURITY.md) 唯一维护。
+跨节点通信由 `fabric.psk` 派生的 Noise 会话与 AES-256-GCM gossip 封装保护，非回环部署缺 PSK 直接拒绝启动；运维端口与 Fabric 端口由网络策略隔离在私网。HTTP 公开监听离开回环时强制核验 `SecurityPlugin`、独立运维端口、`security.trusted_proxy.policy` 与 `KXED_ENV`。完整威胁模型与默认防线由 [`SECURITY.md`](../../SECURITY.md) 唯一维护。
 
 ## 21. 部署示例设计
 
@@ -428,4 +420,4 @@ Presence 退场同步在多节点同时停机时识别对端 `Departing` 或已�
 | Release 性能与指令计数 | 吞吐、分位延迟、每请求指令数与 2 倍过载恢复 | 热路径多余装箱分配、锁竞争与内存缓慢爬升 |
 | 部署静态与 kind 运行时 | 镜像、代理、Kustomize 与真实控制器端到端互通 | 清单渲染漂移、网络策略误拦与滚动断流 |
 
-各层测试归属见 [仓库布局第 10 节](LAYOUT.md#10-测试所有权)，本地门禁见 [贡献指南](../CONTRIBUTING.md#本地门禁)，容量上限见 [容量与限制](LIMITS.md)，性能阈值见 [性能与容量验收](../benchmark/docs/BENCH.md)，故障注入判据见 [可靠性场景](RELIABILITY.md)。
+各层测试归属见 [仓库布局第 10 节](../maintainers/LAYOUT.md#10-测试所有权)，本地门禁见 [贡献指南](../../CONTRIBUTING.md#本地门禁)，容量上限见 [容量与限制](../reference/LIMITS.md)，性能阈值见 [性能与容量验收](../../benchmark/docs/BENCH.md)，故障注入判据见 [可靠性场景](../maintainers/RELIABILITY.md)。

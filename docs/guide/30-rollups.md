@@ -1,12 +1,10 @@
 # 增量预聚合（Rollups）
 
-本篇用 `RollupsPlugin` 与强类型派生宏搭建 5 分钟事件预聚合服务，在 SQLite 上验证增量刻度推进、状态查询与水位线报表读取。
+在 SQLite 中按 5 分钟汇总事件，手动推进水位线，读取两次结账的汇总结果。
 
 ## 创建工程与强类型汇总表
 
-工程基础见 [第一个应用](01-start.md) 与 [迁移](06-migrations.md)。
-
-第 1 步，新建 `Cargo.toml`，启用 SQLite、迁移与 `rollups` 特性：
+新建 `Cargo.toml`。
 
 ```toml
 [package]
@@ -19,20 +17,20 @@ rust-version = "1.98.1"
 kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "rollups"] }
 ```
 
-第 2 步，配置本地 SQLite 文件供常驻服务与运维命令共享，并关闭后台自动刻度以便手动观察每轮推进。新建 `config/database.toml`：
+配置本地 SQLite 文件供常驻服务与运维命令共享，并关闭后台自动刻度以便手动观察每轮推进。新建 `config/database.toml`：
 
 ```toml
 url = "sqlite://rollups.sqlite?mode=rwc"
 ```
 
-新建 `config/rollups.toml`：
+新建 `config/rollups.toml`。
 
 ```toml
 tick_interval = "5m"
 scheduler_enabled = false
 ```
 
-第 3 步，定义原始事件表 `raw_events`、汇总表 `event_rollups`、强类型键/切片/指标派生结构与 `EventRollupSpec` 规范，新建 `src/rollup.rs`：
+定义原始事件表 `raw_events`、汇总表 `event_rollups`、强类型键/切片/指标派生结构与 `EventRollupSpec` 规范，新建 `src/rollup.rs`：
 
 ```rust
 use kxed::plugins::rollups::{
@@ -324,18 +322,17 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-- `record_event` 将演示事件时间戳记在 10 分钟前（已封闭刻度内），并在同一事务内调用 `ctx.rollup_mark::<EventRollupSpec>(&txn, &slice)` 写入待重算切片标记。
-- `read_report` 通过 `ctx.report_cutoff()` 一次查询获取全局发布水位线，并按 `(report, params, cutoff)` 缓存汇总读取结果。
+示例把事件时间设在 10 分钟前，确保时间窗口已结束。报表只读已发布的区间。
 
 ## 验证
 
-在第一个终端启动服务（启动时自动跑完账本表与业务表迁移）：
+启动服务，等待数据库迁移完成。
 
 ```bash run
 cargo run
 ```
 
-另开终端依次写入两条 `checkout` 事件，执行 `rollups run` 推进一轮 5 分钟刻度、用 `rollups status` 检查汇总表登记，再访问 `/report` 读取已发布水位线后的汇总结果：
+另开终端写入两条 `checkout` 事件，运行一轮预聚合，再查报表。
 
 ```bash exec
 curl --fail --silent -X POST http://127.0.0.1:8080/events/checkout/120
@@ -345,7 +342,7 @@ cargo run -- rollups status | awk 'NR==2 {print $1, $2}'
 curl --fail --silent http://127.0.0.1:8080/report
 ```
 
-预期输出：
+预期输出如下。
 
 ```text output
 recorded checkout 120
@@ -364,8 +361,4 @@ published=true checkout events=2 amount=200
 | `rollups run` 退出码 `69` 拒绝执行 | `database.url` 指向内存 SQLite（`sqlite::memory:`），命令进程与服务进程无法共享 | 在 `config/database.toml` 改为本地文件 SQLite 或共享 PostgreSQL / MySQL / TiDB |
 | 新写入事件在当轮 `rollups run` 未出现 | 事件 `updated_at` 晚于当前向下取整的 5 分钟水位线 | 等待下一刻度或确认源表游标列采用统一 UTC 时钟 |
 
-## 参考
-
-- [增量预聚合插件参考](../../crates/plugins/docs/ROLLUPS.md)：多库快照隔离、升版本自动回填、每晚漂移重扫、写入护栏与 `FactFeed` 说明
-- [迁移](06-migrations.md)：编写与执行 SeaORM 建表迁移
-- [运维命令](04-commands.md)：查看全部 `rollups` 运维子命令与破坏性命令确认规则
+继续阅读 [增量预聚合插件参考](../../crates/plugins/docs/ROLLUPS.md)、[迁移](06-migrations.md)、[运维命令](04-commands.md)。

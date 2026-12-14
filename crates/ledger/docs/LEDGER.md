@@ -1,22 +1,30 @@
 # 复式账本
 
-> 属于 [kxed](https://crates.io/crates/kxed) 复式账本组件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
-
-面向金融、游戏与虚拟币场景的 Sans-I/O 复式账本与局内结算官方插件。
+一笔转账同时记入借方与贷方。资金需要先冻结再结算时，先预留金额，再确认或撤销。应用接入见[账本教程](../../../docs/guide/27-ledger.md)。
 
 ## 核心能力
 
-- **Sans-I/O 复式账本内核**：`LedgerEngine` 纯同步、零浮点、零外部 I/O，基于 `u128` 四元余额（`debits_pending` / `debits_posted` / `credits_pending` / `credits_posted`）执行试算平衡核验（`TrialBalance`）。
-- **完备转账语义**：支持 `LINKED` 跨资产域原子链、两阶段冻结预留（`PENDING` / `POST_PENDING` / `VOID_PENDING`）、自动截断余额（`BALANCING_DEBIT` / `BALANCING_CREDIT`）、防累计超退（`REFUND`）、防悬挂冲正墓碑（`VOID_OR_TOMBSTONE`）与冷单回查协作（`NeedColdLoad`）。
-- **多后端持久化存储**：`LedgerStore` 统一抽象 `MemoryLedgerStore`（内存）、`LocalWalStore`（`blake3` 帧校验 + 原子快照压缩）与 `SqlLedgerStore`（启用 `kxed` 或 `kxed-plugins` 的 `ledger-sql` 特性对接 SeaORM SQLite/PostgreSQL）。
-- **分片异步运行时**：`LedgerService` 按 `group_id` 驱动独立分片 Actor 与 `GroupCommitter` 攒批落盘，通过 `LedgerPlacement` SPI 对接单机 `LocalLedgerPlacement` 或 `kxed` 宿主自动注入的 Fabric HRW 放置与 Fencing 令牌。
-- **高频局内子账本**：`SessionLedger` 提供纯内存多人带入、零延迟划转、检查点与原子净额结算回写流水生成。
+`LedgerEngine` 同步记账，不读写外部存储。金额用 `u128` 表示。账户分别累计借方和贷方的预留额（`debits_pending`、`credits_pending`）与入账额（`debits_posted`、`credits_posted`）。
+
+| 需求 | 接口或标志 |
+| --- | --- |
+| 核对借贷是否平衡 | 按资产调用 `trial_balance`，读取 `TrialBalance.balanced` |
+| 同时提交多笔转账 | 用 `LINKED` 将转账连成一组，整组成功或失败 |
+| 冻结后结算 | 用 `PENDING` 预留，再用 `POST_PENDING` 确认或 `VOID_PENDING` 撤销 |
+| 按可用余额转账 | 用 `BALANCING_DEBIT` 或 `BALANCING_CREDIT` 限制实际金额 |
+| 处理退款或提前撤销 | `REFUND` 限制累计退款额。`VOID_OR_TOMBSTONE` 允许撤销先于原单到达 |
+| 回查历史单据 | 遇到 `NeedColdLoad` 时，从持久化存储补载单据 |
+| 保存流水 | `LedgerStore` 可选内存 `MemoryLedgerStore`、本地日志和快照 `LocalWalStore` 或 SQL 后端 `SqlLedgerStore` |
+| 并发处理多组账本 | `LedgerService` 按 `group_id` 分组。`LedgerPlacement` 选择执行节点，`GroupCommitter` 批量提交 |
+| 局内结算 | `SessionLedger` 在内存中记录划转和检查点，结束时生成净额结算流水 |
 
 ## 快速示例
 
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+启用 `kxed` 的 `ledger` 特性。下面的代码在两个账户间转账 500 个最小单位，随后检查借贷平衡。
+
+<!-- 不编译：在启用 ledger 的应用函数内运行 -->
 ```rust,ignore
-use kxed_plugins::ledger::{
+use kxed::plugins::ledger::{
     Account, AccountFlags, CreateAccountResult, CreateTransferResult, LedgerEngine, Transfer,
     TransferFlags,
 };
@@ -37,7 +45,7 @@ assert!(engine.trial_balance(1).balanced);
 
 ## 插件装配与配置
 
-在主包 `kxed` 中开启 `ledger`（或连同 SQL 后端开启 `ledger-sql` 与 `seaorm-sqlite` / `seaorm-postgres`），注册 `LedgerPlugin::new()` 后在任意 `AppCtx` 中调用 `ctx.ledger()?` 获取 `Arc<LedgerService>`：
+在应用中注册 `LedgerPlugin::new()`，通过 `ctx.ledger()?` 获取 `Arc<LedgerService>`。使用 SQL 后端还要开启 `ledger-sql` 和对应的 `seaorm-sqlite` 或 `seaorm-postgres`。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
