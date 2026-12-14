@@ -61,9 +61,13 @@
 
 - **操作日志按表格上的写法筛选（`kxed-livecell`：`fly`；`kxed`：`livecell-fly`、`seaorm`）**。对象筛选可以填列表里显示的对象名，按内置文案和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略大小写；操作者筛选可以填表格显示的 `类型:id`，同时约束类型与 id，裸 id 照旧可用。`AuditLogFilter::entity`、`actor_id` 换成 `entities: Vec<String>`、`actors: Vec<AuditActorMatch>`，`AuditLogQuery::subject`、`actor_id` 换成 `subjects: Vec<String>`、`actors: Vec<AuditLogActor>`，都按「命中任一」、空表示不限；自己实现 `AuditLogSource` 或构造这两个结构的代码需要跟着改。
 
+- **授权同步快照改走 Mesh 流（`kxed-plugins`：`auth-sync`；`kxed`：`auth-sync`）**。`auth.sync.pull_delta` 从单次调用改为流方法，Hub 与所有 Spoke 必须一起升级：新 Spoke 连旧 Hub 会报 `mesh_method_not_found`，旧 Spoke 连新 Hub 拉不到快照。升级前后用 Hub 与 Spoke 的 revision 核对是否同步完成。
+
 - **SPA 缓存**。将单站点和多站点的 `assets_prefix` 改为 `immutable = ["<prefix>/**"]`。默认值为 `["assets/**"]`。匹配的文件缓存一年。规则命中首页时，配置预检和启动都会失败。
 
 ### 修复
+
+- **授权快照超过 64 KiB 时 Spoke 一直拿不到权限（`kxed-plugins`：`auth-sync`）**。Hub 的快照原先装在一个 Mesh 回复帧里，员工、组织和岗位多了以后超过 `max_frame_bytes`，回复被写端丢弃，Spoke 每轮都等到超时，非超管员工在 Spoke 应用里一直 403，日志只有 `debug`。现在快照按单帧上限切块经 Mesh 流发送，Spoke 核对总字节数后整体应用，中途断流不会应用半份快照。定期核对连续失败两次写 `warn`，恢复后写 `info`。
 
 - **Mesh 回复超过单帧上限时调用方干等到超时（`kxed-plugins`：`mesh`）**。发送方原先只检查压缩后的线缆大小，接收方按解压后大小拒收；回复则完全不检查，超限后被写端静默丢弃。现在收发双方按同一规则判断：压缩前序列化大小加 18 字节封套预留不超过 `max_frame_bytes`。超限的调用、通知和流条目在本端直接返回 `FrameTooLarge`；超限的回复改为 `Remote { code: "mesh_reply_too_large", status: 413 }` 并写 `warn`，连接保持可用。新增 `MeshStream::max_item_bytes` 和 `MeshStreamSender::max_item_bytes`，返回单个流条目可用的最大字节数。
 

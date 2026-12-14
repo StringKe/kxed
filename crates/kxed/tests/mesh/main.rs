@@ -1,5 +1,7 @@
 #![cfg(feature = "mesh")]
 
+#[cfg(feature = "auth-sync")]
+mod auth_sync_snapshot;
 mod drain_reconnect;
 mod oversized_reply;
 mod phase2a_cron;

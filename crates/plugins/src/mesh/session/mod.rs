@@ -4,6 +4,8 @@ mod inbound;
 mod outbound;
 
 pub(crate) use dialer::spawn_peer_dialers;
+#[cfg(test)]
+pub(crate) use inbound::dispatch_frame;
 
 use crate::mesh::codec::{FrameDecoder, FrameEncoder};
 use crate::mesh::config::MeshConfig;

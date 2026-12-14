@@ -84,6 +84,11 @@ impl MeshClient {
             .as_ref()
             .map(|rt| rt.local_instance_id.as_str())
     }
+
+    /// `mesh.default_call_timeout`：流没有调用那样的内建期限，需要整体限时的流读取沿用它。
+    pub(crate) fn default_call_timeout(&self) -> Option<Duration> {
+        self.runtime.as_ref().map(|rt| rt.default_call_timeout)
+    }
 }
 
 /// 面向特定目标服务的调用构造器，支持定向实例、自定义超时与元数据透传。

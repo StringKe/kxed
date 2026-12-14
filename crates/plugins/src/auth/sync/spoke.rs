@@ -1,8 +1,8 @@
 use super::{AppAuthzManifest, AuthzDeltaSnapshot};
 #[cfg(feature = "mesh")]
 use super::{
-    AuthzInvalidationEvent, PullDeltaRequest, PullDeltaWire, RegisterManifestAck,
-    MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST, MESH_TOPIC_INVALIDATE,
+    AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck, MESH_METHOD_PULL_DELTA,
+    MESH_METHOD_REGISTER_MANIFEST, MESH_TOPIC_INVALIDATE,
 };
 use crate::auth::engine::{CedarAuthorizer, StoreDelta};
 use kxed_core::auth::AuthzError;
@@ -126,13 +126,22 @@ impl AuthSyncSpoke {
             .authorizer
             .revision()
             .min(self.authorizer.store().authoritative_revision().await?);
-        let wire: PullDeltaWire = mesh
-            .peer(&self.hub_peer)
-            .call(MESH_METHOD_PULL_DELTA, &PullDeltaRequest { since_revision })
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("pull delta via mesh failed: {err}")))?;
-        let delta: AuthzDeltaSnapshot = serde_json::from_str(&wire.payload_json)
-            .map_err(|err| AuthzError::Internal(format!("deserialize delta wire failed: {err}")))?;
+        let pull = async {
+            let stream = mesh
+                .peer(&self.hub_peer)
+                .open_stream(MESH_METHOD_PULL_DELTA, &PullDeltaRequest { since_revision })
+                .await
+                .map_err(|err| {
+                    AuthzError::Unavailable(format!("pull delta via mesh failed: {err}"))
+                })?;
+            super::wire::receive_snapshot(stream).await
+        };
+        let limit = mesh.default_call_timeout().ok_or_else(|| {
+            AuthzError::Unavailable("auth::sync spoke mesh runtime is not started".to_owned())
+        })?;
+        let delta = tokio::time::timeout(limit, pull).await.map_err(|_| {
+            AuthzError::Unavailable(format!("pull delta via mesh exceeded {limit:?}"))
+        })??;
         if delta.revision <= since_revision {
             return Ok(false);
         }

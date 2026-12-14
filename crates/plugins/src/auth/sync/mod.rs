@@ -3,6 +3,8 @@
 
 mod hub;
 mod spoke;
+#[cfg(feature = "mesh")]
+mod wire;
 
 pub use hub::AuthSyncHub;
 pub use spoke::AuthSyncSpoke;
@@ -85,13 +87,6 @@ pub struct RegisterManifestAck {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PullDeltaRequest {
     pub since_revision: u64,
-}
-
-/// Mesh RPC 传输层封装（`AttrValue` 使用 `#[serde(untagged)]`，经 JSON 字符串封装以兼容 Postcard 编码）。
-#[cfg(feature = "mesh")]
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct PullDeltaWire {
-    payload_json: String,
 }
 
 /// Hub 下发给 Spoke 的全量或增量同步快照。

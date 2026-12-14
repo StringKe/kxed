@@ -58,7 +58,7 @@ fn build_inbound_ctx(
 }
 
 /// 按帧类型分发入站多路复用帧。
-pub(super) fn dispatch_frame(session: &PeerSession, ctx: &SessionContext, frame: MeshFrame) {
+pub(crate) fn dispatch_frame(session: &PeerSession, ctx: &SessionContext, frame: MeshFrame) {
     match frame {
         MeshFrame::Call {
             id,

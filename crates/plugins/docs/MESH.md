@@ -255,4 +255,6 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 Spoke 合并策略时报 `@id` 冲突时，先核对总台与子站文件中的策略标识。消除重复后等待下一轮同步，再比较两端版本。详见[本地策略与总台快照](../../../docs/concepts/AUTHZ-CEDAR-REDESIGN.md#子站如何合并策略)。
 
-同步延迟时先核对 peer 和连接状态，再比较 Hub 与 Spoke 的 revision。见[同步配置与快照字段](../src/auth/sync/mod.rs)。
+Spoke 经 Mesh 流拉取快照：Hub 先发总字节数，再按单帧上限切块发送，Spoke 收齐且长度一致后才整体应用，所以快照大小不受 `max_frame_bytes` 限制。单次拉取的总时长受 `default_call_timeout` 约束。
+
+同步延迟时先核对 peer 和连接状态，再比较 Hub 与 Spoke 的 revision。Spoke 定期核对连续失败两次后写 `warn`（target `kxed::auth::sync`），恢复后写一条 `info`。见[同步配置与快照字段](../src/auth/sync/mod.rs)。

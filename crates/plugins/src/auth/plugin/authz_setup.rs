@@ -6,6 +6,9 @@ use kxed_core::auth::{Authorizer, EntityTypeSchema, SchemaFragment, SchemaRegist
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use std::sync::Arc;
 
+/// 周期对账连续失败到这个次数时升级为 warn，恢复时再记一条 info。
+const RECONCILE_WARN_AFTER: u32 = 2;
+
 impl AuthPlugin {
     pub(super) async fn setup_authorizer(
         &mut self,
@@ -277,6 +280,7 @@ impl AuthPlugin {
         let interval_secs = config.sync.reconcile_interval_secs.max(1);
         ctx.spawn("auth-sync-reconcile", async move {
             let mut registered = false;
+            let mut failures: u32 = 0;
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(interval_secs));
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
@@ -297,12 +301,21 @@ impl AuthPlugin {
                         }
                     }
                 }
-                if let Err(err) = spoke.sync_once_via_mesh().await {
-                    tracing::debug!(
-                        target: "kxed::auth::sync",
-                        error = %err,
-                        "spoke periodic authz reconciliation failed"
-                    );
+                match spoke.sync_once_via_mesh().await {
+                    Ok(_) if failures >= RECONCILE_WARN_AFTER => {
+                        tracing::info!(target: "kxed::auth::sync", failures, "spoke authz reconciliation recovered");
+                        failures = 0;
+                    }
+                    Ok(_) => failures = 0,
+                    Err(err) => {
+                        failures += 1;
+                        // 启动时 Hub 可能还没连上，第一次失败不算异常；连续失败说明本地授权数据在变旧，要让线上看得见。
+                        if failures == RECONCILE_WARN_AFTER {
+                            tracing::warn!(target: "kxed::auth::sync", error = %err, failures, "spoke authz reconciliation keeps failing; local grants may be stale");
+                        } else {
+                            tracing::debug!(target: "kxed::auth::sync", error = %err, failures, "spoke periodic authz reconciliation failed");
+                        }
+                    }
                 }
             }
         })

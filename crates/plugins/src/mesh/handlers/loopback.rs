@@ -1,10 +1,10 @@
 use super::{MeshHandlerRegistrar, MeshHandlers};
 use crate::mesh::client::{MeshClient, MeshRuntime};
-use crate::mesh::error::RemoteError;
+use crate::mesh::config::MeshConfig;
 use crate::mesh::protocol::MeshFrame;
 use crate::mesh::registry::MeshRegistry;
-use crate::mesh::session::{PeerSession, SessionShared};
-use crate::mesh::types::{MeshCaller, MeshDirection};
+use crate::mesh::session::{dispatch_frame, PeerSession, SessionContext, SessionShared};
+use crate::mesh::types::MeshDirection;
 use kxed_core::AppCtx;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
-#[allow(dead_code)]
+/// 进程内的一对对等会话：一侧写出的帧直接交给另一侧的真实入站分发，调用、通知与流都走生产路径，只省掉握手与编解码。
 pub(crate) fn test_mesh_loopback_pair(
     slug_a: &str,
     slug_b: &str,
@@ -22,121 +22,102 @@ pub(crate) fn test_mesh_loopback_pair(
     (MeshClient, MeshHandlerRegistrar),
     (MeshClient, MeshHandlerRegistrar),
 ) {
-    let reg_a = Arc::new(MeshRegistry::new());
-    let reg_b = Arc::new(MeshRegistry::new());
-    let handlers_a = MeshHandlers::default();
-    let handlers_b = MeshHandlers::default();
-    let ctx_a = AppCtx::new(kxed_core::plugin::AppState::default());
-    let ctx_b = AppCtx::new(kxed_core::plugin::AppState::default());
-
-    let wire = |reg: &Arc<MeshRegistry>,
-                local: &str,
-                remote: &str,
-                remote_handlers: MeshHandlers,
-                remote_ctx: AppCtx| {
-        let (frame_tx, mut frame_rx) = mpsc::channel::<MeshFrame>(64);
-        let shared = Arc::new(SessionShared {
-            session_id: 1,
-            peer_slug: remote.to_owned(),
-            instance_id: format!("{remote}-1"),
-            direction: MeshDirection::Outbound,
-            max_frame_bytes: 64 * 1024,
-            max_in_flight: 64,
-            stream_initial_credits: 16,
-            next_stream_id: AtomicU64::new(1),
-            peer_draining: AtomicBool::new(false),
-            in_flight: AtomicUsize::new(0),
-            ewma_rtt_us: AtomicU64::new(0),
-            pending_ping: Mutex::new(None),
-            frame_tx,
-            pending_calls: Mutex::new(HashMap::new()),
-            pending_acks: Mutex::new(HashMap::new()),
-            streams: Mutex::new(HashMap::new()),
-            inbound_tasks: Mutex::new(HashMap::new()),
-            closed: CancellationToken::new(),
-            global_in_flight: Arc::new(AtomicUsize::new(0)),
-            drain_notify: Arc::new(Notify::new()),
-        });
-        reg.register(PeerSession {
-            shared: Arc::clone(&shared),
-        });
-        let caller_slug = local.to_owned();
-        tokio::spawn(async move {
-            while let Some(frame) = frame_rx.recv().await {
-                match frame {
-                    MeshFrame::Notify {
-                        id,
-                        topic,
-                        payload,
-                        ack,
-                        meta,
-                    } => {
-                        let caller = MeshCaller::new(
-                            caller_slug.clone(),
-                            format!("{caller_slug}-1"),
-                            meta,
-                            remote_ctx.clone(),
-                        );
-                        let err = match remote_handlers.get_notify(&topic) {
-                            Some(h) => h(caller, payload).await.err(),
-                            None => Some(RemoteError::not_found(&topic)),
-                        };
-                        if ack {
-                            if let Some(tx) = shared.pending_acks.lock().remove(&id) {
-                                let _ = tx.send(err);
-                            }
-                        }
-                    }
-                    MeshFrame::Call {
-                        id,
-                        method,
-                        payload,
-                        meta,
-                        ..
-                    } => {
-                        let caller = MeshCaller::new(
-                            caller_slug.clone(),
-                            format!("{caller_slug}-1"),
-                            meta,
-                            remote_ctx.clone(),
-                        );
-                        let res = match remote_handlers.get_call(&method) {
-                            Some(h) => h(caller, payload).await,
-                            None => Err(RemoteError::not_found(&method)),
-                        };
-                        if let Some(tx) = shared.pending_calls.lock().remove(&id) {
-                            let _ = tx.send(res);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        });
-    };
-
-    wire(&reg_a, slug_a, slug_b, handlers_b.clone(), ctx_b.clone());
-    wire(&reg_b, slug_b, slug_a, handlers_a.clone(), ctx_a.clone());
-
-    let client_a = MeshClient::new(
-        Some(Arc::new(MeshRuntime {
-            local_slug: slug_a.to_owned(),
-            local_instance_id: format!("{slug_a}-1"),
-            default_call_timeout: Duration::from_secs(5),
-            registry: reg_a,
-        })),
-        &ctx_a,
+    let side_a = Side::new(slug_a, slug_b);
+    let side_b = Side::new(slug_b, slug_a);
+    pump(
+        side_a.outbound,
+        side_b.session.clone(),
+        side_b.context.clone(),
     );
-    let client_b = MeshClient::new(
-        Some(Arc::new(MeshRuntime {
-            local_slug: slug_b.to_owned(),
-            local_instance_id: format!("{slug_b}-1"),
-            default_call_timeout: Duration::from_secs(5),
-            registry: reg_b,
-        })),
-        &ctx_b,
+    pump(
+        side_b.outbound,
+        side_a.session.clone(),
+        side_a.context.clone(),
     );
     (
-        (client_a, MeshHandlerRegistrar::new(handlers_a)),
-        (client_b, MeshHandlerRegistrar::new(handlers_b)),
+        (side_a.client, MeshHandlerRegistrar::new(side_a.handlers)),
+        (side_b.client, MeshHandlerRegistrar::new(side_b.handlers)),
     )
+}
+
+/// 一侧本地：它连向对端的会话、写出帧的出口、处理对端来帧所用的上下文与客户端。
+struct Side {
+    session: PeerSession,
+    outbound: mpsc::Receiver<MeshFrame>,
+    context: Arc<SessionContext>,
+    handlers: MeshHandlers,
+    client: MeshClient,
+}
+
+impl Side {
+    fn new(local: &str, remote: &str) -> Self {
+        let config = MeshConfig::default();
+        let (frame_tx, outbound) = mpsc::channel::<MeshFrame>(64);
+        let session = PeerSession {
+            shared: Arc::new(SessionShared {
+                session_id: 1,
+                peer_slug: remote.to_owned(),
+                instance_id: format!("{remote}-1"),
+                direction: MeshDirection::Outbound,
+                max_frame_bytes: config.max_frame_bytes,
+                max_in_flight: 64,
+                stream_initial_credits: config.stream_initial_credits,
+                next_stream_id: AtomicU64::new(1),
+                peer_draining: AtomicBool::new(false),
+                in_flight: AtomicUsize::new(0),
+                ewma_rtt_us: AtomicU64::new(0),
+                pending_ping: Mutex::new(None),
+                frame_tx,
+                pending_calls: Mutex::new(HashMap::new()),
+                pending_acks: Mutex::new(HashMap::new()),
+                streams: Mutex::new(HashMap::new()),
+                inbound_tasks: Mutex::new(HashMap::new()),
+                closed: CancellationToken::new(),
+                global_in_flight: Arc::new(AtomicUsize::new(0)),
+                drain_notify: Arc::new(Notify::new()),
+            }),
+        };
+        let registry = Arc::new(MeshRegistry::new());
+        registry.register(session.clone());
+        let handlers = MeshHandlers::default();
+        let app_ctx = AppCtx::new(kxed_core::plugin::AppState::default());
+        let client = MeshClient::new(
+            Some(Arc::new(MeshRuntime {
+                local_slug: local.to_owned(),
+                local_instance_id: format!("{local}-1"),
+                default_call_timeout: Duration::from_secs(5),
+                registry: Arc::clone(&registry),
+            })),
+            &app_ctx,
+        );
+        let context = Arc::new(SessionContext {
+            local_slug: local.to_owned(),
+            local_instance_id: format!("{local}-1"),
+            expected_peer_slug: Some(remote.to_owned()),
+            config: Arc::new(config),
+            handlers: Arc::new(handlers.clone()),
+            registry,
+            app_ctx,
+            stop: CancellationToken::new(),
+        });
+        Self {
+            session,
+            outbound,
+            context,
+            handlers,
+            client,
+        }
+    }
+}
+
+fn pump(
+    mut outbound: mpsc::Receiver<MeshFrame>,
+    receiver: PeerSession,
+    context: Arc<SessionContext>,
+) {
+    tokio::spawn(async move {
+        while let Some(frame) = outbound.recv().await {
+            dispatch_frame(&receiver, &context, frame);
+        }
+    });
 }

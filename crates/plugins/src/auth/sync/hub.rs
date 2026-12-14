@@ -1,8 +1,8 @@
 use super::{AppAuthzManifest, AuthzDeltaSnapshot, AuthzInvalidationEvent, MANIFEST_ENTITY_TYPE};
 #[cfg(feature = "mesh")]
 use super::{
-    PullDeltaRequest, PullDeltaWire, RegisterManifestAck, MESH_METHOD_PULL_DELTA,
-    MESH_METHOD_REGISTER_MANIFEST, MESH_TOPIC_INVALIDATE,
+    PullDeltaRequest, RegisterManifestAck, MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST,
+    MESH_TOPIC_INVALIDATE,
 };
 use crate::auth::engine::{now_utc_us, CedarAuthorizer, StoredEntity};
 use kxed_core::auth::{AuthzError, EntityUid};
@@ -194,21 +194,18 @@ impl AuthSyncHub {
         );
 
         let hub_pull = Arc::clone(hub);
-        registrar.register_call(
+        registrar.register_stream(
             MESH_METHOD_PULL_DELTA,
-            move |_caller, req: PullDeltaRequest| {
+            move |_caller, req: PullDeltaRequest, stream| {
                 let hub = Arc::clone(&hub_pull);
                 async move {
                     let delta = hub
                         .export_delta(req.since_revision)
                         .await
                         .map_err(kxed_core::AppErr::from)?;
-                    let payload_json = serde_json::to_string(&delta).map_err(|err| {
-                        kxed_core::AppErr::from(AuthzError::Internal(format!(
-                            "serialize delta wire failed: {err}"
-                        )))
-                    })?;
-                    Ok(PullDeltaWire { payload_json })
+                    super::wire::send_snapshot(&stream, &delta)
+                        .await
+                        .map_err(kxed_core::AppErr::from)
                 }
             },
         );

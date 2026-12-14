@@ -198,6 +198,16 @@ impl MeshHandlerRegistrar {
     {
         self.handlers.insert_notify(topic, handler)
     }
+
+    #[allow(dead_code)]
+    pub(crate) fn register_stream<Req, F, Fut>(&self, method: impl Into<String>, handler: F) -> bool
+    where
+        Req: DeserializeOwned + Send + 'static,
+        F: Fn(MeshCaller, Req, MeshStream) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
+    {
+        self.handlers.insert_stream(method, handler)
+    }
 }
 
 impl MeshPlugin {
