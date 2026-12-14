@@ -3,6 +3,7 @@
 
 mod cursor;
 mod filter_eval;
+mod filter_parse;
 mod order;
 #[cfg(test)]
 mod tests;

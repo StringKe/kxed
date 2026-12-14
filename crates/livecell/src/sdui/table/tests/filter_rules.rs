@@ -97,10 +97,7 @@ fn table_query_and_capabilities_handle_conditions() {
     let merged = defaults_cap.merge(capabilities());
     assert!(merged.allows_advanced_filter("status", FilterOp::In));
     assert!(!merged.allows_advanced_filter("status", FilterOp::Contains));
-    assert_eq!(
-        merged.allowed_filter_ops("name").map(|s| s.len()),
-        Some(2)
-    );
+    assert_eq!(merged.allowed_filter_ops("name").map(|s| s.len()), Some(2));
     assert!(merged.allows_filter_or());
     assert_eq!(merged.max_filter_conditions(), 3);
 }
@@ -139,18 +136,20 @@ fn url_round_trips_and_enforces_capabilities() {
     );
 
     // 清空默认条件时写出 empty orders_fc= 并在回解时清除默认值
-    let with_default_cond =
-        TableQuery::new().with_condition(FilterCondition::eq("status", "open"));
+    let with_default_cond = TableQuery::new().with_condition(FilterCondition::eq("status", "open"));
     let cleared_url = url.encode("", &TableQuery::new(), &with_default_cond);
     assert!(cleared_url.contains(&format!("orders_{KEY_FILTER_RULES}=")));
-    assert_eq!(url.decode(&cleared_url, &with_default_cond), TableQuery::new());
+    assert_eq!(
+        url.decode(&cleared_url, &with_default_cond),
+        TableQuery::new()
+    );
     let _ = KEY_FILTER_MATCH;
 }
 
 #[test]
 fn state_drafts_events_and_links_manage_advanced_conditions() {
-    let mut table = TableState::new("orders", Arc::new(MemoryRecords::new([])))
-        .declare(capabilities());
+    let mut table =
+        TableState::new("orders", Arc::new(MemoryRecords::new([]))).declare(capabilities());
     table.read_location("/orders", None);
     assert_eq!(table.filter_mode(), FilterMode::Simple);
 
@@ -208,10 +207,7 @@ fn state_drafts_events_and_links_manage_advanced_conditions() {
         vec![json!(FILTER_REMOVE_CONDITION), json!(0)],
     ));
     assert_eq!(table.effective_conditions().len(), 1);
-    table.apply_event(&call_params(
-        &action,
-        vec![json!(FILTER_CLEAR_CONDITIONS)],
-    ));
+    table.apply_event(&call_params(&action, vec![json!(FILTER_CLEAR_CONDITIONS)]));
     assert!(table.effective_conditions().is_empty());
     table.apply_event(&call_params(
         &action,

@@ -144,7 +144,10 @@ impl TableFilter for NumberRangeFilter {
                 .class("kxed-number-range-clear")
                 .attr("href", filter.clear_url())
                 .data("livecell-navigate", "")
-                .aria("label", format!("{clear_label} {}", self.label(filter.ctx())));
+                .aria(
+                    "label",
+                    format!("{clear_label} {}", self.label(filter.ctx())),
+                );
             (clear_attrs, clear_label)
         });
         let clear_ref = clear_info.as_ref();

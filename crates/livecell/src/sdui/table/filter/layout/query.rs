@@ -139,7 +139,8 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         } else {
             for (index, filter) in area.filters.iter().enumerate() {
                 let prepared = area.prepared(&**filter).drafting();
-                let folded = collapsible && !open && is_folded_index(area, index, explicit_advanced);
+                let folded =
+                    collapsible && !open && is_folded_index(area, index, explicit_advanced);
                 let label = filter.label(&area.ctx);
                 write_field(&label, folded, |inner| filter.control(&prepared, inner), s);
             }

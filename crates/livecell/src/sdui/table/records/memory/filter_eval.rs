@@ -1,10 +1,13 @@
 //! 内存数据源的扩展扁平筛选与结构化高级条件求值。
 
+use super::filter_parse::{
+    as_f64, compare_num, parse_f64_or_text, parse_naive_dt, parse_timestamp,
+    parse_timestamp_or_utc_midnight,
+};
 use super::order::{filter_matches, scalar_text, value_at};
 use crate::sdui::table::query::{FilterCondition, FilterMatch, FilterOp};
-use jiff::civil::{Date, DateTime};
+use jiff::civil::Date;
 use jiff::tz::Offset;
-use jiff::Timestamp;
 use serde_json::Value;
 use std::cmp::Ordering;
 
@@ -265,9 +268,11 @@ fn prefix_matches(actual: Option<&Value>, expected: &Value) -> bool {
     if needle.is_empty() {
         return true;
     }
-    actual
-        .filter(|v| !v.is_null())
-        .is_some_and(|val| scalar_text(val).to_lowercase().starts_with(&needle.to_lowercase()))
+    actual.filter(|v| !v.is_null()).is_some_and(|val| {
+        scalar_text(val)
+            .to_lowercase()
+            .starts_with(&needle.to_lowercase())
+    })
 }
 
 fn contains_matches(actual: Option<&Value>, expected: &Value) -> bool {
@@ -277,9 +282,11 @@ fn contains_matches(actual: Option<&Value>, expected: &Value) -> bool {
     if needle.is_empty() {
         return true;
     }
-    actual
-        .filter(|v| !v.is_null())
-        .is_some_and(|val| scalar_text(val).to_lowercase().contains(&needle.to_lowercase()))
+    actual.filter(|v| !v.is_null()).is_some_and(|val| {
+        scalar_text(val)
+            .to_lowercase()
+            .contains(&needle.to_lowercase())
+    })
 }
 
 fn null_matches(actual: Option<&Value>, expected: &Value) -> bool {
@@ -297,53 +304,4 @@ fn null_matches(actual: Option<&Value>, expected: &Value) -> bool {
     } else {
         actual.is_some_and(|v| !v.is_null())
     }
-}
-
-fn as_f64(value: &Value) -> Option<f64> {
-    value.as_f64()
-}
-
-fn parse_f64_or_text(value: &Value) -> Option<f64> {
-    match value {
-        Value::Number(num) => num.as_f64(),
-        Value::String(text) => text.trim().parse::<f64>().ok().filter(|n| n.is_finite()),
-        _ => None,
-    }
-}
-
-fn compare_num(actual: &Value, expected: &Value, left: f64, right: f64) -> Ordering {
-    if let (Some(a), Some(b)) = (actual.as_i64(), expected.as_i64()) {
-        return a.cmp(&b);
-    }
-    left.total_cmp(&right)
-}
-
-fn parse_timestamp(text: &str) -> Option<Timestamp> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let normalized = if trimmed.contains(' ') && !trimmed.contains('T') {
-        trimmed.replacen(' ', "T", 1)
-    } else {
-        trimmed.to_owned()
-    };
-    normalized.parse::<Timestamp>().ok()
-}
-
-fn parse_timestamp_or_utc_midnight(text: &str) -> Option<Timestamp> {
-    if let Some(ts) = parse_timestamp(text) {
-        return Some(ts);
-    }
-    if let Ok(dt) = parse_naive_dt(text) {
-        return Offset::UTC.to_timestamp(dt).ok();
-    }
-    if let Ok(date) = text.trim().parse::<Date>() {
-        return Offset::UTC.to_timestamp(date.at(0, 0, 0, 0)).ok();
-    }
-    None
-}
-
-fn parse_naive_dt(text: &str) -> Result<DateTime, jiff::Error> {
-    text.trim().replace(' ', "T").parse::<DateTime>()
 }

@@ -116,8 +116,7 @@ impl TableState {
         }
         self.query
             .set_conditions(self.defaults.conditions().to_vec());
-        self.query
-            .set_filter_match(self.defaults.filter_match());
+        self.query.set_filter_match(self.defaults.filter_match());
     }
 
     pub(super) fn apply_filter_rule_key(&mut self, key: &str, value: &Value) -> bool {

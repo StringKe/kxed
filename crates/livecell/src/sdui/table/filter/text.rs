@@ -135,7 +135,10 @@ impl TableFilter for TextFilter {
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {
         let summary = self.summary(filter)?;
-        Some(format!("{}: {summary}", TableFilter::label(self, filter.ctx())))
+        Some(format!(
+            "{}: {summary}",
+            TableFilter::label(self, filter.ctx())
+        ))
     }
 
     fn summary(&self, filter: &PreparedFilter<'_>) -> Option<String> {

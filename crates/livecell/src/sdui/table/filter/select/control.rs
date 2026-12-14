@@ -45,11 +45,9 @@ impl SelectFilter {
             .hidden_label()
             .searchable()
             .placeholder(self.placeholder.get(ctx))
-            .options(
-                resolved
-                    .iter()
-                    .map(|(option_value, label)| SelectOption::new(option_value.clone(), label.clone())),
-            );
+            .options(resolved.iter().map(|(option_value, label)| {
+                SelectOption::new(option_value.clone(), label.clone())
+            }));
         if self.multiple {
             let selected_values: Vec<String> = resolved
                 .iter()

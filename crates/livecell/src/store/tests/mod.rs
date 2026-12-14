@@ -333,13 +333,19 @@ fn table_picker_calls_promote_to_field_updates_while_regular_paths_stay_consumed
         ),
         Ok(FieldApply::Written)
     );
-    assert_eq!(table_select.target, "field:$table.products.draft_category_id");
+    assert_eq!(
+        table_select.target,
+        "field:$table.products.draft_category_id"
+    );
     assert_eq!(
         table_select.operation,
         ComponentOperation::Update { value: json!("14") }
     );
 
-    let mut table_toggle = call(FIELD_TOGGLE, vec![json!("$table.products.f_tags"), json!("hot")]);
+    let mut table_toggle = call(
+        FIELD_TOGGLE,
+        vec![json!("$table.products.f_tags"), json!("hot")],
+    );
     assert_eq!(
         apply_field_operation_capped(
             &mut store,

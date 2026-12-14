@@ -38,25 +38,27 @@ async fn strict_indexed_filters_rejects_unsafe_store_declarations() {
         .unwrap()
     };
 
-    assert!(base(vec![ColumnRule::new(note::Column::Score).filterable()])
-        .with_strict_indexed_filters()
-        .is_err());
+    assert!(
+        base(vec![ColumnRule::new(note::Column::Score).filterable()])
+            .with_strict_indexed_filters()
+            .is_err()
+    );
     assert!(base(vec![ColumnRule::new(note::Column::DisplayName)
         .indexed()
         .filterable_contains()])
-        .with_strict_indexed_filters()
-        .is_err());
+    .with_strict_indexed_filters()
+    .is_err());
     assert!(base(vec![ColumnRule::new(note::Column::DisplayName)
         .indexed()
         .searchable()])
-        .with_strict_indexed_filters()
-        .is_err());
+    .with_strict_indexed_filters()
+    .is_err());
     assert!(base(vec![ColumnRule::new(note::Column::Score)
         .indexed()
         .filterable()])
-        .with_allow_filter_or(true)
-        .with_strict_indexed_filters()
-        .is_err());
+    .with_allow_filter_or(true)
+    .with_strict_indexed_filters()
+    .is_err());
     assert!(base(vec![
         ColumnRule::new(note::Column::DisplayName)
             .indexed()
@@ -128,10 +130,7 @@ async fn indexed_store_uses_sqlite_indexes_and_evaluates_pushdown() {
     }
 
     for (label, query) in [
-        (
-            "prefix_search",
-            TableQuery::new().with_search("ab-"),
-        ),
+        ("prefix_search", TableQuery::new().with_search("ab-")),
         (
             "prefix_filter",
             TableQuery::new().with_filter("displayName_prefix", json!("ab")),
@@ -144,7 +143,11 @@ async fn indexed_store_uses_sqlite_indexes_and_evaluates_pushdown() {
         ),
         (
             "between",
-            TableQuery::new().with_condition(FilterCondition::between("score", json!(10), json!(30))),
+            TableQuery::new().with_condition(FilterCondition::between(
+                "score",
+                json!(10),
+                json!(30),
+            )),
         ),
         (
             "exact",
@@ -183,7 +186,8 @@ async fn indexed_store_uses_sqlite_indexes_and_evaluates_pushdown() {
     let contains_err = strict_store
         .list(
             &alpha,
-            &TableQuery::new().with_condition(FilterCondition::contains("displayName", json!("ab"))),
+            &TableQuery::new()
+                .with_condition(FilterCondition::contains("displayName", json!("ab"))),
         )
         .await
         .unwrap_err();

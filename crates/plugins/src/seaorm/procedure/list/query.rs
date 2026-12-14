@@ -1,7 +1,7 @@
 //! `ListSpec` 的 SQL 下推实现：构造全局前缀/包含搜索、扁平筛选后缀与结构化 `filter_rules` 条件。
 
-use super::filter_spec::{find_spec, FilterColumnSpec};
 use super::allowlist::{allowed, column_of, refuse, rejected};
+use super::filter_spec::{find_spec, FilterColumnSpec};
 use super::rules::{build_filter_rules, ensure_spec_allowed};
 use super::values::{
     contains_like, date_bound_expr, in_expr, null_expr, prefix_like, require_text, scalar_to_sea,

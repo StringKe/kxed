@@ -89,8 +89,22 @@ async fn setup() -> (
     .await
     .unwrap();
     for (id, sku, status, qty, note, created_at) in [
-        (1, "ab-100", "new", 10, Some("alpha_item"), "2026-12-10T08:00:00Z"),
-        (2, "ab-200", "paid", 25, Some("beta%item"), "2026-12-15T23:59:59Z"),
+        (
+            1,
+            "ab-100",
+            "new",
+            10,
+            Some("alpha_item"),
+            "2026-12-10T08:00:00Z",
+        ),
+        (
+            2,
+            "ab-200",
+            "paid",
+            25,
+            Some("beta%item"),
+            "2026-12-15T23:59:59Z",
+        ),
         (3, "cd-300", "shipped", 50, None, "2026-12-16T00:00:00Z"),
     ] {
         let row = item::ActiveModel {
@@ -107,7 +121,12 @@ async fn setup() -> (
     (running, db, ctx)
 }
 
-async fn explain(db: &DatabaseConnection, ctx: &AppCtx, input: &ListInput, spec: &ListSpec) -> String {
+async fn explain(
+    db: &DatabaseConnection,
+    ctx: &AppCtx,
+    input: &ListInput,
+    spec: &ListSpec,
+) -> String {
     let select = scoped::<item::Entity>(ctx, input, spec).unwrap();
     let built = DatabaseBackend::Sqlite.build(select.as_query());
     let rows = db
@@ -132,9 +151,15 @@ async fn indexed_spec_uses_indexes_for_eq_prefix_range_between_and_rules() {
     let (mut running, db, ctx) = setup().await;
     let cases = [
         ("eq", serde_json::json!({ "filters": { "status": "new" } })),
-        ("prefix", serde_json::json!({ "filters": { "sku_prefix": "ab" } })),
+        (
+            "prefix",
+            serde_json::json!({ "filters": { "sku_prefix": "ab" } }),
+        ),
         ("search_prefix", serde_json::json!({ "search": "ab" })),
-        ("min_max", serde_json::json!({ "filters": { "qty_min": 10, "qty_max": 30 } })),
+        (
+            "min_max",
+            serde_json::json!({ "filters": { "qty_min": 10, "qty_max": 30 } }),
+        ),
         (
             "between",
             serde_json::json!({
@@ -157,7 +182,10 @@ async fn indexed_spec_uses_indexes_for_eq_prefix_range_between_and_rules() {
             plan.contains("USING INDEX") || plan.contains("USING COVERING INDEX"),
             "{label} plan did not use index: {plan}"
         );
-        assert!(!plan.contains("SCAN kxed_list_filter_items"), "{label} fell back to SCAN: {plan}");
+        assert!(
+            !plan.contains("SCAN kxed_list_filter_items"),
+            "{label} fell back to SCAN: {plan}"
+        );
     }
     running.shutdown().await.unwrap();
 }
@@ -230,7 +258,10 @@ async fn strict_index_and_defaults_enforce_422_contracts() {
 async fn flat_suffixes_date_range_and_or_rules_filter_rows_accurately() {
     let (mut running, _db, ctx) = setup().await;
     let prefix = ctx
-        .list::<item::Entity>(&input(serde_json::json!({ "search": "ab-" })), &INDEXED_SPEC)
+        .list::<item::Entity>(
+            &input(serde_json::json!({ "search": "ab-" })),
+            &INDEXED_SPEC,
+        )
         .await
         .unwrap();
     assert_eq!(prefix.data.iter().map(|r| r.id).collect::<Vec<_>>(), [1, 2]);
@@ -244,7 +275,10 @@ async fn flat_suffixes_date_range_and_or_rules_filter_rows_accurately() {
         )
         .await
         .unwrap();
-    assert_eq!(date_window.data.iter().map(|r| r.id).collect::<Vec<_>>(), [2]);
+    assert_eq!(
+        date_window.data.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [2]
+    );
 
     let null_rows = ctx
         .list::<item::Entity>(
@@ -253,30 +287,39 @@ async fn flat_suffixes_date_range_and_or_rules_filter_rows_accurately() {
         )
         .await
         .unwrap();
-    assert_eq!(null_rows.data.iter().map(|r| r.id).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(
+        null_rows.data.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [1, 2]
+    );
 
     let or_rules = ctx
-        .list::<item::Entity>(&ListInput {
-            filter_match: FilterMatch::Any,
-            filter_rules: vec![
-                FilterRule {
-                    field: "status".to_owned(),
-                    op: FilterOp::Eq,
-                    value: Some(FilterValue::Text("new".to_owned())),
-                    value_to: None,
-                },
-                FilterRule {
-                    field: "qty".to_owned(),
-                    op: FilterOp::Gte,
-                    value: Some(FilterValue::Number(50.0)),
-                    value_to: None,
-                },
-            ],
-            ..Default::default()
-        }, &FLEX_SPEC)
+        .list::<item::Entity>(
+            &ListInput {
+                filter_match: FilterMatch::Any,
+                filter_rules: vec![
+                    FilterRule {
+                        field: "status".to_owned(),
+                        op: FilterOp::Eq,
+                        value: Some(FilterValue::Text("new".to_owned())),
+                        value_to: None,
+                    },
+                    FilterRule {
+                        field: "qty".to_owned(),
+                        op: FilterOp::Gte,
+                        value: Some(FilterValue::Number(50.0)),
+                        value_to: None,
+                    },
+                ],
+                ..Default::default()
+            },
+            &FLEX_SPEC,
+        )
         .await
         .unwrap();
-    assert_eq!(or_rules.data.iter().map(|r| r.id).collect::<Vec<_>>(), [1, 3]);
+    assert_eq!(
+        or_rules.data.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [1, 3]
+    );
 
     let contains = ctx
         .list::<item::Entity>(

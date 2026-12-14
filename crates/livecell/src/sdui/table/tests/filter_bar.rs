@@ -34,19 +34,11 @@ fn sample_rows() -> Vec<Value> {
 fn sample_builder() -> FilterBuilder {
     FilterBuilder::make()
         .field(FilterField::text("name").label("Name").allow_contains())
-        .field(
-            FilterField::number("amount")
-                .label("Amount")
-                .allow_null(),
-        )
-        .field(
-            FilterField::select("status")
-                .label("Status")
-                .options([
-                    FilterOption::new("open", "Open"),
-                    FilterOption::new("closed", "Closed"),
-                ]),
-        )
+        .field(FilterField::number("amount").label("Amount").allow_null())
+        .field(FilterField::select("status").label("Status").options([
+            FilterOption::new("open", "Open"),
+            FilterOption::new("closed", "Closed"),
+        ]))
         .field(FilterField::date("created_at").label("Created"))
         .field(FilterField::boolean("vip").label("VIP").labels("Yes", "No"))
         .allow_or()
@@ -77,17 +69,21 @@ fn builtin_filters_expose_keys_tiers_and_summaries() {
     assert!(SelectFilter::make("role").advanced().is_advanced());
     assert!(TernaryFilter::make("active").advanced().is_advanced());
     assert!(DateRangeFilter::make("created").advanced().is_advanced());
-    assert!(
-        CustomFilter::make("custom", ["x"], Schema::new().component(TextInput::make("x")))
-            .advanced()
-            .is_advanced()
-    );
+    assert!(CustomFilter::make(
+        "custom",
+        ["x"],
+        Schema::new().component(TextInput::make("x"))
+    )
+    .advanced()
+    .is_advanced());
 
     let mut state = TableState::new("items", Arc::new(MemoryRecords::new([]))).declare(
-        crate::sdui::table::TableCapabilities::new()
-            .filters(["email", "price_min", "price_max"]),
+        crate::sdui::table::TableCapabilities::new().filters(["email", "price_min", "price_max"]),
     );
-    state.read_location("/items", Some("items_f_email=%20alice%20&items_f_price_min=100"));
+    state.read_location(
+        "/items",
+        Some("items_f_email=%20alice%20&items_f_price_min=100"),
+    );
     let render = Render::empty();
     let p_email = crate::sdui::table::PreparedFilter::new(&state, render.ctx(), exact.keys());
     assert_eq!(exact.summary(&p_email).as_deref(), Some("alice"));
@@ -100,7 +96,10 @@ fn builtin_filters_expose_keys_tiers_and_summaries() {
     let p_price_max = crate::sdui::table::PreparedFilter::new(&state, render.ctx(), range.keys());
     assert_eq!(range.summary(&p_price_max).as_deref(), Some("<= 500"));
 
-    state.read_location("/items", Some("items_f_price_min=100&items_f_price_max=500"));
+    state.read_location(
+        "/items",
+        Some("items_f_price_min=100&items_f_price_max=500"),
+    );
     let p_price_both = crate::sdui::table::PreparedFilter::new(&state, render.ctx(), range.keys());
     assert_eq!(range.summary(&p_price_both).as_deref(), Some("100 ~ 500"));
 }
@@ -113,8 +112,12 @@ fn select_filter_searchable_uses_combobox_search_and_filter_field_defaults() {
         &[FilterOp::Eq, FilterOp::Ne, FilterOp::Prefix]
     );
     let with_contains = FilterField::text("title").allow_contains().allow_null();
-    assert!(with_contains.allowed_operators().contains(&FilterOp::Contains));
-    assert!(with_contains.allowed_operators().contains(&FilterOp::IsNull));
+    assert!(with_contains
+        .allowed_operators()
+        .contains(&FilterOp::Contains));
+    assert!(with_contains
+        .allowed_operators()
+        .contains(&FilterOp::IsNull));
     assert!(with_contains
         .allowed_operators()
         .contains(&FilterOp::IsNotNull));
@@ -149,14 +152,22 @@ fn select_filter_searchable_uses_combobox_search_and_filter_field_defaults() {
 #[tokio::test]
 async fn bar_layout_renders_basic_bar_drawer_builder_and_active_chips() {
     let bar = FilterBar::new()
-        .basic(TextFilter::make("name").label("Name").placeholder("Search name"))
+        .basic(
+            TextFilter::make("name")
+                .label("Name")
+                .placeholder("Search name"),
+        )
         .advanced(NumberRangeFilter::make("amount").label("Amount"))
         .builder(sample_builder())
         .with_columns(3);
 
     let make_table = |state: &TableState| {
         let bar = FilterBar::new()
-            .basic(TextFilter::make("name").label("Name").placeholder("Search name"))
+            .basic(
+                TextFilter::make("name")
+                    .label("Name")
+                    .placeholder("Search name"),
+            )
             .advanced(NumberRangeFilter::make("amount").label("Amount"))
             .builder(sample_builder())
             .with_columns(3);
@@ -191,15 +202,15 @@ async fn bar_layout_renders_basic_bar_drawer_builder_and_active_chips() {
     assert!(html.contains("data-kxed-filter-submit=\"\""), "{html}");
     assert!(html.contains("class=\"kxed-bar-filter-fields\""), "{html}");
     assert!(html.contains("class=\"kxed-bar-filter-actions\""), "{html}");
-    assert!(
-        html.contains("kxed-bar-filter-advanced-trigger"),
-        "{html}"
-    );
+    assert!(html.contains("kxed-bar-filter-advanced-trigger"), "{html}");
     assert!(
         html.contains("<span class=\"kxed-query-filter-count\">2</span>"),
         "{html}"
     );
-    assert!(html.contains("class=\"kxed-bar-filter-backdrop\""), "{html}");
+    assert!(
+        html.contains("class=\"kxed-bar-filter-backdrop\""),
+        "{html}"
+    );
     assert!(html.contains("class=\"kxed-bar-filter-drawer\""), "{html}");
     assert!(html.contains("kxed-bar-drawer-enter"), "{html}");
     assert!(
@@ -214,7 +225,10 @@ async fn bar_layout_renders_basic_bar_drawer_builder_and_active_chips() {
         html.contains("class=\"kxed-bar-filter-drawer-footer\""),
         "{html}"
     );
-    assert!(html.contains("class=\"kxed-filter-number-range\""), "{html}");
+    assert!(
+        html.contains("class=\"kxed-filter-number-range\""),
+        "{html}"
+    );
     assert!(html.contains("class=\"kxed-filter-builder\""), "{html}");
     assert!(
         html.contains("class=\"kxed-filter-builder-match\""),
@@ -225,16 +239,34 @@ async fn bar_layout_renders_basic_bar_drawer_builder_and_active_chips() {
         "{html}"
     );
     assert!(html.contains("class=\"kxed-filter-chips\""), "{html}");
-    assert!(html.contains("class=\"kxed-filter-chip-label\">Name</span>"), "{html}");
-    assert!(html.contains("class=\"kxed-filter-chip-value\">Alice</span>"), "{html}");
-    assert!(html.contains("class=\"kxed-filter-chip-label\">Amount</span>"), "{html}");
-    assert!(html.contains("class=\"kxed-filter-chip-label\">VIP</span>"), "{html}");
+    assert!(
+        html.contains("class=\"kxed-filter-chip-label\">Name</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"kxed-filter-chip-value\">Alice</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"kxed-filter-chip-label\">Amount</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"kxed-filter-chip-label\">VIP</span>"),
+        "{html}"
+    );
     assert!(html.contains("class=\"kxed-filter-chips-clear\""), "{html}");
 
     // 关闭 active_chips 后不再渲染胶囊条。
-    let no_chips_html =
-        strip_kx_anchors(&make_table(&state).with_active_chips(false).render_schema_to_string(&ctx.ctx()));
-    assert!(!no_chips_html.contains("class=\"kxed-filter-chips\""), "{no_chips_html}");
+    let no_chips_html = strip_kx_anchors(
+        &make_table(&state)
+            .with_active_chips(false)
+            .render_schema_to_string(&ctx.ctx()),
+    );
+    assert!(
+        !no_chips_html.contains("class=\"kxed-filter-chips\""),
+        "{no_chips_html}"
+    );
 }
 
 #[tokio::test]
@@ -254,8 +286,12 @@ async fn query_layout_supports_mode_switch_hidden_badge_and_standalone_bar_filte
     state.load().await;
 
     let ctx = Render::empty();
-    let simple_html = strip_kx_anchors(&make_query_table(&state).render_schema_to_string(&ctx.ctx()));
-    assert!(simple_html.contains("class=\"kxed-filter-mode-switch\""), "{simple_html}");
+    let simple_html =
+        strip_kx_anchors(&make_query_table(&state).render_schema_to_string(&ctx.ctx()));
+    assert!(
+        simple_html.contains("class=\"kxed-filter-mode-switch\""),
+        "{simple_html}"
+    );
     assert!(
         simple_html.contains("kxed-filter-mode-btn\" type=\"button\" aria-pressed=\"true\""),
         "{simple_html}"
@@ -285,7 +321,10 @@ async fn query_layout_supports_mode_switch_hidden_badge_and_standalone_bar_filte
         TableEvent::Unchanged
     );
     let adv_html = strip_kx_anchors(&make_query_table(&state).render_schema_to_string(&ctx.ctx()));
-    assert!(adv_html.contains("class=\"kxed-filter-builder\""), "{adv_html}");
+    assert!(
+        adv_html.contains("class=\"kxed-filter-builder\""),
+        "{adv_html}"
+    );
     assert!(
         adv_html.contains("class=\"kxed-filter-builder-row\""),
         "{adv_html}"
@@ -310,7 +349,10 @@ async fn query_layout_supports_mode_switch_hidden_badge_and_standalone_bar_filte
         TableEvent::Unchanged
     );
     assert_eq!(
-        f_state.apply_event(&call_params("$table.feed.$filters", vec![json!(FILTER_SUBMIT)])),
+        f_state.apply_event(&call_params(
+            "$table.feed.$filters",
+            vec![json!(FILTER_SUBMIT)]
+        )),
         TableEvent::Reload
     );
     assert_eq!(f_state.url(), "/feed?feed_f_q=rust");

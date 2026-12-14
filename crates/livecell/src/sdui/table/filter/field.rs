@@ -79,7 +79,12 @@ impl FilterField {
         Self::base(
             key,
             FilterFieldKind::Date,
-            &[FilterOp::Eq, FilterOp::Gte, FilterOp::Lte, FilterOp::Between],
+            &[
+                FilterOp::Eq,
+                FilterOp::Gte,
+                FilterOp::Lte,
+                FilterOp::Between,
+            ],
         )
     }
 

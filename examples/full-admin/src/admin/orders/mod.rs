@@ -82,19 +82,32 @@ impl ResourceContract for Orders {
                 .map(|(value, label)| FilterOption::new(*value, *label))
         };
         let builder = FilterBuilder::new()
-            .field(FilterField::text("number").label("订单号").placeholder("输入订单号"))
+            .field(
+                FilterField::text("number")
+                    .label("订单号")
+                    .placeholder("输入订单号"),
+            )
             .field(
                 FilterField::text("customer")
                     .label("客户")
                     .allow_contains()
                     .placeholder("输入客户姓名"),
             )
-            .field(FilterField::select("status").label("状态").options(status_options()))
+            .field(
+                FilterField::select("status")
+                    .label("状态")
+                    .options(status_options()),
+            )
             .field(FilterField::number("total").label("实付金额"))
             .field(FilterField::date("placed_at").label("下单日期"));
         let bar = FilterBar::new()
             .query()
-            .basic(TextFilter::make("number").label("订单号").placeholder("订单号前缀").prefix())
+            .basic(
+                TextFilter::make("number")
+                    .label("订单号")
+                    .placeholder("订单号前缀")
+                    .prefix(),
+            )
             .basic(
                 SelectFilter::make("status")
                     .label("状态")
@@ -102,7 +115,11 @@ impl ResourceContract for Orders {
                     .multiple(),
             )
             .basic(DateRangeFilter::make("placed_at").label("下单日期"))
-            .advanced(NumberRangeFilter::make("total").label("实付金额").prefix("¥"))
+            .advanced(
+                NumberRangeFilter::make("total")
+                    .label("实付金额")
+                    .prefix("¥"),
+            )
             .builder(builder);
         Table::make(state)
             .searchable()

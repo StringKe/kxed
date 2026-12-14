@@ -233,7 +233,10 @@ fn mode_btn_attrs(action: &str, mode: &str, active: bool) -> AttrBag {
         .attr("type", "button")
         .aria("pressed", if active { "true" } else { "false" })
         .data("livecell-click", action)
-        .data("livecell-params", serde_json::json!([FILTER_MODE, mode]).to_string());
+        .data(
+            "livecell-params",
+            serde_json::json!([FILTER_MODE, mode]).to_string(),
+        );
     if active {
         attrs = attrs.data("kxed-active", "true");
     }

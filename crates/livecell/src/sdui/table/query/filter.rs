@@ -79,11 +79,7 @@ impl FilterCondition {
         Self::new(field, FilterOp::Lte).with_value(value)
     }
 
-    pub fn between(
-        field: impl Into<String>,
-        from: impl Into<Value>,
-        to: impl Into<Value>,
-    ) -> Self {
+    pub fn between(field: impl Into<String>, from: impl Into<Value>, to: impl Into<Value>) -> Self {
         Self::new(field, FilterOp::Between)
             .with_value(from)
             .with_value_to(to)

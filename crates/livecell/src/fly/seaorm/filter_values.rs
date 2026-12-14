@@ -75,7 +75,9 @@ where
             });
         }
         if let Some(text) = value.as_str() {
-            if let Ok(range) = crate::fly::panel::ViewerTimezone::current().day_utc_range(text.trim()) {
+            if let Ok(range) =
+                crate::fly::panel::ViewerTimezone::current().day_utc_range(text.trim())
+            {
                 let (bound_iso, bound_secs, use_lt) = match op {
                     FilterOp::Gte => (range.start_iso(), range.start_unix_secs(), false),
                     FilterOp::Lt => (range.start_iso(), range.start_unix_secs(), true),

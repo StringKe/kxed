@@ -273,5 +273,8 @@ fn filter_op_and_match_round_trip_and_report_properties() {
     assert_eq!(FilterMatch::parse("ALL"), Some(FilterMatch::All));
     assert_eq!(FilterMatch::parse(" any "), Some(FilterMatch::Any));
     assert_eq!(FilterMatch::parse("none"), None);
-    assert_eq!(serde_json::to_value(FilterMatch::Any).unwrap(), json!("any"));
+    assert_eq!(
+        serde_json::to_value(FilterMatch::Any).unwrap(),
+        json!("any")
+    );
 }

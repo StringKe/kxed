@@ -2,9 +2,7 @@
 //! `FilterState` 只持有筛选、草稿与展开状态，不取数；它与数据组件同名时共用同一组 `<名>_f_<键>` URL 键，提交后导航到新地址，数据组件在 mount 里从同一个地址解出同一组筛选。
 
 use super::bar::{wrap_tier, FilterBar, FilterBuilder};
-use super::layout::{
-    render_bar, render_light, render_query, FilterArea, DEFAULT_VISIBLE_FILTERS,
-};
+use super::layout::{render_bar, render_light, render_query, FilterArea, DEFAULT_VISIBLE_FILTERS};
 use super::{FilterTexts, FilterTier, TableFilter};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::query::{TableCapabilities, TableQuery};

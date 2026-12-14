@@ -77,7 +77,10 @@ pub(super) fn require_scalar(
     scalar_to_sea(val, field)
 }
 
-pub(super) fn require_many(value: Option<&FilterValue>, field: &str) -> Result<Vec<String>, AppErr> {
+pub(super) fn require_many(
+    value: Option<&FilterValue>,
+    field: &str,
+) -> Result<Vec<String>, AppErr> {
     match value {
         Some(FilterValue::Many(items)) => Ok(items.clone()),
         Some(FilterValue::Text(text)) => Ok(vec![text.clone()]),
@@ -226,7 +229,9 @@ fn date_value<C: ColumnTrait>(column: C, date: Date) -> sea_orm::Value {
         | ColumnType::SmallInteger
         | ColumnType::TinyInteger
         | ColumnType::Unsigned
-        | ColumnType::BigUnsigned => sea_orm::Value::from(date.midnight().assume_utc().unix_timestamp()),
+        | ColumnType::BigUnsigned => {
+            sea_orm::Value::from(date.midnight().assume_utc().unix_timestamp())
+        }
         _ => sea_orm::Value::from(date.format(DAY).unwrap_or_default()),
     }
 }
