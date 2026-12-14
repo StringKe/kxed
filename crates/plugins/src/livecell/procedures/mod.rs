@@ -1,6 +1,7 @@
 //! Livecell 组件按名字调用 procedure 的宿主实现：身份取本页 viewer 的凭据，每次组件回调到认证存储重新核对，已撤销的会话或权限在下一次事件里返回 403；核对后的身份写入 ctx，按进程内调用走流水线。
 
 mod coerce;
+mod denied;
 #[cfg(feature = "livecell-fly")]
 pub(crate) mod ops;
 mod typed;
@@ -16,7 +17,7 @@ use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
 use kxed_core::{AppCtx, AppErr, RequestContext, StatusCode, ValidationRejection};
 use kxed_livecell::{
-    ComponentFuture, LiveError, LiveResult, LiveStream, ProcedureInfo, ProcedureKind,
+    ComponentFuture, DeniedSubmit, LiveError, LiveResult, LiveStream, ProcedureInfo, ProcedureKind,
     ProcedureRunner, Viewer,
 };
 use kxed_runtime::procedure::{
@@ -29,11 +30,15 @@ use std::any::Any;
 /// 装进 `LivecellRuntime` 的 runner；`AppCtx` 在 `LivecellPlugin::start` 才有，之前的调用是 `Unavailable`。
 pub(crate) struct HostProcedures {
     app: LivecellAppCtx,
+    denied: denied::DeniedWindows,
 }
 
 impl HostProcedures {
     pub(crate) fn new(app: LivecellAppCtx) -> Self {
-        Self { app }
+        Self {
+            app,
+            denied: denied::DeniedWindows::default(),
+        }
     }
 
     /// `start` 之后才有；之前与没有装入宿主 runner 的 runtime 一样是 `None`。
@@ -293,6 +298,15 @@ impl ProcedureRunner for HostProcedures {
             CoreKind::Subscription => ProcedureKind::Subscription,
         };
         Some(ProcedureInfo::new(kind, descriptor.stream, descriptor.bind))
+    }
+
+    fn denied<'a>(&'a self, viewer: &'a Viewer, submit: DeniedSubmit) -> ComponentFuture<'a, ()> {
+        Box::pin(async move {
+            // start 之前没有页面能提交，这里取不到 AppCtx 只会出现在测试替身里。
+            if let Some(app) = self.app.get() {
+                denied::record(&app, &self.denied, viewer, submit).await;
+            }
+        })
     }
 
     fn as_any(&self) -> &dyn Any {

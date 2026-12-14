@@ -435,6 +435,7 @@ fly-audit-log-kind-record = Business record
 fly-audit-log-kind-auth = Authentication
 fly-audit-log-kind-authz-change = Authz change
 fly-audit-log-kind-authz-decision = Authz decision
+fly-audit-log-kind-denied = Denied
 fly-audit-log-action-create = Create
 fly-audit-log-action-update = Update
 fly-audit-log-action-delete = Delete

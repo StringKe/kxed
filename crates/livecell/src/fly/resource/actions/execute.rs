@@ -55,6 +55,12 @@ impl ActionState {
             Ok(outcome) => outcome,
             Err(error) => {
                 notify_error(ctx, &error);
+                let ids = params
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .chain(selection.into_iter().flatten().cloned());
+                crate::fly::resource::denied::report::<R>(&error, &action.name, ids).await;
                 ActionOutcome::NoReload
             }
         };

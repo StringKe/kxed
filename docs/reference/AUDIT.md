@@ -76,7 +76,7 @@ let entries = audit::history::<Entity>(ctx.db()?.as_ref(), contract_id).await?;
 
 | 字段 | 存储内容与边界约束 |
 | --- | --- |
-| `kind` | `"entity"`（实体行变更）、`"record"`（`audit::record` 自定义业务审计）、`"auth"`（`AuthPlugin::with_audit_log()` 异步写入的登录/签发/吊销事件，见 [认证事件](../../crates/plugins/docs/AUTH.md#认证事件)） |
+| `kind` | `"entity"`（实体行变更）、`"record"`（`audit::record` 自定义业务审计）、`"auth"`（`AuthPlugin::with_audit_log()` 异步写入的登录/签发/吊销事件，见 [认证事件](../../crates/plugins/docs/AUTH.md#认证事件)）、`"denied"`（Fly 资源提交被授权拒绝，见 [越权提交留痕](../../crates/livecell/docs/FLY.md#越权提交留痕)） |
 | `subject` / `subject_id` | 表名（或业务实体名）与主键文本（复合主键存 JSON 数组，超 255 字符写库报错并整事务回滚） |
 | `tenant_id` | `#[tenant]` 实体的租户 ID（非多租户实体存空串，读回为 `None`） |
 | `action` | 实体变更为 `update`、`delete`（软删除）、`restore`、`force_delete`；自定义记录为调用方传入动作名 |

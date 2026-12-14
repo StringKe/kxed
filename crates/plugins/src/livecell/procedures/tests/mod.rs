@@ -241,6 +241,8 @@ fn viewer(subject: &str) -> Viewer {
         .with_auth_session(format!("{subject}-session"))
 }
 
+#[cfg(feature = "livecell-fly-seaorm")]
+mod denied;
 mod forms;
 mod unverified;
 

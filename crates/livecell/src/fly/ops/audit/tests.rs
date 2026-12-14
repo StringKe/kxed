@@ -237,6 +237,43 @@ fn table_defaults_use_cursor_pagination_with_25_per_page() {
 }
 
 #[tokio::test]
+async fn audit_log_table_renders_denied_kind_with_label_and_filter_option() {
+    use crate::sdui::table::MemoryRecords;
+
+    let mut state = TableState::new(
+        "audit_logs",
+        MemoryRecords::new([json!({
+            "id": "11",
+            "created_at": "2026-12-11T23:03:55.142Z",
+            "kind": "denied",
+            "entity": "Order",
+            "subject_id": "o-1",
+            "action": "delete",
+            "actor": "web:1",
+            "tenant_id": ""
+        })]),
+    );
+    state.load().await;
+
+    let errors = BTreeMap::new();
+    let empty = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &empty, &viewer, RenderOperation::Direct, false);
+    let mut buf = crate::HtmlBuffer::new();
+    let mut assets = crate::AssetCollector::new();
+    let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
+    AuditLogResource::new()
+        .table_for(&state)
+        .render_schema(&ctx, &mut sink);
+    let html = buf.into_string();
+    assert!(
+        html.contains(r#"denied" class="kxed-badge kxed-color-danger""#),
+        "{html}"
+    );
+    assert!(html.contains(r#"denied" x-on:click"#), "{html}");
+}
+
+#[tokio::test]
 async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_title() {
     use crate::fly::panel::ViewerTimezone;
     use crate::sdui::table::MemoryRecords;

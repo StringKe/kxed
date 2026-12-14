@@ -10,6 +10,7 @@ pub(super) fn kind_label_key(raw: &str) -> Option<&'static str> {
         "auth" => Some("fly-audit-log-kind-auth"),
         "authz_change" => Some("fly-audit-log-kind-authz-change"),
         "authz_decision" => Some("fly-audit-log-kind-authz-decision"),
+        "denied" => Some("fly-audit-log-kind-denied"),
         _ => None,
     }
 }

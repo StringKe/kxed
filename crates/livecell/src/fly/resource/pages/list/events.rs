@@ -4,6 +4,7 @@ use super::ListPage;
 use crate::fly::i18n;
 use crate::fly::resource::access::authorize;
 use crate::fly::resource::actions::ActionOutcome;
+use crate::fly::resource::denied;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
     ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ACTION_DELETE,
@@ -58,6 +59,7 @@ impl<R: ResourceContract> ListPage<R> {
         if !self.row_delete || !self.resource.supports_delete() {
             let denied = i18n::text(&ctx, "fly-operation-denied", &[]);
             ctx.notify("warning", denied);
+            denied::refused::<R>("delete", [id.to_string()]).await;
             return true;
         }
         let outcome = match authorize(
@@ -78,7 +80,10 @@ impl<R: ResourceContract> ListPage<R> {
                 let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
             }
-            Err(error) => notify_error(ctx, &error),
+            Err(error) => {
+                notify_error(ctx, &error);
+                denied::report::<R>(&error, "delete", [id.to_string()]).await;
+            }
         }
         true
     }
@@ -178,6 +183,7 @@ impl<R: ResourceContract> ListPage<R> {
         {
             self.reload(ctx).await;
             notify_error(ctx, &error);
+            denied::report::<R>(&error, "update", [edit.key]).await;
             return;
         }
         let mut candidate = self
@@ -207,6 +213,7 @@ impl<R: ResourceContract> ListPage<R> {
             None => {
                 self.reload(ctx).await;
                 notify_error(ctx, &ResourceError::operation(ResourceErrorKind::Denied));
+                denied::refused::<R>("update", [edit.key]).await;
                 return;
             }
         };
@@ -237,7 +244,10 @@ impl<R: ResourceContract> ListPage<R> {
                 let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
                 ctx.notify("success", saved);
             }
-            Err(error) => notify_error(ctx, &error),
+            Err(error) => {
+                notify_error(ctx, &error);
+                denied::report::<R>(&error, "update", [id.to_string()]).await;
+            }
         }
     }
 }

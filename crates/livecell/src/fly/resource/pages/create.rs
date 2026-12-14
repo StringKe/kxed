@@ -162,7 +162,10 @@ impl<R: ResourceContract> CreatePage<R> {
                 notify_error(ctx, &error);
                 ctx.navigate(self.list.clone());
             }
-            Err(error) => self.form_error = form_write_error(ctx, &error),
+            Err(error) => {
+                self.form_error = form_write_error(ctx, &error);
+                crate::fly::resource::denied::report::<R>(&error, "create", []).await;
+            }
         }
     }
 }

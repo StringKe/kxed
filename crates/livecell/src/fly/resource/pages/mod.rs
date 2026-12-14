@@ -63,6 +63,24 @@ fn mount_outcome(ctx: &mut MountCtx<'_>, error: Option<&ResourceError>) -> LiveR
     }
 }
 
+/// 打开记录页（直接输入地址或点链接）被拒时留痕；重启后的重挂复用的是先前已放行的访问，不再记。
+fn denied_mount(
+    ctx: &MountCtx<'_>,
+    routes: &crate::fly::resource::ResourceRoutes,
+) -> Option<Option<String>> {
+    (ctx.reason() != MountReason::Remount).then(|| routes.id_of(ctx).map(str::to_string))
+}
+
+async fn report_denied_mount<R: crate::fly::ResourceContract>(
+    attempt: Option<Option<String>>,
+    error: Option<&ResourceError>,
+    operation: &str,
+) {
+    if let (Some(id), Some(error)) = (attempt, error) {
+        crate::fly::resource::denied::report::<R>(error, operation, id).await;
+    }
+}
+
 /// 带 Fly 目录条目，结果页按 page locale 显示。
 fn missing_id() -> ResourceError {
     ResourceError::builtin(ResourceErrorKind::NotFound, "fly-record-id-missing")

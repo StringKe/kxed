@@ -435,6 +435,7 @@ fly-audit-log-kind-record = बिज़नेस रिकॉर्ड
 fly-audit-log-kind-auth = प्रमाणीकरण
 fly-audit-log-kind-authz-change = अनुमति बदलाव
 fly-audit-log-kind-authz-decision = अनुमति निर्णय
+fly-audit-log-kind-denied = अस्वीकृत
 fly-audit-log-action-create = बनाएँ
 fly-audit-log-action-update = अपडेट
 fly-audit-log-action-delete = हटाएँ

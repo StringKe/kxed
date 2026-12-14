@@ -423,6 +423,7 @@ fly-audit-log-kind-record = 业务操作
 fly-audit-log-kind-auth = 认证事件
 fly-audit-log-kind-authz-change = 权限变更
 fly-audit-log-kind-authz-decision = 权限判定
+fly-audit-log-kind-denied = 越权拒绝
 fly-audit-log-action-create = 新建
 fly-audit-log-action-update = 修改
 fly-audit-log-action-delete = 删除

@@ -84,8 +84,22 @@ impl<R: ResourceContract> ResourceTransfer<R> {
         }
     }
 
-    /// 绑定地址、过 Panel 准入，再要求列表级 `operation` 与内置动作 `action` 都放行。
+    /// 绑定地址、过 Panel 准入，再要求列表级 `operation` 与内置动作 `action` 都放行；被拒时留痕，导出与导入地址可以绕过列表页直接请求。
     async fn enter(
+        &self,
+        request: &TransferRequest,
+        operation: ResourceOperation,
+        action: &str,
+        framed: bool,
+    ) -> Result<Entered<R>, Box<Refused>> {
+        let entered = self.checked(request, operation, action, framed).await;
+        if let Err(refused) = &entered {
+            crate::fly::resource::denied::report::<R>(&refused.0, action, []).await;
+        }
+        entered
+    }
+
+    async fn checked(
         &self,
         request: &TransferRequest,
         operation: ResourceOperation,

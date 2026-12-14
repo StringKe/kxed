@@ -72,6 +72,16 @@ pub trait ProcedureRunner: Send + Sync + 'static {
         })
     }
 
+    /// 用户的一次提交在进入应用写方法之前被拒绝（授权不过、目标不在本页记录集里）时调用一次，宿主据此留下审计；
+    /// 渲染时判断按钮可见性的放行检查不走这里。缺省不留痕。
+    fn denied<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _submit: super::DeniedSubmit,
+    ) -> ComponentFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// 宿主的类型化扩展据此取回自己的实现。
     fn as_any(&self) -> &dyn Any;
 }
@@ -144,6 +154,11 @@ pub struct OwnedProcedures {
 impl OwnedProcedures {
     pub fn procedures(&self) -> Procedures<'_> {
         Procedures::new(&self.runner, &self.viewer)
+    }
+
+    /// 按本页 viewer 把一次被拒的提交交给宿主留痕。
+    pub async fn denied(&self, submit: super::DeniedSubmit) {
+        self.runner.denied(&self.viewer, submit).await;
     }
 }
 

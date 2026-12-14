@@ -44,6 +44,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
             ("auth", msg("fly-audit-log-kind-auth")),
             ("authz_change", msg("fly-audit-log-kind-authz-change")),
             ("authz_decision", msg("fly-audit-log-kind-authz-decision")),
+            ("denied", msg("fly-audit-log-kind-denied")),
         ])
         .colors([
             ("entity", Color::Primary),
@@ -51,6 +52,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
             ("auth", Color::Warning),
             ("authz_change", Color::Primary),
             ("authz_decision", Color::Default),
+            ("denied", Color::Danger),
         ])
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("kind")));
     let entity = TextColumn::make("entity")
@@ -124,6 +126,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
             FilterOption::new("auth", msg("fly-audit-log-kind-auth")),
             FilterOption::new("authz_change", msg("fly-audit-log-kind-authz-change")),
             FilterOption::new("authz_decision", msg("fly-audit-log-kind-authz-decision")),
+            FilterOption::new("denied", msg("fly-audit-log-kind-denied")),
         ]);
     let entity_filter = text_filter(
         "entity",

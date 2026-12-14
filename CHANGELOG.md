@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **Fly 越权提交写入操作日志（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly-seaorm`）**。资源的删除、保存、新建、行内编辑、恢复、转移和自定义动作在提交时被授权拒绝，或直接打开无权查看的记录页时，写一行 `kind = denied`，记下资源、操作、记录标识、租户和真实操作者。渲染时的权限探测、表单校验失败和版本冲突不记。同一操作者对同一资源同一操作 60 秒内只写一行，其余次数记在下一行的 `suppressed`。操作审计日志页新增该类型。详见 [越权提交留痕](crates/livecell/docs/FLY.md#越权提交留痕)。
+
 - **URL 友好 ID 编解码、反枚举混淆与规则短码（`kxed-utils`：`id`）**。在 `kxed::id` / `kxed_utils::id` 中新增对外短 ID 与混淆能力，替代暴露递增主键或原始长整数：
   - `SnowflakeId` 新增 `to_base36`/`to_base62`/`to_crockford32`/`to_base58`、`to_obfuscated_*`、`to_sqid` 与 `to_prefixed` 及对应解析方法。
   - 新增 `IdObfuscator`（2–64 位可配置 6 轮 Feistel 置换，按 key 与 namespace 隔离，消除同毫秒前导公共前缀并防顺序枚举）、`RadixCodec`（配合 `IdAlphabet` 支持 Base36、Base62、Crockford Base32 `I/L/O/-` 规范化、Base58、无易混淆字符集及定长短链码）与 `SqidCodec`/`SqidOptions`（多整数编码、keyed alphabet、最小长度、blocklist 与规范重编码校验）。

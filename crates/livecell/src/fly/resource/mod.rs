@@ -3,6 +3,7 @@ mod access_slot;
 pub(crate) mod action_slot;
 mod actions;
 mod contract;
+mod denied;
 mod embedded_relations;
 mod error;
 mod feedback;

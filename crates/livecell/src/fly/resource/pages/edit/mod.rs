@@ -187,6 +187,8 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             }
             None => self.error = Some(super::missing_id()),
         }
+        let attempt = super::denied_mount(ctx, &self.routes);
+        super::report_denied_mount::<R>(attempt, self.error.as_ref(), "edit").await;
         self.version.bind::<R>(ctx, &self.record);
         if self.version.requires_reload() {
             self.form_error = Some(ResourceError::version_conflict().localized_message(&*ctx));

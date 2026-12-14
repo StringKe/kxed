@@ -50,7 +50,10 @@ impl<R: ResourceContract> EditPage<R> {
                     ctx.notify("warning", message);
                 }
             }
-            Err(error) => self.form_error = form_write_error(ctx, &error),
+            Err(error) => {
+                self.form_error = form_write_error(ctx, &error);
+                crate::fly::resource::denied::report::<R>(&error, "update", [id.to_string()]).await;
+            }
         }
     }
 
@@ -151,12 +154,17 @@ impl<R: ResourceContract> EditPage<R> {
             || !self.access.allows(ResourceOperation::Delete)
         {
             self.form_error = Some(i18n::text(&ctx, "fly-operation-denied", &[]));
+            let ids = self.id.as_ref().map(ToString::to_string);
+            crate::fly::resource::denied::refused::<R>("delete", ids).await;
             return;
         }
         let Some(id) = self.id.clone() else {
             return;
         };
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
+        if let Err(error) = &outcome {
+            crate::fly::resource::denied::report::<R>(error, "delete", [id.to_string()]).await;
+        }
         match outcome {
             Ok(()) => {
                 let resource = R::localized_label(&ctx).into();

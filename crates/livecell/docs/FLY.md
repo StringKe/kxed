@@ -583,7 +583,7 @@ panel.register(&runtime)?;
 
 | 筛选项 | 如何填写 |
 | --- | --- |
-| `kind` | 默认 `operations` 隐藏 `authz_decision`。选 `all` 显示全部，或指定 `entity`、`record`、`auth`、`authz_change`、`authz_decision` |
+| `kind` | 默认 `operations` 隐藏 `authz_decision`。选 `all` 显示全部，或指定 `entity`、`record`、`auth`、`authz_change`、`authz_decision`、`denied` |
 | `entity` | 填原始对象名或表格上显示的对象名。显示名按内置文案（每种可协商语言，含应用目录的覆盖）和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略首尾空白与大小写；一个显示名可对应多个原始名 |
 | `subject_id` | 精确匹配记录标识。查单条记录的变更时与 `entity` 同时填写 |
 | `actor_id` | 填裸 id，或表格上显示的 `类型:id`（如 `employee:42`）。后者同时约束操作者类型与 id；整串仍按 id 匹配，含 `:` 的 id 不受影响。按解析后的人名搜索不支持 |
@@ -592,6 +592,26 @@ panel.register(&runtime)?;
 详情展示元数据和 `changes` JSON。实体变更包含 `before` 和 `after`，脱敏字段只在 `redacted` 中列出名称。
 
 `ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 后可用 `FlyPanels::audit_log()` 获取数据源。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。从 `created_from`、`created_to` 读取 RFC 3339 UTC 边界，按 `created_from <= created_at < created_to` 查询。上界为结束日期次日零点换算后的 UTC 时间。
+
+### 越权提交留痕
+
+资源提交被授权拒绝时，kxed 写一行 `kind = denied`，不需要应用接线。页面仍照常返回拒绝。
+
+| 何时记 | 说明 |
+| --- | --- |
+| 记 | 删除、保存、新建、行内编辑、恢复、转移和自定义动作在提交时被 `access`、`authorize_action` 或 procedure 闸门拒绝；直接打开无权查看或编辑的记录页 |
+| 不记 | 渲染时为隐藏按钮做的权限探测、表单校验失败、版本冲突、重启后的重挂 |
+
+| 字段 | 内容 |
+| --- | --- |
+| `subject` / `action` | 资源的 `label` 与被拒的操作：`delete`、`update`、`create`、`view`、`edit`、`restore`、转移的授权名或动作名，超出列宽时截断 |
+| `subject_id` / `tenant_id` | 第一个记录标识与查看者租户 |
+| 操作者 | 与 `FlyRecordAudit` 相同。模拟登录时记真实操作者 |
+| `changes` | `ids`（最多 100 个，每个最多 128 字节）、`ids_truncated`、`suppressed`、`request_id` |
+
+同一操作者对同一资源同一操作，60 秒窗口内只写第一行。其余次数累加到该键下一次写入行的 `suppressed`，所以一阵连续拒绝结束后，最后一个窗口的次数要等下次被拒才落库。窗口状态在本进程内，N>1 时每个节点各自合并。窗口表最多跟踪 4096 个键，满载时新键照常写行但不合并。
+
+`AppState` 里没有 `AuditLogStore` 时（未启用 `livecell-fly-seaorm`，或没有挂载 `FlyDatabaseAccountPlugin`，也没有自己 `provide` 存储），只输出 `tracing` 事件（`target = kxed::livecell`，`category = security`）。写库失败只记 warn。
 
 ## Resource 与页面
 

@@ -19,7 +19,14 @@ impl<R: ResourceContract> ListPage<R> {
     pub(super) async fn transfer(&mut self, target: &str, ctx: &mut EventCtx<'_>) -> LiveResult {
         match self.transfer_target(target, ctx).await {
             Ok(url) => ctx.redirect(url),
-            Err(error) => notify_error(ctx, &error),
+            Err(error) => {
+                notify_error(ctx, &error);
+                let operation = self
+                    .actions
+                    .declared_transfer(target)
+                    .map_or("transfer", |action| action.authorize_name());
+                crate::fly::resource::denied::report::<R>(&error, operation, []).await;
+            }
         }
         Ok(())
     }

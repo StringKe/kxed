@@ -5,6 +5,7 @@ use super::ListPage;
 use crate::fly::i18n::{self, msg, msg_with};
 use crate::fly::resource::access::{authorize, authorize_bounded};
 use crate::fly::resource::actions::ROW_ACTIONS_WIDTH;
+use crate::fly::resource::denied;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use crate::sdui::table::MAX_PER_PAGE;
@@ -117,6 +118,7 @@ impl<R: ResourceContract> ListPage<R> {
             Err(error) => {
                 self.reload(ctx).await;
                 notify_error(ctx, &error);
+                denied::report::<R>(&error, "restore", keys).await;
                 return Ok(());
             }
         };
@@ -155,7 +157,10 @@ impl<R: ResourceContract> ListPage<R> {
                 );
                 ctx.notify(error.level(), message);
             }
-            Err(RestoreFailure { error, .. }) => notify_error(ctx, &error),
+            Err(RestoreFailure { error, .. }) => {
+                notify_error(ctx, &error);
+                denied::report::<R>(&error, "restore", keys).await;
+            }
         }
         Ok(())
     }
