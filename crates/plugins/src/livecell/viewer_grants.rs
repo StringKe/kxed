@@ -120,7 +120,28 @@ pub(crate) fn enrich_viewer_sync(
         .map(|id| id.guard().as_str())
         .or_else(|| viewer.guard());
     let principal_type = configured_principal_type(state, guard);
+    let viewer = with_stateless_sso_roles(state, viewer);
     enrich_viewer_with(viewer, identity, fallback, principal_type.as_deref())
+}
+
+/// 无状态 SSO 访客的岗位只在验签后的 claims 缓存里；缓存未命中的访客在 procedure 入口同样按未验证拒绝，不会带着 `None` 进写方法。
+#[cfg(feature = "livecell-fly")]
+fn with_stateless_sso_roles(state: &AppState, viewer: Viewer) -> Viewer {
+    if viewer.roles().is_some() || viewer.auth_session().is_some() {
+        return viewer;
+    }
+    let claims = state
+        .get::<crate::livecell::fly::FlyAccounts>()
+        .and_then(|accounts| accounts.stateless_claims(&viewer));
+    match claims {
+        Some(claims) => viewer.with_roles(claims.roles),
+        None => viewer,
+    }
+}
+
+#[cfg(not(feature = "livecell-fly"))]
+fn with_stateless_sso_roles(_state: &AppState, viewer: Viewer) -> Viewer {
+    viewer
 }
 
 /// 为已认证 `Viewer` 补齐 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`（不覆盖已有请求级覆写）。

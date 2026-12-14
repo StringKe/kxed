@@ -15,6 +15,8 @@
 
 - **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。测试里启用了 `MeshPlugin`（`mesh.enabled = true`）又没有 Hub 时，要把 `fly.accounts.sso.revocation.mode` 设为 `off`；`mesh.enabled = false` 时不核对吊销，无需设置。
 
+- **stateless SSO 子站在 `Viewer` 上读岗位（`kxed-livecell`；`kxed`：`livecell-fly`）**。新增 `Viewer::roles()` 与 `Viewer::with_roles`。无状态子站的页面、POST、上传、导出与 `RequestViewer` 拿到的 `Viewer` 都带 SSO Cookie 里当前租户的岗位，资源写方法可以直接写进操作日志。有状态会话不带岗位，`roles()` 返回 `None`，应用照旧自己查。只新增 API，已有接口不变。
+
 - **CORS 按路径前缀跳过（`kxed`：`security`）**。`security.cors.exempt_path_prefixes`（默认 `[]`，最多 64 项，按段边界匹配）命中的请求不经过 CORS 层，响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，带内容哈希的静态目录不再被 CDN 按 `Origin` 分裂缓存。
 
 - **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
