@@ -217,13 +217,13 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 | `Overloaded` | `mesh_busy` | `NotExecuted` | `503` | 本端或对端单连接在途数达到 `max_in_flight` 上限 |
 | `AuthFailed` | `mesh_auth_failed` | `NotExecuted` | `401` | 握手 PSK 验签、协议版本、时间戳或首帧校验失败 |
 | `PeerNotAllowed` | `mesh_peer_forbidden` | `NotExecuted` | `403` | 对端 `app_slug` 不在本地 `allow_peers` 白名单中 |
-| `FrameTooLarge` | `mesh_frame_too_large` | `NotExecuted` | `413` | 编码后帧大小超过 `max_frame_bytes` 上限 |
+| `FrameTooLarge` | `mesh_frame_too_large` | `NotExecuted` | `413` | 待发帧（压缩前的序列化大小加 18 字节封套预留）超过 `max_frame_bytes` 上限 |
 | `Config` | `mesh_config_rejected` | `NotExecuted` | `400` | Mesh 配置项缺失或非法 |
 | `Encode` | `mesh_encode_failed` | `NotExecuted` | `400` | 本地请求载荷序列化失败 |
 | `Timeout` | `mesh_timeout` | `Indeterminate` | `504` | 请求已发出但在超时窗口内未收到回复，结局未知 |
 | `ConnectionLost` | `mesh_connection_lost` | `Indeterminate` | `502` | 请求已发出后底层连接断开或心跳超时，结局未知 |
 | `Cancelled` | `mesh_cancelled` | `Indeterminate` | `504` | 调用被本地或对端取消，结局未知 |
-| `Remote` | `mesh_remote_failed` | `Settled` | 透传对端状态码（默认 `500`） | 对端处理器明确返回业务 `AppErr` |
+| `Remote` | `mesh_remote_failed` | `Settled` | 透传对端状态码（默认 `500`） | 对端处理器明确返回业务 `AppErr`；回复超过 `max_frame_bytes` 时对端改回 `code = "mesh_reply_too_large"`、`status = 413`，会话保持可用 |
 | `MethodNotFound` | `mesh_method_not_found` | `Settled` | `404` | 对端未注册对应 RPC 方法、通知主题或流方法 |
 | `Decode` | `mesh_decode_failed` | `Settled` | `502` | 对端返回载荷反序列化失败 |
 | `StreamClosed` | `mesh_stream_closed` | `Settled` | `502` | 双向流已关闭或被对端取消 |

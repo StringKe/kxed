@@ -1,6 +1,6 @@
 use super::{build_inbound_scope, run_in_inbound_scope, try_acquire_inbound, InboundGuard};
-use crate::mesh::error::RemoteError;
-use crate::mesh::protocol::MeshFrame;
+use crate::mesh::error::{MeshError, RemoteError};
+use crate::mesh::protocol::{ensure_frame_fits, MeshFrame};
 use crate::mesh::session::{PeerSession, SessionContext};
 use crate::mesh::stream::{MeshStream, StreamEvent};
 use std::sync::Arc;
@@ -38,6 +38,7 @@ pub(super) fn handle_call(
         .lock()
         .insert(id, cancel.clone());
     let shared = Arc::clone(&session.shared);
+    let method_name = method;
     let timeout = if deadline_ms == 0 {
         Duration::from_secs(60)
     } else {
@@ -84,9 +85,20 @@ pub(super) fn handle_call(
                 }
             }
         };
+        let mut reply = MeshFrame::Reply { id, result };
+        // 超限回复若原样发送会被写端丢弃（调用方干等到超时），改成显式错误回复，会话保持可用。
+        if let Err(MeshError::FrameTooLarge { size, limit }) =
+            ensure_frame_fits(&reply, shared.max_frame_bytes)
+        {
+            tracing::warn!(target: "kxed::mesh", method = %method_name, size, limit, "mesh reply exceeds max_frame_bytes, replying with error");
+            reply = MeshFrame::Reply {
+                id,
+                result: Err(RemoteError::reply_too_large(size, limit)),
+            };
+        }
         tokio::select! {
             () = shared.closed.cancelled() => {}
-            _ = shared.frame_tx.send(MeshFrame::Reply { id, result }) => {}
+            _ = shared.frame_tx.send(reply) => {}
         }
     });
 }

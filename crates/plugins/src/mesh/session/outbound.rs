@@ -1,5 +1,5 @@
 use crate::mesh::error::MeshError;
-use crate::mesh::protocol::MeshFrame;
+use crate::mesh::protocol::{ensure_frame_fits, MeshFrame};
 use crate::mesh::session::{PeerSession, SessionShared};
 use crate::mesh::stream::MeshStream;
 use std::sync::atomic::Ordering;
@@ -47,6 +47,7 @@ impl CallGuard {
 }
 
 fn enqueue_outbound(shared: &SessionShared, frame: MeshFrame) -> Result<(), MeshError> {
+    ensure_frame_fits(&frame, shared.max_frame_bytes)?;
     match shared.frame_tx.try_send(frame) {
         Ok(()) => Ok(()),
         Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => Err(MeshError::Overloaded {
@@ -93,12 +94,6 @@ impl PeerSession {
         timeout: Duration,
         meta: Vec<(String, String)>,
     ) -> Result<Vec<u8>, MeshError> {
-        if payload.len() >= self.shared.max_frame_bytes {
-            return Err(MeshError::FrameTooLarge {
-                size: payload.len(),
-                limit: self.shared.max_frame_bytes,
-            });
-        }
         try_acquire_outbound(&self.shared)?;
 
         let id = self.alloc_stream_id();
@@ -175,12 +170,6 @@ impl PeerSession {
         timeout: Duration,
         meta: Vec<(String, String)>,
     ) -> Result<(), MeshError> {
-        if payload.len() >= self.shared.max_frame_bytes {
-            return Err(MeshError::FrameTooLarge {
-                size: payload.len(),
-                limit: self.shared.max_frame_bytes,
-            });
-        }
         let ack_label = if ack { "true" } else { "false" };
         metrics::counter!("kxed_mesh_notifies_total", "direction" => "outbound", "ack" => ack_label)
             .increment(1);
@@ -251,12 +240,6 @@ impl PeerSession {
         payload: Vec<u8>,
         meta: Vec<(String, String)>,
     ) -> Result<MeshStream, MeshError> {
-        if payload.len() >= self.shared.max_frame_bytes {
-            return Err(MeshError::FrameTooLarge {
-                size: payload.len(),
-                limit: self.shared.max_frame_bytes,
-            });
-        }
         try_acquire_outbound(&self.shared)?;
         metrics::counter!("kxed_mesh_streams_total", "direction" => "outbound").increment(1);
 

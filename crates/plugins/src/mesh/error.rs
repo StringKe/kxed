@@ -38,6 +38,15 @@ impl RemoteError {
         }
     }
 
+    pub(crate) fn reply_too_large(size: usize, limit: usize) -> Self {
+        Self {
+            code: "mesh_reply_too_large".to_owned(),
+            status: StatusCode::PAYLOAD_TOO_LARGE.as_u16(),
+            message: format!("mesh reply frame size {size} exceeds max_frame_bytes {limit}"),
+            not_executed: false,
+        }
+    }
+
     pub(crate) fn decode_failed(detail: impl Into<String>) -> Self {
         Self {
             code: "mesh_decode_failed".to_owned(),

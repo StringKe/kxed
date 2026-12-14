@@ -1,3 +1,4 @@
+mod frame_limit;
 mod invariants;
 mod property;
 #[cfg(feature = "security")]

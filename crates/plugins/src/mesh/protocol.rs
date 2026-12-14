@@ -1,3 +1,4 @@
+use crate::mesh::codec::ENVELOPE_RESERVE_BYTES;
 use crate::mesh::error::{MeshError, RemoteError};
 use serde::{Deserialize, Serialize};
 
@@ -92,6 +93,24 @@ pub(crate) fn encode_frame(
         });
     }
     Ok(bytes)
+}
+
+/// 统一的"帧能否发送"规则：序列化大小加封套预留不得超过 `max_frame_bytes`。
+pub(crate) fn ensure_frame_fits(
+    frame: &MeshFrame,
+    max_frame_bytes: usize,
+) -> Result<(), MeshError> {
+    let raw = postcard::experimental::serialized_size(frame).map_err(|err| MeshError::Encode {
+        message: err.to_string(),
+    })?;
+    let size = raw.saturating_add(ENVELOPE_RESERVE_BYTES);
+    if size > max_frame_bytes {
+        return Err(MeshError::FrameTooLarge {
+            size,
+            limit: max_frame_bytes,
+        });
+    }
+    Ok(())
 }
 
 /// 校验帧长度后使用 `postcard` 解码帧。

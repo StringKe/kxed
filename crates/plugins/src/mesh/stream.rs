@@ -1,5 +1,6 @@
+use crate::mesh::codec::ENVELOPE_RESERVE_BYTES;
 use crate::mesh::error::{MeshError, RemoteError};
-use crate::mesh::protocol::{decode_payload, encode_payload, MeshFrame};
+use crate::mesh::protocol::{decode_payload, encode_payload, ensure_frame_fits, MeshFrame};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -121,6 +122,11 @@ impl MeshStream {
         self.sender.stream_id
     }
 
+    /// `send_bytes` 单条消息可接受的最大字节数，调用方据此切块。
+    pub fn max_item_bytes(&self) -> usize {
+        self.sender.max_item_bytes()
+    }
+
     /// 发送一条序列化后的流消息（受对端信用背压阻塞）。
     pub async fn send<T: Serialize>(&self, item: &T) -> Result<(), MeshError> {
         self.sender.send(item).await
@@ -171,6 +177,14 @@ impl MeshStreamSender {
         self.outbound_closed.load(Ordering::Acquire) || self.cancel.is_cancelled()
     }
 
+    /// 与 `MeshStream::max_item_bytes` 相同。
+    pub fn max_item_bytes(&self) -> usize {
+        // 最坏开销：变体 tag 1 字节 + u64 varint id 10 字节 + 数据长度 varint + 封套预留。
+        let len_varint = (usize::BITS - self.max_frame_bytes.leading_zeros()).div_ceil(7) as usize;
+        self.max_frame_bytes
+            .saturating_sub(1 + 10 + len_varint + ENVELOPE_RESERVE_BYTES)
+    }
+
     pub async fn send<T: Serialize>(&self, item: &T) -> Result<(), MeshError> {
         let data = encode_payload(item)?;
         self.send_bytes(data).await
@@ -182,12 +196,11 @@ impl MeshStreamSender {
                 reason: "outbound stream already closed".to_owned(),
             });
         }
-        if data.len() >= self.max_frame_bytes {
-            return Err(MeshError::FrameTooLarge {
-                size: data.len(),
-                limit: self.max_frame_bytes,
-            });
-        }
+        let frame = MeshFrame::StreamItem {
+            id: self.stream_id,
+            data,
+        };
+        ensure_frame_fits(&frame, self.max_frame_bytes)?;
         let permit = tokio::select! {
             biased;
             () = self.cancel.cancelled() => {
@@ -214,10 +227,7 @@ impl MeshStreamSender {
                     reason: "stream cancelled by peer or transport".to_owned(),
                 })
             }
-            res = self.frame_tx.send(MeshFrame::StreamItem {
-                id: self.stream_id,
-                data,
-            }) => res.map_err(|_| MeshError::StreamClosed {
+            res = self.frame_tx.send(frame) => res.map_err(|_| MeshError::StreamClosed {
                 reason: "mesh session writer closed".to_owned(),
             }),
         }

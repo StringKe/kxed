@@ -19,6 +19,8 @@ const E2E_C2S_CONTEXT: &str = "kxed-mesh-v1-e2e-c2s";
 const E2E_S2C_CONTEXT: &str = "kxed-mesh-v1-e2e-s2c";
 const AAD_PREFIX: &[u8] = b"kxed-mesh-v1:";
 const AEAD_TAG_BYTES: usize = 16;
+/// 封套头（魔数 + flags）与 AEAD tag 的最坏开销，帧适配规则据此预留，保证线缆字节不超限。
+pub(crate) const ENVELOPE_RESERVE_BYTES: usize = 2 + AEAD_TAG_BYTES;
 
 /// 单个方向的有状态 AEAD 密码器，使用严格单调递增 64-bit counter 构造 96-bit nonce。
 struct DirectionCipher {
@@ -196,6 +198,13 @@ impl FrameEncoder {
         let raw = postcard::to_stdvec(frame).map_err(|err| MeshError::Encode {
             message: err.to_string(),
         })?;
+        // 接收端按解压后大小限流，发送端必须同口径拒绝，否则压缩后放行的帧会让对端断开整条会话。
+        if raw.len() > self.max_frame_bytes {
+            return Err(MeshError::FrameTooLarge {
+                size: raw.len(),
+                limit: self.max_frame_bytes,
+            });
+        }
         let (mut flags, body) = maybe_compress(&raw, self.compression_threshold_bytes);
 
         let wire = if let Some(cipher) = &mut self.cipher {
