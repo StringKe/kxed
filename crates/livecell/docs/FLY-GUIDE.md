@@ -1131,6 +1131,7 @@ shared_key = "base64:..."         # AEAD 加密共享密钥（标准 Base64，>=
   - `KXED_ENV=local` 下 `allowed_redirect_hosts` 支持 `"private"`（`localhost`、`127.0.0.0/8`、`::1`、RFC 1918 与 Tailscale `100.64.0.0/10`）及显式 CIDR（如 `192.168.0.0/16`），非 `local` 环境在 `config check` 与启动期硬拦截报错；
   - Hub 侧在 `cookie_domain` 留空（host-only Cookie）且 `next` 指向异 Host 时，优先将 `next` 的 host 改写为当前 Hub 请求 host（保留原端口与路径）并复验 `allowed_redirect_hosts`，通过则跳往同 Host 目标应用，否则记 `WARN` 并安全降级回本 Hub 默认落点，杜绝跨 Host 无法携带 Cookie 导致的无限重定向。
 - **子站退出连带结束总台会话**：子站与总台都启用 `MeshPlugin` 且吊销核对没关（`revocation.mode` 不是 `off`）时，子站退出会通过 Mesh 方法 `kxed.sso.end_session` 把 SSO 票据交给总台，总台验签后只撤销票据所属的那一条会话，并推送给其他子站。没接 Mesh、总台失联或票据不带会话 ID 时，子站照常清掉自己的会话和 SSO Cookie，但停在提示页，说明总台会话仍在，并给出前往总台的链接；这时直接回登录页会被总台静默签回。
+- **写方法里读岗位**：无状态子站的 `Viewer::roles()` 返回 SSO Cookie 里当前租户的岗位（页面、POST、上传、导出与 `RequestViewer` 拿到同一份），可以直接写进审计行或做业务分支；授权仍走 `Authorizer`。有状态会话的 `Viewer` 不带岗位，`roles()` 返回 `None`，应用按 `subject` 与 `tenant` 自己查，不能把 `None` 当成没有岗位。
 - **总台失联回 503**：吊销核对按 `on_hub_unavailable = "fail_closed"` 拿不到结论时，要求登录的页面回 `503`（code `authentication_unavailable`），不清 SSO Cookie、不跳总台登录，避免总台认得会话又签回来形成重定向循环；伪造、过期或已吊销的票据仍跳总台登录。
 - **表单提交目标**：`login_url` 带 `{host}` 或 `{scheme}` 时，子站页面 CSP 的 `form-action` 按当前请求展开出总台 origin 并放行，与跳转用同一份展开结果；不在 `allowed_redirect_hosts` 里的 Host 不放行。
 - **防开放重定向**：子站跳转与总台登录回跳均只接受合法站内路径或命中 `allowed_redirect_hosts` 白名单（支持精确主机、IPv6 与 `*.example.com` 通配）的 `http`/`https` 地址，恶意外部 `next` 直接返回 `400 Bad Request`。

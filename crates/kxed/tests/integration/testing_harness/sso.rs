@@ -3,7 +3,8 @@
 use kxed::auth::{ActionMeta, ActionSchema, ActionSet, EntityTypeSchema, SchemaFragment};
 use kxed::config::SecretString;
 use kxed::plugins::livecell::{
-    fly_access_schema_fragment, FlyAccountPlugin, FlySsoConfig, StatelessSsoClaims, Tenancy,
+    fly_access_schema_fragment, FlyAccountPlugin, FlySsoConfig, RequestViewer, StatelessSsoClaims,
+    Tenancy,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
@@ -48,6 +49,13 @@ async fn manage(ctx: AppCtx) -> Result<&'static str, AppErr> {
     Ok("managed")
 }
 
+async fn roles(viewer: RequestViewer) -> String {
+    match viewer.roles() {
+        Some(roles) => roles.join(","),
+        None => "none".to_owned(),
+    }
+}
+
 async fn started() -> TestApp {
     let sso = FlySsoConfig::enabled()
         .with_stateless(true)
@@ -73,6 +81,7 @@ async fn started() -> TestApp {
         .unwrap();
     let app = App::new().config(loader).plugin(fly).routes(|router| {
         router.get("/api/manage", manage);
+        router.get("/api/roles", roles);
     });
     TestApp::start(app).await.unwrap()
 }
@@ -102,5 +111,18 @@ async fn acting_as_sso_reaches_the_route_with_the_roles_in_the_claims() {
     assert_eq!(admin.status(), 200, "{}", admin.text());
     assert_eq!(viewer.status(), 403, "{}", viewer.text());
     assert_ne!(anonymous.status(), 200);
+    app.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn request_viewer_carries_the_roles_of_the_sso_cookie() {
+    let app = started().await;
+    let staff = app
+        .acting_as_sso(&claims(&["admin", "auditor"]))
+        .get("/api/roles")
+        .await;
+    let no_roles = app.acting_as_sso(&claims(&[])).get("/api/roles").await;
+    assert_eq!(staff.text(), "admin,auditor");
+    assert_eq!(no_roles.text(), "");
     app.shutdown().await.unwrap();
 }

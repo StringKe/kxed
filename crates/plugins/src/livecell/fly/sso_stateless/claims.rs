@@ -104,7 +104,9 @@ impl StatelessSsoClaims {
         guard: &str,
         principal_type: Option<&str>,
     ) -> Viewer {
-        let mut v = Viewer::authenticated(self.user_id.clone()).with_guard(guard);
+        let mut v = Viewer::authenticated(self.user_id.clone())
+            .with_guard(guard)
+            .with_roles(self.roles.iter().cloned());
         let entity_type = principal_type
             .or(self.principal_type.as_deref())
             .unwrap_or(guard);
