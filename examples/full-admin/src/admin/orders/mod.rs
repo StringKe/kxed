@@ -12,10 +12,11 @@ use kxed::plugins::livecell::fly::{
     ResourceError, ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    BadgeColumn, Color, DateColumn, DateRangeFilter, FilterOption, FiltersLayout, Infolist, Link,
-    Modal, NumberColumn, NumberEntry, PageLanguage, PreEscaped, RecordPage, RouteSkeleton, Schema,
-    SearchQuery, Section, Select, SelectFilter, SelectOption, Surface, Table, TableQuery,
-    TableState, TextColumn, TextEntry, TextInput, Textarea, Viewer,
+    BadgeColumn, Color, DateColumn, DateRangeFilter, FilterBar, FilterBuilder, FilterField,
+    FilterOption, Infolist, Link, Modal, NumberColumn, NumberEntry, NumberRangeFilter,
+    PageLanguage, PreEscaped, RecordPage, RouteSkeleton, Schema, SearchQuery, Section, Select,
+    SelectFilter, SelectOption, Surface, Table, TableQuery, TableState, TextColumn, TextEntry,
+    TextFilter, TextInput, Textarea, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -75,20 +76,38 @@ impl ResourceContract for Orders {
     }
 
     fn table(state: &TableState) -> Table {
-        let statuses = STATUSES
-            .iter()
-            .map(|(value, label)| FilterOption::new(*value, *label));
+        let status_options = || {
+            STATUSES
+                .iter()
+                .map(|(value, label)| FilterOption::new(*value, *label))
+        };
+        let builder = FilterBuilder::new()
+            .field(FilterField::text("number").label("订单号").placeholder("输入订单号"))
+            .field(
+                FilterField::text("customer")
+                    .label("客户")
+                    .allow_contains()
+                    .placeholder("输入客户姓名"),
+            )
+            .field(FilterField::select("status").label("状态").options(status_options()))
+            .field(FilterField::number("total").label("实付金额"))
+            .field(FilterField::date("placed_at").label("下单日期"));
+        let bar = FilterBar::new()
+            .query()
+            .basic(TextFilter::make("number").label("订单号").placeholder("订单号前缀").prefix())
+            .basic(
+                SelectFilter::make("status")
+                    .label("状态")
+                    .options(status_options())
+                    .multiple(),
+            )
+            .basic(DateRangeFilter::make("placed_at").label("下单日期"))
+            .advanced(NumberRangeFilter::make("total").label("实付金额").prefix("¥"))
+            .builder(builder);
         Table::make(state)
             .searchable()
             .search_placeholder("订单号、客户或收件人")
-            .filters_layout(FiltersLayout::Query)
-            .filter(
-                SelectFilter::make("status")
-                    .label("状态")
-                    .options(statuses)
-                    .multiple(),
-            )
-            .filter(DateRangeFilter::make("placed_at").label("下单日期"))
+            .filter_bar(bar)
             .column(
                 TextColumn::make("number")
                     .label("订单号")

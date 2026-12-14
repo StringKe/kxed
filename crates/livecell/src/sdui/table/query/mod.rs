@@ -1,11 +1,13 @@
 //! 改变结果集后重置页码或游标边界，避免沿用变更前的分页位置查询新的结果集。
 
 mod capabilities;
+mod filter;
 mod pagination;
 mod sort;
 mod view;
 
 pub use capabilities::TableCapabilities;
+pub use filter::{FilterCondition, FilterMatch, FilterOp, MAX_FILTER_RULES};
 pub use pagination::{PaginationMode, TablePagination};
 pub use sort::{SortDirection, TableGroup, TableSort};
 pub use view::TableDensity;
@@ -33,6 +35,8 @@ pub struct TableQuery {
     default_sort_disabled: bool,
     group: Option<TableGroup>,
     filters: BTreeMap<String, Value>,
+    conditions: Vec<FilterCondition>,
+    filter_match: FilterMatch,
     tab: Option<String>,
     visible_columns: Option<BTreeSet<String>>,
     column_order: Option<Vec<String>>,
@@ -60,6 +64,8 @@ impl TableQuery {
             default_sort_disabled: false,
             group: None,
             filters: BTreeMap::new(),
+            conditions: Vec::new(),
+            filter_match: FilterMatch::All,
             tab: None,
             visible_columns: None,
             column_order: None,
@@ -148,6 +154,8 @@ impl TableQuery {
             && self.sorts == other.sorts
             && self.group == other.group
             && self.filters == other.filters
+            && self.conditions == other.conditions
+            && self.filter_match == other.filter_match
             && self.tab == other.tab
             && self.pagination == other.pagination
             && self.pagination_mode == other.pagination_mode
@@ -198,9 +206,11 @@ impl TableQuery {
         self.reset_pagination();
     }
 
-    /// 筛选、全局搜索与单列搜索回到 `base` 的取值；排序、分组、每页条数与列设置不算筛选，保留。
+    /// 筛选、高级条件、全局搜索与单列搜索回到 `base` 的取值；排序、分组、每页条数与列设置不算筛选，保留。
     pub fn reset_filters_to(&mut self, base: &Self) {
         self.filters.clone_from(&base.filters);
+        self.conditions.clone_from(&base.conditions);
+        self.filter_match = base.filter_match;
         self.search.clone_from(&base.search);
         self.column_searches.clone_from(&base.column_searches);
         self.reset_pagination();
@@ -267,7 +277,7 @@ fn bounded_search(mut search: String) -> String {
     search
 }
 
-fn is_blank(value: &Value) -> bool {
+pub(super) fn is_blank(value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::String(text) => text.is_empty(),

@@ -67,7 +67,8 @@ pub use input::{Id, WithId};
 pub use kxed_macros::{mutation, query, subscription};
 pub use layer::{LayerKey, ProcedureLayer, ProcedureLayers};
 pub use list::{
-    FilterValue, ListInput, OptionsInput, SortDirection, SortKey, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+    FilterMatch, FilterOp, FilterRule, FilterValue, ListInput, OptionsInput, SortDirection,
+    SortKey, MAX_FILTER_IN_VALUES, MAX_FILTER_RULES, MAX_PER_PAGE, MAX_SEARCH_CHARS,
 };
 pub use output::{
     encode_snapshot, OutputShape, PositionedOutput, ProcedureReturn, StreamElement, Streamed,

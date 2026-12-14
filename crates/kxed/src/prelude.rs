@@ -88,7 +88,8 @@ pub use crate::plugins::state_machine::AppCtxStateMachine as _;
 #[cfg(feature = "templates")]
 pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::procedure::{
-    error_code, Id, ListInput, OptionsInput, Streamed, TaskRef, UploadRef, WithId,
+    error_code, FilterMatch, FilterOp, FilterRule, Id, ListInput, OptionsInput, Streamed, TaskRef,
+    UploadRef, WithId,
 };
 pub use crate::report::{ErrorEvent, ErrorReporter};
 pub use crate::resident::{Handles, Resident, ResidentCtx};

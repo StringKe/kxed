@@ -1,6 +1,6 @@
 //! 自定义筛选器：收一个 Schema，任意字段组合都能当筛选器用。`make` 的字段名由产品用 `TableState::filter_path` 取，改动即生效；`bound` 按排布取字段名，查询表单与浮层里绑到草稿。
 
-use super::{PreparedFilter, TableFilter};
+use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource};
 use crate::sdui::{RenderSink, Schema};
 use std::sync::Arc;
@@ -17,6 +17,7 @@ pub struct CustomFilter {
     label: Closure<String>,
     source: Source,
     indicator: Option<Closure<String>>,
+    tier: FilterTier,
 }
 
 impl CustomFilter {
@@ -49,7 +50,17 @@ impl CustomFilter {
             label: label.into_closure(),
             source,
             indicator: None,
+            tier: FilterTier::Basic,
         }
+    }
+
+    pub fn tier(mut self, tier: FilterTier) -> Self {
+        self.tier = tier;
+        self
+    }
+
+    pub fn advanced(self) -> Self {
+        self.tier(FilterTier::Advanced)
     }
 
     /// 自定义指示文字。不设置时按各维当前值拼出来。
@@ -66,6 +77,10 @@ impl TableFilter for CustomFilter {
 
     fn label(&self, ctx: &ClosureCtx<'_>) -> String {
         self.label.get(ctx)
+    }
+
+    fn tier(&self) -> FilterTier {
+        self.tier
     }
 
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {

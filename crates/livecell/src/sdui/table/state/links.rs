@@ -59,7 +59,14 @@ impl TableState {
         self.url_for(&query)
     }
 
-    /// 清掉全部筛选、全局搜索与单列搜索之后的地址。
+    /// 清掉第 `index` 条高级筛选条件之后的地址。
+    pub fn clear_condition_url(&self, index: usize) -> String {
+        let mut query = self.query.clone();
+        query.remove_condition(index);
+        self.url_for(&query)
+    }
+
+    /// 清掉全部筛选、高级条件、全局搜索与单列搜索之后的地址。
     pub fn clear_all_filters_url(&self) -> String {
         let mut query = self.query.clone();
         query.reset_filters_to(&TableQuery::new());

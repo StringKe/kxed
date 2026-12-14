@@ -1,11 +1,10 @@
-//! 下拉筛选器：单选或多选。选项值一律按字符串比对，回解成什么 JSON 形状由 `TableState::defaults` 里这一维的默认值决定。
+//! 下拉筛选器：单选或多选，支持可搜索下拉与高级分层。选项值一律按字符串比对，回解成什么 JSON 形状由 `TableState::defaults` 决定。
 
-use super::{contains_option, PreparedFilter, TableFilter};
-use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+mod control;
 
-const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
+use super::{contains_option, FilterTier, PreparedFilter, TableFilter};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::RenderSink;
 
 #[cfg(feature = "fly")]
 pub(crate) const ASYNC_FILTER_OPTIONS_KEY: &str = "$async_filter_options";
@@ -55,6 +54,15 @@ impl FilterOption {
     pub(crate) fn label_text(&self, ctx: &ClosureCtx<'_>) -> String {
         self.label.get(ctx)
     }
+
+    pub(crate) fn label_text_or_value(&self, ctx: &ClosureCtx<'_>) -> String {
+        let text = self.label.get(ctx);
+        if text.is_empty() {
+            self.value.clone()
+        } else {
+            text
+        }
+    }
 }
 
 pub struct SelectFilter {
@@ -64,7 +72,9 @@ pub struct SelectFilter {
     #[cfg(feature = "fly")]
     async_options: Option<AsyncFilterOptionsLoader>,
     multiple: bool,
+    searchable: bool,
     placeholder: Closure<String>,
+    tier: FilterTier,
 }
 
 impl SelectFilter {
@@ -77,7 +87,9 @@ impl SelectFilter {
             #[cfg(feature = "fly")]
             async_options: None,
             multiple: false,
+            searchable: false,
             placeholder: crate::sdui::i18n::msg("sdui-all"),
+            tier: FilterTier::Basic,
         }
     }
 
@@ -111,13 +123,28 @@ impl SelectFilter {
         self
     }
 
+    /// 启用下拉面板内置搜索框。
+    pub fn searchable(mut self) -> Self {
+        self.searchable = true;
+        self
+    }
+
     /// 空值选项的文字，选中它等于清掉这一维。多选时不出现。
     pub fn placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
         self.placeholder = placeholder.into_closure();
         self
     }
 
-    fn resolved_options(&self, filter: &PreparedFilter<'_>) -> Vec<(String, String)> {
+    pub fn tier(mut self, tier: FilterTier) -> Self {
+        self.tier = tier;
+        self
+    }
+
+    pub fn advanced(self) -> Self {
+        self.tier(FilterTier::Advanced)
+    }
+
+    pub(crate) fn resolved_options(&self, filter: &PreparedFilter<'_>) -> Vec<(String, String)> {
         let ctx = filter.ctx();
         let mut pairs: Vec<(String, String)> = Vec::with_capacity(self.options.len());
         for option in &self.options {
@@ -182,26 +209,12 @@ impl TableFilter for SelectFilter {
         }
     }
 
+    fn tier(&self) -> FilterTier {
+        self.tier
+    }
+
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
-        if self.multiple {
-            self.checklist(filter, sink);
-            return;
-        }
-        let ctx = filter.ctx();
-        let value = filter.value(&self.key);
-        let resolved = self.resolved_options(filter);
-        let selected = resolved
-            .iter()
-            .find(|(option_value, _)| contains_option(value, option_value))
-            .map_or("", |(option_value, _)| option_value.as_str());
-        let mut options = vec![SimpleOption::new("", self.placeholder.get(ctx))];
-        for (option_value, label) in &resolved {
-            options.push(SimpleOption::new(option_value, label.clone()));
-        }
-        SimpleSelect::new(self.label(ctx), selected)
-            .model(filter.target(&self.key))
-            .options(options)
-            .render(sink);
+        self.render_control(filter, sink);
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {
@@ -219,87 +232,6 @@ impl TableFilter for SelectFilter {
         self.async_options
             .as_ref()
             .map(|loader| (self.key.clone(), loader.clone()))
-    }
-}
-
-impl SelectFilter {
-    /// 多选收成与单选同高的触发器，点开是一列勾选框。
-    /// 原生 `<select multiple>` 渲染成多行列表框，会把同一行的筛选控件撑成不同高度。
-    fn checklist(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
-        crate::sdui::bundles::push_sdui_components(sink);
-        crate::sdui::bundles::push_form_widgets(sink);
-        push_style(sink, crate::sdui::style!(file: "assets/pickers.css"));
-        push_style(
-            sink,
-            crate::sdui::style!(file: "assets/select-dropdown.css"),
-        );
-        let ctx = filter.ctx();
-        let value = filter.value(&self.key);
-        let label = TableFilter::label(self, ctx);
-        let target = filter.target(&self.key);
-        let resolved = self.resolved_options(filter);
-        let summary = self
-            .summary(filter)
-            .unwrap_or_else(|| self.placeholder.get(ctx));
-
-        let root_attrs = AttrBag::new()
-            .class("kxed-picker-root")
-            .data("livecell-field", "")
-            .attr("x-data", "kxedPicker()")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:click.outside", "open=false");
-        let trigger_attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(ElementKind::INPUT.default_classes())
-            .class("kxed-select-trigger")
-            .aria("label", &label)
-            .aria("expanded", "false")
-            .attr("x-bind:aria-expanded", "open")
-            .attr("x-on:click", "open = !open");
-        let dropdown_attrs = crate::sdui::overlay::DROPDOWN_TRANSITION
-            .into_iter()
-            .fold(AttrBag::new(), |panel, (name, value)| {
-                panel.attr(name, value)
-            })
-            .class("kxed-select-dropdown")
-            .role("group")
-            .aria("label", &label)
-            .attr("x-show", "open")
-            .attr("x-cloak", "");
-
-        let label_class = CHECKLIST_OPTION.default_classes();
-        let items: Vec<(AttrBag, String)> = resolved
-            .into_iter()
-            .map(|(option_value, option_label)| {
-                let mut input_attrs = AttrBag::new()
-                    .class(ElementKind::CHECKBOX.default_classes())
-                    .attr("type", "checkbox")
-                    .attr("value", &option_value);
-                if contains_option(value, &option_value) {
-                    input_attrs = input_attrs.bool_attr("checked", true);
-                }
-                input_attrs = input_attrs
-                    .data("livecell-debounce", "0")
-                    .data("livecell-events", "change")
-                    .data("livecell-model", &target)
-                    .data("livecell-value", "array");
-                (input_attrs, option_label)
-            })
-            .collect();
-
-        sink.render(crate::view! {
-            <div ..&root_attrs>
-                <button ..&trigger_attrs>{&summary}</button>
-                <div ..&dropdown_attrs>
-                    @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
-                        <label class={label_class}>
-                            <input ..input_attrs>
-                            {option_label}
-                        </label>
-                    }
-                </div>
-            </div>
-        });
     }
 }
 

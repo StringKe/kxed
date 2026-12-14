@@ -3,7 +3,7 @@
 use super::date_preset::{
     next_day_ymd, parse_ymd, today_in_iana, today_in_offset, DateRangeBounds, DateRangePreset,
 };
-use super::{PreparedFilter, TableFilter};
+use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::fields::DatePicker;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Schema};
 use crate::sdui::table::query::TableQuery;
@@ -20,6 +20,7 @@ pub struct DateRangeFilter {
     explicit_offset: bool,
     iana_timezone: Option<String>,
     reference_date: Option<(i32, u32, u32)>,
+    tier: FilterTier,
 }
 
 impl DateRangeFilter {
@@ -34,7 +35,17 @@ impl DateRangeFilter {
             explicit_offset: false,
             iana_timezone: None,
             reference_date: None,
+            tier: FilterTier::Basic,
         }
+    }
+
+    pub fn tier(mut self, tier: FilterTier) -> Self {
+        self.tier = tier;
+        self
+    }
+
+    pub fn advanced(self) -> Self {
+        self.tier(FilterTier::Advanced)
     }
 
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
@@ -216,6 +227,10 @@ impl TableFilter for DateRangeFilter {
             Some(label) => label.get(ctx),
             None => self.key.clone(),
         }
+    }
+
+    fn tier(&self) -> FilterTier {
+        self.tier
     }
 
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {

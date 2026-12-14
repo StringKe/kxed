@@ -5,6 +5,8 @@ mod columns;
 mod crud;
 mod cursor;
 mod error;
+mod filter_pushdown;
+mod filter_values;
 mod foreign_keys;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
@@ -22,7 +24,7 @@ mod trash;
 
 pub use account::{AccountTables, AccountTablesError, SeaOrmAccountService};
 pub use bulk::BulkWrite;
-pub use columns::ColumnRule;
+pub use columns::{ColumnFilterOps, ColumnRule, SearchMatchMode};
 pub use error::{StoreError, StoreResult};
 pub use has_many::HasMany;
 pub use key::{record_key, RecordKey};
@@ -61,6 +63,9 @@ pub struct SeaOrmStore<E: EntityTrait> {
     default_sort: Option<(E::Column, SortDirection)>,
     audit: Audit<E>,
     tidb: Arc<OnceCell<bool>>,
+    allow_filter_or: bool,
+    max_filter_conditions: usize,
+    strict_indexed_filters: bool,
 }
 
 impl<E: EntityTrait> SeaOrmStore<E> {
@@ -107,6 +112,9 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             default_sort: None,
             audit: Audit::detect(),
             tidb: Arc::new(OnceCell::new()),
+            allow_filter_or: false,
+            max_filter_conditions: crate::sdui::MAX_FILTER_RULES,
+            strict_indexed_filters: false,
         })
     }
 
@@ -145,6 +153,44 @@ impl<E: EntityTrait> SeaOrmStore<E> {
 
     pub fn with_default_sort_desc(self, column: E::Column) -> Self {
         self.with_default_sort(column, SortDirection::Descending)
+    }
+
+    pub fn with_allow_filter_or(mut self, allow: bool) -> Self {
+        self.allow_filter_or = allow;
+        self
+    }
+
+    pub fn with_max_filter_conditions(mut self, max: usize) -> Self {
+        self.max_filter_conditions = max;
+        self
+    }
+
+    /// 大表声明期门禁：要求所有可筛选/可搜索列均已标记 `.indexed()`，且禁止 `Contains` 与 `OR` 组合。
+    pub fn with_strict_indexed_filters(mut self) -> Result<Self, ResourceError> {
+        if self.allow_filter_or {
+            return Err(ResourceError::failed(
+                "Strict indexed filters forbid OR filter combination",
+            ));
+        }
+        for (name, rule) in &self.columns {
+            if (rule.filter || rule.search) && !rule.indexed {
+                return Err(ResourceError::failed(format!(
+                    "Column `{name}` enables filter or search without .indexed()"
+                )));
+            }
+            if rule.filter && rule.filter_ops.allows_contains() {
+                return Err(ResourceError::failed(format!(
+                    "Column `{name}` enables Contains filter under strict indexed filters"
+                )));
+            }
+            if rule.search && rule.search_match == SearchMatchMode::Contains {
+                return Err(ResourceError::failed(format!(
+                    "Column `{name}` enables leading-wildcard search under strict indexed filters"
+                )));
+            }
+        }
+        self.strict_indexed_filters = true;
+        Ok(self)
     }
 
     /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在先前快照，写不提交。

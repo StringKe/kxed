@@ -1799,6 +1799,20 @@ export type Feed = {
   shop_id: number
 }
 
+/** 多条筛选规则之间的逻辑组合方式。 */
+export type FilterMatch = "all" | "any"
+
+/** 结构化筛选条件支持的比较与匹配操作符。 */
+export type FilterOp = "eq" | "ne" | "in" | "not_in" | "gt" | "gte" | "lt" | "lte" | "between" | "prefix" | "contains" | "is_null" | "is_not_null"
+
+/** 单条结构化高级筛选规则：列名、操作符与至多两个操作数。 */
+export type FilterRule = {
+  field: string
+  op: FilterOp
+  value?: FilterValue | null
+  value_to?: FilterValue | null
+}
+
 /** 筛选值：字符串、数字、布尔或字符串数组。 */
 export type FilterValue = boolean | number | string | Array<string>
 
@@ -1806,6 +1820,8 @@ export type FilterValue = boolean | number | string | Array<string>
 export type ListInput = {
   after?: string | null
   col_search?: Record<string, string>
+  filter_match?: FilterMatch
+  filter_rules?: Array<FilterRule>
   filters?: Record<string, FilterValue>
   group?: string | null
   page?: number | null

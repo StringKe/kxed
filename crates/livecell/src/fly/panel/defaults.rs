@@ -1,7 +1,8 @@
 //! Panel 全局默认值配置：`Panel::defaults(PanelDefaults::new()...)` 集中声明表格密度、分页模式、默认排序、文本自动 trim 与日期/时区偏好，并通过上下文下发给子页面。
 
 use crate::sdui::table::{
-    SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort, DEFAULT_PER_PAGE,
+    FiltersLayout, SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort,
+    DEFAULT_PER_PAGE,
 };
 use serde_json::Value;
 use std::cell::RefCell;
@@ -74,6 +75,7 @@ impl PaginationMode {
 pub struct PanelDefaults {
     table_density: PanelTableDensity,
     pagination_mode: PaginationMode,
+    filters_layout: FiltersLayout,
     per_page: u16,
     default_sort: Option<TableSort>,
     trim_text_inputs: bool,
@@ -93,6 +95,7 @@ impl PanelDefaults {
         Self {
             table_density: PanelTableDensity::Comfortable,
             pagination_mode: PaginationMode::Page,
+            filters_layout: FiltersLayout::Panel,
             per_page: 25,
             default_sort: Some(TableSort::descending("created_at")),
             trim_text_inputs: false,
@@ -130,6 +133,11 @@ impl PanelDefaults {
         self.pagination_mode(PaginationMode::Cursor)
     }
 
+    pub fn filters_layout(mut self, layout: FiltersLayout) -> Self {
+        self.filters_layout = layout;
+        self
+    }
+
     pub fn per_page(mut self, per_page: u16) -> Self {
         self.per_page = per_page.max(1);
         self
@@ -162,31 +170,18 @@ impl PanelDefaults {
         self
     }
 
-    /// 配置全站默认日期展示格式模板（默认 `"YYYY-MM-DD"`）；空串会被忽略以保留既有值。
-    /// 在 Panel mount / event / render 上下文中可通过 `PanelDefaults::current().current_date_format()` 安全读取。
     pub fn date_format(mut self, format: impl Into<String>) -> Self {
-        let trimmed = format.into().trim().to_owned();
-        if !trimmed.is_empty() {
-            self.date_format = trimmed;
-        }
+        set_non_empty(&mut self.date_format, format);
         self
     }
 
-    /// 配置全站默认日期时间展示格式模板（默认 `"YYYY-MM-DD HH:mm"`）；空串会被忽略以保留既有值。
-    /// 在 Panel mount / event / render 上下文中可通过 `PanelDefaults::current().current_datetime_format()` 安全读取。
     pub fn datetime_format(mut self, format: impl Into<String>) -> Self {
-        let trimmed = format.into().trim().to_owned();
-        if !trimmed.is_empty() {
-            self.datetime_format = trimmed;
-        }
+        set_non_empty(&mut self.datetime_format, format);
         self
     }
 
     pub fn timezone(mut self, iana: impl Into<String>) -> Self {
-        let trimmed = iana.into().trim().to_owned();
-        if !trimmed.is_empty() {
-            self.timezone = trimmed;
-        }
+        set_non_empty(&mut self.timezone, iana);
         self
     }
 
@@ -196,6 +191,10 @@ impl PanelDefaults {
 
     pub const fn current_pagination_mode(&self) -> PaginationMode {
         self.pagination_mode
+    }
+
+    pub const fn current_filters_layout(&self) -> FiltersLayout {
+        self.filters_layout
     }
 
     pub const fn current_per_page(&self) -> u16 {
@@ -332,5 +331,12 @@ impl super::Panel {
 
     pub fn current_defaults(&self) -> &PanelDefaults {
         &self.shared.defaults
+    }
+}
+
+fn set_non_empty(slot: &mut String, raw: impl Into<String>) {
+    let trimmed = raw.into().trim().to_owned();
+    if !trimmed.is_empty() {
+        *slot = trimmed;
     }
 }

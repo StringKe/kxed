@@ -51,6 +51,8 @@ impl CursorPlan {
             query.search(),
             query.column_searches(),
             query.filters(),
+            query.conditions(),
+            query.filter_match(),
             query.per_page(),
             columns
                 .iter()

@@ -1,5 +1,6 @@
 use super::{ListPage, RecordTarget};
 use crate::fly::i18n::{msg, msg_with};
+use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
@@ -47,6 +48,7 @@ fn filtered(state: &TableState) -> bool {
             .any(|term| !term.is_empty())
         || query.filters() != state.defaults().filters()
         || query.filters().keys().any(adjustable)
+        || !query.conditions().is_empty()
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -172,6 +174,7 @@ impl<R: ResourceContract> ListPage<R> {
             .table_for(&self.table)
             .stacked_on_narrow()
             .pagination_mode(R::pagination_mode())
+            .filters_layout_or(PanelDefaults::current().current_filters_layout())
             .per_page_options_or([10, 25, 50, 100]);
         if !self.tabs.is_empty() && !self.trash {
             table = table.filter_tabs(self.tabs.clone());

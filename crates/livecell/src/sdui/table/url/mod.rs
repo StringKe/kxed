@@ -1,10 +1,12 @@
 //! 查询状态与 URL query string 的双向转换。可分享、可回退、可粘贴的状态进 URL，表格因此在浏览器前进后退与换进程重挂之后仍然停在同一页。
 
 mod codec;
+mod filter_rules;
 mod sort;
 mod view;
 
 pub(crate) use codec::{decode_filter_value, element_shape};
+pub use filter_rules::{KEY_FILTER_MATCH, KEY_FILTER_RULES};
 pub(crate) use sort::SortUrlTemplate;
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
@@ -112,6 +114,7 @@ impl TableUrl {
         self.decode_view(&pairs, &mut result);
         self.decode_column_searches(&pairs, defaults, &mut result);
         self.decode_filters(&pairs, defaults, &mut result);
+        self.decode_filter_rules(&pairs, &mut result);
         if let Some(tab) = pairs.get(&self.key(KEY_TAB)).or_else(|| pairs.get(KEY_TAB)) {
             if tab.is_empty() || allowed.allows_tab_in(tab, defaults) {
                 result.set_tab((!tab.is_empty()).then(|| tab.clone()));
@@ -158,6 +161,8 @@ impl TableUrl {
                 | KEY_CURSOR
                 | KEY_PER_PAGE
                 | KEY_TAB
+                | KEY_FILTER_RULES
+                | KEY_FILTER_MATCH
         ) || name.starts_with(FILTER_PREFIX)
             || name.starts_with(SEARCH_PREFIX)
     }
@@ -264,6 +269,7 @@ impl TableUrl {
         }
         pairs.extend(self.column_search_pairs(query, defaults));
         pairs.extend(self.filter_pairs(query, defaults));
+        pairs.extend(self.filter_rule_pairs(query, defaults));
         if query.tab() != defaults.tab() {
             pairs.push(pair(&self.key(KEY_TAB), query.tab().unwrap_or_default()));
         }

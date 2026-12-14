@@ -1,38 +1,66 @@
-//! 筛选器体系：每个筛选器是一个控件、一条「已生效」指示与一段值摘要，按面板、查询表单或浮层标签排布。
+//! 筛选器体系：每个筛选器是一个控件、一条「已生效」指示与一段值摘要，按面板、查询表单、顶部筛选栏或浮层标签排布。
 //! 筛选值仍然进 URL 的 `<表>_f_<键>` 命名空间，`TableQuery` 只负责携带，判定与取数由 `RecordSource` 实现。
 
+mod bar;
 mod custom;
 mod date_preset;
 mod date_range;
+mod field;
 mod layout;
+mod number_range;
 mod select;
 mod standalone;
 mod ternary;
+mod text;
 
+pub(crate) use bar::wrap_tier;
+pub use bar::{FilterBar, FilterBuilder, FilterField, FilterFieldKind};
 pub use custom::CustomFilter;
 pub use date_preset::{next_day_ymd, today_in_offset, DateRangeBounds, DateRangePreset};
 pub use date_range::DateRangeFilter;
-pub use layout::{filter_layout_style, FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS};
-pub(crate) use layout::{
-    query_scope_attrs, render_light, render_query, render_query_trigger, write_query_scope_state,
-    FilterArea,
+pub use layout::{
+    filter_advanced_style, filter_layout_style, FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS,
 };
+pub(crate) use layout::{
+    query_scope_attrs, render_bar, render_light, render_query, render_query_trigger,
+    write_query_scope_state, FilterArea,
+};
+pub use number_range::NumberRangeFilter;
 pub use select::{FilterOption, SelectFilter};
-pub use standalone::{FilterState, LightFilter, QueryFilter};
+pub use standalone::{BarFilter, FilterState, LightFilter, QueryFilter};
 pub use ternary::TernaryFilter;
+pub use text::{TextFilter, TextFilterMatch};
 
 use super::state::TableState;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::RenderSink;
 use serde_json::Value;
 
+/// 筛选器所属层级：基础项默认常显在顶栏或主行，高级项收进高级抽屉或折叠区。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FilterTier {
+    #[default]
+    Basic,
+    Advanced,
+}
+
 /// 一个筛选器的合同。第三方实现它就能与内置筛选器混排在同一个面板里。
 pub trait TableFilter: Send + Sync + 'static {
-    /// 本筛选器占用的筛选键。多数筛选器只占一个键，日期区间占「起」「止」两个。
+    /// 本筛选器占用的筛选键。多数筛选器只占一个键，日期区间与数值区间各占两个。
     fn keys(&self) -> Vec<String>;
 
     /// 面板里这一格的标题。
     fn label(&self, ctx: &ClosureCtx<'_>) -> String;
+
+    /// 筛选器分层；缺省归为基础层。
+    fn tier(&self) -> FilterTier {
+        FilterTier::Basic
+    }
+
+    /// 是否归属高级筛选区。
+    fn is_advanced(&self) -> bool {
+        self.tier() == FilterTier::Advanced
+    }
 
     /// 面板里的控件。控件绑到 `PreparedFilter::target`，一条更新既写进 store 又落到查询。
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>);
@@ -76,7 +104,7 @@ impl<'a> PreparedFilter<'a> {
     }
 
     /// 草稿模式：控件绑到 `draft_<键>`，显示草稿值，没动过的维度显示已生效的值。
-    /// 查询表单与浮层筛选用它，改动要等「查询」或「应用」才进入查询。
+    /// 查询表单、顶部筛选栏与浮层筛选用它，改动要等「查询」或「应用」才进入查询。
     pub fn drafting(mut self) -> Self {
         self.drafting = true;
         self

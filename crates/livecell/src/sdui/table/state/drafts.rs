@@ -2,7 +2,38 @@
 //! 草稿只在 field store 与组件 state 里，不进 URL，重挂时 store 回放把草稿重新送回 `apply_event`。
 
 use super::TableState;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+/// 表格筛选栏当前激活的编辑模式。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilterMode {
+    #[default]
+    Simple,
+    Advanced,
+}
+
+impl FilterMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Simple => "simple",
+            Self::Advanced => "advanced",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "simple" => Some(Self::Simple),
+            "advanced" => Some(Self::Advanced),
+            _ => None,
+        }
+    }
+
+    pub const fn is_advanced(self) -> bool {
+        matches!(self, Self::Advanced)
+    }
+}
 
 /// 草稿键的命名空间，完整路径形如 `$table.users.draft_status`。
 pub const DRAFT_PREFIX: &str = "draft_";
@@ -62,6 +93,7 @@ impl TableState {
             self.query.set_filter(name.clone(), coerced);
             self.forget_draft(&name);
         }
+        self.submit_condition_drafts();
     }
 
     /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值。搜索词与排序不变，分页回到起点。
@@ -73,6 +105,7 @@ impl TableState {
         for (name, value) in self.defaults.filters().clone() {
             self.query.set_filter(name, value);
         }
+        self.reset_condition_drafts();
     }
 
     /// 不取数的调用方（独立筛选区）自己把应用时解析出的写回交给 `EventCtx::write_field`。
@@ -91,6 +124,9 @@ impl TableState {
         if target != self.filters_action() {
             return false;
         }
+        if self.apply_filter_rules_call(params) {
+            return true;
+        }
         match params.first().and_then(Value::as_str) {
             Some(FILTER_SUBMIT) => self.submit_filters(),
             Some(FILTER_RESET) => self.reset_filters(),
@@ -101,6 +137,9 @@ impl TableState {
 
     /// `apply_key` 的草稿与展开分支。返回 false 表示键不属于这两类。
     pub(super) fn apply_draft_key(&mut self, key: &str, value: &Value) -> bool {
+        if self.apply_filter_rule_key(key, value) {
+            return true;
+        }
         if let Some(name) = key.strip_prefix(DRAFT_PREFIX) {
             self.apply_draft(name, value);
             return true;

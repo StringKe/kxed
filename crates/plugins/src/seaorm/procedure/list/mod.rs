@@ -1,29 +1,42 @@
+mod allowlist;
+mod filter_spec;
 mod query;
+mod rules;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
+mod values;
+
+pub use filter_spec::{FilterColumnSpec, FilterSpecKind};
 
 use crate::seaorm::found::RouteBinding;
 use crate::seaorm::paginate::keyset;
+use allowlist::{allowed, rejected};
 use kxed_core::{AppCtx, AppErr, Collection, Cursor, StatusCode};
-use kxed_runtime::procedure::{admit_many, Caller, ListInput, SortDirection, MAX_PER_PAGE};
-use query::{allowed, rejected, scoped};
+use kxed_runtime::procedure::{
+    admit_many, Caller, ListInput, SortDirection, MAX_FILTER_RULES, MAX_PER_PAGE,
+};
 use sea_orm::PaginatorTrait;
 use std::str::FromStr;
 
 /// 列表允许的排序、搜索、筛选与分组列，缺省全拒：不在清单里的列返回 422，而不是被忽略。
-/// 回收站、父节点、分组与 `after` 游标缺省不允许，要显式开启；回收站与父节点还要写出对应槽的 procedure，带这两个开关的请求先过那个槽的 role 与 permission，列表槽自己的要求不能替代它。每页条数不超过 `max_per_page`。
+/// 回收站、父节点、分组与 `after` 游标缺省不允许，要显式开启；回收站与父节点还要写出对应槽的 procedure。
 #[derive(Clone, Copy, Debug)]
 pub struct ListSpec {
     pub(super) sort: &'static [&'static str],
     pub(super) default_sort: Option<(&'static str, SortDirection)>,
     pub(super) search: &'static [&'static str],
+    pub(super) search_prefix: &'static [&'static str],
     pub(super) filter: &'static [&'static str],
+    pub(super) filter_specs: &'static [FilterColumnSpec],
     pub(super) group: &'static [&'static str],
     pub(super) cursor: &'static [&'static str],
     pub(super) after_descending: bool,
     pub(super) parent: Option<(&'static str, &'static str)>,
     pub(super) trashed: Option<&'static str>,
     pub(super) max_per_page: u32,
+    pub(super) allow_filter_or: bool,
+    pub(super) max_filter_rules: usize,
+    pub(super) strict_index: bool,
 }
 
 impl Default for ListSpec {
@@ -38,13 +51,18 @@ impl ListSpec {
             sort: &[],
             default_sort: None,
             search: &[],
+            search_prefix: &[],
             filter: &[],
+            filter_specs: &[],
             group: &[],
             cursor: &[],
             after_descending: false,
             parent: None,
             trashed: None,
             max_per_page: MAX_PER_PAGE,
+            allow_filter_or: false,
+            max_filter_rules: MAX_FILTER_RULES,
+            strict_index: false,
         }
     }
 
@@ -80,6 +98,14 @@ impl ListSpec {
         }
     }
 
+    /// 全局搜索改用前缀 `LIKE 'escaped%'`，避免前导通配符使 B-Tree 索引失效。
+    pub const fn search_prefix(self, columns: &'static [&'static str]) -> Self {
+        Self {
+            search_prefix: columns,
+            ..self
+        }
+    }
+
     pub const fn filter(self, columns: &'static [&'static str]) -> Self {
         Self {
             filter: columns,
@@ -87,7 +113,14 @@ impl ListSpec {
         }
     }
 
-    /// 允许 `group` 的列。分组列排在 `sort` 之前升序排列，同组的行相邻；响应仍是平铺的 `Collection`，分组的呈现归页面。
+    pub const fn filter_specs(self, specs: &'static [FilterColumnSpec]) -> Self {
+        Self {
+            filter_specs: specs,
+            ..self
+        }
+    }
+
+    /// 允许 `group` 的列。分组列排在 `sort` 之前升序排列，同组的行相邻；响应仍是平铺的 `Collection`。
     pub const fn group(self, columns: &'static [&'static str]) -> Self {
         Self {
             group: columns,
@@ -95,7 +128,7 @@ impl ListSpec {
         }
     }
 
-    /// 开启 `after` 游标翻页：按这些列升序，最后一列必须唯一（通常是主键），复用 `seaorm::paginate::keyset`（支持整数、浮点、布尔、文本、UUID 与时间列）。
+    /// 开启 `after` 游标翻页：按这些列升序，最后一列必须唯一（通常是主键），复用 `seaorm::paginate::keyset`。
     /// `after` 是空串取第一页；游标模式不接受 `sort` 与 `group`，响应是 `PageMeta::Cursor`。
     pub const fn after(self, columns: &'static [&'static str]) -> Self {
         Self {
@@ -112,7 +145,7 @@ impl ListSpec {
         self
     }
 
-    /// 树形列表按 `column` 等于 input 的 `parent` 取子行；带 `parent` 的请求先要过 `slot` 这个 procedure 的 role 与 permission，写取子行槽的 procedure 名字。
+    /// 树形列表按 `column` 等于 input 的 `parent` 取子行；带 `parent` 的请求先要过 `slot` 这个 procedure 的 role 与 permission。
     pub const fn parent(self, column: &'static str, slot: &'static str) -> Self {
         Self {
             parent: Some((column, slot)),
@@ -120,7 +153,7 @@ impl ListSpec {
         }
     }
 
-    /// 允许 `trashed`：取 `#[audit]` 实体的软删除行；带 `trashed` 的请求先要过 `slot` 的 role 与 permission，写 Fly 回收站的恢复槽（`restore`）的 procedure 名字。
+    /// 允许 `trashed`：取 `#[audit]` 实体的软删除行；带 `trashed` 的请求先要过 `slot` 的 role 与 permission。
     pub const fn with_trashed(self, slot: &'static str) -> Self {
         Self {
             trashed: Some(slot),
@@ -133,6 +166,58 @@ impl ListSpec {
             max_per_page: max,
             ..self
         }
+    }
+
+    pub const fn allow_filter_or(self) -> Self {
+        Self {
+            allow_filter_or: true,
+            ..self
+        }
+    }
+
+    pub const fn with_max_filter_rules(self, max: usize) -> Self {
+        Self {
+            max_filter_rules: max,
+            ..self
+        }
+    }
+
+    pub const fn strict_index(self) -> Self {
+        Self {
+            strict_index: true,
+            ..self
+        }
+    }
+
+    /// 编译期断言全索引安全：禁止旧版 `search`/`filter`、`OR` 组合、无索引列与 `Contains`。
+    pub const fn assert_indexed(mut self) -> Self {
+        self.strict_index = true;
+        assert!(
+            self.search.is_empty(),
+            "assert_indexed ListSpec must use search_prefix instead of search"
+        );
+        assert!(
+            self.filter.is_empty(),
+            "assert_indexed ListSpec must use filter_specs instead of filter"
+        );
+        assert!(
+            !self.allow_filter_or,
+            "assert_indexed ListSpec forbids OR filter combination"
+        );
+        let mut index = 0;
+        while index < self.filter_specs.len() {
+            let spec = &self.filter_specs[index];
+            assert!(
+                spec.indexed,
+                "assert_indexed ListSpec requires .indexed() on every filter column"
+            );
+            assert!(
+                !spec.allows_contains(),
+                "assert_indexed ListSpec forbids Contains filters"
+            );
+            index += 1;
+        }
+        self
     }
 
     pub fn sortable(&self) -> &'static [&'static str] {
@@ -168,7 +253,7 @@ impl AppCtxList for AppCtx {
         let per_page = input.per_page_within(spec.max_per_page);
         let db = E::binding_connection(self)?;
         if let Some(after) = input.after.as_deref() {
-            let query = scoped::<E>(self, input, spec)?;
+            let query = query::scoped::<E>(self, input, spec)?;
             let columns: Vec<E::Column> = spec
                 .cursor
                 .iter()
@@ -193,7 +278,7 @@ impl AppCtxList for AppCtx {
             .await?;
             return Ok(Collection::from_cursor(rows, next, per_page));
         }
-        let query = scoped::<E>(self, input, spec)?;
+        let query = query::scoped::<E>(self, input, spec)?;
         let pages = query.paginate(&*db, u64::from(per_page));
         let total = pages.num_items().await?;
         let page = input.page_number();

@@ -1,8 +1,11 @@
-//! 脱离表格使用的查询表单与浮层筛选，例如放在 List 或仪表盘上方。
+//! 脱离表格使用的查询表单、顶部筛选栏与浮层筛选，例如放在 List 或仪表盘上方。
 //! `FilterState` 只持有筛选、草稿与展开状态，不取数；它与数据组件同名时共用同一组 `<名>_f_<键>` URL 键，提交后导航到新地址，数据组件在 mount 里从同一个地址解出同一组筛选。
 
-use super::layout::{render_light, render_query, FilterArea, DEFAULT_VISIBLE_FILTERS};
-use super::{FilterTexts, TableFilter};
+use super::bar::{wrap_tier, FilterBar, FilterBuilder};
+use super::layout::{
+    render_bar, render_light, render_query, FilterArea, DEFAULT_VISIBLE_FILTERS,
+};
+use super::{FilterTexts, FilterTier, TableFilter};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::query::{TableCapabilities, TableQuery};
 use crate::sdui::table::records::RecordPage;
@@ -29,7 +32,7 @@ impl FilterState {
         self
     }
 
-    /// 浏览器能驱动哪些筛选键，通常取自 `QueryFilter::capabilities` 或 `LightFilter::capabilities`。
+    /// 浏览器能驱动哪些筛选键，通常取自 `QueryFilter::capabilities`、`BarFilter::capabilities` 或 `LightFilter::capabilities`。
     pub fn declare(mut self, capabilities: TableCapabilities) -> Self {
         self.table = self.table.declare(capabilities);
         self
@@ -75,11 +78,14 @@ impl FilterState {
     }
 }
 
-/// 两种独立筛选组件共用的构造项。
+/// 独立筛选组件共用的构造项。
 struct FilterSet {
     state: FilterState,
     filters: Vec<Box<dyn TableFilter>>,
+    builder: Option<FilterBuilder>,
     texts: FilterTexts,
+    active_chips: bool,
+    columns: Option<u8>,
 }
 
 impl FilterSet {
@@ -87,12 +93,20 @@ impl FilterSet {
         Self {
             state: state.clone(),
             filters: Vec::new(),
+            builder: None,
             texts: FilterTexts::default(),
+            active_chips: true,
+            columns: None,
         }
     }
 
     fn capabilities(&self) -> TableCapabilities {
-        TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()))
+        let cap =
+            TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()));
+        match &self.builder {
+            Some(builder) => cap.merge(builder.capabilities()),
+            None => cap,
+        }
     }
 
     fn area<'a>(&'a self, ctx: &ClosureCtx<'a>, visible: usize) -> FilterArea<'a> {
@@ -100,8 +114,11 @@ impl FilterSet {
             state: &self.state.table,
             ctx: *ctx,
             filters: &self.filters,
+            builder: self.builder.as_ref(),
             texts: &self.texts,
             visible,
+            columns: self.columns,
+            active_chips: self.active_chips,
             trigger: true,
         }
     }
@@ -167,6 +184,16 @@ impl QueryFilter {
         self.visible = count;
         self
     }
+
+    pub fn builder(mut self, builder: FilterBuilder) -> Self {
+        self.set.builder = Some(builder);
+        self
+    }
+
+    pub fn with_active_chips(mut self, active: bool) -> Self {
+        self.set.active_chips = active;
+        self
+    }
 }
 
 filter_set_builders!(QueryFilter);
@@ -174,6 +201,66 @@ filter_set_builders!(QueryFilter);
 impl SchemaComponent for QueryFilter {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let _ = render_query(&self.set.area(ctx, self.visible), sink);
+    }
+}
+
+/// 独立的顶部单行筛选栏。
+pub struct BarFilter {
+    set: FilterSet,
+}
+
+impl BarFilter {
+    pub fn make(state: &FilterState) -> Self {
+        Self {
+            set: FilterSet::new(state),
+        }
+    }
+
+    pub fn from_bar(state: &FilterState, bar: FilterBar) -> Self {
+        let mut set = FilterSet::new(state);
+        set.filters = bar.filters;
+        set.builder = bar.builder;
+        set.active_chips = bar.active_chips;
+        set.columns = bar.columns;
+        if let Some(texts) = bar.texts {
+            set.texts = texts;
+        }
+        Self { set }
+    }
+
+    pub fn basic(mut self, filter: impl TableFilter) -> Self {
+        self.set.filters.push(wrap_tier(filter, FilterTier::Basic));
+        self
+    }
+
+    pub fn advanced(mut self, filter: impl TableFilter) -> Self {
+        self.set
+            .filters
+            .push(wrap_tier(filter, FilterTier::Advanced));
+        self
+    }
+
+    pub fn builder(mut self, builder: FilterBuilder) -> Self {
+        self.set.builder = Some(builder);
+        self
+    }
+
+    pub fn with_columns(mut self, columns: u8) -> Self {
+        self.set.columns = Some(columns);
+        self
+    }
+
+    pub fn with_active_chips(mut self, active: bool) -> Self {
+        self.set.active_chips = active;
+        self
+    }
+}
+
+filter_set_builders!(BarFilter);
+
+impl SchemaComponent for BarFilter {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let _ = render_bar(&self.set.area(ctx, usize::MAX), sink);
     }
 }
 

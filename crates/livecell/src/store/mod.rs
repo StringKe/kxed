@@ -102,14 +102,24 @@ fn addressed_apply(
         return Ok(FieldApply::Dropped);
     }
     let applied = apply(store, event, base, meter)?;
-    if applied == FieldApply::Consumed && event.target == FIELD_LOAD_MORE {
-        return Ok(load_more_update(store, event));
+    if applied == FieldApply::Consumed && forwards_as_field_update(event) {
+        return Ok(promote_to_field_update(store, event));
     }
     Ok(applied)
 }
 
-/// 页计数写完后交给组件一条 `field:<name>:page` 更新，远程选项据此取下一页。
-fn load_more_update(store: &Value, event: &mut ComponentEvent) -> FieldApply {
+fn forwards_as_field_update(event: &ComponentEvent) -> bool {
+    if event.target == FIELD_LOAD_MORE {
+        return true;
+    }
+    matches!(
+        event.target.as_str(),
+        FIELD_SELECT | FIELD_TOGGLE | FIELD_DATE
+    ) && write_target(event).is_some_and(|(path, _)| path.starts_with("$table."))
+}
+
+/// 写入落地后改写为 `field:<name>` 更新送达组件（`load_more` 页码或 `$table.*` 表格控件选择）。
+fn promote_to_field_update(store: &Value, event: &mut ComponentEvent) -> FieldApply {
     let Some((path, _)) = write_target(event) else {
         return FieldApply::Consumed;
     };

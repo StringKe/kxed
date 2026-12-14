@@ -3,12 +3,14 @@
 
 mod collection;
 mod cursor;
+mod filter;
 mod openapi;
 #[cfg(test)]
 mod tests;
 
 pub use collection::{Collection, PageLinks, PageMeta};
 pub use cursor::{Cursor, MAX_CURSOR_BYTES};
+pub use filter::{FilterMatch, FilterOp};
 
 use crate::handler::AppErr;
 use axum::extract::{FromRequestParts, OriginalUri};

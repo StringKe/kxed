@@ -1,0 +1,153 @@
+//! `SelectFilter` 的可搜索与多选下拉渲染。
+
+use super::SelectFilter;
+use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
+use crate::sdui::fields::{Select, SelectOption};
+use crate::sdui::schema::{ElementKind, LiveBinding, Schema};
+use crate::sdui::table::filter::{contains_option, PreparedFilter, TableFilter};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+
+const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
+
+impl SelectFilter {
+    pub(super) fn render_control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
+        if self.searchable {
+            self.render_searchable(filter, sink);
+            return;
+        }
+        if self.multiple {
+            self.checklist(filter, sink);
+            return;
+        }
+        let ctx = filter.ctx();
+        let value = filter.value(&self.key);
+        let resolved = self.resolved_options(filter);
+        let selected = resolved
+            .iter()
+            .find(|(option_value, _)| contains_option(value, option_value))
+            .map_or("", |(option_value, _)| option_value.as_str());
+        let mut options = vec![SimpleOption::new("", self.placeholder.get(ctx))];
+        for (option_value, label) in &resolved {
+            options.push(SimpleOption::new(option_value, label.clone()));
+        }
+        SimpleSelect::new(TableFilter::label(self, ctx), selected)
+            .model(filter.target(&self.key))
+            .options(options)
+            .render(sink);
+    }
+
+    fn render_searchable(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
+        let ctx = filter.ctx();
+        let value = filter.value(&self.key);
+        let resolved = self.resolved_options(filter);
+        let mut select = Select::make(filter.field_name(&self.key))
+            .label(TableFilter::label(self, ctx))
+            .hidden_label()
+            .searchable()
+            .placeholder(self.placeholder.get(ctx))
+            .options(
+                resolved
+                    .iter()
+                    .map(|(option_value, label)| SelectOption::new(option_value.clone(), label.clone())),
+            );
+        if self.multiple {
+            let selected_values: Vec<String> = resolved
+                .iter()
+                .filter(|(option_value, _)| contains_option(value, option_value))
+                .map(|(option_value, _)| option_value.clone())
+                .collect();
+            select = select.multiple();
+            if !selected_values.is_empty() {
+                select = select.values(selected_values);
+            }
+        } else if let Some((selected, _)) = resolved
+            .iter()
+            .find(|(option_value, _)| contains_option(value, option_value))
+        {
+            select = select.value(selected.clone());
+        }
+        if !filter.is_drafting() {
+            select = select.live_with(LiveBinding::new().on_change());
+        }
+        Schema::new().component(select).render(ctx, sink);
+    }
+
+    /// 多选收成与单选同高的触发器，点开是一列勾选框。
+    /// 原生 `<select multiple>` 渲染成多行列表框，会把同一行的筛选控件撑成不同高度。
+    fn checklist(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_form_widgets(sink);
+        push_style(sink, crate::sdui::style!(file: "assets/pickers.css"));
+        push_style(
+            sink,
+            crate::sdui::style!(file: "assets/select-dropdown.css"),
+        );
+        let ctx = filter.ctx();
+        let value = filter.value(&self.key);
+        let label = TableFilter::label(self, ctx);
+        let target = filter.target(&self.key);
+        let resolved = self.resolved_options(filter);
+        let summary = self
+            .summary(filter)
+            .unwrap_or_else(|| self.placeholder.get(ctx));
+
+        let root_attrs = AttrBag::new()
+            .class("kxed-picker-root")
+            .data("livecell-field", "")
+            .attr("x-data", "kxedPicker()")
+            .attr("x-on:keydown.escape", "escape($event)")
+            .attr("x-on:click.outside", "open=false");
+        let trigger_attrs = AttrBag::new()
+            .attr("type", "button")
+            .class(ElementKind::INPUT.default_classes())
+            .class("kxed-select-trigger")
+            .aria("label", &label)
+            .aria("expanded", "false")
+            .attr("x-bind:aria-expanded", "open")
+            .attr("x-on:click", "open = !open");
+        let dropdown_attrs = crate::sdui::overlay::DROPDOWN_TRANSITION
+            .into_iter()
+            .fold(AttrBag::new(), |panel, (name, value)| {
+                panel.attr(name, value)
+            })
+            .class("kxed-select-dropdown")
+            .role("group")
+            .aria("label", &label)
+            .attr("x-show", "open")
+            .attr("x-cloak", "");
+
+        let label_class = CHECKLIST_OPTION.default_classes();
+        let items: Vec<(AttrBag, String)> = resolved
+            .into_iter()
+            .map(|(option_value, option_label)| {
+                let mut input_attrs = AttrBag::new()
+                    .class(ElementKind::CHECKBOX.default_classes())
+                    .attr("type", "checkbox")
+                    .attr("value", &option_value);
+                if contains_option(value, &option_value) {
+                    input_attrs = input_attrs.bool_attr("checked", true);
+                }
+                input_attrs = input_attrs
+                    .data("livecell-debounce", "0")
+                    .data("livecell-events", "change")
+                    .data("livecell-model", &target)
+                    .data("livecell-value", "array");
+                (input_attrs, option_label)
+            })
+            .collect();
+
+        sink.render(crate::view! {
+            <div ..&root_attrs>
+                <button ..&trigger_attrs>{&summary}</button>
+                <div ..&dropdown_attrs>
+                    @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
+                        <label class={label_class}>
+                            <input ..input_attrs>
+                            {option_label}
+                        </label>
+                    }
+                </div>
+            </div>
+        });
+    }
+}

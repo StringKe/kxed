@@ -72,7 +72,7 @@ pub use plugin::{close_budget, SeaOrmPlugin};
 #[cfg(feature = "rollups")]
 pub(crate) use pool::mysql_release::TidbSnapshotDirtyGuard;
 pub use pool::release::bound_release;
-pub use procedure::{AppCtxList, ListSpec};
+pub use procedure::{AppCtxList, FilterColumnSpec, FilterSpecKind, ListSpec};
 pub use sea_orm;
 pub use sea_orm::DatabaseConnection;
 /// 业务表迁移契约 `MigratorTrait`、`MigrationTrait` 与 `SchemaManager`。

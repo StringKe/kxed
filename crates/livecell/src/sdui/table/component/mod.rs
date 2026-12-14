@@ -128,6 +128,9 @@ impl Table {
         if self.toolbar.searchable {
             capabilities = capabilities.global_search();
         }
+        if let Some(builder) = &self.toolbar.filter_builder {
+            capabilities = capabilities.merge(builder.capabilities());
+        }
         capabilities
     }
 

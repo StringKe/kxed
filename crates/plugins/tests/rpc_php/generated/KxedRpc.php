@@ -368,6 +368,65 @@ final class Feed
     }
 }
 
+/** 多条筛选规则之间的逻辑组合方式。 */
+enum FilterMatch: string
+{
+    case ALL = 'all';
+    case ANY = 'any';
+}
+
+/** 结构化筛选条件支持的比较与匹配操作符。 */
+enum FilterOp: string
+{
+    case EQ = 'eq';
+    case NE = 'ne';
+    case IN = 'in';
+    case NOT_IN = 'not_in';
+    case GT = 'gt';
+    case GTE = 'gte';
+    case LT = 'lt';
+    case LTE = 'lte';
+    case BETWEEN = 'between';
+    case PREFIX = 'prefix';
+    case CONTAINS = 'contains';
+    case IS_NULL = 'is_null';
+    case IS_NOT_NULL = 'is_not_null';
+}
+
+/** 单条结构化高级筛选规则：列名、操作符与至多两个操作数。 */
+final class FilterRule
+{
+    public function __construct(
+        public readonly string $field,
+        public readonly FilterOp $op,
+        public readonly mixed $value = null,
+        public readonly mixed $valueTo = null,
+    ) {
+    }
+
+    /** @param array<string, mixed> $data */
+    public static function fromArray(array $data): self
+    {
+        return new self(
+            field: $data['field'],
+            op: FilterOp::from($data['op']),
+            value: ($data['value'] ?? null),
+            valueTo: ($data['value_to'] ?? null),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        return [
+            'field' => $this->field,
+            'op' => $this->op->value,
+            'value' => $this->value,
+            'value_to' => $this->valueTo,
+        ];
+    }
+}
+
 /** 列表类 procedure 唯一的输入类型。列名与筛选键是否允许由服务端的列表规格判定，这里只检查长度上限。 */
 final class ListInput
 {
@@ -375,6 +434,9 @@ final class ListInput
         public readonly ?string $after = null,
         /** @var array<string, string>|null */
         public readonly ?array $colSearch = null,
+        public readonly ?FilterMatch $filterMatch = null,
+        /** @var list<FilterRule>|null */
+        public readonly ?array $filterRules = null,
         /** @var array<string, mixed>|null */
         public readonly ?array $filters = null,
         public readonly ?string $group = null,
@@ -394,6 +456,8 @@ final class ListInput
         return new self(
             after: ($data['after'] ?? null),
             colSearch: ($data['col_search'] ?? null),
+            filterMatch: ($data['filter_match'] ?? null) === null ? null : FilterMatch::from(($data['filter_match'] ?? null)),
+            filterRules: ($data['filter_rules'] ?? null) === null ? null : array_map(static fn ($v) => FilterRule::fromArray($v), ($data['filter_rules'] ?? null)),
             filters: ($data['filters'] ?? null),
             group: ($data['group'] ?? null),
             page: ($data['page'] ?? null),
@@ -411,6 +475,8 @@ final class ListInput
         return [
             'after' => $this->after,
             'col_search' => $this->colSearch === null ? null : (object) $this->colSearch,
+            'filter_match' => $this->filterMatch === null ? null : $this->filterMatch->value,
+            'filter_rules' => $this->filterRules === null ? null : array_map(static fn ($v) => $v->toArray(), $this->filterRules),
             'filters' => $this->filters === null ? null : (object) $this->filters,
             'group' => $this->group,
             'page' => $this->page,

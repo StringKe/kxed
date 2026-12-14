@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **SDUI & Fly 表格顶部过滤器体系、普通/高级筛选模式与索引安全 SQL 下推（`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`）**。
+  - **顶部筛选器与双模式交互**：新增 `TextFilter`（`Exact`/`Prefix`/`Contains`）、`NumberRangeFilter`（`<键>_min`/`<键>_max`）、`SelectFilter::searchable()`、基础/高级分层 `FilterTier`（`.advanced()`）、`FilterBar` 组合构建器与 `FiltersLayout::Bar`（顶栏常显 + 右侧高级抽屉 + 下方 Active Chips）；升级 `FiltersLayout::Query` 支持基础/高级折叠角标、已选条件 Chips 单项清除与输入框回车即提交。新增 `FilterBuilder` / `FilterField`（`text`/`number`/`select`/`date`/`boolean`）/ `FilterOp` / `FilterMatch`（`All`/`Any`），支持「普通筛选」与「高级筛选」模式切换及 URL `<表>_fc` / `<表>_fm` 往返恢复；旧 `Table::filter(..)` 与 `filters_layout(..)` 保持完全兼容；新增 `PanelDefaults::filters_layout` 全局设定面板列表默认筛选布局。
+  - **大表索引保护与 SQL 下推**：`kxed_core::FilterOp` 与 `FilterMatch` 及 `kxed_runtime::procedure::{FilterRule, FilterValue, MAX_FILTER_RULES, MAX_FILTER_IN_VALUES}` 随 `ListInput::{filter_rules, filter_match}`（带 `serde(default, skip_serializing_if)`）进入服务端筛选链路，并由 `SeaOrmStore`、`HasMany`、`ManyToMany`、`ListSpec` 与 `MemoryRecords` 完整下推执行；`DateRange` 与单日日期按半开区间 `[start, end)` 下推而不对索引列套函数。`ListSpec` 新增 `search_prefix`、`filter_specs`（`FilterColumnSpec`）、`strict_index`、`assert_indexed`（编译期校验）、`allow_filter_or` 与 `with_max_filter_rules`；`ColumnRule` 与 `SeaOrmStore` 新增 `indexed`、`filterable_{exact,range,prefix,contains}`、`filter_ops`、`searchable_{prefix,exact}`、`with_strict_indexed_filters`、`with_allow_filter_or` 与 `with_max_filter_conditions`，可在声明期直接拦截未建索引列、前导通配 `%...%` 与索引穿透 `OR`。
+
 - **通用客户端分发与 NSH 重构（`kxed`：`delivery`、`delivery-sql`、`nsh`）**。新增 `DeliveryPlugin`、`DeliveryHandle` 与 `/_delivery` 分发路由，统一热更清单、基座版本、扩展资源包与吊销列表；`NshPlugin` 底层委托至 `DeliveryHandle` 并移除旧 `nsh/rpc.rs` 与 `nsh/crypto.rs`。
 
 - **内嵌 Web 服务端渲染（`kxed`：`web-ssr`）**。新增 `WebSsrPlugin`、`SsrContributor`、`SsrDocumentHook`、`SsrCookiePolicy` 与 `web-ssr check` 离线冒烟校验，在进程内提供白名单模块沙箱与并发、超时及内存限流；并通过 `third_party/rquickjs-sys` 符号前缀隔离与 `nsh-ssr` 共存。

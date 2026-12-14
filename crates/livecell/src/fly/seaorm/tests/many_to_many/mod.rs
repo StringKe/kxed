@@ -74,7 +74,7 @@ fn tags(db: &DatabaseConnection) -> SeaOrmStore<tag::Entity> {
     .unwrap()
 }
 
-fn relation(
+pub(super) fn relation(
     db: &DatabaseConnection,
     allowed: [Arc<AtomicBool>; 3],
 ) -> ManyToMany<note::Entity, tag::Entity, note_tag::Entity> {
@@ -136,11 +136,11 @@ fn relation(
         .unwrap()
 }
 
-fn admitted() -> [Arc<AtomicBool>; 3] {
+pub(super) fn admitted() -> [Arc<AtomicBool>; 3] {
     std::array::from_fn(|_| Arc::new(AtomicBool::new(true)))
 }
 
-async fn owner(db: &DatabaseConnection, viewer: &Viewer, name: &str) -> i64 {
+pub(super) async fn owner(db: &DatabaseConnection, viewer: &Viewer, name: &str) -> i64 {
     notes(db.clone(), Arc::new(AtomicBool::new(true)))
         .create(viewer, &json!({"displayName":name, "score":0}))
         .await

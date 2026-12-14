@@ -170,6 +170,8 @@ fn id_and_list_input_project_the_documented_object_shapes() {
         [
             "after",
             "col_search",
+            "filter_match",
+            "filter_rules",
             "filters",
             "group",
             "page",
@@ -260,4 +262,104 @@ fn list_input_accepts_defaults_and_rejects_oversized_values() {
     let fields: Vec<String> = report.iter().map(|(path, _)| path.to_string()).collect();
     assert_eq!(fields, ["search", "per_page"]);
     assert!(serde_json::from_value::<ListInput>(json!({ "unknown": 1 })).is_err());
+}
+
+#[test]
+fn list_input_filter_rules_default_serialization_and_validation() {
+    use crate::procedure::{
+        FilterMatch, FilterOp, FilterRule, FilterValue, MAX_FILTER_IN_VALUES, MAX_FILTER_RULES,
+        MAX_SEARCH_CHARS,
+    };
+
+    let wire = serde_json::to_value(ListInput::default()).unwrap();
+    assert!(wire.get("filter_rules").is_none());
+    assert!(wire.get("filter_match").is_none());
+
+    let valid = ListInput {
+        filter_rules: vec![
+            FilterRule {
+                field: "status".into(),
+                op: FilterOp::Eq,
+                value: Some(FilterValue::Text("open".into())),
+                value_to: None,
+            },
+            FilterRule {
+                field: "created_at".into(),
+                op: FilterOp::Between,
+                value: Some(FilterValue::Text("2026-01-01".into())),
+                value_to: None,
+            },
+            FilterRule {
+                field: "deleted_at".into(),
+                op: FilterOp::IsNull,
+                value: None,
+                value_to: None,
+            },
+        ],
+        filter_match: FilterMatch::Any,
+        ..ListInput::default()
+    };
+    assert!(garde::Validate::validate(&valid).is_ok());
+
+    let too_many_rules = ListInput {
+        filter_rules: (0..=MAX_FILTER_RULES)
+            .map(|i| FilterRule {
+                field: format!("f{i}"),
+                op: FilterOp::IsNotNull,
+                value: None,
+                value_to: None,
+            })
+            .collect(),
+        ..ListInput::default()
+    };
+    let paths: Vec<String> = garde::Validate::validate(&too_many_rules)
+        .unwrap_err()
+        .iter()
+        .map(|(p, _)| p.to_string())
+        .collect();
+    assert!(paths.iter().any(|p| p == "filter_rules"));
+
+    let bad_rules = ListInput {
+        filter_rules: vec![
+            FilterRule {
+                field: "   ".into(),
+                op: FilterOp::Eq,
+                value: Some(FilterValue::Text("a".repeat(MAX_SEARCH_CHARS + 1))),
+                value_to: None,
+            },
+            FilterRule {
+                field: "tags".into(),
+                op: FilterOp::In,
+                value: Some(FilterValue::Many(vec![
+                    "x".into();
+                    MAX_FILTER_IN_VALUES + 1
+                ])),
+                value_to: None,
+            },
+            FilterRule {
+                field: "amount".into(),
+                op: FilterOp::Between,
+                value: None,
+                value_to: None,
+            },
+            FilterRule {
+                field: "deleted_at".into(),
+                op: FilterOp::IsNull,
+                value: Some(FilterValue::Bool(true)),
+                value_to: Some(FilterValue::Bool(false)),
+            },
+        ],
+        ..ListInput::default()
+    };
+    let err_paths: Vec<String> = garde::Validate::validate(&bad_rules)
+        .unwrap_err()
+        .iter()
+        .map(|(p, _)| p.to_string())
+        .collect();
+    assert!(err_paths.contains(&"filter_rules[0].field".to_string()));
+    assert!(err_paths.contains(&"filter_rules[0].value".to_string()));
+    assert!(err_paths.contains(&"filter_rules[1].value".to_string()));
+    assert!(err_paths.contains(&"filter_rules[2].value".to_string()));
+    assert!(err_paths.contains(&"filter_rules[3].value".to_string()));
+    assert!(err_paths.contains(&"filter_rules[3].value_to".to_string()));
 }

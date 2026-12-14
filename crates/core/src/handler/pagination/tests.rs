@@ -245,3 +245,33 @@ fn sort_direction_and_dead_letter_page_preserve_wire_contract() {
         json!({"letters": [], "next": null})
     );
 }
+
+#[test]
+fn filter_op_and_match_round_trip_and_report_properties() {
+    for op in FilterOp::all() {
+        assert_eq!(FilterOp::parse(op.as_str()), Some(op));
+        assert_eq!(
+            FilterOp::parse(&format!(" {} ", op.as_str().to_ascii_uppercase())),
+            Some(op)
+        );
+        let serialized = serde_json::to_value(op).unwrap();
+        assert_eq!(serialized, json!(op.as_str()));
+        assert_eq!(serde_json::from_value::<FilterOp>(serialized).unwrap(), op);
+        assert!(op.i18n_key().starts_with("sdui-filter-op-"));
+    }
+    assert_eq!(FilterOp::parse("unknown"), None);
+    assert!(FilterOp::Prefix.is_fuzzy() && FilterOp::Contains.is_fuzzy());
+    assert!(!FilterOp::Eq.is_fuzzy());
+    assert!(FilterOp::Eq.is_index_friendly() && FilterOp::Prefix.is_index_friendly());
+    assert!(!FilterOp::Contains.is_index_friendly());
+    assert!(!FilterOp::IsNull.requires_value() && !FilterOp::IsNotNull.requires_value());
+    assert!(FilterOp::Eq.requires_value() && FilterOp::Between.requires_range());
+    assert!(!FilterOp::Eq.requires_range());
+
+    assert_eq!(FilterMatch::default(), FilterMatch::All);
+    assert!(FilterMatch::All.is_all() && !FilterMatch::Any.is_all());
+    assert_eq!(FilterMatch::parse("ALL"), Some(FilterMatch::All));
+    assert_eq!(FilterMatch::parse(" any "), Some(FilterMatch::Any));
+    assert_eq!(FilterMatch::parse("none"), None);
+    assert_eq!(serde_json::to_value(FilterMatch::Any).unwrap(), json!("any"));
+}

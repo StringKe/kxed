@@ -302,3 +302,59 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
         assert_eq!(used, limit);
     }
 }
+
+#[test]
+fn table_picker_calls_promote_to_field_updates_while_regular_paths_stay_consumed() {
+    let mut store = json!({});
+    let mut used = EMPTY_STORE_BYTES;
+    let mut regular = call(FIELD_SELECT, vec![json!("category_id"), json!("14")]);
+    assert_eq!(
+        apply_field_operation_capped(
+            &mut store,
+            &mut used,
+            usize::MAX,
+            &mut regular,
+            &CollectionBase::empty(),
+        ),
+        Ok(FieldApply::Consumed)
+    );
+
+    let mut table_select = call(
+        FIELD_SELECT,
+        vec![json!("$table.products.draft_category_id"), json!("14")],
+    );
+    assert_eq!(
+        apply_field_operation_capped(
+            &mut store,
+            &mut used,
+            usize::MAX,
+            &mut table_select,
+            &CollectionBase::empty(),
+        ),
+        Ok(FieldApply::Written)
+    );
+    assert_eq!(table_select.target, "field:$table.products.draft_category_id");
+    assert_eq!(
+        table_select.operation,
+        ComponentOperation::Update { value: json!("14") }
+    );
+
+    let mut table_toggle = call(FIELD_TOGGLE, vec![json!("$table.products.f_tags"), json!("hot")]);
+    assert_eq!(
+        apply_field_operation_capped(
+            &mut store,
+            &mut used,
+            usize::MAX,
+            &mut table_toggle,
+            &CollectionBase::empty(),
+        ),
+        Ok(FieldApply::Written)
+    );
+    assert_eq!(table_toggle.target, "field:$table.products.f_tags");
+    assert_eq!(
+        table_toggle.operation,
+        ComponentOperation::Update {
+            value: json!(["hot"])
+        }
+    );
+}

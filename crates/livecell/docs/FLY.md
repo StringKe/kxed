@@ -669,8 +669,9 @@ flowchart LR
 - **路由转义与 `return_to` 回跳**
   - `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 经 `ResourceRoutes` 生成 URL（记录 ID 若恰为 `create` 自动转义首字母避免撞路由。业务主键切勿使用会被 URL 标准与 `canonical_path` 拦截的 `.` 或 `..`）。
   - 带查询条件的列表会经 `ResourceRoutes::append_return_to` 把列表地址传给子页（详情进编辑另带 `from=view`），取消、删除或 `AfterCreate::Index` 经 `ResourceRoutes::return_to(query)` 安全跳回原列表（限本资源路径、`<= 2048` 字节）。
-- **列表声明白名单与树形表格**
-  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（自定义筛选用 `CustomFilter`）与分组列，未声明参数一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。
+- **列表声明白名单、全局默认筛选布局与树形表格**
+  - `PanelDefaults::new().filters_layout(FiltersLayout::Query | Bar)` 可为整套后台面板设定默认列表筛选布局；资源自身用 `Table::filters_layout` 或 `Table::filter_bar` 显式指定时优先生效（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
+  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（自定义筛选用 `CustomFilter`）、`FilterBuilder` 高级条件字段/操作符白名单、`OR` 开关与条件上限及分组列；未声明参数或越权操作符一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。
   - `table_defaults()` 中未登记筛选器的条件作为不可篡改的服务端固定范围。
   - 每次表格查询变化均写回 URL 并重新 `mount` 整页（参考吞吐见 [BENCH 第 3.9 节](../../../benchmark/docs/BENCH.md#39-性能面)）。
   - 覆写 `ResourceContract::tree_parent()` 后切换为 `TableQuery::with_tree(parent)` 树形表格（根节点标 `Record::with_lazy_children` 并实现 `RecordSource::children`，或小数据用 `tree_records`。内置 `SeaOrmStore` 不含 `children`，需自定义服务）。
@@ -842,8 +843,10 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 
 调用 `SeaOrmStore::<Entity>::new(connection, columns, scope_resolver, projection)` 构造存储服务。
 
-- **列级读写与查询白名单（`ColumnRule`）**
+- **列级读写、筛选操作符白名单与索引保护（`ColumnRule`）**
   - 显式声明每列是否允许 `writable`、`create_only`、`update_only` 以及搜索、筛选、排序、分组（键名遵循 `Column::json_key()`，主键禁止修改，未授权字段自动丢弃）。
+  - 筛选控制提供精确到操作语义与索引感知的预设方法：`filterable()`（默认允许 `Eq`/`In`/比较/`Between`/`IsNull`/`IsNotNull`，不含前导模糊 `Contains`）、`filterable_exact()`、`filterable_range()`、`filterable_prefix()`（仅前缀索引安全列）、`filterable_contains()`（显式开启 `%...%`）及自定义 `filter_ops(..)`；全局搜索同步区分 `searchable()`、`searchable_prefix()` 与 `searchable_exact()`。
+  - 在高频或大表列上标记 `.indexed()` 后，可在 `SeaOrmStore` 构造链上调用 `.with_strict_indexed_filters()?`：启动/构造期即校验所有可筛选（与全局可搜索）列均已标记 `.indexed()`、禁止 `filterable_contains()` 全表模糊且强制关闭跨列 `OR`（`with_allow_filter_or(false)`）；需要时还可配合 `with_max_filter_conditions(n)` 限制单次条件数。
   - 调 `.lock_version()` 可将 `i64` 版本列设为乐观锁列（配合 Resource `version_field()` 自动校验并递增版本，冲突返回 `ResourceError::version_conflict()`）。
 - **每次重算的数据隔离（`DataScope`）**
   - 异步闭包 `scope_resolver(Viewer)` 在每次读写与取数时动态返回 `DataScope::tenant(column, trusted_value)`（可叠加 `.bind(..)` 固定列与 `.restrict(..)` 条件，无隔离表显式写 `DataScope::global()`）。

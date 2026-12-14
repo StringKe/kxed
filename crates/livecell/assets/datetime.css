@@ -250,12 +250,10 @@ button.kxed-calendar-title:hover,
   color: var(--kxed-text);
 }
 
-/* 表格筛选的日期区间：两个月历选择器并排，中间一个分隔符，各自带完整的输入外框与月历面板。 */
+/* 表格筛选的日期区间：输入框行并排占满列宽，快捷预设换行排在下方。 */
 .kxed-filter-date-range {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--kxed-space-1);
+  gap: var(--kxed-space-2);
   min-width: 0;
 }
 
@@ -263,12 +261,27 @@ button.kxed-calendar-title:hover,
   min-width: 0;
 }
 
-/* 日期区间筛选上方的预设链接：与时间选择器的预设同一套胶囊样式，窄屏换行而不是挤成一串文字。 */
+.kxed-filter-date-range-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-filter-date-range-inputs:has(.kxed-date-range-clear) {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+}
+
+.kxed-filter-date-range-inputs > * {
+  min-width: 0;
+}
+
+/* 日期区间筛选下方的预设链接：与时间选择器的预设同一套胶囊样式，窄屏换行而不是挤成一串文字。 */
 .kxed-date-range-presets {
   display: flex;
   flex-wrap: wrap;
   gap: var(--kxed-space-1);
-  margin-bottom: var(--kxed-space-2);
 }
 
 .kxed-date-range-preset {

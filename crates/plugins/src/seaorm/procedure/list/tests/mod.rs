@@ -1,3 +1,5 @@
+mod filters;
+
 use super::query::scoped;
 use super::{AppCtxList, ListSpec};
 use kxed_core::testing::PluginHarness;

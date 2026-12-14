@@ -12,11 +12,11 @@ use kxed::plugins::livecell::fly::{
     ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FilterOption, FiltersLayout, IconColumn,
+    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FilterBar, FilterOption, IconColumn,
     IconEntry, ImageColumn, ImageEntry, Infolist, KeyValuesEntry, ListEntry, MountReason,
-    NumberColumn, NumberEntry, PageLanguage, PreEscaped, RecordPage, RepeatableEntry, Schema,
-    SearchQuery, Section, SelectFilter, Split, Surface, Table, TableQuery, TableState,
-    TernaryFilter, TextColumn, TextEntry, Viewer,
+    NumberColumn, NumberEntry, NumberRangeFilter, PageLanguage, PreEscaped, RecordPage,
+    RepeatableEntry, Schema, SearchQuery, Section, SelectFilter, Split, Surface, Table, TableQuery,
+    TableState, TernaryFilter, TextColumn, TextEntry, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -67,21 +67,25 @@ impl ResourceContract for Products {
         let statuses = STATUSES
             .iter()
             .map(|(value, label)| FilterOption::new(*value, *label));
-        Table::make(state)
-            .searchable()
-            .search_placeholder("商品名称或编码")
-            .filters_layout(FiltersLayout::Query)
-            .filter(SelectFilter::make("status").label("状态").options(statuses))
-            .filter(
+        let bar = FilterBar::new()
+            .bar()
+            .basic(SelectFilter::make("status").label("状态").options(statuses))
+            .basic(
                 SelectFilter::make("category_id")
                     .label("类目")
-                    .options(categories::filter_options()),
+                    .options(categories::filter_options())
+                    .searchable(),
             )
-            .filter(
+            .advanced(
                 TernaryFilter::make("low")
                     .label("库存预警")
                     .labels("低于预警线", "库存充足"),
             )
+            .advanced(NumberRangeFilter::make("stock").label("库存").integer());
+        Table::make(state)
+            .searchable()
+            .search_placeholder("商品名称或编码")
+            .filter_bar(bar)
             .column(
                 ImageColumn::make("image")
                     .label("主图")

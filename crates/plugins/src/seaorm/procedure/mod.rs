@@ -4,7 +4,7 @@ mod list;
 #[cfg(test)]
 mod tests;
 
-pub use list::{AppCtxList, ListSpec};
+pub use list::{AppCtxList, FilterColumnSpec, FilterSpecKind, ListSpec};
 
 use crate::seaorm::found::{DatabaseConnectionName, Found, FoundOf, Key, RouteBinding};
 use crate::seaorm::AppCtxDatabase;

@@ -328,11 +328,45 @@ public final class KxedRpc {
         @JsonProperty("shop_id") long shopId
     ) {}
 
+    /** 多条筛选规则之间的逻辑组合方式。 */
+    public enum FilterMatch {
+        @JsonProperty("all") ALL,
+        @JsonProperty("any") ANY
+    }
+
+    /** 结构化筛选条件支持的比较与匹配操作符。 */
+    public enum FilterOp {
+        @JsonProperty("eq") EQ,
+        @JsonProperty("ne") NE,
+        @JsonProperty("in") IN,
+        @JsonProperty("not_in") NOT_IN,
+        @JsonProperty("gt") GT,
+        @JsonProperty("gte") GTE,
+        @JsonProperty("lt") LT,
+        @JsonProperty("lte") LTE,
+        @JsonProperty("between") BETWEEN,
+        @JsonProperty("prefix") PREFIX,
+        @JsonProperty("contains") CONTAINS,
+        @JsonProperty("is_null") IS_NULL,
+        @JsonProperty("is_not_null") IS_NOT_NULL
+    }
+
+    /** 单条结构化高级筛选规则：列名、操作符与至多两个操作数。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record FilterRule(
+        @JsonProperty("field") String field,
+        @JsonProperty("op") FilterOp op,
+        @JsonProperty("value") JsonNode value,
+        @JsonProperty("value_to") JsonNode valueTo
+    ) {}
+
     /** 列表类 procedure 唯一的输入类型。列名与筛选键是否允许由服务端的列表规格判定，这里只检查长度上限。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ListInput(
         @JsonProperty("after") String after,
         @JsonProperty("col_search") Map<String, String> colSearch,
+        @JsonProperty("filter_match") FilterMatch filterMatch,
+        @JsonProperty("filter_rules") List<FilterRule> filterRules,
         @JsonProperty("filters") Map<String, JsonNode> filters,
         @JsonProperty("group") String group,
         @JsonProperty("page") Long page,

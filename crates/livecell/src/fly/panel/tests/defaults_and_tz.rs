@@ -3,7 +3,9 @@ use crate::fly::panel::{
     MemoryTimezoneStore, PaginationMode, PanelDefaults, PanelTableDensity, TimezoneSwitcher,
     ViewerTimezone, ACTION_SET_TIMEZONE,
 };
-use crate::sdui::table::{SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort};
+use crate::sdui::table::{
+    FiltersLayout, SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort,
+};
 use crate::sdui::{
     LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Viewer,
 };
@@ -66,6 +68,7 @@ fn panel_defaults_applies_to_table_query_and_trims_inputs() {
         .per_page(50)
         .default_sort_desc("created_at")
         .trim_text_inputs()
+        .filters_layout(FiltersLayout::Bar)
         .date_format("YYYY/MM/DD")
         .datetime_format("YYYY/MM/DD HH:mm:ss")
         .timezone("Asia/Shanghai");
@@ -73,6 +76,7 @@ fn panel_defaults_applies_to_table_query_and_trims_inputs() {
     assert_eq!(defaults.current_table_density(), PanelTableDensity::Compact);
     assert_eq!(defaults.current_pagination_mode(), PaginationMode::Cursor);
     assert_eq!(defaults.current_per_page(), 50);
+    assert_eq!(defaults.current_filters_layout(), FiltersLayout::Bar);
     assert_eq!(defaults.current_date_format(), "YYYY/MM/DD");
     assert_eq!(defaults.current_datetime_format(), "YYYY/MM/DD HH:mm:ss");
     assert_eq!(defaults.current_timezone(), "Asia/Shanghai");

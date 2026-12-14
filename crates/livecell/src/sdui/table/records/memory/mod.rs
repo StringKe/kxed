@@ -2,16 +2,21 @@
 //! 适合示例、测试与小数据集，大数据集由产品自己的 `RecordSource` 承担。
 
 mod cursor;
+mod filter_eval;
 mod order;
+#[cfg(test)]
+mod tests;
 mod tree;
 
 use super::group::RecordGroup;
 use super::page::{Record, RecordError, RecordPage};
 use super::RecordSource;
 use crate::sdui::table::query::{
-    SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort,
+    FilterCondition, FilterMatch, SortDirection, TableCapabilities, TableGroup, TableQuery,
+    TableSort,
 };
-use order::{filter_matches, scalar_text, scalars, sort_rows_by_specs, value_at};
+use filter_eval::{conditions_match, flat_filter_matches};
+use order::{scalar_text, scalars, sort_rows_by_specs, value_at};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -152,11 +157,28 @@ impl MemoryRecords {
             })
             .map(|(column, needle)| (column.as_str(), needle.to_lowercase()))
             .collect();
+        let max_conditions = declared.map_or(usize::MAX, |allowed| allowed.max_filter_conditions());
+        let conditions = query
+            .conditions()
+            .iter()
+            .filter(|cond| {
+                declared.is_none_or(|allowed| allowed.allows_advanced_filter(&cond.field, cond.op))
+            })
+            .take(max_conditions)
+            .collect();
+        let filter_match = match query.filter_match() {
+            FilterMatch::Any if declared.is_some_and(|allowed| !allowed.allows_filter_or()) => {
+                FilterMatch::All
+            }
+            other => other,
+        };
         let search_lower = (!query.search().is_empty()).then(|| query.search().to_lowercase());
         PreparedFilter {
             query,
             declared,
             filters,
+            conditions,
+            filter_match,
             column_searches,
             search_lower,
         }
@@ -167,7 +189,8 @@ impl MemoryRecords {
             && prepared
                 .filters
                 .iter()
-                .all(|(name, expected)| filter_matches(value_at(row, name), expected))
+                .all(|(name, expected)| flat_filter_matches(row, name, expected))
+            && conditions_match(row, &prepared.conditions, prepared.filter_match)
             && prepared
                 .column_searches
                 .iter()
@@ -203,6 +226,8 @@ pub(super) struct PreparedFilter<'a> {
     query: &'a TableQuery,
     declared: Option<&'a TableCapabilities>,
     filters: Vec<(&'a str, &'a Value)>,
+    conditions: Vec<&'a FilterCondition>,
+    filter_match: FilterMatch,
     column_searches: Vec<(&'a str, String)>,
     search_lower: Option<String>,
 }

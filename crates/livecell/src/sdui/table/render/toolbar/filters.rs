@@ -4,8 +4,8 @@
 use super::super::Frame;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{
-    query_scope_attrs, render_light, render_query, render_query_trigger, write_query_scope_state,
-    FilterArea, FiltersLayout, PreparedFilter,
+    query_scope_attrs, render_bar, render_light, render_query, render_query_trigger,
+    write_query_scope_state, FilterArea, FiltersLayout, PreparedFilter,
 };
 use crate::sdui::{escape_text_into, render_with_assets, AttrBag, AttrBagExt, RenderSink};
 
@@ -16,8 +16,11 @@ fn area<'a>(frame: &Frame<'a>) -> FilterArea<'a> {
         state: frame.state,
         ctx: frame.ctx,
         filters: &toolbar.filters,
+        builder: toolbar.filter_builder.as_ref(),
         texts: &toolbar.filter_texts,
         visible: toolbar.visible_filter_count,
+        columns: toolbar.bar_columns,
+        active_chips: toolbar.active_chips,
         trigger: false,
     }
 }
@@ -26,9 +29,13 @@ fn layout(frame: &Frame<'_>) -> FiltersLayout {
     frame.table.toolbar.filters_layout
 }
 
+fn has_query_controls(frame: &Frame<'_>) -> bool {
+    !frame.table.toolbar.filters.is_empty() || frame.table.toolbar.filter_builder.is_some()
+}
+
 /// 查询表单在窄屏的抽屉开合作用域属性，写在表格外壳上，工具条里的「筛选」按钮与表单同在其中。
 pub(super) fn query_wrap_attrs(frame: &Frame<'_>, wrap: AttrBag) -> AttrBag {
-    if layout(frame) == FiltersLayout::Query && !frame.table.toolbar.filters.is_empty() {
+    if layout(frame) == FiltersLayout::Query && has_query_controls(frame) {
         return query_scope_attrs(&area(frame), wrap);
     }
     wrap
@@ -36,15 +43,21 @@ pub(super) fn query_wrap_attrs(frame: &Frame<'_>, wrap: AttrBag) -> AttrBag {
 
 /// 查询表单作用域的隐藏状态输入，写在表格外壳内部起始位置。
 pub(super) fn write_query_wrap_state(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    if layout(frame) == FiltersLayout::Query && !frame.table.toolbar.filters.is_empty() {
+    if layout(frame) == FiltersLayout::Query && has_query_controls(frame) {
         write_query_scope_state(&area(frame), sink);
     }
 }
 
-/// 工具条上方的查询表单。只在 `FiltersLayout::Query` 下出现。
+/// 工具条上方的查询表单或顶部筛选栏。只在 `FiltersLayout::Query` 与 `FiltersLayout::Bar` 下出现。
 pub(super) fn query_form(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    if layout(frame) == FiltersLayout::Query {
-        render_query(&area(frame), sink);
+    match layout(frame) {
+        FiltersLayout::Query => {
+            render_query(&area(frame), sink);
+        }
+        FiltersLayout::Bar => {
+            render_bar(&area(frame), sink);
+        }
+        FiltersLayout::Panel | FiltersLayout::Light => {}
     }
 }
 
@@ -54,12 +67,13 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
         FiltersLayout::Panel => details(frame, sink),
         FiltersLayout::Light => render_light(&area(frame), sink),
         FiltersLayout::Query => {
-            if frame.table.toolbar.filters.is_empty() {
+            if !has_query_controls(frame) {
                 return false;
             }
             render_query_trigger(&area(frame), sink);
             true
         }
+        FiltersLayout::Bar => false,
     }
 }
 

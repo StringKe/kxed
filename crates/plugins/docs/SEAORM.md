@@ -126,6 +126,10 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<Entity>) -> R
 提供声明式列表白名单与自定义查询收尾两套分页接口，统一返回 `Collection<Model>`（结构见 [分页响应说明](../../core/src/handler/pagination/README.md)）：
 
 - **`ListSpec` + `ctx.list`（日常列表首选）**：在 `#[query]` 中接收 `ListInput`，用 `const SPEC: ListSpec = ListSpec::new().sort(..).search(..).filter(..)` 声明允许客户端传入的排序、搜索、筛选与游标列（未列入白名单的字段返 422 `validation_failed`），自动套用实体的租户与软删除过滤；开启回收站 `with_trashed(slot)` 或父级展开 `parent(col, slot)` 时还会自动校验对应槽位的角色权限。
+  - **结构化高级筛选与大表索引限制**：`ListInput` 新增可选字段 `filter_rules: Vec<FilterRule>`（结构化 `{field, op, value, value_to}`）与 `filter_match: Option<FilterMatch>`（`all`/`any`），并支持扁平 `_from`/`_to`/`_min`/`_max`/`_prefix`/`_contains`/`_ne`/`_null` 后缀筛选。在大表场景中：
+    - 用 `ListSpec::search_prefix(&[..])` 替代通用 `.search(..)` 生成右侧通配 `LIKE 'prefix%'` 以命中 B-Tree 索引；
+    - 用 `ListSpec::filter_specs(&[FilterColumnSpec::exact("status").indexed(), FilterColumnSpec::date_range("created_at").indexed(), FilterColumnSpec::prefix("code").indexed()])` 为每列细粒度声明允许的语义种类（`exact` / `range` / `date_range` / `prefix` / `contains` / `custom`）及 `.allow_ne()` / `.allow_null()` / `.without_in()` / `.without_or()`；
+    - 调用 `ListSpec::strict_index()` 与编译期检查 `.assert_indexed()` 会在编译期/初始化期拦截未标记 `.indexed()` 的列、前导通配 `Contains`（`FilterSpecKind::Contains`）及普通 `search(...)`；默认关闭或用 `.allow_filter_or()` / `.with_max_filter_rules(n)` 控制 `OR` 组合与单次规则条数上限（默认不超过 `MAX_FILTER_RULES = 16`）。
 - **`PaginateJson`（复杂联表或手写条件查询）**：在自定义 `Select<Entity>` 链末尾调用：
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->

@@ -3,6 +3,7 @@
 mod drafts;
 mod events;
 mod expansion;
+mod filter_rules;
 mod links;
 mod pagination;
 mod pin;
@@ -10,15 +11,23 @@ mod selection;
 mod sort;
 mod status;
 
-pub use drafts::{DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_FILTERS_OPEN};
+pub use drafts::{
+    FilterMode, DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_FILTERS_OPEN,
+};
 pub use events::{TableEvent, COLUMN_MOVE};
 pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
+pub use filter_rules::{
+    DRAFT_CONDITIONS_PREFIX, DRAFT_FILTER_MATCH, FILTER_ADD_CONDITION, FILTER_CLEAR_CONDITIONS,
+    FILTER_MODE, FILTER_REMOVE_CONDITION, KEY_FILTER_MODE,
+};
 pub use pin::{COLUMN_PIN, PIN_COLUMN_SEGMENT};
 pub use selection::RowCheckState;
 pub use status::LoadStatus;
 
-use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
-use super::records::{Record, RecordError, RecordPage, SharedRecordSource};
+use super::query::{
+    FilterCondition, FilterMatch, SortDirection, TableCapabilities, TableGroup, TableQuery,
+};
+use super::records::{Record, RecordPage, SharedRecordSource};
 use super::url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
     SEARCH_PREFIX,
@@ -63,6 +72,9 @@ pub struct TableState {
     pending_writes: Vec<(String, Value)>,
     drafts: BTreeMap<String, Value>,
     filters_open: bool,
+    filter_mode: FilterMode,
+    draft_conditions: Option<Vec<FilterCondition>>,
+    draft_filter_match: Option<FilterMatch>,
     tab_filters: BTreeMap<String, BTreeMap<String, Value>>,
     default_tab: Option<String>,
     tabs_reset_filters: bool,
@@ -88,6 +100,9 @@ impl TableState {
             pending_writes: Vec::new(),
             drafts: BTreeMap::new(),
             filters_open: false,
+            filter_mode: FilterMode::default(),
+            draft_conditions: None,
+            draft_filter_match: None,
             tab_filters: BTreeMap::new(),
             default_tab: None,
             tabs_reset_filters: false,
@@ -213,6 +228,7 @@ impl TableState {
         self.query = self.url.decode(&self.location_query, &self.defaults);
         self.selection_stale = false;
         self.drafts.clear();
+        self.reset_condition_draft_state();
     }
 
     /// 同时记住当前路径，分页与排序链接据此拼出完整 href。
@@ -281,60 +297,10 @@ impl TableState {
         self.field_target(KEY_GROUP_DIRECTION)
     }
 
-    /// 临时失败保留快照供重试；永久失败不能继续展示数据或保留选择集。
-    /// 交给数据源的查询带着能力声明，数据源据此只在声明过的路径上筛选、搜索与排序。页码超出总页数时回到最后一页再取一次。
-    pub async fn load(&mut self) {
-        self.fetch().await;
-        if let Some(last) = self.overflowed_last_page() {
-            self.query.set_page(last);
-            self.fetch().await;
-        }
-    }
-
-    async fn fetch(&mut self) {
-        let source = self.source.clone();
-        let query = self.source_query();
-        self.status = LoadStatus::Loading;
-        let loaded = source.load(&query).await.and_then(|page| {
-            if query.uses_cursor() != page.cursors().is_some() {
-                tracing::warn!(target: "kxed::livecell", table = self.table(), reason = "pagination_mode_mismatch", cursor_requested = query.uses_cursor(), "the record source answered with a different pagination mode than the table query asked for; the list shows a contact-your-administrator message");
-                return Err(RecordError::builtin_permanent(
-                    "sdui-record-error-pagination-mode",
-                ));
-            }
-            Ok(page)
-        });
-        match loaded {
-            Ok(page) => {
-                self.snapshot = page;
-                self.status = LoadStatus::Ready;
-                self.forget_details();
-                self.load_expansion().await;
-            }
-            Err(error) => self.fail(error),
-        }
-    }
-
     /// 意图在应用时解析出的结果，由 `handle` 经 `EventCtx::write_field` 写回 store。
     fn write_back(&mut self, path: String, keys: impl IntoIterator<Item = String>) {
         let array = keys.into_iter().map(Value::from).collect();
         self.pending_writes.push((path, Value::Array(array)));
-    }
-
-    /// 临时失败保留快照供重试；永久失败（含无权限）清掉记录、展开数据与选中集合。
-    fn fail(&mut self, error: RecordError) {
-        if !error.is_retryable() {
-            self.snapshot = RecordPage::default();
-            self.forget_details();
-            self.clear_selection();
-        }
-        self.status = LoadStatus::Failed(error);
-    }
-
-    fn forget_details(&mut self) {
-        if !self.expansion.is_details_empty() {
-            Arc::make_mut(&mut self.expansion).forget_details();
-        }
     }
 }
 

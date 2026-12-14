@@ -1,10 +1,10 @@
 //! 浏览器可以驱动的查询维度白名单。URL 与 wire 只落在声明过的键上，否则未展示的字段可以被拿来逐字符筛选、搜索或排序，从结果集变化反推出隐藏列的值。
 
-use super::TableQuery;
-use std::collections::BTreeSet;
+use super::{FilterMatch, FilterOp, TableQuery, MAX_FILTER_RULES};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 一张表向浏览器开放的查询能力，默认全部关闭。`Table::capabilities` 按列与筛选器的声明生成它；工具条里不经 `TableFilter` 注册的自定义筛选控件需要在这里另外补上键。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableCapabilities {
     global_search: bool,
     sortable: BTreeSet<String>,
@@ -13,6 +13,26 @@ pub struct TableCapabilities {
     groups: BTreeSet<String>,
     tabs: BTreeSet<String>,
     columns: Vec<String>,
+    advanced_filters: BTreeMap<String, BTreeSet<FilterOp>>,
+    allow_filter_or: bool,
+    max_filter_conditions: usize,
+}
+
+impl Default for TableCapabilities {
+    fn default() -> Self {
+        Self {
+            global_search: false,
+            sortable: BTreeSet::new(),
+            searchable: BTreeSet::new(),
+            filters: BTreeSet::new(),
+            groups: BTreeSet::new(),
+            tabs: BTreeSet::new(),
+            columns: Vec::new(),
+            advanced_filters: BTreeMap::new(),
+            allow_filter_or: false,
+            max_filter_conditions: MAX_FILTER_RULES,
+        }
+    }
 }
 
 impl TableCapabilities {
@@ -56,6 +76,31 @@ impl TableCapabilities {
         self
     }
 
+    /// 开放某字段的高级筛选操作符集合。
+    pub fn advanced_filter(
+        mut self,
+        field: impl Into<String>,
+        ops: impl IntoIterator<Item = FilterOp>,
+    ) -> Self {
+        self.advanced_filters
+            .entry(field.into())
+            .or_default()
+            .extend(ops);
+        self
+    }
+
+    /// 是否允许高级筛选使用 OR（`FilterMatch::Any`）组合。
+    pub fn with_allow_filter_or(mut self, allow: bool) -> Self {
+        self.allow_filter_or = allow;
+        self
+    }
+
+    /// 限制 URL 与 wire 上允许接收的高级筛选条件条数上限。
+    pub fn with_max_filter_conditions(mut self, max: usize) -> Self {
+        self.max_filter_conditions = max;
+        self
+    }
+
     /// 表格声明的列名，按声明顺序。列设置的顺序与 URL 上的 `<表>_order` 只能排列这些列，未声明的名字被丢弃。
     pub fn columns(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
         for name in names.into_iter().map(Into::into) {
@@ -74,6 +119,11 @@ impl TableCapabilities {
         self.filters.extend(other.filters);
         self.groups.extend(other.groups);
         self.tabs.extend(other.tabs);
+        for (field, ops) in other.advanced_filters {
+            self.advanced_filters.entry(field).or_default().extend(ops);
+        }
+        self.allow_filter_or |= other.allow_filter_or;
+        self.max_filter_conditions = self.max_filter_conditions.min(other.max_filter_conditions);
         self.columns(other.columns)
     }
 
@@ -128,6 +178,28 @@ impl TableCapabilities {
         !self.tabs.is_empty()
     }
 
+    pub fn allows_advanced_filter(&self, field: &str, op: FilterOp) -> bool {
+        self.advanced_filters
+            .get(field)
+            .is_some_and(|ops| ops.contains(&op))
+    }
+
+    pub fn allowed_filter_ops(&self, field: &str) -> Option<&BTreeSet<FilterOp>> {
+        self.advanced_filters.get(field)
+    }
+
+    pub fn advanced_filter_fields(&self) -> &BTreeMap<String, BTreeSet<FilterOp>> {
+        &self.advanced_filters
+    }
+
+    pub const fn allows_filter_or(&self) -> bool {
+        self.allow_filter_or
+    }
+
+    pub const fn max_filter_conditions(&self) -> usize {
+        self.max_filter_conditions
+    }
+
     /// 声明了可排序的键。
     pub fn sortable_columns(&self) -> impl Iterator<Item = &str> + '_ {
         self.sortable.iter().map(String::as_str)
@@ -170,6 +242,16 @@ impl TableCapabilities {
         merged
             .searchable
             .extend(defaults.column_searches().keys().cloned());
+        for condition in defaults.conditions() {
+            merged
+                .advanced_filters
+                .entry(condition.field.clone())
+                .or_default()
+                .insert(condition.op);
+        }
+        if defaults.filter_match() == FilterMatch::Any {
+            merged.allow_filter_or = true;
+        }
         merged
     }
 }

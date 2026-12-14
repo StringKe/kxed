@@ -1,6 +1,6 @@
 //! 三态筛选器：真 / 假 / 全部。控件回传 `true` 与 `false` 两个字符串，`TableState::defaults` 里给这一维一个布尔默认值就会回解成真正的 JSON 布尔。
 
-use super::{PreparedFilter, TableFilter};
+use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::RenderSink;
@@ -12,6 +12,7 @@ pub struct TernaryFilter {
     truthy: Closure<String>,
     falsy: Closure<String>,
     all: Closure<String>,
+    tier: FilterTier,
 }
 
 impl TernaryFilter {
@@ -22,7 +23,17 @@ impl TernaryFilter {
             truthy: crate::sdui::i18n::msg("sdui-yes"),
             falsy: crate::sdui::i18n::msg("sdui-no"),
             all: crate::sdui::i18n::msg("sdui-all"),
+            tier: FilterTier::Basic,
         }
+    }
+
+    pub fn tier(mut self, tier: FilterTier) -> Self {
+        self.tier = tier;
+        self
+    }
+
+    pub fn advanced(self) -> Self {
+        self.tier(FilterTier::Advanced)
     }
 
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
@@ -62,6 +73,10 @@ impl TableFilter for TernaryFilter {
             Some(label) => label.get(ctx),
             None => self.key.clone(),
         }
+    }
+
+    fn tier(&self) -> FilterTier {
+        self.tier
     }
 
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {

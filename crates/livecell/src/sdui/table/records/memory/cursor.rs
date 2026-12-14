@@ -30,6 +30,8 @@ impl MemoryRecords {
             query.filters(),
             query.tree_parent(),
             query.tab(),
+            query.conditions(),
+            query.filter_match(),
             columns
                 .iter()
                 .map(|(name, direction)| (*name, direction.as_str()))

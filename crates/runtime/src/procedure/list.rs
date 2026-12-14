@@ -8,9 +8,13 @@ pub const MAX_PER_PAGE: u32 = 100;
 pub const MAX_SEARCH_CHARS: usize = 256;
 /// 一次列表查询允许携带的最大排序列数，防止客户端构造过长 `ORDER BY`。
 pub const MAX_SORT_KEYS: usize = 16;
+/// 单次列表查询允许携带的结构化高级筛选规则上限。
+pub const MAX_FILTER_RULES: usize = 16;
+/// `in` / `not_in` 操作符允许携带的候选值上限。
+pub const MAX_FILTER_IN_VALUES: usize = 100;
 
-/// 列表查询的排序方向，统一复用 [`kxed_core::SortDirection`]。
-pub use kxed_core::SortDirection;
+/// 列表查询的排序方向与高级筛选契约，统一复用 `kxed_core`。
+pub use kxed_core::{FilterMatch, FilterOp, SortDirection};
 
 /// 单个列表排序键：列名与排序方向。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -31,6 +35,18 @@ pub enum FilterValue {
     Many(Vec<String>),
 }
 
+/// 单条结构化高级筛选规则：列名、操作符与至多两个操作数。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilterRule {
+    pub field: String,
+    pub op: FilterOp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<FilterValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_to: Option<FilterValue>,
+}
+
 /// 列表类 procedure 唯一的输入类型。列名与筛选键是否允许由服务端的列表规格判定，这里只检查长度上限。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -40,6 +56,10 @@ pub struct ListInput {
     pub sort: Vec<SortKey>,
     pub group: Option<String>,
     pub filters: BTreeMap<String, FilterValue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filter_rules: Vec<FilterRule>,
+    #[serde(default, skip_serializing_if = "FilterMatch::is_all")]
+    pub filter_match: FilterMatch,
     pub parent: Option<String>,
     pub trashed: bool,
     pub page: Option<u32>,
@@ -105,6 +125,80 @@ impl garde::Validate for ListInput {
             let message = format!("greater than {MAX_PER_PAGE}");
             report.append(parent().join("per_page"), garde::Error::new(message));
         }
+        if self.filter_rules.len() > MAX_FILTER_RULES {
+            let message = format!("more than {MAX_FILTER_RULES} filter rules");
+            report.append(parent().join("filter_rules"), garde::Error::new(message));
+        }
+        for (index, rule) in self.filter_rules.iter().enumerate() {
+            validate_filter_rule(rule, index, parent, report);
+        }
+    }
+}
+
+fn validate_filter_rule(
+    rule: &FilterRule,
+    index: usize,
+    parent: &mut dyn FnMut() -> garde::Path,
+    report: &mut garde::Report,
+) {
+    let mut rule_path = || parent().join("filter_rules").join(index);
+    if rule.field.trim().is_empty() {
+        report.append(
+            rule_path().join("field"),
+            garde::Error::new("field cannot be empty"),
+        );
+    } else if rule.field.chars().count() > MAX_SEARCH_CHARS {
+        report.append(rule_path().join("field"), length_error());
+    }
+    if let Some(value) = &rule.value {
+        validate_filter_value(value, &mut rule_path, "value", report);
+    }
+    if let Some(value_to) = &rule.value_to {
+        validate_filter_value(value_to, &mut rule_path, "value_to", report);
+    }
+    if rule.op == FilterOp::Between && rule.value.is_none() && rule.value_to.is_none() {
+        report.append(
+            rule_path().join("value"),
+            garde::Error::new("between requires at least one bound"),
+        );
+    }
+    if !rule.op.requires_value() {
+        if rule.value.is_some() {
+            report.append(
+                rule_path().join("value"),
+                garde::Error::new("null operator does not accept a value"),
+            );
+        }
+        if rule.value_to.is_some() {
+            report.append(
+                rule_path().join("value_to"),
+                garde::Error::new("null operator does not accept a value"),
+            );
+        }
+    }
+}
+
+fn validate_filter_value(
+    value: &FilterValue,
+    rule_path: &mut dyn FnMut() -> garde::Path,
+    field: &'static str,
+    report: &mut garde::Report,
+) {
+    let too_long = |text: &str| text.chars().count() > MAX_SEARCH_CHARS;
+    match value {
+        FilterValue::Text(text) if too_long(text) => {
+            report.append(rule_path().join(field), length_error())
+        }
+        FilterValue::Many(items) => {
+            if items.len() > MAX_FILTER_IN_VALUES {
+                let message = format!("more than {MAX_FILTER_IN_VALUES} values");
+                report.append(rule_path().join(field), garde::Error::new(message));
+            }
+            if items.iter().any(|item| too_long(item)) {
+                report.append(rule_path().join(field), length_error());
+            }
+        }
+        _ => {}
     }
 }
 

@@ -3,7 +3,8 @@
 use super::Table;
 use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
 use crate::sdui::table::filter::{
-    FilterTexts, FiltersLayout, TableFilter, DEFAULT_VISIBLE_FILTERS,
+    wrap_tier, FilterBar, FilterBuilder, FilterTexts, FilterTier, FiltersLayout, TableFilter,
+    DEFAULT_VISIBLE_FILTERS,
 };
 use crate::sdui::table::query::MAX_PER_PAGE;
 use crate::sdui::table::tab::{FilterTabs, TableTab};
@@ -23,7 +24,11 @@ pub(crate) struct TableToolbar {
     pub extra: Option<SchemaSource>,
     pub filters: Vec<Box<dyn TableFilter>>,
     pub filters_layout: FiltersLayout,
+    pub filters_layout_explicit: bool,
     pub visible_filter_count: usize,
+    pub bar_columns: Option<u8>,
+    pub active_chips: bool,
+    pub filter_builder: Option<FilterBuilder>,
     pub filter_texts: FilterTexts,
     pub columns_label: Closure<String>,
     pub per_page_options: Vec<u32>,
@@ -55,7 +60,11 @@ impl TableToolbar {
             extra: None,
             filters: Vec::new(),
             filters_layout: FiltersLayout::Panel,
+            filters_layout_explicit: false,
             visible_filter_count: DEFAULT_VISIBLE_FILTERS,
+            bar_columns: None,
+            active_chips: true,
+            filter_builder: None,
             filter_texts: FilterTexts::default(),
             columns_label: COLUMNS.clone(),
             per_page_options: Vec::new(),
@@ -110,6 +119,14 @@ impl Table {
         self
     }
 
+    /// 追加一个归入高级抽屉或折叠区的筛选器。
+    pub fn advanced_filter(mut self, filter: impl TableFilter) -> Self {
+        self.toolbar
+            .filters
+            .push(wrap_tier(filter, FilterTier::Advanced));
+        self
+    }
+
     pub fn filters<F>(mut self, filters: impl IntoIterator<Item = F>) -> Self
     where
         F: TableFilter,
@@ -119,6 +136,31 @@ impl Table {
                 .into_iter()
                 .map(|filter| Box::new(filter) as Box<dyn TableFilter>),
         );
+        self
+    }
+
+    /// 整组注入声明式筛选栏配置（布局、基础/高级筛选器、条件构建器与胶囊开关）。
+    pub fn filter_bar(mut self, bar: FilterBar) -> Self {
+        self.toolbar.filters.extend(bar.filters);
+        self.toolbar.filters_layout = bar.layout;
+        self.toolbar.filters_layout_explicit = true;
+        self.toolbar.visible_filter_count = bar.visible_count;
+        if let Some(columns) = bar.columns {
+            self.toolbar.bar_columns = Some(columns);
+        }
+        self.toolbar.active_chips = bar.active_chips;
+        if let Some(builder) = bar.builder {
+            self.toolbar.filter_builder = Some(builder);
+        }
+        if let Some(texts) = bar.texts {
+            self.toolbar.filter_texts = texts;
+        }
+        self
+    }
+
+    /// 挂接高级多条件构建器，供 `FiltersLayout::Bar` 抽屉或 `FiltersLayout::Query` 高级模式使用。
+    pub fn filter_builder(mut self, builder: FilterBuilder) -> Self {
+        self.toolbar.filter_builder = Some(builder);
         self
     }
 
@@ -132,9 +174,23 @@ impl Table {
         self
     }
 
-    /// 筛选区排布，缺省是折叠面板。三种排布共用同一组筛选器、URL 键与 wire 路径。
+    /// 筛选区排布，缺省是折叠面板。多种排布共用同一组筛选器、URL 键与 wire 路径。
     pub fn filters_layout(mut self, layout: FiltersLayout) -> Self {
         self.toolbar.filters_layout = layout;
+        self.toolbar.filters_layout_explicit = true;
+        self
+    }
+
+    /// 应用未显式指定筛选排布时回落到宿主默认值；已显式声明 `filters_layout` 或 `filter_bar` 时保持不变。
+    pub fn filters_layout_or(mut self, layout: FiltersLayout) -> Self {
+        if !self.toolbar.filters_layout_explicit {
+            self.toolbar.filters_layout = layout;
+        }
+        self
+    }
+
+    pub fn with_active_chips(mut self, active: bool) -> Self {
+        self.toolbar.active_chips = active;
         self
     }
 

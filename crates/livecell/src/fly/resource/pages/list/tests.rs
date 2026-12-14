@@ -400,3 +400,32 @@ async fn the_header_summary_sees_the_active_tab_filter() {
         .expect("approve a pending row");
     page.assert_see("scope=\"pending\"");
 }
+
+#[tokio::test]
+async fn panel_defaults_filters_layout_applies_to_list_page_when_not_overridden() {
+    use crate::fly::panel::{Panel, PanelAccess, PanelDefaults};
+    use crate::sdui::table::FiltersLayout;
+
+    struct AllowAll;
+
+    impl PanelAccess for AllowAll {
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+    }
+
+    let queue = ReviewQueue::<false>::seeded();
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(AllowAll))
+        .defaults(PanelDefaults::new().filters_layout(FiltersLayout::Bar))
+        .resource(queue)
+        .register(&runtime)
+        .expect("register panel with bar defaults");
+
+    let page = runtime
+        .test("/admin/review", Viewer::anonymous())
+        .await
+        .expect("mount list under bar defaults");
+    let html = crate::fly::strip_kx_anchors(page.html());
+    assert!(html.contains("class=\"kxed-bar-filter\""), "{html}");
+}

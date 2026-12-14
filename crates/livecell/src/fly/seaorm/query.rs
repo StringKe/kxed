@@ -3,10 +3,9 @@ use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::{Denied, Invalid};
 use crate::sdui::{cell_text, Record, RecordGroup, RecordPage, SortDirection, TableQuery, Viewer};
 use sea_orm::{
-    sea_query::{sea_value_to_json_value, LikeExpr},
-    ActiveModelTrait, ActiveValue, ColumnTrait, Condition, ConnectionTrait, EntityTrait,
-    IdenStatic, IntoActiveModel, Iterable, ModelTrait, Order, PrimaryKeyToColumn, QueryFilter,
-    QueryOrder, QuerySelect, QueryTrait, Select, TryIntoModel,
+    sea_query::sea_value_to_json_value, ActiveModelTrait, ActiveValue, ColumnTrait, Condition,
+    ConnectionTrait, EntityTrait, IdenStatic, IntoActiveModel, Iterable, ModelTrait, Order,
+    PrimaryKeyToColumn, QueryFilter, QueryOrder, QuerySelect, QueryTrait, Select, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
@@ -107,6 +106,9 @@ where
         for (name, value) in query.filters() {
             select = select.filter(self.column_filter(name, value)?);
         }
+        if let Some(cond) = self.conditions_filter(query)? {
+            select = select.filter(cond);
+        }
         Ok(select)
     }
 
@@ -161,84 +163,6 @@ where
             select = select.order_by(column, order(direction));
         }
         Ok(select)
-    }
-
-    pub(super) fn search_condition(&self, search: &str) -> Option<Condition> {
-        let mut columns = self.columns.values().filter(|rule| rule.search).peekable();
-        columns.peek()?;
-        Some(columns.fold(Condition::any(), |condition, rule| {
-            condition.add(rule.column.like(pattern(search)))
-        }))
-    }
-
-    pub(super) fn column_search(&self, name: &str, value: &str) -> StoreResult<Condition> {
-        let rule = self.column(name, |rule| rule.search)?;
-        Ok(Condition::all().add(rule.column.like(pattern(value))))
-    }
-
-    pub(super) fn column_filter(&self, name: &str, value: &Value) -> StoreResult<Condition> {
-        if let Some(condition) = self.date_range_filter(name, value)? {
-            return Ok(condition);
-        }
-        let rule = self.column(name, |rule| rule.filter)?;
-        let values = match value {
-            Value::Array(values) => values.as_slice(),
-            value => std::slice::from_ref(value),
-        };
-        let mut condition = Condition::any();
-        for value in values {
-            let value = self.typed_value(rule.column, value.clone())?;
-            condition = condition.add(rule.column.eq(value));
-        }
-        Ok(condition)
-    }
-
-    /// 将 `DateRangeFilter` 的 `<col>_from` / `<col>_to` 按 `ViewerTimezone::current()` 换算为 UTC 半开区间 `[start_utc, end_utc)` 下推。
-    fn date_range_filter(&self, name: &str, value: &Value) -> StoreResult<Option<Condition>> {
-        if self.columns.contains_key(name) {
-            return Ok(None);
-        }
-        let (base, is_from) = if let Some(base) = name.strip_suffix("_from") {
-            (base, true)
-        } else if let Some(base) = name.strip_suffix("_to") {
-            (base, false)
-        } else {
-            return Ok(None);
-        };
-        let rule = self.column(base, |rule| rule.filter)?;
-        let raw = cell_text(Some(value));
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return Ok(Some(Condition::all()));
-        }
-        let tz = crate::fly::panel::ViewerTimezone::current();
-        let range = tz
-            .day_utc_range(trimmed)
-            .map_err(|_| ResourceError::builtin(Invalid, "fly-error-filter-value"))?;
-        let (bound_iso, bound_secs) = if is_from {
-            (range.start_iso(), range.start_unix_secs())
-        } else {
-            (range.end_iso(), range.end_unix_secs())
-        };
-        // 优先按 UTC RFC3339 匹配 DateTimeUtc/文本列，其次尝试 Unix 秒整数列，最后回落纯 DATE 列。
-        let expr = if let Ok(typed) = self
-            .typed_value(rule.column, Value::String(bound_iso))
-            .or_else(|_| self.typed_value(rule.column, Value::Number(bound_secs.into())))
-        {
-            if is_from {
-                rule.column.gte(typed)
-            } else {
-                rule.column.lt(typed)
-            }
-        } else {
-            let typed = self.typed_value(rule.column, Value::String(trimmed.to_owned()))?;
-            if is_from {
-                rule.column.gte(typed)
-            } else {
-                rule.column.lte(typed)
-            }
-        };
-        Ok(Some(Condition::all().add(expr)))
     }
 
     pub(super) fn column(
@@ -307,14 +231,6 @@ pub(super) fn json_value(value: &sea_orm::Value) -> Value {
         other => return sea_value_to_json_value(other),
     };
     converted.expect("time values serialize to JSON strings")
-}
-
-fn pattern(search: &str) -> LikeExpr {
-    let literal = search
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    LikeExpr::new(format!("%{literal}%")).escape('\\')
 }
 
 pub(super) fn order(direction: SortDirection) -> Order {

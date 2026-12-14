@@ -1,9 +1,10 @@
 //! 栅格查询表单：控件写草稿，「查询」并进查询；折叠项带 `hidden` 留在 DOM，生效的筛选不会消失。
 //! 窄屏收成底部抽屉，开合复用 `kxedDrawer` 在前端即时生效再回传，服务端渲染不会把已打开的抽屉改回收起。
-//! 完整行为见 `plugins/livecell/sdui/docs/SDUI.md` 的查询表单一节。
+//! 支持按 `FilterTier::Basic/Advanced` 划分折叠项，并可在挂接 `FilterBuilder` 时切换普通/高级条件构造器。
 
 use super::{
-    filter_layout_style, write_action_button, write_field, write_submit_button, FilterArea,
+    builder, chips, filter_advanced_style, filter_layout_style, write_action_button, write_field,
+    write_mode_switch, write_submit_button, FilterArea,
 };
 use crate::sdui::overlay::drawer_field;
 use crate::sdui::schema::{Color, ElementKind, Variant};
@@ -47,31 +48,64 @@ fn sheet_open(area: &FilterArea<'_>) -> bool {
 }
 
 pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
-    if area.filters.is_empty() {
+    if area.filters.is_empty() && area.builder.is_none() {
         return false;
     }
     crate::sdui::bundles::push_sdui_components(sink);
     push_style(sink, filter_layout_style());
+    if area.builder.is_some() {
+        push_style(sink, filter_advanced_style());
+    }
     if area.trigger {
         let attrs = scope_attrs(area, AttrBag::new().class("kxed-query-filter-scope"));
         let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             write_scope_state(area, s);
             trigger(area, s);
             write_sheet(area, s);
+            chips::render(area, false, s);
         });
         sink.render(crate::view! {
             <div ..&attrs>{&body}</div>
         });
     } else {
         write_sheet(area, sink);
+        chips::render(area, false, sink);
     }
     true
+}
+
+fn is_folded_index(area: &FilterArea<'_>, index: usize, explicit_advanced: bool) -> bool {
+    if explicit_advanced {
+        area.filters[index].is_advanced()
+    } else {
+        index >= area.visible
+    }
 }
 
 fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     write_backdrop(area, sink);
     let open = area.state.is_filters_open();
-    let collapsible = area.filters.len() > area.visible;
+    let explicit_advanced = area.has_explicit_advanced();
+    let collapsible = if explicit_advanced {
+        true
+    } else {
+        area.filters.len() > area.visible
+    };
+    let hidden_active = if collapsible && !open {
+        area.filters
+            .iter()
+            .enumerate()
+            .filter(|(idx, f)| {
+                is_folded_index(area, *idx, explicit_advanced)
+                    && f.summary(&area.prepared(&***f)).is_some()
+            })
+            .count()
+    } else {
+        0
+    };
+    if hidden_active > 0 {
+        push_style(sink, filter_advanced_style());
+    }
     let id = area.id("query-filter");
     let form_attrs = shown(
         AttrBag::new()
@@ -84,31 +118,46 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     )
     .attr("x-ref", PANEL_REF)
     .attr("x-on:keydown.escape", "kxedEscape($event)")
+    .data("kxed-filter-form", "")
     .data(
         "livecell-key",
         format!("query-filter:{}", area.state.table()),
     );
+    let show_mode_switch = area.builder.is_some() && !area.filters.is_empty();
+    let advanced_mode = area.builder.is_some()
+        && (area.filters.is_empty() || area.state.filter_mode().is_advanced());
     let actions_class = ElementKind::QUERY_FILTER_ACTIONS.default_classes();
     let form_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         write_head(area, s);
-        for (index, filter) in area.filters.iter().enumerate() {
-            let prepared = area.prepared(&**filter).drafting();
-            let folded = collapsible && !open && index >= area.visible;
-            let label = filter.label(&area.ctx);
-            write_field(&label, folded, |inner| filter.control(&prepared, inner), s);
+        if show_mode_switch {
+            write_mode_switch(area, s);
+        }
+        if advanced_mode {
+            if let Some(b) = area.builder {
+                builder::render(area, b, true, s);
+            }
+        } else {
+            for (index, filter) in area.filters.iter().enumerate() {
+                let prepared = area.prepared(&**filter).drafting();
+                let folded = collapsible && !open && is_folded_index(area, index, explicit_advanced);
+                let label = filter.label(&area.ctx);
+                write_field(&label, folded, |inner| filter.control(&prepared, inner), s);
+            }
         }
     });
     let actions_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
         write_submit_button(area, &area.text(&area.texts.submit), s);
         if collapsible {
-            write_toggle(area, &id, open, s);
+            write_toggle(area, &id, open, hidden_active, s);
         }
     });
     sink.render(crate::view! {
         <div ..&form_attrs>
             {&form_body}
-            <div class={actions_class}>{&actions_body}</div>
+            @if !advanced_mode {
+                <div class={actions_class}>{&actions_body}</div>
+            }
         </div>
     });
 }
@@ -147,11 +196,7 @@ pub(crate) fn write_scope_state(area: &FilterArea<'_>, sink: &mut RenderSink<'_>
 /// 窄屏工具条里的「筛选」入口，按钮上的数字是已经生效的筛选条数。宽屏下 CSS 把它收起。
 pub(crate) fn trigger(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     push_style(sink, filter_layout_style());
-    let active = area
-        .filters
-        .iter()
-        .filter(|filter| filter.summary(&area.prepared(&***filter)).is_some())
-        .count();
+    let active = area.active_count();
     let attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
@@ -203,7 +248,13 @@ fn write_backdrop(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
 }
 
 /// 展开按钮写绝对的布尔值而不是切换意图，重挂回放与连点都落在同一个结论上。
-fn write_toggle(area: &FilterArea<'_>, controls: &str, open: bool, sink: &mut RenderSink<'_>) {
+fn write_toggle(
+    area: &FilterArea<'_>,
+    controls: &str,
+    open: bool,
+    hidden_active: usize,
+    sink: &mut RenderSink<'_>,
+) {
     let label = if open {
         area.text(&area.texts.collapse)
     } else {
@@ -219,6 +270,11 @@ fn write_toggle(area: &FilterArea<'_>, controls: &str, open: bool, sink: &mut Re
         .data("livecell-update", area.state.filters_open_target())
         .data("livecell-update-value", (!open).to_string());
     sink.render(crate::view! {
-        <button ..&attrs>{&label}</button>
+        <button ..&attrs>
+            {&label}
+            @if !open && hidden_active > 0 {
+                <span class="kxed-query-filter-hidden-count">{hidden_active}</span>
+            }
+        </button>
     });
 }

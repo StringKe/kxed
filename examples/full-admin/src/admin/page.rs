@@ -127,12 +127,51 @@ fn admits(row: &Value, name: &str, expected: &Value) -> bool {
                 .get(..bound.len())
                 .is_some_and(|day| day <= bound.as_str());
     }
+    if let Some(field) = name.strip_suffix("_min") {
+        return numeric_bound(row, field, expected, true);
+    }
+    if let Some(field) = name.strip_suffix("_max") {
+        return numeric_bound(row, field, expected, false);
+    }
+    if let Some(field) = name.strip_suffix("_prefix") {
+        let needle = scalar(expected);
+        return needle.is_empty()
+            || scalar(&row[field])
+                .to_lowercase()
+                .starts_with(&needle.to_lowercase());
+    }
+    if let Some(field) = name.strip_suffix("_contains") {
+        let needle = scalar(expected);
+        return needle.is_empty()
+            || scalar(&row[field])
+                .to_lowercase()
+                .contains(&needle.to_lowercase());
+    }
     let actual = scalar(&row[name]);
     match expected {
         Value::Array(options) => {
             options.is_empty() || options.iter().any(|option| scalar(option) == actual)
         }
         other => scalar(other).is_empty() || scalar(other) == actual,
+    }
+}
+
+fn numeric_bound(row: &Value, field: &str, expected: &Value, lower: bool) -> bool {
+    let bound_text = scalar(expected);
+    if bound_text.trim().is_empty() {
+        return true;
+    }
+    let Ok(bound) = bound_text.trim().parse::<f64>() else {
+        return false;
+    };
+    let actual_text = scalar(&row[field]);
+    let Ok(actual) = actual_text.trim().parse::<f64>() else {
+        return false;
+    };
+    if lower {
+        actual >= bound
+    } else {
+        actual <= bound
     }
 }
 

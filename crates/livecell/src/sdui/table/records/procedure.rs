@@ -2,7 +2,7 @@
 //! 列可见性、列顺序与密度只影响展示，不进 input；分组汇总、树形子行与展开行没有 JSON 形状，需要它们的表格保留自定义数据源。
 
 use super::{Record, RecordError, RecordPage, RecordSource, SharedRecordSource};
-use crate::sdui::table::query::{TablePagination, TableQuery};
+use crate::sdui::table::query::{FilterMatch, TablePagination, TableQuery};
 use crate::sdui::{EventCtx, LiveError, LiveErrorKind, LiveResult, MountCtx, OwnedProcedures};
 use serde_json::{json, Map, Value};
 use std::future::Future;
@@ -29,6 +29,12 @@ pub fn list_input(query: &TableQuery) -> Map<String, Value> {
     }
     if !query.filters().is_empty() {
         input.insert("filters".into(), json!(query.filters()));
+    }
+    if !query.conditions().is_empty() {
+        input.insert("filter_rules".into(), json!(query.conditions()));
+    }
+    if query.filter_match() == FilterMatch::Any {
+        input.insert("filter_match".into(), "any".into());
     }
     if let Some(parent) = query.tree_parent() {
         input.insert("parent".into(), parent.into());
