@@ -1,6 +1,6 @@
 use super::{
-    create_table_with_options, ensure_tiflash_replica, render_create_table, ColumnCommentExt,
-    RangePartition, TiDbTableOptions, TiFlashOutcome,
+    create_table_with_options, ensure_tiflash_replica, render_create_index, render_create_table,
+    ColumnCommentExt, RangePartition, TiDbTableOptions, TiFlashOutcome,
 };
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Alias, ColumnDef, Index, Table};
@@ -168,6 +168,39 @@ fn options_validation_rejects_invalid_bits_ttl_and_partitions() {
         )
         .validate()
         .is_err());
+}
+
+#[tokio::test]
+async fn index_comment_is_written_for_mysql_family_and_ignored_elsewhere() {
+    let index = Index::create()
+        .name("idx_an_events_created")
+        .table(Alias::new("an_events"))
+        .col(Alias::new("created_at"))
+        .to_owned();
+    let comment = Some("按时间查 'recent'");
+    for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
+        assert_eq!(
+            render_create_index(&index, dialect, comment).unwrap(),
+            "CREATE INDEX `idx_an_events_created` ON `an_events` (`created_at`) COMMENT '按时间查 ''recent'''"
+        );
+    }
+    assert!(render_create_index(&index, SqlDialect::TiDb, Some("a\0b")).is_err());
+    let postgres = render_create_index(&index, SqlDialect::Postgres, comment).unwrap();
+    assert!(!postgres.contains("COMMENT"), "{postgres}");
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let table = render_create_table(
+        &sample_events_table(SqlDialect::Sqlite),
+        SqlDialect::Sqlite,
+        &TiDbTableOptions::new(),
+    )
+    .unwrap();
+    for sql in [
+        table,
+        render_create_index(&index, SqlDialect::Sqlite, comment).unwrap(),
+    ] {
+        db.execute_unprepared(&sql).await.unwrap();
+    }
 }
 
 #[tokio::test]

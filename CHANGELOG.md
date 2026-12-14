@@ -11,6 +11,8 @@
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
   - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
 
+- **TiDB/MySQL 索引注释（`kxed`：`seaorm`）**。`render_create_index(&IndexCreateStatement, dialect, Some("注释"))` 按方言渲染独立 `CREATE INDEX`：MySQL 与 TiDB 追加 `COMMENT '...'`（转义单引号，拒绝 NUL），SQLite 与 PostgreSQL 忽略注释。
+
 - **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。测试里启用了 `MeshPlugin`（`mesh.enabled = true`）又没有 Hub 时，要把 `fly.accounts.sso.revocation.mode` 设为 `off`；`mesh.enabled = false` 时不核对吊销，无需设置。
 
 - **CORS 按路径前缀跳过（`kxed`：`security`）**。`security.cors.exempt_path_prefixes`（默认 `[]`，最多 64 项，按段边界匹配）命中的请求不经过 CORS 层，响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，带内容哈希的静态目录不再被 CDN 按 `Origin` 分裂缓存。
