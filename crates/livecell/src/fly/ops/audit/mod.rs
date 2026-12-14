@@ -1,4 +1,4 @@
-//! 只读操作审计日志页：直接读取框架已有的 `kxed_audit_log` 表，支持按 `kind`、`entity`、`actor_id` 筛选与游标分页，详情页展示变更前后 JSON 与脱敏字段列表。
+//! 只读操作审计日志页：直接读取框架已有的 `kxed_audit_log` 表，支持按 `kind`、`entity`、`subject_id`、`actor_id` 与日期区间筛选、游标分页，详情页展示变更前后 JSON 与脱敏字段列表。
 
 mod labels;
 #[cfg(test)]

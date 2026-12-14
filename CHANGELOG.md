@@ -17,6 +17,8 @@
 
 - **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
 
+- **操作日志页按记录标识与时间筛选（`kxed`：`livecell-fly-seaorm`）**。审计日志页新增 `subject_id` 精确筛选和 `created_at` 日期区间筛选，日期按 viewer 时区换算成 UTC 半开区间。`AuditLogFilter` 新增 `subject_id`、`created_from`、`created_to`（RFC 3339 UTC），`AuditLogQuery` 新增 `created_from`、`created_to`；按字段名逐个构造这两个结构体的代码需补上新字段或改用 `..Default::default()`，自定义 `AuditLogSource` / `AuditLogStore` 需按新字段过滤才能让筛选生效。
+
 ### 变更
 
 - **Livecell 页面直接返回视图**。`LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。`ctx.render`、`ctx.render_ref`、`ResourcePage::render`、`render_form` 和 `render_json` 返回可渲染值。`ActionChrome::content(ctx)` 也可以直接嵌入父模板。原有接收 `sink` 的页面写法和组件的 `render(sink)` 已移除。动态扩展点继续共享输出缓冲区和资源清单。`RenderSink::capture` 可在保留资源和事件路径时临时收集子树 HTML。

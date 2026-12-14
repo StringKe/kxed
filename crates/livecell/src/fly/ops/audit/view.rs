@@ -1,8 +1,9 @@
 use super::labels::{kind_label_key, localized_action, localized_entity};
 use crate::fly::i18n::{builtin, msg};
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, CustomFilter, DateColumn, FilterOption,
-    Infolist, Schema, SelectFilter, Table, TableState, TextColumn, TextEntry, TextInput,
+    cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, CustomFilter, DateColumn,
+    DateRangeFilter, FilterOption, Infolist, Schema, SelectFilter, Table, TableState, TextColumn,
+    TextEntry, TextInput,
 };
 use serde_json::Value;
 
@@ -115,6 +116,18 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
                 .placeholder(msg("fly-audit-log-entity-placeholder")),
         )
     });
+    let subject_filter =
+        CustomFilter::bound(msg("fly-audit-log-subject-id"), ["subject_id"], |filter| {
+            Schema::new().component(
+                TextInput::make(filter.field_name("subject_id"))
+                    .label(msg("fly-audit-log-subject-id"))
+                    .hidden_label()
+                    .placeholder(msg("fly-audit-log-subject-id-placeholder")),
+            )
+        });
+    let created_filter = DateRangeFilter::make("created_at")
+        .label(msg("fly-audit-log-created-at"))
+        .viewer_time_zone();
     let actor_filter = CustomFilter::bound(msg("fly-audit-log-actor-id"), ["actor_id"], |filter| {
         Schema::new().component(
             TextInput::make(filter.field_name("actor_id"))
@@ -163,7 +176,9 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
     table
         .filter(kind_filter)
         .filter(entity_filter)
+        .filter(subject_filter)
         .filter(actor_filter)
+        .filter(created_filter)
 }
 
 pub(super) fn summary_infolist(record: &Value) -> Infolist {

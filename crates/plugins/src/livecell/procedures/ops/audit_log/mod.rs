@@ -1,8 +1,9 @@
-//! 只读操作审计日志页的 procedure：直接读框架已有 `kxed_audit_log` 表（经 `AuditLogSource`），支持按 `kind`、`entity`、`actor_id` 筛选与游标分页，详情页附漂亮格式化 JSON 与脱敏字段摘要。
+//! 只读操作审计日志页的 procedure：直接读框架已有 `kxed_audit_log` 表（经 `AuditLogSource`），支持按 `kind`、`entity`、`subject_id`、`actor_id` 与日期区间筛选、游标分页，详情页附漂亮格式化 JSON 与脱敏字段摘要。
 
 use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
 use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource};
+use kxed_livecell::fly::{UtcRange, ViewerTimezone};
 use kxed_runtime::procedure::{query, FilterValue, ListInput};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -82,7 +83,10 @@ pub(super) async fn list(
         kind,
         exclude_kinds,
         entity: filter_text(&input, "entity"),
+        subject_id: filter_text(&input, "subject_id"),
         actor_id: filter_text(&input, "actor_id"),
+        created_from: day_bound(&input, "created_at_from", |range| range.start_iso())?,
+        created_to: day_bound(&input, "created_at_to", |range| range.end_iso())?,
     };
     let limit = effective_per_page(input.per_page);
     let mut rows = source(ctx)?
@@ -144,6 +148,22 @@ fn source(ctx: &AppCtx) -> Result<Arc<dyn AuditLogSource>, AppErr> {
         .state::<Arc<dyn AuditLogSource>>()
         .ok_or_else(|| AppErr::internal("the audit log source is not registered"))?;
     Ok((*state).clone())
+}
+
+/// 日期区间筛选器传来 `YYYY-MM-DD`，按页面的 viewer 时区换算成当天的 UTC 半开区间边界；与 Fly SeaORM 列表的下推规则一致。
+fn day_bound(
+    input: &ListInput,
+    key: &str,
+    pick: impl FnOnce(&UtcRange) -> String,
+) -> Result<Option<String>, AppErr> {
+    filter_text(input, key)
+        .map(|date| {
+            ViewerTimezone::current()
+                .day_utc_range(&date)
+                .map(|range| pick(&range))
+                .map_err(|_| AppErr::unprocessable("the audit log date filter is not YYYY-MM-DD"))
+        })
+        .transpose()
 }
 
 fn filter_text(input: &ListInput, key: &str) -> Option<String> {

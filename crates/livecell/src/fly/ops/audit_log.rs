@@ -128,14 +128,19 @@ pub struct AuditLogRecord {
     pub created_at: String,
 }
 
-/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth` / `authz_change` / `authz_decision`）、对象、操作者标识精确匹配，
-/// 支持 `exclude_kinds` 排除高频判定记录（例如默认隐藏 `authz_decision`，不改数据库全量落库）。
+/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth` / `authz_change` / `authz_decision`）、对象、对象标识、操作者标识精确匹配，
+/// 按 `created_at` 半开区间筛选，支持 `exclude_kinds` 排除高频判定记录（例如默认隐藏 `authz_decision`，不改数据库全量落库）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AuditLogFilter {
     pub kind: Option<String>,
     pub exclude_kinds: Vec<String>,
     pub entity: Option<String>,
+    pub subject_id: Option<String>,
     pub actor_id: Option<String>,
+    /// `created_at` 的 RFC 3339 UTC 下界（含），与 [`AuditLogRecord::created_at`] 同形。
+    pub created_from: Option<String>,
+    /// `created_at` 的 RFC 3339 UTC 上界（不含）。
+    pub created_to: Option<String>,
 }
 
 /// 操作审计日志的只读查询面，直接读取框架已有的 `kxed_audit_log` 表，不另建重复审计表。

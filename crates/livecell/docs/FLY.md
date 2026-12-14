@@ -566,7 +566,7 @@ panel.register(&runtime)?;
 
 | 能力 | 说明 |
 | --- | --- |
-| 列表筛选与分页 | 按 `id DESC` 游标分页，支持按 `kind`（`entity` / `record` / `auth`）、`entity`（表名或业务实体名）与 `actor_id` 筛选 |
+| 列表筛选与分页 | 按 `id DESC` 游标分页，支持按 `kind`（`entity` / `record` / `auth`）、`entity`（表名或业务实体名）、`subject_id`（记录标识，精确匹配）、`actor_id` 与 `created_at` 日期区间筛选；日期按 viewer 时区换算成 UTC 半开区间，自定义 `AuditLogSource` 从 `AuditLogFilter::created_from` / `created_to` 读到 RFC 3339 UTC 边界 |
 | 详情与脱敏展示 | 展示完整元数据、格式化 `changes` JSON（含 `before` / `after`），并将 `redacted` 脱敏字段名单独摘要展示，绝不暴露敏感明文 |
 | 权限与只读性 | 应用授权器检查 `Ops::Action::"ManageOps"`，该页只提供查询操作 |
 
