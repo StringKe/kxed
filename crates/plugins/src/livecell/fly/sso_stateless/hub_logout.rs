@@ -5,7 +5,11 @@ use super::StatelessSsoRuntime;
 use axum::http::HeaderMap;
 use kxed_core::auth::BoxFuture;
 use std::sync::Arc;
-#[cfg(any(feature = "mesh", test))]
+// 非 mesh 构建里只有 `tests/sso_hub_logout.rs` 调用下面两个方法，cfg 必须与该测试模块一致。
+#[cfg(any(
+    feature = "mesh",
+    all(test, feature = "livecell-fly-seaorm", feature = "seaorm-sqlite")
+))]
 use {
     super::{mesh_revocation::SsoRevokedEvent, now_unix},
     crate::auth::RevokeScope,
@@ -29,7 +33,10 @@ pub(crate) enum HubLogout {
 }
 
 impl StatelessSsoRuntime {
-    #[cfg(any(feature = "mesh", test))]
+    #[cfg(any(
+        feature = "mesh",
+        all(test, feature = "livecell-fly-seaorm", feature = "seaorm-sqlite")
+    ))]
     pub(crate) fn install_hub_session_ender(&self, ender: HubSessionEnder) {
         if let Ok(mut slot) = self.hub_session_ender.write() {
             *slot = Some(ender);
@@ -79,7 +86,10 @@ impl StatelessSsoRuntime {
 
     /// Hub 侧处理 Spoke 的退出：验签后只撤销票据所属的那一条会话，再推送给其他 Spoke。
     /// 不查吊销状态：已结束的会话再结束一次仍回 `true`，Spoke 重试是幂等的。
-    #[cfg(any(feature = "mesh", test))]
+    #[cfg(any(
+        feature = "mesh",
+        all(test, feature = "livecell-fly-seaorm", feature = "seaorm-sqlite")
+    ))]
     pub(crate) async fn end_session_from_ticket(&self, ticket: &str) -> Result<bool, AppErr> {
         let now = now_unix().ok_or_else(|| AppErr::internal("system clock is before 1970"))?;
         let claims = self.unseal(ticket, now).ok_or_else(AppErr::unauthorized)?;
