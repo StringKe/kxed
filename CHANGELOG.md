@@ -45,6 +45,12 @@
 
 - **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
 
+- **Fly 后台列表默认按创建时间倒序与多列排序完善（`kxed-livecell`、`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。
+  - `PanelDefaults::new()` 缺省启用 `created_at` 倒序，按表格 `TableCapabilities::allows_sort` 门控自动生效（未声明可排序 `created_at` 的资源安全跳过），列表导出同步继承该默认排序；新增 `PanelDefaults::without_default_sort`、`ListPage::{default_sort_asc,default_sort_desc,without_default_sort}`、`TableState::{default_sort_asc,default_sort_desc,default_sorts,without_default_sort,set_defaults}`、`TableQuery::without_default_sort`、`SeaOrmStore::{with_default_sort,with_default_sort_asc,with_default_sort_desc}` 与 `ListSpec::{default_sort,default_sort_asc,default_sort_desc,after_desc}`。
+  - 默认排序感知的列头切换：点击默认排序列在正反方向间切换，点击他列循环后回到默认排序并保持干净 URL；游标分页首页不再附带多余 `<表>_cursor=`；`ProcedureRecords`、`SeaOrmStore`、`HasMany` 与 `ManyToMany` 完整传递并执行多列排序（`ListInput` 新增排序上限与去重校验，`ListSpec` 补齐主键 tie-breaker）。
+  - 前端支持键盘 `Shift+Enter` 与 detached 首屏 `Shift+点击` 多列排序，并在存在未保存表单时保持离开确认拦截。
+  - 排序与分页性能优化：`SeaOrmStore`/`ManyToMany` 主键 tie-breaker 方向自动跟随最后排序键，非空列游标去除 `IS NULL` 表达式排序并启用行值元组比较，`PaginationMode::Simple` 在 `SeaOrmStore`、`ManyToMany` 与 `paginate_query` 全面跳过 `COUNT(*)`，标准分页改用扁平 `SELECT COUNT(*)`；`MemoryRecords` 采用 Schwartzian 预提取、零分配大小写无关比较、精确整数/RFC 3339 时间比较与 Top-K 局部排序；表头排序链接预计算基础 URL 消除重复克隆与解析；前端 `morph.updated` 缓存列宽并按帧合并固定列测量以消除强制回流。
+
 - **审计日志筛选**。Fly 支持按 `subject_id` 精确匹配和按 `created_at` 日期范围过滤。日期按查看者时区换算为 UTC 半开区间。
   - `AuditLogFilter` 增加 `subject_id`、`created_from`、`created_to`。时间字段为 RFC 3339 UTC 字符串。`AuditLogQuery` 增加后两个字段，类型为 `Option<DateTimeUtc>`。
   - 初始化时补齐新字段或使用 `..Default::default()`。自定义 `AuditLogSource` 和 `AuditLogStore` 需要应用新筛选条件。

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage } from './support/real-browser.mjs'
+import { launchBrowser, nextFrame, openPage } from './support/real-browser.mjs'
 
 const ASSETS = resolve(import.meta.dirname, '../../assets')
 const STYLE = ['tokens.css', 'motion.css', 'surface.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
@@ -139,12 +139,15 @@ test('multi-column pinning engine computes cumulative --kxed-pin-offset and inne
     assert.equal(initial.ce1.offset, `${initial.ce2.width}px`)
     assert.equal(initial.ce1.edge, 'end')
 
-    // 取消第二列固定并触发 morph.updated，第一列接替成为 start 边界。
-    await page.evaluate(() => {
+    // 取消第二列固定并触发 morph.updated，第一列在下一帧 rAF 接替成为 start 边界（不于同帧同步强排）。
+    const syncEdgeBeforeRaf = await page.evaluate(() => {
       document.getElementById('h-s2').removeAttribute('data-pin')
       document.getElementById('c-s2').removeAttribute('data-pin')
       window.$kxed.hooks.emit('morph.updated', { element: document.getElementById('host') })
+      return document.getElementById('h-s1').getAttribute('data-pin-edge')
     })
+    assert.equal(syncEdgeBeforeRaf, null)
+    await nextFrame(page)
     const afterMorph = await read()
     assert.equal(afterMorph.hs1.edge, 'start')
     assert.equal(afterMorph.hs2.edge, null)
@@ -348,5 +351,91 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
     assert.equal(await page.textContent('#stats'), '')
     assert.equal(await page.getAttribute('#stats', 'data-selected-count'), null)
   })
+  assert.deepEqual(failures, [])
+})
+
+test('morph.updated caches table column widths, skips unchanged DOM writes, and avoids row scans when nothing is selected', async () => {
+  const body = `
+    <div id="host" class="kxed-table-wrap" style="width: 560px;">
+      <div class="kxed-table-scroll">
+        <table id="cache-table" class="kxed-table" data-livecell-key="cache-grid">
+          <thead class="kxed-table-head">
+            <tr>
+              <th id="th-code" class="kxed-table-header-cell" data-pin="start" style="width: 140px; min-width: 140px;">
+                编码
+                <span id="resize-code" class="kxed-col-resize-handle" data-kxed-col-resize="code"></span>
+              </th>
+              <th class="kxed-table-header-cell">金额</th>
+            </tr>
+          </thead>
+          <tbody class="kxed-table-body">
+            <tr id="row-1" class="kxed-table-row">
+              <td class="kxed-table-cell" data-pin="start">ORD-1</td>
+              <td class="kxed-table-cell kxed-table-number">100</td>
+            </tr>
+            <tr id="row-2" class="kxed-table-row">
+              <td class="kxed-table-cell" data-pin="start">ORD-2</td>
+              <td class="kxed-table-cell kxed-table-number">200</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="stats" class="kxed-selection-stats" data-kxed-selection-stats></div>
+    </div>`
+  const init = () => {
+    localStorage.setItem('kxed:table-col-widths:cache-grid', JSON.stringify({ code: 188 }))
+  }
+  const failures = await within(
+    body,
+    async (page) => {
+      const metrics = await page.evaluate(async () => {
+        const th = document.getElementById('th-code')
+        const host = document.getElementById('host')
+        const row1 = document.getElementById('row-1')
+        const row2 = document.getElementById('row-2')
+        let storageReads = 0
+        let rowQueries = 0
+        let syncGcrDuringMorph = 0
+        let inMorph = false
+        const origGetItem = Storage.prototype.getItem
+        Storage.prototype.getItem = function (k) {
+          if (k === 'kxed:table-col-widths:cache-grid') storageReads += 1
+          return origGetItem.call(this, k)
+        }
+        for (const row of [row1, row2]) {
+          const origQs = row.querySelector.bind(row)
+          row.querySelector = (sel) => {
+            rowQueries += 1
+            return origQs(sel)
+          }
+        }
+        const origGcr = Element.prototype.getBoundingClientRect
+        Element.prototype.getBoundingClientRect = function () {
+          if (inMorph) syncGcrDuringMorph += 1
+          return origGcr.call(this)
+        }
+        let styleMutations = 0
+        const observer = new MutationObserver((records) => {
+          for (const rec of records) if (rec.attributeName === 'style') styleMutations += 1
+        })
+        observer.observe(th, { attributes: true, attributeFilter: ['style'] })
+
+        const initialWidth = th.style.width
+        inMorph = true
+        window.$kxed.hooks.emit('morph.updated', { element: host })
+        window.$kxed.hooks.emit('morph.updated', { element: host })
+        inMorph = false
+        await Promise.resolve()
+        observer.disconnect()
+        return { initialWidth, storageReads, rowQueries, syncGcrDuringMorph, styleMutations }
+      })
+      assert.equal(metrics.initialWidth, '188px')
+      assert.equal(metrics.storageReads, 0, 'repeated morph.updated should reuse cached widths without reading localStorage')
+      assert.equal(metrics.styleMutations, 0, 'unchanged th.style.width should not trigger redundant DOM style writes')
+      assert.equal(metrics.syncGcrDuringMorph, 0, 'morph.updated should defer pinned column measurement to rAF')
+      assert.equal(metrics.rowQueries, 0, 'updateSelectionStats should skip per-row queries when no row is selected')
+    },
+    { init },
+  )
   assert.deepEqual(failures, [])
 })

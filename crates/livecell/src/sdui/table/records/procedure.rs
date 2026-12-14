@@ -16,11 +16,13 @@ pub fn list_input(query: &TableQuery) -> Map<String, Value> {
     if !query.column_searches().is_empty() {
         input.insert("col_search".into(), json!(query.column_searches()));
     }
-    if let Some(sort) = query.sort() {
-        input.insert(
-            "sort".into(),
-            json!([{"column": sort.column(), "direction": sort.direction().as_str()}]),
-        );
+    if !query.sorts().is_empty() {
+        let sorts: Vec<Value> = query
+            .sorts()
+            .iter()
+            .map(|sort| json!({"column": sort.column(), "direction": sort.direction().as_str()}))
+            .collect();
+        input.insert("sort".into(), Value::Array(sorts));
     }
     if let Some(group) = query.group() {
         input.insert("group".into(), group.column().into());

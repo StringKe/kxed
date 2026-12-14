@@ -1,9 +1,81 @@
 //! 表级预计算的列静态属性与行级静态 HTML 模板，行渲染热循环直接借用。
 
 use super::fixed;
+use super::Frame;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::Column;
-use crate::sdui::HtmlBuffer;
+use crate::sdui::table::query::SortDirection;
+use crate::sdui::{AttrBag, AttrBagExt, HtmlBuffer};
+
+/// 生成排序列头的状态与链接属性：单次扫描排序列表并复用表级预计算的 `SortUrlTemplate`。
+pub(super) fn sort_header_link(
+    frame: &Frame<'_>,
+    label: &str,
+    key: &str,
+) -> (Option<SortDirection>, Option<usize>, AttrBag) {
+    let sorts = frame.state.query().sorts();
+    let active = sorts
+        .iter()
+        .enumerate()
+        .find(|(_, sort)| sort.column() == key);
+    let direction = active.map(|(_, sort)| sort.direction());
+    let priority = (sorts.len() > 1)
+        .then(|| active.map(|(idx, _)| idx + 1))
+        .flatten();
+    let (href, multi_href) = match &frame.sort_urls {
+        Some(urls) => (
+            urls.sort_url(frame.state.query(), frame.state.defaults(), key),
+            urls.multi_sort_url(frame.state.query(), frame.state.defaults(), key),
+        ),
+        None => (frame.state.sort_url(key), frame.state.multi_sort_url(key)),
+    };
+    let aria_label = sort_aria_label(label, direction, priority, frame.ctx.locale().as_str());
+    let link_attrs = AttrBag::new()
+        .class(ElementKind::TABLE_SORT.default_classes())
+        .aria("label", aria_label)
+        .data("kxed-multi-sort-url", multi_href)
+        .data("livecell-navigate", "")
+        .attr("href", href);
+    (direction, priority, link_attrs)
+}
+
+/// 生成排序列头链接的无障碍标签：向屏幕阅读器播报当前方向、多列优先级与 Shift+点击组合排序提示。
+fn sort_aria_label(
+    label: &str,
+    direction: Option<SortDirection>,
+    priority: Option<usize>,
+    locale: &str,
+) -> String {
+    let zh = locale.starts_with("zh") || locale.starts_with("ZH");
+    match (zh, direction, priority) {
+        (true, Some(SortDirection::Asc), Some(rank)) => {
+            format!("{label}（当前第 {rank} 级升序；Shift+点击可组合排序）")
+        }
+        (true, Some(SortDirection::Desc), Some(rank)) => {
+            format!("{label}（当前第 {rank} 级降序；Shift+点击可组合排序）")
+        }
+        (true, Some(SortDirection::Asc), None) => {
+            format!("{label}（当前升序；Shift+点击可组合排序）")
+        }
+        (true, Some(SortDirection::Desc), None) => {
+            format!("{label}（当前降序；Shift+点击可组合排序）")
+        }
+        (true, None, _) => format!("{label}（点击排序；Shift+点击可组合排序）"),
+        (false, Some(SortDirection::Asc), Some(rank)) => {
+            format!("{label} (sorted ascending, priority {rank}; Shift+click for multi-sort)")
+        }
+        (false, Some(SortDirection::Desc), Some(rank)) => {
+            format!("{label} (sorted descending, priority {rank}; Shift+click for multi-sort)")
+        }
+        (false, Some(SortDirection::Asc), None) => {
+            format!("{label} (sorted ascending; Shift+click for multi-sort)")
+        }
+        (false, Some(SortDirection::Desc), None) => {
+            format!("{label} (sorted descending; Shift+click for multi-sort)")
+        }
+        (false, None, _) => format!("{label} (click to sort; Shift+click for multi-sort)"),
+    }
+}
 
 /// 每列在表级一次性预计算的 `<td>` 静态属性元数据，行渲染热循环直接借用。
 pub(in crate::sdui::table) struct ColumnRenderMeta {

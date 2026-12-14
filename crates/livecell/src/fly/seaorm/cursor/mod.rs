@@ -3,10 +3,10 @@ mod plan;
 pub(super) use plan::{CursorColumn, CursorPlan, CursorRows};
 
 use super::{query::json_value, EntityKey, SeaOrmStore, StoreResult};
-use crate::sdui::{SortDirection, TableQuery};
+use crate::sdui::TableQuery;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, Iterable, ModelTrait,
-    PrimaryKeyToColumn, QueryTrait, Select, TryIntoModel, Value as SqlValue,
+    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, ModelTrait, QueryTrait, Select,
+    TryIntoModel, Value as SqlValue,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::json;
@@ -46,22 +46,7 @@ where
     }
 
     pub(super) fn cursor_start(&self, query: &TableQuery) -> StoreResult<CursorStart<E::Column>> {
-        let mut columns = Vec::new();
-        if let Some(group) = query.group() {
-            columns.push((
-                self.column(group.column(), |rule| rule.group)?.column,
-                group.direction(),
-            ));
-        }
-        if let Some(sort) = query.sort() {
-            columns.push((
-                self.column(sort.column(), |rule| rule.sort)?.column,
-                sort.direction(),
-            ));
-        }
-        for key in E::PrimaryKey::iter() {
-            columns.push((key.into_column(), SortDirection::Ascending));
-        }
+        let columns = self.order_columns(query)?;
         let plan = CursorPlan::new(
             query,
             json!([E::default().schema_name(), E::default().table_name()]),

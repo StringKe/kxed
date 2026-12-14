@@ -3,6 +3,7 @@ mod actions;
 mod authorization;
 mod bulk;
 mod bulk_report;
+mod default_sort;
 mod denied;
 mod derived;
 mod edit_save;

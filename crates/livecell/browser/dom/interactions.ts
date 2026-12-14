@@ -1,6 +1,5 @@
 import { prepareCarriers } from '../assets/builtin'
 import { KxedCommandError, reportError } from '../client/errors'
-import { fallbackNavigation, withinLivecellBase } from '../client/nav-fallback'
 import { restoreLimits, type RestoreLimits } from '../client/page-restore'
 import type { CommandTag, KxedResult } from '../protocol'
 import { utf8Bytes } from '../protocol/json'
@@ -10,6 +9,7 @@ import { FIELD_PREFIX } from './field-path'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
 import { eventDelay, EventTiming } from './event-timing'
+import { canNavigateClick, canNavigateKeydown, navigateLink } from './link-nav'
 import { ModalDialog } from './modal-dialog'
 import { noticeText } from './notice-text'
 import type { OptimisticFields, OptimisticOp } from './optimistic'
@@ -117,25 +117,10 @@ export class KxedInteractions {
 
   private click(event: Event) {
     if (!(event.target instanceof Element)) return
-    const link = event.target.closest<HTMLAnchorElement>('[data-livecell-navigate]')
     const mouseEvent = event as MouseEvent
-    if (link && this.canNavigate(link, mouseEvent)) {
-      const multiSort = link.dataset?.kxedMultiSortUrl || link.getAttribute?.('data-kxed-multi-sort-url')
-      const targetHref = (mouseEvent.shiftKey && multiSort) || link.href
-      const url = new URL(targetHref, window.location.href)
-      if (url.origin !== window.location.origin || url.hash) return
-      // 没有 page root 的宿主页面（例如 Fly 导入页）没有页面连接，可缓存首屏在第一次交互之前也没有服务端 page，链接交给浏览器整页跳转。
-      const root = document.querySelector<HTMLElement>('[data-livecell-page]')
-      if (!root || root.dataset.livecellDetached !== undefined) return this.onFullPageClick?.(event)
-      const base = root.dataset.livecellBase || (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-base]')?.dataset.livecellBase : undefined)
-      if (!withinLivecellBase(url.pathname, base)) return this.onFullPageClick?.(event)
-      event.preventDefault()
-      if (link.dataset.kxedBusy === 'true' || root.dataset.kxedLeaving !== undefined) return
-      // 只改查询串的导航（表格排序、翻页、标签筛选）是页内刷新：忙碌写在链接上，由所在区块显示加载遮罩，不出全局进度条、不淡出内容区。
-      const inPlace = url.pathname === window.location.pathname
-      void this.host.navigate(url.pathname + url.search, inPlace ? link : undefined, link).catch((error) => {
-        fallbackNavigation(url.href, error)
-      })
+    const link = event.target.closest<HTMLAnchorElement>('[data-livecell-navigate]') ?? (mouseEvent.shiftKey ? event.target.closest<HTMLAnchorElement>('a[data-kxed-multi-sort-url]') : null)
+    if (link && canNavigateClick(link, mouseEvent)) {
+      navigateLink(link, event, mouseEvent.shiftKey, this.host, this.onFullPageClick)
       return
     }
     if (this.action(event, 'click') || this.update(event, 'click')) return
@@ -255,15 +240,19 @@ export class KxedInteractions {
     this.limitDialog.show(text.title, text.message, [{ label: text.dismiss, className: 'kxed-color-primary' }], trigger)
   }
 
-  private canNavigate(link: HTMLAnchorElement, event: MouseEvent) {
-    const allowShift = event.shiftKey && Boolean(link.dataset?.kxedMultiSortUrl || link.getAttribute?.('data-kxed-multi-sort-url'))
-    return !event.defaultPrevented && !link.download && (!link.target || link.target.toLowerCase() === '_self') && !event.metaKey && !event.ctrlKey && (!event.shiftKey || allowShift) && !event.altKey && event.button === 0
-  }
-
   private interact(event: Event, trigger: string) {
     if (composing(event) || event.defaultPrevented) return
+    if (trigger === 'keydown' && this.keydownNavigate(event as KeyboardEvent)) return
     if (this.action(event, trigger) || (trigger === 'change' && this.update(event, 'change'))) return
     this.model(event, trigger)
+  }
+
+  private keydownNavigate(event: KeyboardEvent): boolean {
+    if (!event.shiftKey || event.key !== 'Enter' || !(event.target instanceof Element)) return false
+    const link = event.target.closest<HTMLAnchorElement>('[data-livecell-navigate]') ?? event.target.closest<HTMLAnchorElement>('a[data-kxed-multi-sort-url]')
+    if (!link || !canNavigateKeydown(link, event)) return false
+    navigateLink(link, event, true, this.host, this.onFullPageClick)
+    return true
   }
 
   // `data-livecell-update="<路径>"` 加 `data-livecell-update-value="<JSON>"`：把渲染期确定的值写到路径，与 model 回传同一条 update 通道。表单控件在 change 时发，其余元素在 click 时发。

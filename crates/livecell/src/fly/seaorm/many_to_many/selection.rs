@@ -4,10 +4,18 @@ use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::Denied;
 use crate::sdui::{SortDirection, TableQuery};
 use sea_orm::{
-    Condition, EntityTrait, IntoActiveModel, Iterable, Order, PrimaryKeyToColumn, QueryFilter,
-    QueryOrder, Select, TryIntoModel,
+    ColumnTrait, Condition, EntityTrait, IdenStatic, IntoActiveModel, Iterable, PrimaryKeyToColumn,
+    QueryFilter, QueryOrder, Select, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
+
+#[derive(Clone, Copy)]
+pub(super) enum RelationColumn<R, J> {
+    Related(R),
+    Pivot(J),
+}
+
+pub(super) type OrderedRelationColumn<R, J> = (RelationColumn<R, J>, String, SortDirection);
 
 impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J>
 where
@@ -18,7 +26,7 @@ where
     EntityKey<R>: Serialize,
     EntityKey<J>: Serialize,
 {
-    pub(super) fn select(&self, query: &TableQuery) -> StoreResult<Select<R>> {
+    pub(super) fn filter_select(&self, query: &TableQuery) -> StoreResult<Select<R>> {
         let mut select = R::find();
         if !query.search().is_empty() {
             let related = self.related.search_condition(query.search());
@@ -46,39 +54,76 @@ where
             };
             select = select.filter(condition);
         }
-        if let Some(group) = query.group() {
-            select = self.ordered(select, group.column(), group.direction(), true)?;
-        }
-        if let Some(sort) = query.sort() {
-            select = self.ordered(select, sort.column(), sort.direction(), false)?;
-        }
-        for key in R::PrimaryKey::iter() {
-            select = select.order_by(key.into_column(), Order::Asc);
-        }
         Ok(select)
     }
 
-    fn ordered(
+    /// 统一解析多对多 `group`、多列 `sorts` 与目标主键 tie-breaker：按 `(是否中间表, 列名)` 去重，主键方向跟随最后排序/分组键。
+    pub(super) fn order_columns(
         &self,
-        select: Select<R>,
-        field: &str,
-        direction: SortDirection,
-        grouping: bool,
-    ) -> StoreResult<Select<R>> {
-        Ok(match self.pivot_column(field) {
-            Some(column) => select.order_by(
-                self.links
-                    .related
-                    .column(column, |rule| if grouping { rule.group } else { rule.sort })?
-                    .column,
-                order(direction),
-            ),
-            None => select.order_by(
-                self.related
-                    .column(field, |rule| if grouping { rule.group } else { rule.sort })?
-                    .column,
-                order(direction),
-            ),
-        })
+        query: &TableQuery,
+    ) -> StoreResult<Vec<OrderedRelationColumn<R::Column, J::Column>>> {
+        let mut columns = Vec::new();
+        let mut seen = Vec::new();
+        let fields = query
+            .group()
+            .map(|group| (group.column(), group.direction(), true))
+            .into_iter()
+            .chain(
+                query
+                    .sorts()
+                    .iter()
+                    .map(|sort| (sort.column(), sort.direction(), false)),
+            );
+        for (field, direction, grouping) in fields {
+            let (column, dedup_key) = match self.pivot_column(field) {
+                Some(name) => {
+                    let col = self
+                        .links
+                        .related
+                        .column(name, |rule| if grouping { rule.group } else { rule.sort })?
+                        .column;
+                    (RelationColumn::Pivot(col), (true, col.as_str()))
+                }
+                None => {
+                    let col = self
+                        .related
+                        .column(field, |rule| if grouping { rule.group } else { rule.sort })?
+                        .column;
+                    (RelationColumn::Related(col), (false, col.as_str()))
+                }
+            };
+            if !seen.contains(&dedup_key) {
+                seen.push(dedup_key);
+                columns.push((column, field.to_owned(), direction));
+            }
+        }
+        let tie_direction = columns
+            .last()
+            .map(|(_, _, direction)| *direction)
+            .unwrap_or(SortDirection::Ascending);
+        for key in R::PrimaryKey::iter() {
+            let col = key.into_column();
+            let dedup_key = (false, col.as_str());
+            if !seen.contains(&dedup_key) {
+                seen.push(dedup_key);
+                columns.push((
+                    RelationColumn::Related(col),
+                    col.json_key().to_owned(),
+                    tie_direction,
+                ));
+            }
+        }
+        Ok(columns)
+    }
+
+    pub(super) fn select(&self, query: &TableQuery) -> StoreResult<Select<R>> {
+        let mut select = self.filter_select(query)?;
+        for (column, _, direction) in self.order_columns(query)? {
+            select = match column {
+                RelationColumn::Related(col) => select.order_by(col, order(direction)),
+                RelationColumn::Pivot(col) => select.order_by(col, order(direction)),
+            };
+        }
+        Ok(select)
     }
 }

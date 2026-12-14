@@ -3,10 +3,28 @@
 use super::{EntityKey, SeaOrmStore, StoreResult};
 use crate::sdui::{Record, RecordPage, TableQuery, Viewer, MAX_PER_PAGE};
 use sea_orm::{
+    sea_query::{Expr, SelectStatement},
     ConnectionTrait, EntityTrait, IntoActiveModel, PaginatorTrait, QuerySelect, Select,
     TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
+
+/// 对无 `DISTINCT` / `GROUP BY` / `LIMIT` 的查询直接构造扁平 `SELECT COUNT(*)`，避免子查询全列投影阻碍覆盖索引。
+pub(super) async fn count_rows<C: ConnectionTrait>(
+    db: &C,
+    mut query: SelectStatement,
+) -> StoreResult<u64> {
+    query
+        .clear_selects()
+        .clear_order_by()
+        .reset_limit()
+        .reset_offset()
+        .expr(Expr::cust("COUNT(*) AS num_items"));
+    let Some(row) = db.query_one(&query).await? else {
+        return Ok(0);
+    };
+    Ok(row.try_get::<i64>("", "num_items")? as u64)
+}
 
 pub(crate) fn pagination_bounds(page: u32, per_page: u32) -> (u64, u64, u64) {
     let page = u64::from(page.max(1));
@@ -38,7 +56,8 @@ where
 }
 
 impl<E: EntityTrait> SeaOrmStore<E> {
-    /// 对自定义 `Select<E>` 下推 `COUNT(*)` + `OFFSET/LIMIT` 并经闭包投影为 `RecordPage`，无需全量 `.all()` 内存分页。
+    /// 对自定义 `Select<E>` 下推分页并经闭包投影为 `RecordPage`，无需全量 `.all()` 内存分页；
+    /// `PaginationMode::Simple` 跳过 `COUNT(*)` 改用 `LIMIT + 1` 判定 `has_more`。
     /// 不自动套用 `scope` 或 `audit`，调用方须在传入的 `select` 中自行附加租户与权限过滤。
     pub async fn paginate_query<C, P>(
         db: &C,
@@ -51,12 +70,29 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         C: ConnectionTrait,
         P: FnMut(&E::Model) -> StoreResult<Record>,
     {
-        let (models, total) = paginate_select(db, select, query.page(), query.per_page()).await?;
+        let (models, total, has_more) = if query.is_simple_pagination() {
+            let (_, per_page, offset) = pagination_bounds(query.page(), query.per_page());
+            let mut models = select.offset(offset).limit(per_page + 1).all(db).await?;
+            let more = models.len() as u64 > per_page;
+            models.truncate(per_page as usize);
+            (models, None, Some(more))
+        } else {
+            let (models, total) =
+                paginate_select(db, select, query.page(), query.per_page()).await?;
+            (models, Some(total), None)
+        };
         let mut records = Vec::with_capacity(models.len());
         for model in &models {
             records.push(project(model)?);
         }
-        Ok(RecordPage::new(records).with_total(total))
+        let mut page = RecordPage::new(records);
+        if let Some(total) = total {
+            page = page.with_total(total);
+        }
+        if let Some(more) = has_more {
+            page = page.with_more(more);
+        }
+        Ok(page)
     }
 }
 

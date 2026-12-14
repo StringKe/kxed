@@ -86,24 +86,75 @@ impl CursorPlan {
         self.boundary.as_deref()
     }
 
-    /// SeaORM Cursor 只有统一排序方向；混合列方向与 nullable 列需要显式的字典序条件。
+    /// 非空列不附加 `NULLS FIRST/LAST`（避免 MySQL/TiDB 生成 `col IS NULL` 表达式排序破坏索引）；
+    /// 全部非空且同方向时使用行值比较 `(c1, c2) < (v1, v2)` 走复合索引精确 seek，其余场景回退字典序 OR 并附首列范围下推。
     pub fn apply(&self, query: &mut SelectStatement, values: Option<Vec<SqlValue>>) {
         query.clear_order_by().limit(self.limit as u64 + 1);
         for column in &self.columns {
             let ascending = (column.direction == SortDirection::Ascending) != self.before;
-            query.order_by_with_nulls(
-                column.reference.clone(),
-                if ascending { Order::Asc } else { Order::Desc },
-                if ascending {
-                    NullOrdering::First
-                } else {
-                    NullOrdering::Last
-                },
-            );
+            let order = if ascending { Order::Asc } else { Order::Desc };
+            if column.nullable {
+                query.order_by_with_nulls(
+                    column.reference.clone(),
+                    order,
+                    if ascending {
+                        NullOrdering::First
+                    } else {
+                        NullOrdering::Last
+                    },
+                );
+            } else {
+                query.order_by(column.reference.clone(), order);
+            }
         }
         let Some(values) = values else {
             return;
         };
+        if self.columns.is_empty() {
+            return;
+        }
+        let first_ascending =
+            (self.columns[0].direction == SortDirection::Ascending) != self.before;
+        let all_non_null = self.columns.iter().all(|column| !column.nullable)
+            && values.iter().all(|value| *value != value.as_null());
+        let uniform_direction = self.columns.iter().all(|column| {
+            ((column.direction == SortDirection::Ascending) != self.before) == first_ascending
+        });
+        if all_non_null && uniform_direction {
+            let predicate = if self.columns.len() == 1 {
+                let expr = Expr::col(self.columns[0].reference.clone());
+                let value = values.into_iter().next().expect("single cursor value");
+                if first_ascending {
+                    expr.gt(value)
+                } else {
+                    expr.lt(value)
+                }
+            } else {
+                let lhs = Expr::tuple(
+                    self.columns
+                        .iter()
+                        .map(|column| Expr::col(column.reference.clone())),
+                );
+                let rhs = Expr::tuple(values.into_iter().map(Expr::val));
+                if first_ascending {
+                    lhs.gt(rhs)
+                } else {
+                    lhs.lt(rhs)
+                }
+            };
+            query.and_where(predicate);
+            return;
+        }
+        // 回退字典序 OR 时若首列非空，附加前导范围谓词让优化器至少能对首列做索引范围扫描。
+        if self.columns.len() > 1 && !self.columns[0].nullable && values[0] != values[0].as_null() {
+            let first_expr = Expr::col(self.columns[0].reference.clone());
+            let bound = if first_ascending {
+                first_expr.gte(values[0].clone())
+            } else {
+                first_expr.lte(values[0].clone())
+            };
+            query.and_where(bound);
+        }
         let mut boundary = Condition::any();
         let mut prefix = Condition::all();
         for (column, value) in self.columns.iter().zip(values) {

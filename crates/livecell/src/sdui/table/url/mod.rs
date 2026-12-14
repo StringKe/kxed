@@ -5,6 +5,7 @@ mod sort;
 mod view;
 
 pub(crate) use codec::{decode_filter_value, element_shape};
+pub(crate) use sort::SortUrlTemplate;
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
 use codec::{encode_filter_value, pair, parse_pairs, raw_pairs, segment_key};
@@ -130,10 +131,7 @@ impl TableUrl {
 
     /// 把本表的查询写回 query string：其他表与未知键按原顺序原样保留，等于 defaults 的键不出现，被清掉的默认筛选写成空串。
     pub fn encode(&self, existing: &str, query: &TableQuery, defaults: &TableQuery) -> String {
-        let mut parts: Vec<String> = raw_pairs(existing)
-            .filter(|segment| !self.owns(&segment_key(segment)))
-            .map(|segment| segment.to_string())
-            .collect();
+        let mut parts = self.preserved_external_pairs(existing);
         parts.extend(self.own_pairs(query, defaults));
         parts.join("&")
     }
@@ -245,14 +243,19 @@ impl TableUrl {
         }
     }
 
-    fn own_pairs(&self, query: &TableQuery, defaults: &TableQuery) -> Vec<String> {
+    pub(super) fn preserved_external_pairs<'a>(&'a self, existing: &'a str) -> Vec<String> {
+        raw_pairs(existing)
+            .filter(|segment| !self.owns(&segment_key(segment)))
+            .map(|segment| segment.to_string())
+            .collect()
+    }
+
+    pub(super) fn non_sort_after_pairs(
+        &self,
+        query: &TableQuery,
+        defaults: &TableQuery,
+    ) -> Vec<String> {
         let mut pairs = Vec::new();
-        if query.search() != defaults.search() {
-            pairs.push(pair(&self.key(KEY_SEARCH), query.search()));
-        }
-        if query.sorts() != defaults.sorts() {
-            pairs.extend(self.sort_pairs(query));
-        }
         if query.group() != defaults.group() {
             pairs.extend(self.group_pairs(query));
         }
@@ -265,11 +268,25 @@ impl TableUrl {
             pairs.push(pair(&self.key(KEY_TAB), query.tab().unwrap_or_default()));
         }
         pairs.extend(self.view_pairs(query, defaults));
+        pairs
+    }
+
+    fn own_pairs(&self, query: &TableQuery, defaults: &TableQuery) -> Vec<String> {
+        let mut pairs = Vec::new();
+        if query.search() != defaults.search() {
+            pairs.push(pair(&self.key(KEY_SEARCH), query.search()));
+        }
+        if query.sorts() != defaults.sorts() {
+            pairs.extend(self.sort_pairs(query));
+        }
+        pairs.extend(self.non_sort_after_pairs(query, defaults));
         if query.uses_cursor() {
-            pairs.push(pair(
-                &self.key(KEY_CURSOR),
-                query.cursor().unwrap_or_default(),
-            ));
+            if query.cursor() != defaults.cursor() {
+                pairs.push(pair(
+                    &self.key(KEY_CURSOR),
+                    query.cursor().unwrap_or_default(),
+                ));
+            }
         } else if defaults.uses_cursor() || query.page() != defaults.page() {
             pairs.push(pair(&self.key(KEY_PAGE), &query.page().to_string()));
         }

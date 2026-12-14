@@ -4,6 +4,7 @@ import { scheduleScrollLock, syncScrollLock } from './scroll-lock'
 import { KxedHooks } from '../extensions'
 import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { WireMessage } from '../protocol'
+import { isSameWindowLink, isShiftMultiSort, multiSortUrl } from './link-nav'
 import { ModalDialog } from './modal-dialog'
 import { node } from './node'
 import { connectionNoticeText, disconnectReasonHint, noticeText } from './notice-text'
@@ -54,7 +55,8 @@ export class KxedUiState {
     })
     document.addEventListener('input', (event) => this.markDirty(event))
     document.addEventListener('change', (event) => this.markDirty(event))
-    document.addEventListener('click', (event) => this.confirmLeave(event), true)
+    document.addEventListener('click', (event) => this.confirmLeave(event, false), true)
+    document.addEventListener('keydown', (event) => this.confirmLeave(event, true), true)
     this.render()
   }
 
@@ -65,11 +67,12 @@ export class KxedUiState {
     return this.unconfirmed.size > 0 || form.hasAttribute('data-kxed-unsaved')
   }
 
-  // 捕获阶段先于站内导航与默认跳转：先作废这次点击再问；选择离开后重放同一个链接，这时本页已不拦截，站内导航照常接手。
-  private confirmLeave(event: Event) {
+  // 捕获阶段先于站内导航与默认跳转：先作废这次点击或 Shift+Enter 再问；选择离开后重放同一链接，这时本页已不拦截，站内导航照常接手。
+  private confirmLeave(event: Event, isKeydown: boolean) {
     if (!(event.target instanceof Element) || event.defaultPrevented) return
     const link = event.target.closest<HTMLAnchorElement>('a[href]')
-    if (!link || !this.leaves(link, event as MouseEvent) || !this.unsaved()) return
+    if (!link || !this.leaves(link, event, isKeydown) || !this.unsaved()) return
+    const multiSort = isShiftMultiSort(link, event as MouseEvent | KeyboardEvent)
     event.preventDefault()
     event.stopImmediatePropagation()
     const text = noticeText('leave', document.querySelector(CONFIRM_LEAVE))
@@ -77,24 +80,43 @@ export class KxedUiState {
       text.title,
       text.message,
       [
-        { label: text.discard, className: 'kxed-color-default kxed-button-outlined', run: () => this.leave(link) },
+        { label: text.discard, className: 'kxed-color-default kxed-button-outlined', run: () => this.leave(link, multiSort) },
         { label: text.stay, className: 'kxed-color-primary' },
       ],
       link,
     )
   }
 
-  private leave(link: HTMLAnchorElement) {
+  private leave(link: HTMLAnchorElement, multiSort = false) {
     this.leaveConfirmed = true
     this.syncLeaveGuard(false)
+    if (multiSort) {
+      const targetHref = multiSortUrl(link) || link.href
+      if (link.isConnected && typeof link.dispatchEvent === 'function' && typeof MouseEvent === 'function') {
+        const replay = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, shiftKey: true })
+        if (!link.dispatchEvent(replay)) return
+      }
+      window.location.assign(new URL(targetHref, window.location.href).href)
+      return
+    }
     if (link.isConnected) link.click()
     else window.location.assign(link.href)
   }
 
-  private leaves(link: HTMLAnchorElement, event: MouseEvent) {
-    if (link.download || (link.target && link.target.toLowerCase() !== '_self')) return false
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return false
-    const url = new URL(link.href, window.location.href)
+  private leaves(link: HTMLAnchorElement, event: Event, isKeydown: boolean) {
+    if (!isSameWindowLink(link)) return false
+    const multiSort = multiSortUrl(link)
+    if (isKeydown) {
+      const keyEvent = event as KeyboardEvent
+      if (keyEvent.key !== 'Enter' || !keyEvent.shiftKey || !multiSort || keyEvent.isComposing) return false
+      if (keyEvent.metaKey || keyEvent.ctrlKey || keyEvent.altKey || keyEvent.repeat) return false
+    } else {
+      const mouseEvent = event as MouseEvent
+      const allowShift = Boolean(mouseEvent.shiftKey && multiSort)
+      if (mouseEvent.metaKey || mouseEvent.ctrlKey || (mouseEvent.shiftKey && !allowShift) || mouseEvent.altKey || mouseEvent.button !== 0) return false
+    }
+    const targetHref = ((event as MouseEvent | KeyboardEvent).shiftKey && multiSort) || link.href
+    const url = new URL(targetHref, window.location.href)
     return !(url.pathname === window.location.pathname && url.search === window.location.search && url.hash)
   }
 

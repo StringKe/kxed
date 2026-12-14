@@ -81,7 +81,9 @@ export const tableGridPlugin: KxedPlugin = {
     const observed = new Set<Element>()
     let suppressClickHandle: Element | null = null
     let scrollRaf = 0
+    let pinRaf = 0
     const pendingScrolls = new Set<HTMLElement>()
+    const pendingPinTables = new Set<HTMLTableElement>()
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver((entries) => {
@@ -127,7 +129,30 @@ export const tableGridPlugin: KxedPlugin = {
       table.querySelectorAll<HTMLElement>('thead th[data-pin]').forEach((th) => observeEl(th))
     }
 
-    const refreshScope = (scope: ParentNode) => {
+    const flushPinnedTables = () => {
+      pinRaf = 0
+      const tables = Array.from(pendingPinTables)
+      pendingPinTables.clear()
+      const commits: Array<() => void> = []
+      for (const table of tables) {
+        if (!table.isConnected) continue
+        const commit = preparePinnedColumns(table)
+        if (commit) commits.push(commit)
+      }
+      for (const commit of commits) commit()
+    }
+
+    const schedulePinnedSync = (table: HTMLTableElement) => {
+      if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+        syncPinnedColumns(table)
+        return
+      }
+      pendingPinTables.add(table)
+      if (pinRaf) return
+      pinRaf = window.requestAnimationFrame(flushPinnedTables)
+    }
+
+    const refreshScope = (scope: ParentNode, deferPin = false) => {
       pruneObserved()
       const tables: HTMLTableElement[] = []
       if (scope instanceof HTMLTableElement) tables.push(scope)
@@ -136,9 +161,11 @@ export const tableGridPlugin: KxedPlugin = {
         const isNewTable = !observed.has(table)
         restoreTableWidths(table)
         observeTable(table)
-        // 新挂载的表格由 ResizeObserver 在本帧首次布局后、绘制前自动回调 syncPinnedColumns，
-        // 避免在 morph.updated 同帧内强制触发额外的整树同步 RecalcStyle + Layout。
-        if (!isNewTable || !resizeObserver) syncPinnedColumns(table)
+        // 新挂载的表格由 ResizeObserver 在首次布局后自动回调；已有表格在 morph.updated 下合入 rAF，避免紧接列宽写入后同步强排。
+        if (!isNewTable || !resizeObserver) {
+          if (deferPin) schedulePinnedSync(table)
+          else syncPinnedColumns(table)
+        }
         updateSelectionStats(table)
       }
     }
@@ -291,7 +318,7 @@ export const tableGridPlugin: KxedPlugin = {
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('keydown', onKeydown)
     const disposers = [
-      kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element || document)),
+      kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element || document, true)),
       kxed.hook('page.changed', () => {
         setFocusedCell(null)
       }),
@@ -299,6 +326,8 @@ export const tableGridPlugin: KxedPlugin = {
 
     return () => {
       if (scrollRaf) window.cancelAnimationFrame(scrollRaf)
+      if (pinRaf) window.cancelAnimationFrame(pinRaf)
+      pendingPinTables.clear()
       resizeObserver?.disconnect()
       observed.clear()
       document.removeEventListener('pointerdown', onPointerDown)

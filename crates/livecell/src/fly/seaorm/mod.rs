@@ -32,7 +32,9 @@ pub use scope::DataScope;
 pub use sea_orm;
 
 use crate::fly::ResourceError;
-use crate::sdui::{record_loader, ComponentFuture, SharedRecordSource, TableQuery, Viewer};
+use crate::sdui::{
+    record_loader, ComponentFuture, SharedRecordSource, SortDirection, TableQuery, Viewer,
+};
 use audit::Audit;
 use sea_orm::{
     ColumnTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, PrimaryKeyToColumn,
@@ -56,6 +58,7 @@ pub struct SeaOrmStore<E: EntityTrait> {
     scope: ScopeResolver<E>,
     project: Projection<E>,
     key_field: String,
+    default_sort: Option<(E::Column, SortDirection)>,
     audit: Audit<E>,
     tidb: Arc<OnceCell<bool>>,
 }
@@ -101,6 +104,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             scope: Arc::new(move |viewer| Box::pin(scope(viewer))),
             project: Arc::new(project),
             key_field: "id".to_string(),
+            default_sort: None,
             audit: Audit::detect(),
             tidb: Arc::new(OnceCell::new()),
         })
@@ -127,6 +131,20 @@ impl<E: EntityTrait> SeaOrmStore<E> {
     pub fn with_key_field(mut self, field: impl Into<String>) -> Self {
         self.key_field = field.into();
         self
+    }
+
+    /// 配置查询未指定排序时的默认排序列与方向；同时作用于页码、Simple 与游标分页并驱动主键 tie-breaker 同向。
+    pub fn with_default_sort(mut self, column: E::Column, direction: SortDirection) -> Self {
+        self.default_sort = Some((column, direction));
+        self
+    }
+
+    pub fn with_default_sort_asc(self, column: E::Column) -> Self {
+        self.with_default_sort(column, SortDirection::Ascending)
+    }
+
+    pub fn with_default_sort_desc(self, column: E::Column) -> Self {
+        self.with_default_sort(column, SortDirection::Descending)
     }
 
     /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在先前快照，写不提交。

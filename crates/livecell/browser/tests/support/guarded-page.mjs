@@ -78,6 +78,10 @@ export function guardedPage() {
       return this.attributes.has(name)
     }
 
+    getAttribute(name) {
+      return this.attributes.get(name) ?? null
+    }
+
     setAttribute(name, value) {
       this.attributes.set(name, value)
     }
@@ -144,12 +148,19 @@ export function guardedPage() {
     input.parent = parent
     return input
   }
-  const click = (target) => {
-    const event = { target, button: 0, defaultPrevented: false, stopped: false }
+  const click = (target, overrides = {}) => {
+    const event = { target, button: 0, defaultPrevented: false, stopped: false, ...overrides }
     event.preventDefault = () => (event.defaultPrevented = true)
     event.stopImmediatePropagation = () => (event.stopped = true)
     documentListeners.get('click')(event)
     return event
   }
-  return { FakeElement, documentListeners, windowListeners, hooks, page, flush, field, click }
+  const keydown = (target, overrides = {}) => {
+    const event = { target, key: 'Enter', shiftKey: false, defaultPrevented: false, stopped: false, ...overrides }
+    event.preventDefault = () => (event.defaultPrevented = true)
+    event.stopImmediatePropagation = () => (event.stopped = true)
+    documentListeners.get('keydown')(event)
+    return event
+  }
+  return { FakeElement, documentListeners, windowListeners, hooks, page, flush, field, click, keydown }
 }

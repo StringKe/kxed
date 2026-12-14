@@ -250,3 +250,93 @@ async fn a_page_selection_survives_a_remount_on_a_fresh_incarnation() {
     assert_eq!(html.matches(" checked").count(), 3, "{html}");
     assert!(html.contains("aria-checked=\"true\""), "{html}");
 }
+
+struct AuditItemsPage {
+    table: TableState,
+}
+
+impl Default for AuditItemsPage {
+    fn default() -> Self {
+        let rows: Vec<Value> = (1..=4)
+            .map(|id| {
+                json!({
+                    "id": id,
+                    "name": format!("row {id}"),
+                    "created_at": format!("2026-01-0{id}T10:00:00Z"),
+                })
+            })
+            .collect();
+        let table = TableState::new("audit", Arc::new(MemoryRecords::new(rows)))
+            .with_defaults(TableQuery::new().with_per_page(PER_PAGE))
+            .default_sort_desc("created_at");
+        let capabilities = audit_table(&table).capabilities();
+        Self {
+            table: table.declare(capabilities),
+        }
+    }
+}
+
+fn audit_table(state: &TableState) -> Table {
+    Table::make(state)
+        .column(TextColumn::make("name").sortable())
+        .column(TextColumn::make("created_at").label("Created").sortable())
+}
+
+impl LiveComponent for AuditItemsPage {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.table.read_location(ctx.path(), ctx.query());
+        self.table.load().await;
+        Ok(())
+    }
+
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if self.table.handle(&event, ctx).await == TableEvent::Reload {
+            self.table.sync_url(ctx);
+        }
+        Ok(())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl kxed_livecell::RenderSsr {
+        ctx.render(audit_table(&self.table))
+    }
+}
+
+#[tokio::test]
+async fn default_created_at_desc_flips_on_first_click_and_supports_multi_sort() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/audit", AuditItemsPage::default).unwrap();
+    let mut page = runtime.test("/audit", Viewer::anonymous()).await.unwrap();
+
+    // 首屏默认按 created_at 倒序渲染，且列头 href 直接指向升序翻转而不是空排序。
+    assert_eq!(rendered_rows(page.html()), ["row 4", "row 3", "row 2"]);
+    assert!(page.html().contains("aria-sort=\"descending\""));
+    assert!(page
+        .html()
+        .contains("href=\"/audit?audit_sort=created_at&amp;audit_dir=asc\""));
+
+    let flipped = page
+        .set("field:$table.audit.sort", "created_at")
+        .sync()
+        .await
+        .unwrap();
+    assert_eq!(
+        navigated_url(flipped),
+        "/audit?audit_sort=created_at&audit_dir=asc"
+    );
+    assert_eq!(
+        rendered_rows(morph_html(flipped)),
+        ["row 1", "row 2", "row 3"]
+    );
+
+    // 再次点击回到默认倒序，URL 恢复干净无参数。
+    let restored = page
+        .set("field:$table.audit.sort", "created_at")
+        .sync()
+        .await
+        .unwrap();
+    assert_eq!(navigated_url(restored), "/audit");
+    assert_eq!(
+        rendered_rows(morph_html(restored)),
+        ["row 4", "row 3", "row 2"]
+    );
+}

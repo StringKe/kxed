@@ -1,27 +1,29 @@
+mod query;
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod tests;
+
 use crate::seaorm::found::RouteBinding;
 use crate::seaorm::paginate::keyset;
-use kxed_core::{AppCtx, AppErr, Collection, Cursor, FieldViolation, StatusCode};
-use kxed_runtime::procedure::{
-    admit_many, Caller, FilterValue, ListInput, SortDirection, MAX_PER_PAGE,
-};
-use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr};
-use sea_orm::{
-    ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Select,
-};
+use kxed_core::{AppCtx, AppErr, Collection, Cursor, StatusCode};
+use kxed_runtime::procedure::{admit_many, Caller, ListInput, SortDirection, MAX_PER_PAGE};
+use query::{allowed, rejected, scoped};
+use sea_orm::PaginatorTrait;
 use std::str::FromStr;
 
 /// 列表允许的排序、搜索、筛选与分组列，缺省全拒：不在清单里的列返回 422，而不是被忽略。
 /// 回收站、父节点、分组与 `after` 游标缺省不允许，要显式开启；回收站与父节点还要写出对应槽的 procedure，带这两个开关的请求先过那个槽的 role 与 permission，列表槽自己的要求不能替代它。每页条数不超过 `max_per_page`。
 #[derive(Clone, Copy, Debug)]
 pub struct ListSpec {
-    sort: &'static [&'static str],
-    search: &'static [&'static str],
-    filter: &'static [&'static str],
-    group: &'static [&'static str],
-    cursor: &'static [&'static str],
-    parent: Option<(&'static str, &'static str)>,
-    trashed: Option<&'static str>,
-    max_per_page: u32,
+    pub(super) sort: &'static [&'static str],
+    pub(super) default_sort: Option<(&'static str, SortDirection)>,
+    pub(super) search: &'static [&'static str],
+    pub(super) filter: &'static [&'static str],
+    pub(super) group: &'static [&'static str],
+    pub(super) cursor: &'static [&'static str],
+    pub(super) after_descending: bool,
+    pub(super) parent: Option<(&'static str, &'static str)>,
+    pub(super) trashed: Option<&'static str>,
+    pub(super) max_per_page: u32,
 }
 
 impl Default for ListSpec {
@@ -34,10 +36,12 @@ impl ListSpec {
     pub const fn new() -> Self {
         Self {
             sort: &[],
+            default_sort: None,
             search: &[],
             filter: &[],
             group: &[],
             cursor: &[],
+            after_descending: false,
             parent: None,
             trashed: None,
             max_per_page: MAX_PER_PAGE,
@@ -49,6 +53,24 @@ impl ListSpec {
             sort: columns,
             ..self
         }
+    }
+
+    /// 无显式 `input.sort` 时页码分页使用的默认排序；空列名保持当前设置不变。
+    pub const fn default_sort(mut self, column: &'static str, direction: SortDirection) -> Self {
+        if !column.is_empty() {
+            self.default_sort = Some((column, direction));
+        }
+        self
+    }
+
+    /// 无显式 `input.sort` 时默认按指定列升序排列。
+    pub const fn default_sort_asc(self, column: &'static str) -> Self {
+        self.default_sort(column, SortDirection::Asc)
+    }
+
+    /// 无显式 `input.sort` 时默认按指定列降序排列（如 `created_at`）。
+    pub const fn default_sort_desc(self, column: &'static str) -> Self {
+        self.default_sort(column, SortDirection::Desc)
     }
 
     pub const fn search(self, columns: &'static [&'static str]) -> Self {
@@ -78,8 +100,16 @@ impl ListSpec {
     pub const fn after(self, columns: &'static [&'static str]) -> Self {
         Self {
             cursor: columns,
+            after_descending: false,
             ..self
         }
+    }
+
+    /// 开启倒序 `after` 游标翻页（如 `&["created_at", "id"]`），走纯倒序 keyset 扫描无 `IS NULL` 表达式开销。
+    pub const fn after_desc(mut self, columns: &'static [&'static str]) -> Self {
+        self.cursor = columns;
+        self.after_descending = true;
+        self
     }
 
     /// 树形列表按 `column` 等于 input 的 `parent` 取子行；带 `parent` 的请求先要过 `slot` 这个 procedure 的 role 与 permission，写取子行槽的 procedure 名字。
@@ -158,7 +188,7 @@ impl AppCtxList for AppCtx {
                 &columns,
                 boundary,
                 u64::from(per_page),
-                false,
+                spec.after_descending,
             )
             .await?;
             return Ok(Collection::from_cursor(rows, next, per_page));
@@ -198,121 +228,4 @@ async fn slot_admits(ctx: &AppCtx, slot: &'static str) -> Result<(), AppErr> {
         ))),
         Err(error) => Err(error),
     }
-}
-
-fn scoped<E>(ctx: &AppCtx, input: &ListInput, spec: &ListSpec) -> Result<Select<E>, AppErr>
-where
-    E: RouteBinding,
-    E::Column: FromStr,
-{
-    if input.after.is_some() {
-        refuse(
-            spec.cursor.is_empty(),
-            "after",
-            "cursor pagination is not open on this list; use page",
-        )?;
-        refuse(
-            !input.sort.is_empty() || input.group.is_some(),
-            "after",
-            "cursor pagination orders by its own columns; drop sort and group",
-        )?;
-    }
-    let mut query = if input.trashed {
-        E::list_query_with_trashed(ctx)?
-    } else {
-        E::list_query(ctx)?
-    };
-    if let Some(parent) = &input.parent {
-        let (column, _) = spec
-            .parent
-            .ok_or_else(|| rejected("parent", "this list has no parent column"))?;
-        query = query.filter(column_of::<E>(column, "parent")?.eq(parent.as_str()));
-    }
-    if let Some(search) = input.search.as_deref().filter(|text| !text.is_empty()) {
-        refuse(
-            spec.search.is_empty(),
-            "search",
-            "this list has no searchable column",
-        )?;
-        let mut any = Condition::any();
-        for column in spec.search {
-            any = any.add(like(column_of::<E>(column, "search")?, search));
-        }
-        query = query.filter(any);
-    }
-    for (column, text) in &input.col_search {
-        let column = allowed::<E>(spec.search, column, "col_search")?;
-        query = query.filter(like(column, text));
-    }
-    for (column, value) in &input.filters {
-        let column = allowed::<E>(spec.filter, column, "filters")?;
-        query = query.filter(match value {
-            FilterValue::Bool(flag) => column.eq(*flag),
-            FilterValue::Number(number) => column.eq(*number),
-            FilterValue::Text(text) => column.eq(text.as_str()),
-            FilterValue::Many(values) => column.is_in(values.iter().map(String::as_str)),
-        });
-    }
-    if let Some(group) = &input.group {
-        query = query.order_by_asc(allowed::<E>(spec.group, group, "group")?);
-    }
-    for key in &input.sort {
-        let column = allowed::<E>(spec.sort, &key.column, "sort")?;
-        let order = match key.direction {
-            SortDirection::Asc => Order::Asc,
-            SortDirection::Desc => Order::Desc,
-        };
-        query = query.order_by(column, order);
-    }
-    Ok(query)
-}
-
-fn like<C: ColumnTrait>(column: C, text: &str) -> sea_orm::sea_query::SimpleExpr {
-    let escaped = text
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    Expr::col(column).like(LikeExpr::new(format!("%{escaped}%")).escape('\\'))
-}
-
-fn allowed<E: EntityTrait>(listed: &[&str], column: &str, field: &str) -> Result<E::Column, AppErr>
-where
-    E::Column: FromStr,
-{
-    if !listed.contains(&column) {
-        return Err(rejected(
-            field,
-            &format!("`{column}` is not listed for {field}"),
-        ));
-    }
-    column_of::<E>(column, field)
-}
-
-fn column_of<E: EntityTrait>(column: &str, field: &str) -> Result<E::Column, AppErr>
-where
-    E::Column: FromStr,
-{
-    E::Column::from_str(column).map_err(|_| {
-        AppErr::wiring(format!(
-            "ListSpec names `{column}` for {field}, which is not a column of the entity"
-        ))
-    })
-}
-
-fn refuse(condition: bool, field: &str, message: &str) -> Result<(), AppErr> {
-    if condition {
-        Err(rejected(field, message))
-    } else {
-        Ok(())
-    }
-}
-
-fn rejected(field: &str, message: &str) -> AppErr {
-    AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, message.to_owned())
-        .with_code(kxed_core::VALIDATION_FAILED)
-        .with_violation(FieldViolation::new(
-            field,
-            "not_allowed",
-            message.to_owned(),
-        ))
 }

@@ -51,7 +51,7 @@ pub(super) async fn pagination(db: &DatabaseConnection) {
             TableQuery::new()
                 .with_group(TableGroup::ascending("displayName"))
                 .with_sort(TableSort::descending("score")),
-            vec![0, 1, 2, 3, 4],
+            vec![1, 0, 2, 3, 4],
         ),
         (
             TableQuery::new().with_sort(TableSort::ascending("optionalTag")),
@@ -59,7 +59,7 @@ pub(super) async fn pagination(db: &DatabaseConnection) {
         ),
         (
             TableQuery::new().with_sort(TableSort::descending("optionalTag")),
-            vec![4, 1, 2, 0, 3],
+            vec![4, 2, 1, 3, 0],
         ),
     ] {
         let mut query = query.cursor_pagination().with_per_page(2);
@@ -216,5 +216,5 @@ pub(super) async fn composite_keys(db: &DatabaseConnection) {
         query.set_cursor(Some(next.to_string()));
         assert!(sequences.len() < 4);
     }
-    assert_eq!(sequences, [1, 2, 3]);
+    assert_eq!(sequences, [3, 2, 1]);
 }

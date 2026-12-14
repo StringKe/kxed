@@ -131,9 +131,11 @@ impl Panel {
         );
         if export || import {
             let factory: Arc<dyn Fn() -> R + Send + Sync> = factory;
-            self.transfers.push(Box::new(move |gate, framer| {
+            self.transfers.push(Box::new(move |gate, framer, defaults| {
                 let list = routes.index_pattern();
-                let handler = ResourceTransfer::new(factory, routes, gate).with_frame(framer);
+                let handler = ResourceTransfer::new(factory, routes, gate)
+                    .with_frame(framer)
+                    .with_defaults(defaults);
                 TransferRoute::new(list, export, import, Arc::new(handler))
             }));
         }
@@ -215,6 +217,7 @@ pub(super) fn offer_transfers(
         let route = pending(
             gate(shared.clone()),
             super::frame::framer(shared.clone(), runtime.clone()),
+            shared.defaults.clone(),
         );
         let list = route.list_pattern().to_owned();
         if !transfer::offer(route) {

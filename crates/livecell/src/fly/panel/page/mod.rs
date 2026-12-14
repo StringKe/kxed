@@ -137,9 +137,11 @@ impl LiveComponent for PanelPage {
             self.inbox = Inbox::mount(source.clone(), ctx, limit).await;
         }
         self.missing = false;
-        let inner = self
-            .inner
-            .insert((self.factory)(ctx, &self.shared.deadlines)?);
+        let inner = self.inner.insert(context::scope_sync(
+            &self.shared.defaults,
+            &self.timezone,
+            || (self.factory)(ctx, &self.shared.deadlines),
+        )?);
         let mounted = context::scope_async(
             self.shared.defaults.clone(),
             self.timezone.clone(),

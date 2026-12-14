@@ -141,6 +141,7 @@ fn users_state(source: SharedRecordSource) -> TableState {
 ```
 
 - **能力收集** `TableCapabilities` 汇总 `sortable` 排序列、`searchable` 单列搜索、`TableFilter`、`group` 分组列及工具条 `searchable()`（默认排序/分组列可翻转方向。自定义筛选用 `TableCapabilities::filters` 补充后 `merge`）。
+- **排序与默认排序切换** `TableState` 提供 `default_sort`、`default_sort_asc`、`default_sort_desc`、`default_sorts`、`without_default_sort` 与 `set_defaults`（`TableQuery::without_default_sort` 显式关闭全局默认排序）。未设默认排序时，点击列头在「升序 → 降序 → 清除」三态切换；设了默认排序（例如 `created_at` 降序）后，点击默认列在降序与升序间切换（切回默认方向时 URL 保持干净），点击其他列走「升序 → 降序 → 回到默认排序」。按住 Shift 点击列头或键盘 `Shift+Enter` 可叠加多列排序；未声明的排序列数组会被直接忽略，保留现有排序。
 - **白名单过滤** 未调 `declare` 时仅开放翻页、条数与列显隐。未声明的 URL 参数在 `TableUrl::decode` 中跳过，同类事件返回 `Unchanged`，`TableQuery::capabilities()` 随查询传给数据源（纯服务端构造为 `None`）。
 - **事件三态** `apply_event` 返回 `Ignored`、`Unchanged` 或 `Reload`。`handle_event` 在 `Reload` 时自动取数，`handle` 额外将整页全选写回 store。
 - **URL 同步** `sync_url` 调用 `EventCtx::navigate` 重新挂载并释放旧页。列显隐、列顺序与密度变化返回 `Unchanged`，可在 `!TableState::matches_location()` 时调 `sync_url` 写入地址。
@@ -182,15 +183,15 @@ impl RecordSource for Users {
 ```
 
 - **数据源包装**
-  - `TableState::new` 与 `ListState::new` 接受 `RecordSource`、`SharedRecordSource::new(source)` 或 `record_loader(...)` 异步闭包。
+  - `TableState::new` 与 `ListState::new` 接受 `RecordSource`、`SharedRecordSource::new(source)` 或 `record_loader(...)` 异步闭包。数据源通过 `query.sorts()` 读取完整多列排序（`query.sort()` 返回首列）。
   - `Record::keyed` 提取行主键写入 `data-livecell-key`（缺失回退行序号）供 morph 复用。
-- **内存数据源** `MemoryRecords` 为进程内副本（支持 `MemoryRecords::searchable`），多实例部署须改用共享存储数据源。
+- **内存数据源** `MemoryRecords` 为进程内副本（支持 `MemoryRecords::searchable`），多实例部署须改用共享存储数据源。排序时缺失字段与 `null` 等价，精确比较大整数与 RFC 3339 时间戳，且支持多列排序与游标排序。
 - **页码分页（默认）**
   - `RecordPage::with_total` 渲染完整页码条（文案键 `sdui-pagination-total`，条数下拉取 `per_page_options` 或 `per_page_options_or`，超 7 页由 `page_items` 折叠为 `kxed-pagination-ellipsis`）。
   - 仅调 `with_more` 时只显示上下页。
 - **游标分页**
   - `TableQuery::new().cursor_pagination()` 开启，数据源读 `query.cursor()` 并以 `RecordPage::with_cursors(previous, next)` 返回前后游标（提供 `previous_url`/`next_url`，要求唯一标量行键）。
-  - 查询条件变更会清空游标，内置游标上限 16 KiB 且不含权限签名，每次加载仍须校验权限。
+  - 查询条件变更会清空游标，内置游标上限 16 KiB 且不含权限签名，每次加载仍须校验权限。游标排序须在末尾追加确定性主键 tie-breaker。
 
 ### 加载和错误状态
 
@@ -213,10 +214,10 @@ impl RecordSource for Users {
 | 键 | 含义 |
 | --- | --- |
 | `<表>_search` | 全局搜索词 |
-| `<表>_sort` | 排序列名，空串表示不排序 |
-| `<表>_dir` | 排序方向 `asc`（默认）或 `desc` |
+| `<表>_sort` | 单列名或逗号分隔的多列排序（如 `col1:asc,col2:desc`）；省略时沿用默认排序，空串 `<表>_sort=` 显式清除排序 |
+| `<表>_dir` | 单列排序时的方向 `asc`（默认）或 `desc`；多列排序方向内联于 `<表>_sort` |
 | `<表>_page` | 1-based 页码（`TableQuery::offset()` 返回 0-based 偏移），仅页码模式有效 |
-| `<表>_cursor` | 不透明游标，空串表示首页，仅游标模式有效 |
+| `<表>_cursor` | 不透明游标，仅游标模式翻页后写出（首页省略多余的 `<表>_cursor=`） |
 | `<表>_per_page` | 每页条数，限制在 `1..=MAX_PER_PAGE` |
 | `<表>_f_<名>` | 单维筛选值，空串表示清除 |
 | `<表>_s_<列>` | 单列搜索词 |
@@ -425,7 +426,7 @@ impl LiveComponent for Members {
 | `TableQuery` | `ListInput` |
 |---|---|
 | `search`、`column_searches` | `search`、`col_search` |
-| `sort` | `sort`（一个 `SortKey`） |
+| `sorts`（`sort`） | `sort`（全部 `SortKey` 列表，支持多列排序） |
 | `group`、`filters`、`tree_parent` | `group`、`filters`、`parent` |
 | `pagination`（页码或游标）、`per_page` | `page` 或 `after`、`per_page` |
 | `visible_columns`、`column_order`、`density`、`capabilities` | 不进 input：只影响展示，可排序、可筛选的列由服务端的 `ListSpec` 判定 |

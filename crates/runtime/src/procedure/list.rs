@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use utoipa::ToSchema;
 
 /// 一页最多条数的缺省上限；列表规格可以再收紧。
 pub const MAX_PER_PAGE: u32 = 100;
 /// 搜索词的字符上限，按字符而不是字节计。
 pub const MAX_SEARCH_CHARS: usize = 256;
+/// 一次列表查询允许携带的最大排序列数，防止客户端构造过长 `ORDER BY`。
+pub const MAX_SORT_KEYS: usize = 16;
 
 /// 列表查询的排序方向，统一复用 [`kxed_core::SortDirection`]。
 pub use kxed_core::SortDirection;
@@ -77,6 +79,25 @@ impl garde::Validate for ListInput {
                 );
             }
         }
+        if self.sort.len() > MAX_SORT_KEYS {
+            let message = format!("more than {MAX_SORT_KEYS} sort keys");
+            report.append(parent().join("sort"), garde::Error::new(message));
+        }
+        let mut seen_sort = BTreeSet::new();
+        for (index, key) in self.sort.iter().enumerate() {
+            let trimmed = key.column.trim();
+            if trimmed.is_empty() {
+                report.append(
+                    parent().join("sort").join(index).join("column"),
+                    garde::Error::new("must not be empty"),
+                );
+            } else if !seen_sort.insert(trimmed) {
+                report.append(
+                    parent().join("sort").join(index).join("column"),
+                    garde::Error::new("duplicate sort column"),
+                );
+            }
+        }
         if self
             .per_page
             .is_some_and(|per_page| per_page > MAX_PER_PAGE)
@@ -123,4 +144,60 @@ impl garde::Validate for OptionsInput {
 
 fn length_error() -> garde::Error {
     garde::Error::new(format!("length is greater than {MAX_SEARCH_CHARS}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sort_validation_rejects_blank_duplicate_and_excess_keys() {
+        let valid = ListInput {
+            sort: vec![
+                SortKey {
+                    column: "created_at".to_owned(),
+                    direction: SortDirection::Desc,
+                },
+                SortKey {
+                    column: "id".to_owned(),
+                    direction: SortDirection::Desc,
+                },
+            ],
+            ..Default::default()
+        };
+        assert!(garde::Validate::validate(&valid).is_ok());
+
+        let invalid = ListInput {
+            sort: vec![
+                SortKey {
+                    column: "  ".to_owned(),
+                    direction: SortDirection::Asc,
+                },
+                SortKey {
+                    column: "created_at".to_owned(),
+                    direction: SortDirection::Desc,
+                },
+                SortKey {
+                    column: "created_at".to_owned(),
+                    direction: SortDirection::Asc,
+                },
+            ],
+            ..Default::default()
+        };
+        let err = garde::Validate::validate(&invalid).unwrap_err();
+        let paths: Vec<String> = err.iter().map(|(p, _)| p.to_string()).collect();
+        assert_eq!(paths, ["sort[0].column", "sort[2].column"]);
+
+        let too_many = ListInput {
+            sort: (0..=MAX_SORT_KEYS)
+                .map(|i| SortKey {
+                    column: format!("col_{i}"),
+                    direction: SortDirection::Asc,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let err = garde::Validate::validate(&too_many).unwrap_err();
+        assert!(err.iter().any(|(p, _)| p.to_string() == "sort"));
+    }
 }

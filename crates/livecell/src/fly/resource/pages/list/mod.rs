@@ -18,7 +18,9 @@ use crate::fly::resource::{
     actions::ActionState, records::ScopedRecords, render_secret_reveal, OneTimeSecret,
     ResourceAccess, ResourceContract, ResourceError, ResourcePage, ResourceRoutes,
 };
-use crate::sdui::table::{FilterTabs, MemoryRecords, TableEvent, TableQuery, TableState};
+use crate::sdui::table::{
+    FilterTabs, MemoryRecords, SortDirection, TableEvent, TableQuery, TableSort, TableState,
+};
 use crate::sdui::{
     ComponentEvent, EventCtx, Language, Lazy, LiveComponent, LiveResult, MountCtx, RenderCtx,
     RenderSsr, SchemaRender, Style,
@@ -75,10 +77,13 @@ impl<R: ResourceContract> ListPage<R> {
     /// URL 与 wire 能驱动的查询维度取自 `R::table` 声明的列与筛选器，未展示的字段不能被拿来筛选、搜索或排序。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let base_defaults = tree_defaults::<R>(R::table_defaults());
-        let effective = PanelDefaults::current().apply_to_table_query(base_defaults.clone());
-        let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
-            .with_defaults(effective);
+        let mut table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
+            .with_defaults(base_defaults.clone());
         let capabilities = resource.table_for(&table).capabilities();
+        presentation::log_undeclared_default_sorts::<R>(&base_defaults, &capabilities);
+        let effective = PanelDefaults::current()
+            .apply_to_table_query_for_capabilities(base_defaults.clone(), &capabilities);
+        table.set_defaults(effective);
         let table = table.declare(capabilities);
         let page = ResourcePage::make(R::plural_label()).title(R::plural_label());
         Self {
@@ -116,6 +121,47 @@ impl<R: ResourceContract> ListPage<R> {
     pub fn document_title(&self) -> Option<&str> {
         self.page.document_title()
     }
+
+    fn sync_panel_defaults(&mut self) {
+        let effective = PanelDefaults::current().apply_to_table_query_for_capabilities(
+            self.base_defaults.clone(),
+            self.table.capabilities(),
+        );
+        self.table.set_defaults(effective);
+    }
+
+    /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
+    pub fn defaults(mut self, defaults: TableQuery) -> Self {
+        self.base_defaults = tree_defaults::<R>(defaults);
+        self.sync_panel_defaults();
+        self
+    }
+
+    pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
+        let column = column.into();
+        let trimmed = column.trim();
+        if !trimmed.is_empty() {
+            self.base_defaults
+                .set_sort(Some(TableSort::new(trimmed, direction)));
+            self.sync_panel_defaults();
+        }
+        self
+    }
+
+    pub fn default_sort_asc(self, column: impl Into<String>) -> Self {
+        self.default_sort(column, SortDirection::Ascending)
+    }
+
+    pub fn default_sort_desc(self, column: impl Into<String>) -> Self {
+        self.default_sort(column, SortDirection::Descending)
+    }
+
+    /// 显式禁用当前列表页的默认排序，忽略 `PanelDefaults` 的全站默认排序。
+    pub fn without_default_sort(mut self) -> Self {
+        self.base_defaults = self.base_defaults.without_default_sort();
+        self.sync_panel_defaults();
+        self
+    }
 }
 
 impl<R: ResourceContract> LiveComponent for ListPage<R> {
@@ -138,8 +184,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
-        let effective = PanelDefaults::current().apply_to_table_query(self.base_defaults.clone());
-        self.table = self.table.clone().with_defaults(effective);
+        self.sync_panel_defaults();
         let path = ctx.path().to_string();
         let query = ctx.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());

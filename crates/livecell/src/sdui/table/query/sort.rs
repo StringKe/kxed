@@ -93,8 +93,27 @@ impl super::TableQuery {
             .map(|index| index + 1)
     }
 
+    /// 显式关闭默认排序注入（清空当前排序并标记禁止由 PanelDefaults 自动补入默认排序）。
+    pub fn without_default_sort(mut self) -> Self {
+        self.default_sort_disabled = true;
+        if !self.sorts.is_empty() {
+            self.sorts.clear();
+            self.reset_pagination();
+        }
+        self
+    }
+
+    /// 是否显式禁用了全局/默认排序注入。
+    pub const fn is_default_sort_disabled(&self) -> bool {
+        self.default_sort_disabled
+    }
+
     /// 点一次列头之后的单列排序：升序 -> 降序 -> 清除，三态循环。
     pub fn next_sort(&self, column: &str) -> Option<TableSort> {
+        let column = column.trim();
+        if column.is_empty() {
+            return None;
+        }
         match self.sorts.as_slice() {
             [current] if current.column() == column => match current.direction() {
                 SortDirection::Ascending => Some(TableSort::descending(column)),
@@ -104,19 +123,93 @@ impl super::TableQuery {
         }
     }
 
-    pub fn set_sort(&mut self, sort: Option<TableSort>) {
-        self.sorts = sort.into_iter().collect();
-        self.reset_pagination();
+    /// 感知默认排序的单列点击目标：无默认排序保持原三态；有单列默认排序时点击默认列在默认方向与反方向间翻转，清除其他列回到默认排序。
+    pub fn next_sorts_with_defaults(&self, column: &str, defaults: &Self) -> Vec<TableSort> {
+        let column = column.trim();
+        if column.is_empty() {
+            return self.sorts.clone();
+        }
+        match defaults.sorts() {
+            [] => self.next_sort(column).into_iter().collect(),
+            [default_sort] => {
+                if column == default_sort.column() {
+                    match self.sorts.as_slice() {
+                        [current] if current == default_sort => {
+                            vec![TableSort::new(column, default_sort.direction().reversed())]
+                        }
+                        _ => vec![default_sort.clone()],
+                    }
+                } else {
+                    match self.sorts.as_slice() {
+                        [current] if current.column() == column => match current.direction() {
+                            SortDirection::Ascending => vec![TableSort::descending(column)],
+                            SortDirection::Descending => vec![default_sort.clone()],
+                        },
+                        _ => vec![TableSort::ascending(column)],
+                    }
+                }
+            }
+            many => match self.sorts.as_slice() {
+                [current] if current.column() == column => match current.direction() {
+                    SortDirection::Ascending => vec![TableSort::descending(column)],
+                    SortDirection::Descending => many.to_vec(),
+                },
+                _ => vec![TableSort::ascending(column)],
+            },
+        }
     }
 
-    /// 写入多列排序键：去重并过滤空列名，按传入顺序保留优先级。
+    /// 感知默认排序的组合排序切换目标（Shift+点击）：当前恰好是单列默认排序时先翻转方向，移除最后一列时回落默认排序。
+    pub fn next_multi_sorts_with_defaults(&self, column: &str, defaults: &Self) -> Vec<TableSort> {
+        let column = column.trim();
+        if column.is_empty() {
+            return self.sorts.clone();
+        }
+        let mut next = self.sorts.clone();
+        if defaults.sorts().len() == 1 && next.as_slice() == defaults.sorts() {
+            let default_sort = &defaults.sorts()[0];
+            if column == default_sort.column() {
+                next[0] = TableSort::new(column, default_sort.direction().reversed());
+                return next;
+            }
+        }
+        if let Some(index) = next.iter().position(|sort| sort.column() == column) {
+            match next[index].direction() {
+                SortDirection::Ascending => {
+                    next[index] = TableSort::descending(column);
+                }
+                SortDirection::Descending => {
+                    next.remove(index);
+                }
+            }
+        } else {
+            next.push(TableSort::ascending(column));
+        }
+        if next.is_empty() && !defaults.sorts().is_empty() {
+            return defaults.sorts().to_vec();
+        }
+        next
+    }
+
+    pub fn set_sort(&mut self, sort: Option<TableSort>) {
+        let next: Vec<TableSort> = sort
+            .into_iter()
+            .filter(|sort| !sort.column().trim().is_empty())
+            .collect();
+        self.apply_sorts_checked(next);
+    }
+
+    /// 写入多列排序键：去重并过滤空列名，按传入顺序保留优先级；仅在排序实际变更时复位分页。
     pub fn set_sorts(&mut self, sorts: Vec<TableSort>) {
         let mut seen = std::collections::BTreeSet::new();
-        self.sorts = sorts
+        let next: Vec<TableSort> = sorts
             .into_iter()
-            .filter(|sort| !sort.column().is_empty() && seen.insert(sort.column().to_string()))
+            .filter(|sort| {
+                let column = sort.column().trim();
+                !column.is_empty() && seen.insert(column.to_string())
+            })
             .collect();
-        self.reset_pagination();
+        self.apply_sorts_checked(next);
     }
 
     pub fn toggle_sort(&mut self, column: &str) {
@@ -124,24 +217,56 @@ impl super::TableQuery {
         self.set_sort(next);
     }
 
+    /// 按默认排序规则执行单列切换，并保持 `default_sort_disabled` 与 `defaults` 对齐以闭合 URL 比较。
+    pub fn toggle_sort_with_defaults(&mut self, column: &str, defaults: &Self) {
+        let next = self.next_sorts_with_defaults(column, defaults);
+        self.set_sorts(next);
+        self.sync_default_sort_disabled(defaults);
+    }
+
     /// 组合排序切换（Shift+点击）：在保留其他排序列的前提下，对该列执行 升序 -> 降序 -> 移除 三态循环。
     pub fn toggle_multi_sort(&mut self, column: &str) {
+        let column = column.trim();
         if column.is_empty() {
             return;
         }
-        if let Some(index) = self.sorts.iter().position(|sort| sort.column() == column) {
-            match self.sorts[index].direction() {
+        let mut next = self.sorts.clone();
+        if let Some(index) = next.iter().position(|sort| sort.column() == column) {
+            match next[index].direction() {
                 SortDirection::Ascending => {
-                    self.sorts[index] = TableSort::descending(column);
+                    next[index] = TableSort::descending(column);
                 }
                 SortDirection::Descending => {
-                    self.sorts.remove(index);
+                    next.remove(index);
                 }
             }
         } else {
-            self.sorts.push(TableSort::ascending(column));
+            next.push(TableSort::ascending(column));
         }
-        self.reset_pagination();
+        self.apply_sorts_checked(next);
+    }
+
+    /// 感知默认排序的组合排序切换（Shift+点击）。
+    pub fn toggle_multi_sort_with_defaults(&mut self, column: &str, defaults: &Self) {
+        let next = self.next_multi_sorts_with_defaults(column, defaults);
+        self.set_sorts(next);
+        self.sync_default_sort_disabled(defaults);
+    }
+
+    pub(crate) fn sync_default_sort_disabled(&mut self, defaults: &Self) {
+        if self.sorts.is_empty() && defaults.default_sort_disabled {
+            self.default_sort_disabled = true;
+        }
+    }
+
+    fn apply_sorts_checked(&mut self, next: Vec<TableSort>) {
+        if !next.is_empty() {
+            self.default_sort_disabled = false;
+        }
+        if self.sorts != next {
+            self.sorts = next;
+            self.reset_pagination();
+        }
     }
 
     pub fn with_sort(mut self, sort: TableSort) -> Self {

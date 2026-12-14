@@ -4,7 +4,7 @@
 
 | 任务 | 参考 |
 | --- | --- |
-| 挂载面板 | [注册页面](#panel) · [授权](#授权复核与超时收紧) · [全局搜索](#全局搜索) · [通知](#通知中心) · [仪表盘](#仪表盘) |
+| 挂载面板 | [注册页面](#panel) · [全局默认值](#全局默认值与默认排序) · [授权](#授权复核与超时收紧) · [全局搜索](#全局搜索) · [通知](#通知中心) · [仪表盘](#仪表盘) |
 | 管理账户 | [接入会话](#账户与会话) · [错误码](#accounterror-的出口) · [命令](#账户运维命令) · [成员管理](#内置成员页与用户管理页) · [模拟登录](#模拟登录) |
 | 定义业务页 | [资源](#resource-与页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [导入导出](#导出与导入) |
 | 读写数据 | [SeaORM](#可选-seaorm-数据服务) · [批量写入](#批量写入) · [关联数据](#关联-crud-页面) · [租户隔离](#租户权限与数据条件) |
@@ -29,6 +29,7 @@
 | `skeleton(RouteSkeleton)` | 紧接自定义页面注册后调用，声明站内跳转时的骨架屏形状（`Dashboard`、`TabbedForm`、`Detail`。Resource 与 `dashboard` 自动声明） |
 | `layout(Layout)` | 固定面板外壳布局：默认 `Layout::side()`，可选 `top()`、`mix()`，支持 `.collapsed_sidebar()`、`.without_fixed_header()`、`.tabs_bar()` 与 `.width(ContentWidth)` |
 | `tenant_parameter("tenant")` | 强制所有页面路径携带该租户参数，并在挂载与交互时与可信 `Viewer::tenant()` 比对 |
+| `defaults(PanelDefaults)` | 集中设置全站表格密度、分页模式、每页条数、默认排序、文本自动 trim 与日期/时区偏好（见[全局默认值与默认排序](#全局默认值与默认排序)） |
 | `brand(..)` / `topbar_item(..)` / `without_account_menu()` | 配置品牌标识、在默认账户菜单前追加顶栏项（闭包接收 `TopbarCtx`，在 `render` 期纯同步组合），或关闭/重排默认账户菜单 |
 
 #### 路由和返回地址
@@ -37,6 +38,15 @@
 - 非根页面末尾的 `/` 会触发 308 跳转，保留查询参数。
 - `base` 非根且首段固定时，`{base}/{*not_found}` 在面板内显示 404。`mount` 返回 `LiveError::not_found(..)` 时可从错误页回列表。面板外可把 `not_found_page` 注册为 `Router::fallback`，按 `Accept` 返回 HTML 或 JSON。
 - 按面板 ID 分开保存 `kxed-tabs:<id>` 和 `kxed-sidebar:<id>`。标签只记录地址，首屏 404 不写入标签。`return_to` 保存列表条件和分页。
+
+### 全局默认值与默认排序
+
+`Panel::defaults(PanelDefaults::new()...)` 下发面板级默认配置，自动作用于子页面与列表导出。
+
+- **默认按创建时间倒序** `PanelDefaults::new()` 缺省配置 `created_at` 降序（`TableSort::descending("created_at")`），仅当列表页的 `Table` 声明了可排序的 `created_at` 列（`TableCapabilities::allows_sort`）时生效；未声明该列的资源自动跳过，不会触发查询拒绝。
+- **优先级** 地址栏参数 > `ListPage::default_sort` / `default_sort_asc` / `default_sort_desc` / `ResourceContract::table_defaults()` > `PanelDefaults::default_sort`。
+- **显式关闭** 全站关闭调用 `PanelDefaults::without_default_sort()`；单个资源关闭在 `table_defaults()` 返回 `TableQuery::without_default_sort()` 或在列表页调用 `ListPage::without_default_sort()`。
+- **导出一致** 列表 CSV/XLSX 导出继承当前面板生效的默认排序，导出行序与页面列表一致。
 
 ### 授权复核与超时收紧
 
@@ -644,6 +654,7 @@ flowchart LR
 | `localized_label` / `localized_plural_label` / `icon` | 取 `label` 与 `plural_label`，无图标（折叠侧栏取首字） | 接入多语言资源名或侧栏图标时 |
 | `empty_heading` / `empty_description` | `None`（首次使用空表显示通用文案，按新建权限切换说明） | 自定义空表引导文案时（如死信页） |
 | `table` | `Table::from_schema(state, Self::form())`，顶层非敏感字段各一列文本 | 需排序、筛选、格式化或展示表单外列时 |
+| `table_defaults` | `TableQuery::new()`，由 `PanelDefaults` 按表格能力合并默认排序与每页条数 | 需固定默认排序、游标分页或关闭默认排序时 |
 | `infolist` / `detail` | 顶层可见非敏感字段各一条文本项，单卡片渲染 | 需多区块 `Section` 卡片或展示表单外字段时 |
 | `record_value` / `record_id` | 将 `Record`（须 `Serialize`）经 `Schema::project` 裁剪为顶层表单字段加 `key_field` 与 `version_field`（过滤密码哈希等内部列），并按 `FromStr` 解析主键 | 表格或详情需读取表单外字段时 |
 | `validator` / `dehydrator` | 从 `form()` 自动收集全部可见容器（含非当前页签、向导步与 Repeater）的校验规则与白名单提交面 | 需用 `Validator::from_schema(..).field(..).without(..)` 增减校验时 |
@@ -712,6 +723,7 @@ flowchart LR
 - **作用域与 `ListSpec` 对齐**
   - 槽位仅在页面回调及 `LivecellRuntime::within_procedures(&viewer, ..)` 作用域内可用（后台 Task 或裸 `spawn` 中调用默认方法返回 `Unavailable`）。
   - 槽位绑定 `.sortable(SPEC.sortable())` 后，`Panel::register` 会在启动期核对表格可排序列均在 `ListSpec` 清单内，并一并校验槽位与自定义页面（含 `LiveComponent::procedure_uses()`）引用的全部 procedure 名称与类型。
+  - `ListSpec` 提供 `const` 构建方法 `default_sort`、`default_sort_asc`、`default_sort_desc`（在 `input.sort` 为空时自动应用）与 `after_desc`（降序游标分页）；偏移分页自动在排序末尾追加去重后的主键 tie-breaker。
 
 ## 自定义动作
 
@@ -837,10 +849,11 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
   - 异步闭包 `scope_resolver(Viewer)` 在每次读写与取数时动态返回 `DataScope::tenant(column, trusted_value)`（可叠加 `.bind(..)` 固定列与 `.restrict(..)` 条件，无隔离表显式写 `DataScope::global()`）。
   - 新建与修改均在事务内写后按 scope 回读校验，防止跨租户篡改归属。
   - （注：Fly 为保持不依赖 `kxed-core` 的独立边界而使用 `DataScope`，它与 HTTP/Task 侧 `kxed-plugins` 的 `#[tenant]` / `TenantSource` / `TenantId` 产出完全一致的隔离 SQL，详见 [SeaORM plugin](../../plugins/docs/SEAORM.md#多租户作用域)。）
-- **安全投影与双模式分页**
+- **安全投影与分页排序**
   - `projection` 仅输出允许上屏的字段与主键（默认 `id`，可用 `with_key_field` 修改，`RecordKey<T>` 与 `record_key::<Entity>(&model)` 支持单列及复合主键）。
-  - 默认采用带总数的页码分页（越界页码免扫大 OFFSET 直接返回空页）。
-  - 在 `table_defaults()` 返回 `TableQuery::new().cursor_pagination()` 可切换为 `per_page + 1` 无 `COUNT` 双向游标分页（`RecordPage::cursors()`，游标上限 16 KiB，每次翻页重验 scope）。
+  - 完整消费 `query.sorts()` 多列排序（含 `HasMany` 与 `ManyToMany`），自动对 `group`、`sorts` 与主键列去重；末尾主键 tie-breaker 方向自动跟随最后排序或分组键，避免 `ORDER BY created_at DESC, id ASC` 混合方向触发 filesort。可通过 `SeaOrmStore::{with_default_sort, with_default_sort_asc, with_default_sort_desc}` 设定存储层默认排序，使空排序的 REST/MCP/内部直调与页面默认序一致。
+  - 页码分页默认走扁平 `SELECT COUNT(*)`（无全列子查询包装，越界页码跳过大 OFFSET）；`ResourceContract::pagination_mode()` 设为 `PaginationMode::Simple` 时，`SeaOrmStore`、`ManyToMany` 与 `paginate_query` 均按 `per_page + 1` 直接跳过 `COUNT(*)`。
+  - 在 `table_defaults()` 返回 `TableQuery::new().cursor_pagination()` 可切换为 `per_page + 1` 无 `COUNT` 双向游标分页（`RecordPage::cursors()`，游标上限 16 KiB，每次翻页重验 scope）。非空列不输出 `IS NULL` 排序表达式，同向非空游标使用行值比较 `(c1, c2) < (v1, v2)` 直走复合索引；建议为大表建 `(created_at, id)` 或多租户软删除表建 `(tenant_id, deleted_at, created_at, id)` 复合索引。
   - `SeaOrmStore::find` 与 `HasMany::find` 返回 `Option`。
 
 `StoreError` 与 `DbErr` 到 `ResourceError` 的错误分类映射（不调用 `ActiveModelBehavior` 钩子，SQL 原文绝不外泄到页面）。

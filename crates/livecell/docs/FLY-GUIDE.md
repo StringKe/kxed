@@ -323,7 +323,7 @@ impl ResourceContract for Articles {
 }
 ```
 
-这里用 `MemoryRecords` 在内存中搜索和分页。文章较多时让 [SeaOrmStore](FLY.md#可选-seaorm-数据服务) 在数据库分页。
+这里用 `MemoryRecords` 在内存中搜索和分页。文章较多时让 [SeaOrmStore](FLY.md#可选-seaorm-数据服务) 在数据库分页。若业务表有 `created_at` 列并在表格里加上 `.sortable()`，后台列表会自动按创建时间倒序展示（详见[全局默认值与默认排序](FLY.md#全局默认值与默认排序)）。
 
 已接入 [Cedar](../../plugins/docs/AUTHZ.md) 时，在 `access` 中把策略声明的查看、修改和删除动作传给 `record_access`。
 

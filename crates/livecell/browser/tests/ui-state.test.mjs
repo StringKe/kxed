@@ -304,6 +304,32 @@ test('choosing leave replays the link without the guard and drops beforeunload',
   assert.deepEqual(detached.page.assigned, ['http://localhost/notes'])
 })
 
+test('Shift+click and Shift+Enter on multi-sort links still trigger confirmLeave on unsaved forms', () => {
+  const { FakeElement, page, click, keydown, link, dialog } = unsavedForm()
+  assert.equal(click(link, { shiftKey: true }).defaultPrevented, false)
+  assert.equal(keydown(link, { key: 'Enter', shiftKey: true }).defaultPrevented, false)
+  assert.equal(dialog(), null)
+
+  const sortLink = new FakeElement({ kxedMultiSortUrl: '/notes?sort=created_at:desc,title:asc' })
+  sortLink.href = 'http://localhost/notes?sort=title&dir=asc'
+  sortLink.parent = page.guard
+
+  const shiftClicked = click(sortLink, { shiftKey: true })
+  assert.equal(shiftClicked.defaultPrevented, true)
+  assert.equal(shiftClicked.stopped, true)
+  assert.ok(dialog())
+  dialog().find('kxed-color-primary').listeners.get('click')()
+  assert.equal(dialog(), null)
+
+  const shiftEntered = keydown(sortLink, { key: 'Enter', shiftKey: true })
+  assert.equal(shiftEntered.defaultPrevented, true)
+  assert.equal(shiftEntered.stopped, true)
+  assert.ok(dialog())
+  dialog().find('kxed-button-outlined').listeners.get('click')()
+  assert.equal(dialog(), null)
+  assert.deepEqual(page.assigned, ['http://localhost/notes?sort=created_at:desc,title:asc'])
+})
+
 test('the leave modal enters and leaves through the Modal stage classes and is removed when the fade ends', async () => {
   const { page, click, link, dialog } = unsavedForm()
   let fade
@@ -332,10 +358,37 @@ test('the leave modal enters and leaves through the Modal stage classes and is r
   assert.equal(page.body.children.length, 1, 'reopening drops the copy that is still fading out')
 })
 
-test('disconnect detail populates diagnostic dataset attributes and clears on reconnect', () => {
+function installOfflineHarness(docEl, offline, createElement) {
   const windowListeners = new Map()
   const frames = []
   const timers = new Map()
+  globalThis.document = {
+    documentElement: docEl,
+    ...(createElement ? { createElement } : {}),
+    addEventListener() {},
+    querySelectorAll: (selector) => (selector === '[data-livecell-offline]' ? [offline] : []),
+    querySelector: () => null,
+  }
+  globalThis.window = {
+    addEventListener: (name, handler) => windowListeners.set(name, handler),
+    setTimeout: (callback, ms) => (timers.set(timers.size + 1, { callback, ms }), timers.size),
+    clearTimeout: (id) => timers.delete(id),
+  }
+  globalThis.requestAnimationFrame = (callback) => (frames.push(callback), frames.length)
+  globalThis.cancelAnimationFrame = () => {}
+  new KxedUiState(new KxedHooks()).start()
+  const flush = () => {
+    while (frames.length) frames.shift()(0)
+  }
+  const elapse = () => {
+    for (const { callback } of timers.values()) callback()
+    timers.clear()
+    flush()
+  }
+  return { windowListeners, flush, elapse }
+}
+
+test('disconnect detail populates diagnostic dataset attributes and clears on reconnect', () => {
   class FakeElement {
     constructor(dataset = {}) {
       this.dataset = dataset
@@ -353,45 +406,12 @@ test('disconnect detail populates diagnostic dataset attributes and clears on re
   const docEl = new FakeElement()
   const offline = new FakeElement()
   globalThis.Element = FakeElement
-  globalThis.document = {
-    documentElement: docEl,
-    addEventListener() {},
-    querySelectorAll(selector) {
-      return selector === '[data-livecell-offline]' ? [offline] : []
-    },
-    querySelector() {
-      return null
-    },
-  }
-  globalThis.window = {
-    addEventListener(name, handler) {
-      windowListeners.set(name, handler)
-    },
-    setTimeout(callback, ms) {
-      const id = timers.size + 1
-      timers.set(id, { callback, ms })
-      return id
-    },
-    clearTimeout(id) {
-      timers.delete(id)
-    },
-  }
-  globalThis.requestAnimationFrame = (callback) => {
-    frames.push(callback)
-    return frames.length
-  }
-  globalThis.cancelAnimationFrame = () => {}
+  const { windowListeners, flush, elapse } = installOfflineHarness(docEl, offline)
 
-  new KxedUiState(new KxedHooks()).start()
-
-  windowListeners.get('livecell:disconnected')({
-    detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 },
-  })
+  windowListeners.get('livecell:disconnected')({ detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 } })
   assert.equal(docEl.dataset.kxedDisconnectReason, undefined, 'not populated before offline delay')
 
-  for (const { callback } of timers.values()) callback()
-  timers.clear()
-  while (frames.length) frames.shift()(0)
+  elapse()
   assert.equal(offline.hidden, false)
   assert.equal(docEl.dataset.kxedDisconnectReason, 'handshake_failed')
   assert.equal(docEl.dataset.kxedDisconnectCode, '1006')
@@ -400,27 +420,21 @@ test('disconnect detail populates diagnostic dataset attributes and clears on re
   assert.equal(offline.dataset.kxedDisconnectCode, '1006')
   assert.equal(offline.dataset.kxedDisconnectStage, 'connecting')
 
-  windowListeners.get('livecell:offline')({
-    detail: { attempts: 8, reason: 'exhausted', code: 1006, stage: 'connecting' },
-  })
-  while (frames.length) frames.shift()(0)
+  windowListeners.get('livecell:offline')({ detail: { attempts: 8, reason: 'exhausted', code: 1006, stage: 'connecting' } })
+  flush()
   assert.equal(docEl.dataset.kxedDisconnectReason, 'exhausted')
   assert.equal(offline.dataset.kxedDisconnectReason, 'exhausted')
 
   windowListeners.get('livecell:connected')()
-  while (frames.length) frames.shift()(0)
-  assert.equal(docEl.dataset.kxedDisconnectReason, undefined)
-  assert.equal(docEl.dataset.kxedDisconnectCode, undefined)
-  assert.equal(docEl.dataset.kxedDisconnectStage, undefined)
-  assert.equal(offline.dataset.kxedDisconnectReason, undefined)
-  assert.equal(offline.dataset.kxedDisconnectCode, undefined)
-  assert.equal(offline.dataset.kxedDisconnectStage, undefined)
+  flush()
+  for (const el of [docEl, offline]) {
+    assert.equal(el.dataset.kxedDisconnectReason, undefined)
+    assert.equal(el.dataset.kxedDisconnectCode, undefined)
+    assert.equal(el.dataset.kxedDisconnectStage, undefined)
+  }
 })
 
 test('offline scent appends inside .kxed-alert-body instead of flexing beside it in .kxed-alert', () => {
-  const windowListeners = new Map()
-  const frames = []
-  const timers = new Map()
   class FakeElement {
     constructor(className = '') {
       this.className = className
@@ -453,45 +467,10 @@ test('offline scent appends inside .kxed-alert-body instead of flexing beside it
   offline.alert = alert
   offline.alertBody = alertBody
   globalThis.Element = FakeElement
-  globalThis.document = {
-    documentElement: docEl,
-    createElement() {
-      return new FakeElement()
-    },
-    addEventListener() {},
-    querySelectorAll(selector) {
-      return selector === '[data-livecell-offline]' ? [offline] : []
-    },
-    querySelector() {
-      return null
-    },
-  }
-  globalThis.window = {
-    addEventListener(name, handler) {
-      windowListeners.set(name, handler)
-    },
-    setTimeout(callback, ms) {
-      const id = timers.size + 1
-      timers.set(id, { callback, ms })
-      return id
-    },
-    clearTimeout(id) {
-      timers.delete(id)
-    },
-  }
-  globalThis.requestAnimationFrame = (callback) => {
-    frames.push(callback)
-    return frames.length
-  }
-  globalThis.cancelAnimationFrame = () => {}
+  const { windowListeners, elapse } = installOfflineHarness(docEl, offline, () => new FakeElement())
 
-  new KxedUiState(new KxedHooks()).start()
-  windowListeners.get('livecell:disconnected')({
-    detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 },
-  })
-  for (const { callback } of timers.values()) callback()
-  timers.clear()
-  while (frames.length) frames.shift()(0)
+  windowListeners.get('livecell:disconnected')({ detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 } })
+  elapse()
 
   assert.equal(alert.children.length, 0, 'scent must not be appended directly to horizontal flex .kxed-alert')
   assert.equal(alertBody.children.length, 1, 'scent must be appended inside vertical grid .kxed-alert-body')

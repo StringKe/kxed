@@ -64,10 +64,14 @@ impl SortDirection {
 
     /// 无法识别的方向返回 `None`，调用方保留原状态而不是猜一个。
     pub fn parse(text: &str) -> Option<Self> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "asc" | "ascending" => Some(Self::Asc),
-            "desc" | "descending" => Some(Self::Desc),
-            _ => None,
+        let trimmed = text.trim();
+        if trimmed.eq_ignore_ascii_case("asc") || trimmed.eq_ignore_ascii_case("ascending") {
+            Some(Self::Asc)
+        } else if trimmed.eq_ignore_ascii_case("desc") || trimmed.eq_ignore_ascii_case("descending")
+        {
+            Some(Self::Desc)
+        } else {
+            None
         }
     }
 }

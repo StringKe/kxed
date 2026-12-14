@@ -11,7 +11,7 @@ use super::RecordSource;
 use crate::sdui::table::query::{
     SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort,
 };
-use order::{filter_matches, order, scalar_text, scalars, value_at};
+use order::{filter_matches, scalar_text, scalars, sort_rows_by_specs, value_at};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -58,11 +58,25 @@ impl MemoryRecords {
     }
 
     fn select(&self, query: &TableQuery) -> RecordPage {
-        let rows = self.ordered(query);
+        let prepared = self.prepare_filter(query);
+        let mut rows: Vec<&Value> = self
+            .rows
+            .iter()
+            .filter(|row| self.matches_prepared(row, &prepared))
+            .collect();
         let total = rows.len() as u64;
         let offset = query.offset().min(total) as usize;
         let take = query.per_page() as usize;
         let page_len = rows.len().saturating_sub(offset).min(take);
+        let specs = effective_sort_specs(query);
+        if !specs.is_empty() {
+            // 无分组且无全表汇总时只需前 offset+page_len 条有序，大数据集下走 Top-K 局部排序。
+            let top_k = (declared_group(query).is_none() && self.summarize.is_none())
+                .then_some(offset.saturating_add(page_len));
+            if top_k != Some(0) {
+                sort_rows_by_specs(&mut rows, &specs, top_k);
+            }
+        }
         let parent_keys = (page_len > 0)
             .then(|| self.tree_parent_keys(query))
             .flatten();
@@ -87,24 +101,6 @@ impl MemoryRecords {
         }
     }
 
-    /// 先按排序列排，再按分组列稳定重排。排序是稳定的，两趟之后组之间归分组维度，组内顺序仍归排序维度。
-    fn ordered(&self, query: &TableQuery) -> Vec<&Value> {
-        let prepared = self.prepare_filter(query);
-        let mut rows: Vec<&Value> = self
-            .rows
-            .iter()
-            .filter(|row| self.matches_prepared(row, &prepared))
-            .collect();
-        let sorts = declared_sorts(query);
-        if !sorts.is_empty() {
-            sort_rows_multi(&mut rows, &sorts);
-        }
-        if let Some(group) = declared_group(query) {
-            sort_rows(&mut rows, group.column(), group.direction());
-        }
-        rows
-    }
-
     /// 本页落在哪些组里。组汇总覆盖整组而不是可见的那一段，翻页因此不会改变组汇总。
     fn groups(
         &self,
@@ -124,10 +120,9 @@ impl MemoryRecords {
             if visible_start >= visible_end {
                 continue;
             }
-            let members: Vec<&Value> = rows[start..start + len].to_vec();
             groups.push(
                 RecordGroup::new(label, visible_start - offset, visible_end - visible_start)
-                    .with_summaries(self.summaries(&members)),
+                    .with_summaries(self.summaries(&rows[start..start + len])),
             );
         }
         groups
@@ -247,24 +242,18 @@ impl RecordSource for MemoryRecords {
     }
 }
 
-fn sort_rows(rows: &mut [&Value], column: &str, direction: SortDirection) {
-    rows.sort_by(|left, right| order(value_at(left, column), value_at(right, column), direction));
-}
-
-fn sort_rows_multi(rows: &mut [&Value], sorts: &[&TableSort]) {
-    rows.sort_by(|left, right| {
-        for sort in sorts {
-            let ord = order(
-                value_at(left, sort.column()),
-                value_at(right, sort.column()),
-                sort.direction(),
-            );
-            if ord != std::cmp::Ordering::Equal {
-                return ord;
-            }
+/// 合并分组键与多列排序键为单趟排序规格并去重，消除分组场景下的二次全量排序。
+pub(super) fn effective_sort_specs(query: &TableQuery) -> Vec<(&str, SortDirection)> {
+    let mut specs = Vec::new();
+    if let Some(group) = declared_group(query) {
+        specs.push((group.column(), group.direction()));
+    }
+    for sort in declared_sorts(query) {
+        if !specs.iter().any(|(col, _)| *col == sort.column()) {
+            specs.push((sort.column(), sort.direction()));
         }
-        std::cmp::Ordering::Equal
-    });
+    }
+    specs
 }
 
 fn column_matches_lower(row: &Value, column: &str, needle_lower: &str) -> bool {

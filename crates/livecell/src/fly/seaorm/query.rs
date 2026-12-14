@@ -1,12 +1,12 @@
-use super::{record_key, ColumnRule, EntityKey, SeaOrmStore, StoreResult};
+use super::{paginate::count_rows, record_key, ColumnRule, EntityKey, SeaOrmStore, StoreResult};
 use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::{Denied, Invalid};
 use crate::sdui::{cell_text, Record, RecordGroup, RecordPage, SortDirection, TableQuery, Viewer};
 use sea_orm::{
     sea_query::{sea_value_to_json_value, LikeExpr},
     ActiveModelTrait, ActiveValue, ColumnTrait, Condition, ConnectionTrait, EntityTrait,
-    IntoActiveModel, Iterable, ModelTrait, Order, PaginatorTrait, PrimaryKeyToColumn, QueryFilter,
-    QueryOrder, QuerySelect, Select, TryIntoModel,
+    IdenStatic, IntoActiveModel, Iterable, ModelTrait, Order, PrimaryKeyToColumn, QueryFilter,
+    QueryOrder, QuerySelect, QueryTrait, Select, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
@@ -28,12 +28,25 @@ where
         condition: Condition,
         query: &TableQuery,
     ) -> StoreResult<RecordPage> {
-        let select = self.query(query)?.filter(condition);
-        let (models, total, cursors) = if query.uses_cursor() {
+        let (models, total, has_more, cursors) = if query.uses_cursor() {
+            // 游标路径由 CursorPlan::apply 统一生成 ORDER BY，避免先拼一遍再 clear_order_by。
+            let select = self.filter_select(query)?.filter(condition);
             let page = self.cursor_rows(db, select, query).await?;
-            (page.models, None, Some((page.previous, page.next)))
+            (page.models, None, None, Some((page.previous, page.next)))
+        } else if query.is_simple_pagination() {
+            let select = self.query(query)?.filter(condition);
+            let limit = u64::from(query.per_page());
+            let mut models = select
+                .offset(query.offset())
+                .limit(limit + 1)
+                .all(db)
+                .await?;
+            let more = models.len() as u64 > limit;
+            models.truncate(limit as usize);
+            (models, None, Some(more), None)
         } else {
-            let total = select.clone().count(db).await?;
+            let select = self.query(query)?.filter(condition);
+            let total = count_rows(db, QueryTrait::as_query(&select).clone()).await?;
             // 页码来自 URL 且没有上限：越过总数的页必然为空，不再让数据库扫过一个巨大的 OFFSET。
             let models = if query.offset() >= total {
                 Vec::new()
@@ -44,7 +57,7 @@ where
                     .all(db)
                     .await?
             };
-            (models, Some(total), None)
+            (models, Some(total), None, None)
         };
         let mut records = Vec::with_capacity(models.len());
         for model in &models {
@@ -60,6 +73,9 @@ where
         let mut page = RecordPage::new(records).with_groups(groups);
         if let Some(total) = total {
             page = page.with_total(total);
+        }
+        if let Some(more) = has_more {
+            page = page.with_more(more);
         }
         if let Some((previous, next)) = cursors {
             page = page.with_cursors(previous, next);
@@ -77,7 +93,7 @@ where
         Ok(Record::new(key, value))
     }
 
-    pub(super) fn query(&self, query: &TableQuery) -> StoreResult<Select<E>> {
+    pub(super) fn filter_select(&self, query: &TableQuery) -> StoreResult<Select<E>> {
         let mut select = E::find();
         if !query.search().is_empty() {
             let search = self
@@ -91,17 +107,58 @@ where
         for (name, value) in query.filters() {
             select = select.filter(self.column_filter(name, value)?);
         }
+        Ok(select)
+    }
+
+    /// 统一解析 `group`、多列 `sorts` 与主键 tie-breaker：按列去重且主键方向跟随最后排序/分组键，消除混合方向 filesort。
+    pub(super) fn order_columns(
+        &self,
+        query: &TableQuery,
+    ) -> StoreResult<Vec<(E::Column, SortDirection)>> {
+        let mut columns = Vec::new();
+        let mut seen = Vec::new();
         if let Some(group) = query.group() {
-            let rule = self.column(group.column(), |rule| rule.group)?;
-            select = select.order_by(rule.column, order(group.direction()));
+            let column = self.column(group.column(), |rule| rule.group)?.column;
+            seen.push(column.as_str());
+            columns.push((column, group.direction()));
         }
-        if let Some(sort) = query.sort() {
-            let rule = self.column(sort.column(), |rule| rule.sort)?;
-            select = select.order_by(rule.column, order(sort.direction()));
+        if query.sorts().is_empty() {
+            if !query.is_default_sort_disabled() {
+                if let Some((column, direction)) = self.default_sort {
+                    if !seen.contains(&column.as_str()) {
+                        seen.push(column.as_str());
+                        columns.push((column, direction));
+                    }
+                }
+            }
+        } else {
+            for sort in query.sorts() {
+                let column = self.column(sort.column(), |rule| rule.sort)?.column;
+                if !seen.contains(&column.as_str()) {
+                    seen.push(column.as_str());
+                    columns.push((column, sort.direction()));
+                }
+            }
         }
-        // 显示列可有重复值，追加完整主键才能让相邻页有确定顺序。
+        // 显示列可有重复值，追加未出现的主键列保证确定顺序；方向跟随最后排序键以匹配复合索引反向扫描。
+        let tie_direction = columns
+            .last()
+            .map(|(_, direction)| *direction)
+            .unwrap_or(SortDirection::Ascending);
         for key in E::PrimaryKey::iter() {
-            select = select.order_by(key.into_column(), Order::Asc);
+            let column = key.into_column();
+            if !seen.contains(&column.as_str()) {
+                seen.push(column.as_str());
+                columns.push((column, tie_direction));
+            }
+        }
+        Ok(columns)
+    }
+
+    pub(super) fn query(&self, query: &TableQuery) -> StoreResult<Select<E>> {
+        let mut select = self.filter_select(query)?;
+        for (column, direction) in self.order_columns(query)? {
+            select = select.order_by(column, order(direction));
         }
         Ok(select)
     }

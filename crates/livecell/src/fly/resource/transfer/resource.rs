@@ -7,7 +7,7 @@ use super::format::{TransferDownload, TransferFormats};
 use super::import;
 use super::receipt;
 use super::{Head, Transfer, TransferFailure, TransferRequest};
-use crate::fly::panel::{FrameVisit, PanelFrame, PanelFramer};
+use crate::fly::panel::{FrameVisit, PanelDefaults, PanelFrame, PanelFramer};
 use crate::fly::resource::access::authorize;
 use crate::fly::resource::actions::transfer::{EXPORT, IMPORT};
 use crate::fly::resource::{
@@ -34,6 +34,8 @@ pub(crate) struct ResourceTransfer<R> {
     gate: PanelGate,
     /// 挂在 Panel 里时导入页带 Panel 外壳，准入改由它与侧栏导航一并裁决。
     framer: Option<PanelFramer>,
+    /// 所属 Panel 的全局默认值，确保导出路由与列表页使用同一份默认排序与分页策略。
+    defaults: PanelDefaults,
 }
 
 /// 准入通过后的 Resource、绑定后的地址与导入页外壳（不在 Panel 里或导出时没有）。
@@ -50,11 +52,17 @@ impl<R: ResourceContract> ResourceTransfer<R> {
             routes,
             gate,
             framer: None,
+            defaults: PanelDefaults::new(),
         }
     }
 
     pub(crate) fn with_frame(mut self, framer: PanelFramer) -> Self {
         self.framer = Some(framer);
+        self
+    }
+
+    pub(crate) fn with_defaults(mut self, defaults: PanelDefaults) -> Self {
+        self.defaults = defaults;
         self
     }
 
@@ -170,9 +178,12 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
             let back = routes.index();
-            export::run(resource, routes, &request, &formats)
-                .await
-                .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
+            crate::fly::panel::defaults::scope_async(
+                self.defaults.clone(),
+                export::run(resource, routes, &request, &formats),
+            )
+            .await
+            .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
         })
     }
 
@@ -188,9 +199,12 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
             let back = routes.index();
-            export::run_formatted(resource, routes, &request, &formats)
-                .await
-                .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
+            crate::fly::panel::defaults::scope_async(
+                self.defaults.clone(),
+                export::run_formatted(resource, routes, &request, &formats),
+            )
+            .await
+            .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
         })
     }
 

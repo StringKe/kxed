@@ -2,27 +2,58 @@ export const MIN_COL_WIDTH = 72
 const MAX_AUTOFIT_WIDTH = 640
 const STORAGE_PREFIX = 'kxed:table-col-widths:'
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+// 按 storageKey 内存缓存已解析列宽，避免每次 morph.updated 重复读 localStorage 与 JSON.parse。
+const widthsCache = new Map<string, Record<string, number>>()
+let cachedStorage: Storage | null = null
+
+function getLocalStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? (window.localStorage ?? null) : null
+  } catch {
+    return null
+  }
+}
+
+function syncCacheStorage(): Storage | null {
+  const storage = getLocalStorage()
+  if (storage !== cachedStorage) {
+    widthsCache.clear()
+    cachedStorage = storage
+  }
+  return storage
+}
+
+export function clearTableWidthsCache() {
+  widthsCache.clear()
+  cachedStorage = null
+}
 
 export function tableStorageKey(table: Element): string | null {
   return table.getAttribute('data-livecell-key') || table.closest('[data-livecell-key]')?.getAttribute('data-livecell-key') || table.id || null
 }
 
 function readWidths(storageKey: string): Record<string, number> {
+  const storage = syncCacheStorage()
+  const cached = widthsCache.get(storageKey)
+  if (cached) return cached
   const out = Object.create(null) as Record<string, number>
   try {
-    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${storageKey}`)
-    if (!raw) return out
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (FORBIDDEN_KEYS.has(key)) continue
-      if (typeof value === 'number' && Number.isFinite(value) && value >= MIN_COL_WIDTH) {
-        out[key] = Math.round(value)
+    const raw = storage?.getItem(`${STORAGE_PREFIX}${storageKey}`)
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+          if (FORBIDDEN_KEYS.has(key)) continue
+          if (typeof value === 'number' && Number.isFinite(value) && value >= MIN_COL_WIDTH) {
+            out[key] = Math.round(value)
+          }
+        }
       }
     }
   } catch {
     return out
   }
+  widthsCache.set(storageKey, out)
   return out
 }
 
@@ -30,10 +61,12 @@ export function saveColumnWidth(table: Element, colKey: string, width: number) {
   if (!colKey || FORBIDDEN_KEYS.has(colKey)) return
   const key = tableStorageKey(table)
   if (!key) return
+  const storage = syncCacheStorage()
   const widths = readWidths(key)
   widths[colKey] = Math.max(MIN_COL_WIDTH, Math.round(width))
+  widthsCache.set(key, widths)
   try {
-    window.localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(widths))
+    storage?.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(widths))
   } catch {
     // 隐私模式或配额满时静默忽略持久化失败。
   }
@@ -42,28 +75,37 @@ export function saveColumnWidth(table: Element, colKey: string, width: number) {
 export function applyColumnWidth(table: HTMLTableElement, th: HTMLElement, width: number) {
   const clamped = Math.max(MIN_COL_WIDTH, Math.round(width))
   const px = `${clamped}px`
-  th.style.width = px
-  th.style.minWidth = px
+  if (th.style.width !== px) th.style.width = px
+  if (th.style.minWidth !== px) th.style.minWidth = px
   const row = th.parentElement
   if (!row) return
   const colIndex = Array.from(row.children).indexOf(th)
   if (colIndex < 0) return
   const cols = table.querySelectorAll('colgroup > col')
   const col = cols[colIndex]
-  if (col instanceof HTMLElement) col.style.width = px
+  if (col instanceof HTMLElement && col.style.width !== px) col.style.width = px
 }
 
 export function restoreTableWidths(table: HTMLTableElement) {
   const key = tableStorageKey(table)
   if (!key) return
   const widths = readWidths(key)
+  let hasStored = false
+  for (const _ in widths) {
+    hasStored = true
+    break
+  }
+  if (!hasStored) return
   const handles = table.querySelectorAll<HTMLElement>('th [data-kxed-col-resize]')
   for (let i = 0; i < handles.length; i += 1) {
     const handle = handles[i]
     const th = handle.closest('th')
     const colKey = handle.getAttribute('data-kxed-col-resize') || ''
     if (!th || !colKey || !Object.hasOwn(widths, colKey)) continue
-    applyColumnWidth(table, th, widths[colKey])
+    const target = Math.max(MIN_COL_WIDTH, Math.round(widths[colKey]))
+    const px = `${target}px`
+    if (th.style.width === px && th.style.minWidth === px) continue
+    applyColumnWidth(table, th, target)
   }
 }
 
@@ -205,9 +247,19 @@ function formatNumber(sum: number, decimals: number): string {
   })
 }
 
+function clearStatsTarget(target: HTMLElement) {
+  if (target.textContent !== '') target.textContent = ''
+  if (target.hasAttribute('data-selected-count')) target.removeAttribute('data-selected-count')
+}
+
 export function updateSelectionStats(table: HTMLTableElement) {
   const target = findStatsTarget(table)
   if (!target) return
+  // 无选中控件或没有任何勾选/aria-selected 行时提前退出，避免每次 morph.updated 全量扫描 tbody.rows。
+  if (typeof table.querySelector === 'function' && table.querySelector('tbody tr[aria-selected="true"], tbody input[type="checkbox"]:checked') === null) {
+    clearStatsTarget(target)
+    return
+  }
   const selectedRows: HTMLTableRowElement[] = []
   for (const tbody of Array.from(table.tBodies)) {
     for (let i = 0; i < tbody.rows.length; i += 1) {
@@ -218,8 +270,7 @@ export function updateSelectionStats(table: HTMLTableElement) {
     }
   }
   if (selectedRows.length === 0) {
-    target.textContent = ''
-    target.removeAttribute('data-selected-count')
+    clearStatsTarget(target)
     return
   }
   const labels = headerLabelMap(table)
@@ -241,8 +292,7 @@ export function updateSelectionStats(table: HTMLTableElement) {
   }
   const hasActionBar = table.closest('.kxed-table-wrap')?.querySelector('.kxed-action-bar') !== null
   if (sums.size === 0 && hasActionBar) {
-    target.textContent = ''
-    target.removeAttribute('data-selected-count')
+    clearStatsTarget(target)
     return
   }
   const isZh = (document.documentElement.lang || '').toLowerCase().startsWith('zh')

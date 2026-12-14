@@ -3,7 +3,7 @@ use crate::fly::panel::{
     MemoryTimezoneStore, PaginationMode, PanelDefaults, PanelTableDensity, TimezoneSwitcher,
     ViewerTimezone, ACTION_SET_TIMEZONE,
 };
-use crate::sdui::table::{SortDirection, TableDensity, TableQuery};
+use crate::sdui::table::{SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort};
 use crate::sdui::{
     LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Viewer,
 };
@@ -48,6 +48,18 @@ impl LiveComponent for ContextProbe {
 
 #[test]
 fn panel_defaults_applies_to_table_query_and_trims_inputs() {
+    let builtin = PanelDefaults::new();
+    assert_eq!(
+        builtin.current_default_sort(),
+        Some(&TableSort::descending("created_at"))
+    );
+    assert_eq!(
+        PanelDefaults::new()
+            .without_default_sort()
+            .current_default_sort(),
+        None
+    );
+
     let defaults = PanelDefaults::new()
         .compact_tables()
         .cursor_pagination()
@@ -72,6 +84,27 @@ fn panel_defaults_applies_to_table_query_and_trims_inputs() {
     let sort = query.sort().expect("default sort");
     assert_eq!(sort.column(), "created_at");
     assert_eq!(sort.direction(), SortDirection::Descending);
+
+    // 能力门控仅在目标列声明了 sortable 时注入默认排序，无该列的表安全跳过。
+    let allowed = TableCapabilities::new().sortable(["created_at"]);
+    let gated_hit = defaults.apply_to_table_query_for_capabilities(TableQuery::new(), &allowed);
+    assert_eq!(gated_hit.sort(), Some(&TableSort::descending("created_at")));
+    let without_col = TableCapabilities::new().sortable(["title"]);
+    let gated_skip =
+        defaults.apply_to_table_query_for_capabilities(TableQuery::new(), &without_col);
+    assert_eq!(gated_skip.sort(), None);
+    assert_eq!(gated_skip.per_page(), 50);
+
+    // 显式禁用默认排序时，即使列支持排序也不再注入 PanelDefaults 的默认排序。
+    let disabled = defaults
+        .apply_to_table_query_for_capabilities(TableQuery::new().without_default_sort(), &allowed);
+    assert_eq!(disabled.sort(), None);
+    assert_eq!(
+        defaults
+            .apply_to_table_query(TableQuery::new().without_default_sort())
+            .sort(),
+        None
+    );
 
     // 显式覆盖的 per_page、排序与密度均不被全局默认值覆盖。
     let explicit = TableQuery::new()

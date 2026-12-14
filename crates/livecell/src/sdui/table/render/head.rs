@@ -2,6 +2,7 @@
 
 use super::fixed::Sticky;
 use super::head_groups;
+use super::precompute::sort_header_link;
 use super::Frame;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{ElementKind, SchemaComponent};
@@ -183,18 +184,8 @@ pub(super) fn header_cell(
         });
         return;
     }
-    let key = column.sort_key();
-    let direction = frame.state.query().sort_direction(key);
-    let priority = (frame.state.query().sorts().len() > 1)
-        .then(|| frame.state.query().sort_priority(key))
-        .flatten();
+    let (direction, priority, link_attrs) = sort_header_link(frame, label, column.sort_key());
     attrs = attrs.aria("sort", direction.map_or("none", SortDirection::aria_sort));
-    // 排序走链接而不是按钮：单列点击切换主排序，Shift+点击走 data-kxed-multi-sort-url 组合排序。
-    let link_attrs = AttrBag::new()
-        .class(ElementKind::TABLE_SORT.default_classes())
-        .data("kxed-multi-sort-url", frame.state.multi_sort_url(key))
-        .data("livecell-navigate", "")
-        .attr("href", frame.state.sort_url(key));
     sink.render(crate::view! {
         <th ..&attrs>
             @if resizable {

@@ -54,6 +54,10 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         .iter()
         .map(|column| column.column().header_label(ctx))
         .collect();
+    let sort_urls = columns
+        .iter()
+        .any(|column| column.column().sortable)
+        .then(|| table.state.sort_url_template());
     let row_labels = fixed::RowLabels::compute(table, ctx, tree, reorderable);
     let estimated_bytes = 2048
         + summary
@@ -108,6 +112,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         fixed,
         stack_title,
         header_labels,
+        sort_urls,
         row_labels,
         row_templates,
     };

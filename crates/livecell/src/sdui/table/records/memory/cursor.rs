@@ -1,6 +1,6 @@
 use super::{
     declared_group, declared_sorts,
-    order::{order, scalar_text, value_at},
+    order::{order, scalar_text, sort_rows_by_specs, value_at},
     MemoryRecords,
 };
 use crate::sdui::table::records::CursorToken;
@@ -19,11 +19,17 @@ fn invalid_keys(key_field: &str, reason: &'static str) -> RecordError {
 impl MemoryRecords {
     pub(super) fn select_cursor(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
         let columns = columns(query, &self.key_field);
+        let key_dir = columns
+            .iter()
+            .find(|(name, _)| *name == self.key_field)
+            .map_or(SortDirection::Ascending, |(_, dir)| *dir);
         let context = json!([
             self.key_field,
             query.search(),
             query.column_searches(),
             query.filters(),
+            query.tree_parent(),
+            query.tab(),
             columns
                 .iter()
                 .map(|(name, direction)| (*name, direction.as_str()))
@@ -50,18 +56,18 @@ impl MemoryRecords {
                 return Err(invalid_keys(&self.key_field, "duplicate_key"));
             }
         }
-        rows.sort_by(|left, right| compare_rows(left, right, &columns, &self.key_field));
+        sort_rows_by_specs(&mut rows, &columns, None);
         let limit = query.per_page() as usize;
         let (start, end) = match &boundary {
             Some((true, values)) => {
                 let end = rows.partition_point(|row| {
-                    compare_position(row, values, &columns, &self.key_field).is_lt()
+                    compare_position(row, values, &columns, &self.key_field, key_dir).is_lt()
                 });
                 (end.saturating_sub(limit), end)
             }
             Some((false, values)) => {
                 let start = rows.partition_point(|row| {
-                    !compare_position(row, values, &columns, &self.key_field).is_gt()
+                    !compare_position(row, values, &columns, &self.key_field, key_dir).is_gt()
                 });
                 (start, start.saturating_add(limit).min(rows.len()))
             }
@@ -107,34 +113,23 @@ impl MemoryRecords {
 }
 
 fn columns<'a>(query: &'a TableQuery, key: &'a str) -> Vec<(&'a str, SortDirection)> {
-    let mut columns = Vec::new();
+    let mut columns: Vec<(&'a str, SortDirection)> = Vec::new();
     if let Some(group) = declared_group(query) {
         columns.push((group.column(), group.direction()));
     }
     for sort in declared_sorts(query) {
-        columns.push((sort.column(), sort.direction()));
-    }
-    columns.push((key, SortDirection::Ascending));
-    columns
-}
-
-fn compare_rows(
-    left: &Value,
-    right: &Value,
-    columns: &[(&str, SortDirection)],
-    key: &str,
-) -> Ordering {
-    for &(column, direction) in columns {
-        let result = order(
-            Some(value(left, column)),
-            Some(value(right, column)),
-            direction,
-        );
-        if !result.is_eq() {
-            return result;
+        if !columns.iter().any(|(name, _)| *name == sort.column()) {
+            columns.push((sort.column(), sort.direction()));
         }
     }
-    scalar_text(value(left, key)).cmp(&scalar_text(value(right, key)))
+    // 主键 tie-breaker 去重且方向跟随最后排序/分组键，与 SQL 端索引同向扫描保持一致。
+    if !columns.iter().any(|(name, _)| *name == key) {
+        let tie_dir = columns
+            .last()
+            .map_or(SortDirection::Ascending, |(_, dir)| *dir);
+        columns.push((key, tie_dir));
+    }
+    columns
 }
 
 fn compare_position(
@@ -142,6 +137,7 @@ fn compare_position(
     position: &[Value],
     columns: &[(&str, SortDirection)],
     key: &str,
+    key_dir: SortDirection,
 ) -> Ordering {
     for (&(column, direction), boundary) in columns.iter().zip(position) {
         let result = order(Some(value(row, column)), Some(boundary), direction);
@@ -149,12 +145,16 @@ fn compare_position(
             return result;
         }
     }
-    scalar_text(value(row, key)).as_str().cmp(
+    let ord = scalar_text(value(row, key)).as_str().cmp(
         position
             .last()
             .and_then(Value::as_str)
             .expect("validated cursor key"),
-    )
+    );
+    match key_dir {
+        SortDirection::Ascending => ord,
+        SortDirection::Descending => ord.reverse(),
+    }
 }
 
 fn value<'a>(row: &'a Value, column: &str) -> &'a Value {

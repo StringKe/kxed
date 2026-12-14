@@ -7,7 +7,7 @@ mod tests;
 
 use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
 use super::TransferRequest;
-use crate::fly::panel::ViewerTimezone;
+use crate::fly::panel::{PanelDefaults, ViewerTimezone};
 use crate::fly::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::fly::resource::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
@@ -52,19 +52,25 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     let format = formats.find_export(format_id).ok_or_else(|| {
         ResourceError::invalid(format!("unsupported export format `{format_id}`"))
     })?;
-    let defaults = match R::tree_parent() {
-        Some(parent) => R::table_defaults().with_tree(parent),
-        None => R::table_defaults(),
+    let base_defaults = match R::tree_parent() {
+        Some(parent) => R::table_defaults()
+            .with_pagination_mode(R::pagination_mode())
+            .with_tree(parent),
+        None => R::table_defaults().with_pagination_mode(R::pagination_mode()),
     };
-    let state =
-        TableState::new(routes.key(), Arc::new(MemoryRecords::new([]))).with_defaults(defaults);
-    let capabilities = R::table(&state).capabilities();
+    let mut state = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
+        .with_defaults(base_defaults.clone());
+    // 导出与列表页走同一套能力门控默认排序（使用 table_for 尊重实例级列声明），确保下载顺序与页面一致。
+    let capabilities = resource.table_for(&state).capabilities();
+    let effective = PanelDefaults::current()
+        .apply_to_table_query_for_capabilities(base_defaults, &capabilities);
+    state.set_defaults(effective);
     let mut state = state.declare(capabilities);
     // 标签要先登记，`tab` 才能从地址解码；取不到标签时报错，不静默导出全部范围。
     state.declare_tabs(&resource.filter_tabs(&request.viewer).await?);
     state.read_location(&routes.index(), request.query.as_deref());
     // 列与列表页同一个判定：按这个 viewer 求值每列的 `visible`，URL 的列选择只能在可见列里挑。
-    let table = R::table(&state);
+    let table = resource.table_for(&state);
     let columns = Arc::new(table.visible_column_names(&request.viewer));
     let temporal_kinds = Arc::new(table.visible_column_temporal_kinds(&request.viewer));
     let export_tz = resolve_export_timezone(request.query.as_deref());

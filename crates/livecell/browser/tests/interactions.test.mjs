@@ -180,6 +180,66 @@ test('navigation interception leaves modified and external links to the browser'
   assert.equal(errors.length, 0)
 })
 
+test('multi-sort links handle Shift+click, Shift+Enter, and detached fallback in the same window', () => {
+  const listeners = new Map()
+  const errors = []
+  const navigations = []
+  const assigned = []
+  installInteractionGlobals(listeners, errors)
+  window.location.assign = (url) => assigned.push(url)
+  const page = new FakeElement({ livecellPage: 'page-a' })
+  const sortLink = new FakeElement({ livecellNavigate: '', kxedMultiSortUrl: '/items?sort=created_at:desc,name:asc' }, page)
+  sortLink.href = 'http://example.test/items?sort=name&dir=asc'
+  sortLink.download = ''
+  sortLink.target = ''
+  const plainLink = new FakeElement({ livecellNavigate: '' }, page)
+  plainLink.href = 'http://example.test/items?sort=name&dir=asc'
+  plainLink.download = ''
+  plainLink.target = ''
+  new KxedInteractions({ navigate: (url) => (navigations.push(url), Promise.resolve()) }).start()
+
+  document.pageRoot = page
+  const shiftClick = clickEvent(sortLink, { shiftKey: true })
+  listeners.get('click')(shiftClick)
+  assert.equal(shiftClick.prevented, 1)
+  assert.deepEqual(navigations, ['/items?sort=created_at:desc,name:asc'])
+
+  const shiftEnter = keyEvent(sortLink, { key: 'Enter', shiftKey: true })
+  listeners.get('keydown')(shiftEnter)
+  assert.equal(shiftEnter.prevented, 1)
+  assert.deepEqual(navigations, ['/items?sort=created_at:desc,name:asc', '/items?sort=created_at:desc,name:asc'])
+
+  // 普通链接、无 Shift、重复按键或已被 confirmLeave 阻止的事件不触发多列排序键盘导航。
+  const plainShiftEnter = keyEvent(plainLink, { key: 'Enter', shiftKey: true })
+  const enterOnly = keyEvent(sortLink, { key: 'Enter', shiftKey: false })
+  const repeated = keyEvent(sortLink, { key: 'Enter', shiftKey: true, repeat: true })
+  const blocked = keyEvent(sortLink, { key: 'Enter', shiftKey: true, defaultPrevented: true })
+  for (const ev of [plainShiftEnter, enterOnly, repeated, blocked]) listeners.get('keydown')(ev)
+  assert.equal(plainShiftEnter.prevented, 0)
+  assert.equal(enterOnly.prevented, 0)
+  assert.equal(repeated.prevented, 0)
+  assert.equal(navigations.length, 2)
+
+  // detached 首屏或无 page root 时，多列排序链接仍阻止新窗口并同窗跳到 multi-sort 地址。
+  page.dataset.livecellDetached = ''
+  const detachedClick = clickEvent(sortLink, { shiftKey: true })
+  listeners.get('click')(detachedClick)
+  assert.equal(detachedClick.prevented, 1)
+  assert.deepEqual(assigned, ['http://example.test/items?sort=created_at:desc,name:asc'])
+
+  document.pageRoot = null
+  const detachedEnter = keyEvent(sortLink, { key: 'Enter', shiftKey: true })
+  listeners.get('keydown')(detachedEnter)
+  assert.equal(detachedEnter.prevented, 1)
+  assert.deepEqual(assigned, ['http://example.test/items?sort=created_at:desc,name:asc', 'http://example.test/items?sort=created_at:desc,name:asc'])
+
+  const detachedPlain = clickEvent(plainLink, { shiftKey: true })
+  listeners.get('click')(detachedPlain)
+  assert.equal(detachedPlain.prevented, 0)
+  assert.equal(assigned.length, 2)
+  assert.equal(errors.length, 0)
+})
+
 test('submit interception calls the form action without native navigation', () => {
   const listeners = new Map()
   const calls = []
@@ -331,6 +391,25 @@ function clickEvent(target, overrides = {}) {
     ctrlKey: false,
     shiftKey: false,
     altKey: false,
+    defaultPrevented: false,
+    prevented: 0,
+    preventDefault() {
+      this.defaultPrevented = true
+      this.prevented += 1
+    },
+    ...overrides,
+  }
+}
+
+function keyEvent(target, overrides = {}) {
+  return {
+    target,
+    key: 'Enter',
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    repeat: false,
     defaultPrevented: false,
     prevented: 0,
     preventDefault() {

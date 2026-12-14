@@ -1,6 +1,8 @@
 //! Panel 全局默认值配置：`Panel::defaults(PanelDefaults::new()...)` 集中声明表格密度、分页模式、默认排序、文本自动 trim 与日期/时区偏好，并通过上下文下发给子页面。
 
-use crate::sdui::table::{SortDirection, TableDensity, TableQuery, TableSort, DEFAULT_PER_PAGE};
+use crate::sdui::table::{
+    SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort, DEFAULT_PER_PAGE,
+};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::future::Future;
@@ -92,7 +94,7 @@ impl PanelDefaults {
             table_density: PanelTableDensity::Comfortable,
             pagination_mode: PaginationMode::Page,
             per_page: 25,
-            default_sort: None,
+            default_sort: Some(TableSort::descending("created_at")),
             trim_text_inputs: false,
             date_format: "YYYY-MM-DD".to_owned(),
             datetime_format: "YYYY-MM-DD HH:mm".to_owned(),
@@ -133,10 +135,11 @@ impl PanelDefaults {
         self
     }
 
-    /// 配置全站默认排序字段与方向（如按 `created_at` 倒序，适配 TiDB 避开主键排序）。
+    /// 配置全站默认排序字段与方向（默认按 `created_at` 倒序，适配 TiDB 避开主键排序）；空白列名会关闭默认排序。
     pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
         let column = column.into();
-        self.default_sort = (!column.is_empty()).then(|| TableSort::new(column, direction));
+        let trimmed = column.trim();
+        self.default_sort = (!trimmed.is_empty()).then(|| TableSort::new(trimmed, direction));
         self
     }
 
@@ -146,6 +149,12 @@ impl PanelDefaults {
 
     pub fn default_sort_desc(self, column: impl Into<String>) -> Self {
         self.default_sort(column, SortDirection::Descending)
+    }
+
+    /// 显式关闭全站默认排序。
+    pub fn without_default_sort(mut self) -> Self {
+        self.default_sort = None;
+        self
     }
 
     pub fn trim_text_inputs(mut self) -> Self {
@@ -215,8 +224,7 @@ impl PanelDefaults {
         &self.timezone
     }
 
-    /// 将全局默认值合并到未显式覆盖的 `TableQuery` 字段上：不覆盖已显式设置的 `per_page`、排序与密度。
-    pub fn apply_to_table_query(&self, mut query: TableQuery) -> TableQuery {
+    fn apply_non_sort(&self, mut query: TableQuery) -> TableQuery {
         let per_page = u32::from(self.per_page);
         if query.per_page() == DEFAULT_PER_PAGE && per_page != DEFAULT_PER_PAGE {
             query = query.with_per_page(per_page);
@@ -224,13 +232,36 @@ impl PanelDefaults {
         if self.pagination_mode == PaginationMode::Cursor && !query.uses_cursor() {
             query = query.cursor_pagination();
         }
-        if query.sort().is_none() {
+        if query.density().is_none() && self.table_density != PanelTableDensity::Comfortable {
+            query = query.with_density(self.table_density.to_table_density());
+        }
+        query
+    }
+
+    /// 将全局默认值合并到未显式覆盖的 `TableQuery` 字段上：不覆盖已显式设置的 `per_page`、排序与密度，也不覆盖显式禁用默认排序的查询。
+    pub fn apply_to_table_query(&self, query: TableQuery) -> TableQuery {
+        let mut query = self.apply_non_sort(query);
+        if query.sorts().is_empty() && !query.is_default_sort_disabled() {
             if let Some(sort) = &self.default_sort {
                 query = query.with_sort(sort.clone());
             }
         }
-        if query.density().is_none() && self.table_density != PanelTableDensity::Comfortable {
-            query = query.with_density(self.table_density.to_table_density());
+        query
+    }
+
+    /// 按表格能力白名单合并全局默认值：仅在目标列声明了 `sortable()` 且查询未显式覆写或禁用排序时注入 `default_sort`，避免无该列的资源触发后端拒绝。
+    pub fn apply_to_table_query_for_capabilities(
+        &self,
+        query: TableQuery,
+        capabilities: &TableCapabilities,
+    ) -> TableQuery {
+        let mut query = self.apply_non_sort(query);
+        if query.sorts().is_empty() && !query.is_default_sort_disabled() {
+            if let Some(sort) = &self.default_sort {
+                if capabilities.allows_sort(sort.column()) {
+                    query = query.with_sort(sort.clone());
+                }
+            }
         }
         query
     }

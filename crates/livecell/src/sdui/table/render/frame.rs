@@ -7,6 +7,7 @@ use crate::sdui::table::column::{Column, ColumnFixed, TableColumn};
 use crate::sdui::table::component::Table;
 use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::state::{RowCheckState, TableState};
+use crate::sdui::table::url::SortUrlTemplate;
 use fnv::FnvHashMap;
 use std::collections::HashSet;
 
@@ -34,6 +35,7 @@ pub(in crate::sdui::table) struct Frame<'a> {
     pub(in crate::sdui::table::render) fixed: fixed::FixedLayout,
     pub stack_title: Option<usize>,
     pub header_labels: Vec<String>,
+    pub(in crate::sdui::table::render) sort_urls: Option<SortUrlTemplate>,
     pub(in crate::sdui::table::render) row_labels: fixed::RowLabels,
     pub(in crate::sdui::table::render) row_templates: RowTemplates,
 }

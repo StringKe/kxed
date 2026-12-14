@@ -19,6 +19,7 @@ mod query;
 mod records;
 mod render;
 mod rows;
+mod sort;
 mod state;
 mod summary_and_paging;
 pub(crate) mod support;

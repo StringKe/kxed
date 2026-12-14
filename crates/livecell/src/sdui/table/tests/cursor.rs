@@ -97,7 +97,8 @@ async fn mixed_group_and_sort_order_uses_unique_keys_to_break_ties() {
         }
         query = next(&query, &page);
     }
-    assert_eq!(all, ["1", "3", "2", "4", "5"]);
+    // rank 降序时，主键 tie-breaker 跟随降序（id 5 在 id 4 之前），与 SQL 同向索引扫描一致。
+    assert_eq!(all, ["1", "3", "2", "5", "4"]);
 }
 
 #[test]
@@ -109,6 +110,8 @@ fn cursor_urls_round_trip_and_data_changes_discard_the_old_boundary() {
     assert_eq!(url.decode(&encoded, &query()), current);
     assert!(encoded.contains("other_page=4&panel=details"));
     assert!(!encoded.contains("records_page="));
+    // 游标首页与默认游标同为 None 时不写出多余的空 cursor 参数。
+    assert_eq!(url.encode("", &query(), &query()), "");
     for change in [
         |query: &mut TableQuery| query.set_search("new"),
         |query: &mut TableQuery| query.set_sort(Some(TableSort::ascending("name"))),

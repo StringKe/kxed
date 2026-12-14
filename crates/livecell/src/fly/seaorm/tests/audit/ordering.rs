@@ -35,7 +35,7 @@ pub(in super::super) async fn time_cursor(db: &DatabaseConnection) {
         list,
     )
     .await;
-    assert_eq!(page_keys(&sorted), expected([2, 0, 3, 1]));
+    assert_eq!(page_keys(&sorted), expected([2, 3, 0, 1]));
     let grouped = walk(
         TableQuery::new()
             .with_group(TableGroup::descending("created_at"))
@@ -92,8 +92,8 @@ pub(in super::super) async fn pivot_time_cursor(db: &DatabaseConnection) {
     let list =
         move |query: TableQuery| async move { relation.list(member, owner, &query).await.unwrap() };
     for (sort, order) in [
-        (TableSort::descending("pivot.created_at"), [2, 0, 3, 1]),
-        (TableSort::descending("created_at"), [3, 1, 2, 0]),
+        (TableSort::descending("pivot.created_at"), [2, 3, 0, 1]),
+        (TableSort::descending("created_at"), [3, 2, 1, 0]),
     ] {
         let query = TableQuery::new()
             .with_sort(sort)

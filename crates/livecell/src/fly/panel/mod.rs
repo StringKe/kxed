@@ -4,7 +4,7 @@ mod apps;
 mod cluster;
 mod config;
 mod dashboard;
-mod defaults;
+pub(crate) mod defaults;
 mod frame;
 mod frame_app;
 mod hook_runtime;
@@ -126,11 +126,12 @@ impl Shared {
     }
 }
 
-/// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入与外壳后才能交给 host。
+/// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入、外壳与全局默认值后才能交给 host。
 type PendingTransfer = Box<
     dyn FnOnce(
             crate::fly::resource::transfer::PanelGate,
             PanelFramer,
+            PanelDefaults,
         ) -> crate::fly::resource::transfer::TransferRoute
         + Send
         + Sync,

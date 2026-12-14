@@ -1,4 +1,4 @@
-use super::ManyToMany;
+use super::{selection::RelationColumn, ManyToMany};
 use crate::fly::seaorm::{
     cursor::{CursorColumn, CursorPlan, CursorRows},
     query::json_value,
@@ -6,18 +6,12 @@ use crate::fly::seaorm::{
 };
 use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::Invalid;
-use crate::sdui::{SortDirection, TableQuery};
+use crate::sdui::TableQuery;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, Iterable, ModelTrait,
-    PrimaryKeyToColumn, QueryTrait, Select, TryIntoModel,
+    ConnectionTrait, EntityTrait, IntoActiveModel, ModelTrait, QueryTrait, Select, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::json;
-
-enum RelationColumn<R, J> {
-    Related(R),
-    Pivot(J),
-}
 
 impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J>
 where
@@ -34,46 +28,19 @@ where
         mut select: Select<R>,
         query: &TableQuery,
     ) -> StoreResult<CursorRows<(R::Model, J::Model)>> {
-        let mut columns = Vec::new();
-        let mut data_columns = Vec::new();
-        let fields = query
-            .group()
-            .map(|group| (group.column(), group.direction(), true))
-            .into_iter()
-            .chain(
-                query
-                    .sort()
-                    .map(|sort| (sort.column(), sort.direction(), false)),
-            );
-        for (field, direction, grouping) in fields {
-            match self.pivot_column(field) {
-                Some(name) => {
-                    let column = self
-                        .links
-                        .related
-                        .column(name, |rule| if grouping { rule.group } else { rule.sort })?
-                        .column;
-                    columns.push(CursorColumn::new(column, field, direction));
-                    data_columns.push(RelationColumn::Pivot(column));
+        let ordered = self.order_columns(query)?;
+        let mut columns = Vec::with_capacity(ordered.len());
+        let mut data_columns = Vec::with_capacity(ordered.len());
+        for (column, name, direction) in ordered {
+            match column {
+                RelationColumn::Related(col) => {
+                    columns.push(CursorColumn::new(col, name, direction));
                 }
-                None => {
-                    let column = self
-                        .related
-                        .column(field, |rule| if grouping { rule.group } else { rule.sort })?
-                        .column;
-                    columns.push(CursorColumn::new(column, field, direction));
-                    data_columns.push(RelationColumn::Related(column));
+                RelationColumn::Pivot(col) => {
+                    columns.push(CursorColumn::new(col, name, direction));
                 }
             }
-        }
-        for key in R::PrimaryKey::iter() {
-            let column = key.into_column();
-            columns.push(CursorColumn::new(
-                column,
-                column.json_key(),
-                SortDirection::Ascending,
-            ));
-            data_columns.push(RelationColumn::Related(column));
+            data_columns.push(column);
         }
         let plan = CursorPlan::new(
             query,

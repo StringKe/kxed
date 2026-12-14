@@ -115,7 +115,7 @@ pub(super) async fn non_audited_columns(db: &DatabaseConnection) {
         list,
     )
     .await;
-    assert_eq!(page_keys(&sorted), expected(vec![2, 0, 3, 1]));
+    assert_eq!(page_keys(&sorted), expected(vec![2, 3, 0, 1]));
     let grouped = walk(
         TableQuery::new()
             .with_group(TableGroup::ascending("startsAt"))

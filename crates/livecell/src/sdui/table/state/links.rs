@@ -26,18 +26,28 @@ impl TableState {
         self.url_for(&query)
     }
 
-    /// 列头链接：点一次走一格升序 -> 降序 -> 清除。
+    /// 列头链接：按默认排序规则走下一跳排序。
     pub fn sort_url(&self, column: &str) -> String {
         let mut query = self.query.clone();
-        query.toggle_sort(column);
+        query.toggle_sort_with_defaults(column, &self.defaults);
         self.url_for(&query)
     }
 
-    /// Shift+点击列头链接：保留其余排序键，对本列执行 升序 -> 降序 -> 移除。
+    /// Shift+点击列头链接：保留其余排序键，对本列执行感知默认排序的组合切换。
     pub fn multi_sort_url(&self, column: &str) -> String {
         let mut query = self.query.clone();
-        query.toggle_multi_sort(column);
+        query.toggle_multi_sort_with_defaults(column, &self.defaults);
         self.url_for(&query)
+    }
+
+    /// 预计算表头排序链接模板：一次编码非排序查询维度，渲染多列时避免每列重复克隆 `TableQuery` 与解析 URL。
+    pub(crate) fn sort_url_template(&self) -> crate::sdui::table::url::SortUrlTemplate {
+        self.url.sort_url_template(
+            &self.path,
+            &self.location_query,
+            &self.query,
+            &self.defaults,
+        )
     }
 
     /// 清掉这几维筛选之后的地址。指示条上的每一颗都是一个可分享、可回退的链接，浏览器回退因此能把刚清掉的筛选原样带回来。

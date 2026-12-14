@@ -1,11 +1,10 @@
 use super::{ListPage, RecordTarget};
 use crate::fly::i18n::{msg, msg_with};
-use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
-use crate::sdui::table::{LoadStatus, SortDirection, TableSort, TableState};
+use crate::sdui::table::{LoadStatus, TableState};
 use crate::sdui::{
     cell_text, Closure, ClosureCtx, Color, EmptyState, MessageArg, RouteSkeleton, Schema,
     StatusView, Table, TableQuery, Text, ViewState,
@@ -17,6 +16,23 @@ pub(super) fn tree_defaults<R: ResourceContract>(defaults: TableQuery) -> TableQ
     match R::tree_parent() {
         Some(parent) => defaults.with_tree(parent),
         None => defaults,
+    }
+}
+
+/// 保留隐藏列 `table_defaults()` 的运行时兼容，同时在列未声明 `sortable()` 时记 debug 日志便于排查拼写或漏标。
+pub(super) fn log_undeclared_default_sorts<R: ResourceContract>(
+    defaults: &TableQuery,
+    capabilities: &crate::sdui::table::TableCapabilities,
+) {
+    for sort in defaults.sorts() {
+        if !capabilities.allows_sort(sort.column()) {
+            tracing::debug!(
+                target: "kxed::livecell",
+                resource = %R::label(),
+                column = %sort.column(),
+                "table_defaults declares a sort column not marked sortable() on the table"
+            );
+        }
     }
 }
 
@@ -34,21 +50,6 @@ fn filtered(state: &TableState) -> bool {
 }
 
 impl<R: ResourceContract> ListPage<R> {
-    /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
-    pub fn defaults(mut self, defaults: TableQuery) -> Self {
-        self.base_defaults = tree_defaults::<R>(defaults);
-        let effective = PanelDefaults::current().apply_to_table_query(self.base_defaults.clone());
-        self.table = self.table.with_defaults(effective);
-        self
-    }
-
-    pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
-        let sort = TableSort::new(column, direction);
-        self.base_defaults.set_sort(Some(sort.clone()));
-        self.table = self.table.default_sort(sort.column(), sort.direction());
-        self
-    }
-
     /// 整份替换页头，默认的新建链接同时消失。
     pub fn page(mut self, page: ResourcePage) -> Self {
         self.page = page;

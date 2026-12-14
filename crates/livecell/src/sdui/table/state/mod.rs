@@ -17,7 +17,7 @@ pub use pin::{COLUMN_PIN, PIN_COLUMN_SEGMENT};
 pub use selection::RowCheckState;
 pub use status::LoadStatus;
 
-use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
+use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
 use super::records::{Record, RecordError, RecordPage, SharedRecordSource};
 use super::url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
@@ -123,9 +123,14 @@ impl TableState {
 
     /// 查询的初始值，同时是 URL 与 wire 上筛选值的 JSON 形状来源：两条路径都只有字符串，回解成 bool、数字还是数组由这里的默认值决定。
     pub fn with_defaults(mut self, defaults: TableQuery) -> Self {
+        self.set_defaults(defaults);
+        self
+    }
+
+    /// 原地更新查询的默认值与当前查询，避免挂载期刷新默认配置时克隆整份状态。
+    pub fn set_defaults(&mut self, defaults: TableQuery) {
         self.query = defaults.clone();
         self.defaults = defaults;
-        self
     }
 
     /// URL 与 wire 能驱动哪些查询维度，通常取自 `Table::capabilities`。必须在 `read_location` 之前调用；不调用时浏览器只能翻页、改每页条数与切换列显隐。
@@ -136,14 +141,6 @@ impl TableState {
 
     pub const fn capabilities(&self) -> &TableCapabilities {
         self.url.capabilities()
-    }
-
-    /// 没有显式排序时用哪一列。必须在 `read_location` 之前调用。
-    pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
-        let sort = TableSort::new(column, direction);
-        self.defaults.set_sort(Some(sort.clone()));
-        self.query.set_sort(Some(sort));
-        self
     }
 
     /// 没有显式分组时按哪一列分组。必须在 `read_location` 之前调用。
