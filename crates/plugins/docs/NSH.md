@@ -82,7 +82,8 @@ RPC 客户端用 `createNshRpcQuery(fetcher, { data: initial })` 复用首屏结
 构建器在临时目录适配 nsh 0.9.0 的 Web Player 和 Head。版本或关键代码不匹配时停止构建。
 
 - 站点挂在根路径，允许执行 WASM 和加载首屏内联样式。
-- 服务端仅启用 `nsh-engine/js-core` 和 `nsh-base`，只处理首屏已就绪的事件。浏览器、原生扩展、可选加密和压缩模块留给客户端。不要依赖网络、定时器或动画完成首屏。
+- 服务端仅启用 `nsh-engine/js-core` 和 `nsh-base`，只处理首屏已就绪的事件。浏览器、原生扩展、`crypto.subtle` 和压缩模块留给客户端。不要依赖网络、定时器或动画完成首屏。
+- 服务端提供 `crypto.getRandomValues` 和 `crypto.randomUUID`。每次渲染由宿主 CSPRNG 取 4096 字节，两者都从这池字节里取，单次渲染约够 256 个 UUID，用完即抛错，渲染返回 500。同一页面两端各取各的随机数，不要把它们输出到需要水合匹配的位置。
 - `with_ssr`、`with_web_dir`、`with_web_dev_proxy` 和 `with_web` 以最后一次调用为准。回退时用 `with_web_dir` 挂载原始 Web 产物，确认客户端在没有首屏数据时能自行取数。OTA 和 SQL 配置保持不变。
 
 ## 存储契约与可选默认实现

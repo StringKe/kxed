@@ -433,7 +433,7 @@ nsh = [
     "dep:tracing",
 ]
 nsh-sql = ["nsh", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
-nsh-ssr = ["nsh", "dep:nsh-base", "dep:nsh-core", "dep:nsh-engine", "dep:url"]
+nsh-ssr = ["nsh", "dep:getrandom", "dep:nsh-base", "dep:nsh-core", "dep:nsh-engine", "dep:url"]
 
 object-store-multipart = ["object-store"]
 object-store-s3 = ["dep:object_store", "object_store/aws"]

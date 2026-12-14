@@ -173,6 +173,45 @@ async fn expired_render_returns_504_and_releases_capacity() {
 }
 
 #[tokio::test]
+async fn the_server_bundle_has_web_crypto_random_values() {
+    let source = APP.replace(
+        "host.params.message",
+        r#"(crypto.randomUUID() + "|" + crypto.getRandomValues(new Uint32Array(2)).join(","))"#,
+    );
+    let dir = site(&source);
+    let ssr = load(&dir).unwrap();
+    let read = |page: String| {
+        let (_, rest) = page.split_once(r#"data-testid="greeting""#).unwrap();
+        let (_, rest) = rest.split_once(r#"class="nsh-run""#).unwrap();
+        let (_, rest) = rest.split_once('>').unwrap();
+        rest.split_once('<').unwrap().0.to_owned()
+    };
+    let first = read(html(get(&ssr, "/").await).await);
+    let second = read(html(get(&ssr, "/").await).await);
+    let (uuid, values) = first.split_once('|').unwrap();
+    let groups: Vec<&str> = uuid.split('-').collect();
+    assert_eq!(
+        groups.iter().map(|g| g.len()).collect::<Vec<_>>(),
+        [8, 4, 4, 4, 12]
+    );
+    assert!(groups[2].starts_with('4'), "v4: {uuid}");
+    assert!(
+        matches!(groups[3].as_bytes()[0], b'8' | b'9' | b'a' | b'b'),
+        "{uuid}"
+    );
+    assert_eq!(values.split(',').count(), 2, "{first}");
+    assert_ne!(first, second, "每次渲染取新的随机字节");
+
+    // 字节池用完就抛错，渲染失败，不退回伪随机。
+    let greedy = APP.replace(
+        "host.params.message",
+        "crypto.getRandomValues(new Uint8Array(8192)).length",
+    );
+    let dir = site(&greedy);
+    assert_eq!(get(&load(&dir).unwrap(), "/").await.status(), 500);
+}
+
+#[tokio::test]
 async fn bad_application_does_not_produce_a_successful_empty_page() {
     let dir = site("throw Error('private error');");
     let response = get(&load(&dir).unwrap(), "/").await;

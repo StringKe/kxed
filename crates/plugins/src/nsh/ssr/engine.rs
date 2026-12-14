@@ -56,7 +56,7 @@ pub(super) fn render(
         .params
         .as_object()
         .ok_or("nsh 首屏数据必须是 JSON 对象")?;
-    let bundle = Bundle::source(source.to_owned())
+    let bundle = Bundle::source(super::random::with_crypto(source)?)
         .with_base_url(base.as_str().to_owned())
         .with_capabilities_json(Some(r#"{"host":["kx:head"]}"#))?;
     let mut config = EngineConfig::new(bundle);

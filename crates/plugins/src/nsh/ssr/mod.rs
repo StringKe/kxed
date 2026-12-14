@@ -1,5 +1,6 @@
 mod engine;
 mod page;
+mod random;
 #[cfg(test)]
 mod tests;
 mod tree;
