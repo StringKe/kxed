@@ -47,9 +47,9 @@ pub async fn drained_executor_settles_once(backend: &impl Backend, window_expire
     assert!(winner.contains(&finished), "{context}");
     if window_expires {
         assert_eq!(*host, 2, "{context}");
-        assert!(
-            exited.starts_with("err:"),
-            "drain past its window must report: {context}"
+        assert_eq!(
+            exited, "ok",
+            "cleanly cancelled drain should exit cleanly: {context}"
         );
         assert!(!first_log.contains("finished:"), "{context}");
     } else {

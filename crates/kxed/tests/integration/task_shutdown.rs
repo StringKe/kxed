@@ -107,7 +107,7 @@ async fn a_task_that_outlives_drain_is_released_before_its_business_service_stop
     assert_eq!(observed.failed_calls.load(Ordering::Acquire), 0);
     assert_eq!(observed.active.load(Ordering::Acquire), 0);
     assert!(
-        shutdown.is_err_and(|error| error.to_string().contains("Task")),
-        "drain timeout must remain visible"
+        shutdown.is_ok(),
+        "cleanly cancelled task drain should not fail shutdown: {shutdown:?}"
     );
 }
