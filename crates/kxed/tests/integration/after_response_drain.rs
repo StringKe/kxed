@@ -142,18 +142,12 @@ async fn after_response_work_still_running_at_the_drain_deadline_is_cancelled() 
         probe.started.load(Ordering::Acquire)
     })
     .await;
-    let error = running
+    running
         .shutdown()
         .await
-        .expect_err("the cancelled work is reported")
-        .to_string();
+        .expect("a cleanly cancelled after_response drain should not fail shutdown");
 
     assert_eq!(answered.0, 200);
-    assert!(
-        error.contains("HTTP connection drain slice elapsed; cancelled 1 after_response task(s)"),
-        "{error}"
-    );
-    assert!(!error.contains("open connection"), "{error}");
     assert!(probe.dropped.load(Ordering::Acquire));
     assert_eq!(probe.ran(), 0);
 }

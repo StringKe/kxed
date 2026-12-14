@@ -5,6 +5,8 @@ use std::time::Duration;
 /// barrier 之后 RuntimeView、Task、Resident 还要 drain，全额吃掉预算会让实体 deactivate 与 resident-placement-watch 被 abort。按总窗口的四分之一预留，floor 保住短窗口下的 1s 下界。
 const RESIDUAL_DRAIN_FRACTION: f32 = 0.25;
 const RESIDUAL_DRAIN_FLOOR: Duration = Duration::from_secs(1);
+/// 单次优雅排空最多等待 3 秒；未能在此窗口内完成的长任务转入 shutdown_for 取消并归还持久租约，避免正常重启干等 9 秒。
+const TASK_DRAIN_CAP: Duration = Duration::from_secs(3);
 
 // SPEC 13.3-13.5 要求 Task barrier 先于本机 route admission 关闭，而 MailboxPlugin 在依赖图上必然排在 TaskPlugin 之后、逆拓扑 drain 里必然排在它之前，顺序只能由 Mailbox 在关闭路由前主动驱动一次 barrier 来满足。
 pub(super) async fn run_task_barrier(ctx: &PluginStop) -> PluginResult {
@@ -49,7 +51,9 @@ pub(super) fn residual(ctx: &PluginStop) -> Duration {
 }
 
 fn drain_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {
-    remaining.saturating_sub(residual.max(reserve))
+    remaining
+        .saturating_sub(residual.max(reserve))
+        .min(TASK_DRAIN_CAP)
 }
 
 fn shutdown_budget(remaining: Duration, residual: Duration, reserve: Duration) -> Duration {

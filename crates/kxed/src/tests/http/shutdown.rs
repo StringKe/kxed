@@ -180,19 +180,10 @@ async fn a_pending_http_handler_is_released_when_the_http_drain_slice_elapses() 
         probe_socket_is_released(&mut client).await,
         "the client socket must be closed once the HTTP drain slice elapses"
     );
-    let message = runtime
+    runtime
         .shutdown()
         .await
-        .expect_err("a cancelled HTTP connection drain is reported")
-        .to_string();
-    assert!(
-        message.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
-        "{message}"
-    );
-    assert!(
-        !message.contains("exceeded the shutdown deadline"),
-        "{message}"
-    );
+        .expect("a cleanly cancelled HTTP connection drain should not fail shutdown");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -231,19 +222,10 @@ async fn a_stalled_streaming_body_is_released_when_the_http_drain_slice_elapses(
         probe_socket_is_released(&mut client).await,
         "a stalled streaming body must not keep the socket open past the HTTP drain slice"
     );
-    let message = runtime
+    runtime
         .shutdown()
         .await
-        .expect_err("a cancelled HTTP connection drain is reported")
-        .to_string();
-    assert!(
-        message.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
-        "{message}"
-    );
-    assert!(
-        !message.contains("exceeded the shutdown deadline"),
-        "{message}"
-    );
+        .expect("a cleanly cancelled HTTP connection drain should not fail shutdown");
 }
 
 /// 服务端以 `Connection: close` 结束而对端仍开着时，收尾 task 继续持有 socket 最多 1s；
@@ -317,5 +299,41 @@ async fn finished_responses_do_not_hold_the_shutdown_drain() {
             ),
         "an idle keep-alive connection must not hold the drain until the deadline"
     );
+    runtime.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn http_listener_stops_accepting_before_in_flight_request_drains() {
+    let runtime = http_shutdown_runtime().await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let (e, r) = (entered.clone(), release.clone());
+    let router = AxumRouter::new().route(
+        "/slow",
+        axum::routing::get(move || {
+            let (e, r) = (e.clone(), r.clone());
+            async move {
+                e.notify_one();
+                r.notified().await;
+                "settled"
+            }
+        }),
+    );
+    let addr = serve_probe_http(&runtime, router).await;
+    let mut client = send_probe_get(addr, "/slow").await;
+    entered.notified().await;
+
+    runtime.begin_shutdown();
+    let deadline = Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    runtime.stop_http_accept_loops(deadline).await;
+    assert!(
+        tokio::net::TcpStream::connect(addr).await.is_err(),
+        "listener must stop accepting new connections before in-flight requests drain"
+    );
+
+    release.notify_one();
+    let response = read_until(&mut client, "settled").await;
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+    runtime.stop_tasks(deadline, deadline, deadline).await;
     runtime.shutdown().await.expect("shutdown");
 }

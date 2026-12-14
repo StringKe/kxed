@@ -285,8 +285,9 @@ impl Plugin for TransportPlugin {
         ctx.require_state::<kxed_core::HttpDrainSignal>()?
             .0
             .cancel();
-        // WebSocket、业务 TCP 与 UDP 从这一刻停读新消息，收尾窗口和 HTTP 同时起算，互不占用对方的预算。
+        // 先触发停机信号并等全部 HTTP accept 循环退出、释放监听套接字，停止接受新连接后再排空在途请求与已建连接。
         runtime.begin_shutdown();
+        runtime.stop_http_accept_loops(ctx.deadline()).await;
         // 流式 gRPC 不会自己结束：留出一小段让 CANCELLED trailers 写出，连接就能在窗口内正常关闭。
         let grpc_cutoff = http_window - (http / 4).min(GRPC_CANCEL_RESERVE);
         runtime.settle_http_requests(grpc_cutoff).await;

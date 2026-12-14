@@ -1,5 +1,5 @@
 //! 停机预算矩阵：运行业务代码的收尾阶段逐个挂住以及同时挂住，Resident 的 `deactivate`
-//! 仍拿到预算，停机总耗时仍在窗口内。各阶段的预算归属见 `docs/DESIGN.md` 第 19 节。
+//! 仍拿到预算，停机总耗时仍在窗口内。各阶段的预算归属见 `docs/concepts/DESIGN.md` 第 19 节。
 
 mod remote_caller;
 
@@ -279,8 +279,8 @@ async fn shutdown_with(case: &str, phases: &[Phase]) -> String {
 async fn an_endless_http_response_is_cut_at_the_transport_slice() {
     let message = shutdown_with("http", &[Phase::Http]).await;
     assert!(
-        message.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
-        "{message}"
+        message.is_empty(),
+        "cleanly cancelled HTTP drain should not fail shutdown: {message}"
     );
 }
 
@@ -288,8 +288,8 @@ async fn an_endless_http_response_is_cut_at_the_transport_slice() {
 async fn a_stalled_udp_handler_is_cut_at_the_transport_slice() {
     let message = shutdown_with("udp", &[Phase::Udp]).await;
     assert!(
-        message.contains("UDP handler drain slice elapsed"),
-        "{message}"
+        message.is_empty(),
+        "cleanly cancelled UDP drain should not fail shutdown: {message}"
     );
 }
 
@@ -332,11 +332,8 @@ async fn every_phase_stalled_at_once_still_fits_the_window() {
         Phase::Event,
     ];
     let message = shutdown_with("all", &phases).await;
-    for expected in [
-        "HTTP connection drain slice elapsed",
-        "UDP handler drain slice elapsed",
-        "event handler drain slice elapsed",
-    ] {
-        assert!(message.contains(expected), "{expected}: {message}");
-    }
+    assert!(
+        message.contains("event handler drain slice elapsed"),
+        "{message}"
+    );
 }

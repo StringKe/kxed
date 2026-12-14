@@ -38,6 +38,57 @@ impl Runtime {
         self.shutdown_tx.send_replace(true);
     }
 
+    /// 在排空在途请求之前先等待全部 HTTP accept 循环退出并 drop TcpListener，确保不再接受任何新连接。
+    pub(crate) async fn stop_http_accept_loops(&self, deadline: Instant) {
+        let http_tasks: Vec<_> = {
+            let mut guard = self.tasks.lock();
+            let mut kept = Vec::with_capacity(guard.len());
+            let mut http = Vec::new();
+            for task in guard.drain(..) {
+                if task.is_http() {
+                    http.push(task);
+                } else {
+                    kept.push(task);
+                }
+            }
+            *guard = kept;
+            http
+        };
+        if http_tasks.is_empty() {
+            return;
+        }
+        let aborts: Vec<_> = http_tasks
+            .iter()
+            .map(super::types::RuntimeTask::abort_handle)
+            .collect();
+        let mut pending: futures_util::stream::FuturesUnordered<_> = http_tasks
+            .into_iter()
+            .map(super::types::RuntimeTask::join)
+            .collect();
+        let timeout = tokio::time::sleep_until(deadline.into());
+        tokio::pin!(timeout);
+        loop {
+            tokio::select! {
+                biased;
+                _ = &mut timeout => {
+                    for task in &aborts {
+                        task.abort();
+                    }
+                    while let Some(Some(error)) = futures_util::StreamExt::next(&mut pending).await {
+                        self.task_failed(error);
+                    }
+                    self.task_failed("HTTP accept loop drain exceeded the shutdown deadline".into());
+                    return;
+                }
+                result = futures_util::StreamExt::next(&mut pending) => match result {
+                    Some(Some(error)) => self.task_failed(error),
+                    Some(None) => {}
+                    None => return,
+                }
+            }
+        }
+    }
+
     /// 停止接纳之后等在途 HTTP 请求把 permit 交回来，让随后的实体 deactivate 不必和还在写响应的 handler 抢同一条连接；到期就直接返回，不阻塞停机。
     pub(crate) async fn settle_http_requests(&self, deadline: Instant) {
         while self.http_request_slots.available_permits() < self.limits.http_max_in_flight {
@@ -142,8 +193,9 @@ impl Runtime {
         }
         let udp_receivers = tasks.take_udp_receivers();
         if drain_udp_receivers(self, udp_receivers, udp_window.min(deadline)).await {
-            self.task_failed(
-                "UDP handler drain slice elapsed; cancelled in-flight datagram handlers".into(),
+            tracing::warn!(
+                target: "kxed::transport",
+                "UDP handler drain slice elapsed; cancelled in-flight datagram handlers"
             );
         }
 
@@ -157,7 +209,15 @@ impl Runtime {
             HttpConnectionDrain::Cancelled {
                 connections,
                 after_response,
-            } => self.task_failed(http_drain_cancelled(connections, after_response)),
+            } => {
+                tracing::warn!(
+                    target: "kxed::transport",
+                    connections,
+                    after_response,
+                    "{}",
+                    http_drain_cancelled(connections, after_response)
+                );
+            }
             HttpConnectionDrain::Expired => {
                 self.task_failed("HTTP connection drain exceeded the shutdown deadline".into());
                 expired = true;

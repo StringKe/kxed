@@ -160,14 +160,8 @@ async fn drain_cancels_in_flight_h2_streams() {
         .await
         .expect("shutdown must not wait for a stuck h2 stream forever");
     request.abort();
-    // 与 HTTP/1 卡住的 handler 一样：drain 切片到期后取消连接，并把取消数报告为停机错误。
-    let error = shutdown
-        .expect_err("a cancelled stream is reported")
-        .to_string();
-    assert!(
-        error.contains("HTTP connection drain slice elapsed"),
-        "{error}"
-    );
+    // 与 HTTP/1 卡住的 handler 一样：drain 切片到期后干净取消连接，不把正常停机标为失败。
+    shutdown.expect("a cleanly cancelled h2 stream should not fail shutdown");
     assert!(
         dropped.load(Ordering::SeqCst),
         "the h2 handler future must be dropped by drain"

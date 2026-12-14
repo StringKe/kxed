@@ -76,6 +76,10 @@ impl RuntimeTask {
         matches!(self, Self::UdpWriter(_))
     }
 
+    pub(super) fn is_http(&self) -> bool {
+        matches!(self, Self::Http(_))
+    }
+
     pub(super) fn is_udp_receive(&self) -> bool {
         matches!(self, Self::UdpReceive(_))
     }
