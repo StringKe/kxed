@@ -28,6 +28,11 @@
 
 ### 修复
 
+- **stateless SSO 子应用退出与总台失联（`kxed`：`livecell-fly`）**：
+  - 子站退出会通过 Mesh 方法 `kxed.sso.end_session` 请总台结束票据所属的会话，之后回总台登录页不会再被静默签回。没接 Mesh、总台失联或票据不带会话 ID 时，子站仍清掉自己的会话和 SSO Cookie，停在提示页说明总台会话仍在，并给出前往总台的链接（新文案 `fly-account-hub-session-still-active`、`fly-account-go-to-hub`）。
+  - 吊销核对在 `on_hub_unavailable = "fail_closed"` 下拿不到结论时，要求登录的页面回 `503`（code `authentication_unavailable`），不再清 Cookie 跳总台登录，消除总台失联时的重定向循环。
+  - `login_url` 带 `{host}` / `{scheme}` 时，子站 CSP `form-action` 按当前请求放行总台 origin，跳到总台后的登录表单不再被浏览器拦截。
+
 - **Livecell 菜单**。用鼠标或键盘切换同级菜单时，前一个菜单立即收起。
 
 - **Livecell 表单**。输入框、选择器和编辑器共用边框色。下拉框展开后，即使焦点移到搜索框，外框仍显示聚焦或校验失败状态。

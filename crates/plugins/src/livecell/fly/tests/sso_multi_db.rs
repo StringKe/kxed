@@ -24,7 +24,7 @@ impl LiveComponent for SpokePage {
     }
 }
 
-async fn boot_seaorm_app(
+pub(super) async fn boot_seaorm_app(
     slug: &str,
     key_seed: u8,
     db: &NamedTempFile,
@@ -83,7 +83,7 @@ permit(
     (running, router)
 }
 
-fn form_encoded(pairs: &[(&str, &str)]) -> String {
+pub(super) fn form_encoded(pairs: &[(&str, &str)]) -> String {
     pairs
         .iter()
         .map(|(k, v)| format!("{k}={}", utf8_percent_encode(v, NON_ALPHANUMERIC)))
@@ -218,7 +218,7 @@ async fn stateless_aead_cookie_sso_across_independent_seaorm_databases() {
         "{loc:?}"
     );
 
-    // 跨子域登出清除 kxed_sso Cookie（Max-Age=0 + Domain=example.com）。
+    // 跨子域登出清除 kxed_sso Cookie（Max-Age=0 + Domain=example.com）；未接 Mesh 时停在提示页，告知 Hub 会话仍在。
     revoked.store(false, Ordering::SeqCst);
     let (s, cookies, _, html) = send(
         &mini,
@@ -241,7 +241,7 @@ async fn stateless_aead_cookie_sso_across_independent_seaorm_databases() {
         form_encoded(&[("csrf", &csrf_of(&html))]),
     )
     .await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
+    assert_eq!(s, StatusCode::OK);
     let cleared = cookies
         .iter()
         .find(|c| c.starts_with("kxed_sso=;"))

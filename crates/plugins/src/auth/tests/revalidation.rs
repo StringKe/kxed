@@ -1,5 +1,5 @@
 use crate::auth::layer::cookie_fallback::{
-    StatelessCookieFallback, StatelessCookieVerifier, VerifiedStatelessCookie,
+    StatelessCookieFallback, StatelessCookieOutcome, StatelessCookieVerifier,
 };
 use crate::auth::{AuthConfig, AuthGuards};
 use axum::http::HeaderMap;
@@ -22,8 +22,8 @@ impl StatelessCookieVerifier for StubStatelessVerifier {
     fn verify<'a>(
         &'a self,
         _headers: &'a HeaderMap,
-    ) -> Pin<Box<dyn Future<Output = Option<VerifiedStatelessCookie>> + Send + 'a>> {
-        Box::pin(async { None })
+    ) -> Pin<Box<dyn Future<Output = StatelessCookieOutcome> + Send + 'a>> {
+        Box::pin(async { StatelessCookieOutcome::Absent })
     }
 
     fn revalidate<'a>(

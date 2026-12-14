@@ -231,7 +231,7 @@ App::new()
 | `/password` | POST | 校验旧密码后更新密码与安全戳，立即使全部历史 token 与 session 失效，跳回登录页提示 `fly-account-password-changed` |
 | `/tenant` | GET、POST | 租户切换确认页（非成员返回 404 `NotMember`）；POST 复核成员资格、轮换 session ID 并进入目标租户 |
 | `/totp-start` / `/totp-confirm` / `/totp-disable` | POST | 验证密码生成待启用密钥与恢复码 -> 验码启用 TOTP（提示 `fly-account-totp-enabled`）-> 验密与码停用 TOTP（提示 `fly-account-totp-disabled`）；启停均轮换安全戳并清退会话 |
-| `/logout` | GET、POST | 退出确认页与提交；撤销当前认证记录并清除会话，回登录页提示 `fly-account-signed-out-by-you` |
+| `/logout` | GET、POST | 退出确认页与提交；撤销当前认证记录并清除会话，回登录页提示 `fly-account-signed-out-by-you`；stateless SSO 子站同时经 Mesh 结束总台会话，结束不了时停在提示页（见 [FLY-GUIDE 的跨应用统一登录态](FLY-GUIDE.md#跨应用统一登录态sso)） |
 | `/impersonate` / `/stop-impersonating` | GET、POST | 运维模拟登录确认页与退出模拟确认页（见[模拟登录](#模拟登录)） |
 
 登录后回跳（`return_to`）与异常表单恢复规则：

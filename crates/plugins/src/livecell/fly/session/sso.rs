@@ -5,6 +5,7 @@ use crate::auth::{
 use crate::livecell::fly::sso::{self, FlySsoConfig};
 use crate::livecell::fly::sso_revocation::SsoRevocationMode;
 use crate::livecell::fly::sso_stateless::mesh_revocation::SsoRevokedEvent;
+use crate::livecell::fly::sso_stateless::verify::TicketCheck;
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::session::{Session, SessionConfig};
 use axum::http::{HeaderMap, HeaderValue};
@@ -118,7 +119,6 @@ pub(in crate::livecell::fly) fn install_sso(
 
 impl FlyAccounts {
     /// 验签单个无状态 SSO Cookie 值（校验 AEAD 签名、Cookie 名称域绑定、版本号、过期时间与 `revocation_check` 撤销钩子）。
-    ///
     /// 未启用无状态 SSO、Cookie 为空/篡改/过期/已撤销时均返回 `None`。
     pub async fn verify_sso_cookie(&self, cookie_value: &str) -> Option<StatelessSsoClaims> {
         let token = cookie_value.trim();
@@ -149,13 +149,20 @@ impl FlyAccounts {
         let Some(rt) = installed.stateless_sso.as_ref() else {
             return Ok(None);
         };
-        Ok(rt.verify_headers(headers).await.map(|claims| {
-            let viewer = claims.to_viewer_with_principal_type(
-                rt.guard().as_str(),
-                installed.principal_type.as_deref(),
-            );
-            self.enrich_viewer(viewer, None)
-        }))
+        let Some(token) = rt.ticket(headers) else {
+            return Ok(None);
+        };
+        // Hub 失联不能当成未登录：账户页会跳回 Hub 登录，Hub 认得会话又签回来，形成循环。
+        let claims = match rt.check_ticket(&token).await {
+            TicketCheck::Valid(claims) => *claims,
+            TicketCheck::Rejected => return Ok(None),
+            TicketCheck::Unavailable => return Err(AccountError::Unavailable),
+        };
+        let viewer = claims.to_viewer_with_principal_type(
+            rt.guard().as_str(),
+            installed.principal_type.as_deref(),
+        );
+        Ok(Some(self.enrich_viewer(viewer, None)))
     }
 
     /// Hub 侧在业务推进用户吊销水位（如 `sso_revoked_before`、离职、强制下线）后主动向已连接 Spoke 推送失效通知；
@@ -271,7 +278,7 @@ fn wire_mesh_sso_revocation(
     #[cfg(feature = "mesh")]
     {
         use crate::livecell::fly::sso_stateless::mesh_revocation::wire::{
-            build_spoke_hook, register_hub_rpc, HubRevocationBroadcaster,
+            build_spoke_hook, build_spoke_session_ender, register_hub_rpc, HubRevocationBroadcaster,
         };
         use crate::mesh::client::MeshRuntime;
         use crate::mesh::plugin::MeshHandlerRegistrar;
@@ -303,6 +310,12 @@ fn wire_mesh_sso_revocation(
                 .clone()
                 .or_else(|| auth_cfg.sync.hub_peer.clone())
                 .unwrap_or_else(|| "hub".to_owned());
+            runtime.install_hub_session_ender(build_spoke_session_ender(
+                Arc::clone(&mesh_rt),
+                kxed_core::AppCtx::new(state.clone()),
+                hub_peer.clone(),
+                &sso.revocation,
+            ));
             let hook = build_spoke_hook(
                 mesh_rt,
                 kxed_core::AppCtx::new(state),

@@ -1,9 +1,11 @@
 use super::forms::FieldIssue;
 use super::pages::Feedback;
 use super::{attach_cookie, forms, pages, redirect, session, Failure, FlyAccounts, Words};
+use crate::livecell::fly::sso_stateless::hub_logout::HubLogout;
 use crate::session::Session;
 use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::response::{Html, IntoResponse, Response};
+use kxed_core::RequestScheme;
 use kxed_livecell::fly::account::AccountError;
 use std::sync::Arc;
 
@@ -11,7 +13,7 @@ pub(in crate::livecell::fly::http) async fn account_action(
     accounts: Arc<FlyAccounts>,
     words: Words,
     session: Session,
-    headers: HeaderMap,
+    (headers, scheme): (HeaderMap, Option<RequestScheme>),
     fields: forms::Fields,
     action: &'static str,
 ) -> Result<Response, Failure> {
@@ -32,9 +34,18 @@ pub(in crate::livecell::fly::http) async fn account_action(
                 accounts.notify_sso_session_revoked(subject, sid);
             }
         }
+        let installed = accounts.installed()?;
+        let hub = match installed.stateless_sso.as_ref() {
+            Some(rt) if !rt.is_hub() => rt.end_hub_session(&headers).await,
+            _ => HubLogout::NoTicket,
+        };
         let clear = accounts.clear_stateless_cookie(viewer.as_ref());
-        let response =
-            super::totp::signed_out(&accounts, &session, "fly-account-signed-out-by-you").await?;
+        let response = if hub == HubLogout::NotEnded {
+            let hub_url = installed.sso.resolve_login_url(&headers, scheme);
+            hub_session_still_active(&words, hub_url)
+        } else {
+            super::totp::signed_out(&accounts, &session, "fly-account-signed-out-by-you").await?
+        };
         return Ok(attach_cookie(response, clear));
     }
     let viewer = super::super::authenticated(&accounts, &session).await?;
@@ -119,6 +130,19 @@ pub(in crate::livecell::fly::http) async fn account_action(
         redirect(&accounts.path("profile")),
         sso_cookie,
     ))
+}
+
+/// 本应用已退出，但 Hub 会话没结束：跳回本应用登录页会被 Hub 静默签回，所以明说并给出去 Hub 退出的入口。
+fn hub_session_still_active(words: &Words, hub_url: Option<String>) -> Response {
+    use super::super::status;
+    let block = status::failure(
+        words,
+        words.t("fly-account-hub-session-still-active"),
+        kxed_livecell::sdui::ResultStatus::Warning,
+        hub_url.map(|url| (url, "fly-account-go-to-hub")),
+    );
+    let page = status::with(status::blank(words, "fly-account-sign-out"), block);
+    super::super::protected(Html(words.render_account_page(page, "")).into_response())
 }
 
 fn password_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), FieldIssue> {

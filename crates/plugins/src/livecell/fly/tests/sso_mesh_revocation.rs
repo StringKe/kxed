@@ -1,11 +1,15 @@
 use crate::livecell::fly::sso_revocation::{
     FlySsoRevocationConfig, SsoRevocationMode, SsoUnavailablePolicy,
 };
-use crate::livecell::fly::sso_stateless::mesh_revocation::{SpokeRevocationCache, SsoRevokedEvent};
+use crate::livecell::fly::sso_stateless::mesh_revocation::{
+    RevocationVerdict, SpokeRevocationCache, SsoRevokedEvent,
+};
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+
+use RevocationVerdict::{Active, Revoked, Unavailable};
 
 fn sample_claims(user_id: &str, session_id: &str, iat_offset: i64) -> StatelessSsoClaims {
     let now = now_unix().expect("unix clock");
@@ -39,7 +43,7 @@ async fn spoke_cache_coalesces_concurrent_checks_and_caches_within_ttl() {
         }));
     }
     for handle in handles {
-        assert!(!handle.await.expect("join"));
+        assert_eq!(handle.await.expect("join"), Active);
     }
     assert_eq!(
         calls.load(Ordering::SeqCst),
@@ -57,7 +61,7 @@ async fn spoke_cache_coalesces_concurrent_checks_and_caches_within_ttl() {
             }
         })
         .await;
-    assert!(!cached);
+    assert_eq!(cached, Active);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
@@ -69,8 +73,14 @@ async fn push_session_revoked_evicts_only_target_device_immediately() {
     let dev_a = sample_claims("u1", "dev-a", -5);
     let dev_b = sample_claims("u1", "dev-b", -5);
 
-    assert!(!cache.check_with(&dev_a, |_| async { Ok(false) }).await);
-    assert!(!cache.check_with(&dev_b, |_| async { Ok(false) }).await);
+    assert_eq!(
+        cache.check_with(&dev_a, |_| async { Ok(false) }).await,
+        Active
+    );
+    assert_eq!(
+        cache.check_with(&dev_b, |_| async { Ok(false) }).await,
+        Active
+    );
 
     cache.apply_push(SsoRevokedEvent::SessionRevoked {
         user_id: "u1".to_owned(),
@@ -78,12 +88,14 @@ async fn push_session_revoked_evicts_only_target_device_immediately() {
         exp: dev_a.exp,
     });
 
-    assert!(
+    assert_eq!(
         cache.check_with(&dev_a, |_| async { Ok(false) }).await,
+        Revoked,
         "revoked device A must be rejected immediately"
     );
-    assert!(
-        !cache.check_with(&dev_b, |_| async { Ok(true) }).await,
+    assert_eq!(
+        cache.check_with(&dev_b, |_| async { Ok(true) }).await,
+        Active,
         "device B must stay active in cache"
     );
 }
@@ -97,33 +109,58 @@ async fn push_user_revoked_before_rejects_old_tokens_and_allows_new_ones() {
     let new_token = sample_claims("u2", "s-new", 5);
     let water = old_token.issued_at + 10;
 
-    assert!(!cache.check_with(&old_token, |_| async { Ok(false) }).await);
+    assert_eq!(
+        cache.check_with(&old_token, |_| async { Ok(false) }).await,
+        Active
+    );
 
     cache.apply_push(SsoRevokedEvent::UserRevokedBefore {
         user_id: "u2".to_owned(),
         revoked_before: water,
     });
 
-    assert!(cache.check_with(&old_token, |_| async { Ok(false) }).await);
-    assert!(!cache.check_with(&new_token, |_| async { Ok(false) }).await);
+    assert_eq!(
+        cache.check_with(&old_token, |_| async { Ok(false) }).await,
+        Revoked
+    );
+    assert_eq!(
+        cache.check_with(&new_token, |_| async { Ok(false) }).await,
+        Active
+    );
 }
 
+/// fail_closed 下 Hub 失联要与吊销区分开，否则 Spoke 会清 Cookie 跳回 Hub，Hub 认得会话又签回来。
 #[tokio::test]
-async fn hub_unavailable_defaults_to_fail_closed_and_supports_fail_open() {
+async fn an_unreachable_hub_is_unavailable_not_revoked_unless_fail_open() {
     let closed_cfg = FlySsoRevocationConfig::default().with_cache_ttl(Duration::from_secs(0));
     assert_eq!(closed_cfg.mode, SsoRevocationMode::Auto);
     assert_eq!(
         closed_cfg.on_hub_unavailable,
         SsoUnavailablePolicy::FailClosed
     );
-    let closed = SpokeRevocationCache::new(&closed_cfg);
+    let closed = Arc::new(SpokeRevocationCache::new(&closed_cfg));
     let claims = sample_claims("u3", "s3", -5);
 
-    assert!(
-        closed
-            .check_with(&claims, |_| async { Err("hub unreachable".to_owned()) })
-            .await,
-        "default fail_closed must reject when Hub is unreachable"
+    let mut waiters = Vec::new();
+    for _ in 0..3 {
+        let closed = Arc::clone(&closed);
+        let claims = claims.clone();
+        waiters.push(tokio::spawn(async move {
+            closed
+                .check_with(&claims, |_| async {
+                    tokio::task::yield_now().await;
+                    Err("hub unreachable".to_owned())
+                })
+                .await
+        }));
+    }
+    for waiter in waiters {
+        assert_eq!(waiter.await.expect("join"), Unavailable);
+    }
+    assert_eq!(
+        closed.check_with(&claims, |_| async { Ok(false) }).await,
+        Active,
+        "an unreachable Hub must not leave a revocation behind"
     );
 
     let open = SpokeRevocationCache::new(
@@ -131,10 +168,10 @@ async fn hub_unavailable_defaults_to_fail_closed_and_supports_fail_open() {
             .with_cache_ttl(Duration::from_secs(0))
             .with_on_hub_unavailable(SsoUnavailablePolicy::FailOpen),
     );
-    assert!(
-        !open
-            .check_with(&claims, |_| async { Err("hub unreachable".to_owned()) })
+    assert_eq!(
+        open.check_with(&claims, |_| async { Err("hub unreachable".to_owned()) })
             .await,
+        Active,
         "explicit fail_open allows when Hub is unreachable"
     );
 }
