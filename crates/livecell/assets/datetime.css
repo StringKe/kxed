@@ -262,3 +262,37 @@ button.kxed-calendar-title:hover,
 .kxed-filter-date-range > * {
   min-width: 0;
 }
+
+/* 日期区间筛选上方的预设链接：与时间选择器的预设同一套胶囊样式，窄屏换行而不是挤成一串文字。 */
+.kxed-date-range-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+  margin-bottom: var(--kxed-space-2);
+}
+
+.kxed-date-range-preset {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-pill);
+  padding: var(--kxed-space-half) var(--kxed-space-2);
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-xs);
+  text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-date-range-preset:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-date-range-preset[aria-current="true"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-date-range-preset:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
