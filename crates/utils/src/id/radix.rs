@@ -62,10 +62,15 @@ impl IdAlphabet {
         let mut seen = [false; 128];
         for &byte in bytes {
             if !byte.is_ascii_graphic() {
-                return Err(IdError::InvalidAlphabet(format!("non-graphic byte 0x{byte:02x}")));
+                return Err(IdError::InvalidAlphabet(format!(
+                    "non-graphic byte 0x{byte:02x}"
+                )));
             }
             if seen[usize::from(byte)] {
-                return Err(IdError::InvalidAlphabet(format!("duplicate char {:?}", char::from(byte))));
+                return Err(IdError::InvalidAlphabet(format!(
+                    "duplicate char {:?}",
+                    char::from(byte)
+                )));
             }
             seen[usize::from(byte)] = true;
         }
@@ -90,22 +95,38 @@ impl RadixCodec {
     }
 
     /// 构造 Base36 编解码器。
-    pub fn base36() -> Self { Self::from_validated(IdAlphabet::Base36) }
+    pub fn base36() -> Self {
+        Self::from_validated(IdAlphabet::Base36)
+    }
     /// 构造 Base62 编解码器。
-    pub fn base62() -> Self { Self::from_validated(IdAlphabet::Base62) }
+    pub fn base62() -> Self {
+        Self::from_validated(IdAlphabet::Base62)
+    }
     /// 构造 Crockford Base32 编解码器。
-    pub fn crockford32() -> Self { Self::from_validated(IdAlphabet::CrockfordBase32) }
+    pub fn crockford32() -> Self {
+        Self::from_validated(IdAlphabet::CrockfordBase32)
+    }
     /// 构造 Base58 编解码器。
-    pub fn base58() -> Self { Self::from_validated(IdAlphabet::Base58) }
+    pub fn base58() -> Self {
+        Self::from_validated(IdAlphabet::Base58)
+    }
     /// 构造 31 字符无歧义小写编解码器。
-    pub fn no_lookalike() -> Self { Self::from_validated(IdAlphabet::NoLookalike) }
+    pub fn no_lookalike() -> Self {
+        Self::from_validated(IdAlphabet::NoLookalike)
+    }
     /// 构造 55 字符无歧义大小写混合编解码器。
-    pub fn no_lookalike_mixed() -> Self { Self::from_validated(IdAlphabet::NoLookalikeMixed) }
+    pub fn no_lookalike_mixed() -> Self {
+        Self::from_validated(IdAlphabet::NoLookalikeMixed)
+    }
 
     /// 设置编码输出最小长度，不足时左侧补零位字符。
     pub fn with_min_length(mut self, min_length: usize) -> Result<Self, IdError> {
         if min_length > MAX_ENCODED_ID_LEN {
-            return Err(IdError::InvalidLength { length: min_length, min: 0, max: MAX_ENCODED_ID_LEN });
+            return Err(IdError::InvalidLength {
+                length: min_length,
+                min: 0,
+                max: MAX_ENCODED_ID_LEN,
+            });
         }
         self.min_length = min_length;
         Ok(self)
@@ -156,14 +177,20 @@ impl RadixCodec {
         if let Some(obfuscator) = &self.obfuscator {
             return obfuscator.deobfuscate_snowflake(raw);
         }
-        let signed = i64::try_from(raw)
-            .map_err(|_| IdError::InvalidSnowflakeId(format!("value {raw} exceeds snowflake range")))?;
+        let signed = i64::try_from(raw).map_err(|_| {
+            IdError::InvalidSnowflakeId(format!("value {raw} exceeds snowflake range"))
+        })?;
         SnowflakeId::from_i64(signed)
     }
 
     fn from_validated(alphabet: IdAlphabet) -> Self {
         let decode_table = build_decode_table(&alphabet);
-        Self { alphabet, min_length: 0, obfuscator: None, decode_table }
+        Self {
+            alphabet,
+            min_length: 0,
+            obfuscator: None,
+            decode_table,
+        }
     }
 
     fn encode_raw_u64(&self, mut value: u64) -> String {
@@ -173,7 +200,9 @@ impl RadixCodec {
         loop {
             encoded.push(digits[(value % radix) as usize]);
             value /= radix;
-            if value == 0 { break; }
+            if value == 0 {
+                break;
+            }
         }
         while encoded.len() < self.min_length {
             encoded.push(digits[0]);
@@ -184,10 +213,16 @@ impl RadixCodec {
 
     fn decode_raw_u64(&self, input: &str) -> Result<u64, IdError> {
         if input.is_empty() {
-            return Err(IdError::InvalidEncoding("encoded id must not be empty".to_owned()));
+            return Err(IdError::InvalidEncoding(
+                "encoded id must not be empty".to_owned(),
+            ));
         }
         if input.len() > MAX_ENCODED_ID_LEN {
-            return Err(IdError::InvalidLength { length: input.len(), min: 1, max: MAX_ENCODED_ID_LEN });
+            return Err(IdError::InvalidLength {
+                length: input.len(),
+                min: 1,
+                max: MAX_ENCODED_ID_LEN,
+            });
         }
         let radix = self.alphabet.as_str().len() as u64;
         let (mut acc, mut digit_count) = (0_u64, 0_usize);
@@ -196,17 +231,23 @@ impl RadixCodec {
                 continue;
             }
             if byte >= 128 || self.decode_table[usize::from(byte)] == INVALID_DIGIT {
-                return Err(IdError::InvalidEncoding(format!("invalid character in id: {input:?}")));
+                return Err(IdError::InvalidEncoding(format!(
+                    "invalid character in id: {input:?}"
+                )));
             }
             let digit = u64::from(self.decode_table[usize::from(byte)]);
             acc = acc
                 .checked_mul(radix)
                 .and_then(|value| value.checked_add(digit))
-                .ok_or_else(|| IdError::InvalidEncoding(format!("encoded id overflows u64: {input:?}")))?;
+                .ok_or_else(|| {
+                    IdError::InvalidEncoding(format!("encoded id overflows u64: {input:?}"))
+                })?;
             digit_count += 1;
         }
         if digit_count == 0 {
-            return Err(IdError::InvalidEncoding("encoded id contains no digits".to_owned()));
+            return Err(IdError::InvalidEncoding(
+                "encoded id contains no digits".to_owned(),
+            ));
         }
         Ok(acc)
     }
@@ -229,8 +270,12 @@ fn build_decode_table(alphabet: &IdAlphabet) -> [u8; 128] {
     }
     if matches!(alphabet, IdAlphabet::CrockfordBase32) {
         // 兼容 Crockford 规范中的易混字符别名，降低人工录入错误。
-        for alias in *b"IiLl" { table[usize::from(alias)] = 1; }
-        for alias in *b"Oo" { table[usize::from(alias)] = 0; }
+        for alias in *b"IiLl" {
+            table[usize::from(alias)] = 1;
+        }
+        for alias in *b"Oo" {
+            table[usize::from(alias)] = 0;
+        }
     }
     table
 }
@@ -238,15 +283,37 @@ fn build_decode_table(alphabet: &IdAlphabet) -> [u8; 128] {
 macro_rules! define_codec_singleton {
     ($fn_name:ident, $cell:ident, $init:expr) => {
         static $cell: OnceLock<RadixCodec> = OnceLock::new();
-        pub(crate) fn $fn_name() -> &'static RadixCodec { $cell.get_or_init(|| $init) }
+        pub(crate) fn $fn_name() -> &'static RadixCodec {
+            $cell.get_or_init(|| $init)
+        }
     };
 }
 
 define_codec_singleton!(plain_base36_codec, PLAIN_BASE36, RadixCodec::base36());
 define_codec_singleton!(plain_base62_codec, PLAIN_BASE62, RadixCodec::base62());
-define_codec_singleton!(plain_crockford32_codec, PLAIN_CROCKFORD32, RadixCodec::crockford32());
+define_codec_singleton!(
+    plain_crockford32_codec,
+    PLAIN_CROCKFORD32,
+    RadixCodec::crockford32()
+);
 define_codec_singleton!(plain_base58_codec, PLAIN_BASE58, RadixCodec::base58());
-define_codec_singleton!(obfuscated_base36_codec, OBF_BASE36, RadixCodec::base36().with_obfuscator(default_snowflake_obfuscator().clone()));
-define_codec_singleton!(obfuscated_base62_codec, OBF_BASE62, RadixCodec::base62().with_obfuscator(default_snowflake_obfuscator().clone()));
-define_codec_singleton!(obfuscated_crockford32_codec, OBF_CROCKFORD32, RadixCodec::crockford32().with_obfuscator(default_snowflake_obfuscator().clone()));
-define_codec_singleton!(obfuscated_base58_codec, OBF_BASE58, RadixCodec::base58().with_obfuscator(default_snowflake_obfuscator().clone()));
+define_codec_singleton!(
+    obfuscated_base36_codec,
+    OBF_BASE36,
+    RadixCodec::base36().with_obfuscator(default_snowflake_obfuscator().clone())
+);
+define_codec_singleton!(
+    obfuscated_base62_codec,
+    OBF_BASE62,
+    RadixCodec::base62().with_obfuscator(default_snowflake_obfuscator().clone())
+);
+define_codec_singleton!(
+    obfuscated_crockford32_codec,
+    OBF_CROCKFORD32,
+    RadixCodec::crockford32().with_obfuscator(default_snowflake_obfuscator().clone())
+);
+define_codec_singleton!(
+    obfuscated_base58_codec,
+    OBF_BASE58,
+    RadixCodec::base58().with_obfuscator(default_snowflake_obfuscator().clone())
+);

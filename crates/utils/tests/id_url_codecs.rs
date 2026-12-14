@@ -17,8 +17,12 @@ fn obfuscated_and_sqid_codecs_eliminate_plain_snowflake_prefix_and_round_trip() 
     let base_ts = 40_000_000_000_u64;
     let crockford_sqid = SqidCodec::crockford32();
     let mut plain_prefixes = HashSet::new();
-    let (mut b36_firsts, mut b62_firsts, mut sqid_firsts, mut cf_firsts) =
-        (HashSet::new(), HashSet::new(), HashSet::new(), HashSet::new());
+    let (mut b36_firsts, mut b62_firsts, mut sqid_firsts, mut cf_firsts) = (
+        HashSet::new(),
+        HashSet::new(),
+        HashSet::new(),
+        HashSet::new(),
+    );
     for i in 0_u64..64 {
         let id = SnowflakeId::from_parts(base_ts + i, 1, 0).unwrap();
         let plain = id.to_base36();
@@ -149,8 +153,10 @@ fn obfuscator_enforces_bit_widths_ranges_keys_and_namespaces() {
     let ns2 = k1.clone().with_namespace("orders");
     assert!((0_u64..16).any(|v| k1.obfuscate_u64(v) != k2.obfuscate_u64(v)));
     assert!((0_u64..16).any(|v| ns1.obfuscate_u64(v) != ns2.obfuscate_u64(v)));
-    assert!((0_u64..16).any(|v| IdObfuscator::from_seed(1).obfuscate_u64(v)
-        != IdObfuscator::from_seed(2).obfuscate_u64(v)));
+    assert!(
+        (0_u64..16).any(|v| IdObfuscator::from_seed(1).obfuscate_u64(v)
+            != IdObfuscator::from_seed(2).obfuscate_u64(v))
+    );
 }
 
 #[test]
@@ -177,16 +183,31 @@ fn radix_codecs_handle_case_crockford_aliases_overflow_and_invalid_inputs() {
     }
     let too_long = "1".repeat(129);
     for bad in ["", "!"] {
-        assert!(matches!(b36.decode_u64(bad), Err(IdError::InvalidEncoding(_))));
+        assert!(matches!(
+            b36.decode_u64(bad),
+            Err(IdError::InvalidEncoding(_))
+        ));
     }
     assert!(matches!(
         b36.decode_u64(&too_long),
         Err(IdError::InvalidLength { .. })
     ));
-    assert!(matches!(b58.decode_u64("0OIl"), Err(IdError::InvalidEncoding(_))));
-    assert!(matches!(no_look.decode_u64("01ilo"), Err(IdError::InvalidEncoding(_))));
-    assert!(matches!(b36.decode_u64("zzzzzzzzzzzzzz"), Err(IdError::InvalidEncoding(_))));
-    assert!(matches!(b62.decode_u64("zzzzzzzzzzzz"), Err(IdError::InvalidEncoding(_))));
+    assert!(matches!(
+        b58.decode_u64("0OIl"),
+        Err(IdError::InvalidEncoding(_))
+    ));
+    assert!(matches!(
+        no_look.decode_u64("01ilo"),
+        Err(IdError::InvalidEncoding(_))
+    ));
+    assert!(matches!(
+        b36.decode_u64("zzzzzzzzzzzzzz"),
+        Err(IdError::InvalidEncoding(_))
+    ));
+    assert!(matches!(
+        b62.decode_u64("zzzzzzzzzzzz"),
+        Err(IdError::InvalidEncoding(_))
+    ));
     let sign_bit_over = b36.encode_u64(1_u64 << 63).unwrap();
     assert!(b36.decode_snowflake(&sign_bit_over).is_err());
     assert!(matches!(
@@ -197,14 +218,20 @@ fn radix_codecs_handle_case_crockford_aliases_overflow_and_invalid_inputs() {
         RadixCodec::base36().with_min_length(129),
         Err(IdError::InvalidLength { .. })
     ));
-    let plain = b36.clone().with_obfuscator(IdObfuscator::new()).without_obfuscator();
+    let plain = b36
+        .clone()
+        .with_obfuscator(IdObfuscator::new())
+        .without_obfuscator();
     assert_eq!(plain.encode_u64(42), Ok("16".to_owned()));
 }
 
 #[test]
 fn sqid_codec_supports_multi_numbers_keyed_alphabets_blocklist_and_canonical_check() {
     let plain = SqidOptions::new().without_obfuscator().build().unwrap();
-    assert!(matches!(plain.encode_many(&[]), Err(IdError::SqidFailed(_))));
+    assert!(matches!(
+        plain.encode_many(&[]),
+        Err(IdError::SqidFailed(_))
+    ));
     for nums in [&[0_u64][..], &[1, 2, 3], &[u64::MAX, 0, 42]] {
         let encoded = plain.encode_many(nums).unwrap();
         assert_eq!(plain.decode_many(&encoded), Ok(nums.to_vec()));
@@ -270,7 +297,10 @@ fn short_code_generator_enforces_lengths_alphabets_exclusions_and_prefixes() {
     assert_eq!(default_gen.max_length(), 32);
     assert_eq!(default_gen.prefix(), None);
     for bad in [0, 5, 33, 64] {
-        assert!(matches!(random_short_code(bad), Err(IdError::InvalidLength { .. })));
+        assert!(matches!(
+            random_short_code(bad),
+            Err(IdError::InvalidLength { .. })
+        ));
         assert!(matches!(
             default_gen.generate_with_length(bad),
             Err(IdError::InvalidLength { .. })
@@ -410,7 +440,10 @@ fn serde_codec_modules_and_prefixed_ids_round_trip_and_reject_invalid_values() {
     assert_eq!(prefixed.prefix(), "usr");
     assert_eq!(prefixed.id(), id);
     let json_prefixed = serde_json::to_string(&prefixed).unwrap();
-    assert_eq!(serde_json::from_str::<PrefixedId>(&json_prefixed).unwrap(), prefixed);
+    assert_eq!(
+        serde_json::from_str::<PrefixedId>(&json_prefixed).unwrap(),
+        prefixed
+    );
     let displayed = prefixed.to_string();
     assert_eq!(displayed, prefixed.as_str());
     assert_eq!(PrefixedId::from_str(&displayed), Ok(prefixed.clone()));
@@ -419,7 +452,10 @@ fn serde_codec_modules_and_prefixed_ids_round_trip_and_reject_invalid_values() {
         Err(IdError::PrefixMismatch { .. })
     ));
     let sqid_pref = PrefixedId::with_format("ord", id, IdFormat::Sqid).unwrap();
-    assert_eq!(PrefixedId::parse_any(sqid_pref.as_str(), IdFormat::Sqid), Ok(sqid_pref));
+    assert_eq!(
+        PrefixedId::parse_any(sqid_pref.as_str(), IdFormat::Sqid),
+        Ok(sqid_pref)
+    );
     let codec = PrefixedIdCodec::new("tok").unwrap();
     assert_eq!(codec.prefix(), "tok");
     let tok = codec.encode(id).unwrap();
