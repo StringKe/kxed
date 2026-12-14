@@ -31,7 +31,7 @@ use rebind::{handle_rebind, SseStreams};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
-use writer::sse_response_with_options;
+use writer::sse_response_with_drain;
 
 pub(crate) const HEADER_PAGE: &str = "x-livecell-page";
 pub(crate) const HEADER_CONNECTION: &str = "x-livecell-connection";
@@ -101,9 +101,10 @@ async fn handle_stream(
     ctx: AppCtx,
     request: Request,
 ) -> Response {
+    let drain = ctx.app_state().get::<kxed_core::HttpDrainSignal>();
     let headers = request.headers().clone();
     if header_value(&headers, HEADER_PROBE) == Some("1") {
-        return sse_response_with_options(heartbeat, &[], |writer| async move {
+        return sse_response_with_drain(heartbeat, &[], drain, |writer| async move {
             let _ = writer.send_comment("ping").await;
         });
     }
@@ -134,7 +135,7 @@ async fn handle_stream(
     let stream_id = HeaderValue::from_str(registration.id())
         .expect("stream id contains only ASCII hex characters");
     let extra = [(HEADER_STREAM_ID_NAME, stream_id)];
-    sse_response_with_options(heartbeat, &extra, move |writer| async move {
+    sse_response_with_drain(heartbeat, &extra, drain, move |writer| async move {
         let scoped = runtime.clone();
         let scope_viewer = viewer.clone();
         as_checked_viewer(&scoped, &scope_viewer, checked.as_deref(), async move {
