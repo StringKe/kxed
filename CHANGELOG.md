@@ -51,6 +51,10 @@
 
 ### 变更
 
+- **后台任务纳入 `/drain/tasks` 排空（`kxed-core`、`kxed`）**。新增 `BackgroundDrain` 与 `BackgroundBatchGuard`，经 `PluginRun::background_drain()` 或 `AppCtxAccess::background_drain()` 取得。`spawn_worker` 循环每批先 `try_enter_batch()`，排空或停机时拿不到守卫就等 `wait_resumed()`。`POST /drain/tasks` 同时暂停这些批次，`GET /drain/tasks` 的 `in_flight` 计入持有守卫的批次，恢复后换新令牌，停机后恢复返回 409。领域事件 outbox relay 已接入。详见 [运维端口](docs/reference/SPEC.md)。
+
+- **`role = "web"` 接收 Mesh 领域事件（`kxed-plugins`：`domain-events-mesh`）**。`DomainEventsPlugin` 在非命令进程都安装 Mesh 入站处理，web 角色可收 `MESH_TOPIC_EVENT` 与重放请求，outbox relay 仍只在有后台 worker 的角色运行。
+
 - **文档目录**。教程保留在 `docs/guide/`。原顶层手册按操作、参考、原理和维护分类，旧书签可从[文档首页](docs/README.md)重新定位。
 
 - **Livecell 页面直接返回视图**。`LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。`ctx.render`、`ctx.render_ref`、`ResourcePage::render`、`render_form` 和 `render_json` 返回可渲染值。`ActionChrome::content(ctx)` 也可以直接嵌入父模板。原有接收 `sink` 的页面写法和组件的 `render(sink)` 已移除。动态扩展点继续共享输出缓冲区和资源清单。`RenderSink::capture` 可在保留资源和事件路径时临时收集子树 HTML。

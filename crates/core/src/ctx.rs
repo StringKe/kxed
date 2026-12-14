@@ -47,6 +47,14 @@ pub trait AppCtxAccess {
         self.app().require_state::<HttpDrainSignal>()
     }
 
+    /// 进程级后台任务排空协调句柄：统一对接 `/drain/tasks` 暂停/恢复与活跃批次计数。
+    fn background_drain(&self) -> crate::plugin::BackgroundDrain {
+        self.app()
+            .state::<crate::plugin::BackgroundDrain>()
+            .map(|drain| (*drain).clone())
+            .unwrap_or_default()
+    }
+
     /// 没有身份 401，认证存储不可用 503。WebSocket 连接上每次调用都按认证记录复查，升级后的登出与撤销返回 401。
     fn require_identity(&self) -> impl Future<Output = Result<Arc<Identity>, AppErr>> + Send {
         self.app().require_identity()

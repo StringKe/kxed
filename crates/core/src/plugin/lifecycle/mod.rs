@@ -85,6 +85,9 @@ pub struct PluginManager {
 
 impl PluginManager {
     pub fn begin_shutdown(&self) {
+        if let Some(bg) = self.app_state.get::<super::BackgroundDrain>() {
+            bg.enter_shutdown();
+        }
         // 只翻 draining：accepting 表达「本机仍是有效的放置与执行成员」，要留到 drain 结束才关。
         self.readiness.set_draining();
         if self.state != ManagerState::Stopped {

@@ -141,6 +141,7 @@ impl App {
         }
         plugins.provide_framework_state(management_routes)?;
         plugins.provide_framework_state(kxed_core::HttpDrainSignal::default())?;
+        plugins.provide_framework_state(kxed_core::plugin::BackgroundDrain::new())?;
         let webhook_sources = self.webhook_sources.iter().copied();
         plugins.provide_framework_state(WebhookSources::new(webhook_sources))?;
         plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(

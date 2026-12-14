@@ -1259,9 +1259,9 @@ flowchart LR
 | --- | --- |
 | `GET /stat` | 本节点快照 |
 | `GET /stat?cluster=1` | 2 秒内并发采集活节点。与 `/metrics` 共享并发配额，重复进入返回 429 |
-| `GET /drain/tasks` | 查询 `draining` 和 `in_flight`。未启用 Task 时分别为 `false` 和 `0` |
-| `POST /drain/tasks` | 停止领取任务和触发 Cron，通知在途任务排空 |
-| `DELETE /drain/tasks` 或 `POST /drain/tasks/resume` | 解除预排空并返回当前状态。成功为 200，进程已开始停机时为 409 |
+| `GET /drain/tasks` | 查询 `draining` 和 `in_flight`。`in_flight` 是在途 Task 与持有 `BackgroundBatchGuard` 的后台批次之和。未启用 Task 且没有后台批次时分别为 `false` 和 `0` |
+| `POST /drain/tasks` | 停止领取任务和触发 Cron，取消 `BackgroundDrain::token()` 并让 `try_enter_batch()` 拒绝新批次，通知在途任务排空 |
+| `DELETE /drain/tasks` 或 `POST /drain/tasks/resume` | 解除预排空，后台批次换新令牌后恢复，返回当前状态。成功为 200，进程已开始停机时为 409 |
 
 `GET /metrics` 始终输出带完整 `# HELP` 与 `# TYPE` 的核心 Prometheus 指标族（应用经 `kxed::metrics` 宏打的业务指标自动排在核心指标之后、`metrics_renderer` 追加文本之前）：
 

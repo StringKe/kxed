@@ -7,6 +7,8 @@ mod inbox_tx_concurrency;
     feature = "seaorm-sqlite"
 ))]
 mod mesh_loopback;
+#[cfg(feature = "domain-events-mesh")]
+mod mesh_roles;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_sql;
 mod relay_dlq;

@@ -107,6 +107,30 @@ impl PluginRun {
         self.tasks.token()
     }
 
+    /// 进程级后台任务排空协调句柄：统一对接 `/drain/tasks` 暂停/恢复与停机，供 `spawn_worker` 循环协作暂停与跟踪活跃批次。
+    pub fn background_drain(&self) -> crate::plugin::BackgroundDrain {
+        self.state
+            .get::<crate::plugin::BackgroundDrain>()
+            .map(|drain| (*drain).clone())
+            .unwrap_or_default()
+    }
+
+    /// 返回当前生效的后台暂停/排空令牌（`POST /drain/tasks` 或停机时取消，`DELETE /drain/tasks` 恢复后替换）。
+    pub fn worker_drain_token(&self) -> tokio_util::sync::CancellationToken {
+        self.background_drain().token()
+    }
+
+    /// 原子检查非排空态并获取活跃后台批次 RAII 守卫；持有期间计入 `GET /drain/tasks` 的 `in_flight`。
+    #[must_use]
+    pub fn try_enter_background_batch(&self) -> Option<crate::plugin::BackgroundBatchGuard> {
+        self.background_drain().try_enter_batch()
+    }
+
+    /// 无条件获取活跃后台批次 RAII 守卫；持有期间计入 `GET /drain/tasks` 的 `in_flight`。
+    pub fn enter_background_batch(&self) -> crate::plugin::BackgroundBatchGuard {
+        self.background_drain().enter_batch()
+    }
+
     pub fn tasks(&self) -> PluginResult<PluginTasks> {
         self.gate.while_open(|| Ok(self.tasks.scope()))
     }

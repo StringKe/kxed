@@ -108,7 +108,7 @@ mod paths {
             MAX_RESIDENT_ID_BYTES, MAX_TASK_INPUT_BYTES, MAX_TOPIC_MEMBERS,
         };
         use kxed::logging::{LogDropCounter, LogFormat, LogGuard, Logging, LoggingError};
-        use kxed::plugin::{AppState, Plugin};
+        use kxed::plugin::{AppState, BackgroundBatchGuard, BackgroundDrain, Plugin};
         use kxed::{audit, auth, plugins, tokio};
     }
 }

@@ -101,26 +101,44 @@ pub(crate) fn task_drain_router(state: kxed_core::plugin::AppState) -> Router {
         .with_state(state)
 }
 
+fn combine_drain_status(
+    task: kxed_runtime::task::TaskDrainStatus,
+    bg: Option<&kxed_core::plugin::BackgroundDrain>,
+) -> kxed_runtime::task::TaskDrainStatus {
+    match bg {
+        Some(bg) => kxed_runtime::task::TaskDrainStatus {
+            draining: task.draining || bg.is_draining(),
+            in_flight: task.in_flight.saturating_add(bg.in_flight()),
+        },
+        None => task,
+    }
+}
+
 async fn task_drain_status(
     State(state): State<kxed_core::plugin::AppState>,
 ) -> axum::Json<kxed_runtime::task::TaskDrainStatus> {
-    let status = state
+    let task_status = state
         .get::<kxed_runtime::task::TaskService>()
         .map_or_else(kxed_runtime::task::TaskDrainStatus::idle, |service| {
             service.task_drain_status()
         });
-    axum::Json(status)
+    let bg = state.get::<kxed_core::plugin::BackgroundDrain>();
+    axum::Json(combine_drain_status(task_status, bg.as_deref()))
 }
 
 async fn begin_task_drain(
     State(state): State<kxed_core::plugin::AppState>,
 ) -> axum::Json<kxed_runtime::task::TaskDrainStatus> {
-    let status = state
+    let bg = state.get::<kxed_core::plugin::BackgroundDrain>();
+    if let Some(bg) = bg.as_deref() {
+        bg.begin_drain();
+    }
+    let task_status = state
         .get::<kxed_runtime::task::TaskService>()
         .map_or_else(kxed_runtime::task::TaskDrainStatus::idle, |service| {
             service.begin_task_drain()
         });
-    axum::Json(status)
+    axum::Json(combine_drain_status(task_status, bg.as_deref()))
 }
 
 async fn resume_task_drain(
@@ -129,10 +147,30 @@ async fn resume_task_drain(
     axum::http::StatusCode,
     axum::Json<kxed_runtime::task::TaskDrainStatus>,
 ) {
-    let (resumed, status) = state.get::<kxed_runtime::task::TaskService>().map_or_else(
-        || (true, kxed_runtime::task::TaskDrainStatus::idle()),
-        |service| service.resume_task_drain(),
-    );
+    let bg = state.get::<kxed_core::plugin::BackgroundDrain>();
+    let bg_resumed = bg
+        .as_deref()
+        .is_none_or(kxed_core::plugin::BackgroundDrain::cancel_drain);
+    let (task_resumed, task_status) = if bg_resumed {
+        state.get::<kxed_runtime::task::TaskService>().map_or_else(
+            || (true, kxed_runtime::task::TaskDrainStatus::idle()),
+            |service| service.resume_task_drain(),
+        )
+    } else {
+        let status = state
+            .get::<kxed_runtime::task::TaskService>()
+            .map_or_else(kxed_runtime::task::TaskDrainStatus::idle, |service| {
+                service.task_drain_status()
+            });
+        (false, status)
+    };
+    let resumed = bg_resumed && task_resumed;
+    if !resumed {
+        if let Some(bg) = bg.as_deref() {
+            bg.begin_drain();
+        }
+    }
+    let status = combine_drain_status(task_status, bg.as_deref());
     let code = if resumed {
         axum::http::StatusCode::OK
     } else {

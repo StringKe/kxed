@@ -327,17 +327,11 @@ impl Plugin for DomainEventsPlugin {
         });
         ctx.provide(service.clone())?;
         #[cfg(feature = "domain-events-mesh")]
-        if ctx.has_background_workers() {
+        if !command {
             install_mesh_handlers(&ctx, &service);
         }
         if config.enabled && !command {
-            let stop = ctx.stop_token();
-            let runner = Arc::clone(&relay);
-            ctx.spawn_worker("domain-events-relay", async move {
-                runner.run(stop).await;
-                Ok(())
-            })?;
-            self.relay = Some(relay);
+            self.spawn_relay(&ctx, relay)?;
         }
         Ok(())
     }

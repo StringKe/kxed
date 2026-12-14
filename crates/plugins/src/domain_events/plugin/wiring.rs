@@ -1,5 +1,6 @@
 use super::DomainEventsPlugin;
 use crate::domain_events::config::DomainEventsConfig;
+use crate::domain_events::relay::OutboxRelay;
 #[cfg(feature = "domain-events-sql")]
 use crate::domain_events::store::SqlDomainEventStore;
 use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};
@@ -19,6 +20,20 @@ use sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
 impl DomainEventsPlugin {
+    pub(super) fn spawn_relay(&mut self, ctx: &PluginRun, relay: Arc<OutboxRelay>) -> PluginResult {
+        let stop = ctx.stop_token();
+        let drain = ctx.background_drain();
+        let runner = Arc::clone(&relay);
+        ctx.spawn_worker("domain-events-relay", async move {
+            runner.run_with_drain(stop, drain).await;
+            Ok(())
+        })?;
+        if ctx.has_background_workers() {
+            self.relay = Some(relay);
+        }
+        Ok(())
+    }
+
     pub(super) async fn resolve_store(
         &self,
         ctx: &PluginRun,
