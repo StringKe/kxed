@@ -46,7 +46,7 @@ App::new().plugin(NshPlugin::new().with_ssr(ssr)).run().await
 ### 加载站点和首屏数据
 
 1. `load` 在启动时读取构建产物。`server/` 下需要 `bundle.js` 和 `build-id`，`web/` 下需要 `index.html`。加载时核对源码与模板的 SHA-256。只公开 `web/`。每版用独立目录，随进程切换。
-2. `/`、无扩展名路径和 `.html` 路径交给异步加载器。加载器收到完整请求，负责路由、鉴权和取数。其他扩展名按静态文件处理，缺失返回 404。个人页、登录页等不需要直出的路由用 `with_unrendered_routes(["/me", "/login"])` 列出，按路径段匹配（`/me` 命中 `/me/settings`，不命中 `/members`）。命中的请求直接返回未渲染的 `index.html`（`no-cache`），由浏览器自行挂载和取数，不占渲染名额，也不运行加载器，所以加载器里的鉴权不作用于这些路由，接口仍须自行鉴权。
+2. `/`、无扩展名路径和 `.html` 路径交给异步加载器。加载器收到完整请求，负责路由、鉴权和取数。其他扩展名按静态文件处理，缺失返回 404。个人页、登录页等不需要直出的路由用 `with_unrendered_routes(["/me", "/login"])` 列出，按路径段匹配（`/me` 命中 `/me/settings`，不命中 `/members`）。命中的请求直接返回未渲染的 `index.html`（`no-cache`），由浏览器自行挂载和取数，不占渲染名额，也不运行加载器，所以加载器里的鉴权不作用于这些路由，接口仍须自行鉴权。浏览器读到的 `host.params` 是 `{}`。根路径 `/` 会命中全部页面，传入时返回错误；整站不直出时改用 `with_web_dir`。
 3. 将可公开的 JSON 对象传给 `NshPage::new`。首屏数据写入 `#nsh-params`，两端通过 `host.params` 读取。`ServerOnly` 的 HTML、链接和图片也会发给访问者。不要传 Cookie、令牌、密钥或私有字段。
 
 入口页要带应用自己的样式或 noscript 兜底时，在应用根目录放两个可选文件，构建器在算构建 ID 之前写入模板。构建后不要再改 `index.html`，否则加载时构建 ID 对不上。
@@ -55,6 +55,8 @@ App::new().plugin(NshPlugin::new().with_ssr(ssr)).run().await
 | --- | --- |
 | `kxed-head.html` | 原样接在 `</head>` 前，例如 `<link rel="stylesheet">` 或 `<style>`。直出页和未渲染页都带 |
 | `kxed-noscript.html` | 换掉模板自带 noscript 的内容。直出页把它原样放在 `#app` 之后，不放模板自带的那条「需要 JavaScript」提示 |
+
+`kxed-noscript.html` 换掉的是模板本身，`with_unrendered_routes` 的页面和纯静态托管时同样只剩这段内容，不再有模板自带的提示；只放样式时，禁用 JS 的访客在这些页面看到空白，需要提示就把文字一起写进片段。构建器随 kxed 检出发布，升级 kxed 后用同一检出里的 `build.mjs` 重新构建，旧构建器不认识这两个文件。
 
 两个片段不能包含 `<html`、`<head`、`<title`、`<body`、`<noscript`、`<div id="app"` 等模板切分标记，否则构建失败。都不提供时模板和直出页与之前一致。
 
@@ -76,7 +78,7 @@ RPC 客户端用 `createNshRpcQuery(fetcher, { data: initial })` 复用首屏结
 
 渲染出的 HTML 默认返回 200，缓存策略为 `private, no-store`。
 
-首屏 `<Image>` 引用远程地址时，用 `with_network_hosts(["cdn.example.com"])` 列出可引用的主机。`*.example.com` 匹配子域，`*` 放行任意主机，非法模式返回错误。未列出的主机不输出 `src`，由浏览器接管后加载。这份名单只决定 HTML 里的图片地址：服务端没有 HTTP 栈，`fetch` 和套接字照旧发不出去。不调用时与之前一致，只允许站内和内联图片。
+首屏 `<Image>` 引用远程地址时，用 `with_network_hosts(["cdn.example.com"])` 列出可引用的主机。`*.example.com` 匹配子域，`*` 放行任意主机，非法模式返回错误。未列出的主机不输出 `src`，由浏览器接管后加载。这份名单只决定 HTML 里的图片地址：服务端没有 HTTP 栈，`fetch` 和套接字照旧发不出去。不调用时与之前一致，只允许站内和内联图片。浏览器是否加载这些图片还取决于页面的 CSP：开启 `security` 响应头时，`img-src` 要同时放行这些主机，否则 `<img>` 带了 `src` 也会被浏览器拦下。
 
 ### 布局与水合
 

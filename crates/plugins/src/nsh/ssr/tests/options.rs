@@ -103,12 +103,40 @@ async fn unrendered_routes_return_the_template_without_a_permit_or_the_loader() 
     drop(busy);
     assert_eq!(get(&ssr, "/privately").await.status(), 200);
 
-    for bad in ["me", "/me?x", "/me/*", "/../me"] {
+    for bad in ["me", "/", "//", "/me?x", "/me/*", "/../me"] {
         assert!(
             load(&dir).unwrap().with_unrendered_routes([bad]).is_err(),
             "{bad}"
         );
     }
+}
+
+/// `network.hosts` 只放行直出的图片地址：服务端没有 HTTP 栈，放行任意主机也连不出去。
+#[tokio::test]
+async fn granted_hosts_do_not_open_outbound_connections() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let source = REMOTE_IMAGE
+        .replace(
+            r#"import { mount } from "nsh";"#,
+            r#"import { host, mount } from "nsh";"#,
+        )
+        .replace(
+            "function Page() {",
+            &format!(
+                "fetch('http://127.0.0.1:{port}/probe').then(() => host.post('kx:head', {{title: 'fetched'}}), e => host.post('kx:head', {{title: 'refused'}}));\nfunction Page() {{"
+            ),
+        );
+    let dir = site(&source);
+    let ssr = load(&dir).unwrap().with_network_hosts(["*"]).unwrap();
+    let page = html(get(&ssr, "/").await).await;
+    assert!(page.contains("<title>refused</title>"), "{page}");
+    let pending = listener.into_std().unwrap().accept();
+    assert_eq!(
+        pending.map(|_| ()).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock,
+        "服务端渲染不能发出请求"
+    );
 }
 
 #[test]

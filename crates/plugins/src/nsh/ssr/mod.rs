@@ -95,14 +95,15 @@ impl NshSsr {
             .into_iter()
             .map(Into::into)
             .map(|route| {
+                let trimmed = route.trim_end_matches('/');
+                // 根路径按段前缀会命中全部页面，等于关掉直出；要关掉直出改用 `with_web_dir`。
                 let valid = route.starts_with('/')
+                    && !trimmed.is_empty()
                     && !route.contains(['?', '#', '*', '\\'])
                     && !route.split('/').any(|seg| seg == "." || seg == "..");
-                valid
-                    .then(|| route.trim_end_matches('/').to_owned())
-                    .ok_or_else(|| {
-                        io::Error::other(format!("nsh SSR 路由须是以 / 开头的路径：{route}"))
-                    })
+                valid.then(|| trimmed.to_owned()).ok_or_else(|| {
+                    io::Error::other(format!("nsh SSR 路由须是以 / 开头的非根路径：{route}"))
+                })
             })
             .collect::<io::Result<Vec<_>>>()?;
         self.unrendered = routes.into();
@@ -112,7 +113,7 @@ impl NshSsr {
     pub(super) fn renders(&self, path: &str) -> bool {
         !self.unrendered.iter().any(|route| {
             path.strip_prefix(route.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/') || route.is_empty())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
         })
     }
 
