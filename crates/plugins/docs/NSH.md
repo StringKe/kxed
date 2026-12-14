@@ -1,13 +1,14 @@
 # Native Shell 更新与渲染
 
-启用 `nsh`，注册 `NshPlugin`，为 [Native Shell](https://nsh.dev/zh-CN/) 客户端提供更新、静态站点或服务端渲染。
+启用 `nsh`，注册 `NshPlugin`，为 [Native Shell](https://nsh.dev/zh-CN/) 客户端提供更新、静态站点或服务端渲染。更新发布、签名、吊销列表与持久化存储已抽离至通用 [`delivery`](DELIVERY.md) 控制面，`NshPlugin` 作为薄门面保留 `/_nsh/...` 协议与 `.nshpkg` 兼容。
 
 | 目标 | 做法 |
 | --- | --- |
 | 发布 `.nshpkg` | 指定 `min_runtime`，每次递增 `build`。清单含包的 SHA-256 摘要，另附 Ed25519 签名 |
 | 吊销包或签名密钥 | 递增吊销清单的 `sequence`。更新清单会排除已吊销的包和密钥签发的包 |
 | 更新原生应用 | 按 `macos-aarch64`、`windows-x86_64`、`linux-x86_64`、`ios` 或 `android` 配置归档、商店链接或 zstd 差分补丁 |
-| 生成 TSX 客户端 | 用 `generate_nsh_rpc_client` 读取 `./app rpc describe` 输出。客户端使用 QuickJS 的 `fetch` 和 nsh 的 `signal`，默认用字符串保存雪花 ID，避免精度损失 |
+| 复用共享控制面 | 应用同时注册 `DeliveryPlugin` 时调用 `NshPlugin::new().with_shared_delivery()` 共享同一个 `DeliveryHandle` 与发版吊销表 |
+| 生成 TSX 客户端 | 使用统一全端生成器 `./app rpc ts --target nsh`（已取代原 `nsh/rpc` 简版生成器） |
 | 在浏览器运行 | [托管静态产物](#静态托管与开发代理)，或[由 kxed 渲染首屏](#在-kxed-进程内渲染-tsx) |
 
 ## 静态托管与开发代理
@@ -62,7 +63,7 @@ App::new().plugin(NshPlugin::new().with_ssr(ssr)).run().await
 
 默认 canonical 由指定的对外 HTTP(S) 源和请求路径组成，去掉查询参数。用 `nsh/web` 的 `Head` 覆盖标题、语言、描述、canonical、meta 和 JSON-LD。
 
-RPC 客户端用 `createNshRpcQuery(fetcher, { data: initial })` 复用首屏结果。传初值（含 `null`）会省略首次请求，`refetch()` 可主动刷新。省略第二个参数则立即请求。
+RPC 客户端用统一的 `createRpcQuery` / `rpc` 客户端复用首屏结果。
 
 ### 页面状态与超时
 
@@ -101,9 +102,9 @@ RPC 客户端用 `createNshRpcQuery(fetcher, { data: initial })` 复用首屏结
 
 ## 存储契约与可选默认实现
 
-默认使用 `MemoryNshStore`。自定义存储实现 `NshStore`，通过 `NshPlugin::new().with_store(...)` 注入。
+默认使用 `MemoryNshStore`（内部委托 `MemoryDeliveryStore`）。自定义存储实现 `NshStore`，通过 `NshPlugin::new().with_store(...)` 注入。
 
-需要持久化时，启用 `nsh-sql`，注册 `SeaOrmPlugin`，调用 `with_sql_store()`。`SqlNshStore` 默认使用 `kxed_nsh_*` 表和雪花主键。用 `NshTables::with_prefix(...)` 或 `NshTables::new(...)` 指定表名，再传给 `with_tables(...)`。
+需要持久化时，启用 `nsh-sql`，注册 `SeaOrmPlugin`，调用 `with_sql_store()`。`SqlNshStore` 默认复用 `kxed_nsh_*` 表和雪花主键（底层委托 `SqlDeliveryStore`）。用 `NshTables::with_prefix(...)` 或 `NshTables::new(...)` 指定表名，再传给 `with_tables(...)`。
 
 ## 公开 HTTP 端点（默认前缀 `/_nsh`）
 

@@ -1,3 +1,4 @@
+use crate::delivery::{DeliveryError, DeliveryTablesError};
 use kxed_core::database::TableNameError;
 use kxed_core::AppErr;
 use std::fmt;
@@ -29,6 +30,70 @@ pub enum NshError {
     Store(String),
     /// RPC 描述文档解析或代码生成失败。
     RpcCodegen(String),
+}
+
+impl From<DeliveryError> for NshError {
+    fn from(error: DeliveryError) -> Self {
+        match error {
+            DeliveryError::InvalidInput(msg) => Self::InvalidInput(msg),
+            DeliveryError::RollbackRejected {
+                app_id,
+                channel,
+                attempted,
+                latest,
+            } => Self::RollbackRejected {
+                app_id,
+                channel,
+                attempted,
+                latest,
+            },
+            DeliveryError::RevocationSequenceRejected {
+                app_id,
+                attempted,
+                latest,
+            } => Self::RevocationSequenceRejected {
+                app_id,
+                attempted,
+                latest,
+            },
+            DeliveryError::Crypto(msg) => Self::Crypto(msg),
+            DeliveryError::NotFound(msg) => Self::NotFound(msg),
+            DeliveryError::Store(msg) => Self::Store(msg),
+        }
+    }
+}
+
+impl From<NshError> for DeliveryError {
+    fn from(error: NshError) -> Self {
+        match error {
+            NshError::InvalidInput(msg) | NshError::RpcCodegen(msg) => {
+                DeliveryError::InvalidInput(msg)
+            }
+            NshError::RollbackRejected {
+                app_id,
+                channel,
+                attempted,
+                latest,
+            } => DeliveryError::RollbackRejected {
+                app_id,
+                channel,
+                attempted,
+                latest,
+            },
+            NshError::RevocationSequenceRejected {
+                app_id,
+                attempted,
+                latest,
+            } => DeliveryError::RevocationSequenceRejected {
+                app_id,
+                attempted,
+                latest,
+            },
+            NshError::Crypto(msg) => DeliveryError::Crypto(msg),
+            NshError::NotFound(msg) => DeliveryError::NotFound(msg),
+            NshError::Store(msg) => DeliveryError::Store(msg),
+        }
+    }
 }
 
 impl fmt::Display for NshError {
@@ -83,6 +148,15 @@ pub enum NshTablesError {
     InvalidTableName(TableNameError),
     /// 多张表配置了相同的物理表名。
     DuplicateTableName(String),
+}
+
+impl From<DeliveryTablesError> for NshTablesError {
+    fn from(error: DeliveryTablesError) -> Self {
+        match error {
+            DeliveryTablesError::InvalidTableName(err) => Self::InvalidTableName(err),
+            DeliveryTablesError::DuplicateTableName(name) => Self::DuplicateTableName(name),
+        }
+    }
 }
 
 impl fmt::Display for NshTablesError {

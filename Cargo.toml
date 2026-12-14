@@ -94,12 +94,13 @@ default-members = [
     "examples/webhook",
     "examples/web-spa",
 ]
-exclude = [".claude", "fuzz", "third_party/chitchat", "third_party/fred", "third_party/object_store", "third_party/sea-orm", "third_party/sea-orm-migration", "third_party/sqlx-core", "third_party/sqlx-sqlite"]
+exclude = [".claude", "fuzz", "third_party/chitchat", "third_party/fred", "third_party/object_store", "third_party/rquickjs-sys", "third_party/sea-orm", "third_party/sea-orm-migration", "third_party/sqlx-core", "third_party/sqlx-sqlite"]
 
 [patch.crates-io]
 sqlx-core = { path = "third_party/sqlx-core" }
 sqlx-sqlite = { path = "third_party/sqlx-sqlite" }
 object_store = { path = "third_party/object_store" }
+rquickjs-sys = { path = "third_party/rquickjs-sys" }
 
 [workspace.package]
 version = "0.0.19-alpha"
@@ -175,6 +176,16 @@ itoa = { version = "1.0.19", default-features = false }
 jiff = { version = "1.0.0", default-features = false }
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "pool", "ring", "smtp-transport", "tokio1-rustls-tls"] }
 libc = { version = "0.2.191", default-features = false }
+llrt_abort = { version = "0.8.1-beta", default-features = false, features = ["sleep-timers"] }
+llrt_buffer = { version = "0.8.1-beta", default-features = false }
+llrt_crypto = { version = "0.8.1-beta", default-features = false }
+llrt_encoding = { version = "0.8.1-beta", default-features = false }
+llrt_events = { version = "0.8.1-beta", default-features = false }
+llrt_intl = { version = "0.8.1-beta", default-features = false }
+llrt_stream_web = { version = "0.8.1-beta", default-features = false }
+llrt_timers = { version = "0.8.1-beta", default-features = false }
+llrt_url = { version = "0.8.1-beta", default-features = false }
+llrt_util = { version = "0.8.1-beta", default-features = false }
 loom = { version = "0.7.3", default-features = false }
 mail-parser = { version = "1.0.3", default-features = false, features = ["full_encoding"] }
 matchit = { version = "0.8.4", default-features = false }
@@ -202,6 +213,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 quote = { version = "1.0.47", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 ring = { version = "0.17.14", default-features = false }
+rquickjs = { version = "0.11.0", default-features = false }
 rstml = { version = "0.13.1", default-features = false }
 rust_xlsxwriter = { version = "0.104.0", default-features = false }
 rustls = { version = "0.23.46", default-features = false }

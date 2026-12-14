@@ -191,7 +191,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | `TaskFailure`、`SideEffectFailure` | 错误类型以 `Error` 结尾 | 实现 `CallFailure` 的带分类执行结局，与 `FailureClass` 同词族 |
 | `ValidationRejection` | 错误类型以 `Error` 结尾 | `Valid<..>` 提取器拒绝类型，对齐 axum `JsonRejection` 惯例 |
 | `Exit` | 错误类型以 `Error` 结尾 | 命令进程退出码载体，对齐标准库 `ExitCode` |
-| `AuthContext`、`RequestContext`、`TraceContext` | 上下文以 `Ctx` 结尾 | 沿调用链传递的纯数据载体，采用行业通行名 |
+| `AuthContext`、`RequestContext`、`TraceContext`、`KxedSsrContext`、`KxedSsrHydrateContext` | 上下文以 `Ctx` 结尾 | 沿调用链与 SSR 脱水契约传递的纯数据载体，采用行业通行名与 JSON 契约名 |
 | `RouteAuthDecl` | 不缩写 | Cedar 路由级授权声明原语，公开 prelude 与文档已稳定引用 |
 | `PluginBuild`、`PluginRun`、`PluginStop` | 上下文以 `Ctx` 结尾；仅用访问器取句柄 | 对应插件三类阶段，无 `AppCtx` 扩展访问器，固定调 `require_state` |
 | `Seed` | 上下文以 `Ctx` 结尾 | 表达「单次数据播种事务」，全仓示例与文档统一写 `seed: &Seed<'_>` |
@@ -206,6 +206,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | 名字 | 豁免的规则 | 理由 |
 | --- | --- | --- |
 | `kxed`、`kxed-bench`、`kxed-fuzz`、`xtask`、`kxed-livecell`、`kxed-i18n` | 包名由目录推导 | 宿主本名、工具包惯例与 Livecell/i18n 既有分层 |
+| `kxed-client-core`、`kxed-tauri`、`kxed-webview` | 包名由目录推导 | 独立客户端工作区 `clients/` 下的内核与多端宿主适配器包 |
 | `gate::release` | xtask 子命令以模块名开头 | `release` 与 `gate` 共用步骤调度器，作为同模块的独立入口 |
 | `.github/`、`.claude/` | 文档文件名 `UPPER-KEBAB.md` | 遵循 GitHub 与 Claude Code 平台固定文件名约定 |
 | `tools/xtask/src/docs_check/renames/` | 测试与基准变量前缀限制 | 该目录专门收录已废弃的历史旧名以供门禁拦截 |

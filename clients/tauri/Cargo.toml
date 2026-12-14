@@ -1,0 +1,51 @@
+[package]
+name = "kxed-tauri"
+description = "Full-platform Tauri host for kxed: IPC commands, kxed-app:// A/B OTA, sub-app isolation, and #[cfg(desktop)] Livecell loopback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+http = "1.4.0"
+keyring-core = "1.1.0"
+kxed = { path = "../../crates/kxed", features = ["procedure-client", "task-sqlite"] }
+kxed-client-core = { path = "../core" }
+kxed-core = { path = "../../crates/core" }
+kxed-runtime = { path = "../../crates/runtime", features = ["procedure-client", "procedure-host"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = { version = "2.13.0", default-features = false }
+tokio = { version = "1.54.1", features = ["sync", "time", "macros"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
+uuid = { version = "1.29.2", features = ["v4"] }
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+tauri-plugin-single-instance = "2.5.5"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSProcessInfo"] }
+
+[dev-dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+garde = { version = "0.23.0", features = ["derive"] }
+kxed = { path = "../../crates/kxed", features = ["procedure-client", "auth", "livecell"] }
+kxed-core = { path = "../../crates/core", features = ["testing"] }
+kxed-runtime = { path = "../../crates/runtime", features = ["procedure-client", "procedure-host", "testing"] }
+ring = "0.17.14"
+tauri = { version = "2.13.0", default-features = false, features = ["test"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util"] }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+utoipa = "6.0.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

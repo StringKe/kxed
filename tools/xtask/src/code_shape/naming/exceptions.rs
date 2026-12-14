@@ -6,6 +6,8 @@
 pub(crate) const TYPE_NAMES: &[&str] = &[
     "AppErr",
     "AuthContext",
+    "KxedSsrContext",
+    "KxedSsrHydrateContext",
     "RequestContext",
     "TraceContext",
     "RouteAuthDecl",
@@ -24,6 +26,9 @@ pub(crate) const TYPE_NAMES: &[&str] = &[
 /// （manifest 所在目录, package 名）：facade 本名、benchmark 与 fuzz 的包名、xtask 惯例。
 pub(crate) const PACKAGES: &[(&str, &str)] = &[
     ("crates/kxed", "kxed"),
+    ("clients/core", "kxed-client-core"),
+    ("clients/tauri", "kxed-tauri"),
+    ("clients/webview", "kxed-webview"),
     ("benchmark", "kxed-bench"),
     ("fuzz", "kxed-fuzz"),
     ("tools/xtask", "xtask"),

@@ -7,7 +7,14 @@ use toml::{Table, Value};
 const RUNTIME: &str = "kxed-runtime";
 const HOST: &str = "procedure-host";
 /// 能启用 `kxed-runtime/procedure-host` 的 package。
-const HOST_OWNERS: &[&str] = &["kxed", "kxed-runtime", "kxed-plugins", "kxed-tauri"];
+const HOST_OWNERS: &[&str] = &[
+    "kxed",
+    "kxed-runtime",
+    "kxed-plugins",
+    "kxed-client-core",
+    "kxed-tauri",
+    "kxed-webview",
+];
 const FACADE: &str = "crates/kxed/Cargo.toml";
 const SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 

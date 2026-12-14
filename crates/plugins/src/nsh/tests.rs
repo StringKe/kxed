@@ -1,10 +1,12 @@
 use super::{
-    generate_nsh_rpc_client, http, sha256_hex, verify_ed25519_signature, web, MemoryNshStore,
-    NewNshAppRelease, NewNshPackage, NshError, NshHandle, NshPlatformAsset, NshRevocationList,
-    NshRpcClientOptions, NshSigningKey, NshStore, NshWebConfig,
+    http, sha256_hex, verify_ed25519_signature, web, MemoryNshStore, NewNshAppRelease,
+    NewNshPackage, NshError, NshHandle, NshPlatformAsset, NshRevocationList, NshSigningKey,
+    NshStore, NshWebConfig,
 };
+use crate::delivery::{BundleFormat, DeliveryHandle, MemoryDeliveryStore, NewBundleRelease};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use bytes::Bytes;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -315,20 +317,89 @@ async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() 
     assert_eq!(traversal.status(), StatusCode::BAD_REQUEST);
 }
 
+#[tokio::test]
+async fn nsh_facade_shares_delivery_handle_and_serves_nsh_prefix() {
+    let store = Arc::new(MemoryDeliveryStore::new());
+    let key = NshSigningKey::generate().unwrap();
+    let pub_b64 = key.public_key_base64();
+    let delivery = Arc::new(DeliveryHandle::new(store, Some(key), "/_delivery"));
+    let nsh = Arc::new(NshHandle::from_delivery_with_prefix(
+        delivery.clone(),
+        "/_nsh",
+    ));
+
+    let pkg = delivery
+        .publish_bundle(NewBundleRelease {
+            app_id: "com.shared.nsh".to_owned(),
+            channel: "stable".to_owned(),
+            bundle_format: BundleFormat::NshPackage,
+            version: "1.0.0".to_owned(),
+            build: 7,
+            min_runtime: "0.2.0".to_owned(),
+            file_name: "com.shared.nsh-7.nshpkg".to_owned(),
+            release_key_id: None,
+            notes: Some("Shared delivery".to_owned()),
+            localized_notes: BTreeMap::new(),
+            bytes: Bytes::from_static(b"shared-nshpkg-payload"),
+        })
+        .await
+        .unwrap();
+
+    // 经 NshHandle 可见且经 /_nsh HTTP 路由可读
+    let active = nsh
+        .latest_active_package("com.shared.nsh", "stable")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(active.sha256, pkg.sha256);
+
+    let router = http::router(nsh);
+    let resp = router
+        .clone()
+        .oneshot(
+            Request::get("/_nsh/updates/com.shared.nsh/stable/latest.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let sig_resp = router
+        .oneshot(
+            Request::get("/_nsh/updates/com.shared.nsh/stable/latest.json.sig")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sig_resp.status(), StatusCode::OK);
+    let sig = axum::body::to_bytes(sig_resp.into_body(), 4096)
+        .await
+        .unwrap();
+    verify_ed25519_signature(&pub_b64, &body, std::str::from_utf8(&sig).unwrap()).unwrap();
+}
+
 #[test]
-fn nsh_rpc_codegen_emits_signal_hooks_and_snowflake_string_type() {
-    let describe = r#"{
-        "procedures": [
-            { "name": "orders.list", "kind": "query" },
-            { "name": "orders.create", "kind": "mutation" }
-        ]
-    }"#;
-    let ts = generate_nsh_rpc_client(describe, &NshRpcClientOptions::new()).unwrap();
-    assert!(ts.contains("import { signal } from \"nsh\";"), "{ts}");
-    assert!(ts.contains("export type SnowflakeId = string;"), "{ts}");
-    assert!(ts.contains("ordersList:"), "{ts}");
-    assert!(ts.contains("ordersCreate:"), "{ts}");
-    assert!(ts.contains("createNshRpcQuery"), "{ts}");
+fn nsh_plugin_with_shared_delivery_declares_dependency_and_routes() {
+    use super::NshPlugin;
+    use kxed_core::plugin::{Plugin, PluginDeclaration};
+    use kxed_core::{ConfigLoader, ConfigRepository};
+
+    let mut decl = PluginDeclaration::default();
+    let plugin = NshPlugin::new().with_shared_delivery();
+    plugin.declare(&mut decl);
+
+    let repo: ConfigRepository = ConfigLoader::testing().load().unwrap();
+    let routes = plugin.routes(&repo).unwrap();
+    assert!(routes
+        .iter()
+        .any(|r| r.path == "/_nsh/updates/{app_id}/{channel}/{file}"));
+    assert!(routes
+        .iter()
+        .any(|r| r.path == "/_nsh/updates/{app_id}/{channel}/packs/{pack_id}/{file}"));
 }
 
 #[cfg(all(feature = "nsh-sql", feature = "seaorm-sqlite"))]

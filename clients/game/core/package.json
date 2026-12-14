@@ -1,0 +1,37 @@
+{
+  "name": "@kxed/game-core",
+  "version": "0.0.19-alpha",
+  "private": true,
+  "description": "PixiJS 2D game vertical core: MasterClock (60/90/120fps + QualityTier) and AudioController (3-track + gesture unlock), built on @kxed/solid",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kxed/solid": "file:../../solid"
+  },
+  "peerDependencies": {
+    "@kxed/solid": "^0.0.19-alpha",
+    "solid-js": "^1.9.5"
+  },
+  "devDependencies": {
+    "solid-js": "^1.9.5",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

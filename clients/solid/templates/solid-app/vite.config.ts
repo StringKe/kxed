@@ -1,0 +1,41 @@
+import { defineConfig } from 'vite'
+import solidPlugin from 'vite-plugin-solid'
+import { kxed } from '@kxed/vite-plugin'
+
+export default defineConfig(({ isSsrBuild }) => ({
+  base: '/',
+  plugins: [
+    solidPlugin({ ssr: true }),
+    kxed({
+      backend: { mode: 'spawn' },
+      types: {
+        out: 'src/kxed-rpc.ts',
+        target: (process.env.KXED_TARGET as 'web' | 'tauri' | 'capacitor' | 'webview' | undefined) ?? 'web',
+      },
+      ssr: {
+        entry: 'src/entry-server.tsx',
+        outDir: 'dist/server',
+      },
+      delivery: {
+        outDir: 'dist/delivery',
+      },
+      pwa: {
+        enabled: true,
+      },
+    }),
+  ],
+  build: isSsrBuild
+    ? {
+        ssr: 'src/entry-server.tsx',
+        outDir: 'dist/server',
+        rollupOptions: {
+          output: {
+            entryFileNames: 'ssr.js',
+            format: 'es',
+          },
+        },
+      }
+    : {
+        outDir: 'dist/web',
+      },
+}))

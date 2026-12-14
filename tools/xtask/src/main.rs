@@ -1,5 +1,6 @@
 mod bench_compare;
 mod bump_version;
+mod clients;
 mod code_shape;
 mod compose;
 mod config_check;
@@ -59,6 +60,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     let command = args.remove(0);
     match command.as_str() {
         "code-shape" => code_shape::run(args),
+        "clients" => clients::run(args),
         "docs-check" => docs_check::run(args),
         "manifest-check" => no_arguments(&command, args, manifest_check::run),
         "target-gc" => target_gc::run(args),
@@ -133,6 +135,7 @@ fn print_help() {
         "cargo xtask <command>\n\n\
          commands:\n\
            code-shape\n\
+           {clients}\n\
            docs-check\n\
            manifest-check\n\
            {target_gc}\n\
@@ -177,6 +180,7 @@ fn print_help() {
            {vm}\n\
            kustomize-parse <path>...",
         fuzz = fuzz::USAGE,
+        clients = clients::USAGE,
         perf_smoke = perf_smoke::USAGE,
         target_gc = target_gc::USAGE,
         doctor = doctor::USAGE,

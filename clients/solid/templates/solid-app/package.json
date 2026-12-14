@@ -1,0 +1,21 @@
+{
+  "name": "kxed-solid-app-template",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --ssr src/entry-server.tsx --outDir dist/server",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kxed/solid": "workspace:*",
+    "solid-js": "^1.9.5"
+  },
+  "devDependencies": {
+    "@kxed/vite-plugin": "workspace:*",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vite-plugin-solid": "^2.11.0"
+  }
+}

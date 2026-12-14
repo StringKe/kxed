@@ -1,8 +1,10 @@
-use crate::nsh::crypto::NshSigningKey;
-use crate::nsh::store::{MemoryNshStore, NshStore, NshTables};
+use crate::delivery::{
+    DeliveryCapability, DeliveryHandle, DeliverySigningKey, DeliveryStore, MemoryDeliveryStore,
+};
+use crate::nsh::store::{NshStore, NshTables, NshToDeliveryStoreAdapter};
 #[cfg(feature = "nsh-sql")]
 use crate::nsh::NshTablesError;
-use crate::nsh::{http, web, NshConfig, NshHandle, NshWebConfig};
+use crate::nsh::{http, web, NshConfig, NshHandle, NshSigningKey, NshWebConfig};
 use axum::http::Method;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
@@ -17,8 +19,8 @@ pub struct NshCapability;
 
 impl kxed_core::plugin::PluginCapability for NshCapability {}
 
-/// Native Shell（[nsh.dev](https://nsh.dev)）全栈服务端集成插件。
-/// 提供 `.nshpkg` 与原生 App 更新分发、Web 静态托管/dev 代理及配套 RPC 客户端生成（见 [`crate::nsh::generate_nsh_rpc_client`]）。
+/// Native Shell（[nsh.dev](https://nsh.dev)）全栈服务端集成插件薄门面。
+/// 底层委托 [`DeliveryHandle`] 提供 `.nshpkg` 与原生 App 更新分发，并保留 Web 静态托管/dev 代理及 `nsh-ssr` 原生自绘渲染。
 #[derive(Default)]
 pub struct NshPlugin {
     prefix: Option<String>,
@@ -30,12 +32,21 @@ pub struct NshPlugin {
     tables: NshTables,
     #[cfg(feature = "nsh-sql")]
     use_sql_store: bool,
+    shared_delivery: bool,
 }
 
 impl NshPlugin {
-    /// 创建默认 Native Shell 插件实例（未注入自定义存储且未启用 SQL 时默认使用内存存储 [`MemoryNshStore`]）。
+    /// 创建默认 Native Shell 插件实例（未注入自定义存储、未启用 SQL 且未启用共享 Delivery 时默认使用内存存储）。
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 复用同应用内已注册的 [`crate::delivery::DeliveryPlugin`] 提供的 [`DeliveryHandle`]，
+    /// 在保留 `/_nsh/...` 兼容路由的同时避免重复维护存储与吊销表。
+    #[must_use]
+    pub fn with_shared_delivery(mut self) -> Self {
+        self.shared_delivery = true;
+        self
     }
 
     /// 覆盖 HTTP 路由前缀（默认读取 `[nsh].prefix`，缺省 `"/_nsh"`）。
@@ -49,6 +60,7 @@ impl NshPlugin {
     #[must_use]
     pub fn with_store(mut self, store: Arc<dyn NshStore>) -> Self {
         self.store = Some(store);
+        self.shared_delivery = false;
         #[cfg(feature = "nsh-sql")]
         {
             self.use_sql_store = false;
@@ -135,12 +147,15 @@ impl NshPlugin {
         self.web.clone().or_else(|| config.web_config())
     }
 
-    fn effective_signing_key(&self, config: &NshConfig) -> PluginResult<Option<NshSigningKey>> {
+    fn effective_signing_key(
+        &self,
+        config: &NshConfig,
+    ) -> PluginResult<Option<DeliverySigningKey>> {
         if let Some(key) = &self.signing_key {
             return Ok(Some(key.clone()));
         }
         if let Some(secret) = &config.signing_key_base64 {
-            let key = NshSigningKey::from_base64(secret.expose_secret())
+            let key = DeliverySigningKey::from_base64(secret.expose_secret())
                 .map_err(|err| PluginError::config(format!("nsh.signing_key_base64: {err}")))?;
             return Ok(Some(key));
         }
@@ -151,6 +166,10 @@ impl NshPlugin {
 impl Plugin for NshPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<NshCapability>();
+        if self.shared_delivery {
+            dependencies.require_capability::<DeliveryCapability>();
+            return;
+        }
         #[cfg(feature = "nsh-sql")]
         if self.use_sql_store && self.store.is_none() {
             dependencies.require_capability::<crate::seaorm::DatabaseCapability>();
@@ -203,7 +222,17 @@ impl Plugin for NshPlugin {
             ),
             RouteInfo::http(
                 [Method::GET],
-                format!("{base}/revocations/{{app_id}}/revocations.json"),
+                format!("{base}/updates/{{app_id}}/{{channel}}/packs/{{pack_id}}/{{file}}"),
+            ),
+            RouteInfo::http(
+                [Method::GET],
+                format!(
+                    "{base}/updates/{{app_id}}/{{channel}}/packs/{{pack_id}}/assets/{{file_name}}"
+                ),
+            ),
+            RouteInfo::http(
+                [Method::GET],
+                format!("{base}/revocations/{{app_id}}/{{file}}"),
             ),
         ];
         if let Some(web) = self.effective_web(&cfg) {
@@ -222,40 +251,54 @@ impl Plugin for NshPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<NshConfig>()?;
         let prefix = self.effective_prefix(&config);
-        let signing_key = self.effective_signing_key(&config)?;
-        let store: Arc<dyn NshStore> = if let Some(custom) = &self.store {
-            custom.clone()
+
+        let delivery_handle: Arc<DeliveryHandle> = if self.shared_delivery {
+            ctx.require_state::<DeliveryHandle>()?
         } else {
-            #[cfg(feature = "nsh-sql")]
-            if self.use_sql_store {
-                let db = ctx.require_state::<crate::seaorm::DatabaseConnection>()?;
-                let sql = crate::nsh::SqlNshStore::with_tables((*db).clone(), self.tables.clone());
-                sql.ensure_schema()
-                    .await
-                    .map_err(|err| PluginError::message(err.to_string()))?;
-                Arc::new(sql)
+            let signing_key = self.effective_signing_key(&config)?;
+            let store: Arc<dyn DeliveryStore> = if let Some(custom) = &self.store {
+                Arc::new(NshToDeliveryStoreAdapter(custom.clone()))
             } else {
-                Arc::new(MemoryNshStore::new())
-            }
-            #[cfg(not(feature = "nsh-sql"))]
-            {
-                Arc::new(MemoryNshStore::new())
-            }
+                #[cfg(feature = "nsh-sql")]
+                if self.use_sql_store {
+                    let db = ctx.require_state::<crate::seaorm::DatabaseConnection>()?;
+                    let sql = crate::delivery::SqlDeliveryStore::with_tables(
+                        (*db).clone(),
+                        self.tables.to_delivery_tables(),
+                    );
+                    sql.ensure_schema()
+                        .await
+                        .map_err(|err| PluginError::message(err.to_string()))?;
+                    Arc::new(sql)
+                } else {
+                    Arc::new(MemoryDeliveryStore::new())
+                }
+                #[cfg(not(feature = "nsh-sql"))]
+                {
+                    Arc::new(MemoryDeliveryStore::new())
+                }
+            };
+            Arc::new(DeliveryHandle::new(store, signing_key, prefix.clone()))
         };
 
-        let handle = Arc::new(NshHandle::new(store, signing_key, prefix.clone()));
-        ctx.provide((*handle).clone())?;
-
-        let api_router = http::router(handle);
-        let mounted = match self.effective_web(&config).as_ref().map(|web| {
+        let nsh_handle = ctx.provide(NshHandle::from_delivery_with_prefix(
+            delivery_handle.clone(),
+            prefix.clone(),
+        ))?;
+        let mount_api = !self.shared_delivery
+            || prefix.trim_end_matches('/') != delivery_handle.prefix().trim_end_matches('/');
+        let web_router = self.effective_web(&config).as_ref().map(|web| {
             #[cfg(feature = "nsh-ssr")]
             if let Some(ssr) = &self.ssr {
                 return web::ssr_router(web, ssr.clone());
             }
             web::router(web)
-        }) {
-            Some(web) => api_router.merge(web),
-            None => api_router,
+        });
+        let mounted = match (mount_api, web_router) {
+            (true, Some(web)) => http::router(nsh_handle).merge(web),
+            (true, None) => http::router(nsh_handle),
+            (false, Some(web)) => web,
+            (false, None) => return Ok(()),
         };
         ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
             graphs.merge_main(mounted)

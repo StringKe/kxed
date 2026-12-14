@@ -13,7 +13,7 @@ const EXTENSIONS: &[&str] = &[
     "html", "txt", "lua", "proto", "conf", "service", "svg", "png",
 ];
 /// 构建产物目录。
-const SKIPPED_ROOTS: &[&str] = &["target/"];
+const SKIPPED_ROOTS: &[&str] = &["target/", "dist/"];
 /// 包外文档里以这些目录开头的路径指读者应用的标准布局，包内文档仍按包目录解析。
 const APPLICATION_ROOTS: &[&str] = &["src/", "config/", "secrets/", "environments/"];
 /// 不论文档在哪，以这些目录开头的路径都指读者工程里的文件（如模板名 `errors/4xx.html`）。

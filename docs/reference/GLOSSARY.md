@@ -294,8 +294,15 @@
 | NshPlugin、NshConfig、NshWebConfig、NshCapability、NshHandle、AppCtxNsh | 注册 Native Shell 插件并取得服务句柄 | [Native Shell 插件](../../crates/plugins/docs/NSH.md) |
 | NshStore、NshStoreFuture、MemoryNshStore、SqlNshStore、NshTables、NshTablesError | 保存版本与平台信息，管理表名和存储错误 | [Native Shell 插件](../../crates/plugins/docs/NSH.md) |
 | NshError、NshSigningKey、NshPlatform、NshPackageRecord、NewNshPackage、NshAppRelease、NewNshAppRelease | 声明应用版本、签名密钥和平台构建产物 | [Native Shell 插件](../../crates/plugins/docs/NSH.md) |
-| NshPlatformAsset、NshPatchAsset、NshRevocationList、NshManifest、NshManifestPackage、NshManifestNotesEntry、NshSignedManifest、NshRpcClientOptions | 描述分发资源、撤销清单、签名和客户端参数 | [Native Shell 插件](../../crates/plugins/docs/NSH.md) |
+| NshPlatformAsset、NshPatchAsset、NshRevocationList、NshManifest、NshManifestPackage、NshManifestNotesEntry、NshSignedManifest | 描述分发资源、撤销清单和签名 | [Native Shell 插件](../../crates/plugins/docs/NSH.md) |
 | NshSsr、NshPage | `nsh-ssr` 为每个页面请求执行 TSX。`NshSsr` 绑定双端产物、站点源与加载器，`NshPage` 携带公开的首屏数据、页面默认值和参考视口。 | [Native Shell 插件](../../crates/plugins/docs/NSH.md) |
+| DeliveryPlugin、DeliveryConfig、DeliveryCapability、DeliveryHandle、AppCtxDelivery | 通用交付与吊销控制面插件及服务句柄 | [通用交付插件](../../crates/plugins/docs/DELIVERY.md) |
+| DeliveryStore、DeliveryStoreFuture、MemoryDeliveryStore、SqlDeliveryStore、DeliveryTables、DeliveryTablesError | 保存通用发布包、底座版本、按需分包、二进制资产与吊销清单，管理表名和存储错误 | [通用交付插件](../../crates/plugins/docs/DELIVERY.md) |
+| DeliveryError、DeliverySigningKey、BundleFormat、BundleRelease、NewBundleRelease、RuntimeRelease、NewRuntimeRelease、PackRelease、NewPackRelease | 声明通用热更新包、原生底座、按需资源/子应用分包与 Ed25519 签名密钥 | [通用交付插件](../../crates/plugins/docs/DELIVERY.md) |
+| RuntimePlatformAsset、RuntimePatchAsset、PackManifest、SignedPackManifest、RevocationList、DeliveryManifest、DeliveryManifestBundle、DeliveryManifestPack、DeliveryManifestNotesEntry、SignedDeliveryManifest、TauriUpdaterManifest、TauriUpdaterPlatform | 描述通用交付清单、Tauri Updater 兼容投影、按需分包签名清单与单调递增防重放吊销列表 | [通用交付插件](../../crates/plugins/docs/DELIVERY.md) |
+| WebSsrPlugin、WebSsrConfig、WebSsrCapability、WebSsrError、VerifiedBuild、SmokeCheckReport | 嵌入式 QuickJS-NG + 白名单 Web 标准库 SSR 插件、配置、启动校验与离线冒烟自检报告 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
+| KxedSsrRequest、KxedSsrResult、KxedSsrContext、KxedSsrHydrateContext、KxedSsrServerOnly、KxedSsrViewer | 框架无关的嵌入式 Web SSR 请求、响应、上下文与前端脱水契约结构 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
+| SsrCookiePolicy、SsrSetCookie、SsrContributor、SsrContributeCtx、SsrContribution、SsrDocumentHook、SsrDocumentHookCtx、SsrDocumentHookSlot、SsrHookOutput | 控制 SSR Cookie 读写策略、插件上下文贡献者与五槽位文档 HTML 注入钩子 | [嵌入式 Web SSR](../../crates/plugins/docs/WEB-SSR.md) |
 | TiDbTableOptions、TiDbTtl、RangePartition、RangeBound | 指定 TiDB 表属性、过期策略和范围分区 | [SeaORM plugin](../../crates/plugins/docs/SEAORM.md#state-与-lifecycle) |
 | TiDbMigrationTarget、TiFlashOutcome、ColumnCommentExt | 选择迁移目标，读取 TiFlash 结果，设置列注释 | [SeaORM plugin](../../crates/plugins/docs/SEAORM.md#state-与-lifecycle) |
 | render_create_index | 生成独立的 `CREATE INDEX` 语句。索引注释只写入 MySQL 和 TiDB | [表与索引注释](../../crates/plugins/docs/SEAORM.md#表与索引注释) |

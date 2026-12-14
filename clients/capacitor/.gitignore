@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.build/
+*.tsbuildinfo
+.vitest/
+coverage/
+android/.gradle/
+android/build/
+ios/.build/

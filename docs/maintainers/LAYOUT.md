@@ -20,7 +20,7 @@
 
 ```text layout
 Cargo.toml                 workspace 成员、共享依赖与 [workspace.lints]
-Cargo.lock                 根工作区唯一依赖锁，fuzz 与 desktop 锁从它派生
+Cargo.lock                 根工作区唯一依赖锁，fuzz 与 clients 锁从它派生
 deny.toml                  release license 步使用的许可证白名单
 compose.yaml               真实库测试轮次使用的本地数据库、KV 与检索引擎
 README.md                  项目概览、快速开始与入口导航
@@ -55,7 +55,7 @@ crates/                    主包与冒烟测试
   plugins/                 官方通用插件包（按 feature 启用）
     assets/                i18n 内置校验文案、OpenAPI Scalar 离线脚本、rpc-ts 浏览器客户端与 vite-plugin（`crates/plugins/assets/vite-plugin/`）
     docs/                  官方插件总表、AUTH、SEARCH-SYNC 与各插件使用说明
-    src/                   官方通用插件子模块源码
+    src/                   官方通用插件子模块源码（含 delivery、web_ssr、nsh、rpc 等）
     tests/                 官方通用插件集成测试与契约测试
   ledger/                  独立垂直生态包（`kxed-ledger`）：Sans-I/O 复式记账引擎、分片运行时与 WAL/SQL 存储
     docs/                  LEDGER 架构与合同说明
@@ -127,7 +127,8 @@ tests/                     工作区级黑盒进程测试、部署静态审计�
   deploy/                  镜像、代理、Kustomize、systemd 与可观测性静态及运行时校验脚本
   repo/                    验证发布 tarball 独立可用性的外部消费者工程集合
 
-tools/xtask/               全 Rust 编写的门禁、文档与代码形状审计、测试服务与故障注入工具
+tools/xtask/               全 Rust 编写的门禁、文档与代码形状审计、clients 管理、测试服务与故障注入工具
+clients/                   独立跨端客户端工作区与前端基座（core、tauri、capacitor、webview、solid、game）
 fuzz/                      nightly cargo-fuzz 独立工作区（锁文件由 xtask 从根锁派生）
   src/                     全仓 fuzz target 登记表与有效初始种子生成器
   fuzz_targets/            与登记表一一对应的 libFuzzer 入口文件

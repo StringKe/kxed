@@ -79,6 +79,8 @@ async fn main() -> kxed::Result<()> {
 
 | 插件 | feature | 用途 |
 | --- | --- | --- |
+| [通用交付（`delivery`）](DELIVERY.md) | `delivery`、`delivery-sql` | OTA 热更新、底座发布、按需分包与吊销控制面 |
+| [嵌入式 Web SSR（`web_ssr`）](WEB-SSR.md) | `web-ssr` | 基于 QuickJS-NG 与白名单 Web 标准库的进程内 SSR |
 | [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly` | 挂载实时页面和管理后台 |
 | [Native Shell（`nsh`）](NSH.md) | `nsh`、`nsh-sql`、`nsh-ssr` | 客户端更新、静态托管和服务端渲染 |
 | [模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | 用 MiniJinja 渲染 HTML |

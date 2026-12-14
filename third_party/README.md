@@ -1,6 +1,6 @@
 # 上游补丁
 
-[补丁表](#补丁表) · [chitchat](#chitchat-0140) · [fred](#fred-1010) · [sqlx-core](#sqlx-core-090) · [sqlx-sqlite](#sqlx-sqlite-090) · [object_store](#object_store-0142) · [sea-orm](#sea-orm-204) · [sea-orm-migration](#sea-orm-migration-204)
+[补丁表](#补丁表) · [chitchat](#chitchat-0140) · [fred](#fred-1010) · [sqlx-core](#sqlx-core-090) · [sqlx-sqlite](#sqlx-sqlite-090) · [object_store](#object_store-0142) · [rquickjs-sys](#rquickjs-sys-0110) · [sea-orm](#sea-orm-204) · [sea-orm-migration](#sea-orm-migration-204)
 
 ## 哪些包随框架发布
 
@@ -31,6 +31,7 @@ chitchat 发布包缺少许可证，副本补入上游 MIT `LICENSE`。sqlx-core
 | `sqlx-sqlite-0.9.0.crate` | `488e99c397a62007e4229aec669a179816339afc6d2620ca6fa420dbee2e982c` |
 | `sqlx-core-0.9.0.crate` | `05b44e85bf579a8eeb4ceaa77a3a523baf2bf0e9bac7e40f405d537b5d2d5ccb` |
 | `object_store-0.14.2.crate` | `f1796bc93603f78c5760a69f2d58badc9618d22adade0a95385bb2adbae4eb94` |
+| `rquickjs-sys-0.11.0.crate` | `27344601ef27460e82d6a4e1ecb9e7e99f518122095f3c51296da8e9be2b9d83` |
 | `sea-orm-2.0.4.crate` | `40bc08e0aa1963295a30473f98d9b4c9c2b0b3a028381e0143cb2647d0a59a32` |
 | `sea-orm-migration-2.0.4.crate` | `07970137dbbed6daf56a2429db349abfb68ed1c79206957c30d4a0e9ea808c08` |
 
@@ -45,6 +46,7 @@ chitchat 发布包缺少许可证，副本补入上游 MIT `LICENSE`。sqlx-core
 | `sqlx-core` | 仓库构建与容器镜像 | 连接回池、TLS 与关池的修复，数据库黑洞场景下及时释放连接池名额并保障有界停机 |
 | `sqlx-sqlite` | 仓库构建与容器镜像 | sqlx 固定在 0.9.0 时，SQLite 驱动解析到修复 RUSTSEC-2026-0459 的 `libsqlite3-sys` |
 | `object_store` | 仓库构建与容器镜像 | 时间类型换成 `time`，不依赖 chrono 与 humantime（RUSTSEC-2026-0542、RUSTSEC-2026-0543） |
+| `rquickjs-sys` | 仓库构建与容器镜像 | 为全部 QuickJS-NG 导出 C 符号加 `kxed_rquickjs_` 前缀，隔离与 `quickjs-jit-sys` 的链接符号碰撞 |
 
 ## sqlx-sqlite 0.9.0
 
@@ -225,6 +227,16 @@ MySQL 用例断言使用 TLS，并延长会话 `wait_timeout`，避免服务端�
 **对 kxed 的影响。** `ObjectMeta.last_modified` 的类型从 `chrono::DateTime<Utc>` 变成 `time::OffsetDateTime`，`ObjectStoreClient` 的签名不变。仓库内读取 `last_modified` 的位置只有 `crates/plugins/src/object_store/store/local_list.rs` 的构造处。
 
 **删除条件。** 触发源是 crates.io 上 object_store 出现 0.14.2 之后的版本且其中不再依赖 chrono 与 humantime。满足后删除副本、根与 fuzz `Cargo.toml` 的补丁项与 `exclude` 里的对应项，运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`，再按 `cargo xtask docs-check` 的补丁退场报告改掉仍提到 `third_party/object_store` 的 Markdown。
+
+## rquickjs-sys 0.11.0
+
+副本来自 crates.io 发布包 `rquickjs-sys-0.11.0`（许可证正文取自同版本 `rquickjs-0.11.0` 的 MIT `LICENSE`）。
+
+**上游缺陷。** `rquickjs-sys`（QuickJS-NG）与 `nsh-ssr` 依赖的 `quickjs-jit-sys` 静态导出同名的未修饰 C 符号（`JS_*`、`js_*`、`lre_*` 等），同时启用 `web-ssr` 与 `nsh-ssr` 时触发重复符号链接失败或运行期 `SIGSEGV`。
+
+**补丁。** 在 `build.rs` 生成 `kxed_rquickjs_prefix.h` 为 337 个导出 C 符号加 `kxed_rquickjs_` 前缀，将静态库改名为 `kxed_rquickjs_sys`，重写输出目录的 `bindings.rs` 添加 `#[link_name]`，并在 `src/lib.rs` 仅引入改写后的绑定。
+
+**删除条件。** 待 `nsh-engine` 脱离 `quickjs-jit-sys` 或上游支持符号前缀隔离后，移除副本及根与 fuzz 的补丁项，运行 `cargo xtask fuzz lock` 与 `cargo xtask docs-check` 核对并更新本表。
 
 ## sea-orm 2.0.4
 

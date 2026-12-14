@@ -66,6 +66,7 @@ export interface GenerateContractParams {
   binPath: string
   source: TypesSource
   target: TypesTarget
+  localDescribe?: string
   desktop?: string
   targetUrl?: string
   tokenEnv?: string
@@ -114,8 +115,9 @@ export async function obtainDescribeJson(params: GenerateContractParams): Promis
 
 export async function generateContractSource(params: GenerateContractParams): Promise<string> {
   const describeJson = await obtainDescribeJson(params)
+  const localDoc = params.localDescribe ?? params.desktop
   const args = ['rpc', 'ts', '--target', params.target, '-']
-  if (params.desktop) args.push(params.desktop)
+  if (localDoc) args.push(localDoc)
   args.push('-')
 
   const generated = await runCommandCapture(params.binPath, args, undefined, params.env, describeJson)
@@ -125,16 +127,18 @@ export async function generateContractSource(params: GenerateContractParams): Pr
   return generated.stdout
 }
 
-export async function checkContract(params: { binPath: string; outPath: string; target: TypesTarget; desktop?: string; env: Record<string, string> }): Promise<void> {
+export async function checkContract(params: { binPath: string; outPath: string; target: TypesTarget; localDescribe?: string; desktop?: string; env: Record<string, string> }): Promise<void> {
   const describeJson = await obtainDescribeJson({
     binPath: params.binPath,
     source: 'cli',
     target: params.target,
+    localDescribe: params.localDescribe,
     desktop: params.desktop,
     env: params.env,
   })
+  const localDoc = params.localDescribe ?? params.desktop
   const args = ['rpc', 'ts', '--target', params.target, '--check', '-']
-  if (params.desktop) args.push(params.desktop)
+  if (localDoc) args.push(localDoc)
   args.push(params.outPath)
 
   const checked = await runCommandCapture(params.binPath, args, undefined, params.env, describeJson)

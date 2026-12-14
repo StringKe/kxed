@@ -137,14 +137,90 @@ describe('safety preflight and env whitelist', () => {
     const ssr = validateConfig({
       command: 'build',
       isSsr: true,
-      base: './',
+      base: '/',
       serverHost: '0.0.0.0',
       options: opts,
       env: { KXED_ENV: 'production' },
       platform: 'win32',
     })
-    assert.equal(ssr.skip, true)
+    assert.equal(ssr.skip, false)
     assert.equal(ssr.errors.length, 0)
+
+    const ssrBadBase = validateConfig({
+      command: 'build',
+      isSsr: true,
+      base: './',
+      serverHost: 'localhost',
+      options: opts,
+      env: {},
+      platform: 'linux',
+    })
+    assert.equal(ssrBadBase.skip, false)
+    assert.ok(ssrBadBase.errors.some((e) => e.includes('base')))
+  })
+
+  test('release preflight rejects devUrl, server.url, cleartext:true, dev_origin, csp:null, and sw.js in native shells', () => {
+    const tauriOpts = resolveOptions({ types: { target: 'tauri' }, pwa: { enabled: true } }, ROOT, CACHE)
+    const leaked = validateConfig({
+      command: 'build',
+      isSsr: false,
+      base: '/',
+      serverHost: 'localhost',
+      options: tauriOpts,
+      env: {},
+      platform: 'darwin',
+      native: {
+        tauriConfig: {
+          build: { devUrl: 'http://127.0.0.1:5173' },
+          app: { security: { csp: null } },
+        },
+        capacitorConfig: {
+          server: { url: 'http://192.168.1.2:5173', cleartext: true },
+        },
+        hostConfig: 'dev_origin = "http://localhost:5173"\n',
+        bundleFiles: ['index.html', 'assets/app.js', 'sw.js'],
+        bundleCodeSnippets: ['navigator.serviceWorker.register("/sw.js")'],
+      },
+    })
+    assert.ok(leaked.warnings.some((w) => w.includes('PWA Service Worker')))
+    assert.ok(leaked.errors.some((e) => e.includes('devUrl')))
+    assert.ok(leaked.errors.some((e) => e.includes('csp: null')))
+    assert.ok(leaked.errors.some((e) => e.includes('server.url')))
+    assert.ok(leaked.errors.some((e) => e.includes('cleartext: true')))
+    assert.ok(leaked.errors.some((e) => e.includes('dev_origin')))
+    assert.ok(leaked.errors.some((e) => e.includes('sw.js')))
+    assert.ok(leaked.errors.some((e) => e.includes('serviceWorker.register')))
+
+    const cleanNative = validateConfig({
+      command: 'build',
+      isSsr: false,
+      base: '/',
+      serverHost: 'localhost',
+      options: resolveOptions({ types: { target: 'capacitor' } }, ROOT, CACHE),
+      env: {},
+      platform: 'darwin',
+      native: {
+        tauriConfig: { build: { frontendDist: '../dist/web' }, app: { security: { csp: "default-src 'self'" } } },
+        capacitorConfig: { appId: 'com.kxed.app', webDir: 'dist/web' },
+        bundleFiles: ['index.html', 'assets/app.js'],
+      },
+    })
+    assert.equal(cleanNative.errors.length, 0)
+
+    const webWithSw = validateConfig({
+      command: 'build',
+      isSsr: false,
+      base: '/',
+      serverHost: 'localhost',
+      options: resolveOptions({ types: { target: 'web' }, pwa: { enabled: true } }, ROOT, CACHE),
+      env: {},
+      platform: 'linux',
+      native: {
+        bundleFiles: ['index.html', 'sw.js'],
+        bundleCodeSnippets: ['navigator.serviceWorker.register("/sw.js")'],
+      },
+    })
+    assert.equal(webWithSw.errors.length, 0)
   })
 
   test('buildBackendEnv injects only four whitelisted vars and preserves shell overrides', () => {

@@ -49,6 +49,1345 @@ export function isRpcError(error: unknown, code?: string): error is RpcError {
   return error instanceof RpcError && (code === undefined || error.code === code)
 }
 
+// 传输层共享类型、错误规范化、离线/426 辅助与 SSE/背压帧队列。
+
+export type ProcedureKind = 'query' | 'mutation' | 'subscription'
+export interface ProcedureInfo {
+  kind: ProcedureKind
+  stream: boolean
+  idempotent?: boolean
+}
+export interface CallOptions {
+  signal?: AbortSignal
+  headers?: Record<string, string>
+}
+export type Frame = { kind: 'item'; payload: unknown; seq?: number } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
+/** 一次流式调用的帧；`kind` 来自响应，页面脚本没有描述时据它决定断线后是否重调；响应是一个值时另放在 `single`。 */
+export interface FrameStream {
+  kind?: ProcedureKind
+  single?: { value: unknown }
+  frames: AsyncIterator<Frame>
+}
+
+/** 协议只有一种，各类传输实现均实现该接口。 */
+export interface Transport {
+  call(name: string, input: unknown, options: CallOptions): Promise<unknown>
+  stream(name: string, input: unknown, options: CallOptions): Promise<FrameStream>
+}
+
+export const DISCONNECTED = 'rpc_disconnected'
+/** 每消费这么多帧确认一次，与 Rust 侧 256 帧的未确认窗口配合。 */
+export const ACK_EVERY = 32
+
+/** 连接中途断开：所有传输都用同一个码，`iterate` 据此决定重连。 */
+export function disconnected(reason: unknown): RpcError {
+  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) })
+}
+
+/** 断网调用 remote procedure 时立即返回 503 unavailable（reason = "offline"），绝不隐式重放变更。 */
+export function offlineError(message = 'network is offline'): RpcError {
+  return new RpcError(503, {
+    status: 503,
+    error: 'unavailable',
+    code: 'unavailable',
+    message,
+    details: { reason: 'offline' },
+    failure: { class: 'not_executed', executed: false },
+  })
+}
+
+/** 取消统一映射为 499 rpc_cancelled。 */
+export function cancelledError(message = 'rpc call cancelled'): RpcError {
+  return new RpcError(499, { status: 499, error: 'rpc_cancelled', code: 'rpc_cancelled', message })
+}
+
+export function isUpgradeRequired(error: unknown): error is RpcError {
+  return isRpcError(error) && (error.status === 426 || error.code === 'rpc_upgrade_required')
+}
+
+export async function assertOnline(probe?: () => boolean | Promise<boolean>): Promise<void> {
+  if (probe) {
+    if (!(await probe())) throw offlineError()
+    return
+  }
+  const nav = (globalThis as { navigator?: { onLine?: boolean } }).navigator
+  if (nav && nav.onLine === false) throw offlineError()
+}
+
+export function mergeHeaders(base?: Record<string, string>, call?: Record<string, string>): Record<string, string> {
+  const merged: Record<string, string> = {}
+  for (const [k, v] of [...Object.entries(base ?? {}), ...Object.entries(call ?? {})]) {
+    const lower = k.toLowerCase()
+    for (const existing of Object.keys(merged)) {
+      if (existing.toLowerCase() === lower) delete merged[existing]
+    }
+    if (lower === 'last-event-id' && v === '') continue
+    merged[k] = v
+  }
+  return merged
+}
+
+export function headerOf(headers: Record<string, string> | undefined, target: string): string | null {
+  return Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === target)?.[1] ?? null
+}
+
+export function parseApiVersion(headers: Record<string, string> | undefined, fallback?: number): number | null {
+  const raw = headerOf(headers, 'x-kxed-api')
+  if (raw !== null) {
+    const parsed = Number(raw)
+    if (Number.isInteger(parsed)) return parsed
+  }
+  return fallback ?? null
+}
+
+export function toRpcError(error: unknown): RpcError {
+  if (error instanceof RpcError) return error
+  if (error instanceof Error && error.message.trimStart().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(error.message) as ErrorBody
+      if (parsed && typeof parsed === 'object' && (parsed.status !== undefined || parsed.error || parsed.code)) {
+        return toRpcError(parsed)
+      }
+    } catch {
+      // 非 JSON 错误正文按普通异常继续映射。
+    }
+  }
+  if (typeof error === 'object' && error !== null) {
+    const record = error as Record<string, unknown>
+    if (typeof record.data === 'object' && record.data !== null) {
+      const data = record.data as ErrorBody
+      const status = data.status ?? (typeof record.status === 'number' ? record.status : 0)
+      return new RpcError(status, { ...data, status })
+    }
+    const status = typeof record.status === 'number' ? record.status : 0
+    const body = record as ErrorBody
+    if (status === 503 && body.details?.reason === 'offline') return offlineError(body.message)
+    if (status === 499 || body.code === 'rpc_cancelled' || body.error === 'rpc_cancelled') return cancelledError(body.message)
+    if (status > 0 || body.error || body.code || body.fields || body.violations) return new RpcError(status, body)
+    return new RpcError(0, { message: error instanceof Error ? error.message : JSON.stringify(error) })
+  }
+  return new RpcError(0, { message: String(error) })
+}
+
+export async function notifyUpgrade(onUpgradeRequired: ((error: RpcError) => void | Promise<void>) | undefined, error: unknown): Promise<never> {
+  const rpcError = toRpcError(error)
+  if (isUpgradeRequired(rpcError) && onUpgradeRequired) {
+    await Promise.resolve(onUpgradeRequired(rpcError)).catch(() => undefined)
+  }
+  throw rpcError
+}
+
+export function canonicalJson(value: unknown): string {
+  if (value === null || value === undefined) return 'null'
+  if (typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`
+}
+
+export async function* single(value: unknown): AsyncGenerator<Frame> {
+  yield { kind: 'item', payload: value }
+  yield { kind: 'done' }
+}
+
+/** SSE 的 `event` 行只用来分帧，帧的种类以 `data` 里的 `kind` 为准；读到一半断开报 `rpc_disconnected`。 */
+export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
+  if (!response.body) throw disconnected('the stream has no body')
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    for (;;) {
+      let split = buffer.indexOf('\n\n')
+      while (split >= 0) {
+        let id: number | undefined
+        const dataLines: string[] = []
+        for (const raw of buffer.slice(0, split).split('\n')) {
+          const line = raw.replace(/\r$/, '')
+          if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+          else if (line.startsWith('id:')) {
+            const parsed = Number(line.slice(3).trimStart())
+            if (Number.isSafeInteger(parsed) && parsed >= 0) id = parsed
+          }
+        }
+        buffer = buffer.slice(split + 2)
+        if (dataLines.length > 0) {
+          const frame = JSON.parse(dataLines.join('\n')) as Frame
+          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) frame.seq = id
+          yield frame
+        }
+        split = buffer.indexOf('\n\n')
+      }
+      let chunk: ReadableStreamReadResult<Uint8Array>
+      try {
+        chunk = await reader.read()
+      } catch (error) {
+        throw disconnected(error)
+      }
+      if (chunk.done) return
+      buffer += decoder.decode(chunk.value, { stream: true })
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+}
+
+export function frameQueue() {
+  const frames: Frame[] = []
+  const waiting: { resolve: (frame: Frame) => void; reject: (error: unknown) => void }[] = []
+  let failure: RpcError | undefined
+  let closed = false
+  return {
+    push: (frame: Frame) => {
+      if (closed) return
+      const waiter = waiting.shift()
+      if (waiter) waiter.resolve(frame)
+      else frames.push(frame)
+    },
+    fail: (error: RpcError) => {
+      if (closed) return
+      failure = error
+      closed = true
+      while (waiting.length > 0) waiting.shift()!.reject(error)
+    },
+    close: () => {
+      if (closed) return
+      closed = true
+      while (waiting.length > 0) waiting.shift()!.resolve({ kind: 'done' })
+    },
+    shift: (): Promise<Frame> => {
+      const frame = frames.shift()
+      if (frame) return Promise.resolve(frame)
+      if (failure) return Promise.reject(failure)
+      if (closed) return Promise.resolve({ kind: 'done' })
+      return new Promise((resolve, reject) => waiting.push({ resolve, reject }))
+    },
+  }
+}
+
+// 浏览器 HTTP / SSE 传输实现。
+
+export interface FetchOptions {
+  token?: () => string | undefined
+  headers?: Record<string, string>
+  fetch?: typeof fetch
+}
+
+/** `POST <baseUrl>/_rpc/{name}`；带 token 时发 Bearer，否则沿用同源 cookie。 */
+export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transport {
+  const request = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
+    const headers: Record<string, string> = { 'content-type': 'application/json', ...mergeHeaders(options.headers, call.headers) }
+    const token = options.token?.()
+    if (token) headers.authorization = `Bearer ${token}`
+    const send = options.fetch ?? fetch
+    let response: Response
+    try {
+      const init: RequestInit = { method: 'POST', credentials: 'same-origin', headers, signal: call.signal }
+      if (input !== undefined) init.body = JSON.stringify(input)
+      response = await send(`${baseUrl}/_rpc/${name}`, init)
+    } catch (error) {
+      throw call.signal?.aborted ? error : disconnected(error)
+    }
+    if (!response.ok) throw new RpcError(response.status, await readBody(response))
+    return response
+  }
+  const isStream = (response: Response) => (response.headers.get('content-type') ?? '').startsWith('text/event-stream')
+  return {
+    async call(name, input, call) {
+      const response = await request(name, input, call)
+      if (isStream(response)) {
+        await response.body?.cancel()
+        throw new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
+      }
+      return response.json()
+    },
+    async stream(name, input, call) {
+      const response = await request(name, input, call)
+      if (!isStream(response)) {
+        const value: unknown = await response.json()
+        return { single: { value }, frames: single(value) }
+      }
+      const kind = response.headers.get('x-kxed-kind')
+      return { kind: (kind ?? undefined) as ProcedureKind | undefined, frames: sseFrames(response) }
+    },
+  }
+}
+
+async function readBody(response: Response): Promise<ErrorBody | null> {
+  try {
+    return (await response.json()) as ErrorBody
+  } catch {
+    return null
+  }
+}
+
+// Tauri 2 IPC 传输实现。
+
+/** `@tauri-apps/api/core` 里本运行时用到的两项；缺省取 `withGlobalTauri` 放出的 `window.__TAURI__.core`。 */
+export interface TauriCore {
+  invoke(command: string, args?: Record<string, unknown>): Promise<unknown>
+  Channel: new () => { onmessage: (frame: Frame) => void }
+}
+
+/** 经 `invoke("kxed_rpc")` 调用；去向、token 与身份都在 Rust 侧，取消映射到 `kxed_rpc_cancel`。 */
+export function tauriTransport(core: TauriCore | undefined = (globalThis as { __TAURI__?: { core?: TauriCore } }).__TAURI__?.core): Transport {
+  if (!core) throw new Error('tauriTransport needs @tauri-apps/api/core or app.withGlobalTauri')
+  const tauri = core
+  let next = 0
+  const callId = () => `${Date.now().toString(36)}-${(next++).toString(36)}`
+  const fail = (error: unknown) => (error instanceof RpcError ? error : toRpcError(error))
+  return {
+    async call(name, input, options) {
+      const signal = options.signal
+      if (signal?.aborted) throw signal.reason
+      const id = callId()
+      return new Promise((resolve, reject) => {
+        const onAbort = () => {
+          void tauri.invoke('kxed_rpc_cancel', { callId: id })
+          reject(signal?.reason)
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+        tauri
+          .invoke('kxed_rpc', { name, input: input ?? null, callId: id, idempotencyKey: headerOf(options.headers, 'idempotency-key'), confirmation: headerOf(options.headers, 'x-password-confirmation'), onFrame: null })
+          .then(resolve, (error) => reject(fail(error)))
+          .finally(() => signal?.removeEventListener('abort', onAbort))
+      })
+    },
+    async stream(name, input, options) {
+      const id = callId()
+      const channel = new tauri.Channel()
+      const queue = frameQueue()
+      channel.onmessage = queue.push
+      options.signal?.addEventListener(
+        'abort',
+        () => {
+          void tauri.invoke('kxed_rpc_cancel', { callId: id })
+          queue.push({ kind: 'done' })
+        },
+        { once: true },
+      )
+      // invoke 只表示 IPC 本身成没成功，流的结局全部走 Channel 帧。
+      tauri.invoke('kxed_rpc', { name, input: input ?? null, callId: id, idempotencyKey: headerOf(options.headers, 'idempotency-key'), confirmation: headerOf(options.headers, 'x-password-confirmation'), onFrame: channel }).catch((error) => queue.push({ kind: 'error', payload: fail(error) as ErrorBody }))
+      let consumed = 0
+      const frames: AsyncIterator<Frame> = {
+        async next() {
+          const frame = await queue.shift()
+          if (++consumed % ACK_EVERY === 0) void tauri.invoke('kxed_rpc_ack', { callId: id, n: ACK_EVERY })
+          return { value: frame, done: false }
+        },
+      }
+      return { frames }
+    },
+  }
+}
+
+// Web SSR 传输实现：服务端对接 `__kxed_ssr_call`，客户端水合期消费 `__KXED_DATA__.calls`。
+
+export type SsrCallFn = (name: string, inputJson: string, metaJson: string) => Promise<string> | string
+
+export interface SsrTransportOptions {
+  /** 默认取全局 `__kxed_ssr_call(name, inputJson, metaJson)`。 */
+  call?: SsrCallFn
+  /** 脱水调用缓存表（默认优先读取 `globalThis.__KXED_DATA__?.calls`）；键格式为 `${name}:${canonicalJson(input)}`。 */
+  dehydrated?: Record<string, unknown>
+  /** 客户端水合命中缓存后是否消费即删（默认 false；配合按需重新拉取可设为 true）。 */
+  consumeOnce?: boolean
+  /** 客户端未命中脱水缓存且无 `__kxed_ssr_call` 时的兜底传输（例如 `fetchTransport()`）。 */
+  fallback?: Transport
+  headers?: Record<string, string>
+  apiVersion?: number
+  onUpgradeRequired?: (error: RpcError) => void | Promise<void>
+}
+
+export function ssrCacheKey(name: string, input: unknown): string {
+  return `${name}:${canonicalJson(input ?? null)}`
+}
+
+/** Web SSR 传输：服务端对接 `__kxed_ssr_call` 并写入脱水缓存；客户端水合期优先命中 `__KXED_DATA__.calls`，缺失时走 fallback。 */
+export function ssrTransport(options: SsrTransportOptions = {}): Transport {
+  const resolveCache = (): Record<string, unknown> | undefined => options.dehydrated ?? (globalThis as { __KXED_DATA__?: { calls?: Record<string, unknown> } }).__KXED_DATA__?.calls
+  const callSsr = async (name: string, input: unknown, call: CallOptions): Promise<unknown> => {
+    const ssrCall = options.call ?? (globalThis as { __kxed_ssr_call?: SsrCallFn }).__kxed_ssr_call
+    const cache = resolveCache()
+    const key = ssrCacheKey(name, input)
+    if (!ssrCall) {
+      if (cache && Object.prototype.hasOwnProperty.call(cache, key)) {
+        const cached = cache[key]
+        if (options.consumeOnce) delete cache[key]
+        return cached
+      }
+      if (options.fallback) {
+        try {
+          return await options.fallback.call(name, input, call)
+        } catch (err) {
+          return notifyUpgrade(options.onUpgradeRequired, err)
+        }
+      }
+      throw new RpcError(500, { error: 'ssr_unavailable', code: 'ssr_unavailable', message: 'ssrTransport requires __kxed_ssr_call, dehydrated cache hit, or fallback transport' })
+    }
+    if (call.signal?.aborted) throw call.signal.reason ?? cancelledError()
+    const headers = mergeHeaders(options.headers, call.headers)
+    const meta = {
+      idempotencyKey: headerOf(headers, 'idempotency-key') ?? undefined,
+      confirmation: headerOf(headers, 'x-password-confirmation') ?? undefined,
+      apiVersion: parseApiVersion(headers, options.apiVersion) ?? undefined,
+      headers,
+    }
+    let raw: unknown
+    try {
+      raw = await ssrCall(name, canonicalJson(input ?? null), JSON.stringify(meta))
+    } catch (err) {
+      return notifyUpgrade(options.onUpgradeRequired, err)
+    }
+    const parsed: unknown = typeof raw === 'string' && raw.length > 0 ? JSON.parse(raw) : raw
+    if (typeof parsed === 'object' && parsed !== null && '__kxed_error' in parsed) {
+      return notifyUpgrade(options.onUpgradeRequired, (parsed as { __kxed_error: ErrorBody }).__kxed_error)
+    }
+    if (cache) cache[key] = parsed
+    return parsed
+  }
+
+  return {
+    call: (name, input, call) => callSsr(name, input, call),
+    async stream(name, input, call): Promise<FrameStream> {
+      const ssrCall = options.call ?? (globalThis as { __kxed_ssr_call?: SsrCallFn }).__kxed_ssr_call
+      if (!ssrCall && options.fallback) {
+        try {
+          return await options.fallback.stream(name, input, call)
+        } catch (err) {
+          return notifyUpgrade(options.onUpgradeRequired, err)
+        }
+      }
+      const value = await callSsr(name, input, call)
+      return { single: { value }, frames: single(value) }
+    },
+  }
+}
+
+// Capacitor 原生 `KxedRpc` 插件传输实现。
+
+export interface CapacitorRpcPlugin {
+  call(options: Record<string, unknown>): Promise<unknown>
+  startStream(options: Record<string, unknown>): Promise<{ callId?: string; kind?: ProcedureKind; single?: { value: unknown } }>
+  cancelStream(options: { callId: string }): Promise<void>
+  ackStream(options: { callId: string; n: number }): Promise<void>
+  addListener?(eventName: 'kxedRpcFrame', listener: (event: { callId: string; frame: Frame }) => void): Promise<{ remove(): Promise<void> }>
+}
+
+export interface CapacitorTransportOptions {
+  plugin?: CapacitorRpcPlugin
+  transportMode?: 'http' | 'ws' | 'auto'
+  apiVersion?: number
+  headers?: Record<string, string>
+  isOnline?: () => boolean | Promise<boolean>
+  onUpgradeRequired?: (error: RpcError) => void | Promise<void>
+}
+
+/** 调用原生 `KxedRpc` Capacitor 插件，绕开移动端 WebView 跨域 Cookie 与预检限制。 */
+export function capacitorTransport(options: CapacitorTransportOptions = {}): Transport {
+  const cap = (globalThis as { Capacitor?: { Plugins?: { KxedRpc?: CapacitorRpcPlugin }; registerPlugin?: <T>(name: string) => T } }).Capacitor
+  const plugin = options.plugin ?? cap?.Plugins?.KxedRpc ?? cap?.registerPlugin?.<CapacitorRpcPlugin>('KxedRpc')
+  if (!plugin) throw new Error('capacitorTransport needs Capacitor KxedRpc plugin')
+  let seq = 0
+  const nextCallId = () => `cap-${Date.now().toString(36)}-${(seq++).toString(36)}`
+  const inboxes = new Map<string, ReturnType<typeof frameQueue>>()
+  let listenerPromise: Promise<{ remove(): Promise<void> }> | undefined
+
+  const ensureListener = () => {
+    if (!plugin.addListener) return Promise.resolve(undefined)
+    if (!listenerPromise) {
+      listenerPromise = plugin
+        .addListener('kxedRpcFrame', (event) => {
+          const inbox = inboxes.get(event.callId)
+          if (!inbox) return
+          if (event.frame.kind === 'error') {
+            const rpcErr = toRpcError(event.frame.payload)
+            if (isUpgradeRequired(rpcErr)) void Promise.resolve(options.onUpgradeRequired?.(rpcErr)).catch(() => undefined)
+          }
+          inbox.push(event.frame)
+          if (event.frame.kind === 'done' || event.frame.kind === 'error') inboxes.delete(event.callId)
+        })
+        .catch((err) => {
+          listenerPromise = undefined
+          throw err
+        })
+    }
+    return listenerPromise
+  }
+
+  const metaOf = (call: CallOptions) => {
+    const headers = mergeHeaders(options.headers, call.headers)
+    const apiVersion = parseApiVersion(headers, options.apiVersion)
+    if (apiVersion !== null && headerOf(headers, 'x-kxed-api') === null) headers['x-kxed-api'] = String(apiVersion)
+    return {
+      headers,
+      idempotencyKey: headerOf(headers, 'idempotency-key'),
+      confirmation: headerOf(headers, 'x-password-confirmation'),
+      apiVersion,
+      lastEventId: headerOf(headers, 'last-event-id'),
+    }
+  }
+
+  return {
+    async call(name, input, call) {
+      const signal = call.signal
+      if (signal?.aborted) throw signal.reason ?? cancelledError()
+      await assertOnline(options.isOnline)
+      const callId = nextCallId()
+      const meta = metaOf(call)
+      return new Promise((resolve, reject) => {
+        let settled = false
+        const onAbort = () => {
+          if (settled) return
+          settled = true
+          void plugin.cancelStream({ callId }).catch(() => undefined)
+          reject(signal?.reason ?? cancelledError())
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+        plugin
+          .call({
+            name,
+            input: input ?? null,
+            callId,
+            transportMode: options.transportMode ?? 'auto',
+            idempotencyKey: meta.idempotencyKey,
+            confirmation: meta.confirmation,
+            apiVersion: meta.apiVersion,
+            headers: meta.headers,
+          })
+          .then(
+            (res) => {
+              if (settled) return
+              settled = true
+              if (typeof res === 'object' && res !== null && 'result' in res && 'status' in res) resolve((res as { result: unknown }).result)
+              else resolve(res)
+            },
+            (err) => {
+              if (settled) return
+              settled = true
+              notifyUpgrade(options.onUpgradeRequired, err).catch(reject)
+            },
+          )
+          .finally(() => signal?.removeEventListener('abort', onAbort))
+      })
+    },
+    async stream(name, input, call): Promise<FrameStream> {
+      const signal = call.signal
+      if (signal?.aborted) throw signal.reason ?? cancelledError()
+      await assertOnline(options.isOnline)
+      await ensureListener()
+      const callId = nextCallId()
+      const queue = frameQueue()
+      inboxes.set(callId, queue)
+      const onAbort = () => {
+        inboxes.delete(callId)
+        void plugin.cancelStream({ callId }).catch(() => undefined)
+        queue.fail((signal?.reason instanceof RpcError ? signal.reason : undefined) ?? cancelledError())
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      const meta = metaOf(call)
+      let started: { kind?: ProcedureKind; single?: { value: unknown } }
+      try {
+        started = await plugin.startStream({
+          name,
+          input: input ?? null,
+          callId,
+          transportMode: options.transportMode ?? 'auto',
+          idempotencyKey: meta.idempotencyKey,
+          confirmation: meta.confirmation,
+          apiVersion: meta.apiVersion,
+          lastEventId: meta.lastEventId,
+          headers: meta.headers,
+        })
+      } catch (err) {
+        inboxes.delete(callId)
+        signal?.removeEventListener('abort', onAbort)
+        return notifyUpgrade(options.onUpgradeRequired, err)
+      }
+      if (started?.single) {
+        inboxes.delete(callId)
+        signal?.removeEventListener('abort', onAbort)
+        return { kind: started.kind, single: started.single, frames: single(started.single.value) }
+      }
+      let consumed = 0
+      let finished = false
+      const frames: AsyncIterator<Frame> = {
+        async next() {
+          const frame = await queue.shift()
+          if (frame.kind === 'item' && ++consumed % ACK_EVERY === 0) {
+            void plugin.ackStream({ callId, n: ACK_EVERY }).catch(() => undefined)
+          }
+          if (frame.kind === 'done' || frame.kind === 'error') {
+            finished = true
+            inboxes.delete(callId)
+            signal?.removeEventListener('abort', onAbort)
+          }
+          return { value: frame, done: false }
+        },
+        async return() {
+          inboxes.delete(callId)
+          signal?.removeEventListener('abort', onAbort)
+          queue.close()
+          if (!finished) void plugin.cancelStream({ callId }).catch(() => undefined)
+          return { value: undefined, done: true }
+        },
+      }
+      return { kind: started?.kind, frames }
+    },
+  }
+}
+
+// 自研 `kxed-webview` 双向异步 IPC 通道传输实现。
+
+export interface WebviewIpcMessage {
+  type: 'call' | 'stream' | 'cancel' | 'ack' | 'frame' | 'resolve' | 'reject' | 'response' | 'error'
+  callId: string
+  name?: string
+  input?: unknown
+  stream?: boolean
+  idempotencyKey?: string | null
+  confirmation?: string | null
+  apiVersion?: number | null
+  headers?: Record<string, string>
+  lastEventId?: string | null
+  n?: number
+  frame?: Frame
+  kind?: ProcedureKind
+  single?: { value: unknown }
+  result?: unknown
+  error?: ErrorBody
+}
+
+export interface WebviewIpcBridge {
+  request?: (message: WebviewIpcMessage) => Promise<unknown>
+  postMessage?: (message: WebviewIpcMessage) => void
+  send?: (message: WebviewIpcMessage) => void
+  subscribe?: (listener: (message: WebviewIpcMessage) => void) => (() => void) | void
+  addListener?: (listener: (message: WebviewIpcMessage) => void) => (() => void) | void
+  onMessage?: (listener: (message: WebviewIpcMessage) => void) => (() => void) | void
+  __dispatch?: (message: WebviewIpcMessage) => void
+  onmessage?: ((event: { data?: unknown } | WebviewIpcMessage) => void) | null
+  addEventListener?: (type: 'message', listener: (event: { data?: unknown } | WebviewIpcMessage) => void) => void
+}
+
+export interface WebviewTransportOptions {
+  bridge?: WebviewIpcBridge
+  headers?: Record<string, string>
+  apiVersion?: number
+  isOnline?: () => boolean | Promise<boolean>
+  onUpgradeRequired?: (error: RpcError) => void | Promise<void>
+}
+
+function isWebviewBridge(value: WebviewIpcBridge | WebviewTransportOptions): value is WebviewIpcBridge {
+  return 'postMessage' in value || 'send' in value || 'request' in value || 'subscribe' in value || 'addListener' in value || 'onMessage' in value || '__dispatch' in value || 'addEventListener' in value
+}
+
+/** 直连自研 `kxed-webview` 原生双向异步通道（`window.__kxed_ipc__`），支持流式与 256/32 背压确认。 */
+export function webviewTransport(bridgeOrOptions?: WebviewIpcBridge | WebviewTransportOptions): Transport {
+  const opts: WebviewTransportOptions = bridgeOrOptions ? (isWebviewBridge(bridgeOrOptions) ? { bridge: bridgeOrOptions } : bridgeOrOptions) : {}
+  const bridge = opts.bridge ?? (globalThis as { __kxed_ipc__?: WebviewIpcBridge }).__kxed_ipc__
+  if (!bridge) throw new Error('webviewTransport needs window.__kxed_ipc__')
+
+  let seq = 0
+  const nextCallId = () => `wv-${Date.now().toString(36)}-${(seq++).toString(36)}`
+  const pendingCalls = new Map<string, { resolve: (value: unknown) => void; reject: (err: unknown) => void }>()
+  const pendingStreams = new Map<string, ReturnType<typeof frameQueue>>()
+
+  const handleInbound = (raw: unknown) => {
+    const msg = (typeof raw === 'object' && raw !== null && 'data' in raw ? (raw as { data: unknown }).data : raw) as WebviewIpcMessage | undefined
+    if (!msg || typeof msg !== 'object' || typeof msg.callId !== 'string') return
+    if (msg.type === 'resolve' || msg.type === 'response') {
+      const waiter = pendingCalls.get(msg.callId)
+      if (waiter) {
+        pendingCalls.delete(msg.callId)
+        waiter.resolve(msg.result)
+      }
+      return
+    }
+    if (msg.type === 'reject' || msg.type === 'error') {
+      const err = toRpcError(msg.error ?? msg)
+      if (isUpgradeRequired(err)) void Promise.resolve(opts.onUpgradeRequired?.(err)).catch(() => undefined)
+      const waiter = pendingCalls.get(msg.callId)
+      if (waiter) {
+        pendingCalls.delete(msg.callId)
+        waiter.reject(err)
+        return
+      }
+      const streamQueue = pendingStreams.get(msg.callId)
+      if (streamQueue) {
+        pendingStreams.delete(msg.callId)
+        streamQueue.push({ kind: 'error', payload: err as ErrorBody })
+      }
+      return
+    }
+    if (msg.type === 'frame' && msg.frame) {
+      const streamQueue = pendingStreams.get(msg.callId)
+      if (!streamQueue) return
+      if (msg.frame.kind === 'error') {
+        const rpcErr = toRpcError(msg.frame.payload)
+        if (isUpgradeRequired(rpcErr)) void Promise.resolve(opts.onUpgradeRequired?.(rpcErr)).catch(() => undefined)
+      }
+      streamQueue.push(msg.frame)
+      if (msg.frame.kind === 'done' || msg.frame.kind === 'error') pendingStreams.delete(msg.callId)
+    }
+  }
+
+  let attached = false
+  const ensureAttached = () => {
+    if (attached) return
+    attached = true
+    if (bridge.subscribe) {
+      bridge.subscribe(handleInbound)
+      return
+    }
+    if (bridge.addListener) {
+      bridge.addListener(handleInbound)
+      return
+    }
+    if (bridge.onMessage) {
+      bridge.onMessage(handleInbound)
+      return
+    }
+    if (bridge.addEventListener) {
+      bridge.addEventListener('message', handleInbound)
+      return
+    }
+    if (!Object.isFrozen(bridge)) {
+      const prevDispatch = bridge.__dispatch
+      bridge.__dispatch = (msg) => {
+        prevDispatch?.(msg)
+        handleInbound(msg)
+      }
+      const prevOnMessage = bridge.onmessage
+      bridge.onmessage = (ev) => {
+        prevOnMessage?.(ev)
+        handleInbound(ev)
+      }
+    }
+  }
+
+  const sendMessage = (message: WebviewIpcMessage) => {
+    if (bridge.postMessage) bridge.postMessage(message)
+    else if (bridge.send) bridge.send(message)
+    else if (bridge.request) void bridge.request(message).catch(() => undefined)
+    else throw new Error('webviewTransport bridge lacks postMessage, send, or request')
+  }
+
+  const buildPayload = (type: 'call' | 'stream', callId: string, name: string, input: unknown, call: CallOptions, stream: boolean): WebviewIpcMessage => {
+    const headers = mergeHeaders(opts.headers, call.headers)
+    const apiVersion = parseApiVersion(headers, opts.apiVersion)
+    return {
+      type,
+      callId,
+      name,
+      input: input ?? null,
+      stream,
+      idempotencyKey: headerOf(headers, 'idempotency-key'),
+      confirmation: headerOf(headers, 'x-password-confirmation'),
+      apiVersion,
+      headers,
+      lastEventId: stream ? headerOf(headers, 'last-event-id') : undefined,
+    }
+  }
+
+  return {
+    async call(name, input, call) {
+      const signal = call.signal
+      if (signal?.aborted) throw signal.reason ?? cancelledError()
+      if (opts.isOnline) await assertOnline(opts.isOnline)
+      ensureAttached()
+      const callId = nextCallId()
+      const payload = buildPayload('call', callId, name, input, call, false)
+      if (bridge.request && !bridge.postMessage && !bridge.send) {
+        return new Promise((resolve, reject) => {
+          let settled = false
+          const onAbort = () => {
+            if (settled) return
+            settled = true
+            sendMessage({ type: 'cancel', callId })
+            reject(signal?.reason ?? cancelledError())
+          }
+          signal?.addEventListener('abort', onAbort, { once: true })
+          bridge.request!(payload)
+            .then(
+              (res) => {
+                if (settled) return
+                settled = true
+                if (typeof res === 'object' && res !== null && 'result' in res) resolve((res as { result: unknown }).result)
+                else resolve(res)
+              },
+              (err) => {
+                if (settled) return
+                settled = true
+                notifyUpgrade(opts.onUpgradeRequired, err).catch(reject)
+              },
+            )
+            .finally(() => signal?.removeEventListener('abort', onAbort))
+        })
+      }
+      return new Promise((resolve, reject) => {
+        const onAbort = () => {
+          if (!pendingCalls.delete(callId)) return
+          sendMessage({ type: 'cancel', callId })
+          reject(signal?.reason ?? cancelledError())
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+        pendingCalls.set(callId, {
+          resolve: (value) => {
+            signal?.removeEventListener('abort', onAbort)
+            resolve(value)
+          },
+          reject: (err) => {
+            signal?.removeEventListener('abort', onAbort)
+            notifyUpgrade(opts.onUpgradeRequired, err).catch(reject)
+          },
+        })
+        try {
+          sendMessage(payload)
+        } catch (err) {
+          pendingCalls.delete(callId)
+          signal?.removeEventListener('abort', onAbort)
+          reject(disconnected(err))
+        }
+      })
+    },
+    async stream(name, input, call): Promise<FrameStream> {
+      const signal = call.signal
+      if (signal?.aborted) throw signal.reason ?? cancelledError()
+      if (opts.isOnline) await assertOnline(opts.isOnline)
+      ensureAttached()
+      const callId = nextCallId()
+      const queue = frameQueue()
+      pendingStreams.set(callId, queue)
+      const onAbort = () => {
+        pendingStreams.delete(callId)
+        sendMessage({ type: 'cancel', callId })
+        queue.fail((signal?.reason instanceof RpcError ? signal.reason : undefined) ?? cancelledError())
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+
+      const payload = buildPayload('call', callId, name, input, call, true)
+      let started: { kind?: ProcedureKind; single?: { value: unknown } } | undefined
+      if (bridge.request && !bridge.postMessage && !bridge.send) {
+        try {
+          started = (await bridge.request(payload)) as { kind?: ProcedureKind; single?: { value: unknown } } | undefined
+        } catch (err) {
+          pendingStreams.delete(callId)
+          signal?.removeEventListener('abort', onAbort)
+          return notifyUpgrade(opts.onUpgradeRequired, err)
+        }
+        if (started?.single) {
+          pendingStreams.delete(callId)
+          signal?.removeEventListener('abort', onAbort)
+          return { kind: started.kind, single: started.single, frames: single(started.single.value) }
+        }
+      } else {
+        try {
+          sendMessage(payload)
+        } catch (err) {
+          pendingStreams.delete(callId)
+          signal?.removeEventListener('abort', onAbort)
+          throw disconnected(err)
+        }
+      }
+
+      let consumed = 0
+      let finished = false
+      const frames: AsyncIterator<Frame> = {
+        async next() {
+          const frame = await queue.shift()
+          if (frame.kind === 'item' && ++consumed % ACK_EVERY === 0) {
+            sendMessage({ type: 'ack', callId, n: ACK_EVERY })
+          }
+          if (frame.kind === 'done' || frame.kind === 'error') {
+            finished = true
+            pendingStreams.delete(callId)
+            signal?.removeEventListener('abort', onAbort)
+          }
+          return { value: frame, done: false }
+        },
+        async return() {
+          pendingStreams.delete(callId)
+          signal?.removeEventListener('abort', onAbort)
+          queue.close()
+          if (!finished) sendMessage({ type: 'cancel', callId })
+          return { value: undefined, done: true }
+        },
+      }
+      return { kind: started?.kind, frames }
+    },
+  }
+}
+
+// NSH QuickJS 传输实现。
+
+export interface NshTransportOptions {
+  baseUrl?: string
+  endpoint?: string
+  token?: () => string | undefined
+  headers?: Record<string, string> | (() => Record<string, string> | Promise<Record<string, string>>)
+  fetch?: typeof fetch
+  isOnline?: () => boolean | Promise<boolean>
+  onUpgradeRequired?: (error: RpcError) => void | Promise<void>
+}
+
+/** 适配 NSH QuickJS（原生 `fetch` + `res.text()` 兼容，无浏览器 Cookie 依赖，支持 Bearer 凭据与 426 升级回调）。 */
+export function nshTransport(baseUrlOrOptions: string | NshTransportOptions = '', maybeOptions: NshTransportOptions = {}): Transport {
+  const opts = typeof baseUrlOrOptions === 'string' ? { ...maybeOptions, baseUrl: baseUrlOrOptions } : baseUrlOrOptions
+  const base = (opts.baseUrl ?? '').replace(/\/+$/, '')
+  const endpoint = (opts.endpoint ?? '/_rpc').replace(/\/+$/, '')
+
+  const sendRequest = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
+    if (call.signal?.aborted) throw call.signal.reason ?? cancelledError()
+    if (opts.isOnline) await assertOnline(opts.isOnline)
+    const extra = typeof opts.headers === 'function' ? await opts.headers() : opts.headers
+    const headers: Record<string, string> = { 'content-type': 'application/json', ...mergeHeaders(extra, call.headers) }
+    const token = opts.token?.()
+    if (token) headers.authorization = `Bearer ${token}`
+    const send = opts.fetch ?? fetch
+    let response: Response
+    try {
+      const init: RequestInit = { method: 'POST', headers, signal: call.signal }
+      if (input !== undefined) init.body = JSON.stringify(input)
+      response = await send(`${base}${endpoint}/${name}`, init)
+    } catch (error) {
+      throw call.signal?.aborted ? error : disconnected(error)
+    }
+    if (!response.ok) {
+      const errBody = await readNshBody(response)
+      return notifyUpgrade(opts.onUpgradeRequired, new RpcError(response.status, errBody))
+    }
+    return response
+  }
+
+  const readNshJson = async (response: Response): Promise<unknown> => {
+    if (typeof response.text === 'function') {
+      const text = await response.text()
+      return text.length > 0 ? (JSON.parse(text) as unknown) : null
+    }
+    return response.json()
+  }
+
+  const readNshBody = async (response: Response): Promise<ErrorBody | null> => {
+    try {
+      return (await readNshJson(response)) as ErrorBody
+    } catch {
+      return null
+    }
+  }
+
+  const isStream = (response: Response) => (response.headers?.get?.('content-type') ?? '').startsWith('text/event-stream')
+
+  return {
+    async call(name, input, call) {
+      const response = await sendRequest(name, input, call)
+      if (isStream(response)) {
+        await response.body?.cancel?.()
+        throw new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
+      }
+      return readNshJson(response)
+    },
+    async stream(name, input, call): Promise<FrameStream> {
+      const response = await sendRequest(name, input, call)
+      if (!isStream(response)) {
+        const value = await readNshJson(response)
+        return { single: { value }, frames: single(value) }
+      }
+      const kind = response.headers?.get?.('x-kxed-kind') ?? undefined
+      return { kind: kind as ProcedureKind | undefined, frames: sseFrames(response) }
+    },
+  }
+}
+
+// 子应用与小游戏受限 `kxed_sub_rpc` 传输实现。
+
+export interface SubAppMessagePort {
+  postMessage(message: unknown): void
+  addEventListener?(type: 'message', listener: (event: { data?: unknown }) => void): void
+  start?(): void
+}
+
+export interface SubAppBridge {
+  appId?: string
+  call?: (name: string, input: unknown, options?: Record<string, unknown>) => Promise<unknown>
+  stream?: (name: string, input: unknown, options?: Record<string, unknown>) => Promise<FrameStream>
+  cancel?: (callId: string) => Promise<void> | void
+  invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown>
+  port?: SubAppMessagePort
+}
+
+export interface SubAppTransportOptions {
+  bridge?: SubAppBridge
+  /** 沙箱 iframe 模式下必需：严格校验宿主 `event.origin`，禁止使用通配符 `*`。 */
+  hostOrigin?: string
+  targetWindow?: { postMessage(message: unknown, targetOrigin: string): void }
+  apiVersion?: number
+  headers?: Record<string, string>
+  onUpgradeRequired?: (error: RpcError) => void | Promise<void>
+}
+
+/** 子应用与小游戏受限传输：只走受限 `kxed_sub_rpc`（`window.$kxedSubApp` 或沙箱 iframe `MessageChannel`），绝不访问宿主全量 `kxed_rpc`。 */
+export function subAppTransport(options: SubAppTransportOptions = {}): Transport {
+  const bridge = options.bridge ?? (globalThis as { $kxedSubApp?: SubAppBridge }).$kxedSubApp
+  let seq = 0
+  const nextCallId = () => `sub-${Date.now().toString(36)}-${(seq++).toString(36)}`
+  const pendingCalls = new Map<string, { resolve: (value: unknown) => void; reject: (err: unknown) => void }>()
+  const pendingStreams = new Map<string, ReturnType<typeof frameQueue>>()
+  let channelBound = false
+
+  const handleMessage = (raw: unknown, origin?: string, source?: unknown) => {
+    if (options.hostOrigin && origin !== undefined && origin !== options.hostOrigin) return
+    if (options.targetWindow && source !== undefined && source !== options.targetWindow) return
+    const msg = (typeof raw === 'object' && raw !== null && 'data' in raw ? (raw as { data: unknown }).data : raw) as Record<string, unknown> | undefined
+    if (!msg || typeof msg !== 'object' || msg.channel !== 'kxed_sub_rpc' || typeof msg.callId !== 'string') return
+    if (msg.type === 'resolve') {
+      const waiter = pendingCalls.get(msg.callId)
+      if (waiter) {
+        pendingCalls.delete(msg.callId)
+        waiter.resolve(msg.result)
+      }
+    } else if (msg.type === 'reject') {
+      const err = toRpcError(msg.error ?? msg)
+      const waiter = pendingCalls.get(msg.callId)
+      if (waiter) {
+        pendingCalls.delete(msg.callId)
+        waiter.reject(err)
+      } else {
+        const streamQueue = pendingStreams.get(msg.callId)
+        if (streamQueue) {
+          pendingStreams.delete(msg.callId)
+          streamQueue.push({ kind: 'error', payload: err as ErrorBody })
+        }
+      }
+    } else if (msg.type === 'frame' && msg.frame) {
+      const streamQueue = pendingStreams.get(msg.callId)
+      if (!streamQueue) return
+      const frame = msg.frame as Frame
+      streamQueue.push(frame)
+      if (frame.kind === 'done' || frame.kind === 'error') pendingStreams.delete(msg.callId)
+    }
+  }
+
+  const bindChannel = () => {
+    if (channelBound) return
+    channelBound = true
+    if (bridge?.port) {
+      if (bridge.port.addEventListener) bridge.port.addEventListener('message', (ev) => handleMessage(ev))
+      else (bridge.port as { onmessage?: ((event: { data?: unknown }) => void) | null }).onmessage = (ev) => handleMessage(ev)
+      bridge.port.start?.()
+      return
+    }
+    const win = globalThis as { addEventListener?: (type: 'message', listener: (ev: { data?: unknown; origin?: string; source?: unknown }) => void) => void }
+    win.addEventListener?.('message', (ev) => handleMessage(ev, ev.origin, ev.source))
+  }
+
+  const sendSubMessage = (payload: Record<string, unknown>) => {
+    if (bridge?.port) {
+      bridge.port.postMessage(payload)
+      return
+    }
+    const target = options.targetWindow ?? (globalThis as { parent?: { postMessage(msg: unknown, origin: string): void } }).parent
+    if (!target || !options.hostOrigin || options.hostOrigin === '*') {
+      throw new RpcError(403, { error: 'sub_app_origin_required', code: 'sub_app_origin_required', message: 'subAppTransport iframe mode requires an explicit non-wildcard hostOrigin' })
+    }
+    target.postMessage(payload, options.hostOrigin)
+  }
+
+  const buildMeta = (call: CallOptions) => {
+    const headers = mergeHeaders(options.headers, call.headers)
+    return {
+      headers,
+      idempotencyKey: headerOf(headers, 'idempotency-key'),
+      confirmation: headerOf(headers, 'x-password-confirmation'),
+      apiVersion: parseApiVersion(headers, options.apiVersion),
+    }
+  }
+
+  return {
+    async call(name, input, call) {
+      if (call.signal?.aborted) throw call.signal.reason ?? cancelledError()
+      const callId = nextCallId()
+      const meta = buildMeta(call)
+      if (bridge?.call) {
+        try {
+          return await bridge.call(name, input ?? null, { ...meta, callId, signal: call.signal })
+        } catch (err) {
+          return notifyUpgrade(options.onUpgradeRequired, err)
+        }
+      }
+      if (bridge?.invoke) {
+        try {
+          return await bridge.invoke('kxed_sub_rpc', { name, input: input ?? null, callId, ...meta })
+        } catch (err) {
+          return notifyUpgrade(options.onUpgradeRequired, err)
+        }
+      }
+      if (!bridge?.port && !options.hostOrigin) {
+        throw new RpcError(500, { error: 'sub_app_bridge_unavailable', code: 'sub_app_bridge_unavailable', message: 'subAppTransport requires window.$kxedSubApp or iframe MessageChannel/hostOrigin' })
+      }
+      bindChannel()
+      return new Promise((resolve, reject) => {
+        const onAbort = () => {
+          if (!pendingCalls.delete(callId)) return
+          try {
+            sendSubMessage({ channel: 'kxed_sub_rpc', type: 'cancel', callId })
+          } catch {
+            // 忽略关闭期间发送错误
+          }
+          reject(call.signal?.reason ?? cancelledError())
+        }
+        call.signal?.addEventListener('abort', onAbort, { once: true })
+        pendingCalls.set(callId, {
+          resolve: (value) => {
+            call.signal?.removeEventListener('abort', onAbort)
+            resolve(value)
+          },
+          reject: (err) => {
+            call.signal?.removeEventListener('abort', onAbort)
+            notifyUpgrade(options.onUpgradeRequired, err).catch(reject)
+          },
+        })
+        try {
+          sendSubMessage({ channel: 'kxed_sub_rpc', type: 'call', callId, name, input: input ?? null, ...meta })
+        } catch (err) {
+          pendingCalls.delete(callId)
+          call.signal?.removeEventListener('abort', onAbort)
+          reject(err)
+        }
+      })
+    },
+    async stream(name, input, call): Promise<FrameStream> {
+      if (call.signal?.aborted) throw call.signal.reason ?? cancelledError()
+      const meta = buildMeta(call)
+      if (bridge?.stream) {
+        try {
+          return await bridge.stream(name, input ?? null, { ...meta, signal: call.signal })
+        } catch (err) {
+          return notifyUpgrade(options.onUpgradeRequired, err)
+        }
+      }
+      if (bridge?.call || bridge?.invoke) {
+        const value = await this.call(name, input, call)
+        return { single: { value }, frames: single(value) }
+      }
+      if (!bridge?.port && !options.hostOrigin) {
+        throw new RpcError(500, { error: 'sub_app_bridge_unavailable', code: 'sub_app_bridge_unavailable', message: 'subAppTransport requires window.$kxedSubApp or iframe MessageChannel/hostOrigin' })
+      }
+      bindChannel()
+      const callId = nextCallId()
+      const queue = frameQueue()
+      pendingStreams.set(callId, queue)
+      const onAbort = () => {
+        pendingStreams.delete(callId)
+        try {
+          sendSubMessage({ channel: 'kxed_sub_rpc', type: 'cancel', callId })
+        } catch {
+          // 忽略关闭期间发送错误
+        }
+        queue.fail((call.signal?.reason instanceof RpcError ? call.signal.reason : undefined) ?? cancelledError())
+      }
+      call.signal?.addEventListener('abort', onAbort, { once: true })
+      sendSubMessage({ channel: 'kxed_sub_rpc', type: 'stream', callId, name, input: input ?? null, ...meta })
+      let finished = false
+      const frames: AsyncIterator<Frame> = {
+        async next() {
+          const frame = await queue.shift()
+          if (frame.kind === 'done' || frame.kind === 'error') {
+            finished = true
+            pendingStreams.delete(callId)
+            call.signal?.removeEventListener('abort', onAbort)
+          }
+          return { value: frame, done: false }
+        },
+        async return() {
+          pendingStreams.delete(callId)
+          call.signal?.removeEventListener('abort', onAbort)
+          queue.close()
+          if (!finished) {
+            try {
+              sendSubMessage({ channel: 'kxed_sub_rpc', type: 'cancel', callId })
+            } catch {
+              // 忽略关闭期间发送错误
+            }
+          }
+          return { value: undefined, done: true }
+        },
+      }
+      return { frames }
+    },
+  }
+}
+
+// 端侧统一混合路由器：与 Rust `RpcRouter` 等价的前缀放置、冲突核对、离线 503 与 426 回调。
+
+export type Placement = 'local' | 'remote'
+
+export interface DescribeDocumentLike {
+  procedures?: readonly { name?: string }[]
+}
+
+export interface VerifyPlacementOptions {
+  localProcedures?: readonly string[] | DescribeDocumentLike
+  remoteDescribe?: DescribeDocumentLike | readonly string[]
+  knownProcedures?: readonly string[] | Readonly<Record<string, ProcedureInfo>>
+  remoteUrl?: string
+  fetch?: typeof fetch
+  headers?: Record<string, string>
+}
+
+export interface HybridTransportOptions {
+  local?: Transport
+  remote?: Transport
+  /** 与 Rust `RpcConfig::local` 等价的前缀数组或自定义判定函数。 */
+  placement?: readonly string[] | ((name: string) => Placement)
+  /** 本地执行前缀（与 `placement` 传数组等价）。 */
+  localPrefixes?: readonly string[]
+  /** `internal` procedure 名称集合，始终在本地执行。 */
+  internalProcedures?: readonly string[] | ReadonlySet<string>
+  localProcedures?: readonly string[] | DescribeDocumentLike
+  remoteDescribe?: DescribeDocumentLike | readonly string[]
+  knownProcedures?: readonly string[] | Readonly<Record<string, ProcedureInfo>>
+  remoteUrl?: string
+  fetch?: typeof fetch
+  headers?: Record<string, string>
+  isOnline?: () => boolean | Promise<boolean>
+  onUpgradeRequired?: (error: RpcError) => void | Promise<void>
+  /** 检测到 `500 rpc_placement_conflict` 时回调（用于清理登录态与本地凭据）。 */
+  onPlacementConflict?: (error: RpcError) => void | Promise<void>
+}
+
+export interface HybridTransport extends Transport {
+  placement(name: string): Placement
+  verifyPlacement(options?: VerifyPlacementOptions): Promise<void>
+}
+
+function toNameSet(source: readonly string[] | DescribeDocumentLike | ReadonlySet<string> | Readonly<Record<string, ProcedureInfo>> | undefined): Set<string> {
+  if (!source) return new Set()
+  if (source instanceof Set) return new Set(source)
+  if (Array.isArray(source)) return new Set(source.filter((n): n is string => typeof n === 'string'))
+  if ('procedures' in source && Array.isArray((source as DescribeDocumentLike).procedures)) {
+    return new Set(((source as DescribeDocumentLike).procedures ?? []).map((p) => p?.name).filter((n): n is string => typeof n === 'string'))
+  }
+  return new Set(Object.keys(source))
+}
+
+/** 与 Rust `RpcRouter` 等价的前缀放置、放置冲突核对（500 `rpc_placement_conflict`）、断网立即 503 与 426 升级回调。 */
+export function hybridTransport(options: HybridTransportOptions): HybridTransport {
+  const prefixes = Array.isArray(options.placement) ? options.placement : (options.localPrefixes ?? [])
+  const internalSet = toNameSet(options.internalProcedures)
+
+  const placement = (name: string): Placement => {
+    if (!options.remote) return 'local'
+    if (internalSet.has(name)) return 'local'
+    if (typeof options.placement === 'function') return options.placement(name)
+    return prefixes.some((prefix) => prefix.length > 0 && name.startsWith(prefix)) ? 'local' : 'remote'
+  }
+
+  const conflictError = async (problems: string[]): Promise<never> => {
+    const message = problems.join('; ')
+    const err = new RpcError(500, { status: 500, error: 'rpc_placement_conflict', code: 'rpc_placement_conflict', message, details: { problems: message } })
+    if (options.onPlacementConflict) {
+      await Promise.resolve(options.onPlacementConflict(err)).catch(() => undefined)
+    }
+    throw err
+  }
+
+  const verifyPlacement = async (override: VerifyPlacementOptions = {}): Promise<void> => {
+    const problems: string[] = []
+    for (const prefix of prefixes) {
+      if (prefix.length === 0) problems.push('rpc.local prefixes must not be empty')
+    }
+    const localNames = toNameSet(override.localProcedures ?? options.localProcedures)
+    for (const prefix of prefixes) {
+      if (prefix.length > 0 && localNames.size > 0 && ![...localNames].some((name) => name.startsWith(prefix))) {
+        problems.push(`rpc.local prefix \`${prefix}\` matches no registered procedure`)
+      }
+    }
+    let remoteSource = override.remoteDescribe ?? options.remoteDescribe
+    if (!remoteSource && options.remote) {
+      const base = (override.remoteUrl ?? options.remoteUrl ?? '').replace(/\/+$/, '')
+      const send = override.fetch ?? options.fetch ?? fetch
+      const headers = mergeHeaders(options.headers, override.headers)
+      const response = await send(`${base}/_rpc/_describe`, { method: 'GET', headers })
+      if (!response.ok) {
+        throw new RpcError(response.status, { status: response.status, error: 'rpc_describe_unavailable', message: `GET /_rpc/_describe failed with ${response.status}` })
+      }
+      remoteSource = (await response.json()) as DescribeDocumentLike
+    }
+    const remoteNames = toNameSet(remoteSource)
+    if (options.remote) {
+      for (const name of localNames) {
+        const target = placement(name)
+        if (target === 'local' && remoteNames.has(name)) {
+          problems.push(`\`${name}\` runs locally under rpc.local but the remote also has it; rename one of them`)
+        } else if (target === 'remote' && !remoteNames.has(name)) {
+          problems.push(`\`${name}\` is registered locally, matches no rpc.local prefix, and the remote does not have it`)
+        }
+      }
+      const knownNames = toNameSet(override.knownProcedures ?? options.knownProcedures)
+      for (const name of knownNames) {
+        if (!localNames.has(name) && !remoteNames.has(name)) {
+          problems.push(`\`${name}\` is neither registered locally nor present on the remote`)
+        }
+      }
+    }
+    if (problems.length > 0) await conflictError(problems)
+  }
+
+  const wrapUpgradeFrames = async function* (frames: AsyncIterator<Frame>): AsyncGenerator<Frame> {
+    try {
+      for (;;) {
+        const next = await frames.next()
+        if (next.done) return
+        if (next.value.kind === 'error') {
+          const rpcErr = toRpcError(next.value.payload)
+          if (isUpgradeRequired(rpcErr) && options.onUpgradeRequired) {
+            await Promise.resolve(options.onUpgradeRequired(rpcErr)).catch(() => undefined)
+          }
+        }
+        yield next.value
+      }
+    } finally {
+      await frames.return?.()
+    }
+  }
+
+  return {
+    placement,
+    verifyPlacement,
+    async call(name, input, call) {
+      if (placement(name) === 'local') {
+        if (!options.local) throw new RpcError(500, { status: 500, error: 'rpc_local_unavailable', message: `local transport is missing for ${name}` })
+        return options.local.call(name, input, call)
+      }
+      if (!options.remote) throw new RpcError(500, { status: 500, error: 'rpc_remote_unavailable', message: `remote transport is missing for ${name}` })
+      await assertOnline(options.isOnline)
+      try {
+        return await options.remote.call(name, input, call)
+      } catch (err) {
+        return notifyUpgrade(options.onUpgradeRequired, err)
+      }
+    },
+    async stream(name, input, call): Promise<FrameStream> {
+      if (placement(name) === 'local') {
+        if (!options.local) throw new RpcError(500, { status: 500, error: 'rpc_local_unavailable', message: `local transport is missing for ${name}` })
+        return options.local.stream(name, input, call)
+      }
+      if (!options.remote) throw new RpcError(500, { status: 500, error: 'rpc_remote_unavailable', message: `remote transport is missing for ${name}` })
+      await assertOnline(options.isOnline)
+      let opened: FrameStream
+      try {
+        opened = await options.remote.stream(name, input, call)
+      } catch (err) {
+        return notifyUpgrade(options.onUpgradeRequired, err)
+      }
+      return { kind: opened.kind, single: opened.single, frames: wrapUpgradeFrames(opened.frames) }
+    },
+  }
+}
+
 // procedure 的 WebSocket 传输：一条连接按 corr 多路复用调用，上行 call 与 cancel，下行沿用 item、error、done 帧。
 
 export interface WsOptions {
@@ -298,229 +1637,10 @@ export function autoTransport(ws: Transport, http: Transport): Transport {
   }
 }
 
-// kxed procedure 客户端运行时：页面里的 $kxed.rpc 由它打包，`./app rpc ts` 把它原样写进生成的 kxed-rpc.ts，没有第三方依赖。
+// kxed procedure 客户端运行时核心：`createRpcClient`、重连迭代与全端传输再导出。
 
-
-export type ProcedureKind = 'query' | 'mutation' | 'subscription'
-export interface ProcedureInfo {
-  kind: ProcedureKind
-  stream: boolean
-  idempotent?: boolean
-}
-export interface CallOptions {
-  signal?: AbortSignal
-  headers?: Record<string, string>
-}
-export type Frame = { kind: 'item'; payload: unknown; seq?: number } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
-/** 一次流式调用的帧；`kind` 来自响应，页面脚本没有描述时据它决定断线后是否重调；响应是一个值时另放在 `single`。 */
-export interface FrameStream {
-  kind?: ProcedureKind
-  single?: { value: unknown }
-  frames: AsyncIterator<Frame>
-}
-
-/** 协议只有一种，`fetchTransport`、`wsTransport` 与 `tauriTransport` 是它的实现。 */
-export interface Transport {
-  call(name: string, input: unknown, options: CallOptions): Promise<unknown>
-  stream(name: string, input: unknown, options: CallOptions): Promise<FrameStream>
-}
 
 const LAGGED = 'topic_lagged'
-export const DISCONNECTED = 'rpc_disconnected'
-
-/** 连接中途断开：所有传输都用同一个码，`iterate` 据此决定重连。 */
-export function disconnected(reason: unknown): RpcError {
-  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) })
-}
-
-export interface FetchOptions {
-  token?: () => string | undefined
-  headers?: Record<string, string>
-  fetch?: typeof fetch
-}
-
-/** `POST <baseUrl>/_rpc/{name}`；带 token 时发 Bearer，否则沿用同源 cookie。 */
-export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transport {
-  const request = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
-    const headers: Record<string, string> = { 'content-type': 'application/json' }
-    for (const [k, v] of [...Object.entries(options.headers ?? {}), ...Object.entries(call.headers ?? {})]) {
-      if (k.toLowerCase() === 'last-event-id') {
-        for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
-        if (v === '') continue
-      }
-      headers[k] = v
-    }
-    const token = options.token?.()
-    if (token) headers.authorization = `Bearer ${token}`
-    const send = options.fetch ?? fetch
-    let response: Response
-    try {
-      const init: RequestInit = { method: 'POST', credentials: 'same-origin', headers, signal: call.signal }
-      if (input !== undefined) init.body = JSON.stringify(input)
-      response = await send(`${baseUrl}/_rpc/${name}`, init)
-    } catch (error) {
-      throw call.signal?.aborted ? error : disconnected(error)
-    }
-    if (!response.ok) throw new RpcError(response.status, await readBody(response))
-    return response
-  }
-  const isStream = (response: Response) => (response.headers.get('content-type') ?? '').startsWith('text/event-stream')
-  return {
-    async call(name, input, call) {
-      const response = await request(name, input, call)
-      if (isStream(response)) {
-        await response.body?.cancel()
-        throw new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
-      }
-      return response.json()
-    },
-    async stream(name, input, call) {
-      const response = await request(name, input, call)
-      if (!isStream(response)) {
-        const value: unknown = await response.json()
-        return { single: { value }, frames: single(value) }
-      }
-      const kind = response.headers.get('x-kxed-kind')
-      return { kind: (kind ?? undefined) as ProcedureKind | undefined, frames: sseFrames(response) }
-    },
-  }
-}
-
-async function readBody(response: Response): Promise<ErrorBody | null> {
-  try {
-    return (await response.json()) as ErrorBody
-  } catch {
-    return null
-  }
-}
-async function* single(value: unknown): AsyncGenerator<Frame> {
-  yield { kind: 'item', payload: value }
-  yield { kind: 'done' }
-}
-
-/** SSE 的 `event` 行只用来分帧，帧的种类以 `data` 里的 `kind` 为准；读到一半断开报 `rpc_disconnected`。 */
-async function* sseFrames(response: Response): AsyncGenerator<Frame> {
-  if (!response.body) throw disconnected('the stream has no body')
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  try {
-    for (;;) {
-      let split = buffer.indexOf('\n\n')
-      while (split >= 0) {
-        let id: number | undefined
-        const dataLines: string[] = []
-        for (const raw of buffer.slice(0, split).split('\n')) {
-          const line = raw.replace(/\r$/, '')
-          if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
-          else if (line.startsWith('id:')) {
-            const parsed = Number(line.slice(3).trimStart())
-            if (Number.isSafeInteger(parsed) && parsed >= 0) id = parsed
-          }
-        }
-        buffer = buffer.slice(split + 2)
-        if (dataLines.length > 0) {
-          const frame = JSON.parse(dataLines.join('\n')) as Frame
-          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) frame.seq = id
-          yield frame
-        }
-        split = buffer.indexOf('\n\n')
-      }
-      let chunk: ReadableStreamReadResult<Uint8Array>
-      try {
-        chunk = await reader.read()
-      } catch (error) {
-        throw disconnected(error)
-      }
-      if (chunk.done) return
-      buffer += decoder.decode(chunk.value, { stream: true })
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined)
-  }
-}
-
-/** `@tauri-apps/api/core` 里本运行时用到的两项；缺省取 `withGlobalTauri` 放出的 `window.__TAURI__.core`。 */
-export interface TauriCore {
-  invoke(command: string, args?: Record<string, unknown>): Promise<unknown>
-  Channel: new () => { onmessage: (frame: Frame) => void }
-}
-
-/** 每消费这么多帧确认一次，与 Rust 侧 256 帧的未确认窗口配合。 */
-const ACK_EVERY = 32
-
-/** 经 `invoke("kxed_rpc")` 调用；去向、token 与身份都在 Rust 侧，取消映射到 `kxed_rpc_cancel`。 */
-export function tauriTransport(core: TauriCore | undefined = (globalThis as { __TAURI__?: { core?: TauriCore } }).__TAURI__?.core): Transport {
-  if (!core) throw new Error('tauriTransport needs @tauri-apps/api/core or app.withGlobalTauri')
-  const tauri = core
-  let next = 0
-  const callId = () => `${Date.now().toString(36)}-${(next++).toString(36)}`
-  /** `Idempotency-Key` 与 `X-Password-Confirmation` 在 IPC 里映射为命令参数，随本机 `Session` 或远程转发透传。 */
-  const headerOf = (options: CallOptions, target: string): string | null => Object.entries(options.headers ?? {}).find(([name]) => name.toLowerCase() === target)?.[1] ?? null
-  const keyOf = (options: CallOptions): string | null => headerOf(options, 'idempotency-key')
-  const confirmationOf = (options: CallOptions): string | null => headerOf(options, 'x-password-confirmation')
-  const bodyOf = (error: unknown): ErrorBody => (typeof error === 'object' && error !== null ? (error as ErrorBody) : { message: String(error) })
-  const fail = (error: unknown) => (error instanceof RpcError ? error : new RpcError(bodyOf(error).status ?? 0, bodyOf(error)))
-  return {
-    async call(name, input, options) {
-      const signal = options.signal
-      if (signal?.aborted) throw signal.reason
-      const id = callId()
-      return new Promise((resolve, reject) => {
-        const onAbort = () => {
-          void tauri.invoke('kxed_rpc_cancel', { callId: id })
-          reject(signal?.reason)
-        }
-        signal?.addEventListener('abort', onAbort, { once: true })
-        tauri
-          .invoke('kxed_rpc', { name, input: input ?? null, callId: id, idempotencyKey: keyOf(options), confirmation: confirmationOf(options), onFrame: null })
-          .then(resolve, (error) => reject(fail(error)))
-          .finally(() => signal?.removeEventListener('abort', onAbort))
-      })
-    },
-    async stream(name, input, options) {
-      const id = callId()
-      const channel = new tauri.Channel()
-      const queue = frameQueue()
-      channel.onmessage = queue.push
-      options.signal?.addEventListener(
-        'abort',
-        () => {
-          void tauri.invoke('kxed_rpc_cancel', { callId: id })
-          queue.push({ kind: 'done' })
-        },
-        { once: true },
-      )
-      // invoke 只表示 IPC 本身成没成功，流的结局全部走 Channel 帧。
-      tauri.invoke('kxed_rpc', { name, input: input ?? null, callId: id, idempotencyKey: keyOf(options), confirmation: confirmationOf(options), onFrame: channel }).catch((error) => queue.push({ kind: 'error', payload: fail(error) as ErrorBody }))
-      let consumed = 0
-      const frames: AsyncIterator<Frame> = {
-        async next() {
-          const frame = await queue.shift()
-          if (++consumed % ACK_EVERY === 0) void tauri.invoke('kxed_rpc_ack', { callId: id, n: ACK_EVERY })
-          return { value: frame, done: false }
-        },
-      }
-      return { frames }
-    },
-  }
-}
-
-function frameQueue() {
-  const frames: Frame[] = []
-  const waiting: ((frame: Frame) => void)[] = []
-  return {
-    push: (frame: Frame) => {
-      const resolve = waiting.shift()
-      if (resolve) resolve(frame)
-      else frames.push(frame)
-    },
-    shift: (): Promise<Frame> => {
-      const frame = frames.shift()
-      return frame ? Promise.resolve(frame) : new Promise((resolve) => waiting.push(resolve))
-    },
-  }
-}
 
 /** 断线与订阅落后时重新调用，等待按次数翻倍并带抖动。 */
 export interface Reconnect {
@@ -817,7 +1937,10 @@ export const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {
   "upload.begin": { kind: 'mutation', stream: false, idempotent: false },
 }
 
+export type CreateRpcOptions = Omit<RpcOptions, 'transport'> & { transport?: Transport }
+
 /** 带上生成时的 `API_VERSION`；服务端 `rpc.min_api_version` 高于它时调用返回 426 `rpc_upgrade_required`。 */
-export function createRpc(options: RpcOptions): Rpc {
-  return createRpcClient<Rpc>({ apiVersion: API_VERSION, ...options }, PROCEDURES)
+export function createRpc(options: CreateRpcOptions = {}): Rpc {
+  const transport = options.transport ?? (typeof (globalThis as { __kxed_ssr_call?: unknown }).__kxed_ssr_call === 'function' ? ssrTransport() : fetchTransport())
+  return createRpcClient<Rpc>({ apiVersion: API_VERSION, ...options, transport }, PROCEDURES)
 }

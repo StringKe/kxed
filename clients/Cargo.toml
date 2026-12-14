@@ -1,0 +1,31 @@
+# 独立客户端 workspace（kxed-client-core、kxed-tauri、kxed-webview），锁由 `cargo xtask clients lock` 从根锁派生。
+[workspace]
+members = ["core", "tauri", "webview"]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.19-alpha"
+edition = "2021"
+rust-version = "1.98.1"
+license = "MIT OR Apache-2.0"
+publish = false
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://github.com/StringKe/kxed"
+
+[patch.crates-io]
+sqlx-core = { path = "../third_party/sqlx-core" }
+sqlx-sqlite = { path = "../third_party/sqlx-sqlite" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+deprecated = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+debug = false

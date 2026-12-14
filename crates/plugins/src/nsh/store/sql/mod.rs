@@ -1,36 +1,28 @@
-mod ops;
-mod schema;
-
-pub(crate) use schema::create_statements;
+use super::{NshStore, NshStoreFuture, NshTables};
 #[cfg(feature = "seaorm-migration")]
-pub use schema::{nsh_migrations, nsh_migrations_with_tables};
+use crate::delivery::delivery_migrations_with_tables;
+use crate::delivery::{DeliveryStore, SqlDeliveryStore};
+use crate::nsh::{NshAppRelease, NshError, NshPackageRecord, NshRevocationList};
+use crate::seaorm::sea_orm::DatabaseConnection;
+use bytes::Bytes;
 
-use super::NshTables;
-use crate::nsh::{NshAppRelease, NshError, NshPackageRecord};
-use crate::seaorm::dialect;
-use crate::seaorm::sea_orm::{DatabaseConnection, DbErr, QueryResult};
-use crate::seaorm::sql::execute_statements;
-use std::collections::BTreeMap;
-
-/// 可选默认 SQL [`super::NshStore`] 实现（支持 SQLite / PostgreSQL / MySQL / TiDB，表名由 [`NshTables`] 驱动，主键统一 `SnowflakeId`）。
+/// 可选默认 SQL [`NshStore`] 实现（委托 [`SqlDeliveryStore`]，保留 `kxed_nsh_*` 默认表名与 [`NshTables`] 配置）。
 #[derive(Clone)]
 pub struct SqlNshStore {
-    pub(super) db: DatabaseConnection,
-    pub(super) tables: NshTables,
+    inner: SqlDeliveryStore,
+    tables: NshTables,
 }
 
 impl SqlNshStore {
     /// 使用默认 `kxed_nsh_*` 表名构造。
     pub fn new(db: DatabaseConnection) -> Self {
-        Self {
-            db,
-            tables: NshTables::default(),
-        }
+        Self::with_tables(db, NshTables::default())
     }
 
     /// 使用自定义 [`NshTables`] 表名构造。
     pub fn with_tables(db: DatabaseConnection, tables: NshTables) -> Self {
-        Self { db, tables }
+        let inner = SqlDeliveryStore::with_tables(db, tables.to_delivery_tables());
+        Self { inner, tables }
     }
 
     /// 返回当前生效的表名配置。
@@ -38,59 +30,137 @@ impl SqlNshStore {
         &self.tables
     }
 
-    /// 幂等建表（单条干净 schema，无历史兼容迁移）。
+    /// 幂等建表并在存量 `kxed_nsh_*` 表上按需补齐新列。
     pub async fn ensure_schema(&self) -> Result<(), NshError> {
-        let sql_dialect = dialect(&self.db)
-            .await
-            .map_err(|err| NshError::Store(format!("detect dialect failed: {err}")))?;
-        let stmts = create_statements(sql_dialect, &self.tables);
-        execute_statements(&self.db, &stmts)
-            .await
-            .map_err(|err| NshError::Store(format!("create nsh tables failed: {err}")))
+        self.inner.ensure_schema().await.map_err(NshError::from)
     }
 }
 
-pub(super) fn decode_package(row: &QueryResult) -> Result<NshPackageRecord, NshError> {
-    let localized_raw: String = row
-        .try_get_by_index(10)
-        .map_err(|err| NshError::Store(err.to_string()))?;
-    let localized_notes: BTreeMap<String, String> = serde_json::from_str(&localized_raw)
-        .map_err(|err| NshError::Store(format!("decode localized_notes: {err}")))?;
-    Ok(NshPackageRecord {
-        id: row.try_get_by_index(0).map_err(store_err)?,
-        app_id: row.try_get_by_index(1).map_err(store_err)?,
-        channel: row.try_get_by_index(2).map_err(store_err)?,
-        version: row.try_get_by_index(3).map_err(store_err)?,
-        build: u64::try_from(row.try_get_by_index::<i64>(4).map_err(store_err)?).unwrap_or(0),
-        min_runtime: row.try_get_by_index(5).map_err(store_err)?,
-        sha256: row.try_get_by_index(6).map_err(store_err)?,
-        size_bytes: u64::try_from(row.try_get_by_index::<i64>(7).map_err(store_err)?).unwrap_or(0),
-        file_name: row.try_get_by_index(8).map_err(store_err)?,
-        release_key_id: row.try_get_by_index(9).map_err(store_err)?,
-        notes: row.try_get_by_index(11).map_err(store_err)?,
-        localized_notes,
-        created_at_ms: row.try_get_by_index(12).map_err(store_err)?,
-    })
+/// 返回使用默认 `kxed_nsh_*` 表名的 SeaORM 迁移条目。
+#[cfg(feature = "seaorm-migration")]
+pub fn nsh_migrations() -> Vec<Box<dyn crate::seaorm::sea_orm_migration::MigrationTrait>> {
+    nsh_migrations_with_tables(NshTables::default())
 }
 
-pub(super) fn decode_release(row: &QueryResult) -> Result<NshAppRelease, NshError> {
-    let localized_raw: String = row.try_get_by_index(6).map_err(store_err)?;
-    let platforms_raw: String = row.try_get_by_index(7).map_err(store_err)?;
-    Ok(NshAppRelease {
-        id: row.try_get_by_index(0).map_err(store_err)?,
-        app_id: row.try_get_by_index(1).map_err(store_err)?,
-        channel: row.try_get_by_index(2).map_err(store_err)?,
-        version: row.try_get_by_index(3).map_err(store_err)?,
-        build: u64::try_from(row.try_get_by_index::<i64>(4).map_err(store_err)?).unwrap_or(0),
-        notes: row.try_get_by_index(5).map_err(store_err)?,
-        localized_notes: serde_json::from_str(&localized_raw)
-            .map_err(|err| NshError::Store(format!("decode localized_notes: {err}")))?,
-        platforms: serde_json::from_str(&platforms_raw)
-            .map_err(|err| NshError::Store(format!("decode platforms: {err}")))?,
-        created_at_ms: row.try_get_by_index(8).map_err(store_err)?,
-    })
+/// 返回使用自定义 [`NshTables`] 的 SeaORM 迁移条目。
+#[cfg(feature = "seaorm-migration")]
+pub fn nsh_migrations_with_tables(
+    tables: NshTables,
+) -> Vec<Box<dyn crate::seaorm::sea_orm_migration::MigrationTrait>> {
+    delivery_migrations_with_tables(tables.to_delivery_tables())
 }
 
-pub(super) fn store_err(err: DbErr) -> NshError {
-    NshError::Store(err.to_string())
+impl NshStore for SqlNshStore {
+    fn put_package(&self, record: NshPackageRecord) -> NshStoreFuture<'_, ()> {
+        Box::pin(async move {
+            self.inner
+                .put_bundle(record.into())
+                .await
+                .map_err(NshError::from)
+        })
+    }
+
+    fn latest_package<'a>(
+        &'a self,
+        app_id: &'a str,
+        channel: &'a str,
+    ) -> NshStoreFuture<'a, Option<NshPackageRecord>> {
+        Box::pin(async move {
+            self.inner
+                .latest_bundle(app_id, channel)
+                .await
+                .map(|opt| opt.map(NshPackageRecord::from))
+                .map_err(NshError::from)
+        })
+    }
+
+    fn list_packages<'a>(
+        &'a self,
+        app_id: &'a str,
+        channel: &'a str,
+        limit: usize,
+    ) -> NshStoreFuture<'a, Vec<NshPackageRecord>> {
+        Box::pin(async move {
+            self.inner
+                .list_bundles(app_id, channel, limit)
+                .await
+                .map(|rows| rows.into_iter().map(NshPackageRecord::from).collect())
+                .map_err(NshError::from)
+        })
+    }
+
+    fn put_app_release(&self, release: NshAppRelease) -> NshStoreFuture<'_, ()> {
+        Box::pin(async move {
+            self.inner
+                .put_runtime_release(release.into())
+                .await
+                .map_err(NshError::from)
+        })
+    }
+
+    fn latest_app_release<'a>(
+        &'a self,
+        app_id: &'a str,
+        channel: &'a str,
+    ) -> NshStoreFuture<'a, Option<NshAppRelease>> {
+        Box::pin(async move {
+            self.inner
+                .latest_runtime_release(app_id, channel)
+                .await
+                .map(|opt| opt.map(NshAppRelease::from))
+                .map_err(NshError::from)
+        })
+    }
+
+    fn put_revocation_list(&self, list: NshRevocationList) -> NshStoreFuture<'_, ()> {
+        Box::pin(async move {
+            self.inner
+                .put_revocation_list(list.into())
+                .await
+                .map_err(NshError::from)
+        })
+    }
+
+    fn latest_revocation_list<'a>(
+        &'a self,
+        app_id: &'a str,
+    ) -> NshStoreFuture<'a, Option<NshRevocationList>> {
+        Box::pin(async move {
+            self.inner
+                .latest_revocation_list(app_id)
+                .await
+                .map(|opt| opt.map(NshRevocationList::from))
+                .map_err(NshError::from)
+        })
+    }
+
+    fn put_asset_blob<'a>(
+        &'a self,
+        app_id: &'a str,
+        channel: &'a str,
+        file_name: &'a str,
+        bytes: Vec<u8>,
+    ) -> NshStoreFuture<'a, ()> {
+        Box::pin(async move {
+            self.inner
+                .put_asset_blob(app_id, channel, file_name, Bytes::from(bytes))
+                .await
+                .map_err(NshError::from)
+        })
+    }
+
+    fn get_asset_blob<'a>(
+        &'a self,
+        app_id: &'a str,
+        channel: &'a str,
+        file_name: &'a str,
+    ) -> NshStoreFuture<'a, Option<Vec<u8>>> {
+        Box::pin(async move {
+            self.inner
+                .get_asset_blob(app_id, channel, file_name)
+                .await
+                .map(|opt| opt.map(|b| b.to_vec()))
+                .map_err(NshError::from)
+        })
+    }
 }

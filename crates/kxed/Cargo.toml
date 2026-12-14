@@ -67,6 +67,8 @@ client-meta = ["client-meta-ip", "client-meta-device"]
 client-meta-ip = ["dep:kxed-plugins", "kxed-plugins/client-meta-ip"]
 client-meta-device = ["dep:kxed-plugins", "kxed-plugins/client-meta-device"]
 client-meta-update = ["http-client", "dep:kxed-plugins", "kxed-plugins/client-meta-update"]
+delivery = ["dep:kxed-plugins", "kxed-plugins/delivery"]
+delivery-sql = ["delivery", "seaorm-migration", "kxed-plugins/delivery-sql"]
 domain-events = ["dep:kxed-plugins", "kxed-plugins/domain-events"]
 domain-events-sql = ["domain-events", "seaorm-migration", "kxed-plugins/domain-events-sql"]
 domain-events-mesh = ["domain-events", "mesh", "kxed-plugins/domain-events-mesh"]
@@ -146,6 +148,7 @@ search-typesense = ["search", "kxed-plugins/search-typesense"]
 templates = ["dep:kxed-plugins", "kxed-plugins/templates"]
 templates-autoreload = ["templates", "kxed-plugins/templates-autoreload"]
 vite = ["dep:kxed-plugins", "kxed-plugins/vite", "rpc-ts"]
+web-ssr = ["dep:kxed-plugins", "kxed-plugins/web-ssr"]
 webhook = ["dep:kxed-plugins", "kxed-plugins/webhook"]
 webhook-http = ["webhook", "http-client", "kxed-plugins/webhook-http"]
 webhook-sql = ["webhook", "seaorm-migration", "kxed-plugins/webhook-sql"]
@@ -253,6 +256,11 @@ rustdoc-args = ["--cfg", "docsrs"]
 name = "nsh-ssr"
 path = "examples/nsh-ssr/main.rs"
 required-features = ["nsh-ssr"]
+
+[[example]]
+name = "web-ssr-solid"
+path = "examples/web-ssr-solid/main.rs"
+required-features = ["web-ssr"]
 
 [lints]
 workspace = true

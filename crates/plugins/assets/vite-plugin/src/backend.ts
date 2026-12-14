@@ -193,6 +193,7 @@ export class BackendSupervisor {
         outPath: options.types.out,
         source: options.types.source,
         target: options.types.target,
+        localDescribe: options.types.localDescribe,
         desktop: options.types.desktop,
         targetUrl: toHttpUrl(`127.0.0.1:${this.deps.port}`),
         tokenEnv: options.types.token?.env,

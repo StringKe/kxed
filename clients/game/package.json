@@ -1,0 +1,18 @@
+{
+  "name": "@kxed/game",
+  "version": "0.0.19-alpha",
+  "private": true,
+  "description": "PixiJS 2D game rendering vertical extension for kxed (@kxed/game-core, @kxed/game-pixi, @kxed/game-web)",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "core",
+    "pixi",
+    "web"
+  ],
+  "scripts": {
+    "typecheck": "npm --prefix core run typecheck && npm --prefix pixi run typecheck && npm --prefix web run typecheck",
+    "test": "npm --prefix core test && npm --prefix pixi test && npm --prefix web test",
+    "build": "npm --prefix core run build && npm --prefix pixi run build && npm --prefix web run build"
+  }
+}

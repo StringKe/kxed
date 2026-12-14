@@ -1,0 +1,251 @@
+import { createRoot, createSignal, getOwner, onCleanup, type Accessor } from 'solid-js'
+import {
+  notifyReady,
+  resetBootReadyStateForTests,
+  type AvailableUpdateInfo,
+  type NativeUpdaterBridge,
+  type NotifyReadyOptions,
+  type NotifyReadyResult,
+  type ServiceWorkerLike,
+  type UpdateKind,
+  type UpdateStatus,
+  type UpdaterWindowLike,
+} from './notify_ready.js'
+import { detectPlatform, type PlatformGlobals } from './platform_detect.js'
+
+export {
+  notifyReady,
+  resetBootReadyStateForTests,
+  type AvailableUpdateInfo,
+  type NativeUpdaterBridge,
+  type NotifyReadyOptions,
+  type NotifyReadyResult,
+  type ServiceWorkerLike,
+  type UpdateKind,
+  type UpdateStatus,
+  type UpdaterWindowLike,
+}
+
+export interface UseAppUpdateOptions {
+  globals?: PlatformGlobals & { window?: UpdaterWindowLike }
+  bridge?: NativeUpdaterBridge
+  autoReloadOnPreloadError?: boolean
+  preloadReloadGuardKey?: string
+  onBeforeReload?: () => void
+}
+
+export interface AppUpdateState {
+  readonly status: Accessor<UpdateStatus>
+  readonly updateInfo: Accessor<AvailableUpdateInfo | null>
+  readonly progress: Accessor<number>
+  readonly error: Accessor<unknown>
+  readonly preloadError: Accessor<boolean>
+  checkForUpdate(): Promise<AvailableUpdateInfo | null>
+  applyUpdate(): Promise<void>
+  notifyReady(force?: boolean): Promise<NotifyReadyResult>
+  reportUpgradeRequired(detail?: Partial<AvailableUpdateInfo>): void
+  dismiss(): void
+  dispose(): void
+}
+
+const DEFAULT_PRELOAD_GUARD_KEY = 'kxed:preload_reload_ts'
+
+/** 统一热更钩子：聚合原生壳 A/B 槽/底座升级、PWA SW waiting 激活、426 升级门控与 vite:preloadError 软刷新恢复。 */
+export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState {
+  const win = options.globals?.window ?? (typeof window !== 'undefined' ? (window as unknown as UpdaterWindowLike) : undefined)
+  const info = detectPlatform(options.globals ?? (win ? { window: win as never } : undefined))
+  const bridge = options.bridge ?? win?.__KXED_UPDATER__ ?? win?.Capacitor?.Plugins?.KxedUpdater
+  const guardKey = options.preloadReloadGuardKey ?? DEFAULT_PRELOAD_GUARD_KEY
+
+  let disposeRoot = () => {}
+  let waitingWorker: ServiceWorkerLike | null = null
+  let disposed = false
+
+  const state = createRoot((rootDispose) => {
+    disposeRoot = rootDispose
+    const [status, setStatus] = createSignal<UpdateStatus>('idle')
+    const [updateInfo, setUpdateInfo] = createSignal<AvailableUpdateInfo | null>(null)
+    const [progress, setProgress] = createSignal(0)
+    const [error, setError] = createSignal<unknown>(null)
+    const [preloadError, setPreloadError] = createSignal(false)
+
+    const triggerReload = () => {
+      options.onBeforeReload?.()
+      win?.location?.reload()
+    }
+
+    const handlePreloadError = (event: unknown) => {
+      if (disposed) return
+      const maybePrevent = (event as { preventDefault?: () => void })?.preventDefault
+      maybePrevent?.()
+      setPreloadError(true)
+      setUpdateInfo({ kind: 'preload-error', mandatory: true })
+      setStatus('ready')
+
+      if (options.autoReloadOnPreloadError !== false) {
+        try {
+          const lastStr = win?.sessionStorage?.getItem(guardKey)
+          const now = Date.now()
+          const last = lastStr ? Number(lastStr) : 0
+          if (!last || now - last > 15_000) {
+            win?.sessionStorage?.setItem(guardKey, String(now))
+            triggerReload()
+          }
+        } catch {
+          triggerReload()
+        }
+      }
+    }
+
+    const handleControllerChange = () => {
+      if (!disposed && status() === 'downloading') {
+        triggerReload()
+      }
+    }
+
+    win?.addEventListener?.('vite:preloadError', handlePreloadError)
+    win?.navigator?.serviceWorker?.addEventListener?.('controllerchange', handleControllerChange)
+
+    const inspectServiceWorker = async (): Promise<AvailableUpdateInfo | null> => {
+      const sw = win?.navigator?.serviceWorker
+      if (!sw?.getRegistrations || info.isNative) return null
+      const regs = await sw.getRegistrations()
+      for (const reg of regs) {
+        if (reg.waiting) {
+          waitingWorker = reg.waiting
+          const next: AvailableUpdateInfo = { kind: 'sw-waiting' }
+          setUpdateInfo(next)
+          setStatus('ready')
+          return next
+        }
+      }
+      return null
+    }
+
+    const checkForUpdate = async (): Promise<AvailableUpdateInfo | null> => {
+      if (disposed) return null
+      setStatus('checking')
+      setError(null)
+      try {
+        if (bridge?.checkForUpdate) {
+          const result = await bridge.checkForUpdate()
+          if (result && result.kind !== 'none') {
+            setUpdateInfo(result)
+            setStatus('ready')
+            return result
+          }
+          setUpdateInfo(null)
+          setStatus('idle')
+          return null
+        }
+
+        if (info.kind === 'tauri') {
+          const invoke = win?.__TAURI__?.core?.invoke ?? win?.__TAURI_INTERNALS__?.invoke
+          if (invoke) {
+            const result = (await invoke('kxed_updater_check', {})) as AvailableUpdateInfo | null
+            if (result && result.kind !== 'none') {
+              setUpdateInfo(result)
+              setStatus('ready')
+              return result
+            }
+          }
+        }
+
+        const swHit = await inspectServiceWorker()
+        if (swHit) return swHit
+
+        setUpdateInfo(null)
+        setStatus('idle')
+        return null
+      } catch (err) {
+        setError(err)
+        setStatus('error')
+        return null
+      }
+    }
+
+    const applyUpdate = async (): Promise<void> => {
+      const current = updateInfo()
+      if (!current || current.kind === 'none') return
+      setError(null)
+
+      if (current.kind === 'preload-error') {
+        triggerReload()
+        return
+      }
+
+      if (current.kind === 'sw-waiting' && waitingWorker) {
+        setStatus('downloading')
+        waitingWorker.postMessage({ type: 'SKIP_WAITING' })
+        return
+      }
+
+      setStatus('downloading')
+      setProgress(0)
+      try {
+        if (bridge?.applyUpdate) {
+          await bridge.applyUpdate()
+          setProgress(100)
+          setStatus('idle')
+          return
+        }
+        if (info.kind === 'tauri') {
+          const invoke = win?.__TAURI__?.core?.invoke ?? win?.__TAURI_INTERNALS__?.invoke
+          if (invoke) {
+            await invoke('kxed_updater_apply', {})
+            setProgress(100)
+            setStatus('idle')
+            return
+          }
+        }
+        triggerReload()
+      } catch (err) {
+        setError(err)
+        setStatus('error')
+      }
+    }
+
+    const reportUpgradeRequired = (detail: Partial<AvailableUpdateInfo> = {}) => {
+      setUpdateInfo({
+        kind: info.isNative ? 'native-runtime' : 'sw-waiting',
+        mandatory: true,
+        ...detail,
+      })
+      setStatus('available')
+    }
+
+    const dismiss = () => {
+      if (updateInfo()?.mandatory) return
+      setUpdateInfo(null)
+      setStatus('idle')
+    }
+
+    const dispose = () => {
+      if (disposed) return
+      disposed = true
+      win?.removeEventListener?.('vite:preloadError', handlePreloadError)
+      win?.navigator?.serviceWorker?.removeEventListener?.('controllerchange', handleControllerChange)
+      disposeRoot()
+    }
+
+    return {
+      status,
+      updateInfo,
+      progress,
+      error,
+      preloadError,
+      checkForUpdate,
+      applyUpdate,
+      notifyReady: (force?: boolean) => notifyReady({ globals: options.globals, bridge, force }),
+      reportUpgradeRequired,
+      dismiss,
+      dispose,
+    }
+  })
+
+  if (getOwner()) {
+    onCleanup(() => state.dispose())
+  }
+
+  return state
+}

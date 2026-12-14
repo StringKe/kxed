@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { createRpc, type Change, type CreateOrder, type FrameStream, type orders_Order, type Transport } from './generated/kxed-rpc.ts'
+import { createRpc, hybridTransport, PROCEDURES, type Change, type CreateOrder, type FrameStream, type orders_Order, type Transport } from './generated/kxed-rpc.ts'
 
 const order: orders_Order = { id: 7, sku: 'A-1', status: { status: 'shipped', carrier: 'SF' }, note: null }
 
@@ -44,4 +44,26 @@ test('a generated subscription is an AsyncIterable of its element type', async (
   const seen: number[] = []
   for await (const change of rpc.orders.feed({ shop_id: 1 })) seen.push(change.order.id)
   assert.deepEqual(seen, [7])
+})
+
+test('generated client works with embedded hybridTransport and PROCEDURES metadata', async () => {
+  const { calls: localCalls, fake: local } = transport()
+  const { calls: remoteCalls, fake: remote } = transport()
+  const hybrid = hybridTransport({
+    local,
+    remote,
+    localPrefixes: ['session.'],
+    knownProcedures: PROCEDURES,
+  })
+  const rpc = createRpc({ transport: hybrid })
+  await rpc.session.current()
+  await rpc.orders.create({ sku: 'A-1', qty: 1 })
+  assert.deepEqual(
+    localCalls.map((c) => c.name),
+    ['session.current'],
+  )
+  assert.deepEqual(
+    remoteCalls.map((c) => c.name),
+    ['orders.create'],
+  )
 })

@@ -156,3 +156,21 @@ fn bundled_plugin_matches_committed_golden_byte_for_byte() {
         path.display()
     );
 }
+
+#[test]
+fn bundled_plugin_exposes_multi_target_ssr_delivery_pwa_and_safety_types() {
+    for expected in [
+        "'tauri' | 'capacitor' | 'webview' | 'nsh'",
+        "localDescribe?: string",
+        "KxedSsrOptions",
+        "KxedDeliveryOptions",
+        "KxedPwaOptions",
+        "KxedSafetyOptions",
+        "virtual:kxed-pwa",
+    ] {
+        assert!(
+            PLUGIN_SOURCE.contains(expected),
+            "bundled kxed-vite.ts missing `{expected}`"
+        );
+    }
+}

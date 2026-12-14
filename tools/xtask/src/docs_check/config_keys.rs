@@ -28,6 +28,7 @@ pub const NOT_CONFIG_KEYS: &[&str] = &[
     "presence.site",
     "rpc.docs.search",
     "rpc.orders.create",
+    "server.url",
     "session.current",
 ];
 

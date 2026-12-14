@@ -6,6 +6,14 @@
 
 ### 新增
 
+- **通用客户端分发与 NSH 重构（`kxed`：`delivery`、`delivery-sql`、`nsh`）**。新增 `DeliveryPlugin`、`DeliveryHandle` 与 `/_delivery` 分发路由，统一热更清单、基座版本、扩展资源包与吊销列表；`NshPlugin` 底层委托至 `DeliveryHandle` 并移除旧 `nsh/rpc.rs` 与 `nsh/crypto.rs`。
+
+- **内嵌 Web 服务端渲染（`kxed`：`web-ssr`）**。新增 `WebSsrPlugin`、`SsrContributor`、`SsrDocumentHook`、`SsrCookiePolicy` 与 `web-ssr check` 离线冒烟校验，在进程内提供白名单模块沙箱与并发、超时及内存限流；并通过 `third_party/rquickjs-sys` 符号前缀隔离与 `nsh-ssr` 共存。
+
+- **多端 RPC 与 Vite 插件扩展（`kxed`：`rpc-ts`、`vite`）**。`rpc-ts` 新增多目标传输、本地与混合路由及子应用受限通道；`vite-plugin` 新增多端配置、SSR Watch 与离线校验、热更包构建及发布前安全检查。
+
+- **跨端客户端底座与前端运行时（`clients/`）**。新增 `clients/core`、`clients/tauri`、`clients/webview`、`clients/capacitor`、`clients/solid`、`clients/game` 与 `cargo xtask clients check` 门禁。
+
 - **Record 动作弹窗读取所属记录（`kxed-livecell`：`fly`）**。新增 `ClosureCtx::record()`。列表行、详情页和编辑页页头的 `Record` 动作及其弹窗字段可以读到这条记录的投影，用来按记录算下拉选项或文案。以前弹窗字段只能读弹窗自己的输入，按记录算的下拉在详情页上是空的。弹窗字段的 `ctx.get` 行为不变。详见 [弹窗读取所属记录](crates/livecell/docs/FLY.md#弹窗读取所属记录)。
 
 - **Fly 越权提交写入操作日志（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly-seaorm`）**。资源的删除、保存、新建、行内编辑、恢复、转移和自定义动作在提交时被授权拒绝，或直接打开无权查看的记录页时，写一行 `kind = denied`，记下资源、操作、记录标识、租户和真实操作者。渲染时的权限探测、表单校验失败和版本冲突不记。同一操作者对同一资源同一操作 60 秒内只写一行，其余次数记在下一行的 `suppressed`。操作审计日志页新增该类型。详见 [越权提交留痕](crates/livecell/docs/FLY.md#越权提交留痕)。

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 pub struct RpcTsOptions {
     pub target: RpcTarget,
     pub int64: RpcInt64Mode,
+    pub nsh_signals: bool,
 }
 
 impl RpcTsOptions {
@@ -28,14 +29,24 @@ impl RpcTsOptions {
         self.int64 = int64;
         self
     }
+
+    pub fn with_nsh_signals(mut self, enabled: bool) -> Self {
+        self.nsh_signals = enabled;
+        self
+    }
 }
 
-/// 生成哪一端的客户端：`web` 只含服务端描述里的 procedure，`desktop` 再并入只在桌面存在的那些。
+/// 生成哪一端的客户端：`web` 只含服务端描述里的 procedure；其余客户端目标可再并入端侧本地描述。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RpcTarget {
     #[default]
     Web,
+    /// `tauri` 的向后兼容别名。
     Desktop,
+    Tauri,
+    Capacitor,
+    Webview,
+    Nsh,
 }
 
 impl std::str::FromStr for RpcTarget {
@@ -45,7 +56,13 @@ impl std::str::FromStr for RpcTarget {
         match value {
             "web" => Ok(Self::Web),
             "desktop" => Ok(Self::Desktop),
-            other => Err(format!("unknown target `{other}`; use web or desktop")),
+            "tauri" => Ok(Self::Tauri),
+            "capacitor" => Ok(Self::Capacitor),
+            "webview" => Ok(Self::Webview),
+            "nsh" => Ok(Self::Nsh),
+            other => Err(format!(
+                "unknown target `{other}`; use web, tauri, capacitor, webview, nsh, or desktop"
+            )),
         }
     }
 }
@@ -55,42 +72,72 @@ impl RpcTarget {
         match self {
             Self::Web => "web",
             Self::Desktop => "desktop",
+            Self::Tauri => "tauri",
+            Self::Capacitor => "capacitor",
+            Self::Webview => "webview",
+            Self::Nsh => "nsh",
+        }
+    }
+
+    /// 是否允许并入第二份本地/宿主描述文件（除 `web` 外均支持）。
+    pub fn supports_local_describe(self) -> bool {
+        !matches!(self, Self::Web)
+    }
+
+    fn default_transport_expr(self) -> &'static str {
+        match self {
+            Self::Web => "(typeof (globalThis as { __kxed_ssr_call?: unknown }).__kxed_ssr_call === 'function' ? ssrTransport() : fetchTransport())",
+            Self::Desktop | Self::Tauri => "tauriTransport()",
+            Self::Capacitor => "capacitorTransport()",
+            Self::Webview => "webviewTransport()",
+            Self::Nsh => "nshTransport()",
         }
     }
 }
 
-/// `server` 是 `./app rpc describe` 的输出；`desktop` 是桌面 binary 的同一份输出，只在 `RpcTarget::Desktop` 时读。
+/// `server` 是 `./app rpc describe` 的输出；`local` 是宿主/端侧本地 binary 的同一份输出（非 `web` 目标时可选传入）。
 pub fn generate(
     server: &Value,
-    desktop: Option<&Value>,
+    local: Option<&Value>,
     target: RpcTarget,
 ) -> Result<String, String> {
-    generate_with(server, desktop, RpcTsOptions::new().with_target(target))
+    generate_with(server, local, RpcTsOptions::new().with_target(target))
 }
 
-/// 按给定 [`RpcTsOptions`] 生成 TypeScript 客户端源码，可切换 `i64`/`u64` 映射模式。
+/// 按给定 [`RpcTsOptions`] 生成 TypeScript 客户端源码，可切换 `i64`/`u64` 映射模式与 NSH 信号钩子。
 pub fn generate_with(
     server: &Value,
-    desktop: Option<&Value>,
+    local: Option<&Value>,
     options: RpcTsOptions,
 ) -> Result<String, String> {
     let target = options.target;
     let int64 = options.int64;
-    let documents: Vec<&Value> = match (target, desktop) {
-        (RpcTarget::Web, None) => vec![server],
-        (RpcTarget::Web, Some(_)) => {
-            return Err("a desktop description only applies to --target desktop".to_owned())
+    if options.nsh_signals && target != RpcTarget::Nsh {
+        return Err("--nsh-signals only applies to --target nsh".to_owned());
+    }
+    let documents: Vec<&Value> = match (target.supports_local_describe(), local) {
+        (false, None) => vec![server],
+        (false, Some(_)) => {
+            return Err("a local/desktop description does not apply to --target web".to_owned())
         }
-        (RpcTarget::Desktop, desktop) => std::iter::once(server).chain(desktop).collect(),
+        (true, local) => std::iter::once(server).chain(local).collect(),
     };
     let model = Model::read(&documents)?;
     let idempotent = crate::rpc::codegen::idempotent_by_name(&documents)?;
-    let reserved = runtime_exports();
+    let reserved = crate::rpc::codegen::ts::runtime_exports();
     let int64_banner = match int64 {
         RpcInt64Mode::Number => "",
         RpcInt64Mode::String => "，int64 string",
     };
-    let mut out = format!("// 由 `./app rpc ts` 生成（api_version {}，target {}{int64_banner}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n", model.api_version, target.as_str());
+    let nsh_banner = if options.nsh_signals {
+        "，nsh signals"
+    } else {
+        ""
+    };
+    let mut out = format!("// 由 `./app rpc ts` 生成（api_version {}，target {}{int64_banner}{nsh_banner}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n", model.api_version, target.as_str());
+    if options.nsh_signals {
+        out.push_str("import { signal } from 'nsh'\n\n");
+    }
     out.push_str(&crate::rpc::codegen::ts::runtime_source());
     out.push_str(&format!(
         "\nexport const API_VERSION = {}\n",
@@ -98,9 +145,10 @@ pub fn generate_with(
     ));
     for (name, schema) in &model.types {
         if reserved.contains(&name.as_str())
-            || name == "Rpc"
-            || name == "API_VERSION"
-            || name == "PROCEDURES"
+            || matches!(
+                name.as_str(),
+                "Rpc" | "API_VERSION" | "PROCEDURES" | "CreateRpcOptions" | "NshRpcQueryState"
+            )
         {
             return Err(format!("type `{name}` clashes with a name of the generated client; rename it with #[schema(as = ..)]"));
         }
@@ -136,20 +184,52 @@ pub fn generate_with(
         ));
     }
     out.push_str("}\n\n");
+    out.push_str("export type CreateRpcOptions = Omit<RpcOptions, 'transport'> & { transport?: Transport }\n\n");
     out.push_str("/** 带上生成时的 `API_VERSION`；服务端 `rpc.min_api_version` 高于它时调用返回 426 `rpc_upgrade_required`。 */\n");
-    out.push_str("export function createRpc(options: RpcOptions): Rpc {\n  return createRpcClient<Rpc>({ apiVersion: API_VERSION, ...options }, PROCEDURES)\n}\n");
-    Ok(out)
+    out.push_str(&format!(
+        "export function createRpc(options: CreateRpcOptions = {{}}): Rpc {{\n  const transport = options.transport ?? {}\n  return createRpcClient<Rpc>({{ apiVersion: API_VERSION, ...options, transport }}, PROCEDURES)\n}}\n",
+        target.default_transport_expr()
+    ));
+    if options.nsh_signals {
+        out.push_str(
+            r#"
+export interface NshRpcQueryState<T> {
+  data: () => T | undefined
+  loading: () => boolean
+  error: () => RpcError | Error | null
+  refetch: () => Promise<T | undefined>
 }
 
-/// 运行时导出的名字，命名类型不能与它们同名。
-fn runtime_exports() -> Vec<&'static str> {
-    crate::rpc::codegen::ts::ERRORS
-        .lines()
-        .chain(crate::rpc::codegen::ts::RUNTIME.lines())
-        .filter_map(|line| line.strip_prefix("export "))
-        .filter_map(|rest| rest.split_whitespace().nth(1))
-        .map(|name| name.split(['<', '(', ' ', ':', '=']).next().unwrap_or(name))
-        .collect()
+export function createNshRpcQuery<T>(fetcher: () => Promise<T>, initial?: { data: T }): NshRpcQueryState<T> {
+  const data = signal<T | undefined>(initial?.data)
+  const loading = signal<boolean>(false)
+  const error = signal<RpcError | Error | null>(null)
+  const refetch = async (): Promise<T | undefined> => {
+    loading.set(true)
+    error.set(null)
+    try {
+      const result = await fetcher()
+      data.set(result)
+      return result
+    } catch (err) {
+      error.set(err instanceof Error ? err : new Error(String(err)))
+      return undefined
+    } finally {
+      loading.set(false)
+    }
+  }
+  if (initial === undefined) void refetch()
+  return {
+    data: () => data(),
+    loading: () => loading(),
+    error: () => error(),
+    refetch,
+  }
+}
+"#,
+        );
+    }
+    Ok(out)
 }
 
 #[derive(Default)]

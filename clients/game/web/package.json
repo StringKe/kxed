@@ -1,0 +1,52 @@
+{
+  "name": "@kxed/game-web",
+  "version": "0.0.19-alpha",
+  "private": true,
+  "description": "SolidJS game WebUI shell, SSR-safe PixiStage bridge (webglcontextlost recovery + ResizeObserver), GameShell and CountdownBar, built on @kxed/solid",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kxed/game-core": "file:../core",
+    "@kxed/solid": "file:../../solid"
+  },
+  "peerDependencies": {
+    "@kxed/game-core": "^0.0.19-alpha",
+    "@kxed/game-pixi": "^0.0.19-alpha",
+    "@kxed/solid": "^0.0.19-alpha",
+    "solid-js": "^1.9.5"
+  },
+  "peerDependenciesMeta": {
+    "@kxed/game-pixi": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@kxed/game-pixi": "file:../pixi",
+    "@types/node": "^22.13.10",
+    "jsdom": "^26.0.0",
+    "solid-js": "^1.9.5",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vite-plugin-dts": "^4.5.3",
+    "vite-plugin-solid": "^2.11.0",
+    "vitest": "^3.1.1"
+  }
+}

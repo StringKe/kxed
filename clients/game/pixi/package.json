@@ -1,0 +1,45 @@
+{
+  "name": "@kxed/game-pixi",
+  "version": "0.0.19-alpha",
+  "private": true,
+  "description": "PixiJS 8, Spine 4.2, GSAP 2D game rendering vertical extension built on @kxed/solid and @kxed/game-core",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kxed/game-core": "file:../core",
+    "@kxed/solid": "file:../../solid"
+  },
+  "peerDependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.2.0",
+    "@kxed/game-core": "^0.0.19-alpha",
+    "@kxed/solid": "^0.0.19-alpha",
+    "gsap": "^3.12.0",
+    "pixi.js": "^8.0.0",
+    "solid-js": "^1.9.5"
+  },
+  "devDependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.2.0",
+    "gsap": "^3.12.0",
+    "pixi.js": "^8.0.0",
+    "solid-js": "^1.9.5",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

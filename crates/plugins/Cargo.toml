@@ -172,6 +172,27 @@ client-meta-update = [
     "dep:tempfile",
 ]
 
+delivery = [
+    "dep:axum",
+    "dep:base64",
+    "dep:bytes",
+    "dep:const-hex",
+    "dep:parking_lot",
+    "dep:ring",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:tokio",
+    "dep:tracing",
+]
+delivery-sql = [
+    "delivery",
+    "seaorm",
+    "seaorm-migration",
+    "dep:sea-orm",
+    "kxed-core/sea-orm",
+]
+
 domain-events = [
     "dep:futures-util",
     "dep:kxed-duration",
@@ -420,6 +441,7 @@ object-store = [
     "dep:walkdir",
 ]
 nsh = [
+    "delivery",
     "tokio/fs",
     "dep:axum",
     "dep:base64",
@@ -432,7 +454,7 @@ nsh = [
     "dep:tokio",
     "dep:tracing",
 ]
-nsh-sql = ["nsh", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
+nsh-sql = ["nsh", "delivery-sql"]
 nsh-ssr = ["nsh", "dep:getrandom", "dep:nsh-base", "dep:nsh-core", "dep:nsh-engine", "dep:url"]
 
 object-store-multipart = ["object-store"]
@@ -731,6 +753,41 @@ templates-autoreload = ["templates", "dep:tokio"]
 
 vite = ["rpc-ts"]
 
+web-ssr = [
+    "dep:axum",
+    "dep:bytes",
+    "dep:const-hex",
+    "dep:futures-util",
+    "dep:getrandom",
+    "dep:kxed-runtime",
+    "kxed-runtime/procedure",
+    "dep:kxed-web-site",
+    "dep:llrt_abort",
+    "dep:llrt_buffer",
+    "dep:llrt_crypto",
+    "llrt_crypto/crypto-ring",
+    "dep:llrt_encoding",
+    "dep:llrt_events",
+    "dep:llrt_intl",
+    "dep:llrt_stream_web",
+    "dep:llrt_timers",
+    "dep:llrt_url",
+    "dep:llrt_util",
+    "dep:notify-fs",
+    "dep:parking_lot",
+    "dep:rquickjs",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:tokio",
+    "tokio/fs",
+    "tokio/rt",
+    "tokio/sync",
+    "tokio/time",
+    "dep:tracing",
+    "dep:url",
+]
+
 webhook = [
     "outbox",
     "dep:axum",
@@ -787,6 +844,16 @@ ipnet = { workspace = true, default-features = true, optional = true }
 jiff = { workspace = true, default-features = true, optional = true }
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["use_pem"], optional = true }
 lettre = { workspace = true, optional = true }
+llrt_abort = { workspace = true, optional = true }
+llrt_buffer = { workspace = true, optional = true }
+llrt_crypto = { workspace = true, optional = true }
+llrt_encoding = { workspace = true, optional = true }
+llrt_events = { workspace = true, optional = true }
+llrt_intl = { workspace = true, optional = true }
+llrt_stream_web = { workspace = true, optional = true }
+llrt_timers = { workspace = true, optional = true }
+llrt_url = { workspace = true, optional = true }
+llrt_util = { workspace = true, optional = true }
 log = { version = "0.4.34", optional = true }
 mail-parser = { workspace = true, optional = true }
 maxminddb = { workspace = true, optional = true }
@@ -807,6 +874,7 @@ prost-types = { workspace = true, default-features = true, optional = true }
 regex = { version = "1", default-features = false, features = ["std", "perf-dfa", "unicode-case", "unicode-perl"], optional = true }
 reqwest = { workspace = true, features = ["rustls", "http2", "query"], optional = true }
 ring = { workspace = true, default-features = true, optional = true }
+rquickjs = { workspace = true, features = ["std", "futures", "loader", "macro", "array-buffer", "either", "classes", "properties", "parallel"], optional = true }
 rustls = { workspace = true, optional = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls"], optional = true }
 sea-orm-migration = { workspace = true, optional = true }

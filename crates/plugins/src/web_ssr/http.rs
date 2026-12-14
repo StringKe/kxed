@@ -1,0 +1,311 @@
+use crate::web_ssr::bridge::{
+    validate_same_origin_redirect, validate_ssr_status, SsrRequestBridge, SsrResponseCookies,
+};
+use crate::web_ssr::context::{assemble_default_context, extract_safe_headers, KxedSsrRequest};
+use crate::web_ssr::cookie::{
+    append_set_cookies, apply_cache_and_vary_headers, SsrCookiePolicy, SsrSetCookie,
+};
+use crate::web_ssr::document::{assemble_document, DocumentAssemblyInput};
+use crate::web_ssr::error::WebSsrError;
+use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook};
+use crate::web_ssr::http_assets::{
+    apply_extra_headers, looks_like_static_asset, run_contributors, run_document_hooks,
+    sanitize_relative_path, serve_static_file,
+};
+use crate::web_ssr::runtime::SsrRuntime;
+use axum::extract::{Path, Request, State};
+use axum::http::header::{CACHE_CONTROL, LOCATION};
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
+use kxed_core::plugin::AppState;
+use kxed_core::{AppCtx, AppErr};
+use parking_lot::RwLock;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Semaphore;
+use url::Url;
+
+pub(crate) struct WebSsrState {
+    pub web_dir: PathBuf,
+    pub index_html: RwLock<String>,
+    pub build_id: RwLock<String>,
+    pub origin: Url,
+    pub runtime: Arc<dyn SsrRuntime>,
+    pub permits: Arc<Semaphore>,
+    pub budget: Duration,
+    pub max_calls: usize,
+    pub api_version: u32,
+    pub cookie_policy: SsrCookiePolicy,
+    pub extra_auth_cookies: Vec<String>,
+    pub unrendered_routes: Vec<String>,
+    pub contributors: Vec<Arc<dyn SsrContributor>>,
+    pub document_hooks: Vec<Arc<dyn SsrDocumentHook>>,
+    pub declared_features: Vec<String>,
+    pub dev_vite_client: Option<String>,
+}
+
+impl WebSsrState {
+    pub fn should_render_path(&self, path: &str) -> bool {
+        !self.unrendered_routes.iter().any(|route| {
+            path.strip_prefix(route.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+}
+
+pub(crate) fn router(state: Arc<WebSsrState>, mount_path: &str) -> Router {
+    let mount = mount_path.trim_end_matches('/');
+    let root_path = if mount.is_empty() {
+        "/".to_owned()
+    } else {
+        mount.to_owned()
+    };
+    let wildcard_path = format!("{mount}/{{*path}}");
+
+    Router::new()
+        .route(&root_path, get(serve_root))
+        .route(&wildcard_path, get(serve_wildcard))
+        .with_state(state)
+}
+
+async fn serve_root(
+    State(state): State<Arc<WebSsrState>>,
+    request: Request,
+) -> Result<Response, AppErr> {
+    if state.should_render_path("/") {
+        return respond_ssr(&state, request).await;
+    }
+    serve_index(&state).await
+}
+
+async fn serve_wildcard(
+    State(state): State<Arc<WebSsrState>>,
+    Path(path): Path<String>,
+    request: Request,
+) -> Result<Response, AppErr> {
+    let safe = sanitize_relative_path(&path)?;
+    if looks_like_static_asset(&safe) {
+        return serve_static_file(&state.web_dir, &safe).await;
+    }
+    if safe != std::path::Path::new("index.html")
+        && tokio::fs::metadata(state.web_dir.join(&safe))
+            .await
+            .is_ok_and(|meta| meta.is_file())
+    {
+        return serve_static_file(&state.web_dir, &safe).await;
+    }
+    if !state.should_render_path(request.uri().path()) {
+        return serve_index(&state).await;
+    }
+    respond_ssr(&state, request).await
+}
+
+async fn serve_index(state: &WebSsrState) -> Result<Response, AppErr> {
+    let html = state.index_html.read().clone();
+    let mut resp = (StatusCode::OK, Html(html)).into_response();
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    Ok(resp)
+}
+
+pub(crate) async fn respond_ssr(state: &WebSsrState, request: Request) -> Result<Response, AppErr> {
+    let _permit = state
+        .permits
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "web_ssr renderer busy"))?;
+
+    let deadline = tokio::time::Instant::now() + state.budget;
+    let method = request.method().as_str().to_owned();
+    let mut full_url = state.origin.clone();
+    full_url.set_path(request.uri().path());
+    full_url.set_query(request.uri().query());
+    let url_str = full_url.to_string();
+
+    let app_ctx = AppCtx::from_extensions(request.extensions())
+        .unwrap_or_else(|_| AppCtx::new(AppState::default()));
+    if let Some(rc) = app_ctx.request_context() {
+        rc.attach(Arc::new(SsrResponseCookies::default()));
+    }
+
+    let exposed_cookies = state
+        .cookie_policy
+        .extract(request.headers(), &state.extra_auth_cookies);
+    let has_exposed_cookies = !exposed_cookies.is_empty();
+    let safe_headers = extract_safe_headers(request.headers());
+    #[cfg(feature = "session")]
+    let session = crate::session::Session::from_extensions(request.extensions()).ok();
+    #[cfg(not(feature = "session"))]
+    let session: Option<()> = None;
+    let raw_headers = request.headers().clone();
+    drop(request);
+
+    let csrf_token = extract_csrf_token(session).await;
+
+    let build_id = state.build_id.read().clone();
+    let mut ssr_ctx = assemble_default_context(
+        &app_ctx,
+        &raw_headers,
+        &exposed_cookies,
+        csrf_token,
+        &state.declared_features,
+        &build_id,
+        state.api_version,
+    )
+    .await
+    .map_err(AppErr::internal)?;
+
+    let (hydrated_namespaces, contrib_headers, contrib_cookies) = tokio::time::timeout_at(
+        deadline,
+        run_contributors(
+            &state.contributors,
+            &app_ctx,
+            &url_str,
+            &method,
+            &raw_headers,
+            &exposed_cookies,
+            &mut ssr_ctx,
+        ),
+    )
+    .await
+    .map_err(|_| timed_out())??;
+
+    let (hook_html, hook_attrs) = tokio::time::timeout_at(
+        deadline,
+        run_document_hooks(
+            &state.document_hooks,
+            &app_ctx,
+            &url_str,
+            &exposed_cookies,
+            &ssr_ctx,
+        ),
+    )
+    .await
+    .map_err(|_| timed_out())??;
+
+    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+    if remaining.is_zero() {
+        return Err(timed_out());
+    }
+
+    let bridge = SsrRequestBridge::new(
+        app_ctx.clone(),
+        tokio::runtime::Handle::current(),
+        state.origin.clone(),
+        ssr_ctx.trace_id.clone(),
+        ssr_ctx.api_version,
+        state.max_calls,
+    );
+    let hydrate_ctx = ssr_ctx.to_dehydrated(&hydrated_namespaces);
+    let csp_nonce = ssr_ctx.server_only.csp_nonce.clone();
+    let ssr_req = KxedSsrRequest {
+        url: url_str,
+        method,
+        headers: safe_headers,
+        cookies: exposed_cookies,
+        context: ssr_ctx,
+    };
+
+    let result = state
+        .runtime
+        .render(ssr_req, bridge.clone(), remaining)
+        .await
+        .map_err(map_ssr_error)?;
+
+    let response_meta = bridge.take_response_meta();
+    let procedure_cookies = bridge.take_procedure_cookies();
+    let dehydrated_calls = bridge.take_dehydrated_calls();
+    let mut all_cookies: Vec<SsrSetCookie> = Vec::new();
+    if let Some(c) = &result.set_cookies {
+        all_cookies.extend(c.iter().cloned());
+    }
+    all_cookies.extend(response_meta.set_cookies);
+    all_cookies.extend(contrib_cookies);
+    all_cookies.extend(procedure_cookies);
+
+    let force_private = hydrate_ctx.viewer.authenticated
+        || bridge.requires_private_no_store()
+        || !all_cookies.is_empty();
+
+    let redirect_target = match response_meta.redirect.or_else(|| result.redirect.clone()) {
+        Some(target) => {
+            Some(validate_same_origin_redirect(&target, &state.origin).map_err(AppErr::internal)?)
+        }
+        None => None,
+    };
+
+    if let Some(location) = redirect_target {
+        let mut resp = StatusCode::FOUND.into_response();
+        let loc_val =
+            HeaderValue::from_str(&location).map_err(|e| AppErr::internal(e.to_string()))?;
+        resp.headers_mut().insert(LOCATION, loc_val);
+        apply_extra_headers(
+            resp.headers_mut(),
+            &contrib_headers,
+            &result,
+            &response_meta.headers,
+        )?;
+        append_set_cookies(resp.headers_mut(), &all_cookies);
+        apply_cache_and_vary_headers(resp.headers_mut(), has_exposed_cookies, true);
+        return Ok(resp);
+    }
+
+    let status_u16 = response_meta.status.or(result.status).unwrap_or(200);
+    validate_ssr_status(status_u16, false).map_err(AppErr::internal)?;
+    let status = StatusCode::from_u16(status_u16).map_err(|e| AppErr::internal(e.to_string()))?;
+
+    let template = state.index_html.read().clone();
+    let html = assemble_document(&DocumentAssemblyInput {
+        template_html: &template,
+        result: &result,
+        response_head: response_meta.head.as_deref(),
+        response_html_attrs: &response_meta.html_attrs,
+        hook_html: &hook_html,
+        hook_html_attrs: &hook_attrs,
+        hydrate_ctx: &hydrate_ctx,
+        dehydrated_calls: &dehydrated_calls,
+        csp_nonce: csp_nonce.as_deref(),
+        dev_vite_client: state.dev_vite_client.as_deref(),
+    });
+
+    let mut resp = (status, Html(html)).into_response();
+    apply_extra_headers(
+        resp.headers_mut(),
+        &contrib_headers,
+        &result,
+        &response_meta.headers,
+    )?;
+    let emitted_cookies = append_set_cookies(resp.headers_mut(), &all_cookies);
+    apply_cache_and_vary_headers(
+        resp.headers_mut(),
+        has_exposed_cookies,
+        force_private || emitted_cookies,
+    );
+    Ok(resp)
+}
+
+#[cfg(feature = "session")]
+async fn extract_csrf_token(session: Option<crate::session::Session>) -> Option<String> {
+    let session = session?;
+    crate::session::csrf_token(&session).await.ok()
+}
+
+#[cfg(not(feature = "session"))]
+async fn extract_csrf_token(_session: Option<()>) -> Option<String> {
+    None
+}
+
+fn map_ssr_error(err: WebSsrError) -> AppErr {
+    match err {
+        WebSsrError::Timeout => timed_out(),
+        WebSsrError::Busy => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "web_ssr renderer busy"),
+        other => AppErr::internal(other.to_string()),
+    }
+}
+
+fn timed_out() -> AppErr {
+    AppErr::new(StatusCode::GATEWAY_TIMEOUT, "web_ssr render timed out")
+}

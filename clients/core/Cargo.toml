@@ -1,0 +1,45 @@
+[package]
+name = "kxed-client-core"
+description = "Shared client kernel for kxed-tauri and kxed-webview: A/B OTA, CAS pool, credentials, SnapshotPlugin, RpcRouter bridge, and sub-app sandbox."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false }
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+const-hex = { version = "1.19.3", default-features = false, features = ["std"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+keyring-core = "1.1.0"
+kxed-core = { path = "../../crates/core" }
+kxed-runtime = { path = "../../crates/runtime", features = ["procedure-client", "procedure-host"] }
+ring = "0.17.14"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["sync", "time", "macros", "rt"] }
+tokio-util = { version = "0.7.20", default-features = false }
+tracing = "0.1.44"
+uuid = { version = "1.29.2", features = ["v4"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+zstd = "0.14.4"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1.1.0"
+
+[dev-dependencies]
+kxed-core = { path = "../../crates/core", features = ["testing"] }
+kxed-runtime = { path = "../../crates/runtime", features = ["procedure-client", "procedure-host", "testing"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

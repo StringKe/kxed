@@ -1,0 +1,13 @@
+{
+  "name": "@kxed/capacitor-example",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "preflight": "node ../scripts/cap-preflight.mjs --config ./capacitor.config.ts --android-manifest ../android/src/main/AndroidManifest.xml",
+    "cap:sync": "node ../scripts/cap-preflight.mjs --strip --config ./capacitor.config.ts --out ./capacitor.config.json && npx cap sync"
+  },
+  "dependencies": {
+    "@kxed/capacitor": "workspace:*"
+  }
+}

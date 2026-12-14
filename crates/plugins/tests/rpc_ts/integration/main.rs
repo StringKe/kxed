@@ -302,6 +302,68 @@ fn int128_and_uint128_fields_always_map_to_string_in_generated_client() {
 }
 
 #[test]
+fn multi_target_codegen_binds_default_transports_and_optional_local_describe() {
+    let local = json!({
+        "api_version": 4,
+        "procedures": [{
+            "name": "device.info", "kind": "query", "stream": false, "description": "本机设备信息",
+            "input": { "root": { "type": "null" }, "types": {} },
+            "output": { "root": { "type": "string" }, "types": {} },
+        }],
+    });
+
+    for (target, expected_transport) in [
+        (RpcTarget::Desktop, "tauriTransport()"),
+        (RpcTarget::Tauri, "tauriTransport()"),
+        (RpcTarget::Capacitor, "capacitorTransport()"),
+        (RpcTarget::Webview, "webviewTransport()"),
+        (RpcTarget::Nsh, "nshTransport()"),
+    ] {
+        let parsed: RpcTarget = target.as_str().parse().unwrap();
+        assert_eq!(parsed, target);
+
+        let merged = generate(&description(), Some(&local), target).unwrap();
+        assert!(merged.contains("device:"), "{merged}");
+        assert!(merged.contains("info("), "{merged}");
+        assert!(
+            merged.contains(expected_transport),
+            "target `{}` missing default transport `{expected_transport}`",
+            target.as_str()
+        );
+        assert!(
+            merged.contains("export function hybridTransport("),
+            "all targets embed hybridTransport"
+        );
+        assert!(
+            !merged.contains("from 'nsh'"),
+            "default target `{}` must remain dependency-free",
+            target.as_str()
+        );
+    }
+
+    let nsh_with_signals = generate_with(
+        &description(),
+        None,
+        RpcTsOptions::new()
+            .with_target(RpcTarget::Nsh)
+            .with_nsh_signals(true),
+    )
+    .unwrap();
+    assert!(nsh_with_signals.contains("import { signal } from 'nsh'"));
+    assert!(nsh_with_signals.contains("export function createNshRpcQuery<T>"));
+
+    let invalid_signals = generate_with(
+        &description(),
+        None,
+        RpcTsOptions::new()
+            .with_target(RpcTarget::Web)
+            .with_nsh_signals(true),
+    )
+    .unwrap_err();
+    assert!(invalid_signals.contains("--nsh-signals"));
+}
+
+#[test]
 fn procedures_metadata_preserves_idempotent_flag() {
     let unit = json!({ "root": { "type": "null" }, "types": {} });
     let doc = json!({

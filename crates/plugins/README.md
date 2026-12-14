@@ -14,6 +14,7 @@ kxed-plugins = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "cache"]
 从 `kxed_plugins::seaorm` 和 `kxed_plugins::cache` 导入插件。通过 [PluginManager](../core/docs/PLUGIN.md) 声明依赖、提供配置，并检查启动和停机结果。
 
 - [本包 feature 与可选依赖](Cargo.toml)
+- [通用交付（`delivery`）](docs/DELIVERY.md) · [嵌入式 Web SSR（`web_ssr`）](docs/WEB-SSR.md) · [Native Shell（`nsh`）](docs/NSH.md)
 - [主包导出的类型](../kxed/src/plugins/mod.rs)
 - [自定义宿主示例](../../tests/repo/fixtures/direct-plugin-consumer)
 

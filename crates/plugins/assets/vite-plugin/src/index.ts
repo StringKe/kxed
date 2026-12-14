@@ -1,16 +1,54 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite'
 import { BackendSupervisor, createWatchFilter } from './backend.ts'
-import { readCargoMetadata, runCargoBuild } from './build.ts'
+import { runCargoBuild } from './build.ts'
 import { checkContract, syncContract } from './contract.ts'
-import { KXED_PLUGIN_REV, resolveOptions, type BackendMode, type KxedBackendOptions, type KxedDevOptions, type KxedPluginOptions, type KxedProxyOptions, type KxedTypesOptions, type KxedTypesToken, type ResolvedOptions, type TypesSource, type TypesTarget } from './options.ts'
+import { bindShutdownHooks, collectExistingPaths, collectWorkspaceWatchDirs, handleCloseBundle, resolveAttachTarget } from './hooks.ts'
+import {
+  KXED_PLUGIN_REV,
+  resolveOptions,
+  type BackendMode,
+  type KxedBackendOptions,
+  type KxedDeliveryOptions,
+  type KxedDeliveryPackOptions,
+  type KxedDevOptions,
+  type KxedPluginOptions,
+  type KxedProxyOptions,
+  type KxedPwaOptions,
+  type KxedSafetyOptions,
+  type KxedSsrCheckMode,
+  type KxedSsrOptions,
+  type KxedTypesOptions,
+  type KxedTypesToken,
+  type ResolvedOptions,
+  type TypesSource,
+  type TypesTarget,
+} from './options.ts'
 import { OverlayReporter } from './overlay.ts'
 import { buildProxyConfig, createReadinessMiddleware } from './proxy.ts'
-import { pickFreePort, readAddrFile, toHttpUrl } from './ready.ts'
+import { buildVirtualPwaModule, createDevSwMiddleware, RESOLVED_VIRTUAL_PWA_ID, VIRTUAL_PWA_ID } from './pwa.ts'
+import { pickFreePort, toHttpUrl } from './ready.ts'
 import { buildBackendEnv, validateConfig } from './safety.ts'
+import { SSR_CHILD_ENV_KEY, SsrWatchSupervisor } from './ssr.ts'
 
-export { KXED_PLUGIN_REV, type BackendMode, type KxedBackendOptions, type KxedDevOptions, type KxedPluginOptions, type KxedProxyOptions, type KxedTypesOptions, type KxedTypesToken, type TypesSource, type TypesTarget }
+export {
+  KXED_PLUGIN_REV,
+  type BackendMode,
+  type KxedBackendOptions,
+  type KxedDeliveryOptions,
+  type KxedDeliveryPackOptions,
+  type KxedDevOptions,
+  type KxedPluginOptions,
+  type KxedProxyOptions,
+  type KxedPwaOptions,
+  type KxedSafetyOptions,
+  type KxedSsrCheckMode,
+  type KxedSsrOptions,
+  type KxedTypesOptions,
+  type KxedTypesToken,
+  type TypesSource,
+  type TypesTarget,
+}
 
 export function kxed(rawOptions?: KxedPluginOptions): Plugin {
   let resolved: ResolvedOptions | null = null
@@ -21,19 +59,32 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
   let viteConfig: ResolvedConfig | null = null
   let cleanupRegistered = false
 
+  const registerHooks = (server: ViteDevServer, sup: BackendSupervisor | null, ssrSup: SsrWatchSupervisor | null) => {
+    if (cleanupRegistered) return
+    cleanupRegistered = true
+    bindShutdownHooks(server, sup, ssrSup, () => {
+      cleanupRegistered = false
+    })
+  }
+
   return {
     name: 'kxed',
 
+    resolveId(id) {
+      if (id === VIRTUAL_PWA_ID) return RESOLVED_VIRTUAL_PWA_ID
+    },
+
+    load(id) {
+      if (id !== RESOLVED_VIRTUAL_PWA_ID) return
+      return buildVirtualPwaModule(viteConfig?.command ?? 'build', resolved)
+    },
+
     async config(userConfig: UserConfig, env) {
-      if (userConfig.build?.ssr) {
-        skipped = true
-        return
-      }
       const root = path.resolve(userConfig.root ?? process.cwd())
       const cacheDir = path.resolve(root, userConfig.cacheDir ?? 'node_modules/.vite')
       const opts = resolveOptions(rawOptions, root, cacheDir)
 
-      if (env.command !== 'serve' || opts.backend.mode === 'off') return
+      if (userConfig.build?.ssr || env.command !== 'serve' || opts.backend.mode === 'off') return
 
       let target: string | null = null
       if (env.isPreview || opts.backend.mode === 'attach') {
@@ -56,10 +107,7 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
         },
       })
 
-      if (env.isPreview) {
-        return { preview: { proxy } }
-      }
-      return { server: { proxy } }
+      return env.isPreview ? { preview: { proxy } } : { server: { proxy } }
     },
 
     configResolved(config) {
@@ -92,6 +140,25 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
       if (skipped || !resolved) return
       devServer = server
       const opts = resolved
+      const overlay = new OverlayReporter(opts.dev.overlay)
+
+      if (opts.pwa.enabled) {
+        server.middlewares.use(createDevSwMiddleware(opts.pwa.swUrl))
+      }
+
+      const ssrSup =
+        opts.ssr.enabled && process.env[SSR_CHILD_ENV_KEY] !== '1'
+          ? new SsrWatchSupervisor({
+              root: server.config.root,
+              ssr: opts.ssr,
+              webDir: opts.delivery.webDir,
+              overlay,
+              getServer: () => devServer,
+              log: (msg) => server.config.logger.info(msg),
+              warn: (msg) => server.config.logger.warn(msg),
+              error: (msg) => server.config.logger.error(msg),
+            })
+          : null
 
       if (opts.backend.mode === 'off') {
         if (opts.backend.bin) {
@@ -101,6 +168,7 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
             outPath: opts.types.out,
             source: opts.types.source,
             target: opts.types.target,
+            localDescribe: opts.types.localDescribe,
             desktop: opts.types.desktop,
             targetUrl: opts.backend.target,
             tokenEnv: opts.types.token?.env,
@@ -109,14 +177,23 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
             server.config.logger.warn(err instanceof Error ? err.message : String(err))
           })
         }
+        if (ssrSup) {
+          registerHooks(server, null, ssrSup)
+          ssrSup.start()
+        }
         return
       }
 
-      if (opts.backend.mode === 'attach') return
+      if (opts.backend.mode === 'attach') {
+        if (ssrSup) {
+          registerHooks(server, null, ssrSup)
+          ssrSup.start()
+        }
+        return
+      }
 
       const port = allocatedPort ?? opts.backend.port ?? (await pickFreePort('127.0.0.1'))
       allocatedPort = port
-      const overlay = new OverlayReporter(opts.dev.overlay)
       const sup = new BackendSupervisor({
         options: opts,
         port,
@@ -137,7 +214,6 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
         }),
       )
 
-      // 仅添加具体子路径到 watcher，避免扫描整个 target/ 与 node_modules/。
       const extraWatchDirs = await collectWorkspaceWatchDirs(opts)
       const watchFilter = createWatchFilter({
         cwd: opts.backend.cwd,
@@ -160,10 +236,9 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
       server.watcher.on('add', onFsEvent)
       server.watcher.on('unlink', onFsEvent)
 
-      registerShutdownHooks(server, sup, () => {
-        cleanupRegistered = false
-      })
+      registerHooks(server, sup, ssrSup)
       sup.start()
+      ssrSup?.start()
     },
 
     async configurePreviewServer(server) {
@@ -176,7 +251,7 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
 
     async buildStart() {
       if (skipped || !resolved || !viteConfig) return
-      if (viteConfig.command !== 'build' || !resolved.types.check) return
+      if (viteConfig.command !== 'build' || viteConfig.build.ssr || !resolved.types.check) return
 
       const env = buildBackendEnv({ baseEnv: process.env, backendEnv: resolved.backend.env, port: 0, addrFile: resolved.backend.addrFile })
       let binPath = resolved.backend.bin
@@ -194,63 +269,15 @@ export function kxed(rawOptions?: KxedPluginOptions): Plugin {
         binPath,
         outPath: resolved.types.out,
         target: resolved.types.target,
+        localDescribe: resolved.types.localDescribe,
         desktop: resolved.types.desktop,
         env,
       })
     },
+
+    async closeBundle() {
+      if (skipped || !resolved || !viteConfig || viteConfig.command !== 'build') return
+      await handleCloseBundle(resolved, viteConfig)
+    },
   }
-
-  function registerShutdownHooks(server: ViteDevServer, sup: BackendSupervisor, onDone: () => void): void {
-    if (cleanupRegistered) return
-    cleanupRegistered = true
-
-    let stopped = false
-    const stopOnce = () => {
-      if (stopped) return
-      stopped = true
-      process.off('SIGINT', onSignal)
-      process.off('SIGTERM', onSignal)
-      process.off('exit', onExit)
-      onDone()
-      void sup.stop()
-    }
-    const onSignal = () => {
-      void sup.stop()
-    }
-    const onExit = () => {
-      sup.killSync()
-    }
-
-    server.httpServer?.once('close', stopOnce)
-    process.once('SIGINT', onSignal)
-    process.once('SIGTERM', onSignal)
-    process.once('exit', onExit)
-  }
-}
-
-async function resolveAttachTarget(opts: ResolvedOptions): Promise<string | null> {
-  if (opts.backend.target) return toHttpUrl(opts.backend.target)
-  const addr = await readAddrFile(opts.backend.addrFile)
-  return addr ? toHttpUrl(addr.http) : null
-}
-
-async function collectWorkspaceWatchDirs(opts: ResolvedOptions): Promise<string[]> {
-  if (opts.backend.bin) return []
-  const env = buildBackendEnv({ baseEnv: process.env, backendEnv: opts.backend.env, port: 0, addrFile: opts.backend.addrFile })
-  const meta = await readCargoMetadata(opts.backend.cwd, env)
-  if (!meta) return []
-  const dirs: string[] = []
-  for (const dir of meta.memberDirs) {
-    dirs.push(path.join(dir, 'src'), path.join(dir, 'Cargo.toml'), path.join(dir, 'build.rs'))
-  }
-  return dirs
-}
-
-function collectExistingPaths(cwd: string, entries: readonly string[]): string[] {
-  const unique = new Set<string>()
-  for (const entry of entries) {
-    const abs = path.resolve(cwd, entry)
-    if (fs.existsSync(abs)) unique.add(abs)
-  }
-  return [...unique]
 }

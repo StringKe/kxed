@@ -36,6 +36,9 @@ pub mod client_meta;
 #[cfg(feature = "consensus")]
 #[cfg_attr(docsrs, doc(cfg(feature = "consensus")))]
 pub mod consensus;
+#[cfg(feature = "delivery")]
+#[cfg_attr(docsrs, doc(cfg(feature = "delivery")))]
+pub mod delivery;
 #[cfg(feature = "domain-events")]
 #[cfg_attr(docsrs, doc(cfg(feature = "domain-events")))]
 pub mod domain_events;
@@ -144,6 +147,9 @@ pub mod state_machine;
 #[cfg(feature = "templates")]
 #[cfg_attr(docsrs, doc(cfg(feature = "templates")))]
 pub mod templates;
+#[cfg(feature = "web-ssr")]
+#[cfg_attr(docsrs, doc(cfg(feature = "web-ssr")))]
+pub mod web_ssr;
 #[cfg(feature = "webhook")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook")))]
 pub mod webhook;

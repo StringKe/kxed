@@ -25,6 +25,8 @@ pub use crate::plugins::cache::AppCtxCache as _;
 pub use crate::plugins::client_meta::AppCtxDevice as _;
 #[cfg(feature = "client-meta-ip")]
 pub use crate::plugins::client_meta::AppCtxIp as _;
+#[cfg(feature = "delivery")]
+pub use crate::plugins::delivery::AppCtxDelivery as _;
 #[cfg(feature = "domain-events")]
 pub use crate::plugins::domain_events::AppCtxDomainEvents as _;
 #[cfg(feature = "http-client")]

@@ -1,14 +1,18 @@
+mod adapter;
 mod memory;
 #[cfg(feature = "nsh-sql")]
 mod sql;
 
+pub(crate) use adapter::NshToDeliveryStoreAdapter;
 pub use memory::MemoryNshStore;
 #[cfg(feature = "nsh-sql")]
 pub use sql::{nsh_migrations, nsh_migrations_with_tables, SqlNshStore};
 
+use crate::delivery::DeliveryTables;
 use crate::nsh::{NshAppRelease, NshError, NshPackageRecord, NshRevocationList, NshTablesError};
 use kxed_core::database::{
     prefixed_table_name, validate_distinct_table_names, validate_table_name, validate_table_prefix,
+    MAX_TABLE_NAME_LEN,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -93,6 +97,28 @@ impl NshTables {
         ])
         .map_err(|err| NshTablesError::DuplicateTableName(err.to_string()))?;
         Ok(())
+    }
+
+    /// 映射为通用 [`DeliveryTables`]，保留 `kxed_nsh_*` 物理表名兼容性。
+    pub(crate) fn to_delivery_tables(&self) -> DeliveryTables {
+        let packs_candidate = self
+            .packages
+            .strip_suffix("_packages")
+            .map(|prefix| format!("{prefix}_packs"))
+            .unwrap_or_else(|| format!("{}_packs", self.packages));
+        let packs = if packs_candidate.len() <= MAX_TABLE_NAME_LEN {
+            packs_candidate
+        } else {
+            let max_prefix = MAX_TABLE_NAME_LEN - "_packs".len();
+            format!("{}_packs", &self.packages[..max_prefix])
+        };
+        DeliveryTables {
+            bundles: self.packages.clone(),
+            runtimes: self.app_releases.clone(),
+            packs,
+            revocations: self.revocations.clone(),
+            blobs: self.blobs.clone(),
+        }
     }
 }
 

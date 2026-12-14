@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>沙箱子应用</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        background: transparent;
+        color: inherit;
+      }
+      .box {
+        border: 1px dashed #64748b;
+        border-radius: 10px;
+        padding: 12px;
+        background: rgba(100, 116, 139, 0.08);
+      }
+      button {
+        padding: 6px 12px;
+        border-radius: 8px;
+        border: 1px solid #475569;
+        background: #0f172a;
+        color: #f8fafc;
+        cursor: pointer;
+      }
+      pre {
+        margin: 8px 0 0;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <strong>沙箱 iframe 子应用 (sandbox="allow-scripts")</strong>
+      <p id="status">等待宿主建立 MessageChannel...</p>
+      <button id="btn-ping" type="button" disabled>经 ACL 请求 demo.overview</button>
+      <button id="btn-blocked" type="button" disabled>尝试越权调用 demo.save_note</button>
+      <pre id="out"></pre>
+    </div>
+    <script>
+      const statusEl = document.getElementById('status')
+      const outEl = document.getElementById('out')
+      const btnPing = document.getElementById('btn-ping')
+      const btnBlocked = document.getElementById('btn-blocked')
+      let hostPort = null
+      let seq = 0
+      const pending = new Map()
+
+      const expectedHostOrigin = (() => {
+        try {
+          return document.referrer ? new URL(document.referrer).origin : ''
+        } catch {
+          return ''
+        }
+      })()
+
+      window.addEventListener('message', (event) => {
+        if (event.source !== window.parent) return
+        if (!expectedHostOrigin || event.origin !== expectedHostOrigin) return
+        const data = event.data
+        if (!data || data.channel !== 'kxed_sub_rpc' || data.type !== 'host_init') return
+        if (hostPort) hostPort.close()
+        hostPort = event.ports && event.ports[0]
+        if (!hostPort) return
+        hostPort.onmessage = (portEvent) => {
+          const msg = portEvent.data
+          if (!msg || msg.channel !== 'kxed_sub_rpc') return
+          const entry = pending.get(msg.callId)
+          if (!entry) return
+          pending.delete(msg.callId)
+          if (msg.type === 'resolve') entry.resolve(msg.result)
+          else entry.reject(msg)
+        }
+        hostPort.start()
+        statusEl.textContent = '已绑定受限 MessageChannel 宿主端口'
+        btnPing.disabled = false
+        btnBlocked.disabled = false
+      })
+
+      if (expectedHostOrigin && window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          { channel: 'kxed_sub_rpc', type: 'handshake_init', appId: 'notes-widget' },
+          expectedHostOrigin,
+        )
+      }
+
+      function callHost(name, input) {
+        return new Promise((resolve, reject) => {
+          const callId = `sub-${++seq}`
+          pending.set(callId, { resolve, reject })
+          hostPort.postMessage({ channel: 'kxed_sub_rpc', type: 'call', callId, name, input })
+        })
+      }
+
+      btnPing.addEventListener('click', async () => {
+        try {
+          const res = await callHost('demo.overview', { route: '/subapp' })
+          outEl.textContent = `允许调用 demo.overview 成功:\n${JSON.stringify(res, null, 2)}`
+        } catch (err) {
+          outEl.textContent = `调用失败: ${JSON.stringify(err)}`
+        }
+      })
+
+      btnBlocked.addEventListener('click', async () => {
+        try {
+          await callHost('demo.save_note', { title: 'x', body: 'y' })
+        } catch (err) {
+          outEl.textContent = `ACL 拦截结果 (${err.status}):\n${JSON.stringify(err, null, 2)}`
+        }
+      })
+    </script>
+  </body>
+</html>
