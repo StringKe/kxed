@@ -50,6 +50,7 @@ pub(super) fn render(
     base: &Url,
     budget: Duration,
     assets: &Value,
+    capabilities: &str,
 ) -> Result<Output, String> {
     let started = Instant::now();
     let params = page
@@ -58,7 +59,7 @@ pub(super) fn render(
         .ok_or("nsh 首屏数据必须是 JSON 对象")?;
     let bundle = Bundle::source(super::random::with_crypto(source)?)
         .with_base_url(base.as_str().to_owned())
-        .with_capabilities_json(Some(r#"{"host":["kx:head"]}"#))?;
+        .with_capabilities_json(Some(capabilities))?;
     let mut config = EngineConfig::new(bundle);
     config.ui_sets = vec![nsh_base::registry()];
     let (width, height) = page.viewport;

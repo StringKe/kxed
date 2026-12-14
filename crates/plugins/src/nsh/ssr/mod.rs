@@ -33,7 +33,11 @@ pub struct NshSsr {
     load: Arc<Load>,
     permits: Arc<Semaphore>,
     budget: Duration,
+    capabilities: Arc<str>,
 }
+
+/// 服务端应用只拿到写 Head 的宿主通道。
+const CAPABILITIES: &str = r#"{"host":["kx:head"]}"#;
 
 impl NshSsr {
     /// `dir` 是双端构建的输出目录，`origin` 是站点公开源。加载器只处理页面请求，负责鉴权和首屏数据。
@@ -74,7 +78,28 @@ impl NshSsr {
             load: Arc::new(move |req| Box::pin(loader(req))),
             permits: Arc::new(Semaphore::new(4)),
             budget: Duration::from_secs(2),
+            capabilities: CAPABILITIES.into(),
         })
+    }
+
+    /// 首屏 `<img>` 可引用的远程主机：`cdn.example.com`、`*.example.com`（其子域）或 `*`（任意主机）。
+    /// 只决定直出 HTML 里的图片地址：服务端没有 HTTP 栈，`fetch` 和套接字照旧发不出去。
+    pub fn with_network_hosts<I>(mut self, hosts: I) -> io::Result<Self>
+    where
+        I: IntoIterator,
+        I::Item: AsRef<str>,
+    {
+        let hosts = hosts
+            .into_iter()
+            .map(|host| {
+                nsh_core::access::HostPattern::new(host.as_ref())
+                    .map(|_| host.as_ref().trim().to_owned())
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(io::Error::other)?;
+        let capabilities = serde_json::json!({"host": ["kx:head"], "network": {"hosts": hosts}});
+        self.capabilities = capabilities.to_string().into();
+        Ok(self)
     }
 
     /// 并发数限制同时处理的页面请求数（含 loader），单次预算覆盖 loader、阻塞队列、引擎启动和渲染。
@@ -114,13 +139,22 @@ impl NshSsr {
         let template = self.template.clone();
         let source = self.source.clone();
         let base = self.base.clone();
+        let capabilities = self.capabilities.clone();
         let mut render = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let budget = deadline.saturating_duration_since(tokio::time::Instant::now());
             if budget.is_zero() {
                 return Err("nsh 渲染超时".to_owned());
             }
-            let output = engine::render(&source, &page, &url, &base, budget, &template.assets)?;
+            let output = engine::render(
+                &source,
+                &page,
+                &url,
+                &base,
+                budget,
+                &template.assets,
+                &capabilities,
+            )?;
             template.document(&page, output, url)
         });
         let result = tokio::time::timeout_at(deadline, &mut render).await;

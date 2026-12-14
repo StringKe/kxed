@@ -8,6 +8,8 @@
 
 - **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。加载器返回的 `NshPage` 可用 `.status()` 以 404 或 410 渲染页面；请求先占渲染名额再运行加载器，`with_limits` 的预算覆盖加载器和渲染。
 
+- **NSH 服务端渲染直出远程图片（`kxed`：`nsh-ssr`）**。`NshSsr::with_network_hosts(hosts)` 列出首屏 `<Image>` 可引用的远程主机，支持精确主机、`*.example.com` 和 `*`，列出的主机在直出 HTML 里带 `src`。名单不开放服务端 `fetch`。不调用时行为不变。
+
 - **NSH 服务端渲染提供 `crypto` 随机数（`kxed`：`nsh-ssr`）**。服务端 QuickJS 里可以调用 `crypto.getRandomValues` 和 `crypto.randomUUID`，字节来自宿主 CSPRNG，每次渲染取 4096 字节，用完即抛错。不提供 `crypto.subtle`。不调用它们的应用输出不变。
 
 - **SPA 导航**。开启 `static_files.spa.navigation_accept_any` 或 `spas[].navigation_accept_any` 后，站点根和无扩展名路径的 GET、HEAD 请求可在缺少 `Accept` 或含 `*/*` 时回退到首页。默认关闭。带扩展名的路径仍要求 `text/html`，`api_prefixes` 下仍返回 404。

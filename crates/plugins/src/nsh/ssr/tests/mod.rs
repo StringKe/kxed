@@ -6,6 +6,8 @@ use std::fs;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
+mod options;
+
 const APP: &str = r#"
 import { element, append, prop, component, text } from "nsh:rt";
 import { host, mount } from "nsh";
