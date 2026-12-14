@@ -34,6 +34,7 @@ pub struct NshSsr {
     permits: Arc<Semaphore>,
     budget: Duration,
     capabilities: Arc<str>,
+    unrendered: Arc<[String]>,
 }
 
 /// 服务端应用只拿到写 Head 的宿主通道。
@@ -79,6 +80,39 @@ impl NshSsr {
             permits: Arc::new(Semaphore::new(4)),
             budget: Duration::from_secs(2),
             capabilities: CAPABILITIES.into(),
+            unrendered: Arc::new([]),
+        })
+    }
+
+    /// 不在服务端渲染的路由，例如个人页和登录页：`/me` 匹配 `/me` 与 `/me/...`，不匹配 `/members`。
+    /// 命中的请求直接返回未渲染的 `index.html`，不占渲染名额，也不运行加载器，加载器里的鉴权因此不作用于这些路由。
+    pub fn with_unrendered_routes<I>(mut self, routes: I) -> io::Result<Self>
+    where
+        I: IntoIterator,
+        I::Item: Into<String>,
+    {
+        let routes = routes
+            .into_iter()
+            .map(Into::into)
+            .map(|route| {
+                let valid = route.starts_with('/')
+                    && !route.contains(['?', '#', '*', '\\'])
+                    && !route.split('/').any(|seg| seg == "." || seg == "..");
+                valid
+                    .then(|| route.trim_end_matches('/').to_owned())
+                    .ok_or_else(|| {
+                        io::Error::other(format!("nsh SSR 路由须是以 / 开头的路径：{route}"))
+                    })
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        self.unrendered = routes.into();
+        Ok(self)
+    }
+
+    pub(super) fn renders(&self, path: &str) -> bool {
+        !self.unrendered.iter().any(|route| {
+            path.strip_prefix(route.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/') || route.is_empty())
         })
     }
 

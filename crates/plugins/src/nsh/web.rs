@@ -71,7 +71,7 @@ async fn serve_root(
     _request: Request,
 ) -> Result<Response, AppErr> {
     #[cfg(feature = "nsh-ssr")]
-    if let Some(ssr) = &state.ssr {
+    if let Some(ssr) = state.ssr.as_ref().filter(|ssr| ssr.renders("/")) {
         return ssr.respond(_request).await;
     }
     serve_static(&state, "").await
@@ -86,6 +86,10 @@ async fn serve_wildcard(
     if let Some(ssr) = &state.ssr {
         let safe = sanitize_relative_path(&path)?;
         if !looks_like_static_asset(&safe) {
+            // 不渲染的路由直接回未渲染的 index.html：不占渲染名额，也不经过加载器。
+            if !ssr.renders(_request.uri().path()) {
+                return serve_static(&state, "").await;
+            }
             return ssr.respond(_request).await;
         }
     }

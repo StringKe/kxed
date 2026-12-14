@@ -46,7 +46,7 @@ App::new().plugin(NshPlugin::new().with_ssr(ssr)).run().await
 ### 加载站点和首屏数据
 
 1. `load` 在启动时读取构建产物。`server/` 下需要 `bundle.js` 和 `build-id`，`web/` 下需要 `index.html`。加载时核对源码与模板的 SHA-256。只公开 `web/`。每版用独立目录，随进程切换。
-2. `/`、无扩展名路径和 `.html` 路径交给异步加载器。加载器收到完整请求，负责路由、鉴权和取数。其他扩展名按静态文件处理，缺失返回 404。
+2. `/`、无扩展名路径和 `.html` 路径交给异步加载器。加载器收到完整请求，负责路由、鉴权和取数。其他扩展名按静态文件处理，缺失返回 404。个人页、登录页等不需要直出的路由用 `with_unrendered_routes(["/me", "/login"])` 列出，按路径段匹配（`/me` 命中 `/me/settings`，不命中 `/members`）。命中的请求直接返回未渲染的 `index.html`（`no-cache`），由浏览器自行挂载和取数，不占渲染名额，也不运行加载器，所以加载器里的鉴权不作用于这些路由，接口仍须自行鉴权。
 3. 将可公开的 JSON 对象传给 `NshPage::new`。首屏数据写入 `#nsh-params`，两端通过 `host.params` 读取。`ServerOnly` 的 HTML、链接和图片也会发给访问者。不要传 Cookie、令牌、密钥或私有字段。
 
 入口页要带应用自己的样式或 noscript 兜底时，在应用根目录放两个可选文件，构建器在算构建 ID 之前写入模板。构建后不要再改 `index.html`，否则加载时构建 ID 对不上。

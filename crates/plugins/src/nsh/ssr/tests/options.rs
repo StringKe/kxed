@@ -72,6 +72,45 @@ async fn only_the_app_noscript_and_head_fragment_reach_the_rendered_page() {
     );
 }
 
+#[tokio::test]
+async fn unrendered_routes_return_the_template_without_a_permit_or_the_loader() {
+    let dir = site(APP);
+    let ssr = load(&dir)
+        .unwrap()
+        .with_unrendered_routes(["/private", "/me/"])
+        .unwrap()
+        .with_limits(1, Duration::from_secs(2))
+        .unwrap();
+    let busy = ssr.permits.acquire().await.unwrap();
+    for path in ["/private", "/me", "/me/settings"] {
+        let response = get(&ssr, path).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "no-cache",
+            "{path}"
+        );
+        let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.contains(r#"<div id="app"></div>"#), "{path}: {body}");
+        assert!(!body.contains("data-nsh-ssr"), "{path}");
+    }
+    assert_eq!(
+        get(&ssr, "/members").await.status(),
+        503,
+        "段边界外照常渲染"
+    );
+    drop(busy);
+    assert_eq!(get(&ssr, "/privately").await.status(), 200);
+
+    for bad in ["me", "/me?x", "/me/*", "/../me"] {
+        assert!(
+            load(&dir).unwrap().with_unrendered_routes([bad]).is_err(),
+            "{bad}"
+        );
+    }
+}
+
 #[test]
 fn network_hosts_reject_invalid_patterns() {
     let dir = site(REMOTE_IMAGE);

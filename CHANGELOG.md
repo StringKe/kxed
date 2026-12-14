@@ -8,6 +8,8 @@
 
 - **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。加载器返回的 `NshPage` 可用 `.status()` 以 404 或 410 渲染页面；请求先占渲染名额再运行加载器，`with_limits` 的预算覆盖加载器和渲染。
 
+- **NSH 按路由跳过服务端渲染（`kxed`：`nsh-ssr`）**。`NshSsr::with_unrendered_routes(routes)` 列出的路由按路径段匹配，命中时直接返回未渲染的 `index.html`，不占渲染名额也不运行加载器，适合个人页和登录页。不调用时所有页面照旧渲染。
+
 - **NSH 入口页的应用片段（`kxed`：`nsh-ssr`）**。应用根目录的 `kxed-head.html` 在构建时接在模板 `</head>` 前，`kxed-noscript.html` 换掉模板 noscript 的内容并在直出页 `#app` 之后原样输出，两者都计入构建 ID。片段含模板切分标记时构建失败。不提供时模板与直出页不变。
 
 - **NSH 服务端渲染直出远程图片（`kxed`：`nsh-ssr`）**。`NshSsr::with_network_hosts(hosts)` 列出首屏 `<Image>` 可引用的远程主机，支持精确主机、`*.example.com` 和 `*`，列出的主机在直出 HTML 里带 `src`。名单不开放服务端 `fetch`。不调用时行为不变。
