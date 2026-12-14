@@ -139,7 +139,11 @@ describe('RollingNumber', () => {
     roller.setImmediate(42)
     expect(view.text).toBe('42')
 
+    const pending = roller.rollTo(100, { duration: 2 })
+    expect(controller.activeCount).toBe(1)
     roller.destroy()
+    await pending
+    expect(controller.activeCount).toBe(0)
     controller.dispose()
   })
 })

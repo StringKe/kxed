@@ -126,7 +126,7 @@ class KxedSubWebViewPlugin : Plugin() {
     fun resolveRpc(call: PluginCall) {
         val appId = call.getString("appId"); val requestId = call.getString("requestId")
         if (appId.isNullOrEmpty() || requestId.isNullOrEmpty()) { call.reject("Missing appId or requestId", "invalid_request"); return }
-        val ok = call.getBool("ok") ?: false
+        val ok = call.getBoolean("ok") ?: false
         val payload = JSONObject().put("requestId", requestId).put("ok", ok)
         if (ok) payload.put("result", call.data.opt("result") ?: JSONObject.NULL)
         else payload.put("error", call.getObject("error") ?: JSONObject().put("status", 403).put("code", "sub_rpc_failed"))

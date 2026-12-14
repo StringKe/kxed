@@ -151,7 +151,7 @@ class KxedUpdaterPlugin : Plugin() {
                 val nowMs = System.currentTimeMillis()
                 val casAccess = stateJson.optJSONObject("casLastAccessMs") ?: JSONObject()
                 if (!bundleBase64.isNullOrEmpty()) {
-                    val zipBytes = android.util.Base64.decode(bundleBase64, android.util.Base64.DEFAULT)
+                    val zipBytes = org.bouncycastle.util.encoders.Base64.decode(bundleBase64.trim())
                     KxedCryptoVerifier.verifySha256(zipBytes, packSha)
                     for ((path, bytes) in KxedCryptoVerifier.extractZipEntries(zipBytes)) {
                         val hash = KxedCryptoVerifier.sha256Hex(bytes)

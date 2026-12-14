@@ -212,6 +212,16 @@ pub fn validate_permission(permission: &str) -> Result<(), DeliveryError> {
     Ok(())
 }
 
+/// 校验底座或差分补丁资产 URL（非空且不含控制字符）。
+pub(crate) fn validate_asset_url(url: &str, label: &str) -> Result<(), DeliveryError> {
+    if url.trim().is_empty() || url.chars().any(char::is_control) {
+        return Err(DeliveryError::InvalidInput(format!(
+            "{label} must be a non-empty URL without control characters"
+        )));
+    }
+    Ok(())
+}
+
 fn validate_segment(value: &str, label: &str, max_len: usize) -> Result<(), DeliveryError> {
     if value.is_empty() || value.len() > max_len {
         return Err(DeliveryError::InvalidInput(format!(

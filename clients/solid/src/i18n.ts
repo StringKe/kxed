@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal, type Accessor } from 'solid-js'
+import { createRoot, createSignal, type Accessor } from 'solid-js'
 
 export type MessageDict = Record<string, string>
 export type LocaleCatalog = Record<string, MessageDict>
@@ -70,8 +70,8 @@ export function createI18n(options: I18nOptions): I18nInstance {
     const [locale, setLocaleSignal] = createSignal(options.locale)
     const [catalog, setCatalog] = createSignal<LocaleCatalog>(cloneCatalog(options.messages))
 
-    const isRtl = createMemo(() => rtlSet.has(primarySubtag(locale())))
-    const direction = createMemo<TextDirection>(() => (isRtl() ? 'rtl' : 'ltr'))
+    const isRtl = () => rtlSet.has(primarySubtag(locale()))
+    const direction = (): TextDirection => (isRtl() ? 'rtl' : 'ltr')
 
     const lookup = (key: string, targetLocale: string): string | undefined => {
       const currentCatalog = catalog()

@@ -114,6 +114,24 @@ function stripComments(text: string): string {
     .join('\n')
 }
 
+function hasNestedServerUrl(cleaned: string): boolean {
+  const serverRe = /\bserver\s*:\s*\{/g
+  for (const match of cleaned.matchAll(serverRe)) {
+    let depth = 1
+    let idx = (match.index ?? 0) + match[0].length
+    const start = idx
+    while (idx < cleaned.length && depth > 0) {
+      const ch = cleaned[idx]
+      if (ch === '{') depth += 1
+      else if (ch === '}') depth -= 1
+      idx += 1
+    }
+    const block = cleaned.slice(start, idx)
+    if (/\burl\s*:\s*(?!null\b|undefined\b|''|"")[^\s,}\]]+/i.test(block)) return true
+  }
+  return /\bserver\.url\s*[:=]\s*(?!null\b|undefined\b|''|"")[^\s,}\]]+/i.test(cleaned) || /\[server\][\s\S]*?\burl\s*=\s*(?!""|'')[^\s#]+/i.test(cleaned)
+}
+
 export function validateReleaseHostConfig(label: string, config: Record<string, unknown> | string, errors: string[]): void {
   if (typeof config !== 'string') {
     scanObjectForDevLeaks(label, config, [], errors)
@@ -133,7 +151,7 @@ export function validateReleaseHostConfig(label: string, config: Record<string, 
   if (/\bdevUrl\s*[:=]\s*(?!null\b|undefined\b|''|"")[^\s,}\]]+/i.test(cleaned)) {
     errors.push(`[kxed] release 配置 (${label}) 禁止包含开发期字段 "devUrl"`)
   }
-  if (/\bserver\s*:\s*\{[^}]*\burl\s*:\s*(?!null\b|undefined\b|''|"")[^\s,}\]]+/i.test(cleaned) || /\bserver\.url\s*[:=]\s*(?!null\b|undefined\b|''|"")[^\s,}\]]+/i.test(cleaned) || /\[server\][\s\S]*?\burl\s*=\s*(?!""|'')[^\s#]+/i.test(cleaned)) {
+  if (hasNestedServerUrl(cleaned)) {
     errors.push(`[kxed] release 配置 (${label}) 禁止包含开发期字段 "server.url"`)
   }
   if (/\bcleartext\s*[:=]\s*true\b/i.test(cleaned)) {
@@ -156,7 +174,7 @@ export function validateNativeBundleArtifacts(target: TypesTarget, bundleFiles: 
     }
   }
   for (const snippet of bundleCodeSnippets ?? []) {
-    if (/serviceWorker\s*\.\s*register\s*\(/.test(snippet)) {
+    if (/serviceWorker\s*\??\.\s*register\s*\(/.test(snippet)) {
       errors.push(`[kxed] 原生壳产物（target=${target}）禁止包含 Service Worker 注册逻辑 (serviceWorker.register)`)
       break
     }

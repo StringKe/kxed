@@ -1,3 +1,4 @@
+mod edge_cases;
 mod http;
 #[cfg(all(feature = "delivery-sql", feature = "seaorm-sqlite"))]
 mod sql;

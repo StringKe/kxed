@@ -5,5 +5,7 @@ dist/
 .vitest/
 coverage/
 android/.gradle/
+android/.kotlin/
 android/build/
+android/local.properties
 ios/.build/

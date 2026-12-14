@@ -87,6 +87,7 @@ export class Connection {
   readonly reconnectAttempt: Accessor<number>
   readonly lastError: Accessor<unknown>
 
+  private activeReconnect: Promise<boolean> | null = null
   private disposed = false
 
   constructor(options: ConnectionOptions) {
@@ -227,39 +228,52 @@ export class Connection {
   /** 按指数退避重试探测恢复连接，成功后同步时钟并触发恢复回调。 */
   async reconnect(probe?: () => Promise<void>): Promise<boolean> {
     if (this.disposed) return false
-    this.setStatus('reconnecting')
+    if (this.activeReconnect && !probe) return this.activeReconnect
 
-    for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
-      if (this.disposed) return false
-      this.setReconnectAttempt(attempt)
-      for (const listener of this.reconnectListeners) {
-        await listener(attempt)
+    const task = (async () => {
+      this.setStatus('reconnecting')
+
+      for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
+        if (this.disposed) return false
+        this.setReconnectAttempt(attempt)
+        for (const listener of this.reconnectListeners) {
+          await listener(attempt)
+        }
+
+        try {
+          if (probe) {
+            await probe()
+          } else if (this.syncClockProvider) {
+            await this.syncClock()
+          }
+          this.setStatus('connected')
+          this.setReconnectAttempt(0)
+          this.setLastError(undefined)
+          for (const listener of this.recoverListeners) {
+            await listener()
+          }
+          return true
+        } catch (error) {
+          this.setLastError(error)
+          if (attempt < this.maxAttempts) {
+            const delay = Math.min(this.maxDelayMs, this.baseDelayMs * 2 ** (attempt - 1))
+            if (delay > 0) await this.sleep(delay)
+          }
+        }
       }
 
-      try {
-        if (probe) {
-          await probe()
-        } else if (this.syncClockProvider) {
-          await this.syncClock()
-        }
-        this.setStatus('connected')
-        this.setReconnectAttempt(0)
-        this.setLastError(undefined)
-        for (const listener of this.recoverListeners) {
-          await listener()
-        }
-        return true
-      } catch (error) {
-        this.setLastError(error)
-        if (attempt < this.maxAttempts) {
-          const delay = Math.min(this.maxDelayMs, this.baseDelayMs * 2 ** (attempt - 1))
-          if (delay > 0) await this.sleep(delay)
-        }
+      this.markDisconnected(this.lastError())
+      return false
+    })()
+
+    this.activeReconnect = task
+    try {
+      return await task
+    } finally {
+      if (this.activeReconnect === task) {
+        this.activeReconnect = null
       }
     }
-
-    this.markDisconnected(this.lastError())
-    return false
   }
 
   onDisconnect(listener: DisconnectListener): () => void {

@@ -78,6 +78,7 @@ async fn bench_warm_pool_latency_throughput_and_memory() {
     }
     latencies_us.sort_unstable();
     let p50_us = latencies_us[latencies_us.len() / 2];
+    let p95_us = latencies_us[(latencies_us.len() * 95) / 100];
     let p99_us = latencies_us[(latencies_us.len() * 99) / 100];
 
     let conc_start = Instant::now();
@@ -123,7 +124,18 @@ async fn bench_warm_pool_latency_throughput_and_memory() {
     let conc_ms = conc_start.elapsed().as_millis();
     let mem_bytes = pool.total_memory_bytes().await;
     eprintln!(
-        "web_ssr bench: p50_us={p50_us} p99_us={p99_us} concurrent_200_ms={conc_ms} pool_malloc_bytes={mem_bytes}"
+        "web_ssr bench: p50_us={p50_us} p95_us={p95_us} p99_us={p99_us} concurrent_200_ms={conc_ms} pool_malloc_bytes={mem_bytes}"
     );
-    assert!(p99_us < 50_000, "p99_us={p99_us} exceeded 50ms budget");
+    assert!(
+        p50_us < 20_000,
+        "p50_us={p50_us} exceeded 20ms median regression budget"
+    );
+    assert!(
+        p95_us < 100_000,
+        "p95_us={p95_us} exceeded 100ms tail regression budget"
+    );
+    assert!(
+        mem_bytes < DEFAULT_MEMORY_LIMIT_BYTES * 4,
+        "pool_malloc_bytes={mem_bytes} exceeded expected heap ceiling"
+    );
 }

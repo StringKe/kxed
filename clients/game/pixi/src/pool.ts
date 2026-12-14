@@ -134,6 +134,7 @@ export class SpinePool<TSpine extends SpineLike = SpineLike> {
   private readonly pool: ObjectPool<TSpine>
   private readonly onActivate?: (spine: TSpine) => void
   private readonly onDeactivate?: (spine: TSpine) => void
+  private readonly activeSpines = new Set<TSpine>()
   private readonly activeHandles = new Map<TSpine, Set<() => void>>()
 
   constructor(options: SpinePoolOptions<TSpine>) {
@@ -177,13 +178,16 @@ export class SpinePool<TSpine extends SpineLike = SpineLike> {
     const spine = this.pool.acquire()
     spine.autoUpdate = false
     spine.visible = true
+    this.activeSpines.add(spine)
     this.onActivate?.(spine)
     return spine
   }
 
   release(spine: TSpine): boolean {
     this.interruptAll(spine)
-    this.onDeactivate?.(spine)
+    if (this.activeSpines.delete(spine)) {
+      this.onDeactivate?.(spine)
+    }
     return this.pool.release(spine)
   }
 
@@ -253,8 +257,9 @@ export class SpinePool<TSpine extends SpineLike = SpineLike> {
   }
 
   destroyAll(): void {
-    for (const spine of Array.from(this.activeHandles.keys())) {
+    for (const spine of Array.from(this.activeSpines)) {
       this.interruptAll(spine)
+      this.activeSpines.delete(spine)
       this.onDeactivate?.(spine)
     }
     this.pool.destroyAll()

@@ -2,7 +2,7 @@
 
 use crate::ipc::{bridge_init_script, IpcDispatcher, IpcOutbound};
 use crate::linux_probe::LinuxWebKitProbe;
-use crate::protocol::serve_webview_request;
+use crate::protocol::{serve_subapp_request, serve_webview_request};
 use crate::subapp::{SubAppBounds, WebviewSubAppManager};
 use kxed_client_core::ota::OtaManager;
 use kxed_client_core::subapp::SafeAreaInsets;
@@ -114,8 +114,7 @@ impl MultiWebviewContainer {
             .with_initialization_script(&spec.init_script)
             .with_custom_protocol("kxed-app".to_owned(), move |_id, req| {
                 let uri = req.uri().to_string();
-                let _ = &aid_proto;
-                serve_webview_request(&ota_proto, &uri).map(Cow::Owned)
+                serve_subapp_request(&ota_proto, &aid_proto, &uri).map(Cow::Owned)
             })
             .with_ipc_handler(move |req| {
                 let body = req.body().clone();

@@ -62,6 +62,10 @@ class KxedWebViewActivity : AppCompatActivity() {
                 }
             }
         }
+        val initScript = buildMainBridgeScript()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(view, initScript, setOf(mainOrigin))
+        }
         view.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 v: WebView,
@@ -85,39 +89,42 @@ class KxedWebViewActivity : AppCompatActivity() {
             }
 
             override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
-                val initScript = """
-                (function(){
-                  "use strict";
-                  if (Object.prototype.hasOwnProperty.call(window, "__kxed_ipc__")) return;
-                  var listeners = new Set();
-                  if (window.__kxedNativePort) {
-                    window.__kxedNativePort.onmessage = function(ev){
-                      try { dispatch(JSON.parse(ev.data)); } catch(_){}
-                    };
-                  }
-                  function post(msg){
-                    var s = typeof msg === "string" ? msg : JSON.stringify(msg);
-                    if (window.__kxedNativePort) window.__kxedNativePort.postMessage(s);
-                  }
-                  function subscribe(fn){
-                    if (typeof fn !== "function") return function(){};
-                    listeners.add(fn);
-                    return function(){ listeners.delete(fn); };
-                  }
-                  function dispatch(msg){
-                    listeners.forEach(function(fn){ try{ fn(msg); }catch(_){} });
-                  }
-                  Object.defineProperty(window, "__kxed_ipc__", {
-                    value: Object.freeze({ postMessage: post, send: post, subscribe: subscribe, onMessage: subscribe, __dispatch: dispatch }),
-                    writable: false, configurable: false, enumerable: true
-                  });
-                })();
-                """.trimIndent()
-                v.evaluateJavascript(initScript, null)
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    v.evaluateJavascript(initScript, null)
+                }
                 setupWebMessagePorts(v)
             }
         }
     }
+
+    private fun buildMainBridgeScript(): String = """
+        (function(){
+          "use strict";
+          if (Object.prototype.hasOwnProperty.call(window, "__kxed_ipc__")) return;
+          var listeners = new Set();
+          if (window.__kxedNativePort) {
+            window.__kxedNativePort.onmessage = function(ev){
+              try { dispatch(JSON.parse(ev.data)); } catch(_){}
+            };
+          }
+          function post(msg){
+            var s = typeof msg === "string" ? msg : JSON.stringify(msg);
+            if (window.__kxedNativePort) window.__kxedNativePort.postMessage(s);
+          }
+          function subscribe(fn){
+            if (typeof fn !== "function") return function(){};
+            listeners.add(fn);
+            return function(){ listeners.delete(fn); };
+          }
+          function dispatch(msg){
+            listeners.forEach(function(fn){ try{ fn(msg); }catch(_){} });
+          }
+          Object.defineProperty(window, "__kxed_ipc__", {
+            value: Object.freeze({ postMessage: post, send: post, subscribe: subscribe, onMessage: subscribe, __dispatch: dispatch }),
+            writable: false, configurable: false, enumerable: true
+          });
+        })();
+        """.trimIndent()
 
     private fun setupWebMessagePorts(view: WebView) {
         val channel = view.createWebMessageChannel()
@@ -135,7 +142,8 @@ class KxedWebViewActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     fun openSubApp(appId: String, entryPath: String, frozenBridgeJs: String) {
-        val subOrigin = "https://subapp-$appId.kxed.local"
+        val subHost = KxedSubAppOrigin.subHost(appId)
+        val subOrigin = "https://$subHost"
         val child = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -154,9 +162,24 @@ class KxedWebViewActivity : AppCompatActivity() {
                 }
             }
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(child, frozenBridgeJs, setOf(subOrigin))
+        }
         child.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
-                val asset = rustBridge.resolveAsset("kxed-app://subapp-$appId${req.url.path ?: "/"}")
+                val assetUri = KxedSubAppOrigin.resolveAssetUriIfAuthorized(
+                    appId,
+                    req.url.host,
+                    req.url.path,
+                ) ?: return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    403,
+                    "Forbidden",
+                    emptyMap(),
+                    ByteArrayInputStream(ByteArray(0))
+                )
+                val asset = rustBridge.resolveAsset(assetUri)
                 return WebResourceResponse(
                     asset.contentType.substringBefore(';'),
                     "utf-8",
@@ -168,7 +191,9 @@ class KxedWebViewActivity : AppCompatActivity() {
             }
 
             override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
-                v.evaluateJavascript(frozenBridgeJs, null)
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    v.evaluateJavascript(frozenBridgeJs, null)
+                }
             }
         }
         subWebViews[appId] = child

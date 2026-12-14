@@ -8,11 +8,13 @@ pub use memory::MemoryNshStore;
 #[cfg(feature = "nsh-sql")]
 pub use sql::{nsh_migrations, nsh_migrations_with_tables, SqlNshStore};
 
+#[cfg(feature = "nsh-sql")]
 use crate::delivery::DeliveryTables;
 use crate::nsh::{NshAppRelease, NshError, NshPackageRecord, NshRevocationList, NshTablesError};
+#[cfg(feature = "nsh-sql")]
+use kxed_core::database::MAX_TABLE_NAME_LEN;
 use kxed_core::database::{
     prefixed_table_name, validate_distinct_table_names, validate_table_name, validate_table_prefix,
-    MAX_TABLE_NAME_LEN,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -100,6 +102,7 @@ impl NshTables {
     }
 
     /// 映射为通用 [`DeliveryTables`]，保留 `kxed_nsh_*` 物理表名兼容性。
+    #[cfg(feature = "nsh-sql")]
     pub(crate) fn to_delivery_tables(&self) -> DeliveryTables {
         let packs_candidate = self
             .packages

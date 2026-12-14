@@ -88,7 +88,6 @@ pub fn install_sandbox_globals<'js>(
 
     install_controlled_timers(ctx, timer_guard.clone(), deadline)?;
     install_console(ctx, bridge.clone())?;
-    install_browser_diagnostics(ctx)?;
     install_ssr_primitives(ctx, bridge, timer_guard)?;
     Ok(())
 }
@@ -130,44 +129,6 @@ fn format_js_value<'js>(ctx: &Ctx<'js>, val: Value<'js>) -> String {
         }
     }
     format!("{val:?}")
-}
-
-fn install_browser_diagnostics<'js>(ctx: &Ctx<'js>) -> Result<()> {
-    ctx.eval::<(), _>(
-        r#"
-        (() => {
-          const makeStorage = (name) => new Proxy({}, {
-            get(_, prop) {
-              throw new Error(`kxed web_ssr: browser global '${name}.${String(prop)}' is not available during SSR; read cookies via req.cookies or guard client code with isServer/<ClientOnly>`);
-            },
-            set(_, prop) {
-              throw new Error(`kxed web_ssr: browser global '${name}.${String(prop)}' cannot be mutated during SSR`);
-            }
-          });
-          globalThis.localStorage = makeStorage('localStorage');
-          globalThis.sessionStorage = makeStorage('sessionStorage');
-          globalThis.indexedDB = makeStorage('indexedDB');
-          globalThis.fetch = () => {
-            throw new Error("kxed web_ssr: global 'fetch' is disabled in SSR sandbox; use rpc / __kxed_ssr_call instead");
-          };
-          globalThis.XMLHttpRequest = function() {
-            throw new Error("kxed web_ssr: 'XMLHttpRequest' is disabled in SSR sandbox; use rpc / __kxed_ssr_call instead");
-          };
-          globalThis.WebSocket = function() {
-            throw new Error("kxed web_ssr: 'WebSocket' is disabled in SSR sandbox");
-          };
-          for (const fnName of ['alert', 'confirm', 'prompt']) {
-            globalThis[fnName] = () => {
-              throw new Error(`kxed web_ssr: browser global '${fnName}' is not available during SSR`);
-            };
-          }
-          globalThis.require = (id) => {
-            throw new Error(`kxed web_ssr: dynamic require('${id}') is disabled in SSR sandbox`);
-          };
-        })();
-        "#,
-    )?;
-    Ok(())
 }
 
 fn install_ssr_primitives<'js>(

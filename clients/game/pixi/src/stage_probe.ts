@@ -1,11 +1,12 @@
 import { gsap } from 'gsap'
 
-export type RendererBackendKind = 'webgpu' | 'webgl'
+export type RendererBackendKind = 'webgpu' | 'webgl' | 'canvas'
 
 export interface RendererProbeInput {
   userAgent?: string
   hasWebGpu?: boolean
   forceWebgl?: boolean
+  forceCanvas?: boolean
   webkitGtkDmaBufDisabled?: boolean
   rendererString?: string
 }
@@ -13,6 +14,7 @@ export interface RendererProbeInput {
 export interface RendererProbeResult {
   preferred: RendererBackendKind
   fallback: RendererBackendKind
+  fallbacks: readonly RendererBackendKind[]
   degraded: boolean
   reason?: string
 }
@@ -23,7 +25,7 @@ export interface GsapClockDriver {
   updateRoot(elapsedSeconds: number): void
 }
 
-/** 探测 WebGPU 优先与 Linux WebKitGTK / DMA-BUF 驱动降级策略，优先 WebGPU 并自动回退 WebGL2。 */
+/** 探测 WebGPU -> WebGL2 -> Canvas 降级链与 Linux WebKitGTK / DMA-BUF 驱动策略。 */
 export function probeRendererPreference(input: RendererProbeInput = {}): RendererProbeResult {
   const nav = typeof navigator !== 'undefined' ? (navigator as { userAgent?: string; gpu?: unknown }) : undefined
   const win = typeof globalThis !== 'undefined'
@@ -34,8 +36,24 @@ export function probeRendererPreference(input: RendererProbeInput = {}): Rendere
   const hasWebGpu = input.hasWebGpu ?? Boolean(nav?.gpu)
   const rendererString = (input.rendererString ?? '').toLowerCase()
 
+  if (input.forceCanvas || win?.__KXED_RENDERER_PREF__ === 'canvas') {
+    return {
+      preferred: 'canvas',
+      fallback: 'canvas',
+      fallbacks: ['canvas'],
+      degraded: true,
+      reason: 'forced_canvas',
+    }
+  }
+
   if (input.forceWebgl || win?.__KXED_RENDERER_PREF__ === 'webgl') {
-    return { preferred: 'webgl', fallback: 'webgl', degraded: true, reason: 'forced_webgl' }
+    return {
+      preferred: 'webgl',
+      fallback: 'canvas',
+      fallbacks: ['webgl', 'canvas'],
+      degraded: true,
+      reason: 'forced_webgl',
+    }
   }
 
   const isLinux = /linux/i.test(ua) && !/android/i.test(ua)
@@ -49,17 +67,29 @@ export function probeRendererPreference(input: RendererProbeInput = {}): Rendere
   ) {
     return {
       preferred: 'webgl',
-      fallback: 'webgl',
+      fallback: 'canvas',
+      fallbacks: ['webgl', 'canvas'],
       degraded: true,
       reason: softwareRaster ? 'software_raster' : 'linux_webkitgtk_dmabuf_fallback',
     }
   }
 
   if (!hasWebGpu && input.hasWebGpu !== undefined) {
-    return { preferred: 'webgl', fallback: 'webgl', degraded: false, reason: 'webgpu_unavailable' }
+    return {
+      preferred: 'webgl',
+      fallback: 'canvas',
+      fallbacks: ['webgl', 'canvas'],
+      degraded: false,
+      reason: 'webgpu_unavailable',
+    }
   }
 
-  return { preferred: 'webgpu', fallback: 'webgl', degraded: false }
+  return {
+    preferred: 'webgpu',
+    fallback: 'webgl',
+    fallbacks: ['webgpu', 'webgl', 'canvas'],
+    degraded: false,
+  }
 }
 
 export function resolveDevicePixelRatio(override?: number): number {

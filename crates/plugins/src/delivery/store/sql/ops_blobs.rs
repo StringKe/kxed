@@ -27,31 +27,86 @@ impl SqlDeliveryStore {
             .map_err(|err| DeliveryError::Store(err.to_string()))?;
         let packs_json = serde_json::to_string(&list.revoked_packs)
             .map_err(|err| DeliveryError::Store(err.to_string()))?;
-        let sql = match backend {
-            DbBackend::MySql => format!(
-                "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, signature, updated_at_ms) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?) \
-                 ON DUPLICATE KEY UPDATE sequence = VALUES(sequence), revoked_keys_json = VALUES(revoked_keys_json), \
-                 revoked_packages_json = VALUES(revoked_packages_json), revoked_packs_json = VALUES(revoked_packs_json), \
-                 signature = VALUES(signature), updated_at_ms = VALUES(updated_at_ms)",
+        let seq_val = i64::try_from(list.sequence).unwrap_or(i64::MAX);
+        if backend == DbBackend::MySql {
+            let upd = format!(
+                "UPDATE {} SET sequence = ?, revoked_keys_json = ?, revoked_packages_json = ?, revoked_packs_json = ?, signature = ?, updated_at_ms = ? \
+                 WHERE app_id = ? AND sequence < ?",
                 self.tables.revocations
-            ),
-            _ => format!(
-                "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, signature, updated_at_ms) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?) \
-                 ON CONFLICT (app_id) DO UPDATE SET sequence = EXCLUDED.sequence, revoked_keys_json = EXCLUDED.revoked_keys_json, \
-                 revoked_packages_json = EXCLUDED.revoked_packages_json, revoked_packs_json = EXCLUDED.revoked_packs_json, \
-                 signature = EXCLUDED.signature, updated_at_ms = EXCLUDED.updated_at_ms",
-                self.tables.revocations
-            ),
-        };
-        self.db
+            );
+            let res = self
+                .db
+                .execute_raw(statement(
+                    backend,
+                    &upd,
+                    vec![
+                        Value::from(seq_val),
+                        Value::from(keys_json.clone()),
+                        Value::from(pkgs_json.clone()),
+                        Value::from(packs_json.clone()),
+                        Value::from(list.signature.clone()),
+                        Value::from(list.updated_at_ms),
+                        Value::from(list.app_id.clone()),
+                        Value::from(seq_val),
+                    ],
+                ))
+                .await
+                .map_err(store_err)?;
+            if res.rows_affected() == 0 {
+                let ins = format!(
+                    "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, signature, updated_at_ms) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    self.tables.revocations
+                );
+                if let Err(err) = self
+                    .db
+                    .execute_raw(statement(
+                        backend,
+                        &ins,
+                        vec![
+                            Value::from(list.app_id.clone()),
+                            Value::from(seq_val),
+                            Value::from(keys_json),
+                            Value::from(pkgs_json),
+                            Value::from(packs_json),
+                            Value::from(list.signature),
+                            Value::from(list.updated_at_ms),
+                        ],
+                    ))
+                    .await
+                {
+                    if let Ok(Some(existing)) = self.latest_revocation_list(&list.app_id).await {
+                        if list.sequence <= existing.sequence {
+                            return Err(DeliveryError::RevocationSequenceRejected {
+                                app_id: list.app_id,
+                                attempted: list.sequence,
+                                latest: existing.sequence,
+                            });
+                        }
+                    }
+                    return Err(store_err(err));
+                }
+            }
+            return Ok(());
+        }
+
+        let sql = format!(
+            "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, signature, updated_at_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT (app_id) DO UPDATE SET sequence = EXCLUDED.sequence, revoked_keys_json = EXCLUDED.revoked_keys_json, \
+             revoked_packages_json = EXCLUDED.revoked_packages_json, revoked_packs_json = EXCLUDED.revoked_packs_json, \
+             signature = EXCLUDED.signature, updated_at_ms = EXCLUDED.updated_at_ms \
+             WHERE {}.sequence < EXCLUDED.sequence",
+            self.tables.revocations, self.tables.revocations
+        );
+        let res = self
+            .db
             .execute_raw(statement(
                 backend,
                 &sql,
                 vec![
-                    Value::from(list.app_id),
-                    Value::from(i64::try_from(list.sequence).unwrap_or(i64::MAX)),
+                    Value::from(list.app_id.clone()),
+                    Value::from(seq_val),
                     Value::from(keys_json),
                     Value::from(pkgs_json),
                     Value::from(packs_json),
@@ -61,6 +116,15 @@ impl SqlDeliveryStore {
             ))
             .await
             .map_err(store_err)?;
+        if res.rows_affected() == 0 {
+            if let Some(existing) = self.latest_revocation_list(&list.app_id).await? {
+                return Err(DeliveryError::RevocationSequenceRejected {
+                    app_id: list.app_id,
+                    attempted: list.sequence,
+                    latest: existing.sequence,
+                });
+            }
+        }
         Ok(())
     }
 

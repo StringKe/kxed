@@ -21,7 +21,9 @@ use kxed_webview::ffi::{
 };
 use kxed_webview::ipc::{bridge_init_script, IpcDispatcher, IpcInbound, IpcOutbound};
 use kxed_webview::linux_probe::{LinuxEnvSnapshot, LinuxWebKitProbe};
-use kxed_webview::protocol::{serve_webview_request, WebviewOriginCacheClearer};
+use kxed_webview::protocol::{
+    serve_subapp_request, serve_webview_request, WebviewOriginCacheClearer,
+};
 use kxed_webview::subapp::{SubAppBounds, WebviewSubAppManager};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -407,4 +409,83 @@ fn linux_webkitgtk_downgrade_probe_detects_wayland_and_nvidia() {
     });
     assert!(!x11.disable_dmabuf);
     assert!(!x11.software_raster);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn webview_subapp_protocol_isolation_and_ipc_throughput() {
+    let dir = TempDir::new().unwrap();
+    let cfg = OtaConfig::new(
+        "dev.kxed.wv",
+        "1.0.0",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    );
+    let ota = OtaManager::open(dir.path(), cfg).unwrap();
+    let mut builtin = BTreeMap::new();
+    builtin.insert("index.html".to_owned(), b"<html>host-shell</html>".to_vec());
+    ota.set_builtin_fallback(builtin).unwrap();
+
+    let zip = make_zip(&[("index.html", b"<html>sub-game</html>")]);
+    let pack = PackManifest {
+        id: "game.a".to_owned(),
+        version: "1.0.0".to_owned(),
+        min_shell_build: 0,
+        sha256: sha256_hex(&zip),
+        size_bytes: zip.len() as u64,
+        entry: Some("index.html".to_owned()),
+        permissions: vec![],
+        connect_src: vec![],
+        assets: vec![],
+    };
+    let rev = RevocationList {
+        app_id: "dev.kxed.wv".to_owned(),
+        sequence: 1,
+        revoked_keys: Vec::new(),
+        revoked_packages: Vec::new(),
+        revoked_packs: Vec::new(),
+        signature: None,
+        updated_at_ms: 1,
+    };
+    ota.install_pack_zip(pack, &zip, &rev, false).unwrap();
+
+    assert_eq!(
+        serve_subapp_request(&ota, "game.a", "kxed-app://subapp-game.a/index.html").body(),
+        b"<html>sub-game</html>"
+    );
+    assert_eq!(
+        serve_subapp_request(&ota, "game.a", "kxed-app://localhost/index.html").status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        serve_subapp_request(&ota, "game.a", "kxed-app://subapp-game.b/index.html").status(),
+        StatusCode::FORBIDDEN
+    );
+
+    let mut near = PluginHarness::new()
+        .plugin(ProcedurePlugin::new())
+        .boot_http(axum::Router::new(), None)
+        .await
+        .unwrap();
+    let kc = Keychain::with_store(keyring_core::mock::Store::new().unwrap(), "dev.kxed.wv");
+    let host = ClientHost::new(near.app(), kc, ClientOptions::new()).unwrap();
+    let dispatcher = IpcDispatcher::new(host, None, HostCapabilityRegistry::new());
+    let ok_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let ok_c = ok_count.clone();
+    let sink: Arc<dyn Fn(IpcOutbound) -> bool + Send + Sync> = Arc::new(move |msg| {
+        if matches!(msg, IpcOutbound::Resolve { .. }) {
+            ok_c.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        true
+    });
+    let t = std::time::Instant::now();
+    for i in 0..200 {
+        let payload =
+            format!(r#"{{"type":"call","callId":"b{i}","name":"wv.echo","input":{{"msg":"hi"}}}}"#);
+        dispatcher
+            .dispatch_raw("main", "kxed-app://localhost", &payload, sink.clone())
+            .await;
+    }
+    let us_per_call = t.elapsed().as_micros() / 200;
+    assert_eq!(ok_count.load(std::sync::atomic::Ordering::Relaxed), 200);
+    println!("bench webview_ipc_roundtrip={us_per_call}us/op");
+    near.shutdown().await.unwrap();
 }

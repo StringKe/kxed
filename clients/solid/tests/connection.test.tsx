@@ -98,4 +98,23 @@ describe('Connection', () => {
     connection.dispose()
     host.remove()
   })
+
+  it('并发 reconnect() 调用合并为同一次退避探测，避免重连风暴', async () => {
+    let probes = 0
+    const connection = createConnection({
+      transport: createMockTransport(async () => ({ ok: true })),
+      sleep: async () => {},
+      syncClock: async () => {
+        probes += 1
+        await new Promise((r) => setTimeout(r, 10))
+        return 12345
+      },
+    })
+
+    const [r1, r2] = await Promise.all([connection.reconnect(), connection.reconnect()])
+    expect(r1).toBe(true)
+    expect(r2).toBe(true)
+    expect(probes).toBe(1)
+    connection.dispose()
+  })
 })

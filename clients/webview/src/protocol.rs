@@ -16,6 +16,28 @@ pub fn serve_webview_request(ota: &OtaManager, uri_str: &str) -> Response<Vec<u8
     } else {
         ota.resolve_asset(path)
     };
+    respond_resolved(resolved)
+}
+
+/// 子 WebView 专属协议入口：强制校验请求 host 必须为 `subapp-<expected_app_id>`，防止越权读取宿主或其它子应用资产。
+pub fn serve_subapp_request(
+    ota: &OtaManager,
+    expected_app_id: &str,
+    uri_str: &str,
+) -> Response<Vec<u8>> {
+    let Ok(uri) = uri_str.parse::<http::Uri>() else {
+        return forbidden_response("invalid subapp asset uri");
+    };
+    let expected_host = format!("subapp-{expected_app_id}");
+    if uri.host() != Some(expected_host.as_str()) {
+        return forbidden_response("subapp cross-origin asset access forbidden");
+    }
+    respond_resolved(ota.resolve_pack_asset(expected_app_id, uri.path()))
+}
+
+fn respond_resolved(
+    resolved: Result<Option<kxed_client_core::ota::ResolvedAsset>, OtaError>,
+) -> Response<Vec<u8>> {
     match resolved {
         Ok(Some(asset)) => Response::builder()
             .status(StatusCode::OK)
@@ -36,6 +58,14 @@ pub fn serve_webview_request(ota: &OtaManager, uri_str: &str) -> Response<Vec<u8
             .body(err.to_string().into_bytes())
             .unwrap_or_else(|_| internal_error()),
     }
+}
+
+fn forbidden_response(msg: &str) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::FORBIDDEN)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(msg.as_bytes().to_vec())
+        .unwrap_or_else(|_| internal_error())
 }
 
 fn internal_error() -> Response<Vec<u8>> {

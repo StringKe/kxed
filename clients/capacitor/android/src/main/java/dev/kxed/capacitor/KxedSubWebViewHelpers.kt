@@ -31,9 +31,7 @@ internal object KxedSubWebViewHelpers {
             ?: return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
         val target = File(packRoot, safeRel).canonicalFile
-        val rootCanonical = packRoot.canonicalFile
-        val rootPrefix = if (rootCanonical.path.endsWith(File.separator)) rootCanonical.path else rootCanonical.path + File.separator
-        if (!target.path.startsWith(rootPrefix) || !target.isFile) {
+        if (!KxedCryptoVerifier.isFileInsideDirectory(target, packRoot) || !target.isFile) {
             return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
         }
 

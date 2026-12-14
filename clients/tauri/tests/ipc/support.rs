@@ -23,12 +23,13 @@ pub fn guard() -> GuardName {
     GuardName::new("user").unwrap()
 }
 
-/// 远端观测与会话开关：`revoked` 置位后拒绝全部 Bearer 身份（模拟远端撤销会话），其余两项统计收到的 `session.current` 与 `_describe` 请求数。
+/// 远端观测与会话开关：`revoked` 置位后拒绝全部 Bearer 身份（模拟远端撤销会话），其余三项统计收到的 `session.current`、`_describe` 与 `test.logout` 请求数。
 #[derive(Clone, Default)]
 pub struct Probe {
     pub revoked: Arc<AtomicBool>,
     pub currents: Arc<AtomicU64>,
     pub describes: Arc<AtomicU64>,
+    pub logouts: Arc<AtomicU64>,
 }
 
 impl Probe {
@@ -38,6 +39,10 @@ impl Probe {
 
     pub fn describes(&self) -> u64 {
         self.describes.load(Ordering::SeqCst)
+    }
+
+    pub fn logouts(&self) -> u64 {
+        self.logouts.load(Ordering::SeqCst)
     }
 }
 
@@ -78,8 +83,13 @@ pub async fn remote_probed(hide_local: bool, probe: Probe) -> (RunningPluginHarn
                         .unwrap();
                     request.extensions_mut().insert(context);
                 }
-                let describe = request.uri().path() == "/_rpc/_describe";
+                let path = request.uri().path();
+                let describe = path == "/_rpc/_describe";
+                let logout = path == "/_rpc/test.logout";
                 let response = next.run(request).await;
+                if logout && response.status().is_success() {
+                    probe.logouts.fetch_add(1, Ordering::SeqCst);
+                }
                 if hide_local && describe {
                     without_local(response).await
                 } else {

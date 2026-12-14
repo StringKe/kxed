@@ -1,6 +1,7 @@
 //! 框架无关的进程内嵌入式 QuickJS (`rquickjs`) + 白名单 `llrt_*` Web SSR 插件。
 
 mod bridge;
+mod bytecode;
 mod command;
 mod config;
 mod context;

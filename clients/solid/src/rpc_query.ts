@@ -91,6 +91,7 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
   })
 
   let activeAbort: AbortController | null = null
+  let hasConsumedDehydrated = false
   onCleanup(() => {
     activeAbort?.abort()
     activeAbort = null
@@ -114,9 +115,10 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
   const [resource, { refetch, mutate }] = createResource(source, async (src) => {
     const allowHydrate = options.hydrate !== false
 
-    if (!isServer && allowHydrate && store && scopeMatches(src.scope, store.scope)) {
-      const hit = store.consume<TOutput>(src.key, src.callKey)
+    if (!isServer && allowHydrate && !hasConsumedDehydrated && store && scopeMatches(src.scope, store.scope)) {
+      const hit = store.get<TOutput>(src.key, src.callKey)
       if (hit.hit) {
+        hasConsumedDehydrated = true
         return hit.value as TOutput
       }
     }
@@ -149,6 +151,7 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
     cacheKey,
     refetch: async () => {
       if (!enabled()) return undefined
+      hasConsumedDehydrated = true
       const key = cacheKey()
       store?.delete(key, buildSsrCallKey(options.name, resolvedInput()))
       return await refetch()

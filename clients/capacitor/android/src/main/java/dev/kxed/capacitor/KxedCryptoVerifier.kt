@@ -1,10 +1,11 @@
 package dev.kxed.capacitor
 
-import android.util.Base64
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
+import org.bouncycastle.util.encoders.Base64
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
@@ -27,8 +28,10 @@ object KxedCryptoVerifier {
     }
 
     fun verifyEd25519(publicKeyBase64: String, payload: ByteArray, signatureBase64: String) {
-        val pubBytes = Base64.decode(publicKeyBase64.trim(), Base64.DEFAULT)
-        val sigBytes = Base64.decode(signatureBase64.trim(), Base64.DEFAULT)
+        val pubBytes = runCatching { Base64.decode(publicKeyBase64.trim()) }
+            .getOrElse { throw SecurityException("Invalid base64 Ed25519 public key", it) }
+        val sigBytes = runCatching { Base64.decode(signatureBase64.trim()) }
+            .getOrElse { throw SecurityException("Invalid base64 Ed25519 signature", it) }
         if (pubBytes.size != 32) {
             throw SecurityException("Invalid Ed25519 public key length: ${pubBytes.size}")
         }
@@ -65,6 +68,17 @@ object KxedCryptoVerifier {
             throw SecurityException("Rejected unsafe segment: $rawSegment")
         }
         return rawSegment
+    }
+
+    fun isFileInsideDirectory(file: File, directory: File): Boolean {
+        val target = file.canonicalFile
+        val rootCanonical = directory.canonicalFile
+        val rootPrefix = if (rootCanonical.path.endsWith(File.separator)) {
+            rootCanonical.path
+        } else {
+            rootCanonical.path + File.separator
+        }
+        return target.path.startsWith(rootPrefix)
     }
 
     fun extractZipEntries(zipBytes: ByteArray): Map<String, ByteArray> {

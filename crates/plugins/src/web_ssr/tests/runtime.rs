@@ -14,8 +14,10 @@ async fn isolates_context_across_requests_and_triggers_periodic_gc() {
     let ssr_js = r#"
         export async function render(req) {
             const leaked = globalThis.__reqSecret ?? null;
+            const protoLeaked = ({}).__kxedPolluted ?? null;
             globalThis.__reqSecret = req.url;
-            return { status: 200, html: JSON.stringify({ leaked, url: req.url }) };
+            Object.prototype.__kxedPolluted = req.url;
+            return { status: 200, html: JSON.stringify({ leaked, protoLeaked, url: req.url }) };
         }
     "#;
     let dir = make_ssr_dir(ssr_js);
@@ -40,6 +42,10 @@ async fn isolates_context_across_requests_and_triggers_periodic_gc() {
         assert!(
             body.contains(r#""leaked":null"#),
             "request {i} leaked: {body}"
+        );
+        assert!(
+            body.contains(r#""protoLeaked":null"#),
+            "request {i} prototype leaked: {body}"
         );
         assert!(body.contains(&format!("/item/{i}")), "{body}");
     }

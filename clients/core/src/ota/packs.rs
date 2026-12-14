@@ -26,11 +26,16 @@ impl OtaManager {
                 manifest.id, manifest.sha256
             )));
         }
-        let current_shell = self
-            .state()
-            .active_slot
-            .and_then(|s| self.state().slot(s).map(|rec| rec.build))
-            .unwrap_or(0);
+        let current_shell = {
+            let state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            state
+                .active_slot
+                .and_then(|s| state.slot(s).map(|rec| rec.build))
+                .unwrap_or(0)
+        };
         if current_shell < manifest.min_shell_build {
             return Err(OtaError::ShellTooOld {
                 current: current_shell,
@@ -79,7 +84,9 @@ impl OtaManager {
             let Some(pack) = state.packs.get_mut(pack_id) else {
                 return Ok(None);
             };
-            pack.last_used_ms = now_ms();
+            let now = now_ms();
+            let should_persist = now.saturating_sub(pack.last_used_ms) >= 5_000;
+            pack.last_used_ms = now;
             let sha = pack
                 .files
                 .get(&rel)
@@ -94,7 +101,9 @@ impl OtaManager {
             let csp = format!(
                 "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src {connect}"
             );
-            self.save_state(&state)?;
+            if should_persist {
+                self.save_state(&state)?;
+            }
             sha.map(|s| (s, ver, csp))
         };
         let Some((sha, ver, csp)) = lookup else {

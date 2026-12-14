@@ -5,14 +5,20 @@ import WebKit
 /// `WKURLSchemeHandler` 拦截 `kxed-app://` 直接从 Rust CAS 共享池与 A/B 槽返回资产，零本地端口。
 public final class KxedSchemeHandler: NSObject, WKURLSchemeHandler {
     private let core: KxedRustCoreBinding
+    private let allowedHost: String?
 
-    public init(core: KxedRustCoreBinding) {
+    public init(core: KxedRustCoreBinding, allowedHost: String? = nil) {
         self.core = core
+        self.allowedHost = allowedHost
     }
 
     public func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else {
             urlSchemeTask.didFailWithError(NSError(domain: "KxedScheme", code: 400))
+            return
+        }
+        if let allowedHost, url.host != allowedHost {
+            urlSchemeTask.didFailWithError(NSError(domain: "KxedScheme", code: 403))
             return
         }
         let asset = core.resolveAsset(uri: url.absoluteString)

@@ -96,10 +96,19 @@ describe('SSR dehydration & isolation', () => {
       },
     }
 
-    // 1. 同一 (tenant, viewer_id, build_id) 命中脱水缓存，不重复发 RPC
+    // 1. 同一 (tenant, viewer_id, build_id) 多处水合共享脱水缓存，零重复发 RPC
     await new Promise<void>((resolve) => {
       createRoot((dispose) => {
-        const query = createRpcQuery<{ page: number }, { items: string[] }>({
+        const q1 = createRpcQuery<{ page: number }, { items: string[] }>({
+          name: 'feed.list',
+          input,
+          transport,
+          dehydrationStore: store,
+          tenant: 'tenant-a',
+          viewerId: 'user-1',
+          buildId: 'build-100',
+        })
+        const q2 = createRpcQuery<{ page: number }, { items: string[] }>({
           name: 'feed.list',
           input,
           transport,
@@ -109,9 +118,13 @@ describe('SSR dehydration & isolation', () => {
           buildId: 'build-100',
         })
         queueMicrotask(() => {
-          setTimeout(() => {
-            expect(query.data()).toEqual({ items: ['from-ssr'] })
+          setTimeout(async () => {
+            expect(q1.data()).toEqual({ items: ['from-ssr'] })
+            expect(q2.data()).toEqual({ items: ['from-ssr'] })
             expect(callSpy).toHaveBeenCalledTimes(0)
+            await q1.refetch()
+            expect(callSpy).toHaveBeenCalledTimes(1)
+            expect(q1.data()).toEqual({ items: ['from-network'] })
             dispose()
             resolve()
           }, 10)
@@ -132,7 +145,7 @@ describe('SSR dehydration & isolation', () => {
           buildId: 'build-100',
         })
         setTimeout(() => {
-          expect(callSpy).toHaveBeenCalledTimes(1)
+          expect(callSpy).toHaveBeenCalledTimes(2)
           expect(query.data()).toEqual({ items: ['from-network'] })
           dispose()
           resolve()

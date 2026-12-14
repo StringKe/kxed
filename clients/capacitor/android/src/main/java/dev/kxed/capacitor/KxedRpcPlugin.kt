@@ -96,54 +96,54 @@ class KxedRpcPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun call(call: PluginCall) {
-        val name = call.getString("name")
-        val callId = call.getString("callId")
+    fun call(pluginCall: PluginCall) {
+        val name = pluginCall.getString("name")
+        val callId = pluginCall.getString("callId")
         if (name.isNullOrEmpty() || callId.isNullOrEmpty()) {
-            KxedRpcHelpers.rejectRpc(call, 400, "invalid_request", "Missing RPC name or callId")
+            KxedRpcHelpers.rejectRpc(pluginCall, 400, "invalid_request", "Missing RPC name or callId")
             return
         }
         if (!KxedRpcHelpers.isNetworkOnline(context)) {
-            KxedRpcHelpers.rejectRpc(call, 503, "unavailable", "network is offline", mapOf("reason" to "offline"))
+            KxedRpcHelpers.rejectRpc(pluginCall, 503, "unavailable", "network is offline", mapOf("reason" to "offline"))
             return
         }
-        val request = KxedRpcHelpers.buildHttpRequest(baseUrl, defaultApiVersion, keystore, name, call)
+        val request = KxedRpcHelpers.buildHttpRequest(baseUrl, defaultApiVersion, keystore, name, pluginCall)
             ?: run {
-                KxedRpcHelpers.rejectRpc(call, 500, "rpc_unconfigured", "KxedRpc baseUrl is not configured")
+                KxedRpcHelpers.rejectRpc(pluginCall, 500, "rpc_unconfigured", "KxedRpc baseUrl is not configured")
                 return
             }
 
         val okCall = httpClient.newCall(request)
         activeCalls[callId] = okCall
         okCall.enqueue(object : Callback {
-            override fun onFailure(c: Call, e: IOException) {
+            override fun onFailure(call: Call, e: IOException) {
                 activeCalls.remove(callId)
-                if (c.isCanceled()) KxedRpcHelpers.rejectRpc(call, 499, "rpc_cancelled", "rpc call cancelled")
-                else if (!KxedRpcHelpers.isNetworkOnline(context)) KxedRpcHelpers.rejectRpc(call, 503, "unavailable", "network is offline", mapOf("reason" to "offline"))
-                else KxedRpcHelpers.rejectRpc(call, 0, "rpc_disconnected", e.message ?: "network error")
+                if (call.isCanceled()) KxedRpcHelpers.rejectRpc(pluginCall, 499, "rpc_cancelled", "rpc call cancelled")
+                else if (!KxedRpcHelpers.isNetworkOnline(context)) KxedRpcHelpers.rejectRpc(pluginCall, 503, "unavailable", "network is offline", mapOf("reason" to "offline"))
+                else KxedRpcHelpers.rejectRpc(pluginCall, 0, "rpc_disconnected", e.message ?: "network error")
             }
 
-            override fun onResponse(c: Call, response: Response) {
+            override fun onResponse(call: Call, response: Response) {
                 activeCalls.remove(callId)
                 response.use { resp ->
                     val status = resp.code
                     val rawBody = resp.body?.string().orEmpty()
                     if (status == 401) runCatching { keystore.clearToken() }
                     if (status !in 200..299) {
-                        KxedRpcHelpers.rejectFromHttpError(call, status, rawBody)
+                        KxedRpcHelpers.rejectFromHttpError(pluginCall, status, rawBody)
                         return
                     }
                     val parsed: Any = if (rawBody.isBlank()) JSONObject.NULL else try {
                         JSONTokener(rawBody).nextValue()
                     } catch (t: Throwable) {
-                        KxedRpcHelpers.rejectRpc(call, 502, "invalid_json", "Malformed JSON response: ${t.message}")
+                        KxedRpcHelpers.rejectRpc(pluginCall, 502, "invalid_json", "Malformed JSON response: ${t.message}")
                         return
                     }
                     try {
                         val sanitized = handleCredentialLifecycle(name, parsed)
-                        call.resolve(JSObject().put("result", sanitized).put("status", status))
+                        pluginCall.resolve(JSObject().put("result", sanitized).put("status", status))
                     } catch (t: Throwable) {
-                        KxedRpcHelpers.rejectRpc(call, 500, "keystore_unavailable", t.message ?: "Android Keystore unavailable")
+                        KxedRpcHelpers.rejectRpc(pluginCall, 500, "keystore_unavailable", t.message ?: "Android Keystore unavailable")
                     }
                 }
             }
@@ -151,25 +151,25 @@ class KxedRpcPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun startStream(call: PluginCall) {
-        val name = call.getString("name")
-        val callId = call.getString("callId")
+    fun startStream(pluginCall: PluginCall) {
+        val name = pluginCall.getString("name")
+        val callId = pluginCall.getString("callId")
         if (name.isNullOrEmpty() || callId.isNullOrEmpty()) {
-            KxedRpcHelpers.rejectRpc(call, 400, "invalid_request", "Missing stream name or callId")
+            KxedRpcHelpers.rejectRpc(pluginCall, 400, "invalid_request", "Missing stream name or callId")
             return
         }
         if (!KxedRpcHelpers.isNetworkOnline(context)) {
-            KxedRpcHelpers.rejectRpc(call, 503, "unavailable", "network is offline", mapOf("reason" to "offline"))
+            KxedRpcHelpers.rejectRpc(pluginCall, 503, "unavailable", "network is offline", mapOf("reason" to "offline"))
             return
         }
         val resolvedWs = wsUrl
-        if ((call.getString("transportMode") ?: "auto") == "ws" && !resolvedWs.isNullOrEmpty()) {
-            startWebSocketStream(name, callId, resolvedWs, call)
+        if ((pluginCall.getString("transportMode") ?: "auto") == "ws" && !resolvedWs.isNullOrEmpty()) {
+            startWebSocketStream(name, callId, resolvedWs, pluginCall)
             return
         }
-        val request = KxedRpcHelpers.buildHttpRequest(baseUrl, defaultApiVersion, keystore, name, call)
+        val request = KxedRpcHelpers.buildHttpRequest(baseUrl, defaultApiVersion, keystore, name, pluginCall)
             ?: run {
-                KxedRpcHelpers.rejectRpc(call, 500, "rpc_unconfigured", "KxedRpc baseUrl is not configured")
+                KxedRpcHelpers.rejectRpc(pluginCall, 500, "rpc_unconfigured", "KxedRpc baseUrl is not configured")
                 return
             }
 
@@ -178,12 +178,12 @@ class KxedRpcPlugin : Plugin() {
         stream.httpCall = okCall
         activeStreams[callId] = stream
         okCall.enqueue(object : Callback {
-            override fun onFailure(c: Call, e: IOException) {
+            override fun onFailure(call: Call, e: IOException) {
                 activeStreams.remove(callId)
-                if (!stream.cancelled && !c.isCanceled()) KxedRpcHelpers.rejectRpc(call, 0, "rpc_disconnected", e.message ?: "stream failed")
+                if (!stream.cancelled && !call.isCanceled()) KxedRpcHelpers.rejectRpc(pluginCall, 0, "rpc_disconnected", e.message ?: "stream failed")
             }
 
-            override fun onResponse(c: Call, response: Response) {
+            override fun onResponse(call: Call, response: Response) {
                 response.use { resp ->
                     val status = resp.code
                     if (status == 401) runCatching { keystore.clearToken() }
@@ -191,7 +191,7 @@ class KxedRpcPlugin : Plugin() {
                     val expectedKind = resp.header("X-Kxed-Kind")
                     if (status !in 200..299) {
                         activeStreams.remove(callId)
-                        KxedRpcHelpers.rejectFromHttpError(call, status, resp.body?.string().orEmpty())
+                        KxedRpcHelpers.rejectFromHttpError(pluginCall, status, resp.body?.string().orEmpty())
                         return
                     }
                     if (!contentType.startsWith("text/event-stream")) {
@@ -201,17 +201,17 @@ class KxedRpcPlugin : Plugin() {
                         val sanitized = try {
                             handleCredentialLifecycle(name, parsed)
                         } catch (t: Throwable) {
-                            KxedRpcHelpers.rejectRpc(call, 500, "keystore_unavailable", t.message ?: "Keystore unavailable")
+                            KxedRpcHelpers.rejectRpc(pluginCall, 500, "keystore_unavailable", t.message ?: "Keystore unavailable")
                             return
                         }
                         val ret = JSObject().put("callId", callId).put("single", JSObject().put("value", sanitized))
                         if (expectedKind != null) ret.put("kind", expectedKind)
-                        call.resolve(ret)
+                        pluginCall.resolve(ret)
                         return
                     }
                     val startRet = JSObject().put("callId", callId)
                     if (expectedKind != null) startRet.put("kind", expectedKind)
-                    call.resolve(startRet)
+                    pluginCall.resolve(startRet)
                     pumpSseStream(stream, resp)
                 }
             }

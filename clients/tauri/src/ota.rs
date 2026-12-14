@@ -8,20 +8,48 @@ use kxed_client_core::ota::{
 use std::sync::{Arc, Mutex};
 use tauri::{Runtime, WebviewWindow};
 
-/// 注册 `kxed-app://` 自定义资产协议：从当前激活槽或内置兜底包读取资产并附带强 CSP 与 ETag。
+/// 注册 `kxed-app://` 自定义资产协议：从当前激活槽或内置兜底包读取资产，并按 WebView label 隔离主壳与子应用 Origin。
 pub fn register_kxed_app_protocol<R: Runtime>(
     builder: tauri::Builder<R>,
     ota: Arc<OtaManager>,
 ) -> tauri::Builder<R> {
-    builder.register_uri_scheme_protocol("kxed-app", move |_ctx, request| {
-        let path = request.uri().path();
-        serve_ota_request(&ota, path)
+    builder.register_uri_scheme_protocol("kxed-app", move |ctx, request| {
+        serve_ota_uri(&ota, ctx.webview_label(), request.uri())
     })
+}
+
+/// 按调用窗口 `webview_label` 与 `kxed-app://` URI 路由主壳或子应用资产，阻止跨 Origin 越权读取。
+pub fn serve_ota_uri(ota: &OtaManager, webview_label: &str, uri: &http::Uri) -> Response<Vec<u8>> {
+    if let Some(expected_app_id) = webview_label.strip_prefix("subapp-") {
+        let expected_host = format!("subapp-{expected_app_id}");
+        if uri.host() != Some(expected_host.as_str()) {
+            return Response::builder()
+                .status(StatusCode::FORBIDDEN)
+                .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+                .body(b"subapp cross-origin asset access forbidden".to_vec())
+                .unwrap_or_else(|_| internal_error());
+        }
+        return respond_ota(ota.resolve_pack_asset(expected_app_id, uri.path()));
+    }
+    if uri.host().is_some_and(|h| h.starts_with("subapp-")) {
+        return Response::builder()
+            .status(StatusCode::FORBIDDEN)
+            .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+            .body(b"main webview cannot read subapp scheme host directly".to_vec())
+            .unwrap_or_else(|_| internal_error());
+    }
+    serve_ota_request(ota, uri.path())
 }
 
 /// 供 `kxed-app://` 协议处理器与测试直接复用的请求响应函数。
 pub fn serve_ota_request(ota: &OtaManager, path: &str) -> Response<Vec<u8>> {
-    match ota.resolve_asset(path) {
+    respond_ota(ota.resolve_asset(path))
+}
+
+fn respond_ota(
+    resolved: Result<Option<kxed_client_core::ota::ResolvedAsset>, OtaError>,
+) -> Response<Vec<u8>> {
+    match resolved {
         Ok(Some(asset)) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, asset.content_type)

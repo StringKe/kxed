@@ -136,6 +136,7 @@ impl OtaManager {
             if unconfirmed {
                 let rolled_back_build = Self::perform_rollback(&mut state, pending);
                 self.save_state(&state)?;
+                drop(state);
                 self.set_status(OtaStatus::Rollback);
                 if let Some(clearer) = cache_clearer {
                     clearer.clear_origin_http_cache(&self.config.origin)?;

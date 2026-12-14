@@ -127,4 +127,36 @@ describe('MasterClock', () => {
     clock.dispose()
     platform.dispose()
   })
+
+  it('在页面已处于后台时调用 start() 会保持挂起，回到前台后自动恢复推进', () => {
+    const scheduler = new ManualScheduler()
+    let hidden = true
+    const listeners = new Set<VisibilityListener>()
+    const platform = createPlatformAdapter({
+      visibility: {
+        isHidden: () => hidden,
+        subscribe(fn) {
+          listeners.add(fn)
+          return () => listeners.delete(fn)
+        },
+      },
+    })
+
+    const clock = createMasterClock({ scheduler, platform })
+    clock.start()
+    expect(clock.running()).toBe(true)
+    expect(clock.paused()).toBe(true)
+    scheduler.step(16)
+    expect(clock.elapsed()).toBe(0)
+
+    hidden = false
+    for (const fn of listeners) fn(false)
+    expect(clock.paused()).toBe(false)
+    scheduler.step(0)
+    scheduler.step(16)
+    expect(clock.elapsed()).toBeCloseTo(0.016, 4)
+
+    clock.dispose()
+    platform.dispose()
+  })
 })

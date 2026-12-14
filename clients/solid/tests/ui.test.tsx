@@ -3,25 +3,27 @@ import { render } from 'solid-js/web'
 import { OverlayModal, VirtualList, calculateVirtualWindow, createOverlayManager } from '../src/index.js'
 
 describe('VirtualList', () => {
-  it('仅渲染可视切片并随滚动更新，且无内联 style 属性', () => {
+  it('万条列表仅渲染可视切片，滚动性能稳定且零内联 style', () => {
     const win = calculateVirtualWindow({
-      itemCount: 1000,
+      itemCount: 10_000,
       itemHeight: 40,
       viewportHeight: 200,
-      scrollTop: 400,
+      scrollTop: 4000,
       overscan: 2,
     })
     expect(win).toEqual({
-      startIndex: 8,
-      endIndex: 17,
-      offsetY: 320,
-      totalHeight: 40000,
+      startIndex: 98,
+      endIndex: 107,
+      offsetY: 3920,
+      totalHeight: 400_000,
       visibleCount: 9,
     })
 
     const host = document.createElement('div')
     document.body.appendChild(host)
-    const items = Array.from({ length: 200 }, (_, i) => `条目-${i}`)
+    const items = Array.from({ length: 10_000 }, (_, i) => `条目-${i}`)
+
+    const t0 = performance.now()
     const dispose = render(
       () => (
         <VirtualList
@@ -38,10 +40,19 @@ describe('VirtualList', () => {
     const viewport = host.querySelector('.kxed-virtual-list') as HTMLDivElement
     expect(host.querySelectorAll('[role="listitem"]').length).toBe(5)
 
-    viewport.scrollTop = 400
-    viewport.dispatchEvent(new Event('scroll'))
-    expect(host.querySelectorAll('[role="listitem"]')[0]?.getAttribute('data-index')).toBe('9')
-    expect(host.textContent).toContain('条目-10')
+    for (let step = 1; step <= 20; step += 1) {
+      viewport.scrollTop = step * 16_000
+      viewport.dispatchEvent(new Event('scroll'))
+      expect(host.querySelectorAll('[role="listitem"]').length).toBeLessThanOrEqual(7)
+    }
+    const elapsedMs = performance.now() - t0
+    expect(elapsedMs).toBeLessThan(1000)
+    expect(host.textContent).toContain('条目-8000')
+    for (const el of host.querySelectorAll('[style]')) {
+      const cssText = el.getAttribute('style') ?? ''
+      expect(cssText).not.toMatch(/(?:^|;)\s*(?:height|top|transform|width|position)\s*:/)
+      expect(cssText).toContain('--kxed-vl-')
+    }
 
     dispose()
     host.remove()
@@ -49,7 +60,7 @@ describe('VirtualList', () => {
 })
 
 describe('OverlayModal', () => {
-  it('支持浮层栈、Esc 关闭与焦点恢复', async () => {
+  it('支持浮层栈、Tab 焦点闭环、dismissible=false 阻断、Esc 关闭与焦点恢复', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
 
@@ -65,19 +76,41 @@ describe('OverlayModal', () => {
         <OverlayModal
           manager={manager}
           onClose={onClose}
-          renderContent={(entry) => <button type="button">{entry.title}</button>}
+          renderContent={(entry) => (
+            <div>
+              <button type="button" data-btn="first">{entry.title}</button>
+              <button type="button" data-btn="last">确认</button>
+            </div>
+          )}
         />
       ),
       host,
     )
 
+    manager.open({ id: 'locked', kind: 'notice', title: '强制公告', dismissible: false })
+    await Promise.resolve()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(manager.has('locked')).toBe(true)
+
     manager.open({ id: 'settings', kind: 'settings', title: '设置' })
     await Promise.resolve()
+    const closeBtn = host.querySelector('.kxed-overlay-close') as HTMLButtonElement
+    const lastBtn = host.querySelector('[data-btn="last"]') as HTMLButtonElement
+    expect(document.activeElement).toBe(closeBtn)
 
-    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    // Shift+Tab 从首焦回绕到末焦，Tab 从末焦回绕到首焦
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    expect(document.activeElement).toBe(lastBtn)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    expect(document.activeElement).toBe(closeBtn)
+
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    expect(manager.isOpen()).toBe(false)
+    expect(manager.top()?.id).toBe('locked')
     expect(onClose).toHaveBeenCalledTimes(1)
+
+    manager.close('locked', true)
+    await Promise.resolve()
+    expect(manager.isOpen()).toBe(false)
     expect(document.activeElement).toBe(trigger)
 
     dispose()

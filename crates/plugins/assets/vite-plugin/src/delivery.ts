@@ -249,6 +249,9 @@ export async function buildDeliveryArtifacts(params: BuildDeliveryParams): Promi
 
   const packResults: DeliveryBuildResult['packs'] = []
   for (const pack of params.packs ?? []) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(pack.id) || pack.id.includes('..')) {
+      throw new Error(`[kxed] 非法 delivery pack.id "${pack.id}"：仅允许字母、数字、点、下划线与连字符且禁止 ".."`)
+    }
     const packFilesRaw = await collectDirectoryFiles(pack.dir)
     const packFiles = packFilesRaw.filter((f) => !isExcludedSwFile(f.relPath, excludeSw))
     const packZip = buildZipArchive(packFiles.map((f) => ({ path: f.relPath, data: f.content })))

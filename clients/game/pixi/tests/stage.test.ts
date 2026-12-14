@@ -50,7 +50,10 @@ interface MockAppContext {
   destroyed: () => boolean
 }
 
-function createMockApp(events: string[], failWebGpu = false): MockAppContext {
+function createMockApp(
+  events: string[],
+  failBackends: ReadonlySet<string> = new Set(),
+): MockAppContext {
   const stage = new Container()
   const initCalls: Array<Partial<ApplicationOptions> | undefined> = []
   const resizeCalls: Array<{ width: number; height: number; resolution?: number }> = []
@@ -76,8 +79,8 @@ function createMockApp(events: string[], failWebGpu = false): MockAppContext {
     renderer,
     async init(options) {
       initCalls.push(options)
-      if (failWebGpu && options?.preference === 'webgpu') {
-        throw new Error('webgpu adapter unavailable')
+      if (typeof options?.preference === 'string' && failBackends.has(options.preference)) {
+        throw new Error(`${options.preference} adapter unavailable`)
       }
       if (options?.resolution !== undefined) {
         renderer.resolution = options.resolution
@@ -196,10 +199,10 @@ describe('PixiStageManager', () => {
     clock.dispose()
   })
 
-  it('WebGPU 初始化失败时自动回退 WebGL2', async () => {
+  it('支持 WebGPU -> WebGL2 -> Canvas 三级自动降级并在异步销毁时清理上下文', async () => {
     const scheduler = new ManualScheduler()
     const clock = createMasterClock({ scheduler, autoPauseOnHidden: false })
-    const mock = createMockApp([], true)
+    const mock = createMockApp([], new Set(['webgpu', 'webgl']))
 
     const stage = createPixiStageManager({
       clock,
@@ -213,11 +216,38 @@ describe('PixiStageManager', () => {
     })
 
     await stage.init()
-    expect(mock.initCalls.map((c) => c?.preference)).toEqual(['webgpu', 'webgl'])
-    expect(stage.rendererBackend()).toBe('webgl')
+    expect(mock.initCalls.map((c) => c?.preference)).toEqual(['webgpu', 'webgl', 'canvas'])
+    expect(stage.rendererBackend()).toBe('canvas')
     expect(stage.degraded()).toBe(true)
 
     stage.destroy()
+    expect(mock.destroyed()).toBe(true)
+
+    // 验证异步 init 未完成前调用 destroy 仍释放已创建的上下文
+    let releaseInit!: () => void
+    const pendingEvents: string[] = []
+    const pendingMock = createMockApp(pendingEvents)
+    pendingMock.app.init = () =>
+      new Promise<void>((resolve) => {
+        releaseInit = resolve
+      })
+    const stage2 = createPixiStageManager({
+      clock,
+      app: pendingMock.app,
+      restoreGsapTickerOnDestroy: true,
+      gsapDriver: {
+        detachTicker: () => pendingEvents.push('detach'),
+        attachTicker: () => pendingEvents.push('attach'),
+        updateRoot: () => {},
+      },
+    })
+    const initPromise = stage2.init()
+    stage2.destroy()
+    releaseInit()
+    await initPromise
+    expect(pendingMock.destroyed()).toBe(true)
+    expect(pendingEvents).toContain('attach')
+
     clock.dispose()
   })
 

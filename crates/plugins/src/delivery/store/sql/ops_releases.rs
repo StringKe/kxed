@@ -26,8 +26,8 @@ impl SqlDeliveryStore {
         );
         let values = vec![
             Value::from(record.id),
-            Value::from(record.app_id),
-            Value::from(record.channel),
+            Value::from(record.app_id.clone()),
+            Value::from(record.channel.clone()),
             Value::from(record.bundle_format.as_str().to_owned()),
             Value::from(record.version),
             Value::from(i64::try_from(record.build).unwrap_or(i64::MAX)),
@@ -40,10 +40,19 @@ impl SqlDeliveryStore {
             Value::from(localized_json),
             Value::from(record.created_at_ms),
         ];
-        self.db
-            .execute_raw(statement(backend, &sql, values))
-            .await
-            .map_err(store_err)?;
+        if let Err(err) = self.db.execute_raw(statement(backend, &sql, values)).await {
+            if let Ok(Some(latest)) = self.latest_bundle(&record.app_id, &record.channel).await {
+                if record.build <= latest.build {
+                    return Err(DeliveryError::RollbackRejected {
+                        app_id: record.app_id,
+                        channel: record.channel,
+                        attempted: record.build,
+                        latest: latest.build,
+                    });
+                }
+            }
+            return Err(store_err(err));
+        }
         Ok(())
     }
 
@@ -104,8 +113,8 @@ impl SqlDeliveryStore {
         );
         let values = vec![
             Value::from(release.id),
-            Value::from(release.app_id),
-            Value::from(release.channel),
+            Value::from(release.app_id.clone()),
+            Value::from(release.channel.clone()),
             Value::from(release.version),
             Value::from(i64::try_from(release.build).unwrap_or(i64::MAX)),
             Value::from(release.notes),
@@ -113,10 +122,22 @@ impl SqlDeliveryStore {
             Value::from(platforms_json),
             Value::from(release.created_at_ms),
         ];
-        self.db
-            .execute_raw(statement(backend, &sql, values))
-            .await
-            .map_err(store_err)?;
+        if let Err(err) = self.db.execute_raw(statement(backend, &sql, values)).await {
+            if let Ok(Some(latest)) = self
+                .latest_runtime_release(&release.app_id, &release.channel)
+                .await
+            {
+                if release.build <= latest.build {
+                    return Err(DeliveryError::RollbackRejected {
+                        app_id: release.app_id,
+                        channel: release.channel,
+                        attempted: release.build,
+                        latest: latest.build,
+                    });
+                }
+            }
+            return Err(store_err(err));
+        }
         Ok(())
     }
 
@@ -170,9 +191,9 @@ impl SqlDeliveryStore {
         );
         let values = vec![
             Value::from(pack.id),
-            Value::from(pack.app_id),
-            Value::from(pack.channel),
-            Value::from(pack.pack_id),
+            Value::from(pack.app_id.clone()),
+            Value::from(pack.channel.clone()),
+            Value::from(pack.pack_id.clone()),
             Value::from(pack.version),
             Value::from(i64::try_from(pack.build).unwrap_or(i64::MAX)),
             Value::from(i64::try_from(pack.min_shell_build).unwrap_or(i64::MAX)),
@@ -185,10 +206,22 @@ impl SqlDeliveryStore {
             Value::from(pack.notes),
             Value::from(pack.created_at_ms),
         ];
-        self.db
-            .execute_raw(statement(backend, &sql, values))
-            .await
-            .map_err(store_err)?;
+        if let Err(err) = self.db.execute_raw(statement(backend, &sql, values)).await {
+            if let Ok(Some(latest)) = self
+                .latest_pack(&pack.app_id, &pack.channel, &pack.pack_id)
+                .await
+            {
+                if pack.build <= latest.build {
+                    return Err(DeliveryError::RollbackRejected {
+                        app_id: pack.app_id,
+                        channel: format!("{}/packs/{}", pack.channel, pack.pack_id),
+                        attempted: pack.build,
+                        latest: latest.build,
+                    });
+                }
+            }
+            return Err(store_err(err));
+        }
         Ok(())
     }
 

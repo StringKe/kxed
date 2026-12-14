@@ -11,7 +11,7 @@ use kxed_client_core::subapp::{
     HostConfirmation, PackAcl, SafeAreaInsets, SubAppHandler, SubAppRouter,
 };
 use kxed_core::AppErr;
-use kxed_tauri::ota::serve_ota_request;
+use kxed_tauri::ota::{serve_ota_request, serve_ota_uri};
 use kxed_tauri::subapp::prepare_subapp_launch;
 use kxed_tauri::{
     check_subapp_acl, consume_runtime_update_projection, TauriOriginCacheClearer, TauriSubAppState,
@@ -243,5 +243,55 @@ async fn tauri_subapp_container_enforces_acl_and_window_isolation() {
     assert_eq!(
         *confirm.0.lock().unwrap(),
         vec!["game.wingo:payment.request"]
+    );
+
+    // 校验 kxed-app:// URI 协议级别的宿主/子应用跨 Origin 隔离
+    let dir = TempDir::new().unwrap();
+    let cfg = OtaConfig::new(
+        "dev.kxed.app",
+        "1.0.0",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    );
+    let ota = OtaManager::open(dir.path(), cfg).unwrap();
+    let mut builtin = BTreeMap::new();
+    builtin.insert("index.html".to_owned(), b"<html>host</html>".to_vec());
+    ota.set_builtin_fallback(builtin).unwrap();
+
+    let sub_zip = zip_bytes(&[("index.html", b"<html>subapp</html>")]);
+    let pack = kxed_client_core::ota::PackManifest {
+        id: "game.wingo".to_owned(),
+        version: "1.0.0".to_owned(),
+        min_shell_build: 0,
+        sha256: sha256_hex(&sub_zip),
+        size_bytes: sub_zip.len() as u64,
+        entry: Some("index.html".to_owned()),
+        permissions: vec![],
+        connect_src: vec![],
+        assets: vec![],
+    };
+    let rev = RevocationList {
+        app_id: "dev.kxed.app".to_owned(),
+        sequence: 1,
+        revoked_keys: Vec::new(),
+        revoked_packages: Vec::new(),
+        revoked_packs: Vec::new(),
+        signature: None,
+        updated_at_ms: 1,
+    };
+    ota.install_pack_zip(pack, &sub_zip, &rev, false).unwrap();
+
+    let own_uri: http::Uri = "kxed-app://subapp-game.wingo/index.html".parse().unwrap();
+    let host_uri: http::Uri = "kxed-app://localhost/index.html".parse().unwrap();
+    assert_eq!(
+        serve_ota_uri(&ota, "subapp-game.wingo", &own_uri).body(),
+        b"<html>subapp</html>"
+    );
+    assert_eq!(
+        serve_ota_uri(&ota, "subapp-game.wingo", &host_uri).status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        serve_ota_uri(&ota, "main", &own_uri).status(),
+        StatusCode::FORBIDDEN
     );
 }

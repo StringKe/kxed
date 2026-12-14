@@ -20,6 +20,7 @@ export interface SubAppBridge {
 }
 
 export interface SubAppTransportOptions {
+  appId?: string
   bridge?: SubAppBridge
   /** 沙箱 iframe 模式下必需：严格校验宿主 `event.origin`，禁止使用通配符 `*`。 */
   hostOrigin?: string
@@ -112,17 +113,25 @@ export function subAppTransport(options: SubAppTransportOptions = {}): Transport
       const callId = nextCallId()
       const meta = buildMeta(call)
       if (bridge?.call) {
+        const onAbort = () => void bridge.cancel?.(callId)
+        call.signal?.addEventListener('abort', onAbort, { once: true })
         try {
           return await bridge.call(name, input ?? null, { ...meta, callId, signal: call.signal })
         } catch (err) {
           return notifyUpgrade(options.onUpgradeRequired, err)
+        } finally {
+          call.signal?.removeEventListener('abort', onAbort)
         }
       }
       if (bridge?.invoke) {
+        const onAbort = () => void bridge.cancel?.(callId)
+        call.signal?.addEventListener('abort', onAbort, { once: true })
         try {
-          return await bridge.invoke('kxed_sub_rpc', { name, input: input ?? null, callId, ...meta })
+          return await bridge.invoke('kxed_sub_rpc', { appId: options.appId ?? bridge.appId, name, input: input ?? null, callId, ...meta })
         } catch (err) {
           return notifyUpgrade(options.onUpgradeRequired, err)
+        } finally {
+          call.signal?.removeEventListener('abort', onAbort)
         }
       }
       if (!bridge?.port && !options.hostOrigin) {

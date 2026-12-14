@@ -12,7 +12,7 @@
 
 - **多端 RPC 与 Vite 插件扩展（`kxed`：`rpc-ts`、`vite`）**。`rpc-ts` 新增多目标传输、本地与混合路由及子应用受限通道；`vite-plugin` 新增多端配置、SSR Watch 与离线校验、热更包构建及发布前安全检查。
 
-- **跨端客户端底座与前端运行时（`clients/`）**。新增 `clients/core`、`clients/tauri`、`clients/webview`、`clients/capacitor`、`clients/solid`、`clients/game` 与 `cargo xtask clients check` 门禁。
+- **跨端客户端底座与前端运行时（`clients/`）**。新增 `clients/core`、`clients/tauri`、`clients/webview`（含 Android `KxedSubAppOrigin` 与 iOS `WKURLSchemeHandler` 跨 Origin 隔离）、`clients/capacitor`、`clients/solid`（`@kxed/solid`）、`clients/game`（含 `RendererBackendKind` 三级渲染降级）与 `cargo xtask clients check` 门禁。
 
 - **Record 动作弹窗读取所属记录（`kxed-livecell`：`fly`）**。新增 `ClosureCtx::record()`。列表行、详情页和编辑页页头的 `Record` 动作及其弹窗字段可以读到这条记录的投影，用来按记录算下拉选项或文案。以前弹窗字段只能读弹窗自己的输入，按记录算的下拉在详情页上是空的。弹窗字段的 `ctx.get` 行为不变。详见 [弹窗读取所属记录](crates/livecell/docs/FLY.md#弹窗读取所属记录)。
 

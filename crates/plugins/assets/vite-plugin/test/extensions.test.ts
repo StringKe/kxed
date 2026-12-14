@@ -7,8 +7,9 @@ import { describe, test } from 'vite-plus/test'
 import { buildDeliveryArtifacts } from '../src/delivery.ts'
 import { kxed } from '../src/index.ts'
 import { isNativeTarget, isServiceWorkerAllowed, resolveOptions, type TypesTarget } from '../src/options.ts'
-import { validateReleaseArtifactsOnDisk } from '../src/safety.ts'
-import { runSsrOfflineCheck, scanSsrForbiddenImports } from '../src/ssr.ts'
+import { validateReleaseArtifactsOnDisk, validateReleaseHostConfig, validateNativeBundleArtifacts } from '../src/safety.ts'
+import { runSsrOfflineCheck, scanSsrForbiddenImports, SsrWatchSupervisor } from '../src/ssr.ts'
+import { OverlayReporter } from '../src/overlay.ts'
 
 function readZipEntryNames(zipBuf: Buffer): string[] {
   const names: string[] = []
@@ -224,6 +225,93 @@ describe('kxed-vite 5 extensions: targets, ssr, delivery, pwa, and release safet
       const bundleJson = JSON.parse(await fs.readFile(path.join(tmp, 'dist/delivery/bundle.json'), 'utf8')) as { build: number; sha256: string }
       assert.equal(bundleJson.build, 7)
       assert.equal(bundleJson.sha256.length, 64)
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('audit gaps: SSR watch reload, pack traversal guard, nested server.url and optional-chaining SW', () => {
+  test('SsrWatchSupervisor rebuilds ssr.js, updates build-id, and emits kxed:ssr-reload', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'kxed-ssr-watch-'))
+    const ssrOutDir = path.join(tmp, 'dist/server')
+    await fs.mkdir(ssrOutDir, { recursive: true })
+    const ssrBundle = path.join(ssrOutDir, 'ssr.js')
+
+    const reloaded: { bundlePath: string; buildId: string }[] = []
+    const wsSent: unknown[] = []
+    const script = `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(ssrBundle)}, "export async function render(){ return { html: 'ok' } }\\n"); setInterval(() => {}, 1000);`
+
+    const resolved = resolveOptions(
+      {
+        ssr: {
+          enabled: true,
+          outDir: ssrOutDir,
+          fileName: 'ssr.js',
+          watchCommand: [process.execPath, '-e', script],
+          onReload: (bundlePath, buildId) => reloaded.push({ bundlePath, buildId }),
+        },
+      },
+      tmp,
+      path.join(tmp, '.vite'),
+    )
+    const sup = new SsrWatchSupervisor({
+      root: tmp,
+      ssr: resolved.ssr,
+      overlay: new OverlayReporter(false),
+      getServer: () => ({ ws: { send: (msg: unknown) => wsSent.push(msg) } }) as never,
+      log: () => undefined,
+      warn: () => undefined,
+      error: () => undefined,
+    })
+
+    try {
+      sup.start()
+      const deadline = Date.now() + 3000
+      while (reloaded.length === 0 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 30))
+      }
+      assert.equal(reloaded.length, 1)
+      assert.equal(reloaded[0].bundlePath, ssrBundle)
+      const buildIdRaw = await fs.readFile(path.join(ssrOutDir, 'build-id'), 'utf8')
+      assert.ok(buildIdRaw.includes(reloaded[0].buildId))
+      assert.ok(wsSent.some((ev) => (ev as { event?: string }).event === 'kxed:ssr-reload'))
+    } finally {
+      await sup.stop()
+      await fs.rm(tmp, { recursive: true, force: true })
+    }
+  })
+
+  test('delivery rejects traversal pack.id and safety catches nested server.url + optional chaining SW', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'kxed-safety-edge-'))
+    try {
+      const webDir = path.join(tmp, 'web')
+      await fs.mkdir(webDir, { recursive: true })
+      await fs.writeFile(path.join(webDir, 'index.html'), '<html></html>', 'utf8')
+      await assert.rejects(
+        () =>
+          buildDeliveryArtifacts({
+            webDir,
+            outDir: path.join(tmp, 'delivery'),
+            build: 1,
+            version: '0.1.0',
+            minRuntime: '0.1.0',
+            packs: [{ id: '../escape', dir: webDir, version: '0.1.0', build: 1, minShellBuild: 1 }],
+          }),
+        /非法 delivery pack\.id/,
+      )
+
+      const nestedErrors: string[] = []
+      validateReleaseHostConfig('capacitor.config.ts', `export default { server: { proxy: { target: 'x' }, url: 'http://192.168.1.9:5173' } }`, nestedErrors)
+      assert.ok(nestedErrors.some((e) => e.includes('server.url')))
+
+      const cleanErrors: string[] = []
+      validateReleaseHostConfig('capacitor.config.ts', `export default { server: { androidScheme: 'https' }, api: { url: 'https://api.example.com' } }`, cleanErrors)
+      assert.equal(cleanErrors.length, 0)
+
+      const swErrors: string[] = []
+      validateNativeBundleArtifacts('webview', ['index.html'], ['navigator.serviceWorker?.register("/sw.js")'], swErrors)
+      assert.ok(swErrors.some((e) => e.includes('serviceWorker.register')))
     } finally {
       await fs.rm(tmp, { recursive: true, force: true })
     }

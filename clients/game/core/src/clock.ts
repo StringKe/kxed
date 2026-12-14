@@ -74,6 +74,8 @@ export class MasterClock {
   private readonly hysteresisFps: number
   private readonly listeners = new Set<TickListener>()
   private readonly disposeRoot: () => void
+  private readonly visibility: VisibilitySource
+  private readonly autoPause: boolean
   private readonly unsubVisibility: () => void
   private readonly unsubLowMemory: () => void
 
@@ -130,6 +132,8 @@ export class MasterClock {
 
     const visibility = options.visibility ?? options.platform?.visibility ?? createDocumentVisibilitySource()
     const autoPause = options.autoPauseOnHidden ?? true
+    this.visibility = visibility
+    this.autoPause = autoPause
     this.unsubVisibility = autoPause
       ? visibility.subscribe((hidden) => this.handleVisibilityChange(hidden))
       : () => {}
@@ -146,6 +150,12 @@ export class MasterClock {
   start(): void {
     if (this.disposed || this.running()) return
     this.setRunning(true)
+    if (this.autoPause && this.visibility.isHidden()) {
+      this.pausedByVisibility = true
+      this.setPaused(true)
+      this.lastTimestampMs = null
+      return
+    }
     this.setPaused(false)
     this.pausedByVisibility = false
     this.lastTimestampMs = null

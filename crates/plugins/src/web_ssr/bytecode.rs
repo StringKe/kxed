@@ -1,0 +1,178 @@
+use crate::web_ssr::error::WebSsrError;
+use parking_lot::Mutex as SyncMutex;
+use rquickjs::prelude::Func;
+use rquickjs::{
+    AsyncContext, AsyncRuntime, CatchResultExt, CaughtError, Ctx, Function, Module, WriteOptions,
+};
+use std::sync::Arc;
+use tokio::sync::oneshot;
+
+const RUNNER_JS: &str = r#"
+const makeStorage = (name) => new Proxy({}, {
+    get(_, prop) {
+        throw new Error(`kxed web_ssr: browser global '${name}.${String(prop)}' is not available during SSR; read cookies via req.cookies or guard client code with isServer/<ClientOnly>`);
+    },
+    set(_, prop) {
+        throw new Error(`kxed web_ssr: browser global '${name}.${String(prop)}' cannot be mutated during SSR`);
+    }
+});
+globalThis.localStorage = makeStorage('localStorage');
+globalThis.sessionStorage = makeStorage('sessionStorage');
+globalThis.indexedDB = makeStorage('indexedDB');
+globalThis.fetch = () => {
+    throw new Error("kxed web_ssr: global 'fetch' is disabled in SSR sandbox; use rpc / __kxed_ssr_call instead");
+};
+globalThis.XMLHttpRequest = function() {
+    throw new Error("kxed web_ssr: 'XMLHttpRequest' is disabled in SSR sandbox; use rpc / __kxed_ssr_call instead");
+};
+globalThis.WebSocket = function() {
+    throw new Error("kxed web_ssr: 'WebSocket' is disabled in SSR sandbox");
+};
+for (const fnName of ['alert', 'confirm', 'prompt']) {
+    globalThis[fnName] = () => {
+        throw new Error(`kxed web_ssr: browser global '${fnName}' is not available during SSR`);
+    };
+}
+globalThis.require = (id) => {
+    throw new Error(`kxed web_ssr: dynamic require('${id}') is disabled in SSR sandbox`);
+};
+
+export function run(evalPromise, ns, reqJson, resolveFn, rejectFn) {
+    const formatErr = (e) => e instanceof Error
+        ? ((e.stack ? `${e.message}\n${e.stack}` : e.message) + (e.cause ? `\nCaused by: ${formatErr(e.cause)}` : ''))
+        : String(e);
+    Promise.resolve(evalPromise).then(() => {
+        try {
+            const fn = ns?.render ?? ns?.default?.render ?? globalThis.render;
+            if (typeof fn !== 'function') {
+                rejectFn('server/ssr.js must export async function render(req)');
+                return;
+            }
+            const req = JSON.parse(reqJson);
+            return Promise.resolve(fn(req)).then(
+                (res) => {
+                    try { resolveFn(JSON.stringify(res ?? {})); }
+                    catch (serErr) { rejectFn(formatErr(serErr)); }
+                },
+                (err) => rejectFn(formatErr(err))
+            );
+        } catch (syncErr) {
+            rejectFn(formatErr(syncErr));
+        }
+    }, (evalErr) => rejectFn(formatErr(evalErr)));
+}
+"#;
+
+#[derive(Clone)]
+pub(crate) struct CompiledBundle {
+    pub ssr_bytecode: Arc<[u8]>,
+    pub runner_bytecode: Arc<[u8]>,
+}
+
+pub(crate) type RenderResultSender =
+    Arc<SyncMutex<Option<oneshot::Sender<Result<String, String>>>>>;
+
+pub(crate) async fn compile_bundle(
+    runtime: &AsyncRuntime,
+    source: &str,
+) -> Result<CompiledBundle, WebSsrError> {
+    let ctx = AsyncContext::full(runtime)
+        .await
+        .map_err(|err| WebSsrError::Runtime(format!("create warmup AsyncContext failed: {err}")))?;
+    let src = source.to_owned();
+    let compiled = ctx
+        .with(move |ctx| {
+            let ssr_mod = Module::declare(ctx.clone(), "ssr.js", src.into_bytes())
+                .catch(&ctx)
+                .map_err(|err| format_caught_error(&err))?;
+            let ssr_bytes = ssr_mod
+                .write(WriteOptions::default())
+                .catch(&ctx)
+                .map_err(|err| format_caught_error(&err))?;
+            let runner_mod = Module::declare(ctx.clone(), "__kxed_runner.js", RUNNER_JS.as_bytes())
+                .catch(&ctx)
+                .map_err(|err| format_caught_error(&err))?;
+            let runner_bytes = runner_mod
+                .write(WriteOptions::default())
+                .catch(&ctx)
+                .map_err(|err| format_caught_error(&err))?;
+            Ok::<_, String>((ssr_bytes, runner_bytes))
+        })
+        .await;
+    drop(ctx);
+    runtime.idle().await;
+    let (ssr_bytes, runner_bytes) = compiled.map_err(WebSsrError::Runtime)?;
+    Ok(CompiledBundle {
+        ssr_bytecode: Arc::from(ssr_bytes),
+        runner_bytecode: Arc::from(runner_bytes),
+    })
+}
+
+pub(crate) fn dispatch_render<'js>(
+    ctx: &Ctx<'js>,
+    bundle: &CompiledBundle,
+    req_json: &str,
+    shared_tx: RenderResultSender,
+) -> Result<(), String> {
+    #[allow(unsafe_code)]
+    // SAFETY: `ssr_bytecode` 与 `runner_bytecode` 均由同进程 `Module::write(WriteOptions::default())` 校验生成。
+    let (runner_mod, module) = unsafe {
+        let runner = Module::load(ctx.clone(), &bundle.runner_bytecode)
+            .catch(ctx)
+            .map_err(|err| format_caught_error(&err))?;
+        let ssr = Module::load(ctx.clone(), &bundle.ssr_bytecode)
+            .catch(ctx)
+            .map_err(|err| format_caught_error(&err))?;
+        (runner, ssr)
+    };
+    let (runner_eval, _) = runner_mod
+        .eval()
+        .catch(ctx)
+        .map_err(|err| format_caught_error(&err))?;
+    let runner: Function = runner_eval
+        .get("run")
+        .catch(ctx)
+        .map_err(|err| format_caught_error(&err))?;
+    let (evaluated, eval_promise) = module
+        .eval()
+        .catch(ctx)
+        .map_err(|err| format_caught_error(&err))?;
+    let ns = evaluated
+        .namespace()
+        .catch(ctx)
+        .map_err(|err| format_caught_error(&err))?;
+
+    let ok_tx = Arc::clone(&shared_tx);
+    let resolve_fn = Func::from(move |json: String| -> rquickjs::Result<()> {
+        if let Some(tx) = ok_tx.lock().take() {
+            let _ = tx.send(Ok(json));
+        }
+        Ok(())
+    });
+    let err_tx = shared_tx;
+    let reject_fn = Func::from(move |msg: String| -> rquickjs::Result<()> {
+        if let Some(tx) = err_tx.lock().take() {
+            let _ = tx.send(Err(msg));
+        }
+        Ok(())
+    });
+
+    runner
+        .call::<_, ()>((eval_promise, ns, req_json, resolve_fn, reject_fn))
+        .catch(ctx)
+        .map_err(|err| format_caught_error(&err))
+}
+
+pub(crate) fn format_caught_error(err: &CaughtError<'_>) -> String {
+    match err {
+        CaughtError::Exception(ex) => {
+            let msg = ex.message().unwrap_or_else(|| "JS exception".to_owned());
+            match ex.stack() {
+                Some(stack) if !stack.trim().is_empty() => format!("{msg}\n{stack}"),
+                _ => msg,
+            }
+        }
+        CaughtError::Value(val) => format!("JS thrown value: {val:?}"),
+        CaughtError::Error(e) => e.to_string(),
+    }
+}

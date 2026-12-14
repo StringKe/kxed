@@ -43,17 +43,10 @@ async fn login(_ctx: &AppCtx, input: Login) -> Result<Signed, AppErr> {
     })
 }
 
-static LOGOUTS: AtomicU64 = AtomicU64::new(0);
-
 #[mutation(name = "test.logout")]
 async fn logout(ctx: &AppCtx) -> Result<(), AppErr> {
     ctx.require_identity().await?;
-    LOGOUTS.fetch_add(1, Ordering::SeqCst);
     Ok(())
-}
-
-pub(crate) fn logouts() -> u64 {
-    LOGOUTS.load(Ordering::SeqCst)
 }
 
 #[query(name = "test.whoami")]

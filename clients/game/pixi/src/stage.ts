@@ -25,10 +25,18 @@ export interface SpineUpdatable {
 }
 
 export interface PixiRendererLike {
+  type?: number
   resolution: number
   width: number
   height: number
   resize(width: number, height: number, resolution?: number): void
+}
+
+function detectRendererBackendFromType(type: number | undefined, fallback: RendererBackendKind): RendererBackendKind {
+  if (type === 2) return 'webgpu'
+  if (type === 1) return 'webgl'
+  if (type === 4) return 'canvas'
+  return fallback
 }
 
 export interface PixiApplicationLike {
@@ -159,12 +167,13 @@ export class PixiStageManager {
     if (this.disposed || this.initialized()) return
 
     const probe = probeRendererPreference(this.probeOptions)
-    this.setDegraded(probe.degraded)
-
     const initialResolution = this.computeResolution(this.clock.qualityTier())
     const explicitPref = extraOptions?.preference ?? this.appOptions.preference
-    const preferredBackend: RendererBackendKind =
-      explicitPref === 'webgl' || explicitPref === 'webgpu' ? explicitPref : probe.preferred
+    const candidates: readonly RendererBackendKind[] = Array.isArray(explicitPref)
+      ? (explicitPref as RendererBackendKind[])
+      : explicitPref === 'webgpu' || explicitPref === 'webgl' || explicitPref === 'canvas'
+        ? [explicitPref]
+        : probe.fallbacks
 
     const baseOptions: Partial<ApplicationOptions> = {
       antialias: false,
@@ -174,26 +183,38 @@ export class PixiStageManager {
       autoStart: false,
       sharedTicker: false,
       resolution: initialResolution,
-      preference: preferredBackend,
     }
 
-    try {
-      await this.app.init(baseOptions)
-      this.setRendererBackend(preferredBackend)
-    } catch (primaryErr) {
-      if (preferredBackend === 'webgpu' && !explicitPref) {
+    let lastError: unknown
+    let activeBackend: RendererBackendKind | null = null
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidate = candidates[i]!
+      try {
         await this.app.init({
           ...baseOptions,
-          preference: 'webgl',
+          preference: candidate,
         })
-        this.setRendererBackend('webgl')
-        this.setDegraded(true)
-      } else {
-        throw primaryErr
+        activeBackend = detectRendererBackendFromType(this.app.renderer?.type, candidate)
+        this.setRendererBackend(activeBackend)
+        this.setDegraded(probe.degraded || i > 0 || activeBackend !== candidates[0])
+        break
+      } catch (err) {
+        lastError = err
+        if (this.disposed) return
       }
     }
 
-    if (this.disposed) return
+    if (!activeBackend) {
+      throw lastError ?? new Error('failed to initialize PixiJS renderer')
+    }
+
+    if (this.disposed) {
+      this.app.destroy(
+        { removeView: true },
+        { children: true, texture: true, textureSource: true },
+      )
+      return
+    }
 
     this.setResolution(initialResolution)
     this.setInitialized(true)

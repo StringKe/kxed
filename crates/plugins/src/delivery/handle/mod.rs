@@ -1,16 +1,17 @@
 mod assemble;
+mod assets;
 mod manifest;
 
 use self::manifest::{CachedManifest, CachedPackManifest};
 use crate::delivery::crypto::{
-    sha256_hex, validate_app_id, validate_asset_file_name, validate_channel, validate_entry_path,
-    validate_pack_id, validate_permission, validate_platform_target, DeliverySigningKey,
+    sha256_hex, validate_app_id, validate_asset_file_name, validate_asset_url, validate_channel,
+    validate_entry_path, validate_pack_id, validate_permission, validate_platform_target,
+    DeliverySigningKey,
 };
 use crate::delivery::{
     BundleRelease, DeliveryError, DeliveryStore, NewBundleRelease, NewPackRelease,
     NewRuntimeRelease, PackRelease, RevocationList, RuntimeRelease,
 };
-use bytes::Bytes;
 use kxed_core::{AppCtx, AppErr};
 use parking_lot::RwLock;
 use std::collections::HashMap;
@@ -84,7 +85,7 @@ impl DeliveryHandle {
             .map(|key| key.sign_base64(payload))
     }
 
-    /// 发布新的签名热更新包（`WebBundle` 或 `.nshpkg`）：校验参数、计算 SHA-256、强制 `build` 严格递增并存入同源资产。
+    /// 发布新的签名热更新包（`WebBundle` 或 `.nshpkg`）：校验参数、先验防回滚再存同源资产。
     pub async fn publish_bundle(
         &self,
         input: NewBundleRelease,
@@ -96,6 +97,20 @@ impl DeliveryHandle {
             return Err(DeliveryError::InvalidInput(
                 "bundle payload must not be empty".to_owned(),
             ));
+        }
+        if let Some(latest) = self
+            .store
+            .latest_bundle(&input.app_id, &input.channel)
+            .await?
+        {
+            if input.build <= latest.build {
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: input.app_id,
+                    channel: input.channel,
+                    attempted: input.build,
+                    latest: latest.build,
+                });
+            }
         }
         let sha256 = sha256_hex(&input.bytes);
         let size_bytes = u64::try_from(input.bytes.len()).unwrap_or(u64::MAX);
@@ -130,8 +145,17 @@ impl DeliveryHandle {
     ) -> Result<RuntimeRelease, DeliveryError> {
         validate_app_id(&input.app_id)?;
         validate_channel(&input.channel)?;
-        for target in input.platforms.keys() {
+        for (target, asset) in &input.platforms {
             validate_platform_target(target)?;
+            validate_asset_url(&asset.url, "platform asset url")?;
+            for (from_ver, patch) in &asset.patches {
+                if from_ver.trim().is_empty() {
+                    return Err(DeliveryError::InvalidInput(
+                        "patch source version must not be empty".to_owned(),
+                    ));
+                }
+                validate_asset_url(&patch.url, "patch asset url")?;
+            }
         }
         let release = RuntimeRelease {
             id: kxed_utils::id::next_id_i64(),
@@ -166,6 +190,20 @@ impl DeliveryHandle {
                 "pack payload must not be empty".to_owned(),
             ));
         }
+        if let Some(latest) = self
+            .store
+            .latest_pack(&input.app_id, &input.channel, &input.pack_id)
+            .await?
+        {
+            if input.build <= latest.build {
+                return Err(DeliveryError::RollbackRejected {
+                    app_id: input.app_id,
+                    channel: format!("{}/packs/{}", input.channel, input.pack_id),
+                    attempted: input.build,
+                    latest: latest.build,
+                });
+            }
+        }
         let sha256 = sha256_hex(&input.bytes);
         let size_bytes = u64::try_from(input.bytes.len()).unwrap_or(u64::MAX);
         let record = PackRelease {
@@ -197,91 +235,6 @@ impl DeliveryHandle {
         self.store.put_pack(record.clone()).await?;
         self.invalidate_pack_cache(&record.app_id, &record.channel, &record.pack_id);
         Ok(record)
-    }
-
-    /// 上传原生底座归档或 zstd 差分补丁至同源资产目录，返回 SHA-256 十六进制摘要。
-    pub async fn upload_asset(
-        &self,
-        app_id: &str,
-        channel: &str,
-        file_name: &str,
-        bytes: impl Into<Bytes>,
-    ) -> Result<String, DeliveryError> {
-        validate_app_id(app_id)?;
-        validate_channel(channel)?;
-        validate_asset_file_name(file_name)?;
-        let bytes = bytes.into();
-        let digest = sha256_hex(&bytes);
-        self.store
-            .put_asset_blob(app_id, channel, file_name, bytes)
-            .await?;
-        Ok(digest)
-    }
-
-    /// 读取同源资产字节（`Bytes` 零拷贝句柄）。
-    pub async fn get_asset(
-        &self,
-        app_id: &str,
-        channel: &str,
-        file_name: &str,
-    ) -> Result<Option<Bytes>, DeliveryError> {
-        validate_app_id(app_id)?;
-        validate_channel(channel)?;
-        validate_asset_file_name(file_name)?;
-        self.store.get_asset_blob(app_id, channel, file_name).await
-    }
-
-    /// 读取同源资产字节及 SHA-256 摘要。
-    pub async fn get_asset_with_sha256(
-        &self,
-        app_id: &str,
-        channel: &str,
-        file_name: &str,
-    ) -> Result<Option<(Bytes, String)>, DeliveryError> {
-        validate_app_id(app_id)?;
-        validate_channel(channel)?;
-        validate_asset_file_name(file_name)?;
-        self.store
-            .get_asset_blob_with_sha256(app_id, channel, file_name)
-            .await
-    }
-
-    /// 上传指定分包的同源资产字节，返回 SHA-256 十六进制摘要。
-    pub async fn upload_pack_asset(
-        &self,
-        app_id: &str,
-        channel: &str,
-        pack_id: &str,
-        file_name: &str,
-        bytes: impl Into<Bytes>,
-    ) -> Result<String, DeliveryError> {
-        validate_app_id(app_id)?;
-        validate_channel(channel)?;
-        validate_pack_id(pack_id)?;
-        validate_asset_file_name(file_name)?;
-        let bytes = bytes.into();
-        let digest = sha256_hex(&bytes);
-        self.store
-            .put_pack_blob(app_id, channel, pack_id, file_name, bytes)
-            .await?;
-        Ok(digest)
-    }
-
-    /// 读取分包资产字节及 SHA-256 摘要。
-    pub async fn get_pack_asset_with_sha256(
-        &self,
-        app_id: &str,
-        channel: &str,
-        pack_id: &str,
-        file_name: &str,
-    ) -> Result<Option<(Bytes, String)>, DeliveryError> {
-        validate_app_id(app_id)?;
-        validate_channel(channel)?;
-        validate_pack_id(pack_id)?;
-        validate_asset_file_name(file_name)?;
-        self.store
-            .get_pack_blob_with_sha256(app_id, channel, pack_id, file_name)
-            .await
     }
 
     /// 发布或更新吊销列表（`sequence` 严格单调递增，防止旧列表重放恢复已吊销包、分包或密钥）。

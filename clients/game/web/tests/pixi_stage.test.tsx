@@ -27,6 +27,8 @@ describe('PixiStage', () => {
       }
     }
     vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    const origDpr = window.devicePixelRatio
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 })
 
     try {
       const host = document.createElement('div')
@@ -50,6 +52,7 @@ describe('PixiStage', () => {
         () => (
           <PixiStage
             mode="embedded"
+            maxDpr={2}
             adapter={adapter}
             remountOnContextRestore
             onReady={onReady}
@@ -75,8 +78,8 @@ describe('PixiStage', () => {
         [{ contentRect: { width: 640, height: 360 } } as ResizeObserverEntry],
         {} as ResizeObserver,
       )
-      expect(resize).toHaveBeenCalledWith(640, 360, 1)
-      expect(onResize).toHaveBeenCalledWith({ width: 640, height: 360, dpr: 1 })
+      expect(resize).toHaveBeenCalledWith(640, 360, 2)
+      expect(onResize).toHaveBeenCalledWith({ width: 640, height: 360, dpr: 2 })
 
       // 验证 webglcontextlost 阻止默认失败行为并在恢复时重建
       const lostEvent = new Event('webglcontextlost', { cancelable: true })
@@ -101,6 +104,7 @@ describe('PixiStage', () => {
 
       host.remove()
     } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: origDpr })
       vi.unstubAllGlobals()
     }
   })

@@ -49,3 +49,20 @@ interface KxedRustBridge {
     fun dispatchSubAppIpc(appId: String, payloadJson: String, onOutbound: (String) -> Unit)
     fun notifyReady(): Boolean
 }
+
+/** 子应用 Origin 与资产 URI 隔离校验器，阻止子 WebView 跨 Origin 读取主壳或其它子应用资产。 */
+object KxedSubAppOrigin {
+    private val appIdRegex = Regex("^[a-zA-Z0-9._-]{1,128}$")
+
+    fun isValidAppId(appId: String): Boolean = appIdRegex.matches(appId)
+
+    fun subHost(appId: String): String {
+        require(isValidAppId(appId)) { "invalid subapp id" }
+        return "subapp-$appId.kxed.local"
+    }
+
+    fun resolveAssetUriIfAuthorized(appId: String, requestHost: String?, path: String?): String? {
+        if (requestHost != subHost(appId)) return null
+        return "kxed-app://subapp-$appId${path ?: "/"}"
+    }
+}

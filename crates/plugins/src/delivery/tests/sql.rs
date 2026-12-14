@@ -1,8 +1,10 @@
 use crate::delivery::{
-    BundleFormat, DeliveryHandle, DeliverySigningKey, DeliveryStore, DeliveryTables,
-    NewBundleRelease, NewPackRelease, SqlDeliveryStore,
+    delivery_migrations, delivery_migrations_with_tables, BundleFormat, DeliveryError,
+    DeliveryHandle, DeliverySigningKey, DeliveryStore, DeliveryTables, NewBundleRelease,
+    NewPackRelease, RevocationList, SqlDeliveryStore,
 };
 use crate::seaorm::sea_orm::{ConnectionTrait, Database};
+use crate::seaorm::sea_orm_migration::SchemaManager;
 use bytes::Bytes;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -108,4 +110,102 @@ async fn sql_delivery_store_prefix_and_legacy_nsh_upgrade_round_trip() {
         .unwrap();
     assert_eq!(legacy_bundle.build, 9);
     assert_eq!(legacy_bundle.bundle_format, BundleFormat::NshPackage);
+}
+
+#[cfg(feature = "seaorm-migration")]
+#[tokio::test]
+async fn sql_delivery_migrations_and_concurrent_guards_enforce_monotonicity() {
+    // 1. SeaORM migration up / down 验证
+    let mig_db = Database::connect("sqlite::memory:").await.unwrap();
+    let manager = SchemaManager::new(&mig_db);
+    for mig in delivery_migrations() {
+        mig.up(&manager).await.unwrap();
+    }
+    let custom_tables = DeliveryTables::with_prefix("mig").unwrap();
+    for mig in delivery_migrations_with_tables(custom_tables.clone()) {
+        mig.up(&manager).await.unwrap();
+        assert!(manager.has_table(&custom_tables.bundles).await.unwrap());
+        mig.down(&manager).await.unwrap();
+        assert!(!manager.has_table(&custom_tables.bundles).await.unwrap());
+    }
+
+    // 2. 文件型 SQLite 并发写包与吊销列表防回滚/防重放竞态校验
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("delivery_concurrent.sqlite");
+    let url = format!("sqlite://{}?mode=rwc", db_path.display());
+    let db = Database::connect(&url).await.unwrap();
+    let store = Arc::new(SqlDeliveryStore::new(db));
+    store.ensure_schema().await.unwrap();
+
+    let handle = Arc::new(DeliveryHandle::new(store.clone(), None, "/_delivery"));
+    let (r1, r2) = tokio::join!(
+        handle.publish_bundle(NewBundleRelease {
+            app_id: "com.race.app".to_owned(),
+            channel: "stable".to_owned(),
+            bundle_format: BundleFormat::WebBundle,
+            version: "1.0.0".to_owned(),
+            build: 1,
+            min_runtime: "0.1.0".to_owned(),
+            file_name: "b1a.kxpkg.zip".to_owned(),
+            release_key_id: None,
+            notes: None,
+            localized_notes: BTreeMap::new(),
+            bytes: Bytes::from_static(b"race-1a"),
+        }),
+        handle.publish_bundle(NewBundleRelease {
+            app_id: "com.race.app".to_owned(),
+            channel: "stable".to_owned(),
+            bundle_format: BundleFormat::WebBundle,
+            version: "1.0.0".to_owned(),
+            build: 1,
+            min_runtime: "0.1.0".to_owned(),
+            file_name: "b1b.kxpkg.zip".to_owned(),
+            release_key_id: None,
+            notes: None,
+            localized_notes: BTreeMap::new(),
+            bytes: Bytes::from_static(b"race-1b"),
+        }),
+    );
+    match (r1, r2) {
+        (Ok(_), Err(DeliveryError::RollbackRejected { .. }))
+        | (Err(DeliveryError::RollbackRejected { .. }), Ok(_)) => {}
+        other => panic!("expected exactly one Ok and one RollbackRejected, got {other:?}"),
+    }
+
+    // 直接通过 store 并发写入 sequence 5 与 sequence 4（验证 SQLite WHERE sequence < EXCLUDED.sequence 原子守卫）
+    let rev5 = RevocationList {
+        app_id: "com.race.app".to_owned(),
+        sequence: 5,
+        revoked_keys: vec!["k5".to_owned()],
+        revoked_packages: Vec::new(),
+        revoked_packs: Vec::new(),
+        signature: None,
+        updated_at_ms: 5,
+    };
+    let rev4 = RevocationList {
+        app_id: "com.race.app".to_owned(),
+        sequence: 4,
+        revoked_keys: vec!["k4".to_owned()],
+        revoked_packages: Vec::new(),
+        revoked_packs: Vec::new(),
+        signature: None,
+        updated_at_ms: 4,
+    };
+    store.put_revocation_list(rev5).await.unwrap();
+    let stale_err = store.put_revocation_list(rev4).await.unwrap_err();
+    assert!(matches!(
+        stale_err,
+        DeliveryError::RevocationSequenceRejected {
+            attempted: 4,
+            latest: 5,
+            ..
+        }
+    ));
+    let current = store
+        .latest_revocation_list("com.race.app")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(current.sequence, 5);
+    assert_eq!(current.revoked_keys, vec!["k5".to_owned()]);
 }

@@ -387,3 +387,43 @@ fn procedures_metadata_preserves_idempotent_flag() {
         );
     }
 }
+
+#[test]
+fn all_targets_emit_zero_relative_imports_and_protect_submodule_export_names() {
+    for target in [
+        RpcTarget::Web,
+        RpcTarget::Desktop,
+        RpcTarget::Tauri,
+        RpcTarget::Capacitor,
+        RpcTarget::Webview,
+        RpcTarget::Nsh,
+    ] {
+        let source = generate(&description(), None, target).unwrap();
+        assert!(
+            !source.contains("from './"),
+            "target `{}` leaked relative import",
+            target.as_str()
+        );
+        assert!(
+            !source.contains("kxed:reexports"),
+            "target `{}` leaked reexport marker",
+            target.as_str()
+        );
+    }
+
+    for reserved in [
+        "HybridTransport",
+        "WebviewIpcBridge",
+        "WsOptions",
+        "SubAppBridge",
+    ] {
+        let doc = json!({
+            "api_version": 1,
+            "procedures": [{ "name": "probe", "kind": "query", "stream": false,
+                "input": { "root": { "type": "null" }, "types": {} },
+                "output": { "root": { "$ref": format!("#/components/schemas/{reserved}") }, "types": { reserved: { "type": "object" } } } }],
+        });
+        let err = generate(&doc, None, RpcTarget::Web).unwrap_err();
+        assert!(err.contains("clashes"), "{reserved}: {err}");
+    }
+}

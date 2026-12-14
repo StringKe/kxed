@@ -129,8 +129,13 @@ describe('SpinePool', () => {
     expect(spine.visible).toBe(false)
     expect(spine.resetPoseCount).toBeGreaterThanOrEqual(1)
 
+    // 验证未调用 play 的在池激活实例在 destroyAll 时也触发 onDeactivate 与 destroy
+    const spineB = pool.acquire()
+    expect(activeIds.has(spineB.id)).toBe(true)
     pool.destroyAll()
+    expect(activeIds.size).toBe(0)
     expect(spine.destroyed).toBe(true)
+    expect(spineB.destroyed).toBe(true)
   })
 })
 

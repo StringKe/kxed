@@ -155,10 +155,14 @@ export class AudioController {
       try {
         const result = await this.backend?.unlock?.()
         const ok = result !== false
-        this.setState('unlockState', ok ? 'unlocked' : 'locked')
+        if (!this.disposed) {
+          this.setState('unlockState', ok ? 'unlocked' : 'locked')
+        }
         return ok
       } catch {
-        this.setState('unlockState', 'locked')
+        if (!this.disposed) {
+          this.setState('unlockState', 'locked')
+        }
         return false
       } finally {
         this.unlockPromise = null

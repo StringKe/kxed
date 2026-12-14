@@ -21,7 +21,7 @@ public final class KxedWebViewController: UIViewController, WKScriptMessageHandl
     public override func viewDidLoad() {
         super.viewDidLoad()
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(KxedSchemeHandler(core: core), forURLScheme: "kxed-app")
+        config.setURLSchemeHandler(KxedSchemeHandler(core: core, allowedHost: "localhost"), forURLScheme: "kxed-app")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "kxedIpc")
 
         let initJs = """
@@ -83,7 +83,7 @@ public final class KxedWebViewController: UIViewController, WKScriptMessageHandl
     public func openSubApp(appId: String, entryUrl: URL, frozenBridgeJs: String, storeUuid: UUID) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: storeUuid)
-        config.setURLSchemeHandler(KxedSchemeHandler(core: core), forURLScheme: "kxed-app")
+        config.setURLSchemeHandler(KxedSchemeHandler(core: core, allowedHost: "subapp-\(appId)"), forURLScheme: "kxed-app")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "kxedSub_\(appId)")
         let userScript = WKUserScript(source: frozenBridgeJs, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         config.userContentController.addUserScript(userScript)

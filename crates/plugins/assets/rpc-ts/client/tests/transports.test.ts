@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { capacitorTransport, createRpcClient, fetchTransport, hybridTransport, isRpcError, nshTransport, RpcError, ssrCacheKey, ssrTransport, subAppTransport, webviewTransport, type CapacitorRpcPlugin, type Frame, type WebviewIpcBridge, type WebviewIpcMessage } from '../src/runtime.ts'
+import { capacitorTransport, createRpcClient, fetchTransport, hybridTransport, isRpcError, nshTransport, RpcError, ssrCacheKey, ssrTransport, subAppTransport, tauriTransport, webviewTransport, type CapacitorRpcPlugin, type Frame, type TauriCore, type WebviewIpcBridge, type WebviewIpcMessage } from '../src/runtime.ts'
 
 type Sent = { url: string; init: RequestInit }
 
@@ -325,4 +325,106 @@ test('hybridTransport mirrors Rust RpcRouter prefix placement, offline 503, 426 
     (err: unknown) => isRpcError(err, 'rpc_placement_conflict') && err.status === 500,
   )
   assert.equal(conflicts, 1)
+})
+
+test('tauriTransport stream cancels on early break and skips invoke when pre-aborted', async () => {
+  const calls: { cmd: string; args?: Record<string, unknown> }[] = []
+  class Channel {
+    onmessage: (frame: Frame) => void = () => {}
+  }
+  const core: TauriCore = {
+    Channel,
+    async invoke(cmd, args = {}) {
+      calls.push({ cmd, args })
+      if (cmd === 'kxed_rpc') {
+        const ch = args.onFrame as { onmessage: (f: Frame) => void } | undefined
+        setTimeout(() => {
+          ch?.onmessage({ kind: 'item', payload: 'a' })
+          ch?.onmessage({ kind: 'item', payload: 'b' })
+        })
+      }
+      return null
+    },
+  }
+  const rpc = createRpcClient<any>({ transport: tauriTransport(core) }, { 'orders.feed': { kind: 'subscription', stream: true } })
+  for await (const item of rpc.orders.feed({})) {
+    assert.equal(item, 'a')
+    break
+  }
+  assert.ok(calls.some((c) => c.cmd === 'kxed_rpc_cancel'))
+
+  const preAborted = new AbortController()
+  preAborted.abort()
+  const beforeCount = calls.length
+  for await (const _item of rpc.orders.feed({}, { signal: preAborted.signal })) {
+    assert.fail('must not yield')
+  }
+  assert.equal(calls.length, beforeCount, 'pre-aborted stream must not call invoke')
+})
+
+test('subAppTransport passes appId to kxed_sub_rpc and forwards cancel on abort, while hybridTransport respects query vs mutation retry and idempotency key', async () => {
+  const invoked: { cmd: string; args?: Record<string, unknown> }[] = []
+  const cancelledIds: string[] = []
+  const abort = new AbortController()
+  const sub = subAppTransport({
+    appId: 'game.wingo',
+    bridge: {
+      async invoke(cmd, args) {
+        invoked.push({ cmd, args })
+        abort.abort()
+        return { ok: true }
+      },
+      cancel(id) {
+        cancelledIds.push(id)
+      },
+    },
+  })
+  await sub.call('sub.profile.get', { x: 1 }, { signal: abort.signal, headers: { 'Idempotency-Key': 'sub-k1' } })
+  assert.equal(invoked[0].cmd, 'kxed_sub_rpc')
+  assert.equal(invoked[0].args?.appId, 'game.wingo')
+  assert.equal(invoked[0].args?.idempotencyKey, 'sub-k1')
+  assert.equal(cancelledIds.length, 1)
+
+  let queryAttempts = 0
+  let mutationAttempts = 0
+  const remote = {
+    async call(name: string, _input: unknown, opts: { headers?: Record<string, string> }) {
+      return { name, key: opts.headers?.['Idempotency-Key'] }
+    },
+    async stream(name: string) {
+      if (name === 'orders.export') {
+        queryAttempts += 1
+        return {
+          kind: 'query' as const,
+          frames: (async function* () {
+            if (queryAttempts === 1) throw new RpcError(0, { error: 'rpc_disconnected' })
+            yield { kind: 'item' as const, payload: 'ok' }
+            yield { kind: 'done' as const }
+          })(),
+        }
+      }
+      mutationAttempts += 1
+      return {
+        kind: 'mutation' as const,
+        frames: (async function* () {
+          yield { kind: 'item' as const, payload: 'partial' }
+          throw new RpcError(0, { error: 'rpc_disconnected' })
+        })(),
+      }
+    },
+  }
+  const hybrid = hybridTransport({ remote, localPrefixes: ['fs.'] })
+  const rpc = createRpcClient<any>(
+    { transport: hybrid, reconnect: { baseMs: 1, maxMs: 2 } },
+    {
+      'orders.create': { kind: 'mutation', stream: false },
+      'orders.export': { kind: 'query', stream: true },
+      'orders.import': { kind: 'mutation', stream: true },
+    },
+  )
+  assert.deepEqual(await rpc.orders.create({}, { headers: { 'Idempotency-Key': 'idem-99' } }), { name: 'orders.create', key: 'idem-99' })
+  assert.deepEqual(await collect(rpc.orders.export({})), ['ok'])
+  assert.equal(queryAttempts, 2)
+  await assert.rejects(collect(rpc.orders.import({})), (err: unknown) => isRpcError(err, 'rpc_disconnected'))
+  assert.equal(mutationAttempts, 1, 'mutation stream must never auto-retry')
 })

@@ -1,6 +1,8 @@
 //! 纯本机、纯远程与混合三种配置下同一组调用：query、mutation、mutation 流与 subscription。
 
-use crate::support::{call, code, desktop, keychain, kinds, remote, stream, until, Local};
+use crate::support::{
+    call, code, desktop, keychain, kinds, remote, remote_probed, stream, until, Local, Probe,
+};
 use kxed_core::ExposeSecret;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -67,7 +69,8 @@ async fn a_remote_only_process_forwards_every_name_with_the_keychain_token() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_mixed_process_splits_by_prefix_and_trusts_only_its_own_credential() {
-    let (mut far, address) = remote(true).await;
+    let probe = Probe::default();
+    let (mut far, address) = remote_probed(true, probe.clone()).await;
     let mut near = Local::mixed(&address).boot().await;
     let keychain = keychain();
     let desktop = desktop(&near, &keychain);
@@ -110,13 +113,13 @@ async fn a_mixed_process_splits_by_prefix_and_trusts_only_its_own_credential() {
         .unwrap();
     assert_eq!(kinds(&ticks), ["item", "item", "item", "done"]);
 
-    let revoked = crate::logouts();
+    let revoked = probe.logouts();
     assert_eq!(
         call(&desktop, "test.logout", Value::Null).await,
         Ok(Value::Null)
     );
     assert_eq!(
-        crate::logouts(),
+        probe.logouts(),
         revoked + 1,
         "sign-out revokes on the remote first"
     );

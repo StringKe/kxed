@@ -42,12 +42,12 @@ export function createOverlayManager(): OverlayManager {
     disposeRoot = dispose
     const [stack, setStack] = createSignal<readonly OverlayEntry[]>([])
 
-    const top = createMemo(() => {
+    const top = () => {
       const list = stack()
       return list.length > 0 ? list[list.length - 1] : undefined
-    })
+    }
 
-    const isOpen = createMemo(() => stack().length > 0)
+    const isOpen = () => stack().length > 0
 
     const open = <T = unknown>(input: OverlayOpenInput<T>): string => {
       const id = input.id ?? `overlay-${++seq}`
