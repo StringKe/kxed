@@ -92,6 +92,7 @@ fn retry_after_header(response: &mut axum::response::Response) {
 }
 
 pub(crate) const PAGE_GONE_CODE: &str = "page_gone";
+pub(crate) const REVISION_CONFLICT_CODE: &str = "revision_conflict";
 pub(crate) const TOPIC_LAGGED_CODE: &str = "topic_lagged";
 
 pub(super) fn document_error_response(error: &DocumentError) -> axum::response::Response {

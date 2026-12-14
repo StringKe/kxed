@@ -9,19 +9,21 @@ afterEach(() => {
 })
 
 function scriptedUploads() {
-  globalThis.document = {
-    querySelector: () => ({ dataset: { livecellEndpoint: '/_livecell', livecellPage: 'p', livecellConnection: 'c', livecellCsrf: 'x', livecellRevision: '0' } }),
-  }
+  const root = { dataset: { livecellEndpoint: '/_livecell', livecellPage: 'p', livecellConnection: 'c', livecellCsrf: 'x', livecellRevision: '0' } }
+  globalThis.document = { querySelector: () => root }
   const sent = []
   globalThis.XMLHttpRequest = class {
     constructor() {
       this.listeners = {}
       this.uploadListeners = {}
       this.responseHeaders = {}
+      this.headers = {}
       this.upload = { addEventListener: (name, handler) => (this.uploadListeners[name] = handler) }
     }
     open() {}
-    setRequestHeader() {}
+    setRequestHeader(name, value) {
+      this.headers[name] = value
+    }
     getResponseHeader(name) {
       return this.responseHeaders[name.toLowerCase()] ?? null
     }
@@ -41,7 +43,7 @@ function scriptedUploads() {
     request.responseHeaders = headers
     request.listeners.load()
   }
-  return { sent, reply }
+  return { sent, reply, root }
 }
 
 async function settle() {
@@ -84,6 +86,51 @@ test('a 503 without Retry-After may have run the handler and is not sent again',
   await assert.rejects(pending, /request timed out/)
   await vi.advanceTimersByTimeAsync(60_000)
   assert.equal(sent.length, 1)
+})
+
+test('a revision conflict is sent once more after the page revision moves, and a second conflict fails', async () => {
+  vi.useFakeTimers()
+  const { sent, reply, root } = scriptedUploads()
+  const transport = new UploadTransport(undefined, () => 0)
+  const conflict = { error: 'revision_conflict', message: 'livecell revision mismatch' }
+  const resent = transport.upload('field:file', textFile(), undefined, () => {})
+  reply(sent[0], 409, conflict)
+  await vi.advanceTimersByTimeAsync(500)
+  assert.equal(sent.length, 1, 'the conflicting revision is not sent again')
+  root.dataset.livecellRevision = '1'
+  await vi.advanceTimersByTimeAsync(100)
+  assert.equal(sent.length, 2)
+  assert.equal(sent[1].headers['X-Kxed-Revision'], '1')
+  reply(sent[1], 200, stored())
+  assert.deepEqual(await resent, stored())
+
+  const twice = assert.rejects(
+    transport.upload('field:file', textFile(), undefined, () => {}),
+    /revision mismatch/,
+  )
+  reply(sent[2], 409, conflict)
+  root.dataset.livecellRevision = '2'
+  await vi.advanceTimersByTimeAsync(100)
+  reply(sent[3], 409, conflict)
+  await twice
+  assert.equal(sent.length, 4)
+})
+
+test('a revision conflict that never moves the page revision, or a conflict without that code, is not sent again', async () => {
+  vi.useFakeTimers()
+  const { sent, reply } = scriptedUploads()
+  const transport = new UploadTransport(undefined, () => 0)
+  const stuck = outcome(transport.upload('field:file', textFile(), undefined, () => {}))
+  reply(sent[0], 409, { error: 'revision_conflict', message: 'livecell revision mismatch' })
+  await vi.advanceTimersByTimeAsync(10_000)
+  await settle()
+  assert.match(stuck.error?.message ?? '', /revision mismatch/)
+
+  const raced = transport.upload('field:file', textFile(), undefined, () => {})
+  reply(sent[1], 409, { error: 'app_error', message: 'the livecell page was replaced during the upload' })
+  await assert.rejects(raced, /replaced/)
+  await vi.advanceTimersByTimeAsync(10_000)
+  assert.equal(sent.length, 2)
 })
 
 test('retries stop at the attempt cap and a remount ends a pending backoff as gone', async () => {

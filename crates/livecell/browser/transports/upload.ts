@@ -47,6 +47,17 @@ class UploadRefusal {
   ) {}
 }
 
+// 服务端只给确知未写入的 revision 冲突带这个 code；handler 之后 page 被替换的 409 重传会重复写入，不在此列。
+const REVISION_CONFLICT = 'revision_conflict'
+const REVISION_POLL_MS = 50
+
+class RevisionConflict {
+  constructor(
+    readonly error: Error,
+    readonly sentRevision: string,
+  ) {}
+}
+
 export interface UploadEndpoints {
   uploadUrl?: string
   presignUrl?: string
@@ -78,10 +89,16 @@ export class UploadTransport {
 
   private async retrying(signal: AbortSignal | undefined, send: () => Promise<string>): Promise<string> {
     let waited = 0
+    let resent = false
     for (let attempt = 0; ; attempt += 1) {
       try {
         return await send()
       } catch (failure) {
+        if (failure instanceof RevisionConflict) {
+          if (resent || !(await this.revisionMoved(failure.sentRevision, signal))) throw failure.error
+          resent = true
+          continue
+        }
         if (!(failure instanceof UploadRefusal)) throw failure
         const wait = this.retryDelay(failure, attempt, waited)
         if (wait === null) throw failure.error
@@ -105,6 +122,15 @@ export class UploadTransport {
     if (attempt >= MAX_UPLOAD_RETRIES || refusal.retryAfterMs > MAX_RETRY_DELAY_MS) return null
     const wait = Math.min(Math.round(refusal.retryAfterMs + RETRY_BASE_MS * 2 ** attempt * this.jitter()), MAX_RETRY_DELAY_MS)
     return waited + wait <= MAX_RETRY_TOTAL_MS ? wait : null
+  }
+
+  // 409 可能先于推进 revision 的那条命令的回执到达：等本页 revision 变了再重传，限期内没变就按原错误失败，不拿同一个旧值空耗这次重传。
+  private async revisionMoved(sent: string, signal: AbortSignal | undefined): Promise<boolean> {
+    for (let waited = 0; waited < MAX_RETRY_DELAY_MS; waited += REVISION_POLL_MS) {
+      if (currentRevision() !== sent) return true
+      await this.wait(REVISION_POLL_MS, signal)
+    }
+    return currentRevision() !== sent
   }
 
   private wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
@@ -168,7 +194,10 @@ export class UploadTransport {
         if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
         const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
         if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
-        if (request.status < 200 || request.status >= 300) return reject(responseError(request, progress !== undefined))
+        if (request.status < 200 || request.status >= 300) {
+          const error = responseError(request, progress !== undefined)
+          return reject(request.status === 409 && error.code === REVISION_CONFLICT ? new RevisionConflict(error, revision) : error)
+        }
         resolve(request.responseText)
       })
       request.addEventListener('error', () => {
@@ -299,6 +328,10 @@ function responseError(request: XMLHttpRequest, rejectable: boolean): UploadResp
     }
   } catch {}
   return new Error('Livecell upload failed with HTTP ' + request.status)
+}
+
+function currentRevision(): string {
+  return document.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellRevision || '0'
 }
 
 function uploadGoneSignal(request: XMLHttpRequest): boolean {

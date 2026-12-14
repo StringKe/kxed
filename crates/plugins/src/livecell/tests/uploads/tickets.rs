@@ -1,5 +1,7 @@
 use super::Uploads;
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{HeaderValue, Request, StatusCode};
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn short_bodies_and_handler_failures_return_their_pending_ticket() {
@@ -47,4 +49,33 @@ async fn a_file_written_for_a_failed_commit_is_handed_back_for_deletion() {
         vec!["stored/raced.txt".to_string()]
     );
     uploads.shutdown().await;
+}
+
+/// 浏览器只对 `revision_conflict` 换新 revision 重传；handler 之后 page 被替换的 409 重传会重复写入，不能带这个 code。
+#[tokio::test]
+async fn only_a_stale_revision_conflict_is_marked_for_resending() {
+    let uploads = Uploads::boot().await;
+    let page = uploads.open().await;
+    let mut stale = Uploads::request(&page, "ok.txt", 3, "abc");
+    stale
+        .headers_mut()
+        .insert("x-kxed-revision", HeaderValue::from_static("1"));
+    let (status, body) = reply(&uploads, stale).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "revision_conflict", "{body}");
+
+    let raced = Uploads::request(&page, "raced.txt", 3, "abc");
+    let (status, body) = reply(&uploads, raced).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_ne!(body["error"], "revision_conflict", "{body}");
+    uploads.shutdown().await;
+}
+
+async fn reply(uploads: &Uploads, request: Request<Body>) -> (StatusCode, serde_json::Value) {
+    let response = uploads.router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
 }

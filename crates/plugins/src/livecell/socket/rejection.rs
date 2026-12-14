@@ -1,11 +1,11 @@
 //! WebSocket 上以协议内回执表达的拒绝：浏览器把裸关闭帧当作断线并按退避重连，命令级拒绝与认证失效都必须先写一条回执。
 
+use crate::livecell::error_response::REVISION_CONFLICT_CODE;
 use crate::livecell::forward::command_error_body;
 use bytes::Bytes;
 use kxed_livecell::{ClientKind, ClientMessage, MountError, RuntimeError};
 
 pub(crate) const UNAUTHORIZED_CODE: &str = "unauthorized";
-pub(crate) const REVISION_CONFLICT_CODE: &str = "revision_conflict";
 pub(crate) const BUSY_CODE: &str = "busy";
 
 /// 回执回显的 page、revision 与 event_id，缺一项浏览器的响应守卫就会丢弃它。

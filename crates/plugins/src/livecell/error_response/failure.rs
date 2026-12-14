@@ -37,6 +37,8 @@ fn routing_code(error: &RuntimeError) -> Option<&'static str> {
         RuntimeError::Addressing => Some("livecell_unavailable"),
         RuntimeError::SessionNotFound => Some("livecell_session_not_found"),
         RuntimeError::PageNotFound => Some(super::PAGE_GONE_CODE),
+        // 与同为 409 的 UploadRaced、结果未知分开：只有它确知没有写入，浏览器上传据此换新 revision 重传。
+        RuntimeError::Revision { .. } => Some(super::REVISION_CONFLICT_CODE),
         _ => None,
     }
 }

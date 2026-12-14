@@ -307,7 +307,7 @@ impl LiveComponent for Probe {
 | 错误与耗时指标 | `Unavailable` 回 503（计 `upload_handler_unavailable`）。其余计 `kxed_livecell_upload_handler_total`，耗时计 `kxed_livecell_upload_handler_seconds_total` |
 | 取消与放弃回收 | 请求断开或 commit 失败交 `on_discard` 清理（计 `kxed_livecell_upload_discard_total`。任务槽满回退普通 tokio task 并计 `kxed_livecell_upload_cleanup_fallback_total`） |
 | 集群存储作用域 | `UploadHandler::locality` 在集群下声明 `ProcessLocal` 会阻断启动或置 `kxed_livecell_upload_store_degraded = 1`（`Unspecified` 记 warn，`Shared` 正常） |
-| 客户端重试与超时 | 对 429 与 503 最多重试 3 次（单次 <= 10s，总计 <= 30s。504 不重试）。多文件上传中途失败先提交已成功项再发 `upload.failed`。超时默认 40s / 330s |
+| 客户端重试与超时 | 对 429 与 503 最多重试 3 次（单次 <= 10s，总计 <= 30s。504 不重试）。上传期间有命令推进了 revision 时，服务端回 409 `revision_conflict`，handler 已写入的字节交 `on_discard` 清理。浏览器等页面 revision 变化（<= 10s）后，对该文件或直传的这一步重传一次；第二次冲突或 revision 一直不变时失败。`UploadRaced` 等其他 409 不重传。多文件上传中途失败先提交已成功项再发 `upload.failed`。超时默认 40s / 330s |
 | 进程上传预算 | 预留 `max_in_flight_upload_bytes`（最低 4096B）与 `max_in_flight_uploads`（<= 256），超限回 503（计 `kxed_livecell_upload_budget_reject_total` 与 `_in_flight_bytes`） |
 
 - **会话与首屏缓存** 首屏默认返回 `Cache-Control: no-store`（[可缓存的匿名首屏](#可缓存的匿名首屏)除外），并通过 `HttpOnly`、`SameSite=Lax`、默认 `Secure`（`livecell.session_cookie.secure`）的 cookie 在同一浏览器多标签页间共享 session 通知邮箱，token 不暴露给 DOM。

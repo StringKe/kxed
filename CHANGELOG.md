@@ -53,6 +53,8 @@
 
 ### 修复
 
+- **上传撞上 revision 冲突要手动重传（`kxed-livecell`；`kxed`：`livecell`）**。上传期间有命令推进了页面 revision 时，上传以前回 409 失败，用户只能再选一次文件。现在服务端对这种冲突回 409 `revision_conflict`。浏览器等页面 revision 更新后，对该文件自动重传一次；直传时只重做冲突的那一步。`UploadRaced` 等其他 409 仍不重传。HTTP 命令与转发路径的 revision 409 响应体也带上这个 `error` code。
+
 - **Livecell 状态恢复文档（`kxed-livecell`）**。补充说明：`livecell.recovery.enabled` 的默认值 `auto` 只在集群下开启，单进程部署重启后页面会整页重载一次，表单草稿会暂存。要在重启后无刷新恢复页面，需设 `true`。行为不变。
 
 - **日期区间筛选的预设链接挤成一串（`kxed-livecell`：`sdui`）**。`DateRangeFilter` 上方的「今日」「昨日」「近 7 天」等预设以前没有样式，彼此没有间距。现在按胶囊排开、窄屏换行，当前生效的预设高亮。
