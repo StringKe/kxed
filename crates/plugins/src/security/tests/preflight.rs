@@ -3,10 +3,10 @@ use crate::security::SecurityConfig;
 use axum::body::Body;
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS,
-    ACCESS_CONTROL_REQUEST_METHOD, ORIGIN,
+    ACCESS_CONTROL_REQUEST_METHOD, ORIGIN, VARY,
 };
 use axum::http::{Method, Request, StatusCode};
-use axum::routing::options;
+use axum::routing::{get, options};
 use axum::Router;
 use serde_json::json;
 use tower::ServiceExt;
@@ -137,6 +137,58 @@ async fn configured_allow_headers_replace_the_default_list() {
     )])
     .await;
     assert_eq!(header_list(&allowed), [CSRF_HEADER, "traceparent"]);
+}
+
+#[tokio::test]
+async fn exempt_path_prefixes_skip_cors_on_segment_boundaries_only() {
+    let repository = repository(&[
+        (
+            "security.cors.allow_origins",
+            json!(["https://client.example"]),
+        ),
+        ("security.cors.exempt_path_prefixes", json!(["/assets"])),
+    ]);
+    let routes = Router::new().fallback(get(|| async { "ok" }));
+    let mut app = secured(repository, routes, None).await;
+    let cors_headers = |path: &'static str| {
+        let http = app.http.clone();
+        async move {
+            let request = Request::get(path)
+                .header(ORIGIN, "https://client.example")
+                .body(Body::empty())
+                .unwrap();
+            let response = http.oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            (
+                response.headers().contains_key(VARY),
+                response.headers().contains_key(ACCESS_CONTROL_ALLOW_ORIGIN),
+            )
+        }
+    };
+    for exempt in ["/assets", "/assets/kx.0123456789.png"] {
+        assert_eq!(cors_headers(exempt).await, (false, false), "{exempt}");
+    }
+    // 段边界外的相似前缀、无法规范化的写法都继续走 CORS。
+    for covered in ["/assetsx/a.png", "/api/x", "/assets/../api", "/assets//x"] {
+        assert_eq!(cors_headers(covered).await, (true, true), "{covered}");
+    }
+    app.manager.shutdown().await.unwrap();
+}
+
+#[test]
+fn malformed_exempt_path_prefixes_are_rejected() {
+    for (prefixes, expected) in [
+        (json!(["/"]), "cors.exempt_path_prefixes[0]"),
+        (json!(["/assets/"]), "cors.exempt_path_prefixes[0]"),
+        (json!(["/a/../b"]), "cors.exempt_path_prefixes[0]"),
+        (json!(["/assets", "/assets"]), "duplicate"),
+    ] {
+        let error = repository(&[("security.cors.exempt_path_prefixes", prefixes)])
+            .config::<SecurityConfig>()
+            .err()
+            .expect("invalid exempt_path_prefixes must fail");
+        assert!(error.to_string().contains(expected), "{error}");
+    }
 }
 
 #[test]
