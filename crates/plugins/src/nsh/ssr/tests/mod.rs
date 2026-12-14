@@ -22,14 +22,19 @@ function Page() {
 mount(() => component(Window, {id: "main", get children() { return Page; }}));
 "#;
 
+const INDEX: &str = r#"<!doctype html><html lang="en"><head><title>test</title></head>
+<body><div id="app"></div><noscript>JS</noscript>
+<script type="application/json" id="nsh-app">{"base":"/","rust":false}</script></body></html>"#;
+
 fn site(source: &str) -> TempDir {
+    site_with(source, INDEX)
+}
+
+fn site_with(source: &str, index: &str) -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     let write = |name: &str, data: &str| fs::write(dir.path().join(name), data).unwrap();
     fs::create_dir(dir.path().join("web")).unwrap();
     fs::create_dir(dir.path().join("server")).unwrap();
-    let index = r#"<!doctype html><html lang="en"><head><title>test</title></head>
-<body><div id="app"></div><noscript>JS</noscript>
-<script type="application/json" id="nsh-app">{"base":"/","rust":false}</script></body></html>"#;
     let id = sha256_hex(format!("{source}\0{index}").as_bytes());
     let stamp = format!("<meta name=\"kx-nsh-build\" content=\"{id}\">\n</head>");
     write("web/index.html", &index.replace("</head>", &stamp));

@@ -95,9 +95,33 @@ function withServerImages(html, stage, images) {
   return html.replace(script, () => match[1] + data + match[3]);
 }
 
-function stamp(stage, bundle) {
+// 模板切分依赖的标记：应用片段里出现它们会让服务端拆错模板。
+const MARKERS = ["<html", "<head", "</head>", "<title", "</title>", "<body", '<div id="app"', "<noscript", "</noscript>", 'id="nsh-app"', "kx-nsh-build"];
+
+// 应用根目录的 kxed-head.html 接在 </head> 前，kxed-noscript.html 换掉模板的 noscript 并标记为直出保留；两者都在算构建 ID 之前写入。
+export function withAppPage(html, app) {
+  const fragment = (name) => {
+    const path = join(app, name);
+    if (!existsSync(path)) return null;
+    const text = read(path);
+    const marker = MARKERS.find((m) => text.toLowerCase().includes(m.toLowerCase()));
+    if (marker) throw new Error(name + " 不能包含 " + marker);
+    return text.trim();
+  };
+  const head = fragment("kxed-head.html");
+  const noscript = fragment("kxed-noscript.html");
+  if (head !== null) html = html.replace("</head>", () => head + "\n</head>");
+  if (noscript !== null) {
+    const body = /<noscript>[\s\S]*?<\/noscript>/;
+    if (!body.test(html)) throw new Error("nsh Web 模板缺少 <noscript>");
+    html = html.replace(body, () => "<noscript data-kx-nsh-keep>" + noscript + "</noscript>");
+  }
+  return html;
+}
+
+function stamp(stage, bundle, app) {
   const index = join(stage, "web/index.html");
-  const html = withServerImages(read(index), stage, join(bundle, "assets"));
+  const html = withAppPage(withServerImages(read(index), stage, join(bundle, "assets")), app);
   if (!html.includes("</head>")) throw new Error("nsh Web 模板缺少 </head>");
   const id = createHash("sha256").update(readFileSync(join(stage, "server/bundle.js")))
     .update("\0").update(html).digest("hex");
@@ -166,7 +190,7 @@ export function build(appDir, outDir, patchPlayer) {
     const [dir] = readdirSync(site).filter((name) => existsSync(join(site, name, "index.html")));
     if (!dir) throw new Error("未生成 Web 页面");
     cpSync(join(site, dir), join(stage, "web"), { recursive: true });
-    const id = stamp(stage, bundle);
+    const id = stamp(stage, bundle, app);
     install(stage, out);
     return id;
   } finally {

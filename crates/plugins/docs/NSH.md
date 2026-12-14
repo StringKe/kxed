@@ -49,6 +49,15 @@ App::new().plugin(NshPlugin::new().with_ssr(ssr)).run().await
 2. `/`、无扩展名路径和 `.html` 路径交给异步加载器。加载器收到完整请求，负责路由、鉴权和取数。其他扩展名按静态文件处理，缺失返回 404。
 3. 将可公开的 JSON 对象传给 `NshPage::new`。首屏数据写入 `#nsh-params`，两端通过 `host.params` 读取。`ServerOnly` 的 HTML、链接和图片也会发给访问者。不要传 Cookie、令牌、密钥或私有字段。
 
+入口页要带应用自己的样式或 noscript 兜底时，在应用根目录放两个可选文件，构建器在算构建 ID 之前写入模板。构建后不要再改 `index.html`，否则加载时构建 ID 对不上。
+
+| 文件 | 去向 |
+| --- | --- |
+| `kxed-head.html` | 原样接在 `</head>` 前，例如 `<link rel="stylesheet">` 或 `<style>`。直出页和未渲染页都带 |
+| `kxed-noscript.html` | 换掉模板自带 noscript 的内容。直出页把它原样放在 `#app` 之后，不放模板自带的那条「需要 JavaScript」提示 |
+
+两个片段不能包含 `<html`、`<head`、`<title`、`<body`、`<noscript`、`<div id="app"` 等模板切分标记，否则构建失败。都不提供时模板和直出页与之前一致。
+
 默认 canonical 由指定的对外 HTTP(S) 源和请求路径组成，去掉查询参数。用 `nsh/web` 的 `Head` 覆盖标题、语言、描述、canonical、meta 和 JSON-LD。
 
 RPC 客户端用 `createNshRpcQuery(fetcher, { data: initial })` 复用首屏结果。传初值（含 `null`）会省略首次请求，`refetch()` 可主动刷新。省略第二个参数则立即请求。

@@ -43,6 +43,35 @@ async fn remote_images_render_only_for_granted_hosts() {
         .contains("cdn.example.com"));
 }
 
+#[tokio::test]
+async fn only_the_app_noscript_and_head_fragment_reach_the_rendered_page() {
+    let plain = html(get(&load(&site(APP)).unwrap(), "/").await).await;
+    assert!(
+        !plain.contains("<noscript"),
+        "模板自带的 noscript 不进直出页：{plain}"
+    );
+
+    let index = INDEX
+        .replace(
+            "</head>",
+            r#"<link rel="stylesheet" href="/own.css"><style>.own{opacity:1}</style></head>"#,
+        )
+        .replace(
+            "<noscript>JS</noscript>",
+            "<noscript data-kx-nsh-keep><style>.own{opacity:1}</style></noscript>",
+        );
+    let page = html(get(&load(&site_with(APP, &index)).unwrap(), "/").await).await;
+    assert!(
+        page.contains(r#"<link rel="stylesheet" href="/own.css">"#),
+        "{page}"
+    );
+    let (_, after_app) = page.split_once(r#"<div id="app">"#).unwrap();
+    assert!(
+        after_app.contains("<noscript data-kx-nsh-keep><style>.own{opacity:1}</style></noscript>"),
+        "{page}"
+    );
+}
+
 #[test]
 fn network_hosts_reject_invalid_patterns() {
     let dir = site(REMOTE_IMAGE);

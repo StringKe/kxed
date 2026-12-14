@@ -66,6 +66,8 @@ pub(super) struct Template {
     prefix: String,
     before_title: String,
     after_title: String,
+    /// 构建器标为保留的应用 noscript；模板自带的那条（「需要 JavaScript」）放在已直出的正文后不对，照旧丢弃。
+    noscript: String,
     suffix: String,
     build: String,
 }
@@ -115,8 +117,13 @@ impl Template {
         let (before_title, rest) = split(rest, "<title>")?;
         let (_, rest) = split(rest, "</title>")?;
         let (after_title, rest) = split(rest, r#"<div id="app"></div>"#)?;
-        let (_, suffix) = split(rest, "</noscript>")?;
+        let (dropped, suffix) = split(rest, "</noscript>")?;
+        let noscript = dropped
+            .find("<noscript data-kx-nsh-keep>")
+            .map(|at| format!("\n{}</noscript>", &dropped[at..]))
+            .unwrap_or_default();
         Ok(Self {
+            noscript,
             assets: manifest["assets"].clone(),
             prefix: prefix.into(),
             before_title: before_title.into(),
@@ -193,7 +200,7 @@ impl Template {
         }
         Ok(format!(
             r#"{}<html lang="{lang}">{}<title>{title}</title>{tags}<style>{}</style>{}
-<div id="app"><div class="nsh-root" data-nsh-ssr data-nsh-build="{}">{}</div></div>
+<div id="app"><div class="nsh-root" data-nsh-ssr data-nsh-build="{}">{}</div></div>{}
 <div id="status" role="status" hidden></div>
 <script type="application/json" id="nsh-params">{}</script>{}"#,
             self.prefix,
@@ -202,6 +209,7 @@ impl Template {
             self.after_title,
             self.build,
             output.body,
+            self.noscript,
             script_json(&page.params),
             self.suffix
         ))

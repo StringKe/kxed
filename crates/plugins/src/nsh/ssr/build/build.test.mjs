@@ -9,7 +9,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { cli, prepare } from "./bundle.mjs";
+import { cli, prepare, withAppPage } from "./bundle.mjs";
 
 const here = import.meta.dirname;
 const app = join(here, "fixture");
@@ -32,6 +32,17 @@ test("nsh 类型检查和两端的实际布局、Head 与 host 事件", (t) => {
     writeFileSync(path, JSON.stringify({ ...JSON.parse(read(path)), capabilities: { host } }));
     execFileSync(bin, ["test", "--release", "--filter", server ? "server" : "browser"],
       { cwd, stdio: "inherit" });
+  }
+});
+
+test("应用的 head 与 noscript 片段不能带模板切分标记", t => {
+  const root = scratch(t);
+  const page = '<html lang="en"><head><title>x</title></head><body><div id="app"></div><noscript>JS</noscript></body></html>';
+  assert.equal(withAppPage(page, root), page, "没有片段时模板不变");
+  for (const [name, bad] of [["kxed-head.html", "<title>x</title>"], ["kxed-noscript.html", "</noscript><script>"], ["kxed-head.html", '<div id="app">']]) {
+    writeFileSync(join(root, name), bad);
+    assert.throws(() => withAppPage(page, root), /不能包含/, name);
+    rmSync(join(root, name));
   }
 });
 
@@ -140,6 +151,17 @@ test("实际发布包、模块隔离、深链资源、稳定构建 ID 和失败�
     assert.equal(document.title, "Only");
     assert.equal(canonical(), undefined);
   });
+  compile();
+  assert.equal(read(join(out, "server/build-id")), id);
+  writeFileSync(join(copy, "kxed-head.html"), '<link rel="stylesheet" href="/own.css">\n');
+  writeFileSync(join(copy, "kxed-noscript.html"), "<style>.own{opacity:1}</style>");
+  compile();
+  const own = read(index);
+  assert.notEqual(read(join(out, "server/build-id")), id, "应用片段计入构建 ID");
+  assert.match(own, /<link rel="stylesheet" href="\/own.css">\n<meta name="kx-nsh-build"/);
+  assert.match(own, /<noscript data-kx-nsh-keep><style>\.own\{opacity:1\}<\/style><\/noscript>/);
+  rmSync(join(copy, "kxed-head.html"));
+  rmSync(join(copy, "kxed-noscript.html"));
   compile();
   assert.equal(read(join(out, "server/build-id")), id);
   rmSync(join(copy, "App.tsx"));
