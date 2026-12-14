@@ -64,10 +64,10 @@ test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scro
   const body = `
     <div id="compact-root" class="kxed-fly kxed-density-compact">
       <div class="kxed-topbar-clock"><span id="clock">12:34:56</span><span class="kxed-topbar-clock-tz">UTC+8</span></div>
-      <ul class="kxed-filter-tabs" role="tablist">
-        <li><button id="tab-all" type="button" class="kxed-filter-tab" role="tab" aria-selected="true">全部 <span class="kxed-filter-tab-badge">12</span></button></li>
-        <li><button id="tab-paid" type="button" class="kxed-filter-tab" role="tab" aria-selected="false">已支付</button></li>
-      </ul>
+      <div class="kxed-table-tabs" role="tablist">
+        <a id="tab-all" href="#all" class="kxed-table-tab" role="tab" aria-selected="true" data-kxed-active="true"><span class="kxed-table-tab-label">全部</span> <span class="kxed-table-tab-badge">12</span></a>
+        <a id="tab-paid" href="#paid" class="kxed-table-tab" role="tab" aria-selected="false"><span class="kxed-table-tab-label">已支付</span></a>
+      </div>
       <input id="money" class="kxed-input kxed-money-input" value="1280.50" />
       <div class="kxed-table-scroll" data-overflow="auto">
         <table class="kxed-table">

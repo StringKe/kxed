@@ -99,8 +99,8 @@ time {
   animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
-/* 5. FilterTabs：下划线页签 + 角标。 */
-.kxed-filter-tabs {
+/* 5. 表格标签栏（sdui/table/render/tabs.rs 渲染的 .kxed-table-tabs）：下划线页签 + 角标；窄屏横向滚动而不换行，选中态只认 aria-selected。 */
+.kxed-table-tabs {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-1);
@@ -112,7 +112,7 @@ time {
   list-style: none;
 }
 
-.kxed-filter-tab {
+.kxed-table-tab {
   position: relative;
   display: inline-flex;
   flex: none;
@@ -122,7 +122,6 @@ time {
   padding: var(--kxed-space-2) var(--kxed-space-3);
   border: 0;
   border-block-end: 2px solid transparent;
-  margin-block-end: -1px;
   background: transparent;
   color: var(--kxed-muted);
   font: inherit;
@@ -135,22 +134,22 @@ time {
   transition: color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-filter-tab:hover {
+.kxed-table-tab:hover {
   color: var(--kxed-text);
 }
 
-.kxed-filter-tab:focus-visible {
+.kxed-table-tab:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-.kxed-filter-tab:is([aria-selected="true"], [data-kxed-active="true"], .kxed-filter-tab-active) {
+.kxed-table-tab[aria-selected="true"] {
   border-block-end-color: var(--kxed-primary);
   color: var(--kxed-primary-text);
   font-weight: var(--kxed-font-weight-semibold);
 }
 
-.kxed-filter-tab-badge {
+.kxed-table-tab-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -165,12 +164,12 @@ time {
   font-variant-numeric: tabular-nums;
 }
 
-.kxed-filter-tab:is([aria-selected="true"], [data-kxed-active="true"], .kxed-filter-tab-active) .kxed-filter-tab-badge {
+.kxed-table-tab[aria-selected="true"] .kxed-table-tab-badge {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
 }
 
-.kxed-density-compact .kxed-filter-tab {
+.kxed-density-compact .kxed-table-tab {
   min-height: var(--kxed-control-height-sm);
   padding: var(--kxed-space-1) var(--kxed-space-2);
   font-size: var(--kxed-font-size-xs);

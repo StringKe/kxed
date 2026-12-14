@@ -45,7 +45,7 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。 */
+/* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。淡入淡出放在面板 div 上而不是 ::details-content：opacity 小于 1 会让 ::details-content 成为层叠上下文，把面板的 z-index 困在里面，过渡期间被后面的 .kxed-table-scroll 盖住。 */
 :is(details.kxed-table-column-toggle, details.kxed-table-filter-panel) {
   interpolate-size: allow-keywords;
 }
@@ -53,14 +53,26 @@
 :is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)::details-content {
   height: 0;
   overflow: clip;
-  opacity: 0;
-  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out), content-visibility var(--kxed-duration-mid) allow-discrete, overflow var(--kxed-duration-mid) allow-discrete;
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), content-visibility var(--kxed-duration-mid) allow-discrete, overflow var(--kxed-duration-mid) allow-discrete;
 }
 
 :is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[open]::details-content {
   height: auto;
   overflow: visible;
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel) > div {
+  opacity: 0;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[open] > div {
   opacity: 1;
+
+  /* 收起时 content-visibility 跳过子树样式计算，面板没有「上一帧」可过渡，展开的淡入必须靠起始样式。 */
+  @starting-style {
+    opacity: 0;
+  }
 }
 
 /* 列设置与筛选面板均采用浮层定位，展开时不顶开工具栏与下方表格。 */

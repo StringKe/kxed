@@ -55,6 +55,10 @@
 
 ### 修复
 
+- **表格标签栏没有样式（`kxed-livecell`）**。`fly-enhancements.css` 里的标签栏样式写的是 `.kxed-filter-tab*`，表格实际输出 `.kxed-table-tab*`，所以标签显示成连在一起的裸链接。现在选择器改为 `.kxed-table-tab*`：标签之间有间距，当前标签带下划线（只认 `aria-selected`），角标显示为徽标，悬停和键盘焦点可见，窄屏横向滚动。
+
+- **筛选与列设置面板开合时被表格盖住（`kxed-livecell`）**。淡入淡出原先加在 `::details-content` 上，透明度小于 1 时面板的 `z-index` 不生效，动画期间面板压在表格下面，结束才跳到上面。现在淡入淡出移到面板自身，整个动画期间面板都在表格上面。
+
 - **上传撞上 revision 冲突要手动重传（`kxed-livecell`；`kxed`：`livecell`）**。上传期间有命令推进了页面 revision 时，上传以前回 409 失败，用户只能再选一次文件。现在服务端对这种冲突回 409 `revision_conflict`。浏览器等页面 revision 更新后，对该文件自动重传一次；直传时只重做冲突的那一步。`UploadRaced` 等其他 409 仍不重传。HTTP 命令与转发路径的 revision 409 响应体也带上这个 `error` code。
 
 - **Livecell 状态恢复文档（`kxed-livecell`）**。补充说明：`livecell.recovery.enabled` 的默认值 `auto` 只在集群下开启，单进程部署重启后页面会整页重载一次，表单草稿会暂存。要在重启后无刷新恢复页面，需设 `true`。行为不变。
