@@ -1,6 +1,7 @@
-use super::{key_text, ActionOutcome, ActionPlacement, ActionSet, Entry};
+use super::{
+    key_text, ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger, Entry,
+};
 use crate::sdui::schema::{ClosureCtx, Dehydrator};
-use crate::sdui::table::TableState;
 use crate::sdui::{
     modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState, LiveError,
     LiveErrorKind, LiveResult, RenderOperation,
@@ -21,7 +22,7 @@ impl ActionSet {
         &self,
         event: &ComponentEvent,
         ctx: &mut EventCtx<'_>,
-        table: &TableState,
+        state: &impl ActionRecords,
     ) -> LiveResult<ActionOutcome> {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return Ok(ActionOutcome::Ignored);
@@ -29,7 +30,7 @@ impl ActionSet {
         let Some(entry) = self.entries.iter().find(|entry| entry.name == event.target) else {
             return Ok(ActionOutcome::Ignored);
         };
-        let target = self.target(entry, params, ctx, table).await?;
+        let target = self.target(entry, params, ctx, state).await?;
         let viewer = ctx.viewer().clone();
         let errors = BTreeMap::new();
         let closures = ClosureCtx::for_render(
@@ -44,36 +45,49 @@ impl ActionSet {
             return Err(denied());
         }
         let modal = entry.action.modal_form();
-        let mut input = match (&modal, entry.placement) {
-            (Some(form), _) => {
-                let values = FormState::scoped(modal_scope(&target.key)).current(ctx.fields());
-                match Dehydrator::from_schema(form.clone()).apply_as(
-                    &values,
-                    &viewer,
-                    RenderOperation::Event,
-                ) {
-                    Value::Object(fields) => fields,
-                    _ => Map::new(),
-                }
+        let (mut input, label, success) = match &entry.action {
+            ActionTrigger::Toggle(toggle) => {
+                let resolved = toggle.resolve_toggle(&closures);
+                let mut map = page_input(&entry.action, entry.placement, &closures);
+                // 服务端按快照记录重算切换目标，绝不采信客户端提交参数。
+                map.insert(resolved.value_field, resolved.next_value);
+                (map, resolved.label, resolved.success)
             }
-            (None, ActionPlacement::Page) => match entry
-                .action
-                .call()
-                .and_then(|call| call.input.as_ref())
-                .map(|input| input.get(&closures))
-            {
-                Some(Value::Object(fields)) => fields,
-                _ => Map::new(),
-            },
-            (None, _) => Map::new(),
+            _ => {
+                let map = match (&modal, entry.placement) {
+                    (Some(form), _) => {
+                        let mut form_state = FormState::scoped(modal_scope(&target.key));
+                        if entry.action.fills_from_record() {
+                            form_state.fill(target.root.clone());
+                        }
+                        let values = form_state.current(ctx.fields());
+                        let dehydrate_ctx = ClosureCtx::for_render(
+                            &errors,
+                            &values,
+                            &viewer,
+                            RenderOperation::Event,
+                            false,
+                        )
+                        .with_record(&target.root);
+                        match Dehydrator::from_schema(form.clone())
+                            .apply_in(&values, &dehydrate_ctx)
+                        {
+                            Value::Object(fields) => fields,
+                            _ => Map::new(),
+                        }
+                    }
+                    (None, _) => page_input(&entry.action, entry.placement, &closures),
+                };
+                let label = chrome.label_text(&closures);
+                let success = entry
+                    .action
+                    .call()
+                    .and_then(|call| call.success.as_ref())
+                    .map(|text| text.get(&closures));
+                (map, label, success)
+            }
         };
         input.extend(target.input);
-        let label = chrome.label_text(&closures);
-        let success = entry
-            .action
-            .call()
-            .and_then(|call| call.success.as_ref())
-            .map(|text| text.get(&closures));
         let called = ctx
             .procedures()?
             .call(entry.procedure, Value::Object(input))
@@ -121,7 +135,7 @@ impl ActionSet {
         entry: &Entry,
         params: &[Value],
         ctx: &EventCtx<'_>,
-        table: &TableState,
+        state: &impl ActionRecords,
     ) -> LiveResult<Target> {
         let procedures = ctx.procedures()?;
         match entry.placement {
@@ -144,7 +158,7 @@ impl ActionSet {
                 })
             }
             ActionPlacement::Bulk => {
-                let selected = table.selection(ctx.field_store());
+                let selected = state.selection(ctx.field_store());
                 let ids: Vec<Value> = selected
                     .iter()
                     .filter_map(|key| self.snapshot.get(key))
@@ -177,4 +191,22 @@ impl ActionSet {
 
 fn denied() -> LiveError {
     LiveError::forbidden("You do not have permission to do this.")
+}
+
+fn page_input(
+    action: &ActionTrigger,
+    placement: ActionPlacement,
+    closures: &ClosureCtx<'_>,
+) -> Map<String, Value> {
+    if placement != ActionPlacement::Page {
+        return Map::new();
+    }
+    match action
+        .call()
+        .and_then(|call| call.input.as_ref())
+        .map(|input| input.get(closures))
+    {
+        Some(Value::Object(fields)) => fields,
+        _ => Map::new(),
+    }
 }

@@ -132,6 +132,7 @@ impl LiveComponent for Removal {
 - **默认标题** `requires_confirmation()` 纯确认框默认取「执行这个操作？」（文案键 `sdui-modal-heading`）。带 `schema`（`modal_schema` 或 `Modal::schema`）的表单弹窗默认取触发按钮文字。显式指定 `modal_heading` 或 `Modal::make` 标题时以指定值为准。
 - **字段隔离** Modal 内的表单字段写入 `$modal:<action key>` 命名空间，同名字段互不串值，服务端通过 `modal_field(key, field)` 读取。
 - **无障碍与焦点** 面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角关闭按钮与首尾焦点陷阱。按 Escape、点取消、关闭或遮罩后焦点归还触发按钮。
+- **记录预填与提交错误处理** `Modal::fill_from_record()` 打开普通弹窗或 `slide_over()` 时，尚未在 `$modal:<key>` store 中改写的字段自动回落到当前记录值（用户已修改字段以 store 为准）。服务端提交时同样以记录快照垫底未改字段并按弹窗 `Schema` 脱水（非 schema 字段不进提交面）；校验失败或服务端返回 `field_errors` 时写入 `modal_field(key, field)`，弹窗级错误写入 `modal_scope(key)`（渲染 `.kxed-modal-error`），弹窗保持打开并保留用户输入。
 - **关闭时机** 开合由 runtime 的 `kxedDisclosure` 管理，仅当收到目标匹配的 `message.completed` 钩子（同时派发 `kxed:message.completed` 窗口事件）且校验通过时才关闭弹窗，报错或校验失败时保持打开。第三方也可通过钩子、指令与 `view!` 自行实现浮层。
 - **参数输入** `arguments(...)` 接受数组、`Vec<Value>` 或 `|ctx: &ClosureCtx| Vec<Value>` 闭包。`metadata(...)` 接受 `Value` 或闭包（仅非空 JSON 对象时输出）。
 - **参数读取** 按钮输出转义后的 `data-livecell-params` 与 `data-livecell-metadata`，服务端以 `ComponentOperation::Call { params, metadata }` 读取，并须将事件参数视为不可信输入校验。
@@ -418,7 +419,7 @@ if !filters::validator().report(&self.form, ctx) {
 | `Dehydrator` | 脱水：`sanitize_html` -> `trim` -> `strip_characters` -> `transform` -> `dehydrate_state_using`。水合：`after_state_hydrated` -> `format_state_using` |
 
 - **空值判定** 空值（缺席、`null`、纯空白串、空数组/对象。`false` 与 `0` 非空）仅触发 `required` 家族、`accepted`、`declined` 与 `custom`，其余规则直接放行。
-- **集合与复制** 集合与选项（`bind_values`）优先取 `FieldView::merge` 合并值（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)）。`$field.duplicate` 仅复制已渲染子字段。
+- **集合、复制与条目动作** 集合与选项（`bind_values`）优先取 `FieldView::merge` 合并值（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)）。`$field.duplicate` 仅复制已渲染子字段。`Repeater::item_actions(actions)` 支持在竖排、`table` 与 `simple` 三种模式下为每个条目渲染自定义行内动作，求值上下文作用域绑定到当前条目（对象数组用 `ctx.get("字段")`、一维数组用 `ctx.get(ctx.scope())` 读取当前条目）。
 - **无障碍标签** 外壳输出 `<label id="{name}-label" for="{name}">`（自动推导时加 `kxed-sr-only`）。`Select` 面板与 `<trix-editor>` 挂 `aria-labelledby`，`CodeEditor` 高亮层挂 `aria-hidden="true"`。
 
 ### 服务端校验边界
@@ -504,16 +505,32 @@ fn tax_id() -> TextInput {
 
 `FormState::scoped(modal_scope(key))` 捕获对应 Modal 字段（写错误渲染 `.kxed-modal-error` 并保留弹窗）。普通表单忽略 `$table`/`$modal`，`Table` 提供 `row_action`/`bulk_action` 与 `row_actions`/`bulk_actions`。
 
+### 二态切换动作 ToggleAction
+
+`ToggleAction` 根据当前记录状态在开/关两态间切换外观、确认方式与提交值，实现 `SchemaComponent` 且可作为 `ActionTrigger::Toggle` 接入 `ActionSet`。
+
+- **构造与预置**
+  - `ToggleAction::make(name, field)`：默认以 `is_truthy(field)` 判断当前状态，开/关提交值默认 `true` / `false`。
+  - 预置构造函数自带多语言文案与确认配置：`ToggleAction::enable_disable(name, field)`（停用用 `Color::Warning` 并带 `confirm_turn_off`）、`ToggleAction::publish_unpublish(name, field)` 与 `ToggleAction::pin_unpin(name, field)`。
+- **状态与目标字段**
+  - `.state_using(|ctx| ...)` / `.checked(bool)`：覆盖默认布尔判断；`.when_value(value)`：按记录字段等于标量/枚举值判断当前处于开启态（与 `state_using` / `checked` 互斥，后设者覆盖）。
+  - `.values(on_value, off_value)`：指定开启与关闭时各自写入的目标值。
+  - `.value_field(field)`：指定提交给服务端时写入的目标字段名（缺省使用构造时传入的 `field`）。
+- **方向性外观、通知与确认**
+  - `.turn_on_label(..)` / `.turn_off_label(..)`、`.turn_on_color(..)` / `.turn_off_color(..)`、`.turn_on_icon(..)` / `.turn_off_icon(..)`、`.turn_on_tooltip(..)` / `.turn_off_tooltip(..)`、`.turn_on_success(..)` / `.turn_off_success(..)`。
+  - `.confirm_turn_on(title)` / `.confirm_turn_on_description(..)` / `.confirm_turn_on_color(..)`、`.confirm_turn_off(title)` / `.confirm_turn_off_description(..)` / `.confirm_turn_off_color(..)` 与 `.confirm_both(on_title, off_title)`：默认渲染就地 `Popconfirm`（位置由 `.popconfirm_placement(OverlayPlacement)` 控制，默认 `OverlayPlacement::Top`）；调用 `.requires_modal_confirmation()` 改为打开 `Modal` 确认框。
+- **绑定执行** `.run(procedure)`（与 `.arguments`/`.metadata` 互斥）绑定 `#[mutation]` procedure，可配合 `.input(..)`、`.success(..)` 与 `.key(..)`。
+
 ### 绑定 procedure 的动作
 
-通过 `Action::run(procedure)` 或 `Popconfirm::run(procedure)` 可将动作直接绑定到 `#[mutation]` 生成的 procedure，并交由 `ActionSet` 统一管理权限投影、快照复核与调用（启动注册时自动核对名称与类型，见 [LIVECELL 的调用 procedure](LIVECELL.md#调用-procedure)）。
+通过 `Action::run(procedure)`、`Popconfirm::run(procedure)` 或 `ToggleAction::run(procedure)`（统一包装为 `ActionTrigger`）可将动作直接绑定到 `#[mutation]` 生成的 procedure，并交由 `ActionSet` 统一管理权限投影、快照复核与调用（启动注册时自动核对名称与类型，见 [LIVECELL 的调用 procedure](LIVECELL.md#调用-procedure)）。
 
 | 阶段 / 方法 | 行为与约束 |
 | --- | --- |
 | 构造期约束 | `ActionSet` 的 `row`/`bulk`/`page` 注册（`key_field` 默认 `id`）。`.run` 禁混写 `.arguments`/`.metadata`，动态集合在 `procedure_uses()` 返回 `actions.procedure_uses()` |
-| 渲染前 `collect` | `table.load()` 后调 `actions.collect(&table, ctx.procedures()).await?` 记录快照并执行 `admit_many` 过滤，产出 `row_actions()`、`bulk_actions()`、`page_actions()` |
-| 事件期 `handle` | `actions.handle(&event, ctx, &table).await?` 重新校验可见性、禁用态与实时 `admit_many` 权限，核对本页快照 key 后按单行 `{<key_field>: key}` 或批量 `{ids: [..]}`（合并 Modal 字段）调用 procedure |
-| 返回值 `ActionOutcome` | `Done` 与记录已消失的 `Reload` 均需重新 `load` 与 `collect`。`Failed` 已自动将错误写入 `$modal:<key>` 或通知。`Ignored` 表示非本组动作事件 |
+| 渲染前 `collect` | `table.load()` 或 `list.load()` 后调 `actions.collect(&state, ctx.procedures()).await?`（`TableState` 与 `ListState` 均实现 `ActionRecords` trait），记录本页 `snapshot` 并执行 `admit_many` 过滤，产出 `row_actions()`、`bulk_actions()`、`page_actions()` |
+| 事件期 `handle` | `actions.handle(&event, ctx, &state).await?` 重新校验可见性、禁用态与实时 `admit_many` 权限，核对本页快照 key 后按单行 `{<key_field>: key}` 或批量 `{ids: [..]}`（合并 Modal 字段）调用 procedure。对于 `ActionTrigger::Toggle`，服务端无视客户端额外参数，固定按 `snapshot` 记录重算 `next_value` 并写入 `{value_field: next_value}`；对带 `Modal::fill_from_record()` 的弹窗先用快照垫底未改字段再按 `Schema` 脱水 |
+| 返回值 `ActionOutcome` | `Done` 与记录已消失的 `Reload` 均需重新 `load` 与 `collect`。`Failed` 已自动将错误写入 `$modal:<key>`（或 `modal_field(key, field)`）或通知。`Ignored` 表示非本组动作事件 |
 
 ### 绑定 procedure 的表单
 

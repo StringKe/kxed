@@ -5,7 +5,7 @@ use crate::task::sync::{Arc as SyncArc, Mutex};
 use crate::task::{CronCancelOutcome, TaskId, TaskOptions};
 use bytes::Bytes;
 use std::any::TypeId;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -54,6 +54,7 @@ pub(crate) struct CronRuntime {
 struct CronRuntimeState {
     schedules: HashMap<CronScheduleId, Arc<CronRecord>>,
     occurrences: HashMap<TaskId, OccurrenceOwnership>,
+    paused: HashSet<CronScheduleId>,
     /// 已取消代次的有界墓碑表，拦截其他成员在重宣告周期中发来的低代次计划。
     tombstones: TombstoneStore,
 }
@@ -165,6 +166,7 @@ impl CronRuntime {
             state: Mutex::new(CronRuntimeState {
                 schedules: HashMap::new(),
                 occurrences: HashMap::new(),
+                paused: HashSet::new(),
                 tombstones: TombstoneStore::new(schedules),
             }),
             schedule_slots: Arc::new(Semaphore::new(schedules)),
@@ -230,11 +232,26 @@ impl CronRuntime {
         Some(outcome)
     }
 
+    pub fn apply_paused(&self, paused: &HashSet<CronScheduleId>) -> bool {
+        let mut state = self.lock();
+        if state.paused == *paused {
+            return false;
+        }
+        state.paused = paused.clone();
+        true
+    }
+
+    pub fn is_paused(&self, id: CronScheduleId) -> bool {
+        self.lock().paused.contains(&id)
+    }
+
     pub fn next_due(&self) -> Option<Instant> {
         self.scan.earliest(|| {
-            self.lock()
+            let state = self.lock();
+            state
                 .schedules
                 .values()
+                .filter(|record| !state.paused.contains(&record.id))
                 .filter_map(|record| record.due())
                 .min()
         })

@@ -209,6 +209,7 @@ fn schedule(byte: u8, name: Option<&str>) -> CronScheduleInfo {
         description: None,
         expression: "0 0 * * * *".to_owned(),
         next_due: None,
+        paused: false,
     }
 }
 

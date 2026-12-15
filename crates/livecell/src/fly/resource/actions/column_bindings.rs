@@ -1,0 +1,202 @@
+use super::state::{action_key_for_namespace, method_for_namespace, ActionState};
+use super::{ActionScope, ResourceAction};
+use crate::sdui::{
+    BoundRowAction, ClosureCtx, Color, Modal, OverlayPlacement, RenderOperation, RowActionBindings,
+    Viewer,
+};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+struct ActionRowBindings {
+    namespace: Option<String>,
+    actions: BTreeMap<String, ResourceAction>,
+    allowed: BTreeMap<String, BTreeSet<Option<String>>>,
+    records: BTreeSet<String>,
+    record_values: BTreeMap<String, Value>,
+    viewer: Viewer,
+}
+
+impl ActionState {
+    /// 供 `ActionToggleColumn` / `ActionSelectColumn` 解析行级授权、可见性与触发模式。
+    pub fn row_action_bindings(&self) -> Arc<dyn RowActionBindings> {
+        let actions = self
+            .actions
+            .iter()
+            .filter(|action| action.scope == ActionScope::Record)
+            .map(|action| (action.name.clone(), action.clone()))
+            .collect();
+        Arc::new(ActionRowBindings {
+            namespace: self.namespace.clone(),
+            actions,
+            allowed: self.allowed.clone(),
+            records: self.records.clone(),
+            record_values: self.record_values.clone(),
+            viewer: self.viewer.clone().unwrap_or_else(Viewer::anonymous),
+        })
+    }
+}
+
+impl RowActionBindings for ActionRowBindings {
+    fn is_allowed(&self, action_name: &str, record_key: &str) -> bool {
+        let Some(action) = self.actions.get(action_name) else {
+            return false;
+        };
+        let granted = self.allowed.get(action_name).is_some_and(|grants| {
+            grants.contains(&Some(record_key.to_owned()))
+                || (grants.contains(&None) && self.records.contains(record_key))
+        });
+        if !granted {
+            return false;
+        }
+        let errors = BTreeMap::new();
+        if let Some(record) = self.record_values.get(record_key) {
+            let ctx = ClosureCtx::for_render(
+                &errors,
+                record,
+                &self.viewer,
+                RenderOperation::Direct,
+                false,
+            )
+            .with_record(record);
+            return is_action_rendered(action, &ctx);
+        }
+        if !action.visibility_rules.is_empty() {
+            return false;
+        }
+        let empty = Value::Null;
+        let ctx = ClosureCtx::for_render(
+            &errors,
+            &empty,
+            &self.viewer,
+            RenderOperation::Direct,
+            false,
+        );
+        is_action_rendered(action, &ctx)
+    }
+
+    fn resolve(
+        &self,
+        action_name: &str,
+        record_key: &str,
+        ctx: &ClosureCtx<'_>,
+    ) -> Option<BoundRowAction> {
+        if !self.is_allowed(action_name, record_key) {
+            return None;
+        }
+        let action = self.actions.get(action_name)?;
+        let bound_ctx;
+        let eval_ctx = match ctx.record() {
+            Some(_) => ctx,
+            None => match ctx.get("").or_else(|| self.record_values.get(record_key)) {
+                Some(rec) => {
+                    bound_ctx = ctx.with_record(rec);
+                    &bound_ctx
+                }
+                None => ctx,
+            },
+        };
+        if !is_action_rendered(action, eval_ctx) || is_action_disabled(action, eval_ctx) {
+            return None;
+        }
+        let method = method_for_namespace(self.namespace.as_deref(), &action.name);
+        let key =
+            action_key_for_namespace(self.namespace.as_deref(), &action.name, Some(record_key));
+        let arguments = vec![Value::String(record_key.to_string())];
+        let mut bound = resolve_mode(action, method, key, arguments, eval_ctx)?;
+        if let Some(procedure) = action.procedure {
+            bound = bound.procedure(procedure);
+        }
+        Some(bound)
+    }
+}
+
+fn is_action_rendered(action: &ResourceAction, ctx: &ClosureCtx<'_>) -> bool {
+    action.is_visible_in(ctx)
+        && action.action.is_rendered(ctx)
+        && action
+            .toggle
+            .as_ref()
+            .is_none_or(|toggle| toggle.is_rendered(ctx))
+}
+
+fn is_action_disabled(action: &ResourceAction, ctx: &ClosureCtx<'_>) -> bool {
+    action.action.chrome().disabled.get(ctx)
+        || action
+            .toggle
+            .as_ref()
+            .is_some_and(|toggle| toggle.chrome().disabled.get(ctx))
+}
+
+fn resolve_mode(
+    action: &ResourceAction,
+    method: String,
+    key: String,
+    arguments: Vec<Value>,
+    ctx: &ClosureCtx<'_>,
+) -> Option<BoundRowAction> {
+    if let Some(toggle) = &action.toggle {
+        let res = toggle.resolve_toggle(ctx);
+        return Some(match res.confirm_title {
+            Some(title) if res.use_modal => {
+                let mut modal = Modal::make(title).color(res.confirm_color);
+                if let Some(desc) = res.confirm_description {
+                    modal = modal.description(desc);
+                }
+                BoundRowAction::modal(method, key, modal, arguments)
+                    .label(res.label)
+                    .color(res.color)
+            }
+            Some(title) => {
+                let mut bound = BoundRowAction::popconfirm(method, key, title, arguments)
+                    .confirm_color(res.confirm_color)
+                    .placement(OverlayPlacement::Start);
+                if let Some(desc) = res.confirm_description {
+                    bound = bound.description(desc);
+                }
+                bound
+            }
+            None => BoundRowAction::direct(method, arguments),
+        });
+    }
+    if let Some(pop) = &action.popconfirm {
+        let title = pop.resolved_title(ctx);
+        let mut bound = BoundRowAction::popconfirm(method, key, title, arguments)
+            .placement(pop.placement.unwrap_or(OverlayPlacement::Start));
+        if let Some(desc) = &pop.description {
+            bound = bound.description(desc.get(ctx));
+        }
+        if let Some(label) = &pop.confirm_label {
+            bound = bound.confirm_label(label.get(ctx));
+        }
+        if let Some(label) = &pop.cancel_label {
+            bound = bound.cancel_label(label.get(ctx));
+        }
+        if let Some(color) = &pop.confirm_color {
+            bound = bound.confirm_color(color.get(ctx));
+        }
+        return Some(bound);
+    }
+    if let Some(pop) = &action.custom_popconfirm {
+        let color = if pop.is_danger(ctx) {
+            Color::Danger
+        } else {
+            Color::Primary
+        };
+        return Some(
+            BoundRowAction::popconfirm(method, key, ctx.sdui("sdui-popconfirm-title"), arguments)
+                .confirm_color(color)
+                .placement(OverlayPlacement::Start),
+        );
+    }
+    if let Some(modal) = action.effective_modal() {
+        let label = action.action.chrome().label_text(ctx);
+        let color = action.action.chrome().color.get(ctx);
+        return Some(
+            BoundRowAction::modal(method, key, modal, arguments)
+                .label(label)
+                .color(color),
+        );
+    }
+    Some(BoundRowAction::direct(method, arguments))
+}

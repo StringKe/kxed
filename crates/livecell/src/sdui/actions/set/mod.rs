@@ -5,13 +5,40 @@ mod handle;
 mod tests;
 mod trigger;
 
+use crate::sdui::list::ListState;
 use crate::sdui::schema::{Closure, ClosureCtx, Schema};
-use crate::sdui::table::TableState;
+use crate::sdui::table::{Record, TableState};
 use crate::sdui::{LiveError, LiveResult, ProcedureUsage, Procedures};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, PoisonError, RwLock};
 pub use trigger::ActionTrigger;
+
+/// `ActionSet` 统一读取记录列表与当前选中的抽象，`TableState` 与 `ListState` 共用。
+pub trait ActionRecords {
+    fn records(&self) -> &[Record];
+    fn selection(&self, field_store: &Value) -> Vec<String>;
+}
+
+impl ActionRecords for TableState {
+    fn records(&self) -> &[Record] {
+        self.records()
+    }
+
+    fn selection(&self, field_store: &Value) -> Vec<String> {
+        self.selection(field_store)
+    }
+}
+
+impl ActionRecords for ListState {
+    fn records(&self) -> &[Record] {
+        self.records()
+    }
+
+    fn selection(&self, field_store: &Value) -> Vec<String> {
+        self.selection(field_store)
+    }
+}
 
 /// action 出现的位置，决定 input 的来源。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,12 +221,16 @@ impl ActionSet {
         )
     }
 
-    /// 每次 `table.load()` 之后调用：记下本页快照，并对每个 action 做一次权限投影，行动作一页只判一次。
-    pub async fn collect(&mut self, table: &TableState, procedures: Procedures<'_>) -> LiveResult {
+    /// 每次 `table.load()` 或 `list.load()` 之后调用：记下本页快照，并对每个 action 做一次权限投影，行动作一页只判一次。
+    pub async fn collect(
+        &mut self,
+        state: &impl ActionRecords,
+        procedures: Procedures<'_>,
+    ) -> LiveResult {
         if let Some(problem) = self.misconfigured.first() {
             return Err(LiveError::internal(problem.clone()));
         }
-        self.snapshot = table
+        self.snapshot = state
             .records()
             .iter()
             .filter_map(|record| {

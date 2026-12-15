@@ -1,12 +1,16 @@
 //! 页头操作按「主入口、回收站切换、已授权的页面与记录动作、删除」排成一组，风险操作总在最后。
 //! 总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的与删除收进「More」菜单；删除在菜单末尾用分隔线隔开。
 
+use super::header_control::{
+    build_header_control, normalize_header_actions, HeaderControl, WithRecord,
+};
 use super::{ActionScope, ActionState};
 use crate::sdui::{
-    Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, OverlayPlacement, Popconfirm,
-    ResourcePage, Variant,
+    ClosureCtx, Color, Link, Menu, MenuItem, OverlayPlacement, Popconfirm, RenderOperation,
+    ResourcePage, Viewer,
 };
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// 页头最多平铺的操作控件数，溢出时「More」触发按钮占其中一个，与行操作上限一致。
@@ -30,14 +34,28 @@ impl ActionState {
         record: Option<(&str, &Value)>,
         header: PageHeader,
     ) -> ResourcePage {
+        let projection = record.map(|(_, value)| Arc::new(value.clone()));
+        let errors = BTreeMap::new();
+        let viewer = self.viewer.clone().unwrap_or_else(Viewer::anonymous);
+        let empty_val = Value::Null;
+        let mut eval_ctx = ClosureCtx::for_render(
+            &errors,
+            record.map_or(&empty_val, |(_, value)| value),
+            &viewer,
+            RenderOperation::Direct,
+            false,
+        );
+        if let Some((_, value)) = record {
+            eval_ctx = eval_ctx.with_record(value);
+        }
         let actions = normalize_header_actions(
-            self.page_actions(record),
+            self.page_actions(record, &eval_ctx, projection.clone()),
             header.primary.is_some() || header.primary_taken,
         );
         let empty = ClosureCtx::empty();
-        let (normal_actions, danger_actions): (Vec<Action>, Vec<Action>) = actions
+        let (normal_actions, danger_actions): (Vec<HeaderControl>, Vec<HeaderControl>) = actions
             .into_iter()
-            .partition(|action| action.chrome().color.get(&empty) != Color::Danger);
+            .partition(|control| !control.is_danger(&empty));
         let primary = header.primary.map(Link::button);
         let toggle = header.toggle.map(Link::button);
         let count = normal_actions.len()
@@ -66,13 +84,17 @@ impl ActionState {
         }
         let mut normal_actions = normal_actions.into_iter();
         page = page.actions(normal_actions.by_ref().take(slots));
-        let remaining_normal: Vec<Action> = normal_actions.collect();
+        let remaining_normal: Vec<HeaderControl> = normal_actions.collect();
         let has_normal_in_menu = !remaining_normal.is_empty();
         let mut menu = Menu::make(crate::fly::i18n::msg("fly-more"))
             .key("resource-page-header")
             .color(Color::Default)
             .outlined()
-            .items(remaining_normal.into_iter().map(MenuItem::action));
+            .items(
+                remaining_normal
+                    .into_iter()
+                    .map(|control| control.into_menu_item(&eval_ctx)),
+            );
         if !danger_actions.is_empty() || header.delete.is_some() {
             if has_normal_in_menu {
                 menu = menu.divider();
@@ -80,7 +102,7 @@ impl ActionState {
             menu = menu.items(
                 danger_actions
                     .into_iter()
-                    .map(|action| MenuItem::action(action).danger()),
+                    .map(|control| control.into_menu_item(&eval_ctx).danger()),
             );
             if let Some(delete) = header.delete {
                 // 页头贴着视口右缘，菜单向下展开，确认面板从菜单项左侧弹出才不会越出视口。
@@ -88,13 +110,31 @@ impl ActionState {
                 menu = menu.item(MenuItem::popconfirm(delete).danger());
             }
         }
-        page.action(menu)
+        match projection {
+            Some(record) => page.action(WithRecord {
+                inner: menu,
+                record,
+            }),
+            None => page.action(menu),
+        }
     }
 
-    fn page_actions(&self, record: Option<(&str, &Value)>) -> Vec<Action> {
-        let projection = record.map(|(_, value)| Arc::new(value.clone()));
+    fn page_actions(
+        &self,
+        record: Option<(&str, &Value)>,
+        eval_ctx: &ClosureCtx<'_>,
+        projection: Option<Arc<Value>>,
+    ) -> Vec<HeaderControl> {
         let mut bound = Vec::new();
         for action in &self.actions {
+            // 仅供列内选值动作（无独立弹窗且非开关）不能作为裸页头按钮渲染。
+            if action.column_only
+                && action.value_field.is_some()
+                && action.toggle.is_none()
+                && action.effective_modal().is_none()
+            {
+                continue;
+            }
             let id = match action.scope {
                 ActionScope::Page => None,
                 ActionScope::Record if record.is_some() => record.map(|(id, _)| id.to_string()),
@@ -107,169 +147,70 @@ impl ActionState {
             {
                 continue;
             }
-            let arguments = id.clone().map(Value::String).into_iter().collect();
-            let mut control = action.bound(id.as_deref(), arguments);
-            if let (ActionScope::Record, Some(projection)) = (action.scope, &projection) {
-                control = control.with_record(projection.clone());
+            if !action.is_visible_in(eval_ctx) || !action.action.is_rendered(eval_ctx) {
+                continue;
             }
-            bound.push(control);
+            let arguments = id.clone().map(Value::String).into_iter().collect();
+            let method = self.method_for(&action.name);
+            let key = self.action_key(&action.name, id.as_deref());
+            let record_arc = (action.scope == ActionScope::Record)
+                .then(|| projection.clone())
+                .flatten();
+            bound.push(build_header_control(
+                action, method, key, arguments, record_arc,
+            ));
         }
         bound
     }
 }
 
-/// 保证单页页头至多存在一个实心 `Color::Primary` 主按钮：其余实心 Primary 及非主动作的实心 Warning/Info 统一降为描边样式。
-fn normalize_header_actions(actions: Vec<Action>, has_primary_link: bool) -> Vec<Action> {
-    let mut primary_taken = has_primary_link;
-    let empty = ClosureCtx::empty();
-    actions
-        .into_iter()
-        .map(|action| {
-            let is_solid_primary = action.chrome().color.get(&empty) == Color::Primary
-                && action.chrome().variant.get(&empty) == Variant::Filled;
-            if primary_taken {
-                demote_secondary_primary(action)
-            } else if is_solid_primary {
-                primary_taken = true;
-                action
-            } else {
-                demote_non_primary_filled(action)
-            }
-        })
-        .collect()
-}
-
-fn demote_secondary_primary(mut action: Action) -> Action {
-    let orig_color = action.chrome().color.clone();
-    let orig_variant = action.chrome().variant.clone();
-    action.chrome_mut().color = Closure::new({
-        let orig_color = orig_color.clone();
-        let orig_variant = orig_variant.clone();
-        move |ctx| {
-            let color = orig_color.get(ctx);
-            let variant = orig_variant.get(ctx);
-            if color == Color::Primary && variant == Variant::Filled {
-                Color::Default
-            } else {
-                color
-            }
-        }
-    });
-    action.chrome_mut().variant = Closure::new(move |ctx| {
-        let color = orig_color.get(ctx);
-        let variant = orig_variant.get(ctx);
-        if variant == Variant::Filled
-            && matches!(color, Color::Primary | Color::Warning | Color::Info)
-        {
-            Variant::Outlined
-        } else {
-            variant
-        }
-    });
-    action
-}
-
-fn demote_non_primary_filled(mut action: Action) -> Action {
-    let orig_color = action.chrome().color.clone();
-    let orig_variant = action.chrome().variant.clone();
-    action.chrome_mut().variant = Closure::new(move |ctx| {
-        let color = orig_color.get(ctx);
-        let variant = orig_variant.get(ctx);
-        if variant == Variant::Filled && matches!(color, Color::Warning | Color::Info) {
-            Variant::Outlined
-        } else {
-            variant
-        }
-    });
-    action
-}
+#[cfg(test)]
+#[path = "header_tests.rs"]
+mod header_tests;
 
 #[cfg(test)]
-mod tests {
+mod page_filter_tests {
     use super::*;
     use crate::fly::ResourceAction;
+    use crate::sdui::{Modal, RenderCtx};
+    use kxed_view::RenderSsrExt;
 
     #[test]
-    fn demotes_primary_warning_and_info_filled_when_primary_taken() {
-        let primary = Action::make("publish")
-            .color(Color::Primary)
-            .variant(Variant::Filled);
-        let warning = Action::make("suspend")
-            .color(Color::Warning)
-            .variant(Variant::Filled);
-        let info = Action::make("sync")
-            .color(Color::Info)
-            .variant(Variant::Filled);
-        let normalized = normalize_header_actions(vec![primary, warning, info], true);
-        let ctx = ClosureCtx::empty();
-
-        assert_eq!(normalized[0].chrome().color.get(&ctx), Color::Default);
-        assert_eq!(normalized[0].chrome().variant.get(&ctx), Variant::Outlined);
-        assert_eq!(normalized[1].chrome().color.get(&ctx), Color::Warning);
-        assert_eq!(normalized[1].chrome().variant.get(&ctx), Variant::Outlined);
-        assert_eq!(normalized[2].chrome().color.get(&ctx), Color::Info);
-        assert_eq!(normalized[2].chrome().variant.get(&ctx), Variant::Outlined);
-    }
-
-    #[test]
-    fn keeps_first_solid_primary_but_demotes_warning_and_info_filled() {
-        let warning = Action::make("warn")
-            .color(Color::Warning)
-            .variant(Variant::Filled);
-        let primary = Action::make("publish")
-            .color(Color::Primary)
-            .variant(Variant::Filled);
-        let second_primary = Action::make("promote")
-            .color(Color::Primary)
-            .variant(Variant::Filled);
-        let normalized = normalize_header_actions(vec![warning, primary, second_primary], false);
-        let ctx = ClosureCtx::empty();
-
-        assert_eq!(normalized[0].chrome().color.get(&ctx), Color::Warning);
-        assert_eq!(normalized[0].chrome().variant.get(&ctx), Variant::Outlined);
-        assert_eq!(normalized[1].chrome().color.get(&ctx), Color::Primary);
-        assert_eq!(normalized[1].chrome().variant.get(&ctx), Variant::Filled);
-        assert_eq!(normalized[2].chrome().color.get(&ctx), Color::Default);
-        assert_eq!(normalized[2].chrome().variant.get(&ctx), Variant::Outlined);
-    }
-
-    #[test]
-    fn page_moves_danger_actions_into_more_menu_when_overflowing() {
+    fn page_filters_column_only_value_field_actions_but_keeps_modal_and_toggle_actions() {
         let mut state = ActionState::new(vec![
-            ResourceAction::new("disable", ActionScope::Record)
-                .configure(|a| a.label("Disable").color(Color::Danger)),
-            ResourceAction::new("reset_password", ActionScope::Record)
-                .configure(|a| a.label("Reset password").color(Color::Default)),
-            ResourceAction::new("revoke", ActionScope::Record)
-                .configure(|a| a.label("Revoke").color(Color::Danger)),
-            ResourceAction::new("delete_user", ActionScope::Record)
-                .configure(|a| a.label("Delete").color(Color::Danger)),
+            ResourceAction::new("set_role", ActionScope::Record)
+                .value_field("role")
+                .column_only(),
+            ResourceAction::new("change_role", ActionScope::Record)
+                .column_only()
+                .configure(|a| {
+                    a.label("改角色")
+                        .modal(Modal::make("改角色").submit_label("保存"))
+                }),
+            ResourceAction::new("toggle_active", ActionScope::Record)
+                .toggle("active")
+                .column_only()
+                .configure(|a| a.label("切换状态")),
         ]);
-        for name in ["disable", "reset_password", "revoke", "delete_user"] {
+        for name in ["set_role", "change_role", "toggle_active"] {
             state
                 .allowed
                 .entry(name.to_owned())
                 .or_default()
                 .insert(Some("1".to_owned()));
         }
-        let record = Value::Null;
+        let record = serde_json::json!({"id": "1", "role": "member", "active": true});
         let page = state.page(
-            ResourcePage::make("User"),
+            ResourcePage::make("Member"),
             Some(("1", &record)),
             PageHeader::default(),
         );
-        use kxed_view::RenderSsrExt;
         let html = page
-            .render(crate::sdui::RenderCtx::new("test", 0), "")
+            .render(RenderCtx::new("test", 0), "")
             .render_to_string();
-        let panel_idx = html
-            .find("id=\"kxed-menu-resource-page-header\"")
-            .expect("overflow menu");
-        let (inline, folded) = html.split_at(panel_idx);
-        assert!(inline.contains("Reset password"), "{inline}");
-        assert!(!inline.contains("Disable"), "{inline}");
-        assert!(folded.contains("Disable"), "{folded}");
-        assert!(folded.contains("Revoke"), "{folded}");
-        assert!(folded.contains("Delete"), "{folded}");
+        assert!(!html.contains("set_role"), "{html}");
+        assert!(html.contains("改角色"), "{html}");
+        assert!(html.contains("$resource.action.toggle_active"), "{html}");
+        crate::fly::ops::tests::assert_csp_subset(&html);
     }
 }

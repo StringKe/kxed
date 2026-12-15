@@ -9,12 +9,13 @@ mod tests;
 
 pub use item::{RepeaterColumn, RepeaterItem};
 
+use actions::{item_count, ItemPlan};
+
 use crate::sdui::schema::{
     field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
     ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
     SchemaSource,
 };
-use serde_json::Value;
 use std::sync::Arc;
 
 /// 一维数组模式下单个 item 的构造器：入参是 `<name>.<index>` 这个完整 store key。
@@ -49,6 +50,7 @@ pub struct Repeater {
     add_action: Option<Closure<String>>,
     delete_action: Option<Closure<String>>,
     reorder_action: Option<Closure<String>>,
+    item_actions: Option<SchemaSource>,
     add_label: Closure<String>,
     item_label: Option<Closure<String>>,
     collapsible: Closure<bool>,
@@ -72,6 +74,7 @@ impl Repeater {
             add_action: None,
             delete_action: None,
             reorder_action: None,
+            item_actions: None,
             add_label: crate::sdui::i18n::msg("sdui-repeater-add"),
             item_label: None,
             collapsible: Closure::value(false),
@@ -142,6 +145,12 @@ impl Repeater {
     pub fn reorder_action(mut self, action: impl IntoClosure<String>) -> Self {
         self.reorder_action = Some(action.into_closure());
         self
+    }
+
+    /// 每条 item 操作区内的自定义行内动作，求值上下文为当前条目。
+    pub fn item_actions(mut self, actions: impl IntoSchema) -> Self {
+        self.item_actions = Some(actions.into_schema());
+        self.with_nested()
     }
 
     pub fn add_label(mut self, label: impl IntoClosure<String>) -> Self {
@@ -259,6 +268,10 @@ impl Repeater {
         &self.item_schema
     }
 
+    pub(super) fn custom_item_actions(&self) -> Option<&SchemaSource> {
+        self.item_actions.as_ref()
+    }
+
     pub(super) fn declared_items(&self, ctx: &ClosureCtx<'_>) -> Vec<RepeaterItem> {
         let mut items = self.items.clone();
         items.extend(self.items_resolver.get(ctx));
@@ -293,7 +306,7 @@ impl Repeater {
         self.add_label.get(ctx)
     }
 
-    pub(super) fn plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> ItemPlan {
+    fn plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> ItemPlan {
         let simple = self.layout() == RepeaterLayout::Simple;
         let interactive = self.field.is_interactive(ctx);
         // 一维数组的 clone 会把标量当 block kind 推进 store，因此只在对象数组下开放。
@@ -314,29 +327,6 @@ impl Repeater {
             target: String::new(),
         }
     }
-}
-
-/// 一次渲染里每条 item 能出现哪些按钮。条数上下限与 reorderable 都在这里定死，三种排布形态因此共用同一份判定。
-pub(super) struct ItemPlan {
-    pub count: usize,
-    /// 字段禁用或只读时为假：不出任何集合按钮，条目里的子字段按禁用渲染。
-    pub interactive: bool,
-    pub reorderable: bool,
-    pub deletable: bool,
-    pub cloneable: bool,
-    pub addable: bool,
-    pub collapsible: bool,
-    pub collapsed: bool,
-    /// 复制交给 `$field.duplicate` 时，条目渲染要顺带记下页面可见的字段路径登记给 runtime。
-    pub clone_payload: bool,
-    /// 每个条目随集合按钮发出的身份，按渲染下标排列。
-    pub identities: Vec<Option<Value>>,
-    /// `ClosureCtx::item_path` 换算后的集合目标，整组条目按钮共用，只进 `$field.*` 参数。
-    pub target: String,
-}
-
-fn item_count(value: Option<&Value>) -> usize {
-    value.and_then(Value::as_array).map_or(0, Vec::len)
 }
 
 field_builders!(Repeater);

@@ -314,3 +314,62 @@ fn item_fields_are_validated_and_dehydrated_on_the_server() {
         .run(&json!({"emails": ["a@b.c", ""]}));
     assert_eq!(errors.keys().collect::<Vec<_>>(), ["emails.1"]);
 }
+
+#[test]
+fn item_actions_render_in_stacked_table_and_simple_layouts_with_item_context() {
+    use crate::sdui::Button;
+
+    let make_action = || {
+        Schema::new().component(
+            Button::make(|ctx: &ClosureCtx<'_>| {
+                ctx.get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .map_or_else(|| "Ping".to_string(), |name| format!("Ping {name}"))
+            })
+            .action("ping"),
+        )
+    };
+
+    let state = json!({"rows": [{"id": "1", "name": "Alpha"}, {"id": "2", "name": "Beta"}]});
+    let stacked = strip_kx_anchors(&with_state(state.clone(), |ctx| {
+        Repeater::make("rows")
+            .schema(Schema::new().component(TextInput::make("name")))
+            .item_actions(make_action())
+            .render_schema_to_string(ctx)
+    }));
+    crate::sdui::csp_subset::assert_csp_subset(&stacked);
+    assert!(stacked.contains("Ping Alpha"), "{stacked}");
+    assert!(stacked.contains("Ping Beta"), "{stacked}");
+    assert_eq!(stacked.matches("data-livecell-click=\"ping\"").count(), 2);
+
+    let table = strip_kx_anchors(&with_state(state, |ctx| {
+        Repeater::make("rows")
+            .table([RepeaterColumn::new("Name").component(TextInput::make("name"))])
+            .item_actions(make_action())
+            .render_schema_to_string(ctx)
+    }));
+    crate::sdui::csp_subset::assert_csp_subset(&table);
+    assert!(table.contains("Ping Alpha"), "{table}");
+    assert!(table.contains("Ping Beta"), "{table}");
+    assert_eq!(table.matches("data-livecell-click=\"ping\"").count(), 2);
+
+    let simple = strip_kx_anchors(&with_state(json!({"tags": ["vip", "new"]}), |ctx| {
+        let simple_action = Schema::new().component(
+            Button::make(|ctx: &ClosureCtx<'_>| {
+                ctx.get(ctx.scope())
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("tag")
+                    .to_string()
+            })
+            .action("inspect"),
+        );
+        Repeater::make("tags")
+            .simple(|name: &str| TextInput::make(name))
+            .item_actions(simple_action)
+            .render_schema_to_string(ctx)
+    }));
+    crate::sdui::csp_subset::assert_csp_subset(&simple);
+    assert!(simple.contains(">vip</button>"), "{simple}");
+    assert!(simple.contains(">new</button>"), "{simple}");
+    assert_eq!(simple.matches("data-livecell-click=\"inspect\"").count(), 2);
+}

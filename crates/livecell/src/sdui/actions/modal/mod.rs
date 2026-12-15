@@ -55,6 +55,7 @@ pub struct Modal {
     size: Closure<OverlaySize>,
     slide_over: Closure<bool>,
     slide_over_placement: DrawerPlacement,
+    fill_from_record: bool,
     assets: Assets,
 }
 
@@ -77,6 +78,7 @@ impl Default for Modal {
             size: Closure::value(OverlaySize::default()),
             slide_over: Closure::value(false),
             slide_over_placement: DrawerPlacement::End,
+            fill_from_record: false,
             assets: Assets::default(),
         }
     }
@@ -216,6 +218,29 @@ impl Modal {
     pub fn without_close_button(mut self) -> Self {
         self.closable = Closure::value(false);
         self
+    }
+
+    /// 表单打开时对尚未在 store 改写的字段自动回落到当前记录值。
+    pub fn fill_from_record(mut self) -> Self {
+        self.fill_from_record = true;
+        self
+    }
+
+    pub(crate) const fn fills_from_record(&self) -> bool {
+        self.fill_from_record
+    }
+
+    pub(super) fn form_ctx<'a>(&self, ctx: &'a ClosureCtx<'a>, scope: &'a str) -> ClosureCtx<'a> {
+        let mut form = ctx.for_page_scope(scope);
+        if self.fill_from_record {
+            if form.record().is_none() {
+                if let Some(rec) = ctx.row_record() {
+                    form = form.with_record(rec);
+                }
+            }
+            form = form.with_record_fallback();
+        }
+        form
     }
 
     fn resolve_heading(&self, ctx: &ClosureCtx<'_>, label: &str) -> String {

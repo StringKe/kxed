@@ -134,8 +134,28 @@ fn cell(
     sink: &mut RenderSink<'_>,
 ) {
     let chrome = column.column();
-    let prepared =
-        PreparedColumn::new(chrome, *ctx, record, &frame.field_root).with_record_link(link);
+    let row_editable = frame.table.rows.is_cell_editable(&chrome.name, ctx);
+    let mut prepared = PreparedColumn::new(chrome, *ctx, record, &frame.field_root)
+        .with_record_link(link)
+        .with_row_editable(row_editable);
+    if let Some(bindings) = frame.row_action_bindings() {
+        prepared = prepared.with_row_action_bindings(bindings);
+    }
+    if chrome.url.is_none() {
+        if let Some(key) = chrome.filter_key.as_deref() {
+            if frame.state.capabilities().allows_filter(key) {
+                let value = match &chrome.filter_value {
+                    Some(closure) => closure.get(ctx),
+                    None => prepared.state(),
+                };
+                if !value.is_empty() {
+                    prepared = prepared.with_filter_url(Some(
+                        frame.state.set_filters_url(&[(key, value.as_str())]),
+                    ));
+                }
+            }
+        }
+    }
     let meta = &frame.col_meta[position];
     if !meta.has_dynamic_attrs && !frame.table.view.stack_narrow {
         let buf = &mut sink.buf;

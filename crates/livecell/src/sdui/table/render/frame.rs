@@ -3,7 +3,7 @@
 use super::fixed;
 use super::precompute::{ColumnRenderMeta, RowTemplates};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::table::column::{Column, ColumnFixed, TableColumn};
+use crate::sdui::table::column::{Column, ColumnFixed, RowActionBindings, TableColumn};
 use crate::sdui::table::component::Table;
 use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::state::{RowCheckState, TableState};
@@ -81,6 +81,10 @@ impl Frame<'_> {
             .query()
             .density()
             .unwrap_or(self.table.view.density)
+    }
+
+    pub fn row_action_bindings(&self) -> Option<&dyn RowActionBindings> {
+        self.table.rows.row_action_bindings.as_deref()
     }
 }
 

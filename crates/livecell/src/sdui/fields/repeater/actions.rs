@@ -1,13 +1,36 @@
 //! Repeater 的条目按钮。`$field.*` 由 runtime 直接改 store，自定义动作名则转发给组件，两者的参数形状不同，因此每个按钮都按动作名分支。
 
-use super::{ItemPlan, RepeaterLayout};
+use super::RepeaterLayout;
 use crate::sdui::fields::{
     collection_located_params, encode_action_params, render_collection_action_button,
     render_collection_toggle_button,
 };
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaSource};
 use crate::sdui::{view, Lazy, RenderSink};
 use serde_json::{json, Value};
+
+/// 一次渲染里每条 item 能出现哪些按钮。条数上下限与 reorderable 都在这里定死，三种排布形态因此共用同一份判定。
+pub(super) struct ItemPlan {
+    pub count: usize,
+    /// 字段禁用或只读时为假：不出任何集合按钮，条目里的子字段按禁用渲染。
+    pub interactive: bool,
+    pub reorderable: bool,
+    pub deletable: bool,
+    pub cloneable: bool,
+    pub addable: bool,
+    pub collapsible: bool,
+    pub collapsed: bool,
+    /// 复制交给 `$field.duplicate` 时，条目渲染要顺带记下页面可见的字段路径登记给 runtime。
+    pub clone_payload: bool,
+    /// 每个条目随集合按钮发出的身份，按渲染下标排列。
+    pub identities: Vec<Option<Value>>,
+    /// `ClosureCtx::item_path` 换算后的集合目标，整组条目按钮共用，只进 `$field.*` 参数。
+    pub target: String,
+}
+
+pub(super) fn item_count(value: Option<&Value>) -> usize {
+    value.and_then(Value::as_array).map_or(0, Vec::len)
+}
 
 pub(super) fn action_name(
     action: &Option<Closure<String>>,
@@ -38,6 +61,8 @@ impl ItemActions<'_> {
         plan: &ItemPlan,
         kind: ElementKind,
         ctx: &ClosureCtx<'_>,
+        item_ctx: &ClosureCtx<'_>,
+        custom: Option<&SchemaSource>,
         sink: &mut RenderSink<'_>,
     ) {
         let can_up = plan.reorderable && self.index > 0;
@@ -55,6 +80,9 @@ impl ItemActions<'_> {
                 }
                 @if plan.deletable {
                     {Lazy::new(|s| self.render_remove(&ctx.sdui("sdui-remove"), s))}
+                }
+                @if let Some(custom) = custom {
+                    {Lazy::new(|s| custom.get(item_ctx).render(item_ctx, s))}
                 }
             </div>
         });

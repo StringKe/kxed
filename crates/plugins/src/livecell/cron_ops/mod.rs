@@ -16,8 +16,9 @@ use kxed_livecell::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceOperation, ResourceRoutes,
 };
-use presentation::{text, ACTION_TRIGGER};
+use presentation::{text, ACTION_PAUSE, ACTION_RESUME, ACTION_TRIGGER};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -36,6 +37,7 @@ pub struct CronScheduleView {
     pub misfire: String,
     pub overlap: String,
     pub declared: bool,
+    pub paused: bool,
     pub next_fire_at: Option<SystemTime>,
 }
 
@@ -59,9 +61,19 @@ pub trait CronAdmin: Send + Sync + 'static {
         &'a self,
         id: &'a str,
     ) -> kxed_livecell::ComponentFuture<'a, Result<String, ResourceError>>;
+
+    fn pause<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> kxed_livecell::ComponentFuture<'a, Result<(), ResourceError>>;
+
+    fn resume<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> kxed_livecell::ComponentFuture<'a, Result<(), ResourceError>>;
 }
 
-/// Fly 后台 Cron 定时计划运维资源：展示全部计划、状态与下次触发时间，支持运维行内「立即触发」。
+/// Fly 后台 Cron 定时计划运维资源：展示全部计划、状态与下次触发时间，支持运维「立即执行」与「暂停 / 恢复」。
 #[derive(Clone)]
 pub struct CronSchedulesResource {
     admin: Arc<dyn CronAdmin>,
@@ -90,6 +102,24 @@ impl CronSchedulesResource {
             .await
             .map_err(|_| ResourceError::operation(ResourceErrorKind::Failed))
     }
+
+    async fn find_schedule(&self, id: &str) -> Result<Option<CronScheduleView>, ResourceError> {
+        let mut after: Option<String> = None;
+        let mut seen = BTreeSet::new();
+        for _ in 0..64 {
+            let page = self.admin.schedules(None, after.as_deref(), 256).await?;
+            if let Some(found) = page.rows.into_iter().find(|row| row.id == id) {
+                return Ok(Some(found));
+            }
+            match page.next {
+                Some(cursor) if !cursor.is_empty() && seen.insert(cursor.clone()) => {
+                    after = Some(cursor);
+                }
+                _ => return Ok(None),
+            }
+        }
+        Ok(None)
+    }
 }
 
 fn format_time(time: Option<SystemTime>) -> Value {
@@ -110,6 +140,7 @@ pub(super) fn row_to_value(row: &CronScheduleView) -> Value {
         "misfire": row.misfire,
         "overlap": row.overlap,
         "declared": row.declared,
+        "paused": row.paused,
         "next_fire_at": format_time(row.next_fire_at),
     })
 }
@@ -199,12 +230,28 @@ impl ResourceContract for CronSchedulesResource {
         &self,
         viewer: &Viewer,
         action: &str,
-        _id: Option<&String>,
+        id: Option<&String>,
     ) -> Result<bool, ResourceError> {
-        if action != ACTION_TRIGGER {
+        if !matches!(action, ACTION_TRIGGER | ACTION_PAUSE | ACTION_RESUME) {
             return Ok(false);
         }
-        self.is_operator(viewer).await
+        if !self.is_operator(viewer).await? {
+            return Ok(false);
+        }
+        if action == ACTION_TRIGGER {
+            return Ok(true);
+        }
+        let Some(id) = id else {
+            return Ok(false);
+        };
+        let Some(row) = self.find_schedule(id).await? else {
+            return Ok(false);
+        };
+        Ok(match action {
+            ACTION_PAUSE => !row.paused,
+            ACTION_RESUME => row.paused,
+            _ => false,
+        })
     }
 
     async fn run_action(
@@ -214,7 +261,7 @@ impl ResourceContract for CronSchedulesResource {
         target: &ActionTarget<String>,
         _data: &Value,
     ) -> Result<(), ResourceError> {
-        if action != ACTION_TRIGGER {
+        if !matches!(action, ACTION_TRIGGER | ACTION_PAUSE | ACTION_RESUME) {
             return Err(ResourceError::operation(ResourceErrorKind::NotFound));
         }
         if !self.is_operator(viewer).await? {
@@ -223,8 +270,33 @@ impl ResourceContract for CronSchedulesResource {
         let ActionTarget::Record(id) = target else {
             return Err(ResourceError::operation(ResourceErrorKind::Invalid));
         };
-        let _ = self.admin.trigger(id).await?;
-        Ok(())
+        match action {
+            ACTION_TRIGGER => {
+                let _ = self.admin.trigger(id).await?;
+                Ok(())
+            }
+            ACTION_PAUSE => {
+                let row = self
+                    .find_schedule(id)
+                    .await?
+                    .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
+                if row.paused {
+                    return Err(ResourceError::operation(ResourceErrorKind::Conflict));
+                }
+                self.admin.pause(id).await
+            }
+            ACTION_RESUME => {
+                let row = self
+                    .find_schedule(id)
+                    .await?
+                    .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
+                if !row.paused {
+                    return Err(ResourceError::operation(ResourceErrorKind::Conflict));
+                }
+                self.admin.resume(id).await
+            }
+            _ => Err(ResourceError::operation(ResourceErrorKind::NotFound)),
+        }
     }
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
@@ -238,16 +310,10 @@ impl ResourceContract for CronSchedulesResource {
         if !self.is_operator(viewer).await? {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));
         }
-        let mut after: Option<String> = None;
-        loop {
-            let page = self.admin.schedules(None, after.as_deref(), 256).await?;
-            if let Some(found) = page.rows.iter().find(|row| &row.id == id) {
-                return Ok(row_to_value(found));
-            }
-            match page.next {
-                Some(cursor) => after = Some(cursor),
-                None => return Err(ResourceError::operation(ResourceErrorKind::NotFound)),
-            }
-        }
+        let row = self
+            .find_schedule(id)
+            .await?
+            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
+        Ok(row_to_value(&row))
     }
 }

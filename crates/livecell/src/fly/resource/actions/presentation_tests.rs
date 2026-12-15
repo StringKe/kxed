@@ -2,6 +2,7 @@ use super::*;
 use crate::sdui::{Closure, SchemaComponentExt};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 #[test]
 fn folded_row_action_modal_renders_only_once() {
@@ -36,6 +37,7 @@ fn folded_row_action_modal_renders_only_once() {
         record_links: Vec::new(),
         delete: None,
         key_field: "id",
+        namespace: None,
     };
     let state = json!({"id": "emp-1"});
     let errors = std::collections::BTreeMap::new();

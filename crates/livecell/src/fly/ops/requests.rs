@@ -90,6 +90,7 @@ impl ResourceContract for RequestsResource {
                 .sortable()
         };
         Table::make(state)
+            .refreshable()
             .column(started_at)
             .column(method)
             .column(

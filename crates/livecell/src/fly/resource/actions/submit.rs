@@ -1,0 +1,168 @@
+use super::bulk::format_bulk_report;
+use super::execute::ActionOutcome;
+use super::{ActionScope, ActionState, ResourceAction};
+use crate::fly::panel::PanelDefaults;
+use crate::fly::resource::feedback::{add_field_errors, notify_error};
+use crate::fly::ResourceError;
+use crate::sdui::{
+    modal_field, modal_scope, ClosureCtx, EventCtx, FormState, PageLanguage, RenderOperation,
+};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+pub(super) struct PreparedSubmit {
+    pub data: Value,
+    pub success_message: String,
+}
+
+impl ActionState {
+    pub(super) fn prepare_submit(
+        &self,
+        action: &ResourceAction,
+        key: &str,
+        raw_id: Option<&str>,
+        selection: Option<&[String]>,
+        selected: Option<String>,
+        ctx: &mut EventCtx<'_>,
+    ) -> Result<Option<PreparedSubmit>, ResourceError> {
+        let Some(form) = self.forms.get(key) else {
+            return Err(Self::denied());
+        };
+        let record_snapshot = raw_id.and_then(|raw| self.record_values.get(raw));
+        if action.scope == ActionScope::Record
+            && (!action.visibility_rules.is_empty() || action.toggle.is_some())
+            && record_snapshot.is_none()
+        {
+            return Err(Self::denied());
+        }
+        let (toggle_injection, success_message) = {
+            let errors = BTreeMap::new();
+            let empty = Value::Null;
+            let root = record_snapshot.unwrap_or(&empty);
+            let mut eval_ctx =
+                ClosureCtx::for_render(&errors, root, ctx.viewer(), RenderOperation::Event, false)
+                    .with_language(ctx.locale(), ctx.catalog());
+            if let Some(rec) = record_snapshot {
+                eval_ctx = eval_ctx.with_record(rec);
+            }
+            if !action.is_visible_in(&eval_ctx) || !action.action.is_rendered(&eval_ctx) {
+                return Err(Self::denied());
+            }
+            if action
+                .toggle
+                .as_ref()
+                .is_some_and(|toggle| !toggle.is_rendered(&eval_ctx))
+            {
+                return Err(Self::denied());
+            }
+            if action.scope == ActionScope::Bulk && !action.visibility_rules.is_empty() {
+                for raw in selection.unwrap_or(&[]) {
+                    let Some(rec) = self.record_values.get(raw) else {
+                        return Err(Self::denied());
+                    };
+                    let row_ctx = ClosureCtx::for_render(
+                        &errors,
+                        rec,
+                        ctx.viewer(),
+                        RenderOperation::Event,
+                        false,
+                    )
+                    .with_language(ctx.locale(), ctx.catalog())
+                    .with_record(rec);
+                    if !action.is_visible_in(&row_ctx) {
+                        return Err(Self::denied());
+                    }
+                }
+            }
+            let (toggle_injection, toggle_success) = match &action.toggle {
+                Some(toggle) => {
+                    let resolved = toggle.resolve_toggle(&eval_ctx);
+                    let field = action
+                        .value_field
+                        .as_deref()
+                        .unwrap_or(&resolved.value_field)
+                        .to_owned();
+                    (Some((field, resolved.next_value)), resolved.success)
+                }
+                None => (None, None),
+            };
+            let success_message = action.resolve_success_text(&eval_ctx, &*ctx, toggle_success);
+            (toggle_injection, success_message)
+        };
+        let validator = action.submit_validator();
+        let dehydrator = action.submit_dehydrator();
+        let submitted = match (action.fills_from_record(), record_snapshot) {
+            (true, Some(record)) => {
+                let mut prefilled = FormState::scoped(modal_scope(key));
+                prefilled.fill(record.clone());
+                prefilled.submit(&validator, &dehydrator, ctx)
+            }
+            _ => form.submit(&validator, &dehydrator, ctx),
+        };
+        let Some(mut data) = submitted else {
+            return Ok(None);
+        };
+        PanelDefaults::current().normalize_json_text(&mut data);
+        if let Some((field, next_value)) = toggle_injection {
+            set_object_field(&mut data, &field, next_value);
+        } else if let Some(selected) = selected {
+            let field = action.value_field.as_deref().unwrap_or("value");
+            set_object_field(&mut data, field, Value::String(selected));
+        }
+        for (field, value) in &action.preset_values {
+            set_object_field(&mut data, field, value.clone());
+        }
+        Ok(Some(PreparedSubmit {
+            data,
+            success_message,
+        }))
+    }
+
+    pub(super) fn call_outcome(
+        action: &ResourceAction,
+        key: &str,
+        called: Result<(), ResourceError>,
+        ctx: &mut EventCtx<'_>,
+    ) -> ActionOutcome {
+        let Err(error) = called else {
+            return ActionOutcome::Succeeded;
+        };
+        let (scope, in_modal) = (action.scope, action.modal_shows(&error));
+        if scope == ActionScope::Bulk {
+            if let Some(report) = error.bulk_report() {
+                let message = format_bulk_report(report, Some(&error), ctx);
+                ctx.add_error(modal_scope(key), message.clone());
+                ctx.notify(error.level(), message);
+                return ActionOutcome::BulkCallFailed;
+            }
+        }
+        let message = error.localized_message(&ctx);
+        match error.field() {
+            Some(field) => add_field_errors(
+                ctx,
+                &error,
+                |name: &str| modal_field(key, name),
+                field,
+                message,
+            ),
+            None => ctx.add_error(modal_scope(key), message),
+        }
+        // 批量动作失败后列表会重载，弹框里的错误留不住，仍要通知。
+        if scope == ActionScope::Bulk || !in_modal {
+            notify_error(ctx, &error);
+        }
+        match scope {
+            ActionScope::Bulk => ActionOutcome::BulkCallFailed,
+            _ => ActionOutcome::NoReload,
+        }
+    }
+}
+
+fn set_object_field(data: &mut Value, field: &str, value: Value) {
+    if !data.is_object() {
+        *data = Value::Object(Map::new());
+    }
+    if let Some(map) = data.as_object_mut() {
+        map.insert(field.to_owned(), value);
+    }
+}

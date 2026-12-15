@@ -9,7 +9,7 @@ mod queues;
 mod request_log;
 mod requests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use admin::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 pub use audit::{audit_entity_candidates, AuditLogResource};

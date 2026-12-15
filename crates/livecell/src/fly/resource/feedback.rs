@@ -126,11 +126,20 @@ pub(crate) fn back_link(plural: String, url: String) -> Link {
 /// 触发按钮的 variant 由所在位置决定：页头描边，行内 ghost。
 /// `recoverable` 是 viewer 能在回收站恢复它：说明写成可以恢复，不承诺做不到的事，也不吓唬能撤回的删除。
 pub(crate) fn delete_confirm(label: String, recoverable: bool) -> Popconfirm {
+    delete_confirm_as(ACTION_DELETE, label, recoverable)
+}
+
+/// 指定自定义删除动作名（用于嵌入式子表命名空间隔离）的删除确认气泡。
+pub(crate) fn delete_confirm_as(
+    action: impl crate::sdui::IntoClosure<String>,
+    label: String,
+    recoverable: bool,
+) -> Popconfirm {
     let consequence = match recoverable {
         true => "fly-delete-recoverable",
         false => "fly-delete-irreversible",
     };
-    Popconfirm::make(ACTION_DELETE)
+    Popconfirm::make(action)
         .label(msg("fly-delete"))
         .color(Color::Danger)
         .title(msg_with(

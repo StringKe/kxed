@@ -38,6 +38,8 @@ pub(crate) struct TableToolbar {
     pub groups: Vec<(String, Closure<String>)>,
     pub group_label: Closure<String>,
     pub group_none_label: Closure<String>,
+    pub refreshable: bool,
+    pub refresh_label: Closure<String>,
     pub tabs: FilterTabs,
 }
 
@@ -55,6 +57,8 @@ impl TableToolbar {
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-group-by"));
         static NO_GROUPING: LazyLock<Closure<String>> =
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-no-grouping"));
+        static REFRESH: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-refresh"));
         Self {
             searchable: false,
             search_label: KEYWORD.clone(),
@@ -78,6 +82,8 @@ impl TableToolbar {
             groups: Vec::new(),
             group_label: GROUP_BY.clone(),
             group_none_label: NO_GROUPING.clone(),
+            refreshable: false,
+            refresh_label: REFRESH.clone(),
             tabs: FilterTabs::new(),
         }
     }
@@ -270,6 +276,17 @@ impl Table {
     /// 「不分组」那一项的文字。
     pub fn group_none_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.toolbar.group_none_label = label.into_closure();
+        self
+    }
+
+    /// 在工具条右侧选项区放一个一键刷新按钮，点击发 `$table.<表>.$reload`。
+    pub fn refreshable(mut self) -> Self {
+        self.toolbar.refreshable = true;
+        self
+    }
+
+    pub fn refresh_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.refresh_label = label.into_closure();
         self
     }
 

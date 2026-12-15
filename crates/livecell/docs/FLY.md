@@ -427,8 +427,8 @@ Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 
 
 | 资源 | 默认动作 | 示例中的操作范围 |
 | --- | --- | --- |
-| `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员（默认 `id DESC`，支持按 `id`、`username`、`role` 排序）、添加已有用户、改角色和移除成员 |
-| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户。停用、重置密码、重置两步验证和删除需要再次确认操作者本人的密码 |
+| `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员（默认 `id DESC`，支持按 `id`、`username`、`role` 排序）、添加已有用户、改角色和移除成员；使用 `MembersWithRoles` 配置角色选项后，角色列通过 `ActionSelectColumn` 行内切换角色（详情页头保留弹窗入口），移出操作采用就地 `Popconfirm` 确认 |
+| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户；状态列通过 `ActionToggleColumn` 行内开关触发启停（沿用密码复核弹窗，本人行自动禁用），停用、启用、重置密码、重置两步验证和删除均需要再次确认操作者本人的密码 |
 | `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户（默认 `id ASC`，支持按 `id`、`name` 排序） |
 
 内置账户列表的排序走既有主键、用户名与角色索引。自定义 `AccountAdmin` 无需改动即可编译，覆写 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted` 或 `list_members_in_tenant_sorted` 后即可响应表头排序。
@@ -541,9 +541,9 @@ Panel::new("ops", "/ops", ready.accounts())
 
 | Resource | 展示字段 | 支持的运维动作 |
 | --- | --- | --- |
-| `QueuesResource` | 单页列全已声明队列（默认 `name ASC`，支持按 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished` 排序）：队列名、状态、自动恢复时间、定时待领、排队中、执行中、等待子任务（Map / MapReduce）与未完成总数 | 行内二次确认的「暂停」与「恢复」（一个轮询周期内跨节点生效，在途任务照常跑完。定时暂停与改并发走 CLI `task queue pause --for`、`task queue resume`、`task queue update`） |
-| `DeadLettersResource` | 游标分页（默认 `failed_at DESC`，支持按 `failed_at`、`name` 排序）：任务名、失败时间（查看者时区）、错误码、末次错误摘要与可复制任务 ID | 行内与批量（单批上限 100 条）二次确认的「重放」（`requeue_dead`）与「清除」（`purge_dead`） |
-| `CronSchedulesResource` | 列出已声明定时计划（默认 `next_fire_at ASC` 且未调度项排后，支持按 `name`、`task`、`declared`、`next_fire_at` 排序）：计划名、任务、Cron 表达式、错峰/并发策略、声明状态与下次触发时间 | 运维确认后即时触发单次执行 |
+| `QueuesResource` | 单页列全已声明队列（默认 `name ASC`，支持按 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished` 排序，工具栏带刷新按钮）：队列名、运行状态（`ActionToggleColumn` 行内开关）、自动恢复时间、定时待领、排队中、执行中、等待子任务（Map / MapReduce）与未完成总数 | 行内开关与详情页头支持「暂停」（就地 `Popconfirm` 确认）与「恢复」（一个轮询周期内跨节点生效，在途任务照常跑完。定时暂停与改并发走 CLI `task queue pause --for`、`task queue resume`、`task queue update`） |
+| `DeadLettersResource` | 游标分页（默认 `failed_at DESC`，支持按 `failed_at`、`name` 排序，工具栏带刷新按钮）：任务名、失败时间（查看者时区）、错误码、末次错误摘要与可复制任务 ID | 行内 `Popconfirm` 就地确认与批量（单批上限 100 条，弹窗确认）的「重放」（`requeue_dead`）与「清除」（`purge_dead`） |
+| `CronSchedulesResource` | 列出已声明及持久化的定时计划（默认 `next_fire_at ASC` 且未调度项排后，支持按 `name`、`task`、`paused`、`declared`、`next_fire_at` 排序，工具栏带刷新按钮）：计划名、运行状态（`ActionToggleColumn` 行内开关：`运行中`/`已暂停`）、任务、Cron 表达式、错峰/并发策略、声明状态与下次触发时间（详情页同步展示状态徽章） | 运维确认后可「立即执行」单次任务，或通过行内开关与详情页头执行运行期「暂停」（`Popconfirm` 确认，走 `TaskService::pause_cron`）与「恢复」（`TaskService::resume_cron`），暂停期间不按既定排期触发、在途实例照常完成 |
 
 | 检查对象 | 默认动作 |
 | --- | --- |
@@ -579,7 +579,7 @@ panel.register(&runtime)?;
 
 | 视图 | 展示内容与运行边界 |
 | --- | --- |
-| 列表视图 | 默认按 `started_at DESC` 游标翻页，支持按 `started_at`、`elapsed_ms`、`statement_count`、`statement_elapsed_ms` 排序：收到时间（本地时区）、HTTP 方法、路由模板、着色状态码、总耗时（ms）、SQL 条数、SQL 耗时（ms）与可复制 `x-request-id` |
+| 列表视图 | 默认按 `started_at DESC` 游标翻页，支持按 `started_at`、`elapsed_ms`、`statement_count`、`statement_elapsed_ms` 排序，工具栏带刷新按钮：收到时间（本地时区）、HTTP 方法、路由模板、着色状态码、总耗时（ms）、SQL 条数、SQL 耗时（ms）与可复制 `x-request-id` |
 | 详情视图 | 请求头尾摘要、按 SQL 形状聚合的调用统计（语句模板、次数、耗时、失败数）及请求期间捕获的 warn/error 日志 |
 | 权限与脱敏 | 由应用授权器检查 `Ops::Action::"ManageOps"`。只读，不记录 query string、请求头、请求体与 SQL 绑定参数（见 [inspect README](../../plugins/docs/INSPECT.md#记录什么)） |
 | 单实例内存范围 | 仅展示当前连接落点实例内存中的近期请求（淘汰后打开详情返回 404，重启清空）。多副本全链路检索请开启 `otel` 接入 OpenTelemetry Collector |
@@ -592,7 +592,7 @@ panel.register(&runtime)?;
 
 ## 操作审计日志页
 
-用 `panel.resource(AuditLogResource::new())` 挂载 `{panel}/audit-logs`。页面只读，授权器检查 `Ops::Action::"ManageOps"`。列表默认按 `created_at DESC` 游标分页（支持按 `created_at` 升降序与 `id` 排序，走 `(created_at, id)` 联合索引双向游标），默认每页 25 条，最多 100 条。
+用 `panel.resource(AuditLogResource::new())` 挂载 `{panel}/audit-logs`。页面只读，授权器检查 `Ops::Action::"ManageOps"`。列表工具栏带刷新按钮，默认按 `created_at DESC` 游标分页（支持按 `created_at` 升降序与 `id` 排序，走 `(created_at, id)` 联合索引双向游标），`kind` 与 `entity` 列支持点击快速筛选（`.quick_filter()`），默认每页 25 条，最多 100 条。
 
 | 筛选项 | 如何填写 |
 | --- | --- |
@@ -715,8 +715,16 @@ flowchart LR
 | `list` | `records` | 传 `ListInput`，驱动列表页查询 |
 | `find` | `find` | 传 `{id}`，输出反序列化为 `ResourceContract::Record`（须实现 `DeserializeOwned`） |
 | `create` / `update` / `delete` | `create` / `update` / `delete` | 新建传表单脱水值（返回新 ID 或含 `id` 的对象），修改传脱水值加 `id`，删除传 `{id}` |
+| `patch` | `inline_edit` | 行内单字段补丁更新；传被改字段（若启用 `version_field` 则附带列表快照版本）加 `id` |
+| `inline_action(col, proc)` | 指定列的行内编辑 | 按列绑定行内写操作 procedure（同名列后声明覆盖前者），传补丁字段加 `id` |
+| `reorder` | `reorder` | 拖拽重排；传 `{ ids: [...] }`（排序后的本页主键列表） |
 | `trash(list, restore)` | `list_deleted`、`restore` | 回收站列表传带 `trashed: true` 的 `ListInput`。恢复传 `{id}` |
 | `search` | `global_search` | 传仅含 `search` 与 `per_page` 的 `ListInput` |
+
+- **行内编辑与拖拽重排通路**
+  - `ResourceContract::inline_edit(viewer, id, column, data)` 默认优先走 `procedures().patch`，未配置 `patch` 时回退到 `update`；`ResourceContract::reorder(viewer, ids)` 默认走 `procedures().reorder`。
+  - **列级行内权限自动禁用与复核**：`ListPage` 自动收集可编辑列绑定（列 `.run(..)` / `ResourceProcedures::inline_action` > 列 `.inline_action(..)` > `patch` 槽位 > `ResourceOperation::Update`），渲染时通过 `Table::column_editable_if` 自动禁用无权单元格，提交时按行重验对应 procedure `admit`/`admit_many`、`authorize_action` 或 `Update` 权限并按 `R::validator()` / `R::dehydrator()` 校验脱水；若声明了 `version_field()`，行内补丁固定携带列表快照记录的行版本号（缺失返回 `version_conflict()`）。
+  - **重排权限校验**：`ListPage` 处理重排事件时先校验 `Table::is_reorderable` 与主键去重解析，有 `reorder` 槽位时按 `admit`/`admit_many` 校验，否则逐行校验 `ResourceOperation::Update`，无权操作记入 `kind = denied` 审计日志。
 
 - **自动权限派生**
   - 未提供 `access` 槽位时，列表级对 `list`、`create`、回收站 `list` 调用 `admit`，记录级对整页主键批量调用 `find`、`update`、`delete`、`restore` 的 `admit_many`（每槽位每页仅一次批量判定。`find` 满足角色但行级 `can` 不可见时统一返回 `NotFound`，garde 校验错误自动落回表单对应字段）。
@@ -751,6 +759,20 @@ fn actions() -> Vec<ResourceAction> {
 }
 ```
 
+### ResourceAction 快捷能力
+
+`ResourceAction` 在 `configure` 之外提供一组声明式快捷方法：
+
+| 方法 | 行为与服务端约束 |
+| --- | --- |
+| `.popconfirm(title)` / `.popconfirm_with(Popconfirm)` | 触发时就地弹出气泡确认，配合 `.confirm_description(..)`、`.confirm_color(..)`、`.confirm_placement(..)`、`.confirm_label(..)`、`.cancel_label(..)` |
+| `.toggle(field)` / `.from_toggle(ToggleAction)` / `.configure_toggle(..)` | 绑定 `ToggleAction` 二态切换；服务端按列表快照重算目标值写入 `.value_field(field)`（同时用于 `ActionSelectColumn` 单动作模式的写入字段名） |
+| `.quick_edit(fields)` | 构造紧凑弹窗（`OverlaySize::Sm`）、开启 `Modal::fill_from_record()` 预填并使用「保存」提交按钮 |
+| `.bulk_set(field, value)` | 向提交面注入固定字段值，常用于无弹窗批量设值动作 |
+| `.column_only()` / `.also_in_row_actions()` | `.column_only()` 仅隐藏列表行尾 `RowActions`（详情/编辑页头 `PageHeader` 仍保留）；`.also_in_row_actions()` 在被表格列认领时仍保留于行尾 `RowActions` |
+| `.success_notification_with(\|ctx\| ...)` | 按当前记录/求值上下文动态生成成功通知文案（覆盖 `.success_notification` 与 `ToggleAction` 成功文案） |
+| `.visible_if(..)` / `.hidden_if(..)` / `.when_field_eq(..)` / `.when_field_in(..)` | 条件显隐与**前后端双重强制校验**：前端渲染过滤无资格记录，服务端提交前基于快照记录再次求值校验（`Bulk` 动作逐条校验所选记录），不满足返回 `Denied` |
+
 ### 弹窗读取所属记录
 
 弹窗字段的 `ctx.get` 只读弹窗自己的输入，读不到记录。`Record` 动作的弹窗要按当前记录算选项或文案时，用 `ctx.record()` 读这条记录的投影。列表行读该行的列表投影，详情页读 `view_record_value` 的结果，编辑页读表单填充值。`Page` 和 `Bulk` 动作里为 `None`。
@@ -770,12 +792,15 @@ Select::make("role").options_with(|ctx| {
 
 选项只决定弹窗里显示什么。提交的值仍要在 `run_action` 或 procedure 里按记录重新校验。
 
-### 行内与页头折叠布局
+### 列表动作列自动桥接与折叠布局
 
 行操作和页头操作各最多平铺三个控件。
 
+- **列表动作列自动桥接（`ActionState::table`）**
+  - `ActionState::table` 自动读取 `table.claimed_action_names()`；当表格包含 `ActionToggleColumn` 或 `ActionSelectColumn` 时，自动调用 `table.with_row_action_bindings(self.row_action_bindings())` 下发授权、条件显隐、禁用态与触发模式（Direct / Popconfirm / Modal）。
+  - 已被列认领且未标 `.also_in_row_actions()` 的 `Record` 动作，以及标记了 `.column_only()` 的 `Record` 动作，自动从列表行尾 `RowActions` 释放（不占用行尾平铺名额；若行尾无其他入口则隐藏操作列）。详情与编辑页头 `PageHeader` 仍正常显示这些 `Record` 动作。
 - **列表行尾（`Table::fixed_actions`）**
-  - 当整行点击默认去详情页（`RecordTarget::View`）时，依次排列「查看」->「编辑」-> `ResourceContract::row_links()` 导航链接 -> 已授权 `Record` 动作 -> 内置删除（`Popconfirm`）。
+  - 当整行点击默认去详情页（`RecordTarget::View`）时，依次排列「查看」->「编辑」-> `ResourceContract::row_links()` 导航链接 -> 剩余已授权 `Record` 动作 -> 内置删除（`Popconfirm`）。
   - 超出 3 个或除删除外已有 2 个以上操作时，多余项与删除自动收进 `More` 下拉菜单（窄屏卡片视图下删除始终收进 `More`。`Table::row_action` 自定义控件不计入名额。全表无任何可用行操作时自动隐藏操作列）。
 - **页面头部** 依次排列主按钮（新建或编辑）-> 已授权 `Page` / `Record` 动作 -> 删除。超出 3 个时多余动作与删除（`MenuItem::popconfirm`）收进页头 `More` 菜单（`ResourcePage::action` 追加的控件不计入名额）。
 
@@ -837,6 +862,9 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 - **挂载进后台面板（推荐）**
   - 调用 `Panel::relation::<P>(pages)`（`P` 为父 Resource 类型。路径缺父参数时 `Panel::register` 返回 `InvalidPath`）。
   - 四张子页面自动继承 Panel 侧栏、顶栏、准入与租户校验，侧栏保持高亮父资源，面包屑自动生成「父列表 / 父详情 / 当前子页」返回链（独立调用 `RelationPages::register(&runtime)` 则不套 Panel 外壳）。
+- **详情页内嵌关联子表（`EmbeddedRelation`）**
+  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方挂载按 Tab 懒加载的关联子表（支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标）。
+  - `EmbeddedRelation` 自动对子列表调用 `ListPage::with_embedded_namespace(slug)`：将子表动作方法名隔离为 `fly_action:<slug>:<action>`（表单 key 为 `fly-action:<slug>:<action>[:<id>]`），将行内删除动作隔离为 `fly_delete:<slug>`，并在表格同步、清除筛选及跳转链接中保留 `?relation=<slug>`（`RELATION_QUERY_KEY`）上下文，避免多 Tab 或父子页事件串位。
 - **归属校验不变量**
   - 每次 `mount` 从 URL 重新解析父 ID（解析失败直接渲染 404 页），`factory` 仅构造轻量句柄。
   - 子服务的 `access`、查询、计数与写入都要校验父记录权限和真实父子关系。不要用表单中的父外键决定归属。

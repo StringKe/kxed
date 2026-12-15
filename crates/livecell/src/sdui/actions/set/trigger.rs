@@ -1,14 +1,15 @@
-use super::super::{chrome::ActionChrome, Action, ProcedureCall};
+use super::super::{chrome::ActionChrome, Action, ProcedureCall, ToggleAction};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaSource};
 use crate::sdui::{Popconfirm, RenderSink};
 use serde_json::Value;
 
-/// `ActionSet` 收入的触发方式：按钮式 `Action`（可带 modal）或行内 `Popconfirm`，两者都要先 `.run(procedure)`。
+/// `ActionSet` 收入的触发方式：按钮式 `Action`（可带 modal）、行内 `Popconfirm` 或二态 `ToggleAction`，都要先 `.run(procedure)`。
 #[derive(Clone)]
 #[allow(clippy::large_enum_variant)]
 pub enum ActionTrigger {
     Action(Action),
     Popconfirm(Popconfirm),
+    Toggle(ToggleAction),
 }
 
 impl From<Action> for ActionTrigger {
@@ -23,12 +24,19 @@ impl From<Popconfirm> for ActionTrigger {
     }
 }
 
+impl From<ToggleAction> for ActionTrigger {
+    fn from(toggle: ToggleAction) -> Self {
+        Self::Toggle(toggle)
+    }
+}
+
 impl ActionTrigger {
     pub(super) fn name(&self) -> String {
         let ctx = ClosureCtx::empty();
         match self {
             Self::Action(action) => action.name_with(&ctx),
             Self::Popconfirm(popconfirm) => popconfirm.action_name(&ctx),
+            Self::Toggle(toggle) => toggle.name_with(&ctx),
         }
     }
 
@@ -36,6 +44,7 @@ impl ActionTrigger {
         match self {
             Self::Action(action) => action.call.as_ref(),
             Self::Popconfirm(popconfirm) => popconfirm.call.as_ref(),
+            Self::Toggle(toggle) => toggle.call.as_ref(),
         }
     }
 
@@ -43,6 +52,7 @@ impl ActionTrigger {
         match self {
             Self::Action(action) => action.chrome(),
             Self::Popconfirm(popconfirm) => &popconfirm.chrome,
+            Self::Toggle(toggle) => toggle.chrome(),
         }
     }
 
@@ -50,13 +60,21 @@ impl ActionTrigger {
         match self {
             Self::Action(action) => action.chrome_mut(),
             Self::Popconfirm(popconfirm) => &mut popconfirm.chrome,
+            Self::Toggle(toggle) => toggle.chrome_mut(),
         }
     }
 
     pub(super) fn modal_form(&self) -> Option<SchemaSource> {
         match self {
             Self::Action(action) => action.modal_form(),
-            Self::Popconfirm(_) => None,
+            Self::Popconfirm(_) | Self::Toggle(_) => None,
+        }
+    }
+
+    pub(super) fn fills_from_record(&self) -> bool {
+        match self {
+            Self::Action(action) => action.fills_from_record(),
+            Self::Popconfirm(_) | Self::Toggle(_) => false,
         }
     }
 
@@ -68,6 +86,7 @@ impl ActionTrigger {
         match self {
             Self::Action(action) => Self::Action(action.key(key).row_arguments(arguments)),
             Self::Popconfirm(popconfirm) => Self::Popconfirm(popconfirm.row_bound(key, arguments)),
+            Self::Toggle(toggle) => Self::Toggle(toggle.row_bound(key, arguments)),
         }
     }
 
@@ -81,6 +100,7 @@ impl SchemaComponent for ActionTrigger {
         match self {
             Self::Action(action) => action.render_schema(ctx, sink),
             Self::Popconfirm(popconfirm) => popconfirm.render_schema(ctx, sink),
+            Self::Toggle(toggle) => toggle.render_schema(ctx, sink),
         }
     }
 }

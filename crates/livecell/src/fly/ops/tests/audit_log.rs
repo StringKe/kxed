@@ -63,3 +63,45 @@ fn table_exposes_kind_entity_and_actor_filters_and_detail_renders_redacted_summa
     assert!(detail_html.contains("before"), "{detail_html}");
     assert!(detail_html.contains("after"), "{detail_html}");
 }
+
+#[tokio::test]
+async fn audit_log_table_is_refreshable_and_supports_kind_and_entity_quick_filters() {
+    use crate::fly::strip_kx_anchors;
+    use crate::sdui::{MemoryRecords, RenderCtx, SchemaComponentExt, TableSort, TableState};
+
+    let state = TableState::new(
+        "audit_logs",
+        MemoryRecords::new([json!({
+            "id": "1",
+            "created_at": "2026-12-11T23:03:55.142Z",
+            "kind": "entity",
+            "entity": "user",
+            "subject_id": "u-1",
+            "action": "create",
+            "actor": "web:1",
+            "tenant_id": ""
+        })]),
+    );
+    let caps = AuditLogResource::table(&state).capabilities();
+    let mut state = state.declare(caps);
+    state.read_location("/audit", None);
+    state.load().await;
+
+    let zh = Language::parse("zh-CN").unwrap();
+    let page_lang = RenderCtx::new("p", 0).with_locale(zh.locale(), zh.catalog());
+    let ctx = ClosureCtx::empty().with_page_language(page_lang);
+    let html = strip_kx_anchors(&AuditLogResource::table(&state).render_schema_to_string(&ctx));
+
+    assert!(html.contains(&state.reload_action()), "{html}");
+    assert!(html.contains(">刷新</button>"), "{html}");
+    assert!(
+        html.contains("href=\"/audit?audit_logs_f_kind=entity\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("href=\"/audit?audit_logs_f_entity=user\""),
+        "{html}"
+    );
+    let _ = TableSort::descending("created_at");
+    super::assert_csp_subset(&html);
+}

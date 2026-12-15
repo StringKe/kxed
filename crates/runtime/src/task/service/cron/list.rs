@@ -1,4 +1,5 @@
 use crate::task::durable::cron::template::Template;
+use crate::task::service::control::rows::ControlFault;
 use crate::task::service::TaskService;
 use crate::task::storage::{
     CronCatalog, CronList, StoredCronSchedule, StoredTaskType, TaskStoreError,
@@ -49,6 +50,7 @@ impl TaskService {
         if !(1..=MAX_CRON_SCHEDULE_PAGE).contains(&limit) {
             return Err(CronReadError::InvalidLimit);
         }
+        self.sync_cron_pause().await?;
         let Some(durable) = self.inner.durable.get() else {
             return self.held_page(task, after, limit);
         };
@@ -164,6 +166,7 @@ impl TaskService {
                     description,
                     expression: record.expression.to_string(),
                     next_due: None,
+                    paused: self.inner.runtime.cron.is_paused(record.id),
                 }
             })
     }
@@ -177,6 +180,7 @@ impl TaskService {
         if !(1..=MAX_CRON_SCHEDULE_PAGE).contains(&limit) {
             return Err(CronReadError::InvalidLimit);
         }
+        self.sync_cron_pause().await?;
         let Some(durable) = self.inner.durable.get() else {
             let mut held: Vec<_> = types
                 .iter()
@@ -224,8 +228,9 @@ impl TaskService {
         let template = Template::decode(&record.admission.input).map_err(CronReadError::Storage)?;
         let name = template.name().map(str::to_owned);
         let (label, description) = self.cron_display(task, name.as_deref());
+        let id = record.admission.id;
         Ok(CronScheduleInfo {
-            id: record.admission.id,
+            id,
             name,
             label,
             description,
@@ -235,6 +240,17 @@ impl TaskService {
                     .ok()
                     .map(|millis| UNIX_EPOCH + Duration::from_millis(millis))
             }),
+            paused: self.inner.runtime.cron.is_paused(id),
         })
+    }
+
+    async fn sync_cron_pause(&self) -> Result<(), CronReadError> {
+        self.refresh_queue_control()
+            .await
+            .map(drop)
+            .map_err(|fault| match fault {
+                ControlFault::Timeout => CronReadError::Storage(TaskStoreError::Unavailable),
+                ControlFault::Storage(error) => CronReadError::Storage(error),
+            })
     }
 }

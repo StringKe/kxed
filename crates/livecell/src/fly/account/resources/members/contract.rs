@@ -1,5 +1,5 @@
 use super::super::{admin_log, denied, input_failure, page_with_cursor, Read};
-use super::presentation::{self, value, CHANGE_ROLE, REMOVE};
+use super::presentation::{self, value, CHANGE_ROLE, REMOVE, SET_ROLE};
 use super::{MemberRoleOptions, MembersWithRoles, SOURCE};
 use crate::fly::account::{MemberListSort, MemberSortColumn};
 use crate::fly::i18n::text;
@@ -192,7 +192,7 @@ impl<R: MemberRoleOptions> ResourceContract for MembersWithRoles<R> {
             return Err(denied());
         }
         match action {
-            CHANGE_ROLE => {
+            CHANGE_ROLE | SET_ROLE => {
                 let role = Self::parse_role(data)?;
                 self.change(&scope, *id, Some(&role)).await
             }

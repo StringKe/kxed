@@ -1,0 +1,101 @@
+use super::ListPage;
+use crate::fly::resource::actions::ActionState;
+use crate::fly::resource::{with_relation_query, ResourceContract, ACTION_DELETE};
+use crate::sdui::EventCtx;
+
+impl<R: ResourceContract> ListPage<R> {
+    /// 绑定嵌入式关联子表的命名空间（通常为 relation slug），隔离删除事件与动作命名空间并保留 `?relation=<slug>` 回跳上下文。
+    pub fn with_embedded_namespace(mut self, slug: impl Into<String>) -> Self {
+        let slug = slug.into();
+        self.embedded_namespace = (!slug.is_empty()).then_some(slug);
+        if let Some(ns) = &self.embedded_namespace {
+            let actions = std::mem::replace(&mut self.actions, ActionState::for_list(Vec::new()));
+            self.actions = actions.with_namespace(ns);
+        }
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn embedded_namespace(&self) -> Option<&str> {
+        self.embedded_namespace.as_deref()
+    }
+
+    pub(crate) fn delete_action_name(&self) -> String {
+        match &self.embedded_namespace {
+            Some(slug) => format!("fly_delete:{slug}"),
+            None => ACTION_DELETE.to_string(),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn delete_confirm_key(&self, id: &str) -> String {
+        format!("{}:{id}", self.delete_action_name())
+    }
+
+    pub(super) fn is_delete_target(&self, target: &str) -> bool {
+        if self.embedded_namespace.is_some() {
+            target == self.delete_action_name() || target == ACTION_DELETE
+        } else {
+            target == ACTION_DELETE
+        }
+    }
+
+    pub(super) fn attach_embedded_relation(&self, url: String) -> String {
+        match &self.embedded_namespace {
+            Some(slug) => append_relation(url, slug),
+            None => url,
+        }
+    }
+
+    pub(super) fn sync_list_url(&self, ctx: &mut EventCtx<'_>) {
+        if self.embedded_namespace.is_some() {
+            ctx.navigate(self.list_url());
+        } else {
+            self.table.sync_url(ctx);
+        }
+    }
+}
+
+pub(super) fn append_relation(url: String, slug: &str) -> String {
+    if url.is_empty() {
+        return url;
+    }
+    let (base, query) = match url.split_once('?') {
+        Some((base, query)) => (base, Some(query)),
+        None => (url.as_str(), None),
+    };
+    with_relation_query(base, query, slug).0
+}
+
+pub(super) fn child_url(
+    routes: &crate::fly::resource::ResourceRoutes,
+    page: String,
+    list: &str,
+    embedded: Option<&str>,
+) -> String {
+    let url = routes.append_return_to(page, list);
+    match embedded {
+        Some(slug) => append_relation(url, slug),
+        None => url,
+    }
+}
+
+pub(super) fn back_link(
+    parent: Option<String>,
+    account_url: Option<&str>,
+    embedded: Option<&str>,
+) -> Option<crate::sdui::actions::Link> {
+    use crate::fly::i18n::msg;
+    use crate::sdui::{actions::Link, RouteSkeleton};
+    match (parent, account_url) {
+        (Some(parent), _) => {
+            let url = match embedded {
+                Some(slug) => append_relation(parent, slug),
+                None => parent,
+            };
+            Some(Link::make(msg("fly-back-up"), url).skeleton(RouteSkeleton::List))
+        }
+        (None, Some(url)) => Some(Link::make(msg("fly-account-return"), url.to_owned()).external()),
+        (None, None) => None,
+    }
+}

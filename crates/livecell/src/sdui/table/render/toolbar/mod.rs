@@ -31,6 +31,7 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         if let Some(source) = &table.toolbar.extra {
             source.get(&frame.ctx).render(&frame.ctx, s);
         }
+        controls::refresh_button(frame, s);
         controls::group_select(frame, s);
         controls::density_select(frame, s);
         settings::panel(frame, s);

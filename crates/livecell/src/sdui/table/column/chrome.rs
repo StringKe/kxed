@@ -5,6 +5,7 @@ use crate::sdui::schema::field::humanize;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition, Size};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, PreEscaped};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
+use serde_json::Value;
 use std::sync::LazyLock;
 
 /// 行内编辑在 field store 里的命名段，完整路径形如 `$table.users.$edit.status:42`。
@@ -103,6 +104,10 @@ pub struct Column {
     pub summary_label: Option<Closure<String>>,
     pub tooltip: Option<Closure<String>>,
     pub url: Option<Closure<String>>,
+    pub filter_key: Option<String>,
+    pub filter_value: Option<Closure<String>>,
+    pub cell_action: Option<Closure<String>>,
+    pub cell_action_arguments: Option<Closure<Vec<Value>>>,
     pub open_in_new_tab: bool,
     /// `url` 目标页在导航往返时显示的骨架形状。
     pub skeleton: Option<crate::sdui::RouteSkeleton>,
@@ -160,6 +165,10 @@ impl Column {
             summary_label: None,
             tooltip: None,
             url: None,
+            filter_key: None,
+            filter_value: None,
+            cell_action: None,
+            cell_action_arguments: None,
             open_in_new_tab: false,
             skeleton: None,
             record_link: true,

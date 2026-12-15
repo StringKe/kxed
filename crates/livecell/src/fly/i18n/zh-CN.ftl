@@ -502,6 +502,15 @@ fly-cron-trigger = 立即执行
 fly-cron-trigger-heading = 立即执行这个定时任务？
 fly-cron-trigger-description = 将立即向任务队列提交一次执行，不影响后续既定排期。
 fly-cron-trigger-done = 已触发定时任务
+fly-cron-status = 状态
+fly-cron-active = 运行中
+fly-cron-paused = 已暂停
+fly-cron-pause = 暂停
+fly-cron-pause-heading = 暂停这个定时任务？
+fly-cron-pause-description = 暂停后不会按既定排期自动触发，直到恢复为止；已提交的执行照常完成。
+fly-cron-pause-done = 已暂停定时任务
+fly-cron-resume = 恢复
+fly-cron-resume-done = 已恢复定时任务
 
 ## 个人 API 令牌
 
@@ -696,3 +705,5 @@ fly-passkeys-login-failed = 通行密钥验证失败
 fly-passkeys-invalid-name = 设备名称不能为空且不能超过 64 个字符
 fly-passkeys-duplicate = 该通行密钥已绑定
 fly-passkeys-not-found = 未找到该通行密钥
+fly-quick-edit = 快速编辑
+fly-reordered = 已更新排序

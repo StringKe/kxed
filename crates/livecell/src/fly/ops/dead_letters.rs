@@ -88,6 +88,7 @@ impl ResourceContract for DeadLettersResource {
             .sortable();
         let unknown = || msg("fly-dead-letters-failure-unknown");
         Table::make(state)
+            .refreshable()
             .column(
                 TextColumn::make("name")
                     .label(msg("fly-dead-letters-name"))
@@ -167,8 +168,8 @@ impl ResourceContract for DeadLettersResource {
             "fly-dead-letters-purge-selected-done",
         ];
         vec![
-            confirmed(REPLAY, ActionScope::Record, Color::Default, replay),
-            confirmed(PURGE, ActionScope::Record, Color::Danger, purge),
+            popconfirmed(REPLAY, ActionScope::Record, Color::Default, replay),
+            popconfirmed(PURGE, ActionScope::Record, Color::Danger, purge),
             confirmed(
                 REPLAY_SELECTED,
                 ActionScope::Bulk,
@@ -197,6 +198,17 @@ impl ResourceContract for DeadLettersResource {
 
 /// 一个动作的按钮、确认标题、说明与成功通知的文案 key；提交按钮与行内按钮同一文案，用户确认的就是看到的那个操作。
 type Keys = [&'static str; 4];
+
+fn popconfirmed(name: &str, scope: ActionScope, color: Color, keys: Keys) -> ResourceAction {
+    let [label, heading, description, done] = keys;
+    ResourceAction::new(name, scope)
+        .configure(|action| action.label(msg(label)).color(color))
+        .popconfirm(msg(heading))
+        .confirm_description(msg(description))
+        .confirm_color(color)
+        .confirm_label(msg(label))
+        .success_notification(Text::msg(done))
+}
 
 fn confirmed(name: &str, scope: ActionScope, color: Color, keys: Keys) -> ResourceAction {
     let [label, heading, description, done] = keys;

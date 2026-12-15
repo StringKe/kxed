@@ -125,3 +125,146 @@
   margin-inline-start: var(--kxed-space-2);
   vertical-align: middle;
 }
+
+/* 快捷筛选链接：悬停时转为实线下划线以提示可点击筛选，其余态沿用链接色。 */
+.kxed-link.kxed-table-filter-link {
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-link.kxed-table-filter-link:hover {
+  border-bottom-style: solid;
+}
+
+/* 行内数字输入列：右对齐与等宽数字，附前后缀时由外层 wrap 横排对齐。 */
+.kxed-table-number-input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-table-number-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-table-number-input-wrap > input.kxed-input {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 5rem;
+  max-width: min(100%, 10rem);
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius);
+  background-color: var(--kxed-surface);
+}
+
+.kxed-table .kxed-table-cell .kxed-select-trigger[class*="kxed-color-"] {
+  border-color: var(--kxed-role-outline, var(--kxed-control-border));
+  background-color: var(--kxed-role-light, var(--kxed-surface));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+/* 动作驱动行内开关列：使用 button[role="switch"] 呈现轨道开关，禁止点击瞬间本地预翻转。 */
+.kxed-action-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  white-space: nowrap;
+}
+
+.kxed-action-toggle-switch {
+  --kxed-switch-width: var(--kxed-switch-width-sm);
+  --kxed-check-size: var(--kxed-check-size-sm);
+  --kxed-switch-thumb: calc(var(--kxed-check-size) - var(--kxed-space-1));
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: var(--kxed-switch-width);
+  height: var(--kxed-check-size);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--kxed-disabled-border);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-track);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), border-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-action-toggle-switch::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  top: 50%;
+  inset-inline-start: calc((var(--kxed-check-size) - var(--kxed-switch-thumb)) / 2 - 1px);
+  width: var(--kxed-switch-thumb);
+  height: var(--kxed-switch-thumb);
+  border-radius: 50%;
+  background: var(--kxed-white);
+  box-shadow: var(--kxed-shadow-xs);
+  transform: translateY(-50%);
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"] {
+  border-color: var(--kxed-role-bg, var(--kxed-primary));
+  background: var(--kxed-role-bg, var(--kxed-primary));
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]::after {
+  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-check-size)), -50%);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]:dir(rtl)::after {
+  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-check-size)) * -1), -50%);
+}
+
+.kxed-action-toggle-switch:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-action-toggle-switch:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  cursor: not-allowed;
+}
+
+.kxed-action-toggle-switch:is(:disabled, [aria-disabled="true"])::after {
+  background: var(--kxed-disabled-color);
+}
+
+.kxed-action-toggle-label {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-action-toggle:has(> .kxed-action-toggle-switch[aria-checked="true"]) > .kxed-action-toggle-label {
+  color: var(--kxed-text);
+}
+
+/* 动作驱动行内选择列：紧凑着色药丸触发器与只读降级徽章。 */
+.kxed-action-select {
+  display: inline-flex;
+  align-items: center;
+}
+
+.kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger {
+  min-height: var(--kxed-control-height-compact);
+  height: auto;
+  gap: var(--kxed-space-1);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-2);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger > .kxed-action-icon > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+}
+
+.kxed-action-select-badge {
+  cursor: default;
+}

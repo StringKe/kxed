@@ -168,3 +168,117 @@ fn queues_table_defaults_to_name_asc_and_declares_sortable_columns() {
         assert!(caps.allows_sort(col), "{col} must be sortable");
     }
 }
+
+#[tokio::test]
+async fn queues_table_renders_action_toggle_refresh_and_popconfirm_header() {
+    use crate::fly::{ListPage, ViewPage};
+    use crate::sdui::{
+        ComponentFuture, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind,
+        ProcedureRunner, Viewer,
+    };
+    use serde_json::{json, Value};
+    use std::any::Any;
+    use std::sync::Arc;
+
+    struct QueueSlots;
+
+    impl ProcedureRunner for QueueSlots {
+        fn call<'a>(
+            &'a self,
+            _: &'a Viewer,
+            name: &'a str,
+            input: Value,
+        ) -> ComponentFuture<'a, LiveResult<Value>> {
+            Box::pin(async move {
+                match name {
+                    "ops.queues.access" => Ok(json!(["list", "view"])),
+                    "ops.queues.list" => Ok(json!({
+                        "data": [
+                            {"id": "default", "name": "default", "paused": false, "unfinished": 0},
+                            {"id": "mail", "name": "mail", "paused": true, "unfinished": 3}
+                        ],
+                        "meta": {"has_more": false, "next_cursor": null}
+                    })),
+                    "ops.queues.find" => Ok(json!({
+                        "id": input["id"],
+                        "name": input["id"],
+                        "paused": false,
+                        "unfinished": 0
+                    })),
+                    _ => Ok(Value::Null),
+                }
+            })
+        }
+
+        fn admit_many<'a>(
+            &'a self,
+            _: &'a Viewer,
+            _: &'a str,
+            keys: Vec<Value>,
+        ) -> ComponentFuture<'a, LiveResult<Vec<bool>>> {
+            Box::pin(async move { Ok(vec![true; keys.len().max(1)]) })
+        }
+
+        fn validate<'a>(
+            &'a self,
+            _: &'a Viewer,
+            _: &'a str,
+            _: Value,
+        ) -> ComponentFuture<'a, LiveResult> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn describe(&self, name: &str) -> Option<ProcedureInfo> {
+            Some(ProcedureInfo::new(
+                ProcedureKind::Mutation,
+                false,
+                name != "ops.queues.list",
+            ))
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    let (_admin, resource) = seeded();
+    let runtime = LivecellRuntime::default();
+    assert!(runtime.set_procedure_runner(Arc::new(QueueSlots)));
+    let list_res = resource.clone();
+    runtime
+        .page("/queues", move || ListPage::make(list_res.clone()))
+        .unwrap();
+    let view_res = resource;
+    runtime
+        .page("/queues/{id}", move || ViewPage::make(view_res.clone()))
+        .unwrap();
+
+    let list = runtime.test("/queues", operator()).await.unwrap();
+    let html = crate::fly::strip_kx_anchors(list.html());
+    assert!(
+        html.contains("data-livecell-click=\"$table.queues.$reload\""),
+        "{html}"
+    );
+    assert!(html.contains("Refresh</button>"), "{html}");
+    assert!(html.contains("kxed-action-toggle"), "{html}");
+    assert!(html.contains("aria-checked=\"true\""), "{html}");
+    assert!(html.contains("aria-checked=\"false\""), "{html}");
+    assert!(html.contains(">Active</span>"), "{html}");
+    assert!(html.contains(">Paused</span>"), "{html}");
+    assert!(html.contains("Pause this queue?"), "{html}");
+    assert!(
+        html.contains("data-livecell-click=\"$resource.action.resume\""),
+        "{html}"
+    );
+    assert!(!html.contains("kxed-table-row-actions"), "{html}");
+    super::assert_csp_subset(&html);
+
+    let detail = runtime.test("/queues/default", operator()).await.unwrap();
+    let detail_html = crate::fly::strip_kx_anchors(detail.html());
+    assert!(
+        detail_html.contains("kxed-popconfirm-panel"),
+        "{detail_html}"
+    );
+    assert!(detail_html.contains("Pause this queue?"), "{detail_html}");
+    super::assert_csp_subset(&detail_html);
+}

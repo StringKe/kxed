@@ -13,6 +13,7 @@ mod theme;
 pub mod validation;
 
 pub use binding::LiveBinding;
+pub(crate) use closure::lookup;
 pub use closure::{Closure, ClosureCtx, IntoClosure};
 pub use condition::Condition;
 pub use dehydrate::{Dehydrate, Dehydrator, TextTransform};

@@ -19,6 +19,8 @@ pub enum ControlKind {
     Maintenance,
     /// `fabric.discovery.mode = "storage"` 的节点种子心跳，`name` 编码集群与节点标识，`payload` 为 `gossip_advertise`。
     PeerSeed,
+    /// `name` 是 Cron 计划 ID 文本，行存在即暂停该计划的调度触发。
+    CronPause,
 }
 
 /// 维护状态行的 `name`：每个 namespace 只有一行。
@@ -31,6 +33,7 @@ impl ControlKind {
             Self::QueueConcurrency => 2,
             Self::Maintenance => 3,
             Self::PeerSeed => 8,
+            Self::CronPause => 9,
         }
     }
 
@@ -40,6 +43,7 @@ impl ControlKind {
             2 => Some(Self::QueueConcurrency),
             3 => Some(Self::Maintenance),
             8 => Some(Self::PeerSeed),
+            9 => Some(Self::CronPause),
             _ => None,
         }
     }
@@ -125,11 +129,12 @@ mod tests {
             ControlKind::QueueConcurrency,
             ControlKind::Maintenance,
             ControlKind::PeerSeed,
+            ControlKind::CronPause,
         ] {
             assert_eq!(ControlKind::from_code(kind.code()), Some(kind));
         }
         assert_eq!(ControlKind::from_code(4), None);
-        assert_eq!(ControlKind::from_code(9), None);
+        assert_eq!(ControlKind::from_code(10), None);
         let invalid = [
             ControlRow::new(ControlKind::QueuePause, ""),
             ControlRow::new(ControlKind::QueuePause, "two words"),

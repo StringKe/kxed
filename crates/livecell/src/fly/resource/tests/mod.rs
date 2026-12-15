@@ -1,3 +1,4 @@
+mod action_columns;
 mod action_recovery;
 mod actions;
 mod authorization;

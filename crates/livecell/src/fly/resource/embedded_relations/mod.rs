@@ -71,12 +71,15 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelation<O> {
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
             "embedded relation slug must be a nonempty identifier"
         );
+        let relation_slug = slug.clone();
         Self {
             slug,
             label: label.into(),
             badge_static: None,
             badge_loader: None,
-            factory: Arc::new(move |owner| ComponentBox::new(build(owner))),
+            factory: Arc::new(move |owner| {
+                ComponentBox::new(build(owner).with_embedded_namespace(relation_slug.clone()))
+            }),
         }
     }
 
@@ -141,6 +144,14 @@ impl<O> Default for EmbeddedRelationsState<O> {
 impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
     pub(crate) fn is_empty(&self) -> bool {
         self.tabs.is_empty()
+    }
+
+    pub(crate) fn owns_call_target(&self, target: &str) -> bool {
+        !self.tabs.is_empty()
+            && (target == ACTION_SELECT_RELATION
+                || target.starts_with("fly_delete:")
+                || target.starts_with("fly_action:")
+                || target.starts_with("$table."))
     }
 
     pub(crate) fn push(&mut self, relation: EmbeddedRelation<O>) {

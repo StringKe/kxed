@@ -5,9 +5,12 @@ use crate::sdui::action_bar::{ActionBarPosition, ActionBarTexts};
 use crate::sdui::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
 };
+use crate::sdui::table::column::RowActionBindings;
 use crate::sdui::table::summary::SummaryRow;
 use serde_json::Value;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
+
+pub(crate) type ColumnEditable = Arc<dyn Fn(&str, &ClosureCtx<'_>) -> bool + Send + Sync>;
 
 pub(crate) struct TableRows {
     pub selectable: bool,
@@ -32,6 +35,9 @@ pub(crate) struct TableRows {
     pub move_down_label: Closure<String>,
     pub added: Option<Closure<Vec<String>>>,
     pub summary_rows: Vec<SummaryRow>,
+    pub row_editable: Option<Closure<bool>>,
+    pub column_editable: Option<ColumnEditable>,
+    pub row_action_bindings: Option<Arc<dyn RowActionBindings>>,
 }
 
 impl TableRows {
@@ -79,7 +85,29 @@ impl TableRows {
             move_down_label: MOVE_DOWN.clone(),
             added: None,
             summary_rows: Vec::new(),
+            row_editable: None,
+            column_editable: None,
+            row_action_bindings: None,
         }
+    }
+
+    /// 统一的行/列级行内编辑判定，渲染与 `Table::edit` 复核共用。
+    pub(crate) fn is_cell_editable(&self, column: &str, row_ctx: &ClosureCtx<'_>) -> bool {
+        if self
+            .row_editable
+            .as_ref()
+            .is_some_and(|editable| !editable.get(row_ctx))
+        {
+            return false;
+        }
+        if self
+            .column_editable
+            .as_ref()
+            .is_some_and(|editable| !editable(column, row_ctx))
+        {
+            return false;
+        }
+        true
     }
 }
 
@@ -232,6 +260,27 @@ impl Table {
 
     pub fn summary_rows(mut self, rows: impl IntoIterator<Item = SummaryRow>) -> Self {
         self.rows.summary_rows.extend(rows);
+        self
+    }
+
+    /// 行级行内编辑开关，求值根为当前行记录；与 `Table::edit` 服务端复核共用。
+    pub fn row_editable_if(mut self, editable: impl IntoClosure<bool>) -> Self {
+        self.rows.row_editable = Some(editable.into_closure());
+        self
+    }
+
+    /// 按列名与行记录联合判定单元格是否允许行内编辑，渲染与 `Table::edit` 共用。
+    pub fn column_editable_if(
+        mut self,
+        editable: impl Fn(&str, &ClosureCtx<'_>) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.rows.column_editable = Some(Arc::new(editable));
+        self
+    }
+
+    /// 注入行动作绑定桥接，供行内动作列裁决权限与解析触发模式。
+    pub fn with_row_action_bindings(mut self, bindings: Arc<dyn RowActionBindings>) -> Self {
+        self.rows.row_action_bindings = Some(bindings);
         self
     }
 }

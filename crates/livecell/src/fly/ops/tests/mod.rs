@@ -7,6 +7,7 @@ mod requests;
 
 use super::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 use crate::fly::{ResourceError, ResourceErrorKind};
+pub(crate) use crate::sdui::csp_subset::assert_csp_subset;
 use crate::sdui::{ComponentFuture, Viewer};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,

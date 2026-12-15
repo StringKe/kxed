@@ -41,18 +41,21 @@ impl RecordSource for Unimplemented {
 }
 
 /// 槽位里的名字由 `#[query]`、`#[mutation]` 生成的同名单元结构给出。
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ResourceProcedures {
     pub(crate) access: Option<&'static str>,
     pub(crate) list: Option<&'static str>,
     pub(crate) find: Option<&'static str>,
     pub(crate) create: Option<&'static str>,
     pub(crate) update: Option<&'static str>,
+    pub(crate) patch: Option<&'static str>,
     pub(crate) delete: Option<&'static str>,
     pub(crate) list_deleted: Option<&'static str>,
     pub(crate) restore: Option<&'static str>,
+    pub(crate) reorder: Option<&'static str>,
     pub(crate) search: Option<&'static str>,
     pub(crate) actions: Option<&'static str>,
+    pub(crate) inline_actions: Vec<(&'static str, &'static str)>,
     pub(crate) sortable: Option<&'static [&'static str]>,
 }
 
@@ -92,6 +95,12 @@ impl ResourceProcedures {
         self
     }
 
+    /// 行内单字段补丁更新：input 是被改字段（及可选乐观锁版本）加上 `id`。
+    pub fn patch(mut self, procedure: impl Into<&'static str>) -> Self {
+        self.patch = Some(procedure.into());
+        self
+    }
+
     pub fn delete(mut self, procedure: impl Into<&'static str>) -> Self {
         self.delete = Some(procedure.into());
         self
@@ -108,6 +117,12 @@ impl ResourceProcedures {
         self
     }
 
+    /// 拖拽重排：input 是 `{ ids: [...] }`，表示排序后的本页主键列表。
+    pub fn reorder(mut self, procedure: impl Into<&'static str>) -> Self {
+        self.reorder = Some(procedure.into());
+        self
+    }
+
     /// 顶栏搜索：input 是只带 `search` 与 `per_page` 的 `ListInput`。
     pub fn search(mut self, procedure: impl Into<&'static str>) -> Self {
         self.search = Some(procedure.into());
@@ -120,10 +135,42 @@ impl ResourceProcedures {
         self
     }
 
+    /// 为指定列绑定行内编辑专用 procedure；后声明的同名列覆盖前者。
+    pub fn inline_action(
+        mut self,
+        column: &'static str,
+        procedure: impl Into<&'static str>,
+    ) -> Self {
+        let procedure = procedure.into();
+        self.inline_actions
+            .retain(|(existing, _)| *existing != column);
+        self.inline_actions.push((column, procedure));
+        self
+    }
+
     /// 列表 query 的 `ListSpec` 允许排序的列，传 `SPEC.sortable()`。写了它，表格里声明为可排序的列必须都在清单里，`Panel::resource` 注册时核对。
     pub fn sortable(mut self, columns: &'static [&'static str]) -> Self {
         self.sortable = Some(columns);
         self
+    }
+
+    pub const fn patch_procedure(&self) -> Option<&'static str> {
+        self.patch
+    }
+
+    pub const fn reorder_procedure(&self) -> Option<&'static str> {
+        self.reorder
+    }
+
+    pub fn inline_action_procedure(&self, column: &str) -> Option<&'static str> {
+        self.inline_actions
+            .iter()
+            .find(|(name, _)| *name == column)
+            .map(|&(_, procedure)| procedure)
+    }
+
+    pub fn inline_actions(&self) -> &[(&'static str, &'static str)] {
+        &self.inline_actions
     }
 
     /// 每个槽位的名字与用途，注册时交给 runtime 核对。
@@ -132,10 +179,18 @@ impl ResourceProcedures {
             .into_iter()
             .flatten()
             .map(|name| (name, ProcedureUsage::List));
-        let writes = [self.create, self.update, self.delete, self.restore]
-            .into_iter()
-            .flatten()
-            .map(|name| (name, ProcedureUsage::Write));
+        let writes = [
+            self.create,
+            self.update,
+            self.patch,
+            self.delete,
+            self.restore,
+            self.reorder,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.inline_actions.iter().map(|&(_, name)| name))
+        .map(|name| (name, ProcedureUsage::Write));
         let finds = self.find.map(|name| (name, ProcedureUsage::Find));
         reads.chain(writes).chain(finds).collect()
     }

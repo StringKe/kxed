@@ -123,6 +123,12 @@ impl Popconfirm {
         self
     }
 
+    pub(crate) fn resolved_wire(mut self, arguments: Vec<Value>, metadata: Value) -> Self {
+        self.arguments = Closure::value(arguments);
+        self.metadata = Closure::value(metadata);
+        self
+    }
+
     pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
         self.title = title.into_closure();
         self

@@ -7,8 +7,8 @@ use kxed_livecell::fly::sdui::{ComponentFuture, WarnWindow};
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed_plugins::livecell::{CronAdmin, CronSchedulePageView, CronScheduleView};
 use kxed_runtime::task::{
-    CronReadError, CronScheduleId, CronTriggerError, DeadLetterCursor, DeadLetterQuery,
-    QueueControlError, QueueState, TaskBacklog, TaskControlError, TaskService,
+    CronLookupError, CronReadError, CronScheduleId, CronTriggerError, DeadLetterCursor,
+    DeadLetterQuery, QueueControlError, QueueState, TaskBacklog, TaskControlError, TaskService,
 };
 use std::sync::{Arc, LazyLock};
 
@@ -138,6 +138,7 @@ impl CronAdmin for TaskQueueAdmin {
                     misfire: "default".to_owned(),
                     overlap: "default".to_owned(),
                     declared: row.declared,
+                    paused: row.info.paused,
                     next_fire_at: row.info.next_due,
                 })
                 .collect();
@@ -158,6 +159,24 @@ impl CronAdmin for TaskQueueAdmin {
             Ok(task_id.to_string())
         })
     }
+
+    fn pause<'a>(&'a self, id: &'a str) -> ComponentFuture<'a, Result<(), ResourceError>> {
+        Box::pin(async move {
+            self.service
+                .pause_cron(id)
+                .await
+                .map_err(|error| cron_lookup_error(error, "cron_pause"))
+        })
+    }
+
+    fn resume<'a>(&'a self, id: &'a str) -> ComponentFuture<'a, Result<(), ResourceError>> {
+        Box::pin(async move {
+            self.service
+                .resume_cron(id)
+                .await
+                .map_err(|error| cron_lookup_error(error, "cron_resume"))
+        })
+    }
 }
 
 fn cron_read_error(error: CronReadError) -> ResourceError {
@@ -169,14 +188,17 @@ fn cron_read_error(error: CronReadError) -> ResourceError {
     }
 }
 
+fn cron_lookup_error(error: CronLookupError, code: &'static str) -> ResourceError {
+    match error {
+        CronLookupError::NotFound => ResourceError::operation(ResourceErrorKind::NotFound),
+        CronLookupError::InvalidId(_) => ResourceError::operation(ResourceErrorKind::Invalid),
+        _ => failed(code),
+    }
+}
+
 fn cron_trigger_error(error: CronTriggerError) -> ResourceError {
     match error {
-        CronTriggerError::Lookup(kxed_runtime::task::CronLookupError::NotFound) => {
-            ResourceError::operation(ResourceErrorKind::NotFound)
-        }
-        CronTriggerError::Lookup(kxed_runtime::task::CronLookupError::InvalidId(_)) => {
-            ResourceError::operation(ResourceErrorKind::Invalid)
-        }
+        CronTriggerError::Lookup(lookup) => cron_lookup_error(lookup, "cron_trigger"),
         _ => failed("cron_trigger"),
     }
 }

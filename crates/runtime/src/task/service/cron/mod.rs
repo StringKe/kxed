@@ -4,6 +4,9 @@ mod clock;
 mod declare;
 mod handoff;
 mod list;
+mod pause;
+#[cfg(test)]
+mod pause_tests;
 mod reconcile;
 mod stored;
 mod trigger;
@@ -185,7 +188,7 @@ impl<T: TaskSpec> CronControl<T> for LocalCronControl<T> {
             let start = shared.cron.begin_cancel(&self.record, &shared.metrics);
             let (incarnation, killed_live) = match start {
                 CronCancelStart::Superseded | CronCancelStart::Settled => {
-                    return Ok(CronCancelOutcome::AlreadyCancelled)
+                    return Ok(CronCancelOutcome::AlreadyCancelled);
                 }
                 CronCancelStart::Pending {
                     incarnation,

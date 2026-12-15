@@ -38,7 +38,7 @@ pub mod value;
 pub mod widgets;
 
 #[cfg(test)]
-mod csp_subset;
+pub(crate) mod csp_subset;
 #[cfg(test)]
 mod tests;
 
@@ -113,8 +113,9 @@ pub use account::{
 pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 pub use actions::{
     modal_field, modal_scope, Action, ActionChrome, ActionGroup, ActionGroupAlignment,
-    ActionOutcome, ActionPlacement, ActionSet, ActionTrigger, Button, CreateAction, DeleteAction,
-    EditAction, Link, Modal, PostForm, ReplicateAction, ViewAction, MODAL_FIELD_ROOT,
+    ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger, Button, CreateAction,
+    DeleteAction, EditAction, Link, Modal, PostForm, ReplicateAction, ToggleAction, ViewAction,
+    MODAL_FIELD_ROOT,
 };
 pub use anchor::{Anchor, AnchorDirection, AnchorLink, AnchorVariant};
 pub use card::{Card, CardSection};
@@ -201,15 +202,16 @@ pub use schema::{
 };
 pub use table::{
     column_style, filter_advanced_style, filter_layout_style, list_input, record_failure,
-    record_loader, record_page, selected_keys, BadgeColumn, BarFilter, BooleanColumn,
-    CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnOption,
-    CompositeFilter, CustomFilter, DateColumn, DateRangeFilter, FilterBar, FilterBuilder,
-    FilterCondition, FilterField, FilterFieldKind, FilterMatch, FilterOp, FilterOption,
-    FilterState, FilterTexts, FilterTier, FiltersLayout, IconColumn, ImageColumn, LightFilter,
-    LoadStatus, MemoryRecords, MoneyColumn, NumberColumn, NumberRangeFilter, PageCursors,
-    PreparedColumn, PreparedFilter, ProcedureRecords, ProcedureRecordsExt, ProgressColumn,
-    QueryFilter, RatingColumn, Record, RecordError, RecordGroup, RecordLink, RecordLoader,
-    RecordPage, RecordSource, SelectColumn, SelectFilter, SharedRecordSource, SortDirection, Table,
+    record_loader, record_page, selected_keys, ActionSelectColumn, ActionToggleColumn, BadgeColumn,
+    BarFilter, BooleanColumn, BoundRowAction, CheckboxColumn, ColorColumn, Column, ColumnAlign,
+    ColumnEdit, ColumnFixed, ColumnOption, CompositeFilter, CustomFilter, DateColumn,
+    DateRangeFilter, FilterBar, FilterBuilder, FilterCondition, FilterField, FilterFieldKind,
+    FilterMatch, FilterOp, FilterOption, FilterState, FilterTexts, FilterTier, FiltersLayout,
+    IconColumn, ImageColumn, LightFilter, LoadStatus, MemoryRecords, MoneyColumn, NumberColumn,
+    NumberInputColumn, NumberRangeFilter, PageCursors, PreparedColumn, PreparedFilter,
+    ProcedureRecords, ProcedureRecordsExt, ProgressColumn, QueryFilter, RatingColumn, Record,
+    RecordError, RecordGroup, RecordLink, RecordLoader, RecordPage, RecordSource,
+    RowActionBindings, SelectColumn, SelectFilter, SharedRecordSource, SortDirection, Table,
     TableCapabilities, TableColumn, TableDensity, TableEdit, TableEvent, TableFilter, TableGroup,
     TablePagination, TableQuery, TableReorder, TableSort, TableState, TableUrl, TernaryFilter,
     TextColumn, TextFilter, TextFilterMatch, TextInputColumn, ToggleColumn, COMPOSITE_PREFIX,

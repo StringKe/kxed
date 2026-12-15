@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(row.kind, ControlKind::QueuePause);
         assert_eq!((row.name.as_str(), row.state), ("reports", 1));
         assert_eq!(row.until_unix_ms, 1_700_000_000_000);
-        let later = r#"{"kind":9,"name":"x","state":"0","payload":"","until_unix_ms":"0"}"#;
+        let later = r#"{"kind":99,"name":"x","state":"0","payload":"","until_unix_ms":"0"}"#;
         assert_eq!(decode(later), Ok(None));
         assert_eq!(decode("{}"), Err(TaskStoreError::CorruptRecord));
         assert_eq!(field(ControlKind::QueueConcurrency, "mail"), "2:mail");

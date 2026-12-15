@@ -1,5 +1,8 @@
 //! 列：列类型、对齐、取值、单元格内容装饰与单元格渲染。列不复用 `Field`，因为字段 chrome 是纵向表单外壳，而列的 label 属于 `<th>` 且每列只出现一次，硬套会产出错误的 DOM。
 
+mod action_binding;
+mod action_select;
+mod action_toggle;
 mod badge;
 mod boolean;
 #[cfg(test)]
@@ -21,6 +24,10 @@ mod prepared;
 mod tests;
 
 pub use crate::sdui::value::cell_text;
+pub(crate) use action_binding::push_unique_action;
+pub use action_binding::{BoundRowAction, RowActionBindings};
+pub use action_select::ActionSelectColumn;
+pub use action_toggle::ActionToggleColumn;
 pub use badge::BadgeColumn;
 pub use boolean::BooleanColumn;
 #[cfg(feature = "fly")]
@@ -37,7 +44,8 @@ pub use date::DateColumn;
 pub use decorate::column_style;
 pub use display::{ColorColumn, IconColumn, ImageColumn, TextColumn};
 pub use editable::{
-    CheckboxColumn, ColumnEdit, ColumnOption, SelectColumn, TextInputColumn, ToggleColumn,
+    CheckboxColumn, ColumnEdit, ColumnOption, NumberInputColumn, SelectColumn, TextInputColumn,
+    ToggleColumn,
 };
 pub use group::ColumnGroup;
 pub(crate) use group::ColumnGroupMeta;
@@ -70,6 +78,21 @@ pub trait TableColumn: Send + Sync + 'static {
     fn temporal_kind(&self) -> Option<crate::sdui::temporal::TemporalColumnKind> {
         None
     }
+
+    /// 行内编辑关联的动作名。
+    fn inline_action(&self) -> Option<&str> {
+        None
+    }
+
+    /// 行内编辑关联的 procedure 名，供页面能力探测收集。
+    fn inline_procedure(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// 本列接管的行内动作名列表，供上层折叠末尾重复操作按钮。
+    fn claimed_actions(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 impl TableColumn for Box<dyn TableColumn> {
@@ -91,6 +114,18 @@ impl TableColumn for Box<dyn TableColumn> {
 
     fn temporal_kind(&self) -> Option<crate::sdui::temporal::TemporalColumnKind> {
         (**self).temporal_kind()
+    }
+
+    fn inline_action(&self) -> Option<&str> {
+        (**self).inline_action()
+    }
+
+    fn inline_procedure(&self) -> Option<&'static str> {
+        (**self).inline_procedure()
+    }
+
+    fn claimed_actions(&self) -> Vec<String> {
+        (**self).claimed_actions()
     }
 }
 

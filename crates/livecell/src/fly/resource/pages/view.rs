@@ -97,6 +97,8 @@ impl<R: ResourceContract> ViewPage<R> {
         let record = record?;
         refreshed?;
         self.access = access;
+        self.actions
+            .set_record_values([(id.to_string(), record.clone())]);
         self.record = record;
         self.id = Some(id);
         self.take_revealed_secret(viewer);
@@ -129,6 +131,14 @@ impl<R: ResourceContract> ViewPage<R> {
                 ctx.navigate(self.list.clone());
             }
             Err(error) => notify_error(ctx, &error),
+        }
+    }
+
+    fn report_error(&mut self, ctx: &mut EventCtx<'_>, error: ResourceError) {
+        if error.is_retryable() {
+            notify_error(ctx, &error);
+        } else {
+            self.fail(error);
         }
     }
 
@@ -246,22 +256,12 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         if self.error.is_some() {
             return Ok(());
         }
-        match authorize(
-            &self.resource,
-            ctx.viewer(),
-            self.id.as_ref(),
-            ResourceOperation::View,
-        )
-        .await
-        {
+        let id = self.id.as_ref();
+        match authorize(&self.resource, ctx.viewer(), id, ResourceOperation::View).await {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
-            Err(error) if error.is_retryable() => {
-                notify_error(ctx, &error);
-                return Ok(());
-            }
             Err(error) => {
-                self.fail(error);
+                self.report_error(ctx, error);
                 return Ok(());
             }
         }
@@ -274,22 +274,19 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             }
             return Ok(());
         };
+        if self.relations.owns_call_target(&event.target)
+            && self.relations.dispatch_event(event.clone(), ctx).await?
+        {
+            return Ok(());
+        }
+        let ids = self.id.iter().map(ToString::to_string);
+        let procedures = runner_of(ctx.procedures());
         if let Err(error) = self
             .actions
-            .refresh(
-                &self.resource,
-                ctx.viewer(),
-                runner_of(ctx.procedures()),
-                self.id.iter().map(ToString::to_string),
-                false,
-            )
+            .refresh(&self.resource, ctx.viewer(), procedures, ids, false)
             .await
         {
-            if error.is_retryable() {
-                notify_error(ctx, &error);
-            } else {
-                self.fail(error);
-            }
+            self.report_error(ctx, error);
             return Ok(());
         }
         if let Some(success) = self
@@ -304,10 +301,8 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 }
                 _ => Ok(()),
             };
-            match reload {
-                Ok(()) => {}
-                Err(error) if error.is_retryable() => notify_error(ctx, &error),
-                Err(error) => self.fail(error),
+            if let Err(error) = reload {
+                self.report_error(ctx, error);
             }
             return Ok(());
         }

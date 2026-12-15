@@ -106,17 +106,12 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     /// 无权与终局失败的出口：上一级；列表就在根路径时去账户页，措辞与账户结论页的出口相同。
-    /// 账户页是 host 的 HTTP 页面，不是 Livecell page，站内导航找不到它，所以整页跳转。
     fn back_link(&self) -> Option<Link> {
-        match (self.routes.parent(), &self.account_url) {
-            (Some(parent), _) => {
-                Some(Link::make(msg("fly-back-up"), parent).skeleton(RouteSkeleton::List))
-            }
-            (None, Some(url)) => {
-                Some(Link::make(msg("fly-account-return"), url.clone()).external())
-            }
-            (None, None) => None,
-        }
+        super::embedded::back_link(
+            self.routes.parent(),
+            self.account_url.as_deref(),
+            self.embedded_namespace.as_deref(),
+        )
     }
 
     /// 取不到标签时保留上一次的标签组，由调用方决定报错方式。
@@ -186,11 +181,14 @@ impl<R: ResourceContract> ListPage<R> {
             return self.trash_table(table);
         }
         if !matches!(self.record_target, RecordTarget::None) {
-            let routes = self.routes.clone();
-            let list = self.list_url();
-            let field = R::key_field();
-            let target = self.record_target;
-            let access = self.row_access.clone();
+            let (routes, list, field, target, access, embedded) = (
+                self.routes.clone(),
+                self.list_url(),
+                R::key_field(),
+                self.record_target,
+                self.row_access.clone(),
+                self.embedded_namespace.clone(),
+            );
             // 两个目标都按行授权退到另一个页面，只读 Resource 的记录因此仍能从列表点进去。
             table = table.record_url(move |ctx: &ClosureCtx<'_>| {
                 let key = cell_text(ctx.get(field));
@@ -208,7 +206,7 @@ impl<R: ResourceContract> ListPage<R> {
                     (_, true, _) => routes.view(&key),
                     _ => return String::new(),
                 };
-                routes.append_return_to(page, &list)
+                super::embedded::child_url(&routes, page, &list, embedded.as_deref())
             });
             table = table.record_skeleton(match self.record_target {
                 RecordTarget::Edit => RouteSkeleton::Form,
@@ -221,13 +219,14 @@ impl<R: ResourceContract> ListPage<R> {
                 .empty_description(msg("fly-list-no-match-description"))
                 .empty_actions([Link::make(
                     msg("fly-clear-filters"),
-                    self.table.clear_all_filters_url(),
+                    self.attach_embedded_relation(self.table.clear_all_filters_url()),
                 )
                 .button()]);
         }
         if let Some(back) = self.back_link() {
             table = table.forbidden_actions([back.button()]);
         }
+        let table = self.apply_inline_editability(table);
         // 本页没有一行能删时不带删除，没有其他行操作的只读列表因此不生成空的固定操作列。
         let deletable = self.resource.supports_delete()
             && self
@@ -246,6 +245,7 @@ impl<R: ResourceContract> ListPage<R> {
                         .is_some_and(|access| access.allows(ResourceOperation::Delete))
                 },
             )
+            .method(self.delete_action_name())
         });
         self.actions.table(
             table,
@@ -267,10 +267,11 @@ impl<R: ResourceContract> ListPage<R> {
                 .row_access
                 .values()
                 .any(|access| access.allows(operation));
-            let (access, routes, list) = (
+            let (access, routes, list, embedded) = (
                 self.row_access.clone(),
                 self.routes.clone(),
                 self.list_url(),
+                self.embedded_namespace.clone(),
             );
             any.then_some(move |key: &str| {
                 access
@@ -282,7 +283,7 @@ impl<R: ResourceContract> ListPage<R> {
                         } else {
                             routes.view(key)
                         };
-                        routes.append_return_to(page, &list)
+                        super::embedded::child_url(&routes, page, &list, embedded.as_deref())
                     })
             })
         };
@@ -321,13 +322,17 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     /// 列表此刻的地址，带着筛选、排序与分页，进入子页时记作 `return_to`。
-    fn list_url(&self) -> String {
-        self.table.url_for(self.table.query())
+    pub(super) fn list_url(&self) -> String {
+        self.attach_embedded_relation(self.table.url_for(self.table.query()))
     }
 
     fn create_url(&self) -> String {
-        self.routes
-            .append_return_to(self.routes.create(), &self.list_url())
+        super::embedded::child_url(
+            &self.routes,
+            self.routes.create(),
+            &self.list_url(),
+            self.embedded_namespace.as_deref(),
+        )
     }
 
     fn create_label(&self) -> Closure<String> {

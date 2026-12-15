@@ -1,23 +1,34 @@
+mod builders;
 mod bulk;
+mod column_bindings;
 mod execute;
 mod header;
+mod header_control;
 mod presentation;
 mod procedure;
+mod row_control;
 mod state;
+mod submit;
+#[cfg(test)]
+mod tests;
 pub(crate) mod transfer;
 
+use builders::PopconfirmConfig;
 pub use bulk::{BulkItemFailure, BulkReport};
 pub(crate) use execute::ActionOutcome;
 pub(crate) use header::PageHeader;
-pub(crate) use presentation::{RowDelete, RowLink, ROW_ACTIONS_WIDTH};
+pub(crate) use presentation::ROW_ACTIONS_WIDTH;
+pub(crate) use row_control::{RowDelete, RowLink};
 pub(crate) use state::ActionState;
 pub use transfer::{ExportAction, ImportAction};
 
 use crate::fly::i18n;
 use crate::fly::ResourceError;
 use crate::sdui::{
-    Action, Color, Dehydrator, IntoSchema, PageLanguage, Schema, SchemaSource, Text, Validator,
+    Action, Closure, ClosureCtx, Color, Dehydrator, IntoSchema, Modal, PageLanguage, Popconfirm,
+    Schema, SchemaSource, Text, ToggleAction, Validator,
 };
+use serde_json::{Map, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionScope {
@@ -52,7 +63,18 @@ pub struct ResourceAction {
     validator: Option<Validator>,
     dehydrator: Option<Dehydrator>,
     success: Option<Text>,
+    success_with: Option<Closure<String>>,
     procedure: Option<&'static str>,
+    popconfirm: Option<PopconfirmConfig>,
+    custom_popconfirm: Option<Popconfirm>,
+    toggle: Option<ToggleAction>,
+    modal: Option<Modal>,
+    value_field: Option<String>,
+    preset_values: Map<String, Value>,
+    column_only: bool,
+    also_in_row_actions: bool,
+    visibility_rules: Vec<Closure<bool>>,
+    chrome_configured: bool,
 }
 
 impl ResourceAction {
@@ -75,7 +97,18 @@ impl ResourceAction {
             validator: None,
             dehydrator: None,
             success: None,
+            success_with: None,
             procedure: None,
+            popconfirm: None,
+            custom_popconfirm: None,
+            toggle: None,
+            modal: None,
+            value_field: None,
+            preset_values: Map::new(),
+            column_only: false,
+            also_in_row_actions: false,
+            visibility_rules: Vec::new(),
+            chrome_configured: false,
         }
     }
 
@@ -90,6 +123,11 @@ impl ResourceAction {
     pub fn configure(mut self, configure: impl FnOnce(Action) -> Action) -> Self {
         let method = self.method();
         self.action = configure(self.action).action(method);
+        self.chrome_configured = true;
+        if let Some(mut toggle) = self.toggle.take() {
+            *toggle.chrome_mut() = self.action.chrome().clone();
+            self.toggle = Some(toggle);
+        }
         self
     }
 
@@ -109,10 +147,15 @@ impl ResourceAction {
     /// 不设时是通用的「操作已完成」。
     pub fn success_notification(mut self, text: impl Into<Text>) -> Self {
         self.success = Some(text.into());
+        self.success_with = None;
         self
     }
 
     pub(crate) fn success_text(&self, page: &impl PageLanguage) -> String {
+        if let Some(dynamic) = &self.success_with {
+            let ctx = ClosureCtx::empty();
+            return dynamic.get(&ctx);
+        }
         match &self.success {
             Some(text) => i18n::label(page, text),
             None => i18n::text(page, "fly-action-completed", &[]),
@@ -199,30 +242,5 @@ impl ResourceAction {
             Some(record) => format!("{}:{record}", self.method()),
             None => self.method(),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::sdui::Language;
-
-    /// 设了成功通知时写出对象与结果，目录 key 按页面语言取 Fly 内置文案，字面文案原样显示；没设时是通用文案。
-    #[test]
-    fn the_success_notification_names_the_result() {
-        let (en, zh) = (
-            Language::parse("en").unwrap(),
-            Language::parse("zh-CN").unwrap(),
-        );
-        let plain = ResourceAction::new("archive", ActionScope::Record);
-        assert_eq!(plain.success_text(&en), "Action completed");
-        assert_eq!(plain.success_text(&zh), "操作已完成");
-        let named = plain
-            .clone()
-            .success_notification(Text::msg("fly-users-disable-done"));
-        assert_eq!(named.success_text(&zh), "已停用用户");
-        assert_eq!(named.success_text(&en), "User disabled");
-        let literal = plain.success_notification("Archived");
-        assert_eq!(literal.success_text(&zh), "Archived");
     }
 }

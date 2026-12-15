@@ -1,6 +1,6 @@
 # SDUI 表格与批量操作
 
-[组件索引](SDUI.md) · [查询权限](#查询权限和地址同步) · [分页](#数据源和分页) · [错误](#加载和错误状态) · [筛选](#筛选器) · [批量操作](#批量操作条) · [绑定 Procedure](#列表-procedure-作为表格数据源)
+[组件索引](SDUI.md) · [查询权限](#查询权限和地址同步) · [分页](#数据源和分页) · [错误](#加载和错误状态) · [筛选](#筛选器) · [动作列与行内编辑](#动作驱动列与行内编辑) · [批量操作](#批量操作条) · [绑定 Procedure](#列表-procedure-作为表格数据源)
 
 ## 表格
 
@@ -230,13 +230,13 @@ impl RecordSource for Users {
 - **拖拽重排** 容器写 `data-livecell-reorder="$table.<表>.$reorder"`，行带 `draggable="true"`、`data-livecell-reorder-index`/`key`，落定后由 `TableState::reorder` 返回 `Option<TableReorder>`。
 - **行选择与失效** `selectable()` 开启勾选与整页全选（发 `{"$page": true}` 写回 `$table.<表>.selected`，上限 `MAX_PER_PAGE`）。查询变化默认置位 `selection_stale` 清空选中（`keep_selection_on_reload` 保留）。
 - **批量与行动作求值** 服务端应从 `TableState::selection(ctx.field_store())` 读取选中主键。`bulk_actions` 求值根为 `{"selected": [...], "count": n, "available": m}`，`row_actions` 求值根为单行记录。
-- **行内编辑** 可编辑列绑定至转义后的 `$table.<表>.$edit.<列>:<行 key>`，在 `event` 中调用 `Table::edit(ctx, event)` 解析并复核，返回 `Option<TableEdit { column, key, value }>`（业务层仍须按 `Viewer` 校验权限）。
+- **行内编辑** 可编辑列绑定至转义后的 `$table.<表>.$edit.<列>:<行 key>`，在 `event` 中调用 `Table::edit(ctx, event)` 解析并复核，返回 `Option<TableEdit { column, key, value }>`（业务层仍须按 `Viewer` 校验权限）。`Table::row_editable_if` 与 `Table::column_editable_if` 的判定在渲染禁用态与 `Table::edit` 服务端复核间共用；`Table::column_inline_action`、`Table::column_inline_procedure` 与 `Table::inline_columns` 用于读取列声明的动作与 procedure 绑定。
 
 | 复核对象 | 服务端放行条件 |
 | --- | --- |
 | 列 | 已声明可编辑（`TableColumn::accepts_edit`）且表级 `visible` 为真（用户列显隐偏好不影响复核） |
-| 行 | 位于当前页，且该行 `disabled` 求值为假 |
-| 下拉 / 布尔值 | 下拉值须在候选选项内。开关与勾选框须为布尔值 |
+| 行与单元格 | 位于当前页，`row_editable_if` 与 `column_editable_if` 均为真，且列级 `disabled` 求值为假 |
+| 下拉 / 数字 / 布尔值 | 下拉值须在当前动态或静态候选选项内。数字须为有限数且满足 `integer`、`min`、`max` 边界。开关与勾选框须为布尔值 |
 
 ### 筛选器
 
@@ -299,10 +299,32 @@ fn feed(source: SharedRecordSource) {
   - `reorderable_columns()` 写 `order`。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 40rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 40rem 以下将每行转为堆叠卡片。
-- **行链接与导航骨架** `record_url` 设置整行跳转链接，配合 `record_skeleton(RouteSkeleton)` 或按行求值的 `record_skeleton_by(|ctx| ..)` 声明目标页骨架。单列链接用 `url(..)` 与 `skeleton(RouteSkeleton)`。
+- **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮（文案由 `Table::refresh_label` 定制），点击发送 `TableState::reload_action()`（`$table.<表>.$reload`）。
+- **行链接、单元格快捷交互与导航骨架** `record_url` 设置整行跳转链接，配合 `record_skeleton(RouteSkeleton)` 或按行求值的 `record_skeleton_by(|ctx| ..)` 声明目标页骨架；`record_action` 与 `record_arguments` 绑定整行点击动作（`record_url` 存在时优先）。展示型单元格按列 `.url(..)`（搭配 `.open_in_new_tab()`、`.skeleton(..)`）> `.quick_filter()` / `.filter_link(key)` / `.filter_link_value(key, value)`（须已声明对应筛选能力且筛选值非空）> `.action(name)` / `.action_arguments(args)`（默认参数 `[row_key]`）> 整行链接的优先级渲染；可编辑列、动作列与快捷筛选列默认关闭 `record_link`。
 - **固定列与滚动**
   - `fixed_start()`、`fixed_end()` 固定首尾数值宽度列，`fixed_actions(width)` 固定操作列（关键字宽度由 runtime 测量 `data-kxed-table-actions` 写入 `--kxed-table-actions-width`）。
   - `scroll_x(min_width)` 与 `max_height(height)` 控制横纵滚动，大数据集走服务端分页。
+
+### 动作驱动列与行内编辑
+
+- **动作驱动列**
+  - `ActionToggleColumn`：不写入 `$edit` store，点击直接执行或确认后派发行级动作，默认关闭整行跳转。
+    - 状态与动作：`.make(name)`、`.state_using(|ctx| ...)`（自定义当前开闭判定）、`.on_value(value)`（未设 `state_using` 时按值相等判断，均缺省时按 `is_truthy`）、`.on_action(name)` / `.off_action(name)` / `.action(name)`（当前为开时取 `off_action` 回退 `action`，关时取 `on_action` 回退 `action`）。
+    - 文案与禁用：`.on_label(..)` / `.off_label(..)` / `.without_labels()`；`.disabled()`、`.disabled_if(..)`、`.disabled_when_on()`、`.disabled_when_off()`。
+    - 方向性确认：`.confirm_on(..)` / `.confirm_on_description(..)` / `.confirm_on_color(..)`、`.confirm_off(..)` / `.confirm_off_description(..)` / `.confirm_off_color(..)`、`.confirm_placement(OverlayPlacement)`（默认 `OverlayPlacement::Start`）；列级确认文案与颜色覆盖绑定动作自带的 Popconfirm 配置。
+    - DOM 渲染：输出 `<button type="button" role="switch" aria-checked="...">`，包裹容器带 `data-livecell-key="action-toggle:{col}:{action}:{row_key}"`，支持直接触发、`Popconfirm` 与 `ModalTrigger`。
+  - `ActionSelectColumn`：以紧凑着色徽章下拉触发器展开行动作菜单，点击目标项派发动作或打开确认浮层，默认关闭整行跳转。
+    - 选项与颜色：`.make(name)`、`.options(..)`（`SelectOption`）、`.options_with(|ctx| ...)`、`.color_for(value, Color)` / `.colors(..)`。
+    - 动作与确认：`.action_for(value, action)` / `.action(name)`（单动作模式向参数追加当前选项值）、`.confirm_for(value, ..)` / `.confirm_for_description(value, ..)` / `.confirm_for_color(value, ..)`、`.disabled()` / `.disabled_if(..)`。
+    - 过滤与降级：自动过滤当前选中值、禁用项以及无权或未绑定的动作；整列禁用或无可用操作项时降级为只读彩色徽章（`kxed-badge kxed-action-select-badge`）。
+  - **解耦桥接** `ActionToggleColumn` 与 `ActionSelectColumn` 只依赖 `RowActionBindings` trait（`is_allowed`、`resolve`）与 `BoundRowAction`（`Direct` / `Popconfirm` / `ModalTrigger`）。通过 `Table::with_row_action_bindings(Arc<dyn RowActionBindings>)` 注入权限与触发解析器（未注入时退回 `BoundRowAction::direct`），通过 `Table::claimed_action_names()` 按声明顺序收集去重后的列认领动作名。
+- **可编辑列**
+  - 所有可编辑列共用 `.disabled()`、`.disabled_if(..)`、`.debounce(Duration)`、`.inline_action(name)` 与 `.run(procedure)`（向页面登记 `ProcedureUsage::Write`），并可通过 `Table::row_editable_if(..)` 与 `Table::column_editable_if(..)` 统一控制。
+  - `ToggleColumn`：支持 `.on_label(..)` / `.off_label(..)` / `.without_labels()`；支持方向性 Popconfirm 确认 `.confirm(title)`、`.confirm_turn_on(title)`、`.confirm_turn_off(title)`、`.confirm_description(..)`、`.confirm_color(..)`（默认 `Color::Danger`）、`.confirm_placement(OverlayPlacement)`（默认 `OverlayPlacement::Top`），确认后以 `data-livecell-optimistic="false"` 提交布尔 `$edit` 等待服务端回刷。
+  - `SelectColumn`：支持 `.options(..)`（`ColumnOption`）、`.options_with(|ctx| ...)`（渲染与 `accepts_edit` 共用同一动态选项）、`.empty_option(label)`、`.color_for(value, Color)` / `.colors(..)`。
+  - `TextInputColumn`：默认监听 `input` 事件并防抖 500 ms；调用 `.commit_on_change()` 改为 `change` 事件且防抖归零（失焦或回车立即提交），另支持 `.input_type(..)`、`.numeric()`、`.min(..)`、`.max(..)`、`.step(..)`。
+  - `NumberInputColumn`：`.make(name)`，默认右对齐、`type="number"` 与 `change` 即时提交（提供 `.min(f64)`、`.max(f64)`、`.step(f64)`、`.integer()`、`.commit_on_change()` 及 `.prefix`/`.suffix`），服务端 `accepts_edit` 复核有限数、整数与上下限。
+  - `CheckboxColumn`：`.make(name)`，即时 `change` 提交布尔值并由 `accepts_edit` 复核。
 ### 树形表和展开行
 
 - **树形行**

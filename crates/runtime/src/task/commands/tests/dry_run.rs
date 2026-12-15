@@ -239,6 +239,7 @@ async fn cron_run_dry_run_previews_schedule_without_enqueuing_tasks() {
             description: None,
             expression: "0 * * * *".to_owned(),
             next_due: Some(SystemTime::UNIX_EPOCH),
+            paused: false,
         },
     };
     let preview = cron_run_preview(row);

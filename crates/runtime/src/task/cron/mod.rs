@@ -47,6 +47,7 @@ pub struct CronScheduleInfo {
     pub description: Option<String>,
     pub expression: String,
     pub next_due: Option<std::time::SystemTime>,
+    pub paused: bool,
 }
 
 /// `TaskService::cron_schedule_page` 返回的单行记录；`declared` 为 `false` 表示当前二进制未注册该声明。

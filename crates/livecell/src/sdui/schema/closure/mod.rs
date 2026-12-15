@@ -1,6 +1,8 @@
+mod lookup;
 #[cfg(test)]
 mod tests;
 mod value;
+pub(crate) use lookup::lookup;
 pub use value::{Closure, IntoClosure};
 
 use super::nested::{Collector, PathSink};
@@ -33,6 +35,7 @@ pub struct ClosureCtx<'a> {
     item_paths: Option<&'a ItemPaths<'a>>,
     render_ctx: Option<&'a RenderCtx<'a>>,
     record: Option<&'a Value>,
+    record_fallback: bool,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -55,6 +58,7 @@ impl<'a> ClosureCtx<'a> {
             item_paths: None,
             render_ctx: None,
             record: None,
+            record_fallback: false,
         }
     }
 
@@ -151,6 +155,22 @@ impl<'a> ClosureCtx<'a> {
         self
     }
 
+    pub(crate) const fn with_record_fallback(mut self) -> Self {
+        self.record_fallback = true;
+        self
+    }
+
+    /// 供行内弹窗回填提取当前记录：优先读显式 `record`，其次识别 `for_record` 派生的异源记录根。
+    pub(crate) fn row_record(&self) -> Option<&'a Value> {
+        self.record.or_else(|| {
+            let state = self.schema_state?;
+            let distinct = self
+                .page_state
+                .is_none_or(|page| !std::ptr::eq(state, page));
+            distinct.then_some(state)
+        })
+    }
+
     pub(crate) const fn with_language(
         mut self,
         locale: &'a Locale,
@@ -218,18 +238,20 @@ impl<'a> ClosureCtx<'a> {
     }
 
     pub fn get(&self, path: &str) -> Option<&'a Value> {
-        let root = self.schema_state?;
         if path.is_empty() {
-            return Some(root);
+            return self.schema_state;
         }
-        if !self.scope.is_empty()
-            && path != self.scope
-            && !path.starts_with(&format!("{}.", self.scope))
-        {
-            let qualified = format!("{}.{}", self.scope, path);
-            return lookup(root, &qualified);
+        let target = self.qualify(path);
+        if let Some(value) = self.schema_state.and_then(|root| lookup(root, &target)) {
+            return Some(value);
         }
-        lookup(root, path)
+        if self.record_fallback && !self.scope.is_empty() {
+            let rel = target
+                .strip_prefix(self.scope)
+                .and_then(|rest| rest.strip_prefix('.'))?;
+            return lookup(self.record?, rel);
+        }
+        None
     }
 
     /// `field:` 目标与 `$field.*` 参数里的字段名：条目作用域的下标换成条目身份，渲染到应用之间条目被删或移位时仍落在同一条目上。以页面合并视图为根，行记录换根后同样成立；规则见 `store::item_path`。
@@ -324,21 +346,4 @@ impl PageLanguage for ClosureCtx<'_> {
     fn catalog(&self) -> Option<&Catalog> {
         self.catalog
     }
-}
-
-fn lookup<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
-    if let Value::Object(values) = root {
-        if let Some(value) = values.get(path) {
-            return Some(value);
-        }
-    }
-    path.split('.')
-        .try_fold(root, |value, segment| match value {
-            Value::Object(values) => values.get(segment),
-            Value::Array(values) => segment
-                .parse::<usize>()
-                .ok()
-                .and_then(|index| values.get(index)),
-            _ => None,
-        })
 }

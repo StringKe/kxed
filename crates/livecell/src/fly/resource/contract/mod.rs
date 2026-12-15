@@ -1,11 +1,9 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 
+mod defaults;
 mod projection;
 
-use super::action_slot;
-use super::procedures::{
-    self as slots, not_implemented, slot_write, ResourceProcedures, Unimplemented,
-};
+use super::procedures::{self as slots, slot_write, ResourceProcedures};
 use super::{
     ActionTarget, EmbeddedRelation, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes,
     SecretRevealStore,
@@ -42,7 +40,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn plural_label() -> String {
         Self::label()
     }
-    /// 页面上按 page 语言显示的单数标题，默认取 `label`。`label` 仍是默认路由与日志用的稳定名字，界面要翻译时只实现这一对方法；`page` 与其他取文案入口相同，写 `MESSAGES.text(page, key)`。
+    /// 页面上按 page 语言显示的单数标题，默认取 `label`。`label` 仍是默认路由与日志用的稳定名字，界面要翻译时只实现这一对方法。
     fn localized_label(_page: &impl PageLanguage) -> String {
         Self::label()
     }
@@ -50,7 +48,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn localized_plural_label(_page: &impl PageLanguage) -> String {
         Self::plural_label()
     }
-    /// Panel 侧栏里列表条目的图标，例如一段内联 SVG；与 `DashboardContract::icon`、`Label::icon` 同名同义。缺省没有图标，桌面折叠侧栏后条目显示标题首字。
+    /// Panel 侧栏里列表条目的图标，例如一段内联 SVG；缺省没有图标，桌面折叠侧栏后条目显示标题首字。
     fn icon() -> Option<PreEscaped<String>> {
         None
     }
@@ -106,7 +104,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn empty_description(_page: &impl PageLanguage) -> Option<String> {
         None
     }
-    /// 树形列表：返回指向父记录的字段名时，列表按 parent_id 关系渲染成树形表格，只对根行分页，展开时经 `RecordSource::children` 懒加载子行。`records` 返回的数据源负责按 `TableQuery::tree_parent` 只取根行并实现 `children`，子行同样必须应用 viewer 的租户与行级条件。
+    /// 树形列表：返回指向父记录的字段名时，列表按 parent_id 关系渲染成树形表格，只对根行分页，展开时经 `RecordSource::children` 懒加载子行。
     fn tree_parent() -> Option<&'static str> {
         None
     }
@@ -203,13 +201,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         id: Option<&Self::Id>,
     ) -> impl Future<Output = Result<ResourceAccess, ResourceError>> + Send {
-        let id = id.map(ToString::to_string);
-        async move {
-            match Self::procedures() {
-                Some(procedures) => slots::access::<Self>(procedures, id).await,
-                None => Err(not_implemented(&Self::label(), "access", None)),
-            }
-        }
+        defaults::access::<Self>(id.map(ToString::to_string))
     }
     /// 列表一页的取数，必须将 viewer 的租户与行级条件应用于查询及总数统计；平铺列表只实现这一个方法即可。
     fn list(
@@ -219,31 +211,22 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl Future<Output = Result<RecordPage, ResourceError>> + Send {
         async move { Ok(self.records(viewer).load(query).await?) }
     }
-    /// 树形子行与展开行的数据源，条件要求同 `list`；实现了它而没实现 `list` 时，列表页也从它取数，两者都不实现时列表页报错。
+    /// 树形子行与展开行的数据源，条件要求同 `list`；实现了它而没实现 `list` 时，列表页也从它取数。
     fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
-        match Self::procedures().and_then(|procedures| procedures.list) {
-            Some(name) => slots::records::<Self>(name, false),
-            None => SharedRecordSource::new(Unimplemented(Self::label())),
-        }
+        defaults::records::<Self>()
     }
     fn find(
         &self,
         _viewer: &Viewer,
         id: &Self::Id,
     ) -> impl Future<Output = Result<Self::Record, ResourceError>> + Send {
-        let input = slots::id_input(id);
-        async move {
-            let Some(name) = Self::procedures().and_then(|procedures| procedures.find) else {
-                return Err(not_implemented(&Self::label(), "find", None));
-            };
-            slots::decode::<Self, _>(slots::call(name, input).await?, "find")
-        }
+        defaults::find::<Self>(slots::id_input(id))
     }
     /// 是否参与 `Panel::with_global_search`。顶栏搜索框的占位文字据此列出能搜的范围；覆盖 `global_search` 的 Resource 同时覆盖它并返回 `true`。
     fn has_global_search() -> bool {
         Self::procedures().is_some_and(|procedures| procedures.search.is_some())
     }
-    /// `Panel::with_global_search` 顶栏搜索取数：在 `access(viewer, None)` 放行 `List` 后调用，按 `query.term()` 返回至多 `query.limit()` 条记录（租户与行级条件同 `list`），每条再经 `access` 核对 `View`；缺省 `Ok(None)` 不参与搜索。
+    /// `Panel::with_global_search` 顶栏搜索取数：在 `access(viewer, None)` 放行 `List` 后调用，按 `query.term()` 返回至多 `query.limit()` 条记录，每条再经 `access` 核对 `View`。
     fn global_search(
         &self,
         _viewer: &Viewer,
@@ -257,13 +240,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         data: &Value,
     ) -> impl Future<Output = Result<Self::Id, ResourceError>> + Send {
-        let input = data.clone();
-        async move {
-            let Some(name) = Self::procedures().and_then(|procedures| procedures.create) else {
-                return Err(not_implemented(&Self::label(), "create", None));
-            };
-            slots::created_id::<Self>(&slots::call(name, input).await?)
-        }
+        defaults::create::<Self>(data.clone())
     }
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
     fn update(
@@ -274,6 +251,24 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
         let input = slots::with_id(data, id);
         slot_write::<Self>(|procedures| procedures.update, "update", input)
+    }
+    /// 单列行内编辑，默认优先走 `patch` 槽位，否则委托给 `update`。
+    fn inline_edit(
+        &self,
+        viewer: &Viewer,
+        id: &Self::Id,
+        _column: &str,
+        data: &Value,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        defaults::inline_edit(self, viewer, id, data)
+    }
+    /// 拖拽重排回调，接收排序后的主键列表；默认走 `reorder` 槽位或返回未实现错误。
+    fn reorder(
+        &self,
+        _viewer: &Viewer,
+        ids: &[Self::Id],
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        defaults::reorder::<Self>(ids)
     }
     fn delete(
         &self,
@@ -308,13 +303,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _action: &str,
         id: Option<&Self::Id>,
     ) -> impl Future<Output = Result<bool, ResourceError>> + Send {
-        let id = id.map(ToString::to_string);
-        async move {
-            match Self::procedures().and_then(|procedures| procedures.actions) {
-                Some(name) => action_slot::allowed(name, id).await,
-                None => Ok(false),
-            }
-        }
+        defaults::authorize_action::<Self>(id.map(ToString::to_string))
     }
     /// 缺省调用动作槽位，input 是 `{ action, id }` 或 `{ action, ids, data }`；没有槽位时是「这项操作还没有开放」。
     fn run_action(
@@ -325,16 +314,10 @@ pub trait ResourceContract: Send + Sync + 'static {
         data: &Value,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
         let action = action.to_owned();
-        let (id, ids) = action_slot::target(target);
-        let data = data.clone();
-        async move {
-            match Self::procedures().and_then(|procedures| procedures.actions) {
-                Some(name) => action_slot::run(name, action, id, ids, data).await,
-                None => Err(not_implemented(&Self::label(), "run_action", Some(&action))),
-            }
-        }
+        let (id, ids) = super::action_slot::target(target);
+        defaults::run_action::<Self>(action, id, ids, data.clone())
     }
-    /// 表单页每次 mount 之后调用一次，返回值就是最终初始值。占号、写草稿、发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行：`Navigate` 是 SPA 换页，`Remount` 是换进程重建。
+    /// 表单页每次 mount 之后调用一次，返回值就是最终初始值。占号、写草稿、发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行。
     fn mount_form(
         &self,
         _viewer: &Viewer,

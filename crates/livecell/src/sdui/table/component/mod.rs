@@ -87,6 +87,52 @@ impl Table {
         self
     }
 
+    /// 返回所有列声明接管的行动作名（按声明顺序去重）。
+    pub fn claimed_action_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for column in &self.columns {
+            for action in column.claimed_actions() {
+                super::column::push_unique_action(&mut names, &action);
+            }
+        }
+        names
+    }
+
+    /// 读取指定列声明的行内动作名。
+    pub fn column_inline_action(&self, column: &str) -> Option<&str> {
+        self.columns
+            .iter()
+            .filter(|col| col.column().name == column)
+            .find_map(|col| col.inline_action())
+    }
+
+    /// 读取指定列声明的行内写操作 procedure 名。
+    pub fn column_inline_procedure(&self, column: &str) -> Option<&'static str> {
+        self.columns
+            .iter()
+            .filter(|col| col.column().name == column)
+            .find_map(|col| col.inline_procedure())
+    }
+
+    /// 列出所有列及其行内动作与 procedure 绑定。
+    pub fn inline_columns(&self) -> Vec<(&str, Option<&str>, Option<&'static str>)> {
+        self.columns
+            .iter()
+            .map(|col| {
+                (
+                    col.column().name.as_str(),
+                    col.inline_action(),
+                    col.inline_procedure(),
+                )
+            })
+            .collect()
+    }
+
+    /// 判断当前渲染/事件上下文下表格是否开启了行重排。
+    pub fn is_reorderable(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.rows.reorderable.get(ctx)
+    }
+
     /// 表格标题，渲染成 `<caption>`。
     pub fn caption(mut self, caption: impl IntoClosure<String>) -> Self {
         self.caption = Some(caption.into_closure());
@@ -144,6 +190,10 @@ impl Table {
         let edit = self.state.parse_edit(event)?;
         let record = self.state.find_record(&edit.key)?;
         let row = ctx.for_record(record.value());
+        let row_editable = self.rows.is_cell_editable(&edit.column, &row);
+        if !row_editable {
+            return None;
+        }
         let field_root = self.state.field_root();
         let accepted = self
             .columns
@@ -152,7 +202,8 @@ impl Table {
                 column.column().name == edit.column && column.column().visible.get(ctx)
             })
             .any(|column| {
-                let cell = PreparedColumn::new(column.column(), row, record, &field_root);
+                let cell = PreparedColumn::new(column.column(), row, record, &field_root)
+                    .with_row_editable(row_editable);
                 column.accepts_edit(&cell, &edit.value)
             });
         accepted.then_some(edit)

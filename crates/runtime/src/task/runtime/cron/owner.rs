@@ -86,6 +86,7 @@ impl CronRuntime {
         let mut due: Vec<(Instant, Arc<CronRecord>)> = state
             .schedules
             .values()
+            .filter(|record| !state.paused.contains(&record.id))
             .filter_map(|record| record.due().map(|due| (due, record.clone())))
             .filter(|(due, _)| *due <= now)
             .collect();

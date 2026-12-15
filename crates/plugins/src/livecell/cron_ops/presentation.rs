@@ -2,13 +2,15 @@
 
 use kxed_livecell::fly::i18n::builtin;
 use kxed_livecell::fly::sdui::{
-    cell_text, BadgeColumn, Closure, ClosureCtx, Color, DateColumn, Infolist, PageLanguage, Table,
-    TableState, Text, TextColumn, TextEntry,
+    cell_text, ActionToggleColumn, BadgeColumn, Closure, ClosureCtx, Color, DateColumn, Infolist,
+    PageLanguage, Table, TableState, Text, TextColumn, TextEntry,
 };
 use kxed_livecell::fly::{ActionScope, ResourceAction};
 use serde_json::Value;
 
 pub(super) const ACTION_TRIGGER: &str = "trigger";
+pub(super) const ACTION_PAUSE: &str = "pause";
+pub(super) const ACTION_RESUME: &str = "resume";
 
 pub(super) fn text(page: &impl PageLanguage, key: &str) -> String {
     builtin().text(page, key)
@@ -16,6 +18,14 @@ pub(super) fn text(page: &impl PageLanguage, key: &str) -> String {
 
 fn msg(key: &'static str) -> Closure<String> {
     Closure::new(move |ctx| builtin().text(ctx, key))
+}
+
+fn status_text(ctx: &ClosureCtx<'_>) -> String {
+    let key = match ctx.get("paused") {
+        Some(Value::Bool(true)) => "fly-cron-paused",
+        _ => "fly-cron-active",
+    };
+    builtin().text(ctx, key)
 }
 
 fn declared_text(ctx: &ClosureCtx<'_>) -> String {
@@ -72,6 +82,17 @@ fn display_description(ctx: &ClosureCtx<'_>) -> String {
 }
 
 pub(super) fn table(state: &TableState) -> Table {
+    let status = ActionToggleColumn::make("paused")
+        .label(msg("fly-cron-status"))
+        .state_using(|ctx| !kxed_livecell::fly::sdui::is_truthy(ctx.get("paused")))
+        .on_action(ACTION_RESUME)
+        .off_action(ACTION_PAUSE)
+        .on_label(msg("fly-cron-active"))
+        .off_label(msg("fly-cron-paused"))
+        .confirm_off(msg("fly-cron-pause-heading"))
+        .confirm_off_description(msg("fly-cron-pause-description"))
+        .confirm_off_color(Color::Warning)
+        .sortable();
     let declared = BadgeColumn::make("declared")
         .label(msg("fly-cron-declared"))
         .format_state_using(declared_text)
@@ -80,6 +101,7 @@ pub(super) fn table(state: &TableState) -> Table {
         .sortable();
     Table::make(state)
         .searchable()
+        .refreshable()
         .column(
             TextColumn::make("name")
                 .label(msg("fly-cron-name"))
@@ -88,6 +110,7 @@ pub(super) fn table(state: &TableState) -> Table {
                 .nowrap()
                 .sortable(),
         )
+        .column(status)
         .column(
             TextColumn::make("task")
                 .label(msg("fly-cron-task"))
@@ -156,6 +179,12 @@ pub(super) fn infolist(record: &Value) -> Infolist {
                 .format_state_using(overlap_text),
         )
         .entry(
+            TextEntry::make("paused")
+                .label(msg("fly-cron-status"))
+                .format_state_using(status_text)
+                .badge(),
+        )
+        .entry(
             TextEntry::make("declared")
                 .label(msg("fly-cron-declared"))
                 .format_state_using(declared_text)
@@ -170,7 +199,7 @@ pub(super) fn infolist(record: &Value) -> Infolist {
 }
 
 pub(super) fn actions() -> Vec<ResourceAction> {
-    vec![ResourceAction::new(ACTION_TRIGGER, ActionScope::Record)
+    let trigger = ResourceAction::new(ACTION_TRIGGER, ActionScope::Record)
         .configure(|action| {
             action
                 .label(msg("fly-cron-trigger"))
@@ -179,5 +208,16 @@ pub(super) fn actions() -> Vec<ResourceAction> {
                 .modal_description(msg("fly-cron-trigger-description"))
                 .modal_submit_label(msg("fly-cron-trigger"))
         })
-        .success_notification(Text::msg("fly-cron-trigger-done"))]
+        .success_notification(Text::msg("fly-cron-trigger-done"));
+    let pause = ResourceAction::new(ACTION_PAUSE, ActionScope::Record)
+        .configure(|action| action.label(msg("fly-cron-pause")).color(Color::Warning))
+        .popconfirm(msg("fly-cron-pause-heading"))
+        .confirm_description(msg("fly-cron-pause-description"))
+        .confirm_color(Color::Warning)
+        .confirm_label(msg("fly-cron-pause"))
+        .success_notification(Text::msg("fly-cron-pause-done"));
+    let resume = ResourceAction::new(ACTION_RESUME, ActionScope::Record)
+        .configure(|action| action.label(msg("fly-cron-resume")))
+        .success_notification(Text::msg("fly-cron-resume-done"));
+    vec![trigger, pause, resume]
 }

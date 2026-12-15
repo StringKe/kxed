@@ -514,6 +514,15 @@ fly-cron-trigger = अभी चलाएं
 fly-cron-trigger-heading = इस क्रॉन शेड्यूल को अभी चलाएं?
 fly-cron-trigger-description = नियमित शेड्यूल बदले बिना कार्य कतार में एक तत्काल निष्पादन सबमिट करता है।
 fly-cron-trigger-done = क्रॉन शेड्यूल चलाया गया
+fly-cron-status = स्थिति
+fly-cron-active = सक्रिय
+fly-cron-paused = रुका हुआ
+fly-cron-pause = रोकें
+fly-cron-pause-heading = इस क्रॉन शेड्यूल को रोकें?
+fly-cron-pause-description = जब तक आप इसे फिर से शुरू नहीं करते, यह शेड्यूल के अनुसार स्वचालित रूप से नहीं चलेगा; पहले से सबमिट किए गए रन पूरे होते हैं।
+fly-cron-pause-done = क्रॉन शेड्यूल रोक दिया गया
+fly-cron-resume = फिर से शुरू करें
+fly-cron-resume-done = क्रॉन शेड्यूल फिर से शुरू हुआ
 
 ## व्यक्तिगत API टोकन
 
@@ -708,3 +717,5 @@ fly-passkeys-login-failed = पासकी प्रमाणीकरण व�
 fly-passkeys-invalid-name = डिवाइस का नाम 1 से 64 वर्णों के बीच होना चाहिए
 fly-passkeys-duplicate = यह पासकी पहले से पंजीकृत है
 fly-passkeys-not-found = पासकी नहीं मिली
+fly-quick-edit = त्वरित संपादन
+fly-reordered = क्रम अपडेट किया गया

@@ -63,6 +63,11 @@ pub(super) async fn tick(
     let mut consecutive = 0;
     for schedule in due.schedules {
         let key = (schedule.admission.id, schedule.incarnation);
+        if shared.cron.is_paused(schedule.admission.id) {
+            consecutive = 0;
+            skip(&skipped, key, now + shared.settings.storage_poll_interval());
+            continue;
+        }
         match occurrences(
             &store,
             &shared,

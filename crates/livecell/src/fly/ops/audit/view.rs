@@ -37,6 +37,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
             ("authz_decision", Color::Default),
             ("denied", Color::Danger),
         ])
+        .quick_filter()
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("kind")));
     let entity = TextColumn::make("entity")
         .label(msg("fly-audit-log-entity"))
@@ -48,6 +49,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
             let raw = cell_text(ctx.get("entity"));
             localized_entity(ctx, &raw)
         })
+        .quick_filter()
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("entity")));
     let action = BadgeColumn::make("action")
         .label(msg("fly-audit-log-action"))
@@ -138,6 +140,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
         .nowrap();
 
     let mut table = Table::make(state)
+        .refreshable()
         .column(created_at)
         .column(kind)
         .column(entity)

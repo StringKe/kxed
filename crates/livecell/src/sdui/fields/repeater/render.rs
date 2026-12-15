@@ -171,7 +171,7 @@ impl Repeater {
     }
 
     /// 可复制的条目把渲染过的字段登记给 runtime，`$field.duplicate` 只复制这些字段。
-    pub(super) fn item_actions<'a>(
+    pub(super) fn build_item_actions<'a>(
         &self,
         prepared: &'a PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
@@ -214,7 +214,7 @@ impl Repeater {
                     })
                 });
             let shell_attrs = item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, plan);
-            let actions = self.item_actions(prepared, ctx, index, key, rendered, plan);
+            let actions = self.build_item_actions(prepared, ctx, index, key, rendered, plan);
             sink.render(view! {
                 <div ..shell_attrs>
                     {Lazy::new(|s| {
@@ -224,7 +224,14 @@ impl Repeater {
                             plan,
                             s,
                             Lazy::new(|s| {
-                                actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s);
+                                actions.render(
+                                    plan,
+                                    ElementKind::REPEATER_ACTIONS,
+                                    ctx,
+                                    &item_ctx,
+                                    self.custom_item_actions(),
+                                    s,
+                                );
                             }),
                         );
                     })}
@@ -281,14 +288,25 @@ impl Repeater {
         let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
         for (index, key) in keys.iter().enumerate() {
             let item_name = format!("{}.{index}", prepared.name);
+            let item_name_ref = item_name.as_str();
+            let action_ctx = ctx.for_scope(item_name_ref).locked_if(!plan.interactive);
             let shell_attrs =
                 item_shell_attrs(ElementKind::REPEATER_SIMPLE_ITEM, prepared, key, plan);
             let actions =
-                self.item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);
+                self.build_item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);
             sink.render(view! {
                 <div ..shell_attrs>
-                    {Lazy::new(|s| build(&item_name).render_schema(&item_ctx, s))}
-                    {Lazy::new(|s| actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s))}
+                    {Lazy::new(|s| build(item_name_ref).render_schema(&item_ctx, s))}
+                    {Lazy::new(|s| {
+                        actions.render(
+                            plan,
+                            ElementKind::REPEATER_ACTIONS,
+                            ctx,
+                            &action_ctx,
+                            self.custom_item_actions(),
+                            s,
+                        );
+                    })}
                 </div>
             });
         }

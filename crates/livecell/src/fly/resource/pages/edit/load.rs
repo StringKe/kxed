@@ -74,6 +74,8 @@ impl<R: ResourceContract> EditPage<R> {
         if let Some(expected) = expected {
             self.version.set_expected(expected);
         }
+        self.actions
+            .set_record_values([(id.to_string(), prepared.clone())]);
         self.record = prepared.clone();
         self.form.fill(prepared);
         self.form.set_async_options(options);

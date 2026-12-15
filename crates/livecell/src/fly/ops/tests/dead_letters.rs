@@ -86,3 +86,99 @@ fn dead_letters_table_defaults_to_failed_at_desc_and_declares_sortable_columns()
     assert!(caps.allows_sort("failed_at"));
     assert!(caps.allows_sort("name"));
 }
+
+#[tokio::test]
+async fn dead_letters_table_renders_refresh_record_popconfirm_and_bulk_modal() {
+    use crate::fly::ListPage;
+    use crate::sdui::{
+        ComponentFuture, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind,
+        ProcedureRunner, Viewer,
+    };
+    use serde_json::{json, Value};
+    use std::any::Any;
+    use std::sync::Arc;
+
+    struct DeadLetterSlots;
+
+    impl ProcedureRunner for DeadLetterSlots {
+        fn call<'a>(
+            &'a self,
+            _: &'a Viewer,
+            name: &'a str,
+            _: Value,
+        ) -> ComponentFuture<'a, LiveResult<Value>> {
+            Box::pin(async move {
+                match name {
+                    "ops.dead_letters.access" => Ok(json!(["list", "view"])),
+                    "ops.dead_letters.list" => Ok(json!({
+                        "data": [
+                            {"id": "dl-1", "name": "mail", "failed_at": "2026-12-10T01:00:00Z"},
+                            {"id": "dl-2", "name": "sync", "failed_at": "2026-12-10T02:00:00Z"}
+                        ],
+                        "meta": {"has_more": false, "next_cursor": null}
+                    })),
+                    _ => Ok(Value::Null),
+                }
+            })
+        }
+
+        fn admit_many<'a>(
+            &'a self,
+            _: &'a Viewer,
+            _: &'a str,
+            keys: Vec<Value>,
+        ) -> ComponentFuture<'a, LiveResult<Vec<bool>>> {
+            Box::pin(async move { Ok(vec![true; keys.len().max(1)]) })
+        }
+
+        fn validate<'a>(
+            &'a self,
+            _: &'a Viewer,
+            _: &'a str,
+            _: Value,
+        ) -> ComponentFuture<'a, LiveResult> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn describe(&self, name: &str) -> Option<ProcedureInfo> {
+            Some(ProcedureInfo::new(
+                ProcedureKind::Mutation,
+                false,
+                name != "ops.dead_letters.list",
+            ))
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    assert!(runtime.set_procedure_runner(Arc::new(DeadLetterSlots)));
+    runtime
+        .page("/dead-letters", || ListPage::make(page()))
+        .unwrap();
+
+    let mut mounted = runtime.test("/dead-letters", operator()).await.unwrap();
+    mounted
+        .set(
+            "field:$table.dead-letters.selected",
+            json!(["dl-1", "dl-2"]),
+        )
+        .sync()
+        .await
+        .unwrap();
+    let html = crate::fly::strip_kx_anchors(mounted.html());
+    assert!(
+        html.contains("data-livecell-click=\"$table.dead-letters.$reload\""),
+        "{html}"
+    );
+    assert!(html.contains("Refresh</button>"), "{html}");
+    assert!(html.contains("Replay this dead letter?"), "{html}");
+    assert!(html.contains("Purge this dead letter?"), "{html}");
+    assert!(html.contains("Replay these dead letters?"), "{html}");
+    assert!(html.contains("Purge these dead letters?"), "{html}");
+    assert!(html.contains("kxed-popconfirm-panel"), "{html}");
+    assert!(html.contains("kxed-modal"), "{html}");
+    super::assert_csp_subset(&html);
+}

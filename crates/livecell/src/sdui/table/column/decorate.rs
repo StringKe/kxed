@@ -99,6 +99,8 @@ impl PreparedColumn<'_> {
     pub(crate) fn decorated_str(&self, text: &str, sink: &mut RenderSink<'_>) {
         let column = self.column();
         if column.url.is_none()
+            && !self.has_filter_url()
+            && column.cell_action.is_none()
             && !self.has_active_record_link()
             && column.icon.is_none()
             && !column.copyable.get(self.ctx())

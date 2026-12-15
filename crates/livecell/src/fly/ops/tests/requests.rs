@@ -62,3 +62,19 @@ fn requests_table_defaults_to_started_at_desc_and_declares_sortable_columns() {
         assert!(caps.allows_sort(col), "{col} must be sortable");
     }
 }
+
+#[tokio::test]
+async fn requests_table_is_refreshable_and_csp_compliant() {
+    use crate::fly::strip_kx_anchors;
+    use crate::sdui::{ClosureCtx, MemoryRecords, RenderCtx, SchemaComponentExt, TableState};
+
+    let mut state = TableState::new("requests", MemoryRecords::new([]));
+    state.load().await;
+    let zh = Language::parse("zh-CN").unwrap();
+    let page_lang = RenderCtx::new("p", 0).with_locale(zh.locale(), zh.catalog());
+    let ctx = ClosureCtx::empty().with_page_language(page_lang);
+    let html = strip_kx_anchors(&RequestsResource::table(&state).render_schema_to_string(&ctx));
+    assert!(html.contains(&state.reload_action()), "{html}");
+    assert!(html.contains(">刷新</button>"), "{html}");
+    super::assert_csp_subset(&html);
+}

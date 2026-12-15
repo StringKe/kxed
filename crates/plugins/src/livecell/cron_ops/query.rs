@@ -18,6 +18,7 @@ const MAX_FETCH_PAGES: usize = 64;
 enum SortColumn {
     Name,
     Task,
+    Paused,
     Declared,
     NextFireAt,
 }
@@ -27,6 +28,7 @@ impl SortColumn {
         match column {
             "name" => Some(Self::Name),
             "task" => Some(Self::Task),
+            "paused" => Some(Self::Paused),
             "declared" => Some(Self::Declared),
             "next_fire_at" => Some(Self::NextFireAt),
             _ => None,
@@ -147,6 +149,7 @@ fn compare_column(
     match column {
         SortColumn::Name => apply_direction(cmp_text(&left.name, &right.name), direction),
         SortColumn::Task => apply_direction(cmp_text(&left.task, &right.task), direction),
+        SortColumn::Paused => apply_direction(left.paused.cmp(&right.paused), direction),
         SortColumn::Declared => apply_direction(left.declared.cmp(&right.declared), direction),
         SortColumn::NextFireAt => {
             cmp_next_fire_at(left.next_fire_at, right.next_fire_at, direction)

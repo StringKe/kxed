@@ -1,4 +1,5 @@
 mod action_bar;
+mod action_columns;
 mod aggregate;
 mod bench;
 mod capabilities;
@@ -13,6 +14,7 @@ mod filter_rules;
 mod filter_standalone;
 mod grid;
 mod hooks;
+mod inline_shortcuts;
 mod last_page;
 mod layout;
 mod loading;

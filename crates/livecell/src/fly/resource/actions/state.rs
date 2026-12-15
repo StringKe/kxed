@@ -4,14 +4,38 @@ use crate::fly::resource::access::{authorize_bounded, settle_row};
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
 use crate::sdui::{modal_scope, ComponentEvent, FormState, ProcedureRunner, Viewer};
 use futures_util::FutureExt;
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct ActionState {
     pub(super) actions: Vec<ResourceAction>,
     pub(super) allowed: BTreeMap<String, BTreeSet<Option<String>>>,
     pub(super) records: BTreeSet<String>,
+    pub(super) record_values: BTreeMap<String, Value>,
+    pub(super) viewer: Option<Viewer>,
+    pub(super) namespace: Option<String>,
     pub(super) bulk: bool,
     pub(super) forms: BTreeMap<String, FormState>,
+}
+
+pub(super) fn method_for_namespace(namespace: Option<&str>, action: &str) -> String {
+    match namespace {
+        Some(ns) if !ns.is_empty() => format!("fly_action:{ns}:{action}"),
+        _ => format!("$resource.action.{action}"),
+    }
+}
+
+pub(super) fn action_key_for_namespace(
+    namespace: Option<&str>,
+    action: &str,
+    record: Option<&str>,
+) -> String {
+    match (namespace, record) {
+        (Some(ns), Some(id)) if !ns.is_empty() => format!("fly-action:{ns}:{action}:{id}"),
+        (Some(ns), None) if !ns.is_empty() => format!("fly-action:{ns}:{action}"),
+        (_, Some(id)) => format!("$resource.action.{action}:{id}"),
+        (_, None) => format!("$resource.action.{action}"),
+    }
 }
 
 impl ActionState {
@@ -29,9 +53,37 @@ impl ActionState {
             actions,
             allowed: BTreeMap::new(),
             records: BTreeSet::new(),
+            record_values: BTreeMap::new(),
+            viewer: None,
+            namespace: None,
             bulk: false,
             forms: BTreeMap::new(),
         }
+    }
+
+    /// 隔离同页多个子表或嵌入视图的动作 wire 方法名与表单作用域 key。
+    #[must_use]
+    pub fn with_namespace(mut self, ns: impl Into<String>) -> Self {
+        let ns = ns.into();
+        self.namespace = (!ns.is_empty()).then_some(ns);
+        self
+    }
+
+    pub fn method_for(&self, action: &str) -> String {
+        method_for_namespace(self.namespace.as_deref(), action)
+    }
+
+    pub fn action_key(&self, action: &str, record: Option<&str>) -> String {
+        action_key_for_namespace(self.namespace.as_deref(), action, record)
+    }
+
+    pub fn set_record_values(&mut self, values: impl IntoIterator<Item = (String, Value)>) {
+        self.record_values = values.into_iter().collect();
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn record_values_mut(&mut self) -> &mut BTreeMap<String, Value> {
+        &mut self.record_values
     }
 
     /// `runner` 是页面 ctx 的 `procedures().ok().map(|p| p.runner())`，绑定 procedure 的动作用它判放行。
@@ -98,7 +150,7 @@ impl ActionState {
                     let scoped = key
                         .as_deref()
                         .filter(|_| action.scope == ActionScope::Record);
-                    keys.insert(action.key(scoped));
+                    keys.insert(self.action_key(&action.name, scoped));
                     if let Some(grants) = allowed.get_mut(&action.name) {
                         grants.insert(key);
                     }
@@ -135,7 +187,7 @@ impl ActionState {
             }
             let key = record.map(|(key, _)| key.as_str());
             let scoped = key.filter(|_| action.scope == ActionScope::Record);
-            keys.insert(action.key(scoped));
+            keys.insert(self.action_key(&action.name, scoped));
             if let Some(grants) = allowed.get_mut(&action.name) {
                 grants.insert(key.map(str::to_string));
             }
@@ -148,6 +200,9 @@ impl ActionState {
         }
         self.allowed = allowed;
         self.records = records;
+        self.record_values
+            .retain(|key, _| self.records.contains(key));
+        self.viewer = Some(viewer.clone());
         self.bulk = bulk;
         Ok(())
     }
@@ -160,7 +215,7 @@ impl ActionState {
     pub(crate) fn declared_transfer(&self, target: &str) -> Option<&ResourceAction> {
         self.actions.iter().find(|action| {
             matches!(action.kind, ActionKind::Export | ActionKind::Import)
-                && action.method() == target
+                && self.method_for(&action.name) == target
         })
     }
 
@@ -176,6 +231,8 @@ impl ActionState {
     pub fn clear(&mut self) {
         self.allowed.clear();
         self.records.clear();
+        self.record_values.clear();
+        self.viewer = None;
         self.forms.clear();
     }
 }

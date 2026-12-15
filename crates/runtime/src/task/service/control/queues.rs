@@ -4,9 +4,9 @@ use super::super::{ServiceInner, TaskService};
 use super::rows::ControlFault;
 use crate::task::storage::{expiry_ms, ControlKind, ControlRow, TaskStoreError};
 use crate::task::TaskControlError;
-use crate::task::{DEFAULT_TASK_QUEUE, MAX_TASK_QUEUE_NAME_BYTES};
+use crate::task::{CronScheduleId, DEFAULT_TASK_QUEUE, MAX_TASK_QUEUE_NAME_BYTES};
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -36,7 +36,9 @@ pub enum QueueControlError {
     UnknownQueue { name: String, known: String },
     #[error("queue concurrency must be in 1..={limit}, the value of tasks.concurrency")]
     InvalidConcurrency { limit: usize },
-    #[error("a pause must last between 1ms and 366 days; pause without a duration to hold until resumed")]
+    #[error(
+        "a pause must last between 1ms and 366 days; pause without a duration to hold until resumed"
+    )]
     InvalidDuration,
     #[error("Task control operation timed out")]
     Timeout,
@@ -209,6 +211,7 @@ impl TaskService {
         self.publish_maintenance(read.as_deref().ok()).await;
         let rows = read?;
         let mut paused = BTreeSet::new();
+        let mut paused_crons = HashSet::new();
         let mut limits = BTreeMap::new();
         let ceiling = self.inner.settings.concurrency;
         for row in &rows {
@@ -220,10 +223,17 @@ impl TaskService {
                     let limit = usize::try_from(row.state).unwrap_or(ceiling);
                     limits.insert(row.name.clone(), limit.min(ceiling).max(1));
                 }
+                ControlKind::CronPause => {
+                    if let Ok(id) = row.name.parse::<CronScheduleId>() {
+                        paused_crons.insert(id);
+                    }
+                }
                 _ => {}
             }
         }
-        if self.inner.runtime.queue_slots.apply(&paused, &limits) {
+        let queue_changed = self.inner.runtime.queue_slots.apply(&paused, &limits);
+        let cron_changed = self.inner.runtime.cron.apply_paused(&paused_crons);
+        if queue_changed || cron_changed {
             self.inner.runtime.notify.notify_one();
         }
         Ok(rows)

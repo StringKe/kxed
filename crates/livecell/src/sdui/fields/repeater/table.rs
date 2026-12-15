@@ -119,7 +119,7 @@ impl Repeater {
                     }
                 })
             });
-        let actions = self.item_actions(prepared, ctx, index, key, rendered, plan);
+        let actions = self.build_item_actions(prepared, ctx, index, key, rendered, plan);
         sink.render(view! {
             <tr ..row>
                 {Lazy::new(|s| {
@@ -127,7 +127,16 @@ impl Repeater {
                     s.merge_assets(&cells_assets);
                 })}
                 <td>
-                    {Lazy::new(|s| actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s))}
+                    {Lazy::new(|s| {
+                        actions.render(
+                            plan,
+                            ElementKind::REPEATER_ACTIONS,
+                            ctx,
+                            &item_ctx,
+                            self.custom_item_actions(),
+                            s,
+                        );
+                    })}
                 </td>
             </tr>
         });

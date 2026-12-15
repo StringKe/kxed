@@ -154,6 +154,16 @@ impl Action {
         self
     }
 
+    pub(crate) fn resolved_wire(mut self, arguments: Vec<Value>, metadata: Value) -> Self {
+        self.arguments = Closure::value(arguments);
+        self.metadata = Closure::value(metadata);
+        self
+    }
+
+    pub(crate) fn fills_from_record(&self) -> bool {
+        self.modal.as_ref().is_some_and(Modal::fills_from_record)
+    }
+
     /// 本 action 的 key。handler 用它配合 `modal_field` 拼出 modal 表单的 field path。
     pub fn resolved_key(&self, ctx: &ClosureCtx<'_>) -> String {
         match &self.key {

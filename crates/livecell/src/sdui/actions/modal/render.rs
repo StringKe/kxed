@@ -40,7 +40,7 @@ pub(super) fn render(
         .map(|description| description.get(ctx));
 
     let scope = super::modal_scope(key);
-    let form = ctx.for_page_scope(&scope);
+    let form = modal.form_ctx(ctx, &scope);
     let mut body_buf = HtmlBuffer::new();
     {
         let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);

@@ -62,7 +62,8 @@ impl SqlTaskStore {
             .add(Expr::col("until_unix_ms").gt(self.now()));
         let public_kind = Cond::any()
             .add(Expr::col("kind").lt(exclusive::EXCLUSIVE))
-            .add(Expr::col("kind").eq(ControlKind::PeerSeed.code()));
+            .add(Expr::col("kind").eq(ControlKind::PeerSeed.code()))
+            .add(Expr::col("kind").eq(ControlKind::CronPause.code()));
         let query = Query::select()
             .columns(["kind", "name", "state", "until_unix_ms", "payload"])
             .from(self.control_table())

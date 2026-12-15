@@ -5,9 +5,24 @@ use super::super::Frame;
 use super::{labelled_select, wired_select};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::pagination::markup;
+use crate::sdui::schema::Color;
 use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::url::KEY_PER_PAGE;
-use crate::sdui::RenderSink;
+use crate::sdui::{Button, RenderSink};
+
+/// 工具条一键刷新按钮，点击走与错误态重试相同的 `$table.<表>.$reload`。
+pub(super) fn refresh_button(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    if !frame.table.toolbar.refreshable {
+        return;
+    }
+    let label = frame.table.toolbar.refresh_label.get(&frame.ctx);
+    Button::make(label)
+        .color(Color::Default)
+        .outlined()
+        .icon(crate::sdui::icons::refresh())
+        .action(frame.state.reload_action())
+        .render_with_context(&frame.ctx, sink);
+}
 
 /// 密度下拉。它是视图偏好，事件返回 `Unchanged`，产品按 `matches_location` 决定是否写回 URL。
 pub(super) fn density_select(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {

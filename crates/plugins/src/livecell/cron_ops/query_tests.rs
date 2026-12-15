@@ -88,6 +88,14 @@ impl CronAdmin for PagedCronAdmin {
     fn trigger<'a>(&'a self, _id: &'a str) -> ComponentFuture<'a, Result<String, ResourceError>> {
         Box::pin(async move { Ok("task-1".to_owned()) })
     }
+
+    fn pause<'a>(&'a self, _id: &'a str) -> ComponentFuture<'a, Result<(), ResourceError>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    fn resume<'a>(&'a self, _id: &'a str) -> ComponentFuture<'a, Result<(), ResourceError>> {
+        Box::pin(async move { Ok(()) })
+    }
 }
 
 fn ts(secs: u64) -> Option<SystemTime> {
@@ -99,6 +107,7 @@ fn schedule(
     name: &str,
     task: &str,
     declared: bool,
+    paused: bool,
     next_fire_at: Option<SystemTime>,
 ) -> CronScheduleView {
     CronScheduleView {
@@ -111,18 +120,19 @@ fn schedule(
         misfire: "default".to_owned(),
         overlap: "default".to_owned(),
         declared,
+        paused,
         next_fire_at,
     }
 }
 
 fn fixture_rows() -> Vec<CronScheduleView> {
     vec![
-        schedule("id-1", "zeta-none", "jobs.sync", false, None),
-        schedule("id-2", "beta", "jobs.report", true, ts(3_000)),
-        schedule("id-3", "alpha", "jobs.cleanup", true, None),
-        schedule("id-4", "delta-sync", "jobs.sync", true, ts(1_000)),
-        schedule("id-5", "gamma", "jobs.cleanup", false, ts(2_000)),
-        schedule("id-6", "epsilon-sync", "jobs.sync", false, ts(1_000)),
+        schedule("id-1", "zeta-none", "jobs.sync", false, true, None),
+        schedule("id-2", "beta", "jobs.report", true, false, ts(3_000)),
+        schedule("id-3", "alpha", "jobs.cleanup", true, true, None),
+        schedule("id-4", "delta-sync", "jobs.sync", true, false, ts(1_000)),
+        schedule("id-5", "gamma", "jobs.cleanup", false, true, ts(2_000)),
+        schedule("id-6", "epsilon-sync", "jobs.sync", false, false, ts(1_000)),
     ]
 }
 
@@ -198,7 +208,16 @@ async fn table_defaults_and_headers_declare_sortable_columns_and_default_aria_so
     assert!(th_for_label(html, "Next fire").contains("aria-sort=\"ascending\""));
     assert!(th_for_label(html, "Name").contains("aria-sort=\"none\""));
     assert!(th_for_label(html, "Task").contains("aria-sort=\"none\""));
-    assert!(th_for_label(html, "Status").contains("aria-sort=\"none\""));
+    let status_ths: Vec<&str> = html
+        .split("<th")
+        .skip(1)
+        .filter_map(|chunk| chunk.split("</th").next())
+        .filter(|cell| cell.contains("Status"))
+        .collect();
+    assert_eq!(status_ths.len(), 2);
+    assert!(status_ths
+        .iter()
+        .all(|cell| cell.contains("aria-sort=\"none\"")));
     assert!(!th_for_label(html, "Expression").contains("aria-sort="));
     assert!(!th_for_label(html, "Misfire").contains("aria-sort="));
     assert!(!th_for_label(html, "Overlap").contains("aria-sort="));
@@ -223,110 +242,66 @@ async fn table_defaults_and_headers_declare_sortable_columns_and_default_aria_so
 }
 
 #[tokio::test]
-async fn single_column_sorts_cover_name_task_declared_and_next_fire_at_none_last() {
+async fn single_column_sorts_cover_name_task_paused_declared_and_next_fire_at_none_last() {
     let resource = resource_with(fixture_rows(), 2);
     let viewer = operator();
-    let cases: &[(&str, TableSort, [&str; 6])] = &[
+    let cases: &[(&str, TableSort, &str)] = &[
         (
             "name asc",
             TableSort::ascending("name"),
-            [
-                "alpha",
-                "beta",
-                "delta-sync",
-                "epsilon-sync",
-                "gamma",
-                "zeta-none",
-            ],
+            "alpha,beta,delta-sync,epsilon-sync,gamma,zeta-none",
         ),
         (
             "name desc",
             TableSort::descending("name"),
-            [
-                "zeta-none",
-                "gamma",
-                "epsilon-sync",
-                "delta-sync",
-                "beta",
-                "alpha",
-            ],
+            "zeta-none,gamma,epsilon-sync,delta-sync,beta,alpha",
         ),
         (
             "task asc",
             TableSort::ascending("task"),
-            [
-                "alpha",
-                "gamma",
-                "beta",
-                "delta-sync",
-                "epsilon-sync",
-                "zeta-none",
-            ],
+            "alpha,gamma,beta,delta-sync,epsilon-sync,zeta-none",
         ),
         (
             "task desc",
             TableSort::descending("task"),
-            [
-                "zeta-none",
-                "epsilon-sync",
-                "delta-sync",
-                "beta",
-                "gamma",
-                "alpha",
-            ],
+            "zeta-none,epsilon-sync,delta-sync,beta,gamma,alpha",
+        ),
+        (
+            "paused asc",
+            TableSort::ascending("paused"),
+            "beta,delta-sync,epsilon-sync,alpha,gamma,zeta-none",
+        ),
+        (
+            "paused desc",
+            TableSort::descending("paused"),
+            "zeta-none,gamma,alpha,epsilon-sync,delta-sync,beta",
         ),
         (
             "declared asc",
             TableSort::ascending("declared"),
-            [
-                "epsilon-sync",
-                "gamma",
-                "zeta-none",
-                "alpha",
-                "beta",
-                "delta-sync",
-            ],
+            "epsilon-sync,gamma,zeta-none,alpha,beta,delta-sync",
         ),
         (
             "declared desc",
             TableSort::descending("declared"),
-            [
-                "delta-sync",
-                "beta",
-                "alpha",
-                "zeta-none",
-                "gamma",
-                "epsilon-sync",
-            ],
+            "delta-sync,beta,alpha,zeta-none,gamma,epsilon-sync",
         ),
         (
             "next_fire_at asc",
             TableSort::ascending("next_fire_at"),
-            [
-                "delta-sync",
-                "epsilon-sync",
-                "gamma",
-                "beta",
-                "alpha",
-                "zeta-none",
-            ],
+            "delta-sync,epsilon-sync,gamma,beta,alpha,zeta-none",
         ),
         (
             "next_fire_at desc",
             TableSort::descending("next_fire_at"),
-            [
-                "beta",
-                "gamma",
-                "epsilon-sync",
-                "delta-sync",
-                "zeta-none",
-                "alpha",
-            ],
+            "beta,gamma,epsilon-sync,delta-sync,zeta-none,alpha",
         ),
     ];
     for (label, sort, expected) in cases {
-        let actual = sorted_names(&resource, &viewer, std::slice::from_ref(sort)).await;
-        assert_eq!(actual, expected.as_slice(), "case `{label}` failed");
+        let actual = sorted_names(&resource, &viewer, std::slice::from_ref(sort))
+            .await
+            .join(",");
+        assert_eq!(actual, *expected, "case `{label}` failed");
     }
 }
 

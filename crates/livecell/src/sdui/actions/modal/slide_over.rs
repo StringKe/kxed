@@ -24,7 +24,7 @@ pub(super) fn render(
     sink: &mut RenderSink<'_>,
 ) {
     let scope_name = modal_scope(key);
-    let form_ctx = ctx.for_page_scope(&scope_name);
+    let form_ctx = modal.form_ctx(ctx, &scope_name);
     let mut form_buf = HtmlBuffer::new();
     {
         let mut form_sink = RenderSink::new(&mut form_buf, sink.assets);

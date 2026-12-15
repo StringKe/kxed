@@ -14,6 +14,7 @@ mod scope;
 mod set;
 #[cfg(test)]
 mod tests;
+mod toggle;
 
 pub use crate::sdui::schema::IconPosition;
 pub use action::Action;
@@ -29,6 +30,7 @@ pub use link::Link;
 pub use modal::{modal_field, modal_scope, Modal, MODAL_FIELD_ROOT};
 pub use post_form::PostForm;
 pub use presets::{CreateAction, DeleteAction, EditAction, ReplicateAction, ViewAction};
-pub use set::{ActionOutcome, ActionPlacement, ActionSet, ActionTrigger};
+pub use set::{ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger};
+pub use toggle::ToggleAction;
 
-crate::sdui::schema::impl_schema_render!(Action, ActionGroup, Button, Link, PostForm);
+crate::sdui::schema::impl_schema_render!(Action, ActionGroup, Button, Link, PostForm, ToggleAction);

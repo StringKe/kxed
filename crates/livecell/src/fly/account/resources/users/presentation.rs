@@ -1,15 +1,14 @@
 //! 用户管理页的表格、表单、详情与动作声明；这里只决定呈现，能不能用由 `UsersResource` 按调用者重新判定。
 
 use super::super::{
-    current_password_field, id_column, id_entry, status_column, status_entry, username_column,
-    username_entry,
+    current_password_field, id_column, id_entry, status_entry, username_column, username_entry,
 };
 use crate::fly::account::{AccountRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::{builtin, msg};
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule, Schema, Table,
-    TableState, Text, TextColumn, TextEntry, TextInput,
+    cell_text, ActionToggleColumn, BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule,
+    Schema, Table, TableState, Text, TextColumn, TextEntry, TextInput,
 };
 use serde_json::{json, Value};
 
@@ -83,6 +82,13 @@ fn name_field(name: &'static str, label: &'static str, hint: &'static str) -> Te
 }
 
 pub(super) fn table(state: &TableState) -> Table {
+    let status = ActionToggleColumn::make("disabled")
+        .label(msg("fly-users-status"))
+        .state_using(|ctx| !crate::sdui::is_truthy(ctx.get("disabled")))
+        .on_action(ENABLE)
+        .off_action(DISABLE)
+        .on_label(msg("fly-users-active"))
+        .off_label(msg("fly-users-disabled"));
     let two_factor = BadgeColumn::make("totp_enabled")
         .label(msg("fly-users-two-factor"))
         .format_state_using(two_factor_text)
@@ -91,7 +97,7 @@ pub(super) fn table(state: &TableState) -> Table {
         .column(id_column().toggleable_hidden())
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
-        .column(status_column())
+        .column(status)
         .column(two_factor)
         .searchable()
         .search_placeholder(msg("fly-users-search"))
@@ -138,7 +144,7 @@ pub(super) fn infolist(record: &Value) -> Infolist {
 }
 
 #[cfg(test)]
-mod presentation_tests {
+mod layout_tests {
     use super::*;
     use crate::sdui::table::{MemoryRecords, TableState};
 
@@ -314,3 +320,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "presentation_tests.rs"]
+mod presentation_tests;

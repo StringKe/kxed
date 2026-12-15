@@ -514,6 +514,15 @@ fly-cron-trigger = Trigger now
 fly-cron-trigger-heading = Trigger this cron schedule now?
 fly-cron-trigger-description = Submits one immediate run to the task queue without changing the regular schedule.
 fly-cron-trigger-done = Cron schedule triggered
+fly-cron-status = Status
+fly-cron-active = Active
+fly-cron-paused = Paused
+fly-cron-pause = Pause
+fly-cron-pause-heading = Pause this cron schedule?
+fly-cron-pause-description = Automatic runs stop firing on schedule until you resume it; runs already submitted finish.
+fly-cron-pause-done = Cron schedule paused
+fly-cron-resume = Resume
+fly-cron-resume-done = Cron schedule resumed
 
 ## Personal API tokens
 
@@ -708,3 +717,5 @@ fly-passkeys-login-failed = Passkey authentication failed
 fly-passkeys-invalid-name = Device name must be between 1 and 64 characters
 fly-passkeys-duplicate = This passkey is already registered
 fly-passkeys-not-found = Passkey not found
+fly-quick-edit = Quick edit
+fly-reordered = Order updated

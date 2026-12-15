@@ -8,9 +8,9 @@ use crate::fly::{
     ResourceProcedures,
 };
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, Infolist, NumberColumn, NumberEntry,
-    PageLanguage, PreEscaped, Schema, Table, TableQuery, TableSort, TableState, Text, TextColumn,
-    TextEntry, Viewer,
+    cell_text, ActionToggleColumn, ClosureCtx, Color, DateColumn, Infolist, NumberColumn,
+    NumberEntry, PageLanguage, PreEscaped, Schema, Table, TableQuery, TableSort, TableState, Text,
+    TextColumn, TextEntry, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -125,17 +125,23 @@ impl ResourceContract for QueuesResource {
     fn table(state: &TableState) -> Table {
         let count =
             |name: &str, label: &'static str| NumberColumn::make(name).label(msg(label)).sortable();
-        let status = BadgeColumn::make("paused")
+        let status = ActionToggleColumn::make("paused")
             .label(msg("fly-queues-status"))
-            .format_state_using(status_text)
-            .color_for("true", Color::Warning)
-            .color_for("false", Color::Success)
+            .state_using(|ctx| !crate::sdui::is_truthy(ctx.get("paused")))
+            .on_action(RESUME)
+            .off_action(PAUSE)
+            .on_label(msg("fly-queues-active"))
+            .off_label(msg("fly-queues-paused"))
+            .confirm_off(msg("fly-queues-pause-heading"))
+            .confirm_off_description(msg("fly-queues-pause-description"))
+            .confirm_off_color(Color::Warning)
             .sortable();
         let until = DateColumn::make("paused_until")
             .label(msg("fly-queues-paused-until"))
             .viewer_time_zone()
             .placeholder(until_placeholder);
         Table::make(state)
+            .refreshable()
             .column(
                 TextColumn::make("name")
                     .label(msg("fly-queues-name"))
@@ -207,15 +213,12 @@ impl ResourceContract for QueuesResource {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        let pause = ResourceAction::new(PAUSE, ActionScope::Record).configure(|action| {
-            action
-                .label(msg("fly-queues-pause"))
-                .color(Color::Warning)
-                .requires_confirmation()
-                .modal_heading(msg("fly-queues-pause-heading"))
-                .modal_description(msg("fly-queues-pause-description"))
-                .modal_submit_label(msg("fly-queues-pause"))
-        });
+        let pause = ResourceAction::new(PAUSE, ActionScope::Record)
+            .configure(|action| action.label(msg("fly-queues-pause")).color(Color::Warning))
+            .popconfirm(msg("fly-queues-pause-heading"))
+            .confirm_description(msg("fly-queues-pause-description"))
+            .confirm_color(Color::Warning)
+            .confirm_label(msg("fly-queues-pause"));
         let resume = ResourceAction::new(RESUME, ActionScope::Record)
             .configure(|action| action.label(msg("fly-queues-resume")));
         vec![

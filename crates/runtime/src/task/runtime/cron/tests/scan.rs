@@ -102,3 +102,35 @@ async fn a_non_owner_counts_a_merged_and_passed_backlog_once() {
         assert!(metrics.contains(ONE_SKIPPED), "{ownership:?}: {metrics}");
     }
 }
+
+#[tokio::test]
+async fn paused_schedule_is_hidden_from_due_scan_until_resumed() {
+    let registry = crate::task::registry::Registry::default();
+    registry.register_normal::<InsertProbe>().unwrap();
+    let runner = registry.runner::<InsertProbe>().unwrap();
+    let runtime = CronRuntime::new(2, 4, 4_096);
+    let record = fresh_record(runtime.insert(new_record(&runtime, &runner).await));
+    let due = runtime.next_due().expect("fresh schedule has next_due");
+
+    let paused = std::collections::HashSet::from([record.id]);
+    assert!(runtime.apply_paused(&paused));
+    assert!(!runtime.apply_paused(&paused));
+    assert!(runtime.is_paused(record.id));
+    assert_eq!(runtime.next_due(), None);
+
+    let metrics = TaskMetrics::default();
+    let mut handoffs = Vec::new();
+    let pendings = runtime.take_due_owned(
+        due + BACKLOG,
+        &Fixed(CronOwnership::Owned),
+        &TaskSettings::default(),
+        &metrics,
+        &mut handoffs,
+        4,
+    );
+    assert!(pendings.is_empty());
+
+    assert!(runtime.apply_paused(&std::collections::HashSet::new()));
+    assert!(!runtime.is_paused(record.id));
+    assert_eq!(runtime.next_due(), Some(due));
+}

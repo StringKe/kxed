@@ -98,7 +98,7 @@ impl TaskService {
     }
 
     /// 写入后立即读回并应用到本进程，其余进程在各自的下一个轮询间隔跟上。
-    pub(super) async fn put_control(
+    pub(in crate::task::service) async fn put_control(
         &self,
         row: ControlRow,
         expires_in: Option<Duration>,
@@ -122,7 +122,7 @@ impl TaskService {
         }
     }
 
-    pub(super) async fn delete_control(
+    pub(in crate::task::service) async fn delete_control(
         &self,
         kind: ControlKind,
         name: &str,

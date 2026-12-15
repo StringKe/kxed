@@ -1,5 +1,6 @@
 //! 一次单元格渲染的已解析态：求值根已换成整条记录，字段路径已按行限定。
 
+use super::action_binding::RowActionBindings;
 use super::chrome::{escape_segment, Column, EDIT_SEGMENT};
 use crate::sdui::panel::{declare_skeleton, RouteSkeleton};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -91,6 +92,9 @@ pub struct PreparedColumn<'a> {
     record: &'a Record,
     field_root: &'a str,
     record_link: Option<&'a RecordLink>,
+    filter_url: Option<String>,
+    row_editable: bool,
+    row_action_bindings: Option<&'a dyn RowActionBindings>,
 }
 
 impl<'a> PreparedColumn<'a> {
@@ -107,12 +111,38 @@ impl<'a> PreparedColumn<'a> {
             record,
             field_root,
             record_link: None,
+            filter_url: None,
+            row_editable: true,
+            row_action_bindings: None,
         }
     }
 
     pub const fn with_record_link(mut self, link: &'a RecordLink) -> Self {
         self.record_link = Some(link);
         self
+    }
+
+    pub(crate) fn with_filter_url(mut self, url: Option<String>) -> Self {
+        self.filter_url = url;
+        self
+    }
+
+    pub const fn with_row_editable(mut self, editable: bool) -> Self {
+        self.row_editable = editable;
+        self
+    }
+
+    pub const fn is_row_editable(&self) -> bool {
+        self.row_editable
+    }
+
+    pub const fn with_row_action_bindings(mut self, bindings: &'a dyn RowActionBindings) -> Self {
+        self.row_action_bindings = Some(bindings);
+        self
+    }
+
+    pub fn row_action_bindings(&self) -> Option<&'a dyn RowActionBindings> {
+        self.row_action_bindings
     }
 
     pub const fn ctx(&self) -> &ClosureCtx<'a> {
@@ -205,32 +235,66 @@ impl<'a> PreparedColumn<'a> {
             .data("livecell-debounce", debounce.as_millis().to_string())
     }
 
-    /// 按列的 `url` 把内容包成链接，没有列 URL 时回落到整行点击行为。href 与 Redirect 走同一道 scheme 白名单，被拒的 URL 不渲染链接而是原样交回内容。
+    /// 按列的 `url` 把内容包成链接，没有列 URL 时依次尝试快捷筛选链接、单元格动作与整行点击行为。href 与 Redirect 走同一道 scheme 白名单，被拒的 URL 不渲染链接而是原样交回内容。
     pub fn linked(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
-        let Some(url) = &self.column.url else {
-            self.record_linked(content, sink);
-            return;
-        };
-        let url = url.get(&self.ctx);
-        if url.is_empty() || !crate::sdui::url::is_safe_href(&url) {
-            self.record_linked(content, sink);
-            return;
+        if let Some(url) = &self.column.url {
+            let url = url.get(&self.ctx);
+            if !url.is_empty() && crate::sdui::url::is_safe_href(&url) {
+                let attrs = AttrBag::new().class(ElementKind::LINK.default_classes());
+                let attrs = if self.column.open_in_new_tab {
+                    attrs
+                        .attr("href", url)
+                        .attr("target", "_blank")
+                        .attr("rel", "noopener noreferrer")
+                } else {
+                    declare_skeleton(attrs, self.column.skeleton)
+                        .data("livecell-navigate", "")
+                        .attr("href", url)
+                };
+                let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
+                sink.render(crate::view! {
+                    <a ..&attrs>{&body}</a>
+                });
+                return;
+            }
         }
-        let attrs = AttrBag::new().class(ElementKind::LINK.default_classes());
-        let attrs = if self.column.open_in_new_tab {
-            attrs
-                .attr("href", url)
-                .attr("target", "_blank")
-                .attr("rel", "noopener noreferrer")
-        } else {
-            declare_skeleton(attrs, self.column.skeleton)
-                .data("livecell-navigate", "")
-                .attr("href", url)
-        };
-        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
-        sink.render(crate::view! {
-            <a ..&attrs>{&body}</a>
-        });
+        if let Some(href) = &self.filter_url {
+            if !href.is_empty() && crate::sdui::url::is_safe_href(href) {
+                let attrs = AttrBag::new()
+                    .class(ElementKind::LINK.default_classes())
+                    .class("kxed-table-filter-link")
+                    .data("livecell-navigate", "")
+                    .attr("href", href);
+                let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
+                sink.render(crate::view! {
+                    <a ..&attrs>{&body}</a>
+                });
+                return;
+            }
+        }
+        if let Some(action) = &self.column.cell_action {
+            let action = action.get(&self.ctx);
+            if !action.is_empty() {
+                let params = match &self.column.cell_action_arguments {
+                    Some(arguments) => arguments.get(&self.ctx),
+                    None => vec![Value::from(self.key())],
+                };
+                let encoded = serde_json::to_string(&params).unwrap_or_else(|_| "[]".to_string());
+                let attrs = inline_button_attrs()
+                    .data("livecell-click", action)
+                    .data("livecell-params", encoded);
+                let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
+                sink.render(crate::view! {
+                    <button ..&attrs>{&body}</button>
+                });
+                return;
+            }
+        }
+        self.record_linked(content, sink);
+    }
+
+    pub(super) fn has_filter_url(&self) -> bool {
+        self.filter_url.is_some()
     }
 
     pub(super) fn has_active_record_link(&self) -> bool {

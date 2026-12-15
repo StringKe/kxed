@@ -16,11 +16,12 @@ pub mod url;
 pub mod wire;
 
 pub use column::{
-    cell_text, column_style, escape_segment, unescape_segment, BadgeColumn, BooleanColumn,
-    CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnGroup,
-    ColumnOption, DateColumn, IconColumn, ImageColumn, MoneyColumn, NumberColumn, PreparedColumn,
-    ProgressColumn, RatingColumn, RecordLink, SelectColumn, TableColumn, TextColumn,
-    TextInputColumn, ToggleColumn, EDIT_SEGMENT,
+    cell_text, column_style, escape_segment, unescape_segment, ActionSelectColumn,
+    ActionToggleColumn, BadgeColumn, BooleanColumn, BoundRowAction, CheckboxColumn, ColorColumn,
+    Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnGroup, ColumnOption, DateColumn,
+    IconColumn, ImageColumn, MoneyColumn, NumberColumn, NumberInputColumn, PreparedColumn,
+    ProgressColumn, RatingColumn, RecordLink, RowActionBindings, SelectColumn, TableColumn,
+    TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
 };
 pub use component::{ExpandRender, ExpandedRow, Table};
 pub use filter::{

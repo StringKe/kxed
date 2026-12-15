@@ -1,17 +1,22 @@
 //! 列表页：表格加页头动作。查询状态全部在 URL 里，翻页、排序、筛选与整行链接因此可分享、可回退，换进程重挂后仍停在同一页。
 
 mod auth;
+mod embedded;
+#[cfg(test)]
+mod embedded_tests;
 mod events;
 mod header_widgets;
+mod inline;
+#[cfg(test)]
+mod inline_tests;
 mod presentation;
+mod query;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_async_options;
 mod transfer;
 mod trash;
-
-use presentation::tree_defaults;
 
 use super::runner_of;
 use crate::fly::panel::PanelDefaults;
@@ -20,9 +25,7 @@ use crate::fly::resource::{
     actions::ActionState, records::ScopedRecords, render_secret_reveal, OneTimeSecret,
     ResourceAccess, ResourceContract, ResourceError, ResourcePage, ResourceRoutes,
 };
-use crate::sdui::table::{
-    FilterTabs, MemoryRecords, SortDirection, TableEvent, TableQuery, TableSort, TableState,
-};
+use crate::sdui::table::{FilterTabs, MemoryRecords, TableEvent, TableQuery, TableState};
 use crate::sdui::{
     ComponentEvent, EventCtx, Language, Lazy, LiveComponent, LiveResult, MountCtx, RenderCtx,
     RenderSsr, SchemaRender, Style,
@@ -56,6 +59,8 @@ pub struct ListPage<R: ResourceContract> {
     create_link: bool,
     access: ResourceAccess,
     row_access: BTreeMap<String, ResourceAccess>,
+    inline_grants: auth::InlineGrants,
+    embedded_namespace: Option<String>,
     actions: ActionState,
     error: Option<ResourceError>,
     account_url: Option<String>,
@@ -78,7 +83,7 @@ impl<R: ResourceContract> ListPage<R> {
     /// 关联页面绑定父记录后的地址必须贯穿表格链接与后续导航。
     /// URL 与 wire 能驱动的查询维度取自 `R::table` 声明的列与筛选器，未展示的字段不能被拿来筛选、搜索或排序。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
-        let base_defaults = tree_defaults::<R>(R::table_defaults());
+        let base_defaults = query_defaults::<R>();
         let mut table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
             .with_defaults(base_defaults.clone());
         let capabilities = resource.table_for(&table).capabilities();
@@ -102,6 +107,8 @@ impl<R: ResourceContract> ListPage<R> {
             create_link: true,
             access: ResourceAccess::none(),
             row_access: BTreeMap::new(),
+            inline_grants: auth::InlineGrants::default(),
+            embedded_namespace: None,
             actions: ActionState::for_list(R::actions()),
             error: None,
             account_url: None,
@@ -123,47 +130,10 @@ impl<R: ResourceContract> ListPage<R> {
     pub fn document_title(&self) -> Option<&str> {
         self.page.document_title()
     }
+}
 
-    fn sync_panel_defaults(&mut self) {
-        let effective = PanelDefaults::current().apply_to_table_query_for_capabilities(
-            self.base_defaults.clone(),
-            self.table.capabilities(),
-        );
-        self.table.set_defaults(effective);
-    }
-
-    /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
-    pub fn defaults(mut self, defaults: TableQuery) -> Self {
-        self.base_defaults = tree_defaults::<R>(defaults);
-        self.sync_panel_defaults();
-        self
-    }
-
-    pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
-        let column = column.into();
-        let trimmed = column.trim();
-        if !trimmed.is_empty() {
-            self.base_defaults
-                .set_sort(Some(TableSort::new(trimmed, direction)));
-            self.sync_panel_defaults();
-        }
-        self
-    }
-
-    pub fn default_sort_asc(self, column: impl Into<String>) -> Self {
-        self.default_sort(column, SortDirection::Ascending)
-    }
-
-    pub fn default_sort_desc(self, column: impl Into<String>) -> Self {
-        self.default_sort(column, SortDirection::Descending)
-    }
-
-    /// 显式禁用当前列表页的默认排序，忽略 `PanelDefaults` 的全站默认排序。
-    pub fn without_default_sort(mut self) -> Self {
-        self.base_defaults = self.base_defaults.without_default_sort();
-        self.sync_panel_defaults();
-        self
-    }
+fn query_defaults<R: ResourceContract>() -> TableQuery {
+    presentation::tree_defaults::<R>(R::table_defaults())
 }
 
 impl<R: ResourceContract> LiveComponent for ListPage<R> {
@@ -233,11 +203,20 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let table = &mut self.table;
         let actions = &mut self.actions;
         let row_access = &mut self.row_access;
+        let inline_grants = &mut self.inline_grants;
         let header_widgets = &mut self.header_widgets;
         let load_and_auth = async {
             table.load().await;
             auth::authorize_loaded_rows(
-                resource, table, actions, row_access, access, trash, viewer, runner,
+                resource,
+                table,
+                actions,
+                row_access,
+                inline_grants,
+                access,
+                trash,
+                viewer,
+                runner,
             )
             .await
         };
@@ -277,12 +256,12 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             match self.table.handle(&event, ctx).await {
                 // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度不重新取数，但同样要进 URL。
                 TableEvent::Reload => {
-                    self.table.sync_url(ctx);
+                    self.sync_list_url(ctx);
                     self.refresh_header_widgets(ctx.viewer()).await;
                     Ok(())
                 }
                 TableEvent::Unchanged if !self.table.matches_location() => {
-                    self.table.sync_url(ctx);
+                    self.sync_list_url(ctx);
                     need_row_auth = false;
                     Ok(())
                 }
