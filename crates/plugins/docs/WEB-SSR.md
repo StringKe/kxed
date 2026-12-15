@@ -10,7 +10,7 @@
 | 跳过部分前端路由直出 | `.with_unrendered_routes(["/settings", "/login"])` |
 | 开发期热重载与 Vite 客户端 | `.with_dev_vite()`（监听 `server/` 与 `web/` 下的 `index.html` 并注入 `/@vite/client`） |
 | 构建期离线沙箱冒烟自检 | 调用 `smoke_check_ssr_bundle` / `verify_ssr_bundle_file`（带 `SmokeOptions`）或执行 `<app> web-ssr check <ssr.js> [--request <json>] [--stack-limit <bytes>]` |
-| 自检带上首屏所需数据与栈上限 | `--request` 指向 JSON 对象文件，只读 `url` 与 `context.plugins`，用来替换默认的 `http://127.0.0.1/` 与空 plugins；`--stack-limit` 为正整数字节数，覆盖冒烟栈上限（debug 构建默认 1 MiB），传 0 会报 usage 错误 |
+| 自检带上首屏所需数据与栈上限 | `--request` 指向 JSON 对象文件，只读 `url`（须是带协议头的绝对地址，如 `https://example.com/admin`，相对路径报 usage 错误）与 `context.plugins`，用来替换默认的 `http://127.0.0.1/` 与空 plugins；`--stack-limit` 为正整数字节数，覆盖冒烟栈上限（debug 构建默认 1 MiB），传 0 会报 usage 错误 |
 
 完整可运行示例见 [SolidJS + PWA 示例](../../kxed/examples/web-ssr-solid/README.md)。
 

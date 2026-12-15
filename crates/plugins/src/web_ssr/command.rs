@@ -23,7 +23,7 @@ struct WebSsrCheck {
     #[arg(
         long,
         value_name = "JSON",
-        help = "JSON file with optional `url` and `context.plugins` to replace the default smoke request"
+        help = "JSON file with optional `url` (absolute, e.g. https://example.com/admin) and `context.plugins` to replace the default smoke request"
     )]
     request: Option<PathBuf>,
     #[arg(
