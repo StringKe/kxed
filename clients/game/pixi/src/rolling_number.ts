@@ -1,6 +1,5 @@
 import { gsap } from 'gsap'
 import { BitmapText, type TextOptions } from 'pixi.js'
-import { Money, type CurrencyFormatOptions } from '@kxed/solid'
 import type { TimelineController } from './timeline.js'
 
 export interface BitmapTextLike {
@@ -8,13 +7,12 @@ export interface BitmapTextLike {
   destroy?(options?: unknown): void
 }
 
-export type RollingValue = number | bigint | Money
+export type RollingValue = number | bigint
 
 export interface RollingNumberOptions {
   target?: BitmapTextLike
   bitmapTextOptions?: TextOptions
   initialValue?: RollingValue
-  currencyFormat?: CurrencyFormatOptions
   formatter?: (value: RollingValue) => string
   timelineController?: TimelineController
 }
@@ -25,21 +23,18 @@ export interface RollToOptions {
   onUpdate?: (formatted: string) => void
 }
 
-function defaultIntegerFormat(value: number | bigint): string {
+function defaultIntegerFormat(value: RollingValue): string {
   return value.toString()
 }
 
-function toNumericMinor(value: RollingValue): number {
-  if (value instanceof Money) return Number(value.amount)
-  if (typeof value === 'bigint') return Number(value)
-  return value
+function toNumericValue(value: RollingValue): number {
+  return typeof value === 'bigint' ? Number(value) : value
 }
 
-/** 基于 BitmapText 与 GSAP 的高性能数值滚动组件，直接复用 @kxed/solid Money 与整数格式。 */
+/** 基于 BitmapText 与 GSAP 的高性能数值滚动组件，支持整数/bigint 与自定义 formatter。 */
 export class RollingNumber {
   readonly view: BitmapTextLike
   private readonly ownsView: boolean
-  private readonly currencyFormat?: CurrencyFormatOptions
   private readonly customFormatter?: (value: RollingValue) => string
   private readonly timelineController?: TimelineController
 
@@ -60,7 +55,6 @@ export class RollingNumber {
       this.ownsView = true
     }
 
-    this.currencyFormat = options.currencyFormat
     this.customFormatter = options.formatter
     this.timelineController = options.timelineController
     this.currentValue = options.initialValue ?? 0
@@ -90,8 +84,8 @@ export class RollingNumber {
       return Promise.resolve()
     }
 
-    const fromNum = toNumericMinor(this.currentValue)
-    const toNum = toNumericMinor(target)
+    const fromNum = toNumericValue(this.currentValue)
+    const toNum = toNumericValue(target)
     const state = { raw: fromNum }
 
     return new Promise<void>((resolve) => {
@@ -156,13 +150,7 @@ export class RollingNumber {
 
   private buildInterpolated(target: RollingValue, raw: number): RollingValue {
     const rounded = Math.round(raw)
-    if (target instanceof Money) {
-      return Money.fromMinor(BigInt(rounded), target.currency, target.decimals)
-    }
-    if (typeof target === 'bigint') {
-      return BigInt(rounded)
-    }
-    return rounded
+    return typeof target === 'bigint' ? BigInt(rounded) : rounded
   }
 
   private renderValue(value: RollingValue): string {
@@ -174,9 +162,6 @@ export class RollingNumber {
   private formatValue(value: RollingValue): string {
     if (this.customFormatter) {
       return this.customFormatter(value)
-    }
-    if (value instanceof Money) {
-      return value.format(this.currencyFormat)
     }
     return defaultIntegerFormat(value)
   }

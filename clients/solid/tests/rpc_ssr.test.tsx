@@ -72,6 +72,11 @@ describe('SSR dehydration, codec & host transport', () => {
     expect(canonicalJson({ a: 1, b: [1, { z: 2, y: 1 }] })).toBe('{"a":1,"b":[1,{"y":1,"z":2}]}')
     expect(canonicalJson({ b: 2, a: 1, drop: undefined })).toBe('{"a":1,"b":2}')
     expect(canonicalJson({ b2: 'b', a10: 'a' })).toBe('{"a10":"a","b2":"b"}')
+    expect(canonicalJson([1, undefined, { c: undefined, b: 1, a: 2 }])).toBe('[1,null,{"a":2,"b":1}]')
+    expect(canonicalJson(Symbol('s'))).toBe('null')
+    expect(canonicalJson(() => 1)).toBe('null')
+    expect(canonicalJson({ toJSON: () => undefined })).toBe('null')
+    expect(createSsrDehydrationScript(store, 'n"1<>&')).toContain('nonce="n&quot;1&lt;&gt;&amp;"')
   })
 
   it('createSsrHostTransport 复用 serializedInput，空输入/空头传空串并解析错误体', async () => {

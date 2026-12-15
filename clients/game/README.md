@@ -1,6 +1,6 @@
 # @kxed/game (`{core,pixi,web}`)
 
-基于 `@kxed/solid` 构建的纯粹 PixiJS 8 + Spine 4.2 + GSAP 2D 游戏渲染垂直扩展（所有跨端底座 `PlatformAdapter` / `Connection` / `Money` / `StateMachine` / `VirtualList` / `OverlayModal` / `createI18n` 均统一收归 `@kxed/solid`，零重复实现）。
+基于 `@kxed/solid` 构建的纯粹 PixiJS 8 + Spine 4.2 + GSAP 2D 游戏渲染垂直扩展（所有跨端底座 `PlatformAdapter` / `Connection` / `ReconnectOverlay` / `ClientOnly` 均统一收归 `@kxed/solid`，零重复实现）。
 
 ## 子包划分
 

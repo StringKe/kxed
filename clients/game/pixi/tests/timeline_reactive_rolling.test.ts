@@ -1,7 +1,6 @@
 import { Container } from 'pixi.js'
 import { createEffect, createSignal, flush, onCleanup } from 'solid-js'
 import { describe, expect, it } from 'vitest'
-import { Money } from '@kxed/solid'
 import {
   createRollingNumber,
   createSceneRoot,
@@ -122,32 +121,53 @@ describe('createSceneRoot', () => {
 })
 
 describe('RollingNumber', () => {
-  it('复用 @kxed/solid Money 格式化与整数格式以及一键 skip 收口终态', async () => {
+  it('支持 bigint/整数默认格式化、自定义货币 formatter 及 skip/destroy 收口', async () => {
+    const usdFormatter = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+    })
     const view: BitmapTextLike = { text: '' }
     const controller = createTimelineController()
     const roller = createRollingNumber({
       target: view,
-      initialValue: Money.fromMinor(1000, 'USD', 2),
+      initialValue: 1000n,
+      formatter: (value) => usdFormatter.format(Number(value) / 100),
       timelineController: controller,
     })
 
     expect(view.text).toBe('$10.00')
+    expect(roller.value).toBe(1000n)
 
-    const promise = roller.rollTo(Money.fromMinor(25050, 'USD', 2), { duration: 1 })
+    const promise = roller.rollTo(25050n, { duration: 1 })
     roller.skip()
     await promise
 
     expect(view.text).toBe('$250.50')
-    expect((roller.value as Money).equals(Money.fromMinor(25050, 'USD', 2))).toBe(true)
+    expect(roller.value).toBe(25050n)
 
-    roller.setImmediate(42)
-    expect(view.text).toBe('42')
+    const plainView: BitmapTextLike = { text: '' }
+    const plainRoller = createRollingNumber({
+      target: plainView,
+      initialValue: 7n,
+      timelineController: controller,
+    })
+    expect(plainView.text).toBe('7')
+
+    plainRoller.setImmediate(42)
+    expect(plainView.text).toBe('42')
+    expect(plainRoller.value).toBe(42)
+
+    await plainRoller.rollTo(123456n, { duration: 0 })
+    expect(plainView.text).toBe('123456')
+    expect(plainRoller.value).toBe(123456n)
 
     const pending = roller.rollTo(100, { duration: 2 })
     expect(controller.activeCount).toBe(1)
     roller.destroy()
     await pending
     expect(controller.activeCount).toBe(0)
+
+    plainRoller.destroy()
     controller.dispose()
   })
 })

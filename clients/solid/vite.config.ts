@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => {
       },
       sourcemap: true,
       rollupOptions: {
-        external: ['solid-js', '@solidjs/web'],
+        external: ['solid-js', '@solidjs/web', 'es-toolkit', /^es-toolkit\//, 'safe-stable-stringify'],
         ...(isSsrTarget ? { output: { entryFileNames: 'server.js' } } : {}),
       },
     },

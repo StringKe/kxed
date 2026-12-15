@@ -46,11 +46,6 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
       });
 
       const conn = Solid.createConnection({ transport });
-      const overlay = Solid.createOverlayManager();
-      overlay.open({ id: 'o1', kind: 'notice', title: 'SSR公告' });
-      const i18n = Solid.createI18n({ locale: 'en', messages: { en: { hi: 'Hello' }, ar: { hi: 'مرحبا' } } });
-      i18n.setLocale('ar');
-      const ssrDir = i18n.direction();
       const update = Solid.useAppUpdate();
 
       let ssrStoreOmitted;
@@ -71,13 +66,6 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
                       fallback: 'ssr-placeholder',
                       children: () => 'client-only-hidden',
                     }),
-                    createComponent(Solid.VirtualList, {
-                      items: ['a', 'b', 'c'],
-                      itemHeight: 40,
-                      height: 120,
-                      renderItem: (item) => item,
-                    }),
-                    createComponent(Solid.OverlayModal, { manager: overlay }),
                     createComponent(Solid.ReconnectOverlay, { connection: conn }),
                     createComponent(Solid.UpdateBanner, { update }),
                     createComponent(Loading, {
@@ -128,15 +116,12 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
       const hydrationScript = generateHydrationScript({ nonce: context.serverOnly.cspNonce });
       const scriptTag = Solid.createSsrDehydrationScript(store, context.serverOnly.cspNonce);
       update.dispose();
-      i18n.dispose();
       conn.dispose();
-      overlay.dispose();
 
       console.log(JSON.stringify({
         html,
         hydrationScript,
         scriptTag,
-        ssrDir,
         hostCalls,
         capturedErrors,
         ssrStoreOmitted: ssrStoreOmitted === undefined,
@@ -151,16 +136,13 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
       html: string
       hydrationScript: string
       scriptTag: string
-      ssrDir: string
       hostCalls: Array<{ name: string; inputJson: string; metaJson: string }>
       capturedErrors: Array<{ name?: string; status?: number; code?: string; message?: string }>
       ssrStoreOmitted: boolean
     }
-    expect(result.ssrDir).toBe('rtl')
     expect(result.ssrStoreOmitted).toBe(true)
     expect(result.html).toContain('ssr-placeholder')
     expect(result.html).not.toContain('client-only-hidden')
-    expect(result.html).toContain('SSR公告')
     expect(result.html).toContain('system.ping|system.empty')
     expect(result.html).toContain('errored:ssr denied')
     expect(result.capturedErrors).toContainEqual({

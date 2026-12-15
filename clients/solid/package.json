@@ -2,7 +2,7 @@
   "name": "@kxed/solid",
   "version": "0.0.19-alpha",
   "private": true,
-  "description": "Universal SolidJS cross-platform frontend foundation for kxed (RPC, SSR hydration, OTA/PWA updates, SubApp bridge, PlatformAdapter, Connection, Money, StateMachine, VirtualList, OverlayModal, i18n)",
+  "description": "SolidJS 2.0 cross-platform runtime foundation for kxed (RPC, Web SSR dehydration, PlatformAdapter, Connection/serverNow, OTA/PWA updates, SubApp bridge)",
   "license": "MIT",
   "type": "module",
   "files": [
@@ -38,6 +38,10 @@
     "build": "vite build && vite build --mode ssr",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "es-toolkit": "^1.54.0",
+    "safe-stable-stringify": "^3.0.1"
   },
   "peerDependencies": {
     "@solidjs/web": "^2.0.5",

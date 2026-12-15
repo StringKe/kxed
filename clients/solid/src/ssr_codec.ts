@@ -1,4 +1,7 @@
+import { configure } from 'safe-stable-stringify'
 import { RpcError, type ErrorBody, type Transport } from './types.js'
+
+const stableStringify = configure({ deterministic: true })
 
 export interface RpcCacheScope {
   tenant?: string
@@ -23,74 +26,14 @@ export function escapeDehydratedJson(value: unknown): string {
   return json.replace(DEHYDRATED_ESCAPE_RE, (ch) => DEHYDRATED_ESCAPE_MAP[ch]!)
 }
 
-function stableSortValue(value: unknown): unknown {
-  if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) {
-    let cloned: unknown[] | null = null
-    for (let i = 0; i < value.length; i += 1) {
-      const item = value[i]
-      const next = stableSortValue(item)
-      if (cloned !== null) {
-        cloned[i] = next
-      } else if (next !== item) {
-        cloned = value.slice(0, i)
-        cloned.push(next)
-      }
-    }
-    return cloned ?? value
-  }
-  const record = value as Record<string, unknown>
-  const keys = Object.keys(record)
-  let needsClone = false
-  let prevKey = ''
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i]!
-    if (record[key] === undefined || (i > 0 && prevKey > key)) {
-      needsClone = true
-      break
-    }
-    prevKey = key
-  }
-  if (!needsClone) {
-    let cloned: Record<string, unknown> | null = null
-    for (let i = 0; i < keys.length; i += 1) {
-      const key = keys[i]!
-      const child = record[key]
-      const next = stableSortValue(child)
-      if (cloned !== null) {
-        cloned[key] = next
-      } else if (next !== child) {
-        cloned = {}
-        for (let j = 0; j < i; j += 1) {
-          const prev = keys[j]!
-          cloned[prev] = record[prev]
-        }
-        cloned[key] = next
-      }
-    }
-    return cloned ?? record
-  }
-  keys.sort()
-  const sorted: Record<string, unknown> = {}
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i]!
-    const child = record[key]
-    if (child !== undefined) {
-      sorted[key] = stableSortValue(child)
-    }
-  }
-  return sorted
-}
-
-/** 规范化 JSON 序列化：基本类型零分配快路径，键已排序且无 undefined/乱序子节点时避免克隆对象。 */
+/** 规范化 JSON 序列化：基本类型零分配快路径，对象经 safe-stable-stringify 确定性排序输出。 */
 export function canonicalJson(value: unknown): string {
   if (value === undefined || value === null) return 'null'
   const kind = typeof value
   if (kind === 'boolean') return value ? 'true' : 'false'
   if (kind === 'number') return Number.isFinite(value) ? String(value) : 'null'
   if (kind === 'string') return JSON.stringify(value)
-  if (kind !== 'object') return JSON.stringify(value) ?? 'null'
-  return JSON.stringify(stableSortValue(value))
+  return stableStringify(value) ?? 'null'
 }
 
 /** 生成与 `WebSsrPlugin` `__kxed_ssr_call` 一致的调用键 (`name + ":" + canonicalInputJson`)。 */
@@ -154,9 +97,12 @@ function parseSsrHostError(error: unknown): unknown {
   const raw = typeof error === 'string' ? error : error instanceof Error ? error.message : null
   if (!raw || raw[0] !== '{') return error
   try {
-    const parsed = JSON.parse(raw) as ErrorBody | null
-    if (parsed && typeof parsed === 'object' && (typeof parsed.status === 'number' || typeof parsed.error === 'string' || typeof parsed.code === 'string')) {
-      return new RpcError(parsed.status ?? 500, parsed)
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const body = parsed as ErrorBody
+      if (typeof body.status === 'number' || typeof body.error === 'string' || typeof body.code === 'string') {
+        return new RpcError(body.status ?? 500, body)
+      }
     }
   } catch {
     // 非 JSON 错误文本保留原错误对象

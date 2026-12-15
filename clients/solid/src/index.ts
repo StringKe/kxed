@@ -65,36 +65,6 @@ export {
 } from './reconnect_overlay.js'
 
 export {
-  Money,
-  type CurrencyFormatOptions,
-  type RoundingMode,
-} from './money.js'
-
-export {
-  createStateMachine,
-  type StateMachine,
-  type StateMachineConfig,
-  type TransitionContext,
-  type TransitionFailureReason,
-  type TransitionGuard,
-  type TransitionHook,
-  type TransitionListener,
-  type TransitionResult,
-  type TransitionRule,
-  type TransitionSpec,
-} from './fsm.js'
-
-export {
-  createI18n,
-  type I18nInstance,
-  type I18nOptions,
-  type I18nParams,
-  type LocaleCatalog,
-  type MessageDict,
-  type TextDirection,
-} from './i18n.js'
-
-export {
   ClientOnly,
   DEHYDRATED_SCRIPT_ID,
   SsrContextProvider,
@@ -171,21 +141,3 @@ export {
   type SubAppTransportOptions,
   type SubAppWindowLike,
 } from './subapp.js'
-
-export {
-  VirtualList,
-  calculateVirtualWindow,
-  type VirtualListProps,
-  type VirtualWindowInput,
-  type VirtualWindowResult,
-} from './virtual_list.js'
-
-export {
-  OverlayModal,
-  createOverlayManager,
-  type OverlayEntry,
-  type OverlayKind,
-  type OverlayManager,
-  type OverlayModalProps,
-  type OverlayOpenInput,
-} from './overlay_modal.js'

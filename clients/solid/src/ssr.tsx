@@ -1,3 +1,4 @@
+import { escape as escapeHtmlAttr } from 'es-toolkit/string'
 import { Show, createContext, createSignal, getOwner, onSettled, useContext } from 'solid-js'
 import { isServer, type JSX } from '@solidjs/web'
 import {
@@ -132,14 +133,6 @@ export function createSsrDehydrationStore(options: {
       }
     },
   }
-}
-
-function escapeHtmlAttr(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
 }
 
 /** 生成用于注入 SSR HTML 的脱水脚本标签（支持 cspNonce 且自动剔除 serverOnly 敏感凭证）。 */

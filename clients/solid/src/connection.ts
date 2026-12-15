@@ -1,3 +1,5 @@
+import { clamp } from 'es-toolkit/math'
+import { delay } from 'es-toolkit/promise'
 import { createRoot, createSignal, type Accessor } from 'solid-js'
 import { flushWrite } from './reactivity.js'
 import { getRpcErrorCode, type AbortSignalLike, type CallOptions, type FrameStream, type Transport } from './types.js'
@@ -39,18 +41,8 @@ export interface ConnectionOptions {
 
 export type GameConnectionOptions = ConnectionOptions
 
-interface GlobalSleepHost {
-  setTimeout?: (callback: () => void, ms: number) => unknown
-}
-
 function defaultSleep(ms: number): Promise<void> {
-  const host = globalThis as unknown as GlobalSleepHost
-  if (typeof host.setTimeout !== 'function') {
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    host.setTimeout?.(resolve, ms)
-  })
+  return typeof setTimeout === 'function' ? delay(ms) : Promise.resolve()
 }
 
 function isDisconnectError(error: unknown): boolean {
@@ -265,8 +257,8 @@ export class Connection {
         } catch (error) {
           flushWrite(() => this.setLastError(error))
           if (attempt < this.maxAttempts) {
-            const delay = Math.min(this.maxDelayMs, this.baseDelayMs * 2 ** (attempt - 1))
-            if (delay > 0) await this.sleep(delay)
+            const backoffMs = clamp(this.baseDelayMs * 2 ** (attempt - 1), 0, this.maxDelayMs)
+            if (backoffMs > 0) await this.sleep(backoffMs)
           }
         }
       }
