@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **Web SSR 记录无人处理的 Promise rejection（`kxed-plugins`：`web-ssr`）**。渲染结束时仍没人处理的 rejection 写一条 `warn`（target `kxed::web_ssr`，带 `request_id`、`error`、`stack`），渲染结果不变；先被拒、之后才挂上处理器的不记。
+
 - **SDUI & Fly 列表快捷操作与行内能力体系（`kxed-livecell`：`sdui`、`fly`）**。
   - **动作驱动列与解耦桥接**：新增 `ActionToggleColumn`、`ActionSelectColumn` 与 `BoundRowAction` / `RowActionBindings` / `Table::with_row_action_bindings` / `Table::claimed_action_names`；支持直接触发、`Popconfirm` 与 `ModalTrigger`，过滤当前值与无权项并在无可用项时降级为只读彩色徽章。
   - **行内可编辑列与表格快捷交互**：新增 `NumberInputColumn`、`CheckboxColumn`、`TextInputColumn::commit_on_change`，增强 `ToggleColumn`（状态文案与方向性 Popconfirm）与 `SelectColumn`（`options_with` 与语义色），补齐 `Table::{row_editable_if, column_editable_if, refreshable}` 及单元格 `.quick_filter()` / `.filter_link()` / `.action()` 交互优先级。

@@ -5,6 +5,7 @@ use crate::web_ssr::bytecode::{
 use crate::web_ssr::config::DEFAULT_GC_INTERVAL_REQUESTS;
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
+use crate::web_ssr::rejections::RejectionLog;
 use crate::web_ssr::sandbox::{install_sandbox_globals, WhitelistLoader, WhitelistResolver};
 use crate::web_ssr::timers::TimerGuard;
 use futures_util::future::BoxFuture;
@@ -198,6 +199,12 @@ async fn execute_in_worker(
     let deadline = Instant::now() + budget;
     let interrupted = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&interrupted);
+    let request_id = req.context.trace_id.clone();
+    let rejections = RejectionLog::default();
+    worker
+        .runtime
+        .set_host_promise_rejection_tracker(Some(rejections.tracker()))
+        .await;
 
     worker
         .runtime
@@ -210,6 +217,10 @@ async fn execute_in_worker(
         Ok(ctx) => ctx,
         Err(err) => {
             worker.runtime.set_interrupt_handler(None).await;
+            worker
+                .runtime
+                .set_host_promise_rejection_tracker(None)
+                .await;
             return Err(WebSsrError::Runtime(format!(
                 "create request AsyncContext failed: {err}"
             )));
@@ -261,6 +272,11 @@ async fn execute_in_worker(
     worker.runtime.set_interrupt_handler(None).await;
     drop(ctx);
     worker.runtime.idle().await;
+    worker
+        .runtime
+        .set_host_promise_rejection_tracker(None)
+        .await;
+    rejections.report(&request_id);
 
     let count = worker.requests_since_gc.fetch_add(1, Ordering::Relaxed) + 1;
     let should_gc =

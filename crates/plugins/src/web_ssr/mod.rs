@@ -12,6 +12,7 @@ mod hook;
 mod http;
 mod http_assets;
 mod plugin;
+mod rejections;
 mod runtime;
 mod sandbox;
 mod smoke;
