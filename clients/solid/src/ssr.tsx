@@ -234,7 +234,12 @@ export function ClientOnly(props: ClientOnlyProps): JSX.Element {
 
   return (
     <Show when={!isServer && mounted()} fallback={props.fallback}>
-      {typeof props.children === 'function' ? props.children() : props.children}
+      {resolveClientOnlyChildren(props.children)}
     </Show>
   )
+}
+
+// props.children 是 getter，每读一次就把子组件重新创建一遍，所以这里只读一次。
+function resolveClientOnlyChildren(children: ClientOnlyProps['children']): JSX.Element {
+  return typeof children === 'function' ? children() : children
 }

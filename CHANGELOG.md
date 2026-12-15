@@ -98,6 +98,8 @@
 
 ### 修复
 
+- **`ClientOnly` 把子组件创建两遍（`clients/solid`）**。`ClientOnly` 读了两次 `props.children`，Solid 2 下每读一次就重新创建一遍子组件，Google 登录回跳页这类挂载即执行副作用的子组件会跑两次（授权码处理两次、提示条弹两条）。现在只读一次。
+
 - **Web SSR 里 `clearTimeout(undefined)` 抛错导致渲染卡死（`kxed-plugins`：`web-ssr`）**。`clearTimeout`、`clearInterval`、`clearImmediate` 显式收到 `undefined` 或 `null` 时会抛类型转换错误。`onCleanup(() => clearInterval(ticker))` 这类写法在 ticker 没启动时抛错，错误落在框架内部的 promise 回调里没人接，`render` 永不返回，请求等到预算耗尽回 `504` 且没有日志。现在三个函数与浏览器一致，非法 id 一律空操作。
 
 - **Spoke 重启后持旧 SSO Cookie 的员工被拒 403（`kxed-plugins`：`auth-sync`、`livecell-fly`）**。Spoke 启动后先用旧 Cookie 访问时，无状态 SSO 会在本地写入票据角色边；随后落地的 Hub 全量快照整表替换本地边，把它一起删掉，同一张 Cookie 又命中去重缓存不再重写，员工要重新登录才恢复。现在全量快照应用后，Spoke 按进程内缓存把未过期的 SSO 角色边重写回去。

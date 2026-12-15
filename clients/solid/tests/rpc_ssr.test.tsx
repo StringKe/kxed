@@ -423,4 +423,24 @@ describe('createRpcMutation & createRpcStream & ClientOnly', () => {
     expect(host.textContent).toBe('hydrated')
     dispose()
   })
+
+  it('ClientOnly 挂载后只创建一次非函数子组件', () => {
+    const host = document.createElement('div')
+    let created = 0
+    const Child = () => {
+      created += 1
+      return <span>child</span>
+    }
+    const dispose = render(
+      () => (
+        <ClientOnly fallback={<span>loading</span>}>
+          <Child />
+        </ClientOnly>
+      ),
+      host,
+    )
+    expect(host.textContent).toBe('child')
+    expect(created).toBe(1)
+    dispose()
+  })
 })
