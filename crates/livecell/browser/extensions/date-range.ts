@@ -1,5 +1,5 @@
 import { carrierWasSet, needsCarrierSync } from '../dom/field-write'
-import type { KxedPlugin } from './hooks'
+import type { KxedBrowser, KxedPlugin } from './hooks'
 
 // RangePicker 的起止文本框与自定义区间月历浮层交互：支持纯前端翻月、两次点选自动排序起止日期、区间高亮及单端禁用，最终把 `start/end` 写进隐藏载体派发 input/change。
 const PART = 'input[data-kxed-range-part]'
@@ -7,12 +7,8 @@ const CARRIER = 'input[data-kxed-carrier]'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const DEFAULT_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
-interface PickerScope {
-  open?: unknown
-}
-
 function closePicker(root: HTMLElement) {
-  const alpine = typeof window !== 'undefined' ? (window.Alpine as { $data?: (element: Element) => PickerScope | undefined } | undefined) : undefined
+  const alpine = typeof window !== 'undefined' ? (window.Alpine as { $data?: (element: Element) => { open?: unknown } | undefined } | undefined) : undefined
   const scope = alpine?.$data?.(root)
   if (scope && typeof scope.open === 'boolean') scope.open = false
 }
@@ -100,22 +96,46 @@ function writeCarrier(carrier: HTMLInputElement | null, value: string, emitChang
 
 const programmaticParts = new WeakSet<HTMLInputElement>()
 
-function writeDualParts(start: HTMLInputElement, end: HTMLInputElement, nextStart: string, nextEnd: string, emitChange: boolean) {
+function hasLiveModel(input: HTMLInputElement): boolean {
+  return !input.disabled && !input.readOnly && Boolean(input.dataset.livecellModel)
+}
+
+function writeDualParts(start: HTMLInputElement, end: HTMLInputElement, nextStart: string, nextEnd: string, emitInput: boolean, emitChange: boolean, forceSync = false) {
   for (const [input, next] of [
     [start, nextStart],
     [end, nextEnd],
   ] as const) {
     const changed = input.value !== next
-    if (changed) {
-      input.value = next
+    if (changed) input.value = next
+    const sync = !input.disabled && !input.readOnly && (changed || forceSync)
+    if (emitInput && sync) {
       programmaticParts.add(input)
       input.dispatchEvent(new Event('input', { bubbles: true }))
     }
-    if (emitChange && changed) {
+    if (emitChange && sync) {
       programmaticParts.add(input)
       input.dispatchEvent(new Event('change', { bubbles: true }))
     }
   }
+}
+
+// 双键模式下起止框各自绑定 livecell-model，若分两次事件提交，面板模式会在第一端触发 navigate 换页丢弃第二端，
+// 草稿模式会在 picking 期间被 150ms input debounce 的重渲抹掉选区态。因此 picking 期间只改值，选定/预设/清除时单次 batch 原子提交。
+function commitDualRange(start: HTMLInputElement, end: HTMLInputElement, nextStart: string, nextEnd: string, commit: boolean, kxed?: KxedBrowser, forceSync = false) {
+  if (commit && typeof kxed?.request?.batch === 'function' && (hasLiveModel(start) || hasLiveModel(end))) {
+    writeDualParts(start, end, nextStart, nextEnd, false, false)
+    const updates = (
+      [
+        [start, nextStart],
+        [end, nextEnd],
+      ] as const
+    )
+      .filter(([input]) => hasLiveModel(input) && Boolean(input.dataset.livecellModel))
+      .map(([input, value]) => ({ path: input.dataset.livecellModel!, value }))
+    if (updates.length > 0) void kxed.request.batch({ updates, calls: [] }).catch(() => {})
+    return
+  }
+  writeDualParts(start, end, nextStart, nextEnd, commit, commit, forceSync)
 }
 
 export function syncDateRanges(scope: Element) {
@@ -196,7 +216,7 @@ function renderMonth(root: HTMLElement, ym: string, start: string, end: string, 
   }
 }
 
-function rangeClick(root: HTMLElement, target: Element) {
+function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
   const { start, end, carrier } = readParts(root)
   const isDual = root.dataset.kxedRangeMode === 'dual'
   if (!start || !end || (!isDual && !carrier)) return
@@ -224,7 +244,7 @@ function rangeClick(root: HTMLElement, target: Element) {
     const appliedStart = disableStart ? start.value.trim() : nextStart
     const appliedEnd = disableEnd ? end.value.trim() : nextEnd
     delete root.dataset.kxedRangePhase
-    writeDualParts(start, end, appliedStart, appliedEnd, true)
+    commitDualRange(start, end, appliedStart, appliedEnd, true, kxed)
     if (ISO_DATE.test(appliedStart)) renderMonth(root, appliedStart.slice(0, 7), appliedStart, appliedEnd, locked)
     else if (ISO_DATE.test(appliedEnd)) renderMonth(root, appliedEnd.slice(0, 7), appliedStart, appliedEnd, locked)
     else refreshHighlights(root, appliedStart, appliedEnd, locked)
@@ -242,7 +262,7 @@ function rangeClick(root: HTMLElement, target: Element) {
   if (clear && (isDual || !root.closest('[data-livecell-page]'))) {
     if (locked) return
     delete root.dataset.kxedRangePhase
-    writeDualParts(start, end, '', '', true)
+    commitDualRange(start, end, '', '', true, kxed)
     refreshHighlights(root, '', '', locked)
     writeCarrier(carrier, '', true)
     return
@@ -265,7 +285,9 @@ function rangeClick(root: HTMLElement, target: Element) {
   if (!next) return
   if (next.picking) root.dataset.kxedRangePhase = 'picking'
   else delete root.dataset.kxedRangePhase
-  writeDualParts(start, end, next.start, next.end, true)
+  const commitParts = isDual ? !next.picking : true
+  if (isDual) commitDualRange(start, end, next.start, next.end, commitParts, kxed, !next.picking)
+  else writeDualParts(start, end, next.start, next.end, true, true)
   refreshHighlights(root, next.start, next.end, locked)
   writeCarrier(carrier, joinRange(next.start, next.end), true)
   if (!next.picking && !hasRangeError(root, start, end, carrier, next.start, next.end)) closePicker(root)
@@ -294,9 +316,9 @@ function rangeHover(root: HTMLElement, event: Event) {
   refreshHighlights(root, previewStart, previewEnd, locked)
 }
 
-function rangeEvent(root: HTMLElement, event: Event) {
+function rangeEvent(root: HTMLElement, event: Event, kxed?: KxedBrowser) {
   if (!(event.target instanceof Element)) return
-  if (event.type === 'click') return rangeClick(root, event.target)
+  if (event.type === 'click') return rangeClick(root, event.target, kxed)
   if (event.type === 'pointerover' || event.type === 'pointerout') return rangeHover(root, event)
   if (!event.target.matches(PART)) return
   const partInput = event.target as HTMLInputElement
@@ -321,6 +343,6 @@ function rangeEvent(root: HTMLElement, event: Event) {
 export const dateRangePlugin: KxedPlugin = {
   name: 'kxed:date-range',
   setup(kxed) {
-    return kxed.directive('date-range', ['input', 'change', 'click', 'pointerover', 'pointerout'], (root, event) => rangeEvent(root, event))
+    return kxed.directive('date-range', ['input', 'change', 'click', 'pointerover', 'pointerout'], (root, event) => rangeEvent(root, event, kxed))
   },
 }

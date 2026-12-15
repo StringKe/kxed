@@ -318,3 +318,131 @@ test('dual-key mode updates start/end inputs without a hidden carrier', () => {
     vi.unstubAllGlobals()
   }
 })
+
+test('dual-key live-change mode batches both ends atomically on range completion, preset, and clear', () => {
+  vi.stubGlobal('Element', MiniElement)
+  vi.stubGlobal('document', { createElement: (tag) => new MiniElement(tag) })
+  const scope = { open: true }
+  vi.stubGlobal('window', { Alpine: { $data: () => scope } })
+  try {
+    let handler = null
+    const batches = []
+    dateRangePlugin.setup({
+      request: {
+        batch(payload) {
+          batches.push(payload)
+          return Promise.resolve({})
+        },
+      },
+      directive(name, _events, callback) {
+        if (name === 'date-range') handler = callback
+        return () => {}
+      },
+    })
+    const root = new MiniElement('div', {
+      livecellDateRange: '',
+      kxedRangeMode: 'dual',
+      kxedRangeMonth: '2026-12',
+      kxedRangeMonths: JSON.stringify(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']),
+      kxedFirstDay: '1',
+    })
+    const start = new MiniElement('input', {
+      kxedRangePart: 'start',
+      livecellModel: 'field:$table.audit_logs.f_created_at_from',
+      livecellEvents: 'change',
+    })
+    const end = new MiniElement('input', {
+      kxedRangePart: 'end',
+      livecellModel: 'field:$table.audit_logs.f_created_at_to',
+      livecellEvents: 'change',
+    })
+    const body = new MiniElement('tbody', { kxedRangeBody: '' })
+    const day12 = new MiniElement('button', { kxedRangeDate: '2026-12-12' })
+    const day14 = new MiniElement('button', { kxedRangeDate: '2026-12-14' })
+    body.append(day12, day14)
+    const grid = new MiniElement('table')
+    grid.className = 'kxed-calendar-grid'
+    grid.append(body)
+    const clear = new MiniElement('button', { kxedRangeClear: '' })
+    const last7 = new MiniElement('button', {
+      kxedRangePreset: 'last_7_days',
+      start: '2026-12-09',
+      end: '2026-12-15',
+    })
+    root.append(start, end, grid, clear, last7)
+
+    const fire = (target, type) => handler(root, { type, target }, '')
+
+    // 第一次点选起点：仅进入 picking，不提交 batch、不发 change、不关闭浮层。
+    fire(day12, 'click')
+    assert.equal(root.dataset.kxedRangePhase, 'picking')
+    assert.equal(scope.open, true)
+    assert.equal(start.value, '2026-12-12')
+    assert.equal(end.value, '')
+    assert.equal(batches.length, 0)
+    assert.equal(start.events.includes('change'), false)
+
+    // 第二次点选终点：单次 batch 同时发送起止两端，并关闭浮层。
+    fire(day14, 'click')
+    assert.equal(root.dataset.kxedRangePhase, undefined)
+    assert.equal(scope.open, false)
+    assert.equal(start.value, '2026-12-12')
+    assert.equal(end.value, '2026-12-14')
+    assert.deepEqual(batches.at(-1), {
+      updates: [
+        { path: 'field:$table.audit_logs.f_created_at_from', value: '2026-12-12' },
+        { path: 'field:$table.audit_logs.f_created_at_to', value: '2026-12-14' },
+      ],
+      calls: [],
+    })
+    assert.equal(start.events.includes('change'), false)
+    assert.equal(end.events.includes('change'), false)
+
+    // 快捷预设：单次 batch 同时提交起止两端。
+    scope.open = true
+    fire(last7, 'click')
+    assert.equal(scope.open, false)
+    assert.deepEqual(batches.at(-1), {
+      updates: [
+        { path: 'field:$table.audit_logs.f_created_at_from', value: '2026-12-09' },
+        { path: 'field:$table.audit_logs.f_created_at_to', value: '2026-12-15' },
+      ],
+      calls: [],
+    })
+
+    // 行内清除：单次 batch 同时清空起止两端。
+    fire(clear, 'click')
+    assert.equal(start.value, '')
+    assert.equal(end.value, '')
+    assert.deepEqual(batches.at(-1), {
+      updates: [
+        { path: 'field:$table.audit_logs.f_created_at_from', value: '' },
+        { path: 'field:$table.audit_logs.f_created_at_to', value: '' },
+      ],
+      calls: [],
+    })
+
+    // QueryFilter 草稿模式（无 livecellEvents="change"）同样在 picking 期间不提交、完成后单次 batch 写入双端草稿。
+    delete start.dataset.livecellEvents
+    delete end.dataset.livecellEvents
+    start.dataset.livecellModel = 'field:$table.orders.draft_placed_at_from'
+    end.dataset.livecellModel = 'field:$table.orders.draft_placed_at_to'
+    const beforeDraftCount = batches.length
+    scope.open = true
+    fire(day12, 'click')
+    assert.equal(root.dataset.kxedRangePhase, 'picking')
+    assert.equal(batches.length, beforeDraftCount)
+    assert.equal(start.events.includes('input'), false)
+    fire(day14, 'click')
+    assert.equal(scope.open, false)
+    assert.deepEqual(batches.at(-1), {
+      updates: [
+        { path: 'field:$table.orders.draft_placed_at_from', value: '2026-12-12' },
+        { path: 'field:$table.orders.draft_placed_at_to', value: '2026-12-14' },
+      ],
+      calls: [],
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

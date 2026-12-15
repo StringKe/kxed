@@ -131,7 +131,7 @@ async fn single_tenant_hides_empty_tenant_column_and_enables_view_row_action() {
     assert!(AuditLogResource::should_show_view_row_action());
 }
 
-/// 面板排布没有提交按钮：文本与日期输入框不回传就永远进不了查询。
+/// 面板排布没有提交按钮：文本与起止日期输入框均须绑定 change 回传；日历点选与预设经双键区间控件写入双端并由 `dateRangePlugin` 批量提交。
 #[tokio::test]
 async fn panel_filter_inputs_send_their_value_on_change() {
     use crate::sdui::table::MemoryRecords;
@@ -139,6 +139,11 @@ async fn panel_filter_inputs_send_their_value_on_change() {
     let mut state = TableState::new("audit_logs", MemoryRecords::new([json!({"id": "1"})]));
     state.load().await;
     let html = AuditLogResource::table(&state).render_schema_to_string(&ClosureCtx::empty());
+    let inputs: Vec<&str> = html
+        .split("<input")
+        .skip(1)
+        .filter_map(|rest| rest.split('>').next())
+        .collect();
     for key in [
         "entity",
         "subject_id",
@@ -146,18 +151,39 @@ async fn panel_filter_inputs_send_their_value_on_change() {
         "created_at_from",
         "created_at_to",
     ] {
-        let model = format!(
-            "data-livecell-model=\"field:$table.audit_logs.f_{key}\" data-livecell-events=\"change\""
-        );
-        assert!(html.contains(&model), "{key} is not live: {html}");
-    }
-    for key in ["created_at_from", "created_at_to"] {
-        let pick = format!("data-livecell-update=\"field:$table.audit_logs.f_{key}\"");
+        let model = format!("data-livecell-model=\"field:$table.audit_logs.f_{key}\"");
+        let tag = inputs
+            .iter()
+            .find(|tag| tag.contains(&model))
+            .unwrap_or_else(|| panic!("{key} input missing in: {html}"));
         assert!(
-            html.contains(&pick),
-            "{key} calendar pick misses the table: {html}"
+            tag.contains("data-livecell-events=\"change\""),
+            "{key} is not live on change: {tag}"
         );
     }
+    assert!(
+        html.contains("data-livecell-date-range=\"\"")
+            && html.contains("data-kxed-range-mode=\"dual\""),
+        "created_at filter must render dual date-range picker: {html}"
+    );
+    assert!(
+        inputs
+            .iter()
+            .any(|tag| tag.contains("data-kxed-range-part=\"start\"")
+                && tag.contains("field:$table.audit_logs.f_created_at_from")),
+        "missing start range input: {html}"
+    );
+    assert!(
+        inputs
+            .iter()
+            .any(|tag| tag.contains("data-kxed-range-part=\"end\"")
+                && tag.contains("field:$table.audit_logs.f_created_at_to")),
+        "missing end range input: {html}"
+    );
+    assert!(
+        html.contains("data-kxed-range-date=\"") && html.contains("data-kxed-range-preset=\""),
+        "created_at dual picker must expose calendar day and preset triggers: {html}"
+    );
 }
 
 /// 面板文本筛选回显已生效的值：框里有值，删空回车才会触发 change 并去掉筛选。
