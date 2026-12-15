@@ -33,7 +33,7 @@ where
                 SearchMatchMode::Contains => rule.column.like(contains_pattern(search)),
                 SearchMatchMode::Prefix => rule.column.like(prefix_pattern(search)),
                 SearchMatchMode::Exact => {
-                    match self.typed_value(rule.column, Value::String(search.to_owned())) {
+                    match self.typed_filter_value(rule.column, &Value::String(search.to_owned())) {
                         Ok(typed) => rule.column.eq(typed),
                         Err(_) => continue,
                     }
@@ -63,7 +63,7 @@ where
             SearchMatchMode::Prefix => rule.column.like(prefix_pattern(value)),
             SearchMatchMode::Exact => rule
                 .column
-                .eq(self.typed_value(rule.column, Value::String(value.to_owned()))?),
+                .eq(self.typed_filter_value(rule.column, &Value::String(value.to_owned()))?),
         };
         Ok(Condition::all().add(expr))
     }
@@ -78,7 +78,7 @@ where
                     if !rule.allows_op(FilterOp::Eq) {
                         return Err(column_denied().into());
                     }
-                    let typed = self.typed_value(rule.column, scalar.clone())?;
+                    let typed = self.typed_filter_value(rule.column, scalar)?;
                     Ok(Condition::all().add(rule.column.eq(typed)))
                 }
             };
@@ -115,7 +115,7 @@ where
         }
         let mut condition = Condition::any();
         for value in values {
-            let typed = self.typed_value(rule.column, value.clone())?;
+            let typed = self.typed_filter_value(rule.column, value)?;
             condition = condition.add(rule.column.eq(typed));
         }
         Ok(condition)
@@ -168,7 +168,7 @@ where
                 if value.is_null() {
                     return Ok(Condition::all().add(rule.column.is_not_null()));
                 }
-                let typed = self.typed_value(rule.column, value.clone())?;
+                let typed = self.typed_filter_value(rule.column, value)?;
                 Ok(Condition::all().add(rule.column.ne(typed)))
             }
             "_null" => {
@@ -236,7 +236,7 @@ where
                         rule.column.is_not_null()
                     }));
                 }
-                let typed = self.typed_value(rule.column, val.clone())?;
+                let typed = self.typed_filter_value(rule.column, val)?;
                 Ok(Condition::all().add(if cond.op == FilterOp::Eq {
                     rule.column.eq(typed)
                 } else {

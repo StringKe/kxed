@@ -85,6 +85,8 @@
 
 ### 修复
 
+- **`SeaOrmStore` 筛选与精确搜索补齐布尔及数字字符串回退转换并固化 `LIKE` 转义测试（`kxed-livecell`：`fly`）**。`SeaOrmStore::typed_filter_value` 在 `ActiveModel::from_json` 失败且输入为字符串时，将 `"true"`/`"false"`（不区分大小写）回退为 `Value::Bool`、数字串回退为 `Value::Number`，并统一接管平铺筛选、结构化 `FilterCondition`（`Eq`/`Ne`/`In`/`NotIn`/比较/`Between`）与 `SearchMatchMode::Exact` 搜索，保留字符串列原始文本与可空列 `null` 语义；修复 `TernaryFilter` 与 `SelectFilter` 对 `bool` 及数值列筛选报 `fly-error-field-type` 的问题，并补齐多后端 `LIKE ... ESCAPE '\\'` SQL 与 SQLite 通配符字面量回归测试。
+
 - **`stateless_spoke` 操作审计日志页报未注册及中文后台表格兜底错误显示英文（`kxed-plugins`：`livecell-fly-seaorm`，`kxed-livecell`：`sdui`）**。
   - `FlyAccountPlugin::stateless_spoke` 挂载 `SeaOrmPlugin` 时，启动顺序不再漏排 `SeaOrmPlugin` 且自动安装默认 `SeaOrmAuditLog` 与 `AuditLogStore`（无 `SeaOrmPlugin` 的纯零库 Spoke 保持零 `ProcessLocalSurface`）；`ops.audit_log.*` 与 `FlyPanels::audit_log()` 对齐，在未显式注入 `AuditLogSource` 时依次回退 `AuditLogStore` 与 `DatabaseConnection`（配合可选 `AuditTables`）。
   - `record_failure` 对框架默认文案或空串的 `Unconfirmed`、`Unavailable` 与 `Forbidden` 绑定内置多语言键 `sdui-record-error-unconfirmed`、`sdui-record-error-unavailable` 与 `sdui-record-error-forbidden`（支持 `zh-CN`、`en`、`hi` 及应用 `.ftl` 覆写，保留业务自定义文案），不再在中文后台直接输出硬编码英文文案。

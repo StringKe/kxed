@@ -65,14 +65,16 @@ where
         op: FilterOp,
         value: &Value,
     ) -> StoreResult<SimpleExpr> {
-        if let Ok(typed) = self.typed_numeric_or_scalar(column, value) {
-            return Ok(match op {
-                FilterOp::Gt => column.gt(typed),
-                FilterOp::Gte => column.gte(typed),
-                FilterOp::Lt => column.lt(typed),
-                FilterOp::Lte => column.lte(typed),
-                _ => unreachable!(),
-            });
+        if !value.is_null() && !value.is_array() && !value.is_object() {
+            if let Ok(typed) = self.typed_filter_value(column, value) {
+                return Ok(match op {
+                    FilterOp::Gt => column.gt(typed),
+                    FilterOp::Gte => column.gte(typed),
+                    FilterOp::Lt => column.lt(typed),
+                    FilterOp::Lte => column.lte(typed),
+                    _ => unreachable!(),
+                });
+            }
         }
         if let Some(text) = value.as_str() {
             if let Ok(range) =
@@ -123,7 +125,7 @@ where
             if item.is_null() {
                 has_null = true;
             } else {
-                non_nulls.push(self.typed_value(rule.column, item.clone())?);
+                non_nulls.push(self.typed_filter_value(rule.column, item)?);
             }
         }
         let mut group = if negated {
@@ -148,20 +150,29 @@ where
         Ok(group)
     }
 
-    pub(super) fn typed_numeric_or_scalar(
+    /// 先按原值反序列化（保留字符串列原始文本与可空列 `null`），失败时将 HTTP 查询串中的布尔/数字字符串回退为对应 JSON 标量。
+    pub(super) fn typed_filter_value(
         &self,
         column: E::Column,
         value: &Value,
     ) -> StoreResult<sea_orm::Value> {
-        if value.is_null() || value.is_array() || value.is_object() {
-            return Err(invalid_filter_value().into());
-        }
         if let Ok(typed) = self.typed_value(column, value.clone()) {
             return Ok(typed);
         }
         if let Some(text) = value.as_str() {
-            if let Ok(num) = serde_json::from_str::<serde_json::Number>(text.trim()) {
-                return self.typed_value(column, Value::Number(num));
+            let trimmed = text.trim();
+            if trimmed.eq_ignore_ascii_case("true") {
+                if let Ok(typed) = self.typed_value(column, Value::Bool(true)) {
+                    return Ok(typed);
+                }
+            } else if trimmed.eq_ignore_ascii_case("false") {
+                if let Ok(typed) = self.typed_value(column, Value::Bool(false)) {
+                    return Ok(typed);
+                }
+            } else if let Ok(num) = serde_json::from_str::<serde_json::Number>(trimmed) {
+                if let Ok(typed) = self.typed_value(column, Value::Number(num)) {
+                    return Ok(typed);
+                }
             }
         }
         Err(invalid_filter_value().into())
