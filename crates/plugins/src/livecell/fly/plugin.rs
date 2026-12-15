@@ -96,6 +96,12 @@ impl Plugin for FlyAccountPlugin {
             self.shared_session_store,
             &mut self.cookie_fallback,
         )?;
+        if let (Some(sso), Some(spoke)) = (
+            &installed_sso.stateless_sso,
+            context.app_state().get::<crate::auth::AuthSyncSpoke>(),
+        ) {
+            sso.follow_full_snapshots(&spoke);
+        }
         let (stateless_sso, principal_type, spoke_shared_store, cookie_session_backend) = (
             installed_sso.stateless_sso,
             installed_sso.principal_type,

@@ -1,11 +1,27 @@
-use super::{now_unix, StatelessSsoClaims, StatelessSsoRuntime, MAX_CACHED_CLAIMS};
-use crate::auth::StoredEdge;
+use super::{
+    now_unix, StatelessSsoClaims, StatelessSsoRuntime, SyncedRoleEntry, MAX_CACHED_CLAIMS,
+};
+use crate::auth::{AuthSyncSpoke, EntityStore, StoredEdge};
 use futures_util::future::join_all;
 use kxed_core::audit::Actor;
 use kxed_core::auth::EntityUid;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 impl StatelessSsoRuntime {
+    /// Spoke 每应用一份 Hub 全量快照，就把本运行时写过且未过期的角色边补回去。
+    pub(crate) fn follow_full_snapshots(self: &Arc<Self>, spoke: &AuthSyncSpoke) {
+        let weak = Arc::downgrade(self);
+        spoke.on_full_snapshot(move || {
+            let weak = weak.clone();
+            Box::pin(async move {
+                if let Some(runtime) = weak.upgrade() {
+                    runtime.regrant_synced_roles().await;
+                }
+            })
+        });
+    }
+
     /// 将验签通过的 `claims.roles` 同步写入共享 `EntityStore`（含与 Cookie 匹配的到期时间），
     /// 并撤销该用户上次由无状态 SSO 同步但本次已移除的角色边，防止权限残留。
     pub(super) async fn sync_roles_to_entity_store(&self, claims: &StatelessSsoClaims) {
@@ -21,6 +37,7 @@ impl StatelessSsoRuntime {
             .iter()
             .filter_map(|role| parse_role_entity_uid(role))
             .collect();
+        let _writes = self.role_writes.lock().await;
         let prev = self
             .synced_roles
             .read()
@@ -56,23 +73,13 @@ impl StatelessSsoRuntime {
             }))
             .await;
         }
-        let exp_us = claims.exp.saturating_mul(1_000_000);
-        join_all(next_roles.iter().map(|parent| {
-            let edge = StoredEdge::new(child.clone(), parent.clone(), &actor, reason)
-                .with_expires_at_us(exp_us);
-            let actor = &actor;
-            async move {
-                if let Err(error) = store.grant_edge(edge, actor, reason).await {
-                    tracing::warn!(
-                        target: "kxed::livecell",
-                        user_id = %claims.user_id,
-                        role = %parent,
-                        %error,
-                        "failed to sync stateless SSO role into Cedar EntityStore"
-                    );
-                }
-            }
-        }))
+        grant_roles(
+            store.as_ref(),
+            &claims.user_id,
+            &child,
+            &next_roles,
+            claims.exp,
+        )
         .await;
         if let Ok(mut guard) = self.synced_roles.write() {
             if guard.len() >= MAX_CACHED_CLAIMS {
@@ -90,10 +97,36 @@ impl StatelessSsoRuntime {
         }
     }
 
+    /// Hub 全量快照整表替换本地边后，按缓存补回仍未过期的 SSO 角色边；
+    /// 否则同一张 Cookie 命中去重缓存不再重写，用户要等换发新 Cookie 才恢复权限。
+    pub(crate) async fn regrant_synced_roles(&self) {
+        let Some(store) = self.entity_store.as_ref() else {
+            return;
+        };
+        let _writes = self.role_writes.lock().await;
+        let now = now_unix().unwrap_or(0);
+        let entries: Vec<(String, SyncedRoleEntry)> = self
+            .synced_roles
+            .read()
+            .map(|guard| {
+                guard
+                    .iter()
+                    .filter(|(_, (_, exp, _))| *exp > now)
+                    .map(|(user_id, entry)| (user_id.clone(), entry.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        join_all(entries.iter().map(|(user_id, (child, exp, roles))| {
+            grant_roles(store.as_ref(), user_id, child, roles, *exp)
+        }))
+        .await;
+    }
+
     pub(crate) async fn revoke_synced_roles(&self, user_id: &str) {
         let Some(store) = self.entity_store.as_ref() else {
             return;
         };
+        let _writes = self.role_writes.lock().await;
         let removed = self
             .synced_roles
             .write()
@@ -121,6 +154,36 @@ impl StatelessSsoRuntime {
         }))
         .await;
     }
+}
+
+/// 角色边与 Cookie 同时到期，失败只记 warn：下一次验签或快照回调会再写。
+async fn grant_roles(
+    store: &dyn EntityStore,
+    user_id: &str,
+    child: &EntityUid,
+    roles: &BTreeSet<EntityUid>,
+    exp: i64,
+) {
+    let actor = Actor::system();
+    let reason = "fly.sso.stateless.sync";
+    let exp_us = exp.saturating_mul(1_000_000);
+    join_all(roles.iter().map(|parent| {
+        let edge = StoredEdge::new(child.clone(), parent.clone(), &actor, reason)
+            .with_expires_at_us(exp_us);
+        let actor = &actor;
+        async move {
+            if let Err(error) = store.grant_edge(edge, actor, reason).await {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    user_id,
+                    role = %parent,
+                    %error,
+                    "failed to sync stateless SSO role into Cedar EntityStore"
+                );
+            }
+        }
+    }))
+    .await;
 }
 
 fn parse_role_entity_uid(raw: &str) -> Option<EntityUid> {

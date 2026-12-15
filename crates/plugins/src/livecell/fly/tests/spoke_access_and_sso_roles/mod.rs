@@ -3,6 +3,7 @@
 mod access_cases;
 mod audit_log_cases;
 mod employee_principal_cases;
+mod sso_full_snapshot_cases;
 mod sso_role_cases;
 mod ws_revalidation_cases;
 

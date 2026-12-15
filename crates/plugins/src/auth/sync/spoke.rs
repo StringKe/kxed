@@ -5,16 +5,18 @@ use super::{
     MESH_METHOD_REGISTER_MANIFEST, MESH_TOPIC_INVALIDATE,
 };
 use crate::auth::engine::{CedarAuthorizer, StoreDelta};
-use kxed_core::auth::AuthzError;
-#[cfg(feature = "mesh")]
+use kxed_core::auth::{AuthzError, BoxFuture};
 use parking_lot::RwLock;
 use std::sync::Arc;
+
+type FullSnapshotHook = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
 
 /// Spoke 侧同步适配器：应用来自 Hub 的全量/增量快照并原子刷新本地 `EntityStore` 与 `CedarAuthorizer`。
 pub struct AuthSyncSpoke {
     manifest: AppAuthzManifest,
     authorizer: Arc<CedarAuthorizer>,
     hub_peer: String,
+    full_snapshot_hooks: RwLock<Vec<FullSnapshotHook>>,
     #[cfg(feature = "mesh")]
     mesh: RwLock<Option<crate::mesh::MeshClient>>,
 }
@@ -25,9 +27,19 @@ impl AuthSyncSpoke {
             manifest,
             authorizer,
             hub_peer: "hub".to_owned(),
+            full_snapshot_hooks: RwLock::new(Vec::new()),
             #[cfg(feature = "mesh")]
             mesh: RwLock::new(None),
         }
+    }
+
+    /// 全量快照会整表替换本地实体、边与策略，Spoke 本地写入方（如无状态 SSO 角色边）借此在替换后补回自己的数据。
+    #[cfg(feature = "livecell-fly")]
+    pub(crate) fn on_full_snapshot(
+        &self,
+        hook: impl Fn() -> BoxFuture<'static, ()> + Send + Sync + 'static,
+    ) {
+        self.full_snapshot_hooks.write().push(Arc::new(hook));
     }
 
     #[must_use]
@@ -84,20 +96,30 @@ impl AuthSyncSpoke {
             None
         };
 
-        let _snapshot_guard = self.authorizer.write_snapshot_guard().await;
-        let store_rev = self.authorizer.store().authoritative_revision().await?;
-        let authz_rev = self.authorizer.revision();
-        if delta.revision <= authz_rev && delta.revision <= store_rev {
-            return Ok(());
+        {
+            let _snapshot_guard = self.authorizer.write_snapshot_guard().await;
+            let store_rev = self.authorizer.store().authoritative_revision().await?;
+            let authz_rev = self.authorizer.revision();
+            if delta.revision <= authz_rev && delta.revision <= store_rev {
+                return Ok(());
+            }
+
+            let store_delta = StoreDelta::from(delta);
+            self.authorizer.store().apply_delta(&store_delta).await?;
+
+            if let Some(prepared) = prepared {
+                self.authorizer.publish_prepared_policies(prepared);
+            } else {
+                self.authorizer.advance_revision(delta.revision);
+            }
         }
-
-        let store_delta = StoreDelta::from(delta);
-        self.authorizer.store().apply_delta(&store_delta).await?;
-
-        if let Some(prepared) = prepared {
-            self.authorizer.publish_prepared_policies(prepared);
-        } else {
-            self.authorizer.advance_revision(delta.revision);
+        // 放掉快照写锁后再回调：回调里的写入要走普通 EntityStore 路径。
+        // 存储层在水位未前进时会跳过整表替换，此时回调只是幂等重写。
+        if delta.is_full {
+            let hooks = self.full_snapshot_hooks.read().clone();
+            for hook in hooks {
+                hook().await;
+            }
         }
         Ok(())
     }

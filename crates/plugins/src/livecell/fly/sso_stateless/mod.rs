@@ -43,6 +43,8 @@ pub(crate) struct StatelessSsoRuntime {
     entity_store: Option<Arc<dyn EntityStore>>,
     verified: RwLock<HashMap<String, StatelessSsoClaims>>,
     synced_roles: RwLock<HashMap<String, SyncedRoleEntry>>,
+    /// 写边、撤边与快照后补边串行执行：补边若与撤销或降级交错，会把刚撤掉的边写回去并残留到旧 Cookie 过期。
+    role_writes: tokio::sync::Mutex<()>,
 }
 
 impl StatelessSsoRuntime {
@@ -81,6 +83,7 @@ impl StatelessSsoRuntime {
             entity_store: None,
             verified: RwLock::new(HashMap::new()),
             synced_roles: RwLock::new(HashMap::new()),
+            role_writes: tokio::sync::Mutex::new(()),
         })
     }
 
