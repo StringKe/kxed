@@ -1,3 +1,4 @@
+use crate::web_ssr::admission::{busy, timed_out, RenderAdmission};
 use crate::web_ssr::bridge::{
     validate_same_origin_redirect, validate_ssr_status, SsrRequestBridge, SsrResponseCookies,
 };
@@ -14,7 +15,7 @@ use crate::web_ssr::http_assets::{
 };
 use crate::web_ssr::runtime::SsrRuntime;
 use axum::extract::{Path, Request, State};
-use axum::http::header::{CACHE_CONTROL, LOCATION};
+use axum::http::header::{ACCEPT, CACHE_CONTROL, LOCATION};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
@@ -25,7 +26,6 @@ use parking_lot::RwLock;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Semaphore;
 use url::Url;
 
 pub(crate) struct WebSsrState {
@@ -34,7 +34,7 @@ pub(crate) struct WebSsrState {
     pub build_id: RwLock<String>,
     pub origin: Url,
     pub runtime: Arc<dyn SsrRuntime>,
-    pub permits: Arc<Semaphore>,
+    pub admission: RenderAdmission,
     pub budget: Duration,
     pub max_calls: usize,
     pub api_version: u32,
@@ -76,7 +76,7 @@ async fn serve_root(
     request: Request,
 ) -> Result<Response, AppErr> {
     if state.should_render_path("/") {
-        return respond_ssr(&state, request).await;
+        return respond_ssr_or_shell(&state, request).await;
     }
     serve_index(&state).await
 }
@@ -100,7 +100,29 @@ async fn serve_wildcard(
     if !state.should_render_path(request.uri().path()) {
         return serve_index(&state).await;
     }
-    respond_ssr(&state, request).await
+    respond_ssr_or_shell(&state, request).await
+}
+
+/// 浏览器导航渲染失败时退回未渲染的 `index.html`：状态码保留 5xx，页面交给客户端渲染，
+/// 用户不会看到 JSON 错误信封；非导航请求（`fetch`、探活）照旧拿到错误信封。
+async fn respond_ssr_or_shell(state: &WebSsrState, request: Request) -> Result<Response, AppErr> {
+    let navigation = request
+        .headers()
+        .get(ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"));
+    let path = request.uri().path().to_owned();
+    match respond_ssr(state, request).await {
+        Err(err) if navigation && err.status().is_server_error() => {
+            tracing::warn!(target: "kxed::web_ssr", status = err.status().as_u16(), error = %err, path, "SSR failed, serving the client-rendered shell");
+            let mut resp = serve_index(state).await?;
+            *resp.status_mut() = err.status();
+            resp.headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            Ok(resp)
+        }
+        other => other,
+    }
 }
 
 async fn serve_index(state: &WebSsrState) -> Result<Response, AppErr> {
@@ -112,13 +134,8 @@ async fn serve_index(state: &WebSsrState) -> Result<Response, AppErr> {
 }
 
 pub(crate) async fn respond_ssr(state: &WebSsrState, request: Request) -> Result<Response, AppErr> {
-    let _permit = state
-        .permits
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "web_ssr renderer busy"))?;
-
     let deadline = tokio::time::Instant::now() + state.budget;
+    let _permit = state.admission.admit(deadline).await?;
     let method = request.method().as_str().to_owned();
     let mut full_url = state.origin.clone();
     full_url.set_path(request.uri().path());
@@ -301,11 +318,7 @@ async fn extract_csrf_token(_session: Option<()>) -> Option<String> {
 fn map_ssr_error(err: WebSsrError) -> AppErr {
     match err {
         WebSsrError::Timeout => timed_out(),
-        WebSsrError::Busy => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "web_ssr renderer busy"),
+        WebSsrError::Busy => busy(),
         other => AppErr::internal(other.to_string()),
     }
-}
-
-fn timed_out() -> AppErr {
-    AppErr::new(StatusCode::GATEWAY_TIMEOUT, "web_ssr render timed out")
 }

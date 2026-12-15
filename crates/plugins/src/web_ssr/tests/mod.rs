@@ -11,6 +11,7 @@ use tower::ServiceExt;
 mod bench;
 mod bridge;
 mod cookie;
+mod degrade;
 mod rejections;
 mod runtime;
 mod sandbox;

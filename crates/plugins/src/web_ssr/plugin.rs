@@ -1,3 +1,4 @@
+use crate::web_ssr::admission::{RenderAdmission, DEFAULT_QUEUE_PER_SLOT};
 use crate::web_ssr::config::{
     default_pool_size, normalize_unrendered_routes, validate_origin, WebSsrConfig,
     DEFAULT_BUDGET_MS, DEFAULT_CONCURRENCY, DEFAULT_MAX_SSR_CALLS, DEFAULT_MEMORY_LIMIT_BYTES,
@@ -37,6 +38,7 @@ pub struct WebSsrPlugin {
     mount_path: Option<String>,
     pool_size: Option<usize>,
     max_concurrency: Option<usize>,
+    max_queued: Option<usize>,
     budget: Option<Duration>,
     max_memory_bytes: Option<usize>,
     max_stack_bytes: Option<usize>,
@@ -95,6 +97,17 @@ impl WebSsrPlugin {
         }
         self.max_concurrency = Some(concurrency);
         self.budget = Some(budget);
+        Ok(self)
+    }
+
+    /// 名额满时最多排队的请求数；`0` 表示满额立即 503。缺省为并发名额的 4 倍。
+    pub fn with_max_queued(mut self, max_queued: usize) -> Result<Self, WebSsrError> {
+        if max_queued > Semaphore::MAX_PERMITS {
+            return Err(WebSsrError::Runtime(
+                "web_ssr max_queued must not exceed Semaphore::MAX_PERMITS".to_owned(),
+            ));
+        }
+        self.max_queued = Some(max_queued);
         Ok(self)
     }
 
@@ -229,6 +242,11 @@ impl Plugin for WebSsrPlugin {
         let max_concurrency = self
             .max_concurrency
             .unwrap_or(config.max_concurrency.max(DEFAULT_CONCURRENCY.min(1)));
+        let max_queued = self
+            .max_queued
+            .or(config.max_queued)
+            .unwrap_or(max_concurrency.saturating_mul(DEFAULT_QUEUE_PER_SLOT))
+            .min(Semaphore::MAX_PERMITS);
         let budget = self.budget.unwrap_or_else(|| {
             let d = config
                 .render_budget()
@@ -291,7 +309,7 @@ impl Plugin for WebSsrPlugin {
             build_id: RwLock::new(verified.build_id),
             origin,
             runtime: Arc::clone(&runtime),
-            permits: Arc::new(Semaphore::new(max_concurrency)),
+            admission: RenderAdmission::new(max_concurrency, max_queued),
             budget,
             max_calls,
             api_version,

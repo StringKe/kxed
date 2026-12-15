@@ -77,6 +77,8 @@ async fn enforces_503_concurrency_limit_and_504_hard_timeout() {
             .with_pool_size(1)
             .with_limits(1, SHORT_BUDGET)
             .unwrap()
+            .with_max_queued(0)
+            .unwrap()
             .with_unrendered_routes(["/admin"])
             .unwrap(),
     )

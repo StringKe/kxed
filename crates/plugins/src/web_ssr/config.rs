@@ -25,8 +25,10 @@ pub struct WebSsrConfig {
     pub origin: Option<String>,
     /// HTTP 挂载前缀（默认 `"/"`）。
     pub mount_path: String,
-    /// 最大并发渲染请求数（默认 4，满额立即 503）。
+    /// 最大并发渲染请求数（默认 4）。
     pub max_concurrency: usize,
+    /// 名额满时最多排队的请求数（缺省为 `max_concurrency` 的 4 倍，`0` 表示满额立即 503）；排队时间计入渲染预算。
+    pub max_queued: Option<usize>,
     /// 单次渲染总预算（默认 `"2s"`）。
     pub render_timeout: String,
     /// Worker 线程池大小（`0` 表示自动 `min(num_cpus, 4)`）。
@@ -48,6 +50,7 @@ impl Default for WebSsrConfig {
             origin: None,
             mount_path: "/".to_owned(),
             max_concurrency: DEFAULT_CONCURRENCY,
+            max_queued: None,
             render_timeout: "2s".to_owned(),
             pool_size: 0,
             max_memory_bytes: DEFAULT_MEMORY_LIMIT_BYTES,
@@ -89,6 +92,15 @@ impl ConfigSection for WebSsrConfig {
             return Err(ConfigError::Section {
                 namespace: Self::NAMESPACE,
                 message: "max_concurrency must be between 1 and Semaphore::MAX_PERMITS".to_owned(),
+            });
+        }
+        if self
+            .max_queued
+            .is_some_and(|queued| queued > tokio::sync::Semaphore::MAX_PERMITS)
+        {
+            return Err(ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: "max_queued must not exceed Semaphore::MAX_PERMITS".to_owned(),
             });
         }
         let budget = self.render_budget()?;

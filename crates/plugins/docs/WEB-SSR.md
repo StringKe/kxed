@@ -37,11 +37,13 @@ App::new()
 
 1. 启动期预热 `pool_size`（默认 `min(num_cpus, 4)`）个 `AsyncRuntime` Worker 并预编译校验 `server/` 下的 `ssr.js`。
 2. 每次请求新建完全隔离的 `AsyncContext`，执行 `render(req)` 后立即销毁，每 16 次请求或内存超 50% 上限触发 GC，并在插件关闭时排空 GC。
-3. 硬资源边界：单 Worker 默认内存上限 `64 MiB`、栈上限 `512 KiB`；并发由 `Semaphore`（默认 `4`）控制，满额立即返回 `503`；单次请求受 Tokio 预算（默认 `2s`）与 QuickJS `interrupt_handler` 双重保护，超时返回 `504`。
+3. 硬资源边界：单 Worker 默认内存上限 `64 MiB`、栈上限 `512 KiB`；并发由 `Semaphore`（默认 `4`）控制，满额时在本次预算内排队，排队人数超过 `max_queued`（默认并发数的 4 倍）才返回 `503`；单次请求受 Tokio 预算（默认 `2s`，排队时间也算在内）与 QuickJS `interrupt_handler` 双重保护，超时返回 `504`。
+4. 浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体退回未渲染的 `index.html`，由客户端接手渲染，状态码保持 `500` / `503` / `504`，`Cache-Control: no-store`，并写一条 `warn`（target = `kxed::web_ssr`）；`fetch`、探活等非导航请求照旧拿到错误信封。
 
 | 情形 | HTTP 状态 | 说明 |
 | --- | --- | --- |
-| 并发信号量已满 | `503` | 不排队、不创建 `AsyncContext` |
+| 并发名额与排队都已满 | `503` | 不创建 `AsyncContext`；`max_queued = 0` 时满额即返回 |
+| 排队到预算耗尽仍未轮到 | `504` | 排队时间计入单次预算 |
 | CPU 死循环或 Promise 挂起超时 | `504` | `interrupt_handler` 立即打断并取消请求级定时器 |
 | 单页 `__kxed_ssr_call` 超 `32` 次 | `500` | 阻断 N+1 RPC 风暴 |
 | 非同源跳转或模板/脚本损坏 | `500` | `redirect` 仅允许相对路径或与 `origin` 同源的 URL |
@@ -82,6 +84,7 @@ App::new()
 | `mount_path` | `"/"` | SSR 挂载前缀 |
 | `pool_size` | `min(num_cpus, 4)` | 预热 QuickJS Worker 数量 |
 | `max_concurrency` | `4` | 并发信号量上限 |
+| `max_queued` | `max_concurrency` 的 4 倍 | 名额满时最多排队的请求数，`0` 表示满额立即 `503`；builder 为 `.with_max_queued(n)` |
 | `render_budget` | `"2s"` | 单次请求硬预算（`> 0` 且 `<= 60s`） |
 | `max_memory_bytes` | `67108864`（64 MiB） | 单 Worker 内存上限 |
 | `max_stack_bytes` | `524288`（512 KiB） | 单 Worker JS 调用栈上限 |
