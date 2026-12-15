@@ -2,6 +2,7 @@
 //! 筛选值仍然进 URL 的 `<表>_f_<键>` 命名空间，`TableQuery` 只负责携带，判定与取数由 `RecordSource` 实现。
 
 mod bar;
+mod composite;
 mod custom;
 mod date_preset;
 mod date_range;
@@ -15,6 +16,7 @@ mod text;
 
 pub(crate) use bar::wrap_tier;
 pub use bar::{FilterBar, FilterBuilder, FilterField, FilterFieldKind};
+pub use composite::CompositeFilter;
 pub use custom::CustomFilter;
 pub use date_preset::{next_day_ymd, today_in_offset, DateRangeBounds, DateRangePreset};
 pub use date_range::DateRangeFilter;
@@ -23,7 +25,7 @@ pub use layout::{
 };
 pub(crate) use layout::{
     query_scope_attrs, render_bar, render_light, render_query, render_query_trigger,
-    write_query_scope_state, FilterArea,
+    write_query_scope_state, FilterArea, QuerySearchMeta,
 };
 pub use number_range::NumberRangeFilter;
 pub use select::{FilterOption, SelectFilter};
@@ -78,10 +80,33 @@ pub trait TableFilter: Send + Sync + 'static {
         })
     }
 
+    /// 是否隐藏单元格外层静态标签（如复合前置条件格自带维度下拉，不重复占标签宽度）。
+    fn is_outer_label_hidden(&self) -> bool {
+        false
+    }
+
+    /// 复合前置条件格注册组 `(group_id, option_keys)`，供能力白名单校验并在切维度时清理兄弟草稿。
+    fn composite_group(&self) -> Option<(String, Vec<Vec<String>>)> {
+        None
+    }
+
+    /// 展开到 Chips 条上的 `(标签, 值摘要, 清除地址)` 条目；复合条件格可按激活子筛选项拆条。
+    fn active_chips(&self, filter: &PreparedFilter<'_>) -> Vec<(String, String, String)> {
+        self.summary(filter)
+            .map(|value| vec![(self.label(filter.ctx()), value, filter.clear_url())])
+            .unwrap_or_default()
+    }
+
     /// 声明了 `options_async` 的筛选器返回 `(key, loader)`，由 `ListPage` 在 `mount` 阶段并发拉取并缓存。
     #[cfg(feature = "fly")]
     fn async_options_loader(&self) -> Option<(String, select::AsyncFilterOptionsLoader)> {
         None
+    }
+
+    /// 复合筛选器可同时返回多个子筛选器的 `options_async` 加载器。
+    #[cfg(feature = "fly")]
+    fn async_options_loaders(&self) -> Vec<(String, select::AsyncFilterOptionsLoader)> {
+        self.async_options_loader().into_iter().collect()
     }
 }
 
@@ -169,6 +194,23 @@ impl<'a> PreparedFilter<'a> {
     /// 一次性写入多维筛选值之后的地址，供日期预设等组合筛选控件使用。
     pub fn set_filters_url(&self, pairs: &[(&str, &str)]) -> String {
         self.state.set_filters_url(pairs)
+    }
+
+    pub(crate) fn composite_dim(&self, id: &str) -> Option<usize> {
+        self.state.composite_dim(id)
+    }
+
+    pub(crate) fn composite_dim_target(&self, id: &str) -> String {
+        self.state.composite_dim_target(id)
+    }
+
+    pub(crate) fn sub_prepared(&self, keys: Vec<String>) -> Self {
+        Self {
+            state: self.state,
+            ctx: self.ctx,
+            keys,
+            drafting: self.drafting,
+        }
     }
 }
 

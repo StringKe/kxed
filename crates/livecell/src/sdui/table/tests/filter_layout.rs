@@ -70,15 +70,20 @@ async fn query_layout_folds_filters_beyond_the_visible_count() {
     assert!(
         html.contains("id=\"kxed-query-filter-users\" class=\"kxed-query-filter\" tabindex=\"-1\" role=\"search\"")
     );
-    assert_eq!(html.matches("class=\"kxed-field\" hidden").count(), 2);
-    assert_eq!(html.matches("class=\"kxed-field\">").count(), 2);
+    assert_eq!(
+        html.matches("class=\"kxed-query-filter-cell\" hidden")
+            .count(),
+        2
+    );
+    assert_eq!(html.matches("class=\"kxed-query-filter-cell\">").count(), 2);
     assert!(html.contains("data-livecell-model=\"field:$table.users.draft_team\""));
     assert!(
         !html.contains("field:$table.users.f_team"),
         "查询表单的控件只写草稿"
     );
     assert!(html.contains("aria-controls=\"kxed-query-filter-users\" aria-expanded=\"false\""));
-    assert!(html.contains(">Expand</button>"));
+    assert!(html.contains("<span>Expand</span>"));
+    assert!(!html.contains("kxed-filter-mode-switch"));
     assert!(html.contains("data-livecell-click=\"$table.users.$filters\" data-livecell-params=\"[&quot;submit&quot;]\""));
     assert!(html.contains("data-livecell-params=\"[&quot;reset&quot;]\""));
     assert!(!html.contains("kxed-table-filter-panel"));
@@ -138,9 +143,9 @@ async fn expanding_the_query_form_reveals_every_filter() {
     assert!(state.is_filters_open());
 
     let html = html(&state, FiltersLayout::Query);
-    assert!(!html.contains("class=\"kxed-field\" hidden"));
+    assert!(!html.contains("class=\"kxed-query-filter-cell\" hidden"));
     assert!(html.contains("aria-expanded=\"true\""));
-    assert!(html.contains(">Collapse</button>"));
+    assert!(html.contains("<span>Collapse</span>"));
     assert!(state.matches_location(), "展开状态不进 URL");
 }
 
@@ -240,4 +245,82 @@ async fn panel_layout_deduplicates_matching_custom_filter_label() {
         1,
         "{html}"
     );
+}
+
+#[tokio::test]
+async fn searchable_table_merges_search_into_query_card_and_supports_composite_and_units() {
+    use crate::sdui::table::{CompositeFilter, NumberRangeFilter, TextFilter};
+
+    let rows = vec![
+        json!({"id": 1, "name": "Ada", "email": "ada@example.com", "score": 90}),
+        json!({"id": 2, "name": "Brian", "email": "brian@example.com", "score": 40}),
+    ];
+    let build = |state: &TableState| {
+        Table::make(state)
+            .searchable()
+            .search_label("关键词")
+            .search_placeholder("搜索姓名或邮箱")
+            .column(TextColumn::make("name").searchable())
+            .filter(
+                CompositeFilter::make("dim")
+                    .option(TextFilter::make("name").label("姓名"))
+                    .option(TextFilter::make("email").label("邮箱")),
+            )
+            .filter(NumberRangeFilter::make("score").label("积分").unit("分"))
+            .filters_layout(FiltersLayout::Query)
+    };
+    let init = TableState::new("users", Arc::new(MemoryRecords::new(rows)));
+    let caps = build(&init).capabilities();
+    let mut state = init.declare(caps);
+    state.read_location("/users", None);
+    state.load().await;
+
+    let rendered = super::support::strip_kx_anchors(
+        &build(&state).render_schema_to_string(&Render::empty().ctx()),
+    );
+    assert!(
+        rendered.contains("kxed-query-filter-cell-search"),
+        "{rendered}"
+    );
+    assert!(
+        !rendered.contains("field:$table.users.search"),
+        "{rendered}"
+    );
+    assert_eq!(
+        rendered.matches("field:$table.users.draft_search").count(),
+        1,
+        "{rendered}"
+    );
+    assert!(rendered.contains("kxed-filter-composite"), "{rendered}");
+    assert!(
+        rendered.contains("kxed-filter-number-affix\">分</span>"),
+        "{rendered}"
+    );
+
+    // 搜索词进入草稿 -> 提交生效 -> 重置清掉。
+    assert_eq!(
+        state.apply_event(&update("field:$table.users.draft_search", json!("Ada"))),
+        TableEvent::Unchanged
+    );
+    assert_eq!(state.effective_search(), "Ada");
+    assert_eq!(
+        state.apply_event(&call("$table.users.$filters", FILTER_SUBMIT)),
+        TableEvent::Reload
+    );
+    assert_eq!(state.query().search(), "Ada");
+    assert_eq!(state.clear_search_url(), "/users");
+
+    // 复合维度切到「邮箱」时自动清掉「姓名」草稿。
+    state.apply_event(&update("field:$table.users.draft_name", json!("Ada")));
+    assert_eq!(state.filter_draft("name"), Some(&json!("Ada")));
+    state.apply_event(&update("field:$table.users.composite_dim", json!(1)));
+    assert_eq!(state.composite_dim("dim"), Some(1));
+    assert_eq!(state.filter_draft("name"), Some(&Value::Null));
+
+    assert_eq!(
+        state.apply_event(&call("$table.users.$filters", FILTER_RESET)),
+        TableEvent::Reload
+    );
+    assert_eq!(state.query().search(), "");
+    assert_eq!(state.composite_dim("dim"), None);
 }

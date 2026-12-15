@@ -16,6 +16,7 @@ const SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
 
 pub(crate) struct TableToolbar {
     pub searchable: bool,
+    pub search_label: Closure<String>,
     pub search_placeholder: Closure<String>,
     pub search_debounce: Duration,
     pub column_search_debounce: Duration,
@@ -29,6 +30,7 @@ pub(crate) struct TableToolbar {
     pub bar_columns: Option<u8>,
     pub active_chips: bool,
     pub filter_builder: Option<FilterBuilder>,
+    pub advanced_modal: bool,
     pub filter_texts: FilterTexts,
     pub columns_label: Closure<String>,
     pub per_page_options: Vec<u32>,
@@ -43,6 +45,8 @@ impl TableToolbar {
     pub(super) fn new() -> Self {
         static SEARCH: LazyLock<Closure<String>> =
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-search"));
+        static KEYWORD: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-keyword"));
         static COLUMNS: LazyLock<Closure<String>> =
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-columns"));
         static PER_PAGE: LazyLock<Closure<String>> =
@@ -53,6 +57,7 @@ impl TableToolbar {
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-no-grouping"));
         Self {
             searchable: false,
+            search_label: KEYWORD.clone(),
             search_placeholder: SEARCH.clone(),
             search_debounce: SEARCH_DEBOUNCE,
             column_search_debounce: SEARCH_DEBOUNCE,
@@ -65,6 +70,7 @@ impl TableToolbar {
             bar_columns: None,
             active_chips: true,
             filter_builder: None,
+            advanced_modal: false,
             filter_texts: FilterTexts::default(),
             columns_label: COLUMNS.clone(),
             per_page_options: Vec::new(),
@@ -81,6 +87,11 @@ impl Table {
     /// 在工具条里放一个搜索框，输入静默后回传到 `field:$table.<表>.search`。要让搜索词同样进入 URL，在事件被本表接下之后调用 `TableState::sync_url`。
     pub fn searchable(mut self) -> Self {
         self.toolbar.searchable = true;
+        self
+    }
+
+    pub fn search_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.search_label = label.into_closure();
         self
     }
 
@@ -152,15 +163,23 @@ impl Table {
         if let Some(builder) = bar.builder {
             self.toolbar.filter_builder = Some(builder);
         }
+        self.toolbar.advanced_modal |= bar.advanced_modal;
         if let Some(texts) = bar.texts {
             self.toolbar.filter_texts = texts;
         }
         self
     }
 
-    /// 挂接高级多条件构建器，供 `FiltersLayout::Bar` 抽屉或 `FiltersLayout::Query` 高级模式使用。
+    /// 挂接高级多条件构建器（声明能力白名单与 URL 解析，供 `FiltersLayout::Bar` 抽屉或次级弹窗复用）。
     pub fn filter_builder(mut self, builder: FilterBuilder) -> Self {
         self.toolbar.filter_builder = Some(builder);
+        self
+    }
+
+    /// 显式开启次级高级规则构造器弹窗入口（`FiltersLayout::Query`）。
+    pub fn advanced_filter_modal(mut self, builder: FilterBuilder) -> Self {
+        self.toolbar.filter_builder = Some(builder);
+        self.toolbar.advanced_modal = true;
         self
     }
 

@@ -1,9 +1,7 @@
 use super::support::{strip_kx_anchors, update, Render};
 use crate::sdui::table::query::{FilterCondition, FilterMatch, FilterOp, TableQuery};
 use crate::sdui::table::records::MemoryRecords;
-use crate::sdui::table::state::{
-    TableEvent, TableState, FILTER_ADD_CONDITION, FILTER_MODE, FILTER_SUBMIT,
-};
+use crate::sdui::table::state::{TableEvent, TableState, FILTER_ADD_CONDITION, FILTER_SUBMIT};
 use crate::sdui::table::{
     BarFilter, CustomFilter, DateRangeFilter, FilterBar, FilterBuilder, FilterField, FilterOption,
     FilterState, FilterTier, FiltersLayout, NumberRangeFilter, QueryFilter, SelectFilter, Table,
@@ -270,8 +268,8 @@ async fn bar_layout_renders_basic_bar_drawer_builder_and_active_chips() {
 }
 
 #[tokio::test]
-async fn query_layout_supports_mode_switch_hidden_badge_and_standalone_bar_filter() {
-    let make_query_table = |state: &TableState| {
+async fn query_layout_hides_mode_switch_and_supports_advanced_modal_and_standalone_bar_filter() {
+    let make_plain_query = |state: &TableState| {
         Table::make(state)
             .column(TextColumn::make("name"))
             .filter(TextFilter::make("name").label("Name"))
@@ -279,22 +277,26 @@ async fn query_layout_supports_mode_switch_hidden_badge_and_standalone_bar_filte
             .filter_builder(sample_builder())
             .filters_layout(FiltersLayout::Query)
     };
+    let make_modal_query = |state: &TableState| {
+        Table::make(state)
+            .column(TextColumn::make("name"))
+            .filter(TextFilter::make("name").label("Name"))
+            .advanced_filter(NumberRangeFilter::make("amount").label("Amount"))
+            .advanced_filter_modal(sample_builder())
+            .filters_layout(FiltersLayout::Query)
+    };
     let init = TableState::new("orders", Arc::new(MemoryRecords::new(sample_rows())));
-    let cap = make_query_table(&init).capabilities();
+    let cap = make_plain_query(&init).capabilities();
     let mut state = init.declare(cap);
     state.read_location("/orders", Some("orders_f_amount_min=50"));
     state.load().await;
 
     let ctx = Render::empty();
     let simple_html =
-        strip_kx_anchors(&make_query_table(&state).render_schema_to_string(&ctx.ctx()));
+        strip_kx_anchors(&make_plain_query(&state).render_schema_to_string(&ctx.ctx()));
     assert!(
-        simple_html.contains("class=\"kxed-filter-mode-switch\""),
-        "{simple_html}"
-    );
-    assert!(
-        simple_html.contains("kxed-filter-mode-btn\" type=\"button\" aria-pressed=\"true\""),
-        "{simple_html}"
+        !simple_html.contains("kxed-filter-mode-switch"),
+        "QueryLayout 常规页去掉顶部普通/高级切换条：{simple_html}"
     );
     assert!(
         simple_html.contains("<span class=\"kxed-query-filter-hidden-count\">1</span>"),
@@ -302,17 +304,10 @@ async fn query_layout_supports_mode_switch_hidden_badge_and_standalone_bar_filte
     );
     assert!(
         !simple_html.contains("class=\"kxed-filter-builder\""),
-        "普通模式不渲染高级构造器"
+        "未显式开启 advanced_modal 时不渲染高级构造器：{simple_html}"
     );
 
-    // 切到高级模式并新增一行条件。
-    assert_eq!(
-        state.apply_event(&call_params(
-            &state.filters_action(),
-            vec![json!(FILTER_MODE), json!("advanced")]
-        )),
-        TableEvent::Unchanged
-    );
+    // 显式开启 advanced_modal 后，渲染次级弹窗入口与居中弹窗内的条件构造器。
     assert_eq!(
         state.apply_event(&call_params(
             &state.filters_action(),
@@ -320,7 +315,15 @@ async fn query_layout_supports_mode_switch_hidden_badge_and_standalone_bar_filte
         )),
         TableEvent::Unchanged
     );
-    let adv_html = strip_kx_anchors(&make_query_table(&state).render_schema_to_string(&ctx.ctx()));
+    let adv_html = strip_kx_anchors(&make_modal_query(&state).render_schema_to_string(&ctx.ctx()));
+    assert!(
+        adv_html.contains("kxed-query-filter-advanced-trigger"),
+        "{adv_html}"
+    );
+    assert!(
+        adv_html.contains("class=\"kxed-filter-modal\""),
+        "{adv_html}"
+    );
     assert!(
         adv_html.contains("class=\"kxed-filter-builder\""),
         "{adv_html}"

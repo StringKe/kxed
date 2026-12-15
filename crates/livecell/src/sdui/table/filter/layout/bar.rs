@@ -1,6 +1,6 @@
 //! 顶部单行筛选栏：基础筛选常显在主行，高级筛选与条件构建器收进右侧/底部抽屉，下方展示可逐条清除的生效胶囊。
 
-use super::query::{scope_attrs, write_scope_state};
+use super::query_drawer::{scope_attrs, write_scope_state};
 use super::{
     builder, chips, filter_advanced_style, filter_layout_style, write_action_button, write_field,
     write_submit_button, FilterArea,

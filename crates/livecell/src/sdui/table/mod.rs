@@ -25,10 +25,10 @@ pub use column::{
 pub use component::{ExpandRender, ExpandedRow, Table};
 pub use filter::{
     filter_advanced_style, filter_layout_style, next_day_ymd, today_in_offset, BarFilter,
-    CustomFilter, DateRangeBounds, DateRangeFilter, DateRangePreset, FilterBar, FilterBuilder,
-    FilterField, FilterFieldKind, FilterOption, FilterState, FilterTexts, FilterTier,
-    FiltersLayout, LightFilter, NumberRangeFilter, PreparedFilter, QueryFilter, SelectFilter,
-    TableFilter, TernaryFilter, TextFilter, TextFilterMatch, DEFAULT_VISIBLE_FILTERS,
+    CompositeFilter, CustomFilter, DateRangeBounds, DateRangeFilter, DateRangePreset, FilterBar,
+    FilterBuilder, FilterField, FilterFieldKind, FilterOption, FilterState, FilterTexts,
+    FilterTier, FiltersLayout, LightFilter, NumberRangeFilter, PreparedFilter, QueryFilter,
+    SelectFilter, TableFilter, TernaryFilter, TextFilter, TextFilterMatch, DEFAULT_VISIBLE_FILTERS,
 };
 pub use query::{
     FilterCondition, FilterMatch, FilterOp, PaginationMode, SortDirection, TableCapabilities,
@@ -41,12 +41,11 @@ pub use records::{
     RecordLoader, RecordPage, RecordSource, SharedRecordSource,
 };
 pub use state::{
-    FilterMode, LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, COLUMN_PIN,
-    DRAFT_CONDITIONS_PREFIX, DRAFT_FILTER_MATCH, DRAFT_PREFIX, FILTERS_SEGMENT,
-    FILTER_ADD_CONDITION, FILTER_CLEAR_CONDITIONS, FILTER_MODE, FILTER_REMOVE_CONDITION,
-    FILTER_RESET, FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_FILTER_MODE,
-    KEY_SELECTED, PIN_COLUMN_SEGMENT, REORDER_SEGMENT, SELECT_PAGE, SET_ALL, SET_TOGGLE,
-    TABLE_FIELD_ROOT,
+    LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, COLUMN_PIN, COMPOSITE_PREFIX,
+    DRAFT_CONDITIONS_PREFIX, DRAFT_FILTER_MATCH, DRAFT_PREFIX, DRAFT_SEARCH, FILTERS_SEGMENT,
+    FILTER_ADD_CONDITION, FILTER_CLEAR_CONDITIONS, FILTER_REMOVE_CONDITION, FILTER_RESET,
+    FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_SELECTED, PIN_COLUMN_SEGMENT,
+    REORDER_SEGMENT, SELECT_PAGE, SET_ALL, SET_TOGGLE, TABLE_FIELD_ROOT,
 };
 pub use summary::{SummaryCell, SummaryCompute, SummaryRow};
 pub use tab::{FilterTabs, TableTab};

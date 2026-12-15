@@ -4,9 +4,8 @@ use crate::sdui::table::query::{
 };
 use crate::sdui::table::records::{list_input, MemoryRecords};
 use crate::sdui::table::state::{
-    FilterMode, TableEvent, TableState, DRAFT_FILTER_MATCH, FILTER_ADD_CONDITION,
-    FILTER_CLEAR_CONDITIONS, FILTER_MODE, FILTER_REMOVE_CONDITION, FILTER_RESET, FILTER_SUBMIT,
-    KEY_FILTER_MODE,
+    TableEvent, TableState, DRAFT_FILTER_MATCH, FILTER_ADD_CONDITION, FILTER_CLEAR_CONDITIONS,
+    FILTER_REMOVE_CONDITION, FILTER_RESET, FILTER_SUBMIT,
 };
 use crate::sdui::table::url::{TableUrl, KEY_FILTER_MATCH, KEY_FILTER_RULES};
 use crate::sdui::{ComponentEvent, ComponentOperation};
@@ -151,14 +150,6 @@ fn state_drafts_events_and_links_manage_advanced_conditions() {
     let mut table =
         TableState::new("orders", Arc::new(MemoryRecords::new([]))).declare(capabilities());
     table.read_location("/orders", None);
-    assert_eq!(table.filter_mode(), FilterMode::Simple);
-
-    let mode_target = table.filter_mode_target();
-    assert_eq!(
-        table.apply_event(&update(&mode_target, json!("advanced"))),
-        TableEvent::Unchanged
-    );
-    assert_eq!(table.filter_mode(), FilterMode::Advanced);
 
     let action = table.filters_action();
     assert_eq!(
@@ -209,16 +200,9 @@ fn state_drafts_events_and_links_manage_advanced_conditions() {
     assert_eq!(table.effective_conditions().len(), 1);
     table.apply_event(&call_params(&action, vec![json!(FILTER_CLEAR_CONDITIONS)]));
     assert!(table.effective_conditions().is_empty());
-    table.apply_event(&call_params(
-        &action,
-        vec![json!(FILTER_MODE), json!("simple")],
-    ));
-    assert_eq!(table.filter_mode(), FilterMode::Simple);
     table.apply_event(&call_params(&action, vec![json!(FILTER_RESET)]));
     assert_eq!(table.query().conditions(), &[]);
     assert_eq!(table.query().filter_match(), FilterMatch::All);
-
-    let _ = KEY_FILTER_MODE;
 }
 
 #[test]

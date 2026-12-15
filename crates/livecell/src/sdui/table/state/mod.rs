@@ -12,13 +12,14 @@ mod sort;
 mod status;
 
 pub use drafts::{
-    FilterMode, DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_FILTERS_OPEN,
+    COMPOSITE_PREFIX, DRAFT_PREFIX, DRAFT_SEARCH, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT,
+    KEY_FILTERS_OPEN,
 };
 pub use events::{TableEvent, COLUMN_MOVE};
 pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
 pub use filter_rules::{
     DRAFT_CONDITIONS_PREFIX, DRAFT_FILTER_MATCH, FILTER_ADD_CONDITION, FILTER_CLEAR_CONDITIONS,
-    FILTER_MODE, FILTER_REMOVE_CONDITION, KEY_FILTER_MODE,
+    FILTER_REMOVE_CONDITION,
 };
 pub use pin::{COLUMN_PIN, PIN_COLUMN_SEGMENT};
 pub use selection::RowCheckState;
@@ -71,8 +72,9 @@ pub struct TableState {
     expansion: Arc<Expansion>,
     pending_writes: Vec<(String, Value)>,
     drafts: BTreeMap<String, Value>,
+    draft_search: Option<String>,
+    composite_dims: BTreeMap<String, usize>,
     filters_open: bool,
-    filter_mode: FilterMode,
     draft_conditions: Option<Vec<FilterCondition>>,
     draft_filter_match: Option<FilterMatch>,
     tab_filters: BTreeMap<String, BTreeMap<String, Value>>,
@@ -99,8 +101,9 @@ impl TableState {
             expansion: empty_expansion(),
             pending_writes: Vec::new(),
             drafts: BTreeMap::new(),
+            draft_search: None,
+            composite_dims: BTreeMap::new(),
             filters_open: false,
-            filter_mode: FilterMode::default(),
             draft_conditions: None,
             draft_filter_match: None,
             tab_filters: BTreeMap::new(),
@@ -228,6 +231,8 @@ impl TableState {
         self.query = self.url.decode(&self.location_query, &self.defaults);
         self.selection_stale = false;
         self.drafts.clear();
+        self.draft_search = None;
+        self.composite_dims.clear();
         self.reset_condition_draft_state();
     }
 

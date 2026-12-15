@@ -262,3 +262,59 @@ test('picking state previews hovered range and auto-closes picker when both ends
     vi.unstubAllGlobals()
   }
 })
+
+test('dual-key mode updates start/end inputs without a hidden carrier', () => {
+  vi.stubGlobal('Element', MiniElement)
+  vi.stubGlobal('document', { createElement: (tag) => new MiniElement(tag) })
+  const scope = { open: true }
+  vi.stubGlobal('window', { Alpine: { $data: () => scope } })
+  try {
+    let handler = null
+    dateRangePlugin.setup({
+      directive(name, _events, callback) {
+        if (name === 'date-range') handler = callback
+        return () => {}
+      },
+    })
+    const root = new MiniElement('div', {
+      livecellDateRange: '',
+      kxedRangeMode: 'dual',
+      kxedRangeMonth: '2026-04',
+      kxedRangeMonths: JSON.stringify(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']),
+      kxedFirstDay: '1',
+    })
+    const start = new MiniElement('input', { kxedRangePart: 'start' })
+    const end = new MiniElement('input', { kxedRangePart: 'end' })
+    const prev = new MiniElement('button', { kxedRangeNav: '-1' })
+    const next = new MiniElement('button', { kxedRangeNav: '1' })
+    const body = new MiniElement('tbody', { kxedRangeBody: '' })
+    const clear = new MiniElement('button', { kxedRangeClear: '' })
+    const last7 = new MiniElement('button', {
+      kxedRangePreset: 'last_7_days',
+      start: '2026-04-09',
+      end: '2026-04-15',
+    })
+    const grid = new MiniElement('table')
+    grid.className = 'kxed-calendar-grid'
+    grid.append(body)
+    root.append(start, end, prev, next, grid, clear, last7)
+
+    const fire = (target, type) => handler(root, { type, target }, '')
+    fire(next, 'click')
+    fire(prev, 'click')
+    fire(last7, 'click')
+    assert.equal(start.value, '2026-04-09')
+    assert.equal(end.value, '2026-04-15')
+    assert.deepEqual(start.events.slice(-2), ['input', 'change'])
+    assert.deepEqual(end.events.slice(-2), ['input', 'change'])
+    assert.equal(scope.open, false)
+
+    fire(clear, 'click')
+    assert.equal(start.value, '')
+    assert.equal(end.value, '')
+    assert.deepEqual(start.events.slice(-2), ['input', 'change'])
+    assert.deepEqual(end.events.slice(-2), ['input', 'change'])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

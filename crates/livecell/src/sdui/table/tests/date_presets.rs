@@ -120,37 +120,38 @@ async fn date_range_renders_builtin_presets_and_inline_clear_when_active() {
         idle_html.contains("data-range-semantics=\"half-open\""),
         "{idle_html}"
     );
-    assert!(idle_html.contains("data-preset=\"today\""), "{idle_html}");
     assert!(
-        idle_html.contains("data-preset=\"yesterday\""),
+        idle_html.contains("data-kxed-range-mode=\"dual\""),
         "{idle_html}"
     );
     assert!(
-        idle_html.contains("data-preset=\"last_7_days\""),
-        "{idle_html}"
+        idle_html.contains("class=\"kxed-range-presets-sidebar\""),
+        "快捷预设收进日历弹层左侧：{idle_html}"
     );
+    for key in [
+        "today",
+        "yesterday",
+        "last_7_days",
+        "last_30_days",
+        "this_month",
+        "last_month",
+    ] {
+        assert!(
+            idle_html.contains(&format!("data-kxed-range-preset=\"{key}\"")),
+            "{idle_html}"
+        );
+    }
     assert!(
-        idle_html.contains("data-preset=\"last_30_days\""),
-        "{idle_html}"
-    );
-    assert!(
-        idle_html.contains("data-preset=\"this_month\""),
-        "{idle_html}"
-    );
-    assert!(
-        idle_html.contains("data-preset=\"last_month\""),
-        "{idle_html}"
-    );
-    assert!(
-        idle_html.contains("logs_f_created_from=2026-04-09&amp;logs_f_created_to=2026-04-15"),
+        idle_html.contains("data-start=\"2026-04-09\"")
+            && idle_html.contains("data-end=\"2026-04-15\""),
         "{idle_html}"
     );
     assert!(
         !idle_html.contains("kxed-date-range-clear"),
-        "未选中日期时不应出现行内清除链接：{idle_html}"
+        "未选中日期时不应出现行内清除按钮：{idle_html}"
     );
 
-    // 激活「今日」预设后，应标记 active 并展示行内一键清除链接。
+    // 激活「今日」预设后，弹层对应按钮标 aria-pressed="true" 并展示行内一键清除按钮。
     state.read_location(
         "/logs",
         Some("logs_f_created_from=2026-04-15&logs_f_created_to=2026-04-15"),
@@ -162,8 +163,8 @@ async fn date_range_renders_builtin_presets_and_inline_clear_when_active() {
         "{active_html}"
     );
     assert!(
-        active_html.contains("data-preset=\"today\"")
-            && active_html.contains("data-kxed-active=\"true\""),
+        active_html.contains("data-kxed-range-preset=\"today\"")
+            && active_html.contains("aria-pressed=\"true\""),
         "{active_html}"
     );
 }

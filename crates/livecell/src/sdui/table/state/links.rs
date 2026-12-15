@@ -73,6 +73,13 @@ impl TableState {
         self.url_for(&query)
     }
 
+    /// 清掉全局搜索词之后的地址，保留其他已生效筛选条件。
+    pub fn clear_search_url(&self) -> String {
+        let mut query = self.query.clone();
+        query.set_search("");
+        self.url_for(&query)
+    }
+
     /// 切换分组列的链接。传入当前分组列等于取消分组。
     pub fn group_url(&self, column: &str) -> String {
         let mut query = self.query.clone();

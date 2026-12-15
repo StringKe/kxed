@@ -178,20 +178,41 @@ test('filterFormPlugin 在按 Enter 提交前自动 flush Livecell 防抖草稿�
 test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无裁切并符合几何约定', async () => {
   const body = `
     <div id="root" class="kxed-bar-filter-scope" data-kxed-theme="dark">
-      <div id="bar" class="kxed-bar-filter" data-kxed-filter-form>
-        <div class="kxed-bar-filter-fields">
-          <div class="kxed-field"><span class="kxed-label">关键词</span><div class="kxed-input-wrap"><input class="kxed-input" value="test"></div></div>
-          <div class="kxed-field">
-            <span class="kxed-label">金额</span>
-            <div class="kxed-filter-number-range">
-              <div class="kxed-filter-number-range-inputs">
-                <div class="kxed-input-wrap"><input class="kxed-input" type="number" value="10"></div>
-                <span class="kxed-number-range-separator">~</span>
-                <div class="kxed-input-wrap"><input class="kxed-input" type="number" value="99"></div>
-                <a class="kxed-number-range-clear" href="#clear">清除</a>
+      <div id="qf" class="kxed-query-filter" data-kxed-expanded="false">
+        <div class="kxed-query-filter-main">
+          <div id="qf-fields" class="kxed-query-filter-fields">
+            <div class="kxed-query-filter-cell"><span class="kxed-query-filter-label">关键词</span><div class="kxed-query-filter-control"><div class="kxed-input-wrap"><input class="kxed-input" value="test"></div></div></div>
+            <div class="kxed-query-filter-cell kxed-query-filter-cell-composite">
+              <div class="kxed-query-filter-control">
+                <div class="kxed-filter-composite">
+                  <div class="kxed-filter-composite-dim"><div class="kxed-select-panel kxed-select-compact"><button type="button" class="kxed-select-trigger">订单号</button></div></div>
+                  <div class="kxed-filter-composite-control"><div class="kxed-input-wrap"><input class="kxed-input" value="ORD"></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="kxed-query-filter-cell">
+              <span class="kxed-query-filter-label">金额</span>
+              <div class="kxed-query-filter-control">
+                <div class="kxed-filter-number-range">
+                  <div class="kxed-filter-number-range-inputs">
+                    <div class="kxed-input-wrap kxed-filter-number-box"><input class="kxed-input" value="10"><span class="kxed-filter-number-affix">元</span></div>
+                    <span class="kxed-number-range-separator">至</span>
+                    <div class="kxed-input-wrap kxed-filter-number-box"><input class="kxed-input" value="99"><span class="kxed-filter-number-affix">元</span></div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
+          <div class="kxed-query-filter-actions">
+            <button type="button" class="kxed-button kxed-color-primary" data-kxed-filter-submit>查询</button>
+            <button type="button" class="kxed-button kxed-color-default">重置</button>
+          </div>
+        </div>
+        <div class="kxed-query-filter-toggle-wrap"><button type="button" class="kxed-query-filter-toggle">展开</button></div>
+      </div>
+      <div id="bar" class="kxed-bar-filter" data-kxed-filter-form>
+        <div class="kxed-bar-filter-fields">
+          <div class="kxed-field"><span class="kxed-label">关键词</span><div class="kxed-input-wrap"><input class="kxed-input" value="test"></div></div>
         </div>
         <div class="kxed-bar-filter-actions">
           <button type="button" class="kxed-button kxed-color-primary" data-kxed-filter-submit>查询</button>
@@ -208,10 +229,6 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
       <aside id="drawer" class="kxed-bar-filter-drawer" role="dialog">
         <div class="kxed-bar-filter-drawer-head"><h2 class="kxed-bar-filter-drawer-title">筛选条件</h2><button type="button" class="kxed-close-button">×</button></div>
         <div class="kxed-bar-filter-drawer-body">
-          <div class="kxed-filter-mode-switch">
-            <button id="mode-simple" type="button" class="kxed-filter-mode-btn" data-kxed-active="false">基础</button>
-            <button id="mode-adv" type="button" class="kxed-filter-mode-btn" data-kxed-active="true">高级</button>
-          </div>
           <div class="kxed-filter-builder">
             <div class="kxed-filter-builder-match">匹配：<span>全部</span></div>
             <div class="kxed-filter-builder-rows">
@@ -236,17 +253,18 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
         const drawer = document.getElementById('drawer').getBoundingClientRect()
         const backdrop = getComputedStyle(document.getElementById('backdrop'))
         const row = getComputedStyle(document.getElementById('row')).gridTemplateColumns.split(' ')
+        const qfFields = getComputedStyle(document.getElementById('qf-fields')).gridTemplateColumns.split(' ')
+        const qfMain = document.querySelector('.kxed-query-filter-main').getBoundingClientRect()
         const bar = document.getElementById('bar')
-        const activeBtn = getComputedStyle(document.getElementById('mode-adv')).backgroundColor
-        const inactiveBtn = getComputedStyle(document.getElementById('mode-simple')).backgroundColor
         return {
           drawerWidth: Math.round(drawer.width),
           drawerHeight: Math.round(drawer.height),
           drawerRight: Math.round(drawer.right),
           zIndex: backdrop.zIndex,
           cols: row.length,
+          qfCols: qfFields.length,
+          qfMainHeight: Math.round(qfMain.height),
           barOverflow: bar.scrollWidth > bar.clientWidth,
-          modeDiff: activeBtn !== inactiveBtn,
         }
       })
       assert.equal(desktop.drawerWidth, 544)
@@ -254,8 +272,9 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
       assert.equal(desktop.drawerRight, 1280)
       assert.equal(desktop.zIndex, '1000')
       assert.equal(desktop.cols, 4)
+      assert.equal(desktop.qfCols, 3)
+      assert.ok(desktop.qfMainHeight <= 72, `collapsed QueryFilter height ${desktop.qfMainHeight}`)
       assert.equal(desktop.barOverflow, false)
-      assert.equal(desktop.modeDiff, true)
 
       await page.setViewportSize({ width: 390, height: 844 })
       const narrow = await page.evaluate(() => {

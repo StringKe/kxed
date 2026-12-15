@@ -33,6 +33,7 @@ const STYLES = `<style>
   ${asset('../../assets/select-dropdown.css')}
   ${asset('../../assets/color-input.css')}
   ${asset('../../assets/filter-layout.css')}
+  ${asset('../../assets/filter-light.css')}
   ${asset('../../assets/overlay.css')}
   ${asset('../../assets/menu.css')}
   ${asset('../../assets/admin.css')}

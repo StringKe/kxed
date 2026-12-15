@@ -81,6 +81,7 @@ struct FilterSet {
     state: FilterState,
     filters: Vec<Box<dyn TableFilter>>,
     builder: Option<FilterBuilder>,
+    advanced_modal: bool,
     texts: FilterTexts,
     active_chips: bool,
     columns: Option<u8>,
@@ -92,6 +93,7 @@ impl FilterSet {
             state: state.clone(),
             filters: Vec::new(),
             builder: None,
+            advanced_modal: false,
             texts: FilterTexts::default(),
             active_chips: true,
             columns: None,
@@ -99,8 +101,13 @@ impl FilterSet {
     }
 
     fn capabilities(&self) -> TableCapabilities {
-        let cap =
+        let mut cap =
             TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()));
+        for filter in &self.filters {
+            if let Some((group_id, option_keys)) = filter.composite_group() {
+                cap = cap.composite_group(group_id, option_keys);
+            }
+        }
         match &self.builder {
             Some(builder) => cap.merge(builder.capabilities()),
             None => cap,
@@ -113,10 +120,12 @@ impl FilterSet {
             ctx: *ctx,
             filters: &self.filters,
             builder: self.builder.as_ref(),
+            advanced_modal: self.advanced_modal,
             texts: &self.texts,
             visible,
             columns: self.columns,
             active_chips: self.active_chips,
+            search: None,
             trigger: true,
         }
     }
@@ -188,6 +197,12 @@ impl QueryFilter {
         self
     }
 
+    pub fn advanced_modal(mut self, builder: FilterBuilder) -> Self {
+        self.set.builder = Some(builder);
+        self.set.advanced_modal = true;
+        self
+    }
+
     pub fn with_active_chips(mut self, active: bool) -> Self {
         self.set.active_chips = active;
         self
@@ -218,6 +233,7 @@ impl BarFilter {
         let mut set = FilterSet::new(state);
         set.filters = bar.filters;
         set.builder = bar.builder;
+        set.advanced_modal = bar.advanced_modal;
         set.active_chips = bar.active_chips;
         set.columns = bar.columns;
         if let Some(texts) = bar.texts {

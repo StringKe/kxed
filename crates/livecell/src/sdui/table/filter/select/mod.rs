@@ -24,6 +24,7 @@ pub(crate) type AsyncFilterOptionsLoader = std::sync::Arc<
 >;
 
 /// 下拉筛选器的一个选项。
+#[derive(Clone)]
 pub struct FilterOption {
     value: String,
     label: Closure<String>,
@@ -163,26 +164,11 @@ impl SelectFilter {
     #[cfg(feature = "fly")]
     fn append_async_options(
         &self,
-        mut pairs: Vec<(String, String)>,
+        pairs: Vec<(String, String)>,
         ctx: &ClosureCtx<'_>,
     ) -> Vec<(String, String)> {
         if self.async_options.is_some() {
-            if let Some(serde_json::Value::Object(cache)) = ctx.get(ASYNC_FILTER_OPTIONS_KEY) {
-                if let Some(serde_json::Value::Array(items)) = cache.get(&self.key) {
-                    for item in items {
-                        if let (Some(value), Some(label)) = (
-                            item.get("value").and_then(serde_json::Value::as_str),
-                            item.get("label").and_then(serde_json::Value::as_str),
-                        ) {
-                            if let Some(existing) = pairs.iter_mut().find(|(v, _)| v == value) {
-                                existing.1 = label.to_string();
-                            } else {
-                                pairs.push((value.to_string(), label.to_string()));
-                            }
-                        }
-                    }
-                }
-            }
+            return merge_async_filter_options(&self.key, pairs, ctx);
         }
         pairs
     }
@@ -233,6 +219,31 @@ impl TableFilter for SelectFilter {
             .as_ref()
             .map(|loader| (self.key.clone(), loader.clone()))
     }
+}
+
+#[cfg(feature = "fly")]
+pub(crate) fn merge_async_filter_options(
+    key: &str,
+    mut pairs: Vec<(String, String)>,
+    ctx: &ClosureCtx<'_>,
+) -> Vec<(String, String)> {
+    if let Some(serde_json::Value::Object(cache)) = ctx.get(ASYNC_FILTER_OPTIONS_KEY) {
+        if let Some(serde_json::Value::Array(items)) = cache.get(key) {
+            for item in items {
+                if let (Some(value), Some(label)) = (
+                    item.get("value").and_then(serde_json::Value::as_str),
+                    item.get("label").and_then(serde_json::Value::as_str),
+                ) {
+                    if let Some(existing) = pairs.iter_mut().find(|(v, _)| v == value) {
+                        existing.1 = label.to_string();
+                    } else {
+                        pairs.push((value.to_string(), label.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    pairs
 }
 
 #[cfg(test)]

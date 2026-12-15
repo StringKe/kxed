@@ -240,27 +240,27 @@ impl RecordSource for Users {
 
 ### 筛选器
 
-`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部筛选栏、`Query` 栅格表单、高级条件模式与已选筛选 Chips。
+`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。
 
 - **预设筛选器**
-  - `SelectFilter`（原生单选、`multiple()` 多选，或 `searchable()` 启用下拉内搜索框）、`TernaryFilter`（是/否/全部）。
+  - `SelectFilter`（原生单选、`multiple()` 多选，或 `searchable()` 启用下拉内搜索框；`options_async(...)` 与同字段名 `FilterField::select` 共享 `$async_filter_options` 缓存）、`TernaryFilter`（是/否/全部）。
   - `TextFilter`：支持精确 `exact()`（默认，URL 键 `<键>`）、前缀 `prefix()`（`<键>_prefix`，可走前缀索引）与包含 `contains()`（`<键>_contains`），面板内按回车或 change 提交。
-  - `DateRangeFilter`（展开 `<键>_from`/`_to` 两个月历 `DatePicker`，占位键 `sdui-date-from-placeholder`/`sdui-date-to-placeholder`）。
-  - `NumberRangeFilter`：展开 `<键>_min`/`_max` 双 `NumberInput` 与行内清除，支持 `integer()`、`step()`、`prefix()`/`suffix()`。
-  - **基础/高级分层**：所有预设筛选器均可调用 `.advanced()` 或 `.tier(FilterTier::Advanced)` 归入高级区（默认 `FilterTier::Basic` 常显）。`FilterBar` 可用 `.basic(..)`、`.advanced(..)` 与 `.with_visible_count(n)` 控制常显与收起分布；`Query` / `Bar` 下已生效的非空维度会在工具条下方渲染可单项清除的 Active Chips，并在输入框内按回车直接触发表单提交。
-- **高级条件构造器（`FilterBuilder`）**
-  - 当业务需要动态「字段 + 操作符 + 值」及 `全部(AND)`/`任一(OR)` 组合时，通过 `FilterBuilder::new().field(FilterField::text/number/select/date/boolean(..))` 挂载到 `FilterBar::builder(..)` 或 `Table::filter_builder(..)`。
-  - `FilterField::text(..)` 默认开放 `Eq`/`Ne`/`Prefix`（`Contains` 需显式 `.allow_contains()`，`FilterBuilder` 默认禁用 `OR`，需显式 `.allow_or()`），防止大表前导通配与跨列 `OR` 穿透索引。
-  - 点击切换器即可在「普通筛选」与「高级筛选」模式间切换（草稿提交后写入 URL `<表>_fc` 与 `<表>_fm`，能力校验继续由 `TableCapabilities` 与数据源白名单约束）。
+  - `DateRangeFilter`：单行双端输入框 `[开始] 至 [结束]` 搭配月历弹层（URL 键 `<键>_from`/`_to`，占位键 `sdui-date-from-placeholder`/`sdui-date-to-placeholder`），内置快捷预设（今日 / 昨日 / 近 7 天 / 近 30 天 / 本月 / 上月）收进弹层左侧栏。
+  - `NumberRangeFilter`：单行双端数值输入（`<键>_min`/`_max`），支持 `integer()`、`step()`、`unit(...)`（或 `suffix(...)`）与 `prefix()`。
+  - `CompositeFilter`：单格左侧切换筛选维度（如「订单号 / 客户姓名」），右侧动态渲染对应子控件并隐藏外层静态标签，切换维度时服务端自动清理兄弟维度草稿。
+  - **基础/高级分层与首格搜索**：所有预设筛选器均可调用 `.advanced()` 或 `.tier(FilterTier::Advanced)` 归入折叠行（默认 `FilterTier::Basic` 留在首行）。`FilterBar` 可用 `.basic(..)`、`.advanced(..)` 与 `.with_visible_count(n)` 控制展开/收起；`Query` 下启用 `Table::searchable()` 时搜索框自动并入查询卡片第 0 格（可用 `Table::search_label(...)` 定制标签），工具条下方展示可单项清除的 Active Chips，输入框按回车即提交。
+- **次级高级条件弹窗（`FilterBuilder`）**
+  - 当业务需要动态「字段 + 操作符 + 值」及 `全部(AND)`/`任一(OR)` 组合时，通过 `FilterBuilder::new().field(FilterField::text/number/select/date/boolean(..))` 挂载到 `FilterBar::advanced_modal(..)` 或 `Table::advanced_filter_modal(..)`（`FilterBar::builder(..)` 与 `Table::filter_builder(..)` 默认不渲染普通页面的顶部「普通 / 高级」切换条，仅当显式开启 `advanced_modal` 或 URL 已含 `_fc` 条件时展示「高级筛选」入口）。
+  - `FilterField::text(..)` 默认开放 `Eq`/`Ne`/`Prefix`（`Contains` 需显式 `.allow_contains()`，`FilterBuilder` 默认禁用 `OR`，需显式 `.allow_or()`），防止大表前导通配与跨列 `OR` 穿透索引；`FilterField::select(..)` 支持 `.options_async(...)` 与 `SelectFilter` 共用缓存。
 - **自定义筛选器与兼容声明**
-  - 既有 `Table::filter(..)`、`Table::filters(..)` 与 `Table::filters_layout(..)` 写法保持完全兼容；新增 `Table::advanced_filter(..)` 可直接向旧式声明追加高级层筛选器。
-  - `CustomFilter::make` 接收用 `TableState::filter_path` 命名的即时生效 Schema；`CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。`Panel` 没有提交按钮，`PreparedFilter::is_drafting()` 为假时字段须自行即时回传（如 `live_with(LiveBinding::new().on_change())`），否则改动进不了查询；`TextFilter`、`NumberRangeFilter` 与 `DateRangeFilter` 已内置处理。
+  - 既有 `Table::filter(..)`、`Table::filters(..)` 与 `Table::filters_layout(..)` 写法保持完全兼容；`Table::advanced_filter(..)` 可直接向旧式声明追加折叠层筛选器。
+  - `CustomFilter::make` 接收用 `TableState::filter_path` 命名的即时生效 Schema；`CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。`Panel` 没有提交按钮，`PreparedFilter::is_drafting()` 为假时字段须自行即时回传（如 `live_with(LiveBinding::new().on_change())`），否则改动进不了查询；`TextFilter`、`NumberRangeFilter`、`DateRangeFilter` 与 `CompositeFilter` 已内置处理。
 
 | `FiltersLayout` | 展示位置与窄屏响应 | 生效方式 |
 | --- | --- | --- |
 | `Panel`（默认） | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
-| `Query` | 上方 `role="search"` 栅格表单（`visible_filter_count` 默认 `DEFAULT_VISIBLE_FILTERS` = 3，写 `filters_open`），支持基础/高级折叠、Active Chips 与普通/高级模式切换；40rem 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
-| `Bar` | 顶部常显单行高频筛选栏，右侧挂载「高级筛选」抽屉（承载高级维度或 `FilterBuilder`），下方同步渲染 Active Chips；40rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉内按「应用」生效 |
+| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」，底部居中原地「展开 / 收起」写 `filters_open`），按需挂载次级「高级筛选」弹窗与 Active Chips；992px 以下 2 列，640px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
+| `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载「高级筛选」抽屉（承载高级维度或 `FilterBuilder`），下方同步渲染 Active Chips；40rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉内按「应用」生效 |
 | `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
 
 脱离表格单独筛选 `List` 等组件时，使用同名的 `FilterState` 搭配 `BarFilter`、`QueryFilter` 或 `LightFilter` 共享 URL 查询键（文案可通过 `filter_texts(FilterTexts)` 替换）。

@@ -1,7 +1,7 @@
 //! 一行浮层筛选标签。标签显示字段名与已生效值的摘要，浮层里的控件绑到草稿，「应用」提交；单项清除与全部清除是可分享、可回退的导航链接。
 //! 浮层开合与焦点是 Alpine 局部状态，与 Popover 一致，服务端只预先渲染内容。
 
-use super::{filter_layout_style, write_field, write_submit_button, FilterArea};
+use super::{filter_light_style, write_field, write_submit_button, FilterArea};
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::TableFilter;
@@ -15,7 +15,7 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
         return false;
     }
     crate::sdui::bundles::push_sdui_components(sink);
-    push_style(sink, filter_layout_style());
+    push_style(sink, filter_light_style());
     let bar_attrs = AttrBag::new()
         .class(ElementKind::LIGHT_FILTER.default_classes())
         .role("group")

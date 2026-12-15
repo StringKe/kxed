@@ -5,22 +5,31 @@ use super::super::Frame;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{
     query_scope_attrs, render_bar, render_light, render_query, render_query_trigger,
-    write_query_scope_state, FilterArea, FiltersLayout, PreparedFilter,
+    write_query_scope_state, FilterArea, FiltersLayout, PreparedFilter, QuerySearchMeta,
 };
 use crate::sdui::{escape_text_into, render_with_assets, AttrBag, AttrBagExt, RenderSink};
 
 fn area<'a>(frame: &Frame<'a>) -> FilterArea<'a> {
     let table: &'a crate::sdui::table::Table = frame.table;
     let toolbar = &table.toolbar;
+    let search =
+        (toolbar.searchable && toolbar.filters_layout == FiltersLayout::Query).then(|| {
+            QuerySearchMeta {
+                label: toolbar.search_label.get(&frame.ctx),
+                placeholder: toolbar.search_placeholder.get(&frame.ctx),
+            }
+        });
     FilterArea {
         state: frame.state,
         ctx: frame.ctx,
         filters: &toolbar.filters,
         builder: toolbar.filter_builder.as_ref(),
+        advanced_modal: toolbar.advanced_modal,
         texts: &toolbar.filter_texts,
         visible: toolbar.visible_filter_count,
         columns: toolbar.bar_columns,
         active_chips: toolbar.active_chips,
+        search,
         trigger: false,
     }
 }
@@ -30,7 +39,9 @@ fn layout(frame: &Frame<'_>) -> FiltersLayout {
 }
 
 fn has_query_controls(frame: &Frame<'_>) -> bool {
-    !frame.table.toolbar.filters.is_empty() || frame.table.toolbar.filter_builder.is_some()
+    !frame.table.toolbar.filters.is_empty()
+        || frame.table.toolbar.filter_builder.is_some()
+        || frame.table.toolbar.searchable
 }
 
 /// 查询表单在窄屏的抽屉开合作用域属性，写在表格外壳上，工具条里的「筛选」按钮与表单同在其中。

@@ -69,7 +69,7 @@ test('Descriptions 和 List 的显式密度无需加载 Table 就能生效', asy
 test('搜索框、筛选下拉和普通输入框共用边框色，展开筛选时保留焦点环', async () => {
   const body = `<input type="search" class="kxed-table-search"><div class="kxed-input-wrap"><input class="kxed-input"></div>
     <button class="kxed-light-filter-trigger" aria-expanded="false">等级</button>`
-  await within(body, ['filter-layout'], async (page) => {
+  await within(body, ['filter-layout', 'filter-light'], async (page) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const border = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).border)
     const trigger = '.kxed-light-filter-trigger'

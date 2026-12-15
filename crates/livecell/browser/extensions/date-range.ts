@@ -17,13 +17,13 @@ function closePicker(root: HTMLElement) {
   if (scope && typeof scope.open === 'boolean') scope.open = false
 }
 
-function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInputElement, carrier: HTMLInputElement, startVal: string, endVal: string): boolean {
+function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInputElement, carrier: HTMLInputElement | null, startVal: string, endVal: string): boolean {
   if (!ISO_DATE.test(startVal) || !ISO_DATE.test(endVal) || startVal > endVal) return true
   const min = root.dataset.kxedRangeMin || ''
   const max = root.dataset.kxedRangeMax || ''
   if (min && (startVal < min || endVal < min)) return true
   if (max && (startVal > max || endVal > max)) return true
-  if (start.getAttribute('aria-invalid') === 'true' || end.getAttribute('aria-invalid') === 'true' || carrier.getAttribute('aria-invalid') === 'true') return true
+  if (start.getAttribute('aria-invalid') === 'true' || end.getAttribute('aria-invalid') === 'true' || carrier?.getAttribute('aria-invalid') === 'true') return true
   return typeof root.closest === 'function' && root.closest('[data-livecell-invalid="true"]') !== null
 }
 
@@ -89,12 +89,33 @@ function readParts(root: HTMLElement) {
   }
 }
 
-function writeCarrier(carrier: HTMLInputElement, value: string, emitChange: boolean) {
+function writeCarrier(carrier: HTMLInputElement | null, value: string, emitChange: boolean) {
+  if (!carrier) return
   if (carrier.value !== value) {
     carrier.value = value
     carrier.dispatchEvent(new Event('input', { bubbles: true }))
   }
   if (emitChange) carrier.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+const programmaticParts = new WeakSet<HTMLInputElement>()
+
+function writeDualParts(start: HTMLInputElement, end: HTMLInputElement, nextStart: string, nextEnd: string, emitChange: boolean) {
+  for (const [input, next] of [
+    [start, nextStart],
+    [end, nextEnd],
+  ] as const) {
+    const changed = input.value !== next
+    if (changed) {
+      input.value = next
+      programmaticParts.add(input)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    if (emitChange && changed) {
+      programmaticParts.add(input)
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+  }
 }
 
 export function syncDateRanges(scope: Element) {
@@ -177,7 +198,8 @@ function renderMonth(root: HTMLElement, ym: string, start: string, end: string, 
 
 function rangeClick(root: HTMLElement, target: Element) {
   const { start, end, carrier } = readParts(root)
-  if (!start || !end || !carrier) return
+  const isDual = root.dataset.kxedRangeMode === 'dual'
+  if (!start || !end || (!isDual && !carrier)) return
   const locked = (start.disabled && end.disabled) || (start.readOnly && end.readOnly)
 
   const nav = target.closest<HTMLButtonElement>('button[data-kxed-range-nav]')
@@ -201,14 +223,8 @@ function rangeClick(root: HTMLElement, target: Element) {
     const disableEnd = end.disabled || end.readOnly
     const appliedStart = disableStart ? start.value.trim() : nextStart
     const appliedEnd = disableEnd ? end.value.trim() : nextEnd
-    start.value = appliedStart
-    end.value = appliedEnd
     delete root.dataset.kxedRangePhase
-    for (const input of [disableStart ? null : start, disableEnd ? null : end]) {
-      if (!input) continue
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      input.dispatchEvent(new Event('change', { bubbles: true }))
-    }
+    writeDualParts(start, end, appliedStart, appliedEnd, true)
     if (ISO_DATE.test(appliedStart)) renderMonth(root, appliedStart.slice(0, 7), appliedStart, appliedEnd, locked)
     else if (ISO_DATE.test(appliedEnd)) renderMonth(root, appliedEnd.slice(0, 7), appliedStart, appliedEnd, locked)
     else refreshHighlights(root, appliedStart, appliedEnd, locked)
@@ -223,11 +239,10 @@ function rangeClick(root: HTMLElement, target: Element) {
   }
 
   const clear = target.closest<HTMLButtonElement>('button[data-kxed-range-clear]')
-  if (clear && !root.closest('[data-livecell-page]')) {
+  if (clear && (isDual || !root.closest('[data-livecell-page]'))) {
     if (locked) return
-    start.value = ''
-    end.value = ''
     delete root.dataset.kxedRangePhase
+    writeDualParts(start, end, '', '', true)
     refreshHighlights(root, '', '', locked)
     writeCarrier(carrier, '', true)
     return
@@ -248,10 +263,9 @@ function rangeClick(root: HTMLElement, target: Element) {
     iso,
   )
   if (!next) return
-  start.value = next.start
-  end.value = next.end
   if (next.picking) root.dataset.kxedRangePhase = 'picking'
   else delete root.dataset.kxedRangePhase
+  writeDualParts(start, end, next.start, next.end, true)
   refreshHighlights(root, next.start, next.end, locked)
   writeCarrier(carrier, joinRange(next.start, next.end), true)
   if (!next.picking && !hasRangeError(root, start, end, carrier, next.start, next.end)) closePicker(root)
@@ -285,9 +299,15 @@ function rangeEvent(root: HTMLElement, event: Event) {
   if (event.type === 'click') return rangeClick(root, event.target)
   if (event.type === 'pointerover' || event.type === 'pointerout') return rangeHover(root, event)
   if (!event.target.matches(PART)) return
-  if (event.type === 'change' && carrierWasSet(event.target as HTMLInputElement)) return
+  const partInput = event.target as HTMLInputElement
+  if (programmaticParts.has(partInput)) {
+    programmaticParts.delete(partInput)
+    return
+  }
+  if (event.type === 'change' && carrierWasSet(partInput)) return
   const { start, end, carrier } = readParts(root)
-  if (!start || !end || !carrier) return
+  const isDual = root.dataset.kxedRangeMode === 'dual'
+  if (!start || !end || (!isDual && !carrier)) return
   const locked = (start.disabled && end.disabled) || (start.readOnly && end.readOnly)
   delete root.dataset.kxedRangePhase
   const startVal = start.value.trim()

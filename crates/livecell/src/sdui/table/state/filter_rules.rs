@@ -1,27 +1,17 @@
 //! 高级筛选条件构建器的组件状态、草稿字段与交互事件处理。
 
-use super::{FilterMode, TableState};
+use super::TableState;
 use crate::sdui::table::query::{FilterCondition, FilterMatch, FilterOp};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-pub const KEY_FILTER_MODE: &str = "filter_mode";
 pub const DRAFT_CONDITIONS_PREFIX: &str = "draft_fc_";
 pub const DRAFT_FILTER_MATCH: &str = "draft_fm";
-pub const FILTER_MODE: &str = "mode";
 pub const FILTER_ADD_CONDITION: &str = "add_condition";
 pub const FILTER_REMOVE_CONDITION: &str = "remove_condition";
 pub const FILTER_CLEAR_CONDITIONS: &str = "clear_conditions";
 
 impl TableState {
-    pub const fn filter_mode(&self) -> FilterMode {
-        self.filter_mode
-    }
-
-    pub fn set_filter_mode(&mut self, mode: FilterMode) {
-        self.filter_mode = mode;
-    }
-
     pub fn draft_conditions(&self) -> Option<&[FilterCondition]> {
         self.draft_conditions.as_deref()
     }
@@ -44,10 +34,6 @@ impl TableState {
 
     pub fn has_condition_drafts(&self) -> bool {
         self.draft_conditions.is_some() || self.draft_filter_match.is_some()
-    }
-
-    pub fn filter_mode_target(&self) -> String {
-        self.field_target(KEY_FILTER_MODE)
     }
 
     pub fn draft_filter_match_path(&self) -> String {
@@ -77,9 +63,6 @@ impl TableState {
     pub(super) fn reset_condition_draft_state(&mut self) {
         self.draft_conditions = None;
         self.draft_filter_match = None;
-        if !self.query.conditions().is_empty() {
-            self.filter_mode = FilterMode::Advanced;
-        }
     }
 
     pub(super) fn submit_condition_drafts(&mut self) {
@@ -120,12 +103,6 @@ impl TableState {
     }
 
     pub(super) fn apply_filter_rule_key(&mut self, key: &str, value: &Value) -> bool {
-        if key == KEY_FILTER_MODE {
-            if let Some(mode) = FilterMode::parse(&value_text(value)) {
-                self.filter_mode = mode;
-            }
-            return true;
-        }
         if key == DRAFT_FILTER_MATCH {
             if self.capabilities().allows_filter_or() {
                 if let Some(filter_match) = FilterMatch::parse(&value_text(value)) {
@@ -152,16 +129,6 @@ impl TableState {
 
     pub(super) fn apply_filter_rules_call(&mut self, params: &[Value]) -> bool {
         match params.first().and_then(Value::as_str) {
-            Some(FILTER_MODE) => {
-                if let Some(mode) = params
-                    .get(1)
-                    .and_then(Value::as_str)
-                    .and_then(FilterMode::parse)
-                {
-                    self.filter_mode = mode;
-                }
-                true
-            }
             Some(FILTER_ADD_CONDITION) => {
                 self.add_draft_condition(params.get(1).and_then(Value::as_str));
                 true

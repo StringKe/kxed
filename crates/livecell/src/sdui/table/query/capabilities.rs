@@ -14,6 +14,7 @@ pub struct TableCapabilities {
     tabs: BTreeSet<String>,
     columns: Vec<String>,
     advanced_filters: BTreeMap<String, BTreeSet<FilterOp>>,
+    composite_groups: BTreeMap<String, Vec<Vec<String>>>,
     allow_filter_or: bool,
     max_filter_conditions: usize,
 }
@@ -29,6 +30,7 @@ impl Default for TableCapabilities {
             tabs: BTreeSet::new(),
             columns: Vec::new(),
             advanced_filters: BTreeMap::new(),
+            composite_groups: BTreeMap::new(),
             allow_filter_or: false,
             max_filter_conditions: MAX_FILTER_RULES,
         }
@@ -111,6 +113,16 @@ impl TableCapabilities {
         self
     }
 
+    /// 注册复合前置条件组的各维度筛选键列表，供切维度时清理兄弟草稿而不信任客户端输入。
+    pub fn composite_group(mut self, id: impl Into<String>, option_keys: Vec<Vec<String>>) -> Self {
+        self.composite_groups.insert(id.into(), option_keys);
+        self
+    }
+
+    pub fn composite_option_keys(&self, id: &str) -> Option<&[Vec<String>]> {
+        self.composite_groups.get(id).map(Vec::as_slice)
+    }
+
     /// 合并另一份声明，自定义筛选控件的键可以这样并入 `Table::capabilities` 的结果。
     pub fn merge(mut self, other: Self) -> Self {
         self.global_search |= other.global_search;
@@ -122,6 +134,7 @@ impl TableCapabilities {
         for (field, ops) in other.advanced_filters {
             self.advanced_filters.entry(field).or_default().extend(ops);
         }
+        self.composite_groups.extend(other.composite_groups);
         self.allow_filter_or |= other.allow_filter_or;
         self.max_filter_conditions = self.max_filter_conditions.min(other.max_filter_conditions);
         self.columns(other.columns)

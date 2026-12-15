@@ -1,9 +1,8 @@
-//! 数值区间筛选器：上下界各占 `<key>_min` 与 `<key>_max`，渲染双 `NumberInput` 与行内清除链接。
+//! 数值区间筛选器：上下界各占 `<key>_min` 与 `<key>_max`，渲染单行紧凑双输入与可选前后缀/单位。
 
 use super::layout::filter_advanced_style;
 use super::{FilterTier, PreparedFilter, TableFilter};
-use crate::sdui::fields::NumberInput;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Schema};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
 pub struct NumberRangeFilter {
@@ -58,6 +57,11 @@ impl NumberRangeFilter {
         self
     }
 
+    /// 区间单位别名（等价于 `suffix`），用于在起止输入框右侧显示如「元」「个」「次」。
+    pub fn unit(self, unit: impl IntoClosure<String>) -> Self {
+        self.suffix(unit)
+    }
+
     pub fn integer(mut self) -> Self {
         self.integer = true;
         self
@@ -94,27 +98,48 @@ impl NumberRangeFilter {
     ) {
         let ctx = filter.ctx();
         let label = placeholder.get(ctx);
-        let mut input = NumberInput::make(filter.field_name(key))
-            .label(label)
-            .hidden_label()
-            .placeholder(placeholder)
-            .value(filter.text(key));
-        if self.integer {
-            input = input.integer();
-        }
-        if let Some(step) = &self.step {
-            input = input.step(step.clone());
-        }
-        if let Some(prefix) = &self.prefix {
-            input = input.prefix(prefix.clone());
-        }
-        if let Some(suffix) = &self.suffix {
-            input = input.suffix(suffix.clone());
+        let prefix = self
+            .prefix
+            .as_ref()
+            .map(|p| p.get(ctx))
+            .filter(|text| !text.is_empty());
+        let suffix = self
+            .suffix
+            .as_ref()
+            .map(|s| s.get(ctx))
+            .filter(|text| !text.is_empty());
+        let step = self.step.as_ref().map(|s| s.get(ctx));
+        let mut input_attrs = AttrBag::new()
+            .class(ElementKind::INPUT.default_classes())
+            .attr("type", "text")
+            .attr("autocomplete", "off")
+            .attr(
+                "inputmode",
+                if self.integer { "numeric" } else { "decimal" },
+            )
+            .attr("value", filter.text(key))
+            .attr("placeholder", &label)
+            .aria("label", &label)
+            .data("livecell-model", filter.target(key));
+        if let Some(step) = step.as_deref() {
+            input_attrs = input_attrs.attr("step", step);
         }
         if !filter.is_drafting() {
-            input = input.live_with(LiveBinding::new().on_change());
+            input_attrs = input_attrs.data("livecell-events", "change");
         }
-        Schema::new().component(input).render(ctx, sink);
+        let prefix_ref = prefix.as_deref();
+        let suffix_ref = suffix.as_deref();
+        sink.render(crate::view! {
+            <div class="kxed-input-wrap kxed-filter-number-box">
+                @if let Some(p) = prefix_ref {
+                    <span class="kxed-filter-number-affix">{p}</span>
+                }
+                <input ..&input_attrs>
+                @if let Some(u) = suffix_ref {
+                    <span class="kxed-filter-number-affix">{u}</span>
+                }
+            </div>
+        });
     }
 }
 
@@ -138,19 +163,7 @@ impl TableFilter for NumberRangeFilter {
         push_style(sink, filter_advanced_style());
         let min_key = self.min_key();
         let max_key = self.max_key();
-        let clear_info = filter.is_active().then(|| {
-            let clear_label = filter.ctx().sdui("sdui-clear");
-            let clear_attrs = AttrBag::new()
-                .class("kxed-number-range-clear")
-                .attr("href", filter.clear_url())
-                .data("livecell-navigate", "")
-                .aria(
-                    "label",
-                    format!("{clear_label} {}", self.label(filter.ctx())),
-                );
-            (clear_attrs, clear_label)
-        });
-        let clear_ref = clear_info.as_ref();
+        let sep = filter.ctx().sdui("sdui-range-to");
         let min_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             self.bound_input(filter, &min_key, self.min_placeholder.clone(), s);
         });
@@ -161,11 +174,8 @@ impl TableFilter for NumberRangeFilter {
             <div class="kxed-filter-number-range">
                 <div class="kxed-filter-number-range-inputs">
                     {&min_view}
-                    <span class="kxed-number-range-separator" aria-hidden="true">"~"</span>
+                    <span class="kxed-number-range-separator" aria-hidden="true">{&sep}</span>
                     {&max_view}
-                    @if let Some((clear_attrs, clear_label)) = clear_ref {
-                        <a ..clear_attrs>{clear_label}</a>
-                    }
                 </div>
             </div>
         });

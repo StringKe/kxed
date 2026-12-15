@@ -2,41 +2,16 @@
 //! 草稿只在 field store 与组件 state 里，不进 URL，重挂时 store 回放把草稿重新送回 `apply_event`。
 
 use super::TableState;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-/// 表格筛选栏当前激活的编辑模式。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FilterMode {
-    #[default]
-    Simple,
-    Advanced,
-}
-
-impl FilterMode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Simple => "simple",
-            Self::Advanced => "advanced",
-        }
-    }
-
-    pub fn parse(text: &str) -> Option<Self> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "simple" => Some(Self::Simple),
-            "advanced" => Some(Self::Advanced),
-            _ => None,
-        }
-    }
-
-    pub const fn is_advanced(self) -> bool {
-        matches!(self, Self::Advanced)
-    }
-}
 
 /// 草稿键的命名空间，完整路径形如 `$table.users.draft_status`。
 pub const DRAFT_PREFIX: &str = "draft_";
+
+/// 查询卡片首格关键字搜索的草稿键，完整路径形如 `$table.users.draft_search`。
+pub const DRAFT_SEARCH: &str = "draft_search";
+
+/// 复合前置条件格当前激活维度索引的 field 前缀，完整路径形如 `$table.users.composite_keyword`。
+pub const COMPOSITE_PREFIX: &str = "composite_";
 
 /// 查询表单展开与收起的 field 键，取值是绝对的布尔值而不是切换意图，回放多少次结论都一样。
 pub const KEY_FILTERS_OPEN: &str = "filters_open";
@@ -54,6 +29,33 @@ impl TableState {
 
     pub fn draft_target(&self, name: &str) -> String {
         format!("field:{}", self.draft_path(name))
+    }
+
+    pub fn draft_search_path(&self) -> String {
+        self.field_path(DRAFT_SEARCH)
+    }
+
+    pub fn draft_search_target(&self) -> String {
+        self.field_target(DRAFT_SEARCH)
+    }
+
+    /// 供查询卡片首格搜索框显示：存在草稿时显示草稿词，否则回落到已生效的全局搜索词。
+    pub fn effective_search(&self) -> &str {
+        self.draft_search
+            .as_deref()
+            .unwrap_or_else(|| self.query.search())
+    }
+
+    pub fn composite_dim_path(&self, id: &str) -> String {
+        self.field_path(&format!("{COMPOSITE_PREFIX}{id}"))
+    }
+
+    pub fn composite_dim_target(&self, id: &str) -> String {
+        format!("field:{}", self.composite_dim_path(id))
+    }
+
+    pub fn composite_dim(&self, id: &str) -> Option<usize> {
+        self.composite_dims.get(id).copied()
     }
 
     pub fn filters_open_target(&self) -> String {
@@ -76,7 +78,7 @@ impl TableState {
     }
 
     pub fn has_drafts(&self) -> bool {
-        !self.drafts.is_empty()
+        !self.drafts.is_empty() || self.draft_search.is_some()
     }
 
     /// 只收已声明的筛选键，浏览器因此不能借草稿在组件 state 里写任意键。
@@ -93,17 +95,36 @@ impl TableState {
             self.query.set_filter(name.clone(), coerced);
             self.forget_draft(&name);
         }
+        if let Some(search) = self.draft_search.take() {
+            if search != self.query.search() {
+                self.query.set_search(search);
+            }
+            self.pending_writes
+                .push((self.draft_search_path(), Value::Null));
+        }
         self.submit_condition_drafts();
     }
 
-    /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值。搜索词与排序不变，分页回到起点。
+    /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值（包含查询卡片首格搜索词），分页回到起点。
     pub fn reset_filters(&mut self) {
         for name in std::mem::take(&mut self.drafts).into_keys() {
             self.forget_draft(&name);
         }
+        if self.draft_search.take().is_some() {
+            self.pending_writes
+                .push((self.draft_search_path(), Value::Null));
+        }
+        for group_id in std::mem::take(&mut self.composite_dims).into_keys() {
+            self.pending_writes
+                .push((self.composite_dim_path(&group_id), Value::Null));
+        }
         self.query.clear_filters();
         for (name, value) in self.defaults.filters().clone() {
             self.query.set_filter(name, value);
+        }
+        let default_search = self.defaults.search().to_owned();
+        if self.query.search() != default_search {
+            self.query.set_search(default_search);
         }
         self.reset_condition_drafts();
     }
@@ -135,9 +156,19 @@ impl TableState {
         true
     }
 
-    /// `apply_key` 的草稿与展开分支。返回 false 表示键不属于这两类。
+    /// `apply_key` 的草稿、复合维度与展开分支。返回 false 表示键不属于这几类。
     pub(super) fn apply_draft_key(&mut self, key: &str, value: &Value) -> bool {
         if self.apply_filter_rule_key(key, value) {
+            return true;
+        }
+        if key == DRAFT_SEARCH {
+            if self.capabilities().allows_global_search() {
+                self.draft_search = Some(draft_text(value));
+            }
+            return true;
+        }
+        if let Some(group_id) = key.strip_prefix(COMPOSITE_PREFIX) {
+            self.apply_composite_dim(group_id, value);
             return true;
         }
         if let Some(name) = key.strip_prefix(DRAFT_PREFIX) {
@@ -149,5 +180,47 @@ impl TableState {
             return true;
         }
         false
+    }
+
+    fn apply_composite_dim(&mut self, group_id: &str, value: &Value) {
+        let Some(index) = parse_dim_index(value) else {
+            return;
+        };
+        let Some(option_keys) = self
+            .capabilities()
+            .composite_option_keys(group_id)
+            .map(|keys| keys.to_vec())
+        else {
+            return;
+        };
+        if index >= option_keys.len() {
+            return;
+        }
+        self.composite_dims.insert(group_id.to_owned(), index);
+        for (idx, keys) in option_keys.into_iter().enumerate() {
+            if idx == index {
+                continue;
+            }
+            for sibling in keys {
+                self.drafts.insert(sibling.clone(), Value::Null);
+                self.forget_draft(&sibling);
+            }
+        }
+    }
+}
+
+fn draft_text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+fn parse_dim_index(value: &Value) -> Option<usize> {
+    match value {
+        Value::Number(number) => number.as_u64().and_then(|n| usize::try_from(n).ok()),
+        Value::String(text) => text.trim().parse::<usize>().ok(),
+        _ => None,
     }
 }

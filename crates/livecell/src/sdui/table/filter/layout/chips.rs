@@ -28,24 +28,37 @@ pub(crate) fn render(
     let explicit_advanced = area.has_explicit_advanced();
     let mut has_folded_active = false;
     let mut chips = Vec::new();
+    if let Some(search) = &area.search {
+        let term = area.state.query().search().trim();
+        if !term.is_empty() {
+            chips.push(Chip {
+                clear_aria: format!("{clear_word} {}", search.label),
+                label: search.label.clone(),
+                value: term.to_owned(),
+                clear_url: area.state.clear_search_url(),
+            });
+        }
+    }
     for (index, filter) in area.filters.iter().enumerate() {
         let prepared = area.prepared(&**filter);
-        let Some(summary) = filter.summary(&prepared) else {
+        let entries = filter.active_chips(&prepared);
+        if entries.is_empty() {
             continue;
-        };
+        }
         let folded = if explicit_advanced {
             filter.is_advanced()
         } else {
             index >= area.visible
         };
         has_folded_active |= folded;
-        let label = filter.label(&area.ctx);
-        chips.push(Chip {
-            clear_aria: format!("{clear_word} {label}"),
-            label,
-            value: summary,
-            clear_url: prepared.clear_url(),
-        });
+        for (label, value, clear_url) in entries {
+            chips.push(Chip {
+                clear_aria: format!("{clear_word} {label}"),
+                label,
+                value,
+                clear_url,
+            });
+        }
     }
     let conditions = area.state.query().conditions();
     for (index, cond) in conditions.iter().enumerate() {

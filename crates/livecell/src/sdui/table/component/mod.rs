@@ -128,6 +128,11 @@ impl Table {
         if self.toolbar.searchable {
             capabilities = capabilities.global_search();
         }
+        for filter in &self.toolbar.filters {
+            if let Some((group_id, option_keys)) = filter.composite_group() {
+                capabilities = capabilities.composite_group(group_id, option_keys);
+            }
+        }
         if let Some(builder) = &self.toolbar.filter_builder {
             capabilities = capabilities.merge(builder.capabilities());
         }
@@ -185,12 +190,25 @@ impl Table {
         viewer: &Viewer,
         page: &impl crate::sdui::PageLanguage,
     ) -> Result<serde_json::Map<String, Value>, crate::fly::ResourceError> {
-        let loaders: Vec<_> = self
+        let mut seen = std::collections::BTreeSet::new();
+        let mut loaders = Vec::new();
+        for (key, loader) in self
             .toolbar
             .filters
             .iter()
-            .filter_map(|filter| filter.async_options_loader())
-            .collect();
+            .flat_map(|filter| filter.async_options_loaders())
+            .chain(
+                self.toolbar
+                    .filter_builder
+                    .iter()
+                    .flat_map(|b| b.declared_fields().iter())
+                    .filter_map(|field| field.async_options_loader()),
+            )
+        {
+            if seen.insert(key.clone()) {
+                loaders.push((key, loader));
+            }
+        }
         if loaders.is_empty() {
             return Ok(serde_json::Map::new());
         }

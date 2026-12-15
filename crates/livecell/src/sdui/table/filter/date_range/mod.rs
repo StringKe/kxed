@@ -1,13 +1,14 @@
 //! 日期区间筛选器：起止各占 `<key>_from` 与 `<key>_to`，内置业务快捷预设与行内一键清除，按展示时区半开区间 `[from, until+1d)` 语义暴露边界。
 
+mod render;
+
 use super::date_preset::{
     next_day_ymd, parse_ymd, today_in_iana, today_in_offset, DateRangeBounds, DateRangePreset,
 };
 use super::{FilterTier, PreparedFilter, TableFilter};
-use crate::sdui::fields::DatePicker;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Schema};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::table::query::TableQuery;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::RenderSink;
 use std::time::SystemTime;
 
 pub struct DateRangeFilter {
@@ -137,7 +138,7 @@ impl DateRangeFilter {
         crate::sdui::time::current_viewer_tz_name()
     }
 
-    fn today(&self) -> (i32, u32, u32) {
+    pub(super) fn today(&self) -> (i32, u32, u32) {
         if let Some(date) = self.reference_date {
             return date;
         }
@@ -147,73 +148,6 @@ impl DateRangeFilter {
             }
         }
         today_in_offset(SystemTime::now(), self.tz_offset_minutes)
-    }
-
-    fn bound(
-        &self,
-        filter: &PreparedFilter<'_>,
-        key: &str,
-        label: String,
-        placeholder: Closure<String>,
-        sink: &mut RenderSink<'_>,
-    ) {
-        let picker = DatePicker::make(filter.field_name(key))
-            .calendar()
-            .close_on_date_selection()
-            .label(label)
-            .hidden_label()
-            .placeholder(placeholder)
-            .value(filter.text(key));
-        // 面板排布没有提交按钮：选定日期就要回传，否则值只停在浏览器里。草稿排布由「查询」「应用」统一提交。
-        let picker = if filter.is_drafting() {
-            picker
-        } else {
-            picker.live_with(LiveBinding::new().on_change())
-        };
-        Schema::new().component(picker).render(filter.ctx(), sink);
-    }
-
-    fn write_presets_bar(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
-        if self.presets.is_empty() {
-            return;
-        }
-        let (y, m, d) = self.today();
-        let ctx = filter.ctx();
-        let start_key = self.start_key();
-        let end_key = self.end_key();
-        let cur_from = filter.text(&start_key);
-        let cur_to = filter.text(&end_key);
-        let bar_attrs = AttrBag::new()
-            .class("kxed-date-range-presets")
-            .role("group")
-            .aria("label", self.label(ctx));
-        let items: Vec<(AttrBag, String)> = self
-            .presets
-            .iter()
-            .map(|preset| {
-                let (from, until) = preset.resolve_on(y, m, d);
-                let active = cur_from == from && cur_to == until;
-                let url = filter.set_filters_url(&[(&start_key, &from), (&end_key, &until)]);
-                let mut link_attrs = AttrBag::new()
-                    .class("kxed-date-range-preset")
-                    .attr("href", url)
-                    .data("livecell-navigate", "")
-                    .data("preset", preset.key());
-                if active {
-                    link_attrs = link_attrs
-                        .data("kxed-active", "true")
-                        .aria("current", "true");
-                }
-                (link_attrs, ctx.sdui(preset.i18n_key()))
-            })
-            .collect();
-        sink.render(crate::view! {
-            <div ..&bar_attrs>
-                @for (idx, (link_attrs, label)) in items.iter().enumerate() key=idx {
-                    <a ..link_attrs>{label}</a>
-                }
-            </div>
-        });
     }
 }
 
@@ -234,61 +168,7 @@ impl TableFilter for DateRangeFilter {
     }
 
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
-        push_style(sink, crate::sdui::style!(file: "assets/datetime.css"));
-        let from = self.from_label.get(filter.ctx());
-        let to = self.to_label.get(filter.ctx());
-        let root_attrs = AttrBag::new()
-            .class("kxed-filter-date-range")
-            .data("range-semantics", "half-open");
-        let start_key = self.start_key();
-        let end_key = self.end_key();
-        let clear_info = filter.is_active().then(|| {
-            let clear_label = filter.ctx().sdui("sdui-clear");
-            let clear_attrs = AttrBag::new()
-                .class("kxed-date-range-clear")
-                .attr("href", filter.clear_url())
-                .data("livecell-navigate", "")
-                .aria(
-                    "label",
-                    format!("{clear_label} {}", self.label(filter.ctx())),
-                );
-            (clear_attrs, clear_label)
-        });
-        let clear_ref = clear_info.as_ref();
-        let from_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            self.bound(
-                filter,
-                &start_key,
-                from.clone(),
-                crate::sdui::i18n::msg("sdui-date-from-placeholder"),
-                s,
-            );
-        });
-        let to_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            self.bound(
-                filter,
-                &end_key,
-                to.clone(),
-                crate::sdui::i18n::msg("sdui-date-to-placeholder"),
-                s,
-            );
-        });
-        let presets_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            self.write_presets_bar(filter, s);
-        });
-        sink.render(crate::view! {
-            <div ..&root_attrs>
-                <div class="kxed-filter-date-range-inputs">
-                    {&from_view}
-                    <span class="kxed-date-range-separator" aria-hidden="true">"~"</span>
-                    {&to_view}
-                    @if let Some((clear_attrs, clear_label)) = clear_ref {
-                        <a ..clear_attrs>{clear_label}</a>
-                    }
-                </div>
-                {&presets_view}
-            </div>
-        });
+        self.render_control(filter, sink);
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {

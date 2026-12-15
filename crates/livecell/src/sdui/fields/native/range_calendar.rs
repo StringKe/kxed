@@ -35,11 +35,19 @@ const MONTHS: [&str; 12] = [
     "sdui-month-december",
 ];
 
-pub(super) fn month_names(ctx: &ClosureCtx<'_>) -> Vec<String> {
+pub(crate) fn month_key(month: CivilMonth) -> String {
+    format!("{:04}-{:02}", month.year, month.month)
+}
+
+pub(crate) fn calendar_slide_motion(attrs: AttrBag) -> AttrBag {
+    slide_motion(attrs)
+}
+
+pub(crate) fn month_names(ctx: &ClosureCtx<'_>) -> Vec<String> {
     MONTHS.iter().map(|key| ctx.sdui(key)).collect()
 }
 
-pub(super) fn initial_month(range: &DateRange) -> CivilMonth {
+pub(crate) fn initial_month(range: &DateRange) -> CivilMonth {
     range
         .start
         .as_deref()
@@ -50,27 +58,18 @@ pub(super) fn initial_month(range: &DateRange) -> CivilMonth {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn render_panel(
+pub(crate) fn render_calendar_core(
     ctx: &ClosureCtx<'_>,
-    panel_id: &str,
     month: CivilMonth,
     range: &DateRange,
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
-    presets: impl Fn(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
     let months = month_names(ctx);
     let weekdays: Vec<String> = WEEKDAYS.iter().map(|key| ctx.sdui(key)).collect();
     let title = format!("{} {}", months[(month.month - 1) as usize], month.year);
-
-    let panel_attrs = slide_motion(AttrBag::new())
-        .id(panel_id)
-        .class(RANGE_CALENDAR.default_classes())
-        .data("kxed-calendar-view", "day")
-        .attr("x-show", "open")
-        .attr("x-cloak", "");
     let prev_label = ctx.sdui("sdui-calendar-previous-month");
     let next_label = ctx.sdui("sdui-calendar-next-month");
     let columns: Vec<(u32, &str)> = (0..7)
@@ -89,46 +88,69 @@ pub(super) fn render_panel(
     }
 
     sink.render(view! {
+        <div class={ElementKind::CALENDAR_HEADER.default_classes()}>
+            {Lazy::new(|s| render_nav_button(-1, &prev_label, interactive, s))}
+            <span
+                class={ElementKind::CALENDAR_TITLE.default_classes()}
+                data-kxed-range-title=""
+                aria-live="polite"
+            >
+                {&title}
+            </span>
+            {Lazy::new(|s| render_nav_button(1, &next_label, interactive, s))}
+        </div>
+        <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
+            <thead>
+                <tr>
+                    @for (col, weekday) in &columns key=*col {
+                        <th scope="col" class={ElementKind::CALENDAR_WEEKDAY.default_classes()}>{*weekday}</th>
+                    }
+                </tr>
+            </thead>
+            <tbody data-kxed-range-body="">
+                {Lazy::new(|s| {
+                    for week in slots.chunks(7) {
+                        s.render(view! {
+                            <tr>
+                                {Lazy::new(|s| {
+                                    for slot in week {
+                                        match slot {
+                                            Some(day) => render_cell(month, *day, range, min, max, interactive, s),
+                                            None => render_blank(s),
+                                        }
+                                    }
+                                })}
+                            </tr>
+                        });
+                    }
+                })}
+            </tbody>
+        </table>
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_panel(
+    ctx: &ClosureCtx<'_>,
+    panel_id: &str,
+    month: CivilMonth,
+    range: &DateRange,
+    min: Option<&str>,
+    max: Option<&str>,
+    interactive: bool,
+    presets: impl Fn(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
+    let panel_attrs = slide_motion(AttrBag::new())
+        .id(panel_id)
+        .class(RANGE_CALENDAR.default_classes())
+        .data("kxed-calendar-view", "day")
+        .attr("x-show", "open")
+        .attr("x-cloak", "");
+    sink.render(view! {
         <div ..panel_attrs>
             {Lazy::new(|s| presets(s))}
-            <div class={ElementKind::CALENDAR_HEADER.default_classes()}>
-                {Lazy::new(|s| render_nav_button(-1, &prev_label, interactive, s))}
-                <span
-                    class={ElementKind::CALENDAR_TITLE.default_classes()}
-                    data-kxed-range-title=""
-                    aria-live="polite"
-                >
-                    {&title}
-                </span>
-                {Lazy::new(|s| render_nav_button(1, &next_label, interactive, s))}
-            </div>
-            <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
-                <thead>
-                    <tr>
-                        @for (col, weekday) in &columns key=*col {
-                            <th scope="col" class={ElementKind::CALENDAR_WEEKDAY.default_classes()}>{*weekday}</th>
-                        }
-                    </tr>
-                </thead>
-                <tbody data-kxed-range-body="">
-                    {Lazy::new(|s| {
-                        for week in slots.chunks(7) {
-                            s.render(view! {
-                                <tr>
-                                    {Lazy::new(|s| {
-                                        for slot in week {
-                                            match slot {
-                                                Some(day) => render_cell(month, *day, range, min, max, interactive, s),
-                                                None => render_blank(s),
-                                            }
-                                        }
-                                    })}
-                                </tr>
-                            });
-                        }
-                    })}
-                </tbody>
-            </table>
+            {Lazy::new(|s| render_calendar_core(ctx, month, range, min, max, interactive, s))}
         </div>
     });
 }

@@ -5,18 +5,21 @@ mod builder;
 mod builder_value;
 mod chips;
 mod light;
+mod modal;
 mod query;
+mod query_drawer;
 
 pub(crate) use bar::render as render_bar;
 pub(crate) use light::render as render_light;
-pub(crate) use query::{
-    render as render_query, scope_attrs as query_scope_attrs, trigger as render_query_trigger,
+pub(crate) use query::render as render_query;
+pub(crate) use query_drawer::{
+    scope_attrs as query_scope_attrs, trigger as render_query_trigger,
     write_scope_state as write_query_scope_state,
 };
 
 use super::{FilterBuilder, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind};
-use crate::sdui::table::state::{TableState, FILTER_MODE, FILTER_SUBMIT};
+use crate::sdui::table::state::{TableState, FILTER_SUBMIT};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style};
 
 /// 筛选区排布。
@@ -48,11 +51,9 @@ pub struct FilterTexts {
     pub apply: Closure<String>,
     pub expand: Closure<String>,
     pub collapse: Closure<String>,
-    /// 窄屏与高级筛选抽屉的关闭按钮名称。
+    /// 窄屏与高级筛选弹窗的关闭按钮名称。
     pub close: Closure<String>,
     pub advanced: Closure<String>,
-    pub mode_simple: Closure<String>,
-    pub mode_advanced: Closure<String>,
     pub match_all: Closure<String>,
     pub match_any: Closure<String>,
     pub add_condition: Closure<String>,
@@ -72,15 +73,13 @@ impl Default for FilterTexts {
             label: text("sdui-filters"),
             clear_all: text("sdui-filters-clear"),
             clear: text("sdui-clear"),
-            submit: text("sdui-search"),
+            submit: text("sdui-filters-query"),
             reset: text("sdui-filters-reset"),
             apply: text("sdui-filters-apply"),
             expand: text("sdui-expand"),
             collapse: text("sdui-collapse"),
             close: text("sdui-close"),
             advanced: text("sdui-filters-advanced"),
-            mode_simple: text("sdui-filter-mode-simple"),
-            mode_advanced: text("sdui-filter-mode-advanced"),
             match_all: text("sdui-filter-match-all"),
             match_any: text("sdui-filter-match-any"),
             add_condition: text("sdui-filter-add-condition"),
@@ -105,14 +104,25 @@ impl ElementKind {
     pub const LIGHT_FILTER_PANEL: Self = Self::new("kxed-light-filter-panel");
 }
 
-/// 只在渲染查询表单或浮层筛选时挂上，其余页面不加载。
+/// 只在渲染查询表单时挂上，其余页面不加载。
 pub fn filter_layout_style() -> Style {
     crate::sdui::style!(file: "assets/filter-layout.css")
+}
+
+/// 一行浮层筛选标签样式；仅在 `LightFilter` / `FiltersLayout::Light` 渲染时按需加载。
+pub fn filter_light_style() -> Style {
+    crate::sdui::style!(file: "assets/filter-light.css")
 }
 
 /// 顶部单行筛选栏、高级抽屉、条件构建器、胶囊条与数值区间筛选的样式；仅在对应能力渲染时按需加载。
 pub fn filter_advanced_style() -> Style {
     crate::sdui::style!(file: "assets/filter-advanced.css")
+}
+
+/// 查询卡片首格承接 `Table::searchable()` 时传递的标题与占位文。
+pub(crate) struct QuerySearchMeta {
+    pub label: String,
+    pub placeholder: String,
 }
 
 /// 一次筛选区渲染的只读上下文，表格与独立筛选组件各自组装一份。
@@ -121,10 +131,12 @@ pub(crate) struct FilterArea<'a> {
     pub ctx: ClosureCtx<'a>,
     pub filters: &'a [Box<dyn TableFilter>],
     pub builder: Option<&'a FilterBuilder>,
+    pub advanced_modal: bool,
     pub texts: &'a FilterTexts,
     pub visible: usize,
     pub columns: Option<u8>,
     pub active_chips: bool,
+    pub search: Option<QuerySearchMeta>,
     /// 窄屏的「筛选」入口是否随查询表单一起渲染。表格把它放进工具条，与搜索框同排；独立筛选区没有工具条。
     pub trigger: bool,
 }
@@ -147,13 +159,20 @@ impl<'a> FilterArea<'a> {
         self.filters.iter().any(|filter| filter.is_advanced())
     }
 
+    pub(super) fn show_advanced_modal(&self) -> bool {
+        self.builder.is_some()
+            && (self.advanced_modal || !self.state.query().conditions().is_empty())
+    }
+
     pub(super) fn active_count(&self) -> usize {
+        let search_active =
+            usize::from(self.search.is_some() && !self.state.query().search().trim().is_empty());
         let simple = self
             .filters
             .iter()
             .filter(|filter| filter.summary(&self.prepared(&***filter)).is_some())
             .count();
-        simple + self.state.query().conditions().len()
+        search_active + simple + self.state.query().conditions().len()
     }
 }
 
@@ -208,37 +227,4 @@ pub(super) fn write_action_button(
 
 pub(super) fn write_submit_button(area: &FilterArea<'_>, label: &str, sink: &mut RenderSink<'_>) {
     write_action_button(area, label, FILTER_SUBMIT, true, sink);
-}
-
-/// 普通模式 / 高级模式切换条。
-pub(super) fn write_mode_switch(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
-    let advanced = area.state.filter_mode().is_advanced();
-    let simple_label = area.text(&area.texts.mode_simple);
-    let adv_label = area.text(&area.texts.mode_advanced);
-    let action = area.state.filters_action();
-    let simple_attrs = mode_btn_attrs(&action, "simple", !advanced);
-    let adv_attrs = mode_btn_attrs(&action, "advanced", advanced);
-    let group_label = area.text(&area.texts.label);
-    sink.render(crate::view! {
-        <div class="kxed-filter-mode-switch" role="group" aria-label={&group_label}>
-            <button ..&simple_attrs>{&simple_label}</button>
-            <button ..&adv_attrs>{&adv_label}</button>
-        </div>
-    });
-}
-
-fn mode_btn_attrs(action: &str, mode: &str, active: bool) -> AttrBag {
-    let mut attrs = AttrBag::new()
-        .class("kxed-filter-mode-btn")
-        .attr("type", "button")
-        .aria("pressed", if active { "true" } else { "false" })
-        .data("livecell-click", action)
-        .data(
-            "livecell-params",
-            serde_json::json!([FILTER_MODE, mode]).to_string(),
-        );
-    if active {
-        attrs = attrs.data("kxed-active", "true");
-    }
-    attrs
 }

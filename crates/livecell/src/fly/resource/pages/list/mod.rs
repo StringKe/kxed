@@ -6,6 +6,8 @@ mod header_widgets;
 mod presentation;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_async_options;
 mod transfer;
 mod trash;
 

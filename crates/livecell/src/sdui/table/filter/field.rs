@@ -1,6 +1,8 @@
 //! 高级筛选构造器 `FilterBuilder` 与字段契约 `FilterField` / `FilterFieldKind`。
 
 use super::select::FilterOption;
+#[cfg(feature = "fly")]
+use super::select::{merge_async_filter_options, AsyncFilterOptionsLoader};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::table::query::{FilterOp, TableCapabilities};
 
@@ -24,6 +26,8 @@ pub struct FilterField {
     placeholder: Option<Closure<String>>,
     pub(crate) operators: Vec<FilterOp>,
     options: Vec<FilterOption>,
+    #[cfg(feature = "fly")]
+    async_options: Option<AsyncFilterOptionsLoader>,
     truthy: Closure<String>,
     falsy: Closure<String>,
 }
@@ -37,6 +41,8 @@ impl FilterField {
             placeholder: None,
             operators: ops.to_vec(),
             options: Vec::new(),
+            #[cfg(feature = "fly")]
+            async_options: None,
             truthy: crate::sdui::i18n::msg("sdui-yes"),
             falsy: crate::sdui::i18n::msg("sdui-no"),
         }
@@ -134,6 +140,27 @@ impl FilterField {
         self
     }
 
+    /// 声明异步动态选项：Fly `ListPage` 在 `mount` 阶段并发拉取并缓存；若同名 `SelectFilter` 已加载缓存，亦可直接共享。
+    #[cfg(feature = "fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+    pub fn options_async<F, Fut>(mut self, loader: F) -> Self
+    where
+        F: Fn(&crate::sdui::Viewer) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        self.async_options = Some(std::sync::Arc::new(move |viewer| Box::pin(loader(viewer))));
+        self
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn async_options_loader(&self) -> Option<(String, AsyncFilterOptionsLoader)> {
+        self.async_options
+            .as_ref()
+            .map(|loader| (self.key.clone(), loader.clone()))
+    }
+
     pub fn labels(
         mut self,
         truthy: impl IntoClosure<String>,
@@ -178,6 +205,8 @@ impl FilterField {
                 pairs.push((value, label));
             }
         }
+        #[cfg(feature = "fly")]
+        let pairs = merge_async_filter_options(&self.key, pairs, ctx);
         pairs
     }
 

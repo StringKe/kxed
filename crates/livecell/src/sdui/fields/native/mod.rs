@@ -23,5 +23,8 @@ pub use color::ColorPicker;
 pub use level::CalendarLevel;
 pub use pickers::{DatePicker, DateTimePicker, TimePicker};
 pub use range::RangePicker;
+pub(crate) use range_calendar::{
+    calendar_slide_motion, initial_month, month_key, month_names, render_calendar_core,
+};
 pub use range_presets::RangePreset;
 pub use range_value::DateRange;

@@ -69,7 +69,7 @@ impl CivilDate {
 
 /// 月历当前显示的年月。翻月只在这个类型上做加减，日期本身不参与。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct CivilMonth {
+pub(crate) struct CivilMonth {
     pub(super) year: i32,
     pub(super) month: u32,
 }

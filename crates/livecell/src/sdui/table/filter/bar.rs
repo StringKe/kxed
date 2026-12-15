@@ -16,6 +16,7 @@ pub struct FilterBar {
     pub(crate) columns: Option<u8>,
     pub(crate) active_chips: bool,
     pub(crate) builder: Option<FilterBuilder>,
+    pub(crate) advanced_modal: bool,
     pub(crate) texts: Option<FilterTexts>,
 }
 
@@ -34,6 +35,7 @@ impl FilterBar {
             columns: None,
             active_chips: true,
             builder: None,
+            advanced_modal: false,
             texts: None,
         }
     }
@@ -107,14 +109,26 @@ impl FilterBar {
         self
     }
 
+    /// 挂接次级高级规则弹窗构造器（`FiltersLayout::Query` 下点击操作列「高级筛选」显式弹出）。
+    pub fn advanced_modal(mut self, builder: FilterBuilder) -> Self {
+        self.builder = Some(builder);
+        self.advanced_modal = true;
+        self
+    }
+
     pub fn texts(mut self, texts: FilterTexts) -> Self {
         self.texts = Some(texts);
         self
     }
 
     pub fn capabilities(&self) -> TableCapabilities {
-        let cap =
+        let mut cap =
             TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()));
+        for filter in &self.filters {
+            if let Some((group_id, option_keys)) = filter.composite_group() {
+                cap = cap.composite_group(group_id, option_keys);
+            }
+        }
         match &self.builder {
             Some(builder) => cap.merge(builder.capabilities()),
             None => cap,
@@ -159,8 +173,25 @@ impl TableFilter for TierOverride {
         self.inner.summary(filter)
     }
 
+    fn is_outer_label_hidden(&self) -> bool {
+        self.inner.is_outer_label_hidden()
+    }
+
+    fn composite_group(&self) -> Option<(String, Vec<Vec<String>>)> {
+        self.inner.composite_group()
+    }
+
+    fn active_chips(&self, filter: &PreparedFilter<'_>) -> Vec<(String, String, String)> {
+        self.inner.active_chips(filter)
+    }
+
     #[cfg(feature = "fly")]
     fn async_options_loader(&self) -> Option<(String, super::select::AsyncFilterOptionsLoader)> {
         self.inner.async_options_loader()
+    }
+
+    #[cfg(feature = "fly")]
+    fn async_options_loaders(&self) -> Vec<(String, super::select::AsyncFilterOptionsLoader)> {
+        self.inner.async_options_loaders()
     }
 }

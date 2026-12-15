@@ -10,6 +10,7 @@ use super::{hooks, Frame};
 use crate::hooks::TableHook;
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
 use crate::sdui::schema::{ElementKind, Size};
+use crate::sdui::table::filter::FiltersLayout;
 use crate::sdui::table::url::KEY_SEARCH;
 use crate::sdui::{render_with_assets, AttrBag, AttrBagExt, RenderSink};
 
@@ -19,7 +20,7 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let table = frame.table;
     let (search_html, search_assets) = render_with_assets(|s| {
         hooks::render(frame, TableHook::ToolbarStart, s);
-        if table.toolbar.searchable {
+        if table.toolbar.searchable && table.toolbar.filters_layout != FiltersLayout::Query {
             hooks::render(frame, TableHook::ToolbarSearchBefore, s);
             search(frame, s);
             hooks::render(frame, TableHook::ToolbarSearchAfter, s);
