@@ -48,7 +48,7 @@ App::new()
 
 ## 沙箱白名单与 4 宿主原语
 
-运行时只挂载与网络、文件、进程无关的 Web 标准能力：`url`、`buffer`、`crypto`（`ring` 纯密码学随机与摘要）、`events`、`stream/web`、`util`（`TextEncoder`/`TextDecoder`）、`AbortController`、`Intl` 与随请求自动取消的 `setTimeout` / `setInterval` / `setImmediate` / `queueMicrotask`。
+运行时只挂载与网络、文件、进程无关的 Web 标准能力：`url`、`buffer`、`crypto`（`ring` 纯密码学随机与摘要）、`events`、`stream/web`、`util`（`TextEncoder`/`TextDecoder`）、`AbortController`、`Intl` 与随请求自动取消的 `setTimeout` / `setInterval` / `setImmediate` / `queueMicrotask`。与浏览器一致，`clearTimeout` / `clearInterval` / `clearImmediate` 收到 `undefined`、`null` 或其他非法 id 时什么也不做，不抛错。
 
 严格禁用并在静态冒烟阶段拦截 `fs`、`net`、`http`、`https`、`os`、`dgram`、`child_process`、`tls`、`dns`、`dns_cache`、`process` 等（含 `node:` 与 `llrt:` 前缀）。浏览器全局（`window`、`document`、`localStorage`、`sessionStorage`、`navigator`、`fetch`）保持 `typeof === "undefined"`，但直接访问属性或调用时会抛出明确的 SSR 诊断提示。
 

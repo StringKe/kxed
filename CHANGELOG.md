@@ -94,6 +94,8 @@
 
 ### 修复
 
+- **Web SSR 里 `clearTimeout(undefined)` 抛错导致渲染卡死（`kxed-plugins`：`web-ssr`）**。`clearTimeout`、`clearInterval`、`clearImmediate` 显式收到 `undefined` 或 `null` 时会抛类型转换错误。`onCleanup(() => clearInterval(ticker))` 这类写法在 ticker 没启动时抛错，错误落在框架内部的 promise 回调里没人接，`render` 永不返回，请求等到预算耗尽回 `504` 且没有日志。现在三个函数与浏览器一致，非法 id 一律空操作。
+
 - **Spoke 重启后持旧 SSO Cookie 的员工被拒 403（`kxed-plugins`：`auth-sync`、`livecell-fly`）**。Spoke 启动后先用旧 Cookie 访问时，无状态 SSO 会在本地写入票据角色边；随后落地的 Hub 全量快照整表替换本地边，把它一起删掉，同一张 Cookie 又命中去重缓存不再重写，员工要重新登录才恢复。现在全量快照应用后，Spoke 按进程内缓存把未过期的 SSO 角色边重写回去。
 
 - **`SeaOrmStore` 筛选与精确搜索补齐布尔及数字字符串回退转换并固化 `LIKE` 转义测试（`kxed-livecell`：`fly`）**。`SeaOrmStore::typed_filter_value` 在 `ActiveModel::from_json` 失败且输入为字符串时，将 `"true"`/`"false"`（不区分大小写）回退为 `Value::Bool`、数字串回退为 `Value::Number`，并统一接管平铺筛选、结构化 `FilterCondition`（`Eq`/`Ne`/`In`/`NotIn`/比较/`Between`）与 `SearchMatchMode::Exact` 搜索，保留字符串列原始文本与可空列 `null` 语义；修复 `TernaryFilter` 与 `SelectFilter` 对 `bool` 及数值列筛选报 `fly-error-field-type` 的问题，并补齐多后端 `LIKE ... ESCAPE '\\'` SQL 与 SQLite 通配符字面量回归测试。

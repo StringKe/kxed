@@ -13,6 +13,7 @@ mod bridge;
 mod cookie;
 mod runtime;
 mod sandbox;
+mod timers;
 
 pub(crate) const BASE_INDEX_HTML: &str = r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Test SSR</title></head><body><div id="app"></div></body></html>"#;
 

@@ -1,6 +1,6 @@
 use parking_lot::Mutex;
 use rquickjs::prelude::{Func, Opt};
-use rquickjs::{Ctx, Function, Result};
+use rquickjs::{Ctx, Function, Result, Value};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -109,8 +109,13 @@ pub(crate) fn install_controlled_timers<'js>(
         let g_clear = guard.clone();
         globals.set(
             clear_name,
-            Func::from(move |id: Opt<f64>| -> Result<()> {
-                if let Some(id) = id.0.filter(|v| *v >= 0.0) {
+            // 浏览器与 Node 对任何非法 id 都是空操作；这里一抛错，常见的
+            // `onCleanup(() => clearInterval(ticker))` 会让未启动的 ticker 卡死整次渲染。
+            Func::from(move |id: Opt<Value<'js>>| -> Result<()> {
+                if let Some(id) =
+                    id.0.and_then(|v| v.as_number())
+                        .filter(|v| v.is_finite() && *v >= 0.0)
+                {
                     g_clear.clear_id(id as u64);
                 }
                 Ok(())
