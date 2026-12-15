@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render } from 'solid-js/web'
+import { flush } from 'solid-js'
+import { render } from '@solidjs/web'
 import { OverlayModal, VirtualList, calculateVirtualWindow, createOverlayManager } from '../src/index.js'
 
 describe('VirtualList', () => {
@@ -43,6 +44,7 @@ describe('VirtualList', () => {
     for (let step = 1; step <= 20; step += 1) {
       viewport.scrollTop = step * 16_000
       viewport.dispatchEvent(new Event('scroll'))
+      flush()
       expect(host.querySelectorAll('[role="listitem"]').length).toBeLessThanOrEqual(7)
     }
     const elapsedMs = performance.now() - t0

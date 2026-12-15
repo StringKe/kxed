@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { createConnection } from '@kxed/solid'
 import { CountdownBar, computeRemainingMs, formatCountdown } from '../src/countdown'
 

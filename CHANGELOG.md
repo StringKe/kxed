@@ -72,6 +72,8 @@
 
 ### 变更
 
+- **前端跨端底座与示例全面升级并强制使用 SolidJS v2（`clients/solid`、`clients/game`、`web-ssr-solid`、`xtask`）**。`@kxed/solid`、`clients/solid/templates/solid-app`、`@kxed/game-{core,pixi,web}` 与 `crates/kxed/examples/web-ssr-solid/web` 全部升级至 `solid-js@^2.0.5`、`@solidjs/web@^2.0.5`、`@solidjs/vite-plugin@^3.0.1`、`vite@^8.4.4` 与 `vitest@^5.1.2`，移除所有 Solid 1.x 子路径与兼容垫片。`createRpcQuery` 改为 Solid 2.0 异步衍生信号并移除 `loading()`/`error()`，调用方统一改用 `<Loading>`、`<Errored>` 与 `isPending`；SSR 入口改用 `await renderToStream(..., { nonce })`、`generateHydrationScript({ nonce })` 与新增的 `createSsrHostTransport`，单次缓存 `canonicalJson` 并去除 `WebSsrPlugin` 场景下重复的 JS 脱水序列化；`cargo xtask code-shape` 新增 `solid_v2` 规则强制校验全仓库仅使用 SolidJS v2。
+
 - **后台任务纳入 `/drain/tasks` 排空（`kxed-core`、`kxed`）**。新增 `BackgroundDrain` 与 `BackgroundBatchGuard`，经 `PluginRun::background_drain()` 或 `AppCtxAccess::background_drain()` 取得。`spawn_worker` 循环每批先 `try_enter_batch()`，排空或停机时拿不到守卫就等 `wait_resumed()`。`POST /drain/tasks` 同时暂停这些批次，`GET /drain/tasks` 的 `in_flight` 计入持有守卫的批次，恢复后换新令牌，停机后恢复返回 409。领域事件 outbox relay 已接入。详见 [运维端口](docs/reference/SPEC.md)。
 
 - **`role = "web"` 接收 Mesh 领域事件（`kxed-plugins`：`domain-events-mesh`）**。`DomainEventsPlugin` 在非命令进程都安装 Mesh 入站处理，web 角色可收 `MESH_TOPIC_EVENT` 与重放请求，outbox relay 仍只在有后台 worker 的角色运行。

@@ -1,4 +1,5 @@
 import { createRoot, createSignal, type Accessor } from 'solid-js'
+import { flushWrite } from './reactivity.js'
 import { getRpcErrorCode, type AbortSignalLike, type CallOptions, type FrameStream, type Transport } from './types.js'
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
@@ -148,8 +149,10 @@ export class Connection {
     const safeRtt = Math.max(0, rttMs)
     const midpointLocal = this.now() - safeRtt / 2
     const offsetMs = Math.round(serverTimeMs - midpointLocal)
-    this.setRttMs(Math.round(safeRtt))
-    this.setClockOffsetMs(offsetMs)
+    flushWrite(() => {
+      this.setRttMs(Math.round(safeRtt))
+      this.setClockOffsetMs(offsetMs)
+    })
     return { serverTimeMs, rttMs: Math.round(safeRtt), offsetMs }
   }
 
@@ -164,14 +167,16 @@ export class Connection {
   }
 
   markConnecting(): void {
-    this.setStatus('connecting')
+    flushWrite(() => this.setStatus('connecting'))
   }
 
   markConnected(): void {
     const wasDisconnected = this.status() === 'reconnecting' || this.status() === 'disconnected'
-    this.setStatus('connected')
-    this.setReconnectAttempt(0)
-    this.setLastError(undefined)
+    flushWrite(() => {
+      this.setStatus('connected')
+      this.setReconnectAttempt(0)
+      this.setLastError(undefined)
+    })
     if (wasDisconnected) {
       for (const listener of this.recoverListeners) {
         void listener()
@@ -180,10 +185,12 @@ export class Connection {
   }
 
   markDisconnected(error?: unknown): void {
-    this.setLastError(error)
-    if (this.status() !== 'disconnected') {
-      this.setStatus('disconnected')
-    }
+    flushWrite(() => {
+      this.setLastError(error)
+      if (this.status() !== 'disconnected') {
+        this.setStatus('disconnected')
+      }
+    })
     for (const listener of this.disconnectListeners) {
       listener(error)
     }
@@ -191,7 +198,7 @@ export class Connection {
 
   async call<T = unknown>(name: string, input?: unknown, options: CallOptions = {}): Promise<T> {
     if (this.status() === 'disconnected') {
-      this.setStatus('connecting')
+      flushWrite(() => this.setStatus('connecting'))
     }
     try {
       const result = await this.transport.call(name, input, options)
@@ -209,7 +216,7 @@ export class Connection {
 
   async stream(name: string, input?: unknown, options: CallOptions = {}): Promise<FrameStream> {
     if (this.status() === 'disconnected') {
-      this.setStatus('connecting')
+      flushWrite(() => this.setStatus('connecting'))
     }
     try {
       const stream = await this.transport.stream(name, input, options)
@@ -231,11 +238,11 @@ export class Connection {
     if (this.activeReconnect && !probe) return this.activeReconnect
 
     const task = (async () => {
-      this.setStatus('reconnecting')
+      flushWrite(() => this.setStatus('reconnecting'))
 
       for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
         if (this.disposed) return false
-        this.setReconnectAttempt(attempt)
+        flushWrite(() => this.setReconnectAttempt(attempt))
         for (const listener of this.reconnectListeners) {
           await listener(attempt)
         }
@@ -246,15 +253,17 @@ export class Connection {
           } else if (this.syncClockProvider) {
             await this.syncClock()
           }
-          this.setStatus('connected')
-          this.setReconnectAttempt(0)
-          this.setLastError(undefined)
+          flushWrite(() => {
+            this.setStatus('connected')
+            this.setReconnectAttempt(0)
+            this.setLastError(undefined)
+          })
           for (const listener of this.recoverListeners) {
             await listener()
           }
           return true
         } catch (error) {
-          this.setLastError(error)
+          flushWrite(() => this.setLastError(error))
           if (attempt < this.maxAttempts) {
             const delay = Math.min(this.maxDelayMs, this.baseDelayMs * 2 ** (attempt - 1))
             if (delay > 0) await this.sleep(delay)

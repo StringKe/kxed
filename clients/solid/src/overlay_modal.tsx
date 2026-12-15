@@ -4,10 +4,10 @@ import {
   createMemo,
   createRoot,
   createSignal,
-  onCleanup,
   type Accessor,
-  type JSX,
 } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { flushWrite } from './reactivity.js'
 
 export type OverlayKind = 'rules' | 'history' | 'settings' | 'notice' | 'confirm' | 'custom'
 
@@ -58,7 +58,7 @@ export function createOverlayManager(): OverlayManager {
         dismissible: input.dismissible ?? true,
         payload: input.payload,
       }
-      setStack((prev) => [...prev.filter((item) => item.id !== id), next])
+      flushWrite(() => setStack((prev) => [...prev.filter((item) => item.id !== id), next]))
       return id
     }
 
@@ -68,14 +68,14 @@ export function createOverlayManager(): OverlayManager {
       const target = id ? list.find((item) => item.id === id) : list[list.length - 1]
       if (!target) return false
       if (!force && target.dismissible === false) return false
-      setStack((prev) => prev.filter((item) => item.id !== target.id))
+      flushWrite(() => setStack((prev) => prev.filter((item) => item.id !== target.id)))
       return true
     }
 
     const closeTop = (): boolean => close(undefined, false)
 
     const clear = (): void => {
-      setStack([])
+      flushWrite(() => setStack([]))
     }
 
     const has = (id: string): boolean => stack().some((item) => item.id === id)
@@ -90,7 +90,7 @@ export function createOverlayManager(): OverlayManager {
       clear,
       has,
       dispose() {
-        setStack([])
+        flushWrite(() => setStack([]))
         disposeRoot()
       },
     }
@@ -150,80 +150,84 @@ export function OverlayModal(props: OverlayModalProps): JSX.Element {
     props.onClose?.()
   }
 
-  createEffect(() => {
-    const entry = activeEntry()
-    if (!entry || typeof document === 'undefined') return
+  createEffect(
+    () => activeEntry(),
+    (entry) => {
+      if (!entry || typeof document === 'undefined') return
 
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
-    queueMicrotask(() => {
-      if (!panelRef) return
-      const focusables = getFocusableElements(panelRef)
-      const target = focusables[0] ?? panelRef
-      target.focus()
-    })
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (canDismiss()) {
-          event.preventDefault()
-          requestClose()
-        }
-        return
-      }
-      if (event.key === 'Tab' && panelRef) {
+      queueMicrotask(() => {
+        if (!panelRef) return
         const focusables = getFocusableElements(panelRef)
-        if (focusables.length === 0) {
-          event.preventDefault()
-          panelRef.focus()
+        const target = focusables[0] ?? panelRef
+        target.focus()
+      })
+
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          if (canDismiss()) {
+            event.preventDefault()
+            requestClose()
+          }
           return
         }
-        const first = focusables[0]!
-        const last = focusables[focusables.length - 1]!
-        const current = document.activeElement
-        if (event.shiftKey && (current === first || !panelRef.contains(current))) {
-          event.preventDefault()
-          last.focus()
-        } else if (!event.shiftKey && (current === last || !panelRef.contains(current))) {
-          event.preventDefault()
-          first.focus()
+        if (event.key === 'Tab' && panelRef) {
+          const focusables = getFocusableElements(panelRef)
+          if (focusables.length === 0) {
+            event.preventDefault()
+            panelRef.focus()
+            return
+          }
+          const first = focusables[0]!
+          const last = focusables[focusables.length - 1]!
+          const current = document.activeElement
+          if (event.shiftKey && (current === first || !panelRef.contains(current))) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && (current === last || !panelRef.contains(current))) {
+            event.preventDefault()
+            first.focus()
+          }
         }
       }
-    }
 
-    document.addEventListener('keydown', handleKeyDown)
-    onCleanup(() => {
-      document.removeEventListener('keydown', handleKeyDown)
-      if (previousFocus && document.contains(previousFocus)) {
-        previousFocus.focus()
+      document.addEventListener('keydown', handleKeyDown)
+      return () => {
+        document.removeEventListener('keydown', handleKeyDown)
+        if (previousFocus && document.contains(previousFocus)) {
+          previousFocus.focus()
+        }
       }
-    })
-  })
+    },
+  )
 
   return (
     <Show when={activeEntry()}>
       {(entry) => {
-        const titleId = `kxed-overlay-title-${entry().id}`
+        const titleId = () => `kxed-overlay-title-${entry().id}`
         return (
           <div
             class={props.class ? `kxed-overlay-backdrop ${props.class}` : 'kxed-overlay-backdrop'}
             data-overlay-kind={entry().kind}
-            on:click={(event) => {
+            onClick={(event) => {
               if (event.target === event.currentTarget) requestClose()
             }}
           >
             <div
-              ref={panelRef}
+              ref={(el) => {
+                panelRef = el
+              }}
               class="kxed-overlay-panel"
               role="dialog"
               aria-modal="true"
-              aria-labelledby={entry().title ? titleId : undefined}
-              tabIndex={-1}
+              aria-labelledby={entry().title ? titleId() : undefined}
+              tabindex={-1}
             >
               <Show when={entry().title || canDismiss()}>
                 <header class="kxed-overlay-header">
                   <Show when={entry().title}>
-                    <h2 id={titleId} class="kxed-overlay-title">
+                    <h2 id={titleId()} class="kxed-overlay-title">
                       {entry().title}
                     </h2>
                   </Show>
@@ -232,7 +236,7 @@ export function OverlayModal(props: OverlayModalProps): JSX.Element {
                       type="button"
                       class="kxed-overlay-close"
                       aria-label={props.closeLabel ?? '关闭'}
-                      on:click={requestClose}
+                      onClick={requestClose}
                     >
                       ×
                     </button>

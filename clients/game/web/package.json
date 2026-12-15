@@ -31,7 +31,8 @@
     "@kxed/game-core": "^0.0.19-alpha",
     "@kxed/game-pixi": "^0.0.19-alpha",
     "@kxed/solid": "^0.0.19-alpha",
-    "solid-js": "^1.9.5"
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
   },
   "peerDependenciesMeta": {
     "@kxed/game-pixi": {
@@ -40,13 +41,14 @@
   },
   "devDependencies": {
     "@kxed/game-pixi": "file:../pixi",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.5",
     "@types/node": "^22.13.10",
     "jsdom": "^26.0.0",
-    "solid-js": "^1.9.5",
+    "solid-js": "^2.0.5",
     "typescript": "^5.8.2",
-    "vite": "^6.2.0",
-    "vite-plugin-dts": "^4.5.3",
-    "vite-plugin-solid": "^2.11.0",
-    "vitest": "^3.1.1"
+    "vite": "^8.4.4",
+    "vite-plugin-dts": "^5.1.2",
+    "vitest": "^5.1.2"
   }
 }

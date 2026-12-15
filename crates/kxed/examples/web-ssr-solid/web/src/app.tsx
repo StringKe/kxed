@@ -1,6 +1,7 @@
 import '@kxed/solid/styles.css'
 import './app.css'
-import { For, Show, Suspense, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
+import { Errored, For, Loading, Show, createSignal, onCleanup, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import {
   PlatformProvider,
   RpcProvider,
@@ -109,7 +110,7 @@ function DemoWorkspace(props: { ssrContext?: KxedSsrContext; initialTheme: 'ligh
     activeSubAppPort = undefined
   })
 
-  onMount(() => {
+  onSettled(() => {
     setHydrated(true)
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.theme = theme()
@@ -130,7 +131,7 @@ function DemoWorkspace(props: { ssrContext?: KxedSsrContext; initialTheme: 'ligh
       }
     }
     window.addEventListener('message', onSubAppHandshake)
-    onCleanup(() => window.removeEventListener('message', onSubAppHandshake))
+    return () => window.removeEventListener('message', onSubAppHandshake)
   })
 
   const setupSubAppChannel = () => {
@@ -218,11 +219,8 @@ function DemoWorkspace(props: { ssrContext?: KxedSsrContext; initialTheme: 'ligh
 
       <section class="card">
         <h2 style={{ margin: '0 0 10px', 'font-size': '18px' }}>首屏脱水 RPC 查询（demo.overview）</h2>
-        <Suspense fallback={<p class="muted">加载中...</p>}>
-          <Show
-            when={!overview.error()}
-            fallback={<p class="muted">离线冒烟/无后端数据预览模式</p>}
-          >
+        <Errored fallback={() => <p class="muted">离线冒烟/无后端数据预览模式</p>}>
+          <Loading fallback={<p class="muted">加载中...</p>}>
             <p class="muted" style={{ margin: '0 0 10px' }}>
               服务时间: <code>{overview.data()?.serverTime ?? '-'}</code> · 路由:{' '}
               <code>{overview.data()?.route ?? routePath()}</code>
@@ -237,8 +235,8 @@ function DemoWorkspace(props: { ssrContext?: KxedSsrContext; initialTheme: 'ligh
                 )}
               </For>
             </ul>
-          </Show>
-        </Suspense>
+          </Loading>
+        </Errored>
 
         <form
           class="row"

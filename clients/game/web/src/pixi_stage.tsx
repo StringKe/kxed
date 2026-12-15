@@ -1,4 +1,5 @@
-import { createSignal, onCleanup, onMount, type JSX } from 'solid-js'
+import { createSignal, flush, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { ClientOnly } from '@kxed/solid'
 
 export type PixiStageMode = 'fullscreen' | 'embedded'
@@ -77,7 +78,7 @@ function PixiStageSurface(props: PixiStageProps): JSX.Element {
   let hostRef: HTMLDivElement | undefined
   const [contextLost, setContextLost] = createSignal(false)
 
-  onMount(() => {
+  onSettled(() => {
     const container = hostRef
     if (!container) return
 
@@ -151,11 +152,15 @@ function PixiStageSurface(props: PixiStageProps): JSX.Element {
 
             const onLost = (event: Event) => {
               event.preventDefault?.()
-              setContextLost(true)
+              flush(() => {
+                setContextLost(true)
+              })
               props.onContextLost?.(event)
             }
             const onRestored = (event: Event) => {
-              setContextLost(false)
+              flush(() => {
+                setContextLost(false)
+              })
               props.onContextRestored?.(event)
               if (props.remountOnContextRestore && activeHandle) {
                 const old = activeHandle
@@ -192,7 +197,7 @@ function PixiStageSurface(props: PixiStageProps): JSX.Element {
 
     mountStage()
 
-    onCleanup(() => {
+    return () => {
       disposed = true
       observer?.disconnect()
       observer = undefined
@@ -204,7 +209,7 @@ function PixiStageSurface(props: PixiStageProps): JSX.Element {
         detachCanvasListeners?.()
         detachCanvasListeners = undefined
       }
-    })
+    }
   })
 
   const rootClass = () => {

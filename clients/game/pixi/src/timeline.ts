@@ -1,5 +1,5 @@
 import { gsap } from 'gsap'
-import { createRoot, createSignal, type Accessor } from 'solid-js'
+import { createRoot, createSignal, flush, type Accessor } from 'solid-js'
 
 export interface TimelineControllerOptions {
   initialTimeScale?: number
@@ -74,7 +74,9 @@ export class TimelineController {
     }
     this.currentScale = scale
     if (!this.disposed) {
-      this.setScaleSignal(scale)
+      flush(() => {
+        this.setScaleSignal(scale)
+      })
     }
     for (const tl of this.timelines) {
       tl.timeScale(scale)

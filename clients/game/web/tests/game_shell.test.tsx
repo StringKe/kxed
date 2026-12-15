@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSignal } from 'solid-js'
-import { render } from 'solid-js/web'
+import { createSignal, flush } from 'solid-js'
+import { render } from '@solidjs/web'
 import { createConnection, createPlatformAdapter } from '@kxed/solid'
 import { GameShell, detectViewportOrientation, normalizeProgress } from '../src/game_shell'
 
@@ -63,8 +63,10 @@ describe('GameShell', () => {
     expect(host.textContent).toContain('35%')
     expect(host.querySelector('.gfw-shell-mask--orientation')).not.toBeNull()
 
-    setLoading(false)
-    setOrientation('landscape')
+    flush(() => {
+      setLoading(false)
+      setOrientation('landscape')
+    })
     expect(host.querySelector('.gfw-shell-mask--loading')).toBeNull()
     expect(host.querySelector('.gfw-shell-mask--orientation')).toBeNull()
 

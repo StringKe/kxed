@@ -104,6 +104,7 @@ export {
   clearClientDehydrationCache,
   createSsrDehydrationScript,
   createSsrDehydrationStore,
+  createSsrHostTransport,
   escapeDehydratedJson,
   readSsrDehydration,
   sanitizeSsrContext,
@@ -115,6 +116,7 @@ export {
   type SsrContextProviderProps,
   type SsrContextValue,
   type SsrDehydrationStore,
+  type SsrHostCallFn,
 } from './ssr.js'
 
 export {

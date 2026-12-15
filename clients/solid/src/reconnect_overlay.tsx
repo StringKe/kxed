@@ -1,4 +1,5 @@
-import { Show, createMemo, type JSX } from 'solid-js'
+import { Show, createMemo } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type { Connection } from './connection.js'
 
 export interface ReconnectOverlayProps {
@@ -45,7 +46,7 @@ export function ReconnectOverlay(props: ReconnectOverlayProps): JSX.Element {
               <button
                 type="button"
                 class="kxed-button kxed-button--primary"
-                on:click={() => props.onRetry?.()}
+                onClick={() => props.onRetry?.()}
               >
                 {props.retryLabel ?? '重新连接'}
               </button>

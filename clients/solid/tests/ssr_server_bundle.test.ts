@@ -9,14 +9,14 @@ const pkgRoot = resolve(testDir, '..')
 const serverEntry = resolve(pkgRoot, 'dist/server.js')
 
 describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
-  it('可在纯 Node/QuickJS 无 DOM 环境导入 dist/server.js 并完成 renderToStringAsync 全组件渲染', () => {
+  it('可在纯 Node/QuickJS 无 DOM 环境导入 dist/server.js 并完成 await renderToStream 全组件渲染', () => {
     if (!existsSync(serverEntry)) {
       execFileSync('npm', ['run', 'build'], { cwd: pkgRoot, stdio: 'pipe' })
     }
 
     const script = `
-      import { createComponent } from 'solid-js';
-      import { renderToStringAsync } from 'solid-js/web';
+      import { Errored, Loading, createComponent } from 'solid-js';
+      import { generateHydrationScript, renderToStream } from '@solidjs/web';
       import * as Solid from ${JSON.stringify(serverEntry)};
 
       if (typeof window !== 'undefined' || typeof document !== 'undefined') {
@@ -36,10 +36,15 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
         plugins: {},
       };
       const store = Solid.createSsrDehydrationStore({ context });
-      const transport = {
-        async call(name) { return { ok: true, name }; },
-        async stream() { throw new Error('unused'); },
-      };
+      const hostCalls = [];
+      const transport = Solid.createSsrHostTransport(async (name, inputJson, metaJson) => {
+        hostCalls.push({ name, inputJson, metaJson });
+        if (name === 'system.fail') {
+          throw JSON.stringify({ status: 403, error: 'forbidden', message: 'ssr denied' });
+        }
+        return JSON.stringify({ ok: true, name });
+      });
+
       const conn = Solid.createConnection({ transport });
       const overlay = Solid.createOverlayManager();
       overlay.open({ id: 'o1', kind: 'notice', title: 'SSR公告' });
@@ -48,6 +53,7 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
       const ssrDir = i18n.direction();
       const update = Solid.useAppUpdate();
 
+      let ssrStoreOmitted;
       const App = () => createComponent(Solid.SsrContextProvider, {
         context,
         store,
@@ -57,7 +63,9 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
               return createComponent(Solid.RpcProvider, {
                 transport,
                 get children() {
-                  const q = Solid.createRpcQuery({ name: 'system.ping', input: { x: 1 } });
+                  const q = Solid.createRpcQuery({ name: 'system.ping', input: { b: 2, a: 1 } });
+                  const qEmpty = Solid.createRpcQuery({ name: 'system.empty' });
+                  const qFail = Solid.createRpcQuery({ name: 'system.fail' });
                   return [
                     createComponent(Solid.ClientOnly, {
                       fallback: 'ssr-placeholder',
@@ -72,7 +80,30 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
                     createComponent(Solid.OverlayModal, { manager: overlay }),
                     createComponent(Solid.ReconnectOverlay, { connection: conn }),
                     createComponent(Solid.UpdateBanner, { update }),
-                    () => q.data()?.name ?? '',
+                    createComponent(Loading, {
+                      fallback: 'loading-rpc',
+                      get children() {
+                        return () => (q.data()?.name ?? '') + '|' + (qEmpty.data()?.name ?? '');
+                      },
+                    }),
+                    createComponent(Errored, {
+                      fallback: (err) => 'errored:' + String(err()?.message ?? err()),
+                      get children() {
+                        return createComponent(Loading, {
+                          fallback: 'loading-fail',
+                          get children() {
+                            return () => qFail.data()?.name ?? '';
+                          },
+                        });
+                      },
+                    }),
+                    createComponent(Solid.SsrContextProvider, {
+                      context,
+                      get children() {
+                        ssrStoreOmitted = Solid.useSsrContext()?.store;
+                        return '';
+                      },
+                    }),
                   ];
                 },
               });
@@ -81,27 +112,72 @@ describe('SSR dist/server.js bundle in pure Node (no window/document)', () => {
         },
       });
 
-      const html = await renderToStringAsync(App);
+      const capturedErrors = [];
+      const html = await renderToStream(App, {
+        nonce: context.serverOnly.cspNonce,
+        onError: (err) => {
+          capturedErrors.push({
+            name: err?.name,
+            status: err?.status,
+            code: err?.code,
+            message: err?.message,
+          });
+          return err;
+        },
+      });
+      const hydrationScript = generateHydrationScript({ nonce: context.serverOnly.cspNonce });
       const scriptTag = Solid.createSsrDehydrationScript(store, context.serverOnly.cspNonce);
       update.dispose();
       i18n.dispose();
       conn.dispose();
       overlay.dispose();
 
-      console.log(JSON.stringify({ html, scriptTag, ssrDir }));
+      console.log(JSON.stringify({
+        html,
+        hydrationScript,
+        scriptTag,
+        ssrDir,
+        hostCalls,
+        capturedErrors,
+        ssrStoreOmitted: ssrStoreOmitted === undefined,
+      }));
     `
 
     const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: pkgRoot,
       encoding: 'utf8',
     })
-    const result = JSON.parse(stdout.trim()) as { html: string; scriptTag: string; ssrDir: string }
+    const result = JSON.parse(stdout.trim()) as {
+      html: string
+      hydrationScript: string
+      scriptTag: string
+      ssrDir: string
+      hostCalls: Array<{ name: string; inputJson: string; metaJson: string }>
+      capturedErrors: Array<{ name?: string; status?: number; code?: string; message?: string }>
+      ssrStoreOmitted: boolean
+    }
     expect(result.ssrDir).toBe('rtl')
+    expect(result.ssrStoreOmitted).toBe(true)
     expect(result.html).toContain('ssr-placeholder')
     expect(result.html).not.toContain('client-only-hidden')
     expect(result.html).toContain('SSR公告')
-    expect(result.html).toContain('system.ping')
+    expect(result.html).toContain('system.ping|system.empty')
+    expect(result.html).toContain('errored:ssr denied')
+    expect(result.capturedErrors).toContainEqual({
+      name: 'RpcError',
+      status: 403,
+      code: 'forbidden',
+      message: 'ssr denied',
+    })
+    expect(result.hydrationScript).toContain('nonce="nonce-1"')
     expect(result.scriptTag).toContain('nonce="nonce-1"')
     expect(result.scriptTag).not.toContain('secret-csrf-token')
+    expect(result.hostCalls).toEqual(
+      expect.arrayContaining([
+        { name: 'system.ping', inputJson: '{"a":1,"b":2}', metaJson: '' },
+        { name: 'system.empty', inputJson: '', metaJson: '' },
+        { name: 'system.fail', inputJson: '', metaJson: '' },
+      ]),
+    )
   })
 })

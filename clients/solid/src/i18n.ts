@@ -1,4 +1,5 @@
 import { createRoot, createSignal, type Accessor } from 'solid-js'
+import { flushWrite } from './reactivity.js'
 
 export type MessageDict = Record<string, string>
 export type LocaleCatalog = Record<string, MessageDict>
@@ -101,16 +102,18 @@ export function createI18n(options: I18nOptions): I18nInstance {
       direction,
       isRtl,
       setLocale(nextLocale: string) {
-        setLocaleSignal(nextLocale)
+        flushWrite(() => setLocaleSignal(nextLocale))
       },
       addMessages(targetLocale: string, dict: MessageDict) {
-        setCatalog((prev) => ({
-          ...prev,
-          [targetLocale]: {
-            ...(prev[targetLocale] ?? {}),
-            ...dict,
-          },
-        }))
+        flushWrite(() =>
+          setCatalog((prev) => ({
+            ...prev,
+            [targetLocale]: {
+              ...(prev[targetLocale] ?? {}),
+              ...dict,
+            },
+          })),
+        )
       },
       t(key: string, params?: I18nParams): string {
         const template = lookup(key, locale())

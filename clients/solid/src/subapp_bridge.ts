@@ -1,4 +1,5 @@
 import { createRoot, createSignal, type Accessor } from 'solid-js'
+import { flushWrite } from './reactivity.js'
 import type { SafeAreaInsets } from './platform_detect.js'
 import { createPortClient, type PortClient } from './subapp_port.js'
 import {
@@ -103,11 +104,13 @@ export function createSubAppBridge(options: SubAppTransportOptions = {}): SubApp
     const [hidden, setHidden] = createSignal(false)
 
     const dispatchLifecycle = (event: SubAppLifecycleEvent) => {
-      if (event.type === 'pause') setHidden(true)
-      else if (event.type === 'resume') setHidden(false)
-      else if (event.type === 'safe_area' && event.safeArea) {
-        setSafeArea((prev) => ({ ...prev, ...event.safeArea }))
-      }
+      flushWrite(() => {
+        if (event.type === 'pause') setHidden(true)
+        else if (event.type === 'resume') setHidden(false)
+        else if (event.type === 'safe_area' && event.safeArea) {
+          setSafeArea((prev) => ({ ...prev, ...event.safeArea }))
+        }
+      })
       for (const listener of lifecycleListeners) {
         listener(event)
       }
@@ -142,8 +145,10 @@ export function createSubAppBridge(options: SubAppTransportOptions = {}): SubApp
         if (event.origin !== options.expectedHostOrigin || event.source !== win.parent) return
         const msg = event.data as Partial<SubAppWireMessage> | null
         if (!msg || msg.channel !== 'kxed_sub_rpc' || msg.type !== 'handshake_ack') return
-        if (msg.capabilities) setCapabilities(msg.capabilities)
-        if (msg.safeArea) setSafeArea((prev) => ({ ...prev, ...msg.safeArea }))
+        flushWrite(() => {
+          if (msg.capabilities) setCapabilities(msg.capabilities)
+          if (msg.safeArea) setSafeArea((prev) => ({ ...prev, ...msg.safeArea }))
+        })
       }
       win.addEventListener?.('message', onAck)
       win.parent.postMessage(

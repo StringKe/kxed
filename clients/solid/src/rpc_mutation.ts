@@ -1,4 +1,5 @@
 import { createSignal, onCleanup, type Accessor } from 'solid-js'
+import { flushWrite } from './reactivity.js'
 import { handleCommonRpcError, useRpc } from './rpc_context.js'
 import type { CallOptions, Transport } from './types.js'
 
@@ -64,8 +65,10 @@ export function createRpcMutation<TInput = void, TOutput = unknown>(
         typeof options.idempotencyKey === 'function' ? options.idempotencyKey() : options.idempotencyKey
     }
 
-    setPending(true)
-    setError(undefined)
+    flushWrite(() => {
+      setPending(true)
+      setError(undefined)
+    })
     const mergedCall: CallOptions = {
       signal: controller?.signal ?? callOptions.signal,
       headers,
@@ -83,7 +86,7 @@ export function createRpcMutation<TInput = void, TOutput = unknown>(
         result = (await transport.call(options.name, input, mergedCall)) as TOutput
       }
       if (seq === latestSeq) {
-        setData(() => result)
+        flushWrite(() => setData(() => result))
       }
       await options.onSuccess?.(result, input)
       await options.onSettled?.(result, undefined, input)
@@ -91,14 +94,14 @@ export function createRpcMutation<TInput = void, TOutput = unknown>(
     } catch (err) {
       handleCommonRpcError(err, rpcCtx)
       if (seq === latestSeq) {
-        setError(err)
+        flushWrite(() => setError(err))
       }
       await options.onError?.(err, input)
       await options.onSettled?.(undefined, err, input)
       throw err
     } finally {
       if (seq === latestSeq) {
-        setPending(false)
+        flushWrite(() => setPending(false))
       }
       if (activeAbort === controller) {
         activeAbort = null
@@ -117,9 +120,11 @@ export function createRpcMutation<TInput = void, TOutput = unknown>(
   const reset = () => {
     abort()
     latestSeq += 1
-    setData(undefined)
-    setError(undefined)
-    setPending(false)
+    flushWrite(() => {
+      setData(undefined)
+      setError(undefined)
+      setPending(false)
+    })
   }
 
   return { data, error, pending, mutate, mutateAsync, abort, reset }

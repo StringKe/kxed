@@ -1,4 +1,5 @@
-import { Show, type JSX } from 'solid-js'
+import { Show } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type { AppUpdateState } from './update.js'
 
 export interface UpdateBannerProps {
@@ -37,7 +38,7 @@ export function UpdateBanner(props: UpdateBannerProps): JSX.Element {
           <button
             type="button"
             class="kxed-button kxed-button--primary"
-            on:click={() => void props.update.applyUpdate()}
+            onClick={() => void props.update.applyUpdate()}
           >
             {props.actionLabel ?? (info()?.kind === 'preload-error' ? '刷新' : '立即更新')}
           </button>
@@ -45,7 +46,7 @@ export function UpdateBanner(props: UpdateBannerProps): JSX.Element {
             <button
               type="button"
               class="kxed-button"
-              on:click={() => props.update.dismiss()}
+              onClick={() => props.update.dismiss()}
             >
               {props.dismissLabel ?? '稍后'}
             </button>

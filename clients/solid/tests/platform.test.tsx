@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { PlatformProvider, createPlatformAdapter, detectPlatform, usePlatform } from '../src/index.js'
 
 describe('platform', () => {
@@ -136,11 +136,13 @@ describe('platform', () => {
     const custom = createPlatformAdapter({ initialSafeArea: { top: 20 } })
     const disposeSpy = vi.spyOn(custom, 'dispose')
 
-    let seenTop = -1
     const Probe = () => {
       const platform = usePlatform()
-      seenTop = platform.safeArea().top
-      return <span>{platform.info.kind}</span>
+      return (
+        <span>
+          {platform.info.kind}:{platform.safeArea().top}
+        </span>
+      )
     }
 
     const dispose = render(
@@ -152,7 +154,7 @@ describe('platform', () => {
       host,
     )
 
-    expect(seenTop).toBe(20)
+    expect(host.textContent).toBe(`${custom.info.kind}:20`)
     dispose()
     expect(disposeSpy).not.toHaveBeenCalled()
     custom.dispose()

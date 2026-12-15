@@ -1,29 +1,13 @@
-import { generateHydrationScript, renderToStringAsync } from 'solid-js/web'
+import { generateHydrationScript, renderToStream } from '@solidjs/web'
 import {
   SsrContextProvider,
-  createSsrDehydrationStore,
+  createSsrHostTransport,
   type KxedSsrRequest,
   type KxedSsrResult,
-  type Transport,
 } from '@kxed/solid'
 import { App } from './app.js'
 
-declare function __kxed_ssr_call(name: string, inputJson: string, metaJson: string): Promise<string>
 declare function __kxed_ssr_response(metaJson: string): void
-
-function createHostSsrTransport(): Transport {
-  return {
-    async call(name, input, options) {
-      const inputJson = input === undefined ? 'null' : JSON.stringify(input)
-      const metaJson = JSON.stringify({ headers: options.headers ?? {} })
-      const raw = await __kxed_ssr_call(name, inputJson, metaJson)
-      return JSON.parse(raw)
-    },
-    async stream() {
-      throw new Error('streaming is not supported during SSR')
-    },
-  }
-}
 
 export async function render(req: KxedSsrRequest): Promise<KxedSsrResult> {
   const pathname = new URL(req.url, 'http://localhost').pathname
@@ -52,23 +36,25 @@ export async function render(req: KxedSsrRequest): Promise<KxedSsrResult> {
   }
 
   const theme: 'light' | 'dark' = req.cookies.theme === 'dark' ? 'dark' : 'light'
-  const store = createSsrDehydrationStore({ context: req.context })
-  const transport = createHostSsrTransport()
+  const cspNonce = req.context.serverOnly?.cspNonce
+  const transport = createSsrHostTransport()
 
-  const html = await renderToStringAsync(() => (
-    <SsrContextProvider context={req.context} store={store}>
-      <App transport={transport} ssrContext={req.context} url={req.url} initialTheme={theme} />
-    </SsrContextProvider>
-  ))
+  const html = await renderToStream(
+    () => (
+      <SsrContextProvider context={req.context}>
+        <App transport={transport} ssrContext={req.context} url={req.url} initialTheme={theme} />
+      </SsrContextProvider>
+    ),
+    { nonce: cspNonce },
+  )
 
   return {
     status: 200,
     html,
-    head: generateHydrationScript(),
+    head: generateHydrationScript({ nonce: cspNonce }),
     htmlAttrs: {
       lang: req.context.locale,
       'data-theme': theme,
     },
-    dehydrated: store.snapshot() as Record<string, unknown>,
   }
 }

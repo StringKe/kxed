@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, type Accessor } from 'solid-js'
+import { createEffect, createRoot, createSignal, flush, type Accessor } from 'solid-js'
 import type { SafeAreaInsets } from '@kxed/solid'
 
 export type ViewportOrientation = 'portrait' | 'landscape'
@@ -182,7 +182,9 @@ export class ViewportAdapter {
       fitMode: this.fitMode,
     })
     if (!this.disposed) {
-      this.setLayout(next)
+      flush(() => {
+        this.setLayout(next)
+      })
     }
     return next
   }
@@ -198,12 +200,15 @@ export class ViewportAdapter {
     let disposeEffect = () => {}
     createRoot((dispose) => {
       disposeEffect = dispose
-      createEffect(() => {
-        const current = this.layout()
-        target.position.set(current.offsetX, current.offsetY)
-        target.scale.set(current.scale, current.scale)
-      })
+      createEffect(
+        () => this.layout(),
+        (current) => {
+          target.position.set(current.offsetX, current.offsetY)
+          target.scale.set(current.scale, current.scale)
+        },
+      )
     })
+    flush()
     const cleanup = () => {
       disposeEffect()
       this.boundCleanups.delete(cleanup)

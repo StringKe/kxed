@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import dts from 'vite-plugin-dts'
-import solidPlugin from 'vite-plugin-solid'
+import solidPlugin from '@solidjs/vite-plugin'
 
 const rootDir = dirname(fileURLToPath(import.meta.url))
 
@@ -38,8 +38,7 @@ export default defineConfig({
     rollupOptions: {
       external: [
         'solid-js',
-        'solid-js/web',
-        'solid-js/store',
+        '@solidjs/web',
         '@kxed/solid',
         '@kxed/game-core',
         '@kxed/game-pixi',

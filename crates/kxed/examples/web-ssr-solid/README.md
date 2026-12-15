@@ -1,6 +1,6 @@
-# 验证 Web SSR（嵌入式 QuickJS-NG + SolidJS + PWA + 沙箱子应用）
+# 验证 Web SSR（嵌入式 QuickJS-NG + SolidJS 2 + PWA + 沙箱子应用）
 
-本示例展示 `WebSsrPlugin` 的完整服务端渲染、客户端水合、主题 Cookie 零闪屏、PWA 清单与 Service Worker 分级缓存，以及沙箱 `iframe` 子应用桥接。
+本示例展示 `WebSsrPlugin` 的完整服务端渲染（SolidJS 2.0 `renderToStream` + `<Loading>`/`<Errored>`）、客户端水合、主题 Cookie 零闪屏、PWA 清单与 Service Worker 分级缓存，以及沙箱 `iframe` 子应用桥接。
 
 ## 构建前端产物
 
@@ -30,7 +30,7 @@ cargo run -p kxed --features web-ssr --example web-ssr-solid
 
 启动后打开 `http://127.0.0.1:8080/` 验证：
 
-- 首屏 HTML 已带完整 SolidJS 渲染结果、`html[data-theme]` 与 `#__KXED_DATA__` 脱水数据；
+- 首屏 HTML 已带完整 SolidJS 2 渲染结果（含 CSP nonce 水合脚本）、`html[data-theme]` 与由宿主自动注入的 `#__KXED_DATA__` 脱水数据；
 - 切换主题写入 `theme` Cookie 后刷新页面，`<html data-theme="dark">` 在首屏阶段直接生效，无白屏闪屏；
 - `/manifest.webmanifest` 与 `/sw.js` 由 `kxed::http::pwa` 下发，`/` 路由命中 SSR，`/settings-spa` 返回未渲染 `index.html`（`Cache-Control: no-cache`）；
 - `/legacy-home` 返回同源 `302 -> /`，`/gone` 返回自定义 `410` 页，未知路径返回 `404`；

@@ -1,4 +1,4 @@
-import { hydrate, render } from 'solid-js/web'
+import { hydrate, render } from '@solidjs/web'
 import { notifyReady, readSsrDehydration, type Transport } from '@kxed/solid'
 import { App } from './app.js'
 

@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   resolve: {
     conditions: ['browser', 'development'],
-    dedupe: ['solid-js', 'solid-js/web', 'solid-js/store'],
+    dedupe: ['solid-js', '@solidjs/web'],
   },
   ssr: {
     resolve: {
@@ -15,7 +15,7 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     server: {
       deps: {
-        inline: [/solid-js/, /@kxed\/solid/, /@kxed\/game-core/],
+        inline: [/solid-js/, /@solidjs\//, /@kxed\/solid/, /@kxed\/game-core/],
       },
     },
   },

@@ -1,4 +1,5 @@
-import { createContext, useContext, type Accessor, type JSX } from 'solid-js'
+import { createContext, getOwner, useContext, type Accessor } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { clearClientDehydrationCache, type RpcCacheScope } from './ssr.js'
 import { getRpcErrorCode, getRpcErrorStatus, type Transport } from './types.js'
 
@@ -9,7 +10,7 @@ export interface RpcContextValue {
   onUpgradeRequired?: (error: unknown) => void
 }
 
-const RpcContext = createContext<RpcContextValue>()
+const RpcContext = createContext<RpcContextValue | null>(null)
 
 export interface RpcProviderProps extends RpcContextValue {
   children: JSX.Element
@@ -17,16 +18,24 @@ export interface RpcProviderProps extends RpcContextValue {
 
 export function RpcProvider(props: RpcProviderProps): JSX.Element {
   const value: RpcContextValue = {
-    transport: props.transport,
-    scope: props.scope,
-    onAuthError: props.onAuthError,
-    onUpgradeRequired: props.onUpgradeRequired,
+    get transport() {
+      return props.transport
+    },
+    get scope() {
+      return props.scope
+    },
+    get onAuthError() {
+      return props.onAuthError
+    },
+    get onUpgradeRequired() {
+      return props.onUpgradeRequired
+    },
   }
-  return <RpcContext.Provider value={value}>{props.children}</RpcContext.Provider>
+  return <RpcContext value={value}>{props.children}</RpcContext>
 }
 
 export function useRpc(): RpcContextValue | undefined {
-  return useContext(RpcContext)
+  return getOwner() ? (useContext(RpcContext) ?? undefined) : undefined
 }
 
 export function resolveMaybeAccessor<T>(value: T | Accessor<T>): T {

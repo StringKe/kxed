@@ -10,11 +10,12 @@
   },
   "dependencies": {
     "@kxed/solid": "file:../../../../../clients/solid",
-    "solid-js": "^1.9.5"
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
   },
   "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
     "typescript": "^5.8.2",
-    "vite": "^6.2.0",
-    "vite-plugin-solid": "^2.11.0"
+    "vite": "^8.4.4"
   }
 }

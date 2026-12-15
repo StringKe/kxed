@@ -1,18 +1,18 @@
 import { defineConfig } from 'vitest/config'
-import solidPlugin from 'vite-plugin-solid'
+import solidPlugin from '@solidjs/vite-plugin'
 
 export default defineConfig({
   plugins: [solidPlugin()],
   resolve: {
     conditions: ['development', 'browser'],
-    dedupe: ['solid-js', 'solid-js/web', 'solid-js/store'],
+    dedupe: ['solid-js', '@solidjs/web'],
   },
   test: {
     environment: 'jsdom',
     include: ['tests/**/*.test.{ts,tsx}'],
     server: {
       deps: {
-        inline: [/solid-js/, /@kxed\/solid/, /@kxed\/game-core/],
+        inline: [/solid-js/, /@solidjs\//, /@kxed\/solid/, /@kxed\/game-core/],
       },
     },
   },

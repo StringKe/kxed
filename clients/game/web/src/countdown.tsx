@@ -1,4 +1,5 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup, type JSX } from 'solid-js'
+import { Show, createEffect, createMemo, createSignal, flush, untrack } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type { Connection } from '@kxed/solid'
 
 export type CountdownFormat = 'seconds' | 'mm:ss' | 'ss.d'
@@ -44,44 +45,50 @@ export function formatCountdown(remainingMs: number, format: CountdownFormat = '
 export function CountdownBar(props: CountdownBarProps): JSX.Element {
   const readNow = (): number => {
     if (props.now) return props.now()
-    if (props.connection) return props.connection.serverNow()
+    if (props.connection) return untrack(() => props.connection!.serverNow())
     return Date.now()
   }
 
-  const [remainingMs, setRemainingMs] = createSignal(
-    computeRemainingMs(props.targetTimeMs, readNow()),
-  )
+  const initialRemaining = untrack(() => computeRemainingMs(props.targetTimeMs, readNow()))
+  const [remainingMs, setRemainingMs] = createSignal(initialRemaining)
   const [baselineDurationMs, setBaselineDurationMs] = createSignal(
-    Math.max(1, props.durationMs ?? remainingMs()),
+    untrack(() => Math.max(1, props.durationMs ?? initialRemaining)),
   )
 
-  createEffect(() => {
-    const target = props.targetTimeMs
-    const interval = Math.max(16, props.intervalMs ?? 100)
-    const initial = computeRemainingMs(target, readNow())
-    setRemainingMs(initial)
-    setBaselineDurationMs(Math.max(1, props.durationMs ?? initial))
+  createEffect(
+    () => ({
+      target: props.targetTimeMs,
+      interval: Math.max(16, props.intervalMs ?? 100),
+      duration: props.durationMs,
+    }),
+    ({ target, interval, duration }) => {
+      const initial = computeRemainingMs(target, readNow())
+      setRemainingMs(initial)
+      setBaselineDurationMs(Math.max(1, duration ?? initial))
 
-    let expiredNotified = initial === 0
-    if (expiredNotified) {
-      props.onExpire?.()
-      return
-    }
-
-    const timer = setInterval(() => {
-      const next = computeRemainingMs(target, readNow())
-      setRemainingMs(next)
-      if (next === 0 && !expiredNotified) {
-        expiredNotified = true
-        clearInterval(timer)
+      let expiredNotified = initial === 0
+      if (expiredNotified) {
         props.onExpire?.()
+        return
       }
-    }, interval)
 
-    onCleanup(() => {
-      clearInterval(timer)
-    })
-  })
+      const timer = setInterval(() => {
+        const next = computeRemainingMs(target, readNow())
+        flush(() => {
+          setRemainingMs(next)
+        })
+        if (next === 0 && !expiredNotified) {
+          expiredNotified = true
+          clearInterval(timer)
+          props.onExpire?.()
+        }
+      }, interval)
+
+      return () => {
+        clearInterval(timer)
+      }
+    },
+  )
 
   const state = createMemo<CountdownState>(() => {
     const rem = remainingMs()

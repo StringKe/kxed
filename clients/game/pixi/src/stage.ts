@@ -1,5 +1,5 @@
 import { Application, type ApplicationOptions, type Container, type DestroyOptions } from 'pixi.js'
-import { createEffect, createRoot, createSignal, type Accessor } from 'solid-js'
+import { createEffect, createRoot, createSignal, flush, untrack, type Accessor } from 'solid-js'
 import type { MasterClock, QualityTier } from '@kxed/game-core'
 import {
   createDefaultGsapDriver,
@@ -195,8 +195,12 @@ export class PixiStageManager {
           preference: candidate,
         })
         activeBackend = detectRendererBackendFromType(this.app.renderer?.type, candidate)
-        this.setRendererBackend(activeBackend)
-        this.setDegraded(probe.degraded || i > 0 || activeBackend !== candidates[0])
+        const resolvedBackend = activeBackend
+        const isDegraded = probe.degraded || i > 0 || resolvedBackend !== candidates[0]
+        flush(() => {
+          this.setRendererBackend(resolvedBackend)
+          this.setDegraded(isDegraded)
+        })
         break
       } catch (err) {
         lastError = err
@@ -216,8 +220,10 @@ export class PixiStageManager {
       return
     }
 
-    this.setResolution(initialResolution)
-    this.setInitialized(true)
+    flush(() => {
+      this.setResolution(initialResolution)
+      this.setInitialized(true)
+    })
     this.gsapDriver.detachTicker()
     this.unsubClock = this.clock.subscribe((dt, elapsed) => this.stepFrame(dt, elapsed))
     this.bindQualityTierEffect()
@@ -273,7 +279,9 @@ export class PixiStageManager {
     }
 
     if (this.initialized()) {
-      this.setInitialized(false)
+      flush(() => {
+        this.setInitialized(false)
+      })
       this.app.destroy(
         { removeView },
         { children: true, texture: true, textureSource: true },
@@ -298,14 +306,17 @@ export class PixiStageManager {
   private bindQualityTierEffect(): void {
     createRoot((dispose) => {
       this.disposeQualityEffect = dispose
-      createEffect(() => {
-        const tier = this.clock.qualityTier()
-        if (this.disposed || !this.initialized()) return
-        const nextResolution = this.computeResolution(tier)
-        if (nextResolution === this.resolution()) return
-        this.applyResolution(nextResolution)
-      })
+      createEffect(
+        () => this.clock.qualityTier(),
+        (tier) => {
+          if (this.disposed || !untrack(this.initialized)) return
+          const nextResolution = this.computeResolution(tier)
+          if (nextResolution === untrack(this.resolution)) return
+          this.applyResolution(nextResolution)
+        },
+      )
     })
+    flush()
   }
 
   private applyResolution(nextResolution: number): void {

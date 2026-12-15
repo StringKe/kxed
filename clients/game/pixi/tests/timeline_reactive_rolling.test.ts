@@ -1,5 +1,5 @@
 import { Container } from 'pixi.js'
-import { createEffect, createSignal, onCleanup } from 'solid-js'
+import { createEffect, createSignal, flush, onCleanup } from 'solid-js'
 import { describe, expect, it } from 'vitest'
 import { Money } from '@kxed/solid'
 import {
@@ -74,27 +74,31 @@ describe('createSceneRoot', () => {
     let cleaned = false
 
     const handle = createSceneRoot(container, () => {
-      createEffect(() => {
-        seen.push(count())
-      })
+      createEffect(
+        () => count(),
+        (value) => {
+          seen.push(value)
+        },
+      )
       onCleanup(() => {
         cleaned = true
       })
       return 'mounted'
     })
+    flush()
 
     expect(handle.value).toBe('mounted')
     expect(handle.isDisposed()).toBe(false)
     expect(seen).toEqual([1])
 
-    setCount(2)
+    flush(() => setCount(2))
     expect(seen).toEqual([1, 2])
 
     container.destroy()
     expect(handle.isDisposed()).toBe(true)
     expect(cleaned).toBe(true)
 
-    setCount(3)
+    flush(() => setCount(3))
     expect(seen).toEqual([1, 2])
   })
 

@@ -1,5 +1,4 @@
-import { createRoot } from 'solid-js'
-import { createStore, type SetStoreFunction, type Store } from 'solid-js/store'
+import { createRoot, createStore, flush, type Store, type StoreSetter } from 'solid-js'
 import { createDocumentVisibilitySource, type PlatformAdapter, type VisibilitySource } from '@kxed/solid'
 
 export type AudioTrack = 'bgm' | 'sfx' | 'voice'
@@ -69,7 +68,7 @@ function clampVolume(value: number): number {
 /** 通用分轨音控器：管理 bgm/sfx/voice 三轨状态、首次手势解锁与订阅 @kxed/solid 切后台静音恢复。 */
 export class AudioController {
   private readonly backend?: AudioBackendAdapter
-  private readonly setState: SetStoreFunction<AudioStoreState>
+  private readonly setState: StoreSetter<AudioStoreState>
   private readonly disposeRoot: () => void
   private readonly unsubVisibility: () => void
   private unlockPromise: Promise<boolean> | null = null
@@ -126,22 +125,40 @@ export class AudioController {
   }
 
   setMasterVolume(volume: number): void {
-    this.setState('masterVolume', clampVolume(volume))
+    const next = clampVolume(volume)
+    flush(() => {
+      this.setState((s) => {
+        s.masterVolume = next
+      })
+    })
     this.syncBackendGains()
   }
 
   setMasterMuted(muted: boolean): void {
-    this.setState('masterMuted', muted)
+    flush(() => {
+      this.setState((s) => {
+        s.masterMuted = muted
+      })
+    })
     this.syncBackendGains()
   }
 
   setTrackVolume(track: AudioTrack, volume: number): void {
-    this.setState('tracks', track, 'volume', clampVolume(volume))
+    const next = clampVolume(volume)
+    flush(() => {
+      this.setState((s) => {
+        s.tracks[track].volume = next
+      })
+    })
     this.syncTrackGain(track)
   }
 
   setTrackMuted(track: AudioTrack, muted: boolean): void {
-    this.setState('tracks', track, 'muted', muted)
+    flush(() => {
+      this.setState((s) => {
+        s.tracks[track].muted = muted
+      })
+    })
     this.syncTrackGain(track)
   }
 
@@ -150,18 +167,30 @@ export class AudioController {
     if (this.state.unlockState === 'unlocked') return true
     if (this.unlockPromise) return this.unlockPromise
 
-    this.setState('unlockState', 'unlocking')
+    flush(() => {
+      this.setState((s) => {
+        s.unlockState = 'unlocking'
+      })
+    })
     this.unlockPromise = (async () => {
       try {
         const result = await this.backend?.unlock?.()
         const ok = result !== false
         if (!this.disposed) {
-          this.setState('unlockState', ok ? 'unlocked' : 'locked')
+          flush(() => {
+            this.setState((s) => {
+              s.unlockState = ok ? 'unlocked' : 'locked'
+            })
+          })
         }
         return ok
       } catch {
         if (!this.disposed) {
-          this.setState('unlockState', 'locked')
+          flush(() => {
+            this.setState((s) => {
+              s.unlockState = 'locked'
+            })
+          })
         }
         return false
       } finally {
@@ -214,7 +243,11 @@ export class AudioController {
 
   handleVisibilityChange(hidden: boolean): void {
     if (this.state.suspendedByVisibility === hidden) return
-    this.setState('suspendedByVisibility', hidden)
+    flush(() => {
+      this.setState((s) => {
+        s.suspendedByVisibility = hidden
+      })
+    })
     if (hidden) {
       this.backend?.suspend?.()
     } else {

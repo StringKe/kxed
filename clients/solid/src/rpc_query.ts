@@ -1,9 +1,10 @@
-import { createMemo, createResource, onCleanup, type Accessor } from 'solid-js'
-import { isServer } from 'solid-js/web'
+import { affects, createMemo, createSignal, onCleanup, refresh, type Accessor } from 'solid-js'
+import { isServer } from '@solidjs/web'
+import { flushWrite } from './reactivity.js'
 import { handleCommonRpcError, resolveMaybeAccessor, useRpc } from './rpc_context.js'
 import {
   buildRpcCacheKey,
-  buildSsrCallKey,
+  canonicalJson,
   scopeMatches,
   useSsrContext,
   type RpcCacheScope,
@@ -28,14 +29,12 @@ export interface RpcQueryOptions<TInput, TOutput> {
 
 export interface RpcQueryResult<TOutput> {
   readonly data: Accessor<TOutput | undefined>
-  readonly loading: Accessor<boolean>
-  readonly error: Accessor<unknown>
   readonly cacheKey: Accessor<string>
-  refetch: () => Promise<TOutput | null | undefined>
+  refetch: () => Promise<TOutput | undefined>
   mutate: (value: TOutput | undefined) => void
 }
 
-/** 声明式 RPC 查询 Hook：自动写入/复用 SSR 脱水缓存，并按 (tenant, viewer_id, build_id) 隔离缓存键。 */
+/** 声明式 RPC 查询 Hook（Solid 2.0 异步衍生信号）：自然接入 <Loading>/<Errored>/isPending，复用 SSR 脱水缓存。 */
 export function createRpcQuery<TInput = void, TOutput = unknown>(
   options: RpcQueryOptions<TInput, TOutput>,
 ): RpcQueryResult<TOutput> {
@@ -65,42 +64,36 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
     options.input !== undefined ? resolveMaybeAccessor(options.input) : (undefined as TInput),
   )
 
+  const canonicalInput = createMemo(() => canonicalJson(resolvedInput()))
+
   const enabled = createMemo(() =>
     options.enabled !== undefined ? resolveMaybeAccessor(options.enabled) : true,
   )
+
+  const callKey = createMemo(() => `${options.name}:${canonicalInput()}`)
 
   const cacheKey = createMemo(() => {
     const scope = resolvedScope()
     return buildRpcCacheKey({
       name: options.name,
-      input: resolvedInput(),
+      serializedInput: canonicalInput(),
       tenant: scope.tenant,
       viewerId: scope.viewerId,
       buildId: scope.buildId,
     })
   })
 
-  const source = createMemo(() => {
-    if (!enabled()) return false as const
-    return {
-      key: cacheKey(),
-      callKey: buildSsrCallKey(options.name, resolvedInput()),
-      input: resolvedInput(),
-      scope: resolvedScope(),
-    }
-  })
-
-  let activeAbort: AbortController | null = null
   let hasConsumedDehydrated = false
-  onCleanup(() => {
-    activeAbort?.abort()
-    activeAbort = null
-  })
 
-  const invokeCall = async (input: TInput, signal?: AbortSignal): Promise<TOutput> => {
+  const invokeCall = async (
+    input: TInput,
+    serializedInput: string,
+    signal?: AbortSignal,
+  ): Promise<TOutput> => {
     const callOptions: CallOptions = {
       signal,
       headers: options.headers,
+      serializedInput,
     }
     if (options.call) {
       return options.call(input, callOptions)
@@ -112,52 +105,64 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
     return (await transport.call(options.name, input, callOptions)) as TOutput
   }
 
-  const [resource, { refetch, mutate }] = createResource(source, async (src) => {
+  const [data, setData] = createSignal<TOutput | undefined>(() => {
+    if (!enabled()) return undefined
+
+    const scope = resolvedScope()
+    const input = resolvedInput()
+    const serialized = canonicalInput()
+    const key = cacheKey()
+    const currentCallKey = callKey()
     const allowHydrate = options.hydrate !== false
 
-    if (!isServer && allowHydrate && !hasConsumedDehydrated && store && scopeMatches(src.scope, store.scope)) {
-      const hit = store.get<TOutput>(src.key, src.callKey)
+    if (
+      !isServer &&
+      allowHydrate &&
+      !hasConsumedDehydrated &&
+      store &&
+      scopeMatches(scope, store.scope)
+    ) {
+      const hit = store.get<TOutput>(key, currentCallKey)
       if (hit.hit) {
         hasConsumedDehydrated = true
         return hit.value as TOutput
       }
     }
 
-    activeAbort?.abort()
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
-    activeAbort = controller
+    onCleanup(() => {
+      controller?.abort()
+    })
 
-    try {
-      const result = await invokeCall(src.input, controller?.signal)
-      if (isServer && allowHydrate && store && scopeMatches(src.scope, store.scope)) {
-        store.set(src.key, result, src.callKey)
-      }
-      return result
-    } catch (error) {
-      handleCommonRpcError(error, rpcCtx)
-      options.onError?.(error)
-      throw error
-    } finally {
-      if (activeAbort === controller) {
-        activeAbort = null
-      }
-    }
+    return invokeCall(input, serialized, controller?.signal).then(
+      (result) => {
+        if (isServer && allowHydrate && store && scopeMatches(scope, store.scope)) {
+          store.set(key, result, currentCallKey)
+        }
+        return result
+      },
+      (error) => {
+        if (!controller?.signal.aborted) {
+          handleCommonRpcError(error, rpcCtx)
+          options.onError?.(error)
+        }
+        throw error
+      },
+    )
   })
 
   return {
-    data: () => resource(),
-    loading: () => resource.loading,
-    error: () => resource.error,
+    data,
     cacheKey,
     refetch: async () => {
       if (!enabled()) return undefined
       hasConsumedDehydrated = true
-      const key = cacheKey()
-      store?.delete(key, buildSsrCallKey(options.name, resolvedInput()))
-      return await refetch()
+      store?.delete(cacheKey(), callKey())
+      affects(data)
+      return await refresh(data)
     },
     mutate: (value) => {
-      mutate(() => value)
+      flushWrite(() => setData(() => value))
     },
   }
 }

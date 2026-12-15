@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { Connection, GameConnection, ReconnectOverlay, createConnection, type Transport } from '../src/index.js'
 
 function createMockTransport(handler: (name: string, input: unknown) => Promise<unknown>): Transport {

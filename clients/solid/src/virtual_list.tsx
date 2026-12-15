@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 
 export interface VirtualWindowInput {
   itemCount: number
@@ -76,9 +77,9 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
   let trackRef: HTMLDivElement | undefined
 
   const [scrollTop, setScrollTop] = createSignal(0)
-  const [measuredHeight, setMeasuredHeight] = createSignal(props.height ?? 320)
+  const [measuredHeight, setMeasuredHeight] = createSignal(320)
 
-  onMount(() => {
+  onSettled(() => {
     const el = viewportRef
     if (!el) return
     if (props.height === undefined && el.clientHeight > 0) {
@@ -93,7 +94,7 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
         }
       })
       observer.observe(el)
-      onCleanup(() => observer.disconnect())
+      return () => observer.disconnect()
     }
   })
 
@@ -121,19 +122,25 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
     return rows
   })
 
-  createEffect(() => {
-    const state = windowState()
-    if (viewportRef && props.height !== undefined) {
-      viewportRef.style.setProperty('--kxed-vl-viewport-height', `${props.height}px`)
-    }
-    if (spacerRef) {
-      spacerRef.style.setProperty('--kxed-vl-total-height', `${state.totalHeight}px`)
-    }
-    if (trackRef) {
-      trackRef.style.setProperty('--kxed-vl-offset-y', `${state.offsetY}px`)
-      trackRef.style.setProperty('--kxed-vl-item-height', `${props.itemHeight}px`)
-    }
-  })
+  createEffect(
+    () => ({
+      state: windowState(),
+      height: props.height,
+      itemHeight: props.itemHeight,
+    }),
+    ({ state, height, itemHeight }) => {
+      if (viewportRef && height !== undefined) {
+        viewportRef.style.setProperty('--kxed-vl-viewport-height', `${height}px`)
+      }
+      if (spacerRef) {
+        spacerRef.style.setProperty('--kxed-vl-total-height', `${state.totalHeight}px`)
+      }
+      if (trackRef) {
+        trackRef.style.setProperty('--kxed-vl-offset-y', `${state.offsetY}px`)
+        trackRef.style.setProperty('--kxed-vl-item-height', `${itemHeight}px`)
+      }
+    },
+  )
 
   const handleScroll: JSX.EventHandler<HTMLDivElement, Event> = (event) => {
     const nextTop = event.currentTarget.scrollTop
@@ -143,7 +150,9 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
 
   return (
     <div
-      ref={viewportRef}
+      ref={(el) => {
+        viewportRef = el
+      }}
       class={props.class ? `kxed-virtual-list ${props.class}` : 'kxed-virtual-list'}
       role="list"
       aria-label={props.ariaLabel}
@@ -153,8 +162,18 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
         when={props.items.length > 0}
         fallback={<div class="kxed-virtual-list-empty">{props.empty ?? '暂无记录'}</div>}
       >
-        <div ref={spacerRef} class="kxed-virtual-list-spacer">
-          <div ref={trackRef} class="kxed-virtual-list-track">
+        <div
+          ref={(el) => {
+            spacerRef = el
+          }}
+          class="kxed-virtual-list-spacer"
+        >
+          <div
+            ref={(el) => {
+              trackRef = el
+            }}
+            class="kxed-virtual-list-track"
+          >
             <For each={visibleRows()}>
               {(row) => (
                 <div class="kxed-virtual-list-item" role="listitem" data-index={row.index}>

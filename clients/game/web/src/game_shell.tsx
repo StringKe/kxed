@@ -1,4 +1,5 @@
-import { Show, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
+import { Show, createMemo, createSignal, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { ReconnectOverlay, type Connection, type ConnectionStatus, type PlatformAdapter } from '@kxed/solid'
 
 export type ScreenOrientation = 'landscape' | 'portrait'
@@ -49,17 +50,17 @@ export function GameShell(props: GameShellProps): JSX.Element {
     readWindowOrientation(),
   )
 
-  onMount(() => {
+  onSettled(() => {
     if (typeof window === 'undefined') return
     const handleResize = () => {
       setDetectedOrientation(readWindowOrientation())
     }
     window.addEventListener('resize', handleResize)
     window.addEventListener('orientationchange', handleResize)
-    onCleanup(() => {
+    return () => {
       window.removeEventListener('resize', handleResize)
       window.removeEventListener('orientationchange', handleResize)
-    })
+    }
   })
 
   const orientation = createMemo<ScreenOrientation>(

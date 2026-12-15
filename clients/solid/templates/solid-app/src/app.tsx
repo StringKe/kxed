@@ -1,5 +1,6 @@
 import '@kxed/solid/styles.css'
-import { Show, type JSX } from 'solid-js'
+import { Errored, Loading } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import {
   PlatformProvider,
   RpcProvider,
@@ -28,9 +29,11 @@ function AppContent(): JSX.Element {
     <main data-platform={platform.info.kind}>
       <h1>kxed SolidJS Cross-Platform App</h1>
       <p>Host: {platform.info.kind}</p>
-      <Show when={!health.loading()} fallback={<p>Loading...</p>}>
-        <p>Status: {health.data()?.status ?? 'ready'}</p>
-      </Show>
+      <Errored fallback={(err) => <p>Error: {String(err())}</p>}>
+        <Loading fallback={<p>Loading...</p>}>
+          <p>Status: {health.data()?.status ?? 'ready'}</p>
+        </Loading>
+      </Errored>
       <UpdateBanner update={update} />
     </main>
   )

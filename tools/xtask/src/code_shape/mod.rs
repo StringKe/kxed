@@ -10,6 +10,7 @@ mod loom_cfg;
 pub(crate) mod naming;
 mod request_context;
 mod scaffolds;
+mod solid_v2;
 mod sql_isolation;
 mod waits;
 mod wire_names;
@@ -81,7 +82,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(wire_names::stale_exemptions(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens and UI icons go through sdui::icons",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
             files.len()
         );
         let near = near_limit(sizes);
@@ -210,6 +211,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(backend_kind::failures(&shown, &lines));
     failures.extend(loom_cfg::failures(&shown, &lines));
     failures.extend(scaffolds::failures(&shown));
+    failures.extend(solid_v2::failures(&shown, &lines));
     failures.extend(sql_isolation::failures(&shown, &lines));
     Ok((lines.len(), failures))
 }
@@ -227,6 +229,7 @@ fn is_test_file(path: &Path) -> bool {
         || file_name.ends_with("_tests.rs")
         || file_name.ends_with(".test.mjs")
         || file_name.ends_with(".test.ts")
+        || file_name.ends_with(".test.tsx")
         || file_name.ends_with(".test.yaml")
 }
 
@@ -246,6 +249,8 @@ mod loom_cfg_tests;
 mod request_context_tests;
 #[cfg(test)]
 mod scaffolds_tests;
+#[cfg(test)]
+mod solid_v2_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

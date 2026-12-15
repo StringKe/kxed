@@ -1,14 +1,29 @@
-import { Show, createContext, createSignal, onMount, useContext, type JSX } from 'solid-js'
-import { isServer } from 'solid-js/web'
+import { Show, createContext, createSignal, getOwner, onSettled, useContext } from 'solid-js'
+import { isServer, type JSX } from '@solidjs/web'
+import {
+  buildRpcCacheKey,
+  buildSsrCallKey,
+  canonicalJson,
+  createSsrHostTransport,
+  escapeDehydratedJson,
+  scopeMatches,
+  type RpcCacheScope,
+  type SsrHostCallFn,
+} from './ssr_codec.js'
 import type { KxedSsrContext } from './types.js'
 
-export const DEHYDRATED_SCRIPT_ID = '__KXED_DATA__'
-
-export interface RpcCacheScope {
-  tenant?: string
-  viewerId?: string
-  buildId?: string
+export {
+  buildRpcCacheKey,
+  buildSsrCallKey,
+  canonicalJson,
+  createSsrHostTransport,
+  escapeDehydratedJson,
+  scopeMatches,
+  type RpcCacheScope,
+  type SsrHostCallFn,
 }
+
+export const DEHYDRATED_SCRIPT_ID = '__KXED_DATA__'
 
 export interface DehydratedPayload {
   scope?: RpcCacheScope
@@ -27,63 +42,6 @@ export interface SsrDehydrationStore {
   delete(key: string, legacyCallKey?: string): void
   clear(): void
   snapshot(): DehydratedPayload
-}
-
-/** 转义脱水 JSON 中的危险字符（< > & \u2028 \u2029），防止 <script> 闭合与 XSS 注入。 */
-export function escapeDehydratedJson(value: unknown): string {
-  const json = JSON.stringify(value) ?? 'null'
-  return json
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029')
-}
-
-function stableSortValue(value: unknown): unknown {
-  if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return value.map(stableSortValue)
-  const record = value as Record<string, unknown>
-  const sorted: Record<string, unknown> = {}
-  for (const key of Object.keys(record).sort()) {
-    const child = record[key]
-    if (child !== undefined) {
-      sorted[key] = stableSortValue(child)
-    }
-  }
-  return sorted
-}
-
-export function canonicalJson(value: unknown): string {
-  if (value === undefined) return 'null'
-  return JSON.stringify(stableSortValue(value))
-}
-
-/** 生成与 `WebSsrPlugin` `__kxed_ssr_call` 一致的调用键 (`name + ":" + canonicalInputJson`)。 */
-export function buildSsrCallKey(name: string, input?: unknown): string {
-  return `${name}:${canonicalJson(input)}`
-}
-
-/** 按 (tenant, viewer_id, build_id, name, canonicalInput) 生成隔离缓存键，杜绝跨租户/跨用户/跨版本串号。 */
-export function buildRpcCacheKey(params: {
-  name: string
-  input?: unknown
-  tenant?: string
-  viewerId?: string
-  buildId?: string
-}): string {
-  const tenant = params.tenant ?? ''
-  const viewerId = params.viewerId ?? ''
-  const buildId = params.buildId ?? ''
-  return `${tenant}\u0000${viewerId}\u0000${buildId}\u0000${params.name}\u0000${canonicalJson(params.input)}`
-}
-
-export function scopeMatches(expected: RpcCacheScope, actual: RpcCacheScope): boolean {
-  return (
-    (expected.tenant ?? '') === (actual.tenant ?? '') &&
-    (expected.viewerId ?? '') === (actual.viewerId ?? '') &&
-    (expected.buildId ?? '') === (actual.buildId ?? '')
-  )
 }
 
 export function sanitizeSsrContext(context?: KxedSsrContext): Partial<KxedSsrContext> | undefined {
@@ -232,10 +190,10 @@ export function clearClientDehydrationCache(): void {
 
 export interface SsrContextValue {
   context?: KxedSsrContext
-  store: SsrDehydrationStore
+  store?: SsrDehydrationStore
 }
 
-const SsrContext = createContext<SsrContextValue>()
+const SsrContext = createContext<SsrContextValue | null>(null)
 
 export interface SsrContextProviderProps {
   context?: KxedSsrContext
@@ -243,18 +201,21 @@ export interface SsrContextProviderProps {
   children: JSX.Element
 }
 
-/** 绑定单次请求隔离的 SSR 上下文与脱水缓存，严禁跨请求共享可变全局状态。 */
+/** 绑定单次请求隔离的 SSR 上下文与可选脱水缓存，严禁跨请求共享可变全局状态。 */
 export function SsrContextProvider(props: SsrContextProviderProps): JSX.Element {
-  const store =
-    props.store ??
-    createSsrDehydrationStore({
-      context: props.context,
-    })
-  return <SsrContext.Provider value={{ context: props.context, store }}>{props.children}</SsrContext.Provider>
+  const value: SsrContextValue = {
+    get context() {
+      return props.context
+    },
+    get store() {
+      return props.store
+    },
+  }
+  return <SsrContext value={value}>{props.children}</SsrContext>
 }
 
 export function useSsrContext(): SsrContextValue | undefined {
-  const ctx = useContext(SsrContext)
+  const ctx = getOwner() ? useContext(SsrContext) : null
   if (ctx) return ctx
   if (!isServer) {
     const store = readSsrDehydration()
@@ -274,7 +235,7 @@ export interface ClientOnlyProps {
 export function ClientOnly(props: ClientOnlyProps): JSX.Element {
   const [mounted, setMounted] = createSignal(false)
 
-  onMount(() => {
+  onSettled(() => {
     setMounted(true)
   })
 

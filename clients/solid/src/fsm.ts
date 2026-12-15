@@ -1,4 +1,5 @@
 import { createRoot, createSignal, type Accessor } from 'solid-js'
+import { flushWrite } from './reactivity.js'
 
 export interface TransitionContext<S extends string, E extends string, P = unknown> {
   from: S
@@ -68,7 +69,7 @@ export function createStateMachine<S extends string, E extends string>(
 
   return createRoot((dispose) => {
     disposeRoot = dispose
-    const [state, setState] = createSignal<S>(config.initial)
+    const [state, setState] = createSignal<S>(config.initial as Exclude<S, Function>)
     const [transitioning, setTransitioning] = createSignal(false)
 
     const resolveRule = (from: S, event: E): TransitionRule<S, E> | null => {
@@ -100,7 +101,7 @@ export function createStateMachine<S extends string, E extends string>(
       }
 
       busy = true
-      setTransitioning(true)
+      flushWrite(() => setTransitioning(true))
       try {
         if (rule.guard) {
           const allowed = await rule.guard(ctx as TransitionContext<S, E>)
@@ -112,7 +113,7 @@ export function createStateMachine<S extends string, E extends string>(
         await rule.before?.(ctx as TransitionContext<S, E>)
         await config.onExit?.[from]?.(ctx as TransitionContext<S, E>)
 
-        setState(() => rule.target)
+        flushWrite(() => setState(() => rule.target))
 
         await config.onEnter?.[rule.target]?.(ctx as TransitionContext<S, E>)
         await rule.after?.(ctx as TransitionContext<S, E>)
@@ -125,7 +126,7 @@ export function createStateMachine<S extends string, E extends string>(
         return { ok: true, from, to: rule.target }
       } finally {
         busy = false
-        setTransitioning(false)
+        flushWrite(() => setTransitioning(false))
       }
     }
 
@@ -142,8 +143,10 @@ export function createStateMachine<S extends string, E extends string>(
       },
       reset(nextState?: S) {
         busy = false
-        setTransitioning(false)
-        setState(() => nextState ?? config.initial)
+        flushWrite(() => {
+          setTransitioning(false)
+          setState(() => nextState ?? config.initial)
+        })
       },
       dispose() {
         listeners.clear()

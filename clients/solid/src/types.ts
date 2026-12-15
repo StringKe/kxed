@@ -12,6 +12,7 @@ export interface AbortSignalLike {
 export interface CallOptions {
   signal?: AbortSignal
   headers?: Record<string, string>
+  serializedInput?: string
 }
 
 export interface RpcViolation {

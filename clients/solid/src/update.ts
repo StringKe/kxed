@@ -1,4 +1,5 @@
 import { createRoot, createSignal, getOwner, onCleanup, type Accessor } from 'solid-js'
+import { flushWrite } from './reactivity.js'
 import {
   notifyReady,
   resetBootReadyStateForTests,
@@ -78,9 +79,11 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
       if (disposed) return
       const maybePrevent = (event as { preventDefault?: () => void })?.preventDefault
       maybePrevent?.()
-      setPreloadError(true)
-      setUpdateInfo({ kind: 'preload-error', mandatory: true })
-      setStatus('ready')
+      flushWrite(() => {
+        setPreloadError(true)
+        setUpdateInfo({ kind: 'preload-error', mandatory: true })
+        setStatus('ready')
+      })
 
       if (options.autoReloadOnPreloadError !== false) {
         try {
@@ -114,8 +117,10 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
         if (reg.waiting) {
           waitingWorker = reg.waiting
           const next: AvailableUpdateInfo = { kind: 'sw-waiting' }
-          setUpdateInfo(next)
-          setStatus('ready')
+          flushWrite(() => {
+            setUpdateInfo(next)
+            setStatus('ready')
+          })
           return next
         }
       }
@@ -124,18 +129,24 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
 
     const checkForUpdate = async (): Promise<AvailableUpdateInfo | null> => {
       if (disposed) return null
-      setStatus('checking')
-      setError(null)
+      flushWrite(() => {
+        setStatus('checking')
+        setError(null)
+      })
       try {
         if (bridge?.checkForUpdate) {
           const result = await bridge.checkForUpdate()
           if (result && result.kind !== 'none') {
-            setUpdateInfo(result)
-            setStatus('ready')
+            flushWrite(() => {
+              setUpdateInfo(result)
+              setStatus('ready')
+            })
             return result
           }
-          setUpdateInfo(null)
-          setStatus('idle')
+          flushWrite(() => {
+            setUpdateInfo(null)
+            setStatus('idle')
+          })
           return null
         }
 
@@ -144,8 +155,10 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
           if (invoke) {
             const result = (await invoke('kxed_updater_check', {})) as AvailableUpdateInfo | null
             if (result && result.kind !== 'none') {
-              setUpdateInfo(result)
-              setStatus('ready')
+              flushWrite(() => {
+                setUpdateInfo(result)
+                setStatus('ready')
+              })
               return result
             }
           }
@@ -154,12 +167,16 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
         const swHit = await inspectServiceWorker()
         if (swHit) return swHit
 
-        setUpdateInfo(null)
-        setStatus('idle')
+        flushWrite(() => {
+          setUpdateInfo(null)
+          setStatus('idle')
+        })
         return null
       } catch (err) {
-        setError(err)
-        setStatus('error')
+        flushWrite(() => {
+          setError(err)
+          setStatus('error')
+        })
         return null
       }
     }
@@ -167,7 +184,7 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
     const applyUpdate = async (): Promise<void> => {
       const current = updateInfo()
       if (!current || current.kind === 'none') return
-      setError(null)
+      flushWrite(() => setError(null))
 
       if (current.kind === 'preload-error') {
         triggerReload()
@@ -175,49 +192,61 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
       }
 
       if (current.kind === 'sw-waiting' && waitingWorker) {
-        setStatus('downloading')
+        flushWrite(() => setStatus('downloading'))
         waitingWorker.postMessage({ type: 'SKIP_WAITING' })
         return
       }
 
-      setStatus('downloading')
-      setProgress(0)
+      flushWrite(() => {
+        setStatus('downloading')
+        setProgress(0)
+      })
       try {
         if (bridge?.applyUpdate) {
           await bridge.applyUpdate()
-          setProgress(100)
-          setStatus('idle')
+          flushWrite(() => {
+            setProgress(100)
+            setStatus('idle')
+          })
           return
         }
         if (info.kind === 'tauri') {
           const invoke = win?.__TAURI__?.core?.invoke ?? win?.__TAURI_INTERNALS__?.invoke
           if (invoke) {
             await invoke('kxed_updater_apply', {})
-            setProgress(100)
-            setStatus('idle')
+            flushWrite(() => {
+              setProgress(100)
+              setStatus('idle')
+            })
             return
           }
         }
         triggerReload()
       } catch (err) {
-        setError(err)
-        setStatus('error')
+        flushWrite(() => {
+          setError(err)
+          setStatus('error')
+        })
       }
     }
 
     const reportUpgradeRequired = (detail: Partial<AvailableUpdateInfo> = {}) => {
-      setUpdateInfo({
-        kind: info.isNative ? 'native-runtime' : 'sw-waiting',
-        mandatory: true,
-        ...detail,
+      flushWrite(() => {
+        setUpdateInfo({
+          kind: info.isNative ? 'native-runtime' : 'sw-waiting',
+          mandatory: true,
+          ...detail,
+        })
+        setStatus('available')
       })
-      setStatus('available')
     }
 
     const dismiss = () => {
       if (updateInfo()?.mandatory) return
-      setUpdateInfo(null)
-      setStatus('idle')
+      flushWrite(() => {
+        setUpdateInfo(null)
+        setStatus('idle')
+      })
     }
 
     const dispose = () => {

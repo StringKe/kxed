@@ -1,4 +1,4 @@
-import { createRoot, createSignal, type Accessor } from 'solid-js'
+import { createRoot, createSignal, flush, type Accessor } from 'solid-js'
 import { createDocumentVisibilitySource, type PlatformAdapter, type VisibilitySource } from '@kxed/solid'
 
 export type QualityTier = 'high' | 'medium' | 'low'
@@ -149,40 +149,51 @@ export class MasterClock {
 
   start(): void {
     if (this.disposed || this.running()) return
-    this.setRunning(true)
     if (this.autoPause && this.visibility.isHidden()) {
       this.pausedByVisibility = true
-      this.setPaused(true)
       this.lastTimestampMs = null
+      flush(() => {
+        this.setRunning(true)
+        this.setPaused(true)
+      })
       return
     }
-    this.setPaused(false)
     this.pausedByVisibility = false
     this.lastTimestampMs = null
+    flush(() => {
+      this.setRunning(true)
+      this.setPaused(false)
+    })
     this.scheduleNext()
   }
 
   stop(): void {
     if (!this.running()) return
     this.cancelScheduled()
-    this.setRunning(false)
-    this.setPaused(false)
     this.pausedByVisibility = false
     this.lastTimestampMs = null
+    flush(() => {
+      this.setRunning(false)
+      this.setPaused(false)
+    })
   }
 
   pause(): void {
     if (!this.running() || this.paused()) return
     this.cancelScheduled()
-    this.setPaused(true)
     this.lastTimestampMs = null
+    flush(() => {
+      this.setPaused(true)
+    })
   }
 
   resume(): void {
     if (!this.running() || !this.paused()) return
     this.pausedByVisibility = false
-    this.setPaused(false)
     this.lastTimestampMs = null
+    flush(() => {
+      this.setPaused(false)
+    })
     this.scheduleNext()
   }
 
@@ -194,9 +205,11 @@ export class MasterClock {
   }
 
   setQualityTier(tier: QualityTier): void {
-    this.setTier(tier)
     this.sampleFrames = 0
     this.sampleSeconds = 0
+    flush(() => {
+      this.setTier(tier)
+    })
   }
 
   dispose(): void {
@@ -253,7 +266,9 @@ export class MasterClock {
     const clampedDt = Math.min(rawDt, this.maxDt)
     if (clampedDt > 0) {
       this.elapsedSeconds += clampedDt
-      this.setElapsed(this.elapsedSeconds)
+      flush(() => {
+        this.setElapsed(this.elapsedSeconds)
+      })
       for (const listener of this.listeners) {
         listener(clampedDt, this.elapsedSeconds)
       }
@@ -270,8 +285,10 @@ export class MasterClock {
     const avgFps = this.sampleSeconds > 0 ? this.sampleFrames / this.sampleSeconds : 60
     this.sampleFrames = 0
     this.sampleSeconds = 0
-    this.setFps(Math.round(avgFps * 10) / 10)
-    this.evaluateQualityTier(avgFps)
+    flush(() => {
+      this.setFps(Math.round(avgFps * 10) / 10)
+      this.evaluateQualityTier(avgFps)
+    })
   }
 
   private evaluateQualityTier(avgFps: number): void {

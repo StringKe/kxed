@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import solidPlugin from 'vite-plugin-solid'
+import solidPlugin from '@solidjs/vite-plugin'
 import { kxed } from '@kxed/vite-plugin'
 
 export default defineConfig(({ isSsrBuild }) => ({
@@ -24,6 +24,11 @@ export default defineConfig(({ isSsrBuild }) => ({
       },
     }),
   ],
+  resolve: {
+    conditions: isSsrBuild
+      ? ['solid', 'worker', 'browser', 'module', 'import', 'default']
+      : ['solid', 'browser', 'module', 'import', 'default'],
+  },
   build: isSsrBuild
     ? {
         ssr: 'src/entry-server.tsx',

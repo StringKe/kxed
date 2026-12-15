@@ -1,4 +1,6 @@
-import { createContext, createRoot, createSignal, getOwner, onCleanup, useContext, type Accessor, type JSX } from 'solid-js'
+import { createContext, createRoot, createSignal, getOwner, onCleanup, useContext, type Accessor } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { flushWrite } from './reactivity.js'
 import {
   createDocumentVisibilitySource,
   detectPlatform,
@@ -78,12 +80,12 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
     const [lowMemory, setLowMemory] = createSignal<LowMemoryEvent | null>(null)
 
     const unsubVisibility = visibility.subscribe((nextHidden) => {
-      setHidden(nextHidden)
+      flushWrite(() => setHidden(nextHidden))
     })
 
     const win = globals.window
-    const onOnline = () => setOnline(true)
-    const onOffline = () => setOnline(false)
+    const onOnline = () => flushWrite(() => setOnline(true))
+    const onOffline = () => flushWrite(() => setOnline(false))
     const onNativeLowMemory = (event?: unknown) => {
       emitLowMemory(info.isNative ? 'native' : 'browser', event)
     }
@@ -96,7 +98,7 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
     const emitLowMemory = (source: LowMemoryEvent['source'] = 'manual', detail?: unknown) => {
       if (disposed) return
       const payload: LowMemoryEvent = { timestamp: Date.now(), source, detail }
-      setLowMemory(payload)
+      flushWrite(() => setLowMemory(payload))
       for (const listener of lowMemoryListeners) {
         listener(payload)
       }
@@ -111,7 +113,7 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
       visibility,
       updateSafeArea(insets: Partial<SafeAreaInsets>) {
         if (disposed) return
-        setSafeArea((prev) => ({ ...prev, ...insets }))
+        flushWrite(() => setSafeArea((prev) => ({ ...prev, ...insets })))
       },
       emitLowMemory,
       onLowMemory(listener: LowMemoryListener): () => void {
@@ -135,7 +137,7 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
   })
 }
 
-const PlatformContext = createContext<PlatformAdapter>()
+const PlatformContext = createContext<PlatformAdapter | null>(null)
 
 export interface PlatformProviderProps {
   adapter?: PlatformAdapter
@@ -149,12 +151,12 @@ export function PlatformProvider(props: PlatformProviderProps): JSX.Element {
   if (ownsAdapter) {
     onCleanup(() => adapter.dispose())
   }
-  return <PlatformContext.Provider value={adapter}>{props.children}</PlatformContext.Provider>
+  return <PlatformContext value={adapter}>{props.children}</PlatformContext>
 }
 
 /** 获取当前 Solid 上下文注入的 PlatformAdapter；未注入时按当前作用域自动创建并绑定清理。 */
 export function usePlatform(options?: PlatformAdapterOptions): PlatformAdapter {
-  const existing = useContext(PlatformContext)
+  const existing = getOwner() ? useContext(PlatformContext) : null
   if (existing) return existing
   const adapter = createPlatformAdapter(options)
   if (getOwner()) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { PixiStage, computeStageSize, createPixiStageAdapter } from '../src/pixi_stage'
 
 describe('computeStageSize', () => {
