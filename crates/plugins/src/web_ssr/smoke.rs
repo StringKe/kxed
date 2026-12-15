@@ -193,15 +193,82 @@ fn is_blacklisted_specifier(specifier: &str) -> bool {
     BLACKLISTED_SPECIFIERS.contains(&trimmed)
 }
 
+/// 冒烟自检的可选覆盖项；全部缺省时与固定空路由自检一致。
+#[derive(Clone, Debug, Default)]
+pub struct SmokeOptions {
+    /// 替换默认请求 URL，同时作为桥接 origin。
+    pub url: Option<String>,
+    /// 替换空的 `context.plugins`。
+    pub plugins: Option<BTreeMap<String, serde_json::Value>>,
+    /// 覆盖 QuickJS 栈上限（字节）。
+    pub stack_limit_bytes: Option<usize>,
+}
+
+/// `--request` 文件只读取这两处，其余字段保持冒烟默认值。
+#[derive(Deserialize)]
+struct SmokeRequestFile {
+    url: Option<String>,
+    context: Option<SmokeRequestContext>,
+}
+
+#[derive(Deserialize)]
+struct SmokeRequestContext {
+    plugins: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+impl SmokeOptions {
+    /// 由 CLI 参数构造：`request` 为 JSON 文件路径，`stack_limit` 必须为正数。
+    pub async fn from_cli(
+        request: Option<&Path>,
+        stack_limit: Option<u64>,
+    ) -> Result<Self, WebSsrError> {
+        let mut options = Self::default();
+        if let Some(limit) = stack_limit {
+            options.stack_limit_bytes = Some(
+                usize::try_from(limit)
+                    .ok()
+                    .filter(|bytes| *bytes > 0)
+                    .ok_or_else(|| {
+                        WebSsrError::Runtime(format!(
+                            "--stack-limit must be a positive integer, got {limit}"
+                        ))
+                    })?,
+            );
+        }
+        if let Some(path) = request {
+            let raw = tokio::fs::read_to_string(path).await.map_err(|err| {
+                WebSsrError::Runtime(format!("cannot read --request {}: {err}", path.display()))
+            })?;
+            let file: SmokeRequestFile = serde_json::from_str(&raw).map_err(|err| {
+                WebSsrError::Runtime(format!("invalid --request {}: {err}", path.display()))
+            })?;
+            if let Some(url) = &file.url {
+                Url::parse(url).map_err(|err| {
+                    WebSsrError::InvalidOrigin(format!("--request url {url:?}: {err}"))
+                })?;
+            }
+            options.url = file.url;
+            options.plugins = file.context.and_then(|ctx| ctx.plugins);
+        }
+        Ok(options)
+    }
+}
+
 /// 构建期离线 QuickJS 冒烟自检：静态黑名单导入扫描 + 白名单 `llrt_*` 沙箱空路由加载渲染。
-pub async fn smoke_check_ssr_bundle(source: &str) -> Result<SmokeCheckReport, WebSsrError> {
+pub async fn smoke_check_ssr_bundle(
+    source: &str,
+    options: SmokeOptions,
+) -> Result<SmokeCheckReport, WebSsrError> {
     let started = Instant::now();
     scan_ssr_bundle_blacklisted_imports(source)?;
-    let smoke_stack_bytes = if cfg!(debug_assertions) {
-        1024 * 1024
-    } else {
-        DEFAULT_STACK_LIMIT_BYTES
-    };
+    // debug 构建的 JS 栈帧更大，默认值会在真实产物上溢出，故固定为 1 MiB 仅用于无覆盖时的冒烟。
+    let smoke_stack_bytes = options
+        .stack_limit_bytes
+        .unwrap_or(if cfg!(debug_assertions) {
+            1024 * 1024
+        } else {
+            DEFAULT_STACK_LIMIT_BYTES
+        });
     let pool = QuickJsSsrPool::new(
         source.to_owned(),
         1,
@@ -211,8 +278,14 @@ pub async fn smoke_check_ssr_bundle(source: &str) -> Result<SmokeCheckReport, We
     .await?;
 
     let ssr_sha256 = sha256_hex(source.as_bytes());
+    let url = options
+        .url
+        .unwrap_or_else(|| "http://127.0.0.1/".to_owned());
+    // origin 与请求 url 保持一致，避免桥接同源校验与自检请求不符。
+    let origin = Url::parse(&url)
+        .map_err(|err| WebSsrError::InvalidOrigin(format!("smoke url {url:?}: {err}")))?;
     let req = KxedSsrRequest {
-        url: "http://127.0.0.1/".to_owned(),
+        url,
         method: "GET".to_owned(),
         headers: BTreeMap::new(),
         cookies: BTreeMap::new(),
@@ -226,11 +299,10 @@ pub async fn smoke_check_ssr_bundle(source: &str) -> Result<SmokeCheckReport, We
             build_id: ssr_sha256.clone(),
             api_version: 1,
             server_only: KxedSsrServerOnly::default(),
-            plugins: BTreeMap::new(),
+            plugins: options.plugins.unwrap_or_default(),
         },
     };
     let app_ctx = AppCtx::new(AppState::default());
-    let origin = Url::parse("http://127.0.0.1/").expect("valid smoke origin");
     let bridge = SsrRequestBridge::new(
         app_ctx,
         tokio::runtime::Handle::current(),
@@ -252,7 +324,8 @@ pub async fn smoke_check_ssr_bundle(source: &str) -> Result<SmokeCheckReport, We
 /// 从磁盘路径读取 `ssr.js` 并执行构建期离线 QuickJS 冒烟自检。
 pub async fn verify_ssr_bundle_file(
     path: impl AsRef<Path>,
+    options: SmokeOptions,
 ) -> Result<SmokeCheckReport, WebSsrError> {
     let source = tokio::fs::read_to_string(path.as_ref()).await?;
-    smoke_check_ssr_bundle(&source).await
+    smoke_check_ssr_bundle(&source, options).await
 }

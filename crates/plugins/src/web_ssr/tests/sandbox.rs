@@ -1,7 +1,7 @@
 use super::*;
 use crate::web_ssr::{
     scan_ssr_bundle_blacklisted_imports, smoke_check_ssr_bundle, verify_ssr_bundle_file,
-    WebSsrError, WebSsrPlugin,
+    SmokeOptions, WebSsrError, WebSsrPlugin,
 };
 use axum::body::Body;
 use axum::http::StatusCode;
@@ -153,27 +153,32 @@ async fn offline_smoke_check_helper_verifies_valid_and_rejects_blacklisted() {
             return { status: 200, html: `<p>${req.url}</p>` };
         }
     "#;
-    let report = smoke_check_ssr_bundle(valid).await.expect("smoke check ok");
+    let report = smoke_check_ssr_bundle(valid, SmokeOptions::default())
+        .await
+        .expect("smoke check ok");
     assert!(report.html_bytes > 0);
     assert_eq!(report.ssr_sha256.len(), 64);
 
     let dir = make_ssr_dir(valid);
-    let file_report = verify_ssr_bundle_file(dir.path().join("server/ssr.js"))
-        .await
-        .expect("verify file ok");
+    let file_report =
+        verify_ssr_bundle_file(dir.path().join("server/ssr.js"), SmokeOptions::default())
+            .await
+            .expect("verify file ok");
     assert_eq!(file_report.ssr_sha256, report.ssr_sha256);
 
     let bad = r#"
         import fs from 'node:fs';
         export async function render() { return { html: '' }; }
     "#;
-    let err = smoke_check_ssr_bundle(bad).await.unwrap_err();
+    let err = smoke_check_ssr_bundle(bad, SmokeOptions::default())
+        .await
+        .unwrap_err();
     assert!(matches!(err, WebSsrError::SandboxViolation(_)));
 
     let solid_ssr = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../kxed/examples/web-ssr-solid/web/dist/server/ssr.js");
     if solid_ssr.exists() {
-        let solid_report = verify_ssr_bundle_file(&solid_ssr)
+        let solid_report = verify_ssr_bundle_file(&solid_ssr, SmokeOptions::default())
             .await
             .expect("SolidJS dist/server/ssr.js must pass QuickJS smoke check");
         assert!(solid_report.html_bytes > 100);

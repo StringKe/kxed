@@ -233,4 +233,4 @@ cargo run -- orders backlog
 | `fly totp import`、`fly totp reset`、`fly totp rekey` | 导入、重置或重新加密双因素认证密钥 |
 | `rpc describe`、`rpc ts`、`rpc java`、`rpc php` | 导出接口定义、生成多语言客户端 |
 | `rpc list`、`rpc plan`、`vite plugin` | 查询接口、检查运行位置、生成 Vite 插件 |
-| `web-ssr check` | 静态扫描并离线冒烟校验 SSR 构建包 |
+| `web-ssr check` | 静态扫描并离线冒烟校验 SSR 构建包；可用 `--request <json>` 提供 `url` 与 `context.plugins`，用 `--stack-limit <bytes>` 调大栈上限（详见 [Web SSR](../../crates/plugins/docs/WEB-SSR.md)） |

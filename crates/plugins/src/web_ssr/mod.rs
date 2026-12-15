@@ -41,7 +41,7 @@ pub use hook::{
 pub use plugin::{WebSsrCapability, WebSsrPlugin};
 pub use smoke::{
     scan_ssr_bundle_blacklisted_imports, sha256_hex, smoke_check_ssr_bundle, verify_dist_artifacts,
-    verify_ssr_bundle_file, SmokeCheckReport, VerifiedBuild,
+    verify_ssr_bundle_file, SmokeCheckReport, SmokeOptions, VerifiedBuild,
 };
 
 mod escape;
