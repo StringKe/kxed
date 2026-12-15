@@ -210,13 +210,13 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         assert_eq!(failure(denied).0, ResourceErrorKind::Denied);
     }
     let all = members.list(&admin, &first_page(10)).await.unwrap();
-    assert_eq!(usernames(&all), ["alice", "bob", "dave"]);
+    assert_eq!(usernames(&all), ["dave", "bob", "alice"]);
     let you: Vec<bool> = all
         .records()
         .iter()
         .map(|row| row.value()["you"] == true)
         .collect();
-    assert_eq!(you, [true, false, false]);
+    assert_eq!(you, [false, false, true]);
     let other = members.list(&globex, &first_page(10)).await.unwrap();
     assert_eq!(usernames(&other), ["carol"]);
     let hidden = members.access(&admin, Some(&carol)).await;
@@ -232,9 +232,9 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     );
 
     let first = members.list(&admin, &first_page(2)).await.unwrap();
-    assert_eq!(usernames(&first), ["alice", "bob"]);
+    assert_eq!(usernames(&first), ["dave", "bob"]);
     let rest = members.list(&admin, &after(&first, 2)).await.unwrap();
-    assert_eq!(usernames(&rest), ["dave"]);
+    assert_eq!(usernames(&rest), ["alice"]);
     assert_eq!(next(&rest), None);
 
     let (own, bob_row, carol_row, dave_row) = (
@@ -289,7 +289,7 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         .await
         .unwrap();
     let remaining = members.list(&admin, &first_page(10)).await.unwrap();
-    assert_eq!(usernames(&remaining), ["alice", "bob"]);
+    assert_eq!(usernames(&remaining), ["bob", "alice"]);
 
     let joined = json!({"username": "Carol", "role": "member"});
     assert_eq!(members.create(&admin, &joined).await.unwrap(), carol);

@@ -24,8 +24,17 @@ fn name_field(name: &'static str, label: &'static str, hint: &'static str) -> Te
 
 pub(super) fn table(state: &TableState) -> Table {
     Table::make(state)
-        .column(TextColumn::make("id").label(msg("fly-tenants-id")).nowrap())
-        .column(TextColumn::make("name").label(msg("fly-tenants-name")))
+        .column(
+            TextColumn::make("id")
+                .label(msg("fly-tenants-id"))
+                .nowrap()
+                .sortable(),
+        )
+        .column(
+            TextColumn::make("name")
+                .label(msg("fly-tenants-name"))
+                .sortable(),
+        )
 }
 
 pub(super) fn form() -> Schema {

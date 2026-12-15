@@ -182,4 +182,37 @@ mod tests {
             ["too many"]
         );
     }
+
+    #[cfg(feature = "livecell-sdui")]
+    #[test]
+    fn into_live_error_through_record_failure_localizes_in_chinese_and_english() {
+        use kxed_livecell::sdui::i18n::{Language, Locale};
+        use kxed_livecell::sdui::record_failure;
+
+        let zh = Language::from(Locale::parse("zh-CN").unwrap());
+        let en = Language::from(Locale::en());
+
+        let internal = record_failure(into_live_error(AppErr::internal(
+            "the audit log source is not registered",
+        )))
+        .unwrap_err();
+        assert!(internal.is_retryable());
+        assert!(!internal.message().contains("not registered"));
+        assert_eq!(
+            internal.localized_message(&zh),
+            "操作可能已经生效，请先核对结果再决定是否重试"
+        );
+        assert_eq!(
+            internal.localized_message(&en),
+            "The operation may have taken effect. Check the result before retrying."
+        );
+
+        let busy = record_failure(into_live_error(Reject::Busy)).unwrap_err();
+        assert!(busy.is_retryable());
+        assert_eq!(busy.localized_message(&zh), "列表暂时无法加载，请稍后重试");
+
+        let denied = record_failure(into_live_error(AppErr::forbidden())).unwrap_err();
+        assert!(denied.is_forbidden());
+        assert_eq!(denied.localized_message(&zh), "你没有查看此列表的权限");
+    }
 }

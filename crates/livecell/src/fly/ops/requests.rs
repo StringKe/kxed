@@ -5,7 +5,7 @@ use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
     cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, Infolist, NumberColumn,
     NumberEntry, PageLanguage, PreEscaped, RepeatableEntry, Schema, Section, Surface, Table,
-    TableQuery, TableState, TextColumn, TextEntry,
+    TableQuery, TableSort, TableState, TextColumn, TextEntry,
 };
 use serde_json::Value;
 
@@ -63,7 +63,8 @@ impl ResourceContract for RequestsResource {
     fn table(state: &TableState) -> Table {
         let started_at = DateColumn::make("started_at")
             .label(msg("fly-requests-started-at"))
-            .viewer_time_zone();
+            .viewer_time_zone()
+            .sortable();
         let method = BadgeColumn::make("method")
             .label(msg("fly-requests-method"))
             .colors([
@@ -83,7 +84,10 @@ impl ResourceContract for RequestsResource {
                 ("5xx", Color::Danger),
             ]);
         let milliseconds = |name: &str, label: &'static str| {
-            NumberColumn::make(name).label(msg(label)).precision(2)
+            NumberColumn::make(name)
+                .label(msg(label))
+                .precision(2)
+                .sortable()
         };
         Table::make(state)
             .column(started_at)
@@ -96,7 +100,9 @@ impl ResourceContract for RequestsResource {
             .column(status)
             .column(milliseconds("elapsed_ms", "fly-requests-elapsed"))
             .column(
-                NumberColumn::make("statement_count").label(msg("fly-requests-statement-count")),
+                NumberColumn::make("statement_count")
+                    .label(msg("fly-requests-statement-count"))
+                    .sortable(),
             )
             .column(milliseconds(
                 "statement_elapsed_ms",
@@ -111,7 +117,9 @@ impl ResourceContract for RequestsResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new().cursor_pagination()
+        TableQuery::new()
+            .cursor_pagination()
+            .with_sort(TableSort::descending("started_at"))
     }
 
     fn form() -> Schema {

@@ -17,7 +17,8 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
     let created_at = DateColumn::make("created_at")
         .label(msg("fly-audit-log-created-at"))
         .viewer_time_zone()
-        .with_millis();
+        .with_millis()
+        .sortable();
     let kind = BadgeColumn::make("kind")
         .label(msg("fly-audit-log-kind"))
         .labels([

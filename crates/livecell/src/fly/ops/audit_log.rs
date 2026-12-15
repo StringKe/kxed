@@ -1,5 +1,5 @@
-use crate::fly::ResourceError;
-use crate::sdui::ComponentFuture;
+use crate::fly::{ResourceError, ResourceErrorKind};
+use crate::sdui::{ComponentFuture, SortDirection};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
@@ -190,8 +190,37 @@ impl AuditActorMatch {
     }
 }
 
+/// 审计日志允许排序的列，均对应表上的联合索引或主键索引。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditLogSortColumn {
+    CreatedAt,
+    Id,
+}
+
+/// 审计日志列表排序方式；缺省按 `created_at DESC`（带 `id DESC` tie-breaker）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuditLogSort {
+    pub column: AuditLogSortColumn,
+    pub direction: SortDirection,
+}
+
+impl AuditLogSort {
+    pub const fn new(column: AuditLogSortColumn, direction: SortDirection) -> Self {
+        Self { column, direction }
+    }
+}
+
+impl Default for AuditLogSort {
+    fn default() -> Self {
+        Self {
+            column: AuditLogSortColumn::CreatedAt,
+            direction: SortDirection::Descending,
+        }
+    }
+}
+
 /// 操作审计日志的只读查询面，直接读取框架已有的 `kxed_audit_log` 表，不另建重复审计表。
-/// 开启 `livecell-fly-seaorm` 时由 `FlyAccountPlugin::seaorm` 自动将 `Arc<dyn AuditLogSource>` 注入 `AppState`；自定义宿主也可自行提供实现。
+/// 开启 `livecell-fly-seaorm` 时由 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::stateless_spoke` 自动将 `Arc<dyn AuditLogSource>` 注入 `AppState`；自定义宿主也可自行提供实现。
 pub trait AuditLogSource: Send + Sync + 'static {
     /// 新的在前（按 `id DESC`）。`before` 为 `None` 时从最新一条开始，之后传上一页最后一条的 `id`；至多返回 `limit` 条。
     fn entries(
@@ -200,6 +229,29 @@ pub trait AuditLogSource: Send + Sync + 'static {
         before: Option<i64>,
         limit: usize,
     ) -> ComponentFuture<'_, Result<Vec<AuditLogRecord>, ResourceError>>;
+
+    /// 按指定列与游标读取审计日志；默认委托 [`Self::entries`]，自定义实现无需改动即可兼容。
+    fn entries_sorted<'a>(
+        &'a self,
+        filter: &'a AuditLogFilter,
+        _sort: Option<AuditLogSort>,
+        cursor: Option<&'a str>,
+        limit: usize,
+    ) -> ComponentFuture<'a, Result<Vec<AuditLogRecord>, ResourceError>> {
+        let before = match cursor {
+            None => Ok(None),
+            Some(raw) => raw
+                .rsplit_once('|')
+                .map_or(raw, |(_, id)| id)
+                .parse::<i64>()
+                .map(Some)
+                .map_err(|_| ResourceError::operation(ResourceErrorKind::Invalid)),
+        };
+        Box::pin(async move {
+            let before = before?;
+            self.entries(filter, before, limit).await
+        })
+    }
 
     /// 不存在时返回 `None`。
     fn entry(&self, id: i64) -> ComponentFuture<'_, Result<Option<AuditLogRecord>, ResourceError>>;

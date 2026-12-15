@@ -427,9 +427,11 @@ Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 
 
 | 资源 | 默认动作 | 示例中的操作范围 |
 | --- | --- | --- |
-| `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员、添加已有用户、改角色和移除成员 |
-| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户和新建用户。停用、重置密码、重置两步验证和删除需要再次确认操作者本人的密码 |
-| `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户 |
+| `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员（默认 `id DESC`，支持按 `id`、`username`、`role` 排序）、添加已有用户、改角色和移除成员 |
+| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户。停用、重置密码、重置两步验证和删除需要再次确认操作者本人的密码 |
+| `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户（默认 `id ASC`，支持按 `id`、`name` 排序） |
+
+内置账户列表的排序走既有主键、用户名与角色索引。自定义 `AccountAdmin` 无需改动即可编译，覆写 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted` 或 `list_members_in_tenant_sorted` 后即可响应表头排序。
 
 创建租户需在资源上指定 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看，直接提交也会被拒绝。
 
@@ -539,8 +541,9 @@ Panel::new("ops", "/ops", ready.accounts())
 
 | Resource | 展示字段 | 支持的运维动作 |
 | --- | --- | --- |
-| `QueuesResource` | 单页列全已声明队列：队列名、状态、自动恢复时间、定时待领、排队中、执行中、等待子任务（Map / MapReduce）与未完成总数 | 行内二次确认的「暂停」与「恢复」（一个轮询周期内跨节点生效，在途任务照常跑完。定时暂停与改并发走 CLI `task queue pause --for`、`task queue resume`、`task queue update`） |
-| `DeadLettersResource` | 按 `TaskService::dead_letters` 游标向后翻页：任务名、失败时间（查看者时区）、错误码、末次错误摘要与可复制任务 ID | 行内与批量（单批上限 100 条）二次确认的「重放」（`requeue_dead`）与「清除」（`purge_dead`） |
+| `QueuesResource` | 单页列全已声明队列（默认 `name ASC`，支持按 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished` 排序）：队列名、状态、自动恢复时间、定时待领、排队中、执行中、等待子任务（Map / MapReduce）与未完成总数 | 行内二次确认的「暂停」与「恢复」（一个轮询周期内跨节点生效，在途任务照常跑完。定时暂停与改并发走 CLI `task queue pause --for`、`task queue resume`、`task queue update`） |
+| `DeadLettersResource` | 游标分页（默认 `failed_at DESC`，支持按 `failed_at`、`name` 排序）：任务名、失败时间（查看者时区）、错误码、末次错误摘要与可复制任务 ID | 行内与批量（单批上限 100 条）二次确认的「重放」（`requeue_dead`）与「清除」（`purge_dead`） |
+| `CronSchedulesResource` | 列出已声明定时计划（默认 `next_fire_at ASC` 且未调度项排后，支持按 `name`、`task`、`declared`、`next_fire_at` 排序）：计划名、任务、Cron 表达式、错峰/并发策略、声明状态与下次触发时间 | 运维确认后即时触发单次执行 |
 
 | 检查对象 | 默认动作 |
 | --- | --- |
@@ -576,7 +579,7 @@ panel.register(&runtime)?;
 
 | 视图 | 展示内容与运行边界 |
 | --- | --- |
-| 列表视图 | 按时间倒序游标翻页：收到时间（本地时区）、HTTP 方法、路由模板、着色状态码、总耗时（ms）、SQL 条数、SQL 耗时（ms）与可复制 `x-request-id` |
+| 列表视图 | 默认按 `started_at DESC` 游标翻页，支持按 `started_at`、`elapsed_ms`、`statement_count`、`statement_elapsed_ms` 排序：收到时间（本地时区）、HTTP 方法、路由模板、着色状态码、总耗时（ms）、SQL 条数、SQL 耗时（ms）与可复制 `x-request-id` |
 | 详情视图 | 请求头尾摘要、按 SQL 形状聚合的调用统计（语句模板、次数、耗时、失败数）及请求期间捕获的 warn/error 日志 |
 | 权限与脱敏 | 由应用授权器检查 `Ops::Action::"ManageOps"`。只读，不记录 query string、请求头、请求体与 SQL 绑定参数（见 [inspect README](../../plugins/docs/INSPECT.md#记录什么)） |
 | 单实例内存范围 | 仅展示当前连接落点实例内存中的近期请求（淘汰后打开详情返回 404，重启清空）。多副本全链路检索请开启 `otel` 接入 OpenTelemetry Collector |
@@ -589,7 +592,7 @@ panel.register(&runtime)?;
 
 ## 操作审计日志页
 
-用 `panel.resource(AuditLogResource::new())` 挂载 `{panel}/audit-logs`。页面只读，授权器检查 `Ops::Action::"ManageOps"`。列表按 `id DESC` 游标分页，默认每页 25 条，最多 100 条。
+用 `panel.resource(AuditLogResource::new())` 挂载 `{panel}/audit-logs`。页面只读，授权器检查 `Ops::Action::"ManageOps"`。列表默认按 `created_at DESC` 游标分页（支持按 `created_at` 升降序与 `id` 排序，走 `(created_at, id)` 联合索引双向游标），默认每页 25 条，最多 100 条。
 
 | 筛选项 | 如何填写 |
 | --- | --- |
@@ -601,7 +604,9 @@ panel.register(&runtime)?;
 
 详情展示元数据和 `changes` JSON。实体变更包含 `before` 和 `after`，脱敏字段只在 `redacted` 中列出名称。
 
-`ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 后可用 `FlyPanels::audit_log()` 获取数据源。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。从 `created_from`、`created_to` 读取 RFC 3339 UTC 边界，按 `created_from <= created_at < created_to` 查询。上界为结束日期次日零点换算后的 UTC 时间。
+`ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 时，`FlyAccountPlugin::seaorm` 与挂载了 `SeaOrmPlugin` 的 `FlyAccountPlugin::stateless_spoke` 在启动阶段都会自动注册默认 `SeaOrmAuditLog` 与 `AuditLogStore`，也可以用 `FlyPanels::audit_log()` 获取数据源。
+
+`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。从 `created_from`、`created_to` 读取 RFC 3339 UTC 边界，按 `created_from <= created_at < created_to` 查询，上界为结束日期次日零点换算后的 UTC 时间。
 
 ### 越权提交留痕
 
@@ -621,7 +626,7 @@ panel.register(&runtime)?;
 
 同一操作者对同一资源同一操作，60 秒窗口内只写第一行。其余次数累加到该键下一次写入行的 `suppressed`，所以一阵连续拒绝结束后，最后一个窗口的次数要等下次被拒才落库。窗口状态在本进程内，N>1 时每个节点各自合并。窗口表最多跟踪 4096 个键，满载时新键照常写行但不合并。
 
-`AppState` 里没有 `AuditLogStore` 时（未启用 `livecell-fly-seaorm`，或没有挂载 `FlyDatabaseAccountPlugin`，也没有自己 `provide` 存储），只输出 `tracing` 事件（`target = kxed::livecell`，`category = security`）。写库失败只记 warn。
+`AppState` 里没有 `AuditLogStore` 时（未启用 `livecell-fly-seaorm`，或既未挂载 `FlyDatabaseAccountPlugin` 也未与 `SeaOrmPlugin` 同用 `FlyAccountPlugin::stateless_spoke`，且未自行 `provide` 存储），只输出 `tracing` 事件（`target = kxed::livecell`，`category = security`）。写库失败只记 warn。
 
 ## Resource 与页面
 

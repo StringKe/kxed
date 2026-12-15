@@ -42,3 +42,23 @@ fn a_missing_request_surfaces_as_not_found() {
     let error = ResourceError::operation(crate::fly::ResourceErrorKind::NotFound);
     assert!(error.is_not_found());
 }
+
+#[test]
+fn requests_table_defaults_to_started_at_desc_and_declares_sortable_columns() {
+    use crate::sdui::{MemoryRecords, TableSort, TableState};
+
+    let defaults = RequestsResource::table_defaults();
+    assert!(defaults.uses_cursor());
+    assert_eq!(defaults.sort(), Some(&TableSort::descending("started_at")));
+
+    let state = TableState::new("requests", MemoryRecords::new([]));
+    let caps = RequestsResource::table(&state).capabilities();
+    for col in [
+        "started_at",
+        "elapsed_ms",
+        "statement_count",
+        "statement_elapsed_ms",
+    ] {
+        assert!(caps.allows_sort(col), "{col} must be sortable");
+    }
+}

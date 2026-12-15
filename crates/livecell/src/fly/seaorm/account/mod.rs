@@ -13,6 +13,7 @@ mod profile;
 mod rekey;
 mod roster;
 mod service;
+mod sorting;
 pub mod tables;
 mod tenants;
 mod username;

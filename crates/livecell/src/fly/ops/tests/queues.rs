@@ -145,3 +145,26 @@ fn the_queue_row_carries_the_backlog_split() {
     assert_eq!(cell_text(row.get("name")), "default");
     assert_eq!(row["unfinished"], 11);
 }
+
+#[test]
+fn queues_table_defaults_to_name_asc_and_declares_sortable_columns() {
+    use crate::sdui::{MemoryRecords, TableSort, TableState};
+
+    let defaults = QueuesResource::table_defaults();
+    assert!(defaults.uses_cursor());
+    assert_eq!(defaults.sort(), Some(&TableSort::ascending("name")));
+
+    let state = TableState::new("queues", MemoryRecords::new([]));
+    let caps = QueuesResource::table(&state).capabilities();
+    for col in [
+        "name",
+        "paused",
+        "scheduled",
+        "queued",
+        "running",
+        "waiting",
+        "unfinished",
+    ] {
+        assert!(caps.allows_sort(col), "{col} must be sortable");
+    }
+}

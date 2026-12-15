@@ -29,6 +29,8 @@ pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use component::LiveComponent;
 pub use denied::DeniedSubmit;
+#[cfg(feature = "sdui")]
+pub(crate) use error::UNAVAILABLE_MESSAGE;
 pub use error::{FieldErrors, LiveError, LiveErrorKind, LiveResult, LiveResultExt};
 pub(crate) use mount::AsyncLoad;
 pub use mount::{MountCtx, MountReason};

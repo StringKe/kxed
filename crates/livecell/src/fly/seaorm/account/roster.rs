@@ -1,15 +1,18 @@
 //! 管理面的账户查询、停用与删除。
 
 use super::limits::{account_bucket, reauth_bucket};
+use super::sorting::{after_expr, sql_order};
 use super::tables::{
     decode_row, AccountTables, LoginLimitCol, MembershipCol, MembershipRow, RecoveryCodeCol,
     UserCol, UserRow,
 };
 use super::username::{escape_like, normalized, LIKE_ESCAPE};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
-use crate::fly::account::{AccountError, AccountRecord, MembershipChange};
-use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr, Order, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, SqlErr, TransactionTrait};
+use crate::fly::account::{
+    parse_id_cursor, AccountError, AccountRecord, MembershipChange, UserListSort, UserSortColumn,
+};
+use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr, Query};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbErr, SqlErr, TransactionTrait};
 
 /// 以 `prefix` 开头的字符串都小于它的后继：末字符换成下一个码位，末字符已是最大码位时去掉再进位。UTF-8 的字节序就是码位序。
 fn successor(prefix: &str) -> Option<String> {
@@ -77,14 +80,42 @@ impl SeaOrmAccountService {
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
+        let after = after.map(|id| id.to_string());
+        self.list_users_sorted(UserListSort::id_asc(), after.as_deref(), limit)
+            .await
+    }
+
+    /// 按指定索引列与方向列出账户：`Id` 走主键正/反向扫描，`Username` 走唯一用户名索引正/反向扫描。
+    pub async fn list_users_sorted(
+        &self,
+        sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        let order = sql_order(sort.direction);
         let mut query = Query::select();
         query
             .columns(UserCol::ALL)
             .from(self.tables.users_iden())
-            .order_by(UserCol::Id, Order::Asc)
             .limit(limit);
-        if let Some(after) = after {
-            query.and_where(Expr::col(UserCol::Id).gt(after));
+        match sort.column {
+            UserSortColumn::Id => {
+                if let Some(cursor) = after.map(parse_id_cursor).transpose()? {
+                    query.and_where(after_expr(
+                        sort.direction,
+                        Expr::col(UserCol::Id),
+                        Expr::val(cursor),
+                    ));
+                }
+                query.order_by(UserCol::Id, order);
+            }
+            UserSortColumn::Username => {
+                let bytes = self.username_bytes_expr();
+                if let Some(cursor) = after {
+                    query.and_where(after_expr(sort.direction, bytes.clone(), Expr::val(cursor)));
+                }
+                query.order_by_expr(bytes, order);
+            }
         }
         let rows: Vec<UserRow> = self
             .db
@@ -105,15 +136,23 @@ impl SeaOrmAccountService {
         after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
+        self.list_users_by_prefix_sorted(prefix, UserListSort::username_asc(), after, limit)
+            .await
+    }
+
+    /// `prefix` 与存下的用户名同样规整后按前缀过滤，并按指定列与方向执行游标分页。
+    pub async fn list_users_by_prefix_sorted(
+        &self,
+        prefix: &str,
+        sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
         let prefix = normalized(prefix);
         let pattern = format!("{}%", escape_like(&prefix));
-        let username = Expr::col(UserCol::Username);
-        let bytes = match self.db.get_database_backend() {
-            DbBackend::Postgres => {
-                Expr::cust(format!(r#""{}"."username" COLLATE "C""#, self.tables.users))
-            }
-            _ => username.clone(),
-        };
+        let username = Expr::col((self.tables.users_iden(), UserCol::Username));
+        let bytes = self.username_bytes_expr();
+        let order = sql_order(sort.direction);
         let mut query = Query::select();
         query
             .columns(UserCol::ALL)
@@ -123,10 +162,25 @@ impl SeaOrmAccountService {
         if let Some(end) = successor(&prefix) {
             query.and_where(bytes.clone().lt(end));
         }
-        if let Some(after) = after {
-            query.and_where(bytes.clone().gt(after));
+        match sort.column {
+            UserSortColumn::Username => {
+                if let Some(cursor) = after {
+                    query.and_where(after_expr(sort.direction, bytes.clone(), Expr::val(cursor)));
+                }
+                query.order_by_expr(bytes, order);
+            }
+            UserSortColumn::Id => {
+                if let Some(cursor) = after.map(parse_id_cursor).transpose()? {
+                    query.and_where(after_expr(
+                        sort.direction,
+                        Expr::col(UserCol::Id),
+                        Expr::val(cursor),
+                    ));
+                }
+                query.order_by(UserCol::Id, order);
+            }
         }
-        query.order_by_expr(bytes, Order::Asc).limit(limit);
+        query.limit(limit);
         let rows: Vec<UserRow> = self
             .db
             .query_all(&query)

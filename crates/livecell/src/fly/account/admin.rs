@@ -1,3 +1,8 @@
+use super::sort::parse_id_cursor;
+pub use super::sort::{
+    MemberListSort, MemberSortColumn, TenantListSort, TenantSortColumn, UserListSort,
+    UserSortColumn,
+};
 use super::{AccountError, AccountIdentifier, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
 use std::future::Future;
 
@@ -70,6 +75,16 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send;
 
+    /// 按指定排序列与游标列出租户；默认委托 [`Self::list_tenants`] 以保持既有实现零破坏兼容。
+    fn list_tenants_sorted(
+        &self,
+        _sort: TenantListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send {
+        self.list_tenants(after, limit)
+    }
+
     /// 单组织模式幂等确保默认组织（`"default"`）存在，返回是否新建。
     fn ensure_default_tenant(&self) -> impl Future<Output = Result<bool, AccountError>> + Send {
         self.create_tenant(DEFAULT_TENANT, DEFAULT_TENANT_NAME)
@@ -116,6 +131,17 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
 
+    /// 按指定排序列与游标列出账户；默认委托 [`Self::list_users`] 以保持既有实现零破坏兼容。
+    fn list_users_sorted(
+        &self,
+        _sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send {
+        let parsed = after.map(parse_id_cursor).transpose();
+        async move { self.list_users(parsed?, limit).await }
+    }
+
     /// 只列规整后的用户名以 `prefix`（同样规整）开头的账户，`%` 与 `_` 按字面匹配；按用户名的字节序升序列出用户名大于 `after` 的至多 `limit` 个，下一页把上一页最后一个用户名传回 `after`。
     /// 用户名唯一，顺序与区间都由用户名索引给出，宽前缀每页的成本也只是一页。
     fn list_users_by_prefix(
@@ -124,6 +150,17 @@ pub trait AccountAdmin: Send + Sync + 'static {
         after: Option<&str>,
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
+
+    /// 按指定排序列与游标列出用户名前缀匹配的账户；默认委托 [`Self::list_users_by_prefix`] 以保持既有实现零破坏兼容。
+    fn list_users_by_prefix_sorted(
+        &self,
+        prefix: &str,
+        _sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send {
+        self.list_users_by_prefix(prefix, after, limit)
+    }
 
     /// 按账户 id 升序列出租户 `tenant` 里 id 大于 `after` 的成员，至多 `limit` 个，带各自的角色；租户不存在时是空表。
     /// 每条查询都带租户条件，结果里不会出现别的租户的成员。
@@ -134,6 +171,18 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send;
 
+    /// 按指定排序列与游标列出租户 `tenant` 里的成员；默认委托 [`Self::list_members_in_tenant`] 以保持既有实现零破坏兼容。
+    fn list_members_in_tenant_sorted(
+        &self,
+        tenant: &str,
+        _sort: MemberListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send {
+        let parsed = after.map(parse_id_cursor).transpose();
+        async move { self.list_members_in_tenant(tenant, parsed?, limit).await }
+    }
+
     /// 单组织默认入口：列出默认组织（`"default"`）的成员与角色。
     fn list_members(
         &self,
@@ -141,6 +190,16 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send {
         self.list_members_in_tenant(DEFAULT_TENANT, after, limit)
+    }
+
+    /// 单组织默认入口：按指定排序列与游标列出默认组织（`"default"`）的成员与角色。
+    fn list_members_sorted(
+        &self,
+        sort: MemberListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send {
+        self.list_members_in_tenant_sorted(DEFAULT_TENANT, sort, after, limit)
     }
 
     /// 停用的账户登录得到与错误密码相同的 `InvalidCredentials`，停用同时换安全戳，已有 session 在下一次校验时失效；启用只恢复登录。账户不存在返回 `NotFound`。

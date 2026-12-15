@@ -21,7 +21,7 @@ pub enum LiveErrorKind {
     Internal,
 }
 
-const UNAVAILABLE_MESSAGE: &str = "livecell page dependency unavailable";
+pub(crate) const UNAVAILABLE_MESSAGE: &str = "livecell page dependency unavailable";
 const INTERNAL_MESSAGE: &str = "livecell component failed";
 
 impl LiveErrorKind {

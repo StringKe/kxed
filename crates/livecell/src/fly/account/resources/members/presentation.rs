@@ -66,7 +66,8 @@ fn role_text<R: MemberRoleOptions>(ctx: &ClosureCtx<'_>) -> String {
 pub(super) fn table<R: MemberRoleOptions>(state: &TableState) -> Table {
     let role = BadgeColumn::make("role")
         .label(msg("fly-members-role"))
-        .format_state_using(role_text::<R>);
+        .format_state_using(role_text::<R>)
+        .sortable();
     Table::make(state)
         .column(id_column())
         .column(username_column())

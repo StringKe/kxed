@@ -1,17 +1,31 @@
-use super::super::{admin_log, after, denied, id_cursor, input_failure, page, Cursor, Read};
+use super::super::{admin_log, denied, input_failure, page_with_cursor, Read};
 use super::presentation::{self, CONFIRMED};
-use super::{username_cursor, UsersResource, SOURCE};
-use crate::fly::account::{AccountError, NewAccount};
+use super::{UsersResource, SOURCE};
+use crate::fly::account::{AccountError, NewAccount, UserListSort, UserSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
-    ResourceOperation,
+    ResourceErrorKind, ResourceOperation,
 };
 use crate::sdui::{
-    cell_text, Infolist, Link, PageLanguage, PreEscaped, RecordPage, Schema, Table, TableQuery,
-    TableState, Viewer,
+    cell_text, Infolist, Link, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table,
+    TableQuery, TableSort, TableState, Viewer,
 };
 use serde_json::Value;
+
+fn user_sort(query: &TableQuery) -> Result<UserListSort, ResourceError> {
+    match query.sort() {
+        None => Ok(UserListSort::id_desc()),
+        Some(sort) => match sort.column() {
+            "id" => Ok(UserListSort::new(UserSortColumn::Id, sort.direction())),
+            "username" => Ok(UserListSort::new(
+                UserSortColumn::Username,
+                sort.direction(),
+            )),
+            _ => Err(ResourceError::operation(ResourceErrorKind::Invalid)),
+        },
+    }
+}
 
 impl ResourceContract for UsersResource {
     type Record = Value;
@@ -50,7 +64,9 @@ impl ResourceContract for UsersResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new().cursor_pagination()
+        TableQuery::new()
+            .cursor_pagination()
+            .with_sort(TableSort::descending("id"))
     }
 
     fn form() -> Schema {
@@ -85,28 +101,29 @@ impl ResourceContract for UsersResource {
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
         let actor = self.require_authorized_actor(viewer).await?;
-        let limit = u64::from(query.per_page()) + 1;
+        let sort = user_sort(query)?;
+        let per_page = query.per_page().max(1);
+        let limit = u64::from(per_page) + 1;
         let admin = self.accounts.admin()?;
         let prefix = query.search().trim();
-        let (rows, cursor) = match prefix.is_empty() {
-            true => (
-                admin.list_users(after(query)?, limit).await?,
-                id_cursor as Cursor,
-            ),
-            false => {
-                let rows = admin.list_users_by_prefix(prefix, query.cursor(), limit);
-                (rows.await?, username_cursor as Cursor)
-            }
+        let rows = if prefix.is_empty() {
+            admin.list_users_sorted(sort, query.cursor(), limit).await?
+        } else {
+            admin
+                .list_users_by_prefix_sorted(prefix, sort, query.cursor(), limit)
+                .await?
         };
-        let rows = rows
-            .into_iter()
-            .map(|account| {
-                let row = (account.id, self.value(&account, actor));
-                self.rows.put(account.id, Some(account));
-                row
-            })
-            .collect();
-        Ok(page(rows, query.per_page(), cursor))
+        Ok(page_with_cursor(
+            rows,
+            per_page,
+            |account| sort.cursor_for(account),
+            |account| {
+                let id = account.id;
+                let value = self.value(&account, actor);
+                self.rows.put(id, Some(account));
+                Record::new(id.to_string(), value)
+            },
+        ))
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {

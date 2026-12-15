@@ -9,7 +9,7 @@ use crate::fly::i18n::{msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
     cell_text, Infolist, PageLanguage, PreEscaped, Schema, Section, Surface, Table, TableQuery,
-    TableState, TextEntry,
+    TableSort, TableState, TextEntry,
 };
 pub use labels::audit_entity_candidates;
 use labels::{action_label_key, entity_label_key};
@@ -104,7 +104,9 @@ impl ResourceContract for AuditLogResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new().cursor_pagination()
+        TableQuery::new()
+            .cursor_pagination()
+            .with_sort(TableSort::descending("created_at"))
     }
 
     fn form() -> Schema {

@@ -5,3 +5,5 @@ mod dead_letters;
 mod operator;
 mod queues;
 mod requests;
+#[cfg(test)]
+mod tests;

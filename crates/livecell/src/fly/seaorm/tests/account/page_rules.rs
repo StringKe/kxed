@@ -283,11 +283,11 @@ pub(super) async fn members_without_an_account_row_do_not_hide_later_pages(
     let members = members_page(&shared);
     let admin = member_with_auth(&shared, alice, "acme");
     let first = members.list(&admin, &first_page(1)).await.unwrap();
-    assert_eq!(usernames(&first), ["alice"]);
+    assert_eq!(usernames(&first), ["dave"]);
     assert!(next(&first).is_some());
     let rest = members
         .list(&admin, &super::pages::after(&first, 1))
         .await
         .unwrap();
-    assert_eq!(usernames(&rest), ["dave"]);
+    assert_eq!(usernames(&rest), ["alice"]);
 }

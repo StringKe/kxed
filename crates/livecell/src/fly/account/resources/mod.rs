@@ -15,8 +15,8 @@ use super::{AccountAdminRef, AccountError, SharedAccountService};
 use crate::fly::i18n::{builtin, msg};
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, Record, RecordPage, Rule, TableQuery, TextColumn,
-    TextEntry, TextInput, Viewer,
+    cell_text, BadgeColumn, ClosureCtx, Color, Record, RecordPage, Rule, TextColumn, TextEntry,
+    TextInput, Viewer,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -82,37 +82,18 @@ impl Accounts {
     }
 }
 
-/// 按 id 翻页时游标是上一页最后一个账户 id 的十进制文本。管理面只能向后翻，所以没有上一页游标。
-fn after(query: &TableQuery) -> Result<Option<i64>, ResourceError> {
-    query
-        .cursor()
-        .map(|token| {
-            token
-                .parse::<i64>()
-                .map_err(|_| ResourceError::operation(ResourceErrorKind::Invalid))
-        })
-        .transpose()
-}
-
-/// 从一页最后一行（账户 id 与记录投影）取下一页的游标。
-type Cursor = fn(i64, &Value) -> String;
-
-fn id_cursor(id: i64, _: &Value) -> String {
-    id.to_string()
-}
-
-/// 多取的那一行只用来判断后面还有没有，不进这一页。
-fn page(mut rows: Vec<(i64, Value)>, per_page: u32, cursor: Cursor) -> RecordPage {
-    let limit = per_page as usize;
+/// 多取的那一行只用来判断后面还有没有，不进这一页；管理面只支持向后翻页，故 `previous` 为 `None`。
+fn page_with_cursor<T>(
+    mut rows: Vec<T>,
+    per_page: u32,
+    cursor: impl FnOnce(&T) -> String,
+    project: impl FnMut(T) -> Record,
+) -> RecordPage {
+    let limit = per_page.max(1) as usize;
     let more = rows.len() > limit;
     rows.truncate(limit);
-    let next = rows
-        .last()
-        .filter(|_| more)
-        .map(|(id, value)| cursor(*id, value));
-    let records = rows
-        .into_iter()
-        .map(|(id, value)| Record::new(id.to_string(), value));
+    let next = rows.last().filter(|_| more).map(cursor);
+    let records = rows.into_iter().map(project);
     RecordPage::new(records).with_cursors(None, next)
 }
 
@@ -168,6 +149,7 @@ fn id_column() -> TextColumn {
         .label(msg("fly-users-id"))
         .nowrap()
         .copyable()
+        .sortable()
 }
 
 fn id_entry() -> TextEntry {
@@ -179,6 +161,7 @@ fn username_column() -> TextColumn {
         .label(msg("fly-users-username"))
         .format_state_using(username_text)
         .wrap()
+        .sortable()
 }
 
 fn username_entry() -> TextEntry {

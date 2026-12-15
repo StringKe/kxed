@@ -7,7 +7,7 @@ use crate::fly::{
 };
 use crate::sdui::{
     cell_text, BadgeColumn, Color, DateColumn, PageLanguage, PreEscaped, Schema, Table, TableQuery,
-    TableState, Text, TextColumn, Viewer,
+    TableSort, TableState, Text, TextColumn, Viewer,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -84,13 +84,15 @@ impl ResourceContract for DeadLettersResource {
     fn table(state: &TableState) -> Table {
         let failed_at = DateColumn::make("failed_at")
             .label(msg("fly-dead-letters-failed-at"))
-            .viewer_time_zone();
+            .viewer_time_zone()
+            .sortable();
         let unknown = || msg("fly-dead-letters-failure-unknown");
         Table::make(state)
             .column(
                 TextColumn::make("name")
                     .label(msg("fly-dead-letters-name"))
-                    .nowrap(),
+                    .nowrap()
+                    .sortable(),
             )
             .column(failed_at)
             .column(
@@ -115,7 +117,9 @@ impl ResourceContract for DeadLettersResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new().cursor_pagination()
+        TableQuery::new()
+            .cursor_pagination()
+            .with_sort(TableSort::descending("failed_at"))
     }
 
     fn form() -> Schema {

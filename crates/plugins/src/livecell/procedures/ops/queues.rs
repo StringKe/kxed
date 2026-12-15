@@ -5,8 +5,9 @@ use crate::livecell::ctx::AppCtxLivecell;
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
 use kxed_livecell::fly::ops::{QueueAdmin, QueueStatus};
 use kxed_livecell::sdui::widgets::iso_utc;
-use kxed_runtime::procedure::{mutation, query, ListInput};
+use kxed_runtime::procedure::{mutation, query, ListInput, SortDirection, SortKey};
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 const PAUSE: &str = "pause";
@@ -29,7 +30,7 @@ pub(super) struct QueueAction {
 #[derive(Serialize, Deserialize, kxed_core::utoipa::ToSchema)]
 pub(super) struct QueueView {
     id: String,
-    name: String,
+    pub(super) name: String,
     paused: bool,
     paused_until: Option<String>,
     scheduled: u64,
@@ -48,11 +49,82 @@ pub(super) async fn access(ctx: &AppCtx, input: Target) -> Result<Vec<String>, A
     }
 }
 
-/// 队列只有十几个，一页列完，不分页。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum QueueSortCol {
+    Name,
+    Paused,
+    Scheduled,
+    Queued,
+    Running,
+    Waiting,
+    Unfinished,
+}
+
+fn parse_sort(keys: &[SortKey]) -> Result<Vec<(QueueSortCol, SortDirection)>, AppErr> {
+    if keys.is_empty() {
+        return Ok(vec![(QueueSortCol::Name, SortDirection::Ascending)]);
+    }
+    let mut parsed = Vec::with_capacity(keys.len());
+    for key in keys {
+        let col = match key.column.as_str() {
+            "name" => QueueSortCol::Name,
+            "paused" => QueueSortCol::Paused,
+            "scheduled" => QueueSortCol::Scheduled,
+            "queued" => QueueSortCol::Queued,
+            "running" => QueueSortCol::Running,
+            "waiting" => QueueSortCol::Waiting,
+            "unfinished" => QueueSortCol::Unfinished,
+            other => {
+                return Err(AppErr::unprocessable(format!(
+                    "queues cannot be sorted by `{other}`"
+                )));
+            }
+        };
+        parsed.push((col, key.direction));
+    }
+    Ok(parsed)
+}
+
+fn sort_queues(queues: &mut [QueueStatus], sorts: &[(QueueSortCol, SortDirection)]) {
+    let tie_dir = sorts
+        .first()
+        .map_or(SortDirection::Ascending, |(_, dir)| *dir);
+    queues.sort_by(|a, b| {
+        for &(col, dir) in sorts {
+            let ord = match col {
+                QueueSortCol::Name => a.name.cmp(&b.name),
+                QueueSortCol::Paused => a.paused.cmp(&b.paused),
+                QueueSortCol::Scheduled => a.scheduled.cmp(&b.scheduled),
+                QueueSortCol::Queued => a.queued.cmp(&b.queued),
+                QueueSortCol::Running => a.running.cmp(&b.running),
+                QueueSortCol::Waiting => a.waiting.cmp(&b.waiting),
+                QueueSortCol::Unfinished => a.unfinished().cmp(&b.unfinished()),
+            };
+            let ord = if dir == SortDirection::Descending {
+                ord.reverse()
+            } else {
+                ord
+            };
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        }
+        let tie = a.name.cmp(&b.name);
+        if tie_dir == SortDirection::Descending {
+            tie.reverse()
+        } else {
+            tie
+        }
+    });
+}
+
+/// 队列只有十几个，一页列完并按请求排序键做确定性排序。
 #[query(name = "ops.queues.list")]
-pub(super) async fn list(ctx: &AppCtx, _input: ListInput) -> Result<Collection<QueueView>, AppErr> {
+pub(super) async fn list(ctx: &AppCtx, input: ListInput) -> Result<Collection<QueueView>, AppErr> {
     require_operator(ctx).await?;
-    let queues = admin(ctx)?.queues().await.map_err(app_err)?;
+    let sorts = parse_sort(&input.sort)?;
+    let mut queues = admin(ctx)?.queues().await.map_err(app_err)?;
+    sort_queues(&mut queues, &sorts);
     let limit = queues.len() as u64;
     Ok(Collection {
         data: queues.iter().map(view).collect(),

@@ -4,8 +4,9 @@ use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
 use kxed_livecell::fly::ops::{DeadLetter, QueueAdmin};
 use kxed_livecell::sdui::widgets::iso_utc;
-use kxed_runtime::procedure::{mutation, query, ListInput};
+use kxed_runtime::procedure::{mutation, query, ListInput, SortDirection, SortKey};
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 const REPLAY: &str = "replay";
@@ -13,6 +14,9 @@ const PURGE: &str = "purge";
 const REPLAY_SELECTED: &str = "replay_selected";
 const PURGE_SELECTED: &str = "purge_selected";
 const REPLAY_EVENT: &str = "dead_letter.replay";
+const SORTED_CURSOR_PREFIX: &str = "idx:";
+const MAX_SORTED_DEAD_LETTERS: usize = 2_000;
+const PAGE_SCAN_BATCH: usize = 100;
 
 #[derive(Serialize, Deserialize, kxed_core::garde::Validate, kxed_core::utoipa::ToSchema)]
 pub(super) struct Target {
@@ -32,8 +36,8 @@ pub(super) struct DeadLetterAction {
 
 #[derive(Serialize, Deserialize, kxed_core::utoipa::ToSchema)]
 pub(super) struct DeadLetterView {
-    id: String,
-    name: String,
+    pub(super) id: String,
+    pub(super) name: String,
     failed_at: String,
     failure_code: Option<String>,
     failure: Option<String>,
@@ -48,6 +52,74 @@ pub(super) async fn access(ctx: &AppCtx, input: Target) -> Result<Vec<String>, A
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DeadLetterSortCol {
+    FailedAt,
+    Name,
+}
+
+fn parse_sort(keys: &[SortKey]) -> Result<Vec<(DeadLetterSortCol, SortDirection)>, AppErr> {
+    if keys.is_empty() {
+        return Ok(vec![(
+            DeadLetterSortCol::FailedAt,
+            SortDirection::Descending,
+        )]);
+    }
+    let mut parsed = Vec::with_capacity(keys.len());
+    for key in keys {
+        let col = match key.column.as_str() {
+            "failed_at" => DeadLetterSortCol::FailedAt,
+            "name" => DeadLetterSortCol::Name,
+            other => {
+                return Err(AppErr::unprocessable(format!(
+                    "dead letters cannot be sorted by `{other}`"
+                )));
+            }
+        };
+        parsed.push((col, key.direction));
+    }
+    Ok(parsed)
+}
+
+fn parse_offset_cursor(raw: Option<&str>) -> Result<usize, AppErr> {
+    let Some(raw) = raw else {
+        return Ok(0);
+    };
+    let Some(num) = raw.strip_prefix(SORTED_CURSOR_PREFIX) else {
+        return Err(AppErr::unprocessable("the dead letter cursor is invalid"));
+    };
+    num.parse::<usize>()
+        .map_err(|_| AppErr::unprocessable("the dead letter cursor is invalid"))
+}
+
+fn sort_dead_letters(letters: &mut [DeadLetter], sorts: &[(DeadLetterSortCol, SortDirection)]) {
+    let tie_dir = sorts
+        .first()
+        .map_or(SortDirection::Descending, |(_, dir)| *dir);
+    letters.sort_by(|a, b| {
+        for &(col, dir) in sorts {
+            let ord = match col {
+                DeadLetterSortCol::FailedAt => a.failed_at.cmp(&b.failed_at),
+                DeadLetterSortCol::Name => a.name.cmp(&b.name),
+            };
+            let ord = if dir == SortDirection::Descending {
+                ord.reverse()
+            } else {
+                ord
+            };
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        }
+        let tie = a.id.cmp(&b.id);
+        if tie_dir == SortDirection::Descending {
+            tie.reverse()
+        } else {
+            tie
+        }
+    });
+}
+
 #[query(name = "ops.dead_letters.list")]
 pub(super) async fn list(
     ctx: &AppCtx,
@@ -55,16 +127,57 @@ pub(super) async fn list(
 ) -> Result<Collection<DeadLetterView>, AppErr> {
     require_operator(ctx).await?;
     let limit = input.per_page_within(100) as usize;
-    let page = admin(ctx)?
-        .dead_letters(input.after.as_deref(), limit)
-        .await
-        .map_err(app_err)?;
-    let has_more = page.next.is_some();
+    let sorts = parse_sort(&input.sort)?;
+    let admin = admin(ctx)?;
+    let native_asc = sorts.as_slice() == [(DeadLetterSortCol::FailedAt, SortDirection::Ascending)]
+        && input
+            .after
+            .as_deref()
+            .is_none_or(|cursor| !cursor.starts_with(SORTED_CURSOR_PREFIX));
+    if native_asc {
+        let page = admin
+            .dead_letters(input.after.as_deref(), limit)
+            .await
+            .map_err(app_err)?;
+        let has_more = page.next.is_some();
+        return Ok(Collection {
+            data: page.letters.iter().map(view).collect(),
+            meta: PageMeta::Cursor {
+                limit: limit as u64,
+                next_cursor: page.next,
+                has_more,
+            },
+            links: PageLinks::default(),
+        });
+    }
+    let offset = parse_offset_cursor(input.after.as_deref())?;
+    let mut collected = Vec::new();
+    let mut cursor: Option<String> = None;
+    while collected.len() < MAX_SORTED_DEAD_LETTERS {
+        let batch = (MAX_SORTED_DEAD_LETTERS - collected.len()).min(PAGE_SCAN_BATCH);
+        let page = admin
+            .dead_letters(cursor.as_deref(), batch)
+            .await
+            .map_err(app_err)?;
+        collected.extend(page.letters);
+        match page.next {
+            Some(next) if collected.len() < MAX_SORTED_DEAD_LETTERS => cursor = Some(next),
+            _ => break,
+        }
+    }
+    sort_dead_letters(&mut collected, &sorts);
+    let end = (offset + limit).min(collected.len());
+    let has_more = end < collected.len();
+    let slice = if offset < collected.len() {
+        &collected[offset..end]
+    } else {
+        &[]
+    };
     Ok(Collection {
-        data: page.letters.iter().map(view).collect(),
+        data: slice.iter().map(view).collect(),
         meta: PageMeta::Cursor {
             limit: limit as u64,
-            next_cursor: page.next,
+            next_cursor: has_more.then(|| format!("{SORTED_CURSOR_PREFIX}{end}")),
             has_more,
         },
         links: PageLinks::default(),

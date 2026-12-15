@@ -24,6 +24,22 @@ pub struct AuditLogEntry {
     pub created_at: DateTimeUtc,
 }
 
+/// 审计日志查询排序方式；均命中 `(created_at, id)` 联合索引或 `PRIMARY KEY (id)`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditLogOrder {
+    CreatedAtDesc,
+    CreatedAtAsc,
+    IdDesc,
+    IdAsc,
+}
+
+/// 审计日志游标边界，与 [`AuditLogOrder`] 一一对应。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditLogCursor {
+    CreatedAt { created_at: DateTimeUtc, id: i64 },
+    Id(i64),
+}
+
 /// 审计日志按条件查询参数，供 [`super::AuditLogStore::query`] 与 SQL 底层查询共用。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AuditLogQuery {
@@ -43,6 +59,10 @@ pub struct AuditLogQuery {
     pub limit: Option<u64>,
     /// 为 `true` 时按 `created_at DESC, id DESC` 排序；否则按 `id DESC` 排序。
     pub order_by_created_at_desc: bool,
+    /// 显式排序方式；设置时优先于 `order_by_created_at_desc`。
+    pub order: Option<AuditLogOrder>,
+    /// 显式游标边界；设置时优先于 `before_id`。
+    pub cursor: Option<AuditLogCursor>,
 }
 
 /// [`AuditLogQuery::actors`] 的一项：`actor_type` 为 `None` 时只按 `actor_id` 匹配。
@@ -177,15 +197,45 @@ pub async fn query_on(
     if let Some(to) = query.created_to {
         select.and_where(Expr::col(row::Col::CreatedAt).lt(to));
     }
-    if let Some(before_id) = query.before_id {
+    let order = query.order.unwrap_or(if query.order_by_created_at_desc {
+        AuditLogOrder::CreatedAtDesc
+    } else {
+        AuditLogOrder::IdDesc
+    });
+    let ascending = matches!(order, AuditLogOrder::CreatedAtAsc | AuditLogOrder::IdAsc);
+    if let Some(cursor) = query.cursor {
+        match cursor {
+            AuditLogCursor::CreatedAt { created_at, id } => {
+                // `created_at` 与 `id` 均非空，行值比较直接命中 `(created_at, id)` 联合索引。
+                let lhs = Expr::tuple([Expr::col(row::Col::CreatedAt), Expr::col(row::Col::Id)]);
+                let rhs = Expr::tuple([Expr::val(created_at), Expr::val(id)]);
+                select.and_where(if ascending { lhs.gt(rhs) } else { lhs.lt(rhs) });
+            }
+            AuditLogCursor::Id(id) => {
+                let col = Expr::col(row::Col::Id);
+                select.and_where(if ascending { col.gt(id) } else { col.lt(id) });
+            }
+        }
+    } else if let Some(before_id) = query.before_id {
         select.and_where(Expr::col(row::Col::Id).lt(before_id));
     }
-    if query.order_by_created_at_desc {
-        select
-            .order_by(row::Col::CreatedAt, Order::Desc)
-            .order_by(row::Col::Id, Order::Desc);
-    } else {
-        select.order_by(row::Col::Id, Order::Desc);
+    match order {
+        AuditLogOrder::CreatedAtDesc => {
+            select
+                .order_by(row::Col::CreatedAt, Order::Desc)
+                .order_by(row::Col::Id, Order::Desc);
+        }
+        AuditLogOrder::CreatedAtAsc => {
+            select
+                .order_by(row::Col::CreatedAt, Order::Asc)
+                .order_by(row::Col::Id, Order::Asc);
+        }
+        AuditLogOrder::IdDesc => {
+            select.order_by(row::Col::Id, Order::Desc);
+        }
+        AuditLogOrder::IdAsc => {
+            select.order_by(row::Col::Id, Order::Asc);
+        }
     }
     if let Some(limit) = query.limit {
         select.limit(limit);

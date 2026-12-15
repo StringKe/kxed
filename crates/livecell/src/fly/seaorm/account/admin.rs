@@ -6,7 +6,8 @@ use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountPrincipal,
-    AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
+    AccountRecord, AccountTenant, MemberListSort, MemberRecord, NewAccount, TenantListSort,
+    TotpRekey, UserListSort,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DbErr, SqlErr};
@@ -149,6 +150,15 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::list_tenants(self, after, limit).await
     }
 
+    async fn list_tenants_sorted(
+        &self,
+        sort: TenantListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        Self::list_tenants_sorted(self, sort, after, limit).await
+    }
+
     fn min_password_chars(&self) -> usize {
         self.passwords.min_chars()
     }
@@ -184,6 +194,15 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::list_users(self, after, limit).await
     }
 
+    async fn list_users_sorted(
+        &self,
+        sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        Self::list_users_sorted(self, sort, after, limit).await
+    }
+
     async fn list_users_by_prefix(
         &self,
         prefix: &str,
@@ -193,6 +212,16 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::list_users_by_prefix(self, prefix, after, limit).await
     }
 
+    async fn list_users_by_prefix_sorted(
+        &self,
+        prefix: &str,
+        sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        Self::list_users_by_prefix_sorted(self, prefix, sort, after, limit).await
+    }
+
     async fn list_members_in_tenant(
         &self,
         tenant: &str,
@@ -200,6 +229,16 @@ impl AccountAdmin for SeaOrmAccountService {
         limit: u64,
     ) -> Result<Vec<MemberRecord>, AccountError> {
         Self::list_members_in_tenant(self, tenant, after, limit).await
+    }
+
+    async fn list_members_in_tenant_sorted(
+        &self,
+        tenant: &str,
+        sort: MemberListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
+        Self::list_members_in_tenant_sorted(self, tenant, sort, after, limit).await
     }
 
     async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {

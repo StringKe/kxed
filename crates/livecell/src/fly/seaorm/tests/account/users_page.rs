@@ -7,6 +7,7 @@ use super::pages::{
 use super::{fixture, source, Fixture, PASSWORD};
 use crate::fly::account::{AccountLogin, SharedAccountService};
 use crate::fly::{ActionTarget, ResourceContract, ResourceErrorKind, ResourceOperation};
+use crate::sdui::TableSort;
 use sea_orm::DatabaseConnection;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -47,10 +48,11 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     }
 
     let all = pages.list(&operator, &first_page(10)).await.unwrap();
-    assert_eq!(usernames(&all), ["alice", "bob", "carol", "dave"]);
+    assert_eq!(usernames(&all), ["dave", "carol", "bob", "alice"]);
     let first = pages.list(&operator, &first_page(3)).await.unwrap();
+    assert_eq!(usernames(&first), ["dave", "carol", "bob"]);
     let rest = pages.list(&operator, &after(&first, 3)).await.unwrap();
-    assert_eq!(usernames(&rest), ["dave"]);
+    assert_eq!(usernames(&rest), ["alice"]);
     let searched = first_page(10).with_search(" DA");
     let searched = pages.list(&operator, &searched).await.unwrap();
     assert_eq!(usernames(&searched), ["dave"]);
@@ -107,10 +109,20 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     let taken = json!({"username": "erin", "password": PASSWORD});
     let taken = pages.create(&operator, &taken).await;
     assert_eq!(failure(taken), on(ResourceErrorKind::Conflict, "username"));
-    // 搜索时按用户名翻页，游标是上一页最后一个用户名。
+    // 默认按 id 倒序翻页，显式切到用户名升序时游标是上一页最后一个用户名。
     let ernie = json!({"username": "ernie", "password": PASSWORD});
     pages.create(&operator, &ernie).await.unwrap();
-    let mut query = first_page(1).with_search("er");
+    let mut default_search = first_page(1).with_search("er");
+    let first_by_id = pages.list(&operator, &default_search).await.unwrap();
+    assert_eq!(usernames(&first_by_id), ["ernie"]);
+    default_search.set_cursor(next(&first_by_id));
+    let rest_by_id = pages.list(&operator, &default_search).await.unwrap();
+    assert_eq!(usernames(&rest_by_id), ["erin"]);
+    assert_eq!(next(&rest_by_id), None);
+
+    let mut query = first_page(1)
+        .with_search("er")
+        .with_sort(TableSort::ascending("username"));
     let first = pages.list(&operator, &query).await.unwrap();
     assert_eq!(usernames(&first), ["erin"]);
     assert_eq!(next(&first).as_deref(), Some("erin"));

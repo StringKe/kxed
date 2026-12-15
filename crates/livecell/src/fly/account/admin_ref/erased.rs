@@ -1,5 +1,6 @@
 use crate::fly::account::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberListSort, MemberRecord,
+    NewAccount, TenantListSort, TotpRekey, UserListSort,
 };
 use crate::sdui::ComponentFuture;
 use std::any::Any;
@@ -23,6 +24,12 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
         after: Option<&'a str>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountTenant>>;
+    fn list_tenants_sorted<'a>(
+        &'a self,
+        sort: TenantListSort,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountTenant>>;
     fn min_password_chars(&self) -> usize;
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
     fn find_user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
@@ -30,9 +37,22 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
     fn find_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>>;
     fn find_security_stamp(&self, user: i64) -> AdminFuture<'_, Option<String>>;
     fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
+    fn list_users_sorted<'a>(
+        &'a self,
+        sort: UserListSort,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountRecord>>;
     fn list_users_by_prefix<'a>(
         &'a self,
         prefix: &'a str,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountRecord>>;
+    fn list_users_by_prefix_sorted<'a>(
+        &'a self,
+        prefix: &'a str,
+        sort: UserListSort,
         after: Option<&'a str>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountRecord>>;
@@ -40,6 +60,13 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
         &'a self,
         tenant: &'a str,
         after: Option<i64>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<MemberRecord>>;
+    fn list_members_sorted<'a>(
+        &'a self,
+        tenant: &'a str,
+        sort: MemberListSort,
+        after: Option<&'a str>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<MemberRecord>>;
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()>;
@@ -91,6 +118,15 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::list_tenants(self, after, limit))
     }
 
+    fn list_tenants_sorted<'a>(
+        &'a self,
+        sort: TenantListSort,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountTenant>> {
+        Box::pin(AccountAdmin::list_tenants_sorted(self, sort, after, limit))
+    }
+
     fn min_password_chars(&self) -> usize {
         AccountAdmin::min_password_chars(self)
     }
@@ -119,6 +155,15 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::list_users(self, after, limit))
     }
 
+    fn list_users_sorted<'a>(
+        &'a self,
+        sort: UserListSort,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountRecord>> {
+        Box::pin(AccountAdmin::list_users_sorted(self, sort, after, limit))
+    }
+
     fn list_users_by_prefix<'a>(
         &'a self,
         prefix: &'a str,
@@ -130,6 +175,18 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         ))
     }
 
+    fn list_users_by_prefix_sorted<'a>(
+        &'a self,
+        prefix: &'a str,
+        sort: UserListSort,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountRecord>> {
+        Box::pin(AccountAdmin::list_users_by_prefix_sorted(
+            self, prefix, sort, after, limit,
+        ))
+    }
+
     fn list_members<'a>(
         &'a self,
         tenant: &'a str,
@@ -138,6 +195,18 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
     ) -> AdminFuture<'a, Vec<MemberRecord>> {
         Box::pin(AccountAdmin::list_members_in_tenant(
             self, tenant, after, limit,
+        ))
+    }
+
+    fn list_members_sorted<'a>(
+        &'a self,
+        tenant: &'a str,
+        sort: MemberListSort,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<MemberRecord>> {
+        Box::pin(AccountAdmin::list_members_in_tenant_sorted(
+            self, tenant, sort, after, limit,
         ))
     }
 

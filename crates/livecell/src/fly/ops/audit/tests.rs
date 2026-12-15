@@ -231,9 +231,16 @@ fn actor_filter_text_yields_typed_and_bare_candidates() {
 
 #[test]
 fn table_defaults_use_cursor_pagination_with_25_per_page() {
+    use crate::sdui::table::MemoryRecords;
+
     let defaults = AuditLogResource::table_defaults();
     assert_eq!(defaults.per_page(), 25);
     assert!(defaults.uses_cursor());
+    assert_eq!(defaults.sort(), Some(&TableSort::descending("created_at")));
+
+    let state = TableState::new("audit_logs", MemoryRecords::new([]));
+    let caps = AuditLogResource::table(&state).capabilities();
+    assert!(caps.allows_sort("created_at"));
 }
 
 #[tokio::test]

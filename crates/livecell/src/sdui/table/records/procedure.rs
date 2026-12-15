@@ -2,10 +2,18 @@
 //! 列可见性、列顺序与密度只影响展示，不进 input；分组汇总、树形子行与展开行没有 JSON 形状，需要它们的表格保留自定义数据源。
 
 use super::{Record, RecordError, RecordPage, RecordSource, SharedRecordSource};
+use crate::live::UNAVAILABLE_MESSAGE;
+use crate::sdui::i18n::builtin;
 use crate::sdui::table::query::{FilterMatch, TablePagination, TableQuery};
-use crate::sdui::{EventCtx, LiveError, LiveErrorKind, LiveResult, MountCtx, OwnedProcedures};
+use crate::sdui::{
+    EventCtx, Language, LiveError, LiveErrorKind, LiveResult, MountCtx, OwnedProcedures,
+};
 use serde_json::{json, Map, Value};
 use std::future::Future;
+
+const DEFAULT_UNCONFIRMED_MESSAGE: &str =
+    "The operation may have taken effect. Check the result before retrying.";
+const DEFAULT_FORBIDDEN_MESSAGE: &str = "You do not have permission to do this.";
 
 /// `TableQuery` 对应的 `ListInput`：空搜索与缺省分页不写出，服务端按列表规格判定列名。
 pub fn list_input(query: &TableQuery) -> Map<String, Value> {
@@ -81,14 +89,40 @@ pub fn record_page(output: Value, key_field: &str) -> Result<RecordPage, RecordE
 }
 
 /// 取数失败的四态：401 与 403 是拒绝，404 是空页，校验与冲突不重试，其余可重试。
+/// 文案为空或框架固定英文时绑定内置 i18n 键（含带框架错误码如 `busy`/`timeout` 的情况），保留业务自定义文案不覆盖。
 pub fn record_failure(error: LiveError) -> Result<RecordPage, RecordError> {
+    let raw = error.message();
     match error.kind() {
-        LiveErrorKind::Forbidden => Err(RecordError::forbidden(error.message())),
-        LiveErrorKind::NotFound => Ok(RecordPage::new([])),
-        LiveErrorKind::Invalid | LiveErrorKind::Conflict => {
-            Err(RecordError::permanent(error.message()))
+        LiveErrorKind::Forbidden => {
+            if raw.is_empty() || raw == DEFAULT_FORBIDDEN_MESSAGE {
+                let message = builtin().message("sdui-record-error-forbidden");
+                Err(RecordError::forbidden(message.text(&Language::default()))
+                    .with_builtin_message(message))
+            } else {
+                Err(RecordError::forbidden(raw))
+            }
         }
-        _ => Err(RecordError::new(error.message())),
+        LiveErrorKind::NotFound => Ok(RecordPage::new([])),
+        LiveErrorKind::Invalid | LiveErrorKind::Conflict => Err(RecordError::permanent(raw)),
+        LiveErrorKind::Unconfirmed => {
+            if raw.is_empty() || raw == DEFAULT_UNCONFIRMED_MESSAGE {
+                Err(RecordError::translated(
+                    builtin().message("sdui-record-error-unconfirmed"),
+                ))
+            } else {
+                Err(RecordError::new(raw))
+            }
+        }
+        LiveErrorKind::Unavailable => {
+            if raw.is_empty() || raw == UNAVAILABLE_MESSAGE {
+                Err(RecordError::translated(
+                    builtin().message("sdui-record-error-unavailable"),
+                ))
+            } else {
+                Err(RecordError::new(raw))
+            }
+        }
+        _ => Err(RecordError::new(raw)),
     }
 }
 

@@ -205,7 +205,7 @@ impl RecordSource for Users {
 | `forbidden` | `RecordError::forbidden`（永久错误子类）仅渲染 `forbidden_heading`、错误说明与 `forbidden_actions(..)`，不混入空态动作 |
 
 - **错误多语言** `RecordError` 用 `with_builtin_message(builtin.message(key))` 或 `RecordError::translated(...)` 绑定目录（渲染调 `localized_message(ctx)`，日志读 `message()`，与 `ResourceError` 互转，见[界面语言](SDUI.md#界面语言)）。
-- **内置错误与日志** SDUI 取数错误带 `sdui-record-error-` 前缀。主键缺失/重复或分页模式不匹配时提示联系管理员，并在 `kxed::livecell` warn 日志记录 `reason`（`missing_key`、`duplicate_key`、`pagination_mode_mismatch`）。
+- **内置错误与日志** SDUI 取数错误带 `sdui-record-error-` 前缀。主键缺失/重复或分页模式不匹配时提示联系管理员，并在 `kxed::livecell` warn 日志记录 `reason`（`missing_key`、`duplicate_key`、`pagination_mode_mismatch`）。`record_failure` 对框架默认文案或空串的 `Unconfirmed`、`Unavailable` 与 `Forbidden` 分别绑定 `sdui-record-error-unconfirmed`、`sdui-record-error-unavailable` 与 `sdui-record-error-forbidden`（保留业务自定义文案不覆盖），应用可在自身 `.ftl` 目录覆写这些键。
 
 ### URL 参数和内部状态
 

@@ -266,3 +266,85 @@ async fn seaorm_audit_log_wraps_custom_audit_log_store() {
     assert_eq!(rows[0].entity, "custom");
     assert_eq!(source.entry(1).await.unwrap().unwrap().action, "ping");
 }
+
+#[tokio::test]
+async fn entries_sorted_supports_bidirectional_created_at_and_id_cursors() {
+    use kxed_livecell::fly::ops::{AuditLogSort, AuditLogSortColumn};
+    use kxed_livecell::fly::sdui::SortDirection;
+    use kxed_livecell::fly::ResourceErrorKind;
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let manager = SchemaManager::new(&db);
+    for migration in Migrator::migrations() {
+        migration.up(&manager).await.unwrap();
+    }
+    // 刻意制造 id 与 created_at 顺序不同、以及同秒不同 id；使用 SeaORM SQLite 写入同口径的 +00:00 RFC 3339 文本。
+    for (id, subject_id, created_at) in [
+        (10, "s1", "2026-02-01T10:00:00+00:00"),
+        (20, "s2", "2026-02-01T10:00:00+00:00"),
+        (30, "s3", "2026-02-01T09:00:00+00:00"),
+        (40, "s4", "2026-02-01T11:00:00+00:00"),
+    ] {
+        db.execute_unprepared(&format!(
+            "INSERT INTO kxed_audit_log (id, kind, subject, subject_id, tenant_id, action, changes, actor_type, actor_id, created_at) \
+             VALUES ({id}, 'record', 'orders', '{subject_id}', '', 'update', '{{}}', 'user', 'alice', '{created_at}')"
+        ))
+        .await
+        .unwrap();
+    }
+    let source = SeaOrmAuditLog::new(db);
+    let filter = AuditLogFilter::default();
+
+    // 1. created_at DESC（默认）：40(11:00) -> 20(10:00) -> 10(10:00) -> 30(09:00)
+    let desc = AuditLogSort::new(AuditLogSortColumn::CreatedAt, SortDirection::Descending);
+    let p1 = source
+        .entries_sorted(&filter, Some(desc), None, 2)
+        .await
+        .unwrap();
+    assert_eq!(p1.iter().map(|r| r.id).collect::<Vec<_>>(), [40, 20]);
+    let c1 = format!("{}|{}", p1[1].created_at, p1[1].id);
+    let p2 = source
+        .entries_sorted(&filter, Some(desc), Some(&c1), 2)
+        .await
+        .unwrap();
+    assert_eq!(p2.iter().map(|r| r.id).collect::<Vec<_>>(), [10, 30]);
+
+    // 2. created_at ASC：30(09:00) -> 10(10:00) -> 20(10:00) -> 40(11:00)
+    let asc = AuditLogSort::new(AuditLogSortColumn::CreatedAt, SortDirection::Ascending);
+    let a1 = source
+        .entries_sorted(&filter, Some(asc), None, 2)
+        .await
+        .unwrap();
+    assert_eq!(a1.iter().map(|r| r.id).collect::<Vec<_>>(), [30, 10]);
+    let ca1 = format!("{}|{}", a1[1].created_at, a1[1].id);
+    let a2 = source
+        .entries_sorted(&filter, Some(asc), Some(&ca1), 2)
+        .await
+        .unwrap();
+    assert_eq!(a2.iter().map(|r| r.id).collect::<Vec<_>>(), [20, 40]);
+
+    // 3. id ASC / DESC 与旧纯数字游标兼容、非法游标返回 Invalid。
+    let id_asc = AuditLogSort::new(AuditLogSortColumn::Id, SortDirection::Ascending);
+    let ia1 = source
+        .entries_sorted(&filter, Some(id_asc), None, 2)
+        .await
+        .unwrap();
+    assert_eq!(ia1.iter().map(|r| r.id).collect::<Vec<_>>(), [10, 20]);
+    let ia2 = source
+        .entries_sorted(&filter, Some(id_asc), Some("20"), 2)
+        .await
+        .unwrap();
+    assert_eq!(ia2.iter().map(|r| r.id).collect::<Vec<_>>(), [30, 40]);
+
+    let legacy = source
+        .entries_sorted(&filter, Some(desc), Some("30"), 10)
+        .await
+        .unwrap();
+    assert_eq!(legacy.iter().map(|r| r.id).collect::<Vec<_>>(), [20, 10]);
+
+    let bad = source
+        .entries_sorted(&filter, Some(desc), Some("not-a-cursor"), 10)
+        .await
+        .unwrap_err();
+    assert_eq!(bad.kind(), ResourceErrorKind::Invalid);
+}

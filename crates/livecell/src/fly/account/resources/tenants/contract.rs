@@ -1,15 +1,30 @@
-use super::super::{admin_log, denied};
+use super::super::{admin_log, denied, page_with_cursor};
 use super::{presentation, TenantsResource, SOURCE};
-use crate::fly::account::AccountError;
+use crate::fly::account::{AccountError, TenantListSort, TenantSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourceRoutes,
+    ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
+    ResourceRoutes,
 };
 use crate::sdui::{
     cell_text, Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery,
-    TableState, Viewer,
+    TableSort, TableState, Viewer,
 };
 use serde_json::Value;
+
+fn tenant_sort(query: &TableQuery) -> Result<TenantListSort, ResourceError> {
+    match query.sort() {
+        None => Ok(TenantListSort::id_asc()),
+        Some(sort) => match sort.column() {
+            "id" => Ok(TenantListSort::new(TenantSortColumn::Id, sort.direction())),
+            "name" => Ok(TenantListSort::new(
+                TenantSortColumn::Name,
+                sort.direction(),
+            )),
+            _ => Err(ResourceError::operation(ResourceErrorKind::Invalid)),
+        },
+    }
+}
 
 impl ResourceContract for TenantsResource {
     type Record = Value;
@@ -53,7 +68,9 @@ impl ResourceContract for TenantsResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new().cursor_pagination()
+        TableQuery::new()
+            .cursor_pagination()
+            .with_sort(TableSort::ascending("id"))
     }
 
     fn form() -> Schema {
@@ -93,20 +110,20 @@ impl ResourceContract for TenantsResource {
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
         let _actor = self.require_authorized_actor(viewer).await?;
+        let sort = tenant_sort(query)?;
         let per_page = query.per_page().max(1);
         let limit = u64::from(per_page) + 1;
-        let mut rows = self
+        let rows = self
             .accounts
             .admin()?
-            .list_tenants(query.cursor(), limit)
+            .list_tenants_sorted(sort, query.cursor(), limit)
             .await?;
-        let more = rows.len() > per_page as usize;
-        rows.truncate(per_page as usize);
-        let next = rows.last().filter(|_| more).map(|tenant| tenant.id.clone());
-        let records = rows
-            .into_iter()
-            .map(|tenant| Record::new(tenant.id.clone(), presentation::value(&tenant)));
-        Ok(RecordPage::new(records).with_cursors(None, next))
+        Ok(page_with_cursor(
+            rows,
+            per_page,
+            |tenant| sort.cursor_for(tenant),
+            |tenant| Record::new(tenant.id.clone(), presentation::value(&tenant)),
+        ))
     }
 
     async fn find(&self, viewer: &Viewer, id: &String) -> Result<Value, ResourceError> {

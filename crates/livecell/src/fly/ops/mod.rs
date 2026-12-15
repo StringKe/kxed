@@ -14,8 +14,8 @@ mod tests;
 pub use admin::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 pub use audit::{audit_entity_candidates, AuditLogResource};
 pub use audit_log::{
-    AuditActorMatch, AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource,
-    AuditSubjectBatchResolver,
+    AuditActorMatch, AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSort,
+    AuditLogSortColumn, AuditLogSource, AuditSubjectBatchResolver,
 };
 pub use dead_letters::DeadLettersResource;
 pub use queues::QueuesResource;

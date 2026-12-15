@@ -1,11 +1,12 @@
 //! 管理面的租户查询与成员管理。成员角色是租户与行级授权的唯一依据。
 
 use super::roster::record;
+use super::sorting::{after_expr, sql_order};
 use super::tables::{decode_row, MembershipCol, MembershipRow, UserCol, UserRow};
 use super::{unavailable, SeaOrmAccountService};
 use crate::fly::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, MemberRecord, MembershipChange,
-    DEFAULT_TENANT,
+    decode_member_cursor, is_valid_account_name, is_valid_tenant_id, parse_id_cursor, AccountError,
+    MemberListSort, MemberRecord, MemberSortColumn, MembershipChange, DEFAULT_TENANT,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query};
 use sea_orm::{ConnectionTrait, FromQueryResult, SqlErr};
@@ -185,8 +186,27 @@ impl SeaOrmAccountService {
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<MemberRecord>, AccountError> {
+        let after = after.map(|id| id.to_string());
+        self.list_members_in_tenant_sorted(
+            tenant,
+            MemberListSort::id_asc(),
+            after.as_deref(),
+            limit,
+        )
+        .await
+    }
+
+    /// 按指定索引列与方向列出租户成员：`Id` 走 `(tenant_id, user_id)`，`Role` 走 `(tenant_id, role)` + 同向 `user_id`，`Username` 联表 `users` 按同向 `(username, user_id)`。
+    pub async fn list_members_in_tenant_sorted(
+        &self,
+        tenant: &str,
+        sort: MemberListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
         let users = self.tables.users_iden();
         let memberships = self.tables.memberships_iden();
+        let order = sql_order(sort.direction);
         let mut query = Query::select();
         for col in UserCol::ALL {
             query.column((users.clone(), col));
@@ -200,10 +220,49 @@ impl SeaOrmAccountService {
                     .equals((users, UserCol::Id)),
             )
             .and_where(Expr::col((memberships.clone(), MembershipCol::TenantId)).eq(tenant))
-            .order_by((memberships.clone(), MembershipCol::UserId), Order::Asc)
             .limit(limit);
-        if let Some(after) = after {
-            query.and_where(Expr::col((memberships, MembershipCol::UserId)).gt(after));
+        match sort.column {
+            MemberSortColumn::Id => {
+                if let Some(cursor) = after.map(parse_id_cursor).transpose()? {
+                    query.and_where(after_expr(
+                        sort.direction,
+                        Expr::col((memberships.clone(), MembershipCol::UserId)),
+                        Expr::val(cursor),
+                    ));
+                }
+                query.order_by((memberships, MembershipCol::UserId), order);
+            }
+            MemberSortColumn::Role => {
+                if let Some((cursor_role, cursor_user_id)) =
+                    after.map(decode_member_cursor).transpose()?
+                {
+                    let lhs = Expr::tuple([
+                        Expr::col((memberships.clone(), MembershipCol::Role)),
+                        Expr::col((memberships.clone(), MembershipCol::UserId)),
+                    ]);
+                    let rhs = Expr::tuple([Expr::val(cursor_role), Expr::val(cursor_user_id)]);
+                    query.and_where(after_expr(sort.direction, lhs, rhs));
+                }
+                query
+                    .order_by((memberships.clone(), MembershipCol::Role), order.clone())
+                    .order_by((memberships, MembershipCol::UserId), order);
+            }
+            MemberSortColumn::Username => {
+                let bytes = self.username_bytes_expr();
+                if let Some((cursor_username, cursor_user_id)) =
+                    after.map(decode_member_cursor).transpose()?
+                {
+                    let lhs = Expr::tuple([
+                        bytes.clone(),
+                        Expr::col((memberships.clone(), MembershipCol::UserId)),
+                    ]);
+                    let rhs = Expr::tuple([Expr::val(cursor_username), Expr::val(cursor_user_id)]);
+                    query.and_where(after_expr(sort.direction, lhs, rhs));
+                }
+                query
+                    .order_by_expr(bytes, order.clone())
+                    .order_by((memberships, MembershipCol::UserId), order);
+            }
         }
         let rows: Vec<MemberJoinRow> = self
             .db

@@ -156,10 +156,10 @@ mod presentation_tests {
         );
         state.load().await;
         let tbl = table(&state);
-        assert!(tbl
-            .capabilities()
-            .declared_columns()
-            .contains(&"id".to_owned()));
+        let caps = tbl.capabilities();
+        assert!(caps.declared_columns().contains(&"id".to_owned()));
+        let sortable: Vec<&str> = caps.sortable_columns().collect();
+        assert_eq!(sortable, vec!["id", "username"]);
         let html = tbl.render_to_string();
         assert!(html.contains("alice"), "{html}");
         assert!(html.contains(r#"type="checkbox" value="id""#), "{html}");

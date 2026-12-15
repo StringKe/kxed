@@ -1,18 +1,22 @@
 //! 只读操作审计日志页的 procedure：直接读框架已有 `kxed_audit_log` 表（经 `AuditLogSource`），支持按 `kind`、`entity`、`subject_id`、`actor_id` 与日期区间筛选、游标分页，详情页附漂亮格式化 JSON 与脱敏字段摘要。
 
+mod view;
+
 use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
 use kxed_livecell::fly::ops::{
     audit_entity_candidates, AuditActorMatch, AuditLogFilter, AuditLogPresenter, AuditLogRecord,
-    AuditLogSource,
+    AuditLogSort, AuditLogSortColumn, AuditLogSource,
 };
 use kxed_livecell::fly::{UtcRange, ViewerTimezone};
 use kxed_livecell::{Language, LivecellRuntime};
-use kxed_runtime::procedure::{query, FilterValue, ListInput};
+use kxed_runtime::procedure::{query, FilterValue, ListInput, SortKey};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+#[cfg(all(test, feature = "livecell-fly-seaorm"))]
+pub(crate) use view::view;
+pub(crate) use view::{view_with_names, AuditLogView};
 
 const DEFAULT_AUDIT_LOG_PER_PAGE: u32 = 25;
 const MAX_AUDIT_LOG_PER_PAGE: u32 = 100;
@@ -29,28 +33,6 @@ pub(super) struct Target {
     id: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, kxed_core::utoipa::ToSchema)]
-pub(crate) struct AuditLogView {
-    id: String,
-    created_at: String,
-    kind: String,
-    entity: String,
-    entity_label: Option<String>,
-    subject_id: String,
-    subject_label: String,
-    tenant_id: Option<String>,
-    action: String,
-    action_label: Option<String>,
-    actor_type: String,
-    actor_id: Option<String>,
-    actor: String,
-    actor_label: String,
-    changes: Value,
-    changes_pretty: String,
-    redacted_fields: Vec<String>,
-    redacted_summary: Option<String>,
-}
-
 /// 列表与详情都只给运维；审计日志严格只读，没有新建、编辑与删除。
 #[query(name = "ops.audit_log.access")]
 pub(super) async fn access(ctx: &AppCtx, input: Target) -> Result<Vec<String>, AppErr> {
@@ -61,22 +43,14 @@ pub(super) async fn access(ctx: &AppCtx, input: Target) -> Result<Vec<String>, A
     }
 }
 
-/// 游标是上一页最后一条的 id（降序），多取一条判断还有没有下一页。
+/// 游标按排序列生成（`created_at` 用 `<rfc3339>|<id>`，`id` 用 `<id>`），多取一条判断还有没有下一页。
 #[query(name = "ops.audit_log.list")]
-pub(super) async fn list(
+pub(crate) async fn list(
     ctx: &AppCtx,
     input: ListInput,
 ) -> Result<Collection<AuditLogView>, AppErr> {
     require_operator(ctx).await?;
-    let before = input
-        .after
-        .as_deref()
-        .map(|cursor| {
-            cursor
-                .parse::<i64>()
-                .map_err(|_| AppErr::unprocessable("the audit log cursor is not a number"))
-        })
-        .transpose()?;
+    let sort = parse_sort(&input.sort)?;
     let raw_kind = filter_text(&input, "kind");
     let (kind, exclude_kinds) = match raw_kind.as_deref() {
         None | Some("operations") => (None, vec!["authz_decision".to_owned()]),
@@ -99,13 +73,13 @@ pub(super) async fn list(
     };
     let limit = effective_per_page(input.per_page);
     let mut rows = source(ctx)?
-        .entries(&filter, before, limit + 1)
+        .entries_sorted(&filter, Some(sort), input.after.as_deref(), limit + 1)
         .await
         .map_err(app_err)?;
     let has_more = rows.len() > limit;
     let next_cursor = has_more.then(|| {
         rows.truncate(limit);
-        rows.last().map(|row| row.id.to_string())
+        rows.last().map(|row| encode_cursor(sort.column, row))
     });
     let (actor_names, subject_names) = tokio::join!(
         resolve_actor_names(ctx, &rows),
@@ -123,6 +97,35 @@ pub(super) async fn list(
         },
         links: PageLinks::default(),
     })
+}
+
+fn parse_sort(keys: &[SortKey]) -> Result<AuditLogSort, AppErr> {
+    if keys.is_empty() {
+        return Ok(AuditLogSort::default());
+    }
+    let mut resolved = None;
+    for key in keys {
+        let column = match key.column.as_str() {
+            "created_at" => AuditLogSortColumn::CreatedAt,
+            "id" => AuditLogSortColumn::Id,
+            other => {
+                return Err(AppErr::unprocessable(format!(
+                    "the audit log cannot be sorted by `{other}`"
+                )));
+            }
+        };
+        if resolved.is_none() {
+            resolved = Some(AuditLogSort::new(column, key.direction));
+        }
+    }
+    Ok(resolved.unwrap_or_default())
+}
+
+fn encode_cursor(column: AuditLogSortColumn, row: &AuditLogRecord) -> String {
+    match column {
+        AuditLogSortColumn::CreatedAt => format!("{}|{}", row.created_at, row.id),
+        AuditLogSortColumn::Id => row.id.to_string(),
+    }
 }
 
 #[query(name = "ops.audit_log.find")]
@@ -151,11 +154,29 @@ pub(super) async fn find(ctx: &AppCtx, input: Target) -> Result<AuditLogView, Ap
     ))
 }
 
+/// 与 `FlyPanels::audit_log()` 同口径解析审计源：显式 `AuditLogSource` 优先，缺省时按 `AuditLogStore` 与数据库连接回退。
 fn source(ctx: &AppCtx) -> Result<Arc<dyn AuditLogSource>, AppErr> {
-    let state = ctx
-        .state::<Arc<dyn AuditLogSource>>()
-        .ok_or_else(|| AppErr::internal("the audit log source is not registered"))?;
-    Ok((*state).clone())
+    if let Some(state) = ctx.state::<Arc<dyn AuditLogSource>>() {
+        return Ok((*state).clone());
+    }
+    #[cfg(feature = "livecell-fly-seaorm")]
+    {
+        use crate::livecell::fly::SeaOrmAuditLog;
+        use crate::seaorm::audit::history::{AuditLogStore, AuditTables};
+        use crate::seaorm::sea_orm::DatabaseConnection;
+
+        if let Some(store) = ctx.state::<Arc<dyn AuditLogStore>>() {
+            return Ok(Arc::new(SeaOrmAuditLog::with_store((*store).clone())));
+        }
+        if let Some(conn) = ctx.state::<DatabaseConnection>() {
+            let source = match ctx.state::<AuditTables>() {
+                Some(tables) => SeaOrmAuditLog::with_tables((*conn).clone(), (*tables).clone()),
+                None => SeaOrmAuditLog::new((*conn).clone()),
+            };
+            return Ok(Arc::new(source));
+        }
+    }
+    Err(AppErr::internal("the audit log source is not registered"))
 }
 
 /// 日期区间筛选器传来 `YYYY-MM-DD`，按页面的 viewer 时区换算成当天的 UTC 半开区间边界；与 Fly SeaORM 列表的下推规则一致。
@@ -265,84 +286,6 @@ async fn resolve_subject_names(
     presenter
         .resolve_subjects(pairs.into_iter().collect())
         .await
-}
-
-#[cfg(all(test, feature = "livecell-fly-seaorm"))]
-pub(crate) fn view(record: &AuditLogRecord) -> AuditLogView {
-    view_with_names(record, &HashMap::new(), None, &HashMap::new())
-}
-
-pub(crate) fn view_with_names(
-    record: &AuditLogRecord,
-    actor_names: &HashMap<i64, String>,
-    presenter: Option<&AuditLogPresenter>,
-    subject_names: &HashMap<(String, String), String>,
-) -> AuditLogView {
-    let actor = match record.actor_id.as_deref() {
-        Some(id) if !id.is_empty() => format!("{}:{id}", record.actor_type),
-        _ => record.actor_type.clone(),
-    };
-    let actor_label = if record.actor_type == "system" {
-        "system".to_owned()
-    } else if let Some(resolved) = record
-        .actor_id
-        .as_deref()
-        .and_then(|raw| raw.parse::<i64>().ok())
-        .and_then(|id| actor_names.get(&id))
-    {
-        resolved.clone()
-    } else {
-        actor.clone()
-    };
-    let entity_label = presenter
-        .and_then(|p| p.entity_display(&record.entity))
-        .map(str::to_owned);
-    let action_label = presenter
-        .and_then(|p| p.action_display(&record.action))
-        .map(str::to_owned);
-    let subject_label = subject_names
-        .get(&(record.entity.clone(), record.subject_id.clone()))
-        .filter(|name| !name.trim().is_empty())
-        .cloned()
-        .unwrap_or_else(|| record.subject_id.clone());
-    let redacted_fields = redacted_fields(&record.changes);
-    let redacted_summary = (!redacted_fields.is_empty()).then(|| redacted_fields.join(", "));
-    let changes_pretty = serde_json::to_string_pretty(&record.changes)
-        .unwrap_or_else(|_| record.changes.to_string());
-    AuditLogView {
-        id: record.id.to_string(),
-        created_at: record.created_at.clone(),
-        kind: record.kind.clone(),
-        entity: record.entity.clone(),
-        entity_label,
-        subject_id: record.subject_id.clone(),
-        subject_label,
-        tenant_id: record.tenant_id.clone(),
-        action: record.action.clone(),
-        action_label,
-        actor_type: record.actor_type.clone(),
-        actor_id: record.actor_id.clone(),
-        actor,
-        actor_label,
-        changes: record.changes.clone(),
-        changes_pretty,
-        redacted_fields,
-        redacted_summary,
-    }
-}
-
-fn redacted_fields(changes: &Value) -> Vec<String> {
-    changes
-        .get("redacted")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

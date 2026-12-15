@@ -49,6 +49,10 @@
 
 - **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
 
+- **Fly 8 个内置后台资源补齐表头排序与默认排序（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly`、`livecell-fly-seaorm`、`seaorm`）**。
+  - **操作审计与运维页**：`AuditLogResource` 默认按 `created_at DESC` 排序并开放 `created_at` 表头排序，`AuditLogSource` 新增带默认实现的 `entries_sorted`，`SeaOrmAuditLog` 与 `AuditLogQuery`（新增 `AuditLogOrder` / `AuditLogCursor`）使用 `(created_at, id)` 行值比较命中既有联合索引；`DeadLettersResource` 默认按 `failed_at DESC` 排序（支持 `failed_at`、`name`）；`RequestsResource` 默认按 `started_at DESC` 排序（支持 `started_at`、`elapsed_ms`、`statement_count`、`statement_elapsed_ms`）；`QueuesResource` 默认按 `name ASC` 排序（支持 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished`）；`CronSchedulesResource` 补齐 `table_defaults()`，默认按 `next_fire_at ASC`（`None` 排末尾）并支持按 `name`、`task`、`declared`、`next_fire_at` 多列稳定排序。
+  - **账户管理页**：`UsersResource`（默认 `id DESC`，支持 `id`/`username`）、`TenantsResource`（默认 `id ASC`，支持 `id`/`name`）与 `MembersResource`（默认 `id DESC`，支持 `id`/`username`/`role`）均走既有索引实现双向游标排序；`AccountAdmin` 新增带默认实现的 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted`、`list_members_in_tenant_sorted`，自定义实现零破坏兼容。
+
 - **Fly 后台列表默认按创建时间倒序与多列排序完善（`kxed-livecell`、`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。
   - `PanelDefaults::new()` 缺省启用 `created_at` 倒序，按表格 `TableCapabilities::allows_sort` 门控自动生效（未声明可排序 `created_at` 的资源安全跳过），列表导出同步继承该默认排序；新增 `PanelDefaults::without_default_sort`、`ListPage::{default_sort_asc,default_sort_desc,without_default_sort}`、`TableState::{default_sort_asc,default_sort_desc,default_sorts,without_default_sort,set_defaults}`、`TableQuery::without_default_sort`、`SeaOrmStore::{with_default_sort,with_default_sort_asc,with_default_sort_desc}` 与 `ListSpec::{default_sort,default_sort_asc,default_sort_desc,after_desc}`。
   - 默认排序感知的列头切换：点击默认排序列在正反方向间切换，点击他列循环后回到默认排序并保持干净 URL；游标分页首页不再附带多余 `<表>_cursor=`；`ProcedureRecords`、`SeaOrmStore`、`HasMany` 与 `ManyToMany` 完整传递并执行多列排序（`ListInput` 新增排序上限与去重校验，`ListSpec` 补齐主键 tie-breaker）。
@@ -80,6 +84,10 @@
 - **SPA 缓存**。将单站点和多站点的 `assets_prefix` 改为 `immutable = ["<prefix>/**"]`。默认值为 `["assets/**"]`。匹配的文件缓存一年。规则命中首页时，配置预检和启动都会失败。
 
 ### 修复
+
+- **`stateless_spoke` 操作审计日志页报未注册及中文后台表格兜底错误显示英文（`kxed-plugins`：`livecell-fly-seaorm`，`kxed-livecell`：`sdui`）**。
+  - `FlyAccountPlugin::stateless_spoke` 挂载 `SeaOrmPlugin` 时，启动顺序不再漏排 `SeaOrmPlugin` 且自动安装默认 `SeaOrmAuditLog` 与 `AuditLogStore`（无 `SeaOrmPlugin` 的纯零库 Spoke 保持零 `ProcessLocalSurface`）；`ops.audit_log.*` 与 `FlyPanels::audit_log()` 对齐，在未显式注入 `AuditLogSource` 时依次回退 `AuditLogStore` 与 `DatabaseConnection`（配合可选 `AuditTables`）。
+  - `record_failure` 对框架默认文案或空串的 `Unconfirmed`、`Unavailable` 与 `Forbidden` 绑定内置多语言键 `sdui-record-error-unconfirmed`、`sdui-record-error-unavailable` 与 `sdui-record-error-forbidden`（支持 `zh-CN`、`en`、`hi` 及应用 `.ftl` 覆写，保留业务自定义文案），不再在中文后台直接输出硬编码英文文案。
 
 - **授权快照超过 64 KiB 时 Spoke 一直拿不到权限（`kxed-plugins`：`auth-sync`）**。Hub 的快照原先装在一个 Mesh 回复帧里，员工、组织和岗位多了以后超过 `max_frame_bytes`，回复被写端丢弃，Spoke 每轮都等到超时，非超管员工在 Spoke 应用里一直 403，日志只有 `debug`。现在快照按单帧上限切块经 Mesh 流发送，Spoke 核对总字节数后整体应用，中途断流不会应用半份快照。定期核对连续失败两次写 `warn`，恢复后写 `info`。
 

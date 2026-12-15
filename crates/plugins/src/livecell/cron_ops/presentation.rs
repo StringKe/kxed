@@ -76,7 +76,8 @@ pub(super) fn table(state: &TableState) -> Table {
         .label(msg("fly-cron-declared"))
         .format_state_using(declared_text)
         .color_for("true", Color::Success)
-        .color_for("false", Color::Warning);
+        .color_for("false", Color::Warning)
+        .sortable();
     Table::make(state)
         .searchable()
         .column(
@@ -84,12 +85,14 @@ pub(super) fn table(state: &TableState) -> Table {
                 .label(msg("fly-cron-name"))
                 .format_state_using(display_name)
                 .description_below(display_description)
-                .nowrap(),
+                .nowrap()
+                .sortable(),
         )
         .column(
             TextColumn::make("task")
                 .label(msg("fly-cron-task"))
-                .nowrap(),
+                .nowrap()
+                .sortable(),
         )
         .column(
             TextColumn::make("expression")
@@ -111,7 +114,8 @@ pub(super) fn table(state: &TableState) -> Table {
             DateColumn::make("next_fire_at")
                 .label(msg("fly-cron-next-fire"))
                 .viewer_time_zone()
-                .placeholder(msg("fly-cron-not-scheduled")),
+                .placeholder(msg("fly-cron-not-scheduled"))
+                .sortable(),
         )
 }
 

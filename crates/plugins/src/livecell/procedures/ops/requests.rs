@@ -4,10 +4,15 @@ use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
 use kxed_livecell::fly::ops::{InspectedLog, InspectedRequest, InspectedStatement, RequestLog};
 use kxed_livecell::sdui::widgets::iso_utc;
-use kxed_runtime::procedure::{query, ListInput};
+use kxed_runtime::procedure::{query, ListInput, SortDirection, SortKey};
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
+
+const SORTED_CURSOR_PREFIX: &str = "idx:";
+const MAX_SORTED_REQUESTS: usize = 4_096;
+const REQUEST_SCAN_BATCH: usize = 512;
 
 #[derive(Serialize, Deserialize, kxed_core::garde::Validate, kxed_core::utoipa::ToSchema)]
 pub(super) struct Target {
@@ -32,7 +37,7 @@ pub(super) struct LogView {
 
 #[derive(Serialize, Deserialize, kxed_core::utoipa::ToSchema)]
 pub(super) struct RequestView {
-    id: String,
+    pub(super) id: String,
     request_id: String,
     method: String,
     route: String,
@@ -57,37 +62,139 @@ pub(super) async fn access(ctx: &AppCtx, input: Target) -> Result<Vec<String>, A
     }
 }
 
-/// 游标是上一页最后一条的 id，多取一条判断还有没有下一页。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RequestSortCol {
+    StartedAt,
+    ElapsedMs,
+    StatementCount,
+    StatementElapsedMs,
+}
+
+fn parse_sort(keys: &[SortKey]) -> Result<Vec<(RequestSortCol, SortDirection)>, AppErr> {
+    if keys.is_empty() {
+        return Ok(vec![(RequestSortCol::StartedAt, SortDirection::Descending)]);
+    }
+    let mut parsed = Vec::with_capacity(keys.len());
+    for key in keys {
+        let col = match key.column.as_str() {
+            "started_at" => RequestSortCol::StartedAt,
+            "elapsed_ms" => RequestSortCol::ElapsedMs,
+            "statement_count" => RequestSortCol::StatementCount,
+            "statement_elapsed_ms" => RequestSortCol::StatementElapsedMs,
+            other => {
+                return Err(AppErr::unprocessable(format!(
+                    "requests cannot be sorted by `{other}`"
+                )));
+            }
+        };
+        parsed.push((col, key.direction));
+    }
+    Ok(parsed)
+}
+
+fn sort_requests(rows: &mut [InspectedRequest], sorts: &[(RequestSortCol, SortDirection)]) {
+    let tie_dir = sorts
+        .first()
+        .map_or(SortDirection::Descending, |(_, dir)| *dir);
+    rows.sort_by(|a, b| {
+        for &(col, dir) in sorts {
+            let ord = match col {
+                RequestSortCol::StartedAt => a.started_at.cmp(&b.started_at),
+                RequestSortCol::ElapsedMs => a.elapsed.cmp(&b.elapsed),
+                RequestSortCol::StatementCount => a.statement_count.cmp(&b.statement_count),
+                RequestSortCol::StatementElapsedMs => a.statement_elapsed.cmp(&b.statement_elapsed),
+            };
+            let ord = if dir == SortDirection::Descending {
+                ord.reverse()
+            } else {
+                ord
+            };
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        }
+        let tie = a.id.cmp(&b.id);
+        if tie_dir == SortDirection::Descending {
+            tie.reverse()
+        } else {
+            tie
+        }
+    });
+}
+
+/// 进程内环形缓冲条数极少：拉取快照后按请求排序键稳定排序并游标切片；默认倒序仍兼容既有数字 id 游标。
 #[query(name = "ops.requests.list")]
 pub(super) async fn list(
     ctx: &AppCtx,
     input: ListInput,
 ) -> Result<Collection<RequestView>, AppErr> {
     require_operator(ctx).await?;
-    let before = input
-        .after
-        .as_deref()
-        .map(|cursor| {
-            cursor
-                .parse::<u64>()
-                .map_err(|_| AppErr::unprocessable("the request cursor is not a number"))
-        })
-        .transpose()?;
     let limit = input.per_page_within(100) as usize;
-    let mut requests = log(ctx)?
-        .requests(before, limit + 1)
-        .await
-        .map_err(app_err)?;
-    let has_more = requests.len() > limit;
-    let next_cursor = has_more.then(|| {
-        requests.truncate(limit);
-        requests.last().map(|request| request.id.to_string())
-    });
+    let sorts = parse_sort(&input.sort)?;
+    let log = log(ctx)?;
+    let default_desc = sorts.as_slice() == [(RequestSortCol::StartedAt, SortDirection::Descending)];
+    if default_desc {
+        if let Some(raw) = input
+            .after
+            .as_deref()
+            .filter(|cursor| !cursor.starts_with(SORTED_CURSOR_PREFIX))
+        {
+            let before = raw
+                .parse::<u64>()
+                .map_err(|_| AppErr::unprocessable("the request cursor is not a number"))?;
+            let mut requests = log
+                .requests(Some(before), limit + 1)
+                .await
+                .map_err(app_err)?;
+            let has_more = requests.len() > limit;
+            let next_cursor = has_more.then(|| {
+                requests.truncate(limit);
+                requests.last().map(|request| request.id.to_string())
+            });
+            return Ok(Collection {
+                data: requests.iter().map(view).collect(),
+                meta: PageMeta::Cursor {
+                    limit: limit as u64,
+                    next_cursor: next_cursor.flatten(),
+                    has_more,
+                },
+                links: PageLinks::default(),
+            });
+        }
+    }
+    let offset = match input.after.as_deref() {
+        None => 0,
+        Some(raw) => raw
+            .strip_prefix(SORTED_CURSOR_PREFIX)
+            .and_then(|num| num.parse::<usize>().ok())
+            .ok_or_else(|| AppErr::unprocessable("the request cursor is invalid"))?,
+    };
+    let mut collected = Vec::new();
+    let mut before: Option<u64> = None;
+    while collected.len() < MAX_SORTED_REQUESTS {
+        let batch = (MAX_SORTED_REQUESTS - collected.len()).min(REQUEST_SCAN_BATCH);
+        let chunk = log.requests(before, batch).await.map_err(app_err)?;
+        let last_id = chunk.last().map(|item| item.id);
+        let full = chunk.len() == batch;
+        collected.extend(chunk);
+        match last_id {
+            Some(id) if full && collected.len() < MAX_SORTED_REQUESTS => before = Some(id),
+            _ => break,
+        }
+    }
+    sort_requests(&mut collected, &sorts);
+    let end = (offset + limit).min(collected.len());
+    let has_more = end < collected.len();
+    let slice = if offset < collected.len() {
+        &collected[offset..end]
+    } else {
+        &[]
+    };
     Ok(Collection {
-        data: requests.iter().map(view).collect(),
+        data: slice.iter().map(view).collect(),
         meta: PageMeta::Cursor {
             limit: limit as u64,
-            next_cursor: next_cursor.flatten(),
+            next_cursor: has_more.then(|| format!("{SORTED_CURSOR_PREFIX}{end}")),
             has_more,
         },
         links: PageLinks::default(),

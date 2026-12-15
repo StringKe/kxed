@@ -225,6 +225,8 @@ impl Plugin for FlyStatelessSpokePlugin {
         FlyAccountPlugin::declare_after_security(declaration);
         #[cfg(feature = "auth-sync")]
         declaration.after::<crate::mesh::MeshPlugin>();
+        #[cfg(feature = "livecell-fly-seaorm")]
+        declaration.after::<crate::seaorm::SeaOrmPlugin>();
     }
 
     fn routes(
@@ -278,6 +280,9 @@ impl Plugin for FlyStatelessSpokePlugin {
         self.validate_spoke_sso(&config)?;
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
+        // 挂载 SeaOrmPlugin 时在 with_panels_ctx 之前自动装配默认审计源，避免 Spoke 面板遗漏注册。
+        #[cfg(feature = "livecell-fly-seaorm")]
+        crate::livecell::fly::SeaOrmAuditLog::install_default(&context)?;
         self.routes.start(context).await
     }
 

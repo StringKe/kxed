@@ -23,11 +23,6 @@ type Revoker = Arc<dyn Fn(i64) -> ComponentFuture<'static, ()> + Send + Sync>;
 const SOURCE: &str = "users_page";
 pub const ACTION_MANAGE_USERS: &str = "Account::Action::ManageUsers";
 
-/// 搜索时按用户名翻页，游标是这一页最后一个用户名。
-fn username_cursor(_: i64, row: &Value) -> String {
-    cell_text(row.get("username"))
-}
-
 /// 全站用户管理资源：纯 `kxed_core::auth` 调用方，不再内置 `Operators` / `TenantRoles` 角色表。
 #[derive(Clone)]
 pub struct UsersResource {

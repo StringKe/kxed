@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn sample_record(id: i64, entity: &str, subject_id: &str) -> AuditLogRecord {
@@ -107,4 +108,117 @@ fn effective_per_page_defaults_to_25_and_clamps_to_bounds() {
     assert_eq!(effective_per_page(Some(10)), 10);
     assert_eq!(effective_per_page(Some(100)), 100);
     assert_eq!(effective_per_page(Some(500)), 100);
+}
+
+#[test]
+fn source_returns_error_when_nothing_is_registered() {
+    let ctx = AppCtx::new(kxed_core::plugin::AppState::default());
+    let err = source(&ctx)
+        .err()
+        .expect("missing audit log source must fail");
+    assert_eq!(
+        err.internal_cause(),
+        Some("the audit log source is not registered")
+    );
+}
+
+#[test]
+fn parse_sort_defaults_to_created_at_desc_and_rejects_unknown_columns() {
+    use kxed_runtime::procedure::SortDirection;
+
+    assert_eq!(parse_sort(&[]).unwrap(), AuditLogSort::default());
+    assert_eq!(
+        parse_sort(&[SortKey {
+            column: "created_at".to_owned(),
+            direction: SortDirection::Ascending,
+        }])
+        .unwrap(),
+        AuditLogSort::new(AuditLogSortColumn::CreatedAt, SortDirection::Ascending)
+    );
+    assert_eq!(
+        parse_sort(&[SortKey {
+            column: "id".to_owned(),
+            direction: SortDirection::Ascending,
+        }])
+        .unwrap(),
+        AuditLogSort::new(AuditLogSortColumn::Id, SortDirection::Ascending)
+    );
+    let err = parse_sort(&[SortKey {
+        column: "action".to_owned(),
+        direction: SortDirection::Ascending,
+    }])
+    .unwrap_err();
+    assert!(err.to_string().contains("action"), "{err}");
+}
+
+#[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn source_falls_back_to_audit_log_store_and_database_connection() {
+    use crate::seaorm::audit::history::{
+        history_migrations_with, record_with, AuditLogStore, AuditTables, SqlAuditLogStore,
+    };
+    use crate::seaorm::audit::{self, within_actor, Actor};
+    use crate::seaorm::sea_orm::Database;
+    use crate::seaorm::sea_orm_migration::SchemaManager;
+    use serde_json::json;
+
+    // 1. 仅注入 AuditLogStore（无显式 AuditLogSource）时自动回退包装。
+    let db_store = Database::connect("sqlite::memory:").await.unwrap();
+    let manager = SchemaManager::new(&db_store);
+    for migration in audit::history_migrations() {
+        migration.up(&manager).await.unwrap();
+    }
+    within_actor(Actor::new("user", "1").unwrap(), async {
+        audit::record(&db_store, "tickets", "open", json!({"id": 11}))
+            .await
+            .unwrap();
+    })
+    .await;
+    let store: Arc<dyn AuditLogStore> =
+        Arc::new(SqlAuditLogStore::with_default_tables(db_store.clone()));
+    let state_store = kxed_core::plugin::AppState::default();
+    state_store.insert("test::audit_store", store).unwrap();
+    let from_store = source(&AppCtx::new(state_store)).unwrap();
+    let rows = from_store
+        .entries(&AuditLogFilter::default(), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].entity, "tickets");
+
+    // 2. 仅注入 DatabaseConnection（默认表名）时自动回退。
+    let state_db = kxed_core::plugin::AppState::default();
+    state_db.insert("test::db", db_store).unwrap();
+    let from_db = source(&AppCtx::new(state_db)).unwrap();
+    let rows = from_db
+        .entries(&AuditLogFilter::default(), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].action, "open");
+
+    // 3. DatabaseConnection 配合自定义 AuditTables 时按自定义表名查询。
+    let db_custom = Database::connect("sqlite::memory:").await.unwrap();
+    let tables = AuditTables::with_prefix("spoke").unwrap();
+    let custom_manager = SchemaManager::new(&db_custom);
+    for migration in history_migrations_with(tables.clone()) {
+        migration.up(&custom_manager).await.unwrap();
+    }
+    within_actor(Actor::new("user", "9").unwrap(), async {
+        record_with(&db_custom, &tables, "payouts", "settle", json!({"n": 2}))
+            .await
+            .unwrap();
+    })
+    .await;
+    let state_custom = kxed_core::plugin::AppState::default();
+    state_custom.insert("test::db_custom", db_custom).unwrap();
+    state_custom.insert("test::audit_tables", tables).unwrap();
+    let from_custom = source(&AppCtx::new(state_custom)).unwrap();
+    let rows = from_custom
+        .entries(&AuditLogFilter::default(), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].entity, "payouts");
+    assert_eq!(rows[0].action, "settle");
 }

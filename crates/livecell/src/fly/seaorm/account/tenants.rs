@@ -1,11 +1,13 @@
 //! 管理面的租户查询与开通。
 
+use super::sorting::{after_expr, sql_order};
 use super::tables::{decode_row, MembershipCol, TenantCol, TenantRow, UserCol};
 use super::{unavailable, SeaOrmAccountService};
 use crate::fly::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, MembershipChange,
+    decode_tenant_name_cursor, is_valid_account_name, is_valid_tenant_id, AccountError,
+    AccountTenant, MembershipChange, TenantListSort, TenantSortColumn,
 };
-use sea_orm::sea_query::{Expr, ExprTrait, LockType, Order, Query};
+use sea_orm::sea_query::{Expr, ExprTrait, LockType, Query};
 use sea_orm::{ConnectionTrait, DbBackend, SqlErr, TransactionTrait};
 
 impl SeaOrmAccountService {
@@ -34,14 +36,46 @@ impl SeaOrmAccountService {
         after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountTenant>, AccountError> {
+        self.list_tenants_sorted(TenantListSort::id_asc(), after, limit)
+            .await
+    }
+
+    /// 按指定排序列与游标列出租户：`Id` 走主键正/反向扫描，`Name` 使用同向 `(name, id)` 复合游标保证同名确定顺序。
+    pub async fn list_tenants_sorted(
+        &self,
+        sort: TenantListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        let order = sql_order(sort.direction);
         let mut query = Query::select();
         query
             .columns([TenantCol::Id, TenantCol::Name])
             .from(self.tables.tenants_iden())
-            .order_by(TenantCol::Id, Order::Asc)
             .limit(limit);
-        if let Some(after) = after {
-            query.and_where(Expr::col(TenantCol::Id).gt(after));
+        match sort.column {
+            TenantSortColumn::Id => {
+                if let Some(cursor) = after {
+                    query.and_where(after_expr(
+                        sort.direction,
+                        Expr::col(TenantCol::Id),
+                        Expr::val(cursor),
+                    ));
+                }
+                query.order_by(TenantCol::Id, order);
+            }
+            TenantSortColumn::Name => {
+                if let Some((cursor_name, cursor_id)) =
+                    after.map(decode_tenant_name_cursor).transpose()?
+                {
+                    let lhs = Expr::tuple([Expr::col(TenantCol::Name), Expr::col(TenantCol::Id)]);
+                    let rhs = Expr::tuple([Expr::val(cursor_name), Expr::val(cursor_id)]);
+                    query.and_where(after_expr(sort.direction, lhs, rhs));
+                }
+                query
+                    .order_by(TenantCol::Name, order.clone())
+                    .order_by(TenantCol::Id, order);
+            }
         }
         let rows: Vec<TenantRow> = self
             .db

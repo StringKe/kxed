@@ -9,8 +9,8 @@ use crate::fly::{
 };
 use crate::sdui::{
     cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, Infolist, NumberColumn, NumberEntry,
-    PageLanguage, PreEscaped, Schema, Table, TableQuery, TableState, Text, TextColumn, TextEntry,
-    Viewer,
+    PageLanguage, PreEscaped, Schema, Table, TableQuery, TableSort, TableState, Text, TextColumn,
+    TextEntry, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -123,12 +123,14 @@ impl ResourceContract for QueuesResource {
     }
 
     fn table(state: &TableState) -> Table {
-        let count = |name: &str, label: &'static str| NumberColumn::make(name).label(msg(label));
+        let count =
+            |name: &str, label: &'static str| NumberColumn::make(name).label(msg(label)).sortable();
         let status = BadgeColumn::make("paused")
             .label(msg("fly-queues-status"))
             .format_state_using(status_text)
             .color_for("true", Color::Warning)
-            .color_for("false", Color::Success);
+            .color_for("false", Color::Success)
+            .sortable();
         let until = DateColumn::make("paused_until")
             .label(msg("fly-queues-paused-until"))
             .viewer_time_zone()
@@ -137,7 +139,8 @@ impl ResourceContract for QueuesResource {
             .column(
                 TextColumn::make("name")
                     .label(msg("fly-queues-name"))
-                    .nowrap(),
+                    .nowrap()
+                    .sortable(),
             )
             .column(status)
             .column(until)
@@ -149,7 +152,9 @@ impl ResourceContract for QueuesResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new().cursor_pagination()
+        TableQuery::new()
+            .cursor_pagination()
+            .with_sort(TableSort::ascending("name"))
     }
 
     fn form() -> Schema {

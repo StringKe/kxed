@@ -2,12 +2,15 @@
 //! `kxed-plugins` 不依赖 `kxed-runtime`，数据面经 [`CronAdmin`] 由 `kxed` facade 的 `FlyQueueAdminPlugin` 注入 `AppState`。
 
 mod presentation;
+mod query;
+#[cfg(test)]
+mod query_tests;
 #[cfg(test)]
 mod tests;
 
 use kxed_livecell::fly::sdui::{
-    cell_text, Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery,
-    TableState, Viewer,
+    cell_text, Infolist, PageLanguage, PreEscaped, RecordPage, Schema, Table, TableQuery,
+    TableSort, TableState, Viewer,
 };
 use kxed_livecell::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
@@ -96,7 +99,7 @@ fn format_time(time: Option<SystemTime>) -> Value {
     }
 }
 
-fn row_to_value(row: &CronScheduleView) -> Value {
+pub(super) fn row_to_value(row: &CronScheduleView) -> Value {
     json!({
         "id": row.id,
         "name": row.name,
@@ -155,6 +158,11 @@ impl ResourceContract for CronSchedulesResource {
 
     fn table(state: &TableState) -> Table {
         presentation::table(state)
+    }
+
+    /// 默认按最近一次触发时间升序展示，与页码分页模式保持一致。
+    fn table_defaults() -> TableQuery {
+        TableQuery::new().with_sort(TableSort::ascending("next_fire_at"))
     }
 
     fn form() -> Schema {
@@ -223,38 +231,7 @@ impl ResourceContract for CronSchedulesResource {
         if !self.is_operator(viewer).await? {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));
         }
-        let task = query
-            .filters()
-            .get("task")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let limit = usize::try_from(query.per_page().clamp(1, 256)).unwrap_or(50);
-        let page = self.admin.schedules(task, query.cursor(), limit).await?;
-        let search = query.search().trim().to_ascii_lowercase();
-        let records = page
-            .rows
-            .iter()
-            .filter(|row| {
-                search.is_empty()
-                    || row.name.to_ascii_lowercase().contains(&search)
-                    || row
-                        .label
-                        .as_deref()
-                        .is_some_and(|label| label.to_ascii_lowercase().contains(&search))
-                    || row
-                        .description
-                        .as_deref()
-                        .is_some_and(|desc| desc.to_ascii_lowercase().contains(&search))
-                    || row.task.to_ascii_lowercase().contains(&search)
-                    || row.expression.to_ascii_lowercase().contains(&search)
-            })
-            .map(|row| Record::new(row.id.clone(), row_to_value(row)));
-        let mut record_page = RecordPage::new(records);
-        if page.next.is_some() {
-            record_page = record_page.with_more(true);
-        }
-        Ok(record_page)
+        query::list_schedules(self.admin.as_ref(), query).await
     }
 
     async fn find(&self, viewer: &Viewer, id: &String) -> Result<Value, ResourceError> {

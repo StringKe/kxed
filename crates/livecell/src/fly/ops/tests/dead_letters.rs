@@ -72,3 +72,17 @@ fn every_dead_letter_action_reports_its_own_result() {
     assert_eq!(notices.len(), 4);
     assert!(notices.iter().all(|notice| !notice.is_empty()));
 }
+
+#[test]
+fn dead_letters_table_defaults_to_failed_at_desc_and_declares_sortable_columns() {
+    use crate::sdui::{MemoryRecords, TableSort, TableState};
+
+    let defaults = DeadLettersResource::table_defaults();
+    assert!(defaults.uses_cursor());
+    assert_eq!(defaults.sort(), Some(&TableSort::descending("failed_at")));
+
+    let state = TableState::new("dead_letters", MemoryRecords::new([]));
+    let caps = DeadLettersResource::table(&state).capabilities();
+    assert!(caps.allows_sort("failed_at"));
+    assert!(caps.allows_sort("name"));
+}

@@ -308,3 +308,95 @@ fn collections_and_failures_become_record_pages_and_the_four_load_states() {
         .unwrap_err()
         .is_retryable());
 }
+
+#[test]
+fn record_failure_localizes_default_errors_and_honors_app_ftl_overrides() {
+    use crate::sdui::i18n::{catalog_builder, Language, Locale};
+
+    let zh = Language::from(Locale::parse("zh-CN").unwrap());
+    let en = Language::from(Locale::en());
+    let hi = Language::from(Locale::parse("hi").unwrap());
+
+    // Unconfirmed 默认文案在中文/英文/印地语下均按内置目录本地化，message() 保留英文兼容。
+    let unconfirmed = record_failure(LiveError::unconfirmed(
+        "The operation may have taken effect. Check the result before retrying.",
+    ))
+    .unwrap_err();
+    assert!(unconfirmed.is_retryable());
+    assert_eq!(
+        unconfirmed.message(),
+        "The operation may have taken effect. Check the result before retrying."
+    );
+    assert_eq!(
+        unconfirmed.localized_message(&zh),
+        "操作可能已经生效，请先核对结果再决定是否重试"
+    );
+    assert_eq!(
+        unconfirmed.localized_message(&en),
+        "The operation may have taken effect. Check the result before retrying."
+    );
+    assert_eq!(
+        unconfirmed.localized_message(&hi),
+        "यह कार्रवाई शायद लागू हो गई है। फिर से प्रयास करने से पहले परिणाम जाँचें।"
+    );
+
+    // Unavailable（含 Reject::Busy 等附带框架机器码的情况）均本地化且可重试。
+    let unavailable =
+        record_failure(LiveError::unavailable("db pool exhausted").with_code("busy")).unwrap_err();
+    assert!(unavailable.is_retryable());
+    assert_eq!(
+        unavailable.localized_message(&zh),
+        "列表暂时无法加载，请稍后重试"
+    );
+    assert_eq!(
+        unavailable.localized_message(&en),
+        "This list is temporarily unavailable. Please try again later."
+    );
+
+    // Forbidden 默认文案本地化且标记 forbidden；业务自定义文案不被覆盖。
+    let default_forbidden = record_failure(LiveError::forbidden(
+        "You do not have permission to do this.",
+    ))
+    .unwrap_err();
+    assert!(default_forbidden.is_forbidden());
+    assert!(!default_forbidden.is_retryable());
+    assert_eq!(
+        default_forbidden.localized_message(&zh),
+        "你没有查看此列表的权限"
+    );
+    assert_eq!(
+        default_forbidden.localized_message(&en),
+        "You do not have permission to view this list."
+    );
+
+    let custom_forbidden = record_failure(LiveError::forbidden("仅财务主管可见")).unwrap_err();
+    assert!(custom_forbidden.is_forbidden());
+    assert_eq!(custom_forbidden.localized_message(&zh), "仅财务主管可见");
+    assert_eq!(custom_forbidden.localized_message(&en), "仅财务主管可见");
+
+    let custom_unconfirmed = record_failure(
+        LiveError::unconfirmed("支付结果确认中，请稍候查看").with_code("payment_pending"),
+    )
+    .unwrap_err();
+    assert!(custom_unconfirmed.builtin_message().is_none());
+    assert_eq!(
+        custom_unconfirmed.localized_message(&zh),
+        "支付结果确认中，请稍候查看"
+    );
+
+    // 应用通过 .ftl 覆写 sdui-record-error-unconfirmed 后立即在对应 locale 生效。
+    let app_catalog = catalog_builder()
+        .unwrap()
+        .override_sources(&[(
+            "zh-CN",
+            "sdui-record-error-unconfirmed = 系统处理超时，请刷新后确认状态",
+        )])
+        .unwrap()
+        .build();
+    let zh_locale = Locale::parse("zh-CN").unwrap();
+    let page = RenderCtx::new("p", 0).with_locale(&zh_locale, Some(&app_catalog));
+    assert_eq!(
+        unconfirmed.localized_message(&page),
+        "系统处理超时，请刷新后确认状态"
+    );
+}

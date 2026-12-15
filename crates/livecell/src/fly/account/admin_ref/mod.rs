@@ -1,8 +1,8 @@
 mod erased;
 
 use super::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
-    DEFAULT_TENANT, DEFAULT_TENANT_NAME,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberListSort, MemberRecord,
+    NewAccount, TenantListSort, TotpRekey, UserListSort, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
 };
 use erased::ErasedAccountAdmin;
 
@@ -49,6 +49,15 @@ impl<'a> AccountAdminRef<'a> {
         self.0.list_tenants(after, limit).await
     }
 
+    pub async fn list_tenants_sorted(
+        &self,
+        sort: TenantListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        self.0.list_tenants_sorted(sort, after, limit).await
+    }
+
     pub async fn ensure_default_tenant(&self) -> Result<bool, AccountError> {
         self.0
             .create_tenant(DEFAULT_TENANT, DEFAULT_TENANT_NAME)
@@ -91,6 +100,15 @@ impl<'a> AccountAdminRef<'a> {
         self.0.list_users(after, limit).await
     }
 
+    pub async fn list_users_sorted(
+        &self,
+        sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        self.0.list_users_sorted(sort, after, limit).await
+    }
+
     pub async fn list_users_by_prefix(
         &self,
         prefix: &str,
@@ -98,6 +116,18 @@ impl<'a> AccountAdminRef<'a> {
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
         self.0.list_users_by_prefix(prefix, after, limit).await
+    }
+
+    pub async fn list_users_by_prefix_sorted(
+        &self,
+        prefix: &str,
+        sort: UserListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        self.0
+            .list_users_by_prefix_sorted(prefix, sort, after, limit)
+            .await
     }
 
     pub async fn list_members(
@@ -109,6 +139,16 @@ impl<'a> AccountAdminRef<'a> {
             .await
     }
 
+    pub async fn list_members_sorted(
+        &self,
+        sort: MemberListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
+        self.list_members_in_tenant_sorted(DEFAULT_TENANT, sort, after, limit)
+            .await
+    }
+
     pub async fn list_members_in_tenant(
         &self,
         tenant: &str,
@@ -116,6 +156,16 @@ impl<'a> AccountAdminRef<'a> {
         limit: u64,
     ) -> Result<Vec<MemberRecord>, AccountError> {
         self.0.list_members(tenant, after, limit).await
+    }
+
+    pub async fn list_members_in_tenant_sorted(
+        &self,
+        tenant: &str,
+        sort: MemberListSort,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
+        self.0.list_members_sorted(tenant, sort, after, limit).await
     }
 
     pub async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {

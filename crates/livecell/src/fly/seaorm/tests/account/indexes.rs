@@ -2,7 +2,7 @@
 
 use super::sealer::TestSealer;
 use super::{drop_tables, test_tables, PASSWORD, TOTP_KEY};
-use crate::fly::account::NewAccount;
+use crate::fly::account::{NewAccount, UserListSort};
 use crate::fly::seaorm::account::{PasswordParams, SeaOrmAccountService};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::SchemaManager;
@@ -50,30 +50,36 @@ pub(super) async fn the_prefix_search_reads_the_username_index(db: &DatabaseConn
     }
     let found = accounts.list_users_by_prefix("al", Some("alfred"), 2).await;
     assert_eq!(found.unwrap().len(), 1);
-    let search = statements
+    let desc_found = accounts
+        .list_users_sorted(UserListSort::username_desc(), Some("bob"), 2)
+        .await;
+    assert_eq!(desc_found.unwrap().len(), 2);
+    let queries: Vec<Statement> = statements
         .lock()
         .unwrap()
         .iter()
-        .rev()
-        .find(|statement| statement.sql.contains(r#"COLLATE "C""#))
+        .filter(|statement| statement.sql.contains(r#"COLLATE "C""#))
         .cloned()
-        .expect("the prefix search statement");
-
-    let txn = db.begin().await.unwrap();
-    txn.execute_unprepared("SET LOCAL enable_seqscan = off")
-        .await
-        .unwrap();
-    let mut explain = search;
-    explain.sql = format!("EXPLAIN {}", explain.sql);
-    let plan: Vec<String> = txn
-        .query_all_raw(explain)
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.try_get_by_index::<String>(0).unwrap())
         .collect();
-    txn.rollback().await.unwrap();
-    let plan = plan.join("\n");
-    assert!(plan.contains(&username_bytes), "{plan}");
-    assert!(!plan.contains("Sort"), "{plan}");
+    assert!(queries.len() >= 2, "expected prefix and sorted queries");
+
+    for search in queries {
+        let txn = db.begin().await.unwrap();
+        txn.execute_unprepared("SET LOCAL enable_seqscan = off")
+            .await
+            .unwrap();
+        let mut explain = search;
+        explain.sql = format!("EXPLAIN {}", explain.sql);
+        let plan: Vec<String> = txn
+            .query_all_raw(explain)
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| row.try_get_by_index::<String>(0).unwrap())
+            .collect();
+        txn.rollback().await.unwrap();
+        let plan = plan.join("\n");
+        assert!(plan.contains(&username_bytes), "{plan}");
+        assert!(!plan.contains("Sort"), "{plan}");
+    }
 }
