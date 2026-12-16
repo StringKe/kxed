@@ -247,6 +247,8 @@
 
 ### 修复
 
+- **`PixiStageManager` 切换画质分辨率时高分屏画布缩小（`clients/game/pixi`）**。PixiJS 8 的 `renderer.width` 与 `renderer.height` 已是逻辑 CSS 尺寸，`applyResolution` 之前又除以 `renderer.resolution` 再调用 `renderer.resize`，在 DPR=2 设备触发画质降级或 `low_memory` 时会把画布缩为原面积的 1/4。现在直接以 `renderer.width` 与 `renderer.height` 调用 `renderer.resize`。
+
 - **Web SSR 给匿名访客下发会话 Cookie 并禁止缓存（`kxed-plugins`：`web-ssr`）**。直出时每次都取 CSRF 令牌，会话里没有令牌就新建并写入会话，匿名访客每个直出页都拿到会话 `Set-Cookie`，页面被强制成 `private, no-store`。现在只读会话里已有的令牌，只有站点 CSRF 策略为 `SynchronizerToken` 时才新建；默认按 Origin 与 Fetch Metadata 判定 CSRF 的站点，匿名直出页不再下发 Cookie。
 
 - **`ClientOnly` 把子组件创建两遍（`clients/solid`）**。`ClientOnly` 读了两次 `props.children`，Solid 2 下每读一次就重新创建一遍子组件，Google 登录回跳页这类挂载即执行副作用的子组件会跑两次（授权码处理两次、提示条弹两条）。现在只读一次。

@@ -53,6 +53,11 @@ interface MockAppContext {
 function createMockApp(
   events: string[],
   failBackends: ReadonlySet<string> = new Set(),
+  initialSize: { width: number; height: number; resolution?: number } = {
+    width: 1080,
+    height: 1920,
+    resolution: 2,
+  },
 ): MockAppContext {
   const stage = new Container()
   const initCalls: Array<Partial<ApplicationOptions> | undefined> = []
@@ -61,16 +66,16 @@ function createMockApp(
   let isDestroyed = false
 
   const renderer = {
-    resolution: 2,
-    width: 2160,
-    height: 3840,
+    resolution: initialSize.resolution ?? 2,
+    width: initialSize.width,
+    height: initialSize.height,
     resize(width: number, height: number, resolution?: number) {
       resizeCalls.push({ width, height, resolution })
       if (resolution !== undefined) {
         renderer.resolution = resolution
       }
-      renderer.width = width * renderer.resolution
-      renderer.height = height * renderer.resolution
+      renderer.width = width
+      renderer.height = height
     },
   }
 
@@ -251,11 +256,11 @@ describe('PixiStageManager', () => {
     clock.dispose()
   })
 
-  it('响应 MasterClock 的 QualityTier 动态降级并缩放 renderer 分辨率', async () => {
+  it('resolution=2 时响应 MasterClock 的 QualityTier 切换并按逻辑尺寸 resize', async () => {
     const events: string[] = []
     const scheduler = new ManualScheduler()
     const clock = createMasterClock({ scheduler, autoPauseOnHidden: false, initialTier: 'high' })
-    const mock = createMockApp(events)
+    const mock = createMockApp(events, new Set(), { width: 1080, height: 1920, resolution: 2 })
 
     const stage = createPixiStageManager({
       clock,
@@ -281,9 +286,51 @@ describe('PixiStageManager', () => {
     expect(stage.resolution()).toBe(1)
     expect(mock.resizeCalls.at(-1)).toEqual({ width: 1080, height: 1920, resolution: 1 })
 
-    stage.destroy()
     clock.setQualityTier('high')
-    expect(mock.resizeCalls).toHaveLength(2)
+    expect(stage.resolution()).toBe(2)
+    expect(mock.resizeCalls.at(-1)).toEqual({ width: 1080, height: 1920, resolution: 2 })
+
+    stage.destroy()
+    clock.setQualityTier('low')
+    expect(mock.resizeCalls).toHaveLength(3)
+    clock.dispose()
+  })
+
+  it('resolution=1 时切换 QualityTier 同样向 resize 传入逻辑尺寸', async () => {
+    const scheduler = new ManualScheduler()
+    const clock = createMasterClock({ scheduler, autoPauseOnHidden: false, initialTier: 'high' })
+    const mock = createMockApp([], new Set(), { width: 720, height: 1280, resolution: 1 })
+
+    const stage = createPixiStageManager({
+      clock,
+      app: mock.app,
+      gsapDriver: {
+        detachTicker: () => {},
+        attachTicker: () => {},
+        updateRoot: () => {},
+      },
+      devicePixelRatio: 1,
+      maxResolution: 2,
+      qualityResolutionMap: { high: 1, medium: 0.75, low: 0.5 },
+      probeOptions: { hasWebGpu: true },
+    })
+
+    await stage.init()
+    expect(stage.resolution()).toBe(1)
+
+    clock.setQualityTier('medium')
+    expect(stage.resolution()).toBe(0.75)
+    expect(mock.resizeCalls.at(-1)).toEqual({ width: 720, height: 1280, resolution: 0.75 })
+
+    clock.setQualityTier('low')
+    expect(stage.resolution()).toBe(0.5)
+    expect(mock.resizeCalls.at(-1)).toEqual({ width: 720, height: 1280, resolution: 0.5 })
+
+    clock.setQualityTier('high')
+    expect(stage.resolution()).toBe(1)
+    expect(mock.resizeCalls.at(-1)).toEqual({ width: 720, height: 1280, resolution: 1 })
+
+    stage.destroy()
     clock.dispose()
   })
 })

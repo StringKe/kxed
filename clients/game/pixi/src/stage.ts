@@ -321,9 +321,7 @@ export class PixiStageManager {
 
   private applyResolution(nextResolution: number): void {
     const renderer = this.app.renderer
-    const logicalWidth = renderer.width / Math.max(renderer.resolution || 1, 0.01)
-    const logicalHeight = renderer.height / Math.max(renderer.resolution || 1, 0.01)
-    renderer.resize(logicalWidth, logicalHeight, nextResolution)
+    renderer.resize(renderer.width, renderer.height, nextResolution)
     this.setResolution(nextResolution)
   }
 }
