@@ -127,7 +127,7 @@ pub(super) fn render_bar(
         .as_ref()
         .map(|date| date.get(ctx))
         .and_then(|text| CivilDate::parse(&text))
-        .unwrap_or_else(civil::today_utc);
+        .unwrap_or_else(civil::today);
 
     let buttons: Vec<(&'static str, AttrBag, String)> = picker
         .presets

@@ -72,7 +72,7 @@ impl Calendar {
                 .filter_map(|day| month.day(day))
                 .map(|date| (date, self.day_blocked(date))),
             self.selected,
-            Some(civil::today_utc()),
+            Some(civil::today()),
         );
         let columns: Vec<(u32, &str)> = (0..7)
             .map(|column| {
@@ -156,8 +156,9 @@ impl Calendar {
         let mut button = tabindex(AttrBag::new(), stop == Some(date))
             .attr("type", "button")
             .class(ElementKind::CALENDAR_DAY.default_classes())
+            .data("kxed-day", &iso)
             .aria("selected", if selected { "true" } else { "false" });
-        if date == civil::today_utc() {
+        if date == civil::today() {
             button = button.data("today", "true");
         }
         if blocked {

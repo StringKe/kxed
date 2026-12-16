@@ -53,7 +53,7 @@ pub(crate) fn initial_month(range: &DateRange) -> CivilMonth {
         .or(range.end.as_deref())
         .and_then(CivilDate::parse)
         .map(CivilMonth::of)
-        .unwrap_or_else(|| CivilMonth::of(civil::today_utc()))
+        .unwrap_or_else(|| CivilMonth::of(civil::today()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -95,7 +95,7 @@ pub(crate) fn render_calendar_core(
             .filter_map(|day| month.day(day))
             .map(|date| (date, !interactive || out_of_bounds(&date.iso(), min, max))),
         selected,
-        Some(civil::today_utc()),
+        Some(civil::today()),
     );
 
     sink.render(view! {
@@ -152,12 +152,15 @@ pub(super) fn render_panel(
     presets: impl Fn(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
-    let panel_attrs = slide_motion(AttrBag::new())
+    let mut panel_attrs = slide_motion(AttrBag::new())
         .id(panel_id)
         .class(RANGE_CALENDAR.default_classes())
         .data("kxed-calendar-view", "day")
         .attr("x-show", "open")
         .attr("x-cloak", "");
+    if let Some(zone) = civil::today_zone() {
+        panel_attrs = panel_attrs.data("kxed-today-zone", zone);
+    }
     sink.render(view! {
         <div ..panel_attrs>
             {Lazy::new(|s| presets(s))}
@@ -214,6 +217,7 @@ fn render_cell(
         .attr("type", "button")
         .class(ElementKind::CALENDAR_DAY.default_classes())
         .data("kxed-range-date", &iso)
+        .data("kxed-day", &iso)
         .aria("selected", if selected { "true" } else { "false" });
     if is_start && is_end {
         button = button.data("kxed-range-edge", "both");
@@ -225,7 +229,7 @@ fn render_cell(
     if in_range {
         button = button.data("kxed-in-range", "true");
     }
-    if date == civil::today_utc() {
+    if date == civil::today() {
         button = button.data("today", "true");
     }
     if !interactive || blocked {

@@ -123,7 +123,7 @@ impl Calendar {
         let read = ctx.get(&path);
         let default_date = selected
             .or_else(|| focused.as_deref().and_then(|date| parse_bound(date, false)))
-            .unwrap_or_else(civil::today_utc);
+            .unwrap_or_else(civil::today);
         let anchor = CivilMonth::of(default_date);
         let view = read
             .and_then(PanelView::read)
@@ -179,12 +179,15 @@ impl Calendar {
             PanelView::Months(_) => "month",
             PanelView::Years(_) => "year",
         };
-        let panel_attrs = slide_motion(AttrBag::new())
+        let mut panel_attrs = slide_motion(AttrBag::new())
             .id(panel_id)
             .class(ElementKind::CALENDAR.default_classes())
             .data("kxed-calendar-view", view)
             .attr("x-show", "open")
             .attr("x-cloak", "");
+        if let Some(zone) = civil::today_zone() {
+            panel_attrs = panel_attrs.data("kxed-today-zone", zone);
+        }
         let presets = temporal.datalist.as_ref().map(|list| list.get(ctx));
         let step_ref = step.as_deref();
         sink.render(view! {

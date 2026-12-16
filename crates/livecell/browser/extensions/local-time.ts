@@ -1,3 +1,4 @@
+import { markToday } from './date-range-calendar'
 import type { KxedPlugin } from './hooks'
 
 const LOCAL_TIME = 'data-livecell-local-time'
@@ -50,9 +51,11 @@ export const localTimePlugin: KxedPlugin = {
     const dispose = kxed.hook('morph.updated', (detail) => {
       const scope = (detail as { element?: Element } | undefined)?.element || document
       localizeTimes(scope)
+      markToday(document)
       updateTimezoneClocks(document)
     })
     localizeTimes(document)
+    markToday(document)
     updateTimezoneClocks(document)
     const warmup =
       typeof requestIdleCallback === 'function' && dateTimeFormatCache.size === 0 && document.querySelector('a[data-livecell-navigate]')

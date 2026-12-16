@@ -32,7 +32,29 @@ function parseMonthNames(root: HTMLElement): string[] {
   return DEFAULT_MONTHS
 }
 
-function paintDayButton(button: HTMLButtonElement, iso: string, start: string, end: string, min: string, max: string, locked: boolean) {
+// 今天按日历面板声明的查看者时区算；面板之外没有声明，按浏览器本地时区，与页面上其他时间的换算一致。
+export function calendarToday(scope: ParentNode): string {
+  const own = typeof Element !== 'undefined' && scope instanceof Element && scope.matches('[data-kxed-today-zone]')
+  const zone = ((own ? scope : scope.querySelector('[data-kxed-today-zone]')) as HTMLElement | null)?.dataset.kxedTodayZone
+  return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+
+// 服务端只能按 UTC 或面板时区标今天：首屏与每次 morph 之后按 calendarToday 改标，没有已选日时 Tab 停靠点随之移到今天。
+export function markToday(scope: ParentNode) {
+  for (const calendar of Array.from(scope.querySelectorAll<HTMLElement>('.kxed-calendar'))) {
+    const today = calendarToday(calendar)
+    const days = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day[data-kxed-day]'))
+    for (const day of days) {
+      if (day.dataset.kxedDay === today) day.dataset.today = 'true'
+      else delete day.dataset.today
+    }
+    const target = days.find((day) => day.dataset.kxedDay === today && !day.disabled)
+    if (!target || days.some((day) => day.getAttribute('aria-selected') === 'true')) continue
+    for (const day of days) day.tabIndex = day === target ? 0 : -1
+  }
+}
+
+function paintDayButton(button: HTMLButtonElement, iso: string, start: string, end: string, min: string, max: string, locked: boolean, today: string) {
   const isStart = Boolean(start) && iso === start
   const isEnd = Boolean(end) && iso === end
   const inRange = Boolean(start && end) && iso > start && iso < end
@@ -45,25 +67,25 @@ function paintDayButton(button: HTMLButtonElement, iso: string, start: string, e
   else delete button.dataset.kxedRangeEdge
   if (inRange) button.dataset.kxedInRange = 'true'
   else delete button.dataset.kxedInRange
-  // 今天按 UTC 日历日，与服务端渲染一致。
-  if (iso === new Date().toISOString().slice(0, 10)) button.dataset.today = 'true'
+  if (iso === today) button.dataset.today = 'true'
   else delete button.dataset.today
 }
 
 export function refreshHighlights(root: HTMLElement, start: string, end: string, locked: boolean) {
   const min = root.dataset.kxedRangeMin || ''
   const max = root.dataset.kxedRangeMax || ''
+  const today = calendarToday(root)
   for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-date]'))) {
     const iso = button.dataset.kxedRangeDate || ''
-    if (iso) paintDayButton(button, iso, start, end, min, max, locked)
+    if (iso) paintDayButton(button, iso, start, end, min, max, locked, today)
   }
 }
 
-// 与服务端同一规则的唯一 Tab 停靠点：已选的一端、今天（UTC 日历日，与服务端一致）、第一个可用日。
+// 与服务端同一规则的唯一 Tab 停靠点：已选的一端、今天、第一个可用日。
 function roveRange(root: HTMLElement) {
   const cells = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-date]'))
   const enabled = cells.filter((cell) => !cell.disabled)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = calendarToday(root)
   const stop = enabled.find((cell) => cell.getAttribute('aria-selected') === 'true') ?? enabled.find((cell) => cell.dataset.kxedRangeDate === today) ?? enabled[0]
   for (const cell of cells) cell.tabIndex = cell === stop ? 0 : -1
 }
@@ -100,6 +122,7 @@ export function renderMonth(root: HTMLElement, ym: string, start: string, end: s
   const min = root.dataset.kxedRangeMin || ''
   const max = root.dataset.kxedRangeMax || ''
   const cells = monthDays(year, month, firstColumn)
+  const today = calendarToday(root)
   body.textContent = ''
   for (let rowStart = 0; rowStart < cells.length; rowStart += 7) {
     const tr = document.createElement('tr')
@@ -112,8 +135,9 @@ export function renderMonth(root: HTMLElement, ym: string, start: string, end: s
         button.type = 'button'
         button.className = 'kxed-calendar-day'
         button.dataset.kxedRangeDate = iso
+        button.dataset.kxedDay = iso
         button.textContent = String(Number(iso.slice(8, 10)))
-        paintDayButton(button, iso, start, end, min, max, locked)
+        paintDayButton(button, iso, start, end, min, max, locked, today)
         td.append(button)
       }
       tr.append(td)

@@ -1,5 +1,5 @@
-//! 月历排版需要的公历算术：闰年、月长、星期与月份平移。
-//! 全部是整数运算且不涉及时区，因此月历模式不引入日期库。
+//! 月历排版需要的公历算术：闰年、月长、星期与月份平移，全部是整数运算。
+//! 只有「今天」要按查看者时区取当天，这一处用 jiff。
 
 /// 不含时刻与时区的公历日期。它只服务月历排版，不是字段值的类型：字段值仍是裸字符串。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -132,13 +132,29 @@ pub(super) fn days_in_month(year: i32, month: u32) -> u32 {
     }
 }
 
-/// 字段值与 `default_focused_date` 都缺席时的兜底月份。框架没有时钟合同，这里只读 UTC 当天；需要固定月份的页面显式声明 `default_focused_date`。
-pub(super) fn today_utc() -> CivilDate {
-    let days = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| (elapsed.as_secs() / 86_400) as i64)
-        .unwrap_or(0);
-    from_epoch_days(days)
+/// 查看者时区里的今天。面板之外没有查看者时区，先按 UTC 取，浏览器再按本地时区改标（`data-kxed-today-zone` 缺席）。
+pub(super) fn today() -> CivilDate {
+    let zone = today_zone()
+        .and_then(|name| jiff::tz::TimeZoneDatabase::bundled().get(&name).ok())
+        .unwrap_or(jiff::tz::TimeZone::UTC);
+    let date = zone.to_datetime(jiff::Timestamp::now()).date();
+    CivilDate {
+        year: i32::from(date.year()),
+        month: date.month().unsigned_abs().into(),
+        day: date.day().unsigned_abs().into(),
+    }
+}
+
+/// 写进日历面板的 `data-kxed-today-zone`：只取页面上下文显式设置的查看者时区，缺席时浏览器按本地时区算。
+pub(super) fn today_zone() -> Option<String> {
+    #[cfg(feature = "fly")]
+    {
+        crate::fly::panel::ViewerTimezone::scoped().map(|tz| tz.as_str().to_owned())
+    }
+    #[cfg(not(feature = "fly"))]
+    {
+        None
+    }
 }
 
 /// Howard Hinnant 的 civil_from_days：把 1970-01-01 起的天数还原成公历日期。

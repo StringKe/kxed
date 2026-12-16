@@ -161,14 +161,24 @@ fn every_grid_holds_exactly_one_tab_stop() {
     assert_eq!(stops(&time, "data-kxed-time-part=\"second\""), 1, "{time}");
 }
 
-/// 今天（UTC 日历日）在日期与区间面板里各有且仅有一个 `data-today` 标记。
+/// 面板之外没有查看者时区：服务端标一个今天，不写 `data-kxed-today-zone`，每个日格带 `data-kxed-day` 供浏览器按本地时区改标。
 #[test]
-fn the_calendar_marks_today_in_utc() {
-    let today = super::super::civil::today_utc().iso();
+fn the_calendar_marks_today_once_and_leaves_the_zone_to_the_browser() {
+    let today = super::super::civil::today().iso();
     let days = render(json!({"born": today}), DatePicker::make("born"));
     assert_eq!(days.matches("data-today=\"true\"").count(), 1, "{days}");
+    assert!(
+        days.contains(&format!("data-kxed-day=\"{today}\"")),
+        "{days}"
+    );
+    assert!(!days.contains("data-kxed-today-zone"), "{days}");
     let range = render(json!({"stay": [today, today]}), RangePicker::make("stay"));
     assert_eq!(range.matches("data-today=\"true\"").count(), 1, "{range}");
+    assert!(
+        range.contains(&format!("data-kxed-day=\"{today}\"")),
+        "{range}"
+    );
+    assert!(!range.contains("data-kxed-today-zone"), "{range}");
 }
 
 #[test]

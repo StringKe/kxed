@@ -71,7 +71,7 @@ impl Calendar {
                 .filter_map(|number| CivilMonth::new(year, number))
                 .map(|month| (month, self.month_blocked(month))),
             self.selected.map(CivilMonth::of),
-            Some(CivilMonth::of(civil::today_utc())),
+            Some(CivilMonth::of(civil::today())),
         );
         let cells: Vec<String> = (1..=12)
             .map(|number| {
@@ -152,7 +152,7 @@ impl Calendar {
         let stop = tab_stop(
             years.map(|entry| (entry, self.year_blocked(entry))),
             self.selected.map(|date| date.year),
-            Some(civil::today_utc().year),
+            Some(civil::today().year),
         );
         let cells: Vec<String> = (start - 1..=start + 10)
             .map(|entry| {
