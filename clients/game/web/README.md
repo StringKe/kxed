@@ -1,6 +1,6 @@
 # @kxed/game-web
 
-基于 `@kxed/solid` 与 SolidJS 2.0 的小游戏 WebUI 壳组件库。
+基于 `@kxed/solid` 与 SolidJS 2.0 的小游戏外层 WebUI 壳组件库。仅承担画布挂载、安全区/加载/重连/横竖屏提示及表单、长文本等浏览器原生 DOM 场景；游戏内 HUD、按钮、面板与弹窗优先在 `@kxed/game-pixi` 中使用 PixiJS 实现，详见 [NPM-PACKAGES.md](../../../docs/how-to/NPM-PACKAGES.md#ui-实现原则优先-pixijs收敛-solidjs-dom)。
 
 ## 导出能力
 

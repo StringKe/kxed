@@ -88,6 +88,15 @@ function MiniGameApp() {
 render(() => <MiniGameApp />, document.getElementById('app')!)
 ```
 
+### UI 实现原则：优先 PixiJS，收敛 SolidJS DOM
+
+游戏场景下的 UI 优先使用 PixiJS 在画布内渲染，不把游戏内界面堆在 DOM 叠层中：
+
+| 类别 | 推荐实现 | 原因与对应原语 |
+| --- | --- | --- |
+| 游戏内 HUD、分数/滚数、按钮、背包/结算面板、游戏内弹窗与浮层提示 | `@kxed/game-pixi`（PixiJS 场景树） | 与棋盘/特效共用同一设计分辨率、坐标变换与单时钟帧循环，避免 DOM 与 Canvas 对齐错位、动画割裂与频繁重排；使用 `LayerManager` 的 `hud`/`modal`/`toast` 层、`ViewportAdapter`、`RollingNumber` 与 `TimelineController`，并通过 `createSceneRoot` 直接用 SolidJS 信号驱动 Pixi 节点 |
+| 画布挂载壳、安全区/Loading/弱网重连/横竖屏提示，以及表单输入、系统剪贴板、长文本协议与宿主外层导航 | `@kxed/game-web` / SolidJS DOM | 这些属于浏览器容器或系统原生交互，保持薄壳形态；不在此层复制游戏内 HUD 或复杂动效弹窗 |
+
 ### TypeScript 与 Vite 要求
 
 1. Node.js 20 或以上；`solid-js` 与 `@solidjs/web` 需为 `2.0.5` 及以上版本。
