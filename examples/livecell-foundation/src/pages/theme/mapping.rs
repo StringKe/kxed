@@ -146,6 +146,11 @@ pub const MAPPED: &[(&str, &str, &str)] = &[
         "1.4 / 1.45 / 1.55 / 1.6 / 1.65",
     ),
     (
+        "--kxed-font-size-body / --kxed-line-height-body",
+        "--mantine-font-size-md / --mantine-line-height",
+        "16px / 1.55",
+    ),
+    (
         "--kxed-font-size-h1..h6",
         "--mantine-h1..h6-font-size",
         "34 / 26 / 22 / 18 / 16 / 14px",
@@ -186,7 +191,6 @@ pub const MAPPED: &[(&str, &str, &str)] = &[
 /// 取值与 Mantine 不同或 Mantine 没有对应物的变量，`(kxed 变量, 原因)`。
 pub const UNMAPPED: &[(&str, &str)] = &[
     ("--kxed-font", "只用系统字体、不打包字体文件；Mantine 的系统字体栈原样保留顺序，在 BlinkMacSystemFont 之后插入中文回退（PingFang SC、Microsoft YaHei 等）"),
-    ("--kxed-font-size-body", "正文取 sm（14px），Mantine body 是 md（16px）"),
     ("--kxed-font-size-2xs", "计数徽标用的 11px，Mantine 没有"),
     ("--kxed-space-half..8", "kxed 原有组件的 4px 阶梯，组件逐个移植后再收敛"),
     ("--kxed-control-height-*", "控件高度，层 1 按 Mantine 各组件的 size 表重排"),
