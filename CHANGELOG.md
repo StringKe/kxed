@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **`ClosureCtx` 也能 `ctx.render(组件)`（`kxed-livecell`：`sdui`）**。`SchemaRender` 新增对 `&ClosureCtx` 的实现，概览 widget 的 `Widget::body` 等拿到 `ClosureCtx` 的位置可以在 `view!` 里直接写 `{ctx.render(组件)}`，与 `LiveComponent::render` 的 `RenderCtx` 写法一致，不必先拼进 `Group` 再 `render_schema`。
 - **Livecell 自定义页面可直接渲染复制键、金额、空值占位与静态表（`kxed-livecell`）**。新增公开 `CopyButton`、`MoneyValue`、`EmptyValue` 与 `Table::static_rows`，`ctx.render(..)` 即可得到与表格、Infolist 一致的标记与样式，不再手写 `kxed-*` class；表格内的复制键与空值占位改为复用同一实现。
 - **多域名同进程根路径后台支持：按 Host 认证策略隔离、未登录/无权限分流、Livecell 多 Host 回退与登录页静态路径自动匿名登记（`kxed-web-site`、`kxed-plugins`、`kxed`）**。
   - 新增 `SiteAuthPolicy::{Default, Required, Anonymous, Passthrough}`、`SitePolicy::with_auth` 与 `Router::host_site_policy` / `hosts_site_policy`：`AuthLayer` 按前置 `SitePolicy::auth` 决定各域名与路径组的认证策略，支持公开域匿名或凭据透传、后台域强制要求登录并隔绝其他域名 `.public()` 路由（如 `GET /{code}`）的串扰，单站点默认行为保持不变。

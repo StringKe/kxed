@@ -25,6 +25,32 @@ impl SchemaRender for RenderCtx<'_> {
     }
 }
 
+/// `Widget::body` 等拿到 `ClosureCtx` 的位置也能在 `view!` 里写 `{ctx.render(组件)}`，不必先拼进 `Group` 再 `render_schema`。
+#[cfg(test)]
+#[test]
+fn a_closure_ctx_renders_a_component_like_render_schema() {
+    use crate::sdui::{ClosureCtx, EmptyValue, RenderOperation, Viewer};
+    let (errors, record, viewer) = (
+        Default::default(),
+        serde_json::json!({}),
+        Viewer::anonymous(),
+    );
+    let ctx = ClosureCtx::for_render(&errors, &record, &viewer, RenderOperation::Direct, false);
+    let direct = render_to_string(|sink| EmptyValue::make().render_schema(&ctx, sink));
+    assert!(!direct.is_empty());
+    assert_eq!((&ctx).render(EmptyValue::make()).render_to_string(), direct);
+}
+
+impl SchemaRender for &crate::sdui::ClosureCtx<'_> {
+    fn render<C: SchemaComponent>(self, component: C) -> impl RenderSsr {
+        Lazy::new(move |sink| component.render_schema(self, sink))
+    }
+
+    fn render_ref<C: SchemaComponent>(self, component: &C) -> impl RenderSsr {
+        Lazy::new(move |sink| component.render_schema(self, sink))
+    }
+}
+
 fn render_component(
     ctx: &RenderCtx<'_>,
     component: &impl SchemaComponent,
