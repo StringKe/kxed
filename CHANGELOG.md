@@ -258,7 +258,7 @@
   | `var(--kxed-font-weight-semibold)` | `var(--kxed-font-weight-medium)`（同为 600） |
   | `var(--kxed-font-weight-medium)` 要保持 500 | 没有 500 档；要细一档写 `var(--kxed-font-weight-regular)` |
 
-- **Livecell `Size` 档名改为 Mantine 的 xs 到 xl，默认档改为 `Sm`（`kxed-livecell`：`sdui`、`fly`）**。档名整体下移一档，同名档的几何因此变了；按钮与输入类高度为 30/36/42/50/60px，新增 `Lg`、`Xl` 与按钮专用的 `CompactXs` 到 `CompactXl`（高 22/26/30/34/40px）。按钮左右内边距改为 14/18/22/26/32px，输入框左右内边距改为高度的 1/3。`Lg`、`Xl` 暂时只有按钮、输入类、SegmentedControl 与 Skeleton 有专属几何，其余组件按默认档显示。表格行内动作的位置默认改为 `CompactXs`。
+- **Livecell `Size` 档名改为 Mantine 的 xs 到 xl，默认档改为 `Sm`（`kxed-livecell`：`sdui`、`fly`）**。档名整体下移一档，同名档的几何因此变了；按钮与输入类高度为 30/36/42/50/60px，新增 `Lg`、`Xl` 与按钮专用的 `CompactXs` 到 `CompactXl`（高 22/26/30/34/40px）。按钮左右内边距改为 14/18/22/26/32px，输入框左右内边距改为高度的 1/3。`Lg`、`Xl` 暂时只有按钮、输入类、SegmentedControl 与 Skeleton 有专属几何，其余组件回落到 `Md`。表格行内动作的位置默认改为 `CompactXs`。
 
   | 旧写法 | 新写法（外观不变） |
   | --- | --- |

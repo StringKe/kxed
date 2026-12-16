@@ -12,7 +12,7 @@
   --kxed-rating-half-size: var(--kxed-font-size-xs);
 }
 
-[data-kxed-size="md"] {
+:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-rating-size: var(--kxed-rating-size-lg);
   --kxed-rating-half-size: var(--kxed-font-size-md);
 }

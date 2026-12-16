@@ -4,7 +4,7 @@ import { MODES, launch, open, within } from './support.mjs'
 
 // /sizes 上每个接受 Size 的组件按 xs 到 xl 各渲染一遍：量出实际尺寸，xs、sm、md 逐档变大；按钮与输入类另有 lg、xl，与 SDUI.md 尺寸表逐档相等。
 const [LIGHT, , MOBILE] = MODES
-// 其余组件的 lg、xl 还没有专属几何，按默认档画，只量前三档。
+// 其余组件的 lg、xl 还没有专属几何，回落到 md：前三档逐档变大，lg、xl 不小于 md。
 const TIERS = ['xs', 'sm', 'md']
 const ALL_TIERS = [...TIERS, 'lg', 'xl']
 let browser
@@ -51,7 +51,7 @@ test('every sized component grows tier by tier and buttons and inputs go up to x
     for (const [component, selector, dimension, expected] of MEASURES) {
       const tiers = {}
       const names = expected?.length === ALL_TIERS.length ? ALL_TIERS : TIERS
-      for (const tier of names) {
+      for (const tier of ALL_TIERS) {
         tiers[tier] = await page
           .locator(`[data-size-sample="${component}-${tier}"] ${selector}`)
           .first()
@@ -70,6 +70,7 @@ test('every sized component grows tier by tier and buttons and inputs go up to x
       assert.ok(values[0] > 0, summary)
       values.slice(1).forEach((value, index) => assert.ok(values[index] < value, summary))
       if (expected) assert.deepEqual(values.map(Math.round), expected, summary)
+      assert.ok(tiers.lg >= tiers.md && tiers.xl >= tiers.lg, summary)
     }
   })
 })

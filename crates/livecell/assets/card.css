@@ -15,7 +15,7 @@
   --kxed-card-pad: var(--kxed-space-3);
 }
 
-.kxed-card[data-kxed-size="md"] {
+.kxed-card:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-card-pad: var(--kxed-space-5);
 }
 
@@ -72,7 +72,7 @@
   min-height: var(--kxed-card-header-height-sm);
 }
 
-.kxed-card[data-kxed-size="md"] > .kxed-card-header {
+.kxed-card:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) > .kxed-card-header {
   min-height: var(--kxed-card-header-height-lg);
 }
 
@@ -81,7 +81,7 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-.kxed-card[data-kxed-size="md"] > .kxed-card-header > .kxed-card-title {
+.kxed-card:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) > .kxed-card-header > .kxed-card-title {
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
 }

@@ -94,7 +94,7 @@
   gap: var(--kxed-space-2) var(--kxed-space-4);
 }
 
-.kxed-infolist[data-kxed-size="md"] {
+.kxed-infolist:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   gap: var(--kxed-space-5) var(--kxed-space-6);
 }
 

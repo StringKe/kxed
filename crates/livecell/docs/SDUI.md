@@ -160,7 +160,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 全库控件共用 `Size` 五档枚举（`Xs`、`Sm` 默认、`Md`、`Lg`、`Xl`）与按钮专用的紧凑档 `CompactXs` 到 `CompactXl`，通过 `Size::apply` / `Size::data_value()` 写入 `data-kxed-size="xs|md|lg|xl|compact-xs|…"`（`Sm` 省略）。浮层面板宽度使用五档 `OverlaySize`（`Sm`、`Md`、`Lg`、`Xl`、`Full`）写入 `data-kxed-overlay-size`。
 
 - **继承与隔离** `data-kxed-size` 仅作用于控件自身或字段外壳、表格工具条、分页条等直接宿主，Modal/Drawer 宽度、Wizard 步骤条与 Card/Timeline 外壳档位不会污染内部正文控件。
-- **lg 与 xl** 只有按钮、输入类、SegmentedControl 与 Skeleton 占位有 lg、xl 几何（见对应行说明），其余组件写 `Lg`、`Xl` 时按默认档 sm 显示。
+- **lg 与 xl** 只有按钮、输入类、SegmentedControl 与 Skeleton 占位有 lg、xl 几何（见对应行说明），其余组件写 `Lg`、`Xl` 时回落到 md，五档不会倒挂。
 
 | 控件 | xs | sm（默认） | md | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|

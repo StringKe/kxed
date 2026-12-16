@@ -17,7 +17,7 @@
   --kxed-step-icon: var(--kxed-step-icon-sm);
 }
 
-.kxed-wizard-list[data-kxed-size="md"] {
+.kxed-wizard-list:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-step-icon: var(--kxed-step-icon-lg);
 }
 
@@ -158,16 +158,16 @@ button.kxed-wizard-step:not([aria-current="step"]):hover .kxed-wizard-step-label
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-wizard-list[data-kxed-size="md"] .kxed-wizard-step-icon {
+.kxed-wizard-list:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) .kxed-wizard-step-icon {
   font-size: var(--kxed-font-size-md);
 }
 
-.kxed-wizard-list[data-kxed-size="md"] .kxed-wizard-step-label {
+.kxed-wizard-list:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) .kxed-wizard-step-label {
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
 }
 
-.kxed-wizard-list[data-kxed-size="md"] .kxed-wizard-step-description {
+.kxed-wizard-list:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) .kxed-wizard-step-description {
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
 }

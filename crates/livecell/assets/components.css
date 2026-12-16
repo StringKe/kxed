@@ -52,7 +52,7 @@
   --kxed-switch-width: var(--kxed-switch-width-sm);
 }
 
-:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="md"] {
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-check-size: var(--kxed-check-size-lg);
   --kxed-switch-width: var(--kxed-switch-width-lg);
 }

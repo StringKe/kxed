@@ -36,7 +36,7 @@ details.kxed-collapse-panel {
   --kxed-collapse-row: var(--kxed-control-height-xs);
 }
 
-:is(.kxed-collapse-header, .kxed-collapse-extra)[data-kxed-size="md"] {
+:is(.kxed-collapse-header, .kxed-collapse-extra):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-collapse-row: var(--kxed-row-height-default);
 }
 
@@ -60,7 +60,7 @@ details.kxed-collapse-panel {
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-collapse-header[data-kxed-size="md"] {
+.kxed-collapse-header:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
 }

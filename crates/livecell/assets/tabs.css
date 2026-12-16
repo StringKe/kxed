@@ -33,7 +33,7 @@
   --kxed-tab-font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-tab-list[data-kxed-size="md"] {
+.kxed-tab-list:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-tab-height: var(--kxed-control-height-md);
   --kxed-tab-px: var(--kxed-space-5);
   --kxed-tab-font-size: var(--kxed-font-size-md);

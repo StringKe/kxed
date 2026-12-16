@@ -28,7 +28,7 @@
   font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-avatar[data-kxed-size="md"] {
+.kxed-avatar:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   width: var(--kxed-avatar-size-lg);
   height: var(--kxed-avatar-size-lg);
   font-size: var(--kxed-font-size-lg);

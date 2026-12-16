@@ -4,7 +4,7 @@ use crate::sdui::{AttrBag, AttrBagExt};
 
 /// 全部组件共用的五档尺寸 `Xs` 到 `Xl`，默认 `Sm`；按钮与输入控件高度依次是 30/36/42/50/60px。
 /// `Compact*` 只有按钮识别：同档字号、更矮更窄，用在表格行内这类紧凑位置。
-/// 已知限制：`Lg`、`Xl` 目前只有按钮与输入控件有专属几何，其余组件按默认档画，各组件对齐 Mantine 时补齐。
+/// 已知限制：`Lg`、`Xl` 目前只有按钮与输入控件有专属几何，其余组件回落到 `Md`，各组件对齐 Mantine 时补齐。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {
     Xs,

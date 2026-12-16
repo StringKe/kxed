@@ -27,7 +27,7 @@
   height: var(--kxed-space-1);
 }
 
-.kxed-progress[data-kxed-size="md"] .kxed-progress-track {
+.kxed-progress:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) .kxed-progress-track {
   height: var(--kxed-space-3);
 }
 
@@ -84,9 +84,9 @@
   width: var(--kxed-ring-size-sm);
 }
 
-.kxed-progress[data-kind="circle"][data-kxed-size="md"],
-.kxed-progress[data-kind="dashboard"][data-kxed-size="md"],
-.kxed-ring-progress[data-kxed-size="md"] {
+.kxed-progress[data-kind="circle"]:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]),
+.kxed-progress[data-kind="dashboard"]:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]),
+.kxed-ring-progress:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   width: var(--kxed-ring-size-lg);
 }
 
@@ -153,7 +153,7 @@
   --kxed-spin-size: var(--kxed-spin-size-sm);
 }
 
-.kxed-spin[data-kxed-size="md"] {
+.kxed-spin:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-spin-size: var(--kxed-spin-size-lg);
 }
 

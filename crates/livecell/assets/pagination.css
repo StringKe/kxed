@@ -147,7 +147,7 @@
   gap: var(--kxed-space-1);
 }
 
-.kxed-pagination[data-kxed-size="md"] {
+.kxed-pagination:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-pagination-size: var(--kxed-control-height-md);
 }
 

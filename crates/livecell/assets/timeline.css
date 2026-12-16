@@ -23,7 +23,7 @@
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-timeline[data-kxed-size="md"] {
+.kxed-timeline:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-lg);
   --kxed-timeline-row: var(--kxed-row-height-comfortable);
   --kxed-timeline-gap: var(--kxed-space-6);

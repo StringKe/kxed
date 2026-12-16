@@ -96,7 +96,7 @@
   --kxed-menu-line-height: var(--kxed-line-height-xs);
   --kxed-menu-line-box: var(--kxed-line-box-xs);
 }
-.kxed-menu-panel[data-kxed-size="md"] {
+.kxed-menu-panel:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-menu-row: var(--kxed-row-height-default);
   --kxed-menu-font-size: var(--kxed-font-size-md);
   --kxed-menu-line-height: var(--kxed-line-height-md);
