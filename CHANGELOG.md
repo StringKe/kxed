@@ -288,6 +288,8 @@
 
 - **新增 Livecell `Burger`，Panel 顶栏折叠键改用它（`kxed-livecell`：`sdui`）**。`Burger::make(aria_label)` 是三线菜单键，`opened()` / `opened_if(..)` 时中线消失、上下两线转成 X，线宽 xs 到 xl 为 12/18/24/34/42px，默认 md，点击区是线宽加 10px，无底色与悬停底，线色亮色为黑、暗色为白，开合过渡 300ms ease。Panel 顶栏的侧栏折叠键改为 Burger sm 档（28px），X 形与 `aria-expanded` 绑同一个状态；`ElementKind::PANEL_TOGGLE_ICON` 已删除。
 
+- **Livecell 下拉触发器右侧改为上下箭头图标（`kxed-livecell`：`sdui`）**。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉不再用 CSS 画实心三角，改在右侧渲染 `.kxed-combobox-chevron`（新增 `icons::chevrons_up_down()`），边长 xs 到 xl 为 14/18/20/24/28px，灰色，字段出错时变为 danger 色；右侧留出一个控件高的位置，可清空且已有值时清除键取代箭头。key-value 的原生 `<select>` 外面多了一层 `.kxed-native-select`。
+
 - **Livecell `Group` 改为 Mantine Group，新增 `Stack`（`kxed-livecell`：`sdui`）**。`Group` 现在把子组件横排：默认换行、竖向居中、间距 16px，可用 `gap(Size)`、`justify(FlexJustify)`、`align(FlexAlign)`、`nowrap()`、`grow()` 调整。原来竖排、字段间距 16px 的 `Group` 改用 `Stack::make()`，外观不变；`Stack` 同样支持 `gap`、`justify`、`align`。间距档照 Mantine `theme.spacing`：xs 10、sm 12、md 16、lg 20、xl 32px。
 
   | 旧写法 | 新写法 |

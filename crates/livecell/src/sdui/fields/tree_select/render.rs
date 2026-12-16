@@ -1,5 +1,7 @@
 use super::TreeSelect;
-use crate::sdui::fields::autocomplete::listbox::{slide_motion, tag_list_id, ROOT, TAG_LIST};
+use crate::sdui::fields::autocomplete::listbox::{
+    render_combobox_chevron, slide_motion, tag_list_id, ROOT, TAG_LIST,
+};
 use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind, Size};
 use crate::sdui::tree::{render_tree, TreeIndex, TreeMarkup, TreeView, ValueBinding, ValueMode};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
@@ -162,6 +164,7 @@ impl TreeSelect {
                 {placeholder.as_deref().map(|placeholder| view! {
                     <span class={ElementKind::TREE_SELECT_PLACEHOLDER.default_classes()}>{placeholder}</span>
                 })}
+                {Lazy::new(render_combobox_chevron)}
             </div>
         });
     }

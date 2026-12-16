@@ -2,9 +2,11 @@
 //! 通过 `data-livecell-custom-select` 交由浏览器扩展同步隐藏输入与派发 `input`/`change`，服务端协议与原生 `<select>` 保持一致。
 
 use super::{SELECT_DROPDOWN, SELECT_TRIGGER};
-use crate::sdui::fields::autocomplete::listbox::{picker_style, slide_motion, ROOT};
+use crate::sdui::fields::autocomplete::listbox::{
+    picker_style, render_combobox_chevron, slide_motion, ROOT,
+};
 use crate::sdui::schema::{ElementKind, Size};
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 pub(crate) struct SimpleOption {
     pub value: String,
@@ -208,6 +210,7 @@ impl SimpleSelect {
                 <input ..hidden>
                 <button ..trigger>
                     <span class="kxed-select-trigger-text" data-kxed-select-label="">{current_label}</span>
+                    {Lazy::new(render_combobox_chevron)}
                 </button>
                 <div ..dropdown_attrs>
                     <div

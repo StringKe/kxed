@@ -1,5 +1,5 @@
 use super::{ComboboxState, SELECT_TRIGGER};
-use crate::sdui::fields::autocomplete::listbox::list_id;
+use crate::sdui::fields::autocomplete::listbox::{list_id, render_combobox_chevron};
 use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
@@ -107,6 +107,8 @@ pub(super) fn render_trigger(
                 </span>
                 @if show_clear {
                     {Lazy::new(|s| render_clear_button(ctx, target_ref, true, size, s))}
+                } else {
+                    {Lazy::new(render_combobox_chevron)}
                 }
             </div>
         });
@@ -133,6 +135,8 @@ pub(super) fn render_trigger(
             </span>
             @if show_clear {
                 {Lazy::new(|s| render_clear_button(ctx, target_ref, false, size, s))}
+            } else {
+                {Lazy::new(render_combobox_chevron)}
             }
         </div>
     });

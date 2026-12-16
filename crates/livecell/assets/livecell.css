@@ -30,6 +30,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 .kxed-field,
 :is(.kxed-card, .kxed-timeline)[data-kxed-size] > * {
   --kxed-input-height: var(--kxed-control-height-sm);
+  --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-sm);
   --kxed-input-px: var(--kxed-input-px-sm);
   --kxed-button-px: var(--kxed-button-px-sm);
   --kxed-input-font-size: var(--kxed-font-size-sm);
@@ -40,6 +41,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 }
 [data-kxed-size="xs"] {
   --kxed-input-height: var(--kxed-control-height-xs);
+  --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-xs);
   --kxed-input-px: var(--kxed-input-px-xs);
   --kxed-button-px: var(--kxed-button-px-xs);
   --kxed-input-font-size: var(--kxed-font-size-xs);
@@ -52,6 +54,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 [data-kxed-size="lg"],
 [data-kxed-size="xl"] {
   --kxed-input-height: var(--kxed-control-height-md);
+  --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-md);
   --kxed-input-px: var(--kxed-input-px-md);
   --kxed-button-px: var(--kxed-button-px-md);
   --kxed-input-font-size: var(--kxed-font-size-md);
@@ -62,6 +65,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 }
 [data-kxed-size="lg"] {
   --kxed-input-height: var(--kxed-control-height-lg);
+  --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-lg);
   --kxed-input-px: var(--kxed-input-px-lg);
   --kxed-button-px: var(--kxed-button-px-lg);
   --kxed-input-font-size: var(--kxed-font-size-lg);
@@ -69,6 +73,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 }
 [data-kxed-size="xl"] {
   --kxed-input-height: var(--kxed-control-height-xl);
+  --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-xl);
   --kxed-input-px: var(--kxed-input-px-xl);
   --kxed-button-px: var(--kxed-button-px-xl);
   --kxed-input-font-size: var(--kxed-font-size-xl);
@@ -194,15 +199,25 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 
 /* 多行输入的首行与单行输入的文字基线对齐：上下留白 = (控件高 - 两条边框 - 一行) / 2。 */
 .kxed-textarea { padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2); resize: vertical; }
-.kxed-select {
-  appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: calc(100% - var(--kxed-input-px) - var(--kxed-space-1)) calc(50% - var(--kxed-space-half)), calc(100% - var(--kxed-input-px)) calc(50% - var(--kxed-space-half));
-  background-size: var(--kxed-space-1) var(--kxed-space-1), var(--kxed-space-1) var(--kxed-space-1);
-  background-repeat: no-repeat;
-  padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
+.kxed-select { appearance: none; }
+
+/* 下拉触发器右侧的上下箭头：右侧区是一个控件高的方块，文字不压进去；箭头不接指针，点击落在触发器上。原生 select 画不了子元素，由 .kxed-native-select 包一层。 */
+:is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select) { position: relative; }
+:is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select > .kxed-select) { padding-inline-end: var(--kxed-input-height); }
+.kxed-native-select { display: grid; min-width: 0; }
+.kxed-combobox-chevron {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-input-height);
+  color: var(--kxed-combobox-chevron-color);
+  pointer-events: none;
 }
-.kxed-select:dir(rtl) { background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half)); }
+.kxed-combobox-chevron > svg { width: var(--kxed-combobox-chevron-size); height: var(--kxed-combobox-chevron-size); }
+.kxed-field-invalid .kxed-combobox-chevron { color: var(--kxed-danger); }
 
 /* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */
 :is(.kxed-field, .kxed-pagination-size) > .kxed-select {

@@ -9,6 +9,7 @@ const CHEVRON_LEFT_BODY: &str = r#"<path d="m15 18-6-6 6-6"/>"#;
 const CHEVRON_RIGHT_BODY: &str = r#"<path d="m9 18 6-6-6-6"/>"#;
 const CHEVRONS_LEFT_BODY: &str = r#"<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>"#;
 const CHEVRONS_RIGHT_BODY: &str = r#"<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>"#;
+const CHEVRONS_UP_DOWN_BODY: &str = r#"<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>"#;
 const ARROW_UP_BODY: &str = r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#;
 const ARROW_DOWN_BODY: &str = r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#;
 const ARROW_LEFT_BODY: &str = r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#;
@@ -59,6 +60,9 @@ pub fn chevrons_left() -> PreEscaped<String> {
 }
 pub fn chevrons_right() -> PreEscaped<String> {
     render(CHEVRONS_RIGHT_BODY)
+}
+pub fn chevrons_up_down() -> PreEscaped<String> {
+    render(CHEVRONS_UP_DOWN_BODY)
 }
 pub fn arrow_up() -> PreEscaped<String> {
     render(ARROW_UP_BODY)

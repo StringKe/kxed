@@ -1,12 +1,13 @@
-//! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、ActionIcon、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档、ActionIcon input 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
+//! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、ActionIcon、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating、Select 的下拉箭头）各按 xs 到 xl 五档渲染 `data-size-sample`，弹窗、抽屉与通知的关闭键各有一份常驻样本，另有按钮 compact 五档、ActionIcon input 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
 
 use kxed::plugins::livecell::sdui::{close_button, AttrBag, AttrBagExt, CloseVariant};
 use kxed::plugins::livecell::sdui::{
     icons, ActionIcon, Avatar, Badge, Burger, Button, Card, Collapse, CollapsePanel, Color,
-    Infolist, Link, LiveComponent, Menu, MenuItem, Pagination, PaginationState, PreEscaped,
-    Progress, ProgressKind, Rating, RenderCtx, RenderSsr, RingProgress, RingSection, Schema,
-    SchemaComponent, SchemaRender, SegmentedControl, SegmentedOption, Size, Skeleton, Spin, Step,
-    Tab, Tabs, Tag, TextEntry, TextInput, Timeline, TimelineItem, Wizard,
+    Infolist, Link, LiveComponent, Menu, MenuItem, NotificationRecord, NotificationTheme,
+    Pagination, PaginationState, PreEscaped, Progress, ProgressKind, Rating, RenderCtx, RenderSsr,
+    RingProgress, RingSection, Schema, SchemaComponent, SchemaRender, SegmentedControl,
+    SegmentedOption, Select, SelectOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry,
+    TextInput, Timeline, TimelineItem, Wizard,
 };
 use kxed::serde_json::json;
 use kxed::view::{view, View};
@@ -153,6 +154,12 @@ fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
                 let name = format!("ladder_rating_{}", size.name());
                 Rating::make(name).label("Score").value("3").size(size)
             })}
+            {ladder(ctx, "select-chevron", |size| {
+                Select::make(format!("ladder_plan_{}", size.name()))
+                    .label("Plan")
+                    .options([SelectOption::new("basic", "Basic"), SelectOption::new("pro", "Pro")])
+                    .size(size)
+            })}
         </section>
     }
 }
@@ -178,7 +185,34 @@ fn close_buttons() -> impl View {
             <div data-size-sample="close-button-disabled">
                 {close_button("Close", Size::Md, CloseVariant::Subtle, AttrBag::new().boolean("disabled", true))}
             </div>
+            {overlay_close_buttons()}
         </section>
+    }
+}
+
+/// 弹窗、抽屉与通知的关闭键平时藏着或要触发才出现，这里常驻一份：弹窗与抽屉用同一渲染参数与 class 放进各自的头部，
+/// 通知渲染一条真实通知，外层的 transform 让 fixed 定位的通知栈落在样本框里，不盖住页面。
+fn overlay_close_buttons() -> impl View {
+    let notification = NotificationTheme::new().render_to_string(&[NotificationRecord {
+        id: "sample".to_string(),
+        level: "info".to_string(),
+        message: "Deploy queued".to_string(),
+        read: false,
+    }]);
+    view! {
+        <div style="display:flex;flex-wrap:wrap;align-items:start;gap:1rem">
+            <div data-size-sample="close-button-modal" class="kxed-modal-header">
+                <h2 class="kxed-modal-heading">"Modal"</h2>
+                {close_button("Close", Size::Md, CloseVariant::Subtle, AttrBag::new().class("kxed-modal-close"))}
+            </div>
+            <header data-size-sample="close-button-drawer" class="kxed-drawer-header">
+                <h2 class="kxed-drawer-heading">"Drawer"</h2>
+                {close_button("Close", Size::Md, CloseVariant::Subtle, AttrBag::new().class("kxed-drawer-close"))}
+            </header>
+            <div data-size-sample="close-button-notification" style="position:relative;transform:translateZ(0);width:24rem;min-height:6rem">
+                {PreEscaped(notification.as_str())}
+            </div>
+        </div>
     }
 }
 

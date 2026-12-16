@@ -39,6 +39,7 @@ mod toggle_buttons;
 mod transfer;
 mod tree_select;
 
+pub(crate) use autocomplete::listbox::render_combobox_chevron;
 pub use autocomplete::{Autocomplete, AutocompleteOption};
 pub use builder::{Builder, BuilderBlock, BuilderType};
 pub use cascader::{Cascader, CascaderOption};

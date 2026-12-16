@@ -105,6 +105,7 @@
   --kxed-text: var(--kxed-black); --kxed-text: light-dark(var(--kxed-black), var(--kxed-dark-0));
   --kxed-bright: var(--kxed-black); --kxed-bright: light-dark(var(--kxed-black), var(--kxed-white));
   --kxed-muted: var(--kxed-gray-6); --kxed-muted: light-dark(var(--kxed-gray-6), var(--kxed-dark-2));
+  --kxed-combobox-chevron-color: var(--kxed-gray-6); --kxed-combobox-chevron-color: light-dark(var(--kxed-gray-6), var(--kxed-dark-3));
   --kxed-placeholder: var(--kxed-gray-5); --kxed-placeholder: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-table-head-bg: var(--kxed-gray-0); --kxed-table-head-bg: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
   --kxed-border: var(--kxed-gray-4); --kxed-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
@@ -232,6 +233,7 @@
   --kxed-icon-size-md: 1rem;
   --kxed-icon-size-lg: 1.25rem;
   --kxed-icon-size-xl: 3rem;
+  --kxed-combobox-chevron-size-xs: 0.875rem; --kxed-combobox-chevron-size-sm: 1.125rem; --kxed-combobox-chevron-size-md: 1.25rem; --kxed-combobox-chevron-size-lg: 1.5rem; --kxed-combobox-chevron-size-xl: 1.75rem;
   /* 菜单项、选项与导航项的行高；表格行高由 tables.css 的 data-density 决定，不读这组。 */
   --kxed-row-height-dense: 2rem;
   --kxed-row-height-default: 2.5rem;

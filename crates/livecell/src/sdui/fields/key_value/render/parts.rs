@@ -105,7 +105,9 @@ pub(super) fn render_key_control(
             let placeholder_selected = key.is_empty();
             let placeholder_text = plan.key_placeholder.as_str();
             let matched = key.is_empty() || options.iter().any(|(opt_val, _, _)| opt_val == key);
+            // 原生 select 画不了内联图标，箭头作为兄弟节点叠在包裹层右侧，与自绘下拉同一个 chevron。
             sink.render(view! {
+                <span class="kxed-native-select">
                 <select ..select_attrs>
                     @if show_placeholder {
                         <option value="" selected=placeholder_selected>{placeholder_text}</option>
@@ -123,6 +125,8 @@ pub(super) fn render_key_control(
                         <option value=key selected=true>{key}</option>
                     }
                 </select>
+                {Lazy::new(crate::sdui::fields::render_combobox_chevron)}
+                </span>
             });
             return;
         }

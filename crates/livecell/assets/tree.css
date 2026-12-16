@@ -252,18 +252,9 @@
   gap: var(--kxed-space-1);
   width: 100%;
   padding-block: var(--kxed-space-half);
-  padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: calc(100% - var(--kxed-input-px) - var(--kxed-space-1)) calc(50% - var(--kxed-space-half)), calc(100% - var(--kxed-input-px)) calc(50% - var(--kxed-space-half));
-  background-size: var(--kxed-space-1) var(--kxed-space-1), var(--kxed-space-1) var(--kxed-space-1);
-  background-repeat: no-repeat;
+  padding-inline-end: var(--kxed-input-height);
   text-align: start;
   cursor: pointer;
-}
-
-.kxed-tree-select-trigger:dir(rtl),
-.kxed-picker-root > .kxed-tree-select-trigger:dir(rtl) {
-  background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half));
 }
 
 /* 占位是普通文字节点，不像 ::placeholder 那样免于 4.5:1 对比度要求，取 muted。 */

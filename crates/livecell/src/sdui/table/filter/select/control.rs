@@ -143,7 +143,10 @@ impl SelectFilter {
 
         sink.render(crate::view! {
             <div ..&root_attrs>
-                <button ..&trigger_attrs>{&summary}</button>
+                <button ..&trigger_attrs>
+                    {&summary}
+                    {crate::sdui::Lazy::new(crate::sdui::fields::render_combobox_chevron)}
+                </button>
                 <div ..&dropdown_attrs>
                     @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
                         <label class={label_class}>

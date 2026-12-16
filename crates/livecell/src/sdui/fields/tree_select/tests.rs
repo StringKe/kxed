@@ -101,7 +101,7 @@ fn single_select_shows_the_stored_label_and_a_tree_panel() {
     );
     assert!(html.contains("aria-controls=\"region-tree\""), "{html}");
     assert!(
-        html.contains("<!--kx:t-->Japan<!--/kx:t--><!--kx:t--><!--/kx:t--></div>"),
+        strip_kx_anchors(&html).contains(">Japan<span class=\"kxed-combobox-chevron\""),
         "{html}"
     );
     assert!(
@@ -147,6 +147,14 @@ fn the_trigger_sits_in_the_shared_picker_shell() {
     assert!(
         html.contains("class=\"kxed-input kxed-tree-select-trigger\""),
         "{html}"
+    );
+    // 右侧是装饰性的上下箭头，画在触发器里，不进可访问树。
+    let html = strip_kx_anchors(&html);
+    let trigger = &html[html.find("kxed-tree-select-trigger").expect("trigger")..];
+    let trigger = &trigger[..trigger.find("</div>").expect("trigger closes")];
+    assert!(
+        trigger.contains("<span class=\"kxed-combobox-chevron\" aria-hidden=\"true\"><svg"),
+        "{trigger}"
     );
 }
 
@@ -248,7 +256,7 @@ fn disabled_and_readonly_fields_render_no_actions_and_no_panel() {
         assert!(!html.contains("data-livecell-click"), "{html}");
         assert!(!html.contains("role=\"tree\""), "{html}");
         assert!(
-            html.contains("<!--kx:t-->China<!--/kx:t--><!--kx:t--><!--/kx:t--></div>"),
+            strip_kx_anchors(&html).contains(">China<span class=\"kxed-combobox-chevron\""),
             "{html}"
         );
     }

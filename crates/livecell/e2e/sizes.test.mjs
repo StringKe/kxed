@@ -31,6 +31,7 @@ const MEASURES = [
   ['segmented', '.kxed-segmented', 'height', CONTROL],
   ['wizard', '.kxed-wizard-step-icon', 'width', [24, 32, 40]],
   ['rating', '.kxed-rating-star', 'font-size', [14, 18, 20, 28, 32]],
+  ['select-chevron', '.kxed-combobox-chevron svg', 'width', [14, 18, 20, 24, 28]],
   ['tabs', '.kxed-tab', 'height'],
   ['collapse', '.kxed-collapse-header', 'height'],
   ['menu', '.kxed-menu-panel .kxed-menu-item', 'min-height'],

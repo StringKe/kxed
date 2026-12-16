@@ -1,23 +1,14 @@
 /* 自定义 Select 与筛选下拉：触发器与 TreeSelect 同形，外框取 pickers.css，聚焦态取 livecell.css，浮层里是可选搜索框与选项列表，或一列勾选项。 */
 
-/* 触发器带下拉箭头，与表单输入同高并保持单行省略。 */
+/* 触发器与表单输入同高并保持单行省略；右侧箭头见 livecell.css 的 .kxed-combobox-chevron。 */
 .kxed-select-trigger,
 .kxed-picker-root > .kxed-select-trigger {
   display: flex;
   align-items: center;
   width: 100%;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: calc(100% - var(--kxed-input-px) - var(--kxed-space-1)) calc(50% - var(--kxed-space-half)), calc(100% - var(--kxed-input-px)) calc(50% - var(--kxed-space-half));
-  background-size: var(--kxed-space-1) var(--kxed-space-1), var(--kxed-space-1) var(--kxed-space-1);
-  background-repeat: no-repeat;
-  padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
+  padding-inline-end: var(--kxed-input-height);
   text-align: start;
   cursor: pointer;
-}
-
-.kxed-select-trigger:dir(rtl),
-.kxed-picker-root > .kxed-select-trigger:dir(rtl) {
-  background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half));
 }
 
 .kxed-select-trigger-text,
