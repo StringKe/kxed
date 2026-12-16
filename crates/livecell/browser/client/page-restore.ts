@@ -217,6 +217,24 @@ export function captureViewport(root: HTMLElement | null): CapturedViewport {
   }
 }
 
+// 换页会整根替换 DOM，正在输入的字段（如表格搜索框）没有 key 或 id，只能按 model 路径认回。
+export function captureFieldFocus(root: HTMLElement | null): { model: string; selection: { start: number; end: number } | null } | null {
+  const active = document.activeElement as HTMLElement | null
+  if (!active || !root?.contains(active)) return null
+  const model = active.getAttribute('data-livecell-model')
+  if (!model || !selectionApplies(active)) return null
+  const input = active as HTMLInputElement
+  return { model, selection: { start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 } }
+}
+
+export function restoreFieldFocus(root: HTMLElement | null, captured: ReturnType<typeof captureFieldFocus>): void {
+  if (!captured || !root || (document.activeElement && document.activeElement !== document.body)) return
+  const target = root.querySelector<HTMLInputElement>('[data-livecell-model="' + escapeSelector(captured.model) + '"]')
+  if (!target || !selectionApplies(target)) return
+  target.focus({ preventScroll: true })
+  if (captured.selection) target.setSelectionRange(captured.selection.start, captured.selection.end)
+}
+
 function selectionApplies(element: HTMLElement): boolean {
   if (element instanceof HTMLTextAreaElement) return true
   return element instanceof HTMLInputElement && SELECTABLE_INPUT_TYPES.has(element.type)
