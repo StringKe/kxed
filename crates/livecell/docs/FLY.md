@@ -543,7 +543,7 @@ Panel::new("ops", "/ops", ready.accounts())
 | --- | --- | --- |
 | `QueuesResource` | 单页列全已声明队列（默认 `name ASC`，支持按 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished` 排序，工具栏带刷新按钮）：队列名、运行状态（`ActionToggleColumn` 行内开关）、自动恢复时间、定时待领、排队中、执行中、等待子任务（Map / MapReduce）与未完成总数 | 行内开关与详情页头支持「暂停」（就地 `Popconfirm` 确认）与「恢复」（一个轮询周期内跨节点生效，在途任务照常跑完。定时暂停与改并发走 CLI `task queue pause --for`、`task queue resume`、`task queue update`） |
 | `DeadLettersResource` | 游标分页（默认 `failed_at DESC`，支持按 `failed_at`、`name` 排序，工具栏带刷新按钮）：任务名、失败时间（查看者时区）、错误码、末次错误摘要与可复制任务 ID | 行内 `Popconfirm` 就地确认与批量（单批上限 100 条，弹窗确认）的「重放」（`requeue_dead`）与「清除」（`purge_dead`） |
-| `CronSchedulesResource` | 列出已声明及持久化的定时计划（默认 `next_fire_at ASC` 且未调度项排后，支持按 `name`、`task`、`paused`、`declared`、`next_fire_at` 排序，工具栏带刷新按钮）：计划名、运行状态（`ActionToggleColumn` 行内开关：`运行中`/`已暂停`）、任务、Cron 表达式、错峰/并发策略、声明状态与下次触发时间（详情页同步展示状态徽章） | 运维确认后可「立即执行」单次任务，或通过行内开关与详情页头执行运行期「暂停」（`Popconfirm` 确认，走 `TaskService::pause_cron`）与「恢复」（`TaskService::resume_cron`），暂停期间不按既定排期触发、在途实例照常完成 |
+| `CronSchedulesResource` | 列出已声明及持久化的定时计划（默认 `next_fire_at ASC` 且未调度项排后，支持按 `name`、`task`、`paused`、`declared`、`next_fire_at` 排序，工具栏带刷新按钮）：计划名、运行状态（`ActionToggleColumn` 行内开关：`运行中`/`已暂停`）、任务、Cron 表达式（识别每分钟、每小时第 N 分、每天 HH:MM、每周几 HH:MM 时在下方给出可读周期，其余只显示原文）、错峰/并发策略、声明状态与下次触发时间（详情页同步展示状态徽章，计划名与说明取 `register_crons` 给的 label、description） | 运维确认后可「立即执行」单次任务，或通过行内开关与详情页头执行运行期「暂停」（`Popconfirm` 确认，走 `TaskService::pause_cron`）与「恢复」（`TaskService::resume_cron`），暂停期间不按既定排期触发、在途实例照常完成 |
 
 | 检查对象 | 默认动作 |
 | --- | --- |

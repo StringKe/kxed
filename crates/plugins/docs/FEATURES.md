@@ -89,7 +89,7 @@ fn routes() -> axum::Router {
 启用 `settings-fly` 或同时启用 `settings` 和 `livecell-fly`，通过 `Panel::authorized_page` 挂载 `FeaturesPage`。
 
 - **运维门禁**：与 `SettingsPage` 共用 `Operators` 判定（校验当前租户与 `role_of` 角色），导航裁剪与页面写入均独立校验。
-- **在线管理与审计联动**：列出全部已声明开关及其默认放量（`Features::list`），支持按全局或指定 `scope` 强制开启、关闭与恢复默认；写入时自动将当前登录运维账号绑定为审计 `Actor`，配合 `SettingsPlugin::with_audit_log()` 在同一事务写入 `kxed_audit_log`。挂载示例见 [Fly 教程](../../livecell/docs/FLY-GUIDE.md#侧栏多应用切换器与运维管理页)。
+- **在线管理与审计联动**：列出全部已声明开关及其默认放量（`Features::list`），支持按全局或指定 `scope` 强制开启、关闭与恢复默认；写入时自动将当前登录运维账号绑定为审计 `Actor`，配合 `SettingsPlugin::with_audit_log()` 在同一事务写入 `kxed_audit_log`。登记了业务名称的开关默认在名称旁显示次要色的原始键；`FeatureMeta::with_hidden_key()` 可隐藏键，键仍放在名称的悬停提示里。挂载示例见 [Fly 教程](../../livecell/docs/FLY-GUIDE.md#侧栏多应用切换器与运维管理页)。
 
 ## 配置
 

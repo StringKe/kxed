@@ -1,9 +1,10 @@
 //! Cron 定时任务运维页的表格、详情与动作本地化呈现。
 
+use super::describe::describe;
 use kxed_livecell::fly::i18n::builtin;
 use kxed_livecell::fly::sdui::{
-    cell_text, ActionToggleColumn, BadgeColumn, Closure, ClosureCtx, Color, DateColumn, Infolist,
-    PageLanguage, Table, TableState, Text, TextColumn, TextEntry,
+    cell_text, ActionToggleColumn, BadgeColumn, Closure, ClosureCtx, Color, DateColumn, DateEntry,
+    Infolist, PageLanguage, Table, TableState, Text, TextColumn, TextEntry,
 };
 use kxed_livecell::fly::{ActionScope, ResourceAction};
 use serde_json::Value;
@@ -81,6 +82,11 @@ fn display_description(ctx: &ClosureCtx<'_>) -> String {
         .to_owned()
 }
 
+fn expression_hint(ctx: &ClosureCtx<'_>) -> String {
+    let raw = cell_text(ctx.get("expression"));
+    describe(ctx, &raw).unwrap_or_default()
+}
+
 pub(super) fn table(state: &TableState) -> Table {
     let status = ActionToggleColumn::make("paused")
         .label(msg("fly-cron-status"))
@@ -120,6 +126,7 @@ pub(super) fn table(state: &TableState) -> Table {
         .column(
             TextColumn::make("expression")
                 .label(msg("fly-cron-expression"))
+                .description_below(expression_hint)
                 .nowrap(),
         )
         .column(
@@ -169,6 +176,12 @@ pub(super) fn infolist(record: &Value) -> Infolist {
                 .copyable(),
         )
         .entry(
+            TextEntry::make("expression")
+                .label(msg("fly-cron-expression-readable"))
+                .format_state_using(expression_hint)
+                .placeholder("—"),
+        )
+        .entry(
             TextEntry::make("misfire")
                 .label(msg("fly-cron-misfire"))
                 .format_state_using(misfire_text),
@@ -191,9 +204,10 @@ pub(super) fn infolist(record: &Value) -> Infolist {
                 .badge(),
         )
         .entry(
-            TextEntry::make("next_fire_at")
+            DateEntry::make("next_fire_at")
                 .label(msg("fly-cron-next-fire"))
                 .viewer_time_zone()
+                .unix_secs()
                 .placeholder(msg("fly-cron-not-scheduled")),
         )
 }

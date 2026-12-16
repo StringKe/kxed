@@ -117,7 +117,8 @@ fn render_feature_row<'a>(
         .and_then(|meta| meta.description.as_deref())
         .or(item.description.as_deref());
 
-    let identity = render_identity(item, label, description);
+    let hide_key = page_meta.is_some_and(|meta| meta.hide_key);
+    let identity = render_identity(item, label, description, hide_key);
     let status = render_status(ctx, item);
     let actions = render_actions(ctx, item, scope_input.is_some(), expanded.is_some());
     let row = kxed_view::view! {
@@ -138,12 +139,16 @@ fn render_identity<'a>(
     item: &'a FeatureSummary,
     label: Option<&'a str>,
     description: Option<&'a str>,
+    hide_key: bool,
 ) -> impl View + 'a {
     let display_label = label.filter(|display| *display != item.name);
     kxed_view::view! {
         <div class="kxed-features-identity">
             <div class="kxed-features-heading">
                 @match display_label {
+                    Some(display) if hide_key => {
+                        <span class="kxed-features-label" title={item.name.as_str()}>{display}</span>
+                    },
                     Some(display) => {
                         <span class="kxed-features-label">{display}</span>
                         <code class="kxed-features-key">{item.name.as_str()}</code>

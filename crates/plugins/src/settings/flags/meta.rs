@@ -91,6 +91,8 @@ pub struct FeatureMeta {
     pub label: Option<String>,
     pub description: Option<String>,
     pub scope: Option<FeatureScopeConfig>,
+    /// 有业务名称时不再显示原始 key；key 改放在名称的悬停提示里。
+    pub hide_key: bool,
 }
 
 impl FeatureMeta {
@@ -100,6 +102,7 @@ impl FeatureMeta {
             label: non_empty(label.into()),
             description: non_empty(description.into()),
             scope: None,
+            hide_key: false,
         }
     }
 
@@ -109,6 +112,7 @@ impl FeatureMeta {
             label: non_empty(label.into()),
             description: None,
             scope: None,
+            hide_key: false,
         }
     }
 
@@ -118,6 +122,7 @@ impl FeatureMeta {
             label: None,
             description: non_empty(description.into()),
             scope: None,
+            hide_key: false,
         }
     }
 
@@ -130,6 +135,13 @@ impl FeatureMeta {
     #[must_use]
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = non_empty(description.into());
+        self
+    }
+
+    /// 有业务名称时隐藏原始 key，面向非技术运营人员的管理页使用。
+    #[must_use]
+    pub fn with_hidden_key(mut self) -> Self {
+        self.hide_key = true;
         self
     }
 

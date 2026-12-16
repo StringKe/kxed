@@ -1,6 +1,7 @@
 //! Fly 后台 Cron 计划运维资源：`CronAdmin` 抽象与 `CronSchedulesResource`。
 //! `kxed-plugins` 不依赖 `kxed-runtime`，数据面经 [`CronAdmin`] 由 `kxed` facade 的 `FlyQueueAdminPlugin` 注入 `AppState`。
 
+mod describe;
 mod presentation;
 mod query;
 #[cfg(test)]

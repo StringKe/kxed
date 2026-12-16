@@ -287,3 +287,40 @@ fn an_application_entry_overrides_a_built_in_fly_message() {
     let english = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
     assert_eq!(text(&english, "fly-save", &[]), "Save");
 }
+
+/// 页面上这些文案都经 `i18n::text` 或 `builtin().text` 查目录，应用用同名 key 即可改叫法。
+#[test]
+fn application_entries_override_the_wording_apps_most_often_rename() {
+    let app = catalog_builder()
+        .unwrap()
+        .override_sources(&[(
+            "zh-CN",
+            "fly-create-heading = 添加{ $resource }\n\
+             fly-api-tokens-abilities-optional-hint = 不勾选则无任何权限\n\
+             fly-account-back-to-panel = 回到工作台\n\
+             fly-users-reset-password = 修改密码\n\
+             fly-operation-denied = 你没有这项权限",
+        )])
+        .unwrap()
+        .build();
+    let zh = Locale::parse("zh-CN").unwrap();
+    let page = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
+    let resource = [("resource", MessageArg::from("订单"))];
+    assert_eq!(text(&page, "fly-create-heading", &resource), "添加订单");
+    for (key, expected) in [
+        (
+            "fly-api-tokens-abilities-optional-hint",
+            "不勾选则无任何权限",
+        ),
+        ("fly-account-back-to-panel", "回到工作台"),
+        ("fly-users-reset-password", "修改密码"),
+        ("fly-operation-denied", "你没有这项权限"),
+    ] {
+        assert_eq!(text(&page, key, &[]), expected, "{key}");
+        assert_eq!(builtin().text(&page, key), expected, "{key}");
+    }
+    assert_eq!(
+        text(&bare("zh-CN"), "fly-create-heading", &resource),
+        "新建订单"
+    );
+}
