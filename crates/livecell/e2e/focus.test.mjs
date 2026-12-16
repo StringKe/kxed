@@ -66,6 +66,9 @@ const USER_MENU_ITEM = '.kxed-user-menu-panel .kxed-user-menu-items > [role="men
 async function openUserMenu(page) {
   await tabTo(page, '.kxed-user-menu-trigger')
   await page.keyboard.press('Enter')
+  // Enter 等同点击：焦点落在面板上，方向键再进入首项。
+  await page.waitForFunction(() => document.activeElement?.matches('.kxed-user-menu-panel'))
+  await page.keyboard.press('ArrowDown')
   await page.waitForFunction((item) => document.activeElement?.matches(item), USER_MENU_ITEM)
 }
 
@@ -96,6 +99,8 @@ const focusedTenant = (page, name) => page.waitForFunction(([item, text]) => doc
 async function openTenantSwitcher(page) {
   await tabTo(page, '.kxed-tenant-switcher-trigger')
   await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.activeElement?.matches('.kxed-tenant-switcher-panel'))
+  await page.keyboard.press('ArrowDown')
   await focusedTenant(page, 'Acme')
 }
 

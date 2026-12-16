@@ -194,12 +194,10 @@ impl Popconfirm {
         }
         let cancel = Button::make(self.cancel_label.get(ctx))
             .variant_default()
-            .size(crate::sdui::Size::Xs)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");
         let confirm = Button::make(self.confirm_label.get(ctx))
             .color(self.confirm_color.get(ctx))
-            .size(crate::sdui::Size::Xs)
             .action(action.to_string())
             .arguments(self.arguments.get(ctx))
             .metadata(self.metadata.get(ctx));

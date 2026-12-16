@@ -35,7 +35,6 @@
 /* 下拉进入 mid、离开 fast；无论 motion.css 用 transition 还是 animation 实现都按这里定档。 */
 .kxed-menu-panel.kxed-motion-slide-enter { transition-duration: var(--kxed-duration-mid); animation-duration: var(--kxed-duration-mid); }
 .kxed-menu-panel.kxed-motion-slide-leave { transition-duration: var(--kxed-duration-fast); animation-duration: var(--kxed-duration-fast); }
-.kxed-menu-panel:has(.kxed-modal:not([x-cloak], [style*="display: none"])) { animation: none; transform: none; }
 .kxed-menu-panel[data-placement^="bottom"] { top: calc(100% + var(--kxed-space-1)); }
 .kxed-menu-panel[data-placement^="top"],
 .kxed-menu-panel[data-kxed-placement="top"] { bottom: calc(100% + var(--kxed-space-1)); transform-origin: bottom; }
@@ -127,12 +126,18 @@
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
+/* 悬停与键盘焦点各管各的：鼠标点开菜单后没有项带焦点底色，悬停时也只有一处高亮。 */
 .kxed-menu-panel .kxed-menu-item:hover,
-.kxed-menu-panel .kxed-menu-item:focus,
-.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] { background: var(--kxed-menu-item-hover); outline: none; }
+.kxed-menu-panel .kxed-menu-item:focus-visible,
+.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] { background: var(--kxed-menu-item-hover); }
+.kxed-menu-panel .kxed-menu-item:focus:not(:focus-visible) { outline: none; }
 .kxed-menu-panel .kxed-menu-item:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
 .kxed-menu-panel .kxed-menu-item.kxed-color-danger { color: var(--kxed-danger-text); }
-.kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus) { background: var(--kxed-danger-light-hover); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-danger-light-hover); }
+
+/* 菜单项打开确认气泡时面板自己隐藏，气泡留在原位，不与菜单叠成两层。 */
+.kxed-menu-panel[data-confirming] { visibility: hidden; pointer-events: none; }
+.kxed-menu-panel[data-confirming] .kxed-popconfirm-panel { visibility: visible; pointer-events: auto; }
 
 /* 禁用项排在危险色之后、特异度相同，危险色盖不住禁用态。 */
 .kxed-menu-panel .kxed-menu-item:disabled,
@@ -241,7 +246,19 @@
 }
 .kxed-timezone-switch-local[hidden] { display: none; }
 .kxed-timezone-switch-local-clock { font-variant-numeric: tabular-nums; }
-.kxed-menu-panel :is(.kxed-locale-option, .kxed-timezone-option)[aria-current='true'] { color: var(--kxed-primary-light-color); font-weight: var(--kxed-font-weight-medium); }
+.kxed-menu-panel .kxed-locale-option[aria-current='true'],
+.kxed-menu-panel .kxed-timezone-option[aria-checked='true'] { color: var(--kxed-primary-light-color); font-weight: var(--kxed-font-weight-medium); }
+.kxed-timezone-option[aria-checked='true']::after {
+  content: '';
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: calc(var(--kxed-chevron-size) * 2);
+  margin-inline: auto var(--kxed-space-1);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  rotate: 45deg;
+  translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+}
 
 @media (max-width: 48rem) {
   .kxed-timezone-switch-lines { display: none; }

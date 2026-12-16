@@ -49,7 +49,7 @@ async function within(run) {
 test('ArrowDown and ArrowUp switch between topbar menus without returning focus to the old trigger', async () => {
   await within(async (page) => {
     await page.click('#layout')
-    await reaches(page, '', 'layout-first')
+    await reaches(page, '', 'layout-panel')
     await page.focus('#account')
     await page.keyboard.press('ArrowDown')
     await reaches(page, '', 'account-first')
@@ -68,6 +68,8 @@ test('ArrowDown and ArrowUp switch between topbar menus without returning focus 
 test('a submenu stays inside its root and resets when switching away and back', async () => {
   await within(async (page) => {
     await page.click('#layout')
+    await reaches(page, '', 'layout-panel')
+    await page.keyboard.press('ArrowDown')
     await reaches(page, '', 'layout-first')
     await page.keyboard.press('ArrowDown')
     await reaches(page, '', 'more')
@@ -89,7 +91,7 @@ test('a submenu stays inside its root and resets when switching away and back', 
 test('switching menus never paints two root panels, including during the leave animation', async () => {
   await within(async (page) => {
     await page.click('#layout')
-    await reaches(page, '', 'layout-first')
+    await reaches(page, '', 'layout-panel')
     await page.evaluate(() => {
       window.overlap = []
       function sample() {
@@ -100,10 +102,10 @@ test('switching menus never paints two root panels, including during the leave a
       sample()
     })
     await page.click('#theme')
-    await reaches(page, '', 'theme-first')
+    await reaches(page, '', 'theme-panel')
     await reaches(page, '#layout-panel', false)
     await page.click('#layout')
-    await reaches(page, '', 'layout-first')
+    await reaches(page, '', 'layout-panel')
     await reaches(page, '#theme-panel', false)
     assert.deepEqual(await page.evaluate(() => window.overlap), [])
     await page.keyboard.press('Tab')
@@ -124,7 +126,7 @@ test('only the last menu in the same frame takes focus', async () => {
       document.querySelector('#account').click()
       document.querySelector('#theme').click()
     })
-    await reaches(page, '', 'theme-first')
+    await reaches(page, '', 'theme-panel')
     await reaches(page, '#layout-panel', false)
     await reaches(page, '#account-panel', false)
     assert.equal(await page.getAttribute('#theme', 'aria-expanded'), 'true')

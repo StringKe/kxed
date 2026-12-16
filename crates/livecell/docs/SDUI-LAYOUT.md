@@ -261,6 +261,9 @@ fn order_overlays(id: u64) {
 | `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd` |
 
 - **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，支持 CSS anchor positioning 时逃逸 `overflow` 裁切，旧浏览器 40rem 以下贴底展开。
+- `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键除外）；点遮罩默认关闭，表单已有未提交改动时拦截并抖动提示，`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
+- 确认气泡 `Popconfirm` 的按钮与 Modal 页脚同一档，面板有统一最小宽度（`--kxed-popconfirm-min-width`）。
+- 通知栈固定在视口右下角，不盖页头操作键与顶栏。
 - **关闭控制** Drawer（事件由 `DrawerToggle::from_event` 解析）与 Modal 均支持 `without_close_on_escape`、`without_close_on_backdrop` 与 `without_close_button`。
 
 ### Menu
@@ -299,8 +302,10 @@ fn order_menus(id: u64, view: Action, edit: Action, duplicate: Action, delete: A
 
 - **触发器与方位** 触发按钮复用 `ActionChrome`（或用 `trigger(html)` 自定义内容），`MenuPlacement` 支持 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，多行复用时设 `key`，`size(Size)` 同步控制触发器与菜单项档位。无任何可见菜单项时整组隐藏。
 - **`MenuItem` 类型**
-  - 支持 `action(Action)`、`link(Link)`、`popconfirm(Popconfirm)`（贴边用 `OverlayPlacement::Start`）、`group`、`divider()`、`submenu`。
+  - 支持 `action(Action)`、`link(Link)`、`popconfirm(Popconfirm)`、`group`、`divider()`、`submenu`。
+  - 带确认的项点击后菜单立即收起：弹窗项由弹窗接管，关闭后焦点回到菜单按钮；`popconfirm` 项的菜单面板只隐藏自己，确认气泡固定在该项正下方（忽略 `Popconfirm::placement`），气泡经取消、Esc、点外部或动作完成关闭时菜单一并收起，Esc 只按一次。
   - 可加 `danger()` 与提示 `shortcut(text)`（按键由 `Action::keybinding` 注册）。
+- **打开与焦点** 点击打开时焦点落在菜单面板上、没有任何项高亮，方向键进入首项或末项；键盘（上下方向键）打开时落在当前项（`aria-checked` 或 `aria-current` 为真），没有当前项落首项或末项。鼠标悬停与键盘焦点只在 `:focus-visible` 时才有底色，不会同时出现两处高亮。
 - **键盘漫游** 由 `kxedMenu`、`kxedSubmenu` 与 `data-livecell-menu` 扩展处理方向键循环、首字母跳转、Home/End、右方向键展开子菜单与 Escape 归还焦点。
 
 ### Anchor

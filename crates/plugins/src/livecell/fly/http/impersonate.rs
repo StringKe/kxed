@@ -56,7 +56,7 @@ pub(super) async fn confirm(
         accounts.path(ACTION),
         words.t_with("fly-account-impersonate", &name),
     )
-    .primary()
+    .warning()
     .main_form()
     .hidden("user", id.to_string());
     let hint = words.t_with("fly-account-impersonate-hint", &name);

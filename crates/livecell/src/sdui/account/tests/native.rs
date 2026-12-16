@@ -223,3 +223,14 @@ fn workspace_renders_default_brand_fallback_and_custom_cross_page_nav() {
         "{html}"
     );
 }
+
+#[test]
+fn warning_form_submits_with_the_warning_color() {
+    let html = AccountPage::new("Impersonate")
+        .form(AccountForm::new("/impersonate", "Continue").warning())
+        .document("csrf");
+    assert!(
+        html.contains("<button type=\"submit\" class=\"kxed-button kxed-color-warning\""),
+        "{html}"
+    );
+}

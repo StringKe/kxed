@@ -47,8 +47,17 @@ pub(super) fn render(
         modal.schema.get(&form).render(&form, &mut body_sink);
     }
     let body_html = body_buf.into_string();
-    let backdrop_close = modal.resolve_backdrop_close(ctx, &body_html);
-    let backdrop_token = if backdrop_close { "true" } else { "false" };
+    // 点遮罩默认关闭；没有显式声明时属性留空，浏览器守卫在表单已改动时才拦截并抖动提示。
+    let explicit_backdrop = modal
+        .close_on_backdrop_click
+        .as_ref()
+        .map(|allow| allow.get(ctx));
+    let backdrop_close = explicit_backdrop.unwrap_or(true);
+    let backdrop_token = match explicit_backdrop {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "",
+    };
 
     let action_json = serde_json::to_string(action).expect("action name serializes");
     let mut root_attrs = AttrBag::new()

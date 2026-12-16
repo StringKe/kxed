@@ -74,7 +74,9 @@ impl MenuItem {
 
     /// 在菜单项内就地确认的危险操作：触发按钮是菜单项，确认面板贴着它弹出，菜单保持打开，动作成功完成后面板与菜单一起收起。授权、`visible` 与禁用沿用 `Popconfirm` 自身。
     pub fn popconfirm(popconfirm: Popconfirm) -> Self {
+        // 菜单面板在确认期间隐藏，气泡落在菜单项正下方、取代菜单的位置，不压住左右相邻的行。
         let mut popconfirm = popconfirm
+            .placement(crate::sdui::OverlayPlacement::Bottom)
             .extra_attribute("role", "menuitem")
             .extra_attribute("tabindex", "-1")
             .class(ITEM_CLASS);

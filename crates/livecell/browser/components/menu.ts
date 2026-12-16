@@ -30,12 +30,30 @@ interface SubmenuState {
   back(event: KeyboardEvent): void
 }
 
+// 键盘打开：向上落末项，向下落当前项（aria-checked 或 aria-current 标出），没有当前项落首项。
 function focusEdge(menu: Element | null | undefined, last: boolean) {
   if (!(menu instanceof HTMLElement)) return
   focusWhenShown(() => {
     const items = menuItems(menu)
-    return items[last ? items.length - 1 : 0] || menu
+    if (last) return items[items.length - 1] || menu
+    return items.find((item) => item.getAttribute('aria-checked') === 'true' || item.getAttribute('aria-current') === 'true') || items[0] || menu
   })
+}
+
+// 弹窗与确认气泡关闭后菜单跟着收起；气泡在菜单面板里，只能盯触发键的展开状态。
+function followConfirm(trigger: Element, panel: HTMLElement, onClosed: () => void) {
+  panel.setAttribute('data-confirming', '')
+  let opened = trigger.getAttribute('aria-expanded') === 'true'
+  const observer = new MutationObserver(() => {
+    const expanded = trigger.getAttribute('aria-expanded') === 'true'
+    if (expanded) opened = true
+    else if (opened) {
+      observer.disconnect()
+      panel.removeAttribute('data-confirming')
+      onClosed()
+    }
+  })
+  observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] })
 }
 
 // 按键起点属于本菜单（触发按钮、根面板或子菜单）时才处理。菜单项里的确认弹窗也在锚点 DOM 内，不做这层判定时弹窗里的 Escape 或 Tab 会连菜单一起收起，弹窗随之被隐藏。
@@ -82,9 +100,17 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
       floating?.stop(true)
       floating = null
     },
+    // 点击打开时焦点落在面板上，不预选任何项；方向键再进入菜单项。
     toggle() {
-      if (self.open) self.open = false
-      else self.openAt(false)
+      if (self.open) {
+        self.open = false
+        return
+      }
+      claimOpen(scope, replace)
+      self.open = true
+      self.$nextTick(() => {
+        if (self.open) focusWhenShown(() => self.$refs[panel])
+      })
     },
     openAt(last) {
       claimOpen(scope, replace)
@@ -109,11 +135,14 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
     tab(event) {
       if (self.open && ownsKey(event)) self.open = false
     },
-    // 子菜单触发项只展开子菜单；带确认弹窗的项保持菜单打开，否则弹窗会随面板一起被隐藏。
+    // 子菜单触发项只展开子菜单。弹窗项收起菜单（弹窗已移出面板，不受影响，关闭后焦点回到菜单按钮）；确认气泡项在面板里，面板只隐藏自己，气泡关闭时菜单一并收起。
     select(event) {
-      const item = event.target instanceof Element ? event.target.closest('[role=menuitem]') : null
-      if (!self.open || !item || !self.$refs[panel]?.contains(item) || item.hasAttribute('aria-haspopup') || item.parentElement?.querySelector(':scope > .kxed-modal')) return
-      self.dismiss()
+      const item = event.target instanceof Element ? event.target.closest('[role^=menuitem]') : null
+      const panelEl = self.$refs[panel]
+      if (!self.open || !item || !panelEl?.contains(item) || item.getAttribute('aria-haspopup') === 'menu') return
+      if (item.getAttribute('aria-haspopup') === 'dialog') followConfirm(item, panelEl, () => self.dismiss())
+      else if (item.parentElement?.querySelector(':scope > .kxed-modal')) self.open = false
+      else self.dismiss()
     },
     completed(event, target) {
       if (self.open && completedFor(event, target)) self.dismiss()

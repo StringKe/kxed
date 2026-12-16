@@ -19,9 +19,11 @@ pub struct AccountForm {
     heading: Option<String>,
     note: Option<String>,
     continues: bool,
-    primary: bool,
+    button_class: &'static str,
     main_form: bool,
 }
+
+const BUTTON_DEFAULT: &str = "kxed-button kxed-button-default";
 
 impl AccountForm {
     pub fn new(action: impl Into<String>, label: impl Into<String>) -> Self {
@@ -33,7 +35,7 @@ impl AccountForm {
             heading: None,
             note: None,
             continues: false,
-            primary: false,
+            button_class: BUTTON_DEFAULT,
             main_form: false,
         }
     }
@@ -66,7 +68,13 @@ impl AccountForm {
     }
 
     pub fn primary(mut self) -> Self {
-        self.primary = true;
+        self.button_class = "kxed-button kxed-color-primary";
+        self
+    }
+
+    /// 提交按钮用警示色，用于越权类操作的确认页（例如以他人身份登录）。
+    pub fn warning(mut self) -> Self {
+        self.button_class = "kxed-button kxed-color-warning";
         self
     }
 
@@ -110,11 +118,7 @@ impl AccountForm {
         let heading = self.heading.as_deref();
         let section_id_ref = section_id.as_deref();
         let note = self.note.as_deref();
-        let btn_class = if self.primary {
-            "kxed-button kxed-color-primary"
-        } else {
-            "kxed-button kxed-button-default"
-        };
+        let btn_class = self.button_class;
         let label_ref = self.label.as_str();
         view! {
             <form ..&form>

@@ -230,3 +230,38 @@ fn danger_actions_get_an_automatic_divider_after_regular_items() {
         "danger popconfirm after regular action should get an automatic divider: {with_popconfirm}"
     );
 }
+
+/// 菜单里的确认气泡落在菜单项正下方（菜单面板在确认期间隐藏），与弹窗、气泡的按钮同一档。
+#[test]
+fn popconfirm_items_open_below_and_share_the_modal_button_size() {
+    let html = Menu::make("More")
+        .item(MenuItem::popconfirm(
+            Popconfirm::make("deleteOrder")
+                .label("Delete")
+                .placement(crate::sdui::OverlayPlacement::Start),
+        ))
+        .render_to_string();
+    let panel = &html[html.find("role=\"alertdialog\"").unwrap()..];
+    assert!(
+        html.contains(
+            "class=\"kxed-overlay-panel kxed-popconfirm-panel\" data-placement=\"bottom\""
+        ),
+        "{html}"
+    );
+    assert!(!panel.contains("data-kxed-size"), "{panel}");
+}
+
+#[test]
+fn modal_items_open_on_the_first_control_not_the_panel() {
+    let html = Menu::make("More")
+        .action(
+            Action::make("rotate")
+                .label("Rotate")
+                .requires_confirmation(),
+        )
+        .render_to_string();
+    assert!(
+        html.contains("x-on:click=\"show(&#39;entry&#39;)\""),
+        "{html}"
+    );
+}

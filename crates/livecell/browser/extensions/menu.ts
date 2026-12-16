@@ -2,7 +2,7 @@ import type { KxedPlugin } from './hooks'
 import { stepIndex } from './combobox'
 
 // Menu 的同层焦点漫游，按 WAI-ARIA menu pattern。开合、子菜单进出与 Escape 由 kxedMenu 与 kxedSubmenu 组件处理，这里只在已打开的一层菜单里移动焦点，不持有任何菜单状态。
-const ITEM = '[role="menuitem"]'
+const ITEM = '[role^="menuitem"]'
 const MENU = '[role="menu"]'
 const ROOT = '[data-livecell-menu]'
 const NAVIGATION = ['ArrowDown', 'ArrowUp', 'Home', 'End']
@@ -28,6 +28,16 @@ export function typeaheadIndex(labels: readonly string[], current: number, key: 
 
 function keydown(root: HTMLElement, event: KeyboardEvent) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  // 点击打开的菜单焦点在面板上：方向键进入首项或末项。
+  if (event.target instanceof Element && event.target.matches(MENU) && event.target.closest(ROOT) === root && NAVIGATION.includes(event.key)) {
+    const items = menuItems(event.target)
+    const edge = event.key === 'ArrowDown' || event.key === 'Home' ? items[0] : items[items.length - 1]
+    if (edge) {
+      event.preventDefault()
+      edge.focus()
+    }
+    return
+  }
   const item = event.target instanceof Element ? event.target.closest<HTMLElement>(ITEM) : null
   // 焦点在菜单项里的确认弹窗或输入框上时，按键留给它们。
   if (!item || item !== event.target) return

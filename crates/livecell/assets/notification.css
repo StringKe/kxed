@@ -1,8 +1,8 @@
-/* 色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。 */
+/* 色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。通知栈在视口右下角，不盖页头操作键与顶栏。 */
 .kxed-notifications {
   position: fixed;
   z-index: var(--kxed-z-notification);
-  top: var(--kxed-space-5);
+  bottom: var(--kxed-space-5);
   inset-inline-end: var(--kxed-space-5);
   display: grid;
   width: min(24rem, calc(100vw - 2 * var(--kxed-space-5)));
@@ -138,10 +138,9 @@
   margin-top: var(--kxed-space-2);
 }
 
-/* 窄屏的顶栏占满整行，常驻的失败通知会盖住用户菜单与主题切换，通知栈改到视口底部，进场随之改为自下而上。translate 的过渡用于断线条与会话过期提示出现或收起时在合成层上下避让，见 offline-notice.css。 */
+/* 窄屏通知栈铺满底部，进场改为自下而上。translate 的过渡用于断线条与会话过期提示出现或收起时在合成层上下避让，见 offline-notice.css。 */
 @media (max-width: 40rem) {
   .kxed-notifications {
-    top: auto;
     bottom: var(--kxed-space-3);
     inset-inline-end: var(--kxed-space-3);
     width: calc(100vw - 2 * var(--kxed-space-3));

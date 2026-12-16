@@ -15,7 +15,7 @@ fn backdrop_tag(html: &str, class_marker: &str) -> String {
 }
 
 #[test]
-fn form_modal_disables_backdrop_close_by_default_while_confirmation_allows_it() {
+fn form_modal_closes_on_backdrop_by_default_and_leaves_dirty_protection_to_the_browser() {
     let form_html = Action::make("adjustFee")
         .label("调费")
         .modal_schema(Schema::new().component(
@@ -24,16 +24,12 @@ fn form_modal_disables_backdrop_close_by_default_while_confirmation_allows_it() 
         .render_to_string();
     let form_backdrop = backdrop_tag(&form_html, "class=\"kxed-modal-backdrop\"");
     assert!(
-        form_backdrop.contains("data-kxed-backdrop-close=\"false\""),
+        form_backdrop.contains("data-kxed-backdrop-close=\"\""),
+        "an undeclared setting stays empty so the dirty guard decides: {form_backdrop}"
+    );
+    assert!(
+        form_backdrop.contains("x-on:click=\"dismiss()\""),
         "{form_backdrop}"
-    );
-    assert!(
-        !form_backdrop.contains("x-on:click"),
-        "form modal backdrop must not dismiss on click: {form_backdrop}"
-    );
-    assert!(
-        form_html.contains("data-kxed-backdrop-close=\"false\""),
-        "{form_html}"
     );
     crate::sdui::csp_subset::assert_csp_subset(&form_html);
 
@@ -43,7 +39,7 @@ fn form_modal_disables_backdrop_close_by_default_while_confirmation_allows_it() 
         .render_to_string();
     let confirm_backdrop = backdrop_tag(&confirm_html, "class=\"kxed-modal-backdrop\"");
     assert!(
-        confirm_backdrop.contains("data-kxed-backdrop-close=\"true\""),
+        confirm_backdrop.contains("data-kxed-backdrop-close=\"\""),
         "{confirm_backdrop}"
     );
     assert!(
@@ -65,7 +61,7 @@ fn readonly_modal_allows_backdrop_close_and_explicit_override_always_wins() {
         .render_to_string();
     let readonly_backdrop = backdrop_tag(&readonly_html, "class=\"kxed-modal-backdrop\"");
     assert!(
-        readonly_backdrop.contains("data-kxed-backdrop-close=\"true\""),
+        readonly_backdrop.contains("data-kxed-backdrop-close=\"\""),
         "{readonly_backdrop}"
     );
     assert!(

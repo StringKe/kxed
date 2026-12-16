@@ -21,9 +21,10 @@ class FakeElement {
     return this.attributes[name] ?? null
   }
   matches(selector) {
-    const [, name, value] = selector.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/) || []
+    const [, name, prefix, value] = selector.match(/^\[([\w-]+)(?:(\^?)="([^"]*)")?\]$/) || []
     if (!name) return false
-    return value === undefined ? name in this.attributes : this.attributes[name] === value
+    if (value === undefined) return name in this.attributes
+    return prefix ? String(this.attributes[name] ?? '').startsWith(value) : this.attributes[name] === value
   }
   closest(selector) {
     for (let element = this; element; element = element.parent) if (element.matches(selector)) return element

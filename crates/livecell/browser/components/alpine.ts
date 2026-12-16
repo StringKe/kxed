@@ -47,6 +47,7 @@ function painted(element: HTMLElement): boolean {
 export function focusTarget(refs: AlpineMagics['$refs'], panel: string, focus: string): HTMLElement | null {
   const element = refs[panel] || null
   if (focus === 'panel') return element
+  if (focus === 'entry') return entryTarget(element || undefined) || null
   if (focus === 'first') return element ? visibleFocusables(element)[0] || element : null
   return refs[focus] || null
 }

@@ -196,14 +196,18 @@ mod layout_tests {
 
 /// 弹窗标题、说明与提交按钮同一组文案 key 前缀；提交按钮文字与行内按钮相同，用户确认的就是看到的那个操作。
 /// 成功通知是同前缀的 `-done`，写出对象与结果。
-/// `danger` 的动作画成红色实心按钮，其余保持资源动作的 default 变体。
-fn record_action(name: &str, key: &'static str, danger: bool, modal: Modal) -> ResourceAction {
+/// 有 `risk` 色的动作画成该色实心按钮（删除不可恢复用红，停用、撤销会话与重置两步验证可逆转用橙），其余保持资源动作的 default 变体。
+fn record_action(
+    name: &str,
+    key: &'static str,
+    risk: Option<Color>,
+    modal: Modal,
+) -> ResourceAction {
     ResourceAction::new(name, ActionScope::Record).configure(|action| {
         let action = action.label(msg(key)).modal(modal);
-        if danger {
-            action.variant(Variant::Filled).color(Color::Danger)
-        } else {
-            action
+        match risk {
+            Some(color) => action.variant(Variant::Filled).color(color),
+            None => action,
         }
     })
 }
@@ -220,7 +224,7 @@ pub(super) fn actions() -> Vec<ResourceAction> {
         "fly-users-disable-description",
         "fly-users-disable",
     )
-    .color(Color::Danger)
+    .color(Color::Warning)
     .schema([current_password_field()]);
     let reset = modal(
         "fly-users-reset-password-heading",
@@ -236,14 +240,14 @@ pub(super) fn actions() -> Vec<ResourceAction> {
         "fly-users-reset-two-factor-description",
         "fly-users-reset-two-factor",
     )
-    .color(Color::Danger)
+    .color(Color::Warning)
     .schema([current_password_field()]);
     let revoke_sessions = modal(
         "fly-users-revoke-sessions-heading",
         "fly-users-revoke-sessions-description",
         "fly-users-revoke-sessions",
     )
-    .color(Color::Danger)
+    .color(Color::Warning)
     .schema([current_password_field()]);
     let delete = modal(
         "fly-users-delete-heading",
@@ -262,25 +266,25 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     });
     vec![
         enable.success_notification(Text::msg("fly-users-enable-done")),
-        record_action(RESET_PASSWORD, "fly-users-reset-password", false, reset)
+        record_action(RESET_PASSWORD, "fly-users-reset-password", None, reset)
             .success_notification(Text::msg("fly-users-reset-password-done")),
-        record_action(DISABLE, "fly-users-disable", true, disable)
+        record_action(DISABLE, "fly-users-disable", Some(Color::Warning), disable)
             .success_notification(Text::msg("fly-users-disable-done")),
         record_action(
             RESET_TWO_FACTOR,
             "fly-users-reset-two-factor",
-            true,
+            Some(Color::Warning),
             two_factor,
         )
         .success_notification(Text::msg("fly-users-reset-two-factor-done")),
         record_action(
             REVOKE_SESSIONS,
             "fly-users-revoke-sessions",
-            true,
+            Some(Color::Warning),
             revoke_sessions,
         )
         .success_notification(Text::msg("fly-users-revoke-sessions-done")),
-        record_action(DELETE, "fly-users-delete", true, delete)
+        record_action(DELETE, "fly-users-delete", Some(Color::Danger), delete)
             .success_notification(Text::msg("fly-users-delete-done")),
     ]
 }

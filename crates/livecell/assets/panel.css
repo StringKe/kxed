@@ -196,11 +196,6 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-/* Panel 页面的通知栈从顶栏下沿起排，不压住顶栏右端的用户菜单与主题切换；40rem 以下通知栈在视口底部，见 notification.css。 */
-@media (width > 40rem) {
-  body:has(.kxed-panel-topbar) .kxed-notifications { top: calc(var(--kxed-topbar-height) + var(--kxed-space-3)); }
-}
-
 /* 手机宽度的顶栏只放一段：当前页名称已是页头标题，有上级时只留上级作返回链接，长记录名不再被截成半截。 */
 @media (max-width: 40rem) {
   .kxed-panel-topbar { padding-block: var(--kxed-space-1); }

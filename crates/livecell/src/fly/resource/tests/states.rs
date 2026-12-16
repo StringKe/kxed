@@ -140,9 +140,9 @@ async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
     assert!(!list.contains("kxed-row-narrow-only"), "{list}");
     assert!(list.contains("Delete this note?"), "{list}");
     assert_eq!(
-        list.matches("data-placement=\"start\"").count(),
+        list.matches("data-placement=\"bottom\"").count(),
         2,
-        "{list}"
+        "menu confirmations open below their item: {list}"
     );
     assert!(!list.contains("data-placement=\"top\""), "{list}");
     assert!(!list.contains("class=\"kxed-modal\""), "{list}");
@@ -270,7 +270,7 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
         delete > folded.find("role=\"separator\"").unwrap(),
         "{edit}"
     );
-    assert!(folded.contains("data-placement=\"start\""), "{edit}");
+    assert!(folded.contains("data-placement=\"bottom\""), "{edit}");
 
     let view = header(&mount(&notes, "/notes/1", None).await);
     let (inline, folded) = split_more(&view);

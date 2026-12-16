@@ -203,6 +203,9 @@
   color: var(--kxed-muted);
 }
 
+/* 确认气泡宽度不随标题长短变化。 */
+.kxed-popconfirm-panel { min-width: min(var(--kxed-popconfirm-min-width), calc(100vw - 2 * var(--kxed-space-4))); }
+
 .kxed-popconfirm-actions {
   display: flex;
   justify-content: flex-end;

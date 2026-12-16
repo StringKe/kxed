@@ -64,6 +64,12 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     stackEntry = null
     modalStack.remove(entry, waitLeave)
   }
+  // 触发键在已收起的菜单里时（菜单项打开的弹窗）不可聚焦，焦点回到打开该菜单的按钮。
+  const restoreTarget = () => {
+    const menuTrigger = self.$el.closest('[data-livecell-menu]')?.querySelector<HTMLElement>(':scope > [aria-haspopup="menu"]')
+    if (menuTrigger?.getAttribute('aria-expanded') === 'false') return menuTrigger
+    return self.$refs[trigger] ?? (returnFocus?.isConnected ? returnFocus : null)
+  }
   const resolveFocus = (focus: string) => {
     const el = resolvePanel()
     if (el && !self.$refs[panel]) {
@@ -110,8 +116,9 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       self.open = true
       if (focus) {
         queueMicrotask(() => {
-          focusWhenShown(() => resolveFocus(focus))
-          finishLeaveIfStalled(modalRoot || resolvePanel(), () => resolveFocus(focus)?.focus())
+          // 进场未完成时就被关掉，不再把焦点送进正在收起的面板。
+          focusWhenShown(() => (self.open ? resolveFocus(focus) : null))
+          finishLeaveIfStalled(modalRoot || resolvePanel(), () => self.open && resolveFocus(focus)?.focus())
         })
       }
     },
@@ -122,9 +129,8 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     dismiss() {
       self.open = false
       leaveStack(true)
-      const target = self.$refs[trigger] ?? (returnFocus?.isConnected ? returnFocus : null)
+      restoreTarget()?.focus()
       returnFocus = null
-      target?.focus()
     },
     escape(event) {
       if (!self.open) return
@@ -138,7 +144,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       self.open = false
       leaveStack(true)
       const active = document.activeElement
-      const target = self.$refs[trigger] ?? (returnFocus?.isConnected ? returnFocus : null)
+      const target = restoreTarget()
       returnFocus = null
       if (!active || active === document.body || resolvePanel()?.contains(active)) target?.focus()
     },

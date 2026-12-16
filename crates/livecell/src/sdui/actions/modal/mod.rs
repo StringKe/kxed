@@ -32,8 +32,8 @@ pub fn modal_field(key: &str, field: &str) -> String {
 pub(crate) const SCOPE_STATE: &str =
     "kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})";
 
-/// 触发按钮的点击表达式：打开对话框并把焦点移进面板，键盘用户不会停在被遮住的页面上。
-pub(crate) const OPEN_EXPRESSION: &str = "show('panel')";
+/// 触发按钮的点击表达式：打开对话框并把焦点移到第一个输入或按钮（标题栏关闭键除外），键盘用户不会停在被遮住的页面上。
+pub(crate) const OPEN_EXPRESSION: &str = "show('entry')";
 
 /// 关闭表达式：收起对话框并把焦点还给触发按钮。
 pub(crate) const CLOSE_EXPRESSION: &str = "dismiss()";
@@ -178,7 +178,7 @@ impl Modal {
         self
     }
 
-    /// 显式允许点击遮罩关闭弹窗；未声明时含表单输入字段的弹窗默认 `false` 防误触，纯确认/纯阅读弹窗默认 `true`。
+    /// 显式允许点击遮罩关闭弹窗，连已改动的表单也直接关闭。未声明时点遮罩即关闭，但表单已有未提交改动就拦截并抖动提示（侧滑抽屉形态仍默认不关含输入字段的表单）。
     pub fn close_on_backdrop_click(self) -> Self {
         self.close_on_backdrop_click_if(true)
     }

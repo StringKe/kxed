@@ -126,6 +126,8 @@ const MENU = `
 test('kxedMenu focuses edges, expands submenus, resets them on close and returns focus on select', async () => {
   await within(MENU, async (page) => {
     await page.click('#trigger')
+    await focused(page, 'panel')
+    await page.keyboard.press('ArrowDown')
     await focused(page, 'one')
     await page.click('#more')
     await shown(page, '#sub', true)
@@ -143,7 +145,7 @@ test('kxedMenu focuses edges, expands submenus, resets them on close and returns
     await page.keyboard.press('Tab')
     await shown(page, '#panel', false)
     await page.click('#trigger')
-    await focused(page, 'one')
+    await focused(page, 'panel')
     await page.click('#one')
     await shown(page, '#panel', false)
     await focused(page, 'trigger')
