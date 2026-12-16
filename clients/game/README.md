@@ -8,6 +8,6 @@
 - `clients/game/pixi` (`@kxed/game-pixi`)：`ViewportAdapter`、`LayerManager`（6 层固定场景树）、`PixiStageManager`（WebGPU -> WebGL2 -> Canvas 三级自动降级并导出 `RendererBackendKind`，含 Linux WebKitGTK/DMA-BUF 降级探测）、`AssetBundleManager`（对接 `DeliveryPlugin` `packs/<pack-id>` 与 CAS 共享池，支持 `unload` 释放 GPU 纹理）、`ObjectPool` / `SpinePool`（Spine 4.2）、`TimelineController`（GSAP）、`createSceneRoot`、`RollingNumber`。
 - `clients/game/web` (`@kxed/game-web`)：`<PixiStage />`（兼容 `<ClientOnly>` SSR、`webglcontextlost`/`webglcontextrestored` 恢复与 `ResizeObserver`）、`<GameShell />`、`<CountdownBar />` 与零内联样式 `styles.css`。
 
-## UI 分工原则
+## UI、动效与文字分工原则
 
-游戏内 UI（HUD、按钮、结算面板、游戏内弹窗与提示）优先在 `@kxed/game-pixi` 中基于 `LayerManager`（`hud`/`modal`/`toast` 层）与 `createSceneRoot` 渲染；`@kxed/game-web` 仅承担最外层画布壳、安全区/重连/横竖屏提示及表单/长文本等原生 DOM 场景。完整说明见 [NPM-PACKAGES.md](../../docs/how-to/NPM-PACKAGES.md#ui-实现原则优先-pixijs收敛-solidjs-dom)。
+游戏内 UI（HUD、按钮、结算面板、弹窗与提示）、交互/切场动效及多语言艺术字优先在 `@kxed/game-pixi` 的 PixiJS + GSAP（`TimelineController`）与 GPU 渲染管线内完成；`@kxed/game-web` 仅承担最外层画布壳、安全区/重连/横竖屏提示及表单/长文本等原生 DOM 场景。完整规范与推荐实现见 [GAME-UI-MOTION-TEXT.md](../../docs/how-to/GAME-UI-MOTION-TEXT.md)。
