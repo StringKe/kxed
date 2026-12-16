@@ -94,7 +94,10 @@ async fn cache_state_store_concurrent_consume_allows_exactly_one_winner() {
         }
     }
     assert_eq!(winners, 1, "exactly one concurrent callback must win CAS");
-    assert_eq!(replays, 31, "all losing callbacks must observe StateReplayed");
+    assert_eq!(
+        replays, 31,
+        "all losing callbacks must observe StateReplayed"
+    );
 }
 
 #[tokio::test]

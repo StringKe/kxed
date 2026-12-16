@@ -172,7 +172,10 @@ fn validate_call_constraints(state: &JsonRpcState, parsed: &ParsedCall) -> Optio
         let id = parsed.id.clone().unwrap_or(JsonRpcId::Null);
         return Some(JsonRpcResponse::err(
             id,
-            JsonRpcError::new(INVALID_PARAMS, "Invalid params: params must be a JSON object"),
+            JsonRpcError::new(
+                INVALID_PARAMS,
+                "Invalid params: params must be a JSON object",
+            ),
         ));
     }
     None

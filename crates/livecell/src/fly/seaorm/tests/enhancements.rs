@@ -57,7 +57,11 @@ async fn custom_filter_supports_composite_conditions_viewer_context_and_strict_m
         _ => Err(ResourceError::invalid("invalid pending_publish").into()),
     })
     .with_custom_filter_for("owner_min_score", |viewer, value| {
-        let bonus = if viewer.subject() == Some("vip") { 10 } else { 0 };
+        let bonus = if viewer.subject() == Some("vip") {
+            10
+        } else {
+            0
+        };
         let min = value.as_i64().unwrap_or(0) + bonus;
         Ok(Some(Condition::all().add(note::Column::Score.gte(min))))
     });
@@ -176,8 +180,14 @@ async fn page_enricher_runs_once_per_non_empty_page_and_preserves_metadata() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(page.total(), Some(3));
     assert_eq!(page.len(), 2);
-    assert_eq!(page.records()[0].value()["enriched_label"], json!("alpha:a#1"));
-    assert_eq!(page.records()[1].value()["enriched_label"], json!("alpha:b#2"));
+    assert_eq!(
+        page.records()[0].value()["enriched_label"],
+        json!("alpha:a#1")
+    );
+    assert_eq!(
+        page.records()[1].value()["enriched_label"],
+        json!("alpha:b#2")
+    );
 }
 
 #[tokio::test]

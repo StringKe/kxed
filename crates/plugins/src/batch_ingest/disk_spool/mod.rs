@@ -119,7 +119,12 @@ impl DiskSpoolOptions {
     }
 
     #[must_use]
-    pub fn with_live_pace(mut self, batch_items: usize, batch_bytes: usize, interval: Duration) -> Self {
+    pub fn with_live_pace(
+        mut self,
+        batch_items: usize,
+        batch_bytes: usize,
+        interval: Duration,
+    ) -> Self {
         self.live_batch_items = batch_items.max(1);
         self.live_batch_bytes = batch_bytes.max(64);
         self.live_interval = interval.max(Duration::from_millis(1));
@@ -149,9 +154,11 @@ impl DiskSpoolOptions {
 
     pub fn batch_limits(&self, mode: BatchDeliveryMode) -> (usize, usize, Duration) {
         match mode {
-            BatchDeliveryMode::Live => {
-                (self.live_batch_items, self.live_batch_bytes, self.live_interval)
-            }
+            BatchDeliveryMode::Live => (
+                self.live_batch_items,
+                self.live_batch_bytes,
+                self.live_interval,
+            ),
             BatchDeliveryMode::Backfill => (
                 self.backfill_batch_items,
                 self.backfill_batch_bytes,

@@ -50,10 +50,15 @@ pub(super) async fn run_write_loop(
                 let previous = guard.current.replace(path.clone()).filter(|p| p != path);
                 for req in &group {
                     for (seq, payload, _) in &req.entries {
-                        guard.pending_bytes = guard.pending_bytes.saturating_add(payload.len() as u64);
+                        guard.pending_bytes =
+                            guard.pending_bytes.saturating_add(payload.len() as u64);
                         guard.pending.insert(*seq, payload.clone());
                         guard.owner.insert(*seq, path.clone());
-                        guard.outstanding.entry(path.clone()).or_default().insert(*seq);
+                        guard
+                            .outstanding
+                            .entry(path.clone())
+                            .or_default()
+                            .insert(*seq);
                     }
                 }
                 if let Some(prev) = previous

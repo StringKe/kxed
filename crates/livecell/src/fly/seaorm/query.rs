@@ -176,11 +176,7 @@ where
         self.query_for(&Viewer::anonymous(), query)
     }
 
-    pub(super) fn query_for(
-        &self,
-        viewer: &Viewer,
-        query: &TableQuery,
-    ) -> StoreResult<Select<E>> {
+    pub(super) fn query_for(&self, viewer: &Viewer, query: &TableQuery) -> StoreResult<Select<E>> {
         let mut select = self.filter_select_for(viewer, query)?;
         for (column, direction) in self.order_columns(query)? {
             select = select.order_by(column, order(direction));

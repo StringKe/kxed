@@ -93,12 +93,10 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
     use std::time::Duration;
 
     let reg = build_record_registry();
-    let hub_authz = Arc::new(
-        CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap(),
-    );
-    let spoke_authz = Arc::new(
-        CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap(),
-    );
+    let hub_authz =
+        Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
+    let spoke_authz =
+        Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
     let auth_store = Arc::new(MemoryAuthStore::new(64).unwrap());
     let sessions = Arc::new(
         AuthSessions::new(
@@ -160,12 +158,11 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
         .unwrap();
 
     // 1. Hub 未配置 verifier 时 fail-closed 返回 503
-    let ((spoke_mesh, _), (_, hub_reg_no_verifier)) =
-        test_mesh_loopback_pair("gw_tg", "gw_hub");
+    let ((spoke_mesh, _), (_, hub_reg_no_verifier)) = test_mesh_loopback_pair("gw_tg", "gw_hub");
     let hub_no_verifier = Arc::new(AuthSyncHub::new(hub_authz.clone()));
     AuthSyncHub::install_mesh_handlers(&hub_no_verifier, &hub_reg_no_verifier);
-    let spoke = AuthSyncSpoke::new(sample_manifest("gw_tg"), spoke_authz.clone())
-        .with_hub_peer("gw_hub");
+    let spoke =
+        AuthSyncSpoke::new(sample_manifest("gw_tg"), spoke_authz.clone()).with_hub_peer("gw_hub");
     spoke.attach_mesh(spoke_mesh);
     let err = spoke
         .verify_pat(&pat_secret)
@@ -175,18 +172,17 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
 
     // 2. 配置 AuthSessionsPatVerifier + subject_active_check + peer ACL
     let ((spoke_mesh, _), (_, hub_reg)) = test_mesh_loopback_pair("gw_tg", "gw_hub");
-    let verifier =
-        AuthSessionsPatVerifier::new(Arc::clone(&sessions)).with_subject_active_check(Arc::new(
-            |subject: String| {
-                Box::pin(async move {
-                    match subject.as_str() {
-                        "emp_42" => Ok(true),
-                        "emp_inactive" => Ok(false),
-                        _ => Err(AuthzError::Unavailable("db down".to_owned())),
-                    }
-                })
-            },
-        ));
+    let verifier = AuthSessionsPatVerifier::new(Arc::clone(&sessions)).with_subject_active_check(
+        Arc::new(|subject: String| {
+            Box::pin(async move {
+                match subject.as_str() {
+                    "emp_42" => Ok(true),
+                    "emp_inactive" => Ok(false),
+                    _ => Err(AuthzError::Unavailable("db down".to_owned())),
+                }
+            })
+        }),
+    );
     let hub = Arc::new(
         AuthSyncHub::new(hub_authz.clone())
             .with_pat_verifier(Arc::new(verifier))
@@ -281,8 +277,8 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
     );
 
     // 4. Hub 离线 -> 503 fail-closed
-    let offline_spoke = AuthSyncSpoke::new(sample_manifest("gw_tg"), spoke_authz)
-        .with_hub_peer("offline_hub");
+    let offline_spoke =
+        AuthSyncSpoke::new(sample_manifest("gw_tg"), spoke_authz).with_hub_peer("offline_hub");
     offline_spoke.attach_mesh(spoke_mesh);
     assert_eq!(
         offline_spoke
@@ -306,12 +302,10 @@ async fn spoke_invalidate_notify_rejects_non_hub_peer_via_method_acl() {
     use std::sync::Arc;
 
     let reg = build_record_registry();
-    let spoke_authz = Arc::new(
-        CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap(),
-    );
-    let spoke = Arc::new(
-        AuthSyncSpoke::new(sample_manifest("gw_tg"), spoke_authz).with_hub_peer("gw_hub"),
-    );
+    let spoke_authz =
+        Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
+    let spoke =
+        Arc::new(AuthSyncSpoke::new(sample_manifest("gw_tg"), spoke_authz).with_hub_peer("gw_hub"));
 
     let ((rogue_mesh, _), (_, spoke_reg)) = test_mesh_loopback_pair("rogue_spoke", "gw_tg");
     AuthSyncSpoke::install_mesh_handlers(&spoke, &spoke_reg);

@@ -54,12 +54,12 @@ impl SmsProvider for FakeSmsProvider {
 
     fn send<'a>(&'a self, _ctx: &'a AppCtx, message: &'a SmsMessage) -> SmsSendFuture<'a> {
         self.sent.lock().unwrap().push(message.clone());
-        let reply = self
-            .replies
-            .lock()
-            .unwrap()
-            .pop_front()
-            .unwrap_or_else(|| Ok(SmsOutcome::accepted(SmsReceipt::new("fake-sms", "msg-default"))));
+        let reply = self.replies.lock().unwrap().pop_front().unwrap_or_else(|| {
+            Ok(SmsOutcome::accepted(SmsReceipt::new(
+                "fake-sms",
+                "msg-default",
+            )))
+        });
         Box::pin(std::future::ready(reply))
     }
 }
@@ -173,11 +173,9 @@ async fn sms_channel_uncertain_never_retries_and_moves_directly_to_dead_letter()
         .on_uncertain(move |_ctx, msg, reason, delivery| {
             let sink = sink.clone();
             async move {
-                sink.lock().unwrap().push((
-                    msg.to,
-                    reason,
-                    delivery.map(|d| d.notification_id),
-                ));
+                sink.lock()
+                    .unwrap()
+                    .push((msg.to, reason, delivery.map(|d| d.notification_id)));
             }
         });
     let (db, store, relay) = setup_relay(channel).await;
@@ -196,7 +194,12 @@ async fn sms_channel_uncertain_never_retries_and_moves_directly_to_dead_letter()
 
     let report = relay.run_once(&AppState::default()).await.unwrap();
     assert_eq!(
-        (report.claimed, report.delivered, report.retried, report.dead_lettered),
+        (
+            report.claimed,
+            report.delivered,
+            report.retried,
+            report.dead_lettered
+        ),
         (2, 0, 0, 2)
     );
     // 再次执行 relay 不会重发任何短信。
@@ -233,11 +236,14 @@ async fn sms_channel_distinguishes_permanent_retryable_and_retry_after_rejection
     provider.push(Ok(
         SmsOutcome::rejected_retryable("upstream busy").with_provider_code("ERR_BUSY")
     ));
-    provider.push(Ok(
-        SmsOutcome::rejected_retry_after(Duration::from_secs(90), "rate limit")
-            .with_provider_code("429"),
-    ));
-    provider.push(Ok(SmsOutcome::accepted(SmsReceipt::new("fake-sms", "ok-1"))));
+    provider.push(Ok(SmsOutcome::rejected_retry_after(
+        Duration::from_secs(90),
+        "rate limit",
+    )
+    .with_provider_code("429")));
+    provider.push(Ok(SmsOutcome::accepted(SmsReceipt::new(
+        "fake-sms", "ok-1",
+    ))));
 
     let (db, store, relay) = setup_relay(SmsChannel::new(provider.clone())).await;
     for idx in 1..=3 {
@@ -256,7 +262,12 @@ async fn sms_channel_distinguishes_permanent_retryable_and_retry_after_rejection
     let before = now_ms();
     let report = relay.run_once(&AppState::default()).await.unwrap();
     assert_eq!(
-        (report.claimed, report.delivered, report.retried, report.dead_lettered),
+        (
+            report.claimed,
+            report.delivered,
+            report.retried,
+            report.dead_lettered
+        ),
         (3, 0, 2, 1)
     );
 

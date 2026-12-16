@@ -89,7 +89,9 @@ where
         codec: C,
         options: UdpRpcOptions,
     ) -> Result<Self, UdpRpcError> {
-        let local = options.local_bind.unwrap_or_else(|| default_local_bind(target));
+        let local = options
+            .local_bind
+            .unwrap_or_else(|| default_local_bind(target));
         let socket = UdpSocket::bind(local).await?;
         socket.connect(target).await?;
         let local_addr = socket.local_addr()?;

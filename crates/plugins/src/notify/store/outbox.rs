@@ -60,9 +60,8 @@ pub(crate) async fn insert_many<C: ConnectionTrait>(
     let backend = db.get_database_backend();
     for chunk in rows.chunks(MAX_MULTI_INSERT_ROWS) {
         let tuples = vec!["(?, ?, ?, ?, ?, ?, ?, ?, ?)"; chunk.len()].join(", ");
-        let sql = format!(
-            "INSERT INTO {table} (id, {COLUMNS}, created_at, lease_until) VALUES {tuples}"
-        );
+        let sql =
+            format!("INSERT INTO {table} (id, {COLUMNS}, created_at, lease_until) VALUES {tuples}");
         let mut values = Vec::with_capacity(chunk.len() * 9);
         for item in chunk {
             values.push(kxed_utils::id::next_id_i64().into());

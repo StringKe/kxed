@@ -84,9 +84,7 @@ impl<'a> IntoFuture for NotifyMany<'a> {
                 return Ok(Vec::new());
             }
             let now = now_ms();
-            let deliver_at_ms = self
-                .schedule
-                .map_or(0, |schedule| schedule.resolve_ms(now));
+            let deliver_at_ms = self.schedule.map_or(0, |schedule| schedule.resolve_ms(now));
             let batches: Vec<_> = prepared
                 .iter()
                 .filter(|item| !item.channels.is_empty())

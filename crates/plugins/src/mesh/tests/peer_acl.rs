@@ -15,17 +15,13 @@ async fn allowed_peer_succeeds_for_call_notify_and_stream() {
     registrar.register_call_with_peers("acl.echo", ["gw_igaming"], |_c, req: String| async move {
         Ok(format!("ok:{req}"))
     });
-    registrar.register_notify_with_peers(
-        "acl.ping",
-        ["gw_igaming"],
-        move |_c, _req: String| {
-            let notify_done = Arc::clone(&notify_done_cb);
-            async move {
-                notify_done.notify_one();
-                Ok(())
-            }
-        },
-    );
+    registrar.register_notify_with_peers("acl.ping", ["gw_igaming"], move |_c, _req: String| {
+        let notify_done = Arc::clone(&notify_done_cb);
+        async move {
+            notify_done.notify_one();
+            Ok(())
+        }
+    });
     registrar.register_stream_with_peers(
         "acl.stream",
         ["gw_igaming"],
@@ -152,9 +148,11 @@ async fn empty_allowlist_and_repeated_rules_fail_closed_and_intersect() {
     registrar.set_allowed_peers("acl.intersect", ["spoke_b"]);
 
     // 另一方法独立允许 spoke_a
-    registrar.register_call_with_peers("acl.open_to_a", ["spoke_a"], |_c, req: String| async move {
-        Ok(req)
-    });
+    registrar.register_call_with_peers(
+        "acl.open_to_a",
+        ["spoke_a"],
+        |_c, req: String| async move { Ok(req) },
+    );
 
     let closed_err = spoke_a
         .peer("gw_hub")

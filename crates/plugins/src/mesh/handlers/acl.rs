@@ -81,7 +81,8 @@ impl MeshHandlerRegistrar {
         S: Into<String>,
     {
         let method = method.into();
-        self.handlers.set_allowed_peers(method.clone(), allowed_peers);
+        self.handlers
+            .set_allowed_peers(method.clone(), allowed_peers);
         self.handlers.insert_call(method, handler)
     }
 
@@ -100,7 +101,8 @@ impl MeshHandlerRegistrar {
         S: Into<String>,
     {
         let topic = topic.into();
-        self.handlers.set_allowed_peers(topic.clone(), allowed_peers);
+        self.handlers
+            .set_allowed_peers(topic.clone(), allowed_peers);
         self.handlers.insert_notify(topic, handler)
     }
 
@@ -119,7 +121,8 @@ impl MeshHandlerRegistrar {
         S: Into<String>,
     {
         let method = method.into();
-        self.handlers.set_allowed_peers(method.clone(), allowed_peers);
+        self.handlers
+            .set_allowed_peers(method.clone(), allowed_peers);
         self.handlers.insert_stream(method, handler)
     }
 }

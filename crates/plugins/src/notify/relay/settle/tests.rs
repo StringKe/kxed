@@ -280,7 +280,12 @@ async fn settle_preserves_distinct_last_errors_within_same_attempt_and_wait_grou
     for uid in ["1", "2", "3", "4"] {
         let to = Recipient::user_of(GuardName::new("user").unwrap(), uid);
         store
-            .notify(&to, Alert { channel: "push_ext" })
+            .notify(
+                &to,
+                Alert {
+                    channel: "push_ext",
+                },
+            )
             .await
             .unwrap();
     }
@@ -301,8 +306,14 @@ async fn settle_preserves_distinct_last_errors_within_same_attempt_and_wait_grou
         .collect();
     errors.sort();
     assert_eq!(errors.len(), 4);
-    assert!(errors.iter().any(|e| e.contains("error alpha")), "{errors:?}");
-    assert!(errors.iter().any(|e| e.contains("error beta")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("error alpha")),
+        "{errors:?}"
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("error beta")),
+        "{errors:?}"
+    );
     assert!(
         errors.iter().any(|e| e.contains("retry-after one")),
         "{errors:?}"
@@ -333,16 +344,24 @@ async fn delayed_and_batch_notifications_write_lease_until_and_multi_row_insert(
     let (db, store, relay) = setup(channel, 3).await;
     let user = recipient();
 
-    let future_at = DateTimeUtc(
-        time::OffsetDateTime::now_utc() + time::Duration::seconds(300),
-    );
+    let future_at = DateTimeUtc(time::OffsetDateTime::now_utc() + time::Duration::seconds(300));
     store
-        .notify(&user, Alert { channel: "push_ext" })
+        .notify(
+            &user,
+            Alert {
+                channel: "push_ext",
+            },
+        )
         .deliver_at(future_at)
         .await
         .unwrap();
     store
-        .notify(&user, Alert { channel: "push_ext" })
+        .notify(
+            &user,
+            Alert {
+                channel: "push_ext",
+            },
+        )
         .delay(Duration::from_secs(120))
         .await
         .unwrap();
@@ -395,7 +414,9 @@ async fn delayed_and_batch_notifications_write_lease_until_and_multi_row_insert(
 #[tokio::test]
 async fn uncertain_outcome_moves_directly_to_dead_letter_without_retry() {
     let channel = ScriptedChannel::default();
-    channel.push(Ok(ChannelOutcome::uncertain("gateway timed out after send")));
+    channel.push(Ok(ChannelOutcome::uncertain(
+        "gateway timed out after send",
+    )));
     let (db, store, relay) = setup(channel, 5).await;
     store
         .notify(

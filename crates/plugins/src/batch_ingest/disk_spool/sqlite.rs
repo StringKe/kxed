@@ -1,7 +1,9 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
+};
 use tokio::sync::{mpsc, oneshot};
 
 use super::DiskSpoolRecord;
@@ -260,7 +262,10 @@ async fn exec_pending(db: &DatabaseConnection) -> Result<(u64, u64), String> {
     };
     let cnt: i64 = row.try_get("", "cnt").unwrap_or(0);
     let bytes: i64 = row.try_get("", "bytes").unwrap_or(0);
-    Ok((u64::try_from(cnt).unwrap_or(0), u64::try_from(bytes).unwrap_or(0)))
+    Ok((
+        u64::try_from(cnt).unwrap_or(0),
+        u64::try_from(bytes).unwrap_or(0),
+    ))
 }
 
 async fn exec_prune(db: &DatabaseConnection) -> Result<u64, String> {

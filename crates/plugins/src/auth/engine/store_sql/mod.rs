@@ -233,7 +233,12 @@ impl EntityStore for SqlEntityStore {
         limit: u64,
         offset: u64,
     ) -> BoxFuture<'a, Result<(Vec<String>, u64), AuthzError>> {
-        Box::pin(self.paginate_entity_ids_by_created_at_impl(entity_type, descending, limit, offset))
+        Box::pin(self.paginate_entity_ids_by_created_at_impl(
+            entity_type,
+            descending,
+            limit,
+            offset,
+        ))
     }
 
     fn create_entity_unique<'a>(
@@ -243,7 +248,8 @@ impl EntityStore for SqlEntityStore {
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
         Box::pin(async move {
-            self.create_entity_unique_impl(entity, actor, reason).await?;
+            self.create_entity_unique_impl(entity, actor, reason)
+                .await?;
             crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })

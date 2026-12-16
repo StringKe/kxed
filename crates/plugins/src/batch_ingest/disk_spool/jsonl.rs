@@ -141,7 +141,8 @@ impl JsonlDiskSpool {
             let mut touched = HashSet::new();
             for &seq in seqs {
                 if let Some(payload) = ledger.pending.remove(&seq) {
-                    ledger.pending_bytes = ledger.pending_bytes.saturating_sub(payload.len() as u64);
+                    ledger.pending_bytes =
+                        ledger.pending_bytes.saturating_sub(payload.len() as u64);
                 }
                 if let Some(path) = ledger.owner.remove(&seq) {
                     if let Some(outstanding) = ledger.outstanding.get_mut(&path) {
@@ -167,7 +168,10 @@ impl JsonlDiskSpool {
         for path in finished {
             if let Err(error) = tokio::fs::remove_file(&path).await {
                 if error.kind() != std::io::ErrorKind::NotFound {
-                    return Err(format!("remove settled spool `{}`: {error}", path.display()));
+                    return Err(format!(
+                        "remove settled spool `{}`: {error}",
+                        path.display()
+                    ));
                 }
             }
         }
@@ -175,11 +179,18 @@ impl JsonlDiskSpool {
     }
 
     pub fn pending_items(&self) -> u64 {
-        self.ledger.lock().unwrap_or_else(|e| e.into_inner()).pending.len() as u64
+        self.ledger
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pending
+            .len() as u64
     }
 
     pub fn pending_bytes(&self) -> u64 {
-        self.ledger.lock().unwrap_or_else(|e| e.into_inner()).pending_bytes
+        self.ledger
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pending_bytes
     }
 
     pub fn corrupted_lines(&self) -> u64 {

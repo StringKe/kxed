@@ -1,5 +1,7 @@
 use super::status::{admit_raw, RateStatus};
-use super::{valid_name, valid_rate, Backend, RateLimitError, RateLimiter, RateQuota, RateQuotaError};
+use super::{
+    valid_name, valid_rate, Backend, RateLimitError, RateLimiter, RateQuota, RateQuotaError,
+};
 use std::net::IpAddr;
 use std::time::Duration;
 

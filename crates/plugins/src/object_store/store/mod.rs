@@ -2,8 +2,6 @@
 
 mod budget;
 mod download;
-#[cfg(test)]
-mod tests;
 mod error;
 mod local_list;
 mod mirror;
@@ -18,6 +16,8 @@ mod scope_tests;
 mod shared_upload;
 mod sign;
 mod sniff;
+#[cfg(test)]
+mod tests;
 mod transfer;
 mod variant;
 mod version;

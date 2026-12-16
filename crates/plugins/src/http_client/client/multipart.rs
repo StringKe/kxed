@@ -194,7 +194,12 @@ mod tests {
     fn encodes_text_and_file_parts_with_escaped_params() {
         let (ct, body) = MultipartForm::new()
             .text("caption", "hello")
-            .file("photo", "a\"b\nc.png", Some("image/png"), b"PNGDATA".as_slice())
+            .file(
+                "photo",
+                "a\"b\nc.png",
+                Some("image/png"),
+                b"PNGDATA".as_slice(),
+            )
             .encode()
             .unwrap();
         assert!(ct.starts_with("multipart/form-data; boundary=kxedform"));
@@ -207,7 +212,8 @@ mod tests {
     #[test]
     fn rejects_invalid_content_type_and_empty_name() {
         assert!(MultipartForm::new().text("", "v").encode().is_err());
-        let bad = MultipartForm::new().file("f", "a.txt", Some("text/plain\r\nX: 1"), b"x".as_slice());
+        let bad =
+            MultipartForm::new().file("f", "a.txt", Some("text/plain\r\nX: 1"), b"x".as_slice());
         assert!(bad.encode().is_err());
     }
 }

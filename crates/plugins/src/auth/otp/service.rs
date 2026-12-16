@@ -2,9 +2,7 @@ use crate::auth::otp::config::{MAX_MAX_ATTEMPTS, MAX_OTP_TTL, MIN_ISSUE_TTL, MIN
 use crate::auth::otp::decision::{
     decide_issue, decide_verify, from_unix_ms, remaining_ms, to_unix_ms, ResolvedIssueOptions,
 };
-use crate::auth::otp::format::{
-    storage_key, validate_metadata, validate_purpose, validate_target,
-};
+use crate::auth::otp::format::{storage_key, validate_metadata, validate_purpose, validate_target};
 use crate::auth::otp::{
     IssuedOtp, OtpConfig, OtpError, OtpFormat, OtpIssueOptions, OtpMetrics, OtpStatus, OtpStore,
     OtpStoreDecision, OtpStoreMutation, OtpVerification,

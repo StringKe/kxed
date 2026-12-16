@@ -52,7 +52,10 @@ async fn token_ability_map_fail_closed_default_and_maps_inspect_and_plan_filter(
 
     let ctx_coarse = AuthContext::new().with_restricted_token(["tg:overview.read"]);
     let view_req = AuthzRequest::new(user_uid.clone(), r#"Record::Action::"View""#)
-        .with_resource(EntityUid::new("Record", "r1").unwrap(), record_attrs(1, "u1"))
+        .with_resource(
+            EntityUid::new("Record", "r1").unwrap(),
+            record_attrs(1, "u1"),
+        )
         .with_context(ctx_coarse.clone());
     let filter_req = FilterRequest::new(
         user_uid.clone(),
@@ -82,7 +85,10 @@ async fn token_ability_map_fail_closed_default_and_maps_inspect_and_plan_filter(
     assert!(!matches!(plan_allowed, FilterPlan::DenyAll));
 
     let update_req = AuthzRequest::new(user_uid.clone(), r#"Record::Action::"Update""#)
-        .with_resource(EntityUid::new("Record", "r1").unwrap(), record_attrs(1, "u1"))
+        .with_resource(
+            EntityUid::new("Record", "r1").unwrap(),
+            record_attrs(1, "u1"),
+        )
         .with_context(ctx_coarse);
     let update_denied = authz.inspect(&update_req).await.unwrap();
     assert!(!update_denied.allowed);

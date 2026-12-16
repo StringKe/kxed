@@ -118,15 +118,24 @@ fn microsecond_truncation_unix_conversion_and_strict_rfc3339_work() {
     );
 
     let from_micros = system_time_from_unix_micros(1_797_069_600_123_456).unwrap();
-    assert_eq!(system_time_to_unix_micros(from_micros).unwrap(), 1_797_069_600_123_456);
-    assert_eq!(system_time_to_unix_secs(from_micros).unwrap(), 1_797_069_600);
+    assert_eq!(
+        system_time_to_unix_micros(from_micros).unwrap(),
+        1_797_069_600_123_456
+    );
+    assert_eq!(
+        system_time_to_unix_secs(from_micros).unwrap(),
+        1_797_069_600
+    );
 
     let neg = system_time_from_unix_secs(-60).unwrap();
     assert_eq!(system_time_to_unix_secs(neg).unwrap(), -60);
     assert_eq!(system_time_to_unix_micros(neg).unwrap(), -60_000_000);
 
     let parsed = parse_rfc3339("2026-12-12T14:00:00.500+04:00").expect("strict rfc3339");
-    assert_eq!(format_rfc3339_utc(parsed).unwrap(), "2026-12-12T10:00:00.5Z");
+    assert_eq!(
+        format_rfc3339_utc(parsed).unwrap(),
+        "2026-12-12T10:00:00.5Z"
+    );
     assert!(matches!(
         parse_rfc3339("2026-12-12 10:00:00"),
         Err(TimeError::InvalidTimestamp(_))

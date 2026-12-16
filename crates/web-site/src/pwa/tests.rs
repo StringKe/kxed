@@ -74,7 +74,10 @@ async fn web_manifest_serializes_fields_with_manifest_content_type_no_cache_and_
     assert_eq!(json["lang"], "zh-CN");
     assert_eq!(json["dir"], "ltr");
     assert_eq!(json["scope"], "/");
-    assert_eq!(json["categories"], serde_json::json!(["games", "entertainment"]));
+    assert_eq!(
+        json["categories"],
+        serde_json::json!(["games", "entertainment"])
+    );
     assert_eq!(json["icons"][0]["src"], "/static/icon-192.png");
     assert_eq!(json["icons"][0]["sizes"], "192x192");
     assert_eq!(json["icons"][0]["type"], "image/png");
@@ -83,7 +86,10 @@ async fn web_manifest_serializes_fields_with_manifest_content_type_no_cache_and_
     assert_eq!(json["shortcuts"][0]["url"], "/lobby");
     assert_eq!(json["shortcuts"][0]["short_name"], "Play");
     assert_eq!(json["shortcuts"][0]["description"], "Open game lobby");
-    assert_eq!(json["shortcuts"][0]["icons"][0]["src"], "/static/shortcut-96.png");
+    assert_eq!(
+        json["shortcuts"][0]["icons"][0]["src"],
+        "/static/shortcut-96.png"
+    );
     assert_eq!(json["screenshots"][0]["src"], "/static/shot-wide.png");
     assert_eq!(json["screenshots"][0]["sizes"], "1280x720");
     assert_eq!(json["screenshots"][0]["type"], "image/png");

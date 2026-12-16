@@ -4,8 +4,7 @@ use serde_json::Value;
 use std::sync::Arc;
 
 /// 从单条 [`AuditLogRecord`]（含 `changes` JSON 载荷）抽取扩展列文本值的回调。
-pub type AuditExtraColumnExtractor =
-    Arc<dyn Fn(&AuditLogRecord) -> Option<String> + Send + Sync>;
+pub type AuditExtraColumnExtractor = Arc<dyn Fn(&AuditLogRecord) -> Option<String> + Send + Sync>;
 
 /// 审计日志扩展列的展示形式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

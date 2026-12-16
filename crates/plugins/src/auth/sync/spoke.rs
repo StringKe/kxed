@@ -1,10 +1,10 @@
-use super::{AppAuthzManifest, AuthzDeltaSnapshot};
 #[cfg(feature = "mesh")]
 use super::{
     map_mesh_pat_error, AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck,
     VerifyPatRequest, VerifyPatResponse, MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST,
     MESH_METHOD_VERIFY_PAT, MESH_TOPIC_INVALIDATE,
 };
+use super::{AppAuthzManifest, AuthzDeltaSnapshot};
 use crate::auth::engine::{CedarAuthorizer, StoreDelta};
 use kxed_core::auth::{AuthzError, BoxFuture};
 use parking_lot::RwLock;
@@ -174,7 +174,10 @@ impl AuthSyncSpoke {
 
     /// 经由 Mesh 向 Hub 远程验签个人 API 令牌（PAT）；空令牌返 401，网络/存储故障 fail-closed 返 503。
     #[cfg(feature = "mesh")]
-    pub async fn verify_pat(&self, raw_token: &str) -> Result<VerifyPatResponse, kxed_core::AppErr> {
+    pub async fn verify_pat(
+        &self,
+        raw_token: &str,
+    ) -> Result<VerifyPatResponse, kxed_core::AppErr> {
         let token = raw_token.trim();
         if token.is_empty() {
             return Err(kxed_core::AppErr::unauthorized());

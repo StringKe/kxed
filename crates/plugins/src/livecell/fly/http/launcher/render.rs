@@ -120,9 +120,8 @@ pub(super) fn render_launcher_document(
     user_menu = user_menu.divider();
     let sign_out_label = words.t("fly-account-sign-out");
     let user_menu = match csrf_token.filter(|token| !token.is_empty()) {
-        Some(token) => user_menu.post_form(
-            PostForm::make(sign_out_label, format!("{base}/logout")).csrf(token),
-        ),
+        Some(token) => user_menu
+            .post_form(PostForm::make(sign_out_label, format!("{base}/logout")).csrf(token)),
         None => user_menu.link(Link::make(sign_out_label, format!("{base}/logout?{back}"))),
     };
     layout = layout.topbar_end(user_menu);

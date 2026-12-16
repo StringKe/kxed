@@ -242,25 +242,24 @@ async fn plugin_retry_policy_overrides_preserve_other_config_fields_and_validate
     running.shutdown().await.expect("shutdown");
 
     let invalid = PluginHarness::new()
-        .plugin(
-            DomainEventsPlugin::new("gw-gamestore").with_retry_policy(
-                10,
-                Duration::from_secs(120),
-                Duration::from_secs(60),
-            ),
-        )
+        .plugin(DomainEventsPlugin::new("gw-gamestore").with_retry_policy(
+            10,
+            Duration::from_secs(120),
+            Duration::from_secs(60),
+        ))
         .boot()
         .await;
-    assert!(invalid.is_err(), "base_backoff > max_backoff must be rejected");
+    assert!(
+        invalid.is_err(),
+        "base_backoff > max_backoff must be rejected"
+    );
 }
 
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-mysql"))]
 #[tokio::test]
 #[ignore = "需要设置 KXED_TEST_SEAORM_DATABASE_URL 指向真实 TiDB/MySQL 实例"]
 async fn tidb_online_history_index_migration_and_cursor_feed() {
-    use crate::domain_events::store::{
-        domain_events_migrations_with_tables, SqlDomainEventStore,
-    };
+    use crate::domain_events::store::{domain_events_migrations_with_tables, SqlDomainEventStore};
     use crate::domain_events::tables::DomainEventTables;
     use sea_orm::{ConnectionTrait, Database, Statement};
     use sea_orm_migration::SchemaManager;

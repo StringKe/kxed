@@ -18,8 +18,8 @@ async fn slot_lease_pool_enforces_fair_share_epoch_fence_and_rebalance() {
         .with_local_deadline(Duration::from_millis(200))
         .with_node_ttl(Duration::from_millis(500));
 
-    let node_a = SlotLeasePool::memory("smpp_acct_a", "node-a", 3, store.clone(), options.clone())
-        .unwrap();
+    let node_a =
+        SlotLeasePool::memory("smpp_acct_a", "node-a", 3, store.clone(), options.clone()).unwrap();
     let node_b = SlotLeasePool::memory("smpp_acct_a", "node-b", 3, store.clone(), options).unwrap();
 
     let hb_a = node_a.heartbeat_and_discover().await.unwrap();
@@ -38,9 +38,12 @@ async fn slot_lease_pool_enforces_fair_share_epoch_fence_and_rebalance() {
     assert_eq!(node_a.fair_share(), 2);
 
     let (_cancel_tx, mut cancel_rx) = watch::channel(false);
-    let reason = tokio::time::timeout(EVENT_LIMIT, node_a.maintain_until_lost(&lease2, &mut cancel_rx))
-        .await
-        .unwrap();
+    let reason = tokio::time::timeout(
+        EVENT_LIMIT,
+        node_a.maintain_until_lost(&lease2, &mut cancel_rx),
+    )
+    .await
+    .unwrap();
     assert_eq!(reason, SlotLeaseReleaseReason::Rebalance);
     node_a.release(&lease2).await.unwrap();
     assert_eq!(node_a.held_slots(), vec![0, 1]);
@@ -64,8 +67,8 @@ async fn slot_lease_pool_disconnects_before_ttl_on_renew_failure_and_handles_dea
         .with_node_ttl(Duration::from_millis(100))
         .with_takeover_ttl(Duration::from_millis(500));
 
-    let node_a = SlotLeasePool::memory("pool_dead", "node-a", 2, store.clone(), options.clone())
-        .unwrap();
+    let node_a =
+        SlotLeasePool::memory("pool_dead", "node-a", 2, store.clone(), options.clone()).unwrap();
     let node_b = SlotLeasePool::memory("pool_dead", "node-b", 2, store.clone(), options).unwrap();
 
     node_a.heartbeat_and_discover().await.unwrap();
@@ -127,16 +130,21 @@ async fn shared_redis_slot_lease_contract() {
 
     let node_a =
         SlotLeasePool::redis(&pool_name, "node-a", 3, Arc::clone(&pool), options.clone()).unwrap();
-    let node_b =
-        SlotLeasePool::redis(&pool_name, "node-b", 3, Arc::clone(&pool), options).unwrap();
+    let node_b = SlotLeasePool::redis(&pool_name, "node-b", 3, Arc::clone(&pool), options).unwrap();
 
-    assert_eq!(node_a.heartbeat_and_discover().await.unwrap().alive_nodes, 1);
+    assert_eq!(
+        node_a.heartbeat_and_discover().await.unwrap().alive_nodes,
+        1
+    );
     let lease0 = node_a.try_acquire(0).await.unwrap().unwrap();
     assert_eq!(lease0.epoch, 1);
     assert!(node_b.try_acquire(0).await.unwrap().is_none());
 
     node_b.heartbeat_and_discover().await.unwrap();
-    assert_eq!(node_a.heartbeat_and_discover().await.unwrap().alive_nodes, 2);
+    assert_eq!(
+        node_a.heartbeat_and_discover().await.unwrap().alive_nodes,
+        2
+    );
     assert_eq!(node_a.fair_share(), 2);
 
     let lease1 = node_a.try_acquire(1).await.unwrap().unwrap();

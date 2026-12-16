@@ -54,11 +54,19 @@ impl MemoryOAuthIdentityStore {
         validate_scope(scope)?;
         validate_external_key(provider, external_sub)?;
         let entries = self.entries.lock().map_err(poisoned)?;
-        let key = (scope.to_owned(), provider.to_owned(), external_sub.to_owned());
+        let key = (
+            scope.to_owned(),
+            provider.to_owned(),
+            external_sub.to_owned(),
+        );
         Ok(entries.by_external.get(&key).cloned())
     }
 
-    fn list_scoped(&self, scope: &str, subject: &str) -> Result<Vec<OAuthIdentityLink>, OAuthError> {
+    fn list_scoped(
+        &self,
+        scope: &str,
+        subject: &str,
+    ) -> Result<Vec<OAuthIdentityLink>, OAuthError> {
         validate_scope(scope)?;
         validate_subject(subject)?;
         let entries = self.entries.lock().map_err(poisoned)?;
@@ -117,7 +125,11 @@ impl MemoryOAuthIdentityStore {
         validate_subject(subject)?;
         validate_external_key(provider, external_sub)?;
         let mut entries = self.entries.lock().map_err(poisoned)?;
-        let key = (scope.to_owned(), provider.to_owned(), external_sub.to_owned());
+        let key = (
+            scope.to_owned(),
+            provider.to_owned(),
+            external_sub.to_owned(),
+        );
         let subject_key = (scope.to_owned(), subject.to_owned());
         let count = {
             let Some(keys) = entries.by_subject.get(&subject_key) else {
@@ -218,7 +230,13 @@ impl OAuthIdentityStore for MemoryOAuthIdentityStore {
         has_other_login_factor: bool,
     ) -> BoxFuture<'a, Result<(), OAuthError>> {
         Box::pin(async move {
-            self.unlink_scoped(scope, subject, provider, external_sub, has_other_login_factor)
+            self.unlink_scoped(
+                scope,
+                subject,
+                provider,
+                external_sub,
+                has_other_login_factor,
+            )
         })
     }
 

@@ -148,7 +148,9 @@ pub fn classify_traffic_headers(
         return DeviceTrafficClass::Preview;
     }
     if GENERAL_BOT_PATTERNS.iter().any(|pat| ua.contains(pat))
-        || GENERIC_BOT_TOKENS.iter().any(|word| contains_word(&ua, word))
+        || GENERIC_BOT_TOKENS
+            .iter()
+            .any(|word| contains_word(&ua, word))
     {
         return DeviceTrafficClass::Bot;
     }
@@ -180,14 +182,20 @@ mod tests {
     #[test]
     fn classifies_prefetch_ad_crawler_preview_bot_and_human() {
         let mut headers = HeaderMap::new();
-        headers.insert("sec-purpose", HeaderValue::from_static("prefetch;prerender"));
+        headers.insert(
+            "sec-purpose",
+            HeaderValue::from_static("prefetch;prerender"),
+        );
         assert_eq!(
             classify_traffic("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)", Some(&headers)),
             DeviceTrafficClass::Prefetch
         );
 
         assert_eq!(
-            classify_traffic("AdsBot-Google-Mobile (+http://www.google.com/mobile/adsbot.html)", None),
+            classify_traffic(
+                "AdsBot-Google-Mobile (+http://www.google.com/mobile/adsbot.html)",
+                None
+            ),
             DeviceTrafficClass::AdCrawler
         );
         assert_eq!(

@@ -298,10 +298,8 @@ fn join_display_name(first_name: Option<&str>, last_name: Option<&str>) -> Optio
 }
 
 fn login_to_profile(payload: &TelegramLoginPayload) -> OAuthIdentityProfile {
-    let display_name = join_display_name(
-        payload.first_name.as_deref(),
-        payload.last_name.as_deref(),
-    );
+    let display_name =
+        join_display_name(payload.first_name.as_deref(), payload.last_name.as_deref());
     let mut raw = Map::new();
     raw.insert("id".to_owned(), Value::from(payload.id));
     raw.insert("auth_date".to_owned(), Value::from(payload.auth_date));

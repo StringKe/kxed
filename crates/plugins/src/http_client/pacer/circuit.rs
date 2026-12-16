@@ -65,9 +65,16 @@ pub enum CircuitState {
 
 #[derive(Debug)]
 enum EntryState {
-    Closed { consecutive_failures: u32 },
-    Open { opened_until: Instant },
-    HalfOpen { in_flight: u32, consecutive_successes: u32 },
+    Closed {
+        consecutive_failures: u32,
+    },
+    Open {
+        opened_until: Instant,
+    },
+    HalfOpen {
+        in_flight: u32,
+        consecutive_successes: u32,
+    },
 }
 
 /// 放行令牌：若调用方未显式上报结果即丢弃，半开探测计数会自动归还，避免泄漏卡死。

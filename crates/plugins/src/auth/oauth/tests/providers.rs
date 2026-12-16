@@ -1,5 +1,7 @@
 use super::support::{now_unix, EcTestKey};
-use crate::auth::jwt::crypto::jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
+use crate::auth::jwt::crypto::jsonwebtoken::{
+    decode, decode_header, Algorithm, DecodingKey, Validation,
+};
 use crate::auth::oauth::{
     generate_apple_client_secret_at, parse_apple_form_post_user, AppleClientSecretConfig,
     OAuthAuthorizationOptions, OAuthClient, OAuthError, OAuthProviderConfig, APPLE_ISSUER,
@@ -46,11 +48,16 @@ fn generate_apple_p8_without_public_key() -> (SecretString, Vec<u8>) {
     ];
     minimal_pkcs8.extend_from_slice(scalar);
     // 确认 ring 原生拒绝无公钥 PKCS#8，从而实证我们的归一化路径生效。
-    assert!(
-        EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, &minimal_pkcs8, &rng)
-            .is_err()
-    );
-    (SecretString::from(build_pem("PRIVATE KEY", &minimal_pkcs8)), public_key)
+    assert!(EcdsaKeyPair::from_pkcs8(
+        &signature::ECDSA_P256_SHA256_FIXED_SIGNING,
+        &minimal_pkcs8,
+        &rng
+    )
+    .is_err());
+    (
+        SecretString::from(build_pem("PRIVATE KEY", &minimal_pkcs8)),
+        public_key,
+    )
 }
 
 #[tokio::test]
@@ -85,7 +92,10 @@ async fn apple_preset_signs_es256_client_secret_from_p8_and_exchanges_code() {
             let form: HashMap<String, String> = form_urlencoded::parse(request.body())
                 .into_owned()
                 .collect();
-            assert_eq!(form.get("client_id").map(String::as_str), Some("com.example.web"));
+            assert_eq!(
+                form.get("client_id").map(String::as_str),
+                Some("com.example.web")
+            );
             let sent_secret = form.get("client_secret").expect("must send dynamic JWT");
             let mut val = Validation::new(Algorithm::ES256);
             val.validate_exp = false;

@@ -2,9 +2,7 @@
 //! 只在提交的处理入口调用；渲染期判断按钮可见性的 `access` 与 `authorize_action` 不经过这里，否则每次渲染都会写行。
 
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
-use crate::live::{
-    current_procedures, DeniedSubmit, SubmitRejection, SubmitRejectionKind, Viewer,
-};
+use crate::live::{current_procedures, DeniedSubmit, SubmitRejection, SubmitRejectionKind, Viewer};
 
 fn is_version_conflict(error: &ResourceError) -> bool {
     error.kind() == ResourceErrorKind::Conflict
@@ -79,7 +77,12 @@ pub(crate) async fn refused_on<R: ResourceContract>(
     ids: impl IntoIterator<Item = String>,
 ) {
     let ids: Vec<String> = ids.into_iter().collect();
-    let rejection = SubmitRejection::new(R::label(), operation, SubmitRejectionKind::Denied, ids.clone());
+    let rejection = SubmitRejection::new(
+        R::label(),
+        operation,
+        SubmitRejectionKind::Denied,
+        ids.clone(),
+    );
     resource.on_submit_rejected(viewer, &rejection).await;
     if let Some(page) = current_procedures() {
         page.denied(DeniedSubmit::new(R::label(), operation, ids))

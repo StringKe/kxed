@@ -115,21 +115,22 @@ async fn declarative_web_push_sets_notification_json_content_type_and_8030_envel
     state.insert("test", HttpClient::fake(&fake)).unwrap();
     let ctx = AppCtx::new(state);
 
-    let declarative = DeclarativeWebPushNotification::new("Daily Bonus", "https://7play.game/bonus")
-        .body("Claim your daily coins")
-        .icon("https://7play.game/icon.png")
-        .badge("https://7play.game/badge.png")
-        .image("https://7play.game/hero.png")
-        .tag("bonus-1")
-        .renotify(true)
-        .silent(false)
-        .action(
-            WebPushNotificationAction::new("claim", "Claim Now")
-                .navigate("https://7play.game/bonus?claim=1")
-                .icon("https://7play.game/action.png"),
-        )
-        .data(json!({ "campaign": "daily" }))
-        .app_badge(3);
+    let declarative =
+        DeclarativeWebPushNotification::new("Daily Bonus", "https://7play.game/bonus")
+            .body("Claim your daily coins")
+            .icon("https://7play.game/icon.png")
+            .badge("https://7play.game/badge.png")
+            .image("https://7play.game/hero.png")
+            .tag("bonus-1")
+            .renotify(true)
+            .silent(false)
+            .action(
+                WebPushNotificationAction::new("claim", "Claim Now")
+                    .navigate("https://7play.game/bonus?claim=1")
+                    .icon("https://7play.game/action.png"),
+            )
+            .data(json!({ "campaign": "daily" }))
+            .app_badge(3);
 
     let msg = WebPushMessage::new(sub).declarative(declarative);
     let outcome = channel.send(&ctx, msg).await.unwrap();
@@ -207,7 +208,10 @@ async fn sw_notification_builder_uses_default_octet_stream_and_converts_to_decla
     let decl = sw_notif.into_declarative("https://7play.game/room/7");
     let envelope = decl.to_value();
     assert_eq!(envelope["web_push"], 8030);
-    assert_eq!(envelope["notification"]["navigate"], "https://7play.game/room/7");
+    assert_eq!(
+        envelope["notification"]["navigate"],
+        "https://7play.game/room/7"
+    );
     assert_eq!(envelope["notification"]["title"], "Match Ready");
 }
 
@@ -286,7 +290,10 @@ async fn webpush_dynamic_resolver_routes_by_key_and_hot_rotates_vapid_keys() {
         .unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 
-    configs.lock().unwrap().insert("brand-a".to_owned(), cfg_a_v2);
+    configs
+        .lock()
+        .unwrap()
+        .insert("brand-a".to_owned(), cfg_a_v2);
     channel
         .send(
             &ctx,
@@ -352,9 +359,11 @@ async fn webpush_invalid_subscription_with_delivery_receives_recipient_and_notif
         .on_invalid_subscription_with_delivery(move |_ctx, expired, delivery| {
             let sink = sink.clone();
             async move {
-                sink.lock()
-                    .unwrap()
-                    .push((expired.endpoint, delivery.notification_id, delivery.recipient));
+                sink.lock().unwrap().push((
+                    expired.endpoint,
+                    delivery.notification_id,
+                    delivery.recipient,
+                ));
             }
         });
 

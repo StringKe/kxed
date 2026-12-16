@@ -176,14 +176,19 @@ impl RequestLanguage {
             policy.map(|p| &p.locale),
         );
         let cookie_name = route_rule.and_then(|r| r.cookie_name().map(str::to_owned));
-        let effective_cookie = cookie_name.as_deref().unwrap_or_else(|| setup.cookie_name());
+        let effective_cookie = cookie_name
+            .as_deref()
+            .unwrap_or_else(|| setup.cookie_name());
         let negotiation = route_rule.and_then(crate::i18n::RouteLocaleRule::negotiation);
         let (cookie, accept_language) = negotiation_inputs(headers, effective_cookie);
-        let (site_path, site_supported, site_default) = resolve_site_locale(&setup, merged.as_ref());
+        let (site_path, site_supported, site_default) =
+            resolve_site_locale(&setup, merged.as_ref());
         let prefix_locale = if site_path.is_none()
             && route_rule.is_some_and(crate::i18n::RouteLocaleRule::is_path_prefix_enabled)
         {
-            let supported = site_supported.as_deref().unwrap_or_else(|| setup.supported());
+            let supported = site_supported
+                .as_deref()
+                .unwrap_or_else(|| setup.supported());
             request_path
                 .and_then(|p| extract_path_locale(p, supported))
                 .map(|(locale, _)| locale.as_str().to_owned())

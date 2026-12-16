@@ -124,8 +124,14 @@ async fn fcm_send_delivers_topic_and_does_not_drop_topic_on_not_found() {
             } else {
                 assert_eq!(body["validate_only"], true);
                 assert_eq!(body["message"]["topic"], "announcements");
-                assert_eq!(body["message"]["notification"]["image"], "https://cdn/img.png");
-                assert_eq!(body["message"]["fcm_options"]["analytics_label"], "campaign_a");
+                assert_eq!(
+                    body["message"]["notification"]["image"],
+                    "https://cdn/img.png"
+                );
+                assert_eq!(
+                    body["message"]["fcm_options"]["analytics_label"],
+                    "campaign_a"
+                );
                 FakeResponse::json(&json!({ "name": "projects/demo-proj/messages/ok" }))
             }
         });

@@ -76,10 +76,7 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
     assert_eq!(hi_lang.t("hello"), "नमस्ते");
 
     // 3. RTL 语言路径前缀（ur）正确识别且 switch_cookie 写入路由级独立 cookie 名。
-    let mut ur_req = Request::builder()
-        .uri("/ur/deities")
-        .body(())
-        .unwrap();
+    let mut ur_req = Request::builder().uri("/ur/deities").body(()).unwrap();
     ur_req
         .extensions_mut()
         .insert(RequestContext::new("req-ur", state.clone()));
@@ -106,10 +103,7 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
     assert_eq!(extract_language(c_cookie_req).await.locale().as_str(), "hi");
 
     // 5. 请求级 SitePolicy::locale 可以叠加覆写路由级规则。
-    let mut override_req = Request::builder()
-        .uri("/hi/deities")
-        .body(())
-        .unwrap();
+    let mut override_req = Request::builder().uri("/hi/deities").body(()).unwrap();
     override_req
         .extensions_mut()
         .insert(RequestContext::new("req-override", state));

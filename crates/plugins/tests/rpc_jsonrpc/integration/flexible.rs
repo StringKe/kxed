@@ -4,9 +4,8 @@ use super::support::{boot, post_json, with_test_context};
 use axum::http::{HeaderMap, StatusCode};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::rpc::jsonrpc::{
-    JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
-    JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcError, JsonRpcFuture, JsonRpcPlugin,
-    INVALID_PARAMS, INVALID_REQUEST,
+    JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller, JsonRpcDispatchResult,
+    JsonRpcDispatcher, JsonRpcError, JsonRpcFuture, JsonRpcPlugin, INVALID_PARAMS, INVALID_REQUEST,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -50,10 +49,7 @@ impl JsonRpcAuthenticator for StaticTokenAuth {
 struct CustomDispatcher;
 
 impl JsonRpcDispatcher for CustomDispatcher {
-    fn dispatch<'a>(
-        &'a self,
-        call: JsonRpcCallCtx,
-    ) -> JsonRpcFuture<'a, JsonRpcDispatchResult> {
+    fn dispatch<'a>(&'a self, call: JsonRpcCallCtx) -> JsonRpcFuture<'a, JsonRpcDispatchResult> {
         Box::pin(async move {
             if call.method == "custom.echo_caller" {
                 let subject = call

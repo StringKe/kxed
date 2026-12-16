@@ -170,7 +170,10 @@ impl WebManifest {
     }
 
     #[must_use]
-    pub fn screenshots(mut self, screenshots: impl IntoIterator<Item = ManifestScreenshot>) -> Self {
+    pub fn screenshots(
+        mut self,
+        screenshots: impl IntoIterator<Item = ManifestScreenshot>,
+    ) -> Self {
         self.screenshots.extend(screenshots);
         self
     }

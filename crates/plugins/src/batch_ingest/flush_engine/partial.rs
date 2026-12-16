@@ -31,7 +31,8 @@ pub(super) fn split_partial_outcomes<T>(
             }
             None => {
                 if retry_message.is_none() {
-                    retry_message = Some("missing per-item outcome in partial batch reply".to_owned());
+                    retry_message =
+                        Some("missing per-item outcome in partial batch reply".to_owned());
                 }
                 retryable.push(entry);
             }

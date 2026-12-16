@@ -103,9 +103,11 @@ where
         // 同分道内部严格按 (created_at_ms, id) 升序投递，避免前驱退避后 next_attempt_at_ms 较晚而被后继越队。
         for queue in lanes.values_mut() {
             if queue.len() > 1 {
-                queue
-                    .make_contiguous()
-                    .sort_by(|a, b| a.created_at_ms.cmp(&b.created_at_ms).then_with(|| a.id.cmp(&b.id)));
+                queue.make_contiguous().sort_by(|a, b| {
+                    a.created_at_ms
+                        .cmp(&b.created_at_ms)
+                        .then_with(|| a.id.cmp(&b.id))
+                });
             }
         }
 

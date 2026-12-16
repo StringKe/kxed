@@ -32,13 +32,13 @@ pub use config::{
     DEFAULT_REDIS_POLL_INTERVAL, DEFAULT_REDIS_STREAM_MAX_LEN, DEFAULT_WAIT_TIMEOUT,
 };
 pub use ctx::AppCtxBatchIngest;
+#[cfg(feature = "seaorm-sqlite")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-sqlite")))]
+pub use disk_spool::SqliteDiskSpool;
 pub use disk_spool::{
     BatchDeliveryMode, DiskSpoolMetricsSnapshot, DiskSpoolMode, DiskSpoolOptions,
     DiskSpoolPipeline, DiskSpoolRecord, JsonlDiskSpool, JsonlRecoveryReport,
 };
-#[cfg(feature = "seaorm-sqlite")]
-#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-sqlite")))]
-pub use disk_spool::SqliteDiskSpool;
 pub use error::{batch_ingest_error_of, BatchFlushError, BatchIngestError};
 pub use metrics::{
     BatchIngestMetricsSnapshot, METRIC_BUFFERED_BYTES, METRIC_BUFFERED_ITEMS,

@@ -7,7 +7,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-type UncertainHandler = dyn Fn(AppCtx, SmsMessage, String, Option<ChannelDelivery>) -> Pin<Box<dyn Future<Output = ()> + Send>>
+type UncertainHandler = dyn Fn(
+        AppCtx,
+        SmsMessage,
+        String,
+        Option<ChannelDelivery>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send>>
     + Send
     + Sync;
 
@@ -72,7 +77,11 @@ impl<P: SmsProvider> SmsChannel<P> {
     }
 
     /// 同步发送单条短信（适用于验证码 OTP 等低延迟直发场景），直接返回三态 [`SmsOutcome`]。
-    pub async fn send(&self, ctx: &AppCtx, mut message: SmsMessage) -> Result<SmsOutcome, SmsError> {
+    pub async fn send(
+        &self,
+        ctx: &AppCtx,
+        mut message: SmsMessage,
+    ) -> Result<SmsOutcome, SmsError> {
         if message.sender.is_none() {
             message.sender = self.default_sender.clone();
         }

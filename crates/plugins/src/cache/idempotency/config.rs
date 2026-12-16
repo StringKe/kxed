@@ -54,8 +54,7 @@ impl IdempotencyConflict {
 }
 
 /// 自定义幂等冲突响应渲染器。
-pub type IdempotencyConflictFormatter =
-    Arc<dyn Fn(&IdempotencyConflict) -> Response + Send + Sync>;
+pub type IdempotencyConflictFormatter = Arc<dyn Fn(&IdempotencyConflict) -> Response + Send + Sync>;
 
 /// HTTP 路由级幂等中间件配置。
 #[derive(Clone)]
@@ -91,7 +90,10 @@ impl fmt::Debug for IdempotencyConfig {
             .field("methods", &self.methods)
             .field("custom_fingerprinter", &self.fingerprinter.is_some())
             .field("custom_key_scope", &self.key_scope_extractor.is_some())
-            .field("custom_conflict_formatter", &self.conflict_formatter.is_some())
+            .field(
+                "custom_conflict_formatter",
+                &self.conflict_formatter.is_some(),
+            )
             .finish()
     }
 }

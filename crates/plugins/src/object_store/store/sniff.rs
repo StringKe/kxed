@@ -140,7 +140,8 @@ fn detect_magic_mime(head: &[u8]) -> &'static str {
     if head.starts_with(b"OggS") {
         return "audio/ogg";
     }
-    if head.starts_with(b"ID3") || (head.len() >= 2 && head[0] == 0xFF && (head[1] & 0xE0) == 0xE0) {
+    if head.starts_with(b"ID3") || (head.len() >= 2 && head[0] == 0xFF && (head[1] & 0xE0) == 0xE0)
+    {
         return "audio/mpeg";
     }
     if looks_like_svg(head) {
@@ -155,6 +156,5 @@ fn looks_like_svg(head: &[u8]) -> bool {
         return false;
     };
     let trimmed = text.trim_start_matches('\u{feff}').trim_start();
-    trimmed.starts_with("<svg")
-        || (trimmed.starts_with("<?xml") && trimmed.contains("<svg"))
+    trimmed.starts_with("<svg") || (trimmed.starts_with("<?xml") && trimmed.contains("<svg"))
 }

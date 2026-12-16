@@ -73,7 +73,10 @@ pub(crate) async fn ensure_history_indexes<C: ConnectionTrait>(
     let replay_index = tables.outbox_replay_index();
     let history_index = tables.outbox_history_index();
     let targets = [
-        (replay_index.as_str(), "status, event_name, occurred_at_ms, id"),
+        (
+            replay_index.as_str(),
+            "status, event_name, occurred_at_ms, id",
+        ),
         (history_index.as_str(), "event_name, occurred_at_ms, id"),
     ];
     for (index_name, cols) in targets {

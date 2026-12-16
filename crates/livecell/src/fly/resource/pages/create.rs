@@ -140,7 +140,15 @@ impl<R: ResourceContract> CreatePage<R> {
         let validator = self.resource.create_validator();
         let dehydrator = self.resource.create_dehydrator();
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
-            crate::fly::resource::denied::rejected_on(&self.resource, ctx.viewer(), "create", crate::SubmitRejectionKind::Validation, [], ctx.error_fields()).await;
+            crate::fly::resource::denied::rejected_on(
+                &self.resource,
+                ctx.viewer(),
+                "create",
+                crate::SubmitRejectionKind::Validation,
+                [],
+                ctx.error_fields(),
+            )
+            .await;
             return;
         };
         PanelDefaults::current().normalize_json_text(&mut data);
@@ -165,7 +173,14 @@ impl<R: ResourceContract> CreatePage<R> {
             }
             Err(error) => {
                 self.form_error = form_write_error(ctx, &error);
-                crate::fly::resource::denied::report_on(&self.resource, ctx.viewer(), &error, "create", []).await;
+                crate::fly::resource::denied::report_on(
+                    &self.resource,
+                    ctx.viewer(),
+                    &error,
+                    "create",
+                    [],
+                )
+                .await;
             }
         }
     }

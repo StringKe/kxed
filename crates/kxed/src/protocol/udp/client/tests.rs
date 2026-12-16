@@ -81,7 +81,10 @@ async fn udp_rpc_client_resends_matches_correlation_id_and_cleans_waiter_on_canc
     let timeout = client
         .call_once_for(&"never-reply".to_owned(), Duration::from_millis(25))
         .await;
-    assert!(matches!(timeout, Err(UdpRpcError::Timeout { attempts: 1, .. })));
+    assert!(matches!(
+        timeout,
+        Err(UdpRpcError::Timeout { attempts: 1, .. })
+    ));
     assert_eq!(client.in_flight(), 0);
 
     server.abort();

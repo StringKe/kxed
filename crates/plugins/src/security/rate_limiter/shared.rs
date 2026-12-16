@@ -69,7 +69,12 @@ impl SharedCounter {
     ) -> Result<RateStatus, RateLimitError> {
         let redis_key = dynamic_counter_key(&self.key_prefix, scope, key);
         let (wait, lead) = self
-            .bounded(self.run_raw(redis_key, budget.emission(), budget.burst(), i64::from(cost)))
+            .bounded(self.run_raw(
+                redis_key,
+                budget.emission(),
+                budget.burst(),
+                i64::from(cost),
+            ))
             .await?;
         if wait > 0 {
             return Err(RateLimitError::Limited {

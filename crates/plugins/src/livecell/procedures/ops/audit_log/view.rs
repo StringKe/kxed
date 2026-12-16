@@ -54,7 +54,11 @@ pub(crate) fn view_with_names(
     } else if let Some(resolved) = record
         .actor_id
         .as_deref()
-        .and_then(|id| actor_names.by_pair.get(&(record.actor_type.clone(), id.to_owned())))
+        .and_then(|id| {
+            actor_names
+                .by_pair
+                .get(&(record.actor_type.clone(), id.to_owned()))
+        })
         .filter(|name| !name.trim().is_empty())
     {
         resolved.clone()

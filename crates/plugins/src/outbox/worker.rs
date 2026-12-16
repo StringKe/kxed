@@ -24,7 +24,10 @@ impl Default for ManagedWorkerConfig {
     fn default() -> Self {
         Self {
             poll_interval: Duration::from_secs(3),
-            error_backoff: BackoffSchedule::new(Duration::from_millis(500), Duration::from_secs(30)),
+            error_backoff: BackoffSchedule::new(
+                Duration::from_millis(500),
+                Duration::from_secs(30),
+            ),
         }
     }
 }

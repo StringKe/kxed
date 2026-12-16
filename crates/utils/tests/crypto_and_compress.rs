@@ -131,10 +131,7 @@ fn sha256_hasher_streams_chunks_matches_oneshot_and_supports_reset_and_write() {
 
     let cloned = hasher.clone();
     assert_eq!(hasher.finalize(), sha256_bytes(b"hello streaming sha256"));
-    assert_eq!(
-        cloned.finalize_hex(),
-        sha256_hex(b"hello streaming sha256")
-    );
+    assert_eq!(cloned.finalize_hex(), sha256_hex(b"hello streaming sha256"));
 
     let mut writer = Sha256Hasher::default();
     write!(writer, "part-1:{}", 42).expect("write into hasher");

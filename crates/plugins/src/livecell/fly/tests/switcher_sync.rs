@@ -18,7 +18,10 @@ fn switcher_url_validation_rejects_loopback_and_unsafe_urls_in_strict_production
         "https://[::1]:8443/admin",
         "https://0.0.0.0/admin",
     ] {
-        assert!(is_loopback_url(loopback), "must detect loopback: {loopback}");
+        assert!(
+            is_loopback_url(loopback),
+            "must detect loopback: {loopback}"
+        );
         assert!(
             !is_public_https_url(loopback),
             "must reject loopback as public https: {loopback}"
@@ -115,10 +118,17 @@ async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitiza
     hub.install_mesh_handlers(&hub_reg);
 
     // 严格生产模式初始化 Spoke 时自动清除本地回环回退条目
-    let spoke = Arc::new(FlySwitcherSpoke::new(spoke_accounts.clone(), "gw_hub", true));
+    let spoke = Arc::new(FlySwitcherSpoke::new(
+        spoke_accounts.clone(),
+        "gw_hub",
+        true,
+    ));
     spoke.install_mesh_handlers(&spoke_reg);
     assert_eq!(spoke_accounts.registered_apps().len(), 1);
-    assert_eq!(spoke_accounts.registered_apps()[0].slug_text(), Some("safe"));
+    assert_eq!(
+        spoke_accounts.registered_apps()[0].slug_text(),
+        Some("safe")
+    );
 
     // Hub 发布含回环与公网条目的清单 -> 仅保留公网 HTTPS 并热推送至 Spoke
     let delivered = hub
@@ -163,8 +173,7 @@ async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitiza
     assert!(matches!(err, MeshError::PeerNotAllowed { .. }));
 
     // 非 Hub 对端伪造推送 fly.switcher.updated -> 403 fail-closed 且不污染本地清单
-    let ((spoof_mesh, _), (_, spoke_reg_2)) =
-        test_mesh_loopback_pair("evil_peer", "gw_igaming");
+    let ((spoof_mesh, _), (_, spoke_reg_2)) = test_mesh_loopback_pair("evil_peer", "gw_igaming");
     spoke.install_mesh_handlers(&spoke_reg_2);
     let spoof_err = spoof_mesh
         .peer("gw_igaming")
@@ -184,5 +193,8 @@ async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitiza
         .await
         .expect_err("non-hub switcher push must be denied");
     assert!(matches!(spoof_err, MeshError::PeerNotAllowed { .. }));
-    assert_eq!(spoke_accounts.registered_apps()[0].slug_text(), Some("igaming"));
+    assert_eq!(
+        spoke_accounts.registered_apps()[0].slug_text(),
+        Some("igaming")
+    );
 }

@@ -167,8 +167,8 @@ async fn disk_spool_pipeline_handles_partial_outcomes_and_live_backfill_switchin
         &spec,
         AppCtx::new(kxed_core::plugin::AppState::default()),
     )
-        .await
-        .unwrap();
+    .await
+    .unwrap();
 
     pipeline
         .enqueue_batch(

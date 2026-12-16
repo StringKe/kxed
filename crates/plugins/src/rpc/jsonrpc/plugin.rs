@@ -122,9 +122,8 @@ impl JsonRpcPlugin {
         F: Fn(JsonRpcCallCtx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Value, JsonRpcError>> + Send + 'static,
     {
-        let boxed: SharedMethodHandler = Arc::new(move |call| -> JsonRpcFuture<'static, _> {
-            Box::pin(handler(call))
-        });
+        let boxed: SharedMethodHandler =
+            Arc::new(move |call| -> JsonRpcFuture<'static, _> { Box::pin(handler(call)) });
         self.method_handlers.insert(method.into(), boxed);
         self
     }

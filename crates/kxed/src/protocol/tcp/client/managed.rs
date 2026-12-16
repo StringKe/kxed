@@ -87,7 +87,8 @@ where
         let (push_tx, push_rx) = mpsc::channel(options.push_queue_capacity);
         let (connected_tx, connected_rx) = watch::channel(false);
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
-        let active: Arc<RwLock<Option<TcpClientSession<Req, Resp, Id>>>> = Arc::new(RwLock::new(None));
+        let active: Arc<RwLock<Option<TcpClientSession<Req, Resp, Id>>>> =
+            Arc::new(RwLock::new(None));
         let correlator: Arc<dyn TcpFrameCorrelator<Req, Resp, Id = Id>> = Arc::new(correlator);
 
         let handle = tokio::spawn(run_supervisor(SupervisorArgs {

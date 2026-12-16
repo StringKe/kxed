@@ -54,7 +54,11 @@ impl NotifyAdmin for AppStateNotifyAdmin {
         after: Option<u64>,
         limit: u64,
     ) -> ComponentFuture<'a, Result<NotifyDeadLetterPageView, ResourceError>> {
-        Box::pin(async move { self.store_admin()?.dead_letters(channel, after, limit).await })
+        Box::pin(async move {
+            self.store_admin()?
+                .dead_letters(channel, after, limit)
+                .await
+        })
     }
 
     fn replay_channel<'a>(

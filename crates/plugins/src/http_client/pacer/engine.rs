@@ -76,11 +76,10 @@ pub(super) fn check_constraint(
             };
             let reserve = match priority {
                 PacerPriority::Foreground => 0.0,
-                PacerPriority::Background if cap >= 2.0 && *foreground_reserve_ratio > 0.0 => {
-                    (cap * foreground_reserve_ratio.clamp(0.0, 0.8))
-                        .ceil()
-                        .clamp(1.0, cap - 1.0)
-                }
+                PacerPriority::Background if cap >= 2.0 && *foreground_reserve_ratio > 0.0 => (cap
+                    * foreground_reserve_ratio.clamp(0.0, 0.8))
+                .ceil()
+                .clamp(1.0, cap - 1.0),
                 PacerPriority::Background => 0.0,
             };
             let needed = *cost + reserve;

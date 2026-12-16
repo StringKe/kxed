@@ -20,7 +20,7 @@ pub use history::{
 pub use history::{
     history, history_in, history_in_with, history_with, record, record_with, record_with_subject,
     record_with_subject_to, records, records_with, AuditLogActor, AuditLogCursor, AuditLogEntry,
-    AuditLogOrder, AuditLogQuery, AuditPayloadFilter, AuditLogStore, AuditStoreFuture, AuditTables,
+    AuditLogOrder, AuditLogQuery, AuditLogStore, AuditPayloadFilter, AuditStoreFuture, AuditTables,
     AuditTablesError, SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
 };
 pub use kxed_core::audit::*;

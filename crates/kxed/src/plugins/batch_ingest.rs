@@ -1,3 +1,6 @@
+#[cfg(feature = "seaorm-sqlite")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-sqlite")))]
+pub use kxed_plugins::batch_ingest::SqliteDiskSpool;
 pub use kxed_plugins::batch_ingest::{
     batch_ingest_error_of, validate_pipeline_name, AppCtxBatchIngest, BackpressurePolicy,
     BatchDeadLetterSink, BatchDeliveryMode, BatchFlushError, BatchIngestBackendKind,
@@ -14,9 +17,6 @@ pub use kxed_plugins::batch_ingest::{
     METRIC_BUFFERED_ITEMS, METRIC_DEAD_LETTER_TOTAL, METRIC_ENQUEUE_TOTAL,
     METRIC_FLUSH_DURATION_SECONDS, METRIC_FLUSH_TOTAL,
 };
-#[cfg(feature = "seaorm-sqlite")]
-#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-sqlite")))]
-pub use kxed_plugins::batch_ingest::SqliteDiskSpool;
 #[cfg(feature = "batch-ingest-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "batch-ingest-redis")))]
 pub use kxed_plugins::batch_ingest::{

@@ -425,8 +425,12 @@ async fn record_with_subject_and_payload_filters_query_sqlite_accurately() {
     .await
     .unwrap();
     assert_eq!(recent.len(), 2);
-    assert!(recent.iter().any(|r| r.subject == "gamestore_sites" && r.subject_id == "site-100"));
-    assert!(recent.iter().any(|r| r.subject == "gamestore_rules" && r.subject_id == "rule-1"));
+    assert!(recent
+        .iter()
+        .any(|r| r.subject == "gamestore_sites" && r.subject_id == "site-100"));
+    assert!(recent
+        .iter()
+        .any(|r| r.subject == "gamestore_rules" && r.subject_id == "rule-1"));
 
     // 2. 嵌套点分路径 + SeaOrmAuditLog request_id 筛选
     let nested = query_on(

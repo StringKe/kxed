@@ -32,17 +32,17 @@ pub use hooks::{WebhookAuthDecision, WebhookDeliveryAuthorizer, WebhookSignerRes
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use http::HttpWebhookTransport;
-pub use inbound::{
-    is_constant_time_eq, verify_inbound_webhook, verify_inbound_webhook_at, InboundAuthMode,
-    InboundClaimOutcome, InboundDedupeStore, InboundWebhookCtx, InboundWebhookCredential,
-    InboundWebhookError, InboundWebhookSecretResolver, InboundWebhookVerifier,
-    MemoryInboundDedupeStore,
-};
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use inbound::{
     claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, SqlInboundDedupeStore,
     WEBHOOK_INBOUND_DEDUPE_TABLE,
+};
+pub use inbound::{
+    is_constant_time_eq, verify_inbound_webhook, verify_inbound_webhook_at, InboundAuthMode,
+    InboundClaimOutcome, InboundDedupeStore, InboundWebhookCredential, InboundWebhookCtx,
+    InboundWebhookError, InboundWebhookSecretResolver, InboundWebhookVerifier,
+    MemoryInboundDedupeStore,
 };
 pub use memory::MemoryWebhookOutboxStore;
 pub use plugin::{WebhookCapability, WebhookPlugin};

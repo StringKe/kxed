@@ -35,7 +35,10 @@ fn conservative_defaults_protect_shared_tidb() {
     assert_eq!(DEFAULT_PRUNE_BATCH_SIZE, 500);
     assert_eq!(DEFAULT_PRUNE_PAUSE, Duration::from_millis(50));
     let cfg = BackfillGuardConfig::default();
-    assert_eq!(cfg.max_single_batch_duration, DEFAULT_MAX_SINGLE_BATCH_DURATION);
+    assert_eq!(
+        cfg.max_single_batch_duration,
+        DEFAULT_MAX_SINGLE_BATCH_DURATION
+    );
     assert_eq!(cfg.slow_batch_duration, DEFAULT_SLOW_BATCH_DURATION);
     assert_eq!(cfg.slow_batch_threshold, DEFAULT_SLOW_BATCH_THRESHOLD);
     assert!(cfg.max_single_batch_duration <= Duration::from_secs(3));
@@ -60,21 +63,33 @@ fn backfill_guard_trips_on_single_slow_batch_and_sliding_window() {
     ));
     // 窗口外旧慢批过期后重新计数。
     assert!(matches!(
-        guard.record_batch_at(t0 + Duration::from_secs(70), Duration::from_millis(950), 200),
+        guard.record_batch_at(
+            t0 + Duration::from_secs(70),
+            Duration::from_millis(950),
+            200
+        ),
         BackfillGuardDecision::SlowDown {
             slow_batches_in_window: 1,
             ..
         }
     ));
     assert!(matches!(
-        guard.record_batch_at(t0 + Duration::from_secs(80), Duration::from_millis(950), 200),
+        guard.record_batch_at(
+            t0 + Duration::from_secs(80),
+            Duration::from_millis(950),
+            200
+        ),
         BackfillGuardDecision::SlowDown {
             slow_batches_in_window: 2,
             ..
         }
     ));
     assert!(matches!(
-        guard.record_batch_at(t0 + Duration::from_secs(90), Duration::from_millis(950), 200),
+        guard.record_batch_at(
+            t0 + Duration::from_secs(90),
+            Duration::from_millis(950),
+            200
+        ),
         BackfillGuardDecision::TripCircuit {
             slow_batches_in_window: 3,
             ..
@@ -93,8 +108,12 @@ fn concurrent_backfill_guard_is_sticky_after_single_batch_trip() {
     let tripped = guard.record_batch_at(t0, Duration::from_millis(3_001), 100);
     assert!(matches!(tripped, BackfillGuardDecision::TripCircuit { .. }));
     assert!(guard.is_tripped());
-    let follow_up = guard.record_batch_at(t0 + Duration::from_secs(1), Duration::from_millis(5), 100);
-    assert!(matches!(follow_up, BackfillGuardDecision::TripCircuit { .. }));
+    let follow_up =
+        guard.record_batch_at(t0 + Duration::from_secs(1), Duration::from_millis(5), 100);
+    assert!(matches!(
+        follow_up,
+        BackfillGuardDecision::TripCircuit { .. }
+    ));
 }
 
 #[tokio::test]
@@ -114,13 +133,17 @@ async fn query_in_chunks_and_prune_in_batches_enforce_bounds_and_limits() {
     .unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 3);
     assert_eq!(out.len(), 11);
-    assert!(query_in_chunks::<i64, i64, _, _>(&[], 4, |_| async { Ok(vec![1]) })
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(query_in_chunks::<i64, i64, _, _>(&keys, 0, |_| async { Ok(vec![]) })
-        .await
-        .is_err());
+    assert!(
+        query_in_chunks::<i64, i64, _, _>(&[], 4, |_| async { Ok(vec![1]) })
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        query_in_chunks::<i64, i64, _, _>(&keys, 0, |_| async { Ok(vec![]) })
+            .await
+            .is_err()
+    );
 
     let remaining = Arc::new(AtomicUsize::new(12));
     let rem_ref = Arc::clone(&remaining);
@@ -185,9 +208,11 @@ async fn sqlite_insert_many_chunked_query_and_prune_round_trip() {
             .unwrap(),
         0
     );
-    assert!(insert_many_chunked(&db, std::iter::empty::<item::ActiveModel>(), 0)
-        .await
-        .is_err());
+    assert!(
+        insert_many_chunked(&db, std::iter::empty::<item::ActiveModel>(), 0)
+            .await
+            .is_err()
+    );
 
     let ids: Vec<i64> = (1..=25).collect();
     let fetched = query_in_chunks(&ids, 6, |chunk| {

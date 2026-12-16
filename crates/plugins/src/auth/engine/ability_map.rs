@@ -23,11 +23,7 @@ impl TokenAbilityMap {
 
     /// 登记一条粗粒度 ability 到单个 Cedar 动作 ID 的映射（忽略空或全空白键/值）。
     #[must_use]
-    pub fn grant_one(
-        mut self,
-        ability: impl Into<String>,
-        action_id: impl Into<String>,
-    ) -> Self {
+    pub fn grant_one(mut self, ability: impl Into<String>, action_id: impl Into<String>) -> Self {
         let ability = ability.into();
         let action_id = action_id.into();
         let ability = ability.trim();
@@ -74,7 +70,8 @@ impl TokenAbilityMap {
 
     /// 结合映射表展开受限令牌的 `token_abilities` 供 Cedar 引擎求值（不篡改调用方原始上下文与审计记录）。
     pub fn expand_context(&self, auth_ctx: &AuthContext, action_id: &str) -> AuthContext {
-        if !auth_ctx.is_restricted_token || (self.ability_to_actions.is_empty() && !self.allow_wildcard)
+        if !auth_ctx.is_restricted_token
+            || (self.ability_to_actions.is_empty() && !self.allow_wildcard)
         {
             return auth_ctx.clone();
         }

@@ -129,9 +129,7 @@ impl InboundDedupeStore for SqlInboundDedupeStore {
         let event_id = event_id.to_owned();
         Box::pin(async move {
             let now_ms = current_time_ms();
-            let expires_at_ms = now_ms.saturating_add(
-                ttl.as_millis().min(i64::MAX as u128) as i64,
-            );
+            let expires_at_ms = now_ms.saturating_add(ttl.as_millis().min(i64::MAX as u128) as i64);
             claim_inbound_dedupe_in_tx(
                 &self.database,
                 &self.table,

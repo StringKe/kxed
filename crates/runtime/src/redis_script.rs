@@ -85,16 +85,20 @@ impl LuaScript {
         };
         kxed_core::debug_trace::record_with(|| {
             let duration_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
-            kxed_core::debug_trace::TraceEntry::new("redis", "redis.script", format!("EVALSHA {sha1}"))
-                .with_duration_us(duration_us)
-                .with_severity(if res.is_err() {
-                    kxed_core::debug_trace::TraceSeverity::Error
-                } else {
-                    kxed_core::debug_trace::TraceSeverity::Normal
-                })
-                .with_field("op", "EVALSHA")
-                .with_field("key", sha1)
-                .with_field("status", if res.is_ok() { "ok" } else { "error" })
+            kxed_core::debug_trace::TraceEntry::new(
+                "redis",
+                "redis.script",
+                format!("EVALSHA {sha1}"),
+            )
+            .with_duration_us(duration_us)
+            .with_severity(if res.is_err() {
+                kxed_core::debug_trace::TraceSeverity::Error
+            } else {
+                kxed_core::debug_trace::TraceSeverity::Normal
+            })
+            .with_field("op", "EVALSHA")
+            .with_field("key", sha1)
+            .with_field("status", if res.is_ok() { "ok" } else { "error" })
         });
         res
     }

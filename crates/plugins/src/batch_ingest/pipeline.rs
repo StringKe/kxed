@@ -80,7 +80,9 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     ) -> Result<(), BatchIngestError> {
         match self {
             Self::Memory(pipeline) => pipeline.enqueue_batch(items, deadline, cancellation).await,
-            Self::DiskSpool(pipeline) => pipeline.enqueue_batch(items, deadline, cancellation).await,
+            Self::DiskSpool(pipeline) => {
+                pipeline.enqueue_batch(items, deadline, cancellation).await
+            }
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.enqueue_batch(items, deadline, cancellation).await,
         }

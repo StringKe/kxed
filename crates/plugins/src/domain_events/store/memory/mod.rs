@@ -1,7 +1,9 @@
 mod history;
 
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::history::{OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT};
+use crate::domain_events::history::{
+    OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT,
+};
 use crate::domain_events::store::{DomainEventStore, InboxCommit};
 use crate::domain_events::types::{
     InboxOutcome, NewOutboxRecord, OutboxRecord, OutboxStatus, WatermarkRecord,
@@ -269,7 +271,10 @@ impl DomainEventStore for MemoryDomainEventStore {
     ) -> BoxFuture<'_, Result<OutboxHistoryPage, DomainEventError>> {
         Box::pin(async move {
             let normalized = query.normalize(MAX_HISTORY_QUERY_LIMIT)?;
-            Ok(history::query_memory_history(&self.state.lock(), &normalized))
+            Ok(history::query_memory_history(
+                &self.state.lock(),
+                &normalized,
+            ))
         })
     }
 

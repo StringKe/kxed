@@ -12,6 +12,14 @@ pub use kxed_plugins::seaorm::testing;
 #[cfg(feature = "seaorm-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-object-store")))]
 pub use kxed_plugins::seaorm::Attachment;
+#[cfg(feature = "seaorm-migration")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+pub use kxed_plugins::seaorm::{
+    app_pending_migrations, down_serialized, is_registered_plugin_migration,
+    load_app_migration_models, migrate_serialized, registered_plugin_migrations, MigrationLock,
+    MigrationState, NamedMigrations, PluginMigrations, RollbackError, SeaOrmMigrations,
+    SerializedMigration, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN,
+};
 pub use kxed_plugins::seaorm::{
     audit, batch, begin_transaction, bound_release, build_mysql_add_index_ddl, close_budget,
     create_table_with_options, ddl_lock_key, dialect, drop_index_if_exists, ensure_index,
@@ -32,12 +40,4 @@ pub use kxed_plugins::seaorm::{
     DEFAULT_MAX_SINGLE_BATCH_DURATION, DEFAULT_PRUNE_BATCH_SIZE, DEFAULT_PRUNE_PAUSE,
     DEFAULT_QUERY_IN_CHUNK_SIZE, DEFAULT_SLOW_BATCH_DURATION, DEFAULT_SLOW_BATCH_THRESHOLD,
     DEFAULT_SLOW_BATCH_WINDOW, DEFAULT_SOFT_BACKOFF, MYSQL_TIDB_SESSION_STATEMENTS,
-};
-#[cfg(feature = "seaorm-migration")]
-#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
-pub use kxed_plugins::seaorm::{
-    app_pending_migrations, down_serialized, is_registered_plugin_migration,
-    load_app_migration_models, migrate_serialized, registered_plugin_migrations, MigrationLock,
-    MigrationState, NamedMigrations, PluginMigrations, RollbackError, SeaOrmMigrations,
-    SerializedMigration, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN,
 };

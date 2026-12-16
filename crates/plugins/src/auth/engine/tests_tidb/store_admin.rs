@@ -41,7 +41,11 @@ async fn tidb_sql_entity_store_admin_tx_and_manifest_materialization() {
         assert!(matches!(dup, AuthzError::EntityAlreadyExists(_)));
 
         store
-            .grant_edge(StoredEdge::new(e1.clone(), g1.clone(), &actor, "join"), &actor, "join")
+            .grant_edge(
+                StoredEdge::new(e1.clone(), g1.clone(), &actor, "join"),
+                &actor,
+                "join",
+            )
             .await
             .unwrap();
         let edges_map = store
@@ -65,7 +69,11 @@ async fn tidb_sql_entity_store_admin_tx_and_manifest_materialization() {
                 .unwrap();
             tx.rollback().await.unwrap();
         }
-        assert!(store.list_entities_by_type("Employee").await.unwrap().is_empty());
+        assert!(store
+            .list_entities_by_type("Employee")
+            .await
+            .unwrap()
+            .is_empty());
 
         {
             let tx = db.begin().await.unwrap();
@@ -84,11 +92,18 @@ async fn tidb_sql_entity_store_admin_tx_and_manifest_materialization() {
                 .unwrap());
             tx.commit().await.unwrap();
         }
-        let created_map = store.list_entity_created_at_by_type("Employee").await.unwrap();
+        let created_map = store
+            .list_entity_created_at_by_type("Employee")
+            .await
+            .unwrap();
         assert!(created_map.contains_key("e1"));
 
         store
-            .upsert_entity(StoredEntity::new(e2.clone()).with_attr("active", true), &actor, "e2")
+            .upsert_entity(
+                StoredEntity::new(e2.clone()).with_attr("active", true),
+                &actor,
+                "e2",
+            )
             .await
             .unwrap();
         let (page, total) = store

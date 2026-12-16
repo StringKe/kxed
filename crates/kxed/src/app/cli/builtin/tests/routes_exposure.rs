@@ -64,7 +64,9 @@ async fn routes_lists_management_drain_tasks_and_public_routes_when_public_enabl
                 .ws("/live", |_: Ws| async { Ok::<(), AppErr>(()) });
         });
     let doc = json_of(&ROUTES, app_json, json_args).await;
-    let long_lived = doc["long_lived_routes"].as_array().expect("long_lived_routes");
+    let long_lived = doc["long_lived_routes"]
+        .as_array()
+        .expect("long_lived_routes");
     let paths: Vec<&str> = long_lived
         .iter()
         .filter_map(|row| row["path"].as_str())

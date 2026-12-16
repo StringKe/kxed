@@ -171,9 +171,10 @@ async fn dynamic_signer_resolver_and_live_authorizer_work_per_record() {
     });
 
     let authorizer_trait: Arc<dyn WebhookDeliveryAuthorizer> = authorizer.clone();
-    let outbox = SignedWebhookOutbox::new(Arc::clone(&store), Arc::clone(&transport), default_signer)
-        .with_signer_resolver(resolver)
-        .with_authorizer(authorizer_trait);
+    let outbox =
+        SignedWebhookOutbox::new(Arc::clone(&store), Arc::clone(&transport), default_signer)
+            .with_signer_resolver(resolver)
+            .with_authorizer(authorizer_trait);
 
     outbox
         .enqueue(

@@ -63,7 +63,9 @@ impl fmt::Display for OAuthError {
             Self::StateMismatch => f.write_str("OAuth state parameter does not match"),
             Self::StateExpired => f.write_str("OAuth authorization state has expired"),
             Self::StateReplayed => f.write_str("OAuth authorization state has already been used"),
-            Self::RedirectUriMismatch => f.write_str("OAuth redirect_uri does not match pending state"),
+            Self::RedirectUriMismatch => {
+                f.write_str("OAuth redirect_uri does not match pending state")
+            }
             Self::NonceMismatch => f.write_str("OIDC nonce does not match"),
             Self::InvalidToken { reason } => write!(f, "invalid OIDC token: {reason}"),
             Self::InvalidSignature => f.write_str("external login signature verification failed"),

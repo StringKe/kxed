@@ -126,7 +126,9 @@ impl CacheOAuthStateStore {
         context: Option<Value>,
     ) -> Result<(), OAuthError> {
         if pending.provider.trim().is_empty() {
-            return Err(OAuthError::invalid_input("pending.provider must not be empty"));
+            return Err(OAuthError::invalid_input(
+                "pending.provider must not be empty",
+            ));
         }
         validate_state_token(&pending.state, true)?;
         let now = now_unix_secs()?;
@@ -145,8 +147,9 @@ impl CacheOAuthStateStore {
         let ttl = remaining_ttl(pending.expires_at, now);
         let key = self.state_key(&pending.state);
         let record = OAuthStoredState { pending, context };
-        let payload = serde_json::to_vec(&record)
-            .map_err(|error| OAuthError::storage_unavailable(format!("serialize state: {error}")))?;
+        let payload = serde_json::to_vec(&record).map_err(|error| {
+            OAuthError::storage_unavailable(format!("serialize state: {error}"))
+        })?;
         self.cache
             .insert_with_ttl(key, payload, ttl)
             .await
@@ -234,7 +237,9 @@ impl OAuthStateStore for CacheOAuthStateStore {
 fn validate_state_token(state: &str, as_input_error: bool) -> Result<(), OAuthError> {
     if state.is_empty()
         || state.len() > MAX_STATE_KEY_LEN
-        || state.bytes().any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+        || state
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
     {
         return Err(if as_input_error {
             OAuthError::invalid_input("OAuth state must be a non-empty URL-safe token")

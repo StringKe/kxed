@@ -14,11 +14,11 @@ use crate::batch_ingest::{
 };
 
 use super::consumer::{run_consumer, ConsumerArgs, SpoolBackend};
+#[cfg(feature = "seaorm-sqlite")]
+use super::SqliteDiskSpool;
 use super::{
     BatchDeliveryMode, DiskSpoolMetricsSnapshot, DiskSpoolMode, DiskSpoolOptions, JsonlDiskSpool,
 };
-#[cfg(feature = "seaorm-sqlite")]
-use super::SqliteDiskSpool;
 
 /// 基于本地磁盘 Spool 的持久化攒批管道，支持 Live/Backfill 双速切换与按条销账。
 pub struct DiskSpoolPipeline<T: Clone + Send + 'static> {
@@ -172,13 +172,13 @@ impl<T: Clone + Send + 'static> DiskSpoolPipeline<T> {
         }
         let mut payloads = Vec::with_capacity(items.len());
         for item in &items {
-            let encoded = self
-                .codec
-                .encode(item)
-                .map_err(|message| BatchIngestError::Serialization {
-                    pipeline: self.name.clone(),
-                    message,
-                })?;
+            let encoded =
+                self.codec
+                    .encode(item)
+                    .map_err(|message| BatchIngestError::Serialization {
+                        pipeline: self.name.clone(),
+                        message,
+                    })?;
             payloads.push(encoded);
         }
 

@@ -161,9 +161,8 @@ fn valid_telegram_mini_app_init_data_verifies_and_extracts_user_and_start_param(
         ],
     );
 
-    let data =
-        verify_telegram_mini_app_data(&bot_token, &init_data, Duration::from_secs(300), now)
-            .unwrap();
+    let data = verify_telegram_mini_app_data(&bot_token, &init_data, Duration::from_secs(300), now)
+        .unwrap();
     assert_eq!(data.user.id, 279_058_397);
     assert_eq!(data.user.language_code.as_deref(), Some("ru"));
     assert_eq!(data.user.is_premium, Some(true));

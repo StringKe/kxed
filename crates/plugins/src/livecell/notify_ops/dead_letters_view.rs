@@ -54,7 +54,11 @@ pub(super) fn infolist(record: &Value) -> Infolist {
     Infolist::make(record.clone())
         .columns(1u8)
         .columns_sm(2u8)
-        .entry(TextEntry::make("id").label(msg("fly-notify-dead-id")).copyable())
+        .entry(
+            TextEntry::make("id")
+                .label(msg("fly-notify-dead-id"))
+                .copyable(),
+        )
         .entry(
             TextEntry::make("outbox_id")
                 .label(msg("fly-notify-dead-outbox-id"))

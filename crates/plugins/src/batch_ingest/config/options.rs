@@ -1,10 +1,10 @@
 //! 单管道覆写选项 [`BatchPipelineOptions`] 及其与全局 [`BatchIngestConfig`] 的合并逻辑。
 
-use crate::batch_ingest::disk_spool::DiskSpoolOptions;
 use super::{
     check_batch_ingest_config, BackpressurePolicy, BatchIngestBackendKind, BatchIngestConfig,
     DeadLetterPolicy,
 };
+use crate::batch_ingest::disk_spool::DiskSpoolOptions;
 use std::time::Duration;
 
 /// 单条具名管道的覆写选项，未设置的字段继承 `[batch_ingest]` 全局配置。

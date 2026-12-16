@@ -91,7 +91,10 @@ async fn denied_submit_uses_configured_fly_record_audit_actor_type() {
         .with_tenant("acme");
 
     runner
-        .denied(&viewer, DeniedSubmit::new("Order", "delete", ["9".to_owned()]))
+        .denied(
+            &viewer,
+            DeniedSubmit::new("Order", "delete", ["9".to_owned()]),
+        )
         .await;
 
     let rows = store

@@ -179,8 +179,7 @@ async fn app_launcher_router_enforces_auth_cedar_acl_no_store_and_trilingual_htm
     // 3. 严格生产 URL 降级（不安全 URL 不渲染 <a href>）、空态与中/英/印三语文案校验
     let viewer = Viewer::authenticated("alice");
     let cards = vec![
-        AppLauncherCard::new("ok", "Good App", "https://good.example.com/admin")
-            .with_badge("Prod"),
+        AppLauncherCard::new("ok", "Good App", "https://good.example.com/admin").with_badge("Prod"),
         AppLauncherCard::new("bad", "Loopback App", "http://127.0.0.1:9000/admin"),
     ];
     let strict_cfg = AppLauncherConfig::new()

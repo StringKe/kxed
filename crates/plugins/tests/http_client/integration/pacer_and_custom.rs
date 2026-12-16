@@ -63,7 +63,10 @@ async fn invalid_proxy_and_proxy_with_only_public_targets_fail_closed() {
         .send()
         .await
         .unwrap_err();
-    assert!(matches!(err, HttpClientError::InvalidRequest { .. }), "{err}");
+    assert!(
+        matches!(err, HttpClientError::InvalidRequest { .. }),
+        "{err}"
+    );
 
     let conflict = http
         .only_public_targets()
@@ -94,9 +97,12 @@ async fn multipart_upload_sends_valid_form_and_works_with_fake() {
     ))
     .await;
 
-    let form = MultipartForm::new()
-        .text("chat_id", "12345")
-        .file("doc", "report.txt", Some("text/plain"), b"hello-world".as_slice());
+    let form = MultipartForm::new().text("chat_id", "12345").file(
+        "doc",
+        "report.txt",
+        Some("text/plain"),
+        b"hello-world".as_slice(),
+    );
 
     let reply = client(Duration::from_secs(2))
         .post(&format!("{server}/upload"))
@@ -131,7 +137,10 @@ async fn multipart_upload_sends_valid_form_and_works_with_fake() {
 fn parse_retry_after_handles_seconds_and_http_date() {
     assert_eq!(parse_retry_after("12"), Some(Duration::from_secs(12)));
     assert_eq!(parse_retry_after(" 0 "), Some(Duration::ZERO));
-    assert_eq!(parse_retry_after("Wed, 21 Oct 2015 07:28:00 GMT"), Some(Duration::ZERO));
+    assert_eq!(
+        parse_retry_after("Wed, 21 Oct 2015 07:28:00 GMT"),
+        Some(Duration::ZERO)
+    );
     assert_eq!(parse_retry_after("not-a-date"), None);
 }
 
@@ -149,7 +158,11 @@ fn pacer_enforces_all_or_nothing_priority_aimd_and_quota_tightening() {
     let bot_rule = PacerConstraint::min_interval("bot", "b1", Duration::from_millis(50));
     let chat_rule = PacerConstraint::min_interval("chat", "c1", Duration::from_secs(1));
     assert_eq!(
-        pacer.try_acquire_at(&[bot_rule.clone(), chat_rule.clone()], PacerPriority::Foreground, t0),
+        pacer.try_acquire_at(
+            &[bot_rule.clone(), chat_rule.clone()],
+            PacerPriority::Foreground,
+            t0
+        ),
         PacerDecision::Allowed
     );
 
@@ -165,7 +178,11 @@ fn pacer_enforces_all_or_nothing_priority_aimd_and_quota_tightening() {
     // 前一次因 chat 被拒，b2 不得被误扣。
     assert_eq!(
         pacer.try_acquire_at(
-            &[PacerConstraint::min_interval("bot", "b2", Duration::from_millis(50))],
+            &[PacerConstraint::min_interval(
+                "bot",
+                "b2",
+                Duration::from_millis(50)
+            )],
             PacerPriority::Foreground,
             t0 + Duration::from_millis(100),
         ),
@@ -196,7 +213,11 @@ fn pacer_enforces_all_or_nothing_priority_aimd_and_quota_tightening() {
     pacer.record_cooldown_at("merchant", "m1", Duration::from_secs(2), t0);
     assert!(pacer.current_scale("merchant", "m1") <= 0.5);
     assert!(matches!(
-        pacer.try_acquire_at(std::slice::from_ref(&bucket), PacerPriority::Foreground, t0 + Duration::from_secs(5)),
+        pacer.try_acquire_at(
+            std::slice::from_ref(&bucket),
+            PacerPriority::Foreground,
+            t0 + Duration::from_secs(5)
+        ),
         PacerDecision::Wait { .. }
     ));
     pacer.record_success_at("merchant", "m1", t0 + Duration::from_secs(12));
@@ -206,8 +227,14 @@ fn pacer_enforces_all_or_nothing_priority_aimd_and_quota_tightening() {
     pacer.calibrate_quota_at("vendor", "v1", 2.0, Duration::from_secs(30), t0);
     pacer.calibrate_quota_at("vendor", "v1", 10.0, Duration::from_secs(30), t0);
     let sw = PacerConstraint::sliding_window("vendor", "v1", Duration::from_secs(10), 100);
-    assert_eq!(pacer.try_acquire_at(std::slice::from_ref(&sw), PacerPriority::Foreground, t0), PacerDecision::Allowed);
-    assert_eq!(pacer.try_acquire_at(std::slice::from_ref(&sw), PacerPriority::Foreground, t0), PacerDecision::Allowed);
+    assert_eq!(
+        pacer.try_acquire_at(std::slice::from_ref(&sw), PacerPriority::Foreground, t0),
+        PacerDecision::Allowed
+    );
+    assert_eq!(
+        pacer.try_acquire_at(std::slice::from_ref(&sw), PacerPriority::Foreground, t0),
+        PacerDecision::Allowed
+    );
     assert!(matches!(
         pacer.try_acquire_at(&[sw], PacerPriority::Foreground, t0),
         PacerDecision::Wait { .. }

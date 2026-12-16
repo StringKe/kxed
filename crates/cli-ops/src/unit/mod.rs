@@ -287,13 +287,18 @@ mod tests {
             "LimitCORE=infinity",
             "TimeoutStopSec=45s",
         ] {
-            assert!(rendered.contains(expected), "missing `{expected}` in:\n{rendered}");
+            assert!(
+                rendered.contains(expected),
+                "missing `{expected}` in:\n{rendered}"
+            );
         }
     }
 
     #[test]
     fn plain_template_path_allows_percent_i_and_optional_dash_only() {
-        assert!(is_plain_template_path("/srv/gw-hub/slots/%i/current/gw-hub"));
+        assert!(is_plain_template_path(
+            "/srv/gw-hub/slots/%i/current/gw-hub"
+        ));
         assert!(is_plain_template_path("-/srv/gw-hub/shared/.env"));
         assert!(!is_plain_template_path(""));
         assert!(!is_plain_template_path("-"));

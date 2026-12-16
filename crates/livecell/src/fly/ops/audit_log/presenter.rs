@@ -111,10 +111,7 @@ impl AuditLogPresenter {
 
     /// 批量按 `(entity, action)` 登记动作展示名。
     #[must_use]
-    pub fn action_labels_for<E, A, L>(
-        mut self,
-        labels: impl IntoIterator<Item = (E, A, L)>,
-    ) -> Self
+    pub fn action_labels_for<E, A, L>(mut self, labels: impl IntoIterator<Item = (E, A, L)>) -> Self
     where
         E: Into<String>,
         A: Into<String>,

@@ -237,8 +237,14 @@ pub async fn ensure_index_with_comment<T: TiDbMigrationTarget + ?Sized>(
             return Ok(());
         }
         if unique {
-            reject_duplicates(target, table, index, columns, DEFAULT_DUPLICATE_SAMPLE_LIMIT)
-                .await?;
+            reject_duplicates(
+                target,
+                table,
+                index,
+                columns,
+                DEFAULT_DUPLICATE_SAMPLE_LIMIT,
+            )
+            .await?;
         }
         let kind = if unique { "UNIQUE INDEX" } else { "INDEX" };
         let sql = format!(
@@ -257,7 +263,14 @@ pub async fn ensure_index_with_comment<T: TiDbMigrationTarget + ?Sized>(
         }
     }
     if unique {
-        reject_duplicates(target, table, index, columns, DEFAULT_DUPLICATE_SAMPLE_LIMIT).await?;
+        reject_duplicates(
+            target,
+            table,
+            index,
+            columns,
+            DEFAULT_DUPLICATE_SAMPLE_LIMIT,
+        )
+        .await?;
     }
     if current.is_some() {
         conn.execute_unprepared(&format!("ALTER TABLE `{table}` DROP INDEX `{index}`"))

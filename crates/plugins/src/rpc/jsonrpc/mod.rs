@@ -16,8 +16,8 @@ pub use client::{JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient};
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use error::JsonRpcClientError;
 pub use flexible::{
-    JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
-    JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcFuture,
+    JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller, JsonRpcDispatchResult,
+    JsonRpcDispatcher, JsonRpcFuture,
 };
 pub use plugin::JsonRpcPlugin;
 pub use types::{

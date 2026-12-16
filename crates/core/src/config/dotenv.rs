@@ -8,11 +8,7 @@ use std::path::{Path, PathBuf};
 pub(super) const ENVIRONMENT_SELECTOR: &str = "KXED_ENV";
 pub(super) const CONFIG_DIR_SELECTOR: &str = "KXED_CONFIG_DIR";
 pub(super) const ENV_FILE_SELECTOR: &str = "KXED_ENV_FILE";
-const SELECTORS: [&str; 3] = [
-    ENVIRONMENT_SELECTOR,
-    CONFIG_DIR_SELECTOR,
-    ENV_FILE_SELECTOR,
-];
+const SELECTORS: [&str; 3] = [ENVIRONMENT_SELECTOR, CONFIG_DIR_SELECTOR, ENV_FILE_SELECTOR];
 const CONFIG_PREFIX: &str = "KXED__";
 
 /// 读过一次的 dotenv 文件：`<root>/.env` 先提供环境选择器，再作为配置层加入，不重复读盘。

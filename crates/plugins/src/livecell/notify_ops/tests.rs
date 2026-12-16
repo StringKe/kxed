@@ -38,7 +38,10 @@ impl NotifyChannel for AlwaysDeadChannel {
     type Error = AppErr;
 
     async fn deliver(&self, _ctx: &AppCtx, _delivery: &ChannelDelivery) -> Result<(), AppErr> {
-        Err(AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "permanent failure"))
+        Err(AppErr::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "permanent failure",
+        ))
     }
 }
 
@@ -123,9 +126,15 @@ async fn notify_ops_resources_list_filter_replay_purge_and_enforce_authz() {
     let (store, relay) = setup_store().await;
     let user = Recipient::user_of(GuardName::new("user").unwrap(), "42");
     for _ in 0..2 {
-        store.notify(&user, FailNotice { channel: "sms" }).await.unwrap();
+        store
+            .notify(&user, FailNotice { channel: "sms" })
+            .await
+            .unwrap();
     }
-    store.notify(&user, FailNotice { channel: "fcm" }).await.unwrap();
+    store
+        .notify(&user, FailNotice { channel: "fcm" })
+        .await
+        .unwrap();
     let report = relay.run_once(&AppState::default()).await.unwrap();
     assert_eq!(report.dead_lettered, 3);
 
@@ -209,7 +218,11 @@ async fn notify_ops_resources_list_filter_replay_purge_and_enforce_authz() {
         )
         .await
         .unwrap();
-    assert!(store.dead_letters(Some("sms"), None, 10).await.unwrap().is_empty());
+    assert!(store
+        .dead_letters(Some("sms"), None, 10)
+        .await
+        .unwrap()
+        .is_empty());
 
     let fcm_dead = dead_res
         .list(
@@ -228,7 +241,11 @@ async fn notify_ops_resources_list_filter_replay_purge_and_enforce_authz() {
         )
         .await
         .unwrap();
-    assert!(store.dead_letters(Some("fcm"), None, 10).await.unwrap().is_empty());
+    assert!(store
+        .dead_letters(Some("fcm"), None, 10)
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[test]

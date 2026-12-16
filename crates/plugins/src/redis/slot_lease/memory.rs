@@ -34,7 +34,10 @@ impl MemorySlotLeaseStore {
     /// 测试辅助：注入续约失败故障以验证本地 `local_deadline` 提前主动断连。
     #[cfg(test)]
     pub(crate) fn set_fail_renew(&self, fail: bool) {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).fail_renew = fail;
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .fail_renew = fail;
     }
 
     fn sweep(state: &mut State, now: Instant) {
@@ -162,7 +165,11 @@ impl SlotLeaseStore for MemorySlotLeaseStore {
         Box::pin(async move {
             let now = Instant::now();
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            state.nodes.entry(pool.clone()).or_default().insert(node_id.clone());
+            state
+                .nodes
+                .entry(pool.clone())
+                .or_default()
+                .insert(node_id.clone());
             state.heartbeats.insert((pool, node_id), now + ttl);
             Ok(())
         })

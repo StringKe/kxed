@@ -23,7 +23,10 @@ pub(super) fn handle_call(
         });
         return;
     };
-    if !ctx.handlers.is_peer_allowed(&method, &session.shared.peer_slug) {
+    if !ctx
+        .handlers
+        .is_peer_allowed(&method, &session.shared.peer_slug)
+    {
         tracing::warn!(
             target: "kxed::mesh",
             method = %method,
@@ -34,7 +37,10 @@ pub(super) fn handle_call(
             .increment(1);
         let _ = session.shared.frame_tx.try_send(MeshFrame::Reply {
             id,
-            result: Err(RemoteError::peer_forbidden(&session.shared.peer_slug, &method)),
+            result: Err(RemoteError::peer_forbidden(
+                &session.shared.peer_slug,
+                &method,
+            )),
         });
         return;
     }
@@ -139,7 +145,10 @@ pub(super) fn handle_notify(
         }
         return;
     };
-    if !ctx.handlers.is_peer_allowed(&topic, &session.shared.peer_slug) {
+    if !ctx
+        .handlers
+        .is_peer_allowed(&topic, &session.shared.peer_slug)
+    {
         tracing::warn!(
             target: "kxed::mesh",
             topic = %topic,
@@ -149,7 +158,10 @@ pub(super) fn handle_notify(
         if ack {
             let _ = session.shared.frame_tx.try_send(MeshFrame::Ack {
                 id,
-                err: Some(RemoteError::peer_forbidden(&session.shared.peer_slug, &topic)),
+                err: Some(RemoteError::peer_forbidden(
+                    &session.shared.peer_slug,
+                    &topic,
+                )),
             });
         }
         return;
@@ -211,7 +223,10 @@ pub(super) fn handle_stream_open(
         });
         return;
     };
-    if !ctx.handlers.is_peer_allowed(&method, &session.shared.peer_slug) {
+    if !ctx
+        .handlers
+        .is_peer_allowed(&method, &session.shared.peer_slug)
+    {
         tracing::warn!(
             target: "kxed::mesh",
             method = %method,
@@ -220,7 +235,10 @@ pub(super) fn handle_stream_open(
         );
         let _ = session.shared.frame_tx.try_send(MeshFrame::StreamClose {
             id,
-            err: Some(RemoteError::peer_forbidden(&session.shared.peer_slug, &method)),
+            err: Some(RemoteError::peer_forbidden(
+                &session.shared.peer_slug,
+                &method,
+            )),
         });
         return;
     }

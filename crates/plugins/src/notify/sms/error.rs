@@ -45,7 +45,10 @@ impl fmt::Display for SmsError {
                 reason,
             } => write!(f, "sms provider unavailable: {reason}"),
             Self::Uncertain { reason } => {
-                write!(f, "sms delivery outcome uncertain (will not retry): {reason}")
+                write!(
+                    f,
+                    "sms delivery outcome uncertain (will not retry): {reason}"
+                )
             }
             Self::ProviderFailed(reason) => write!(f, "sms provider failed: {reason}"),
         }
@@ -89,11 +92,12 @@ impl From<SmsError> for AppErr {
             SmsError::Unavailable { .. } => {
                 call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE)
             }
-            SmsError::Uncertain { .. } => {
-                AppErr::new(StatusCode::GATEWAY_TIMEOUT, "sms delivery outcome uncertain")
-                    .with_code(error.code())
-                    .with_failure(&error)
-            }
+            SmsError::Uncertain { .. } => AppErr::new(
+                StatusCode::GATEWAY_TIMEOUT,
+                "sms delivery outcome uncertain",
+            )
+            .with_code(error.code())
+            .with_failure(&error),
             SmsError::Rejected { .. } => {
                 AppErr::new(StatusCode::BAD_GATEWAY, "sms provider rejected the request")
                     .with_code(error.code())

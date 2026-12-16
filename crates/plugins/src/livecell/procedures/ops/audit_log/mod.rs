@@ -240,9 +240,7 @@ pub(crate) async fn resolve_actor_names(
             })
             .collect();
         if !pairs.is_empty() {
-            resolved.by_pair = presenter
-                .resolve_actors(pairs.into_iter().collect())
-                .await;
+            resolved.by_pair = presenter.resolve_actors(pairs.into_iter().collect()).await;
         }
     }
     #[cfg(feature = "livecell-fly")]

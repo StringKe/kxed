@@ -83,7 +83,9 @@ pub struct NotifyDeadLetterPageView {
 
 /// 通知运维数据面，默认由 [`StoreNotifyAdmin`] 基于 `NotifyStore` 实现。
 pub trait NotifyAdmin: Send + Sync + 'static {
-    fn channels(&self) -> kxed_livecell::ComponentFuture<'_, Result<Vec<NotifyChannelView>, ResourceError>>;
+    fn channels(
+        &self,
+    ) -> kxed_livecell::ComponentFuture<'_, Result<Vec<NotifyChannelView>, ResourceError>>;
 
     fn dead_letters<'a>(
         &'a self,
@@ -122,7 +124,9 @@ impl StoreNotifyAdmin {
 }
 
 impl NotifyAdmin for StoreNotifyAdmin {
-    fn channels(&self) -> kxed_livecell::ComponentFuture<'_, Result<Vec<NotifyChannelView>, ResourceError>> {
+    fn channels(
+        &self,
+    ) -> kxed_livecell::ComponentFuture<'_, Result<Vec<NotifyChannelView>, ResourceError>> {
         Box::pin(async move {
             let status = self.store.status().await.map_err(map_notify_error)?;
             Ok(status.into_iter().map(NotifyChannelView::from).collect())

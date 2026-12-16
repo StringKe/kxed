@@ -123,7 +123,8 @@ async fn presenter_resolves_actors_entity_actions_request_id_and_extra_columns()
     r1.action = "publish".to_owned();
     r1.actor_type = "employee".to_owned();
     r1.actor_id = Some("42".to_owned());
-    r1.changes = serde_json::json!({"request_id": "req-99", "result": "failed", "reason": "图尺寸不符"});
+    r1.changes =
+        serde_json::json!({"request_id": "req-99", "result": "failed", "reason": "图尺寸不符"});
 
     let mut r2 = sample_record(2, "gamestore_sites", "s-1");
     r2.action = "go_live".to_owned();
@@ -142,12 +143,18 @@ async fn presenter_resolves_actors_entity_actions_request_id_and_extra_columns()
     assert_eq!(v1.action_label.as_deref(), Some("Banner 上线"));
     assert_eq!(v1.request_id.as_deref(), Some("req-99"));
     assert_eq!(v1.extras.get("result").map(String::as_str), Some("failed"));
-    assert_eq!(v1.extras.get("reason").map(String::as_str), Some("图尺寸不符"));
+    assert_eq!(
+        v1.extras.get("reason").map(String::as_str),
+        Some("图尺寸不符")
+    );
 
     let v2 = view_with_names(&rows[1], &resolved, Some(&presenter), &HashMap::new());
     assert_eq!(v2.action_label.as_deref(), Some("站点上线"));
     assert_eq!(v2.request_id.as_deref(), Some("1001"));
-    assert_eq!(v2.extras.get("result").map(String::as_str), Some("succeeded"));
+    assert_eq!(
+        v2.extras.get("result").map(String::as_str),
+        Some("succeeded")
+    );
     assert!(!v2.extras.contains_key("reason"));
 }
 

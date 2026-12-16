@@ -108,10 +108,16 @@ async fn tcp_client_session_preserves_late_response_within_grace_and_distinguish
     assert_eq!(session.in_flight(), 0);
 
     let outcome_after_drop = session.submit("REQ:8:drop".to_owned()).await.unwrap();
-    assert!(matches!(outcome_after_drop, TcpSubmitOutcome::Unknown(None)));
+    assert!(matches!(
+        outcome_after_drop,
+        TcpSubmitOutcome::Unknown(None)
+    ));
 
     session.closed().await;
-    let outcome_closed = session.submit("REQ:9:after-close".to_owned()).await.unwrap();
+    let outcome_closed = session
+        .submit("REQ:9:after-close".to_owned())
+        .await
+        .unwrap();
     assert!(matches!(outcome_closed, TcpSubmitOutcome::NotSent));
 
     server.await.unwrap();
@@ -178,7 +184,10 @@ async fn tcp_client_reconnects_runs_hooks_and_sends_graceful_logout() {
         if connects.load(Ordering::SeqCst) >= 2 && client.is_connected() {
             break;
         }
-        assert!(tokio::time::Instant::now() < deadline, "client did not reconnect in time");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "client did not reconnect in time"
+        );
         tokio::time::sleep(Duration::from_millis(15)).await;
     }
 

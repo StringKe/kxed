@@ -119,7 +119,11 @@ impl NotifyStore {
     }
 
     /// 与 [`AppCtxNotify::notify_many`](crate::notify::AppCtxNotify::notify_many) 相同。
-    pub fn notify_many<R, I, N>(self: &Arc<Self>, recipients: I, notification: N) -> NotifyMany<'static>
+    pub fn notify_many<R, I, N>(
+        self: &Arc<Self>,
+        recipients: I,
+        notification: N,
+    ) -> NotifyMany<'static>
     where
         R: Into<Recipient>,
         I: IntoIterator<Item = R>,

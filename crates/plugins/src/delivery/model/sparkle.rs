@@ -80,13 +80,22 @@ impl DeliveryManifest {
         xml.push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         xml.push_str("<rss version=\"2.0\" xmlns:sparkle=\"http://www.andymatuschak.org/xml-namespaces/sparkle\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n");
         xml.push_str("  <channel>\n");
-        xml.push_str(&format!("    <title>{}</title>\n", escape_xml(&options.title)));
+        xml.push_str(&format!(
+            "    <title>{}</title>\n",
+            escape_xml(&options.title)
+        ));
 
         for (url, asset, arch) in items {
             xml.push_str("    <item>\n");
-            xml.push_str(&format!("      <title>Version {}</title>\n", escape_xml(&self.version)));
+            xml.push_str(&format!(
+                "      <title>Version {}</title>\n",
+                escape_xml(&self.version)
+            ));
             xml.push_str(&format!("      <pubDate>{pub_date}</pubDate>\n"));
-            xml.push_str(&format!("      <sparkle:version>{}</sparkle:version>\n", self.build));
+            xml.push_str(&format!(
+                "      <sparkle:version>{}</sparkle:version>\n",
+                self.build
+            ));
             xml.push_str(&format!(
                 "      <sparkle:shortVersionString>{}</sparkle:shortVersionString>\n",
                 escape_xml(&self.version)
@@ -98,7 +107,10 @@ impl DeliveryManifest {
                 ));
             }
             if let Some(notes) = self.notes.as_deref().filter(|s| !s.trim().is_empty()) {
-                xml.push_str(&format!("      <description>{}</description>\n", escape_xml(notes)));
+                xml.push_str(&format!(
+                    "      <description>{}</description>\n",
+                    escape_xml(notes)
+                ));
             }
             xml.push_str(&format!(
                 "      <enclosure url=\"{}\" type=\"application/octet-stream\"",

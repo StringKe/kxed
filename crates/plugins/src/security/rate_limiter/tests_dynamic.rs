@@ -46,8 +46,14 @@ async fn dynamic_budget_supports_over_64_distinct_rpm_values_and_runtime_shrink(
     for rpm in 61_u32..=160 {
         let budget = RateBudget::try_per_minute(rpm, 2).unwrap();
         let caller = format!("caller-{rpm}");
-        assert!(limiter.check_dynamic("ig_rpm", &caller, budget).await.is_ok());
-        assert!(limiter.check_dynamic("ig_rpm", &caller, budget).await.is_ok());
+        assert!(limiter
+            .check_dynamic("ig_rpm", &caller, budget)
+            .await
+            .is_ok());
+        assert!(limiter
+            .check_dynamic("ig_rpm", &caller, budget)
+            .await
+            .is_ok());
         assert!(matches!(
             limiter.check_dynamic("ig_rpm", &caller, budget).await,
             Err(RateLimitError::Limited { .. })
@@ -57,8 +63,14 @@ async fn dynamic_budget_supports_over_64_distinct_rpm_values_and_runtime_shrink(
     // 动态调小预算：大预算消耗后调小，平滑收敛并按新预算拦截
     let high = RateBudget::try_per(60, Duration::from_secs(60), 10).unwrap();
     let low = RateBudget::try_per(60, Duration::from_secs(60), 2).unwrap();
-    limiter.hit_dynamic("ig_rpm", "dyn-caller", high, 5).await.unwrap();
-    let status = limiter.peek_dynamic("ig_rpm", "dyn-caller", low).await.unwrap();
+    limiter
+        .hit_dynamic("ig_rpm", "dyn-caller", high, 5)
+        .await
+        .unwrap();
+    let status = limiter
+        .peek_dynamic("ig_rpm", "dyn-caller", low)
+        .await
+        .unwrap();
     assert_eq!(status.remaining(), 0);
     assert!(matches!(
         limiter.check_dynamic("ig_rpm", "dyn-caller", low).await,
@@ -120,8 +132,14 @@ async fn redis_live_dynamic_budget_and_ipv6_prefix() {
     let v6_b = IpAddr::V6("2001:db8:99:1::2".parse::<Ipv6Addr>().unwrap());
     let budget = RateBudget::try_per_minute(120, 2).unwrap();
 
-    assert!(limiter.check_dynamic_ip("api_ip", v6_a, budget).await.is_ok());
-    assert!(limiter.check_dynamic_ip("api_ip", v6_b, budget).await.is_ok());
+    assert!(limiter
+        .check_dynamic_ip("api_ip", v6_a, budget)
+        .await
+        .is_ok());
+    assert!(limiter
+        .check_dynamic_ip("api_ip", v6_b, budget)
+        .await
+        .is_ok());
     assert!(matches!(
         limiter.check_dynamic_ip("api_ip", v6_a, budget).await,
         Err(RateLimitError::Limited { .. })
@@ -131,12 +149,18 @@ async fn redis_live_dynamic_budget_and_ipv6_prefix() {
     let caller = "tenant-redis";
     let b1 = RateBudget::try_per_minute(60, 2).unwrap();
     let b2 = RateBudget::try_per_minute(60, 4).unwrap();
-    limiter.hit_dynamic("caller_rpm", caller, b1, 2).await.unwrap();
+    limiter
+        .hit_dynamic("caller_rpm", caller, b1, 2)
+        .await
+        .unwrap();
     assert!(matches!(
         limiter.check_dynamic("caller_rpm", caller, b1).await,
         Err(RateLimitError::Limited { .. })
     ));
-    let st = limiter.peek_dynamic("caller_rpm", caller, b2).await.unwrap();
+    let st = limiter
+        .peek_dynamic("caller_rpm", caller, b2)
+        .await
+        .unwrap();
     assert_eq!(st.remaining(), 2);
 
     limiter.clear_dynamic("caller_rpm", caller).await.unwrap();

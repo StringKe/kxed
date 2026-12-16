@@ -1,4 +1,6 @@
-use super::{msg, text, NotifyAdmin, NotifyChannelView, StoreNotifyAdmin, DEFAULT_NOTIFY_OPS_ACTION};
+use super::{
+    msg, text, NotifyAdmin, NotifyChannelView, StoreNotifyAdmin, DEFAULT_NOTIFY_OPS_ACTION,
+};
 use crate::notify::{NotifyStore, MAX_REPLAY_ROWS};
 use kxed_livecell::fly::sdui::{
     cell_text, Color, Infolist, NumberColumn, NumberEntry, PageLanguage, PreEscaped, Record,
@@ -176,10 +178,7 @@ impl ResourceContract for NotifyChannelsResource {
                     .label(msg("fly-notify-channels-oldest-pending"))
                     .placeholder("—"),
             )
-            .entry(
-                NumberEntry::make("dead_letters")
-                    .label(msg("fly-notify-channels-dead-letters")),
-            )
+            .entry(NumberEntry::make("dead_letters").label(msg("fly-notify-channels-dead-letters")))
     }
 
     fn record_value(record: &Value) -> Value {

@@ -25,7 +25,12 @@ fn now_secs() -> i64 {
         .as_secs() as i64
 }
 
-fn synthetic_session(id: &str, subject: &str, created_at: i64, created_at_ms: i64) -> StoredAuthSession {
+fn synthetic_session(
+    id: &str,
+    subject: &str,
+    created_at: i64,
+    created_at_ms: i64,
+) -> StoredAuthSession {
     StoredAuthSession {
         info: AuthSessionInfo {
             id: id.to_owned(),

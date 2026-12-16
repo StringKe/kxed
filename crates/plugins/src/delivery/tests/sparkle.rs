@@ -79,6 +79,16 @@ fn delivery_rollout_is_deterministic_monotonic_and_respects_bounds() {
             half_hits += 1;
         }
     }
-    assert!((400..=600).contains(&half_hits), "unexpected 50% hit count: {half_hits}");
-    assert_eq!(half.select("dev-0001", &"new", &"old"), if half.matches("dev-0001") { &"new" } else { &"old" });
+    assert!(
+        (400..=600).contains(&half_hits),
+        "unexpected 50% hit count: {half_hits}"
+    );
+    assert_eq!(
+        half.select("dev-0001", &"new", &"old"),
+        if half.matches("dev-0001") {
+            &"new"
+        } else {
+            &"old"
+        }
+    );
 }

@@ -113,9 +113,10 @@ async fn select_filter_options_async_with_query_cascades_on_reload() {
             "Report".to_owned()
         }
         fn table_for(&self, state: &TableState) -> Table {
-            let site = SelectFilter::make("site")
-                .label("站点")
-                .options([FilterOption::new("s1", "站点一"), FilterOption::new("s2", "站点二")]);
+            let site = SelectFilter::make("site").label("站点").options([
+                FilterOption::new("s1", "站点一"),
+                FilterOption::new("s2", "站点二"),
+            ]);
             let channel = SelectFilter::make("channel")
                 .label("渠道")
                 .options_async_with_query(|_viewer, query| {

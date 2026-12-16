@@ -155,11 +155,16 @@ impl MemoryEntityStore {
             guard.revision += 1;
             let rev = guard.revision;
             guard.entity_created_at.insert(entity.uid.clone(), now);
-            guard.entities.insert(entity.uid.clone(), (entity.clone(), rev));
+            guard
+                .entities
+                .insert(entity.uid.clone(), (entity.clone(), rev));
         }
-        if let Ok(mut event) =
-            AuthzChangeEvent::new(AuthzChangeKind::EntityCreated, actor, entity.uid.clone(), reason)
-        {
+        if let Ok(mut event) = AuthzChangeEvent::new(
+            AuthzChangeKind::EntityCreated,
+            actor,
+            entity.uid.clone(),
+            reason,
+        ) {
             if let Ok(val) = serde_json::to_value(&entity) {
                 event = event.with_after(val);
             }
@@ -207,9 +212,7 @@ impl MemoryEntityStore {
             } else {
                 AuthzChangeKind::EntityCreated
             };
-            if let Ok(mut event) =
-                AuthzChangeEvent::new(kind, actor, entity.uid.clone(), reason)
-            {
+            if let Ok(mut event) = AuthzChangeEvent::new(kind, actor, entity.uid.clone(), reason) {
                 if let Some(prev) = before {
                     if let Ok(val) = serde_json::to_value(prev) {
                         event = event.with_before(val);

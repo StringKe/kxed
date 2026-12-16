@@ -34,6 +34,9 @@
     )))
 )]
 pub use kxed_plugins::auth::authz_audit_migrations;
+#[cfg(feature = "mesh")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mesh")))]
+pub use kxed_plugins::auth::map_mesh_pat_error;
 #[cfg(feature = "auth-otp")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-otp")))]
 pub use kxed_plugins::auth::otp;
@@ -109,9 +112,6 @@ pub use kxed_plugins::auth::{
     StoredTotp, TokenScope, TotpError, TotpSecret, TwoFactorAccounts, TwoFactorLogin,
     UnavailableCause, LOGIN_CHALLENGE_LIFETIME, RING_PROVIDER, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
 };
-#[cfg(feature = "mesh")]
-#[cfg_attr(docsrs, doc(cfg(feature = "mesh")))]
-pub use kxed_plugins::auth::map_mesh_pat_error;
 pub use kxed_plugins::auth::{
     authn, engine, parse_bearer_header, sync, AppAuthzManifest, AppRoleManifestMaterializer,
     AppRoleMaterializeConfig, AuthSessionsPatVerifier, AuthSyncConfig, AuthSyncHub, AuthSyncMode,

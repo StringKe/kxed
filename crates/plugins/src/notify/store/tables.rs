@@ -220,7 +220,8 @@ mod tests {
             ]
         );
 
-        let acme = NotifyStore::migrations_for(NotifyTables::with_prefix("acme_").unwrap()).unwrap();
+        let acme =
+            NotifyStore::migrations_for(NotifyTables::with_prefix("acme_").unwrap()).unwrap();
         let acme_names: Vec<&str> = acme.iter().map(|m| m.name()).collect();
         assert_eq!(
             acme_names,

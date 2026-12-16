@@ -9,7 +9,9 @@ use kxed_core::testing::PluginHarness;
 use sea_orm::sea_query::{Alias, IntoIden};
 use sea_orm::{ConnectionTrait, Database, DbBackend, DbErr, DynIden, Statement};
 use sea_orm_migration::async_trait::async_trait;
-use sea_orm_migration::{seaql_migrations, MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
+use sea_orm_migration::{
+    seaql_migrations, MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
+};
 
 const CUSTOM_MIGRATION_TABLE: &str = "e3_shared_migrations";
 
@@ -41,7 +43,9 @@ impl MigrationTrait for CustomPrefixPluginMigration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         manager
             .get_connection()
-            .execute_unprepared("CREATE TABLE IF NOT EXISTS acme_domain_outbox (id INTEGER PRIMARY KEY)")
+            .execute_unprepared(
+                "CREATE TABLE IF NOT EXISTS acme_domain_outbox (id INTEGER PRIMARY KEY)",
+            )
             .await
             .map(drop)
     }
@@ -101,7 +105,8 @@ impl MigratorTrait for SharedTableAppMigrator {
 
 #[test]
 fn redact_connection_urls_strips_userinfo_without_hiding_error_text() {
-    let raw = "1060 (42S21): Duplicate column name 'foo' via mysql://root:s3cr3t@127.0.0.1:4000/test";
+    let raw =
+        "1060 (42S21): Duplicate column name 'foo' via mysql://root:s3cr3t@127.0.0.1:4000/test";
     let redacted = redact_connection_urls(raw);
     assert!(redacted.contains("1060 (42S21): Duplicate column name 'foo'"));
     assert!(redacted.contains("mysql://<redacted>@127.0.0.1:4000/test"));
@@ -132,7 +137,10 @@ async fn migration_diagnostic_preserves_database_message_and_skips_conn_errors()
 #[tokio::test]
 async fn app_migrator_automatically_ignores_registered_plugin_migrations() {
     let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}?mode=rwc", dir.path().join("shared.sqlite").display());
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("shared.sqlite").display()
+    );
 
     let mut running = PluginHarness::new()
         .config_override("database.url", url.as_str())
@@ -176,10 +184,12 @@ async fn app_migrator_automatically_ignores_registered_plugin_migrations() {
         .await
         .unwrap()
         .is_empty());
-    assert!(app_pending_migrations::<SharedTableAppMigrator, _>(db.as_ref())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        app_pending_migrations::<SharedTableAppMigrator, _>(db.as_ref())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // 若元表中出现未登记的非插件未知迁移，仍由 sea-orm-migration 正常报错拦截。
     db.execute_unprepared(&format!(
@@ -198,7 +208,10 @@ async fn app_migrator_automatically_ignores_registered_plugin_migrations() {
 #[tokio::test]
 async fn without_plugin_migrations_still_ignores_registered_plugin_rows_in_shared_table() {
     let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}?mode=rwc", dir.path().join("skip.sqlite").display());
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("skip.sqlite").display()
+    );
 
     let mut first = PluginHarness::new()
         .config_override("database.url", url.as_str())
@@ -243,7 +256,10 @@ async fn traced_migration_failure_surfaces_on_failing_ddl() {
     }
 
     let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}?mode=rwc", dir.path().join("fail.sqlite").display());
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("fail.sqlite").display()
+    );
     let err = match PluginHarness::new()
         .config_override("database.url", url.as_str())
         .plugin(SeaOrmPlugin::new().migrate::<FailingMigrator>(MigrationLock::new("kxed.e3.fail")))
@@ -253,7 +269,10 @@ async fn traced_migration_failure_surfaces_on_failing_ddl() {
         Ok(_) => panic!("failing migration must fail boot"),
         Err(err) => err,
     };
-    assert!(err.to_string().contains("no such table: e3_missing_table"), "{err}");
+    assert!(
+        err.to_string().contains("no such table: e3_missing_table"),
+        "{err}"
+    );
 }
 
 #[cfg(feature = "seaorm-mysql")]
@@ -280,7 +299,11 @@ async fn tidb_migration_diagnostic_and_shared_table_plugin_filter() {
     );
 
     // 清理测试表后运行真实 TiDB 共享元表 + 插件迁移过滤闭环。
-    for tbl in ["e3_app_orders", "acme_domain_outbox", CUSTOM_MIGRATION_TABLE] {
+    for tbl in [
+        "e3_app_orders",
+        "acme_domain_outbox",
+        CUSTOM_MIGRATION_TABLE,
+    ] {
         db.execute_unprepared(&format!("DROP TABLE IF EXISTS `{tbl}`"))
             .await
             .unwrap();
@@ -306,7 +329,11 @@ async fn tidb_migration_diagnostic_and_shared_table_plugin_filter() {
         .is_empty());
     running.shutdown().await.expect("TiDB shutdown");
 
-    for tbl in ["e3_app_orders", "acme_domain_outbox", CUSTOM_MIGRATION_TABLE] {
+    for tbl in [
+        "e3_app_orders",
+        "acme_domain_outbox",
+        CUSTOM_MIGRATION_TABLE,
+    ] {
         db.execute_unprepared(&format!("DROP TABLE IF EXISTS `{tbl}`"))
             .await
             .unwrap();

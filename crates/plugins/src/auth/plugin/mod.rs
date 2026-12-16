@@ -14,11 +14,11 @@ pub use login_pages::LoginPageRegistration;
 
 use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore};
 use crate::auth::layer::{transform, AuthRuntime};
-use builder::AuthSyncSetup;
 use crate::auth::{
     AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessions, AuthStore,
     PasswordVerifier,
 };
+use builder::AuthSyncSetup;
 use kxed_core::audit::{within_actor, Actor, AuditConfig};
 use kxed_core::auth::{Authorizer, SchemaFragment};
 use kxed_core::plugin::{

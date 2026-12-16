@@ -78,9 +78,7 @@ impl FlySwitcherHub {
                 let hub = Arc::clone(&hub);
                 async move {
                     if caller.peer_slug.trim().is_empty() {
-                        return Err(
-                            kxed_core::AppErr::forbidden().with_code("mesh_peer_forbidden")
-                        );
+                        return Err(kxed_core::AppErr::forbidden().with_code("mesh_peer_forbidden"));
                     }
                     Ok(hub.snapshot())
                 }

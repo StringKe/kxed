@@ -118,7 +118,8 @@ fn check_allowed_paths(
 }
 
 fn normalize_allowed_origin(raw: &str, allow_insecure_http: bool) -> Result<String, OAuthError> {
-    let url = parse_strict_redirect_uri("allowed_redirect_origins", raw, allow_insecure_http, false)?;
+    let url =
+        parse_strict_redirect_uri("allowed_redirect_origins", raw, allow_insecure_http, false)?;
     if !matches!(url.path(), "" | "/") {
         return Err(OAuthError::invalid_config(format!(
             "allowed_redirect_origins entry `{raw}` must not include a path"
@@ -197,7 +198,10 @@ fn parse_http_url(
     as_input_error: bool,
 ) -> Result<Url, OAuthError> {
     let url = Url::parse(raw).map_err(|error| {
-        validation_error(as_input_error, format!("{label} is not a valid URL: {error}"))
+        validation_error(
+            as_input_error,
+            format!("{label} is not a valid URL: {error}"),
+        )
     })?;
     let scheme_ok = if allow_insecure_http {
         matches!(url.scheme(), "https" | "http")
@@ -238,7 +242,8 @@ fn has_raw_dot_segment(raw: &str) -> bool {
 }
 
 fn has_dot_segment(path: &str) -> bool {
-    path.split('/').any(|segment| segment == "." || segment == "..")
+    path.split('/')
+        .any(|segment| segment == "." || segment == "..")
 }
 
 fn validation_error(as_input_error: bool, reason: String) -> OAuthError {

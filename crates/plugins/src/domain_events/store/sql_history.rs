@@ -12,9 +12,7 @@ pub(crate) async fn query_outbox_history_sql(
     outbox_table: &str,
     query: &NormalizedHistoryQuery,
 ) -> Result<OutboxHistoryPage, DomainEventError> {
-    let mut sql = format!(
-        "SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} WHERE event_name = ?"
-    );
+    let mut sql = format!("SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} WHERE event_name = ?");
     let mut values: Vec<Value> = vec![Value::from(query.event_name.clone())];
 
     if query.statuses.len() == 1 {

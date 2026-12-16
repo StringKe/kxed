@@ -28,7 +28,11 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
     let other_child = EntityUid::new("Service", "svc-1").unwrap();
 
     store
-        .grant_edge(StoredEdge::new(e1.clone(), g1.clone(), &actor, "join g1"), &actor, "join")
+        .grant_edge(
+            StoredEdge::new(e1.clone(), g1.clone(), &actor, "join g1"),
+            &actor,
+            "join",
+        )
         .await
         .unwrap();
     store
@@ -40,7 +44,11 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
         .await
         .unwrap();
     store
-        .grant_edge(StoredEdge::new(other_child.clone(), g2.clone(), &actor, "svc"), &actor, "svc")
+        .grant_edge(
+            StoredEdge::new(other_child.clone(), g2.clone(), &actor, "svc"),
+            &actor,
+            "svc",
+        )
         .await
         .unwrap();
 
@@ -48,7 +56,10 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
     assert!(empty.is_empty());
 
     let batch = store
-        .list_edges_by_children(&[e1.clone(), e2.clone(), e1.clone(), other_child.clone()], 200)
+        .list_edges_by_children(
+            &[e1.clone(), e2.clone(), e1.clone(), other_child.clone()],
+            200,
+        )
         .await
         .unwrap();
     assert_eq!(batch.len(), 3);
@@ -60,7 +71,11 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
 
     // 唯一新建与 ASCII 大小写不敏感查重（含软删占坑）
     store
-        .create_entity_unique(StoredEntity::new(g1.clone()).with_attr("name", "Alpha"), &actor, "create g1")
+        .create_entity_unique(
+            StoredEntity::new(g1.clone()).with_attr("name", "Alpha"),
+            &actor,
+            "create g1",
+        )
         .await
         .unwrap();
     let dup = store
@@ -77,7 +92,10 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
     assert_eq!(app_err.status(), axum::http::StatusCode::CONFLICT);
     assert_eq!(app_err.code(), Some("auth_entity_conflict"));
 
-    store.delete_entity(&g1, &actor, "soft delete g1").await.unwrap();
+    store
+        .delete_entity(&g1, &actor, "soft delete g1")
+        .await
+        .unwrap();
     let dup_deleted = store
         .create_entity_unique(StoredEntity::new(g1.clone()), &actor, "recreate deleted")
         .await
@@ -86,25 +104,47 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
 
     // 分页与 created_at 稳定保留
     store
-        .upsert_entity(StoredEntity::new(e1.clone()).with_attr("v", 1i64), &actor, "init e1")
+        .upsert_entity(
+            StoredEntity::new(e1.clone()).with_attr("v", 1i64),
+            &actor,
+            "init e1",
+        )
         .await
         .unwrap();
     store
-        .upsert_entity(StoredEntity::new(e2.clone()).with_attr("v", 1i64), &actor, "init e2")
+        .upsert_entity(
+            StoredEntity::new(e2.clone()).with_attr("v", 1i64),
+            &actor,
+            "init e2",
+        )
         .await
         .unwrap();
     store
-        .upsert_entity(StoredEntity::new(e3.clone()).with_attr("v", 1i64), &actor, "init e3")
+        .upsert_entity(
+            StoredEntity::new(e3.clone()).with_attr("v", 1i64),
+            &actor,
+            "init e3",
+        )
         .await
         .unwrap();
-    let created_before = store.list_entity_created_at_by_type("Employee").await.unwrap();
+    let created_before = store
+        .list_entity_created_at_by_type("Employee")
+        .await
+        .unwrap();
     assert_eq!(created_before.len(), 3);
 
     store
-        .upsert_entity(StoredEntity::new(e1.clone()).with_attr("v", 2i64), &actor, "update e1")
+        .upsert_entity(
+            StoredEntity::new(e1.clone()).with_attr("v", 2i64),
+            &actor,
+            "update e1",
+        )
         .await
         .unwrap();
-    let created_after = store.list_entity_created_at_by_type("Employee").await.unwrap();
+    let created_after = store
+        .list_entity_created_at_by_type("Employee")
+        .await
+        .unwrap();
     assert_eq!(created_after["e1"], created_before["e1"]);
 
     let (page_asc, total) = store
@@ -240,7 +280,8 @@ async fn auth_sync_hub_manifest_materialization_preserves_admin_state_and_deprec
     let store = Arc::new(SqlEntityStore::new(db));
     store.ensure_schema().await.unwrap();
 
-    let authorizer = Arc::new(CedarAuthorizer::build(&SchemaRegistry::new(), "", store.clone()).unwrap());
+    let authorizer =
+        Arc::new(CedarAuthorizer::build(&SchemaRegistry::new(), "", store.clone()).unwrap());
     let hub = AuthSyncHub::new(authorizer).with_app_role_materialization();
     let observed = Arc::new(AtomicUsize::new(0));
     let observed_ref = Arc::clone(&observed);
@@ -297,7 +338,10 @@ async fn auth_sync_hub_manifest_materialization_preserves_admin_state_and_deprec
             AttrValue::Set(vec![AttrValue::String("attr.channels.list".to_owned())]),
         )
         .with_metadata_field("icon", "chart-line");
-    store.upsert_entity(app_ent, &actor, "admin tune app").await.unwrap();
+    store
+        .upsert_entity(app_ent, &actor, "admin tune app")
+        .await
+        .unwrap();
 
     let mut disabled_role = store
         .list_entities_by_type("AppRole")
@@ -345,7 +389,10 @@ async fn auth_sync_hub_manifest_materialization_preserves_admin_state_and_deprec
         .into_iter()
         .find(|e| e.uid.id() == "gw_attr")
         .unwrap();
-    assert_eq!(app_v2.attrs.get("status"), Some(&AttrValue::String("disabled".to_owned())));
+    assert_eq!(
+        app_v2.attrs.get("status"),
+        Some(&AttrValue::String("disabled".to_owned()))
+    );
     assert_eq!(
         app_v2.attrs.get("allowed_methods"),
         Some(&AttrValue::Set(vec![AttrValue::String(
@@ -356,12 +403,18 @@ async fn auth_sync_hub_manifest_materialization_preserves_admin_state_and_deprec
     assert_eq!(app_v2.metadata_value()["build_version"], "2.0.0");
 
     let roles = store.list_entities_by_type("AppRole").await.unwrap();
-    let legacy = roles.iter().find(|r| r.uid.id() == "gw_attr:legacy").unwrap();
+    let legacy = roles
+        .iter()
+        .find(|r| r.uid.id() == "gw_attr:legacy")
+        .unwrap();
     assert_eq!(
         legacy.attrs.get("status"),
         Some(&AttrValue::String("deprecated".to_owned()))
     );
-    assert_eq!(legacy.status, EntityStatus::Deprecated { replaced_by: None });
+    assert_eq!(
+        legacy.status,
+        EntityStatus::Deprecated { replaced_by: None }
+    );
 
     let still_disabled = roles
         .iter()

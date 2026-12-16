@@ -43,7 +43,8 @@ impl FormEffect {
 
     /// 源字段变化时清空目标字段（设为空字符串 `""`）。
     pub fn clear(mut self, target: impl IntoClosure<String>) -> Self {
-        self.actions.push(EffectAction::Clear(target.into_closure()));
+        self.actions
+            .push(EffectAction::Clear(target.into_closure()));
         self
     }
 

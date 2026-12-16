@@ -28,7 +28,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub type SmsSendFuture<'a> = Pin<Box<dyn Future<Output = Result<SmsOutcome, SmsError>> + Send + 'a>>;
+pub type SmsSendFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<SmsOutcome, SmsError>> + Send + 'a>>;
 
 /// 短信网关已受理发送后的回执信息。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

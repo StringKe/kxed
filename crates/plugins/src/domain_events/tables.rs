@@ -100,7 +100,10 @@ impl DomainEventTables {
                 self.outbox_replay_index(),
                 "status, event_name, occurred_at_ms, id",
             ),
-            (self.outbox_history_index(), "event_name, occurred_at_ms, id"),
+            (
+                self.outbox_history_index(),
+                "event_name, occurred_at_ms, id",
+            ),
         ]
     }
 

@@ -131,9 +131,8 @@ fn normalize_p256_pkcs8_pem(pem: &str) -> Result<Zeroizing<Vec<u8>>, OAuthError>
     normalized[36..68].copy_from_slice(&*scalar);
     normalized[68..73].copy_from_slice(&P256_PKCS8_PUBLIC_TAG);
     normalized[73..138].copy_from_slice(&public_key);
-    EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &*normalized, &rng).map_err(
-        |_| OAuthError::invalid_config("Apple P-256 private key rejected by ring"),
-    )?;
+    EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &*normalized, &rng)
+        .map_err(|_| OAuthError::invalid_config("Apple P-256 private key rejected by ring"))?;
     Ok(Zeroizing::new(normalized.to_vec()))
 }
 

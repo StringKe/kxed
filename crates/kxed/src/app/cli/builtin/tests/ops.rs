@@ -248,7 +248,12 @@ async fn drain_resume_409_keeps_default_69_and_allow_shutting_down_returns_zero(
     allow_args.push("addr", addr.to_string());
     allow_args.set_flag("resume");
     allow_args.set_flag("allow-shutting-down");
-    let outcome = call(&DRAIN, App::new().config(ConfigLoader::testing()), allow_args).await;
+    let outcome = call(
+        &DRAIN,
+        App::new().config(ConfigLoader::testing()),
+        allow_args,
+    )
+    .await;
     assert_eq!(outcome.code, 0);
     let json = outcome.output.to_json();
     assert_eq!(json["draining"], true);

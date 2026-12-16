@@ -108,10 +108,7 @@ impl PacerConstraint {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PacerDecision {
     Allowed,
-    Wait {
-        delay: Duration,
-        bottleneck: String,
-    },
+    Wait { delay: Duration, bottleneck: String },
 }
 
 /// AIMD 自适应降速与恢复参数（默认值偏保守：降速 30%、下限 20%、每 10s 温和回升 5%）。

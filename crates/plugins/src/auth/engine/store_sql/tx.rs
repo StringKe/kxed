@@ -14,7 +14,9 @@ pub(super) struct EncodedEntityFields {
     pub rep_id: Option<String>,
 }
 
-pub(super) fn encode_entity_fields(entity: &StoredEntity) -> Result<EncodedEntityFields, AuthzError> {
+pub(super) fn encode_entity_fields(
+    entity: &StoredEntity,
+) -> Result<EncodedEntityFields, AuthzError> {
     let attrs_json = serde_json::to_string(&entity.attrs)
         .map_err(|err| AuthzError::Internal(format!("serialize entity attrs: {err}")))?;
     let metadata_json = if entity.metadata_json.trim().is_empty() {
@@ -122,12 +124,9 @@ impl SqlEntityStore {
             .await;
         match result {
             Ok(_) => Ok(()),
-            Err(err) if map_unique_conflict && is_unique_violation(&err) => {
-                Err(AuthzError::EntityAlreadyExists(format!(
-                    "entity `{}` already exists",
-                    entity.uid
-                )))
-            }
+            Err(err) if map_unique_conflict && is_unique_violation(&err) => Err(
+                AuthzError::EntityAlreadyExists(format!("entity `{}` already exists", entity.uid)),
+            ),
             Err(err) => Err(AuthzError::Unavailable(format!(
                 "insert entity row failed: {err}"
             ))),
@@ -160,9 +159,7 @@ impl SqlEntityStore {
                 ],
             ))
             .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("check existing entity failed: {err}"))
-            })?
+            .map_err(|err| AuthzError::Unavailable(format!("check existing entity failed: {err}")))?
             .is_some();
 
         if exists_active {

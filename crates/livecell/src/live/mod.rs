@@ -28,9 +28,7 @@ mod viewer;
 pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use component::LiveComponent;
-pub use denied::{
-    DeniedSubmit, SubmitRejection, SubmitRejectionHook, SubmitRejectionKind,
-};
+pub use denied::{DeniedSubmit, SubmitRejection, SubmitRejectionHook, SubmitRejectionKind};
 #[cfg(feature = "sdui")]
 pub(crate) use error::UNAVAILABLE_MESSAGE;
 pub use error::{FieldErrors, LiveError, LiveErrorKind, LiveResult, LiveResultExt};

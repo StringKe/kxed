@@ -18,8 +18,8 @@ impl BusinessDay {
         if trimmed.is_empty() {
             return Err(TimeError::InvalidTimeZone(iana.to_owned()));
         }
-        let tz = TimeZone::get(trimmed)
-            .map_err(|_| TimeError::InvalidTimeZone(trimmed.to_owned()))?;
+        let tz =
+            TimeZone::get(trimmed).map_err(|_| TimeError::InvalidTimeZone(trimmed.to_owned()))?;
         Ok(Self { tz })
     }
 

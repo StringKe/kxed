@@ -26,8 +26,8 @@ impl EdgeGeoOrigin {
 /// 仅应在受信任 CDN / 反代链路之后调用，防止直连客户端伪造地理头。
 pub fn parse_edge_geo_headers(headers: &HeaderMap) -> Option<(IpInfo, EdgeGeoOrigin)> {
     let cf_country = header_country(headers, "cf-ipcountry");
-    let cf_region = header_region(headers, "cf-region-code")
-        .or_else(|| header_region(headers, "cf-region"));
+    let cf_region =
+        header_region(headers, "cf-region-code").or_else(|| header_region(headers, "cf-region"));
     let cf_asn = header_asn(headers, "cf-asn");
     if cf_country.is_some() || cf_region.is_some() || cf_asn.is_some() {
         return Some((

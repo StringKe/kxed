@@ -134,11 +134,7 @@ pub fn extract_path_locale(path: &str, supported: &[Locale]) -> Option<(Locale, 
 }
 
 /// 构造 `302 Found` 路径语言前缀重定向响应（目标为 `/{locale}{path}[?query]`，附 `Vary: Accept-Language, Cookie`）。
-pub fn build_locale_prefix_redirect(
-    path: &str,
-    query: Option<&str>,
-    locale: &Locale,
-) -> Response {
+pub fn build_locale_prefix_redirect(path: &str, query: Option<&str>, locale: &Locale) -> Response {
     let suffix = if path.is_empty() || path == "/" {
         String::new()
     } else if path.starts_with('/') {

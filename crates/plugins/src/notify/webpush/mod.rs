@@ -178,9 +178,7 @@ impl WebPushChannel {
             .credentials
             .resolve(ctx, message.credential_key.as_deref())
             .await?;
-        let validated = message
-            .subscription
-            .validate(creds.allow_insecure_http)?;
+        let validated = message.subscription.validate(creds.allow_insecure_http)?;
         let topic = message.validate_topic()?;
         let content_type = message.resolve_content_type()?;
         let plaintext = message.resolve_payload()?;

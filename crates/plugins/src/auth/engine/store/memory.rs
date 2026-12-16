@@ -55,7 +55,9 @@ impl MemoryEntityStore {
         let rev = guard.revision;
         let now = now_utc_us();
         guard.deleted_entities.remove(&entity.uid);
-        let prev = guard.entities.insert(entity.uid.clone(), (entity.clone(), rev));
+        let prev = guard
+            .entities
+            .insert(entity.uid.clone(), (entity.clone(), rev));
         if prev.is_none() {
             guard.entity_created_at.insert(entity.uid, now);
         }
@@ -103,7 +105,9 @@ impl EntityStore for MemoryEntityStore {
                     .insert(entity.uid.clone(), (entity.clone(), rev))
                     .map(|(e, _)| e);
                 if prev.is_none() {
-                    guard.entity_created_at.insert(entity.uid.clone(), now_utc_us());
+                    guard
+                        .entity_created_at
+                        .insert(entity.uid.clone(), now_utc_us());
                 }
                 let kind = if prev.is_some() {
                     AuthzChangeKind::EntityUpdated

@@ -169,7 +169,11 @@ async fn global_config_dir_and_env_file_options_apply_and_keep_service_env_file_
     let dir = tempfile::tempdir().unwrap();
     let cfg_dir = dir.path().join("custom-config");
     std::fs::create_dir_all(cfg_dir.join("environments/production")).unwrap();
-    std::fs::write(cfg_dir.join("server.toml"), "http.bind = \"127.0.0.1:4100\"\n").unwrap();
+    std::fs::write(
+        cfg_dir.join("server.toml"),
+        "http.bind = \"127.0.0.1:4100\"\n",
+    )
+    .unwrap();
     std::fs::write(
         cfg_dir.join("environments/production/server.toml"),
         "http.bind = \"127.0.0.1:4200\"\n",
@@ -236,7 +240,10 @@ async fn global_config_dir_and_env_file_options_apply_and_keep_service_env_file_
     };
     let repo = served_app.loader().load().expect("load served config");
     assert_eq!(repo.environment(), "production");
-    assert_eq!(repo.get::<String>("server.http.bind").unwrap(), "127.0.0.1:4300");
+    assert_eq!(
+        repo.get::<String>("server.http.bind").unwrap(),
+        "127.0.0.1:4300"
+    );
 
     // `service show --env-file` 仍保留其写入 unit 的独立语义，不与全局 `--env-file` 撞名。
     let (mut console, captured) = Console::buffered();
@@ -255,7 +262,9 @@ async fn global_config_dir_and_env_file_options_apply_and_keep_service_env_file_
     let outcome = super::dispatch::dispatch(crate::App::new(), service_argv, &mut console).await;
     assert!(matches!(outcome, super::dispatch::Dispatched::Exit(0)));
     assert!(
-        captured.stdout().contains("EnvironmentFile=/etc/kxed/future.env"),
+        captured
+            .stdout()
+            .contains("EnvironmentFile=/etc/kxed/future.env"),
         "{}",
         captured.stdout()
     );

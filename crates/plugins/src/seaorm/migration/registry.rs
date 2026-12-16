@@ -10,10 +10,7 @@ static REGISTRY: LazyLock<RwLock<HashMap<String, BTreeSet<String>>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// 将指定迁移元表上已注册插件的迁移名集合记入进程内注册表。
-pub(crate) fn record_plugin_migrations(
-    table_name: &str,
-    names: impl IntoIterator<Item = String>,
-) {
+pub(crate) fn record_plugin_migrations(table_name: &str, names: impl IntoIterator<Item = String>) {
     let mut guard = REGISTRY.write().unwrap_or_else(|e| e.into_inner());
     let entry = guard.entry(table_name.to_owned()).or_default();
     entry.extend(names);
@@ -131,5 +128,7 @@ pub(crate) fn is_missing_table_error(error: &DbErr) -> bool {
         return true;
     }
     let text = error.to_string();
-    text.contains("no such table") || text.contains("doesn't exist") || text.contains("does not exist")
+    text.contains("no such table")
+        || text.contains("doesn't exist")
+        || text.contains("does not exist")
 }

@@ -83,7 +83,10 @@ impl AuthSyncHub {
     }
 
     /// 注册清单更新观察者（在 `register_manifest_persisted` 落库并刷新内存后回调）。
-    pub fn on_manifest_updated(&self, observer: impl Fn(&AppAuthzManifest) + Send + Sync + 'static) {
+    pub fn on_manifest_updated(
+        &self,
+        observer: impl Fn(&AppAuthzManifest) + Send + Sync + 'static,
+    ) {
         self.observers.write().push(Arc::new(observer));
     }
 
@@ -159,7 +162,13 @@ impl AuthSyncHub {
         let _guard = self.materialize_lock.lock().await;
         for manifest in &manifests {
             materializer
-                .materialize(self.authorizer.store().as_ref(), manifest, None, actor, reason)
+                .materialize(
+                    self.authorizer.store().as_ref(),
+                    manifest,
+                    None,
+                    actor,
+                    reason,
+                )
                 .await?;
         }
         Ok(manifests.len())

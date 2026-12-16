@@ -358,15 +358,27 @@ async fn enrich_viewer_populates_app_roles_and_groups_from_entity_store() {
     let inherited_role = EntityUid::new("AppRole", "gw_gamestore:content_editor").unwrap();
     let expired_role = EntityUid::new("AppRole", "gw_gamestore:expired").unwrap();
     store
-        .grant_edge(StoredEdge::new(emp.clone(), direct_role, &actor, "test"), &actor, "test")
+        .grant_edge(
+            StoredEdge::new(emp.clone(), direct_role, &actor, "test"),
+            &actor,
+            "test",
+        )
         .await
         .unwrap();
     store
-        .grant_edge(StoredEdge::new(emp.clone(), group.clone(), &actor, "test"), &actor, "test")
+        .grant_edge(
+            StoredEdge::new(emp.clone(), group.clone(), &actor, "test"),
+            &actor,
+            "test",
+        )
         .await
         .unwrap();
     store
-        .grant_edge(StoredEdge::new(group, inherited_role, &actor, "test"), &actor, "test")
+        .grant_edge(
+            StoredEdge::new(group, inherited_role, &actor, "test"),
+            &actor,
+            "test",
+        )
         .await
         .unwrap();
     store

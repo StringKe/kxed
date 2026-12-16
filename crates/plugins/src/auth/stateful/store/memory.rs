@@ -114,7 +114,10 @@ impl AuthStore for MemoryAuthStore {
             } else if replaced(policy, record, &session) {
                 superseded.push(record.info.id.clone());
             } else {
-                active.push((record.info.effective_created_at_ms(), record.info.id.clone()));
+                active.push((
+                    record.info.effective_created_at_ms(),
+                    record.info.id.clone(),
+                ));
             }
         }
         records.remove_all(&expired);

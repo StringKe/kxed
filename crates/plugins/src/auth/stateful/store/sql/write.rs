@@ -98,9 +98,7 @@ impl SqlAuthStore {
             }
             let evict_ids = evict_oldest_ids(active_entries, limit);
             if !evict_ids.is_empty() {
-                let condition = self
-                    .account(&subject)
-                    .add(Expr::col("id").is_in(evict_ids));
+                let condition = self.account(&subject).add(Expr::col("id").is_in(evict_ids));
                 self.retire(&transaction, condition, audit).await?;
             }
         } else {

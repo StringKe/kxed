@@ -176,7 +176,14 @@ async fn subscribe_ctx_without_bound_app_ctx_fails_and_does_not_commit_inbox() {
     );
 
     let err = svc
-        .dispatch_inbound(make_envelope("e-unbound", "ord-9", 99, 1, 1_000, "unbound-ctx"))
+        .dispatch_inbound(make_envelope(
+            "e-unbound",
+            "ord-9",
+            99,
+            1,
+            1_000,
+            "unbound-ctx",
+        ))
         .await
         .unwrap_err();
     assert!(matches!(
@@ -218,10 +225,9 @@ async fn plugin_with_subscribe_in_tx_ctx_receives_app_ctx_and_rolls_back_on_erro
     )
     .await
     .unwrap();
-    let store: Arc<dyn DomainEventStore> =
-        Arc::new(crate::domain_events::store::SqlDomainEventStore::new(
-            db.clone(),
-        ));
+    let store: Arc<dyn DomainEventStore> = Arc::new(
+        crate::domain_events::store::SqlDomainEventStore::new(db.clone()),
+    );
     let flag = TxFlag {
         fail_first: Arc::new(AtomicBool::new(true)),
         label: "tx-ctx-ok".to_owned(),

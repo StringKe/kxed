@@ -27,9 +27,7 @@ pub use config::DomainEventsConfig;
 pub use consumer::{DomainEventDispatcher, SubscriptionRegistry};
 pub use ctx::AppCtxDomainEvents;
 pub use error::DomainEventError;
-pub use history::{
-    HistoryCursor, OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT,
-};
+pub use history::{HistoryCursor, OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT};
 pub use plugin::{DomainEventsCapability, DomainEventsPlugin};
 pub use relay::OutboxRelay;
 pub use service::DomainEvents;

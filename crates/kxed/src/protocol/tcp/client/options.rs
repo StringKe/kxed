@@ -173,11 +173,17 @@ pub enum TcpClientError {
 impl fmt::Display for TcpClientError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ConnectTimeout(timeout) => write!(f, "tcp client connect timed out after {timeout:?}"),
+            Self::ConnectTimeout(timeout) => {
+                write!(f, "tcp client connect timed out after {timeout:?}")
+            }
             Self::Io(error) => write!(f, "tcp client io error: {error}"),
             Self::Codec(error) => write!(f, "tcp client codec error: {error}"),
-            Self::MissingCorrelationId => f.write_str("tcp client request is missing correlation id"),
-            Self::DuplicateCorrelationId => f.write_str("tcp client duplicate in-flight correlation id"),
+            Self::MissingCorrelationId => {
+                f.write_str("tcp client request is missing correlation id")
+            }
+            Self::DuplicateCorrelationId => {
+                f.write_str("tcp client duplicate in-flight correlation id")
+            }
             Self::Closed => f.write_str("tcp client session closed"),
         }
     }
@@ -239,10 +245,11 @@ impl<Resp> TcpLateResponse<Resp> {
 
     /// 等待宽限期内迟到的回包；宽限到期或连接关闭返回 `None`。
     pub async fn wait(mut self) -> Option<Resp> {
-        let result = tokio::time::timeout(self.grace + Duration::from_millis(50), &mut self.receiver)
-            .await
-            .ok()
-            .and_then(Result::ok);
+        let result =
+            tokio::time::timeout(self.grace + Duration::from_millis(50), &mut self.receiver)
+                .await
+                .ok()
+                .and_then(Result::ok);
         if let Some(reaper) = self.reaper.take() {
             reaper.abort();
         }

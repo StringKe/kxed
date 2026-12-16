@@ -5,8 +5,7 @@ mod presenter;
 
 pub use column::{AuditExtraColumnExtractor, AuditExtraColumnKind, AuditLogExtraColumn};
 pub use presenter::{
-    AuditActionLabelResolver, AuditActorBatchResolver, AuditLogPresenter,
-    AuditSubjectBatchResolver,
+    AuditActionLabelResolver, AuditActorBatchResolver, AuditLogPresenter, AuditSubjectBatchResolver,
 };
 
 use crate::fly::{ResourceError, ResourceErrorKind};

@@ -105,7 +105,11 @@ impl RedisAuthStore {
             } else if replaced(policy, &existing, &session) {
                 superseded.push(id);
             } else {
-                active.push((existing.info.effective_created_at_ms(), id, absolute_ttl_secs(&existing.info, now)));
+                active.push((
+                    existing.info.effective_created_at_ms(),
+                    id,
+                    absolute_ttl_secs(&existing.info, now),
+                ));
             }
         }
         del_keys(&self.pool, &expired_keys).await?;
@@ -114,7 +118,10 @@ impl RedisAuthStore {
             if !policy.is_evict_oldest() {
                 return Err(AuthError::Capacity);
             }
-            let evicted = evict_oldest_ids(active.iter().map(|(ts, id, _)| (*ts, id.clone())).collect(), limit);
+            let evicted = evict_oldest_ids(
+                active.iter().map(|(ts, id, _)| (*ts, id.clone())).collect(),
+                limit,
+            );
             active.retain(|(_, id, _)| !evicted.contains(id));
             superseded.extend(evicted);
         }

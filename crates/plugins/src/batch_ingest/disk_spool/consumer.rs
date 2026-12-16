@@ -7,9 +7,9 @@ use crate::batch_ingest::flush_engine::{FlushEngine, TrackedItem};
 use crate::batch_ingest::metrics::PipelineCounters;
 use crate::batch_ingest::BatchRecordCodec;
 
-use super::{BatchDeliveryMode, DiskSpoolOptions, DiskSpoolRecord, JsonlDiskSpool};
 #[cfg(feature = "seaorm-sqlite")]
 use super::SqliteDiskSpool;
+use super::{BatchDeliveryMode, DiskSpoolOptions, DiskSpoolRecord, JsonlDiskSpool};
 
 #[derive(Clone)]
 pub(super) enum SpoolBackend {

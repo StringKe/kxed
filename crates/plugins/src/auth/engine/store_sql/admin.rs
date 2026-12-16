@@ -56,7 +56,9 @@ impl SqlEntityStore {
                     .query_all_raw(Statement::from_sql_and_values(backend, sql, values))
                     .await
                     .map_err(|err| {
-                        AuthzError::Unavailable(format!("batch list edges by children failed: {err}"))
+                        AuthzError::Unavailable(format!(
+                            "batch list edges by children failed: {err}"
+                        ))
                     })?;
                 for row in &rows {
                     let edge = Self::parse_edge_row(row)?;

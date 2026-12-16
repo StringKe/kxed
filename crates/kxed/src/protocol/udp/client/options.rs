@@ -94,7 +94,10 @@ impl fmt::Display for UdpRpcError {
                 f.write_str("udp rpc duplicate in-flight correlation id")
             }
             Self::Timeout { attempts, waited } => {
-                write!(f, "udp rpc timed out after {attempts} attempts ({waited:?})")
+                write!(
+                    f,
+                    "udp rpc timed out after {attempts} attempts ({waited:?})"
+                )
             }
             Self::Closed => f.write_str("udp rpc client closed"),
         }

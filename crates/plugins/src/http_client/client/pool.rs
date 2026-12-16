@@ -109,10 +109,11 @@ fn build_variant(
     if key.public_only {
         builder = builder.dns_resolver(PublicOnly).no_proxy();
     } else if let Some(proxy_url) = &key.proxy_url {
-        let proxy = reqwest::Proxy::all(proxy_url).map_err(|err| HttpClientError::InvalidRequest {
-            target: target.to_owned(),
-            reason: format!("invalid proxy configuration: {err}"),
-        })?;
+        let proxy =
+            reqwest::Proxy::all(proxy_url).map_err(|err| HttpClientError::InvalidRequest {
+                target: target.to_owned(),
+                reason: format!("invalid proxy configuration: {err}"),
+            })?;
         builder = builder.proxy(proxy);
     }
     builder

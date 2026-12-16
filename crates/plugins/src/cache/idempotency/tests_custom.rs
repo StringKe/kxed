@@ -52,14 +52,26 @@ async fn custom_key_scope_extractor_isolates_without_mutating_identity_and_block
     };
 
     // 不同业务 scope 相同 Idempotency-Key 必须各自执行
-    let r1 = app.clone().oneshot(send(Some("cli1:platA:t1"), "k1")).await.unwrap();
+    let r1 = app
+        .clone()
+        .oneshot(send(Some("cli1:platA:t1"), "k1"))
+        .await
+        .unwrap();
     assert_eq!(r1.status(), StatusCode::OK);
-    let r2 = app.clone().oneshot(send(Some("cli2:platA:t1"), "k1")).await.unwrap();
+    let r2 = app
+        .clone()
+        .oneshot(send(Some("cli2:platA:t1"), "k1"))
+        .await
+        .unwrap();
     assert_eq!(r2.status(), StatusCode::OK);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 
     // 相同 scope 相同 Idempotency-Key 命中重放
-    let r3 = app.clone().oneshot(send(Some("cli1:platA:t1"), "k1")).await.unwrap();
+    let r3 = app
+        .clone()
+        .oneshot(send(Some("cli1:platA:t1"), "k1"))
+        .await
+        .unwrap();
     assert_eq!(r3.headers().get("idempotency-replayed").unwrap(), "true");
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 
@@ -69,9 +81,17 @@ async fn custom_key_scope_extractor_isolates_without_mutating_identity_and_block
     assert_eq!(calls.load(Ordering::SeqCst), 4);
 
     // 空作用域或含控制字符必须 fail-closed 400
-    let bad = app.clone().oneshot(send(Some("   "), "k-bad")).await.unwrap();
+    let bad = app
+        .clone()
+        .oneshot(send(Some("   "), "k-bad"))
+        .await
+        .unwrap();
     assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
-    let bad_ctrl = app.clone().oneshot(send(Some("cli\n1"), "k-bad2")).await.unwrap();
+    let bad_ctrl = app
+        .clone()
+        .oneshot(send(Some("cli\n1"), "k-bad2"))
+        .await
+        .unwrap();
     assert_eq!(bad_ctrl.status(), StatusCode::BAD_REQUEST);
 
     // 提取器返回 None 时回退默认 RequestContext 作用域
@@ -158,7 +178,12 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
         .unwrap();
     assert_eq!(in_flight_resp.status(), StatusCode::CONFLICT);
     let in_flight_body: serde_json::Value = serde_json::from_slice(
-        &in_flight_resp.into_body().collect().await.unwrap().to_bytes(),
+        &in_flight_resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
     )
     .unwrap();
     assert_eq!(in_flight_body["class"], "in_progress");
@@ -184,7 +209,12 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
         .unwrap();
     assert_eq!(mismatch_resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let mismatch_body: serde_json::Value = serde_json::from_slice(
-        &mismatch_resp.into_body().collect().await.unwrap().to_bytes(),
+        &mismatch_resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
     )
     .unwrap();
     assert_eq!(mismatch_body["class"], "payload_mismatch");

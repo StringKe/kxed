@@ -4,13 +4,13 @@ mod dedupe;
 #[cfg(test)]
 mod tests;
 
-pub use dedupe::{InboundClaimOutcome, InboundDedupeStore, MemoryInboundDedupeStore};
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use dedupe::{
     claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, SqlInboundDedupeStore,
     WEBHOOK_INBOUND_DEDUPE_TABLE,
 };
+pub use dedupe::{InboundClaimOutcome, InboundDedupeStore, MemoryInboundDedupeStore};
 
 use super::signer::WebhookSigner;
 use axum::http::header::HOST;
@@ -127,16 +127,14 @@ impl From<InboundWebhookError> for AppErr {
             InboundWebhookError::HostNotAllowed => {
                 AppErr::new(StatusCode::NOT_FOUND, "not found").with_code("webhook_host_denied")
             }
-            InboundWebhookError::CredentialNotFound => AppErr::new(
-                StatusCode::NOT_FOUND,
-                "webhook target not found",
-            )
-            .with_code("webhook_credential_not_found"),
-            InboundWebhookError::InvalidSignature(_) => AppErr::new(
-                StatusCode::UNAUTHORIZED,
-                "invalid webhook signature",
-            )
-            .with_code("webhook_signature_rejected"),
+            InboundWebhookError::CredentialNotFound => {
+                AppErr::new(StatusCode::NOT_FOUND, "webhook target not found")
+                    .with_code("webhook_credential_not_found")
+            }
+            InboundWebhookError::InvalidSignature(_) => {
+                AppErr::new(StatusCode::UNAUTHORIZED, "invalid webhook signature")
+                    .with_code("webhook_signature_rejected")
+            }
             InboundWebhookError::Store(detail) => {
                 tracing::warn!(error = %detail, "inbound webhook store failed");
                 AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
@@ -238,7 +236,11 @@ pub fn verify_inbound_webhook_at(
             .and_then(|v| v.to_str().ok())
             .map(normalize_host)
             .unwrap_or_default();
-        if !credential.allowed_hosts.iter().any(|allowed| allowed == &host) {
+        if !credential
+            .allowed_hosts
+            .iter()
+            .any(|allowed| allowed == &host)
+        {
             return Err(InboundWebhookError::HostNotAllowed);
         }
     }

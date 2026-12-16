@@ -85,10 +85,7 @@ mod tests {
     fn truncates_micros_and_converts_unix_and_system_time() {
         let raw = dt_from_nanos(1_797_069_600, 123_456_789);
         let truncated = truncate_micros(raw);
-        assert_eq!(
-            truncated.unix_timestamp_nanos(),
-            1_797_069_600_123_456_000
-        );
+        assert_eq!(truncated.unix_timestamp_nanos(), 1_797_069_600_123_456_000);
         assert_eq!(to_unix_secs(truncated), 1_797_069_600);
         assert_eq!(to_unix_micros(truncated).unwrap(), 1_797_069_600_123_456);
         assert_eq!(from_unix_micros(1_797_069_600_123_456).unwrap(), truncated);

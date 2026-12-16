@@ -71,10 +71,7 @@ impl WebPushCredentialPool {
         }
     }
 
-    pub(super) fn with_resolver(
-        &self,
-        resolver: Arc<dyn WebPushCredentialResolver>,
-    ) -> Self {
+    pub(super) fn with_resolver(&self, resolver: Arc<dyn WebPushCredentialResolver>) -> Self {
         Self {
             default: self.default.clone(),
             resolver: Some(resolver),

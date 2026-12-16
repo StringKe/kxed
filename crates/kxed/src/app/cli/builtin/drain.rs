@@ -147,9 +147,7 @@ async fn drain(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
         .field("settled", settled)
         .field("elapsed_ms", started.elapsed().as_millis() as u64);
     if shutting_down {
-        record = record
-            .field("shutting_down", true)
-            .field("resumed", false);
+        record = record.field("shutting_down", true).field("resumed", false);
     }
     Ok(BuiltinOutcome::ok(Output::from(record)))
 }

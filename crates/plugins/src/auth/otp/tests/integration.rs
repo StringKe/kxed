@@ -168,7 +168,11 @@ async fn verify_treats_empty_and_malformed_codes_as_business_failure_not_invalid
 
     // 有记录时空码、含控制字符与超长码均返回 InvalidCode 直到 Locked，绝不返 InvalidInput
     let issued = otp
-        .issue("login", "user:empty", OtpIssueOptions::new().with_max_attempts(3))
+        .issue(
+            "login",
+            "user:empty",
+            OtpIssueOptions::new().with_max_attempts(3),
+        )
         .await
         .unwrap();
     assert!(matches!(
@@ -187,7 +191,10 @@ async fn verify_treats_empty_and_malformed_codes_as_business_failure_not_invalid
         otp.verify("login", "user:empty", &"9".repeat(300)).await,
         Err(OtpError::Locked)
     ));
-    assert!(otp.verify("login", "user:empty", &issued.code).await.is_err());
+    assert!(otp
+        .verify("login", "user:empty", &issued.code)
+        .await
+        .is_err());
 
     // 非法 purpose/target 仍属调用方参数错，返回 InvalidInput
     assert!(matches!(

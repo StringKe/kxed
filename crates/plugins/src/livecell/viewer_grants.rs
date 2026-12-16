@@ -10,10 +10,7 @@ use std::net::Ipv6Addr;
 use std::sync::Arc;
 
 /// 异步版 `ctx_viewer`：补齐 `PrincipalUid`、`AuthContext`、`Authorizer` 与 `EntityStore` 中的授权岗位/用户组。
-pub(crate) async fn ctx_viewer_async(
-    ctx: &AppCtx,
-    guard: Option<&str>,
-) -> Result<Viewer, AppErr> {
+pub(crate) async fn ctx_viewer_async(ctx: &AppCtx, guard: Option<&str>) -> Result<Viewer, AppErr> {
     let viewer = super::ctx_viewer(ctx, guard)?;
     Ok(with_entity_store_roles(&ctx.app_state(), viewer).await)
 }

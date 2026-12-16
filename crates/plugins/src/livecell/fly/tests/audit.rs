@@ -134,7 +134,11 @@ fn with_actor_type_and_resolver_override_guard_while_preserving_default() {
     );
     assert_eq!(
         fixed
-            .stamp(&Viewer::authenticated("42").with_guard("user").with_impersonator("9"))
+            .stamp(
+                &Viewer::authenticated("42")
+                    .with_guard("user")
+                    .with_impersonator("9")
+            )
             .map_err(|e| e.kind()),
         stamped("employee", AuditActorId::Int(9))
     );

@@ -61,7 +61,14 @@ impl ActionState {
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .chain(selection.into_iter().flatten().cloned());
-                crate::fly::resource::denied::report_on(resource, ctx.viewer(), &error, &action.name, ids).await;
+                crate::fly::resource::denied::report_on(
+                    resource,
+                    ctx.viewer(),
+                    &error,
+                    &action.name,
+                    ids,
+                )
+                .await;
                 ActionOutcome::NoReload
             }
         };
@@ -108,7 +115,15 @@ impl ActionState {
                 ActionTarget::Record(id) => vec![id.to_string()],
                 ActionTarget::Bulk(ids) => ids.iter().map(ToString::to_string).collect(),
             };
-            crate::fly::resource::denied::rejected_on(resource, ctx.viewer(), &action.name, crate::SubmitRejectionKind::Validation, target_ids, ctx.error_fields()).await;
+            crate::fly::resource::denied::rejected_on(
+                resource,
+                ctx.viewer(),
+                &action.name,
+                crate::SubmitRejectionKind::Validation,
+                target_ids,
+                ctx.error_fields(),
+            )
+            .await;
             return Ok((ActionOutcome::NoReload, None));
         };
         let called = resource

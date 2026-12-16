@@ -250,17 +250,17 @@ async fn repeater_select_options_async_loads_on_empty_form_and_resolves_for_ever
                 }),
             )]),
         )
-        .component(
-            Repeater::make("tags").simple(|name| {
-                Select::make(name.to_owned()).options_async(|_viewer| async {
-                    Ok(vec![SelectOption::new("hot", "Hot Tag")])
-                })
-            }),
-        )
+        .component(Repeater::make("tags").simple(|name| {
+            Select::make(name.to_owned())
+                .options_async(|_viewer| async { Ok(vec![SelectOption::new("hot", "Hot Tag")]) })
+        }))
         .component(
             FormEffect::watch("target_key")
                 .clear("invite_domain")
-                .map_field("platform", BTreeMap::from([("s1".into(), json!("igaming"))])),
+                .map_field(
+                    "platform",
+                    BTreeMap::from([("s1".into(), json!("igaming"))]),
+                ),
         );
 
     let viewer = Viewer::anonymous();
