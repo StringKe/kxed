@@ -63,6 +63,30 @@ fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
 }
 
 #[test]
+fn select_without_options_says_so_instead_of_an_empty_panel() {
+    let empty = Select::make("target").options([]).render_to_string();
+    assert!(empty.contains("kxed-select-empty"), "{empty}");
+    assert!(
+        empty.contains("暂无选项") || empty.contains("No options"),
+        "{empty}"
+    );
+
+    let filled = Select::make("target")
+        .options([SelectOption::new("a", "A")])
+        .render_to_string();
+    assert!(!filled.contains("kxed-select-empty"), "{filled}");
+
+    let searchable = Select::make("target")
+        .options([])
+        .searchable()
+        .render_to_string();
+    assert!(
+        !searchable.contains("暂无选项") && !searchable.contains("No options"),
+        "{searchable}"
+    );
+}
+
+#[test]
 fn single_searchable_select_collapses_into_a_trigger_with_a_dropdown() {
     let options = || {
         [

@@ -201,7 +201,7 @@ impl ActionToggleColumn {
         let trigger_attrs = self
             .switch_attrs(cell, current_on)
             .attr("x-ref", "kxedActionTrigger")
-            .attr("x-on:click", "show('panel')")
+            .attr("x-on:click", "show('entry')")
             .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .aria("haspopup", "dialog");
         let anchor_attrs = AttrBag::new()

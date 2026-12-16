@@ -90,6 +90,12 @@ pub(super) fn render_combobox(
             ctx.sdui("sdui-no-matching-options"),
         )
     });
+    // 没有任何选项时给出说明，而不是一块空面板；本地搜索已有「无匹配」提示，不重复。
+    let no_options = (state.configured_options.is_empty()
+        && !state.has_more
+        && !field.loading.get(ctx)
+        && !(state.searchable && !state.remote_search))
+        .then(|| ctx.sdui("sdui-no-options"));
     let loading_msg = field
         .loading
         .get(ctx)
@@ -116,6 +122,9 @@ pub(super) fn render_combobox(
                     >
                         {msg}
                     </p>
+                })}
+                {no_options.as_deref().map(|msg| view! {
+                    <p class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())} role="status">{msg}</p>
                 })}
                 {loading_msg.as_deref().map(|msg| view! {
                     <p class={ElementKind::SELECT_STATUS.default_classes()} role="status">{msg}</p>

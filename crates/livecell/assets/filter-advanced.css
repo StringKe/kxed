@@ -197,6 +197,7 @@
   text-align: center;
 }
 .kxed-filter-builder-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--kxed-space-2); }
+.kxed-filter-builder-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kxed-space-2); }
 
 .kxed-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kxed-space-2); min-width: 0; font-size: var(--kxed-font-size-xs); }
 

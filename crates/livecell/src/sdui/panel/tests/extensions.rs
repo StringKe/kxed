@@ -60,6 +60,7 @@ fn panel_layout_accepts_help_action_in_header() {
 
     assert!(html.contains("Billing Help"), "{html}");
     assert!(html.contains("data-kxed-page-help=\"true\""), "{html}");
+    assert!(html.contains("show(&#39;entry&#39;)"), "{html}");
 }
 
 #[test]

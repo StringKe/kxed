@@ -134,6 +134,9 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
         }
         floating?.stop()
         floating = null
+        // 本地过滤的搜索词随下拉收起清掉，重开不沿用旧词；远程搜索的词归服务端状态，不动。
+        const searchBox = root.querySelector<HTMLInputElement>('.kxed-options-search')
+        if (searchBox && !searchBox.hasAttribute('data-livecell-model')) self.search = ''
         for (const control of Array.from(root.querySelectorAll('[aria-activedescendant]'))) control.removeAttribute('aria-activedescendant')
         for (const item of Array.from(root.querySelectorAll('[data-kxed-active]'))) item.removeAttribute('data-kxed-active')
         const active = document.activeElement
