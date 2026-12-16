@@ -48,9 +48,9 @@ test('notification pauses while hovered and dismisses itself through $notificati
   })
 })
 
-// 已读通知靠次要文字色降级而不是透明度：标记已读后不透明度仍是 1，亮暗两种配色下对比度都过 axe。
+// 已读通知靠次要文字色降级而不是透明度：标记已读后不透明度仍是 1。
 for (const mode of [LIGHT, DARK]) {
-  test(`a read notification keeps readable contrast in ${mode.name}`, async () => {
+  test(`a read notification dims its text instead of its opacity in ${mode.name}`, async () => {
     await within(await open(browser, '/widgets', mode), async (page) => {
       await page.locator('button[data-livecell-click="notify"]').click()
       const item = page.locator('.kxed-notification', { hasText: 'Draft saved' })
