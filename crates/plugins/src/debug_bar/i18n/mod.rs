@@ -8,11 +8,8 @@ const EN_FTL: &str = include_str!("en.ftl");
 const HI_FTL: &str = include_str!("hi.ftl");
 const ZH_CN_FTL: &str = include_str!("zh-CN.ftl");
 
-pub(crate) const BUILTIN_SOURCES: &[(&str, &str)] = &[
-    ("en", EN_FTL),
-    ("hi", HI_FTL),
-    ("zh-CN", ZH_CN_FTL),
-];
+pub(crate) const BUILTIN_SOURCES: &[(&str, &str)] =
+    &[("en", EN_FTL), ("hi", HI_FTL), ("zh-CN", ZH_CN_FTL)];
 
 const KEYS: &[&str] = &[
     "debug-bar-title",
@@ -83,7 +80,9 @@ fn i18n_engine() -> &'static I18n {
         let mut builder = Catalog::builder();
         let mut supported = Vec::with_capacity(BUILTIN_SOURCES.len());
         for &(tag, src) in BUILTIN_SOURCES {
-            builder = builder.add_ftl(tag, src).expect("valid builtin debug_bar FTL");
+            builder = builder
+                .add_ftl(tag, src)
+                .expect("valid builtin debug_bar FTL");
             supported.push(Locale::parse(tag).expect("valid builtin locale"));
         }
         let catalog = builder.build();
@@ -133,7 +132,10 @@ mod tests {
             let single = I18n::new(catalog, locale.clone(), vec![locale.clone()]).unwrap();
             for &key in KEYS {
                 let rendered = single.t(&locale, key);
-                assert!(!rendered.trim().is_empty(), "empty value for {key} in {tag}");
+                assert!(
+                    !rendered.trim().is_empty(),
+                    "empty value for {key} in {tag}"
+                );
                 assert_ne!(rendered, key, "missing translation for {key} in {tag}");
             }
         }

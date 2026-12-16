@@ -45,7 +45,9 @@ pub enum TraceColumnFormat {
 }
 
 /// 事件或预警的严重级别。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum TraceSeverity {
     #[default]

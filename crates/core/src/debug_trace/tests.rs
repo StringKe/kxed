@@ -9,15 +9,17 @@ struct FakeCacheContributor;
 
 impl TraceContributor for FakeCacheContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new("cache", "debug-panel-cache", "Cache")
-            .with_category(TracePanelCategory::Data)
-            .with_order(50)
-            .with_columns(vec![
-                TraceColumnSpec::new("event", "debug-col-op", "Op")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("key", "debug-col-key", "Key")
-                    .with_format(TraceColumnFormat::Code),
-            ])]
+        vec![
+            TracePanelDescriptor::new("cache", "debug-panel-cache", "Cache")
+                .with_category(TracePanelCategory::Data)
+                .with_order(50)
+                .with_columns(vec![
+                    TraceColumnSpec::new("event", "debug-col-op", "Op")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("key", "debug-col-key", "Key")
+                        .with_format(TraceColumnFormat::Code),
+                ]),
+        ]
     }
 }
 
@@ -104,7 +106,10 @@ async fn scope_records_redacts_and_enforces_limits() {
     );
     let sql = snap.panels.get("sql").expect("sql entries recorded");
     assert_eq!(sql.len(), 2);
-    assert_eq!(sql[0].fields.get("password"), Some(&json!(redact::REDACTED)));
+    assert_eq!(
+        sql[0].fields.get("password"),
+        Some(&json!(redact::REDACTED))
+    );
     assert_eq!(sql[0].fields.get("token"), Some(&json!(redact::REDACTED)));
     assert_eq!(sql[0].fields.get("rows"), Some(&json!(3)));
 }
@@ -148,18 +153,12 @@ fn redaction_cleans_sql_cookies_urls_and_secrets() {
         redact::redact_sql_param(Some("password_hash"), "abc"),
         redact::REDACTED
     );
-    assert_eq!(
-        redact::redact_sql_param(Some("user_id"), "42"),
-        "42"
-    );
+    assert_eq!(redact::redact_sql_param(Some("user_id"), "42"), "42");
 
     let cookies = redact::redact_cookie_header("kxed_session=secret123; theme=dark");
     assert_eq!(
         cookies,
-        vec![
-            ("kxed_session".to_owned(), 9),
-            ("theme".to_owned(), 4),
-        ]
+        vec![("kxed_session".to_owned(), 9), ("theme".to_owned(), 4),]
     );
 
     let set_cookie =

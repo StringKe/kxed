@@ -54,11 +54,7 @@ impl LivecellRuntime {
         }
         let event_started = std::time::Instant::now();
         let operation_count = operations.len();
-        let calls: Vec<String> = if kxed_core::debug_trace::is_recording() {
-            message.calls.iter().take(4).map(|c| c.method.clone()).collect()
-        } else {
-            Vec::new()
-        };
+        let calls = crate::runtime::trace::capture_call_names(&message.calls, |c| &c.method);
         let updates = message.updates.len();
         let mut returns = Vec::new();
         let mut error = None;
@@ -148,7 +144,10 @@ impl LivecellRuntime {
         }
         // 组件可能在返回 Err 前已经改变状态，失败也必须消费 revision 并返回当前真实状态。
         state.revision = state.revision.saturating_add(1);
-        crate::runtime::trace::record_event(&calls, updates, operation_count, state.revision, crate::runtime::trace::elapsed_us(event_started), error.is_some());
+        use crate::runtime::trace;
+        let rev = state.revision;
+        let failed = error.is_some();
+        trace::record_event(&calls, updates, operation_count, rev, event_started, failed);
         let mut output = ctx.into_output();
         self.start_once(&message.page, state, std::mem::take(&mut output.streams));
         self.reconcile_streams(&message.page, state);

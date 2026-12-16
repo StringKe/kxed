@@ -172,7 +172,10 @@ mod tests {
         let snap = contributor.summarize(LIVECELL_PANEL_ID, &entries, &TraceThresholds::default());
         assert_eq!(snap.count, 2);
         assert_eq!(snap.severity, TraceSeverity::Warn);
-        assert!(snap.warnings.iter().any(|w| w.code == "livecell_large_html"));
+        assert!(snap
+            .warnings
+            .iter()
+            .any(|w| w.code == "livecell_large_html"));
         assert!(snap
             .warnings
             .iter()

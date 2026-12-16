@@ -181,7 +181,10 @@ async fn serve_debug_css(
 }
 
 fn static_asset(body: &'static str, content_type: &'static str) -> Response {
-    let etag = format!("\"{}\"", const_hex::encode(&blake3::hash(body.as_bytes()).as_bytes()[..8]));
+    let etag = format!(
+        "\"{}\"",
+        const_hex::encode(&blake3::hash(body.as_bytes()).as_bytes()[..8])
+    );
     let mut response = (StatusCode::OK, body).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));

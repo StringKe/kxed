@@ -201,9 +201,9 @@ pub(super) fn estimate_json_bytes(value: &Value, depth: usize) -> usize {
         Value::Null | Value::Bool(_) => 8,
         Value::Number(_) => 16,
         Value::String(s) => s.len() + 24,
-        Value::Array(items) => items
-            .iter()
-            .fold(24_usize, |acc, v| acc.saturating_add(estimate_json_bytes(v, depth + 1))),
+        Value::Array(items) => items.iter().fold(24_usize, |acc, v| {
+            acc.saturating_add(estimate_json_bytes(v, depth + 1))
+        }),
         Value::Object(map) => map.iter().fold(32_usize, |acc, (k, v)| {
             acc.saturating_add(k.len() + 16)
                 .saturating_add(estimate_json_bytes(v, depth + 1))

@@ -207,7 +207,10 @@ impl Logging {
         self.env_filter()?;
         let (writer, worker) = self.writer()?;
         let counter = LogDropCounter(writer.error_counter());
-        #[cfg_attr(not(any(feature = "inspect", feature = "debug-bar")), allow(unused_mut))]
+        #[cfg_attr(
+            not(any(feature = "inspect", feature = "debug-bar")),
+            allow(unused_mut)
+        )]
         let mut layers = filtered_layers(&self.filter, self.format, writer, self.layers)?;
         // 请求记录层带自己的过滤器，不受上面的日志过滤器约束；没有 `InspectPlugin` 在记录时它挡下全部事件。
         #[cfg(feature = "inspect")]

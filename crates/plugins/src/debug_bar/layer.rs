@@ -214,32 +214,39 @@ struct FieldVisitor {
 
 impl Visit for FieldVisitor {
     fn record_i64(&mut self, field: &Field, value: i64) {
-        self.fields.insert(field.name().to_owned(), Value::from(value));
+        self.fields
+            .insert(field.name().to_owned(), Value::from(value));
     }
 
     fn record_u64(&mut self, field: &Field, value: u64) {
-        self.fields.insert(field.name().to_owned(), Value::from(value));
+        self.fields
+            .insert(field.name().to_owned(), Value::from(value));
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {
-        self.fields.insert(field.name().to_owned(), Value::from(value));
+        self.fields
+            .insert(field.name().to_owned(), Value::from(value));
     }
 
     fn record_f64(&mut self, field: &Field, value: f64) {
         if let Some(num) = serde_json::Number::from_f64(value) {
-            self.fields.insert(field.name().to_owned(), Value::Number(num));
+            self.fields
+                .insert(field.name().to_owned(), Value::Number(num));
         }
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.fields.insert(field.name().to_owned(), Value::String(value.to_owned()));
+        self.fields
+            .insert(field.name().to_owned(), Value::String(value.to_owned()));
     }
 
     fn record_error(&mut self, field: &Field, value: &(dyn std::error::Error + 'static)) {
-        self.fields.insert(field.name().to_owned(), Value::String(value.to_string()));
+        self.fields
+            .insert(field.name().to_owned(), Value::String(value.to_string()));
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
-        self.fields.insert(field.name().to_owned(), Value::String(format!("{value:?}")));
+        self.fields
+            .insert(field.name().to_owned(), Value::String(format!("{value:?}")));
     }
 }

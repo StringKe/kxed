@@ -2,6 +2,7 @@ use crate::mesh::error::MeshError;
 use crate::mesh::protocol::{decode_payload, encode_payload};
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::stream::MeshStream;
+use crate::mesh::trace::record_mesh;
 use crate::mesh::types::{MeshBroadcastFailure, MeshBroadcastReport, MeshPeerInfo};
 use kxed_core::{AppCtx, RequestContext};
 use serde::de::DeserializeOwned;
@@ -141,9 +142,9 @@ impl MeshPeerClient {
         let timeout = self.effective_timeout(method, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
         let started = Instant::now();
-        let reply_bytes = session.call(method, payload, timeout, meta).await;
-        crate::mesh::trace::record_mesh("mesh.call", &self.peer_slug, method, started, reply_bytes.is_err());
-        decode_payload(&reply_bytes?)
+        let res = session.call(method, payload, timeout, meta).await;
+        record_mesh("mesh.call", &self.peer_slug, method, started, res.is_err());
+        decode_payload(&res?)
     }
 
     /// 发起异步通知（发后即忘，不等待对端回执）。
@@ -160,7 +161,7 @@ impl MeshPeerClient {
         let meta = self.build_meta(&rt.local_slug);
         let started = Instant::now();
         let res = session.notify(topic, payload, false, timeout, meta).await;
-        crate::mesh::trace::record_mesh("mesh.notify", &self.peer_slug, topic, started, res.is_err());
+        record_mesh("mesh.notify", &self.peer_slug, topic, started, res.is_err());
         res
     }
 
@@ -194,14 +195,11 @@ impl MeshPeerClient {
     }
 
     /// 将异步通知扇出到目标服务的全部在线实例并等待各实例 `Ack` 汇总结果。
-    pub async fn broadcast_all<Evt>(
+    pub async fn broadcast_all<Evt: Serialize>(
         &self,
         topic: &str,
         evt: &Evt,
-    ) -> Result<MeshBroadcastReport, MeshError>
-    where
-        Evt: Serialize,
-    {
+    ) -> Result<MeshBroadcastReport, MeshError> {
         let rt = self.require_runtime()?;
         let payload = encode_payload(evt)?;
         let sessions = rt.registry.instances_of(&self.peer_slug);

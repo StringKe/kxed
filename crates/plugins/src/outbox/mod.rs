@@ -8,7 +8,6 @@ pub mod http;
 mod lease;
 mod policy;
 mod relay;
-pub(crate) mod trace;
 #[cfg(any(
     feature = "outbox-sql",
     feature = "notify",
@@ -17,6 +16,7 @@ pub(crate) mod trace;
     feature = "search"
 ))]
 pub mod sql;
+pub(crate) mod trace;
 #[cfg(feature = "redis")]
 mod wakeup;
 mod worker;

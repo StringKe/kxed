@@ -39,14 +39,22 @@ pub(super) fn record_mount(
     });
 }
 
+pub(super) fn capture_call_names<T>(calls: &[T], name: fn(&T) -> &str) -> Vec<String> {
+    if !kxed_core::debug_trace::is_recording() {
+        return Vec::new();
+    }
+    calls.iter().take(4).map(|c| name(c).to_owned()).collect()
+}
+
 pub(super) fn record_event(
     calls: &[String],
     updates: usize,
     operations: usize,
     revision: u64,
-    duration_us: u64,
+    started: Instant,
     failed: bool,
 ) {
+    let duration_us = elapsed_us(started);
     record_with(|| {
         let label = if calls.is_empty() {
             format!("updates({updates})")
@@ -82,14 +90,18 @@ pub(super) fn record_event_render(page: &str, revision: u64, html_bytes: usize, 
 
 pub(super) fn record_diff_patch(ops_count: usize, html_bytes: usize, seq: u64, duration_us: u64) {
     record_with(|| {
-        TraceEntry::new(PANEL_ID, "livecell.diff", format!("patch ({ops_count} ops)"))
-            .with_duration_us(duration_us)
-            .with_field("stage", "diff")
-            .with_field("channel", "patch")
-            .with_field("strategy", "patch")
-            .with_field("ops", ops_count)
-            .with_field("bytes", html_bytes)
-            .with_field("seq", seq)
+        TraceEntry::new(
+            PANEL_ID,
+            "livecell.diff",
+            format!("patch ({ops_count} ops)"),
+        )
+        .with_duration_us(duration_us)
+        .with_field("stage", "diff")
+        .with_field("channel", "patch")
+        .with_field("strategy", "patch")
+        .with_field("ops", ops_count)
+        .with_field("bytes", html_bytes)
+        .with_field("seq", seq)
     });
 }
 

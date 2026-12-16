@@ -14,20 +14,22 @@ pub(crate) struct RedisTraceContributor;
 
 impl TraceContributor for RedisTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(REDIS_PANEL_ID, "debug-panel-redis", "Redis")
-            .with_category(TracePanelCategory::Data)
-            .with_order(45)
-            .with_view(TracePanelView::Table)
-            .with_columns(vec![
-                TraceColumnSpec::new("op", "debug-col-op", "Command")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("key", "debug-col-key", "Key / Script")
-                    .with_format(TraceColumnFormat::Code),
-                TraceColumnSpec::new("status", "debug-col-status", "Status")
-                    .with_format(TraceColumnFormat::Status),
-                TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                    .with_format(TraceColumnFormat::Duration),
-            ])]
+        vec![
+            TracePanelDescriptor::new(REDIS_PANEL_ID, "debug-panel-redis", "Redis")
+                .with_category(TracePanelCategory::Data)
+                .with_order(45)
+                .with_view(TracePanelView::Table)
+                .with_columns(vec![
+                    TraceColumnSpec::new("op", "debug-col-op", "Command")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("key", "debug-col-key", "Key / Script")
+                        .with_format(TraceColumnFormat::Code),
+                    TraceColumnSpec::new("status", "debug-col-status", "Status")
+                        .with_format(TraceColumnFormat::Status),
+                    TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                        .with_format(TraceColumnFormat::Duration),
+                ]),
+        ]
     }
 
     fn summarize(

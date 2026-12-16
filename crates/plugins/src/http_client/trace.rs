@@ -109,13 +109,17 @@ pub(crate) fn record_request(
             Ok(code) => (code.to_string(), TraceSeverity::Normal),
             Err(err) => (err.to_owned(), TraceSeverity::Error),
         };
-        TraceEntry::new(HTTP_CLIENT_PANEL_ID, "http_client.request", target.to_owned())
-            .with_duration_us(duration_us)
-            .with_severity(severity)
-            .with_field("op", method)
-            .with_field("url", target)
-            .with_field("status", status_str)
-            .with_field("attempts", attempts)
+        TraceEntry::new(
+            HTTP_CLIENT_PANEL_ID,
+            "http_client.request",
+            target.to_owned(),
+        )
+        .with_duration_us(duration_us)
+        .with_severity(severity)
+        .with_field("op", method)
+        .with_field("url", target)
+        .with_field("status", status_str)
+        .with_field("attempts", attempts)
     });
 }
 
@@ -127,13 +131,22 @@ mod tests {
     fn http_client_contributor_counts_errors() {
         let contributor = HttpClientTraceContributor;
         let entries = vec![
-            TraceEntry::new(HTTP_CLIENT_PANEL_ID, "http_client.request", "GET api.example.com/v1/rate")
-                .with_duration_us(20_000),
-            TraceEntry::new(HTTP_CLIENT_PANEL_ID, "http_client.request", "POST api.example.com/v1/pay")
-                .with_duration_us(15_000)
-                .with_severity(TraceSeverity::Error),
+            TraceEntry::new(
+                HTTP_CLIENT_PANEL_ID,
+                "http_client.request",
+                "GET api.example.com/v1/rate",
+            )
+            .with_duration_us(20_000),
+            TraceEntry::new(
+                HTTP_CLIENT_PANEL_ID,
+                "http_client.request",
+                "POST api.example.com/v1/pay",
+            )
+            .with_duration_us(15_000)
+            .with_severity(TraceSeverity::Error),
         ];
-        let snap = contributor.summarize(HTTP_CLIENT_PANEL_ID, &entries, &TraceThresholds::default());
+        let snap =
+            contributor.summarize(HTTP_CLIENT_PANEL_ID, &entries, &TraceThresholds::default());
         assert_eq!(snap.count, 2);
         assert_eq!(snap.total_duration_us, 35_000);
         assert_eq!(snap.severity, TraceSeverity::Error);

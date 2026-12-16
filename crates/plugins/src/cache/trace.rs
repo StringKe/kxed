@@ -14,22 +14,24 @@ pub(crate) struct CacheTraceContributor;
 
 impl TraceContributor for CacheTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(CACHE_PANEL_ID, "debug-panel-cache", "Cache")
-            .with_category(TracePanelCategory::Data)
-            .with_order(40)
-            .with_view(TracePanelView::Table)
-            .with_columns(vec![
-                TraceColumnSpec::new("op", "debug-col-op", "Operation")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("key", "debug-col-key", "Key")
-                    .with_format(TraceColumnFormat::Code),
-                TraceColumnSpec::new("hit", "debug-col-hit", "Result")
-                    .with_format(TraceColumnFormat::Status),
-                TraceColumnSpec::new("backend", "debug-col-backend", "Backend")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                    .with_format(TraceColumnFormat::Duration),
-            ])]
+        vec![
+            TracePanelDescriptor::new(CACHE_PANEL_ID, "debug-panel-cache", "Cache")
+                .with_category(TracePanelCategory::Data)
+                .with_order(40)
+                .with_view(TracePanelView::Table)
+                .with_columns(vec![
+                    TraceColumnSpec::new("op", "debug-col-op", "Operation")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("key", "debug-col-key", "Key")
+                        .with_format(TraceColumnFormat::Code),
+                    TraceColumnSpec::new("hit", "debug-col-hit", "Result")
+                        .with_format(TraceColumnFormat::Status),
+                    TraceColumnSpec::new("backend", "debug-col-backend", "Backend")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                        .with_format(TraceColumnFormat::Duration),
+                ]),
+        ]
     }
 
     fn summarize(

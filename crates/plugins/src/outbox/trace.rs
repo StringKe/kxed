@@ -14,26 +14,24 @@ pub(crate) struct OutboxTraceContributor;
 
 impl TraceContributor for OutboxTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(
-            OUTBOX_PANEL_ID,
-            "debug-panel-outbox",
-            "Outbox & Notify",
-        )
-        .with_category(TracePanelCategory::Integration)
-        .with_order(65)
-        .with_view(TracePanelView::Table)
-        .with_columns(vec![
-            TraceColumnSpec::new("op", "debug-col-op", "Kind")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("channel", "debug-col-channel", "Channel")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("summary", "debug-col-summary", "Event / Name")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("status", "debug-col-status", "Status")
-                .with_format(TraceColumnFormat::Status),
-            TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                .with_format(TraceColumnFormat::Duration),
-        ])]
+        vec![
+            TracePanelDescriptor::new(OUTBOX_PANEL_ID, "debug-panel-outbox", "Outbox & Notify")
+                .with_category(TracePanelCategory::Integration)
+                .with_order(65)
+                .with_view(TracePanelView::Table)
+                .with_columns(vec![
+                    TraceColumnSpec::new("op", "debug-col-op", "Kind")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("channel", "debug-col-channel", "Channel")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("summary", "debug-col-summary", "Event / Name")
+                        .with_format(TraceColumnFormat::Code),
+                    TraceColumnSpec::new("status", "debug-col-status", "Status")
+                        .with_format(TraceColumnFormat::Status),
+                    TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                        .with_format(TraceColumnFormat::Duration),
+                ]),
+        ]
     }
 
     fn summarize(

@@ -59,7 +59,10 @@ impl TraceContributor for SessionTraceContributor {
                         .get("bytes")
                         .and_then(|v| v.as_u64())
                         .unwrap_or(0);
-                    inbound_cookies.push((entry.summary.clone(), Value::String(format!("[REDACTED] ({bytes} B)"))));
+                    inbound_cookies.push((
+                        entry.summary.clone(),
+                        Value::String(format!("[REDACTED] ({bytes} B)")),
+                    ));
                 }
                 "cookie.outbound" => {
                     outbound_cookies.push((
@@ -147,14 +150,18 @@ impl TraceContributor for SessionTraceContributor {
 pub(crate) fn record_store_op(op: &'static str, started: Instant, failed: bool) {
     let duration_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
     record_with(|| {
-        TraceEntry::new(SESSION_PANEL_ID, format!("session.{op}"), format!("session {op}"))
-            .with_duration_us(duration_us)
-            .with_severity(if failed {
-                TraceSeverity::Error
-            } else {
-                TraceSeverity::Normal
-            })
-            .with_field("op", op)
-            .with_field("status", if failed { "error" } else { "ok" })
+        TraceEntry::new(
+            SESSION_PANEL_ID,
+            format!("session.{op}"),
+            format!("session {op}"),
+        )
+        .with_duration_us(duration_us)
+        .with_severity(if failed {
+            TraceSeverity::Error
+        } else {
+            TraceSeverity::Normal
+        })
+        .with_field("op", op)
+        .with_field("status", if failed { "error" } else { "ok" })
     });
 }

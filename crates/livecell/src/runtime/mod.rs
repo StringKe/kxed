@@ -43,8 +43,8 @@ mod retired;
 mod retiring;
 mod routes;
 mod session;
-mod trace;
 mod topics;
+mod trace;
 mod unwind;
 mod upload;
 pub use authorize::{

@@ -35,7 +35,12 @@ impl LivecellRuntime {
             },
         );
         let render_us = crate::runtime::trace::elapsed_us(render_started);
-        crate::runtime::trace::record_event_render(page, state.revision, rendered.html.len(), render_us);
+        crate::runtime::trace::record_event_render(
+            page,
+            state.revision,
+            rendered.html.len(),
+            render_us,
+        );
         state.sensitive = known_sensitive;
         if !collections.is_empty() || !state.collections.is_empty() {
             state.collections = std::sync::Arc::new(collections);

@@ -37,13 +37,13 @@ pub use context::{
     KxedSsrViewer,
 };
 pub use cookie::{append_set_cookies, apply_cache_and_vary_headers, SsrCookiePolicy, SsrSetCookie};
+pub(crate) use cors_exempt::WebSsrCorsExemptPaths;
 pub use error::WebSsrError;
 pub use escape_exports::{escape_html, escape_json_str, escape_script_json};
 pub use hook::{
     SsrContributeCtx, SsrContribution, SsrContributor, SsrDocumentHook, SsrDocumentHookCtx,
     SsrDocumentHookSlot, SsrHookOutput,
 };
-pub(crate) use cors_exempt::WebSsrCorsExemptPaths;
 pub use plugin::{WebSsrCapability, WebSsrPlugin};
 pub use smoke::{
     scan_ssr_bundle_blacklisted_imports, sha256_hex, smoke_check_ssr_bundle, verify_dist_artifacts,

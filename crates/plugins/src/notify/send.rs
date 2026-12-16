@@ -157,17 +157,23 @@ impl<'a> IntoFuture for Notify<'a> {
                 });
             }
             let now = now_ms();
-            let deliver_at_ms = self
-                .schedule
-                .map_or(0, |schedule| schedule.resolve_ms(now));
+            let deliver_at_ms = self.schedule.map_or(0, |schedule| schedule.resolve_ms(now));
             let batch = prepared.to_batch(now, deliver_at_ms);
             let started = std::time::Instant::now();
             let channels_label = kxed_core::debug_trace::is_recording().then(|| {
                 format!(
                     "{}{}{}",
-                    if prepared.database.is_some() { "db," } else { "" },
+                    if prepared.database.is_some() {
+                        "db,"
+                    } else {
+                        ""
+                    },
                     if prepared.push.is_some() { "push," } else { "" },
-                    if prepared.custom.is_empty() { "" } else { "custom" },
+                    if prepared.custom.is_empty() {
+                        ""
+                    } else {
+                        "custom"
+                    },
                 )
             });
             let write_res: Result<(), NotifyError> = match self.transaction {

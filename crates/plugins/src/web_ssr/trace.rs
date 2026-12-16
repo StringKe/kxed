@@ -1,6 +1,8 @@
 //! `WebSsrPlugin` 自报 `web_ssr` trace 面板与带 CSP nonce 的 `SsrDocumentHook::BodyEnd` 调试条注入。
 
-use crate::web_ssr::hook::{SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput};
+use crate::web_ssr::hook::{
+    SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput,
+};
 use futures_util::future::BoxFuture;
 use kxed_core::debug_trace::{
     current_injection, record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor,
@@ -17,26 +19,24 @@ pub(crate) struct WebSsrTraceContributor;
 
 impl TraceContributor for WebSsrTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(
-            WEB_SSR_PANEL_ID,
-            "debug-panel-web-ssr",
-            "Web SSR",
-        )
-        .with_category(TracePanelCategory::Render)
-        .with_order(32)
-        .with_view(TracePanelView::Table)
-        .with_columns(vec![
-            TraceColumnSpec::new("stage", "debug-col-stage", "Stage")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("summary", "debug-col-summary", "URL")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("bytes", "debug-col-bytes", "HTML Bytes")
-                .with_format(TraceColumnFormat::Bytes),
-            TraceColumnSpec::new("status", "debug-col-status", "Status")
-                .with_format(TraceColumnFormat::Status),
-            TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                .with_format(TraceColumnFormat::Duration),
-        ])]
+        vec![
+            TracePanelDescriptor::new(WEB_SSR_PANEL_ID, "debug-panel-web-ssr", "Web SSR")
+                .with_category(TracePanelCategory::Render)
+                .with_order(32)
+                .with_view(TracePanelView::Table)
+                .with_columns(vec![
+                    TraceColumnSpec::new("stage", "debug-col-stage", "Stage")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("summary", "debug-col-summary", "URL")
+                        .with_format(TraceColumnFormat::Code),
+                    TraceColumnSpec::new("bytes", "debug-col-bytes", "HTML Bytes")
+                        .with_format(TraceColumnFormat::Bytes),
+                    TraceColumnSpec::new("status", "debug-col-status", "Status")
+                        .with_format(TraceColumnFormat::Status),
+                    TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                        .with_format(TraceColumnFormat::Duration),
+                ]),
+        ]
     }
 
     fn summarize(
@@ -202,7 +202,10 @@ mod tests {
         ];
         let snap = contributor.summarize(WEB_SSR_PANEL_ID, &entries, &TraceThresholds::default());
         assert_eq!(snap.severity, TraceSeverity::Warn);
-        assert!(snap.warnings.iter().any(|w| w.code == "web_ssr_fallback_shell"));
+        assert!(snap
+            .warnings
+            .iter()
+            .any(|w| w.code == "web_ssr_fallback_shell"));
         assert!(snap.warnings.iter().any(|w| w.code == "web_ssr_large_html"));
     }
 }

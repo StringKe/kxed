@@ -59,13 +59,19 @@ async fn resolve_authorized_subject(
     if let Some(identity) = ctx.identity() {
         let subject = format!("{}:{}", identity.guard(), identity.subject());
         if let Some(authorizer) = ctx.authorizer() {
-            let principal = ctx.principal()?;
-            let resource = EntityUid::new("Debug", "bar").ok()?;
-            let request = AuthzRequest::new(principal, DEBUG_ACTION)
-                .with_resource(resource, std::collections::BTreeMap::new())
-                .with_context(ctx.auth_context());
-            let decision = authorizer.inspect(&request).await.ok()?;
-            return decision.allowed.then_some(subject);
+            if let Some(principal) = ctx.principal() {
+                if let Ok(resource) = EntityUid::new("Debug", "bar") {
+                    let request = AuthzRequest::new(principal, DEBUG_ACTION)
+                        .with_resource(resource, std::collections::BTreeMap::new())
+                        .with_context(ctx.auth_context());
+                    if let Ok(decision) = authorizer.inspect(&request).await {
+                        if decision.allowed {
+                            return Some(subject);
+                        }
+                    }
+                }
+            }
+            return (is_dev && config.allow_anonymous_in_dev).then_some(subject);
         }
         return is_dev.then_some(subject);
     }
@@ -130,7 +136,9 @@ pub(crate) fn build_cookie_header(
     let secure_attr = if secure { "; Secure" } else { "" };
     if activate {
         let value = sign_activation_cookie(owner_subject, key);
-        format!("{DEBUG_COOKIE}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800{secure_attr}")
+        format!(
+            "{DEBUG_COOKIE}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800{secure_attr}"
+        )
     } else {
         format!("{DEBUG_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure_attr}")
     }
@@ -171,7 +179,9 @@ pub(crate) fn is_same_origin_mutation(headers: &HeaderMap) -> bool {
 pub(crate) fn derive_cookie_key(state: &kxed_core::plugin::AppState) -> [u8; 32] {
     if let Some(keyring) = state.get::<kxed_core::crypto::AppKeyRing>() {
         let mut out = [0_u8; 32];
-        keyring.current().derive("kxed.debug_bar.cookie.v1", &mut out);
+        keyring
+            .current()
+            .derive("kxed.debug_bar.cookie.v1", &mut out);
         return out;
     }
     let id = uuid::Uuid::new_v4();

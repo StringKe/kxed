@@ -25,10 +25,16 @@ struct DemoPluginContributor;
 
 impl TraceContributor for DemoPluginContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new("demo", "debug-panel-demo", "Demo")
-            .with_category(TracePanelCategory::Custom)
-            .with_order(25)
-            .with_columns(vec![TraceColumnSpec::new("summary", "debug-col-summary", "Summary")])]
+        vec![
+            TracePanelDescriptor::new("demo", "debug-panel-demo", "Demo")
+                .with_category(TracePanelCategory::Custom)
+                .with_order(25)
+                .with_columns(vec![TraceColumnSpec::new(
+                    "summary",
+                    "debug-col-summary",
+                    "Summary",
+                )]),
+        ]
     }
 }
 
@@ -59,8 +65,8 @@ fn make_gate_app(
     let store = Arc::new(DebugStore::new(50, Duration::from_secs(60)));
     let cookie_key = [7_u8; 32];
     let config = Arc::new(test_config(activation));
-    let custom_check: Option<DebugAccessCheck> =
-        owner.map(|subj| Arc::new(move |_: &RequestContext| Some(subj.to_owned())) as DebugAccessCheck);
+    let custom_check: Option<DebugAccessCheck> = owner
+        .map(|subj| Arc::new(move |_: &RequestContext| Some(subj.to_owned())) as DebugAccessCheck);
 
     let gate_state = Arc::new(DebugGateState {
         config,
@@ -141,7 +147,11 @@ async fn unauthorized_request_gets_no_header_no_html_injection_and_403_on_api() 
     let html = std::str::from_utf8(&body).unwrap();
     assert!(!html.contains("kxed-debug-root"));
 
-    let api_res = send_req(&app, Request::get("/_debug/traces").body(Body::empty()).unwrap()).await;
+    let api_res = send_req(
+        &app,
+        Request::get("/_debug/traces").body(Body::empty()).unwrap(),
+    )
+    .await;
     assert_eq!(api_res.status(), StatusCode::FORBIDDEN);
 }
 
@@ -278,4 +288,68 @@ fn disabled_plugin_registers_no_routes() {
         .unwrap();
     let plugin = DebugBarPlugin::new();
     assert!(plugin.routes(&repo).unwrap().is_empty());
+}
+
+struct DenyAllAuthorizer;
+
+impl kxed_core::auth::Authorizer for DenyAllAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        _request: &'a kxed_core::auth::AuthzRequest,
+    ) -> kxed_core::auth::BoxFuture<
+        'a,
+        Result<kxed_core::auth::AuthzDecision, kxed_core::auth::AuthzError>,
+    > {
+        Box::pin(async {
+            Ok(kxed_core::auth::AuthzDecision::deny(
+                Vec::new(),
+                kxed_core::auth::DenyReason::NoMatchingPermit,
+                0,
+            ))
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a kxed_core::auth::FilterRequest,
+    ) -> kxed_core::auth::BoxFuture<
+        'a,
+        Result<kxed_core::auth::FilterPlan, kxed_core::auth::AuthzError>,
+    > {
+        Box::pin(async { Ok(kxed_core::auth::FilterPlan::DenyAll) })
+    }
+}
+
+#[tokio::test]
+async fn dev_allow_anonymous_keeps_authenticated_subject_when_authorizer_denies() {
+    let ctx = RequestContext::new("req-dev".to_owned(), AppState::default());
+    let guard = kxed_core::request::GuardName::new("web").unwrap();
+    let identity = kxed_core::request::Identity::new(guard, "demo", "session").unwrap();
+    ctx.set_identity(Arc::new(identity)).unwrap();
+    ctx.set_authorizer(Arc::new(DenyAllAuthorizer)).unwrap();
+
+    let headers = axum::http::HeaderMap::new();
+    let key = [3_u8; 32];
+
+    let mut cfg = test_config(DebugBarActivation::Always);
+    cfg.allow_anonymous_in_dev = true;
+    let allowed = crate::debug_bar::access::evaluate_access(&ctx, &headers, &cfg, true, None, &key)
+        .await
+        .expect("dev + allow_anonymous_in_dev falls back to authenticated subject");
+    assert_eq!(allowed.owner_subject, "web:demo");
+
+    // 非 dev 环境维持严格 fail-closed。
+    assert!(
+        crate::debug_bar::access::evaluate_access(&ctx, &headers, &cfg, false, None, &key)
+            .await
+            .is_none()
+    );
+
+    // dev 但关闭 allow_anonymous_in_dev 时遵循 Authorizer 拒绝。
+    cfg.allow_anonymous_in_dev = false;
+    assert!(
+        crate::debug_bar::access::evaluate_access(&ctx, &headers, &cfg, true, None, &key)
+            .await
+            .is_none()
+    );
 }

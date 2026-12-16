@@ -58,7 +58,10 @@ impl DebugTraceRecord {
         let mut badges = BTreeMap::new();
         for panel in &self.panels {
             if !panel.snapshot.badge.is_empty() && panel.snapshot.badge != "0" {
-                badges.insert(panel.descriptor.id.to_string(), panel.snapshot.badge.clone());
+                badges.insert(
+                    panel.descriptor.id.to_string(),
+                    panel.snapshot.badge.clone(),
+                );
             }
         }
         DebugTraceSummary {
@@ -128,7 +131,11 @@ impl DebugStore {
     }
 
     /// 仅当 `trace_id` 存在、未过期且归属 `owner_subject` 时返回，否则一律 `None`（HTTP 层返回 404）。
-    pub fn get_for_owner(&self, owner_subject: &str, trace_id: &str) -> Option<Arc<DebugTraceRecord>> {
+    pub fn get_for_owner(
+        &self,
+        owner_subject: &str,
+        trace_id: &str,
+    ) -> Option<Arc<DebugTraceRecord>> {
         let now = Instant::now();
         let mut guard = self.entries.lock();
         evict_expired(&mut guard, now, self.ttl);
@@ -196,7 +203,8 @@ pub(crate) fn seal_snapshot(
         if seen_ids.contains(id) || entries.is_empty() {
             continue;
         }
-        let descriptor = TracePanelDescriptor::new(id.clone(), format!("debug-panel-{id}"), id.clone());
+        let descriptor =
+            TracePanelDescriptor::new(id.clone(), format!("debug-panel-{id}"), id.clone());
         let panel_snapshot = registry.summarize_panel(id, entries, thresholds);
         panels.push(DebugPanelPayload {
             descriptor,

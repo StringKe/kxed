@@ -229,3 +229,46 @@ async fn extra_types_parents_and_attrs_project_cleanly_while_type_mismatch_still
         .expect_err("type mismatch on declared attr must still fail schema validation");
     assert!(matches!(err, AuthzError::Schema(_)), "got {err:?}");
 }
+
+#[tokio::test]
+async fn builtin_debug_inspect_action_passes_schema_validation_for_allow_and_deny() {
+    let mut reg = SchemaRegistry::new();
+    reg.register_entity(EntityTypeSchema::new("Employee").with_member_of(["Group", "Role"]))
+        .unwrap();
+    let policy_src = r#"
+        @id("allow-debug-bar")
+        permit(
+            principal == Employee::"alice",
+            action == Debug::Action::"Inspect",
+            resource == Debug::"bar"
+        );
+    "#;
+    let store = Arc::new(MemoryEntityStore::new());
+    let authorizer = CedarAuthorizer::build(&reg, policy_src, store)
+        .expect("builtin Debug entity and Debug::Action::Inspect must compile");
+
+    let debug_res = EntityUid::new("Debug", "bar").unwrap();
+    let allowed = authorizer
+        .inspect(
+            &AuthzRequest::new(
+                PrincipalUid::new("Employee", "alice").unwrap(),
+                r#"Debug::Action::"Inspect""#,
+            )
+            .with_resource(debug_res.clone(), BTreeMap::new()),
+        )
+        .await
+        .expect("allowed Debug::Action::Inspect must not fail schema validation");
+    assert!(allowed.is_allowed());
+
+    let denied = authorizer
+        .inspect(
+            &AuthzRequest::new(
+                PrincipalUid::new("Employee", "bob").unwrap(),
+                r#"Debug::Action::"Inspect""#,
+            )
+            .with_resource(debug_res, BTreeMap::new()),
+        )
+        .await
+        .expect("denied Debug::Action::Inspect must evaluate cleanly without AuthzError::Schema");
+    assert!(!denied.is_allowed());
+}

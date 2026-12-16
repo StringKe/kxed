@@ -250,24 +250,25 @@ impl Plugin for WebSsrPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<WebSsrConfig>()?;
-        let dir = self
-            .dir
-            .clone()
-            .or_else(|| config.dir.clone())
-            .ok_or_else(|| PluginError::config("web_ssr.dir must be configured"))?;
+        let dir = self.dir.clone().or_else(|| config.dir.clone());
+        let dir = dir.ok_or_else(|| PluginError::config("web_ssr.dir must be configured"))?;
         let origin_raw = self
             .origin
-            .clone()
-            .or_else(|| config.origin.clone())
-            .unwrap_or_else(|| "http://127.0.0.1".to_owned());
+            .as_deref()
+            .or(config.origin.as_deref())
+            .unwrap_or("http://127.0.0.1");
         let origin =
-            validate_origin(&origin_raw).map_err(|err| PluginError::config(err.to_string()))?;
+            validate_origin(origin_raw).map_err(|err| PluginError::config(err.to_string()))?;
 
         let verified = verify_dist_artifacts(&dir)
             .map_err(|err| PluginError::message(format!("web_ssr startup verify failed: {err}")))?;
 
         let resolved = config.resolve_limits(&self.limits);
-        let csp_policy = self.csp_policy.clone().or_else(|| config.csp_policy.clone());
+        let csp_policy = self
+            .csp_policy
+            .as_ref()
+            .or(config.csp_policy.as_ref())
+            .cloned();
         if let Some(policy) = &csp_policy {
             validate_csp_policy(policy).map_err(PluginError::config)?;
         }
@@ -300,8 +301,7 @@ impl Plugin for WebSsrPlugin {
         let api_version = ctx
             .app_state()
             .get::<Arc<kxed_runtime::procedure::RpcState>>()
-            .map(|s| s.api_version())
-            .unwrap_or(1);
+            .map_or(1, |s| s.api_version());
 
         let state = Arc::new(WebSsrState {
             web_dir: dir.join("web"),

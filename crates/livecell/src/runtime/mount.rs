@@ -155,7 +155,15 @@ impl LivecellRuntime {
         let render_us = super::trace::elapsed_us(render_started);
         let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
         if let Some(pattern) = pattern.as_deref() {
-            super::trace::record_mount(path, pattern, mount_us, render_us, rendered.html.len(), descriptors.len(), topics.len());
+            super::trace::record_mount(
+                path,
+                pattern,
+                mount_us,
+                render_us,
+                rendered.html.len(),
+                descriptors.len(),
+                topics.len(),
+            );
         }
         if let Err(error) = self
             .inner

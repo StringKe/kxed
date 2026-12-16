@@ -2,9 +2,7 @@
 
 use super::injection::{DebugBarInjection, DebugBarSummary};
 use super::redact::{redact_fields, truncate_text};
-use super::types::{
-    TraceEntry, TraceLogRecord, TraceSeverity, TraceSpanRecord, TraceThresholds,
-};
+use super::types::{TraceEntry, TraceLogRecord, TraceSeverity, TraceSpanRecord, TraceThresholds};
 use crate::sync::atomic::{AtomicUsize, Ordering};
 use crate::sync::Mutex;
 use std::collections::BTreeMap;
@@ -156,10 +154,7 @@ impl DebugTraceSession {
             guard.truncated = true;
             return;
         }
-        let bucket = guard
-            .panels
-            .entry(entry.panel_id.to_string())
-            .or_default();
+        let bucket = guard.panels.entry(entry.panel_id.to_string()).or_default();
         if bucket.len() >= self.limits.max_entries_per_panel {
             guard.truncated = true;
             return;

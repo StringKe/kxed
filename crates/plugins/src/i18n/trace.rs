@@ -14,20 +14,22 @@ pub(crate) struct I18nTraceContributor;
 
 impl TraceContributor for I18nTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(I18N_PANEL_ID, "debug-panel-i18n", "i18n")
-            .with_category(TracePanelCategory::Render)
-            .with_order(70)
-            .with_view(TracePanelView::KeyValue)
-            .with_columns(vec![
-                TraceColumnSpec::new("op", "debug-col-op", "Event")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("locale", "debug-col-locale", "Locale")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("summary", "debug-col-summary", "Key / Source")
-                    .with_format(TraceColumnFormat::Code),
-                TraceColumnSpec::new("status", "debug-col-status", "Status")
-                    .with_format(TraceColumnFormat::Status),
-            ])]
+        vec![
+            TracePanelDescriptor::new(I18N_PANEL_ID, "debug-panel-i18n", "i18n")
+                .with_category(TracePanelCategory::Render)
+                .with_order(70)
+                .with_view(TracePanelView::KeyValue)
+                .with_columns(vec![
+                    TraceColumnSpec::new("op", "debug-col-op", "Event")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("locale", "debug-col-locale", "Locale")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("summary", "debug-col-summary", "Key / Source")
+                        .with_format(TraceColumnFormat::Code),
+                    TraceColumnSpec::new("status", "debug-col-status", "Status")
+                        .with_format(TraceColumnFormat::Status),
+                ]),
+        ]
     }
 
     fn summarize(

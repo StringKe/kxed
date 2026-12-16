@@ -103,7 +103,14 @@ impl Cache {
             Ok(None) => "miss",
             Err(_) => "error",
         };
-        crate::cache::trace::record_op("get", self.backend_name(), key, outcome, started, res.is_err());
+        crate::cache::trace::record_op(
+            "get",
+            self.backend_name(),
+            key,
+            outcome,
+            started,
+            res.is_err(),
+        );
         res
     }
 
@@ -144,7 +151,14 @@ impl Cache {
             Backend::Custom(custom) => custom.insert(key, value, ttl).await,
         };
         if let Some(key_str) = key_str.as_deref() {
-            crate::cache::trace::record_op("set", self.backend_name(), key_str, if res.is_ok() { "ok" } else { "error" }, started, res.is_err());
+            crate::cache::trace::record_op(
+                "set",
+                self.backend_name(),
+                key_str,
+                if res.is_ok() { "ok" } else { "error" },
+                started,
+                res.is_err(),
+            );
         }
         res
     }
@@ -226,7 +240,14 @@ impl Cache {
             Backend::Sql(sql) => sql.invalidate(key).await,
             Backend::Custom(custom) => custom.invalidate(key).await,
         };
-        crate::cache::trace::record_op("invalidate", self.backend_name(), key, if res.is_ok() { "ok" } else { "error" }, started, res.is_err());
+        crate::cache::trace::record_op(
+            "invalidate",
+            self.backend_name(),
+            key,
+            if res.is_ok() { "ok" } else { "error" },
+            started,
+            res.is_err(),
+        );
         res
     }
 

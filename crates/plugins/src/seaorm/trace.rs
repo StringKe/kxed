@@ -18,22 +18,24 @@ pub(crate) struct SeaOrmTraceContributor;
 
 impl TraceContributor for SeaOrmTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(SQL_PANEL_ID, "debug-panel-sql", "SQL")
-            .with_category(TracePanelCategory::Data)
-            .with_order(20)
-            .with_view(TracePanelView::Table)
-            .with_columns(vec![
-                TraceColumnSpec::new("operation", "debug-col-op", "Op")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("sql", "debug-col-sql", "Statement")
-                    .with_format(TraceColumnFormat::Code),
-                TraceColumnSpec::new("backend", "debug-col-backend", "Backend")
-                    .with_format(TraceColumnFormat::Badge),
-                TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                    .with_format(TraceColumnFormat::Duration),
-                TraceColumnSpec::new("status", "debug-col-status", "Status")
-                    .with_format(TraceColumnFormat::Status),
-            ])]
+        vec![
+            TracePanelDescriptor::new(SQL_PANEL_ID, "debug-panel-sql", "SQL")
+                .with_category(TracePanelCategory::Data)
+                .with_order(20)
+                .with_view(TracePanelView::Table)
+                .with_columns(vec![
+                    TraceColumnSpec::new("operation", "debug-col-op", "Op")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("sql", "debug-col-sql", "Statement")
+                        .with_format(TraceColumnFormat::Code),
+                    TraceColumnSpec::new("backend", "debug-col-backend", "Backend")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                        .with_format(TraceColumnFormat::Duration),
+                    TraceColumnSpec::new("status", "debug-col-status", "Status")
+                        .with_format(TraceColumnFormat::Status),
+                ]),
+        ]
     }
 
     fn summarize(

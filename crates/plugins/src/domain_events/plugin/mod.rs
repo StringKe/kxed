@@ -262,11 +262,9 @@ impl Plugin for DomainEventsPlugin {
             instance_id,
             Arc::clone(&wake),
         ));
-        let dispatcher = DomainEventDispatcher::new(
-            Arc::clone(&store),
-            Arc::new(self.subscriptions.clone()),
-        )
-        .with_app_ctx(AppCtx::new(ctx.app_state()));
+        let dispatcher =
+            DomainEventDispatcher::new(Arc::clone(&store), Arc::new(self.subscriptions.clone()))
+                .with_app_ctx(AppCtx::new(ctx.app_state()));
 
         let service = DomainEvents::new(DomainEventsInner {
             service_name: self.service_name.clone(),

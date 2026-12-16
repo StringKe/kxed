@@ -118,6 +118,7 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
         ("Role", json!({ "memberOfTypes": ["Role"] })),
         ("System", json!({})),
         ("Resource", json!({})),
+        ("Debug", json!({})),
     ] {
         if !all_entity_names.contains(builtin) {
             let entry = namespaces.entry(String::new()).or_default();
@@ -127,6 +128,7 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
     }
     principal_types.insert("System".to_owned());
     resource_types.insert("Resource".to_owned());
+    resource_types.insert("Debug".to_owned());
 
     // 过滤掉 Group / Role 作为直接 principal 的默认集合，保留显式主体与 System。
     let effective_principals: Vec<String> = principal_types
@@ -186,6 +188,7 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
             "Ops",
             &["ManageOps", "ManageQueues", "ManageDeadLetters"][..],
         ),
+        ("Debug", &["Inspect"][..]),
     ] {
         let entry = namespaces.entry(ns.to_owned()).or_default();
         for builtin_action in actions {

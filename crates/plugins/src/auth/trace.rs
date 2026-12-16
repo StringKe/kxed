@@ -180,7 +180,10 @@ pub(crate) fn record_filter_plan(request: &FilterRequest, plan: &FilterPlan, dur
         TraceEntry::new(
             CEDAR_PANEL_ID,
             "cedar.plan_filter",
-            format!("{} ({}) -> {}", request.action, request.resource_type, plan_kind),
+            format!(
+                "{} ({}) -> {}",
+                request.action, request.resource_type, plan_kind
+            ),
         )
         .with_duration_us(duration_us)
         .with_field("principal", request.principal.to_string())

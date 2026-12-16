@@ -174,7 +174,9 @@ impl Plugin for SessionPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        ctx.register_trace_contributor(std::sync::Arc::new(crate::session::trace::SessionTraceContributor))?;
+        ctx.register_trace_contributor(std::sync::Arc::new(
+            crate::session::trace::SessionTraceContributor,
+        ))?;
         let probe = ctx.process_local_probe()?;
         let Some(locality) = self.known_locality(&probe)? else {
             return Ok(());
