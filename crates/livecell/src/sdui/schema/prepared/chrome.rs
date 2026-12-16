@@ -306,7 +306,6 @@ impl PreparedField<'_> {
     pub(super) fn tooltip_panel_id(&self) -> String {
         tooltip_id(&self.tooltip_key())
     }
-
 }
 
 fn render_affix(content: &str, sink: &mut RenderSink<'_>) {

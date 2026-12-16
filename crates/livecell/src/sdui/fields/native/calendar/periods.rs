@@ -147,7 +147,8 @@ impl Calendar {
 
     pub(super) fn render_years_grid(&self, year: i32, sink: &mut RenderSink<'_>) {
         let start = decade_start(year);
-        let years = (start - 1..=start + 10).filter(|entry| (FIRST_YEAR..=LAST_YEAR).contains(entry));
+        let years =
+            (start - 1..=start + 10).filter(|entry| (FIRST_YEAR..=LAST_YEAR).contains(entry));
         let stop = tab_stop(
             years.map(|entry| (entry, self.year_blocked(entry))),
             self.selected.map(|date| date.year),

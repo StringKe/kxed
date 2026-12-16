@@ -342,7 +342,12 @@ fn value_calls_promote_to_field_updates_while_cursor_moves_stay_consumed() {
         call(FIELD_NEXT, vec![json!("flow")]),
         call(FIELD_PREV, vec![json!("pager")]),
     ] {
-        assert_eq!(apply(&mut step), Ok(FieldApply::Consumed), "{}", step.target);
+        assert_eq!(
+            apply(&mut step),
+            Ok(FieldApply::Consumed),
+            "{}",
+            step.target
+        );
         assert!(step.target.starts_with("$field."));
     }
 }

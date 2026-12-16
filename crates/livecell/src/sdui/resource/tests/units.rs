@@ -58,7 +58,9 @@ fn form_state_is_dirty_only_while_a_touched_value_differs_from_the_loaded_one() 
     let mut form = FormState::new();
     form.fill(json!({"title": "initial", "tags": ["a"], "lines": [{"sku": "A"}]}));
     let mut apply = |target: &str, store: Value| {
-        let value = crate::store::get_path(&store, target).cloned().unwrap_or(Value::Null);
+        let value = crate::store::get_path(&store, target)
+            .cloned()
+            .unwrap_or(Value::Null);
         assert!(form.apply(
             &update_event(&format!("field:{target}"), value),
             FieldView::from_store(&store)
@@ -69,7 +71,10 @@ fn form_state_is_dirty_only_while_a_touched_value_differs_from_the_loaded_one() 
     assert!(!apply("title", json!({"title": "initial"})));
     assert!(apply("tags", json!({"tags": ["a", "b"]})));
     assert!(!apply("tags", json!({"tags": ["a"]})));
-    assert!(apply("lines", json!({"lines": [{"sku": "A"}, {"sku": "B"}]})));
+    assert!(apply(
+        "lines",
+        json!({"lines": [{"sku": "A"}, {"sku": "B"}]})
+    ));
     assert!(!apply("lines", json!({"lines": [{"sku": "A"}]})));
     // 集合操作补给条目的 id 不算改动。
     assert!(!apply("lines", json!({"lines": [{"id": "1", "sku": "A"}]})));

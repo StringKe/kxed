@@ -292,8 +292,7 @@ fn same(left: Option<&Value>, right: Option<&Value>) -> bool {
             .filter(|key| *key != "id" || (left.contains_key("id") && right.contains_key("id")))
             .all(|key| same(left.get(key), right.get(key))),
         (Some(Value::Array(left)), Some(Value::Array(right))) => {
-            left.len() == right.len()
-                && left.iter().zip(right).all(|(l, r)| same(Some(l), Some(r)))
+            left.len() == right.len() && left.iter().zip(right).all(|(l, r)| same(Some(l), Some(r)))
         }
         (left, right) => left == right,
     }

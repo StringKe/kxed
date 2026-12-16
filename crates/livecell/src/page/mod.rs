@@ -11,9 +11,9 @@ mod style_bundle;
 mod theme;
 
 pub use document::{CommandTransport, PushTransport};
-pub use style_bundle::STYLE_CSS;
 pub use notices::NoticeCopy;
 pub use static_doc::StaticDocumentOptions;
+pub use style_bundle::STYLE_CSS;
 #[allow(unused_imports)]
 pub use theme::{PanelTheme, Radius, ThemePreference};
 

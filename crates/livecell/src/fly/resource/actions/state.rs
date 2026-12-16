@@ -209,7 +209,9 @@ impl ActionState {
     }
 
     pub fn apply(&mut self, event: &ComponentEvent, fields: FieldView<'_>) -> bool {
-        self.forms.values_mut().any(|form| form.apply(event, fields))
+        self.forms
+            .values_mut()
+            .any(|form| form.apply(event, fields))
     }
 
     /// `actions()` 声明的内置导出/导入动作；按触发事件目标匹配。
