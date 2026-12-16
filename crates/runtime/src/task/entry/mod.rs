@@ -61,6 +61,8 @@ pub(crate) struct Entry {
     terminal: Terminal,
     /// 标记终态由处理器 panic 触发，避免 `failed` 结算路径重复上报异常。
     panicked: AtomicBool,
+    /// 当前 attempt 是否通过 `TaskCtx::suppress_heartbeat()` 主动抑制本次 Cron 心跳日志。
+    heartbeat_suppressed: Arc<std::sync::atomic::AtomicBool>,
     state: Mutex<EntryState>,
 }
 
@@ -160,6 +162,7 @@ impl Entry {
             terminal: Terminal::new(inflight),
             idle,
             panicked: AtomicBool::new(false),
+            heartbeat_suppressed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             state: Mutex::new(EntryState {
                 status: if scheduled {
                     TaskStatus::Scheduled
@@ -203,6 +206,20 @@ impl Entry {
 
     pub fn has_panicked(&self) -> bool {
         self.panicked.load(Ordering::Acquire)
+    }
+
+    pub fn heartbeat_suppressed_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        Arc::clone(&self.heartbeat_suppressed)
+    }
+
+    pub fn reset_heartbeat_suppression(&self) {
+        self.heartbeat_suppressed
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+
+    pub fn is_heartbeat_suppressed(&self) -> bool {
+        self.heartbeat_suppressed
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 
     fn lock(&self) -> MutexGuard<'_, EntryState> {

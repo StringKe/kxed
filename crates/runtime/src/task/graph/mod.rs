@@ -153,6 +153,7 @@ impl GraphRoot {
             app: crate::task::context::deadline::app_until(&self.app, self.context_deadline),
             actor: self.actor.clone(),
             attempt_control: None,
+            heartbeat_suppressed: self.entry.heartbeat_suppressed_flag(),
         }
     }
 

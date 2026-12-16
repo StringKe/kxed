@@ -87,6 +87,7 @@ impl GraphExecution {
             ),
             actor: self.actor.clone(),
             attempt_control: None,
+            heartbeat_suppressed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 

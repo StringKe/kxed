@@ -5,6 +5,7 @@ mod context;
 mod error;
 mod graph;
 mod health;
+mod heartbeat;
 mod lifecycle;
 mod probe;
 mod state;
@@ -22,6 +23,10 @@ pub use error::{PluginError, PluginPhase};
 pub use graph::{CleanupBarrier, PluginRegistry};
 pub use health::{
     HealthGate, HealthVerdict, PluginActivation, PluginHealth, PluginReadiness, PluginStatus,
+};
+pub use heartbeat::{
+    emit_app_heartbeat, emit_heartbeat, resolve_heartbeat_service, HeartbeatLoop, HeartbeatOutcome,
+    HEARTBEAT_LOG_TARGET,
 };
 pub use lifecycle::{PluginManager, PLUGIN_SHUTDOWN_DEADLINE};
 pub(crate) use probe::RegisteredPlugins;

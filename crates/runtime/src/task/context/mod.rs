@@ -2,7 +2,7 @@ use crate::task::contract::TaskFuture;
 use crate::task::{ChildKey, IdempotencyKey, MapEmitError, TaskControlError, TaskId, TaskMode};
 use std::collections::HashSet;
 use std::fmt::{Debug, Formatter};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::SystemTime;
 mod attempt;
@@ -35,6 +35,8 @@ pub struct TaskCtx {
     pub(crate) actor: kxed_core::audit::Actor,
     /// 只有 Normal Task attempt 才有，转发执行时进度经控制面送回持有 attempt 的进程；其余上下文的检查点与推迟返回 `Unsupported`。
     pub(crate) attempt_control: Option<Arc<AttemptControl>>,
+    /// 标记本次执行是否抑制 Cron 自动心跳输出（适用于部分失败仍返回 `Ok` 的批处理任务）。
+    pub(crate) heartbeat_suppressed: Arc<AtomicBool>,
 }
 
 impl TaskCtx {
@@ -94,6 +96,16 @@ impl TaskCtx {
     pub fn drain_token(&self) -> CancellationToken {
         self.drain.clone()
     }
+
+    /// 抑制本次执行结算后的 Cron 自动心跳日志：适用于部分子项失败但任务以 `Ok` 收尾的场景。
+    pub fn suppress_heartbeat(&self) {
+        self.heartbeat_suppressed.store(true, Ordering::Release);
+    }
+
+    /// 查询本次执行是否已标记抑制 Cron 自动心跳日志。
+    pub fn is_heartbeat_suppressed(&self) -> bool {
+        self.heartbeat_suppressed.load(Ordering::Acquire)
+    }
 }
 
 #[cfg(test)]
@@ -111,6 +123,7 @@ impl TaskCtx {
             app: kxed_core::AppCtx::new(Default::default()),
             actor: kxed_core::audit::Actor::system(),
             attempt_control: None,
+            heartbeat_suppressed: Arc::new(AtomicBool::new(false)),
         }
     }
 }

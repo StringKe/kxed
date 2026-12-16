@@ -110,6 +110,7 @@ pub(in crate::task::runtime) fn run_worker(
             None => app.clone(),
         };
         let control = attempt_control(&work);
+        entry.reset_heartbeat_suppression();
         let context = TaskCtx {
             id: entry.id,
             attempt: work.attempt,
@@ -122,6 +123,7 @@ pub(in crate::task::runtime) fn run_worker(
             app: crate::task::context::deadline::app_until(&scoped_app, work.context_deadline),
             actor: work.actor.clone(),
             attempt_control: Some(control.clone()),
+            heartbeat_suppressed: entry.heartbeat_suppressed_flag(),
         };
         let runner = work.runner.clone();
         let middleware = crate::task::middleware::for_runner(&middleware, runner.as_ref());

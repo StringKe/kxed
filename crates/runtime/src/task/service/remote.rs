@@ -270,5 +270,6 @@ fn remote_context(
             .clone()
             .unwrap_or_else(kxed_core::audit::Actor::system),
         attempt_control,
+        heartbeat_suppressed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     }
 }

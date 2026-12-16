@@ -34,6 +34,7 @@ pub(in crate::task::runtime) fn run_child(
             app: crate::task::context::deadline::app_until(&root.app, root.context_deadline),
             actor: root.actor.clone(),
             attempt_control: None,
+            heartbeat_suppressed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
         let kind = work.kind;
         let runner = work.runner.clone();
