@@ -172,6 +172,84 @@ async fn valid_session_without_permission_still_returns_403_without_clearing_coo
 }
 
 #[tokio::test]
+async fn unauthenticated_browser_html_get_redirects_without_cookie_while_api_and_passthrough_stay_403(
+) {
+    let mut fixture = Fixture::boot().await;
+
+    // 1) 无 Cookie 匿名浏览器 HTML GET 导航（如刚退出登录或首次访问）303 跳转登录页并保留 return_to，不下发多余清理 Cookie。
+    let nav = Request::builder()
+        .method("GET")
+        .uri("/t/alpha/work?tab=2")
+        .header(header::ACCEPT, "text/html,application/xhtml+xml")
+        .header("sec-fetch-mode", "navigate")
+        .body(Body::empty())
+        .unwrap();
+    let nav_resp = fixture.browser.router.clone().oneshot(nav).await.unwrap();
+    assert_eq!(nav_resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        nav_resp
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/account/login?return_to=%2Ft%2Falpha%2Fwork%3Ftab%3D2")
+    );
+    assert!(
+        nav_resp.headers().get(header::SET_COOKIE).is_none(),
+        "anonymous browser redirect without cookie must not emit removal Set-Cookie"
+    );
+
+    // 2) 无 Cookie 的 JSON / XHR / Bearer 请求保持 403，不重定向。
+    for req in [
+        Request::builder()
+            .method("GET")
+            .uri("/t/alpha/work?tab=2")
+            .header(header::ACCEPT, "application/json")
+            .body(Body::empty())
+            .unwrap(),
+        Request::builder()
+            .method("GET")
+            .uri("/t/alpha/work?tab=2")
+            .header(header::ACCEPT, "text/html")
+            .header("x-requested-with", "XMLHttpRequest")
+            .body(Body::empty())
+            .unwrap(),
+        Request::builder()
+            .method("GET")
+            .uri("/t/alpha/work?tab=2")
+            .header(header::ACCEPT, "text/html")
+            .header(header::AUTHORIZATION, "Basic dXNlcjpwYXNz")
+            .body(Body::empty())
+            .unwrap(),
+    ] {
+        let resp = fixture.browser.router.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        assert!(resp.headers().get(header::LOCATION).is_none());
+    }
+
+    // 3) 显式标记 SiteAuthPolicy::Passthrough 的站点不劫持 403 跳后台登录页。
+    let mut passthrough = Request::builder()
+        .method("GET")
+        .uri("/t/alpha/work")
+        .header(header::ACCEPT, "text/html")
+        .body(Body::empty())
+        .unwrap();
+    passthrough.extensions_mut().insert(std::sync::Arc::new(
+        kxed_web_site::SitePolicy::new().with_auth(kxed_web_site::SiteAuthPolicy::Passthrough),
+    ));
+    let passthrough_resp = fixture
+        .browser
+        .router
+        .clone()
+        .oneshot(passthrough)
+        .await
+        .unwrap();
+    assert_eq!(passthrough_resp.status(), StatusCode::FORBIDDEN);
+    assert!(passthrough_resp.headers().get(header::LOCATION).is_none());
+
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn sessions_page_renders_all_timestamps_in_requested_timezone_with_offset_tooltip() {
     let mut fixture = Fixture::new_localized().await;
     fixture.browser.login().await;

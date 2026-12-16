@@ -15,6 +15,7 @@ pub use kxed_utils::head::{
     HeadTagError, OpenGraph, PageHead, SoftwareJsonLd, TwitterCard,
 };
 pub use site::{
-    AppCtxSite, HostCaptures, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite,
-    SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy,
+    AppCtxSite, HostCaptures, SiteAuthPolicy, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
+    SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+    SiteTemplatePolicy,
 };

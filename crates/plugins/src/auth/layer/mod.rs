@@ -1,6 +1,8 @@
 pub(crate) mod anonymous;
 pub(crate) mod cookie_fallback;
 pub(crate) mod path_policy;
+#[cfg(test)]
+mod path_policy_tests;
 mod resolve;
 #[cfg(test)]
 mod tests;
@@ -26,8 +28,7 @@ use axum::response::Response;
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
 use kxed_core::{canonical_path, AppErr, Identity, RequestContext};
-#[cfg(feature = "auth-session")]
-use kxed_web_site::SitePolicy;
+use kxed_web_site::{SiteAuthPolicy, SitePolicy};
 #[cfg(feature = "auth-session")]
 use resolve::SessionCredential;
 use resolve::{
@@ -187,9 +188,13 @@ where
     let path = path.as_ref();
     let primary = runtime.guards.guard_for_canonical(path);
     let guard = Some(primary);
+    let site_policy = SitePolicy::from_extensions(request.extensions());
+    let site_auth = site_policy
+        .map(|policy| policy.auth)
+        .unwrap_or(SiteAuthPolicy::Default);
     let mode = runtime
         .guards
-        .path_mode_for_request(request.method(), raw_path, path);
+        .path_mode_for_request(site_auth, request.method(), raw_path, path);
     // 透传路径跳过全部凭据提取与校验，原样保留 Authorization 头且不注入任何 Cookie 身份。
     if mode == path_policy::PathAuthMode::Passthrough {
         metrics.record(guard, AuthOutcome::Anonymous);
@@ -198,8 +203,7 @@ where
     }
     let required = mode == path_policy::PathAuthMode::Required;
     #[cfg(feature = "auth-session")]
-    let stateless_session = SitePolicy::from_extensions(request.extensions())
-        .is_some_and(|policy| policy.session.is_stateless());
+    let stateless_session = site_policy.is_some_and(|policy| policy.session.is_stateless());
     let credentials = match extract_bearer(&request, runtime.max_bearer_bytes) {
         Ok(token) => Credentials {
             token,

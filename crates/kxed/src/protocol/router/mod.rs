@@ -33,6 +33,7 @@ pub(crate) use host_dispatch::{normalize_host_binding, HostDispatch, HostDispatc
 use kxed_core::auth::RouteAuthDecl;
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
+use kxed_web_site::SitePolicy;
 pub(crate) use mount::AxumMount;
 pub use resource::ResourceRoutes;
 use site_policy::{HostRedirectRule, SitePolicyScope};
@@ -54,6 +55,7 @@ pub struct Router<Scope = TopLevel> {
     host_entries: Vec<host::HostEntry>,
     host_patterns: Vec<host::PatternHostEntry>,
     host_redirects: Vec<HostRedirectRule>,
+    host_site_policies: Vec<(String, SitePolicy)>,
     /// 外层各组前缀的拼接，顶层为空。
     prefix: String,
     /// 组的在组的闭包返回后套上，顶层的在 [`Router::finish`] 套上，所以与书写位置无关。
@@ -96,6 +98,7 @@ impl<Scope> Router<Scope> {
             host_entries: Vec::new(),
             host_patterns: Vec::new(),
             host_redirects: Vec::new(),
+            host_site_policies: Vec::new(),
             prefix,
             layers: Vec::new(),
             error_formatters: Vec::new(),

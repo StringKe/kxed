@@ -1,5 +1,6 @@
-//! 被吊销或已失效会话的浏览器 HTML GET 导航重定向中间件：携带旧会话/SSO Cookie 访问受保护页面收到 403/401 且会话失效时，
-//! 清空失效 Cookie 并 303 重定向回登录页；已认证但无权限或 AJAX/JSON/API 请求保留原 401/403。
+//! 未登录或会话已失效的浏览器 HTML GET 导航重定向中间件：
+//! 受保护页面收到 403/401 时，未登录或会话已失效则 303 重定向回登录页（携带失效 Cookie 时一并清理）；
+//! 已登录且会话有效但无权限的请求，以及 AJAX/JSON/API 请求保留原 401/403。
 
 use super::pages::sign_in_again;
 use crate::livecell::fly::FlyAccounts;
@@ -88,6 +89,11 @@ async fn redirect_revoked_session_html_get(
     if request.method() != Method::GET {
         return next.run(request).await;
     }
+    if kxed_web_site::SitePolicy::from_extensions(request.extensions())
+        .is_some_and(|policy| policy.auth == kxed_web_site::SiteAuthPolicy::Passthrough)
+    {
+        return next.run(request).await;
+    }
     let path = request.uri().path();
     if is_public_account_entry(&state.accounts, path) {
         return next.run(request).await;
@@ -108,7 +114,8 @@ async fn redirect_revoked_session_html_get(
     let has_sso_cookie = sso.enabled && has_cookie(request.headers(), sso.effective_cookie_name());
     let carried_auth_cookie =
         has_session_cookie || has_sso_cookie || session.as_ref().is_some_and(|s| s.id().is_some());
-    if !carried_auth_cookie {
+    // 账户路由自身处理无 Cookie 跳转；仅在携带旧 Cookie 时介入清理失效会话。
+    if is_account && !carried_auth_cookie {
         return next.run(request).await;
     }
 

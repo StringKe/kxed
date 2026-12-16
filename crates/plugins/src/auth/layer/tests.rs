@@ -140,6 +140,136 @@ async fn stateless_policy_keeps_bearer_jwt_authentication_working() {
     running.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn site_auth_policy_controls_required_anonymous_and_passthrough_per_request() {
+    use kxed_web_site::SiteAuthPolicy;
+
+    let mut running = base_harness()
+        .plugin(AuthPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let config = running.config::<AuthConfig>().unwrap();
+    let guards = running.state::<AuthGuards>().unwrap();
+    let runtime = AuthRuntime::compile(
+        &config,
+        guards,
+        running.state::<AuthMetrics>().unwrap(),
+        ActorIdKind::Varchar(64),
+        Arc::new(super::StatelessCookieFallback::default()),
+    )
+    .unwrap();
+    let router = Router::new()
+        .route(
+            "/private",
+            get(
+                |context: RequestContext, headers: axum::http::HeaderMap| async move {
+                    let who = context
+                        .identity()
+                        .map_or_else(|| "anonymous".to_owned(), |id| id.subject().to_owned());
+                    let raw_auth = headers
+                        .get(AUTHORIZATION)
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("none");
+                    format!("{who}|{raw_auth}")
+                },
+            ),
+        )
+        .route("/public", get(who))
+        .layer(AuthLayer(runtime));
+
+    let with_site_auth = |path: &str, auth_header: Option<&str>, site_auth: SiteAuthPolicy| {
+        let mut builder = Request::builder().uri(path);
+        if let Some(value) = auth_header {
+            builder = builder.header(AUTHORIZATION, value);
+        }
+        let mut request = builder.body(Body::empty()).unwrap();
+        request
+            .extensions_mut()
+            .insert(RequestContext::new("test", AppState::default()));
+        request
+            .extensions_mut()
+            .insert(Arc::new(SitePolicy::new().with_auth(site_auth)));
+        request
+    };
+
+    // Passthrough 跳过全部凭据校验并原样保留自定义 Authorization 头。
+    assert_eq!(
+        send(
+            &router,
+            with_site_auth(
+                "/private",
+                Some("Bearer custom-tus-token"),
+                SiteAuthPolicy::Passthrough
+            )
+        )
+        .await,
+        (
+            StatusCode::OK,
+            "anonymous|Bearer custom-tus-token".to_owned()
+        )
+    );
+    // Anonymous 放行无凭据访问，同时仍对携带的合法 JWT 解析身份、对非法 Bearer 拒绝。
+    assert_eq!(
+        send(
+            &router,
+            with_site_auth("/private", None, SiteAuthPolicy::Anonymous)
+        )
+        .await,
+        (StatusCode::OK, "anonymous|none".to_owned())
+    );
+    let token = bearer_jwt("jwt-alice");
+    assert_eq!(
+        send(
+            &router,
+            with_site_auth(
+                "/private",
+                Some(&format!("Bearer {token}")),
+                SiteAuthPolicy::Anonymous
+            )
+        )
+        .await,
+        (StatusCode::OK, format!("jwt-alice|Bearer {token}"))
+    );
+    assert_eq!(
+        send(
+            &router,
+            with_site_auth(
+                "/private",
+                Some("Bearer invalid.jwt.token"),
+                SiteAuthPolicy::Anonymous
+            )
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    // Required 覆盖全局 anonymous_paths（/public），无凭据一律拒绝 401。
+    assert_eq!(
+        send(
+            &router,
+            with_site_auth("/public", None, SiteAuthPolicy::Required)
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(
+            &router,
+            with_site_auth(
+                "/public",
+                Some(&format!("Bearer {token}")),
+                SiteAuthPolicy::Required
+            )
+        )
+        .await,
+        (StatusCode::OK, "jwt-alice".to_owned())
+    );
+
+    running.shutdown().await.unwrap();
+}
+
 #[cfg(feature = "auth-session")]
 mod session_tests {
     use super::*;

@@ -142,8 +142,8 @@ pub mod http {
     };
     pub use kxed_web_site::{
         escape_json_ld_raw, serialize_json_ld, AppCtxSite, ArticleJsonLd, HeadAlternate,
-        HeadPreload, OpenGraph, PageHead, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
-        SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+        HeadPreload, OpenGraph, PageHead, SiteAuthPolicy, SiteCsrfPolicy, SiteLocalePolicy,
+        SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
         SiteTemplatePolicy, SoftwareJsonLd, TwitterCard,
     };
 

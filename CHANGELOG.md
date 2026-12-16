@@ -6,6 +6,12 @@
 
 ### 新增
 
+- **多域名同进程根路径后台支持：按 Host 认证策略隔离、未登录/无权限分流、Livecell 多 Host 回退与登录页静态路径自动匿名登记（`kxed-web-site`、`kxed-plugins`、`kxed`）**。
+  - 新增 `SiteAuthPolicy::{Default, Required, Anonymous, Passthrough}`、`SitePolicy::with_auth` 与 `Router::host_site_policy` / `hosts_site_policy`：`AuthLayer` 按前置 `SitePolicy::auth` 决定各域名与路径组的认证策略，支持公开域匿名或凭据透传、后台域强制要求登录并隔绝其他域名 `.public()` 路由（如 `GET /{code}`）的串扰，单站点默认行为保持不变。
+  - `FlyAccountPlugin` 重定向中间件区分未登录与已登录无权限：浏览器 HTML GET 未携带登录态时 303 重定向至 `/account/login?return_to=...`（不附多余清 Cookie 头），已登录且会话有效但无权限仍返回 `403 Forbidden`，`SiteAuthPolicy::Passthrough` 站点与 AJAX/JSON/API 请求不被劫持。
+  - `LivecellPlugin` 新增 `with_hosts(...)` 并支持重复调用 `with_host(...)` 绑定多个后台域名（如生产域与 `127.0.0.1`/`localhost`）；命中后台域名时未匹配 Livecell 的路径（`/admin*` 301、`/api/*` 与应用自有路由）回退主路由，并保留 `GET {endpoint}` 的 WebSocket/能力发现路由；非后台域名仍与 Livecell 隔离。
+  - `LivecellPlugin::build` 自动向 `AnonymousPaths` 登记 `{endpoint}/assets`、`{endpoint}/style.css`、`{endpoint}/runtime.js`、`{endpoint}/favicon.svg` 与 `{endpoint}/locale` 为匿名可达（与 `check_config` 一致），`POST {endpoint}`、`{endpoint}/stream` 与 `{endpoint}/upload` 仍要求认证。
+
 - **OAuth 2.1 授权服务器、OIDC 1.0 身份提供方、RFC 8628 Device Code 与受保护资源端验证（`kxed-plugins`、`kxed`：`auth-oauth-provider`）**。
   - 新增 `kxed::plugins::auth::provider` 子模块与 `OAuthProviderPlugin`（默认 `[oauth_provider].enabled = false` 零开销），提供授权码 + 强制 PKCE S256、Refresh Token 轮换与重放家族吊销、`client_credentials`、JWT（RFC 9068）与 Opaque 双格式令牌、RFC 7009 撤销、RFC 7662 内省、RFC 8414/9728 元数据及 RFC 7591 动态注册。
   - 提供 OIDC 1.0 Discovery、JWKS 双 `kid` 密钥轮换（RS256/ES256，兼容单行转义 `\n` PEM）、ID Token（`at_hash`/`nonce`/`sid`/`acr`/`amr`/`tid`）、`/oauth2/userinfo`、RP-Initiated Logout 与持久化重试的 Back-Channel Logout 1.0（含 `broadcast_backchannel_logout` 全量广播、`StaticClientConfig.client_secret_env` 独立环境变量密钥注入、`authenticate_client` 公开复用，以及 `FlySsoConfig::with_session_revoked_hook` 单会话登出联动），以及 RFC 8628 设备码完整状态机。

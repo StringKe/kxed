@@ -1,18 +1,23 @@
-//! `LivecellPlugin::with_host` 的精确域名规范化、请求 Host 提取与路由隔离分发。
+//! `LivecellPlugin::with_host` / `with_hosts` 的精确域名规范化、请求 Host 提取与路由隔离分发。
 
-use axum::extract::{OriginalUri, Request};
+use axum::extract::Request;
 use axum::http::header::HOST;
-use axum::http::{StatusCode, Uri};
-use axum::middleware::{from_fn, Next};
-use axum::response::IntoResponse;
+use axum::http::{Method, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::Router;
+use futures_util::future::BoxFuture;
 use kxed_core::{claims_reserved_http_path, parse_authority, AppErr};
+use std::collections::HashSet;
+use std::convert::Infallible;
+use std::future::Future;
 use std::net::Ipv6Addr;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
+use tower_service::Service;
 
 const MAX_HOST_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
-const INTERNAL_HOST_PREFIX: &str = "/__kxed_livecell_host";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostHeaderError {
@@ -82,61 +87,90 @@ pub(crate) fn normalize_host(raw: &str) -> Result<String, String> {
     })
 }
 
-/// 将 Livecell 路由树按精确 Host 挂载到主路由前：命中该 Host 的请求仅由 `livecell` 处理，其余交由 `fallback`。
-pub(crate) fn mount_host(host: String, livecell: Router, fallback: Router) -> Router {
+/// 将 Livecell 路由树按精确 Host 集合挂载到主路由前：
+/// 命中任一后台 Host 时优先由 `livecell` 处理，未命中的路径（如 `/admin*` 301、`/api/*` 与应用自有路由）回退 `fallback` 主路由；
+/// 非后台 Host 跳过 `livecell` 直接交由 `fallback`，且不可触达 Livecell 端点。
+pub(crate) fn mount_hosts(
+    hosts: HashSet<String>,
+    endpoint: String,
+    livecell: Router,
+    fallback: Router,
+) -> Router {
     if claims_reserved_http_path(&fallback) {
         return fallback;
     }
-    let host = Arc::new(host);
-    let inner = Router::new()
-        .nest_service(INTERNAL_HOST_PREFIX, livecell)
-        .fallback_service(fallback);
-    // 外层 Router 只挂 fallback_service(inner)，使 from_fn 在 inner 路由匹配前执行 URI 改写。
-    Router::new()
-        .fallback_service(inner)
-        .layer(from_fn(move |mut request: Request, next: Next| {
-            let host = Arc::clone(&host);
-            async move {
-                let path = request.uri().path();
-                if path == INTERNAL_HOST_PREFIX
-                    || path
-                        .strip_prefix(INTERNAL_HOST_PREFIX)
-                        .is_some_and(|rest| rest.starts_with('/'))
+    // `livecell` 已套用 CSP/cookie layer；在此后挂 `fallback_service(fallback)` 可让未命中路径原样回退主路由，不被 Livecell CSP 污染。
+    let admin = livecell.fallback_service(fallback.clone());
+    Router::new().fallback_service(HostLivecellService {
+        hosts: Arc::new(hosts),
+        endpoint: Arc::from(endpoint.trim_end_matches('/')),
+        admin,
+        fallback,
+    })
+}
+
+#[derive(Clone)]
+struct HostLivecellService {
+    hosts: Arc<HashSet<String>>,
+    endpoint: Arc<str>,
+    admin: Router,
+    fallback: Router,
+}
+
+impl Service<Request> for HostLivecellService {
+    type Response = Response;
+    type Error = Infallible;
+    type Future = HostLivecellFuture;
+
+    fn poll_ready(&mut self, _context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, request: Request) -> Self::Future {
+        match extract_request_host(&request) {
+            Err(error) => HostLivecellFuture::Immediate(Some(
+                AppErr::bad_request(error.message()).into_response(),
+            )),
+            Ok(Some(req_host)) if self.hosts.contains(&req_host) => {
+                // `GET {endpoint}`（WebSocket 升级与能力发现）经 `WsRoutes` 挂在主路由，不能被 `livecell` 的 POST/QUERY 路由拦成 405。
+                if matches!(*request.method(), Method::GET | Method::HEAD)
+                    && request.uri().path() == self.endpoint.as_ref()
                 {
-                    return StatusCode::NOT_FOUND.into_response();
+                    let mut fallback = self.fallback.clone();
+                    return HostLivecellFuture::Forwarded(Box::pin(fallback.call(request)));
                 }
-                match extract_request_host(&request) {
-                    Err(error) => AppErr::bad_request(error.message()).into_response(),
-                    Ok(Some(req_host)) if req_host == *host => {
-                        // 预先保留 OriginalUri，避免 nest 剥离前缀后把内部前缀泄漏进业务 handler。
-                        if request.extensions().get::<OriginalUri>().is_none() {
-                            let original = request.uri().clone();
-                            request.extensions_mut().insert(OriginalUri(original));
-                        }
-                        let pq = request
-                            .uri()
-                            .path_and_query()
-                            .map(|pq| pq.as_str())
-                            .unwrap_or("/");
-                        let prefixed = if pq.starts_with('/') {
-                            format!("{INTERNAL_HOST_PREFIX}{pq}")
-                        } else {
-                            format!("{INTERNAL_HOST_PREFIX}/{pq}")
-                        };
-                        let mut parts = request.uri().clone().into_parts();
-                        parts.path_and_query = Some(
-                            prefixed
-                                .parse()
-                                .expect("prefixed path_and_query is always valid"),
-                        );
-                        *request.uri_mut() =
-                            Uri::from_parts(parts).expect("prefixed uri is always valid");
-                        next.run(request).await
-                    }
-                    Ok(_) => next.run(request).await,
-                }
+                let mut admin = self.admin.clone();
+                HostLivecellFuture::Forwarded(Box::pin(admin.call(request)))
             }
-        }))
+            Ok(_) => {
+                if request.uri().path() == self.endpoint.as_ref() {
+                    return HostLivecellFuture::Immediate(Some(
+                        StatusCode::NOT_FOUND.into_response(),
+                    ));
+                }
+                let mut fallback = self.fallback.clone();
+                HostLivecellFuture::Forwarded(Box::pin(fallback.call(request)))
+            }
+        }
+    }
+}
+
+enum HostLivecellFuture {
+    Immediate(Option<Response>),
+    Forwarded(BoxFuture<'static, Result<Response, Infallible>>),
+}
+
+impl Future for HostLivecellFuture {
+    type Output = Result<Response, Infallible>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        match self.get_mut() {
+            Self::Immediate(response) => Poll::Ready(Ok(response
+                .take()
+                .expect("HostLivecellFuture polled after completion"))),
+            Self::Forwarded(future) => future.as_mut().poll(context),
+        }
+    }
 }
 
 fn extract_request_host<B>(

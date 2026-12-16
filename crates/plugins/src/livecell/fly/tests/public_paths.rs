@@ -158,3 +158,123 @@ async fn a_required_rule_over_an_account_entry_fails_the_config_check_and_the_bo
         assert!(booted.contains(message), "{required}: {booted}");
     }
 }
+
+#[tokio::test]
+async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_protecting_commands()
+{
+    use crate::livecell::LivecellPlugin;
+
+    let accounts = accounts();
+    let mut running = harness(accounts, &[("auth.default_policy", json!("required"))])
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(LivecellPlugin::new())
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let guards = running.require_state::<AuthGuards>().unwrap();
+
+    // 登录页静态资源与语言切换自动匿名可达，无需应用在 auth.anonymous_paths 手工登记。
+    for path in [
+        "/_livecell/style.css",
+        "/_livecell/runtime.js",
+        "/_livecell/favicon.svg",
+        "/_livecell/assets/livecell.css",
+        "/_livecell/locale",
+    ] {
+        assert_eq!(guards.requires_identity(path), Some(false), "{path}");
+    }
+    for path in [
+        "/_livecell/style.css",
+        "/_livecell/runtime.js",
+        "/_livecell/favicon.svg",
+    ] {
+        assert_eq!(status(&router, path).await, StatusCode::OK, "{path}");
+    }
+    let asset_status = status(&router, "/_livecell/assets/nonexistent.css").await;
+    assert_ne!(
+        asset_status,
+        StatusCode::UNAUTHORIZED,
+        "/_livecell/assets/* must not be blocked with 401"
+    );
+    let locale_resp = router
+        .clone()
+        .oneshot(
+            Request::post("/_livecell/locale")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"locale":"zh-CN"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(locale_resp.status(), StatusCode::OK);
+
+    // Livecell 命令、SSE 流与上传端点仍要求认证。
+    for (method, path) in [
+        ("POST", "/_livecell"),
+        ("GET", "/_livecell/stream"),
+        ("POST", "/_livecell/upload"),
+    ] {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .body(Body::empty())
+            .unwrap();
+        let resp = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::UNAUTHORIZED,
+            "{method} {path} must require authentication"
+        );
+    }
+    running.shutdown().await.unwrap();
+
+    // 显式在 auth.required_paths 收紧 Livecell 静态路径时，check_config 与 start 给出一致配置错误。
+    let mut loader = ConfigLoader::testing();
+    loader = loader
+        .with_override("audit.actor_id_type", json!("varchar"))
+        .unwrap()
+        .with_override("auth.required_paths", json!(["/_livecell/style.css"]))
+        .unwrap();
+    let check_accounts = self::accounts();
+    let mut registry = PluginRegistry::new();
+    let auth_plugin = auth(check_accounts.clone());
+    let registered_ids = vec![
+        PluginId::of::<SessionPlugin>(),
+        PluginId::of::<AuthPlugin>(),
+        PluginId::of::<FlyAccountPlugin>(),
+        PluginId::of::<LivecellPlugin>(),
+    ];
+    registry
+        .register(SessionPlugin::new())
+        .register(auth_plugin)
+        .register(FlyAccountPlugin::new(check_accounts))
+        .register(LivecellPlugin::new());
+    let probe = ProcessLocalProbe::new(loader.load().unwrap(), registered_ids)
+        .with_published(registry.published());
+    let check_errors: Vec<String> = registry
+        .check_config(&probe)
+        .into_iter()
+        .filter_map(|checked| checked.err().map(|error| error.to_string()))
+        .collect();
+    assert!(
+        check_errors
+            .iter()
+            .any(|msg| msg.contains("/_livecell/style.css") && msg.contains("auth.required_paths")),
+        "{check_errors:?}"
+    );
+    let boot_err = harness(
+        self::accounts(),
+        &[("auth.required_paths", json!(["/_livecell/style.css"]))],
+    )
+    .plugin(LivecellPlugin::new())
+    .boot()
+    .await
+    .err()
+    .expect("boot must reject conflicting required_paths")
+    .to_string();
+    assert!(
+        boot_err.contains("/_livecell/style.css") && boot_err.contains("auth.required_paths"),
+        "{boot_err}"
+    );
+}

@@ -1,11 +1,11 @@
-//! `LivecellPlugin::with_host` 域名隔离与全局挂载回归测试。
+//! `LivecellPlugin::with_host` / `with_hosts` 域名隔离、主路由回退与全局挂载回归测试。
 
 use super::normalize_host;
 use crate::livecell::LivecellPlugin;
 use axum::body::Body;
-use axum::http::header::{ACCEPT, HOST};
+use axum::http::header::{ACCEPT, CONTENT_SECURITY_POLICY, HOST, LOCATION};
 use axum::http::{Request, StatusCode};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr};
@@ -24,7 +24,11 @@ impl LiveComponent for AdminHome {
     }
 }
 
-async fn get_path(router: &Router, path: &str, host: Option<&str>) -> (StatusCode, String) {
+async fn send_get(
+    router: &Router,
+    path: &str,
+    host: Option<&str>,
+) -> (StatusCode, axum::http::HeaderMap, String) {
     let mut req = Request::get(path).header(ACCEPT, "text/html");
     if let Some(host) = host {
         req = req.header(HOST, host);
@@ -35,10 +39,16 @@ async fn get_path(router: &Router, path: &str, host: Option<&str>) -> (StatusCod
         .await
         .unwrap();
     let status = response.status();
+    let headers = response.headers().clone();
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
-    (status, String::from_utf8_lossy(&body).into_owned())
+    (status, headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+async fn get_path(router: &Router, path: &str, host: Option<&str>) -> (StatusCode, String) {
+    let (status, _, body) = send_get(router, path, host).await;
+    (status, body)
 }
 
 #[test]
@@ -63,46 +73,100 @@ fn normalize_host_accepts_valid_hosts_and_rejects_invalid_ones() {
 }
 
 #[tokio::test]
-async fn with_host_isolates_root_and_assets_between_admin_and_frontend() {
+async fn with_hosts_isolates_livecell_from_public_host_and_falls_back_to_main_router() {
     let livecell = LivecellPlugin::new()
-        .with_host("admin.example.com")
+        .with_hosts(["admin.example.com", "127.0.0.1", "localhost"])
+        .with_host("::1")
         .page("/", || AdminHome)
         .unwrap();
-    let frontend = Router::new()
+    let main_router = Router::new()
         .route("/", get(|| async { "www-front-root" }))
-        .route("/front-only", get(|| async { "front-only-page" }));
+        .route(
+            "/admin",
+            get(|| async { (StatusCode::MOVED_PERMANENTLY, [(LOCATION, "/")]) }),
+        )
+        .route(
+            "/admin/users",
+            get(|| async { (StatusCode::MOVED_PERMANENTLY, [(LOCATION, "/users")]) }),
+        )
+        .route("/api/ping", get(|| async { "pong" }))
+        .route(
+            "/api/admin/echo",
+            post(|body: String| async move { format!("echo:{body}") }),
+        );
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
         .plugin(livecell)
-        .boot_http(frontend, None)
+        .boot_http(main_router, None)
         .await
         .unwrap();
     let router = running.http().unwrap();
 
-    // www.example.com/ 命中前台根路径，且不可触达 Livecell 资产路由或内部前缀。
+    // 非后台域名命中主路由根路径，且不可触达 Livecell 资产与端点。
     let (status, body) = get_path(&router, "/", Some("www.example.com")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "www-front-root");
     let (status, _) = get_path(&router, "/_livecell/runtime.js", Some("www.example.com")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = get_path(&router, "/__kxed_livecell_host/", Some("www.example.com")).await;
+    let (status, _) = get_path(&router, "/_livecell", Some("www.example.com")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    // admin.example.com/ 独占 Livecell 根路径，大小写、端口与尾点自动规范化。
+    // 多个后台域名（含大小写、端口、尾点、本地回环与 IPv6）均命中 Livecell 根路径与资产，
+    // 未命中 Livecell 的路径（/admin* 301、/api/*）回退主路由且不被 Livecell CSP 污染。
     for host in [
         "admin.example.com",
         "ADMIN.EXAMPLE.COM:8443",
         "admin.example.com.",
+        "127.0.0.1:8080",
+        "localhost:3000",
+        "[::1]:8080",
     ] {
-        let (status, body) = get_path(&router, "/", Some(host)).await;
+        let (status, headers, body) = send_get(&router, "/", Some(host)).await;
         assert_eq!(status, StatusCode::OK, "host={host}");
         assert!(body.contains("fly-admin-root"), "host={host}: {body}");
+        assert!(
+            headers.contains_key(CONTENT_SECURITY_POLICY),
+            "Livecell page must carry CSP on host={host}"
+        );
+
+        let (status, headers, _) = send_get(&router, "/admin/users", Some(host)).await;
+        assert_eq!(status, StatusCode::MOVED_PERMANENTLY, "host={host}");
+        assert_eq!(
+            headers.get(LOCATION).and_then(|v| v.to_str().ok()),
+            Some("/users"),
+            "host={host}"
+        );
+        assert!(
+            !headers.contains_key(CONTENT_SECURITY_POLICY),
+            "fallback route must not inherit Livecell CSP on host={host}"
+        );
+
+        let (status, body) = get_path(&router, "/api/ping", Some(host)).await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "pong"),
+            "host={host}"
+        );
+
+        let post_req = Request::post("/api/admin/echo")
+            .header(HOST, host)
+            .body(Body::from("hello"))
+            .unwrap();
+        let post_resp = router.clone().oneshot(post_req).await.unwrap();
+        assert_eq!(post_resp.status(), StatusCode::OK, "host={host}");
+        let post_body = axum::body::to_bytes(post_resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&post_body),
+            "echo:hello",
+            "host={host}"
+        );
     }
     let (status, _) = get_path(&router, "/_livecell/runtime.js", Some("admin.example.com")).await;
     assert_eq!(status, StatusCode::OK);
-
-    // admin.example.com 不会回退到前台路由树。
-    let (status, _) = get_path(&router, "/front-only", Some("admin.example.com")).await;
+    // 后台域上未在主路由与 Livecell 注册的路径返回 404。
+    let (status, _) = get_path(&router, "/missing", Some("admin.example.com")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // 畸形与重复 Host 头统一返回 400。
@@ -160,6 +224,14 @@ async fn invalid_with_host_fails_boot() {
     let result = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
         .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await;
+    assert!(result.is_err());
+
+    let multi = LivecellPlugin::new().with_hosts(["127.0.0.1", "*.example.com"]);
+    let result = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .plugin(multi)
         .boot_http(Router::new(), None)
         .await;
     assert!(result.is_err());

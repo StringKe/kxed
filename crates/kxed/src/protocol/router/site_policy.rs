@@ -78,6 +78,21 @@ impl SitePolicyScope {
         }
     }
 
+    pub(super) fn merge_host_policies(
+        exact_policies: &mut Vec<(String, Self)>,
+        extras: Vec<(String, SitePolicy)>,
+    ) {
+        for (host, policy) in extras {
+            if let Some((_, scope)) = exact_policies.iter_mut().find(|(known, _)| *known == host) {
+                scope.merge_base(&policy);
+            } else {
+                let mut scope = Self::default();
+                scope.merge_base(&policy);
+                exact_policies.push((host, scope));
+            }
+        }
+    }
+
     /// 合并同一站点重复注册的策略集合。
     pub(super) fn merge_from(&mut self, other: Self) {
         self.merge_base(&other.base);
@@ -260,6 +275,40 @@ impl<Scope> Router<Scope> {
 }
 
 impl Router {
+    /// 仅为单个精确域名声明前置 [`SitePolicy`]，不创建隔离路由子树（请求仍落入默认路由树与 `LivecellPlugin` / `FlyAccountPlugin`）。
+    pub fn host_site_policy(&mut self, host: &str, policy: SitePolicy) -> &mut Self {
+        self.hosts_site_policy([host], policy)
+    }
+
+    /// 仅为多个精确域名声明前置 [`SitePolicy`]，不创建隔离路由子树；若同一域名另有 `host`/`hosts`/`host_from_config` 路由子树，两处策略自动合并。
+    pub fn hosts_site_policy<I, S>(&mut self, hosts: I, policy: SitePolicy) -> &mut Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut normalized = Vec::new();
+        for raw in hosts {
+            let raw = raw.as_ref();
+            match normalize_host_binding(raw) {
+                Ok(host) => {
+                    if !normalized.contains(&host) {
+                        normalized.push(host);
+                    }
+                }
+                Err(reason) => {
+                    self.startup_errors
+                        .push(format!("Router::hosts_site_policy({raw:?}): {reason}"));
+                }
+            }
+        }
+        if !policy.is_default() {
+            for host in normalized {
+                self.host_site_policies.push((host, policy.clone()));
+            }
+        }
+        self
+    }
+
     /// 声明式域名重定向：命中 `from_host` 时在前置层直接返回 `301`/`302`/`307`/`308`，原样保留编码路径与查询串跳转到 `to_host`，零 Session/Auth 开销。
     /// 禁止自跳转、重复注册同一源域名或与同源域名的业务路由树冲突。
     pub fn host_redirect(

@@ -230,12 +230,13 @@ impl AuthGuards {
 
     pub(crate) fn path_mode_for_request(
         &self,
+        site_auth: kxed_web_site::SiteAuthPolicy,
         method: &axum::http::Method,
         raw_path: &str,
         canonical_path: &str,
     ) -> PathAuthMode {
         self.policy
-            .mode_for_request(method, raw_path, canonical_path)
+            .mode_for_site_request(site_auth, method, raw_path, canonical_path)
     }
 
     /// 获取具名 `guard` 的 Personal Access Token 管理句柄。

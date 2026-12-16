@@ -314,6 +314,7 @@ livecell = [
     "serde_json/raw_value",
     "dep:tokio",
     "dep:tower-http",
+    "dep:tower-service",
     "dep:tracing",
     "dep:utoipa",
 ]

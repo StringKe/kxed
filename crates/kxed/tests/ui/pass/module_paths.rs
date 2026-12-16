@@ -29,9 +29,9 @@ mod paths {
     mod http {
         use kxed::http::extract::{Form, HostCaptures, Json, Path, Query, RawRequestUri};
         use kxed::http::{
-            sse, HttpDrainSignal, RequestContext, Router, SiteCsrfPolicy, SiteLocalePolicy,
-            SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride,
-            SiteSessionPolicy, SiteTemplatePolicy, StatusCode,
+            sse, HttpDrainSignal, RequestContext, Router, SiteAuthPolicy, SiteCsrfPolicy,
+            SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
+            SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy, StatusCode,
         };
     }
 

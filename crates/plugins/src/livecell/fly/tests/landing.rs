@@ -21,19 +21,10 @@ async fn login_from(fixture: &mut Fixture, login_page: &str) -> Reply {
 #[tokio::test]
 async fn a_denied_visitor_signs_in_and_lands_on_the_page_in_its_tenant() {
     let mut fixture = Fixture::boot().await;
-    let denied = fixture.browser.open("/t/alpha/work?tab=2").await;
-    assert_eq!(denied.status, StatusCode::FORBIDDEN, "{}", denied.html);
+    let redirect = fixture.browser.open("/t/alpha/work?tab=2").await;
     let sign_in = "/account/login?return_to=%2Ft%2Falpha%2Fwork%3Ftab%3D2";
-    assert!(
-        denied.html.contains(&format!("href=\"{sign_in}\"")),
-        "{}",
-        denied.html
-    );
-    assert!(
-        denied.html.contains("Sign in to continue"),
-        "{}",
-        denied.html
-    );
+    assert_eq!(redirect.status, StatusCode::SEE_OTHER, "{}", redirect.html);
+    assert_eq!(redirect.location.as_deref(), Some(sign_in));
     let signed_in = login_from(&mut fixture, sign_in).await;
     assert_eq!(signed_in.location.as_deref(), Some("/t/alpha/work?tab=2"));
     assert_eq!(fixture.viewer().await.tenant(), Some("alpha"));

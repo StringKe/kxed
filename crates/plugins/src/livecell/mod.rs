@@ -175,7 +175,7 @@ pub(crate) async fn with_turn_auth_caches<F: std::future::Future>(future: F) -> 
 
 pub struct LivecellPlugin {
     endpoint: String,
-    host: Option<String>,
+    hosts: Vec<String>,
     runtime: LivecellRuntime,
     layout: Layout,
     catalog: Option<Catalog>,

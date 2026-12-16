@@ -26,7 +26,7 @@ impl LivecellPlugin {
         runtime.set_notification_renderer(kxed_livecell::sdui::notification_renderer());
         Self {
             endpoint: DEFAULT_ENDPOINT.to_string(),
-            host: None,
+            hosts: Vec::new(),
             runtime,
             layout: Layout::new(),
             catalog: None,
@@ -73,9 +73,21 @@ impl LivecellPlugin {
     }
 
     /// 将 Livecell 的 HTTP 路由限定在指定域名下（不区分大小写，入站自动剥离合法 `:port` 与尾点），
-    /// 使单进程内前后台各自独占根路径 `/` 且互不串路由；未调用时保持全局挂载。
+    /// 命中域名时优先匹配 Livecell 路由，未命中路径回退到主路由；可重复调用或使用 [`Self::with_hosts`] 追加多个后台域名。
+    /// 未调用时保持全局挂载。
     pub fn with_host(mut self, host: impl Into<String>) -> Self {
-        self.host = Some(host.into());
+        self.hosts.push(host.into());
+        self
+    }
+
+    /// 将 Livecell 的 HTTP 路由限定在多个指定域名下（如生产后台域与本地 `127.0.0.1`/`localhost`），
+    /// 命中任一域名时优先匹配 Livecell 路由，未命中路径（如 `/admin*` 301、`/api/*` 与应用自有路由）回退到主路由。
+    pub fn with_hosts<I, S>(mut self, hosts: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.hosts.extend(hosts.into_iter().map(Into::into));
         self
     }
 

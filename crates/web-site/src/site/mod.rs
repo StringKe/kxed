@@ -52,6 +52,30 @@ impl<S: Send + Sync> FromRequestParts<S> for HostCaptures {
     }
 }
 
+/// 按站点或路径组声明的认证准入策略：在前置 `SitePolicy` 阶段绑定并在 `AuthLayer` 中优先于进程全局 `PathPolicy` 判定，隔离多域名站群的认证边界。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SiteAuthPolicy {
+    /// 沿用全进程 `[auth]` 配置与全局 `PathPolicy`（单站点默认行为）。
+    #[default]
+    Default,
+    /// 要求认证（覆盖全局 `default_policy`、`anonymous_paths` 与其他域名的公开 procedure 路由匹配，如 `GET /{code}`）；
+    /// 仍放行插件经 `AnonymousPaths` 登记的框架匿名/透传路径（登录页、账户路由、Livecell 静态资产与语言切换等）及 `/_rpc/_client.js`、`/_rpc/ws`。
+    Required,
+    /// 允许匿名访问：仍解析请求携带的可选凭据，未登录时不拦截 401/302；已登记的透传规则仍跳过凭据校验。
+    Anonymous,
+    /// 凭据透传：跳过 `AuthLayer` 全部凭据提取与校验，原样保留 `Authorization` 头且不注入 Cookie 身份。
+    Passthrough,
+}
+
+impl SiteAuthPolicy {
+    fn merge_overlay(self, overlay: Self) -> Self {
+        match overlay {
+            Self::Default => self,
+            explicit => explicit,
+        }
+    }
+}
+
 /// 按站点或路径组声明的跨站请求保护（CSRF）策略。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SiteCsrfPolicy {
@@ -151,6 +175,7 @@ impl SiteTemplatePolicy {
 /// 站点与路径组策略声明：在前置 `SitePolicy` 阶段按 Host 与路径前缀合并并注入请求扩展，供后续全部管线阶段无锁消费。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SitePolicy {
+    pub auth: SiteAuthPolicy,
     pub session: SiteSessionPolicy,
     pub security: SiteSecurityPolicy,
     pub locale: SiteLocalePolicy,
@@ -161,6 +186,12 @@ impl SitePolicy {
     /// 创建默认空策略（全部继承全局配置）。
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 设置本站点或路径组的认证准入策略（在 `AuthLayer` 中优先于进程全局 `PathPolicy`）。
+    pub fn with_auth(mut self, auth: SiteAuthPolicy) -> Self {
+        self.auth = auth;
+        self
     }
 
     /// 标记为无状态跳过 Session 与 Cookie 认证，保证零 `Set-Cookie`。
@@ -245,7 +276,8 @@ impl SitePolicy {
 
     /// 是否与全默认空策略等价。
     pub fn is_default(&self) -> bool {
-        self.session == SiteSessionPolicy::Default
+        self.auth == SiteAuthPolicy::Default
+            && self.session == SiteSessionPolicy::Default
             && self.security.extra_frame_ancestors.is_empty()
             && self.security.csrf == SiteCsrfPolicy::Default
             && self.security.max_body_bytes.is_none()
@@ -258,6 +290,7 @@ impl SitePolicy {
     /// 合并叠加更具体作用域（如路由组叠加在 Host 策略之上）的策略。
     pub fn merge_overlay(&self, overlay: &Self) -> Self {
         Self {
+            auth: self.auth.merge_overlay(overlay.auth),
             session: self.session.merge_overlay(&overlay.session),
             security: self.security.merge_overlay(&overlay.security),
             locale: self.locale.merge_overlay(&overlay.locale),

@@ -72,3 +72,21 @@ fn merges_max_body_bytes_and_ignores_zero() {
     let overridden = host.merge_overlay(&SitePolicy::new().with_max_body_bytes(64 * 1024 * 1024));
     assert_eq!(overridden.security.max_body_bytes, Some(64 * 1024 * 1024));
 }
+
+#[test]
+fn merges_site_auth_policy_with_explicit_overlay_precedence() {
+    let required = SitePolicy::new().with_auth(SiteAuthPolicy::Required);
+    assert!(!required.is_default());
+    assert_eq!(required.auth, SiteAuthPolicy::Required);
+
+    let inherited = required.merge_overlay(&SitePolicy::new().with_stateless_session());
+    assert_eq!(inherited.auth, SiteAuthPolicy::Required);
+
+    let anon_sub = required.merge_overlay(&SitePolicy::new().with_auth(SiteAuthPolicy::Anonymous));
+    assert_eq!(anon_sub.auth, SiteAuthPolicy::Anonymous);
+
+    let passthrough = SitePolicy::new().with_auth(SiteAuthPolicy::Passthrough);
+    let tightened =
+        passthrough.merge_overlay(&SitePolicy::new().with_auth(SiteAuthPolicy::Required));
+    assert_eq!(tightened.auth, SiteAuthPolicy::Required);
+}

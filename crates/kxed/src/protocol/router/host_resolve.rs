@@ -95,6 +95,7 @@ impl Router {
         let pattern_entries = std::mem::take(&mut self.host_patterns);
         let redirects = std::mem::take(&mut self.host_redirects);
         let default_site = std::mem::take(&mut self.site_policies);
+        let host_site_policies = std::mem::take(&mut self.host_site_policies);
 
         let mut exact_hosts: Vec<(ResolvedHostTree, SitePolicyScope)> = Vec::new();
         for entry in entries {
@@ -145,6 +146,7 @@ impl Router {
             exact_policies.push((tree.host.clone(), scope));
             exact_trees.push(tree);
         }
+        SitePolicyScope::merge_host_policies(&mut exact_policies, host_site_policies);
         let mut pattern_trees = Vec::with_capacity(pattern_entries.len());
         let mut pattern_policies = Vec::with_capacity(pattern_entries.len());
         for entry in pattern_entries {
@@ -263,6 +265,8 @@ impl Router {
 
         let default_site = std::mem::take(&mut self.site_policies);
         let redirects = std::mem::take(&mut self.host_redirects);
+        let extras = std::mem::take(&mut self.host_site_policies);
+        SitePolicyScope::merge_host_policies(&mut exact_policies, extras);
         let mut router = match HostDispatch::from_trees(exact_trees, pattern_trees) {
             Some(dispatch) => dispatch.wrap(self.inner),
             None => self.inner,

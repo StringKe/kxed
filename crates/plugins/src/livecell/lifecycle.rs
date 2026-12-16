@@ -73,9 +73,11 @@ impl Plugin for LivecellPlugin {
             object_upload::check(probe)?;
         }
         validate_endpoint(&self.endpoint)?;
-        if let Some(host) = &self.host {
+        for host in &self.hosts {
             http::normalize_host(host).map_err(PluginError::config)?;
         }
+        #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+        check_public_paths(&self.endpoint, probe)?;
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
         let section = probe.config::<LivecellConfig>()?;
@@ -156,7 +158,10 @@ impl Plugin for LivecellPlugin {
                 let body = capability.clone();
                 async move { Json(body).into_response() }
             },
-        )
+        )?;
+        #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+        register_public_paths(&self.endpoint, ctx)?;
+        Ok(())
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -213,11 +218,11 @@ impl Plugin for LivecellPlugin {
         )?;
         let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
         let csp = hardening::csp_layer(&section)?;
-        let host = self
-            .host
-            .as_deref()
-            .map(http::normalize_host)
-            .transpose()
+        let hosts: std::collections::HashSet<String> = self
+            .hosts
+            .iter()
+            .map(|host| http::normalize_host(host))
+            .collect::<Result<_, _>>()
             .map_err(PluginError::config)?;
         let endpoint = self.endpoint.clone();
         let layout = self.layout.clone();
@@ -250,9 +255,10 @@ impl Plugin for LivecellPlugin {
             );
             let router = locale::switch_route(router, &endpoint, locale_runtime, secure_cookie);
             let livecell = session_cookie::finalize(router, secure_cookie).layer(csp);
-            match host {
-                Some(host) => graphs.map_main(|main| http::mount_host(host, livecell, main)),
-                None => graphs.merge_main(livecell),
+            if hosts.is_empty() {
+                graphs.merge_main(livecell)
+            } else {
+                graphs.map_main(|main| http::mount_hosts(hosts, endpoint, livecell, main))
             }
         })
     }
@@ -289,4 +295,53 @@ fn stat_section(stats: &LivecellMetricsSnapshot) -> serde_json::Value {
         "mount_capacity_reject_total": stats.mount_capacity_reject_total,
         "command_busy_reject_total": stats.command_busy_reject_total,
     })
+}
+
+/// 登录页与公开错误页加载的静态资产及语言切换路径统一登记为匿名；POST 命令、SSE 流与上传端点仍要求认证。
+#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+fn public_static_paths(endpoint: &str) -> ([String; 1], [String; 4]) {
+    let base = endpoint.trim_end_matches('/');
+    (
+        [format!("{base}/assets")],
+        [
+            format!("{base}/style.css"),
+            format!("{base}/runtime.js"),
+            format!("{base}/favicon.svg"),
+            format!("{base}/locale"),
+        ],
+    )
+}
+
+#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+fn register_public_paths(endpoint: &str, ctx: &PluginBuild) -> PluginResult {
+    let Some(paths) = ctx.app_state().get::<crate::auth::AnonymousPaths>() else {
+        return Ok(());
+    };
+    let (prefixes, exacts) = public_static_paths(endpoint);
+    for prefix in &prefixes {
+        paths.register(prefix)?;
+    }
+    for exact in &exacts {
+        paths.register_exact(exact)?;
+    }
+    Ok(())
+}
+
+#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+fn check_public_paths(endpoint: &str, probe: &ProcessLocalProbe) -> PluginResult {
+    if !probe.is_registered::<crate::auth::AuthPlugin>() {
+        return Ok(());
+    }
+    let auth = probe.config::<crate::auth::AuthConfig>()?;
+    let (prefixes, exacts) = public_static_paths(endpoint);
+    if let Some(conflict) = prefixes
+        .iter()
+        .chain(&exacts)
+        .find(|path| auth.required_paths.contains(*path))
+    {
+        return Err(PluginError::config(format!(
+            "path {conflict} is registered as anonymous/passthrough by a plugin and also listed in auth.required_paths: remove it from auth.required_paths"
+        )));
+    }
+    Ok(())
 }

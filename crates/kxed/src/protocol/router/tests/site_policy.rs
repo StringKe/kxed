@@ -306,3 +306,53 @@ fn check_host_routes_lists_hosts_patterns_redirects_and_blocks_reserved_paths() 
     let error = reserved.check_host_routes(&repo).unwrap_err();
     assert!(error.contains("reserved by kxed"), "{error}");
 }
+
+#[tokio::test]
+async fn hosts_site_policy_applies_without_creating_isolated_host_dispatch_subtree() {
+    use kxed_web_site::SiteAuthPolicy;
+
+    let mut router = Router::new();
+    router
+        .with_site_policy(SitePolicy::new().with_auth(SiteAuthPolicy::Anonymous))
+        .hosts_site_policy(
+            ["admin.site.test", "127.0.0.1"],
+            SitePolicy::new().with_auth(SiteAuthPolicy::Required),
+        )
+        .get("/shared", |policy: SitePolicy| async move {
+            format!("{:?}", policy.auth)
+        });
+    assert!(
+        router.startup_errors.is_empty(),
+        "{:?}",
+        router.startup_errors
+    );
+    let mut service = router.into_axum().expect("router");
+
+    for (host, expected) in [
+        ("admin.site.test", "Required"),
+        ("127.0.0.1:8080", "Required"),
+        ("public.site.test", "Anonymous"),
+    ] {
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/shared")
+            .header(HOST, host)
+            .body(Body::empty())
+            .unwrap();
+        let response = tower_service::Service::call(&mut service, request)
+            .await
+            .expect("infallible");
+        assert_eq!(response.status(), StatusCode::OK, "{host}");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&body), expected, "{host}");
+    }
+
+    let mut invalid = Router::new();
+    invalid.host_site_policy(
+        "https://bad.test",
+        SitePolicy::new().with_auth(SiteAuthPolicy::Required),
+    );
+    assert_eq!(invalid.startup_errors.len(), 1);
+}

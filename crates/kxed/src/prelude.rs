@@ -120,8 +120,9 @@ pub use kxed_core::{
     RequestOrigin, RequestScheme,
 };
 pub use kxed_web_site::{
-    AppCtxSite as _, HostCaptures, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite,
-    SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy,
+    AppCtxSite as _, HostCaptures, SiteAuthPolicy, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
+    SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+    SiteTemplatePolicy,
 };
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
 pub use kxed_macros::{
