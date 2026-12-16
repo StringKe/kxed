@@ -9,8 +9,8 @@ use kxed::plugins::livecell::fly::{
     ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Color, MemoryRecords, PageLanguage, RecordSource, Schema,
-    SharedRecordSource, Table, TableQuery, TableState, TextColumn, Variant, Viewer,
+    cell_text, record_loader, Color, Infolist, MemoryRecords, PageLanguage, RecordSource, Schema,
+    SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, Variant, Viewer,
 };
 use kxed::serde_json::{json, Value};
 
@@ -67,6 +67,14 @@ impl ResourceContract for ActionPositions {
 
     fn form() -> Schema {
         Schema::new()
+    }
+
+    // 只读资源的 form 为空，默认 infolist 与记录投影都取自 form，会丢掉 name：
+    // 面包屑记录名为空、详情卡片无内容。显式声明 entry 才会带字段进投影。
+    fn infolist(record: &Value) -> Infolist {
+        Infolist::make(record.clone())
+            .entry(TextEntry::make("id").label("ID"))
+            .entry(TextEntry::make("name").label("Name"))
     }
 
     async fn access(
