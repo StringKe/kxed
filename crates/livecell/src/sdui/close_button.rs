@@ -46,25 +46,13 @@ pub(crate) fn close_link(
 }
 
 fn base_attrs(size: Size, variant: CloseVariant) -> AttrBag {
-    // Sm 也写属性：CloseButton 的默认档是 md，CSS 里不带属性的默认块取 md，与通用 `Size::data_value` 的 sm 默认不同。
+    // Sm 也写属性：CloseButton 的默认档是 md，CSS 里不带属性的默认块取 md，与通用 `Size::data_value` 的 sm 默认不同。CloseButton 没有紧凑档与 input 档，取同名常规档。
     let attrs = AttrBag::new()
         .class("kxed-close-button")
-        .data(Size::DATA, tier(size).name());
+        .data(Size::DATA, size.regular().name());
     match variant {
         CloseVariant::Subtle => attrs,
         CloseVariant::Transparent => attrs.data("variant", "transparent"),
-    }
-}
-
-/// CloseButton 没有紧凑档，紧凑档取同名的常规档。
-const fn tier(size: Size) -> Size {
-    match size {
-        Size::CompactXs => Size::Xs,
-        Size::CompactSm => Size::Sm,
-        Size::CompactMd => Size::Md,
-        Size::CompactLg => Size::Lg,
-        Size::CompactXl => Size::Xl,
-        other => other,
     }
 }
 

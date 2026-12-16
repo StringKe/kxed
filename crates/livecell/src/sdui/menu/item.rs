@@ -302,7 +302,7 @@ impl Submenu {
                     x-on:keydown.arrow-right.prevent="expand($event)"
                 >
                     @if let Some(icon) = &icon_html {
-                        <span class={ElementKind::ACTION_ICON.default_classes()} aria-hidden="true">{icon}</span>
+                        <span class={ElementKind::BUTTON_SECTION.default_classes()} aria-hidden="true">{icon}</span>
                     }
                     <span class="kxed-menu-label">{&label_text}</span>
                     <span class="kxed-menu-chevron" aria-hidden="true"></span>

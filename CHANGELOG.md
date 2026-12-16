@@ -288,6 +288,16 @@
 
 - **新增 Livecell `Burger`，Panel 顶栏折叠键改用它（`kxed-livecell`：`sdui`）**。`Burger::make(aria_label)` 是三线菜单键，`opened()` / `opened_if(..)` 时中线消失、上下两线转成 X，线宽 xs 到 xl 为 12/18/24/34/42px，默认 md，点击区是线宽加 10px，无底色与悬停底，线色亮色为黑、暗色为白，开合过渡 300ms ease。Panel 顶栏的侧栏折叠键改为 Burger sm 档（28px），X 形与 `aria-expanded` 绑同一个状态；`ElementKind::PANEL_TOGGLE_ICON` 已删除。
 
+- **新增 Livecell `ActionIcon`，图标触发器画成它（`kxed-livecell`：`sdui`、`fly`）**。`ActionIcon::make(label, icon)` 照 Mantine ActionIcon：默认 `Filled`、主色、md 档，边长 xs 到 xl 为 18/22/28/34/44px；`label` 只写进 `aria-label`。产物是画成 ActionIcon 的 `Button`，变体、颜色、禁用、忙碌、tooltip、badge 都与按钮同一套，按下下移 1px。菜单项虽借用按钮 class，但不再吃按钮的悬停色与按下位移，悬停底色为亮色 gray-1、暗色 dark-4（新增 `--kxed-menu-item-hover`，账户菜单同用）。`Action`、`Menu`、`Popconfirm`、`Popover`、`ToggleAction`、`ActionGroup`、`Link` 等触发器写 `hidden_label()` 时画成同一个 ActionIcon。新增 `Size::InputXs` 到 `InputXl`（30/36/42/50/60px，只有 ActionIcon 认，其余组件当默认档，关闭键取同名常规档）与 `Size::regular()`；`PositionDefault` 新增 `icon_size`，表格行内为 `Sm`、页头为 `InputSm`。图标边长 xs、sm 为 14px，md、input-xs、input-sm 为 16px，其余为 20px。Fly 顶栏通知铃取 `InputSm`，外观不变。顶栏图标按钮的方形特例已删除。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | `Button::make(label).hidden_label().icon(icon)` | `ActionIcon::make(label, icon)`；`Button` 不再有 `hidden_label()` / `hidden_label_if(..)` |
+  | 图标触发器 `.size(Size::Xs)`（30px 方块） | `.size(Size::InputXs)`；`Size::Xs` 在 ActionIcon 上是 18px |
+  | 不在位置上的图标触发器（36px 方块） | 默认 md 28px，要 36px 写 `.size(Size::InputSm)` |
+  | `ElementKind::ACTION_ICON`、`.kxed-action-icon`（按钮里包图标的 span） | `ElementKind::BUTTON_SECTION`、`.kxed-button-section`；`ACTION_ICON` 与 `.kxed-action-icon` 改指 ActionIcon 根元素 |
+  | 自定义 action 的 `hidden_label()` 来自 `action_chrome_builders!` | 另写 `action_hidden_label_builders!(Type)`；`action_builders!` 已包含 |
+
 - **Livecell 按下反馈照 Mantine 的全局 active 类（`kxed-livecell`：`sdui`）**。只有按钮、关闭键、图标键与分页控件按下时下移 1px，分页的当前页也下移；按下不再换底色，保持 hover 色。页签、分段、Chip、ToggleButtons、日历格与导航、日期与 LightFilter 触发器、用户菜单与租户切换触发器、表头排序、Spoiler 不再下移；菜单项、选项、树行、导航项、Transfer 行、折叠面板标题与数字输入步进键不再叠底色。`--kxed-press-tint` 已删除。
 
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。

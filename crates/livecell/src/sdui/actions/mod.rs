@@ -20,10 +20,10 @@ pub use crate::sdui::schema::IconPosition;
 pub use action::Action;
 pub(crate) use action::ProcedureCall;
 pub use builders::{
-    action_builders, action_chrome_builders, action_control_builders, action_keybinding_builders,
-    action_modal_builders,
+    action_builders, action_chrome_builders, action_control_builders, action_hidden_label_builders,
+    action_keybinding_builders, action_modal_builders,
 };
-pub use button::Button;
+pub use button::{ActionIcon, Button};
 pub use chrome::ActionChrome;
 pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;

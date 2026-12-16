@@ -256,4 +256,5 @@ impl Menu {
 crate::sdui::schema::impl_schema_render!(Menu);
 
 crate::sdui::action_chrome_builders!(Menu);
+crate::sdui::action_hidden_label_builders!(Menu);
 crate::sdui::action_control_builders!(Menu);

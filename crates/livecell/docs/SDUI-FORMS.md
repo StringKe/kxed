@@ -139,7 +139,7 @@ impl LiveComponent for Removal {
 
 ### 权限与外观
 
-`Button`、`Link`、`Action` 和 `ActionGroup` 共用 `ActionChrome`。
+`Button`、`ActionIcon`、`Link`、`Action` 和 `ActionGroup` 共用 `ActionChrome`。
 
 - **权限与可用性** `visible` 或 `authorize` 为假时不渲染。用 `disabled` 禁用操作，`keybindings` 绑定快捷键。
 - **提示与标识** `label` / `hidden_label`、`icon` / `icon_position`、`tooltip`、`badge` / `badge_color`。
@@ -147,7 +147,7 @@ impl LiveComponent for Removal {
 - **Alpine 约束** `.alpine(directive, expression)` 与 `extra_attribute` 中的表达式仅限使用 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)。
 - **快捷键与徽标**
   - `keybindings` 输出触发按钮上的 `data-livecell-shortcut`（JSON 数组，由 `ActionChrome::shortcut_bindings()` 生成），`.kxed-action` 外壳仅在含 Modal 或快捷键提示时渲染。
-  - 纯图标按钮（`hidden_label` 加 `icon`）呈正方形，徽标改为右上角 `badge_color` 实心角标。
+  - 只放图标的按钮用 `ActionIcon::make(label, icon)`：默认 `Filled`、主色、md 档，`label` 只写进 `aria-label`，产物是画成 ActionIcon 的 `Button`，其余 builder 与按钮相同。`Action`、`Menu`、`Popconfirm`、`Popover`、`ToggleAction`、`ActionGroup`、`Link` 等触发器写 `hidden_label()` 时画成同一个 ActionIcon；`Button` 没有 `hidden_label()`。ActionIcon 的徽标是右上角 `badge_color` 实心角标。
 - **禁用链接** 禁用态 `Link`（`disabled()`、`disabled_if(..)`）或未过 scheme 白名单的 URL 不写 `href` 与 `data-livecell-navigate`，改写 `aria-disabled="true"`、`tabindex="-1"` 与 `data-kxed-disabled`（忙碌态仅写 `aria-disabled`，不触发禁用样式）。
 - **动作分组** `ActionGroup` 默认将动作收入 [Menu](SDUI-LAYOUT.md#menu)，`inline()` 改为并排平铺，`overflow(n)` 平铺前 `n` 个可见项并将其余收入「更多」菜单。
 

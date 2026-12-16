@@ -3,7 +3,7 @@
 mod mapping;
 
 use kxed::plugins::livecell::sdui::{
-    Button, Color, LiveComponent, RenderCtx, RenderSsr, SchemaRender, Variant,
+    icons, ActionIcon, Button, Color, LiveComponent, RenderCtx, RenderSsr, SchemaRender, Variant,
 };
 use kxed::view::{view, View};
 
@@ -174,6 +174,23 @@ fn buttons(ctx: RenderCtx<'_>) -> impl View + '_ {
                         {ctx.render(Button::make(cname).color(color).variant(variant))}
                     }
                     {ctx.render(Button::make("disabled").variant(variant).disabled())}
+                </div>
+            }
+        </div>
+        <h2>"ActionIcon variants"</h2>
+        <div class="theme-matrix">
+            <div class="theme-row" data-theme-action-icon="unset">
+                <span class="theme-row-name">"unset"</span>
+                {ctx.render(ActionIcon::make("Settings", icons::settings()))}
+                {ctx.render(ActionIcon::make("disabled", icons::settings()).disabled())}
+            </div>
+            @for (variant, vname) in VARIANTS key=vname {
+                <div class="theme-row" data-theme-action-icon={vname}>
+                    <span class="theme-row-name">{vname}</span>
+                    @for (color, cname) in BUTTON_COLORS key=cname {
+                        {ctx.render(ActionIcon::make(cname, icons::settings()).color(color).variant(variant))}
+                    }
+                    {ctx.render(ActionIcon::make("disabled", icons::settings()).variant(variant).disabled())}
                 </div>
             }
         </div>

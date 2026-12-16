@@ -1,5 +1,5 @@
 //! action builder 宏：自定义 action、按钮与链接用它们生成与内置类型完全一致的链式 API。
-//! `action_chrome_builders!` 是所有 action 共用的展示与授权面，`action_control_builders!` 追加按钮特有的尺寸、variant 与快捷键，`action_builders!` 再追加确认弹窗。
+//! `action_chrome_builders!` 是所有 action 共用的展示与授权面，`action_hidden_label_builders!` 给触发器加画成 ActionIcon 的开关，`action_control_builders!` 追加按钮特有的尺寸、variant 与快捷键，`action_builders!` 再追加确认弹窗。
 
 /// 为持有 `chrome: ActionChrome` 的类型生成通用 builder：文字、可见性、授权、图标、tooltip、badge、颜色、额外 class 与属性、Alpine 指令与资源。
 #[macro_export]
@@ -8,15 +8,6 @@ macro_rules! action_chrome_builders {
         impl $type {
             pub fn label(mut self, label: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.chrome.label = label.into_closure();
-                self
-            }
-            /// 只保留可访问名而不渲染文字，图标按钮用它。
-            pub fn hidden_label(mut self) -> Self {
-                self.chrome.hidden_label = $crate::sdui::Closure::value(true);
-                self
-            }
-            pub fn hidden_label_if(mut self, hidden: impl $crate::sdui::IntoClosure<bool>) -> Self {
-                self.chrome.hidden_label = hidden.into_closure();
                 self
             }
             pub fn visible(mut self, visible: impl $crate::sdui::IntoClosure<bool>) -> Self {
@@ -316,11 +307,29 @@ macro_rules! action_modal_builders {
     };
 }
 
-/// 一次生成 action 的全套 builder：通用 chrome、按钮控制面、快捷键与确认弹窗。
+/// 触发器的 `hidden_label`：只保留可访问名、不渲染文字，触发器画成 ActionIcon（相当于 Mantine 把 ActionIcon 放进 Menu.Target）。`Button` 不生成它，单独的图标键用 `ActionIcon::make`。
+#[macro_export]
+macro_rules! action_hidden_label_builders {
+    ($type:ty) => {
+        impl $type {
+            pub fn hidden_label(mut self) -> Self {
+                self.chrome.hidden_label = $crate::sdui::Closure::value(true);
+                self
+            }
+            pub fn hidden_label_if(mut self, hidden: impl $crate::sdui::IntoClosure<bool>) -> Self {
+                self.chrome.hidden_label = hidden.into_closure();
+                self
+            }
+        }
+    };
+}
+
+/// 一次生成 action 的全套 builder：通用 chrome、`hidden_label`、按钮控制面、快捷键与确认弹窗。
 #[macro_export]
 macro_rules! action_builders {
     ($type:ty) => {
         $crate::sdui::action_chrome_builders!($type);
+        $crate::sdui::action_hidden_label_builders!($type);
         $crate::sdui::action_control_builders!($type);
         $crate::sdui::action_keybinding_builders!($type);
         $crate::sdui::action_modal_builders!($type);
@@ -328,6 +337,6 @@ macro_rules! action_builders {
 }
 
 pub use crate::sdui::{
-    action_builders, action_chrome_builders, action_control_builders, action_keybinding_builders,
-    action_modal_builders,
+    action_builders, action_chrome_builders, action_control_builders, action_hidden_label_builders,
+    action_keybinding_builders, action_modal_builders,
 };

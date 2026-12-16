@@ -1,12 +1,12 @@
-//! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
+//! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、ActionIcon、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档、ActionIcon input 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
 
 use kxed::plugins::livecell::sdui::{close_button, AttrBag, AttrBagExt, CloseVariant};
 use kxed::plugins::livecell::sdui::{
-    Avatar, Badge, Burger, Button, Card, Collapse, CollapsePanel, Color, Infolist, Link,
-    LiveComponent, Menu, MenuItem, Pagination, PaginationState, PreEscaped, Progress, ProgressKind,
-    Rating, RenderCtx, RenderSsr, RingProgress, RingSection, Schema, SchemaComponent, SchemaRender,
-    SegmentedControl, SegmentedOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry,
-    TextInput, Timeline, TimelineItem, Wizard,
+    icons, ActionIcon, Avatar, Badge, Burger, Button, Card, Collapse, CollapsePanel, Color,
+    Infolist, Link, LiveComponent, Menu, MenuItem, Pagination, PaginationState, PreEscaped,
+    Progress, ProgressKind, Rating, RenderCtx, RenderSsr, RingProgress, RingSection, Schema,
+    SchemaComponent, SchemaRender, SegmentedControl, SegmentedOption, Size, Skeleton, Spin, Step,
+    Tab, Tabs, Tag, TextEntry, TextInput, Timeline, TimelineItem, Wizard,
 };
 use kxed::serde_json::json;
 use kxed::view::{view, View};
@@ -17,6 +17,14 @@ const TIERS: [(Size, &str); 5] = [
     (Size::Md, "md"),
     (Size::Lg, "lg"),
     (Size::Xl, "xl"),
+];
+
+const INPUT_TIERS: [(Size, &str); 5] = [
+    (Size::InputXs, "xs"),
+    (Size::InputSm, "sm"),
+    (Size::InputMd, "md"),
+    (Size::InputLg, "lg"),
+    (Size::InputXl, "xl"),
 ];
 
 const COMPACT_TIERS: [(Size, &str); 5] = [
@@ -108,6 +116,12 @@ fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
             {ladder(ctx, "button", |size| Button::make("Save").variant_default().size(size))}
             {ladder_in(ctx, "button-compact", &COMPACT_TIERS, |size| {
                 Button::make("Save").variant_default().size(size)
+            })}
+            {ladder(ctx, "action-icon", |size| {
+                ActionIcon::make("Settings", icons::settings()).variant_default().size(size)
+            })}
+            {ladder_in(ctx, "action-icon-input", &INPUT_TIERS, |size| {
+                ActionIcon::make("Settings", icons::settings()).variant_default().size(size)
             })}
             {pairs(ctx)}
             {ladder(ctx, "input", |size| {

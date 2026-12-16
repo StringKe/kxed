@@ -259,7 +259,7 @@
   font-weight: var(--kxed-font-weight-medium);
 }
 
-.kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger > .kxed-action-icon > svg {
+.kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger > .kxed-button-section > svg {
   width: var(--kxed-icon-size-sm);
   height: var(--kxed-icon-size-sm);
 }

@@ -107,3 +107,20 @@ impl Button {
 
 action_chrome_builders!(Button);
 action_control_builders!(Button);
+
+/// 只放图标的按钮，照 Mantine ActionIcon：默认 `Filled`、主色、md 档（28px），尺寸 `Xs` 到 `Xl` 为 18/22/28/34/44px，`InputXs` 到 `InputXl` 与同名按钮、输入等高（30/36/42/50/60px）。
+/// 产物是画成 ActionIcon 的 `Button`，变体、颜色、禁用、忙碌、tooltip、badge 与位置默认都和按钮同一套；表格行内默认 subtle sm，页头默认 default input-sm。
+pub struct ActionIcon;
+
+impl ActionIcon {
+    /// `label` 只写进 `aria-label`，图标对读屏隐藏。
+    pub fn make(
+        label: impl IntoClosure<String>,
+        icon: impl IntoClosure<crate::sdui::PreEscaped<String>>,
+    ) -> Button {
+        let mut chrome = ActionChrome::new(label);
+        chrome.hidden_label = Closure::value(true);
+        chrome.icon = Some(icon.into_closure());
+        Button::from_chrome(chrome)
+    }
+}

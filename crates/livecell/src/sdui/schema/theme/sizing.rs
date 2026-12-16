@@ -2,9 +2,9 @@
 
 use crate::sdui::{AttrBag, AttrBagExt};
 
-/// 全部组件共用的五档尺寸 `Xs` 到 `Xl`，默认 `Sm`；按钮与输入控件高度依次是 30/36/42/50/60px。
-/// `Compact*` 只有按钮识别：同档字号、更矮更窄，用在表格行内这类紧凑位置。
-/// 已知限制：`Lg`、`Xl` 目前只有按钮与输入控件有专属几何，其余组件回落到 `Md`，各组件对齐 Mantine 时补齐。
+/// 组件尺寸，档名与 Mantine 相同。默认 `Sm`，各组件按自己的几何解释同一档：`Xs` 到 `Xl` 全部组件认，按钮与输入控件高 30/36/42/50/60px，ActionIcon 与关闭键边长 18/22/28/34/44px。已知限制：`Lg`、`Xl` 目前只有按钮、输入控件、ActionIcon 与关闭键有专属几何，其余组件回落到 `Md`，各组件对齐 Mantine 时补齐。
+/// - `CompactXs` 到 `CompactXl`：只有 Button 认（高 22/26/30/34/40px），表格行内这类紧凑位置用；ActionIcon 与关闭键取同名常规档，其余组件当默认档。
+/// - `InputXs` 到 `InputXl`：只有 ActionIcon 认（边长 30/36/42/50/60px，与同名按钮、输入等高）；关闭键取同名常规档，其余组件当默认档。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {
     Xs,
@@ -18,6 +18,11 @@ pub enum Size {
     CompactMd,
     CompactLg,
     CompactXl,
+    InputXs,
+    InputSm,
+    InputMd,
+    InputLg,
+    InputXl,
 }
 
 impl Size {
@@ -36,6 +41,23 @@ impl Size {
             Self::CompactMd => "compact-md",
             Self::CompactLg => "compact-lg",
             Self::CompactXl => "compact-xl",
+            Self::InputXs => "input-xs",
+            Self::InputSm => "input-sm",
+            Self::InputMd => "input-md",
+            Self::InputLg => "input-lg",
+            Self::InputXl => "input-xl",
+        }
+    }
+
+    /// 同名的常规档：`Compact*` 与 `Input*` 去掉前缀，常规档原样返回。
+    pub const fn regular(self) -> Self {
+        match self {
+            Self::CompactXs | Self::InputXs => Self::Xs,
+            Self::CompactSm | Self::InputSm => Self::Sm,
+            Self::CompactMd | Self::InputMd => Self::Md,
+            Self::CompactLg | Self::InputLg => Self::Lg,
+            Self::CompactXl | Self::InputXl => Self::Xl,
+            other => other,
         }
     }
 
@@ -87,6 +109,8 @@ impl Variant {
 pub struct PositionDefault {
     pub variant: Variant,
     pub size: Size,
+    /// 画成 ActionIcon 的控件（`ActionIcon` 与带 `hidden_label` 的触发器）取这一档，边长与同位置按钮的高度对齐。
+    pub icon_size: Size,
 }
 
 impl PositionDefault {
@@ -94,10 +118,12 @@ impl PositionDefault {
     pub const TABLE_ROW: Self = Self {
         variant: Variant::Subtle,
         size: Size::CompactXs,
+        icon_size: Size::Sm,
     };
     /// 页头动作区：中性按钮，页面主入口显式写 `Filled`。
     pub const PAGE_HEADER: Self = Self {
         variant: Variant::Default,
         size: Size::Sm,
+        icon_size: Size::InputSm,
     };
 }

@@ -3,7 +3,9 @@
 use crate::hooks::{HookPayload, ShellHook};
 use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
-use crate::sdui::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
+use crate::sdui::actions::{
+    action_chrome_builders, action_hidden_label_builders, ActionChrome, ActionGroupAlignment,
+};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
 use crate::sdui::{
     push_assets, view, Action, AttrBag, AttrBagExt, Lazy, Link, PostForm, RenderSink, RenderSsr,
@@ -292,3 +294,4 @@ fn derive_initials(name: &str) -> String {
 }
 
 action_chrome_builders!(UserMenu);
+action_hidden_label_builders!(UserMenu);

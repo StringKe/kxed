@@ -125,17 +125,47 @@ impl ActionChrome {
         attributes
     }
 
-    /// 按钮属性：在通用属性之上补 `data-kxed-size`、variant 与 disabled。
+    /// 画成 ActionIcon：`hidden_label` 的触发器相当于 Mantine 把 ActionIcon 放进 Menu.Target，菜单项不算。
+    pub fn is_action_icon(&self, ctx: &ClosureCtx<'_>) -> bool {
+        !self.menu_item && self.hidden_label.get(ctx)
+    }
+
+    /// ActionIcon 的档：显式值 -> 所在位置的 `icon_size` -> `Md`；没有紧凑档，紧凑档取同名常规档。
+    pub fn resolved_icon_size(&self, ctx: &ClosureCtx<'_>) -> Size {
+        let size = self
+            .size
+            .get(ctx)
+            .or(ctx.position().map(|position| position.icon_size))
+            .unwrap_or(Size::Md);
+        match size {
+            Size::CompactXs
+            | Size::CompactSm
+            | Size::CompactMd
+            | Size::CompactLg
+            | Size::CompactXl => size.regular(),
+            other => other,
+        }
+    }
+
+    /// 按钮属性：在 `styled_attributes` 之上补 disabled。
     pub fn control_attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> AttrBag {
-        let attributes = self.attributes(ctx, kind);
-        let attributes = if self.menu_item {
-            attributes
+        self.styled_attributes(ctx, kind)
+            .boolean("disabled", self.disabled.get(ctx))
+    }
+
+    /// 通用属性加 `data-kxed-size` 与 variant；画成按钮的 `<a>` 不认 disabled，直接用它。画成 ActionIcon 时根元素换成 `ElementKind::ACTION_ICON`（不带 `kind`），尺寸属性各档都写，因为它的默认档是 md。
+    pub fn styled_attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> AttrBag {
+        if self.menu_item {
+            self.attributes(ctx, kind)
+        } else if self.is_action_icon(ctx) {
+            self.attributes(ctx, ElementKind::ACTION_ICON)
+                .data(Size::DATA, self.resolved_icon_size(ctx).name())
+                .class(self.resolved_variant(ctx).class())
         } else {
             self.resolved_size(ctx)
-                .apply(attributes)
+                .apply(self.attributes(ctx, kind))
                 .class(self.resolved_variant(ctx).class())
-        };
-        attributes.boolean("disabled", self.disabled.get(ctx))
+        }
     }
 
     /// 把 `tooltip` 写成包在控件外的 SDUI `Tooltip`，说明关联到控件根元素；没有说明时原样渲染控件。自定义 action 渲染完自己的按钮或链接后调用它，悬停说明因此与内置 action 是同一种。
@@ -203,7 +233,7 @@ impl ActionChrome {
     fn icon_view(&self, ctx: &ClosureCtx<'_>) -> Option<impl View> {
         let icon = self.icon.as_ref()?.get(ctx);
         Some(crate::view! {
-            <span class={ElementKind::ACTION_ICON.default_classes()} aria-hidden="true">{icon}</span>
+            <span class={ElementKind::BUTTON_SECTION.default_classes()} aria-hidden="true">{icon}</span>
         })
     }
 

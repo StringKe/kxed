@@ -1,6 +1,6 @@
 //! 表单提交动作项：渲染为 `<form method="post">` 包裹的提交按钮与隐藏字段，用于菜单内一键提交带 CSRF 令牌的原生 POST 操作（如退出登录）。
 
-use super::builders::action_chrome_builders;
+use super::builders::{action_chrome_builders, action_hidden_label_builders};
 use super::chrome::ActionChrome;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, RenderSink};
@@ -100,3 +100,4 @@ impl PostForm {
 }
 
 action_chrome_builders!(PostForm);
+action_hidden_label_builders!(PostForm);

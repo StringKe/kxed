@@ -60,7 +60,28 @@ async fn row_actions_default_to_small_subtle_and_overlays_and_menu_items_do_not_
                         .extra_attribute("data-probe", "hold"),
                 ),
         )
+        .row_action(
+            ActionIcon::make("Edit", PreEscaped("<svg></svg>".to_string()))
+                .action("edit")
+                .extra_attribute("data-probe", "edit"),
+        )
+        .row_action(
+            Menu::make("Options")
+                .hidden_label()
+                .icon(PreEscaped("<svg></svg>".to_string()))
+                .extra_attribute("data-probe", "options")
+                .action(Action::make("copy").label("Copy")),
+        )
         .render_schema_to_string(&ctx);
+
+    // 画成 ActionIcon 的控件在行内取 subtle sm（22px），与行内紧凑按钮等高。
+    for probe in ["edit", "options"] {
+        let tag = tag(&html, probe);
+        assert!(tag.contains("kxed-action-icon"), "{probe}: {tag}");
+        assert!(!tag.contains("class=\"kxed-button "), "{probe}: {tag}");
+        assert!(tag.contains("kxed-button-subtle"), "{probe}: {tag}");
+        assert!(tag.contains("data-kxed-size=\"sm\""), "{probe}: {tag}");
+    }
 
     for probe in ["plain", "archive", "more"] {
         let tag = tag(&html, probe);
@@ -96,7 +117,14 @@ fn header_actions_default_to_default_variant_and_buttons_elsewhere_stay_filled()
                 .variant(Variant::Filled)
                 .extra_attribute("data-probe", "create"),
         )
+        .action(
+            ActionIcon::make("Refresh", PreEscaped("<svg></svg>".to_string()))
+                .extra_attribute("data-probe", "refresh"),
+        )
         .render_to_string();
+    let refresh = tag(&html, "refresh");
+    assert!(refresh.contains("kxed-button-default"), "{refresh}");
+    assert!(refresh.contains("data-kxed-size=\"input-sm\""), "{refresh}");
     let archive = tag(&html, "archive");
     assert!(archive.contains("kxed-button-default"), "{archive}");
     assert!(!archive.contains("data-kxed-size"), "{archive}");

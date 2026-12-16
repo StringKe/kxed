@@ -147,4 +147,5 @@ impl Popover {
 crate::sdui::schema::impl_schema_render!(Popover);
 
 crate::sdui::action_chrome_builders!(Popover);
+crate::sdui::action_hidden_label_builders!(Popover);
 crate::sdui::action_control_builders!(Popover);

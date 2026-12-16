@@ -23,6 +23,8 @@ const CONTROL = [30, 36, 42, 50, 60]
 const MEASURES = [
   ['button', '.kxed-button', 'height', CONTROL],
   ['button-compact', '.kxed-button', 'height', [22, 26, 30, 34, 40]],
+  ['action-icon', '.kxed-action-icon', 'height', [18, 22, 28, 34, 44]],
+  ['action-icon-input', '.kxed-action-icon', 'height', [30, 36, 42, 50, 60]],
   ['input', '.kxed-input-wrap', 'height', CONTROL],
   ['pagination', '.kxed-pagination-item', 'height', [30, 36, 42]],
   ['skeleton', '.kxed-skeleton-input', 'height', CONTROL],

@@ -148,7 +148,7 @@ fn write_header(
     crate::view! {
         <div class={ElementKind::MODAL_HEADER.default_classes()}>
             @if let Some(ref icon) = icon {
-                <span class={ElementKind::ACTION_ICON.default_classes()} aria-hidden="true">
+                <span class={ElementKind::BUTTON_SECTION.default_classes()} aria-hidden="true">
                     {PreEscaped(icon.0.as_str())}
                 </span>
             }

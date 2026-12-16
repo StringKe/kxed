@@ -2,7 +2,9 @@
 
 mod resolve;
 
-use super::builders::{action_chrome_builders, action_control_builders};
+use super::builders::{
+    action_chrome_builders, action_control_builders, action_hidden_label_builders,
+};
 use super::chrome::ActionChrome;
 use super::ProcedureCall;
 use crate::sdui::i18n::msg;
@@ -322,4 +324,5 @@ impl ToggleAction {
 }
 
 action_chrome_builders!(ToggleAction);
+action_hidden_label_builders!(ToggleAction);
 action_control_builders!(ToggleAction);

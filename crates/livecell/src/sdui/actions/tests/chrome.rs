@@ -1,4 +1,5 @@
-use crate::sdui::actions::{Action, Button, IconPosition, Link};
+use crate::sdui::actions::{Action, ActionIcon, Button, IconPosition, Link};
+use crate::sdui::Menu;
 use crate::sdui::{render_to_string, ClosureCtx, Color, PreEscaped, RenderOperation, Size, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -48,9 +49,8 @@ fn chrome_decorations_reach_button_and_link_alike() {
     assert!(button.contains("role=\"tooltip\""), "{button}");
     assert!(button.contains("Remove the record"), "{button}");
     assert!(button.contains("kxed-action-tooltip"), "{button}");
-    assert!(
-        button.contains("<span class=\"kxed-action-icon\" aria-hidden=\"true\"><svg></svg></span>")
-    );
+    assert!(button
+        .contains("<span class=\"kxed-button-section\" aria-hidden=\"true\"><svg></svg></span>"));
     assert!(button.contains("<span class=\"kxed-action-badge kxed-color-danger\">3</span>"));
     assert!(button.contains("data-analytics=\"delete\""));
 
@@ -58,7 +58,9 @@ fn chrome_decorations_reach_button_and_link_alike() {
         .icon(PreEscaped("<svg></svg>".to_string()))
         .icon_position(IconPosition::After)
         .render_to_string();
-    let icon_at = link.find("kxed-action-icon").expect("link renders an icon");
+    let icon_at = link
+        .find("kxed-button-section")
+        .expect("link renders an icon");
     let label_at = link.find("Docs").expect("link renders its label");
     assert!(label_at < icon_at, "icon_after must place the icon last");
     // 链接不叠按钮的尺寸与 variant，否则正文里的链接会拿到按钮排版。
@@ -144,14 +146,45 @@ fn buttons_default_to_filled_primary_and_variant_and_color_are_independent() {
 }
 
 #[test]
-fn hidden_label_keeps_an_accessible_name_without_visible_text() {
-    let html = Button::make("Delete")
+fn action_icon_is_a_filled_md_square_named_only_by_its_label() {
+    let html = ActionIcon::make("Delete", PreEscaped("<svg></svg>".to_string())).render_to_string();
+    assert!(html.contains("aria-label=\"Delete\""), "{html}");
+    assert!(!html.contains(">Delete<"), "{html}");
+    assert!(
+        html.starts_with("<button class=\"kxed-action-icon "),
+        "{html}"
+    );
+    assert!(html.contains("kxed-button-filled"), "{html}");
+    assert!(html.contains("data-kxed-size=\"md\""), "{html}");
+    assert!(
+        crate::sdui::strip_kx_anchors(&html).contains(
+            "<span class=\"kxed-button-section\" aria-hidden=\"true\"><svg></svg></span>"
+        ),
+        "{html}"
+    );
+    // 紧凑档落到同名常规档，input 档原样写出。
+    let compact = ActionIcon::make("Delete", PreEscaped(String::new()))
+        .size(Size::CompactXs)
+        .render_to_string();
+    assert!(compact.contains("data-kxed-size=\"xs\""), "{compact}");
+    let input = ActionIcon::make("Delete", PreEscaped(String::new()))
+        .size(Size::InputSm)
+        .render_to_string();
+    assert!(input.contains("data-kxed-size=\"input-sm\""), "{input}");
+}
+
+#[test]
+fn a_hidden_label_trigger_is_drawn_as_an_action_icon() {
+    let html = Menu::make("More")
         .hidden_label()
         .icon(PreEscaped("<svg></svg>".to_string()))
+        .action(Action::make("copy").label("Copy"))
         .render_to_string();
-    assert!(html.contains("aria-label=\"Delete\""));
-    assert!(!html.contains(">Delete<"));
-    assert!(html.contains("kxed-action-icon"));
+    let trigger_at = html.find("aria-label=\"More\"").expect("trigger is named");
+    let start = html[..trigger_at].rfind("<button").expect("trigger tag");
+    let trigger = &html[start..trigger_at];
+    assert!(trigger.contains("kxed-action-icon"), "{trigger}");
+    assert!(!trigger.contains("kxed-button "), "{trigger}");
 }
 
 #[test]

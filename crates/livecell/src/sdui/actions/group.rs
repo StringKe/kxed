@@ -1,6 +1,8 @@
 //! action 分组：一组 action 收进以分组 chrome 为触发按钮的 `Menu`，页头与表格行的「更多」因此是同一个组件。分组本身也是 action，可见性与授权不成立时整组不渲染，组内每个 action 再各自判定。
 
-use super::builders::{action_chrome_builders, action_control_builders};
+use super::builders::{
+    action_chrome_builders, action_control_builders, action_hidden_label_builders,
+};
 use super::chrome::ActionChrome;
 use super::Action;
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};
@@ -172,4 +174,5 @@ impl ActionGroup {
 }
 
 action_chrome_builders!(ActionGroup);
+action_hidden_label_builders!(ActionGroup);
 action_control_builders!(ActionGroup);

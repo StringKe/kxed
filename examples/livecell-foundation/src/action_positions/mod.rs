@@ -1,5 +1,5 @@
 //! 对照页头与表格行内的按钮位置默认和显式优先：三个只读记录各按行授权两个动作，「查看」加两个动作刚好都平铺可见。
-//! 页头默认中性的 Default 变体，行内默认 Subtle 加 Sm；显式写的变体在两处都照画。
+//! 页头默认中性的 Default 变体，行内默认 Subtle 加 Sm；显式写的变体在两处都照画。只有图标的 Remind 画成 ActionIcon。
 
 #[cfg(test)]
 mod tests;
@@ -9,8 +9,9 @@ use kxed::plugins::livecell::fly::{
     ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Color, Infolist, MemoryRecords, PageLanguage, RecordSource, Schema,
-    SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, Variant, Viewer,
+    cell_text, icons, record_loader, Color, Infolist, MemoryRecords, PageLanguage, RecordSource,
+    Schema, SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, Variant,
+    Viewer,
 };
 use kxed::serde_json::{json, Value};
 
@@ -106,8 +107,9 @@ impl ResourceContract for ActionPositions {
     fn actions() -> Vec<ResourceAction> {
         // 不用 `.run` 绑定 procedure：绑定后放行改由 procedure 的 admit 判，不再走按行的 `authorize_action`。
         vec![
+            // 只有图标的动作画成 ActionIcon，行内与页头各取所在位置的图标档。
             ResourceAction::new("remind", ActionScope::Record)
-                .configure(|action| action.label("Remind")),
+                .configure(|action| action.label("Remind").icon(icons::bell()).hidden_label()),
             ResourceAction::new("suspend", ActionScope::Record).configure(|action| {
                 action
                     .label("Suspend")

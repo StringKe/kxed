@@ -331,7 +331,7 @@ fn an_action_keeps_its_chrome_inside_the_notification() {
     assert!(html.contains("<!--kx:t-->撤销归档<!--/kx:t-->"), "{html}");
     assert!(
         html.contains(
-            "<span class=\"kxed-action-icon\" aria-hidden=\"true\"><!--kx:t--><svg></svg><!--/kx:t--></span>"
+            "<span class=\"kxed-button-section\" aria-hidden=\"true\"><!--kx:t--><svg></svg><!--/kx:t--></span>"
         ),
         "{html}"
     );

@@ -7,7 +7,9 @@ pub use target::{TenantSubmit, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER};
 
 use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
-use crate::sdui::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
+use crate::sdui::actions::{
+    action_chrome_builders, action_hidden_label_builders, ActionChrome, ActionGroupAlignment,
+};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{push_assets, view, AttrBag, AttrBagExt, Lazy, Link, RenderSink, RenderSsr};
 use std::sync::Arc;
@@ -281,3 +283,4 @@ impl TenantSwitcher {
 }
 
 action_chrome_builders!(TenantSwitcher);
+action_hidden_label_builders!(TenantSwitcher);

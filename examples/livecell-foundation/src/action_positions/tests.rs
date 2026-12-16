@@ -9,6 +9,14 @@ fn tag_of(html: &str, label: &str) -> String {
     html[start..end].to_owned()
 }
 
+/// 只有图标的控件没有可见文字，按可访问名找它的开标签。
+fn icon_tag_of(html: &str, label: &str) -> String {
+    let at = html.find(&format!("aria-label=\"{label}\"")).expect(label);
+    let start = html[..at].rfind("<button").expect("button tag");
+    let end = at + html[at..].find('>').expect("tag closes");
+    html[start..end].to_owned()
+}
+
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() {
     let runtime = LivecellRuntime::default();
@@ -33,6 +41,19 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
     );
     let approve = tag_of(html, "Approve");
     assert!(approve.contains("kxed-button-light"), "{approve}");
+    let remind = icon_tag_of(html, "Remind");
+    assert!(remind.contains("class=\"kxed-action-icon "), "{remind}");
+    assert!(remind.contains("kxed-button-subtle"), "{remind}");
+    assert!(remind.contains("data-kxed-size=\"sm\""), "{remind}");
+
+    let detail = runtime
+        .test("/action-positions/1", Viewer::anonymous())
+        .await
+        .unwrap();
+    let remind = icon_tag_of(detail.html(), "Remind");
+    assert!(remind.contains("class=\"kxed-action-icon "), "{remind}");
+    assert!(remind.contains("kxed-button-default"), "{remind}");
+    assert!(remind.contains("data-kxed-size=\"input-sm\""), "{remind}");
 
     let detail = runtime
         .test("/action-positions/2", Viewer::anonymous())

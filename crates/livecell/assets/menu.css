@@ -129,7 +129,7 @@
 }
 .kxed-menu-panel .kxed-menu-item:hover,
 .kxed-menu-panel .kxed-menu-item:focus,
-.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] { background: var(--kxed-default-hover); outline: none; }
+.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] { background: var(--kxed-menu-item-hover); outline: none; }
 .kxed-menu-panel .kxed-menu-item:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
 .kxed-menu-panel .kxed-menu-item.kxed-color-danger { color: var(--kxed-danger-text); }
 .kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus) { background: var(--kxed-danger-light-hover); }

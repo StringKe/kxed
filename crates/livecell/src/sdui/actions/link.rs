@@ -1,6 +1,6 @@
 //! 链接：导航形态的 action，有文字链与按钮两种外观。缺省是文字链，不带尺寸与 variant，否则正文里的每个链接都会拿到按钮的内边距与字号；`button()`、`size` 或 `variant` 换成 `Button` 的同一套几何与状态。
 
-use super::builders::action_chrome_builders;
+use super::builders::{action_chrome_builders, action_hidden_label_builders};
 use super::chrome::ActionChrome;
 use crate::sdui::panel::RouteSkeleton;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size, Variant};
@@ -138,9 +138,7 @@ impl Link {
         let navigable = !self.chrome.disabled.get(ctx) && crate::sdui::url::is_safe_href(&url);
         // 按钮外观不带 kxed-link：color.css 的链接文字色与 hover 下划线会盖过按钮。
         let mut attrs = if self.button {
-            let attrs = self.chrome.attributes(ctx, ElementKind::BUTTON);
-            let attrs = self.chrome.resolved_size(ctx).apply(attrs);
-            attrs.class(self.chrome.resolved_variant(ctx).class())
+            self.chrome.styled_attributes(ctx, ElementKind::BUTTON)
         } else {
             self.chrome.attributes(ctx, ElementKind::LINK)
         };
@@ -176,3 +174,4 @@ impl Link {
 }
 
 action_chrome_builders!(Link);
+action_hidden_label_builders!(Link);

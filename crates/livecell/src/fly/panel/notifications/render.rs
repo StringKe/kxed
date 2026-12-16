@@ -31,6 +31,8 @@ impl Inbox {
         trigger.hidden_label = Closure::value(true);
         trigger.tooltip = Some(Closure::value(title.clone()));
         trigger.variant = Closure::value(Some(Variant::Subtle));
+        // 顶栏的其余控件是 36px 高的输入档，铃铛取同高的 input-sm。
+        trigger.size = Closure::value(Some(Size::InputSm));
         if let Some(count) = unread {
             let text = if count > BADGE_MAX {
                 format!("{BADGE_MAX}+")

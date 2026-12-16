@@ -157,7 +157,7 @@
 
 .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:hover,
 .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:focus-visible {
-  background: var(--kxed-default-hover);
+  background: var(--kxed-menu-item-hover);
   text-decoration: none;
 }
 

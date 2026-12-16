@@ -281,4 +281,5 @@ impl Popconfirm {
 crate::sdui::schema::impl_schema_render!(Popconfirm);
 
 crate::sdui::action_chrome_builders!(Popconfirm);
+crate::sdui::action_hidden_label_builders!(Popconfirm);
 crate::sdui::action_control_builders!(Popconfirm);

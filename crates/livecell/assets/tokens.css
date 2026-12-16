@@ -122,6 +122,7 @@
   --kxed-skeleton: var(--kxed-gray-3); --kxed-skeleton: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-skeleton-glow: var(--kxed-gray-2); --kxed-skeleton-glow: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
   --kxed-default-hover: var(--kxed-gray-0); --kxed-default-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-5));
+  --kxed-menu-item-hover: var(--kxed-gray-1); --kxed-menu-item-hover: light-dark(var(--kxed-gray-1), var(--kxed-dark-4));
   --kxed-close-color: var(--kxed-gray-7); --kxed-close-color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
   --kxed-close-hover: var(--kxed-gray-0); --kxed-close-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
   --kxed-notification-close-hover: var(--kxed-gray-0); --kxed-notification-close-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-8));
