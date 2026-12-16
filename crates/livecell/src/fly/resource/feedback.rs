@@ -43,6 +43,7 @@ pub(crate) fn failure_view(
             let result = ResultView::forbidden()
                 .title(title)
                 .subtitle(subtitle)
+                .request_id()
                 .extra(extra);
             let result = heading(result);
             StatusView::make(ViewState::Forbidden).forbidden(result)
@@ -52,6 +53,7 @@ pub(crate) fn failure_view(
             let result = ResultView::not_found()
                 .title(title)
                 .subtitle(subtitle)
+                .request_id()
                 .extra(extra);
             let result = heading(result);
             StatusView::make(ViewState::NotFound).not_found(result)
@@ -62,6 +64,7 @@ pub(crate) fn failure_view(
             let result = ResultView::error()
                 .title(title)
                 .subtitle(subtitle)
+                .request_id()
                 .extra(extra);
             let result = heading(result);
             StatusView::make(ViewState::Error(message)).error(result)
@@ -77,6 +80,7 @@ pub(crate) fn failure_view(
             let result = ResultView::error()
                 .title(title)
                 .subtitle(subtitle)
+                .request_id()
                 .extra(extra);
             let result = heading(result);
             StatusView::make(ViewState::Error(message)).error(result)

@@ -186,7 +186,7 @@ pub(crate) fn guard_viewer(
     if unavailable {
         return Err(identity_unavailable());
     }
-    Ok(match guard {
+    let viewer = match guard {
         Some(guard) => {
             let identity = request.and_then(|request| request.identity_of(guard));
             match identity {
@@ -198,6 +198,11 @@ pub(crate) fn guard_viewer(
             request,
             request.and_then(RequestContext::identity).as_deref(),
         ),
+    };
+    // 错误结果页按它显示请求编号：首屏、HTTP 命令与 WebSocket 握手都经这里，编号都能在请求日志里查到。
+    Ok(match request {
+        Some(request) => viewer.with_request_id(request.request_id()),
+        None => viewer,
     })
 }
 

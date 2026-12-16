@@ -72,6 +72,23 @@
   line-height: var(--kxed-line-height-sm);
 }
 
+.kxed-result-request-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-1);
+  margin: var(--kxed-space-2) 0 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-result-request-id code {
+  font-family: var(--kxed-font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .kxed-result-extra {
   display: flex;
   flex-wrap: wrap;

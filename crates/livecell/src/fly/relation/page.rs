@@ -152,6 +152,7 @@ where
             let missing = ResultView::not_found()
                 .title(crate::fly::i18n::msg("fly-record-not-found"))
                 .subtitle(crate::fly::i18n::msg("fly-record-id-missing"))
+                .request_id()
                 .extra(
                     Schema::new().component(
                         Link::make(crate::fly::i18n::msg("fly-back-up"), list)

@@ -152,7 +152,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 | `Skeleton` | 默认标题加三行段落，支持 `with_avatar`、`rows`（<= 12）、`round`、`active`、`size(Size)`、`loading(false)` 与自由组合块 `Skeleton::blocks` |
 | `Progress` / `RingProgress` | `Progress` 支持线形、`Progress::circle` 与 `Progress::dashboard`（钳制 `0..=100`，满百默认 `Success`，支持 `steps(n)` 与多段 `section`）。`RingProgress` 渲染多段圆环与 `center` 内容 |
 | `Spin` / `LoadingOverlay` | 服务端由 `Spin::spinning(bool)` / `LoadingOverlay::visible(bool)` 控制，客户端在途由 `while_loading(targets)` 控制。`Spin` 支持 `label`、`tip`、`silent()` |
-| `ResultView` | `ResultStatus` 含 `Success`/`Error`/`Info`/`Warning`/`Forbidden`/`NotFound`/`ServerError`（带 `kxed-result-code`），支持 `extra`、`content` 与 `page_heading()` |
+| `ResultView` | `ResultStatus` 含 `Success`/`Error`/`Info`/`Warning`/`Forbidden`/`NotFound`/`ServerError`（带 `kxed-result-code`），支持 `extra`、`content`、`page_heading()` 与 `request_id()`（在副文本下显示 `Viewer::request_id()` 并带复制键；Fly 的 403、404 与读取失败结果页默认开启，编号为空时不显示） |
 | `StatusView` | 将 `ViewState`（`Ready`/`Loading`/`Empty`/`Error`/`Forbidden`/`NotFound`，`result_status()` 转 `ResultStatus`）映射为对应视图，支持 `retry` 与 `retry_label` |
 | `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（应用用 `with_messages` 注册同名 key 即可覆盖，内置 `fly-*` 与 `sdui-*` 文案同理；`offline-notice.css`，自动避让 `--kxed-offline-notice-block-size`） |
 | `Notification` | 调 `send` 或 `notify`（见[事件之外通知用户](LIVECELL.md#事件之外通知用户)），由 `notification_renderer()`/`NotificationTheme` 渲染 |

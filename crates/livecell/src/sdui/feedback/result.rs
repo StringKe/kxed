@@ -2,7 +2,7 @@
 
 use super::{feedback_style, illustration};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{stylesheet, AttrBag, AttrBagExt, PreEscaped, RenderSsr};
+use crate::sdui::{stylesheet, AttrBag, AttrBagExt, CopyButton, PreEscaped, RenderSink, RenderSsr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultStatus {
@@ -87,6 +87,7 @@ pub struct ResultView {
     content: Option<SchemaSource>,
     page_heading: bool,
     full_page: bool,
+    request_id: bool,
 }
 
 impl ResultView {
@@ -101,7 +102,14 @@ impl ResultView {
             content: None,
             page_heading: false,
             full_page: false,
+            request_id: false,
         }
+    }
+
+    /// 在副文本下方显示当前 `Viewer` 携带的请求编号并带复制键，用户报障时能给出可追查的编号；`Viewer` 没有编号时不显示。
+    pub fn request_id(mut self) -> Self {
+        self.request_id = true;
+        self
     }
 
     /// 显式指定状态码徽标（例如 `429`、`503`、`504`），同时展示单色浏览器插画与状态码胶囊。
@@ -192,6 +200,36 @@ impl ResultView {
         }
     }
 
+    fn request_line(&self, ctx: &ClosureCtx<'_>) -> Option<impl RenderSsr + use<>> {
+        let id = ctx
+            .viewer()
+            .and_then(|viewer| viewer.request_id())
+            .filter(|_| self.request_id)?
+            .to_owned();
+        let label = ctx.sdui("sdui-result-request-id");
+        let copy = ctx.sdui("sdui-copy");
+        let aria = CopyButton::named(ctx, &copy, &id);
+        let copied = ctx.sdui("sdui-copied");
+        // 复制键要经 sink 渲染才会带上说明浮层的样式与脚本，所以整行延迟到渲染时写出。
+        Some(crate::Lazy::new(move |sink: &mut RenderSink<'_>| {
+            let button = PreEscaped(sink.capture(|sink| {
+                CopyButton::make(id.as_str())
+                    .label(copy.as_str())
+                    .aria_label(aria.as_str())
+                    .copied_label(copied.as_str())
+                    .render_with_context(&ClosureCtx::empty(), sink)
+            }));
+            let (label, id) = (label.as_str(), id.as_str());
+            sink.render(crate::view! {
+                <div class="kxed-result-request-id">
+                    <span>{label}</span>
+                    <code>{id}</code>
+                    {button}
+                </div>
+            });
+        }))
+    }
+
     fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let title = self
             .title
@@ -206,6 +244,7 @@ impl ResultView {
             attrs = attrs.data("full-page", "true");
         }
         let subtitle = self.subtitle.as_ref().map(|s| s.get(ctx));
+        let request_line = self.request_line(ctx);
         let figure = self.figure(ctx);
         let extra_view = self.extra.as_ref().map(|extra| extra.view_in(ctx));
         let content_view = self.content.as_ref().map(|content| content.view_in(ctx));
@@ -219,6 +258,9 @@ impl ResultView {
                 }
                 @if let Some(ref text) = subtitle {
                     <p class="kxed-result-subtitle">{text}</p>
+                }
+                @if let Some(ref line) = request_line {
+                    {line}
                 }
                 @if let Some(ref extra_view) = extra_view {
                     <div class="kxed-result-extra">{extra_view}</div>

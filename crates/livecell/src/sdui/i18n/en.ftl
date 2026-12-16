@@ -174,6 +174,7 @@ sdui-result-warning = Attention required
 sdui-result-forbidden = Access denied
 sdui-result-not-found = Page not found
 sdui-result-server-error = Server error
+sdui-result-request-id = Request ID:
 sdui-status-error = Unable to load
 sdui-status-forbidden = You do not have permission to view this content.
 sdui-status-not-found = The content you are looking for does not exist.

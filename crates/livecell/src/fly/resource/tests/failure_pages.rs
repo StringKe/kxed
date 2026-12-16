@@ -176,6 +176,29 @@ async fn a_load_failure_shows_generic_copy_instead_of_the_backend_message() {
     assert!(!text_of(&html, "kxed-result-subtitle").is_empty(), "{html}");
 }
 
+/// 读取失败的结果页带请求编号与复制键，报障时能按编号查日志。
+#[tokio::test]
+async fn a_load_failure_shows_the_request_id_with_a_copy_button() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/failed", || FailedProbe).unwrap();
+    let catalog = crate::fly::i18n::catalog_builder().unwrap().build();
+    let supported = catalog.locales();
+    runtime.i18n(catalog, Locale::en(), supported).unwrap();
+    let html = runtime
+        .mount(
+            "/failed",
+            None,
+            Viewer::anonymous().with_request_id("req-fail-1"),
+        )
+        .await
+        .unwrap()
+        .html;
+    let html = crate::fly::strip_kx_anchors(&html);
+    assert!(html.contains("Request ID:"), "{html}");
+    assert!(html.contains("<code>req-fail-1</code>"), "{html}");
+    assert!(html.contains("data-livecell-copy=\"req-fail-1\""), "{html}");
+}
+
 /// 请求无效的结果页标题是短状态名，整句建议只作说明，三种内置语言都如此。
 #[tokio::test]
 async fn an_invalid_request_titles_the_result_with_a_short_status() {

@@ -225,6 +225,7 @@ text-decoration:none;font-size:0.875rem;font-weight:500;color:inherit;background
 .kxed-err-primary:hover{background:var(--kxed-primary,#2563eb);filter:brightness(.92)}\
 .kxed-err-btn:focus-visible{outline:2px solid var(--kxed-primary,#2563eb);outline-offset:2px}\
 .kxed-err-meta{margin:1.25rem 0 0;font-size:0.75rem;color:#868e96}\
+.kxed-err-meta code{overflow-wrap:anywhere;user-select:all}\
 @media(prefers-color-scheme:dark){\
 body{background:#141517;color:#e9ecef}\
 .kxed-err{background:#1a1b1e;border-color:#373a40;box-shadow:none}\

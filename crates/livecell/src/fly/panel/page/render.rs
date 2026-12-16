@@ -99,7 +99,8 @@ impl PanelPage {
                     ctx.render(
                         ResultView::forbidden()
                             .page_heading()
-                            .subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
+                            .subtitle(crate::fly::i18n::msg(ACCESS_DENIED))
+                            .request_id(),
                     ),
                 )),
                 Some(inner) => inner.render(ctx, inner_sink),

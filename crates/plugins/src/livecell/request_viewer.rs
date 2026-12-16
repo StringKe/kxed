@@ -71,6 +71,7 @@ mod tests {
     async fn the_viewer_carries_the_request_identity_like_a_page() {
         let anonymous = extract(context()).await.unwrap();
         assert!(!anonymous.is_authenticated());
+        assert_eq!(anonymous.request_id(), Some("request"));
         let identity = Identity::new(GuardName::new("user").unwrap(), "alice", "test")
             .and_then(|identity| identity.with_tenant("acme"))
             .and_then(|identity| identity.with_auth_session("session-1"))

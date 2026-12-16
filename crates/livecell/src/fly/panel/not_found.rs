@@ -121,6 +121,7 @@ impl LiveComponent for Missing {
                     .page_heading()
                     .title(self.title.clone())
                     .subtitle(self.message.clone())
+                    .request_id()
                     .extra(back),
             ),
         )
@@ -154,6 +155,7 @@ impl LiveComponent for NotFound {
                 ResultView::not_found()
                     .page_heading()
                     .subtitle(msg("fly-page-not-found-description"))
+                    .request_id()
                     .extra(back),
             ),
         )

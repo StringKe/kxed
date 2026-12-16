@@ -46,6 +46,34 @@ async fn unknown_paths_render_the_not_found_page_inside_the_panel_shell() {
     }
 }
 
+/// 用户报障要给得出请求编号：编号来自 Viewer，页面带复制键；没有编号时整行不出现。
+#[tokio::test]
+async fn the_not_found_page_shows_a_copyable_request_id_when_the_viewer_has_one() {
+    let runtime = LivecellRuntime::default();
+    panel("/admin").register(&runtime).unwrap();
+    let with_id = runtime
+        .mount(
+            "/admin/ghost",
+            None,
+            Viewer::authenticated("alice").with_request_id("req-404-abc"),
+        )
+        .await
+        .unwrap()
+        .html;
+    let with_id = crate::fly::strip_kx_anchors(&with_id);
+    assert!(with_id.contains("kxed-result-request-id"), "{with_id}");
+    assert!(with_id.contains("<code>req-404-abc</code>"), "{with_id}");
+    assert!(
+        with_id.contains("data-livecell-copy=\"req-404-abc\""),
+        "{with_id}"
+    );
+    let without_id = mount(&runtime, "/admin/ghost").await.unwrap();
+    assert!(
+        !without_id.contains("kxed-result-request-id"),
+        "{without_id}"
+    );
+}
+
 #[tokio::test]
 async fn the_not_found_page_answers_with_a_real_404_and_registered_pages_with_200() {
     let runtime = LivecellRuntime::default();
