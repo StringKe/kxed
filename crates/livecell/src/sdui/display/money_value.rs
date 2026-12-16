@@ -48,7 +48,7 @@ impl MoneyValue {
                 push_style(sink, column_style());
                 sink.render(amount);
             }
-            None => render_empty("—", sink),
+            None => render_empty(super::EMPTY_TEXT, sink),
         }
     }
 }

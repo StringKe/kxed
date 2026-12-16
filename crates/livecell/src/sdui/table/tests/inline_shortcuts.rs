@@ -288,7 +288,7 @@ async fn display_columns_support_quick_filter_and_cell_actions() {
     let html = strip_kx_anchors(&build(&state).render_schema_to_string(&render.ctx()));
     assert_eq!(html.matches("kxed-table-filter-link").count(), 2, "{html}");
     assert!(
-        html.contains("class=\"kxed-link kxed-table-filter-link\" data-livecell-navigate=\"\" href=\"/orders?orders_f_status=open\""),
+        html.contains("class=\"kxed-link kxed-table-filter-link\" tabindex=\"-1\" data-livecell-navigate=\"\" href=\"/orders?orders_f_status=open\""),
         "{html}"
     );
     assert!(

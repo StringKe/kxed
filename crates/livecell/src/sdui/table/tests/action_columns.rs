@@ -197,10 +197,15 @@ async fn toggle_column_supports_on_value_state_using_and_directional_rules() {
     assert!(html.contains(">在售</span>"));
     assert!(html.contains(">下架</span>"));
 
+    // 行内开关的可访问名带上行标题（首个数据列的文本），多行之间不再重名。
+    assert!(html.contains("aria-label=\"Score: on_sale\""), "{html}");
     // 第2行 score 关闭且配置了 disabled_when_off，渲染禁用开关。
     let row2_score_disabled = html
         .split("<button ")
-        .find(|tag| tag.contains("aria-label=\"Score\"") && tag.contains("aria-checked=\"false\""))
+        .find(|tag| {
+            tag.contains("aria-label=\"Score: off_shelf\"")
+                && tag.contains("aria-checked=\"false\"")
+        })
         .expect("row 2 score switch");
     assert!(row2_score_disabled.contains("disabled"));
     assert!(row2_score_disabled.contains("aria-disabled=\"true\""));

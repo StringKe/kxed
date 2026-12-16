@@ -87,7 +87,7 @@ impl AuditLogExtraColumn {
         self
     }
 
-    /// 指定空值占位文本（默认 `"—"`）。
+    /// 指定空值占位文本（默认 `"-"`）。
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = Some(placeholder.into());

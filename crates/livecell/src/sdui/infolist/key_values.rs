@@ -3,6 +3,7 @@
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
+use crate::sdui::display::EMPTY_TEXT;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::value::cell_text;
 use crate::sdui::RenderSink;
@@ -70,7 +71,7 @@ fn write_value(value: &Value, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
             @if let Some(text) = &text {
                 {text}
             } else {
-                <span class={placeholder_class}>"—"</span>
+                <span class={placeholder_class}>{EMPTY_TEXT}</span>
             }
         </dd>
     });
@@ -103,7 +104,7 @@ mod tests {
         );
         assert!(
             zh_html.contains(
-                "<dt>note</dt><dd><span class=\"kxed-infolist-placeholder\">—</span></dd>"
+                "<dt>note</dt><dd><span class=\"kxed-infolist-placeholder\">-</span></dd>"
             ),
             "{zh_html}"
         );

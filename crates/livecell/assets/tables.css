@@ -88,6 +88,8 @@
 .kxed-list { --kxed-table-cell-x: var(--kxed-space-4); --kxed-table-cell-y: var(--kxed-space-3); }
 [data-density="middle"] { --kxed-table-cell-x: var(--kxed-space-3); --kxed-table-cell-y: var(--kxed-space-2); }
 [data-density="small"], [data-density="compact"] { --kxed-table-cell-x: var(--kxed-space-2); --kxed-table-cell-y: var(--kxed-space-1); }
+/* 面板默认的 Comfortable 就是 middle：表格行距取竖向 7px、横向 10px，large 保留更宽松的一档。 */
+.kxed-table[data-density="middle"] { --kxed-table-cell-x: var(--kxed-table-pad-x-md); --kxed-table-cell-y: var(--kxed-table-pad-y-md); }
 .kxed-table :is(.kxed-table-cell, .kxed-table-header-cell, .kxed-table-summary-cell) {
   padding-block: var(--kxed-table-cell-y);
   padding-inline: var(--kxed-table-cell-x);
@@ -140,6 +142,11 @@
   font: inherit;
   text-decoration: none;
   cursor: pointer;
+}
+
+/* 右对齐列的排序箭头放到文字前面，表头文字右缘与单元格数字右缘对齐。 */
+.kxed-table-header-cell[style*="text-align:end"] .kxed-table-sort {
+  flex-direction: row-reverse;
 }
 
 @media (max-width: 40rem) {
@@ -201,6 +208,9 @@
   text-overflow: ellipsis;
 }
 
+/* 悬停提示的外层是 inline-block，会按内容撑宽而不收缩，单元格的省略号因此失效；改成块级后随单元格宽度收缩并自带省略号。 */
+.kxed-table-cell > .kxed-tooltip-target { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
 .kxed-table-cell[data-wrap="true"] {
   min-width: 12rem;
   max-width: 24rem;
@@ -208,8 +218,13 @@
   overflow-wrap: anywhere;
 }
 
-.kxed-table-row + .kxed-table-row .kxed-table-cell {
+/* 每行都画上沿线，首行的线透明：行高处处相等，不会首行矮 1px。 */
+.kxed-table-body .kxed-table-row .kxed-table-cell {
   border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-table-body > .kxed-table-row:first-child > .kxed-table-cell {
+  border-top-color: transparent;
 }
 
 .kxed-table-body .kxed-table-row .kxed-table-cell {
@@ -218,7 +233,7 @@
 
 /* 行本身不进 tab 序，键盘焦点落在行内控件上时整行取 hover 底色，焦点所在的记录一眼可辨。 */
 .kxed-table-body .kxed-table-row:is(:hover, :has(:focus-visible)) .kxed-table-cell {
-  background: color-mix(in srgb, var(--kxed-default-hover) 72%, var(--kxed-surface));
+  background: var(--kxed-default-hover);
 }
 
 /* 选中行保留正文色、叠一层主色 light 底并垫 surface；悬停时加深一档。 */

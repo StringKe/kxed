@@ -1,7 +1,7 @@
 import { reportError } from '../client/errors'
 import { applyCopyFeedback, writeClipboardText } from './copy'
 import type { KxedPlugin } from './hooks'
-import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
+import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
 import { preparePinnedColumns, syncPinnedColumns, syncScrollShadows } from './table-grid-pin'
 
 export { syncPinnedColumns, syncScrollShadows }
@@ -267,6 +267,12 @@ export const tableGridPlugin: KxedPlugin = {
     const onKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       if (event.target instanceof Element && event.target.closest(EDITABLE)) return
+      const resizer = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-kxed-col-resize]') : null
+      if (resizer && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const table = resizer.closest('table')
+        if (resizeColumnByKey(event, resizer) && table) syncPinnedColumns(table)
+        return
+      }
       const current = document.querySelector<HTMLTableCellElement>(`:is(td, th)[${FOCUSED_ATTR}="true"]`)
       if (!current) return
       if (event.key === 'Escape') {

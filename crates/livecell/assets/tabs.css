@@ -23,6 +23,9 @@
   display: flex;
   gap: 0;
   overflow-x: auto;
+  /* 页签多于容器宽度时横向滚动，滚动条收成细条，不压在页签下方。 */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--kxed-muted) 60%, transparent) transparent;
   border-bottom: 0;
   box-shadow: inset 0 -2px 0 var(--kxed-divider);
 }
@@ -42,8 +45,10 @@
 .kxed-tab {
   box-sizing: border-box;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
+  gap: var(--kxed-space-2);
   height: var(--kxed-tab-height);
   border: 0;
   border-bottom: 2px solid transparent;
@@ -85,7 +90,9 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-/* 页签链接与页签按钮共用 .kxed-tab，链接另需去掉下划线。 */
+/* 页签链接与页签按钮共用 .kxed-tab，链接另需去掉下划线，文字与计数徽标随之无线；选中态只靠底部指示条。 */
+a.kxed-tab,
+a.kxed-tab:hover,
 a.kxed-tab-link {
   text-decoration: none;
 }

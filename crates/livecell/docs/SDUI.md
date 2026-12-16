@@ -209,7 +209,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | `TableDensity` | `data-density` | cell 内边距（纵/横） | 行高（含 1px 分隔线） | 用途 |
 |---|---|---|---|---|
 | `Small` | `small` | 8/8 | 39 | 嵌套表、侧栏表 |
-| `Middle`（默认，`TableDensity::default()`） | `middle` | 12/8 | 47 | 后台列表，Fly 列表页 |
+| `Middle`（默认，`TableDensity::default()`） | `middle` | 7/10 | 37 | 后台列表，Fly 列表页；每行上沿 1px 分隔线，首行的线透明，行高一致 |
 | `Large` | `large` | 16/16 | 55 | 内容稀疏的独立表 |
 
 ### 间距与字阶

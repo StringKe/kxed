@@ -49,6 +49,9 @@ pub(super) fn entry_content(
         return;
     }
     write_decorated(chrome, ctx, |s| entry.value(&prepared, s), sink);
+    if chrome.copyable.get(ctx) {
+        write_copy_button(&prepared, sink);
+    }
     push_assets(sink, &chrome.assets);
 }
 

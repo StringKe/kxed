@@ -136,6 +136,7 @@ time {
 
 .kxed-table-tab:hover {
   color: var(--kxed-text);
+  text-decoration: none;
 }
 
 .kxed-table-tab:focus-visible {

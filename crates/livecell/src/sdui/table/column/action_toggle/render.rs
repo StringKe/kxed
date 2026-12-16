@@ -4,7 +4,7 @@ use super::super::action_binding::BoundRowAction;
 use super::super::prepared::PreparedColumn;
 use super::ActionToggleColumn;
 use crate::sdui::overlay::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
-use crate::sdui::schema::{ClosureCtx, Color, Size};
+use crate::sdui::schema::{ClosureCtx, Color};
 use crate::sdui::{push_style, AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr};
 use serde_json::Value;
 
@@ -33,7 +33,7 @@ impl ActionToggleColumn {
             .attr("type", "button")
             .role("switch")
             .aria("checked", if current_on { "true" } else { "false" })
-            .aria("label", cell.column().header_label(cell.ctx()))
+            .aria("label", cell.control_label())
             .class("kxed-action-toggle-switch")
     }
 
@@ -120,7 +120,6 @@ impl ActionToggleColumn {
         }
         let cancel = Button::make(view.cancel_label.unwrap_or_else(|| ctx.sdui("sdui-cancel")))
             .variant_default()
-            .size(Size::Xs)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");
         let confirm = Button::make(
@@ -128,7 +127,6 @@ impl ActionToggleColumn {
                 .unwrap_or_else(|| ctx.sdui("sdui-confirm")),
         )
         .color(view.confirm_color)
-        .size(Size::Xs)
         .action(view.action)
         .arguments(view.arguments)
         .metadata(view.metadata);

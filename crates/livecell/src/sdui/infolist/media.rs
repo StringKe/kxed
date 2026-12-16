@@ -29,7 +29,7 @@ impl IconEntry {
         }
     }
 
-    /// 取值文本化后等于 `value` 时图标旁写出的文字，同时是图标的可访问名。没有登记时可访问名是取值本身，图标又只靠形状表意，所以开关、锁这类状态图标要登记它。
+    /// 取值文本化后等于 `value` 时图标旁写出的文字，同时是图标的可访问名。没有登记时图标旁写出取值本身，开关、锁这类状态图标登记它可换成面向读者的文字。
     pub fn label_for(mut self, value: impl Into<String>, label: impl IntoClosure<String>) -> Self {
         self.labels.push((value.into(), label.into_closure()));
         self
@@ -92,10 +92,9 @@ impl InfolistEntry for IconEntry {
             sink.buf.push_escaped(&state);
             return;
         };
-        let label = matched(&self.labels, &state).map(|label| label.get(prepared.ctx()));
+        let label = matched(&self.labels, &state)
+            .map_or_else(|| state.to_string(), |label| label.get(prepared.ctx()));
         let class = ElementKind::INFOLIST_ICON.default_classes();
-        let role = label.is_none().then_some("img");
-        let aria_label = label.is_none().then_some(state.as_str());
         let style = matched(&self.colors, &state)
             .map(|color| color.get(prepared.ctx()))
             .and_then(|mapped| css_color(&mapped).map(|color| format!("color:{color}")));
@@ -103,13 +102,9 @@ impl InfolistEntry for IconEntry {
         let icon_ref = &icon;
         let label_class = ICON_LABEL.default_classes();
         sink.render(crate::view! {
-            <span class={class} role={role} aria-label={aria_label} style={style.as_deref()}>
-                @if let Some(label) = &label {
-                    <span aria-hidden="true">{icon_ref}</span>
-                    <span class={label_class}>{label}</span>
-                } else {
-                    {icon_ref}
-                }
+            <span class={class} style={style.as_deref()}>
+                <span aria-hidden="true">{icon_ref}</span>
+                <span class={label_class}>{&label}</span>
             </span>
         });
     }

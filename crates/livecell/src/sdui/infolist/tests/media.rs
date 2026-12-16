@@ -14,9 +14,11 @@ fn icon_entries_only_colour_values_that_pass_the_allowlist() {
                 .color("active", "#0a0"),
         )
     });
-    assert!(mapped.contains(
-        "<span class=\"kxed-infolist-icon\" role=\"img\" aria-label=\"active\" style=\"color:#0a0\">on</span>"
-    ));
+    // 没有登记文字时图标旁写出取值本身，值行不会只剩一个图标。
+    assert!(
+        mapped.contains("<span class=\"kxed-infolist-icon\" style=\"color:#0a0\"><span aria-hidden=\"true\">on</span><span class=\"kxed-infolist-icon-label\">active</span></span>"),
+        "{mapped}"
+    );
 
     let injected = render(json!({"status": "active"}), |infolist| {
         infolist.entry(

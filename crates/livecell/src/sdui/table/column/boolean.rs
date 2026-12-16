@@ -1,4 +1,4 @@
-//! 布尔列：自动识别布尔/0-1/常见开关文本并渲染为语义轻量徽章或简洁 SVG 图标，空值输出柔和 `—`。
+//! 布尔列：自动识别布尔/0-1/常见开关文本并渲染为语义轻量徽章或简洁 SVG 图标，空值输出柔和 `-`。
 
 use super::badge::BADGE;
 use super::builders::{column_builders, column_link_builders};
@@ -7,12 +7,10 @@ use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::i18n::Locale;
-use crate::sdui::display::{display_style, render_empty};
+use crate::sdui::display::{display_style, render_empty, EMPTY_TEXT};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::{push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
-
-const EMPTY_DASH: &str = "—";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum BooleanPreset {
@@ -201,9 +199,9 @@ pub(crate) fn render_bool_badge(flag: bool, locale: &Locale, sink: &mut RenderSi
     render_colored_badge(color, &label, sink);
 }
 
-/// 渲染柔和空值占位符 `—`。
+/// 渲染柔和空值占位符。
 pub(crate) fn render_empty_cell(sink: &mut RenderSink<'_>) {
-    render_empty(EMPTY_DASH, sink);
+    render_empty(EMPTY_TEXT, sink);
 }
 
 fn render_colored_badge(color: Color, label: &str, sink: &mut RenderSink<'_>) {

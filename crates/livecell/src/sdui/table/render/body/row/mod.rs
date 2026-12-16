@@ -89,6 +89,15 @@ pub(super) fn render(
     // 整行点击行为只落在标题列上：其余列是正文色的纯文本，不是一整行蓝色链接。
     let title = frame.stack_title();
     let plain = RecordLink::default();
+    let row_title = title.map(|position| {
+        PreparedColumn::new(
+            frame.columns[position].column(),
+            row_ctx,
+            record,
+            &frame.field_root,
+        )
+        .text()
+    });
     for (position, column) in frame.columns.iter().enumerate() {
         let tree = (frame.tree && position == 0).then_some(depth);
         let link = if Some(position) == title {
@@ -96,8 +105,9 @@ pub(super) fn render(
         } else {
             &plain
         };
+        let row_title = row_title.as_deref().filter(|_| Some(position) != title);
         cell(
-            frame, position, *column, &row_ctx, record, link, tree, expanded, sink,
+            frame, position, *column, &row_ctx, record, link, tree, expanded, row_title, sink,
         );
     }
     if let Some(source) = &frame.table.rows.actions {
@@ -133,11 +143,13 @@ fn cell(
     link: &RecordLink,
     tree: Option<usize>,
     expanded: bool,
+    row_title: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
     let chrome = column.column();
     let row_editable = frame.table.rows.is_cell_editable(&chrome.name, ctx);
     let mut prepared = PreparedColumn::new(chrome, *ctx, record, &frame.field_root)
+        .with_row_title(row_title)
         .with_record_link(link)
         .with_row_editable(row_editable);
     if let Some(bindings) = frame.row_action_bindings() {

@@ -56,6 +56,7 @@ fn unparseable_money_value_falls_back_to_the_empty_placeholder() {
 fn empty_value_renders_the_muted_dash_and_its_stylesheet() {
     let (html, assets) = rendered(&EmptyValue::make());
     assert!(html.contains("class=\"kxed-cell-empty\""), "{html}");
-    assert!(html.contains('—'), "{html}");
+    let bare = html.replace("<!--kx:t-->", "").replace("<!--/kx:t-->", "");
+    assert!(bare.contains("kxed-cell-empty\">-</span>"), "{html}");
     assert!(assets.contains("data-display.css"), "{assets}");
 }

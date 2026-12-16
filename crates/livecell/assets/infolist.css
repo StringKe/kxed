@@ -49,8 +49,13 @@
 .kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--kxed-space-2);
+}
+
+/* 复制键比一行值高：负外边距让它不撑高这一行，值文字与无复制键的行落在同一位置。 */
+.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-action-tooltip {
+  margin-block: calc((var(--kxed-control-height-compact-sm) - var(--kxed-icon-button-md)) / 2);
 }
 
 /* 代码块条目横跨两列，JSON 不被挤进右半。 */

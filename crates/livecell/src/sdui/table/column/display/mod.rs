@@ -116,13 +116,9 @@ impl TableColumn for TextColumn {
             Some(text) => cell.decorated_text(&text.get(cell.ctx())),
             None => cell.display_text(),
         };
-        // 空值不装进胶囊：整列满是灰色「-」胶囊比一列空白更吵，淡色的占位符就够了。
-        if self.badge && cell.state().trim().is_empty() {
-            let text_ref = text.as_str();
-            cell.decorated(
-                Lazy(|sink: &mut RenderSink<'_>| render_empty(text_ref, sink)),
-                sink,
-            );
+        // 空值只出淡色占位符：不装进胶囊（整列灰胶囊比空白更吵），也不包链接与复制键，占位符不该是蓝色可点的。
+        if self.text.is_none() && cell.state().trim().is_empty() {
+            render_empty(text.as_str(), sink);
         } else if self.badge {
             let text_ref = text.as_str();
             cell.decorated(

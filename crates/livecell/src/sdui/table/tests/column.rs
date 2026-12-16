@@ -73,7 +73,12 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
         "<time datetime=\"2026-09-05T11:22:33.120+08:00\">2026-09-05 11:22:33 +08:00</time>"
     ));
     assert!(html.contains(">2026-09-05 11:22:33 UTC</time>"), "{html}");
-    assert_eq!(html.matches(">-</td>").count(), 2, "{html}");
+    assert_eq!(
+        html.matches("<span class=\"kxed-cell-empty\">-</span></td>")
+            .count(),
+        2,
+        "{html}"
+    );
 }
 
 /// 多币种订单：列表与详情用同一个按行取币种的闭包，前缀随记录变化。

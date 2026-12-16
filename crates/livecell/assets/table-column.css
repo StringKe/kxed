@@ -125,15 +125,14 @@
   vertical-align: middle;
 }
 
-/* 快捷筛选链接：悬停时转为实线下划线以提示可点击筛选，其余态沿用链接色。 */
+/* 快捷筛选链接平时与正文同色同形，不压在徽标底色上；悬停才出下划线提示可点击筛选。 */
 .kxed-link.kxed-table-filter-link {
+  color: inherit;
   text-decoration: none;
-  border-bottom: 1px dashed currentColor;
-  transition: color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-link.kxed-table-filter-link:hover {
-  border-bottom-style: solid;
+  text-decoration: underline;
 }
 
 /* 行内数字输入列：右对齐与等宽数字，附前后缀时由外层 wrap 横排对齐。 */

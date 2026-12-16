@@ -1,7 +1,7 @@
 //! 分组标题行。它和数据行同处一个 `<tbody>`，组标题因此不打断表格的行列结构。
 
 use super::Frame;
-use crate::sdui::display::render_empty;
+use crate::sdui::display::{render_empty, EMPTY_TEXT};
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::records::RecordGroup;
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
@@ -13,7 +13,7 @@ pub(super) fn header(frame: &Frame<'_>, group: &RecordGroup, sink: &mut RenderSi
     let colspan = frame.span().to_string();
     let label = group.label().trim();
     if label.is_empty() {
-        let empty = crate::Lazy::new(|sink: &mut RenderSink<'_>| render_empty("—", sink));
+        let empty = crate::Lazy::new(|sink: &mut RenderSink<'_>| render_empty(EMPTY_TEXT, sink));
         sink.render(crate::view! {
             <tr ..&tr_attrs>
                 <th colspan={&colspan} scope="colgroup">{empty}</th>
@@ -63,7 +63,7 @@ mod tests {
             &table.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None)),
         );
         assert!(
-            zh_html.contains("<span class=\"kxed-cell-empty\">—</span>"),
+            zh_html.contains("<span class=\"kxed-cell-empty\">-</span>"),
             "{zh_html}"
         );
         assert!(zh_html.contains("scope=\"colgroup\">是</th>"), "{zh_html}");

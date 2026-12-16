@@ -57,6 +57,15 @@ async fn wide_table_scroll_wrap_min_width_and_resizable_handles() {
     assert!(narrow.contains("data-wrap=\"true\""), "{narrow}");
     assert!(narrow.contains("data-kxed-col-resize=\"name\""), "{narrow}");
     assert!(narrow.contains("data-kxed-col-resize=\"note\""), "{narrow}");
+    // 拖动柄是带名称、可聚焦的 separator，键盘用户用方向键调宽。
+    assert!(
+        narrow.contains("role=\"separator\" aria-orientation=\"vertical\" tabindex=\"0\" aria-label=\"Resize column: Name\""),
+        "{narrow}"
+    );
+    assert!(
+        !narrow.contains("kxed-col-resize-handle\" data-kxed-col-resize=\"name\" aria-hidden"),
+        "{narrow}"
+    );
     assert!(
         !narrow.contains("data-kxed-col-resize=\"team\""),
         "{narrow}"

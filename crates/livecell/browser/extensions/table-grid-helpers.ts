@@ -86,6 +86,20 @@ export function applyColumnWidth(table: HTMLTableElement, th: HTMLElement, width
   if (col instanceof HTMLElement && col.style.width !== px) col.style.width = px
 }
 
+// 键盘调宽：左右键各 16px，Shift 为 48px，RTL 下方向取反；返回是否处理了该键。
+export function resizeColumnByKey(event: KeyboardEvent, resizer: HTMLElement): boolean {
+  const th = resizer.closest('th')
+  const table = th?.closest('table')
+  if (!th || !(table instanceof HTMLTableElement)) return false
+  const rtl = window.getComputedStyle(table).direction === 'rtl'
+  const step = (event.shiftKey ? 48 : 16) * ((event.key === 'ArrowRight') !== rtl ? 1 : -1)
+  const width = Math.max(MIN_COL_WIDTH, Math.round(th.getBoundingClientRect().width + step))
+  event.preventDefault()
+  applyColumnWidth(table, th, width)
+  saveColumnWidth(table, resizer.getAttribute('data-kxed-col-resize') || '', width)
+  return true
+}
+
 export function restoreTableWidths(table: HTMLTableElement) {
   const key = tableStorageKey(table)
   if (!key) return

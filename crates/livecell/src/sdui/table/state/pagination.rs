@@ -32,10 +32,13 @@ impl TableState {
 
     pub fn has_previous_page(&self) -> bool {
         if self.query.uses_cursor() {
-            self.snapshot
-                .cursors()
-                .and_then(|cursors| cursors.previous())
-                .is_some()
+            // shortcut: 数据源不给上一页游标时，非首页的「上一页」回到首页；数据源提供 previous 游标后即按游标逐页回退。
+            self.query.cursor().is_some()
+                || self
+                    .snapshot
+                    .cursors()
+                    .and_then(|cursors| cursors.previous())
+                    .is_some()
         } else {
             self.query.page() > 1
         }

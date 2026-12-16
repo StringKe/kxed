@@ -122,6 +122,7 @@ sdui-toggle-on = चालू
 sdui-toggle-off = बंद
 sdui-table-select-row = पंक्ति चुनें
 sdui-table-reorder-row = पंक्ति का क्रम बदलें
+sdui-table-resize-column = कॉलम की चौड़ाई बदलें: { $column }
 sdui-filters = फ़िल्टर
 sdui-filters-clear = फ़िल्टर साफ़ करें
 sdui-filters-reset = रीसेट करें

@@ -122,6 +122,7 @@ sdui-toggle-on = 开
 sdui-toggle-off = 关
 sdui-table-select-row = 选择行
 sdui-table-reorder-row = 调整行顺序
+sdui-table-resize-column = 调整列宽：{ $column }
 sdui-filters = 筛选
 sdui-filters-clear = 清除筛选
 sdui-filters-reset = 重置

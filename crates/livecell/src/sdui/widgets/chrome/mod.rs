@@ -10,6 +10,7 @@ use std::time::SystemTime;
 /// 卡片能跨的最大列数。栅格按可用宽度自适应，跨度只是上限，实际跨度由 CSS 按当前列数封顶。
 const MAX_COLUMN_SPAN: u8 = 12;
 
+#[derive(Clone)]
 pub struct WidgetChrome {
     id: Option<String>,
     kind: Option<&'static str>,

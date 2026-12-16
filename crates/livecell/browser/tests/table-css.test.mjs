@@ -41,11 +41,11 @@ test('基础表格的表头、正文与汇总共用密度，加载 Table 后保�
         if (value) table.dataset.density = value
         return [...table.querySelectorAll('th, td')].map((cell) => getComputedStyle(cell).padding)
       }, density)
-    assert.deepEqual(await padding(), Array(3).fill('8px 12px'))
+    assert.deepEqual(await padding(), Array(3).fill('7px 10px'))
     assert.deepEqual(await padding('large'), Array(3).fill('12px 16px'))
     for (const density of ['small', 'compact']) assert.deepEqual(await padding(density), Array(3).fill('4px 8px'))
     await page.addStyleTag({ content: css('table-view') })
-    assert.deepEqual(await padding('middle'), Array(3).fill('8px 12px'))
+    assert.deepEqual(await padding('middle'), Array(3).fill('7px 10px'))
     await page.locator('table').evaluate((table) => {
       table.style.setProperty('--kxed-table-cell-x', '15px')
       table.style.setProperty('--kxed-table-cell-y', '6px')
@@ -206,3 +206,37 @@ for (const dir of ['ltr', 'rtl']) {
     })
   })
 }
+
+const rows = (count) => Array.from({ length: count }, (_, i) => `<tr class="kxed-table-row"><td class="kxed-table-cell">行 ${i}</td><td class="kxed-table-cell">数据 ${i}</td></tr>`).join('')
+const head = `<thead class="kxed-table-head"><tr class="kxed-table-row"><th class="kxed-table-header-cell">${'很长的表头'.repeat(12)}</th><th class="kxed-table-header-cell" style="min-width:60rem">第二列</th></tr></thead>`
+
+test('表格每一行高度相同，悬停行有底色', async () => {
+  const body = `<div style="width:600px"><div class="kxed-table-scroll"><table class="kxed-table">${head}<tbody class="kxed-table-body">${rows(3)}</tbody></table></div></div>`
+  await within(body, [], async (page) => {
+    const heights = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.getBoundingClientRect().height))
+    assert.equal(new Set(heights).size, 1, `行高不一致：${heights}`)
+    const idle = await page
+      .locator('tbody td')
+      .nth(2)
+      .evaluate((td) => getComputedStyle(td).backgroundColor)
+    await page.locator('tbody tr').nth(1).hover()
+    await page.waitForFunction(() => getComputedStyle(document.querySelectorAll('tbody td')[2]).backgroundColor !== 'rgba(0, 0, 0, 0)')
+    const hover = await page
+      .locator('tbody td')
+      .nth(2)
+      .evaluate((td) => getComputedStyle(td).backgroundColor)
+    assert.notEqual(hover, idle)
+    assert.notEqual(hover, 'rgb(255, 255, 255)')
+  })
+})
+
+test('宽表格没有记录时空态落在可见区域正中，不出现横向滚动', async () => {
+  const empty = '<tr class="kxed-table-row" data-state="empty"><td class="kxed-table-empty" colspan="2"><p>没有记录</p></td></tr>'
+  const body = `<div style="width:600px"><div class="kxed-table-scroll"><table class="kxed-table">${head}<tbody class="kxed-table-body">${empty}</tbody></table></div></div>`
+  await within(body, ['table-view'], async (page) => {
+    const scroll = page.locator('.kxed-table-scroll')
+    assert.equal(await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    const box = await page.locator('.kxed-table-empty p').boundingBox()
+    assert.ok(Math.abs(box.x + box.width / 2 - 300) < 4, `空态偏离中心：${box.x}`)
+  })
+})

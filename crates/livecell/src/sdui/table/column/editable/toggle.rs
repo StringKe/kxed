@@ -149,7 +149,7 @@ impl ToggleColumn {
         // 确认前不挂 wire model 并阻止原生勾选翻转，等确认按钮发 `$edit` 并成功后由 server 回刷。
         let mut trigger_attrs = AttrBag::new()
             .class(ElementKind::TOGGLE.default_classes())
-            .aria("label", cell.column().header_label(ctx))
+            .aria("label", cell.control_label())
             .attr("type", "checkbox")
             .role("switch")
             .attr("x-ref", TRIGGER_REF)

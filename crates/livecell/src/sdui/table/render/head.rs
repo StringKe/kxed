@@ -10,7 +10,9 @@ use crate::sdui::table::column::Column;
 use crate::sdui::table::inline::inline_button_attrs;
 use crate::sdui::table::query::SortDirection;
 use crate::sdui::table::state::{SELECT_PAGE, SET_ALL};
-use crate::sdui::{render_to_string, AttrBag, AttrBagExt, OverlayPlacement, RenderSink, Tooltip};
+use crate::sdui::{
+    render_to_string, AttrBag, AttrBagExt, MessageArg, OverlayPlacement, RenderSink, Tooltip,
+};
 use serde_json::json;
 
 pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
@@ -172,12 +174,14 @@ pub(super) fn header_cell(
         attrs = attrs.attr("rowspan", span.to_string());
     }
     let resizable = column.resizable;
-    let col_name = column.name.as_str();
+    let handle = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        resize_handle(frame, label, column.name.as_str(), s)
+    });
     if !column.sortable {
         sink.render(crate::view! {
             <th ..&attrs>
                 @if resizable {
-                    <span class="kxed-col-resize-handle" data-kxed-col-resize={col_name} aria-hidden="true"></span>
+                    {&handle}
                 }
                 {label}
             </th>
@@ -189,7 +193,7 @@ pub(super) fn header_cell(
     sink.render(crate::view! {
         <th ..&attrs>
             @if resizable {
-                <span class="kxed-col-resize-handle" data-kxed-col-resize={col_name} aria-hidden="true"></span>
+                {&handle}
             }
             <a ..&link_attrs>
                 {label}
@@ -198,6 +202,18 @@ pub(super) fn header_cell(
                 }
             </a>
         </th>
+    });
+}
+
+/// 拖动柄同时是键盘可达的 separator：左右方向键调宽，由 table-grid 扩展处理。
+fn resize_handle(frame: &Frame<'_>, label: &str, name: &str, sink: &mut RenderSink<'_>) {
+    let text = frame.ctx.sdui_with(
+        "sdui-table-resize-column",
+        &[("column", MessageArg::Text(label.to_string()))],
+    );
+    let text_ref = text.as_str();
+    sink.render(crate::view! {
+        <span class="kxed-col-resize-handle" data-kxed-col-resize={name} role="separator" aria-orientation="vertical" tabindex="0" aria-label={text_ref}></span>
     });
 }
 

@@ -114,7 +114,7 @@ impl TableColumn for SelectColumn {
             let key = format!("option:{}:{value}", cell.key());
             options.push(SimpleOption::new(value, option.label.get(ctx)).with_key(key));
         }
-        let mut select = SimpleSelect::new(cell.column().header_label(ctx), state.clone())
+        let mut select = SimpleSelect::new(cell.control_label(), state.clone())
             .model(cell.field_target())
             .debounce_ms(self.edit.debounce.as_millis().to_string())
             .disabled_if(self.edit.is_disabled_in(cell))

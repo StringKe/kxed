@@ -43,6 +43,9 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
                 Step::Previous,
                 inner,
             );
+            if simple && !frame.state.query().uses_cursor() {
+                page_link(frame, current, true, inner);
+            }
             if !simple {
                 if let Some(total) = frame.state.total_pages() {
                     for item in page_items(current, total, AROUND, EDGE) {

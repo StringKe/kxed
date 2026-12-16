@@ -165,3 +165,21 @@ async fn bulk_partial_failure_reloads_the_list_and_requires_reselection() {
     assert!(morphed(replay, "Select the records again to retry."));
     assert_eq!(notes.titles(), ["Reselected"]);
 }
+
+/// 选择列由声明过的 Bulk 动作决定，结果为空时也保留，空表与有数据时各列位置一致。
+#[tokio::test]
+async fn an_empty_result_keeps_the_select_column_of_bulk_tables() {
+    let notes = Notes::seed();
+    for id in [1, 2] {
+        notes.allow_action("rename_selected", Some(id), true);
+    }
+    let runtime = runtime_for(&notes);
+    let populated = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    populated.assert_see("kxed-table-select-all");
+    let empty = runtime
+        .test("/notes?notes_s_title=zzz", Viewer::anonymous())
+        .await
+        .unwrap();
+    empty.assert_see("data-state=\"empty\"");
+    empty.assert_see("kxed-table-select-all");
+}

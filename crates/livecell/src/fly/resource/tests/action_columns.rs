@@ -259,7 +259,7 @@ async fn action_columns_fly_end_to_end_toggle_select_modal_and_slots() {
     let row1_default_btn = page
         .html()
         .split("<button ")
-        .find(|tag| tag.contains("aria-label=\"Is default\""))
+        .find(|tag| tag.contains("aria-label=\"Is default: "))
         .expect("is_default row 1 switch");
     assert!(row1_default_btn.contains("disabled"));
 

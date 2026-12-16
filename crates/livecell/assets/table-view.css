@@ -154,6 +154,12 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 /* 各行可用的操作数不同，操作从固定列左缘排起，排在首位的「详情」等常驻操作每行同一位置，不随右对齐上下跳。外移一个按钮内边距，让第一个按钮的文字与表头「操作」左缘对齐。 */
 .kxed-table-body .kxed-table-row-actions { justify-content: flex-start; margin-inline-start: calc(-1 * var(--kxed-space-2)); }
 
+/* 窄屏容器放不下固定列加相邻列：固定列回到正常流，不再盖住相邻列的表头与单元格、拦截点击。 */
+@media (max-width: 40rem) {
+  .kxed-table :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) { position: static; }
+  .kxed-table :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after { content: none; }
+}
+
 /* 窄屏横向滚动时固定列只留细阴影，不再叠一层宽阴影盖住相邻列的文字。 */
 @media (max-width: 40rem) {
   .kxed-table-fixed-start-edge::after,
@@ -206,6 +212,13 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   transform: none;
 }
 .kxed-table-select-all:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+
+/* 无数据行时列宽不再由内容撑开：表格收回容器宽度，空态才能居中且不留横向滚动条。 */
+.kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) { table-layout: fixed; }
+.kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) .kxed-table-header-cell { overflow: hidden; text-overflow: ellipsis; }
+
+/* 筛选无结果时空态已带「清除筛选」，筛选条上的同名链接不再重复出现。 */
+.kxed-table-wrap:has(.kxed-table-row[data-state="empty"]) .kxed-filter-chips-clear { display: none; }
 
 /* 窄屏收起次要列：表头、单元格与汇总格同时隐藏，手机上只留主列与操作，不必横向滚动才够得到操作。 */
 @media (max-width: 40rem) {

@@ -95,6 +95,7 @@ pub struct PreparedColumn<'a> {
     filter_url: Option<String>,
     row_editable: bool,
     row_action_bindings: Option<&'a dyn RowActionBindings>,
+    row_title: Option<&'a str>,
 }
 
 impl<'a> PreparedColumn<'a> {
@@ -114,6 +115,22 @@ impl<'a> PreparedColumn<'a> {
             filter_url: None,
             row_editable: true,
             row_action_bindings: None,
+            row_title: None,
+        }
+    }
+
+    /// 行标题（标题列的文本），行内控件的可访问名靠它区分是哪一行。
+    pub const fn with_row_title(mut self, title: Option<&'a str>) -> Self {
+        self.row_title = title;
+        self
+    }
+
+    /// 行内控件的可访问名：`列名: 行标题`，没有行标题时只有列名。
+    pub fn control_label(&self) -> String {
+        let header = self.column.header_label(&self.ctx);
+        match self.row_title.filter(|title| !title.is_empty()) {
+            Some(title) => format!("{header}: {title}"),
+            None => header,
         }
     }
 
@@ -229,7 +246,7 @@ impl<'a> PreparedColumn<'a> {
         }
         attributes
             .class(kind.default_classes())
-            .aria("label", self.column.header_label(&self.ctx))
+            .aria("label", self.control_label())
             .data("livecell-model", self.field_target())
             .data("livecell-events", events.to_string())
             .data("livecell-debounce", debounce.as_millis().to_string())
@@ -263,6 +280,8 @@ impl<'a> PreparedColumn<'a> {
                 let attrs = AttrBag::new()
                     .class(ElementKind::LINK.default_classes())
                     .class("kxed-table-filter-link")
+                    // 快捷筛选在筛选栏里另有键盘入口，不占每行的 Tab 停靠点。
+                    .attr("tabindex", "-1")
                     .data("livecell-navigate", "")
                     .attr("href", href);
                 let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));

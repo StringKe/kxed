@@ -116,7 +116,31 @@ async fn simple_pagination_skips_total_and_renders_only_prev_next() {
     assert!(html.contains("data-pagination-mode=\"simple\""), "{html}");
     assert!(html.contains("events_page=2"), "{html}");
     assert!(!html.contains("kxed-pagination-total"), "{html}");
-    assert!(!html.contains("aria-current=\"page\""), "{html}");
+    // 没有总数时仍标出当前页码，读者翻页后知道自己在第几页。
+    assert!(
+        html.contains("aria-current=\"page\" aria-label=\"Page 1\""),
+        "{html}"
+    );
+    assert!(!html.contains("aria-label=\"Page 2\""), "{html}");
+}
+
+#[tokio::test]
+async fn cursor_previous_returns_to_the_first_page_when_the_source_gives_no_previous_cursor() {
+    use crate::sdui::{record_loader, Record, RecordPage};
+    let source = record_loader(|_| async {
+        Ok(RecordPage::new([Record::new("1", json!({"name": "a"}))])
+            .with_cursors(None, Some("next".to_string())))
+    });
+    let mut state = TableState::new("rows", source)
+        .with_defaults(TableQuery::new().with_per_page(1).cursor_pagination());
+    state.read_location("/rows", None);
+    state.load().await;
+    assert!(!state.has_previous_page());
+
+    state.read_location("/rows", Some("rows_cursor=next"));
+    state.load().await;
+    assert!(state.has_previous_page());
+    assert_eq!(state.previous_url().as_deref(), Some("/rows"));
 }
 
 #[tokio::test]

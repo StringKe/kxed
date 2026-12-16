@@ -3,7 +3,6 @@
 use super::{DashboardFilters, DashboardLoadCtx, DashboardWidget, TableWidgetColumn, WidgetData};
 use crate::fly::panel::PanelDefaults;
 use crate::fly::ResourceError;
-use crate::i18n::Locale;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::TableDensity;
 use crate::sdui::{ComponentFuture, RenderSink, Viewer, Widget, WidgetChrome};
@@ -45,7 +44,7 @@ impl Widget for TableCard {
             self.density,
             self.striped,
             &self.empty_message,
-            ctx.locale(),
+            ctx,
             sink,
         );
     }
@@ -54,9 +53,6 @@ impl Widget for TableCard {
 /// 一等公民表格卡片：既可直接作为 `DashboardWidget` 异步取数，也可直接装入 `PageSchema` 渲染内存聚合数组。
 pub struct TableWidget {
     chrome: WidgetChrome,
-    heading: String,
-    description: Option<String>,
-    column_span: u8,
     columns: Vec<TableWidgetColumn>,
     rows: Vec<Value>,
     density: Option<TableDensity>,
@@ -69,15 +65,11 @@ const DEFAULT_SPAN: u8 = 12;
 
 impl TableWidget {
     pub fn make(heading: impl Into<String>) -> Self {
-        let heading = heading.into();
         let chrome = WidgetChrome::new()
-            .heading(heading.clone())
+            .heading(heading.into())
             .column_span(DEFAULT_SPAN);
         Self {
             chrome,
-            heading,
-            description: None,
-            column_span: DEFAULT_SPAN,
             columns: Vec::new(),
             rows: Vec::new(),
             density: None,
@@ -87,13 +79,10 @@ impl TableWidget {
         }
     }
     pub fn description(mut self, description: impl Into<String>) -> Self {
-        let description = description.into();
-        self.chrome = self.chrome.description(description.clone());
-        self.description = Some(description);
+        self.chrome = self.chrome.description(description.into());
         self
     }
     pub fn column_span(mut self, span: u8) -> Self {
-        self.column_span = span;
         self.chrome = self.chrome.column_span(span);
         self
     }
@@ -193,7 +182,7 @@ impl Widget for TableWidget {
             self.effective_density(),
             self.striped,
             &self.empty_message,
-            ctx.locale(),
+            ctx,
             sink,
         );
     }
@@ -235,14 +224,8 @@ impl DashboardWidget for TableWidget {
 
     fn build(&self, data: Option<&Self::Data>) -> Self::Widget {
         let rows = data.cloned().unwrap_or_else(|| self.rows.clone());
-        let mut chrome = WidgetChrome::new()
-            .heading(self.heading.clone())
-            .column_span(self.column_span);
-        if let Some(description) = &self.description {
-            chrome = chrome.description(description.clone());
-        }
         TableCard {
-            chrome,
+            chrome: self.chrome.clone(),
             columns: self.columns.clone(),
             rows,
             density: self.effective_density(),
@@ -258,7 +241,7 @@ fn render_table_body(
     density: TableDensity,
     striped: bool,
     empty_message: &str,
-    locale: &Locale,
+    ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     if rows.is_empty() {
@@ -273,6 +256,7 @@ fn render_table_body(
             <table
                 class="kxed-table-widget"
                 data-density={density.as_str()}
+                data-stack="narrow"
                 data-striped=striped_attr
             >
                 <thead>
@@ -288,8 +272,8 @@ fn render_table_body(
                     @for (row_idx, row) in rows.iter().enumerate() key=row_idx {
                         <tr>
                             @for (col_idx, col) in columns.iter().enumerate() key=col_idx {
-                                <td class="kxed-table-widget-td" data-align={col.align.as_str()}>
-                                    {Lazy::new(|s: &mut RenderSink<'_>| col.render_cell(row, locale, s))}
+                                <td class="kxed-table-widget-td" data-align={col.align.as_str()} data-label={&col.label}>
+                                    {Lazy::new(|s: &mut RenderSink<'_>| col.render_cell(row, ctx, s))}
                                 </td>
                             }
                         </tr>

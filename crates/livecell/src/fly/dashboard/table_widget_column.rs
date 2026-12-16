@@ -1,6 +1,7 @@
 use crate::i18n::Locale;
+use crate::sdui::actions::CopyButton;
 use crate::sdui::table::column::{render_bool_badge, render_empty_cell};
-use crate::sdui::RenderSink;
+use crate::sdui::{ClosureCtx, RenderSink, Size};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -41,6 +42,7 @@ pub struct TableWidgetColumn {
     pub(super) label: String,
     pub(super) align: TableWidgetAlign,
     renderer: Option<CellRenderer>,
+    copyable: bool,
 }
 
 impl TableWidgetColumn {
@@ -50,6 +52,7 @@ impl TableWidgetColumn {
             label: label.into(),
             align: TableWidgetAlign::Left,
             renderer: None,
+            copyable: false,
         }
     }
 
@@ -89,7 +92,29 @@ impl TableWidgetColumn {
         self
     }
 
-    pub(super) fn render_cell(&self, row: &Value, locale: &Locale, sink: &mut RenderSink<'_>) {
+    /// 单元格末尾挂复制键，复制的是记录原文；空值不出复制键。
+    pub fn copyable(mut self) -> Self {
+        self.copyable = true;
+        self
+    }
+
+    pub(super) fn render_cell(&self, row: &Value, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render_value(row, ctx.locale(), sink);
+        let text = match row.get(&self.key) {
+            Some(Value::String(text)) => text.clone(),
+            Some(Value::Null) | None => String::new(),
+            Some(other) => other.to_string(),
+        };
+        if self.copyable && !text.is_empty() {
+            let label = ctx.sdui("sdui-copy");
+            CopyButton::make(text)
+                .aria_label(CopyButton::named(ctx, &label, &self.label))
+                .size(Size::Sm)
+                .render_with_context(ctx, sink);
+        }
+    }
+
+    fn render_value(&self, row: &Value, locale: &Locale, sink: &mut RenderSink<'_>) {
         let cell = row.get(&self.key).unwrap_or(&Value::Null);
         match &self.renderer {
             Some(CellRenderer::Text(formatter)) => {

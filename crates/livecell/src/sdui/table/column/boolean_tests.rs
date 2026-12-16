@@ -89,7 +89,7 @@ fn boolean_column_renders_soft_dash_for_null_and_empty_values() {
     for empty in [json!({}), json!({"active": null}), json!({"active": "  "})] {
         let html = cell_with_locale(&col, empty, &en);
         assert!(
-            html.contains("<span class=\"kxed-cell-empty\">—</span>"),
+            html.contains("<span class=\"kxed-cell-empty\">-</span>"),
             "{html}"
         );
         assert!(!html.contains("kxed-badge"), "{html}");
@@ -268,7 +268,7 @@ fn table_widget_renders_booleans_as_badges_and_null_as_soft_dash() {
         "{html_zh}"
     );
     assert!(
-        html_zh.contains("<span class=\"kxed-cell-empty\">—</span>"),
+        html_zh.contains("<span class=\"kxed-cell-empty\">-</span>"),
         "{html_zh}"
     );
     assert!(html_zh.contains(">raw:true</td>"), "{html_zh}");
