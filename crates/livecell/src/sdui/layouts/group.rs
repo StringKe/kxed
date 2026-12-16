@@ -1,18 +1,150 @@
-//! Group：不带任何 chrome 的分组容器，只负责把一组组件收进一个栅格单元并统一控制可见性。
+//! Group 与 Stack：照 Mantine 的同名组件，只负责把一组组件排成一行或一列，不带任何 chrome。
+//! 默认值照 Mantine：间距 md，Group 换行、竖向居中、靠起始端，Stack 横向拉伸、靠顶端。只有偏离默认的取值写进 inline 变量，默认外观全由 CSS 给出。
 
 use super::builders::layout_visibility_builders;
-use super::span::{span_declarations, style_attribute};
+use super::span::{layouts_style, span_declarations, style_attribute};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoSchema,
-    Schema, SchemaSource,
+    Schema, SchemaSource, Size,
 };
-use crate::sdui::{push_assets, Assets, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr};
 
+/// 主轴上的排布，对应 CSS `justify-content`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlexJustify {
+    Start,
+    Center,
+    End,
+    SpaceBetween,
+    SpaceAround,
+    SpaceEvenly,
+}
+
+impl FlexJustify {
+    const fn css(self) -> &'static str {
+        match self {
+            Self::Start => "flex-start",
+            Self::Center => "center",
+            Self::End => "flex-end",
+            Self::SpaceBetween => "space-between",
+            Self::SpaceAround => "space-around",
+            Self::SpaceEvenly => "space-evenly",
+        }
+    }
+}
+
+/// 交叉轴上的对齐，对应 CSS `align-items`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlexAlign {
+    Start,
+    Center,
+    End,
+    Stretch,
+    Baseline,
+}
+
+impl FlexAlign {
+    const fn css(self) -> &'static str {
+        match self {
+            Self::Start => "flex-start",
+            Self::Center => "center",
+            Self::End => "flex-end",
+            Self::Stretch => "stretch",
+            Self::Baseline => "baseline",
+        }
+    }
+}
+
+/// Group 与 Stack 同形的字段与 builder。变量照 Mantine 的 `--group-*` / `--stack-*`，加 `kxed-` 前缀。
+macro_rules! flex_layout {
+    ($name:ident) => {
+        impl $name {
+            component_asset_builders!(assets);
+            crate::sdui::layouts::layout_span_builders!(span);
+            layout_visibility_builders!();
+
+            pub fn schema(mut self, schema: impl IntoSchema) -> Self {
+                self.schema = schema.into_schema();
+                self
+            }
+
+            /// 子组件之间的间距，取 Mantine `theme.spacing` 的同名档，默认 md（16px）；紧凑档与输入档按同名常规档算。
+            pub fn gap(mut self, gap: Size) -> Self {
+                self.gap = Some(gap);
+                self
+            }
+
+            pub fn justify(mut self, justify: FlexJustify) -> Self {
+                self.justify = Some(justify);
+                self
+            }
+
+            pub fn align(mut self, align: FlexAlign) -> Self {
+                self.align = Some(align);
+                self
+            }
+
+            fn declarations(&self, prefix: &str, ctx: &ClosureCtx<'_>) -> Vec<String> {
+                let mut declarations = span_declarations(&self.span, ctx);
+                if let Some(gap) = self.gap {
+                    declarations.push(format!(
+                        "--{prefix}-gap:var(--kxed-spacing-{})",
+                        gap.regular().name()
+                    ));
+                }
+                if let Some(justify) = self.justify {
+                    declarations.push(format!("--{prefix}-justify:{}", justify.css()));
+                }
+                if let Some(align) = self.align {
+                    declarations.push(format!("--{prefix}-align:{}", align.css()));
+                }
+                declarations
+            }
+
+            fn render_box(
+                &self,
+                kind: ElementKind,
+                declarations: Vec<String>,
+                grow: bool,
+                ctx: &ClosureCtx<'_>,
+                sink: &mut RenderSink<'_>,
+            ) {
+                if !self.visible.get(ctx) {
+                    return;
+                }
+                let style = style_attribute(declarations);
+                let grow = grow.then_some("");
+                let body = Lazy::new(|s: &mut RenderSink<'_>| {
+                    self.schema.get(ctx).render(ctx, s);
+                });
+                crate::view! {
+                    <div class={kind.default_classes()} style=style data-grow=grow>{body}</div>
+                }
+                .render_to(sink);
+                push_style(sink, layouts_style());
+                push_assets(sink, &self.assets);
+            }
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self::make()
+            }
+        }
+    };
+}
+
+/// 横排一组组件，照 Mantine Group：默认换行、竖向居中、靠起始端、间距 md。
 pub struct Group {
     schema: SchemaSource,
     visible: Closure<bool>,
     span: ColumnSpan,
     assets: Assets,
+    gap: Option<Size>,
+    justify: Option<FlexJustify>,
+    align: Option<FlexAlign>,
+    nowrap: bool,
+    grow: bool,
 }
 
 impl Group {
@@ -22,37 +154,65 @@ impl Group {
             visible: Closure::value(true),
             span: ColumnSpan::default(),
             assets: Assets::default(),
+            gap: None,
+            justify: None,
+            align: None,
+            nowrap: false,
+            grow: false,
         }
     }
 
-    component_asset_builders!(assets);
-    crate::sdui::layouts::layout_span_builders!(span);
-
-    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
+    /// 不换行，放不下时子组件按 flex 规则收缩。
+    pub fn nowrap(mut self) -> Self {
+        self.nowrap = true;
         self
     }
 
-    layout_visibility_builders!();
+    /// 子组件平分整行宽度。照 Mantine 的 `grow` 加默认开启的 `preventGrowOverflow`：每个子组件不超过等分宽，内容放不下时在自身内收缩，不挤占兄弟。
+    pub fn grow(mut self) -> Self {
+        self.grow = true;
+        self
+    }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        if !self.visible.get(ctx) {
-            return;
+        let mut declarations = self.declarations("kxed-group", ctx);
+        if self.nowrap {
+            declarations.push("--kxed-group-wrap:nowrap".to_string());
         }
-        let style = style_attribute(span_declarations(&self.span, ctx));
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.schema.get(ctx).render(ctx, s);
-        });
-        crate::view! {
-            <div class={ElementKind::GROUP.default_classes()} style=style>{body}</div>
-        }
-        .render_to(sink);
-        push_assets(sink, &self.assets);
+        self.render_box(ElementKind::GROUP, declarations, self.grow, ctx, sink);
     }
 }
 
-impl Default for Group {
-    fn default() -> Self {
-        Self::make()
+flex_layout!(Group);
+
+/// 竖排一组组件，照 Mantine Stack：子组件横向拉伸、靠顶端、间距 md。
+pub struct Stack {
+    schema: SchemaSource,
+    visible: Closure<bool>,
+    span: ColumnSpan,
+    assets: Assets,
+    gap: Option<Size>,
+    justify: Option<FlexJustify>,
+    align: Option<FlexAlign>,
+}
+
+impl Stack {
+    pub fn make() -> Self {
+        Self {
+            schema: Schema::new().into_schema(),
+            visible: Closure::value(true),
+            span: ColumnSpan::default(),
+            assets: Assets::default(),
+            gap: None,
+            justify: None,
+            align: None,
+        }
+    }
+
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let declarations = self.declarations("kxed-stack", ctx);
+        self.render_box(ElementKind::STACK, declarations, false, ctx, sink);
     }
 }
+
+flex_layout!(Stack);

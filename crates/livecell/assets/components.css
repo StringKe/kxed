@@ -335,7 +335,7 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
 }
 
 /* 页签的条与页签本身只在 sdui/assets/tabs.css 定义一份，这里只排 Tabs 与面板里的字段。 */
-:is(.kxed-group, .kxed-tabs, .kxed-tab-panel) {
+:is(.kxed-tabs, .kxed-tab-panel) {
   display: grid;
   gap: var(--kxed-space-4);
 }

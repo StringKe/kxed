@@ -12,6 +12,7 @@ impl ElementKind {
     pub const FIELDSET_COMPACT: Self = Self::new("kxed-fieldset-compact");
     pub const GRID: Self = Self::new("kxed-grid");
     pub const GROUP: Self = Self::new("kxed-group");
+    pub const STACK: Self = Self::new("kxed-stack");
     pub const TABS: Self = Self::new("kxed-tabs");
     pub const TAB_LIST: Self = Self::new("kxed-tab-list");
     pub const TAB: Self = Self::new("kxed-tab");

@@ -1,4 +1,28 @@
-/* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与 slots.css 里；这里只写分节与分组的紧凑形态、<details> 折叠壳与熔接控件组的控件层选择器。页签在 tabs.css，向导在 wizard.css。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
+/* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与 slots.css 里；这里只写 Group 与 Stack、分节与分组的紧凑形态、<details> 折叠壳与熔接控件组的控件层选择器。页签在 tabs.css，向导在 wizard.css。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
+
+/* Group 与 Stack 照 Mantine 的 Group.module.css 与 Stack.module.css；偏离默认的取值由服务端写成 inline 变量。 */
+.kxed-group {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: var(--kxed-group-wrap, wrap);
+  justify-content: var(--kxed-group-justify, flex-start);
+  align-items: var(--kxed-group-align, center);
+  gap: var(--kxed-group-gap, var(--kxed-spacing-md));
+}
+
+/* Mantine 用 flex-grow 加按子项数算出的 max-width 防溢出，结果是等分；这里用零基准等分得到同样的宽度，不必在服务端数子项。 */
+.kxed-group[data-grow] > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.kxed-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: var(--kxed-stack-align, stretch);
+  justify-content: var(--kxed-stack-justify, flex-start);
+  gap: var(--kxed-stack-gap, var(--kxed-spacing-md));
+}
 
 .kxed-section.kxed-section-compact,
 .kxed-fieldset.kxed-fieldset-compact {

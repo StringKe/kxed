@@ -288,6 +288,12 @@
 
 - **新增 Livecell `Burger`，Panel 顶栏折叠键改用它（`kxed-livecell`：`sdui`）**。`Burger::make(aria_label)` 是三线菜单键，`opened()` / `opened_if(..)` 时中线消失、上下两线转成 X，线宽 xs 到 xl 为 12/18/24/34/42px，默认 md，点击区是线宽加 10px，无底色与悬停底，线色亮色为黑、暗色为白，开合过渡 300ms ease。Panel 顶栏的侧栏折叠键改为 Burger sm 档（28px），X 形与 `aria-expanded` 绑同一个状态；`ElementKind::PANEL_TOGGLE_ICON` 已删除。
 
+- **Livecell `Group` 改为 Mantine Group，新增 `Stack`（`kxed-livecell`：`sdui`）**。`Group` 现在把子组件横排：默认换行、竖向居中、间距 16px，可用 `gap(Size)`、`justify(FlexJustify)`、`align(FlexAlign)`、`nowrap()`、`grow()` 调整。原来竖排、字段间距 16px 的 `Group` 改用 `Stack::make()`，外观不变；`Stack` 同样支持 `gap`、`justify`、`align`。间距档照 Mantine `theme.spacing`：xs 10、sm 12、md 16、lg 20、xl 32px。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | `Group::make().schema(..)`（竖排字段） | `Stack::make().schema(..)` |
+
 - **新增 Livecell `ActionIcon`，图标触发器画成它（`kxed-livecell`：`sdui`、`fly`）**。`ActionIcon::make(label, icon)` 照 Mantine ActionIcon：默认 `Filled`、主色、md 档，边长 xs 到 xl 为 18/22/28/34/44px；`label` 只写进 `aria-label`。产物是画成 ActionIcon 的 `Button`，变体、颜色、禁用、忙碌、tooltip、badge 都与按钮同一套，按下下移 1px。菜单项虽借用按钮 class，但不再吃按钮的悬停色与按下位移，悬停底色为亮色 gray-1、暗色 dark-4（新增 `--kxed-menu-item-hover`，账户菜单同用）。`Action`、`Menu`、`Popconfirm`、`Popover`、`ToggleAction`、`ActionGroup`、`Link` 等触发器写 `hidden_label()` 时画成同一个 ActionIcon。新增 `Size::InputXs` 到 `InputXl`（30/36/42/50/60px，只有 ActionIcon 认，其余组件当默认档，关闭键取同名常规档）与 `Size::regular()`；`PositionDefault` 新增 `icon_size`，表格行内为 `Sm`、页头为 `InputSm`。图标边长 xs、sm 为 14px，md、input-xs、input-sm 为 16px，其余为 20px。Fly 顶栏通知铃取 `InputSm`，外观不变。顶栏图标按钮的方形特例已删除。
 
   | 旧写法 | 新写法 |

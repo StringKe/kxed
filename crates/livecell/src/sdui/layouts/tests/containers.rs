@@ -1,7 +1,8 @@
 use super::render_ctx;
-use crate::sdui::layouts::{FusedGroup, Grid, Group, Section};
+use crate::sdui::layouts::{FlexAlign, FlexJustify, FusedGroup, Grid, Group, Section, Stack};
 use crate::sdui::schema::SchemaComponentExt;
 use crate::sdui::store::{apply_field_operation, FieldApply};
+use crate::sdui::Size;
 use crate::sdui::{ComponentEvent, ComponentOperation, Schema, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -13,7 +14,41 @@ fn group_keeps_schema_nodes_and_visibility_until_render() {
         .render_to_string();
     assert!(visible.contains("class=\"kxed-group\""));
     assert!(visible.contains("name=\"name\""));
+    assert!(!visible.contains("style="), "{visible}");
     assert_eq!(Group::make().visible(false).render_to_string(), "");
+}
+
+#[test]
+fn group_and_stack_write_only_the_options_that_leave_the_mantine_defaults() {
+    let group = Group::make()
+        .gap(Size::Xs)
+        .justify(FlexJustify::SpaceBetween)
+        .nowrap()
+        .grow()
+        .render_to_string();
+    assert!(
+        group.contains("--kxed-group-gap:var(--kxed-spacing-xs)"),
+        "{group}"
+    );
+    assert!(
+        group.contains("--kxed-group-justify:space-between"),
+        "{group}"
+    );
+    assert!(group.contains("--kxed-group-wrap:nowrap"), "{group}");
+    assert!(group.contains("data-grow"), "{group}");
+
+    let stack = Stack::make()
+        .gap(Size::CompactLg)
+        .align(FlexAlign::Center)
+        .render_to_string();
+    assert!(stack.contains("class=\"kxed-stack\""), "{stack}");
+    assert!(
+        stack.contains("--kxed-stack-gap:var(--kxed-spacing-lg)"),
+        "{stack}"
+    );
+    assert!(stack.contains("--kxed-stack-align:center"), "{stack}");
+    assert!(!stack.contains("data-grow"), "{stack}");
+    assert_eq!(Stack::make().hidden().render_to_string(), "");
 }
 
 #[test]

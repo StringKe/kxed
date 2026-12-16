@@ -1,12 +1,12 @@
-//! 组件页：覆盖 Rating、PinInput、DatePicker 月历与 TreeSelect 三档尺寸及多选态、Chip 与 CheckboxList 字号、可折叠 Repeater 与 Builder。
+//! 组件页：覆盖 Rating、Group 与 Stack、PinInput、DatePicker 月历与 TreeSelect 三档尺寸及多选态、Chip 与 CheckboxList 字号、可折叠 Repeater 与 Builder。
 //! 同时覆盖禁用、只读与 lg 档字段（见 `locked` 模块）、非就绪态 widget 卡片（加载中、空数据、读取失败、无权、不存在、过期读数）及带总数的独立 Pagination。
 
 use kxed::plugins::livecell::sdui::{
-    render_json, Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, Chip, ChipGroup,
-    ChipOption, ComponentEvent, DatePicker, EventCtx, JsonView, LiveComponent, LiveError,
-    LiveResult, Pagination, PaginationState, PinInput, Rating, RenderCtx, RenderSsr, Repeater,
-    RepeaterItem, Schema, SchemaRender, Select, SelectOption, Size, Stat, StatWidget, TextInput,
-    TreeNode, TreeSelect, TreeState, ViewState, Widgets,
+    render_json, Builder, BuilderBlock, BuilderType, Button, CheckboxList, CheckboxOption, Chip,
+    ChipGroup, ChipOption, ComponentEvent, DatePicker, EventCtx, FlexAlign, FlexJustify, Group,
+    JsonView, LiveComponent, LiveError, LiveResult, Pagination, PaginationState, PinInput, Rating,
+    RenderCtx, RenderSsr, Repeater, RepeaterItem, Schema, SchemaRender, Select, SelectOption, Size,
+    Stack, Stat, StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState, Widgets,
 };
 use kxed::serde_json::{json, Value};
 use kxed::view::{view, View};
@@ -118,6 +118,8 @@ impl LiveComponent for ComponentsPage {
                             .value("4")
                             .readonly()),
                 )}
+                <h2>"Group and Stack"</h2>
+                {flex_samples(ctx)}
                 <h2>"Pin input"</h2>
                 {(
                     ctx.render(PinInput::make("code").label("Verification code").length(6)),
@@ -159,6 +161,33 @@ impl LiveComponent for ComponentsPage {
                 {super::state_dump("component-state", &self.form)}
             </section>
         }
+    }
+}
+
+/// Group 与 Stack 各一个默认样本，再各改一项：Group 改 gap、align、justify 与不换行，Stack 改 gap 与 align。子项高矮不一，align 的差别看得出来。
+fn flex_samples(ctx: RenderCtx<'_>) -> impl View + '_ {
+    let items = || {
+        Schema::new()
+            .component(Button::make("One").variant_default().size(Size::Xs))
+            .component(Button::make("Two").variant_default())
+            .component(Button::make("Three").variant_default().size(Size::Lg))
+    };
+    const BOX: &str = "border:1px dashed var(--kxed-border);margin-bottom:0.5rem";
+    view! {
+        <div data-layout-sample="group-default" style={BOX}>{ctx.render(Group::make().schema(items()))}</div>
+        <div data-layout-sample="group-gap-xl" style={BOX}>{ctx.render(Group::make().gap(Size::Xl).schema(items()))}</div>
+        <div data-layout-sample="group-align-start" style={BOX}>
+            {ctx.render(Group::make().align(FlexAlign::Start).schema(items()))}
+        </div>
+        <div data-layout-sample="group-justify-between" style={BOX}>
+            {ctx.render(Group::make().justify(FlexJustify::SpaceBetween).schema(items()))}
+        </div>
+        <div data-layout-sample="group-nowrap" style={BOX}>{ctx.render(Group::make().nowrap().schema(items()))}</div>
+        <div data-layout-sample="stack-default" style={BOX}>{ctx.render(Stack::make().schema(items()))}</div>
+        <div data-layout-sample="stack-gap-xs" style={BOX}>{ctx.render(Stack::make().gap(Size::Xs).schema(items()))}</div>
+        <div data-layout-sample="stack-align-center" style={BOX}>
+            {ctx.render(Stack::make().align(FlexAlign::Center).schema(items()))}
+        </div>
     }
 }
 

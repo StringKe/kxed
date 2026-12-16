@@ -4,8 +4,8 @@ use crate::admin::page::PageCtx;
 use kxed::plugins::livecell::sdui::{
     render_form, Autocomplete, AutocompleteOption, Builder, BuilderBlock, Button, Checkbox, Chip,
     CodeEditor, Color, ColorPicker, DatePicker, DateTimePicker, Dehydrator, Fieldset, FileUpload,
-    FormState, FusedGroup, Group, MentionOption, Mentions, PinInput, Rating, ResourcePage, Schema,
-    Section, TextInput, Textarea, TreeNode, TreeSelect, TreeState, Validator,
+    FormState, FusedGroup, MentionOption, Mentions, PinInput, Rating, ResourcePage, Schema,
+    Section, Stack, TextInput, Textarea, TreeNode, TreeSelect, TreeState, Validator,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
@@ -81,7 +81,7 @@ impl Inputs {
                     ),
                 ),
         );
-        let advanced = Group::make().schema(
+        let advanced = Stack::make().schema(
             Schema::new()
                 .component(PinInput::make("verify").label("店长确认码").length(4))
                 .component(CodeEditor::make("template").label("回复模板（JSON）"))

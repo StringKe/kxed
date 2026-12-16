@@ -18,7 +18,7 @@ pub use builders::{layout_columns_builders, layout_span_builders};
 pub use collapse::{Collapse, CollapseChange, CollapsePanel, COLLAPSE_FIELD_ROOT};
 pub use containers::{Fieldset, Grid};
 pub use fused::FusedGroup;
-pub use group::Group;
+pub use group::{FlexAlign, FlexJustify, Group, Stack};
 pub use localized_tabs::{LocalizedLocale, LocalizedTabs};
 pub use section::{Section, SECTION_FIELD_ROOT};
 pub(crate) use span::token;
@@ -39,6 +39,7 @@ crate::sdui::schema::impl_schema_render!(
     Group,
     LocalizedTabs,
     Section,
+    Stack,
     Tabs,
     Wizard
 );
