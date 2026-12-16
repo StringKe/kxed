@@ -5,12 +5,11 @@ use super::{runner_of, AfterCreate};
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::{form_write_error, notify_error};
-use crate::fly::resource::hook_bridge;
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    render_secret_reveal, OneTimeSecret, ResourceContract, ResourceError, ResourceOperation,
-    ResourcePage, ResourceRoutes, ACTION_DISMISS_SECRET, ACTION_SAVE,
+    denied, hook_bridge, render_secret_reveal, OneTimeSecret, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
@@ -18,6 +17,7 @@ use crate::sdui::{
     LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSsr, Style,
     Text,
 };
+use crate::{SubmitRejectionKind, Viewer};
 use serde_json::Value;
 
 pub struct CreatePage<R: ResourceContract> {
@@ -124,14 +124,24 @@ impl<R: ResourceContract> CreatePage<R> {
             .append_return_to(self.routes.create(), &self.list)
     }
 
+    fn fail_page(&mut self, error: ResourceError) {
+        self.form = FormState::new();
+        self.actions.clear();
+        self.revealed_secret = None;
+        self.error = Some(error);
+    }
+
+    async fn authorize_create(&self, viewer: &Viewer) -> Result<(), ResourceError> {
+        authorize(&self.resource, viewer, None, ResourceOperation::Create)
+            .await
+            .map(|_| ())
+    }
+
     fn handle_auth_error(&mut self, error: ResourceError, ctx: &EventCtx<'_>) {
         if error.is_retryable() {
             self.form_error = Some(error.localized_message(ctx));
         } else {
-            self.form = FormState::new();
-            self.actions.clear();
-            self.revealed_secret = None;
-            self.error = Some(error);
+            self.fail_page(error);
         }
     }
 
@@ -140,13 +150,14 @@ impl<R: ResourceContract> CreatePage<R> {
         let validator = self.resource.create_validator();
         let dehydrator = self.resource.create_dehydrator();
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
-            crate::fly::resource::denied::rejected_on(
+            let fields = ctx.error_fields();
+            denied::rejected_on(
                 &self.resource,
                 ctx.viewer(),
                 "create",
-                crate::SubmitRejectionKind::Validation,
+                SubmitRejectionKind::Validation,
                 [],
-                ctx.error_fields(),
+                fields,
             )
             .await;
             return;
@@ -173,14 +184,7 @@ impl<R: ResourceContract> CreatePage<R> {
             }
             Err(error) => {
                 self.form_error = form_write_error(ctx, &error);
-                crate::fly::resource::denied::report_on(
-                    &self.resource,
-                    ctx.viewer(),
-                    &error,
-                    "create",
-                    [],
-                )
-                .await;
+                denied::report_on(&self.resource, ctx.viewer(), &error, "create", []).await;
             }
         }
     }
@@ -214,14 +218,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
         self.page = self.copy.apply(self.page.clone(), &ctx);
-        if let Err(error) = authorize(
-            &self.resource,
-            ctx.viewer(),
-            None,
-            ResourceOperation::Create,
-        )
-        .await
-        {
+        if let Err(error) = self.authorize_create(ctx.viewer()).await {
             self.error = Some(error);
             return super::mount_outcome(ctx, self.error.as_ref());
         }
@@ -237,10 +234,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             ),
         );
         if let Err(error) = form_res.and(actions_res) {
-            self.form = FormState::new();
-            self.actions.clear();
-            self.revealed_secret = None;
-            self.error = Some(error);
+            self.fail_page(error);
         } else if let Some(secret) = self
             .resource
             .secret_reveal()
@@ -255,14 +249,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         if self.error.is_some() {
             return Ok(());
         }
-        if let Err(error) = authorize(
-            &self.resource,
-            ctx.viewer(),
-            None,
-            ResourceOperation::Create,
-        )
-        .await
-        {
+        if let Err(error) = self.authorize_create(ctx.viewer()).await {
             self.handle_auth_error(error, ctx);
             return Ok(());
         }

@@ -3,7 +3,7 @@ use super::{
     StoredPolicy,
 };
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
-use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
+use kxed_core::audit::{Actor, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
 use parking_lot::RwLock;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -89,50 +89,7 @@ impl EntityStore for MemoryEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(async move {
-            if reason.trim().is_empty() {
-                return Err(AuthzError::Internal(
-                    "authorization change requires a non-empty reason".to_owned(),
-                ));
-            }
-            let (before, change_kind) = {
-                let mut guard = self.state.write();
-                guard.revision += 1;
-                let rev = guard.revision;
-                guard.deleted_entities.remove(&entity.uid);
-                let prev = guard
-                    .entities
-                    .insert(entity.uid.clone(), (entity.clone(), rev))
-                    .map(|(e, _)| e);
-                if prev.is_none() {
-                    guard
-                        .entity_created_at
-                        .insert(entity.uid.clone(), now_utc_us());
-                }
-                let kind = if prev.is_some() {
-                    AuthzChangeKind::EntityUpdated
-                } else {
-                    AuthzChangeKind::EntityCreated
-                };
-                (prev, kind)
-            };
-
-            if let Ok(mut event) =
-                AuthzChangeEvent::new(change_kind, actor, entity.uid.clone(), reason)
-            {
-                if let Some(prev) = before {
-                    if let Ok(val) = serde_json::to_value(prev) {
-                        event = event.with_before(val);
-                    }
-                }
-                if let Ok(val) = serde_json::to_value(&entity) {
-                    event = event.with_after(val);
-                }
-                self.audit.record_change(event);
-            }
-            crate::auth::engine::closure_cache::invalidate();
-            Ok(())
-        })
+        Box::pin(async move { self.upsert_entity_sync(entity, actor, reason) })
     }
 
     fn delete_entity<'a>(
@@ -141,38 +98,7 @@ impl EntityStore for MemoryEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(async move {
-            if reason.trim().is_empty() {
-                return Err(AuthzError::Internal(
-                    "authorization change requires a non-empty reason".to_owned(),
-                ));
-            }
-            let prev = {
-                let mut guard = self.state.write();
-                guard.revision += 1;
-                let rev = guard.revision;
-                guard.remove_edges_for_entity(uid, Some(rev));
-                let prev = guard.entities.remove(uid).map(|(e, _)| e);
-                if prev.is_some() {
-                    guard.entity_created_at.remove(uid);
-                    guard.deleted_entities.insert(uid.clone(), rev);
-                }
-                prev
-            };
-
-            if let Ok(mut event) =
-                AuthzChangeEvent::new(AuthzChangeKind::EntityDeleted, actor, uid.clone(), reason)
-            {
-                if let Some(prev) = prev {
-                    if let Ok(val) = serde_json::to_value(prev) {
-                        event = event.with_before(val);
-                    }
-                }
-                self.audit.record_change(event);
-            }
-            crate::auth::engine::closure_cache::invalidate();
-            Ok(())
-        })
+        Box::pin(async move { self.delete_entity_sync(uid, actor, reason) })
     }
 
     fn grant_edge<'a>(
@@ -189,17 +115,14 @@ impl EntityStore for MemoryEntityStore {
                 let rev = guard.revision;
                 guard.upsert_edge_entry(edge.clone(), rev);
             }
-            if let Ok(mut event) = AuthzChangeEvent::new(
+            self.record_audit(
                 AuthzChangeKind::EdgeGranted,
                 actor,
                 edge.child.clone(),
                 reason,
-            ) {
-                if let Ok(val) = serde_json::to_value(&edge) {
-                    event = event.with_after(val);
-                }
-                self.audit.record_change(event);
-            }
+                None,
+                serde_json::to_value(&edge).ok(),
+            );
             crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })
@@ -225,16 +148,14 @@ impl EntityStore for MemoryEntityStore {
                 }
                 prev
             };
-            if let Ok(mut event) =
-                AuthzChangeEvent::new(AuthzChangeKind::EdgeRevoked, actor, child.clone(), reason)
-            {
-                if let Some(prev) = prev {
-                    if let Ok(val) = serde_json::to_value(prev) {
-                        event = event.with_before(val);
-                    }
-                }
-                self.audit.record_change(event);
-            }
+            self.record_audit(
+                AuthzChangeKind::EdgeRevoked,
+                actor,
+                child.clone(),
+                reason,
+                prev.and_then(|p| serde_json::to_value(p).ok()),
+                None,
+            );
             crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })

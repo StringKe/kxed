@@ -4,6 +4,105 @@ use kxed_core::auth::{AuthzError, EntityUid};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 impl MemoryEntityStore {
+    pub(super) fn record_audit(
+        &self,
+        kind: AuthzChangeKind,
+        actor: &Actor,
+        uid: EntityUid,
+        reason: &str,
+        before: Option<serde_json::Value>,
+        after: Option<serde_json::Value>,
+    ) {
+        if let Ok(mut event) = AuthzChangeEvent::new(kind, actor, uid, reason) {
+            if let Some(val) = before {
+                event = event.with_before(val);
+            }
+            if let Some(val) = after {
+                event = event.with_after(val);
+            }
+            self.audit.record_change(event);
+        }
+    }
+
+    pub(super) fn upsert_entity_sync(
+        &self,
+        entity: StoredEntity,
+        actor: &Actor,
+        reason: &str,
+    ) -> Result<(), AuthzError> {
+        if reason.trim().is_empty() {
+            return Err(AuthzError::Internal(
+                "authorization change requires a non-empty reason".to_owned(),
+            ));
+        }
+        let (before, change_kind) = {
+            let mut guard = self.state.write();
+            guard.revision += 1;
+            let rev = guard.revision;
+            guard.deleted_entities.remove(&entity.uid);
+            let prev = guard
+                .entities
+                .insert(entity.uid.clone(), (entity.clone(), rev))
+                .map(|(e, _)| e);
+            if prev.is_none() {
+                guard
+                    .entity_created_at
+                    .insert(entity.uid.clone(), now_utc_us());
+            }
+            let kind = if prev.is_some() {
+                AuthzChangeKind::EntityUpdated
+            } else {
+                AuthzChangeKind::EntityCreated
+            };
+            (prev, kind)
+        };
+        self.record_audit(
+            change_kind,
+            actor,
+            entity.uid.clone(),
+            reason,
+            before.and_then(|prev| serde_json::to_value(prev).ok()),
+            serde_json::to_value(&entity).ok(),
+        );
+        crate::auth::engine::closure_cache::invalidate();
+        Ok(())
+    }
+
+    pub(super) fn delete_entity_sync(
+        &self,
+        uid: &EntityUid,
+        actor: &Actor,
+        reason: &str,
+    ) -> Result<(), AuthzError> {
+        if reason.trim().is_empty() {
+            return Err(AuthzError::Internal(
+                "authorization change requires a non-empty reason".to_owned(),
+            ));
+        }
+        let prev = {
+            let mut guard = self.state.write();
+            guard.revision += 1;
+            let rev = guard.revision;
+            guard.remove_edges_for_entity(uid, Some(rev));
+            let prev = guard.entities.remove(uid).map(|(e, _)| e);
+            if prev.is_some() {
+                guard.entity_created_at.remove(uid);
+                guard.deleted_entities.insert(uid.clone(), rev);
+            }
+            prev
+        };
+        self.record_audit(
+            AuthzChangeKind::EntityDeleted,
+            actor,
+            uid.clone(),
+            reason,
+            prev.and_then(|p| serde_json::to_value(p).ok()),
+            None,
+        );
+        crate::auth::engine::closure_cache::invalidate();
+        Ok(())
+    }
+
     pub(super) fn load_closure_sync(&self, roots: &[EntityUid], now_us: i64) -> Vec<StoredEntity> {
         let guard = self.state.read();
         let mut visited: HashSet<EntityUid> = HashSet::new();
@@ -159,17 +258,14 @@ impl MemoryEntityStore {
                 .entities
                 .insert(entity.uid.clone(), (entity.clone(), rev));
         }
-        if let Ok(mut event) = AuthzChangeEvent::new(
+        self.record_audit(
             AuthzChangeKind::EntityCreated,
             actor,
             entity.uid.clone(),
             reason,
-        ) {
-            if let Ok(val) = serde_json::to_value(&entity) {
-                event = event.with_after(val);
-            }
-            self.audit.record_change(event);
-        }
+            None,
+            serde_json::to_value(&entity).ok(),
+        );
         crate::auth::engine::closure_cache::invalidate();
         Ok(())
     }
@@ -212,17 +308,14 @@ impl MemoryEntityStore {
             } else {
                 AuthzChangeKind::EntityCreated
             };
-            if let Ok(mut event) = AuthzChangeEvent::new(kind, actor, entity.uid.clone(), reason) {
-                if let Some(prev) = before {
-                    if let Ok(val) = serde_json::to_value(prev) {
-                        event = event.with_before(val);
-                    }
-                }
-                if let Ok(val) = serde_json::to_value(&entity) {
-                    event = event.with_after(val);
-                }
-                self.audit.record_change(event);
-            }
+            self.record_audit(
+                kind,
+                actor,
+                entity.uid.clone(),
+                reason,
+                before.and_then(|prev| serde_json::to_value(prev).ok()),
+                serde_json::to_value(&entity).ok(),
+            );
         }
         crate::auth::engine::closure_cache::invalidate();
         Ok(())

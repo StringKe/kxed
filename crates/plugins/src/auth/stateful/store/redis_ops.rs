@@ -126,6 +126,46 @@ pub(crate) async fn release_lock(pool: &RedisPool, key: String, owner: &str) {
     let _ = pool.custom::<i64, _>(command, args).await;
 }
 
+pub(crate) async fn with_lock<T, Fut>(
+    pool: &RedisPool,
+    lock_key: String,
+    op: Fut,
+) -> Result<T, AuthError>
+where
+    Fut: std::future::Future<Output = Result<T, AuthError>>,
+{
+    let owner = acquire_lock(pool, &lock_key).await?;
+    let result = op.await;
+    release_lock(pool, lock_key, &owner).await;
+    result
+}
+
+pub(crate) async fn touch_record(
+    pool: &RedisPool,
+    rec_key: &str,
+    id: &str,
+    raw: &str,
+    mut record: StoredAuthSession,
+    now: i64,
+) -> Result<Option<StoredAuthSession>, AuthError> {
+    let mut touched = record.clone();
+    touched.info.last_seen_at = now;
+    if let Ok((updated, ttl_secs)) = encode_record(&touched, now) {
+        match cas_record(pool, rec_key.to_owned(), raw, &updated, ttl_secs).await {
+            Ok(true) => record.info.last_seen_at = now,
+            Ok(false) => {
+                let Some(fresh) = get_raw(pool, rec_key).await? else {
+                    return Ok(None);
+                };
+                let fresh = StoredAuthSession::decode_body(&fresh, id)?;
+                return Ok(fresh.is_active(now).then_some(fresh));
+            }
+            Err(_) => crate::auth::stateful::store::renew::failed("redis touch cas failed"),
+        }
+    }
+    Ok(Some(record))
+}
+
 pub(crate) async fn cas_record(
     pool: &RedisPool,
     key: String,
