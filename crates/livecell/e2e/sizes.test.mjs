@@ -28,7 +28,7 @@ const MEASURES = [
   ['skeleton', '.kxed-skeleton-input', 'height', CONTROL],
   ['segmented', '.kxed-segmented', 'height', CONTROL],
   ['wizard', '.kxed-wizard-step-icon', 'width', [24, 32, 40]],
-  ['rating', '.kxed-rating-star', 'font-size', [16, 20, 24]],
+  ['rating', '.kxed-rating-star', 'font-size', [14, 18, 20, 28, 32]],
   ['tabs', '.kxed-tab', 'height'],
   ['collapse', '.kxed-collapse-header', 'height'],
   ['menu', '.kxed-menu-panel .kxed-menu-item', 'min-height'],

@@ -175,6 +175,7 @@ fn render_star(
     sink.render(view! {
         <input ..input>
         <label ..label>
+            {crate::sdui::icons::star()}
             <span class="kxed-sr-only">{&sr_text}</span>
         </label>
     });
@@ -206,6 +207,7 @@ fn render_clear(
     sink.render(view! {
         <input ..input>
         <label ..label>
+            {crate::sdui::icons::x()}
             <span class="kxed-sr-only">{clear_label}</span>
         </label>
     });
@@ -237,7 +239,7 @@ fn render_display(count: u16, selected: f64, color: Option<Color>, sink: &mut Re
     sink.render(view! {
         <span ..wrapper>
             @for (index, item) in &items key=*index {
-                <span ..item></span>
+                <span ..item>{crate::sdui::icons::star()}</span>
             }
         </span>
     });

@@ -178,7 +178,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Progress 环形与仪表盘、RingProgress | 80 | 120 | 160 | - | 中心文字 20 | 外框宽读 `--kxed-ring-size-*` |
 | Descriptions 无边框条目间距（行/列） | 8/16 | 16/24 | 24/32 | - | - | 无格子时生效。`Surface::Card` 与 `Surface::Filled` 用 `density(TableDensity)` |
 | Chip | 30 | 36 | 42 | pill | 同输入 | 高度读 `--kxed-input-height`。药丸画在 label 上，校验失败时未选中药丸换危险色边框 |
-| Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md` 与 `--kxed-rating-size-md/lg` |
+| Rating 星号 | 14 | 18 | 20 | - | 字号即星号边长 | lg 28、xl 32。`--kxed-rating-size` 取 `--kxed-rating-size-xs..xl`，星间距 0，悬停那颗星放大到 1.1 倍 |
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | lg 50、xl 60。读 `--kxed-input-height`，与替代的控件同高 |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、条数下拉与跳页输入同档。表格底栏固定 xs |
 | 关闭、移除与清除键（`sdui::close_button`） | 18 | 22 | 28 | 4 | 叉号占按钮 70% | lg 34、xl 44，读 `--kxed-icon-button-xs..xl`。默认 md，`data-kxed-size` 各档都写；`CloseVariant::Subtle` 悬停出浅底，`Transparent` 不出底色；禁用时不透明度 0.6。Modal、Drawer、通知与侧栏关闭取 md，页签关闭与 Transfer 移除取 sm，输入框清除键随字段档位取 transparent。通知叉号 16、Alert 关闭键 20 且叉号 16。已选项移除键撑满标签高、宽至少 2em、只圆行末两角，在输入框里不进 Tab 序（键盘用 Backspace），独立 `Tag` 的移除键可聚焦。用法：`close_button(label, Size::Md, CloseVariant::Subtle, extra)`，`extra` 的 class 追加在 `kxed-close-button` 之后，其余属性原样合并 |

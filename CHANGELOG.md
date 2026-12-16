@@ -279,6 +279,13 @@
   | 输入框内已选项的 `.kxed-tag-close` 可 Tab 聚焦 | `tabindex="-1"` 加 `aria-hidden`，键盘用 Backspace 删除；独立 `Tag` 的移除键仍可聚焦 |
   | `*-close`、`*-clear`、`*-remove` 各自的尺寸与配色 | 只保留定位，外观由 `.kxed-close-button` 给出 |
 
+- **Livecell Rating 尺寸与状态照 Mantine（`kxed-livecell`：`sdui`）**。星的边长 xs 到 xl 为 14/18/20/28/32px，默认 sm；星间距为 0；悬停的那颗放大 1.1 倍；禁用只禁交互，不换颜色。星与清除键改为内联 SVG（新增 `icons::star()`），不再用 CSS mask。清除键仍需 `.allow_clear()` 开启。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | `--kxed-rating-size-md`、`--kxed-rating-size-lg` | `--kxed-rating-size-xs` 到 `--kxed-rating-size-xl` |
+  | 禁用时星换 disabled 色 | 颜色不变，整体 `pointer-events: none` |
+
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。
 
 - **Web SSR 名额满时排队（`kxed-plugins`：`web-ssr`）**。并发名额满后不再立即 `503`，而是在本次渲染预算内排队，排到预算耗尽回 `504`；排队人数超过新配置 `max_queued`（默认 `max_concurrency` 的 4 倍，builder 为 `with_max_queued`）才回 `503`。要恢复满额立即 `503`，把 `max_queued` 设为 `0`。

@@ -3,18 +3,28 @@
 /* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，默认档 sm 不写属性，字段外壳回到 sm，md 容器里的 xs 字段因此仍是 xs。 */
 :root,
 .kxed-field {
-  --kxed-rating-size: var(--kxed-rating-size-md);
-  --kxed-rating-half-size: var(--kxed-font-size-sm);
+  --kxed-rating-size: var(--kxed-rating-size-sm);
+  --kxed-rating-half-size: calc(var(--kxed-rating-size-sm) * 0.7);
 }
 
 [data-kxed-size="xs"] {
-  --kxed-rating-size: var(--kxed-font-size-md);
-  --kxed-rating-half-size: var(--kxed-font-size-xs);
+  --kxed-rating-size: var(--kxed-rating-size-xs);
+  --kxed-rating-half-size: calc(var(--kxed-rating-size-xs) * 0.7);
 }
 
-:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
+[data-kxed-size="md"] {
+  --kxed-rating-size: var(--kxed-rating-size-md);
+  --kxed-rating-half-size: calc(var(--kxed-rating-size-md) * 0.7);
+}
+
+[data-kxed-size="lg"] {
   --kxed-rating-size: var(--kxed-rating-size-lg);
-  --kxed-rating-half-size: var(--kxed-font-size-md);
+  --kxed-rating-half-size: calc(var(--kxed-rating-size-lg) * 0.7);
+}
+
+[data-kxed-size="xl"] {
+  --kxed-rating-size: var(--kxed-rating-size-xl);
+  --kxed-rating-half-size: calc(var(--kxed-rating-size-xl) * 0.7);
 }
 
 .kxed-rating {
@@ -28,12 +38,12 @@
   align-items: center;
   /* 字段外壳是 grid，不收窄时倒序 flex 会把星星推到行尾。 */
   justify-self: start;
-  gap: var(--kxed-space-half);
+  gap: 0;
 }
 
+/* 同 Mantine：禁用只拦指针，不换色。 */
 .kxed-rating:has(:disabled) {
-  --kxed-rating-empty: var(--kxed-disabled-border);
-  --kxed-rating-active: var(--kxed-disabled-color);
+  pointer-events: none;
 }
 
 .kxed-rating-star,
@@ -51,36 +61,29 @@
   transition: color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-rating-star::before,
-.kxed-rating-display-star::before {
-  content: "";
+.kxed-rating-star svg,
+.kxed-rating-display-star svg {
   display: block;
   width: var(--kxed-rating-size);
   height: var(--kxed-rating-size);
-  background-color: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z'/%3E%3C/svg%3E") center / contain no-repeat;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-/* 半星取比整星低两级的字阶，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
-.kxed-rating-star-half::before {
+/* 半星取比整星小一档的边长，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
+.kxed-rating-star-half svg {
   width: var(--kxed-rating-half-size);
   height: var(--kxed-rating-half-size);
 }
 
-.kxed-rating-clear::before {
-  content: "";
+.kxed-rating-clear svg {
   display: block;
   width: var(--kxed-icon-size-sm);
   height: var(--kxed-icon-size-sm);
-  background-color: var(--kxed-muted);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center / contain no-repeat;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center / contain no-repeat;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  color: var(--kxed-muted);
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-rating:not(:has(:disabled)) .kxed-rating-clear:hover::before {
-  background-color: var(--kxed-text);
+.kxed-rating:not(:has(:disabled)) .kxed-rating-clear:hover svg {
+  color: var(--kxed-text);
 }
 
 @media (max-width: 40rem), (pointer: coarse) {
@@ -106,12 +109,7 @@
 }
 
 .kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover {
-  transform: scale(1.15);
-}
-
-.kxed-rating-input:disabled + .kxed-rating-star,
-.kxed-rating-input:disabled + .kxed-rating-clear {
-  cursor: not-allowed;
+  transform: scale(1.1);
 }
 
 .kxed-rating-input:focus-visible + .kxed-rating-star,
