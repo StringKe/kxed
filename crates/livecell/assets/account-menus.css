@@ -12,7 +12,7 @@
   align-items: center;
   flex-shrink: 0;
   gap: var(--kxed-space-2);
-  min-height: var(--kxed-control-height-md);
+  min-height: var(--kxed-control-height-sm);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-2);
@@ -85,7 +85,7 @@
   }
 }
 
-/* 几何与配色取 media.css 的 sm 档 .kxed-avatar，这里只让它在触发器的 flex 行里不被压缩。 */
+/* 几何与配色取 media.css 的 xs 档 .kxed-avatar，这里只让它在触发器的 flex 行里不被压缩。 */
 .kxed-user-menu-avatar {
   flex: none;
 }

@@ -50,8 +50,8 @@ body.kxed-account-body {
 
 .kxed-account-brand-logo {
   flex: none;
-  width: var(--kxed-control-height-md);
-  height: var(--kxed-control-height-md);
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
 }
 
 .kxed-simple-page-heading {

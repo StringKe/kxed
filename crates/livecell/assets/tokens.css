@@ -199,19 +199,16 @@
   --kxed-space-7: 3rem;
   --kxed-space-8: 4rem;
 
-  /* 控件尺寸 xs/sm/md/lg，md 是默认档；同一行、同一工具条的控件取同一档。 */
-  --kxed-control-height-compact: 1.375rem;
-  --kxed-control-height-xs: 1.5rem;
-  --kxed-control-height-sm: 1.875rem;
-  --kxed-control-height-md: 2.25rem;
-  --kxed-control-height-lg: 2.625rem;
-  --kxed-button-px-sm: 0.75rem;
-  --kxed-button-px-md: 1.125rem;
-  --kxed-button-px-lg: 1.375rem;
+  /* 控件尺寸 xs/sm/md/lg/xl，sm 是默认档，高度与按钮内边距取 Mantine Button/Input；同一行、同一工具条的控件取同一档。compact-* 只给按钮。 */
+  --kxed-control-height-xs: 1.875rem; --kxed-control-height-sm: 2.25rem; --kxed-control-height-md: 2.625rem; --kxed-control-height-lg: 3.125rem; --kxed-control-height-xl: 3.75rem;
+  --kxed-control-height-compact-xs: 1.375rem; --kxed-control-height-compact-sm: 1.625rem; --kxed-control-height-compact-md: 1.875rem; --kxed-control-height-compact-lg: 2.125rem; --kxed-control-height-compact-xl: 2.5rem;
+  --kxed-button-px-xs: 0.875rem; --kxed-button-px-sm: 1.125rem; --kxed-button-px-md: 1.375rem; --kxed-button-px-lg: 1.625rem; --kxed-button-px-xl: 2rem;
+  --kxed-button-px-compact-xs: 0.4375rem; --kxed-button-px-compact-sm: 0.5rem; --kxed-button-px-compact-md: 0.625rem; --kxed-button-px-compact-lg: 0.75rem; --kxed-button-px-compact-xl: 0.875rem;
+  /* 输入框左右内边距是高度的三分之一，同 Mantine Input。 */
+  --kxed-input-px-xs: calc(var(--kxed-control-height-xs) / 3); --kxed-input-px-sm: calc(var(--kxed-control-height-sm) / 3); --kxed-input-px-md: calc(var(--kxed-control-height-md) / 3); --kxed-input-px-lg: calc(var(--kxed-control-height-lg) / 3); --kxed-input-px-xl: calc(var(--kxed-control-height-xl) / 3);
+  /* 小于控件档的点击区下限，用于星级、树节点开关这类小件，不跟 Size 换档。 */
+  --kxed-hit-min: 1.5rem;
   --kxed-rating-size-md: 1.25rem; --kxed-rating-size-lg: 1.5rem;
-  --kxed-input-px-sm: 0.625rem;
-  --kxed-input-px-md: 0.75rem;
-  --kxed-input-px-lg: 1rem;
   --kxed-icon-button-xs: 1.125rem;
   --kxed-icon-button-sm: 1.375rem;
   --kxed-icon-button-md: 1.75rem;

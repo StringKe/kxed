@@ -78,13 +78,13 @@ async fn every_density_renders_and_round_trips_through_the_url() {
 #[tokio::test]
 async fn toolbar_size_reaches_the_bar_and_the_field_wrapped_selects_without_touching_density() {
     let state = located(None).await;
-    let page = html(columns(&state).searchable().toolbar_size(Size::Sm));
+    let page = html(columns(&state).searchable().toolbar_size(Size::Xs));
     assert!(
-        page.contains("<div class=\"kxed-table-toolbar\" data-kxed-size=\"sm\">"),
+        page.contains("<div class=\"kxed-table-toolbar\" data-kxed-size=\"xs\">"),
         "{page}"
     );
     assert!(
-        page.contains("<div class=\"kxed-field\" data-kxed-size=\"sm\">"),
+        page.contains("<div class=\"kxed-field\" data-kxed-size=\"xs\">"),
         "{page}"
     );
     assert!(page.contains("data-density=\"middle\""));

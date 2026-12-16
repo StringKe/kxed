@@ -12,7 +12,7 @@ use crate::sdui::{push_style, AttrBagExt, MessageArg, RenderSink};
 const EDGE: u32 = 1;
 const AROUND: u32 = 1;
 
-pub(in crate::sdui::table::render) const SIZE: Size = Size::Sm;
+pub(in crate::sdui::table::render) const SIZE: Size = Size::Xs;
 
 /// 内容不足一页时不渲染分页条；声明了每页条数时只要有记录就保留，用户才能把条数改回去。
 pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {

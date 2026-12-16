@@ -236,7 +236,7 @@ impl SchemaComponent for RestoreRow {
             .label(msg("fly-restore"))
             .subtle()
             .color(Color::Gray)
-            .size(Size::Sm)
+            .size(Size::Xs)
             .key(format!("{ACTION_RESTORE}:{id}"))
             .arguments([Value::String(id)])
             .render_schema(ctx, sink);

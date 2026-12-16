@@ -126,10 +126,10 @@ fn pending_is_a_busy_status_item_that_moves_first_when_reversed() {
     assert!(pending < reversed.find("Build passed").expect("first item"));
 }
 
-/// 档位只写在 `<ol>` 上，条目、圆点与内容不带属性；md 不写属性。
+/// 档位只写在 `<ol>` 上，条目、圆点与内容不带属性；sm 不写属性。
 #[test]
 fn size_marks_the_list_only() {
-    let small = deploys().size(Size::Sm).render_to_string();
+    let small = deploys().size(Size::Xs).render_to_string();
     let list = small
         .split_once('>')
         .map(|(tag, _)| tag)
@@ -138,11 +138,11 @@ fn size_marks_the_list_only() {
         list.starts_with("<ol class=\"kxed-timeline kxed-timeline-left\""),
         "{small}"
     );
-    assert!(list.contains("data-kxed-size=\"sm\""), "{small}");
+    assert!(list.contains("data-kxed-size=\"xs\""), "{small}");
     assert_eq!(small.matches("data-kxed-size").count(), 1, "{small}");
-    let large = deploys().size(Size::Lg).render_to_string();
-    assert!(large.contains("data-kxed-size=\"lg\""), "{large}");
-    let md = deploys().size(Size::Md).render_to_string();
+    let large = deploys().size(Size::Md).render_to_string();
+    assert!(large.contains("data-kxed-size=\"md\""), "{large}");
+    let md = deploys().size(Size::Sm).render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");
 }
 

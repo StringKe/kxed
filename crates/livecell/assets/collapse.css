@@ -26,17 +26,17 @@ details.kxed-collapse-panel {
   display: block;
 }
 
-/* 标题行与额外操作区按自身的 data-kxed-size 取档，面板正文不继承：xs 与 sm 取 --kxed-control-height-sm 与 12/20 字阶，md 是条目行的 --kxed-row-height-dense，lg 取 --kxed-row-height-default 与 16/24 字阶。 */
+/* 标题行与额外操作区按自身的 data-kxed-size 取档，面板正文不继承：xs 取 --kxed-control-height-xs 与 12/20 字阶，sm 是条目行的 --kxed-row-height-dense，md 取 --kxed-row-height-default 与 16/24 字阶。 */
 .kxed-collapse-header,
 .kxed-collapse-extra {
   --kxed-collapse-row: var(--kxed-row-height-dense);
 }
 
-:is(.kxed-collapse-header, .kxed-collapse-extra):is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
-  --kxed-collapse-row: var(--kxed-control-height-sm);
+:is(.kxed-collapse-header, .kxed-collapse-extra)[data-kxed-size="xs"] {
+  --kxed-collapse-row: var(--kxed-control-height-xs);
 }
 
-:is(.kxed-collapse-header, .kxed-collapse-extra)[data-kxed-size="lg"] {
+:is(.kxed-collapse-header, .kxed-collapse-extra)[data-kxed-size="md"] {
   --kxed-collapse-row: var(--kxed-row-height-default);
 }
 
@@ -55,12 +55,12 @@ details.kxed-collapse-panel {
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-collapse-header:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+.kxed-collapse-header[data-kxed-size="xs"] {
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-collapse-header[data-kxed-size="lg"] {
+.kxed-collapse-header[data-kxed-size="md"] {
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
 }

@@ -209,7 +209,7 @@ fn render_actions<'a>(
         item.global == Some(false) || (item.global.is_none() && item.rollout.is_none());
 
     let global_action = |label: &str, target: &str, color, disabled| {
-        let button = Button::make(text(&ctx, label)).size(Size::Sm);
+        let button = Button::make(text(&ctx, label)).size(Size::Xs);
         let button = if disabled {
             button.subtle().disabled()
         } else {
@@ -238,7 +238,7 @@ fn render_actions<'a>(
             Button::make(text(&ctx, "features-reset-global"))
                 .subtle()
                 .color(Color::Gray)
-                .size(Size::Sm)
+                .size(Size::Xs)
                 .action(GLOBAL_RESET.to_owned())
                 .arguments(vec![json!(item.name)]),
         )
@@ -252,7 +252,7 @@ fn render_actions<'a>(
             &[("count", (scope_count as i64).into())],
         );
         let button = Button::make(scope_label)
-            .size(Size::Sm)
+            .size(Size::Xs)
             .class("kxed-features-scope-toggle")
             .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
             .action(SCOPE_TOGGLE.to_owned())

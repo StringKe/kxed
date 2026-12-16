@@ -1,8 +1,8 @@
 /* 按钮几何、尺寸与状态；配色与 hover 在 color.css。高度读 --kxed-control-height-*，同一行的按钮、输入与分页因此同高。这份文件排在 color.css 之前加载，状态选择器靠更高的特异度覆盖 color.css 的 hover。 */
 
 .kxed-button {
-  --kxed-button-height: var(--kxed-control-height-md);
-  --kxed-button-px: var(--kxed-button-px-md);
+  --kxed-button-height: var(--kxed-control-height-sm);
+  --kxed-button-px: var(--kxed-button-px-sm);
   --kxed-button-spinner: var(--kxed-icon-size-md);
   box-sizing: border-box;
   display: inline-flex;
@@ -24,26 +24,20 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-button[data-kxed-size="xs"] {
-  --kxed-button-height: var(--kxed-control-height-xs);
-  --kxed-button-px: var(--kxed-button-px-sm);
-  --kxed-button-spinner: var(--kxed-icon-size-sm);
-  font-size: var(--kxed-font-size-xs);
-}
-
-.kxed-button[data-kxed-size="sm"] {
-  --kxed-button-height: var(--kxed-control-height-sm);
-  --kxed-button-px: var(--kxed-button-px-sm);
-  --kxed-button-spinner: var(--kxed-icon-size-sm);
-  font-size: var(--kxed-font-size-xs);
-}
-
-.kxed-button[data-kxed-size="lg"] {
-  --kxed-button-height: var(--kxed-control-height-lg);
-  --kxed-button-px: var(--kxed-button-px-lg);
-  --kxed-button-spinner: var(--kxed-icon-size-lg);
-  font-size: var(--kxed-font-size-md);
-}
+/* 档位取 Mantine Button：xs 到 xl 的高度、左右内边距与同名字号；compact-* 同档字号，高度与内边距更小。 */
+.kxed-button:is([data-kxed-size="xs"], [data-kxed-size="compact-xs"]) { --kxed-button-spinner: var(--kxed-icon-size-sm); font-size: var(--kxed-font-size-xs); }
+.kxed-button:is([data-kxed-size="md"], [data-kxed-size="compact-md"]) { --kxed-button-spinner: var(--kxed-icon-size-lg); font-size: var(--kxed-font-size-md); }
+.kxed-button:is([data-kxed-size="lg"], [data-kxed-size="compact-lg"]) { --kxed-button-spinner: var(--kxed-icon-size-lg); font-size: var(--kxed-font-size-lg); }
+.kxed-button:is([data-kxed-size="xl"], [data-kxed-size="compact-xl"]) { --kxed-button-spinner: var(--kxed-icon-size-lg); font-size: var(--kxed-font-size-xl); }
+.kxed-button[data-kxed-size="xs"] { --kxed-button-height: var(--kxed-control-height-xs); --kxed-button-px: var(--kxed-button-px-xs); }
+.kxed-button[data-kxed-size="md"] { --kxed-button-height: var(--kxed-control-height-md); --kxed-button-px: var(--kxed-button-px-md); }
+.kxed-button[data-kxed-size="lg"] { --kxed-button-height: var(--kxed-control-height-lg); --kxed-button-px: var(--kxed-button-px-lg); }
+.kxed-button[data-kxed-size="xl"] { --kxed-button-height: var(--kxed-control-height-xl); --kxed-button-px: var(--kxed-button-px-xl); }
+.kxed-button[data-kxed-size="compact-xs"] { --kxed-button-height: var(--kxed-control-height-compact-xs); --kxed-button-px: var(--kxed-button-px-compact-xs); }
+.kxed-button[data-kxed-size="compact-sm"] { --kxed-button-height: var(--kxed-control-height-compact-sm); --kxed-button-px: var(--kxed-button-px-compact-sm); }
+.kxed-button[data-kxed-size="compact-md"] { --kxed-button-height: var(--kxed-control-height-compact-md); --kxed-button-px: var(--kxed-button-px-compact-md); }
+.kxed-button[data-kxed-size="compact-lg"] { --kxed-button-height: var(--kxed-control-height-compact-lg); --kxed-button-px: var(--kxed-button-px-compact-lg); }
+.kxed-button[data-kxed-size="compact-xl"] { --kxed-button-height: var(--kxed-control-height-compact-xl); --kxed-button-px: var(--kxed-button-px-compact-xl); }
 
 /* 按下只下移 1px，底色保持 hover 色，与 Mantine Button 相同。 */
 .kxed-button:active:not(:disabled):not([aria-disabled="true"]) {
@@ -303,8 +297,8 @@
 @media (max-width: 40rem), (pointer: coarse) {
   .kxed-close-button {
     position: relative;
-    min-width: var(--kxed-control-height-md);
-    min-height: var(--kxed-control-height-md);
+    min-width: var(--kxed-control-height-sm);
+    min-height: var(--kxed-control-height-sm);
   }
 
   .kxed-close-button::after {

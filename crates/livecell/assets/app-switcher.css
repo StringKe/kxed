@@ -11,7 +11,7 @@
   align-items: center;
   gap: var(--kxed-space-2);
   width: 100%;
-  min-height: var(--kxed-control-height-md);
+  min-height: var(--kxed-control-height-sm);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1) var(--kxed-space-2);
@@ -43,8 +43,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-control-height-sm);
-  height: var(--kxed-control-height-sm);
+  width: var(--kxed-control-height-xs);
+  height: var(--kxed-control-height-xs);
   border-radius: var(--kxed-radius-sm);
   background: var(--kxed-primary);
   color: var(--kxed-primary-fg);
@@ -97,7 +97,7 @@
 .kxed-fly .kxed-fly-app-switcher-search-input {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--kxed-control-height-sm);
+  min-height: var(--kxed-control-height-xs);
   padding: var(--kxed-space-1) var(--kxed-space-7) var(--kxed-space-1) var(--kxed-space-7);
   border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
@@ -195,8 +195,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-control-height-sm);
-  height: var(--kxed-control-height-sm);
+  width: var(--kxed-control-height-xs);
+  height: var(--kxed-control-height-xs);
   border-radius: var(--kxed-radius-sm);
   background: var(--kxed-subtle);
   color: var(--kxed-text);

@@ -59,7 +59,7 @@ impl Timeline {
             label: None,
             pending: None,
             pending_dot: None,
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             assets: Assets::default(),
         }
     }

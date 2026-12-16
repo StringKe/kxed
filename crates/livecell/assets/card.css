@@ -10,12 +10,12 @@
   color: var(--kxed-text);
 }
 
-/* 档位写在卡片根上，只改头部高度、标题字号与内边距，xs 与 sm 同档；livecell.css 在根的直接子元素上把控件变量重置回 md。 */
-.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+/* 档位写在卡片根上，只改头部高度、标题字号与内边距；livecell.css 在根的直接子元素上把控件变量重置回 sm。 */
+.kxed-card[data-kxed-size="xs"] {
   --kxed-card-pad: var(--kxed-space-3);
 }
 
-.kxed-card[data-kxed-size="lg"] {
+.kxed-card[data-kxed-size="md"] {
   --kxed-card-pad: var(--kxed-space-5);
 }
 
@@ -43,7 +43,7 @@
   border-start-end-radius: var(--kxed-radius-md);
 }
 
-/* border-box 让外框正好等于档位 token，块方向不留内边距、内容靠 align-items 居中：sm 档 40px 扣掉 1px 底边后，extra 里的 md 控件（36px）仍放得下。标题因此只能占一行，超长时截断，全文在 title 属性里。 */
+/* border-box 让外框正好等于档位 token，块方向不留内边距、内容靠 align-items 居中：xs 档 40px 扣掉 1px 底边后，extra 里的 sm 控件（36px）仍放得下。标题因此只能占一行，超长时截断，全文在 title 属性里。 */
 .kxed-card-header {
   display: flex;
   box-sizing: border-box;
@@ -68,20 +68,20 @@
   letter-spacing: var(--kxed-tracking-tight);
 }
 
-.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header {
+.kxed-card[data-kxed-size="xs"] > .kxed-card-header {
   min-height: var(--kxed-card-header-height-sm);
 }
 
-.kxed-card[data-kxed-size="lg"] > .kxed-card-header {
+.kxed-card[data-kxed-size="md"] > .kxed-card-header {
   min-height: var(--kxed-card-header-height-lg);
 }
 
-.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header > .kxed-card-title {
+.kxed-card[data-kxed-size="xs"] > .kxed-card-header > .kxed-card-title {
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
 
-.kxed-card[data-kxed-size="lg"] > .kxed-card-header > .kxed-card-title {
+.kxed-card[data-kxed-size="md"] > .kxed-card-header > .kxed-card-title {
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
 }

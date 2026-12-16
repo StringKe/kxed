@@ -84,7 +84,7 @@ impl Pagination {
             total_count: false,
             size_changer: true,
             hidden_on_single_page: false,
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             texts: PaginationTexts::default(),
             assets: Assets::default(),
         }

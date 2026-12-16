@@ -67,7 +67,7 @@ impl Entry {
             open_in_new_tab: false,
             align: EntryAlign::Start,
             column_span: ColumnSpan::default(),
-            text_size: Size::Md,
+            text_size: Size::Sm,
             weight: EntryWeight::Normal,
             color: None,
             icon: None,

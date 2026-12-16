@@ -76,7 +76,7 @@ impl Spin {
             label: crate::sdui::i18n::msg("sdui-loading"),
             tip: None,
             silent: false,
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             content: None,
         }
     }
@@ -232,7 +232,7 @@ impl LoadingOverlay {
         let attrs = self.visibility.attributes(ctx, "kxed-loading-overlay");
         let busy = attrs.is_some() && self.visibility.is_server();
         let overlay = attrs.map(|attrs| {
-            let spinner = indicator(Size::Lg, self.label.get(ctx), None);
+            let spinner = indicator(Size::Md, self.label.get(ctx), None);
             crate::view! {
                 <div ..attrs>
                     <div class="kxed-loading-overlay-backdrop"></div>

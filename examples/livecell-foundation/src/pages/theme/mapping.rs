@@ -186,6 +186,26 @@ pub const MAPPED: &[(&str, &str, &str)] = &[
         "亮暗同一套",
     ),
     ("--kxed-font-mono", "--mantine-font-family-monospace", ""),
+    (
+        "--kxed-control-height-xs..xl",
+        "Button / Input --*-height-xs..xl",
+        "30 / 36 / 42 / 50 / 60px",
+    ),
+    (
+        "--kxed-control-height-compact-xs..xl",
+        "Button --button-height-compact-xs..xl",
+        "22 / 26 / 30 / 34 / 40px",
+    ),
+    (
+        "--kxed-button-px-xs..xl",
+        "Button --button-padding-x-xs..xl",
+        "14 / 18 / 22 / 26 / 32px，compact 7 / 8 / 10 / 12 / 14px",
+    ),
+    (
+        "--kxed-input-px-xs..xl",
+        "Input --input-padding",
+        "高度的 1/3",
+    ),
 ];
 
 /// 取值与 Mantine 不同或 Mantine 没有对应物的变量，`(kxed 变量, 原因)`。
@@ -193,7 +213,7 @@ pub const UNMAPPED: &[(&str, &str)] = &[
     ("--kxed-font", "只用系统字体、不打包字体文件；Mantine 的系统字体栈原样保留顺序，在 BlinkMacSystemFont 之后插入中文回退（PingFang SC、Microsoft YaHei 等）"),
     ("--kxed-font-size-2xs", "计数徽标用的 11px，Mantine 没有"),
     ("--kxed-space-half..8", "kxed 原有组件的 4px 阶梯，组件逐个移植后再收敛"),
-    ("--kxed-control-height-*", "控件高度，层 1 按 Mantine 各组件的 size 表重排"),
+    ("--kxed-hit-min", "星级、树节点开关这类小件的 24px 点击区下限，Mantine 没有"),
     ("--kxed-subtle / --kxed-readonly", "gray-1 / dark-5，kxed 自有的浅底与只读底"),
     ("--kxed-surface-elevated", "浮层底色，Mantine 的 Popover 是 white / dark-6，Menu 是 white / dark-7"),
     ("--kxed-table-head-bg", "表头底色，Mantine Table 表头没有底色"),

@@ -55,7 +55,7 @@ pub(super) fn render_expanded_row<'a>(
     let form_actions = ctx.render(
         Button::make(text(&ctx, "features-scope-save"))
             .color(Color::Primary)
-            .size(Size::Sm)
+            .size(Size::Xs)
             .extra_attribute("data-livecell-validate", "true")
             .action(SCOPE_SAVE.to_owned())
             .arguments(vec![json!(item.name)]),
@@ -97,7 +97,7 @@ pub(super) fn render_expanded_row<'a>(
                                         Button::make(text(&ctx, "features-scope-reset"))
                                             .subtle()
                                             .color(Color::Gray)
-                                            .size(Size::Sm)
+                                            .size(Size::Xs)
                                             .action(SCOPE_RESET.to_owned())
                                             .arguments(vec![json!(item.name), json!(entry.scope)]),
                                     )}

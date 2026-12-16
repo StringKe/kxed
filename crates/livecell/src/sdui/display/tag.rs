@@ -19,7 +19,7 @@ impl Tag {
         Self {
             content: content.into_closure(),
             color: Closure::value(Color::Gray),
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             close_action: None,
             close_arguments: Closure::value(Vec::new()),
             close_label: crate::sdui::i18n::msg("sdui-remove-tag"),

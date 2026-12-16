@@ -58,7 +58,7 @@ impl Wizard {
             next_label: crate::sdui::i18n::msg("sdui-wizard-next"),
             previous_label: crate::sdui::i18n::msg("sdui-wizard-back"),
             vertical: false,
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             variant: StepsVariant::Default,
             status_labels: StatusLabels::default(),
             span: ColumnSpan::default(),

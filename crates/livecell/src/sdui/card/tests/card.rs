@@ -82,10 +82,10 @@ fn card_size_marks_the_root_only() {
             .size(size)
             .render_to_string()
     };
-    let small = crate::sdui::strip_kx_anchors(&card(crate::sdui::Size::Sm));
+    let small = crate::sdui::strip_kx_anchors(&card(crate::sdui::Size::Xs));
     assert!(
         small.starts_with(
-            "<div class=\"kxed-card\" data-kxed-size=\"sm\" data-kxed-surface=\"auto\">"
+            "<div class=\"kxed-card\" data-kxed-size=\"xs\" data-kxed-surface=\"auto\">"
         ),
         "{small}"
     );
@@ -95,9 +95,9 @@ fn card_size_marks_the_root_only() {
         "{small}"
     );
     assert!(small.contains("<div class=\"kxed-card-body\">"), "{small}");
-    let large = card(crate::sdui::Size::Lg);
-    assert!(large.contains("data-kxed-size=\"lg\""), "{large}");
-    let md = card(crate::sdui::Size::Md);
+    let large = card(crate::sdui::Size::Md);
+    assert!(large.contains("data-kxed-size=\"md\""), "{large}");
+    let md = card(crate::sdui::Size::Sm);
     assert!(!md.contains("data-kxed-size"), "{md}");
 }
 

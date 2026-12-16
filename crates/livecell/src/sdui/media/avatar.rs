@@ -31,7 +31,7 @@ impl Avatar {
             name: name.into_closure(),
             alt: None,
             color: None,
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             circle: true,
         }
     }

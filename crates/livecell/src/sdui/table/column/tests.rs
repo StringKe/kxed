@@ -255,7 +255,7 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
         .align_end()
         .width("12rem")
         .wrap()
-        .text_size(crate::sdui::Size::Sm)
+        .text_size(crate::sdui::Size::Xs)
         .color(Color::Danger);
     let chrome = column.column();
     let record = Record::new("1", json!({"name": "Ada"}));

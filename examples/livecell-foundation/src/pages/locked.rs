@@ -108,14 +108,14 @@ pub(super) fn collections() -> Schema {
                 .label("Contacts (large)")
                 .schema(email())
                 .items(items())
-                .size(Size::Lg),
+                .size(Size::Md),
         )
         .component(
             TextInput::make("secret_lg")
                 .label("Secret (large)")
                 .password()
                 .revealable()
-                .size(Size::Lg),
+                .size(Size::Md),
         )
 }
 

@@ -310,7 +310,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-2);
-  margin-inline-start: calc(var(--kxed-button-px-sm) * -1);
+  margin-inline-start: calc(var(--kxed-button-px-xs) * -1);
 }
 
 @media (max-width: 48rem) {

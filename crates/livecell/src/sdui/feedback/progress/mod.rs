@@ -89,7 +89,7 @@ impl Progress {
             show_info: true,
             steps: 0,
             sections: Vec::new(),
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
         }
     }
 

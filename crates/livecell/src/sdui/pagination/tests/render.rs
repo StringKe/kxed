@@ -180,10 +180,10 @@ fn the_size_is_one_attribute_shared_by_the_pages_and_the_size_changer() {
     let md = Pagination::make(&orders()).render_to_string();
     assert!(
         !md.contains("data-kxed-size"),
-        "md 是缺省档，不写属性：{md}"
+        "sm 是缺省档，不写属性：{md}"
     );
 
-    for (size, token) in [(Size::Sm, "sm"), (Size::Lg, "lg")] {
+    for (size, token) in [(Size::Xs, "xs"), (Size::Md, "md")] {
         let html = Pagination::make(&orders()).size(size).render_to_string();
         let attribute = format!("data-kxed-size=\"{token}\"");
         assert!(

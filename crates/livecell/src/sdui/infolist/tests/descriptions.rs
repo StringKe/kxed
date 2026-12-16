@@ -35,7 +35,7 @@ fn the_default_infolist_keeps_its_plain_markup_and_asset_set() {
     assert!(html.starts_with("<dl class=\"kxed-infolist\" data-kxed-surface=\"auto\">"));
     assert!(!styled(&assets));
     assert!(!styled(
-        &descriptions(|infolist| infolist.size(Size::Md).layout(DescriptionsLayout::Vertical)).1
+        &descriptions(|infolist| infolist.size(Size::Sm).layout(DescriptionsLayout::Vertical)).1
     ));
 }
 
@@ -54,10 +54,10 @@ fn card_surface_and_horizontal_are_attributes_and_classes_and_density_is_the_sha
     assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Name</dt><dd class=\"kxed-infolist-entry-value\">kxed</dd>"));
     assert!(styled(&assets));
     assert!(!has_asset(&assets, "table-view"));
-    assert!(descriptions(|infolist| infolist.size(Size::Lg))
+    assert!(descriptions(|infolist| infolist.size(Size::Md))
         .0
         .starts_with(
-            "<dl class=\"kxed-infolist\" data-kxed-size=\"lg\" data-kxed-surface=\"auto\">"
+            "<dl class=\"kxed-infolist\" data-kxed-size=\"md\" data-kxed-surface=\"auto\">"
         ));
 }
 

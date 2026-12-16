@@ -90,7 +90,7 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
         infolist.entry(
             TextEntry::make("plan")
                 .badge()
-                .text_size(Size::Lg)
+                .text_size(Size::Md)
                 .weight(EntryWeight::Bold)
                 .color(Color::Success),
         )

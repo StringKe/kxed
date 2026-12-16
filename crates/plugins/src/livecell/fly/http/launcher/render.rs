@@ -76,7 +76,7 @@ pub(super) fn render_launcher_document(
             Link::make(label, url)
                 .button()
                 .color(Color::Primary)
-                .size(Size::Sm),
+                .size(Size::Xs),
         );
     }
 

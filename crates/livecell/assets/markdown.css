@@ -58,8 +58,8 @@
 
 @media (max-width: 40rem) {
   .kxed-markdown-toolbar button:not(.kxed-button) {
-    min-width: var(--kxed-control-height-md);
-    height: var(--kxed-control-height-md);
+    min-width: var(--kxed-control-height-sm);
+    height: var(--kxed-control-height-sm);
   }
 }
 

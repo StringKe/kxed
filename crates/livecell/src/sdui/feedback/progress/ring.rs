@@ -49,7 +49,7 @@ impl RingProgress {
             center: None,
             thickness: 10,
             round_caps: false,
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
         }
     }
 

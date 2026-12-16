@@ -1,19 +1,18 @@
 /* Rating 字段：星形与清除图标采用 SVG mask，靠倒序 flex 让 DOM 顺序与视觉顺序相反，因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
 
-/* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，md 不写属性，字段外壳回到 md，lg 容器里的 sm 字段因此仍是 sm。 */
+/* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，默认档 sm 不写属性，字段外壳回到 sm，md 容器里的 xs 字段因此仍是 xs。 */
 :root,
 .kxed-field {
   --kxed-rating-size: var(--kxed-rating-size-md);
   --kxed-rating-half-size: var(--kxed-font-size-sm);
 }
 
-[data-kxed-size="xs"],
-[data-kxed-size="sm"] {
+[data-kxed-size="xs"] {
   --kxed-rating-size: var(--kxed-font-size-md);
   --kxed-rating-half-size: var(--kxed-font-size-xs);
 }
 
-[data-kxed-size="lg"] {
+[data-kxed-size="md"] {
   --kxed-rating-size: var(--kxed-rating-size-lg);
   --kxed-rating-half-size: var(--kxed-font-size-md);
 }
@@ -43,8 +42,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  min-width: var(--kxed-control-height-xs);
-  min-height: var(--kxed-control-height-xs);
+  min-width: var(--kxed-hit-min);
+  min-height: var(--kxed-hit-min);
   color: var(--kxed-rating-empty);
   font-size: var(--kxed-rating-size);
   line-height: 1;

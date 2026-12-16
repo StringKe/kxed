@@ -61,7 +61,7 @@ export class FailureNotice {
         'button',
         { type: 'button', className: 'kxed-button kxed-button-subtle kxed-color-gray kxed-command-notice-copy', textContent: reqText.copy },
         {
-          'data-kxed-size': 'xs',
+          'data-kxed-size': 'compact-xs',
           'data-kxed-copy': requestId,
           'data-kxed-copy-done': reqText.copied,
           'aria-label': `${reqText.copy} ${reqText.label}`,

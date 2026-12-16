@@ -78,7 +78,7 @@ pub(super) fn token_list(
                                                             .map_or_else(|| code.clone(), |item| item.label.clone());
                                                         (label, Color::Gray)
                                                     };
-                                                    {Badge::make(label).color(color).size(Size::Sm)}
+                                                    {Badge::make(label).color(color).size(Size::Xs)}
                                                 }
                                             </div>
                                         </td>
@@ -159,7 +159,7 @@ fn empty_tokens(words: &Words, is_paused: bool) -> EmptyState {
                 .external()
                 .button()
                 .color(Color::Primary)
-                .size(Size::Sm),
+                .size(Size::Xs),
             ),
         );
     }

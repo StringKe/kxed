@@ -65,7 +65,7 @@ impl TableToolbar {
             search_placeholder: SEARCH.clone(),
             search_debounce: SEARCH_DEBOUNCE,
             column_search_debounce: SEARCH_DEBOUNCE,
-            size: Size::Md,
+            size: Size::Sm,
             extra: None,
             filters: Vec::new(),
             filters_layout: FiltersLayout::Panel,

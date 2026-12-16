@@ -7,7 +7,7 @@
   align-items: center;
   gap: var(--kxed-space-2);
   min-width: 0;
-  min-height: calc(var(--kxed-control-height-md) + 2 * var(--kxed-space-1));
+  min-height: calc(var(--kxed-control-height-sm) + 2 * var(--kxed-space-1));
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1) var(--kxed-space-3);
   background: var(--kxed-primary-light);

@@ -212,12 +212,12 @@ fn steps_number_themselves_and_expose_layout_variants() {
 
     let styled = Wizard::make("setup")
         .vertical()
-        .size(Size::Sm)
+        .size(Size::Xs)
         .variant(StepsVariant::Dot)
         .steps([Step::make("One").icon(crate::sdui::PreEscaped("*".to_owned()))])
         .render_to_string();
     assert!(styled.contains("class=\"kxed-wizard kxed-wizard-vertical kxed-wizard-dot\""));
-    assert!(styled.contains("data-kxed-size=\"sm\""), "{styled}");
+    assert!(styled.contains("data-kxed-size=\"xs\""), "{styled}");
     let root = &styled[..styled.find('>').expect("wizard root tag")];
     assert!(
         !root.contains("data-kxed-size"),
@@ -229,10 +229,10 @@ fn steps_number_themselves_and_expose_layout_variants() {
 
     let nav = Wizard::make("setup")
         .variant(StepsVariant::Navigation)
-        .size(Size::Lg)
+        .size(Size::Md)
         .steps([Step::make("One")])
         .render_to_string();
     assert!(nav.contains("class=\"kxed-wizard kxed-wizard-navigation\""));
-    assert!(nav.contains("data-kxed-size=\"lg\""), "{nav}");
+    assert!(nav.contains("data-kxed-size=\"md\""), "{nav}");
     assert!(!plain.contains("data-kxed-size"), "{plain}");
 }

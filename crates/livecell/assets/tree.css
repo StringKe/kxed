@@ -73,8 +73,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: var(--kxed-control-height-xs);
-  min-height: var(--kxed-control-height-xs);
+  min-width: var(--kxed-hit-min);
+  min-height: var(--kxed-hit-min);
   color: var(--kxed-muted);
 }
 
@@ -106,7 +106,7 @@
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
-/* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size（独立的树取 md），选中与半选都是主色 filled。 */
+/* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size（独立的树取 sm），选中与半选都是主色 filled。 */
 .kxed-tree-checkbox {
   position: relative;
   box-sizing: border-box;

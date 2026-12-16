@@ -101,7 +101,7 @@ fn render_session_row<'a>(
                 <div class="kxed-fly-sessions-device" title={raw_ua}>
                     <span class="kxed-fly-sessions-device-name">{label.as_str()}</span>
                     @if is_current {
-                        {Badge::make(t("fly-sessions-current")).color(Color::Success).size(Size::Sm)}
+                        {Badge::make(t("fly-sessions-current")).color(Color::Success).size(Size::Xs)}
                     }
                 </div>
             </td>

@@ -1,6 +1,6 @@
 /* Avatar、AvatarGroup 与 Image 共用的展示样式。主内容与占位叠在同一个 grid 单元格里，图片加载失败时 onerror 只隐藏 <img>，占位自然露出，不需要额外脚本参与。 */
 
-/* md 是基础规则，不依赖 data-kxed-size="md" 是否写出。 */
+/* 默认档 sm 是基础规则，不写 data-kxed-size。 */
 .kxed-avatar {
   position: relative;
   display: inline-grid;
@@ -22,13 +22,13 @@
   border-radius: var(--kxed-radius);
 }
 
-.kxed-avatar:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+.kxed-avatar[data-kxed-size="xs"] {
   width: var(--kxed-avatar-size-sm);
   height: var(--kxed-avatar-size-sm);
   font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-avatar[data-kxed-size="lg"] {
+.kxed-avatar[data-kxed-size="md"] {
   width: var(--kxed-avatar-size-lg);
   height: var(--kxed-avatar-size-lg);
   font-size: var(--kxed-font-size-lg);

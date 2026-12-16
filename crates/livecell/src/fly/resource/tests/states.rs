@@ -179,7 +179,6 @@ async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
     assert_eq!(tags.len(), 2, "{tags:#?}");
     for tag in &tags {
         assert!(tag.contains("kxed-button-subtle"), "{tag}");
-        assert!(tag.contains("data-kxed-size=\"sm\""), "{tag}");
         assert!(!tag.contains("kxed-button-outline"), "{tag}");
     }
     let rename = tags
@@ -187,11 +186,13 @@ async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
         .find(|tag| tag.contains("kxedActionTrigger"))
         .expect("row rename trigger");
     assert!(rename.contains("kxed-color-primary"), "{rename}");
+    assert!(rename.contains("data-kxed-size=\"compact-xs\""), "{rename}");
     let delete = tags
         .iter()
         .find(|tag| tag.contains("aria-haspopup=\"dialog\""))
         .expect("row delete trigger");
     assert!(delete.contains("kxed-color-gray"), "{delete}");
+    assert!(delete.contains("data-kxed-size=\"xs\""), "{delete}");
 
     let edit = header(&mount(&notes, "/notes/1/edit", None).await);
     let delete = edit

@@ -24,40 +24,55 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、内边距与字号，md 不写属性。:root 给一份 md，不在字段外壳里的控件同样取默认档；Card 与 Timeline 的档位只管自身，直接子元素回到 md。勾选与开关档位在 components.css。 */
+/* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、内边距与字号，默认档 sm 不写属性。:root 给一份 sm，不在字段外壳里的控件同样取默认档；Card 与 Timeline 的档位只管自身，直接子元素回到 sm。勾选与开关档位在 components.css。 */
+/* 已知限制：pill 只有三档，lg、xl 沿用 md 的 pill 尺寸；做到 Pill 组件时按 Mantine 补齐。 */
 :root,
 .kxed-field,
 :is(.kxed-card, .kxed-timeline)[data-kxed-size] > * {
-  --kxed-input-height: var(--kxed-control-height-md);
-  --kxed-input-px: var(--kxed-input-px-md);
-  --kxed-button-px: var(--kxed-button-px-md);
+  --kxed-input-height: var(--kxed-control-height-sm);
+  --kxed-input-px: var(--kxed-input-px-sm);
+  --kxed-button-px: var(--kxed-button-px-sm);
   --kxed-input-font-size: var(--kxed-font-size-sm);
   --kxed-input-line-height: var(--kxed-line-height-sm);
   --kxed-pill-height: var(--kxed-pill-height-md);
   --kxed-pill-px: var(--kxed-space-2);
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
-[data-kxed-size="xs"],
-[data-kxed-size="sm"] {
-  --kxed-input-height: var(--kxed-control-height-sm);
-  --kxed-input-px: var(--kxed-input-px-sm);
-  --kxed-button-px: var(--kxed-button-px-sm);
+[data-kxed-size="xs"] {
+  --kxed-input-height: var(--kxed-control-height-xs);
+  --kxed-input-px: var(--kxed-input-px-xs);
+  --kxed-button-px: var(--kxed-button-px-xs);
   --kxed-input-font-size: var(--kxed-font-size-xs);
   --kxed-input-line-height: var(--kxed-line-height-xs);
   --kxed-pill-height: var(--kxed-pill-height-sm);
   --kxed-pill-px: calc(var(--kxed-space-1) + var(--kxed-space-half));
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
-[data-kxed-size="xs"] { --kxed-input-height: var(--kxed-control-height-xs); }
-[data-kxed-size="lg"] {
-  --kxed-input-height: var(--kxed-control-height-lg);
-  --kxed-input-px: var(--kxed-input-px-lg);
-  --kxed-button-px: var(--kxed-button-px-lg);
+[data-kxed-size="md"],
+[data-kxed-size="lg"],
+[data-kxed-size="xl"] {
+  --kxed-input-height: var(--kxed-control-height-md);
+  --kxed-input-px: var(--kxed-input-px-md);
+  --kxed-button-px: var(--kxed-button-px-md);
   --kxed-input-font-size: var(--kxed-font-size-md);
   --kxed-input-line-height: var(--kxed-line-height-md);
   --kxed-pill-height: var(--kxed-pill-height-lg);
   --kxed-pill-px: var(--kxed-space-3);
   --kxed-pill-font-size: var(--kxed-font-size-sm);
+}
+[data-kxed-size="lg"] {
+  --kxed-input-height: var(--kxed-control-height-lg);
+  --kxed-input-px: var(--kxed-input-px-lg);
+  --kxed-button-px: var(--kxed-button-px-lg);
+  --kxed-input-font-size: var(--kxed-font-size-lg);
+  --kxed-input-line-height: var(--kxed-line-height-lg);
+}
+[data-kxed-size="xl"] {
+  --kxed-input-height: var(--kxed-control-height-xl);
+  --kxed-input-px: var(--kxed-input-px-xl);
+  --kxed-button-px: var(--kxed-button-px-xl);
+  --kxed-input-font-size: var(--kxed-font-size-xl);
+  --kxed-input-line-height: var(--kxed-line-height-xl);
 }
 
 /* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */

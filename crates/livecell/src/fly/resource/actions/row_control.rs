@@ -85,7 +85,7 @@ impl RowLink {
                 .skeleton(self.skeleton)
                 .subtle()
                 .color(Color::Gray)
-                .size(Size::Sm),
+                .size(Size::Xs),
         )
     }
 }
@@ -255,7 +255,7 @@ pub(super) fn row_delete(delete: &RowDelete, id: &str, suffix: &str) -> Popconfi
     )
     .color(Color::Gray)
     .subtle()
-    .size(Size::Sm)
+    .size(Size::Xs)
     .placement(OverlayPlacement::Start)
     .key(format!("{}:{id}{suffix}", delete.method))
     .arguments([Value::String(id.to_string())])

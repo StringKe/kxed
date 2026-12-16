@@ -27,7 +27,10 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
     let suspend = tag_of(html, "Suspend");
     assert!(suspend.contains("kxed-button-subtle"), "{suspend}");
     assert!(suspend.contains("kxed-color-danger"), "{suspend}");
-    assert!(suspend.contains("data-kxed-size=\"sm\""), "{suspend}");
+    assert!(
+        suspend.contains("data-kxed-size=\"compact-xs\""),
+        "{suspend}"
+    );
     let approve = tag_of(html, "Approve");
     assert!(approve.contains("kxed-button-light"), "{approve}");
 

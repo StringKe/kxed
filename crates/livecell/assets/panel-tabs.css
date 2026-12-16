@@ -35,7 +35,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  min-height: var(--kxed-control-height-sm);
+  min-height: var(--kxed-control-height-xs);
   border-radius: var(--kxed-radius);
   background: var(--kxed-subtle);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -117,7 +117,7 @@
 
 .kxed-panel-tabs-close-others {
   flex: none;
-  min-height: var(--kxed-control-height-sm);
+  min-height: var(--kxed-control-height-xs);
   padding: 0 var(--kxed-space-2);
   border: 0;
   border-radius: var(--kxed-radius);
@@ -141,11 +141,11 @@
   }
 }
 
-/* 触屏上标签、关闭键与「关闭其他」都按 md 控件高度给出点按区域。 */
+/* 触屏上标签、关闭键与「关闭其他」都按 sm 控件高度给出点按区域。 */
 @media (max-width: 40rem) {
   .kxed-panel-tab,
   .kxed-panel-tabs-close-others {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 
   .kxed-panel-tab-link {
@@ -155,8 +155,8 @@
   }
 
   .kxed-panel-tab-close {
-    width: var(--kxed-control-height-md);
-    height: var(--kxed-control-height-md);
+    width: var(--kxed-control-height-sm);
+    height: var(--kxed-control-height-sm);
     margin-inline-end: 0;
   }
 }

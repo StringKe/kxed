@@ -125,7 +125,7 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         ctx.render(
             Link::make(label, url.clone())
                 .subtle()
-                .size(Size::Sm)
+                .size(Size::Xs)
                 .color(Color::Primary),
         )
     });
@@ -134,7 +134,7 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         ctx.render(
             Button::make(label)
                 .subtle()
-                .size(Size::Sm)
+                .size(Size::Xs)
                 .color(Color::Primary)
                 .action(ACTION_READ.to_owned())
                 .arguments(vec![json!(item.id)]),

@@ -21,7 +21,7 @@ fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
 
     assert!(html.contains("src=\"https://cdn.example/ada.png\""));
     assert!(html.contains(
-        "<span class=\"kxed-avatar kxed-user-menu-avatar\" aria-hidden=\"true\" data-kxed-size=\"sm\">"
+        "<span class=\"kxed-avatar kxed-user-menu-avatar\" aria-hidden=\"true\" data-kxed-size=\"xs\">"
     ), "{html}");
     assert!(html.contains("class=\"kxed-avatar-image\""), "{html}");
     assert!(html.contains("data-livecell-hide-broken"), "{html}");

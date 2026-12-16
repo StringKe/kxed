@@ -63,15 +63,15 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
     );
 }
 
-/// 档位写在每个标题行与额外操作区上，面板正文不带档位；md 不写属性。
+/// 档位写在每个标题行与额外操作区上，面板正文不带档位；sm 不写属性。
 #[test]
 fn collapse_size_marks_headers_and_extra_areas_only() {
-    let html = crate::sdui::strip_kx_anchors(&faq().size(crate::sdui::Size::Sm).render_to_string());
-    assert_eq!(html.matches("data-kxed-size=\"sm\"").count(), 4, "{html}");
-    assert!(html.contains("<summary class=\"kxed-collapse-header\" data-kxed-size=\"sm\">"));
-    assert!(html.contains("<div class=\"kxed-collapse-extra\" data-kxed-size=\"sm\">Edit</div>"));
+    let html = crate::sdui::strip_kx_anchors(&faq().size(crate::sdui::Size::Xs).render_to_string());
+    assert_eq!(html.matches("data-kxed-size=\"xs\"").count(), 4, "{html}");
+    assert!(html.contains("<summary class=\"kxed-collapse-header\" data-kxed-size=\"xs\">"));
+    assert!(html.contains("<div class=\"kxed-collapse-extra\" data-kxed-size=\"xs\">Edit</div>"));
     assert!(html.contains("<div class=\"kxed-collapse-body\">"));
-    let md = faq().size(crate::sdui::Size::Md).render_to_string();
+    let md = faq().size(crate::sdui::Size::Sm).render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");
 }
 

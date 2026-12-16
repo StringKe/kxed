@@ -64,7 +64,7 @@ fn reveal_card<'a>(ctx: &'a RenderCtx<'a>, issued: &IssuedApiToken) -> impl View
     let dismiss = ctx.render(
         Button::make(t("fly-api-tokens-dismiss"))
             .variant_default()
-            .size(Size::Sm)
+            .size(Size::Xs)
             .action(ACTION_DISMISS_TOKEN.to_owned()),
     );
     view! {

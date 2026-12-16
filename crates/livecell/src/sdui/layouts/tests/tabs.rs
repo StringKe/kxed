@@ -27,10 +27,10 @@ fn tabs_render_accessible_alpine_local_state_without_server_binding() {
     assert!(!html.contains("data-livecell-navigate"));
 }
 
-/// 档位只写在页签条上：面板正文里的字段不跟着变档，md 不写属性。
+/// 档位只写在页签条上：面板正文里的字段不跟着变档，默认档 sm 不写属性。
 #[test]
 fn tab_size_marks_only_the_tablist() {
-    for (size, value) in [(Size::Xs, "xs"), (Size::Sm, "sm"), (Size::Lg, "lg")] {
+    for (size, value) in [(Size::Xs, "xs"), (Size::Md, "md"), (Size::Lg, "lg")] {
         let html = account_tabs().size(size).render_to_string();
         let attribute = format!("data-kxed-size=\"{value}\"");
         assert_eq!(html.matches(&attribute).count(), 1, "{html}");
@@ -39,7 +39,7 @@ fn tab_size_marks_only_the_tablist() {
         let end = at + html[at..].find('>').unwrap();
         assert!(html[start..end].contains(&attribute), "{html}");
     }
-    let md = account_tabs().size(Size::Md).render_to_string();
+    let md = account_tabs().size(Size::Sm).render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");
 }
 

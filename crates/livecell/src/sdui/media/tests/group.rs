@@ -76,12 +76,12 @@ fn avatar_group_without_max_shows_every_avatar() {
 #[test]
 fn avatar_group_overflow_badge_inherits_first_avatar_size_and_shape() {
     let html = AvatarGroup::make()
-        .avatar(Avatar::make("Alice").size(Size::Sm).square())
+        .avatar(Avatar::make("Alice").size(Size::Xs).square())
         .avatar(Avatar::make("Bob"))
         .max(1)
         .render_to_string();
     let more_at = html.find("kxed-avatar-more").expect("badge present");
     let tail = &html[more_at..];
-    assert!(tail.contains("data-kxed-size=\"sm\""), "{tail}");
+    assert!(tail.contains("data-kxed-size=\"xs\""), "{tail}");
     assert!(tail.contains("kxed-avatar-square"), "{tail}");
 }

@@ -14,22 +14,22 @@ use std::time::{Duration, UNIX_EPOCH};
 
 /// 四个 TreeSelect 的字段名、标签、档位与校验错误。
 const REGIONS: [(&str, &str, Size, Option<&str>); 4] = [
-    ("region_sm", "Region (small)", Size::Sm, None),
-    ("region_md", "Region (medium)", Size::Md, None),
-    ("region_lg", "Region (large)", Size::Lg, None),
+    ("region_sm", "Region (small)", Size::Xs, None),
+    ("region_md", "Region (medium)", Size::Sm, None),
+    ("region_lg", "Region (large)", Size::Md, None),
     (
         "region_invalid",
         "Region (invalid)",
-        Size::Md,
+        Size::Sm,
         Some("Choose a region"),
     ),
 ];
 
 /// 三个多选 TreeSelect：已选项与 Cascader、TagsInput 同取 `.kxed-tag` 标签，随字段档位取高度与字号。
 const PICKED: [(&str, &str, Size); 3] = [
-    ("picked_sm", "Visited (small)", Size::Sm),
-    ("picked_md", "Visited (medium)", Size::Md),
-    ("picked_lg", "Visited (large)", Size::Lg),
+    ("picked_sm", "Visited (small)", Size::Xs),
+    ("picked_md", "Visited (medium)", Size::Sm),
+    ("picked_lg", "Visited (large)", Size::Md),
 ];
 
 /// 独立分页的发票条数：每页 10 张时 10 页，总数文案与翻页后的区间都可预测。
@@ -125,9 +125,9 @@ impl LiveComponent for ComponentsPage {
                 )}
                 <h2>"Date picker sizes"</h2>
                 {(
-                    ctx.render(due("due_sm", "Due (small)", Size::Sm)),
-                    ctx.render(due("due_md", "Due (medium)", Size::Md)),
-                    ctx.render(due("due_lg", "Due (large)", Size::Lg)),
+                    ctx.render(due("due_sm", "Due (small)", Size::Xs)),
+                    ctx.render(due("due_md", "Due (medium)", Size::Sm)),
+                    ctx.render(due("due_lg", "Due (large)", Size::Md)),
                 )}
                 <h2>"Tree select sizes"</h2>
                 @for (index, state) in self.regions.iter().enumerate() key=index {
@@ -215,7 +215,7 @@ fn choices() -> Schema {
             Chip::make("agree")
                 .label("Accept terms")
                 .helper_text("Required before checkout")
-                .size(Size::Sm),
+                .size(Size::Xs),
         )
         .component(
             Chip::make("consent")
@@ -229,7 +229,7 @@ fn choices() -> Schema {
                     ChipOption::new("red", "Red"),
                     ChipOption::new("blue", "Blue"),
                 ])
-                .size(Size::Sm),
+                .size(Size::Xs),
         )
         .component(
             CheckboxList::make("channels")
@@ -238,7 +238,7 @@ fn choices() -> Schema {
                     CheckboxOption::new("email", "Email"),
                     CheckboxOption::new("sms", "SMS"),
                 ])
-                .size(Size::Lg),
+                .size(Size::Md),
         )
 }
 

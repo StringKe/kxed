@@ -120,7 +120,7 @@ impl ActionToggleColumn {
         }
         let cancel = Button::make(view.cancel_label.unwrap_or_else(|| ctx.sdui("sdui-cancel")))
             .variant_default()
-            .size(Size::Sm)
+            .size(Size::Xs)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");
         let confirm = Button::make(
@@ -128,7 +128,7 @@ impl ActionToggleColumn {
                 .unwrap_or_else(|| ctx.sdui("sdui-confirm")),
         )
         .color(view.confirm_color)
-        .size(Size::Sm)
+        .size(Size::Xs)
         .action(view.action)
         .arguments(view.arguments)
         .metadata(view.metadata);

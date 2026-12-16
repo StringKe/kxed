@@ -167,7 +167,7 @@ fn toggle_supports_scalar_matching_custom_values_record_fallback_and_modal() {
         .confirm_turn_on_color(Color::Primary)
         .confirm_turn_off_color(Color::Danger)
         .popconfirm_placement(OverlayPlacement::Start)
-        .size(Size::Sm);
+        .size(Size::Xs);
 
     let ctx_page = ClosureCtx::for_render(
         &errors,
@@ -184,7 +184,7 @@ fn toggle_supports_scalar_matching_custom_values_record_fallback_and_modal() {
     assert!(header_on.contains("Confirm close?"));
     assert!(header_on.contains("Hidden from shop"));
     assert!(header_on.contains("data-placement=\"start\""));
-    assert!(header_on.contains("data-kxed-size=\"sm\""));
+    assert!(header_on.contains("data-kxed-size=\"xs\""));
 
     let header_off = toggle.render_schema_to_string(&ctx_page.with_record(&rec_off));
     assert!(header_off.contains("Put on sale"), "{header_off}");

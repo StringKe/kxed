@@ -165,7 +165,7 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
             .column(TextColumn::make("name"))
             .render_schema_to_string(&context.ctx()),
     );
-    assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\"><span class=\"kxed-pagination-total\">1-2 of 7</span><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" aria-label=\"Previous\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"prev\"></span></button></li>"), "{first}");
+    assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"xs\"><span class=\"kxed-pagination-total\">1-2 of 7</span><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" aria-label=\"Previous\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"prev\"></span></button></li>"), "{first}");
     assert!(first.contains("<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" data-livecell-navigate=\"\" href=\"/users\">1</a>"), "{first}");
     assert!(first.contains("href=\"/users?users_page=2\""));
     assert!(

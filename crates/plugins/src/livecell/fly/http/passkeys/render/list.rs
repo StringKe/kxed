@@ -76,7 +76,7 @@ fn empty_credentials(words: &Words, impersonating: bool) -> EmptyState {
                 .external()
                 .button()
                 .color(Color::Primary)
-                .size(Size::Sm),
+                .size(Size::Xs),
             ),
         );
     }

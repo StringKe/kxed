@@ -458,7 +458,7 @@ fn message_row(id: u64) -> impl View {
         .action("message_remove")
         .arguments([json!(id)])
         .subtle()
-        .size(Size::Sm);
+        .size(Size::Xs);
     view! {
         <li data-kxed-stream-key={id.to_string()}>
             {format!("消息 {id} ")}

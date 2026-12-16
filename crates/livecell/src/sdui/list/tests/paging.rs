@@ -16,7 +16,7 @@ async fn page_mode_links_previous_and_next_and_keeps_foreign_keys() {
     assert_eq!(state.records().len(), 10);
     assert_eq!(state.records()[0].key(), "11");
     assert_eq!(state.total_pages(), Some(4));
-    assert!(html.contains("<nav class=\"kxed-pagination kxed-pagination-simple kxed-list-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\""), "{html}");
+    assert!(html.contains("<nav class=\"kxed-pagination kxed-pagination-simple kxed-list-pagination\" aria-label=\"Pagination\" data-kxed-size=\"xs\""), "{html}");
     assert!(html.contains("<a class=\"kxed-pagination-item\" aria-label=\"Previous\" data-livecell-navigate=\"\" href=\"/people?tab=a\" rel=\"prev\""));
     assert!(html.contains("href=\"/people?tab=a&amp;people_page=3\" rel=\"next\""));
     assert!(html.contains(

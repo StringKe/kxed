@@ -124,8 +124,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-control-height-md);
-  height: var(--kxed-control-height-md);
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
   padding: 0;
   border: 0;
   border-radius: var(--kxed-radius);
@@ -182,8 +182,8 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: var(--kxed-control-height-md);
-  height: var(--kxed-control-height-md);
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
   margin-inline-start: auto;
   padding: 0;
   border: 0;

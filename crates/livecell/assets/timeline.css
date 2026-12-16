@@ -14,8 +14,8 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-/* 档位写在 <ol> 上，只改圆点、字号与条目间距，xs 与 sm 同档；livecell.css 在条目上把控件变量重置回 md。 */
-.kxed-timeline:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+/* 档位写在 <ol> 上，只改圆点、字号与条目间距；livecell.css 在条目上把控件变量重置回 sm。 */
+.kxed-timeline[data-kxed-size="xs"] {
   --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-sm);
   --kxed-timeline-row: var(--kxed-row-height-dense);
   --kxed-timeline-gap: var(--kxed-space-4);
@@ -23,7 +23,7 @@
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-timeline[data-kxed-size="lg"] {
+.kxed-timeline[data-kxed-size="md"] {
   --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-lg);
   --kxed-timeline-row: var(--kxed-row-height-comfortable);
   --kxed-timeline-gap: var(--kxed-space-6);

@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
-// /sizes 上每个接受 Size 的组件按 xs、sm、md、lg 各渲染一遍：量出实际尺寸，xs 不大于 sm，sm、md、lg 逐档变大，读控件高度的组件另与 SDUI.md 尺寸表逐档相等。
+// /sizes 上每个接受 Size 的组件按 xs 到 xl 各渲染一遍：量出实际尺寸，xs、sm、md 逐档变大；按钮与输入类另有 lg、xl，与 SDUI.md 尺寸表逐档相等。
 const [LIGHT, , MOBILE] = MODES
+// 其余组件的 lg、xl 还没有专属几何，按默认档画，只量前三档。
+const TIERS = ['xs', 'sm', 'md']
+const ALL_TIERS = [...TIERS, 'lg', 'xl']
 let browser
 
 beforeAll(async () => {
@@ -15,16 +18,16 @@ afterAll(async () => {
 })
 
 // 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，菜单面板收起时量菜单项的计算 min-height，Card 量头部高度与正文内边距，Rating 量星号字号，其余量自身盒子。
-// 第四项是 docs/SDUI.md 尺寸表的 xs、sm、md、lg 像素，读控件高度的组件 xs 是 24，其余 xs 与 sm 同档。
-const CONTROL = [24, 30, 36, 42]
+// 第四项是 docs/SDUI.md 尺寸表的逐档像素，五项的按 xs 到 xl 量，三项的按 xs、sm、md 量。
+const CONTROL = [30, 36, 42, 50, 60]
 const MEASURES = [
   ['button', '.kxed-button', 'height', CONTROL],
   ['input', '.kxed-input-wrap', 'height', CONTROL],
-  ['pagination', '.kxed-pagination-item', 'height', CONTROL],
+  ['pagination', '.kxed-pagination-item', 'height', [30, 36, 42]],
   ['skeleton', '.kxed-skeleton-input', 'height', CONTROL],
   ['segmented', '.kxed-segmented', 'height', CONTROL],
-  ['wizard', '.kxed-wizard-step-icon', 'width', [24, 24, 32, 40]],
-  ['rating', '.kxed-rating-star', 'font-size', [16, 16, 20, 24]],
+  ['wizard', '.kxed-wizard-step-icon', 'width', [24, 32, 40]],
+  ['rating', '.kxed-rating-star', 'font-size', [16, 20, 24]],
   ['tabs', '.kxed-tab', 'height'],
   ['collapse', '.kxed-collapse-header', 'height'],
   ['menu', '.kxed-menu-panel .kxed-menu-item', 'min-height'],
@@ -43,11 +46,12 @@ const MEASURES = [
   ['timeline', '.kxed-timeline-dot', 'width'],
 ]
 
-test('every sized display component keeps xs no larger than sm and grows from sm to md to lg', async () => {
+test('every sized component grows tier by tier and buttons and inputs go up to xl', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     for (const [component, selector, dimension, expected] of MEASURES) {
       const tiers = {}
-      for (const tier of ['xs', 'sm', 'md', 'lg']) {
+      const names = expected?.length === ALL_TIERS.length ? ALL_TIERS : TIERS
+      for (const tier of names) {
         tiers[tier] = await page
           .locator(`[data-size-sample="${component}-${tier}"] ${selector}`)
           .first()
@@ -62,16 +66,15 @@ test('every sized display component keeps xs no larger than sm and grows from sm
           }, dimension)
       }
       const summary = `${component} ${dimension}: ${JSON.stringify(tiers)}`
-      assert.ok(tiers.xs > 0, summary)
-      assert.ok(tiers.xs <= tiers.sm, summary)
-      assert.ok(tiers.sm < tiers.md, summary)
-      assert.ok(tiers.md < tiers.lg, summary)
-      if (expected) assert.deepEqual([tiers.xs, tiers.sm, tiers.md, tiers.lg].map(Math.round), expected, summary)
+      const values = names.map((tier) => tiers[tier])
+      assert.ok(values[0] > 0, summary)
+      values.slice(1).forEach((value, index) => assert.ok(values[index] < value, summary))
+      if (expected) assert.deepEqual(values.map(Math.round), expected, summary)
     }
   })
 })
 
-// Card 与 Timeline 的档位只管自身：直接子元素里的控件变量回到 :root 的 md。
+// Card 与 Timeline 的档位只管自身：直接子元素里的控件变量回到 :root 的默认档。
 test('card and timeline sizes do not reach the controls inside them', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const heights = await page.evaluate(() => {
@@ -79,7 +82,7 @@ test('card and timeline sizes do not reach the controls inside them', async () =
       const root = read(document.documentElement)
       const inner = Object.fromEntries(
         ['card', 'timeline'].map((component) => {
-          const child = document.querySelector(`[data-size-sample="${component}-sm"] .kxed-${component}[data-kxed-size="sm"] > *`)
+          const child = document.querySelector(`[data-size-sample="${component}-xs"] .kxed-${component}[data-kxed-size="xs"] > *`)
           return [component, child ? read(child) : null]
         }),
       )
@@ -92,8 +95,8 @@ test('card and timeline sizes do not reach the controls inside them', async () =
   })
 })
 
-// 头部外框等于所在档的 --kxed-card-header-height-*，extra 里的 md 按钮不撑高头部：同一档带不带 extra 按钮一样高。
-test('a md button in the card extra keeps the header at the height of its tier', async () => {
+// 头部外框等于所在档的 --kxed-card-header-height-*（xs、sm、md 档分别取 token 的 sm、md、lg），extra 里的默认档按钮不撑高头部：同一档带不带 extra 按钮一样高。
+test('a default button in the card extra keeps the header at the height of its tier', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const heights = await page.evaluate(() => {
       const token = (name) => {
@@ -104,7 +107,7 @@ test('a md button in the card extra keeps the header at the height of its tier',
         probe.remove()
         return height
       }
-      const tokens = { xs: 'sm', sm: 'sm', md: 'md', lg: 'lg' }
+      const tokens = { xs: 'sm', sm: 'md', md: 'lg' }
       return Object.fromEntries(
         Object.entries(tokens).map(([tier, step]) => {
           const header = (component) => document.querySelector(`[data-size-sample="${component}-${tier}"] .kxed-card-header`)?.getBoundingClientRect().height
@@ -127,7 +130,7 @@ test('a md button in the card extra keeps the header at the height of its tier',
 test('an extra without a title sits at the end of the card header in both writing directions', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const edges = await page.evaluate(() =>
-      ['xs', 'sm', 'md', 'lg'].flatMap((tier) => {
+      ['xs', 'sm', 'md'].flatMap((tier) => {
         const card = document.querySelector(`[data-size-sample="card-extra-only-${tier}"] .kxed-card`)
         const measure = (direction) => {
           card.dir = direction
@@ -223,7 +226,7 @@ test('a long card title is cut to one line and keeps the header at the height of
         probe.remove()
         return height
       }
-      const tokens = { xs: 'sm', sm: 'sm', md: 'md', lg: 'lg' }
+      const tokens = { xs: 'sm', sm: 'md', md: 'lg' }
       return Object.entries(tokens).flatMap(([tier, step]) =>
         ['card', 'card-extra'].map((component) => {
           const title = document.querySelector(`[data-size-sample="${component}-${tier}"] .kxed-card-title`)
@@ -250,12 +253,12 @@ test('a long card title is cut to one line and keeps the header at the height of
   })
 })
 
-// 忙碌旋转指示的边长随按钮尺寸取档：xs 与 sm 同档，sm、md、lg 逐档变大。
+// 忙碌旋转指示的边长随按钮尺寸取档：xs、sm、md 逐档变大，紧凑档与同名档一样大。
 test('the busy button spinner grows with the button size', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const spinners = await page.evaluate(() =>
       Object.fromEntries(
-        ['xs', 'sm', 'md', 'lg'].map((tier) => {
+        ['xs', 'sm', 'md', 'compact-xs'].map((tier) => {
           const button = document.body.appendChild(document.createElement('button'))
           button.className = 'kxed-button'
           button.dataset.kxedSize = tier
@@ -268,8 +271,8 @@ test('the busy button spinner grows with the button size', async () => {
     )
     const summary = JSON.stringify(spinners)
     assert.ok(spinners.xs > 0, summary)
-    assert.equal(spinners.xs, spinners.sm, summary)
+    assert.ok(spinners.xs < spinners.sm, summary)
     assert.ok(spinners.sm < spinners.md, summary)
-    assert.ok(spinners.md < spinners.lg, summary)
+    assert.equal(spinners['compact-xs'], spinners.xs, summary)
   })
 })

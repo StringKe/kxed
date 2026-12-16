@@ -170,7 +170,7 @@
 .kxed-stat-link { color: inherit; text-decoration: none; }
 
 @media (max-width: 40rem) {
-  .kxed-stat-link { display: inline-flex; align-items: center; min-height: var(--kxed-control-height-md); }
+  .kxed-stat-link { display: inline-flex; align-items: center; min-height: var(--kxed-control-height-sm); }
 }
 .kxed-stat-link::after {
   content: "";

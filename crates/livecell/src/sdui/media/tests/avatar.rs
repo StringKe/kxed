@@ -64,10 +64,10 @@ fn avatar_empty_name_falls_back_to_question_mark_and_gray() {
 #[test]
 fn avatar_size_and_shape_toggle_attributes() {
     let large_square = Avatar::make("Ada")
-        .size(Size::Lg)
+        .size(Size::Md)
         .square()
         .render_to_string();
-    assert_eq!(attribute(&large_square, "data-kxed-size"), Some("lg"));
+    assert_eq!(attribute(&large_square, "data-kxed-size"), Some("md"));
     assert!(
         large_square.contains("kxed-avatar-square"),
         "{large_square}"

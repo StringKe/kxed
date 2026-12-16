@@ -21,10 +21,10 @@
   cursor: pointer;
 }
 
-/* 触屏上每个选项按 md 控件高度给出点按区域。 */
+/* 触屏上每个选项按 sm 控件高度给出点按区域。 */
 @media (max-width: 40rem) {
   .kxed-select-option {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }
 
@@ -115,7 +115,7 @@
   .kxed-builder-actions button,
   .kxed-builder-types button,
   .kxed-builder-toggle {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }
 

@@ -56,7 +56,7 @@
 }
 
 .kxed-sk-input {
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-sm);
 }
 
 .kxed-sk-line,
@@ -94,14 +94,14 @@
 
 .kxed-sk-search {
   flex: 0 1 var(--kxed-skeleton-min-width);
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-sm);
 }
 
 .kxed-sk-button {
   flex: none;
   width: 10%;
-  min-width: var(--kxed-control-height-lg);
-  height: var(--kxed-control-height-md);
+  min-width: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-sm);
 }
 
 .kxed-sk-page-head {
@@ -138,11 +138,11 @@
 }
 
 .kxed-sk-media {
-  --kxed-sk-lead: var(--kxed-control-height-md);
+  --kxed-sk-lead: var(--kxed-control-height-sm);
 }
 
 .kxed-sk-select.kxed-sk-media {
-  --kxed-sk-lead: var(--kxed-icon-size-md) var(--kxed-control-height-md);
+  --kxed-sk-lead: var(--kxed-icon-size-md) var(--kxed-control-height-sm);
 }
 
 .kxed-sk-pager {
@@ -175,8 +175,8 @@
 }
 
 .kxed-sk-thumb {
-  width: var(--kxed-control-height-md);
-  height: var(--kxed-control-height-md);
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
 }
 
 .kxed-sk-row {
@@ -226,7 +226,7 @@
 }
 
 .kxed-sk-badge {
-  width: calc(var(--kxed-control-height-lg) * 2);
+  width: calc(var(--kxed-control-height-md) * 2);
   height: var(--kxed-font-size-md);
   border-radius: var(--kxed-radius-pill);
 }
@@ -244,7 +244,7 @@
 }
 
 .kxed-sk-note {
-  min-height: calc(var(--kxed-control-height-md) * 3);
+  min-height: calc(var(--kxed-control-height-sm) * 3);
 }
 
 .kxed-sk-tabs {
@@ -260,7 +260,7 @@
 }
 
 .kxed-sk-area {
-  height: calc(var(--kxed-control-height-md) * 4);
+  height: calc(var(--kxed-control-height-sm) * 4);
 }
 
 @media (max-width: 48rem) {

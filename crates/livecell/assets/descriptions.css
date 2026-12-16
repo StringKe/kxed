@@ -89,12 +89,12 @@
   background: var(--kxed-subtle);
 }
 
-/* 无格子时 size 只调条目间距，xs 与 sm 同档；card 与 filled 的格子没有间距，疏密由 data-density 决定。 */
-.kxed-infolist:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+/* 无格子时 size 只调条目间距；card 与 filled 的格子没有间距，疏密由 data-density 决定。 */
+.kxed-infolist[data-kxed-size="xs"] {
   gap: var(--kxed-space-2) var(--kxed-space-4);
 }
 
-.kxed-infolist[data-kxed-size="lg"] {
+.kxed-infolist[data-kxed-size="md"] {
   gap: var(--kxed-space-5) var(--kxed-space-6);
 }
 

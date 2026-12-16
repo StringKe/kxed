@@ -155,7 +155,7 @@ pub(super) fn render_pagination(list: &List, ctx: &ClosureCtx<'_>, sink: &mut Re
     if previous.is_none() && next.is_none() {
         return;
     }
-    let nav = markup::nav_attrs(Size::Sm, &texts.pagination.get(ctx))
+    let nav = markup::nav_attrs(Size::Xs, &texts.pagination.get(ctx))
         .class("kxed-pagination-simple")
         .class("kxed-list-pagination");
     view! {

@@ -45,7 +45,7 @@ impl Card {
             children: Vec::new(),
             footer: None,
             loading: Closure::value(false),
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             surface: Closure::value(Surface::default()),
             hoverable: false,
         }

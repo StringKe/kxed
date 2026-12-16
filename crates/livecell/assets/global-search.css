@@ -4,13 +4,13 @@
   min-width: 14rem;
 }
 
-/* 输入框不套字段外壳，外框与高度画在自身上，与顶栏同一行的 md 档控件等高；聚焦边框在 livecell.css。行首放大镜与行尾快捷键提示叠在输入框内边距里，不接收点击。 */
+/* 输入框不套字段外壳，外框与高度画在自身上，与顶栏同一行的 sm 档控件等高；聚焦边框在 livecell.css。行首放大镜与行尾快捷键提示叠在输入框内边距里，不接收点击。 */
 .kxed-global-search > .kxed-global-search-input {
   box-sizing: border-box;
   width: 100%;
-  height: var(--kxed-control-height-md);
-  min-height: var(--kxed-control-height-md);
-  padding-inline: var(--kxed-control-height-md) calc(var(--kxed-control-height-md) + var(--kxed-space-2));
+  height: var(--kxed-control-height-sm);
+  min-height: var(--kxed-control-height-sm);
+  padding-inline: var(--kxed-control-height-sm) calc(var(--kxed-control-height-sm) + var(--kxed-space-2));
   border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -23,7 +23,7 @@
   top: 0;
   display: inline-flex;
   align-items: center;
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-sm);
   color: var(--kxed-muted);
   pointer-events: none;
 }
@@ -32,7 +32,7 @@
   inset-inline-start: 0;
   justify-content: center;
   flex-shrink: 0;
-  width: var(--kxed-control-height-md);
+  width: var(--kxed-control-height-sm);
   font-size: var(--kxed-icon-size-md);
 }
 
@@ -66,7 +66,7 @@
 @media (max-width: 48rem) {
   .kxed-panel-topbar .kxed-global-search {
     flex: none;
-    width: var(--kxed-control-height-md);
+    width: var(--kxed-control-height-sm);
     min-width: 0;
   }
 
@@ -97,8 +97,8 @@
   /* 搜索框展开时保留图标的位置，防止工具区跳回上一行。 */
   .kxed-panel-topbar-end:has(> .kxed-global-search:focus-within)::before {
     content: "";
-    flex: 0 0 var(--kxed-control-height-md);
-    height: var(--kxed-control-height-md);
+    flex: 0 0 var(--kxed-control-height-sm);
+    height: var(--kxed-control-height-sm);
   }
 
   .kxed-panel-topbar .kxed-global-search:focus-within {
@@ -109,7 +109,7 @@
   }
 
   .kxed-panel-topbar .kxed-global-search:focus-within > .kxed-global-search-input {
-    padding-inline-end: var(--kxed-input-px-md);
+    padding-inline-end: var(--kxed-input-px-sm);
     background: var(--kxed-surface);
   }
 }

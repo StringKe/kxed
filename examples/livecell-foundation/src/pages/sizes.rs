@@ -10,11 +10,12 @@ use kxed::plugins::livecell::sdui::{
 use kxed::serde_json::json;
 use kxed::view::{view, View};
 
-const TIERS: [(Size, &str); 4] = [
+const TIERS: [(Size, &str); 5] = [
     (Size::Xs, "xs"),
     (Size::Sm, "sm"),
     (Size::Md, "md"),
     (Size::Lg, "lg"),
+    (Size::Xl, "xl"),
 ];
 
 #[derive(Default)]

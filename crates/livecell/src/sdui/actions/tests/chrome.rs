@@ -66,14 +66,20 @@ fn chrome_decorations_reach_button_and_link_alike() {
 }
 
 #[test]
-fn button_size_is_a_data_attribute_and_md_writes_none() {
+fn button_size_is_a_data_attribute_and_sm_writes_none() {
     let sized = |size: Size| Button::make("Save").size(size).render_to_string();
-    assert!(sized(Size::Xs).contains(" data-kxed-size=\"xs\""));
-    assert!(sized(Size::Sm).contains(" data-kxed-size=\"sm\""));
-    assert!(sized(Size::Lg).contains(" data-kxed-size=\"lg\""));
-    let md = sized(Size::Md);
+    for (size, value) in [
+        (Size::Xs, "xs"),
+        (Size::Md, "md"),
+        (Size::Lg, "lg"),
+        (Size::Xl, "xl"),
+        (Size::CompactXs, "compact-xs"),
+    ] {
+        assert!(sized(size).contains(&format!(" data-kxed-size=\"{value}\"")));
+    }
+    let md = sized(Size::Sm);
     assert!(!md.contains("data-kxed-size"), "{md}");
-    assert!(!md.contains("kxed-button-md"), "{md}");
+    assert!(!md.contains("kxed-button-sm"), "{md}");
     assert_eq!(Button::make("Save").render_to_string(), md);
 }
 
@@ -83,13 +89,13 @@ fn a_link_drawn_as_a_button_shares_the_button_geometry() {
     let primary = Link::make("New order", "/orders/create")
         .color(Color::Primary)
         .button()
-        .size(Size::Sm)
+        .size(Size::Xs)
         .render_to_string();
     assert!(
         primary.starts_with("<a class=\"kxed-button kxed-color-primary kxed-button-filled\""),
         "{primary}"
     );
-    assert!(primary.contains("data-kxed-size=\"sm\""), "{primary}");
+    assert!(primary.contains("data-kxed-size=\"xs\""), "{primary}");
     assert!(primary.contains("href=\"/orders/create\""), "{primary}");
     assert!(primary.contains("data-livecell-navigate"), "{primary}");
     assert!(!primary.contains("kxed-link"), "{primary}");
@@ -100,12 +106,12 @@ fn a_link_drawn_as_a_button_shares_the_button_geometry() {
         .render_to_string();
     assert!(outlined.contains("kxed-button-outline"), "{outlined}");
     let implied = Link::make("Docs", "/docs")
-        .size(Size::Sm)
+        .size(Size::Xs)
         .outline()
         .render_to_string();
     assert!(implied.starts_with("<a class=\"kxed-button"), "{implied}");
     assert!(implied.contains("kxed-button-outline"), "{implied}");
-    assert!(implied.contains("data-kxed-size=\"sm\""), "{implied}");
+    assert!(implied.contains("data-kxed-size=\"xs\""), "{implied}");
     assert!(!implied.contains("kxed-link"), "{implied}");
     let text = Link::make("Docs", "/docs").render_to_string();
     assert!(text.starts_with("<a class=\"kxed-link"), "{text}");

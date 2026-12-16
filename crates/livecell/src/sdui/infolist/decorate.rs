@@ -22,12 +22,14 @@ impl EntryAlign {
     }
 }
 
-/// 值的字号按共用的 `Size` 取档，与输入控件同一字阶：xs、sm 是 12，md 跟随正文不写声明，lg 是 16。
+/// 值的字号按共用的 `Size` 取同名字号档，与输入控件同一字阶；默认档 sm 跟随条目字号不写声明，紧凑档只对按钮有意义，按默认档画。
 pub(crate) const fn text_size_style(size: Size) -> Option<&'static str> {
     match size {
-        Size::Xs | Size::Sm => Some("font-size:var(--kxed-font-size-xs)"),
-        Size::Md => None,
-        Size::Lg => Some("font-size:var(--kxed-font-size-md)"),
+        Size::Xs => Some("font-size:var(--kxed-font-size-xs)"),
+        Size::Md => Some("font-size:var(--kxed-font-size-md)"),
+        Size::Lg => Some("font-size:var(--kxed-font-size-lg)"),
+        Size::Xl => Some("font-size:var(--kxed-font-size-xl)"),
+        _ => None,
     }
 }
 

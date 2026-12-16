@@ -102,7 +102,7 @@ impl Collapse {
             surface: Closure::value(Surface::default()),
             live: false,
             open: Closure::value(Vec::new()),
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }

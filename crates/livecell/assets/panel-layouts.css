@@ -18,7 +18,7 @@
 /* 品牌位在顶栏左端，名字不截成省略号之外的样子；横排导航占满品牌与工具区之间的空间。 */
 .kxed-panel-topbar > .kxed-panel-topbar-start > .kxed-brand {
   flex: none;
-  min-height: var(--kxed-control-height-md);
+  min-height: var(--kxed-control-height-sm);
   padding-inline: 0;
 }
 
@@ -56,7 +56,7 @@
   width: auto;
   min-height: var(--kxed-app-switcher-height);
   height: var(--kxed-app-switcher-height);
-  padding: 0 var(--kxed-input-px-sm);
+  padding: 0 var(--kxed-input-px-xs);
   gap: var(--kxed-space-2);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);

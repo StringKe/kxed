@@ -2,14 +2,22 @@
 
 use crate::sdui::{AttrBag, AttrBagExt};
 
-/// 全部组件共用的四档尺寸，默认 `Md`。
+/// 全部组件共用的五档尺寸 `Xs` 到 `Xl`，默认 `Sm`；按钮与输入控件高度依次是 30/36/42/50/60px。
+/// `Compact*` 只有按钮识别：同档字号、更矮更窄，用在表格行内这类紧凑位置。
+/// 已知限制：`Lg`、`Xl` 目前只有按钮与输入控件有专属几何，其余组件按默认档画，各组件对齐 Mantine 时补齐。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {
     Xs,
-    Sm,
     #[default]
+    Sm,
     Md,
     Lg,
+    Xl,
+    CompactXs,
+    CompactSm,
+    CompactMd,
+    CompactLg,
+    CompactXl,
 }
 
 impl Size {
@@ -22,13 +30,19 @@ impl Size {
             Self::Sm => "sm",
             Self::Md => "md",
             Self::Lg => "lg",
+            Self::Xl => "xl",
+            Self::CompactXs => "compact-xs",
+            Self::CompactSm => "compact-sm",
+            Self::CompactMd => "compact-md",
+            Self::CompactLg => "compact-lg",
+            Self::CompactXl => "compact-xl",
         }
     }
 
-    /// `data-kxed-size` 的取值；默认档 `Md` 不写属性，没有属性的元素就是 md。
+    /// `data-kxed-size` 的取值；默认档 `Sm` 不写属性，没有属性的元素就是 sm。
     pub const fn data_value(self) -> Option<&'static str> {
         match self {
-            Self::Md => None,
+            Self::Sm => None,
             other => Some(other.name()),
         }
     }
@@ -76,14 +90,14 @@ pub struct PositionDefault {
 }
 
 impl PositionDefault {
-    /// 表格行内动作：小号 subtle，颜色照调用方。
+    /// 表格行内动作：紧凑 subtle，颜色照调用方。
     pub const TABLE_ROW: Self = Self {
         variant: Variant::Subtle,
-        size: Size::Sm,
+        size: Size::CompactXs,
     };
     /// 页头动作区：中性按钮，页面主入口显式写 `Filled`。
     pub const PAGE_HEADER: Self = Self {
         variant: Variant::Default,
-        size: Size::Md,
+        size: Size::Sm,
     };
 }

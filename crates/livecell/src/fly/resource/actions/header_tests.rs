@@ -75,7 +75,7 @@ fn header_actions_default_to_default_variant_and_explicit_variant_wins() {
     };
     let suspend = tag_of("Suspend");
     assert!(suspend.contains("kxed-button-default"), "{suspend}");
-    assert!(!suspend.contains("data-kxed-size=\"sm\""), "{suspend}");
+    assert!(!suspend.contains("data-kxed-size"), "{suspend}");
     let publish = tag_of("Publish");
     assert!(publish.contains("kxed-button-filled"), "{publish}");
 }

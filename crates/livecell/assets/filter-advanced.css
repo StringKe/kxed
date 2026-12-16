@@ -187,8 +187,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--kxed-control-height-md);
-  min-height: var(--kxed-control-height-md);
+  min-width: var(--kxed-control-height-sm);
+  min-height: var(--kxed-control-height-sm);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-2);

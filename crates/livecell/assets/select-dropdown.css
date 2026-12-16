@@ -31,7 +31,7 @@
 
 .kxed-select-trigger:has(> .kxed-select-tags) {
   height: auto;
-  min-height: var(--kxed-control-height-md);
+  min-height: var(--kxed-control-height-sm);
   padding-block: var(--kxed-space-1);
 }
 
@@ -199,6 +199,6 @@
 
 @media (max-width: 40rem) {
   .kxed-select-check {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }

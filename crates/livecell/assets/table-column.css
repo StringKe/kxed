@@ -250,7 +250,7 @@
 }
 
 .kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger {
-  min-height: var(--kxed-control-height-compact);
+  min-height: var(--kxed-control-height-compact-xs);
   height: auto;
   gap: var(--kxed-space-1);
   border-radius: var(--kxed-radius-pill);

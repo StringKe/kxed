@@ -125,7 +125,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
-  min-height: var(--kxed-control-height-xs);
+  min-height: var(--kxed-hit-min);
   border: 1px solid var(--kxed-divider);
   border-top-color: var(--kxed-surface);
   border-radius: 0 0 var(--kxed-radius-sm) var(--kxed-radius-sm);

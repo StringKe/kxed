@@ -179,7 +179,7 @@ impl Column {
             words: None,
             icon: None,
             icon_position: IconPosition::Before,
-            text_size: Size::Md,
+            text_size: Size::Sm,
             weight: EntryWeight::Normal,
             color: None,
             copyable: Closure::value(false),

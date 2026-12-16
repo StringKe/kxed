@@ -23,11 +23,11 @@
   background: var(--kxed-progress-track);
 }
 
-.kxed-progress:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-progress-track {
+.kxed-progress[data-kxed-size="xs"] .kxed-progress-track {
   height: var(--kxed-space-1);
 }
 
-.kxed-progress[data-kxed-size="lg"] .kxed-progress-track {
+.kxed-progress[data-kxed-size="md"] .kxed-progress-track {
   height: var(--kxed-space-3);
 }
 
@@ -79,14 +79,14 @@
   width: var(--kxed-ring-size-md);
 }
 
-.kxed-progress:is([data-kind="circle"], [data-kind="dashboard"]):is([data-kxed-size="xs"], [data-kxed-size="sm"]),
-.kxed-ring-progress:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+.kxed-progress:is([data-kind="circle"], [data-kind="dashboard"])[data-kxed-size="xs"],
+.kxed-ring-progress[data-kxed-size="xs"] {
   width: var(--kxed-ring-size-sm);
 }
 
-.kxed-progress[data-kind="circle"][data-kxed-size="lg"],
-.kxed-progress[data-kind="dashboard"][data-kxed-size="lg"],
-.kxed-ring-progress[data-kxed-size="lg"] {
+.kxed-progress[data-kind="circle"][data-kxed-size="md"],
+.kxed-progress[data-kind="dashboard"][data-kxed-size="md"],
+.kxed-ring-progress[data-kxed-size="md"] {
   width: var(--kxed-ring-size-lg);
 }
 
@@ -149,11 +149,11 @@
   color: var(--kxed-primary);
 }
 
-.kxed-spin:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+.kxed-spin[data-kxed-size="xs"] {
   --kxed-spin-size: var(--kxed-spin-size-sm);
 }
 
-.kxed-spin[data-kxed-size="lg"] {
+.kxed-spin[data-kxed-size="md"] {
   --kxed-spin-size: var(--kxed-spin-size-lg);
 }
 

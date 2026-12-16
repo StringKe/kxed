@@ -252,6 +252,18 @@
   - 删除：`--kxed-focus-ring-shadow`、`--kxed-danger-ring-shadow`（输入聚焦只换边框色，不再有光晕）、`--kxed-elevated-highlight`（暗色浮层不再有顶部高光）、`--kxed-role-active`，以及命名色的 `--kxed-tone-text`、`--kxed-tone-fill*`。
   - 不再设对比度下限，配色以默认主题取值为准：次要文字、占位符、禁用文字与状态色的实心、浅底、描边不保证 4.5:1；浏览器门禁的 axe 不再检查 color-contrast。
 
+- **Livecell `Size` 档名改为 Mantine 的 xs 到 xl，默认档改为 `Sm`（`kxed-livecell`：`sdui`、`fly`）**。档名整体下移一档，同名档的几何因此变了；按钮与输入类高度为 30/36/42/50/60px，新增 `Lg`、`Xl` 与按钮专用的 `CompactXs` 到 `CompactXl`（高 22/26/30/34/40px）。按钮左右内边距改为 14/18/22/26/32px，输入框左右内边距改为高度的 1/3。`Lg`、`Xl` 暂时只有按钮、输入类、SegmentedControl 与 Skeleton 有专属几何，其余组件按默认档显示。表格行内动作的位置默认改为 `CompactXs`。
+
+  | 旧写法 | 新写法（外观不变） |
+  | --- | --- |
+  | `Size::Xs`（24px） | 已删除；按钮改 `Size::CompactXs`（22px），其余控件改 `Size::Xs`（30px） |
+  | `Size::Sm` | `Size::Xs` |
+  | `Size::Md`（默认）或不写 | `Size::Sm`（默认）或不写 |
+  | `Size::Lg` | `Size::Md` |
+  | `data-kxed-size="sm"` / `"lg"` | `"xs"` / `"md"`；旧 `"xs"` 按钮改 `"compact-xs"` |
+  | `--kxed-control-height-sm/md/lg` | `--kxed-control-height-xs/sm/md`；`--kxed-control-height-compact` 改 `-compact-xs`，旧 `-xs`（24px）改 `--kxed-hit-min` |
+  | `--kxed-button-px-*`、`--kxed-input-px-*` | 同样下移一档 |
+
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。
 
 - **Web SSR 名额满时排队（`kxed-plugins`：`web-ssr`）**。并发名额满后不再立即 `503`，而是在本次渲染预算内排队，排到预算耗尽回 `504`；排队人数超过新配置 `max_queued`（默认 `max_concurrency` 的 4 倍，builder 为 `with_max_queued`）才回 `503`。要恢复满额立即 `503`，把 `max_queued` 设为 `0`。

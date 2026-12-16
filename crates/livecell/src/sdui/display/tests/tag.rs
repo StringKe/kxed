@@ -14,16 +14,16 @@ fn plain_tag_is_a_semantic_color_pill_without_a_close_button() {
 }
 
 #[test]
-fn tag_size_writes_the_shared_size_attribute_and_md_writes_none() {
+fn tag_size_writes_the_shared_size_attribute_and_sm_writes_none() {
     let small =
-        crate::sdui::strip_kx_anchors(&Tag::make("Draft").size(Size::Sm).render_to_string());
+        crate::sdui::strip_kx_anchors(&Tag::make("Draft").size(Size::Xs).render_to_string());
     assert!(
-        small.starts_with("<span class=\"kxed-tag kxed-color-gray\" data-kxed-size=\"sm\">Draft"),
+        small.starts_with("<span class=\"kxed-tag kxed-color-gray\" data-kxed-size=\"xs\">Draft"),
         "{small}"
     );
-    let large = Tag::make("Draft").size(Size::Lg).render_to_string();
-    assert!(large.contains("data-kxed-size=\"lg\""));
-    let medium = Tag::make("Draft").size(Size::Md).render_to_string();
+    let large = Tag::make("Draft").size(Size::Md).render_to_string();
+    assert!(large.contains("data-kxed-size=\"md\""));
+    let medium = Tag::make("Draft").size(Size::Sm).render_to_string();
     assert!(!medium.contains("data-kxed-size"));
 }
 

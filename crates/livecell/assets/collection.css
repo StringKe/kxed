@@ -67,7 +67,7 @@
   .kxed-repeater-toggle,
   .kxed-key-value-reorder,
   .kxed-key-value-delete {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }
 

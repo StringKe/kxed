@@ -204,8 +204,8 @@ async fn per_page_options_render_a_bound_select_with_the_current_value() {
     );
     assert!(!html.contains("500 / page"), "超出上限的选项被丢弃");
     assert!(
-        html.contains("<div class=\"kxed-pagination-size\"><div class=\"kxed-select-panel kxed-picker-root kxed-select-compact\" data-kxed-size=\"sm\""),
-        "条数下拉与独立 Pagination 同一 DOM，并与页码同取 sm 档：{html}"
+        html.contains("<div class=\"kxed-pagination-size\"><div class=\"kxed-select-panel kxed-picker-root kxed-select-compact\" data-kxed-size=\"xs\""),
+        "条数下拉与独立 Pagination 同一 DOM，并与页码同取 xs 档：{html}"
     );
     assert!(html.contains("kxed-pagination-select"), "{html}");
     let pagination = html

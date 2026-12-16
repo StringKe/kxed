@@ -313,7 +313,7 @@ impl TableColumn for ActionSelectColumn {
             ))
             .color(current_color.unwrap_or(Color::Gray))
             .light()
-            .size(Size::Sm)
+            .size(Size::Xs)
             .class("kxed-action-select-trigger")
             .icon(crate::sdui::icons::chevron_down())
             .icon_after()

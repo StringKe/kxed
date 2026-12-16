@@ -100,7 +100,7 @@
 
 @media (max-width: 40rem) {
   .kxed-json-copy {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }
 

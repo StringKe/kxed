@@ -51,8 +51,8 @@ fn skeleton_blocks_clamp_widths_and_loaded_skeleton_renders_its_content() {
     assert!(html.contains("kxed-skeleton-button"));
     assert!(!html.contains("kxed-skeleton-title"));
     assert_eq!(attribute(&html, "data-kxed-size"), None);
-    let small = Skeleton::input().size(Size::Sm).render_to_string();
-    assert_eq!(attribute(&small, "data-kxed-size"), Some("sm"));
+    let small = Skeleton::input().size(Size::Xs).render_to_string();
+    assert_eq!(attribute(&small, "data-kxed-size"), Some("xs"));
     let loaded = Skeleton::make()
         .loading(false)
         .content(Schema::new().component(TextInput::make("name")))

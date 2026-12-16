@@ -164,7 +164,7 @@ impl Field {
             live: None,
             debounce: Closure::value(Duration::from_millis(150)),
             inline: Closure::value(false),
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             wrapper_data: Closure::value("{}".to_string()),
             visible: Closure::value(true),
             visible_when: None,

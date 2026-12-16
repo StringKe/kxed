@@ -138,7 +138,7 @@
 
 @media (max-width: 40rem) {
   .kxed-infolist-copy {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
     padding-inline: var(--kxed-space-2);
   }
 }

@@ -208,5 +208,5 @@
 }
 
 [aria-invalid="true"] {
-  scroll-margin-top: calc(var(--kxed-topbar-height, var(--kxed-control-height-lg)) + var(--kxed-space-4));
+  scroll-margin-top: calc(var(--kxed-topbar-height, var(--kxed-control-height-md)) + var(--kxed-space-4));
 }

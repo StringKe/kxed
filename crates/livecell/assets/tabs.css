@@ -14,9 +14,9 @@
   display: none;
 }
 
-/* 档位只写在页签条上，面板正文不继承：高度与同档按钮同读 --kxed-control-height-*，xs 与 sm 取 12 号字，lg 取 16 号字。 */
+/* 档位只写在页签条上，面板正文不继承：高度与同档按钮同读 --kxed-control-height-*，xs 取 12 号字，md 取 16 号字。 */
 .kxed-tab-list {
-  --kxed-tab-height: var(--kxed-control-height-md);
+  --kxed-tab-height: var(--kxed-control-height-sm);
   --kxed-tab-px: var(--kxed-space-4);
   --kxed-tab-font-size: var(--kxed-font-size-sm);
   position: relative;
@@ -29,18 +29,12 @@
 
 .kxed-tab-list[data-kxed-size="xs"] {
   --kxed-tab-height: var(--kxed-control-height-xs);
-  --kxed-tab-px: var(--kxed-space-2);
-  --kxed-tab-font-size: var(--kxed-font-size-xs);
-}
-
-.kxed-tab-list[data-kxed-size="sm"] {
-  --kxed-tab-height: var(--kxed-control-height-sm);
   --kxed-tab-px: var(--kxed-space-3);
   --kxed-tab-font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-tab-list[data-kxed-size="lg"] {
-  --kxed-tab-height: var(--kxed-control-height-lg);
+.kxed-tab-list[data-kxed-size="md"] {
+  --kxed-tab-height: var(--kxed-control-height-md);
   --kxed-tab-px: var(--kxed-space-5);
   --kxed-tab-font-size: var(--kxed-font-size-md);
 }

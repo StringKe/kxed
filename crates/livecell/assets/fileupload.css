@@ -163,7 +163,7 @@ a.kxed-file-name:hover {
 
 @media (max-width: 40rem) {
   .kxed-file-action {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }
 

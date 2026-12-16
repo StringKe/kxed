@@ -71,7 +71,7 @@ impl<'a> SecretReveal<'a> {
                         @let dismiss_label = self.secret.dismiss_label_text()
                             .map(str::to_owned)
                             .unwrap_or_else(|| i18n::text(&ctx, "fly-secret-reveal-dismiss", &[]));
-                        {ctx.render(Button::make(dismiss_label).variant_default().size(Size::Sm).action(action.clone()))}
+                        {ctx.render(Button::make(dismiss_label).variant_default().size(Size::Xs).action(action.clone()))}
                     </div>
                 }
             </section>

@@ -65,11 +65,14 @@ async fn row_actions_default_to_small_subtle_and_overlays_and_menu_items_do_not_
     for probe in ["plain", "archive", "more"] {
         let tag = tag(&html, probe);
         assert!(tag.contains("kxed-button-subtle"), "{probe}: {tag}");
-        assert!(tag.contains("data-kxed-size=\"sm\""), "{probe}: {tag}");
+        assert!(
+            tag.contains("data-kxed-size=\"compact-xs\""),
+            "{probe}: {tag}"
+        );
     }
     let loud = tag(&html, "loud");
     assert!(loud.contains("kxed-button-filled"), "{loud}");
-    assert!(loud.contains("data-kxed-size=\"sm\""), "{loud}");
+    assert!(loud.contains("data-kxed-size=\"compact-xs\""), "{loud}");
     let hold = tag(&html, "hold");
     assert!(hold.contains("kxed-menu-item"), "{hold}");
     assert!(!hold.contains("kxed-button-"), "{hold}");

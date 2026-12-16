@@ -1,4 +1,4 @@
-//! 接受 `Size` 的展示组件逐档写出 `data-kxed-size`：xs、sm、lg 各写自己的档，md 不写属性。组件 CSS 按这个属性选档，xs 与 sm 同档，浏览器回归在 `/sizes` 上核对实际尺寸。
+//! 接受 `Size` 的展示组件逐档写出 `data-kxed-size`：xs、md、lg、xl 各写自己的档，默认档 sm 不写属性。组件 CSS 按这个属性选档，浏览器回归在 `/sizes` 上核对实际尺寸。
 
 use kxed_livecell::sdui::{
     Avatar, Badge, Color, Infolist, Progress, ProgressKind, RingProgress, RingSection, Size, Spin,
@@ -6,11 +6,12 @@ use kxed_livecell::sdui::{
 };
 use serde_json::json;
 
-const LADDER: [(Size, Option<&str>); 4] = [
+const LADDER: [(Size, Option<&str>); 5] = [
     (Size::Xs, Some("xs")),
-    (Size::Sm, Some("sm")),
-    (Size::Md, None),
+    (Size::Sm, None),
+    (Size::Md, Some("md")),
     (Size::Lg, Some("lg")),
+    (Size::Xl, Some("xl")),
 ];
 
 fn assert_ladder(component: &str, render: impl Fn(Size) -> String) {

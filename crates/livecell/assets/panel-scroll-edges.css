@@ -47,8 +47,8 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: var(--kxed-control-height-sm);
-  height: var(--kxed-control-height-sm);
+  width: var(--kxed-control-height-xs);
+  height: var(--kxed-control-height-xs);
   margin-block: auto;
   padding: 0;
   border: 0;

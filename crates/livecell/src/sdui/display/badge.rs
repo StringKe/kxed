@@ -38,7 +38,7 @@ impl Badge {
             content: content.into_closure(),
             color: Closure::value(Color::Primary),
             variant: BadgeVariant::default(),
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
         }
     }
 

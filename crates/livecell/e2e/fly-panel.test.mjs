@@ -148,7 +148,7 @@ describe('fly-tenant panel topbar', () => {
       try {
         await page.getByRole('button', { name: /^Notifications/ }).waitFor()
         const { topbar, boxes } = await topbarControls(page)
-        const control = await tokenPx(page, '--kxed-control-height-md')
+        const control = await tokenPx(page, '--kxed-control-height-sm')
         const space = await tokenPx(page, '--kxed-space-2')
         const summary = JSON.stringify({ viewport, topbar, boxes, control, space })
         assert.ok(control > 0 && space > 0, summary)

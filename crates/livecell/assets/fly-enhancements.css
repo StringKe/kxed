@@ -29,10 +29,10 @@
   --kxed-card-pad: var(--kxed-space-3);
   --kxed-table-cell-x: var(--kxed-space-2);
   --kxed-table-cell-y: var(--kxed-space-1);
-  --kxed-input-height: var(--kxed-control-height-sm);
-  --kxed-button-height: var(--kxed-control-height-sm);
-  --kxed-input-px: var(--kxed-input-px-sm);
-  --kxed-button-px: var(--kxed-button-px-sm);
+  --kxed-input-height: var(--kxed-control-height-xs);
+  --kxed-button-height: var(--kxed-control-height-xs);
+  --kxed-input-px: var(--kxed-input-px-xs);
+  --kxed-button-px: var(--kxed-button-px-xs);
   --kxed-input-font-size: var(--kxed-font-size-xs);
   --kxed-input-line-height: var(--kxed-line-height-xs);
   font-size: var(--kxed-font-size-xs);
@@ -118,7 +118,7 @@ time {
   flex: none;
   align-items: center;
   gap: var(--kxed-space-2);
-  min-height: var(--kxed-control-height-md);
+  min-height: var(--kxed-control-height-sm);
   padding: var(--kxed-space-2) var(--kxed-space-3);
   border: 0;
   border-block-end: 2px solid transparent;
@@ -170,7 +170,7 @@ time {
 }
 
 .kxed-density-compact .kxed-table-tab {
-  min-height: var(--kxed-control-height-sm);
+  min-height: var(--kxed-control-height-xs);
   padding: var(--kxed-space-1) var(--kxed-space-2);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
@@ -182,7 +182,7 @@ time {
   flex: none;
   align-items: center;
   gap: var(--kxed-space-1);
-  min-height: var(--kxed-control-height-sm);
+  min-height: var(--kxed-control-height-xs);
   padding: 0 var(--kxed-space-2);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);

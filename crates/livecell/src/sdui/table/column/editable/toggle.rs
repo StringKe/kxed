@@ -182,12 +182,12 @@ impl ToggleColumn {
 
         let cancel = Button::make(ctx.sdui("sdui-cancel"))
             .variant_default()
-            .size(Size::Sm)
+            .size(Size::Xs)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");
         let confirm = Button::make(ctx.sdui("sdui-confirm"))
             .color(self.confirm_color.get(ctx))
-            .size(Size::Sm)
+            .size(Size::Xs)
             .extra_attribute("data-livecell-update", target)
             .extra_attribute(
                 "data-livecell-update-value",

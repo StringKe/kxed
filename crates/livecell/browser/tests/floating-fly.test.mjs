@@ -74,7 +74,7 @@ test('real 25-row Fly list page scrolled to bottom flips pagination dropdown upw
                         <tbody class="kxed-table-body">${rows}</tbody>
                       </table>
                     </div>
-                    <nav class="kxed-pagination kxed-table-pagination" data-kxed-size="sm">
+                    <nav class="kxed-pagination kxed-table-pagination" data-kxed-size="xs">
                       <span class="kxed-pagination-total">第 1-25 条，共 100 条</span>
                       <ul class="kxed-pagination-list"><li><a class="kxed-pagination-item" aria-current="page" href="#">1</a></li></ul>
                       <div class="kxed-pagination-size">

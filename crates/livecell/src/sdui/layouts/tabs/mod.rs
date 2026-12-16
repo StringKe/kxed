@@ -133,7 +133,7 @@ impl Tabs {
             query: String::new(),
             kind: TabsType::Line,
             placement: TabPlacement::Top,
-            size: Closure::value(Size::Md),
+            size: Closure::value(Size::Sm),
             surface: Closure::value(Surface::default()),
             extra: None,
             close_action: None,

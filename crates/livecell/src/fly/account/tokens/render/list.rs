@@ -112,12 +112,12 @@ fn token_row<'a>(
                             {(
                                 ctx.render(Button::make(t("fly-api-tokens-revoke-confirm-action"))
                                     .color(Color::Danger)
-                                    .size(Size::Sm)
+                                    .size(Size::Xs)
                                     .action(ACTION_CONFIRM_REVOKE.to_owned())
                                     .arguments(vec![json!(token.id)])),
                                 ctx.render(Button::make(t("fly-cancel"))
                                     .variant_default()
-                                    .size(Size::Sm)
+                                    .size(Size::Xs)
                                     .action(ACTION_CANCEL_REVOKE.to_owned())),
                             )}
                         </div>
@@ -126,7 +126,7 @@ fn token_row<'a>(
                     {ctx.render(Button::make(t("fly-api-tokens-revoke"))
                         .subtle()
                         .color(Color::Danger)
-                        .size(Size::Sm)
+                        .size(Size::Xs)
                         .action(ACTION_ASK_REVOKE.to_owned())
                         .arguments(vec![json!(token.id)]))}
                 }

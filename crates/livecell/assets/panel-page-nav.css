@@ -32,7 +32,7 @@
   .kxed-breadcrumb-link {
     display: inline-flex;
     align-items: center;
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }
 
@@ -80,7 +80,7 @@
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-sm);
   padding: 0 var(--kxed-space-4);
   border-bottom: 2px solid transparent;
   border-start-start-radius: var(--kxed-radius);

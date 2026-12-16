@@ -135,7 +135,7 @@ fn media(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
         "Barbara Liskov",
     ];
     (
-        ctx.render(Avatar::make("Ada Lovelace").size(Size::Lg)),
+        ctx.render(Avatar::make("Ada Lovelace").size(Size::Md)),
         ctx.render(AvatarGroup::make().avatars(people.map(Avatar::make)).max(3)),
         ctx.render(
             Image::make("/favicon.svg", "kxed 标志")
@@ -155,7 +155,7 @@ struct Product { name: String, cover_url: String }
 
 fn media(members: &[Member], product: &Product) {
     AvatarGroup::make()
-        .avatars(members.iter().map(|member| Avatar::make(member.name.clone()).src(member.avatar_url.clone()).size(Size::Lg)))
+        .avatars(members.iter().map(|member| Avatar::make(member.name.clone()).src(member.avatar_url.clone()).size(Size::Md)))
         .max(5);
 
     Image::make(product.cover_url.clone(), product.name.clone()).fit(ImageFit::Cover).dimensions(320, 200).rounded().caption(product.name.clone());

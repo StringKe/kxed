@@ -208,7 +208,7 @@ body {
 .theme-matrix .theme-row { flex-wrap: wrap; }
 .theme-row-name { flex: none; width: 5rem; color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); }
 .theme-swatch { display: flex; flex-direction: column; align-items: center; gap: var(--kxed-space-1); min-width: var(--kxed-space-7); }
-.theme-swatch-color { width: var(--kxed-space-7); height: var(--kxed-control-height-md); border: 1px solid var(--kxed-divider); border-radius: var(--kxed-radius-sm); }
+.theme-swatch-color { width: var(--kxed-space-7); height: var(--kxed-control-height-sm); border: 1px solid var(--kxed-divider); border-radius: var(--kxed-radius-sm); }
 .theme-swatch-label { color: var(--kxed-muted); font-size: var(--kxed-font-size-2xs); text-align: center; }
 .theme-radius, .theme-shadow {
   display: grid;

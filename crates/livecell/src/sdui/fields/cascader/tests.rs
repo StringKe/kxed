@@ -280,7 +280,7 @@ fn disabled_readonly_and_size_reach_the_markup() {
     }
     let readonly = render_with(&region().readonly(), json!({}));
     assert!(readonly.contains("aria-readonly=\"true\""), "{readonly}");
-    let html = render_with(&region().size(Size::Sm).error("bad"), json!({}));
-    assert!(html.contains("data-kxed-size=\"sm\""), "{html}");
+    let html = render_with(&region().size(Size::Xs).error("bad"), json!({}));
+    assert!(html.contains("data-kxed-size=\"xs\""), "{html}");
     assert!(html.contains("aria-invalid=\"true\""), "{html}");
 }

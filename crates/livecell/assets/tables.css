@@ -141,7 +141,7 @@
 
 @media (max-width: 40rem) {
   .kxed-table-sort {
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
   }
 }
 
@@ -253,10 +253,10 @@
   display: flex;
 }
 
-/* 行内操作与 SDUI 自带的行内控件取 compact 档，有操作的行与无操作的行同高；行内浮层与菜单面板里的按钮保持自己的档位。 */
+/* 行内操作与 SDUI 自带的行内控件取 compact-xs 档，有操作的行与无操作的行同高；行内浮层与菜单面板里的按钮保持自己的档位。 */
 .kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *),
 .kxed-button.kxed-table-inline-action {
-  height: var(--kxed-control-height-compact);
+  height: var(--kxed-control-height-compact-xs);
   min-height: 0;
   padding-inline: var(--kxed-space-2);
   font-size: var(--kxed-font-size-xs);
@@ -269,7 +269,7 @@
   .kxed-button.kxed-table-inline-action {
     position: relative;
     height: auto;
-    min-height: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-sm);
     padding-inline: var(--kxed-space-3);
   }
 

@@ -99,8 +99,8 @@ fn disabled_and_readonly_fields_render_a_plain_input_without_the_popup() {
 
 #[test]
 fn size_and_error_reach_the_markup() {
-    let html = render_with(&cities().size(Size::Sm).error("Pick a city"), json!({}));
-    assert!(html.contains("data-kxed-size=\"sm\""), "{html}");
+    let html = render_with(&cities().size(Size::Xs).error("Pick a city"), json!({}));
+    assert!(html.contains("data-kxed-size=\"xs\""), "{html}");
     assert!(html.contains("aria-invalid=\"true\""), "{html}");
     assert!(html.contains("kxed-field-invalid"), "{html}");
     assert!(html.contains("Pick a city"), "{html}");

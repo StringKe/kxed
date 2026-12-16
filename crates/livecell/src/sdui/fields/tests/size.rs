@@ -52,7 +52,7 @@ fn render(field: &dyn SchemaComponent) -> String {
 
 #[test]
 fn every_field_writes_its_size_on_the_field_wrapper() {
-    for (size, token) in [(Size::Xs, "xs"), (Size::Sm, "sm"), (Size::Lg, "lg")] {
+    for (size, token) in [(Size::Xs, "xs"), (Size::Md, "md"), (Size::Lg, "lg")] {
         for (name, field) in sized(size) {
             let html = render(field.as_ref());
             let (wrapper, inner) = html.split_once('>').expect("field wrapper tag");
@@ -69,11 +69,11 @@ fn boolean_controls_mark_the_error_on_the_sized_field_wrapper() {
     let fields = [
         (
             "Checkbox",
-            boxed(Checkbox::make("agree").size(Size::Lg).error("Required")),
+            boxed(Checkbox::make("agree").size(Size::Md).error("Required")),
         ),
         (
             "Toggle",
-            boxed(Toggle::make("active").size(Size::Lg).error("Required")),
+            boxed(Toggle::make("active").size(Size::Md).error("Required")),
         ),
     ];
     for (name, field) in fields {
@@ -81,7 +81,7 @@ fn boolean_controls_mark_the_error_on_the_sized_field_wrapper() {
         let (wrapper, inner) = html.split_once('>').expect("field wrapper tag");
         assert!(wrapper.contains("kxed-field-invalid"), "{name}: {wrapper}");
         assert!(
-            wrapper.contains("data-kxed-size=\"lg\""),
+            wrapper.contains("data-kxed-size=\"md\""),
             "{name}: {wrapper}"
         );
         assert!(inner.contains("aria-invalid=\"true\""), "{name}: {inner}");
@@ -90,7 +90,7 @@ fn boolean_controls_mark_the_error_on_the_sized_field_wrapper() {
 
 #[test]
 fn the_default_size_writes_no_attribute() {
-    for (name, field) in sized(Size::Md) {
+    for (name, field) in sized(Size::Sm) {
         let html = render(field.as_ref());
         assert!(html.contains("kxed-field"), "{name}: {html}");
         assert!(!html.contains("data-kxed-size"), "{name}: {html}");
