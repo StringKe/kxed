@@ -35,8 +35,10 @@
 }
 
 .kxed-badge[data-variant="dot"] {
-  border-color: var(--kxed-divider);
-  background: var(--kxed-surface);
+  border-color: var(--kxed-gray-4);
+  border-color: light-dark(var(--kxed-gray-4), var(--kxed-dark-5));
+  background: var(--kxed-white);
+  background: light-dark(var(--kxed-white), var(--kxed-dark-5));
   color: var(--kxed-text);
 }
 

@@ -1,7 +1,8 @@
 import { attachFloating, type FloatingHandle } from './floating'
 import type { KxedPlugin } from './hooks'
 
-const SELECTOR = 'details.kxed-table-column-toggle, details.kxed-table-filter-panel'
+// :is() 包住选择器列表，后接的 [open] 才作用于两个类，否则只有最后一个类按展开态过滤。
+const SELECTOR = ':is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)'
 
 // 表格列设置与筛选 <details> 展开后把面板切到 fixed 浮层并右对齐翻转，支持外部点击与 ESC 关闭。
 export const detailsFloatingPlugin: KxedPlugin = {

@@ -8,9 +8,14 @@
   line-height: var(--kxed-line-height-sm);
 }
 
+/* 跨列写在 layout.css 的 span 链上，窄屏单列轨道里 span 2 会长出隐式第二列；条目一律只占这一列。 */
 @media (max-width: 40rem) {
   .kxed-infolist {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-infolist > .kxed-infolist-entry {
+    grid-column: 1 / -1;
   }
 }
 
@@ -192,6 +197,8 @@
 
 .kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-infolist-code {
   padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-2));
+  /* 单行代码块也要装得下悬浮的复制键，键不伸出灰底。 */
+  min-height: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-space-2));
 }
 
 .kxed-infolist-key-values {
