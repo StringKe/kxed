@@ -23,7 +23,10 @@ pub use history::{
 };
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;
-pub use schema::{add_columns, columns};
+pub use schema::{
+    add_columns, columns, columns_with_comments, columns_with_default_comments,
+    default_audit_column_comment,
+};
 pub use sea_orm::prelude::{DateTimeUtc, Uuid};
 pub use stamp::{before_delete, before_save, now};
 

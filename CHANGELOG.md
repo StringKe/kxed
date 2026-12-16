@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **TiDB/MySQL 存量库安全 DDL 守卫、`audit::columns` 列注释回调与 SeaORM 分批/限速清理/慢批熔断原语（`kxed-plugins`、`kxed`：`seaorm`）**。
+  - **存量库安全 DDL 守卫（`seaorm::tidb`）**：新增跨方言 `index_exists`、`drop_index_if_exists`、`reject_duplicates`（建唯一键前查非空重复组并返回冲突样例）、`ensure_index`、`ensure_index_with_comment`（按 `information_schema.statistics` 核验列顺序与唯一性、建唯一键前先查重、支持单引号转义的 MySQL/TiDB 索引 `COMMENT` 并建后回查）与 `build_mysql_add_index_ddl`。
+  - **审计列注释回调（`seaorm::audit`）**：新增 `columns_with_comments`、`columns_with_default_comments` 与 `default_audit_column_comment`（MySQL/TiDB 自动附加列注释，SQLite/PostgreSQL 安全忽略）。
+  - **分批读写与慢批熔断守护（`seaorm::batch`）**：新增面向共用 TiDB 保守默认值的 `insert_many_chunked`（默认 200 行）、`query_in_chunks`（默认 500 键）、`prune_in_batches`（`PruneOptions` / `PruneReport`，默认每批 500 行、批间停顿 50ms 并自带守护）与 `BackfillGuard` / `SharedBackfillGuard`（`BackfillGuardConfig` / `BackfillGuardDecision` / `BackfillGuardMetrics`，默认单批 3s 硬熔断、800ms 慢批、60s 窗口 3 批熔断、250ms 软退避）。
+
 - **CLI 运维协议增强、`ServiceUnitExtras` 模板扩展与长连接路由导出（`kxed-core`、`kxed-cli-ops`、`kxed-plugins`、`kxed`）**。
   - `drain --resume` 新增可选 `--allow-shutting-down` 标志（默认不传时 HTTP 409 仍以退出码 69 失败以保持兼容；传 `--allow-shutting-down` 时 HTTP 409 返回退出码 0 并在输出记录中标注 `shutting_down = true`、`resumed = false`）。
   - CLI 新增全局 `--config-dir <DIR>` 与 `--env-file <PATH>` 选项（及 `ConfigLoader::env_file` 与引导环境变量 `KXED_ENV_FILE`，文件不存在时 fail-closed 报错；`setup`/`install`/`service` 保留自身写入 unit 的 `--env-file` 语义不冲突）。

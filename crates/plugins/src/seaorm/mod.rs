@@ -3,6 +3,7 @@
 #[cfg(feature = "seaorm-object-store")]
 mod attachment;
 pub mod audit;
+pub mod batch;
 mod capability;
 #[cfg(feature = "seaorm-migration")]
 mod commands;
@@ -34,6 +35,13 @@ mod translatable;
 #[cfg(feature = "seaorm-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-object-store")))]
 pub use attachment::Attachment;
+pub use batch::{
+    insert_many_chunked, prune_in_batches, query_in_chunks, BackfillGuard, BackfillGuardConfig,
+    BackfillGuardDecision, BackfillGuardMetrics, PruneOptions, PruneReport, SharedBackfillGuard,
+    DEFAULT_INSERT_CHUNK_SIZE, DEFAULT_MAX_SINGLE_BATCH_DURATION, DEFAULT_PRUNE_BATCH_SIZE,
+    DEFAULT_PRUNE_PAUSE, DEFAULT_QUERY_IN_CHUNK_SIZE, DEFAULT_SLOW_BATCH_DURATION,
+    DEFAULT_SLOW_BATCH_THRESHOLD, DEFAULT_SLOW_BATCH_WINDOW, DEFAULT_SOFT_BACKOFF,
+};
 pub use capability::DatabaseCapability;
 pub use config::{DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode};
 pub use connection::cause::ErrorCause;
@@ -89,9 +97,10 @@ pub use session_whitelist::{
 #[doc(hidden)]
 pub use sql::statement as sql_statement;
 pub use tidb::{
-    create_table_with_options, ensure_tiflash_replica, render_create_index, render_create_table,
-    ColumnCommentExt, RangeBound, RangePartition, TiDbMigrationTarget, TiDbTableOptions, TiDbTtl,
-    TiFlashOutcome,
+    build_mysql_add_index_ddl, create_table_with_options, drop_index_if_exists, ensure_index,
+    ensure_index_with_comment, ensure_tiflash_replica, index_exists, reject_duplicates,
+    render_create_index, render_create_table, ColumnCommentExt, RangeBound, RangePartition,
+    TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome, DEFAULT_DUPLICATE_SAMPLE_LIMIT,
 };
 pub use translatable::Translatable;
 

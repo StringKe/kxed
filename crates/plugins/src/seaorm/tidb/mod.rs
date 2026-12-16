@@ -1,11 +1,18 @@
 //! TiDB Cloud / TiFlash 原生 DDL 与跨方言安全降级原语。
 //! 提供 [`TiDbTableOptions`] 建表选项裁剪、[`ensure_tiflash_replica`] 幂等列存副本配置与 [`ColumnCommentExt`] 列注释辅助。
 
+mod ddl_guard;
+#[cfg(test)]
+mod ddl_guard_tests;
 mod options;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
 mod tiflash;
 
+pub use ddl_guard::{
+    build_mysql_add_index_ddl, drop_index_if_exists, ensure_index, ensure_index_with_comment,
+    index_exists, reject_duplicates, DEFAULT_DUPLICATE_SAMPLE_LIMIT,
+};
 pub use options::{
     render_create_index, render_create_table, ColumnCommentExt, RangeBound, RangePartition,
     TiDbTableOptions, TiDbTtl,
