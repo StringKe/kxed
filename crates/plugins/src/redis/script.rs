@@ -9,16 +9,13 @@ use fred::types::{FromValue, MultipleKeys, MultipleValues};
 #[allow(unused_imports)]
 pub(crate) use kxed_runtime::redis_script::LuaScript;
 
-#[cfg(any(feature = "session-redis", feature = "cache-redis"))]
 pub(crate) const RELEASE_LOCK_LUA: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
 
 /// 锁 key 值与持有者令牌一致时才删除，防止误删已过期的锁被他人接管后的新租约。
-#[cfg(any(feature = "session-redis", feature = "cache-redis"))]
 pub(crate) static RELEASE_LOCK_SCRIPT: LuaScript =
     LuaScript::new(RELEASE_LOCK_LUA, "bb69021340f0876bd55888dfc77dd19b7caf5a78");
 
 /// 锁 key 值与持有者令牌一致时才刷新毫秒 TTL，防止锁过期后误续他人租约。
-#[cfg(feature = "cache-redis")]
 pub(crate) static EXTEND_LOCK_SCRIPT: LuaScript = LuaScript::new(
     r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("PEXPIRE", KEYS[1], ARGV[2]) end return 0"#,
     "6d27bc457c9df84bca8d716661c4a679a1c7ae35",

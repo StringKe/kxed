@@ -5,6 +5,7 @@ mod ctx;
 mod error;
 mod plugin;
 pub(crate) mod script;
+pub mod slot_lease;
 mod tls;
 mod trace;
 mod url;
@@ -18,6 +19,10 @@ pub use error::{redis_error_of, RedisError};
 pub use fred;
 pub use fred::clients::Pool as RedisPool;
 pub use plugin::{RedisCapability, RedisPlugin};
+pub use slot_lease::{
+    MemorySlotLeaseStore, RedisSlotLeaseStore, SlotLease, SlotLeaseError, SlotLeaseFuture,
+    SlotLeaseOptions, SlotLeasePool, SlotLeaseReleaseReason, SlotLeaseStore, SlotPoolHeartbeat,
+};
 
 /// 转义 Redis Cluster hash tag 内的 `{`/`}`/`%`，防止动态键名破坏 `{...}` 槽位绑定。
 #[allow(dead_code)]

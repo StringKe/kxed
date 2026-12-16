@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **分布式固定槽位公平分片租约池（`kxed-plugins`、`kxed`：`redis`）**。
+  - 在 `kxed::plugins::redis` 新增 `SlotLeasePool`、`SlotLeaseOptions`、`SlotLease`、`SlotLeaseReleaseReason`、`SlotPoolHeartbeat`、`SlotLeaseError`、`SlotLeaseStore`、`SlotLeaseFuture`、`MemorySlotLeaseStore` 与 `RedisSlotLeaseStore`。
+  - 支持固定 `0..slot_count` 槽位 `ceil(N / alive)` 公平上限、单调递增 `epoch` 护栏、本地 `local_deadline < lease_duration` 提前主动断连防双活、超额仅让出最高槽位重平衡及死节点互斥接管。
+
 - **审计日志闭环与 `Viewer` 岗位元信息（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
   - `seaorm::audit` 新增 `record_with_subject` / `record_with_subject_to` 写入 `subject_id`（保留 `record` / `record_with` 兼容）；`AuditLogQuery` 新增 `exclude_subjects`、`request_id` 与跨方言（SQLite/MySQL/TiDB/PostgreSQL）JSON 下推过滤 `payload_filters`（`AuditPayloadFilter`）。
   - `AuditLogPresenter` 新增 `with_actor_resolver`（支持 `stateless_spoke` 模式按页批量解析操作者姓名并保留原始 tooltip）、`action_label_for` / `action_labels_for` / `with_action_label_resolver` / `action_display_for`（按 `(entity, action)` 解析动作文案），以及 `with_extra_column`（`AuditLogExtraColumn` / `AuditExtraColumnKind` 从 `changes` 抽文本或徽章列）；`AuditLogResource` 新增 `with_presenter` 与 `request_id` 筛选（补 `zh-CN`/`en`/`hi` 三语文案）。
