@@ -4,11 +4,13 @@
 use super::FlyAccounts;
 use crate::livecell::fly::account_error::PASSWORD_TOO_SHORT_CODE;
 use crate::livecell::fly::account_error_of;
+use crate::livecell::fly::http::status::RenderedFragment;
 use crate::session::Session;
 use kxed_core::AppErr;
 use kxed_livecell::fly::account::{AccountError, LoginFieldConfig, NewAccount};
-use kxed_livecell::{RenderSsr, RenderSsrExt, Text};
+use kxed_livecell::{RenderSsr, Text};
 use std::net::IpAddr;
+use std::sync::Arc;
 
 impl FlyAccounts {
     pub(in crate::livecell::fly) fn open_registration(mut self) -> Self {
@@ -37,12 +39,12 @@ impl FlyAccounts {
     }
 
     pub(in crate::livecell::fly) fn with_account_brand(mut self, brand: impl RenderSsr) -> Self {
-        self.account_brand = Some(brand.render_to_string());
+        self.account_brand = Some(Arc::new(RenderedFragment::render(brand)));
         self
     }
 
     pub(crate) fn account_brand(&self) -> Option<&str> {
-        self.account_brand.as_deref()
+        self.account_brand.as_deref().map(|b| b.html.as_str())
     }
 
     /// 自助注册：经 `AccountService::register` 按 `source`（handler 的 `ClientIp`）占来源额度并开户（显示名取用户名，不加入任何租户），再在 `session` 上建立 cookie 登录并轮换 session id，返回新账户 id。

@@ -120,6 +120,11 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         login.html
     );
     assert!(
+        login.html.contains("/panel-brand.css"),
+        "inherited brand must carry its stylesheet onto the login page: {}",
+        login.html
+    );
+    assert!(
         login.html.contains("autocomplete=\"username webauthn\"")
             && login.html.contains("autocomplete=\"current-password\"")
             && login.html.contains("tabindex=\"-1\""),

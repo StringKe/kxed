@@ -1,12 +1,13 @@
 //! 账户页的文案。账户页是普通 HTTP 页面，登录前没有 Viewer：语言按 `kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 的集合里协商；文案按 `builtin_text` 的顺序取：应用目录里这种语言的同名 key 优先，再取 Fly 内置目录。
 
+use crate::livecell::error_response::BrandView;
 use crate::livecell::fly::FlyAccounts;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::HeaderMap;
 use kxed_livecell::fly::account::{AccountError, AccountPage};
 use kxed_livecell::{
-    Language, Layout, Locale, MessageArg, PreEscaped, RenderSsr, StaticDocumentOptions, Style, Text,
+    Language, Layout, Locale, MessageArg, RenderSsr, StaticDocumentOptions, Style, Text,
 };
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use std::sync::Arc;
 pub(super) struct Words {
     language: Language,
     layout: Option<Layout>,
-    brand: Option<String>,
+    brand: Option<BrandView>,
     timezone: Option<String>,
 }
 
@@ -31,7 +32,7 @@ impl Words {
             Some(runtime) => runtime.language(crate::livecell::locale::negotiate(runtime, headers)),
             None => Language::default(),
         };
-        let brand = accounts.effective_brand_html(None, &language);
+        let brand = accounts.effective_brand(None, &language);
         let timezone = requested_timezone(headers).or_else(|| {
             accounts
                 .fly_config()
@@ -87,7 +88,7 @@ impl Words {
             .dir(self.locale().direction().as_str())
             .brand_title(self.t("fly-account-center-title"));
         if let Some(brand) = &self.brand {
-            page = page.brand(PreEscaped(brand.clone()));
+            page = page.brand(brand.clone());
         }
         page
     }

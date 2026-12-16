@@ -10,7 +10,7 @@ pub(in crate::livecell::fly) mod session_redirect;
 mod sessions;
 mod setup;
 mod source;
-mod status;
+pub(in crate::livecell::fly) mod status;
 mod switch;
 mod tokens;
 mod words;

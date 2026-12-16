@@ -37,13 +37,13 @@ pub(super) fn with_error(
 
 /// 账户子页预渲染片段：同时保留 HTML 与渲染期上浮资产，可直接传给 `AccountPage` / `Layout::static_document`。
 #[derive(Clone, Debug, Default)]
-pub(in crate::livecell::fly::http) struct RenderedFragment {
+pub(in crate::livecell::fly) struct RenderedFragment {
     pub html: String,
     pub assets: kxed_view::Assets,
 }
 
 impl RenderedFragment {
-    pub(in crate::livecell::fly::http) fn render(view: impl RenderSsr) -> Self {
+    pub(in crate::livecell::fly) fn render(view: impl RenderSsr) -> Self {
         Self::capture(|sink| sink.render(view))
     }
 

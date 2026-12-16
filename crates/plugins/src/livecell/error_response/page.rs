@@ -13,6 +13,9 @@ use axum::response::Response;
 use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, RuntimeError, Viewer};
 use std::sync::LazyLock;
 
+/// 预渲染的品牌位：HTML 与它登记的样式一起带进页面，只传字符串会丢掉 `panel-brand.css`。
+pub(crate) type BrandView = std::sync::Arc<dyn kxed_livecell::RenderSsr + Send + Sync>;
+
 /// 结果页的出口：`home` 是站点或 Panel 首页；`account` 只在注册了 Fly 账户路由、且会话没有当前租户或路径写的是别的租户时给出，用于选租户；
 /// `sign_in` 是未登录访客被拒时本页所属 guard 的登录页地址，带着本页地址，登录后回到这里；那个 guard 没有登录页时为 `None`。
 #[derive(Default)]
@@ -21,7 +24,7 @@ pub(crate) struct Exits {
     pub account: Option<String>,
     pub sign_in: Option<String>,
     /// 装了 Fly 账户路由时账户页顶栏的品牌标识，结果页沿用它，整页打开的失败页才不是一张无归属的白卡。
-    pub brand: Option<String>,
+    pub brand: Option<BrandView>,
 }
 
 /// 一次首屏请求的出错上下文；语言只在真正出错时协商。
@@ -205,7 +208,7 @@ impl FirstScreen<'_> {
             detail: &detail,
             exits: &exits,
             layout: self.layout,
-            brand: self.exits.brand.as_deref(),
+            brand: self.exits.brand.clone(),
         });
         let mut response = crate::livecell::session_cookie::page_response(html, None);
         *response.status_mut() = status;

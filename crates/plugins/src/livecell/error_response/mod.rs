@@ -10,7 +10,7 @@ mod result;
 
 pub(crate) use failure::runtime_code;
 pub use failure::runtime_error_of;
-pub(crate) use page::{Exits, FirstScreen};
+pub(crate) use page::{BrandView, Exits, FirstScreen};
 
 pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Response {
     let status = runtime_status(&error);

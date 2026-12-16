@@ -18,13 +18,13 @@ pub(super) struct ResultPage<'a> {
     pub detail: &'a str,
     pub exits: &'a [Exit<'a>],
     pub layout: Option<&'a kxed_livecell::Layout>,
-    pub brand: Option<&'a str>,
+    pub brand: Option<super::BrandView>,
 }
 
 #[cfg(feature = "livecell-sdui")]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
     use kxed_livecell::sdui::account::AccountPage;
-    use kxed_livecell::sdui::{Color, Link, PreEscaped, ResultStatus, ResultView, Schema};
+    use kxed_livecell::sdui::{Color, Link, ResultStatus, ResultView, Schema};
 
     let status = match input.status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ResultStatus::Forbidden,
@@ -60,8 +60,8 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
         .lang(input.lang)
         .dir(input.dir)
         .child(result);
-    if let Some(brand) = input.brand {
-        page = page.brand(PreEscaped(brand.to_owned()));
+    if let Some(brand) = input.brand.clone() {
+        page = page.brand(brand);
     }
     #[cfg(feature = "livecell-fly")]
     {
@@ -79,7 +79,7 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
 pub(super) fn document(input: &ResultPage<'_>) -> String {
     use kxed_livecell::{Layout, StaticDocumentOptions};
 
-    let brand = input.brand.map(kxed_view::PreEscaped);
+    let brand = &input.brand;
     let status_code = input.status.as_u16().to_string();
     let main = kxed_view::view! {
         <div class="kxed-simple-page">

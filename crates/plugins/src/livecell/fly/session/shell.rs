@@ -1,5 +1,7 @@
 use super::{FlyAccounts, PasskeyRuntime};
 use crate::auth::{PasskeyConfig, PasskeyConfigError, PasskeyStore, SharedPasskeyStore};
+use crate::livecell::error_response::BrandView;
+use crate::livecell::fly::http::status::RenderedFragment;
 use kxed_livecell::fly::account::{AccountError, AccountLifecycleSink, AccountProfile};
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
 use kxed_livecell::sdui::{Brand, SchemaRender};
@@ -160,20 +162,20 @@ impl FlyAccounts {
         guard.first().cloned()
     }
 
-    /// 账户页/认证页/错误页最终生效的品牌 HTML：显式调用 `with_account_brand` 时优先用覆盖值，
-    /// 否则自动继承宿主 `Panel::brand(...)`（Logo + 产品名 + 链接），不再要求应用重复配置。
-    pub(crate) fn effective_brand_html(
+    /// 账户页/认证页/错误页最终生效的品牌：显式调用 `with_account_brand` 时优先用覆盖值，
+    /// 否则自动继承宿主 `Panel::brand(...)`。预渲染时连同登记的样式一起保留，页面渲染它时才带得上 `panel-brand.css`。
+    pub(crate) fn effective_brand(
         &self,
         return_to: Option<&str>,
         language: &Language,
-    ) -> Option<String> {
+    ) -> Option<BrandView> {
         if let Some(explicit) = self.account_brand.as_ref() {
             return Some(explicit.clone());
         }
         let shell = self.resolve_panel_shell(return_to)?;
         let ctx = RenderCtx::new("kxed-account-brand", 0)
             .with_locale(language.locale(), language.catalog());
-        Some(ctx.render_to_string(shell.brand))
+        Some(Arc::new(RenderedFragment::render(ctx.render(shell.brand))))
     }
 
     /// 降级 `PanelLayout` 用的 `Brand`：未显式覆盖时直接继承宿主 Panel 的 `Brand`。
