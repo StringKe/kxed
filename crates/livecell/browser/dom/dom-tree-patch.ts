@@ -74,11 +74,19 @@ function syncAttributes(from: Element, to: Element) {
   }
 }
 
+// Alpine 不支持在存活元素上换组件：旧组件的 $watch 与子指令会留在新作用域里求值，所以组件名不同就整节点替换。
+// 对象字面量作用域没有 init 与 $watch，按同一种组件原地 morph，保住 {active:N} 这类随回写变化的状态。
+function alpineComponent(el: Element): string | null {
+  const data = el.getAttribute('x-data')
+  if (data === null) return null
+  return /^\s*([A-Za-z_$][\w$]*)\s*\(/.exec(data)?.[1] ?? '{}'
+}
+
 function patchElement(from: Element, to: Element, opts: DomPatchOptions): Element {
   const keyFn = opts.key || defaultElementKey
   const fromKey = keyFn(from)
   const toKey = keyFn(to)
-  if (from.tagName !== to.tagName || from.namespaceURI !== to.namespaceURI || fromKey !== toKey) {
+  if (from.tagName !== to.tagName || from.namespaceURI !== to.namespaceURI || fromKey !== toKey || alpineComponent(from) !== alpineComponent(to)) {
     if (from.tagName === 'FORM') clearDirtyFields(from)
     from.replaceWith(to)
     opts.added?.(to)

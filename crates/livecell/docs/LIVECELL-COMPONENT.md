@@ -256,7 +256,7 @@ fn plan_card<'a>(prepared: &'a PreparedField<'_>, value: &'a str, selected: &str
 - 用 `set_suffix_if_absent` 设置默认尾缀，调用方的 `.suffix()` 优先。用 `is_inline()` 读取选项排列方向。
 - 用 `[data-kxed-readonly="true"]` 和 `--kxed-readonly` 定义[只读外观](SDUI.md#交互状态)。
 - 选项要在点击时立即反馈，可配合 `$field.select`、`$field.toggle`、`$field.date` 和 [`data-livecell-optimistic`](SDUI-FORMS.md#本地先行的渲染属性)。
-- 动态增删的子节点用 `data-livecell-key` 标记。morph 依次按 `data-livecell-key`、`data-livecell-id`、`id` 匹配。
+- 动态增删的子节点用 `data-livecell-key` 标记。morph 依次按 `data-livecell-key`、`data-livecell-id`、`id` 匹配。同一位置的 `x-data` 换成另一个组件（如 `kxedPicker()` 换成 `{}`）时整节点替换并重新初始化；对象字面量之间与同名组件之间仍原地 morph。
 
 ### 3.5 校验
 

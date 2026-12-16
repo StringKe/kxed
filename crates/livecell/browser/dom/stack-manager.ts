@@ -20,6 +20,7 @@ export interface StackEntry {
 }
 
 const PORTAL_ATTR = 'data-kxed-portal'
+const OPENED_EVENT = 'kxed:overlay-opened'
 const DEFAULT_BASE_Z = 1000
 
 function mutateDom(fn: () => void) {
@@ -132,6 +133,8 @@ export class ModalStack {
     this.ensureCurrentDocument()
     const existing = this.active.find((item) => item.element === options.element)
     if (existing) return existing
+    // 每次打开发一次事件，遮罩守卫据此记下表单打开时的快照，服务端回写不会把它洗成「未修改」。
+    options.element.dispatchEvent?.(new CustomEvent(OPENED_EVENT, { bubbles: true }))
     for (const item of this.leaving) {
       if (item.element === options.element) {
         this.leaving.delete(item)

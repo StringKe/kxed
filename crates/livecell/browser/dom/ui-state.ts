@@ -72,17 +72,22 @@ export class KxedUiState {
   }
 
   private confirmHistoryLeave(leave: () => void) {
-    const text = noticeText('leave', document.querySelector(CONFIRM_LEAVE))
+    const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const proceed = () => {
       this.leaveConfirmed = true
       this.syncLeaveGuard(false)
       leave()
     }
+    this.askLeave(proceed, focus)
+  }
+
+  private askLeave(proceed: () => void, returnFocus: HTMLElement | null) {
+    const text = noticeText('leave', document.querySelector(CONFIRM_LEAVE))
     const buttons = [
       { label: text.discard, className: 'kxed-button-default', run: proceed },
       { label: text.stay, className: 'kxed-color-primary' },
     ]
-    this.leaveDialog.show(text.title, text.message, buttons, document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    this.leaveDialog.show(text.title, text.message, buttons, returnFocus)
   }
 
   /** 页面声明了离开前确认，且有未保存的输入。 */
@@ -100,16 +105,7 @@ export class KxedUiState {
     const multiSort = isShiftMultiSort(link, event as MouseEvent | KeyboardEvent)
     event.preventDefault()
     event.stopImmediatePropagation()
-    const text = noticeText('leave', document.querySelector(CONFIRM_LEAVE))
-    this.leaveDialog.show(
-      text.title,
-      text.message,
-      [
-        { label: text.discard, className: 'kxed-button-default', run: () => this.leave(link, multiSort) },
-        { label: text.stay, className: 'kxed-color-primary' },
-      ],
-      link,
-    )
+    this.askLeave(() => this.leave(link, multiSort), link)
   }
 
   private leave(link: HTMLAnchorElement, multiSort = false) {
