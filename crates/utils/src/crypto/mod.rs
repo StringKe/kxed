@@ -8,6 +8,7 @@ use hkdf::Hkdf;
 use hmac::{Hmac, KeyInit as MacKeyInit, Mac};
 use sha2::{Digest, Sha256};
 use std::fmt;
+use std::io;
 use subtle::ConstantTimeEq;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -100,6 +101,69 @@ pub fn sha256_bytes(data: &[u8]) -> [u8; 32] {
 /// 计算数据的 64 字符小写十六进制 SHA-256 摘要。
 pub fn sha256_hex(data: &[u8]) -> String {
     const_hex::encode(sha256_bytes(data))
+}
+
+/// 流式 SHA-256 摘要计算器：适合大文件上传、分片传输等无法一次性读入内存的场景。
+#[derive(Clone)]
+pub struct Sha256Hasher {
+    inner: Sha256,
+}
+
+impl Sha256Hasher {
+    /// 创建初始状态的流式 SHA-256 哈希器。
+    pub fn new() -> Self {
+        Self {
+            inner: Sha256::new(),
+        }
+    }
+
+    /// 喂入一段数据块。
+    pub fn update(&mut self, data: &[u8]) {
+        self.inner.update(data);
+    }
+
+    /// 完成计算并返回 32 字节 SHA-256 摘要。
+    pub fn finalize(self) -> [u8; 32] {
+        self.inner.finalize().into()
+    }
+
+    /// 完成计算并返回 64 字符小写十六进制 SHA-256 摘要。
+    pub fn finalize_hex(self) -> String {
+        const_hex::encode(self.finalize())
+    }
+
+    /// 取出当前 32 字节 SHA-256 摘要并将哈希器重置为初始状态，便于复用。
+    pub fn finalize_reset(&mut self) -> [u8; 32] {
+        self.inner.finalize_reset().into()
+    }
+
+    /// 取出当前 64 字符小写十六进制 SHA-256 摘要并将哈希器重置为初始状态。
+    pub fn finalize_hex_reset(&mut self) -> String {
+        const_hex::encode(self.finalize_reset())
+    }
+}
+
+impl Default for Sha256Hasher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl fmt::Debug for Sha256Hasher {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Sha256Hasher(..)")
+    }
+}
+
+impl io::Write for Sha256Hasher {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.update(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// 计算 HMAC-SHA256 32 字节认证标签。

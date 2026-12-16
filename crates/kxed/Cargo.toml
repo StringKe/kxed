@@ -152,6 +152,7 @@ web-ssr = ["dep:kxed-plugins", "kxed-plugins/web-ssr"]
 webhook = ["dep:kxed-plugins", "kxed-plugins/webhook"]
 webhook-http = ["webhook", "http-client", "kxed-plugins/webhook-http"]
 webhook-sql = ["webhook", "seaorm-migration", "kxed-plugins/webhook-sql"]
+utils-crypto = ["kxed-utils/crypto"]
 utils-draw = ["kxed-utils/draw"]
 
 [dependencies]

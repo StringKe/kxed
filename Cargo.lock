@@ -4897,6 +4897,7 @@ dependencies = [
  "base64 0.23.1",
  "blake3",
  "const-hex",
+ "flate2",
  "getrandom 0.4.4",
  "hkdf 0.13.0",
  "hmac 0.13.0",

@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **`utils-crypto` 主包透出、流式 SHA-256、有界流式解压与 `AppKeyRing` 一体化轮换加解密（`kxed-utils`、`kxed-core`、`kxed`）**。
+  - `kxed` 主包新增 `utils-crypto` feature（透出 `kxed::utils::crypto`）；`kxed_utils::crypto` 新增流式 `Sha256Hasher`（支持分块 `update`、`io::Write`、`finalize` / `finalize_hex` / `finalize_reset`）。
+  - `kxed_utils::codec` 新增基于 `flate2` 的防 zip-bomb 有界流式解压 `gunzip_bounded` 与 `inflate_bounded`（错误类型 `CompressionError`，拒绝超限、损坏与尾部多余字节）。
+  - `AppKeyRing` 新增 `encrypt_secret` / `encrypt_secret_with_aad`、`encrypt_secret_once` / `encrypt_secret_once_with_aad`（拒绝已带 `kxed:v1:` 前缀的输入防二次加密）、`decrypt_secret` / `decrypt_secret_with_aad`（自动遍历主备密钥轮换）与 `decrypt_secret_or_plaintext` / `decrypt_secret_or_plaintext_with_aad`（兼容历史明文），并公开 `is_encrypted_secret`。
+
 - **Fly 审计操作者类型配置与按页批量鉴权（`kxed-livecell`、`kxed-plugins`：`livecell-fly`）**。
   - `FlyRecordAudit` 新增 `with_actor_type`、`with_actor_type_resolver`、`actor_type` 与 `actor`（默认仍沿用 `viewer.guard()`）；`FlyAccountPlugin`、`FlyDatabaseAccountPlugin`、`FlyStatelessSpokePlugin` 与 `FlyAccounts` 新增 `with_audit_actor_type`（及 `FlyAccounts::audit_actor_type` / `record_audit`），同步驱动 `LivecellPlugin` 注入的 `FlyRecordAudit` 与内置 `kind = "denied"` 越权拒绝审计行使用统一操作者类型。
   - `ResourceContract` 新增带默认实现的 `authorize_batch(&self, viewer, ids)`，导出管线与列表页翻页均按页调用 `authorize_batch` 并执行返回长度 fail-closed 校验，消除导出万行数据的逐行 N+1 鉴权查询。

@@ -27,6 +27,7 @@ draw = ["dep:blake3"]
 [dependencies]
 base64 = { workspace = true, default-features = true }
 const-hex = { workspace = true, default-features = true }
+flate2 = { workspace = true, default-features = true }
 getrandom = "0.4.3"
 ipnet = { workspace = true, default-features = true }
 jiff = { workspace = true, default-features = true }

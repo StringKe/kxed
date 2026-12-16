@@ -1,8 +1,10 @@
-//! 通用编解码模块：Base64 / Base64Url、Hex、URL 百分号编解码与有界缓冲区。
+//! 通用编解码模块：Base64 / Base64Url、Hex、URL 百分号编解码、有界缓冲区与有界解压。
 
 mod bounded;
+mod compress;
 
 pub use bounded::{BoundedBuffer, LengthCounter};
+pub use compress::{gunzip_bounded, inflate_bounded, CompressionError};
 
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;

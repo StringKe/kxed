@@ -40,8 +40,8 @@ pub use key::{is_weak_key_bytes, AppKey, AppKeyError, AppKeyRing, MIN_APP_KEY_BY
 pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
 pub use scoped_cookies::ScopedCookies;
 pub use secret::{
-    decrypt_secret, decrypt_secret_with_aad, encrypt_secret, encrypt_secret_with_aad, mask_secret,
-    SECRET_CIPHERTEXT_PREFIX,
+    decrypt_secret, decrypt_secret_with_aad, encrypt_secret, encrypt_secret_with_aad,
+    is_encrypted_secret, mask_secret, SECRET_CIPHERTEXT_PREFIX,
 };
 pub use signer::{SignatureError, Signer};
 pub use slug::{

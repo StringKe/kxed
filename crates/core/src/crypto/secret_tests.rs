@@ -1,6 +1,7 @@
 use super::{
-    decrypt_secret, decrypt_secret_with_aad, encrypt_secret, encrypt_secret_with_aad, mask_secret,
-    AppCtxCrypto, AppKey, Crypto, CryptoError, MIN_APP_KEY_BYTES, SECRET_CIPHERTEXT_PREFIX,
+    decrypt_secret, decrypt_secret_with_aad, encrypt_secret, encrypt_secret_with_aad,
+    is_encrypted_secret, mask_secret, AppCtxCrypto, AppKey, AppKeyRing, Crypto, CryptoError,
+    MIN_APP_KEY_BYTES, SECRET_CIPHERTEXT_PREFIX,
 };
 use crate::plugin::AppState;
 use crate::{AppCtx, ConfigLoader, ConfigRepository};
@@ -168,6 +169,80 @@ fn mask_secret_handles_boundaries_and_utf8() {
         mask_secret("密钥测试数据一二三四五六七"),
         "密钥测试***四五六七"
     );
+}
+
+#[test]
+fn keyring_secret_rotation_once_guard_and_legacy_plaintext() {
+    let old_key = test_key(20);
+    let new_key = test_key(21);
+    let unrelated_key = test_key(22);
+
+    let old_ring = AppKeyRing::new(old_key.clone(), []);
+    let rotated_ring = AppKeyRing::new(new_key, [old_key]);
+    let other_ring = AppKeyRing::new(unrelated_key, []);
+
+    let ct = old_ring.encrypt_secret("db-password").expect("encrypt");
+    assert!(is_encrypted_secret(&ct));
+    assert!(!is_encrypted_secret("db-password"));
+
+    assert_eq!(
+        rotated_ring.decrypt_secret(&ct).expect("rotated decrypt"),
+        "db-password"
+    );
+    assert!(matches!(
+        other_ring.decrypt_secret(&ct),
+        Err(CryptoError::Invalid)
+    ));
+
+    let aad = b"table:providers:col:token";
+    let ct_aad = old_ring
+        .encrypt_secret_with_aad("api-token", aad)
+        .expect("encrypt aad");
+    assert_eq!(
+        rotated_ring
+            .decrypt_secret_with_aad(&ct_aad, aad)
+            .expect("rotated decrypt aad"),
+        "api-token"
+    );
+    assert!(matches!(
+        rotated_ring.decrypt_secret_with_aad(&ct_aad, b"wrong-aad"),
+        Err(CryptoError::Invalid)
+    ));
+
+    let once_ct = rotated_ring
+        .encrypt_secret_once("fresh-token")
+        .expect("encrypt once");
+    assert!(matches!(
+        rotated_ring.encrypt_secret_once(&once_ct),
+        Err(CryptoError::Encode(_))
+    ));
+    assert!(matches!(
+        rotated_ring.encrypt_secret_once_with_aad(&ct_aad, aad),
+        Err(CryptoError::Encode(_))
+    ));
+
+    assert_eq!(
+        rotated_ring
+            .decrypt_secret_or_plaintext("legacy-plain-value")
+            .expect("legacy plaintext passthrough"),
+        "legacy-plain-value"
+    );
+    assert_eq!(
+        rotated_ring
+            .decrypt_secret_or_plaintext(&ct)
+            .expect("legacy helper decrypts ciphertext"),
+        "db-password"
+    );
+    assert_eq!(
+        rotated_ring
+            .decrypt_secret_or_plaintext_with_aad(&ct_aad, aad)
+            .expect("legacy helper decrypts aad ciphertext"),
+        "api-token"
+    );
+    assert!(matches!(
+        rotated_ring.decrypt_secret_or_plaintext("kxed:v1:corrupted!!!"),
+        Err(CryptoError::Malformed)
+    ));
 }
 
 proptest! {

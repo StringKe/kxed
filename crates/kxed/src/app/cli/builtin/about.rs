@@ -269,6 +269,7 @@ features!(
     "webhook",
     "webhook-http",
     "webhook-sql",
+    "utils-crypto",
     "utils-draw",
 );
 
@@ -297,6 +298,8 @@ mod tests {
             "client-meta-update",
             "batch-ingest",
             "batch-ingest-redis",
+            "utils-crypto",
+            "utils-draw",
         ] {
             assert!(seen.contains(expected), "missing feature `{expected}`");
         }

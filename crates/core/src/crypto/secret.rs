@@ -1,7 +1,7 @@
 //! 应用级敏感字段加密（AES-256-GCM + HKDF-SHA256 独立子密钥）与脱敏原语，底层复用 `kxed-utils::crypto`。
 
 use super::cipher::{CryptoError, MAX_CIPHERTEXT_BYTES};
-use super::key::AppKey;
+use super::key::{AppKey, AppKeyRing};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use kxed_utils::crypto::{
@@ -65,6 +65,11 @@ pub fn decrypt_secret_with_aad(
     open_with_key(key, &nonce, &body, aad)
 }
 
+/// 判断字符串是否带有 `kxed:v1:` 应用级敏感字段密文前缀。
+pub fn is_encrypted_secret(value: &str) -> bool {
+    value.starts_with(SECRET_CIPHERTEXT_PREFIX)
+}
+
 /// 脱敏展示敏感字符串：空串返回空串，少于 12 个字符统一返回 `***`，其余按字符边界保留前 4 后 4 位。
 pub fn mask_secret(plaintext: &str) -> String {
     let trimmed = plaintext.trim();
@@ -72,6 +77,72 @@ pub fn mask_secret(plaintext: &str) -> String {
         return String::new();
     }
     kxed_utils::text::mask_token(trimmed)
+}
+
+impl AppKeyRing {
+    /// 使用当前主密钥加密敏感字段，输出 `kxed:v1:<base64url>`。
+    pub fn encrypt_secret(&self, plaintext: &str) -> Result<String, CryptoError> {
+        encrypt_secret(self.current(), plaintext)
+    }
+
+    /// 使用当前主密钥与附加认证数据（AAD）加密敏感字段，输出 `kxed:v1:<base64url>`。
+    pub fn encrypt_secret_with_aad(
+        &self,
+        plaintext: &str,
+        aad: &[u8],
+    ) -> Result<String, CryptoError> {
+        encrypt_secret_with_aad(self.current(), plaintext, aad)
+    }
+
+    /// 使用当前主密钥加密敏感字段，若输入已带 `kxed:v1:` 密文前缀则拒绝，防止二次加密。
+    pub fn encrypt_secret_once(&self, plaintext: &str) -> Result<String, CryptoError> {
+        self.encrypt_secret_once_with_aad(plaintext, b"")
+    }
+
+    /// 带 AAD 使用当前主密钥加密敏感字段，若输入已带 `kxed:v1:` 密文前缀则拒绝，防止二次加密。
+    pub fn encrypt_secret_once_with_aad(
+        &self,
+        plaintext: &str,
+        aad: &[u8],
+    ) -> Result<String, CryptoError> {
+        if is_encrypted_secret(plaintext) {
+            return Err(CryptoError::Encode(
+                "plaintext already carries secret ciphertext prefix".to_owned(),
+            ));
+        }
+        encrypt_secret_with_aad(self.current(), plaintext, aad)
+    }
+
+    /// 按当前主密钥 -> `app.previous_keys` 顺序轮换解密 `kxed:v1:...` 密文。
+    pub fn decrypt_secret(&self, ciphertext: &str) -> Result<String, CryptoError> {
+        decrypt_secret_with_keys(self.all(), ciphertext, b"")
+    }
+
+    /// 带 AAD 按当前主密钥 -> `app.previous_keys` 顺序轮换解密 `kxed:v1:...` 密文。
+    pub fn decrypt_secret_with_aad(
+        &self,
+        ciphertext: &str,
+        aad: &[u8],
+    ) -> Result<String, CryptoError> {
+        decrypt_secret_with_keys(self.all(), ciphertext, aad)
+    }
+
+    /// 兼容历史明文的轮换解密：若输入不带 `kxed:v1:` 前缀则原样返回明文，带前缀则按主备密钥轮换解密。
+    pub fn decrypt_secret_or_plaintext(&self, stored: &str) -> Result<String, CryptoError> {
+        self.decrypt_secret_or_plaintext_with_aad(stored, b"")
+    }
+
+    /// 带 AAD 且兼容历史明文的轮换解密：无 `kxed:v1:` 前缀时原样返回，带前缀则按主备密钥轮换解密。
+    pub fn decrypt_secret_or_plaintext_with_aad(
+        &self,
+        stored: &str,
+        aad: &[u8],
+    ) -> Result<String, CryptoError> {
+        if !is_encrypted_secret(stored) {
+            return Ok(stored.to_owned());
+        }
+        decrypt_secret_with_keys(self.all(), stored, aad)
+    }
 }
 
 pub(super) fn decrypt_secret_with_keys<'a>(

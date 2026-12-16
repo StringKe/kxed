@@ -4,7 +4,7 @@
 
 ## 快速使用
 
-通过 `kxed` 主包引入时直接访问 `kxed::utils::*`，按需开启 `utils-draw`；也可独立依赖 `kxed-utils`：
+通过 `kxed` 主包引入时直接访问 `kxed::utils::*`，按需开启 `utils-crypto` 或 `utils-draw`；也可独立依赖 `kxed-utils`：
 
 ```toml
 [dependencies]
@@ -26,9 +26,9 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 
 | 模块 | 核心能力 |
 | --- | --- |
-| `codec` | Base64 / Base64Url、Hex、常量时间字节比对（`is_constant_time_eq`）、RFC 3986 URL 百分号编解码与严格解码（`decode_url_component_strict` / `is_well_formed_percent_encoded`）、`application/x-www-form-urlencoded` 解析（`parse_form_urlencoded` / `decode_form_component`） |
+| `codec` | Base64 / Base64Url、Hex、常量时间字节比对（`is_constant_time_eq`）、RFC 3986 URL 百分号编解码与严格解码（`decode_url_component_strict` / `is_well_formed_percent_encoded`）、`application/x-www-form-urlencoded` 解析（`parse_form_urlencoded` / `decode_form_component`）与防 zip-bomb 有界流式解压（`gunzip_bounded` / `inflate_bounded` / `CompressionError`） |
 | `col` | JSON 递归深度合并助手（`json_deep_merge`） |
-| `crypto` | （`crypto` feature）最小对称密码学原语：安全随机、常量时间比对、SHA-256、HMAC-SHA256、HKDF-SHA256 与 AES-256-GCM |
+| `crypto` | （`crypto` / `utils-crypto` feature）最小对称密码学原语：安全随机、常量时间比对、单次与流式 SHA-256（`Sha256Hasher`）、HMAC-SHA256、HKDF-SHA256 与 AES-256-GCM |
 | `draw` | （`draw` / `utils-draw` feature）拒绝采样无偏随机、Fisher-Yates 洗牌、不放回抽取与 blake3 commit-reveal 公开验证见证 |
 | `fs` | 原子文件写入（`atomic_write`）：同目录唯一临时文件、`sync_all`、Unix 可选权限（如 `0o600`/`0o644`/`0o755`）、原子 `rename` 与失败自动清理 |
 | `time` | 复用 `kxed-duration` 的时长编解码、UTC 日边界、秒级时间分桶对齐与宽松时间解析 |
