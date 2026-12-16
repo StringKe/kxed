@@ -49,6 +49,7 @@ pub(super) fn render_upload(
             register_upload_context(parent_ctx, &target, metadata);
         }
     }
+    let size = field.size.get(&ctx);
     let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());
     let list = core.view.list(
         &ctx,
@@ -56,6 +57,7 @@ pub(super) fn render_upload(
         multiple && array,
         interactive,
         aspect_ratio.clone(),
+        size,
     );
     let delete_label = core.view.delete_label.get(&ctx);
     let status_config = StatusConfig {
@@ -63,6 +65,7 @@ pub(super) fn render_upload(
         local_preview: core.local_preview,
         remove_label: &delete_label,
         aspect_ratio: aspect_ratio.as_deref(),
+        size,
     };
     let root_class = ElementKind::FILE_UPLOAD.default_classes();
     let prepared_ref = &prepared;

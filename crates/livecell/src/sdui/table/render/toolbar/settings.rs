@@ -1,10 +1,11 @@
 //! 列设置面板：显隐勾选与列顺序。勾选状态写进 `<表>_cols`，顺序写进 `<表>_order`，两者都是 URL 状态，分享链接、浏览器回退与换进程重挂之后按同一套列设置渲染。
 
 use super::super::{toggled_on, Frame};
+use crate::sdui::actions::{ActionIcon, Button};
 use crate::sdui::schema::{Color, ElementKind, Size, Variant};
 use crate::sdui::table::column::Column;
 use crate::sdui::table::state::COLUMN_MOVE;
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{icons, AttrBag, AttrBagExt, PreEscaped, RenderSink, SchemaComponent};
 use serde_json::json;
 
 /// 面板入口是 `<summary>`：保留 details 的开合与键盘语义，外观借 Button default sm（与工具条输入同高）。
@@ -48,8 +49,12 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
                     inner_sink.render(crate::view! { <span>{label_ref}</span> });
                 }
                 if reorder {
-                    move_button(frame, column, -1, position > 0, inner_sink);
-                    move_button(frame, column, 1, position < last, inner_sink);
+                    let moves = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+                        move_button(frame, column, -1, position > 0, s);
+                        move_button(frame, column, 1, position < last, s);
+                    });
+                    inner_sink
+                        .render(crate::view! { <div class="kxed-button-group">{&moves}</div> });
                 }
                 if pinnable {
                     super::columns::pin_controls(frame, column, inner_sink);
@@ -121,26 +126,36 @@ fn move_button(
 ) {
     let (earlier, later) = &frame.table.view.move_column_labels;
     let label = if by < 0 { earlier } else { later }.get(&frame.ctx);
-    let mut attrs = AttrBag::new()
-        .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Gray.class())
-        .class(Variant::Subtle.class())
-        .data("kxed-size", "sm")
-        .attr("type", "button")
-        .aria(
-            "label",
-            format!("{label}: {}", column.header_label(&frame.ctx)),
-        );
+    let icon = if by < 0 {
+        icons::arrow_left()
+    } else {
+        icons::arrow_right()
+    };
+    let mut button = setting_icon(frame, column, &label, icon);
     if enabled {
         let intent = json!({ COLUMN_MOVE: column.name, "by": by });
-        attrs = attrs
-            .data("livecell-update", frame.state.order_target())
-            .data("livecell-update-value", intent.to_string())
-            .data("livecell-optimistic", "false");
+        button = button
+            .extra_attribute("data-livecell-update", frame.state.order_target())
+            .extra_attribute("data-livecell-update-value", intent.to_string())
+            .extra_attribute("data-livecell-optimistic", "false");
     } else {
-        attrs = attrs.boolean("disabled", true);
+        button = button.disabled();
     }
-    sink.render(crate::view! {
-        <button ..&attrs>{&label}</button>
-    });
+    button.render_schema(&frame.ctx.without_position(), sink);
+}
+
+/// 列设置里的动作键只有图标（subtle 灰色 ActionIcon，与条目的上移下移同一画法），窄屏下一行放得下；文字进可访问名与悬停说明。
+pub(super) fn setting_icon(
+    frame: &Frame<'_>,
+    column: &Column,
+    label: &str,
+    icon: PreEscaped<String>,
+) -> Button {
+    ActionIcon::make(
+        format!("{label}: {}", column.header_label(&frame.ctx)),
+        icon,
+    )
+    .subtle()
+    .color(Color::Gray)
+    .tooltip(label.to_owned())
 }

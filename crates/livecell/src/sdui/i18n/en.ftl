@@ -15,7 +15,6 @@ sdui-offline = Connection to the server lost
 sdui-offline-detail = Reconnecting automatically. Live updates are paused; if a save fails you can retry it. Reload the page if this does not clear.
 sdui-expand = Expand
 sdui-collapse = Collapse
-sdui-toggle = Toggle
 sdui-download = Download
 sdui-no-data = No data
 sdui-no-records = No records

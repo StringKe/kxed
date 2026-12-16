@@ -37,10 +37,8 @@
 
 .kxed-repeater-actions,
 .kxed-key-value-actions {
-  display: flex;
   flex: none;
   align-items: center;
-  gap: var(--kxed-space-1);
   margin-inline-start: auto;
 }
 

@@ -46,7 +46,7 @@ pub(super) fn render_step(
     } else {
         CollectionIcon::Down
     };
-    render_collection_action_button(label, icon, action, &params, sink);
+    render_collection_action_button(label, icon, row.size, action, &params, sink);
 }
 
 pub(super) fn render_delete_button(
@@ -62,7 +62,14 @@ pub(super) fn render_delete_button(
         json!([row.index, row.entry.0])
     };
     let label = ctx.sdui("sdui-key-value-remove");
-    render_collection_action_button(&label, CollectionIcon::Remove, action, &params, sink);
+    render_collection_action_button(
+        &label,
+        CollectionIcon::Remove,
+        row.size,
+        action,
+        &params,
+        sink,
+    );
 }
 
 pub(super) fn render_key_control(

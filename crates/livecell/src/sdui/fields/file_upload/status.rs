@@ -1,13 +1,14 @@
 //! 上传进度条与本地实时图片预览。上传结果由 runtime 写回字段：默认整体替换，追加模式经 `$field.append` 由服务端接在合并视图里的已有列表之后。
 
 use crate::sdui::fields::local_remove_html;
-use crate::sdui::{view, AttrBag, AttrBagExt, ClosureCtx, Lazy, PreEscaped, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, ClosureCtx, Lazy, PreEscaped, RenderSink, Size};
 
 pub(super) struct StatusConfig<'a> {
     pub(super) target: &'a str,
     pub(super) local_preview: bool,
     pub(super) remove_label: &'a str,
     pub(super) aspect_ratio: Option<&'a str>,
+    pub(super) size: Size,
 }
 
 pub(super) fn render_progress(
@@ -51,7 +52,7 @@ pub(super) fn render_progress(
             </div>
             @if config.local_preview {
                 {Lazy::new(|s: &mut RenderSink<'_>| {
-                    render_local_preview_list(config.remove_label, config.aspect_ratio, s);
+                    render_local_preview_list(config.remove_label, config.size, config.aspect_ratio, s);
                 })}
             }
         </div>
@@ -60,11 +61,12 @@ pub(super) fn render_progress(
 
 fn render_local_preview_list(
     remove_label: &str,
+    size: Size,
     aspect_ratio: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
     let ratio = aspect_ratio.filter(|r| !r.is_empty());
-    let remove_html = local_remove_html(remove_label);
+    let remove_html = local_remove_html(remove_label, size);
     sink.render(view! {
         <ul
             class="kxed-file-list kxed-file-list-grid kxed-upload-local-previews"
@@ -82,7 +84,7 @@ fn render_local_preview_list(
                     <div class="kxed-file-info">
                         <span class="kxed-file-name" x-text="item.name"></span>
                     </div>
-                    <div class="kxed-file-actions">
+                    <div class="kxed-file-actions kxed-button-group">
                         {PreEscaped(remove_html.as_str())}
                     </div>
                 </li>

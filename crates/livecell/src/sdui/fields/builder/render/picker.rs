@@ -28,7 +28,7 @@ impl Builder {
                 } else {
                     json!([kind])
                 };
-                let mut button = text_button(&block_type.label.get(ctx));
+                let mut button = text_button(&block_type.label.get(ctx), self.field.size.get(ctx));
                 if let Some(icon) = &block_type.icon {
                     button = button.icon(icon.clone());
                 }

@@ -5,7 +5,7 @@ use crate::sdui::fields::{
     collection_located_params, render_button, render_collection_action_button,
     render_collection_toggle_button, text_button, wire, CollectionIcon,
 };
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaSource};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaSource, Size};
 use crate::sdui::{view, Lazy, RenderSink};
 use serde_json::{json, Value};
 
@@ -53,6 +53,7 @@ pub(super) struct ItemActions<'a> {
     pub index: usize,
     pub key: &'a str,
     pub identity: Option<Value>,
+    pub size: Size,
 }
 
 impl ItemActions<'_> {
@@ -104,7 +105,7 @@ impl ItemActions<'_> {
         } else {
             CollectionIcon::Down
         };
-        render_collection_action_button(label, icon, &self.reorder, &params, sink);
+        render_collection_action_button(label, icon, self.size, &self.reorder, &params, sink);
     }
 
     fn render_remove(&self, label: &str, sink: &mut RenderSink<'_>) {
@@ -113,7 +114,14 @@ impl ItemActions<'_> {
         } else {
             json!([self.index, self.key, 0])
         };
-        render_collection_action_button(label, CollectionIcon::Remove, &self.delete, &params, sink);
+        render_collection_action_button(
+            label,
+            CollectionIcon::Remove,
+            self.size,
+            &self.delete,
+            &params,
+            sink,
+        );
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`：副本取应用那一刻的条目值与渲染登记的字段，而不是渲染时写进按钮的快照。
@@ -129,6 +137,7 @@ impl ItemActions<'_> {
             render_collection_action_button(
                 label,
                 CollectionIcon::Clone,
+                self.size,
                 crate::sdui::FIELD_DUPLICATE,
                 &params,
                 sink,
@@ -138,6 +147,7 @@ impl ItemActions<'_> {
         render_collection_action_button(
             label,
             CollectionIcon::Clone,
+            self.size,
             &self.add,
             &json!([self.index, self.key]),
             sink,
@@ -151,6 +161,7 @@ pub(super) fn render_add_button(
     plan: &ItemPlan,
     label: &str,
     layout: RepeaterLayout,
+    size: crate::sdui::Size,
     sink: &mut RenderSink<'_>,
 ) {
     // 一维数组要推标量：`$field.add` 收到字符串会当成 block kind 建对象，因此传 null。
@@ -159,10 +170,10 @@ pub(super) fn render_add_button(
         (true, _) => json!([plan.target]),
         (false, _) => json!([name]),
     };
-    render_button(&wire(text_button(label), action, &params), sink);
+    render_button(&wire(text_button(label, size), action, &params), sink);
 }
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：展开与否是一次性 UI 状态。
-pub(super) fn render_toggle_button(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    render_collection_toggle_button("sdui-repeater-toggle-item", ctx, sink);
+pub(super) fn render_toggle_button(size: Size, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    render_collection_toggle_button("sdui-repeater-toggle-item", size, ctx, sink);
 }

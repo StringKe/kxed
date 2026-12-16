@@ -116,12 +116,12 @@ fn a_disabled_builder_drops_the_block_picker_and_block_actions() {
     let state = json!({"content": [{"id": "1", "kind": "hero", "headline": "Ship"}, {"id": "2", "kind": "hero"}]});
     let editable = render(state.clone(), builder());
     assert!(
-        editable.contains("class=\"kxed-builder-types\""),
+        editable.contains("class=\"kxed-builder-types kxed-button-group\""),
         "{editable}"
     );
     let html = render(state, builder().disabled());
     assert_no_collection_buttons(&html);
-    assert!(!html.contains("class=\"kxed-builder-types\""), "{html}");
+    assert!(!html.contains("kxed-builder-types"), "{html}");
     let headline = tag_with(&html, "name=\"content.0.headline\"");
     assert!(headline.contains(" disabled"), "{headline}");
 }

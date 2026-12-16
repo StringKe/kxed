@@ -3,7 +3,7 @@
 
 use crate::sdui::actions::{ActionIcon, Button};
 use crate::sdui::icons;
-use crate::sdui::schema::{ClosureCtx, Color, SchemaComponent};
+use crate::sdui::schema::{ClosureCtx, Color, SchemaComponent, Size};
 use crate::sdui::{PreEscaped, RenderSink};
 
 /// 条目按钮的图标与语义：删除红色，其余中性灰。
@@ -35,15 +35,28 @@ impl CollectionIcon {
     }
 }
 
-pub(super) fn icon_button(label: &str, icon: CollectionIcon) -> Button {
+/// 图标键比字段常规档高一档，点击区随输入一起放大；Xl 已是顶档。
+pub(super) fn icon_size(field_size: Size) -> Size {
+    match field_size.regular() {
+        Size::Xs => Size::Sm,
+        Size::Sm => Size::Md,
+        Size::Md => Size::Lg,
+        _ => Size::Xl,
+    }
+}
+
+pub(super) fn icon_button(label: &str, icon: CollectionIcon, field_size: Size) -> Button {
     ActionIcon::make(label.to_string(), icon.svg())
         .subtle()
         .color(icon.color())
+        .size(icon_size(field_size))
 }
 
-/// 文字键（添加条目、添加块类型）：default 变体，不带虚线框。
-pub(super) fn text_button(label: &str) -> Button {
-    Button::make(label.to_string()).variant_default()
+/// 文字键（添加条目、添加块类型）：default 变体，档位取所在字段的档，与同字段的输入同高。
+pub(super) fn text_button(label: &str, field_size: Size) -> Button {
+    Button::make(label.to_string())
+        .variant_default()
+        .size(field_size.regular())
 }
 
 pub(super) fn wire(button: Button, action: &str, params: &serde_json::Value) -> Button {
@@ -63,30 +76,36 @@ pub(super) fn button_html(button: &Button) -> String {
 }
 
 /// 本地预览条目由 Alpine 模板循环生成，删除键只挂前端点击。
-pub(super) fn local_remove_html(label: &str) -> String {
+pub(super) fn local_remove_html(label: &str, field_size: Size) -> String {
     button_html(
-        &icon_button(label, CollectionIcon::Remove).alpine("x-on:click", "removePreview(item.id)"),
+        &icon_button(label, CollectionIcon::Remove, field_size)
+            .alpine("x-on:click", "removePreview(item.id)"),
     )
 }
 
 pub(super) fn render_collection_action_button(
     label: &str,
     icon: CollectionIcon,
+    field_size: Size,
     action: &str,
     params: &serde_json::Value,
     sink: &mut RenderSink<'_>,
 ) {
-    render_button(&wire(icon_button(label, icon), action, params), sink);
+    render_button(
+        &wire(icon_button(label, icon, field_size), action, params),
+        sink,
+    );
 }
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：Repeater 与 Builder 共用。
 pub(super) fn render_collection_toggle_button(
     aria_label_key: &str,
+    field_size: Size,
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     let label = ctx.sdui(aria_label_key);
-    let button = icon_button(&label, CollectionIcon::Toggle)
+    let button = icon_button(&label, CollectionIcon::Toggle, field_size)
         .alpine("x-on:click", "open=!open")
         .alpine(":aria-expanded", "open");
     render_button(&button, sink);

@@ -47,6 +47,40 @@ fn headers() -> KeyValue {
 }
 
 #[test]
+fn the_add_button_takes_the_field_size_and_row_buttons_form_a_group() {
+    let html = headers().size(crate::sdui::Size::Md).render_to_string();
+    let add = html
+        .split("<button")
+        .find(|tag| tag.contains("$field.add"))
+        .expect("add button");
+    assert!(add.contains("data-kxed-size=\"md\""), "{add}");
+    let plain = headers().render_to_string();
+    let add = plain
+        .split("<button")
+        .find(|tag| tag.contains("$field.add"))
+        .expect("add button");
+    assert!(!add.contains("data-kxed-size"), "默认 sm 档不写属性：{add}");
+    assert!(
+        html.contains("kxed-key-value-actions kxed-button-group"),
+        "{html}"
+    );
+    let remove = |html: &str| {
+        html.split("<button")
+            .find(|tag| tag.contains("$field.remove"))
+            .expect("remove button")
+            .to_string()
+    };
+    assert!(
+        remove(&html).contains("data-kxed-size=\"lg\""),
+        "图标键比字段高一档"
+    );
+    assert!(
+        remove(&plain).contains("data-kxed-size=\"md\""),
+        "默认字段 sm 对应 md"
+    );
+}
+
+#[test]
 fn column_headings_keep_a_third_cell_so_the_action_column_lines_up() {
     let html = strip_kx_anchors(&headers().key_label("Header").render_to_string());
     assert!(html.contains("class=\"kxed-key-value-head\""), "{html}");
@@ -102,7 +136,8 @@ fn reordering_targets_the_owning_array_and_stops_at_the_edges() {
 fn row_buttons_share_one_actions_cell_whatever_the_row_position() {
     let html = headers().reorderable().render_to_string();
     assert_eq!(
-        html.matches("class=\"kxed-key-value-actions\"").count(),
+        html.matches("class=\"kxed-key-value-actions kxed-button-group\"")
+            .count(),
         2,
         "{html}"
     );

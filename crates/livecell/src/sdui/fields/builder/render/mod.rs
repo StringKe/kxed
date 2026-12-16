@@ -172,7 +172,12 @@ impl Builder {
         sink: &mut RenderSink<'_>,
     ) {
         if plan.collapsible {
-            render_collection_toggle_button("sdui-builder-toggle-block", block_ctx, sink);
+            render_collection_toggle_button(
+                "sdui-builder-toggle-block",
+                self.field.size.get(block_ctx),
+                block_ctx,
+                sink,
+            );
         }
         if let Some(icon) = self.block_icon(block, kind, block_ctx) {
             let icon_class = ElementKind::BUILDER_ICON.default_classes();
@@ -242,6 +247,7 @@ impl Builder {
             key: &identity.0,
             kind: &identity.1,
             identity: plan.identities.get(index).cloned().flatten(),
+            size: self.field.size.get(ctx),
         };
         let reorder = self.reorder_name(ctx);
         let actions_class = ElementKind::BUILDER_ACTIONS.default_classes();

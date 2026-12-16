@@ -3,8 +3,8 @@
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
 use crate::sdui::actions::Link;
-use crate::sdui::fields::{render_collection_action_button, CollectionIcon};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
+use crate::sdui::fields::{icon_size, render_collection_action_button, CollectionIcon};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Size};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
 
@@ -52,6 +52,7 @@ pub(super) struct FileList {
     pub(super) preview_url: Option<Closure<String>>,
     pub(super) aspect_ratio: Option<String>,
     pub(super) labels: FileLabels,
+    pub(super) size: Size,
 }
 
 impl FileList {
@@ -209,8 +210,13 @@ impl FileList {
                     Some(href) => {
                         {Lazy::new(|s: &mut RenderSink<'_>| {
                             // external：下载链接不走站内导航拦截。
+                            // 和同组的图标键同高，下载也画成图标键。
                             Link::make(self.labels.download.clone(), href.to_string())
-                                .variant_default()
+                                .icon(crate::sdui::icons::download())
+                                .hidden_label()
+                                .subtle()
+                                .color(crate::sdui::Color::Gray)
+                                .size(icon_size(self.size))
                                 .external()
                                 .extra_attribute("download", file.name().to_string())
                                 .render_schema(&ClosureCtx::empty(), s);
@@ -259,7 +265,7 @@ impl FileList {
         params: Value,
         sink: &mut RenderSink<'_>,
     ) {
-        render_collection_action_button(label, icon, action, &params, sink);
+        render_collection_action_button(label, icon, self.size, action, &params, sink);
     }
 
     fn render_rejected(&self, name: &str, reason: &str, index: usize, sink: &mut RenderSink<'_>) {

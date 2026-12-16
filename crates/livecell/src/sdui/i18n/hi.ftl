@@ -15,7 +15,6 @@ sdui-offline = सर्वर से कनेक्शन टूट गया
 sdui-offline-detail = अपने आप फिर से कनेक्ट हो रहा है। लाइव अपडेट रुके हुए हैं; सहेजना विफल हो तो आप फिर से प्रयास कर सकते हैं। यह ठीक न हो तो पेज फिर से लोड करें।
 sdui-expand = फैलाएं
 sdui-collapse = समेटें
-sdui-toggle = टॉगल करें
 sdui-download = डाउनलोड करें
 sdui-no-data = कोई डेटा नहीं
 sdui-no-records = कोई रिकॉर्ड नहीं

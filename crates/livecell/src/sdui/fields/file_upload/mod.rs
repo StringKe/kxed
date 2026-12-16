@@ -22,7 +22,7 @@ use crate::sdui::schema::{
     field::Field,
     field_api::field_builders,
     validation::{is_empty_value, Rule},
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, Size,
 };
 use crate::sdui::RenderSink;
 
@@ -113,6 +113,7 @@ impl View {
         listed: bool,
         interactive: bool,
         aspect_ratio: Option<String>,
+        size: Size,
     ) -> FileList {
         FileList {
             name: name.to_string(),
@@ -128,6 +129,7 @@ impl View {
             file_url: self.file_url.clone(),
             preview_url: self.preview_url.clone(),
             aspect_ratio,
+            size,
             labels: FileLabels {
                 delete: self.delete_label.get(ctx),
                 download: self.download_label.get(ctx),

@@ -3,7 +3,7 @@
 use crate::sdui::fields::{
     collection_located_params, render_collection_action_button, CollectionIcon,
 };
-use crate::sdui::RenderSink;
+use crate::sdui::{RenderSink, Size};
 use serde_json::{json, Value};
 
 /// 一块的定位信息。`$field.*` 带路径、下标与块身份，服务端按身份在应用时的合并视图里找块；自定义动作则需要 key 与 kind 才能自己找回记录。
@@ -14,6 +14,7 @@ pub(super) struct BlockTarget<'a> {
     pub(super) key: &'a str,
     pub(super) kind: &'a str,
     pub(super) identity: Option<Value>,
+    pub(super) size: Size,
 }
 
 impl BlockTarget<'_> {
@@ -39,7 +40,7 @@ impl BlockTarget<'_> {
         } else {
             CollectionIcon::Down
         };
-        render_collection_action_button(label, icon, action, &params, sink);
+        render_collection_action_button(label, icon, self.size, action, &params, sink);
     }
 
     pub(super) fn render_remove(&self, action: &str, label: &str, sink: &mut RenderSink<'_>) {
@@ -48,7 +49,14 @@ impl BlockTarget<'_> {
         } else {
             json!([self.index, self.key, self.kind, 0])
         };
-        render_collection_action_button(label, CollectionIcon::Remove, action, &params, sink);
+        render_collection_action_button(
+            label,
+            CollectionIcon::Remove,
+            self.size,
+            action,
+            &params,
+            sink,
+        );
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`，副本取应用那一刻的块值，登记的字段里带 `kind`。
@@ -63,6 +71,7 @@ impl BlockTarget<'_> {
             render_collection_action_button(
                 label,
                 CollectionIcon::Clone,
+                self.size,
                 crate::sdui::FIELD_DUPLICATE,
                 &params,
                 sink,
@@ -72,6 +81,7 @@ impl BlockTarget<'_> {
         render_collection_action_button(
             label,
             CollectionIcon::Clone,
+            self.size,
             action,
             &json!([self.index, self.key, self.kind]),
             sink,

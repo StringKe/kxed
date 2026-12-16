@@ -190,7 +190,7 @@ fn block_ceiling_hides_the_picker_and_still_fails_on_the_server() {
                 .render_schema_to_string(ctx)
         },
     );
-    assert!(!html.contains("class=\"kxed-builder-types\""), "{html}");
+    assert!(!html.contains("kxed-builder-types"), "{html}");
 
     let errors = with_state(
         json!({"content": [{"id": "1", "kind": "hero"}, {"id": "2", "kind": "hero"}]}),

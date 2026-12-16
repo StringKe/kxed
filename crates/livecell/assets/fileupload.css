@@ -137,10 +137,8 @@ a.kxed-file-name:hover {
 }
 
 .kxed-file-actions {
-  display: flex;
   flex: none;
-  flex-wrap: wrap;
-  gap: var(--kxed-space-1);
+  align-items: center;
 }
 
 .kxed-file-rejected {

@@ -14,6 +14,10 @@ const ARROW_UP_BODY: &str = r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#;
 const ARROW_DOWN_BODY: &str = r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#;
 const ARROW_LEFT_BODY: &str = r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#;
 const ARROW_RIGHT_BODY: &str = r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#;
+const ARROW_LEFT_TO_LINE_BODY: &str =
+    r#"<path d="M3 19V5"/><path d="m13 6-6 6 6 6"/><path d="M7 12h14"/>"#;
+const ARROW_RIGHT_TO_LINE_BODY: &str =
+    r#"<path d="M17 12H3"/><path d="m11 18 6-6-6-6"/><path d="M21 5v14"/>"#;
 const MENU_BODY: &str = r#"<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>"#;
 const HOME_BODY: &str = r#"<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"#;
 const LAYOUT_DASHBOARD_BODY: &str = r#"<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>"#;
@@ -76,6 +80,12 @@ pub fn arrow_left() -> PreEscaped<String> {
 pub fn arrow_right() -> PreEscaped<String> {
     render(ARROW_RIGHT_BODY)
 }
+pub fn arrow_left_to_line() -> PreEscaped<String> {
+    render(ARROW_LEFT_TO_LINE_BODY)
+}
+pub fn arrow_right_to_line() -> PreEscaped<String> {
+    render(ARROW_RIGHT_TO_LINE_BODY)
+}
 pub fn menu() -> PreEscaped<String> {
     render(MENU_BODY)
 }
@@ -137,6 +147,8 @@ pub(super) fn lookup(name: &str) -> Option<&'static str> {
         "arrow-down" => ARROW_DOWN_BODY,
         "arrow-left" => ARROW_LEFT_BODY,
         "arrow-right" => ARROW_RIGHT_BODY,
+        "arrow-left-to-line" => ARROW_LEFT_TO_LINE_BODY,
+        "arrow-right-to-line" => ARROW_RIGHT_TO_LINE_BODY,
         "menu" => MENU_BODY,
         "home" => HOME_BODY,
         "layout-dashboard" | "dashboard" => LAYOUT_DASHBOARD_BODY,

@@ -5,7 +5,9 @@ mod parts;
 use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
 use crate::sdui::fields::{render_button, text_button, wire};
-use crate::sdui::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
+use crate::sdui::schema::{
+    field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind, Size,
+};
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{render_to_string, view, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use parts::{render_delete_button, render_headings, render_key_control, render_step};
@@ -64,6 +66,7 @@ impl KeyValue {
             };
             let control_class = ElementKind::KEY_VALUE.default_classes();
             let add_text = plan.interactive.then(|| self.add_text(&ctx));
+            let add_size = self.field.size.get(&ctx);
             let headings = self.headings(&ctx);
             let prepared_ref = &prepared;
             let ctx_ref = &ctx;
@@ -98,6 +101,7 @@ impl KeyValue {
                                     morph,
                                     identity,
                                     target: target_ref,
+                                    size: add_size,
                                 };
                                 self.render_row(prepared_ref, ctx_ref, &row, plan_ref, s2);
                             }
@@ -105,7 +109,7 @@ impl KeyValue {
                         @match add_text_ref {
                             Some(add_text) => {
                                 {Lazy::new(|s2: &mut RenderSink<'_>| {
-                                    render_button(&wire(text_button(add_text), add_ref, add_params_ref), s2);
+                                    render_button(&wire(text_button(add_text, add_size), add_ref, add_params_ref), s2);
                                 })}
                             },
                             None => {},
@@ -194,7 +198,7 @@ impl KeyValue {
 }
 
 /// 行内按钮收进一格：每行恰好三格，与表头三格落在同一组网格列上，上下移按钮的有无不会让输入框错位。
-const KEY_VALUE_ACTIONS: &str = "kxed-key-value-actions";
+const KEY_VALUE_ACTIONS: &str = "kxed-key-value-actions kxed-button-group";
 
 /// 一行的渲染输入：展示的键值、位置、morph key、随 `$field.*` 按钮发出的条目身份，以及整组共用的集合目标。
 struct Row<'a> {
@@ -203,6 +207,7 @@ struct Row<'a> {
     morph: String,
     identity: Option<Value>,
     target: &'a str,
+    size: Size,
 }
 
 impl Row<'_> {

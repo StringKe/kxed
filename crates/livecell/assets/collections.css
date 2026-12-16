@@ -68,6 +68,15 @@
 .kxed-builder {
   display: grid;
   gap: var(--kxed-space-3);
+  min-width: 0;
+}
+
+/* 类型键成组不换行，放不下时在行内横向滚动，不撑破容器与页面；内边距留出焦点环（宽度加偏移），滚动容器不裁它。 */
+.kxed-builder-types {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: calc(var(--kxed-focus-width) + var(--kxed-focus-offset));
 }
 
 .kxed-builder-block {
@@ -87,12 +96,6 @@
   font-weight: var(--kxed-font-weight-medium);
 }
 
-.kxed-builder-actions,
-.kxed-builder-types {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--kxed-space-1);
-}
 
 /* Repeater 与 Builder 条目体的折叠：与 Collapse 同为 mid ease-in-out 的高度与透明度过渡，只在过渡中裁切。height 在 auto 与 0 之间靠 interpolate-size，不支持的浏览器只淡入淡出；reduced-motion 下时长 token 归零。 */
 .kxed-item-body-enter,

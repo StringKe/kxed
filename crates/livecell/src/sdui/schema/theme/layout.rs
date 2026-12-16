@@ -23,12 +23,12 @@ impl ElementKind {
     pub const REPEATER: Self = Self::new("kxed-repeater");
     pub const REPEATER_ITEM: Self = Self::new("kxed-repeater-item");
     pub const REPEATER_HEADER: Self = Self::new("kxed-repeater-header");
-    pub const REPEATER_ACTIONS: Self = Self::new("kxed-repeater-actions");
+    pub const REPEATER_ACTIONS: Self = Self::new("kxed-repeater-actions kxed-button-group");
     pub const BUILDER: Self = Self::new("kxed-builder");
     pub const BUILDER_BLOCK: Self = Self::new("kxed-builder-block");
     pub const BUILDER_HEADER: Self = Self::new("kxed-builder-header");
-    pub const BUILDER_ACTIONS: Self = Self::new("kxed-builder-actions");
-    pub const BUILDER_TYPES: Self = Self::new("kxed-builder-types");
+    pub const BUILDER_ACTIONS: Self = Self::new("kxed-builder-actions kxed-button-group");
+    pub const BUILDER_TYPES: Self = Self::new("kxed-builder-types kxed-button-group");
     pub const SECTION_COMPACT: Self = Self::new("kxed-section-compact");
     pub const SECTION_COLLAPSIBLE: Self = Self::new("kxed-section-collapsible");
     pub const SECTION_TOGGLE: Self = Self::new("kxed-section-toggle");

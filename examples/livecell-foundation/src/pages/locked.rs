@@ -1,6 +1,6 @@
 //! 组件页的锁定字段：禁用的 Repeater 与带预置文件的 FileUpload、只读的 KeyValue 与 Builder 均不渲染集合操作按钮。
 //! 只读与禁用的 TextInput、MarkdownEditor、RichText 与 SegmentedControl 各设一组，供浏览器回归核对锁定外观。
-//! 只读的 Checkbox、Toggle、Select、Radio、Slider 与 ColorPicker 拦截点击和键盘修改；lg 档行内按钮随字段放大。
+//! 只读的 Checkbox、Toggle、Select、Radio、Slider 与 ColorPicker 拦截点击和键盘修改；md 档字段的添加键随字段取 md 档。
 
 use kxed::plugins::livecell::sdui::{
     Builder, BuilderBlock, BuilderType, Checkbox, Chip, ChipGroup, ChipOption, ClosureCtx,

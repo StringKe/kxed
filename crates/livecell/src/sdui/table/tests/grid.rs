@@ -172,6 +172,26 @@ async fn runtime_pin_unpin_updates_state_url_and_column_panel() {
     assert!(html.contains("data-pin-action=\"start\""), "{html}");
     assert!(html.contains("data-pin-action=\"end\""), "{html}");
     assert!(html.contains("data-pin-action=\"none\""), "{html}");
+    let pin_tag = |label: &str| {
+        html.split('<')
+            .find(|tag| tag.contains(&format!("aria-label=\"{label}\"")))
+            .unwrap_or_else(|| panic!("{label}: {html}"))
+    };
+    let pinned = pin_tag("Pin left: Team");
+    assert!(pinned.contains("aria-pressed=\"true\""), "{pinned}");
+    assert!(pinned.contains("kxed-button-light"), "{pinned}");
+    let other = pin_tag("Pin right: Team");
+    assert!(other.contains("kxed-action-icon"), "{other}");
+    assert!(other.contains("kxed-button-subtle"), "{other}");
+    let unpin = pin_tag("Unpin: Team");
+    assert!(!unpin.contains(" disabled"), "固定中的列可以取消：{unpin}");
+    assert!(!unpin.contains("aria-pressed"), "{unpin}");
+    let loose = pin_tag("Unpin: Name");
+    assert!(
+        loose.contains(" disabled"),
+        "未固定的列没有可取消的：{loose}"
+    );
+    assert!(loose.contains("kxed-button-subtle"), "{loose}");
 
     let zh = crate::sdui::i18n::Locale::parse("zh-CN").expect("zh-CN");
     let ctx = Render::empty();

@@ -15,7 +15,6 @@ sdui-offline = 与服务器的连接已中断
 sdui-offline-detail = 正在自动重新连接。实时更新已暂停，保存失败时可以重试；长时间没有恢复请刷新页面。
 sdui-expand = 展开
 sdui-collapse = 收起
-sdui-toggle = 展开或收起
 sdui-download = 下载
 sdui-no-data = 暂无数据
 sdui-no-records = 暂无记录

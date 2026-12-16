@@ -149,6 +149,7 @@ impl Repeater {
                             plan,
                             &self.add_text(ctx),
                             layout,
+                            self.field.size.get(ctx),
                             s,
                         );
                     })}
@@ -192,6 +193,7 @@ impl Repeater {
             index,
             key,
             identity,
+            size: self.field.size.get(ctx),
         }
     }
 
@@ -262,7 +264,7 @@ impl Repeater {
         sink.render(view! {
             <div class={ElementKind::REPEATER_HEADER.default_classes()}>
                 @if plan.collapsible {
-                    {Lazy::new(|s| render_toggle_button(item_ctx, s))}
+                    {Lazy::new(|s| render_toggle_button(self.field.size.get(item_ctx), item_ctx, s))}
                 }
                 {label.as_deref().map(|label| view! {
                     <span class={ElementKind::REPEATER_LABEL.default_classes()}>{label}</span>

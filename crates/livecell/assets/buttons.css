@@ -226,6 +226,21 @@
   text-decoration: underline;
 }
 
+/* 相邻按钮成组，几何同 Mantine Button.Group 与 ActionIcon.Group：间距为 0，首尾只留外侧圆角，中间直角，相邻描边各取一半拼成 1px。
+   子项可以是按钮本身，也可以是包着按钮的 Tooltip 外层，首尾按子项算。聚焦的那个抬高一层，焦点环不被邻居盖住。 */
+.kxed-button-group { display: flex; flex-wrap: nowrap; gap: 0; }
+.kxed-button-group > :is(.kxed-button, .kxed-action-icon):focus,
+.kxed-button-group > * > :is(.kxed-button, .kxed-action-icon):focus { position: relative; z-index: 1; }
+:is(.kxed-button-group > :not(:only-child):first-child, .kxed-button-group > :not(:only-child):first-child > *):is(.kxed-button, .kxed-action-icon) {
+  border-start-end-radius: 0; border-end-end-radius: 0; border-inline-end-width: 0.5px;
+}
+:is(.kxed-button-group > :not(:only-child):last-child, .kxed-button-group > :not(:only-child):last-child > *):is(.kxed-button, .kxed-action-icon) {
+  border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-width: 0.5px;
+}
+:is(.kxed-button-group > :not(:only-child, :first-child, :last-child), .kxed-button-group > :not(:only-child, :first-child, :last-child) > *):is(.kxed-button, .kxed-action-icon) {
+  border-radius: 0; border-inline-width: 0.5px;
+}
+
 /* 触屏上点击区用伪元素外扩到 --kxed-touch-target，可见几何不变。只扩浮层标题、通知、侧栏这类独立的 md 及以上 subtle 键；
    pill 与输入框清除键（transparent）、页签与列表行（sm 及以下）、筛选条件行的删除键都紧挨着别的可点元素，外扩会盖住它们。 */
 @media (max-width: 40rem), (pointer: coarse) {

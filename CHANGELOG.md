@@ -316,7 +316,7 @@
   | `.kxed-copy-button`、`.kxed-field-copy`、`.kxed-infolist-copy` | `[data-kxed-copy-button]` |
   | Fly 详情页复制键的 `data-kxed-copy` | 已删除，只保留 `data-livecell-copy` |
 
-- **Livecell 条目按钮与表格工具条入口改用 Button 和 ActionIcon（`kxed-livecell`：`sdui`）**。Repeater、Builder、KeyValue、FileUpload 的上移、下移、复制、折叠改为 subtle 灰色 ActionIcon，删除改为 subtle 红色 ActionIcon，原来的文字只留作可访问名；「添加条目」「添加块类型」「下载」改为 default 变体 Button，宽度随文字，不再撑满整行。表格工具条的「筛选」与「列设置」入口画成 default 变体 Button，仍是 `<details>/<summary>`，键盘行为不变。
+- **Livecell 条目按钮与表格工具条入口改用 Button 和 ActionIcon（`kxed-livecell`：`sdui`）**。Repeater、Builder、KeyValue、FileUpload 的上移、下移、复制、折叠改为 subtle 灰色 ActionIcon，删除改为 subtle 红色 ActionIcon，上传条目的下载改为 subtle 灰色图标键，原来的文字只留作可访问名；这些图标键比所在字段高一档（字段默认 sm 时为 md 28px，md 字段为 lg 34px）；「添加条目」「添加块类型」改为 default 变体 Button，档位随所在字段（字段 `.size(Size::Md)` 时添加键也是 md 档），宽度随文字，不再撑满整行。同一条目的操作键、Builder 的类型键、表格列设置里的左移右移与固定方式键各自合成一组（`.kxed-button-group`）：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px。Builder 类型键放不下时在类型行内横向滚动，不撑破所在容器与页面。列设置的左移、右移、固定左、固定右、取消固定改为只有图标的 subtle 灰色 ActionIcon（文字进可访问名与悬停说明）；生效的固定方式画成 light 主色，列未固定时「取消固定」禁用。表格工具条的「筛选」与「列设置」入口画成 default 变体 Button，仍是 `<details>/<summary>`，键盘行为不变。
 
   | 旧写法 | 新写法 |
   | --- | --- |
