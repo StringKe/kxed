@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **`@kxed/vite-plugin` 构建期 PWA 预缓存清单生成与 SW 注入（`kxed-plugins`：`vite`）**。Web 生产构建启用 `pwa.enabled` 时默认扫描构建产物生成 `precache-manifest.json`（含内容哈希 `version` 与 `entries`），并向自定义 `sw.js` 替换占位符或幂等前置注入 `self.__KXED_PRECACHE_MANIFEST`；支持通过 `pwa.precache` 定制 `manifestFile`、`injectSw`、`injectionPoint` 与 `exclude`，原生壳目标自动跳过。
+
 - **PWA Manifest 完整字段与 `@kxed/solid` PWA 三件套 Hook（`kxed-web-site`、`@kxed/solid`）**。
   - `WebManifest` 补齐 `id`、`description`、`orientation`、`categories`、`shortcuts`（`ManifestShortcut`）、`screenshots`（`ManifestScreenshot`）、`prefer_related_applications`、`related_applications`（`ManifestRelatedApplication`），并默认下发 `Cache-Control: no-cache`。
   - `@kxed/solid`：`useAppUpdate` 自动监听 Service Worker 的 `updatefound` 与 `installing.statechange`（进入 `installed` 且存在 `controller` 时自动置 `sw-waiting`）并支持切前台与定时触发 `reg.update()`；`UpdateBanner` 补齐 `downloading`、`error`、`storeUrl` 与 `messages` i18n 文案注入；`PlatformInfo` 与 `PlatformAdapter` 补齐 `os`、`displayMode`（含 `minimal-ui`、`window-controls-overlay`、TWA）及动态 `matchMedia` 监听；新增 `usePwaInstall()` 与 `useWebPush(vapidPublicKey)`（输出扁平 `{ endpoint, p256dh, auth }` 对齐后端 `WebPushSubscription`）。

@@ -49,7 +49,7 @@ export default defineConfig({
 - **`types.target` 与 `types.localDescribe`**：支持 `'web' | 'tauri' | 'capacitor' | 'webview' | 'nsh'`（以及兼容别名 `'desktop'`）；`localDescribe` 指定本地/宿主描述 JSON（保留 `desktop` 别名）。
 - **`ssr`**：不再在 `build.ssr` 时跳过插件。开发期启用 `ssr: { enabled: true }` 会拉起 `vite build --ssr --watch` 增量重建 `dist/server/ssr.js` 并刷新 `dist/server/build-id` 联动 `WebSsrPlugin` 热重载；构建期自动扫描禁止导入（`node:fs` / `node:net` / `node:child_process` 等），写入 `build-id`，并可调用 `backend.bin web-ssr check`（或 `ssr.checkCommand`）执行离线 QuickJS 冒烟校验。
 - **`delivery`**：客户端构建结束后生成 `dist/web/asset-manifest.json`，自动剔除 `sw.js` 并打包标准化归档 `dist/delivery/bundle.kxpkg.zip` 与 `bundle.json`，同时支持按 `delivery.packs` 生成 `dist/delivery/packs/<id>/pack.kxpkg.zip` 与 `pack.json`。
-- **`pwa`**：通过虚拟模块 `virtual:kxed-pwa` 导出 `swAllowed` 与 `registerServiceWorker()`；在 `vite dev` 以及 `tauri` / `capacitor` / `webview` / `desktop` 目标下自动禁用 SW 注册并在 dev 时返回自注销脚本，避免开发缓存或原生 A/B 槽热更新冲突。
+- **`pwa`**：通过虚拟模块 `virtual:kxed-pwa` 导出 `swAllowed` 与 `registerServiceWorker()`；在 `vite dev` 以及 `tauri` / `capacitor` / `webview` / `desktop` 目标下自动禁用 SW 注册并在 dev 时返回自注销脚本，避免开发缓存或原生 A/B 槽热更新冲突。Web 生产构建期按 `pwa.precache`（默认随 `pwa.enabled` 开启）自动生成 `precache-manifest.json`，并向自定义 `sw.js` 替换或前置注入 `self.__KXED_PRECACHE_MANIFEST`。
 - **发布防呆预检（`safety`）**：release 构建禁止宿主配置出现 `devUrl`、`server.url`、`cleartext: true`、`dev_origin` 或 `csp: null`，并禁止原生壳产物携带 `sw.js` 或 `serviceWorker.register(...)`。
 
 ### 子路径多 SPA 开发

@@ -4,7 +4,8 @@ import type { ResolvedConfig, ViteDevServer } from 'vite'
 import type { BackendSupervisor } from './backend.ts'
 import { readCargoMetadata } from './build.ts'
 import { buildDeliveryArtifacts } from './delivery.ts'
-import { isNativeTarget, type ResolvedOptions } from './options.ts'
+import { isNativeTarget, isServiceWorkerAllowed, type ResolvedOptions } from './options.ts'
+import { buildPwaPrecacheArtifacts } from './pwa.ts'
 import { readAddrFile, toHttpUrl } from './ready.ts'
 import { buildBackendEnv, validateReleaseArtifactsOnDisk } from './safety.ts'
 import { runSsrOfflineCheck, type SsrWatchSupervisor } from './ssr.ts'
@@ -99,6 +100,18 @@ export async function handleCloseBundle(resolved: ResolvedOptions, viteConfig: R
     if (errors.length > 0) {
       throw new Error(errors.join('\n'))
     }
+  }
+
+  if (isServiceWorkerAllowed('build', resolved.types.target, resolved.pwa.enabled) && resolved.pwa.precache.enabled) {
+    await buildPwaPrecacheArtifacts({
+      webDir,
+      base: viteConfig.base,
+      swUrl: resolved.pwa.swUrl,
+      manifestFile: resolved.pwa.precache.manifestFile,
+      injectSw: resolved.pwa.precache.injectSw,
+      injectionPoint: resolved.pwa.precache.injectionPoint,
+      exclude: resolved.pwa.precache.exclude,
+    })
   }
 
   if (resolved.delivery.enabled) {

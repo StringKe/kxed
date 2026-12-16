@@ -83,9 +83,18 @@ export interface KxedDeliveryOptions {
   packs?: KxedDeliveryPackOptions[]
 }
 
+export interface KxedPwaPrecacheOptions {
+  enabled?: boolean
+  manifestFile?: string | false
+  injectSw?: boolean
+  injectionPoint?: string
+  exclude?: string[]
+}
+
 export interface KxedPwaOptions {
   enabled?: boolean
   swUrl?: string
+  precache?: boolean | KxedPwaPrecacheOptions
 }
 
 export interface KxedSafetyOptions {
@@ -181,9 +190,18 @@ export interface ResolvedDeliveryOptions {
   packs: ResolvedDeliveryPackOptions[]
 }
 
+export interface ResolvedPwaPrecacheOptions {
+  enabled: boolean
+  manifestFile: string | false
+  injectSw: boolean
+  injectionPoint: string
+  exclude: string[]
+}
+
 export interface ResolvedPwaOptions {
   enabled: boolean
   swUrl: string
+  precache: ResolvedPwaPrecacheOptions
 }
 
 export interface ResolvedSafetyOptions {
@@ -312,6 +330,13 @@ export function resolveOptions(raw: KxedPluginOptions | undefined, viteRoot: str
     pwa: {
       enabled: pwa?.enabled ?? false,
       swUrl: pwa?.swUrl ?? '/sw.js',
+      precache: {
+        enabled: typeof pwa?.precache === 'boolean' ? pwa.precache : (pwa?.precache?.enabled ?? pwa?.enabled ?? false),
+        manifestFile: (typeof pwa?.precache === 'object' ? pwa.precache.manifestFile : undefined) ?? 'precache-manifest.json',
+        injectSw: (typeof pwa?.precache === 'object' ? pwa.precache.injectSw : undefined) ?? true,
+        injectionPoint: (typeof pwa?.precache === 'object' ? pwa.precache.injectionPoint : undefined) ?? 'self.__KXED_PRECACHE_MANIFEST',
+        exclude: typeof pwa?.precache === 'object' && pwa.precache.exclude ? [...pwa.precache.exclude] : [],
+      },
     },
     safety: {
       checkRelease: saf?.checkRelease ?? false,
