@@ -5,10 +5,9 @@ use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
-use crate::sdui::table::{LoadStatus, TableState};
 use crate::sdui::{
-    cell_text, Closure, ClosureCtx, Color, EmptyState, MessageArg, RouteSkeleton, Schema,
-    StatusView, Table, TableQuery, Text, Variant, ViewState,
+    cell_text, Closure, ClosureCtx, Color, MessageArg, RouteSkeleton, Schema, StatusView, Table,
+    TableQuery, Text, Variant, ViewState,
 };
 
 /// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。
@@ -35,20 +34,6 @@ pub(super) fn log_undeclared_default_sorts<R: ResourceContract>(
             );
         }
     }
-}
-
-/// 结果集是否被筛选收窄。`table_defaults` 里登记了 `TableFilter` 的默认筛选是用户可调的初始值，算作收窄，为空时留在表格里给清除筛选；没登记筛选器的默认筛选 URL 改不了，是 Resource 声明的列表范围，不算。
-fn filtered(state: &TableState) -> bool {
-    let query = state.query();
-    let adjustable = |name: &String| state.capabilities().allows_filter(name);
-    !query.search().is_empty()
-        || query
-            .column_searches()
-            .values()
-            .any(|term| !term.is_empty())
-        || query.filters() != state.defaults().filters()
-        || query.filters().keys().any(adjustable)
-        || !query.conditions().is_empty()
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -89,8 +74,8 @@ impl<R: ResourceContract> ListPage<R> {
         self
     }
 
-    /// 页面主体的四种状态：终局失败换成结果页并给出回上一级的出路，首次使用换成空态，其余交给表格。
-    /// 筛选后为空、读取失败与服务拒绝留在表格里，工具条和筛选仍可操作。
+    /// 页面主体：终局失败换成结果页并给出回上一级的出路，其余交给表格。
+    /// 没有数据、筛选后为空、读取失败与服务拒绝都留在表格里，页签、工具条、筛选与页头新建仍可操作。
     pub(super) fn body(&self) -> StatusView {
         if let Some(error) = &self.error {
             return failure_view(
@@ -98,9 +83,6 @@ impl<R: ResourceContract> ListPage<R> {
                 self.back_link(),
                 self.table.url_for(self.table.query()),
             );
-        }
-        if self.first_use() {
-            return StatusView::make(ViewState::Empty).empty(self.empty_state());
         }
         StatusView::make(ViewState::Ready).content(Schema::new().component(self.table()))
     }
@@ -124,24 +106,8 @@ impl<R: ResourceContract> ListPage<R> {
         Ok(())
     }
 
-    /// 回收站为空或停在非默认标签页时不是首次使用：保留表格与标签栏供用户切换。
-    fn first_use(&self) -> bool {
-        let on_non_default_tab = !self.tabs.is_empty()
-            && self
-                .table
-                .query()
-                .tab()
-                .is_some_and(|key| Some(key) != self.tabs.default_key());
-        !self.trash
-            && !on_non_default_tab
-            && matches!(self.table.status(), LoadStatus::Ready)
-            && self.table.records().is_empty()
-            && self.table.query().pagination() == self.table.defaults().pagination()
-            && !filtered(&self.table)
-    }
-
-    /// 空态与无匹配的句子不代入资源名：复数标签是导航与标题用的名字（如「用户」「订单」），英文是复数（Users），放进句子读不通；页头已经写明是哪一页。
-    fn empty_state(&self) -> EmptyState {
+    /// 没有任何记录时表体的标题与说明，与筛选为空的「无匹配」分开。句子不代入资源名：复数标签是导航与标题用的名字（如「用户」「订单」），英文是复数（Users），放进句子读不通；页头已经写明是哪一页。
+    fn no_records_copy(&self) -> (Closure<String>, Closure<String>) {
         let can_create =
             self.resource.supports_create() && self.access.allows(ResourceOperation::Create);
         let builtin = if can_create {
@@ -153,14 +119,7 @@ impl<R: ResourceContract> ListPage<R> {
             .map_or_else(|| msg("fly-list-empty-title"), Closure::value);
         let description =
             R::empty_description(&self.language).map_or_else(|| msg(builtin), Closure::value);
-        let empty = EmptyState::make().title(title).description(description);
-        if self.create_link && can_create {
-            return empty.actions([Link::make(self.create_label(), self.create_url())
-                .color(Color::Primary)
-                .skeleton(RouteSkeleton::Form)
-                .button()]);
-        }
-        empty
+        (title, description)
     }
 
     pub(super) fn table(&self) -> Table {
@@ -213,7 +172,7 @@ impl<R: ResourceContract> ListPage<R> {
                 _ => RouteSkeleton::Detail,
             });
         }
-        if filtered(&self.table) {
+        if self.table.has_active_filters() {
             table = table
                 .empty_heading(msg("fly-list-no-match"))
                 .empty_description(msg("fly-list-no-match-description"))
@@ -222,17 +181,17 @@ impl<R: ResourceContract> ListPage<R> {
                     self.attach_embedded_relation(self.table.clear_all_filters_url()),
                 )
                 .variant_default()]);
+        } else {
+            let (title, description) = self.no_records_copy();
+            table = table.empty_heading(title).empty_description(description);
         }
         if let Some(back) = self.back_link() {
             table = table.forbidden_actions([back.variant_default()]);
         }
         let table = self.apply_inline_editability(table);
         // 本页没有一行能删时不带删除，没有其他行操作的只读列表因此不生成空的固定操作列。
-        let deletable = self.resource.supports_delete()
-            && self
-                .row_access
-                .values()
-                .any(|access| access.allows(ResourceOperation::Delete));
+        let deletable =
+            self.resource.supports_delete() && self.any_row_allows(ResourceOperation::Delete);
         let delete = (self.row_delete && deletable).then(|| {
             let access = self.row_access.clone();
             let recoverable = self.access.allows(ResourceOperation::Restore);
@@ -256,6 +215,16 @@ impl<R: ResourceContract> ListPage<R> {
         )
     }
 
+    /// 本页有一行允许该操作。没有行时按资源级授权判，操作列的表头因此不随结果为空而消失、列宽不跳。
+    fn any_row_allows(&self, operation: ResourceOperation) -> bool {
+        if self.table.records().is_empty() {
+            return self.access.allows(operation);
+        }
+        self.row_access
+            .values()
+            .any(|access| access.allows(operation))
+    }
+
     /// 名称去详情页时，操作列里另有「查看」与能编辑的行的「编辑」，读者不必猜名称可点；
     /// 名称本身去编辑页（或没有名称链接）时不重复。
     fn row_links(&self) -> Vec<RowLink> {
@@ -263,10 +232,7 @@ impl<R: ResourceContract> ListPage<R> {
             return Vec::new();
         }
         let operation_url = |operation: ResourceOperation, edit: bool| {
-            let any = self
-                .row_access
-                .values()
-                .any(|access| access.allows(operation));
+            let any = self.any_row_allows(operation);
             let (access, routes, list, embedded) = (
                 self.row_access.clone(),
                 self.routes.clone(),
@@ -310,11 +276,11 @@ impl<R: ResourceContract> ListPage<R> {
             toggle: self.trash_toggle(),
             ..PageHeader::default()
         };
-        // 首次使用时新建键只留在空态里，同一屏不出现两个相同的主操作；回收站里不新建。
+        // 回收站里不新建。
         let creates = self.create_link
             && self.resource.supports_create()
             && self.access.allows(ResourceOperation::Create);
-        if creates && !self.trash && !self.first_use() {
+        if creates && !self.trash {
             header.primary = Some(
                 Link::make(self.create_label(), self.create_url())
                     .variant(Variant::Filled)

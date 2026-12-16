@@ -109,7 +109,7 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let actions_class = ElementKind::TABLE_STATE_ACTIONS.default_classes();
 
     line("empty", sink, |s| {
-        if hooks::has_active_filters(frame.state) {
+        if frame.state.has_active_filters() {
             let reset_url = frame.state.clear_all_filters_url();
             let has_custom_reset = rendered_actions
                 .as_ref()

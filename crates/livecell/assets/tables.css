@@ -11,6 +11,9 @@
   max-width: 100%;
   overflow-x: auto;
   overflow-y: clip;
+  /* 经典滚动条默认 15 至 17px 且不随主题；细条加 muted 派生色，明暗主题都跟着 muted 变。 */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--kxed-muted) 60%, transparent) transparent;
 }
 
 .kxed-table-scroll:focus-visible {

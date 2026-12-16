@@ -66,6 +66,22 @@ impl TableState {
         self.url_for(&query)
     }
 
+    /// 结果集是否被用户可调的条件收窄。`defaults` 里没登记筛选器的筛选 URL 改不了，是声明的数据范围而不是条件，为空时没有可清的东西，不算。
+    pub fn has_active_filters(&self) -> bool {
+        let query = &self.query;
+        !query.search().trim().is_empty()
+            || query
+                .column_searches()
+                .values()
+                .any(|term| !term.trim().is_empty())
+            || query.filters() != self.defaults.filters()
+            || query
+                .filters()
+                .keys()
+                .any(|name| self.capabilities().allows_filter(name))
+            || !query.conditions().is_empty()
+    }
+
     /// 清掉全部筛选、高级条件、全局搜索与单列搜索之后的地址。
     pub fn clear_all_filters_url(&self) -> String {
         let mut query = self.query.clone();

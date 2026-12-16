@@ -303,7 +303,8 @@ fn feed(source: SharedRecordSource) {
 - **行链接、单元格快捷交互与导航骨架** `record_url` 设置整行跳转链接，配合 `record_skeleton(RouteSkeleton)` 或按行求值的 `record_skeleton_by(|ctx| ..)` 声明目标页骨架；`record_action` 与 `record_arguments` 绑定整行点击动作（`record_url` 存在时优先）。展示型单元格按列 `.url(..)`（搭配 `.open_in_new_tab()`、`.skeleton(..)`）> `.quick_filter()` / `.filter_link(key)` / `.filter_link_value(key, value)`（须已声明对应筛选能力且筛选值非空）> `.action(name)` / `.action_arguments(args)`（默认参数 `[row_key]`）> 整行链接的优先级渲染；可编辑列、动作列与快捷筛选列默认关闭 `record_link`。
 - **固定列与滚动**
   - `fixed_start()`、`fixed_end()` 固定首尾数值宽度列，`fixed_actions(width)` 固定操作列（关键字宽度由 runtime 测量 `data-kxed-table-actions` 写入 `--kxed-table-actions-width`）。
-  - `scroll_x(min_width)` 与 `max_height(height)` 控制横纵滚动，大数据集走服务端分页。
+  - `scroll_x(min_width)` 与 `max_height(height)` 控制横纵滚动，大数据集走服务端分页。横向滚动条是细条，颜色随主题。
+  - 表格比容器宽时，末端固定列在初始位置盖住它下面的内容列，固定列左缘出现阴影提示后面还有内容，向右滚动即可完整看到被盖的列；Tab 键聚焦到被盖住的控件时滚动区自动滚开，不让焦点留在固定列下面。
 
 ### 动作驱动列与行内编辑
 

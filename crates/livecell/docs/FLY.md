@@ -657,7 +657,7 @@ flowchart LR
 | --- | --- | --- |
 | `routes` | 将 `plural_label` 规整为 URL 路径段 | 需自定义路径前缀或 ID 参数名时 |
 | `localized_label` / `localized_plural_label` / `icon` | 取 `label` 与 `plural_label`，无图标（折叠侧栏取首字） | 接入多语言资源名或侧栏图标时 |
-| `empty_heading` / `empty_description` | `None`（首次使用空表显示通用文案，按新建权限切换说明） | 自定义空表引导文案时（如死信页） |
+| `empty_heading` / `empty_description` | `None`（没有记录的空表显示通用文案，按新建权限切换说明） | 自定义空表引导文案时（如死信页） |
 | `table` | `Table::from_schema(state, Self::form())`，顶层非敏感字段各一列文本 | 需排序、筛选、格式化或展示表单外列时 |
 | `table_defaults` | `TableQuery::new()`，由 `PanelDefaults` 按表格能力合并默认排序与每页条数 | 需固定默认排序、游标分页或关闭默认排序时 |
 | `infolist` / `detail` | 顶层可见非敏感字段各一条文本项，单卡片渲染 | 需多区块 `Section` 卡片或展示表单外字段时。只读资源的 `form()` 为空又没覆盖 `infolist` 时，详情页只显示 id |
@@ -688,7 +688,7 @@ flowchart LR
   - 每个标签是独立数据范围时加 `reset_filters_on_switch()`，切换标签会清空筛选与搜索，`table_defaults()` 的固定范围保留（见 [SDUI 表格](SDUI.md#表格)）。
   - 标签只是视图，不是权限边界，可见范围仍须在 `list` 里按 viewer 过滤。
 - `access(viewer, None)` 控制列表、新建与回收站。`Some(id)` 控制单行读写、删除与恢复。行权限最多并发检查 8 项。
-- 列表、详情和编辑页可关闭内置删除。403、404、冲突和加载失败分别显示错误页。只有无筛选且无记录时显示首次使用引导。
+- 列表、详情和编辑页可关闭内置删除。403、404、冲突和加载失败分别显示错误页。无记录与筛选为空都留在表格里：页签、工具条、表头（含操作列）与页头新建照常渲染，表体分别显示「还没有记录」与「无匹配」加清除筛选。
 - 所有读写都要把可信 `Viewer` 的租户和行级限制写入 SQL。
 
 ### 乐观锁

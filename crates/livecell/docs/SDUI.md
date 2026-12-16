@@ -300,7 +300,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | selected | primary-light 底加 light-color 文字。页签 2px 主色底线、字重 600。分页当前页是主色 filled |
 | invalid | 外框、输入文字、placeholder 与前后缀换 `--kxed-danger`。未勾选 Checkbox/Radio/Switch 轨道换危险色边框。输入框下方错误文字比档位字号小 2px，挂 `aria-invalid` 与 `aria-describedby` |
 | loading | 首屏用等尺寸 Skeleton。已有数据时叠局部遮罩加 `aria-busy`，保留旧数据不跳版 |
-| empty、filtered-empty、error、forbidden | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
+| empty、filtered-empty、error、forbidden | 分开渲染：没有记录给说明与引导动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
 
 - **选择类只读**
   - `choice_control_attributes(ChoiceControlKind)` 输出 `disabled` 与 `data-kxed-readonly="true"`（见 [LIVECELL-COMPONENT 3.4](LIVECELL-COMPONENT.md#34-控件属性与-wrap)）。

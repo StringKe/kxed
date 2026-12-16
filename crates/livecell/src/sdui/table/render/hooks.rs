@@ -3,18 +3,7 @@
 use super::Frame;
 use crate::hooks::{HookPayload, TableHook};
 use crate::sdui::action_bar::ACTION_BAR_ACTIONS;
-use crate::sdui::table::TableState;
 use crate::sdui::{render_with_assets, RenderSink};
-
-pub(super) fn has_active_filters(state: &TableState) -> bool {
-    let query = state.query();
-    !query.search().trim().is_empty()
-        || query
-            .column_searches()
-            .values()
-            .any(|term| !term.trim().is_empty())
-        || !query.filters().is_empty()
-}
 
 pub(super) fn payload<'a>(frame: &'a Frame<'a>) -> HookPayload<'a> {
     let id = frame.state.table();
@@ -25,7 +14,7 @@ pub(super) fn payload<'a>(frame: &'a Frame<'a>) -> HookPayload<'a> {
             .total_records()
             .and_then(|count| usize::try_from(count).ok()),
         selected_count: frame.selected.len(),
-        has_active_filters: has_active_filters(frame.state),
+        has_active_filters: frame.state.has_active_filters(),
     }
 }
 

@@ -393,6 +393,8 @@
 - **Livecell 只有固定条目的 Repeater 点「添加条目」加出空条目（`kxed-livecell`：`sdui`）**。只用 `items` 或 `items_with` 声明条目、没有条目模板的 `Repeater` 以前仍显示「添加条目」，点了加出一条没有字段的空条目。现在没有 `schema`、`table`、`simple` 模板也没有 `add_action` 时不渲染添加键。
 
 - **Livecell 折叠分区展开后正文宽 0（`kxed-livecell`：`sdui`）**。`Section::collapsible()` 的标题 `<summary>` 带着分组标题的浮动样式，展开后正文被挤到浮动旁边、宽度变成 0，字段挤出卡片右缘、标签逐字竖排。现在标题不再浮动，正文占满分区宽度。
+- **Livecell 表格滚动区与空列表（`kxed-livecell`：`sdui`、`fly`）**。横向滚动条改为细条并随主题换色，原先是 15 至 17px 的亮色系统粗条。Tab 键聚焦到被末端固定列盖住的控件时，滚动区会自动滚开，焦点不再停在固定列下面。Fly 资源列表没有任何记录时不再整页换成空态：页签、搜索与筛选、表头和页头「新建」照常渲染，表体显示「还没有记录」，筛选为空仍显示「无匹配」并给清除筛选；表中不再放第二个新建按钮（破坏性：原先首次使用空态里的新建按钮去掉）。结果为空时表头保留操作列，列集合与有数据时一致。
+
 
 - **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
 

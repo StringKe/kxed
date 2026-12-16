@@ -1,5 +1,5 @@
-//! 列表的两种空：首次使用的新建入口只在空态里，筛选（含登记了筛选器的默认筛选）为空保留表格与页头新建键并给清除筛选；
-//! 没有新建权限时首次使用的说明不提新增；句子不代入导航用的复数标签。无权行带回上一级，列表在根路径时去账户页。
+//! 列表的两种空：没有任何记录与筛选为空都留在表格里，页头新建键、工具条与表头照常渲染，前者说明还没有记录，后者给清除筛选；
+//! 没有新建权限时说明不提新增；句子不代入导航用的复数标签。无权行带回上一级，列表在根路径时去账户页。
 
 use super::states::mount;
 use super::support::Notes;
@@ -14,26 +14,48 @@ use crate::sdui::{LivecellRuntime, PageLanguage, TextColumn, Viewer};
 use serde_json::{json, Value};
 
 #[tokio::test]
-async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
+async fn an_empty_list_without_filters_keeps_the_table_and_header_create() {
     let html = mount(&Notes::with_rows(0), "/notes", None).await;
-    assert!(html.contains("class=\"kxed-empty\""), "{html}");
+    assert!(html.contains("<table"), "{html}");
+    assert!(html.contains("data-state=\"empty\""), "{html}");
     assert!(html.contains("Nothing here yet"), "{html}");
     assert!(
         html.contains("New records appear here once they are added."),
         "{html}"
     );
-    let actions = &html[html.find("kxed-empty-actions").expect("empty actions")..];
-    assert!(actions.contains("href=\"/notes/create\""), "{html}");
-    assert!(
-        actions.contains("<a class=\"kxed-button kxed-color-primary kxed-button-filled\""),
-        "{html}"
-    );
-    assert!(!html.contains("<table"), "{html}");
+    assert!(html.contains("kxed-table-search"), "搜索框照常渲染：{html}");
+    assert!(!html.contains("No matching records"), "{html}");
+    assert!(!html.contains("Clear filters"), "{html}");
     assert!(!html.contains("data-status="), "{html}");
     assert_eq!(
-        html.matches("/notes/create").count(),
+        html.matches("href=\"/notes/create\"").count(),
         1,
-        "新建键只留在空态里，页头不再放第二个：{html}"
+        "页头新建键照常渲染，表体空态不再放第二个：{html}"
+    );
+}
+
+/// 表头的列集合不随结果为空而变：操作列在有记录与无记录时都在。
+#[tokio::test]
+async fn an_empty_result_keeps_the_header_columns_of_a_populated_list() {
+    fn header_cells(html: &str) -> Vec<&str> {
+        let head = &html[html.find("<thead").expect("thead")..];
+        let head = &head[..head.find("</thead>").expect("end of thead")];
+        head.match_indices("<th ")
+            .map(|(at, _)| &head[at..])
+            .collect()
+    }
+    let populated = mount(&Notes::seed(), "/notes", None).await;
+    let empty = mount(&Notes::with_rows(0), "/notes", None).await;
+    let searched = mount(&Notes::seed(), "/notes", Some("notes_s_title=zzz")).await;
+    let count = header_cells(&populated).len();
+    assert!(count >= 2, "{populated}");
+    assert_eq!(header_cells(&empty).len(), count, "{empty}");
+    assert_eq!(header_cells(&searched).len(), count, "{searched}");
+    assert!(
+        header_cells(&empty)
+            .iter()
+            .any(|cell| cell.contains("data-kxed-table-actions")),
+        "{empty}"
     );
 }
 
@@ -139,12 +161,12 @@ async fn an_empty_list_under_an_adjustable_default_filter_offers_clearing_it() {
     assert!(html.contains("/tickets/create"), "{html}");
 }
 
-/// 没登记筛选器的默认筛选是 Resource 声明的列表范围，URL 改不了：范围内为空仍是首次使用。
+/// 没登记筛选器的默认筛选是 Resource 声明的列表范围，URL 改不了：范围内为空说明还没有记录，没有可清的筛选。
 #[tokio::test]
-async fn an_empty_list_under_a_fixed_default_scope_is_first_use() {
+async fn an_empty_list_under_a_fixed_default_scope_has_no_filters_to_clear() {
     let html = mount_tickets::<false>().await;
     assert!(html.contains("Nothing here yet"), "{html}");
-    assert!(!html.contains("<table"), "{html}");
+    assert!(html.contains("<table"), "{html}");
     assert!(!html.contains("Clear filters"), "{html}");
 }
 
@@ -197,7 +219,7 @@ async fn an_empty_list_uses_the_heading_and_description_its_resource_names() {
         .await
         .expect("mount dead letters")
         .html;
-    let empty = from_marker(&html, "class=\"kxed-empty\"");
+    let empty = from_marker(&html, "data-state=\"empty\"");
     assert!(empty.contains("No dead letters"), "{html}");
     assert!(
         empty.contains("Tasks that exhaust their retries land here."),

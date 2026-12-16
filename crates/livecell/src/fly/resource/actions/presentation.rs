@@ -62,7 +62,11 @@ impl ActionState {
             let Some(allowed) = self
                 .allowed
                 .get(&action.name)
-                .filter(|keys| !keys.is_empty())
+                // 没有行时无从授权：声明过的 Record 动作照样占住操作列，结果为空前后表头列集合一致。
+                .filter(|keys| {
+                    !keys.is_empty()
+                        || (action.scope == ActionScope::Record && self.records.is_empty())
+                })
                 .cloned()
             else {
                 continue;
