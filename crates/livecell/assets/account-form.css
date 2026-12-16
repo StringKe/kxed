@@ -32,7 +32,14 @@ body.kxed-account-body {
   color: var(--kxed-muted);
 }
 
-.kxed-account-form > h2 {
+/* 只读分组（登录标识、恢复码）与表单分组同样排：标题与内容之间留同一档间距。 */
+.kxed-account-group {
+  display: grid;
+  gap: var(--kxed-space-4);
+}
+
+.kxed-account-form > h2,
+.kxed-account-group-title {
   margin: 0;
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-medium);
