@@ -109,6 +109,9 @@ impl Rating {
         if let Some(color) = self.color {
             group = group.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
         }
+        if allow_half {
+            group = group.data("kxed-half", "");
+        }
         let steps_list: Vec<u32> = (1..=steps).rev().collect();
         let base_attrs_ref = &base_attrs;
         let field_name_ref = field_name.as_str();
@@ -222,24 +225,33 @@ fn render_display(count: u16, selected: f64, color: Option<Color>, sink: &mut Re
     if let Some(color) = color {
         wrapper = wrapper.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
     }
-    let items: Vec<(u16, AttrBag)> = (1..=count)
+    // 半颗星是空星上叠一颗只露起始一半的实心星，与可交互的半星同一种裁切。
+    let items: Vec<(u16, AttrBag, bool)> = (1..=count)
         .map(|index| {
             let mut item = AttrBag::new().class(RATING_DISPLAY_STAR.default_classes());
-            let filled = f64::from(index) - selected;
-            if filled <= 0.0 {
+            let unfilled = f64::from(index) - selected;
+            let half = unfilled > 0.0 && unfilled < 1.0;
+            if unfilled <= 0.0 {
                 item = item.data("filled", "");
-            } else if filled < 1.0 {
-                item = item
-                    .class(RATING_STAR_HALF.default_classes())
-                    .data("filled", "");
+            } else if half {
+                item = item.class(RATING_STAR_HALF.default_classes());
             }
-            (index, item)
+            (index, item, half)
         })
         .collect();
+    let fill = AttrBag::new()
+        .class(RATING_DISPLAY_STAR.default_classes())
+        .data("filled", "");
+    let fill = &fill;
     sink.render(view! {
         <span ..wrapper>
-            @for (index, item) in &items key=*index {
-                <span ..item>{crate::sdui::icons::star()}</span>
+            @for (index, item, half) in &items key=*index {
+                <span ..item>
+                    {crate::sdui::icons::star()}
+                    @if *half {
+                        <span ..fill>{crate::sdui::icons::star()}</span>
+                    }
+                </span>
             }
         </span>
     });

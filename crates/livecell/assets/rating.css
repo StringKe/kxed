@@ -1,30 +1,25 @@
-/* Rating 字段：星形与清除图标采用 SVG mask，靠倒序 flex 让 DOM 顺序与视觉顺序相反，因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
+/* Rating 字段：星形与清除图标是内联 SVG，靠倒序 flex 让 DOM 顺序与视觉顺序相反，因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
 
 /* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，默认档 sm 不写属性，字段外壳回到 sm，md 容器里的 xs 字段因此仍是 xs。 */
 :root,
 .kxed-field {
   --kxed-rating-size: var(--kxed-rating-size-sm);
-  --kxed-rating-half-size: calc(var(--kxed-rating-size-sm) * 0.7);
 }
 
 [data-kxed-size="xs"] {
   --kxed-rating-size: var(--kxed-rating-size-xs);
-  --kxed-rating-half-size: calc(var(--kxed-rating-size-xs) * 0.7);
 }
 
 [data-kxed-size="md"] {
   --kxed-rating-size: var(--kxed-rating-size-md);
-  --kxed-rating-half-size: calc(var(--kxed-rating-size-md) * 0.7);
 }
 
 [data-kxed-size="lg"] {
   --kxed-rating-size: var(--kxed-rating-size-lg);
-  --kxed-rating-half-size: calc(var(--kxed-rating-size-lg) * 0.7);
 }
 
 [data-kxed-size="xl"] {
   --kxed-rating-size: var(--kxed-rating-size-xl);
-  --kxed-rating-half-size: calc(var(--kxed-rating-size-xl) * 0.7);
 }
 
 .kxed-rating {
@@ -46,19 +41,23 @@
   pointer-events: none;
 }
 
+/* 同 Mantine：星的 label 就是星本身的边长，星与星之间没有间隙；清除键是 kxed 自己的，保留最小点击区。 */
 .kxed-rating-star,
 .kxed-rating-clear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  min-width: var(--kxed-hit-min);
-  min-height: var(--kxed-hit-min);
   color: var(--kxed-rating-empty);
   font-size: var(--kxed-rating-size);
   line-height: 1;
   cursor: pointer;
   transition: color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-rating-clear {
+  min-width: var(--kxed-hit-min);
+  min-height: var(--kxed-hit-min);
 }
 
 .kxed-rating-star svg,
@@ -68,11 +67,27 @@
   height: var(--kxed-rating-size);
 }
 
-/* 半星取比整星小一档的边长，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
-.kxed-rating-star-half svg {
-  width: var(--kxed-rating-half-size);
-  height: var(--kxed-rating-half-size);
+/* 半星照 Mantine 的 fractions：同一颗星按比例裁切。每颗星拆成两个相邻的 label，前半（n - 0.5）只露星的起始一半，后半（n）只露结束一半，接缝处拼回一颗整星；
+   字形用负外边距伸过接缝、由 overflow 裁掉，每个 label 恰好半颗星宽。点亮仍靠同一条通用兄弟选择器。 */
+.kxed-rating[data-kxed-half] .kxed-rating-star {
+  overflow: hidden;
 }
+.kxed-rating[data-kxed-half] .kxed-rating-star-half {
+  justify-content: flex-end;
+  transform-origin: right center;
+}
+.kxed-rating[data-kxed-half] .kxed-rating-star-half svg {
+  margin-inline-end: calc(var(--kxed-rating-size) / -2);
+}
+.kxed-rating[data-kxed-half] .kxed-rating-star:not(.kxed-rating-star-half) {
+  justify-content: flex-start;
+  transform-origin: left center;
+}
+.kxed-rating[data-kxed-half] .kxed-rating-star:not(.kxed-rating-star-half) svg {
+  margin-inline-start: calc(var(--kxed-rating-size) / -2);
+}
+.kxed-rating[data-kxed-half]:dir(rtl) .kxed-rating-star-half { transform-origin: left center; }
+.kxed-rating[data-kxed-half]:dir(rtl) .kxed-rating-star:not(.kxed-rating-star-half) { transform-origin: right center; }
 
 .kxed-rating-clear svg {
   display: block;
@@ -87,7 +102,6 @@
 }
 
 @media (max-width: 40rem), (pointer: coarse) {
-  .kxed-rating-star,
   .kxed-rating-clear {
     min-width: var(--kxed-touch-target);
     min-height: var(--kxed-touch-target);
@@ -112,6 +126,12 @@
   transform: scale(1.1);
 }
 
+/* 半星模式下悬停任一半，同一颗星的两半一起放大，以接缝为原点拼成整颗星放大。 */
+.kxed-rating[data-kxed-half]:not(:has(:disabled)) .kxed-rating-star:not(.kxed-rating-star-half):hover + .kxed-rating-input + .kxed-rating-star-half,
+.kxed-rating[data-kxed-half]:not(:has(:disabled)) .kxed-rating-star:not(.kxed-rating-star-half):has(+ .kxed-rating-input + .kxed-rating-star-half:hover) {
+  transform: scale(1.1);
+}
+
 .kxed-rating-input:focus-visible + .kxed-rating-star,
 .kxed-rating-input:focus-visible + .kxed-rating-clear {
   border-radius: var(--kxed-radius-xs);
@@ -122,7 +142,6 @@
 .kxed-rating-display {
   display: inline-flex;
   align-items: center;
-  gap: var(--kxed-space-half);
   color: var(--kxed-rating-empty);
   font-size: var(--kxed-rating-size);
   line-height: 1;
@@ -137,4 +156,17 @@
 
 .kxed-rating-display-star[data-filled] {
   color: var(--kxed-rating-color, var(--kxed-rating-fill));
+}
+
+/* 只读的半颗星：空星上叠一颗实心星，只露起始一半。 */
+.kxed-rating-display-star.kxed-rating-star-half {
+  position: relative;
+}
+.kxed-rating-star-half > .kxed-rating-display-star {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 50% 0 0);
+}
+.kxed-rating-star-half > .kxed-rating-display-star:dir(rtl) {
+  clip-path: inset(0 0 0 50%);
 }

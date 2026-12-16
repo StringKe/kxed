@@ -60,7 +60,8 @@ test('rating stars are named radios, a click selects the score and the read-only
   })
 })
 
-test('a narrow half-star field keeps every touch target reachable in ascending visual order', async () => {
+// 半星把每颗星拆成等宽相邻的两半，前半的结束边贴着后半的起始边；窄屏上全部留在视口内，只有清除键撑到触屏点击区。
+test('a narrow half-star field keeps every half reachable in ascending visual order', async () => {
   await within(await open(browser, PATH, MOBILE), async (page) => {
     const stars = page.locator('[data-livecell-field="half"] .kxed-rating label')
     const boxes = await stars.evaluateAll((labels) =>
@@ -69,10 +70,17 @@ test('a narrow half-star field keeps every touch target reachable in ascending v
         return { id: label.htmlFor, left, right, top, width, height }
       }),
     )
+    const summary = JSON.stringify(boxes)
     assert.ok(
-      boxes.every((b) => b.left >= 0 && b.right <= MOBILE.viewport.width && b.width >= 44 && b.height >= 44),
-      JSON.stringify(boxes),
+      boxes.every((b) => b.left >= 0 && b.right <= MOBILE.viewport.width && (b.id === 'half-clear' ? b.width >= 44 && b.height >= 44 : b.width > 0)),
+      summary,
     )
+    const byId = Object.fromEntries(boxes.map((b) => [b.id, b]))
+    for (let star = 1; star <= 5; star += 1) {
+      const start = byId[`half-${star - 0.5}`]
+      const end = byId[`half-${star}`]
+      assert.ok(Math.abs(start.right - end.left) < 0.5 && start.top === end.top && Math.abs(start.width - end.width) < 0.5, `star ${star}: ${summary}`)
+    }
     const visual = boxes.sort((a, b) => a.top - b.top || a.left - b.left).map((b) => b.id)
     assert.deepEqual(visual, ['half-clear', ...Array.from({ length: 10 }, (_, i) => `half-${(i + 1) / 2}`)])
     await page.locator('label[for="half-4.5"]').click()

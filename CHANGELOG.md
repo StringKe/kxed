@@ -279,7 +279,7 @@
   | 输入框内已选项的 `.kxed-tag-close` 可 Tab 聚焦 | `tabindex="-1"` 加 `aria-hidden`，键盘用 Backspace 删除；独立 `Tag` 的移除键仍可聚焦 |
   | `*-close`、`*-clear`、`*-remove` 各自的尺寸与配色 | 只保留定位，外观由 `.kxed-close-button` 给出 |
 
-- **Livecell Rating 尺寸与状态照 Mantine（`kxed-livecell`：`sdui`）**。星的边长 xs 到 xl 为 14/18/20/28/32px，默认 sm；星间距为 0；悬停的那颗放大 1.1 倍；禁用只禁交互，不换颜色。星与清除键改为内联 SVG（新增 `icons::star()`），不再用 CSS mask。清除键仍需 `.allow_clear()` 开启。
+- **Livecell Rating 尺寸与状态照 Mantine（`kxed-livecell`：`sdui`）**。星的边长 xs 到 xl 为 14/18/20/28/32px，默认 sm；星间距为 0；悬停的那颗放大 1.1 倍；禁用只禁交互，不换颜色。星与清除键改为内联 SVG（新增 `icons::star()`），不再用 CSS mask。清除键仍需 `.allow_clear()` 开启。`allow_half()` 的半星不再是一颗缩小的星，改照 Mantine 的 fractions 把同一颗星裁成两半：起始一半取 n - 0.5，结束一半取 n；只读态的半颗星同样按一半裁切。
 
   | 旧写法 | 新写法 |
   | --- | --- |

@@ -30,6 +30,7 @@ fn allow_half_doubles_the_options_with_half_step_values() {
     assert!(html.contains("value=\"0.5\""), "{html}");
     assert!(html.contains("value=\"1.5\""), "{html}");
     assert!(html.contains("kxed-rating-star-half"), "{html}");
+    assert!(html.contains("data-kxed-half"), "{html}");
 }
 
 #[test]
