@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **OAuth 身份存储多域 `scope`、外部事务协作与 `AppCtxAuth::oauth_store()`（`kxed-plugins`：`auth-oauth`）**。`OAuthIdentityStore` 新增带默认实现的 `find_by_external_in_scope` / `list_by_subject_in_scope` / `link_in_scope` / `unlink_in_scope`，`SqlOAuthIdentityStore` 与 `MemoryOAuthIdentityStore` 支持 `.with_scope(...)` / `.scoped(...)`（默认 `""` 保持单域兼容）；SQL 表新增 `scope VARCHAR(128) NOT NULL DEFAULT ''` 列与唯一索引 `(scope, provider, external_sub)`、索引 `(scope, subject)`，支持存量旧表自动升级与幂等 SeaORM 迁移；`SqlOAuthIdentityStore` 新增接受外部 `&impl ConnectionTrait` 的 `link_in_tx` / `unlink_in_tx`（及 `*_with_scope` 与事务内只读查询）；`AppCtxAuth` 新增 `oauth_store()` 便捷入口。
+
 - **`@kxed/vite-plugin` 构建期 PWA 预缓存清单生成与 SW 注入（`kxed-plugins`：`vite`）**。Web 生产构建启用 `pwa.enabled` 时默认扫描构建产物生成 `precache-manifest.json`（含内容哈希 `version` 与 `entries`），并向自定义 `sw.js` 替换占位符或幂等前置注入 `self.__KXED_PRECACHE_MANIFEST`；支持通过 `pwa.precache` 定制 `manifestFile`、`injectSw`、`injectionPoint` 与 `exclude`，原生壳目标自动跳过。
 
 - **PWA Manifest 完整字段与 `@kxed/solid` PWA 三件套 Hook（`kxed-web-site`、`@kxed/solid`）**。

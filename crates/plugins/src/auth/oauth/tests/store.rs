@@ -187,15 +187,18 @@ fn oauth_identity_ddl_defines_unique_external_index_for_all_dialects() {
         let statements = sql_create_statements(dialect, &default_tables);
         assert_eq!(statements.len(), 1, "{dialect:?}");
         assert!(statements[0]
-            .contains("UNIQUE INDEX kxed_oauth_identities_external (provider, external_sub)"));
-        assert!(statements[0].contains("INDEX kxed_oauth_identities_subject (subject)"));
+            .contains("UNIQUE INDEX kxed_oauth_identities_external (scope, provider, external_sub)"));
+        assert!(statements[0].contains("INDEX kxed_oauth_identities_subject (scope, subject)"));
     }
     for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
         let statements = sql_create_statements(dialect, &default_tables);
         assert_eq!(statements.len(), 3, "{dialect:?}");
-        assert!(statements[1]
-            .contains("CREATE UNIQUE INDEX IF NOT EXISTS kxed_oauth_identities_external"));
-        assert!(statements[2].contains("CREATE INDEX IF NOT EXISTS kxed_oauth_identities_subject"));
+        assert!(statements[1].contains(
+            "CREATE UNIQUE INDEX IF NOT EXISTS kxed_oauth_identities_external ON kxed_oauth_identities (scope, provider, external_sub)"
+        ));
+        assert!(statements[2].contains(
+            "CREATE INDEX IF NOT EXISTS kxed_oauth_identities_subject ON kxed_oauth_identities (scope, subject)"
+        ));
     }
 
     let custom_tables = OAuthTables::with_prefix("acme").unwrap();
@@ -203,17 +206,17 @@ fn oauth_identity_ddl_defines_unique_external_index_for_all_dialects() {
         let statements = sql_create_statements(dialect, &custom_tables);
         assert!(statements[0].contains("CREATE TABLE IF NOT EXISTS acme_oauth_identities"));
         assert!(statements[0]
-            .contains("UNIQUE INDEX acme_oauth_identities_external (provider, external_sub)"));
-        assert!(statements[0].contains("INDEX acme_oauth_identities_subject (subject)"));
+            .contains("UNIQUE INDEX acme_oauth_identities_external (scope, provider, external_sub)"));
+        assert!(statements[0].contains("INDEX acme_oauth_identities_subject (scope, subject)"));
     }
     for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
         let statements = sql_create_statements(dialect, &custom_tables);
         assert!(statements[0].contains("CREATE TABLE IF NOT EXISTS acme_oauth_identities"));
         assert!(statements[1].contains(
-            "CREATE UNIQUE INDEX IF NOT EXISTS acme_oauth_identities_external ON acme_oauth_identities"
+            "CREATE UNIQUE INDEX IF NOT EXISTS acme_oauth_identities_external ON acme_oauth_identities (scope, provider, external_sub)"
         ));
         assert!(statements[2].contains(
-            "CREATE INDEX IF NOT EXISTS acme_oauth_identities_subject ON acme_oauth_identities"
+            "CREATE INDEX IF NOT EXISTS acme_oauth_identities_subject ON acme_oauth_identities (scope, subject)"
         ));
     }
 }

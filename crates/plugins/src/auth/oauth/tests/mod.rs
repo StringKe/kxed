@@ -8,6 +8,7 @@ mod oidc;
 mod providers;
 #[cfg(feature = "testing")]
 mod redirect;
+mod scope_and_tx;
 #[cfg(feature = "testing")]
 mod state_store;
 mod store;

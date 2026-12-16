@@ -45,6 +45,11 @@ pub trait AppCtxAuth {
 
     /// 获取身份无关的三维防撞库认证限流器；注册 `SecurityPlugin` 时自动复用其限流后端，仅注册 `AuthPlugin` 时使用进程内限流器。
     fn auth_rate_limiter(&self) -> Result<AuthRateLimiter, AppErr>;
+
+    /// 获取已注册的 OAuth 外部身份绑定存储；未注册 `AuthPlugin` 时返回 500 `state_not_registered`。
+    #[cfg(feature = "auth-oauth")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]
+    fn oauth_store(&self) -> Result<Arc<dyn crate::auth::oauth::OAuthIdentityStore>, AppErr>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
@@ -125,6 +130,15 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     #[track_caller]
     fn auth_rate_limiter(&self) -> Result<AuthRateLimiter, AppErr> {
         Ok(AuthRateLimiter::new(limiter(self.as_ref())?))
+    }
+
+    #[cfg(feature = "auth-oauth")]
+    #[track_caller]
+    fn oauth_store(&self) -> Result<Arc<dyn crate::auth::oauth::OAuthIdentityStore>, AppErr> {
+        let stored = self
+            .as_ref()
+            .require_state::<Arc<dyn crate::auth::oauth::OAuthIdentityStore>>()?;
+        Ok(Arc::clone(&*stored))
     }
 }
 

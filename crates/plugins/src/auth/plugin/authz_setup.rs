@@ -248,6 +248,7 @@ impl AuthPlugin {
                     )
                     .await
                     .map_err(|err| PluginError::context("oauth identity store", err))?;
+                    ctx.provide::<crate::auth::oauth::SqlOAuthIdentityStore>(sql_store.clone())?;
                     Arc::new(sql_store)
                 } else {
                     Arc::new(crate::auth::oauth::MemoryOAuthIdentityStore::new())
