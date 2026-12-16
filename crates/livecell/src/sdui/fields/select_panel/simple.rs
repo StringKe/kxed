@@ -134,8 +134,8 @@ impl SimpleSelect {
             hidden = hidden.boolean("disabled", true);
         }
 
+        // 与表单 Select 触发键同为带 tabindex 的 div combobox，筛选栏与表单里元素一致。
         let mut trigger = AttrBag::new()
-            .attr("type", "button")
             .class(ElementKind::INPUT.default_classes())
             .class(SELECT_TRIGGER.default_classes())
             .role("combobox");
@@ -145,19 +145,19 @@ impl SimpleSelect {
         if let Some(class) = self.trigger_class {
             trigger = trigger.class(class);
         }
-        if self.disabled {
-            trigger = trigger.aria("disabled", "true");
-        }
         trigger = trigger
             .aria("expanded", "false")
             .aria("haspopup", "listbox")
             .aria("label", &self.aria_label);
         trigger = if self.disabled {
-            trigger.boolean("disabled", true)
+            trigger.aria("disabled", "true").tabindex(-1)
         } else {
             trigger
+                .tabindex(0)
                 .attr("x-bind:aria-expanded", "open")
                 .attr("x-on:click", "open = !open")
+                .attr("x-on:keydown.enter.prevent", "open = !open")
+                .attr("x-on:keydown.space.prevent", "open = !open")
                 .attr("x-on:keydown.arrow-down.prevent", "open = true")
         };
 
@@ -208,10 +208,10 @@ impl SimpleSelect {
         sink.render(view! {
             <div ..root>
                 <input ..hidden>
-                <button ..trigger>
+                <div ..trigger>
                     <span class="kxed-select-trigger-text" data-kxed-select-label="">{current_label}</span>
                     {Lazy::new(render_combobox_chevron)}
-                </button>
+                </div>
                 <div ..dropdown_attrs>
                     <div
                         class={ElementKind::SELECT_LIST.default_classes()}

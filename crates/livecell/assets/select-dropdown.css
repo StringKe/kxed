@@ -125,10 +125,6 @@
   height: var(--kxed-icon-size-sm);
 }
 
-.kxed-select-option-empty:not([aria-selected="true"]) {
-  color: var(--kxed-muted);
-}
-
 /* 表格单元格、分页条数与工具条下拉按内容定宽，浮层宽度按最长选项展开但不超视口。 */
 .kxed-select-compact {
   display: inline-grid;

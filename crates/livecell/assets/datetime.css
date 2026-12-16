@@ -230,6 +230,10 @@ button.kxed-calendar-title:hover,
   color: var(--kxed-primary-light-color);
 }
 
+.kxed-calendar-day[data-today="true"]:not([aria-selected="true"], [data-kxed-in-range="true"]) {
+  border: 1px solid var(--kxed-border);
+}
+
 .kxed-calendar-day[data-kxed-range-edge="start"] {
   border-start-end-radius: 0;
   border-end-end-radius: 0;

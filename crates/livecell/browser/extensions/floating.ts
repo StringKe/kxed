@@ -80,6 +80,13 @@ function isRtl(panel: HTMLElement): boolean {
   return typeof panel.closest === 'function' && panel.closest('[dir="rtl"]') !== null
 }
 
+// 触发键在顶栏内时顶栏本身就是锚点所在，不扣。
+function topbarInset(trigger: HTMLElement): number {
+  const bar = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('.kxed-panel-topbar') : null
+  if (!bar || bar.contains(trigger)) return 0
+  return Math.max(0, bar.getBoundingClientRect().bottom)
+}
+
 function cancelPendingCleanup(panel: HTMLElement) {
   const cancel = pendingCleanups.get(panel)
   if (cancel) {
@@ -166,6 +173,7 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
     viewportWidth,
     viewportHeight,
     rtl,
+    topInset: topbarInset(trigger),
     gap: options.gap,
     margin: options.margin,
     preferPlacement: preferred.placement,

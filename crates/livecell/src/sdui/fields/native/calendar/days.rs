@@ -157,6 +157,9 @@ impl Calendar {
             .attr("type", "button")
             .class(ElementKind::CALENDAR_DAY.default_classes())
             .aria("selected", if selected { "true" } else { "false" });
+        if date == civil::today_utc() {
+            button = button.data("today", "true");
+        }
         if blocked {
             button = button.boolean("disabled", true);
         } else {

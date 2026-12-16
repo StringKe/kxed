@@ -162,5 +162,27 @@ impl TableColumn for BadgeColumn {
 /// 表格里的药丸就是 SDUI Badge 的 light variant 与 md 档，几何只在 Badge 的样式里定义一次。
 pub(crate) const BADGE: &str = "kxed-badge";
 
+/// 行内状态没有可用动作时的只读徽章，与可编辑的下拉触发键区分。
+pub(super) fn render_readonly_badge(
+    cell: &PreparedColumn<'_>,
+    state: &str,
+    label: &str,
+    color: Option<Color>,
+    sink: &mut RenderSink<'_>,
+) {
+    if state.is_empty() {
+        cell.decorated(cell.display_text(), sink);
+        return;
+    }
+    crate::sdui::push_style(sink, display_style());
+    let mut attrs = AttrBag::new()
+        .class("kxed-badge kxed-action-select-badge")
+        .data("variant", "light");
+    if let Some(color) = color {
+        attrs = attrs.class(color.class());
+    }
+    sink.render(crate::view! { <span ..&attrs>{label}</span> });
+}
+
 column_builders!(BadgeColumn);
 column_link_builders!(BadgeColumn);

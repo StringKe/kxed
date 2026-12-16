@@ -225,6 +225,9 @@ fn render_cell(
     if in_range {
         button = button.data("kxed-in-range", "true");
     }
+    if date == civil::today_utc() {
+        button = button.data("today", "true");
+    }
     if !interactive || blocked {
         button = button.boolean("disabled", true);
     }

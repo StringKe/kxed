@@ -26,6 +26,7 @@ pub struct Select {
     options_limit: Option<Closure<usize>>,
     multiple: Closure<bool>,
     searchable: Closure<bool>,
+    clearable: Closure<bool>,
     remote_search: Closure<bool>,
     search_value: Closure<String>,
     pub(super) search_target: Option<Closure<String>>,
@@ -53,6 +54,7 @@ impl Select {
             options_limit: None,
             multiple: Closure::value(false),
             searchable: Closure::value(false),
+            clearable: Closure::value(false),
             remote_search: Closure::value(false),
             search_value: Closure::value(String::new()),
             search_target: None,
@@ -155,6 +157,16 @@ impl Select {
         self
     }
 
+    /// 有值且可编辑时在触发键右侧显示清除键；不调用时没有清空入口，选项列表里也不会有「未选择」空项。
+    pub fn clearable(self) -> Self {
+        self.clearable_if(true)
+    }
+
+    pub fn clearable_if(mut self, clearable: impl IntoClosure<bool>) -> Self {
+        self.clearable = clearable.into_closure();
+        self
+    }
+
     /// 选项来自一个 query：input 是 `OptionsInput { search, page, values }`，输出 `Collection`，每项带 `value` 与 `label`。
     /// 搜索与「加载更多」到达时由 `FormState::options` 调用它，结果写进 `<name>:options`。
     pub fn remote(mut self, procedure: impl Into<&'static str>) -> Self {
@@ -239,11 +251,11 @@ impl Select {
                     selected_values: &selected_values,
                     configured_options: &options,
                     searchable,
+                    clearable: self.clearable.get(&ctx),
                     remote_search: self.remote_search.get(&ctx),
                     has_more,
                     search_value: &self.search_text(&prepared.name, &ctx),
                     multiple,
-                    required: self.field.is_required(&ctx),
                     wrap_labels: self.option_label_wrap.get(&ctx),
                     option_html: self.option_html,
                     disabled,

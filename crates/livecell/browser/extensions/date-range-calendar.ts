@@ -45,6 +45,9 @@ function paintDayButton(button: HTMLButtonElement, iso: string, start: string, e
   else delete button.dataset.kxedRangeEdge
   if (inRange) button.dataset.kxedInRange = 'true'
   else delete button.dataset.kxedInRange
+  // 今天按 UTC 日历日，与服务端渲染一致。
+  if (iso === new Date().toISOString().slice(0, 10)) button.dataset.today = 'true'
+  else delete button.dataset.today
 }
 
 export function refreshHighlights(root: HTMLElement, start: string, end: string, locked: boolean) {

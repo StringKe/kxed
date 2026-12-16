@@ -12,7 +12,7 @@ struct PanelOption {
     html: String,
 }
 
-/// 渲染面板选项列表。非搜索的非必填单选在顶部提供一条空值选项，点击可清空回未选态。
+/// 渲染面板选项列表。清空走触发键上的清除键，列表里不放空值选项。
 pub(super) fn render_options(
     ctx: &ClosureCtx<'_>,
     state: &ComboboxState<'_>,
@@ -20,9 +20,6 @@ pub(super) fn render_options(
 ) {
     let filter = state.searchable && !state.remote_search;
     let target = ctx.item_path(state.name);
-    if !state.searchable && !state.multiple && !state.required && !state.placeholder.is_empty() {
-        render_empty_option(ctx, state, &target, sink);
-    }
     let options: Vec<PanelOption> = state
         .configured_options
         .iter()
@@ -42,37 +39,6 @@ pub(super) fn render_options(
         render_group_section(&group, &options[index..end], filter, sink);
         index = end;
     }
-}
-
-fn render_empty_option(
-    ctx: &ClosureCtx<'_>,
-    state: &ComboboxState<'_>,
-    target: &str,
-    sink: &mut RenderSink<'_>,
-) {
-    let matched = state
-        .configured_options
-        .iter()
-        .any(|option| state.selected_values.contains(&option.value.get(ctx)));
-    let params = serde_json::to_string(&[target, ""]).expect("select empty params serialize");
-    let mut button = AttrBag::new()
-        .class(ElementKind::SELECT_OPTION.default_classes())
-        .class("kxed-select-option-empty")
-        .attr("type", "button")
-        .role("option")
-        .aria("selected", (!matched).to_string())
-        .data("kxed-value", "")
-        .data("livecell-click", crate::sdui::FIELD_SELECT)
-        .data("livecell-params", params)
-        .data("livecell-label", &state.placeholder)
-        .data("livecell-key", format!("option:{}:", state.name))
-        .attr("x-on:click", "open = false");
-    if !state.interactive {
-        button = button.boolean("disabled", true);
-    }
-    sink.render(view! {
-        <button ..button>{&state.placeholder}</button>
-    });
 }
 
 fn render_group_section(

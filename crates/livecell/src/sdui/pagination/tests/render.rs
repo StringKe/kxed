@@ -139,7 +139,13 @@ fn a_disabled_pagination_renders_no_actions() {
     assert!(control_tag(&html, "Page 3").contains(" disabled "));
     assert!(control_tag(&html, "Next page").contains(" disabled "));
     assert!(html.contains("data-livecell-debounce=\"0\" data-livecell-events=\"change\" data-livecell-model=\"field:$pagination.orders.per_page\" disabled"));
-    assert!(html.contains("aria-disabled=\"true\" aria-expanded=\"false\" aria-haspopup=\"listbox\" aria-label=\"Per page\" disabled"));
+    for attr in [
+        "aria-disabled=\"true\"",
+        "aria-label=\"Per page\"",
+        "tabindex=\"-1\"",
+    ] {
+        assert!(html.contains(attr), "{attr}: {html}");
+    }
 }
 
 #[test]

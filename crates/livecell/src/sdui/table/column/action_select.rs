@@ -4,6 +4,7 @@ use super::action_binding::{
     popconfirm_menu_item, push_unique_action, resolve_cell_action, BoundRowAction, ConfirmConfig,
     PopconfirmMenuSpec,
 };
+use super::badge::render_readonly_badge;
 use super::builders::column_builders;
 use super::chrome::Column;
 use super::decorate::column_style;
@@ -14,7 +15,7 @@ use crate::sdui::fields::SelectOption;
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};
 use crate::sdui::overlay::OverlayPlacement;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
-use crate::sdui::{push_style, Action, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{Action, Assets, Lazy, RenderSink};
 use serde_json::Value;
 
 /// 动作驱动行内选择列：选中目标状态后直接派发动作，或弹出 Popconfirm / Modal 确认。
@@ -113,9 +114,8 @@ impl ActionSelectColumn {
         self
     }
 
-    pub fn disabled(mut self) -> Self {
-        self.disabled = Closure::value(true);
-        self
+    pub fn disabled(self) -> Self {
+        self.disabled_if(true)
     }
 
     pub fn disabled_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
@@ -305,14 +305,18 @@ impl TableColumn for ActionSelectColumn {
             render_readonly_badge(cell, &state, &current_label, current_color, sink);
             return;
         }
-        let menu = Menu::make(current_label)
+        let menu = Menu::make(current_label.clone())
             .key(format!(
                 "action-select:{}:{}",
                 cell.column().name,
                 cell.key()
             ))
+            .aria_label(format!(
+                "{}: {current_label}",
+                cell.column().header_label(ctx)
+            ))
             .color(current_color.unwrap_or(Color::Gray))
-            .light()
+            .subtle()
             .size(Size::Xs)
             .class("kxed-action-select-trigger")
             .icon(crate::sdui::icons::chevron_down())
@@ -324,27 +328,6 @@ impl TableColumn for ActionSelectColumn {
             crate::view! { <div class="kxed-overlay-anchor kxed-action-select">{body}</div> },
         );
     }
-}
-
-fn render_readonly_badge(
-    cell: &PreparedColumn<'_>,
-    state: &str,
-    label: &str,
-    color: Option<Color>,
-    sink: &mut RenderSink<'_>,
-) {
-    if state.is_empty() {
-        cell.decorated(cell.display_text(), sink);
-        return;
-    }
-    push_style(sink, display_style());
-    let mut attrs = AttrBag::new()
-        .class("kxed-badge kxed-action-select-badge")
-        .data("variant", "light");
-    if let Some(color) = color {
-        attrs = attrs.class(color.class());
-    }
-    sink.render(crate::view! { <span ..&attrs>{label}</span> });
 }
 
 column_builders!(ActionSelectColumn);

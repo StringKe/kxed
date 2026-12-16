@@ -161,6 +161,16 @@ fn every_grid_holds_exactly_one_tab_stop() {
     assert_eq!(stops(&time, "data-kxed-time-part=\"second\""), 1, "{time}");
 }
 
+/// 今天（UTC 日历日）在日期与区间面板里各有且仅有一个 `data-today` 标记。
+#[test]
+fn the_calendar_marks_today_in_utc() {
+    let today = super::super::civil::today_utc().iso();
+    let days = render(json!({"born": today}), DatePicker::make("born"));
+    assert_eq!(days.matches("data-today=\"true\"").count(), 1, "{days}");
+    let range = render(json!({"stay": [today, today]}), RangePicker::make("stay"));
+    assert_eq!(range.matches("data-today=\"true\"").count(), 1, "{range}");
+}
+
 #[test]
 fn the_tab_stop_prefers_selected_then_today_then_the_first_available_cell() {
     let cells = [(1, true), (2, false), (3, false), (4, true)];

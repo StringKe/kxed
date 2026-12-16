@@ -102,17 +102,16 @@ fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridd
     assert!(plain.contains("role=\"combobox\""), "{plain}");
     assert!(plain.contains("role=\"listbox\""), "{plain}");
     assert!(
-        plain.contains("aria-selected=\"true\" data-kxed-value=\"\"")
-            && plain.contains("><!--kx:t-->Not selected<!--/kx:t--></button>"),
+        strip_kx_anchors(&plain).contains("kxed-tree-select-placeholder\">Not selected</span>"),
         "{plain}"
     );
+    assert!(!plain.contains("data-kxed-value=\"\""), "{plain}");
     let custom = Select::make("plan")
         .options(options())
         .placeholder("Pick a plan")
         .render_to_string();
     assert!(
-        custom.contains("aria-selected=\"true\" data-kxed-value=\"\"")
-            && custom.contains("><!--kx:t-->Pick a plan<!--/kx:t--></button>"),
+        strip_kx_anchors(&custom).contains("kxed-tree-select-placeholder\">Pick a plan</span>"),
         "{custom}"
     );
     assert!(!custom.contains("Not selected"), "{custom}");
@@ -166,16 +165,17 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
         stale.contains("kxed-tree-select-placeholder\">Pick a role</span>"),
         "{stale}"
     );
+    // 有默认值的可选单选没有「未选择」空项，也没有清除键；只有 clearable 才给清除键。
     let optional = select().value("admin").render_to_string();
-    assert!(
-        optional.contains("aria-selected=\"false\" data-kxed-value=\"\"")
-            && optional.contains("><!--kx:t-->Pick a role<!--/kx:t--></button>"),
-        "{optional}"
-    );
+    assert!(!optional.contains("data-kxed-value=\"\""), "{optional}");
+    assert!(!optional.contains("kxed-select-clear"), "{optional}");
     assert!(
         optional.contains("aria-selected=\"true\" data-kxed-value=\"admin\""),
         "{optional}"
     );
+    let clearable = select().clearable().value("admin").render_to_string();
+    assert!(clearable.contains("kxed-select-clear"), "{clearable}");
+    assert!(!clearable.contains("data-kxed-value=\"\""), "{clearable}");
 }
 
 #[cfg(feature = "fly")]

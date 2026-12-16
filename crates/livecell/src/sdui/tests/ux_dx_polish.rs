@@ -22,6 +22,7 @@ fn select_searchable_renders_no_match_hint_and_clear_button() {
     let single = Select::make("role")
         .label("Role")
         .searchable()
+        .clearable()
         .options([
             SelectOption::new("admin", "Admin"),
             SelectOption::new("user", "User"),
@@ -36,6 +37,13 @@ fn select_searchable_renders_no_match_hint_and_clear_button() {
 
     let required = Select::make("role")
         .searchable()
+        .options([SelectOption::new("admin", "Admin")])
+        .value("admin")
+        .render_to_string();
+    assert!(!required.contains("kxed-select-clear"), "{required}");
+
+    let required = Select::make("role")
+        .searchable()
         .required()
         .options([SelectOption::new("admin", "Admin")])
         .value("admin")
@@ -45,6 +53,7 @@ fn select_searchable_renders_no_match_hint_and_clear_button() {
     let multiple = Select::make("tags")
         .multiple()
         .searchable()
+        .clearable()
         .options([SelectOption::new("a", "A"), SelectOption::new("b", "B")])
         .values(["a"])
         .render_to_string();

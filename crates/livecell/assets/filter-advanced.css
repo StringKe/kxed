@@ -54,14 +54,15 @@
 
 .kxed-filter-modal {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  /* 用 inset 加 auto 外边距居中而不是 transform：常驻 transform 会让里面 fixed 的下拉与日历以弹窗为定位块，被弹窗下沿裁切。 */
+  inset: 0;
+  margin: auto;
   z-index: calc(var(--kxed-z-overlay) + 1);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: min(44rem, calc(100vw - 2 * var(--kxed-space-4)));
+  height: fit-content;
   max-height: 85dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -73,15 +74,15 @@
   outline: none;
 }
 
-.kxed-bar-drawer-enter,
-.kxed-filter-modal-enter { transition: transform var(--kxed-duration-slow) var(--kxed-ease-out), opacity var(--kxed-duration-slow) var(--kxed-ease-out); }
-.kxed-bar-drawer-leave,
-.kxed-filter-modal-leave { transition: transform var(--kxed-duration-slow) var(--kxed-ease-in), opacity var(--kxed-duration-slow) var(--kxed-ease-in); }
+.kxed-bar-drawer-enter { transition: transform var(--kxed-duration-slow) var(--kxed-ease-out), opacity var(--kxed-duration-slow) var(--kxed-ease-out); }
+.kxed-filter-modal-enter { transition: scale var(--kxed-duration-slow) var(--kxed-ease-out), opacity var(--kxed-duration-slow) var(--kxed-ease-out); }
+.kxed-bar-drawer-leave { transition: transform var(--kxed-duration-slow) var(--kxed-ease-in), opacity var(--kxed-duration-slow) var(--kxed-ease-in); }
+.kxed-filter-modal-leave { transition: scale var(--kxed-duration-slow) var(--kxed-ease-in), opacity var(--kxed-duration-slow) var(--kxed-ease-in); }
 .kxed-bar-filter-backdrop:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end),
 .kxed-filter-modal-backdrop:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) { opacity: 0; }
 .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) { transform: translateX(100%); opacity: 0; }
 [dir="rtl"] .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) { transform: translateX(-100%); }
-.kxed-filter-modal:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) { transform: translate(-50%, -48%) scale(var(--kxed-motion-scale-from)); opacity: 0; }
+.kxed-filter-modal:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) { scale: var(--kxed-motion-scale-from); opacity: 0; }
 
 .kxed-bar-filter-drawer-head,
 .kxed-filter-modal-head {

@@ -53,6 +53,7 @@ pub struct Menu {
     key: Option<Closure<String>>,
     items: Vec<MenuItem>,
     placement: MenuPlacement,
+    aria_label: Option<Closure<String>>,
 }
 
 impl Menu {
@@ -68,7 +69,14 @@ impl Menu {
             key: None,
             items: Vec::new(),
             placement: MenuPlacement::default(),
+            aria_label: None,
         }
+    }
+
+    /// 触发按钮的可访问名；可见文字是当前值而不是动作名时用它补全，名称里应包含可见文字。
+    pub fn aria_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.aria_label = Some(label.into_closure());
+        self
     }
 
     /// 用任意节点作触发器，例如头像。节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素；菜单文字用作触发按钮的 `aria-label`。
@@ -230,6 +238,9 @@ impl Menu {
         };
         if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, tooltip_key) {
             attributes = attributes.aria("describedby", id);
+        }
+        if let Some(label) = &self.aria_label {
+            attributes = attributes.aria("label", label.get(ctx));
         }
         attributes = attributes
             .attr("type", "button")

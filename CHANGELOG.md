@@ -239,6 +239,7 @@
 - **Livecell Select、MultiSelect、TagsInput 与 ColorPicker 的几何按五档调整（`kxed-livecell`：`sdui`）**。下拉右侧箭头列宽改为控件高减 2px，占位文字取 `--kxed-placeholder`；多选 `Select` 与 `TagsInput` 的上下内边距取多行档、标签与输入框间距按档 6/8/10/12px，最小高等于档位高，换行后随内容增高。`ColorPicker` 的色块改为圆形、边长按档 16/18/22/28/36px，文本框改用正文字体。只读 `Select` 可聚焦、带 `aria-readonly`，不展开浮层。
 - **Livecell NumberInput、PinInput 与 CodeEditor 的几何按五档调整（`kxed-livecell`：`sdui`）**。`NumberInput` 步进列宽 xs 到 xl 为 17/24/27/31/34px，箭头 10/14/16/18/20px，去掉两键间的分隔线，`suffix` 移到步进列左侧。`PinInput` 格间距由 8px 改 12px，空格默认显示 `○`，聚焦格隐藏占位符。`CodeEditor` 字号取输入字号减 2px，行高 1.55，内边距随档。
 - **Livecell 日期一族的输入框改为按钮（`kxed-livecell`：`sdui`、`table`）**。`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与表格的 `DateRangeFilter` 整个输入框是 `<button class="kxed-date-input">`，点击、Enter 或 Space 打开浮层，不能键入；按钮里显示格式化文字，真实值在隐藏载体 `{name}-value` 里提交。右侧图标区画日历或时钟图标，宽 `calc(var(--kxed-input-height) - 2px)`、取 `--kxed-muted`、不接指针。`DateTimePicker` 的显示文字按服务端时间显示规则写成 `2026-09-05 14:30`。月历的日、月、年格子、区间月历与时间面板每一列只有一个 `tabindex="0"` 停靠格（已选、今天、第一个可用），方向键移动停靠格，Esc 关闭后焦点回到按钮。只读的按钮外观不变、打不开浮层；禁用沿用字段外壳的禁用外观。
+- **Livecell 下拉与日历浮层（`kxed-livecell`：`sdui`、`table`、`browser`）**。`Select` 新增 `clearable()`，有值且可编辑时才显示清除键；没有 `clearable()` 就没有清空入口，选项列表里不再有「未选择」空项（破坏性：原来的空值选项与「可选、可搜索单选与多选自带清除键」的行为取消，要清空须显式 `clearable()`）。筛选栏、分页等轻量下拉的触发键由 `<button>` 改为与表单 `Select` 相同的 `div role="combobox" tabindex="0"`，带 `aria-label`。表格 `ActionSelectColumn` 的可编辑触发键由 light 改为 subtle，带「列名: 当前值」的 `aria-label`，只读徽章仍是 light；`Menu` 新增 `aria_label()`。日、区间月历的今天（UTC 日历日）带 `data-today="true"`，画 1px 边框。高级筛选弹窗用 `inset` 加 auto 外边距居中、不再常驻 `transform`，里面的下拉与日历不再被弹窗下沿裁切；朝上展开的浮层按顶栏下沿限高，不盖住顶栏。
 
   | 旧用法或旧外观 | 新 | 保留旧行为 |
   | --- | --- | --- |
@@ -389,15 +390,15 @@
 
 - **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 
-- **Livecell 详情、编辑页头与错误页（`kxed-livecell`：`sdui`、`fly`）**。中文编辑页标题在「编辑」与记录名之间补空格；页签里的关联列表不再带自己的同名 H1，页头只留动作（新增 `ResourcePage::embedded()`）；详情信息列表的代码块条目横跨两列并可用键盘聚焦滚动，图片限高并按比例收进盒内（无固有尺寸的 SVG 同样不溢出），行内带复制键或徽标的条目与纯文字条目等高；页头标题区与动作按钮同高，没有主按钮的页面标题和分隔线不再上移，CJK 标题只在空格与标点处折行；资源表单的提交区吸在视口底边；403、404 与记录无效结果页的唯一出口统一为主按钮，页内结果块不再用整页高度撑出纵向滚动条。
 - **Livecell 筛选抽屉、高级筛选弹窗、主导航侧栏与顶栏下拉的焦点与 Esc（`kxed-livecell`：`sdui`、`browser`）**。窄屏 `kxed-query-filter` 抽屉以前按 Esc 关不掉（面板是 `role="search"`，不被当作对话框），打开时焦点落在容器上；窄屏主导航侧栏在焦点留在 `body` 时 Esc 与 Tab 都不响应，打开瞬间侧栏仍是 `visibility: hidden` 时焦点还会丢给隐藏元素。高级筛选弹窗点「移除条件」后焦点掉到 `body`，Esc 失效，Tab 还能跑到遮罩下的页面。现在这些浮层的 Esc 与 Tab 监听挂在 `window` 上，焦点在 `body` 时 Esc 照常关闭、Tab 拉回浮层；移除条件后焦点落到同位置的移除键或「添加条件」键；`kxedDrawer` 打开时焦点进入第一个可见的可聚焦元素（标题栏关闭键除外，`[data-autofocus]` 优先），不再落在面板容器上（破坏性：`Drawer` 打开后的初始焦点由面板容器改为第一个控件）。应用切换器与 `kxedMenu` 共用同一份「同时只开一个」登记，顶栏四个面板互切时被顶掉的面板立即隐藏，不再与新面板叠着播约 100ms 的离场过渡。
 
+- **Livecell 详情、编辑页头与错误页（`kxed-livecell`：`sdui`、`fly`）**。中文编辑页标题在「编辑」与记录名之间补空格；页签里的关联列表不再带自己的同名 H1，页头只留动作（新增 `ResourcePage::embedded()`）；详情信息列表的代码块条目横跨两列并可用键盘聚焦滚动，图片限高并按比例收进盒内（无固有尺寸的 SVG 同样不溢出），行内带复制键或徽标的条目与纯文字条目等高；页头标题区与动作按钮同高，没有主按钮的页面标题和分隔线不再上移，CJK 标题只在空格与标点处折行；资源表单的提交区吸在视口底边；403、404 与记录无效结果页的唯一出口统一为主按钮，页内结果块不再用整页高度撑出纵向滚动条。
+
+- **Livecell 表格滚动区与空列表（`kxed-livecell`：`sdui`、`fly`）**。横向滚动条改为细条并随主题换色，原先是 15 至 17px 的亮色系统粗条。Tab 键聚焦到被末端固定列盖住的控件时，滚动区会自动滚开，焦点不再停在固定列下面。Fly 资源列表没有任何记录时不再整页换成空态：页签、搜索与筛选、表头和页头「新建」照常渲染，表体显示「还没有记录」，筛选为空仍显示「无匹配」并给清除筛选；表中不再放第二个新建按钮（破坏性：原先首次使用空态里的新建按钮去掉）。结果为空时表头保留操作列，列集合与有数据时一致。
 
 - **Livecell 只有固定条目的 Repeater 点「添加条目」加出空条目（`kxed-livecell`：`sdui`）**。只用 `items` 或 `items_with` 声明条目、没有条目模板的 `Repeater` 以前仍显示「添加条目」，点了加出一条没有字段的空条目。现在没有 `schema`、`table`、`simple` 模板也没有 `add_action` 时不渲染添加键。
 
 - **Livecell 折叠分区展开后正文宽 0（`kxed-livecell`：`sdui`）**。`Section::collapsible()` 的标题 `<summary>` 带着分组标题的浮动样式，展开后正文被挤到浮动旁边、宽度变成 0，字段挤出卡片右缘、标签逐字竖排。现在标题不再浮动，正文占满分区宽度。
-- **Livecell 表格滚动区与空列表（`kxed-livecell`：`sdui`、`fly`）**。横向滚动条改为细条并随主题换色，原先是 15 至 17px 的亮色系统粗条。Tab 键聚焦到被末端固定列盖住的控件时，滚动区会自动滚开，焦点不再停在固定列下面。Fly 资源列表没有任何记录时不再整页换成空态：页签、搜索与筛选、表头和页头「新建」照常渲染，表体显示「还没有记录」，筛选为空仍显示「无匹配」并给清除筛选；表中不再放第二个新建按钮（破坏性：原先首次使用空态里的新建按钮去掉）。结果为空时表头保留操作列，列集合与有数据时一致。
-
 
 - **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
 

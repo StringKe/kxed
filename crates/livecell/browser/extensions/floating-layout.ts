@@ -25,6 +25,8 @@ export interface FloatingLayoutInput {
   viewportWidth: number
   viewportHeight: number
   rtl: boolean
+  /** 视口顶部被 sticky 顶栏占住的高度，朝上展开不越过它。 */
+  topInset?: number
   gap?: number
   margin?: number
   preferPlacement?: FloatingPlacement
@@ -108,7 +110,7 @@ export function computeFloatingPosition(input: FloatingLayoutInput): FloatingLay
   const { trigger, panelWidth, panelHeight, viewportWidth, viewportHeight, rtl } = input
 
   const spaceBelow = Math.max(0, viewportHeight - trigger.bottom - gap - margin)
-  const spaceAbove = Math.max(0, trigger.top - gap - margin)
+  const spaceAbove = Math.max(0, trigger.top - gap - margin - (input.topInset ?? 0))
 
   let placement: 'top' | 'bottom'
   if (preferPlacement === 'top') {
