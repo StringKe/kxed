@@ -164,7 +164,7 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
                 accounts.path("stop-impersonating"),
             )
             .external()
-            .button()]);
+            .variant_default()]);
             let inner = (banner, body);
             status::RenderedFragment::render(kxed_view::view! {
                 <div class="kxed-fly-impersonating">{inner}</div>

@@ -64,16 +64,14 @@ pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
 
 /// 全选与清除都经 `data-livecell-update` 发到选中路径：`field:` 目标既写 store 又送到组件 event，Table 因此能在应用时解析整页意图并解除失效标记。
 fn write_intent_button(target: &str, value: &Value, label: &str, sink: &mut RenderSink<'_>) {
-    let mut attrs = AttrBag::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
+        .class(Color::Gray.class())
+        .class(Variant::Subtle.class())
         .data(Size::DATA, "sm")
         .attr("type", "button")
         .data("livecell-update", target)
         .data("livecell-update-value", value.to_string());
-    if let Some(variant) = Variant::Ghost.class() {
-        attrs = attrs.class(variant);
-    }
     crate::view! {
         <button ..attrs>{label}</button>
     }

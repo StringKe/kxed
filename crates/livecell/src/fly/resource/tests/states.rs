@@ -61,7 +61,7 @@ async fn a_failed_list_authorization_renders_an_error_result_with_retry() {
         "{html}"
     );
     assert!(
-        extra.contains("<a class=\"kxed-button kxed-color-primary\""),
+        extra.contains("<a class=\"kxed-button kxed-color-primary kxed-button-filled\""),
         "{html}"
     );
 }
@@ -91,7 +91,7 @@ async fn a_missing_record_renders_not_found_with_a_way_back() {
         );
         // 这一页唯一的出路是主按钮，与 Panel 的 404 结果页一致。
         assert!(
-            extra.contains("<a class=\"kxed-button kxed-color-primary\""),
+            extra.contains("<a class=\"kxed-button kxed-color-primary kxed-button-filled\""),
             "{path}: {html}"
         );
         assert!(!extra.contains("Try again"), "{path}: {html}");
@@ -154,9 +154,9 @@ async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
     assert!(!edit.contains("class=\"kxed-modal\""), "{edit}");
 }
 
-/// 行内操作与删除触发都是小号 ghost 按钮，每行不出现实心或描边的危险按钮；页头删除保持描边。
+/// 没写变体的行内资源动作取行内位置默认（小号 subtle，颜色不变），删除触发显式写了灰色 subtle；页头删除显式描边。
 #[tokio::test]
-async fn row_operations_are_small_ghost_buttons_and_header_delete_is_outlined() {
+async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);
     // 第 1 行平铺「查看」与动作、删除收进「More」；第 2 行只有「查看」，删除平铺在行尾。
@@ -177,11 +177,21 @@ async fn row_operations_are_small_ghost_buttons_and_header_delete_is_outlined() 
         })
         .collect();
     assert_eq!(tags.len(), 2, "{tags:#?}");
-    for tag in tags {
-        assert!(tag.contains("kxed-button-ghost"), "{tag}");
+    for tag in &tags {
+        assert!(tag.contains("kxed-button-subtle"), "{tag}");
         assert!(tag.contains("data-kxed-size=\"sm\""), "{tag}");
-        assert!(!tag.contains("kxed-button-outlined"), "{tag}");
+        assert!(!tag.contains("kxed-button-outline"), "{tag}");
     }
+    let rename = tags
+        .iter()
+        .find(|tag| tag.contains("kxedActionTrigger"))
+        .expect("row rename trigger");
+    assert!(rename.contains("kxed-color-primary"), "{rename}");
+    let delete = tags
+        .iter()
+        .find(|tag| tag.contains("aria-haspopup=\"dialog\""))
+        .expect("row delete trigger");
+    assert!(delete.contains("kxed-color-gray"), "{delete}");
 
     let edit = header(&mount(&notes, "/notes/1/edit", None).await);
     let delete = edit
@@ -189,7 +199,8 @@ async fn row_operations_are_small_ghost_buttons_and_header_delete_is_outlined() 
         .map(|rest| &rest[..rest.find('>').unwrap_or(rest.len())])
         .find(|tag| tag.contains("aria-haspopup=\"dialog\""))
         .expect("header delete");
-    assert!(delete.contains("kxed-button-outlined"), "{delete}");
+    assert!(delete.contains("kxed-color-danger"), "{delete}");
+    assert!(delete.contains("kxed-button-outline"), "{delete}");
 }
 
 #[tokio::test]

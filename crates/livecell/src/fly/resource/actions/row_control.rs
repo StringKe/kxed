@@ -2,8 +2,9 @@ use super::ResourceAction;
 use crate::fly::resource::feedback::delete_confirm_as;
 use crate::fly::resource::ACTION_DELETE;
 use crate::sdui::{
-    Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, Modal, OverlayPlacement, Popconfirm,
-    RenderSink, RouteSkeleton, SchemaComponent, Size, ToggleAction, Variant,
+    Action, ActionChrome, Closure, ClosureCtx, Color, Link, Menu, MenuItem, Modal,
+    OverlayPlacement, Popconfirm, PositionDefault, RenderSink, RouteSkeleton, SchemaComponent,
+    Size, ToggleAction, Variant,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -83,7 +84,8 @@ impl RowLink {
         Some(
             Link::make(crate::fly::i18n::msg(self.label), url)
                 .skeleton(self.skeleton)
-                .ghost()
+                .subtle()
+                .color(Color::Gray)
                 .size(Size::Sm),
         )
     }
@@ -172,7 +174,7 @@ pub(super) fn build_row_control(
         let mut toggle = toggle.clone().row_bound(key.clone(), arguments.clone());
         *toggle.chrome_mut() = action.resolved_chrome(toggle.chrome().clone());
         if ghost_sm {
-            toggle = toggle.ghost().size(Size::Sm);
+            row_subtle(toggle.chrome_mut());
         }
         return RowControl::Toggle(Box::new(toggle), method, key, arguments);
     }
@@ -182,7 +184,7 @@ pub(super) fn build_row_control(
             .build(method, chrome, default_placement)
             .row_bound(key, arguments);
         if ghost_sm {
-            pop = pop.ghost().size(Size::Sm);
+            row_subtle(&mut pop.chrome);
         }
         return RowControl::Popconfirm(Box::new(pop));
     }
@@ -194,7 +196,7 @@ pub(super) fn build_row_control(
             action.resolved_chrome(pop.chrome)
         };
         if ghost_sm {
-            pop = pop.ghost().size(Size::Sm);
+            row_subtle(&mut pop.chrome);
         }
         return RowControl::Popconfirm(Box::new(pop));
     }
@@ -206,9 +208,19 @@ pub(super) fn build_row_control(
         .arguments(arguments);
     *act.chrome_mut() = action.resolved_chrome(act.chrome().clone());
     if ghost_sm {
-        act = act.ghost().size(Size::Sm);
+        row_subtle(act.chrome_mut());
     }
     RowControl::Action(Box::new(act))
+}
+
+/// 表格行内操作的位置默认：没写变体与尺寸的画成小号 subtle，调用方显式写的照写照画，颜色不受位置影响。
+const ROW_DEFAULT: PositionDefault = PositionDefault {
+    variant: Variant::Subtle,
+    size: Size::Sm,
+};
+
+fn row_subtle(chrome: &mut ActionChrome) {
+    chrome.position_default = ROW_DEFAULT;
 }
 
 pub(super) fn resolve_toggle_control(
@@ -225,8 +237,7 @@ pub(super) fn resolve_toggle_control(
     chrome.label = Closure::value(res.label);
     chrome.color = Closure::value(res.color);
     if ghost_sm {
-        chrome.variant = Closure::value(Variant::Ghost);
-        chrome.size = Closure::value(Size::Sm);
+        row_subtle(&mut chrome);
     }
     if let Some(title) = res.confirm_title {
         if !res.use_modal {
@@ -261,8 +272,8 @@ pub(super) fn resolve_toggle_control(
 pub(super) fn more(id: &str, prefix: &str) -> Menu {
     Menu::make(crate::fly::i18n::msg("fly-more"))
         .key(format!("{prefix}-{id}"))
-        .color(Color::Default)
-        .ghost()
+        .color(Color::Gray)
+        .subtle()
 }
 
 /// 行内删除的触发按钮是中性色，常驻红色只留给确认气泡里的确认键；操作列在行尾，向行首展开才留在视口内。
@@ -272,8 +283,8 @@ pub(super) fn row_delete(delete: &RowDelete, id: &str, suffix: &str) -> Popconfi
         delete.label.clone(),
         delete.recoverable,
     )
-    .color(Color::Default)
-    .ghost()
+    .color(Color::Gray)
+    .subtle()
     .size(Size::Sm)
     .placement(OverlayPlacement::Start)
     .key(format!("{}:{id}{suffix}", delete.method))

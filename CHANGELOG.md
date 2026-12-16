@@ -234,6 +234,20 @@
 
 ### 变更
 
+- **Livecell 按钮的变体与颜色改为 Mantine Button 的写法（`kxed-livecell`：`sdui`、`fly`）**。`Variant` 改为 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`，以及画成按钮的 `Link`）什么都不写时是主色实心按钮。新增变体简写 `.variant_default()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。类名统一为 `kxed-button-<variant>`，按钮按下不再加深底色，禁用态边框透明。确认弹窗与 Popconfirm 的确认按钮不再在触发按钮为中性时改用主色，直接继承触发按钮的颜色（默认即主色）。框架生成的界面在需要中性外观的位置显式指定变体：取消、返回、重试、刷新、筛选与回收站切换用 `Default`，行内删除、工具栏图标键与「更多」菜单用灰色 `Subtle`，新建与编辑入口用 `Filled`。调用方显式写的变体与尺寸总是照画，框架不再改写：页头「至多一个实心主按钮」的自动降级已删除，带确认的页头动作也不再按颜色改成描边。`ResourceAction` 不写变体，按所在位置取默认，对应 Mantine 用 theme 或 context 换组件 defaultProps 的做法：解析顺序是调用方显式值、位置默认、`Filled` / `Md`。页头动作区默认 `Default`，表格行内默认小号 `Subtle`（颜色照调用方，没写是主色）；`ActionChrome` 的 `variant` 与 `size` 因此改为 `Option`，位置默认存在新增的 `position_default: PositionDefault` 里。`Default` 变体不显示颜色，所以只写了 `.color(Color::Danger)` 的资源动作在页头是中性按钮、在行内是红色 subtle；要在页头显示颜色就显式写变体，例如 `.variant(Variant::Filled).color(Color::Danger)`。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | 未指定变体与颜色的按钮（中性外观） | 默认变为主色实心；要中性外观写 `.variant_default()` |
+  | `.outlined()` / `Variant::Outlined` | `.outline()` / `Variant::Outline`；没设颜色的旧描边按钮是中性外观，改写 `.variant_default()` |
+  | `.ghost()` / `Variant::Ghost` | `.subtle()` / `Variant::Subtle`；没设颜色的旧 ghost 按钮是正文色，改写 `.subtle().color(Color::Gray)` |
+  | `Color::Default` 用在按钮上 | `.variant_default()`；与 `.outlined()` 合用时同样只写 `.variant_default()` |
+  | `Color::Default` 用在徽章、状态色、时间线等非按钮处 | `Color::Gray` |
+  | 手写 class `kxed-color-default` | `kxed-button-default`（按钮）或 `kxed-color-gray`（非按钮） |
+  | 手写 class `kxed-button-outlined` / `kxed-button-ghost` | `kxed-button-outline` / `kxed-button-subtle`；不带颜色 class 时分别改为 `kxed-button-default` / `kxed-button-subtle kxed-color-gray` |
+  | 不带变体与颜色 class 的手写 `kxed-button` | 现在按主色实心画；要中性外观加 `kxed-button-default` |
+  | `ResourceAction` 的 `configure(|a| a.color(Color::Danger))`，要在页头显示红色 | `configure(|a| a.variant(Variant::Filled).color(Color::Danger))`；不写变体时页头中性、行内红色 subtle |
+  | 直接赋值 `chrome.variant = Closure::value(v)` / `chrome.size = Closure::value(s)` | `Closure::value(Some(v))` / `Closure::value(Some(s))`；读实际值用 `chrome.resolved_variant(ctx)` / `resolved_size(ctx)` |
 - **Livecell 主题取值改为 Mantine 9.9.1 默认主题（`kxed-livecell`：`sdui`）**。`tokens.css` 的色板、语义色、表面色、圆角、字号、行高、标题和阴影改取 Mantine 的值，亮暗两套都按 Mantine 的变体规则取档：实心亮 6 暗 8、悬停亮 7 暗 9、浅底亮 1/2 暗 9 档混黑、浅底文字亮 9 暗 0、文字与描边亮 6 暗 4。默认圆角从 6px 改为 8px（`--kxed-radius` 指向 `md`），圆角档改为 2/4/8/16/32px 并恢复 `--kxed-radius-lg`，`Radius::Lg` 改指它。字号 `lg`/`xl` 改为 18/20px，标题改为 `--kxed-font-size-h1` 到 `h6`（34 到 14px）。新增 `--kxed-font-weight-bold`、`--kxed-spacing-xs` 到 `xl`、正文基础字号 `--kxed-font-size-body` 与 `--kxed-line-height-body`（14px / 1.45）。实心按钮在所有颜色上都配白字，黄绿与黄不再用深色字。字体栈去掉开头的 Inter，只用系统字体。`PanelTheme::primary` 按同一套规则派生，自定义颜色按 Mantine 对非主题色的处理。
   - 删除：`--kxed-focus-ring-shadow`、`--kxed-danger-ring-shadow`（输入聚焦只换边框色，不再有光晕）、`--kxed-elevated-highlight`（暗色浮层不再有顶部高光）、`--kxed-role-active`，以及命名色的 `--kxed-tone-text`、`--kxed-tone-fill*`。
   - 不再保证 WCAG AA 4.5:1：状态色的实心、浅底与描边按 Mantine 取值，正文、菜单、提示与中性按钮的文字仍满足 AA。
@@ -272,6 +286,8 @@
 
 - **Web SSR 给匿名访客下发会话 Cookie 并禁止缓存（`kxed-plugins`：`web-ssr`）**。直出时每次都取 CSRF 令牌，会话里没有令牌就新建并写入会话，匿名访客每个直出页都拿到会话 `Set-Cookie`，页面被强制成 `private, no-store`。现在只读会话里已有的令牌，只有站点 CSRF 策略为 `SynchronizerToken` 时才新建；默认按 Origin 与 Fetch Metadata 判定 CSRF 的站点，匿名直出页不再下发 Cookie。
 
+- **Livecell 切换亮暗主题时闪出中间色（`kxed-livecell`：`browser`）**。按钮、导航项为悬停声明的颜色过渡会在切换配色时跟着跑 100 多毫秒，和瞬间切换的底色不同步。现在手动切换、`$theme.toggle` 与跟随系统配色变化时，照 Mantine 的 `disableTransition` 临时注入 `transition: none`，10ms 后移除，切换一帧到位，悬停过渡不受影响。页面若输出 `<meta name="csp-nonce">`，注入的样式带上该 nonce。
+
 - **`ClientOnly` 把子组件创建两遍（`clients/solid`）**。`ClientOnly` 读了两次 `props.children`，Solid 2 下每读一次就重新创建一遍子组件，Google 登录回跳页这类挂载即执行副作用的子组件会跑两次（授权码处理两次、提示条弹两条）。现在只读一次。
 
 - **Web SSR 里 `clearTimeout(undefined)` 抛错导致渲染卡死（`kxed-plugins`：`web-ssr`）**。`clearTimeout`、`clearInterval`、`clearImmediate` 显式收到 `undefined` 或 `null` 时会抛类型转换错误。`onCleanup(() => clearInterval(ticker))` 这类写法在 ticker 没启动时抛错，错误落在框架内部的 promise 回调里没人接，`render` 永不返回，请求等到预算耗尽回 `504` 且没有日志。现在三个函数与浏览器一致，非法 id 一律空操作。
@@ -285,8 +301,6 @@
   - `record_failure` 对框架默认文案或空串的 `Unconfirmed`、`Unavailable` 与 `Forbidden` 绑定内置多语言键 `sdui-record-error-unconfirmed`、`sdui-record-error-unavailable` 与 `sdui-record-error-forbidden`（支持 `zh-CN`、`en`、`hi` 及应用 `.ftl` 覆写，保留业务自定义文案），不再在中文后台直接输出硬编码英文文案。
 
 - **授权快照超过 64 KiB 时 Spoke 一直拿不到权限（`kxed-plugins`：`auth-sync`）**。Hub 的快照原先装在一个 Mesh 回复帧里，员工、组织和岗位多了以后超过 `max_frame_bytes`，回复被写端丢弃，Spoke 每轮都等到超时，非超管员工在 Spoke 应用里一直 403，日志只有 `debug`。现在快照按单帧上限切块经 Mesh 流发送，Spoke 核对总字节数后整体应用，中途断流不会应用半份快照。定期核对连续失败两次写 `warn`，恢复后写 `info`。
-
-- **Livecell 切换亮暗主题时闪出中间色（`kxed-livecell`：`browser`）**。按钮、导航项为悬停声明的颜色过渡会在切换配色时跟着跑 100 多毫秒，和瞬间切换的底色不同步。现在手动切换、`$theme.toggle` 与跟随系统配色变化时，照 Mantine 的 `disableTransition` 临时注入 `transition: none`，10ms 后移除，切换一帧到位，悬停过渡不受影响。页面若输出 `<meta name="csp-nonce">`，注入的样式带上该 nonce。
 
 - **Mesh 回复超过单帧上限时调用方干等到超时（`kxed-plugins`：`mesh`）**。发送方原先只检查压缩后的线缆大小，接收方按解压后大小拒收；回复则完全不检查，超限后被写端静默丢弃。现在收发双方按同一规则判断：压缩前序列化大小加 18 字节封套预留不超过 `max_frame_bytes`。超限的调用、通知和流条目在本端直接返回 `FrameTooLarge`；超限的回复改为 `Remote { code: "mesh_reply_too_large", status: 413 }` 并写 `warn`，连接保持可用。新增 `MeshStream::max_item_bytes` 和 `MeshStreamSender::max_item_bytes`，返回单个流条目可用的最大字节数。
 

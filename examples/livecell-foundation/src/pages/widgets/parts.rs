@@ -14,7 +14,12 @@ pub const TABS: [(&str, &str); 3] = [
 
 pub const INSTALL: &str = "cargo add kxed --features livecell-sdui";
 
-const PAGES: [(&str, &str, &str); 5] = [
+const PAGES: [(&str, &str, &str); 6] = [
+    (
+        "Action positions",
+        "/action-positions",
+        "Header and row button defaults",
+    ),
     ("Users", "/users", "Searchable user table"),
     ("Order detail", "/detail", "Read-only order record"),
     ("Notes", "/notes", "Fly resource list"),

@@ -155,7 +155,7 @@ impl ResourceContract for Orders {
             );
         let full = Link::make("查看完整订单详情", field("detail_url"))
             .skeleton(RouteSkeleton::Detail)
-            .button();
+            .variant_default();
         Schema::new().component(
             Section::make("订单概览").schema(Schema::new().component(summary).component(full)),
         )

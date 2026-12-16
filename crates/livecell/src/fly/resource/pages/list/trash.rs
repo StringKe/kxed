@@ -10,8 +10,8 @@ use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use crate::sdui::table::MAX_PER_PAGE;
 use crate::sdui::{
-    cell_text, Action, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, Link, LiveError,
-    LiveResult, MessageArg, RenderSink, RouteSkeleton, SchemaComponent, Size, Table,
+    cell_text, Action, ClosureCtx, Color, ComponentEvent, ComponentOperation, EventCtx, Link,
+    LiveError, LiveResult, MessageArg, RenderSink, RouteSkeleton, SchemaComponent, Size, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -40,10 +40,15 @@ impl<R: ResourceContract> ListPage<R> {
         let index = self.routes.index();
         if self.trash {
             let label = msg_with("fly-back-to", vec![("resource", self.plural())]);
-            return Some(Link::make(label, index).skeleton(RouteSkeleton::List));
+            return Some(
+                Link::make(label, index)
+                    .variant_default()
+                    .skeleton(RouteSkeleton::List),
+            );
         }
         self.access.allows(ResourceOperation::Restore).then(|| {
             Link::make(msg("fly-trash-open"), format!("{index}?{TRASHED}=1"))
+                .variant_default()
                 .skeleton(RouteSkeleton::List)
         })
     }
@@ -229,7 +234,8 @@ impl SchemaComponent for RestoreRow {
         }
         Action::make(ACTION_RESTORE)
             .label(msg("fly-restore"))
-            .ghost()
+            .subtle()
+            .color(Color::Gray)
             .size(Size::Sm)
             .key(format!("{ACTION_RESTORE}:{id}"))
             .arguments([Value::String(id)])
@@ -255,6 +261,7 @@ impl SchemaComponent for RestoreSelection {
         }
         Action::make(ACTION_RESTORE)
             .label(msg("fly-restore-selected"))
+            .variant_default()
             .key(ACTION_RESTORE)
             .render_schema(ctx, sink);
     }

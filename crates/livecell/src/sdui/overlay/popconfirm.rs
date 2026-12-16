@@ -192,8 +192,7 @@ impl Popconfirm {
             panel_attrs = panel_attrs.aria("describedby", &description_id);
         }
         let cancel = Button::make(self.cancel_label.get(ctx))
-            .color(Color::Default)
-            .outlined()
+            .variant_default()
             .size(crate::sdui::Size::Sm)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");

@@ -251,7 +251,7 @@ test('leaving an unsaved form opens a modal that stays on Escape and leaves on c
     assert.equal(await page.locator('#title').inputValue(), 'Draft kept on the page')
 
     await cancel.click()
-    await dialog.locator('.kxed-button-outlined').click()
+    await dialog.locator('.kxed-button-default').click()
     await page.waitForURL((url) => url.pathname !== '/notes/create')
     assert.deepEqual(native, [])
   })

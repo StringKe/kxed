@@ -65,8 +65,8 @@ pub(super) fn render(
     let label = area.text(&area.texts.advanced);
     let mut trigger_attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Variant::Ghost.class().unwrap_or_default())
+        .class(Color::Gray.class())
+        .class(Variant::Subtle.class())
         .class("kxed-query-filter-advanced-trigger")
         .attr("type", "button")
         .aria("haspopup", "dialog")
@@ -102,7 +102,6 @@ pub(super) fn render(
 
     let close_attrs = AttrBag::new()
         .class("kxed-close-button")
-        .class(Color::Default.class())
         .attr("type", "button")
         .aria("label", area.text(&area.texts.close))
         .attr("x-on:click", "kxedSet(false)");

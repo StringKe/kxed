@@ -137,7 +137,7 @@ fn render_revoke_session_control<'a>(
     let back = return_to.and_then(|path| accounts.return_path(path));
     kxed_view::view! {
         <details class="kxed-fly-sessions-details">
-            <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
+            <summary class="kxed-button kxed-button-outline kxed-color-danger" data-kxed-size="sm">
                 {revoke_label.as_str()}
             </summary>
             <p class="kxed-fly-sessions-confirm">{confirm_text.as_str()}</p>
@@ -172,7 +172,7 @@ fn render_revoke_others_control<'a>(
     let back = return_to.and_then(|path| accounts.return_path(path));
     kxed_view::view! {
         <details class="kxed-fly-sessions-details">
-            <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
+            <summary class="kxed-button kxed-button-outline kxed-color-danger" data-kxed-size="sm">
                 {revoke_label.as_str()}
             </summary>
             <p class="kxed-fly-sessions-confirm">{confirm_text.as_str()}</p>

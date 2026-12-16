@@ -25,7 +25,7 @@ async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
     let actions = &html[html.find("kxed-empty-actions").expect("empty actions")..];
     assert!(actions.contains("href=\"/notes/create\""), "{html}");
     assert!(
-        actions.contains("<a class=\"kxed-button kxed-color-primary\""),
+        actions.contains("<a class=\"kxed-button kxed-color-primary kxed-button-filled\""),
         "{html}"
     );
     assert!(!html.contains("<table"), "{html}");

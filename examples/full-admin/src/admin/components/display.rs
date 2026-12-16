@@ -139,6 +139,7 @@ impl Display {
     fn overlays(&self) -> Card {
         let tip = Tooltip::make("把商品加入首页推荐位", Badge::make("推荐"));
         let pop = Popover::make("配送说明")
+            .variant_default()
             .heading("配送说明")
             .schema(Schema::new().view("顺丰次日达覆盖江浙沪，其余地区 2 到 3 天。"));
         let hover = HoverCard::make("buyer", PreEscaped("查看买家".to_owned()))

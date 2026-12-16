@@ -1,0 +1,44 @@
+use super::ActionPositions;
+use crate::admin;
+use kxed::plugins::livecell::{LivecellRuntime, Viewer};
+
+/// 取 label 之前最近的 `<button` 开标签，断言只看这一个控件；SSR 会在文字前插注释节点，不能按最近的 `<` 截。
+fn tag_of(html: &str, label: &str) -> String {
+    let end = html.find(&format!(">{label}")).expect(label);
+    let start = html[..end].rfind("<button").expect("button tag");
+    html[start..end].to_owned()
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() {
+    let runtime = LivecellRuntime::default();
+    admin::register(
+        &runtime,
+        crate::notes::Notes::seed(),
+        ActionPositions::seed(),
+    )
+    .unwrap();
+
+    let list = runtime
+        .test("/action-positions", Viewer::anonymous())
+        .await
+        .unwrap();
+    let html = list.html();
+    let suspend = tag_of(&html, "Suspend");
+    assert!(suspend.contains("kxed-button-subtle"), "{suspend}");
+    assert!(suspend.contains("kxed-color-danger"), "{suspend}");
+    assert!(suspend.contains("data-kxed-size=\"sm\""), "{suspend}");
+    let approve = tag_of(&html, "Approve");
+    assert!(approve.contains("kxed-button-light"), "{approve}");
+
+    let detail = runtime
+        .test("/action-positions/2", Viewer::anonymous())
+        .await
+        .unwrap();
+    let html = detail.html();
+    let suspend = tag_of(&html, "Suspend");
+    assert!(suspend.contains("kxed-button-default"), "{suspend}");
+    let approve = tag_of(&html, "Approve");
+    assert!(approve.contains("kxed-button-light"), "{approve}");
+    assert!(!html.contains(">Remind"), "第 2 行不放行 Remind");
+}

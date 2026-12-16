@@ -102,7 +102,7 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
     assert!(compared.contains("<span class=\"kxed-stat-value\">56</span><span class=\"kxed-stat-compare\" style=\"color:var(--kxed-danger-text)\"><span class=\"kxed-stat-trend kxed-stat-trend-down\" aria-hidden=\"true\"></span>vs last week -8%</span>"), "{compared}");
 
     let flat = markup(Stat::make("Churn", "2%").trend(StatTrend::Flat));
-    assert!(flat.contains("style=\"color:var(--kxed-text)\""));
+    assert!(flat.contains("style=\"color:var(--kxed-muted)\""));
     assert!(flat.contains("<span class=\"kxed-sr-only\">No change</span>"));
 }
 

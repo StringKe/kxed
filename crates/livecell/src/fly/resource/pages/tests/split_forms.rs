@@ -287,12 +287,13 @@ async fn view_page_header_demotes_extra_primary_actions_and_handles_missing_key_
         .expect("mount view");
     let html = view.html();
     assert_eq!(
-        html.matches("kxed-color-primary").count(),
+        html.matches("kxed-color-primary kxed-button-filled")
+            .count(),
         1,
         "only Edit should stay solid primary: {html}"
     );
     assert!(html.contains("Publish"), "{html}");
-    assert!(html.contains("kxed-button-outlined"), "{html}");
+    assert!(html.contains("kxed-button-default"), "{html}");
 
     let list = runtime
         .test("/multi", Viewer::anonymous())

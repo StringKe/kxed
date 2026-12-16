@@ -121,7 +121,7 @@
   white-space: nowrap;
 }
 
-/* 正文里的 ghost 按钮抵掉自身内边距与描边，文字与正文左缘对齐。 */
-.kxed-widget-body > .kxed-button-ghost {
+/* 正文里的 subtle 与 transparent 按钮抵掉自身内边距与描边，文字与正文左缘对齐。 */
+.kxed-widget-body > :is(.kxed-button-subtle, .kxed-button-transparent) {
   margin-inline-start: calc(-1 * (var(--kxed-button-px) + 1px));
 }

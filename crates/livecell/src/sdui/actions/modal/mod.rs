@@ -140,13 +140,9 @@ impl Modal {
     }
 
     pub(super) fn resolve_color(&self, ctx: &ClosureCtx<'_>, trigger_color: Color) -> Color {
-        match &self.color {
-            Some(color) => color.get(ctx),
-            None => match trigger_color {
-                Color::Default => Color::Primary,
-                semantic => semantic,
-            },
-        }
+        self.color
+            .as_ref()
+            .map_or(trigger_color, |color| color.get(ctx))
     }
 
     /// 按 Escape 不关闭对话框，默认关闭；与 `Drawer::without_close_on_escape` 同名同义。

@@ -112,7 +112,7 @@ impl ResourceContract for ActionColumnContract {
                     .colors([
                         ("active", Color::Success),
                         ("paused", Color::Warning),
-                        ("pending", Color::Default),
+                        ("pending", Color::Gray),
                     ])
                     .action("set_status"),
             )

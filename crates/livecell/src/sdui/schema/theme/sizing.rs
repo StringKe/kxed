@@ -1,4 +1,4 @@
-//! 控件尺寸与视觉变体。两者都只决定几何与描边，不决定颜色，颜色一律由 `Color` 的语义 class 提供。
+//! 控件尺寸与按钮变体。尺寸只决定几何；变体决定颜色怎么用（实心、浅底、描边等），具体颜色由 `Color` 的语义 class 提供。
 
 use crate::sdui::{AttrBag, AttrBagExt};
 
@@ -41,21 +41,29 @@ impl Size {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 按钮变体，与 Mantine Button 的 variant 同名同义（不含 gradient），默认 `Filled`。`Default` 是中性按钮，颜色不参与；其余变体按 `Color` 取色。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Variant {
+    Default,
+    #[default]
     Filled,
-    Outlined,
-    Ghost,
     Light,
+    Outline,
+    Subtle,
+    Transparent,
+    White,
 }
 
 impl Variant {
-    pub const fn class(self) -> Option<&'static str> {
+    pub const fn class(self) -> &'static str {
         match self {
-            Self::Filled => None,
-            Self::Outlined => Some("kxed-button-outlined"),
-            Self::Ghost => Some("kxed-button-ghost"),
-            Self::Light => Some("kxed-button-light"),
+            Self::Default => "kxed-button-default",
+            Self::Filled => "kxed-button-filled",
+            Self::Light => "kxed-button-light",
+            Self::Outline => "kxed-button-outline",
+            Self::Subtle => "kxed-button-subtle",
+            Self::Transparent => "kxed-button-transparent",
+            Self::White => "kxed-button-white",
         }
     }
 }

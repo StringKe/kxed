@@ -311,7 +311,7 @@ impl TableColumn for ActionSelectColumn {
                 cell.column().name,
                 cell.key()
             ))
-            .color(current_color.unwrap_or(Color::Default))
+            .color(current_color.unwrap_or(Color::Gray))
             .light()
             .size(Size::Sm)
             .class("kxed-action-select-trigger")

@@ -30,10 +30,7 @@ impl<R: ResourceContract> EditPage<R> {
         if self.error.is_some() {
             return page;
         }
-        let mut header = PageHeader {
-            primary_taken: true,
-            ..PageHeader::default()
-        };
+        let mut header = PageHeader::default();
         if self.deletable
             && self.resource.supports_delete()
             && self.id.is_some()

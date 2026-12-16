@@ -188,7 +188,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，横向内边距 8，缩进与展开键另算 |
 | Slider | 16 | 20 | 24 | 拇指 50%、轨道 pill | - | 拇指读 `--kxed-check-size`，轨道高为拇指 3/10。RTL 下已选段从右起画 |
 | 侧边导航项 | - | 40 | - | 4 | 14/22 | `--kxed-row-height-default` |
-| 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 ghost 按钮。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
+| 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮，没写变体与尺寸的行内动作取这个位置默认，删除与「更多」为灰色。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | sm 12/20、md 14/22、lg 16/24 | 分别读 `--kxed-control-height-sm`、`--kxed-row-height-dense`、`--kxed-row-height-default`（xs 同 sm） |
 | Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 读 `--kxed-card-header-height-sm/md/lg`（extra 控件保持 md），左右内边距 `--kxed-space-3/4/5` |
@@ -224,8 +224,10 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 ### 颜色、圆角、阴影与焦点
 
 - **主次按钮与链接形态**
-  - `Button`、`Action` 与 `Link` 默认均为中性 `Color::Default`，仅显式调用 `primary()` 或 `color(Color::Primary)` 时呈主色（单区最多一个主按钮）。
-  - `Link` 默认为正文文字链，调用 `.button()`（或设置 `size`/`variant`/`outlined`/`ghost`/`light`）后切换为按钮外观。
+  - 按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`）的变体与颜色：`Variant` 取 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。什么都不写是主色实心按钮，中性按钮写 `.variant_default()`，单区最多一个主按钮。
+  - 变体简写 `.variant_default()`、`.light()`、`.outline()`、`.subtle()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。
+  - 摆放控件的一方可以给位置默认（`ActionChrome::position_default`），只在调用方没写变体或尺寸时生效，调用方显式写的总是照画。解析顺序是显式值、位置默认、`Filled` / `Md`。Fly 资源动作在页头默认 `Default`，在表格行内默认小号 `Subtle`；`Default` 不显示颜色，只写了颜色的资源动作在页头是中性按钮，要在页头显示颜色就显式写变体。
+  - `Link` 默认是文字链（主色文字，悬停加下划线），调用 `.button()` 或任一变体方法后画成按钮，规则同上。
 
 | 表面 | 圆角 | 阴影 |
 |---|---|---|

@@ -96,7 +96,7 @@ fn card(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
             .title("订单 #42")
             .extra(PreEscaped(Badge::make("已支付").color(Color::Success).render_to_string()))
             .child(SchemaNode::view(view! { "两份许可证，已于 8 月 31 日发出。" }))
-            .footer(Schema::new().component(Button::make("查看订单").outlined())),
+            .footer(Schema::new().component(Button::make("查看订单").outline())),
     )
 }
 ```

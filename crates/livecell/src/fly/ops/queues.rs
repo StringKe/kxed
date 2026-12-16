@@ -214,7 +214,12 @@ impl ResourceContract for QueuesResource {
 
     fn actions() -> Vec<ResourceAction> {
         let pause = ResourceAction::new(PAUSE, ActionScope::Record)
-            .configure(|action| action.label(msg("fly-queues-pause")).color(Color::Warning))
+            .configure(|action| {
+                action
+                    .label(msg("fly-queues-pause"))
+                    .outline()
+                    .color(Color::Warning)
+            })
             .popconfirm(msg("fly-queues-pause-heading"))
             .confirm_description(msg("fly-queues-pause-description"))
             .confirm_color(Color::Warning)

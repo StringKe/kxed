@@ -156,6 +156,6 @@ pub(crate) fn delete_confirm_as(
 /// 页头的删除贴在页面顶部，向下展开才不会被视口上沿截掉。
 pub(crate) fn header_delete(label: String, recoverable: bool) -> Popconfirm {
     delete_confirm(label, recoverable)
-        .outlined()
+        .outline()
         .placement(OverlayPlacement::Bottom)
 }

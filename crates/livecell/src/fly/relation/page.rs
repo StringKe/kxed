@@ -156,7 +156,7 @@ where
                     Schema::new().component(
                         Link::make(crate::fly::i18n::msg("fly-back-up"), list)
                             .skeleton(crate::sdui::RouteSkeleton::List)
-                            .button(),
+                            .variant_default(),
                     ),
                 );
             let page = ResourcePage::make(R::localized_plural_label(&ctx));

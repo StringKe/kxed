@@ -3,7 +3,7 @@
 use super::{modal_scope, Modal};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::scope::Scope;
-use crate::sdui::schema::{ClosureCtx, Color, Schema};
+use crate::sdui::schema::{ClosureCtx, Schema};
 use crate::sdui::{
     push_assets, Button, Drawer, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr,
 };
@@ -53,8 +53,7 @@ pub(super) fn render(
     let body_html = body_buf.into_string();
 
     let cancel = Button::make(modal.cancel_label.get(ctx))
-        .color(Color::Default)
-        .outlined()
+        .variant_default()
         .alpine("x-on:click", "kxedSet(false)");
     let submit = Button::make(modal.submit_label.get(ctx))
         .color(modal.resolve_color(ctx, chrome.color.get(ctx)))

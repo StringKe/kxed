@@ -237,7 +237,7 @@ impl AppLayout {
     fn render_back_link(label: &str, href: &str, sink: &mut RenderSink<'_>) {
         view! {
             <a
-                class="kxed-button kxed-color-default kxed-app-back kxed-account-back"
+                class="kxed-button kxed-button-default kxed-app-back kxed-account-back"
                 data-kxed-size="sm"
                 href={href}
             >

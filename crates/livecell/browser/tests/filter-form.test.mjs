@@ -205,7 +205,7 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
           </div>
           <div class="kxed-query-filter-actions">
             <button type="button" class="kxed-button kxed-color-primary" data-kxed-filter-submit>查询</button>
-            <button type="button" class="kxed-button kxed-color-default">重置</button>
+            <button type="button" class="kxed-button kxed-button-default">重置</button>
           </div>
         </div>
         <div class="kxed-query-filter-toggle-wrap"><button type="button" class="kxed-query-filter-toggle">展开</button></div>
@@ -216,7 +216,7 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
         </div>
         <div class="kxed-bar-filter-actions">
           <button type="button" class="kxed-button kxed-color-primary" data-kxed-filter-submit>查询</button>
-          <button type="button" class="kxed-button kxed-color-default kxed-bar-filter-advanced-trigger" data-kxed-active="true">
+          <button type="button" class="kxed-button kxed-button-default kxed-bar-filter-advanced-trigger" data-kxed-active="true">
             高级筛选 <span class="kxed-query-filter-hidden-count">2</span>
           </button>
         </div>

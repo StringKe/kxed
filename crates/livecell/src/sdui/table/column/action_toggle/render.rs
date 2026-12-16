@@ -119,8 +119,7 @@ impl ActionToggleColumn {
             panel_attrs = panel_attrs.aria("describedby", &desc_id);
         }
         let cancel = Button::make(view.cancel_label.unwrap_or_else(|| ctx.sdui("sdui-cancel")))
-            .color(Color::Default)
-            .outlined()
+            .variant_default()
             .size(Size::Sm)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");

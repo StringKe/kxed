@@ -1,8 +1,8 @@
 use super::row_control::{resolve_toggle_control, ResolvedControl};
 use super::ResourceAction;
 use crate::sdui::{
-    Action, ActionChrome, Closure, ClosureCtx, Color, MenuItem, OverlayPlacement, Popconfirm,
-    RenderSink, SchemaComponent, ToggleAction, Variant,
+    Action, ActionChrome, ClosureCtx, Color, MenuItem, OverlayPlacement, Popconfirm,
+    PositionDefault, RenderSink, SchemaComponent, Size, ToggleAction, Variant,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -25,14 +25,6 @@ impl HeaderControl {
             Self::Action(action) => action.chrome(),
             Self::Popconfirm(pop, _) => &pop.chrome,
             Self::Toggle(toggle, ..) => toggle.chrome(),
-        }
-    }
-
-    pub(super) fn chrome_mut(&mut self) -> &mut ActionChrome {
-        match self {
-            Self::Action(action) => action.chrome_mut(),
-            Self::Popconfirm(pop, _) => &mut pop.chrome,
-            Self::Toggle(toggle, ..) => toggle.chrome_mut(),
         }
     }
 
@@ -123,6 +115,19 @@ impl<T: SchemaComponent> SchemaComponent for WithRecord<T> {
     }
 }
 
+/// 页头动作区的位置默认：没写变体的资源动作画成中性 default 按钮，页头因此只有页面主入口是实心主色。
+/// Default 变体不显示颜色，只写了颜色的动作在页头是中性按钮；要在页头显示颜色就显式写变体。
+const HEADER_DEFAULT: PositionDefault = PositionDefault {
+    variant: Variant::Default,
+    size: Size::Md,
+};
+
+fn header_chrome(action: &ResourceAction, base: ActionChrome) -> ActionChrome {
+    let mut chrome = action.resolved_chrome(base);
+    chrome.position_default = HEADER_DEFAULT;
+    chrome
+}
+
 pub(super) fn build_header_control(
     action: &ResourceAction,
     method: String,
@@ -132,26 +137,25 @@ pub(super) fn build_header_control(
 ) -> HeaderControl {
     if let Some(toggle) = &action.toggle {
         let mut toggle = toggle.clone().row_bound(key.clone(), arguments.clone());
-        *toggle.chrome_mut() = action.resolved_chrome(toggle.chrome().clone());
+        *toggle.chrome_mut() = header_chrome(action, toggle.chrome().clone());
         if let Some(rec) = &record {
             toggle = toggle.with_record(rec.clone());
         }
         return HeaderControl::Toggle(Box::new(toggle), method, key, arguments, record);
     }
     if let Some(pop_cfg) = &action.popconfirm {
-        let chrome = action.resolved_chrome(action.action.chrome().clone());
+        let chrome = header_chrome(action, action.action.chrome().clone());
         let pop = pop_cfg
             .build(method, chrome, OverlayPlacement::Bottom)
-            .outlined()
             .row_bound(key, arguments);
         return HeaderControl::Popconfirm(Box::new(pop), record);
     }
     if let Some(custom) = &action.custom_popconfirm {
         let mut pop = custom.clone().row_bound(key, arguments);
         pop.chrome = if action.chrome_configured {
-            action.resolved_chrome(action.action.chrome().clone())
+            header_chrome(action, action.action.chrome().clone())
         } else {
-            action.resolved_chrome(pop.chrome)
+            header_chrome(action, pop.chrome)
         };
         return HeaderControl::Popconfirm(Box::new(pop), record);
     }
@@ -161,78 +165,9 @@ pub(super) fn build_header_control(
         .action(method)
         .key(key)
         .arguments(arguments);
-    *act.chrome_mut() = action.resolved_chrome(act.chrome().clone());
+    *act.chrome_mut() = header_chrome(action, act.chrome().clone());
     if let Some(rec) = &record {
         act = act.with_record(rec.clone());
     }
     HeaderControl::Action(Box::new(act))
-}
-
-/// 保证单页页头至多存在一个实心 `Color::Primary` 主按钮：其余实心 Primary 及非主动作的实心 Warning/Info 统一降为描边样式。
-pub(super) fn normalize_header_actions(
-    actions: Vec<HeaderControl>,
-    has_primary_link: bool,
-) -> Vec<HeaderControl> {
-    let mut primary_taken = has_primary_link;
-    let empty = ClosureCtx::empty();
-    actions
-        .into_iter()
-        .map(|control| {
-            let is_solid_primary = control.chrome().color.get(&empty) == Color::Primary
-                && control.chrome().variant.get(&empty) == Variant::Filled;
-            if primary_taken {
-                demote_secondary_primary(control)
-            } else if is_solid_primary {
-                primary_taken = true;
-                control
-            } else {
-                demote_non_primary_filled(control)
-            }
-        })
-        .collect()
-}
-
-fn demote_secondary_primary(mut control: HeaderControl) -> HeaderControl {
-    let orig_color = control.chrome().color.clone();
-    let orig_variant = control.chrome().variant.clone();
-    control.chrome_mut().color = Closure::new({
-        let orig_color = orig_color.clone();
-        let orig_variant = orig_variant.clone();
-        move |ctx| {
-            let color = orig_color.get(ctx);
-            let variant = orig_variant.get(ctx);
-            if color == Color::Primary && variant == Variant::Filled {
-                Color::Default
-            } else {
-                color
-            }
-        }
-    });
-    control.chrome_mut().variant = Closure::new(move |ctx| {
-        let color = orig_color.get(ctx);
-        let variant = orig_variant.get(ctx);
-        if variant == Variant::Filled
-            && matches!(color, Color::Primary | Color::Warning | Color::Info)
-        {
-            Variant::Outlined
-        } else {
-            variant
-        }
-    });
-    control
-}
-
-fn demote_non_primary_filled(mut control: HeaderControl) -> HeaderControl {
-    let orig_color = control.chrome().color.clone();
-    let orig_variant = control.chrome().variant.clone();
-    control.chrome_mut().variant = Closure::new(move |ctx| {
-        let color = orig_color.get(ctx);
-        let variant = orig_variant.get(ctx);
-        if variant == Variant::Filled && matches!(color, Color::Warning | Color::Info) {
-            Variant::Outlined
-        } else {
-            variant
-        }
-    });
-    control
 }

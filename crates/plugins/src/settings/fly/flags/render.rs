@@ -211,10 +211,10 @@ fn render_actions<'a>(
     let global_action = |label: &str, target: &str, color, disabled| {
         let button = Button::make(text(&ctx, label)).size(Size::Sm);
         let button = if disabled {
-            button.ghost().disabled()
+            button.subtle().disabled()
         } else {
             button
-                .outlined()
+                .outline()
                 .color(color)
                 .action(target.to_owned())
                 .arguments(vec![json!(item.name)])
@@ -236,7 +236,8 @@ fn render_actions<'a>(
     let reset = item.global.map(|_| {
         ctx.render(
             Button::make(text(&ctx, "features-reset-global"))
-                .ghost()
+                .subtle()
+                .color(Color::Gray)
                 .size(Size::Sm)
                 .action(GLOBAL_RESET.to_owned())
                 .arguments(vec![json!(item.name)]),
@@ -259,7 +260,7 @@ fn render_actions<'a>(
         ctx.render(if scope_count > 0 {
             button.light().color(Color::Info)
         } else {
-            button.ghost()
+            button.subtle().color(Color::Gray)
         })
     });
     kxed_view::view! {

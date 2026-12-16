@@ -13,24 +13,54 @@ const PALETTE: [&str; 14] = [
 ];
 const SEMANTIC: [&str; 5] = ["primary", "success", "warning", "danger", "info"];
 const SEMANTIC_SUFFIXES: [&str; 7] = [
-    "", "-hover", "-light", "-light-hover", "-light-color", "-text", "-outline-hover",
+    "",
+    "-hover",
+    "-light",
+    "-light-hover",
+    "-light-color",
+    "-text",
+    "-outline-hover",
 ];
 const SURFACES: [&str; 26] = [
-    "body", "surface", "surface-elevated", "subtle", "default-hover", "readonly", "text",
-    "bright", "muted", "placeholder", "border", "divider", "code-bg", "track", "skeleton",
-    "disabled", "disabled-color", "disabled-border", "tooltip-bg", "overlay", "mark-bg",
-    "table-head-bg", "segmented-bg", "segmented-thumb", "rating-empty", "rating-fill",
+    "body",
+    "surface",
+    "surface-elevated",
+    "subtle",
+    "default-hover",
+    "readonly",
+    "text",
+    "bright",
+    "muted",
+    "placeholder",
+    "border",
+    "divider",
+    "code-bg",
+    "track",
+    "skeleton",
+    "disabled",
+    "disabled-color",
+    "disabled-border",
+    "tooltip-bg",
+    "overlay",
+    "mark-bg",
+    "table-head-bg",
+    "segmented-bg",
+    "segmented-thumb",
+    "rating-empty",
+    "rating-fill",
 ];
 const SIZES: [&str; 5] = ["xs", "sm", "md", "lg", "xl"];
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
-const VARIANTS: [(Variant, &str); 4] = [
+const VARIANTS: [(Variant, &str); 7] = [
+    (Variant::Default, "default"),
     (Variant::Filled, "filled"),
     (Variant::Light, "light"),
-    (Variant::Outlined, "outlined"),
-    (Variant::Ghost, "ghost"),
+    (Variant::Outline, "outline"),
+    (Variant::Subtle, "subtle"),
+    (Variant::Transparent, "transparent"),
+    (Variant::White, "white"),
 ];
-const BUTTON_COLORS: [(Color, &str); 20] = [
-    (Color::Default, "default"),
+const BUTTON_COLORS: [(Color, &str); 19] = [
     (Color::Primary, "primary"),
     (Color::Success, "success"),
     (Color::Warning, "warning"),
@@ -68,7 +98,7 @@ impl LiveComponent for ThemePage {
                 <p class="foundation-lead">"tokens.css 的取值以 Mantine 9.9.1 默认主题为准，切换亮暗后逐项对照 https://mantine.dev/theming/colors/ 。"</p>
                 <div class="foundation-row" x-data="{mode: $theme.mode}">
                     @for mode in ["light", "dark", "system"] key=mode {
-                        <button type="button" class="kxed-button kxed-color-default" data-theme-mode={mode}
+                        <button type="button" class="kxed-button kxed-button-default" data-theme-mode={mode}
                             x-bind:aria-pressed={format!("mode === '{mode}'")}
                             x-on:click={format!("mode = $theme.set('{mode}')")}>{mode}</button>
                     }
@@ -127,11 +157,16 @@ fn semantic() -> impl View {
     }
 }
 
-/// 变体 × 颜色的按钮矩阵，最后一列是禁用态；变体名沿用当前 `Variant`，与 Mantine 的 filled、light、outline、subtle 一一对应。
+/// 首行是变体与颜色都不写的默认按钮；其下是变体 × 颜色矩阵，最后一列是禁用态。变体名与 Mantine Button 的 variant 一一对应，default 行颜色不参与。
 fn buttons(ctx: RenderCtx<'_>) -> impl View + '_ {
     view! {
         <h2>"Button variants"</h2>
         <div class="theme-matrix">
+            <div class="theme-row" data-theme-variant="unset">
+                <span class="theme-row-name">"unset"</span>
+                {ctx.render(Button::make("Button"))}
+                {ctx.render(Button::make("disabled").disabled())}
+            </div>
             @for (variant, vname) in VARIANTS key=vname {
                 <div class="theme-row" data-theme-variant={vname}>
                     <span class="theme-row-name">{vname}</span>

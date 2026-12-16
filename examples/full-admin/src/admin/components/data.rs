@@ -259,9 +259,14 @@ impl LiveComponent for Stocktake {
             .filter(|record| record.value()["counted"] == true)
             .count();
         let actions = ActionGroup::make([
-            Action::make("count_all").label("本页全部已盘点"),
-            Action::make("clear_counted").label("清空勾选"),
+            Action::make("count_all")
+                .variant_default()
+                .label("本页全部已盘点"),
+            Action::make("clear_counted")
+                .variant_default()
+                .label("清空勾选"),
         ])
+        .variant_default()
         .inline();
         let bar = Affix::make(Schema::new().component(actions));
         let tree = Section::make("类目")

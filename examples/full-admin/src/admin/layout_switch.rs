@@ -22,8 +22,8 @@ pub fn item(
             ctx.render(
                 Menu::make("布局")
                     .key("layout-switch")
-                    .color(Color::Default)
-                    .ghost()
+                    .color(Color::Gray)
+                    .subtle()
                     .items(items),
             ),
         );

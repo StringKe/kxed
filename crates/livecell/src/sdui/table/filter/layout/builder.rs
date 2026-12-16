@@ -155,8 +155,7 @@ fn write_footer(
     let add_label = area.text(&area.texts.add_condition);
     let mut add_attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Variant::Outlined.class().unwrap_or_default())
+        .class(Variant::Default.class())
         .attr("type", "button")
         .data("livecell-click", area.state.filters_action())
         .data(
@@ -170,8 +169,8 @@ fn write_footer(
     let clear_label = area.text(&area.texts.clear_conditions);
     let clear_attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Variant::Ghost.class().unwrap_or_default())
+        .class(Color::Gray.class())
+        .class(Variant::Subtle.class())
         .attr("type", "button")
         .data("livecell-click", area.state.filters_action())
         .data(

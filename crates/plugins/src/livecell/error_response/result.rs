@@ -49,7 +49,7 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
                     actions.component(if index == 0 {
                         link.color(Color::Primary)
                     } else {
-                        link
+                        link.variant_default()
                     })
                 });
         result = result.extra(actions);
@@ -100,7 +100,7 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
                             class={if index == 0 {
                                 "kxed-button kxed-color-primary"
                             } else {
-                                "kxed-button kxed-color-default"
+                                "kxed-button kxed-button-default"
                             }}
                         >
                             {exit.label.as_str()}

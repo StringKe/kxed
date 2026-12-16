@@ -80,7 +80,7 @@ export class KxedUiState {
       text.title,
       text.message,
       [
-        { label: text.discard, className: 'kxed-color-default kxed-button-outlined', run: () => this.leave(link, multiSort) },
+        { label: text.discard, className: 'kxed-button-default', run: () => this.leave(link, multiSort) },
         { label: text.stay, className: 'kxed-color-primary' },
       ],
       link,

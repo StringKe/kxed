@@ -6,8 +6,8 @@ use crate::fly::{
     ActionScope, ResourceAction, ResourceContract, ResourceError, ResourceProcedures,
 };
 use crate::sdui::{
-    cell_text, BadgeColumn, Color, DateColumn, PageLanguage, PreEscaped, Schema, Table, TableQuery,
-    TableSort, TableState, Text, TextColumn, Viewer,
+    cell_text, Action, BadgeColumn, Color, DateColumn, PageLanguage, PreEscaped, Schema, Table,
+    TableQuery, TableSort, TableState, Text, TextColumn, Variant, Viewer,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -168,18 +168,13 @@ impl ResourceContract for DeadLettersResource {
             "fly-dead-letters-purge-selected-done",
         ];
         vec![
-            popconfirmed(REPLAY, ActionScope::Record, Color::Default, replay),
-            popconfirmed(PURGE, ActionScope::Record, Color::Danger, purge),
-            confirmed(
-                REPLAY_SELECTED,
-                ActionScope::Bulk,
-                Color::Default,
-                replay_selected,
-            ),
+            popconfirmed(REPLAY, ActionScope::Record, None, replay),
+            popconfirmed(PURGE, ActionScope::Record, Some(Color::Danger), purge),
+            confirmed(REPLAY_SELECTED, ActionScope::Bulk, None, replay_selected),
             confirmed(
                 PURGE_SELECTED,
                 ActionScope::Bulk,
-                Color::Danger,
+                Some(Color::Danger),
                 purge_selected,
             ),
         ]
@@ -199,24 +194,35 @@ impl ResourceContract for DeadLettersResource {
 /// 一个动作的按钮、确认标题、说明与成功通知的文案 key；提交按钮与行内按钮同一文案，用户确认的就是看到的那个操作。
 type Keys = [&'static str; 4];
 
-fn popconfirmed(name: &str, scope: ActionScope, color: Color, keys: Keys) -> ResourceAction {
+/// `danger` 为 `Some` 时触发按钮是该色的实心按钮，确认键同色；`None` 时触发按钮保持资源动作的 default 变体，确认键是主色。
+fn trigger(action: Action, danger: Option<Color>) -> Action {
+    match danger {
+        Some(color) => action.variant(Variant::Filled).color(color),
+        None => action,
+    }
+}
+
+fn popconfirmed(
+    name: &str,
+    scope: ActionScope,
+    danger: Option<Color>,
+    keys: Keys,
+) -> ResourceAction {
     let [label, heading, description, done] = keys;
     ResourceAction::new(name, scope)
-        .configure(|action| action.label(msg(label)).color(color))
+        .configure(|action| trigger(action.label(msg(label)), danger))
         .popconfirm(msg(heading))
         .confirm_description(msg(description))
-        .confirm_color(color)
+        .confirm_color(danger.unwrap_or(Color::Primary))
         .confirm_label(msg(label))
         .success_notification(Text::msg(done))
 }
 
-fn confirmed(name: &str, scope: ActionScope, color: Color, keys: Keys) -> ResourceAction {
+fn confirmed(name: &str, scope: ActionScope, danger: Option<Color>, keys: Keys) -> ResourceAction {
     let [label, heading, description, done] = keys;
     ResourceAction::new(name, scope)
         .configure(|action| {
-            action
-                .label(msg(label))
-                .color(color)
+            trigger(action.label(msg(label)), danger)
                 .requires_confirmation()
                 .modal_heading(msg(heading))
                 .modal_description(msg(description))

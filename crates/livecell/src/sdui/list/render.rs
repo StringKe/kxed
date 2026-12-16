@@ -229,15 +229,12 @@ fn render_toolbar(
             .render_schema(ctx, sink);
         return;
     }
-    let mut btn_class = format!(
-        "{} {}",
+    let btn_class = format!(
+        "{} {} {}",
         ElementKind::BUTTON.default_classes(),
-        Color::Default.class()
+        Color::Gray.class(),
+        Variant::Subtle.class()
     );
-    if let Some(variant) = Variant::Ghost.class() {
-        btn_class.push(' ');
-        btn_class.push_str(variant);
-    }
     let target = list.state.selected_target();
     let update_value = json!(keys).to_string();
     let disabled = keys.is_empty();

@@ -18,7 +18,7 @@ fn layout_card(name: &'static str, summary: &'static str, base: &'static str) ->
     Card::make().title(name).surface(Surface::Auto).schema(
         Schema::new()
             .view(summary)
-            .component(Link::make("进入", base).button().outlined()),
+            .component(Link::make("进入", base).button().variant_default()),
     )
 }
 

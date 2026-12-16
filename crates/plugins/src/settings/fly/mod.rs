@@ -273,7 +273,7 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
             let mut alert = Alert::error(error.clone());
             if self.conflict {
                 let reload = Link::make(text(&ctx, "settings-reload"), self.location.clone());
-                alert = alert.actions(Schema::new().component(reload.button()));
+                alert = alert.actions(Schema::new().component(reload.variant_default()));
             }
             ctx.render(alert)
         });

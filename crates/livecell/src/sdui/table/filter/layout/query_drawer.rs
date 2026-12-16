@@ -2,7 +2,7 @@
 
 use super::{filter_layout_style, FilterArea};
 use crate::sdui::overlay::drawer_field;
-use crate::sdui::schema::{Color, ElementKind};
+use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::value::boolean_state;
 use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
@@ -75,7 +75,7 @@ pub(crate) fn trigger(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     let active = area.active_count();
     let attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
+        .class(Variant::Default.class())
         .class("kxed-query-filter-trigger")
         .attr("type", "button")
         .aria("haspopup", "dialog")
@@ -99,7 +99,6 @@ pub(crate) fn trigger(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
 pub(super) fn write_head(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     let close_attrs = AttrBag::new()
         .class("kxed-close-button")
-        .class(Color::Default.class())
         .attr("type", "button")
         .aria("label", area.text(&area.texts.close))
         .attr("x-on:click", "kxedSet(false)");

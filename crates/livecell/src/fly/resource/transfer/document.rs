@@ -151,7 +151,7 @@ pub(super) fn result(
             let link = Link::make(exit.label.clone(), exit.href.clone()).button();
             actions.component(match index {
                 0 => link.color(Color::Primary),
-                _ => link,
+                _ => link.variant_default(),
             })
         });
     let mut view = ResultView::make(status).title(title).extra(actions);
@@ -215,9 +215,9 @@ pub(super) fn upload_form(
                     {&submit_label}
                 </button>
                 {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
-                    s.render(Link::make(cancel_label.clone(), cancel.to_string()).button());
+                    s.render(Link::make(cancel_label.clone(), cancel.to_string()).variant_default());
                     for link in template_links {
-                        s.render(Link::make(link.label.clone(), link.href.clone()).button());
+                        s.render(Link::make(link.label.clone(), link.href.clone()).variant_default());
                     }
                 })}
             </div>
@@ -239,7 +239,7 @@ pub(super) fn error_receipt_form(
             <div class="kxed-account-actions">
                 @for (id, label) in formats key=*id {
                     <button
-                        class="kxed-button"
+                        class="kxed-button kxed-button-default"
                         type="submit"
                         name="format"
                         value=*id

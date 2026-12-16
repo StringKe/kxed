@@ -8,8 +8,8 @@ pub(crate) const INLINE_ACTION: &str = "kxed-table-inline-action";
 pub(crate) fn inline_button_attrs() -> AttrBag {
     AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Variant::Ghost.class().unwrap_or_default())
+        .class(Color::Gray.class())
+        .class(Variant::Subtle.class())
         .class(INLINE_ACTION)
         .attr("type", "button")
 }

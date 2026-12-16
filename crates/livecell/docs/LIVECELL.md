@@ -46,7 +46,7 @@ fn browser() -> impl View {
             <p>"主题："<span x-text="$theme.resolved"></span></p>
             <button
                 type="button"
-                class="kxed-button kxed-color-default kxed-button-outlined"
+                class="kxed-button kxed-button-default"
                 x-on:click="$theme.toggle()"
             >
                 "切换主题"
@@ -54,14 +54,14 @@ fn browser() -> impl View {
             <p>"存储值："<span x-text="$get('browser_choice')"></span></p>
             <button
                 type="button"
-                class="kxed-button kxed-color-default kxed-button-outlined"
+                class="kxed-button kxed-button-default"
                 x-on:click="$set('browser_choice', 'dark')"
             >
                 "设置 browser_choice"
             </button>
             <button
                 type="button"
-                class="kxed-button kxed-color-default kxed-button-outlined"
+                class="kxed-button kxed-button-default"
                 data-livecell-copy="cargo run --locked -p kxed-example-site"
             >
                 "复制运行命令"
@@ -457,7 +457,7 @@ fn message_row(id: u64) -> impl View {
     let remove = Button::make("删除")
         .action("message_remove")
         .arguments([json!(id)])
-        .ghost()
+        .subtle()
         .size(Size::Sm);
     view! {
         <li data-kxed-stream-key={id.to_string()}>
@@ -546,7 +546,7 @@ fn append_message(ctx: &mut EventCtx<'_>, id: u64, body: &str) {
 | 规则名 | 触发条件 | 修复方式 |
 | --- | --- | --- |
 | `NestedCard` | 显式 `card` 容器嵌套在 `card`、`filled` 或顶层 `auto` 容器内 | 内层改用 `Surface::Plain` / `Surface::Filled`，或移除外层多余卡片 |
-| `MultiplePrimary` | 同一操作区（页头、表单底部、工具栏、弹窗页脚或单行 `tr`）内可见主按钮超过 1 个 | 仅保留一个主按钮，其余改为 `default`、`outlined` 或 `ghost` |
+| `MultiplePrimary` | 同一操作区（页头、表单底部、工具栏、弹窗页脚或单行 `tr`）内可见主按钮超过 1 个 | 仅保留一个主按钮，其余改为 `default`、`outline` 或 `subtle` 变体 |
 | `MultipleH1` | 页面主体（不含弹窗、抽屉与 `<template>`）出现多个 `h1` | 页面主标题保留唯一 `h1`，区块标题改用 `h2` |
 | `HeadingSkip` | 同一作用域内标题层级跳跃（如 `h1` 后直接接 `h3`） | 补齐中间层级或按顺序逐级递增 |
 | `UnlabeledControl` | 按钮/链接无可见文本或 `aria-label`/`title`，或输入控件未关联 `label` | 为纯图标按钮补充 `aria-label` 与 tooltip，为输入框绑定 `<label>` |
@@ -635,7 +635,7 @@ impl LiveComponent for Counter {
         view! {
             <p>"计数："<span>{self.count}</span></p>
             {ctx.render(Button::make("加一").action("counter_add").primary())}
-            {ctx.render(Button::make("重置").action("counter_reset").outlined())}
+            {ctx.render(Button::make("重置").action("counter_reset").outline())}
         }
     }
 }
@@ -1027,7 +1027,7 @@ impl LiveComponent for Ticker {
         (
             ctx.render(Progress::make(f64::from(self.percent)).label("服务端每秒推送一拍")),
             ctx.render(Button::make(label).action("ticker_toggle").primary()),
-            ctx.render(Button::make("重置").action("ticker_reset").outlined()),
+            ctx.render(Button::make("重置").action("ticker_reset").outline()),
         )
     }
 }

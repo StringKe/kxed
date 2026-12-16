@@ -156,7 +156,7 @@ pub(super) fn render(
                             </span>
                         }
                     </div>
-                    <a class="kxed-button kxed-color-default kxed-account-back" href={href}>{label}</a>
+                    <a class="kxed-button kxed-button-default kxed-account-back" href={href}>{label}</a>
                 </div>
             </header>
             <div class="kxed-account-shell">

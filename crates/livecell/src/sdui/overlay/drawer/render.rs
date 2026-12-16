@@ -3,7 +3,7 @@
 use super::{drawer_field, Drawer};
 use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::overlay::{drawer_style, state_key};
-use crate::sdui::schema::{ClosureCtx, Color};
+use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
     push_assets, push_style, AttrBag, AttrBagExt, Button, HtmlBuffer, Lazy, RenderSink, RenderSsr,
 };
@@ -223,11 +223,7 @@ fn write_panel(
 fn write_header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, sink: &mut RenderSink<'_>) {
     let heading = drawer.heading.get(ctx);
     let close_label = drawer.closable.then(|| drawer.close_label.get(ctx));
-    let close_class = format!(
-        "kxed-drawer-close kxed-close-button {}",
-        Color::Default.class()
-    );
-    let close_class_ref = close_class.as_str();
+    let close_class_ref = "kxed-drawer-close kxed-close-button";
     crate::view! {
         <header class="kxed-drawer-header">
             <h2 id={ids.heading.as_str()} class="kxed-drawer-heading">{heading}</h2>

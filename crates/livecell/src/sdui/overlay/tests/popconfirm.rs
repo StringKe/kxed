@@ -82,7 +82,7 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
     let tag_end = tag_start + html[tag_start..].find('>').expect("cancel tag end");
     let cancel_tag = &html[tag_start..tag_end];
     assert!(
-        cancel_tag.contains("kxed-color-default") && cancel_tag.contains("kxed-button-outlined"),
+        cancel_tag.contains("kxed-button-default"),
         "neutral cancel: {cancel_tag}"
     );
 }

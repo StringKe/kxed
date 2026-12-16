@@ -86,7 +86,7 @@ pub(in crate::livecell::fly::http) fn append_enrollment_material(
                 <div class="kxed-actions">
                     <button
                         type="button"
-                        class="kxed-button kxed-button-outlined"
+                        class="kxed-button kxed-button-default"
                         data-kxed-size="sm"
                         data-livecell-copy={joined_codes.as_str()}
                     >

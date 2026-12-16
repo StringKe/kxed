@@ -49,6 +49,7 @@ pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str) -> impl View + 'a {
         Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
     ]);
     let save = Action::make("save")
+        .variant_default()
         .label("Save")
         .modal(Modal::make("Save profile").description("Persist the current server state"));
 
@@ -74,7 +75,7 @@ pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str) -> impl View + 'a {
 
 /// 带分组标题的菜单，浏览器回归据此核对菜单项与分组标题的内边距，以及禁用链接不导航、漫游时被跳过。
 fn page_links() -> Menu {
-    Menu::make("Page links").group(
+    Menu::make("Page links").variant_default().group(
         "Browse",
         [
             MenuItem::link(Link::make("Users", "/users")),
@@ -100,6 +101,7 @@ fn record_actions() -> ActionGroup {
                 .schema(Schema::new().component(TextInput::make("reason").label("Reason").live())),
         ),
     ])
+    .variant_default()
     .label("Record actions")
 }
 

@@ -145,12 +145,12 @@ fn confirmation_shorthands_configure_a_single_modal() {
         .split("<button")
         .find(|button| button.contains(">Keep<"))
         .expect("cancel button");
-    assert!(cancel.contains("kxed-color-default") && cancel.contains("kxed-button-outlined"));
+    assert!(cancel.contains("kxed-button-default"));
     let submit = html
         .split("<button")
         .find(|button| button.contains(">Purge now<"))
         .expect("submit button");
-    assert!(submit.contains("kxed-color-danger") && !submit.contains("kxed-button-outlined"));
+    assert!(submit.contains("kxed-color-danger kxed-button-filled"));
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use super::status::finish_icon;
 use super::{Progress, StepStatus, StepsVariant, Wizard};
 use crate::sdui::schema::nested::collecting;
-use crate::sdui::schema::{Color, ElementKind, Variant};
+use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::{AttrBag, AttrBagExt, ClosureCtx, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl Wizard {
@@ -187,13 +187,13 @@ impl Wizard {
     ) {
         let step = params(&[ctx.item_path(name).into()]);
         let prev = (progress.active > 0).then(|| {
-            let attrs = step_button_attrs(Variant::Outlined, Color::Default)
+            let attrs = step_button_attrs(Variant::Default)
                 .data("livecell-click", crate::sdui::FIELD_PREV)
                 .data("livecell-params", &step);
             (attrs, self.previous_label.get(ctx))
         });
         let next = (progress.active < progress.last).then(|| {
-            let mut attrs = step_button_attrs(Variant::Filled, Color::Primary)
+            let mut attrs = step_button_attrs(Variant::Filled)
                 .data("livecell-click", crate::sdui::FIELD_NEXT)
                 .data("livecell-params", &step)
                 .data("livecell-validate", "");
@@ -220,15 +220,12 @@ fn errors_id(dom: &str) -> String {
     format!("{dom}-wizard-errors")
 }
 
-fn step_button_attrs(variant: Variant, color: Color) -> AttrBag {
-    let mut attrs = AttrBag::new()
+/// 与 Mantine Stepper 示例一致：上一步是 default，下一步是默认的主色 filled。
+fn step_button_attrs(variant: Variant) -> AttrBag {
+    AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(color.class())
-        .attr("type", "button");
-    if let Some(variant) = variant.class() {
-        attrs = attrs.class(variant);
-    }
-    attrs
+        .class(variant.class())
+        .attr("type", "button")
 }
 
 fn params(values: &[serde_json::Value]) -> String {

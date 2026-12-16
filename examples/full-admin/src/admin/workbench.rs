@@ -118,7 +118,11 @@ impl DashboardWidget for Notice {
             ("上下架与预警", quick_edit::PATH),
         ];
         let schema = links.iter().fold(Schema::new(), |schema, (label, path)| {
-            schema.component(Link::make(*label, self.0.url(path)).button().outlined())
+            schema.component(
+                Link::make(*label, self.0.url(path))
+                    .button()
+                    .variant_default(),
+            )
         });
         struct NoticeBody {
             notice_html: String,

@@ -82,11 +82,6 @@
   gap: var(--kxed-space-2);
 }
 
-/* 行内表格操作按钮保持扁平，不叠卡片阴影。 */
-.kxed-fly .kxed-table-row-actions .kxed-button.kxed-color-default:not(.kxed-button-ghost) {
-  box-shadow: none;
-}
-
 /* ContentWidth::Full 下解除含表单页的强制居中窄列，让页面与表单铺满主内容区；单页或表单加 data-kxed-form-width="narrow" 可显式回退居中窄宽。 */
 .kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page:has(.kxed-resource-form),
 .kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page:has(.kxed-resource-form > .kxed-wizard) {

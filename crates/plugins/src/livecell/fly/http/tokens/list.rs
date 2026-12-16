@@ -76,7 +76,7 @@ pub(super) fn token_list(
                                                             .iter()
                                                             .find(|item| item.code == *code)
                                                             .map_or_else(|| code.clone(), |item| item.label.clone());
-                                                        (label, Color::Default)
+                                                        (label, Color::Gray)
                                                     };
                                                     {Badge::make(label).color(color).size(Size::Sm)}
                                                 }
@@ -102,7 +102,7 @@ pub(super) fn token_list(
                                     <td class="kxed-fly-pat-actions-cell">
                                         <details class="kxed-fly-pat-details">
                                             <summary
-                                                class="kxed-button kxed-button-outlined kxed-color-danger"
+                                                class="kxed-button kxed-button-outline kxed-color-danger"
                                                 data-kxed-size="sm"
                                             >
                                                 {revoke_label_str}

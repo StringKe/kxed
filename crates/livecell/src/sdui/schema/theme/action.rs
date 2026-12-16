@@ -5,7 +5,7 @@ use super::kind::ElementKind;
 impl ElementKind {
     pub const BUTTON: Self = Self::new("kxed-button");
     pub const LINK: Self = Self::new("kxed-link");
-    pub const PASSWORD_REVEAL: Self = Self::new("kxed-button kxed-button-ghost");
+    pub const PASSWORD_REVEAL: Self = Self::new("kxed-button kxed-button-subtle kxed-color-gray");
 }
 
 /// 动作组把多个动作收进一个 Menu，避免行内堆一排按钮。icon、badge 与 tooltip 是挂在触发器上的三个装饰位，互不嵌套。

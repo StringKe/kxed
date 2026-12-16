@@ -21,18 +21,16 @@ fn navigational_presets_dispatch_directly_without_a_modal() {
     let edit = EditAction::make().render_to_string();
     assert!(edit.contains("data-livecell-click=\"edit\""));
     assert!(edit.contains(">Edit<"));
-    assert!(edit.contains("kxed-button-outlined"));
-    assert!(edit.contains("kxed-color-default"));
+    assert!(edit.contains("kxed-button-default"));
     assert!(!edit.contains("role=\"dialog\""));
 
     let view = ViewAction::named("inspect").render_to_string();
     assert!(view.contains("data-livecell-click=\"inspect\""));
     assert!(view.contains(">View<"));
-    assert!(view.contains("kxed-color-default"));
-    assert!(!view.contains("kxed-color-gray"));
+    assert!(view.contains("kxed-button-default"));
 
     let create = CreateAction::make().render_to_string();
     assert!(create.contains("data-livecell-click=\"create\""));
     assert!(create.contains(">Create<"));
-    assert!(!create.contains("kxed-button-outlined"));
+    assert!(create.contains("kxed-color-primary kxed-button-filled"));
 }

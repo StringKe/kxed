@@ -3,9 +3,9 @@
 use super::state::{ListPaging, ListState};
 use super::List;
 use crate::sdui::pagination::markup::{self, Step};
-use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
+use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Variant};
 use crate::sdui::table::LoadStatus;
-use crate::sdui::{push_style, view, AttrBagExt, Color, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{push_style, view, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 一次渲染展示的状态。临时失败保留了上一次的记录时，错误与记录同时展示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,7 +139,7 @@ pub(super) fn render_pagination(list: &List, ctx: &ClosureCtx<'_>, sink: &mut Re
         let btn_class = format!(
             "{} {}",
             ElementKind::BUTTON.default_classes(),
-            Color::Default.class()
+            Variant::Default.class()
         );
         let more_label = texts.more.get(ctx);
         view! {

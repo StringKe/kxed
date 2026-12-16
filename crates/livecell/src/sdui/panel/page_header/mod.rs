@@ -86,7 +86,7 @@ impl HelpAction {
             );
         let trigger_attrs = AttrBag::new()
             .attr("type", "button")
-            .class("kxed-button kxed-page-help-trigger")
+            .class("kxed-button kxed-button-default kxed-page-help-trigger")
             .attr("x-ref", "kxedActionTrigger")
             .attr("x-on:click", "show('panel')")
             .aria("haspopup", "dialog")

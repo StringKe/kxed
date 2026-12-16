@@ -86,7 +86,7 @@ fn a_link_drawn_as_a_button_shares_the_button_geometry() {
         .size(Size::Sm)
         .render_to_string();
     assert!(
-        primary.starts_with("<a class=\"kxed-button kxed-color-primary\""),
+        primary.starts_with("<a class=\"kxed-button kxed-color-primary kxed-button-filled\""),
         "{primary}"
     );
     assert!(primary.contains("data-kxed-size=\"sm\""), "{primary}");
@@ -96,15 +96,15 @@ fn a_link_drawn_as_a_button_shares_the_button_geometry() {
     assert!(!primary.contains("disabled"), "{primary}");
     let outlined = Link::make("Back", "/orders")
         .button()
-        .outlined()
+        .outline()
         .render_to_string();
-    assert!(outlined.contains("kxed-button-outlined"), "{outlined}");
+    assert!(outlined.contains("kxed-button-outline"), "{outlined}");
     let implied = Link::make("Docs", "/docs")
         .size(Size::Sm)
-        .outlined()
+        .outline()
         .render_to_string();
     assert!(implied.starts_with("<a class=\"kxed-button"), "{implied}");
-    assert!(implied.contains("kxed-button-outlined"), "{implied}");
+    assert!(implied.contains("kxed-button-outline"), "{implied}");
     assert!(implied.contains("data-kxed-size=\"sm\""), "{implied}");
     assert!(!implied.contains("kxed-link"), "{implied}");
     let text = Link::make("Docs", "/docs").render_to_string();
@@ -113,15 +113,28 @@ fn a_link_drawn_as_a_button_shares_the_button_geometry() {
 }
 
 #[test]
-fn buttons_are_neutral_unless_primary_is_explicit() {
-    let plain = Button::make("Cancel").render_to_string();
-    assert!(plain.contains("kxed-color-default"), "{plain}");
-    assert!(!plain.contains("kxed-color-primary"), "{plain}");
+fn buttons_default_to_filled_primary_and_variant_and_color_are_independent() {
+    let plain = Button::make("Save").render_to_string();
+    assert!(plain.contains("kxed-color-primary"), "{plain}");
+    assert!(plain.contains("kxed-button-filled"), "{plain}");
     let action = Action::make("export").label("Export").render_to_string();
-    assert!(action.contains("kxed-color-default"), "{action}");
-    let primary = Button::make("Save").primary().render_to_string();
-    assert!(primary.contains("kxed-color-primary"), "{primary}");
-    assert!(!primary.contains("kxed-color-default"), "{primary}");
+    assert!(
+        action.contains("kxed-color-primary kxed-button-filled"),
+        "{action}"
+    );
+    let danger = Button::make("Delete").danger().render_to_string();
+    assert!(
+        danger.contains("kxed-color-danger kxed-button-filled"),
+        "{danger}"
+    );
+    let neutral = Button::make("Cancel").variant_default().render_to_string();
+    assert!(neutral.contains("kxed-button-default"), "{neutral}");
+    assert!(!neutral.contains("kxed-button-filled"), "{neutral}");
+    let outline = Button::make("Archive").outline().render_to_string();
+    assert!(
+        outline.contains("kxed-color-primary kxed-button-outline"),
+        "{outline}"
+    );
 }
 
 #[test]

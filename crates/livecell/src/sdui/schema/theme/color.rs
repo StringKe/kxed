@@ -71,8 +71,6 @@ impl Color {
     pub const Info: Self = Self::custom("kxed-color-info")
         .with_var("var(--kxed-info)")
         .with_text("var(--kxed-info-text)");
-    /// 中性外观：次要按钮、取消与表头操作用它，`Gray` 是有色阶的灰。
-    pub const Default: Self = Self::custom("kxed-color-default").with_var("var(--kxed-text)");
     pub const Dark: Self = Self::custom("kxed-color-dark")
         .with_var("var(--kxed-dark-6)")
         .with_text("var(--kxed-dark-text)");

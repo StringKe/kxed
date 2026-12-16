@@ -86,7 +86,7 @@ function showExpiredBanner(body: HTMLElement) {
     saveFormDraft(document)
     window.location.reload()
   })
-  const dismiss = node('button', { type: 'button', className: 'kxed-button kxed-expired-dismiss', textContent: dismissText })
+  const dismiss = node('button', { type: 'button', className: 'kxed-button kxed-button-default kxed-expired-dismiss', textContent: dismissText })
   const actions = node('div', { className: 'kxed-expired-actions' }, {}, reload, dismiss)
   const banner = node(
     'div',

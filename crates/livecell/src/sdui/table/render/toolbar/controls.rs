@@ -5,7 +5,6 @@ use super::super::Frame;
 use super::{labelled_select, wired_select};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::pagination::markup;
-use crate::sdui::schema::Color;
 use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::url::KEY_PER_PAGE;
 use crate::sdui::{Button, RenderSink};
@@ -17,8 +16,7 @@ pub(super) fn refresh_button(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     }
     let label = frame.table.toolbar.refresh_label.get(&frame.ctx);
     Button::make(label)
-        .color(Color::Default)
-        .outlined()
+        .variant_default()
         .icon(crate::sdui::icons::refresh())
         .action(frame.state.reload_action())
         .render_with_context(&frame.ctx, sink);

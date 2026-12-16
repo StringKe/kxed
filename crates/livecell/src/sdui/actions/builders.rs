@@ -79,7 +79,7 @@ macro_rules! action_chrome_builders {
                 self.chrome.color = color.into_closure();
                 self
             }
-            /// 缺省颜色是中性的 `Color::Default`，主按钮要显式声明；一个按钮区最多一个。
+            /// `primary`、`danger`、`warning` 只设颜色，不改变体。
             pub fn primary(self) -> Self {
                 self.color($crate::sdui::Color::Primary)
             }
@@ -134,21 +134,33 @@ macro_rules! action_control_builders {
                 mut self,
                 size: impl $crate::sdui::IntoClosure<$crate::sdui::Size>,
             ) -> Self {
-                self.chrome.size = size.into_closure();
+                let size = size.into_closure();
+                self.chrome.size = $crate::sdui::Closure::new(move |ctx| Some(size.get(ctx)));
                 self
             }
             pub fn variant(
                 mut self,
                 variant: impl $crate::sdui::IntoClosure<$crate::sdui::Variant>,
             ) -> Self {
-                self.chrome.variant = variant.into_closure();
+                let variant = variant.into_closure();
+                self.chrome.variant = $crate::sdui::Closure::new(move |ctx| Some(variant.get(ctx)));
                 self
             }
-            pub fn outlined(self) -> Self {
-                self.variant($crate::sdui::Variant::Outlined)
+            /// 中性按钮，对应 Mantine 的 `variant="default"`；方法名避开 `Default::default`。
+            pub fn variant_default(self) -> Self {
+                self.variant($crate::sdui::Variant::Default)
             }
-            pub fn ghost(self) -> Self {
-                self.variant($crate::sdui::Variant::Ghost)
+            pub fn transparent(self) -> Self {
+                self.variant($crate::sdui::Variant::Transparent)
+            }
+            pub fn white(self) -> Self {
+                self.variant($crate::sdui::Variant::White)
+            }
+            pub fn outline(self) -> Self {
+                self.variant($crate::sdui::Variant::Outline)
+            }
+            pub fn subtle(self) -> Self {
+                self.variant($crate::sdui::Variant::Subtle)
             }
             pub fn light(self) -> Self {
                 self.variant($crate::sdui::Variant::Light)

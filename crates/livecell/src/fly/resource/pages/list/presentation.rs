@@ -8,7 +8,7 @@ use crate::sdui::actions::Link;
 use crate::sdui::table::{LoadStatus, TableState};
 use crate::sdui::{
     cell_text, Closure, ClosureCtx, Color, EmptyState, MessageArg, RouteSkeleton, Schema,
-    StatusView, Table, TableQuery, Text, ViewState,
+    StatusView, Table, TableQuery, Text, Variant, ViewState,
 };
 
 /// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。
@@ -176,7 +176,7 @@ impl<R: ResourceContract> ListPage<R> {
         }
         if self.trash {
             if let Some(back) = self.back_link() {
-                table = table.forbidden_actions([back.button()]);
+                table = table.forbidden_actions([back.variant_default()]);
             }
             return self.trash_table(table);
         }
@@ -221,10 +221,10 @@ impl<R: ResourceContract> ListPage<R> {
                     msg("fly-clear-filters"),
                     self.attach_embedded_relation(self.table.clear_all_filters_url()),
                 )
-                .button()]);
+                .variant_default()]);
         }
         if let Some(back) = self.back_link() {
-            table = table.forbidden_actions([back.button()]);
+            table = table.forbidden_actions([back.variant_default()]);
         }
         let table = self.apply_inline_editability(table);
         // 本页没有一行能删时不带删除，没有其他行操作的只读列表因此不生成空的固定操作列。
@@ -314,6 +314,7 @@ impl<R: ResourceContract> ListPage<R> {
         if creates && !self.trash && !self.first_use() {
             header.primary = Some(
                 Link::make(self.create_label(), self.create_url())
+                    .variant(Variant::Filled)
                     .color(Color::Primary)
                     .skeleton(RouteSkeleton::Form),
             );

@@ -39,7 +39,7 @@ pub(super) fn build_table(
             ("record", Color::Info),
             ("auth", Color::Warning),
             ("authz_change", Color::Primary),
-            ("authz_decision", Color::Default),
+            ("authz_decision", Color::Gray),
             ("denied", Color::Danger),
         ])
         .quick_filter()
@@ -80,7 +80,7 @@ pub(super) fn build_table(
             ("export", Color::Info),
             ("import", Color::Info),
             ("login", Color::Info),
-            ("logout", Color::Default),
+            ("logout", Color::Gray),
             ("delete", Color::Danger),
             ("disable", Color::Danger),
             ("deny", Color::Danger),

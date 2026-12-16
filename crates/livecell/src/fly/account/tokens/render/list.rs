@@ -19,7 +19,7 @@ pub(super) fn list_card<'a>(page: &'a ApiTokensPage, ctx: &'a RenderCtx<'a>) -> 
                 <div class="kxed-fly-pat-revoke-confirm">
                     {(
                         ctx.render(Alert::error(t(error.message_key()))),
-                        ctx.render(Button::make(t("fly-try-again")).action(ACTION_RETRY.to_owned())),
+                        ctx.render(Button::make(t("fly-try-again")).variant_default().action(ACTION_RETRY.to_owned())),
                     )}
                 </div>
             } else if page.tokens.is_empty() {
@@ -85,7 +85,7 @@ fn token_row<'a>(
                                     .iter()
                                     .find(|item| item.code == *code)
                                     .map_or_else(|| code.clone(), |item| item.label.clone());
-                                (label, Color::Default)
+                                (label, Color::Gray)
                             };
                             s.render(ctx.render(Badge::make(label).color(color)));
                         }
@@ -116,6 +116,7 @@ fn token_row<'a>(
                                     .action(ACTION_CONFIRM_REVOKE.to_owned())
                                     .arguments(vec![json!(token.id)])),
                                 ctx.render(Button::make(t("fly-cancel"))
+                                    .variant_default()
                                     .size(Size::Sm)
                                     .action(ACTION_CANCEL_REVOKE.to_owned())),
                             )}
@@ -123,7 +124,7 @@ fn token_row<'a>(
                     </div>
                 } else {
                     {ctx.render(Button::make(t("fly-api-tokens-revoke"))
-                        .ghost()
+                        .subtle()
                         .color(Color::Danger)
                         .size(Size::Sm)
                         .action(ACTION_ASK_REVOKE.to_owned())

@@ -3,7 +3,7 @@
 
 use super::{ActionKind, ActionScope, ResourceAction};
 use crate::fly::i18n::msg;
-use crate::sdui::{Action, Color, Text};
+use crate::sdui::{Action, Text};
 
 /// `authorize_action` 收到的动作名。
 pub(crate) const EXPORT: &str = "export";
@@ -24,7 +24,7 @@ impl ExportAction {
         let name = format!("{EXPORT}-{format_id}");
         let label = label.into();
         let mut action = ResourceAction::new(name, ActionScope::Page)
-            .configure(|action: Action| action.label(label).color(Color::Default));
+            .configure(|action: Action| action.label(label));
         action.kind = ActionKind::Export;
         action.export_format = Some(format_id);
         action
@@ -43,7 +43,7 @@ impl ImportAction {
 
 fn builtin(name: &str, kind: ActionKind, label: &'static str) -> ResourceAction {
     let mut action = ResourceAction::new(name, ActionScope::Page)
-        .configure(|action: Action| action.label(msg(label)).color(Color::Default));
+        .configure(|action: Action| action.label(msg(label)));
     action.kind = kind;
     action
 }

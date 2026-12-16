@@ -1,3 +1,4 @@
+use crate::action_positions::ActionPositions;
 use crate::notes::Notes;
 use kxed::plugins::livecell::fly::{Panel, PanelAccess};
 use kxed::plugins::livecell::sdui::{Brand, LivecellRuntime, MountError, Viewer};
@@ -12,7 +13,11 @@ impl PanelAccess for PublicDemoAccess {
     }
 }
 
-pub fn register(runtime: &LivecellRuntime, notes: Notes) -> Result<(), MountError> {
+pub fn register(
+    runtime: &LivecellRuntime,
+    notes: Notes,
+    action_positions: ActionPositions,
+) -> Result<(), MountError> {
     Panel::new("notes", "/", Arc::new(PublicDemoAccess))
         .brand(
             Brand::make("Notes")
@@ -20,5 +25,6 @@ pub fn register(runtime: &LivecellRuntime, notes: Notes) -> Result<(), MountErro
                 .url("/notes"),
         )
         .resource(notes)
+        .resource(action_positions)
         .register(runtime)
 }

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::sdui::icons;
 use crate::sdui::overlay::drawer_field;
-use crate::sdui::schema::{Color, ElementKind};
+use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::table::filter::TableFilter;
 use crate::sdui::table::state::FILTER_RESET;
 use crate::sdui::value::boolean_state;
@@ -139,7 +139,7 @@ fn write_drawer_trigger(area: &FilterArea<'_>, adv_active: usize, sink: &mut Ren
     let open = drawer_open(area);
     let mut attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
+        .class(Variant::Default.class())
         .class("kxed-bar-filter-advanced-trigger")
         .attr("type", "button")
         .aria("haspopup", "dialog")
@@ -194,7 +194,6 @@ fn write_drawer(
     );
     let close_attrs = AttrBag::new()
         .class("kxed-close-button")
-        .class(Color::Default.class())
         .attr("type", "button")
         .aria("label", area.text(&area.texts.close))
         .attr("x-on:click", "kxedSet(false)");

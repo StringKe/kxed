@@ -70,7 +70,7 @@ pub(super) fn render_recovery_codes_card(
             <div class="kxed-actions">
                 <button
                     type="button"
-                    class="kxed-button kxed-button-outlined"
+                    class="kxed-button kxed-button-default"
                     data-kxed-size="sm"
                     data-livecell-copy={joined.as_str()}
                 >

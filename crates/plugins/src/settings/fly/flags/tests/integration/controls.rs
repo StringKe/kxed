@@ -189,39 +189,39 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
     );
     assert!(!legacy_row.contains("kxed-features-label"), "{legacy_row}");
 
-    // 3. 生效态按钮主次：克制 outlined/ghost，禁止无间距红绿实心按钮硬贴
+    // 3. 生效态按钮主次：克制 outline/subtle，禁止无间距红绿实心按钮硬贴
     assert!(
         billing_row.contains("kxed-features-actions"),
         "{billing_row}"
     );
     assert!(
-        billing_row.contains("kxed-color-success kxed-button-outlined"),
+        billing_row.contains("kxed-color-success kxed-button-outline"),
         "{billing_row}"
     );
     assert!(
-        billing_row.contains("kxed-color-danger kxed-button-outlined"),
+        billing_row.contains("kxed-color-danger kxed-button-outline"),
         "{billing_row}"
     );
     assert!(!billing_row.contains("disabled"), "{billing_row}");
 
-    // 默认全量关闭：开启可用 outlined，关闭为 disabled
+    // 默认全量关闭：开启可用 outline，关闭为 disabled
     assert!(
-        dark_row.contains("kxed-color-success kxed-button-outlined"),
+        dark_row.contains("kxed-color-success kxed-button-outline"),
         "{dark_row}"
     );
     assert!(
-        !dark_row.contains("kxed-color-danger kxed-button-outlined"),
+        !dark_row.contains("kxed-color-danger kxed-button-outline"),
         "{dark_row}"
     );
     assert!(dark_row.contains("disabled"), "{dark_row}");
 
-    // 默认全量开启：关闭可用 outlined，开启为 disabled
+    // 默认全量开启：关闭可用 outline，开启为 disabled
     assert!(
-        !legacy_row.contains("kxed-color-success kxed-button-outlined"),
+        !legacy_row.contains("kxed-color-success kxed-button-outline"),
         "{legacy_row}"
     );
     assert!(
-        legacy_row.contains("kxed-color-danger kxed-button-outlined"),
+        legacy_row.contains("kxed-color-danger kxed-button-outline"),
         "{legacy_row}"
     );
     assert!(legacy_row.contains("disabled"), "{legacy_row}");

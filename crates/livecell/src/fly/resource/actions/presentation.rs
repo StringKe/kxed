@@ -151,7 +151,7 @@ impl SchemaComponent for RowActions {
             .map(|link| RowControl::Link(Box::new(link)));
         let links = (self.links)()
             .into_iter()
-            .map(|link| RowControl::Link(Box::new(link.ghost().size(Size::Sm))));
+            .map(|link| RowControl::Link(Box::new(link.subtle().size(Size::Sm))));
         let actions = self
             .actions
             .iter()

@@ -38,7 +38,7 @@ impl ResultStatus {
             Self::Error | Self::ServerError => Color::Danger,
             Self::Info => Color::Info,
             Self::Warning | Self::Forbidden => Color::Warning,
-            Self::NotFound => Color::Default,
+            Self::NotFound => Color::Gray,
         }
     }
 

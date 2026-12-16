@@ -321,7 +321,11 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
             page = page.action(help);
         }
         if let Some(refresh) = D::refresh_label(&ctx) {
-            page = page.action(Action::make(ACTION_REFRESH).label(refresh));
+            page = page.action(
+                Action::make(ACTION_REFRESH)
+                    .variant_default()
+                    .label(refresh),
+            );
         }
         let dashboard =
             self.slots

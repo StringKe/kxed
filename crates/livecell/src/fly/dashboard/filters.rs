@@ -176,8 +176,7 @@ pub(super) fn render_bar<'a>(
     let reset = ctx.render(
         Action::make(ACTION_FILTER_RESET)
             .label(crate::sdui::i18n::msg("sdui-filters-reset"))
-            .color(Color::Default)
-            .outlined(),
+            .variant_default(),
     );
     let bar = view! {
         <section class="kxed-dashboard-filters" data-kxed-dashboard-filters="true">

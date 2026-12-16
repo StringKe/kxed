@@ -323,13 +323,17 @@ fn solid_buttons_use_white_foreground_and_default_uses_bright_text() {
             );
         }
         let default_fg = eval_color(
-            "var(--kxed-role-fg)",
-            &build_env(Some(".kxed-color-default")),
+            "var(--kxed-button-color)",
+            &build_env(Some(".kxed-button-default")),
             theme,
             0,
         );
         let bright = eval_color("var(--kxed-bright)", &build_env(None), theme, 0);
-        assert_eq!(default_fg.hex(), bright.hex(), "{theme:?} default foreground");
+        assert_eq!(
+            default_fg.hex(),
+            bright.hex(),
+            "{theme:?} default foreground"
+        );
     }
 }
 
@@ -342,11 +346,27 @@ fn neutral_text_meets_wcag_aa_on_every_surface_in_light_and_dark() {
         for (label, fg_expr, bg_expr) in [
             ("text/body", "var(--kxed-text)", "var(--kxed-body)"),
             ("text/surface", "var(--kxed-text)", "var(--kxed-surface)"),
-            ("text/elevated", "var(--kxed-text)", "var(--kxed-surface-elevated)"),
+            (
+                "text/elevated",
+                "var(--kxed-text)",
+                "var(--kxed-surface-elevated)",
+            ),
             ("text/subtle", "var(--kxed-text)", "var(--kxed-subtle)"),
-            ("text/default-hover", "var(--kxed-text)", "var(--kxed-default-hover)"),
-            ("bright/surface", "var(--kxed-bright)", "var(--kxed-surface)"),
-            ("tooltip", "var(--kxed-tooltip-fg)", "var(--kxed-tooltip-bg)"),
+            (
+                "text/default-hover",
+                "var(--kxed-text)",
+                "var(--kxed-default-hover)",
+            ),
+            (
+                "bright/surface",
+                "var(--kxed-bright)",
+                "var(--kxed-surface)",
+            ),
+            (
+                "tooltip",
+                "var(--kxed-tooltip-fg)",
+                "var(--kxed-tooltip-bg)",
+            ),
         ] {
             let fg = eval_color(fg_expr, &env, theme, 0);
             let bg = eval_color(bg_expr, &env, theme, 0).over(surface);

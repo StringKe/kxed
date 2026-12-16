@@ -343,15 +343,11 @@ fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script
     );
     assert!(head.contains(r#"data-kxed-theme-vars="true""#), "{head}");
     assert!(
-        head.contains(
-            "--kxed-primary:light-dark(var(--kxed-teal-6), var(--kxed-teal-8));"
-        ),
+        head.contains("--kxed-primary:light-dark(var(--kxed-teal-6), var(--kxed-teal-8));"),
         "{head}"
     );
     assert!(
-        head.contains(
-            "--kxed-primary-hover:light-dark(var(--kxed-teal-7), var(--kxed-teal-9));"
-        ),
+        head.contains("--kxed-primary-hover:light-dark(var(--kxed-teal-7), var(--kxed-teal-9));"),
         "{head}"
     );
     assert!(

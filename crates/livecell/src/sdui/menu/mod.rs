@@ -154,7 +154,7 @@ impl Menu {
         let tooltip_key = format!("{panel_id}-tooltip");
         let livecell_key = format!("menu:{token}");
         let placement = self.placement.token();
-        let size = self.chrome.size.get(ctx).data_value();
+        let size = self.chrome.resolved_size(ctx).data_value();
         let mut transition_attrs = AttrBag::new();
         for (name, value) in DROPDOWN_TRANSITION {
             transition_attrs = transition_attrs.attr(name, value);

@@ -1,3 +1,4 @@
+mod action_positions;
 mod admin;
 mod brand;
 mod clock;
@@ -54,7 +55,11 @@ async fn main() -> kxed::Result<()> {
         .page("/theme", theme::ThemePage::default)?
         .page("/plan", move || checklist.page())?;
     let notes = notes::Notes::seed();
-    admin::register(&plugin.runtime(), notes.clone())?;
+    admin::register(
+        &plugin.runtime(),
+        notes.clone(),
+        action_positions::ActionPositions::seed(),
+    )?;
     let clock = clock::ClockPlugin::new(plugin.runtime());
     let storage = direct_storage::DemoStorage::default();
     let uploads = storage.uploads()?;

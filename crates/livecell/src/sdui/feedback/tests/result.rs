@@ -23,12 +23,7 @@ const STATUSES: [(ResultStatus, &str, &str, &str); 7] = [
         "status",
         "kxed-color-warning",
     ),
-    (
-        ResultStatus::NotFound,
-        "404",
-        "status",
-        "kxed-color-default",
-    ),
+    (ResultStatus::NotFound, "404", "status", "kxed-color-gray"),
     (
         ResultStatus::ServerError,
         "500",

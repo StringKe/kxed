@@ -45,31 +45,9 @@
   font-size: var(--kxed-font-size-md);
 }
 
-.kxed-button.kxed-button-light {
-  background: var(--kxed-role-light, var(--kxed-primary-light));
-  color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
-}
-
-.kxed-button.kxed-button-light:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
-}
-
-/* 按下比 hover 深一级并下移 1px：实心在 hover 底上混黑，描边、幽灵、浅底与中性按钮叠当前文字色。 */
+/* 按下只下移 1px，底色保持 hover 色，与 Mantine Button 相同。 */
 .kxed-button:active:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--kxed-role-hover, var(--kxed-subtle)) 88%, black);
   transform: translateY(1px);
-}
-
-.kxed-button:is(.kxed-button-outlined, .kxed-button-ghost):active:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.kxed-button.kxed-button-light:active:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, currentColor 20%, transparent);
-}
-
-.kxed-button.kxed-color-default:not(.kxed-button-ghost):active:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--kxed-default-hover), currentColor 8%);
 }
 
 /* 其余可点控件的按下反馈：图标键、触发器、分页、页签、分段、日历格下移 1px，菜单项、选项、树行、导航项这类条目行只叠底色；选择器里带一条两级 class，抬高整组特异度，压过各组件的 hover 底色。禁用与只读写在 label 里的 input 上时，按 input 排除。位移组另声明与 Button 同档的过渡（fast、ease-out），压过各组件自带的 transition；分段项不在其中，选中与取消共用 segmented.css 的过渡。 */
@@ -192,8 +170,9 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-.kxed-button:disabled {
-  border-color: var(--kxed-disabled-border);
+/* 禁用态与 Mantine Button 相同：边框透明，底色与文字取 disabled 色，所有变体一致。 */
+.kxed-button:is(:disabled, [data-kxed-disabled]) {
+  border-color: transparent;
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
   cursor: not-allowed;

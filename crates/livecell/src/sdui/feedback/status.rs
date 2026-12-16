@@ -115,7 +115,9 @@ impl StatusView {
             .title(ctx.sdui("sdui-status-error"))
             .subtitle(message);
         if let Some(action) = &self.retry {
-            let retry = Button::make(self.retry_label.get(ctx)).action(action.get(ctx));
+            let retry = Button::make(self.retry_label.get(ctx))
+                .variant_default()
+                .action(action.get(ctx));
             result = result.extra(Schema::new().component(retry));
         }
         result.render_schema(ctx, sink);

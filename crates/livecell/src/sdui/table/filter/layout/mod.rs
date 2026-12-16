@@ -18,7 +18,7 @@ pub(crate) use query_drawer::{
 };
 
 use super::{FilterBuilder, PreparedFilter, TableFilter};
-use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, Variant};
 use crate::sdui::table::state::{TableState, FILTER_SUBMIT};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style};
 
@@ -198,7 +198,7 @@ pub(super) fn write_field(
 }
 
 /// 发一次提交或重置动作的按钮。动作走 delegated click，浏览器在发出之前先把还在静默期的草稿送出。
-/// 主次对比只靠颜色：提交是主色 filled，重置是中性 default，两者同为 filled 外形。
+/// 提交是主色 filled，重置是中性 default 变体。
 pub(super) fn write_action_button(
     area: &FilterArea<'_>,
     label: &str,
@@ -206,14 +206,14 @@ pub(super) fn write_action_button(
     primary: bool,
     sink: &mut RenderSink<'_>,
 ) {
-    let color = if primary {
-        Color::Primary
+    let variant = if primary {
+        Variant::Filled
     } else {
-        Color::Default
+        Variant::Default
     };
     let mut attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(color.class())
+        .class(variant.class())
         .attr("type", "button")
         .data("livecell-click", area.state.filters_action())
         .data("livecell-params", serde_json::json!([param]).to_string());

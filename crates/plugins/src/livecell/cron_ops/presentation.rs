@@ -210,7 +210,12 @@ pub(super) fn actions() -> Vec<ResourceAction> {
         })
         .success_notification(Text::msg("fly-cron-trigger-done"));
     let pause = ResourceAction::new(ACTION_PAUSE, ActionScope::Record)
-        .configure(|action| action.label(msg("fly-cron-pause")).color(Color::Warning))
+        .configure(|action| {
+            action
+                .label(msg("fly-cron-pause"))
+                .outline()
+                .color(Color::Warning)
+        })
         .popconfirm(msg("fly-cron-pause-heading"))
         .confirm_description(msg("fly-cron-pause-description"))
         .confirm_color(Color::Warning)

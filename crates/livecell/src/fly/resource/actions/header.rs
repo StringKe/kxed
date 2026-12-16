@@ -1,13 +1,11 @@
 //! 页头操作按「主入口、回收站切换、已授权的页面与记录动作、删除」排成一组，风险操作总在最后。
 //! 总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的与删除收进「More」菜单；删除在菜单末尾用分隔线隔开。
 
-use super::header_control::{
-    build_header_control, normalize_header_actions, HeaderControl, WithRecord,
-};
+use super::header_control::{build_header_control, HeaderControl, WithRecord};
 use super::{ActionScope, ActionState};
 use crate::sdui::{
-    ClosureCtx, Color, Link, Menu, MenuItem, OverlayPlacement, Popconfirm, RenderOperation,
-    ResourcePage, Viewer,
+    ClosureCtx, Link, Menu, MenuItem, OverlayPlacement, Popconfirm, RenderOperation, ResourcePage,
+    Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -22,8 +20,6 @@ pub(crate) struct PageHeader {
     pub primary: Option<Link>,
     pub toggle: Option<Link>,
     pub delete: Option<Popconfirm>,
-    /// 页面正文已存在实心主按钮（如编辑页底部「保存」）时设为 `true`，使页头所有动作降为次级样式。
-    pub primary_taken: bool,
 }
 
 impl ActionState {
@@ -48,10 +44,7 @@ impl ActionState {
         if let Some((_, value)) = record {
             eval_ctx = eval_ctx.with_record(value);
         }
-        let actions = normalize_header_actions(
-            self.page_actions(record, &eval_ctx, projection.clone()),
-            header.primary.is_some() || header.primary_taken,
-        );
+        let actions = self.page_actions(record, &eval_ctx, projection.clone());
         let empty = ClosureCtx::empty();
         let (normal_actions, danger_actions): (Vec<HeaderControl>, Vec<HeaderControl>) = actions
             .into_iter()
@@ -88,8 +81,7 @@ impl ActionState {
         let has_normal_in_menu = !remaining_normal.is_empty();
         let mut menu = Menu::make(crate::fly::i18n::msg("fly-more"))
             .key("resource-page-header")
-            .color(Color::Default)
-            .outlined()
+            .variant_default()
             .items(
                 remaining_normal
                     .into_iter()

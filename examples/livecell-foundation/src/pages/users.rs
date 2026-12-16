@@ -2,7 +2,7 @@
 //! 页码、排序、筛选、分组与可见列均同步至 URL，换进程重挂后仍停在同一视图。
 
 use kxed::plugins::livecell::sdui::{
-    Action, ActionOutcome, ActionSet, ComponentEvent, DateColumn, EventCtx, FilterOption,
+    Action, ActionOutcome, ActionSet, Color, ComponentEvent, DateColumn, EventCtx, FilterOption,
     IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, PreEscaped,
     RecordSource, RenderCtx, RenderSsr, SchemaRender, SelectFilter, SharedRecordSource, Table,
     TableEvent, TableQuery, TableState, TernaryFilter, TextColumn,
@@ -154,12 +154,14 @@ fn user_actions() -> ActionSet {
         .row(
             Action::make("archive")
                 .label("Archive")
-                .ghost()
+                .subtle()
+                .color(Color::Gray)
                 .run(archive_user)
                 .success("User archived"),
         )
         .bulk(
             Action::make("archive_selected")
+                .variant_default()
                 .label("Archive selected")
                 .run(archive_users)
                 .success("Selected users archived"),

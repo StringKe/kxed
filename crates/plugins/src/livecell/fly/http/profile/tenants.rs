@@ -170,7 +170,7 @@ fn search_form(
                     >
                 </div>
             </div>
-            <button type="submit" class="kxed-button kxed-color-default">
+            <button type="submit" class="kxed-button kxed-button-default">
                 {search_button.as_str()}
             </button>
             @match outcome {

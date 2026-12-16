@@ -22,7 +22,7 @@ use kxed::plugins::livecell::sdui::{
     cell_text, current_procedures, escape_text_into, record_loader, ClosureCtx, Color,
     FiltersLayout, IconColumn, Infolist, Link, NumberColumn, NumberEntry, PageLanguage, PreEscaped,
     ProcedureRecords, RecordError, RecordSource, Schema, SharedRecordSource, Table, TableQuery,
-    TableState, TernaryFilter, TextColumn, TextEntry, Viewer,
+    TableState, TernaryFilter, TextColumn, TextEntry, Variant, Viewer,
 };
 use kxed::plugins::livecell::{FlyAccounts, Text};
 use kxed::serde_json::{json, Value};
@@ -233,6 +233,7 @@ impl ResourceContract for Orders {
             .configure(|action| {
                 action
                     .label(MESSAGES.label("order-delete-selected"))
+                    .variant(Variant::Filled)
                     .color(Color::Danger)
                     .requires_confirmation()
             })

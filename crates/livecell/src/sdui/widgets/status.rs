@@ -66,6 +66,7 @@ pub(super) fn body(status: &WidgetStatus, ctx: &ClosureCtx<'_>, sink: &mut Rende
     write_line(&status.state, ctx, sink);
     if let (ViewState::Error(_), Some((action, arguments))) = (&status.state, &status.retry) {
         let retry = Button::make(ctx.sdui("sdui-retry"))
+            .variant_default()
             .action(action.clone())
             .arguments(arguments.clone());
         retry.render_schema(ctx, sink);

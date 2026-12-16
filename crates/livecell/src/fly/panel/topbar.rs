@@ -113,7 +113,7 @@ impl<'a> TopbarCtx<'a> {
         let stop = format!("{}?return_to={back}", links.stop_impersonating);
         let args = vec![("user", MessageArg::from(name))];
         let title = crate::fly::i18n::msg_with("fly-panel-impersonating", args);
-        let exit = link("fly-account-stop-impersonating-title", stop).button();
+        let exit = link("fly-account-stop-impersonating-title", stop).variant_default();
         sink.render(ctx.render(Alert::warning(title).banner().actions([exit])));
         true
     }

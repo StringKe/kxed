@@ -366,7 +366,7 @@ async fn select_column_supports_single_action_confirm_for_disabled_and_dynamic_o
                     opts
                 })
                 .color_for("open", Color::Primary)
-                .color_for("closed", Color::Default)
+                .color_for("closed", Color::Gray)
                 .action("set_status")
                 .confirm_for("closed", "确认关闭工单？")
                 .confirm_for_description("closed", "关闭后需主管重新打开")
@@ -380,7 +380,7 @@ async fn select_column_supports_single_action_confirm_for_disabled_and_dynamic_o
     assert!(html.contains("关闭后需主管重新打开"));
     assert!(html.contains("data-livecell-click=\"set_status\""));
     assert_eq!(html.matches("class=\"kxed-menu\"").count(), 1, "{html}");
-    assert!(html.contains("kxed-badge kxed-action-select-badge kxed-color-default"));
+    assert!(html.contains("kxed-badge kxed-action-select-badge kxed-color-gray"));
 }
 
 #[tokio::test]

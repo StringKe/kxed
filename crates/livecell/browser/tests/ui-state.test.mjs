@@ -243,7 +243,7 @@ test('leaving a guarded form by link opens a modal with the leave copy and focus
   assert.deepEqual(
     footer.children.map((button) => [button.textContent, button.className]),
     [
-      ['Leave', 'kxed-button kxed-color-default kxed-button-outlined'],
+      ['Leave', 'kxed-button kxed-button-default'],
       ['Stay', 'kxed-button kxed-color-primary'],
     ],
   )
@@ -289,7 +289,7 @@ test('Tab and Shift+Tab cycle between the modal buttons in both directions', () 
 test('choosing leave replays the link without the guard and drops beforeunload', () => {
   const { windowListeners, page, flush, click, link, dialog } = unsavedForm()
   click(link)
-  dialog().find('kxed-button-outlined').listeners.get('click')()
+  dialog().find('kxed-button-default').listeners.get('click')()
   assert.equal(dialog(), null)
   assert.equal(page.followed.length, 1)
   assert.equal(page.followed[0].defaultPrevented, false)
@@ -300,7 +300,7 @@ test('choosing leave replays the link without the guard and drops beforeunload',
   const detached = unsavedForm()
   detached.click(detached.link)
   detached.link.isConnected = false
-  detached.dialog().find('kxed-button-outlined').listeners.get('click')()
+  detached.dialog().find('kxed-button-default').listeners.get('click')()
   assert.deepEqual(detached.page.assigned, ['http://localhost/notes'])
 })
 
@@ -325,7 +325,7 @@ test('Shift+click and Shift+Enter on multi-sort links still trigger confirmLeave
   assert.equal(shiftEntered.defaultPrevented, true)
   assert.equal(shiftEntered.stopped, true)
   assert.ok(dialog())
-  dialog().find('kxed-button-outlined').listeners.get('click')()
+  dialog().find('kxed-button-default').listeners.get('click')()
   assert.equal(dialog(), null)
   assert.deepEqual(page.assigned, ['http://localhost/notes?sort=created_at:desc,title:asc'])
 })

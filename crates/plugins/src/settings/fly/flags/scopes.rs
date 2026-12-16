@@ -95,7 +95,8 @@ pub(super) fn render_expanded_row<'a>(
                                     </div>
                                     {ctx.render(
                                         Button::make(text(&ctx, "features-scope-reset"))
-                                            .ghost()
+                                            .subtle()
+                                            .color(Color::Gray)
                                             .size(Size::Sm)
                                             .action(SCOPE_RESET.to_owned())
                                             .arguments(vec![json!(item.name), json!(entry.scope)]),

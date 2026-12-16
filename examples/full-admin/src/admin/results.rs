@@ -58,7 +58,7 @@ impl LiveComponent for Placed {
     fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let again = Link::make("继续下单", self.ctx.url(place::PATH))
             .button()
-            .outlined();
+            .variant_default();
         let Some(order) = &self.order else {
             let view = ResultView::not_found()
                 .title("没有找到这笔订单")
@@ -68,7 +68,7 @@ impl LiveComponent for Placed {
         let id = order["id"].as_i64().unwrap_or_default();
         let detail = Link::make("查看订单", self.ctx.url(&super::orders::detail_path(id)))
             .skeleton(RouteSkeleton::Detail)
-            .button();
+            .variant_default();
         let summary = Infolist::make(order.clone())
             .columns(2u8)
             .entry(TextEntry::make("number").label("订单号").copyable())
@@ -125,11 +125,11 @@ impl LiveComponent for Failed {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
-        let back = Link::make("返回修改", self.ctx.url(place::PATH)).button();
+        let back = Link::make("返回修改", self.ctx.url(place::PATH)).variant_default();
         let orders = Link::make("查看订单列表", self.ctx.url("/orders"))
             .skeleton(RouteSkeleton::List)
             .button()
-            .outlined();
+            .variant_default();
         let view = ResultView::error()
             .title("下单失败")
             .subtitle(self.reason)

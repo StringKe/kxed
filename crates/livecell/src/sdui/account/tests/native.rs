@@ -51,7 +51,7 @@ fn native_forms_preserve_composition_order_labels_and_safe_values() {
         .find(|button| button.contains(">Save<"))
         .expect("submit button");
     assert!(
-        submit.contains("kxed-button kxed-color-default"),
+        submit.contains("kxed-button kxed-button-default"),
         "{submit}"
     );
     assert!(!submit.contains("kxed-button-outlined"), "{submit}");

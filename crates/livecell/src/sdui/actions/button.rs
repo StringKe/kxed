@@ -6,6 +6,7 @@ use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::Value;
 
+/// 按钮外观按 Mantine Button：变体默认 `Filled`、颜色默认 `Primary`，两者互相独立；中性按钮写 `.variant_default()`。
 pub struct Button {
     chrome: ActionChrome,
     action: Closure<String>,

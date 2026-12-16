@@ -257,7 +257,7 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
                     ),
                     |_ctx| async {
                         Some(kxed_livecell::PreEscaped(
-                            "<a class=\"kxed-button kxed-color-default\" href=\"/auth/telegram\">使用 Telegram 登录</a>",
+                            "<a class=\"kxed-button kxed-button-default\" href=\"/auth/telegram\">使用 Telegram 登录</a>",
                         ))
                     },
                 )
@@ -282,7 +282,7 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
                         );
                         buf.push_escaped(&format!("当前用户 {subject} 可前往绑定"));
                         buf.push_static(
-                            "</p><a class=\"kxed-button kxed-color-default\" href=\"/account/telegram\">前往绑定</a></section>",
+                            "</p><a class=\"kxed-button kxed-button-default\" href=\"/account/telegram\">前往绑定</a></section>",
                         );
                         crate::livecell::fly::AccountPageOutcome::page(page.card(
                             "Telegram 绑定",

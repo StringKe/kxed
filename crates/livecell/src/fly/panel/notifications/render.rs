@@ -30,7 +30,7 @@ impl Inbox {
         trigger.icon = Some(Closure::value(crate::sdui::icons::bell()));
         trigger.hidden_label = Closure::value(true);
         trigger.tooltip = Some(Closure::value(title.clone()));
-        trigger.variant = Closure::value(Variant::Ghost);
+        trigger.variant = Closure::value(Some(Variant::Subtle));
         if let Some(count) = unread {
             let text = if count > BADGE_MAX {
                 format!("{BADGE_MAX}+")
@@ -48,7 +48,7 @@ impl Inbox {
         let listed = matches!(&self.list, List::Ready { items, .. } if !items.is_empty());
         if unread.is_some() || listed {
             let read_all = crate::fly::i18n::text(ctx, "fly-notifications-read-all", &[]);
-            let mut button = Button::make(read_all);
+            let mut button = Button::make(read_all).variant_default();
             // 全部读完后按钮留在原处、只是不可用：拿着焦点的元素被移除时焦点落到 body，Escape 就关不了 Drawer。
             button = match unread {
                 Some(_) => button.action(ACTION_READ_ALL.to_owned()),
@@ -74,7 +74,11 @@ impl Inbox {
             let timeline = Timeline::make().items(items.iter().map(|item| entry(ctx, item)));
             let more = next.as_ref().map(|_| {
                 let label = crate::fly::i18n::text(ctx, "fly-notifications-more", &[]);
-                ctx.render(Button::make(label).action(ACTION_MORE.to_owned()))
+                ctx.render(
+                    Button::make(label)
+                        .variant_default()
+                        .action(ACTION_MORE.to_owned()),
+                )
             });
             RenderedFragment::capture(|sink| {
                 sink.render(view! {
@@ -120,7 +124,7 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         let label = crate::fly::i18n::text(ctx, "fly-notifications-open", &[]);
         ctx.render(
             Link::make(label, url.clone())
-                .ghost()
+                .subtle()
                 .size(Size::Sm)
                 .color(Color::Primary),
         )
@@ -129,7 +133,7 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         let label = crate::fly::i18n::text(ctx, "fly-notifications-read", &[]);
         ctx.render(
             Button::make(label)
-                .ghost()
+                .subtle()
                 .size(Size::Sm)
                 .color(Color::Primary)
                 .action(ACTION_READ.to_owned())
@@ -163,9 +167,5 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         .title(crate::fly::i18n::label(ctx, &item.title))
         .datetime(datetime)
         .viewer_time_zone()
-        .color(if unread {
-            Color::Primary
-        } else {
-            Color::Default
-        })
+        .color(if unread { Color::Primary } else { Color::Gray })
 }

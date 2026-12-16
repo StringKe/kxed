@@ -49,10 +49,7 @@ impl ToggleAction {
             .color
             .as_ref()
             .map_or_else(|| self.chrome.color.get(ctx), |c| c.get(ctx));
-        let confirm_color = side
-            .confirm_color
-            .as_ref()
-            .map_or_else(|| default_confirm_color(color), |c| c.get(ctx));
+        let confirm_color = side.confirm_color.as_ref().map_or(color, |c| c.get(ctx));
         let fallback_success = self
             .call
             .as_ref()
@@ -155,12 +152,5 @@ impl ToggleAction {
         action
             .resolved_wire(arguments, metadata)
             .render_with_context(ctx, sink);
-    }
-}
-
-fn default_confirm_color(trigger_color: Color) -> Color {
-    match trigger_color {
-        Color::Default => Color::Primary,
-        semantic => semantic,
     }
 }

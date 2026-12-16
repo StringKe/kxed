@@ -59,6 +59,7 @@ impl LiveComponent for SizesPage {
                 })}
                 {ladder(ctx, "menu", |size| {
                     Menu::make("More")
+                        .variant_default()
                         .key(format!("menu-{}", size.name()))
                         .item(MenuItem::link(Link::make("Users", "/users")))
                         .size(size)
@@ -91,7 +92,7 @@ impl LiveComponent for SizesPage {
 fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
     view! {
         <section>
-            {ladder(ctx, "button", |size| Button::make("Save").size(size))}
+            {ladder(ctx, "button", |size| Button::make("Save").variant_default().size(size))}
             {ladder(ctx, "input", |size| {
                 let name = format!("ladder_input_{}", size.name());
                 TextInput::make(name).label("City").size(size)
@@ -150,5 +151,5 @@ fn progress(kind: ProgressKind, size: Size) -> Progress {
 }
 
 fn refresh() -> PreEscaped<String> {
-    PreEscaped(Button::make("Refresh").render_to_string())
+    PreEscaped(Button::make("Refresh").variant_default().render_to_string())
 }

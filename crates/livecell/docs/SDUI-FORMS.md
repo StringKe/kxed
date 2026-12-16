@@ -155,7 +155,7 @@ impl LiveComponent for Removal {
 
 | 构造函数 | 按钮外观 |
 | --- | --- |
-| `EditAction`、`ViewAction`、`ReplicateAction` | 中性的 `Color::Default` 描边按钮 |
+| `EditAction`、`ViewAction`、`ReplicateAction` | 中性的 `Variant::Default` 按钮 |
 | `DeleteAction` | 触发按钮是 `Color::Danger` 描边按钮，确认框里的提交按钮才是 danger 实心按钮 |
 | `CreateAction` | 主色实心 |
 
@@ -168,9 +168,9 @@ fn buttons(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
         FusedGroup::make().schema(
             Schema::new()
                 .component(Button::make("保存").primary())
-                .component(Button::make("预览").outlined())
-                .component(Button::make("归档").ghost())
-                .component(Button::make("删除").color(Color::Danger).outlined()),
+                .component(Button::make("预览").outline())
+                .component(Button::make("归档").subtle())
+                .component(Button::make("删除").color(Color::Danger).outline()),
         ),
     )
 }

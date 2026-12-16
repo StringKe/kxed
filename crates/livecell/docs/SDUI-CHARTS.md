@@ -409,7 +409,7 @@ impl LiveComponent for HeatmapOverlayDemo {
         } else {
             Action::make("overlay_mode_click")
                 .label("点击径向热力")
-                .outlined()
+                .outline()
         };
         let reach_btn = if self.mode == HeatmapOverlayMode::Reach {
             Action::make("overlay_mode_reach")
@@ -418,7 +418,7 @@ impl LiveComponent for HeatmapOverlayDemo {
         } else {
             Action::make("overlay_mode_reach")
                 .label("滚动触达热力带")
-                .outlined()
+                .outline()
         };
         let picked = self.picked.as_str();
         let toolbar = view! {

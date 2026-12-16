@@ -113,8 +113,8 @@ fn move_button(
     let label = if by < 0 { earlier } else { later }.get(&frame.ctx);
     let mut attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Variant::Ghost.class().unwrap_or_default())
+        .class(Color::Gray.class())
+        .class(Variant::Subtle.class())
         .data("kxed-size", "sm")
         .attr("type", "button")
         .aria(

@@ -21,7 +21,6 @@
 .kxed-color-success,
 .kxed-color-warning,
 .kxed-color-info,
-.kxed-color-default,
 .kxed-color-dark,
 .kxed-color-gray,
 .kxed-color-red,
@@ -100,18 +99,6 @@
   --kxed-role-outline-hover: var(--kxed-info-outline-hover);
 }
 
-.kxed-color-default {
-  --kxed-role: var(--kxed-text);
-  --kxed-role-bg: var(--kxed-surface);
-  --kxed-role-hover: var(--kxed-default-hover);
-  --kxed-role-fg: var(--kxed-bright);
-  --kxed-role-light: var(--kxed-subtle);
-  --kxed-role-light-hover: var(--kxed-default-hover);
-  --kxed-role-light-color: var(--kxed-text);
-  --kxed-role-outline: var(--kxed-border);
-  --kxed-role-outline-hover: var(--kxed-default-hover);
-}
-
 /* 命名色只登记 Mantine 变体规则要用到的档位，角色变量在下面统一按 tokens.css 语义色同一套规则派生。 */
 .kxed-color-dark { --kxed-tone-0: var(--kxed-dark-0); --kxed-tone-1: var(--kxed-dark-1); --kxed-tone-2: var(--kxed-dark-2); --kxed-tone-4: var(--kxed-dark-4); --kxed-tone-6: var(--kxed-dark-6); --kxed-tone-7: var(--kxed-dark-7); --kxed-tone-8: var(--kxed-dark-8); --kxed-tone-9: var(--kxed-dark-9); }
 .kxed-color-gray { --kxed-tone-0: var(--kxed-gray-0); --kxed-tone-1: var(--kxed-gray-1); --kxed-tone-2: var(--kxed-gray-2); --kxed-tone-4: var(--kxed-gray-4); --kxed-tone-6: var(--kxed-gray-6); --kxed-tone-7: var(--kxed-gray-7); --kxed-tone-8: var(--kxed-gray-8); --kxed-tone-9: var(--kxed-gray-9); }
@@ -153,72 +140,70 @@
   --kxed-role-outline-hover: color-mix(in srgb, var(--kxed-tone-6) 5%, transparent); --kxed-role-outline-hover: light-dark(color-mix(in srgb, var(--kxed-tone-6) 5%, transparent), color-mix(in srgb, var(--kxed-tone-4) 5%, transparent));
 }
 
+/* 按钮变体的取色与 Mantine default-variant-colors-resolver 一致。没有变体 class 的 .kxed-button 按 filled 画，没有颜色 class 时取主色，同 Mantine Button 的默认值。禁用态在 buttons.css，特异度更高，盖过这里。 */
 .kxed-button {
-  background: var(--kxed-role-bg, var(--kxed-subtle));
-  color: var(--kxed-role-fg, var(--kxed-text));
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-button:not(.kxed-button-outlined, .kxed-button-ghost, .kxed-button-light, .kxed-color-default, :disabled, [data-kxed-disabled]) {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), var(--kxed-shadow-xs);
+  --kxed-button-bg: var(--kxed-role-bg, var(--kxed-primary));
+  --kxed-button-hover: var(--kxed-role-hover, var(--kxed-primary-hover));
+  --kxed-button-color: var(--kxed-role-fg, var(--kxed-primary-fg));
+  --kxed-button-bd: transparent;
+  border-color: var(--kxed-button-bd);
+  background: var(--kxed-button-bg);
+  color: var(--kxed-button-color);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-button:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--kxed-role-hover, var(--kxed-subtle));
+  background: var(--kxed-button-hover);
 }
 
-/* 描边与幽灵按钮只取角色前景色，底色留空。选择器与上面的填充规则特指度相同，靠先后顺序决定，因此必须写在它之后。 */
-.kxed-button-outlined,
-.kxed-button-ghost {
-  background: transparent;
+.kxed-button-default {
+  --kxed-button-bg: var(--kxed-surface);
+  --kxed-button-hover: var(--kxed-default-hover);
+  --kxed-button-color: var(--kxed-bright);
+  --kxed-button-bd: var(--kxed-border);
 }
 
-.kxed-button-outlined {
-  border-color: var(--kxed-role-outline, var(--kxed-border));
-  color: var(--kxed-role-outline, var(--kxed-text));
+.kxed-button-light {
+  --kxed-button-bg: var(--kxed-role-light, var(--kxed-primary-light));
+  --kxed-button-hover: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+  --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
 }
 
-.kxed-button-ghost {
-  color: var(--kxed-role-light-color, var(--kxed-text));
+.kxed-button-outline {
+  --kxed-button-bg: transparent;
+  --kxed-button-hover: var(--kxed-role-outline-hover, var(--kxed-primary-outline-hover));
+  --kxed-button-color: var(--kxed-role-outline, var(--kxed-primary-text));
+  --kxed-button-bd: var(--kxed-role-outline, var(--kxed-primary-text));
 }
 
-.kxed-button-outlined:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--kxed-role-outline-hover, var(--kxed-default-hover));
+.kxed-button-subtle {
+  --kxed-button-bg: transparent;
+  --kxed-button-hover: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+  --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
 }
 
-.kxed-button-ghost:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--kxed-role-light-hover, var(--kxed-default-hover));
+.kxed-button-transparent {
+  --kxed-button-bg: transparent;
+  --kxed-button-hover: transparent;
+  --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
 }
 
-/* default 的 outline 色是边框灰，不能兼作文字色；实心 default 同样保留外边框。这条比 buttons.css 的 :disabled 特异度高，必须排除禁用态，否则禁用的 default 按钮仍是正常外观。 */
-.kxed-button.kxed-color-default:not(.kxed-button-ghost, :disabled, [data-kxed-disabled]) {
-  border-color: var(--kxed-border);
-  color: var(--kxed-bright);
-  box-shadow: var(--kxed-shadow-xs);
+/* Mantine 的 hover 是 darken(white, 0.01)。 */
+.kxed-button-white {
+  --kxed-button-bg: var(--kxed-white);
+  --kxed-button-hover: color-mix(in srgb, var(--kxed-white), black 1%);
+  --kxed-button-color: var(--kxed-role-bg, var(--kxed-primary));
 }
 
-/* 链接缺省是中性色，正文里仍显示为主色文字；按钮区里按按钮呈现的链接由所在主题改写。 */
+/* 不画成按钮的链接是 Mantine Anchor：颜色 class 给的文字色，默认主色。 */
 .kxed-link {
   color: var(--kxed-role, var(--kxed-primary-text));
 }
 
-.kxed-link.kxed-color-default {
-  color: var(--kxed-primary-text);
-}
-
-/* 禁用的 Link 没有 href，按 data-kxed-disabled 画禁用外观：忙碌态也写 aria-disabled，外观却保持不变。写在颜色与 variant 规则之后，同特异度时靠先后顺序盖过它们。 */
-.kxed-link[data-kxed-disabled],
-.kxed-link.kxed-color-default[data-kxed-disabled] {
+/* 禁用的 Link 没有 href，按 data-kxed-disabled 画禁用外观：忙碌态也写 aria-disabled，外观却保持不变。写在颜色规则之后，同特异度时靠先后顺序盖过它们。 */
+.kxed-link[data-kxed-disabled] {
   color: var(--kxed-disabled-color);
   text-decoration: none;
-  cursor: not-allowed;
-}
-
-.kxed-button[data-kxed-disabled],
-.kxed-button.kxed-color-default[data-kxed-disabled] {
-  border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }
 

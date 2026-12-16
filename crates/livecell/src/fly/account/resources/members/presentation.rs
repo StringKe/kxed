@@ -9,7 +9,7 @@ use crate::fly::i18n::msg;
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
     cell_text, ActionSelectColumn, BadgeColumn, ClosureCtx, Color, Infolist, Modal, Rule, Schema,
-    Select, SelectOption, Table, TableState, Text, TextColumn, TextEntry, TextInput,
+    Select, SelectOption, Table, TableState, Text, TextColumn, TextEntry, TextInput, Variant,
 };
 use serde_json::{json, Value};
 
@@ -125,7 +125,12 @@ pub(super) fn actions<R: MemberRoleOptions>() -> Vec<ResourceAction> {
         .configure(|action| action.label(msg("fly-members-change-role")).modal(change))
         .success_notification(Text::msg("fly-members-change-role-done"));
     let remove = ResourceAction::new(REMOVE, ActionScope::Record)
-        .configure(|action| action.label(msg("fly-members-remove")).color(Color::Danger))
+        .configure(|action| {
+            action
+                .label(msg("fly-members-remove"))
+                .variant(Variant::Filled)
+                .color(Color::Danger)
+        })
         .popconfirm(msg("fly-members-remove-heading"))
         .confirm_description(msg("fly-members-remove-description"))
         .confirm_color(Color::Danger)

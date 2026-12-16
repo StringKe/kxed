@@ -181,8 +181,7 @@ impl ToggleColumn {
         }
 
         let cancel = Button::make(ctx.sdui("sdui-cancel"))
-            .color(Color::Default)
-            .outlined()
+            .variant_default()
             .size(Size::Sm)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");

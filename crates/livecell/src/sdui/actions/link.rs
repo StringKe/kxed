@@ -35,34 +35,49 @@ impl Link {
         self
     }
 
-    /// 按钮区里的导航入口画成按钮：主入口配 `.color(Color::Primary)`，其余保持 default。
+    /// 画成按钮，变体与颜色同 `Button`，默认主色实心。不画成按钮时是 Mantine Anchor 的外观：主色文字，悬停加下划线。
     pub fn button(mut self) -> Self {
         self.button = true;
         self
     }
 
     pub(crate) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
-        self.chrome.color.get(ctx) == crate::sdui::schema::Color::Danger
+        self.chrome.is_danger(ctx)
     }
 
     /// 尺寸只属于按钮外观，设了即换成 `button()`。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
-        self.chrome.size = size.into_closure();
+        let size = size.into_closure();
+        self.chrome.size = Closure::new(move |ctx| Some(size.get(ctx)));
         self.button()
     }
 
-    /// variant 只属于按钮外观，设了即换成 `button()`；`outlined`、`ghost`、`light` 同理。
+    /// variant 只属于按钮外观，设了即换成 `button()`；各变体简写同理。
     pub fn variant(mut self, variant: impl IntoClosure<Variant>) -> Self {
-        self.chrome.variant = variant.into_closure();
+        let variant = variant.into_closure();
+        self.chrome.variant = Closure::new(move |ctx| Some(variant.get(ctx)));
         self.button()
     }
 
-    pub fn outlined(self) -> Self {
-        self.variant(Variant::Outlined)
+    /// 中性按钮，对应 Mantine 的 `variant="default"`；方法名避开 `Default::default`。
+    pub fn variant_default(self) -> Self {
+        self.variant(Variant::Default)
     }
 
-    pub fn ghost(self) -> Self {
-        self.variant(Variant::Ghost)
+    pub fn outline(self) -> Self {
+        self.variant(Variant::Outline)
+    }
+
+    pub fn subtle(self) -> Self {
+        self.variant(Variant::Subtle)
+    }
+
+    pub fn transparent(self) -> Self {
+        self.variant(Variant::Transparent)
+    }
+
+    pub fn white(self) -> Self {
+        self.variant(Variant::White)
     }
 
     pub fn light(self) -> Self {
@@ -124,11 +139,8 @@ impl Link {
         // 按钮外观不带 kxed-link：color.css 的链接文字色与 hover 下划线会盖过按钮。
         let mut attrs = if self.button {
             let attrs = self.chrome.attributes(ctx, ElementKind::BUTTON);
-            let attrs = self.chrome.size.get(ctx).apply(attrs);
-            match self.chrome.variant.get(ctx).class() {
-                Some(variant) => attrs.class(variant),
-                None => attrs,
-            }
+            let attrs = self.chrome.resolved_size(ctx).apply(attrs);
+            attrs.class(self.chrome.resolved_variant(ctx).class())
         } else {
             self.chrome.attributes(ctx, ElementKind::LINK)
         };

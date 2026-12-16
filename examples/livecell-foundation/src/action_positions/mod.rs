@@ -1,0 +1,136 @@
+//! 对照页头与表格行内的按钮位置默认和显式优先：三个只读记录各按行授权两个动作，「查看」加两个动作刚好都平铺可见。
+//! 页头默认中性的 Default 变体，行内默认 Subtle 加 Sm；显式写的变体在两处都照画。
+
+#[cfg(test)]
+mod tests;
+
+use kxed::plugins::livecell::fly::{
+    ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ResourceOperation, ResourceRoutes,
+};
+use kxed::plugins::livecell::sdui::{
+    cell_text, record_loader, Color, MemoryRecords, PageLanguage, RecordSource, Schema,
+    SharedRecordSource, Table, TableQuery, TableState, TextColumn, Variant, Viewer,
+};
+use kxed::serde_json::{json, Value};
+
+/// 每行放行的动作：每行最多 2 个，加上「查看」链接不超过行内平铺上限 3。
+fn allowed_for(id: u64) -> &'static [&'static str] {
+    match id {
+        1 => &["remind", "suspend"],
+        2 => &["suspend", "approve"],
+        3 => &["remind", "approve"],
+        _ => &[],
+    }
+}
+
+#[derive(Clone)]
+pub struct ActionPositions {
+    rows: Vec<Value>,
+}
+
+impl ActionPositions {
+    pub fn seed() -> Self {
+        Self {
+            rows: (1..=3)
+                .map(|id| json!({"id": id, "name": format!("Record {id}")}))
+                .collect(),
+        }
+    }
+}
+
+impl ResourceContract for ActionPositions {
+    type Record = Value;
+    type Id = u64;
+
+    fn routes() -> ResourceRoutes {
+        ResourceRoutes::new("/action-positions")
+    }
+
+    fn label() -> String {
+        "Action position".to_string()
+    }
+
+    fn plural_label() -> String {
+        "Action positions".to_string()
+    }
+
+    fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
+        cell_text(record.get("name"))
+    }
+
+    fn table(state: &TableState) -> Table {
+        Table::make(state)
+            .column(TextColumn::make("id"))
+            .column(TextColumn::make("name"))
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+    }
+
+    async fn access(
+        &self,
+        _viewer: &Viewer,
+        _id: Option<&u64>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::none()
+            .allow(ResourceOperation::List)
+            .allow(ResourceOperation::View))
+    }
+
+    fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
+        let rows = self.rows.clone();
+        record_loader(move |query: TableQuery| {
+            let rows = rows.clone();
+            async move { MemoryRecords::new(rows).load(&query).await }
+        })
+    }
+
+    async fn find(&self, _viewer: &Viewer, id: &u64) -> Result<Value, ResourceError> {
+        self.rows
+            .iter()
+            .find(|row| Self::record_id(row) == *id)
+            .cloned()
+            .ok_or_else(|| ResourceError::not_found("Record not found"))
+    }
+
+    fn actions() -> Vec<ResourceAction> {
+        // 不用 `.run` 绑定 procedure：绑定后放行改由 procedure 的 admit 判，不再走按行的 `authorize_action`。
+        vec![
+            ResourceAction::new("remind", ActionScope::Record)
+                .configure(|action| action.label("Remind")),
+            ResourceAction::new("suspend", ActionScope::Record).configure(|action| {
+                action
+                    .label("Suspend")
+                    .color(Color::Danger)
+                    .requires_confirmation()
+            }),
+            ResourceAction::new("approve", ActionScope::Record).configure(|action| {
+                action
+                    .label("Approve")
+                    .variant(Variant::Light)
+                    .color(Color::Success)
+            }),
+        ]
+    }
+
+    async fn authorize_action(
+        &self,
+        _viewer: &Viewer,
+        action: &str,
+        id: Option<&u64>,
+    ) -> Result<bool, ResourceError> {
+        Ok(id.is_some_and(|id| allowed_for(*id).contains(&action)))
+    }
+
+    async fn run_action(
+        &self,
+        _viewer: &Viewer,
+        _action: &str,
+        _target: &ActionTarget<u64>,
+        _data: &Value,
+    ) -> Result<(), ResourceError> {
+        Ok(())
+    }
+}

@@ -137,7 +137,7 @@ fn render_delete_passkey_control<'a>(
     let back = return_to.and_then(|p| accounts.return_path(p));
     kxed_view::view! {
         <details class="kxed-fly-sessions-details">
-            <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
+            <summary class="kxed-button kxed-button-outline kxed-color-danger" data-kxed-size="sm">
                 {delete_button.as_str()}
             </summary>
             <p class="kxed-fly-sessions-confirm">{confirm_text.as_str()}</p>

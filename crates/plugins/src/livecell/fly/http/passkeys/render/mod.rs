@@ -41,7 +41,7 @@ pub(in crate::livecell::fly::http) fn login_passkey_block(
         <div class="kxed-passkey-login">
             <button
                 type="button"
-                class="kxed-button kxed-color-default kxed-passkey-login-btn"
+                class="kxed-button kxed-button-default kxed-passkey-login-btn"
                 data-kxed-passkey-login=""
                 data-kxed-passkey-conditional=""
                 data-kxed-passkey-start={start_url.as_str()}

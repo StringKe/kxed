@@ -6,7 +6,7 @@ use crate::sdui::table::inline::inline_button_attrs;
 use crate::sdui::table::records::Record;
 use crate::sdui::table::render::Frame;
 use crate::sdui::table::state::{RowCheckState, SET_TOGGLE};
-use crate::sdui::{AttrBag, AttrBagExt, HtmlBuffer, Lazy, RenderSink};
+use crate::sdui::{AttrBagExt, HtmlBuffer, Lazy, RenderSink};
 use serde_json::{json, Value};
 
 /// 展开意图 `{"$toggle": key}` 发到给定的展开集合；服务端在应用时解析并写回数组。
@@ -156,17 +156,7 @@ fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool, sink: &mut
             .data("livecell-click", frame.state.reorder_action())
             .data("livecell-params", params.to_string())
     } else {
-        AttrBag::new()
-            .class(ElementKind::BUTTON.default_classes())
-            .class(crate::sdui::schema::Color::Default.class())
-            .class(
-                crate::sdui::schema::Variant::Ghost
-                    .class()
-                    .unwrap_or_default(),
-            )
-            .class(crate::sdui::table::inline::INLINE_ACTION)
-            .boolean("disabled", true)
-            .attr("type", "button")
+        inline_button_attrs().boolean("disabled", true)
     };
     sink.render(crate::view! {
         <button ..&attrs>{label}</button>

@@ -16,8 +16,9 @@ pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool, sink: &mu
     let actions_class = ElementKind::TABLE_STATE_ACTIONS.default_classes();
     line("error", sink, |s| {
         let retry_view = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
-            let retry =
-                Button::make(frame.ctx.sdui("sdui-retry")).action(frame.state.reload_action());
+            let retry = Button::make(frame.ctx.sdui("sdui-retry"))
+                .variant_default()
+                .action(frame.state.reload_action());
             retry.render_with_context(&frame.ctx, inner);
         });
         let retry_ref = &retry_view;
@@ -116,7 +117,7 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             if !has_custom_reset {
                 let reset_attrs = AttrBag::new()
                     .class(ElementKind::BUTTON.default_classes())
-                    .class("kxed-color-default")
+                    .class(crate::sdui::schema::Variant::Default.class())
                     .attr("href", reset_url)
                     .data("livecell-navigate", "");
                 let search_icon = crate::sdui::icons::search();

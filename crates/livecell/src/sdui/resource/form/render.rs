@@ -14,7 +14,7 @@ pub fn render_form(
         Schema::new().component(submit.extra_attribute("data-livecell-validate", "true"));
     // 与 Fly 新建、编辑页的提交区同形：取消是默认按钮，不是文字链接。
     if let Some(cancel) = cancel {
-        actions = actions.component(cancel.button());
+        actions = actions.component(cancel.variant_default());
     }
     render_form_shell(ctx, schema, actions, "form", false)
 }

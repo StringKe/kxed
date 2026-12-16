@@ -113,7 +113,7 @@ impl AccountForm {
         let btn_class = if self.primary {
             "kxed-button kxed-color-primary"
         } else {
-            "kxed-button kxed-color-default"
+            "kxed-button kxed-button-default"
         };
         let label_ref = self.label.as_str();
         view! {

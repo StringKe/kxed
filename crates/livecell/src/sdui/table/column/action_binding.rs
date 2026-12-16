@@ -92,7 +92,7 @@ impl BoundRowAction {
             arguments,
             metadata: Value::Object(Default::default()),
             label: String::new(),
-            color: Color::Default,
+            color: Color::Primary,
             modal: Box::new(modal),
             procedure: None,
         }

@@ -110,7 +110,7 @@ fn reveal_block(words: &Words, issued: &IssuedApiToken) -> RenderedFragment {
             <div class="kxed-fly-pat-reveal-actions">
                 <button
                     type="button"
-                    class="kxed-button kxed-button-outlined"
+                    class="kxed-button kxed-button-default"
                     data-kxed-size="sm"
                     data-kxed-dismiss-target=".kxed-fly-pat-reveal"
                 >

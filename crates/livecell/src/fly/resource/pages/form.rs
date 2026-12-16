@@ -47,7 +47,7 @@ pub(super) fn render<'a>(ctx: RenderCtx<'a>, view: FormView<'a>) -> impl RenderS
     // 未到最后一步时「下一步」是这一屏唯一的主按钮。
     let submit = match wizard {
         Some(position) if !position.is_last() => {
-            view.submit_any_step.then(|| view.submit.outlined())
+            view.submit_any_step.then(|| view.submit.outline())
         }
         _ => Some(view.submit),
     };
@@ -55,7 +55,7 @@ pub(super) fn render<'a>(ctx: RenderCtx<'a>, view: FormView<'a>) -> impl RenderS
         .into_iter()
         .map(|button| button.extra_attribute("data-livecell-validate", "true"))
         .fold(Schema::new(), Schema::component)
-        .component(view.cancel.button());
+        .component(view.cancel.variant_default());
     let limit_message = i18n::text(&ctx, "fly-form-limit", &[]);
     let kind = ctx
         .hook_runtime()

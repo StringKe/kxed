@@ -8,7 +8,7 @@ use crate::fly::i18n::{builtin, msg};
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
     cell_text, ActionToggleColumn, BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule,
-    Schema, Table, TableState, Text, TextColumn, TextEntry, TextInput,
+    Schema, Table, TableState, Text, TextColumn, TextEntry, TextInput, Variant,
 };
 use serde_json::{json, Value};
 
@@ -196,9 +196,16 @@ mod layout_tests {
 
 /// 弹窗标题、说明与提交按钮同一组文案 key 前缀；提交按钮文字与行内按钮相同，用户确认的就是看到的那个操作。
 /// 成功通知是同前缀的 `-done`，写出对象与结果。
-fn record_action(name: &str, key: &'static str, color: Color, modal: Modal) -> ResourceAction {
-    ResourceAction::new(name, ActionScope::Record)
-        .configure(|action| action.label(msg(key)).color(color).modal(modal))
+/// `danger` 的动作画成红色实心按钮，其余保持资源动作的 default 变体。
+fn record_action(name: &str, key: &'static str, danger: bool, modal: Modal) -> ResourceAction {
+    ResourceAction::new(name, ActionScope::Record).configure(|action| {
+        let action = action.label(msg(key)).modal(modal);
+        if danger {
+            action.variant(Variant::Filled).color(Color::Danger)
+        } else {
+            action
+        }
+    })
 }
 
 fn modal(heading: &'static str, description: &'static str, submit: &'static str) -> Modal {
@@ -255,30 +262,25 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     });
     vec![
         enable.success_notification(Text::msg("fly-users-enable-done")),
-        record_action(
-            RESET_PASSWORD,
-            "fly-users-reset-password",
-            Color::Default,
-            reset,
-        )
-        .success_notification(Text::msg("fly-users-reset-password-done")),
-        record_action(DISABLE, "fly-users-disable", Color::Danger, disable)
+        record_action(RESET_PASSWORD, "fly-users-reset-password", false, reset)
+            .success_notification(Text::msg("fly-users-reset-password-done")),
+        record_action(DISABLE, "fly-users-disable", true, disable)
             .success_notification(Text::msg("fly-users-disable-done")),
         record_action(
             RESET_TWO_FACTOR,
             "fly-users-reset-two-factor",
-            Color::Danger,
+            true,
             two_factor,
         )
         .success_notification(Text::msg("fly-users-reset-two-factor-done")),
         record_action(
             REVOKE_SESSIONS,
             "fly-users-revoke-sessions",
-            Color::Danger,
+            true,
             revoke_sessions,
         )
         .success_notification(Text::msg("fly-users-revoke-sessions-done")),
-        record_action(DELETE, "fly-users-delete", Color::Danger, delete)
+        record_action(DELETE, "fly-users-delete", true, delete)
             .success_notification(Text::msg("fly-users-delete-done")),
     ]
 }

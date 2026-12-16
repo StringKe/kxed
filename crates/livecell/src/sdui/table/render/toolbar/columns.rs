@@ -47,8 +47,8 @@ fn pin_button(
     let params = json!([column.name, side]);
     let attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Variant::Ghost.class().unwrap_or_default())
+        .class(Color::Gray.class())
+        .class(Variant::Subtle.class())
         .data("kxed-size", "sm")
         .data("pin-action", side)
         .attr("type", "button")

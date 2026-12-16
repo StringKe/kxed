@@ -17,7 +17,7 @@ impl DeleteAction {
         Action::make(name)
             .label(msg("sdui-action-delete"))
             .color(Color::Danger)
-            .outlined()
+            .outline()
             .modal_heading(msg("sdui-action-delete-heading"))
             .modal_description(msg("sdui-action-delete-description"))
             .modal_submit_label(msg("sdui-action-delete"))
@@ -37,8 +37,7 @@ impl EditAction {
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
             .label(msg("sdui-action-edit"))
-            .color(Color::Default)
-            .outlined()
+            .variant_default()
     }
 }
 
@@ -54,8 +53,7 @@ impl ViewAction {
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
             .label(msg("sdui-action-view"))
-            .color(Color::Default)
-            .outlined()
+            .variant_default()
     }
 }
 
@@ -87,8 +85,7 @@ impl ReplicateAction {
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
             .label(msg("sdui-action-replicate"))
-            .color(Color::Default)
-            .outlined()
+            .variant_default()
             .modal_heading(msg("sdui-action-replicate-heading"))
             .modal_description(msg("sdui-action-replicate-description"))
             .modal_submit_label(msg("sdui-action-replicate"))

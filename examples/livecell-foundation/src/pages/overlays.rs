@@ -83,6 +83,7 @@ impl Default for OverlaysPage {
 fn warehouse_actions() -> ActionSet {
     ActionSet::new().row(
         Popconfirm::make("delete_warehouse")
+            .variant_default()
             .label("Delete warehouse")
             .placement(OverlayPlacement::Start)
             .run(delete_warehouse)
@@ -144,10 +145,13 @@ fn shipments() -> SharedRecordSource {
 
 fn row_menu() -> ActionGroup {
     ActionGroup::make([
-        Action::make("track").label("Track"),
-        Action::make("relabel").label("Print label"),
-        Action::make("hold").label("Hold"),
+        Action::make("track").variant_default().label("Track"),
+        Action::make("relabel")
+            .variant_default()
+            .label("Print label"),
+        Action::make("hold").variant_default().label("Hold"),
     ])
+    .variant_default()
     .label("Shipment actions")
     .key(Closure::new(|ctx| {
         ctx.get("id").map(Value::to_string).unwrap_or_default()
@@ -171,10 +175,17 @@ fn summary_card() -> Card {
         .footer(
             Schema::new().component(
                 ActionGroup::make([
-                    Action::make("confirm_pickup").label("Confirm pickup"),
-                    Action::make("reschedule").label("Reschedule"),
-                    Action::make("cancel_pickup").label("Cancel pickup"),
+                    Action::make("confirm_pickup")
+                        .variant_default()
+                        .label("Confirm pickup"),
+                    Action::make("reschedule")
+                        .variant_default()
+                        .label("Reschedule"),
+                    Action::make("cancel_pickup")
+                        .variant_default()
+                        .label("Cancel pickup"),
                 ])
+                .variant_default()
                 .label("Pickup actions"),
             ),
         )
@@ -203,6 +214,7 @@ fn warehouses_table(state: &TableState, actions: &ActionSet) -> Table {
 /// 两个都不写标题的对话框：删除预设取缺省确认标题，表单对话框取按钮文字作标题；确认后各调一个 procedure。
 fn dispatch_actions() -> ActionSet {
     let export = Action::make("export_shipments")
+        .variant_default()
         .label("Export shipments")
         .modal_schema(
             Schema::new().component(
@@ -275,7 +287,13 @@ fn shipment_drawer(rates: &TableState) -> Drawer {
                     .suggestions(CARRIERS.iter().map(|name| AutocompleteOption::new(*name))),
             ),
         )
-        .footer(Schema::new().component(Button::make("Save shipment").action("save_shipment")))
+        .footer(
+            Schema::new().component(
+                Button::make("Save shipment")
+                    .variant_default()
+                    .action("save_shipment"),
+            ),
+        )
 }
 
 impl LiveComponent for OverlaysPage {

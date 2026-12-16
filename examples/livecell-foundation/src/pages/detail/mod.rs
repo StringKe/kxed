@@ -150,7 +150,7 @@ impl LiveComponent for DetailPage {
                 {ctx.render(dashboard::widgets(&self.record))}
                 <div class="foundation-row">
                     <button
-                        class="kxed-button kxed-color-default"
+                        class="kxed-button kxed-button-default"
                         data-kxed-size="sm"
                         type="button"
                         data-livecell-click="refresh"

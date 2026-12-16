@@ -59,7 +59,7 @@ export class FailureNotice {
       const reqText = requestIdText(command.loading)
       const copyButton = node(
         'button',
-        { type: 'button', className: 'kxed-button kxed-button-ghost kxed-command-notice-copy', textContent: reqText.copy },
+        { type: 'button', className: 'kxed-button kxed-button-subtle kxed-color-gray kxed-command-notice-copy', textContent: reqText.copy },
         {
           'data-kxed-size': 'xs',
           'data-kxed-copy': requestId,

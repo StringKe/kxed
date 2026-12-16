@@ -201,8 +201,7 @@ fn write_footer(
     sink: &mut RenderSink<'_>,
 ) {
     let cancel = Button::make(modal.cancel_label.get(ctx))
-        .color(Color::Default)
-        .outlined()
+        .variant_default()
         .alpine("x-on:click", CLOSE_EXPRESSION);
     let submit = Button::make(modal.submit_label.get(ctx))
         .color(modal.resolve_color(ctx, trigger_color))

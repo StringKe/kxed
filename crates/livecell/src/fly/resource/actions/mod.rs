@@ -25,8 +25,8 @@ pub use transfer::{ExportAction, ImportAction};
 use crate::fly::i18n;
 use crate::fly::ResourceError;
 use crate::sdui::{
-    Action, Closure, ClosureCtx, Color, Dehydrator, IntoSchema, Modal, PageLanguage, Popconfirm,
-    Schema, SchemaSource, Text, ToggleAction, Validator,
+    Action, Closure, ClosureCtx, Dehydrator, IntoSchema, Modal, PageLanguage, Popconfirm, Schema,
+    SchemaSource, Text, ToggleAction, Validator,
 };
 use serde_json::{Map, Value};
 
@@ -87,9 +87,9 @@ impl ResourceAction {
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
             "resource action name must be a nonempty identifier"
         );
-        // 一个按钮区最多一个主按钮，它属于页面的主入口；动作缺省是 default variant，要强调时在 `configure` 里改色。
+        // 不写变体：没在 `configure` 里写变体时由所在位置给默认（页头 default、表格行内小号 subtle）。
         Self {
-            action: Action::make(format!("$resource.action.{name}")).color(Color::Default),
+            action: Action::make(format!("$resource.action.{name}")),
             name,
             scope,
             kind: ActionKind::Custom,

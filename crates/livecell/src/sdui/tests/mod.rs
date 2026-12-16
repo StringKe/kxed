@@ -24,7 +24,7 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
     let button = Button::make("Save")
         .action("save")
         .color(Color::Danger)
-        .outlined()
+        .outline()
         .render_to_string();
     let link = Link::make("Next", "/next").render_to_string();
     let radio = Radio::make("role")
@@ -54,7 +54,7 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
     assert!(
         button.contains("data-livecell-click=\"save\"")
             && button.contains("kxed-color-danger")
-            && button.contains("kxed-button-outlined")
+            && button.contains("kxed-button-outline")
     );
     let action = Button::make("Load")
         .action("load")
