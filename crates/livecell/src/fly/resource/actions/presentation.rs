@@ -10,11 +10,23 @@ use std::collections::BTreeSet;
 /// 列表与回收站的行操作列贴在行尾，横向滚动时仍可见；列宽随按钮个数，不按固定值截断。
 pub(crate) const ROW_ACTIONS_WIDTH: &str = "max-content";
 
-/// 每行最多平铺的操作控件数，「More」触发按钮与删除各占一个。
-const ROW_ACTION_LIMIT: usize = 3;
+/// 行操作列的折叠阈值。默认同一资源的行会因动作数不同而布局不同；要整列一致时，把 `fold_delete_from` 设成 `usize::MAX` 让删除始终平铺，或设成 `0` 让它始终收进「More」。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowActionLayout {
+    /// 每行最多平铺的操作控件数，「More」触发按钮与删除各占一个。
+    pub inline_limit: usize,
+    /// 删除之外已有这么多个操作时，删除收进「More」，平铺的只留常用操作。
+    pub fold_delete_from: usize,
+}
 
-/// 删除之外已有这么多个操作时，删除收进「More」，平铺的只留常用操作。
-const FOLD_DELETE_FROM: usize = 2;
+impl Default for RowActionLayout {
+    fn default() -> Self {
+        Self {
+            inline_limit: 3,
+            fold_delete_from: 2,
+        }
+    }
+}
 
 impl ActionState {
     /// 查看、编辑、Record 动作与删除合成一组行操作；Bulk 动作进表格选中后出现的 ActionBar。
@@ -103,6 +115,7 @@ impl ActionState {
                 delete,
                 key_field,
                 namespace: self.namespace.clone(),
+                layout: self.row_layout,
             })
             .fixed_actions(ROW_ACTIONS_WIDTH)
     }
@@ -117,6 +130,7 @@ struct RowActions {
     delete: Option<RowDelete>,
     key_field: &'static str,
     namespace: Option<String>,
+    layout: RowActionLayout,
 }
 
 impl SchemaComponent for RowActions {
@@ -181,12 +195,13 @@ impl SchemaComponent for RowActions {
             .delete
             .as_ref()
             .filter(|delete| (delete.allowed)(id.as_str()));
-        let fold_delete = delete.is_some() && actions.len() >= FOLD_DELETE_FROM;
+        let layout = self.layout;
+        let fold_delete = delete.is_some() && actions.len() >= layout.fold_delete_from;
         let reserved = usize::from(delete.is_some() && !fold_delete);
-        let inline = if !fold_delete && actions.len() + reserved <= ROW_ACTION_LIMIT {
+        let inline = if !fold_delete && actions.len() + reserved <= layout.inline_limit {
             actions.len()
         } else {
-            ROW_ACTION_LIMIT - 1 - reserved
+            layout.inline_limit.saturating_sub(1 + reserved)
         };
         let mut folded = Vec::new();
         for (index, control) in actions.into_iter().enumerate() {

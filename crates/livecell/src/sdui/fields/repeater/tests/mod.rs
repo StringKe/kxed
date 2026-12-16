@@ -42,6 +42,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 mod modes;
+mod unique;
 
 fn members() -> Repeater {
     Repeater::make("members").items([
@@ -106,6 +107,10 @@ fn the_remove_button_is_a_danger_action_icon_in_every_locale() {
     let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&zh, None);
     let html = members().render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
     assert!(html.contains("aria-label=\"移除\""), "{html}");
+    assert!(
+        html.contains("role=\"tooltip\"") && html.contains(">移除<"),
+        "{html}"
+    );
     assert_eq!(
         html.matches("kxed-action-icon kxed-color-danger kxed-button-subtle")
             .count(),

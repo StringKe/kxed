@@ -30,7 +30,7 @@ pub use access::{
 pub(crate) use actions::ActionKind;
 pub use actions::{
     ActionScope, ActionTarget, BulkItemFailure, BulkReport, ExportAction, ImportAction,
-    ResourceAction,
+    ResourceAction, RowActionLayout,
 };
 pub use contract::ResourceContract;
 pub(crate) use embedded_relations::ACTION_REFRESH_RELATION;

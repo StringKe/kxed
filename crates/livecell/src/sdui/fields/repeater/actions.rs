@@ -11,9 +11,12 @@ use serde_json::{json, Value};
 
 impl super::Repeater {
     /// 只有固定条目（`items`、`items_with`）而没有条目模板时，新增只会加出一条没有字段的空条目。
-    pub(super) fn addable_shape(&self, count: usize) -> bool {
+    pub(super) fn addable_shape(&self, ctx: &ClosureCtx<'_>, count: usize) -> bool {
         (self.has_template || self.add_action.is_some())
-            && self.max_items.is_none_or(|max| count < max)
+            && self
+                .max_items
+                .as_ref()
+                .is_none_or(|max| count < max.get(ctx))
     }
 }
 

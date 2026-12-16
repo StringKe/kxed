@@ -33,6 +33,43 @@ fn resolved_options_deduplicates_by_value_preserving_order_and_latest_label() {
     );
 }
 
+/// 色点与图标出现在面板选项里，选中后触发键沿用同一个前缀；没声明前缀的选项不多出包裹元素。
+#[test]
+fn option_lead_renders_in_panel_and_trigger() {
+    use crate::sdui::{Color, Icon};
+    let html = Select::make("tone")
+        .options([
+            SelectOption::new("red", "Red").dot(Color::Danger),
+            SelectOption::new("star", "Star").icon(Icon::Check),
+            SelectOption::new("plain", "Plain"),
+        ])
+        .value("red")
+        .render_to_string();
+    assert_eq!(html.matches("kxed-select-option-main").count(), 2, "{html}");
+    assert_eq!(
+        html.matches("data-kxed-select-lead=\"dot\"").count(),
+        2,
+        "{html}"
+    );
+    assert_eq!(
+        html.matches("data-kxed-select-lead=\"icon\"").count(),
+        1,
+        "{html}"
+    );
+    let trigger = html
+        .split("data-livecell-selected-label=\"tone\"")
+        .nth(1)
+        .unwrap();
+    assert!(
+        trigger
+            .split("</span>")
+            .next()
+            .unwrap()
+            .contains("kxed-select-lead"),
+        "{trigger}"
+    );
+}
+
 #[cfg(feature = "fly")]
 #[test]
 fn resolved_options_deduplicates_async_options_against_static() {

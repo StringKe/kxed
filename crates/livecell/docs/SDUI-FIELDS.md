@@ -101,6 +101,10 @@ fn pickers(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 原生下拉、可搜索下拉、多选框组与单选组。
 
+- **选项前缀** `SelectOption::dot(Color)` 在选项前加色点，`SelectOption::icon(Icon)` 加 Lucide 图标；单选选中后触发键沿用同一个前缀。多选的标签胶囊不带前缀，前缀只出现在面板选项里。
+- **条目间互斥** Repeater 里的 `Select::unique_across_items()` 把其他条目已选的值在本条面板里置灰，本条自己的值保持可选。只读页面 store 里已有的条目值，仅是声明值、还没进 store 的条目不参与；它不替代服务端校验。
+- **条数上限** `Repeater::max_items` 接受常量或随 schema state 变化的闭包。
+
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
 fn choices(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {

@@ -147,6 +147,33 @@
   min-width: auto;
 }
 
+/* 选项与触发键共用的前缀：色点或图标，在省略号单行文本里与文字同行。 */
+.kxed-select-option-main {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kxed-select-lead {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+  margin-inline-end: var(--kxed-space-2);
+}
+
+.kxed-select-lead[data-kxed-select-lead="dot"] {
+  width: var(--kxed-dot-size-md);
+  height: var(--kxed-dot-size-md);
+  border-radius: 50%;
+  background: var(--kxed-role-bg, var(--kxed-primary));
+}
+
+.kxed-select-lead[data-kxed-select-lead="icon"] > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+}
+
 .kxed-select-check {
   display: flex;
   align-items: center;

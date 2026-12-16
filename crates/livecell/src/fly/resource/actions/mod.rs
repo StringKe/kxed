@@ -17,6 +17,7 @@ use builders::PopconfirmConfig;
 pub use bulk::{BulkItemFailure, BulkReport};
 pub(crate) use execute::ActionOutcome;
 pub(crate) use header::PageHeader;
+pub use presentation::RowActionLayout;
 pub(crate) use presentation::ROW_ACTIONS_WIDTH;
 pub(crate) use row_control::{RowDelete, RowLink};
 pub(crate) use state::ActionState;

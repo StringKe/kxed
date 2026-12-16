@@ -3,6 +3,7 @@
 #[cfg(feature = "fly")]
 pub(crate) mod async_options;
 mod option;
+mod unique;
 
 #[cfg(feature = "fly")]
 pub(crate) use async_options::AsyncOptionsLoader;
@@ -38,6 +39,7 @@ pub struct Select {
     pub(super) load_more_label: Closure<String>,
     pub(super) option_label_wrap: Closure<bool>,
     pub(super) option_html: bool,
+    unique_across_items: bool,
 }
 
 impl Select {
@@ -66,6 +68,7 @@ impl Select {
             load_more_label: crate::sdui::i18n::msg("sdui-load-more"),
             option_label_wrap: Closure::value(true),
             option_html: false,
+            unique_across_items: false,
         }
     }
 
@@ -230,6 +233,9 @@ impl Select {
             }
             let has_more = self.has_more.get(&ctx)
                 || (remote && super::remote_options::has_more(&prepared.name, &ctx));
+            if self.unique_across_items {
+                unique::disable_taken(&mut options, &prepared.name, &ctx, &selected_values);
+            }
             if multiple && !options.is_empty() {
                 prepared.register_options(options.iter().map(|option| option.value.get(&ctx)));
             }

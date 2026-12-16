@@ -76,6 +76,7 @@ fn panel_option(
     let label = option.label.get(ctx);
     let description = option.description_text(ctx);
     let selected = state.selected_values.iter().any(|item| item == &value);
+    let lead = option.lead_html();
     let text = OptionText::plain(&label)
         .describe(description.as_deref())
         .with_html(state.option_html)
@@ -120,7 +121,11 @@ fn panel_option(
                     }
                 </span>
             }
-            {text.view()}
+            @if let Some(lead) = lead.as_ref() {
+                <span class="kxed-select-option-main">{lead}{text.view()}</span>
+            } else {
+                {text.view()}
+            }
         </button>
     }
     .render_to_string();

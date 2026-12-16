@@ -119,15 +119,17 @@ pub(super) fn render_trigger(
             .configured_options
             .iter()
             .find(|option| &option.value.get(ctx) == value)
-            .map(|option| option.label.get(ctx))
+            .map(|option| (option.label.get(ctx), option.lead_html()))
     });
     let show_clear = state.interactive && state.clearable && selected.is_some();
-    let selected_ref = selected.as_deref();
+    let selected_ref = selected.as_ref().map(|(label, _)| label.as_str());
+    let lead_ref = selected.as_ref().and_then(|(_, lead)| lead.as_ref());
     let target_ref = target.as_str();
     sink.render(view! {
         <div ..trigger>
             <span data-livecell-selected-label={target_ref}>
                 @if selected_ref.is_some() {
+                    {lead_ref}
                     {selected_ref}
                 } else {
                     {Lazy::new(|s| render_placeholder_span(&state.placeholder, s))}

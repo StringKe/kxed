@@ -1,7 +1,7 @@
 use super::{ListPage, RecordTarget};
 use crate::fly::i18n::{msg, msg_with};
 use crate::fly::panel::PanelDefaults;
-use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
+use crate::fly::resource::actions::{PageHeader, RowActionLayout, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
@@ -71,6 +71,12 @@ impl<R: ResourceContract> ListPage<R> {
     /// 去掉默认的行内删除动作。
     pub fn without_row_delete(mut self) -> Self {
         self.row_delete = false;
+        self
+    }
+
+    /// 行操作列的折叠阈值，默认见 `RowActionLayout`。
+    pub fn row_action_layout(mut self, layout: RowActionLayout) -> Self {
+        self.actions = self.actions.with_row_layout(layout);
         self
     }
 

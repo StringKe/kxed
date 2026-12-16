@@ -17,6 +17,7 @@ pub(crate) struct ActionState {
     pub(super) namespace: Option<String>,
     pub(super) bulk: bool,
     pub(super) forms: BTreeMap<String, FormState>,
+    pub(super) row_layout: super::presentation::RowActionLayout,
 }
 
 pub(super) fn method_for_namespace(namespace: Option<&str>, action: &str) -> String {
@@ -59,7 +60,14 @@ impl ActionState {
             namespace: None,
             bulk: false,
             forms: BTreeMap::new(),
+            row_layout: Default::default(),
         }
+    }
+
+    #[must_use]
+    pub fn with_row_layout(mut self, layout: super::presentation::RowActionLayout) -> Self {
+        self.row_layout = layout;
+        self
     }
 
     /// 隔离同页多个子表或嵌入视图的动作 wire 方法名与表单作用域 key。

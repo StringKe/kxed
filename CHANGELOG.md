@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **Select 选项可带色点或图标，Repeater 条目间互斥与动态上限，行操作折叠阈值可配置（`kxed-livecell`：`sdui::fields`、`fly::resource`）**。新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀；新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰；`Repeater::max_items` 改为接受常量或闭包；新增 `ListPage::row_action_layout(RowActionLayout)` 调整行内平铺上限与删除折叠阈值，默认 `3` 与 `2` 不变。Repeater、Builder、KeyValue 与上传列表的图标按钮补上 tooltip。
 - **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。新增公开 `TextBlock` 与 `TextWeight`（`size`、`weight`、`dimmed`、`span`、`truncate`，字号与字重走 token），并把 `CopyButton::copied()` 改名为公开的 `copied_label()`，不保留旧名。
 
 - **`ClosureCtx` 也能 `ctx.render(组件)`（`kxed-livecell`：`sdui`）**。`SchemaRender` 新增对 `&ClosureCtx` 的实现，概览 widget 的 `Widget::body` 等拿到 `ClosureCtx` 的位置可以在 `view!` 里直接写 `{ctx.render(组件)}`，与 `LiveComponent::render` 的 `RenderCtx` 写法一致，不必先拼进 `Group` 再 `render_schema`。

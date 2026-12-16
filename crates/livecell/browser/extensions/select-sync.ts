@@ -135,6 +135,7 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
   const labelByValue = new Map<string, string>()
   const matchedLabels: string[] = []
   let matchedNonEmpty = false
+  let matchedLead: Element | null = null
   const emptyOptions: HTMLElement[] = []
 
   const options = Array.from(root.querySelectorAll<HTMLElement>('[role="option"]')).filter((item) => item.closest('.kxed-select-panel') === root)
@@ -153,6 +154,7 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
     if (matched) {
       matchedNonEmpty = true
       matchedLabels.push(label)
+      matchedLead ??= option.querySelector('[data-kxed-select-lead]')
     }
   }
   for (const empty of emptyOptions) {
@@ -173,8 +175,10 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
     return
   }
 
-  if (matchedLabels.length > 0) labelEl.textContent = matchedLabels[0]
-  else if (selectedValues.length > 0) labelEl.textContent = selectedValues[0]
+  if (matchedLabels.length > 0) {
+    labelEl.textContent = matchedLabels[0]
+    if (matchedLead) labelEl.prepend(matchedLead.cloneNode(true))
+  } else if (selectedValues.length > 0) labelEl.textContent = selectedValues[0]
   else setPlaceholderContent(labelEl, placeholder)
 }
 

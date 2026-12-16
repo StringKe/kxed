@@ -59,7 +59,7 @@ pub struct Repeater {
     cloneable: Closure<bool>,
     reorderable: Closure<bool>,
     min_items: Option<usize>,
-    max_items: Option<usize>,
+    max_items: Option<Closure<usize>>,
 }
 
 impl Repeater {
@@ -244,12 +244,14 @@ impl Repeater {
         self
     }
 
-    /// 条数上限。同时挡住新增按钮并注册一条服务端规则。
-    pub fn max_items(mut self, maximum: usize) -> Self {
-        self.max_items = Some(maximum);
+    /// 条数上限，可以是随 schema state 变化的闭包。同时挡住新增按钮并注册一条服务端规则。
+    pub fn max_items(mut self, maximum: impl IntoClosure<usize>) -> Self {
+        let maximum = maximum.into_closure();
+        self.max_items = Some(maximum.clone());
         self.field
             .rules
             .push(Rule::custom_with_key("max_items", move |value, ctx| {
+                let maximum = maximum.get(ctx);
                 if item_count(value) <= maximum {
                     return Ok(());
                 }
@@ -333,7 +335,7 @@ impl Repeater {
             reorderable: interactive && self.reorderable.get(ctx),
             deletable: interactive && count > self.min_items.unwrap_or(0),
             cloneable,
-            addable: interactive && self.addable_shape(count),
+            addable: interactive && self.addable_shape(ctx, count),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
             clone_payload: cloneable

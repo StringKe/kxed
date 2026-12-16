@@ -1,6 +1,14 @@
 //! Select 的一条选项。描述与分组都是 `Closure`，因此可以随 schema state 变化；分组只在相邻同名选项之间成立，作者写下的顺序就是渲染顺序。
 
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::icons::IntoIcon;
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
+use crate::sdui::{view, PreEscaped, RenderSsrExt};
+
+#[derive(Clone)]
+enum Lead {
+    Dot(Color),
+    Icon(PreEscaped<String>),
+}
 
 #[derive(Clone)]
 pub struct SelectOption {
@@ -9,6 +17,7 @@ pub struct SelectOption {
     pub(crate) description: Option<Closure<String>>,
     pub(crate) group: Option<Closure<String>>,
     pub(crate) disabled: Closure<bool>,
+    lead: Option<Lead>,
 }
 
 impl SelectOption {
@@ -19,7 +28,20 @@ impl SelectOption {
             description: None,
             group: None,
             disabled: Closure::value(false),
+            lead: None,
         }
+    }
+
+    /// 选项标签前的色点；选中后触发键沿用同一个色点。
+    pub fn dot(mut self, color: Color) -> Self {
+        self.lead = Some(Lead::Dot(color));
+        self
+    }
+
+    /// 选项标签前的图标；选中后触发键沿用同一个图标。
+    pub fn icon(mut self, icon: impl IntoIcon) -> Self {
+        self.lead = Some(Lead::Icon(icon.into_icon()));
+        self
     }
 
     /// 选项的副标题，排在选项标签下方。
@@ -41,6 +63,21 @@ impl SelectOption {
     pub fn disabled_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
         self.disabled = disabled.into_closure();
         self
+    }
+
+    /// 面板选项与触发键共用的前缀标记；浏览器端同步选中态时按 `data-kxed-select-lead` 复制它。
+    pub(crate) fn lead_html(&self) -> Option<PreEscaped<String>> {
+        let html = match self.lead.as_ref()? {
+            Lead::Dot(color) => view! {
+                <span class={format!("kxed-select-lead {}", color.class())} data-kxed-select-lead="dot" aria-hidden="true"></span>
+            }
+            .render_to_string(),
+            Lead::Icon(icon) => view! {
+                <span class="kxed-select-lead" data-kxed-select-lead="icon" aria-hidden="true">{icon}</span>
+            }
+            .render_to_string(),
+        };
+        Some(PreEscaped(html))
     }
 
     pub(crate) fn description_text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {

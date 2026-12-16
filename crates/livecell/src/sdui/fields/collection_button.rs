@@ -48,6 +48,7 @@ pub(super) fn icon_size(field_size: Size) -> Size {
 pub(super) fn icon_button(label: &str, icon: CollectionIcon, field_size: Size) -> Button {
     ActionIcon::make(label.to_string(), icon.svg())
         .subtle()
+        .tooltip(label.to_string())
         .color(icon.color())
         .size(icon_size(field_size))
 }
