@@ -136,8 +136,8 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 :is(.kxed-input, .kxed-select, .kxed-textarea):has(+ .kxed-affix) { padding-inline-end: 0; }
 .kxed-field-invalid .kxed-affix { color: var(--kxed-danger); }
 
-/* 密码显示键（SDUI revealable 与账户页共用）：section 宽度已是控件高减 2px，键在其中居中，不再叠内边距；按 aria-pressed 严格互斥显示睁眼或闭眼图标。 */
-.kxed-affix:has(> .kxed-reveal-toggle) { padding-inline: 0; }
+/* section 里的图标键（密码显示键、字段复制键）：section 宽度已是控件高减 2px，键在其中居中，不再叠内边距；按 aria-pressed 严格互斥显示睁眼或闭眼图标。 */
+.kxed-affix:has(> .kxed-reveal-toggle), .kxed-affix-action { padding-inline: 0; }
 .kxed-reveal-toggle[aria-pressed="false"] .kxed-icon-eye-off,
 .kxed-reveal-toggle[aria-pressed="true"] .kxed-icon-eye { display: none; }
 :is(.kxed-icon-eye, .kxed-icon-eye-off) { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }

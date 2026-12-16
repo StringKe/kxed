@@ -1,7 +1,6 @@
-//! 字段外壳的排版：内容槽位、label、hint、helper、error 与复制按钮。
+//! 字段外壳的排版：内容槽位、label、hint、helper 与 error；复制键见 `copy.rs`。
 
 use super::{resolved, PreparedField};
-use crate::sdui::actions::CopyButton;
 use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::field::{humanize, FieldChrome};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
@@ -29,6 +28,9 @@ impl PreparedField<'_> {
             control.render_to(s);
             if let Some(suffix) = &self.field.suffix {
                 render_affix(&suffix.get(ctx), s);
+            }
+            if let Some(text) = self.copy_text(ctx) {
+                self.render_copy_section(&text, ctx, s);
             }
         });
         crate::view! {
@@ -109,7 +111,9 @@ impl PreparedField<'_> {
             sink,
         );
         self.render_with_chrome(control, chrome, ctx, sink);
-        self.render_copy_button(ctx, sink);
+        if let (false, Some(text)) = (matches!(chrome, FieldChrome::Input), self.copy_text(ctx)) {
+            self.render_copy_button(&text, ctx, sink);
+        }
         render_slot(
             ElementKind::SLOT_AFTER_CONTENT,
             &slots.after_content,
@@ -176,7 +180,7 @@ impl PreparedField<'_> {
     }
 
     /// label 文字与是否只对辅助技术可见。未声明 label 时按字段名推导一个视觉隐藏的称呼，控件因此总有可访问名称；显式写空串表示作者不要 label。
-    fn label_text(&self, ctx: &ClosureCtx<'_>) -> Option<(String, bool)> {
+    pub(super) fn label_text(&self, ctx: &ClosureCtx<'_>) -> Option<(String, bool)> {
         if self.field.label.is_some() {
             return resolved(&self.field.label, ctx)
                 .map(|label| (label, self.field.hidden_label.get(ctx)));
@@ -303,26 +307,6 @@ impl PreparedField<'_> {
         tooltip_id(&self.tooltip_key())
     }
 
-    fn render_copy_button(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let text = self.field.state.clone().unwrap_or_default();
-        if !self.field.copyable.get(ctx) || text.is_empty() {
-            return;
-        }
-        let label = self.field.copy_label.get(ctx);
-        let aria_label = match self.label_text(ctx) {
-            Some((field, _)) => CopyButton::named(ctx, &label, &field),
-            None => label.clone(),
-        };
-        CopyButton {
-            text: &text,
-            label: &label,
-            aria_label: &aria_label,
-            copied: &ctx.sdui("sdui-copied"),
-            size: None,
-            tooltip: true,
-        }
-        .render(ctx, sink);
-    }
 }
 
 fn render_affix(content: &str, sink: &mut RenderSink<'_>) {

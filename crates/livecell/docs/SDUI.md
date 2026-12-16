@@ -186,7 +186,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 关闭、移除与清除键（`sdui::close_button`） | 18 | 22 | 28 | 4 | 叉号占按钮 70% | lg 34、xl 44，读 `--kxed-icon-button-xs..xl`。默认 md，`data-kxed-size` 各档都写；`CloseVariant::Subtle` 悬停出浅底，`Transparent` 不出底色；禁用时不透明度 0.6。Modal、Drawer、通知与侧栏关闭取 md，页签关闭与 Transfer 移除取 sm，输入框清除键随字段档位取 transparent。通知叉号 16、Alert 关闭键 20 且叉号 16。已选项移除键撑满标签高、宽至少 2em、只圆行末两角，在输入框里不进 Tab 序（键盘用 Backspace），独立 `Tag` 的移除键可聚焦。用法：`close_button(label, Size::Md, CloseVariant::Subtle, extra)`，`extra` 的 class 追加在 `kxed-close-button` 之后，其余属性原样合并 |
 | 页签新增键 | - | 28 | - | 4 | - | `--kxed-icon-button-md` |
 | 字段内小按钮（Repeater/KeyValue/Builder 条目键、文件行动作） | 22 | 28 | 34 | 4 | 同输入，字重 600 | 高为字段 `--kxed-input-height` 减 `--kxed-space-2` |
-| 密码显示键（`revealable` 与 `AccountInput` 共用） | 22 | 26 | 28 | 4 | 图标 16/20/22 | lg 32、xl 40，图标 lg 24、xl 28，读 `--kxed-reveal-size-*` 与 `--kxed-reveal-glyph-*`。正方形 subtle gray ActionIcon，在输入框外框以内的 section 里居中，无底色。默认可用 Tab 聚焦，读屏用户能找到它；鼠标点击后焦点留在输入框；输入框禁用时不渲染 |
+| 输入框 section 里的图标键（密码显示键、字段复制键） | 22 | 26 | 28 | 4 | 图标 16/20/22 | lg 32、xl 40，图标 lg 24、xl 28，读 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`。正方形 subtle gray ActionIcon，在输入框外框以内的右侧 section 里居中，无底色。默认可用 Tab 聚焦，读屏用户能找到它。密码显示键由 `revealable` 与 `AccountInput` 共用，鼠标点击后焦点留在输入框，输入框禁用时不渲染；字段复制键在 `copyable()` 且有值时出现，排在 `suffix` 之后 |
 | Tabs 页签 | 30 | 36 | 42 | 顶部两角 4 | xs 12、sm 14、md 16，行高 1 | 高读 `--kxed-control-height-*`，横向内边距 xs 12、sm 16、md 24 |
 | 下拉菜单项 | 30 | 32 | 40 | 4 | xs 12/20、sm 14/22、md 16/24 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default`，横向内边距 12 |
 | Combobox 选项、Transfer 行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |

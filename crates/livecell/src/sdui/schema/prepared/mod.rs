@@ -2,6 +2,7 @@
 
 mod attributes;
 mod chrome;
+mod copy;
 #[cfg(test)]
 mod tests;
 

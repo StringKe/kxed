@@ -335,7 +335,7 @@
   | 只读的输入框、TagsInput、PinInput、KeyValue 行、代码与 Markdown 编辑器、富文本、选择器触发器：gray-1 底色 | 与可编辑相同，只隐藏插入光标 | 锁定字段需要看得出来时改用 `disabled` |
 
 - **Livecell `Textarea::autosize()` 随内容增高，新增 `min_rows` 与 `max_rows`（`kxed-livecell`：`sdui`）**。`autosize()` 以前只输出属性、高度不变；现在用 CSS `field-sizing: content` 随内容增高，不跑测量脚本，`min_rows`、`max_rows` 限定上下限，超过上限出现滚动条，开了 autosize 时 `rows` 不生效。Textarea 的上下内边距按档位 xs 到 xl 为 4.5/5.5/7/9.5/13px，行高 1.55，不再能拖拽改大小。
-- **Livecell 复制键的可访问名带上复制对象，行内开关改为 sm 档，金额输入改为左对齐（`kxed-livecell`：`sdui`）**。表单字段、Infolist entry 与表格复制列的复制键 `aria-label` 从「Copy」改为「Copy: 字段名」（列表里是列名），同页多个复制键读屏能分清；悬停说明仍是 `copy_label`。`ActionToggleColumn` 的开关从 32×16 改为 38×20，与表单里的 Switch 同档。`MoneyInput` 的输入文字改为左对齐，与 `NumberInput` 一致，仍用等宽数字；表格里的金额列照旧右对齐。`NumberInput::integer()` 输出 `inputmode="numeric"`，手机上弹纯数字键盘。
+- **Livecell 复制键的可访问名带上复制对象，行内开关改为 sm 档，金额输入改为左对齐（`kxed-livecell`：`sdui`）**。表单字段、Infolist entry 与表格复制列的复制键 `aria-label` 从「Copy」改为「Copy: 字段名」（列表里是列名），同页多个复制键读屏能分清；悬停说明仍是 `copy_label`。带输入外框的字段，复制键从输入框外面挪进外框以内的右侧 section（排在 `suffix` 之后），边长随字段档位，与密码显示键共用 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`（原 `--kxed-reveal-size-*`、`--kxed-reveal-glyph-*`）。`ActionToggleColumn` 的开关从 32×16 改为 38×20，与表单里的 Switch 同档。`MoneyInput` 的输入文字改为左对齐，与 `NumberInput` 一致，仍用等宽数字；表格里的金额列照旧右对齐。`NumberInput::integer()` 输出 `inputmode="numeric"`，手机上弹纯数字键盘。
 
 - **Livecell 失焦校验不再要求字段输入过（`kxed-livecell`：`browser`）**。字段聚焦过再失焦就按 `data-livecell-rules` 判，Tab 扫过空的必填字段会立即报错；以前只有输入过的字段才在失焦时判，新建页跳过空字段不报错、编辑页清空已有值才报错，两页表现不一致。
 

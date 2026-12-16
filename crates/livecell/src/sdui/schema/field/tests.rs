@@ -179,6 +179,20 @@ fn copyable_fields_expose_the_rendered_value_and_stay_silent_when_empty() {
 
     let named = render_with(json!({"motto": "ship it"}), |field| field.copyable());
     assert!(named.contains("aria-label=\"Copy: Motto\""), "{named}");
+
+    // 复制键是输入框外框里、控件之后的右侧 section。
+    let at = |needle: &str| {
+        html.find(needle)
+            .unwrap_or_else(|| panic!("{needle} missing\n{html}"))
+    };
+    assert!(
+        at("kxed-input-wrap") < at("<input") && at("<input") < at("kxed-affix-action"),
+        "{html}"
+    );
+    assert!(
+        at("kxed-affix-action") < at("data-kxed-copy-button"),
+        "{html}"
+    );
 }
 
 #[test]
