@@ -29,15 +29,23 @@ mod ctx;
 mod error;
 #[cfg(feature = "testing")]
 mod fake;
+mod pacer;
 mod plugin;
 
-pub use client::{HttpClient, HttpRequest, HttpResponse, MAX_RESPONSE_BYTES};
+pub use client::{
+    parse_retry_after, HttpClient, HttpRequest, HttpResponse, MultipartForm, MultipartPart,
+    RedirectPolicy, MAX_RESPONSE_BYTES,
+};
 pub use config::HttpClientConfig;
 pub use ctx::AppCtxHttp;
 pub use error::HttpClientError;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use fake::{FakeResponse, HttpFake, RecordedRequest};
+pub use pacer::{
+    AimdConfig, CircuitBreakerConfig, CircuitPermit, CircuitState, OutboundPacer, PacerConstraint,
+    PacerDecision, PacerPriority, TargetCircuitBreaker,
+};
 pub use plugin::{HttpClientCapability, HttpClientPlugin};
 pub use reqwest::Method;
 

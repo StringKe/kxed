@@ -1,14 +1,20 @@
+mod multipart;
+mod pool;
 mod redirect;
 mod request;
 mod response;
+mod target_label;
 mod targets;
 
+pub use multipart::{MultipartForm, MultipartPart};
+pub use redirect::RedirectPolicy;
 pub use request::HttpRequest;
-pub use response::{HttpResponse, MAX_RESPONSE_BYTES};
+pub use response::{parse_retry_after, HttpResponse, MAX_RESPONSE_BYTES};
 
 use crate::http_client::{HttpClientConfig, HttpClientError};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, RequestContext};
+use pool::{ClientPoolCache, ClientPoolKey};
 use reqwest::redirect::Policy;
 use reqwest::Method;
 use std::sync::Arc;
@@ -35,11 +41,19 @@ enum TargetFilter {
 struct Shared {
     client: reqwest::Client,
     public_client: reqwest::Client,
+    variants: ClientPoolCache,
     timeout: Duration,
+    connect_timeout: Duration,
     in_flight: Arc<Semaphore>,
     response_bytes: Arc<Semaphore>,
     #[cfg(feature = "testing")]
     fake: Option<crate::http_client::HttpFake>,
+}
+
+pub(super) struct ExecutionOptions {
+    pub redirect: RedirectPolicy,
+    pub proxy_url: Option<String>,
+    pub connect_timeout: Option<Duration>,
 }
 
 impl HttpClient {
@@ -63,7 +77,9 @@ impl HttpClient {
             shared: Arc::new(Shared {
                 client: built(builder().build())?,
                 public_client: built(public.build())?,
+                variants: ClientPoolCache::new(settings.user_agent.clone()),
                 timeout: settings.timeout,
+                connect_timeout: settings.connect_timeout,
                 in_flight: Arc::new(Semaphore::new(settings.max_in_flight.max(1))),
                 response_bytes: Arc::new(Semaphore::new(
                     settings
@@ -100,7 +116,11 @@ impl HttpClient {
             shared: Arc::new(Shared {
                 client: self.shared.client.clone(),
                 public_client: self.shared.public_client.clone(),
+                variants: ClientPoolCache::new(
+                    concat!("kxed/", env!("CARGO_PKG_VERSION")).to_owned(),
+                ),
                 timeout: self.shared.timeout,
+                connect_timeout: self.shared.connect_timeout,
                 in_flight: self.shared.in_flight.clone(),
                 response_bytes: self.shared.response_bytes.clone(),
                 fake: Some(fake),
@@ -200,6 +220,7 @@ impl HttpClient {
         mut request: reqwest::Request,
         timeout: Duration,
         target: &str,
+        options: &ExecutionOptions,
     ) -> Result<HttpResponse, HttpClientError> {
         #[cfg(feature = "testing")]
         if let Some(answer) = self
@@ -214,6 +235,7 @@ impl HttpClient {
         if public_only && !targets::literal_is_public(request.url()) {
             return Err(self.not_public(target));
         }
+        let client = self.select_client(public_only, options, target)?;
         // 等名额的时间算在这次尝试的期限里，回包读完才归还名额。
         let started = Instant::now();
         let permit = tokio::time::timeout(timeout, self.shared.in_flight.clone().acquire_owned())
@@ -230,11 +252,6 @@ impl HttpClient {
             });
         }
         *request.timeout_mut() = Some(remaining);
-        let client = if public_only {
-            &self.shared.public_client
-        } else {
-            &self.shared.client
-        };
         let response = client.execute(request).await.map_err(|error| {
             if targets::rejected(&error) {
                 self.not_public(target)
@@ -247,6 +264,35 @@ impl HttpClient {
             HttpResponse::read(response, target, &self.shared.response_bytes, deadline).await;
         drop(permit);
         response
+    }
+
+    fn select_client(
+        &self,
+        public_only: bool,
+        options: &ExecutionOptions,
+        target: &str,
+    ) -> Result<reqwest::Client, HttpClientError> {
+        let is_default = options.redirect == RedirectPolicy::SameOrigin
+            && options.proxy_url.is_none()
+            && options
+                .connect_timeout
+                .is_none_or(|t| t == self.shared.connect_timeout);
+        if is_default {
+            return Ok(if public_only {
+                self.shared.public_client.clone()
+            } else {
+                self.shared.client.clone()
+            });
+        }
+        let key = ClientPoolKey {
+            proxy_url: options.proxy_url.clone(),
+            connect_timeout: options
+                .connect_timeout
+                .unwrap_or(self.shared.connect_timeout),
+            redirect: options.redirect,
+            public_only,
+        };
+        self.shared.variants.get_or_build(key, target)
     }
 }
 

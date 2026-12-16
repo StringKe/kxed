@@ -5,6 +5,7 @@ mod decode;
 mod fake;
 mod in_flight;
 mod lifecycle;
+mod pacer_and_custom;
 mod propagation;
 mod redirect;
 mod retry;

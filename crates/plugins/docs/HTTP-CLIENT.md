@@ -71,7 +71,8 @@ async fn main() -> kxed::Result<()> {
 | --- | --- |
 | 选择请求方法 | `get`、`post`、`put`、`patch`、`delete`、`head` |
 | 附认证和参数 | `with_token`、`with_basic_auth`、`header`、`query` |
-| 发送 JSON、表单或字节 | `json`、`form`、`body` |
+| 发送 JSON、表单、Multipart 或字节 | `json`、`form`、`multipart`（`MultipartForm`/`MultipartPart`）、`body` |
+| 覆盖重定向、代理与熔断 | `redirect`（`RedirectPolicy`）、`proxy`、`connect_timeout`、`with_circuit_breaker` |
 | 只接受 2xx | `receive_json::<T>()` 解码 JSON，`receive_text()` 返回字符串 |
 | 自行检查状态和响应头 | `send()` 返回 `HttpResponse`，包括未跟随的 3xx 和上游错误响应 |
 
@@ -101,7 +102,12 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 
 解析结果中只要有一个非公网地址，请求就会失败。客户端用已检查的地址直连，忽略环境代理。显式调用被拒时返回 422，仅全局配置 `http_client.only_public_targets = true` 触发时返回 500。
 
-最多跟随 10 次同源重定向。例外是同一主机从默认端口的 HTTP 升级到默认端口的 HTTPS。
+最多跟随 10 次同源重定向（默认 `RedirectPolicy::SameOrigin`）。例外是同一主机从默认端口的 HTTP 升级到默认端口的 HTTPS。需要自定义时可在单次请求上调用 `.redirect(RedirectPolicy::None)` 或 `.redirect(RedirectPolicy::Limited(n))`；经指定 HTTP(S) 代理发请求用 `.proxy(url)`（按 `(proxy_url, connect_timeout, redirect)` 复用连接池，非法 URL 或与 `only_public_targets` 组合均 fail-closed 拒绝）。
+
+### 出站节流门控与目标级熔断
+
+- `OutboundPacer` 提供进程内多维两阶段原子节流（`PacerConstraint::MinInterval`、`TokenBucket` 含前台预留比例、`SlidingWindow`），任一维度受阻时不扣减任何维度配额；内置 429 单调推进冷却（`record_cooldown` + `parse_retry_after`）、保守 AIMD 降速恢复（`AimdConfig`）与上游配额只收紧不抬高校准（`calibrate_quota`）。
+- `TargetCircuitBreaker`（`CircuitBreakerConfig` / `CircuitState`）提供保守默认阈值（连续 5 次失败熔断 30 秒、半开 1 路探测、连续 2 次成功恢复）的目标级熔断，可通过 `HttpRequest::with_circuit_breaker` 挂载，打开态直接返回 `HttpClientError::CircuitOpen`（503 `http_client_circuit_open` 并透传 `Retry-After`）。
 
 ### 单元测试替身（`HttpFake`）
 
@@ -173,4 +179,5 @@ async fn the_handler_path_uses_the_fake() {
 | 2xx 响应超 16 MiB / JSON 解码失败 | `TooLarge` / `Decode` | `Settled` | 502 | `http_client_response_too_large` / `http_client_invalid_response` |
 | `only_public_targets()` 拦下私网用户输入 URL | `PrivateTarget` | `Settled` | 422 | `http_client_private_target_denied` |
 | 全局 `only_public_targets` 拦下私网配置上游 / 非法请求参数 | `PrivateUpstream` / `InvalidRequest` | `Settled` | 500 | `http_client_private_upstream_denied` / `http_client_invalid_request` |
+| 目标级熔断器打开或半开饱和 | `CircuitOpen` | `NotExecuted` | 503（透传 `Retry-After`） | `http_client_circuit_open` |
 | 单测 `HttpFake` 未匹配路由 | `Stray` | `Settled` | 500 | `http_client_fake_route_not_found` |

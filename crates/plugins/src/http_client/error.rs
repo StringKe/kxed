@@ -1,5 +1,6 @@
 use crate::http_client::HttpResponse;
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
+use std::time::Duration;
 
 /// 一次出站 HTTP 调用的失败。`Display` 带方法、上游 host 与 path（不含 query），供日志定位；转成 [`AppErr`] 时响应体只用固定文案，上游地址不发给客户端。
 #[non_exhaustive]
@@ -48,6 +49,12 @@ pub enum HttpClientError {
     /// `HttpFake` 没有路由匹配这次请求，且没有 `allow_stray`。
     #[error("outbound request {target} matches no HttpFake route; call allow_stray() to send it")]
     Stray { target: String },
+    /// 目标级熔断器处于打开或半开饱和态，本次请求没有发出。
+    #[error("outbound request {target} was not sent: target circuit breaker is open")]
+    CircuitOpen {
+        target: String,
+        retry_after: Duration,
+    },
 }
 
 impl HttpClientError {
@@ -67,6 +74,15 @@ impl HttpClientError {
         }
     }
 
+    /// 上游 `Retry-After` 或熔断打开建议的等待时长。
+    pub fn retry_after(&self) -> Option<Duration> {
+        match self {
+            Self::Status { response, .. } => response.retry_after(),
+            Self::CircuitOpen { retry_after, .. } => Some(*retry_after),
+            _ => None,
+        }
+    }
+
     /// `Method host/path`，不含 query 与凭据。
     pub fn target(&self) -> &str {
         match self {
@@ -81,7 +97,8 @@ impl HttpClientError {
             | Self::Status { target, .. }
             | Self::TooLarge { target, .. }
             | Self::Decode { target, .. }
-            | Self::Stray { target } => target,
+            | Self::Stray { target }
+            | Self::CircuitOpen { target, .. } => target,
         }
     }
 
@@ -101,9 +118,10 @@ impl HttpClientError {
 
     fn public_message(&self) -> &'static str {
         match self {
-            Self::Connect { .. } | Self::DeadlineExceeded { .. } | Self::Busy { .. } => {
-                "upstream service is unavailable"
-            }
+            Self::Connect { .. }
+            | Self::DeadlineExceeded { .. }
+            | Self::Busy { .. }
+            | Self::CircuitOpen { .. } => "upstream service is unavailable",
             Self::Timeout { .. } | Self::Transfer { .. } => "upstream request did not complete",
             Self::Status { response, .. } => match status_class(response.status()) {
                 Some(FailureClass::NotExecuted) => "upstream service is unavailable",
@@ -154,14 +172,16 @@ impl CallFailure for HttpClientError {
             Self::TooLarge { .. } => "http_client_response_too_large",
             Self::Decode { .. } => "http_client_invalid_response",
             Self::Stray { .. } => "http_client_fake_route_not_found",
+            Self::CircuitOpen { .. } => "http_client_circuit_open",
         }
     }
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::Connect { .. } | Self::DeadlineExceeded { .. } | Self::Busy { .. } => {
-                FailureClass::NotExecuted
-            }
+            Self::Connect { .. }
+            | Self::DeadlineExceeded { .. }
+            | Self::Busy { .. }
+            | Self::CircuitOpen { .. } => FailureClass::NotExecuted,
             Self::Timeout { .. } | Self::Transfer { .. } => FailureClass::Indeterminate,
             Self::Status { response, .. } => {
                 status_class(response.status()).unwrap_or(FailureClass::Settled)
@@ -190,7 +210,7 @@ impl From<HttpClientError> for AppErr {
     fn from(error: HttpClientError) -> Self {
         tracing::warn!(error = %error, code = error.code(), "outbound HTTP call failed");
         let status = kxed_core::call_failure_status(&error, error.http_status());
-        let retry_after = error.response().and_then(HttpResponse::retry_after);
+        let retry_after = error.retry_after();
         let converted = AppErr::new(status, error.public_message())
             .with_code(error.code())
             .with_failure(&error);

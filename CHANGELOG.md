@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **`HttpClient` 请求级定制、Multipart 上传、多维出站节流门控与目标级熔断器（`kxed-plugins`、`kxed`：`http-client`）**。
+  - `HttpRequest` 新增 `redirect(RedirectPolicy)`（支持 `SameOrigin`/`None`/`Limited(usize)`，默认不变）、`proxy(url)` 与 `connect_timeout(Duration)`（按 `(proxy_url, connect_timeout, redirect, public_only)` 缓存连接池，非法 URL 或与 `only_public_targets` 组合一律 fail-closed 拒绝）、可重放内存 `multipart(MultipartForm)`（`MultipartPart`）以及 `with_circuit_breaker(Arc<TargetCircuitBreaker>, target_key)`。
+  - 公开 `parse_retry_after` 与 `HttpClientError::retry_after`，新增 `HttpClientError::CircuitOpen`（`FailureClass::NotExecuted`，映射 503 `http_client_circuit_open` 并透传 `Retry-After`）。
+  - 新增进程内多维两阶段原子出站节流门控 `OutboundPacer`（`PacerConstraint::{MinInterval, TokenBucket, SlidingWindow}`、`PacerPriority` 前台预留份额、429 单调冷却、保守 `AimdConfig` 自适应降速恢复与 `calibrate_quota` 只收紧不抬高校准）与目标级熔断器 `TargetCircuitBreaker`（`CircuitBreakerConfig`、`CircuitState`、`CircuitPermit`）。
+
 - **出站 TCP 长连多路复用客户端与出站 UDP 请求-响应客户端（`kxed::net`）**。
   - 新增 `TcpClient`、`TcpClientSession`、`TcpSessionWriter`、`TcpClientOptions`、`TcpReconnectPolicy`、`TcpFrameCorrelator`、`TcpSubmitOutcome`、`TcpLateResponse` 与 `TcpClientError`，支持自定义 `tokio_util::codec`、滑动窗口并发限流、响应超时后 `TcpLateResponse` 宽限回包、`NotSent` / `Unknown` 精确区分、指数退避重连及建连初始化/优雅退登钩子。
   - 新增 `UdpRpcClient`、`UdpRpcCodec`、`UdpRpcOptions` 与 `UdpRpcError`，提供按关联 ID 配对的多路复用收发、可配重发策略、单次发送模式及取消/超时 RAII 等待槽自动清理。

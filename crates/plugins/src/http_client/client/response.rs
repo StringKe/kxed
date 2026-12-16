@@ -114,12 +114,7 @@ impl HttpResponse {
 
     /// `Retry-After` 给出的等待时长，秒数与 HTTP 日期两种写法都认；没有或写错时为 `None`，日期已过时为零。
     pub fn retry_after(&self) -> Option<Duration> {
-        let value = self.header("retry-after")?.trim();
-        if let Ok(seconds) = value.parse::<u64>() {
-            return Some(Duration::from_secs(seconds));
-        }
-        let at = httpdate::parse_http_date(value).ok()?;
-        Some(at.duration_since(SystemTime::now()).unwrap_or_default())
+        parse_retry_after(self.header("retry-after")?)
     }
 
     /// 按 JSON 解析回包；结构不符返回 [`HttpClientError::Decode`]，转成 `AppErr` 是 502。
@@ -177,4 +172,21 @@ async fn reserve(
         .await
         .map_err(|_| timeout())?
         .map_err(|_| timeout())
+}
+
+/// 解析 HTTP `Retry-After` 响应头值：支持非负秒数与 IMF-fixdate/RFC 850/asctime 日期；日期已过返回零，无法解析返回 `None`。
+pub fn parse_retry_after(raw: &str) -> Option<Duration> {
+    parse_retry_after_at(raw, SystemTime::now())
+}
+
+pub(crate) fn parse_retry_after_at(raw: &str, now: SystemTime) -> Option<Duration> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return None;
+    }
+    if let Ok(seconds) = value.parse::<u64>() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let at = httpdate::parse_http_date(value).ok()?;
+    Some(at.duration_since(now).unwrap_or_default())
 }

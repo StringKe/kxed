@@ -1,7 +1,29 @@
-use reqwest::redirect::{Action, Attempt};
+use reqwest::redirect::{Action, Attempt, Policy};
 
 /// 重定向链上的一跳最多跟随的次数，与浏览器的量级相同。
 const MAX_REDIRECTS: usize = 10;
+
+/// 单次出站 HTTP 请求的重定向策略；缺省为 [`Self::SameOrigin`]，保持既有默认行为。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum RedirectPolicy {
+    /// 只在与上一跳同一 origin 内跟随重定向，另放行同 host 默认端口从 `http` 升到 `https`（最多 10 跳）。
+    #[default]
+    SameOrigin,
+    /// 不跟随任何 3xx 重定向，原样返回给调用方。
+    None,
+    /// 最多跟随指定跳数的重定向（配合 `only_public_targets` 时每跳仍走公网 DNS 校验）。
+    Limited(usize),
+}
+
+impl RedirectPolicy {
+    pub(super) fn to_reqwest_policy(self) -> Policy {
+        match self {
+            Self::SameOrigin => Policy::custom(same_origin),
+            Self::None => Policy::none(),
+            Self::Limited(max) => Policy::limited(max),
+        }
+    }
+}
 
 /// 只在与上一跳同一 origin 内跟随重定向，另外放行同 host 默认端口从 `http` 升到 `https`；跨 origin 或降级的 3xx 原样返回给调用方。
 pub(super) fn same_origin(attempt: Attempt<'_>) -> Action {
