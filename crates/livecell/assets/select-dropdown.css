@@ -90,7 +90,7 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface-elevated);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 .kxed-select-dropdown[data-kxed-align="end"] {

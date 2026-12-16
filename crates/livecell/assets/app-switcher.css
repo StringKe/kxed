@@ -65,7 +65,7 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface-elevated);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-lg);
+  box-shadow: var(--kxed-shadow-lg);
 }
 .kxed-fly .kxed-fly-app-switcher-panel:focus { outline: none; }
 .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel { width: 20.5rem; }
@@ -328,7 +328,7 @@
     max-width: calc(100vw - 2 * var(--kxed-space-2));
     max-height: calc(100dvh - var(--kxed-topbar-height) - var(--kxed-space-4));
     margin-top: 0;
-    box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-lg);
+    box-shadow: var(--kxed-shadow-lg);
   }
 }
 

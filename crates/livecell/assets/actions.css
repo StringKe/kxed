@@ -60,7 +60,7 @@
   padding: var(--kxed-space-5);
   background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-xl);
+  box-shadow: var(--kxed-shadow-xl);
 }
 
 :root[data-kxed-scroll-lock] {

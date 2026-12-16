@@ -70,11 +70,11 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
 
     assert!(doc.contains(r#"data-kxed-theme="dark""#), "{doc}");
     assert!(
-        doc.contains("--kxed-primary:var(--kxed-indigo-8);"),
+        doc.contains("--kxed-primary:light-dark(var(--kxed-indigo-6), var(--kxed-indigo-8));"),
         "{doc}"
     );
     assert!(
-        doc.contains("--kxed-radius:var(--kxed-radius-md);"),
+        doc.contains("--kxed-radius:var(--kxed-radius-lg);"),
         "{doc}"
     );
     assert!(doc.contains("--kxed-surface:#14161a;"), "{doc}");

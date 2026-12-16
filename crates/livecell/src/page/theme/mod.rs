@@ -25,7 +25,7 @@ impl Radius {
             Self::Xs => "var(--kxed-radius-xs)",
             Self::Sm => "var(--kxed-radius-sm)",
             Self::Md => "var(--kxed-radius-md)",
-            Self::Lg => "var(--kxed-radius-md)",
+            Self::Lg => "var(--kxed-radius-lg)",
             Self::Xl => "var(--kxed-radius-xl)",
             Self::Pill => "var(--kxed-radius-pill)",
         }
@@ -140,7 +140,7 @@ impl PanelTheme {
         Self::default()
     }
 
-    /// 设置品牌主色，自动派生 `--kxed-primary`、`--kxed-primary-hover`、`--kxed-primary-fg`、`--kxed-primary-light*`、`--kxed-primary-text`、`--kxed-primary-outline-hover` 与 `--kxed-ring`。
+    /// 设置品牌主色，按 Mantine 的变体规则派生 `--kxed-primary`、`--kxed-primary-hover`、`--kxed-primary-fg`、`--kxed-primary-light*`、`--kxed-primary-text` 与 `--kxed-primary-outline-hover`；焦点环 `--kxed-ring` 读 `--kxed-primary`，随之变化。
     pub fn primary(mut self, color: impl Into<PrimaryColor>) -> Self {
         self.primary = Some(color.into());
         self
@@ -236,67 +236,56 @@ impl PanelTheme {
 
 fn append_primary_declarations(out: &mut Vec<String>, primary: &PrimaryColor) {
     match primary {
+        // 色板色与 tokens.css 的语义色同一套档位：亮色实心 6、悬停 7、浅底 1/2、浅底文字 9，暗色实心 8、悬停 9、浅底由 9 档混黑、浅底文字 0。
         PrimaryColor::Palette(p) => {
-            let (solid, hover) = if *p == "cyan" {
+            let tone = |shade: u8| format!("var(--kxed-{p}-{shade})");
+            let pairs = [
+                ("--kxed-primary", tone(6), tone(8)),
+                ("--kxed-primary-hover", tone(7), tone(9)),
                 (
-                    "var(--kxed-cyan-9)".to_owned(),
-                    "color-mix(in srgb, var(--kxed-cyan-9) 88%, black)".to_owned(),
-                )
-            } else {
-                (format!("var(--kxed-{p}-8)"), format!("var(--kxed-{p}-9)"))
-            };
-            out.push(format!("--kxed-primary:{solid};"));
-            out.push(format!("--kxed-primary-hover:{hover};"));
+                    "--kxed-primary-light",
+                    tone(1),
+                    format!("color-mix(in srgb, {}, black 50%)", tone(9)),
+                ),
+                (
+                    "--kxed-primary-light-hover",
+                    tone(2),
+                    format!("color-mix(in srgb, {}, black 30%)", tone(9)),
+                ),
+                ("--kxed-primary-light-color", tone(9), tone(0)),
+                ("--kxed-primary-text", tone(6), tone(4)),
+                (
+                    "--kxed-primary-outline-hover",
+                    format!("color-mix(in srgb, {} 5%, transparent)", tone(6)),
+                    format!("color-mix(in srgb, {} 5%, transparent)", tone(4)),
+                ),
+            ];
+            for (name, light, dark) in pairs {
+                out.push(format!("{name}:{light};"));
+                out.push(format!("{name}:light-dark({light}, {dark});"));
+            }
             out.push("--kxed-primary-fg:var(--kxed-white);".to_owned());
-            out.push(format!(
-                "--kxed-primary-light:color-mix(in srgb, var(--kxed-{p}-6) 10%, transparent);"
-            ));
-            out.push(format!(
-                "--kxed-primary-light:light-dark(color-mix(in srgb, var(--kxed-{p}-6) 10%, transparent), color-mix(in srgb, var(--kxed-{p}-6) 15%, transparent));"
-            ));
-            out.push(format!(
-                "--kxed-primary-light-hover:color-mix(in srgb, var(--kxed-{p}-6) 12%, transparent);"
-            ));
-            out.push(format!(
-                "--kxed-primary-light-hover:light-dark(color-mix(in srgb, var(--kxed-{p}-6) 12%, transparent), color-mix(in srgb, var(--kxed-{p}-6) 20%, transparent));"
-            ));
-            out.push(format!(
-                "--kxed-primary-light-color:light-dark(var(--kxed-{p}-9), var(--kxed-{p}-3));"
-            ));
-            out.push(format!("--kxed-primary-text:var(--kxed-{p}-text);"));
-            out.push(format!(
-                "--kxed-primary-outline-hover:light-dark(color-mix(in srgb, var(--kxed-{p}-6) 5%, transparent), color-mix(in srgb, var(--kxed-{p}-4) 5%, transparent));"
-            ));
-            out.push(format!(
-                "--kxed-ring:light-dark(var(--kxed-primary), var(--kxed-{p}-4));"
-            ));
         }
+        // 非色板色没有档位，按 Mantine 对自定义颜色的处理：亮暗同值，悬停混 10% 黑，浅底取 10% 与 12% 透明度。
         PrimaryColor::Custom(value) => {
             if !is_safe_css_value(value) {
                 return;
             }
             out.push(format!("--kxed-primary:{value};"));
             out.push(format!(
-                "--kxed-primary-hover:color-mix(in srgb, {value} 88%, black);"
+                "--kxed-primary-hover:color-mix(in srgb, {value}, black 10%);"
             ));
             out.push("--kxed-primary-fg:var(--kxed-white);".to_owned());
             out.push(format!(
-                "--kxed-primary-light:light-dark(color-mix(in srgb, {value} 10%, transparent), color-mix(in srgb, {value} 15%, transparent));"
+                "--kxed-primary-light:color-mix(in srgb, {value} 10%, transparent);"
             ));
             out.push(format!(
-                "--kxed-primary-light-hover:light-dark(color-mix(in srgb, {value} 12%, transparent), color-mix(in srgb, {value} 20%, transparent));"
+                "--kxed-primary-light-hover:color-mix(in srgb, {value} 12%, transparent);"
             ));
+            out.push(format!("--kxed-primary-light-color:{value};"));
+            out.push(format!("--kxed-primary-text:{value};"));
             out.push(format!(
-                "--kxed-primary-light-color:light-dark({value}, color-mix(in srgb, {value} 72%, white));"
-            ));
-            out.push(format!(
-                "--kxed-primary-text:light-dark({value}, color-mix(in srgb, {value} 72%, white));"
-            ));
-            out.push(format!(
-                "--kxed-primary-outline-hover:light-dark(color-mix(in srgb, {value} 5%, transparent), color-mix(in srgb, {value} 10%, transparent));"
-            ));
-            out.push(format!(
-                "--kxed-ring:light-dark({value}, color-mix(in srgb, {value} 70%, white));"
+                "--kxed-primary-outline-hover:color-mix(in srgb, {value} 5%, transparent);"
             ));
         }
     }

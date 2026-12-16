@@ -126,7 +126,7 @@
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
   background: var(--kxed-surface-elevated);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 .kxed-global-search-panel[data-kxed-placement="top"] {

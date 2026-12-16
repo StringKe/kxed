@@ -23,7 +23,7 @@ body.kxed-account-body {
   border-radius: var(--kxed-radius-lg);
   padding: var(--kxed-space-6);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
+  box-shadow: var(--kxed-shadow-md);
 }
 
 .kxed-simple-page-panel[data-kxed-width="wide"] {

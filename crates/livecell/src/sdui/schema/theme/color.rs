@@ -27,7 +27,7 @@ impl Color {
         }
     }
 
-    /// 指定作文字色时的 CSS 值。图形色的档位在白底上常达不到 WCAG AA，文字要换到更深的一档。
+    /// 指定作文字色时的 CSS 值。按 Mantine 的文字变体规则，暗色主题下文字要换到更浅的一档。
     pub const fn with_text(self, text: &'static str) -> Self {
         Self {
             class: self.class,
@@ -46,7 +46,7 @@ impl Color {
         self.var
     }
 
-    /// 写成文字颜色时的 CSS 值，在亮暗两套配色下都满足 WCAG AA。
+    /// 写成文字颜色时的 CSS 值，亮色取 6 档、暗色取 4 档。
     pub const fn text_var(self) -> &'static str {
         self.text
     }

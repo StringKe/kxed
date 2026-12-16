@@ -245,7 +245,6 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("--kxed-motion-from-y", "the component transition"),
     ("--kxed-motion-from-opacity", "the component transition"),
     ("--kxed-motion-origin", "the data-placement origin in overlay.css"),
-    ("--kxed-radius-lg", "--kxed-radius-md or --kxed-radius-xl"),
     ("--kxed-icon-button-lg", "--kxed-icon-button-md"),
     ("--kxed-ease-in-quint", "--kxed-ease-in"),
     ("KXED_TEST_TASK_WORKER_HOST", "KXED_TEST_TASK_CHILD_WORKER_HOST"),

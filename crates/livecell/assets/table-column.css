@@ -99,7 +99,6 @@
 
 .kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input):focus {
   border-color: var(--kxed-ring);
-  box-shadow: var(--kxed-focus-ring-shadow);
 }
 
 /* 开关列：滑块旁写出当前状态的文字，两段文案按 :checked 只留一段。 */

@@ -7,7 +7,7 @@
 }
 
 /* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。 */
-body { margin: 0; font-size: var(--kxed-font-size-sm); line-height: var(--kxed-line-height-sm); }
+body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed-line-height-body); }
 [x-cloak] { display: none !important; }
 .kxed-sr-only {
   position: absolute;
@@ -133,13 +133,12 @@ body { margin: 0; font-size: var(--kxed-font-size-sm); line-height: var(--kxed-l
 .kxed-fly .kxed-fly-app-switcher-search-input:focus,
 .kxed-global-search > .kxed-global-search-input:focus,
 .kxed-key-value-row input:focus,
-.kxed-pin-input > .kxed-pin-cell:focus { border-color: var(--kxed-ring); box-shadow: var(--kxed-focus-ring-shadow); }
+.kxed-pin-input > .kxed-pin-cell:focus { border-color: var(--kxed-ring); }
 .kxed-field-invalid :is(
   .kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor,
   .kxed-picker-root > .kxed-input, .kxed-key-value-row input, .kxed-pin-input > .kxed-pin-cell, .kxed-field > .kxed-select
 ) {
   border-color: var(--kxed-danger);
-  --kxed-focus-ring-shadow: var(--kxed-danger-ring-shadow);
 }
 .kxed-affix {
   display: inline-flex;

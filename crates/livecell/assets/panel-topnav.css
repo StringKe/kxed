@@ -130,7 +130,7 @@ a.kxed-topnav-link:hover,
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface-elevated);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
+  box-shadow: var(--kxed-shadow-md);
   transform-origin: top;
 }
 

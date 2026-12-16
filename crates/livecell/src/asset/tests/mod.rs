@@ -45,10 +45,13 @@ fn default_assets_publish_the_theme_token_contract() {
     for size in ["xs", "sm", "md", "lg", "xl"] {
         names.push(format!("--kxed-shadow-{size}"));
     }
-    for size in ["xs", "sm", "md", "xl"] {
+    for size in ["xs", "sm", "md", "lg", "xl"] {
         names.push(format!("--kxed-radius-{size}"));
+        names.push(format!("--kxed-spacing-{size}"));
     }
-    for size in ["xs", "sm", "md", "lg", "xl", "h2", "h1"] {
+    for size in [
+        "xs", "sm", "md", "lg", "xl", "h1", "h2", "h3", "h4", "h5", "h6",
+    ] {
         names.push(format!("--kxed-font-size-{size}"));
         names.push(format!("--kxed-line-height-{size}"));
     }

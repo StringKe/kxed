@@ -1,22 +1,22 @@
 /* Livecell Foundation 底座体验站版心与导航样式：完全基于 --kxed-* 语义令牌，兼容明暗主题与零水平溢出。 */
 body {
   margin: 0;
-  background: var(--kxed-background);
+  background: var(--kxed-body);
   color: var(--kxed-text);
 }
 
-main[data-livecell-page] > section:not(.kxed-panel) {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) {
   box-sizing: border-box;
   width: 100%;
   max-width: 72rem;
   margin: 0 auto;
-  padding: var(--kxed-space-6) var(--kxed-space-5) var(--kxed-space-9);
+  padding: var(--kxed-space-6) var(--kxed-space-5) var(--kxed-space-8);
   display: flex;
   flex-direction: column;
   gap: var(--kxed-space-5);
 }
 
-main[data-livecell-page] > section:not(.kxed-panel) > h1 {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) > h1 {
   margin: 0;
   color: var(--kxed-bright);
   font-size: var(--kxed-font-size-h1);
@@ -25,7 +25,7 @@ main[data-livecell-page] > section:not(.kxed-panel) > h1 {
   line-height: 1.2;
 }
 
-main[data-livecell-page] > section:not(.kxed-panel) > h2 {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) > h2 {
   margin: var(--kxed-space-4) 0 0;
   padding-top: var(--kxed-space-4);
   border-top: 1px solid var(--kxed-divider);
@@ -125,7 +125,7 @@ main[data-livecell-page] > section:not(.kxed-panel) > h2 {
   font-size: var(--kxed-font-size-sm);
 }
 
-main[data-livecell-page] > section:not(.kxed-panel) button:not([class]) {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) button:not([class]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -141,18 +141,18 @@ main[data-livecell-page] > section:not(.kxed-panel) button:not([class]) {
   cursor: pointer;
 }
 
-main[data-livecell-page] > section:not(.kxed-panel) button:not([class]):hover {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) button:not([class]):hover {
   background: var(--kxed-subtle);
 }
 
-main[data-livecell-page] > section:not(.kxed-panel) a:not([class]) {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) a:not([class]) {
   color: var(--kxed-primary-text);
   font-size: var(--kxed-font-size-sm);
   font-weight: var(--kxed-font-weight-medium);
   text-decoration: none;
 }
 
-main[data-livecell-page] > section:not(.kxed-panel) a:not([class]):hover {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) a:not([class]):hover {
   text-decoration: underline;
 }
 
@@ -199,8 +199,35 @@ main[data-livecell-page] > section:not(.kxed-panel) a:not([class]):hover {
   line-height: 1.5;
 }
 
+/* 主题页：色块、刻度与对照表，只读设计变量，亮暗切换时跟着变。 */
+.theme-grid { display: flex; flex-direction: column; gap: var(--kxed-space-2); }
+.theme-row { display: flex; align-items: center; gap: var(--kxed-space-2); }
+.theme-wrap { flex-wrap: wrap; }
+.theme-matrix { display: flex; flex-direction: column; gap: var(--kxed-space-3); overflow-x: auto; }
+.theme-matrix .theme-row { flex-wrap: wrap; }
+.theme-row-name { flex: none; width: 5rem; color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); }
+.theme-swatch { display: flex; flex-direction: column; align-items: center; gap: var(--kxed-space-1); min-width: var(--kxed-space-7); }
+.theme-swatch-color { width: var(--kxed-space-7); height: var(--kxed-control-height-md); border: 1px solid var(--kxed-divider); border-radius: var(--kxed-radius-sm); }
+.theme-swatch-label { color: var(--kxed-muted); font-size: var(--kxed-font-size-2xs); text-align: center; }
+.theme-radius, .theme-shadow {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: var(--kxed-space-8);
+  border: 1px solid var(--kxed-border);
+  background: var(--kxed-surface);
+  font-size: var(--kxed-font-size-xs);
+}
+.theme-shadow { border-color: var(--kxed-divider); border-radius: var(--kxed-radius); }
+.theme-spacing { height: var(--kxed-space-3); background: var(--kxed-primary); }
+.theme-type { margin: 0; color: var(--kxed-text); }
+.theme-heading { color: var(--kxed-bright); font-weight: var(--kxed-font-weight-bold); }
+.theme-table { width: 100%; border-collapse: collapse; font-size: var(--kxed-font-size-sm); }
+.theme-table :is(th, td) { padding: var(--kxed-space-2); border-bottom: 1px solid var(--kxed-divider); text-align: start; vertical-align: top; }
+.theme-table code { font-family: var(--kxed-font-mono); font-size: var(--kxed-font-size-xs); }
+
 @media (max-width: 48rem) {
-  main[data-livecell-page] > section:not(.kxed-panel) {
+  [data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) {
     padding: var(--kxed-space-4) var(--kxed-space-3) var(--kxed-space-7);
   }
 }

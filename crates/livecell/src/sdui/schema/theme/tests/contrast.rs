@@ -1,4 +1,4 @@
-//! 解析 `tokens.css` 与 `color.css`，按 WCAG 2.1 相对亮度公式校验亮暗双主题下的按钮与语义配色对比度不变量。
+//! 解析 `tokens.css` 与 `color.css`，在亮暗双主题下校验实心变体的前景色，并按 WCAG 2.1 相对亮度公式校验正文类文字的对比度。
 
 use std::collections::HashMap;
 
@@ -288,49 +288,15 @@ fn assert_contrast(label: &str, fg: Rgba, bg: Rgba, min_ratio: f64) {
     );
 }
 
+/// Mantine 不开 autoContrast，实心变体在任何颜色上都配白字；中性按钮用 bright（亮黑暗白）。
 #[test]
-fn semantic_solid_buttons_use_white_foreground_and_pass_wcag_aa_in_light_and_dark() {
-    let semantics = [
+fn solid_buttons_use_white_foreground_and_default_uses_bright_text() {
+    let roles = [
         ".kxed-color-primary",
         ".kxed-color-success",
         ".kxed-color-warning",
         ".kxed-color-danger",
         ".kxed-color-info",
-    ];
-    for theme in [Theme::Light, Theme::Dark] {
-        for role in semantics {
-            let env = build_env(Some(role));
-            let fg = eval_color("var(--kxed-role-fg)", &env, theme, 0);
-            assert!(
-                fg.is_white(),
-                "{theme:?} {role}: semantic solid button foreground must be white, got {}",
-                fg.hex()
-            );
-            let bg = eval_color("var(--kxed-role-bg)", &env, theme, 0);
-            let hover = eval_color("var(--kxed-role-hover)", &env, theme, 0);
-            let active = hover.mix(88.0, Rgba::BLACK);
-
-            assert_contrast(&format!("{theme:?} {role} filled"), fg, bg, WCAG_AA_TEXT);
-            assert_contrast(
-                &format!("{theme:?} {role} filled:hover"),
-                fg,
-                hover,
-                WCAG_AA_TEXT,
-            );
-            assert_contrast(
-                &format!("{theme:?} {role} filled:active"),
-                fg,
-                active,
-                WCAG_AA_TEXT,
-            );
-        }
-    }
-}
-
-#[test]
-fn all_named_and_default_solid_buttons_pass_wcag_aa_in_light_and_dark() {
-    let roles = [
-        ".kxed-color-default",
         ".kxed-color-dark",
         ".kxed-color-gray",
         ".kxed-color-red",
@@ -350,140 +316,41 @@ fn all_named_and_default_solid_buttons_pass_wcag_aa_in_light_and_dark() {
         for role in roles {
             let env = build_env(Some(role));
             let fg = eval_color("var(--kxed-role-fg)", &env, theme, 0);
-            if matches!(role, ".kxed-color-green" | ".kxed-color-orange") {
-                assert!(
-                    fg.is_white(),
-                    "{theme:?} {role}: foreground must be white, got {}",
-                    fg.hex()
-                );
-            }
-            let bg = eval_color("var(--kxed-role-bg)", &env, theme, 0);
-            let hover = eval_color("var(--kxed-role-hover)", &env, theme, 0);
-            let active = if role == ".kxed-color-default" {
-                hover.mix(92.0, fg)
-            } else if env.contains_key("--kxed-role-active") {
-                eval_color("var(--kxed-role-active)", &env, theme, 0)
-            } else {
-                hover.mix(88.0, Rgba::BLACK)
-            };
-
-            assert_contrast(&format!("{theme:?} {role} filled"), fg, bg, WCAG_AA_TEXT);
-            assert_contrast(
-                &format!("{theme:?} {role} filled:hover"),
-                fg,
-                hover,
-                WCAG_AA_TEXT,
-            );
-            assert_contrast(
-                &format!("{theme:?} {role} filled:active"),
-                fg,
-                active,
-                WCAG_AA_TEXT,
+            assert!(
+                fg.is_white(),
+                "{theme:?} {role}: solid foreground must be white, got {}",
+                fg.hex()
             );
         }
+        let default_fg = eval_color(
+            "var(--kxed-role-fg)",
+            &build_env(Some(".kxed-color-default")),
+            theme,
+            0,
+        );
+        let bright = eval_color("var(--kxed-bright)", &build_env(None), theme, 0);
+        assert_eq!(default_fg.hex(), bright.hex(), "{theme:?} default foreground");
     }
 }
 
+/// 状态色的实心、浅底与描边按 Mantine 取值，不再要求 4.5:1；正文、菜单、提示与中性按钮的文字在 Mantine 取值下仍满足 AA，这条继续守住。
 #[test]
-fn semantic_light_outline_ghost_menu_and_tooltip_pass_wcag_aa_in_light_and_dark() {
-    let roles = [
-        ".kxed-color-primary",
-        ".kxed-color-success",
-        ".kxed-color-warning",
-        ".kxed-color-danger",
-        ".kxed-color-info",
-        ".kxed-color-default",
-    ];
-    for theme in [Theme::Light, Theme::Dark] {
-        let root = build_env(None);
-        let surface = eval_color("var(--kxed-surface)", &root, theme, 0);
-        let text = eval_color("var(--kxed-text)", &root, theme, 0);
-        let default_hover = eval_color("var(--kxed-default-hover)", &root, theme, 0);
-        let tooltip_bg = eval_color("var(--kxed-tooltip-bg)", &root, theme, 0);
-        let tooltip_fg = eval_color("var(--kxed-tooltip-fg)", &root, theme, 0);
-
-        assert_contrast(&format!("{theme:?} menu-item"), text, surface, WCAG_AA_TEXT);
-        assert_contrast(
-            &format!("{theme:?} menu-item:hover"),
-            text,
-            default_hover,
-            WCAG_AA_TEXT,
-        );
-        assert_contrast(
-            &format!("{theme:?} tooltip"),
-            tooltip_fg,
-            tooltip_bg,
-            WCAG_AA_TEXT,
-        );
-
-        for role in roles {
-            let env = build_env(Some(role));
-            let light_bg = eval_color("var(--kxed-role-light)", &env, theme, 0).over(surface);
-            let light_hover =
-                eval_color("var(--kxed-role-light-hover)", &env, theme, 0).over(surface);
-            let light_fg = eval_color("var(--kxed-role-light-color)", &env, theme, 0);
-            let outline_fg = if role == ".kxed-color-default" {
-                text
-            } else {
-                eval_color("var(--kxed-role-outline)", &env, theme, 0)
-            };
-            let outline_hover =
-                eval_color("var(--kxed-role-outline-hover)", &env, theme, 0).over(surface);
-
-            for (kind, fg, bg) in [
-                ("light", light_fg, light_bg),
-                ("light:hover", light_fg, light_hover),
-                ("outlined", outline_fg, surface),
-                ("outlined:hover", outline_fg, outline_hover),
-                ("ghost", light_fg, surface),
-                ("ghost:hover", light_fg, light_hover),
-            ] {
-                assert_contrast(&format!("{theme:?} {role} {kind}"), fg, bg, WCAG_AA_TEXT);
-            }
-        }
-    }
-}
-
-#[test]
-fn contrast_formula_rejects_low_contrast_regression_pairs() {
-    let old_green_6 = parse_hex("#40c057").unwrap();
-    let old_green_8 = parse_hex("#2f9e44").unwrap();
-    let old_orange_6 = parse_hex("#fd7e14").unwrap();
-    assert!(contrast_ratio(Rgba::WHITE, old_green_6) < WCAG_AA_TEXT);
-    assert!(contrast_ratio(Rgba::WHITE, old_green_8) < WCAG_AA_TEXT);
-    assert!(contrast_ratio(Rgba::WHITE, old_orange_6) < WCAG_AA_TEXT);
-}
-
-#[test]
-fn app_switcher_tokens_meet_wcag_aa_in_light_and_dark() {
+fn neutral_text_meets_wcag_aa_on_every_surface_in_light_and_dark() {
     let env = build_env(None);
     for theme in [Theme::Light, Theme::Dark] {
         let surface = eval_color("var(--kxed-surface)", &env, theme, 0);
-        let subtle = eval_color("var(--kxed-subtle)", &env, theme, 0).over(surface);
-        let hover = eval_color("var(--kxed-default-hover)", &env, theme, 0).over(surface);
-        let primary = eval_color("var(--kxed-primary)", &env, theme, 0).over(surface);
-        let primary_light = eval_color("var(--kxed-primary-light)", &env, theme, 0).over(surface);
-        let pairs = [
-            ("trigger bright/surface", "var(--kxed-bright)", surface),
-            ("badge fg/primary", "var(--kxed-primary-fg)", primary),
-            ("item text/surface", "var(--kxed-text)", surface),
-            ("item text/hover", "var(--kxed-text)", hover),
-            ("desc muted/surface", "var(--kxed-muted)", surface),
-            ("count text/subtle", "var(--kxed-text)", subtle),
-            (
-                "current fg/light",
-                "var(--kxed-primary-light-color)",
-                primary_light,
-            ),
-        ];
-        for (label, fg_expr, bg) in pairs {
+        for (label, fg_expr, bg_expr) in [
+            ("text/body", "var(--kxed-text)", "var(--kxed-body)"),
+            ("text/surface", "var(--kxed-text)", "var(--kxed-surface)"),
+            ("text/elevated", "var(--kxed-text)", "var(--kxed-surface-elevated)"),
+            ("text/subtle", "var(--kxed-text)", "var(--kxed-subtle)"),
+            ("text/default-hover", "var(--kxed-text)", "var(--kxed-default-hover)"),
+            ("bright/surface", "var(--kxed-bright)", "var(--kxed-surface)"),
+            ("tooltip", "var(--kxed-tooltip-fg)", "var(--kxed-tooltip-bg)"),
+        ] {
             let fg = eval_color(fg_expr, &env, theme, 0);
-            assert_contrast(
-                &format!("{theme:?} app-switcher {label}"),
-                fg,
-                bg,
-                WCAG_AA_TEXT,
-            );
+            let bg = eval_color(bg_expr, &env, theme, 0).over(surface);
+            assert_contrast(&format!("{theme:?} {label}"), fg, bg, WCAG_AA_TEXT);
         }
     }
 }

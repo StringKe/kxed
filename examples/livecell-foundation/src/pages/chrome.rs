@@ -2,8 +2,9 @@
 
 use kxed::view::{view, View};
 
-const LINKS: [(&str, &str); 7] = [
+const LINKS: [(&str, &str); 8] = [
     ("Form & Upload", "/"),
+    ("Theme", "/theme"),
     ("Panel", "/panel"),
     ("Order detail", "/detail"),
     ("Users", "/users"),

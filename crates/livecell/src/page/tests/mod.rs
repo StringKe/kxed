@@ -343,18 +343,23 @@ fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script
     );
     assert!(head.contains(r#"data-kxed-theme-vars="true""#), "{head}");
     assert!(
-        head.contains("--kxed-primary:var(--kxed-teal-8);"),
+        head.contains(
+            "--kxed-primary:light-dark(var(--kxed-teal-6), var(--kxed-teal-8));"
+        ),
         "{head}"
     );
     assert!(
-        head.contains("--kxed-primary-hover:var(--kxed-teal-9);"),
+        head.contains(
+            "--kxed-primary-hover:light-dark(var(--kxed-teal-7), var(--kxed-teal-9));"
+        ),
         "{head}"
     );
     assert!(
-        head.contains("--kxed-primary-text:var(--kxed-teal-text);"),
+        head.contains(
+            "--kxed-primary-light-color:light-dark(var(--kxed-teal-9), var(--kxed-teal-0));"
+        ),
         "{head}"
     );
-    assert!(head.contains("--kxed-ring:"), "{head}");
     assert!(
         head.contains("--kxed-radius:var(--kxed-radius-md);"),
         "{head}"
@@ -378,7 +383,7 @@ fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script
         .expect("hex css");
     assert!(hex_css.contains("--kxed-primary:#4f46e5;"), "{hex_css}");
     assert!(
-        hex_css.contains("--kxed-primary-hover:color-mix(in srgb, #4f46e5 88%, black);"),
+        hex_css.contains("--kxed-primary-hover:color-mix(in srgb, #4f46e5, black 10%);"),
         "{hex_css}"
     );
 }

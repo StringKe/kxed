@@ -29,7 +29,7 @@
   overscroll-behavior: contain;
   background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-xl);
+  box-shadow: var(--kxed-shadow-xl);
   pointer-events: auto;
   outline: none;
 }

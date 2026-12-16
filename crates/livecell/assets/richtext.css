@@ -175,7 +175,6 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
 
 .kxed-rich-text-toolbar .trix-input--dialog:focus {
   border-color: var(--kxed-ring);
-  box-shadow: var(--kxed-focus-ring-shadow);
 }
 
 .kxed-rich-text-toolbar .trix-button--dialog {

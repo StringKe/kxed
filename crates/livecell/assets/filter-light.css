@@ -67,7 +67,6 @@
 .kxed-light-filter-trigger:is(:focus, [aria-expanded="true"]) {
   border-color: var(--kxed-ring);
   outline: none;
-  box-shadow: var(--kxed-focus-ring-shadow);
 }
 
 .kxed-light-filter-clear:focus-visible {

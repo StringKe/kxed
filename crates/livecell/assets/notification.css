@@ -28,7 +28,7 @@
   padding-inline: var(--kxed-space-5) var(--kxed-space-2);
   background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-lg);
+  box-shadow: var(--kxed-shadow-lg);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
   pointer-events: auto;
