@@ -8,6 +8,7 @@ mod indicator;
 mod money;
 mod number;
 mod tag;
+mod text;
 mod value;
 
 /// 取出第一个 `name="..."` 属性的值。

@@ -30,6 +30,14 @@ fn copy_button_label_overrides_hover_text_and_accessible_name() {
 }
 
 #[test]
+fn copy_button_copied_label_overrides_done_text() {
+    let html = CopyButton::make("x")
+        .copied_label("Done")
+        .render_to_string();
+    assert!(html.contains("data-kxed-copy-done=\"Done\""), "{html}");
+}
+
+#[test]
 fn money_value_formats_minor_units_with_sign_and_semantic_color() {
     let usd = Currency::from_static("USD");
     let (html, assets) = rendered(&MoneyValue::make(-123456).currency(usd).signed().colored());

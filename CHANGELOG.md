@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。新增公开 `TextBlock` 与 `TextWeight`（`size`、`weight`、`dimmed`、`span`、`truncate`，字号与字重走 token），并把 `CopyButton::copied()` 改名为公开的 `copied_label()`，不保留旧名。
+
 - **`ClosureCtx` 也能 `ctx.render(组件)`（`kxed-livecell`：`sdui`）**。`SchemaRender` 新增对 `&ClosureCtx` 的实现，概览 widget 的 `Widget::body` 等拿到 `ClosureCtx` 的位置可以在 `view!` 里直接写 `{ctx.render(组件)}`，与 `LiveComponent::render` 的 `RenderCtx` 写法一致，不必先拼进 `Group` 再 `render_schema`。
 - **Livecell 自定义页面可直接渲染复制键、金额、空值占位与静态表（`kxed-livecell`）**。新增公开 `CopyButton`、`MoneyValue`、`EmptyValue` 与 `Table::static_rows`，`ctx.render(..)` 即可得到与表格、Infolist 一致的标记与样式，不再手写 `kxed-*` class；表格内的复制键与空值占位改为复用同一实现。
 - **Cron 运维页显示可读周期、功能开关页可隐藏键名、内置文案覆盖有测试守着（`kxed-livecell`、`kxed-plugins`：`fly`、`cron_ops`、`settings`）**。Cron 运维页的 Cron 列下方与详情页新增「执行周期」说明，识别每分钟、每小时第 N 分、每天 HH:MM、每周几 HH:MM 四种 5 段形态（中英印地三语，key 为 `fly-cron-every-minute` 等），其余表达式只显示原文；详情页「下次执行」由秒级时间戳改为按查看者时区格式化的日期，与列表一致。任务显示名与说明沿用 `register_crons` 给的 label、description。`FeatureMeta` 新增 `hide_key` 字段与 `with_hidden_key()`，有业务名称时功能开关页不再显示原始键，键放在名称的悬停提示里（破坏性：`FeatureMeta` 增加了公开字段，直接用结构体字面量构造的代码需补 `hide_key`）。应用经 `LivecellPlugin::with_messages` 注册同名 ftl key 即可改 `fly-create-heading`、`fly-api-tokens-abilities-optional-hint`、`fly-account-back-to-panel`、`fly-users-reset-password`、`fly-operation-denied`，已加测试。

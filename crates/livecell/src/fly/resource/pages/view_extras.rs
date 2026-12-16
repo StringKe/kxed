@@ -44,7 +44,7 @@ impl CopyableHeading {
             CopyButton::make(heading.as_str())
                 .label(copy_word.as_str())
                 .aria_label(aria_label.as_str())
-                .copied(copied_word.as_str())
+                .copied_label(copied_word.as_str())
                 .render_with_context(&ClosureCtx::empty(), sink);
         })))
     }

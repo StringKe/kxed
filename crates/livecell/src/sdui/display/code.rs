@@ -67,7 +67,7 @@ impl Code {
                     PreEscaped(sink.capture(|sink| {
                         CopyButton::make(text.as_str())
                             .label(label.as_str())
-                            .copied(copied.as_str())
+                            .copied_label(copied.as_str())
                             .render_with_context(&ClosureCtx::empty(), sink)
                     }))
                 });

@@ -192,6 +192,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* TextBlock：字号、行高、字重全部读 token，p 的外边距归零交给容器的 gap。 */
+.kxed-text {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-text[data-kxed-size="xs"] { font-size: var(--kxed-font-size-xs); line-height: var(--kxed-line-height-xs); }
+.kxed-text[data-kxed-size="sm"] { font-size: var(--kxed-font-size-sm); line-height: var(--kxed-line-height-sm); }
+.kxed-text[data-kxed-size="lg"] { font-size: var(--kxed-font-size-lg); line-height: var(--kxed-line-height-lg); }
+.kxed-text[data-kxed-size="xl"] { font-size: var(--kxed-font-size-xl); line-height: var(--kxed-line-height-xl); }
+.kxed-text[data-kxed-weight="regular"] { font-weight: var(--kxed-font-weight-regular); }
+.kxed-text[data-kxed-weight="medium"] { font-weight: var(--kxed-font-weight-medium); }
+.kxed-text[data-kxed-weight="bold"] { font-weight: var(--kxed-font-weight-bold); }
+.kxed-text[data-kxed-dimmed] { color: var(--kxed-muted); }
+
+.kxed-text[data-kxed-truncate] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+span.kxed-text[data-kxed-truncate] { display: inline-block; max-width: 100%; vertical-align: bottom; }
+
 /* 没有值的单元格或独立占位只留一个淡色符号。 */
 .kxed-cell-empty {
   color: var(--kxed-muted);

@@ -6,7 +6,7 @@ fn render(size: Option<Size>, tooltip: bool) -> String {
         let mut button = CopyButton::make("a\"b")
             .label("Copy")
             .aria_label("Copy token")
-            .copied("Copied")
+            .copied_label("Copied")
             .tooltip(tooltip);
         if let Some(size) = size {
             button = button.size(size);

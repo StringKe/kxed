@@ -271,7 +271,7 @@ impl Walker<'_, '_> {
             CopyButton::make(path)
                 .label(label)
                 .aria_label(aria_label.as_str())
-                .copied(copied.as_str())
+                .copied_label(copied.as_str())
                 .size(Size::Xs)
                 .tooltip(depth == 0)
                 .render_with_context(self.ctx, sink)

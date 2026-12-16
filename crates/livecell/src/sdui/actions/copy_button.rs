@@ -46,7 +46,7 @@ impl CopyButton {
     }
 
     /// 复制成功后的悬停说明；默认取 i18n `sdui-copied`。
-    pub(crate) fn copied(mut self, copied: impl Into<String>) -> Self {
+    pub fn copied_label(mut self, copied: impl Into<String>) -> Self {
         self.copied = Some(copied.into());
         self
     }

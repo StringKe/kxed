@@ -12,6 +12,7 @@ mod number;
 mod tag;
 #[cfg(test)]
 mod tests;
+mod text;
 
 pub use badge::{Badge, BadgeVariant};
 pub use burger::Burger;
@@ -27,10 +28,11 @@ pub(crate) use number::{
 };
 pub use number::{format_number, NumberFormatter};
 pub use tag::Tag;
+pub use text::{TextBlock, TextWeight};
 
 pub(crate) fn display_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/data-display.css")
 }
 
-crate::sdui::schema::impl_schema_render!(view Badge, Burger, Code, Divider, Indicator, NumberFormatter, Tag);
+crate::sdui::schema::impl_schema_render!(view Badge, Burger, Code, Divider, Indicator, NumberFormatter, Tag, TextBlock);
 crate::sdui::schema::impl_schema_render!(EmptyValue, MoneyValue);

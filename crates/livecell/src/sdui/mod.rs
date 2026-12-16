@@ -126,6 +126,7 @@ pub use close_button::{close_button, CloseVariant};
 pub use display::{
     format_number, Badge, BadgeVariant, Burger, Code, Divider, DividerLabelPosition,
     DividerOrientation, EmptyValue, Indicator, IndicatorPosition, MoneyValue, NumberFormatter, Tag,
+    TextBlock, TextWeight,
 };
 pub use feedback::{
     Alert, AlertKind, EmptyState, LoadingOverlay, OfflineNotice, Progress, ProgressKind,
