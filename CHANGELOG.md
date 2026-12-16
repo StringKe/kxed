@@ -6,6 +6,12 @@
 
 ### 新增
 
+- **审计日志闭环与 `Viewer` 岗位元信息（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
+  - `seaorm::audit` 新增 `record_with_subject` / `record_with_subject_to` 写入 `subject_id`（保留 `record` / `record_with` 兼容）；`AuditLogQuery` 新增 `exclude_subjects`、`request_id` 与跨方言（SQLite/MySQL/TiDB/PostgreSQL）JSON 下推过滤 `payload_filters`（`AuditPayloadFilter`）。
+  - `AuditLogPresenter` 新增 `with_actor_resolver`（支持 `stateless_spoke` 模式按页批量解析操作者姓名并保留原始 tooltip）、`action_label_for` / `action_labels_for` / `with_action_label_resolver` / `action_display_for`（按 `(entity, action)` 解析动作文案），以及 `with_extra_column`（`AuditLogExtraColumn` / `AuditExtraColumnKind` 从 `changes` 抽文本或徽章列）；`AuditLogResource` 新增 `with_presenter` 与 `request_id` 筛选（补 `zh-CN`/`en`/`hi` 三语文案）。
+  - `Viewer` 新增 `app_roles` / `with_app_roles` 与 `groups` / `with_groups`，Livecell 全部异步请求入口自动从 `EntityStore` 展开 `AppRole`/`Role` 与经 `Group` 继承的岗位（过滤过期边），无 `EntityStore` 时回退解析 `claims.roles` 中的 `AppRole`。
+  - 新增执行闸门提交拒绝钩子 `SubmitRejection`、`SubmitRejectionKind`（`Denied` / `Validation` / `VersionConflict`）、`SubmitRejectionHook`、`ResourceContract::on_submit_rejected` 与 `register_submit_rejection_hook`，覆盖权限闸门、表单声明式校验拦截与编辑页版本冲突，渲染期权限预检绝不触发。
+
 - **`HttpClient` 请求级定制、Multipart 上传、多维出站节流门控与目标级熔断器（`kxed-plugins`、`kxed`：`http-client`）**。
   - `HttpRequest` 新增 `redirect(RedirectPolicy)`（支持 `SameOrigin`/`None`/`Limited(usize)`，默认不变）、`proxy(url)` 与 `connect_timeout(Duration)`（按 `(proxy_url, connect_timeout, redirect, public_only)` 缓存连接池，非法 URL 或与 `only_public_targets` 组合一律 fail-closed 拒绝）、可重放内存 `multipart(MultipartForm)`（`MultipartPart`）以及 `with_circuit_breaker(Arc<TargetCircuitBreaker>, target_key)`。
   - 公开 `parse_retry_after` 与 `HttpClientError::retry_after`，新增 `HttpClientError::CircuitOpen`（`FailureClass::NotExecuted`，映射 503 `http_client_circuit_open` 并透传 `Retry-After`）。

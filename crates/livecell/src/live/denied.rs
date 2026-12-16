@@ -1,4 +1,8 @@
-//! 用户提交在进入应用写方法之前就被拒绝时，交给宿主留痕的描述。引擎不认识审计存储，宿主经 [`super::ProcedureRunner::denied`] 写入。
+//! 用户提交在执行闸门（授权、表单校验、乐观锁版本冲突）处被拦下时，交给宿主与资源回调留痕的描述。
+//! 引擎不认识审计存储，宿主经 [`super::ProcedureRunner::denied`] 与 [`super::ProcedureRunner::submit_rejected`] 接入。
+
+use super::{ComponentFuture, Viewer};
+use std::sync::Arc;
 
 /// 一次留痕最多记下的记录标识数。
 pub const MAX_DENIED_IDS: usize = 100;
@@ -22,22 +26,82 @@ impl DeniedSubmit {
         operation: impl Into<String>,
         ids: impl IntoIterator<Item = String>,
     ) -> Self {
-        let mut kept = Vec::new();
-        let mut truncated = 0;
-        for id in ids {
-            if kept.len() == MAX_DENIED_IDS {
-                truncated += 1;
-            } else {
-                kept.push(clip(id, MAX_DENIED_ID_BYTES));
-            }
-        }
+        let (ids, truncated) = bound_ids(ids);
         Self {
             subject: subject.into(),
             operation: operation.into(),
-            ids: kept,
+            ids,
             truncated,
         }
     }
+}
+
+/// 提交在 Fly 执行闸门处被拦下的原因分类；仅在真正提交动作/保存/删除时触发，绝不在页面渲染权限预检时触发。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SubmitRejectionKind {
+    /// 权限闸门（`access` / `authorize_action` / `authorize_batch`）或写方法返回 `Denied` 拒绝。
+    Denied,
+    /// 表单声明式校验器（`Validator`）拦截。
+    Validation,
+    /// 乐观锁版本冲突（含编辑页要求重载后仍尝试保存，或写方法返回 `VersionConflict`）。
+    VersionConflict,
+}
+
+/// 一次在执行闸门被拦下的提交事件，供宿主全局钩子与 `ResourceContract::on_submit_rejected` 留痕。
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SubmitRejection {
+    pub subject: String,
+    pub operation: String,
+    pub kind: SubmitRejectionKind,
+    pub ids: Vec<String>,
+    pub truncated: usize,
+    /// 校验拦截时失败的字段名列表；其它分类默认为空。
+    pub fields: Vec<String>,
+}
+
+impl SubmitRejection {
+    pub fn new(
+        subject: impl Into<String>,
+        operation: impl Into<String>,
+        kind: SubmitRejectionKind,
+        ids: impl IntoIterator<Item = String>,
+    ) -> Self {
+        let (ids, truncated) = bound_ids(ids);
+        Self {
+            subject: subject.into(),
+            operation: operation.into(),
+            kind,
+            ids,
+            truncated,
+            fields: Vec::new(),
+        }
+    }
+
+    /// 附加校验拦截时受阻的字段名列表。
+    #[must_use]
+    pub fn with_fields(mut self, fields: impl IntoIterator<Item = String>) -> Self {
+        self.fields = fields.into_iter().collect();
+        self
+    }
+}
+
+/// 宿主级提交拒绝观察钩子：每当 Fly 执行闸门拦截提交（越权、表单校验、版本冲突）时触发。
+pub type SubmitRejectionHook =
+    Arc<dyn Fn(Viewer, SubmitRejection) -> ComponentFuture<'static, ()> + Send + Sync>;
+
+fn bound_ids(ids: impl IntoIterator<Item = String>) -> (Vec<String>, usize) {
+    let mut kept = Vec::new();
+    let mut truncated = 0;
+    for id in ids {
+        if kept.len() == MAX_DENIED_IDS {
+            truncated += 1;
+        } else {
+            kept.push(clip(id, MAX_DENIED_ID_BYTES));
+        }
+    }
+    (kept, truncated)
 }
 
 /// 在不超过 `max` 字节的最后一个字符边界处截断。

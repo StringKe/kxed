@@ -69,11 +69,14 @@ async fn custom_business_account_contract_parity_without_fly_users() {
             actor_id: Some(SNOWFLAKE_EMP_ID.to_string()),
             created_at: "2026-12-09T18:00:00Z".to_owned(),
         };
-        let resolved =
-            crate::livecell::procedures::ops::audit_log::resolve_actor_names(&ctx, &[audit_row])
-                .await;
+        let resolved = crate::livecell::procedures::ops::audit_log::resolve_actor_names(
+            &ctx,
+            None,
+            &[audit_row],
+        )
+        .await;
         Json(serde_json::json!({
-            "actor_name": resolved.get(&SNOWFLAKE_EMP_ID).cloned(),
+            "actor_name": resolved.by_id.get(&SNOWFLAKE_EMP_ID).cloned(),
         }))
     }
 

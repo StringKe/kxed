@@ -389,3 +389,51 @@ async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_tit
         "{detail_html}"
     );
 }
+
+#[tokio::test]
+async fn audit_log_resource_with_presenter_renders_extra_columns_and_request_id_filter() {
+    use crate::fly::ops::{AuditLogExtraColumn, AuditLogPresenter};
+    use crate::sdui::table::MemoryRecords;
+    use crate::sdui::Color;
+
+    let presenter = AuditLogPresenter::new()
+        .with_extra_column(
+            AuditLogExtraColumn::badge("result", "执行结果")
+                .labels([("succeeded", "成功"), ("failed", "失败")])
+                .colors([("succeeded", Color::Success), ("failed", Color::Danger)]),
+        )
+        .with_extra_column(AuditLogExtraColumn::text("reason", "失败原因"));
+    let mut state = TableState::new(
+        "audit_logs",
+        MemoryRecords::new([json!({
+            "id": "11",
+            "created_at": "2026-12-12T08:00:00Z",
+            "kind": "record",
+            "entity": "gamestore_sites",
+            "subject_id": "100",
+            "action": "go_live",
+            "actor": "employee:42",
+            "actor_label": "王小明",
+            "request_id": "req-888",
+            "extras": { "result": "failed", "reason": "域名未验证" }
+        })]),
+    );
+    state.load().await;
+    let errors = BTreeMap::new();
+    let empty = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &empty, &viewer, RenderOperation::Direct, false);
+    let mut buf = crate::HtmlBuffer::new();
+    let mut assets = crate::AssetCollector::new();
+    let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
+    AuditLogResource::new()
+        .with_presenter(presenter)
+        .table_for(&state)
+        .render_schema(&ctx, &mut sink);
+    let html = crate::fly::strip_kx_anchors(&buf.into_string());
+    assert!(html.contains("执行结果"), "{html}");
+    assert!(html.contains("失败原因"), "{html}");
+    assert!(html.contains("失败"), "{html}");
+    assert!(html.contains("域名未验证"), "{html}");
+    assert!(html.contains("request_id"), "{html}");
+}

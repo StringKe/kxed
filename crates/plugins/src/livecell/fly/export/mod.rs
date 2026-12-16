@@ -5,7 +5,7 @@ mod response;
 mod upload;
 
 use crate::livecell::assets::StaticLayout;
-use crate::livecell::{ctx_viewer, page_guard};
+use crate::livecell::page_guard;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::session::Session;
 use axum::extract::{Form, OriginalUri, Path};
@@ -271,8 +271,9 @@ async fn request(
     let refused = |response: Response| Box::new(response);
     let guard = page_guard(&ctx.app_state(), uri.path())
         .map_err(|status| refused(status.into_response()))?;
-    let viewer =
-        ctx_viewer(ctx, guard.as_deref()).map_err(|error| refused(error.into_response()))?;
+    let viewer = crate::livecell::viewer_grants::ctx_viewer_async(ctx, guard.as_deref())
+        .await
+        .map_err(|error| refused(error.into_response()))?;
     let csrf = match session {
         Some(session) => crate::session::csrf_token(session)
             .await

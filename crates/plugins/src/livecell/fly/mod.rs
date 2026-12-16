@@ -51,7 +51,8 @@ pub use customize::{
     AccountHook, AccountPageCtx, AccountPageKind, AccountPageOutcome, AsyncAccountHookRegistry,
     OverrideHookMode,
 };
-pub use kxed_livecell::fly::ops::AuditLogPresenter;
+pub use crate::livecell::procedures::register_submit_rejection_hook;
+pub use kxed_livecell::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn, AuditLogPresenter};
 
 /// 向宿主 [`kxed_core::AppCtx`] 登记审计日志展示配置（业务实体类型显示名与按页批量记录标识解析器）。
 /// 通常在 `FlyAccountPlugin::with_panels_ctx` 内与 `AuditLogResource::new()` 一并登记。

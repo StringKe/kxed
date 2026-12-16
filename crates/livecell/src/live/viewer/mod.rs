@@ -30,6 +30,10 @@ pub struct Viewer {
     authorizer: Option<Arc<dyn Authorizer>>,
     /// 会话自带的当前租户成员角色（不参与页面身份比对）。
     roles: Option<Arc<[String]>>,
+    /// 授权引擎 / `EntityStore` 展开的应用岗位与角色标识（如 `gw_gamestore:site_admin`，不参与页面身份比对）。
+    app_roles: Option<Arc<[String]>>,
+    /// 授权引擎 / `EntityStore` 展开的所属用户组标识（不参与页面身份比对）。
+    groups: Option<Arc<[String]>>,
 }
 
 impl PartialEq for Viewer {
@@ -282,6 +286,29 @@ impl Viewer {
     pub fn roles(&self) -> Option<&[String]> {
         self.roles.as_deref()
     }
+
+    /// 注入由授权引擎或 `EntityStore` 解析出的应用岗位/角色列表（不参与页面身份比对）。
+    pub fn with_app_roles(mut self, roles: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.app_roles = Some(roles.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// 授权同步 / `EntityStore` 解析出的当前主体应用岗位与角色标识（如 `"gw_gamestore:site_admin"`）；
+    /// `None` 表示当前入口未挂载授权实体存储或尚未解析，`Some(&[])` 表示已解析但未分配岗位。
+    pub fn app_roles(&self) -> Option<&[String]> {
+        self.app_roles.as_deref()
+    }
+
+    /// 注入由授权引擎或 `EntityStore` 解析出的所属用户组列表（不参与页面身份比对）。
+    pub fn with_groups(mut self, groups: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.groups = Some(groups.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// 授权同步 / `EntityStore` 解析出的当前主体所属用户组标识列表。
+    pub fn groups(&self) -> Option<&[String]> {
+        self.groups.as_deref()
+    }
 }
 
 impl std::fmt::Debug for Viewer {
@@ -298,6 +325,8 @@ impl std::fmt::Debug for Viewer {
             .field("impersonator", &self.impersonator)
             .field("principal", &self.principal)
             .field("roles", &self.roles)
+            .field("app_roles", &self.app_roles)
+            .field("groups", &self.groups)
             .field("has_authorizer", &self.authorizer.is_some())
             .finish()
     }

@@ -338,4 +338,12 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn secret_reveal(&self) -> Option<&SecretRevealStore> {
         None
     }
+    /// 提交在执行闸门（越权、表单校验、版本冲突）被拦下时的可选审计回调；渲染期权限预检绝不触发。
+    fn on_submit_rejected(
+        &self,
+        _viewer: &Viewer,
+        _rejection: &crate::SubmitRejection,
+    ) -> impl Future<Output = ()> + Send {
+        async {}
+    }
 }

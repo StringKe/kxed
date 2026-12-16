@@ -82,6 +82,15 @@ pub trait ProcedureRunner: Send + Sync + 'static {
         Box::pin(async {})
     }
 
+    /// 用户提交在 Fly 执行闸门（越权、表单校验、版本冲突）被拦下时的统一扩展钩子；缺省不处理。
+    fn submit_rejected<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _rejection: super::SubmitRejection,
+    ) -> ComponentFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// 宿主的类型化扩展据此取回自己的实现。
     fn as_any(&self) -> &dyn Any;
 }
@@ -159,6 +168,11 @@ impl OwnedProcedures {
     /// 按本页 viewer 把一次被拒的提交交给宿主留痕。
     pub async fn denied(&self, submit: super::DeniedSubmit) {
         self.runner.denied(&self.viewer, submit).await;
+    }
+
+    /// 按本页 viewer 把一次在执行闸门被拦下的提交交给宿主扩展钩子。
+    pub async fn submit_rejected(&self, rejection: super::SubmitRejection) {
+        self.runner.submit_rejected(&self.viewer, rejection).await;
     }
 }
 

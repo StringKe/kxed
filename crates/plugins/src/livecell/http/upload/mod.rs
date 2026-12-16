@@ -10,7 +10,7 @@ use super::super::forward::{
     Admission, LcOp, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials, LivecellForward,
 };
 use super::super::placement::Locality;
-use super::super::{as_viewer, ctx_viewer, runtime_error_response};
+use super::super::{as_viewer, runtime_error_response};
 use super::{
     admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
     status_with_cookie, Caller,
@@ -43,7 +43,7 @@ pub(super) async fn upload(
     let guard = headers
         .get("x-kxed-guard")
         .and_then(|value| value.to_str().ok());
-    let request_viewer = match ctx_viewer(&ctx, guard) {
+    let request_viewer = match crate::livecell::viewer_grants::ctx_viewer_async(&ctx, guard).await {
         Ok(viewer) => viewer,
         Err(error) => return error.into_response(),
     };

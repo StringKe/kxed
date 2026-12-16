@@ -8,6 +8,7 @@ mod typed;
 
 use coerce::Coerced;
 
+pub use denied::register_submit_rejection_hook;
 pub use typed::LiveProcedures;
 
 use crate::livecell::app_ctx::LivecellAppCtx;
@@ -18,7 +19,7 @@ use futures_util::StreamExt;
 use kxed_core::{AppCtx, AppErr, RequestContext, StatusCode, ValidationRejection};
 use kxed_livecell::{
     ComponentFuture, DeniedSubmit, LiveError, LiveResult, LiveStream, ProcedureInfo, ProcedureKind,
-    ProcedureRunner, Viewer,
+    ProcedureRunner, SubmitRejection, Viewer,
 };
 use kxed_runtime::procedure::{
     self as procedure, CallRequest, Capabilities, IdentityResolution, Origin,
@@ -305,6 +306,18 @@ impl ProcedureRunner for HostProcedures {
             // start 之前没有页面能提交，这里取不到 AppCtx 只会出现在测试替身里。
             if let Some(app) = self.app.get() {
                 denied::record(&app, &self.denied, viewer, submit).await;
+            }
+        })
+    }
+
+    fn submit_rejected<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        rejection: SubmitRejection,
+    ) -> ComponentFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(app) = self.app.get() {
+                denied::notify_hook(&app, viewer, rejection).await;
             }
         })
     }

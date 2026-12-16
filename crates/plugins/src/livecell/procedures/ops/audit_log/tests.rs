@@ -55,7 +55,12 @@ async fn presenter_resolves_entity_and_subject_labels_in_single_deduplicated_bat
     let subject_names = resolve_subject_names(Some(&presenter), &rows).await;
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 
-    let v1 = view_with_names(&rows[0], &HashMap::new(), Some(&presenter), &subject_names);
+    let v1 = view_with_names(
+        &rows[0],
+        &ResolvedActors::default(),
+        Some(&presenter),
+        &subject_names,
+    );
     assert_eq!(v1.entity, "Employee");
     assert_eq!(v1.entity_label.as_deref(), Some("员工"));
     assert_eq!(v1.action, "edge_granted");
@@ -63,12 +68,87 @@ async fn presenter_resolves_entity_and_subject_labels_in_single_deduplicated_bat
     assert_eq!(v1.subject_id, "Employee::\"5\"");
     assert_eq!(v1.subject_label, "张三");
 
-    let v3 = view_with_names(&rows[2], &HashMap::new(), Some(&presenter), &subject_names);
+    let v3 = view_with_names(
+        &rows[2],
+        &ResolvedActors::default(),
+        Some(&presenter),
+        &subject_names,
+    );
     assert_eq!(v3.entity_label.as_deref(), Some("权限组"));
     assert_eq!(v3.subject_label, "媒体运营组");
 
-    let v4 = view_with_names(&rows[3], &HashMap::new(), Some(&presenter), &subject_names);
+    let v4 = view_with_names(
+        &rows[3],
+        &ResolvedActors::default(),
+        Some(&presenter),
+        &subject_names,
+    );
     assert_eq!(v4.subject_label, "Group::\"unknown\"");
+}
+
+#[tokio::test]
+async fn presenter_resolves_actors_entity_actions_request_id_and_extra_columns() {
+    use kxed_livecell::fly::ops::AuditLogExtraColumn;
+    use kxed_livecell::sdui::Color;
+
+    let actor_calls = Arc::new(AtomicUsize::new(0));
+    let actor_calls_ref = Arc::clone(&actor_calls);
+    let presenter = AuditLogPresenter::new()
+        .action_label("publish", "通用发布")
+        .action_label_for("gamestore_banners", "publish", "Banner 上线")
+        .with_action_label_resolver(|entity, action| {
+            (entity == "gamestore_sites" && action == "go_live").then(|| "站点上线".to_owned())
+        })
+        .with_actor_resolver(move |pairs| {
+            let actor_calls_ref = Arc::clone(&actor_calls_ref);
+            async move {
+                actor_calls_ref.fetch_add(1, Ordering::SeqCst);
+                let mut out = HashMap::new();
+                for (actor_type, actor_id) in pairs {
+                    if actor_type == "employee" && actor_id == "42" {
+                        out.insert((actor_type, actor_id), "王小明".to_owned());
+                    }
+                }
+                out
+            }
+        })
+        .with_extra_column(
+            AuditLogExtraColumn::badge("result", "结果")
+                .labels([("succeeded", "成功"), ("failed", "失败")])
+                .colors([("succeeded", Color::Success), ("failed", Color::Danger)]),
+        )
+        .with_extra_column(AuditLogExtraColumn::text("reason", "失败原因"));
+
+    let mut r1 = sample_record(1, "gamestore_banners", "b-1");
+    r1.action = "publish".to_owned();
+    r1.actor_type = "employee".to_owned();
+    r1.actor_id = Some("42".to_owned());
+    r1.changes = serde_json::json!({"request_id": "req-99", "result": "failed", "reason": "图尺寸不符"});
+
+    let mut r2 = sample_record(2, "gamestore_sites", "s-1");
+    r2.action = "go_live".to_owned();
+    r2.actor_type = "employee".to_owned();
+    r2.actor_id = Some("42".to_owned());
+    r2.changes = serde_json::json!({"request_id": 1001, "result": "succeeded"});
+
+    let ctx = AppCtx::new(kxed_core::plugin::AppState::default());
+    let rows = vec![r1, r2];
+    let resolved = resolve_actor_names(&ctx, Some(&presenter), &rows).await;
+    assert_eq!(actor_calls.load(Ordering::SeqCst), 1);
+
+    let v1 = view_with_names(&rows[0], &resolved, Some(&presenter), &HashMap::new());
+    assert_eq!(v1.actor, "employee:42");
+    assert_eq!(v1.actor_label, "王小明");
+    assert_eq!(v1.action_label.as_deref(), Some("Banner 上线"));
+    assert_eq!(v1.request_id.as_deref(), Some("req-99"));
+    assert_eq!(v1.extras.get("result").map(String::as_str), Some("failed"));
+    assert_eq!(v1.extras.get("reason").map(String::as_str), Some("图尺寸不符"));
+
+    let v2 = view_with_names(&rows[1], &resolved, Some(&presenter), &HashMap::new());
+    assert_eq!(v2.action_label.as_deref(), Some("站点上线"));
+    assert_eq!(v2.request_id.as_deref(), Some("1001"));
+    assert_eq!(v2.extras.get("result").map(String::as_str), Some("succeeded"));
+    assert!(!v2.extras.contains_key("reason"));
 }
 
 #[test]

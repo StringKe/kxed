@@ -9,6 +9,7 @@ use sea_orm::DbErr;
 
 pub const KIND_RECORD: &str = "record";
 const MAX_ENTITY_BYTES: usize = 64;
+const MAX_SUBJECT_ID_BYTES: usize = 255;
 const MAX_ACTION_BYTES: usize = 32;
 
 /// 写一条业务记录到默认审计日志表：`entity` 是记录所属的业务对象（如表名或 Resource 名），`payload` 原样存进 `changes`，操作者取 `current_actor()`。
@@ -19,7 +20,7 @@ pub async fn record(
     action: &str,
     payload: serde_json::Value,
 ) -> Result<(), DbErr> {
-    record_with(db, &AuditTables::default(), entity, action, payload).await
+    record_with_subject_to(db, &AuditTables::default(), entity, "", action, payload).await
 }
 
 /// 写一条业务记录到指定 [`AuditTables`]。
@@ -30,12 +31,49 @@ pub async fn record_with(
     action: &str,
     payload: serde_json::Value,
 ) -> Result<(), DbErr> {
+    record_with_subject_to(db, tables, entity, "", action, payload).await
+}
+
+/// 写一条带 `subject_id` 的业务记录到默认审计日志表，便于操作日志页按对象标识精确检索。
+/// `subject_id` 允许为空，非空时最长 255 字节；其余校验与事务行为同 [`record`]。
+pub async fn record_with_subject(
+    db: &impl AsConnection,
+    entity: &str,
+    subject_id: &str,
+    action: &str,
+    payload: serde_json::Value,
+) -> Result<(), DbErr> {
+    record_with_subject_to(
+        db,
+        &AuditTables::default(),
+        entity,
+        subject_id,
+        action,
+        payload,
+    )
+    .await
+}
+
+/// 写一条带 `subject_id` 的业务记录到指定 [`AuditTables`]。
+pub async fn record_with_subject_to(
+    db: &impl AsConnection,
+    tables: &AuditTables,
+    entity: &str,
+    subject_id: &str,
+    action: &str,
+    payload: serde_json::Value,
+) -> Result<(), DbErr> {
     within("entity", entity, MAX_ENTITY_BYTES)?;
     within("action", action, MAX_ACTION_BYTES)?;
+    if subject_id.len() > MAX_SUBJECT_ID_BYTES {
+        return Err(DbErr::Custom(format!(
+            "audit::record subject_id must be at most {MAX_SUBJECT_ID_BYTES} bytes"
+        )));
+    }
     let line = LogLine {
         kind: KIND_RECORD,
         subject: entity,
-        subject_id: "",
+        subject_id,
         tenant_id: "",
         action,
         changes: payload,

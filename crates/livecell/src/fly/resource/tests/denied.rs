@@ -3,15 +3,19 @@ use super::support::Notes;
 use crate::fly::{ResourceAccess, ResourceOperation, ACTION_DELETE};
 use crate::live::{
     ComponentFuture, DeniedSubmit, LiveError, LiveResult, ProcedureInfo, ProcedureRunner,
+    SubmitRejection, SubmitRejectionKind,
 };
 use crate::sdui::{LivecellRuntime, Viewer};
 use serde_json::{json, Value};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 
-/// 只记下页面交来的被拒提交；Notes 不走 procedure 槽位，其余入口不会被调用。
+/// 只记下页面交来的被拒提交与闸门拒绝事件；Notes 不走 procedure 槽位，其余入口不会被调用。
 #[derive(Clone, Default)]
-struct Denials(Arc<Mutex<Vec<DeniedSubmit>>>);
+struct Denials {
+    denied: Arc<Mutex<Vec<DeniedSubmit>>>,
+    rejections: Arc<Mutex<Vec<SubmitRejection>>>,
+}
 
 impl Denials {
     fn install(runtime: &LivecellRuntime) -> Self {
@@ -21,10 +25,14 @@ impl Denials {
     }
 
     fn taken(&self) -> Vec<(String, String, Vec<String>)> {
-        std::mem::take(&mut *self.0.lock().unwrap())
+        std::mem::take(&mut *self.denied.lock().unwrap())
             .into_iter()
             .map(|submit| (submit.subject, submit.operation, submit.ids))
             .collect()
+    }
+
+    fn taken_rejections(&self) -> Vec<SubmitRejection> {
+        std::mem::take(&mut *self.rejections.lock().unwrap())
     }
 }
 
@@ -61,7 +69,16 @@ impl ProcedureRunner for Denials {
     }
 
     fn denied<'a>(&'a self, _: &'a Viewer, submit: DeniedSubmit) -> ComponentFuture<'a, ()> {
-        self.0.lock().unwrap().push(submit);
+        self.denied.lock().unwrap().push(submit);
+        Box::pin(async {})
+    }
+
+    fn submit_rejected<'a>(
+        &'a self,
+        _: &'a Viewer,
+        rejection: SubmitRejection,
+    ) -> ComponentFuture<'a, ()> {
+        self.rejections.lock().unwrap().push(rejection);
         Box::pin(async {})
     }
 
@@ -110,6 +127,12 @@ async fn a_rejected_form_is_not_a_denial() {
         [],
         "an empty required title fails validation, not authorization"
     );
+    let rejected = denials.taken_rejections();
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].operation, "rename");
+    assert_eq!(rejected[0].kind, SubmitRejectionKind::Validation);
+    assert_eq!(rejected[0].ids, vec!["1".to_owned()]);
+    assert!(!rejected[0].fields.is_empty());
 }
 
 #[tokio::test]

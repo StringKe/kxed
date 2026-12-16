@@ -4,7 +4,8 @@ use super::EditPage;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::form_write_error;
-use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation};
+use crate::fly::resource::{denied, ResourceContract, ResourceError, ResourceOperation};
+use crate::live::SubmitRejectionKind;
 use crate::sdui::{EventCtx, MountReason};
 use serde_json::Value;
 
@@ -22,11 +23,13 @@ impl<R: ResourceContract> EditPage<R> {
         self.form_error = None;
         if self.version.requires_reload() {
             self.form_error = form_write_error(ctx, &ResourceError::version_conflict());
+            denied::rejected_on(&self.resource, ctx.viewer(), "update", SubmitRejectionKind::VersionConflict, [id.to_string()], []).await;
             return;
         }
         let validator = self.resource.edit_validator();
         let dehydrator = self.resource.edit_dehydrator();
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
+            denied::rejected_on(&self.resource, ctx.viewer(), "update", SubmitRejectionKind::Validation, [id.to_string()], ctx.error_fields()).await;
             return;
         };
         PanelDefaults::current().normalize_json_text(&mut data);
@@ -52,7 +55,7 @@ impl<R: ResourceContract> EditPage<R> {
             }
             Err(error) => {
                 self.form_error = form_write_error(ctx, &error);
-                crate::fly::resource::denied::report::<R>(&error, "update", [id.to_string()]).await;
+                denied::report_on(&self.resource, ctx.viewer(), &error, "update", [id.to_string()]).await;
             }
         }
     }
@@ -155,7 +158,7 @@ impl<R: ResourceContract> EditPage<R> {
         {
             self.form_error = Some(i18n::text(&ctx, "fly-operation-denied", &[]));
             let ids = self.id.as_ref().map(ToString::to_string);
-            crate::fly::resource::denied::refused::<R>("delete", ids).await;
+            denied::refused_on(&self.resource, ctx.viewer(), "delete", ids).await;
             return;
         }
         let Some(id) = self.id.clone() else {
@@ -163,7 +166,7 @@ impl<R: ResourceContract> EditPage<R> {
         };
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
         if let Err(error) = &outcome {
-            crate::fly::resource::denied::report::<R>(error, "delete", [id.to_string()]).await;
+            denied::report_on(&self.resource, ctx.viewer(), error, "delete", [id.to_string()]).await;
         }
         match outcome {
             Ok(()) => {

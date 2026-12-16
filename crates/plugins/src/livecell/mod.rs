@@ -26,7 +26,8 @@ pub use kxed_livecell::{
     QueryCtx, ReactiveLimits, RemountReason, Remounted, RenderCtx, RenderOperation, RenderSink,
     RenderSsr, RenderSsrExt, RuntimeError, ScopedRuntime, Script, ScriptOrder, ServerMessage,
     Signal, Slot, SlotId, StaticDocumentOptions, StreamAt, StreamItem, StreamSpec, Style,
-    TopicMessage, UploadCredentials, UploadCtx, UploadHandler, UploadLocality, UploadRequest,
+    SubmitRejection, SubmitRejectionHook, SubmitRejectionKind, TopicMessage, UploadCredentials,
+    UploadCtx, UploadHandler, UploadLocality, UploadRequest,
     UploadReservation, UploadTokenKey, UploadedFile, View, ViewAsset, Viewer, ViewerProfile,
     ViewerTenant, WireTemplateDef, WireTemplateId, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD,
     FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
@@ -73,9 +74,10 @@ mod fly;
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use fly::{
-    fly_access_schema_fragment, into_resource_error, register_audit_log_presenter, AccountHook,
-    AccountIdentifier, AccountPageCtx, AccountPageKind, AccountPageOutcome,
-    AsyncAccountHookRegistry, AuditLogPresenter, FlyAccountConfig, FlyAccountPlugin,
+    fly_access_schema_fragment, into_resource_error, register_audit_log_presenter,
+    register_submit_rejection_hook, AccountHook, AccountIdentifier, AccountPageCtx,
+    AccountPageKind, AccountPageOutcome, AsyncAccountHookRegistry, AuditExtraColumnKind,
+    AuditLogExtraColumn, AuditLogPresenter, FlyAccountConfig, FlyAccountPlugin,
     FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig,
     FlyRecordAudit, FlySsoConfig, FlySsoRevocationConfig, FlyStatelessSpokePlugin, FlyTwoFactor,
     LoginFieldConfig, OverrideHookMode, PasswordHasher, PasswordParams, RecoveryCodeEntry,

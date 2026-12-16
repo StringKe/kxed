@@ -28,7 +28,9 @@ mod viewer;
 pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use component::LiveComponent;
-pub use denied::DeniedSubmit;
+pub use denied::{
+    DeniedSubmit, SubmitRejection, SubmitRejectionHook, SubmitRejectionKind,
+};
 #[cfg(feature = "sdui")]
 pub(crate) use error::UNAVAILABLE_MESSAGE;
 pub use error::{FieldErrors, LiveError, LiveErrorKind, LiveResult, LiveResultExt};
@@ -295,6 +297,11 @@ impl<'a> EventCtx<'a> {
 
     pub fn is_valid(&self) -> bool {
         self.errors.is_empty()
+    }
+
+    /// 返回本次事件已登记校验错误的字段名列表（按字典序去重）。
+    pub fn error_fields(&self) -> Vec<String> {
+        self.errors.keys().cloned().collect()
     }
 
     pub(crate) fn into_output(mut self) -> EventOutput {

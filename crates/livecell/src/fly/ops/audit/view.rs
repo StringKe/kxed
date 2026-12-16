@@ -1,5 +1,6 @@
 use super::labels::{kind_label_key, localized_action, localized_entity};
 use crate::fly::i18n::{builtin, msg};
+use crate::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn};
 use crate::sdui::{
     cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, DateRangeFilter,
     FilterOption, Infolist, SelectFilter, Table, TableState, TextColumn, TextEntry, TextFilter,
@@ -13,7 +14,11 @@ pub(super) fn has_tenant_values(state: &TableState) -> bool {
         .any(|record| !cell_text(record.value().get("tenant_id")).is_empty())
 }
 
-pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
+pub(super) fn build_table(
+    state: &TableState,
+    show_tenant: bool,
+    extra_columns: &[AuditLogExtraColumn],
+) -> Table {
     let created_at = DateColumn::make("created_at")
         .label(msg("fly-audit-log-created-at"))
         .viewer_time_zone()
@@ -125,6 +130,9 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
     let actor_filter = TextFilter::make("actor_id")
         .label(msg("fly-audit-log-actor-id"))
         .placeholder(msg("fly-audit-log-actor-id-placeholder"));
+    let request_filter = TextFilter::make("request_id")
+        .label(msg("fly-audit-log-request-id"))
+        .placeholder(msg("fly-audit-log-request-id-placeholder"));
 
     let subject = TextColumn::make("subject_label")
         .label(msg("fly-audit-log-subject-id"))
@@ -147,6 +155,9 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
         .column(action)
         .column(subject)
         .column(actor);
+    for extra in extra_columns {
+        table = append_extra_column(table, extra);
+    }
     if show_tenant {
         let tenant = TextColumn::make("tenant_id")
             .label(msg("fly-audit-log-tenant"))
@@ -168,7 +179,38 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
         .filter(entity_filter)
         .filter(subject_filter)
         .filter(actor_filter)
+        .filter(request_filter)
         .filter(created_filter)
+}
+
+fn append_extra_column(table: Table, extra: &AuditLogExtraColumn) -> Table {
+    let field = format!("extras.{}", extra.key());
+    let placeholder = extra.placeholder_text().unwrap_or("—").to_owned();
+    match extra.kind() {
+        AuditExtraColumnKind::Text => {
+            let column = TextColumn::make(field)
+                .label(extra.label().to_owned())
+                .placeholder(placeholder);
+            table.column(column)
+        }
+        AuditExtraColumnKind::Badge => {
+            let mut column = BadgeColumn::make(field)
+                .label(extra.label().to_owned())
+                .placeholder(placeholder);
+            if !extra.value_labels().is_empty() {
+                column = column.labels(
+                    extra
+                        .value_labels()
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone())),
+                );
+            }
+            if !extra.value_colors().is_empty() {
+                column = column.colors(extra.value_colors().iter().map(|(k, c)| (k.clone(), *c)));
+            }
+            table.column(column)
+        }
+    }
 }
 
 pub(super) fn summary_infolist(record: &Value) -> Infolist {
@@ -245,6 +287,12 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
                         raw
                     }
                 }),
+        )
+        .entry(
+            TextEntry::make("request_id")
+                .label(msg("fly-audit-log-request-id"))
+                .copyable()
+                .placeholder("—"),
         )
         .entry(
             TextEntry::make("tenant_id")

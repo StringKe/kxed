@@ -348,3 +348,125 @@ async fn entries_sorted_supports_bidirectional_created_at_and_id_cursors() {
         .unwrap_err();
     assert_eq!(bad.kind(), ResourceErrorKind::Invalid);
 }
+
+#[tokio::test]
+async fn record_with_subject_and_payload_filters_query_sqlite_accurately() {
+    use crate::seaorm::audit::history::query_on;
+    use crate::seaorm::audit::{
+        record_with_subject, AuditLogQuery, AuditPayloadFilter, AuditTables,
+    };
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let manager = SchemaManager::new(&db);
+    for migration in Migrator::migrations() {
+        migration.up(&manager).await.unwrap();
+    }
+    let actor = Actor::new("employee", "42").unwrap();
+    within_actor(actor, async {
+        record_with_subject(
+            &db,
+            "gamestore_sites",
+            "site-100",
+            "go_live",
+            json!({"request_id": "req-1", "result": "succeeded", "site_id": 100}),
+        )
+        .await
+        .unwrap();
+        record_with_subject(
+            &db,
+            "gamestore_sites",
+            "site-100",
+            "update",
+            json!({"request_id": "req-2", "result": "failed", "site_id": "100", "reason": "域名未验证"}),
+        )
+        .await
+        .unwrap();
+        record_with_subject(
+            &db,
+            "gamestore_media",
+            "img-9",
+            "upload",
+            json!({"request_id": "req-3", "result": "succeeded"}),
+        )
+        .await
+        .unwrap();
+        record_with_subject(
+            &db,
+            "gamestore_rules",
+            "rule-1",
+            "refresh",
+            json!({"request_id": "req-4", "result": "succeeded", "meta": {"env": "prod"}}),
+        )
+        .await
+        .unwrap();
+        // 超长 subject_id 必须在写入前拒绝
+        let too_long = "x".repeat(256);
+        assert!(record_with_subject(&db, "gamestore_sites", &too_long, "update", json!({}))
+            .await
+            .is_err());
+    })
+    .await;
+
+    let tables = AuditTables::default();
+    // 1. 按 exclude_subjects + payload_filters(result=succeeded, site_id IN [100] 或缺失) 下推
+    let recent = query_on(
+        &db,
+        &tables,
+        &AuditLogQuery {
+            exclude_subjects: vec!["gamestore_media".to_owned()],
+            payload_filters: vec![
+                AuditPayloadFilter::eq("result", "succeeded"),
+                AuditPayloadFilter::in_or_missing("site_id", ["100"]),
+            ],
+            order_by_created_at_desc: true,
+            ..AuditLogQuery::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(recent.len(), 2);
+    assert!(recent.iter().any(|r| r.subject == "gamestore_sites" && r.subject_id == "site-100"));
+    assert!(recent.iter().any(|r| r.subject == "gamestore_rules" && r.subject_id == "rule-1"));
+
+    // 2. 嵌套点分路径 + SeaOrmAuditLog request_id 筛选
+    let nested = query_on(
+        &db,
+        &tables,
+        &AuditLogQuery {
+            payload_filters: vec![AuditPayloadFilter::eq("meta.env", "prod")],
+            ..AuditLogQuery::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(nested.len(), 1);
+    assert_eq!(nested[0].subject_id, "rule-1");
+
+    let source = SeaOrmAuditLog::new(db.clone());
+    let by_req = source
+        .entries(
+            &AuditLogFilter {
+                request_id: Some("req-2".to_owned()),
+                ..AuditLogFilter::default()
+            },
+            None,
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(by_req.len(), 1);
+    assert_eq!(by_req[0].subject_id, "site-100");
+    assert_eq!(by_req[0].action, "update");
+
+    // 3. 非法 JSON 路径必须拒绝以防注入
+    let injected = query_on(
+        &db,
+        &tables,
+        &AuditLogQuery {
+            payload_filters: vec![AuditPayloadFilter::eq("site_id') OR 1=1--", "1")],
+            ..AuditLogQuery::default()
+        },
+    )
+    .await;
+    assert!(injected.is_err());
+}

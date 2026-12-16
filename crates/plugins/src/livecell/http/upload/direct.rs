@@ -10,7 +10,7 @@ use crate::livecell::http::{
 };
 use crate::livecell::object_upload::direct::DirectRequest;
 use crate::livecell::placement::Locality;
-use crate::livecell::{as_viewer, ctx_viewer, runtime_error_response, ObjectStoreUploads};
+use crate::livecell::{as_viewer, runtime_error_response, ObjectStoreUploads};
 use axum::extract::Request;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -55,7 +55,9 @@ async fn prelude(
     let guard = headers
         .get("x-kxed-guard")
         .and_then(|value| value.to_str().ok());
-    let viewer = ctx_viewer(ctx, guard).map_err(IntoResponse::into_response)?;
+    let viewer = crate::livecell::viewer_grants::ctx_viewer_async(ctx, guard)
+        .await
+        .map_err(IntoResponse::into_response)?;
     let Ok(uploads) = ctx.require_state::<ObjectStoreUploads>() else {
         return Err(Box::new(runtime_error_response(
             RuntimeError::UploadUnavailable,

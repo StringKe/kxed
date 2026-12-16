@@ -7,6 +7,7 @@ mod diff;
 mod encrypted;
 #[cfg(feature = "seaorm-migration")]
 mod migration;
+mod payload_filter;
 mod read;
 mod record;
 pub(crate) mod row;
@@ -27,10 +28,14 @@ pub use migration::{
 #[allow(unused_imports)]
 pub use read::{
     find_by_id_on, history, history_in, history_in_with, history_with, query_on, AuditLogActor,
-    AuditLogCursor, AuditLogEntry, AuditLogOrder, AuditLogQuery, Recorded, TenantRecorded,
+    AuditLogCursor, AuditLogEntry, AuditLogOrder, AuditLogQuery, AuditPayloadFilter, Recorded,
+    TenantRecorded,
 };
 #[allow(unused_imports)]
-pub use record::{record, record_with, records, records_with, KIND_RECORD};
+pub use record::{
+    record, record_with, record_with_subject, record_with_subject_to, records, records_with,
+    KIND_RECORD,
+};
 #[allow(unused_imports)]
 pub use store::{AuditLogStore, AuditStoreFuture, SqlAuditLogStore};
 #[allow(unused_imports)]

@@ -342,3 +342,55 @@ async fn enrich_viewer_uses_auth_config_principal_type_without_fly_accounts() {
     );
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn enrich_viewer_populates_app_roles_and_groups_from_entity_store() {
+    use crate::auth::{EntityStore, MemoryEntityStore, StoredEdge};
+    use kxed_core::audit::Actor;
+    use kxed_core::auth::EntityUid;
+    use std::sync::Arc;
+
+    let store = Arc::new(MemoryEntityStore::new());
+    let actor = Actor::system();
+    let emp = EntityUid::new("Employee", "42").unwrap();
+    let direct_role = EntityUid::new("AppRole", "gw_gamestore:site_admin").unwrap();
+    let group = EntityUid::new("Group", "media_ops").unwrap();
+    let inherited_role = EntityUid::new("AppRole", "gw_gamestore:content_editor").unwrap();
+    let expired_role = EntityUid::new("AppRole", "gw_gamestore:expired").unwrap();
+    store
+        .grant_edge(StoredEdge::new(emp.clone(), direct_role, &actor, "test"), &actor, "test")
+        .await
+        .unwrap();
+    store
+        .grant_edge(StoredEdge::new(emp.clone(), group.clone(), &actor, "test"), &actor, "test")
+        .await
+        .unwrap();
+    store
+        .grant_edge(StoredEdge::new(group, inherited_role, &actor, "test"), &actor, "test")
+        .await
+        .unwrap();
+    store
+        .grant_edge(
+            StoredEdge::new(emp, expired_role, &actor, "test").with_expires_at_us(1),
+            &actor,
+            "test",
+        )
+        .await
+        .unwrap();
+
+    let state = kxed_core::plugin::AppState::default();
+    let dyn_store: Arc<dyn EntityStore> = store;
+    state.insert("test::entity_store", dyn_store).unwrap();
+    let viewer = Viewer::from_principal(PrincipalUid::new("Employee", "42").unwrap());
+    let enriched = crate::livecell::viewer_grants::enrich_viewer(&state, viewer, None).await;
+    assert_eq!(
+        enriched.app_roles(),
+        Some(
+            &[
+                "gw_gamestore:content_editor".to_owned(),
+                "gw_gamestore:site_admin".to_owned(),
+            ][..]
+        )
+    );
+    assert_eq!(enriched.groups(), Some(&["media_ops".to_owned()][..]));
+}

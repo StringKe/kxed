@@ -185,6 +185,7 @@ fn build_query(
         kind: filter.kind.clone(),
         exclude_kinds: filter.exclude_kinds.clone(),
         subjects: filter.entities.clone(),
+        exclude_subjects: Vec::new(),
         subject_id: filter.subject_id.clone(),
         tenant_id: None,
         actors: filter
@@ -195,6 +196,8 @@ fn build_query(
                 actor_id: actor.actor_id.clone(),
             })
             .collect(),
+        request_id: filter.request_id.clone(),
+        payload_filters: Vec::new(),
         created_from,
         created_to,
         before_id,

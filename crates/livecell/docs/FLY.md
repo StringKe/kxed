@@ -606,11 +606,11 @@ panel.register(&runtime)?;
 
 `ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 时，`FlyAccountPlugin::seaorm` 与挂载了 `SeaOrmPlugin` 的 `FlyAccountPlugin::stateless_spoke` 在启动阶段都会自动注册默认 `SeaOrmAuditLog` 与 `AuditLogStore`，也可以用 `FlyPanels::audit_log()` 获取数据源。
 
-`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。从 `created_from`、`created_to` 读取 RFC 3339 UTC 边界，按 `created_from <= created_at < created_to` 查询，上界为结束日期次日零点换算后的 UTC 时间。
+`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。列表支持 `request_id` 精确筛选；通过 `AuditLogPresenter` 可配置 `with_actor_resolver`（适用于 `stateless_spoke` 批量解析操作者姓名）、`action_label_for` / `with_action_label_resolver`（按 `(entity, action)` 定制动作名）及 `with_extra_column`（配合 `AuditLogResource::with_presenter` 从 `changes` 抽列）。
 
 ### 越权提交留痕
 
-资源提交被授权拒绝时，kxed 写一行 `kind = denied`，不需要应用接线。页面仍照常返回拒绝。
+资源提交被授权拒绝时，kxed 写一行 `kind = denied`，不需要应用接线。页面仍照常返回拒绝。应用还可通过 `ResourceContract::on_submit_rejected` 或 `register_submit_rejection_hook` 订阅执行闸门拦截事件（`SubmitRejectionKind::{Denied, Validation, VersionConflict}`），渲染期权限预检不触发。
 
 | 何时记 | 说明 |
 | --- | --- |

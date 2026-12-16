@@ -16,7 +16,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 #[cfg(all(test, feature = "livecell-fly-seaorm"))]
 pub(crate) use view::view;
-pub(crate) use view::{view_with_names, AuditLogView};
+pub(crate) use view::{view_with_names, AuditLogView, ResolvedActors};
 
 const DEFAULT_AUDIT_LOG_PER_PAGE: u32 = 25;
 const MAX_AUDIT_LOG_PER_PAGE: u32 = 100;
@@ -68,6 +68,7 @@ pub(crate) async fn list(
         actors: filter_text(&input, "actor_id")
             .map(|text| AuditActorMatch::candidates(&text))
             .unwrap_or_default(),
+        request_id: filter_text(&input, "request_id"),
         created_from: day_bound(&input, "created_at_from", |range| range.start_iso())?,
         created_to: day_bound(&input, "created_at_to", |range| range.end_iso())?,
     };
@@ -82,7 +83,7 @@ pub(crate) async fn list(
         rows.last().map(|row| encode_cursor(sort.column, row))
     });
     let (actor_names, subject_names) = tokio::join!(
-        resolve_actor_names(ctx, &rows),
+        resolve_actor_names(ctx, presenter.as_deref(), &rows),
         resolve_subject_names(presenter.as_deref(), &rows),
     );
     Ok(Collection {
@@ -143,7 +144,7 @@ pub(super) async fn find(ctx: &AppCtx, input: Target) -> Result<AuditLogView, Ap
         .ok_or_else(AppErr::not_found)?;
     let presenter = ctx.state::<AuditLogPresenter>();
     let (actor_names, subject_names) = tokio::join!(
-        resolve_actor_names(ctx, std::slice::from_ref(&row)),
+        resolve_actor_names(ctx, presenter.as_deref(), std::slice::from_ref(&row)),
         resolve_subject_names(presenter.as_deref(), std::slice::from_ref(&row)),
     );
     Ok(view_with_names(
@@ -225,20 +226,43 @@ fn filter_text(input: &ListInput, key: &str) -> Option<String> {
 
 pub(crate) async fn resolve_actor_names(
     ctx: &AppCtx,
+    presenter: Option<&AuditLogPresenter>,
     rows: &[AuditLogRecord],
-) -> HashMap<i64, String> {
-    let mut names = HashMap::new();
+) -> ResolvedActors {
+    let mut resolved = ResolvedActors::default();
+    if let Some(presenter) = presenter {
+        let pairs: BTreeSet<(String, String)> = rows
+            .iter()
+            .filter(|row| row.actor_type != "system")
+            .filter_map(|row| {
+                let actor_id = row.actor_id.as_deref()?.trim();
+                (!actor_id.is_empty()).then(|| (row.actor_type.clone(), actor_id.to_owned()))
+            })
+            .collect();
+        if !pairs.is_empty() {
+            resolved.by_pair = presenter
+                .resolve_actors(pairs.into_iter().collect())
+                .await;
+        }
+    }
     #[cfg(feature = "livecell-fly")]
     {
         let Some(accounts) = ctx.state::<crate::livecell::fly::FlyAccounts>() else {
-            return names;
+            return resolved;
         };
         let Some(admin) = accounts.admin_if_supported() else {
-            return names;
+            return resolved;
         };
         let ids: BTreeSet<i64> = rows
             .iter()
             .filter(|row| row.actor_type != "system")
+            .filter(|row| {
+                row.actor_id.as_deref().is_none_or(|actor_id| {
+                    !resolved
+                        .by_pair
+                        .contains_key(&(row.actor_type.clone(), actor_id.to_owned()))
+                })
+            })
             .filter_map(|row| {
                 row.actor_id
                     .as_deref()
@@ -258,14 +282,14 @@ pub(crate) async fn resolve_actor_names(
                     record.identifier
                 };
                 if !label.trim().is_empty() {
-                    names.insert(id, label);
+                    resolved.by_id.insert(id, label);
                 }
             }
         }
     }
     #[cfg(not(feature = "livecell-fly"))]
     let _ = (ctx, rows);
-    names
+    resolved
 }
 
 async fn resolve_subject_names(

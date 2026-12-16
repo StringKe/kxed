@@ -1,4 +1,6 @@
 use super::diff::{tuple_key, value_text};
+use super::payload_filter::apply_payload_filter;
+pub use super::payload_filter::AuditPayloadFilter;
 use super::{row, AuditTables, KIND_ENTITY};
 use crate::seaorm::audit::{Audited, DateTimeUtc};
 use crate::seaorm::tenant::{tenant_value, TenantScoped};
@@ -47,10 +49,16 @@ pub struct AuditLogQuery {
     pub exclude_kinds: Vec<String>,
     /// 命中其中任一 `subject`；空表示不限。
     pub subjects: Vec<String>,
+    /// 排除这些 `subject`；空表示不排除。
+    pub exclude_subjects: Vec<String>,
     pub subject_id: Option<String>,
     pub tenant_id: Option<String>,
     /// 命中其中任一操作者；空表示不限。
     pub actors: Vec<AuditLogActor>,
+    /// 按 `changes.request_id` 精确筛选；为空表示不限。
+    pub request_id: Option<String>,
+    /// 按 `changes` JSON 载荷字段下推筛选条件；多项之间为逻辑与。
+    pub payload_filters: Vec<AuditPayloadFilter>,
     /// `created_at` 下界（含）。
     pub created_from: Option<DateTimeUtc>,
     /// `created_at` 上界（不含），与 `created_from` 组成半开区间。
@@ -171,6 +179,9 @@ pub async fn query_on(
     if !query.subjects.is_empty() {
         select.and_where(Expr::col(row::Col::Subject).is_in(query.subjects.clone()));
     }
+    if !query.exclude_subjects.is_empty() {
+        select.and_where(Expr::col(row::Col::Subject).is_not_in(query.exclude_subjects.clone()));
+    }
     if let Some(subject_id) = query.subject_id.as_deref() {
         select.and_where(Expr::col(row::Col::SubjectId).eq(subject_id));
     }
@@ -196,6 +207,22 @@ pub async fn query_on(
     }
     if let Some(to) = query.created_to {
         select.and_where(Expr::col(row::Col::CreatedAt).lt(to));
+    }
+    let backend = db.get_database_backend();
+    if let Some(request_id) = query
+        .request_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        apply_payload_filter(
+            &mut select,
+            backend,
+            &AuditPayloadFilter::eq("request_id", request_id),
+        )?;
+    }
+    for payload_filter in &query.payload_filters {
+        apply_payload_filter(&mut select, backend, payload_filter)?;
     }
     let order = query.order.unwrap_or(if query.order_by_created_at_desc {
         AuditLogOrder::CreatedAtDesc

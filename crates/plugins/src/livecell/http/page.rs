@@ -1,7 +1,7 @@
 use super::super::forward::{LcOp, LcRender, LcReply, LivecellForward};
 use super::super::placement::Locality;
 use super::super::socket::ForwardSlot;
-use super::super::{ctx_viewer, page_guard, session_cookie};
+use super::super::{page_guard, session_cookie};
 use super::admit::admit_command;
 use super::cache;
 use super::exits::exits;
@@ -134,7 +134,8 @@ pub async fn not_found_page(
         return StatusCode::NOT_FOUND.into_response();
     };
     let guard = page_guard(&ctx.app_state(), uri.path()).ok().flatten();
-    let Ok(viewer) = ctx_viewer(&ctx, guard.as_deref()) else {
+    let Ok(viewer) = crate::livecell::viewer_grants::ctx_viewer_async(&ctx, guard.as_deref()).await
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let exits = exits(&ctx, &viewer, uri.path(), uri.query());

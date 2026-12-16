@@ -35,7 +35,8 @@ pub use kxed_plugins::livecell::{
     Procedures, ProtocolError, PushReplay, PushTransport, QueryCtx, RecoveryConfig, RemountReason,
     Remounted, RenderCtx, RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script,
     ScriptOrder, ServerMessage, Slot, SseWriteError, SseWriter, StaticDocumentOptions, StreamAt,
-    StreamItem, StreamSpec, Style, Text, TopicMessage, UploadCredentials, UploadCtx, UploadHandler,
+    StreamItem, StreamSpec, Style, SubmitRejection, SubmitRejectionHook, SubmitRejectionKind, Text,
+    TopicMessage, UploadCredentials, UploadCtx, UploadHandler,
     UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer,
     ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND,
     FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,
@@ -45,9 +46,10 @@ pub use kxed_plugins::livecell::{
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugins::livecell::{
-    fly_access_schema_fragment, into_resource_error, register_audit_log_presenter, AccountHook,
-    AccountIdentifier, AccountPageCtx, AccountPageKind, AccountPageOutcome,
-    AsyncAccountHookRegistry, AuditLogPresenter, CronAdmin, CronSchedulePageView, CronScheduleView,
+    fly_access_schema_fragment, into_resource_error, register_audit_log_presenter,
+    register_submit_rejection_hook, AccountHook, AccountIdentifier, AccountPageCtx,
+    AccountPageKind, AccountPageOutcome, AsyncAccountHookRegistry, AuditExtraColumnKind,
+    AuditLogExtraColumn, AuditLogPresenter, CronAdmin, CronSchedulePageView, CronScheduleView,
     CronSchedulesResource, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError,
     FlyAccounts, FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig,
     FlySsoRevocationConfig, FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig,

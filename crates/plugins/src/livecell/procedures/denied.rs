@@ -4,10 +4,32 @@
 
 use kxed_core::audit::{current_actor, Actor};
 use kxed_core::AppCtx;
-use kxed_livecell::{DeniedSubmit, Viewer};
+use kxed_livecell::{DeniedSubmit, SubmitRejection, SubmitRejectionHook, Viewer};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// 向宿主 [`AppCtx`] 登记全局提交拒绝钩子（越权、表单声明式校验、版本冲突在执行闸门被拦下时回调）。
+pub fn register_submit_rejection_hook<F, Fut>(
+    ctx: &AppCtx,
+    hook: F,
+) -> kxed_core::plugin::PluginResult
+where
+    F: Fn(Viewer, SubmitRejection) -> Fut + Send + Sync + 'static,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
+    let wrapped: SubmitRejectionHook =
+        std::sync::Arc::new(move |viewer, rejection| Box::pin(hook(viewer, rejection)));
+    ctx.app_state()
+        .insert("kxed::fly::submit_rejection_hook", wrapped)?;
+    Ok(())
+}
+
+pub(super) async fn notify_hook(app: &AppCtx, viewer: &Viewer, rejection: SubmitRejection) {
+    if let Some(hook) = app.state::<SubmitRejectionHook>() {
+        hook(viewer.clone(), rejection).await;
+    }
+}
 
 #[cfg(feature = "livecell-fly-seaorm")]
 const KIND_DENIED: &str = "denied";

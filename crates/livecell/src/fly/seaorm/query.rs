@@ -171,6 +171,7 @@ where
     }
 
     #[cfg(test)]
+    #[allow(dead_code)]
     pub(super) fn query(&self, query: &TableQuery) -> StoreResult<Select<E>> {
         self.query_for(&Viewer::anonymous(), query)
     }

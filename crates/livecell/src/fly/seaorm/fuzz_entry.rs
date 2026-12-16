@@ -78,7 +78,7 @@ fn start(
     cursor: Option<String>,
 ) -> StoreResult<CursorStart<row::Column>> {
     let query = query(shape, cursor);
-    let mut select = store.query(&query)?;
+    let mut select = store.query_for(&crate::Viewer::anonymous(), &query)?;
     let start = store.cursor_start(&query)?;
     start
         .plan

@@ -99,7 +99,9 @@ pub(super) async fn command(
     if require_query && probe.kind != ClientKind::Query {
         return decode_error_response(runtime.as_ref(), &body);
     }
-    let Ok(viewer) = ctx_viewer(&ctx, probe.guard.as_deref()) else {
+    let Ok(viewer) =
+        crate::livecell::viewer_grants::ctx_viewer_async(&ctx, probe.guard.as_deref()).await
+    else {
         return crate::livecell::identity_unavailable().into_response();
     };
     if probe.kind == ClientKind::Remount {
@@ -122,7 +124,9 @@ async fn handle_local(
         Ok(message) => message,
         Err(error) => return protocol_error_response(error),
     };
-    let Ok(viewer) = ctx_viewer(&ctx, message.guard.as_deref()) else {
+    let Ok(viewer) =
+        crate::livecell::viewer_grants::ctx_viewer_async(&ctx, message.guard.as_deref()).await
+    else {
         return crate::livecell::identity_unavailable().into_response();
     };
     let dead_page = (
@@ -205,7 +209,9 @@ async fn deliver_owner(
             limit: MAX_MESH_PAYLOAD,
         });
     }
-    let Ok(viewer) = ctx_viewer(&ctx, probe.guard.as_deref()) else {
+    let Ok(viewer) =
+        crate::livecell::viewer_grants::ctx_viewer_async(&ctx, probe.guard.as_deref()).await
+    else {
         return crate::livecell::identity_unavailable().into_response();
     };
     let reply = forward.ask_owner(node, op, &viewer, payload.into()).await;

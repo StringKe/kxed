@@ -6,6 +6,7 @@ mod tests;
 mod view;
 
 use crate::fly::i18n::{msg, text};
+use crate::fly::ops::AuditLogPresenter;
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
     cell_text, Infolist, PageLanguage, PreEscaped, Schema, Section, Surface, Table, TableQuery,
@@ -20,6 +21,7 @@ use view::{build_table, changes_entry, has_tenant_values, summary_infolist};
 #[derive(Clone, Default)]
 pub struct AuditLogResource {
     multi_tenant: bool,
+    presenter: Option<AuditLogPresenter>,
 }
 
 impl AuditLogResource {
@@ -27,12 +29,19 @@ impl AuditLogResource {
     pub fn new() -> Self {
         Self {
             multi_tenant: false,
+            presenter: None,
         }
     }
 
     /// 显式开启多租户模式以始终展示「租户」列；默认单租户模式下仅在存在非空 `tenant_id` 数据时展示该列。
     pub fn with_multi_tenant(mut self, enabled: bool) -> Self {
         self.multi_tenant = enabled;
+        self
+    }
+
+    /// 绑定 [`AuditLogPresenter`] 以在列表页自动渲染从 `changes` 载荷抽取的自定义扩展列（如 `result`、`reason`）。
+    pub fn with_presenter(mut self, presenter: AuditLogPresenter) -> Self {
+        self.presenter = Some(presenter);
         self
     }
 }
@@ -92,11 +101,16 @@ impl ResourceContract for AuditLogResource {
     }
 
     fn table(state: &TableState) -> Table {
-        build_table(state, has_tenant_values(state))
+        build_table(state, has_tenant_values(state), &[])
     }
 
     fn table_for(&self, state: &TableState) -> Table {
-        build_table(state, self.multi_tenant || has_tenant_values(state))
+        let extras = self
+            .presenter
+            .as_ref()
+            .map(AuditLogPresenter::extra_columns)
+            .unwrap_or(&[]);
+        build_table(state, self.multi_tenant || has_tenant_values(state), extras)
     }
 
     fn should_show_view_row_action() -> bool {
