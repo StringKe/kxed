@@ -44,6 +44,7 @@ pub struct Repeater {
     items: Vec<RepeaterItem>,
     items_resolver: Closure<Vec<RepeaterItem>>,
     item_schema: SchemaSource,
+    has_template: bool,
     pub(super) columns: Vec<RepeaterColumn>,
     pub(super) compact: bool,
     simple: Option<SimpleItem>,
@@ -68,6 +69,7 @@ impl Repeater {
             items: Vec::new(),
             items_resolver: Closure::value(Vec::new()),
             item_schema: Schema::new().into_schema(),
+            has_template: false,
             columns: Vec::new(),
             compact: false,
             simple: None,
@@ -89,6 +91,7 @@ impl Repeater {
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
         self.item_schema = schema.into_schema();
+        self.has_template = true;
         self.with_nested()
     }
 
@@ -131,6 +134,7 @@ impl Repeater {
     /// 换成表格骨架。列自己持有单元格 schema，因为 `Schema` 不暴露子节点，按位置把 `schema()` 的组件对到列上会让两者各自漂移而不报错。
     pub fn table(mut self, columns: impl IntoIterator<Item = RepeaterColumn>) -> Self {
         self.columns.extend(columns);
+        self.has_template = true;
         self.with_nested()
     }
 
@@ -140,6 +144,7 @@ impl Repeater {
         C: SchemaComponent,
     {
         self.simple = Some(Arc::new(move |name| SchemaNode::component(item(name))));
+        self.has_template = true;
         self.with_nested()
     }
 
@@ -328,7 +333,7 @@ impl Repeater {
             reorderable: interactive && self.reorderable.get(ctx),
             deletable: interactive && count > self.min_items.unwrap_or(0),
             cloneable,
-            addable: interactive && self.max_items.is_none_or(|maximum| count < maximum),
+            addable: interactive && self.addable_shape(count),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
             clone_payload: cloneable

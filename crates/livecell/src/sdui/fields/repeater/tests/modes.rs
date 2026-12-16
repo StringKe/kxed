@@ -145,3 +145,16 @@ fn compact_table_renders_dense_grid_headers_and_inline_editable_cells() {
         "{html}"
     );
 }
+
+#[test]
+fn only_a_repeater_with_an_item_template_offers_the_add_button() {
+    let add = "data-livecell-click=\"$field.add\"";
+    let fixed = super::members().render_to_string();
+    assert!(!fixed.contains(add), "{fixed}");
+    let templated = super::members()
+        .schema(crate::sdui::Schema::new().component(TextInput::make("email")))
+        .render_to_string();
+    assert!(templated.contains(add), "{templated}");
+    let custom = super::members().add_action("invite").render_to_string();
+    assert!(custom.contains("invite"), "{custom}");
+}

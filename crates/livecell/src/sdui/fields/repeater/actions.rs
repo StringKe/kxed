@@ -9,6 +9,14 @@ use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaSource, Size};
 use crate::sdui::{view, Lazy, RenderSink};
 use serde_json::{json, Value};
 
+impl super::Repeater {
+    /// 只有固定条目（`items`、`items_with`）而没有条目模板时，新增只会加出一条没有字段的空条目。
+    pub(super) fn addable_shape(&self, count: usize) -> bool {
+        (self.has_template || self.add_action.is_some())
+            && self.max_items.is_none_or(|max| count < max)
+    }
+}
+
 /// 一次渲染里每条 item 能出现哪些按钮。条数上下限与 reorderable 都在这里定死，三种排布形态因此共用同一份判定。
 pub(super) struct ItemPlan {
     pub count: usize,

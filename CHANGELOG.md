@@ -388,6 +388,8 @@
 
 - **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 
+- **Livecell 只有固定条目的 Repeater 点「添加条目」加出空条目（`kxed-livecell`：`sdui`）**。只用 `items` 或 `items_with` 声明条目、没有条目模板的 `Repeater` 以前仍显示「添加条目」，点了加出一条没有字段的空条目。现在没有 `schema`、`table`、`simple` 模板也没有 `add_action` 时不渲染添加键。
+
 - **Livecell 折叠分区展开后正文宽 0（`kxed-livecell`：`sdui`）**。`Section::collapsible()` 的标题 `<summary>` 带着分组标题的浮动样式，展开后正文被挤到浮动旁边、宽度变成 0，字段挤出卡片右缘、标签逐字竖排。现在标题不再浮动，正文占满分区宽度。
 
 - **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
