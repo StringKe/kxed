@@ -123,6 +123,21 @@ test('capture merges store snapshot with dirty DOM values only', () => {
   ])
 })
 
+test('capture collects dirty inputs of an open modal portaled out of the page root', () => {
+  const inPage = new FakeInput({ dataset: { livecellRestore: 'field:title' }, value: 'T', defaultValue: '' })
+  const inModal = new FakeInput({ dataset: { livecellRestore: 'field:$modal:edit.note' }, value: 'draft', defaultValue: '' })
+  const portal = { querySelectorAll: (selector) => (selector === '[data-livecell-restore]' ? [inModal] : []) }
+  globalThis.document = { querySelectorAll: (selector) => (selector === 'body > [data-kxed-portal]' ? [portal] : []) }
+  try {
+    const capture = captureFormState(new FakeRoot({}, [inPage]), [], restoreLimits())
+    const values = Object.fromEntries(capture.updates.map((update) => [update.path, update.value]))
+    assert.equal(values['field:title'], 'T')
+    assert.equal(values['field:$modal:edit.note'], 'draft')
+  } finally {
+    delete globalThis.document
+  }
+})
+
 test('capture without a store block still remounts with DOM dirty values', () => {
   const dirty = new FakeInput({ dataset: { livecellRestore: 'field:name' }, value: 'Alice', defaultValue: '' })
   const capture = captureFormState(new FakeRoot(null, [dirty]), [], restoreLimits())

@@ -397,6 +397,7 @@
 
 - **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 
+- **Livecell 页面重挂时打开的弹窗里未提交的输入不再丢失（`kxed-livecell`：`browser`）**。重挂（重连、后退恢复）抓取表单状态时，除 page 根外也扫描被移进 body 末端 Portal 的打开态 Modal 与 Drawer，弹窗里的脏值与页面字段一起回放。
 - **Livecell 错误结果页显示请求编号并带复制键、根 404 的编号一键全选（`kxed-livecell`：`fly`、`sdui`；`kxed-plugins`：`livecell`；`kxed`：`http`）**。`Viewer` 新增 `request_id()`，由 `kxed-plugins` 的 Livecell 在构造 `Viewer` 时写入当次请求的 `x-request-id`：首屏是 HTTP 请求的编号，HTTP 命令是该命令请求的编号，WebSocket 是握手请求的编号，都能在请求日志里查到；`ResultView` 新增 `request_id()`，Fly 面板内的 404、403 与资源页读取失败结果页在副文本下显示「请求编号：xxx」与复制键，文案走 `sdui-result-request-id`（en、zh-CN、hi）。根路径默认错误页的编号保持纯 HTML 无脚本（严格 CSP 下内联脚本会被拦），改为长编号自动换行、点击即全选。
 - **Livecell Panel 外壳的一批细节（`kxed-livecell`：`runtime`、`browser`、`sdui`、`assets`）**。事件重渲染改用挂载时 `Viewer` 里的请求主机、协议与 CSRF 令牌补齐命令请求里缺的部分，页面原地更新后顶栏的应用启动器、分隔线与退出表单不再消失（应用启动器地址含 `{host}` 时原先展开失败）。加载后侧栏当前项在可视区外时只滚动侧栏自己使其可见；应用切换器打开时把当前应用滚进面板滚动区。`FiltersLayout::Query` 的表格带 `.refreshable()` 时，刷新键并入查询表单的操作行，不再单占工具条一行。查询区文本输入的高度不再超出外框内沿，与日期区间触发键等高。未保存确认弹窗新增右上角关闭键，行为同 Esc。搜索提交后 store 里写回的 `null` 草稿在后退重挂回放时不再把搜索框清空，URL 里已生效的搜索词保持显示。
 - **Livecell 弹窗里的 Select 在服务端回写后不再显示为空（`kxed-livecell`：`browser`）**。打开的 Modal 与 Drawer 会移进 body 末端的 Portal，field store 原先只在 page 根里找控件。服务端回写弹窗的其他部分后（如选「自定义」后多出一个天数输入框），弹窗字段的 `$get` 读成 `undefined`，同一弹窗里所有 Select 的触发键被清成占位文字或空白，hidden input 里的值其实还在。现在 field store 同时扫描 Portal 里的控件。
