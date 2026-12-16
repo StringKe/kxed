@@ -50,7 +50,7 @@
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -129,7 +129,7 @@ textarea.kxed-markdown-editor {
 
 .kxed-markdown-body :is(h1, h2, h3, h4, h5, h6) {
   margin: var(--kxed-space-5) 0 var(--kxed-space-2);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-markdown-body h1 {
@@ -253,7 +253,7 @@ textarea.kxed-markdown-editor {
 
 .kxed-markdown-body th {
   background: var(--kxed-subtle);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-markdown-body hr {

@@ -42,7 +42,7 @@
 }
 
 .kxed-result-code {
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   font-variant-numeric: tabular-nums;
   border-radius: var(--kxed-radius-pill);
   padding: 0 var(--kxed-space-3);
@@ -55,7 +55,7 @@
   margin: 0;
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-xl);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-xl);
 }
 
@@ -254,7 +254,7 @@
 /* break-word 不计入最小内容宽度之外的断点：动作挤占空间时整词换行，只有超长的单个词才在词中折断。 */
 .kxed-alert-title {
   margin: 0;
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   overflow-wrap: break-word;
 }
 

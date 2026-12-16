@@ -29,7 +29,7 @@
   margin: 0;
   color: var(--kxed-bright);
   font-size: var(--kxed-font-size-xl);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-xl);
   letter-spacing: var(--kxed-tracking-tight);
   text-wrap: balance;
@@ -127,7 +127,7 @@
   margin: 0;
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-sm);
 }
 

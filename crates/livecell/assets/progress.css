@@ -133,7 +133,7 @@
 }
 
 .kxed-semi-circle-progress-label {
-  font-weight: var(--kxed-semi-circle-label-weight, var(--kxed-font-weight-semibold));
+  font-weight: var(--kxed-semi-circle-label-weight, var(--kxed-font-weight-medium));
   font-variant-numeric: tabular-nums;
 }
 

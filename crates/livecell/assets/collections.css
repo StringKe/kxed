@@ -84,7 +84,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-builder-actions,
@@ -106,7 +106,7 @@
   color: var(--kxed-primary-text);
   font: inherit;
   font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }

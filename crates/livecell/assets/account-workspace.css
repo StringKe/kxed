@@ -31,7 +31,7 @@
   gap: var(--kxed-space-2);
   min-width: 0;
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   color: var(--kxed-text);
 }
 
@@ -119,7 +119,7 @@
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-account-user-name {
@@ -130,7 +130,7 @@
 .kxed-account-title {
   margin: 0;
   font-size: var(--kxed-font-size-xl);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-xl);
   letter-spacing: -0.01em;
 }

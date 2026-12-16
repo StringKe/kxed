@@ -50,7 +50,7 @@
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   cursor: inherit;
 }
 
@@ -155,7 +155,7 @@ a.kxed-file-name:hover {
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);

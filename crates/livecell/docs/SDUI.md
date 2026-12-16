@@ -168,7 +168,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput、搜索与账户输入 | 30 | 36 | 42 | 4 | xs 12/20、sm 14/22、md 16/24、lg 18、xl 20 | lg 50、xl 60。`box-sizing: border-box`，高度读 `--kxed-input-height`，左右内边距读 `--kxed-input-px`，为高度的 1/3 |
 | DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读字段外壳 `--kxed-input-height`。面板宽至少 17.5rem，不随触发框拉伸 |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | lg 50、xl 60。外壳内边距 4，选项高等于 control-height 减 8 |
-| 字段标题 label | - | - | - | - | 14/22，字重 500，各档不变 | 字段档位只改控件本身。hint、说明与错误固定 12/20 |
+| 字段标题 label | - | - | - | - | 14/22，字重 600，各档不变 | 字段档位只改控件本身。hint、说明与错误固定 12/20 |
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与旁侧 label 同输入 | 边长读 `--kxed-check-size`（以 `input.kxed-checkbox` 为准）。不在字段里取默认档，菜单内取 xs |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，定义于 `components.css` |
 | Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（md 14），字重 600 | 左右内边距 6 / 8 / 12，读 `--kxed-pill-*`。已选项随字段外壳档位 |
@@ -220,7 +220,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 表单 Section、Fieldset、查询区、Modal、Drawer 内边距 | `--kxed-space-5`（24） |
 | 区块之间、页头与页体、桌面页边距 | `--kxed-space-5`，窄屏页边距 `--kxed-space-4` |
 
-字号限定五档：`--kxed-font-size-xs`（12，辅助与标签）、`sm`（14，正文、控件与表格）、`md`（16，区块标题）、`lg`（20，页面标题）、`xl`（24，指标数值）。字重仅取 400、500（名称列、选中页签）与 600（按钮、表头、徽章），`1px` 仅用于描边。
+字号限定五档：`--kxed-font-size-xs`（12，辅助与标签）、`sm`（14，正文、控件与表格）、`md`（16，区块标题）、`lg`（20，页面标题）、`xl`（24，指标数值）。字重三档：`--kxed-font-weight-regular` 400、`medium` 600（按钮、label、名称列、选中页签、表头、徽章）、`bold` 700，`1px` 仅用于描边。
 
 ### 颜色、圆角、阴影与焦点
 
@@ -292,7 +292,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | disabled | 统一用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不用透明度 |
 | readonly | 外框换 `--kxed-readonly` 底色，文本控件仍可聚焦复制。选择类控件渲染为 `disabled` 加 `data-kxed-readonly="true"` |
 | busy | `aria-busy` 加 `aria-disabled`（不设原生 `disabled`），往返超 `--kxed-delay-busy` 才显示忙碌态 |
-| selected | primary-light 底加 light-color 文字。页签 2px 主色底线、字重 500。分页当前页是主色 filled |
+| selected | primary-light 底加 light-color 文字。页签 2px 主色底线、字重 600。分页当前页是主色 filled |
 | invalid | 外框 `--kxed-danger`。未勾选 Checkbox/Radio/Switch 轨道换危险色边框。下方 12px `--kxed-danger-text`，挂 `aria-invalid` 与 `aria-describedby` |
 | loading | 首屏用等尺寸 Skeleton。已有数据时叠局部遮罩加 `aria-busy`，保留旧数据不跳版 |
 | empty、filtered-empty、error、forbidden | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
@@ -305,7 +305,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 1. Rust 类型名沿用 SDUI 既有命名体系。
 2. 工具条与行内控件接入 `Size` 并读取 `--kxed-control-height-*`。非输入控件使用尺寸表既有高度。
-3. 间距只用 `--kxed-space-*`，字号与行高只用对应 token，字重只取 400、500、600。
+3. 间距只用 `--kxed-space-*`，字号与行高只用对应 token，字重只读 `--kxed-font-weight-regular/medium/bold`（400/600/700）。
 4. 颜色只用语义 token（暗色由 `light-dark()` 自动派生），圆角、阴影按表面类型取值，层级只用 `--kxed-z-*`。
 5. 补齐适用的交互状态样式与 ARIA 属性，禁用态不使用透明度。
 6. 开合组件成对配置进出场动效 class 与 token，不新建 `@keyframes`。

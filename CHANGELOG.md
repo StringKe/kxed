@@ -251,6 +251,12 @@
 - **Livecell 主题取值改为 Mantine 9.9.1 默认主题（`kxed-livecell`：`sdui`）**。`tokens.css` 的色板、语义色、表面色、圆角、字号、行高、标题和阴影改取 Mantine 的值，亮暗两套都按 Mantine 的变体规则取档：实心亮 6 暗 8、悬停亮 7 暗 9、浅底亮 1/2 暗 9 档混黑、浅底文字亮 9 暗 0、文字与描边亮 6 暗 4。默认圆角从 6px 改为 8px（`--kxed-radius` 指向 `md`），圆角档改为 2/4/8/16/32px 并恢复 `--kxed-radius-lg`，`Radius::Lg` 改指它。字号 `lg`/`xl` 改为 18/20px，标题改为 `--kxed-font-size-h1` 到 `h6`（34 到 14px）。新增 `--kxed-font-weight-bold`、`--kxed-spacing-xs` 到 `xl`、正文基础字号 `--kxed-font-size-body` 与 `--kxed-line-height-body`（16px / 1.55）；表格、导航、标签页、菜单项与输入类控件各自取 14px，不随正文变大。实心按钮在所有颜色上都配白字，黄绿与黄不再用深色字。字体栈去掉开头的 Inter，只用系统字体。`PanelTheme::primary` 按同一套规则派生，自定义颜色按 Mantine 对非主题色的处理。
   - 删除：`--kxed-focus-ring-shadow`、`--kxed-danger-ring-shadow`（输入聚焦只换边框色，不再有光晕）、`--kxed-elevated-highlight`（暗色浮层不再有顶部高光）、`--kxed-role-active`，以及命名色的 `--kxed-tone-text`、`--kxed-tone-fill*`。
   - 不再设对比度下限，配色以默认主题取值为准：次要文字、占位符、禁用文字与状态色的实心、浅底、描边不保证 4.5:1；浏览器门禁的 axe 不再检查 color-contrast。
+  - 字重改为三档 `--kxed-font-weight-regular` 400、`medium` 600、`bold` 700：`medium` 从 500 改为 600，删除 `--kxed-font-weight-semibold`。按钮、label、名称列、选中页签等读 `medium` 的地方随之从 500 变为 600。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | `var(--kxed-font-weight-semibold)` | `var(--kxed-font-weight-medium)`（同为 600） |
+  | `var(--kxed-font-weight-medium)` 要保持 500 | 没有 500 档；要细一档写 `var(--kxed-font-weight-regular)` |
 
 - **Livecell `Size` 档名改为 Mantine 的 xs 到 xl，默认档改为 `Sm`（`kxed-livecell`：`sdui`、`fly`）**。档名整体下移一档，同名档的几何因此变了；按钮与输入类高度为 30/36/42/50/60px，新增 `Lg`、`Xl` 与按钮专用的 `CompactXs` 到 `CompactXl`（高 22/26/30/34/40px）。按钮左右内边距改为 14/18/22/26/32px，输入框左右内边距改为高度的 1/3。`Lg`、`Xl` 暂时只有按钮、输入类、SegmentedControl 与 Skeleton 有专属几何，其余组件按默认档显示。表格行内动作的位置默认改为 `CompactXs`。
 

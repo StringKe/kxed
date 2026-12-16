@@ -100,7 +100,7 @@ label.kxed-chip-field > input:checked + .kxed-chip-text::before {
   content: "\2713" / "";
   display: inline-block;
   flex-shrink: 0;
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
 }
 

@@ -86,7 +86,7 @@ button.kxed-wizard-step {
   background: var(--kxed-step-color);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   transition: background-color var(--kxed-duration-mid) var(--kxed-ease-out), border-color var(--kxed-duration-mid) var(--kxed-ease-out);
 }

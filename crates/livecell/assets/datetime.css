@@ -101,7 +101,7 @@
 .kxed-range-preset-item[aria-pressed="true"] {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-range-calendar-main {

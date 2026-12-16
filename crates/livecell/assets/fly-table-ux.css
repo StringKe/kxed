@@ -207,7 +207,7 @@
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-text);
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -234,5 +234,5 @@
 
 .kxed-selection-stats strong {
   color: var(--kxed-text);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }

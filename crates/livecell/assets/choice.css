@@ -147,7 +147,7 @@
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 

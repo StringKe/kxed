@@ -19,7 +19,7 @@
   margin: 0;
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 .kxed-fly-pat-subheading { margin: 0; color: var(--kxed-muted); }
 .kxed-fly-pat-card {
@@ -34,7 +34,7 @@
   margin: 0;
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 .kxed-fly-pat-reveal {
   display: grid;
@@ -55,7 +55,7 @@
   margin: 0;
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 .kxed-fly-pat-inline-fields {
   display: grid;
@@ -107,7 +107,7 @@
 .kxed-fly-pat-ability-group-title {
   margin: 0;
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   color: var(--kxed-bright);
   letter-spacing: var(--kxed-tracking-tight);
 }
@@ -172,13 +172,13 @@
   margin: 0;
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 .kxed-fly-pat-mcp-section { display: grid; gap: var(--kxed-space-2); }
 .kxed-fly-pat-mcp-section > h3 {
   margin: 0;
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   color: var(--kxed-bright);
 }
 .kxed-fly-pat-mcp-endpoints { display: grid; gap: var(--kxed-space-2); }

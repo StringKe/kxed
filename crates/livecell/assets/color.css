@@ -217,7 +217,7 @@
   background: var(--kxed-role-light, var(--kxed-subtle));
   color: var(--kxed-role-light-color, var(--kxed-text));
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
 }
 

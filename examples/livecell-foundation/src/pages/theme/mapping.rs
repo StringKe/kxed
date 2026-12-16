@@ -161,24 +161,9 @@ pub const MAPPED: &[(&str, &str, &str)] = &[
         "1.3 / 1.35 / 1.4 / 1.45 / 1.5 / 1.5",
     ),
     (
-        "--kxed-font-weight-regular",
-        "--mantine-font-weight-regular",
-        "400",
-    ),
-    (
-        "--kxed-font-weight-semibold",
-        "--mantine-font-weight-medium",
-        "600，名字不同值相同",
-    ),
-    (
-        "--kxed-font-weight-medium",
-        "组件里写死的 500",
-        "如 Input label，Mantine 主题没有这一档",
-    ),
-    (
-        "--kxed-font-weight-bold",
-        "--mantine-font-weight-bold",
-        "700，标题字重",
+        "--kxed-font-weight-regular / medium / bold",
+        "--mantine-font-weight-regular / medium / bold",
+        "400 / 600 / 700",
     ),
     (
         "--kxed-shadow-xs..xl",

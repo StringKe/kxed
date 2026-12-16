@@ -224,7 +224,7 @@
   color: var(--kxed-bright);
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   letter-spacing: var(--kxed-tracking-tight);
   text-wrap: balance;
 }

@@ -32,7 +32,7 @@
 }
 
 .kxed-fly .kxed-nav-item[data-kxed-active="true"] {
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 /* 页头标题收紧字距，卡片与表格容器加一层极轻柔微阴影与清晰边线。 */

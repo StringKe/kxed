@@ -25,7 +25,7 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -57,7 +57,7 @@
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -98,7 +98,7 @@
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -139,7 +139,7 @@
 .kxed-repeater-table th {
   border-bottom: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-2) var(--kxed-space-3);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   text-align: start;
   white-space: nowrap;
 }

@@ -64,7 +64,7 @@
 
 .kxed-json-key {
   color: var(--kxed-text);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-json-key::after {

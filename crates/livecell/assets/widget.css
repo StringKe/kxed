@@ -64,7 +64,7 @@
   margin: 0;
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
 }
 .kxed-widget-description {
@@ -145,7 +145,7 @@
 .kxed-stat:has(> .kxed-stat-icon) > .kxed-stat-label { padding-inline-end: var(--kxed-space-5); }
 .kxed-stat-value {
   font-size: var(--kxed-font-size-lg);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-lg);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums lining-nums;

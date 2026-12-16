@@ -161,7 +161,7 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   .kxed-table-fixed-start-edge::after { inset-inline-end: calc(-1 * var(--kxed-space-1)); }
   .kxed-table-fixed-end-edge::after { inset-inline-start: calc(-1 * var(--kxed-space-1)); }
 }
-.kxed-table-forbidden > .kxed-label { margin: 0 0 var(--kxed-space-1); color: var(--kxed-text); font-weight: var(--kxed-font-weight-semibold); }
+.kxed-table-forbidden > .kxed-label { margin: 0 0 var(--kxed-space-1); color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); }
 
 /* 表头全选画成与行复选框同一外观，mixed 显示横杠对应部分选中；勾号与半选横线的伪元素高度不同，按基线对齐会让表头行随选中状态变高，因此用 inline-grid 居中。 */
 .kxed-table-select-all {

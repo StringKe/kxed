@@ -5,7 +5,7 @@
   --kxed-gauge-ink: var(--kxed-text);
   --kxed-gauge-axis: var(--kxed-muted);
   --kxed-gauge-linecap: round;
-  --kxed-gauge-value-weight: var(--kxed-font-weight-semibold);
+  --kxed-gauge-value-weight: var(--kxed-font-weight-medium);
   --kxed-semi-circle-rail: var(--kxed-gauge-rail);
   --kxed-semi-circle-label: var(--kxed-text);
   --kxed-semi-circle-linecap: round;
@@ -83,7 +83,7 @@
 .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading, .kxed-result-title) {
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 .kxed-fly :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
   font-size: var(--kxed-font-size-sm);
@@ -92,7 +92,7 @@
 .kxed-fly :is(.kxed-section-header, .kxed-fieldset legend, .kxed-account-form > h2) {
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 /* 模拟登录横幅落在内容栅格与账户页内，配圆角与警告色细描边，与卡片纸面对齐。 */
@@ -236,7 +236,7 @@
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-fly.kxed-account-page pre {

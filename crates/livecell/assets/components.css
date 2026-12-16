@@ -265,7 +265,7 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   padding: 0 var(--kxed-pill-px);
   background: var(--kxed-subtle);
   font-size: var(--kxed-pill-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
 }
 
@@ -303,7 +303,7 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   width: 100%;
   padding: 0;
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
 }
 

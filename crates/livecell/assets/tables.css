@@ -107,7 +107,7 @@
   padding-block-end: var(--kxed-space-2);
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
   text-align: start;
 }

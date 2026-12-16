@@ -10,7 +10,7 @@
 .kxed-fly-sessions-header > h2 {
   margin: 0;
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
 }
 

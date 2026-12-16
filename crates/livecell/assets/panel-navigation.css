@@ -307,7 +307,7 @@ a.kxed-nav-item:hover {
     background: var(--kxed-subtle);
     font-size: var(--kxed-font-size-xs);
     line-height: 1;
-    font-weight: var(--kxed-font-weight-semibold);
+    font-weight: var(--kxed-font-weight-medium);
     opacity: 1;
     scale: 1;
     transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), scale var(--kxed-duration-mid) var(--kxed-ease-out);

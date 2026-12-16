@@ -76,7 +76,7 @@
   background: var(--kxed-role-bg, var(--kxed-danger));
   color: var(--kxed-role-fg, var(--kxed-danger-fg));
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   pointer-events: none;

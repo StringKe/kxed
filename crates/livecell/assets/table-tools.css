@@ -20,7 +20,7 @@
   padding: 0 var(--kxed-button-px);
   font-size: var(--kxed-input-font-size);
   border-radius: var(--kxed-radius);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -125,13 +125,13 @@
   border-top: 1px solid var(--kxed-divider);
   background: var(--kxed-subtle);
   color: var(--kxed-text);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   text-align: start;
 }
 
 .kxed-table-summary {
   background: var(--kxed-subtle);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-table-summary-cell {

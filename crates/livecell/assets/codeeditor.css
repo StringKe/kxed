@@ -123,7 +123,7 @@
 .kxed-code-editor-highlight .token.rule,
 .kxed-code-editor-highlight .token.important {
   color: var(--kxed-primary-text);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-code-editor-highlight .token.function,
@@ -168,7 +168,7 @@
 }
 
 .kxed-code-editor-highlight .token.bold {
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-code-editor-highlight .token.italic {

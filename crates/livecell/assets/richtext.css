@@ -91,7 +91,7 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -187,7 +187,7 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
 }
 
@@ -226,7 +226,7 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 .kxed-rich-text h1 {
   margin: var(--kxed-space-4) 0 var(--kxed-space-2);
   font-size: var(--kxed-font-size-lg);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-lg);
 }
 
@@ -236,7 +236,7 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 }
 
 .kxed-rich-text strong {
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-rich-text a {

@@ -90,7 +90,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   margin-inline-start: auto;
 }
 .kxed-label { font-size: var(--kxed-font-size-sm); font-weight: var(--kxed-font-weight-medium); line-height: var(--kxed-line-height-sm); }
-.kxed-required { color: var(--kxed-danger-text); font-weight: var(--kxed-font-weight-semibold); }
+.kxed-required { color: var(--kxed-danger-text); font-weight: var(--kxed-font-weight-medium); }
 
 /* 字段说明文字由外层 SDUI Tooltip 在悬停或聚焦问号图标时给出。 */
 .kxed-field-title { display: inline-flex; align-items: center; gap: var(--kxed-space-1); }
@@ -227,7 +227,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   background: transparent;
   color: var(--kxed-primary-text);
   font: inherit;
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
 }
 
@@ -288,7 +288,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 .kxed-expired-title {
   margin: 0;
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
 }
 .kxed-expired-message {

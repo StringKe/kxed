@@ -146,7 +146,7 @@ time {
 .kxed-table-tab[aria-selected="true"] {
   border-block-end-color: var(--kxed-primary);
   color: var(--kxed-primary-text);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-table-tab-badge {

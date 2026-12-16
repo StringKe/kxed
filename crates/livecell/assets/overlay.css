@@ -191,7 +191,7 @@
 .kxed-popover-heading,
 .kxed-popconfirm-title {
   margin: 0;
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-popover-heading + .kxed-popover-body {

@@ -182,8 +182,7 @@
   --kxed-line-box-sm: calc(var(--kxed-font-size-sm) * var(--kxed-line-height-sm));
   --kxed-line-box-md: calc(var(--kxed-font-size-md) * var(--kxed-line-height-md));
   --kxed-font-weight-regular: 400;
-  --kxed-font-weight-medium: 500;
-  --kxed-font-weight-semibold: 600;
+  --kxed-font-weight-medium: 600;
   --kxed-font-weight-bold: 700;
 
   /* Mantine theme.spacing，给按 Mantine 源码移植的组件用；kxed 原有组件仍读下面的 4px 阶梯。 */

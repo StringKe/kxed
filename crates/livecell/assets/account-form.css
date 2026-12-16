@@ -75,7 +75,7 @@ body.kxed-account-body {
 .kxed-account-form > h2 {
   margin: 0;
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
 }
 
@@ -167,7 +167,7 @@ body.kxed-account-body {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-account-user-name {
@@ -196,7 +196,7 @@ body.kxed-account-body {
 .kxed-account-card h2 {
   margin: 0;
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
 }
 

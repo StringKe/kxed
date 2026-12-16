@@ -106,7 +106,7 @@
   margin: 0;
   color: var(--kxed-bright);
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
   letter-spacing: var(--kxed-tracking-tight);
 }
@@ -232,7 +232,7 @@
   line-height: var(--kxed-line-height-xs);
 }
 .kxed-filter-chip-label { color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); white-space: nowrap; }
-.kxed-filter-chip-value { min-width: 0; max-width: 14rem; overflow: hidden; font-weight: var(--kxed-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.kxed-filter-chip-value { min-width: 0; max-width: 14rem; overflow: hidden; font-weight: var(--kxed-font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 
 .kxed-filter-chip-clear {
   display: inline-flex;
@@ -285,7 +285,7 @@
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-size: var(--kxed-font-size-2xs);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-xs);
   font-variant-numeric: tabular-nums;
 }

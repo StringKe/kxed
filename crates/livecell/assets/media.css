@@ -12,7 +12,7 @@
   background: var(--kxed-role-light, var(--kxed-subtle));
   color: var(--kxed-role-light-color, var(--kxed-text));
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   vertical-align: middle;
   user-select: none;
