@@ -27,6 +27,7 @@ const P256_PKCS8_PREFIX: [u8; 36] = [
 const P256_PKCS8_PUBLIC_TAG: [u8; 5] = [0xa1, 0x44, 0x03, 0x42, 0x00];
 
 /// Apple Sign In 动态签发 ES256 `client_secret` JWT 所需的开发者私钥配置。
+#[non_exhaustive]
 #[derive(Clone, Debug)]
 pub struct AppleClientSecretConfig {
     /// Apple Developer Team ID（写入 JWT `iss`）。
