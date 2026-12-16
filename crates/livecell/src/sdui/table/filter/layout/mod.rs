@@ -138,6 +138,8 @@ pub(crate) struct FilterArea<'a> {
     pub search: Option<QuerySearchMeta>,
     /// 窄屏的「筛选」入口是否随查询表单一起渲染。表格把它放进工具条，与搜索框同排；独立筛选区没有工具条。
     pub trigger: bool,
+    /// 表格可刷新且排布为查询表单时，刷新键并入表单的操作行而不是单占工具条一行；值是按钮文案。
+    pub refresh: Option<String>,
 }
 
 impl<'a> FilterArea<'a> {

@@ -20,6 +20,8 @@ pub struct Viewer {
     /// 当前请求的无端口主机名与协议，不参与比对；用于多 Host 场景下展开侧栏应用链接中的 `{host}` / `{scheme}`。
     request_host: Option<Arc<str>>,
     request_scheme: Option<Arc<str>>,
+    /// 构造本 `Viewer` 的请求编号，不参与比对；错误结果页据此给出可在日志里追查的编号。
+    request_id: Option<Arc<str>>,
     /// 当前会话的表单 CSRF 令牌（不参与比对、不进 Debug），供顶栏一键退出等原生 POST 表单使用。
     csrf_token: Option<Arc<str>>,
     /// 强类型主体标识（显式注入优先，缺省由 `(guard, subject)` 派生）。
@@ -222,6 +224,24 @@ impl Viewer {
         self.request_scheme.as_deref()
     }
 
+    /// 记录构造本 `Viewer` 的请求编号（不参与身份比对）。首屏是 HTTP 请求的编号，HTTP 命令是该命令请求的编号，WebSocket 是握手请求的编号。
+    pub fn with_request_id(mut self, id: impl Into<Arc<str>>) -> Self {
+        self.request_id = Some(id.into());
+        self
+    }
+
+    pub fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    /// 命令请求的 `Viewer` 不带首屏时注入的来源与 CSRF 令牌；事件重渲染从挂载时的 `Viewer` 补齐，页面外壳才不会丢启动器与退出表单。
+    pub(crate) fn with_page_meta_from(mut self, page: &Self) -> Self {
+        self.request_host = self.request_host.or_else(|| page.request_host.clone());
+        self.request_scheme = self.request_scheme.or_else(|| page.request_scheme.clone());
+        self.csrf_token = self.csrf_token.or_else(|| page.csrf_token.clone());
+        self
+    }
+
     pub fn with_csrf_token(mut self, token: impl Into<Arc<str>>) -> Self {
         self.csrf_token = Some(token.into());
         self
@@ -311,27 +331,7 @@ impl Viewer {
     }
 }
 
-impl std::fmt::Debug for Viewer {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Viewer")
-            .field("guard", &self.guard)
-            .field("subject", &self.subject)
-            .field("tenant", &self.tenant)
-            .field(
-                "auth_session",
-                &self.auth_session.as_ref().map(|_| "[REDACTED]"),
-            )
-            .field("impersonator", &self.impersonator)
-            .field("principal", &self.principal)
-            .field("roles", &self.roles)
-            .field("app_roles", &self.app_roles)
-            .field("groups", &self.groups)
-            .field("has_authorizer", &self.authorizer.is_some())
-            .finish()
-    }
-}
-
+mod debug;
 mod profile;
 #[cfg(test)]
 mod tests;

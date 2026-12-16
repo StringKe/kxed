@@ -31,7 +31,15 @@ fn area<'a>(frame: &Frame<'a>) -> FilterArea<'a> {
         active_chips: toolbar.active_chips,
         search,
         trigger: false,
+        refresh: refresh_in_form(frame).then(|| toolbar.refresh_label.get(&frame.ctx)),
     }
+}
+
+/// 查询表单排布下刷新键进表单操作行；表单没有任何控件时不渲染，刷新键仍留在工具条。
+pub(super) fn refresh_in_form(frame: &Frame<'_>) -> bool {
+    frame.table.toolbar.refreshable
+        && layout(frame) == FiltersLayout::Query
+        && has_query_controls(frame)
 }
 
 fn layout(frame: &Frame<'_>) -> FiltersLayout {

@@ -148,6 +148,13 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     let actions_body = Lazy::new(|s: &mut RenderSink<'_>| {
         write_submit_button(area, &area.text(&area.texts.submit), s);
         write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
+        if let Some(label) = &area.refresh {
+            crate::sdui::Button::make(label.as_str())
+                .variant_default()
+                .icon(icons::refresh())
+                .action(area.state.reload_action())
+                .render_with_context(&area.ctx, s);
+        }
         if area.show_advanced_modal() {
             if let Some(b) = area.builder {
                 modal::render(area, b, s);

@@ -191,6 +191,7 @@ impl LivecellRuntime {
         deadline: Instant,
         frames: Option<UnboundedSender<EncodedResponse>>,
     ) -> Result<Handled, RuntimeError> {
+        let viewer = &viewer.clone().with_page_meta_from(&state.viewer);
         if message.kind == ClientKind::Query {
             state
                 .component

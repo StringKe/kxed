@@ -28,6 +28,7 @@ mod notification_concurrency;
 mod notification_scope;
 mod outbound;
 mod overload;
+mod page_meta;
 mod panic_boundary;
 mod push_budget;
 mod push_transport;

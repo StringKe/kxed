@@ -39,6 +39,18 @@ function setFolderVisual(folder: HTMLElement, expanded: boolean) {
   }
 }
 
+// 窄屏全高面板里当前应用常落在滚动区底沿，被裁掉一半；打开时只滚面板自己的滚动区，等价 block: 'nearest'。
+function revealCurrent(panel: HTMLElement | undefined) {
+  const body = panel?.querySelector<HTMLElement>('.kxed-fly-app-switcher-body')
+  const current = body?.querySelector<HTMLElement>('[aria-current="true"]')
+  if (!body || !current) return
+  const box = body.getBoundingClientRect()
+  const item = current.getBoundingClientRect()
+  if (item.height === 0) return
+  if (item.bottom > box.bottom) body.scrollTop += item.bottom - box.bottom + PANEL_GAP
+  else if (item.top < box.top) body.scrollTop -= box.top - item.top + PANEL_GAP
+}
+
 function visibleTargets(panel: HTMLElement): HTMLElement[] {
   const nodes = panel.querySelectorAll<HTMLElement>('a.kxed-fly-app-item[href], button.kxed-fly-app-folder-trigger, span.kxed-fly-app-item[role="menuitem"]')
   return Array.from(nodes).filter((el) => !el.hidden && !el.closest('[hidden], [inert]'))
@@ -203,6 +215,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
           self.$nextTick(() => {
             syncPosition()
             requestAnimationFrame(syncPosition)
+            revealCurrent(self.$refs.panel)
           })
         } else {
           unbindViewport()

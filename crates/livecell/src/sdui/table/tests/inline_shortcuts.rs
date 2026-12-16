@@ -305,6 +305,26 @@ async fn display_columns_support_quick_filter_and_cell_actions() {
 }
 
 #[tokio::test]
+async fn query_layout_puts_refresh_in_the_form_actions_instead_of_the_toolbar() {
+    let state = load_state(vec![json!({"id": 1, "name": "Ada"})]).await;
+    let render = Render::empty();
+    let html = strip_kx_anchors(
+        &Table::make(&state)
+            .refreshable()
+            .column(TextColumn::make("name"))
+            .filter(SelectFilter::make("team").label("Team"))
+            .filters_layout(crate::sdui::table::FiltersLayout::Query)
+            .render_schema_to_string(&render.ctx()),
+    );
+    let reload = format!("data-livecell-click=\"{}\"", state.reload_action());
+    assert_eq!(html.matches(&reload).count(), 1, "{html}");
+    let actions = html.find("kxed-query-filter-actions").expect("actions");
+    let toolbar = html.find("kxed-table-toolbar-options");
+    assert!(html.find(&reload).unwrap() > actions, "{html}");
+    assert!(toolbar.is_none(), "{html}");
+}
+
+#[tokio::test]
 async fn toolbar_refreshable_renders_reload_button_and_triggers_reload() {
     let mut state = load_state(vec![json!({"id": 1, "name": "Ada"})]).await;
     let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();

@@ -165,7 +165,9 @@ impl TableState {
         }
         if key == DRAFT_SEARCH {
             if self.capabilities().allows_global_search() {
-                self.draft_search = Some(draft_text(value));
+                // 提交与重置写回的 null 表示草稿已清空；回放到重挂后的状态不能把它当成用户清空了搜索框。
+                // 提交与重置写回的 null 表示草稿已清空；回放到重挂后的状态不能把它当成用户清空了搜索框。
+                self.draft_search = (!value.is_null()).then(|| draft_text(value));
             }
             return true;
         }

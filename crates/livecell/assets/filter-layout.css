@@ -88,7 +88,8 @@
   width: 100%;
 }
 
-.kxed-query-filter-control :is(input.kxed-input, .kxed-input-wrap) {
+/* 高度只落在外框上：内部的输入与日期触发键随外框拉伸，不再各写一份而比外框内沿高出边框的两条线。 */
+.kxed-query-filter-control .kxed-input-wrap {
   height: var(--kxed-input-height);
 }
 

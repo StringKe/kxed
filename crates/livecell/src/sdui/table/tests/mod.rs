@@ -23,6 +23,7 @@ mod query;
 mod records;
 mod render;
 mod rows;
+mod search_replay;
 mod sort;
 mod state;
 mod static_rows;

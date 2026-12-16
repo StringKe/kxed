@@ -177,6 +177,8 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
         self.ready = true
       })
       media.addEventListener('change', resized)
+      // 分组的展开在子组件 init 里，等它们落定再量；直接 scrollIntoView 会连整页一起滚，所以只改侧栏自己的 scrollTop。
+      self.$nextTick(() => revealCurrent(root.querySelector<HTMLElement>('.kxed-panel-sidebar')))
     },
     destroy() {
       media?.removeEventListener('change', resized)
@@ -233,6 +235,16 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       }
     },
   }
+}
+
+// 等价于 block: 'nearest'：已在可见区不动，否则滚到最近的边。
+function revealCurrent(aside: HTMLElement | null | undefined) {
+  const current = aside?.querySelector<HTMLElement>('[aria-current="page"]')
+  if (!aside || !current || aside.clientHeight === 0) return
+  const box = aside.getBoundingClientRect()
+  const item = current.getBoundingClientRect()
+  if (item.bottom > box.bottom) aside.scrollTop += item.bottom - box.bottom
+  else if (item.top < box.top) aside.scrollTop -= box.top - item.top
 }
 
 // 服务端按面板写 data-kxed-sidebar-key，缺省面板与几套面板共域名时各记各的折叠偏好。

@@ -1,5 +1,7 @@
 import { syncScrollLock } from './scroll-lock'
+import { closeButton } from './close-button'
 import { node } from './node'
+import { noticeText } from './notice-text'
 import { modalStack, type StackEntry } from './stack-manager'
 
 /** 对话框的一个按钮；`run` 缺省时按钮只关闭对话框并把焦点还给触发元素。 */
@@ -37,13 +39,18 @@ export class ModalDialog {
       return element
     })
     const primary = elements[elements.length - 1]
+    // 右上角关闭键与 Esc、点遮罩同义：只关闭并把焦点还给触发元素。
+    // 只有一个按钮的提示框，那个按钮本身就是关闭，不再重复放关闭键。
+    const dismiss = elements.length > 1 ? closeButton({ label: noticeText('copy').dismiss, className: 'kxed-modal-close' }) : null
+    dismiss?.addEventListener('click', () => this.close(true))
+    const focusable = dismiss ? [dismiss, ...elements] : elements
     const backdrop = node('div', { className: 'kxed-modal-backdrop' })
     backdrop.addEventListener('click', () => this.close(true))
     const panel = node(
       'div',
       { className: 'kxed-modal-panel', tabIndex: -1 },
       { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': this.id + '-heading', 'aria-describedby': this.id + '-description' },
-      node('div', { className: 'kxed-modal-header' }, {}, node('h2', { id: this.id + '-heading', className: 'kxed-modal-heading', textContent: title })),
+      node('div', { className: 'kxed-modal-header' }, {}, node('h2', { id: this.id + '-heading', className: 'kxed-modal-heading', textContent: title }), ...(dismiss ? [dismiss] : [])),
       node('p', { id: this.id + '-description', className: 'kxed-modal-description', textContent: message }),
       node('div', { className: 'kxed-modal-footer' }, {}, ...elements),
     )
@@ -56,11 +63,11 @@ export class ModalDialog {
         this.close(true)
         return
       }
-      if (event.key !== 'Tab' || elements.length === 0) return
+      if (event.key !== 'Tab') return
       event.preventDefault()
-      const index = elements.indexOf(document.activeElement as HTMLButtonElement)
-      const next = event.shiftKey ? (index <= 0 ? elements.length - 1 : index - 1) : index < 0 || index === elements.length - 1 ? 0 : index + 1
-      elements[next].focus()
+      const index = focusable.indexOf(document.activeElement as HTMLButtonElement)
+      const next = event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : index < 0 || index === focusable.length - 1 ? 0 : index + 1
+      focusable[next].focus()
     })
     this.leaving?.remove()
     this.leaving = null

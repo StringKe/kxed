@@ -126,7 +126,7 @@ fn browser() -> impl View {
 | `data-livecell-reorder="<动作>"` / `data-livecell-submit="<动作>"` | 表格拖拽排序（释放时调用 `request.call(动作, [起点, 落点, key])`）。拦截 `<form>` 提交并传入 `params` 与 `metadata` |
 | `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline` | 连接态指示元素：分别在命令在途、存在未确认修改、WebSocket 断开时取消 `hidden` |
 | `data-livecell-field="<字段名>"` / `data-livecell-tag-remove="<容器 id>"` | 字段外壳分组与焦点归还。多选触发器按 Backspace 点击末尾未禁用的 `.kxed-tag-close` |
-| `data-livecell-confirm-leave` | 挂在新建/编辑表单上：存在未获回执的改动或服务端 `data-kxed-unsaved` 时拦截站内跳转与浏览器后退、前进，弹出 `id="lc-livecell-leave"` 确认框（后退被取消时历史恢复到表单页；关页签走 `beforeunload`） |
+| `data-livecell-confirm-leave` | 挂在新建/编辑表单上：存在未获回执的改动或服务端 `data-kxed-unsaved` 时拦截站内跳转与浏览器后退、前进，弹出 `id="lc-livecell-leave"` 确认框（标题栏右上角有关闭键，效果同 Esc；后退被取消时历史恢复到表单页；关页签走 `beforeunload`） |
 
 组件参数只在初始化时读取一次，动态值用 `data-*`。`x-ref` 只在最近的 `x-data` 内有效。带点的全局事件写 `.dot.window`。自定义控件请使用[公开扩展点](LIVECELL-COMPONENT.md#103-可用的扩展点)。
 

@@ -11,7 +11,7 @@ use crate::sdui::{Button, RenderSink};
 
 /// 工具条一键刷新按钮，点击走与错误态重试相同的 `$table.<表>.$reload`。
 pub(super) fn refresh_button(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    if !frame.table.toolbar.refreshable {
+    if !frame.table.toolbar.refreshable || super::filters::refresh_in_form(frame) {
         return;
     }
     let label = frame.table.toolbar.refresh_label.get(&frame.ctx);

@@ -126,6 +126,7 @@ impl FilterSet {
             active_chips: self.active_chips,
             search: None,
             trigger: true,
+            refresh: None,
         }
     }
 }
