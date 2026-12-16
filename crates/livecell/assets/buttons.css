@@ -56,8 +56,7 @@
   .kxed-transfer-actions button,
   button.kxed-table-tree-toggle,
   .kxed-markdown-toolbar button:not(.kxed-button),
-  .kxed-theme-switch-trigger,
-  .kxed-password-toggle
+  .kxed-theme-switch-trigger
 ):not(:disabled, [aria-disabled="true"]) {
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -69,8 +68,7 @@
   .kxed-transfer-actions button,
   button.kxed-table-tree-toggle,
   .kxed-markdown-toolbar button:not(.kxed-button),
-  .kxed-theme-switch-trigger,
-  .kxed-password-toggle
+  .kxed-theme-switch-trigger
 ):active:not(:disabled, [aria-disabled="true"]) {
   transform: translateY(var(--kxed-press-shift));
 }
@@ -122,6 +120,12 @@
 .kxed-action-icon[data-kxed-size="input-lg"] { --kxed-action-icon-size: var(--kxed-control-height-lg); --kxed-action-icon-glyph: var(--kxed-icon-size-lg); }
 .kxed-action-icon[data-kxed-size="input-xl"] { --kxed-action-icon-size: var(--kxed-control-height-xl); --kxed-action-icon-glyph: var(--kxed-icon-size-lg); }
 .kxed-action-icon > .kxed-button-section > svg { width: var(--kxed-action-icon-glyph); height: var(--kxed-action-icon-glyph); }
+/* 密码显示键的边长与图标随字段档位，键在 section 里居中；默认档 sm 不写属性。 */
+.kxed-affix > .kxed-reveal-toggle.kxed-action-icon { --kxed-action-icon-size: var(--kxed-reveal-size-sm); --kxed-action-icon-glyph: var(--kxed-reveal-glyph-sm); }
+[data-kxed-size="xs"] .kxed-affix > .kxed-reveal-toggle.kxed-action-icon { --kxed-action-icon-size: var(--kxed-reveal-size-xs); --kxed-action-icon-glyph: var(--kxed-reveal-glyph-xs); }
+[data-kxed-size="md"] .kxed-affix > .kxed-reveal-toggle.kxed-action-icon { --kxed-action-icon-size: var(--kxed-reveal-size-md); --kxed-action-icon-glyph: var(--kxed-reveal-glyph-md); }
+[data-kxed-size="lg"] .kxed-affix > .kxed-reveal-toggle.kxed-action-icon { --kxed-action-icon-size: var(--kxed-reveal-size-lg); --kxed-action-icon-glyph: var(--kxed-reveal-glyph-lg); }
+[data-kxed-size="xl"] .kxed-affix > .kxed-reveal-toggle.kxed-action-icon { --kxed-action-icon-size: var(--kxed-reveal-size-xl); --kxed-action-icon-glyph: var(--kxed-reveal-glyph-xl); }
 
 /* 未读数这类 badge 压在右上角，不改变方块的边长。 */
 .kxed-action-icon > .kxed-action-badge {

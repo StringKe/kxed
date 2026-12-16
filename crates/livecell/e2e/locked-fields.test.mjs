@@ -65,7 +65,7 @@ test('locked collections offer no collection buttons and large fields grow their
         const element = document.querySelector(selector)
         return { height: Math.round(element.getBoundingClientRect().height), font: getComputedStyle(element).fontSize }
       }
-      return { action: size('[data-livecell-field="contacts_lg"] .kxed-repeater-actions button'), reveal: size('[data-livecell-field="secret_lg"] .kxed-affix .kxed-button'), input: size('[data-livecell-field="secret_lg"] .kxed-input') }
+      return { action: size('[data-livecell-field="contacts_lg"] .kxed-repeater-actions button'), reveal: size('[data-livecell-field="secret_lg"] .kxed-affix .kxed-reveal-toggle'), input: size('[data-livecell-field="secret_lg"] .kxed-input') }
     })
     assert.equal(large.action.font, large.input.font, 'repeater buttons take the large font size')
     assert.equal(large.reveal.font, large.input.font, 'the reveal key takes the large font size')

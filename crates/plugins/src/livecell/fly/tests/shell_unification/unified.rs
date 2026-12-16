@@ -127,7 +127,9 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
     assert!(
         login.html.contains("autocomplete=\"username webauthn\"")
             && login.html.contains("autocomplete=\"current-password\"")
-            && login.html.contains("tabindex=\"-1\""),
+            && login
+                .html
+                .contains("data-kxed-password-toggle=\"kxed-account-0-password\""),
         "login must emit 1Password-friendly autocomplete and reveal button attributes: {}",
         login.html
     );

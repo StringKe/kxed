@@ -3,7 +3,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink, RenderSsrExt};
+use crate::sdui::{view, AttrBagExt, RenderSink};
 
 pub struct TextInput {
     pub(super) field: Field,
@@ -174,7 +174,9 @@ impl TextInput {
             .collect::<Vec<_>>();
         if revealable {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
-            prepared.set_suffix_if_absent(Closure::new(reveal_button));
+            if !prepared.field().is_disabled(&ctx) {
+                prepared.set_suffix_if_absent(Closure::new(reveal_button));
+            }
         }
         let list_id_ref = list_id.as_str();
         let datalist_ref = &datalist;
@@ -202,24 +204,14 @@ pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> String {
     let show_js = serde_json::to_string(&show).expect("show label serializes");
     let hide_js = serde_json::to_string(&hide).expect("hide label serializes");
     let toggle_label = format!("reveal ? {hide_js} : {show_js}");
-    let attrs = AttrBag::new()
-        .attr("type", "button")
-        .attr("tabindex", "-1")
-        .class(ElementKind::PASSWORD_REVEAL.default_classes())
-        .attr("x-on:click", "reveal=!reveal")
-        .attr("aria-pressed", "false")
-        .attr(":aria-pressed", "reveal ? 'true' : 'false'")
-        .attr("aria-label", &show)
-        .attr(":aria-label", &toggle_label)
-        .attr("title", &show)
-        .attr(":title", &toggle_label);
-    view! {
-        <button ..attrs>
-            {crate::sdui::icons::eye_with_class("kxed-icon-eye")}
-            {crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off")}
-        </button>
-    }
-    .render_to_string()
+    // mousedown 取消默认行为，鼠标点击后焦点留在输入框；表达式只读 `reveal`，不改状态。
+    let button = super::reveal::button(&show)
+        .alpine("x-on:click", "reveal=!reveal")
+        .alpine("x-on:mousedown.prevent", "reveal")
+        .alpine(":aria-pressed", "reveal ? 'true' : 'false'")
+        .alpine(":aria-label", toggle_label.clone())
+        .alpine(":title", toggle_label);
+    super::reveal::html(&button)
 }
 
 field_builders!(TextInput);
@@ -230,6 +222,39 @@ mod tests {
     use crate::sdui::schema::ClosureCtx;
     use crate::sdui::SchemaComponentExt;
     use crate::Locale;
+
+    #[test]
+    fn reveal_toggle_is_focusable_action_icon_and_hidden_when_disabled() {
+        let ctx = ClosureCtx::empty();
+        let html = TextInput::make("secret")
+            .password()
+            .revealable()
+            .render_schema_to_string(&ctx);
+        let start = html.find("<button").expect("reveal button");
+        let tag = &html[start..start + html[start..].find('>').unwrap()];
+        for needle in [
+            "kxed-action-icon",
+            "kxed-button-subtle",
+            "kxed-color-gray",
+            "kxed-reveal-toggle",
+            "aria-pressed=\"false\"",
+        ] {
+            assert!(tag.contains(needle), "{needle}: {tag}");
+        }
+        assert!(html.contains(":aria-pressed="), "{html}");
+        assert!(!tag.contains("tabindex"), "{tag}");
+        assert!(html.contains("x-on:mousedown.prevent"), "{html}");
+
+        let disabled = TextInput::make("secret")
+            .password()
+            .revealable()
+            .disabled()
+            .render_schema_to_string(&ctx);
+        assert!(
+            !disabled.contains("<button") && !disabled.contains("kxed-reveal-toggle"),
+            "{disabled}"
+        );
+    }
 
     #[test]
     fn revealable_toggles_localized_show_and_hide_labels() {

@@ -136,14 +136,10 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 :is(.kxed-input, .kxed-select, .kxed-textarea):has(+ .kxed-affix) { padding-inline-end: 0; }
 .kxed-field-invalid .kxed-affix { color: var(--kxed-danger); }
 
-/* 前后缀里没有自身档位的按钮（PasswordInput 的显示键）随字段档位取字号与内边距，比输入框矮一个 space-2，留在外框里。 */
-.kxed-affix > .kxed-button:not([data-kxed-size]) { --kxed-button-height: calc(var(--kxed-input-height) - var(--kxed-space-2)); --kxed-button-px: var(--kxed-input-px); font-size: var(--kxed-input-font-size); }
-
-/* 密码显隐按钮（SDUI revealable 按钮与原生账户表单切换键）按 aria-pressed 严格互斥显示睁眼/闭眼图标，避免双图标重影。 */
-:is(button, .kxed-password-toggle, .kxed-password-reveal)[aria-pressed="false"] .kxed-icon-eye-off,
-:is(button, .kxed-password-toggle, .kxed-password-reveal)[aria-pressed="true"] .kxed-icon-eye,
-[data-kxed-password-toggle]:not([aria-pressed="true"]) .kxed-icon-eye-off,
-[data-kxed-password-toggle][aria-pressed="true"] .kxed-icon-eye { display: none; }
+/* 密码显示键（SDUI revealable 与账户页共用）：section 宽度已是控件高减 2px，键在其中居中，不再叠内边距；按 aria-pressed 严格互斥显示睁眼或闭眼图标。 */
+.kxed-affix:has(> .kxed-reveal-toggle) { padding-inline: 0; }
+.kxed-reveal-toggle[aria-pressed="false"] .kxed-icon-eye-off,
+.kxed-reveal-toggle[aria-pressed="true"] .kxed-icon-eye { display: none; }
 :is(.kxed-icon-eye, .kxed-icon-eye-off) { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
 .kxed-input,
 .kxed-select,

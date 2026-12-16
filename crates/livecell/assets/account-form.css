@@ -4,46 +4,6 @@ body.kxed-account-body {
   margin: 0;
 }
 
-.kxed-password-toggle {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--kxed-input-height);
-  height: var(--kxed-input-height);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--kxed-muted);
-  cursor: pointer;
-  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-password-toggle[aria-pressed="false"] .kxed-icon-eye-off,
-.kxed-password-toggle[aria-pressed="true"] .kxed-icon-eye {
-  display: none;
-}
-
-.kxed-password-toggle:hover:not(:disabled) {
-  color: var(--kxed-text);
-}
-
-.kxed-password-toggle:disabled {
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-.kxed-password-toggle:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset-inset);
-}
-
-.kxed-password-toggle > svg {
-  width: var(--kxed-icon-size-md);
-  height: var(--kxed-icon-size-md);
-  flex-shrink: 0;
-}
-
 .kxed-account-form {
   display: grid;
   gap: var(--kxed-space-4);

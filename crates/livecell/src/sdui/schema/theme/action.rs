@@ -9,7 +9,6 @@ impl ElementKind {
     /// 按钮与 ActionIcon 里包图标的 span，同 Mantine 的 Button-section。
     pub const BUTTON_SECTION: Self = Self::new("kxed-button-section");
     pub const LINK: Self = Self::new("kxed-link");
-    pub const PASSWORD_REVEAL: Self = Self::new("kxed-button kxed-button-subtle kxed-color-gray");
 }
 
 /// 动作组把多个动作收进一个 Menu，避免行内堆一排按钮。badge 与 tooltip 是挂在触发器上的装饰位，互不嵌套。

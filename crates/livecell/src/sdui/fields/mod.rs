@@ -27,6 +27,7 @@ mod placeholder;
 mod radio;
 mod rating;
 pub(crate) mod remote_options;
+pub(crate) mod reveal;
 mod repeater;
 mod rich_text;
 pub(crate) mod secret;

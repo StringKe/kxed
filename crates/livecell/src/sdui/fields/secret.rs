@@ -146,7 +146,9 @@ impl SecretInput {
         }
         if self.revealable.get(&ctx) {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
-            prepared.set_suffix_if_absent(Closure::new(reveal_button));
+            if !prepared.field().is_disabled(&ctx) {
+                prepared.set_suffix_if_absent(Closure::new(reveal_button));
+            }
         }
         prepared.wrap(view! { <input ..input> }, FieldChrome::Input, None, sink);
     }

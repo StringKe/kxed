@@ -64,11 +64,44 @@ fn onepassword_attributes_and_reveal_button_focus_semantics() {
     // 用户名与密码框不带 data-1p-ignore
     let user_tag = tag_containing(&doc, "name=\"username\"");
     assert!(!user_tag.contains("data-1p-ignore"), "{user_tag}");
-    // 密码显隐按钮确保 type="button" 且 tabindex="-1"
+    // 密码显隐按钮是 type="button" 的 ActionIcon，默认可聚焦。
     let toggle_tag = tag_containing(&doc, "data-kxed-password-toggle=");
     assert!(
-        toggle_tag.contains("type=\"button\"") && toggle_tag.contains("tabindex=\"-1\""),
+        toggle_tag.contains("type=\"button\"") && !toggle_tag.contains("tabindex"),
         "{toggle_tag}"
+    );
+}
+
+#[test]
+fn reveal_toggle_is_the_shared_action_icon() {
+    use crate::sdui::fields::reveal;
+    let doc = AccountPage::new("登录")
+        .form(
+            AccountForm::new("/login", "登录")
+                .input(AccountInput::current_password("password", "密码")),
+        )
+        .document("csrf");
+    let tag = tag_containing(&doc, "data-kxed-password-toggle=");
+    let shared = reveal::html(&reveal::button("Show"));
+    let shared_tag = &shared[..shared.find('>').unwrap()];
+    for class in [
+        "kxed-action-icon",
+        "kxed-button-subtle",
+        "kxed-color-gray",
+        "kxed-reveal-toggle",
+    ] {
+        assert!(
+            tag.contains(class) && shared_tag.contains(class),
+            "{class}: {tag}"
+        );
+    }
+    assert!(
+        tag.contains("aria-pressed=\"false\"") && tag.contains("aria-label=\"Show\""),
+        "{tag}"
+    );
+    assert!(
+        doc.find("kxed-affix").unwrap() < doc.find("data-kxed-password-toggle=").unwrap(),
+        "{doc}"
     );
 }
 

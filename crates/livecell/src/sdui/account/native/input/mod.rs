@@ -1,6 +1,6 @@
 //! 原生账户表单的输入项。标记与 SDUI 字段外壳同构：`.kxed-field` 包住 label、`.kxed-input-wrap` 与下方错误，勾选项是 `input.kxed-checkbox` 在前、label 在后，样式全部复用字段规则。
 
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
 
 pub struct AccountInput {
     name: String,
@@ -213,19 +213,14 @@ impl AccountInput {
                 .reveal_labels
                 .clone()
                 .unwrap_or_else(|| super::hooks::default_reveal_labels(lang));
-            AttrBag::new()
-                .attr("type", "button")
-                .attr("tabindex", "-1")
-                .class("kxed-input-suffix kxed-password-toggle")
-                .attr("aria-controls", id_ref)
-                .attr("aria-pressed", "false")
-                .attr("aria-label", &show)
-                .attr("title", &show)
-                .data("kxed-password-toggle", id_ref)
-                .data("kxed-show-label", &show)
-                .data("kxed-hide-label", &hide)
+            let button = crate::sdui::fields::reveal::button(&show)
+                .extra_attribute("aria-controls", id_ref)
+                .extra_attribute("data-kxed-password-toggle", id_ref)
+                .extra_attribute("data-kxed-show-label", show.as_str())
+                .extra_attribute("data-kxed-hide-label", hide.as_str());
+            crate::sdui::fields::reveal::html(&button)
         });
-        let reveal_toggle_ref = reveal_toggle.as_ref();
+        let reveal_toggle_ref = reveal_toggle.as_deref();
         let helper_id_ref = helper_id.as_str();
         let error_id_ref = error_id.as_str();
         let helper_ref = self.helper.as_deref();
@@ -254,12 +249,7 @@ impl AccountInput {
                     <div class="kxed-input-wrap">
                         <input ..input_ref>
                         @if let Some(toggle) = reveal_toggle_ref {
-                            <button ..toggle>
-                                {Lazy::new(|s| {
-                                    crate::sdui::icons::eye_with_class("kxed-icon-eye").render_to(s);
-                                    crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off").render_to(s);
-                                })}
-                            </button>
+                            <span class="kxed-affix">{PreEscaped(toggle)}</span>
                         }
                     </div>
                 }

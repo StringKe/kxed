@@ -26,6 +26,11 @@ pub(crate) const THEME_SCRIPT_DARK: &str = r#";(function () {
     btn.setAttribute('aria-label', label)
     btn.setAttribute('title', label)
   })
+  // 鼠标点显示键时焦点留在输入框，键盘 Tab 仍能聚焦到它。
+  document.addEventListener('mousedown', function (event) {
+    var target = event.target
+    if (target && typeof target.closest === 'function' && target.closest('[data-kxed-password-toggle]')) event.preventDefault()
+  })
 })()
 "#;
 
@@ -56,6 +61,11 @@ pub(crate) const THEME_SCRIPT_LIGHT: &str = r#";(function () {
     btn.setAttribute('aria-pressed', showing ? 'true' : 'false')
     btn.setAttribute('aria-label', label)
     btn.setAttribute('title', label)
+  })
+  // 鼠标点显示键时焦点留在输入框，键盘 Tab 仍能聚焦到它。
+  document.addEventListener('mousedown', function (event) {
+    var target = event.target
+    if (target && typeof target.closest === 'function' && target.closest('[data-kxed-password-toggle]')) event.preventDefault()
   })
 })()
 "#;
