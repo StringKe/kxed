@@ -1,14 +1,26 @@
 use super::Textarea;
 
 #[test]
-fn autosize_is_a_class_hook_rather_than_a_measuring_script() {
-    let html = Textarea::make("bio").rows(3).autosize().render_to_string();
+fn autosize_hands_its_row_limits_to_the_stylesheet_and_ignores_rows() {
+    let html = Textarea::make("bio")
+        .rows(3)
+        .autosize()
+        .min_rows(2)
+        .max_rows(6)
+        .render_to_string();
     assert!(html.contains("kxed-textarea-autosize"), "{html}");
-    assert!(html.contains("rows=\"3\""), "{html}");
-    assert!(!html.contains("x-on:input"), "{html}");
+    assert!(
+        html.contains("style=\"--kxed-textarea-min-rows: 2; --kxed-textarea-max-rows: 6\""),
+        "{html}"
+    );
+    assert!(html.contains("rows=\"1\""), "{html}");
 
-    let plain = Textarea::make("bio").render_to_string();
+    let unbounded = Textarea::make("bio").autosize().render_to_string();
+    assert!(!unbounded.contains("style="), "{unbounded}");
+
+    let plain = Textarea::make("bio").rows(3).render_to_string();
     assert!(!plain.contains("kxed-textarea-autosize"), "{plain}");
+    assert!(plain.contains("rows=\"3\""), "{plain}");
 }
 
 #[test]

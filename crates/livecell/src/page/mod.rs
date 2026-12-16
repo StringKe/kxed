@@ -7,9 +7,11 @@ use std::sync::Arc;
 mod document;
 mod notices;
 mod static_doc;
+mod style_bundle;
 mod theme;
 
 pub use document::{CommandTransport, PushTransport};
+pub use style_bundle::STYLE_CSS;
 pub use notices::NoticeCopy;
 pub use static_doc::StaticDocumentOptions;
 #[allow(unused_imports)]
@@ -17,30 +19,6 @@ pub use theme::{PanelTheme, Radius, ThemePreference};
 
 pub const ALPINE_VERSION: &str = "3.17.5";
 pub const ASSET_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-p1");
-pub const STYLE_CSS: &str = concat!(
-    include_str!("../../assets/tokens.css"),
-    include_str!("../../assets/motion.css"),
-    include_str!("../../assets/route-skeleton.css"),
-    include_str!("../../assets/livecell.css"),
-    include_str!("../../assets/components.css"),
-    include_str!("../../assets/surface.css"),
-    include_str!("../../assets/buttons.css"),
-    include_str!("../../assets/button-loading.css"),
-    include_str!("../../assets/collections.css"),
-    include_str!("../../assets/tables.css"),
-    include_str!("../../assets/infolist.css"),
-    include_str!("../../assets/widget.css"),
-    include_str!("../../assets/uploads.css"),
-    include_str!("../../assets/actions.css"),
-    include_str!("../../assets/notification.css"),
-    include_str!("../../assets/color.css"),
-    include_str!("../../assets/layout.css"),
-    include_str!("../../assets/slots.css"),
-    include_str!("../../assets/table-tools.css"),
-    include_str!("../../assets/fly-table-ux.css"),
-    include_str!("../../assets/fly-enhancements.css"),
-    include_str!("../../assets/fly-polish.css")
-);
 pub const RUNTIME_JS: &str = include_str!("../../assets/runtime.js");
 /// 框架内置默认 SVG 站点图标，通过 `{endpoint}/favicon.svg` 同源下发并自动注入所有文档 `<head>`。
 pub const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");

@@ -51,6 +51,7 @@ fn editors() {
 | --- | --- |
 | `RichText` | Trix 2.1.19 + `richtext.css`，`kxedRichtext` 同步隐藏 input（见 [LIVECELL 6](LIVECELL.md#6-render-和-morph)）。`RichTextTool` 13 项 |
 | `CodeEditor` | `kxedCodeEditor` + Prism 1.30.0 管高亮、`with_line_numbers()` 与缩进。`CodeSyntax` 含 `PlainText`（`language-none`）及 `Rust`/`Json`/`Bash`/`Sql`/`Python`/`Yaml`/`Toml` |
+| `Textarea` | `rows(n)` 定高（默认 4 行），不可拖拽。`autosize()` 让高度随内容伸缩，`min_rows`（默认 1）与 `max_rows`（默认不限）限定行数，超出上限出滚动条，开启后 `rows` 不生效。伸缩靠 CSS `field-sizing: content`，不跑测量脚本 |
 | `MarkdownEditor` | `.kxed-markdown-wrap` 带 400 ms 防抖 `LiveBinding::input()`，服务端用 pulldown-cmark（含表格、删除线、任务列表与 `kxed-fn-` 脚注）渲染预览。`markdown_to_html` 与 `markdown_body` 可独立展示 |
 
 ### 输出过滤

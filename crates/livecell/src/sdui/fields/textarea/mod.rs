@@ -13,6 +13,8 @@ pub struct Textarea {
     rows: Closure<u16>,
     cols: Option<Closure<u16>>,
     autosize: Closure<bool>,
+    min_rows: Option<Closure<u16>>,
+    max_rows: Option<Closure<u16>>,
     without_grammarly: Closure<bool>,
 }
 
@@ -24,6 +26,8 @@ impl Textarea {
             rows: Closure::value(4),
             cols: None,
             autosize: Closure::value(false),
+            min_rows: None,
+            max_rows: None,
             without_grammarly: Closure::value(false),
         }
     }
@@ -43,13 +47,25 @@ impl Textarea {
         self
     }
 
-    /// 高度跟随内容。`rows` 仍然生效，作为 `field-sizing` 下的最小高度。
+    /// 高度跟随内容，在 `min_rows`（缺省 1 行）与 `max_rows`（缺省不限）之间伸缩，超出上限出滚动条；开启后 `rows` 不再生效。
     pub fn autosize(self) -> Self {
         self.autosize_if(true)
     }
 
     pub fn autosize_if(mut self, autosize: impl IntoClosure<bool>) -> Self {
         self.autosize = autosize.into_closure();
+        self
+    }
+
+    /// autosize 下的最少行数。
+    pub fn min_rows(mut self, rows: impl IntoClosure<u16>) -> Self {
+        self.min_rows = Some(rows.into_closure());
+        self
+    }
+
+    /// autosize 下的最多行数。
+    pub fn max_rows(mut self, rows: impl IntoClosure<u16>) -> Self {
+        self.max_rows = Some(rows.into_closure());
         self
     }
 
@@ -69,13 +85,26 @@ impl Textarea {
         let mut textarea = prepared
             .control_attributes()
             .id(&prepared.name)
-            .name(&prepared.name)
-            .attr("rows", self.rows.get(&ctx).max(1).to_string());
+            .name(&prepared.name);
         if let Some(cols) = &self.cols {
             textarea = textarea.attr("cols", cols.get(&ctx).max(1).to_string());
         }
         if self.autosize.get(&ctx) {
-            textarea = textarea.class(ElementKind::TEXTAREA_AUTOSIZE.default_classes());
+            let limits: Vec<String> = [("min", &self.min_rows), ("max", &self.max_rows)]
+                .into_iter()
+                .filter_map(|(edge, rows)| {
+                    let rows = rows.as_ref()?.get(&ctx).max(1);
+                    Some(format!("--kxed-textarea-{edge}-rows: {rows}"))
+                })
+                .collect();
+            textarea = textarea
+                .class(ElementKind::TEXTAREA_AUTOSIZE.default_classes())
+                .attr("rows", "1");
+            if !limits.is_empty() {
+                textarea = textarea.attr("style", limits.join("; "));
+            }
+        } else {
+            textarea = textarea.attr("rows", self.rows.get(&ctx).max(1).to_string());
         }
         if self.without_grammarly.get(&ctx) {
             textarea = textarea

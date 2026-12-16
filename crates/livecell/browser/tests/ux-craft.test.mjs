@@ -19,7 +19,7 @@ afterAll(async () => {
 
 async function withinLocal(body, run) {
   const entry = await bundle('browser/tests/support/local-first-entry.mjs')
-  const styles = css('tokens.css', 'motion.css', 'livecell.css', 'buttons.css', 'button-loading.css', 'components.css', 'choice.css', 'notification.css', 'offline-notice.css')
+  const styles = css('tokens.css', 'motion.css', 'livecell.css', 'field-shell.css', 'buttons.css', 'button-loading.css', 'components.css', 'choice.css', 'notification.css', 'offline-notice.css')
   const opened = await openPage(browser, body, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',

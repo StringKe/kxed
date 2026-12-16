@@ -174,7 +174,7 @@
   --kxed-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* 字号、行高与标题取 Mantine theme.fontSizes、lineHeights、headings。2xs 是 Mantine 没有的一档，只给计数徽标这类挤在小空间里的数字。 */
-  --kxed-font-size-2xs: 0.6875rem; --kxed-font-size-xs: 0.75rem; --kxed-font-size-sm: 0.875rem; --kxed-font-size-md: 1rem; --kxed-font-size-lg: 1.125rem; --kxed-font-size-xl: 1.25rem;
+  --kxed-font-size-3xs: 0.625rem; --kxed-font-size-2xs: 0.6875rem; --kxed-font-size-xs: 0.75rem; --kxed-font-size-sm: 0.875rem; --kxed-font-size-md: 1rem; --kxed-font-size-lg: 1.125rem; --kxed-font-size-xl: 1.25rem;
   --kxed-font-size-h1: 2.125rem; --kxed-font-size-h2: 1.625rem; --kxed-font-size-h3: 1.375rem; --kxed-font-size-h4: 1.125rem; --kxed-font-size-h5: 1rem; --kxed-font-size-h6: 0.875rem;
   /* 正文取 md：控件、表格、导航、标签页与菜单项各自写 sm，不靠继承正文字号。 */
   --kxed-font-size-body: var(--kxed-font-size-md);
@@ -209,6 +209,7 @@
   --kxed-button-px-xs: 0.875rem; --kxed-button-px-sm: 1.125rem; --kxed-button-px-md: 1.375rem; --kxed-button-px-lg: 1.625rem; --kxed-button-px-xl: 2rem;
   --kxed-button-px-compact-xs: 0.4375rem; --kxed-button-px-compact-sm: 0.5rem; --kxed-button-px-compact-md: 0.625rem; --kxed-button-px-compact-lg: 0.75rem; --kxed-button-px-compact-xl: 0.875rem;
   /* 输入框左右内边距是高度的三分之一，同 Mantine Input。 */
+  --kxed-textarea-py-xs: 0.28125rem; --kxed-textarea-py-sm: 0.34375rem; --kxed-textarea-py-md: 0.4375rem; --kxed-textarea-py-lg: 0.59375rem; --kxed-textarea-py-xl: 0.8125rem;
   --kxed-input-px-xs: calc(var(--kxed-control-height-xs) / 3); --kxed-input-px-sm: calc(var(--kxed-control-height-sm) / 3); --kxed-input-px-md: calc(var(--kxed-control-height-md) / 3); --kxed-input-px-lg: calc(var(--kxed-control-height-lg) / 3); --kxed-input-px-xl: calc(var(--kxed-control-height-xl) / 3);
   /* 小于控件档的点击区下限，用于星级、树节点开关这类小件，不跟 Size 换档。 */
   --kxed-hit-min: 1.5rem;
