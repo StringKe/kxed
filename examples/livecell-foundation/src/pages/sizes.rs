@@ -1,4 +1,4 @@
-//! 尺寸页：展示类组件（Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs、sm、md、lg 四档渲染 `data-size-sample`，供浏览器回归校验阶梯尺寸单调递增。
+//! 尺寸页：展示类组件（Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
 
 use kxed::plugins::livecell::sdui::{
     Avatar, Badge, Button, Card, Collapse, CollapsePanel, Color, Infolist, Link, LiveComponent,
@@ -16,6 +16,14 @@ const TIERS: [(Size, &str); 5] = [
     (Size::Md, "md"),
     (Size::Lg, "lg"),
     (Size::Xl, "xl"),
+];
+
+const COMPACT_TIERS: [(Size, &str); 5] = [
+    (Size::CompactXs, "xs"),
+    (Size::CompactSm, "sm"),
+    (Size::CompactMd, "md"),
+    (Size::CompactLg, "lg"),
+    (Size::CompactXl, "xl"),
 ];
 
 #[derive(Default)]
@@ -94,6 +102,10 @@ fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
     view! {
         <section>
             {ladder(ctx, "button", |size| Button::make("Save").variant_default().size(size))}
+            {ladder_in(ctx, "button-compact", &COMPACT_TIERS, |size| {
+                Button::make("Save").variant_default().size(size)
+            })}
+            {pairs(ctx)}
             {ladder(ctx, "input", |size| {
                 let name = format!("ladder_input_{}", size.name());
                 TextInput::make(name).label("City").size(size)
@@ -127,17 +139,41 @@ fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
     }
 }
 
-/// 一个组件的四档样本，标题是组件名，每档包一层带 `data-size-sample` 的容器。
+/// 同档按钮与输入并排，用来量同一行里两者外框等高。
+fn pairs(ctx: RenderCtx<'_>) -> impl View + '_ {
+    view! {
+        <section>
+            <h2>"pair"</h2>
+            @for (size, tier) in TIERS key=tier {
+                <div data-size-sample={format!("pair-{tier}")} style="display:flex;align-items:end;gap:1rem;margin-bottom:0.5rem">
+                    {ctx.render(Button::make("Save").variant_default().size(size))}
+                    {ctx.render(TextInput::make(format!("pair_input_{tier}")).label("City").size(size))}
+                </div>
+            }
+        </section>
+    }
+}
+
+/// 一个组件的五档样本，标题是组件名，每档包一层带 `data-size-sample` 的容器。
 fn ladder<'a, C: SchemaComponent>(
     ctx: RenderCtx<'a>,
     component: &'static str,
+    sample: impl Fn(Size) -> C + 'a,
+) -> impl View + 'a {
+    ladder_in(ctx, component, &TIERS, sample)
+}
+
+fn ladder_in<'a, C: SchemaComponent>(
+    ctx: RenderCtx<'a>,
+    component: &'static str,
+    tiers: &'static [(Size, &'static str)],
     sample: impl Fn(Size) -> C + 'a,
 ) -> impl View + 'a {
     view! {
         <section>
             <h2>{component}</h2>
             <div style="display:flex;flex-wrap:wrap;align-items:start;gap:1rem">
-                @for (size, tier) in TIERS key=tier {
+                @for (size, tier) in tiers.iter().copied() key=tier {
                     <div data-size-sample={format!("{component}-{tier}")}>
                         {ctx.render(sample(size))}
                     </div>

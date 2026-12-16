@@ -230,6 +230,12 @@ body {
 /* 事件状态是一行 JSON，窄屏下换行，不把页面撑出横向滚动。 */
 #event-state { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* 样本容器是收缩宽度的 flex 项，条形与块的 flex:1、width:100% 没有固有宽度可吃，需给定宽度。 */
+[data-size-sample^="progress-line-"],
+[data-size-sample^="skeleton-"] {
+  width: 16rem;
+}
+
 @media (max-width: 48rem) {
   [data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) {
     padding: var(--kxed-space-4) var(--kxed-space-3) var(--kxed-space-7);

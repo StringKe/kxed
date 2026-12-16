@@ -22,6 +22,7 @@ afterAll(async () => {
 const CONTROL = [30, 36, 42, 50, 60]
 const MEASURES = [
   ['button', '.kxed-button', 'height', CONTROL],
+  ['button-compact', '.kxed-button', 'height', [22, 26, 30, 34, 40]],
   ['input', '.kxed-input-wrap', 'height', CONTROL],
   ['pagination', '.kxed-pagination-item', 'height', [30, 36, 42]],
   ['skeleton', '.kxed-skeleton-input', 'height', CONTROL],
@@ -71,6 +72,15 @@ test('every sized component grows tier by tier and buttons and inputs go up to x
       values.slice(1).forEach((value, index) => assert.ok(values[index] < value, summary))
       if (expected) assert.deepEqual(values.map(Math.round), expected, summary)
       assert.ok(tiers.lg >= tiers.md && tiers.xl >= tiers.lg, summary)
+    }
+  })
+})
+
+test('a button and an input of the same tier are equally tall in one row', async () => {
+  await within(await open(browser, '/sizes', LIGHT), async (page) => {
+    for (const tier of ALL_TIERS) {
+      const heights = await page.locator(`[data-size-sample="pair-${tier}"]`).evaluate((row) => ['.kxed-button', '.kxed-input-wrap'].map((selector) => row.querySelector(selector).getBoundingClientRect().height))
+      assert.equal(heights[0], heights[1], `${tier}: ${heights}`)
     }
   })
 })
