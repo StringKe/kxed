@@ -77,7 +77,9 @@ details.kxed-section-collapsible {
   padding-block-start: var(--kxed-space-3);
 }
 
+/* summary 同时带 section-header，不能继承 legend 的浮动：正文是 grid（BFC），会被挤到 100% 宽的浮动旁边、宽度变 0。 */
 .kxed-section-toggle {
+  float: none;
   cursor: pointer;
   list-style: none;
 }

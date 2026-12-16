@@ -388,6 +388,8 @@
 
 - **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
 
+- **Livecell 折叠分区展开后正文宽 0（`kxed-livecell`：`sdui`）**。`Section::collapsible()` 的标题 `<summary>` 带着分组标题的浮动样式，展开后正文被挤到浮动旁边、宽度变成 0，字段挤出卡片右缘、标签逐字竖排。现在标题不再浮动，正文占满分区宽度。
+
 - **表单「未保存」标记漏报与误报（`kxed-livecell`：`sdui`、`store`、`browser`）**。Select、多选、日期、Repeater、KeyValue、TagsInput、Builder 与 FileUpload 这些走 `$field.*` 的改值动作以前不通知组件，表单改了也不标未保存，离开时不提示；现在它们落地后以 `field:<path>` 更新转发给组件，`apply_field_operation` 对这类调用返回 `Written`。另一方面，标记以前一旦置上就不撤销，把值改回原样仍提示未保存；现在按值判定，触碰过的字段全部回到装载值时标记撤销，浏览器端的离开守卫同样按控件的初始值判定。`FormState::apply` 改为 `apply(&event, ctx.fields())`，调用方补上第二个参数。翻页、`$field.next`、`$field.prev` 与向导步骤只移动视图位置，不计入未保存。
 - **登录页、错误页与账户页继承 Panel `Brand` 时丢失品牌样式（`kxed-plugins`：`livecell-fly`）**。没调 `with_account_brand` 的应用，品牌位是先渲染成字符串再塞进页面，`Brand` 登记的 `panel-brand.css` 随之丢掉：SVG logo 写 `width="100%"` 会撑满整张卡片，品牌名显示成浏览器默认的蓝色下划线链接。现在品牌位连同它登记的样式一起预渲染，页面渲染时一并带上；显式 `with_account_brand` 的组件同样保留样式。应用切换器图标 `.kxed-fly-app-icon` 补上对内部 `img`、`svg` 的 `max-width` 与 `max-height` 约束。
 
