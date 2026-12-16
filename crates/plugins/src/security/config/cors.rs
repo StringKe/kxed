@@ -28,6 +28,10 @@ pub struct CorsConfig {
     /// 用于带内容哈希的静态资源目录，避免 CDN 按 `Origin` 分裂缓存。
     #[serde(default)]
     pub exempt_path_prefixes: Vec<String>,
+    /// 整个绕过 CORS 层的精确路径列表（仅精确匹配规范化路径，最多 64 项）：命中的响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，
+    /// 用于 `/sw.js`、`/manifest.webmanifest` 等根目录静态单文件。
+    #[serde(default)]
+    pub exempt_paths: Vec<String>,
     /// 跨源预检允许的请求头名称列表（不支持 `*`，最多 64 项）。
     pub allow_headers: Vec<String>,
 }
@@ -63,6 +67,7 @@ impl CorsConfig {
             &self.websocket_origin_exempt_paths,
         )?;
         validate_paths("exempt_path_prefixes", &self.exempt_path_prefixes)?;
+        validate_paths("exempt_paths", &self.exempt_paths)?;
         Ok(())
     }
 

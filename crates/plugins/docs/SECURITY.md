@@ -115,12 +115,12 @@ async fn login(ctx: AppCtx, client: ClientIp, Form(form): Form<LoginForm>) -> Re
 
 ### 静态资源与 CORS
 
-配置 `security.cors.allow_origins` 后，CORS 层添加 `Vary: Origin`，CDN 可能按来源分别缓存同一个文件。若[静态目录](NSH.md#静态托管与开发代理)无需跨源读取，在 `[security.cors]` 中加入 `exempt_path_prefixes = ["/assets"]`。
+配置 `security.cors.allow_origins` 后，CORS 层添加 `Vary: Origin`，CDN 与 PWA 离线缓存可能按来源分裂或失效。若[静态目录](NSH.md#静态托管与开发代理)无需跨源读取，可在 `[security.cors]` 中加入 `exempt_path_prefixes = ["/assets"]` 与精确单文件 `exempt_paths = ["/sw.js", "/manifest.webmanifest"]`。同进程注册 `WebSsrPlugin` 时，其挂载点下的静态目录（如 `/assets` 及 `web/` 一级静态子目录）与 `/sw.js`、`/manifest.webmanifest` 等根静态文件自动豁免，无需重复手写。
 
 | 请求 | 处理 |
 | --- | --- |
-| `/assets` 或 `/assets/...` | 整个请求跳过 CORS 层，包括 `OPTIONS`。该层不添加 `Vary: Origin` 或 `Access-Control-Allow-*` |
-| `/assetsx` 或含 `..`、`//`、编码斜杠 `%2F` 的路径 | 不豁免。前缀按路径段匹配，路径无法规范化时仍执行 CORS |
+| `/assets`、`/assets/...` 或精确命中 `exempt_paths` 的路径 | 整个请求跳过 CORS 层，包括 `OPTIONS`。该层不添加 `Vary: Origin` 或 `Access-Control-Allow-*` |
+| `/assetsx`、`/sw.js/extra` 或含 `..`、`//`、编码斜杠 `%2F` 的路径 | 不豁免。前缀按路径段匹配、单文件按精确路径匹配，路径无法规范化时仍执行 CORS |
 | 非豁免路径的 `OPTIONS` | 同时有 `Origin` 和 `Access-Control-Request-Method` 才由 CORS 层直接应答，不扣限流额度。普通 `OPTIONS` 继续进入限流和路由 |
 
 跳过 CORS 后，普通 `<img>` 和经典 `<script>` 仍可加载。浏览器跨源 `fetch` 读取资源或加载模块脚本时需要 CORS，请保留这些目录的响应头。该配置不改变 WebSocket 或 CSRF 检查。

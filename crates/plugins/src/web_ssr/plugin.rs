@@ -1,12 +1,12 @@
-use crate::web_ssr::admission::{RenderAdmission, DEFAULT_QUEUE_PER_SLOT};
+use crate::web_ssr::admission::RenderAdmission;
 use crate::web_ssr::config::{
-    default_pool_size, normalize_unrendered_routes, validate_origin, WebSsrConfig,
-    DEFAULT_BUDGET_MS, DEFAULT_CONCURRENCY, DEFAULT_MAX_SSR_CALLS, DEFAULT_MEMORY_LIMIT_BYTES,
-    DEFAULT_STACK_LIMIT_BYTES, MAX_BUDGET_SECS,
+    normalize_unrendered_routes, validate_origin, LimitOverrides, WebSsrConfig, MAX_BUDGET_SECS,
 };
 use crate::web_ssr::cookie::SsrCookiePolicy;
+use crate::web_ssr::cors_exempt::collect_cors_exempt_paths;
+use crate::web_ssr::csp::{resolve_csp_nonce_template, validate_csp_policy};
 use crate::web_ssr::error::WebSsrError;
-use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook};
+use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook, UnrenderedDocumentHook};
 use crate::web_ssr::http::{router, WebSsrState};
 use crate::web_ssr::http_assets::{collect_declared_features, collect_framework_auth_cookies};
 use crate::web_ssr::runtime::{QuickJsSsrPool, SsrRuntime};
@@ -15,8 +15,8 @@ use crate::web_ssr::watcher::{start_hot_reload_watcher, DevWatcherHandle};
 use axum::http::Method;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    PluginStop, ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
+    PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{is_path_rule, ConfigRepository};
 use parking_lot::{Mutex, RwLock};
@@ -36,19 +36,15 @@ pub struct WebSsrPlugin {
     dir: Option<PathBuf>,
     origin: Option<String>,
     mount_path: Option<String>,
-    pool_size: Option<usize>,
-    max_concurrency: Option<usize>,
-    max_queued: Option<usize>,
-    budget: Option<Duration>,
-    max_memory_bytes: Option<usize>,
-    max_stack_bytes: Option<usize>,
-    max_calls_per_render: Option<usize>,
+    limits: LimitOverrides,
     cookie_policy: SsrCookiePolicy,
     unrendered_routes: Vec<String>,
     contributors: Vec<Arc<dyn SsrContributor>>,
     document_hooks: Vec<Arc<dyn SsrDocumentHook>>,
     dev_vite_client: Option<String>,
     dev_vite_enabled: bool,
+    csp_nonce_header: Option<bool>,
+    csp_policy: Option<String>,
     watcher: Mutex<Option<DevWatcherHandle>>,
     runtime: Mutex<Option<Arc<dyn SsrRuntime>>>,
 }
@@ -78,7 +74,7 @@ impl WebSsrPlugin {
 
     #[must_use]
     pub fn with_pool_size(mut self, pool_size: usize) -> Self {
-        self.pool_size = Some(pool_size.max(1));
+        self.limits.pool_size = Some(pool_size.max(1));
         self
     }
 
@@ -95,8 +91,8 @@ impl WebSsrPlugin {
                 "web_ssr requires concurrency >= 1 and 0 < budget <= 60s".to_owned(),
             ));
         }
-        self.max_concurrency = Some(concurrency);
-        self.budget = Some(budget);
+        self.limits.max_concurrency = Some(concurrency);
+        self.limits.budget = Some(budget);
         Ok(self)
     }
 
@@ -107,7 +103,7 @@ impl WebSsrPlugin {
                 "web_ssr max_queued must not exceed Semaphore::MAX_PERMITS".to_owned(),
             ));
         }
-        self.max_queued = Some(max_queued);
+        self.limits.max_queued = Some(max_queued);
         Ok(self)
     }
 
@@ -118,9 +114,9 @@ impl WebSsrPlugin {
         max_stack_bytes: usize,
         max_calls_per_render: usize,
     ) -> Self {
-        self.max_memory_bytes = Some(max_memory_bytes);
-        self.max_stack_bytes = Some(max_stack_bytes);
-        self.max_calls_per_render = Some(max_calls_per_render.max(1));
+        self.limits.max_memory_bytes = Some(max_memory_bytes);
+        self.limits.max_stack_bytes = Some(max_stack_bytes);
+        self.limits.max_calls_per_render = Some(max_calls_per_render.max(1));
         self
     }
 
@@ -148,6 +144,31 @@ impl WebSsrPlugin {
     #[must_use]
     pub fn with_document_hook(mut self, hook: impl SsrDocumentHook) -> Self {
         self.document_hooks.push(Arc::new(hook));
+        self
+    }
+
+    /// 注册同时在 SSR 与 `unrendered_routes` / 降级壳页路径生效的 `SsrDocumentHook`。
+    #[must_use]
+    pub fn with_unrendered_document_hook(mut self, hook: impl SsrDocumentHook) -> Self {
+        self.document_hooks
+            .push(Arc::new(UnrenderedDocumentHook(hook)));
+        self
+    }
+
+    /// 开启或关闭自动将每请求 `csp_nonce` 注入 HTTP `Content-Security-Policy` 响应头。
+    #[must_use]
+    pub fn with_csp_nonce_header(mut self, enabled: bool) -> Self {
+        self.csp_nonce_header = Some(enabled);
+        self
+    }
+
+    /// 指定自动注入每请求 `csp_nonce` 的基准 CSP 策略模板（支持 `{nonce}` 占位符）并默认开启自动注入。
+    #[must_use]
+    pub fn with_csp_policy(mut self, policy: impl Into<String>) -> Self {
+        self.csp_policy = Some(policy.into());
+        if self.csp_nonce_header.is_none() {
+            self.csp_nonce_header = Some(true);
+        }
         self
     }
 
@@ -196,6 +217,18 @@ impl Plugin for WebSsrPlugin {
         if let Some(origin) = self.origin.as_deref().or(config.origin.as_deref()) {
             validate_origin(origin).map_err(|err| PluginError::config(err.to_string()))?;
         }
+        if let Some(policy) = self.csp_policy.as_deref().or(config.csp_policy.as_deref()) {
+            validate_csp_policy(policy).map_err(PluginError::config)?;
+        }
+        Ok(())
+    }
+
+    /// 在 `build` 阶段发布静态资产与 PWA 根文件 CORS 豁免清单，供 `SecurityPlugin` 在 `start` 阶段自动合并。
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        let config = ctx.config::<WebSsrConfig>()?;
+        let mount = self.effective_mount(&config);
+        let dir = self.dir.as_deref().or(config.dir.as_deref());
+        ctx.provide(collect_cors_exempt_paths(&mount, dir))?;
         Ok(())
     }
 
@@ -232,49 +265,20 @@ impl Plugin for WebSsrPlugin {
         let verified = verify_dist_artifacts(&dir)
             .map_err(|err| PluginError::message(format!("web_ssr startup verify failed: {err}")))?;
 
-        let pool_size = self.pool_size.unwrap_or_else(|| {
-            if config.pool_size > 0 {
-                config.pool_size
-            } else {
-                default_pool_size()
-            }
-        });
-        let max_concurrency = self
-            .max_concurrency
-            .unwrap_or(config.max_concurrency.max(DEFAULT_CONCURRENCY.min(1)));
-        let max_queued = self
-            .max_queued
-            .or(config.max_queued)
-            .unwrap_or(max_concurrency.saturating_mul(DEFAULT_QUEUE_PER_SLOT))
-            .min(Semaphore::MAX_PERMITS);
-        let budget = self.budget.unwrap_or_else(|| {
-            let d = config
-                .render_budget()
-                .unwrap_or_else(|_| Duration::from_millis(DEFAULT_BUDGET_MS));
-            if d.is_zero() {
-                Duration::from_millis(DEFAULT_BUDGET_MS)
-            } else {
-                d
-            }
-        });
-        let max_memory_bytes = self
-            .max_memory_bytes
-            .unwrap_or(config.max_memory_bytes.max(DEFAULT_MEMORY_LIMIT_BYTES));
-        let max_stack_bytes = self
-            .max_stack_bytes
-            .unwrap_or(config.max_stack_bytes.max(DEFAULT_STACK_LIMIT_BYTES));
-        let max_calls = self.max_calls_per_render.unwrap_or(
-            config
-                .max_calls_per_render
-                .max(DEFAULT_MAX_SSR_CALLS.min(1)),
-        );
+        let resolved = config.resolve_limits(&self.limits);
+        let csp_policy = self.csp_policy.clone().or_else(|| config.csp_policy.clone());
+        if let Some(policy) = &csp_policy {
+            validate_csp_policy(policy).map_err(PluginError::config)?;
+        }
+        let csp_nonce_enabled = self.csp_nonce_header.unwrap_or(config.csp_nonce_header);
+        let csp_nonce_template = resolve_csp_nonce_template(&ctx, csp_nonce_enabled, csp_policy);
 
         let runtime: Arc<dyn SsrRuntime> = Arc::new(
             QuickJsSsrPool::new(
                 verified.ssr_source,
-                pool_size,
-                max_memory_bytes,
-                max_stack_bytes,
+                resolved.pool_size,
+                resolved.max_memory_bytes,
+                resolved.max_stack_bytes,
             )
             .await
             .map_err(|err| PluginError::message(err.to_string()))?,
@@ -288,14 +292,8 @@ impl Plugin for WebSsrPlugin {
         let mut document_hooks = self.document_hooks.clone();
         document_hooks.sort_by_key(|h| h.priority());
 
-        let dev_vite_client = if self.dev_vite_enabled {
-            self.dev_vite_client
-                .clone()
-                .or_else(|| config.dev_vite_client.clone())
-                .or_else(|| Some("/@vite/client".to_owned()))
-        } else {
-            config.dev_vite_client.clone()
-        };
+        let dev_vite_client = config
+            .effective_dev_vite_client(self.dev_vite_enabled, self.dev_vite_client.as_deref());
 
         let api_version = ctx
             .app_state()
@@ -309,9 +307,9 @@ impl Plugin for WebSsrPlugin {
             build_id: RwLock::new(verified.build_id),
             origin,
             runtime: Arc::clone(&runtime),
-            admission: RenderAdmission::new(max_concurrency, max_queued),
-            budget,
-            max_calls,
+            admission: RenderAdmission::new(resolved.max_concurrency, resolved.max_queued),
+            budget: resolved.budget,
+            max_calls: resolved.max_calls,
             api_version,
             cookie_policy: self.cookie_policy.clone(),
             extra_auth_cookies,
@@ -320,6 +318,7 @@ impl Plugin for WebSsrPlugin {
             document_hooks,
             declared_features,
             dev_vite_client,
+            csp_nonce_template,
         });
 
         *self.runtime.lock() = Some(runtime);

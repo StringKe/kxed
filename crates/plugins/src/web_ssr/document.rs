@@ -97,6 +97,38 @@ pub fn assemble_document(input: &DocumentAssemblyInput<'_>) -> String {
     html
 }
 
+/// 仅将 `SsrDocumentHook` 5 个槽位拼装进未渲染 `index.html` 壳页，不注入 SSR 标记与 `__KXED_DATA__`。
+pub(crate) fn assemble_shell_document(
+    template_html: &str,
+    hook_html: &BTreeMap<SsrDocumentHookSlot, String>,
+    hook_html_attrs: &BTreeMap<String, String>,
+) -> String {
+    let mut html = apply_html_attrs(template_html, hook_html_attrs);
+
+    if let Some(head_start) = hook_html.get(&SsrDocumentHookSlot::HeadStart) {
+        if !head_start.is_empty() {
+            html = insert_after_open_tag(&html, "<head", head_start);
+        }
+    }
+    if let Some(head_end) = hook_html.get(&SsrDocumentHookSlot::HeadEnd) {
+        if !head_end.is_empty() {
+            html = insert_before_close_tag(&html, "</head>", head_end);
+        }
+    }
+    if let Some(body_start) = hook_html.get(&SsrDocumentHookSlot::BodyStart) {
+        if !body_start.is_empty() {
+            html = insert_after_open_tag(&html, "<body", body_start);
+        }
+    }
+    if let Some(body_end) = hook_html.get(&SsrDocumentHookSlot::BodyEnd) {
+        if !body_end.is_empty() {
+            html = insert_before_close_tag(&html, "</body>", body_end);
+        }
+    }
+
+    html
+}
+
 fn apply_html_attrs(template: &str, attrs: &BTreeMap<String, String>) -> String {
     if attrs.is_empty() {
         return template.to_owned();

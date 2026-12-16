@@ -7,11 +7,14 @@ mod command;
 mod config;
 mod context;
 mod cookie;
+mod cors_exempt;
+mod csp;
 mod document;
 mod error;
 mod hook;
 mod http;
 mod http_assets;
+mod http_shell;
 mod plugin;
 mod rejections;
 mod runtime;
@@ -39,6 +42,7 @@ pub use hook::{
     SsrContributeCtx, SsrContribution, SsrContributor, SsrDocumentHook, SsrDocumentHookCtx,
     SsrDocumentHookSlot, SsrHookOutput,
 };
+pub(crate) use cors_exempt::WebSsrCorsExemptPaths;
 pub use plugin::{WebSsrCapability, WebSsrPlugin};
 pub use smoke::{
     scan_ssr_bundle_blacklisted_imports, sha256_hex, smoke_check_ssr_bundle, verify_dist_artifacts,

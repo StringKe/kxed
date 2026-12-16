@@ -1,4 +1,4 @@
-use crate::security::layer::{build_transform, RateStage};
+use crate::security::layer::{build_transform, PluginCorsExemptions, RateStage};
 use crate::security::rate::{ClientKey, RateKeyFn};
 use crate::security::{CspPreset, RateLimitBackendKind, SecurityConfig, SecurityMetrics};
 use axum::http::HeaderMap;
@@ -9,6 +9,10 @@ use kxed_core::plugin::{
 use kxed_core::{AllowedOrigins, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::fmt;
 use std::sync::Arc;
+
+/// `SecurityPlugin` 在 `build` 阶段发布的生效默认 CSP，供下游页面插件（如 `WebSsrPlugin`）自动继承并注入单次请求 nonce。
+#[derive(Clone, Debug)]
+pub(crate) struct EffectiveDefaultCsp(pub(crate) String);
 
 /// [`SecurityPlugin`] 注册后向插件依赖图提供的安全防线能力标记。
 pub struct SecurityCapability;
@@ -155,13 +159,17 @@ impl Plugin for SecurityPlugin {
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<SecurityConfig>()?;
         shared_counter(probe, config.rate_limit.backend)?;
-        crate::security::layer::prepare(&config, None, &[]).map(drop)
+        crate::security::layer::prepare(&config, None, &[], &PluginCorsExemptions::default())
+            .map(drop)
     }
 
-    /// 在 `build` 阶段发布 `AllowedOrigins`，确保不声明直接依赖的 `/_rpc` 也能在 `start` 时读取跨源白名单。
+    /// 在 `build` 阶段发布 `AllowedOrigins` 与生效默认 CSP，确保下游插件能在 `start` 时读取。
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let config = ctx.config::<SecurityConfig>()?;
         ctx.provide(AllowedOrigins::new(config.cors.allow_origins.clone()))?;
+        ctx.provide(EffectiveDefaultCsp(
+            config.headers.effective_csp(self.csp_preset).to_owned(),
+        ))?;
         Ok(())
     }
 
@@ -183,6 +191,7 @@ impl Plugin for SecurityPlugin {
         ))?;
         ctx.provide(limiter)?;
         let extra_ws_exempt = plugin_ws_origin_exempt_paths(&ctx);
+        let extra_cors_exempt = plugin_cors_exemptions(&ctx);
         let transform = build_transform(
             config.as_ref(),
             rate,
@@ -190,6 +199,7 @@ impl Plugin for SecurityPlugin {
             has_session,
             self.csp_preset,
             &extra_ws_exempt,
+            &extra_cors_exempt,
         )?;
         ctx.http_transform(HttpStage::Security, transform)
     }
@@ -208,6 +218,25 @@ fn plugin_ws_origin_exempt_paths(ctx: &PluginRun) -> Vec<String> {
     {
         let _ = ctx;
         Vec::new()
+    }
+}
+
+/// 收集在 `build` 阶段由站点插件（如 `WebSsrPlugin`）声明的静态资产与 PWA 根文件 CORS 豁免路径，避免注入 `Vary: Origin` 破坏离线缓存。
+fn plugin_cors_exemptions(ctx: &PluginRun) -> PluginCorsExemptions {
+    #[cfg(feature = "web-ssr")]
+    {
+        ctx.app_state()
+            .get::<crate::web_ssr::WebSsrCorsExemptPaths>()
+            .map(|exempt| PluginCorsExemptions {
+                prefixes: exempt.prefixes.clone(),
+                paths: exempt.exact_paths.clone(),
+            })
+            .unwrap_or_default()
+    }
+    #[cfg(not(feature = "web-ssr"))]
+    {
+        let _ = ctx;
+        PluginCorsExemptions::default()
     }
 }
 

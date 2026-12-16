@@ -46,6 +46,12 @@ pub(crate) enum RateStage {
     Shared(std::sync::Arc<crate::security::shared_rate::SharedLimits>),
 }
 
+#[derive(Default)]
+pub(crate) struct PluginCorsExemptions {
+    pub(crate) prefixes: Vec<String>,
+    pub(crate) paths: Vec<String>,
+}
+
 /// 按由外至内的顺序叠装响应安全头、回源秘钥校验、Host 白名单、HTTPS 重定向、WebSocket Origin、CORS、无状态 CSRF、可信代理识别、全局/分档限流与请求体上限。
 /// 被外层守卫拒绝的请求不消耗限流额度，且所有响应统一携带安全响应头。
 pub(crate) fn build_transform(
@@ -55,8 +61,14 @@ pub(crate) fn build_transform(
     has_session: bool,
     csp_preset: Option<CspPreset>,
     extra_ws_exempt_paths: &[String],
+    extra_cors_exemptions: &PluginCorsExemptions,
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
-    let prepared = prepare(config, csp_preset, extra_ws_exempt_paths)?;
+    let prepared = prepare(
+        config,
+        csp_preset,
+        extra_ws_exempt_paths,
+        extra_cors_exemptions,
+    )?;
     #[cfg(feature = "security-redis")]
     let shared = match &rate {
         RateStage::Shared(limits) => {
@@ -178,8 +190,9 @@ pub(crate) fn prepare(
     config: &SecurityConfig,
     csp_preset: Option<CspPreset>,
     extra_ws_exempt_paths: &[String],
+    extra_cors_exemptions: &PluginCorsExemptions,
 ) -> PluginResult<PreparedSecurity> {
-    let cors = build_cors(config)?;
+    let cors = build_cors(config, extra_cors_exemptions)?;
     let headers = &config.headers;
     let hsts = HeaderValue::from_str(&headers.hsts).map_err(|_| invalid_config())?;
     let response_headers = vec![header(
@@ -224,7 +237,10 @@ pub(crate) fn prepare(
     })
 }
 
-fn build_cors(config: &SecurityConfig) -> PluginResult<Option<PreflightLayer>> {
+fn build_cors(
+    config: &SecurityConfig,
+    extra_cors_exemptions: &PluginCorsExemptions,
+) -> PluginResult<Option<PreflightLayer>> {
     if config.cors.allow_origins.is_empty() {
         return Ok(None);
     }
@@ -255,9 +271,26 @@ fn build_cors(config: &SecurityConfig) -> PluginResult<Option<PreflightLayer>> {
     } else {
         cors.allow_origin(AllowOrigin::list(origins))
     };
+    let exempt_prefixes = config
+        .cors
+        .exempt_path_prefixes
+        .iter()
+        .chain(&extra_cors_exemptions.prefixes)
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let exempt_paths = config
+        .cors
+        .exempt_paths
+        .iter()
+        .chain(&extra_cors_exemptions.paths)
+        .map(|path| Box::<str>::from(path.as_str()))
+        .collect::<BTreeSet<_>>();
     Ok(Some(PreflightLayer::new(
         cors,
-        config.cors.exempt_path_prefixes.clone(),
+        exempt_prefixes,
+        exempt_paths,
     )))
 }
 

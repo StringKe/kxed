@@ -114,8 +114,37 @@ pub trait SsrDocumentHook: Send + Sync + 'static {
         0
     }
 
+    /// 是否在不经 SSR 渲染的壳页路径（`unrendered_routes` 及 SSR 失败退回壳页）同样执行；默认 `false`。
+    fn apply_to_unrendered(&self) -> bool {
+        false
+    }
+
     fn render<'a>(
         &'a self,
         ctx: &'a SsrDocumentHookCtx<'a>,
     ) -> BoxFuture<'a, Result<SsrHookOutput, AppErr>>;
+}
+
+/// 将任意现有 `SsrDocumentHook` 包装为同时在未渲染壳页路径生效的钩子。
+pub(crate) struct UnrenderedDocumentHook<H>(pub(crate) H);
+
+impl<H: SsrDocumentHook> SsrDocumentHook for UnrenderedDocumentHook<H> {
+    fn slot(&self) -> SsrDocumentHookSlot {
+        self.0.slot()
+    }
+
+    fn priority(&self) -> i32 {
+        self.0.priority()
+    }
+
+    fn apply_to_unrendered(&self) -> bool {
+        true
+    }
+
+    fn render<'a>(
+        &'a self,
+        ctx: &'a SsrDocumentHookCtx<'a>,
+    ) -> BoxFuture<'a, Result<SsrHookOutput, AppErr>> {
+        self.0.render(ctx)
+    }
 }

@@ -22,6 +22,7 @@ pub use config::{
     TrustedProxyPolicy,
 };
 pub use ctx::AppCtxRateLimiter;
+pub(crate) use plugin::EffectiveDefaultCsp;
 pub use plugin::{SecurityCapability, SecurityPlugin};
 pub use rate_limiter::{RateLimitError, RateLimiter, RateQuota, RateQuotaError, RateStatus};
 pub use reject::{SecurityMetrics, SecurityRejectReason};

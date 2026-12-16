@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **PWA 静态资产 CORS 豁免、`ETag`/304、动态 `RequestOrigin`、未渲染路由钩子与自动 CSP Nonce（`kxed-plugins`：`security`、`web-ssr`）**。
+  - `security.cors.exempt_paths` 支持精确单文件绕过 CORS（不注入 `Vary: Origin`）；注册 `WebSsrPlugin` 时自动向 `SecurityPlugin` 声明静态子目录与 `/sw.js`、`/manifest.webmanifest` 等根静态文件豁免，根治 PWA 断网冷启动因 `Vary: Origin` 导致的缓存失效。
+  - `web_ssr` 静态文件服务补齐强 `ETag` 与 `If-None-Match` 304 协商，并收紧内容哈希识别规则，避免将 `/assets/icon-192.png` 等普通连字符资源误标为 `immutable`。
+  - `WebSsrPlugin` 优先从请求 `RequestOrigin` 解析动态 origin（保留配置 `origin` 作兜底），同步用于渲染上下文与同源重定向校验；新增 `SsrDocumentHook::apply_to_unrendered` 与 `WebSsrPlugin::with_unrendered_document_hook` 支持在 `unrendered_routes` 及降级壳页执行钩子；新增 `web_ssr.csp_nonce_header` / `web_ssr.csp_policy`（及 `.with_csp_nonce_header` / `.with_csp_policy`）自动将每请求 `csp_nonce` 注入 HTTP `Content-Security-Policy` 响应头并自动继承 `SecurityPlugin` 生效策略。
+
 - **通知推送底座增强：Declarative Web Push（8030）、FCM 多目标与动态凭据路由（`kxed-plugins`、`kxed`：`notify-webpush`、`notify-fcm`）**。
   - **Web Push**：`WebPushMessage` 新增可选 `content_type`（默认 `application/octet-stream`）、`credential_key` 与 `.declarative(DeclarativeWebPushNotification)` 构造器（自动设置 `Content-Type: application/notification+json` 并输出 `{"web_push": 8030, "notification": ...}`）；新增面向 Service Worker 的 `WebPushNotification` / `WebPushNotificationAction` 构建器。
   - **FCM**：目标抽象为 `FcmTarget::{Token, Topic, Condition}`（保持既有 `{"token": "..."}` JSON 扁平反序列化兼容），`FcmMessage` 新增 `to_topic`/`to_condition`/`with_target`、`image`、`fcm_options`/`analytics_label`、`validate_only` 与 `credential_key`。

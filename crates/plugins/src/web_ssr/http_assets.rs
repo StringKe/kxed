@@ -3,7 +3,8 @@ use crate::web_ssr::cookie::SsrSetCookie;
 use crate::web_ssr::hook::{
     SsrContributeCtx, SsrContributor, SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot,
 };
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use crate::web_ssr::smoke::sha256_hex;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kxed_core::{AppCtx, AppErr};
@@ -14,6 +15,7 @@ use std::sync::Arc;
 pub(crate) async fn serve_static_file(
     web_dir: &StdPath,
     safe_rel: &StdPath,
+    request_headers: &HeaderMap,
 ) -> Result<Response, AppErr> {
     let candidate = web_dir.join(safe_rel);
     let meta = tokio::fs::metadata(&candidate)
@@ -31,12 +33,42 @@ pub(crate) async fn serve_static_file(
     } else {
         "no-cache"
     };
+    let etag = static_etag(&bytes);
+    if matches_if_none_match(request_headers, &etag) {
+        let mut resp = StatusCode::NOT_MODIFIED.into_response();
+        resp.headers_mut().insert(ETAG, etag);
+        resp.headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
+        return Ok(resp);
+    }
     let mut resp = (StatusCode::OK, bytes).into_response();
     resp.headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
     resp.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
+    resp.headers_mut().insert(ETAG, etag);
     Ok(resp)
+}
+
+fn static_etag(bytes: &[u8]) -> HeaderValue {
+    let digest = sha256_hex(bytes);
+    let quoted = format!("\"{}\"", &digest[..32]);
+    HeaderValue::from_str(&quoted).expect("hex ETag is a valid header value")
+}
+
+/// 按 RFC 9110 弱比较规则匹配 `If-None-Match`（支持 `*`、逗号分隔列表及 `W/` 弱标签）。
+fn matches_if_none_match(headers: &HeaderMap, etag: &HeaderValue) -> bool {
+    let Ok(expected) = etag.to_str() else {
+        return false;
+    };
+    let ours = expected.strip_prefix("W/").unwrap_or(expected);
+    headers.get_all(IF_NONE_MATCH).iter().any(|value| {
+        value.to_str().ok().is_some_and(|raw| {
+            raw.split(',').map(str::trim).any(|candidate| {
+                candidate == "*" || candidate.strip_prefix("W/").unwrap_or(candidate) == ours
+            })
+        })
+    })
 }
 
 pub(crate) async fn run_contributors(
@@ -180,21 +212,65 @@ pub(crate) fn looks_like_static_asset(path: &StdPath) -> bool {
     !ext.eq_ignore_ascii_case("html")
 }
 
-fn is_content_hashed(path: &StdPath) -> bool {
-    path.components().any(|part| {
-        part.as_os_str().to_str().is_some_and(|name| {
-            name.split('.').skip(1).any(|token| {
-                token.len() >= 8
-                    && token
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-                    && name.starts_with("assets")
-                    || (token.len() >= 10 && token.bytes().all(|b| b.is_ascii_hexdigit()))
-            })
-        })
-    }) || path
-        .to_str()
-        .is_some_and(|s| s.starts_with("assets/") && s.contains('-'))
+/// 仅在文件名包含明确内容哈希（点分隔哈希段或 `assets/` 下 `-<hash>` 混合熵后缀）时标记为 `immutable`，
+/// 避免将 `assets/icon-192.png`、`assets/font-semibold.woff2` 等普通连字符静态资源误标为永久缓存。
+pub(crate) fn is_content_hashed(path: &StdPath) -> bool {
+    let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let base_name = strip_packaging_ext(file_name);
+    let mut dot_parts = base_name.split('.');
+    let _first = dot_parts.next();
+    let rest: Vec<&str> = dot_parts.collect();
+    if rest.len() >= 2
+        && rest[..rest.len() - 1]
+            .iter()
+            .any(|token| looks_like_hash_token(token))
+    {
+        return true;
+    }
+    if is_under_assets_dir(path) {
+        let stem = base_name
+            .rsplit_once('.')
+            .map(|(stem, _)| stem)
+            .unwrap_or(base_name);
+        if let Some((_, suffix)) = stem.rsplit_once('-') {
+            return looks_like_hash_token(suffix);
+        }
+    }
+    false
+}
+
+fn strip_packaging_ext(file_name: &str) -> &str {
+    for suffix in [".map", ".gz", ".br"] {
+        if let Some(stripped) = file_name.strip_suffix(suffix) {
+            if stripped.contains('.') {
+                return stripped;
+            }
+        }
+    }
+    file_name
+}
+
+fn is_under_assets_dir(path: &StdPath) -> bool {
+    matches!(
+        path.components().next(),
+        Some(Component::Normal(seg)) if seg == "assets"
+    )
+}
+
+fn looks_like_hash_token(token: &str) -> bool {
+    if !(8..=64).contains(&token.len())
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return false;
+    }
+    let has_digit = token.bytes().any(|b| b.is_ascii_digit());
+    let has_upper = token.bytes().any(|b| b.is_ascii_uppercase());
+    let has_lower = token.bytes().any(|b| b.is_ascii_lowercase());
+    (has_digit && (has_upper || has_lower)) || (has_upper && has_lower)
 }
 
 pub(crate) fn web_content_type(path: &StdPath) -> &'static str {

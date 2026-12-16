@@ -175,6 +175,50 @@ async fn exempt_path_prefixes_skip_cors_on_segment_boundaries_only() {
     app.manager.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn exempt_paths_skip_cors_on_exact_canonical_path_only() {
+    let repository = repository(&[
+        (
+            "security.cors.allow_origins",
+            json!(["https://client.example"]),
+        ),
+        (
+            "security.cors.exempt_paths",
+            json!(["/sw.js", "/manifest.webmanifest"]),
+        ),
+    ]);
+    let routes = Router::new().fallback(get(|| async { "ok" }));
+    let mut app = secured(repository, routes, None).await;
+    let cors_headers = |path: &'static str| {
+        let http = app.http.clone();
+        async move {
+            let request = Request::get(path)
+                .header(ORIGIN, "https://client.example")
+                .body(Body::empty())
+                .unwrap();
+            let response = http.oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            (
+                response.headers().contains_key(VARY),
+                response.headers().contains_key(ACCESS_CONTROL_ALLOW_ORIGIN),
+            )
+        }
+    };
+    for exempt in ["/sw.js", "/manifest.webmanifest"] {
+        assert_eq!(cors_headers(exempt).await, (false, false), "{exempt}");
+    }
+    for covered in [
+        "/sw.js/extra",
+        "/sw.jsx",
+        "/./sw.js",
+        "/manifest.webmanifest/sub",
+        "/api/x",
+    ] {
+        assert_eq!(cors_headers(covered).await, (true, true), "{covered}");
+    }
+    app.manager.shutdown().await.unwrap();
+}
+
 #[test]
 fn malformed_exempt_path_prefixes_are_rejected() {
     for (prefixes, expected) in [
@@ -187,6 +231,18 @@ fn malformed_exempt_path_prefixes_are_rejected() {
             .config::<SecurityConfig>()
             .err()
             .expect("invalid exempt_path_prefixes must fail");
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+    for (paths, expected) in [
+        (json!(["/"]), "cors.exempt_paths[0]"),
+        (json!(["/sw.js/"]), "cors.exempt_paths[0]"),
+        (json!(["/a/../sw.js"]), "cors.exempt_paths[0]"),
+        (json!(["/sw.js", "/sw.js"]), "duplicate"),
+    ] {
+        let error = repository(&[("security.cors.exempt_paths", paths)])
+            .config::<SecurityConfig>()
+            .err()
+            .expect("invalid exempt_paths must fail");
         assert!(error.to_string().contains(expected), "{error}");
     }
 }

@@ -6,6 +6,7 @@ use crate::web_ssr::context::{assemble_default_context, extract_safe_headers, Kx
 use crate::web_ssr::cookie::{
     append_set_cookies, apply_cache_and_vary_headers, SsrCookiePolicy, SsrSetCookie,
 };
+use crate::web_ssr::csp::apply_csp_nonce_header;
 use crate::web_ssr::document::{assemble_document, DocumentAssemblyInput};
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook};
@@ -13,9 +14,11 @@ use crate::web_ssr::http_assets::{
     apply_extra_headers, looks_like_static_asset, run_contributors, run_document_hooks,
     sanitize_relative_path, serve_static_file,
 };
+use crate::web_ssr::http_shell::{build_request_url, extract_csrf_token, serve_index};
 use crate::web_ssr::runtime::SsrRuntime;
 use axum::extract::{Path, Request, State};
 use axum::http::header::{ACCEPT, CACHE_CONTROL, LOCATION};
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
@@ -45,6 +48,7 @@ pub(crate) struct WebSsrState {
     pub document_hooks: Vec<Arc<dyn SsrDocumentHook>>,
     pub declared_features: Vec<String>,
     pub dev_vite_client: Option<String>,
+    pub csp_nonce_template: Option<String>,
 }
 
 impl WebSsrState {
@@ -75,10 +79,11 @@ async fn serve_root(
     State(state): State<Arc<WebSsrState>>,
     request: Request,
 ) -> Result<Response, AppErr> {
+    let (parts, _body) = request.into_parts();
     if state.should_render_path("/") {
-        return respond_ssr_or_shell(&state, request).await;
+        return respond_ssr_or_shell(&state, parts).await;
     }
-    serve_index(&state).await
+    serve_index(&state, &parts).await
 }
 
 async fn serve_wildcard(
@@ -88,34 +93,35 @@ async fn serve_wildcard(
 ) -> Result<Response, AppErr> {
     let safe = sanitize_relative_path(&path)?;
     if looks_like_static_asset(&safe) {
-        return serve_static_file(&state.web_dir, &safe).await;
+        return serve_static_file(&state.web_dir, &safe, request.headers()).await;
     }
     if safe != std::path::Path::new("index.html")
         && tokio::fs::metadata(state.web_dir.join(&safe))
             .await
             .is_ok_and(|meta| meta.is_file())
     {
-        return serve_static_file(&state.web_dir, &safe).await;
+        return serve_static_file(&state.web_dir, &safe, request.headers()).await;
     }
-    if !state.should_render_path(request.uri().path()) {
-        return serve_index(&state).await;
+    let (parts, _body) = request.into_parts();
+    if !state.should_render_path(parts.uri.path()) {
+        return serve_index(&state, &parts).await;
     }
-    respond_ssr_or_shell(&state, request).await
+    respond_ssr_or_shell(&state, parts).await
 }
 
 /// 浏览器导航渲染失败时退回未渲染的 `index.html`：状态码保留 5xx，页面交给客户端渲染，
 /// 用户不会看到 JSON 错误信封；非导航请求（`fetch`、探活）照旧拿到错误信封。
-async fn respond_ssr_or_shell(state: &WebSsrState, request: Request) -> Result<Response, AppErr> {
-    let navigation = request
-        .headers()
+async fn respond_ssr_or_shell(state: &WebSsrState, parts: Parts) -> Result<Response, AppErr> {
+    let navigation = parts
+        .headers
         .get(ACCEPT)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|accept| accept.contains("text/html"));
-    let path = request.uri().path().to_owned();
-    match respond_ssr(state, request).await {
+    let path = parts.uri.path().to_owned();
+    match respond_ssr(state, &parts).await {
         Err(err) if navigation && err.status().is_server_error() => {
             tracing::warn!(target: "kxed::web_ssr", status = err.status().as_u16(), error = %err, path, "SSR failed, serving the client-rendered shell");
-            let mut resp = serve_index(state).await?;
+            let mut resp = serve_index(state, &parts).await?;
             *resp.status_mut() = err.status();
             resp.headers_mut()
                 .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -125,24 +131,13 @@ async fn respond_ssr_or_shell(state: &WebSsrState, request: Request) -> Result<R
     }
 }
 
-async fn serve_index(state: &WebSsrState) -> Result<Response, AppErr> {
-    let html = state.index_html.read().clone();
-    let mut resp = (StatusCode::OK, Html(html)).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    Ok(resp)
-}
-
-pub(crate) async fn respond_ssr(state: &WebSsrState, request: Request) -> Result<Response, AppErr> {
+pub(crate) async fn respond_ssr(state: &WebSsrState, parts: &Parts) -> Result<Response, AppErr> {
     let deadline = tokio::time::Instant::now() + state.budget;
     let _permit = state.admission.admit(deadline).await?;
-    let method = request.method().as_str().to_owned();
-    let mut full_url = state.origin.clone();
-    full_url.set_path(request.uri().path());
-    full_url.set_query(request.uri().query());
-    let url_str = full_url.to_string();
+    let method = parts.method.as_str().to_owned();
+    let (request_origin, url_str) = build_request_url(parts, &state.origin);
 
-    let app_ctx = AppCtx::from_extensions(request.extensions())
+    let app_ctx = AppCtx::from_extensions(&parts.extensions)
         .unwrap_or_else(|_| AppCtx::new(AppState::default()));
     if let Some(rc) = app_ctx.request_context() {
         rc.attach(Arc::new(SsrResponseCookies::default()));
@@ -150,15 +145,14 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, request: Request) -> Result
 
     let exposed_cookies = state
         .cookie_policy
-        .extract(request.headers(), &state.extra_auth_cookies);
+        .extract(&parts.headers, &state.extra_auth_cookies);
     let has_exposed_cookies = !exposed_cookies.is_empty();
-    let safe_headers = extract_safe_headers(request.headers());
+    let safe_headers = extract_safe_headers(&parts.headers);
     #[cfg(feature = "session")]
-    let session = crate::session::Session::from_extensions(request.extensions()).ok();
+    let session = crate::session::Session::from_extensions(&parts.extensions).ok();
     #[cfg(not(feature = "session"))]
     let session: Option<()> = None;
-    let raw_headers = request.headers().clone();
-    drop(request);
+    let raw_headers = parts.headers.clone();
 
     let csrf_token = extract_csrf_token(session).await;
 
@@ -211,7 +205,7 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, request: Request) -> Result
     let bridge = SsrRequestBridge::new(
         app_ctx.clone(),
         tokio::runtime::Handle::current(),
-        state.origin.clone(),
+        request_origin.clone(),
         ssr_ctx.trace_id.clone(),
         ssr_ctx.api_version,
         state.max_calls,
@@ -248,9 +242,9 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, request: Request) -> Result
         || !all_cookies.is_empty();
 
     let redirect_target = match response_meta.redirect.or_else(|| result.redirect.clone()) {
-        Some(target) => {
-            Some(validate_same_origin_redirect(&target, &state.origin).map_err(AppErr::internal)?)
-        }
+        Some(target) => Some(
+            validate_same_origin_redirect(&target, &request_origin).map_err(AppErr::internal)?,
+        ),
         None => None,
     };
 
@@ -301,18 +295,12 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, request: Request) -> Result
         has_exposed_cookies,
         force_private || emitted_cookies,
     );
+    apply_csp_nonce_header(
+        resp.headers_mut(),
+        state.csp_nonce_template.as_deref(),
+        csp_nonce.as_deref(),
+    );
     Ok(resp)
-}
-
-#[cfg(feature = "session")]
-async fn extract_csrf_token(session: Option<crate::session::Session>) -> Option<String> {
-    let session = session?;
-    crate::session::csrf_token(&session).await.ok()
-}
-
-#[cfg(not(feature = "session"))]
-async fn extract_csrf_token(_session: Option<()>) -> Option<String> {
-    None
 }
 
 fn map_ssr_error(err: WebSsrError) -> AppErr {

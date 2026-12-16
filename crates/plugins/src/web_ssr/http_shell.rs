@@ -1,0 +1,118 @@
+use crate::web_ssr::admission::timed_out;
+use crate::web_ssr::context::assemble_default_context;
+use crate::web_ssr::csp::apply_csp_nonce_header;
+use crate::web_ssr::document::assemble_shell_document;
+use crate::web_ssr::http::WebSsrState;
+use crate::web_ssr::http_assets::run_document_hooks;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::request::Parts;
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use kxed_core::plugin::AppState;
+use kxed_core::{AppCtx, AppErr, RequestOrigin};
+use std::sync::Arc;
+use url::Url;
+
+/// 优先从请求提取权威 `RequestOrigin`（复用 `SecurityPlugin` 注入的 `RequestScheme` 与 `TrustedForwardedHost`），
+/// 当请求缺少 `Host` 头或非法时回退到配置项 `web_ssr.origin`。
+pub(crate) fn resolve_request_origin(parts: &Parts, fallback: &Url) -> Url {
+    RequestOrigin::from_parts(parts)
+        .ok()
+        .and_then(|origin| Url::parse(origin.origin()).ok())
+        .unwrap_or_else(|| fallback.clone())
+}
+
+/// 组装当前请求的完整绝对 URL（优先采用动态请求源）。
+pub(crate) fn build_request_url(parts: &Parts, fallback_origin: &Url) -> (Url, String) {
+    let origin = resolve_request_origin(parts, fallback_origin);
+    let mut full_url = origin.clone();
+    full_url.set_path(parts.uri.path());
+    full_url.set_query(parts.uri.query());
+    let url_str = full_url.to_string();
+    (origin, url_str)
+}
+
+/// 响应未渲染的客户端壳页（`unrendered_routes` 或 SSR 失败导航降级）：
+/// 若注册了标记 `apply_to_unrendered() == true` 的 `SsrDocumentHook` 或启用了自动 CSP nonce 响应头，
+/// 则按请求生成独立 `csp_nonce`、执行对应钩子并将 nonce 注入 HTTP `Content-Security-Policy`。
+pub(crate) async fn serve_index(state: &WebSsrState, parts: &Parts) -> Result<Response, AppErr> {
+    let unrendered_hooks: Vec<Arc<dyn crate::web_ssr::hook::SsrDocumentHook>> = state
+        .document_hooks
+        .iter()
+        .filter(|hook| hook.apply_to_unrendered())
+        .cloned()
+        .collect();
+    if unrendered_hooks.is_empty() && state.csp_nonce_template.is_none() {
+        let html = state.index_html.read().clone();
+        let mut resp = (StatusCode::OK, Html(html)).into_response();
+        resp.headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        return Ok(resp);
+    }
+
+    let deadline = tokio::time::Instant::now() + state.budget;
+    let (_origin, url_str) = build_request_url(parts, &state.origin);
+    let app_ctx = AppCtx::from_extensions(&parts.extensions)
+        .unwrap_or_else(|_| AppCtx::new(AppState::default()));
+    let exposed_cookies = state
+        .cookie_policy
+        .extract(&parts.headers, &state.extra_auth_cookies);
+    #[cfg(feature = "session")]
+    let session = crate::session::Session::from_extensions(&parts.extensions).ok();
+    #[cfg(not(feature = "session"))]
+    let session: Option<()> = None;
+    let csrf_token = extract_csrf_token(session).await;
+    let build_id = state.build_id.read().clone();
+    let ssr_ctx = assemble_default_context(
+        &app_ctx,
+        &parts.headers,
+        &exposed_cookies,
+        csrf_token,
+        &state.declared_features,
+        &build_id,
+        state.api_version,
+    )
+    .await
+    .map_err(AppErr::internal)?;
+
+    let csp_nonce = ssr_ctx.server_only.csp_nonce.clone();
+    let template = state.index_html.read().clone();
+    let html = if unrendered_hooks.is_empty() {
+        template
+    } else {
+        let (hook_html, hook_attrs) = tokio::time::timeout_at(
+            deadline,
+            run_document_hooks(
+                &unrendered_hooks,
+                &app_ctx,
+                &url_str,
+                &exposed_cookies,
+                &ssr_ctx,
+            ),
+        )
+        .await
+        .map_err(|_| timed_out())??;
+        assemble_shell_document(&template, &hook_html, &hook_attrs)
+    };
+
+    let mut resp = (StatusCode::OK, Html(html)).into_response();
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    apply_csp_nonce_header(
+        resp.headers_mut(),
+        state.csp_nonce_template.as_deref(),
+        csp_nonce.as_deref(),
+    );
+    Ok(resp)
+}
+
+#[cfg(feature = "session")]
+pub(crate) async fn extract_csrf_token(session: Option<crate::session::Session>) -> Option<String> {
+    let session = session?;
+    crate::session::csrf_token(&session).await.ok()
+}
+
+#[cfg(not(feature = "session"))]
+pub(crate) async fn extract_csrf_token(_session: Option<()>) -> Option<String> {
+    None
+}

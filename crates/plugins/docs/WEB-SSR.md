@@ -6,8 +6,9 @@
 | --- | --- |
 | 挂载 SSR 站点 | `WebSsrPlugin::new().with_dir("dist").with_origin("https://app.example.com")` |
 | 暴露业务 Cookie | `.with_cookie_policy(SsrCookiePolicy::new().allow_cookies(["theme", "locale"]))` |
-| 扩展上下文与 HTML 槽位 | `.with_contributor(...)` 与 `.with_document_hook(...)`（5 槽位，自动绑定 `cspNonce`） |
+| 扩展上下文与 HTML 槽位 | `.with_contributor(...)` 与 `.with_document_hook(...)`（5 槽位，自动绑定 `cspNonce`）；未渲染壳页路由通过覆写 `SsrDocumentHook::apply_to_unrendered` 或 `.with_unrendered_document_hook(...)` 同样生效 |
 | 跳过部分前端路由直出 | `.with_unrendered_routes(["/settings", "/login"])` |
+| 自动注入 CSP Nonce 响应头 | `.with_csp_nonce_header(true)` 或 `.with_csp_policy("...")`（缺省模板自动继承 `SecurityPlugin` 生效 CSP） |
 | 开发期热重载与 Vite 客户端 | `.with_dev_vite()`（监听 `server/` 与 `web/` 下的 `index.html` 并注入 `/@vite/client`） |
 | 构建期离线沙箱冒烟自检 | 调用 `smoke_check_ssr_bundle` / `verify_ssr_bundle_file`（带 `SmokeOptions`）或执行 `<app> web-ssr check <ssr.js> [--request <json>] [--stack-limit <bytes>]` |
 | 自检带上首屏所需数据与栈上限 | `--request` 指向 JSON 对象文件，只读 `url`（须是带协议头的绝对地址，如 `https://example.com/admin`，相对路径报 usage 错误）与 `context.plugins`，用来替换默认的 `http://127.0.0.1/` 与空 plugins；`--stack-limit` 为正整数字节数，覆盖冒烟栈上限（debug 构建默认 1 MiB），传 0 会报 usage 错误 |
@@ -69,25 +70,27 @@ App::new()
 - **`SsrCookiePolicy`**：默认自动剔除框架 `HttpOnly` 认证会话 Cookie（如 `id`、`kxed_session` 及站点覆盖会话 Cookie），防止认证令牌进入 `#__KXED_DATA__` 脱水 JSON；支持 `.allow_cookies(...)`、`.deny_cookies(...)` 与 `.expose_all_cookies(true)`。
 - **响应头与三路 `Set-Cookie`**：自动合并 `render` / `__kxed_ssr_response`、`SsrContributor` 以及 `__kxed_ssr_call` 内 Procedure 调用 `push_response_cookie` 产生的全部 `Set-Cookie`。只要读取到非空 `req.cookies` 就至少附加 `Vary: Cookie`；若请求已鉴权或本次下发了 `Set-Cookie`，强制覆盖 `Cache-Control: private, no-store`。
 - **`KxedSsrContext`**：服务端可读取 `serverOnly.csrfToken` 与当次随机 `serverOnly.cspNonce`；序列化到 `<script id="__KXED_DATA__" type="application/json" nonce="...">` 时强制剥离 `serverOnly`，仅保留 `locale`、`fallbackLocale`、`tenant`、`viewer`、`flags`、`traceId`、`buildId`、`apiVersion` 与标记 `hydrate = true` 的 `plugins[namespace]`，并对 `<`、`>`、`&`、`\u2028`、`\u2029` 执行 XSS 转义。
-- **`SsrContributor` 与 `SsrDocumentHook`**：支持按优先级向 `context.plugins[namespace]` 注入业务数据与响应头/Cookie；`SsrDocumentHook` 提供 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 5 个文档槽位并注入 `csp_nonce`。
+- **`SsrContributor` 与 `SsrDocumentHook`**：支持按优先级向 `context.plugins[namespace]` 注入业务数据与响应头/Cookie；`SsrDocumentHook` 提供 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 5 个文档槽位并注入 `csp_nonce`。覆写 `SsrDocumentHook::apply_to_unrendered() -> true` 或使用 `WebSsrPlugin::with_unrendered_document_hook` 可让指定钩子在 `unrendered_routes` 及 SSR 失败降级壳页同样执行。
+- **动态请求源与自动 CSP Nonce**：渲染上下文 `req.url` 与同源重定向校验默认优先从请求 `RequestOrigin` 解析（复用 `SecurityPlugin` 授信的 `RequestScheme` 与 `TrustedForwardedHost`），请求缺失或非法 `Host` 时回退配置 `origin`。开启 `csp_nonce_header` 后，SSR 响应与未渲染壳页自动在 HTTP `Content-Security-Policy` 响应头注入当次请求 `'nonce-<nonce>'`（支持 `{nonce}` 占位符，未指定模板时自动继承 `SecurityPlugin` 生效 CSP）。
 
 ## 产物校验、离线自检与配置项
 
-启动期同时核验 `web/` 下的 `index.html` 与 `server/` 下的 `ssr.js`、`build-id`（支持 `kxed-vite` 生成的 JSON 清单或 64 位 SHA-256 摘要），静态路由仅暴露 `web/`（内容哈希 `/assets/*` 下发 `immutable`，其余固定文件 `no-cache`），任何对 `server/` 或路径穿越的 HTTP 访问均拒绝。
+启动期同时核验 `web/` 下的 `index.html` 与 `server/` 下的 `ssr.js`、`build-id`（支持 `kxed-vite` 生成的 JSON 清单或 64 位 SHA-256 摘要）。静态路由仅暴露 `web/`，统一返回强 `ETag` 并按 RFC 9110 弱比较响应 `If-None-Match` 304；仅明确内容哈希文件下发 `immutable`，普通连字符文件（如 `/assets/icon-192.png`、`/sw.js`、`/manifest.webmanifest`）下发 `no-cache`，且自动向 `SecurityPlugin` 声明静态目录与根静态文件 CORS 豁免，避免 `Vary: Origin` 破坏 PWA 离线缓存。任何对 `server/` 或路径穿越的 HTTP 访问均拒绝。
 
 `[web_ssr]` 配置项：
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `dir` | 无（必填或 builder 指定） | 构建产物根目录（含 `web/` 与 `server/`） |
-| `origin` | 无（必填或 builder 指定） | 对外合法 HTTP(S) Origin，用于同源重定向校验 |
+| `origin` | 无（缺省回退 `http://127.0.0.1`） | 请求缺少或无法解析 `RequestOrigin` 时使用的兜底 HTTP(S) Origin |
 | `mount_path` | `"/"` | SSR 挂载前缀 |
 | `pool_size` | `min(num_cpus, 4)` | 预热 QuickJS Worker 数量 |
 | `max_concurrency` | `4` | 并发信号量上限 |
 | `max_queued` | `max_concurrency` 的 4 倍 | 名额满时最多排队的请求数，`0` 表示满额立即 `503`；builder 为 `.with_max_queued(n)` |
-| `render_budget` | `"2s"` | 单次请求硬预算（`> 0` 且 `<= 60s`） |
+| `render_timeout` | `"2s"` | 单次请求硬预算（`> 0` 且 `<= 60s`） |
 | `max_memory_bytes` | `67108864`（64 MiB） | 单 Worker 内存上限 |
 | `max_stack_bytes` | `524288`（512 KiB） | 单 Worker JS 调用栈上限 |
 | `max_calls_per_render` | `32` | 单页 `__kxed_ssr_call` 最大次数 |
 | `dev_vite_client` | 无 | 开发期注入的 Vite 客户端脚本路径（如 `/@vite/client`） |
-| `unrendered_routes` | `[]` | 跳过 SSR 直接返回未渲染 `index.html` 的路由前缀 |
+| `csp_nonce_header` | `false` | 是否自动将每请求 `csp_nonce` 注入 HTTP `Content-Security-Policy` 响应头 |
+| `csp_policy` | 无 | 自动 CSP nonce 的基准策略模板（支持 `{nonce}` 占位符，缺省继承 `SecurityPlugin` 生效 CSP） |

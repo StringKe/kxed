@@ -1004,7 +1004,8 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | Config key | 默认值 | 作用说明 | 详细文档 |
 |---|---|---|---|
 | `security.cors.allow_origins` | `[]` | 允许跨域访问的前端 Origin 列表（最多 128 项；填 `["*"]` 时不可同时开启 `allow_credentials`） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.exempt_path_prefixes` | `[]` | 跳过 CORS 的非根路径前缀，最多 64 项。按路径段匹配，无法规范化时不豁免。命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于带内容哈希的静态目录 | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `security.cors.exempt_path_prefixes` | `[]` | 跳过 CORS 的非根路径前缀，最多 64 项。按路径段匹配，无法规范化时不豁免。命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于带内容哈希的静态目录（启用 `WebSsrPlugin` 时自动豁免其静态子目录） | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `security.cors.exempt_paths` | `[]` | 跳过 CORS 的非根规范精确路径，最多 64 项。仅精确匹配，命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于 `/sw.js`、`/manifest.webmanifest` 等根目录静态单文件（启用 `WebSsrPlugin` 时自动豁免） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.allow_credentials` | `false` | 跨域请求是否允许携带 Cookie 与认证头（返回 `Access-Control-Allow-Credentials: true`） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 跨域预检允许的请求头白名单（不支持 `*`，配置后整体替换默认列表） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket 握手 `Origin` 必须与 `Host` 同源或命中 `allow_origins`，缺失或不匹配回 403 | [Security](../../crates/plugins/docs/SECURITY.md) |

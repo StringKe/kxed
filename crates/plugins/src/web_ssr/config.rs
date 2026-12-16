@@ -1,9 +1,12 @@
+use crate::web_ssr::admission::DEFAULT_QUEUE_PER_SLOT;
+use crate::web_ssr::csp::validate_csp_policy;
 use crate::web_ssr::error::WebSsrError;
 use kxed_core::{config_section, ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 use url::Url;
 
 pub const DEFAULT_CONCURRENCY: usize = 4;
@@ -41,6 +44,10 @@ pub struct WebSsrConfig {
     pub max_calls_per_render: usize,
     /// 开发期 Vite 客户端脚本路径或地址（例如 `"/@vite/client"`）。
     pub dev_vite_client: Option<String>,
+    /// 是否自动将每次请求的 `csp_nonce` 注入 HTTP `Content-Security-Policy` 响应头（默认 `false`）。
+    pub csp_nonce_header: bool,
+    /// 启用 `csp_nonce_header` 时使用的基准 CSP 策略模板（支持 `{nonce}` 占位符；缺省时优先继承 `SecurityPlugin` 生效 CSP，否则回退 SSR 默认策略）。
+    pub csp_policy: Option<String>,
 }
 
 impl Default for WebSsrConfig {
@@ -57,8 +64,32 @@ impl Default for WebSsrConfig {
             max_stack_bytes: DEFAULT_STACK_LIMIT_BYTES,
             max_calls_per_render: DEFAULT_MAX_SSR_CALLS,
             dev_vite_client: None,
+            csp_nonce_header: false,
+            csp_policy: None,
         }
     }
+}
+
+/// 由插件 builder 覆盖值与 `[web_ssr]` 配置合并后的运行时资源限额。
+pub(crate) struct ResolvedLimits {
+    pub(crate) pool_size: usize,
+    pub(crate) max_concurrency: usize,
+    pub(crate) max_queued: usize,
+    pub(crate) budget: Duration,
+    pub(crate) max_memory_bytes: usize,
+    pub(crate) max_stack_bytes: usize,
+    pub(crate) max_calls: usize,
+}
+
+#[derive(Default)]
+pub(crate) struct LimitOverrides {
+    pub(crate) pool_size: Option<usize>,
+    pub(crate) max_concurrency: Option<usize>,
+    pub(crate) max_queued: Option<usize>,
+    pub(crate) budget: Option<Duration>,
+    pub(crate) max_memory_bytes: Option<usize>,
+    pub(crate) max_stack_bytes: Option<usize>,
+    pub(crate) max_calls_per_render: Option<usize>,
 }
 
 impl WebSsrConfig {
@@ -67,6 +98,65 @@ impl WebSsrConfig {
             namespace: Self::NAMESPACE,
             message: msg,
         })
+    }
+
+    pub(crate) fn resolve_limits(&self, overrides: &LimitOverrides) -> ResolvedLimits {
+        let pool_size = overrides.pool_size.unwrap_or_else(|| {
+            if self.pool_size > 0 {
+                self.pool_size
+            } else {
+                default_pool_size()
+            }
+        });
+        let max_concurrency = overrides
+            .max_concurrency
+            .unwrap_or(self.max_concurrency.max(DEFAULT_CONCURRENCY.min(1)));
+        let max_queued = overrides
+            .max_queued
+            .or(self.max_queued)
+            .unwrap_or(max_concurrency.saturating_mul(DEFAULT_QUEUE_PER_SLOT))
+            .min(Semaphore::MAX_PERMITS);
+        let budget = overrides.budget.unwrap_or_else(|| {
+            let d = self
+                .render_budget()
+                .unwrap_or_else(|_| Duration::from_millis(DEFAULT_BUDGET_MS));
+            if d.is_zero() {
+                Duration::from_millis(DEFAULT_BUDGET_MS)
+            } else {
+                d
+            }
+        });
+        ResolvedLimits {
+            pool_size,
+            max_concurrency,
+            max_queued,
+            budget,
+            max_memory_bytes: overrides
+                .max_memory_bytes
+                .unwrap_or(self.max_memory_bytes.max(DEFAULT_MEMORY_LIMIT_BYTES)),
+            max_stack_bytes: overrides
+                .max_stack_bytes
+                .unwrap_or(self.max_stack_bytes.max(DEFAULT_STACK_LIMIT_BYTES)),
+            max_calls: overrides.max_calls_per_render.unwrap_or(
+                self.max_calls_per_render
+                    .max(DEFAULT_MAX_SSR_CALLS.min(1)),
+            ),
+        }
+    }
+
+    pub(crate) fn effective_dev_vite_client(
+        &self,
+        dev_vite_enabled: bool,
+        override_client: Option<&str>,
+    ) -> Option<String> {
+        if dev_vite_enabled {
+            override_client
+                .map(str::to_owned)
+                .or_else(|| self.dev_vite_client.clone())
+                .or_else(|| Some("/@vite/client".to_owned()))
+        } else {
+            self.dev_vite_client.clone()
+        }
     }
 }
 
@@ -84,6 +174,7 @@ impl ConfigSection for WebSsrConfig {
             "max_memory_bytes": DEFAULT_MEMORY_LIMIT_BYTES,
             "max_stack_bytes": DEFAULT_STACK_LIMIT_BYTES,
             "max_calls_per_render": DEFAULT_MAX_SSR_CALLS,
+            "csp_nonce_header": false,
         })
     }
 
@@ -132,6 +223,12 @@ impl ConfigSection for WebSsrConfig {
             validate_origin(origin).map_err(|err| ConfigError::Section {
                 namespace: Self::NAMESPACE,
                 message: err.to_string(),
+            })?;
+        }
+        if let Some(policy) = &self.csp_policy {
+            validate_csp_policy(policy).map_err(|message| ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message,
             })?;
         }
         Ok(())

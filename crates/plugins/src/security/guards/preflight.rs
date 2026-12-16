@@ -1,5 +1,6 @@
 use axum::http::header::{ACCESS_CONTROL_REQUEST_METHOD, ORIGIN};
 use axum::http::{Method, Request, Response};
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -8,18 +9,24 @@ use tower::{Layer, Service};
 use tower_http::cors::{Cors, CorsLayer, ResponseFuture};
 
 /// 仅将同时携带 `Origin` 与 `Access-Control-Request-Method` 的预检请求交由 CORS 层直接应答，普通 `OPTIONS` 请求继续进入限流与业务路由；
-/// 命中 `exempt_path_prefixes` 的请求整个绕过 CORS 层。
+/// 命中 `exempt_path_prefixes` 或 `exempt_paths` 的请求整个绕过 CORS 层。
 #[derive(Clone)]
 pub(crate) struct PreflightLayer {
     cors: CorsLayer,
-    exempt: Arc<[String]>,
+    exempt_prefixes: Arc<[String]>,
+    exempt_paths: Arc<BTreeSet<Box<str>>>,
 }
 
 impl PreflightLayer {
-    pub(crate) fn new(cors: CorsLayer, exempt: Vec<String>) -> Self {
+    pub(crate) fn new(
+        cors: CorsLayer,
+        exempt_prefixes: Vec<String>,
+        exempt_paths: BTreeSet<Box<str>>,
+    ) -> Self {
         Self {
             cors,
-            exempt: exempt.into(),
+            exempt_prefixes: exempt_prefixes.into(),
+            exempt_paths: Arc::new(exempt_paths),
         }
     }
 }
@@ -31,7 +38,8 @@ impl<S: Clone> Layer<S> for PreflightLayer {
         PreflightSwitch {
             cors: self.cors.layer(inner.clone()),
             inner,
-            exempt: Arc::clone(&self.exempt),
+            exempt_prefixes: Arc::clone(&self.exempt_prefixes),
+            exempt_paths: Arc::clone(&self.exempt_paths),
         }
     }
 }
@@ -40,18 +48,23 @@ impl<S: Clone> Layer<S> for PreflightLayer {
 pub(crate) struct PreflightSwitch<S> {
     cors: Cors<S>,
     inner: S,
-    exempt: Arc<[String]>,
+    exempt_prefixes: Arc<[String]>,
+    exempt_paths: Arc<BTreeSet<Box<str>>>,
 }
 
 impl<S> PreflightSwitch<S> {
     /// 路径无法规范化时不豁免，避免 `%2f`、点段等写法借道。
     fn is_exempt(&self, path: &str) -> bool {
-        !self.exempt.is_empty()
-            && kxed_core::canonical_path(path).is_some_and(|path| {
-                self.exempt
+        if self.exempt_prefixes.is_empty() && self.exempt_paths.is_empty() {
+            return false;
+        }
+        kxed_core::canonical_path(path).is_some_and(|path| {
+            self.exempt_paths.contains(path.as_ref())
+                || self
+                    .exempt_prefixes
                     .iter()
                     .any(|prefix| kxed_core::matches_path_prefix(&path, prefix))
-            })
+        })
     }
 }
 
