@@ -26,7 +26,11 @@ impl SelectFilter {
             .iter()
             .find(|(option_value, _)| contains_option(value, option_value))
             .map_or("", |(option_value, _)| option_value.as_str());
-        let mut options = vec![SimpleOption::new("", self.placeholder.get(ctx))];
+        let allow_empty = !self.hide_empty.get(ctx);
+        let mut options = Vec::with_capacity(resolved.len() + usize::from(allow_empty));
+        if allow_empty {
+            options.push(SimpleOption::new("", self.placeholder.get(ctx)));
+        }
         for (option_value, label) in &resolved {
             options.push(SimpleOption::new(option_value, label.clone()));
         }
@@ -63,6 +67,9 @@ impl SelectFilter {
             .find(|(option_value, _)| contains_option(value, option_value))
         {
             select = select.value(selected.clone());
+        }
+        if !self.multiple && self.hide_empty.get(ctx) {
+            select = select.required();
         }
         if !filter.is_drafting() {
             select = select.live_with(LiveBinding::new().on_change());

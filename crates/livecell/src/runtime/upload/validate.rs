@@ -1,6 +1,30 @@
-use super::super::RuntimeError;
+use super::super::{credentials::credentials_match, PageState, RuntimeError};
 use super::UploadCredentials;
-use crate::UploadedFile;
+use crate::{UploadedFile, Viewer};
+
+pub(super) fn verify(
+    state: &PageState,
+    credentials: &UploadCredentials,
+    viewer: &Viewer,
+) -> Result<(), RuntimeError> {
+    state.ensure_live()?;
+    if !credentials_match(
+        &state.connection,
+        &state.csrf,
+        &credentials.connection,
+        &credentials.csrf,
+    ) || &state.viewer != viewer
+    {
+        return Err(RuntimeError::Unauthorized);
+    }
+    if state.revision != credentials.revision {
+        return Err(RuntimeError::Revision {
+            expected: state.revision,
+            actual: credentials.revision,
+        });
+    }
+    Ok(())
+}
 
 pub(super) fn validate_upload(
     credentials: &UploadCredentials,

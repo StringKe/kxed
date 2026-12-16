@@ -220,7 +220,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             )
             .await
         };
-        let load_filters = table_def.load_async_filter_options(viewer, language);
+        let load_filters = table_def.load_async_filter_options(viewer, &query, language, false);
         let load_widgets = async {
             if trash {
                 header_widgets.clear();
@@ -258,6 +258,15 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 TableEvent::Reload => {
                     self.sync_list_url(ctx);
                     self.refresh_header_widgets(ctx.viewer()).await;
+                    let table_def = self.resource.table_for(&self.table);
+                    let query = self.table.source_query();
+                    match table_def
+                        .load_async_filter_options(ctx.viewer(), &query, &self.language, true)
+                        .await
+                    {
+                        Ok(updated) => self.filter_options.extend(updated),
+                        Err(error) => notify_error(ctx, &error),
+                    }
                     Ok(())
                 }
                 TableEvent::Unchanged if !self.table.matches_location() => {

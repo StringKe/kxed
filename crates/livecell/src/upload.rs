@@ -1,11 +1,31 @@
 use crate::{LiveResult, Viewer};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
 type UploadFuture = Pin<Box<dyn Future<Output = LiveResult<UploadedFile>> + Send>>;
 type UploadDiscardFuture = Pin<Box<dyn Future<Output = LiveResult> + Send>>;
+type UploadFn = Arc<dyn Fn(UploadRequest, UploadCtx) -> UploadFuture + Send + Sync>;
+
+tokio::task_local! {
+    static CURRENT_UPLOAD_CTX: UploadCtx;
+}
+
+/// 服务端可信上传上下文：由来源页面路径、Fly 资源标识、记录 ID 与控件声明的元数据组成，绝不取自浏览器可控输入。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UploadCtx {
+    pub path: String,
+    pub resource: Option<String>,
+    pub record_id: Option<String>,
+    pub metadata: BTreeMap<String, String>,
+}
+
+/// 在 `UploadHandler` 执行期间读取当前请求的服务端可信 [`UploadCtx`]。
+pub fn current_upload_ctx() -> Option<UploadCtx> {
+    CURRENT_UPLOAD_CTX.try_with(Clone::clone).ok()
+}
 
 #[derive(Clone, Debug)]
 pub struct UploadRequest {
@@ -38,7 +58,7 @@ pub enum UploadLocality {
 
 #[derive(Clone)]
 pub struct UploadHandler {
-    upload: Arc<dyn Fn(UploadRequest) -> UploadFuture + Send + Sync>,
+    upload: UploadFn,
     discard: Option<DiscardFn>,
     locality: UploadLocality,
 }
@@ -51,7 +71,20 @@ impl UploadHandler {
         Fut: Future<Output = LiveResult<UploadedFile>> + Send + 'static,
     {
         Self {
-            upload: Arc::new(move |request| Box::pin(handler(request))),
+            upload: Arc::new(move |request, _context| Box::pin(handler(request))),
+            discard: None,
+            locality: UploadLocality::Unspecified,
+        }
+    }
+
+    /// 接收 [`UploadRequest`] 与服务端可信 [`UploadCtx`] 的上传处理器构造入口（含来源路径、Fly 资源名、记录 ID 与控件元数据）。
+    pub fn new_with_ctx<F, Fut>(handler: F) -> Self
+    where
+        F: Fn(UploadRequest, UploadCtx) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = LiveResult<UploadedFile>> + Send + 'static,
+    {
+        Self {
+            upload: Arc::new(move |request, context| Box::pin(handler(request, context))),
             discard: None,
             locality: UploadLocality::Unspecified,
         }
@@ -78,8 +111,13 @@ impl UploadHandler {
         self
     }
 
-    pub(crate) async fn upload(&self, request: UploadRequest) -> LiveResult<UploadedFile> {
-        (self.upload)(request).await
+    pub(crate) async fn upload_with_context(
+        &self,
+        request: UploadRequest,
+        context: UploadCtx,
+    ) -> LiveResult<UploadedFile> {
+        let fut = (self.upload)(request, context.clone());
+        CURRENT_UPLOAD_CTX.scope(context, fut).await
     }
 
     pub(crate) async fn discard(&self, file: UploadedFile, viewer: Viewer) -> LiveResult {

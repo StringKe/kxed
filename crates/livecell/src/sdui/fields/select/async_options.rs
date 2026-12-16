@@ -5,14 +5,15 @@
 use super::SelectOption;
 use crate::fly::ResourceError;
 use crate::sdui::schema::derived::FieldSet;
+use crate::sdui::schema::nested::{Collector, NestedField};
 use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema};
 use crate::sdui::{PageLanguage, RenderOperation, Viewer};
 use futures_util::future::try_join_all;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 pub(crate) const ASYNC_OPTIONS_KEY: &str = "$async_options";
 
@@ -37,11 +38,7 @@ pub(crate) async fn load_schema_options(
         .with_language(page.locale(), page.catalog());
     let mut fields = FieldSet::default();
     fields.source(schema.clone().into_schema());
-    let loaders: Vec<(String, AsyncOptionsLoader)> = fields
-        .entries(&ctx)
-        .into_iter()
-        .filter_map(|entry| Some((entry.name, entry.field.async_options?)))
-        .collect();
+    let loaders = collect_loaders(fields.entries(&ctx), &ctx);
     if loaders.is_empty() {
         return Ok(Map::new());
     }
@@ -80,13 +77,74 @@ pub(crate) fn serialize_options(options: &[SelectOption], ctx: &ClosureCtx<'_>) 
 }
 
 pub(crate) fn loaded(name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
-    let Some(Value::Object(cache)) = ctx.get(ASYNC_OPTIONS_KEY) else {
+    let Some(Value::Object(cache)) = ctx.get("").and_then(|root| root.get(ASYNC_OPTIONS_KEY))
+    else {
         return Vec::new();
     };
-    let Some(Value::Array(items)) = cache.get(name) else {
+    let items = cache.get(name).or_else(|| {
+        let template = normalize_repeater_key(name);
+        (template != name)
+            .then(|| cache.get(template.as_str()))
+            .flatten()
+    });
+    let Some(Value::Array(items)) = items else {
         return Vec::new();
     };
     items.iter().filter_map(deserialize_option).collect()
+}
+
+fn collect_loaders(
+    initial: Vec<NestedField>,
+    ctx: &ClosureCtx<'_>,
+) -> Vec<(String, AsyncOptionsLoader)> {
+    let mut queue: Vec<NestedField> = initial;
+    let mut seen_templates = BTreeSet::new();
+    let mut seen_loaders = BTreeSet::new();
+    let mut loaders = Vec::new();
+    let mut idx = 0;
+    while idx < queue.len() {
+        let name = queue[idx].name.clone();
+        let scope = queue[idx].scope.clone();
+        let async_loader = queue[idx].field.async_options.clone();
+        let template = queue[idx].field.template_nested.clone();
+        idx += 1;
+        if let Some(loader) = async_loader {
+            if seen_loaders.insert(name.clone()) {
+                loaders.push((name.clone(), loader));
+            }
+        }
+        if let Some(template_render) = template {
+            if seen_templates.insert(name) {
+                let collector = Collector::default();
+                let scoped = if scope.is_empty() {
+                    *ctx
+                } else {
+                    ctx.for_scope(&scope)
+                };
+                let scope_ctx = scoped.collecting_into(&collector);
+                template_render(&scope_ctx);
+                let nested = collector
+                    .into_inner()
+                    .unwrap_or_else(PoisonError::into_inner);
+                queue.extend(nested);
+            }
+        }
+    }
+    loaders
+}
+
+/// 把 `items.0.game_id` / `tags.2` 这类含数组下标的路径归一为 `items.*.game_id` / `tags.*`，匹配模板预加载缓存。
+fn normalize_repeater_key(name: &str) -> String {
+    name.split('.')
+        .map(|segment| {
+            if !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit()) {
+                "*"
+            } else {
+                segment
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 fn deserialize_option(item: &Value) -> Option<SelectOption> {

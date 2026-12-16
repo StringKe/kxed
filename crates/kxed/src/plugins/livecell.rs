@@ -14,7 +14,8 @@ pub use kxed_plugins::livecell::sdui;
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use kxed_plugins::livecell::LiveBrowser;
 pub use kxed_plugins::livecell::{
-    check_asset_directory, content_hash, current_procedures, hooks, idle_metrics, into_live_error,
+    check_asset_directory, content_hash, current_procedures, current_upload_ctx, hooks,
+    idle_metrics, into_live_error,
     kxed_view, mesh, negotiate, not_found_page, page_head_tags, runtime_error_of, runtime_metrics,
     script, sse_response, sse_response_with_heartbeat, store, style, url, AddressError,
     AppCtxLivecell, AssetConfig, AssetDescriptor, AssetDescriptorSource, AssetDirError,
@@ -34,7 +35,7 @@ pub use kxed_plugins::livecell::{
     Procedures, ProtocolError, PushReplay, PushTransport, QueryCtx, RecoveryConfig, RemountReason,
     Remounted, RenderCtx, RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script,
     ScriptOrder, ServerMessage, Slot, SseWriteError, SseWriter, StaticDocumentOptions, StreamAt,
-    StreamItem, StreamSpec, Style, Text, TopicMessage, UploadCredentials, UploadHandler,
+    StreamItem, StreamSpec, Style, Text, TopicMessage, UploadCredentials, UploadCtx, UploadHandler,
     UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer,
     ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND,
     FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,

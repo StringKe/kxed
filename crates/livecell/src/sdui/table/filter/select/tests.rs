@@ -51,3 +51,42 @@ fn select_filter_deduplicates_static_and_async_options_by_value() {
         ]
     );
 }
+
+#[test]
+fn select_filter_disallow_empty_omits_blank_option_and_take_filter_preserves_page() {
+    use crate::sdui::table::TableQuery;
+    use crate::sdui::render_to_string;
+
+    let filter = SelectFilter::make("period")
+        .without_empty()
+        .options([
+            FilterOption::new("today", "今日"),
+            FilterOption::new("d7", "近 7 天"),
+        ]);
+    let state = json!({});
+    let errors = BTreeMap::new();
+    let viewer = crate::sdui::Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(
+        &errors,
+        &state,
+        &viewer,
+        crate::sdui::RenderOperation::Direct,
+        false,
+    );
+    let table_state = TableState::new("report", MemoryRecords::new([]))
+        .with_defaults(TableQuery::new().with_filter("period", json!("today")));
+    let prepared = PreparedFilter::new(&table_state, ctx, vec!["period".to_owned()]);
+    let html = render_to_string(|sink| filter.control(&prepared, sink));
+    assert!(!html.contains("value=\"\""), "empty option must be omitted: {html}");
+    assert!(html.contains("今日") && html.contains("近 7 天"), "{html}");
+
+    let mut q = TableQuery::new()
+        .with_filter("pending_publish", json!("1"))
+        .with_page(3);
+    assert_eq!(q.page(), 3);
+    let without = q.without_filter("pending_publish");
+    assert_eq!(without.page(), 3);
+    assert!(without.filter("pending_publish").is_none());
+    assert_eq!(q.take_filter("pending_publish"), Some(json!("1")));
+    assert_eq!(q.page(), 3);
+}

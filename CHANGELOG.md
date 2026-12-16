@@ -6,6 +6,12 @@
 
 ### 新增
 
+- **Fly/SDUI 交互表单增强：`Repeater` 异步选项、级联 `SelectFilter`、零占位 `FormEffect` 与 `UploadCtx`（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
+  - 修复 `Repeater`（`Stacked` / `Table` / `Simple`）行内 `Select::options_async` 失效问题：空表单收集阶段自动展开 Repeater 模板行并按通配路径（如 `items.*.game_id`）缓存，行内渲染从表单根 `$async_options` 命中。
+  - `TableQuery` 新增保留当前分页/游标的 `take_filter` 与 `without_filter`（`clear_filter` 保持重置页码不变）；`SelectFilter` 新增 `without_empty` / `without_empty_if` 控制空值清空项，并与 `FilterField` 共同新增 `options_async_with_query` 传入当前 `TableQuery`（列表筛选变化时自动级联刷新）。
+  - 新增零视觉占位、严格满足 Alpine CSP 的声明式表单联动组件 `FormEffect`（`watch` / `clear` / `clear_fields` / `set` / `map_field` / `map_field_with` / `fill_fields` / `fill_fields_with` / `run_on_init` / `visible` / `hidden` / `hidden_if`），默认编辑页初载不覆盖已有值。
+  - 新增服务端可信上传上下文 `UploadCtx`、`current_upload_ctx()`、`UploadHandler::new_with_ctx` 及 `FileUpload::upload_context` / `ImageUpload::upload_context`；Fly 新建/编辑页自动注入 `resource` 与 `record_id`。
+
 - **`seaorm::audit` 补充 `DateTimeUtc` 微秒截断与 RFC 3339 / Unix 互转（`kxed-plugins`、`kxed`：`seaorm`）**。`kxed::audit`（`kxed_plugins::seaorm::audit`）新增 `truncate_micros`、`from_unix_secs`、`from_unix_micros`、`to_unix_secs`、`to_unix_micros`、`from_system_time`、`to_system_time`、`parse_rfc3339`、`parse_rfc3339_lenient` 与 `format_rfc3339_utc`，底层复用 `kxed::utils::time` 原语，统一 `DATETIME(6)` 精度与 UTC `Z` 格式化。
 
 - **Cron `.heartbeat()` 完整化与受管结构化周期心跳（`kxed-core`、`kxed-runtime`、`kxed`）**。

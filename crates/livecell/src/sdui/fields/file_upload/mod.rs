@@ -148,6 +148,7 @@ pub(super) struct UploadCore {
     pub(super) local_preview: bool,
     pub(super) limits: Limits,
     pub(super) view: View,
+    pub(super) context: Vec<(Closure<String>, Closure<String>)>,
 }
 
 impl UploadCore {
@@ -161,6 +162,7 @@ impl UploadCore {
             local_preview: false,
             limits: Limits::default(),
             view: View::new(),
+            context: Vec::new(),
         }
     }
 }

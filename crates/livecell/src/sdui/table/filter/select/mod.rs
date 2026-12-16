@@ -10,18 +10,68 @@ use crate::sdui::RenderSink;
 pub(crate) const ASYNC_FILTER_OPTIONS_KEY: &str = "$async_filter_options";
 
 #[cfg(feature = "fly")]
-pub(crate) type AsyncFilterOptionsLoader = std::sync::Arc<
-    dyn Fn(
-            &crate::sdui::Viewer,
-        ) -> std::pin::Pin<
-            Box<
-                dyn std::future::Future<
-                        Output = Result<Vec<FilterOption>, crate::fly::ResourceError>,
-                    > + Send,
-            >,
-        > + Send
+type FilterOptionsFuture = std::pin::Pin<
+    Box<
+        dyn std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
+            + Send,
+    >,
+>;
+
+#[cfg(feature = "fly")]
+type FilterOptionsFn = std::sync::Arc<
+    dyn Fn(&crate::sdui::Viewer, &crate::sdui::table::TableQuery) -> FilterOptionsFuture
+        + Send
         + Sync,
 >;
+
+#[cfg(feature = "fly")]
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct AsyncFilterOptionsLoader {
+    load: FilterOptionsFn,
+    depends_on_query: bool,
+}
+
+#[cfg(feature = "fly")]
+impl AsyncFilterOptionsLoader {
+    pub(crate) fn viewer_only<F, Fut>(loader: F) -> Self
+    where
+        F: Fn(&crate::sdui::Viewer) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        Self {
+            load: std::sync::Arc::new(move |viewer, _query| Box::pin(loader(viewer))),
+            depends_on_query: false,
+        }
+    }
+
+    pub(crate) fn with_query<F, Fut>(loader: F) -> Self
+    where
+        F: Fn(&crate::sdui::Viewer, &crate::sdui::table::TableQuery) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        Self {
+            load: std::sync::Arc::new(move |viewer, query| Box::pin(loader(viewer, query))),
+            depends_on_query: true,
+        }
+    }
+
+    pub(crate) fn depends_on_query(&self) -> bool {
+        self.depends_on_query
+    }
+
+    pub(crate) fn call(
+        &self,
+        viewer: &crate::sdui::Viewer,
+        query: &crate::sdui::table::TableQuery,
+    ) -> FilterOptionsFuture {
+        (self.load)(viewer, query)
+    }
+}
 
 /// 下拉筛选器的一个选项。
 #[derive(Clone)]
@@ -74,6 +124,7 @@ pub struct SelectFilter {
     async_options: Option<AsyncFilterOptionsLoader>,
     multiple: bool,
     searchable: bool,
+    hide_empty: Closure<bool>,
     placeholder: Closure<String>,
     tier: FilterTier,
 }
@@ -89,6 +140,7 @@ impl SelectFilter {
             async_options: None,
             multiple: false,
             searchable: false,
+            hide_empty: Closure::value(false),
             placeholder: crate::sdui::i18n::msg("sdui-all"),
             tier: FilterTier::Basic,
         }
@@ -114,7 +166,21 @@ impl SelectFilter {
             + Send
             + 'static,
     {
-        self.async_options = Some(std::sync::Arc::new(move |viewer| Box::pin(loader(viewer))));
+        self.async_options = Some(AsyncFilterOptionsLoader::viewer_only(loader));
+        self
+    }
+
+    /// 级联异步动态筛选选项：接收当前 `Viewer` 与列表 `TableQuery`，并在筛选变化重载列表时自动刷新选项。
+    #[cfg(feature = "fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+    pub fn options_async_with_query<F, Fut>(mut self, loader: F) -> Self
+    where
+        F: Fn(&crate::sdui::Viewer, &crate::sdui::table::TableQuery) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        self.async_options = Some(AsyncFilterOptionsLoader::with_query(loader));
         self
     }
 
@@ -130,9 +196,20 @@ impl SelectFilter {
         self
     }
 
-    /// 空值选项的文字，选中它等于清掉这一维。多选时不出现。
+    /// 空值选项的文字，选中它等于清掉这一维。多选或禁用空项时不出现。
     pub fn placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
         self.placeholder = placeholder.into_closure();
+        self
+    }
+
+    /// 隐藏单选下拉的空值清空项（适用于配合 `table_defaults` 必选单一档位的筛选器）。
+    pub fn without_empty(self) -> Self {
+        self.without_empty_if(true)
+    }
+
+    /// 按条件隐藏单选下拉的空值清空项。
+    pub fn without_empty_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
+        self.hide_empty = hidden.into_closure();
         self
     }
 

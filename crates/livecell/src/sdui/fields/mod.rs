@@ -7,6 +7,7 @@ mod chip;
 mod choice;
 mod code_editor;
 mod file_upload;
+mod form_effect;
 mod hidden;
 mod hint_action;
 mod key_value;
@@ -49,6 +50,7 @@ pub use code_editor::{CodeEditor, CodeSyntax};
 pub use file_upload::{
     FilePanelLayout, FileUpload, ImageUpload, IntoAccept, DEFAULT_IMAGE_MIME_TYPES,
 };
+pub use form_effect::FormEffect;
 pub use hidden::Hidden;
 pub use key_value::{KeyValue, KeyValueEntry};
 pub use markdown::{MarkdownButton, MarkdownEditor};

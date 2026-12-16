@@ -5,7 +5,8 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use kxed_livecell::LiveBrowser;
 pub use kxed_livecell::{
-    batch, check_asset_directory, content_hash, current_procedures, diff_blocks, diff_keyed_list,
+    batch, check_asset_directory, content_hash, current_procedures, current_upload_ctx,
+    diff_blocks, diff_keyed_list,
     effect, escape_attr_into, escape_text_into, is_safe_attr_name, is_safe_url, kxed_view, memo,
     on_cleanup, signal, view, with_runtime, AddressError, AssetCollector, AssetDescriptor,
     AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource,
@@ -25,7 +26,7 @@ pub use kxed_livecell::{
     QueryCtx, ReactiveLimits, RemountReason, Remounted, RenderCtx, RenderOperation, RenderSink,
     RenderSsr, RenderSsrExt, RuntimeError, ScopedRuntime, Script, ScriptOrder, ServerMessage,
     Signal, Slot, SlotId, StaticDocumentOptions, StreamAt, StreamItem, StreamSpec, Style,
-    TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
+    TopicMessage, UploadCredentials, UploadCtx, UploadHandler, UploadLocality, UploadRequest,
     UploadReservation, UploadTokenKey, UploadedFile, View, ViewAsset, Viewer, ViewerProfile,
     ViewerTenant, WireTemplateDef, WireTemplateId, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD,
     FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,

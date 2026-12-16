@@ -201,6 +201,18 @@ impl TableQuery {
         self.reset_pagination();
     }
 
+    /// 取出并移除指定筛选键，保留当前页码与游标（供服务端拆解自定义筛选后继续翻页）。
+    pub fn take_filter(&mut self, name: &str) -> Option<Value> {
+        self.filters.remove(name)
+    }
+
+    /// 返回移除了指定筛选键的查询副本，保留当前页码与游标。
+    pub fn without_filter(&self, name: &str) -> Self {
+        let mut next = self.clone();
+        next.filters.remove(name);
+        next
+    }
+
     pub fn clear_filters(&mut self) {
         self.filters.clear();
         self.reset_pagination();

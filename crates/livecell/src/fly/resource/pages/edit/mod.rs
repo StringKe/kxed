@@ -302,6 +302,10 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                     )
                 };
                 let body = Lazy::new(|s| {
+                    crate::store::rendered::upload_page(
+                        Some(self.routes.key().to_owned()),
+                        self.id.as_ref().map(ToString::to_string),
+                    );
                     render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
                     hook_bridge::wrap_edit_body(&self.resource, &ctx, &self.record, form, s);
                 });

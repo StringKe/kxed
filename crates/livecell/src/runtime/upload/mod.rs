@@ -1,7 +1,7 @@
 use super::counters::HandlerOutcome;
-use super::{opaque_token, LivecellRuntime, PageCell, PageState, RuntimeError};
-use crate::store::rendered::allows_direct_upload;
-use crate::{LiveErrorKind, UploadRequest, UploadedFile, Viewer};
+use super::{opaque_token, LivecellRuntime, PageCell, RuntimeError};
+use crate::store::rendered::{allows_direct_upload, upload_context_of};
+use crate::{LiveErrorKind, UploadCtx, UploadRequest, UploadedFile, Viewer};
 use std::sync::Arc;
 
 mod budget;
@@ -13,7 +13,7 @@ pub use budget::UploadReservation;
 pub(super) use pending::PendingUploads;
 pub use pending::UploadCredentials;
 pub use token::UploadTokenKey;
-use validate::{validate_result, validate_upload};
+use validate::{validate_result, validate_upload, verify};
 
 impl LivecellRuntime {
     pub async fn upload(
@@ -35,9 +35,12 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        self.verify_bounded(&page, &credentials, viewer, false)
+        let context = self
+            .verify_bounded(&page, &credentials, viewer, false)
             .await?;
-        let uploaded = self.run_handler(&credentials, bytes, viewer).await?;
+        let uploaded = self
+            .run_handler(&credentials, bytes, viewer, context)
+            .await?;
         if let Err(error) = self.recheck(&page, &credentials, viewer).await {
             let _ = self.upload_discard(uploaded, viewer).await;
             return Err(error);
@@ -51,6 +54,7 @@ impl LivecellRuntime {
         credentials: &UploadCredentials,
         bytes: Vec<u8>,
         viewer: &Viewer,
+        context: UploadCtx,
     ) -> Result<UploadedFile, RuntimeError> {
         let handler = self
             .inner
@@ -61,14 +65,17 @@ impl LivecellRuntime {
             .ok_or(RuntimeError::UploadUnavailable)?;
         let started = std::time::Instant::now();
         let uploaded = handler
-            .upload(UploadRequest {
-                page: credentials.page.clone(),
-                field: credentials.field.clone(),
-                name: credentials.name.clone(),
-                content_type: credentials.content_type.clone(),
-                bytes,
-                viewer: viewer.clone(),
-            })
+            .upload_with_context(
+                UploadRequest {
+                    page: credentials.page.clone(),
+                    field: credentials.field.clone(),
+                    name: credentials.name.clone(),
+                    content_type: credentials.content_type.clone(),
+                    bytes,
+                    viewer: viewer.clone(),
+                },
+                context,
+            )
             .await;
         let nanos = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         let counters = &self.inner.counters;
@@ -155,7 +162,7 @@ impl LivecellRuntime {
         credentials: &UploadCredentials,
         viewer: &Viewer,
         direct: bool,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<UploadCtx, RuntimeError> {
         page.authorize(&credentials.connection, &credentials.csrf, viewer)?;
         self.authorize_page(page, viewer).await?;
         let state = self.lock_bounded(page, &credentials.page).await?;
@@ -163,7 +170,9 @@ impl LivecellRuntime {
         if direct && !allows_direct_upload(&state.collections, &credentials.field) {
             return Err(RuntimeError::Forbidden);
         }
-        self.inner.touch_page(&state.session, &credentials.page)
+        let context = upload_context_of(&state.collections, page.route().0, &credentials.field);
+        self.inner.touch_page(&state.session, &credentials.page)?;
+        Ok(context)
     }
 
     /// handler 已经写完字节：判 404 会诱导重试并产生重复上传副作用，因此 handler 之后的 page 丢失独立成 UploadRaced。
@@ -198,12 +207,40 @@ impl LivecellRuntime {
         bytes: Vec<u8>,
         viewer: &Viewer,
     ) -> Result<UploadedFile, RuntimeError> {
+        let context = self.resolve_upload_context(&credentials).await;
+        self.upload_via_handler_with_context(credentials, bytes, viewer, context)
+            .await
+    }
+
+    /// 显式携带 [`UploadCtx`] 的处理器执行入口（适用于跨节点转发上传场景）。
+    pub async fn upload_via_handler_with_context(
+        &self,
+        credentials: UploadCredentials,
+        bytes: Vec<u8>,
+        viewer: &Viewer,
+        context: UploadCtx,
+    ) -> Result<UploadedFile, RuntimeError> {
         validate_upload(
             &credentials,
             bytes.len(),
             self.inner.config.max_upload_bytes,
         )?;
-        self.run_handler(&credentials, bytes, viewer).await
+        self.run_handler(&credentials, bytes, viewer, context).await
+    }
+
+    async fn resolve_upload_context(&self, credentials: &UploadCredentials) -> UploadCtx {
+        let page = self
+            .inner
+            .pages
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&credentials.page)
+            .cloned();
+        let Some(page) = page else {
+            return UploadCtx::default();
+        };
+        let state = page.lock().await;
+        upload_context_of(&state.collections, page.route().0, &credentials.field)
     }
 
     /// 转发上传的第一段：owner 校验凭据并挂起票据，字节由接入节点本地接收。
@@ -307,28 +344,4 @@ impl LivecellRuntime {
         let page = entry.page.upgrade().ok_or(RuntimeError::UploadRaced)?;
         self.recheck(&page, &entry.credentials, viewer).await
     }
-}
-
-fn verify(
-    state: &PageState,
-    credentials: &UploadCredentials,
-    viewer: &Viewer,
-) -> Result<(), RuntimeError> {
-    state.ensure_live()?;
-    if !super::credentials::credentials_match(
-        &state.connection,
-        &state.csrf,
-        &credentials.connection,
-        &credentials.csrf,
-    ) || &state.viewer != viewer
-    {
-        return Err(RuntimeError::Unauthorized);
-    }
-    if state.revision != credentials.revision {
-        return Err(RuntimeError::Revision {
-            expected: state.revision,
-            actual: credentials.revision,
-        });
-    }
-    Ok(())
 }

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
-    nested::{register_direct_upload, register_rendered},
+    nested::{register_direct_upload, register_rendered, register_upload_context},
     Closure, ClosureCtx, ElementKind, PreparedField,
 };
 use crate::sdui::store::rendered::RenderedCollection;
@@ -36,6 +36,18 @@ pub(super) fn render_upload(
     let target = prepared.wire_target(&prepared.name);
     if core.direct && core.presign_url.is_none() && interactive && visible {
         register_direct_upload(parent_ctx, &target);
+    }
+    if interactive && visible && !core.context.is_empty() {
+        let mut metadata = std::collections::BTreeMap::new();
+        for (key, value) in &core.context {
+            let k = key.get(&ctx);
+            if !k.is_empty() {
+                metadata.insert(k, value.get(&ctx));
+            }
+        }
+        if !metadata.is_empty() {
+            register_upload_context(parent_ctx, &target, metadata);
+        }
     }
     let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());
     let list = core.view.list(

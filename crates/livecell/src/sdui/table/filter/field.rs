@@ -150,7 +150,21 @@ impl FilterField {
             + Send
             + 'static,
     {
-        self.async_options = Some(std::sync::Arc::new(move |viewer| Box::pin(loader(viewer))));
+        self.async_options = Some(AsyncFilterOptionsLoader::viewer_only(loader));
+        self
+    }
+
+    /// 级联异步动态选项：接收当前 `Viewer` 与列表 `TableQuery`，筛选变化时随列表重载自动刷新。
+    #[cfg(feature = "fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+    pub fn options_async_with_query<F, Fut>(mut self, loader: F) -> Self
+    where
+        F: Fn(&crate::sdui::Viewer, &crate::sdui::table::TableQuery) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        self.async_options = Some(AsyncFilterOptionsLoader::with_query(loader));
         self
     }
 

@@ -58,6 +58,18 @@ impl FileUpload {
         self
     }
 
+    /// 附带服务端可信上传上下文键值（渲染期求值并留存在服务端，交由 `UploadHandler::new_with_ctx` 或 `current_upload_ctx()` 读取）。
+    pub fn upload_context(
+        mut self,
+        key: impl IntoClosure<String>,
+        value: impl IntoClosure<String>,
+    ) -> Self {
+        self.core
+            .context
+            .push((key.into_closure(), value.into_closure()));
+        self
+    }
+
     /// 单文件体积上限，单位 KB。超限的描述符渲染成被拒说明，前后端同步拦截。
     pub fn max_size(mut self, kilobytes: impl IntoClosure<u64>) -> Self {
         let kb = kilobytes.into_closure();

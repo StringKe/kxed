@@ -107,4 +107,6 @@ pub use store::{
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use testing::LiveBrowser;
 pub use testing::LiveTest;
-pub use upload::{UploadHandler, UploadLocality, UploadRequest, UploadedFile};
+pub use upload::{
+    current_upload_ctx, UploadCtx, UploadHandler, UploadLocality, UploadRequest, UploadedFile,
+};

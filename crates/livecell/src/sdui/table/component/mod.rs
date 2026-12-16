@@ -239,7 +239,9 @@ impl Table {
     pub(crate) async fn load_async_filter_options(
         &self,
         viewer: &Viewer,
+        query: &crate::sdui::table::TableQuery,
         page: &impl crate::sdui::PageLanguage,
+        only_query_dependent: bool,
     ) -> Result<serde_json::Map<String, Value>, crate::fly::ResourceError> {
         let mut seen = std::collections::BTreeSet::new();
         let mut loaders = Vec::new();
@@ -256,6 +258,9 @@ impl Table {
                     .filter_map(|field| field.async_options_loader()),
             )
         {
+            if only_query_dependent && !loader.depends_on_query() {
+                continue;
+            }
             if seen.insert(key.clone()) {
                 loaders.push((key, loader));
             }
@@ -264,7 +269,7 @@ impl Table {
             return Ok(serde_json::Map::new());
         }
         let futures = loaders.into_iter().map(|(key, loader)| {
-            let future = loader(viewer);
+            let future = loader.call(viewer, query);
             async move { Ok::<_, crate::fly::ResourceError>((key, future.await?)) }
         });
         let resolved = futures_util::future::try_join_all(futures).await?;

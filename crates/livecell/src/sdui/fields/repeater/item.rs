@@ -137,3 +137,32 @@ pub(super) fn stored_items<'a>(ctx: &ClosureCtx<'a>, name: &str) -> &'a [Value] 
         _ => &[],
     }
 }
+
+#[cfg(feature = "fly")]
+impl super::Repeater {
+    /// 按模板作用域 `<name>.*` 渲染一次虚拟行，供 `Select::options_async` 在空表单时也能收集行内字段。
+    pub(super) fn collect_template_fields(&self, ctx: &ClosureCtx<'_>) {
+        let prepared = self.field.prepare(ctx);
+        let scope = format!("{}.*", prepared.name);
+        let item_ctx = ctx.for_scope(&scope);
+        let _ = crate::sdui::render_to_string(|sink| match self.layout() {
+            super::RepeaterLayout::Simple => {
+                if let Some(build) = self.simple_item() {
+                    let scope_ctx = ctx.for_scope(&prepared.name);
+                    build(&scope).render_schema(&scope_ctx, sink);
+                }
+            }
+            super::RepeaterLayout::Table => {
+                for column in &self.columns {
+                    column.schema.get(&item_ctx).render(&item_ctx, sink);
+                }
+            }
+            super::RepeaterLayout::Stacked => {
+                self.item_schema().get(&item_ctx).render(&item_ctx, sink);
+                for item in &self.items {
+                    item.schema.get(&item_ctx).render(&item_ctx, sink);
+                }
+            }
+        });
+    }
+}

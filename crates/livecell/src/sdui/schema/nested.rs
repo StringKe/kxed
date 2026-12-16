@@ -79,6 +79,17 @@ pub(crate) fn register_direct_upload(ctx: &ClosureCtx<'_>, target: &str) {
     }
 }
 
+/// 上传目标 `target` 附带服务端可信元数据。收集渲染不登记，理由同上。
+pub(crate) fn register_upload_context(
+    ctx: &ClosureCtx<'_>,
+    target: &str,
+    metadata: std::collections::BTreeMap<String, String>,
+) {
+    if !collecting(ctx) {
+        crate::sdui::store::rendered::upload_context(target, metadata);
+    }
+}
+
 /// 字段 `name` 按禁用或只读渲染：runtime 丢弃浏览器发来的、落在这条路径上或其下的写入。收集渲染不登记，理由同上。
 pub(crate) fn register_locked(ctx: &ClosureCtx<'_>, name: &str) {
     if !collecting(ctx) {

@@ -109,11 +109,22 @@ impl Repeater {
     pub(super) fn with_nested(mut self) -> Self {
         let mut snapshot = self.clone();
         snapshot.field.nested = None;
+        #[cfg(feature = "fly")]
+        {
+            snapshot.field.template_nested = None;
+        }
+        let nested_snapshot = snapshot.clone();
         self.field.nested = Some(Arc::new(move |ctx: &ClosureCtx<'_>| {
             let _ = crate::sdui::render_to_string(|sink| {
-                snapshot.render_with_context(ctx, sink);
+                nested_snapshot.render_with_context(ctx, sink);
             });
         }));
+        #[cfg(feature = "fly")]
+        {
+            self.field.template_nested = Some(Arc::new(move |ctx: &ClosureCtx<'_>| {
+                snapshot.collect_template_fields(ctx);
+            }));
+        }
         self
     }
 

@@ -24,6 +24,13 @@ pub enum RenderedCollection {
     Locked(BTreeSet<String>),
     /// 这次渲染出可用直传选择框的全部上传目标（浏览器在 `X-Kxed-Upload-Field` 里回传的原文），整组登记在 `:direct_uploads` 一个键下；直传授权只签给其中的目标。
     DirectUploads(BTreeSet<String>),
+    /// 当前页面声明的上传来源资源与记录 ID，登记在 `:upload_page` 下。
+    UploadPage {
+        resource: Option<String>,
+        record_id: Option<String>,
+    },
+    /// 按上传目标键登记的控件级只读元数据，整组登记在 `:upload_contexts` 下供 `UploadHandler` 读取。
+    UploadContexts(BTreeMap<String, BTreeMap<String, String>>),
 }
 
 /// `Copies` 登记所在的路径后缀。
@@ -34,6 +41,10 @@ pub(crate) const OPTIONS_SUFFIX: &str = ":options";
 pub(crate) const LOCKED_KEY: &str = ":locked";
 /// `DirectUploads` 登记所在的键。
 pub(crate) const DIRECT_UPLOADS_KEY: &str = ":direct_uploads";
+/// `UploadPage` 登记所在的键。
+pub(crate) const UPLOAD_PAGE_KEY: &str = ":upload_page";
+/// `UploadContexts` 登记所在的键。
+pub(crate) const UPLOAD_CONTEXTS_KEY: &str = ":upload_contexts";
 
 pub type RenderedCollections = BTreeMap<String, RenderedCollection>;
 
@@ -129,6 +140,55 @@ pub(crate) fn allows_direct_upload(collections: &RenderedCollections, target: &s
     )
 }
 
+/// 登记当前渲染页面所属的资源名与记录 ID（Fly 新建/编辑页自动调用）。
+pub fn upload_page(resource: Option<String>, record_id: Option<String>) {
+    register(
+        UPLOAD_PAGE_KEY,
+        RenderedCollection::UploadPage {
+            resource,
+            record_id,
+        },
+    );
+}
+
+/// 为上传目标 `target` 登记服务端可信控件元数据。
+pub fn upload_context(target: &str, metadata: BTreeMap<String, String>) {
+    if metadata.is_empty() {
+        return;
+    }
+    register(
+        UPLOAD_CONTEXTS_KEY,
+        RenderedCollection::UploadContexts(BTreeMap::from([(target.to_string(), metadata)])),
+    );
+}
+
+/// 从最近一次渲染登记中拼出指定上传目标的 [`crate::UploadCtx`]。
+pub(crate) fn upload_context_of(
+    collections: &RenderedCollections,
+    path: &str,
+    target: &str,
+) -> crate::UploadCtx {
+    let (resource, record_id) = match collections.get(UPLOAD_PAGE_KEY) {
+        Some(RenderedCollection::UploadPage {
+            resource,
+            record_id,
+        }) => (resource.clone(), record_id.clone()),
+        _ => (None, None),
+    };
+    let metadata = match collections.get(UPLOAD_CONTEXTS_KEY) {
+        Some(RenderedCollection::UploadContexts(entries)) => {
+            entries.get(target).cloned().unwrap_or_default()
+        }
+        _ => BTreeMap::new(),
+    };
+    crate::UploadCtx {
+        path: path.to_owned(),
+        resource,
+        record_id,
+        metadata,
+    }
+}
+
 /// 本次渲染里已按声明值登记在 `path` 的集合。
 pub(super) fn declared(path: &str) -> Option<Vec<Value>> {
     RENDERED.with(|cell| match cell.borrow().as_ref()?.get(path)? {
@@ -151,6 +211,18 @@ pub fn register(path: &str, collection: RenderedCollection) {
                 RenderedCollection::DirectUploads(more),
             ) => {
                 paths.extend(more.iter().cloned());
+                return;
+            }
+            (
+                Some(RenderedCollection::UploadContexts(existing)),
+                RenderedCollection::UploadContexts(more),
+            ) => {
+                for (target, meta) in more {
+                    existing
+                        .entry(target.clone())
+                        .or_default()
+                        .extend(meta.iter().map(|(k, v)| (k.clone(), v.clone())));
+                }
                 return;
             }
             _ => {}

@@ -309,3 +309,70 @@ async fn host_limits_replace_the_default_pending_upload_ceiling() {
         })
     );
 }
+
+#[tokio::test]
+async fn upload_handler_receives_trusted_page_and_field_context() {
+    use crate::{current_upload_ctx, RenderSsr, UploadCtx};
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    struct ContextUploadPage;
+    impl LiveComponent for ContextUploadPage {
+        fn render<'a>(&'a self, _ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
+            crate::store::rendered::upload_page(Some("banners".to_owned()), Some("99".to_owned()));
+            crate::store::rendered::upload_context(
+                "field:banner_image",
+                BTreeMap::from([("site_id".to_owned(), "42".to_owned())]),
+            );
+            crate::view! { <div>"upload"</div> }
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    let seen = Arc::new(Mutex::new(Vec::<(UploadCtx, Option<UploadCtx>)>::new()));
+    let seen_ref = seen.clone();
+    runtime.set_upload_handler(UploadHandler::new_with_ctx(move |_req, ctx| {
+        let seen_ref = seen_ref.clone();
+        async move {
+            let scoped = current_upload_ctx();
+            seen_ref.lock().unwrap().push((ctx, scoped));
+            Ok(UploadedFile {
+                token: "banners/99.png".to_owned(),
+                name: "banner.png".to_owned(),
+                content_type: "image/png".to_owned(),
+                size: 3,
+            })
+        }
+    }));
+    runtime
+        .page("/admin/banners/99/edit", || ContextUploadPage)
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime
+        .mount("/admin/banners/99/edit", None, viewer.clone())
+        .await
+        .unwrap();
+    let mut creds = credentials(&mounted);
+    creds.field = "field:banner_image".to_owned();
+    runtime
+        .upload(creds.clone(), b"png".to_vec(), &viewer)
+        .await
+        .unwrap();
+    runtime
+        .upload_via_handler(creds, b"png".to_vec(), &viewer)
+        .await
+        .unwrap();
+
+    let expected = UploadCtx {
+        path: "/admin/banners/99/edit".to_owned(),
+        resource: Some("banners".to_owned()),
+        record_id: Some("99".to_owned()),
+        metadata: BTreeMap::from([("site_id".to_owned(), "42".to_owned())]),
+    };
+    let captured = seen.lock().unwrap();
+    assert_eq!(captured.len(), 2);
+    for (arg_ctx, scoped_ctx) in captured.iter() {
+        assert_eq!(arg_ctx, &expected);
+        assert_eq!(scoped_ctx.as_ref(), Some(&expected));
+    }
+}

@@ -114,6 +114,9 @@ pub struct Field {
     pub copy_label: Closure<String>,
     /// 容器字段的子字段来源，批量 validator 与 dehydrator 据此逐条执行子字段声明。
     pub(crate) nested: Option<NestedRender>,
+    /// 容器字段的模板行收集入口，用于在空表单下也为 `Select::options_async` 预加载行内选项。
+    #[cfg(feature = "fly")]
+    pub(crate) template_nested: Option<NestedRender>,
     pub(crate) derived_entry: DerivedEntryKind,
 }
 
@@ -185,6 +188,8 @@ impl Field {
             copyable: Closure::value(false),
             copy_label: crate::sdui::i18n::msg("sdui-copy"),
             nested: None,
+            #[cfg(feature = "fly")]
+            template_nested: None,
             derived_entry,
         }
     }

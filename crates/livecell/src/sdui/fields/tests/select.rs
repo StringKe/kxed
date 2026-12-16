@@ -228,3 +228,64 @@ async fn select_options_async_loads_concurrently_and_injects_into_render() {
     assert!(html.contains("Tech"), "{html}");
     assert!(html.contains("China"), "{html}");
 }
+
+#[cfg(feature = "fly")]
+#[tokio::test]
+async fn repeater_select_options_async_loads_on_empty_form_and_resolves_for_every_row() {
+    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::fields::{FormEffect, Repeater, RepeaterColumn};
+    use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::{Language, RenderOperation, Schema, Viewer};
+    use serde_json::{json, Map, Value};
+    use std::collections::BTreeMap;
+
+    let schema = Schema::new()
+        .component(
+            Repeater::make("items").table([RepeaterColumn::new("Game").component(
+                Select::make("game_id").options_async(|_viewer| async {
+                    Ok(vec![
+                        SelectOption::new("g1", "Star Quest"),
+                        SelectOption::new("g2", "Neon Drift"),
+                    ])
+                }),
+            )]),
+        )
+        .component(
+            Repeater::make("tags").simple(|name| {
+                Select::make(name.to_owned()).options_async(|_viewer| async {
+                    Ok(vec![SelectOption::new("hot", "Hot Tag")])
+                })
+            }),
+        )
+        .component(
+            FormEffect::watch("target_key")
+                .clear("invite_domain")
+                .map_field("platform", BTreeMap::from([("s1".into(), json!("igaming"))])),
+        );
+
+    let viewer = Viewer::anonymous();
+    let lang = Language::default();
+    let loaded = load_schema_options(&schema, &viewer, &lang)
+        .await
+        .expect("empty form must still collect repeater template async_options");
+    assert!(loaded.contains_key("items.*.game_id"), "{loaded:?}");
+    assert!(loaded.contains_key("tags.*"), "{loaded:?}");
+
+    let mut state = Map::new();
+    state.insert(ASYNC_OPTIONS_KEY.to_string(), Value::Object(loaded));
+    state.insert(
+        "items".to_string(),
+        json!([{"id": "r0", "game_id": "g1"}, {"id": "r1", "game_id": "g2"}]),
+    );
+    state.insert("tags".to_string(), json!(["hot"]));
+    let state = Value::Object(state);
+    let errors = BTreeMap::new();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = schema.render_to_string(&ctx);
+
+    assert!(html.contains("Star Quest"), "{html}");
+    assert!(html.contains("Neon Drift"), "{html}");
+    assert!(html.contains("Hot Tag"), "{html}");
+    assert!(html.contains("data-kxed-form-effect="), "{html}");
+    assert!(html.contains("x-data=\"kxedFormEffect()\""), "{html}");
+}

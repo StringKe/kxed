@@ -325,6 +325,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                     )
                 };
                 let body = Lazy::new(|s| {
+                    crate::store::rendered::upload_page(Some(self.routes.key().to_owned()), None);
                     render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
                     hook_bridge::wrap_create_body(&self.resource, &ctx, form, s);
                 });
