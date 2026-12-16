@@ -1,3 +1,4 @@
+pub(crate) use super::redirect::validate_http_url;
 use super::OAuthError;
 use kxed_core::SecretString;
 use std::time::Duration;
@@ -43,8 +44,12 @@ pub struct OAuthProviderConfig {
     pub issuer: Option<String>,
     /// 额外接受的 `iss` 值（如 Google 历史兼容的 `"accounts.google.com"`）。
     pub additional_issuers: Vec<String>,
-    /// 授权码回调 URI；仅做移动端 ID Token 直换验签时可为空。
+    /// 授权码回调 URI；仅做移动端 ID Token 直换验签或全量按次覆盖时可为空。
     pub redirect_uri: Option<String>,
+    /// 允许的回调 origin 白名单（如 `"https://app.example.com"`）；非空时强制校验回调 URI 的 origin 命中白名单。
+    pub allowed_redirect_origins: Vec<String>,
+    /// 允许的回调路径白名单（如 `"/auth/google/callback"`）；非空时强制校验回调 URI 路径精确命中白名单。
+    pub allowed_redirect_paths: Vec<String>,
     /// 默认请求的 OAuth2 / OIDC scope 列表。
     pub scopes: Vec<String>,
     /// 是否默认启用 PKCE S256（默认 `true`）。
@@ -69,6 +74,8 @@ impl OAuthProviderConfig {
             issuer: Some(GOOGLE_ISSUER.to_owned()),
             additional_issuers: vec![GOOGLE_LEGACY_ISSUER.to_owned()],
             redirect_uri,
+            allowed_redirect_origins: Vec::new(),
+            allowed_redirect_paths: Vec::new(),
             scopes: vec![
                 "openid".to_owned(),
                 "email".to_owned(),
@@ -97,6 +104,8 @@ impl OAuthProviderConfig {
             issuer: Some(issuer.into()),
             additional_issuers: Vec::new(),
             redirect_uri,
+            allowed_redirect_origins: Vec::new(),
+            allowed_redirect_paths: Vec::new(),
             scopes: vec![
                 "openid".to_owned(),
                 "email".to_owned(),
@@ -126,6 +135,8 @@ impl OAuthProviderConfig {
             issuer: None,
             additional_issuers: Vec::new(),
             redirect_uri: Some(redirect_uri.into()),
+            allowed_redirect_origins: Vec::new(),
+            allowed_redirect_paths: Vec::new(),
             scopes: Vec::new(),
             use_pkce: true,
         }
@@ -168,6 +179,34 @@ impl OAuthProviderConfig {
 
     pub fn with_redirect_uri(mut self, uri: impl Into<String>) -> Self {
         self.redirect_uri = Some(uri.into());
+        self
+    }
+
+    pub fn with_allowed_redirect_origin(mut self, origin: impl Into<String>) -> Self {
+        self.allowed_redirect_origins.push(origin.into());
+        self
+    }
+
+    pub fn with_allowed_redirect_origins<I, S>(mut self, origins: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.allowed_redirect_origins = origins.into_iter().map(Into::into).collect();
+        self
+    }
+
+    pub fn with_allowed_redirect_path(mut self, path: impl Into<String>) -> Self {
+        self.allowed_redirect_paths.push(path.into());
+        self
+    }
+
+    pub fn with_allowed_redirect_paths<I, S>(mut self, paths: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.allowed_redirect_paths = paths.into_iter().map(Into::into).collect();
         self
     }
 
@@ -230,32 +269,6 @@ impl OAuthProviderConfig {
             .ok_or_else(|| OAuthError::invalid_config(format!("{label} is required")))?;
         validate_http_url(label, raw, allow_insecure_http)
     }
-}
-
-pub(crate) fn validate_http_url(
-    label: &str,
-    raw: &str,
-    allow_insecure_http: bool,
-) -> Result<Url, OAuthError> {
-    let url = Url::parse(raw).map_err(|error| {
-        OAuthError::invalid_config(format!("{label} is not a valid URL: {error}"))
-    })?;
-    let scheme_ok = if allow_insecure_http {
-        matches!(url.scheme(), "https" | "http")
-    } else {
-        url.scheme() == "https"
-    };
-    if !scheme_ok || url.host_str().is_none() {
-        let expected = if allow_insecure_http {
-            "http or https"
-        } else {
-            "https"
-        };
-        return Err(OAuthError::invalid_config(format!(
-            "{label} must use {expected} with a host"
-        )));
-    }
-    Ok(url)
 }
 
 /// [`OAuthClient`](super::OAuthClient) 的运行期行为配置（缓存 TTL、限频窗口与时钟偏移）。

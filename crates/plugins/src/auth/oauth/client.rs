@@ -1,16 +1,13 @@
 use super::oidc::{self, DiscoveryCache};
-use super::pkce::{
-    now_unix_secs, pkce_s256_challenge, random_urlsafe_token, validate_pending_state,
-};
-use super::userinfo;
+use super::pkce::{now_unix_secs, pkce_s256_challenge, random_urlsafe_token};
+use super::redirect::{resolve_redirect_uri, validate_redirect_uri_against_policy};
 use super::{
-    JwksCache, OAuthAuthorizationOptions, OAuthAuthorizationStart, OAuthClientConfig, OAuthError,
-    OAuthPendingState, OAuthProviderConfig, OAuthTokenResponse, OAuthUserInfo, OidcClaims,
-    OidcDiscoveryDocument,
+    token, userinfo, JwksCache, OAuthAuthorizationOptions, OAuthAuthorizationStart,
+    OAuthClientConfig, OAuthError, OAuthPendingState, OAuthProviderConfig, OAuthTokenResponse,
+    OAuthUserInfo, OidcClaims, OidcDiscoveryDocument,
 };
 use crate::http_client::HttpClient;
-use kxed_core::{ExposeSecret, SecretString};
-use serde::Deserialize;
+use kxed_core::SecretString;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,33 +30,6 @@ pub struct OAuthClient {
     config: OAuthClientConfig,
     jwks: Arc<JwksCache>,
     discovery: Arc<DiscoveryCache>,
-}
-
-#[derive(Deserialize)]
-struct RawTokenResponse {
-    #[serde(default)]
-    access_token: Option<String>,
-    #[serde(default)]
-    token_type: Option<String>,
-    #[serde(default)]
-    expires_in: Option<u64>,
-    #[serde(default)]
-    refresh_token: Option<String>,
-    #[serde(default)]
-    id_token: Option<String>,
-    #[serde(default)]
-    scope: Option<String>,
-    #[serde(default)]
-    error: Option<String>,
-    #[serde(default)]
-    error_description: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct RawProviderError {
-    error: String,
-    #[serde(default)]
-    error_description: Option<String>,
 }
 
 impl OAuthClient {
@@ -141,7 +111,21 @@ impl OAuthClient {
         Ok(resolved)
     }
 
-    /// 发起授权码流：使用系统 CSPRNG 生成 `state`、可选 `nonce` 与 PKCE S256 `code_verifier`，返回授权跳转 URL 与须单次暂存的 [`OAuthPendingState`]。
+    /// 校验并规范化回调 URI（拒绝 `userinfo`/`query`/`fragment` 并应用提供商 origin 与路径白名单）。
+    pub fn validate_redirect_uri(
+        &self,
+        provider: &OAuthProviderConfig,
+        redirect_uri: &str,
+    ) -> Result<String, OAuthError> {
+        validate_redirect_uri_against_policy(
+            provider,
+            redirect_uri,
+            self.config.allow_insecure_http,
+            true,
+        )
+    }
+
+    /// 发起授权码流：生成 `state`、可选 `nonce` 与 PKCE S256 `code_verifier`，支持按次覆盖 `redirect_uri`。
     pub fn begin_authorization(
         &self,
         provider: &OAuthProviderConfig,
@@ -153,13 +137,11 @@ impl OAuthClient {
             provider.authorize_url.as_deref(),
             self.config.allow_insecure_http,
         )?;
-        let redirect_uri = provider
-            .require_http_url(
-                "redirect_uri",
-                provider.redirect_uri.as_deref(),
-                self.config.allow_insecure_http,
-            )?
-            .to_string();
+        let redirect_uri = resolve_redirect_uri(
+            provider,
+            options.redirect_uri.as_deref(),
+            self.config.allow_insecure_http,
+        )?;
         let lifetime = options.state_lifetime.unwrap_or(self.config.state_lifetime);
         if lifetime.is_zero() || lifetime > MAX_STATE_LIFETIME {
             return Err(OAuthError::invalid_input(
@@ -234,7 +216,7 @@ impl OAuthClient {
         })
     }
 
-    /// 消费单次暂存态，常量时间校验 `state` 与有效期后向 `token_url` 发起授权码换令牌请求（自动附带 PKCE `code_verifier`）。
+    /// 消费单次暂存态，校验 `state` 与有效期后向 `token_url` 换取令牌（自动附带 PKCE `code_verifier`）。
     pub async fn exchange_code(
         &self,
         provider: &OAuthProviderConfig,
@@ -242,78 +224,32 @@ impl OAuthClient {
         returned_state: &str,
         pending: OAuthPendingState,
     ) -> Result<OAuthTokenResponse, OAuthError> {
-        provider.check_provider_identity()?;
-        if code.trim().is_empty() {
-            return Err(OAuthError::invalid_input(
-                "authorization code must not be empty",
-            ));
-        }
-        let token_url = provider.require_http_url(
-            "token_url",
-            provider.token_url.as_deref(),
-            self.config.allow_insecure_http,
-        )?;
-        let now_unix = now_unix_secs()?;
-        validate_pending_state(&provider.provider, returned_state, &pending, now_unix)?;
-        // 使用发起阶段锁定的 redirect_uri，防止回调参数篡改导致授权码重定向泄露。
-        let mut form = form_urlencoded::Serializer::new(String::new());
-        form.append_pair("grant_type", "authorization_code");
-        form.append_pair("code", code);
-        form.append_pair("redirect_uri", &pending.redirect_uri);
-        form.append_pair("client_id", &provider.client_id);
-        if let Some(secret) = &provider.client_secret {
-            form.append_pair("client_secret", secret.expose_secret());
-        }
-        if let Some(verifier) = &pending.code_verifier {
-            form.append_pair("code_verifier", verifier);
-        }
-        let response = self
-            .http
-            .post(token_url.as_str())
-            .header("content-type", "application/x-www-form-urlencoded")
-            .header("accept", "application/json")
-            .body(form.finish())
-            .send()
-            .await?;
-        let response = if response.is_success() {
-            response
-        } else {
-            if let Ok(provider_error) = response.json::<RawProviderError>() {
-                return Err(OAuthError::ProviderError {
-                    error: provider_error.error,
-                    description: provider_error.error_description,
-                });
-            }
-            response.require_success()?
-        };
-        let parsed: RawTokenResponse = response.json()?;
-        if let Some(error) = parsed.error {
-            return Err(OAuthError::ProviderError {
-                error,
-                description: parsed.error_description,
-            });
-        }
-        let access_token = parsed
-            .access_token
-            .filter(|token| !token.is_empty())
-            .ok_or_else(|| OAuthError::invalid_token("token response missing access_token"))?;
-        Ok(OAuthTokenResponse {
-            access_token: SecretString::from(access_token),
-            token_type: parsed.token_type.unwrap_or_else(|| "Bearer".to_owned()),
-            expires_in: parsed.expires_in,
-            refresh_token: parsed
-                .refresh_token
-                .filter(|token| !token.is_empty())
-                .map(SecretString::from),
-            id_token: parsed
-                .id_token
-                .filter(|token| !token.is_empty())
-                .map(SecretString::from),
-            scope: parsed.scope.filter(|scope| !scope.is_empty()),
-        })
+        self.exchange_code_with_redirect_uri(provider, code, returned_state, pending, None)
+            .await
     }
 
-    /// 校验 OIDC ID Token 签名与标准声明（`iss`、`aud`、`azp`、`exp`、`nbf`、`nonce`），可直接复用于 Web OIDC 回调与 Android/iOS 原生 Google Sign-In ID Token 直换登录。
+    /// 与 [`Self::exchange_code`] 相同，并可在传入 `expected_redirect_uri` 时对 `pending.redirect_uri` 做二次一致性断言。
+    pub async fn exchange_code_with_redirect_uri(
+        &self,
+        provider: &OAuthProviderConfig,
+        code: &str,
+        returned_state: &str,
+        pending: OAuthPendingState,
+        expected_redirect_uri: Option<&str>,
+    ) -> Result<OAuthTokenResponse, OAuthError> {
+        token::exchange_code(
+            &self.http,
+            provider,
+            code,
+            returned_state,
+            pending,
+            expected_redirect_uri,
+            self.config.allow_insecure_http,
+        )
+        .await
+    }
+
+    /// 校验 OIDC ID Token 签名与标准声明（`iss`、`aud`、`azp`、`exp`、`nbf`、`nonce`），可直接复用于 Web OIDC 回调与原生移动端 ID Token 直换登录。
     pub async fn verify_id_token(
         &self,
         provider: &OAuthProviderConfig,

@@ -4,6 +4,10 @@ mod flow;
 mod jwks;
 #[cfg(feature = "testing")]
 mod oidc;
+#[cfg(feature = "testing")]
+mod redirect;
+#[cfg(feature = "testing")]
+mod state_store;
 mod store;
 #[cfg(feature = "testing")]
 mod support;
@@ -31,6 +35,18 @@ fn oauth_errors_map_to_expected_http_status_and_codes() {
             OAuthError::StateExpired,
             StatusCode::UNAUTHORIZED,
             "auth_oauth_state_expired",
+            FailureClass::Settled,
+        ),
+        (
+            OAuthError::StateReplayed,
+            StatusCode::UNAUTHORIZED,
+            "auth_oauth_state_rejected",
+            FailureClass::Settled,
+        ),
+        (
+            OAuthError::RedirectUriMismatch,
+            StatusCode::UNAUTHORIZED,
+            "auth_oauth_redirect_uri_mismatch",
             FailureClass::Settled,
         ),
         (

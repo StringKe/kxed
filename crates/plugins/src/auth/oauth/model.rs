@@ -17,6 +17,8 @@ pub struct OAuthAuthorizationOptions {
     pub state_lifetime: Option<Duration>,
     /// 显式控制是否生成 `nonce`；未指定时在请求包含 `openid` scope 时自动生成。
     pub include_nonce: Option<bool>,
+    /// 按次覆盖回调 URI；缺省时回退到 `OAuthProviderConfig::redirect_uri`。
+    pub redirect_uri: Option<String>,
 }
 
 impl OAuthAuthorizationOptions {
@@ -45,6 +47,11 @@ impl OAuthAuthorizationOptions {
 
     pub fn with_nonce(mut self, enabled: bool) -> Self {
         self.include_nonce = Some(enabled);
+        self
+    }
+
+    pub fn with_redirect_uri(mut self, uri: impl Into<String>) -> Self {
+        self.redirect_uri = Some(uri.into());
         self
     }
 }

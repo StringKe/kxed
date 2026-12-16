@@ -44,12 +44,14 @@ pub use super::two_factor::{
 #[cfg(feature = "auth-oauth")]
 pub use super::oauth::{
     can_auto_link_by_email, pkce_s256_challenge, resolve_email_match, verify_telegram_login,
-    JwksCache, MemoryOAuthIdentityStore, OAuthAuthorizationOptions, OAuthAuthorizationStart,
-    OAuthClient, OAuthClientConfig, OAuthEmailMatch, OAuthError, OAuthIdentityLink,
-    OAuthIdentityProfile, OAuthIdentityStore, OAuthPendingState, OAuthProviderConfig,
-    OAuthTokenResponse, OAuthUserInfo, OidcClaims, OidcDiscoveryDocument, TelegramLoginPayload,
-    DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
-    DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
+    CacheOAuthStateStore, JwksCache, MemoryOAuthIdentityStore, OAuthAuthorizationOptions,
+    OAuthAuthorizationStart, OAuthClient, OAuthClientConfig, OAuthEmailMatch, OAuthError,
+    OAuthIdentityLink, OAuthIdentityProfile, OAuthIdentityStore, OAuthPendingState,
+    OAuthProviderConfig, OAuthStateStore, OAuthStoredState, OAuthTokenResponse, OAuthUserInfo,
+    OidcClaims, OidcDiscoveryDocument, TelegramLoginPayload, DEFAULT_CLOCK_SKEW,
+    DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
+    DEFAULT_OAUTH_STATE_KEY_PREFIX, DEFAULT_OAUTH_USED_TTL, DEFAULT_STATE_LIFETIME,
+    OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
 };
 
 #[cfg(feature = "auth-redis")]

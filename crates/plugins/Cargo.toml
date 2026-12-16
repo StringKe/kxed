@@ -56,6 +56,7 @@ auth = [
 auth-session = ["auth", "session", "dep:futures-util"]
 auth-oauth = [
     "auth",
+    "cache",
     "http-client",
     "dep:arc-swap",
     "dep:form_urlencoded",

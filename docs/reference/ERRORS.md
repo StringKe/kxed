@@ -31,7 +31,7 @@
 | HTTP | `error` | 检查项 |
 | --- | --- | --- |
 | 400 | `auth_invalid_oauth_input` | 必填字段和长度 |
-| 401 | `auth_oauth_state_mismatch`、`auth_oauth_state_expired` | 回调的 state 是否匹配且有效 |
+| 401 | `auth_oauth_state_mismatch`、`auth_oauth_state_expired`、`auth_oauth_state_rejected`、`auth_oauth_redirect_uri_mismatch` | 回调的 state 是否匹配、有效且未被重放，以及 redirect_uri 是否与发起阶段一致 |
 | 401 | `auth_oauth_nonce_mismatch`、`auth_invalid_oauth_token` | ID Token 的 nonce、签名和声明 |
 | 401 | `auth_oauth_signature_rejected`、`auth_oauth_auth_date_expired` | 外部登录签名和时间戳 |
 | 401 | `auth_oauth_provider_rejected` | 身份提供方返回的授权错误 |

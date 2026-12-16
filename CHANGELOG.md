@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **OAuth 按次回调校验与内置防重放状态存储（`kxed-plugins`：`auth-oauth`）**。`OAuthAuthorizationOptions` 新增 `redirect_uri`（`.with_redirect_uri(...)`），`OAuthProviderConfig` 新增 `allowed_redirect_origins` / `allowed_redirect_paths` 白名单，回调 URI 严格拒绝 `userinfo`、`query`、`fragment` 与路径遍历；`OAuthClient` 新增 `validate_redirect_uri` 与 `exchange_code_with_redirect_uri`（保留 4 参数 `exchange_code` 兼容）；新增基于 `Cache` 的 `CacheOAuthStateStore`（`OAuthStateStore` / `OAuthStoredState`），以 `insert_with_ttl` + 原子 `compare_and_swap` 置 `USED` 墓碑防并发重放并透传可选 JSON 业务上下文。
+
 - **`web-ssr check` 可带首屏数据与栈上限（`kxed-plugins`：`web-ssr`）**。`--request <json>` 读入 JSON 文件里的 `url` 与 `context.plugins`，替换冒烟请求的默认 url 和空 plugins，依赖首屏数据的真实产物也能自检；`--stack-limit <bytes>` 覆盖冒烟栈上限（debug 构建默认 1 MiB），对应 serve 的 `with_runtime_bounds`。两个都不传时行为不变。`smoke_check_ssr_bundle` 与 `verify_ssr_bundle_file` 新增 `SmokeOptions` 参数，原调用改为传 `SmokeOptions::default()`。
 
 - **Web SSR 记录无人处理的 Promise rejection（`kxed-plugins`：`web-ssr`）**。渲染结束时仍没人处理的 rejection 写一条 `warn`（target `kxed::web_ssr`，带 `request_id`、`error`、`stack`），渲染结果不变；先被拒、之后才挂上处理器的不记。

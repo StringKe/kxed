@@ -14,6 +14,10 @@ pub enum OAuthError {
     StateMismatch,
     /// 暂存授权状态已过期或时间戳异常。
     StateExpired,
+    /// 暂存授权状态已被消费，拦截并发或二次重放。
+    StateReplayed,
+    /// 回调校验的 `redirect_uri` 与发起阶段锁定的 `pending.redirect_uri` 不一致。
+    RedirectUriMismatch,
     /// ID Token 中的 `nonce` 缺失或与暂存状态不一致。
     NonceMismatch,
     /// ID Token 格式、算法、头部、签名或标准声明校验失败。
@@ -58,6 +62,8 @@ impl fmt::Display for OAuthError {
             Self::InvalidInput { reason } => write!(f, "invalid OAuth input: {reason}"),
             Self::StateMismatch => f.write_str("OAuth state parameter does not match"),
             Self::StateExpired => f.write_str("OAuth authorization state has expired"),
+            Self::StateReplayed => f.write_str("OAuth authorization state has already been used"),
+            Self::RedirectUriMismatch => f.write_str("OAuth redirect_uri does not match pending state"),
             Self::NonceMismatch => f.write_str("OIDC nonce does not match"),
             Self::InvalidToken { reason } => write!(f, "invalid OIDC token: {reason}"),
             Self::InvalidSignature => f.write_str("external login signature verification failed"),
@@ -127,6 +133,8 @@ impl OAuthError {
             Self::InvalidInput { .. } => StatusCode::BAD_REQUEST,
             Self::StateMismatch
             | Self::StateExpired
+            | Self::StateReplayed
+            | Self::RedirectUriMismatch
             | Self::NonceMismatch
             | Self::InvalidToken { .. }
             | Self::InvalidSignature
@@ -146,9 +154,10 @@ impl OAuthError {
         match self {
             Self::InvalidConfig { .. } => "internal error",
             Self::InvalidInput { .. } => "invalid OAuth request",
-            Self::StateMismatch | Self::StateExpired => {
+            Self::StateMismatch | Self::StateExpired | Self::StateReplayed => {
                 "OAuth authorization state is invalid or expired"
             }
+            Self::RedirectUriMismatch => "OAuth redirect_uri does not match",
             Self::NonceMismatch | Self::InvalidToken { .. } => "identity token verification failed",
             Self::InvalidSignature | Self::AuthDateExpired => "external login verification failed",
             Self::ProviderError { .. } => "OAuth provider rejected the authorization",
@@ -172,6 +181,8 @@ impl CallFailure for OAuthError {
             Self::InvalidInput { .. } => "auth_invalid_oauth_input",
             Self::StateMismatch => "auth_oauth_state_mismatch",
             Self::StateExpired => "auth_oauth_state_expired",
+            Self::StateReplayed => "auth_oauth_state_rejected",
+            Self::RedirectUriMismatch => "auth_oauth_redirect_uri_mismatch",
             Self::NonceMismatch => "auth_oauth_nonce_mismatch",
             Self::InvalidToken { .. } => "auth_invalid_oauth_token",
             Self::InvalidSignature => "auth_oauth_signature_rejected",
@@ -198,6 +209,8 @@ impl CallFailure for OAuthError {
             | Self::InvalidInput { .. }
             | Self::StateMismatch
             | Self::StateExpired
+            | Self::StateReplayed
+            | Self::RedirectUriMismatch
             | Self::NonceMismatch
             | Self::InvalidToken { .. }
             | Self::InvalidSignature
