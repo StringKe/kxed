@@ -21,13 +21,9 @@
   border: 0;
   padding: 0;
   background: transparent;
-  color: var(--kxed-muted);
+  color: var(--kxed-text);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-number-step + .kxed-number-step {
-  border-top: 1px solid var(--kxed-border);
 }
 
 .kxed-number-step:hover:not(:disabled) {
@@ -46,9 +42,13 @@
 }
 
 .kxed-number-step > svg {
-  width: var(--kxed-icon-size-sm);
-  height: var(--kxed-icon-size-sm);
+  width: var(--kxed-number-chevron);
+  height: var(--kxed-number-chevron);
   flex-shrink: 0;
+}
+
+.kxed-field-invalid .kxed-number-step:not(:disabled) {
+  color: var(--kxed-danger);
 }
 
 .kxed-input-wrap:has(> .kxed-input[readonly]) .kxed-number-step:disabled {

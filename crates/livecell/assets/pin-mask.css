@@ -1,7 +1,7 @@
 .kxed-pin-input {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--kxed-space-2);
+  gap: var(--kxed-space-3);
 }
 
 .kxed-pin-input > .kxed-pin-cell {
@@ -22,6 +22,10 @@
 
 .kxed-pin-input > .kxed-pin-cell::placeholder {
   color: var(--kxed-placeholder);
+}
+
+.kxed-pin-input > .kxed-pin-cell:focus::placeholder {
+  color: transparent;
 }
 
 .kxed-pin-input > .kxed-pin-cell[readonly] {

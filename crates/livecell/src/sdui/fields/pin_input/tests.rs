@@ -80,6 +80,23 @@ fn renders_one_cell_per_character_and_a_hidden_carrier() {
 }
 
 #[test]
+fn empty_cells_show_the_circle_placeholder_unless_authored() {
+    let html = render_with(&PinInput::make("code").length(3), json!({}), false);
+    for cell in inputs(&html, "data-kxed-pin-index") {
+        assert!(cell.contains("placeholder=\"○\""), "{cell}");
+    }
+    let html = render_with(
+        &PinInput::make("code").length(3).placeholder("-"),
+        json!({}),
+        false,
+    );
+    for cell in inputs(&html, "data-kxed-pin-index") {
+        assert!(cell.contains("placeholder=\"-\""), "{cell}");
+        assert!(!cell.contains("○"), "{cell}");
+    }
+}
+
+#[test]
 fn alphanumeric_masked_cells_drop_one_time_code_on_request() {
     let field = PinInput::make("code")
         .alphanumeric()

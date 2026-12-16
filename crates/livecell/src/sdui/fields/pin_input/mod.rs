@@ -176,6 +176,12 @@ impl PinInput {
                         ],
                     ),
                 };
+                // 空格默认画 ○，作者给了 placeholder 就沿用；聚焦格由 CSS 隐藏占位符。
+                let attributes = if attributes.entries().iter().any(|(k, _)| k == "placeholder") {
+                    attributes
+                } else {
+                    attributes.attr("placeholder", "○")
+                };
                 attributes
                     .id(id)
                     .attr("type", if self.masked { "password" } else { "text" })

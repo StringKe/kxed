@@ -37,9 +37,10 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-button-px: var(--kxed-button-px-sm);
   --kxed-input-font-size: var(--kxed-font-size-sm);
   --kxed-input-line-height: var(--kxed-line-height-sm);
+  --kxed-number-stepper-width: var(--kxed-number-stepper-width-sm); --kxed-number-chevron: var(--kxed-number-chevron-sm); --kxed-mono-font-size: var(--kxed-font-size-xs);
   --kxed-pill-height: var(--kxed-pill-height-md);
-  --kxed-pill-px: var(--kxed-space-2);
   --kxed-pill-group-gap: var(--kxed-pill-group-gap-sm);
+  --kxed-pill-px: var(--kxed-space-2);
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
 [data-kxed-size="xs"] {
@@ -51,10 +52,11 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-button-px: var(--kxed-button-px-xs);
   --kxed-input-font-size: var(--kxed-font-size-xs);
   --kxed-input-line-height: var(--kxed-line-height-xs);
+  --kxed-number-stepper-width: var(--kxed-number-stepper-width-xs); --kxed-number-chevron: var(--kxed-number-chevron-xs); --kxed-mono-font-size: var(--kxed-font-size-3xs);
   --kxed-pill-height: var(--kxed-pill-height-sm);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-xs);
   --kxed-pill-px: calc(var(--kxed-space-1) + var(--kxed-space-half));
   --kxed-pill-font-size: var(--kxed-font-size-xs);
-  --kxed-pill-group-gap: var(--kxed-pill-group-gap-xs);
 }
 [data-kxed-size="md"],
 [data-kxed-size="lg"],
@@ -67,11 +69,12 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-button-px: var(--kxed-button-px-md);
   --kxed-input-font-size: var(--kxed-font-size-md);
   --kxed-input-line-height: var(--kxed-line-height-md);
+  --kxed-number-stepper-width: var(--kxed-number-stepper-width-md); --kxed-number-chevron: var(--kxed-number-chevron-md); --kxed-mono-font-size: var(--kxed-font-size-sm);
   --kxed-pill-height: var(--kxed-pill-height-lg);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-md);
   --kxed-pill-px: var(--kxed-space-3);
   --kxed-pill-font-size: var(--kxed-font-size-sm);
 }
-  --kxed-pill-group-gap: var(--kxed-pill-group-gap-md);
 [data-kxed-size="lg"] {
   --kxed-input-height: var(--kxed-control-height-lg);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-lg);
@@ -81,10 +84,11 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-button-px: var(--kxed-button-px-lg);
   --kxed-input-font-size: var(--kxed-font-size-lg);
   --kxed-input-line-height: var(--kxed-line-height-lg);
+  --kxed-number-stepper-width: var(--kxed-number-stepper-width-lg); --kxed-number-chevron: var(--kxed-number-chevron-lg); --kxed-mono-font-size: var(--kxed-font-size-md);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
 }
 [data-kxed-size="xl"] {
   --kxed-input-height: var(--kxed-control-height-xl);
-  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-xl);
   --kxed-input-px: var(--kxed-input-px-xl);
   --kxed-textarea-py: var(--kxed-textarea-py-xl);
@@ -92,11 +96,12 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-button-px: var(--kxed-button-px-xl);
   --kxed-input-font-size: var(--kxed-font-size-xl);
   --kxed-input-line-height: var(--kxed-line-height-xl);
+  --kxed-number-stepper-width: var(--kxed-number-stepper-width-xl); --kxed-number-chevron: var(--kxed-number-chevron-xl); --kxed-mono-font-size: var(--kxed-font-size-lg);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
 }
 
 .kxed-input-wrap {
   box-sizing: border-box;
-  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
   display: flex;
   align-items: stretch;
   min-height: var(--kxed-input-height);

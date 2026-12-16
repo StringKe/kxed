@@ -163,13 +163,13 @@ impl NumberInput {
                     <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
                 })}
                 <input ..input>
+                {suffix.as_deref().map(|s| view! {
+                    <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
+                })}
                 <div class={NUMBER_CONTROLS.default_classes()}>
                     <button ..up_attrs>{chevron(true)}</button>
                     <button ..down_attrs>{chevron(false)}</button>
                 </div>
-                {suffix.as_deref().map(|s| view! {
-                    <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
-                })}
             </div>
         };
         prepared.wrap_control(
@@ -231,6 +231,19 @@ mod tests {
     use crate::sdui::schema::ClosureCtx;
     use crate::sdui::SchemaComponentExt;
     use crate::Locale;
+
+    #[test]
+    fn suffix_precedes_the_stepper_column_which_stays_out_of_tab_order() {
+        let html = NumberInput::make("qty")
+            .suffix("kg")
+            .render_schema_to_string(&ClosureCtx::empty());
+        let suffix = html.find("kg").expect("suffix");
+        let controls = html.find("kxed-number-controls").expect("controls");
+        assert!(suffix < controls, "{html}");
+        assert_eq!(html.matches("tabindex=\"-1\"").count(), 2, "{html}");
+        assert!(html.contains("<path d=\"m18 15-6-6-6 6\"/>"), "{html}");
+        assert!(html.contains("<path d=\"m6 9 6 6 6-6\"/>"), "{html}");
+    }
 
     #[test]
     fn stepper_aria_labels_follow_locale() {

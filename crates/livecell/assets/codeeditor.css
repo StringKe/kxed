@@ -24,8 +24,8 @@
 .kxed-code-editor-highlight code,
 .kxed-code-editor-gutter {
   font-family: var(--kxed-font-mono);
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
+  font-size: var(--kxed-mono-font-size);
+  line-height: var(--kxed-line-height-md);
   tab-size: 2;
   font-variant-ligatures: none;
 }
@@ -35,7 +35,7 @@
 .kxed-code-editor-highlight {
   box-sizing: border-box;
   margin: 0;
-  padding: var(--kxed-space-2) var(--kxed-space-3);
+  padding: var(--kxed-textarea-py) var(--kxed-input-px);
   border: 0;
   white-space: pre;
   word-break: normal;
@@ -85,7 +85,7 @@
 .kxed-code-editor-gutter {
   grid-column: 1;
   grid-row: 1;
-  padding: var(--kxed-space-2);
+  padding: var(--kxed-textarea-py) var(--kxed-space-2);
   border-right: 1px solid var(--kxed-border);
   background: var(--kxed-subtle);
   color: var(--kxed-muted);
