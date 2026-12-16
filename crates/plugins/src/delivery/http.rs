@@ -1,5 +1,5 @@
 use crate::delivery::crypto::sha256_hex;
-use crate::delivery::DeliveryHandle;
+use crate::delivery::{DeliveryHandle, SparkleAppcastOptions};
 use axum::extract::{Path, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
@@ -61,6 +61,9 @@ async fn channel_file(
     }
     if file == "tauri.json" {
         return tauri_manifest(handle, &app_id, &channel, &headers).await;
+    }
+    if file == "appcast-mac.xml" {
+        return sparkle_appcast(handle, &app_id, &channel, &headers).await;
     }
     if let Some(locale) = file
         .strip_prefix("notes.")
@@ -132,6 +135,37 @@ async fn tauri_manifest(
         .await?
         .ok_or_else(AppErr::not_found)?;
     json_no_cache_response(json_bytes, headers)
+}
+
+async fn sparkle_appcast(
+    handle: Arc<DeliveryHandle>,
+    app_id: &str,
+    channel: &str,
+    headers: &HeaderMap,
+) -> Result<Response, AppErr> {
+    let xml = handle
+        .build_sparkle_appcast_xml(app_id, channel, &SparkleAppcastOptions::new(app_id))
+        .await?
+        .ok_or_else(AppErr::not_found)?;
+    let etag = format!("\"{}\"", sha256_hex(&xml));
+    if headers
+        .get(IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|raw| raw.trim() == etag)
+    {
+        return Ok(StatusCode::NOT_MODIFIED.into_response());
+    }
+    let mut resp = (StatusCode::OK, xml).into_response();
+    resp.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/xml; charset=utf-8"),
+    );
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if let Ok(value) = HeaderValue::from_str(&etag) {
+        resp.headers_mut().insert(ETAG, value);
+    }
+    Ok(resp)
 }
 
 async fn localized_notes(

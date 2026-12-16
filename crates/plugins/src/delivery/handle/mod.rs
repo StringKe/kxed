@@ -1,6 +1,7 @@
 mod assemble;
 mod assets;
 mod manifest;
+mod sparkle;
 
 use self::manifest::{CachedManifest, CachedPackManifest};
 use crate::delivery::crypto::{

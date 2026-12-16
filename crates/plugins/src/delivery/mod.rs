@@ -8,6 +8,7 @@ mod handle;
 mod http;
 mod model;
 mod plugin;
+mod rollout;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -27,9 +28,10 @@ pub use model::{
     DeliveryManifestNotesEntry, DeliveryManifestPack, NewBundleRelease, NewPackRelease,
     NewRuntimeRelease, PackManifest, PackRelease, RevocationList, RuntimePatchAsset,
     RuntimePlatformAsset, RuntimeRelease, SignedDeliveryManifest, SignedPackManifest,
-    TauriUpdaterManifest, TauriUpdaterPlatform,
+    SparkleAppcastOptions, TauriUpdaterManifest, TauriUpdaterPlatform,
 };
 pub use plugin::{DeliveryCapability, DeliveryPlugin};
+pub use rollout::{rollout_bucket, DeliveryRollout};
 #[cfg(feature = "delivery-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "delivery-sql")))]
 pub use store::{delivery_migrations, delivery_migrations_with_tables, SqlDeliveryStore};

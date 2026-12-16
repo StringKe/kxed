@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **`delivery` 新增 Sparkle `appcast-mac.xml` 投影与确定性百分比灰度分桶（`kxed-plugins`、`kxed`：`delivery`）**。
+  - 新增 `SparkleAppcastOptions`、`DeliveryManifest::to_sparkle_appcast_xml`、`DeliveryHandle::build_sparkle_appcast_xml` 与 `GET /_delivery/updates/{app_id}/{channel}/appcast-mac.xml`（带 `ETag`/304 协商与 XML 转义）。
+  - 新增 `DeliveryRollout` 与 `rollout_bucket`，基于 SHA-256 `(salt, subject)` 确定性分桶支持 0-100% 渐进放量。
+
 - **`Outbox` 跨进程唤醒与受管 Worker 模板、`Webhook` 分道保序/动态密钥/实时授权与通用 `Uncertain` 终态（`kxed-plugins`、`kxed`：`outbox`、`webhook`、`notify`）**。
   - `outbox` 新增跨进程 Redis Pub/Sub 唤醒器 `RedisWakeupBus` / `RedisWakeupSubscriber`（`redis` feature，独立克隆连接、断线自动重订阅补扫、故障自动降级轮询）与受管周期/唤醒循环模板 `run_managed_worker_loop` / `ManagedWorkerConfig`（自动接入 `PluginStopToken` 与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 追踪）。
   - 将不可盲目重试的 `Uncertain` 终态上提为通用原语：`outbox` 新增 `DeliveryDisposition` 与 `format_uncertain_reason`，`notify::ChannelOutcome` 新增 `Uncertain`，`webhook::WebhookTransportError` 新增 `uncertain(...)`；三者遇 `Uncertain` 一律严禁自动重试、直接转人工核对死信。

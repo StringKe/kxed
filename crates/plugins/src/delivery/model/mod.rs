@@ -1,10 +1,12 @@
 mod manifest;
+mod sparkle;
 
 pub use manifest::{
     DeliveryManifest, DeliveryManifestBundle, DeliveryManifestNotesEntry, DeliveryManifestPack,
     PackManifest, SignedDeliveryManifest, SignedPackManifest, TauriUpdaterManifest,
     TauriUpdaterPlatform,
 };
+pub use sparkle::SparkleAppcastOptions;
 
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
