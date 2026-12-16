@@ -321,6 +321,8 @@
   | --- | --- | --- |
   | 只读的输入框、TagsInput、PinInput、KeyValue 行、代码与 Markdown 编辑器、富文本、选择器触发器：gray-1 底色 | 与可编辑相同，只隐藏插入光标 | 锁定字段需要看得出来时改用 `disabled` |
 
+- **Livecell 失焦校验不再要求字段输入过（`kxed-livecell`：`browser`）**。字段聚焦过再失焦就按 `data-livecell-rules` 判，Tab 扫过空的必填字段会立即报错；以前只有输入过的字段才在失焦时判，新建页跳过空字段不报错、编辑页清空已有值才报错，两页表现不一致。
+
 - **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。`Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明；表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。`copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。新增 i18n key `sdui-copied`。
 
   | 旧写法 | 新写法 |

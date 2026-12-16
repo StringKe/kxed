@@ -47,7 +47,6 @@ function focusInvalid(target: HTMLElement | null) {
 // 浏览器先判一遍常见规则，服务端结论始终为准：回执 morph 带回的错误位文字覆盖这里写的，这里只撤销自己写的（`data-livecell-client-error`），服务端渲染的错误留给下一次 morph。
 export class ClientValidation {
   private readonly shown = new Set<string>()
-  private readonly edited = new Set<string>()
   private readonly marked = new WeakSet<Element>()
   private readonly classed = new WeakSet<Element>()
   private readonly described = new WeakMap<Element, Set<string>>()
@@ -81,9 +80,8 @@ export class ClientValidation {
     }
   }
 
-  // 值被程序改过（乐观选择、回滚）：与键入同样记为改过，正在显示的客户端错误随之重判。
+  // 值被程序改过（乐观选择、回滚）：与键入一样，正在显示的客户端错误随之重判。
   changed(path: string) {
-    this.edited.add(path)
     if (this.shown.has(path)) this.validate(path)
   }
 
@@ -129,18 +127,16 @@ export class ClientValidation {
     if ((event as InputEvent).isComposing) return
     const path = this.pathOf(event.target)
     if (!path) return
-    this.edited.add(path)
     if (this.shown.has(path)) this.validate(path)
   }
 
-  // 焦点只是在同一字段内移动（单选组、Select 触发器到面板）时不判，离开字段才判。
+  // 聚焦过再离开就判，不要求输入过：新建页跳过空的必填字段与编辑页清空已有值表现一致。焦点只是在同一字段内移动（单选组、Select 触发器到面板）时不判。
   private blur(event: Event) {
     const path = this.pathOf(event.target)
-    if (!path || !this.edited.has(path)) return
+    if (!path) return
     const next = (event as FocusEvent).relatedTarget
     const field = event.target instanceof Element ? event.target.closest(FIELD) : null
     if (field && next instanceof Node && field.contains(next)) return
-    this.edited.delete(path)
     this.validate(path)
   }
 
@@ -155,7 +151,6 @@ export class ClientValidation {
 
   private reset() {
     this.shown.clear()
-    this.edited.clear()
   }
 
   // 错误位已被服务端渲染的错误占用时不覆盖：同一字段只显示一处结论。

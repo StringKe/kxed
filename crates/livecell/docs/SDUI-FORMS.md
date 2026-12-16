@@ -443,7 +443,7 @@ if !filters::validator().report(&self.form, ctx) {
 
 - **仅服务端判定** `size`、`multiple_of`、`starts_with`/`ends_with`、`in_values`/`not_in`、`confirmed`/`same`/`different`、`accepted`/`declined`、自定义规则、超子集的 `regex` 与条件必填（`required_if*`）不下发浏览器。
 - **错误节点** 字段固定渲染 `<p id="{name}-error" class="kxed-error" data-livecell-error-for="{字段路径}" role="alert" hidden>`，非载体触发器挂 `data-livecell-invalid-for` 同步 `aria-invalid`。
-- **触发时机** 失焦校验已改单字段。带 `data-livecell-validate` 的提交键（`render_form` 自动输出，作用域取 `<form>` 或 `data-livecell-validate-scope`）发送前校验可见字段并聚焦首个报错项，最终结论以服务端为准。
+- **触发时机** 字段聚焦过再失焦就校验该字段，不要求输入过，Tab 扫过空的必填字段也会报错；已显示错误的字段在输入时随时重判。带 `data-livecell-validate` 的提交键（`render_form` 自动输出，作用域取 `<form>` 或 `data-livecell-validate-scope`）发送前校验可见字段并聚焦首个报错项，最终结论以服务端为准。
 
 ### 本地先行的渲染属性
 

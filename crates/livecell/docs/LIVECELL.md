@@ -821,7 +821,7 @@ impl LiveComponent for Slugger {
 | `min` / `max` / `integer` / `numeric` | 十进制数值比较与格式判定（支持 `+1`/`.5`/`1e3`，拒绝十六进制与 `Infinity`） |
 | `pattern` / `email` / `url` | `pattern` 按 `^(?:源码)$`（`u` 标志）全串匹配（无法编译则放行）。`email` 与 `url` 与服务端同算法 |
 
-- **触发与焦点** 改过的字段失焦时单字段校验。正在报错的字段键入时实时重判消除。带 `data-livecell-validate` 的提交按钮或表单发送前校验作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）内所有可见字段，有错则拦截请求并将焦点移至首个出错控件。
+- **触发与焦点** 字段失焦时单字段校验，聚焦后未键入就离开也会校验。正在报错的字段键入时实时重判消除。带 `data-livecell-validate` 的提交按钮或表单发送前校验作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）内所有可见字段，有错则拦截请求并将焦点移至首个出错控件。
 - **样式与优先级** 错误写入 `<p id="<name>-error" data-livecell-error-for="<路径>">`（标记 `data-livecell-client-error="true"` 与字段根 `kxed-field-invalid`）。若当前已展示服务端错误则不覆盖文案，待下次 morph 由服务端刷新。
 
 ## 8. 多进程与部署

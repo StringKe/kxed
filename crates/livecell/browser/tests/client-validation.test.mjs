@@ -56,15 +56,14 @@ const error = (page, id) =>
 
 const calls = (page) => page.evaluate(() => window.kxedLocal.calls.map((call) => call.target))
 
-test('a field is judged when it loses focus after an edit and cleared as soon as the value passes', async () => {
+test('a field is judged when it loses focus, edited or not, and cleared as soon as the value passes', async () => {
   await within(form(), async (page) => {
+    assert.equal((await error(page, 'name')).hidden, true, 'a field nobody visited stays quiet')
     await page.focus('#name')
     await page.locator('#name').blur()
-    assert.equal((await error(page, 'name')).hidden, true, 'a field nobody edited stays quiet')
+    assert.equal((await error(page, 'name')).text, 'Name required', 'tabbing past an empty required field reports it')
     await page.fill('#name', 'ab')
-    assert.equal((await error(page, 'name')).hidden, true, 'no error while still typing a field that had none')
-    await page.locator('#name').blur()
-    assert.deepEqual(await error(page, 'name'), { text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' })
+    assert.deepEqual(await error(page, 'name'), { text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' }, 'a shown error is re-judged while typing')
     assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint name-error')
     assert.equal(await page.evaluate(() => document.getElementById('name-field').classList.contains('kxed-field-invalid')), true, 'the field root carries the same class the server error uses')
     await page.fill('#name', 'abc')
