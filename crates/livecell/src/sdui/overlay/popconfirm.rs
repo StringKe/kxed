@@ -171,6 +171,7 @@ impl Popconfirm {
         action: &str,
         sink: &mut RenderSink<'_>,
     ) {
+        let ctx = &ctx.without_position();
         let title_id = format!("kxed-popconfirm-{token}-title");
         let description_id = format!("kxed-popconfirm-{token}-description");
         let description = self.description.as_ref().map(|d| d.get(ctx));

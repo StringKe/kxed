@@ -2,9 +2,8 @@ use super::ResourceAction;
 use crate::fly::resource::feedback::delete_confirm_as;
 use crate::fly::resource::ACTION_DELETE;
 use crate::sdui::{
-    Action, ActionChrome, Closure, ClosureCtx, Color, Link, Menu, MenuItem, Modal,
-    OverlayPlacement, Popconfirm, PositionDefault, RenderSink, RouteSkeleton, SchemaComponent,
-    Size, ToggleAction, Variant,
+    Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, Modal, OverlayPlacement, Popconfirm,
+    RenderSink, RouteSkeleton, SchemaComponent, Size, ToggleAction,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -124,7 +123,6 @@ impl RowControl {
                     key.clone(),
                     args.clone(),
                     OverlayPlacement::Start,
-                    true,
                     ctx,
                 ) {
                     ResolvedControl::Action(action) => action.render_schema(ctx, sink),
@@ -146,7 +144,6 @@ impl RowControl {
                     key,
                     args,
                     OverlayPlacement::Start,
-                    false,
                     ctx,
                 ) {
                     ResolvedControl::Action(action) => MenuItem::action(*action),
@@ -167,25 +164,18 @@ pub(super) fn build_row_control(
     method: String,
     key: String,
     arguments: Vec<Value>,
-    ghost_sm: bool,
     default_placement: OverlayPlacement,
 ) -> RowControl {
     if let Some(toggle) = &action.toggle {
         let mut toggle = toggle.clone().row_bound(key.clone(), arguments.clone());
         *toggle.chrome_mut() = action.resolved_chrome(toggle.chrome().clone());
-        if ghost_sm {
-            row_subtle(toggle.chrome_mut());
-        }
         return RowControl::Toggle(Box::new(toggle), method, key, arguments);
     }
     if let Some(pop_cfg) = &action.popconfirm {
         let chrome = action.resolved_chrome(action.action.chrome().clone());
-        let mut pop = pop_cfg
+        let pop = pop_cfg
             .build(method, chrome, default_placement)
             .row_bound(key, arguments);
-        if ghost_sm {
-            row_subtle(&mut pop.chrome);
-        }
         return RowControl::Popconfirm(Box::new(pop));
     }
     if let Some(custom) = &action.custom_popconfirm {
@@ -195,9 +185,6 @@ pub(super) fn build_row_control(
         } else {
             action.resolved_chrome(pop.chrome)
         };
-        if ghost_sm {
-            row_subtle(&mut pop.chrome);
-        }
         return RowControl::Popconfirm(Box::new(pop));
     }
     let mut act = action
@@ -207,20 +194,7 @@ pub(super) fn build_row_control(
         .key(key)
         .arguments(arguments);
     *act.chrome_mut() = action.resolved_chrome(act.chrome().clone());
-    if ghost_sm {
-        row_subtle(act.chrome_mut());
-    }
     RowControl::Action(Box::new(act))
-}
-
-/// 表格行内操作的位置默认：没写变体与尺寸的画成小号 subtle，调用方显式写的照写照画，颜色不受位置影响。
-const ROW_DEFAULT: PositionDefault = PositionDefault {
-    variant: Variant::Subtle,
-    size: Size::Sm,
-};
-
-fn row_subtle(chrome: &mut ActionChrome) {
-    chrome.position_default = ROW_DEFAULT;
 }
 
 pub(super) fn resolve_toggle_control(
@@ -229,16 +203,12 @@ pub(super) fn resolve_toggle_control(
     key: String,
     arguments: Vec<Value>,
     placement: OverlayPlacement,
-    ghost_sm: bool,
     ctx: &ClosureCtx<'_>,
 ) -> ResolvedControl {
     let res = toggle.resolve_toggle(ctx);
     let mut chrome = toggle.chrome().clone();
     chrome.label = Closure::value(res.label);
     chrome.color = Closure::value(res.color);
-    if ghost_sm {
-        row_subtle(&mut chrome);
-    }
     if let Some(title) = res.confirm_title {
         if !res.use_modal {
             let mut pop = Popconfirm::make(method)

@@ -67,3 +67,23 @@ impl Variant {
         }
     }
 }
+
+/// 位置给的按钮默认：渲染某个位置的容器经 `ClosureCtx::at_position` 写入，位置上直接摆放的按钮类控件没写变体或尺寸时取它，显式写的总是优先。浮层面板与菜单项不在这个位置上，渲染时清掉。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PositionDefault {
+    pub variant: Variant,
+    pub size: Size,
+}
+
+impl PositionDefault {
+    /// 表格行内动作：小号 subtle，颜色照调用方。
+    pub const TABLE_ROW: Self = Self {
+        variant: Variant::Subtle,
+        size: Size::Sm,
+    };
+    /// 页头动作区：中性按钮，页面主入口显式写 `Filled`。
+    pub const PAGE_HEADER: Self = Self {
+        variant: Variant::Default,
+        size: Size::Md,
+    };
+}

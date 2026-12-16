@@ -118,7 +118,7 @@ impl LiveComponent for WidgetsPage {
                 <h1>"Interactive widgets"</h1>
                 <h2>"Notifications and shortcuts"</h2>
                 {(
-                    ctx.render(Action::make("notify").variant_default().label("Save draft")),
+                    ctx.render(Action::make("notify").label("Save draft")),
                     ctx.render(
                         Action::make("export")
                             .variant_default()

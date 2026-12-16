@@ -165,7 +165,6 @@ impl SchemaComponent for RowActions {
                     method,
                     key,
                     vec![Value::String(id.clone())],
-                    true,
                     OverlayPlacement::Start,
                 )
             });
@@ -248,7 +247,6 @@ impl SchemaComponent for BulkAction {
             self.method.clone(),
             self.key.clone(),
             Vec::new(),
-            false,
             OverlayPlacement::Top,
         );
         if control.is_rendered(ctx) {

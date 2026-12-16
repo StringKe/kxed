@@ -63,7 +63,6 @@ fn actions(language: &Language) -> ActionSet {
     ActionSet::new()
         .row(
             Action::make("ship")
-                .variant_default()
                 .label(MESSAGES.label("order-ship"))
                 .run(ship_order)
                 .success(MESSAGES.text(language, "order-shipped-notice")),

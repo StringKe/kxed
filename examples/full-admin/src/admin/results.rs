@@ -5,7 +5,7 @@ use super::page::{query_param, PageCtx};
 use super::place;
 use kxed::plugins::livecell::sdui::{
     Infolist, Link, NumberEntry, ResourcePage, ResultView, RouteSkeleton, Schema, SchemaRender,
-    TextEntry,
+    TextEntry, Variant,
 };
 use kxed::plugins::livecell::{LiveComponent, LiveResult, MountCtx, RenderCtx, RenderSsr};
 use kxed::serde_json::Value;
@@ -68,7 +68,7 @@ impl LiveComponent for Placed {
         let id = order["id"].as_i64().unwrap_or_default();
         let detail = Link::make("查看订单", self.ctx.url(&super::orders::detail_path(id)))
             .skeleton(RouteSkeleton::Detail)
-            .variant_default();
+            .variant(Variant::Filled);
         let summary = Infolist::make(order.clone())
             .columns(2u8)
             .entry(TextEntry::make("number").label("订单号").copyable())
@@ -125,7 +125,7 @@ impl LiveComponent for Failed {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
-        let back = Link::make("返回修改", self.ctx.url(place::PATH)).variant_default();
+        let back = Link::make("返回修改", self.ctx.url(place::PATH)).variant(Variant::Filled);
         let orders = Link::make("查看订单列表", self.ctx.url("/orders"))
             .skeleton(RouteSkeleton::List)
             .button()

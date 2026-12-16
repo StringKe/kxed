@@ -25,7 +25,7 @@ pub use color::Color;
 pub use icon::IconPosition;
 pub use kind::ElementKind;
 pub use mode::ThemeMode;
-pub use sizing::{Size, Variant};
+pub use sizing::{PositionDefault, Size, Variant};
 pub use surface::Surface;
 
 macro_rules! theme_closure {

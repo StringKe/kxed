@@ -1,5 +1,6 @@
 mod component_assets;
 mod i18n;
+mod positions;
 mod procedures;
 mod remote_fields;
 mod surface;

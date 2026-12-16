@@ -26,7 +26,9 @@ pub use state_attrs::{
     StateAttributes, StateAttrs, StateTrigger, CLASS_ATTRIBUTE, DIRTY_ATTRIBUTE, LOADING_ATTRIBUTE,
     OFFLINE_ATTRIBUTE, TARGET_ATTRIBUTE,
 };
-pub use theme::{Color, ElementKind, IconPosition, Size, Surface, ThemeMode, Variant};
+pub use theme::{
+    Color, ElementKind, IconPosition, PositionDefault, Size, Surface, ThemeMode, Variant,
+};
 pub use validation::{Rule, Validator};
 
 macro_rules! impl_schema_render {

@@ -32,8 +32,8 @@ pub struct ActionChrome {
     pub size: Closure<Option<Size>>,
     /// 调用方显式写的变体，`None` 是没写；实际变体见 `resolved_variant`。`Variant::Default` 下颜色不参与。
     pub variant: Closure<Option<Variant>>,
-    /// 所在位置给的默认，只在调用方没写时生效，对应 Mantine 按 theme 或 context 换组件的 defaultProps；未设置时是 Mantine Button 的 `Filled` 与 `Md`。
-    pub position_default: PositionDefault,
+    /// 作为下拉菜单项渲染：菜单项不是按钮，不写尺寸与变体，外观由菜单项样式决定。
+    pub menu_item: bool,
     pub disabled: Closure<bool>,
     pub extra_classes: Vec<Closure<String>>,
     pub extra_attributes: Vec<(Closure<String>, Closure<String>)>,
@@ -58,7 +58,7 @@ impl ActionChrome {
             color: Closure::value(Color::Primary),
             size: Closure::value(None),
             variant: Closure::value(None),
-            position_default: PositionDefault::default(),
+            menu_item: false,
             disabled: Closure::value(false),
             extra_classes: Vec::new(),
             extra_attributes: Vec::new(),
@@ -80,16 +80,20 @@ impl ActionChrome {
         self.color.get(ctx) == Color::Danger
     }
 
-    /// 显式值 -> 位置默认 -> `Filled`。
+    /// 显式值 -> 所在位置的默认（`ClosureCtx::position`）-> `Filled`。
     pub fn resolved_variant(&self, ctx: &ClosureCtx<'_>) -> Variant {
         self.variant
             .get(ctx)
-            .unwrap_or(self.position_default.variant)
+            .or(ctx.position().map(|position| position.variant))
+            .unwrap_or_default()
     }
 
-    /// 显式值 -> 位置默认 -> `Md`。
+    /// 显式值 -> 所在位置的默认 -> `Md`。
     pub fn resolved_size(&self, ctx: &ClosureCtx<'_>) -> Size {
-        self.size.get(ctx).unwrap_or(self.position_default.size)
+        self.size
+            .get(ctx)
+            .or(ctx.position().map(|position| position.size))
+            .unwrap_or_default()
     }
 
     /// 控件内容：图标、文字与 badge。`hidden_label` 成立时不渲染文字，可访问名改由 `attributes` 写出的 aria-label 提供。
@@ -123,10 +127,15 @@ impl ActionChrome {
 
     /// 按钮属性：在通用属性之上补 `data-kxed-size`、variant 与 disabled。
     pub fn control_attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> AttrBag {
-        self.resolved_size(ctx)
-            .apply(self.attributes(ctx, kind))
-            .class(self.resolved_variant(ctx).class())
-            .boolean("disabled", self.disabled.get(ctx))
+        let attributes = self.attributes(ctx, kind);
+        let attributes = if self.menu_item {
+            attributes
+        } else {
+            self.resolved_size(ctx)
+                .apply(attributes)
+                .class(self.resolved_variant(ctx).class())
+        };
+        attributes.boolean("disabled", self.disabled.get(ctx))
     }
 
     /// 把 `tooltip` 写成包在控件外的 SDUI `Tooltip`，说明关联到控件根元素；没有说明时原样渲染控件。自定义 action 渲染完自己的按钮或链接后调用它，悬停说明因此与内置 action 是同一种。
@@ -210,22 +219,6 @@ impl ActionChrome {
         Some(crate::view! {
             <span ..attrs>{text}</span>
         })
-    }
-}
-
-/// 控件所在位置给的变体与尺寸默认值，由摆放控件的一方（如表格行内操作）设置，调用方显式写的值总是优先。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PositionDefault {
-    pub variant: Variant,
-    pub size: Size,
-}
-
-impl Default for PositionDefault {
-    fn default() -> Self {
-        Self {
-            variant: Variant::Filled,
-            size: Size::Md,
-        }
     }
 }
 

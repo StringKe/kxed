@@ -64,8 +64,9 @@ pub(super) fn render(
     let mut footer_buf = HtmlBuffer::new();
     {
         let mut footer_sink = RenderSink::new(&mut footer_buf, sink.assets);
-        cancel.render_with_context(ctx, &mut footer_sink);
-        submit.render_with_context(ctx, &mut footer_sink);
+        let footer_ctx = ctx.without_position();
+        cancel.render_with_context(&footer_ctx, &mut footer_sink);
+        submit.render_with_context(&footer_ctx, &mut footer_sink);
     }
     let footer_html = footer_buf.into_string();
 

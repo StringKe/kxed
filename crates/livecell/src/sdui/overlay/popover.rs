@@ -116,7 +116,8 @@ impl Popover {
                     sink.render(trigger.control(ctx));
                 });
                 let body_view = Lazy::new(|sink: &mut RenderSink<'_>| {
-                    self.schema.get(ctx).render(ctx, sink);
+                    let body_ctx = ctx.without_position();
+                    self.schema.get(&body_ctx).render(&body_ctx, sink);
                 });
                 let popover_attrs_ref = &popover_attrs;
                 let panel_attrs_ref = &panel_attrs;

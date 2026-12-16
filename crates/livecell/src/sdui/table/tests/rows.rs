@@ -80,8 +80,11 @@ async fn sdui_inline_controls_use_the_compact_subtle_button() {
         "上移与下移两个按钮：{first}"
     );
     assert!(
-        !first.contains("data-kxed-size"),
-        "行内控件不走 Size 档位，高度来自 compact：{first}"
+        first
+            .split('<')
+            .filter(|tag| tag.contains("kxed-table-inline-action"))
+            .all(|tag| !tag.contains("data-kxed-size")),
+        "上移与下移不走 Size 档位，高度来自 compact：{first}"
     );
     assert!(
         super::support::strip_kx_anchors(first).contains("<div class=\"kxed-table-row-actions\">"),

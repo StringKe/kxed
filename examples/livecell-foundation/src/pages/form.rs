@@ -49,7 +49,6 @@ pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str) -> impl View + 'a {
         Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
     ]);
     let save = Action::make("save")
-        .variant_default()
         .label("Save")
         .modal(Modal::make("Save profile").description("Persist the current server state"));
 

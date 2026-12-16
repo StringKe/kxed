@@ -154,7 +154,11 @@ impl Menu {
         let tooltip_key = format!("{panel_id}-tooltip");
         let livecell_key = format!("menu:{token}");
         let placement = self.placement.token();
-        let size = self.chrome.resolved_size(ctx).data_value();
+        // 菜单项不在触发按钮所在的位置上：面板只跟显式尺寸走。
+        let size = self
+            .chrome
+            .resolved_size(&ctx.without_position())
+            .data_value();
         let mut transition_attrs = AttrBag::new();
         for (name, value) in DROPDOWN_TRANSITION {
             transition_attrs = transition_attrs.attr(name, value);

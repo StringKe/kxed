@@ -40,5 +40,5 @@ cargo xtask gate --only browser-regression
 | 上传与存储 | [upload.rs](src/upload.rs) · [direct_storage/mod.rs](src/direct_storage/mod.rs) |
 | 表单与用户 | [pages/contact.rs](src/pages/contact.rs) · [pages/form.rs](src/pages/form.rs) · [pages/users.rs](src/pages/users.rs) · [pages/plan.rs](src/pages/plan.rs) |
 | 详情与编辑 | [pages/detail/mod.rs](src/pages/detail/mod.rs) · [pages/editors.rs](src/pages/editors.rs) · [pages/components.rs](src/pages/components.rs) |
-| 交互和布局 | [pages/locked.rs](src/pages/locked.rs) · [pages/overlays.rs](src/pages/overlays.rs) · [pages/widgets/mod.rs](src/pages/widgets/mod.rs) · [pages/sizes.rs](src/pages/sizes.rs) |
+| 交互和布局 | [pages/locked.rs](src/pages/locked.rs) · [pages/overlays/mod.rs](src/pages/overlays/mod.rs) · [pages/widgets/mod.rs](src/pages/widgets/mod.rs) · [pages/sizes.rs](src/pages/sizes.rs) |
 | 后台与导出 | [admin/mod.rs](src/admin/mod.rs) · [notes/mod.rs](src/notes/mod.rs) · [notes/export.rs](src/notes/export.rs) |

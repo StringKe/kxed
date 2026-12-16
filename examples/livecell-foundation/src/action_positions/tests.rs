@@ -24,11 +24,11 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
         .await
         .unwrap();
     let html = list.html();
-    let suspend = tag_of(&html, "Suspend");
+    let suspend = tag_of(html, "Suspend");
     assert!(suspend.contains("kxed-button-subtle"), "{suspend}");
     assert!(suspend.contains("kxed-color-danger"), "{suspend}");
     assert!(suspend.contains("data-kxed-size=\"sm\""), "{suspend}");
-    let approve = tag_of(&html, "Approve");
+    let approve = tag_of(html, "Approve");
     assert!(approve.contains("kxed-button-light"), "{approve}");
 
     let detail = runtime
@@ -36,9 +36,9 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
         .await
         .unwrap();
     let html = detail.html();
-    let suspend = tag_of(&html, "Suspend");
+    let suspend = tag_of(html, "Suspend");
     assert!(suspend.contains("kxed-button-default"), "{suspend}");
-    let approve = tag_of(&html, "Approve");
+    let approve = tag_of(html, "Approve");
     assert!(approve.contains("kxed-button-light"), "{approve}");
     assert!(!html.contains(">Remind"), "第 2 行不放行 Remind");
 }

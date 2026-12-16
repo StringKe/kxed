@@ -139,14 +139,12 @@ impl OrderDetail {
                         .component(TextInput::make("tracking_no").label("运单号").required()),
                 )
                 .footer(
-                    Schema::new()
-                        .component(Button::make("确认发货").variant_default().action(SHIP)),
+                    Schema::new().component(Button::make("确认发货").action(SHIP)),
                 );
             actions = actions.component(drawer);
         }
         if status == "shipped" {
             let confirm = Popconfirm::make("complete")
-                .variant_default()
                 .label("确认收货")
                 .title("确认客户已收货？")
                 .description("订单将标记为已完成。")

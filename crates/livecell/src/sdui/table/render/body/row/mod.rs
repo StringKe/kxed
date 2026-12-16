@@ -4,7 +4,7 @@
 mod controls;
 
 use super::Frame;
-use crate::sdui::schema::{ClosureCtx, ElementKind};
+use crate::sdui::schema::{ClosureCtx, ElementKind, PositionDefault};
 use crate::sdui::table::column::{css_length, PreparedColumn, RecordLink, TableColumn};
 use crate::sdui::table::records::Record;
 use crate::sdui::table::state::RowCheckState;
@@ -102,7 +102,9 @@ pub(super) fn render(
     }
     if let Some(source) = &frame.table.rows.actions {
         let actions_name = format!("{}.{}", frame.field_root, key);
-        let actions_ctx = row_ctx.for_field(&actions_name, row_ctx.state());
+        let actions_ctx = row_ctx
+            .for_field(&actions_name, row_ctx.state())
+            .at_position(PositionDefault::TABLE_ROW);
         let attributes = frame
             .actions_sticky()
             .styled(AttrBag::new().class(ElementKind::TABLE_CELL.default_classes()));

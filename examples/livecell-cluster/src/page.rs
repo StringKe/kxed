@@ -160,7 +160,7 @@ fn cluster_form<'a>(
         ctx.render(status),
         ctx.render(TextInput::make("note").label("Note").value(note)),
         ctx.render(avatar),
-        ctx.render(Action::make("save").variant_default().label("Save")),
+        ctx.render(Action::make("save").label("Save")),
     )
 }
 

@@ -6,7 +6,7 @@ pub use blocks::{HelpCallout, HelpCalloutTone, HelpContent, HelpVideo};
 
 use crate::sdui::panel::hook_slots::render_page_header_with_hooks;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
+    Closure, ClosureCtx, ElementKind, IntoClosure, PositionDefault, SchemaComponent, SchemaNode,
 };
 use crate::sdui::{
     push_style, view, AttrBag, AttrBagExt, Lazy, PageLanguage, RenderSink, RenderSsr,
@@ -206,9 +206,10 @@ impl PageHeader {
             }
             .render_to(sink);
         });
+        let actions_ctx = ctx.at_position(PositionDefault::PAGE_HEADER);
         let actions = Lazy(|sink: &mut RenderSink<'_>| {
             for action in &self.actions {
-                action.render(ctx, sink);
+                action.render(&actions_ctx, sink);
             }
             if let Some(help) = &self.help {
                 help.render_with_context(ctx, sink);

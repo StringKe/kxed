@@ -226,7 +226,9 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 - **主次按钮与链接形态**
   - 按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`）的变体与颜色：`Variant` 取 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。什么都不写是主色实心按钮，中性按钮写 `.variant_default()`，单区最多一个主按钮。
   - 变体简写 `.variant_default()`、`.light()`、`.outline()`、`.subtle()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。
-  - 摆放控件的一方可以给位置默认（`ActionChrome::position_default`），只在调用方没写变体或尺寸时生效，调用方显式写的总是照画。解析顺序是显式值、位置默认、`Filled` / `Md`。Fly 资源动作在页头默认 `Default`，在表格行内默认小号 `Subtle`；`Default` 不显示颜色，只写了颜色的资源动作在页头是中性按钮，要在页头显示颜色就显式写变体。
+  - 位置默认：没写变体或尺寸的按钮类控件按所在位置取默认，调用方显式写的总是照画，解析顺序是显式值、位置默认、`Filled` / `Md`。表格行内（`Table::row_actions`、`ActionSet::row`、Fly 资源行内操作）默认小号 `Subtle`，颜色照调用方；页头动作区（`PageHeader`、`PageLayout` 页头、`ResourcePage`）默认 `Default`，页面主入口显式写 `Filled`。默认跟位置走，不分控件类型，也不分 SDUI 与 Fly。
+  - 位置由渲染它的容器经 `ClosureCtx::at_position(PositionDefault::TABLE_ROW | PAGE_HEADER)` 写入；Popconfirm、Modal、Drawer、Popover 面板与下拉菜单面板经 `without_position` 清掉，面板里的按钮按自身写法画。下拉菜单项不是按钮，不带 `kxed-button-<variant>` 类与尺寸属性。
+  - `Default` 不显示颜色，只写了颜色的动作在页头是中性按钮，要在页头显示颜色就显式写变体。
   - `Link` 默认是文字链（主色文字，悬停加下划线），调用 `.button()` 或任一变体方法后画成按钮，规则同上。
 
 | 表面 | 圆角 | 阴影 |

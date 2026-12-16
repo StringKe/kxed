@@ -4,7 +4,7 @@ use crate::sdui::panel::hook_slots::{
     has_inner_page, render_footer_with_hooks, render_page_header_with_hooks, render_page_hook,
     render_shell_hook, shell_hook_string, wrap_brand_in_topbar, wrap_shell,
 };
-use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaNode};
+use crate::sdui::schema::{ClosureCtx, ElementKind, PositionDefault, SchemaNode};
 use crate::sdui::{
     push_assets, render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
     RenderSsr,
@@ -143,7 +143,9 @@ impl PageLayout {
     ) {
         let heading = self.heading.as_ref().map(|h| h.get(ctx));
         let subheading = self.subheading.as_ref().map(|s| s.get(ctx));
-        let (actions_html, actions_assets) = render_slots_with_assets(&self.header_actions, ctx);
+        let actions_ctx = ctx.at_position(PositionDefault::PAGE_HEADER);
+        let (actions_html, actions_assets) =
+            render_slots_with_assets(&self.header_actions, &actions_ctx);
         if heading.is_none() && subheading.is_none() && actions_html.is_empty() {
             sink.assets.extend_assets(&actions_assets);
             return;

@@ -1,7 +1,7 @@
 //! 页面外壳：标题、副标题与页头动作。四个 Resource 页面与仪表盘共用它，页面之间的差别只在 body。
 
 use crate::hooks::{HookPayload, PageHook};
-use crate::sdui::schema::{ElementKind, SchemaComponent, SchemaNode};
+use crate::sdui::schema::{ElementKind, PositionDefault, SchemaComponent, SchemaNode};
 use crate::sdui::{
     push_style, view, HtmlBuffer, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr, SchemaRender,
     Style,
@@ -191,8 +191,11 @@ impl ResourcePage {
                     <div class={actions_class}>
                         {PreEscaped(before_ref)}
                         {Lazy::new(|s| {
+                            let actions_ctx = super::closure_ctx(ctx)
+                                .with_render_ctx(ctx)
+                                .at_position(PositionDefault::PAGE_HEADER);
                             for action in &self.actions {
-                                s.render(ctx.render_ref(action));
+                                action.render(&actions_ctx, s);
                             }
                         })}
                         {PreEscaped(after_ref)}

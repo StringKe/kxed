@@ -264,7 +264,7 @@ impl Modal {
         let heading = self.resolve_heading(ctx, label);
         render::render(
             self,
-            ctx,
+            &ctx.without_position(),
             trigger_color,
             key,
             action,

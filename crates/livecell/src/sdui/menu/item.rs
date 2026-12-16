@@ -45,10 +45,11 @@ impl MenuItem {
 
     /// 菜单项形态的 action：事件、参数、确认弹窗、`visible`、`authorize` 与 `disabled` 全部沿用。
     pub fn action(action: Action) -> Self {
-        let action = action
+        let mut action = action
             .extra_attribute("role", "menuitem")
             .extra_attribute("tabindex", "-1")
             .class(ITEM_CLASS);
+        action.chrome_mut().menu_item = true;
         Self::new(Kind::Action(Box::new(action)))
     }
 
@@ -73,10 +74,11 @@ impl MenuItem {
 
     /// 在菜单项内就地确认的危险操作：触发按钮是菜单项，确认面板贴着它弹出，菜单保持打开，动作成功完成后面板与菜单一起收起。授权、`visible` 与禁用沿用 `Popconfirm` 自身。
     pub fn popconfirm(popconfirm: Popconfirm) -> Self {
-        let popconfirm = popconfirm
+        let mut popconfirm = popconfirm
             .extra_attribute("role", "menuitem")
             .extra_attribute("tabindex", "-1")
             .class(ITEM_CLASS);
+        popconfirm.chrome.menu_item = true;
         Self::new(Kind::Popconfirm(Box::new(popconfirm)))
     }
 

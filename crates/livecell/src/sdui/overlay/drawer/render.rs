@@ -48,7 +48,8 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
         let mut body_buf = HtmlBuffer::new();
         {
             let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
-            drawer.schema.get(ctx).render(ctx, &mut body_sink);
+            let body_ctx = ctx.without_position();
+            drawer.schema.get(&body_ctx).render(&body_ctx, &mut body_sink);
         }
         let body_html = body_buf.into_string();
         let backdrop_close = drawer.resolve_backdrop_close(ctx, &body_html);
@@ -84,7 +85,7 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
             }
             let backdrop_click = backdrop_close.then_some("kxedSet(false)");
             let panel = Lazy::new(|sink: &mut RenderSink<'_>| {
-                write_panel(drawer, ctx, &key, &ids, &body_html, sink);
+                write_panel(drawer, &ctx.without_position(), &key, &ids, &body_html, sink);
             });
             let root_attrs_ref = &root_attrs;
             crate::view! {

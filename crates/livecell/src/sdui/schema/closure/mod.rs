@@ -1,4 +1,6 @@
 mod lookup;
+mod position;
+mod record;
 #[cfg(test)]
 mod tests;
 mod value;
@@ -8,7 +10,8 @@ pub use value::{Closure, IntoClosure};
 use super::nested::{Collector, PathSink};
 use crate::sdui::store::ItemPaths;
 use crate::sdui::{
-    Catalog, Locale, MessageArg, PageLanguage, RenderCtx, RenderOperation, Text, Viewer,
+    Catalog, Locale, MessageArg, PageLanguage, PositionDefault, RenderCtx, RenderOperation, Text,
+    Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -36,6 +39,7 @@ pub struct ClosureCtx<'a> {
     render_ctx: Option<&'a RenderCtx<'a>>,
     record: Option<&'a Value>,
     record_fallback: bool,
+    position: Option<PositionDefault>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -59,6 +63,7 @@ impl<'a> ClosureCtx<'a> {
             render_ctx: None,
             record: None,
             record_fallback: false,
+            position: None,
         }
     }
 
@@ -142,33 +147,6 @@ impl<'a> ClosureCtx<'a> {
 
     pub const fn render_ctx(&self) -> Option<&'a RenderCtx<'a>> {
         self.render_ctx
-    }
-
-    /// 动作所属那条记录的投影，只读：Fly 列表行、详情页与编辑页页头的 Record 动作（含弹窗里的字段）可读，其余为 `None`。
-    /// 弹窗字段值仍从 `get` 读自己的作用域，记录只走这里，同名字段不会被记录值顶替。
-    pub const fn record(&self) -> Option<&'a Value> {
-        self.record
-    }
-
-    pub(crate) const fn with_record(mut self, record: &'a Value) -> Self {
-        self.record = Some(record);
-        self
-    }
-
-    pub(crate) const fn with_record_fallback(mut self) -> Self {
-        self.record_fallback = true;
-        self
-    }
-
-    /// 供行内弹窗回填提取当前记录：优先读显式 `record`，其次识别 `for_record` 派生的异源记录根。
-    pub(crate) fn row_record(&self) -> Option<&'a Value> {
-        self.record.or_else(|| {
-            let state = self.schema_state?;
-            let distinct = self
-                .page_state
-                .is_none_or(|page| !std::ptr::eq(state, page));
-            distinct.then_some(state)
-        })
     }
 
     pub(crate) const fn with_language(
