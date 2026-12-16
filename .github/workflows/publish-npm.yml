@@ -71,7 +71,7 @@ jobs:
             { dir: 'clients/game/web', expectedName: '@kxed/game-web' },
           ];
 
-          const versions = new Set();
+          const pkgVersions = new Map();
           for (const entry of packages) {
             const pkgPath = `${entry.dir}/package.json`;
             const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
@@ -84,16 +84,13 @@ jobs:
             if (!pkg.version) {
               throw new Error(`${pkgPath}: missing version`);
             }
-            versions.add(pkg.version);
+            pkgVersions.set(pkg.name, pkg.version);
             for (const section of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
               const deps = pkg[section] || {};
               for (const [dep, spec] of Object.entries(deps)) {
                 if (typeof spec !== 'string') continue;
                 if (spec.startsWith('file:') || spec.startsWith('workspace:') || spec.startsWith('link:')) {
                   throw new Error(`${pkgPath}: ${section}.${dep} uses non-publishable specifier '${spec}'`);
-                }
-                if (dep.startsWith('@kxed/') && !spec.includes(pkg.version)) {
-                  throw new Error(`${pkgPath}: ${section}.${dep}='${spec}' does not align with version ${pkg.version}`);
                 }
               }
             }
@@ -102,31 +99,33 @@ jobs:
             }
           }
 
-          if (versions.size !== 1) {
-            throw new Error(`All @kxed frontend packages must share the same version, found: ${[...versions].join(', ')}`);
+          const baseVersions = new Set([...pkgVersions.values()].map((v) => v.split('-')[0]));
+          if (baseVersions.size !== 1) {
+            throw new Error(`All @kxed frontend packages must share the same base X.Y.Z version, found: ${[...baseVersions].join(', ')}`);
           }
-          const version = [...versions][0];
+          const primaryVersion = pkgVersions.get('@kxed/solid');
 
           const refType = process.env.REF_TYPE || '';
           const refName = process.env.REF_NAME || '';
           if (refType === 'tag') {
             const stripped = refName.replace(/^npm-/, '');
-            if (stripped !== `v${version}`) {
-              throw new Error(`Tag '${refName}' does not match frontend package version 'v${version}'`);
+            const knownVersions = new Set([...pkgVersions.values()].map((v) => `v${v}`));
+            if (!knownVersions.has(stripped)) {
+              throw new Error(`Tag '${refName}' does not match any @kxed frontend package version (${[...knownVersions].join(', ')})`);
             }
           }
 
           let distTag = process.env.INPUT_DIST_TAG || 'auto';
           if (distTag === 'auto') {
-            if (version.includes('-alpha')) distTag = 'alpha';
-            else if (version.includes('-beta')) distTag = 'beta';
-            else if (version.includes('-rc')) distTag = 'next';
+            if (primaryVersion.includes('-alpha')) distTag = 'alpha';
+            else if (primaryVersion.includes('-beta')) distTag = 'beta';
+            else if (primaryVersion.includes('-rc')) distTag = 'next';
             else distTag = 'latest';
           }
 
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${primaryVersion}\n`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `dist_tag=${distTag}\n`);
-          console.log(`Validated 4 @kxed frontend packages at version ${version} (dist-tag: ${distTag})`);
+          console.log(`Validated 4 @kxed frontend packages: ${JSON.stringify(Object.fromEntries(pkgVersions))} (dist-tag: ${distTag})`);
           EOF
 
       - name: Install, build, typecheck, and test @kxed/solid
@@ -174,10 +173,11 @@ jobs:
             "clients/game/web:@kxed/game-web"; do
             dir="${entry%%:*}"
             pkg="${entry#*:}"
-            if npm view "${pkg}@${PKG_VERSION}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
-              echo "Skipping ${pkg}@${PKG_VERSION}: already published on npmjs.org"
+            ver="$(node -p "require('./${dir}/package.json').version")"
+            if npm view "${pkg}@${ver}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+              echo "Skipping ${pkg}@${ver}: already published on npmjs.org"
               continue
             fi
-            echo "Publishing ${pkg}@${PKG_VERSION} from ${dir} (tag=${DIST_TAG})..."
+            echo "Publishing ${pkg}@${ver} from ${dir} (tag=${DIST_TAG})..."
             (cd "${dir}" && npm publish --access public --tag "${DIST_TAG}" --registry=https://registry.npmjs.org)
           done

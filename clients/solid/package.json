@@ -1,6 +1,6 @@
 {
   "name": "@kxed/solid",
-  "version": "0.0.19-alpha",
+  "version": "0.0.19-alpha.1",
   "description": "SolidJS 2.0 cross-platform runtime foundation for kxed (RPC, Web SSR dehydration, PlatformAdapter, Connection/serverNow, OTA/PWA updates, SubApp bridge)",
   "license": "MIT",
   "type": "module",
