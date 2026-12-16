@@ -128,7 +128,7 @@ impl LiveComponent for Editor {
         if self.form.options(&schema, &event, ctx).await? {
             return Ok(());
         }
-        if self.form.apply(&event) {
+        if self.form.apply(&event, ctx.fields()) {
             return self.form.validate(&schema, ctx).await;
         }
         if let Some(saved) = self.form.call(&schema, ctx).await? {

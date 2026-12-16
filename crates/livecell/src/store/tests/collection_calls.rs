@@ -40,10 +40,11 @@ fn every_field_call_scoped_to_an_item_keeps_the_rendered_collection() {
         };
         let mut store = json!({});
         let applied = apply_field_operation_with(&mut store, &event("items.1.date"), &base);
-        let handed = if target == FIELD_LOAD_MORE {
-            FieldApply::Written
-        } else {
+        // 步进只移动游标；remove 与 reorder 落在标量上什么也没改，都没有新值交给组件。
+        let handed = if matches!(target, FIELD_NEXT | FIELD_PREV | FIELD_REMOVE | FIELD_REORDER) {
             FieldApply::Consumed
+        } else {
+            FieldApply::Written
         };
         assert_eq!(applied, handed, "{target}");
         let view = merge_schema(load(), &store);
@@ -83,7 +84,7 @@ fn an_add_after_the_largest_possible_id_is_dropped_instead_of_overflowing() {
         let own = call(FIELD_ADD, vec![json!("rows"), json!({"id": "x"})]);
         assert_eq!(
             apply_field_operation(&mut store, &own),
-            FieldApply::Consumed
+            FieldApply::Written
         );
         assert_eq!(store["rows"][1], json!({"id": "x"}));
     }
@@ -115,7 +116,7 @@ fn stale_collection_calls_do_not_pad_a_shorter_parent_array() {
     }
     assert_eq!(
         apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members.0.links")])),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(store["members"][0]["links"], json!([{"id": "1"}]));
 }

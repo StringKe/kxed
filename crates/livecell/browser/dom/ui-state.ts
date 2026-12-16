@@ -10,6 +10,7 @@ import { ModalDialog } from './modal-dialog'
 import { node } from './node'
 import { connectionNoticeText, disconnectReasonHint, noticeText } from './notice-text'
 import type { DisconnectDetail } from '../transports/websocket'
+import { atRenderedValue, valueActionPaths } from './unsaved-input'
 
 const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
 const FIELD = '[data-livecell-model],[data-livecell-bind]'
@@ -130,11 +131,15 @@ export class KxedUiState {
 
   private sent(message: WireMessage) {
     this.pending.set(message.event_id, message.target)
-    if (message.updates?.length)
-      this.carried.set(
-        message.event_id,
-        message.updates.map((update) => update.path),
-      )
+    const actions = valueActionPaths(message.calls)
+    const guarded = actions.length > 0 && document.querySelector(CONFIRM_LEAVE) !== null
+    for (const path of actions) {
+      this.dirty.add(path)
+      if (guarded) this.unconfirmed.add(path)
+    }
+    if (guarded) this.leaveConfirmed = false
+    const carried = [...(message.updates ?? []).map((update) => update.path), ...actions]
+    if (carried.length) this.carried.set(message.event_id, carried)
     this.render()
   }
 
@@ -164,6 +169,11 @@ export class KxedUiState {
     const input = event.target.closest<HTMLElement>(FIELD)
     if (!input) return
     const model = input.dataset.livecellModel || input.dataset.livecellBind || ''
+    if (atRenderedValue(input)) {
+      const reverted = this.dirty.delete(model)
+      if (this.unconfirmed.delete(model) || reverted) this.render()
+      return
+    }
     let changed = false
     if (!this.dirty.has(model)) {
       this.dirty.add(model)

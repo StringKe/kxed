@@ -538,7 +538,8 @@ fn tax_id() -> TextInput {
 
 - **提交与即时校验**
   - `form.call(&schema, ctx).await?` 按 Schema 脱水（可能隐藏项写 `Option<T>`）并调 procedure。
-  - `form.apply(&event)` 认领更新后调 `form.validate(&schema, ctx).await?` 仅校验已触碰字段。
+  - `form.apply(&event, ctx.fields())` 认领更新后调 `form.validate(&schema, ctx).await?` 仅校验已触碰字段。
+  - `form.is_dirty()` 按值判定：触碰过的字段只要有一个与装载值不同就算未保存，全部改回装载值后标记撤销；缺席、`null`、空串与空数组视为同一个空值。
   - 动态表单由 `schema.procedure_uses()` 登记。
 - **远程选项 `Select::remote`** 以 `OptionsInput { search, page, values }` 取 `Collection`，调 `form.options` 响应 `field:<name>:search` 与 `$field.loadMore`，写 `<name>:options`/`_more` 并返 `form.state()`。
 - **选择器远程候选** `Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 均提供同名 `remote(query)` 入口。

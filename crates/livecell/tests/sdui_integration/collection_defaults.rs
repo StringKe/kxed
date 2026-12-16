@@ -97,7 +97,7 @@ struct HeadersForm {
 
 impl LiveComponent for HeadersForm {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if !self.form.apply(&event) && event.target == "save" {
+        if !self.form.apply(&event, ctx.fields()) && event.target == "save" {
             *self.saved.lock().unwrap() = Some(self.form.current(ctx.fields()));
         }
         Ok(())

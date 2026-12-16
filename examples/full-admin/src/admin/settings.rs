@@ -189,7 +189,7 @@ impl LiveComponent for Settings {
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         self.ctx.admit(ctx.viewer()).await?;
-        if self.form.apply(&event) || event.target.starts_with("field:") {
+        if self.form.apply(&event, ctx.fields()) || event.target.starts_with("field:") {
             return Ok(());
         }
         if event.target != "save" {

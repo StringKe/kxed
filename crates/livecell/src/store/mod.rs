@@ -102,29 +102,32 @@ fn addressed_apply(
         return Ok(FieldApply::Dropped);
     }
     let applied = apply(store, event, base, meter)?;
-    if applied == FieldApply::Consumed && forwards_as_field_update(event) {
+    if applied == FieldApply::Consumed && forwards_as_field_update(event, base) {
         return Ok(promote_to_field_update(store, event));
     }
     Ok(applied)
 }
 
-fn forwards_as_field_update(event: &ComponentEvent) -> bool {
-    if event.target == FIELD_LOAD_MORE {
-        return true;
+/// 改值的操作与 `loadMore` 页码都要让组件看到新值，表单才能按值判定未保存、远程选项才能翻页。
+/// 步进与游标路径上的整值写入（向导步骤签、月历翻页）只移动视图位置，不是字段取值。
+fn forwards_as_field_update(event: &ComponentEvent, base: &CollectionBase<'_>) -> bool {
+    match event.target.as_str() {
+        FIELD_LOAD_MORE => true,
+        FIELD_NEXT | FIELD_PREV => false,
+        _ => write_target(event).is_some_and(|(path, _)| base.cursor(&path).is_none()),
     }
-    matches!(
-        event.target.as_str(),
-        FIELD_SELECT | FIELD_TOGGLE | FIELD_DATE
-    ) && write_target(event).is_some_and(|(path, _)| path.starts_with("$table."))
 }
 
-/// 写入落地后改写为 `field:<name>` 更新送达组件（`load_more` 页码或 `$table.*` 表格控件选择）。
+/// 写入落地后改写为 `field:<name>` 更新送达组件，值取 store 里这条路径的新值。
 fn promote_to_field_update(store: &Value, event: &mut ComponentEvent) -> FieldApply {
     let Some((path, _)) = write_target(event) else {
         return FieldApply::Consumed;
     };
     let path = path.into_owned();
-    let value = get_path(store, &path).cloned().unwrap_or(Value::Null);
+    // 目标数组不存在时 remove 与 reorder 什么也没改，没有新值可交给组件。
+    let Some(value) = get_path(store, &path).cloned() else {
+        return FieldApply::Consumed;
+    };
     event.target = format!("field:{path}");
     event.payload = json!({ "value": value });
     event.operation = ComponentOperation::Update { value };

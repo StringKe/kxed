@@ -2,6 +2,7 @@ use super::procedure::Judge;
 use super::{ActionKind, ActionScope, ResourceAction};
 use crate::fly::resource::access::{authorize_bounded, settle_row};
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
+use crate::sdui::store::FieldView;
 use crate::sdui::{modal_scope, ComponentEvent, FormState, ProcedureRunner, Viewer};
 use futures_util::FutureExt;
 use serde_json::Value;
@@ -207,8 +208,8 @@ impl ActionState {
         Ok(())
     }
 
-    pub fn apply(&mut self, event: &ComponentEvent) -> bool {
-        self.forms.values_mut().any(|form| form.apply(event))
+    pub fn apply(&mut self, event: &ComponentEvent, fields: FieldView<'_>) -> bool {
+        self.forms.values_mut().any(|form| form.apply(event, fields))
     }
 
     /// `actions()` 声明的内置导出/导入动作；按触发事件目标匹配。

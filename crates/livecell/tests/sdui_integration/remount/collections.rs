@@ -13,7 +13,7 @@ struct MembersForm {
 
 impl LiveComponent for MembersForm {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if !self.form.apply(&event) && event.target == "save" {
+        if !self.form.apply(&event, ctx.fields()) && event.target == "save" {
             *self.db.lock().unwrap() = self.form.current(ctx.fields());
         }
         Ok(())

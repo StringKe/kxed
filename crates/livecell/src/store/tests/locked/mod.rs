@@ -102,7 +102,7 @@ fn whole_value_writes_to_an_ancestor_of_a_locked_path_are_dropped() {
     );
     assert_eq!(
         apply_field_operation_with(&mut store, &call(FIELD_ADD, vec![json!("lines")]), &base),
-        FieldApply::Consumed,
+        FieldApply::Written,
         "外层集合的新增只加条目，不覆盖锁定的子路径"
     );
     let merged = merge_schema(load(), &store);
@@ -180,7 +180,7 @@ fn a_reorder_in_the_same_message_does_not_move_the_lock_off_its_item() {
                     FIELD_REORDER,
                     vec![json!("lines"), json!(0), json!(1), json!({"id": "a"})],
                 ),
-                FieldApply::Consumed,
+                FieldApply::Written,
             ),
             (update("field:lines.1.qty", json!(9)), FieldApply::Dropped),
             (update("field:lines.@a.qty", json!(9)), FieldApply::Dropped),
@@ -235,7 +235,7 @@ fn a_lock_covers_only_its_own_path_and_lifts_when_the_next_render_drops_it() {
     let base = CollectionBase::lazy(&load).with_collections(&open);
     assert_eq!(
         apply_field_operation_with(&mut store, &call(FIELD_ADD, vec![json!("lines")]), &base),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(
         merge_schema(load(), &store)["lines"]

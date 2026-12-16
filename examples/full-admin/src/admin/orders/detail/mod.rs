@@ -75,7 +75,7 @@ impl LiveComponent for OrderDetail {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         self.ctx.admit(ctx.viewer()).await?;
         if DrawerToggle::from_event(&event).is_some()
-            || self.form.apply(&event)
+            || self.form.apply(&event, ctx.fields())
             || event.target.starts_with("field:")
         {
             return Ok(());

@@ -12,7 +12,7 @@ use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult,
     RenderOperation,
 };
-use crate::store::FieldView;
+use crate::store::{get_path, FieldView};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
@@ -52,8 +52,9 @@ impl FormState {
         self.touched.clear();
     }
 
-    /// 认领一条字段更新。只接普通字段路径：`$table`、`$modal` 这类框架命名空间归各自组件管，混进表单提交面会把表格状态一起写进数据库。
-    pub fn apply(&mut self, event: &ComponentEvent) -> bool {
+    /// 认领一条字段更新，`fields` 取自 `EventCtx::fields`，是这条更新落地后的取值。
+    /// 只接普通字段路径：`$table`、`$modal` 这类框架命名空间归各自组件管，混进表单提交面会把表格状态一起写进数据库。
+    pub fn apply(&mut self, event: &ComponentEvent, fields: FieldView<'_>) -> bool {
         let Some(path) = event.target.strip_prefix("field:") else {
             return false;
         };
@@ -68,11 +69,20 @@ impl FormState {
         let claimed = matches!(event.operation, ComponentOperation::Update { .. })
             && !path.starts_with('$')
             && !path.contains(':');
-        self.dirty |= claimed;
         if claimed {
             self.touched.insert(path.to_owned());
+            self.dirty = self.differs(fields);
         }
         claimed
+    }
+
+    /// 碰过的字段里有取值与装载时不同的；改回原值的字段不算。
+    fn differs(&self, fields: FieldView<'_>) -> bool {
+        let shown = self.current(fields);
+        let loaded = self.current(FieldView::new(&Value::Null, fields.collections()));
+        self.touched
+            .iter()
+            .any(|path| !same(get_path(&shown, path), get_path(&loaded, path)))
     }
 
     /// 写入 `Select::options_async` 预加载结果；`fill()` 重置表单值时保留此缓存，且不进入提交面 `current()`。
@@ -112,7 +122,7 @@ impl FormState {
         )
     }
 
-    /// 本进程收到过字段更新。
+    /// 本进程收到的字段更新让某个字段的取值不同于装载时。
     pub fn is_dirty(&self) -> bool {
         self.dirty
     }
@@ -261,6 +271,31 @@ impl FormState {
                 ctx.add_error(path.clone(), message.clone());
             }
         }
+    }
+}
+
+/// 提交意义上的相同：缺席、null、空串与空数组都是空值，清空一个原本没有值的字段不算改动；`<name>:search` 这类控件状态键不参与比较。
+/// 集合操作会给没有 `id` 的条目补上 id，页面改不了 id，只有一侧有的 `id` 不算改动。
+fn same(left: Option<&Value>, right: Option<&Value>) -> bool {
+    let blank = |value: &&Value| match value {
+        Value::Null => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    };
+    match (left.filter(|v| !blank(v)), right.filter(|v| !blank(v))) {
+        (None, None) => true,
+        (Some(Value::Object(left)), Some(Value::Object(right))) => left
+            .keys()
+            .chain(right.keys())
+            .filter(|key| !key.contains(':'))
+            .filter(|key| *key != "id" || (left.contains_key("id") && right.contains_key("id")))
+            .all(|key| same(left.get(key), right.get(key))),
+        (Some(Value::Array(left)), Some(Value::Array(right))) => {
+            left.len() == right.len()
+                && left.iter().zip(right).all(|(l, r)| same(Some(l), Some(r)))
+        }
+        (left, right) => left == right,
     }
 }
 

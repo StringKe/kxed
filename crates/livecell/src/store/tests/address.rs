@@ -107,7 +107,7 @@ fn identity_paths_resolve_at_apply_time_and_components_see_positions() {
     );
     assert_eq!(
         apply_field_operation_with(&mut store, &remove, &base),
-        FieldApply::Consumed
+        FieldApply::Written
     );
 
     let mut typed = update("field:items.@7.note", json!("typed"));
@@ -141,7 +141,7 @@ fn a_predicted_identity_is_written_down_before_the_item_is_addressed() {
     );
     assert_eq!(
         apply_field_operation_with(&mut store, &remove, &base),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(
         merge_schema(load(), &store)["items"],

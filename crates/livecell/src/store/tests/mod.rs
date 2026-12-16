@@ -32,11 +32,11 @@ fn collection_calls_own_array_state_without_page_handlers() {
     let mut store = json!({});
     assert_eq!(
         apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(
         apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(store["members"].as_array().map(Vec::len), Some(2));
     assert_eq!(
@@ -44,7 +44,7 @@ fn collection_calls_own_array_state_without_page_handlers() {
             &mut store,
             &call(FIELD_REMOVE, vec![json!("members"), json!(0)])
         ),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(store["members"].as_array().map(Vec::len), Some(1));
     assert_eq!(
@@ -55,7 +55,7 @@ fn collection_calls_own_array_state_without_page_handlers() {
     assert_eq!(store["members"][0]["id"], json!("2"));
     assert_eq!(
         apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(store["members"][1]["id"], json!("3"));
     assert_eq!(
@@ -63,7 +63,7 @@ fn collection_calls_own_array_state_without_page_handlers() {
             &mut store,
             &call(FIELD_REORDER, vec![json!("members"), json!(1), json!(-1)])
         ),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(store["members"][0]["id"], json!("3"));
     assert_eq!(store["members"][1]["email"], json!("a@b.c"));
@@ -84,7 +84,7 @@ fn collection_calls_resolve_dotted_names_as_store_paths() {
     ] {
         assert_eq!(
             apply_field_operation(&mut store, &step),
-            FieldApply::Consumed
+            FieldApply::Written
         );
     }
     assert_eq!(
@@ -114,7 +114,7 @@ fn wizard_and_select_calls_persist_in_the_store() {
             &mut store,
             &call(FIELD_SELECT, vec![json!("status"), json!("open")])
         ),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(store["status"], json!("open"));
     assert_eq!(
@@ -303,22 +303,54 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
     }
 }
 
+/// 改值的调用落地后都以 `field:<name>` 更新交给组件，带着 store 里的新值；步进与游标路径上的整值写入只移动视图位置，留在 runtime。
 #[test]
-fn table_picker_calls_promote_to_field_updates_while_regular_paths_stay_consumed() {
+fn value_calls_promote_to_field_updates_while_cursor_moves_stay_consumed() {
     let mut store = json!({});
     let mut used = EMPTY_STORE_BYTES;
+    let collections: rendered::RenderedCollections = [(
+        "flow".to_string(),
+        rendered::RenderedCollection::Cursor {
+            shown: 0,
+            read: None,
+        },
+    )]
+    .into();
+    let state = || json!({});
+    let base = CollectionBase::lazy(&state).with_collections(&collections);
+    let mut apply = |event: &mut ComponentEvent| {
+        apply_field_operation_capped(&mut store, &mut used, usize::MAX, event, &base)
+    };
     let mut regular = call(FIELD_SELECT, vec![json!("category_id"), json!("14")]);
+    assert_eq!(apply(&mut regular), Ok(FieldApply::Written));
+    assert_eq!(regular.target, "field:category_id");
     assert_eq!(
-        apply_field_operation_capped(
-            &mut store,
-            &mut used,
-            usize::MAX,
-            &mut regular,
-            &CollectionBase::empty(),
-        ),
-        Ok(FieldApply::Consumed)
+        regular.operation,
+        ComponentOperation::Update { value: json!("14") }
     );
+    let mut added = call(FIELD_ADD, vec![json!("lines")]);
+    assert_eq!(apply(&mut added), Ok(FieldApply::Written));
+    assert_eq!(added.target, "field:lines");
+    assert_eq!(
+        added.operation,
+        ComponentOperation::Update {
+            value: json!([{"id": "1"}])
+        }
+    );
+    for mut step in [
+        call(FIELD_SELECT, vec![json!("flow"), json!(1)]),
+        call(FIELD_NEXT, vec![json!("flow")]),
+        call(FIELD_PREV, vec![json!("pager")]),
+    ] {
+        assert_eq!(apply(&mut step), Ok(FieldApply::Consumed), "{}", step.target);
+        assert!(step.target.starts_with("$field."));
+    }
+}
 
+#[test]
+fn table_picker_calls_promote_to_field_updates() {
+    let mut store = json!({});
+    let mut used = EMPTY_STORE_BYTES;
     let mut table_select = call(
         FIELD_SELECT,
         vec![json!("$table.products.draft_category_id"), json!("14")],

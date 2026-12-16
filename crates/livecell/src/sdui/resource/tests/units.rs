@@ -44,17 +44,53 @@ fn form_state_submits_the_field_store_over_the_loaded_record() {
         form.current(FieldView::from_store(&store)),
         json!({"title": "restored", "body": "kept"})
     );
-    assert!(form.apply(&update_event("field:title", json!("typed"))));
+    let typed = json!({"title": "typed"});
+    assert!(form.apply(
+        &update_event("field:title", json!("typed")),
+        FieldView::from_store(&typed)
+    ));
     assert!(form.is_dirty());
+}
+
+/// 未保存按值判定：改回装载时的取值即撤销，清空原本没有值的字段不算改动。
+#[test]
+fn form_state_is_dirty_only_while_a_touched_value_differs_from_the_loaded_one() {
+    let mut form = FormState::new();
+    form.fill(json!({"title": "initial", "tags": ["a"], "lines": [{"sku": "A"}]}));
+    let mut apply = |target: &str, store: Value| {
+        let value = crate::store::get_path(&store, target).cloned().unwrap_or(Value::Null);
+        assert!(form.apply(
+            &update_event(&format!("field:{target}"), value),
+            FieldView::from_store(&store)
+        ));
+        form.is_dirty()
+    };
+    assert!(apply("title", json!({"title": "typed"})));
+    assert!(!apply("title", json!({"title": "initial"})));
+    assert!(apply("tags", json!({"tags": ["a", "b"]})));
+    assert!(!apply("tags", json!({"tags": ["a"]})));
+    assert!(apply("lines", json!({"lines": [{"sku": "A"}, {"sku": "B"}]})));
+    assert!(!apply("lines", json!({"lines": [{"sku": "A"}]})));
+    // 集合操作补给条目的 id 不算改动。
+    assert!(!apply("lines", json!({"lines": [{"id": "1", "sku": "A"}]})));
+    assert!(apply("note", json!({"note": "x"})));
+    assert!(!apply("note", json!({"note": ""})));
+    // 控件状态键不是取值：只多出 `<name>:search` 的条目与装载时相同。
+    assert!(!apply(
+        "lines",
+        json!({"lines": [{"sku": "A", "country:search": "fr"}]})
+    ));
 }
 
 #[test]
 fn form_state_ignores_framework_namespaces_and_calls() {
     let mut form = FormState::new();
     form.fill(json!({}));
-    assert!(!form.apply(&update_event("field:$table.notes.page", json!(2))));
-    assert!(!form.apply(&call_event("save")));
-    assert!(!form.apply(&update_event("save", json!("x"))));
+    let store = json!({"$table": {"notes": {"page": 2}}});
+    let fields = FieldView::from_store(&store);
+    assert!(!form.apply(&update_event("field:$table.notes.page", json!(2)), fields));
+    assert!(!form.apply(&call_event("save"), fields));
+    assert!(!form.apply(&update_event("save", json!("x")), fields));
     assert!(!form.is_dirty());
     assert_eq!(
         form.current(FieldView::from_store(
@@ -72,13 +108,20 @@ fn scoped_form_submits_only_its_own_fields() {
     assert_eq!(page.current(fields), json!({"title": "page"}));
     let mut modal = FormState::scoped("$modal:rename");
     assert_eq!(modal.current(fields), json!({"title": "restored"}));
-    assert!(!modal.apply(&update_event("field:title", json!("page edit"))));
-    assert!(!modal.apply(&update_event(
-        "field:$modal:other.title",
-        json!("other edit")
-    )));
-    assert!(!modal.apply(&update_event("field:$modal:renamed.title", json!("x"))));
-    assert!(modal.apply(&update_event("field:$modal:rename.title", json!("changed"))));
+    assert!(!modal.apply(&update_event("field:title", json!("page edit")), fields));
+    assert!(!modal.apply(
+        &update_event("field:$modal:other.title", json!("other edit")),
+        fields
+    ));
+    assert!(!modal.apply(
+        &update_event("field:$modal:renamed.title", json!("x")),
+        fields
+    ));
+    assert!(modal.apply(
+        &update_event("field:$modal:rename.title", json!("restored")),
+        fields
+    ));
+    assert!(modal.is_dirty());
 }
 
 #[test]

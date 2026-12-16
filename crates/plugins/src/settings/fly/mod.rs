@@ -251,7 +251,7 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
             Some(base) if base != self.version && !self.conflict => self.show_conflict(ctx),
             Some(_) => {}
         }
-        if self.form.apply(&event) {
+        if self.form.apply(&event, ctx.fields()) {
             return Ok(());
         }
         let ComponentOperation::Call { .. } = &event.operation else {

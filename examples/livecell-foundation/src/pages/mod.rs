@@ -68,7 +68,7 @@ impl LiveComponent for PageA {
         {
             return Ok(());
         }
-        if self.form.apply(&event)
+        if self.form.apply(&event, ctx.fields())
             && !matches!(event.target.as_str(), "field:name" | "field:avatar")
         {
             return self.form.validate(&contact::schema(), ctx).await;

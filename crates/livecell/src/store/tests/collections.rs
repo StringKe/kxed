@@ -197,7 +197,7 @@ fn collection_calls_start_from_the_referenced_array() {
     let mut store = json!({});
     assert_eq!(
         apply_field_operation_with(&mut store, &call(FIELD_ADD, vec![json!("members")]), &base),
-        FieldApply::Consumed
+        FieldApply::Written
     );
     assert_eq!(
         crate::store::snapshot(&store).expect("references")["members"],

@@ -11,7 +11,7 @@ struct OrderForm {
 
 impl LiveComponent for OrderForm {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if self.form.apply(&event) {
+        if self.form.apply(&event, ctx.fields()) {
             return Ok(());
         }
         if event.target != "save" {

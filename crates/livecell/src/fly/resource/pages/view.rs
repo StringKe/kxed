@@ -266,7 +266,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 return Ok(());
             }
         }
-        if self.actions.apply(&event) {
+        if self.actions.apply(&event, ctx.fields()) {
             return Ok(());
         }
         let ComponentOperation::Call { params, .. } = &event.operation else {

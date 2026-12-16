@@ -274,7 +274,7 @@ impl LiveComponent for FeaturesPage {
                 return Ok(());
             }
         }
-        if self.form.apply(&event) {
+        if self.form.apply(&event, ctx.fields()) {
             return Ok(());
         }
         let ComponentOperation::Call { params, .. } = &event.operation else {

@@ -117,7 +117,7 @@ async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_
         }
 
         async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-            if self.form.apply(&event) {
+            if self.form.apply(&event, ctx.fields()) {
                 return Ok(());
             }
             let validator = crate::sdui::Validator::from_schema(Self::schema());

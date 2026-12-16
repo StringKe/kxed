@@ -29,7 +29,7 @@ fn a_remove_without_identity_does_not_move_the_lock_off_its_item() {
         &[
             (
                 call(FIELD_REMOVE, vec![json!("lines"), json!(0)]),
-                FieldApply::Consumed,
+                FieldApply::Written,
             ),
             (update("field:lines.0.price", json!(9)), FieldApply::Dropped),
             (update("field:lines.1.price", json!(8)), FieldApply::Written),
@@ -53,7 +53,7 @@ fn a_reorder_without_identity_does_not_move_the_lock_off_its_item() {
         &[
             (
                 call(FIELD_REORDER, vec![json!("lines"), json!(0), json!(1)]),
-                FieldApply::Consumed,
+                FieldApply::Written,
             ),
             (update("field:lines.0.price", json!(9)), FieldApply::Dropped),
             (update("field:lines.1.price", json!(8)), FieldApply::Written),
@@ -81,11 +81,11 @@ fn appends_duplicates_and_id_rewrites_do_not_move_the_lock_off_its_item() {
             ),
             (
                 call(FIELD_APPEND, vec![json!("lines"), json!([{"id": 100}])]),
-                FieldApply::Consumed,
+                FieldApply::Written,
             ),
             (
                 call(FIELD_DUPLICATE, vec![json!("lines"), json!(0)]),
-                FieldApply::Consumed,
+                FieldApply::Written,
             ),
             (update("field:lines.1.price", json!(9)), FieldApply::Dropped),
             (update("field:lines.0.id", json!(50)), FieldApply::Written),
