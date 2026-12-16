@@ -660,7 +660,7 @@ flowchart LR
 | `empty_heading` / `empty_description` | `None`（首次使用空表显示通用文案，按新建权限切换说明） | 自定义空表引导文案时（如死信页） |
 | `table` | `Table::from_schema(state, Self::form())`，顶层非敏感字段各一列文本 | 需排序、筛选、格式化或展示表单外列时 |
 | `table_defaults` | `TableQuery::new()`，由 `PanelDefaults` 按表格能力合并默认排序与每页条数 | 需固定默认排序、游标分页或关闭默认排序时 |
-| `infolist` / `detail` | 顶层可见非敏感字段各一条文本项，单卡片渲染 | 需多区块 `Section` 卡片或展示表单外字段时 |
+| `infolist` / `detail` | 顶层可见非敏感字段各一条文本项，单卡片渲染 | 需多区块 `Section` 卡片或展示表单外字段时。只读资源的 `form()` 为空又没覆盖 `infolist` 时，详情页只显示 id |
 | `record_value` / `record_id` | 将 `Record`（须 `Serialize`）经 `Schema::project` 裁剪为顶层表单字段加 `key_field` 与 `version_field`（过滤密码哈希等内部列），并按 `FromStr` 解析主键 | 表格或详情需读取表单外字段时 |
 | `validator` / `dehydrator` | 从 `form()` 自动收集全部可见容器（含非当前页签、向导步与 Repeater）的校验规则与白名单提交面 | 需用 `Validator::from_schema(..).field(..).without(..)` 增减校验时 |
 | `version_field` | `None`（不启用并发版本比对） | 返回 `Some("lockVersion")` 开启[乐观锁](#乐观锁) |

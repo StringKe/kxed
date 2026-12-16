@@ -250,7 +250,7 @@
   | 直接赋值 `chrome.variant = Closure::value(v)` / `chrome.size = Closure::value(s)` | `Closure::value(Some(v))` / `Closure::value(Some(s))`；读实际值用 `chrome.resolved_variant(ctx)` / `resolved_size(ctx)` |
 - **Livecell 主题取值改为 Mantine 9.9.1 默认主题（`kxed-livecell`：`sdui`）**。`tokens.css` 的色板、语义色、表面色、圆角、字号、行高、标题和阴影改取 Mantine 的值，亮暗两套都按 Mantine 的变体规则取档：实心亮 6 暗 8、悬停亮 7 暗 9、浅底亮 1/2 暗 9 档混黑、浅底文字亮 9 暗 0、文字与描边亮 6 暗 4。默认圆角从 6px 改为 8px（`--kxed-radius` 指向 `md`），圆角档改为 2/4/8/16/32px 并恢复 `--kxed-radius-lg`，`Radius::Lg` 改指它。字号 `lg`/`xl` 改为 18/20px，标题改为 `--kxed-font-size-h1` 到 `h6`（34 到 14px）。新增 `--kxed-font-weight-bold`、`--kxed-spacing-xs` 到 `xl`、正文基础字号 `--kxed-font-size-body` 与 `--kxed-line-height-body`（16px / 1.55）；表格、导航、标签页、菜单项与输入类控件各自取 14px，不随正文变大。实心按钮在所有颜色上都配白字，黄绿与黄不再用深色字。字体栈去掉开头的 Inter，只用系统字体。`PanelTheme::primary` 按同一套规则派生，自定义颜色按 Mantine 对非主题色的处理。
   - 删除：`--kxed-focus-ring-shadow`、`--kxed-danger-ring-shadow`（输入聚焦只换边框色，不再有光晕）、`--kxed-elevated-highlight`（暗色浮层不再有顶部高光）、`--kxed-role-active`，以及命名色的 `--kxed-tone-text`、`--kxed-tone-fill*`。
-  - 不再保证 WCAG AA 4.5:1：状态色的实心、浅底与描边按 Mantine 取值，正文、菜单、提示与中性按钮的文字仍满足 AA。
+  - 不再设对比度下限，配色以默认主题取值为准：次要文字、占位符、禁用文字与状态色的实心、浅底、描边不保证 4.5:1；浏览器门禁的 axe 不再检查 color-contrast。
 
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。
 

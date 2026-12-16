@@ -136,7 +136,7 @@ fn browser() -> impl View {
 
 | 分类 | 核心变量 | 取值与规则 |
 | --- | --- | --- |
-| 色阶与语义色 | `--kxed-<color>-0..9`（14 色）、`--kxed-{primary,danger,success,warning,info}*` | primary/success/warning/danger/info 分别取 blue-8/green-8/orange-8/red-8/cyan-9 配白字（见 [SDUI 配色与对比度](SDUI.md#配色与对比度)） |
+| 色阶与语义色 | `--kxed-<color>-0..9`（14 色）、`--kxed-{primary,danger,success,warning,info}*` | primary/success/warning/danger/info 分别取 blue/green/orange/red/cyan，实心底亮色 6 档、暗色 8 档，均配白字（见 [SDUI 配色与对比度](SDUI.md#配色与对比度)） |
 | 中性色与焦点 | `--kxed-{body,surface,subtle,text,bright,muted,placeholder,overlay,border,border-hover,divider,skeleton,readonly}`、`--kxed-focus-*` | `readonly`（gray-3/dark-9）与页面、卡片及禁用底色均区分。`border-hover` 提供双主题控件悬停边框。焦点为 2px 主色 outline（输入框只改边框色） |
 | 圆角、阴影与字阶 | `--kxed-radius-{xs,sm,md,xl,pill}`（2/4/8/32/999px）、`--kxed-shadow-xs..xl`、`--kxed-font-size-xs..h1`（12-38px） | 正文 `14px/22px`，行高为字号加 8px，字重分 regular/medium/semibold |
 | 间距与控件尺寸 | `--kxed-space-half`、`--kxed-space-1..8`（2-64px）。`--kxed-control-height-compact..lg`（22-42px） | 8px 网格。按钮、输入框、开关、头像、缩略图、环形图与行高均按 `data-kxed-size` 分档（见 [SDUI 尺寸体系](SDUI.md#尺寸体系)） |
@@ -546,7 +546,6 @@ fn append_message(ctx: &mut EventCtx<'_>, id: u64, body: &str) {
 | 规则名 | 触发条件 | 修复方式 |
 | --- | --- | --- |
 | `NestedCard` | 显式 `card` 容器嵌套在 `card`、`filled` 或顶层 `auto` 容器内 | 内层改用 `Surface::Plain` / `Surface::Filled`，或移除外层多余卡片 |
-| `MultiplePrimary` | 同一操作区（页头、表单底部、工具栏、弹窗页脚或单行 `tr`）内可见主按钮超过 1 个 | 仅保留一个主按钮，其余改为 `default`、`outline` 或 `subtle` 变体 |
 | `MultipleH1` | 页面主体（不含弹窗、抽屉与 `<template>`）出现多个 `h1` | 页面主标题保留唯一 `h1`，区块标题改用 `h2` |
 | `HeadingSkip` | 同一作用域内标题层级跳跃（如 `h1` 后直接接 `h3`） | 补齐中间层级或按顺序逐级递增 |
 | `UnlabeledControl` | 按钮/链接无可见文本或 `aria-label`/`title`，或输入控件未关联 `label` | 为纯图标按钮补充 `aria-label` 与 tooltip，为输入框绑定 `<label>` |

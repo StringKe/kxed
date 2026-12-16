@@ -240,8 +240,8 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Drawer | 0 | shadow-xl |
 
 - 输入框、选择器和编辑器共用 `--kxed-control-border`，可编辑时悬停用 `--kxed-control-border-hover`。按钮和浮层外框用 `--kxed-border`，卡片、分组和导航分隔线用 `--kxed-divider`。
-- 输入框和选择器聚焦时显示 `--kxed-ring` 边框和 `--kxed-focus-ring-shadow` 光晕。外框用 `:focus-within`，焦点移到下拉搜索框时触发器保留聚焦样式。
-- 校验失败时用 `--kxed-danger` 边框和 `--kxed-danger-ring-shadow` 光晕。
+- 输入框和选择器聚焦时只把边框换成 `--kxed-ring`，没有光晕。外框用 `:focus-within`，焦点移到下拉搜索框时触发器保留聚焦样式。
+- 校验失败时只把边框换成 `--kxed-danger`，没有光晕。
 - 非文本控件用 `--kxed-focus-outline`，偏移量取 `--kxed-focus-offset` 或防裁切的 `--kxed-focus-offset-inset`。
 
 ### 层级
@@ -281,7 +281,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### 交互状态
 
-所有可交互组件按适用性实现下表中的视觉样式与 ARIA 状态（正文对比度 >= 4.5:1，图形状态 >= 3:1，纯图标按钮必带 `aria-label` 与 Tooltip）。
+所有可交互组件按适用性实现下表中的视觉样式与 ARIA 状态（纯图标按钮必带 `aria-label` 与 Tooltip）。
 
 | 状态 | 规则 |
 |---|---|
@@ -336,14 +336,13 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### 配色与对比度
 
-默认主题在亮色与暗色方案下均满足 WCAG 2.1 AA 对比度标准（由 `browser-regression` 门禁在 Chrome 中使用 axe-core 逐页校验，见[贡献指南的本地门禁](../../../CONTRIBUTING.md#本地门禁)）。
+配色以默认主题 tokens 的取值为准，kxed 不另设对比度下限。浏览器门禁 `browser-regression` 的 axe-core 检查 color-contrast 以外的 WCAG A/AA 规则（见[贡献指南的本地门禁](../../../CONTRIBUTING.md#本地门禁)）。
 
-- **文字色与弱化色**
-  - `--kxed-<色>-text` 与 `--kxed-<语义>-text` 在亮色白底与 10% 浅底上对比度均 >= 4.6（暗色取 3 或 4 档，其中 danger/red/pink 暗色取 3 档确保 `--kxed-subtle` 悬停对比度 >= 4.5）。
-  - `--kxed-muted` 在亮色由 gray-6 与 gray-7 按 40:60 混合，暗色取 dark-1。
-- **边框、焦点环与非文本图形（WCAG 1.4.11）** 暗色控件边框取 `--kxed-control-border`，聚焦时取 `--kxed-ring` 并配焦点光晕，禁用底色取 `--kxed-disabled`。Tooltip 使用反转语义变量 `--kxed-tooltip-bg` / `--kxed-tooltip-fg`。图表 12 组序列在暗色提亮至 4 档（>= 3:1）。
-- **实心底与前景字** primary（blue-8）、success（green-8）、warning（orange-8）、danger（red-8）、info（cyan-9）均配白字（对比度 >= 4.5:1）。命名色中仅 lime、yellow 保留 6 档底色配 gray-9 深色字。
+- **文字对比度** 主文字色 `--kxed-text` 在 `--kxed-body` 上，亮色 21:1（#000 在 #fff 上），暗色 9.37:1（#c9c9c9 在 #242424 上）。次要文字 `--kxed-muted`、占位符、禁用文字，以及状态色的实心、浅底与描边不保证 4.5:1。
+- **文字色变量** `--kxed-<色>-text` 与 `--kxed-<语义>-text` 亮色取 6 档，暗色取 4 档。
+- **边框与焦点** 控件边框取 `--kxed-control-border`，聚焦时边框取 `--kxed-ring`，禁用底色取 `--kxed-disabled`。Tooltip 使用反转语义变量 `--kxed-tooltip-bg` / `--kxed-tooltip-fg`。
+- **实心底与前景字** 实心底亮色取 6 档、暗色取 8 档，所有颜色均配白字。
 - **代码取色接口**
-  - 文字 `color` 使用 `Color::text_var()`，SVG 描边、图表序列与开关轨道等图形元素（要求 >= 3:1）使用 `Color::css_var()`。
+  - 文字 `color` 使用 `Color::text_var()`，SVG 描边、图表序列与开关轨道等图形元素使用 `Color::css_var()`。
   - `Color::custom(..).with_var(..)` 可通过 `with_text` 单独指定文字色变量。
   - `css_color` 白名单中的单值 hex 仅宜用于图标图形，状态文字统一使用语义色。
