@@ -55,6 +55,15 @@ impl RemoteError {
             not_executed: false,
         }
     }
+
+    pub(crate) fn peer_forbidden(peer: &str, method: &str) -> Self {
+        Self {
+            code: "mesh_peer_forbidden".to_owned(),
+            status: StatusCode::FORBIDDEN.as_u16(),
+            message: format!("mesh peer `{peer}` is not allowed to invoke `{method}`"),
+            not_executed: true,
+        }
+    }
 }
 
 /// 内网双向对等互联操作错误，严格区分 `NotExecuted`、`Indeterminate` 与 `Settled`。
@@ -130,6 +139,11 @@ impl MeshError {
         }
         if err.not_executed && err.code == "mesh_busy" {
             return Self::Overloaded {
+                peer: peer.to_owned(),
+            };
+        }
+        if err.not_executed && err.code == "mesh_peer_forbidden" {
+            return Self::PeerNotAllowed {
                 peer: peer.to_owned(),
             };
         }

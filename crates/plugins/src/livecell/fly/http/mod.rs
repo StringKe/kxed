@@ -2,6 +2,7 @@ mod actions;
 mod failure;
 pub(crate) mod forms;
 mod impersonate;
+pub(in crate::livecell::fly) mod launcher;
 mod pages;
 mod passkeys;
 mod profile;

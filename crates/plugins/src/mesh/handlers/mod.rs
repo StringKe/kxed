@@ -1,3 +1,4 @@
+mod acl;
 #[cfg(test)]
 mod loopback;
 
@@ -15,7 +16,7 @@ use kxed_core::{AppCtx, AppErr};
 use parking_lot::RwLock;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -37,6 +38,7 @@ struct MeshHandlersInner {
     calls: HashMap<String, CallHandlerFn>,
     notifies: HashMap<String, NotifyHandlerFn>,
     streams: HashMap<String, StreamHandlerFn>,
+    acls: HashMap<String, HashSet<String>>,
 }
 
 /// 节点本地注册的 RPC、异步通知与双向流处理器表。

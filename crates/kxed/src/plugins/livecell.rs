@@ -46,17 +46,25 @@ pub use kxed_plugins::livecell::{
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugins::livecell::{
-    fly_access_schema_fragment, into_resource_error, register_audit_log_presenter,
-    register_submit_rejection_hook, AccountHook, AccountIdentifier, AccountPageCtx,
-    AccountPageKind, AccountPageOutcome, AsyncAccountHookRegistry, AuditExtraColumnKind,
-    AuditLogExtraColumn, AuditLogPresenter, CronAdmin, CronSchedulePageView, CronScheduleView,
-    CronSchedulesResource, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError,
-    FlyAccounts, FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig,
-    FlySsoRevocationConfig, FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig,
-    OverrideHookMode, PasswordHasher, PasswordParams, RecoveryCodeEntry, RequireTotpPolicy,
-    SecurityStamp, SsoRevocationCheck, SsoRevocationMode, SsoStrictOriginCheck,
-    SsoUnavailablePolicy, StatelessSsoClaims, Tenancy, TotpEngine, TotpSealer,
+    app_launcher_router, apply_switcher_entries, filter_switcher_entries,
+    fly_access_schema_fragment, into_resource_error, is_loopback_url, is_public_https_url,
+    is_safe_switcher_url, is_strict_production_app, register_audit_log_presenter,
+    register_submit_rejection_hook, render_app_launcher_html, AccountHook, AccountIdentifier,
+    AccountPageCtx, AccountPageKind, AccountPageOutcome, AppLauncherCard, AppLauncherConfig,
+    AsyncAccountHookRegistry, AuditExtraColumnKind, AuditLogExtraColumn, AuditLogPresenter,
+    CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource, FlyAccountConfig,
+    FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin, FlyConfig,
+    FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig, FlySsoRevocationConfig,
+    FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig, OverrideHookMode, PasswordHasher,
+    PasswordParams, RecoveryCodeEntry, RequireTotpPolicy, SecurityStamp, SsoRevocationCheck,
+    SsoRevocationMode, SsoStrictOriginCheck, SsoUnavailablePolicy, StatelessSsoClaims,
+    SwitcherAppEntry, SwitcherAppsRequest, SwitcherAppsSnapshot, Tenancy, TotpEngine, TotpSealer,
     FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
+};
+#[cfg(all(feature = "livecell-fly", feature = "mesh"))]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "livecell-fly", feature = "mesh"))))]
+pub use kxed_plugins::livecell::{
+    FlySwitcherHub, FlySwitcherSpoke, MESH_METHOD_SWITCHER_APPS, MESH_TOPIC_SWITCHER_UPDATED,
 };
 #[cfg(all(feature = "livecell-fly", feature = "notify"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "livecell-fly", feature = "notify"))))]

@@ -33,8 +33,12 @@ impl Authorizer for CedarAuthorizer {
             };
             let resource_uid = to_cedar_uid(&effective_resource)?;
 
+            let eval_ctx = self
+                .ability_map
+                .read()
+                .expand_context(&request.context, &request.action);
             let context = build_cedar_context(
-                &request.context,
+                &eval_ctx,
                 &request.action,
                 Some((&self.schema, &action_uid)),
             )?;
@@ -188,13 +192,19 @@ impl Authorizer for CedarAuthorizer {
             let stored =
                 crate::auth::engine::closure_cache::load_closure(&self.store, &roots, now_utc_us())
                     .await?;
+            let eval_ctx = self
+                .ability_map
+                .read()
+                .expand_context(&request.context, &request.action);
+            let mut effective_request = request.clone();
+            effective_request.context = eval_ctx;
             let compiled = self.compiled.read();
             let plan = compile_filter_plan(
                 &self.schema,
                 self.entity_projection.as_ref(),
                 &compiled.policy_set,
                 &compiled.policy_names,
-                request,
+                &effective_request,
                 &stored,
             )?;
             let duration_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);

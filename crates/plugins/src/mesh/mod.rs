@@ -31,6 +31,8 @@ pub use ctx::AppCtxMesh;
 pub use error::MeshError;
 #[cfg(any(feature = "security", feature = "auth"))]
 pub(crate) use plugin::MeshEndpointPath;
+#[cfg(test)]
+pub(crate) use handlers::test_mesh_loopback_pair;
 pub use plugin::{MeshCapability, MeshPlugin};
 pub use protocol::{MESH_PROTOCOL_VERSION, MESH_SUBPROTOCOL};
 pub use stream::{MeshStream, MeshStreamReceiver, MeshStreamSender};

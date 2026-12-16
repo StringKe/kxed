@@ -1,11 +1,8 @@
+#[cfg(feature = "mesh")]
+use super::MESH_TOPIC_INVALIDATE;
 use super::{
     AppAuthzManifest, AppRoleManifestMaterializer, AuthzDeltaSnapshot, AuthzInvalidationEvent,
-    ManifestMaterializer, MANIFEST_ENTITY_TYPE,
-};
-#[cfg(feature = "mesh")]
-use super::{
-    PullDeltaRequest, RegisterManifestAck, MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST,
-    MESH_TOPIC_INVALIDATE,
+    HubPatVerifier, ManifestMaterializer, MANIFEST_ENTITY_TYPE,
 };
 use crate::auth::engine::{now_utc_us, CedarAuthorizer, StoredEntity};
 use kxed_core::auth::{AuthzError, EntityUid};
@@ -18,8 +15,10 @@ type ManifestObserver = Arc<dyn Fn(&AppAuthzManifest) + Send + Sync>;
 /// Hub 侧同步协调器：维护已注册 Spoke 清单并生成全量/增量快照与失效事件。
 pub struct AuthSyncHub {
     manifests: RwLock<BTreeMap<String, AppAuthzManifest>>,
-    authorizer: Arc<CedarAuthorizer>,
+    pub(super) authorizer: Arc<CedarAuthorizer>,
     materializer: RwLock<Option<Arc<dyn ManifestMaterializer>>>,
+    pub(super) pat_verifier: RwLock<Option<Arc<dyn HubPatVerifier>>>,
+    pub(super) allowed_peers: RwLock<Option<Vec<String>>>,
     observers: RwLock<Vec<ManifestObserver>>,
     materialize_lock: tokio::sync::Mutex<()>,
     #[cfg(feature = "mesh")]
@@ -32,11 +31,37 @@ impl AuthSyncHub {
             manifests: RwLock::new(BTreeMap::new()),
             authorizer,
             materializer: RwLock::new(None),
+            pat_verifier: RwLock::new(None),
+            allowed_peers: RwLock::new(None),
             observers: RwLock::new(Vec::new()),
             materialize_lock: tokio::sync::Mutex::new(()),
             #[cfg(feature = "mesh")]
             mesh: RwLock::new(None),
         }
+    }
+
+    /// 构造期绑定远程 PAT 验签器（未绑定时 `auth.sync.verify_pat` 默认 fail-closed 返回 503）。
+    #[must_use]
+    pub fn with_pat_verifier(self, verifier: Arc<dyn HubPatVerifier>) -> Self {
+        *self.pat_verifier.write() = Some(verifier);
+        self
+    }
+
+    /// 运行期设置或清除远程 PAT 验签器。
+    pub fn set_pat_verifier(&self, verifier: Option<Arc<dyn HubPatVerifier>>) {
+        *self.pat_verifier.write() = verifier;
+    }
+
+    /// 构造期限定允许调用 Hub 同步与 PAT 验签接口的已验签 Mesh peer 白名单（空列表 fail-closed 拒绝全部对端）。
+    #[must_use]
+    pub fn with_allowed_peers<I, S>(self, peers: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let list = peers.into_iter().map(Into::into).collect();
+        *self.allowed_peers.write() = Some(list);
+        self
     }
 
     /// 构造期配置清单物化器（清单入库时同事务投影为业务实体）。
@@ -218,72 +243,5 @@ impl AuthSyncHub {
             }
         }
         delivered
-    }
-
-    /// 在 `MeshHandlerRegistrar` 上自动注册 Hub 侧 `register_manifest` 与 `pull_delta` RPC 处理器。
-    #[cfg(feature = "mesh")]
-    pub(crate) fn install_mesh_handlers(
-        hub: &Arc<Self>,
-        registrar: &crate::mesh::plugin::MeshHandlerRegistrar,
-    ) {
-        let hub_reg = Arc::clone(hub);
-        registrar.register_call(
-            MESH_METHOD_REGISTER_MANIFEST,
-            move |caller, manifest: AppAuthzManifest| {
-                let hub = Arc::clone(&hub_reg);
-                async move {
-                    if caller.peer_slug != manifest.app_slug {
-                        tracing::warn!(
-                            target: "kxed::auth::sync",
-                            peer_slug = %caller.peer_slug,
-                            manifest_app_slug = %manifest.app_slug,
-                            "rejected forged auth manifest registration from mismatched mesh peer"
-                        );
-                        return Err(kxed_core::AppErr::new(
-                            axum::http::StatusCode::FORBIDDEN,
-                            format!(
-                                "mesh peer `{}` is not allowed to register manifest for app `{}`",
-                                caller.peer_slug, manifest.app_slug
-                            ),
-                        )
-                        .with_code("mesh_manifest_peer_mismatch"));
-                    }
-                    hub.register_manifest_persisted(
-                        manifest,
-                        &kxed_core::audit::Actor::system(),
-                        "mesh spoke manifest registration",
-                    )
-                    .await
-                    .map_err(kxed_core::AppErr::from)?;
-                    let revision = hub
-                        .authorizer
-                        .store()
-                        .current_revision()
-                        .await
-                        .map_err(kxed_core::AppErr::from)?;
-                    Ok(RegisterManifestAck {
-                        accepted: true,
-                        revision,
-                    })
-                }
-            },
-        );
-
-        let hub_pull = Arc::clone(hub);
-        registrar.register_stream(
-            MESH_METHOD_PULL_DELTA,
-            move |_caller, req: PullDeltaRequest, stream| {
-                let hub = Arc::clone(&hub_pull);
-                async move {
-                    let delta = hub
-                        .export_delta(req.since_revision)
-                        .await
-                        .map_err(kxed_core::AppErr::from)?;
-                    super::wire::send_snapshot(&stream, &delta)
-                        .await
-                        .map_err(kxed_core::AppErr::from)
-                }
-            },
-        );
     }
 }

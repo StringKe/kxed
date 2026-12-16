@@ -74,6 +74,9 @@ impl AuthPlugin {
         if let Some(sink) = effective_sink {
             cedar = cedar.with_audit_sink(sink);
         }
+        if let Some(ability_map) = self.sync_setup.ability_map.clone() {
+            cedar = cedar.with_token_ability_map(ability_map);
+        }
         let cedar = Arc::new(cedar);
         let dyn_authz: Arc<dyn Authorizer> = cedar.clone();
         ctx.provide(cedar.clone())?;
@@ -159,8 +162,18 @@ impl AuthPlugin {
             AuthSyncMode::Standalone => {}
             AuthSyncMode::Hub => {
                 let mut hub_instance = AuthSyncHub::new(cedar);
-                if let Some(materializer) = self.manifest_materializer.clone() {
+                if let Some(materializer) = self.sync_setup.materializer.clone() {
                     hub_instance = hub_instance.with_manifest_materializer(materializer);
+                }
+                if let Some(verifier) = self.sync_setup.pat_verifier.clone() {
+                    hub_instance = hub_instance.with_pat_verifier(verifier);
+                } else if let Some(sessions) = ctx.app_state().get::<crate::auth::AuthSessions>() {
+                    hub_instance = hub_instance.with_pat_verifier(Arc::new(
+                        crate::auth::AuthSessionsPatVerifier::new(sessions),
+                    ));
+                }
+                if let Some(allowed_peers) = self.sync_setup.allowed_peers.clone() {
+                    hub_instance = hub_instance.with_allowed_peers(allowed_peers);
                 }
                 let hub = ctx.provide(hub_instance)?;
                 #[cfg(not(feature = "mesh"))]
@@ -181,7 +194,7 @@ impl AuthPlugin {
                 }
             }
             AuthSyncMode::Spoke => {
-                let manifest = self.sync_manifest.clone().unwrap_or_else(|| {
+                let manifest = self.sync_setup.manifest.clone().unwrap_or_else(|| {
                     let mut combined = SchemaFragment::new(None);
                     let mut action_ids = Vec::new();
                     for frag in &self.schema_fragments {

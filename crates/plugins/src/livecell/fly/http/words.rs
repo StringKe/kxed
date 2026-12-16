@@ -48,8 +48,12 @@ impl Words {
     }
 
     pub fn english() -> Self {
+        Self::from_language(Language::default())
+    }
+
+    pub(super) fn from_language(language: Language) -> Self {
         Self {
-            language: Language::default(),
+            language,
             layout: None,
             brand: None,
             timezone: None,

@@ -2,6 +2,7 @@
 
 mod eval;
 
+use crate::auth::engine::ability_map::TokenAbilityMap;
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
 use crate::auth::engine::builtin_policies::builtin_guardrail_policies;
 use crate::auth::engine::schema::{build_cedar_schema_json, EntitySchemaProjection};
@@ -38,6 +39,7 @@ pub struct CedarAuthorizer {
     audit: Arc<dyn AuthzAuditSink>,
     audit_decisions: bool,
     schema_principals: Vec<String>,
+    pub(super) ability_map: RwLock<TokenAbilityMap>,
 }
 
 impl CedarAuthorizer {
@@ -81,6 +83,7 @@ impl CedarAuthorizer {
             audit: Arc::new(TracingAuthzAuditSink),
             audit_decisions: true,
             schema_principals: Vec::new(),
+            ability_map: RwLock::new(TokenAbilityMap::new()),
         })
     }
 
@@ -114,6 +117,23 @@ impl CedarAuthorizer {
             combined.push('\n');
         }
         Ok(combined)
+    }
+
+    /// 构造期配置受限令牌（PAT）粗粒度 ability 到 Cedar 动作 ID 的策略映射表。
+    #[must_use]
+    pub fn with_token_ability_map(self, map: TokenAbilityMap) -> Self {
+        *self.ability_map.write() = map;
+        self
+    }
+
+    /// 运行期替换受限令牌（PAT）粗粒度 ability 到 Cedar 动作 ID 的策略映射表。
+    pub fn set_token_ability_map(&self, map: TokenAbilityMap) {
+        *self.ability_map.write() = map;
+    }
+
+    /// 读取当前生效的受限令牌 ability 策略映射表快照。
+    pub fn token_ability_map(&self) -> TokenAbilityMap {
+        self.ability_map.read().clone()
     }
 
     /// 创建默认内存存储的轻量实例（适合单机快速起步或空策略默认拒绝启动）。

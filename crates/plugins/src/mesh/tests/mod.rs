@@ -1,5 +1,6 @@
 mod frame_limit;
 mod invariants;
+mod peer_acl;
 mod property;
 #[cfg(feature = "security")]
 mod security_interop;

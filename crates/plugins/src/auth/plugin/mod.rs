@@ -14,7 +14,7 @@ pub use login_pages::LoginPageRegistration;
 
 use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore};
 use crate::auth::layer::{transform, AuthRuntime};
-use crate::auth::sync::{AppAuthzManifest, ManifestMaterializer};
+use builder::AuthSyncSetup;
 use crate::auth::{
     AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessions, AuthStore,
     PasswordVerifier,
@@ -52,8 +52,7 @@ pub struct AuthPlugin {
     pub(crate) authz_audit_sink: Option<Arc<dyn AuthzAuditSink>>,
     pub(crate) custom_cedar: Option<Arc<CedarAuthorizer>>,
     pub(crate) custom_authorizer: Option<Arc<dyn Authorizer>>,
-    pub(crate) sync_manifest: Option<AppAuthzManifest>,
-    pub(crate) manifest_materializer: Option<Arc<dyn ManifestMaterializer>>,
+    pub(crate) sync_setup: AuthSyncSetup,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     audit_log: bool,
     #[cfg(any(

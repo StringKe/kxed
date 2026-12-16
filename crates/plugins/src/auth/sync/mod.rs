@@ -2,7 +2,10 @@
 //! 负责 Spoke 清单上报、Hub 增量快照下发及授权变更版本化失效广播。
 
 mod hub;
+#[cfg(feature = "mesh")]
+mod hub_mesh;
 mod materialize;
+mod pat;
 mod spoke;
 #[cfg(feature = "mesh")]
 mod wire;
@@ -10,6 +13,12 @@ mod wire;
 pub use hub::AuthSyncHub;
 pub use materialize::{
     AppRoleManifestMaterializer, AppRoleMaterializeConfig, ManifestMaterializer,
+};
+#[cfg(feature = "mesh")]
+pub use pat::map_mesh_pat_error;
+pub use pat::{
+    parse_bearer_header, AuthSessionsPatVerifier, HubPatVerifier, SubjectActiveCheck,
+    VerifyPatRequest, VerifyPatResponse, MESH_METHOD_VERIFY_PAT,
 };
 pub use spoke::AuthSyncSpoke;
 

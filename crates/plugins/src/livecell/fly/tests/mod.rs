@@ -6,6 +6,7 @@ mod admin_of;
 mod api_tokens;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod api_tokens_seaorm;
+mod app_launcher;
 mod audit;
 #[cfg(all(
     feature = "livecell-fly-seaorm",
@@ -87,6 +88,7 @@ mod sso_stateless_tenant;
 mod sso_store;
 mod states;
 mod support;
+mod switcher_sync;
 mod tenant_submit;
 mod tenant_switch;
 mod timezone_config;

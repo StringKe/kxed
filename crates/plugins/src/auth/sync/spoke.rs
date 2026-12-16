@@ -1,8 +1,9 @@
 use super::{AppAuthzManifest, AuthzDeltaSnapshot};
 #[cfg(feature = "mesh")]
 use super::{
-    AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck, MESH_METHOD_PULL_DELTA,
-    MESH_METHOD_REGISTER_MANIFEST, MESH_TOPIC_INVALIDATE,
+    map_mesh_pat_error, AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck,
+    VerifyPatRequest, VerifyPatResponse, MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST,
+    MESH_METHOD_VERIFY_PAT, MESH_TOPIC_INVALIDATE,
 };
 use crate::auth::engine::{CedarAuthorizer, StoreDelta};
 use kxed_core::auth::{AuthzError, BoxFuture};
@@ -171,15 +172,55 @@ impl AuthSyncSpoke {
         Ok(true)
     }
 
-    /// 在 `MeshHandlerRegistrar` 上自动注册 Spoke 侧 `invalidate` 通知处理器，收到失效事件后立即拉取增量。
+    /// 经由 Mesh 向 Hub 远程验签个人 API 令牌（PAT）；空令牌返 401，网络/存储故障 fail-closed 返 503。
+    #[cfg(feature = "mesh")]
+    pub async fn verify_pat(&self, raw_token: &str) -> Result<VerifyPatResponse, kxed_core::AppErr> {
+        let token = raw_token.trim();
+        if token.is_empty() {
+            return Err(kxed_core::AppErr::unauthorized());
+        }
+        let mesh = self.mesh.read().clone().ok_or_else(|| {
+            kxed_core::AppErr::new(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "auth::sync spoke mesh client is not attached",
+            )
+            .with_code("auth_unavailable")
+        })?;
+        mesh.peer(&self.hub_peer)
+            .call::<VerifyPatRequest, VerifyPatResponse>(
+                MESH_METHOD_VERIFY_PAT,
+                &VerifyPatRequest {
+                    token: token.to_owned(),
+                },
+            )
+            .await
+            .map_err(map_mesh_pat_error)
+    }
+
+    /// 经由 Mesh 向 Hub 远程验签 PAT 并强制校验产品级粗粒度能力码（不足返 403）。
+    #[cfg(feature = "mesh")]
+    pub async fn verify_pat_with_ability(
+        &self,
+        raw_token: &str,
+        required_ability: &str,
+    ) -> Result<VerifyPatResponse, kxed_core::AppErr> {
+        let resp = self.verify_pat(raw_token).await?;
+        if !resp.has_ability(required_ability) {
+            return Err(kxed_core::AppErr::forbidden());
+        }
+        Ok(resp)
+    }
+
+    /// 在 `MeshHandlerRegistrar` 上自动注册 Spoke 侧 `invalidate` 通知处理器（通过方法级 Peer ACL 锁定仅接收 `hub_peer`）。
     #[cfg(feature = "mesh")]
     pub(crate) fn install_mesh_handlers(
         spoke: &Arc<Self>,
         registrar: &crate::mesh::plugin::MeshHandlerRegistrar,
     ) {
         let spoke_inv = Arc::clone(spoke);
-        registrar.register_notify(
+        registrar.register_notify_with_peers(
             MESH_TOPIC_INVALIDATE,
+            [spoke.hub_peer.clone()],
             move |_caller, event: AuthzInvalidationEvent| {
                 let spoke = Arc::clone(&spoke_inv);
                 async move {

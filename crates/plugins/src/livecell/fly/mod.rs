@@ -35,6 +35,7 @@ mod sso_revocation;
 mod sso_stateless;
 mod sso_validate;
 mod stateless_spoke;
+mod switcher_sync;
 #[cfg(test)]
 mod tests;
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -44,7 +45,7 @@ mod two_factor;
 pub(crate) use account_error::account_error_of;
 pub use account_error::USERNAME_TAKEN_CODE;
 pub use admin::FlyAdmin;
-pub use audit::FlyRecordAudit;
+pub use audit::{register_audit_log_presenter, FlyRecordAudit};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use audit_log::SeaOrmAuditLog;
 pub use customize::{
@@ -52,18 +53,10 @@ pub use customize::{
     OverrideHookMode,
 };
 pub use crate::livecell::procedures::register_submit_rejection_hook;
+pub use http::launcher::{
+    app_launcher_router, render_app_launcher_html, AppLauncherCard, AppLauncherConfig,
+};
 pub use kxed_livecell::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn, AuditLogPresenter};
-
-/// 向宿主 [`kxed_core::AppCtx`] 登记审计日志展示配置（业务实体类型显示名与按页批量记录标识解析器）。
-/// 通常在 `FlyAccountPlugin::with_panels_ctx` 内与 `AuditLogResource::new()` 一并登记。
-pub fn register_audit_log_presenter(
-    ctx: &kxed_core::AppCtx,
-    presenter: AuditLogPresenter,
-) -> kxed_core::plugin::PluginResult {
-    ctx.app_state()
-        .insert("kxed::fly::audit_log_presenter", presenter)?;
-    Ok(())
-}
 pub use call_failure::into_resource_error;
 pub use config::{FlyAccountConfig, FlyConfig, RequireTotpPolicy};
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -86,6 +79,15 @@ pub use sso::{FlySsoConfig, SsoStrictOriginCheck};
 pub use sso_revocation::{FlySsoRevocationConfig, SsoRevocationMode, SsoUnavailablePolicy};
 pub use sso_stateless::{SsoRevocationCheck, StatelessSsoClaims};
 pub use stateless_spoke::FlyStatelessSpokePlugin;
+pub use switcher_sync::{
+    apply_switcher_entries, filter_switcher_entries, is_loopback_url, is_public_https_url,
+    is_safe_switcher_url, is_strict_production_app, SwitcherAppEntry, SwitcherAppsRequest,
+    SwitcherAppsSnapshot,
+};
+#[cfg(feature = "mesh")]
+pub use switcher_sync::{
+    FlySwitcherHub, FlySwitcherSpoke, MESH_METHOD_SWITCHER_APPS, MESH_TOPIC_SWITCHER_UPDATED,
+};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use totp_vault::TotpVault;
 pub use two_factor::FlyTwoFactor;

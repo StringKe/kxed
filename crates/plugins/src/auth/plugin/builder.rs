@@ -1,8 +1,18 @@
 use super::AuthPlugin;
-use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore};
+use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore, TokenAbilityMap};
+use crate::auth::sync::{AppAuthzManifest, HubPatVerifier, ManifestMaterializer};
 use crate::auth::{AuthGuard, AuthObserver, AuthSessionValidator, AuthStore};
 use kxed_core::auth::{Authorizer, SchemaFragment};
 use std::sync::Arc;
+
+#[derive(Default)]
+pub(crate) struct AuthSyncSetup {
+    pub(crate) manifest: Option<AppAuthzManifest>,
+    pub(crate) materializer: Option<Arc<dyn ManifestMaterializer>>,
+    pub(crate) pat_verifier: Option<Arc<dyn HubPatVerifier>>,
+    pub(crate) allowed_peers: Option<Vec<String>>,
+    pub(crate) ability_map: Option<TokenAbilityMap>,
+}
 
 impl AuthPlugin {
     /// 创建默认认证插件实例。
@@ -99,11 +109,20 @@ impl AuthPlugin {
         if self.custom_authorizer.is_none() {
             self.custom_authorizer = prev.custom_authorizer.take();
         }
-        if self.sync_manifest.is_none() {
-            self.sync_manifest = prev.sync_manifest.take();
+        if self.sync_setup.manifest.is_none() {
+            self.sync_setup.manifest = prev.sync_setup.manifest.take();
         }
-        if self.manifest_materializer.is_none() {
-            self.manifest_materializer = prev.manifest_materializer.take();
+        if self.sync_setup.materializer.is_none() {
+            self.sync_setup.materializer = prev.sync_setup.materializer.take();
+        }
+        if self.sync_setup.pat_verifier.is_none() {
+            self.sync_setup.pat_verifier = prev.sync_setup.pat_verifier.take();
+        }
+        if self.sync_setup.allowed_peers.is_none() {
+            self.sync_setup.allowed_peers = prev.sync_setup.allowed_peers.take();
+        }
+        if self.sync_setup.ability_map.is_none() {
+            self.sync_setup.ability_map = prev.sync_setup.ability_map.take();
         }
         #[cfg(any(
             feature = "auth-sql",
@@ -234,7 +253,7 @@ impl AuthPlugin {
 
     /// 声明 Spoke 启动时上报给 Hub 的 [`crate::auth::AppAuthzManifest`]。
     pub fn with_sync_manifest(mut self, manifest: crate::auth::AppAuthzManifest) -> Self {
-        self.sync_manifest = Some(manifest);
+        self.sync_setup.manifest = Some(manifest);
         self
     }
 
@@ -243,7 +262,7 @@ impl AuthPlugin {
         mut self,
         materializer: Arc<dyn crate::auth::ManifestMaterializer>,
     ) -> Self {
-        self.manifest_materializer = Some(materializer);
+        self.sync_setup.materializer = Some(materializer);
         self
     }
 
@@ -252,6 +271,28 @@ impl AuthPlugin {
         self.with_manifest_materializer(Arc::new(
             crate::auth::AppRoleManifestMaterializer::default(),
         ))
+    }
+
+    /// 配置受限令牌（PAT）产品级粗粒度 ability 到 Cedar 动作 ID 的策略映射表。
+    pub fn with_token_ability_map(mut self, map: crate::auth::TokenAbilityMap) -> Self {
+        self.sync_setup.ability_map = Some(map);
+        self
+    }
+
+    /// 配置 Hub 侧处理 `auth.sync.verify_pat` 的远程 PAT 验签器（未显式设置时自动绑定默认守卫的 `AuthSessions`）。
+    pub fn with_pat_verifier(mut self, verifier: Arc<dyn crate::auth::HubPatVerifier>) -> Self {
+        self.sync_setup.pat_verifier = Some(verifier);
+        self
+    }
+
+    /// 限定允许调用 Hub 授权同步与 PAT 验签 RPC 的已验签 Mesh peer 白名单（空列表 fail-closed 拒绝全部对端）。
+    pub fn with_sync_allowed_peers<I, S>(mut self, peers: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.sync_setup.allowed_peers = Some(peers.into_iter().map(Into::into).collect());
+        self
     }
 
     /// 直接注入自定义 OAuth 外部身份绑定存储（启动时优先使用，跳过默认 SQL/内存存储创建）。

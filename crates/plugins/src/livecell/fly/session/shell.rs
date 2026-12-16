@@ -227,6 +227,11 @@ impl FlyAccounts {
         }
     }
 
+    /// 构造基于当前 `FlyAccounts` 的无侧栏独立应用启动器路由。
+    pub fn app_launcher_router(&self, config: crate::livecell::fly::AppLauncherConfig) -> axum::Router {
+        crate::livecell::fly::http::launcher::app_launcher_router(self.clone(), config)
+    }
+
     pub(in crate::livecell::fly) fn registered_apps(&self) -> Vec<AppLink> {
         self.registered_apps
             .read()
