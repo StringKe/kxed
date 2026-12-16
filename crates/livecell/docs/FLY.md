@@ -879,7 +879,8 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 - **列级读写、筛选操作符白名单与索引保护（`ColumnRule`）**
   - 显式声明每列是否允许 `writable`、`create_only`、`update_only` 以及搜索、筛选、排序、分组（键名遵循 `Column::json_key()`，主键禁止修改，未授权字段自动丢弃）。
   - 筛选控制提供精确到操作语义与索引感知的预设方法：`filterable()`（默认允许 `Eq`/`In`/比较/`Between`/`IsNull`/`IsNotNull`，不含前导模糊 `Contains`）、`filterable_exact()`、`filterable_range()`、`filterable_prefix()`（仅前缀索引安全列）、`filterable_contains()`（显式开启 `%...%`）及自定义 `filter_ops(..)`；全局搜索同步区分 `searchable()`、`searchable_prefix()` 与 `searchable_exact()`。
-  - 在高频或大表列上标记 `.indexed()` 后，可在 `SeaOrmStore` 构造链上调用 `.with_strict_indexed_filters()?`：启动/构造期即校验所有可筛选（与全局可搜索）列均已标记 `.indexed()`、禁止 `filterable_contains()` 全表模糊且强制关闭跨列 `OR`（`with_allow_filter_or(false)`）；需要时还可配合 `with_max_filter_conditions(n)` 限制单次条件数。
+  - 在高频或大表列上标记 `.indexed()` 后，可在 `SeaOrmStore` 构造链上调用 `.with_strict_indexed_filters()?`：启动/构造期即校验所有可筛选（与全局可搜索）列均已标记 `.indexed()`、禁止 `filterable_contains()` 全表模糊且强制关闭跨列 `OR`（`with_allow_filter_or(false)`）；需要时还可配合 `with_max_filter_conditions(n)` 限制单次条件数。自定义 SQL 条件可直接复用 `escape_like`、`like_prefix_pattern` 与 `like_contains_pattern`。
+  - 需要将虚拟或计算态筛选键映射为任意 `sea_orm::Condition`（如跨列组合或 `JSON_CONTAINS`）时，调用 `with_custom_filter` / `with_custom_filter_for`，优先于单列规则执行且无需维护多套 `SeaOrmStore`。
   - 调 `.lock_version()` 可将 `i64` 版本列设为乐观锁列（配合 Resource `version_field()` 自动校验并递增版本，冲突返回 `ResourceError::version_conflict()`）。
 - **每次重算的数据隔离（`DataScope`）**
   - 异步闭包 `scope_resolver(Viewer)` 在每次读写与取数时动态返回 `DataScope::tenant(column, trusted_value)`（可叠加 `.bind(..)` 固定列与 `.restrict(..)` 条件，无隔离表显式写 `DataScope::global()`）。
@@ -888,7 +889,8 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 - **安全投影与分页排序**
   - `projection` 仅输出允许上屏的字段与主键（默认 `id`，可用 `with_key_field` 修改，`RecordKey<T>` 与 `record_key::<Entity>(&model)` 支持单列及复合主键）。
   - 完整消费 `query.sorts()` 多列排序（含 `HasMany` 与 `ManyToMany`），自动对 `group`、`sorts` 与主键列去重；末尾主键 tie-breaker 方向自动跟随最后排序或分组键，避免 `ORDER BY created_at DESC, id ASC` 混合方向触发 filesort。可通过 `SeaOrmStore::{with_default_sort, with_default_sort_asc, with_default_sort_desc}` 设定存储层默认排序，使空排序的 REST/MCP/内部直调与页面默认序一致。
-  - 页码分页默认走扁平 `SELECT COUNT(*)`（无全列子查询包装，越界页码跳过大 OFFSET）；`ResourceContract::pagination_mode()` 设为 `PaginationMode::Simple` 时，`SeaOrmStore`、`ManyToMany` 与 `paginate_query` 均按 `per_page + 1` 直接跳过 `COUNT(*)`。
+  - 页码分页默认走扁平 `SELECT COUNT(*)`（无全列子查询包装，越界页码跳过大 OFFSET）；`ResourceContract::pagination_mode()` 设为 `PaginationMode::Simple` 时，`SeaOrmStore`、`ManyToMany` 与 `paginate_query` / `paginate_query_async` 均按 `per_page + 1` 直接跳过 `COUNT(*)`。
+  - 需要按当前页批量回填外键显示名时，使用 `SeaOrmStore::with_page_enricher`（空页自动跳过，透传分页元数据）或 `RecordPage::{map_records, try_map_records_async}` 与 `Record::value_mut`。
   - 在 `table_defaults()` 返回 `TableQuery::new().cursor_pagination()` 可切换为 `per_page + 1` 无 `COUNT` 双向游标分页（`RecordPage::cursors()`，游标上限 16 KiB，每次翻页重验 scope）。非空列不输出 `IS NULL` 排序表达式，同向非空游标使用行值比较 `(c1, c2) < (v1, v2)` 直走复合索引；建议为大表建 `(created_at, id)` 或多租户软删除表建 `(tenant_id, deleted_at, created_at, id)` 复合索引。
   - `SeaOrmStore::find` 与 `HasMany::find` 返回 `Option`。
 

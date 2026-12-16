@@ -2,6 +2,7 @@
 //! load 的借用活到 future 结束，实现里可以直接 await 外部查询。
 
 mod cursors;
+mod error;
 mod group;
 mod memory;
 mod page;
@@ -10,9 +11,10 @@ pub(crate) mod tree;
 
 pub(crate) use cursors::CursorToken;
 pub use cursors::PageCursors;
+pub use error::RecordError;
 pub use group::RecordGroup;
 pub use memory::MemoryRecords;
-pub use page::{Record, RecordError, RecordPage};
+pub use page::{Record, RecordPage};
 pub use procedure::{
     list_input, record_failure, record_page, ProcedureRecords, ProcedureRecordsExt,
 };

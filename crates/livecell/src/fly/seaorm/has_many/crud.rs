@@ -90,7 +90,7 @@ where
         let context = self.context(viewer, owner).await?;
         let page = self
             .related
-            .list_scoped(&context.db, context.attached_scope().condition, query)
+            .list_scoped(&context.db, viewer, context.attached_scope().condition, query)
             .await?;
         context.db.commit().await?;
         Ok(page)

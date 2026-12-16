@@ -4,6 +4,7 @@ mod bulk;
 mod cases;
 mod commit;
 mod cursor;
+mod enhancements;
 mod filter_scalar;
 mod filters;
 mod lock_waits;

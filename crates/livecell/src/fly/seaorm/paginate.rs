@@ -94,6 +94,45 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         }
         Ok(page)
     }
+
+    /// 异步批量投影版本的 [`Self::paginate_query`]：分页拉出当前页模型后一次性回调（空页跳过），便于批量 `IN` 查询富化外键并自动保留 `total`/`has_more`。
+    pub async fn paginate_query_async<C, F, Fut>(
+        db: &C,
+        select: Select<E>,
+        query: &TableQuery,
+        project_page: F,
+    ) -> StoreResult<RecordPage>
+    where
+        E::Model: Sync,
+        C: ConnectionTrait,
+        F: FnOnce(Vec<E::Model>) -> Fut,
+        Fut: std::future::Future<Output = StoreResult<Vec<Record>>>,
+    {
+        let (models, total, has_more) = if query.is_simple_pagination() {
+            let (_, per_page, offset) = pagination_bounds(query.page(), query.per_page());
+            let mut models = select.offset(offset).limit(per_page + 1).all(db).await?;
+            let more = models.len() as u64 > per_page;
+            models.truncate(per_page as usize);
+            (models, None, Some(more))
+        } else {
+            let (models, total) =
+                paginate_select(db, select, query.page(), query.per_page()).await?;
+            (models, Some(total), None)
+        };
+        let records = if models.is_empty() {
+            Vec::new()
+        } else {
+            project_page(models).await?
+        };
+        let mut page = RecordPage::new(records);
+        if let Some(total) = total {
+            page = page.with_total(total);
+        }
+        if let Some(more) = has_more {
+            page = page.with_more(more);
+        }
+        Ok(page)
+    }
 }
 
 impl<E: EntityTrait> SeaOrmStore<E>

@@ -18,22 +18,24 @@ where
 {
     pub async fn list(&self, viewer: &Viewer, query: &TableQuery) -> StoreResult<RecordPage> {
         let scope = self.resolve(viewer).await?;
-        self.list_scoped(&self.db, scope.condition, query).await
+        self.list_scoped(&self.db, viewer, scope.condition, query)
+            .await
     }
 
     pub(super) async fn list_scoped<C: ConnectionTrait>(
         &self,
         db: &C,
+        viewer: &Viewer,
         condition: Condition,
         query: &TableQuery,
     ) -> StoreResult<RecordPage> {
         let (models, total, has_more, cursors) = if query.uses_cursor() {
             // 游标路径由 CursorPlan::apply 统一生成 ORDER BY，避免先拼一遍再 clear_order_by。
-            let select = self.filter_select(query)?.filter(condition);
+            let select = self.filter_select_for(viewer, query)?.filter(condition);
             let page = self.cursor_rows(db, select, query).await?;
             (page.models, None, None, Some((page.previous, page.next)))
         } else if query.is_simple_pagination() {
-            let select = self.query(query)?.filter(condition);
+            let select = self.query_for(viewer, query)?.filter(condition);
             let limit = u64::from(query.per_page());
             let mut models = select
                 .offset(query.offset())
@@ -44,7 +46,7 @@ where
             models.truncate(limit as usize);
             (models, None, Some(more), None)
         } else {
-            let select = self.query(query)?.filter(condition);
+            let select = self.query_for(viewer, query)?.filter(condition);
             let total = count_rows(db, QueryTrait::as_query(&select).clone()).await?;
             // 页码来自 URL 且没有上限：越过总数的页必然为空，不再让数据库扫过一个巨大的 OFFSET。
             let models = if query.offset() >= total {
@@ -69,6 +71,11 @@ where
                 record_groups::<E>(&models, column)
             })
             .unwrap_or_default();
+        if let Some(enricher) = &self.page_enricher {
+            if !records.is_empty() {
+                records = enricher(self.db.clone(), viewer.clone(), models, records).await?;
+            }
+        }
         let mut page = RecordPage::new(records).with_groups(groups);
         if let Some(total) = total {
             page = page.with_total(total);
@@ -92,7 +99,11 @@ where
         Ok(Record::new(key, value))
     }
 
-    pub(super) fn filter_select(&self, query: &TableQuery) -> StoreResult<Select<E>> {
+    pub(super) fn filter_select_for(
+        &self,
+        viewer: &Viewer,
+        query: &TableQuery,
+    ) -> StoreResult<Select<E>> {
         let mut select = E::find();
         if !query.search().is_empty() {
             let search = self
@@ -104,7 +115,9 @@ where
             select = select.filter(self.column_search(name, value)?);
         }
         for (name, value) in query.filters() {
-            select = select.filter(self.column_filter(name, value)?);
+            if let Some(cond) = self.column_filter_for(viewer, name, value)? {
+                select = select.filter(cond);
+            }
         }
         if let Some(cond) = self.conditions_filter(query)? {
             select = select.filter(cond);
@@ -157,8 +170,17 @@ where
         Ok(columns)
     }
 
+    #[cfg(test)]
     pub(super) fn query(&self, query: &TableQuery) -> StoreResult<Select<E>> {
-        let mut select = self.filter_select(query)?;
+        self.query_for(&Viewer::anonymous(), query)
+    }
+
+    pub(super) fn query_for(
+        &self,
+        viewer: &Viewer,
+        query: &TableQuery,
+    ) -> StoreResult<Select<E>> {
+        let mut select = self.filter_select_for(viewer, query)?;
         for (column, direction) in self.order_columns(query)? {
             select = select.order_by(column, order(direction));
         }

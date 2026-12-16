@@ -68,6 +68,18 @@ where
         Ok(Condition::all().add(expr))
     }
 
+    pub(super) fn column_filter_for(
+        &self,
+        viewer: &crate::sdui::Viewer,
+        name: &str,
+        value: &Value,
+    ) -> StoreResult<Option<Condition>> {
+        if let Some(custom) = self.custom_filters.get(name) {
+            return custom(viewer, value);
+        }
+        self.column_filter(name, value).map(Some)
+    }
+
     pub(super) fn column_filter(&self, name: &str, value: &Value) -> StoreResult<Condition> {
         if self.columns.contains_key(name) {
             let rule = self.column(name, |rule| rule.filter)?;

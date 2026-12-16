@@ -21,7 +21,8 @@ where
         query: &TableQuery,
     ) -> StoreResult<RecordPage> {
         let scope = self.resolve_deleted(viewer).await?;
-        self.list_scoped(&self.db, scope.condition, query).await
+        self.list_scoped(&self.db, viewer, scope.condition, query)
+            .await
     }
 }
 

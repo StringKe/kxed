@@ -191,19 +191,30 @@ pub(super) fn parse_null_flag(value: &Value) -> StoreResult<bool> {
     }
 }
 
-pub(super) fn contains_pattern(search: &str) -> LikeExpr {
-    LikeExpr::new(format!("%{}%", escape_like(search))).escape('\\')
-}
-
-pub(super) fn prefix_pattern(search: &str) -> LikeExpr {
-    LikeExpr::new(format!("{}%", escape_like(search))).escape('\\')
-}
-
-fn escape_like(search: &str) -> String {
+/// 转义 SQL `LIKE` 通配符（`\`、`%`、`_`），配合 `ESCAPE '\\'` 避免用户输入变成任意通配匹配。
+pub fn escape_like(search: &str) -> String {
     search
         .replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")
+}
+
+/// 构造左锚前缀匹配的索引安全 `LikeExpr`（`escaped%` + `ESCAPE '\\'`），禁止前导 `%`。
+pub fn like_prefix_pattern(search: &str) -> LikeExpr {
+    LikeExpr::new(format!("{}%", escape_like(search))).escape('\\')
+}
+
+/// 构造包含匹配的 `LikeExpr`（`%escaped%` + `ESCAPE '\\'`）。
+pub fn like_contains_pattern(search: &str) -> LikeExpr {
+    LikeExpr::new(format!("%{}%", escape_like(search))).escape('\\')
+}
+
+pub(super) fn contains_pattern(search: &str) -> LikeExpr {
+    like_contains_pattern(search)
+}
+
+pub(super) fn prefix_pattern(search: &str) -> LikeExpr {
+    like_prefix_pattern(search)
 }
 
 pub(super) fn column_denied() -> ResourceError {

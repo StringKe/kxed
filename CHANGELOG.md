@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **`SeaOrmStore` 自定义筛选、分页批量富化与 SQL `LIKE` 转义辅助（`kxed-livecell`：`fly-seaorm`、`sdui`）**。
+  - `SeaOrmStore` 新增 `with_custom_filter` / `with_custom_filter_for` 将虚拟或计算态筛选键映射为任意 `sea_orm::Condition`（支持与 `with_strict_indexed_filters` 组合），新增 `with_page_enricher` 与 `paginate_query_async` 支持分页后按当前页批量异步关联富化（空页自动跳过并保留分页元数据）。
+  - `Record` 新增 `value_mut`，`RecordPage` 新增 `map_records` 与 `try_map_records_async`（自动保留 `total`/`has_more`/`summaries`/`groups`/`cursors`）；`fly::seaorm` 公开导出 `escape_like`、`like_prefix_pattern` 与 `like_contains_pattern`。
+
 - **DomainEvents 订阅回调支持 `AppCtx` 注入与 SeaORM 迁移诊断/共用元表过滤（`kxed-plugins`、`kxed`：`domain-events`、`seaorm-migration`）**。
   - **DomainEvents `AppCtx` 注入**：`DomainEventsPlugin` 与 `SubscriptionRegistry` 新增 `with_subscribe_ctx` / `with_subscribe_versioned_ctx`（及 `domain-events-sql` 下的 `with_subscribe_in_tx_ctx` / `with_subscribe_versioned_in_tx_ctx`），`DomainEventDispatcher` 新增 `.with_app_ctx(AppCtx)` 并由插件启动时自动绑定，业务订阅回调可直接从 `AppCtx` 读取数据库连接或其他插件状态，无需手写 `OnceLock` 桥接。
   - **SeaORM 迁移错误诊断与共用元表插件过滤**：迁移失败日志（`CombinedMigrator`、`SerializedMigration::apply`、`migrate` 命令与启动迁移）保留具体迁移名、方向与脱敏后的 `SqlxError::Database` 原始错误码与消息（避免 TiDB 仅显示 `HY000` 并脱敏 URL 凭据）；`SeaOrmPlugin` 托管已注册插件迁移名集合并新增 `SeaOrmMigrations::{plugin_migration_names, pending, app_status}` 及 `load_app_migration_models`、`app_pending_migrations`、`registered_plugin_migrations`、`is_registered_plugin_migration`，使共用迁移元表的业务 `Migrator` 与 `without_plugin_migrations()` 自动忽略带自定义前缀的官方插件迁移。

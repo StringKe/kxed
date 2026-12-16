@@ -26,6 +26,7 @@ pub use account::{AccountTables, AccountTablesError, SeaOrmAccountService};
 pub use bulk::BulkWrite;
 pub use columns::{ColumnFilterOps, ColumnRule, SearchMatchMode};
 pub use error::{StoreError, StoreResult};
+pub use filter_values::{escape_like, like_contains_pattern, like_prefix_pattern};
 pub use has_many::HasMany;
 pub use key::{record_key, RecordKey};
 pub use many_to_many::ManyToMany;
@@ -35,12 +36,12 @@ pub use sea_orm;
 
 use crate::fly::ResourceError;
 use crate::sdui::{
-    record_loader, ComponentFuture, SharedRecordSource, SortDirection, TableQuery, Viewer,
+    record_loader, ComponentFuture, Record, SharedRecordSource, SortDirection, TableQuery, Viewer,
 };
 use audit::Audit;
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, PrimaryKeyToColumn,
-    PrimaryKeyTrait, TransactionTrait,
+    ColumnTrait, Condition, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait,
+    PrimaryKeyToColumn, PrimaryKeyTrait, TransactionTrait,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -51,11 +52,24 @@ pub type EntityKey<E> = <<E as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::Val
 type ScopeFuture<E> = ComponentFuture<'static, Result<DataScope<E>, ResourceError>>;
 type ScopeResolver<E> = Arc<dyn Fn(Viewer) -> ScopeFuture<E> + Send + Sync>;
 type Projection<E> = Arc<dyn Fn(&<E as EntityTrait>::Model) -> Value + Send + Sync>;
+type CustomFilter = Arc<dyn Fn(&Viewer, &Value) -> StoreResult<Option<Condition>> + Send + Sync>;
+type PageEnricher<E> = Arc<
+    dyn Fn(
+            DatabaseConnection,
+            Viewer,
+            Vec<<E as EntityTrait>::Model>,
+            Vec<Record>,
+        ) -> ComponentFuture<'static, StoreResult<Vec<Record>>>
+        + Send
+        + Sync,
+>;
 
 #[derive(Clone)]
 pub struct SeaOrmStore<E: EntityTrait> {
     db: DatabaseConnection,
     columns: BTreeMap<String, ColumnRule<E::Column>>,
+    custom_filters: BTreeMap<String, CustomFilter>,
+    page_enricher: Option<PageEnricher<E>>,
     version: Option<E::Column>,
     scope: ScopeResolver<E>,
     project: Projection<E>,
@@ -106,6 +120,8 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             db,
             version,
             columns: rules,
+            custom_filters: BTreeMap::new(),
+            page_enricher: None,
             scope: Arc::new(move |viewer| Box::pin(scope(viewer))),
             project: Arc::new(project),
             key_field: "id".to_string(),
@@ -162,6 +178,40 @@ impl<E: EntityTrait> SeaOrmStore<E> {
 
     pub fn with_max_filter_conditions(mut self, max: usize) -> Self {
         self.max_filter_conditions = max;
+        self
+    }
+
+    /// 注册复合或虚拟筛选键的自定义 SQL 条件映射（如多列计算态、`JSON_CONTAINS`），优先于单列规则执行；返回 `Ok(None)` 时忽略本次筛选。
+    pub fn with_custom_filter<F>(mut self, key: impl Into<String>, builder: F) -> Self
+    where
+        F: Fn(&Value) -> StoreResult<Option<Condition>> + Send + Sync + 'static,
+    {
+        self.custom_filters
+            .insert(key.into(), Arc::new(move |_, value| builder(value)));
+        self
+    }
+
+    /// 同 [`Self::with_custom_filter`]，额外传入当前 `Viewer` 以按登录者上下文编译筛选条件。
+    pub fn with_custom_filter_for<F>(mut self, key: impl Into<String>, builder: F) -> Self
+    where
+        F: Fn(&Viewer, &Value) -> StoreResult<Option<Condition>> + Send + Sync + 'static,
+    {
+        self.custom_filters.insert(key.into(), Arc::new(builder));
+        self
+    }
+
+    /// 注册分页后批量关联富化钩子：仅在当前页非空时运行一次，传入连接、viewer、本页模型与已投影记录，便于批量回填外键名称并保留分页元数据。
+    pub fn with_page_enricher<F, Fut>(mut self, enricher: F) -> Self
+    where
+        F: Fn(DatabaseConnection, Viewer, Vec<E::Model>, Vec<Record>) -> Fut
+            + Send
+            + Sync
+            + 'static,
+        Fut: Future<Output = StoreResult<Vec<Record>>> + Send + 'static,
+    {
+        self.page_enricher = Some(Arc::new(move |db, viewer, models, records| {
+            Box::pin(enricher(db, viewer, models, records))
+        }));
         self
     }
 
