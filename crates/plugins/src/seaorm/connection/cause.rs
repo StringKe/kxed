@@ -1,4 +1,6 @@
-use sea_orm::{DbErr, RuntimeErr, SqlxError};
+use sea_orm::DbErr;
+#[cfg(feature = "seaorm-migration")]
+use sea_orm::{RuntimeErr, SqlxError};
 
 /// 分类表只有 core 一份：`From<DbErr> for AppErr` 与本 plugin 的探测、日志按同一口径判定连接与瞬时错误。
 pub use kxed_core::database::ErrorCause;

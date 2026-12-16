@@ -1,11 +1,8 @@
-use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::{
     filter_switcher_entries, is_loopback_url, is_public_https_url, is_safe_switcher_url,
-    is_strict_production_app, FlyAccounts, SwitcherAppEntry,
+    is_strict_production_app, SwitcherAppEntry,
 };
 use kxed_core::crypto::AppConfig;
-use kxed_livecell::fly::AppLink;
-use std::sync::Arc;
 
 #[test]
 fn switcher_url_validation_rejects_loopback_and_unsafe_urls_in_strict_production() {
@@ -94,12 +91,15 @@ fn switcher_url_validation_rejects_loopback_and_unsafe_urls_in_strict_production
 #[cfg(feature = "mesh")]
 #[tokio::test]
 async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitization() {
+    use crate::livecell::fly::tests::service::Directory;
     use crate::livecell::fly::{
-        FlySwitcherHub, FlySwitcherSpoke, SwitcherAppsSnapshot, MESH_METHOD_SWITCHER_APPS,
-        MESH_TOPIC_SWITCHER_UPDATED,
+        FlyAccounts, FlySwitcherHub, FlySwitcherSpoke, SwitcherAppsSnapshot,
+        MESH_METHOD_SWITCHER_APPS, MESH_TOPIC_SWITCHER_UPDATED,
     };
     use crate::mesh::error::MeshError;
     use crate::mesh::test_mesh_loopback_pair;
+    use kxed_livecell::fly::AppLink;
+    use std::sync::Arc;
 
     let hub_accounts =
         FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap();

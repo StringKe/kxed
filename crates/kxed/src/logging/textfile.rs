@@ -106,20 +106,11 @@ impl PrometheusTextfile {
     }
 
     pub async fn write_raw(&self, body: impl AsRef<[u8]>) -> std::io::Result<()> {
-        if let Some(parent) = self.path.parent() {
-            tokio::fs::create_dir_all(parent).await?;
-        }
-        tokio::fs::write(&self.staging, body.as_ref()).await?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            tokio::fs::set_permissions(
-                &self.staging,
-                std::fs::Permissions::from_mode(self.unix_mode),
-            )
-            .await?;
-        }
-        tokio::fs::rename(&self.staging, &self.path).await
+        let this = self.clone();
+        let body = body.as_ref().to_vec();
+        tokio::task::spawn_blocking(move || this.write_raw_sync(body))
+            .await
+            .map_err(std::io::Error::other)?
     }
 
     pub fn write_sync(&self, samples: &[PrometheusSample]) -> std::io::Result<()> {

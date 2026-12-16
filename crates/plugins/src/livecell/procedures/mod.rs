@@ -8,6 +8,7 @@ mod typed;
 
 use coerce::Coerced;
 
+#[cfg(feature = "livecell-fly")]
 pub use denied::register_submit_rejection_hook;
 pub use typed::LiveProcedures;
 
