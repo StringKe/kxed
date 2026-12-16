@@ -140,9 +140,8 @@
   --kxed-focus-offset: 2px;
   --kxed-focus-offset-inset: -2px;
 
-  /* 按下反馈：控件下移 1px，条目行不位移；两者都在底色上叠一层当前文字色。 */
+  /* 按下反馈：照 Mantine 的全局 active 类只下移 1px，不换底色。 */
   --kxed-press-shift: 1px;
-  --kxed-press-tint: color-mix(in srgb, currentcolor 10%, transparent);
 
   /* 层级：锚点浮层高于 Modal 与 Drawer；Modal 面板不裁切，Drawer 整块面板滚动，里面的下拉不被正文区截断。会话过期提示压住一切。顶栏是 sticky 叠放上下文，里面的通知抽屉与用户菜单随它定层，所以它高于表格从 z-sticky 起叠的层级、低于窄屏侧栏；固定格里展开的浮层期间格子抬到 z-dropdown，压过顶栏。 */
   --kxed-z-sticky: 10;

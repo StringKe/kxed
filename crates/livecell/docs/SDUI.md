@@ -199,7 +199,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Modal | - | - | - | md 8 | - | 宽度按 `OverlaySize`：Sm 380、Md 440（默认）、Lg 620、Xl 780。内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | - | - | - | 0 | - | 宽度同 Modal，另有 Full。头部最小高 60（`--kxed-drawer-header-height`），上下内边距 16px |
 
-- **按压反馈** 按钮、图标键、分页与分段选项按下读 `--kxed-press-shift`（下移 1px）与 `--kxed-press-tint`（条目行仅叠底色。禁用、只读与选中页/分段不响应，定义于 `buttons.css` 与 `segmented.css`）。
+- **按压反馈** 按钮、关闭键、图标键与分页控件（含当前页）按下下移 `--kxed-press-shift`（1px），底色保持 hover 色；禁用时不响应。页签、分段、Chip、ToggleButtons、日历、输入类触发器、菜单项、选项与导航项没有按下反馈。定义于 `buttons.css`。
 - **行内样式约束** 行内 `style` 同样禁止手写几何字面量（如圆形图片挂 `kxed-infolist-image-circle` 读 `--kxed-radius-pill`）。
 
 表格、列表与带格子的 Descriptions 行高由 `TableDensity`（输出 `data-density`）控制，与控件尺寸相互独立（嵌套紧凑表可显式调用 `toolbar_size(Size::Xs)` 收紧工具条控件）。

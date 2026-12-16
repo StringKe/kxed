@@ -207,7 +207,7 @@ pub const UNMAPPED: &[(&str, &str)] = &[
     ("--kxed-mark-bg", "Mark 底色 yellow-2 / yellow-5"),
     ("--kxed-z-*", "层级，层 0 不动"),
     ("--kxed-duration-* / --kxed-ease-*", "动效时长，层 0 不动"),
-    ("--kxed-press-shift / -tint", "按下反馈，Mantine 只有 translateY(1px)"),
+    ("--kxed-press-shift", "按下下移 1px，Mantine 全局 active 类"),
     ("--kxed-radius-pill", "胶囊形 999px"),
     ("--kxed-tracking-tight / --kxed-line-box-*", "kxed 排版辅助"),
 ];

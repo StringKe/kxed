@@ -288,6 +288,8 @@
 
 - **新增 Livecell `Burger`，Panel 顶栏折叠键改用它（`kxed-livecell`：`sdui`）**。`Burger::make(aria_label)` 是三线菜单键，`opened()` / `opened_if(..)` 时中线消失、上下两线转成 X，线宽 xs 到 xl 为 12/18/24/34/42px，默认 md，点击区是线宽加 10px，无底色与悬停底，线色亮色为黑、暗色为白，开合过渡 300ms ease。Panel 顶栏的侧栏折叠键改为 Burger sm 档（28px），X 形与 `aria-expanded` 绑同一个状态；`ElementKind::PANEL_TOGGLE_ICON` 已删除。
 
+- **Livecell 按下反馈照 Mantine 的全局 active 类（`kxed-livecell`：`sdui`）**。只有按钮、关闭键、图标键与分页控件按下时下移 1px，分页的当前页也下移；按下不再换底色，保持 hover 色。页签、分段、Chip、ToggleButtons、日历格与导航、日期与 LightFilter 触发器、用户菜单与租户切换触发器、表头排序、Spoiler 不再下移；菜单项、选项、树行、导航项、Transfer 行、折叠面板标题与数字输入步进键不再叠底色。`--kxed-press-tint` 已删除。
+
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。
 
 - **Web SSR 名额满时排队（`kxed-plugins`：`web-ssr`）**。并发名额满后不再立即 `503`，而是在本次渲染预算内排队，排到预算耗尽回 `504`；排队人数超过新配置 `max_queued`（默认 `max_concurrency` 的 4 倍，builder 为 `with_max_queued`）才回 `503`。要恢复满额立即 `503`，把 `max_queued` 设为 `0`。

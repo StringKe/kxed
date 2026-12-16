@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
-// 按下反馈读真实指针：悬停、按下鼠标键，再读计算样式。控件下移 --kxed-press-shift（1px）并换底色，条目行只换底色；Alert 离开阶段的收拢曲线是 --kxed-ease-in。
+// 按下反馈读真实指针：悬停、按下鼠标键，再读计算样式。照 Mantine 的全局 active 类，按钮、关闭键与分页控件下移 --kxed-press-shift（1px），其余可点项不位移；按下都不换底色。Alert 离开阶段的收拢曲线是 --kxed-ease-in。
 const [LIGHT] = MODES
 let browser
 
@@ -39,7 +39,7 @@ async function press(page, locator) {
 function assertPressed(name, { rest, hovered, pressed }, shifts) {
   assert.equal(pressed.shift - rest.shift, shifts ? 1 : 0, `${name}: pressed shift`)
   if (shifts) assert.ok(rest.transition.includes('transform'), `${name}: resting transition ${rest.transition} has no transform`)
-  assert.ok(pressed.color !== hovered.color || pressed.image !== hovered.image, `${name}: pressed look equals hovered look`)
+  assert.deepEqual([pressed.color, pressed.image], [hovered.color, hovered.image], `${name}: pressed look differs from hovered look`)
 }
 
 async function assertPressedAll(page, selectors, shifts) {
@@ -57,24 +57,26 @@ test('the press token is one pixel', async () => {
   })
 })
 
-test('toolbar summaries and pagination items move down one pixel and darken when pressed', async () => {
+test('toolbar summaries and every pagination item, the current page included, move down one pixel when pressed', async () => {
   await within(await open(browser, '/users', LIGHT), async (page) => {
-    await assertPressedAll(page, ['details.kxed-table-column-toggle > summary', 'details.kxed-table-filter-panel > summary', '.kxed-pagination-item:not([aria-current="page"]):not(:disabled)'], true)
+    await assertPressedAll(page, ['details.kxed-table-column-toggle > summary', 'details.kxed-table-filter-panel > summary', '.kxed-pagination-item:not([aria-current="page"]):not(:disabled)', '.kxed-pagination-item[aria-current="page"]'], true)
   })
 })
 
-test('tabs and the alert close button move down one pixel when pressed', async () => {
+test('the alert close button moves down one pixel when pressed while tabs stay put', async () => {
   await within(await open(browser, '/widgets', LIGHT), async (page) => {
-    await assertPressedAll(page, ['.kxed-tab:not([aria-selected="true"]):not(:disabled)', '.kxed-alert-close'], true)
+    await assertPressedAll(page, ['.kxed-alert-close'], true)
+    await assertPressedAll(page, ['.kxed-tab:not([aria-selected="true"]):not(:disabled)'], false)
   })
 })
 
-test('the light filter trigger and the drawer close button move down one pixel when pressed', async () => {
+test('the drawer close button moves down one pixel when pressed while the light filter trigger stays put', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Edit shipment' }).click()
     await page.getByRole('dialog', { name: 'Edit shipment' }).waitFor()
     await page.waitForFunction(() => !document.querySelector('.kxed-drawer.kxed-drawer-enter'))
-    await assertPressedAll(page, ['.kxed-drawer .kxed-light-filter-trigger', '.kxed-drawer .kxed-close-button'], true)
+    await assertPressedAll(page, ['.kxed-drawer .kxed-close-button'], true)
+    await assertPressedAll(page, ['.kxed-drawer .kxed-light-filter-trigger'], false)
   })
 })
 
@@ -94,35 +96,31 @@ test('the light filter trigger shares the button weight 600 and line height 1', 
   })
 })
 
-function assertUnpressed(name, { rest, hovered, pressed }) {
-  assert.equal(pressed.shift - rest.shift, 0, `${name}: pressed shift`)
-  assert.deepEqual([pressed.color, pressed.image], [hovered.color, hovered.image], `${name}: pressed look differs from hovered look`)
-}
-
-// 禁用与只读写在 label 里的 input 上：ToggleButtons、Chip、分段选项与 Transfer 行按下时不位移、不叠底；同组的可点项照常有反馈，ToggleButton 的叠底落在可见的 span 上。
-test('disabled and readonly choice items give no press feedback while their enabled siblings do', async () => {
+// ToggleButtons、Chip、分段选项与 Transfer 行在 Mantine 里没有按下反馈：可点、禁用与只读的都不位移、不换底。
+test('choice items give no press feedback whether enabled, disabled or readonly', async () => {
   await within(await open(browser, '/components', LIGHT), async (page) => {
-    const locked = [
-      'input#frozen_view-1 + .kxed-segmented-item',
-      'input#archived_view-1 + .kxed-segmented-item',
-      'label.kxed-toggle-button:has(> input#draft_layout-1) > span',
-      'label.kxed-toggle-button:has(> input#frozen_layout-0) > span',
-      '.kxed-chip-single:has(> input#frozen_pinned) > .kxed-label',
-      '.kxed-chip-single:has(> input#archived_pinned) > .kxed-field-title > .kxed-label',
-      'label.kxed-chip-field:has(> input#draft_tags-1)',
-      '.kxed-transfer-list li:has(input[value="lin"])',
-    ]
-    for (const selector of locked) {
-      const locator = page.locator(selector).filter({ visible: true }).first()
-      assert.equal(await locator.count(), 1, `${selector} is on the page`)
-      assertUnpressed(selector, await press(page, locator))
-    }
-    await assertPressedAll(page, ['label.kxed-toggle-button:has(> input#draft_layout-0) > span', '.kxed-chip-single:has(> input#draft_pinned) > .kxed-field-title > .kxed-label', 'label.kxed-chip-field:has(> input#draft_tags-0)'], true)
-    await assertPressedAll(page, ['.kxed-transfer-list li:has(input[value="ada"])'], false)
+    await assertPressedAll(
+      page,
+      [
+        'input#frozen_view-1 + .kxed-segmented-item',
+        'input#archived_view-1 + .kxed-segmented-item',
+        'label.kxed-toggle-button:has(> input#draft_layout-0) > span',
+        'label.kxed-toggle-button:has(> input#draft_layout-1) > span',
+        'label.kxed-toggle-button:has(> input#frozen_layout-0) > span',
+        '.kxed-chip-single:has(> input#draft_pinned) > .kxed-field-title > .kxed-label',
+        '.kxed-chip-single:has(> input#frozen_pinned) > .kxed-label',
+        '.kxed-chip-single:has(> input#archived_pinned) > .kxed-field-title > .kxed-label',
+        'label.kxed-chip-field:has(> input#draft_tags-0)',
+        'label.kxed-chip-field:has(> input#draft_tags-1)',
+        '.kxed-transfer-list li:has(input[value="ada"])',
+        '.kxed-transfer-list li:has(input[value="lin"])',
+      ],
+      false,
+    )
   })
 })
 
-test('menu items only darken when pressed', async () => {
+test('menu items keep their hover look when pressed', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     await page.locator('.kxed-menu-trigger').first().click()
     await page.locator('.kxed-menu-panel .kxed-menu-item').first().waitFor()

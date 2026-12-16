@@ -35,10 +35,6 @@
   color: var(--kxed-text);
 }
 
-.kxed-number-step:active:not(:disabled) {
-  background: var(--kxed-press-tint);
-}
-
 .kxed-number-step:disabled {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;

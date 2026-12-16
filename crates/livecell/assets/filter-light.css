@@ -55,15 +55,6 @@
   background: var(--kxed-primary-light-hover);
 }
 
-.kxed-light-filter-trigger:active {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  transform: translateY(1px);
-}
-
-.kxed-light-filter-trigger[data-kxed-active="true"]:active {
-  background: color-mix(in srgb, currentColor 20%, transparent);
-}
-
 .kxed-light-filter-trigger:is(:focus, [aria-expanded="true"]) {
   border-color: var(--kxed-ring);
   outline: none;
