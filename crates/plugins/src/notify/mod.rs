@@ -84,7 +84,11 @@ pub use plugin::{NotifyCapability, NotifyPlugin};
 pub use relay::{NotifyRelay, RelayReport};
 pub use send::{Notify, Sent};
 pub use send_many::NotifyMany;
-pub use sms::{SmsChannel, SmsError, SmsMessage, SmsOutcome, SmsProvider, SmsReceipt, SmsSendFuture};
+pub use sms::{
+    SmsAttemptTrace, SmsCapabilities, SmsChannel, SmsDeliveryReceipt, SmsDeliveryReport,
+    SmsDeliveryStatus, SmsDispatchResult, SmsError, SmsMessage, SmsOutcome, SmsProvider,
+    SmsReceipt, SmsReceiptResolver, SmsReportFuture, SmsReportOutcome, SmsRouter, SmsSendFuture,
+};
 #[cfg(all(feature = "notify", feature = "mail"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "notify", feature = "mail"))))]
 pub use smtp::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};

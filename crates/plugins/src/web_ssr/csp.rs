@@ -18,7 +18,10 @@ pub(crate) fn resolve_csp_nonce_template(
         return Some(policy);
     }
     #[cfg(feature = "security")]
-    if let Some(effective) = ctx.app_state().get::<crate::security::EffectiveDefaultCsp>() {
+    if let Some(effective) = ctx
+        .app_state()
+        .get::<crate::security::EffectiveDefaultCsp>()
+    {
         return Some(effective.0.clone());
     }
     let _ = ctx;
@@ -141,7 +144,7 @@ fn append_script_nonce(existing: &[&str], nonce_token: &str) -> String {
 
 fn is_safe_nonce(nonce: &str) -> bool {
     !nonce.is_empty()
-        && nonce
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'+' | b'/' | b'='))
+        && nonce.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'+' | b'/' | b'=')
+        })
 }

@@ -6,6 +6,18 @@
 
 ### 新增
 
+- **`Notify::Sms` 协议无关多通道路由、故障切换与可选回执解析（`kxed-plugins`、`kxed`：`notify`）**。
+  - 新增 `SmsRouter`、`SmsAttemptTrace` 与 `SmsDispatchResult`：按 `(region, scene)` -> `(region, "*")` -> `("*", scene)` -> `default_route` 四级优先级选路，支持 `send_routed`/`send_via` 自动故障切换与尝试轨迹记录；仅在 `Rejected` 或通道未注册时切备，遇 `Accepted` 与 `Uncertain` 立即短路止损；同时为 `SmsRouter` 实现 `SmsProvider`，可直接接入 `SmsChannel::new(router)` Outbox 投递。
+  - 新增可选回执扩展契约 `SmsReceiptResolver`、`SmsCapabilities`、`SmsDeliveryStatus`、`SmsReportOutcome`、`SmsDeliveryReport`、`SmsDeliveryReceipt` 与 `SmsReportFuture`，支持通过 `SmsRouter` 统一查询通道能力、主动查单（`query_report`）与解析推送回执（`parse_receipts`）。
+
+- **`i18n` 路由前缀级独立多语言策略与路径语言辅助原语（`kxed-plugins`、`kxed`：`i18n`）**。
+  - 新增 `RouteLocaleRule`、`I18nPlugin::with_route_locale_policy` / `with_route_locale_rule` 与 `LanguageSetup::with_route_locale_rules` / `match_route_locale`，按最长路径前缀为前后台等路由组独立配置 `SiteLocalePolicy`、协商模式、Cookie 名与 `/{locale}/...` 路径语言提取，并与请求级 `SitePolicy` 覆盖层合并。
+  - 新增 `extract_path_locale` 与 `build_locale_prefix_redirect`，支持从路径首段提取受支持语言并构造附带 `Vary: Accept-Language, Cookie` 的 `302 Found` 语言前缀跳转响应。
+
+- **`web_ssr` Debug 栈自适应执行与匿名页 `Cache-Control` 配置化（`kxed-plugins`、`kxed`：`web-ssr`）**。
+  - 新增 `DEFAULT_DEBUG_STACK_LIMIT_BYTES`（1.5 MiB）与内部 8 MiB 专用栈线程单线程 Tokio 运行时：在 debug 构建（未显式覆盖 `max_stack_bytes`）或栈上限大于 1 MiB 时，自动提升栈限额并将 QuickJS 建池、编译、渲染与回收全部投递到大栈线程执行，同时保持 `WebSsrConfig::defaults()` 的 `max_stack_bytes` 为 512 KiB。
+  - 新增 `WebSsrConfig::anonymous_cache_control` / `with_anonymous_cache_control`、`WebSsrPlugin::with_anonymous_cache_control` 与 `apply_cache_and_vary_headers_with_default`，在未鉴权、未写 `Set-Cookie` 且页面未显式设置 `Cache-Control` 时写入配置的匿名页默认缓存头；已鉴权、下发 Cookie 与重定向响应仍强制 `private, no-store`。
+
 - **入站 Webhook 验签/去重原语与 `JsonRpcPlugin` 灵活模式（`kxed-plugins`、`kxed`：`webhook`、`rpc-jsonrpc`）**。
   - `webhook::inbound` 新增入站验签与幂等去重原语：`InboundAuthMode::{SecretHeader, Hmac}`、`InboundWebhookCredential`（支持 `allowed_hosts` 白名单与 `Debug` 脱敏）、`InboundWebhookSecretResolver`、`InboundWebhookVerifier`、`verify_inbound_webhook` / `verify_inbound_webhook_at`、`is_constant_time_eq`、`InboundWebhookError`、`InboundDedupeStore`、`MemoryInboundDedupeStore`，以及 `webhook-sql` 下的 `SqlInboundDedupeStore`、`claim_inbound_dedupe_in_tx` 与 `inbound_dedupe_migrations`。
   - `JsonRpcPlugin` 新增灵活模式开关与钩子：`with_batch_enabled`、`with_notifications_enabled`、`with_require_object_params`、`with_authenticator`（`JsonRpcAuthenticator` / `JsonRpcCaller` / `JsonRpcAuthFailure::{HttpResponse, RpcError}`）、`with_dispatcher`（`JsonRpcDispatcher` / `JsonRpcCallCtx` / `JsonRpcDispatchResult`）与 `with_method_handler`，默认行为保持不变。

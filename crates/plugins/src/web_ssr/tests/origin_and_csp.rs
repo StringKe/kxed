@@ -241,7 +241,10 @@ async fn unrendered_routes_and_fallback_shells_run_opted_in_hooks_and_emit_csp_n
         &ssr_html,
         r#"<script id="__KXED_DATA__" type="application/json" nonce=""#,
     );
-    assert!(ssr_csp.contains(&format!("'nonce-{ssr_nonce}'")), "{ssr_csp}");
+    assert!(
+        ssr_csp.contains(&format!("'nonce-{ssr_nonce}'")),
+        "{ssr_csp}"
+    );
 
     let degrade_resp = get_response(
         &router,

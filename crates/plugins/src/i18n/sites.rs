@@ -1,7 +1,6 @@
 use crate::i18n::{I18nConfig, LanguageSetup};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_i18n::{load_dir, Catalog, I18n, Locale, MessageArg};
-use kxed_web_site::SitePolicy;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -199,12 +198,12 @@ fn load_site_dir(name: &str, dir: &std::path::Path) -> PluginResult<Catalog> {
     Ok(catalog)
 }
 
-/// 将前置 `SitePolicy::locale` 解析为路径强语言或站点支持集边界，保证只协商应用已注册目录内的语言。
+/// 将前置 `SiteLocalePolicy` 解析为路径强语言或独立路由组支持集边界，支持路由组按需覆盖全局 `i18n.supported`。
 pub(crate) fn resolve_site_locale(
     setup: &LanguageSetup,
-    policy: Option<&SitePolicy>,
+    locale_policy: Option<&kxed_web_site::SiteLocalePolicy>,
 ) -> (Option<String>, Option<Vec<Locale>>, Option<Locale>) {
-    let Some(locale_policy) = policy.map(|policy| &policy.locale) else {
+    let Some(locale_policy) = locale_policy else {
         return (None, None, None);
     };
     let parsed_default = locale_policy
@@ -219,19 +218,20 @@ pub(crate) fn resolve_site_locale(
             }
         }
     }
-    // 单语言策略（如 `Router::localized_routes` 为 `/{locale}` 挂载的前缀）作为最高优先级路径语言接入协商。
+    // 单语言策略（如 `Router::localized_routes` 或锁定后台为 `zh-CN`）作为最高优先级强锁定语言接入协商。
     if parsed_supported.len() == 1
         && parsed_default
             .as_ref()
             .is_none_or(|default| default == &parsed_supported[0])
     {
-        return (Some(parsed_supported[0].as_str().to_owned()), None, None);
+        let only = parsed_supported[0].clone();
+        return (
+            Some(only.as_str().to_owned()),
+            Some(vec![only.clone()]),
+            Some(only),
+        );
     }
-    let intersected: Vec<Locale> = parsed_supported
-        .into_iter()
-        .filter(|locale| setup.supported().contains(locale))
-        .collect();
-    let site_supported = (!intersected.is_empty()).then_some(intersected);
+    let site_supported = (!parsed_supported.is_empty()).then_some(parsed_supported);
     let effective_supported = site_supported
         .as_deref()
         .unwrap_or_else(|| setup.supported());

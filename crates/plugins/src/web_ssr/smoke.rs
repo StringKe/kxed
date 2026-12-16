@@ -1,5 +1,7 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
-use crate::web_ssr::config::{DEFAULT_MEMORY_LIMIT_BYTES, DEFAULT_STACK_LIMIT_BYTES};
+use crate::web_ssr::config::{
+    DEFAULT_DEBUG_STACK_LIMIT_BYTES, DEFAULT_MEMORY_LIMIT_BYTES, DEFAULT_STACK_LIMIT_BYTES,
+};
 use crate::web_ssr::context::{KxedSsrContext, KxedSsrRequest, KxedSsrServerOnly, KxedSsrViewer};
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::runtime::{QuickJsSsrPool, SsrRuntime};
@@ -261,19 +263,21 @@ pub async fn smoke_check_ssr_bundle(
 ) -> Result<SmokeCheckReport, WebSsrError> {
     let started = Instant::now();
     scan_ssr_bundle_blacklisted_imports(source)?;
-    // debug 构建的 JS 栈帧更大，默认值会在真实产物上溢出，故固定为 1 MiB 仅用于无覆盖时的冒烟。
+    // debug 构建的 JS 栈帧更大，默认值会在真实产物上溢出，故无覆盖时提升至 debug 默认栈限额。
     let smoke_stack_bytes = options
         .stack_limit_bytes
         .unwrap_or(if cfg!(debug_assertions) {
-            1024 * 1024
+            DEFAULT_DEBUG_STACK_LIMIT_BYTES
         } else {
             DEFAULT_STACK_LIMIT_BYTES
         });
-    let pool = QuickJsSsrPool::new(
+    let use_large_stack = cfg!(debug_assertions) || smoke_stack_bytes > 1024 * 1024;
+    let pool = QuickJsSsrPool::new_with_stack_mode(
         source.to_owned(),
         1,
         DEFAULT_MEMORY_LIMIT_BYTES,
         smoke_stack_bytes,
+        use_large_stack,
     )
     .await?;
 

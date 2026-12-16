@@ -257,11 +257,30 @@ pub fn apply_cache_and_vary_headers(
     has_exposed_cookies: bool,
     force_private_no_store: bool,
 ) {
+    apply_cache_and_vary_headers_with_default(
+        headers,
+        has_exposed_cookies,
+        force_private_no_store,
+        None,
+    );
+}
+
+/// 同 [`apply_cache_and_vary_headers`]，并在未强制 `private, no-store` 且响应尚无 `Cache-Control` 时写入匿名页默认头。
+pub fn apply_cache_and_vary_headers_with_default(
+    headers: &mut HeaderMap,
+    has_exposed_cookies: bool,
+    force_private_no_store: bool,
+    anonymous_default: Option<&HeaderValue>,
+) {
     if has_exposed_cookies {
         ensure_vary_cookie(headers);
     }
     if force_private_no_store {
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    } else if !headers.contains_key(CACHE_CONTROL) {
+        if let Some(default_value) = anonymous_default {
+            headers.insert(CACHE_CONTROL, default_value.clone());
+        }
     }
 }
 

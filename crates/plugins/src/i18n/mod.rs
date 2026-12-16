@@ -24,6 +24,9 @@ mod reload;
 mod request;
 #[cfg(test)]
 mod request_tests;
+mod route_policy;
+#[cfg(test)]
+mod route_policy_tests;
 mod setup;
 pub(crate) mod sites;
 mod trace;
@@ -54,6 +57,7 @@ pub use metrics::render_metrics;
 pub(crate) use plugin::resolve_cookie_name;
 pub use plugin::{I18nCapability, I18nPlugin};
 pub use request::{LocaleCookie, RequestLanguage};
+pub use route_policy::{build_locale_prefix_redirect, extract_path_locale, RouteLocaleRule};
 pub use setup::LanguageSetup;
 pub use sites::SiteI18n;
 

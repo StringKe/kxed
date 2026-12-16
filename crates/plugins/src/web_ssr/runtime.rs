@@ -1,20 +1,15 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
-use crate::web_ssr::bytecode::{
-    compile_bundle, dispatch_render, format_caught_error, CompiledBundle,
-};
-use crate::web_ssr::config::DEFAULT_GC_INTERVAL_REQUESTS;
+use crate::web_ssr::bytecode::{compile_bundle, CompiledBundle};
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
-use crate::web_ssr::rejections::RejectionLog;
-use crate::web_ssr::sandbox::{install_sandbox_globals, WhitelistLoader, WhitelistResolver};
-use crate::web_ssr::timers::TimerGuard;
+use crate::web_ssr::runtime_worker::{create_configured_runtime, execute_in_worker, Worker};
+use crate::web_ssr::stack_exec::LargeStackExecutor;
 use futures_util::future::BoxFuture;
 use parking_lot::{Mutex as SyncMutex, RwLock};
-use rquickjs::{AsyncContext, AsyncRuntime, CatchResultExt};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::future::Future;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tokio::sync::{oneshot, Semaphore};
+use std::time::Duration;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// 框架无关嵌入式 JS SSR 运行时内部 trait（严禁在公开签名暴露 `rquickjs` / `llrt_*` 类型）。
 pub(crate) trait SsrRuntime: Send + Sync + 'static {
@@ -33,22 +28,30 @@ pub(crate) trait SsrRuntime: Send + Sync + 'static {
     fn shutdown(&self) -> BoxFuture<'_, ()>;
 }
 
-struct Worker {
-    runtime: AsyncRuntime,
-    requests_since_gc: AtomicUsize,
-    max_memory_bytes: usize,
-}
-
-struct WorkerLease<'a> {
-    pool: &'a QuickJsSsrPool,
+struct WorkerLease {
+    idle_workers: Arc<SyncMutex<Vec<Worker>>>,
     worker: Option<Worker>,
-    _permit: tokio::sync::SemaphorePermit<'a>,
+    _permit: OwnedSemaphorePermit,
 }
 
-impl Drop for WorkerLease<'_> {
+impl Drop for WorkerLease {
     fn drop(&mut self) {
         if let Some(worker) = self.worker.take() {
-            self.pool.idle_workers.lock().push(worker);
+            self.idle_workers.lock().push(worker);
+        }
+    }
+}
+
+struct AllWorkersLease {
+    idle_workers: Arc<SyncMutex<Vec<Worker>>>,
+    workers: Vec<Worker>,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl Drop for AllWorkersLease {
+    fn drop(&mut self) {
+        if !self.workers.is_empty() {
+            self.idle_workers.lock().append(&mut self.workers);
         }
     }
 }
@@ -57,47 +60,72 @@ impl Drop for WorkerLease<'_> {
 /// 与空闲队列无队头阻塞调度，强制内存/栈上限及 `interrupt_handler` 硬中断。
 pub(crate) struct QuickJsSsrPool {
     pool_size: usize,
-    idle_workers: SyncMutex<Vec<Worker>>,
-    permits: Semaphore,
+    idle_workers: Arc<SyncMutex<Vec<Worker>>>,
+    permits: Arc<Semaphore>,
     bundle: RwLock<CompiledBundle>,
+    stack_exec: Option<LargeStackExecutor>,
 }
 
 impl QuickJsSsrPool {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub async fn new(
         source: String,
         pool_size: usize,
         max_memory_bytes: usize,
         max_stack_bytes: usize,
     ) -> Result<Self, WebSsrError> {
+        Self::new_with_stack_mode(source, pool_size, max_memory_bytes, max_stack_bytes, false).await
+    }
+
+    pub async fn new_with_stack_mode(
+        source: String,
+        pool_size: usize,
+        max_memory_bytes: usize,
+        max_stack_bytes: usize,
+        use_large_stack_thread: bool,
+    ) -> Result<Self, WebSsrError> {
         let count = pool_size.max(1);
-        let mut workers = Vec::with_capacity(count);
-        let first_rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
-        let bundle = compile_bundle(&first_rt, &source).await?;
-        workers.push(Worker {
-            runtime: first_rt,
-            requests_since_gc: AtomicUsize::new(0),
-            max_memory_bytes,
-        });
-        for _ in 1..count {
-            let rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
-            workers.push(Worker {
-                runtime: rt,
-                requests_since_gc: AtomicUsize::new(0),
-                max_memory_bytes,
-            });
-        }
+        let stack_exec = use_large_stack_thread
+            .then(LargeStackExecutor::new)
+            .transpose()?;
+        let init = async move {
+            let mut workers = Vec::with_capacity(count);
+            let first_rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
+            let bundle = compile_bundle(&first_rt, &source).await?;
+            workers.push(Worker::new(first_rt, max_memory_bytes));
+            for _ in 1..count {
+                let rt = create_configured_runtime(max_memory_bytes, max_stack_bytes).await?;
+                workers.push(Worker::new(rt, max_memory_bytes));
+            }
+            Ok::<_, WebSsrError>((workers, bundle))
+        };
+        let (workers, bundle) = match &stack_exec {
+            Some(exec) => exec.run(init).await??,
+            None => init.await?,
+        };
         Ok(Self {
             pool_size: count,
-            idle_workers: SyncMutex::new(workers),
-            permits: Semaphore::new(count),
+            idle_workers: Arc::new(SyncMutex::new(workers)),
+            permits: Arc::new(Semaphore::new(count)),
             bundle: RwLock::new(bundle),
+            stack_exec,
         })
     }
 
-    async fn acquire_worker(&self) -> Result<WorkerLease<'_>, WebSsrError> {
-        let permit = self
-            .permits
-            .acquire()
+    async fn run_on_executor<F, T>(&self, fut: F) -> Result<T, WebSsrError>
+    where
+        F: Future<Output = T> + Send + 'static,
+        T: Send + 'static,
+    {
+        match &self.stack_exec {
+            Some(exec) => exec.run(fut).await,
+            None => Ok(fut.await),
+        }
+    }
+
+    async fn acquire_worker(&self) -> Result<WorkerLease, WebSsrError> {
+        let permit = Arc::clone(&self.permits)
+            .acquire_owned()
             .await
             .map_err(|_| WebSsrError::Runtime("SSR worker pool closed".to_owned()))?;
         let worker = self
@@ -106,8 +134,21 @@ impl QuickJsSsrPool {
             .pop()
             .ok_or_else(|| WebSsrError::Runtime("SSR worker pool exhausted".to_owned()))?;
         Ok(WorkerLease {
-            pool: self,
+            idle_workers: Arc::clone(&self.idle_workers),
             worker: Some(worker),
+            _permit: permit,
+        })
+    }
+
+    async fn acquire_all_workers(&self) -> Result<AllWorkersLease, WebSsrError> {
+        let permit = Arc::clone(&self.permits)
+            .acquire_many_owned(self.pool_size as u32)
+            .await
+            .map_err(|_| WebSsrError::Runtime("SSR worker pool closed".to_owned()))?;
+        let workers = std::mem::take(&mut *self.idle_workers.lock());
+        Ok(AllWorkersLease {
+            idle_workers: Arc::clone(&self.idle_workers),
+            workers,
             _permit: permit,
         })
     }
@@ -123,22 +164,28 @@ impl SsrRuntime for QuickJsSsrPool {
         Box::pin(async move {
             let bundle = self.bundle.read().clone();
             let lease = self.acquire_worker().await?;
-            let worker = lease
-                .worker
-                .as_ref()
-                .ok_or_else(|| WebSsrError::Runtime("missing leased SSR worker".to_owned()))?;
-            execute_in_worker(worker, &bundle, req, bridge, budget).await
+            self.run_on_executor(async move {
+                let worker = lease
+                    .worker
+                    .as_ref()
+                    .ok_or_else(|| WebSsrError::Runtime("missing leased SSR worker".to_owned()))?;
+                execute_in_worker(worker, &bundle, req, bridge, budget).await
+            })
+            .await?
         })
     }
 
     fn reload(&self, source: String) -> BoxFuture<'_, Result<(), WebSsrError>> {
         Box::pin(async move {
             let lease = self.acquire_worker().await?;
-            let worker = lease
-                .worker
-                .as_ref()
-                .ok_or_else(|| WebSsrError::Runtime("missing leased SSR worker".to_owned()))?;
-            let candidate = compile_bundle(&worker.runtime, &source).await?;
+            let candidate = self
+                .run_on_executor(async move {
+                    let worker = lease.worker.as_ref().ok_or_else(|| {
+                        WebSsrError::Runtime("missing leased SSR worker".to_owned())
+                    })?;
+                    compile_bundle(&worker.runtime, &source).await
+                })
+                .await??;
             *self.bundle.write() = candidate;
             Ok(())
         })
@@ -146,158 +193,35 @@ impl SsrRuntime for QuickJsSsrPool {
 
     fn total_memory_bytes(&self) -> BoxFuture<'_, usize> {
         Box::pin(async move {
-            let Ok(_all) = self.permits.acquire_many(self.pool_size as u32).await else {
+            let Ok(all_lease) = self.acquire_all_workers().await else {
                 return 0;
             };
-            let workers = std::mem::take(&mut *self.idle_workers.lock());
-            let mut total = 0usize;
-            for w in &workers {
-                let usage = w.runtime.memory_usage().await;
-                total = total.saturating_add(usage.malloc_size.max(0) as usize);
-            }
-            *self.idle_workers.lock() = workers;
-            total
+            self.run_on_executor(async move {
+                let mut total = 0usize;
+                for w in &all_lease.workers {
+                    let usage = w.runtime.memory_usage().await;
+                    total = total.saturating_add(usage.malloc_size.max(0) as usize);
+                }
+                total
+            })
+            .await
+            .unwrap_or(0)
         })
     }
 
     fn shutdown(&self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
-            let Ok(_all) = self.permits.acquire_many(self.pool_size as u32).await else {
+            let Ok(all_lease) = self.acquire_all_workers().await else {
                 return;
             };
-            let workers = std::mem::take(&mut *self.idle_workers.lock());
-            for w in &workers {
-                w.runtime.idle().await;
-                w.runtime.run_gc().await;
-            }
-            *self.idle_workers.lock() = workers;
-        })
-    }
-}
-
-async fn create_configured_runtime(
-    max_memory_bytes: usize,
-    max_stack_bytes: usize,
-) -> Result<AsyncRuntime, WebSsrError> {
-    let runtime = AsyncRuntime::new()
-        .map_err(|err| WebSsrError::Runtime(format!("create AsyncRuntime failed: {err}")))?;
-    runtime.set_memory_limit(max_memory_bytes).await;
-    runtime.set_max_stack_size(max_stack_bytes).await;
-    runtime
-        .set_loader(WhitelistResolver, WhitelistLoader::new())
-        .await;
-    Ok(runtime)
-}
-
-async fn execute_in_worker(
-    worker: &Worker,
-    bundle: &CompiledBundle,
-    req: KxedSsrRequest,
-    bridge: SsrRequestBridge,
-    budget: Duration,
-) -> Result<KxedSsrResult, WebSsrError> {
-    let deadline = Instant::now() + budget;
-    let interrupted = Arc::new(AtomicBool::new(false));
-    let flag = Arc::clone(&interrupted);
-    let request_id = req.context.trace_id.clone();
-    let rejections = RejectionLog::default();
-    worker
-        .runtime
-        .set_host_promise_rejection_tracker(Some(rejections.tracker()))
-        .await;
-
-    worker
-        .runtime
-        .set_interrupt_handler(Some(Box::new(move || {
-            flag.load(Ordering::Relaxed) || Instant::now() >= deadline
-        })))
-        .await;
-
-    let ctx = match AsyncContext::full(&worker.runtime).await {
-        Ok(ctx) => ctx,
-        Err(err) => {
-            worker.runtime.set_interrupt_handler(None).await;
-            worker
-                .runtime
-                .set_host_promise_rejection_tracker(None)
+            let _ = self
+                .run_on_executor(async move {
+                    for w in &all_lease.workers {
+                        w.runtime.idle().await;
+                        w.runtime.run_gc().await;
+                    }
+                })
                 .await;
-            return Err(WebSsrError::Runtime(format!(
-                "create request AsyncContext failed: {err}"
-            )));
-        }
-    };
-
-    let req_json = serde_json::to_string(&req)
-        .map_err(|err| WebSsrError::Runtime(format!("serialize KxedSsrRequest failed: {err}")))?;
-    let timer_guard = TimerGuard::new();
-    let timer_for_ctx = timer_guard.clone();
-    let bundle_cloned = bundle.clone();
-    let (tx, mut rx) = oneshot::channel::<Result<String, String>>();
-    let shared_tx = Arc::new(SyncMutex::new(Some(tx)));
-
-    let setup_result = ctx
-        .with(move |ctx| {
-            install_sandbox_globals(&ctx, bridge, timer_for_ctx, deadline)
-                .catch(&ctx)
-                .map_err(|err| format_caught_error(&err))?;
-            dispatch_render(&ctx, &bundle_cloned, &req_json, shared_tx)
         })
-        .await;
-
-    let outcome = match setup_result {
-        Err(err) => Ok(Err(err)),
-        Ok(()) => {
-            let tokio_deadline = tokio::time::Instant::from_std(deadline);
-            tokio::time::timeout_at(tokio_deadline, async {
-                let drive_fut = worker.runtime.drive();
-                tokio::pin!(drive_fut);
-                tokio::select! {
-                    biased;
-                    res = &mut rx => match res {
-                        Ok(r) => r,
-                        Err(_) => std::future::pending().await,
-                    },
-                    () = &mut drive_fut => match rx.await {
-                        Ok(r) => r,
-                        Err(_) => std::future::pending().await,
-                    },
-                }
-            })
-            .await
-        }
-    };
-
-    interrupted.store(true, Ordering::Release);
-    timer_guard.cancel_all();
-    worker.runtime.set_interrupt_handler(None).await;
-    drop(ctx);
-    worker.runtime.idle().await;
-    worker
-        .runtime
-        .set_host_promise_rejection_tracker(None)
-        .await;
-    rejections.report(&request_id);
-
-    let count = worker.requests_since_gc.fetch_add(1, Ordering::Relaxed) + 1;
-    let should_gc =
-        !matches!(outcome, Ok(Ok(_))) || count.is_multiple_of(DEFAULT_GC_INTERVAL_REQUESTS) || {
-            let usage = worker.runtime.memory_usage().await;
-            (usage.malloc_size.max(0) as usize) > worker.max_memory_bytes / 2
-        };
-    if should_gc {
-        worker.runtime.run_gc().await;
-    }
-
-    match outcome {
-        Ok(Ok(result_json)) => serde_json::from_str::<KxedSsrResult>(&result_json)
-            .map_err(|err| WebSsrError::Runtime(format!("invalid KxedSsrResult JSON: {err}"))),
-        Ok(Err(msg)) => {
-            if Instant::now() >= deadline || msg.contains("interrupted") {
-                Err(WebSsrError::Timeout)
-            } else {
-                Err(WebSsrError::Runtime(msg))
-            }
-        }
-        Err(_elapsed) => Err(WebSsrError::Timeout),
     }
 }

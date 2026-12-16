@@ -1,12 +1,16 @@
 use super::*;
 use crate::web_ssr::http_assets::is_content_hashed;
-use crate::web_ssr::{
-    SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput, WebSsrPlugin,
-};
+use crate::web_ssr::WebSsrPlugin;
+#[cfg(feature = "security")]
+use crate::web_ssr::{SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput};
 use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, ETAG, HOST, IF_NONE_MATCH};
+use axum::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
+#[cfg(feature = "security")]
+use axum::http::header::{CONTENT_SECURITY_POLICY, HOST};
 use axum::http::StatusCode;
+#[cfg(feature = "security")]
 use futures_util::future::BoxFuture;
+#[cfg(feature = "security")]
 use kxed_core::AppErr;
 use std::fs;
 use std::path::Path;
@@ -17,8 +21,10 @@ const SIMPLE_SSR_JS: &str = r#"
     }
 "#;
 
+#[cfg(feature = "security")]
 struct ShellNonceHook;
 
+#[cfg(feature = "security")]
 impl SsrDocumentHook for ShellNonceHook {
     fn slot(&self) -> SsrDocumentHookSlot {
         SsrDocumentHookSlot::HeadEnd
@@ -41,6 +47,7 @@ impl SsrDocumentHook for ShellNonceHook {
     }
 }
 
+#[cfg(feature = "security")]
 fn extract_attr(html: &str, marker: &str) -> String {
     let start = html.find(marker).expect("marker present") + marker.len();
     let end = html[start..].find('"').expect("closing quote");

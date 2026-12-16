@@ -18,8 +18,11 @@ mod http_shell;
 mod plugin;
 mod rejections;
 mod runtime;
+mod runtime_worker;
 mod sandbox;
 mod smoke;
+mod stack_exec;
+mod startup;
 mod timers;
 mod trace;
 mod watcher;
@@ -30,13 +33,18 @@ mod tests;
 pub use bridge::push_response_cookie;
 pub use config::{
     default_pool_size, validate_origin, WebSsrConfig, DEFAULT_BUDGET_MS, DEFAULT_CONCURRENCY,
-    DEFAULT_MAX_SSR_CALLS, DEFAULT_MEMORY_LIMIT_BYTES, DEFAULT_STACK_LIMIT_BYTES,
+    DEFAULT_DEBUG_STACK_LIMIT_BYTES, DEFAULT_MAX_SSR_CALLS, DEFAULT_MEMORY_LIMIT_BYTES,
+    DEFAULT_STACK_LIMIT_BYTES,
 };
 pub use context::{
     KxedSsrContext, KxedSsrHydrateContext, KxedSsrRequest, KxedSsrResult, KxedSsrServerOnly,
     KxedSsrViewer,
 };
-pub use cookie::{append_set_cookies, apply_cache_and_vary_headers, SsrCookiePolicy, SsrSetCookie};
+pub use cookie::{
+    append_set_cookies, apply_cache_and_vary_headers, apply_cache_and_vary_headers_with_default,
+    SsrCookiePolicy, SsrSetCookie,
+};
+#[cfg(feature = "security")]
 pub(crate) use cors_exempt::WebSsrCorsExemptPaths;
 pub use error::WebSsrError;
 pub use escape_exports::{escape_html, escape_json_str, escape_script_json};

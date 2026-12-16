@@ -3,6 +3,7 @@ mod db_overrides;
 
 use crate::i18n::loader::{load_from_dir, PluginCatalogSource};
 use crate::i18n::reload::{watch_catalogs, WatchTarget};
+use crate::i18n::route_policy::RouteLocaleRule;
 use crate::i18n::sites::{
     load_site_catalogs, site_catalog_dirs, SiteCatalogRegistry, SiteCatalogSource,
 };
@@ -49,6 +50,7 @@ impl PluginCapability for I18nCapability {
 pub struct I18nPlugin {
     source: PluginCatalogSource,
     sites: BTreeMap<String, SiteCatalogSource>,
+    pub(crate) route_rules: Vec<RouteLocaleRule>,
     #[cfg(feature = "i18n-db")]
     database_overrides: bool,
     #[cfg(feature = "i18n-db")]
@@ -282,7 +284,8 @@ impl Plugin for I18nPlugin {
             LanguageSetup::from(&*i18n)
                 .with_cookie_name(cookie_name.clone())
                 .with_negotiation(config.negotiation)
-                .with_site_catalogs(registry.map().clone()),
+                .with_site_catalogs(registry.map().clone())
+                .with_route_locale_rules(self.route_rules.clone()),
         )?;
         let registry = ctx.provide(registry)?;
         ctx.provide(validation_messages(

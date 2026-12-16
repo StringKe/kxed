@@ -1,4 +1,5 @@
 use crate::i18n::config::LocaleNegotiation;
+use crate::i18n::route_policy::RouteLocaleRule;
 use kxed_i18n::{negotiate, Catalog, I18n, Locale, LocaleInputs, LOCALE_COOKIE};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -11,6 +12,7 @@ pub struct LanguageSetup {
     supported: Vec<Locale>,
     pub(crate) catalog: Option<Arc<Catalog>>,
     site_catalogs: BTreeMap<String, Arc<Catalog>>,
+    route_rules: Vec<RouteLocaleRule>,
     cookie_name: String,
     negotiation: LocaleNegotiation,
 }
@@ -22,6 +24,7 @@ impl LanguageSetup {
             supported,
             catalog,
             site_catalogs: BTreeMap::new(),
+            route_rules: Vec::new(),
             cookie_name: LOCALE_COOKIE.to_owned(),
             negotiation: LocaleNegotiation::AcceptLanguage,
         }
@@ -44,6 +47,19 @@ impl LanguageSetup {
     pub fn with_site_catalogs(mut self, catalogs: BTreeMap<String, Arc<Catalog>>) -> Self {
         self.site_catalogs = catalogs;
         self
+    }
+
+    /// 绑定按路径前缀排序的独立路由多语言规则表（最长前缀优先）。
+    #[must_use]
+    pub fn with_route_locale_rules(mut self, mut rules: Vec<RouteLocaleRule>) -> Self {
+        rules.sort_by_key(|rule| std::cmp::Reverse(rule.prefix().len()));
+        self.route_rules = rules;
+        self
+    }
+
+    /// 查找匹配指定请求路径的最长前缀路由多语言规则。
+    pub fn match_route_locale(&self, path: &str) -> Option<&RouteLocaleRule> {
+        self.route_rules.iter().find(|rule| rule.matches_path(path))
     }
 
     pub fn site_catalog(&self, name: &str) -> Option<Arc<Catalog>> {

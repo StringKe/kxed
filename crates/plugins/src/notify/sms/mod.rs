@@ -4,12 +4,21 @@
 mod channel;
 mod error;
 mod message;
+mod receipt;
+mod router;
+#[cfg(test)]
+mod router_tests;
 #[cfg(test)]
 mod tests;
 
 pub use channel::SmsChannel;
 pub use error::SmsError;
 pub use message::SmsMessage;
+pub use receipt::{
+    SmsCapabilities, SmsDeliveryReceipt, SmsDeliveryReport, SmsDeliveryStatus, SmsReceiptResolver,
+    SmsReportFuture, SmsReportOutcome,
+};
+pub use router::{SmsAttemptTrace, SmsDispatchResult, SmsRouter};
 
 use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;

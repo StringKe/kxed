@@ -11,7 +11,7 @@
 | 自动注入 CSP Nonce 响应头 | `.with_csp_nonce_header(true)` 或 `.with_csp_policy("...")`（缺省模板自动继承 `SecurityPlugin` 生效 CSP） |
 | 开发期热重载与 Vite 客户端 | `.with_dev_vite()`（监听 `server/` 与 `web/` 下的 `index.html` 并注入 `/@vite/client`） |
 | 构建期离线沙箱冒烟自检 | 调用 `smoke_check_ssr_bundle` / `verify_ssr_bundle_file`（带 `SmokeOptions`）或执行 `<app> web-ssr check <ssr.js> [--request <json>] [--stack-limit <bytes>]` |
-| 自检带上首屏所需数据与栈上限 | `--request` 指向 JSON 对象文件，只读 `url`（须是带协议头的绝对地址，如 `https://example.com/admin`，相对路径报 usage 错误）与 `context.plugins`，用来替换默认的 `http://127.0.0.1/` 与空 plugins；`--stack-limit` 为正整数字节数，覆盖冒烟栈上限（debug 构建默认 1 MiB），传 0 会报 usage 错误 |
+| 自检带上首屏所需数据与栈上限 | `--request` 指向 JSON 对象文件，只读 `url`（须是带协议头的绝对地址，如 `https://example.com/admin`，相对路径报 usage 错误）与 `context.plugins`，用来替换默认的 `http://127.0.0.1/` 与空 plugins；`--stack-limit` 为正整数字节数，覆盖冒烟栈上限（debug 构建默认 1.5 MiB，即 `DEFAULT_DEBUG_STACK_LIMIT_BYTES`），传 0 会报 usage 错误 |
 
 完整可运行示例见 [SolidJS + PWA 示例](../../kxed/examples/web-ssr-solid/README.md)。
 
@@ -38,7 +38,7 @@ App::new()
 
 1. 启动期预热 `pool_size`（默认 `min(num_cpus, 4)`）个 `AsyncRuntime` Worker 并预编译校验 `server/` 下的 `ssr.js`。
 2. 每次请求新建完全隔离的 `AsyncContext`，执行 `render(req)` 后立即销毁，每 16 次请求或内存超 50% 上限触发 GC，并在插件关闭时排空 GC。
-3. 硬资源边界：单 Worker 默认内存上限 `64 MiB`、栈上限 `512 KiB`；并发由 `Semaphore`（默认 `4`）控制，满额时在本次预算内排队，排队人数超过 `max_queued`（默认并发数的 4 倍）才返回 `503`；单次请求受 Tokio 预算（默认 `2s`，排队时间也算在内）与 QuickJS `interrupt_handler` 双重保护，超时返回 `504`。
+3. 硬资源边界：单 Worker 默认内存上限 `64 MiB`、栈上限 `512 KiB`（debug 构建无显式覆盖时自动升至 `1.5 MiB` 即 `DEFAULT_DEBUG_STACK_LIMIT_BYTES`，且 debug 构建或栈上限超 `1 MiB` 时自动将 QuickJS 投递到专用 `8 MiB` 大栈线程执行）；并发由 `Semaphore`（默认 `4`）控制，满额时在本次预算内排队，排队人数超过 `max_queued`（默认并发数的 4 倍）才返回 `503`；单次请求受 Tokio 预算（默认 `2s`，排队时间也算在内）与 QuickJS `interrupt_handler` 双重保护，超时返回 `504`。
 4. 浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体退回未渲染的 `index.html`，由客户端接手渲染，状态码保持 `500` / `503` / `504`，`Cache-Control: no-store`，并写一条 `warn`（target = `kxed::web_ssr`）；`fetch`、探活等非导航请求照旧拿到错误信封。
 
 | 情形 | HTTP 状态 | 说明 |
@@ -68,7 +68,7 @@ App::new()
 ## Cookie、上下文与扩展钩子
 
 - **`SsrCookiePolicy`**：默认自动剔除框架 `HttpOnly` 认证会话 Cookie（如 `id`、`kxed_session` 及站点覆盖会话 Cookie），防止认证令牌进入 `#__KXED_DATA__` 脱水 JSON；支持 `.allow_cookies(...)`、`.deny_cookies(...)` 与 `.expose_all_cookies(true)`。
-- **响应头与三路 `Set-Cookie`**：自动合并 `render` / `__kxed_ssr_response`、`SsrContributor` 以及 `__kxed_ssr_call` 内 Procedure 调用 `push_response_cookie` 产生的全部 `Set-Cookie`。只要读取到非空 `req.cookies` 就至少附加 `Vary: Cookie`；若请求已鉴权或本次下发了 `Set-Cookie`，强制覆盖 `Cache-Control: private, no-store`。
+- **响应头与三路 `Set-Cookie`**：自动合并 `render` / `__kxed_ssr_response`、`SsrContributor` 以及 `__kxed_ssr_call` 内 Procedure 调用 `push_response_cookie` 产生的全部 `Set-Cookie`。只要读取到非空 `req.cookies` 就至少附加 `Vary: Cookie`；若请求已鉴权或本次下发了 `Set-Cookie`，强制覆盖 `Cache-Control: private, no-store`。未鉴权且未下发 `Set-Cookie` 时，若配置了 `anonymous_cache_control`（或 `WebSsrPlugin::with_anonymous_cache_control`）且页面未显式设置 `Cache-Control`，自动写入该默认值（由 `apply_cache_and_vary_headers_with_default` 执行）。
 - **`KxedSsrContext`**：服务端可读取 `serverOnly.csrfToken` 与当次随机 `serverOnly.cspNonce`。`csrfToken` 只取会话里已有的令牌；仅当站点 CSRF 策略为 `SiteCsrfPolicy::SynchronizerToken` 时才在直出时新建，匿名访客因此不会仅因直出就被下发会话 Cookie、页面也不会被强制成 `private, no-store`；序列化到 `<script id="__KXED_DATA__" type="application/json" nonce="...">` 时强制剥离 `serverOnly`，仅保留 `locale`、`fallbackLocale`、`tenant`、`viewer`、`flags`、`traceId`、`buildId`、`apiVersion` 与标记 `hydrate = true` 的 `plugins[namespace]`，并对 `<`、`>`、`&`、`\u2028`、`\u2029` 执行 XSS 转义。
 - **`SsrContributor` 与 `SsrDocumentHook`**：支持按优先级向 `context.plugins[namespace]` 注入业务数据与响应头/Cookie；`SsrDocumentHook` 提供 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 5 个文档槽位并注入 `csp_nonce`。覆写 `SsrDocumentHook::apply_to_unrendered() -> true` 或使用 `WebSsrPlugin::with_unrendered_document_hook` 可让指定钩子在 `unrendered_routes` 及 SSR 失败降级壳页同样执行。
 - **动态请求源与自动 CSP Nonce**：渲染上下文 `req.url` 与同源重定向校验默认优先从请求 `RequestOrigin` 解析（复用 `SecurityPlugin` 授信的 `RequestScheme` 与 `TrustedForwardedHost`），请求缺失或非法 `Host` 时回退配置 `origin`。开启 `csp_nonce_header` 后，SSR 响应与未渲染壳页自动在 HTTP `Content-Security-Policy` 响应头注入当次请求 `'nonce-<nonce>'`（支持 `{nonce}` 占位符，未指定模板时自动继承 `SecurityPlugin` 生效 CSP）。
@@ -89,8 +89,9 @@ App::new()
 | `max_queued` | `max_concurrency` 的 4 倍 | 名额满时最多排队的请求数，`0` 表示满额立即 `503`；builder 为 `.with_max_queued(n)` |
 | `render_timeout` | `"2s"` | 单次请求硬预算（`> 0` 且 `<= 60s`） |
 | `max_memory_bytes` | `67108864`（64 MiB） | 单 Worker 内存上限 |
-| `max_stack_bytes` | `524288`（512 KiB） | 单 Worker JS 调用栈上限 |
+| `max_stack_bytes` | `524288`（512 KiB） | 单 Worker JS 调用栈上限；debug 无显式覆盖时自动升至 `1.5 MiB`（`DEFAULT_DEBUG_STACK_LIMIT_BYTES`）并启用 `8 MiB` 专用栈线程 |
 | `max_calls_per_render` | `32` | 单页 `__kxed_ssr_call` 最大次数 |
 | `dev_vite_client` | 无 | 开发期注入的 Vite 客户端脚本路径（如 `/@vite/client`） |
 | `csp_nonce_header` | `false` | 是否自动将每请求 `csp_nonce` 注入 HTTP `Content-Security-Policy` 响应头 |
 | `csp_policy` | 无 | 自动 CSP nonce 的基准策略模板（支持 `{nonce}` 占位符，缺省继承 `SecurityPlugin` 生效 CSP） |
+| `anonymous_cache_control` | 无 | 匿名页（未鉴权、未下发 `Set-Cookie` 且页面未显式设置）默认写入的 `Cache-Control` 响应头值；builder 为 `.with_anonymous_cache_control(...)` |

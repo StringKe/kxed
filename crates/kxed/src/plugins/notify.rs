@@ -16,10 +16,12 @@ pub use kxed_plugins::notify::{
     DeadLetter, DeadLetterReplay, NewNotification, Notification, Notifications, Notify,
     NotifyCapability, NotifyChannel, NotifyConfig, NotifyError, NotifyMany, NotifyPlugin,
     NotifyRelay, NotifyStore, NotifyStoreBackend, NotifyStoreFuture, NotifyTables, OutboxDelivery,
-    Recipient, RelayReport, Sent, SmsChannel, SmsError, SmsMessage, SmsOutcome, SmsProvider,
-    SmsReceipt, SmsSendFuture, SqlNotifyStore, DEAD_LETTER_TABLE, MAX_BATCH_SIZE, MAX_BODY_BYTES, MAX_COUNTED_PENDING_ROWS, MAX_NAME_BYTES, MAX_PURGE_IDS,
-    MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE,
-    OUTBOX_TABLE,
+    Recipient, RelayReport, Sent, SmsAttemptTrace, SmsCapabilities, SmsChannel, SmsDeliveryReceipt,
+    SmsDeliveryReport, SmsDeliveryStatus, SmsDispatchResult, SmsError, SmsMessage, SmsOutcome,
+    SmsProvider, SmsReceipt, SmsReceiptResolver, SmsReportFuture, SmsReportOutcome, SmsRouter,
+    SmsSendFuture, SqlNotifyStore, DEAD_LETTER_TABLE, MAX_BATCH_SIZE, MAX_BODY_BYTES,
+    MAX_COUNTED_PENDING_ROWS, MAX_NAME_BYTES, MAX_PURGE_IDS, MAX_RECIPIENT_ID_BYTES,
+    MAX_RECIPIENT_KIND_BYTES, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
 #[cfg(feature = "notify-fcm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify-fcm")))]

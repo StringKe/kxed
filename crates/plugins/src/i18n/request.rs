@@ -1,3 +1,5 @@
+use crate::i18n::config::LocaleNegotiation;
+use crate::i18n::route_policy::{extract_path_locale, merge_route_and_site_locale};
 use crate::i18n::setup::LanguageSetup;
 use crate::i18n::sites::{lookup_layered_message, resolve_site_locale};
 use axum::extract::FromRequestParts;
@@ -26,6 +28,8 @@ pub struct RequestLanguage {
     site_default: Option<Locale>,
     site_catalog: Option<Arc<Catalog>>,
     catalog_name: Option<String>,
+    cookie_name: Option<String>,
+    negotiation: Option<LocaleNegotiation>,
     cookie: Option<String>,
     accept_language: Option<String>,
     is_https: bool,
@@ -97,7 +101,7 @@ impl RequestLanguage {
         out
     }
 
-    /// 偏好排在路径语言与 cookie 之后、请求头之前；按 `i18n.negotiation` 裁剪 `viewer` 与 `Accept-Language`。
+    /// 偏好排在路径语言与 cookie 之后、请求头之前；按生效协商策略裁剪 `viewer` 与 `Accept-Language`。
     #[must_use]
     pub fn prefer(mut self, viewer: Option<&str>) -> Self {
         let supported = self
@@ -108,7 +112,8 @@ impl RequestLanguage {
             .site_default
             .as_ref()
             .unwrap_or_else(|| self.setup.default_locale());
-        let inputs = self.setup.negotiation().filter_inputs(LocaleInputs {
+        let negotiation = self.negotiation.unwrap_or_else(|| self.setup.negotiation());
+        let inputs = negotiation.filter_inputs(LocaleInputs {
             path: self.path.as_deref(),
             cookie: self.cookie.as_deref(),
             viewer,
@@ -119,15 +124,23 @@ impl RequestLanguage {
         self
     }
 
-    /// 用户显式切换语言：`tag` 是 `i18n.supported` 里的语言时返回写语言 cookie 的响应头，否则 `None`。
+    /// 用户显式切换语言：`tag` 在当前生效的支持语言列表内时返回写语言 cookie 的响应头，否则 `None`。
     /// 之后的请求按这个 cookie 协商；`secure` 在 HTTPS 下传 `true`。
     pub fn switch_cookie(&self, tag: &str, secure: bool) -> Option<LocaleCookie> {
         let locale = Locale::parse(tag).ok()?;
-        if !self.setup.supported().contains(&locale) {
+        let supported = self
+            .site_supported
+            .as_deref()
+            .unwrap_or_else(|| self.setup.supported());
+        if !supported.contains(&locale) {
             return None;
         }
+        let cookie_name = self
+            .cookie_name
+            .as_deref()
+            .unwrap_or_else(|| self.setup.cookie_name());
         let value = HeaderValue::from_str(&locale_set_cookie_named(
-            self.setup.cookie_name(),
+            cookie_name,
             locale.as_str(),
             secure,
         ))
@@ -146,20 +159,39 @@ impl RequestLanguage {
         headers: &HeaderMap,
         policy: Option<&SitePolicy>,
     ) -> Self {
-        Self::negotiate_with_request(setup, headers, None, policy, false)
+        Self::negotiate_with_request(setup, headers, None, None, policy, false)
     }
 
     fn negotiate_with_request(
         setup: Arc<LanguageSetup>,
         headers: &HeaderMap,
+        request_path: Option<&str>,
         query: Option<&str>,
         policy: Option<&SitePolicy>,
         is_https: bool,
     ) -> Self {
-        let (cookie, accept_language) = negotiation_inputs(headers, setup.cookie_name());
-        let (site_path, site_supported, site_default) = resolve_site_locale(&setup, policy);
-        let path = site_path.or_else(|| query_locale(query));
-        let catalog_name = policy.and_then(|p| p.locale.catalog.clone());
+        let route_rule = request_path.and_then(|p| setup.match_route_locale(p));
+        let merged = merge_route_and_site_locale(
+            route_rule.map(crate::i18n::RouteLocaleRule::policy),
+            policy.map(|p| &p.locale),
+        );
+        let cookie_name = route_rule.and_then(|r| r.cookie_name().map(str::to_owned));
+        let effective_cookie = cookie_name.as_deref().unwrap_or_else(|| setup.cookie_name());
+        let negotiation = route_rule.and_then(crate::i18n::RouteLocaleRule::negotiation);
+        let (cookie, accept_language) = negotiation_inputs(headers, effective_cookie);
+        let (site_path, site_supported, site_default) = resolve_site_locale(&setup, merged.as_ref());
+        let prefix_locale = if site_path.is_none()
+            && route_rule.is_some_and(crate::i18n::RouteLocaleRule::is_path_prefix_enabled)
+        {
+            let supported = site_supported.as_deref().unwrap_or_else(|| setup.supported());
+            request_path
+                .and_then(|p| extract_path_locale(p, supported))
+                .map(|(locale, _)| locale.as_str().to_owned())
+        } else {
+            None
+        };
+        let path = site_path.or(prefix_locale).or_else(|| query_locale(query));
+        let catalog_name = merged.and_then(|p| p.catalog);
         let site_catalog = catalog_name.as_deref().and_then(|n| setup.site_catalog(n));
         let catalog = setup.catalog.clone();
         Self {
@@ -170,6 +202,8 @@ impl RequestLanguage {
             site_default,
             site_catalog,
             catalog_name,
+            cookie_name,
+            negotiation,
             cookie,
             accept_language,
             is_https,
@@ -281,6 +315,7 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
         let lang = Self::negotiate_with_request(
             setup,
             &parts.headers,
+            Some(parts.uri.path()),
             parts.uri.query(),
             policy,
             is_https,

@@ -1,16 +1,15 @@
-use crate::web_ssr::admission::RenderAdmission;
 use crate::web_ssr::config::{
-    normalize_unrendered_routes, validate_origin, LimitOverrides, WebSsrConfig, MAX_BUDGET_SECS,
+    normalize_unrendered_routes, parse_anonymous_cache_control, validate_origin, LimitOverrides,
+    WebSsrConfig, MAX_BUDGET_SECS,
 };
 use crate::web_ssr::cookie::SsrCookiePolicy;
 use crate::web_ssr::cors_exempt::collect_cors_exempt_paths;
-use crate::web_ssr::csp::{resolve_csp_nonce_template, validate_csp_policy};
+use crate::web_ssr::csp::validate_csp_policy;
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook, UnrenderedDocumentHook};
-use crate::web_ssr::http::{router, WebSsrState};
-use crate::web_ssr::http_assets::{collect_declared_features, collect_framework_auth_cookies};
-use crate::web_ssr::runtime::{QuickJsSsrPool, SsrRuntime};
-use crate::web_ssr::smoke::verify_dist_artifacts;
+use crate::web_ssr::http::router;
+use crate::web_ssr::runtime::SsrRuntime;
+use crate::web_ssr::startup::{build_runtime_and_state, StartupInputs};
 use crate::web_ssr::watcher::{start_hot_reload_watcher, DevWatcherHandle};
 use axum::http::Method;
 use kxed_core::command::RouteInfo;
@@ -19,7 +18,7 @@ use kxed_core::plugin::{
     PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{is_path_rule, ConfigRepository};
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +44,7 @@ pub struct WebSsrPlugin {
     dev_vite_enabled: bool,
     csp_nonce_header: Option<bool>,
     csp_policy: Option<String>,
+    anonymous_cache_control: Option<String>,
     watcher: Mutex<Option<DevWatcherHandle>>,
     runtime: Mutex<Option<Arc<dyn SsrRuntime>>>,
 }
@@ -172,6 +172,13 @@ impl WebSsrPlugin {
         self
     }
 
+    /// 指定匿名 SSR 页面的默认 `Cache-Control` 响应头值（不覆盖页面显式设置，已登录或写 Cookie 时仍强制 `private, no-store`）。
+    #[must_use]
+    pub fn with_anonymous_cache_control(mut self, value: impl Into<String>) -> Self {
+        self.anonymous_cache_control = Some(value.into());
+        self
+    }
+
     /// 开启开发期 Vite 联动：监听 `server/ssr.js` 变更热重载 QuickJS 池，并在 HTML 注入 `/@vite/client`。
     #[must_use]
     pub fn with_dev_vite(mut self) -> Self {
@@ -220,6 +227,13 @@ impl Plugin for WebSsrPlugin {
         if let Some(policy) = self.csp_policy.as_deref().or(config.csp_policy.as_deref()) {
             validate_csp_policy(policy).map_err(PluginError::config)?;
         }
+        if let Some(cache_control) = self
+            .anonymous_cache_control
+            .as_deref()
+            .or(config.anonymous_cache_control.as_deref())
+        {
+            parse_anonymous_cache_control(cache_control).map_err(PluginError::config)?;
+        }
         Ok(())
     }
 
@@ -250,78 +264,25 @@ impl Plugin for WebSsrPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<WebSsrConfig>()?;
-        let dir = self.dir.clone().or_else(|| config.dir.clone());
-        let dir = dir.ok_or_else(|| PluginError::config("web_ssr.dir must be configured"))?;
-        let origin_raw = self
-            .origin
-            .as_deref()
-            .or(config.origin.as_deref())
-            .unwrap_or("http://127.0.0.1");
-        let origin =
-            validate_origin(origin_raw).map_err(|err| PluginError::config(err.to_string()))?;
-
-        let verified = verify_dist_artifacts(&dir)
-            .map_err(|err| PluginError::message(format!("web_ssr startup verify failed: {err}")))?;
-
-        let resolved = config.resolve_limits(&self.limits);
-        let csp_policy = self
-            .csp_policy
-            .as_ref()
-            .or(config.csp_policy.as_ref())
-            .cloned();
-        if let Some(policy) = &csp_policy {
-            validate_csp_policy(policy).map_err(PluginError::config)?;
-        }
-        let csp_nonce_enabled = self.csp_nonce_header.unwrap_or(config.csp_nonce_header);
-        let csp_nonce_template = resolve_csp_nonce_template(&ctx, csp_nonce_enabled, csp_policy);
-
-        let runtime: Arc<dyn SsrRuntime> = Arc::new(
-            QuickJsSsrPool::new(
-                verified.ssr_source,
-                resolved.pool_size,
-                resolved.max_memory_bytes,
-                resolved.max_stack_bytes,
-            )
-            .await
-            .map_err(|err| PluginError::message(err.to_string()))?,
-        );
-
-        let extra_auth_cookies = collect_framework_auth_cookies(&ctx);
-        let declared_features = collect_declared_features(&ctx).await;
-
-        let mut contributors = self.contributors.clone();
-        contributors.sort_by_key(|c| c.priority());
-        let mut document_hooks = self.document_hooks.clone();
-        document_hooks.push(Arc::new(crate::web_ssr::trace::WebSsrDebugBarHook));
-        document_hooks.sort_by_key(|h| h.priority());
-
-        let dev_vite_client = config
-            .effective_dev_vite_client(self.dev_vite_enabled, self.dev_vite_client.as_deref());
-
-        let api_version = ctx
-            .app_state()
-            .get::<Arc<kxed_runtime::procedure::RpcState>>()
-            .map_or(1, |s| s.api_version());
-
-        let state = Arc::new(WebSsrState {
-            web_dir: dir.join("web"),
-            index_html: RwLock::new(verified.index_html),
-            build_id: RwLock::new(verified.build_id),
-            origin,
-            runtime: Arc::clone(&runtime),
-            admission: RenderAdmission::new(resolved.max_concurrency, resolved.max_queued),
-            budget: resolved.budget,
-            max_calls: resolved.max_calls,
-            api_version,
-            cookie_policy: self.cookie_policy.clone(),
-            extra_auth_cookies,
-            unrendered_routes: self.unrendered_routes.clone(),
-            contributors,
-            document_hooks,
-            declared_features,
-            dev_vite_client,
-            csp_nonce_template,
-        });
+        let (dir, runtime, state) = build_runtime_and_state(
+            &ctx,
+            &config,
+            StartupInputs {
+                dir: self.dir.as_ref(),
+                origin: self.origin.as_deref(),
+                limits: &self.limits,
+                cookie_policy: &self.cookie_policy,
+                unrendered_routes: &self.unrendered_routes,
+                contributors: &self.contributors,
+                document_hooks: &self.document_hooks,
+                dev_vite_client: self.dev_vite_client.as_deref(),
+                dev_vite_enabled: self.dev_vite_enabled,
+                csp_nonce_header: self.csp_nonce_header,
+                csp_policy: self.csp_policy.as_deref(),
+                anonymous_cache_control: self.anonymous_cache_control.as_deref(),
+            },
+        )
+        .await?;
 
         *self.runtime.lock() = Some(runtime);
 

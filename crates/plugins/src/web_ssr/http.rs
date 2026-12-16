@@ -4,7 +4,8 @@ use crate::web_ssr::bridge::{
 };
 use crate::web_ssr::context::{assemble_default_context, extract_safe_headers, KxedSsrRequest};
 use crate::web_ssr::cookie::{
-    append_set_cookies, apply_cache_and_vary_headers, SsrCookiePolicy, SsrSetCookie,
+    append_set_cookies, apply_cache_and_vary_headers, apply_cache_and_vary_headers_with_default,
+    SsrCookiePolicy, SsrSetCookie,
 };
 use crate::web_ssr::csp::apply_csp_nonce_header;
 use crate::web_ssr::document::{assemble_document, DocumentAssemblyInput};
@@ -49,6 +50,7 @@ pub(crate) struct WebSsrState {
     pub declared_features: Vec<String>,
     pub dev_vite_client: Option<String>,
     pub csp_nonce_template: Option<String>,
+    pub anonymous_cache_control: Option<HeaderValue>,
 }
 
 impl WebSsrState {
@@ -298,10 +300,11 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, parts: &Parts) -> Result<Re
         &response_meta.headers,
     )?;
     let emitted_cookies = append_set_cookies(resp.headers_mut(), &all_cookies);
-    apply_cache_and_vary_headers(
+    apply_cache_and_vary_headers_with_default(
         resp.headers_mut(),
         has_exposed_cookies,
         force_private || emitted_cookies,
+        state.anonymous_cache_control.as_ref(),
     );
     apply_csp_nonce_header(
         resp.headers_mut(),

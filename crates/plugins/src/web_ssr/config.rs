@@ -1,6 +1,7 @@
 use crate::web_ssr::admission::DEFAULT_QUEUE_PER_SLOT;
 use crate::web_ssr::csp::validate_csp_policy;
 use crate::web_ssr::error::WebSsrError;
+use axum::http::HeaderValue;
 use kxed_core::{config_section, ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -14,6 +15,7 @@ pub const DEFAULT_BUDGET_MS: u64 = 2_000;
 pub const MAX_BUDGET_SECS: u64 = 60;
 pub const DEFAULT_MEMORY_LIMIT_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_STACK_LIMIT_BYTES: usize = 512 * 1024;
+pub const DEFAULT_DEBUG_STACK_LIMIT_BYTES: usize = 1536 * 1024;
 pub const DEFAULT_MAX_SSR_CALLS: usize = 32;
 pub const DEFAULT_GC_INTERVAL_REQUESTS: usize = 16;
 
@@ -48,6 +50,8 @@ pub struct WebSsrConfig {
     pub csp_nonce_header: bool,
     /// 启用 `csp_nonce_header` 时使用的基准 CSP 策略模板（支持 `{nonce}` 占位符；缺省时优先继承 `SecurityPlugin` 生效 CSP，否则回退 SSR 默认策略）。
     pub csp_policy: Option<String>,
+    /// 匿名 SSR 页面（未登录、未写 Cookie 且页面未显式设置 `Cache-Control`）默认写入的 `Cache-Control` 响应头值。
+    pub anonymous_cache_control: Option<String>,
 }
 
 impl Default for WebSsrConfig {
@@ -66,6 +70,7 @@ impl Default for WebSsrConfig {
             dev_vite_client: None,
             csp_nonce_header: false,
             csp_policy: None,
+            anonymous_cache_control: None,
         }
     }
 }
@@ -78,6 +83,7 @@ pub(crate) struct ResolvedLimits {
     pub(crate) budget: Duration,
     pub(crate) max_memory_bytes: usize,
     pub(crate) max_stack_bytes: usize,
+    pub(crate) use_large_stack_thread: bool,
     pub(crate) max_calls: usize,
 }
 
@@ -93,6 +99,12 @@ pub(crate) struct LimitOverrides {
 }
 
 impl WebSsrConfig {
+    #[must_use]
+    pub fn with_anonymous_cache_control(mut self, value: impl Into<String>) -> Self {
+        self.anonymous_cache_control = Some(value.into());
+        self
+    }
+
     pub fn render_budget(&self) -> Result<Duration, ConfigError> {
         parse_duration(&self.render_timeout).map_err(|msg| ConfigError::Section {
             namespace: Self::NAMESPACE,
@@ -126,6 +138,15 @@ impl WebSsrConfig {
                 d
             }
         });
+        let default_stack = if cfg!(debug_assertions) {
+            DEFAULT_DEBUG_STACK_LIMIT_BYTES
+        } else {
+            DEFAULT_STACK_LIMIT_BYTES
+        };
+        let max_stack_bytes = overrides
+            .max_stack_bytes
+            .unwrap_or_else(|| self.max_stack_bytes.max(default_stack));
+        let use_large_stack_thread = cfg!(debug_assertions) || max_stack_bytes > 1024 * 1024;
         ResolvedLimits {
             pool_size,
             max_concurrency,
@@ -134,13 +155,11 @@ impl WebSsrConfig {
             max_memory_bytes: overrides
                 .max_memory_bytes
                 .unwrap_or(self.max_memory_bytes.max(DEFAULT_MEMORY_LIMIT_BYTES)),
-            max_stack_bytes: overrides
-                .max_stack_bytes
-                .unwrap_or(self.max_stack_bytes.max(DEFAULT_STACK_LIMIT_BYTES)),
-            max_calls: overrides.max_calls_per_render.unwrap_or(
-                self.max_calls_per_render
-                    .max(DEFAULT_MAX_SSR_CALLS.min(1)),
-            ),
+            max_stack_bytes,
+            use_large_stack_thread,
+            max_calls: overrides
+                .max_calls_per_render
+                .unwrap_or(self.max_calls_per_render.max(DEFAULT_MAX_SSR_CALLS.min(1))),
         }
     }
 
@@ -231,8 +250,32 @@ impl ConfigSection for WebSsrConfig {
                 message,
             })?;
         }
+        if let Some(cache_control) = &self.anonymous_cache_control {
+            parse_anonymous_cache_control(cache_control).map_err(|message| {
+                ConfigError::Section {
+                    namespace: Self::NAMESPACE,
+                    message,
+                }
+            })?;
+        }
         Ok(())
     }
+}
+
+pub(crate) fn parse_anonymous_cache_control(raw: &str) -> Result<HeaderValue, String> {
+    if raw.contains(['\r', '\n', '\0']) {
+        return Err("anonymous_cache_control must not contain CR, LF or NUL characters".to_owned());
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("anonymous_cache_control must not be empty".to_owned());
+    }
+    let value = HeaderValue::from_str(trimmed)
+        .map_err(|err| format!("invalid anonymous_cache_control header value: {err}"))?;
+    value
+        .to_str()
+        .map_err(|err| format!("invalid anonymous_cache_control header value: {err}"))?;
+    Ok(value)
 }
 
 fn parse_duration(raw: &str) -> Result<Duration, String> {

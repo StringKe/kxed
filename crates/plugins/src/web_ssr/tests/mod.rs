@@ -19,6 +19,7 @@ mod rejections;
 mod runtime;
 mod sandbox;
 mod smoke;
+mod stack_and_cache;
 mod static_assets;
 mod timers;
 
