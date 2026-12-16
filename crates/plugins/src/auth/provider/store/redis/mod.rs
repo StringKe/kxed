@@ -120,10 +120,7 @@ impl RedisOAuthProviderStore {
 
 impl OAuthProviderStore for RedisOAuthProviderStore {
     fn upsert_client<'a>(&'a self, client: StoredClient) -> ProviderStoreFuture<'a, ()> {
-        Box::pin(async move {
-            self.set_json(&self.key("client", &client.client_id), &client, None)
-                .await
-        })
+        Box::pin(async move { self.upsert_client_inner(client).await })
     }
 
     fn find_client<'a>(
@@ -136,6 +133,10 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
                 .await?
                 .map(|(_, v)| v))
         })
+    }
+
+    fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(async move { self.list_backchannel_logout_clients_inner().await })
     }
 
     fn save_auth_code<'a>(&'a self, code: StoredAuthCode) -> ProviderStoreFuture<'a, ()> {

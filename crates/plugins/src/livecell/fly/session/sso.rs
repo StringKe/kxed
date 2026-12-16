@@ -179,12 +179,10 @@ impl FlyAccounts {
         }
     }
 
-    pub(in crate::livecell::fly) fn notify_sso_session_revoked(
-        &self,
-        user_id: &str,
-        session_id: &str,
-    ) {
+    /// 通知同父域 Spoke 与外部注册钩子（如 OIDC Provider）某用户的单个浏览器会话已结束。
+    pub fn notify_sso_session_revoked(&self, user_id: &str, session_id: &str) {
         if let Ok(installed) = self.installed() {
+            installed.sso.trigger_session_revoked(user_id, session_id);
             if let Some(rt) = &installed.stateless_sso {
                 rt.evict_session(user_id, session_id);
                 let now = now_unix().unwrap_or(0);
@@ -252,10 +250,8 @@ impl FlyAccounts {
         rt.set_cookie_header(&claims)
     }
 
-    pub(in crate::livecell::fly) fn clear_stateless_cookie(
-        &self,
-        viewer: Option<&Viewer>,
-    ) -> Option<HeaderValue> {
+    /// 生成清除同父域无状态 SSO Cookie 的 `Set-Cookie` 响应头并驱逐缓存。
+    pub fn clear_stateless_cookie(&self, viewer: Option<&Viewer>) -> Option<HeaderValue> {
         let installed = self.installed().ok()?;
         let rt = installed.stateless_sso.as_ref()?;
         if let Some(subject) = viewer.and_then(Viewer::subject) {

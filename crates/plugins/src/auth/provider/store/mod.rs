@@ -209,6 +209,11 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         client_id: &'a str,
     ) -> ProviderStoreFuture<'a, Option<StoredClient>>;
 
+    /// 列出全部处于活跃状态且配置了 `backchannel_logout_uri` 的客户端（供离职/锁定与单点登出全量广播）。
+    fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// 写入一次性授权码（仅存哈希）。
     fn save_auth_code<'a>(&'a self, code: StoredAuthCode) -> ProviderStoreFuture<'a, ()>;
 

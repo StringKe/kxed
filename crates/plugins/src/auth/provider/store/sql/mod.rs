@@ -80,6 +80,12 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         Box::pin(async move { clients::find_client(&self.db, &self.tables, client_id).await })
     }
 
+    fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(
+            async move { clients::list_backchannel_logout_clients(&self.db, &self.tables).await },
+        )
+    }
+
     fn save_auth_code<'a>(&'a self, code: StoredAuthCode) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move { tokens::save_auth_code(&self.db, &self.tables, code).await })
     }

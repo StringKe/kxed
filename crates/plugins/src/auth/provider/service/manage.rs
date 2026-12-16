@@ -82,7 +82,7 @@ pub struct IntrospectRequest {
 
 impl OAuthProviderService {
     /// 统一校验客户端身份（支持 `client_secret_basic`、`client_secret_post` 与公开客户端 `none`）。
-    pub(crate) async fn authenticate_client(
+    pub async fn authenticate_client(
         &self,
         creds: ClientCredentials,
         post_client_id: Option<&str>,

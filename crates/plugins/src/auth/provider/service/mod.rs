@@ -223,19 +223,43 @@ impl OAuthProviderService {
 }
 
 fn static_client_to_stored(cfg: &StaticClientConfig, now: i64) -> StoredClient {
-    let secret_hash = cfg
-        .client_secret
-        .as_ref()
-        .map(|secret| hash_secret(secret.expose_secret()));
+    let (is_confidential, client_secret_hash, is_active) = if let Some(secret) =
+        cfg.client_secret.as_ref()
+    {
+        (true, Some(hash_secret(secret.expose_secret())), true)
+    } else if let Some(env_name) = cfg
+        .client_secret_env
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        match std::env::var(env_name)
+            .ok()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+        {
+            Some(secret) => (true, Some(hash_secret(&secret)), true),
+            None => {
+                tracing::warn!(
+                    client_id = %cfg.client_id,
+                    secret_env = %env_name,
+                    "oauth_provider static client secret env var is unset; marking client inactive"
+                );
+                (true, None, false)
+            }
+        }
+    } else {
+        (false, None, true)
+    };
     StoredClient {
         client_id: cfg.client_id.clone(),
         client_name: cfg
             .client_name
             .clone()
             .unwrap_or_else(|| cfg.client_id.clone()),
-        is_confidential: secret_hash.is_some(),
-        client_secret_hash: secret_hash,
-        is_active: true,
+        is_confidential,
+        client_secret_hash,
+        is_active,
         skip_consent: cfg.skip_consent,
         access_token_format: cfg.access_token_format,
         redirect_uris: cfg.redirect_uris.clone(),

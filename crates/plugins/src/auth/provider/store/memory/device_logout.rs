@@ -114,6 +114,23 @@ impl super::MemoryOAuthProviderStore {
         }
     }
 
+    pub(super) fn list_backchannel_logout_clients_sync(
+        &self,
+    ) -> Vec<crate::auth::provider::StoredClient> {
+        self.state
+            .lock()
+            .clients
+            .values()
+            .filter(|c| {
+                c.is_active
+                    && c.backchannel_logout_uri
+                        .as_deref()
+                        .is_some_and(|u| !u.trim().is_empty())
+            })
+            .cloned()
+            .collect()
+    }
+
     pub(super) fn enqueue_logout_sync(&self, job: LogoutDeliveryJob) {
         self.state.lock().logout_jobs.insert(job.jti.clone(), job);
     }

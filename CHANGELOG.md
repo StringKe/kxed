@@ -8,7 +8,7 @@
 
 - **OAuth 2.1 授权服务器、OIDC 1.0 身份提供方、RFC 8628 Device Code 与受保护资源端验证（`kxed-plugins`、`kxed`：`auth-oauth-provider`）**。
   - 新增 `kxed::plugins::auth::provider` 子模块与 `OAuthProviderPlugin`（默认 `[oauth_provider].enabled = false` 零开销），提供授权码 + 强制 PKCE S256、Refresh Token 轮换与重放家族吊销、`client_credentials`、JWT（RFC 9068）与 Opaque 双格式令牌、RFC 7009 撤销、RFC 7662 内省、RFC 8414/9728 元数据及 RFC 7591 动态注册。
-  - 提供 OIDC 1.0 Discovery、JWKS 双 `kid` 密钥轮换（RS256/ES256）、ID Token（`at_hash`/`nonce`/`sid`/`acr`/`amr`/`tid`）、`/oauth2/userinfo`、RP-Initiated Logout 与持久化重试的 Back-Channel Logout 1.0，以及 RFC 8628 设备码完整状态机。
+  - 提供 OIDC 1.0 Discovery、JWKS 双 `kid` 密钥轮换（RS256/ES256，兼容单行转义 `\n` PEM）、ID Token（`at_hash`/`nonce`/`sid`/`acr`/`amr`/`tid`）、`/oauth2/userinfo`、RP-Initiated Logout 与持久化重试的 Back-Channel Logout 1.0（含 `broadcast_backchannel_logout` 全量广播、`StaticClientConfig.client_secret_env` 独立环境变量密钥注入、`authenticate_client` 公开复用，以及 `FlySsoConfig::with_session_revoked_hook` 单会话登出联动），以及 RFC 8628 设备码完整状态机。
   - 提供 `OAuthResourceLayer`、`OAuthResourceVerifier` 与 `OAuthBearer` 资源服务器中间件，内置 `MemoryOAuthProviderStore`、`SqlOAuthProviderStore`（6 张标准审计列物理表与 SeaORM 迁移）与 `RedisOAuthProviderStore`（Cluster hash tag + CAS Lua 脚本），并附带最小可运行示例 `examples/oauth-provider`。
 
 - **`Notify::Sms` 协议无关多通道路由、故障切换与可选回执解析（`kxed-plugins`、`kxed`：`notify`）**。

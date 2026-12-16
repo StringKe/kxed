@@ -23,6 +23,18 @@ const DEFAULT_STATELESS_COOKIE_NAME: &str = "kxed_sso";
 /// 返回 `false` 时放行合法的 `http`/`https` 绝对地址（仍拦截非法协议、userinfo、路径穿越与控制字符）。
 pub type SsoStrictOriginCheck = Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// 单会话登出/踢出时的异步回调钩子（例如联动 OIDC Back-Channel Logout）。
+pub type SsoSessionRevokedHook = Arc<dyn Fn(String, String) + Send + Sync>;
+
+#[derive(Clone)]
+pub(crate) struct SessionRevokedHook(pub(crate) SsoSessionRevokedHook);
+
+impl fmt::Debug for SessionRevokedHook {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<session_revoked_hook>")
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct StrictOriginHook(pub(crate) SsoStrictOriginCheck);
 
@@ -68,6 +80,8 @@ pub struct FlySsoConfig {
     pub(crate) revocation_check: Option<RevocationHook>,
     #[serde(skip)]
     pub(crate) strict_origin_check: Option<StrictOriginHook>,
+    #[serde(skip)]
+    pub(crate) session_revoked_hook: Option<SessionRevokedHook>,
 }
 
 impl FlySsoConfig {
@@ -161,6 +175,21 @@ impl FlySsoConfig {
     {
         self.strict_origin_check = Some(StrictOriginHook(Arc::new(check)));
         self
+    }
+
+    /// 注册单会话登出或踢出时的同步触发钩子（如联动 OIDC Back-Channel Logout，钩子内可 `tokio::spawn` 异步派发）。
+    pub fn with_session_revoked_hook<F>(mut self, hook: F) -> Self
+    where
+        F: Fn(String, String) + Send + Sync + 'static,
+    {
+        self.session_revoked_hook = Some(SessionRevokedHook(Arc::new(hook)));
+        self
+    }
+
+    pub(crate) fn trigger_session_revoked(&self, user_id: &str, session_id: &str) {
+        if let Some(hook) = &self.session_revoked_hook {
+            (hook.0)(user_id.to_owned(), session_id.to_owned());
+        }
     }
 
     /// 查询当前时刻是否启用严格的 `allowed_redirect_hosts` 来源白名单校验（未注册钩子时默认 `true`）。

@@ -150,3 +150,65 @@ fn mysql_and_tidb_ddl_include_comments_audit_columns_and_datetime6() {
     assert!(joined.contains("created_by_id"));
     assert!(joined.contains("deleted_by_type"));
 }
+
+#[tokio::test]
+async fn broadcast_backchannel_logout_covers_all_active_clients_and_secret_env_fails_closed() {
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    let store = Arc::new(SqlOAuthProviderStore::new(db));
+    store.ensure_schema().await.unwrap();
+
+    let h = build_harness(
+        Some(Arc::clone(&store) as Arc<dyn crate::auth::provider::OAuthProviderStore>),
+        |cfg| {
+            cfg.clients[0].backchannel_logout_uri =
+                Some("https://app.example.com/backchannel".to_owned());
+            let mut inactive = cfg.clients[0].clone();
+            inactive.client_id = "unset-secret-client".to_owned();
+            inactive.client_secret = None;
+            inactive.client_secret_env = Some("KXED_TEST_NONEXISTENT_OIDC_SECRET_XYZ".to_owned());
+            inactive.backchannel_logout_uri =
+                Some("https://inactive.example.com/backchannel".to_owned());
+            cfg.clients.push(inactive);
+        },
+    )
+    .await;
+
+    // 缺失 client_secret_env 时必须 fail-closed（is_confidential=true, is_active=false），绝不降级成公开客户端
+    let inactive = store
+        .find_client("unset-secret-client")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(inactive.is_confidential);
+    assert!(!inactive.is_active);
+    assert!(inactive.client_secret_hash.is_none());
+
+    // 即使从未签发 token，broadcast_backchannel_logout 也会向所有活跃且配置了 backchannel_logout_uri 的客户端入队
+    let mut extra = serde_json::Map::new();
+    extra.insert(
+        "action".to_owned(),
+        serde_json::Value::String("deactivate".to_owned()),
+    );
+    let count = h
+        .service
+        .broadcast_backchannel_logout("emp_never_logged_in", None, extra)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+
+    let now = crate::auth::provider::crypto::now_unix_secs().unwrap();
+    let due = store.due_logout_deliveries(now + 60, 10).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].client_id, "web-app");
+    assert_eq!(due[0].extra_claims["action"], "deactivate");
+
+    // 单行转义 \n 的 PEM 应能正常加载
+    let escaped_pem = super::support::TEST_RSA_PEM.replace('\n', "\\n");
+    let loaded = crate::auth::provider::SigningKey::from_pem(
+        crate::auth::provider::SigningAlgorithm::Rs256,
+        Some("rsa-escaped".to_owned()),
+        &escaped_pem,
+    )
+    .unwrap();
+    assert_eq!(loaded.kid(), "rsa-escaped");
+}

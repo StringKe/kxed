@@ -164,15 +164,20 @@ impl SigningKey {
         })
     }
 
-    /// 按声明算法加载私钥 PEM。
+    /// 按声明算法加载私钥 PEM（兼容环境变量中以字面 `\n` 转义换行的单行 PEM）。
     pub fn from_pem(
         algorithm: SigningAlgorithm,
         kid: Option<String>,
         pem: &str,
     ) -> Result<Self, OAuthProviderError> {
+        let normalized = if !pem.contains('\n') && pem.contains("\\n") {
+            std::borrow::Cow::Owned(pem.replace("\\n", "\n"))
+        } else {
+            std::borrow::Cow::Borrowed(pem)
+        };
         match algorithm {
-            SigningAlgorithm::Rs256 => Self::from_rsa_pem(kid, pem),
-            SigningAlgorithm::Es256 => Self::from_ec_p256_pem(kid, pem),
+            SigningAlgorithm::Rs256 => Self::from_rsa_pem(kid, &normalized),
+            SigningAlgorithm::Es256 => Self::from_ec_p256_pem(kid, &normalized),
         }
     }
 

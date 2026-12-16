@@ -317,7 +317,7 @@ impl OAuthProviderService {
         };
         if let Some(sub) = &final_sub {
             let _ = self
-                .dispatch_backchannel_logout(sub, final_sid.as_deref(), Map::new())
+                .broadcast_backchannel_logout(sub, final_sid.as_deref(), Map::new())
                 .await?;
             let mut event = self
                 .audit_event(OAuthAuditKind::LogoutRpInitiated, now)

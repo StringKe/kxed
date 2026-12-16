@@ -21,14 +21,62 @@ impl OAuthProviderService {
     ) -> Result<usize, OAuthProviderError> {
         let now = now_unix_secs()?;
         let client_ids = self.store.active_clients_for_subject(subject, sid).await?;
-        let mut enqueued = 0_usize;
+        let mut targets = Vec::new();
         for client_id in client_ids {
-            let Some(client) = self.store.find_client(&client_id).await? else {
+            if let Some(client) = self.store.find_client(&client_id).await? {
+                if let Some(uri) = client.backchannel_logout_uri {
+                    targets.push((client.client_id, uri));
+                }
+            }
+        }
+        self.enqueue_backchannel_jobs(subject, sid, extra_claims, targets, now)
+            .await
+    }
+
+    /// 向全部活跃且配置了 `backchannel_logout_uri` 的客户端广播 Back-Channel Logout 1.0 投递任务。
+    /// 适用于员工离职、账号锁定、全端强退与跨应用单点退出，避免短效令牌过期清理或后台预绑定导致漏推。
+    pub async fn broadcast_backchannel_logout(
+        &self,
+        subject: &str,
+        sid: Option<&str>,
+        extra_claims: Map<String, Value>,
+    ) -> Result<usize, OAuthProviderError> {
+        let now = now_unix_secs()?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut targets = Vec::new();
+        for client in self.store.list_backchannel_logout_clients().await? {
+            if let Some(uri) = client.backchannel_logout_uri {
+                if seen.insert(client.client_id.clone()) {
+                    targets.push((client.client_id, uri));
+                }
+            }
+        }
+        for client_id in self.store.active_clients_for_subject(subject, sid).await? {
+            if seen.contains(&client_id) {
                 continue;
-            };
-            let Some(uri) = client.backchannel_logout_uri else {
-                continue;
-            };
+            }
+            if let Some(client) = self.store.find_client(&client_id).await? {
+                if let Some(uri) = client.backchannel_logout_uri {
+                    if seen.insert(client.client_id.clone()) {
+                        targets.push((client.client_id, uri));
+                    }
+                }
+            }
+        }
+        self.enqueue_backchannel_jobs(subject, sid, extra_claims, targets, now)
+            .await
+    }
+
+    async fn enqueue_backchannel_jobs(
+        &self,
+        subject: &str,
+        sid: Option<&str>,
+        extra_claims: Map<String, Value>,
+        targets: Vec<(String, String)>,
+        now: i64,
+    ) -> Result<usize, OAuthProviderError> {
+        let mut enqueued = 0_usize;
+        for (client_id, uri) in targets {
             let job = LogoutDeliveryJob {
                 jti: uuid::Uuid::new_v4().to_string(),
                 client_id,

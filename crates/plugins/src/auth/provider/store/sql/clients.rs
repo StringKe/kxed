@@ -109,6 +109,36 @@ pub(super) async fn find_client(
     let Some(row) = db.query_one_raw(query).await.map_err(unavailable)? else {
         return Ok(None);
     };
+    Ok(Some(decode_client(&row)?))
+}
+
+pub(super) async fn list_backchannel_logout_clients(
+    db: &DatabaseConnection,
+    tables: &OAuthProviderTables,
+) -> Result<Vec<StoredClient>, OAuthProviderError> {
+    let backend = db.get_database_backend();
+    let table = &tables.clients;
+    let query = statement(
+        backend,
+        &format!(
+            "SELECT client_id, client_name, client_secret_hash, is_confidential, is_active, \
+             skip_consent, access_token_format, redirect_uris_json, \
+             post_logout_redirect_uris_json, grant_types_json, response_types_json, \
+             allowed_scopes_json, audiences_json, backchannel_logout_uri, is_dynamic, created_at \
+             FROM {table} WHERE is_active <> 0 AND backchannel_logout_uri IS NOT NULL \
+             AND backchannel_logout_uri <> '' AND deleted_at IS NULL"
+        ),
+        vec![],
+    );
+    let rows = db.query_all_raw(query).await.map_err(unavailable)?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        out.push(decode_client(&row)?);
+    }
+    Ok(out)
+}
+
+fn decode_client(row: &sea_orm::QueryResult) -> Result<StoredClient, OAuthProviderError> {
     let fmt: Option<String> = row
         .try_get("", "access_token_format")
         .map_err(unavailable)?;
@@ -117,7 +147,7 @@ pub(super) async fn find_client(
         Some("opaque") => Some(AccessTokenFormat::Opaque),
         _ => None,
     };
-    Ok(Some(StoredClient {
+    Ok(StoredClient {
         client_id: row.try_get("", "client_id").map_err(unavailable)?,
         client_name: row.try_get("", "client_name").map_err(unavailable)?,
         client_secret_hash: row.try_get("", "client_secret_hash").map_err(unavailable)?,
@@ -159,8 +189,8 @@ pub(super) async fn find_client(
             .try_get("", "backchannel_logout_uri")
             .map_err(unavailable)?,
         is_dynamic: row.try_get::<i16>("", "is_dynamic").map_err(unavailable)? != 0,
-        created_at: row_ts(&row, "created_at")?,
-    }))
+        created_at: row_ts(row, "created_at")?,
+    })
 }
 
 pub(super) async fn save_consent(

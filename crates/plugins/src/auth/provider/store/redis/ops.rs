@@ -183,6 +183,46 @@ impl super::RedisOAuthProviderStore {
         ))
     }
 
+    pub(super) async fn upsert_client_inner(
+        &self,
+        client: crate::auth::provider::StoredClient,
+    ) -> Result<(), OAuthProviderError> {
+        let key = self.key("client", &client.client_id);
+        let idx = self.key("clients", "all");
+        self.set_json(&key, &client, None).await?;
+        let _: i64 = self
+            .pool
+            .sadd(&idx, &client.client_id)
+            .await
+            .map_err(unavailable)?;
+        Ok(())
+    }
+
+    pub(super) async fn list_backchannel_logout_clients_inner(
+        &self,
+    ) -> Result<Vec<crate::auth::provider::StoredClient>, OAuthProviderError> {
+        let idx = self.key("clients", "all");
+        let ids: Vec<String> = self.pool.smembers(&idx).await.map_err(unavailable)?;
+        let mut out = Vec::new();
+        for cid in ids {
+            let key = self.key("client", &cid);
+            if let Some((_, client)) = self
+                .get_json::<crate::auth::provider::StoredClient>(&key)
+                .await?
+            {
+                if client.is_active
+                    && client
+                        .backchannel_logout_uri
+                        .as_deref()
+                        .is_some_and(|u| !u.trim().is_empty())
+                {
+                    out.push(client);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     pub(super) async fn enqueue_logout_inner(
         &self,
         job: LogoutDeliveryJob,

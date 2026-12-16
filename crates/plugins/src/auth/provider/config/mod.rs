@@ -68,6 +68,9 @@ pub struct StaticClientConfig {
     pub client_name: Option<String>,
     #[serde(default)]
     pub client_secret: Option<SecretString>,
+    /// 从指定环境变量名读取机密客户端密钥（适合在配置文件声明静态客户端、由外部密文管理注入独立密钥变量）。
+    #[serde(default)]
+    pub client_secret_env: Option<String>,
     #[serde(default)]
     pub redirect_uris: Vec<String>,
     #[serde(default)]

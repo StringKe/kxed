@@ -65,6 +65,10 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(self.state.lock().clients.get(client_id).cloned()) })
     }
 
+    fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(async move { Ok(self.list_backchannel_logout_clients_sync()) })
+    }
+
     fn save_auth_code<'a>(&'a self, code: StoredAuthCode) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move {
             self.state
