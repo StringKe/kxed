@@ -1,13 +1,34 @@
 import { Show, createMemo, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { ReconnectOverlay, type Connection, type ConnectionStatus, type PlatformAdapter } from '@kxed/solid'
+import type { GameI18n } from '@kxed/game-core'
 
 export type ScreenOrientation = 'landscape' | 'portrait'
 export type OrientationRequirement = ScreenOrientation | 'any'
 
+export interface GameShellMessages {
+  loading: string
+  rotateToPortrait: string
+  rotateToLandscape: string
+  reconnecting: string
+  disconnected: string
+  retry: string
+}
+
+export const DEFAULT_GAME_SHELL_MESSAGES: Readonly<GameShellMessages> = Object.freeze({
+  loading: 'Loading...',
+  rotateToPortrait: 'Please rotate your device to portrait mode',
+  rotateToLandscape: 'Please rotate your device to landscape mode',
+  reconnecting: 'Connection unstable, reconnecting...',
+  disconnected: 'Connection lost. Please try again.',
+  retry: 'Reconnect',
+})
+
 export interface GameShellProps {
   connection?: Pick<Connection, 'status' | 'reconnectAttempt' | 'rttMs'>
   platform?: Pick<PlatformAdapter, 'info' | 'hidden' | 'safeArea'>
+  i18n?: Pick<GameI18n, 't' | 'hasKey' | 'locale' | 'dir'>
+  messages?: Partial<GameShellMessages>
   loading?: boolean
   loadingProgress?: number
   loadingLabel?: string
@@ -44,7 +65,7 @@ function readWindowOrientation(): ScreenOrientation {
   return detectViewportOrientation(window.innerWidth || 1, window.innerHeight || 1)
 }
 
-/** 统一游戏外壳：复用 @kxed/solid Connection / PlatformAdapter，提供安全区适配、Loading 进度罩、弱网重连遮罩与横竖屏提示。 */
+/** 统一游戏外壳：消费 `--kxed-safe-area-*` 变量与可注入多语言文案，提供加载、重连与横竖屏提示。 */
 export function GameShell(props: GameShellProps): JSX.Element {
   const [detectedOrientation, setDetectedOrientation] = createSignal<ScreenOrientation>(
     readWindowOrientation(),
@@ -93,16 +114,31 @@ export function GameShell(props: GameShellProps): JSX.Element {
     return classes.join(' ')
   })
 
-  const defaultOrientationText = () => {
-    if (props.orientationLabel) return props.orientationLabel
-    return props.requiredOrientation === 'portrait'
-      ? '请将设备旋转至竖屏以继续'
-      : '请将设备旋转至横屏以继续'
+  const resolveMessage = (key: keyof GameShellMessages, directOverride?: string): string => {
+    if (directOverride !== undefined) return directOverride
+    const custom = props.messages?.[key]
+    if (custom !== undefined) return custom
+    const i18nKey = `kxed.shell.${key}`
+    if (props.i18n?.hasKey(i18nKey)) return props.i18n.t(i18nKey)
+    return DEFAULT_GAME_SHELL_MESSAGES[key]
   }
+
+  const loadingText = createMemo(() => resolveMessage('loading', props.loadingLabel))
+  const orientationText = createMemo(() =>
+    resolveMessage(
+      props.requiredOrientation === 'portrait' ? 'rotateToPortrait' : 'rotateToLandscape',
+      props.orientationLabel,
+    ),
+  )
+  const reconnectText = createMemo(() => resolveMessage('reconnecting', props.reconnectLabel))
+  const disconnectedText = createMemo(() => resolveMessage('disconnected', props.disconnectedLabel))
+  const retryText = createMemo(() => resolveMessage('retry', props.retryLabel))
 
   return (
     <div
       class={rootClass()}
+      lang={props.i18n?.locale()}
+      dir={props.i18n?.dir()}
       data-platform={props.platform?.info.kind ?? 'web'}
       data-orientation={orientation()}
       data-connection={connectionStatus()}
@@ -118,7 +154,7 @@ export function GameShell(props: GameShellProps): JSX.Element {
         <div class="gfw-shell-mask gfw-shell-mask--loading" role="status" aria-live="polite">
           {props.loadingSlot ?? (
             <div class="gfw-shell-card">
-              <div class="gfw-shell-title">{props.loadingLabel ?? '资源加载中'}</div>
+              <div class="gfw-shell-title">{loadingText()}</div>
               <progress class="gfw-shell-progress" max={100} value={progressPercent()} />
               <div class="gfw-shell-meta">{progressPercent()}%</div>
             </div>
@@ -131,9 +167,9 @@ export function GameShell(props: GameShellProps): JSX.Element {
           <ReconnectOverlay
             connection={conn()}
             class="gfw-shell-mask gfw-shell-mask--reconnect"
-            reconnectLabel={props.reconnectLabel}
-            disconnectedLabel={props.disconnectedLabel}
-            retryLabel={props.retryLabel}
+            reconnectLabel={reconnectText()}
+            disconnectedLabel={disconnectedText()}
+            retryLabel={retryText()}
             onRetry={props.onRetry}
             slot={props.reconnectSlot}
           />
@@ -144,7 +180,7 @@ export function GameShell(props: GameShellProps): JSX.Element {
         <div class="gfw-shell-mask gfw-shell-mask--orientation" role="status" aria-live="polite">
           {props.orientationSlot ?? (
             <div class="gfw-shell-card">
-              <div class="gfw-shell-title">{defaultOrientationText()}</div>
+              <div class="gfw-shell-title">{orientationText()}</div>
             </div>
           )}
         </div>

@@ -5,9 +5,9 @@
 ## 导出能力
 
 - `<PixiStage />`：SSR 安全画布桥接，内置 `webglcontextlost`/`webglcontextrestored` 恢复与 `ResizeObserver` 自适应。
-- `<GameShell />`：统一游戏外壳，提供安全区适配、Loading 遮罩、弱网重连遮罩与横竖屏提示。
+- `<GameShell />`：统一游戏外壳，提供安全区适配（消费 `--kxed-safe-area-*` 变量并回落 `env(safe-area-inset-*)`）、Loading 遮罩、弱网重连遮罩与横竖屏提示；默认兜底文案为英文（`DEFAULT_GAME_SHELL_MESSAGES`），支持经 `messages` 或 `@kxed/game-core` 的 `createGameI18n` 动态注入并同步 `lang`/`dir`。
 - `<CountdownBar />`：基于 `Connection.serverNow()` 校准的高频倒计时组件。
-- `@kxed/game-web/styles.css`：零内联样式表。
+- `@kxed/game-web/styles.css`：零内联样式表，内置 `--kxed-safe-area-*` 安全区规则、移动端防误触规则与印度多书写系统及乌尔都语 Naskh 系统字体栈。
 
 ## 安装
 

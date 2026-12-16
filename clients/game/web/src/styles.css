@@ -1,5 +1,7 @@
 :root {
-  --gfw-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --gfw-font-family: var(--kxed-game-font-family, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --gfw-line-height: var(--kxed-game-line-height, 1.45);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, normal);
   --gfw-surface: #0f172a;
   --gfw-surface-elevated: #1e293b;
   --gfw-surface-border: rgba(148, 163, 184, 0.24);
@@ -14,6 +16,52 @@
   --gfw-z-stage: 1;
   --gfw-z-hud: 10;
   --gfw-z-mask: 60;
+}
+
+:root:lang(hi),
+:root:lang(mr) {
+  --gfw-font-family: var(--kxed-game-font-family, "Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif);
+  --gfw-line-height: var(--kxed-game-line-height, 1.65);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, 0);
+}
+
+:root:lang(gu) {
+  --gfw-font-family: var(--kxed-game-font-family, "Kohinoor Gujarati", "Gujarati Sangam MN", "Nirmala UI", "Noto Sans Gujarati", system-ui, sans-serif);
+  --gfw-line-height: var(--kxed-game-line-height, 1.65);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, 0);
+}
+
+:root:lang(as),
+:root:lang(bn) {
+  --gfw-font-family: var(--kxed-game-font-family, "Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", "Noto Sans Bengali", system-ui, sans-serif);
+  --gfw-line-height: var(--kxed-game-line-height, 1.65);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, 0);
+}
+
+:root:lang(pa) {
+  --gfw-font-family: var(--kxed-game-font-family, "Gurmukhi Sangam MN", "Nirmala UI", "Noto Sans Gurmukhi", system-ui, sans-serif);
+  --gfw-line-height: var(--kxed-game-line-height, 1.65);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, 0);
+}
+
+:root:lang(or) {
+  --gfw-font-family: var(--kxed-game-font-family, "Oriya Sangam MN", "Nirmala UI", "Noto Sans Oriya", system-ui, sans-serif);
+  --gfw-line-height: var(--kxed-game-line-height, 1.65);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, 0);
+}
+
+:root:lang(ur) {
+  --gfw-font-family: var(--kxed-game-font-family, "Geeza Pro", "Segoe UI", system-ui, -apple-system, "Noto Naskh Arabic", sans-serif);
+  --gfw-line-height: var(--kxed-game-line-height, 1.75);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, 0);
+}
+
+:root:lang(ta),
+:root:lang(te),
+:root:lang(kn),
+:root:lang(ml) {
+  --gfw-line-height: var(--kxed-game-line-height, 1.65);
+  --gfw-letter-spacing: var(--kxed-game-letter-spacing, 0);
 }
 
 .gfw-stage {
@@ -57,14 +105,20 @@
   background: var(--gfw-surface);
   color: var(--gfw-text);
   font-family: var(--gfw-font-family);
+  line-height: var(--gfw-line-height);
+  letter-spacing: var(--gfw-letter-spacing);
   box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 .gfw-shell--safe-area {
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
+  padding-top: var(--kxed-safe-area-top, env(safe-area-inset-top, 0px));
+  padding-right: var(--kxed-safe-area-right, env(safe-area-inset-right, 0px));
+  padding-bottom: var(--kxed-safe-area-bottom, env(safe-area-inset-bottom, 0px));
+  padding-left: var(--kxed-safe-area-left, env(safe-area-inset-left, 0px));
 }
 
 .gfw-shell-content {
@@ -78,6 +132,14 @@
   inset: 0;
   z-index: var(--gfw-z-hud);
   pointer-events: none;
+  box-sizing: border-box;
+}
+
+.gfw-shell--safe-area .gfw-shell-hud {
+  padding-top: var(--kxed-safe-area-top, env(safe-area-inset-top, 0px));
+  padding-right: var(--kxed-safe-area-right, env(safe-area-inset-right, 0px));
+  padding-bottom: var(--kxed-safe-area-bottom, env(safe-area-inset-bottom, 0px));
+  padding-left: var(--kxed-safe-area-left, env(safe-area-inset-left, 0px));
 }
 
 .gfw-shell-hud > * {

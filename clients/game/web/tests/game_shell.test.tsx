@@ -1,8 +1,16 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createSignal, flush } from 'solid-js'
 import { render } from '@solidjs/web'
 import { createConnection, createPlatformAdapter } from '@kxed/solid'
-import { GameShell, detectViewportOrientation, normalizeProgress } from '../src/game_shell'
+import { createGameI18n } from '@kxed/game-core'
+import {
+  DEFAULT_GAME_SHELL_MESSAGES,
+  GameShell,
+  detectViewportOrientation,
+  normalizeProgress,
+} from '../src/game_shell'
 
 describe('GameShell helpers', () => {
   it('正确判定横竖屏与归一化进度百分比', () => {
@@ -60,6 +68,8 @@ describe('GameShell', () => {
     expect(shell.classList.contains('gfw-shell--safe-area')).toBe(true)
     expect(shell.classList.contains('gfw-shell--mobile')).toBe(true)
     expect(host.querySelector('.gfw-shell-mask--loading')).not.toBeNull()
+    expect(host.textContent).toContain(DEFAULT_GAME_SHELL_MESSAGES.loading)
+    expect(host.textContent).toContain(DEFAULT_GAME_SHELL_MESSAGES.rotateToLandscape)
     expect(host.textContent).toContain('35%')
     expect(host.querySelector('.gfw-shell-mask--orientation')).not.toBeNull()
 
@@ -72,7 +82,9 @@ describe('GameShell', () => {
 
     connection.markDisconnected(new Error('network lost'))
     expect(host.querySelector('.gfw-shell-mask--reconnect')).not.toBeNull()
+    expect(host.textContent).toContain(DEFAULT_GAME_SHELL_MESSAGES.disconnected)
     const retryBtn = host.querySelector('.kxed-button--primary') as HTMLButtonElement
+    expect(retryBtn.textContent).toBe(DEFAULT_GAME_SHELL_MESSAGES.retry)
     retryBtn.click()
     expect(onRetry).toHaveBeenCalledTimes(1)
 
@@ -82,6 +94,67 @@ describe('GameShell', () => {
     dispose()
     connection.dispose()
     platform.dispose()
+    host.remove()
+  })
+
+  it('支持通过 createGameI18n 与 messages 注入多语言文案并同步 lang/dir，样式消费 --kxed-safe-area-*', async () => {
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      applyDocumentAttributes: false,
+      messages: {
+        en: { 'kxed.shell.loading': 'Preparing assets...' },
+        'hi-IN': {
+          'kxed.shell.loading': 'लोड हो रहा है...',
+          'kxed.shell.rotateToPortrait': 'कृपया फ़ोन को सीधा करें',
+        },
+        'ur-IN': {
+          'kxed.shell.loading': 'لوڈ ہو رہا ہے...',
+        },
+      },
+    })
+
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const dispose = render(
+      () => (
+        <GameShell
+          i18n={i18n}
+          loading={true}
+          loadingProgress={50}
+          requiredOrientation="portrait"
+          orientationOverride="landscape"
+        >
+          <main>Stage</main>
+        </GameShell>
+      ),
+      host,
+    )
+
+    const shell = host.querySelector('.gfw-shell') as HTMLElement
+    expect(shell.getAttribute('lang')).toBe('en')
+    expect(shell.getAttribute('dir')).toBe('ltr')
+    expect(host.textContent).toContain('Preparing assets...')
+    expect(host.textContent).toContain(DEFAULT_GAME_SHELL_MESSAGES.rotateToPortrait)
+
+    await i18n.setLocale('hi-IN')
+    expect(shell.getAttribute('lang')).toBe('hi-IN')
+    expect(host.textContent).toContain('लोड हो रहा है...')
+    expect(host.textContent).toContain('कृपया फ़ोन को सीधा करें')
+
+    await i18n.setLocale('ur-IN')
+    expect(shell.getAttribute('lang')).toBe('ur-IN')
+    expect(shell.getAttribute('dir')).toBe('rtl')
+    expect(host.textContent).toContain('لوڈ ہو رہا ہے...')
+
+    const cssPath = resolve(process.cwd(), 'src/styles.css')
+    const css = readFileSync(cssPath, 'utf8')
+    expect(css).toContain('var(--kxed-safe-area-top, env(safe-area-inset-top, 0px))')
+    expect(css).toContain('var(--kxed-safe-area-bottom, env(safe-area-inset-bottom, 0px))')
+    expect(css).toContain(':root:lang(ur)')
+    expect(css).toContain('Noto Naskh Arabic')
+
+    dispose()
+    i18n.dispose()
     host.remove()
   })
 })

@@ -11,9 +11,11 @@ export {
 } from './pixi_stage.js'
 
 export {
+  DEFAULT_GAME_SHELL_MESSAGES,
   GameShell,
   detectViewportOrientation,
   normalizeProgress,
+  type GameShellMessages,
   type GameShellProps,
   type OrientationRequirement,
   type ScreenOrientation,
