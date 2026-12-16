@@ -26,7 +26,7 @@ pub use builders::{
 };
 pub use button::{ActionIcon, Button};
 pub use chrome::ActionChrome;
-pub(crate) use copy_button::CopyButton;
+pub use copy_button::CopyButton;
 pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;
 pub use modal::{modal_field, modal_scope, Modal, MODAL_FIELD_ROOT};
@@ -35,4 +35,12 @@ pub use presets::{CreateAction, DeleteAction, EditAction, ReplicateAction, ViewA
 pub use set::{ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger};
 pub use toggle::ToggleAction;
 
-crate::sdui::schema::impl_schema_render!(Action, ActionGroup, Button, Link, PostForm, ToggleAction);
+crate::sdui::schema::impl_schema_render!(
+    Action,
+    ActionGroup,
+    Button,
+    CopyButton,
+    Link,
+    PostForm,
+    ToggleAction
+);

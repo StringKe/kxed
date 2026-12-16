@@ -3,7 +3,8 @@
 use kxed::plugins::livecell::sdui::{close_button, AttrBag, AttrBagExt, CloseVariant};
 use kxed::plugins::livecell::sdui::{
     icons, ActionIcon, Avatar, Badge, Burger, Button, Card, Collapse, CollapsePanel, Color,
-    Infolist, Link, LiveComponent, Menu, MenuItem, NotificationRecord, NotificationTheme,
+    CopyButton, Currency, EmptyValue, Infolist, Link, LiveComponent, Menu, MenuItem, MoneyValue,
+    NotificationRecord, NotificationTheme, Table, TextColumn,
     Pagination, PaginationState, PreEscaped, Progress, ProgressKind, Rating, RenderCtx, RenderSsr,
     RingProgress, RingSection, Schema, SchemaComponent, SchemaRender, SegmentedControl,
     SegmentedOption, Select, SelectOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry,
@@ -122,10 +123,30 @@ impl LiveComponent for SizesPage {
                         .items([TimelineItem::make("Build passed").time("09:00")])
                         .size(size)
                 })}
+                {ladder(ctx, "copy-button", |size| CopyButton::make("sk-live-123").size(size))}
+                {values(ctx)}
                 {close_buttons()}
                 {controls(ctx, self.slow_saves)}
             </section>
         }
+    }
+}
+
+/// 金额、空值占位与静态只读表：自定义页面不写 class 也能得到与表格一致的外观。
+fn values(ctx: RenderCtx<'_>) -> impl View + '_ {
+    let usd = Currency::from_static("USD");
+    view! {
+        <section data-value-sample>
+            <p>
+                {ctx.render(MoneyValue::make(-123456).currency(usd).signed().colored())}
+                {ctx.render(MoneyValue::make(250).currency(usd))}
+                {ctx.render(EmptyValue::make())}
+            </p>
+            {ctx.render(
+                Table::static_rows("plans", [json!({"name": "Free"}), json!({"name": "Pro"})])
+                    .column(TextColumn::make("name").label("Plan")),
+            )}
+        </section>
     }
 }
 

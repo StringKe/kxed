@@ -3,15 +3,15 @@ use crate::sdui::{render_to_string, ClosureCtx, RenderSink, Size};
 
 fn render(size: Option<Size>, tooltip: bool) -> String {
     render_to_string(move |sink: &mut RenderSink<'_>| {
-        CopyButton {
-            text: "a\"b",
-            label: "Copy",
-            aria_label: "Copy token",
-            copied: "Copied",
-            size,
-            tooltip,
+        let mut button = CopyButton::make("a\"b")
+            .label("Copy")
+            .aria_label("Copy token")
+            .copied("Copied")
+            .tooltip(tooltip);
+        if let Some(size) = size {
+            button = button.size(size);
         }
-        .render(&ClosureCtx::empty(), sink)
+        button.render_with_context(&ClosureCtx::empty(), sink)
     })
 }
 

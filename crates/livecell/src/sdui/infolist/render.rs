@@ -308,15 +308,10 @@ fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
     let label = prepared.entry().copy_label.get(prepared.ctx());
     let target = prepared.entry().label_text(prepared.ctx());
     let aria_label = CopyButton::named(prepared.ctx(), &label, &target);
-    CopyButton {
-        text: &text,
-        label: &label,
-        aria_label: &aria_label,
-        copied: &prepared.ctx().sdui("sdui-copied"),
-        size: None,
-        tooltip: true,
-    }
-    .render(prepared.ctx(), sink);
+    CopyButton::make(text.as_str())
+        .label(label.as_str())
+        .aria_label(aria_label)
+        .render_with_context(prepared.ctx(), sink);
 }
 
 /// 槽位与字段外壳同形：八个槽都是 `<div>`，行内槽的横排由 `.kxed-slot-*` 的 inline-flex 决定。

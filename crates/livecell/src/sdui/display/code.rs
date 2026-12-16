@@ -65,15 +65,10 @@ impl Code {
             let code = crate::Lazy::new(move |sink: &mut RenderSink<'_>| {
                 let button = copy.as_ref().map(|(label, copied)| {
                     PreEscaped(sink.capture(|sink| {
-                        CopyButton {
-                            text: &text,
-                            label,
-                            aria_label: label,
-                            copied,
-                            size: None,
-                            tooltip: true,
-                        }
-                        .render(&ClosureCtx::empty(), sink)
+                        CopyButton::make(text.as_str())
+                            .label(label.as_str())
+                            .copied(copied.as_str())
+                            .render_with_context(&ClosureCtx::empty(), sink)
                     }))
                 });
                 let (text, syntax) = (&text, syntax.as_deref());

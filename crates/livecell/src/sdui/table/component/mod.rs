@@ -15,6 +15,7 @@ pub use view::{ExpandRender, ExpandedRow};
 
 use super::column::{ColumnGroup, ColumnGroupMeta, PreparedColumn, TableColumn};
 use super::query::TableCapabilities;
+use super::records::{Record, RecordPage};
 use super::state::TableState;
 use super::wire::TableEdit;
 use crate::sdui::schema::{field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure};
@@ -53,6 +54,16 @@ impl Table {
             view: TableView::new(),
             assets: Assets::default(),
         }
+    }
+
+    /// 只读静态表：行在渲染时一次给定，作者不必持有 `TableState`，表格也不接任何事件。
+    /// 行 key 取行序号；需要排序、分页或筛选时改用 `Table::make` 加数据源。
+    pub fn static_rows(name: impl Into<String>, rows: impl IntoIterator<Item = Value>) -> Self {
+        let records = rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| Record::new(index.to_string(), row));
+        Self::make(&TableState::preloaded(name, RecordPage::new(records)))
     }
 
     component_asset_builders!(assets);

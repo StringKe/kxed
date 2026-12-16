@@ -83,6 +83,10 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Indicator::make(content)` | 在四角（`IndicatorPosition::TopEnd`/`TopStart`/`BottomEnd`/`BottomStart`）叠圆点或 `value(n)` 数字（超 `max` 99 显 `99+`，0 隐藏，`with_zero()` 显示，`label` 给读屏名） |
 | `Divider` | `Divider::make()` 水平线（支持 `label` 与 `DividerLabelPosition::Left`/`Center`/`Right`）。`Divider::vertical()` 输出带 `aria-orientation="vertical"` 的垂直分隔线 |
 | `Code` | `Code::inline(text)` 与 `Code::block(text)`（纯文本转义，`syntax(name)` 写 `data-language`，`copyable()` 加统一的复制键，见 `LIVECELL.md` 的 `data-livecell-copy`） |
+| `CopyButton::make(text)` | 点击把 `text` 写进剪贴板的灰色图标键，复制成功后换勾并显示「已复制」。`label(..)` 改悬停说明与可访问名（默认 i18n `sdui-copy`），`size(Size)` 指定档位。自带所需脚本与样式 |
+| `MoneyValue::make(value)` | 独立金额文本，`value` 是最小货币单位整数或数字字符串，格式化与表格 `MoneyColumn`、`MoneyEntry` 一致：`currency(Currency)`、`signed()`、`colored()`；无法解析时显示 `EmptyValue` |
+| `EmptyValue::make()` | 淡色「—」，表示这里没有值，与表格空单元格同一份标记 |
+| `Table::static_rows(name, rows)` | 只读静态表：行在渲染时一次给定（`serde_json::Value`），不必持有 `TableState`，无事件；排序、分页、筛选仍用 `Table::make` 加数据源 |
 | `NumberFormatter::make(value)` | 服务端数值格式化（底层同 `format_number`），支持 `precision`、`group_separator`、`decimal_separator`、`prefix`、`suffix` 与 `currency(symbol)`，非有限数显示 `-` |
 
 ### Card

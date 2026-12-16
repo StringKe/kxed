@@ -48,11 +48,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 表格里没有值的徽章列只留一个淡色占位符。 */
-.kxed-cell-empty {
-  color: var(--kxed-muted);
-}
-
 /* 没有整块语义色的指标，迷你图取主色，不随正文变成黑线。 */
 .kxed-stat:not([style]) .kxed-stat-foot {
   color: var(--kxed-primary);

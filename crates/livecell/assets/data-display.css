@@ -191,3 +191,8 @@
 .kxed-number {
   font-variant-numeric: tabular-nums;
 }
+
+/* 没有值的单元格或独立占位只留一个淡色符号。 */
+.kxed-cell-empty {
+  color: var(--kxed-muted);
+}

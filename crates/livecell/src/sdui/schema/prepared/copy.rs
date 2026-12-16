@@ -34,14 +34,9 @@ impl PreparedField<'_> {
             Some((field, _)) => CopyButton::named(ctx, &label, &field),
             None => label.clone(),
         };
-        CopyButton {
-            text,
-            label: &label,
-            aria_label: &aria_label,
-            copied: &ctx.sdui("sdui-copied"),
-            size: None,
-            tooltip: true,
-        }
-        .render(ctx, sink);
+        CopyButton::make(text)
+            .label(label.as_str())
+            .aria_label(aria_label)
+            .render_with_context(ctx, sink);
     }
 }

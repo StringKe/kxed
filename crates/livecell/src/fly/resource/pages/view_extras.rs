@@ -41,15 +41,11 @@ impl CopyableHeading {
         let copied_word = crate::sdui::i18n::builtin().text(language, "sdui-copied");
         let heading = heading.to_owned();
         Some(SchemaNode::view(Lazy(move |sink: &mut RenderSink<'_>| {
-            CopyButton {
-                text: &heading,
-                label: &copy_word,
-                aria_label: &aria_label,
-                copied: &copied_word,
-                size: None,
-                tooltip: true,
-            }
-            .render(&ClosureCtx::empty(), sink);
+            CopyButton::make(heading.as_str())
+                .label(copy_word.as_str())
+                .aria_label(aria_label.as_str())
+                .copied(copied_word.as_str())
+                .render_with_context(&ClosureCtx::empty(), sink);
         })))
     }
 }

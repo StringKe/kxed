@@ -9,7 +9,7 @@ use super::builders::{column_builders, column_common_builders, column_link_build
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
-use crate::sdui::display::display_style;
+use crate::sdui::display::{display_style, render_empty};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use std::sync::Arc;
@@ -120,12 +120,7 @@ impl TableColumn for TextColumn {
         if self.badge && cell.state().trim().is_empty() {
             let text_ref = text.as_str();
             cell.decorated(
-                Lazy(|sink: &mut RenderSink<'_>| {
-                    push_style(sink, display_style());
-                    sink.render(crate::view! {
-                        <span class="kxed-cell-empty">{text_ref}</span>
-                    });
-                }),
+                Lazy(|sink: &mut RenderSink<'_>| render_empty(text_ref, sink)),
                 sink,
             );
         } else if self.badge {

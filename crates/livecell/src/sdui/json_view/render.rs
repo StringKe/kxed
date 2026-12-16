@@ -268,15 +268,13 @@ impl Walker<'_, '_> {
         let aria_label = format!("{label} {path}");
         let copied = self.ctx.sdui("sdui-copied");
         let button = crate::Lazy::new(|sink: &mut RenderSink<'_>| {
-            CopyButton {
-                text: path,
-                label,
-                aria_label: &aria_label,
-                copied: &copied,
-                size: Some(Size::Xs),
-                tooltip: depth == 0,
-            }
-            .render(self.ctx, sink)
+            CopyButton::make(path)
+                .label(label)
+                .aria_label(aria_label.as_str())
+                .copied(copied.as_str())
+                .size(Size::Xs)
+                .tooltip(depth == 0)
+                .render_with_context(self.ctx, sink)
         });
         render_to_buf(buf, view! { <span class={slot_class}>{button}</span> });
     }

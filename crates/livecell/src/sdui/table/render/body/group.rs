@@ -1,10 +1,10 @@
 //! 分组标题行。它和数据行同处一个 `<tbody>`，组标题因此不打断表格的行列结构。
 
 use super::Frame;
-use crate::sdui::display::display_style;
+use crate::sdui::display::render_empty;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::records::RecordGroup;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 
 pub(super) fn header(frame: &Frame<'_>, group: &RecordGroup, sink: &mut RenderSink<'_>) {
     let tr_attrs = AttrBag::new()
@@ -13,14 +13,12 @@ pub(super) fn header(frame: &Frame<'_>, group: &RecordGroup, sink: &mut RenderSi
     let colspan = frame.span().to_string();
     let label = group.label().trim();
     if label.is_empty() {
+        let empty = crate::Lazy::new(|sink: &mut RenderSink<'_>| render_empty("—", sink));
         sink.render(crate::view! {
             <tr ..&tr_attrs>
-                <th colspan={&colspan} scope="colgroup">
-                    <span class="kxed-cell-empty">"—"</span>
-                </th>
+                <th colspan={&colspan} scope="colgroup">{empty}</th>
             </tr>
         });
-        push_style(sink, display_style());
     } else {
         let text = match label {
             "true" => frame.ctx.sdui("sdui-yes"),
