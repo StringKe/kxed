@@ -5,6 +5,7 @@ pub(crate) mod history;
 mod registry;
 mod schema;
 mod stamp;
+mod time;
 
 pub use batch::{
     find_deleted, find_visible, force_delete, insert_many_stamped, prune_deleted, restore,
@@ -29,6 +30,10 @@ pub use schema::{
 };
 pub use sea_orm::prelude::{DateTimeUtc, Uuid};
 pub use stamp::{before_delete, before_save, now};
+pub use time::{
+    format_rfc3339_utc, from_system_time, from_unix_micros, from_unix_secs, parse_rfc3339,
+    parse_rfc3339_lenient, to_system_time, to_unix_micros, to_unix_secs, truncate_micros,
+};
 
 use sea_orm::EntityTrait;
 

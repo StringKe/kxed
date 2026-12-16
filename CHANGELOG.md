@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **`seaorm::audit` 补充 `DateTimeUtc` 微秒截断与 RFC 3339 / Unix 互转（`kxed-plugins`、`kxed`：`seaorm`）**。`kxed::audit`（`kxed_plugins::seaorm::audit`）新增 `truncate_micros`、`from_unix_secs`、`from_unix_micros`、`to_unix_secs`、`to_unix_micros`、`from_system_time`、`to_system_time`、`parse_rfc3339`、`parse_rfc3339_lenient` 与 `format_rfc3339_utc`，底层复用 `kxed::utils::time` 原语，统一 `DATETIME(6)` 精度与 UTC `Z` 格式化。
+
 - **Cron `.heartbeat()` 完整化与受管结构化周期心跳（`kxed-core`、`kxed-runtime`、`kxed`）**。
   - Cron `.heartbeat(slug)` 成功终态日志自动附带 `service` 字段（取 `AppConfig::effective_slug`，未配置时回退 `"kxed"`）；`TaskCtx` 新增 `suppress_heartbeat()` / `is_heartbeat_suppressed()`，允许批处理任务在部分失败但返回 `Ok` 时抑制本次心跳输出（每次重试 attempt 自动重置）。
   - `kxed::plugin`（`kxed_core::plugin`）新增结构化心跳原语 `emit_heartbeat`、`emit_app_heartbeat`、`resolve_heartbeat_service`、`HEARTBEAT_LOG_TARGET` 与受管周期循环 `HeartbeatLoop` / `HeartbeatOutcome::{Healthy, Suppress}`，自动绑定 `PluginStopToken` 停机与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 计数。
