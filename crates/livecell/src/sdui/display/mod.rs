@@ -1,6 +1,7 @@
-//! 独立展示组件：Badge、Tag、Indicator、Divider、Code 与 NumberFormatter。都是无状态的纯展示 `SchemaComponent`，不取数、不轮询，服务端预先算好文本与颜色。
+//! 独立展示组件：Badge、Burger、Tag、Indicator、Divider、Code 与 NumberFormatter。都是无状态的纯展示 `SchemaComponent`，不取数、不轮询，服务端预先算好文本与颜色。
 
 mod badge;
+mod burger;
 mod code;
 mod divider;
 mod indicator;
@@ -11,6 +12,7 @@ mod tag;
 mod tests;
 
 pub use badge::{Badge, BadgeVariant};
+pub use burger::Burger;
 pub use code::Code;
 pub use divider::{Divider, DividerLabelPosition, DividerOrientation};
 pub use indicator::{Indicator, IndicatorPosition};
@@ -25,4 +27,4 @@ pub(crate) fn display_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/data-display.css")
 }
 
-crate::sdui::schema::impl_schema_render!(view Badge, Code, Divider, Indicator, NumberFormatter, Tag);
+crate::sdui::schema::impl_schema_render!(view Badge, Burger, Code, Divider, Indicator, NumberFormatter, Tag);

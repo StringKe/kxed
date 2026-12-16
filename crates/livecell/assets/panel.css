@@ -17,6 +17,10 @@
 
 /* 过渡只在 Alpine 接管之后生效，使用利落的指数减速曲线避免迟钝黏滞。 */
 .kxed-panel[data-kxed-sidebar-ready='true'] { transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-out-quint); }
+/* 折叠键的 X 形跟着侧栏状态走：视口跨断点自动换形态时与侧栏一样不播过渡，只在用户点击时变形。 */
+.kxed-panel:not([data-kxed-sidebar-ready='true']) .kxed-panel-toggle .kxed-burger-lines,
+.kxed-panel:not([data-kxed-sidebar-ready='true']) .kxed-panel-toggle .kxed-burger-lines::before,
+.kxed-panel:not([data-kxed-sidebar-ready='true']) .kxed-panel-toggle .kxed-burger-lines::after { transition: none; }
 
 /* border-box 让 max-height 连上下内边距一起算：content-box 会让侧栏比视口高出两倍 padding，内部滚到底的最后一项落在屏外，页底滚动时粘性侧栏被顶起、logo 被切。 */
 .kxed-panel-sidebar {
@@ -119,23 +123,6 @@
 .kxed-panel-topbar-start > nav { min-width: 0; }
 .kxed-panel-topbar-start .kxed-breadcrumbs { flex-wrap: nowrap; }
 .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) { flex-shrink: 0; }
-.kxed-panel-toggle {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--kxed-control-height-sm);
-  height: var(--kxed-control-height-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--kxed-radius);
-  background: transparent;
-  color: var(--kxed-text);
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-.kxed-panel-toggle:hover { background: var(--kxed-default-hover); }
-.kxed-panel-toggle:focus-visible,
 .kxed-launcher-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 .kxed-launcher-trigger {
   box-sizing: border-box;
@@ -165,16 +152,6 @@
 }
 .kxed-panel-backdrop,
 .kxed-panel-sidebar-close { display: none; }
-
-/* 折叠键与主题切换是同一套 2px 线框图标，同为 16px。 */
-.kxed-panel-toggle-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-size: var(--kxed-icon-size-md);
-}
-.kxed-panel-toggle-icon > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
 
 /* 抽屉关闭键在侧栏头部行尾，与品牌位同一行。 */
 .kxed-panel-sidebar-close { margin-inline-start: auto; }

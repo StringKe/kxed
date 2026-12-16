@@ -6,8 +6,8 @@ use crate::sdui::panel::hook_slots::wrap_brand_in_topbar;
 use crate::sdui::panel::navigation::render_top_navigation;
 use crate::sdui::panel::tabs_bar::TabsBar;
 use crate::sdui::panel::NavigationMode;
-use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, Size};
+use crate::sdui::{view, AttrBag, AttrBagExt, Burger, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl PanelLayout {
     pub(super) fn render_topbar(
@@ -70,22 +70,17 @@ impl PanelLayout {
         let expanded = (self.default_sidebar_state() == "open").to_string();
         let attrs = AttrBag::new()
             .class(ElementKind::PANEL_TOGGLE.default_classes())
-            .attr("type", "button")
-            .aria("label", self.toggle_label.get(ctx))
             .aria("controls", SIDEBAR_ID)
             .aria("expanded", expanded)
             .attr("x-ref", "toggle")
             .attr("x-bind:aria-expanded", "sidebar")
             .attr("x-on:click", "toggle()");
-        let icon_class = ElementKind::PANEL_TOGGLE_ICON.default_classes();
-        view! {
-            <button ..&attrs>
-                <span class={icon_class} aria-hidden="true">
-                    {crate::sdui::icons::menu()}
-                </span>
-            </button>
-        }
-        .render_to(sink);
+        // Burger 的 X 形与 aria-expanded 绑同一个 Alpine 状态，两者不会错位。
+        Burger::make(self.toggle_label.clone())
+            .size(Size::Sm)
+            .root_attrs(attrs)
+            .bind_opened("sidebar")
+            .render_schema(ctx, sink);
     }
 
     /// 标签标题依次取 `tab_title`、页头标题、面包屑末段与导航激活分支的末段，都没有时由浏览器用地址代替。

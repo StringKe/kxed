@@ -152,7 +152,10 @@ describe('fly-tenant panel topbar', () => {
         const space = await tokenPx(page, '--kxed-space-2')
         const summary = JSON.stringify({ viewport, topbar, boxes, control, space })
         assert.ok(control > 0 && space > 0, summary)
-        for (const box of Object.values(boxes)) assert.equal(Math.round(box.height), Math.round(control), summary)
+        // 折叠键是 Burger sm：线条宽 18px 加 spacing-xs 的 10px，比其余控件矮，靠下面的垂直居中对齐。
+        const { toggle, ...others } = boxes
+        for (const box of Object.values(others)) assert.equal(Math.round(box.height), Math.round(control), summary)
+        assert.equal(Math.round(toggle.height), 28, summary)
         // 两行控件、上下内边距、行距与 1px 底线。
         assert.ok(topbar.height <= 2 * control + 3 * space + 1, summary)
         // 单个租户不显示切换器，手机宽度仍能排在同一行。

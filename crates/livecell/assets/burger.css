@@ -1,0 +1,53 @@
+/* Burger 照 Mantine Burger：无底色的三线菜单键，opened 时中线透明、上下两线旋转成 X。尺寸档位与线粗公式同 Burger.module.css。
+   Burger::make 默认 md 档；这里不带 data-kxed-size 的基础值是 sm，因为 Size::apply 约定 sm 档不写属性。 */
+.kxed-burger {
+  --kxed-burger-size: 18px;
+  --kxed-burger-line-size: calc(var(--kxed-burger-size) / 12);
+  --kxed-burger-color: var(--kxed-black);
+  --kxed-burger-color: light-dark(var(--kxed-black), var(--kxed-white));
+
+  box-sizing: border-box;
+  flex: none;
+  width: calc(var(--kxed-burger-size) + var(--kxed-spacing-xs));
+  height: calc(var(--kxed-burger-size) + var(--kxed-spacing-xs));
+  margin: 0;
+  padding: calc(var(--kxed-spacing-xs) / 2);
+  border: 0;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.kxed-burger[data-kxed-size="xs"] { --kxed-burger-size: 12px; }
+.kxed-burger[data-kxed-size="md"] { --kxed-burger-size: 24px; }
+.kxed-burger[data-kxed-size="lg"] { --kxed-burger-size: 34px; }
+.kxed-burger[data-kxed-size="xl"] { --kxed-burger-size: 42px; }
+.kxed-burger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+
+.kxed-burger-lines {
+  position: relative;
+  user-select: none;
+}
+.kxed-burger-lines,
+.kxed-burger-lines::before,
+.kxed-burger-lines::after {
+  display: block;
+  width: var(--kxed-burger-size);
+  height: var(--kxed-burger-line-size);
+  background-color: var(--kxed-burger-color);
+  outline: 1px solid transparent;
+  transition: background-color var(--kxed-duration-slow) ease, transform var(--kxed-duration-slow) ease;
+}
+.kxed-burger-lines::before,
+.kxed-burger-lines::after {
+  position: absolute;
+  content: "";
+  inset-inline-start: 0;
+}
+.kxed-burger-lines::before { top: calc(var(--kxed-burger-size) / -3); }
+.kxed-burger-lines::after { top: calc(var(--kxed-burger-size) / 3); }
+.kxed-burger-lines[data-opened] { background-color: transparent; }
+.kxed-burger-lines[data-opened]::before { transform: translateY(calc(var(--kxed-burger-size) / 3)) rotate(45deg); }
+.kxed-burger-lines[data-opened]::after { transform: translateY(calc(var(--kxed-burger-size) / -3)) rotate(-45deg); }

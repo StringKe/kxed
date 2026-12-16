@@ -286,6 +286,8 @@
   | `--kxed-rating-size-md`、`--kxed-rating-size-lg` | `--kxed-rating-size-xs` 到 `--kxed-rating-size-xl` |
   | 禁用时星换 disabled 色 | 颜色不变，整体 `pointer-events: none` |
 
+- **新增 Livecell `Burger`，Panel 顶栏折叠键改用它（`kxed-livecell`：`sdui`）**。`Burger::make(aria_label)` 是三线菜单键，`opened()` / `opened_if(..)` 时中线消失、上下两线转成 X，线宽 xs 到 xl 为 12/18/24/34/42px，默认 md，点击区是线宽加 10px，无底色与悬停底，线色亮色为黑、暗色为白，开合过渡 300ms ease。Panel 顶栏的侧栏折叠键改为 Burger sm 档（28px），X 形与 `aria-expanded` 绑同一个状态；`ElementKind::PANEL_TOGGLE_ICON` 已删除。
+
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。
 
 - **Web SSR 名额满时排队（`kxed-plugins`：`web-ssr`）**。并发名额满后不再立即 `503`，而是在本次渲染预算内排队，排到预算耗尽回 `504`；排队人数超过新配置 `max_queued`（默认 `max_concurrency` 的 4 倍，builder 为 `with_max_queued`）才回 `503`。要恢复满额立即 `503`，把 `max_queued` 设为 `0`。

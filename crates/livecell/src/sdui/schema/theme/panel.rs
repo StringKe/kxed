@@ -17,7 +17,6 @@ impl ElementKind {
     pub const PANEL_SIDEBAR_CLOSE: Self = Self::new("kxed-panel-sidebar-close");
     pub const PANEL_SIDEBAR_SECTION: Self = Self::new("kxed-panel-sidebar-section");
     pub const PANEL_TOGGLE: Self = Self::new("kxed-panel-toggle");
-    pub const PANEL_TOGGLE_ICON: Self = Self::new("kxed-panel-toggle-icon");
     pub const PANEL_CONTENT: Self = Self::new("kxed-panel-content");
     pub const PANEL_CONTENT_INNER: Self = Self::new("kxed-panel-content-inner");
     pub const PANEL_HEADER: Self = Self::new("kxed-panel-header");

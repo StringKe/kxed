@@ -172,6 +172,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与旁侧 label 同输入 | 边长读 `--kxed-check-size`（以 `input.kxed-checkbox` 为准）。不在字段里取默认档，菜单内取 xs |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，定义于 `components.css` |
 | Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（md 14），字重 600 | 左右内边距 6 / 8 / 12，读 `--kxed-pill-*`。已选项随字段外壳档位 |
+| Burger 根元素边长 | 22 | 28 | 34 | 无 | - | lg 44、xl 52。线条宽 12/18/24/34/42 加 `--kxed-spacing-xs` 10，线粗为线宽的 1/12，不读控件高度 |
 | Avatar | 26 | 38 | 56 | 50%（`square()` 4） | xs 12、sm 14、md 20 | `--kxed-avatar-size-*`。`UserMenu` 触发器头像取 xs |
 | Spin 加载环 | 22 | 36 | 44 | 50% | - | `--kxed-spin-size-*`，环宽是边长的 1/8 |
 | Progress 线型轨道 | 4 | 8 | 12 | 4 | - | 轨道高读 `--kxed-space-1/2/3` |

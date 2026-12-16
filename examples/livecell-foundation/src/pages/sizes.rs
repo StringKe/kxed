@@ -1,10 +1,10 @@
-//! 尺寸页：展示类组件（Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
+//! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
 
 use kxed::plugins::livecell::sdui::{close_button, AttrBag, AttrBagExt, CloseVariant};
 use kxed::plugins::livecell::sdui::{
-    Avatar, Badge, Button, Card, Collapse, CollapsePanel, Color, Infolist, Link, LiveComponent,
-    Menu, MenuItem, Pagination, PaginationState, PreEscaped, Progress, ProgressKind, Rating,
-    RenderCtx, RenderSsr, RingProgress, RingSection, Schema, SchemaComponent, SchemaRender,
+    Avatar, Badge, Burger, Button, Card, Collapse, CollapsePanel, Color, Infolist, Link,
+    LiveComponent, Menu, MenuItem, Pagination, PaginationState, PreEscaped, Progress, ProgressKind,
+    Rating, RenderCtx, RenderSsr, RingProgress, RingSection, Schema, SchemaComponent, SchemaRender,
     SegmentedControl, SegmentedOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry,
     TextInput, Timeline, TimelineItem, Wizard,
 };
@@ -39,6 +39,8 @@ impl LiveComponent for SizesPage {
         view! {
             <section>
                 <h1>"Sizes"</h1>
+                {ladder(ctx, "burger", |size| Burger::make("Menu").size(size))}
+                {ladder(ctx, "burger-opened", |size| Burger::make("Menu").size(size).opened())}
                 {ladder(ctx, "badge", |size| Badge::make("New").size(size))}
                 {ladder(ctx, "tag", |size| Tag::make("Draft").size(size))}
                 {ladder(ctx, "avatar", |size| Avatar::make("Ada Lovelace").size(size))}

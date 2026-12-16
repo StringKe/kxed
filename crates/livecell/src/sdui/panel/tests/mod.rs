@@ -61,8 +61,11 @@ fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
     let collapsible = PanelLayout::make().collapsed_sidebar().render_to_string();
     assert!(collapsible.contains("data-kxed-sidebar=\"collapsed\""));
     assert!(collapsible.contains("x-bind:data-kxed-sidebar"));
-    assert!(collapsible.contains("class=\"kxed-panel-toggle\""));
+    assert!(collapsible.contains("class=\"kxed-burger kxed-panel-toggle\""));
     assert!(collapsible.contains("aria-controls=\"kxed-panel-sidebar\""));
+    // 折叠键的 X 形与 aria-expanded 绑同一个状态。
+    assert!(collapsible.contains("x-bind:aria-expanded=\"sidebar\""));
+    assert!(collapsible.contains("x-bind:data-opened=\"sidebar\""));
     // 折叠是一次性 UI 偏好，不回传服务端，因此不应出现任何 wire 目标。
     assert!(!collapsible.contains("data-livecell-click"));
 

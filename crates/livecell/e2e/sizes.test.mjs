@@ -32,6 +32,7 @@ const MEASURES = [
   ['tabs', '.kxed-tab', 'height'],
   ['collapse', '.kxed-collapse-header', 'height'],
   ['menu', '.kxed-menu-panel .kxed-menu-item', 'min-height'],
+  ['burger', '.kxed-burger', 'width', [22, 28, 34, 44, 52]],
   ['close-button', '.kxed-close-button', 'height', [18, 22, 28, 34, 44]],
   ['close-button-transparent', '.kxed-close-button', 'height', [18, 22, 28, 34, 44]],
   ['badge', '.kxed-badge', 'height'],
@@ -168,16 +169,20 @@ test('an extra without a title sits at the end of the card header in both writin
   })
 })
 
-// Panel 顶栏同一行的控件取同一档：折叠键、租户切换、用户菜单与主题切换的外框等高。
+// Panel 顶栏同一行的控件取同一档：租户切换、用户菜单与主题切换的外框等高；折叠键是 Burger sm（28px），垂直居中。
 test('every control in the panel topbar row has the same height', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
-    const heights = await page.evaluate(() => Object.fromEntries(['.kxed-panel-toggle', '.kxed-tenant-switcher-trigger', '.kxed-user-menu-trigger', '.kxed-theme-switch'].map((selector) => [selector, document.querySelector(`.kxed-panel-topbar ${selector}`)?.getBoundingClientRect().height])))
-    const values = Object.values(heights)
+    const boxes = await page.evaluate(() => Object.fromEntries(['.kxed-panel-toggle', '.kxed-tenant-switcher-trigger', '.kxed-user-menu-trigger', '.kxed-theme-switch'].map((selector) => [selector, document.querySelector(`.kxed-panel-topbar ${selector}`)?.getBoundingClientRect().toJSON()])))
+    const { '.kxed-panel-toggle': toggle, ...controls } = boxes
+    const heights = Object.values(controls).map((box) => box.height)
     assert.ok(
-      values.every((height) => height > 0),
-      JSON.stringify(heights),
+      heights.every((height) => height > 0),
+      JSON.stringify(boxes),
     )
-    assert.equal(new Set(values.map(Math.round)).size, 1, JSON.stringify(heights))
+    assert.equal(new Set(heights.map(Math.round)).size, 1, JSON.stringify(boxes))
+    assert.equal(Math.round(toggle.height), 28, JSON.stringify(boxes))
+    const [control] = Object.values(controls)
+    assert.ok(Math.abs(toggle.y + toggle.height / 2 - (control.y + control.height / 2)) <= 1, JSON.stringify(boxes))
   })
 })
 

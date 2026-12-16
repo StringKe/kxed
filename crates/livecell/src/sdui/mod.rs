@@ -123,8 +123,8 @@ pub use card::{Card, CardSection};
 pub(crate) use close_button::close_link;
 pub use close_button::{close_button, CloseVariant};
 pub use display::{
-    format_number, Badge, BadgeVariant, Code, Divider, DividerLabelPosition, DividerOrientation,
-    Indicator, IndicatorPosition, NumberFormatter, Tag,
+    format_number, Badge, BadgeVariant, Burger, Code, Divider, DividerLabelPosition,
+    DividerOrientation, Indicator, IndicatorPosition, NumberFormatter, Tag,
 };
 pub use feedback::{
     Alert, AlertKind, EmptyState, LoadingOverlay, OfflineNotice, Progress, ProgressKind,

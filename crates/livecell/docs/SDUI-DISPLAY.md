@@ -58,7 +58,7 @@ fn json_view() -> impl View {
 
 ### 展示组件
 
-`Badge`、`Tag`、`Indicator`、`Divider`、`Code` 与 `NumberFormatter` 是无状态纯展示组件，样式位于 `crates/livecell/assets/data-display.css`。
+`Badge`、`Tag`、`Indicator`、`Divider`、`Code` 与 `NumberFormatter` 是无状态纯展示组件，样式位于 `crates/livecell/assets/data-display.css`；`Burger` 的样式独立在 `crates/livecell/assets/burger.css`。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -78,6 +78,7 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | 组件 | 常用配置与行为 |
 | --- | --- |
 | `Badge::make(text)` | 支持 `color(Color)`、`size(Size)`（18/22/26px）与 `variant`（`BadgeVariant::Filled`/`Light`/`Outline`/`Dot`，`dot()` 为简写） |
+| `Burger::make(aria_label)` | 三线菜单键：无底色、无 hover 底，`opened()` 或 `opened_if(bool)` 时中线消失、上下两线转成 X。`size(Size)` 的线条宽 12/18/24/34/42px（默认 md），点击区是线宽加 `--kxed-spacing-xs`（10px）。线色亮色为黑、暗色为白，过渡 300ms（`--kxed-duration-slow`）、ease 缓动。Panel 顶栏的侧栏折叠键用 sm 档，X 形与 `aria-expanded` 绑同一个 Alpine 状态 |
 | `Tag::make(text)` | 复用 `kxed-tag` 样式，支持 `color`、`size`。调用 `close_action(action)`、`close_arguments(values)`、`close_label`（默认 `Remove tag`）后渲染可点击移除按钮 |
 | `Indicator::make(content)` | 在四角（`IndicatorPosition::TopEnd`/`TopStart`/`BottomEnd`/`BottomStart`）叠圆点或 `value(n)` 数字（超 `max` 99 显 `99+`，0 隐藏，`with_zero()` 显示，`label` 给读屏名） |
 | `Divider` | `Divider::make()` 水平线（支持 `label` 与 `DividerLabelPosition::Left`/`Center`/`Right`）。`Divider::vertical()` 输出带 `aria-orientation="vertical"` 的垂直分隔线 |

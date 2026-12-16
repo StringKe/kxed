@@ -146,7 +146,10 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     modalStack.remove(entry, false)
   }
   // 视口跨过窄屏断点是自动换形态，不是用户折叠：关过渡两帧，侧栏与分组标题直接落在新形态，不播收窄动画。
+  // 连续两次跨断点时，前一次的恢复可能和后一次的形态变化落进同一次样式计算，所以只让最后一次的恢复生效。
+  let resizeGeneration = 0
   const resized = (event: MediaQueryListEvent) => {
+    const generation = ++resizeGeneration
     self.ready = false
     self.narrow = event.matches
     self.sidebar = !self.narrow && self.desktop
@@ -154,7 +157,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     scheduleScrollLock()
     nextFrame(() =>
       nextFrame(() => {
-        self.ready = true
+        if (generation === resizeGeneration) self.ready = true
       }),
     )
   }
