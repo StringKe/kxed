@@ -1,11 +1,10 @@
 //! 自定义时间选择面板：供 `TimePicker` 独立浮层与 `DateTimePicker` 月历底部时间区共用。
-//! 彻底不渲染浏览器原生 `<input type="time">` 与 `<datalist>`，由 `custom-color-time.ts` 委托点击合成时间写回文本框。
+//! 不渲染浏览器原生 `<input type="time">` 与 `<datalist>`，由 `custom-color-time.ts` 委托点击合成时间写回隐藏载体。
 
 mod columns;
 
 pub(crate) use columns::render_presets;
 
-use super::calendar::icons;
 use super::temporal::Temporal;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PreparedField};
@@ -13,7 +12,6 @@ use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use columns::{render_columns, render_footer};
 
 const TIME_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-time-picker");
-const TIME_TRIGGER: ElementKind = ElementKind::new("kxed-date-trigger kxed-time-trigger");
 const TIME_PANEL: ElementKind = ElementKind::new("kxed-picker-popup kxed-time-panel");
 const CALENDAR_TIME: ElementKind = ElementKind::new("kxed-calendar-time");
 
@@ -63,6 +61,7 @@ pub(super) fn render_picker(
     input: impl Fn(&mut RenderSink<'_>),
     temporal: &Temporal,
     display: &str,
+    panel_id: &str,
     sink: &mut RenderSink<'_>,
 ) {
     crate::sdui::bundles::push_sdui_components(sink);
@@ -84,21 +83,8 @@ pub(super) fn render_picker(
         .map(|v| v.get(ctx))
         .filter(|s| !s.is_empty());
     let spec = TimeStep::parse(step_raw.as_deref());
-    let panel_id = format!("{}-time-panel", prepared.name);
-
-    let mut trigger = AttrBag::new()
-        .attr("type", "button")
-        .class(TIME_TRIGGER.default_classes())
-        .attr("x-on:click", "open = !open")
-        .attr("x-bind:aria-expanded", "open")
-        .aria("controls", &panel_id)
-        .aria("label", ctx.sdui("sdui-time-pick"));
-    if !interactive {
-        trigger = trigger.boolean("disabled", true);
-    }
-
     let panel_attrs = slide_motion(AttrBag::new())
-        .id(&panel_id)
+        .id(panel_id)
         .class(TIME_PANEL.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "");
@@ -138,7 +124,6 @@ pub(super) fn render_picker(
                 {suffix.as_deref().map(|s| view! {
                     <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
                 })}
-                <button ..trigger>{icons::clock()}</button>
             </div>
             <div ..panel_attrs>
                 {presets.as_deref().map(|options| Lazy::new(move |s| {

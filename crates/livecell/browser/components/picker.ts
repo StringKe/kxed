@@ -16,8 +16,8 @@ interface PickerState {
 }
 
 const POPUPS = '.kxed-picker-popup,.kxed-select-dropdown,.kxed-tree-select-panel,.kxed-calendar'
-const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-trigger,.kxed-color-swatch-trigger,[role="combobox"]'
-const ANCHOR_SELECTORS = ['.kxed-input-wrap', '.kxed-select-trigger', '.kxed-tree-select-trigger', '.kxed-date-trigger', '.kxed-color-swatch-trigger', '[role="combobox"]', '.kxed-input:not([type="hidden"])']
+const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-input,.kxed-color-swatch-trigger,[role="combobox"]'
+const ANCHOR_SELECTORS = ['.kxed-input-wrap', '.kxed-select-trigger', '.kxed-tree-select-trigger', '.kxed-color-swatch-trigger', '[role="combobox"]', '.kxed-input:not([type="hidden"])']
 
 function isHiddenAnchor(el: HTMLElement): boolean {
   if (el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'hidden') return true
@@ -106,8 +106,6 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
         if (value) {
           floating?.stop(true)
           floating = attachFloating(findAnchor(root), popup)
-          const textInput = root.querySelector<HTMLElement>('.kxed-input-wrap > input.kxed-input')
-          const fromTextInput = !!textInput && document.activeElement === textInput
           const enterPopup = (panel: HTMLElement) => {
             if (!self.open || panel.getClientRects().length === 0) return
             floating?.update()
@@ -124,9 +122,8 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
             if (panel.classList.contains('kxed-tree-select-panel')) {
               return (panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') || panel.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))?.focus({ preventScroll: true })
             }
-            if (!fromTextInput && panel.classList.contains('kxed-calendar')) {
-              const day = panel.querySelector<HTMLElement>('.kxed-calendar-day[aria-selected="true"]:not(:disabled)') || panel.querySelector<HTMLElement>('.kxed-calendar-day:not(:disabled)')
-              day?.focus({ preventScroll: true })
+            if (panel.classList.contains('kxed-calendar')) {
+              panel.querySelector<HTMLElement>('.kxed-calendar-day[tabindex="0"]:not(:disabled)')?.focus({ preventScroll: true })
             }
           }
           queueMicrotask(() => {

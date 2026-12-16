@@ -2,6 +2,7 @@
 
 use super::super::level::{parse_bound, CalendarLevel, PanelView};
 use super::super::DatePicker;
+use super::trigger::trigger;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{RenderOperation, SchemaComponent, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
@@ -29,9 +30,7 @@ fn month_level_picks_year_month_values_from_a_month_panel() {
         DatePicker::make("period").level(CalendarLevel::Month),
     );
     assert!(html.contains("data-kxed-calendar-view=\"month\""), "{html}");
-    assert!(html.contains("type=\"text\""), "{html}");
-    assert!(html.contains("placeholder=\"Select month\""), "{html}");
-    assert!(html.contains("pattern=\"\\d{4}-\\d{2}\""), "{html}");
+    assert!(trigger(&html).contains(">2026-03<"), "{html}");
     assert_eq!(html.matches("kxed-calendar-period\"").count(), 12, "{html}");
     assert_eq!(html.matches("aria-selected=\"true\"").count(), 1, "{html}");
     assert!(html.contains(&params(&["period", "2026-03"])), "{html}");
@@ -58,7 +57,11 @@ fn year_level_picks_a_year_from_a_decade_page() {
         DatePicker::make("founded").level(CalendarLevel::Year),
     );
     assert!(html.contains("data-kxed-calendar-view=\"year\""), "{html}");
-    assert!(html.contains("placeholder=\"Select year\""), "{html}");
+    let empty = render(
+        json!({}),
+        DatePicker::make("founded").level(CalendarLevel::Year),
+    );
+    assert!(trigger(&empty).contains(">Select year<"), "{empty}");
     assert!(html.contains(">2020-2029<"), "{html}");
     assert_eq!(html.matches("kxed-calendar-period\"").count(), 12, "{html}");
     assert_eq!(
@@ -207,30 +210,11 @@ fn period_navigation_labels_are_replaceable() {
     assert!(!html.contains(" title="), "{html}");
 }
 
-/// 禁用与只读的字段打不开日历：触发键带 `disabled`，可编辑的字段照常能点。
+/// 点外面或按 Esc 收起月历；聚焦不打开，打开只走按钮点击。
 #[test]
-fn a_locked_picker_disables_its_calendar_trigger() {
-    let trigger = |picker: DatePicker| {
-        let html = render(json!({}), picker);
-        let start = html.find("class=\"kxed-date-trigger\"").expect("trigger");
-        let end = start + html[start..].find('>').expect("trigger tag closes");
-        html[start..end].to_owned()
-    };
-    assert!(!trigger(DatePicker::make("due").calendar()).contains(" disabled"));
-    for locked in [
-        DatePicker::make("due").calendar().readonly(),
-        DatePicker::make("due").calendar().disabled(),
-    ] {
-        let tag = trigger(locked);
-        assert!(tag.contains(" disabled"), "{tag}");
-    }
-}
-
-/// 聚焦或点击输入框即展开月历；只读字段打不开，点外面或按 Esc 收起。
-#[test]
-fn focusing_the_input_opens_the_calendar_unless_the_field_is_locked() {
+fn the_calendar_closes_on_outside_click_and_escape() {
     let open = render(json!({}), DatePicker::make("due").calendar());
-    assert!(open.contains("x-on:focus=\"open = true\""), "{open}");
+    assert!(!open.contains("x-on:focus=\""), "{open}");
     assert!(
         open.contains("x-on:click.outside=\"open = false\""),
         "{open}"
@@ -239,8 +223,6 @@ fn focusing_the_input_opens_the_calendar_unless_the_field_is_locked() {
         open.contains("x-on:keydown.escape=\"escape($event)\""),
         "{open}"
     );
-    let locked = render(json!({}), DatePicker::make("due").calendar().readonly());
-    assert!(!locked.contains("x-on:focus=\""), "{locked}");
 }
 
 #[test]

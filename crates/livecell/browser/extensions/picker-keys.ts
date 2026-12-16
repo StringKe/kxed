@@ -67,12 +67,33 @@ function calendarNavButton(calendar: HTMLElement, direction: -1 | 1): HTMLButton
   return button && !button.disabled ? button : null
 }
 
+// 一组格子只有一个 Tab 停靠点（服务端按已选、今天、第一个可用给出 tabindex=0），方向键移动焦点时停靠点跟着走。
+export function roveFocus(cells: readonly HTMLElement[], target: HTMLElement) {
+  for (const cell of cells) cell.tabIndex = cell === target ? 0 : -1
+  target.focus({ preventScroll: true })
+}
+
 function focusCalendarEdge(calendar: HTMLElement, edge: CalendarFocusEdge): boolean {
-  const enabled = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day:not(:disabled)'))
+  const cells = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day'))
+  const enabled = cells.filter((cell) => !cell.disabled)
   if (enabled.length === 0) return false
   const target = edge === 'first' ? enabled[0] : edge === 'last' ? enabled[enabled.length - 1] : enabled[Math.max(0, Math.min(enabled.length - 1, edge.index))]
   if (!target) return false
-  target.focus({ preventScroll: true })
+  roveFocus(cells, target)
+  return true
+}
+
+function handleTimeColumn(target: HTMLElement, event: KeyboardEvent): boolean {
+  if (!target.classList.contains('kxed-time-cell') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return false
+  const list = target.closest('.kxed-time-col-list')
+  if (!list) return false
+  const cells = Array.from(list.querySelectorAll<HTMLButtonElement>('.kxed-time-cell'))
+  const enabled = cells.filter((cell) => !cell.disabled)
+  const next = stepIndex(enabled.indexOf(target as HTMLButtonElement), enabled.length, event.key)
+  if (next < 0) return false
+  event.preventDefault()
+  roveFocus(cells, enabled[next])
+  if (typeof enabled[next].scrollIntoView === 'function') enabled[next].scrollIntoView({ block: 'nearest' })
   return true
 }
 
@@ -83,7 +104,7 @@ function handleCalendar(target: HTMLElement, event: KeyboardEvent, deferFocus: (
   if (!calendar || calendar.getClientRects().length === 0) return false
   if (!target.classList.contains('kxed-calendar-day')) {
     if (event.key !== 'ArrowDown') return false
-    const entry = calendar.querySelector<HTMLElement>('.kxed-calendar-day[aria-selected="true"]:not(:disabled)') || calendar.querySelector<HTMLElement>('.kxed-calendar-day:not(:disabled)')
+    const entry = calendar.querySelector<HTMLElement>('.kxed-calendar-day[tabindex="0"]:not(:disabled)')
     if (!entry) return false
     event.preventDefault()
     entry.focus()
@@ -94,7 +115,7 @@ function handleCalendar(target: HTMLElement, event: KeyboardEvent, deferFocus: (
   if (enabled.length === 0) return false
   if (event.key === 'Home' || event.key === 'End') {
     event.preventDefault()
-    enabled[event.key === 'Home' ? 0 : enabled.length - 1].focus()
+    roveFocus(cells, enabled[event.key === 'Home' ? 0 : enabled.length - 1])
     return true
   }
 
@@ -129,7 +150,7 @@ function handleCalendar(target: HTMLElement, event: KeyboardEvent, deferFocus: (
   const step = delta < 0 ? -1 : 1
   for (let index = cells.indexOf(target as HTMLButtonElement) + delta; index >= 0 && index < cells.length; index += step) {
     if (!cells[index].disabled) {
-      cells[index].focus()
+      roveFocus(cells, cells[index])
       return true
     }
   }
@@ -146,7 +167,7 @@ export const pickerKeysPlugin: KxedPlugin = {
     }
     const onKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
-      if (handleSelectPanel(event.target, event) || handleTreeSearch(event.target, event)) return
+      if (handleSelectPanel(event.target, event) || handleTreeSearch(event.target, event) || handleTimeColumn(event.target, event)) return
       handleCalendar(event.target, event, deferFocus)
     }
     const disposers =

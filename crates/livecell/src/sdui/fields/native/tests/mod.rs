@@ -46,6 +46,7 @@ use std::collections::BTreeMap;
 mod optimistic;
 mod panel;
 mod timezone;
+mod trigger;
 
 fn render(state: Value, component: impl SchemaComponent) -> String {
     let errors = BTreeMap::new();
@@ -319,19 +320,6 @@ fn date_time_picker_with_seconds_renders_custom_calendar_and_seconds_column() {
     assert!(html.contains("kxed-calendar"), "{html}");
     assert!(html.contains("data-kxed-time-seconds=\"true\""), "{html}");
     assert!(html.contains("data-kxed-time-part=\"second\""), "{html}");
-}
-
-#[test]
-fn calendar_mode_keeps_the_iso_shape_on_the_keyboard_path() {
-    let html = render(
-        json!({"born": "2026-02-11"}),
-        DatePicker::make("born").min("2026-02-05"),
-    );
-    assert!(html.contains("pattern=\"\\d{4}-\\d{2}-\\d{2}\""), "{html}");
-    assert!(html.contains("placeholder=\"Select date\""), "{html}");
-    assert!(html.contains("autocomplete=\"off\""), "{html}");
-    assert!(html.contains("value=\"2026-02-11\""), "{html}");
-    assert!(!html.contains("min=\"2026-02-05\""), "{html}");
 }
 
 #[test]

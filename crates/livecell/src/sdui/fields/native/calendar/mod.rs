@@ -50,30 +50,18 @@ pub(super) fn render_picker(
     kind: TemporalKind,
     display: &str,
     active_tz: Option<&str>,
+    panel_id: &str,
     sink: &mut RenderSink<'_>,
 ) {
     crate::sdui::bundles::push_sdui_components(sink);
     crate::sdui::bundles::push_form_widgets(sink);
     let calendar = Calendar::resolve(prepared, ctx, temporal, kind, display);
-    let options = &temporal.calendar;
     let interactive = prepared.field().is_interactive(ctx);
     let step_raw = temporal
         .step
         .as_ref()
         .map(|step| step.get(ctx))
         .filter(|value| !value.is_empty());
-
-    let panel_id = format!("{}-calendar", calendar.name);
-    let mut trigger = AttrBag::new()
-        .attr("type", "button")
-        .class(ElementKind::DATE_TRIGGER.default_classes())
-        .attr("x-on:click", "open = !open")
-        .attr("x-bind:aria-expanded", "open")
-        .aria("controls", &panel_id)
-        .aria("label", options.open_label.get(ctx));
-    if !interactive {
-        trigger = trigger.boolean("disabled", true);
-    }
 
     let mut root = AttrBag::new()
         .class(ElementKind::DATE_PICKER.default_classes())
@@ -110,9 +98,8 @@ pub(super) fn render_picker(
                 {suffix.as_deref().map(|s| view! {
                     <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
                 })}
-                <button ..trigger>{icons::open()}</button>
             </div>
-            {Lazy::new(|s| calendar.render_panel(ctx, temporal, kind, display, interactive, &panel_id, s))}
+            {Lazy::new(|s| calendar.render_panel(ctx, temporal, kind, display, interactive, panel_id, s))}
         </div>
     });
 }
@@ -266,8 +253,9 @@ impl Calendar {
         value: &str,
         selected: bool,
         blocked: bool,
+        stop: bool,
     ) -> AttrBag {
-        let mut button = AttrBag::new()
+        let mut button = super::picker_input::tabindex(AttrBag::new(), stop)
             .attr("type", "button")
             .class(kind.default_classes())
             .aria("selected", if selected { "true" } else { "false" });

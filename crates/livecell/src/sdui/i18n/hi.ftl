@@ -156,8 +156,6 @@ sdui-filter-op-prefix = से शुरू
 sdui-filter-op-contains = शामिल है
 sdui-filter-op-is-null = खाली है
 sdui-filter-op-is-not-null = खाली नहीं है
-sdui-date-from = से
-sdui-date-to = तक
 sdui-date-from-placeholder = प्रारंभ तिथि
 sdui-date-to-placeholder = समाप्ति तिथि
 sdui-date-pick = तिथि चुनें
@@ -300,8 +298,6 @@ sdui-transfer-select-all = सभी { $title } चुनें
 sdui-transfer-search = { $title } खोजें
 sdui-transfer-move-to = { $title } में ले जाएं
 sdui-pin-cell = { $length } में से अक्षर { $index }
-sdui-range-start = प्रारंभ तिथि
-sdui-range-end = समाप्ति तिथि
 sdui-range-to = से
 sdui-range-preset-today = आज
 sdui-range-preset-yesterday = कल
@@ -348,7 +344,6 @@ sdui-markdown-quote-symbol = उद्धरण
 
 ## कैलेंडर
 
-sdui-calendar-open = कैलेंडर
 sdui-calendar-previous-month = पिछला महीना
 sdui-calendar-next-month = अगला महीना
 sdui-calendar-choose-month = महीना चुनें

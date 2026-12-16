@@ -1,4 +1,5 @@
 use super::TimeStep;
+use crate::sdui::fields::native::picker_input::tab_stop;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
@@ -65,74 +66,86 @@ pub(super) fn render_columns(
     let (cur_h, cur_m, cur_s) = parse_hms(display_time);
     let min_s = min.and_then(parse_secs);
     let max_s = max.and_then(parse_secs);
+    let hours: Vec<(u32, bool)> = (0..24_u32)
+        .map(|hour| {
+            let blocked = range_blocked(hour * 3600, hour * 3600 + 3599, min_s, max_s);
+            (hour, !interactive || blocked)
+        })
+        .collect();
+    let minutes: Vec<(u32, bool)> = (0..60_u32)
+        .step_by(spec.minute_step as usize)
+        .map(|minute| {
+            let minute_blocked = |hour: u32| {
+                let start = hour * 3600 + minute * 60;
+                range_blocked(start, start + 59, min_s, max_s)
+            };
+            let blocked = match cur_h {
+                Some(hour) => minute_blocked(hour),
+                None => (0..24_u32).all(minute_blocked),
+            };
+            (minute, !interactive || blocked)
+        })
+        .collect();
+    let seconds: Vec<(u32, bool)> = (0..60_u32)
+        .step_by(spec.second_step as usize)
+        .map(|second| {
+            let blocked = match (cur_h, cur_m) {
+                (Some(hour), Some(minute)) => {
+                    let at = hour * 3600 + minute * 60 + second;
+                    range_blocked(at, at, min_s, max_s)
+                }
+                _ => false,
+            };
+            (second, !interactive || blocked)
+        })
+        .collect();
     sink.render(view! {
         <div class={TIME_COLUMNS.default_classes()}>
             {Lazy::new(|s| {
-                render_column("HH", s, |s| {
-                    for hour in 0..24_u32 {
-                        let blocked = range_blocked(hour * 3600, hour * 3600 + 3599, min_s, max_s);
-                        render_cell("hour", hour, cur_h == Some(hour), !interactive || blocked, s);
-                    }
-                });
-                render_column("MM", s, |s| {
-                    for minute in (0..60_u32).step_by(spec.minute_step as usize) {
-                        let blocked = match cur_h {
-                            Some(hour) => {
-                                let start = hour * 3600 + minute * 60;
-                                range_blocked(start, start + 59, min_s, max_s)
-                            }
-                            None => (0..24_u32).all(|hour| {
-                                let start = hour * 3600 + minute * 60;
-                                range_blocked(start, start + 59, min_s, max_s)
-                            }),
-                        };
-                        render_cell(
-                            "minute",
-                            minute,
-                            cur_m == Some(minute),
-                            !interactive || blocked,
-                            s,
-                        );
-                    }
-                });
+                render_column("HH", "hour", &hours, cur_h, s);
+                render_column("MM", "minute", &minutes, cur_m, s);
                 if spec.seconds {
-                    render_column("SS", s, |s| {
-                        for second in (0..60_u32).step_by(spec.second_step as usize) {
-                            let blocked = match (cur_h, cur_m) {
-                                (Some(hour), Some(minute)) => {
-                                    let at = hour * 3600 + minute * 60 + second;
-                                    range_blocked(at, at, min_s, max_s)
-                                }
-                                _ => false,
-                            };
-                            render_cell(
-                                "second",
-                                second,
-                                cur_s == Some(second),
-                                !interactive || blocked,
-                                s,
-                            );
-                        }
-                    });
+                    render_column("SS", "second", &seconds, cur_s, s);
                 }
             })}
         </div>
     });
 }
 
-fn render_column(heading: &str, sink: &mut RenderSink<'_>, items: impl Fn(&mut RenderSink<'_>)) {
+/// 每列各有一个 Tab 停靠点（已选或第一个可用），列内由方向键移动。
+fn render_column(
+    heading: &str,
+    part: &str,
+    cells: &[(u32, bool)],
+    current: Option<u32>,
+    sink: &mut RenderSink<'_>,
+) {
+    let stop = tab_stop(cells.iter().copied(), current, None);
     sink.render(view! {
         <div class={TIME_COL.default_classes()}>
             <span class={TIME_COL_HEAD.default_classes()} aria-hidden="true">{heading}</span>
             <div class={TIME_COL_LIST.default_classes()}>
-                {Lazy::new(|s| items(s))}
+                {Lazy::new(|s| {
+                    for (value, blocked) in cells {
+                        let selected = current == Some(*value);
+                        render_cell(part, *value, selected, *blocked, stop == Some(*value), s);
+                    }
+                })}
             </div>
         </div>
     });
 }
 
-fn render_cell(part: &str, value: u32, selected: bool, disabled: bool, sink: &mut RenderSink<'_>) {
+fn render_cell(
+    part: &str,
+    value: u32,
+    selected: bool,
+    disabled: bool,
+    stop: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let text = format!("{value:02}");
+    let tab = if stop { "0" } else { "-1" };
     sink.render(view! {
         <button
             type="button"
@@ -140,6 +153,7 @@ fn render_cell(part: &str, value: u32, selected: bool, disabled: bool, sink: &mu
             data-kxed-time-part={part}
             data-kxed-time-value={&text}
             aria-selected={if selected { "true" } else { "false" }}
+            tabindex={tab}
             disabled={disabled}
         >
             {&text}

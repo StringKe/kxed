@@ -16,14 +16,6 @@ pub enum CalendarLevel {
 }
 
 impl CalendarLevel {
-    pub(super) fn pattern(self) -> &'static str {
-        match self {
-            Self::Day => r"\d{4}-\d{2}-\d{2}",
-            Self::Month => r"\d{4}-\d{2}",
-            Self::Year => r"\d{4}",
-        }
-    }
-
     pub(super) fn placeholder_key(self) -> &'static str {
         match self {
             Self::Day => "sdui-date-pick",

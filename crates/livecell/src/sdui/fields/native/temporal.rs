@@ -1,14 +1,15 @@
-//! 日期时间字段的共享实现：全自定义月历与时间面板渲染，彻底不产出浏览器原生日期/时间输入控件。
+//! 日期时间字段的共享实现：输入框是打开浮层的按钮，浮层是自定义月历或时间面板，不产出浏览器原生日期/时间控件。
 
-use super::calendar::{self, CalendarOptions};
+use super::calendar::{self, icons, CalendarOptions};
 use super::level::CalendarLevel;
+use super::picker_input;
 use super::time_panel;
 use super::tz::{self, TemporalTimezoneSource};
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     Closure, ClosureCtx,
 };
-use crate::sdui::{push_style, render_with_assets, view, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, render_with_assets, RenderSink};
 
 /// 三个时间字段共享的声明面。默认走自定义月历或时间面板，不再退化为浏览器原生控件。
 pub(super) struct Temporal {
@@ -46,20 +47,19 @@ pub(super) enum TemporalKind {
 }
 
 impl TemporalKind {
-    /// 输入框走 type=text，用 pattern 与 placeholder 保住 ISO 形状的自由键盘输入。
-    fn pattern(self, level: CalendarLevel) -> &'static str {
-        match self {
-            Self::Date => level.pattern(),
-            Self::DateTime => r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?",
-            Self::Time => r"\d{2}:\d{2}(:\d{2})?",
-        }
-    }
-
     fn placeholder_key(self, level: CalendarLevel) -> &'static str {
         match self {
             Self::Date => level.placeholder_key(),
             Self::DateTime => "sdui-datetime-pick",
             Self::Time => "sdui-time-pick",
+        }
+    }
+
+    /// 可见文字的唯一出处。日期（含月、年粒度）与时间按值原样显示；日期时间照服务端时间正文 `Y-m-d H:i[:s]`，与表格、详情里的时间同形。
+    pub(super) fn display_text(self, value: &str) -> String {
+        match self {
+            Self::DateTime => crate::sdui::value::standard_date_time(value),
+            Self::Date | Self::Time => value.to_string(),
         }
     }
 }
@@ -86,36 +86,46 @@ pub(super) fn render(
             }
             _ => bound,
         };
-        let mut input = prepared
-            .control_attributes()
-            .id(&prepared.name)
-            .attr("type", "text")
-            .name(&prepared.name)
-            .attr("value", &display)
-            .attr("autocomplete", "off")
-            .attr("pattern", kind.pattern(temporal.level));
-        // 日期时间字段选日保留当前时刻，输入框本身是值载体，由乐观写值给出，不按渲染时刻覆盖。
-        if kind == TemporalKind::Date {
-            input = input.data("livecell-selected-label", ctx.item_path(&prepared.name));
-        }
-        if prepared.field().is_interactive(&ctx) {
-            input = input
-                .attr("x-on:focus", "open = true")
-                .attr("x-on:click", "open = true");
-        }
-        if prepared.field().placeholder.is_none() {
-            input = input.attr(
-                "placeholder",
-                ctx.sdui(kind.placeholder_key(temporal.level)),
-            );
-        }
-        let input_ref = &input;
+        let panel_id = match kind {
+            TemporalKind::Time => format!("{}-time-panel", prepared.name),
+            TemporalKind::Date | TemporalKind::DateTime => format!("{}-calendar", prepared.name),
+        };
+        let interactive = prepared.field().is_interactive(&ctx);
+        let trigger = picker_input::trigger_attributes(&prepared, &ctx, &panel_id, interactive);
+        let placeholder = prepared
+            .field()
+            .placeholder
+            .as_ref()
+            .map(|text| text.get(&ctx))
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| ctx.sdui(kind.placeholder_key(temporal.level)));
+        let text = kind.display_text(&display);
+        // 日期时间选日的乐观文字要带上当前时刻，由浏览器按载体值重画，不按渲染时刻覆盖。
+        let label_path = (kind == TemporalKind::Date).then(|| ctx.item_path(&prepared.name));
         let render_input = |s: &mut RenderSink<'_>| {
-            s.render(view! { <input ..input_ref> });
+            let icon = match kind {
+                TemporalKind::Time => icons::clock(),
+                TemporalKind::Date | TemporalKind::DateTime => icons::open(),
+            };
+            picker_input::render_trigger(
+                &trigger,
+                icon,
+                |s| picker_input::render_text(&text, &placeholder, label_path.as_deref(), s),
+                s,
+            );
+            picker_input::render_carrier(&prepared, &display, s);
         };
         match kind {
             TemporalKind::Time => {
-                time_panel::render_picker(&prepared, &ctx, render_input, temporal, &display, s);
+                time_panel::render_picker(
+                    &prepared,
+                    &ctx,
+                    render_input,
+                    temporal,
+                    &display,
+                    &panel_id,
+                    s,
+                );
             }
             TemporalKind::Date | TemporalKind::DateTime => {
                 calendar::render_picker(
@@ -126,6 +136,7 @@ pub(super) fn render(
                     kind,
                     &display,
                     active_tz.as_deref(),
+                    &panel_id,
                     s,
                 );
             }

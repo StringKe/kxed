@@ -1,11 +1,11 @@
 import { carrierWasSet, needsCarrierSync } from '../dom/field-write'
+import { refreshHighlights, renderMonth, settleRange, shiftYearMonth } from './date-range-calendar'
 import type { KxedBrowser, KxedPlugin } from './hooks'
 
-// RangePicker 的起止文本框与自定义区间月历浮层交互：支持纯前端翻月、两次点选自动排序起止日期、区间高亮及单端禁用，最终把 `start/end` 写进隐藏载体派发 input/change。
+// RangePicker 的区间月历浮层交互：两次点选自动排序起止日期、单端禁用，起止两端存在隐藏状态框里，最终把 `start/end` 写进隐藏载体派发 input/change。
 const PART = 'input[data-kxed-range-part]'
 const CARRIER = 'input[data-kxed-carrier]'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-const DEFAULT_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 function closePicker(root: HTMLElement) {
   const alpine = typeof window !== 'undefined' ? (window.Alpine as { $data?: (element: Element) => { open?: unknown } | undefined } | undefined) : undefined
@@ -38,27 +38,6 @@ export function laterBound(left: string, right: string): string {
 export function earlierBound(left: string, right: string): string {
   if (!left || !right) return left || right
   return left < right ? left : right
-}
-
-export function shiftYearMonth(ym: string, delta: number): { year: number; month: number; key: string } {
-  const [rawY, rawM] = ym.split('-').map(Number)
-  const baseYear = Number.isInteger(rawY) && rawY >= 1 && rawY <= 9999 ? rawY : new Date().getUTCFullYear()
-  const baseMonth = Number.isInteger(rawM) && rawM >= 1 && rawM <= 12 ? rawM : new Date().getUTCMonth() + 1
-  const ordinal = Math.max(12, Math.min(9999 * 12 + 11, baseYear * 12 + (baseMonth - 1) + delta))
-  const year = Math.floor(ordinal / 12)
-  const month = (ordinal % 12) + 1
-  return { year, month, key: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}` }
-}
-
-export function monthDays(year: number, month: number, firstColumn = 1): Array<string | null> {
-  const total = new Date(Date.UTC(year, month, 0)).getUTCDate()
-  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay()
-  const lead = (firstWeekday + 7 - (firstColumn % 7)) % 7
-  const cells: Array<string | null> = Array.from({ length: lead }, () => null)
-  const ym = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`
-  for (let day = 1; day <= total; day += 1) cells.push(`${ym}-${String(day).padStart(2, '0')}`)
-  while (cells.length % 7 !== 0) cells.push(null)
-  return cells
 }
 
 // 两次点选区间状态机：首点设为起点并清空终点，次点按先后自动排序；单端禁用时只改另一端。
@@ -146,76 +125,6 @@ export function syncDateRanges(scope: Element) {
   }
 }
 
-function parseMonthNames(root: HTMLElement): string[] {
-  try {
-    const parsed = JSON.parse(root.dataset.kxedRangeMonths || '[]')
-    if (Array.isArray(parsed) && parsed.length === 12) return parsed.map(String)
-  } catch {
-    // 缺省或格式非法时回退到英文月份名。
-  }
-  return DEFAULT_MONTHS
-}
-
-function paintDayButton(button: HTMLButtonElement, iso: string, start: string, end: string, min: string, max: string, locked: boolean) {
-  const isStart = Boolean(start) && iso === start
-  const isEnd = Boolean(end) && iso === end
-  const inRange = Boolean(start && end) && iso > start && iso < end
-  const blocked = locked || (Boolean(min) && iso < min) || (Boolean(max) && iso > max)
-  button.disabled = blocked
-  button.setAttribute('aria-selected', isStart || isEnd ? 'true' : 'false')
-  if (isStart && isEnd) button.dataset.kxedRangeEdge = 'both'
-  else if (isStart) button.dataset.kxedRangeEdge = 'start'
-  else if (isEnd) button.dataset.kxedRangeEdge = 'end'
-  else delete button.dataset.kxedRangeEdge
-  if (inRange) button.dataset.kxedInRange = 'true'
-  else delete button.dataset.kxedInRange
-}
-
-function refreshHighlights(root: HTMLElement, start: string, end: string, locked: boolean) {
-  const min = root.dataset.kxedRangeMin || ''
-  const max = root.dataset.kxedRangeMax || ''
-  for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-date]'))) {
-    const iso = button.dataset.kxedRangeDate || ''
-    if (iso) paintDayButton(button, iso, start, end, min, max, locked)
-  }
-}
-
-function renderMonth(root: HTMLElement, ym: string, start: string, end: string, locked: boolean) {
-  const { year, month, key } = shiftYearMonth(ym, 0)
-  root.dataset.kxedRangeMonth = key
-  const titleText = `${parseMonthNames(root)[month - 1]} ${year}`
-  const title = root.querySelector<HTMLElement>('[data-kxed-range-title]')
-  if (title) title.textContent = titleText
-  const grid = root.querySelector<HTMLElement>('.kxed-calendar-grid')
-  if (grid) grid.setAttribute('aria-label', titleText)
-  const body = root.querySelector<HTMLElement>('[data-kxed-range-body]')
-  if (!body || typeof document === 'undefined') return
-  const firstColumn = Number(root.dataset.kxedFirstDay || '1') || 1
-  const min = root.dataset.kxedRangeMin || ''
-  const max = root.dataset.kxedRangeMax || ''
-  const cells = monthDays(year, month, firstColumn)
-  body.textContent = ''
-  for (let rowStart = 0; rowStart < cells.length; rowStart += 7) {
-    const tr = document.createElement('tr')
-    for (let offset = 0; offset < 7; offset += 1) {
-      const td = document.createElement('td')
-      td.className = 'kxed-calendar-cell'
-      const iso = cells[rowStart + offset]
-      if (iso) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'kxed-calendar-day'
-        button.dataset.kxedRangeDate = iso
-        button.textContent = String(Number(iso.slice(8, 10)))
-        paintDayButton(button, iso, start, end, min, max, locked)
-        td.append(button)
-      }
-      tr.append(td)
-    }
-    body.append(tr)
-  }
-}
-
 function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
   const { start, end, carrier } = readParts(root)
   const isDual = root.dataset.kxedRangeMode === 'dual'
@@ -248,6 +157,7 @@ function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
     if (ISO_DATE.test(appliedStart)) renderMonth(root, appliedStart.slice(0, 7), appliedStart, appliedEnd, locked)
     else if (ISO_DATE.test(appliedEnd)) renderMonth(root, appliedEnd.slice(0, 7), appliedStart, appliedEnd, locked)
     else refreshHighlights(root, appliedStart, appliedEnd, locked)
+    settleRange(root, appliedStart, appliedEnd)
     const joined = joinRange(appliedStart, appliedEnd)
     for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-preset]'))) {
       const btnVal = button.dataset.kxedRangeValue || joinRange(button.dataset.start || '', button.dataset.end || '')
@@ -264,6 +174,7 @@ function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
     delete root.dataset.kxedRangePhase
     commitDualRange(start, end, '', '', true, kxed)
     refreshHighlights(root, '', '', locked)
+    settleRange(root, '', '')
     writeCarrier(carrier, '', true)
     return
   }
@@ -289,6 +200,7 @@ function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
   if (isDual) commitDualRange(start, end, next.start, next.end, commitParts, kxed, !next.picking)
   else writeDualParts(start, end, next.start, next.end, true, true)
   refreshHighlights(root, next.start, next.end, locked)
+  settleRange(root, next.start, next.end)
   writeCarrier(carrier, joinRange(next.start, next.end), true)
   if (!next.picking && !hasRangeError(root, start, end, carrier, next.start, next.end)) closePicker(root)
 }
@@ -337,6 +249,7 @@ function rangeEvent(root: HTMLElement, event: Event, kxed?: KxedBrowser) {
   if (ISO_DATE.test(startVal) && event.target === start) renderMonth(root, startVal.slice(0, 7), startVal, endVal, locked)
   else if (ISO_DATE.test(endVal) && event.target === end) renderMonth(root, endVal.slice(0, 7), startVal, endVal, locked)
   else refreshHighlights(root, startVal, endVal, locked)
+  settleRange(root, startVal, endVal)
   writeCarrier(carrier, joinRange(startVal, endVal), event.type === 'change')
 }
 

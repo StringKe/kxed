@@ -28,12 +28,12 @@ async function within(body, run, options = {}) {
 }
 
 test('DatePicker closes reliably on Escape during enter transition, after settle and when requestAnimationFrame is stalled', async () => {
-  const days = Array.from({ length: 7 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 2}">${i + 1}</button>`).join('')
+  const days = Array.from({ length: 7 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 2}" tabindex="${i === 2 ? 0 : -1}">${i + 1}</button>`).join('')
   const body = `
     <div id="picker" class="kxed-date-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
       <div class="kxed-input-wrap">
-        <input id="date-in" class="kxed-input" x-on:focus="open = true" x-on:click="open = true">
-        <button id="date-btn" type="button" class="kxed-date-trigger" x-on:click="open = !open">Calendar</button>
+        <button id="date-btn" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span class="kxed-date-input-text" data-kxed-date-text>2026-04-03</span></button>
+        <input type="text" hidden data-kxed-carrier value="2026-04-03">
       </div>
       <div id="cal" class="kxed-calendar" data-kxed-calendar-view="day" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">${days}</div>
     </div>`
@@ -183,13 +183,11 @@ test('calendar supports PageUp/PageDown month flipping and cross-month arrow nav
   const body = `
     <div id="rp" class="kxed-date-picker kxed-range-picker" data-livecell-date-range data-kxed-range-month="2026-04" data-kxed-range-months='["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]' data-kxed-first-day="1" x-data="kxedPicker()">
       <div class="kxed-input-wrap">
-        <div class="kxed-date-range">
-          <input type="text" data-kxed-range-part="start" />
-          <input type="text" data-kxed-range-part="end" />
-        </div>
-        <button id="rp-open" type="button" class="kxed-date-trigger" x-on:click="open = !open">Open</button>
+        <button id="rp-open" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span class="kxed-date-input-text kxed-date-range"><span data-kxed-range-text="start">Start</span> to <span data-kxed-range-text="end">End</span></span></button>
+        <input type="text" hidden data-kxed-range-part="start" />
+        <input type="text" hidden data-kxed-range-part="end" />
       </div>
-      <input type="hidden" data-kxed-carrier />
+      <input type="text" hidden data-kxed-carrier />
       <div id="rp-cal" class="kxed-calendar kxed-range-calendar" data-kxed-calendar-view="day" x-show="open" x-cloak>
         <div class="kxed-calendar-header">
           <button id="nav-prev" type="button" class="kxed-calendar-nav" data-kxed-range-nav="-1">Prev</button>

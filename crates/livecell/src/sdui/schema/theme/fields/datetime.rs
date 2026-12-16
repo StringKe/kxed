@@ -5,7 +5,6 @@ use crate::sdui::ElementKind;
 /// 月历槽位。`DATE_PICKER` 是定位参照物，面板绝对定位挂在它下方，因此月历模式不走 `kxed-input-wrap`：那一层的 overflow: hidden 会把面板裁掉。
 impl ElementKind {
     pub const DATE_PICKER: Self = Self::new("kxed-date-picker");
-    pub const DATE_TRIGGER: Self = Self::new("kxed-date-trigger");
     pub const CALENDAR: Self = Self::new("kxed-calendar");
     pub const CALENDAR_HEADER: Self = Self::new("kxed-calendar-header");
     pub const CALENDAR_NAV: Self = Self::new("kxed-calendar-nav");

@@ -2,12 +2,11 @@
 
 use super::calendar::icons;
 use super::civil::{self, CivilDate, CivilMonth};
+use super::picker_input::{tab_stop, tabindex, DATE_INPUT_PLACEHOLDER, DATE_INPUT_TEXT};
 use super::range_value::DateRange;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
-
-const ISO_DATE_PATTERN: &str = r"\d{4}-\d{2}-\d{2}";
 
 const RANGE_CALENDAR: ElementKind = ElementKind::new("kxed-calendar kxed-range-calendar");
 
@@ -86,6 +85,18 @@ pub(crate) fn render_calendar_core(
     while !slots.len().is_multiple_of(7) {
         slots.push(None);
     }
+    let selected = [range.start.as_deref(), range.end.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter_map(CivilDate::parse)
+        .find(|date| CivilMonth::of(*date) == month);
+    let stop = tab_stop(
+        (1..=month.length())
+            .filter_map(|day| month.day(day))
+            .map(|date| (date, !interactive || out_of_bounds(&date.iso(), min, max))),
+        selected,
+        Some(civil::today_utc()),
+    );
 
     sink.render(view! {
         <div class={ElementKind::CALENDAR_HEADER.default_classes()}>
@@ -115,7 +126,7 @@ pub(crate) fn render_calendar_core(
                                 {Lazy::new(|s| {
                                     for slot in week {
                                         match slot {
-                                            Some(day) => render_cell(month, *day, range, min, max, interactive, s),
+                                            Some(day) => render_cell(month, *day, range, min, max, interactive, stop, s),
                                             None => render_blank(s),
                                         }
                                     }
@@ -170,6 +181,11 @@ fn render_nav_button(delta: i32, label: &str, interactive: bool, sink: &mut Rend
     });
 }
 
+fn out_of_bounds(iso: &str, min: Option<&str>, max: Option<&str>) -> bool {
+    min.is_some_and(|lo| iso < lo) || max.is_some_and(|hi| iso > hi)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn render_cell(
     month: CivilMonth,
     day: u32,
@@ -177,6 +193,7 @@ fn render_cell(
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
+    stop: Option<CivilDate>,
     sink: &mut RenderSink<'_>,
 ) {
     let Some(date) = month.day(day) else {
@@ -191,10 +208,9 @@ fn render_cell(
         (Some(start), Some(end)) => iso.as_str() > start.as_str() && iso.as_str() < end.as_str(),
         _ => false,
     };
-    let blocked =
-        min.is_some_and(|lo| iso.as_str() < lo) || max.is_some_and(|hi| iso.as_str() > hi);
+    let blocked = out_of_bounds(&iso, min, max);
 
-    let mut button = AttrBag::new()
+    let mut button = tabindex(AttrBag::new(), stop == Some(date))
         .attr("type", "button")
         .class(ElementKind::CALENDAR_DAY.default_classes())
         .data("kxed-range-date", &iso)
@@ -226,36 +242,56 @@ fn render_blank(sink: &mut RenderSink<'_>) {
     });
 }
 
-/// 一端文本输入框。只带编辑面属性，`name` 与 wire 契约都在载体上，表单提交因此只出现一次整值。
-pub(super) struct Part {
-    pub(super) id: String,
-    pub(super) role: &'static str,
-    pub(super) value: Option<String>,
-    pub(super) label: String,
-    pub(super) placeholder: String,
-    pub(super) disabled: bool,
-    pub(super) opens_panel: bool,
+/// 区间的一端。可见部分是触发按钮里的一段文字；值与单端禁用态放在不可见的状态框里，由 `dateRangePlugin` 读写。
+pub(crate) struct Part<'a> {
+    pub(crate) role: &'static str,
+    pub(crate) value: &'a str,
+    pub(crate) placeholder: &'a str,
+    pub(crate) disabled: bool,
+    pub(crate) readonly: bool,
 }
 
-impl Part {
-    pub(super) fn render(&self, attributes: AttrBag, sink: &mut RenderSink<'_>) {
-        let mut input = attributes
-            .id(&self.id)
+impl Part<'_> {
+    /// `extra` 是这一端的 wire 属性：字段把整值放在载体上，这里只挂乐观写值的标记；筛选器两端各自绑定一个 store key。
+    pub(crate) fn render_state(&self, extra: AttrBag, sink: &mut RenderSink<'_>) {
+        let input = extra
             .attr("type", "text")
-            .attr("autocomplete", "off")
-            .attr("pattern", ISO_DATE_PATTERN)
-            .attr("value", self.value.as_deref().unwrap_or_default())
-            .attr("placeholder", &self.placeholder)
-            .aria("label", &self.label)
+            .attr("value", self.value)
+            .boolean("hidden", true)
+            .boolean("disabled", self.disabled)
+            .boolean("readonly", self.readonly)
             .data("kxed-range-part", self.role);
-        if self.opens_panel {
-            input = input
-                .attr("x-on:focus", "open = true")
-                .attr("x-on:click", "open = true");
-        }
-        if self.disabled {
-            input = input.boolean("disabled", true);
-        }
         sink.render(view! { <input ..input> });
     }
+
+    fn render_text(&self, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new()
+            .data("kxed-range-text", self.role)
+            .data("kxed-placeholder", self.placeholder);
+        if self.value.is_empty() {
+            attrs = attrs.class(DATE_INPUT_PLACEHOLDER.default_classes());
+        }
+        let text = if self.value.is_empty() {
+            self.placeholder
+        } else {
+            self.value
+        };
+        sink.render(view! { <span ..attrs>{text}</span> });
+    }
+}
+
+/// 触发按钮里的区间文字：日期按值原样显示，空的一端显示它的占位。
+pub(crate) fn render_range_text(
+    start: &Part<'_>,
+    separator: &str,
+    end: &Part<'_>,
+    sink: &mut RenderSink<'_>,
+) {
+    sink.render(view! {
+        <span class={format!("{} kxed-date-range", DATE_INPUT_TEXT.default_classes())}>
+            {Lazy::new(|s| start.render_text(s))}
+            <span class="kxed-date-range-separator" aria-hidden="true">{separator}</span>
+            {Lazy::new(|s| end.render_text(s))}
+        </span>
+    });
 }

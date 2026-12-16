@@ -156,8 +156,6 @@ sdui-filter-op-prefix = 前缀匹配
 sdui-filter-op-contains = 包含
 sdui-filter-op-is-null = 为空
 sdui-filter-op-is-not-null = 不为空
-sdui-date-from = 开始
-sdui-date-to = 结束
 sdui-date-from-placeholder = 开始日期
 sdui-date-to-placeholder = 结束日期
 sdui-date-pick = 选择日期
@@ -300,8 +298,6 @@ sdui-transfer-select-all = 全选 { $title }
 sdui-transfer-search = 搜索 { $title }
 sdui-transfer-move-to = 移到 { $title }
 sdui-pin-cell = 第 { $index } 位，共 { $length } 位
-sdui-range-start = 开始日期
-sdui-range-end = 结束日期
 sdui-range-to = 至
 sdui-range-preset-today = 今日
 sdui-range-preset-yesterday = 昨日
@@ -348,7 +344,6 @@ sdui-markdown-quote-symbol = 引用
 
 ## 日历
 
-sdui-calendar-open = 日历
 sdui-calendar-previous-month = 上个月
 sdui-calendar-next-month = 下个月
 sdui-calendar-choose-month = 选择月份

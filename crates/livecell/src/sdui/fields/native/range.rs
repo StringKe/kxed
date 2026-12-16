@@ -1,11 +1,11 @@
-//! RangePicker：起止两个文本输入、自定义区间月历浮层与一个承载整值的隐藏载体。
+//! RangePicker：显示起止两段文字的触发按钮、自定义区间月历浮层与一个承载整值的隐藏载体。
 //! browser runtime 的 date-range 插件负责翻月、两次点选区间并把两端拼成 `start/end` 写进载体后派发 input/change；顺序、完整性与边界由服务端规则复核。
 
 use super::calendar::icons;
+use super::picker_input;
 use super::range_calendar::{self, Part};
 use super::range_presets::{self, RangePreset};
 use super::range_value::{self, DateRange};
-use crate::sdui::fields::pin_input::carrier;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
@@ -17,8 +17,6 @@ use crate::sdui::{
 };
 
 const RANGE_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-range-picker");
-const DATE_RANGE: ElementKind = ElementKind::new("kxed-date-range");
-const RANGE_SEPARATOR: ElementKind = ElementKind::new("kxed-date-range-separator");
 const RANGE_CLEAR: ElementKind = ElementKind::new("kxed-date-range-clear");
 
 /// 日期区间字段。
@@ -28,8 +26,6 @@ pub struct RangePicker {
     min: Option<Closure<String>>,
     max: Option<Closure<String>>,
     separator: Closure<String>,
-    start_label: Closure<String>,
-    end_label: Closure<String>,
     start_placeholder: Option<Closure<String>>,
     end_placeholder: Option<Closure<String>>,
     disable_start: Closure<bool>,
@@ -54,8 +50,6 @@ impl RangePicker {
             min: None,
             max: None,
             separator: crate::sdui::i18n::msg("sdui-range-to"),
-            start_label: crate::sdui::i18n::msg("sdui-range-start"),
-            end_label: crate::sdui::i18n::msg("sdui-range-end"),
             start_placeholder: None,
             end_placeholder: None,
             disable_start: Closure::value(false),
@@ -112,20 +106,9 @@ impl RangePicker {
         self
     }
 
-    /// 两个控件之间的可见分隔文字，默认 `to`。
+    /// 输入框里起止两段文字之间的分隔文字，默认 `to`。
     pub fn separator(mut self, separator: impl IntoClosure<String>) -> Self {
         self.separator = separator.into_closure();
-        self
-    }
-
-    /// 两个控件各自的可访问名：外层 label 只关联开始控件。
-    pub fn start_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.start_label = label.into_closure();
-        self
-    }
-
-    pub fn end_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.end_label = label.into_closure();
         self
     }
 
@@ -177,41 +160,32 @@ impl RangePicker {
             let disable_start = self.disable_start.get(&ctx);
             let disable_end = self.disable_end.get(&ctx);
             let can_pick = editable && !(disable_start && disable_end);
-            let visible =
-                carrier::visible_attributes(&prepared).data("livecell-selected-label", &target);
-
+            let field_disabled = prepared.field().is_disabled(&ctx);
+            let readonly = prepared.field().readonly.get(&ctx);
+            let start_placeholder = resolved(&self.start_placeholder, &ctx)
+                .unwrap_or_else(|| ctx.sdui("sdui-date-from-placeholder"));
+            let end_placeholder = resolved(&self.end_placeholder, &ctx)
+                .unwrap_or_else(|| ctx.sdui("sdui-date-to-placeholder"));
             let start = Part {
-                id: prepared.name.clone(),
                 role: "start",
-                value: range.start.clone(),
-                label: self.start_label.get(&ctx),
-                placeholder: resolved(&self.start_placeholder, &ctx)
-                    .unwrap_or_else(|| ctx.sdui("sdui-date-from-placeholder")),
-                disabled: disable_start,
-                opens_panel: editable && !disable_start,
+                value: range.start.as_deref().unwrap_or_default(),
+                placeholder: &start_placeholder,
+                disabled: field_disabled || disable_start,
+                readonly,
             };
             let end = Part {
-                id: format!("{}-end", prepared.name),
                 role: "end",
-                value: range.end.clone(),
-                label: self.end_label.get(&ctx),
-                placeholder: resolved(&self.end_placeholder, &ctx)
-                    .unwrap_or_else(|| ctx.sdui("sdui-date-to-placeholder")),
-                disabled: disable_end,
-                opens_panel: editable && !disable_end,
+                value: range.end.as_deref().unwrap_or_default(),
+                placeholder: &end_placeholder,
+                disabled: field_disabled || disable_end,
+                readonly,
             };
+            // 清除走 `$field.select` 的乐观写值：把两端状态框一并清空。
+            let part_extra = AttrBag::new().data("livecell-selected-label", &target);
 
             let panel_id = format!("{}-calendar", prepared.name);
-            let mut trigger = AttrBag::new()
-                .attr("type", "button")
-                .class(ElementKind::DATE_TRIGGER.default_classes())
-                .attr("x-on:click", "open = !open")
-                .attr("x-bind:aria-expanded", "open")
-                .aria("controls", &panel_id)
-                .aria("label", ctx.sdui("sdui-calendar-open"));
-            if !can_pick {
-                trigger = trigger.boolean("disabled", true);
-            }
+            let trigger = picker_input::trigger_attributes(&prepared, &ctx, &panel_id, can_pick)
+                .boolean("disabled", disable_start && disable_end);
 
             let month = range_calendar::initial_month(&range);
             let month_json = serde_json::to_string(&range_calendar::month_names(&ctx))
@@ -261,7 +235,6 @@ impl RangePicker {
             });
 
             let prepared_ref = &prepared;
-            let visible_ref = &visible;
             let start_ref = &start;
             let end_ref = &end;
             let range_ref = &range;
@@ -270,6 +243,7 @@ impl RangePicker {
             let target_ref = target.as_str();
             let panel_id_ref = panel_id.as_str();
             let ctx_ref = &ctx;
+            let separator_ref = separator_text.as_str();
 
             s.render(view! {
                 <div ..root>
@@ -277,18 +251,17 @@ impl RangePicker {
                         {prefix.as_deref().map(|p| view! {
                             <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
                         })}
-                        <div class={DATE_RANGE.default_classes()}>
-                            {Lazy::new(|s| start_ref.render(visible_ref.clone(), s))}
-                            <span class={RANGE_SEPARATOR.default_classes()} aria-hidden="true">{&separator_text}</span>
-                            {Lazy::new(|s| end_ref.render(visible_ref.clone(), s))}
-                            {clear_btn.as_ref()}
-                        </div>
-                        <button ..trigger>{icons::open()}</button>
+                        {Lazy::new(|s| picker_input::render_trigger(&trigger, icons::open(), |s| {
+                            range_calendar::render_range_text(start_ref, separator_ref, end_ref, s);
+                        }, s))}
+                        {clear_btn.as_ref()}
+                        {Lazy::new(|s| start_ref.render_state(part_extra.clone(), s))}
+                        {Lazy::new(|s| end_ref.render_state(part_extra.clone(), s))}
                         {suffix.as_deref().map(|s| view! {
                             <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
                         })}
                     </div>
-                    {Lazy::new(|s| carrier::carrier(prepared_ref, &range_ref.to_value(), s))}
+                    {Lazy::new(|s| picker_input::render_carrier(prepared_ref, &range_ref.to_value(), s))}
                     {Lazy::new(|s| {
                         range_calendar::render_panel(
                             ctx_ref,

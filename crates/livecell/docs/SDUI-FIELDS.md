@@ -290,12 +290,16 @@ fn dates(value: String) {
 }
 ```
 
+- **输入框是按钮** `DatePicker`、`DateTimePicker`、`TimePicker` 与 `RangePicker` 的整个输入框是 `<button type="button" class="kxed-date-input">`（`id` 取字段名，`aria-haspopup="dialog"`、`aria-controls` 指向浮层），点击、Enter 或 Space 打开浮层，不能键入。按钮里显示格式化文字，空值显示占位（字段 `placeholder`，缺省取「选择日期」等文案键）。真实值在 `id="{name}-value"` 的隐藏载体 `data-kxed-carrier` 里提交。右侧图标区宽 `calc(var(--kxed-input-height) - 2px)`，取 `--kxed-muted`，不接指针：`TimePicker` 画时钟，其余画日历。
+- **显示格式** 显示文字由服务端按时间显示规则生成：`DateTimePicker` 显示 `2026-09-05 14:30`（`T` 换成空格，`Z` 显示为 `UTC`），`DatePicker` 与 `TimePicker` 原样显示值，`RangePicker` 显示「开始 至 结束」，空的一端显示 `start_placeholder`/`end_placeholder`。浏览器本地选值时用同一规则改写文字。
+- **禁用与只读** 禁用的按钮带 `disabled`，套字段外壳的禁用外观。只读的按钮带 `data-kxed-readonly="true"`，外观不变、光标恢复默认，点击不打开浮层。
+- **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。每组格子（日、月、年、区间月历、时间面板每一列）只有一个 `tabindex="0"` 的停靠格，按已选、今天（UTC 日历日）、第一个可用的顺序取。方向键、Home、End 在组内移动焦点并带走停靠格，跳过禁用格；日历的 PageUp/PageDown 翻月。Esc 关闭浮层，焦点回到按钮。
 - **三级日历面板** 状态存 `{name}:month`（日、月 `month:YYYY`、年 `year:YYYY` 跨界格标 `data-kxed-outside`），选日发 `$field.select`/`$field.date`，翻页发 `$field.prev`/`next`。
 - **粒度与边界** `level(CalendarLevel)` 切换月/年粒度，支持 `min`/`max`、`close_on_date_selection()`。
 - **日历面板文案** 支持替换 `month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`、`month_labels` 与 `previous_month_label`。
 - **`RangePicker`**
   - `YYYY-MM-DD/YYYY-MM-DD`（`DateRange::parse`），经 `dateRangePlugin` 写 `data-kxed-carrier`。
-  - 含 `date_range*` 规则，支持 `start_label`/`end_label`、`disabled_start_if`/`end_if`、`clearable()`。
+  - 含 `date_range*` 规则，支持 `start_placeholder`/`end_placeholder`、`disabled_start_if`/`end_if`、`clearable()`。两端都禁用时按钮禁用，只禁用一端时浮层里只改另一端。
 
 ### TagsInput 与 PillsInput
 

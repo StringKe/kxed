@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { dateRangePlugin, earlierBound, joinRange, laterBound, monthDays, pickRangeDate, shiftYearMonth } from '../extensions/date-range.ts'
+import { dateRangePlugin, earlierBound, joinRange, laterBound, pickRangeDate } from '../extensions/date-range.ts'
+import { monthDays, shiftYearMonth } from '../extensions/date-range-calendar.ts'
 
 class MiniElement {
   constructor(tagName, dataset = {}) {
@@ -13,8 +14,21 @@ class MiniElement {
     this.value = ''
     this.disabled = false
     this.readOnly = false
-    this.textContent = ''
+    this.text = ''
     this.events = []
+    const classes = new Set()
+    this.classList = {
+      contains: (name) => classes.has(name),
+      toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
+    }
+  }
+  get textContent() {
+    return this.text
+  }
+  // 与 DOM 一致：写 textContent 换掉全部子节点，翻月重铺日格时旧格随之移除。
+  set textContent(value) {
+    this.text = String(value)
+    this.children = []
   }
   append(...nodes) {
     for (const node of nodes) {
@@ -99,13 +113,15 @@ function mountRange(options = {}) {
   grid.className = 'kxed-calendar-grid'
   const body = new MiniElement('tbody', { kxedRangeBody: '' })
   const clear = new MiniElement('button', { kxedRangeClear: '' })
+  const startText = new MiniElement('span', { kxedRangeText: 'start', kxedPlaceholder: 'Start' })
+  const endText = new MiniElement('span', { kxedRangeText: 'end', kxedPlaceholder: 'End' })
   grid.append(body)
-  root.append(start, end, carrier, prev, next, title, grid, clear)
+  root.append(startText, endText, start, end, carrier, prev, next, title, grid, clear)
   const fire = (target, type, extra = {}) => handler(root, { type, target, ...extra }, '')
   // 借一次翻月再翻回铺出当月日格按钮。
   fire(next, 'click')
   fire(prev, 'click')
-  return { root, start, end, carrier, prev, next, title, body, clear, registeredEvents, fire }
+  return { root, start, end, startText, endText, carrier, prev, next, title, body, clear, registeredEvents, fire }
 }
 
 test('pure helpers shift months, build grid and sort two-click range picks', () => {
@@ -126,7 +142,7 @@ test('pure helpers shift months, build grid and sort two-click range picks', () 
 })
 
 test('clicking range calendar navigates months, selects sorted ranges and highlights days', () => {
-  const { root, start, end, carrier, next, title, registeredEvents, fire } = mountRange({
+  const { root, start, end, startText, endText, carrier, next, title, registeredEvents, fire } = mountRange({
     month: '2026-02',
     min: '2026-02-05',
     max: '2026-03-20',
@@ -134,8 +150,10 @@ test('clicking range calendar navigates months, selects sorted ranges and highli
   assert.deepEqual(registeredEvents, ['input', 'change', 'click', 'pointerover', 'pointerout'])
   assert.equal(title.textContent, 'Feb 2026')
   const day = (iso) => root.querySelector(`button[data-kxed-range-date="${iso}"]`)
+  const stops = () => root.querySelectorAll('button[data-kxed-range-date]').filter((cell) => cell.tabIndex === 0)
   assert.equal(day('2026-02-04').disabled, true)
   assert.equal(day('2026-02-05').disabled, false)
+  assert.deepEqual(stops(), [day('2026-02-05')], 'nothing selected: the first enabled day is the only tab stop')
 
   // 第一次点 2026-02-12 设为起点，第二次点更早的 2026-02-08 自动排序为 08..12。
   fire(day('2026-02-12'), 'click')
@@ -151,6 +169,8 @@ test('clicking range calendar navigates months, selects sorted ranges and highli
   assert.equal(day('2026-02-10').dataset.kxedInRange, 'true')
   assert.equal(day('2026-02-12').dataset.kxedRangeEdge, 'end')
   assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+  assert.deepEqual([startText.textContent, endText.textContent], ['2026-02-08', '2026-02-12'])
+  assert.deepEqual(stops(), [day('2026-02-08')], 'the selected start is the only tab stop')
 
   // 翻到下月，2026-03-21 超过 max 被禁用。
   fire(next, 'click')
@@ -159,8 +179,8 @@ test('clicking range calendar navigates months, selects sorted ranges and highli
   assert.equal(day('2026-03-21').disabled, true)
 })
 
-test('manual text edits, single-end disable and static clear button stay synchronized', () => {
-  const { root, start, end, carrier, clear, fire } = mountRange({ month: '2026-02' })
+test('restored part values, single-end disable and static clear button stay synchronized', () => {
+  const { root, start, end, startText, carrier, clear, fire } = mountRange({ month: '2026-02' })
   start.value = '2026-02-03'
   fire(start, 'input')
   end.value = '2026-02-07'
@@ -178,6 +198,8 @@ test('manual text edits, single-end disable and static clear button stay synchro
   assert.equal(start.value, '')
   assert.equal(end.value, '')
   assert.equal(carrier.value, '')
+  assert.equal(startText.textContent, 'Start')
+  assert.equal(startText.classList.contains('kxed-date-input-placeholder'), true)
 })
 
 test('clicking a preset button writes start/end inputs, dispatches input/change and syncs carrier offline', () => {

@@ -5,7 +5,9 @@ use super::days::render_blank;
 use super::{
     render_header, render_static_title, Calendar, CalendarLevel, CalendarOptions, CivilMonth,
 };
+use crate::sdui::fields::native::civil;
 use crate::sdui::fields::native::level::{decade_start, PanelView};
+use crate::sdui::fields::native::picker_input::{tab_stop, tabindex};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{
     render_to_string, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt,
@@ -64,10 +66,17 @@ impl Calendar {
     }
 
     pub(super) fn render_months_grid(&self, year: i32, sink: &mut RenderSink<'_>) {
+        let stop = tab_stop(
+            (1..=12)
+                .filter_map(|number| CivilMonth::new(year, number))
+                .map(|month| (month, self.month_blocked(month))),
+            self.selected.map(CivilMonth::of),
+            Some(CivilMonth::of(civil::today_utc())),
+        );
         let cells: Vec<String> = (1..=12)
             .map(|number| {
                 render_to_string(|s| match CivilMonth::new(year, number) {
-                    Some(month) => self.render_month_cell(month, s),
+                    Some(month) => self.render_month_cell(month, stop == Some(month), s),
                     None => render_blank(s),
                 })
             })
@@ -75,21 +84,24 @@ impl Calendar {
         render_grid(&format!("{year:04}"), &cells, sink);
     }
 
-    fn render_month_cell(&self, month: CivilMonth, sink: &mut RenderSink<'_>) {
+    fn month_blocked(&self, month: CivilMonth) -> bool {
         let ordinal = month.ordinal();
-        let blocked = self
-            .min
+        self.min
             .is_some_and(|min| ordinal < CivilMonth::of(min).ordinal())
             || self
                 .max
-                .is_some_and(|max| ordinal > CivilMonth::of(max).ordinal());
+                .is_some_and(|max| ordinal > CivilMonth::of(max).ordinal())
+    }
+
+    fn render_month_cell(&self, month: CivilMonth, stop: bool, sink: &mut RenderSink<'_>) {
+        let blocked = self.month_blocked(month);
         let selected = self.selected.map(CivilMonth::of) == Some(month);
         let content = &self.months[(month.month - 1) as usize];
         let attrs = if self.level == CalendarLevel::Month {
             let value = format!("{:04}-{:02}", month.year, month.month);
-            self.pick_button_attrs(CALENDAR_PERIOD, &value, selected, blocked)
+            self.pick_button_attrs(CALENDAR_PERIOD, &value, selected, blocked, stop)
         } else {
-            self.drill_attrs(Value::from(ordinal), selected, blocked)
+            self.drill_attrs(Value::from(month.ordinal()), selected, blocked, stop)
         };
         sink.render(view! {
             <td class={ElementKind::CALENDAR_CELL.default_classes()}>
@@ -135,11 +147,18 @@ impl Calendar {
 
     pub(super) fn render_years_grid(&self, year: i32, sink: &mut RenderSink<'_>) {
         let start = decade_start(year);
+        let years = (start - 1..=start + 10).filter(|entry| (FIRST_YEAR..=LAST_YEAR).contains(entry));
+        let stop = tab_stop(
+            years.map(|entry| (entry, self.year_blocked(entry))),
+            self.selected.map(|date| date.year),
+            Some(civil::today_utc().year),
+        );
         let cells: Vec<String> = (start - 1..=start + 10)
             .map(|entry| {
                 render_to_string(|s| {
                     if (FIRST_YEAR..=LAST_YEAR).contains(&entry) {
-                        self.render_year_cell(entry, entry < start || entry > start + 9, s);
+                        let outside = entry < start || entry > start + 9;
+                        self.render_year_cell(entry, outside, stop == Some(entry), s);
                     } else {
                         render_blank(s);
                     }
@@ -149,18 +168,22 @@ impl Calendar {
         render_grid(&decade_label(start), &cells, sink);
     }
 
-    fn render_year_cell(&self, year: i32, outside: bool, sink: &mut RenderSink<'_>) {
-        let blocked = self.min.is_some_and(|min| year < min.year)
-            || self.max.is_some_and(|max| year > max.year);
+    fn year_blocked(&self, year: i32) -> bool {
+        self.min.is_some_and(|min| year < min.year) || self.max.is_some_and(|max| year > max.year)
+    }
+
+    fn render_year_cell(&self, year: i32, outside: bool, stop: bool, sink: &mut RenderSink<'_>) {
+        let blocked = self.year_blocked(year);
         let selected = self.selected.is_some_and(|date| date.year == year);
         let content = format!("{year:04}");
         let mut attrs = if self.level == CalendarLevel::Year {
-            self.pick_button_attrs(CALENDAR_PERIOD, &content, selected, blocked)
+            self.pick_button_attrs(CALENDAR_PERIOD, &content, selected, blocked, stop)
         } else {
             self.drill_attrs(
                 Value::from(PanelView::months_value(year)),
                 selected,
                 blocked,
+                stop,
             )
         };
         if outside {
@@ -174,7 +197,7 @@ impl Calendar {
     }
 
     /// 下钻按钮只改面板状态，不改字段值；越界的整月或整年同样不可进入。
-    fn drill_attrs(&self, value: Value, selected: bool, blocked: bool) -> AttrBag {
+    fn drill_attrs(&self, value: Value, selected: bool, blocked: bool, stop: bool) -> AttrBag {
         let attrs = if blocked {
             AttrBag::new()
                 .attr("type", "button")
@@ -183,7 +206,7 @@ impl Calendar {
         } else {
             self.view_button_attrs(CALENDAR_PERIOD, value)
         };
-        attrs.aria("selected", if selected { "true" } else { "false" })
+        tabindex(attrs, stop).aria("selected", if selected { "true" } else { "false" })
     }
 }
 

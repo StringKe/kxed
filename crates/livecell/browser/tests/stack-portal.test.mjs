@@ -134,8 +134,8 @@ test('a failed form bundle retries on focus and keeps the original input and its
 for (const [picker, field, option, expected] of [
   ['custom-select', '<input id="value" type="hidden" data-kxed-select-input><span data-kxed-select-label></span>', 'role="option" data-kxed-value="oak"', 'oak'],
   ['color-picker', '<input id="value" class="kxed-color-input">', 'data-kxed-color-swatch="#112233"', '#112233'],
-  ['time-picker', '<div class="kxed-input-wrap"><input id="value" class="kxed-input"></div>', 'data-kxed-time-preset="12:30"', '12:30'],
-  ['date-picker', '<div class="kxed-input-wrap"><input id="value" class="kxed-input"></div>', 'data-kxed-time-preset="2026-04-10"', '2026-04-10'],
+  ['time-picker', '<div class="kxed-input-wrap"><input id="value" type="text" hidden data-kxed-carrier></div>', 'data-kxed-time-preset="12:30"', '12:30'],
+  ['date-picker', '<div class="kxed-input-wrap"><input id="value" type="text" hidden data-kxed-carrier></div>', 'data-kxed-time-preset="2026-04-10"', '2026-04-10'],
 ]) {
   test(`${picker} retries its directives on pointerdown without deferring or replacing the working Alpine picker`, async () => {
     const fields = `<div data-livecell-${picker} x-data="kxedPicker()">

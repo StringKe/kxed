@@ -1,13 +1,12 @@
 use super::DateRangeFilter;
 use crate::sdui::fields::native::{
-    calendar_slide_motion, initial_month, month_key, month_names, render_calendar_core, DateRange,
+    calendar_slide_motion, initial_month, month_key, month_names, render_calendar_core,
+    render_range_text, render_trigger, trigger_base, DateRange, RangePart,
 };
 use crate::sdui::icons;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{PreparedFilter, TableFilter};
 use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
-
-const ISO_DATE_PATTERN: &str = r"\d{4}-\d{2}-\d{2}";
 
 impl DateRangeFilter {
     pub(super) fn render_control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
@@ -19,7 +18,7 @@ impl DateRangeFilter {
         let end_key = self.end_key();
         let from_val = filter.text(&start_key);
         let to_val = filter.text(&end_key);
-        let range = DateRange::new(from_val, to_val);
+        let range = DateRange::new(from_val.clone(), to_val.clone());
         let month = initial_month(&range);
         let month_json =
             serde_json::to_string(&month_names(ctx)).unwrap_or_else(|_| "[]".to_string());
@@ -27,12 +26,9 @@ impl DateRangeFilter {
             "kxed-filter-date-{}-calendar",
             filter.field_name(&start_key).replace(['$', '.'], "-")
         );
-        let from_label = self.from_label.get(ctx);
-        let to_label = self.to_label.get(ctx);
         let from_ph = ctx.sdui("sdui-date-from-placeholder");
         let to_ph = ctx.sdui("sdui-date-to-placeholder");
         let sep_text = ctx.sdui("sdui-range-to");
-        let open_label = ctx.sdui("sdui-calendar-open");
         let clear_label = ctx.sdui("sdui-clear");
         let active = filter.is_active();
         // 清除键保持可聚焦：有键盘替代操作后照 Mantine 改成 tabindex -1 加 aria-hidden。
@@ -70,19 +66,40 @@ impl DateRangeFilter {
             panel_attrs = panel_attrs.class("kxed-range-calendar-split");
         }
 
-        let trigger_attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(ElementKind::DATE_TRIGGER.default_classes())
-            .attr("x-on:click", "open = !open")
-            .attr("x-bind:aria-expanded", "open")
-            .aria("controls", &panel_id)
-            .aria("label", &open_label);
-
+        let trigger_attrs = trigger_base(
+            AttrBag::new()
+                .class(ElementKind::INPUT.default_classes())
+                .aria("label", self.label(ctx)),
+            &panel_id,
+            true,
+        );
+        let from = RangePart {
+            role: "start",
+            value: &from_val,
+            placeholder: &from_ph,
+            disabled: false,
+            readonly: false,
+        };
+        let to = RangePart {
+            role: "end",
+            value: &to_val,
+            placeholder: &to_ph,
+            disabled: false,
+            readonly: false,
+        };
+        let trigger_view = Lazy::new(|s: &mut RenderSink<'_>| {
+            render_trigger(
+                &trigger_attrs,
+                icons::calendar(),
+                |s| render_range_text(&from, &sep_text, &to, s),
+                s,
+            );
+        });
         let from_view = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.write_part_input(filter, &start_key, "start", &from_label, &from_ph, s);
+            from.render_state(self.part_wire(filter, &start_key), s);
         });
         let to_view = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.write_part_input(filter, &end_key, "end", &to_label, &to_ph, s);
+            to.render_state(self.part_wire(filter, &end_key), s);
         });
         let presets_view = Lazy::new(|s: &mut RenderSink<'_>| {
             self.write_presets_sidebar(filter, s);
@@ -94,13 +111,10 @@ impl DateRangeFilter {
         sink.render(crate::view! {
             <div ..&root_attrs>
                 <div class={ElementKind::INPUT_WRAP.default_classes()}>
-                    <div class="kxed-date-range">
-                        {&from_view}
-                        <span class="kxed-date-range-separator" aria-hidden="true">{&sep_text}</span>
-                        {&to_view}
-                        {&clear}
-                    </div>
-                    <button ..&trigger_attrs>{icons::calendar()}</button>
+                    {&trigger_view}
+                    {&clear}
+                    {&from_view}
+                    {&to_view}
                 </div>
                 <div ..&panel_attrs>
                     @if has_presets {
@@ -112,32 +126,14 @@ impl DateRangeFilter {
         });
     }
 
-    fn write_part_input(
-        &self,
-        filter: &PreparedFilter<'_>,
-        key: &str,
-        role: &str,
-        label: &str,
-        placeholder: &str,
-        sink: &mut RenderSink<'_>,
-    ) {
-        let mut attrs = AttrBag::new()
-            .class(ElementKind::INPUT.default_classes())
-            .attr("type", "text")
-            .attr("autocomplete", "off")
-            .attr("pattern", ISO_DATE_PATTERN)
-            .attr("value", filter.text(key))
-            .attr("placeholder", placeholder)
-            .aria("label", label)
-            .data("kxed-range-part", role)
-            .data("livecell-model", filter.target(key))
-            .attr("x-on:focus", "open = true")
-            .attr("x-on:click", "open = true");
-        // 面板排布没有提交按钮：选定或改写日期就要回传；草稿排布由「查询」统一提交。
-        if !filter.is_drafting() {
-            attrs = attrs.data("livecell-events", "change");
+    /// 两端各绑一个筛选 key。面板排布没有提交按钮，选定日期就要回传；草稿排布由「查询」统一提交。
+    fn part_wire(&self, filter: &PreparedFilter<'_>, key: &str) -> AttrBag {
+        let attrs = AttrBag::new().data("livecell-model", filter.target(key));
+        if filter.is_drafting() {
+            attrs
+        } else {
+            attrs.data("livecell-events", "change")
         }
-        sink.render(crate::view! { <input ..attrs> });
     }
 
     fn write_presets_sidebar(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {

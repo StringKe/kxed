@@ -234,6 +234,17 @@
 
 ### 变更
 
+- **Livecell 日期一族的输入框改为按钮（`kxed-livecell`：`sdui`、`table`）**。`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与表格的 `DateRangeFilter` 整个输入框是 `<button class="kxed-date-input">`，点击、Enter 或 Space 打开浮层，不能键入；按钮里显示格式化文字，真实值在隐藏载体 `{name}-value` 里提交。右侧图标区画日历或时钟图标，宽 `calc(var(--kxed-input-height) - 2px)`、取 `--kxed-muted`、不接指针。`DateTimePicker` 的显示文字按服务端时间显示规则写成 `2026-09-05 14:30`。月历的日、月、年格子、区间月历与时间面板每一列只有一个 `tabindex="0"` 停靠格（已选、今天、第一个可用），方向键移动停靠格，Esc 关闭后焦点回到按钮。只读的按钮外观不变、打不开浮层；禁用沿用字段外壳的禁用外观。
+
+  | 旧用法或旧外观 | 新 | 保留旧行为 |
+  | --- | --- | --- |
+  | 日期输入框可键入 ISO 值，聚焦即展开浮层 | 输入框是按钮，点击、Enter 或 Space 才展开，不能键入 | 无；要键入的场景用 `TextInput` 加 `date` 规则 |
+  | 输入框旁的独立日历键 `.kxed-date-trigger`、`ElementKind::DATE_TRIGGER` | 删除，图标画在输入框右侧图标区 | 无 |
+  | `DatePicker::calendar_open_label`（及文案键 `sdui-calendar-open`） | 删除，按钮的名字取字段标签 | 无 |
+  | `RangePicker::start_label`/`end_label`、`DateRangeFilter::labels`（及文案键 `sdui-range-start`、`sdui-range-end`、`sdui-date-from`、`sdui-date-to`） | 删除，起止两端只是按钮里的文字，空的一端显示 `start_placeholder`/`end_placeholder` | 无 |
+  | `DateTimePicker` 显示 `2026-09-05T14:30` | 显示 `2026-09-05 14:30`，提交值不变 | 无 |
+  | 按 `input.kxed-input`、`input[data-kxed-range-part]` 的 `id` 找日期控件 | 按钮 `id` 取字段名，值在 `#{name}-value`（`data-kxed-carrier`）里；区间两端的 `data-kxed-range-part` 成为隐藏状态框 | 改选择器 |
+
 - **Livecell 密码显示键统一为一个部件（`kxed-livecell`：`sdui`）**。SDUI 的 `revealable` 与账户页 `AccountInput` 共用同一个 subtle gray 正方形 ActionIcon，边长按字段档位 xs 到 xl 为 22/26/28/32/40px，图标 16/20/22/24/28px，放在输入框外框以内的 section 里居中，无底色。显示键默认可聚焦，不再写 `tabindex="-1"`，这是 kxed 的选择，对应 Mantine 的 `visibilityToggleFocusable=true`（Mantine 自己默认 `-1`）；鼠标点击后焦点留在输入框。输入框禁用时不再渲染显示键。删除 `ElementKind::PASSWORD_REVEAL`、`.kxed-password-reveal`、`.kxed-password-toggle` 与 `.kxed-affix > .kxed-button` 规则。
 
 - **Livecell 按钮的变体与颜色改为 Mantine Button 的写法（`kxed-livecell`：`sdui`、`fly`）**。`Variant` 改为 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`，以及画成按钮的 `Link`）什么都不写时是主色实心按钮。新增变体简写 `.variant_default()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。类名统一为 `kxed-button-<variant>`，按钮按下不再加深底色，禁用态边框透明。确认弹窗与 Popconfirm 的确认按钮不再在触发按钮为中性时改用主色，直接继承触发按钮的颜色（默认即主色）。框架生成的界面在需要中性外观的位置显式指定变体：取消、返回、重试、刷新、筛选与回收站切换用 `Default`，行内删除、工具栏图标键与「更多」菜单用灰色 `Subtle`，新建与编辑入口用 `Filled`。调用方显式写的变体与尺寸总是照画，框架不再改写：页头「至多一个实心主按钮」的自动降级已删除，带确认的页头动作也不再按颜色改成描边。没写变体或尺寸的按钮类控件按所在位置取默认，对应 Mantine 用 theme 或 context 换组件 defaultProps 的做法：解析顺序是调用方显式值、位置默认、`Filled` / `Md`。位置有两个，不分控件类型，也不分 SDUI 与 Fly：页头动作区（`PageHeader`、`PageLayout` 页头、`ResourcePage`）默认 `Default`；表格行内（`Table::row_actions`、`ActionSet::row`、Fly 资源行内操作）默认小号 `Subtle`（颜色照调用方，没写是主色）。位置由渲染它的容器写进 `ClosureCtx`（新增 `PositionDefault::TABLE_ROW` / `PAGE_HEADER` 与 `ClosureCtx::at_position`、`without_position`、`position`）；Popconfirm、Modal、Drawer、Popover 面板与下拉菜单面板不继承触发按钮所在的位置。下拉菜单项不是按钮，不再带 `kxed-button-<variant>` 类与尺寸属性（`ActionChrome::menu_item`）。`ActionChrome` 的 `variant` 与 `size` 因此改为 `Option`。`Default` 变体不显示颜色，所以只写了 `.color(Color::Danger)` 的资源动作在页头是中性按钮、在行内是红色 subtle；要在页头显示颜色就显式写变体，例如 `.variant(Variant::Filled).color(Color::Danger)`。

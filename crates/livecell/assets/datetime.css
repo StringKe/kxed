@@ -1,4 +1,4 @@
-/* 日期、日期时间与区间选择器的样式契约：单行起止输入框配合弹出月历，筛选快捷预设收进弹层左侧面板。 */
+/* 日期、日期时间、时间与区间选择器：输入框本身是打开浮层的按钮，弹出月历或时间面板，筛选快捷预设收进弹层左侧面板。 */
 
 .kxed-date-picker {
   position: relative;
@@ -9,32 +9,48 @@
   width: 100%;
 }
 
-.kxed-date-trigger {
-  display: inline-flex;
-  flex: none;
+/* 文字靠左单行省略；右侧图标区宽为控件高减 2px、dimmed 色、不接指针，点击落在按钮上。禁用沿用字段外壳，只读不换外观、只换默认光标。 */
+.kxed-date-input {
+  position: relative;
+  display: flex;
   align-items: center;
-  border: 0;
-  padding: 0 var(--kxed-space-2);
-  background: transparent;
-  color: var(--kxed-muted);
-  font: inherit;
-  font-size: var(--kxed-font-size-md);
+  padding-inline-end: calc(var(--kxed-input-height) - 2px);
+  text-align: start;
   cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-date-trigger:hover:not(:disabled) {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
-}
-
-.kxed-date-trigger:disabled {
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-.kxed-input-wrap:has(> .kxed-input[readonly]) .kxed-date-trigger:disabled {
+.kxed-date-input[data-kxed-readonly="true"] {
   cursor: default;
+}
+
+.kxed-date-input-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 占位是普通文字节点，不像 ::placeholder 那样免于 4.5:1 对比度要求，取 muted。 */
+.kxed-date-input-placeholder {
+  color: var(--kxed-muted);
+}
+
+.kxed-date-input-section {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--kxed-input-height) - 2px);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-md);
+  pointer-events: none;
+}
+
+.kxed-field-invalid :is(.kxed-date-input-placeholder, .kxed-date-input-section) {
+  color: var(--kxed-danger);
 }
 
 .kxed-calendar {
@@ -241,52 +257,34 @@ button.kxed-calendar-title:hover,
   color: var(--kxed-muted);
 }
 
-:is(.kxed-date-trigger, button.kxed-calendar-title, .kxed-calendar-nav, .kxed-calendar-day, .kxed-date-range-clear, .kxed-range-preset-item):focus-visible {
+:is(button.kxed-calendar-title, .kxed-calendar-nav, .kxed-calendar-day, .kxed-date-range-clear, .kxed-range-preset-item):focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
 .kxed-date-range {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
-.kxed-date-range > input[data-kxed-range-part] {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  padding-inline: 0;
-  background: transparent;
-  font-size: var(--kxed-font-size-xs);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
+.kxed-date-range-separator {
+  padding: 0 var(--kxed-space-1);
 }
 
 .kxed-query-filter .kxed-date-range-separator {
   padding: 0;
 }
 
-.kxed-query-filter .kxed-date-trigger {
-  padding: 0 var(--kxed-space-1);
+/* 清除键排在图标区左侧：叠在按钮右端，按钮为它让出一个控件高的宽度。 */
+.kxed-date-input:has(+ .kxed-date-range-clear) {
+  padding-inline-end: calc(2 * var(--kxed-input-height) - 2px);
 }
 
-.kxed-input-wrap:has(.kxed-date-range > input[data-kxed-range-part="start"]:disabled):has(.kxed-date-range > input[data-kxed-range-part="end"]:disabled) {
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-  opacity: 0.6;
-}
-
-.kxed-date-range > input[data-kxed-range-part]:disabled {
-  color: var(--kxed-disabled-color);
-}
-
-.kxed-date-range-separator {
+.kxed-date-input + .kxed-date-range-clear {
+  position: relative;
   flex: none;
-  padding: 0 var(--kxed-space-1);
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
+  align-self: center;
+  margin-inline-start: calc(2px - var(--kxed-input-height) - var(--kxed-close-size));
+  margin-inline-end: calc(var(--kxed-input-height) - 2px);
 }
 
 @media (max-width: 40rem) {

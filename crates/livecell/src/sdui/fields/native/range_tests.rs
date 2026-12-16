@@ -31,8 +31,16 @@ fn errors(field: &RangePicker, state: Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn trigger(html: &str) -> &str {
+    let at = html
+        .find("kxed-date-input\"")
+        .unwrap_or_else(|| panic!("no date trigger: {html}"));
+    let start = html[..at].rfind("<button").unwrap();
+    &html[start..start + html[start..].find("</button>").unwrap()]
+}
+
 #[test]
-fn two_text_controls_and_custom_calendar_edit_one_carrier() {
+fn a_button_trigger_shows_both_dates_and_hidden_state_feeds_one_carrier() {
     let html = render_with(
         &RangePicker::make("stay").label("Stay"),
         json!({"stay": "2026-01-05/2026-01-10"}),
@@ -44,16 +52,25 @@ fn two_text_controls_and_custom_calendar_edit_one_carrier() {
     assert!(html.contains("data-kxed-range-edge=\"start\""), "{html}");
     assert!(html.contains("data-kxed-range-edge=\"end\""), "{html}");
     assert!(html.contains("data-kxed-in-range=\"true\""), "{html}");
+    let button = trigger(&html);
+    assert!(button.contains("id=\"stay\""), "{button}");
+    assert!(button.contains("type=\"button\""), "{button}");
+    assert!(button.contains("aria-haspopup=\"dialog\""), "{button}");
+    assert!(button.contains("x-on:click=\"open = !open\""), "{button}");
+    assert!(
+        button.contains("data-kxed-range-text=\"start\" data-kxed-placeholder=\"Start date\""),
+        "{button}"
+    );
+    assert!(button.contains("-->2026-01-05<!--"), "{button}");
+    assert!(button.contains("-->2026-01-10<!--"), "{button}");
+    assert!(button.contains("kxed-date-input-section"), "{button}");
     let start = input(&html, "data-kxed-range-part=\"start\"");
     let end = input(&html, "data-kxed-range-part=\"end\"");
     let carrier = input(&html, "data-kxed-carrier");
-    assert!(start.contains("id=\"stay\""), "{start}");
-    assert!(start.contains("type=\"text\""), "{start}");
-    assert!(start.contains("autocomplete=\"off\""), "{start}");
+    for part in [start, end, carrier] {
+        assert!(part.contains(" hidden"), "{part}");
+    }
     assert!(start.contains("value=\"2026-01-05\""), "{start}");
-    assert!(start.contains("aria-label=\"Start date\""), "{start}");
-    assert!(end.contains("id=\"stay-end\""), "{end}");
-    assert!(end.contains("type=\"text\""), "{end}");
     assert!(end.contains("value=\"2026-01-10\""), "{end}");
     assert!(
         carrier.contains("value=\"2026-01-05/2026-01-10\""),
@@ -130,6 +147,9 @@ fn clearing_needs_a_value_and_an_editable_field() {
     assert!(!disabled.contains(clear), "{disabled}");
     assert!(input(&disabled, "range-part=\"start\"").contains(" disabled"));
     assert!(input(&disabled, "range-part=\"end\"").contains(" disabled"));
+    let button = trigger(&disabled);
+    assert!(button.contains(" disabled"), "{button}");
+    assert!(!button.contains("x-on:click"), "{button}");
     let plain = render_with(&RangePicker::make("stay"), state, false);
     assert!(!plain.contains(clear), "{plain}");
 }
@@ -165,6 +185,10 @@ fn one_end_can_be_disabled_on_its_own() {
     assert!(
         !input(&html, "range-part=\"end\"").contains(" disabled"),
         "{html}"
+    );
+    assert!(
+        !trigger(&html).contains(" disabled"),
+        "one open end keeps the trigger usable"
     );
 }
 

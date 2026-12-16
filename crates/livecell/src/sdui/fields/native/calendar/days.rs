@@ -2,6 +2,8 @@
 
 use super::{render_header, CalendarOptions};
 use super::{Calendar, CivilDate, CivilMonth, PanelView};
+use crate::sdui::fields::native::civil;
+use crate::sdui::fields::native::picker_input::{tab_stop, tabindex};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsrExt};
 use serde_json::{json, Value};
@@ -65,6 +67,13 @@ impl Calendar {
 
     pub(super) fn render_days_grid(&self, month: CivilMonth, sink: &mut RenderSink<'_>) {
         let title = self.title(month);
+        let stop = tab_stop(
+            (1..=month.length())
+                .filter_map(|day| month.day(day))
+                .map(|date| (date, self.day_blocked(date))),
+            self.selected,
+            Some(civil::today_utc()),
+        );
         let columns: Vec<(u32, &str)> = (0..7)
             .map(|column| {
                 let index = ((self.first_column + column) % 7) as usize;
@@ -81,13 +90,19 @@ impl Calendar {
                     </tr>
                 </thead>
                 <tbody>
-                    {Lazy::new(|s| self.render_weeks(month, s))}
+                    {Lazy::new(|s| self.render_weeks(month, stop, s))}
                 </tbody>
             </table>
         });
     }
 
-    fn render_weeks(&self, month: CivilMonth, sink: &mut RenderSink<'_>) {
+    fn day_blocked(&self, date: CivilDate) -> bool {
+        self.min.is_some_and(|min| date < min)
+            || self.max.is_some_and(|max| date > max)
+            || self.disabled.iter().any(|entry| entry == &date.iso())
+    }
+
+    fn render_weeks(&self, month: CivilMonth, stop: Option<CivilDate>, sink: &mut RenderSink<'_>) {
         let first = month.day(1).map(CivilDate::weekday).unwrap_or(0);
         let lead = (first + 7 - self.first_column) % 7;
         let mut slots: Vec<Option<u32>> = vec![None; lead as usize];
@@ -101,7 +116,7 @@ impl Calendar {
                     {Lazy::new(|s| {
                         for slot in week {
                             match slot {
-                                Some(day) => self.render_cell(month, *day, s),
+                                Some(day) => self.render_cell(month, *day, stop, s),
                                 None => render_blank(s),
                             }
                         }
@@ -111,16 +126,20 @@ impl Calendar {
         }
     }
 
-    fn render_cell(&self, month: CivilMonth, day: u32, sink: &mut RenderSink<'_>) {
+    fn render_cell(
+        &self,
+        month: CivilMonth,
+        day: u32,
+        stop: Option<CivilDate>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let Some(date) = month.day(day) else {
             render_blank(sink);
             return;
         };
         let iso = date.iso();
         let selected = self.selected == Some(date);
-        let blocked = self.min.is_some_and(|min| date < min)
-            || self.max.is_some_and(|max| date > max)
-            || self.disabled.iter().any(|entry| entry == &iso);
+        let blocked = self.day_blocked(date);
         // 日期时间字段选日只发日期：时刻由服务端取应用那一刻的值，展示的时刻只在当前值没有时刻时兜底。
         let (action, params, label) = match &self.time {
             Some(time) => (
@@ -134,7 +153,7 @@ impl Calendar {
                 iso.clone(),
             ),
         };
-        let mut button = AttrBag::new()
+        let mut button = tabindex(AttrBag::new(), stop == Some(date))
             .attr("type", "button")
             .class(ElementKind::CALENDAR_DAY.default_classes())
             .aria("selected", if selected { "true" } else { "false" });

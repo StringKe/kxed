@@ -156,8 +156,6 @@ sdui-filter-op-prefix = Starts with
 sdui-filter-op-contains = Contains
 sdui-filter-op-is-null = Is empty
 sdui-filter-op-is-not-null = Is not empty
-sdui-date-from = From
-sdui-date-to = To
 sdui-date-from-placeholder = Start date
 sdui-date-to-placeholder = End date
 sdui-date-pick = Select date
@@ -300,8 +298,6 @@ sdui-transfer-select-all = Select all { $title }
 sdui-transfer-search = Search { $title }
 sdui-transfer-move-to = Move to { $title }
 sdui-pin-cell = Character { $index } of { $length }
-sdui-range-start = Start date
-sdui-range-end = End date
 sdui-range-to = to
 sdui-range-preset-today = Today
 sdui-range-preset-yesterday = Yesterday
@@ -348,7 +344,6 @@ sdui-markdown-quote-symbol = Quote
 
 ## Calendar
 
-sdui-calendar-open = Calendar
 sdui-calendar-previous-month = Previous month
 sdui-calendar-next-month = Next month
 sdui-calendar-choose-month = Choose month

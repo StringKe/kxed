@@ -113,14 +113,6 @@ macro_rules! temporal_builders {
                 self
             }
 
-            pub fn calendar_open_label(
-                mut self,
-                label: impl $crate::sdui::IntoClosure<String>,
-            ) -> Self {
-                self.temporal.calendar.open_label = label.into_closure();
-                self
-            }
-
             pub fn previous_month_label(
                 mut self,
                 label: impl $crate::sdui::IntoClosure<String>,

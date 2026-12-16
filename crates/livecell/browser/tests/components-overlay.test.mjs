@@ -319,26 +319,63 @@ test('kxedPicker focuses search on open, roams options with arrow keys, isolates
 })
 
 test('calendar grid roams across days with arrow, Home and End keys and skips disabled cells', async () => {
-  const days = Array.from({ length: 9 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 1}" ${i === 2 ? 'disabled' : ''}>${i + 1}</button>`).join('')
+  const days = Array.from({ length: 9 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 1}" tabindex="${i === 1 ? 0 : -1}" ${i === 2 ? 'disabled' : ''}>${i + 1}</button>`).join('')
   const body = `
     <div class="kxed-date-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
-      <div class="kxed-input-wrap"><input id="date-in" class="kxed-input" x-on:focus="open = true"><button id="date-btn" type="button" class="kxed-date-trigger" x-on:click="open = !open">cal</button></div>
+      <div class="kxed-input-wrap"><button id="date-btn" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span data-kxed-date-text>2026-04-02</span></button><input type="text" hidden data-kxed-carrier value="2026-04-02"></div>
       <div id="cal" class="kxed-calendar" data-kxed-calendar-view="day" x-show="open">${days}</div>
     </div>`
+  const stops = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#cal [tabindex="0"]'), (cell) => cell.id))
   await within(body, async (page) => {
     await page.focus('#date-btn')
-    await page.click('#date-btn')
+    await page.keyboard.press('Enter')
     await focused(page, 'd2')
     await page.keyboard.press('ArrowRight')
     await focused(page, 'd4')
+    assert.deepEqual(await stops(page), ['d4'], 'arrow keys move the single tab stop with focus')
     await page.keyboard.press('Home')
     await focused(page, 'd1')
     await page.keyboard.press('ArrowDown')
     await focused(page, 'd8')
     await page.keyboard.press('End')
     await focused(page, 'd9')
+    assert.deepEqual(await stops(page), ['d9'])
     await page.keyboard.press('Escape')
     await shown(page, '#cal', false)
     await focused(page, 'date-btn')
+    await page.keyboard.press(' ')
+    await shown(page, '#cal', true)
+    await focused(page, 'd9')
+    await page.keyboard.press('Escape')
+    await focused(page, 'date-btn')
+  })
+})
+
+test('time panel columns hold one tab stop each and move it with arrow, Home and End keys', async () => {
+  const hours = [0, 1, 2, 3].map((h) => `<button id="h${h}" type="button" class="kxed-time-cell" data-kxed-time-part="hour" data-kxed-time-value="0${h}" aria-selected="${h === 0}" tabindex="${h === 0 ? 0 : -1}" ${h === 2 ? 'disabled' : ''}>0${h}</button>`).join('')
+  const body = `
+    <div class="kxed-date-picker kxed-time-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
+      <div class="kxed-input-wrap"><button id="time-btn" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span data-kxed-date-text>00:00</span></button></div>
+      <div id="tp" class="kxed-picker-popup kxed-time-panel" x-show="open"><div class="kxed-time-col-list">${hours}</div></div>
+    </div>`
+  const stops = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#tp [tabindex="0"]'), (cell) => cell.id))
+  await within(body, async (page) => {
+    await page.focus('#time-btn')
+    await page.keyboard.press('Enter')
+    await shown(page, '#tp', true)
+    await page.keyboard.press('Tab')
+    await focused(page, 'h0')
+    await page.keyboard.press('ArrowDown')
+    await focused(page, 'h1')
+    await page.keyboard.press('ArrowDown')
+    await focused(page, 'h3')
+    assert.deepEqual(await stops(page), ['h3'], 'disabled cells are skipped and the tab stop follows focus')
+    await page.keyboard.press('Home')
+    await focused(page, 'h0')
+    await page.keyboard.press('End')
+    await focused(page, 'h3')
+    await page.keyboard.press('Escape')
+    await shown(page, '#tp', false)
+    await focused(page, 'time-btn')
   })
 })

@@ -14,8 +14,6 @@ use std::time::SystemTime;
 pub struct DateRangeFilter {
     key: String,
     label: Option<Closure<String>>,
-    from_label: Closure<String>,
-    to_label: Closure<String>,
     presets: Vec<DateRangePreset>,
     tz_offset_minutes: i32,
     explicit_offset: bool,
@@ -29,8 +27,6 @@ impl DateRangeFilter {
         Self {
             key: key.into(),
             label: None,
-            from_label: crate::sdui::i18n::msg("sdui-date-from"),
-            to_label: crate::sdui::i18n::msg("sdui-date-to"),
             presets: DateRangePreset::builtin().to_vec(),
             tz_offset_minutes: 0,
             explicit_offset: false,
@@ -51,12 +47,6 @@ impl DateRangeFilter {
 
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
         self.label = Some(label.into_closure());
-        self
-    }
-
-    pub fn labels(mut self, from: impl IntoClosure<String>, to: impl IntoClosure<String>) -> Self {
-        self.from_label = from.into_closure();
-        self.to_label = to.into_closure();
         self
     }
 
