@@ -11,6 +11,7 @@ const DEPLOY: &str = "deploy/";
 pub const BOOTSTRAP: &[&str] = &[
     "KXED_ENV",
     "KXED_CONFIG_DIR",
+    "KXED_ENV_FILE",
     "KXED_LOG_FORMAT",
     "KXED_BUILD_REVISION",
     "KXED_CREDENTIALS_KEY",

@@ -18,6 +18,8 @@ impl crate::plugin::Plugin for MixedPlugin {
     ) -> Result<Vec<kxed_core::command::RouteInfo>, crate::plugin::PluginError> {
         Ok(vec![
             kxed_core::command::RouteInfo::http([axum::http::Method::GET], "/plugin-public"),
+            kxed_core::command::RouteInfo::http([axum::http::Method::GET], "/plugin-stream")
+                .long_lived(),
             kxed_core::command::RouteInfo::management([axum::http::Method::GET], "/plugin-mgmt"),
         ])
     }
@@ -49,6 +51,25 @@ async fn routes_lists_management_drain_tasks_and_public_routes_when_public_enabl
     assert_eq!(resume.len(), 1, "{table}");
     assert_eq!(resume[0]["listener"], "management");
     assert_eq!(resume[0]["method"], json!(["POST"]));
+
+    let mut json_args = ParsedArgs::new();
+    json_args.set_flag(kxed_core::command::JSON_OPTION);
+    let app_json = App::new()
+        .config(runtime_with(&[]))
+        .management_bind(management)
+        .plugin(MixedPlugin)
+        .routes(|router| {
+            router
+                .get("/a", || async { "a" })
+                .ws("/live", |_: Ws| async { Ok::<(), AppErr>(()) });
+        });
+    let doc = json_of(&ROUTES, app_json, json_args).await;
+    let long_lived = doc["long_lived_routes"].as_array().expect("long_lived_routes");
+    let paths: Vec<&str> = long_lived
+        .iter()
+        .filter_map(|row| row["path"].as_str())
+        .collect();
+    assert_eq!(paths, vec!["/live", "/plugin-stream"], "{doc}");
 }
 
 #[tokio::test]

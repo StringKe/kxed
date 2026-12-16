@@ -7,7 +7,12 @@ use std::path::{Path, PathBuf};
 
 pub(super) const ENVIRONMENT_SELECTOR: &str = "KXED_ENV";
 pub(super) const CONFIG_DIR_SELECTOR: &str = "KXED_CONFIG_DIR";
-const SELECTORS: [&str; 2] = [ENVIRONMENT_SELECTOR, CONFIG_DIR_SELECTOR];
+pub(super) const ENV_FILE_SELECTOR: &str = "KXED_ENV_FILE";
+const SELECTORS: [&str; 3] = [
+    ENVIRONMENT_SELECTOR,
+    CONFIG_DIR_SELECTOR,
+    ENV_FILE_SELECTOR,
+];
 const CONFIG_PREFIX: &str = "KXED__";
 
 /// 读过一次的 dotenv 文件：`<root>/.env` 先提供环境选择器，再作为配置层加入，不重复读盘。
@@ -21,13 +26,18 @@ impl DotenvFile {
         if !present(&path)? {
             return Ok(None);
         }
+        Self::read_required(path).map(Some)
+    }
+
+    /// 显式指定的 env 文件必须存在且可读；不存在或语法非法均 fail-closed 返回错误。
+    pub(super) fn read_required(path: PathBuf) -> Result<Self, ConfigError> {
         let lines = dotenvy::from_path_iter(&path).map_err(|error| dotenv_error(&path, error))?;
         let mut entries = Vec::new();
         for entry in lines {
             let (key, value) = entry.map_err(|error| dotenv_error(&path, error))?;
             entries.push((key, value));
         }
-        Ok(Some(Self { path, entries }))
+        Ok(Self { path, entries })
     }
 
     /// 同名键以最后一次出现为准，与配置层的合并顺序一致。

@@ -193,6 +193,18 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         })
         .collect();
     mounts.dedup();
+    let long_lived_routes: Vec<serde_json::Value> = rows
+        .iter()
+        .filter(|row| row.info.long_lived)
+        .map(|row| {
+            serde_json::json!({
+                "path": row.info.path,
+                "kind": kind_name(row.info.kind),
+                "listener": row.listener,
+                "source": row.source,
+            })
+        })
+        .collect();
     let empty_msg = match prefix.as_deref() {
         Some(p) if !p.is_empty() && !p.starts_with('/') && p != "*" => {
             format!("No routes match prefix {p:?}; route paths start with '/' (try --path /{p}).")
@@ -240,6 +252,7 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     if args.has_flag(JSON_OPTION) {
         return Ok(Output::Value(serde_json::json!({
             "items": table.to_json(),
+            "long_lived_routes": long_lived_routes,
             "unlisted_plugins": unlisted,
             "unexpanded_mounts": mounts,
         })));

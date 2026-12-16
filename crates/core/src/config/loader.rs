@@ -15,6 +15,7 @@ use std::path::PathBuf;
 pub struct ConfigLoader {
     root: Option<PathBuf>,
     config_dir: Option<PathBuf>,
+    env_file: Option<PathBuf>,
     environment: Option<String>,
     default_environment: Option<String>,
     defaults: Config,
@@ -32,6 +33,7 @@ impl ConfigLoader {
         Self {
             root: None,
             config_dir: None,
+            env_file: None,
             environment: None,
             default_environment: None,
             defaults: Config::default(),
@@ -62,6 +64,12 @@ impl ConfigLoader {
 
     pub fn config_dir(mut self, directory: impl Into<PathBuf>) -> Self {
         self.config_dir = Some(directory.into());
+        self
+    }
+
+    /// 显式指定要加载的 dotenv 文件路径（优先于 `KXED_ENV_FILE` 与默认 `<root>/.env`）；文件不存在时 fail-closed 报错。
+    pub fn env_file(mut self, path: impl Into<PathBuf>) -> Self {
+        self.env_file = Some(path.into());
         self
     }
 
@@ -104,7 +112,7 @@ impl ConfigLoader {
     /// 按 `load` 的同一规则解析出当前环境的加密配置文件与密钥，供 `credentials show` 与 `credentials update` 使用。
     #[doc(hidden)]
     pub fn credentials_file(&self) -> Result<CredentialsFile, ConfigError> {
-        let root_dotenv = self.dotenv_file(".env".into())?;
+        let root_dotenv = self.root_dotenv_file()?;
         let (environment, _) = selector::environment(
             self.environment.clone(),
             self.default_environment.clone(),
@@ -129,7 +137,7 @@ impl ConfigLoader {
             root: Some(joined.clone()),
             ..self.clone()
         };
-        let root_dotenv = loader.dotenv_file(".env".into())?;
+        let root_dotenv = loader.root_dotenv_file()?;
         let (environment, environment_source) = selector::environment(
             loader.environment.clone(),
             loader.default_environment.clone(),
@@ -178,7 +186,7 @@ impl ConfigLoader {
     }
 
     pub fn load(mut self) -> Result<ConfigRepository, ConfigError> {
-        let root_dotenv = self.dotenv_file(".env".into())?;
+        let root_dotenv = self.root_dotenv_file()?;
         let (environment, environment_source) = selector::environment(
             self.environment.take(),
             self.default_environment.take(),
@@ -274,6 +282,17 @@ impl ConfigLoader {
 
     fn root_path(&self) -> &std::path::Path {
         self.root.as_deref().unwrap_or(std::path::Path::new("."))
+    }
+
+    fn root_dotenv_file(&self) -> Result<Option<DotenvFile>, ConfigError> {
+        if let Some(path) = selector::env_file(
+            self.root.as_deref(),
+            self.env_file.as_deref(),
+            self.process_environment,
+        )? {
+            return DotenvFile::read_required(path).map(Some);
+        }
+        self.dotenv_file(".env".into())
     }
 
     fn dotenv_file(&self, name: String) -> Result<Option<DotenvFile>, ConfigError> {

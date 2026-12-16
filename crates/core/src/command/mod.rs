@@ -30,8 +30,9 @@ pub use page::{assert_page_limits, empty_page, page_of, MAX_PAGE_LIMIT, MAX_RUN_
 pub use process::{offline_state, CommandProcess};
 pub use registration::{
     assert_names, command_groups, command_registrations, is_path_segment, owner_of, CommandGroup,
-    CommandRegistration, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS,
-    JSON_OPTION, RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
+    CommandRegistration, CommandTier, COLOR_OPTION, CONFIG_DIR_OPTION, ENV_FILE_OPTION, ENV_OPTION,
+    FORCE_OPTION, GLOBAL_OPTIONS, JSON_OPTION, RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION,
+    VERBOSE_SHORT,
 };
 #[doc(hidden)]
 pub use route::RouteNames;

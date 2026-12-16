@@ -4,7 +4,16 @@ use std::collections::BTreeMap;
 use syn::LitStr;
 
 // 规则以 `kxed_core::command` 为准：这里的副本只为把错误标在字段上（kxed-macros 不能依赖 kxed-core），展开里另有 `assert_names` 的编译期断言，`docs-check` 的 command_reserved 核对副本与 core 逐项相同。
-const GLOBAL_OPTIONS: [&str; 6] = ["json", "color", "env", "verbose", "help", "version"];
+const GLOBAL_OPTIONS: [&str; 8] = [
+    "json",
+    "color",
+    "env",
+    "config-dir",
+    "env-file",
+    "verbose",
+    "help",
+    "version",
+];
 const RESERVED_SHORTS: [char; 3] = ['v', 'h', 'V'];
 const RESERVED_ROOTS: [&str; 2] = ["serve", "help"];
 const FORCE_OPTION: &str = "force";

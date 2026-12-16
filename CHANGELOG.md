@@ -6,6 +6,12 @@
 
 ### 新增
 
+- **CLI 运维协议增强、`ServiceUnitExtras` 模板扩展与长连接路由导出（`kxed-core`、`kxed-cli-ops`、`kxed-plugins`、`kxed`）**。
+  - `drain --resume` 新增可选 `--allow-shutting-down` 标志（默认不传时 HTTP 409 仍以退出码 69 失败以保持兼容；传 `--allow-shutting-down` 时 HTTP 409 返回退出码 0 并在输出记录中标注 `shutting_down = true`、`resumed = false`）。
+  - CLI 新增全局 `--config-dir <DIR>` 与 `--env-file <PATH>` 选项（及 `ConfigLoader::env_file` 与引导环境变量 `KXED_ENV_FILE`，文件不存在时 fail-closed 报错；`setup`/`install`/`service` 保留自身写入 unit 的 `--env-file` 语义不冲突）。
+  - `kxed_cli_ops::unit` 新增 `ServiceUnitExtras`（支持多 `EnvironmentFile`、`LoadCredentialEncrypted`、`ConditionPathExists`、`After`/`Wants`、`Environment`、`ExecStart` 覆写、`StandardOutput`/`StandardError`/`SyslogIdentifier`、`LimitCORE` 等）、`ServiceUnit::render_with_extras` 与 `is_plain_template_path`（允许 `%i` 与可选 `-` 前缀），保持 `ServiceUnit::render` 默认输出不变。
+  - `RouteInfo` 新增 `long_lived` 标记与 `.long_lived()` 构造器（`RouteInfo::ws` 默认 `true`），`MeshPlugin` 实现 `Plugin::routes` 暴露 `/_mesh/v1`，`LivecellPlugin` 将 `{endpoint}/stream` 标为 `long_lived`，`routes --json` 新增 `long_lived_routes` 供反代自动生成长连接配置。
+
 - **DomainEvents 只读历史对账查询 API、在线历史索引迁移与重试退避覆写（`kxed-plugins`、`kxed`：`domain-events`）**。
   - 新增 `HistoryCursor`、`OutboxHistoryQuery`、`OutboxHistoryPage`、`MAX_HISTORY_QUERY_LIMIT` 与 `DomainEvents::query_history` / `DomainEventStore::query_outbox_history`，支持按 `event_name`、状态集合、`include_dead_letter`、`[from_occurred_at_ms, to_occurred_at_ms)` 半开时间窗口、`entity_key_prefixes`（自动转义通配符防误匹配）及 `(occurred_at_ms, id)` 游标只读分页拉取历史事件。
   - 新增在线增量索引迁移 `m20261216_000001_kxed_domain_events_history_index`（自定义表名为 `m20261216_000001_<outbox>_history_index`），为存量 Outbox 表幂等补齐 `(status, event_name, occurred_at_ms, id)` 与 `(event_name, occurred_at_ms, id)` 索引（TiDB 原生在线加索引不锁表）。

@@ -1,14 +1,18 @@
 use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches};
 use kxed_core::command::{
-    COLOR_OPTION, ENV_OPTION, FORCE_OPTION, JSON_OPTION, VERBOSE_OPTION, VERBOSE_SHORT,
+    COLOR_OPTION, CONFIG_DIR_OPTION, ENV_FILE_OPTION, ENV_OPTION, FORCE_OPTION, JSON_OPTION,
+    VERBOSE_OPTION, VERBOSE_SHORT,
 };
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 /// clap id 加前缀，与命令字段名（参数 id）不会撞名。
 const JSON: &str = "kxed.json";
 const COLOR: &str = "kxed.color";
 const ENV: &str = "kxed.env";
+const CONFIG_DIR: &str = "kxed.config-dir";
+pub(super) const ENV_FILE: &str = "kxed.env-file";
 const VERBOSE: &str = "kxed.verbose";
 pub(super) const FORCE: &str = "kxed.force";
 
@@ -37,6 +41,8 @@ pub(super) struct Globals {
     pub(super) json: bool,
     pub(super) color: ColorMode,
     pub(super) env: Option<String>,
+    pub(super) config_dir: Option<PathBuf>,
+    pub(super) env_file: Option<PathBuf>,
     pub(super) verbose: u8,
 }
 
@@ -68,7 +74,7 @@ impl Scanned {
                         args.next();
                     }
                 }
-                "--env" => {
+                "--env" | "--config-dir" | "--env-file" => {
                     args.next();
                 }
                 _ if arg.starts_with('-') => {
@@ -94,16 +100,24 @@ impl Scanned {
 }
 
 impl Globals {
-    pub(super) fn from_matches(matches: &ArgMatches) -> Self {
-        let color = matches
+    pub(super) fn from_matches(root: &ArgMatches, leaf: &ArgMatches) -> Self {
+        let color = leaf
             .get_one::<String>(COLOR)
             .and_then(|mode| ColorMode::parse(mode))
             .unwrap_or_default();
+        let env_file = leaf
+            .try_get_one::<String>(ENV_FILE)
+            .ok()
+            .flatten()
+            .or_else(|| root.try_get_one::<String>(ENV_FILE).ok().flatten())
+            .map(PathBuf::from);
         Self {
-            json: matches.get_flag(JSON),
+            json: leaf.get_flag(JSON),
             color,
-            env: matches.get_one::<String>(ENV).cloned(),
-            verbose: matches.get_count(VERBOSE),
+            env: leaf.get_one::<String>(ENV).cloned(),
+            config_dir: leaf.get_one::<String>(CONFIG_DIR).map(PathBuf::from),
+            env_file,
+            verbose: leaf.get_count(VERBOSE),
         }
     }
 }
@@ -118,7 +132,7 @@ pub(super) fn refused_by_serve(matches: &ArgMatches) -> Option<&'static str> {
 }
 
 /// 长名与短名取自 kxed-core 的保留名常量：derive 拒绝的名字与这里注册的名字是同一份。
-pub(super) fn args() -> [Arg; 4] {
+pub(super) fn args() -> [Arg; 5] {
     [
         Arg::new(JSON)
             .long(JSON_OPTION)
@@ -137,6 +151,11 @@ pub(super) fn args() -> [Arg; 4] {
             .global(true)
             .value_name("NAME")
             .help("Configuration environment, same as KXED_ENV"),
+        Arg::new(CONFIG_DIR)
+            .long(CONFIG_DIR_OPTION)
+            .global(true)
+            .value_name("DIR")
+            .help("Configuration directory, same as KXED_CONFIG_DIR"),
         Arg::new(VERBOSE)
             .short(VERBOSE_SHORT)
             .long(VERBOSE_OPTION)
@@ -144,6 +163,14 @@ pub(super) fn args() -> [Arg; 4] {
             .action(ArgAction::Count)
             .help("Log level: -v is info, -vv is debug; overrides RUST_LOG"),
     ]
+}
+
+/// 挂在根命令、`serve` 及未自声明 `--env-file` 的子命令上，避免与 `setup`/`install`/`service` 写入 unit 的 `--env-file` 冲突。
+pub(super) fn env_file() -> Arg {
+    Arg::new(ENV_FILE)
+        .long(ENV_FILE_OPTION)
+        .value_name("PATH")
+        .help("Dotenv file to load before reading configuration, same as KXED_ENV_FILE")
 }
 
 pub(super) fn force() -> Arg {

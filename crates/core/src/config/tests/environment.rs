@@ -236,3 +236,35 @@ fn the_builder_and_the_process_environment_outrank_the_dotenv_selector() {
         .unwrap();
     assert!(status.success());
 }
+
+#[test]
+fn explicit_env_file_loads_config_and_fails_closed_when_missing() {
+    let root = tempfile::tempdir().unwrap();
+    write(root.path(), "config/server.toml", "port = 3000\n");
+    write(
+        root.path(),
+        "config/environments/production/server.toml",
+        "port = 8080\n",
+    );
+    write(
+        root.path(),
+        "shared/app.env",
+        "KXED_ENV=production\nKXED__SERVER__PORT=9090\n",
+    );
+
+    let repo = ConfigLoader::new()
+        .root(root.path())
+        .read_process_environment(false)
+        .env_file("shared/app.env")
+        .load()
+        .unwrap();
+    assert_eq!(repo.environment(), "production");
+    assert_eq!(repo.get::<u16>("server.port").unwrap(), 9090);
+
+    let missing = ConfigLoader::new()
+        .root(root.path())
+        .read_process_environment(false)
+        .env_file("shared/missing.env")
+        .load();
+    assert!(matches!(missing, Err(ConfigError::Read { .. })));
+}

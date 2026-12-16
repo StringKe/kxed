@@ -152,13 +152,17 @@ pub fn owner_of<P: 'static>() -> PluginId {
 pub const JSON_OPTION: &str = "json";
 pub const COLOR_OPTION: &str = "color";
 pub const ENV_OPTION: &str = "env";
+pub const CONFIG_DIR_OPTION: &str = "config-dir";
+pub const ENV_FILE_OPTION: &str = "env-file";
 pub const VERBOSE_OPTION: &str = "verbose";
 pub const VERBOSE_SHORT: char = 'v';
 /// facade 的全局选项长名，命令参数的长名不能重名；保留名规则只在这里定义，facade 建 clap 参数时引用这些常量。
-pub const GLOBAL_OPTIONS: [&str; 6] = [
+pub const GLOBAL_OPTIONS: [&str; 8] = [
     JSON_OPTION,
     COLOR_OPTION,
     ENV_OPTION,
+    CONFIG_DIR_OPTION,
+    ENV_FILE_OPTION,
     VERBOSE_OPTION,
     "help",
     "version",

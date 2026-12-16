@@ -140,7 +140,7 @@ impl LivecellPlugin {
         let mut routes = vec![
             RouteInfo::ws(endpoint),
             RouteInfo::http([Method::POST, query], endpoint),
-            RouteInfo::http([Method::GET], format!("{endpoint}/stream")),
+            RouteInfo::http([Method::GET], format!("{endpoint}/stream")).long_lived(),
             RouteInfo::http([Method::POST], format!("{endpoint}/stream/rebind")),
             RouteInfo::http([Method::POST], format!("{endpoint}/upload")),
             RouteInfo::http([Method::POST], format!("{endpoint}/locale")),

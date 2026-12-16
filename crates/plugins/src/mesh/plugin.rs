@@ -10,12 +10,13 @@ use crate::mesh::registry::MeshRegistry;
 use crate::mesh::session::spawn_peer_dialers;
 use crate::mesh::stream::MeshStream;
 use crate::mesh::types::MeshCaller;
+use kxed_core::command::RouteInfo;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginId, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
 };
-use kxed_core::{AppCtx, AppErr};
+use kxed_core::{AppCtx, AppErr, ConfigRepository};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -234,6 +235,14 @@ impl Plugin for MeshPlugin {
         self.stop.cancel();
         self.registry.close_all();
         Ok(())
+    }
+
+    fn routes(&self, config: &ConfigRepository) -> Result<Vec<RouteInfo>, PluginError> {
+        let cfg = self.load_config(config.config::<MeshConfig>().map_err(PluginError::from))?;
+        if !cfg.enabled {
+            return Ok(Vec::new());
+        }
+        Ok(vec![RouteInfo::ws(cfg.path)])
     }
 }
 

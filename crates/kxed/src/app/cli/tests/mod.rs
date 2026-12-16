@@ -17,7 +17,18 @@ fn scan(args: &[&str]) -> Scanned {
 
 #[test]
 fn the_scan_finds_json_color_and_the_command_words() {
-    let scanned = scan(&["--env", "prod", "task", "dead", "list", "--json"]);
+    let scanned = scan(&[
+        "--env",
+        "prod",
+        "--config-dir",
+        "./cfg",
+        "--env-file",
+        "/srv/app/.env",
+        "task",
+        "dead",
+        "list",
+        "--json",
+    ]);
     assert!(scanned.json);
     assert_eq!(scanned.words, ["task", "dead", "list"]);
     assert!(scanned.names(&["task", "dead"]));
@@ -151,4 +162,101 @@ fn a_missing_migrate_command_names_the_feature_that_adds_it() {
     assert_eq!(super::tree::migrate_note("migrate", false, false), None);
     assert_eq!(super::tree::migrate_note("migrate", true, true), None);
     assert_eq!(super::tree::migrate_note("migrat", true, false), None);
+}
+
+#[tokio::test]
+async fn global_config_dir_and_env_file_options_apply_and_keep_service_env_file_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg_dir = dir.path().join("custom-config");
+    std::fs::create_dir_all(cfg_dir.join("environments/production")).unwrap();
+    std::fs::write(cfg_dir.join("server.toml"), "http.bind = \"127.0.0.1:4100\"\n").unwrap();
+    std::fs::write(
+        cfg_dir.join("environments/production/server.toml"),
+        "http.bind = \"127.0.0.1:4200\"\n",
+    )
+    .unwrap();
+    let env_file = dir.path().join("shared.env");
+    std::fs::write(
+        &env_file,
+        "KXED_ENV=production\nKXED__SERVER__HTTP__BIND=127.0.0.1:4300\n",
+    )
+    .unwrap();
+
+    let (mut console, captured) = Console::buffered();
+    let argv: Vec<OsString> = [
+        "app",
+        "config",
+        "show",
+        "--json",
+        "--config-dir",
+        cfg_dir.to_str().unwrap(),
+        "--env-file",
+        env_file.to_str().unwrap(),
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    let outcome = super::dispatch::dispatch(
+        crate::App::new().config(kxed_core::ConfigLoader::new().read_process_environment(false)),
+        argv,
+        &mut console,
+    )
+    .await;
+    assert!(matches!(outcome, super::dispatch::Dispatched::Exit(0)));
+    let rows: serde_json::Value = serde_json::from_str(&captured.stdout()).expect("json");
+    let bind = rows
+        .as_array()
+        .expect("config show table")
+        .iter()
+        .find(|row| row["key"] == "server.http.bind")
+        .expect("server.http.bind row");
+    assert_eq!(bind["value"], "127.0.0.1:4300", "{rows}");
+
+    // `serve --config-dir ... --env-file ...` 同样透传进 ConfigLoader。
+    let (mut console, _) = Console::buffered();
+    let serve_argv: Vec<OsString> = [
+        "app",
+        "serve",
+        "--config-dir",
+        cfg_dir.to_str().unwrap(),
+        "--env-file",
+        env_file.to_str().unwrap(),
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    let serve_outcome = super::dispatch::dispatch(
+        crate::App::new().config(kxed_core::ConfigLoader::new().read_process_environment(false)),
+        serve_argv,
+        &mut console,
+    )
+    .await;
+    let super::dispatch::Dispatched::Serve(served_app) = serve_outcome else {
+        panic!("expected Dispatched::Serve");
+    };
+    let repo = served_app.loader().load().expect("load served config");
+    assert_eq!(repo.environment(), "production");
+    assert_eq!(repo.get::<String>("server.http.bind").unwrap(), "127.0.0.1:4300");
+
+    // `service show --env-file` 仍保留其写入 unit 的独立语义，不与全局 `--env-file` 撞名。
+    let (mut console, captured) = Console::buffered();
+    let service_argv: Vec<OsString> = [
+        "app",
+        "service",
+        "show",
+        "--format",
+        "systemd",
+        "--env-file",
+        "/etc/kxed/future.env",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    let outcome = super::dispatch::dispatch(crate::App::new(), service_argv, &mut console).await;
+    assert!(matches!(outcome, super::dispatch::Dispatched::Exit(0)));
+    assert!(
+        captured.stdout().contains("EnvironmentFile=/etc/kxed/future.env"),
+        "{}",
+        captured.stdout()
+    );
 }

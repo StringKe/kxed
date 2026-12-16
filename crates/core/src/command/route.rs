@@ -24,6 +24,8 @@ pub struct RouteInfo {
     pub path: String,
     pub kind: RouteKind,
     pub name: Option<String>,
+    /// 长连接或流式路径（如 WebSocket、SSE、Mesh），供 `routes --json` 输出给反代生成长超时配置。
+    pub long_lived: bool,
 }
 
 impl RouteInfo {
@@ -33,6 +35,7 @@ impl RouteInfo {
             path: path.into(),
             kind: RouteKind::Http,
             name: None,
+            long_lived: false,
         }
     }
 
@@ -42,6 +45,7 @@ impl RouteInfo {
             path: path.into(),
             kind: RouteKind::Ws,
             name: None,
+            long_lived: true,
         }
     }
 
@@ -51,6 +55,7 @@ impl RouteInfo {
             path: prefix.into(),
             kind: RouteKind::Mount,
             name: None,
+            long_lived: false,
         }
     }
 
@@ -61,6 +66,7 @@ impl RouteInfo {
             path: path.into(),
             kind: RouteKind::Management,
             name: None,
+            long_lived: false,
         }
     }
 
@@ -71,12 +77,20 @@ impl RouteInfo {
             path: format!("/{service}/*"),
             kind: RouteKind::Grpc,
             name: None,
+            long_lived: false,
         }
     }
 
     #[must_use]
     pub fn named(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    /// 标记为长连接/流式路由（如 SSE），使 `routes --json` 将其纳入 `long_lived_routes`。
+    #[must_use]
+    pub fn long_lived(mut self) -> Self {
+        self.long_lived = true;
         self
     }
 }

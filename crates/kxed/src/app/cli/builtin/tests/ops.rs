@@ -213,3 +213,56 @@ async fn drain_wait_polls_until_in_flight_reaches_zero_and_errors_without_manage
     };
     assert_eq!(code_of(&err), USAGE);
 }
+
+#[tokio::test]
+async fn drain_resume_409_keeps_default_69_and_allow_shutting_down_returns_zero() {
+    use crate::app::cli::exit::UNAVAILABLE;
+    use axum::routing::delete;
+
+    let router = Router::new().route(
+        "/drain/tasks",
+        delete(|| async {
+            (
+                StatusCode::CONFLICT,
+                axum::Json(serde_json::json!({
+                    "draining": true,
+                    "in_flight": 1
+                })),
+            )
+        }),
+    );
+    let (addr, _server) = spawn_mock_ops(router).await;
+
+    // 默认语义不变：HTTP 409 仍返回 UNAVAILABLE（69）。
+    let mut default_args = ParsedArgs::new();
+    default_args.push("addr", addr.to_string());
+    default_args.set_flag("resume");
+    let err = match (DRAIN.run)(App::new().config(ConfigLoader::testing()), default_args).await {
+        Ok(_) => panic!("409 without --allow-shutting-down must fail"),
+        Err(error) => error,
+    };
+    assert_eq!(code_of(&err), UNAVAILABLE);
+
+    // 显式开启 --allow-shutting-down：HTTP 409 以 0 退出并标明 shutting_down=true。
+    let mut allow_args = ParsedArgs::new();
+    allow_args.push("addr", addr.to_string());
+    allow_args.set_flag("resume");
+    allow_args.set_flag("allow-shutting-down");
+    let outcome = call(&DRAIN, App::new().config(ConfigLoader::testing()), allow_args).await;
+    assert_eq!(outcome.code, 0);
+    let json = outcome.output.to_json();
+    assert_eq!(json["draining"], true);
+    assert_eq!(json["in_flight"], 1);
+    assert_eq!(json["shutting_down"], true);
+    assert_eq!(json["resumed"], false);
+
+    // 单独传 --allow-shutting-down 不带 --resume 必须报用法错误（64）。
+    let mut bad_args = ParsedArgs::new();
+    bad_args.push("addr", addr.to_string());
+    bad_args.set_flag("allow-shutting-down");
+    let usage = match (DRAIN.run)(App::new().config(ConfigLoader::testing()), bad_args).await {
+        Ok(_) => panic!("--allow-shutting-down without --resume must fail"),
+        Err(error) => error,
+    };
+    assert_eq!(code_of(&usage), USAGE);
+}

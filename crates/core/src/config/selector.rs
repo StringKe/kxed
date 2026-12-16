@@ -1,6 +1,6 @@
 //! environment 与 config dir 的选择。优先级：builder 显式值 > 进程环境 > `<root>/.env` > 默认值。
 
-use super::dotenv::{DotenvFile, CONFIG_DIR_SELECTOR, ENVIRONMENT_SELECTOR};
+use super::dotenv::{DotenvFile, CONFIG_DIR_SELECTOR, ENVIRONMENT_SELECTOR, ENV_FILE_SELECTOR};
 use super::{ConfigError, EnvironmentOrigin};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -76,6 +76,29 @@ pub(super) fn config_dir(
         None => default_config_dir(),
     };
     Ok((directory, false))
+}
+
+/// 解析显式指定的 env 文件（builder `--env-file` 优先于进程变量 `KXED_ENV_FILE`）。
+pub(super) fn env_file(
+    root: Option<&Path>,
+    configured: Option<&Path>,
+    process_environment: bool,
+) -> Result<Option<PathBuf>, ConfigError> {
+    let selected = match configured {
+        Some(path) => Some(path.to_path_buf()),
+        None => process_value(ENV_FILE_SELECTOR, process_environment)?.map(PathBuf::from),
+    };
+    let Some(path) = selected else {
+        return Ok(None);
+    };
+    if path.as_os_str().is_empty() {
+        return Err(ConfigError::InvalidPath(ENV_FILE_SELECTOR.into()));
+    }
+    Ok(Some(if path.is_absolute() {
+        path
+    } else {
+        root.unwrap_or(Path::new(".")).join(path)
+    }))
 }
 
 fn default_config_dir() -> PathBuf {

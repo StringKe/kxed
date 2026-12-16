@@ -5,6 +5,7 @@ use crate::plugin::PluginId;
 use clap::{ArgMatches, Command};
 use kxed_core::command::{
     command_groups, command_registrations, ArgSpec, CommandGroup, CommandRegistration, CommandTier,
+    ENV_FILE_OPTION,
 };
 use std::collections::BTreeMap;
 
@@ -101,6 +102,13 @@ impl Entry {
         if self.destructive() {
             command = command.arg(globals::force());
         }
+        let has_own_env_file = self
+            .args()
+            .iter()
+            .any(|spec| spec.name == ENV_FILE_OPTION || spec.long == Some(ENV_FILE_OPTION));
+        if !has_own_env_file {
+            command = command.arg(globals::env_file());
+        }
         command
     }
 }
@@ -189,7 +197,12 @@ impl Tree {
             .version(version)
             .about(ROOT_ABOUT)
             .args(globals::args())
-            .subcommand(Command::new(SERVE).about(SERVE_ABOUT));
+            .arg(globals::env_file())
+            .subcommand(
+                Command::new(SERVE)
+                    .about(SERVE_ABOUT)
+                    .arg(globals::env_file()),
+            );
         let groups = command_groups();
         root.children
             .into_iter()

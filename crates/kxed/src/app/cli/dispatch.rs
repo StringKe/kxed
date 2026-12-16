@@ -71,8 +71,8 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
                 ));
                 return Dispatched::Exit(console.error(&error));
             }
-            let globals = Globals::from_matches(leaf);
-            return match with_environment(app, globals.env) {
+            let globals = Globals::from_matches(&matches, leaf);
+            return match with_config_options(app, &globals) {
                 Ok(mut app) => {
                     app.log_verbosity = globals.verbose;
                     Dispatched::Serve(Box::new(app))
@@ -82,7 +82,7 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
         }
         Resolved::Run(entry, leaf) => (entry, leaf),
     };
-    let globals = Globals::from_matches(leaf);
+    let globals = Globals::from_matches(&matches, leaf);
     console.configure(globals.json, globals.color);
     let invocation = Invocation {
         entry,
@@ -184,7 +184,7 @@ pub(super) async fn run(
         app.install_command_logging(globals.verbose)
             .map_err(exit::config_failure)?;
     }
-    let app = with_environment(app, globals.env)?;
+    let app = with_config_options(app, &globals)?;
     let name = entry.name();
     kxed_core::install_handler_panic_hook();
     let registration = match entry {
@@ -263,14 +263,23 @@ async fn catch<T>(
         .map_err(|caught| exit::panicked(name, caught.location.as_deref()))?
 }
 
-fn with_environment(mut app: App, environment: Option<String>) -> Result<App, AppErr> {
-    if let Some(environment) = environment {
-        let loader = app.config_loader.take().unwrap_or_default();
-        let loader = loader
-            .environment(environment)
-            .map_err(exit::config_failure)?;
-        app.config_loader = Some(loader);
+fn with_config_options(mut app: App, globals: &Globals) -> Result<App, AppErr> {
+    if globals.env.is_none() && globals.config_dir.is_none() && globals.env_file.is_none() {
+        return Ok(app);
     }
+    let mut loader = app.config_loader.take().unwrap_or_default();
+    if let Some(config_dir) = &globals.config_dir {
+        loader = loader.config_dir(config_dir.clone());
+    }
+    if let Some(env_file) = &globals.env_file {
+        loader = loader.env_file(env_file.clone());
+    }
+    if let Some(environment) = &globals.env {
+        loader = loader
+            .environment(environment.clone())
+            .map_err(exit::config_failure)?;
+    }
+    app.config_loader = Some(loader);
     Ok(app)
 }
 

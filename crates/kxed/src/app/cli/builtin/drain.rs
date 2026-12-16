@@ -14,6 +14,7 @@ const ADDR: &str = "addr";
 const WAIT: &str = "wait";
 const STATUS: &str = "status";
 const RESUME: &str = "resume";
+const ALLOW_SHUTTING_DOWN: &str = "allow-shutting-down";
 const TIMEOUT: &str = "timeout";
 const INTERVAL: &str = "interval";
 
@@ -38,6 +39,10 @@ pub(super) const DRAIN: Builtin = Builtin {
         flag(
             RESUME,
             "Resume task claiming via DELETE /drain/tasks after a failed rollout",
+        ),
+        flag(
+            ALLOW_SHUTTING_DOWN,
+            "Treat HTTP 409 (process already shutting down) as success (exit 0) when --resume is set",
         ),
         optional(
             TIMEOUT,
@@ -68,10 +73,14 @@ async fn drain(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     let wait = args.has_flag(WAIT);
     let status_only = args.has_flag(STATUS);
     let resume = args.has_flag(RESUME);
+    let allow_shutting_down = args.has_flag(ALLOW_SHUTTING_DOWN);
     if resume && (wait || status_only) {
         return Err(usage_error(
             "--resume cannot be combined with --wait or --status",
         ));
+    }
+    if allow_shutting_down && !resume {
+        return Err(usage_error("--allow-shutting-down requires --resume"));
     }
     let timeout = parse_duration_arg(&args, TIMEOUT, DEFAULT_TIMEOUT)?;
     let interval = parse_duration_arg(&args, INTERVAL, DEFAULT_INTERVAL)?;
@@ -96,7 +105,14 @@ async fn drain(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     } else {
         Method::POST
     };
-    let mut snapshot = fetch_status(method, addr, timeout.min(REQUEST_TIMEOUT)).await?;
+    let (mut snapshot, shutting_down) = if resume && allow_shutting_down {
+        fetch_resume_allowing_shutdown(addr, timeout.min(REQUEST_TIMEOUT)).await?
+    } else {
+        (
+            fetch_status(method, addr, timeout.min(REQUEST_TIMEOUT)).await?,
+            false,
+        )
+    };
 
     if wait && snapshot.in_flight > 0 {
         let deadline = started + timeout;
@@ -124,13 +140,35 @@ async fn drain(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     }
 
     let settled = snapshot.in_flight == 0;
-    let record = Record::new()
+    let mut record = Record::new()
         .field("addr", addr.to_string())
         .field("draining", snapshot.draining)
         .field("in_flight", snapshot.in_flight as u64)
         .field("settled", settled)
         .field("elapsed_ms", started.elapsed().as_millis() as u64);
+    if shutting_down {
+        record = record
+            .field("shutting_down", true)
+            .field("resumed", false);
+    }
     Ok(BuiltinOutcome::ok(Output::from(record)))
+}
+
+async fn fetch_resume_allowing_shutdown(
+    addr: SocketAddr,
+    timeout: Duration,
+) -> Result<(TaskDrainStatus, bool), AppErr> {
+    let reply = local_http::request(Method::DELETE, addr, DRAIN_PATH, timeout, BODY_LIMIT)
+        .await
+        .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error))?;
+    if reply.status == StatusCode::CONFLICT {
+        let snapshot = serde_json::from_slice(&reply.body).unwrap_or(TaskDrainStatus {
+            draining: true,
+            in_flight: 0,
+        });
+        return Ok((snapshot, true));
+    }
+    parse_status_reply(addr, reply).map(|snapshot| (snapshot, false))
 }
 
 async fn fetch_status(
@@ -141,6 +179,13 @@ async fn fetch_status(
     let reply = local_http::request(method, addr, DRAIN_PATH, timeout, BODY_LIMIT)
         .await
         .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error))?;
+    parse_status_reply(addr, reply)
+}
+
+fn parse_status_reply(
+    addr: SocketAddr,
+    reply: local_http::HttpReply,
+) -> Result<TaskDrainStatus, AppErr> {
     if reply.status == StatusCode::NOT_FOUND {
         return Err(AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
