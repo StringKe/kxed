@@ -46,22 +46,16 @@
   opacity: 1;
 }
 
-/* 勾选与开关档位只在这里定义：尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来，每个字段外壳回到 sm，嵌套字段不继承外层档位。方框 16/20/24，开关轨道 32×16、38×20、46×24。 */
+/* 勾选与开关档位只在这里定义：尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来，每个字段外壳回到 sm，嵌套字段不继承外层档位。方框 16/20/24/30/36，开关轨道 32×16、38×20、46×24、56×30、72×36。 */
 :root,
 .kxed-field {
-  --kxed-check-size: var(--kxed-check-size-md);
-  --kxed-switch-width: var(--kxed-switch-width-md);
+  --kxed-check-size: var(--kxed-check-size-sm); --kxed-radio-dot: var(--kxed-radio-dot-sm); --kxed-switch-width: var(--kxed-switch-width-sm); --kxed-switch-thumb: var(--kxed-switch-thumb-sm); --kxed-switch-pad: var(--kxed-switch-pad-sm);
 }
 
-:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xs"] {
-  --kxed-check-size: var(--kxed-check-size-sm);
-  --kxed-switch-width: var(--kxed-switch-width-sm);
-}
-
-:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
-  --kxed-check-size: var(--kxed-check-size-lg);
-  --kxed-switch-width: var(--kxed-switch-width-lg);
-}
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xs"] { --kxed-check-size: var(--kxed-check-size-xs); --kxed-radio-dot: var(--kxed-radio-dot-xs); --kxed-switch-width: var(--kxed-switch-width-xs); --kxed-switch-thumb: var(--kxed-switch-thumb-xs); --kxed-switch-pad: var(--kxed-switch-pad-xs); }
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="md"] { --kxed-check-size: var(--kxed-check-size-md); --kxed-radio-dot: var(--kxed-radio-dot-md); --kxed-switch-width: var(--kxed-switch-width-md); --kxed-switch-thumb: var(--kxed-switch-thumb-md); --kxed-switch-pad: var(--kxed-switch-pad-md); }
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="lg"] { --kxed-check-size: var(--kxed-check-size-lg); --kxed-radio-dot: var(--kxed-radio-dot-lg); --kxed-switch-width: var(--kxed-switch-width-lg); --kxed-switch-thumb: var(--kxed-switch-thumb-lg); --kxed-switch-pad: var(--kxed-switch-pad-lg); }
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xl"] { --kxed-check-size: var(--kxed-check-size-xl); --kxed-radio-dot: var(--kxed-radio-dot-xl); --kxed-switch-width: var(--kxed-switch-width-xl); --kxed-switch-thumb: var(--kxed-switch-thumb-xl); --kxed-switch-pad: var(--kxed-switch-pad-xl); }
 
 input.kxed-checkbox,
 input.kxed-radio {
@@ -74,7 +68,7 @@ input.kxed-radio {
   height: var(--kxed-check-size);
   margin: 0;
   border: 1px solid var(--kxed-control-border);
-  border-radius: var(--kxed-radius);
+  border-radius: var(--kxed-radius-sm);
   background: var(--kxed-surface);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -97,8 +91,8 @@ input.kxed-checkbox::before {
 
 input.kxed-radio::before {
   content: "";
-  width: calc(var(--kxed-check-size) * 0.4);
-  height: calc(var(--kxed-check-size) * 0.4);
+  width: var(--kxed-radio-dot);
+  height: var(--kxed-radio-dot);
   border-radius: 50%;
   background: var(--kxed-primary-fg);
   transform: scale(0);
@@ -146,10 +140,9 @@ input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
   background: var(--kxed-readonly);
 }
 
-/* Switch：拇指比轨道高少 --kxed-space-1，四周各留一半，开合位移是轨道宽减轨道高；关闭轨道取 --kxed-track，开关色可由字段注入。 */
+/* Switch：拇指边距取 --kxed-switch-pad，开合位移是轨道宽减拇指减两侧边距；关闭轨道取 Mantine 的 gray-3 与 dark-5，开关色可由字段注入。 */
 input.kxed-toggle {
-  --kxed-switch-off: var(--kxed-track);
-  --kxed-switch-thumb: calc(var(--kxed-check-size) - var(--kxed-space-1));
+  --kxed-switch-off: light-dark(var(--kxed-gray-3), var(--kxed-dark-5));
   appearance: none;
   position: relative;
   box-sizing: border-box;
@@ -157,7 +150,7 @@ input.kxed-toggle {
   width: var(--kxed-switch-width);
   height: var(--kxed-check-size);
   margin: 0;
-  border: 1px solid var(--kxed-disabled-border);
+  border: 1px solid transparent;
   border-radius: var(--kxed-radius-pill);
   background: var(--kxed-toggle-off, var(--kxed-switch-off));
   cursor: pointer;
@@ -169,7 +162,7 @@ input.kxed-toggle::after {
   position: absolute;
   box-sizing: border-box;
   top: 50%;
-  inset-inline-start: calc((var(--kxed-check-size) - var(--kxed-switch-thumb)) / 2 - 1px);
+  inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
   width: var(--kxed-switch-thumb);
   height: var(--kxed-switch-thumb);
   border: 0;
@@ -187,21 +180,21 @@ input.kxed-toggle:checked {
 
 input.kxed-toggle:checked::after {
   border-color: transparent;
-  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-check-size)), -50%);
+  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)), -50%);
 }
 
 input.kxed-toggle:dir(rtl):checked::after {
-  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-check-size)) * -1), -50%);
+  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)) * -1), -50%);
 }
 
 input.kxed-toggle:disabled:not([data-kxed-readonly="true"]) {
-  border-color: var(--kxed-disabled-border);
+  border-color: var(--kxed-disabled);
   background: var(--kxed-disabled);
   cursor: not-allowed;
 }
 
 input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
-  background: var(--kxed-disabled-color);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-3));
 }
 
 /* 错误态只换未勾选控件的外框，Switch 即轨道边框；勾选后的主色与禁用态不被覆盖。 */
@@ -221,7 +214,7 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
 :is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-label {
   font-size: var(--kxed-input-font-size);
   font-weight: var(--kxed-font-weight-regular);
-  line-height: var(--kxed-input-line-height);
+  line-height: var(--kxed-check-size);
   cursor: pointer;
 }
 
@@ -252,7 +245,7 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   align-items: center;
   gap: var(--kxed-space-3);
   font-size: var(--kxed-input-font-size);
-  line-height: var(--kxed-input-line-height);
+  line-height: var(--kxed-check-size);
   cursor: pointer;
 }
 

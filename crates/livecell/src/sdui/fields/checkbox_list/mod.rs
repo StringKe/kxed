@@ -159,7 +159,7 @@ mod tests {
             .find("class=\"kxed-field-header\"")
             .expect("field header rendered");
         let toggle_pos = html
-            .find("class=\"kxed-checkbox-bulk-toggle\"")
+            .find("kxed-checkbox-bulk-toggle")
             .expect("bulk toggle rendered");
         let grid_pos = html
             .find("id=\"events-options\"")
@@ -168,6 +168,14 @@ mod tests {
         assert!(
             header_pos < toggle_pos && toggle_pos < grid_pos,
             "bulk toggle must sit inside .kxed-field-header before options grid: {html}"
+        );
+        let toggle_tag = &html[html[..toggle_pos].rfind("<button").expect("button tag")..];
+        let toggle_tag = &toggle_tag[..toggle_tag.find('>').expect("tag end")];
+        assert!(
+            toggle_tag.contains("kxed-button")
+                && toggle_tag.contains("kxed-button-subtle")
+                && toggle_tag.contains("data-kxed-size=\"xs\""),
+            "bulk toggle must be a subtle xs Button: {toggle_tag}"
         );
         assert!(
             !html[grid_pos..].contains("kxed-checkbox-bulk-toggle"),

@@ -1,5 +1,5 @@
 use crate::sdui::fields::choice::OptionText;
-use crate::sdui::schema::{prepared::PreparedField, ChoiceControlKind, ElementKind};
+use crate::sdui::schema::{prepared::PreparedField, ChoiceControlKind, ElementKind, Size, Variant};
 use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
 
 #[allow(clippy::too_many_arguments)]
@@ -77,10 +77,15 @@ pub(super) fn render_bulk_toggle_button(
         "deselectAllLabel": deselect_all_label,
     });
     let x_data = format!("kxedCheckboxBulk({options})");
+    let attrs = Size::Xs
+        .apply(AttrBag::new())
+        .class(ElementKind::BUTTON.default_classes())
+        .class(Variant::Subtle.class())
+        .class("kxed-checkbox-bulk-toggle");
     sink.render(view! {
         <button
+            ..attrs
             type="button"
-            class="kxed-checkbox-bulk-toggle"
             data-kxed-bulk-toggle=field_name
             x-data=x_data.as_str()
             x-on:click="toggle()"

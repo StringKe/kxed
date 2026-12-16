@@ -160,7 +160,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 全库控件共用 `Size` 五档枚举（`Xs`、`Sm` 默认、`Md`、`Lg`、`Xl`）、按钮专用的紧凑档 `CompactXs` 到 `CompactXl` 与 ActionIcon 专用的 `InputXs` 到 `InputXl`（各档谁认、别的组件怎么落见 `Size` 的 rustdoc），通过 `Size::apply` / `Size::data_value()` 写入 `data-kxed-size="xs|md|lg|xl|compact-xs|…"`（`Sm` 省略）。浮层面板宽度使用五档 `OverlaySize`（`Sm`、`Md`、`Lg`、`Xl`、`Full`）写入 `data-kxed-overlay-size`。
 
 - **继承与隔离** `data-kxed-size` 仅作用于控件自身或字段外壳、表格工具条、分页条等直接宿主，Modal/Drawer 宽度、Wizard 步骤条与 Card/Timeline 外壳档位不会污染内部正文控件。
-- **lg 与 xl** 只有按钮、输入类、关闭键、SegmentedControl 与 Skeleton 占位有 lg、xl 几何（见对应行说明），其余组件写 `Lg`、`Xl` 时回落到 md，五档不会倒挂。
+- **lg 与 xl** 只有按钮、输入类、关闭键、SegmentedControl、Checkbox、Radio、Switch 与 Skeleton 占位有 lg、xl 几何（见对应行说明），其余组件写 `Lg`、`Xl` 时回落到 md，五档不会倒挂。
 
 | 控件 | xs | sm（默认） | md | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
@@ -170,8 +170,8 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读字段外壳 `--kxed-input-height`。面板宽至少 17.5rem，不随触发框拉伸 |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | lg 50、xl 60。外壳内边距 4，选项高等于 control-height 减 8 |
 | 字段标题 label | - | - | - | - | 14/22，字重 600，各档不变 | 字段档位只改控件本身。hint、说明与错误固定 12/20 |
-| Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与旁侧 label 同输入 | 边长读 `--kxed-check-size`（以 `input.kxed-checkbox` 为准）。不在字段里取默认档，菜单内取 xs |
-| Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，定义于 `components.css` |
+| Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与旁侧 label 同输入档，label 行高等于方框边长 | lg 30、xl 36。边长读 `--kxed-check-size-*`（以 `input.kxed-checkbox` 为准）。Radio 圆点 xs 到 xl 为 6/8/10/14/16，读 `--kxed-radio-dot-*`。不在字段里取默认档，菜单内取 xs |
+| Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | label 同 Checkbox | lg 56×30、xl 72×36。宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指 12/14/18/22/28 读 `--kxed-switch-thumb-*`，拇指边距 2/2.5/3/3/3.5 读 `--kxed-switch-pad-*`，定义于 `tokens.css`。关闭轨道 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），不改透明度。表格行内开关固定 sm 档 38×20 |
 | Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（md 14），字重 600 | 左右内边距 6 / 8 / 12，读 `--kxed-pill-*`。已选项随字段外壳档位 |
 | Burger 根元素边长 | 22 | 28 | 34 | 无 | - | lg 44、xl 52。线条宽 12/18/24/34/42 加 `--kxed-spacing-xs` 10，线粗为线宽的 1/12，不读控件高度 |
 | Avatar | 26 | 38 | 56 | 50%（`square()` 4） | xs 12、sm 14、md 20 | `--kxed-avatar-size-*`。`UserMenu` 触发器头像取 xs |

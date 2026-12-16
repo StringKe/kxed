@@ -234,6 +234,7 @@
 
 ### 变更
 
+- **Livecell Checkbox、Radio、Switch 补齐五档并改 token 命名（`kxed-livecell`：`sdui`、`table`）**。方框 xs 到 xl 为 16/20/24/30/36px，圆角固定 4px，Radio 圆点 6/8/10/14/16px；Switch 轨道 32×16、38×20、46×24、56×30、72×36，拇指 12/14/18/22/28px、边距 2/2.5/3/3/3.5px，关闭轨道改 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），表格行内开关禁用态同此。选项文字与 label 行高随档（等于方框边长）。`CheckboxList` 的「全选」改为 subtle、xs 档 Button。表格行内开关固定 38×20 不变。token 改名：`--kxed-check-size-sm/md/lg`（16/20/24px）-> `--kxed-check-size-xs/sm/md`，`--kxed-switch-width-sm/md/lg`（32/38/46px）-> `--kxed-switch-width-xs/sm/md`，另增 `-lg`、`-xl`、`--kxed-radio-dot-*`、`--kxed-switch-thumb-*`、`--kxed-switch-pad-*`。
 - **Livecell 日期一族的输入框改为按钮（`kxed-livecell`：`sdui`、`table`）**。`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与表格的 `DateRangeFilter` 整个输入框是 `<button class="kxed-date-input">`，点击、Enter 或 Space 打开浮层，不能键入；按钮里显示格式化文字，真实值在隐藏载体 `{name}-value` 里提交。右侧图标区画日历或时钟图标，宽 `calc(var(--kxed-input-height) - 2px)`、取 `--kxed-muted`、不接指针。`DateTimePicker` 的显示文字按服务端时间显示规则写成 `2026-09-05 14:30`。月历的日、月、年格子、区间月历与时间面板每一列只有一个 `tabindex="0"` 停靠格（已选、今天、第一个可用），方向键移动停靠格，Esc 关闭后焦点回到按钮。只读的按钮外观不变、打不开浮层；禁用沿用字段外壳的禁用外观。
 
   | 旧用法或旧外观 | 新 | 保留旧行为 |
