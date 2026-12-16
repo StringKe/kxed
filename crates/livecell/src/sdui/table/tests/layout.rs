@@ -169,6 +169,33 @@ async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region(
     assert!(page.contains("kxed-table-lead kxed-table-fixed-start"));
 }
 
+#[tokio::test]
+async fn sticky_header_marks_the_table_and_carries_a_validated_offset() {
+    let state = located(None).await;
+    let page = html(
+        Table::make(&state)
+            .column(TextColumn::make("name"))
+            .sticky_header()
+            .sticky_header_offset("3.5rem"),
+    );
+    assert!(page.contains("data-sticky-page"), "{page}");
+    assert!(page.contains("--kxed-table-sticky-top:3.5rem"), "{page}");
+    assert!(!page.contains("data-sticky-head"), "{page}");
+
+    let plain = html(Table::make(&state).column(TextColumn::make("name")));
+    assert!(!plain.contains("data-sticky-page"), "{plain}");
+    let unsafe_offset = html(
+        Table::make(&state)
+            .column(TextColumn::make("name"))
+            .sticky_header()
+            .sticky_header_offset("1rem;color:red"),
+    );
+    assert!(
+        !unsafe_offset.contains("--kxed-table-sticky-top"),
+        "{unsafe_offset}"
+    );
+}
+
 /// 行动作列按内容定宽时末端固定列读 runtime 实测的 `--kxed-table-actions-width`；关键字宽度从不进 `calc()`。
 #[tokio::test]
 async fn end_fixed_columns_sit_beside_a_content_sized_actions_column() {

@@ -1,6 +1,6 @@
 import type { WireKeyedPatchOp, WirePatchOp } from '../protocol'
 import { captureUnconfirmedControlsInNodes, clearControlDirty, restoreUnconfirmedControlsInNodes } from './form-dirty'
-import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
 import { findUniqueNestedRef, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, itemNodes, refNode, type SlotScope } from './patch-hydrate'
 import { listKeyToString } from './patch-validate'
 
@@ -99,6 +99,7 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
         }
         return true
       }
+      if (isClientOpenState(el as Element, op.name)) return true
       if (op.name === 'checked' && (el as Element).tagName === 'INPUT') {
         const input = el as HTMLInputElement
         if (host.isProtected(input, false)) return true

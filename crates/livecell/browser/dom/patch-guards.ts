@@ -72,6 +72,11 @@ export function isFormControl(node: Node | null | undefined): node is HTMLInputE
   return Boolean(node && node.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName))
 }
 
+// 列设置与筛选面板的开合只存在于浏览器：服务端从不渲染 open，勾选后的重绘不能把用户刚展开的面板收起。
+export function isClientOpenState(el: Element, attrName: string): boolean {
+  return attrName === 'open' && el.matches('details.kxed-table-column-toggle, details.kxed-table-filter-panel')
+}
+
 export function isIllegalFileInputValue(el: Element, attrName: string, value: string): boolean {
   return attrName.toLowerCase() === 'value' && el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'file' && value !== ''
 }

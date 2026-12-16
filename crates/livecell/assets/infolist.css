@@ -48,9 +48,17 @@
 /* 可复制的值与「复制」按钮同排时留出间距；代码块独占整行，复制按钮悬浮在右上角避免把代码框压窄。 */
 .kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--kxed-space-2);
+}
+
+/* 长值在自己这一列内折行，复制键始终紧跟在值后面，不另起一行。 */
+.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > :not(.kxed-action-tooltip) {
+  min-width: 0;
+}
+
+.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-action-tooltip {
+  flex: none;
 }
 
 /* 复制键比一行值高：负外边距让它不撑高这一行，值文字与无复制键的行落在同一位置。 */

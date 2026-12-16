@@ -304,6 +304,8 @@ fn feed(source: SharedRecordSource) {
 - **固定列与滚动**
   - `fixed_start()`、`fixed_end()` 固定首尾数值宽度列，`fixed_actions(width)` 固定操作列（关键字宽度由 runtime 测量 `data-kxed-table-actions` 写入 `--kxed-table-actions-width`）。
   - `scroll_x(min_width)` 与 `max_height(height)` 控制横纵滚动，大数据集走服务端分页。横向滚动条是细条，颜色随主题。
+  - `sticky_header()` 让表头随页面滚动吸顶，`sticky_header_offset(css)` 指定距视口顶部的距离（缺省 0，Panel 内缺省为顶栏高度）。只在表格不在自己的滚动区里时生效：设了 `max_height`、`scroll_x` 或固定列的表格由滚动区自己吸顶。
+  - 列设置与筛选面板的开合只存在浏览器里，勾选列后的重绘不会收起面板。
   - 表格比容器宽时，末端固定列在初始位置盖住它下面的内容列，固定列左缘出现阴影提示后面还有内容，向右滚动即可完整看到被盖的列；Tab 键聚焦到被盖住的控件时滚动区自动滚开，不让焦点留在固定列下面。
 
 ### 动作驱动列与行内编辑

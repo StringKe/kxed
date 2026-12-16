@@ -160,11 +160,6 @@
   text-align: center;
 }
 
-/* 拖拽区留在表头末端的内边距内，隐藏相邻列后也不会撑宽滚动区。 */
-.kxed-table-header-cell:has(> .kxed-col-resize-handle) {
-  padding-inline-end: calc(var(--kxed-table-cell-x) + 6px);
-}
-
 .kxed-col-resize-handle {
   position: absolute;
   inset-block: 0;

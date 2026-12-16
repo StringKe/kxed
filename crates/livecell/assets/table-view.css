@@ -31,6 +31,8 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 .kxed-table-expanded-cell { padding: var(--kxed-space-3) var(--kxed-table-cell-x) var(--kxed-space-4); border-top: 1px solid var(--kxed-divider); background: var(--kxed-default-hover); }
 .kxed-table-row + .kxed-table-expanded-row .kxed-table-expanded-cell { border-top-style: dashed; }
 .kxed-table-lead { width: var(--kxed-table-lead); min-width: var(--kxed-table-lead); }
+/* 空态表格是固定布局：没有数据行撑列宽，选择列的表头必须自带宽度，否则被平均分成与其他列一样宽。 */
+.kxed-table-header-cell:has(> .kxed-table-select-all) { width: var(--kxed-table-lead); }
 
 /* 白、黑这类接近页面底色的颜色靠描边才看得见，描边取分隔线色，明暗主题各自换色。 */
 .kxed-table-swatch { border: 1px solid var(--kxed-border); }
@@ -53,11 +55,19 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 }
 .kxed-table[data-sticky-head] > .kxed-table-head > tr + tr .kxed-table-header-cell { top: var(--kxed-head-row-1-height, 0px); }
 
+/* sticky_header()：表格不在自己的滚动区里时，表头随页面滚动吸顶；偏移默认 0，可由 sticky_header_offset() 改写。写在 Panel 规则之前，Panel 内仍以顶栏高度为默认偏移。 */
+.kxed-table-scroll:not([data-overflow="auto"]) > .kxed-table[data-sticky-page] > .kxed-table-head .kxed-table-header-cell {
+  position: sticky;
+  top: var(--kxed-table-sticky-top, 0px);
+  z-index: calc(var(--kxed-z-sticky) + 2);
+  background: var(--kxed-table-head-bg);
+}
+
 /* Panel 里没有自己滚动区的表格，表头随页面滚动吸在顶栏下沿；窄屏表格自带横向滚动区，吸顶对页面滚动不起作用，不在此列。 */
 @media (min-width: 48rem) {
   .kxed-panel .kxed-table-scroll:not([data-overflow="auto"]) > .kxed-table > .kxed-table-head .kxed-table-header-cell {
     position: sticky;
-    top: var(--kxed-topbar-height);
+    top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
     z-index: calc(var(--kxed-z-sticky) + 2);
     background: var(--kxed-table-head-bg);
   }

@@ -230,8 +230,28 @@ fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     if frame.table.view.stack_narrow {
         attrs = attrs.data("stack", "narrow");
     }
+    if frame.table.view.sticky_header {
+        attrs = attrs.data("sticky-page", "");
+    }
+    let mut style = Vec::new();
     if let Some(width) = frame.table.view.min_width.as_deref().and_then(css_length) {
-        attrs = attrs.attr("style", format!("min-width:{width}"));
+        style.push(format!("min-width:{width}"));
+    }
+    if let Some(offset) = (frame.table.view.sticky_header)
+        .then(|| {
+            frame
+                .table
+                .view
+                .sticky_header_offset
+                .as_deref()
+                .and_then(css_length)
+        })
+        .flatten()
+    {
+        style.push(format!("--kxed-table-sticky-top:{offset}"));
+    }
+    if !style.is_empty() {
+        attrs = attrs.attr("style", style.join(";"));
     }
     let caption_text = frame.table.caption.as_ref().map(|c| c.get(&frame.ctx));
     let caption_ref = caption_text.as_deref();

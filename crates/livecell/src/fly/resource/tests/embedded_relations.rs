@@ -221,3 +221,36 @@ async fn embedded_relations_lazy_load_sync_url_show_badges_and_allow_child_mutat
         .unwrap();
     assert!(standalone.html.contains("Second note"));
 }
+
+#[tokio::test]
+async fn embedded_table_pagination_links_keep_the_relation_tab_on_every_page() {
+    let child = Notes::seed();
+    let runtime = LivecellRuntime::default();
+    let c = child.clone();
+    runtime
+        .page("/projects/{id}", move || {
+            let c = c.clone();
+            ViewPage::with_routes(Notes::seed(), ResourceRoutes::new("/projects"))
+                .relation(EmbeddedRelation::new("first", "First", |_: u64| {
+                    Notes::seed()
+                }))
+                .relation(EmbeddedRelation::new("audit", "Audit", move |_: u64| {
+                    c.clone()
+                }))
+        })
+        .unwrap();
+    let page = runtime
+        .mount(
+            "/projects/1",
+            Some("relation=audit&notes_per_page=1&notes_page=2"),
+            Viewer::anonymous(),
+        )
+        .await
+        .unwrap();
+    for href in [
+        "/projects/1?relation=audit&amp;notes_per_page=1\"",
+        "/projects/1?relation=audit&amp;notes_per_page=1&amp;notes_page=2\"",
+    ] {
+        assert!(page.html.contains(href), "{href}\n{}", page.html);
+    }
+}

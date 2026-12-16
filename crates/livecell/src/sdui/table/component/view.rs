@@ -34,6 +34,8 @@ pub(crate) struct TableView {
     pub stack_narrow: bool,
     pub move_column_labels: (Closure<String>, Closure<String>),
     pub max_height: Option<String>,
+    pub sticky_header: bool,
+    pub sticky_header_offset: Option<String>,
     pub scroll_x_enabled: bool,
     pub min_width: Option<String>,
     pub sticky_actions: bool,
@@ -89,6 +91,8 @@ impl TableView {
             stack_narrow: false,
             move_column_labels: (MOVE_LEFT.clone(), MOVE_RIGHT.clone()),
             max_height: None,
+            sticky_header: false,
+            sticky_header_offset: None,
             scroll_x_enabled: true,
             min_width: None,
             sticky_actions: true,
@@ -189,6 +193,18 @@ impl Table {
     /// 固定表头：表格区域最高这么高，超出部分在区域内纵向滚动，表头贴在顶部。
     pub fn max_height(mut self, height: impl Into<String>) -> Self {
         self.view.max_height = Some(height.into());
+        self
+    }
+
+    /// 表头随页面滚动吸顶（对应 Mantine 的 `stickyHeader`）。表格不在自己的滚动区里时才生效，设了 `max_height`、`scroll_x` 或固定列的表格由滚动区自己吸顶。
+    pub fn sticky_header(mut self) -> Self {
+        self.view.sticky_header = true;
+        self
+    }
+
+    /// 页面滚动吸顶时表头距视口顶部的距离（对应 Mantine 的 `stickyHeaderOffset`），例如固定顶栏的高度；缺省 0。
+    pub fn sticky_header_offset(mut self, offset: impl Into<String>) -> Self {
+        self.view.sticky_header_offset = Some(offset.into());
         self
     }
 
