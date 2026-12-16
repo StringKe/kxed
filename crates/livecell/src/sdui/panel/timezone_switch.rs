@@ -204,7 +204,7 @@ impl TimezoneSwitch {
         let attrs = AttrBag::new()
             .attr("type", "button")
             .class("kxed-menu-item kxed-timezone-option")
-            .role("menuitem")
+            .role("menuitemradio")
             .tabindex(-1)
             .data("kxed-timezone-option", &opt.iana)
             .data(
@@ -213,7 +213,7 @@ impl TimezoneSwitch {
             )
             .data("livecell-click", &self.action)
             .data("livecell-params", params)
-            .aria("current", if is_current { "true" } else { "false" });
+            .aria("checked", if is_current { "true" } else { "false" });
         view! {
             <button ..&attrs>
                 <span class="kxed-menu-label">{opt.label.as_str()}</span>

@@ -130,8 +130,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-row-height-dense);
-  height: var(--kxed-row-height-dense);
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
   padding: 0;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
@@ -158,6 +158,8 @@
 
 /* Side 布局顶栏的品牌位只在窄屏出现：侧栏收进抽屉后，顶栏左端仍看得到是哪个产品。 */
 .kxed-panel-topbar-brand { display: none; }
+/* 面包屑为空时，隐藏着的品牌位后面没有内容，前面的分隔线不再单独留着。 */
+.kxed-topbar-divider:has(+ .kxed-panel-topbar-brand:last-child) { display: none; }
 .kxed-panel-topbar-brand > .kxed-brand { padding-inline: 0; }
 .kxed-panel-content { flex: 1 1 auto; padding: var(--kxed-panel-gap); }
 .kxed-panel-content-inner {
@@ -205,10 +207,6 @@
   .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) .kxed-breadcrumb-separator { display: none; }
 }
 
-@media (max-width: 40rem), (pointer: coarse) {
-  .kxed-launcher-trigger { width: var(--kxed-touch-target); height: var(--kxed-touch-target); }
-}
-
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
 @media (max-width: 48rem) {
   .kxed-panel-backdrop {
@@ -221,6 +219,7 @@
   }
   .kxed-panel-sidebar-close,
   .kxed-panel-topbar-brand { display: inline-flex; }
+  .kxed-topbar-divider:has(+ .kxed-panel-topbar-brand:last-child) { display: inline-block; }
   .kxed-panel,
   .kxed-panel[data-kxed-sidebar='collapsed'] { grid-template-columns: minmax(0, 1fr); }
   .kxed-panel { --kxed-panel-gap: var(--kxed-space-4); }

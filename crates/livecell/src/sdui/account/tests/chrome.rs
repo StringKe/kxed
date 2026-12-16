@@ -31,6 +31,14 @@ fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
     assert_eq!(html.matches("role=\"menuitem\"").count(), 2);
     assert!(html.contains("kxed-user-menu-divider"));
     assert!(html.contains("aria-haspopup=\"menu\""));
+    let trigger = html
+        .split("kxed-user-menu-trigger")
+        .nth(1)
+        .expect("trigger");
+    assert!(
+        trigger[..trigger.find('>').unwrap()].contains("aria-label=\"Ada Lovelace\""),
+        "{html}"
+    );
 }
 
 #[test]

@@ -70,15 +70,15 @@ fn theme_switch_is_one_icon_button_opening_a_menu_of_modes() {
         "按钮名称随当前档位改：{html}"
     );
     assert!(html.contains("role=\"menu\""));
-    assert_eq!(html.matches("role=\"menuitem\"").count(), 3);
+    assert_eq!(html.matches("role=\"menuitemradio\"").count(), 3);
     for mode in ["light", "dark", "system"] {
         let set = format!("x-on:click=\"mode = $theme.set(&#39;{mode}&#39;)\"");
         assert!(html.contains(&set), "{mode}: {html}");
     }
     let current: Vec<_> = html
-        .split("role=\"menuitem\"")
+        .split("role=\"menuitemradio\"")
         .skip(1)
-        .filter(|item| item.contains("aria-current=\"true\""))
+        .filter(|item| item.contains("aria-checked=\"true\""))
         .collect();
     assert_eq!(current.len(), 1, "首帧只有一档是当前档：{html}");
     assert!(current[0].contains(">Auto<"), "首帧按跟随系统：{html}");

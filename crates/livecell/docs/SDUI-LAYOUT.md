@@ -154,7 +154,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 | `Spin` / `LoadingOverlay` | 服务端由 `Spin::spinning(bool)` / `LoadingOverlay::visible(bool)` 控制，客户端在途由 `while_loading(targets)` 控制。`Spin` 支持 `label`、`tip`、`silent()` |
 | `ResultView` | `ResultStatus` 含 `Success`/`Error`/`Info`/`Warning`/`Forbidden`/`NotFound`/`ServerError`（带 `kxed-result-code`），支持 `extra`、`content` 与 `page_heading()` |
 | `StatusView` | 将 `ViewState`（`Ready`/`Loading`/`Empty`/`Error`/`Forbidden`/`NotFound`，`result_status()` 转 `ResultStatus`）映射为对应视图，支持 `retry` 与 `retry_label` |
-| `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（`offline-notice.css`，自动避让 `--kxed-offline-notice-block-size`） |
+| `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（应用用 `with_messages` 注册同名 key 即可覆盖，内置 `fly-*` 与 `sdui-*` 文案同理；`offline-notice.css`，自动避让 `--kxed-offline-notice-block-size`） |
 | `Notification` | 调 `send` 或 `notify`（见[事件之外通知用户](LIVECELL.md#事件之外通知用户)），由 `notification_renderer()`/`NotificationTheme` 渲染 |
 
 - **`Notification` 级别与存活** 含 `LEVEL_INFO`、`success`、`warning`、`danger`（`danger` 常驻，其余 5 秒消失，可用 `duration` 或 `persistent()` 调整）。同屏上限 `DEFAULT_NOTIFICATION_LIMIT`（5 条，`NotificationTheme::limit(n)` 可改）。

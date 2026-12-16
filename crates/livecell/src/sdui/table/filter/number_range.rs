@@ -111,7 +111,7 @@ impl NumberRangeFilter {
         let step = self.step.as_ref().map(|s| s.get(ctx));
         let mut input_attrs = AttrBag::new()
             .class(ElementKind::INPUT.default_classes())
-            .attr("type", "text")
+            .attr("type", "number")
             .attr("autocomplete", "off")
             .attr(
                 "inputmode",
@@ -121,8 +121,15 @@ impl NumberRangeFilter {
             .attr("placeholder", &label)
             .aria("label", &label)
             .data("livecell-model", filter.target(key));
-        if let Some(step) = step.as_deref() {
-            input_attrs = input_attrs.attr("step", step);
+        let default_step = if self.integer { "1" } else { "any" };
+        input_attrs = input_attrs.attr("step", step.as_deref().unwrap_or(default_step));
+        if let (Ok(min), Ok(max)) = (
+            filter.text(&self.min_key()).trim().parse::<f64>(),
+            filter.text(&self.max_key()).trim().parse::<f64>(),
+        ) {
+            if min > max {
+                input_attrs = input_attrs.aria("invalid", "true");
+            }
         }
         if !filter.is_drafting() {
             input_attrs = input_attrs.data("livecell-events", "change");

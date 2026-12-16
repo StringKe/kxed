@@ -146,8 +146,8 @@ impl<R: ResourceContract> EditPage<R> {
 impl<R: ResourceContract> LiveComponent for EditPage<R> {
     /// 文档标题固定在页面类型上，页头在取回记录后换成记录名，两者读同一条渲染路径。
     fn title(&self) -> Option<String> {
-        if self.error.as_ref().is_some_and(ResourceError::is_not_found) {
-            return Some(i18n::text(&self.language, "fly-record-not-found", &[]));
+        if let Some(error) = &self.error {
+            return Some(i18n::text(&self.language, error.status_heading(), &[]));
         }
         self.page.document_title().map(str::to_string)
     }

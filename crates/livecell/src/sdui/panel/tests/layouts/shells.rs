@@ -162,7 +162,10 @@ fn side_layout_places_app_switcher_in_sidebar_and_launcher_in_topbar_and_drawer_
         "{footer}"
     );
     assert!(footer.contains("打开应用启动器"), "{footer}");
-    assert!(footer.contains("→"), "{footer}");
+    assert!(
+        footer.contains(crate::sdui::icons::arrow_right().as_str()),
+        "{footer}"
+    );
     assert!(
         footer.contains(crate::sdui::icons::app_launcher().as_str()),
         "{footer}"

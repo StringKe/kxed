@@ -18,6 +18,7 @@ interface AppSwitcherState {
   clearSearch(): void
   toggleFolder(event: Event): void
   panelKey(event: KeyboardEvent): void
+  focusLeave(event: FocusEvent): void
 }
 
 const NARROW_MEDIA = '(max-width: 48rem)'
@@ -41,6 +42,23 @@ function setFolderVisual(folder: HTMLElement, expanded: boolean) {
 function visibleTargets(panel: HTMLElement): HTMLElement[] {
   const nodes = panel.querySelectorAll<HTMLElement>('a.kxed-fly-app-item[href], button.kxed-fly-app-folder-trigger, span.kxed-fly-app-item[role="menuitem"]')
   return Array.from(nodes).filter((el) => !el.hidden && !el.closest('[hidden], [inert]'))
+}
+
+// 多列网格里上下键要落到视觉上相邻的行，不能按 DOM 顺序走到右邻；没有更远的行时返回 null 由调用方绕回。
+function verticalNeighbour(items: HTMLElement[], idx: number, dir: 1 | -1): number | null {
+  const from = items[idx].getBoundingClientRect()
+  let best: number | null = null
+  let bestScore = Infinity
+  items.forEach((item, i) => {
+    const r = item.getBoundingClientRect()
+    if (dir > 0 ? r.top < from.bottom - 1 : r.bottom > from.top + 1) return
+    const score = Math.abs(r.top - from.top) * 10_000 + Math.abs(r.left - from.left)
+    if (score < bestScore) {
+      best = i
+      bestScore = score
+    }
+  })
+  return best
 }
 
 // 多层级/多模式 App 切换器：独立于 kxedMenu，支持桌面端 fixed 定位防裁切、即时客户端搜索、命中自动展开二级目录与键盘漫游。
@@ -253,17 +271,25 @@ export function appSwitcher(): Component<AppSwitcherState> {
       const panel = self.$refs.panel
       if (!panel) return
       const inSearch = document.activeElement === self.$refs.search
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
-      if (inSearch && (event.key === 'Home' || event.key === 'End')) return
+      const key = event.key
+      if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
+      if (inSearch && key !== 'ArrowDown' && key !== 'ArrowUp') return
       const items = visibleTargets(panel)
       if (items.length === 0) return
-      event.preventDefault()
       const idx = items.indexOf(document.activeElement as HTMLElement)
+      if (idx < 0 && (key === 'ArrowLeft' || key === 'ArrowRight')) return
+      event.preventDefault()
       let next = 0
-      if (event.key === 'ArrowDown') next = idx < 0 ? 0 : (idx + 1) % items.length
-      else if (event.key === 'ArrowUp') next = idx <= 0 ? items.length - 1 : idx - 1
-      else if (event.key === 'End') next = items.length - 1
+      if (key === 'ArrowDown') next = idx < 0 ? 0 : (verticalNeighbour(items, idx, 1) ?? 0)
+      else if (key === 'ArrowUp') next = idx < 0 ? items.length - 1 : (verticalNeighbour(items, idx, -1) ?? items.length - 1)
+      else if (key === 'ArrowRight') next = Math.min(idx + 1, items.length - 1)
+      else if (key === 'ArrowLeft') next = Math.max(idx - 1, 0)
+      else if (key === 'End') next = items.length - 1
       items[next]?.focus()
+    },
+    focusLeave(event) {
+      const to = event.relatedTarget
+      if (self.open && to instanceof Node && !self.$el.contains(to)) self.close()
     },
   }
 }

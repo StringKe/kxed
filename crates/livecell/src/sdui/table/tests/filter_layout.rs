@@ -1,10 +1,10 @@
 use super::support::{update, Render};
-use crate::sdui::table::query::TableQuery;
+use crate::sdui::table::query::{SortDirection, TableQuery, TableSort};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{
-    DateRangeFilter, FilterOption, FiltersLayout, SelectFilter, Table, TernaryFilter, TextColumn,
-    FILTER_RESET, FILTER_SUBMIT,
+    DateRangeFilter, FilterOption, FiltersLayout, NumberRangeFilter, SelectFilter, Table,
+    TernaryFilter, TextColumn, FILTER_RESET, FILTER_SUBMIT,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation, SchemaComponentExt};
 use serde_json::{json, Value};
@@ -187,6 +187,64 @@ async fn reset_restores_the_default_filters_and_drops_drafts() {
     assert_eq!(state.query().filter("team"), None);
     assert_eq!(state.query().filter("archived"), Some(&json!(false)));
     assert_eq!(state.filter_draft("role"), None);
+    assert_eq!(state.url_for(state.query()), "/users");
+}
+
+#[tokio::test]
+async fn few_filters_hug_the_action_buttons_while_many_fill_the_grid() {
+    let state = users(FiltersLayout::Query, TableQuery::new(), None).await;
+    let many = html(&state, FiltersLayout::Query);
+    assert!(!many.contains("data-fit"), "{many}");
+
+    let few = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .filter(TernaryFilter::make("archived").label("Archived"))
+        .filters_layout(FiltersLayout::Query);
+    let context = Render::empty();
+    let few = few.render_schema_to_string(&context.ctx());
+    assert!(few.contains("data-columns=\"1\""), "{few}");
+    assert!(few.contains("data-fit"), "{few}");
+}
+
+#[tokio::test]
+async fn the_number_range_filter_takes_numbers_and_flags_an_inverted_range() {
+    let state = TableState::new("users", Arc::new(MemoryRecords::new(rows())));
+    let build = |state: &TableState| {
+        Table::make(state)
+            .column(TextColumn::make("name"))
+            .filter(NumberRangeFilter::make("amount").label("Amount"))
+            .filters_layout(FiltersLayout::Query)
+    };
+    let capabilities = build(&state).capabilities();
+    let mut state = state.declare(capabilities);
+    state.read_location("/users", Some("users_f_amount_min=9&users_f_amount_max=3"));
+    state.load().await;
+    let context = Render::empty();
+    let html = build(&state).render_schema_to_string(&context.ctx());
+    assert_eq!(html.matches("type=\"number\"").count(), 2, "{html}");
+    assert_eq!(html.matches("aria-invalid=\"true\"").count(), 2, "{html}");
+}
+
+#[tokio::test]
+async fn reset_also_restores_the_default_sort() {
+    let defaults = TableQuery::new().with_sort(TableSort::descending("name"));
+    let state =
+        TableState::new("users", Arc::new(MemoryRecords::new(rows()))).with_defaults(defaults);
+    let capabilities = Table::make(&state)
+        .column(TextColumn::make("name").sortable())
+        .column(TextColumn::make("team").sortable())
+        .capabilities();
+    let mut state = state.declare(capabilities);
+    state.read_location("/users", Some("users_sort=team"));
+    assert!(state.query().sort_direction("team").is_some());
+
+    let reset = call("$table.users.$filters", FILTER_RESET);
+    assert_eq!(state.apply_event(&reset), TableEvent::Reload);
+    assert_eq!(state.query().sort_direction("team"), None);
+    assert_eq!(
+        state.query().sort_direction("name"),
+        Some(SortDirection::Descending)
+    );
     assert_eq!(state.url_for(state.query()), "/users");
 }
 

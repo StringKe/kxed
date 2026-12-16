@@ -158,7 +158,7 @@ fn render_trigger_icon(mode: ThemeMode, sink: &mut RenderSink<'_>) {
     .render_to(sink);
 }
 
-/// 当前档写 `aria-current`，menuitem 不允许 `aria-checked`，Menu 的漫游与收起只认 `role="menuitem"`。
+/// 三档互斥，按 `menuitemradio` 写 `aria-checked` 播报当前档。
 fn render_option(mode: ThemeMode, label: &str, sink: &mut RenderSink<'_>) {
     let value = mode.value();
     let current = if mode == ThemeMode::System {
@@ -170,11 +170,11 @@ fn render_option(mode: ThemeMode, label: &str, sink: &mut RenderSink<'_>) {
         .attr("type", "button")
         .class("kxed-menu-item")
         .class(ElementKind::THEME_SWITCH_OPTION.default_classes())
-        .role("menuitem")
+        .role("menuitemradio")
         .tabindex(-1)
         .data("kxed-theme-option", value)
-        .aria("current", current)
-        .attr("x-bind:aria-current", format!("mode === '{value}'"))
+        .aria("checked", current)
+        .attr("x-bind:aria-checked", format!("mode === '{value}'"))
         .attr("x-on:click", format!("mode = $theme.set('{value}')"));
     let icon_class = ElementKind::THEME_SWITCH_ICON.default_classes();
     let svg = icon(mode);

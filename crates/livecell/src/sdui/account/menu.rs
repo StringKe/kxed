@@ -161,7 +161,11 @@ impl UserMenu {
     }
 
     fn render_trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds, sink: &mut RenderSink<'_>) {
+        // 头像首字母与显示名各读一遍会让可访问名首字重复，显式名称覆盖按内容计算的名称。
         let mut attributes = self.chrome.attributes(ctx, ElementKind::USER_MENU_TRIGGER);
+        if !self.chrome.hidden_label.get(ctx) {
+            attributes = attributes.aria("label", self.chrome.label_text(ctx));
+        }
         if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &ids.tooltip_key()) {
             attributes = attributes.aria("describedby", id);
         }

@@ -105,7 +105,7 @@ impl TableState {
         self.submit_condition_drafts();
     }
 
-    /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值（包含查询卡片首格搜索词），分页回到起点。
+    /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值（包含查询卡片首格搜索词），排序恢复默认，分页回到起点。
     pub fn reset_filters(&mut self) {
         for name in std::mem::take(&mut self.drafts).into_keys() {
             self.forget_draft(&name);
@@ -126,6 +126,8 @@ impl TableState {
         if self.query.search() != default_search {
             self.query.set_search(default_search);
         }
+        self.query.set_sorts(self.defaults.sorts().to_vec());
+        self.query.sync_default_sort_disabled(&self.defaults);
         self.reset_condition_drafts();
     }
 

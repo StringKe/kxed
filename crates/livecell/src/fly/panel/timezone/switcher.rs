@@ -109,7 +109,7 @@ impl TimezoneSwitcher {
         Self {
             options: vec![
                 TimezoneChoice::new("UTC", "UTC").pinned(),
-                TimezoneChoice::new("Asia/Shanghai", "Asia/Shanghai (UTC+8)").pinned(),
+                TimezoneChoice::new("Asia/Shanghai", "Asia/Shanghai").pinned(),
                 TimezoneChoice::new("America/New_York", "America/New_York"),
                 TimezoneChoice::new("Europe/London", "Europe/London"),
                 TimezoneChoice::new("Asia/Tokyo", "Asia/Tokyo"),

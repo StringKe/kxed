@@ -131,7 +131,6 @@ pub(crate) struct FilterArea<'a> {
     pub ctx: ClosureCtx<'a>,
     pub filters: &'a [Box<dyn TableFilter>],
     pub builder: Option<&'a FilterBuilder>,
-    pub advanced_modal: bool,
     pub texts: &'a FilterTexts,
     pub visible: usize,
     pub columns: Option<u8>,
@@ -161,7 +160,6 @@ impl<'a> FilterArea<'a> {
 
     pub(super) fn show_advanced_modal(&self) -> bool {
         self.builder.is_some()
-            && (self.advanced_modal || !self.state.query().conditions().is_empty())
     }
 
     pub(super) fn active_count(&self) -> usize {

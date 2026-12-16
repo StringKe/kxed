@@ -14,6 +14,8 @@ use crate::sdui::schema::ElementKind;
 use crate::sdui::table::state::FILTER_RESET;
 use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
 
+const WIDE_PLACEHOLDER: usize = 24;
+
 pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     if area.filters.is_empty()
         && area.builder.is_none()
@@ -113,8 +115,13 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         "livecell-key",
         format!("query-filter:{}", area.state.table()),
     );
+    let cells = area.filters.len() + usize::from(area.search.is_some());
     if let Some(cols) = area.columns.filter(|c| *c > 0) {
         form_attrs = form_attrs.data("columns", cols.to_string());
+    } else if (1..3).contains(&cells) {
+        form_attrs = form_attrs
+            .data("columns", cells.to_string())
+            .data("fit", "");
     }
 
     let head_view = Lazy::new(|s: &mut RenderSink<'_>| write_head(area, s));
@@ -175,8 +182,19 @@ fn write_search_cell(area: &FilterArea<'_>, meta: &QuerySearchMeta, sink: &mut R
         .attr("placeholder", &meta.placeholder)
         .aria("label", &meta.placeholder)
         .data("livecell-model", area.state.draft_search_target());
+    // 非 ASCII 字符按两格宽估算；占位超过一格放得下的长度时，搜索格占两列，占位不被截断。
+    let width: usize = meta
+        .placeholder
+        .chars()
+        .map(|c| if c.is_ascii() { 1 } else { 2 })
+        .sum();
+    let class = if width > WIDE_PLACEHOLDER {
+        "kxed-query-filter-cell kxed-query-filter-cell-search kxed-query-filter-cell-wide"
+    } else {
+        "kxed-query-filter-cell kxed-query-filter-cell-search"
+    };
     sink.render(crate::view! {
-        <div class="kxed-query-filter-cell kxed-query-filter-cell-search">
+        <div class={class}>
             <span class="kxed-query-filter-label" title={&meta.label}>{&meta.label}</span>
             <div class="kxed-query-filter-control">
                 <div class="kxed-input-wrap">

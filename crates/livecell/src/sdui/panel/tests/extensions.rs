@@ -105,6 +105,14 @@ fn timezone_switch_renders_clock_pinned_group_and_csp_safe_actions() {
         html.contains("data-kxed-timezone-option=\"Asia/Shanghai\""),
         "{html}"
     );
+    let radios: Vec<_> = html.split("role=\"menuitemradio\"").skip(1).collect();
+    assert_eq!(radios.len(), 3, "{html}");
+    let checked: Vec<_> = radios
+        .iter()
+        .filter(|item| item.contains("aria-checked=\"true\""))
+        .collect();
+    assert_eq!(checked.len(), 1, "{html}");
+    assert!(checked[0].contains("data-kxed-timezone-option=\"Asia/Shanghai\""));
     crate::sdui::csp_subset::assert_csp_subset(&html);
 }
 

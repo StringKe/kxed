@@ -168,7 +168,7 @@ impl PanelLayout {
                     {crate::sdui::icons::app_launcher()}
                 </span>
                 <span class="kxed-sidebar-launcher-label">{label}</span>
-                <span class="kxed-sidebar-launcher-arrow" aria-hidden="true">"→"</span>
+                <span class="kxed-sidebar-launcher-arrow" aria-hidden="true">{crate::sdui::icons::arrow_right()}</span>
             </a>
         }
         .render_to(sink);

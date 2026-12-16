@@ -198,8 +198,8 @@ impl<R: ResourceContract> ViewPage<R> {
 impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     /// 取回记录后文档标题与页头同为记录名，标签页能分清打开的是哪一条。
     fn title(&self) -> Option<String> {
-        if self.error.as_ref().is_some_and(ResourceError::is_not_found) {
-            return Some(i18n::text(&self.language, "fly-record-not-found", &[]));
+        if let Some(error) = &self.error {
+            return Some(i18n::text(&self.language, error.status_heading(), &[]));
         }
         if self.auto_heading && !self.record.is_null() {
             return Some(R::record_label(&self.record, &self.language));

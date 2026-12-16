@@ -25,7 +25,6 @@ fn area<'a>(frame: &Frame<'a>) -> FilterArea<'a> {
         ctx: frame.ctx,
         filters: &toolbar.filters,
         builder: toolbar.filter_builder.as_ref(),
-        advanced_modal: toolbar.advanced_modal,
         texts: &toolbar.filter_texts,
         visible: toolbar.visible_filter_count,
         columns: toolbar.bar_columns,

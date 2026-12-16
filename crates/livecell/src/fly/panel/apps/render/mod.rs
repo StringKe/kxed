@@ -61,6 +61,7 @@ pub(super) fn render(
                 x-bind:data-kxed-switcher-open="openAttr"
                 x-on:click.outside="close()"
                 x-on:keydown.escape="escape($event)"
+                x-on:focusout="focusLeave($event)"
             >
                 <button
                     type="button"
@@ -199,7 +200,7 @@ fn render_launcher_footer<'a>(
                     {icons::app_launcher()}
                 </span>
                 <span class="kxed-fly-app-switcher-launcher-label">{&label}</span>
-                <span class="kxed-fly-app-switcher-launcher-arrow" aria-hidden="true">"→"</span>
+                <span class="kxed-fly-app-switcher-launcher-arrow" aria-hidden="true">{icons::arrow_right()}</span>
             </a>
         </div>
     })

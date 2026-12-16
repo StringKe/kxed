@@ -131,9 +131,5 @@ fn builtin_default_choices() -> Vec<TimezoneChoice> {
 }
 
 fn make_choice(iana: &str) -> TimezoneChoice {
-    let label = match iana {
-        "Asia/Shanghai" => "Asia/Shanghai (UTC+8)",
-        other => other,
-    };
-    TimezoneChoice::new(iana, label)
+    TimezoneChoice::new(iana, iana)
 }

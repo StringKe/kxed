@@ -250,7 +250,7 @@ impl RecordSource for Users {
   - `CompositeFilter`：单格左侧切换筛选维度（如「订单号 / 客户姓名」），右侧动态渲染对应子控件并隐藏外层静态标签，切换维度时服务端自动清理兄弟维度草稿。
   - **基础/高级分层与首格搜索**：所有预设筛选器均可调用 `.advanced()` 或 `.tier(FilterTier::Advanced)` 归入折叠行（默认 `FilterTier::Basic` 留在首行）。`FilterBar` 可用 `.basic(..)`、`.advanced(..)` 与 `.with_visible_count(n)` 控制展开/收起；`Query` 下启用 `Table::searchable()` 时搜索框自动并入查询卡片第 0 格（可用 `Table::search_label(...)` 定制标签），工具条下方展示可单项清除的 Active Chips，输入框按回车即提交。
 - **次级高级条件弹窗（`FilterBuilder`）**
-  - 当业务需要动态「字段 + 操作符 + 值」及 `全部(AND)`/`任一(OR)` 组合时，通过 `FilterBuilder::new().field(FilterField::text/number/select/date/boolean(..))` 挂载到 `FilterBar::advanced_modal(..)` 或 `Table::advanced_filter_modal(..)`（`FilterBar::builder(..)` 与 `Table::filter_builder(..)` 默认不渲染普通页面的顶部「普通 / 高级」切换条，仅当显式开启 `advanced_modal` 或 URL 已含 `_fc` 条件时展示「高级筛选」入口）。
+  - 当业务需要动态「字段 + 操作符 + 值」及 `全部(AND)`/`任一(OR)` 组合时，通过 `FilterBuilder::new().field(FilterField::text/number/select/date/boolean(..))` 挂载到 `FilterBar::builder(..)` / `Table::filter_builder(..)`（`advanced_modal(..)` 与 `advanced_filter_modal(..)` 是同义写法）。`FiltersLayout::Query` 下只要挂了构建器，操作列就渲染「高级筛选」入口，不再渲染普通页面的顶部「普通 / 高级」切换条。
   - `FilterField::text(..)` 默认开放 `Eq`/`Ne`/`Prefix`（`Contains` 需显式 `.allow_contains()`，`FilterBuilder` 默认禁用 `OR`，需显式 `.allow_or()`），防止大表前导通配与跨列 `OR` 穿透索引；`FilterField::select(..)` 支持 `.options_async(...)` 与 `SelectFilter` 共用缓存。
 - **自定义筛选器与兼容声明**
   - 既有 `Table::filter(..)`、`Table::filters(..)` 与 `Table::filters_layout(..)` 写法保持完全兼容；`Table::advanced_filter(..)` 可直接向旧式声明追加折叠层筛选器。
@@ -259,7 +259,7 @@ impl RecordSource for Users {
 | `FiltersLayout` | 展示位置与窄屏响应 | 生效方式 |
 | --- | --- | --- |
 | `Panel`（默认） | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
-| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」，底部居中原地「展开 / 收起」写 `filters_open`），按需挂载次级「高级筛选」弹窗与 Active Chips；992px 以下 2 列，640px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
+| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载次级「高级筛选」弹窗与 Active Chips；992px 以下 2 列，640px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
 | `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载「高级筛选」抽屉（承载高级维度或 `FilterBuilder`），下方同步渲染 Active Chips；40rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉内按「应用」生效 |
 | `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
 

@@ -120,7 +120,6 @@ impl FilterSet {
             ctx: *ctx,
             filters: &self.filters,
             builder: self.builder.as_ref(),
-            advanced_modal: self.advanced_modal,
             texts: &self.texts,
             visible,
             columns: self.columns,

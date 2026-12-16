@@ -94,7 +94,10 @@ async fn app_switcher_renders_launcher_footer_and_prefers_panel_override() {
         s_access.contains("data-livecell-external=\"true\""),
         "{s_access}"
     );
-    assert!(s_access.contains("→"), "{s_access}");
+    assert!(
+        s_access.contains(crate::sdui::icons::arrow_right().as_str()),
+        "{s_access}"
+    );
     let footer_pos = s_access.find("kxed-fly-app-switcher-footer").unwrap();
     let footer_end = footer_pos + s_access[footer_pos..].find("</div>").unwrap();
     let footer_slice = &s_access[footer_pos..footer_end];

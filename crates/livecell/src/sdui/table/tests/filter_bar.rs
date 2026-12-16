@@ -303,8 +303,8 @@ async fn query_layout_hides_mode_switch_and_supports_advanced_modal_and_standalo
         "{simple_html}"
     );
     assert!(
-        !simple_html.contains("class=\"kxed-filter-builder\""),
-        "未显式开启 advanced_modal 时不渲染高级构造器：{simple_html}"
+        simple_html.contains("class=\"kxed-filter-builder\""),
+        "挂了 filter_builder 就渲染高级构造器入口：{simple_html}"
     );
 
     // 显式开启 advanced_modal 后，渲染次级弹窗入口与居中弹窗内的条件构造器。

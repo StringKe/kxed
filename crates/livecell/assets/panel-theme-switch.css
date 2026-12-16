@@ -53,12 +53,12 @@
   min-width: 9rem;
 }
 
-.kxed-theme-switch-panel .kxed-theme-switch-option[aria-current='true'] {
+.kxed-theme-switch-panel .kxed-theme-switch-option[aria-checked='true'] {
   color: var(--kxed-primary-light-color);
   font-weight: var(--kxed-font-weight-medium);
 }
 
-.kxed-theme-switch-option[aria-current='true']::after {
+.kxed-theme-switch-option[aria-checked='true']::after {
   content: '';
   flex: none;
   width: var(--kxed-chevron-size);

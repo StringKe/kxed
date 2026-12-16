@@ -96,6 +96,41 @@ test('kxedAppSwitcher works under Alpine CSP: search auto-expands folders, clear
   })
 })
 
+const GRID = `
+<div id="switcher" x-data="kxedAppSwitcher()" x-on:click.outside="close()" x-on:keydown.escape="escape($event)" x-on:focusout="focusLeave($event)">
+  <button id="trigger" type="button" aria-haspopup="dialog" x-ref="trigger" x-on:click="toggle()">Hub</button>
+  <div id="panel" role="dialog" tabindex="-1" x-ref="panel" x-show="open" x-cloak x-on:keydown="panelKey($event)">
+    <div style="display:grid;grid-template-columns:repeat(2,8rem);gap:4px">
+      <a id="a1" class="kxed-fly-app-item" href="/a1" data-kxed-app-item="">A1</a>
+      <a id="a2" class="kxed-fly-app-item" href="/a2" data-kxed-app-item="">A2</a>
+      <a id="a3" class="kxed-fly-app-item" href="/a3" data-kxed-app-item="">A3</a>
+      <a id="a4" class="kxed-fly-app-item" href="/a4" data-kxed-app-item="">A4</a>
+    </div>
+  </div>
+</div>
+<button id="outside" type="button">Outside</button>
+`
+
+test('kxedAppSwitcher moves by grid cell with the arrow keys and closes when focus leaves the panel', async () => {
+  await withPage(GRID, async (page) => {
+    const active = () => page.evaluate(() => document.activeElement?.id)
+    await page.click('#trigger')
+    await reaches(page, '#panel', true)
+    await page.focus('#a1')
+    await page.keyboard.press('ArrowDown')
+    assert.equal(await active(), 'a3', '下方向键落到下一行同列，而不是右邻')
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await active(), 'a4')
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await active(), 'a3')
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await active(), 'a1')
+
+    await page.focus('#outside')
+    await reaches(page, '#panel', false)
+  })
+})
+
 const MOBILE_DRAWER = `
 <div class="kxed-fly">
   <div id="layout" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true"
