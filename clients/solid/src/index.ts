@@ -22,10 +22,16 @@ export {
   PlatformProvider,
   createDocumentVisibilitySource,
   createPlatformAdapter,
+  detectDisplayMode,
+  detectOs,
   detectPlatform,
+  subscribeDisplayMode,
   usePlatform,
+  type DisplayMode,
+  type DisplayModeListener,
   type LowMemoryEvent,
   type LowMemoryListener,
+  type MediaQueryListLike,
   type OnlineListener,
   type PlatformAdapter,
   type PlatformAdapterOptions,
@@ -33,6 +39,7 @@ export {
   type PlatformGlobals,
   type PlatformInfo,
   type PlatformKind,
+  type PlatformOs,
   type PlatformProviderProps,
   type PlatformWindowLike,
   type SafeAreaInsets,
@@ -116,6 +123,7 @@ export {
   type NotifyReadyOptions,
   type NotifyReadyResult,
   type ServiceWorkerLike,
+  type ServiceWorkerRegistrationLike,
   type UpdateKind,
   type UpdateStatus,
   type UpdaterWindowLike,
@@ -124,8 +132,34 @@ export {
 
 export {
   UpdateBanner,
+  type UpdateBannerMessages,
   type UpdateBannerProps,
 } from './update_banner.js'
+
+export {
+  usePwaInstall,
+  type BeforeInstallPromptEventLike,
+  type PwaInstallOutcome,
+  type PwaInstallState,
+  type UsePwaInstallOptions,
+} from './pwa_install.js'
+
+export {
+  serializePushSubscription,
+  uint8ArrayToUrlBase64,
+  urlBase64ToUint8Array,
+  useWebPush,
+  type NotificationStaticLike,
+  type PermissionStatusLike,
+  type PushManagerLike,
+  type PushServiceWorkerRegistrationLike,
+  type PushSubscriptionLike,
+  type UseWebPushOptions,
+  type WebPushPermission,
+  type WebPushState,
+  type WebPushSubscriptionPayload,
+  type WebPushWindowLike,
+} from './web_push.js'
 
 export {
   createSubAppBridge,

@@ -1,5 +1,8 @@
 use crate::etag::attach_weak_etag;
-use axum::http::header::CONTENT_TYPE;
+use crate::pwa::types::{
+    ManifestIcon, ManifestRelatedApplication, ManifestScreenshot, ManifestShortcut,
+};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::HeaderValue;
 use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
@@ -7,58 +10,24 @@ use serde::Serialize;
 
 const MANIFEST_CONTENT_TYPE: HeaderValue =
     HeaderValue::from_static("application/manifest+json; charset=utf-8");
+const NO_CACHE: HeaderValue = HeaderValue::from_static("no-cache");
 
-/// Web App Manifest 图标条目。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct ManifestIcon {
-    pub src: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sizes: Option<String>,
-    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
-    pub media_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
-}
-
-impl ManifestIcon {
-    pub fn new(src: impl Into<String>) -> Self {
-        Self {
-            src: src.into(),
-            sizes: None,
-            media_type: None,
-            purpose: None,
-        }
-    }
-
-    #[must_use]
-    pub fn sizes(mut self, sizes: impl Into<String>) -> Self {
-        self.sizes = Some(sizes.into());
-        self
-    }
-
-    #[must_use]
-    pub fn media_type(mut self, media_type: impl Into<String>) -> Self {
-        self.media_type = Some(media_type.into());
-        self
-    }
-
-    #[must_use]
-    pub fn purpose(mut self, purpose: impl Into<String>) -> Self {
-        self.purpose = Some(purpose.into());
-        self
-    }
-}
-
-/// W3C Web App Manifest 构建器；实现 [`IntoResponse`] 返回 `application/manifest+json; charset=utf-8` 与 `ETag`。
+/// W3C Web App Manifest 构建器；实现 [`IntoResponse`] 返回 `application/manifest+json; charset=utf-8`、`Cache-Control: no-cache` 与弱 `ETag`。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct WebManifest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub short_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub start_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background_color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,7 +39,17 @@ pub struct WebManifest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub icons: Vec<ManifestIcon>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shortcuts: Vec<ManifestShortcut>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub screenshots: Vec<ManifestScreenshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefer_related_applications: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub related_applications: Vec<ManifestRelatedApplication>,
 }
 
 impl WebManifest {
@@ -82,8 +61,20 @@ impl WebManifest {
     }
 
     #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    #[must_use]
     pub fn short_name(mut self, short_name: impl Into<String>) -> Self {
         self.short_name = Some(short_name.into());
+        self
+    }
+
+    #[must_use]
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -96,6 +87,12 @@ impl WebManifest {
     #[must_use]
     pub fn display(mut self, display: impl Into<String>) -> Self {
         self.display = Some(display.into());
+        self
+    }
+
+    #[must_use]
+    pub fn orientation(mut self, orientation: impl Into<String>) -> Self {
+        self.orientation = Some(orientation.into());
         self
     }
 
@@ -130,6 +127,19 @@ impl WebManifest {
     }
 
     #[must_use]
+    pub fn category(mut self, category: impl Into<String>) -> Self {
+        self.categories.push(category.into());
+        self
+    }
+
+    #[must_use]
+    pub fn categories(mut self, categories: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.categories
+            .extend(categories.into_iter().map(Into::into));
+        self
+    }
+
+    #[must_use]
     pub fn icon(mut self, icon: ManifestIcon) -> Self {
         self.icons.push(icon);
         self
@@ -138,6 +148,51 @@ impl WebManifest {
     #[must_use]
     pub fn icons(mut self, icons: impl IntoIterator<Item = ManifestIcon>) -> Self {
         self.icons.extend(icons);
+        self
+    }
+
+    #[must_use]
+    pub fn shortcut(mut self, shortcut: ManifestShortcut) -> Self {
+        self.shortcuts.push(shortcut);
+        self
+    }
+
+    #[must_use]
+    pub fn shortcuts(mut self, shortcuts: impl IntoIterator<Item = ManifestShortcut>) -> Self {
+        self.shortcuts.extend(shortcuts);
+        self
+    }
+
+    #[must_use]
+    pub fn screenshot(mut self, screenshot: ManifestScreenshot) -> Self {
+        self.screenshots.push(screenshot);
+        self
+    }
+
+    #[must_use]
+    pub fn screenshots(mut self, screenshots: impl IntoIterator<Item = ManifestScreenshot>) -> Self {
+        self.screenshots.extend(screenshots);
+        self
+    }
+
+    #[must_use]
+    pub fn prefer_related_applications(mut self, prefer: bool) -> Self {
+        self.prefer_related_applications = Some(prefer);
+        self
+    }
+
+    #[must_use]
+    pub fn related_application(mut self, app: ManifestRelatedApplication) -> Self {
+        self.related_applications.push(app);
+        self
+    }
+
+    #[must_use]
+    pub fn related_applications(
+        mut self,
+        apps: impl IntoIterator<Item = ManifestRelatedApplication>,
+    ) -> Self {
+        self.related_applications.extend(apps);
         self
     }
 }
@@ -152,7 +207,14 @@ impl IntoResponse for WebManifest {
                     .into_response()
             }
         };
-        let mut response = ([(CONTENT_TYPE, MANIFEST_CONTENT_TYPE)], body.clone()).into_response();
+        let mut response = (
+            [
+                (CONTENT_TYPE, MANIFEST_CONTENT_TYPE),
+                (CACHE_CONTROL, NO_CACHE),
+            ],
+            body.clone(),
+        )
+            .into_response();
         attach_weak_etag(&mut response, &body);
         response
     }

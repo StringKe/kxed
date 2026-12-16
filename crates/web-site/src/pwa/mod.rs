@@ -4,6 +4,10 @@ mod manifest;
 mod service_worker;
 #[cfg(test)]
 mod tests;
+mod types;
 
-pub use manifest::{ManifestIcon, WebManifest};
+pub use manifest::WebManifest;
 pub use service_worker::service_worker_response;
+pub use types::{
+    ManifestIcon, ManifestRelatedApplication, ManifestScreenshot, ManifestShortcut,
+};

@@ -3,16 +3,23 @@ import type { JSX } from '@solidjs/web'
 import { flushWrite } from './reactivity.js'
 import {
   createDocumentVisibilitySource,
+  detectDisplayMode,
+  detectOs,
   detectPlatform,
   readCssSafeArea,
   resolvePlatformGlobals,
+  subscribeDisplayMode,
+  type DisplayMode,
+  type DisplayModeListener,
   type LowMemoryEvent,
   type LowMemoryListener,
+  type MediaQueryListLike,
   type OnlineListener,
   type PlatformDocumentLike,
   type PlatformGlobals,
   type PlatformInfo,
   type PlatformKind,
+  type PlatformOs,
   type PlatformWindowLike,
   type SafeAreaInsets,
   type VisibilityListener,
@@ -21,14 +28,21 @@ import {
 
 export {
   createDocumentVisibilitySource,
+  detectDisplayMode,
+  detectOs,
   detectPlatform,
+  subscribeDisplayMode,
+  type DisplayMode,
+  type DisplayModeListener,
   type LowMemoryEvent,
   type LowMemoryListener,
+  type MediaQueryListLike,
   type OnlineListener,
   type PlatformDocumentLike,
   type PlatformGlobals,
   type PlatformInfo,
   type PlatformKind,
+  type PlatformOs,
   type PlatformWindowLike,
   type SafeAreaInsets,
   type VisibilityListener,
@@ -37,6 +51,7 @@ export {
 
 export interface PlatformAdapter {
   readonly info: PlatformInfo
+  readonly displayMode: Accessor<DisplayMode>
   readonly safeArea: Accessor<SafeAreaInsets>
   readonly hidden: Accessor<boolean>
   readonly online: Accessor<boolean>
@@ -70,6 +85,7 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
 
   return createRoot((dispose) => {
     disposeRoot = dispose
+    const [displayMode, setDisplayMode] = createSignal<DisplayMode>(info.displayMode)
     const [safeArea, setSafeArea] = createSignal<SafeAreaInsets>({
       ...ZERO_INSETS,
       ...initialCssSafeArea,
@@ -81,6 +97,9 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
 
     const unsubVisibility = visibility.subscribe((nextHidden) => {
       flushWrite(() => setHidden(nextHidden))
+    })
+    const unsubDisplayMode = subscribeDisplayMode(globals, (nextMode) => {
+      flushWrite(() => setDisplayMode(nextMode))
     })
 
     const win = globals.window
@@ -106,6 +125,7 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
 
     return {
       info,
+      displayMode,
       safeArea,
       hidden,
       online,
@@ -126,6 +146,7 @@ export function createPlatformAdapter(options: PlatformAdapterOptions = {}): Pla
         if (disposed) return
         disposed = true
         unsubVisibility()
+        unsubDisplayMode()
         win?.removeEventListener?.('online', onOnline)
         win?.removeEventListener?.('offline', onOffline)
         win?.removeEventListener?.('lowmemory', onNativeLowMemory)

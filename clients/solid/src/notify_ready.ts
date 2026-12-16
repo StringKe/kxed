@@ -26,6 +26,16 @@ export interface ServiceWorkerLike {
   removeEventListener?: (type: string, listener: () => void) => void
 }
 
+export interface ServiceWorkerRegistrationLike {
+  installing?: ServiceWorkerLike | null
+  waiting?: ServiceWorkerLike | null
+  active?: ServiceWorkerLike | null
+  update?: () => Promise<void>
+  unregister?: () => Promise<boolean>
+  addEventListener?: (type: string, listener: () => void) => void
+  removeEventListener?: (type: string, listener: () => void) => void
+}
+
 export interface UpdaterWindowLike {
   __TAURI__?: { core?: { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> } }
   __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
@@ -42,10 +52,17 @@ export interface UpdaterWindowLike {
     userAgent?: string
     serviceWorker?: {
       controller?: unknown
-      getRegistrations?: () => Promise<Array<{ waiting?: ServiceWorkerLike | null; unregister?: () => Promise<boolean>; addEventListener?: (t: string, cb: () => void) => void; removeEventListener?: (t: string, cb: () => void) => void }>>
+      ready?: Promise<ServiceWorkerRegistrationLike>
+      getRegistrations?: () => Promise<Array<ServiceWorkerRegistrationLike>>
       addEventListener?: (type: string, listener: () => void) => void
       removeEventListener?: (type: string, listener: () => void) => void
     }
+  }
+  document?: {
+    hidden?: boolean
+    visibilityState?: string
+    addEventListener?: (type: string, listener: (event?: unknown) => void) => void
+    removeEventListener?: (type: string, listener: (event?: unknown) => void) => void
   }
   location?: { reload(): void }
   sessionStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void }

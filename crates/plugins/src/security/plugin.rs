@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 /// `SecurityPlugin` 在 `build` 阶段发布的生效默认 CSP，供下游页面插件（如 `WebSsrPlugin`）自动继承并注入单次请求 nonce。
 #[derive(Clone, Debug)]
+#[cfg_attr(not(feature = "web-ssr"), allow(dead_code))]
 pub(crate) struct EffectiveDefaultCsp(pub(crate) String);
 
 /// [`SecurityPlugin`] 注册后向插件依赖图提供的安全防线能力标记。

@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **PWA Manifest 完整字段与 `@kxed/solid` PWA 三件套 Hook（`kxed-web-site`、`@kxed/solid`）**。
+  - `WebManifest` 补齐 `id`、`description`、`orientation`、`categories`、`shortcuts`（`ManifestShortcut`）、`screenshots`（`ManifestScreenshot`）、`prefer_related_applications`、`related_applications`（`ManifestRelatedApplication`），并默认下发 `Cache-Control: no-cache`。
+  - `@kxed/solid`：`useAppUpdate` 自动监听 Service Worker 的 `updatefound` 与 `installing.statechange`（进入 `installed` 且存在 `controller` 时自动置 `sw-waiting`）并支持切前台与定时触发 `reg.update()`；`UpdateBanner` 补齐 `downloading`、`error`、`storeUrl` 与 `messages` i18n 文案注入；`PlatformInfo` 与 `PlatformAdapter` 补齐 `os`、`displayMode`（含 `minimal-ui`、`window-controls-overlay`、TWA）及动态 `matchMedia` 监听；新增 `usePwaInstall()` 与 `useWebPush(vapidPublicKey)`（输出扁平 `{ endpoint, p256dh, auth }` 对齐后端 `WebPushSubscription`）。
+
 - **OAuth 补全 Apple / Facebook 预设与 Telegram Mini App `initData` 验签（`kxed-plugins`：`auth-oauth`）**。新增 `OAuthProviderConfig::apple` 与 `AppleClientSecretConfig`（支持从 `.p8` P-256 私钥自动签发 ES256 `client_secret` JWT，兼容省略公钥的 Apple PKCS#8 v1）、`generate_apple_client_secret` / `parse_apple_form_post_user`；`OidcClaims` 兼容字符串 `"true"` 形式的 `email_verified` 并新增 `is_private_email()`；新增 `OAuthProviderConfig::facebook`（兼容 Graph API `/me` 嵌套 `picture.data.url` 与 Facebook Limited Login OIDC）；新增 Telegram Mini App `initData`（`HMAC-SHA256("WebAppData", bot_token)`）验签函数 `verify_telegram_mini_app_init_data` 与 `verify_telegram_mini_app_data`。
 
 - **PWA 静态资产 CORS 豁免、`ETag`/304、动态 `RequestOrigin`、未渲染路由钩子与自动 CSP Nonce（`kxed-plugins`：`security`、`web-ssr`）**。

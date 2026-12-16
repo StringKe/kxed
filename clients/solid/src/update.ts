@@ -8,11 +8,13 @@ import {
   type NotifyReadyOptions,
   type NotifyReadyResult,
   type ServiceWorkerLike,
+  type ServiceWorkerRegistrationLike,
   type UpdateKind,
   type UpdateStatus,
   type UpdaterWindowLike,
 } from './notify_ready.js'
-import { detectPlatform, type PlatformGlobals } from './platform_detect.js'
+import { detectPlatform, resolvePlatformGlobals, type PlatformGlobals } from './platform_detect.js'
+import { createSwUpdateWatcher } from './sw_update_watcher.js'
 
 export {
   notifyReady,
@@ -22,6 +24,7 @@ export {
   type NotifyReadyOptions,
   type NotifyReadyResult,
   type ServiceWorkerLike,
+  type ServiceWorkerRegistrationLike,
   type UpdateKind,
   type UpdateStatus,
   type UpdaterWindowLike,
@@ -33,6 +36,12 @@ export interface UseAppUpdateOptions {
   autoReloadOnPreloadError?: boolean
   preloadReloadGuardKey?: string
   onBeforeReload?: () => void
+  /** 是否自动订阅 Service Worker 的 `updatefound` 与 `installing.statechange`（默认 `true`）。 */
+  autoWatchServiceWorker?: boolean
+  /** 页面从后台切回前台时自动触发 `registration.update()`（默认 `true`）。 */
+  checkOnVisibilityChange?: boolean
+  /** 定时触发 `registration.update()` 的周期毫秒数；`<= 0` 或未设置时关闭定时轮询。 */
+  checkIntervalMs?: number
 }
 
 export interface AppUpdateState {
@@ -51,10 +60,12 @@ export interface AppUpdateState {
 
 const DEFAULT_PRELOAD_GUARD_KEY = 'kxed:preload_reload_ts'
 
-/** 统一热更钩子：聚合原生壳 A/B 槽/底座升级、PWA SW waiting 激活、426 升级门控与 vite:preloadError 软刷新恢复。 */
+/** 统一热更钩子：聚合原生壳 A/B 槽/底座升级、PWA SW waiting 自动侦测激活、426 升级门控与 vite:preloadError 软刷新恢复。 */
 export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState {
-  const win = options.globals?.window ?? (typeof window !== 'undefined' ? (window as unknown as UpdaterWindowLike) : undefined)
-  const info = detectPlatform(options.globals ?? (win ? { window: win as never } : undefined))
+  const resolved = resolvePlatformGlobals(options.globals)
+  const win = options.globals?.window ?? (resolved.window as unknown as UpdaterWindowLike | undefined)
+  const doc = options.globals?.document ?? resolved.document
+  const info = detectPlatform(options.globals ?? (win ? { window: win as never, document: doc } : undefined))
   const bridge = options.bridge ?? win?.__KXED_UPDATER__ ?? win?.Capacitor?.Plugins?.KxedUpdater
   const guardKey = options.preloadReloadGuardKey ?? DEFAULT_PRELOAD_GUARD_KEY
 
@@ -74,6 +85,28 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
       options.onBeforeReload?.()
       win?.location?.reload()
     }
+
+    const markSwWaiting = (worker: ServiceWorkerLike): AvailableUpdateInfo => {
+      waitingWorker = worker
+      const next: AvailableUpdateInfo = { kind: 'sw-waiting' }
+      flushWrite(() => {
+        setUpdateInfo(next)
+        setStatus('ready')
+      })
+      return next
+    }
+
+    const swWatcher = !info.isNative
+      ? createSwUpdateWatcher({
+          win,
+          doc,
+          checkOnVisibilityChange: options.checkOnVisibilityChange !== false,
+          checkIntervalMs: options.checkIntervalMs ?? 0,
+          onWaiting: (worker) => {
+            markSwWaiting(worker)
+          },
+        })
+      : null
 
     const handlePreloadError = (event: unknown) => {
       if (disposed) return
@@ -109,22 +142,8 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
     win?.addEventListener?.('vite:preloadError', handlePreloadError)
     win?.navigator?.serviceWorker?.addEventListener?.('controllerchange', handleControllerChange)
 
-    const inspectServiceWorker = async (): Promise<AvailableUpdateInfo | null> => {
-      const sw = win?.navigator?.serviceWorker
-      if (!sw?.getRegistrations || info.isNative) return null
-      const regs = await sw.getRegistrations()
-      for (const reg of regs) {
-        if (reg.waiting) {
-          waitingWorker = reg.waiting
-          const next: AvailableUpdateInfo = { kind: 'sw-waiting' }
-          flushWrite(() => {
-            setUpdateInfo(next)
-            setStatus('ready')
-          })
-          return next
-        }
-      }
-      return null
+    if (swWatcher && options.autoWatchServiceWorker !== false) {
+      void swWatcher.inspect(false).catch(() => {})
     }
 
     const checkForUpdate = async (): Promise<AvailableUpdateInfo | null> => {
@@ -164,8 +183,12 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
           }
         }
 
-        const swHit = await inspectServiceWorker()
-        if (swHit) return swHit
+        if (swWatcher) {
+          const worker = await swWatcher.inspect(true)
+          if (worker) {
+            return markSwWaiting(worker)
+          }
+        }
 
         flushWrite(() => {
           setUpdateInfo(null)
@@ -252,6 +275,7 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}): AppUpdateState 
     const dispose = () => {
       if (disposed) return
       disposed = true
+      swWatcher?.dispose()
       win?.removeEventListener?.('vite:preloadError', handlePreloadError)
       win?.navigator?.serviceWorker?.removeEventListener?.('controllerchange', handleControllerChange)
       disposeRoot()

@@ -258,7 +258,7 @@ App::new()
 ## 静态资源指纹与轻量 PWA 辅助
 
 - **静态资源 `blake3` 内容指纹（`kxed::http::AssetManifest`）**：启用 `static-files` 并配置 `static_files.mounts` 后，启动时自动递归扫描静态目录计算 8 位小写十六进制 `blake3` 指纹并注册 `AssetManifest` 至 `AppState`。模板内调用 `asset_url("/static/app.css")` 自动输出 `/static/app.css?h=<8hex>`；静态文件服务层收到与当前文件指纹匹配的 `?h=<hash>` 请求时，自动下发 `Cache-Control: public, max-age=31536000, immutable`（未带指纹或指纹不匹配时回退该挂载点的默认 `cache_control`）。
-- **轻量 PWA 辅助（`kxed::http::pwa`）**：提供 `WebManifest`（含 `ManifestIcon` 链式构建器，实现 `IntoResponse` 返回 `application/manifest+json; charset=utf-8`、弱 `ETag` 与 `If-None-Match` 304 协商）与 `service_worker_response(js_body, scope)`（返回 `application/javascript; charset=utf-8`、`Cache-Control: no-cache` 及可选 `Service-Worker-Allowed` 头）。
+- **轻量 PWA 辅助（`kxed::http::pwa`）**：提供 `WebManifest`（含 `ManifestIcon`、`ManifestShortcut`、`ManifestScreenshot`、`ManifestRelatedApplication` 链式构建器，支持 `id`/`description`/`orientation`/`categories`/`shortcuts`/`screenshots`/`prefer_related_applications`/`related_applications`，实现 `IntoResponse` 返回 `application/manifest+json; charset=utf-8`、`Cache-Control: no-cache`、弱 `ETag` 与 `If-None-Match` 304 协商）与 `service_worker_response(js_body, scope)`（返回 `application/javascript; charset=utf-8`、`Cache-Control: no-cache` 及可选 `Service-Worker-Allowed` 头）。
 
 <!-- 不编译：示意注册 manifest.webmanifest 与 sw.js 路由 -->
 ```rust,ignore

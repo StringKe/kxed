@@ -83,6 +83,7 @@ async fn static_asset_fingerprinting_templates_asset_url_and_pwa_work_end_to_end
     let manifest_res = test_app.get("/manifest.webmanifest").await;
     manifest_res.assert_status(200);
     manifest_res.assert_header("content-type", "application/manifest+json; charset=utf-8");
+    manifest_res.assert_header("cache-control", "no-cache");
     let etag = manifest_res
         .header("etag")
         .expect("manifest etag")
