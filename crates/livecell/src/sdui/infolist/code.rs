@@ -45,7 +45,7 @@ impl InfolistEntry for CodeEntry {
             .map(|syntax| syntax.get(prepared.ctx()))
             .filter(|syntax| !syntax.is_empty());
         sink.render(crate::view! {
-            <pre class={class} data-language={syntax.as_deref()}><code>{&text}</code></pre>
+            <pre class={class} tabindex="0" data-language={syntax.as_deref()}><code>{&text}</code></pre>
         });
     }
 }

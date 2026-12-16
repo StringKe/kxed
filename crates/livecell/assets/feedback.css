@@ -30,6 +30,11 @@
   min-height: calc(100dvh - var(--kxed-topbar-height) - 2 * var(--kxed-panel-gap, var(--kxed-space-5)));
 }
 
+/* 页头已占一段高度，整页高度的结果块再叠上去会撑出整页纵向滚动条，在页体里按内容高度排。 */
+.kxed-resource-page-body .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
+  min-height: 0;
+}
+
 .kxed-result-icon:has(> .kxed-result-art),
 .kxed-result-icon > svg.kxed-result-art {
   width: min(100%, 15rem);

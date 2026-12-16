@@ -15,19 +15,20 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
     let subtitle = Closure::new(move |ctx| shown.localized_message(ctx));
     let title = msg(error.status_heading());
     let back = back.map(Link::button);
+    // 返回是唯一出路时都是主按钮，403、404 与记录无效的结果页按钮同一个样式。
+    let sole_exit = |back: Option<Link>| back.map(|link| link.color(Color::Primary));
     let mut extra = Schema::new();
     match error.kind() {
         ResourceErrorKind::Denied => {
-            extra = extra.components(back);
+            extra = extra.components(sole_exit(back));
             let result = ResultView::forbidden()
                 .title(title)
                 .subtitle(subtitle)
                 .extra(extra);
             StatusView::make(ViewState::Forbidden).forbidden(result)
         }
-        // 与 Panel 的 404 结果页同一个主按钮：这一页唯一的出路。
         ResourceErrorKind::NotFound => {
-            extra = extra.components(back.map(|link| link.color(Color::Primary)));
+            extra = extra.components(sole_exit(back));
             let result = ResultView::not_found()
                 .title(title)
                 .subtitle(subtitle)
@@ -36,7 +37,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
         }
         // 原样重进只会得到同样的结果，因此只给返回。
         ResourceErrorKind::Invalid => {
-            extra = extra.components(back);
+            extra = extra.components(sole_exit(back));
             let result = ResultView::error()
                 .title(title)
                 .subtitle(subtitle)

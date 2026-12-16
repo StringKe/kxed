@@ -299,7 +299,10 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     pub(super) fn chrome(&self) -> ResourcePage {
-        let page = self.page.clone();
+        let mut page = self.page.clone();
+        if self.embedded_namespace.is_some() {
+            page = page.embedded();
+        }
         if self.error.is_some() {
             return page;
         }

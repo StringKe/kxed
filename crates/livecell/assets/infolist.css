@@ -41,6 +41,8 @@
 /* inline 标签布局是 flex：anywhere 让值的最小宽度趋近 0，不给伸展就会被挤成逐字竖排。 */
 .kxed-infolist-entry-value {
   flex: 1 1 8rem;
+  /* 复制键与徽标比一行字高；统一取其高度，带控件的行与纯文字行等高。 */
+  min-height: var(--kxed-control-height-compact-sm);
 }
 
 /* 可复制的值与「复制」按钮同排时留出间距；代码块独占整行，复制按钮悬浮在右上角避免把代码框压窄。 */
@@ -49,6 +51,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-2);
+}
+
+/* 代码块条目横跨两列，JSON 不被挤进右半。 */
+.kxed-infolist-entry:has(> .kxed-infolist-entry-value > .kxed-infolist-code) {
+  grid-column: 1 / -1;
 }
 
 .kxed-infolist-entry-value:has(> .kxed-infolist-code) {
@@ -94,10 +101,12 @@
 .kxed-infolist-image {
   display: block;
   max-width: 100%;
+  /* 没写 size 的图片按原尺寸会撑高所在行；contain 在限高后保持比例，无固有尺寸的 SVG 也落在这个盒子里。 */
+  max-height: calc(var(--kxed-control-height-xl) * 4);
   height: auto;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .kxed-infolist-image-circle {

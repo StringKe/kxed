@@ -125,7 +125,7 @@ fn code_entries_keep_whitespace_and_still_escape_the_record() {
     );
 
     assert!(html.contains(concat!(
-        "<pre class=\"kxed-infolist-code\" data-language=\"html\">",
+        "<pre class=\"kxed-infolist-code\" tabindex=\"0\" data-language=\"html\">",
         "<code>&lt;script&gt;\n  alert(1)</code></pre>"
     )));
     assert!(!html.contains("<script>"));

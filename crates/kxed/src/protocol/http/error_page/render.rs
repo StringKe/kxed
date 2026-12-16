@@ -221,6 +221,9 @@ h1{margin:0.875rem 0 0;font-size:1.375rem;line-height:1.3}\
 min-height:2.25rem;padding:0 1rem;border-radius:0.375rem;border:1px solid #ced4da;\
 text-decoration:none;font-size:0.875rem;font-weight:500;color:inherit;background:transparent}\
 .kxed-err-primary{background:var(--kxed-primary,#2563eb);border-color:var(--kxed-primary,#2563eb);color:#fff}\
+.kxed-err-btn:not(.kxed-err-primary):hover{background:rgba(0,0,0,.05)}\
+.kxed-err-primary:hover{background:var(--kxed-primary,#2563eb);filter:brightness(.92)}\
+.kxed-err-btn:focus-visible{outline:2px solid var(--kxed-primary,#2563eb);outline-offset:2px}\
 .kxed-err-meta{margin:1.25rem 0 0;font-size:0.75rem;color:#868e96}\
 @media(prefers-color-scheme:dark){\
 body{background:#141517;color:#e9ecef}\
@@ -228,4 +231,5 @@ body{background:#141517;color:#e9ecef}\
 .kxed-err-code{background:rgba(255,107,107,.18);color:#ff8787}\
 .kxed-err-detail{color:#adb5bd}\
 .kxed-err-btn{border-color:#495057}\
+.kxed-err-btn:not(.kxed-err-primary):hover{background:rgba(255,255,255,.06)}\
 .kxed-err-primary{background:var(--kxed-primary,#2563eb);border-color:var(--kxed-primary,#2563eb);color:#fff}}";

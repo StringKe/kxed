@@ -46,6 +46,8 @@ async fn a_denied_or_missing_list_offers_the_way_up_one_level() {
         extra.contains("href=\"/\"") && extra.contains("Up one level"),
         "{html}"
     );
+    // 403 的唯一出路与 404 同为主按钮。
+    assert!(extra.contains("kxed-color-primary"), "{html}");
     assert_eq!(heading(html), "Notes");
 }
 

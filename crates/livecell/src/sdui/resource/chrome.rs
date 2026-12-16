@@ -15,6 +15,7 @@ pub struct ResourcePage {
     subheading: Option<String>,
     status: Option<SchemaNode>,
     actions: Vec<SchemaNode>,
+    embedded: bool,
 }
 
 impl ResourcePage {
@@ -29,7 +30,15 @@ impl ResourcePage {
             subheading: None,
             status: None,
             actions: Vec::new(),
+            embedded: false,
         }
+    }
+
+    /// 嵌在页签面板里时标题由页签承担，页头只留动作，页面上不会出现第二个 H1。
+    #[must_use]
+    pub fn embedded(mut self) -> Self {
+        self.embedded = true;
+        self
     }
 
     pub fn title(mut self, title: impl Into<String>) -> Self {
@@ -174,19 +183,25 @@ impl ResourcePage {
         let actions_class = ElementKind::RESOURCE_PAGE_ACTIONS.default_classes();
         let heading = self.heading.as_str();
         let subheading = self.subheading.as_deref();
+        if self.embedded && !show_actions {
+            ctx.render_hook_to(PageHook::HeaderAfter, HookPayload::Page, sink);
+            return;
+        }
         view! {
             <header class={header_class}>
-                <div class={headings_class}>
-                    <h1 class={heading_class}>{heading}</h1>
-                    @if let Some(status) = &self.status {
-                        <div class={status_class}>
-                            {ctx.render_ref(status)}
-                        </div>
-                    }
-                    @if let Some(subheading) = subheading {
-                        <p class={subheading_class}>{subheading}</p>
-                    }
-                </div>
+                @if !self.embedded {
+                    <div class={headings_class}>
+                        <h1 class={heading_class}>{heading}</h1>
+                        @if let Some(status) = &self.status {
+                            <div class={status_class}>
+                                {ctx.render_ref(status)}
+                            </div>
+                        }
+                        @if let Some(subheading) = subheading {
+                            <p class={subheading_class}>{subheading}</p>
+                        }
+                    </div>
+                }
                 @if show_actions {
                     <div class={actions_class}>
                         {PreEscaped(before_ref)}

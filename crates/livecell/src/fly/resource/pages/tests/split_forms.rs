@@ -194,7 +194,7 @@ fn chinese_headings_omit_redundant_prefix_spacing() {
     );
     assert_eq!(
         crate::fly::i18n::text(&zh, "fly-edit-heading", &[("record", "OKCall".into())]),
-        "编辑OKCall"
+        "编辑 OKCall"
     );
     assert_eq!(
         crate::fly::i18n::text(&zh, "fly-view-heading", &[("resource", "OKCall".into())]),

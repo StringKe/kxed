@@ -52,6 +52,17 @@ fn resource_page_renders_page_and_header_hooks_and_lifts_empty_actions_guard() {
 }
 
 #[test]
+fn embedded_resource_page_has_no_heading_and_no_header_without_actions() {
+    let ctx = RenderCtx::new("test", 0);
+    let html = ResourcePage::make("Orders")
+        .embedded()
+        .render(ctx, "[body]")
+        .render_to_string();
+    assert!(!html.contains("<h1") && !html.contains("<header"), "{html}");
+    assert!(html.contains("[body]"), "{html}");
+}
+
+#[test]
 fn resource_page_zero_cost_omits_actions_container_when_unused() {
     let ctx = RenderCtx::new("test", 0);
     let html = ResourcePage::make("Orders")
