@@ -109,6 +109,7 @@ impl SqlEntityStore {
         let entities = &self.tables.entities;
         let edges = &self.tables.edges;
         let entities_rev_idx = self.tables.entities_revision_index();
+        let entities_created_idx = self.tables.entities_type_created_index();
         let edges_child_idx = self.tables.edges_child_index();
         let edges_parent_idx = self.tables.edges_parent_index();
         let edges_rev_idx = self.tables.edges_revision_index();
@@ -116,7 +117,9 @@ impl SqlEntityStore {
         let policies = &self.tables.policies;
         let sync_state = self.tables.sync_state_table();
         let ent_mysql_idx = if backend == DbBackend::MySql {
-            format!(",\n                    INDEX {entities_rev_idx} (revision)")
+            format!(
+                ",\n                    INDEX {entities_rev_idx} (revision),\n                    INDEX {entities_created_idx} (entity_type, deleted_at, created_at, entity_id)"
+            )
         } else {
             String::new()
         };
@@ -185,6 +188,11 @@ impl SqlEntityStore {
         }
         for (table, idx, cols) in [
             (entities.as_str(), entities_rev_idx.as_str(), "revision"),
+            (
+                entities.as_str(),
+                entities_created_idx.as_str(),
+                "entity_type, deleted_at, created_at, entity_id",
+            ),
             (
                 edges.as_str(),
                 edges_child_idx.as_str(),

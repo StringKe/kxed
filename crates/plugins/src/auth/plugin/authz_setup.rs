@@ -158,7 +158,11 @@ impl AuthPlugin {
         match config.sync.mode {
             AuthSyncMode::Standalone => {}
             AuthSyncMode::Hub => {
-                let hub = ctx.provide(AuthSyncHub::new(cedar))?;
+                let mut hub_instance = AuthSyncHub::new(cedar);
+                if let Some(materializer) = self.manifest_materializer.clone() {
+                    hub_instance = hub_instance.with_manifest_materializer(materializer);
+                }
+                let hub = ctx.provide(hub_instance)?;
                 #[cfg(not(feature = "mesh"))]
                 let _ = hub;
                 #[cfg(feature = "mesh")]

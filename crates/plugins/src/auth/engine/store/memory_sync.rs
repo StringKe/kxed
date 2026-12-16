@@ -1,5 +1,5 @@
 use super::memory::MemoryState;
-use super::{MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
+use super::{now_utc_us, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 
@@ -280,6 +280,7 @@ impl MemoryEntityStore {
         let rev = delta.revision;
         if delta.is_full {
             guard.entities.clear();
+            guard.entity_created_at.clear();
             guard.edges.clear();
             guard.edges_by_child.clear();
             guard.edges_by_parent.clear();
@@ -289,6 +290,7 @@ impl MemoryEntityStore {
         } else {
             for uid in &delta.deleted_entities {
                 guard.entities.remove(uid);
+                guard.entity_created_at.remove(uid);
                 guard.remove_edges_for_entity(uid, None);
                 guard.deleted_entities.insert(uid.clone(), rev);
             }
@@ -297,11 +299,15 @@ impl MemoryEntityStore {
                 guard.deleted_edges.insert(pair.clone(), rev);
             }
         }
+        let now = now_utc_us();
         for entity in &delta.entities {
             guard.deleted_entities.remove(&entity.uid);
-            guard
+            let prev = guard
                 .entities
                 .insert(entity.uid.clone(), (entity.clone(), rev));
+            if prev.is_none() {
+                guard.entity_created_at.insert(entity.uid.clone(), now);
+            }
         }
         for edge in &delta.edges {
             guard.upsert_edge_entry(edge.clone(), rev);

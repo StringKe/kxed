@@ -1,16 +1,18 @@
 use super::{
-    validate_edge_mutation, EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
+    now_utc_us, validate_edge_mutation, EntityStore, StoreDelta, StoredEdge, StoredEntity,
+    StoredPolicy,
 };
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
 use parking_lot::RwLock;
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct MemoryState {
     pub(super) entities: HashMap<EntityUid, (StoredEntity, u64)>,
+    pub(super) entity_created_at: HashMap<EntityUid, i64>,
     pub(super) edges: HashMap<(EntityUid, EntityUid), (StoredEdge, u64)>,
     pub(super) edges_by_child: HashMap<EntityUid, HashMap<EntityUid, Option<i64>>>,
     pub(super) edges_by_parent: HashMap<EntityUid, HashSet<EntityUid>>,
@@ -51,8 +53,12 @@ impl MemoryEntityStore {
         let mut guard = self.state.write();
         guard.revision += 1;
         let rev = guard.revision;
+        let now = now_utc_us();
         guard.deleted_entities.remove(&entity.uid);
-        guard.entities.insert(entity.uid.clone(), (entity, rev));
+        let prev = guard.entities.insert(entity.uid.clone(), (entity.clone(), rev));
+        if prev.is_none() {
+            guard.entity_created_at.insert(entity.uid, now);
+        }
         crate::auth::engine::closure_cache::invalidate();
     }
 
@@ -72,39 +78,7 @@ impl EntityStore for MemoryEntityStore {
         roots: &'a [EntityUid],
         now_us: i64,
     ) -> BoxFuture<'a, Result<Vec<StoredEntity>, AuthzError>> {
-        Box::pin(async move {
-            let guard = self.state.read();
-            let mut visited: HashSet<EntityUid> = HashSet::new();
-            let mut queue: VecDeque<EntityUid> = roots.iter().cloned().collect();
-            let mut result = Vec::new();
-
-            while let Some(uid) = queue.pop_front() {
-                if !visited.insert(uid.clone()) {
-                    continue;
-                }
-                let mut entity = guard
-                    .entities
-                    .get(&uid)
-                    .map(|(e, _)| e.clone())
-                    .unwrap_or_else(|| StoredEntity::new(uid.clone()));
-
-                // 合并未过期的授权边作为父实体（O(deg(uid)) 邻接索引查表）。
-                if let Some(parents) = guard.edges_by_child.get(&uid) {
-                    for (parent, expires_at_us) in parents {
-                        if expires_at_us.is_none_or(|exp| exp > now_us) {
-                            entity.parents.insert(parent.clone());
-                        }
-                    }
-                }
-                for parent in &entity.parents {
-                    if !visited.contains(parent) {
-                        queue.push_back(parent.clone());
-                    }
-                }
-                result.push(entity);
-            }
-            Ok(result)
-        })
+        Box::pin(async move { Ok(self.load_closure_sync(roots, now_us)) })
     }
 
     fn upsert_entity<'a>(
@@ -128,6 +102,9 @@ impl EntityStore for MemoryEntityStore {
                     .entities
                     .insert(entity.uid.clone(), (entity.clone(), rev))
                     .map(|(e, _)| e);
+                if prev.is_none() {
+                    guard.entity_created_at.insert(entity.uid.clone(), now_utc_us());
+                }
                 let kind = if prev.is_some() {
                     AuthzChangeKind::EntityUpdated
                 } else {
@@ -173,6 +150,7 @@ impl EntityStore for MemoryEntityStore {
                 guard.remove_edges_for_entity(uid, Some(rev));
                 let prev = guard.entities.remove(uid).map(|(e, _)| e);
                 if prev.is_some() {
+                    guard.entity_created_at.remove(uid);
                     guard.deleted_entities.insert(uid.clone(), rev);
                 }
                 prev
@@ -304,6 +282,51 @@ impl EntityStore for MemoryEntityStore {
         now_us: i64,
     ) -> BoxFuture<'a, Result<Vec<StoredEdge>, AuthzError>> {
         Box::pin(async move { Ok(self.list_edges_by_parent_sync(parent, now_us)) })
+    }
+
+    fn list_edges_by_children<'a>(
+        &'a self,
+        children: &'a [EntityUid],
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<HashMap<EntityUid, Vec<StoredEdge>>, AuthzError>> {
+        Box::pin(async move { Ok(self.list_edges_by_children_sync(children, now_us)) })
+    }
+
+    fn list_entity_created_at_by_type<'a>(
+        &'a self,
+        entity_type: &'a str,
+    ) -> BoxFuture<'a, Result<HashMap<String, i64>, AuthzError>> {
+        Box::pin(async move { Ok(self.list_entity_created_at_by_type_sync(entity_type)) })
+    }
+
+    fn paginate_entity_ids_by_created_at<'a>(
+        &'a self,
+        entity_type: &'a str,
+        descending: bool,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, Result<(Vec<String>, u64), AuthzError>> {
+        Box::pin(async move {
+            Ok(self.paginate_entity_ids_by_created_at_sync(entity_type, descending, limit, offset))
+        })
+    }
+
+    fn create_entity_unique<'a>(
+        &'a self,
+        entity: StoredEntity,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(async move { self.create_entity_unique_sync(entity, actor, reason) })
+    }
+
+    fn upsert_entities_atomic<'a>(
+        &'a self,
+        entities: Vec<StoredEntity>,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(async move { self.upsert_entities_atomic_sync(entities, actor, reason) })
     }
 
     fn export_delta<'a>(

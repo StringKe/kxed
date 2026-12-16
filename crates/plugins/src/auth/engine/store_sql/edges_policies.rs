@@ -1,5 +1,4 @@
 use super::SqlEntityStore;
-use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
 use crate::auth::engine::store::{now_utc_us, validate_edge_mutation, StoredEdge, StoredPolicy};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
@@ -87,17 +86,15 @@ impl SqlEntityStore {
             }
             event
         });
-        if self.transactional_audit {
-            if let Some(ref event) = change_event {
-                SqlAuthzAuditSink::record_change_on(&tx, event).await?;
-            }
+        if let Some(ref event) = change_event {
+            self.record_change_on_conn(&tx, event).await?;
         }
 
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit grant_edge tx failed: {err}"))
         })?;
 
-        if !self.transactional_audit {
+        if self.audit_tables.is_none() {
             if let Some(event) = change_event {
                 self.audit.record_change(event);
             }
@@ -156,17 +153,15 @@ impl SqlEntityStore {
 
         let change_event =
             AuthzChangeEvent::new(AuthzChangeKind::EdgeRevoked, actor, child.clone(), reason).ok();
-        if self.transactional_audit {
-            if let Some(ref event) = change_event {
-                SqlAuthzAuditSink::record_change_on(&tx, event).await?;
-            }
+        if let Some(ref event) = change_event {
+            self.record_change_on_conn(&tx, event).await?;
         }
 
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit revoke_edge tx failed: {err}"))
         })?;
 
-        if !self.transactional_audit {
+        if self.audit_tables.is_none() {
             if let Some(event) = change_event {
                 self.audit.record_change(event);
             }
@@ -274,17 +269,15 @@ impl SqlEntityStore {
             .and_then(|target| {
                 AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason).ok()
             });
-        if self.transactional_audit {
-            if let Some(ref event) = change_event {
-                SqlAuthzAuditSink::record_change_on(&tx, event).await?;
-            }
+        if let Some(ref event) = change_event {
+            self.record_change_on_conn(&tx, event).await?;
         }
 
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit put_policy tx failed: {err}"))
         })?;
 
-        if !self.transactional_audit {
+        if self.audit_tables.is_none() {
             if let Some(event) = change_event {
                 self.audit.record_change(event);
             }

@@ -102,6 +102,9 @@ impl AuthPlugin {
         if self.sync_manifest.is_none() {
             self.sync_manifest = prev.sync_manifest.take();
         }
+        if self.manifest_materializer.is_none() {
+            self.manifest_materializer = prev.manifest_materializer.take();
+        }
         #[cfg(any(
             feature = "auth-sql",
             all(feature = "auth", feature = "seaorm"),
@@ -233,6 +236,22 @@ impl AuthPlugin {
     pub fn with_sync_manifest(mut self, manifest: crate::auth::AppAuthzManifest) -> Self {
         self.sync_manifest = Some(manifest);
         self
+    }
+
+    /// 配置 Hub 侧收到或注册 `AppAuthzManifest` 时的实体物化钩子。
+    pub fn with_manifest_materializer(
+        mut self,
+        materializer: Arc<dyn crate::auth::ManifestMaterializer>,
+    ) -> Self {
+        self.manifest_materializer = Some(materializer);
+        self
+    }
+
+    /// 为 Hub 侧启用内置 `App` / `AppRole` 清单自动物化。
+    pub fn with_app_role_manifest_materialization(self) -> Self {
+        self.with_manifest_materializer(Arc::new(
+            crate::auth::AppRoleManifestMaterializer::default(),
+        ))
     }
 
     /// 直接注入自定义 OAuth 外部身份绑定存储（启动时优先使用，跳过默认 SQL/内存存储创建）。

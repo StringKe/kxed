@@ -233,6 +233,8 @@ impl AuthzDecision {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AuthzError {
+    #[error("entity already exists: {0}")]
+    EntityAlreadyExists(String),
     #[error("invalid entity uid: {0}")]
     InvalidEntityUid(String),
     #[error("invalid system call: {0}")]
@@ -271,6 +273,9 @@ impl From<AuthzError> for AppErr {
                 "Authorizer is not registered; install AuthPlugin before calling ctx.auth()",
             )
             .with_code("auth_authorizer_not_registered"),
+            AuthzError::EntityAlreadyExists(msg) => {
+                AppErr::conflict(msg).with_code("auth_entity_conflict")
+            }
             AuthzError::InvalidEntityUid(msg)
             | AuthzError::InvalidSystemCall(msg)
             | AuthzError::InvalidRouteAuthDecl(msg) => AppErr::bad_request(msg),

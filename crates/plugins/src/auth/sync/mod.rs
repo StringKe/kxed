@@ -2,11 +2,15 @@
 //! 负责 Spoke 清单上报、Hub 增量快照下发及授权变更版本化失效广播。
 
 mod hub;
+mod materialize;
 mod spoke;
 #[cfg(feature = "mesh")]
 mod wire;
 
 pub use hub::AuthSyncHub;
+pub use materialize::{
+    AppRoleManifestMaterializer, AppRoleMaterializeConfig, ManifestMaterializer,
+};
 pub use spoke::AuthSyncSpoke;
 
 use crate::auth::engine::{StoreDelta, StoredEdge, StoredEntity, StoredPolicy};

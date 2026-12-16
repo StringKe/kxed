@@ -110,11 +110,12 @@ pub use kxed_plugins::auth::{
     UnavailableCause, LOGIN_CHALLENGE_LIFETIME, RING_PROVIDER, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
 };
 pub use kxed_plugins::auth::{
-    authn, engine, sync, AppAuthzManifest, AuthSyncConfig, AuthSyncHub, AuthSyncMode,
-    AuthSyncSpoke, AuthzAuditSink, AuthzDeltaSnapshot, AuthzInvalidationEvent, CedarAuthorizer,
-    DeactivatePrincipalReport, EntityStatus, EntityStore, MemoryAuthzAuditSink, MemoryEntityStore,
-    PullDeltaRequest, RegisterManifestAck, RoleTemplateManifest, StoreDelta, StoredEdge,
-    StoredEntity, StoredPolicy, TracingAuthzAuditSink, MANIFEST_ENTITY_TYPE,
+    authn, engine, sync, AppAuthzManifest, AppRoleManifestMaterializer, AppRoleMaterializeConfig,
+    AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke, AuthzAuditSink, AuthzDeltaSnapshot,
+    AuthzInvalidationEvent, CedarAuthorizer, DeactivatePrincipalReport, EntityStatus, EntityStore,
+    ManifestMaterializer, MemoryAuthzAuditSink, MemoryEntityStore, PullDeltaRequest,
+    RegisterManifestAck, RoleTemplateManifest, StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
+    TracingAuthzAuditSink, MANIFEST_ENTITY_TYPE,
 };
 #[cfg(feature = "auth-oauth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]

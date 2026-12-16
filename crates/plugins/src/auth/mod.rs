@@ -176,8 +176,9 @@ pub use engine::{
 )]
 pub use sea_orm;
 pub use sync::{
-    AppAuthzManifest, AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke, AuthzDeltaSnapshot,
-    AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck, RoleTemplateManifest,
+    AppAuthzManifest, AppRoleManifestMaterializer, AppRoleMaterializeConfig, AuthSyncConfig,
+    AuthSyncHub, AuthSyncMode, AuthSyncSpoke, AuthzDeltaSnapshot, AuthzInvalidationEvent,
+    ManifestMaterializer, PullDeltaRequest, RegisterManifestAck, RoleTemplateManifest,
     MANIFEST_ENTITY_TYPE,
 };
 

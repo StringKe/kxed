@@ -1,4 +1,7 @@
-use super::{AppAuthzManifest, AuthzDeltaSnapshot, AuthzInvalidationEvent, MANIFEST_ENTITY_TYPE};
+use super::{
+    AppAuthzManifest, AppRoleManifestMaterializer, AuthzDeltaSnapshot, AuthzInvalidationEvent,
+    ManifestMaterializer, MANIFEST_ENTITY_TYPE,
+};
 #[cfg(feature = "mesh")]
 use super::{
     PullDeltaRequest, RegisterManifestAck, MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST,
@@ -10,10 +13,15 @@ use parking_lot::RwLock;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+type ManifestObserver = Arc<dyn Fn(&AppAuthzManifest) + Send + Sync>;
+
 /// Hub 侧同步协调器：维护已注册 Spoke 清单并生成全量/增量快照与失效事件。
 pub struct AuthSyncHub {
     manifests: RwLock<BTreeMap<String, AppAuthzManifest>>,
     authorizer: Arc<CedarAuthorizer>,
+    materializer: RwLock<Option<Arc<dyn ManifestMaterializer>>>,
+    observers: RwLock<Vec<ManifestObserver>>,
+    materialize_lock: tokio::sync::Mutex<()>,
     #[cfg(feature = "mesh")]
     mesh: RwLock<Option<crate::mesh::MeshClient>>,
 }
@@ -23,8 +31,41 @@ impl AuthSyncHub {
         Self {
             manifests: RwLock::new(BTreeMap::new()),
             authorizer,
+            materializer: RwLock::new(None),
+            observers: RwLock::new(Vec::new()),
+            materialize_lock: tokio::sync::Mutex::new(()),
             #[cfg(feature = "mesh")]
             mesh: RwLock::new(None),
+        }
+    }
+
+    /// 构造期配置清单物化器（清单入库时同事务投影为业务实体）。
+    #[must_use]
+    pub fn with_manifest_materializer(self, materializer: Arc<dyn ManifestMaterializer>) -> Self {
+        *self.materializer.write() = Some(materializer);
+        self
+    }
+
+    /// 构造期启用内置 `App` / `AppRole` 清单物化器。
+    #[must_use]
+    pub fn with_app_role_materialization(self) -> Self {
+        self.with_manifest_materializer(Arc::new(AppRoleManifestMaterializer::default()))
+    }
+
+    /// 运行期设置或清除清单物化器。
+    pub fn set_manifest_materializer(&self, materializer: Option<Arc<dyn ManifestMaterializer>>) {
+        *self.materializer.write() = materializer;
+    }
+
+    /// 注册清单更新观察者（在 `register_manifest_persisted` 落库并刷新内存后回调）。
+    pub fn on_manifest_updated(&self, observer: impl Fn(&AppAuthzManifest) + Send + Sync + 'static) {
+        self.observers.write().push(Arc::new(observer));
+    }
+
+    fn notify_manifest_observers(&self, manifest: &AppAuthzManifest) {
+        let snapshot: Vec<ManifestObserver> = self.observers.read().clone();
+        for observer in snapshot {
+            observer(manifest);
         }
     }
 
@@ -45,7 +86,8 @@ impl AuthSyncHub {
             .insert(manifest.app_slug.clone(), manifest);
     }
 
-    /// 登记并将 [`AppAuthzManifest`] 持久化到 `EntityStore`（存于 `metadata_json`，不污染 Cedar 求值属性）。
+    /// 登记并将 [`AppAuthzManifest`] 持久化到 `EntityStore`（存于 `metadata_json`，不污染 Cedar 求值属性）；
+    /// 若已配置 [`ManifestMaterializer`]，将在同一次原子批次中物化为目标实体并触发已注册观察者。
     pub async fn register_manifest_persisted(
         &self,
         manifest: AppAuthzManifest,
@@ -56,12 +98,46 @@ impl AuthSyncHub {
         let meta = serde_json::to_value(&manifest)
             .map_err(|err| AuthzError::Internal(format!("serialize manifest: {err}")))?;
         let entity = StoredEntity::new(uid).with_metadata_json(meta);
-        self.authorizer
-            .store()
-            .upsert_entity(entity, actor, reason)
-            .await?;
-        self.register_manifest(manifest);
+        let materializer = self.materializer.read().clone();
+        if let Some(materializer) = materializer {
+            let _guard = self.materialize_lock.lock().await;
+            materializer
+                .materialize(
+                    self.authorizer.store().as_ref(),
+                    &manifest,
+                    Some(entity),
+                    actor,
+                    reason,
+                )
+                .await?;
+        } else {
+            self.authorizer
+                .store()
+                .upsert_entity(entity, actor, reason)
+                .await?;
+        }
+        self.register_manifest(manifest.clone());
+        self.notify_manifest_observers(&manifest);
         Ok(())
+    }
+
+    /// 从 `EntityStore` 恢复全部已持久化的 [`AppAuthzManifest`]，并在配置了 [`ManifestMaterializer`] 时逐份重放物化。
+    pub async fn materialize_persisted_manifests(
+        &self,
+        actor: &kxed_core::audit::Actor,
+        reason: &str,
+    ) -> Result<usize, AuthzError> {
+        let manifests = self.load_persisted_manifests().await?;
+        let Some(materializer) = self.materializer.read().clone() else {
+            return Ok(manifests.len());
+        };
+        let _guard = self.materialize_lock.lock().await;
+        for manifest in &manifests {
+            materializer
+                .materialize(self.authorizer.store().as_ref(), manifest, None, actor, reason)
+                .await?;
+        }
+        Ok(manifests.len())
     }
 
     /// 从 `EntityStore` 恢复全部已持久化的 [`AppAuthzManifest`] 并刷新内存缓存。

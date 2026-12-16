@@ -5,4 +5,5 @@ mod dataset;
 mod parity;
 mod policy_suite;
 mod reject;
+mod store_admin;
 mod support;

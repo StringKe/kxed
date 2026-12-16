@@ -1,5 +1,6 @@
 //! SQL `EntityStore` 后端（基于 SeaORM，全表接入标准 9 列审计字段与独立 `metadata_json` 列）。
 
+mod admin;
 mod delta_apply;
 mod delta_sql;
 mod edges_policies;
@@ -9,6 +10,7 @@ mod schema;
 mod tables;
 #[cfg(test)]
 mod tests;
+mod tx;
 
 pub use tables::{
     AuthzTables, AuthzTablesError, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
@@ -18,9 +20,11 @@ pub use tables::{
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
 use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
 use crate::auth::engine::store::{EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
+use crate::seaorm::audit::history::AuditTables;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
 use sea_orm::DatabaseConnection;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// 基于 SeaORM 的权威 SQL `EntityStore`（支持 SQLite / PostgreSQL / MySQL）。
@@ -29,7 +33,7 @@ pub struct SqlEntityStore {
     pub(super) db: DatabaseConnection,
     pub(super) tables: AuthzTables,
     pub(super) audit: Arc<dyn AuthzAuditSink>,
-    pub(super) transactional_audit: bool,
+    pub(super) audit_tables: Option<AuditTables>,
 }
 
 impl SqlEntityStore {
@@ -38,7 +42,7 @@ impl SqlEntityStore {
             db,
             tables: AuthzTables::default(),
             audit: Arc::new(TracingAuthzAuditSink),
-            transactional_audit: false,
+            audit_tables: None,
         }
     }
 
@@ -54,7 +58,7 @@ impl SqlEntityStore {
             db,
             tables,
             audit: Arc::new(TracingAuthzAuditSink),
-            transactional_audit: false,
+            audit_tables: None,
         })
     }
 
@@ -78,10 +82,10 @@ impl SqlEntityStore {
     }
 
     /// 绑定内置 [`SqlAuthzAuditSink`]：所有 `authz_change` 变更事件将在**同一 SQL 事务内**
-    /// 写入 `kxed_audit_log`，事务回滚时审计记录同步回滚。
+    /// 写入该接收器配置的审计日志表，事务回滚时审计记录同步回滚。
     pub fn with_sql_audit_sink(mut self, sink: Arc<SqlAuthzAuditSink>) -> Self {
+        self.audit_tables = Some(sink.tables().clone());
         self.audit = sink;
-        self.transactional_audit = true;
         self
     }
 
@@ -205,6 +209,58 @@ impl EntityStore for SqlEntityStore {
         now_us: i64,
     ) -> BoxFuture<'a, Result<Vec<StoredEdge>, AuthzError>> {
         Box::pin(self.list_edges_by_parent_impl(parent, now_us))
+    }
+
+    fn list_edges_by_children<'a>(
+        &'a self,
+        children: &'a [EntityUid],
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<HashMap<EntityUid, Vec<StoredEdge>>, AuthzError>> {
+        Box::pin(self.list_edges_by_children_impl(children, now_us))
+    }
+
+    fn list_entity_created_at_by_type<'a>(
+        &'a self,
+        entity_type: &'a str,
+    ) -> BoxFuture<'a, Result<HashMap<String, i64>, AuthzError>> {
+        Box::pin(self.list_entity_created_at_by_type_impl(entity_type))
+    }
+
+    fn paginate_entity_ids_by_created_at<'a>(
+        &'a self,
+        entity_type: &'a str,
+        descending: bool,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, Result<(Vec<String>, u64), AuthzError>> {
+        Box::pin(self.paginate_entity_ids_by_created_at_impl(entity_type, descending, limit, offset))
+    }
+
+    fn create_entity_unique<'a>(
+        &'a self,
+        entity: StoredEntity,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(async move {
+            self.create_entity_unique_impl(entity, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(())
+        })
+    }
+
+    fn upsert_entities_atomic<'a>(
+        &'a self,
+        entities: Vec<StoredEntity>,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(async move {
+            self.upsert_entities_atomic_impl(entities, actor, reason)
+                .await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(())
+        })
     }
 
     fn export_delta<'a>(

@@ -147,6 +147,11 @@ impl AuthzTables {
         Self::derived_index(&self.entities, "_revision")
     }
 
+    /// 返回 `entities` 表按 `(entity_type, deleted_at, created_at, entity_id)` 加速按创建时间分页的索引名。
+    pub fn entities_type_created_index(&self) -> String {
+        Self::derived_index(&self.entities, "_type_created")
+    }
+
     /// 返回 `edges` 表按 `(revision)` 加速 `MAX(revision)` 与增量同步查询的索引名。
     pub fn edges_revision_index(&self) -> String {
         Self::derived_index(&self.edges, "_revision")

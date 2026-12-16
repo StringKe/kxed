@@ -1,6 +1,6 @@
+use super::tx::build_entity_change_event;
 use super::SqlEntityStore;
-use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
-use crate::auth::engine::store::{now_utc_us, EntityStatus, StoredEntity};
+use crate::auth::engine::store::{now_utc_us, StoredEntity};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, Statement, TransactionTrait, Value as SeaValue};
@@ -137,103 +137,25 @@ impl SqlEntityStore {
         }
         let backend = self.db.get_database_backend();
         let now = now_utc_us();
-        let attrs_json = serde_json::to_string(&entity.attrs)
-            .map_err(|err| AuthzError::Internal(format!("serialize entity attrs: {err}")))?;
-        let metadata_json = if entity.metadata_json.trim().is_empty() {
-            "{}".to_owned()
-        } else {
-            entity.metadata_json.clone()
-        };
-        let (status_str, rep_ty, rep_id) = match &entity.status {
-            EntityStatus::Active => ("active", None::<String>, None::<String>),
-            EntityStatus::Deprecated { replaced_by } => (
-                "deprecated",
-                replaced_by.as_ref().map(|u| u.entity_type().to_owned()),
-                replaced_by.as_ref().map(|u| u.id().to_owned()),
-            ),
-        };
-        let actor_ty = actor.entity_type().to_owned();
-        let actor_id = actor.entity_id().map(str::to_owned);
 
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin upsert_entity tx failed: {err}"))
         })?;
         let rev = self.current_revision_on(&tx, backend).await? + 1;
-        let entities = &self.tables.entities;
-
-        let del_sql = format!(
-            "DELETE FROM {entities} WHERE entity_type = {} AND entity_id = {}",
-            Self::placeholder(backend, 1),
-            Self::placeholder(backend, 2)
-        );
-        tx.execute_raw(Statement::from_sql_and_values(
-            backend,
-            del_sql,
-            vec![
-                SeaValue::from(entity.uid.entity_type().to_owned()),
-                SeaValue::from(entity.uid.id().to_owned()),
-            ],
-        ))
-        .await
-        .map_err(|err| {
-            AuthzError::Unavailable(format!("upsert entity delete step failed: {err}"))
-        })?;
-
-        let placeholders: Vec<String> = (1..=14).map(|i| Self::placeholder(backend, i)).collect();
-        let ins_sql = format!(
-            "INSERT INTO {entities} (entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
-            placeholders.join(", ")
-        );
-        tx.execute_raw(Statement::from_sql_and_values(
-            backend,
-            ins_sql,
-            vec![
-                SeaValue::from(entity.uid.entity_type().to_owned()),
-                SeaValue::from(entity.uid.id().to_owned()),
-                SeaValue::from(attrs_json),
-                SeaValue::from(metadata_json),
-                SeaValue::from(status_str.to_owned()),
-                SeaValue::from(rep_ty),
-                SeaValue::from(rep_id),
-                SeaValue::from(rev as i64),
-                SeaValue::from(now),
-                SeaValue::from(actor_id.clone()),
-                SeaValue::from(Some(actor_ty.clone())),
-                SeaValue::from(now),
-                SeaValue::from(actor_id),
-                SeaValue::from(Some(actor_ty)),
-            ],
-        ))
-        .await
-        .map_err(|err| {
-            AuthzError::Unavailable(format!("upsert entity insert step failed: {err}"))
-        })?;
-
-        let change_event = AuthzChangeEvent::new(
-            AuthzChangeKind::EntityUpdated,
-            actor,
-            entity.uid.clone(),
-            reason,
-        )
-        .ok()
-        .map(|mut event| {
-            if let Ok(val) = serde_json::to_value(&entity) {
-                event = event.with_after(val);
-            }
-            event
-        });
-
-        if self.transactional_audit {
-            if let Some(ref event) = change_event {
-                SqlAuthzAuditSink::record_change_on(&tx, event).await?;
-            }
+        let _existed = self
+            .upsert_entity_row_on(&tx, backend, &entity, rev, now, actor)
+            .await?;
+        let change_event =
+            build_entity_change_event(AuthzChangeKind::EntityUpdated, &entity, actor, reason);
+        if let Some(ref event) = change_event {
+            self.record_change_on_conn(&tx, event).await?;
         }
 
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit upsert_entity tx failed: {err}"))
         })?;
 
-        if !self.transactional_audit {
+        if self.audit_tables.is_none() {
             if let Some(event) = change_event {
                 self.audit.record_change(event);
             }
@@ -323,17 +245,15 @@ impl SqlEntityStore {
 
         let change_event =
             AuthzChangeEvent::new(AuthzChangeKind::EntityDeleted, actor, uid.clone(), reason).ok();
-        if self.transactional_audit {
-            if let Some(ref event) = change_event {
-                SqlAuthzAuditSink::record_change_on(&tx, event).await?;
-            }
+        if let Some(ref event) = change_event {
+            self.record_change_on_conn(&tx, event).await?;
         }
 
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit delete_entity tx failed: {err}"))
         })?;
 
-        if !self.transactional_audit {
+        if self.audit_tables.is_none() {
             if let Some(event) = change_event {
                 self.audit.record_change(event);
             }
