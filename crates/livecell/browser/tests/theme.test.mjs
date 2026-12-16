@@ -3,7 +3,7 @@ import { test } from 'vite-plus/test'
 import { KxedTheme, THEME_ATTRIBUTE, THEME_STORAGE_KEY } from '../dom/theme.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 
-function boot({ stored = null, prefersDark = false, storage = true } = {}) {
+function boot({ stored = null, prefersDark = false, storage = true, nonce = null } = {}) {
   const attributes = new Map()
   const values = new Map()
   if (stored !== null) values.set(THEME_STORAGE_KEY, stored)
@@ -34,14 +34,37 @@ function boot({ stored = null, prefersDark = false, storage = true } = {}) {
       this.detail = options.detail
     }
   }
+  const styles = []
+  const timers = []
+  const meta = nonce === null ? null : { getAttribute: (name) => (name === 'content' ? nonce : null) }
   globalThis.document = {
     documentElement: {
       setAttribute(name, value) {
         attributes.set(name, value)
       },
     },
+    head: {
+      appendChild(style) {
+        styles.push(style)
+      },
+    },
+    createElement: () => {
+      const attrs = new Map()
+      return {
+        textContent: '',
+        attrs,
+        setAttribute: (name, value) => attrs.set(name, value),
+        remove() {
+          styles.splice(styles.indexOf(this), 1)
+        },
+      }
+    },
+    querySelector: (selector) => (selector === 'meta[name="csp-nonce"]' ? meta : null),
+    querySelectorAll: () => [...styles],
   }
   globalThis.window = {
+    setTimeout: (fn) => timers.push(fn),
+    clearTimeout() {},
     localStorage,
     matchMedia: () => query,
     dispatchEvent(event) {
@@ -54,7 +77,7 @@ function boot({ stored = null, prefersDark = false, storage = true } = {}) {
     query.matches = dark
     for (const handler of changeListeners) handler({ matches: dark })
   }
-  return { attribute: () => attributes.get(THEME_ATTRIBUTE), stored: () => values.get(THEME_STORAGE_KEY), themed, flipSystem, changeListeners, values }
+  return { styles, timers, attribute: () => attributes.get(THEME_ATTRIBUTE), stored: () => values.get(THEME_STORAGE_KEY), themed, flipSystem, changeListeners, values }
 }
 
 test('theme follows the system query until the user picks a mode', () => {
@@ -117,4 +140,25 @@ test('theme control stays live and storage failures never break startup', () => 
   assert.equal(browser.values.has(THEME_STORAGE_KEY), false)
   assert.equal(control.toggle(), 'light')
   assert.equal(control.resolved, 'light')
+})
+
+test('switching injects a transition guard with the nonce and removes it afterwards', () => {
+  const browser = boot({ nonce: 'abc123' })
+  const theme = new KxedTheme(new KxedHooks())
+  theme.start()
+  assert.equal(browser.styles.length, 0)
+
+  theme.set('dark')
+  assert.equal(browser.styles.length, 1)
+  assert.match(browser.styles[0].textContent, /transition:\s*none\s*!important/)
+  assert.equal(browser.styles[0].attrs.get('nonce'), 'abc123')
+
+  browser.timers.at(-1)()
+  assert.equal(browser.styles.length, 0)
+
+  browser.flipSystem(true)
+  theme.set('system')
+  assert.equal(browser.styles.length, 1)
+  browser.flipSystem(false)
+  assert.equal(browser.styles.length, 2)
 })

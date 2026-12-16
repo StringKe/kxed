@@ -286,6 +286,8 @@
 
 - **授权快照超过 64 KiB 时 Spoke 一直拿不到权限（`kxed-plugins`：`auth-sync`）**。Hub 的快照原先装在一个 Mesh 回复帧里，员工、组织和岗位多了以后超过 `max_frame_bytes`，回复被写端丢弃，Spoke 每轮都等到超时，非超管员工在 Spoke 应用里一直 403，日志只有 `debug`。现在快照按单帧上限切块经 Mesh 流发送，Spoke 核对总字节数后整体应用，中途断流不会应用半份快照。定期核对连续失败两次写 `warn`，恢复后写 `info`。
 
+- **Livecell 切换亮暗主题时闪出中间色（`kxed-livecell`：`browser`）**。按钮、导航项为悬停声明的颜色过渡会在切换配色时跟着跑 100 多毫秒，和瞬间切换的底色不同步。现在手动切换、`$theme.toggle` 与跟随系统配色变化时，照 Mantine 的 `disableTransition` 临时注入 `transition: none`，10ms 后移除，切换一帧到位，悬停过渡不受影响。页面若输出 `<meta name="csp-nonce">`，注入的样式带上该 nonce。
+
 - **Mesh 回复超过单帧上限时调用方干等到超时（`kxed-plugins`：`mesh`）**。发送方原先只检查压缩后的线缆大小，接收方按解压后大小拒收；回复则完全不检查，超限后被写端静默丢弃。现在收发双方按同一规则判断：压缩前序列化大小加 18 字节封套预留不超过 `max_frame_bytes`。超限的调用、通知和流条目在本端直接返回 `FrameTooLarge`；超限的回复改为 `Remote { code: "mesh_reply_too_large", status: 413 }` 并写 `warn`，连接保持可用。新增 `MeshStream::max_item_bytes` 和 `MeshStreamSender::max_item_bytes`，返回单个流条目可用的最大字节数。
 
 - **发布停机窗口里的 ERROR 日志（`kxed`、`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。`shutdown` 阶段每个插件保底 500ms，前序插件耗尽期限时 `RedisPlugin` 不再以 `0ns` 超时；`TransportPlugin` 为连接收尾预留余量，不再误报 `HTTP connection drain slice elapsed`；Task 的 drain 与 shutdown 超时、Mailbox 入站排空超时、Task 存储与 Search 分析连接关池超时，在完成取消与租约释放后记 WARN 并继续停机，非超时错误照旧返回失败。

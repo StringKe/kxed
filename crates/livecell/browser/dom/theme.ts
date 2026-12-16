@@ -10,6 +10,26 @@ export type KxedThemeScheme = 'light' | 'dark'
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
+const TRANSITION_GUARD_ATTRIBUTE = 'data-kxed-disable-transition'
+const TRANSITION_GUARD_MS = 10
+let transitionGuardTimer = -1
+
+// 悬停用的颜色 transition 会在换配色时跟着过渡、闪出中间色；切换期间注入 transition: none 再移除，同 Mantine 9.9.1 的 disableTransition。
+// nonce 取自 <meta name="csp-nonce">：当前 style-src 放行 'unsafe-inline' 不需要它，收紧到 nonce 时由服务端输出该 meta。
+// 已知限制：依赖样式重算先于 10ms 定时器（实测余量约 1.5ms），更慢的环境若闪色，移除前读一次 getComputedStyle 强制重算。
+export function withoutTransitions() {
+  const style = document.createElement('style')
+  style.setAttribute(TRANSITION_GUARD_ATTRIBUTE, 'true')
+  style.textContent = '*, *::before, *::after {transition: none !important;}'
+  const nonce = document.querySelector?.('meta[name="csp-nonce"]')?.getAttribute('content')
+  if (nonce) style.setAttribute('nonce', nonce)
+  document.head.appendChild(style)
+  window.clearTimeout(transitionGuardTimer)
+  transitionGuardTimer = window.setTimeout(() => {
+    document.querySelectorAll(`[${TRANSITION_GUARD_ATTRIBUTE}]`).forEach((element) => element.remove())
+  }, TRANSITION_GUARD_MS)
+}
+
 // 页面与 Alpine 拿到的窄面。只有读当前档、读生效配色与两个切换入口，start/stop 属于 runtime 生命周期，不交给页面脚本。
 export interface KxedThemeControl {
   readonly mode: KxedThemeMode
@@ -44,7 +64,7 @@ export class KxedTheme {
   start() {
     this.preference = parseThemeMode(this.stored())
     this.watch()
-    this.apply()
+    this.apply(false)
   }
 
   stop() {
@@ -80,7 +100,9 @@ export class KxedTheme {
     this.apply()
   }
 
-  private apply() {
+  // 启动时只是把首屏脚本已设的属性对齐，没有可见的配色变化，不需要压制过渡。
+  private apply(animated = true) {
+    if (animated) withoutTransitions()
     const root = document.documentElement
     if (root) root.setAttribute(THEME_ATTRIBUTE, this.preference)
     this.hooks.emit('theme.changed', { mode: this.preference, resolved: this.resolved })
