@@ -182,24 +182,7 @@
 .kxed-filter-builder-row > *, .kxed-filter-builder-range > * { min-width: 0; }
 .kxed-filter-builder-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--kxed-space-1); min-width: 0; }
 
-.kxed-filter-builder-remove {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--kxed-control-height-sm);
-  min-height: var(--kxed-control-height-sm);
-  border: 1px solid transparent;
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-2);
-  background: transparent;
-  color: var(--kxed-muted);
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-.kxed-filter-builder-remove:hover:not(:disabled) { background: var(--kxed-danger-light); color: var(--kxed-danger-text); }
-.kxed-filter-builder-remove:active:not(:disabled) { transform: translateY(var(--kxed-press-shift)); }
+.kxed-filter-builder-remove { align-self: center; }
 
 .kxed-filter-builder-empty {
   margin: 0;
@@ -234,26 +217,12 @@
 .kxed-filter-chip-label { color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); white-space: nowrap; }
 .kxed-filter-chip-value { min-width: 0; max-width: 14rem; overflow: hidden; font-weight: var(--kxed-font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 
+/* 叉号跟随胶囊的主色文字，悬停底取胶囊自己的 hover 色，不取通用的灰底。 */
 .kxed-filter-chip-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: var(--kxed-icon-button-xs);
-  min-height: var(--kxed-icon-button-xs);
+  --kxed-close-hover: var(--kxed-primary-light-hover);
   margin-inline-end: calc(-1 * var(--kxed-space-1));
-  border: 0;
-  border-radius: var(--kxed-radius-pill);
-  padding: 0 var(--kxed-space-1);
-  background: transparent;
-  color: var(--kxed-primary-light-color);
-  font: inherit;
-  line-height: 1;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+  color: inherit;
 }
-.kxed-filter-chip-clear:hover { background: var(--kxed-primary-light-hover); color: var(--kxed-bright); }
 
 .kxed-filter-chips-clear {
   display: inline-flex;
@@ -274,7 +243,7 @@
 }
 .kxed-filter-chips-clear:hover { background: var(--kxed-primary-outline-hover); text-decoration: underline; }
 
-:is(.kxed-filter-builder-remove, .kxed-filter-chip-clear, .kxed-filter-chips-clear):focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+.kxed-filter-chips-clear:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 
 .kxed-query-filter-hidden-count {
   display: inline-grid;

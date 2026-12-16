@@ -374,6 +374,11 @@ test('Select::multiple tag capsule remove button supports click, Backspace and s
     // External $set() re-populates tag capsules and option aria-selected cleanly
     await page.click('#set-labels')
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#tag-sel [data-kxed-select-remove-tag]')).map((el) => el.dataset.kxedSelectRemoveTag)), ['gamma', 'alpha'])
+    // 重建的移除键与服务端渲染的同一结构：关闭键 class、透明变体，照 Mantine Pill 不进 Tab 序。
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#tag-sel [data-kxed-select-remove-tag]')).map((el) => [el.className, el.dataset.variant, el.tabIndex, el.getAttribute('aria-hidden'), Boolean(el.querySelector('.kxed-close-icon > svg'))])), [
+      ['kxed-close-button kxed-tag-close', 'transparent', -1, 'true', true],
+      ['kxed-close-button kxed-tag-close', 'transparent', -1, 'true', true],
+    ])
     assert.equal(await page.getAttribute('#lbl-gamma', 'aria-selected'), 'true')
     assert.equal(await page.getAttribute('#lbl-alpha', 'aria-selected'), 'true')
     assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'false')

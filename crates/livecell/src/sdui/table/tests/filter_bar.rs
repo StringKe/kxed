@@ -333,7 +333,7 @@ async fn query_layout_hides_mode_switch_and_supports_advanced_modal_and_standalo
         "{adv_html}"
     );
     assert!(
-        adv_html.contains("class=\"kxed-filter-builder-remove\""),
+        adv_html.contains("class=\"kxed-close-button kxed-filter-builder-remove\""),
         "{adv_html}"
     );
 

@@ -112,19 +112,8 @@
 .kxed-fly .kxed-fly-app-switcher-search-clear {
   position: absolute;
   inset-inline-end: calc(var(--kxed-space-2) + var(--kxed-space-1));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--kxed-space-6);
-  height: var(--kxed-space-6);
-  border: 0;
-  border-radius: var(--kxed-radius-xs);
-  background: transparent;
-  color: var(--kxed-muted);
-  cursor: pointer;
 }
-.kxed-fly .kxed-fly-app-switcher-search-clear:hover { background: var(--kxed-default-hover); color: var(--kxed-text); }
-.kxed-fly .kxed-fly-app-switcher-search-clear:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
+.kxed-fly .kxed-fly-app-switcher-search-clear:focus-visible { outline-offset: var(--kxed-focus-offset-inset); }
 .kxed-fly .kxed-fly-app-switcher-body {
   flex: 1 1 auto;
   min-height: 0;

@@ -7,7 +7,7 @@ use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::account::dropdown::DropdownIds;
 use crate::sdui::icons;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
-use crate::sdui::{push_style, RenderCtx, RenderSink, SchemaNode};
+use crate::sdui::{push_style, AttrBagExt, RenderCtx, RenderSink, SchemaNode};
 use items::{render_category, render_entries, render_leading};
 use kxed_view::{view, AttrBag, Lazy, View};
 
@@ -165,16 +165,16 @@ fn render_search(ctx: &RenderCtx<'_>) -> impl View {
                 x-model="query"
                 x-on:input="onSearch()"
             >
-            <button
-                type="button"
-                class="kxed-fly-app-switcher-search-clear"
-                aria-label=&clear
-                x-show="hasQuery"
-                x-cloak=""
-                x-on:click="clearSearch()"
-            >
-                {icons::x()}
-            </button>
+            {crate::sdui::close_button(
+                clear.as_str(),
+                crate::sdui::Size::Xs,
+                crate::sdui::CloseVariant::Transparent,
+                AttrBag::new()
+                    .class("kxed-fly-app-switcher-search-clear")
+                    .attr("x-show", "hasQuery")
+                    .attr("x-cloak", "")
+                    .attr("x-on:click", "clearSearch()"),
+            )}
         </div>
     }
 }

@@ -32,6 +32,8 @@ const MEASURES = [
   ['tabs', '.kxed-tab', 'height'],
   ['collapse', '.kxed-collapse-header', 'height'],
   ['menu', '.kxed-menu-panel .kxed-menu-item', 'min-height'],
+  ['close-button', '.kxed-close-button', 'height', [18, 22, 28, 34, 44]],
+  ['close-button-transparent', '.kxed-close-button', 'height', [18, 22, 28, 34, 44]],
   ['badge', '.kxed-badge', 'height'],
   ['tag', '.kxed-tag', 'height'],
   ['avatar', '.kxed-avatar', 'width'],

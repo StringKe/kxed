@@ -1,10 +1,8 @@
 use super::TreeSelect;
-use crate::sdui::fields::autocomplete::listbox::{
-    remove_key, slide_motion, tag_list_id, ROOT, TAG_LIST,
-};
-use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind};
+use crate::sdui::fields::autocomplete::listbox::{slide_motion, tag_list_id, ROOT, TAG_LIST};
+use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind, Size};
 use crate::sdui::tree::{render_tree, TreeIndex, TreeMarkup, TreeView, ValueBinding, ValueMode};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 impl TreeSelect {
     pub(super) fn mode(&self) -> ValueMode {
@@ -191,17 +189,23 @@ impl TreeSelect {
                                     {Lazy::new(|s| {
                                         let params = serde_json::to_string(&[value.as_str()])
                                             .expect("tree select value serializes");
+                                        // 照 Mantine Pill 不进 Tab 序：触发器上的 Backspace 移除末项（`data-livecell-tag-remove`）。
                                         let extra = AttrBag::new()
+                                            .class(ElementKind::TAG_CLOSE.default_classes())
+                                            .aria("hidden", "true")
+                                            .tabindex(-1)
                                             .data("livecell-click", self.state.action(operation))
                                             .data("livecell-params", params);
-                                        remove_key(
+                                        crate::sdui::close_button(
                                             ctx.sdui_with(
                                                 "sdui-remove-item",
                                                 &[("item", label.to_string().into())],
                                             ),
+                                            Size::Md,
+                                            crate::sdui::CloseVariant::Transparent,
                                             extra,
-                                            s,
-                                        );
+                                        )
+                                        .render_to(s);
                                     })}
                                 }
                             </span>

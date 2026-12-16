@@ -1,4 +1,7 @@
 use crate::{AssetCollector, HtmlBuffer, Language, RenderSink};
+
+/// 默认渲染器不开 `sdui` feature 也要能用，调不到 `sdui::close_button`：关闭键手写与它相同的结构，叉号与 `sdui::icons::x()` 逐字相同。
+const CLOSE_ICON: &str = r#"<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>"#;
 use std::sync::Arc;
 
 /// 已投递到 session 的一条通知；sdui 的 `Notification` 是构造它的 builder。
@@ -115,26 +118,13 @@ impl Default for NotificationRenderer {
                             <span>{notification.message.as_str()}</span>
                             <button
                                 type="button"
-                                class="kxed-close-button"
+                                class="kxed-close-button kxed-notification-close"
+                                data-kxed-size="md"
+                                aria-label={close}
                                 data-livecell-click="$notifications.close"
                                 data-livecell-params={serde_json::json!([{ "id": notification.id }]).to_string()}
-                                aria-label={close}
                             >
-                                <span class="kxed-close-icon" aria-hidden="true">
-                                    <svg
-                                        viewBox="0 0 24 24"
-                                        width="16"
-                                        height="16"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        stroke-width="2"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                    >
-                                        <path d="M18 6 6 18"></path>
-                                        <path d="m6 6 12 12"></path>
-                                    </svg>
-                                </span>
+                                <span class="kxed-close-icon" aria-hidden="true">{crate::PreEscaped(CLOSE_ICON)}</span>
                             </button>
                         </section>
                     }
@@ -174,15 +164,24 @@ mod tests {
         assert!(!html.contains("x-on"), "{html}");
         assert!(html.contains("data-livecell-click=\"$notifications.read\""));
         assert!(html.contains("data-livecell-click=\"$notifications.close\""));
-        assert!(html.contains("class=\"kxed-close-button\""), "{html}");
         assert!(
-            html.contains(
-                "<span class=\"kxed-close-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\""
-            ),
+            html.contains("class=\"kxed-close-button kxed-notification-close\""),
             "{html}"
         );
+        assert!(html.contains("data-kxed-size=\"md\""), "{html}");
+        assert!(
+            html.contains("<span class=\"kxed-close-icon\" aria-hidden=\"true\">"),
+            "{html}"
+        );
+        assert!(html.contains(CLOSE_ICON), "{html}");
         let params = "data-livecell-params=\"[{&quot;id&quot;:&quot;a&#39;1\\&quot;&quot;}]\"";
         assert_eq!(html.matches(params).count(), 2, "{html}");
+    }
+
+    #[cfg(feature = "sdui")]
+    #[test]
+    fn the_hand_written_close_icon_matches_the_sdui_icon() {
+        assert_eq!(CLOSE_ICON, crate::sdui::icons::x().0);
     }
 
     #[test]

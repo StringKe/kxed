@@ -1,4 +1,5 @@
 import { dismissNotification, notificationStack } from '../extensions/leaving'
+import { closeButton } from './close-button'
 import { node } from './node'
 import { noticeText } from './notice-text'
 
@@ -15,7 +16,7 @@ export function showCopyResult(source: Element, ok: boolean) {
     { 'data-level': ok ? 'success' : 'danger', 'data-livecell-runtime': '', role: ok ? 'status' : 'alert' },
     node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: ok ? text.done : text.failed })),
   )
-  const dismiss = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
+  const dismiss = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
   dismiss.addEventListener('click', () => dismissNotification(toast))
   toast.append(dismiss)
   stack.append(toast)

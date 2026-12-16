@@ -202,8 +202,9 @@ fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
         ">China",
         "<button",
         "type=\"button\"",
-        "class=\"kxed-tag-close\"",
+        "class=\"kxed-close-button kxed-tag-close\"",
         "aria-label=\"Remove China\"",
+        "aria-hidden=\"true\" tabindex=\"-1\"",
         "data-livecell-click=\"$tree.regions.$select\"",
         "class=\"kxed-close-icon\"",
     ] {

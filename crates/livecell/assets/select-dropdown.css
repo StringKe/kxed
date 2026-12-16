@@ -49,30 +49,7 @@
 }
 
 .kxed-select-clear {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--kxed-icon-button-sm);
-  height: var(--kxed-icon-button-sm);
   margin-inline-start: var(--kxed-space-1);
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-  background: transparent;
-  color: var(--kxed-muted);
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.kxed-select-clear:hover {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
-}
-
-.kxed-select-clear:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-select-dropdown {

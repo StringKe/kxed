@@ -1,13 +1,13 @@
 //! TagsInput 字段：一个文本框加一排标签。store 里是字符串数组，浏览器按 `data-livecell-separator` 切分输入框文本，因此服务端只认数组。
 
-use crate::sdui::fields::autocomplete::listbox::remove_key;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
+use crate::sdui::CloseVariant;
 use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use serde_json::Value;
 
@@ -193,6 +193,7 @@ impl TagsInput {
         }
         let clear_label = (editable && !tags.is_empty() && self.clearable.get(&ctx))
             .then(|| self.clear_label.get(&ctx));
+        let size = self.field.size.get(&ctx);
         let field_name = prepared.name.clone();
         let field_name_ref = field_name.as_str();
         let target_ref = target.as_str();
@@ -206,7 +207,7 @@ impl TagsInput {
                     {Lazy::new(|s| render_tag(field_name_ref, target_ref, *index, value, remove_label_ref, s))}
                 }
                 <input ..input>
-                {clear_label.as_deref().map(|label| Lazy::new(move |s| render_clear_button(target_ref, label, s)))}
+                {clear_label.as_deref().map(|label| Lazy::new(move |s| render_clear_button(target_ref, label, size, s)))}
                 @if !suggestions_ref.is_empty() {
                     <datalist id={list_id_ref}>
                         @for text in suggestions_ref key=text.as_str() {
@@ -243,20 +244,16 @@ impl TagsInput {
     }
 }
 
-fn render_clear_button(target: &str, label: &str, sink: &mut RenderSink<'_>) {
-    let params = serde_json::json!([target, []]);
-    let params_str = params.to_string();
-    sink.render(view! {
-        <button
-            type="button"
-            class={TAGS_CLEAR.default_classes()}
-            aria-label={label}
-            data-livecell-click={crate::sdui::FIELD_SELECT}
-            data-livecell-params={&params_str}
-        >
-            {crate::sdui::close_icon()}
-        </button>
-    });
+// 清除键保持可聚焦：有键盘替代操作（输入框里的 Backspace 一次删掉末项）后照 Mantine 改成 tabindex -1 加 aria-hidden。
+fn render_clear_button(target: &str, label: &str, size: Size, sink: &mut RenderSink<'_>) {
+    let extra = AttrBag::new()
+        .class(TAGS_CLEAR.default_classes())
+        .data("livecell-click", crate::sdui::FIELD_SELECT)
+        .data(
+            "livecell-params",
+            serde_json::json!([target, []]).to_string(),
+        );
+    crate::sdui::close_button(label, size, CloseVariant::Transparent, extra).render_to(sink);
 }
 
 /// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上先删了前面的 tag，这个下标已经指向别的 tag。
@@ -280,10 +277,15 @@ fn render_tag(
                     Value::from(value),
                 ])
                 .expect("tag remove params serialize");
+                // 照 Mantine Pill 不进 Tab 序：输入框里的值就是全部标签文字，键盘直接删改。
                 let extra = AttrBag::new()
+                    .class(ElementKind::TAG_CLOSE.default_classes())
+                    .aria("hidden", "true")
+                    .tabindex(-1)
                     .data("livecell-click", crate::sdui::FIELD_REMOVE)
                     .data("livecell-params", params);
-                remove_key(remove_label, extra, s);
+                crate::sdui::close_button(remove_label, Size::Md, CloseVariant::Transparent, extra)
+                    .render_to(s);
             }))}
         </span>
     });

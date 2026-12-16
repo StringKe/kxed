@@ -191,7 +191,7 @@ test('collapsing a tree node plays the child group out before it leaves the DOM'
   })
 })
 
-test('multiple tree select values share the tag pill: tier height and font, a focusable remove key and Backspace on the trigger', async () => {
+test('multiple tree select values share the tag pill: tier height and font, a remove key out of the tab order and Backspace on the trigger', async () => {
   const opened = await open(browser, PATH, LIGHT)
   await within(opened, async (page) => {
     for (const [name, height, size] of [
@@ -205,10 +205,10 @@ test('multiple tree select values share the tag pill: tier height and font, a fo
       assert.equal(await computed(tag, 'font-weight'), '600')
     }
     const tags = page.locator('#picked_md-tags > .kxed-tag')
-    const remove = page.locator('#picked_md-tags').getByRole('button', { name: 'Remove China', exact: true })
-    await remove.focus()
-    assert.equal(await remove.evaluate((element) => element === document.activeElement && element.tabIndex === 0), true, 'the remove key takes keyboard focus')
-    await page.keyboard.press('Enter')
+    // 照 Mantine Pill：移除键不进 Tab 序、对读屏隐藏，键盘经触发器上的 Backspace 移除。
+    const remove = tags.filter({ hasText: 'China' }).locator('.kxed-tag-close')
+    assert.deepEqual(await remove.evaluate((element) => [element.tabIndex, element.getAttribute('aria-hidden')]), [-1, 'true'], 'the remove key stays out of the tab order')
+    await remove.click()
     await tags.filter({ hasText: 'China' }).waitFor({ state: 'detached' })
     assert.equal(await tags.count(), 1)
     await page.waitForFunction(() => document.activeElement?.id === 'picked_md')

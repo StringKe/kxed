@@ -45,7 +45,7 @@ const ITEM_BUTTONS: [&str; 4] = [
     "data-livecell-click=\"$field.reorder\"",
     "data-livecell-click=\"$field.duplicate\"",
 ];
-const TAG_REMOVE: &str = "class=\"kxed-tag-close\"";
+const TAG_REMOVE: &str = "class=\"kxed-close-button kxed-tag-close\"";
 
 fn assert_no_collection_buttons(html: &str) {
     for button in ITEM_BUTTONS.iter().chain([&TAG_REMOVE]) {

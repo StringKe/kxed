@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
-use crate::sdui::{stylesheet, view, RenderSsr};
+use crate::sdui::{stylesheet, view, AttrBag, AttrBagExt, RenderSsr};
 use serde_json::Value;
 
 pub struct Tag {
@@ -52,23 +52,22 @@ impl Tag {
         self
     }
 
-    fn close_button<'a>(&self, action: &'a str, ctx: &ClosureCtx<'_>) -> impl crate::View + 'a {
-        let classes = ElementKind::TAG_CLOSE.default_classes();
-        let label = self.close_label.get(ctx);
+    /// 移除键几何照 Mantine Pill，但保持可 Tab 聚焦：独立 Tag 不在输入框里，没有 Backspace 这类键盘替代操作。
+    fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
+        let mut extra = AttrBag::new()
+            .class(ElementKind::TAG_CLOSE.default_classes())
+            .data("livecell-click", action);
         let arguments = self.close_arguments.get(ctx);
-        let params = (!arguments.is_empty())
-            .then(|| serde_json::to_string(&arguments).expect("tag close arguments serialize"));
-        view! {
-            <button
-                type="button"
-                class={classes}
-                aria-label={&label}
-                data-livecell-click={action}
-                data-livecell-params={params.as_deref()}
-            >
-                {crate::sdui::close_icon()}
-            </button>
+        if !arguments.is_empty() {
+            let params = serde_json::to_string(&arguments).expect("tag close arguments serialize");
+            extra = extra.data("livecell-params", params);
         }
+        crate::sdui::close_button(
+            self.close_label.get(ctx),
+            Size::Md,
+            crate::sdui::CloseVariant::Transparent,
+            extra,
+        )
     }
     pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let color = self.color.get(ctx);

@@ -293,20 +293,6 @@ button.kxed-calendar-title:hover,
   font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-date-range-clear {
-  flex: none;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--kxed-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.kxed-date-range-clear:hover {
-  color: var(--kxed-text);
-}
-
 @media (max-width: 40rem) {
   .kxed-range-calendar-split {
     flex-direction: column;

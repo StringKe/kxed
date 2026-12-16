@@ -4,7 +4,7 @@ use super::render::Side;
 use super::source::Resolved;
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{view, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
 
 const LIST: ElementKind = ElementKind::new("kxed-transfer-list");
 const REMOVE: ElementKind = ElementKind::new("kxed-transfer-remove");
@@ -51,17 +51,15 @@ pub(super) fn render_list(
                             {text.view()}
                         </span>
                     }
-                    {removal_btn.as_ref().map(|(params, label)| view! {
-                        <button
-                            type="button"
-                            class={REMOVE.default_classes()}
-                            aria-label={label}
-                            data-livecell-click={crate::sdui::FIELD_SELECT}
-                            data-livecell-params={params}
-                        >
-                            {crate::sdui::close_icon()}
-                        </button>
-                    })}
+                    {removal_btn.as_ref().map(|(params, label)| crate::sdui::close_button(
+                        label,
+                        crate::sdui::Size::Sm,
+                        crate::sdui::CloseVariant::Subtle,
+                        AttrBag::new()
+                            .class(REMOVE.default_classes())
+                            .data("livecell-click", crate::sdui::FIELD_SELECT)
+                            .data("livecell-params", params),
+                    ))}
                 </li>
             }
         </ul>

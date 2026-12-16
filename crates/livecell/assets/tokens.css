@@ -122,6 +122,9 @@
   --kxed-skeleton: var(--kxed-gray-3); --kxed-skeleton: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-skeleton-glow: var(--kxed-gray-2); --kxed-skeleton-glow: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
   --kxed-default-hover: var(--kxed-gray-0); --kxed-default-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-5));
+  --kxed-close-color: var(--kxed-gray-7); --kxed-close-color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
+  --kxed-close-hover: var(--kxed-gray-0); --kxed-close-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  --kxed-notification-close-hover: var(--kxed-gray-0); --kxed-notification-close-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-8));
   --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-6));
   --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
@@ -211,6 +214,11 @@
   --kxed-icon-button-xs: 1.125rem;
   --kxed-icon-button-sm: 1.375rem;
   --kxed-icon-button-md: 1.75rem;
+  --kxed-icon-button-lg: 2.125rem;
+  --kxed-icon-button-xl: 2.75rem;
+  /* 标签移除键取 Mantine Pill.module.css 的 .remove，Alert 关闭键取 Alert.module.css 的 .closeButton。 */
+  --kxed-pill-remove-min-width: 2em; --kxed-pill-remove-ps: 0.1em; --kxed-pill-remove-pe: 0.3em;
+  --kxed-alert-close-size: 1.25rem;
   --kxed-pill-height-sm: 1.125rem;
   --kxed-pill-height-md: 1.375rem;
   --kxed-pill-height-lg: 1.625rem;

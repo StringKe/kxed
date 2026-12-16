@@ -182,40 +182,32 @@ a.kxed-tab-link {
   background: var(--kxed-body);
 }
 
-.kxed-tab-close,
 .kxed-tab-add {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-icon-button-sm);
-  height: var(--kxed-icon-button-sm);
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0;
   background: transparent;
   color: var(--kxed-muted);
   font: inherit;
+  font-size: var(--kxed-font-size-md);
   line-height: 1;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-tab-add {
-  width: var(--kxed-icon-button-md);
-  height: var(--kxed-icon-button-md);
-  font-size: var(--kxed-font-size-md);
-}
-
-.kxed-tab-close:hover:not(:disabled),
 .kxed-tab-add:hover:not(:disabled) {
   background: var(--kxed-default-hover);
   color: var(--kxed-text);
 }
 
-.kxed-tab-close:disabled,
 .kxed-tab-add:disabled { color: var(--kxed-disabled-color); cursor: not-allowed; }
-:is(.kxed-tab-close, .kxed-tab-add) > svg { width: var(--kxed-icon-size-sm); height: var(--kxed-icon-size-sm); flex-shrink: 0; }
+.kxed-tab-add > svg { width: var(--kxed-icon-size-sm); height: var(--kxed-icon-size-sm); flex-shrink: 0; }
 
 .kxed-tab-close:focus-visible,
 .kxed-tab-add:focus-visible {

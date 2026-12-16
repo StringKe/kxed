@@ -79,40 +79,8 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-/* 关闭键是两条 currentcolor 斜线画的叉，不引图标字体。 */
 .kxed-panel-tab-close {
-  position: relative;
-  flex: none;
-  width: var(--kxed-icon-size-lg);
-  height: var(--kxed-icon-size-lg);
   margin-inline-end: var(--kxed-space-1);
-  padding: 0;
-  border: 0;
-  border-radius: var(--kxed-radius-pill);
-  background: transparent;
-  color: var(--kxed-muted);
-  cursor: pointer;
-}
-
-.kxed-panel-tab-close:hover {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
-}
-
-.kxed-panel-tab-close::before,
-.kxed-panel-tab-close::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: var(--kxed-icon-size-sm);
-  border-top: var(--kxed-icon-stroke) solid currentcolor;
-  translate: -50% -50%;
-  rotate: 45deg;
-}
-
-.kxed-panel-tab-close::after {
-  rotate: -45deg;
 }
 
 .kxed-panel-tabs-close-others {
@@ -141,7 +109,7 @@
   }
 }
 
-/* 触屏上标签、关闭键与「关闭其他」都按 sm 控件高度给出点按区域。 */
+/* 触屏上标签与「关闭其他」按 sm 控件高度给出点按区域，关闭键的点按区由 buttons.css 向外扩。 */
 @media (max-width: 40rem) {
   .kxed-panel-tab,
   .kxed-panel-tabs-close-others {
@@ -155,8 +123,6 @@
   }
 
   .kxed-panel-tab-close {
-    width: var(--kxed-control-height-sm);
-    height: var(--kxed-control-height-sm);
     margin-inline-end: 0;
   }
 }

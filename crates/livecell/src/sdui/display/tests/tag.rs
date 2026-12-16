@@ -40,5 +40,7 @@ fn closable_tag_reports_its_action_and_arguments_and_escapes_text() {
     assert!(html.contains("data-livecell-click=\"removeTag\""));
     assert!(html.contains("data-livecell-params=\"[&quot;draft&quot;]\""));
     assert!(html.contains("aria-label=\"Remove draft\""));
-    assert!(html.contains("class=\"kxed-tag-close\""));
+    assert!(html.contains("class=\"kxed-close-button kxed-tag-close\""));
+    // 独立 Tag 不在输入框里，移除键留在 Tab 序中。
+    assert!(!html.contains("tabindex=\"-1\""), "{html}");
 }

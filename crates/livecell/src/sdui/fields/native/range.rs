@@ -241,10 +241,23 @@ impl RangePicker {
             let show_clear = editable && !range.is_empty() && self.clearable.get(&ctx);
             let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
             let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
+            // 清除键保持可聚焦：有键盘替代操作后照 Mantine 改成 tabindex -1 加 aria-hidden。
             let clear_btn = show_clear.then(|| {
-                let params = serde_json::json!([target, ""]).to_string();
-                let label = self.clear_label.get(&ctx);
-                (label, params)
+                let extra = AttrBag::new()
+                    .class(RANGE_CLEAR.default_classes())
+                    .data("kxed-range-clear", "")
+                    .data("livecell-click", crate::sdui::FIELD_SELECT)
+                    .data(
+                        "livecell-params",
+                        serde_json::json!([target, ""]).to_string(),
+                    )
+                    .data("livecell-label", "");
+                crate::sdui::close_button(
+                    self.clear_label.get(&ctx),
+                    prepared.field().size.get(&ctx),
+                    crate::sdui::CloseVariant::Transparent,
+                    extra,
+                )
             });
 
             let prepared_ref = &prepared;
@@ -268,19 +281,7 @@ impl RangePicker {
                             {Lazy::new(|s| start_ref.render(visible_ref.clone(), s))}
                             <span class={RANGE_SEPARATOR.default_classes()} aria-hidden="true">{&separator_text}</span>
                             {Lazy::new(|s| end_ref.render(visible_ref.clone(), s))}
-                            {clear_btn.as_ref().map(|(label, params)| view! {
-                                <button
-                                    type="button"
-                                    class={RANGE_CLEAR.default_classes()}
-                                    aria-label={label}
-                                    data-kxed-range-clear=""
-                                    data-livecell-click={crate::sdui::FIELD_SELECT}
-                                    data-livecell-params={params}
-                                    data-livecell-label=""
-                                >
-                                    {crate::sdui::close_icon()}
-                                </button>
-                            })}
+                            {clear_btn.as_ref()}
                         </div>
                         <button ..trigger>{icons::open()}</button>
                         {suffix.as_deref().map(|s| view! {

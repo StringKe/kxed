@@ -234,19 +234,18 @@ fn write_panel(
 fn write_header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, sink: &mut RenderSink<'_>) {
     let heading = drawer.heading.get(ctx);
     let close_label = drawer.closable.then(|| drawer.close_label.get(ctx));
-    let close_class_ref = "kxed-drawer-close kxed-close-button";
     crate::view! {
         <header class="kxed-drawer-header">
             <h2 id={ids.heading.as_str()} class="kxed-drawer-heading">{heading}</h2>
             @if let Some(ref label) = close_label {
-                <button
-                    type="button"
-                    class={close_class_ref}
-                    aria-label={label.as_str()}
-                    x-on:click="kxedSet(false)"
-                >
-                    {crate::sdui::close_icon()}
-                </button>
+                {crate::sdui::close_button(
+                    label.as_str(),
+                    crate::sdui::Size::Md,
+                    crate::sdui::CloseVariant::Subtle,
+                    crate::sdui::AttrBag::new()
+                        .class("kxed-drawer-close")
+                        .attr("x-on:click", "kxedSet(false)"),
+                )}
             }
         </header>
     }

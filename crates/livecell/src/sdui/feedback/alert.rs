@@ -131,19 +131,20 @@ impl Alert {
         self
     }
 
-    fn close_button(&self, ctx: &ClosureCtx<'_>) -> impl crate::View {
-        let close_label = self.close_label.get(ctx);
-        let close_action = self.close_action.as_ref().map(|a| a.get(ctx));
-        let icon = crate::sdui::icons::x();
-        crate::view! {
-            <button
-                type="button"
-                class="kxed-alert-close"
-                aria-label={close_label.as_str()}
-                x-on:click="shown=false"
-                data-livecell-click=close_action
-            >{icon}</button>
+    /// Mantine Alert 的关闭键是 transparent 的 CloseButton，尺寸与颜色由 `kxed-alert-close` 改写。
+    fn close_button(&self, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
+        let mut extra = AttrBag::new()
+            .class("kxed-alert-close")
+            .attr("x-on:click", "shown=false");
+        if let Some(action) = &self.close_action {
+            extra = extra.data("livecell-click", action.get(ctx));
         }
+        crate::sdui::close_button(
+            self.close_label.get(ctx),
+            crate::sdui::Size::Md,
+            crate::sdui::CloseVariant::Transparent,
+            extra,
+        )
     }
 
     fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {

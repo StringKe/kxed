@@ -1,3 +1,4 @@
+import { closeButton } from '../dom/close-button'
 import { node } from '../dom/node'
 import { noticeText, requestIdText } from '../dom/notice-text'
 import { dismissNotification, notificationStack } from '../extensions/leaving'
@@ -52,7 +53,7 @@ export class FailureNotice {
       this.close()
       this.retry(resend(command))
     })
-    const dismiss = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
+    const dismiss = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
     dismiss.addEventListener('click', () => this.close())
     const extras: HTMLElement[] = []
     if (requestId) {

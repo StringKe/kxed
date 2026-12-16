@@ -270,6 +270,15 @@
   | `--kxed-control-height-sm/md/lg` | `--kxed-control-height-xs/sm/md`；`--kxed-control-height-compact` 改 `-compact-xs`，旧 `-xs`（24px）改 `--kxed-hit-min` |
   | `--kxed-button-px-*`、`--kxed-input-px-*` | 同样下移一档 |
 
+- **Livecell 关闭键统一为 `sdui::close_button`，外观照 Mantine CloseButton（`kxed-livecell`：`sdui`、`browser`）**。新增 `close_button(label, Size, CloseVariant, extra)` 与 `CloseVariant::{Subtle, Transparent}`。Modal、Drawer、通知、Alert、页签、Transfer、表格筛选、输入框清除键、已选项移除键与 runtime 自建通知都改用它，TS 侧共用 `dom/close-button.ts`。尺寸 xs 到 xl 为 18/22/28/34/44px，默认 md；叉号占按钮 70%；文字色亮 gray-7 暗 dark-1，`Subtle` 悬停底亮 gray-0 暗 dark-6，`Transparent` 无悬停底；禁用时不透明度 0.6。输入框清除键随字段档位，圆角改为默认圆角。runtime 自建通知（命令失败、复制、回滚、草稿恢复、重连）的关闭键原来没画出叉号，现已修复。新增 `--kxed-icon-button-lg`、`-xl`。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | `sdui::close_icon()` | 已删除；关闭键改用 `sdui::close_button(...)` |
+  | `ElementKind::MODAL_CLOSE`、`NOTIFICATION_CLOSE` 含 `kxed-close-button` | 只含定位类，`kxed-close-button` 由 `close_button` 写出 |
+  | 输入框内已选项的 `.kxed-tag-close` 可 Tab 聚焦 | `tabindex="-1"` 加 `aria-hidden`，键盘用 Backspace 删除；独立 `Tag` 的移除键仍可聚焦 |
+  | `*-close`、`*-clear`、`*-remove` 各自的尺寸与配色 | 只保留定位，外观由 `.kxed-close-button` 给出 |
+
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。
 
 - **Web SSR 名额满时排队（`kxed-plugins`：`web-ssr`）**。并发名额满后不再立即 `503`，而是在本次渲染预算内排队，排到预算耗尽回 `504`；排队人数超过新配置 `max_queued`（默认 `max_concurrency` 的 4 倍，builder 为 `with_max_queued`）才回 `503`。要恢复满额立即 `503`，把 `max_queued` 设为 `0`。

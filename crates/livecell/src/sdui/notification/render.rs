@@ -217,20 +217,17 @@ fn has_notification_hooks(registry: &RenderHookRegistry) -> bool {
 }
 
 fn write_close_button(id: &str, label: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .attr("type", "button")
+    let extra = AttrBag::new()
         .class(ElementKind::NOTIFICATION_CLOSE.default_classes())
         .data(DISMISS_MARKER, "")
-        .aria("label", label)
         .data("livecell-click", "$notifications.close")
         .data("livecell-params", json!([{ "id": id }]).to_string());
-    crate::view! {
-        <button ..attrs>
-            <span aria-hidden="true">
-                {crate::sdui::close_icon()}
-            </span>
-        </button>
-    }
+    crate::sdui::close_button(
+        label,
+        crate::sdui::Size::Md,
+        crate::sdui::CloseVariant::Subtle,
+        extra,
+    )
     .render_to(sink);
 }
 

@@ -1,5 +1,6 @@
-//! 尺寸页：展示类组件（Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
+//! 尺寸页：展示类组件（Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating）各按 xs 到 xl 五档渲染 `data-size-sample`，另有按钮 compact 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
 
+use kxed::plugins::livecell::sdui::{close_button, AttrBag, AttrBagExt, CloseVariant};
 use kxed::plugins::livecell::sdui::{
     Avatar, Badge, Button, Card, Collapse, CollapsePanel, Color, Infolist, Link, LiveComponent,
     Menu, MenuItem, Pagination, PaginationState, PreEscaped, Progress, ProgressKind, Rating,
@@ -91,6 +92,7 @@ impl LiveComponent for SizesPage {
                         .items([TimelineItem::make("Build passed").time("09:00")])
                         .size(size)
                 })}
+                {close_buttons()}
                 {controls(ctx)}
             </section>
         }
@@ -135,6 +137,31 @@ fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
                 let name = format!("ladder_rating_{}", size.name());
                 Rating::make(name).label("Score").value("3").size(size)
             })}
+        </section>
+    }
+}
+
+/// 关闭键不是 SDUI 组件，直接调渲染函数：subtle 与 transparent 各五档，另有一个禁用样本。
+fn close_buttons() -> impl View {
+    const VARIANTS: [(CloseVariant, &str); 2] = [
+        (CloseVariant::Subtle, "close-button"),
+        (CloseVariant::Transparent, "close-button-transparent"),
+    ];
+    view! {
+        <section>
+            <h2>"close-button"</h2>
+            @for (variant, component) in VARIANTS key=component {
+                <div style="display:flex;flex-wrap:wrap;align-items:start;gap:1rem">
+                    @for (size, tier) in TIERS key=tier {
+                        <div data-size-sample={format!("{component}-{tier}")}>
+                            {close_button("Close", size, variant, AttrBag::new())}
+                        </div>
+                    }
+                </div>
+            }
+            <div data-size-sample="close-button-disabled">
+                {close_button("Close", Size::Md, CloseVariant::Subtle, AttrBag::new().boolean("disabled", true))}
+            </div>
         </section>
     }
 }

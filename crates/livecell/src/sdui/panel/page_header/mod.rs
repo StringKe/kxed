@@ -122,14 +122,14 @@ impl HelpAction {
                 <div ..&panel_attrs>
                     <div class="kxed-modal-header">
                         <h2 id={title_id} class="kxed-modal-heading">{title}</h2>
-                        <button
-                            type="button"
-                            class="kxed-modal-close"
-                            aria-label={&close_label}
-                            x-on:click="dismiss()"
-                        >
-                            {crate::sdui::icons::x()}
-                        </button>
+                        {crate::sdui::close_button(
+                            close_label.as_str(),
+                            crate::sdui::Size::Md,
+                            crate::sdui::CloseVariant::Subtle,
+                            crate::sdui::AttrBag::new()
+                                .class("kxed-modal-close")
+                                .attr("x-on:click", "dismiss()"),
+                        )}
                     </div>
                     <div class="kxed-modal-body kxed-page-help-body">
                         @if let Some(description) = description {

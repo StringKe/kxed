@@ -125,22 +125,24 @@ fn write_row(
         write_value_control(area, field_def, index, condition, s);
     });
     let remove_label = area.text(&area.texts.remove_condition);
-    let remove_attrs = AttrBag::new()
-        .class("kxed-filter-builder-remove")
-        .attr("type", "button")
-        .aria("label", &remove_label)
-        .data("livecell-click", area.state.filters_action())
-        .data(
-            "livecell-params",
-            serde_json::json!([FILTER_REMOVE_CONDITION, index]).to_string(),
-        );
-    let remove_icon = icons::x();
+    let remove = crate::sdui::close_button(
+        remove_label,
+        crate::sdui::Size::Md,
+        crate::sdui::CloseVariant::Subtle,
+        AttrBag::new()
+            .class("kxed-filter-builder-remove")
+            .data("livecell-click", area.state.filters_action())
+            .data(
+                "livecell-params",
+                serde_json::json!([FILTER_REMOVE_CONDITION, index]).to_string(),
+            ),
+    );
     sink.render(crate::view! {
         <div class="kxed-filter-builder-row">
             {&field_select}
             {&op_select}
             {&value_view}
-            <button ..&remove_attrs>{&remove_icon}</button>
+            {&remove}
         </div>
     });
 }

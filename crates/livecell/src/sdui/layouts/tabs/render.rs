@@ -174,24 +174,25 @@ impl Tabs {
         let params =
             serde_json::to_string(&[tab.slug_value(index, ctx)]).expect("tab params serialize");
         let close_aria_label = format!("{} {label}", self.close_label.get(ctx));
-        let icon = crate::sdui::icons::x();
         let trigger = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_trigger(tab, index, active, ids, ctx, true, s);
         });
+        // Mantine Tabs 没有关闭键，取 CloseButton sm（22）。
+        let close = crate::sdui::close_button(
+            close_aria_label,
+            Size::Sm,
+            crate::sdui::CloseVariant::Subtle,
+            crate::sdui::AttrBag::new()
+                .class("kxed-tab-close")
+                .attr("tabindex", "-1")
+                .aria("hidden", "true")
+                .data("livecell-click", action.as_str())
+                .data("livecell-params", params),
+        );
         crate::view! {
             <span class="kxed-tab-item" role="presentation">
                 {trigger}
-                <button
-                    class="kxed-tab-close"
-                    type="button"
-                    tabindex="-1"
-                    aria-hidden="true"
-                    aria-label={close_aria_label.as_str()}
-                    data-livecell-click={action.as_str()}
-                    data-livecell-params={params.as_str()}
-                >
-                    <span aria-hidden="true">{icon}</span>
-                </button>
+                {close}
             </span>
         }
         .render_to(sink);

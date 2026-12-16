@@ -136,7 +136,6 @@
 }
 .kxed-panel-toggle:hover { background: var(--kxed-default-hover); }
 .kxed-panel-toggle:focus-visible,
-.kxed-panel-sidebar-close:focus-visible,
 .kxed-launcher-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 .kxed-launcher-trigger {
   box-sizing: border-box;
@@ -167,7 +166,7 @@
 .kxed-panel-backdrop,
 .kxed-panel-sidebar-close { display: none; }
 
-/* 折叠键与主题切换、抽屉关闭键是同一套 2px 线框图标，同为 16px。 */
+/* 折叠键与主题切换是同一套 2px 线框图标，同为 16px。 */
 .kxed-panel-toggle-icon {
   display: inline-flex;
   align-items: center;
@@ -175,25 +174,10 @@
   flex-shrink: 0;
   font-size: var(--kxed-icon-size-md);
 }
-:is(.kxed-panel-toggle-icon, .kxed-panel-sidebar-close) > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
+.kxed-panel-toggle-icon > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
 
-/* 抽屉关闭键是与折叠键同形的 subtle 图标按钮，在侧栏头部行尾，与品牌位同一行。 */
-.kxed-panel-sidebar-close {
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: var(--kxed-control-height-sm);
-  height: var(--kxed-control-height-sm);
-  margin-inline-start: auto;
-  padding: 0;
-  border: 0;
-  border-radius: var(--kxed-radius);
-  background: transparent;
-  color: var(--kxed-muted);
-  font-size: var(--kxed-icon-size-md);
-  cursor: pointer;
-}
-.kxed-panel-sidebar-close:hover { background: var(--kxed-default-hover); color: var(--kxed-text); }
+/* 抽屉关闭键在侧栏头部行尾，与品牌位同一行。 */
+.kxed-panel-sidebar-close { margin-inline-start: auto; }
 
 /* Side 布局顶栏的品牌位只在窄屏出现：侧栏收进抽屉后，顶栏左端仍看得到是哪个产品。 */
 .kxed-panel-topbar-brand { display: none; }

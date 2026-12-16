@@ -34,8 +34,18 @@ impl DateRangeFilter {
         let sep_text = ctx.sdui("sdui-range-to");
         let open_label = ctx.sdui("sdui-calendar-open");
         let clear_label = ctx.sdui("sdui-clear");
-        let clear_aria = format!("{clear_label} {}", self.label(ctx));
         let active = filter.is_active();
+        // 清除键保持可聚焦：有键盘替代操作后照 Mantine 改成 tabindex -1 加 aria-hidden。
+        let clear = active.then(|| {
+            crate::sdui::close_button(
+                format!("{clear_label} {}", self.label(ctx)),
+                crate::sdui::Size::Sm,
+                crate::sdui::CloseVariant::Transparent,
+                AttrBag::new()
+                    .class("kxed-date-range-clear")
+                    .data("kxed-range-clear", ""),
+            )
+        });
         let has_presets = !self.presets.is_empty();
 
         let root_attrs = AttrBag::new()
@@ -88,16 +98,7 @@ impl DateRangeFilter {
                         {&from_view}
                         <span class="kxed-date-range-separator" aria-hidden="true">{&sep_text}</span>
                         {&to_view}
-                        @if active {
-                            <button
-                                type="button"
-                                class="kxed-date-range-clear"
-                                data-kxed-range-clear=""
-                                aria-label={&clear_aria}
-                            >
-                                {crate::sdui::close_icon()}
-                            </button>
-                        }
+                        {&clear}
                     </div>
                     <button ..&trigger_attrs>{icons::calendar()}</button>
                 </div>

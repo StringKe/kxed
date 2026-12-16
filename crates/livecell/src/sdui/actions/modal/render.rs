@@ -154,14 +154,14 @@ fn write_header(
             }
             <h2 id={heading_id} class="kxed-modal-heading">{heading}</h2>
             @if let Some(ref label) = close_label {
-                <button
-                    type="button"
-                    class={ElementKind::MODAL_CLOSE.default_classes()}
-                    aria-label={label.as_str()}
-                    x-on:click={CLOSE_EXPRESSION}
-                >
-                    {crate::sdui::close_icon()}
-                </button>
+                {crate::sdui::close_button(
+                    label.as_str(),
+                    crate::sdui::Size::Md,
+                    crate::sdui::CloseVariant::Subtle,
+                    AttrBag::new()
+                        .class(ElementKind::MODAL_CLOSE.default_classes())
+                        .attr("x-on:click", CLOSE_EXPRESSION),
+                )}
             }
         </div>
     }

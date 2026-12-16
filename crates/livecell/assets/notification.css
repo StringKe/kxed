@@ -95,11 +95,13 @@
   transition: height var(--kxed-duration-mid) var(--kxed-ease-in), border-width var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in), margin var(--kxed-duration-mid) var(--kxed-ease-in), translate var(--kxed-duration-mid) var(--kxed-ease-in);
 }
 
-.kxed-notification > .kxed-close-button {
-  --kxed-close-icon-size: var(--kxed-icon-size-sm);
+/* Mantine Notification 的关闭键：iconSize 16，暗色悬停底取 dark-8（Notification.tsx 与 Notification.module.css 的 .closeButton）。 */
+.kxed-notification-close {
+  --kxed-close-icon-size: var(--kxed-icon-size-md);
+  --kxed-close-hover: var(--kxed-notification-close-hover);
 }
 
-.kxed-notification > .kxed-close-button:focus-visible {
+.kxed-notification > .kxed-notification-close:focus-visible {
   outline-offset: var(--kxed-focus-offset-inset);
 }
 

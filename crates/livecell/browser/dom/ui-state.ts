@@ -5,6 +5,7 @@ import { KxedHooks } from '../extensions'
 import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { WireMessage } from '../protocol'
 import { isSameWindowLink, isShiftMultiSort, multiSortUrl } from './link-nav'
+import { closeButton } from './close-button'
 import { ModalDialog } from './modal-dialog'
 import { node } from './node'
 import { connectionNoticeText, disconnectReasonHint, noticeText } from './notice-text'
@@ -249,7 +250,7 @@ export class KxedUiState {
     if (existing) dismissNotification(existing)
     window.clearTimeout(this.reconnectedTimer)
     const text = connectionNoticeText(null)
-    const close = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
+    const close = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
     const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text.reconnected }))
     const toast = node('div', { id: RECONNECTED_ID, className: 'kxed-notification kxed-reconnected-toast' }, { 'data-level': 'success', 'data-livecell-runtime': '', role: 'status', 'aria-live': 'polite' }, content, close)
     const dismiss = () => {

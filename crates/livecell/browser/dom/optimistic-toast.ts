@@ -1,4 +1,5 @@
 import { dismissNotification, notificationStack } from '../extensions/leaving'
+import { closeButton } from './close-button'
 import { node } from './node'
 import { optimisticRollbackText } from './notice-text'
 
@@ -35,7 +36,7 @@ export function showOptimisticRollbackNotice(trigger: HTMLElement | null) {
     activeTimer = null
   }
   const text = optimisticRollbackText(trigger)
-  const close = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
+  const close = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
   const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text.title }), node('p', { className: 'kxed-command-notice-message', textContent: text.message }))
   const toast = node('div', { id: ROLLBACK_TOAST_ID, className: 'kxed-notification kxed-optimistic-rollback' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content, close)
   const dismiss = () => {

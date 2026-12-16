@@ -1,8 +1,8 @@
 use super::{ComboboxState, SELECT_TRIGGER};
 use crate::sdui::fields::autocomplete::listbox::list_id;
 use crate::sdui::fields::select::Select;
-use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 收起时显示当前选中项的触发器。可访问名称与 listbox 同指向字段 label。
 pub(super) fn render_trigger(
@@ -12,6 +12,7 @@ pub(super) fn render_trigger(
     sink: &mut RenderSink<'_>,
 ) {
     let target = ctx.item_path(state.name);
+    let size = field.field.size.get(ctx);
     let mut trigger = state
         .list_name
         .clone()
@@ -82,21 +83,22 @@ pub(super) fn render_trigger(
                                             "sdui-remove-item",
                                             &[("item", label.as_str().into())],
                                         );
-                                        s.render(view! {
-                                            <button
-                                                class="kxed-tag-close"
-                                                type="button"
-                                                aria-label={&remove_label}
-                                                data-kxed-select-remove-tag={value}
-                                                data-livecell-click={crate::sdui::FIELD_TOGGLE}
-                                                data-livecell-params={&remove_params}
-                                                x-on:click.stop=""
-                                                x-on:keydown.enter.stop=""
-                                                x-on:keydown.space.stop=""
-                                            >
-                                                {crate::sdui::icons::x()}
-                                            </button>
-                                        });
+                                        // 照 Mantine Pill 不进 Tab 序：触发器上的 Backspace 移除末项。
+                                        let extra = AttrBag::new()
+                                            .class(ElementKind::TAG_CLOSE.default_classes())
+                                            .aria("hidden", "true")
+                                            .tabindex(-1)
+                                            .data("kxed-select-remove-tag", value)
+                                            .data("livecell-click", crate::sdui::FIELD_TOGGLE)
+                                            .data("livecell-params", remove_params)
+                                            .attr("x-on:click.stop", "");
+                                        crate::sdui::close_button(
+                                            remove_label,
+                                            Size::Md,
+                                            crate::sdui::CloseVariant::Transparent,
+                                            extra,
+                                        )
+                                        .render_to(s);
                                     })}
                                 }
                             </span>
@@ -104,7 +106,7 @@ pub(super) fn render_trigger(
                     }
                 </span>
                 @if show_clear {
-                    {Lazy::new(|s| render_clear_button(ctx, target_ref, true, s))}
+                    {Lazy::new(|s| render_clear_button(ctx, target_ref, true, size, s))}
                 }
             </div>
         });
@@ -130,7 +132,7 @@ pub(super) fn render_trigger(
                 }
             </span>
             @if show_clear {
-                {Lazy::new(|s| render_clear_button(ctx, target_ref, false, s))}
+                {Lazy::new(|s| render_clear_button(ctx, target_ref, false, size, s))}
             }
         </div>
     });
@@ -140,6 +142,7 @@ fn render_clear_button(
     ctx: &ClosureCtx<'_>,
     target: &str,
     multiple: bool,
+    size: Size,
     sink: &mut RenderSink<'_>,
 ) {
     let params = if multiple {
@@ -148,21 +151,22 @@ fn render_clear_button(
     } else {
         serde_json::to_string(&[target, ""]).expect("select clear params serialize")
     };
-    let aria_label = ctx.sdui("sdui-clear-selection");
-    sink.render(view! {
-        <button
-            class="kxed-select-clear"
-            type="button"
-            aria-label={&aria_label}
-            data-livecell-click={crate::sdui::FIELD_SELECT}
-            data-livecell-params={&params}
-            x-on:click.stop="open = false"
-            x-on:keydown.enter.stop=""
-            x-on:keydown.space.stop=""
-        >
-            {crate::sdui::icons::x()}
-        </button>
-    });
+    // 清除键保持可聚焦：有键盘替代操作后照 Mantine 改成 tabindex -1 加 aria-hidden。
+    // 单选的替代操作是 allowDeselect（对已选项再按回车取消选中，层 2 做 Select 时补），多选是触发器上的 Backspace。
+    let extra = AttrBag::new()
+        .class("kxed-select-clear")
+        .data("livecell-click", crate::sdui::FIELD_SELECT)
+        .data("livecell-params", params)
+        .attr("x-on:click.stop", "open = false")
+        .attr("x-on:keydown.enter.stop", "")
+        .attr("x-on:keydown.space.stop", "");
+    crate::sdui::close_button(
+        ctx.sdui("sdui-clear-selection"),
+        size,
+        crate::sdui::CloseVariant::Transparent,
+        extra,
+    )
+    .render_to(sink);
 }
 
 fn render_placeholder_span(placeholder: &str, sink: &mut RenderSink<'_>) {

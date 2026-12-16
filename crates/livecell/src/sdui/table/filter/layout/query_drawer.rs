@@ -97,17 +97,17 @@ pub(crate) fn trigger(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
 
 /// 抽屉标题行与关闭按钮，宽屏下 CSS 把它收起。
 pub(super) fn write_head(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
-    let close_attrs = AttrBag::new()
-        .class("kxed-close-button")
-        .attr("type", "button")
-        .aria("label", area.text(&area.texts.close))
-        .attr("x-on:click", "kxedSet(false)");
+    let close = crate::sdui::close_button(
+        area.text(&area.texts.close),
+        crate::sdui::Size::Md,
+        crate::sdui::CloseVariant::Subtle,
+        AttrBag::new().attr("x-on:click", "kxedSet(false)"),
+    );
     let title = area.text(&area.texts.label);
-    let icon = crate::sdui::close_icon();
     sink.render(crate::view! {
         <div class="kxed-query-filter-head">
             <span class="kxed-query-filter-title">{&title}</span>
-            <button ..&close_attrs>{&icon}</button>
+            {&close}
         </div>
     });
 }

@@ -1,3 +1,4 @@
+import { closeButton } from '../dom/close-button'
 import { FIELD_PREFIX } from '../dom/field-path'
 
 const HIDDEN_SELECT_INPUT = 'input[type="hidden"][data-livecell-model], input[type="hidden"][data-livecell-bind], input[type="hidden"][data-kxed-select-input]'
@@ -78,12 +79,11 @@ function createTagCapsule(value: string, label: string): HTMLElement {
   tag.dataset.kxedSelectTag = value
   const text = document.createElement('span')
   text.textContent = label
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'kxed-tag-close'
+  // 与服务端渲染的移除键一致：照 Mantine Pill 不进 Tab 序，触发器上的 Backspace 移除末项。
+  const button = closeButton({ label: `Remove ${label}`, transparent: true, className: 'kxed-tag-close' })
   button.dataset.kxedSelectRemoveTag = value
-  button.setAttribute('aria-label', `Remove ${label}`)
-  button.textContent = '×'
+  button.setAttribute('aria-hidden', 'true')
+  button.tabIndex = -1
   tag.append(text, button)
   return tag
 }

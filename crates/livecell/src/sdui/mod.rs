@@ -6,6 +6,7 @@ pub mod actions;
 pub mod anchor;
 pub mod bundles;
 pub mod card;
+mod close_button;
 pub mod display;
 pub mod feedback;
 pub mod fields;
@@ -119,6 +120,8 @@ pub use actions::{
 };
 pub use anchor::{Anchor, AnchorDirection, AnchorLink, AnchorVariant};
 pub use card::{Card, CardSection};
+pub(crate) use close_button::close_link;
+pub use close_button::{close_button, CloseVariant};
 pub use display::{
     format_number, Badge, BadgeVariant, Code, Divider, DividerLabelPosition, DividerOrientation,
     Indicator, IndicatorPosition, NumberFormatter, Tag,
@@ -237,14 +240,6 @@ pub use widgets::{
     WidgetChrome, WidgetStatus, Widgets, ECHARTS_VERSION,
 };
 pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
-
-/// 关闭与移除键里的叉号图标（对读屏隐藏）。
-pub fn close_icon() -> crate::PreEscaped<String> {
-    crate::PreEscaped(format!(
-        r#"<span class="kxed-close-icon" aria-hidden="true">{}</span>"#,
-        icons::x().as_str()
-    ))
-}
 
 #[cfg(test)]
 pub(crate) fn strip_kx_anchors(html: &str) -> String {

@@ -6,7 +6,7 @@ use super::listing::{render_columns, render_search_results};
 use super::tree::{self, Node, Path};
 use super::Cascader;
 use crate::sdui::fields::autocomplete::listbox::{self, CLOSE_ON_PICK, POPUP, ROOT, TAG_LIST};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, Size};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
 
 const PLACEHOLDER: ElementKind = ElementKind::new("kxed-cascader-placeholder");
@@ -195,7 +195,11 @@ fn render_tag_list(
             let key = format!("cascader-tag:{target}:{}", path.join("/"));
             let remove_data = interactive.then(|| {
                 let rest: Vec<&Path> = view.paths.iter().filter(|other| *other != path).collect();
+                // 照 Mantine Pill 不进 Tab 序：触发器上的 Backspace 移除末项（`data-livecell-tag-remove`）。
                 let extra = AttrBag::new()
+                    .class(ElementKind::TAG_CLOSE.default_classes())
+                    .aria("hidden", "true")
+                    .tabindex(-1)
                     .data("livecell-click", crate::sdui::FIELD_SELECT)
                     .data(
                         "livecell-params",
@@ -217,7 +221,12 @@ fn render_tag_list(
                     {label.as_str()}
                     @match remove_data {
                         Some((aria_label, extra)) => {
-                            {Lazy::new(|s: &mut RenderSink<'_>| listbox::remove_key(aria_label.as_str(), extra.clone(), s))}
+                            {crate::sdui::close_button(
+                                aria_label.as_str(),
+                                Size::Md,
+                                crate::sdui::CloseVariant::Transparent,
+                                extra.clone(),
+                            )}
                         },
                         None => {},
                     }

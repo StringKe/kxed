@@ -192,12 +192,12 @@ fn write_drawer(
         "livecell-key",
         format!("bar-filter-drawer:{}", area.state.table()),
     );
-    let close_attrs = AttrBag::new()
-        .class("kxed-close-button")
-        .attr("type", "button")
-        .aria("label", area.text(&area.texts.close))
-        .attr("x-on:click", "kxedSet(false)");
-    let close_icon = crate::sdui::close_icon();
+    let close = crate::sdui::close_button(
+        area.text(&area.texts.close),
+        crate::sdui::Size::Md,
+        crate::sdui::CloseVariant::Subtle,
+        AttrBag::new().attr("x-on:click", "kxedSet(false)"),
+    );
     let body_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         for filter in advanced_filters {
             let prepared = area.prepared(*filter).drafting();
@@ -217,7 +217,7 @@ fn write_drawer(
         <div ..&drawer_attrs>
             <div class="kxed-bar-filter-drawer-head">
                 <span class="kxed-bar-filter-drawer-title">{&title}</span>
-                <button ..&close_attrs>{&close_icon}</button>
+                {&close}
             </div>
             <div class="kxed-bar-filter-drawer-body">{&body_view}</div>
             <div class="kxed-bar-filter-drawer-footer">{&footer_view}</div>

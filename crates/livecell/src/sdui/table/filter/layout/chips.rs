@@ -1,7 +1,6 @@
 //! 已生效筛选胶囊条：同时汇总普通筛选器与高级条件，提供单项导航清除与一键清空。
 
 use super::{filter_advanced_style, FilterArea};
-use crate::sdui::icons;
 use crate::sdui::table::filter::bar::FilterFieldKind;
 use crate::sdui::table::query::FilterCondition;
 use crate::sdui::value::cell_text;
@@ -85,12 +84,10 @@ pub(crate) fn render(
     let region_label = area.text(&area.texts.label);
     let clear_all_label = area.text(&area.texts.clear_all);
     let clear_all_url = area.state.clear_all_filters_url();
-    let close_icon = icons::x();
-    let close_ref = &close_icon;
     sink.render(crate::view! {
         <div class="kxed-filter-chips" role="region" aria-label={&region_label}>
             @for (idx, chip) in chips.iter().enumerate() key=idx {
-                {render_chip(chip, close_ref)}
+                {render_chip(chip)}
             }
             <a class="kxed-filter-chips-clear" href={&clear_all_url} data-livecell-navigate="">
                 {&clear_all_label}
@@ -100,20 +97,21 @@ pub(crate) fn render(
     true
 }
 
-fn render_chip<'a>(
-    chip: &'a Chip,
-    close_icon: &'a crate::PreEscaped<String>,
-) -> impl crate::View + 'a {
-    let clear_attrs = AttrBag::new()
-        .class("kxed-filter-chip-clear")
-        .attr("href", &chip.clear_url)
-        .data("livecell-navigate", "")
-        .aria("label", &chip.clear_aria);
+fn render_chip(chip: &Chip) -> impl crate::View + '_ {
+    let clear = crate::sdui::close_link(
+        &chip.clear_aria,
+        crate::sdui::Size::Xs,
+        crate::sdui::CloseVariant::Subtle,
+        AttrBag::new()
+            .class("kxed-filter-chip-clear")
+            .attr("href", &chip.clear_url)
+            .data("livecell-navigate", ""),
+    );
     crate::view! {
         <span class="kxed-filter-chip">
             <span class="kxed-filter-chip-label">{&chip.label}</span>
             <span class="kxed-filter-chip-value">{&chip.value}</span>
-            <a ..&clear_attrs>{close_icon}</a>
+            {clear}
         </span>
     }
 }

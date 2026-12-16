@@ -1,3 +1,4 @@
+import { closeButton } from '../dom/close-button'
 import type { KxedBrowser, KxedDispose } from '../extensions/hooks'
 import type { AlpineMagics, Component } from './alpine'
 import { scrollEdges, type ScrollEdges } from './scroll-edges'
@@ -117,10 +118,8 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
       }
       item.append(link)
       if (self.tabs.length > 1 && tab.path !== home) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'kxed-panel-tab-close'
-        button.setAttribute('aria-labelledby', `${CLOSE_LABEL} ${link.id}`)
+        // 页签栏没有 Mantine 对应件，关闭键取 CloseButton sm（22），离原来的 20 最近。
+        const button = closeButton({ labelledby: `${CLOSE_LABEL} ${link.id}`, size: 'sm', className: 'kxed-panel-tab-close' })
         button.addEventListener('click', () => close(tab.path))
         item.append(button)
       }

@@ -105,15 +105,15 @@ impl PanelLayout {
                             s.assets.extend_assets(extra_header_assets_ref);
                         })}
                         @if drawer {
-                            <button
-                                type="button"
-                                class={close_class}
-                                aria-label={close_label_ref}
-                                title={close_label_ref}
-                                x-on:click="close()"
-                            >
-                                {crate::sdui::icons::x()}
-                            </button>
+                            {crate::sdui::close_button(
+                                close_label_ref,
+                                crate::sdui::Size::Md,
+                                crate::sdui::CloseVariant::Subtle,
+                                AttrBag::new()
+                                    .class(close_class)
+                                    .title(close_label_ref)
+                                    .attr("x-on:click", "close()"),
+                            )}
                         }
                     </div>
                 }

@@ -175,11 +175,15 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
     let html = tabs.render_to_string();
 
     assert!(html.starts_with("<div class=\"kxed-tabs kxed-tabs-card kxed-tabs-editable\""));
-    assert_eq!(html.matches("class=\"kxed-tab-close\"").count(), 1);
+    assert_eq!(
+        html.matches("class=\"kxed-close-button kxed-tab-close\"")
+            .count(),
+        1
+    );
     assert!(html.contains(
         "<span class=\"kxed-tab-item\" role=\"presentation\"><!--kx:t--><button id=\"docs-tab-1\""
     ));
-    assert!(html.contains("aria-hidden=\"true\" aria-label=\"Close tab Notes\""));
+    assert!(html.contains("aria-label=\"Close tab Notes\" tabindex=\"-1\" aria-hidden=\"true\""));
     assert!(html.contains(
         "data-livecell-click=\"close_doc\" data-livecell-params=\"[&quot;notes&quot;]\""
     ));

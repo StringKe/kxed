@@ -292,29 +292,11 @@
   }
 }
 
-/* 关闭键取 md 图标按钮，上下负边距抵掉它比文字行高出的部分，Alert 的高度不随它变。 */
+/* Mantine Alert 的关闭键：transparent、叉号 16、按钮 20，颜色取 Alert 文字色（Alert.tsx 与 Alert.module.css 的 .closeButton）。
+   上下边距抵掉它与文字行高的差，Alert 的高度不随它变。 */
 .kxed-alert-close {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: var(--kxed-icon-button-md);
-  height: var(--kxed-icon-button-md);
-  margin-block: calc((var(--kxed-line-box-sm) - var(--kxed-icon-button-md)) / 2);
-  border: 0;
-  border-radius: var(--kxed-radius);
-  padding: 0;
-  background: transparent;
+  --kxed-close-size: var(--kxed-alert-close-size);
+  --kxed-close-icon-size: var(--kxed-icon-size-md);
+  margin-block: calc((var(--kxed-line-box-sm) - var(--kxed-close-size)) / 2);
   color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-alert-close:hover {
-  background: var(--kxed-role-light-hover, var(--kxed-default-hover));
-}
-
-.kxed-alert-close:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
 }

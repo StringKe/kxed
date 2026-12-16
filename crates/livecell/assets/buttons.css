@@ -209,42 +209,44 @@
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
-/* 关闭与移除键的叉号：内联渲染 Lucide SVG，边长取 --kxed-close-icon-size。 */
-.kxed-close-icon {
+/* 关闭、移除与清除键，由 sdui::close_button 渲染，几何、颜色与状态照 Mantine CloseButton.module.css。
+   档位与 variant 包在 :where() 里只占一级特异度，各处的定位 class 在后加载的样式里就能改写尺寸。 */
+.kxed-close-button {
+  --kxed-close-size: var(--kxed-icon-button-md);
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-close-icon-size, var(--kxed-icon-size-sm));
-  height: var(--kxed-close-icon-size, var(--kxed-icon-size-sm));
-}
-
-.kxed-close-icon > svg {
-  width: 100%;
-  height: 100%;
-}
-
-/* Modal、Drawer 与通知共用的关闭键：透明底、次要文字色的方形图标按钮，hover 取 default-hover。焦点偏移由所在容器改写，通知贴边裁切，焦点画在内侧。 */
-.kxed-close-button {
-  --kxed-close-icon-size: var(--kxed-icon-size-md);
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: var(--kxed-icon-button-md);
-  height: var(--kxed-icon-button-md);
+  box-sizing: border-box;
+  width: var(--kxed-close-size);
+  height: var(--kxed-close-size);
+  min-width: var(--kxed-close-size);
+  min-height: var(--kxed-close-size);
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0;
   background: transparent;
-  color: var(--kxed-muted);
+  color: var(--kxed-close-color);
   font: inherit;
+  line-height: 1;
+  text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+  user-select: none;
 }
 
-.kxed-close-button:hover {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
+.kxed-close-button:where([data-kxed-size="xs"]) { --kxed-close-size: var(--kxed-icon-button-xs); }
+.kxed-close-button:where([data-kxed-size="sm"]) { --kxed-close-size: var(--kxed-icon-button-sm); }
+.kxed-close-button:where([data-kxed-size="lg"]) { --kxed-close-size: var(--kxed-icon-button-lg); }
+.kxed-close-button:where([data-kxed-size="xl"]) { --kxed-close-size: var(--kxed-icon-button-xl); }
+
+.kxed-close-button:not(:disabled, [data-disabled], [data-variant="transparent"]):hover {
+  background: var(--kxed-close-hover);
+}
+
+.kxed-close-button:is(:disabled, [data-disabled]) {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .kxed-close-button:focus-visible {
@@ -252,36 +254,36 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 标签上的移除键：Tag、TagsInput、Cascader 与 TreeSelect 的已选项共用，可以 Tab 聚焦，颜色跟随标签文字。 */
+/* 叉号框默认占按钮的 70%，与 Mantine 的 --cb-icon-size 相同；通知、Alert 用 --kxed-close-icon-size 改成定值。 */
+.kxed-close-icon {
+  display: inline-flex;
+  flex: none;
+  width: var(--kxed-close-icon-size, 70%);
+  height: var(--kxed-close-icon-size, 70%);
+  pointer-events: none;
+}
+
+.kxed-close-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* 标签上的移除键：照 Mantine Pill 的 .remove，撑满标签高度，只圆行末两角，颜色跟随标签文字。 */
 .kxed-tag:has(> .kxed-tag-close) {
-  gap: var(--kxed-space-half);
-  padding-inline-end: var(--kxed-space-half);
+  padding-inline-end: 0;
 }
 
 .kxed-tag-close {
-  --kxed-close-icon-size: var(--kxed-icon-size-sm);
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: var(--kxed-icon-button-xs);
-  height: var(--kxed-icon-button-xs);
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-  background: transparent;
+  align-self: stretch;
+  width: auto;
+  height: auto;
+  min-width: var(--kxed-pill-remove-min-width);
+  min-height: 0;
+  border-radius: 0;
+  border-start-end-radius: var(--kxed-radius-pill);
+  border-end-end-radius: var(--kxed-radius-pill);
+  padding-inline: var(--kxed-pill-remove-ps) var(--kxed-pill-remove-pe);
   color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-tag-close:hover {
-  background: color-mix(in srgb, currentcolor 18%, transparent);
-}
-
-.kxed-tag-close:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-link {
@@ -294,26 +296,12 @@
   text-decoration: underline;
 }
 
+/* 触屏上点击区用伪元素外扩到 --kxed-touch-target，可见几何不变。只扩浮层标题、通知、侧栏这类独立的 md 及以上 subtle 键；
+   pill 与输入框清除键（transparent）、页签与列表行（sm 及以下）、筛选条件行的删除键都紧挨着别的可点元素，外扩会盖住它们。 */
 @media (max-width: 40rem), (pointer: coarse) {
-  .kxed-close-button {
-    position: relative;
-    min-width: var(--kxed-control-height-sm);
-    min-height: var(--kxed-control-height-sm);
-  }
-
-  .kxed-close-button::after {
+  .kxed-close-button:not([data-variant="transparent"], .kxed-filter-builder-remove):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"])::after {
     content: "";
     position: absolute;
-    inset: calc(-1 * var(--kxed-space-1));
-  }
-
-  .kxed-tag-close {
-    position: relative;
-  }
-
-  .kxed-tag-close::after {
-    content: "";
-    position: absolute;
-    inset: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half) / 2));
+    inset: min(0px, calc((100% - var(--kxed-touch-target)) / 2));
   }
 }

@@ -237,7 +237,8 @@ fn tags_show_the_value_folded_by_the_strategy() {
     for part in [
         "id=\"region-tags\"",
         "class=\"kxed-tag-list\"",
-        "class=\"kxed-tag-close\"",
+        "class=\"kxed-close-button kxed-tag-close\"",
+        "aria-hidden=\"true\" tabindex=\"-1\"",
         "class=\"kxed-close-icon\"",
         "data-livecell-tag-remove=\"region-tags\"",
     ] {

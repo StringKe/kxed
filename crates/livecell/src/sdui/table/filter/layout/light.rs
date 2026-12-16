@@ -82,15 +82,17 @@ fn write_item(
         trigger_attrs = trigger_attrs.data("kxed-active", "true");
     }
 
-    let clear_attrs = summary.as_ref().map(|_| {
-        AttrBag::new()
-            .class("kxed-light-filter-clear")
-            .aria("label", format!("{clear} {label}"))
-            .data("livecell-navigate", "")
-            .attr("href", applied.clear_url())
+    let clear_link = summary.as_ref().map(|_| {
+        crate::sdui::close_link(
+            format!("{clear} {label}"),
+            crate::sdui::Size::Sm,
+            crate::sdui::CloseVariant::Transparent,
+            AttrBag::new()
+                .class("kxed-light-filter-clear")
+                .data("livecell-navigate", "")
+                .attr("href", applied.clear_url()),
+        )
     });
-    let close_icon = crate::sdui::close_icon();
-    let close_icon_ref = &close_icon;
 
     let drafted = area.prepared(filter).drafting();
     let mut panel_attrs = AttrBag::new()
@@ -107,7 +109,7 @@ fn write_item(
     }
 
     let summary_ref = summary.as_deref();
-    let clear_attrs_ref = clear_attrs.as_ref();
+    let clear_link_ref = clear_link.as_ref();
     let clear_url = applied.clear_url();
     let label_ref = label.as_str();
     let panel_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
@@ -123,9 +125,7 @@ fn write_item(
                     <span class="kxed-light-filter-value">{summary}</span>
                 }
             </button>
-            @if let Some(clear_attrs) = clear_attrs_ref {
-                <a ..clear_attrs>{close_icon_ref}</a>
-            }
+            {clear_link_ref}
             <div ..&panel_attrs>{&panel_body}</div>
         </div>
     });

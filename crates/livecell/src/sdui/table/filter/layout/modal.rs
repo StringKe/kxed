@@ -100,12 +100,12 @@ pub(super) fn render(
         format!("advanced-filter-modal:{}", area.state.table()),
     );
 
-    let close_attrs = AttrBag::new()
-        .class("kxed-close-button")
-        .attr("type", "button")
-        .aria("label", area.text(&area.texts.close))
-        .attr("x-on:click", "kxedSet(false)");
-    let close_icon = crate::sdui::close_icon();
+    let close = crate::sdui::close_button(
+        area.text(&area.texts.close),
+        crate::sdui::Size::Md,
+        crate::sdui::CloseVariant::Subtle,
+        AttrBag::new().attr("x-on:click", "kxedSet(false)"),
+    );
     let trigger_icon = icons::sliders();
 
     let submit_label = area.text(&area.texts.submit);
@@ -143,7 +143,7 @@ pub(super) fn render(
             <div ..&panel_attrs>
                 <div class="kxed-filter-modal-head">
                     <span class="kxed-filter-modal-title">{&label}</span>
-                    <button ..&close_attrs>{&close_icon}</button>
+                    {&close}
                 </div>
                 <div class="kxed-filter-modal-body">{&body_view}</div>
                 <div class="kxed-filter-modal-footer">

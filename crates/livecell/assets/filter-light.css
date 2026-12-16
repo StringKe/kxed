@@ -69,11 +69,6 @@
   outline: none;
 }
 
-.kxed-light-filter-clear:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
 .kxed-light-filter-trigger[data-kxed-active="true"] .kxed-light-filter-label::after {
   content: ":";
 }
@@ -86,19 +81,7 @@
 }
 
 .kxed-light-filter-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   margin-inline-start: calc(-1 * var(--kxed-space-1));
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-1);
-  color: var(--kxed-muted);
-  line-height: var(--kxed-line-height-sm);
-  text-decoration: none;
-}
-
-.kxed-light-filter-clear:hover {
-  color: var(--kxed-text);
 }
 
 .kxed-light-filter-panel {

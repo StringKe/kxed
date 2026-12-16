@@ -160,7 +160,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 全库控件共用 `Size` 五档枚举（`Xs`、`Sm` 默认、`Md`、`Lg`、`Xl`）与按钮专用的紧凑档 `CompactXs` 到 `CompactXl`，通过 `Size::apply` / `Size::data_value()` 写入 `data-kxed-size="xs|md|lg|xl|compact-xs|…"`（`Sm` 省略）。浮层面板宽度使用五档 `OverlaySize`（`Sm`、`Md`、`Lg`、`Xl`、`Full`）写入 `data-kxed-overlay-size`。
 
 - **继承与隔离** `data-kxed-size` 仅作用于控件自身或字段外壳、表格工具条、分页条等直接宿主，Modal/Drawer 宽度、Wizard 步骤条与 Card/Timeline 外壳档位不会污染内部正文控件。
-- **lg 与 xl** 只有按钮、输入类、SegmentedControl 与 Skeleton 占位有 lg、xl 几何（见对应行说明），其余组件写 `Lg`、`Xl` 时回落到 md，五档不会倒挂。
+- **lg 与 xl** 只有按钮、输入类、关闭键、SegmentedControl 与 Skeleton 占位有 lg、xl 几何（见对应行说明），其余组件写 `Lg`、`Xl` 时回落到 md，五档不会倒挂。
 
 | 控件 | xs | sm（默认） | md | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
@@ -181,7 +181,8 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md` 与 `--kxed-rating-size-md/lg` |
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | lg 50、xl 60。读 `--kxed-input-height`，与替代的控件同高 |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、条数下拉与跳页输入同档。表格底栏固定 xs |
-| 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-xs/sm/md` 为 18/22/28。Tag 移除取 18，页签关闭与清空取 22，其余取 28 |
+| 关闭、移除与清除键（`sdui::close_button`） | 18 | 22 | 28 | 4 | 叉号占按钮 70% | lg 34、xl 44，读 `--kxed-icon-button-xs..xl`。默认 md，`data-kxed-size` 各档都写；`CloseVariant::Subtle` 悬停出浅底，`Transparent` 不出底色；禁用时不透明度 0.6。Modal、Drawer、通知与侧栏关闭取 md，页签关闭与 Transfer 移除取 sm，输入框清除键随字段档位取 transparent。通知叉号 16、Alert 关闭键 20 且叉号 16。已选项移除键撑满标签高、宽至少 2em、只圆行末两角，在输入框里不进 Tab 序（键盘用 Backspace），独立 `Tag` 的移除键可聚焦。用法：`close_button(label, Size::Md, CloseVariant::Subtle, extra)`，`extra` 的 class 追加在 `kxed-close-button` 之后，其余属性原样合并 |
+| 页签新增键 | - | 28 | - | 4 | - | `--kxed-icon-button-md` |
 | 字段内小按钮（Repeater/KeyValue/Builder 条目键、文件行动作、密码显隐键） | 22 | 28 | 34 | 4 | 同输入，字重 600 | 高为字段 `--kxed-input-height` 减 `--kxed-space-2` |
 | Tabs 页签 | 30 | 36 | 42 | 顶部两角 4 | xs 12、sm 14、md 16，行高 1 | 高读 `--kxed-control-height-*`，横向内边距 xs 12、sm 16、md 24 |
 | 下拉菜单项 | 30 | 32 | 40 | 4 | xs 12/20、sm 14/22、md 16/24 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default`，横向内边距 12 |
