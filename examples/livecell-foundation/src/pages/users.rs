@@ -94,6 +94,8 @@ impl UsersPage {
 fn users_table(state: &TableState) -> Table {
     Table::make(state)
         .caption("Users")
+        .reorderable_columns()
+        .pinnable_columns()
         .column(
             TextColumn::make("name")
                 .sortable()

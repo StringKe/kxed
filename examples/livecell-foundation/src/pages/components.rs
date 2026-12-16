@@ -147,6 +147,9 @@ impl LiveComponent for ComponentsPage {
                 {ctx.render(contacts())}
                 <h2>"Collapsible builder"</h2>
                 {ctx.render(sections())}
+                <div data-layout-sample="builder-many-types" style="max-width:20rem">
+                    {ctx.render(page_blocks())}
+                </div>
                 <h2>"Locked and large fields"</h2>
                 {ctx.render(super::locked::collections())}
                 <h2>"Widget states"</h2>
@@ -305,6 +308,16 @@ fn sections() -> Builder {
             .label("Intro")
             .schema(headline())])
         .collapsible()
+}
+
+/// 类型多、容器窄的 Builder：添加块类型那一行放不下时的样子。
+fn page_blocks() -> Builder {
+    let types = [
+        "Hero", "Text", "Image", "Gallery", "Quote", "Video", "Pricing", "FAQ", "Contact",
+    ];
+    Builder::make("page_blocks")
+        .label("Page blocks")
+        .types(types.map(|name| BuilderType::new(name.to_lowercase(), name)))
 }
 
 /// 每块卡片对应一种状态，标题与页脚常驻，读数仅在就绪与过期态显示；过期读数固定在 2026-10-19 10:42 UTC 供浏览器回归核对本地时区换算。
