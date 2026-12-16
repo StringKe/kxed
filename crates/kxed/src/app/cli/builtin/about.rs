@@ -164,6 +164,7 @@ features!(
     "task-redis-tls",
     "auth",
     "auth-oauth",
+    "auth-oauth-provider",
     "auth-otp",
     "auth-passkey",
     "auth-sync",

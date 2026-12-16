@@ -40,6 +40,9 @@ pub use kxed_plugins::auth::map_mesh_pat_error;
 #[cfg(feature = "auth-otp")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-otp")))]
 pub use kxed_plugins::auth::otp;
+#[cfg(feature = "auth-oauth-provider")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth-provider")))]
+pub use kxed_plugins::auth::provider;
 #[cfg(feature = "auth-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
 pub use kxed_plugins::auth::RedisAuthStore;

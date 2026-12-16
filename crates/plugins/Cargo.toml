@@ -62,6 +62,13 @@ auth-oauth = [
     "dep:form_urlencoded",
     "dep:url",
 ]
+auth-oauth-provider = [
+    "auth-oauth",
+    "security",
+    "dep:time",
+    "dep:uuid",
+    "uuid/v4",
+]
 auth-otp = [
     "auth",
     "cache",
@@ -80,7 +87,7 @@ auth-sync = [
     "mesh",
     "dep:moka",
 ]
-auth-redis = ["auth", "redis", "dep:fred", "fred/i-scripts"]
+auth-redis = ["auth", "redis", "dep:fred", "fred/i-scripts", "dep:futures-util"]
 auth-sql = ["auth", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
 auth-sqlite = ["auth-sql", "seaorm-sqlite"]
 auth-postgres = ["auth-sql", "seaorm-postgres"]

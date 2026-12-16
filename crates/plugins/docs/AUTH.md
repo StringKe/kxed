@@ -212,3 +212,5 @@ let plugin = AuthPlugin::new()
 ## 不提供的能力
 
 账户恢复流程由应用定义。邮件重置密码可组合[一次性令牌](OTP.md)与[邮件](MAIL.md)。更新密码哈希和安全戳后，用 `RevokeScope::All` 撤销存量凭据。后台账户操作见 [Fly 账户命令](../../livecell/docs/FLY.md#账户运维命令)。
+
+需要作为 OAuth 2.1 授权服务器、OIDC 身份提供方或 RFC 8628 设备码服务端对外签发令牌时，启用可选 `auth-oauth-provider` 特性并注册 `OAuthProviderPlugin`，详见 [OAuth 2.1 / OIDC 服务端设计](../../../docs/concepts/OAUTH-PROVIDER.md)。

@@ -1,0 +1,154 @@
+use super::crypto::now_unix_secs;
+use super::{
+    LogoutDeliveryJob, LogoutDeliveryStatus, OAuthAuditKind, OAuthProviderError,
+    OAuthProviderService, BACKCHANNEL_LOGOUT_EVENT,
+};
+use serde_json::{json, Map, Value};
+
+/// Back-Channel Logout 1.0 投递失败退避序列（秒）：立即 -> 5s -> 30s -> 2m -> 10m。
+const RETRY_BACKOFF_SECS: &[i64] = &[5, 30, 120, 600];
+const MAX_ATTEMPTS: u32 = 5;
+const LOGOUT_USER_AGENT: &str = "kxed-oauth-provider/1.0";
+
+impl OAuthProviderService {
+    /// 为指定主体（及可选单会话 `sid`）向关联客户端入队 Back-Channel Logout 1.0 投递任务。
+    /// 支持注入自定义扩展声明（如离职停用场景的 `action: "deactivate"`）。
+    pub async fn dispatch_backchannel_logout(
+        &self,
+        subject: &str,
+        sid: Option<&str>,
+        extra_claims: Map<String, Value>,
+    ) -> Result<usize, OAuthProviderError> {
+        let now = now_unix_secs()?;
+        let client_ids = self.store.active_clients_for_subject(subject, sid).await?;
+        let mut enqueued = 0_usize;
+        for client_id in client_ids {
+            let Some(client) = self.store.find_client(&client_id).await? else {
+                continue;
+            };
+            let Some(uri) = client.backchannel_logout_uri else {
+                continue;
+            };
+            let job = LogoutDeliveryJob {
+                jti: uuid::Uuid::new_v4().to_string(),
+                client_id,
+                backchannel_logout_uri: uri,
+                subject: subject.to_owned(),
+                sid: sid.map(str::to_owned),
+                extra_claims: extra_claims.clone(),
+                status: LogoutDeliveryStatus::Pending,
+                attempts: 0,
+                next_attempt_at: now,
+                last_error: None,
+            };
+            self.store.enqueue_logout_delivery(job).await?;
+            enqueued += 1;
+        }
+        Ok(enqueued)
+    }
+
+    /// 签发符合 OpenID Connect Back-Channel Logout 1.0 的 `logout_token`（头部 `typ: "logout+jwt"`，严禁含 `nonce`）。
+    pub fn sign_logout_token(
+        &self,
+        job: &LogoutDeliveryJob,
+        now: i64,
+    ) -> Result<String, OAuthProviderError> {
+        let exp = now.saturating_add(self.config.logout_token_lifetime.as_secs() as i64);
+        let mut claims = Map::new();
+        for (k, v) in &job.extra_claims {
+            if k != "nonce" {
+                claims.insert(k.clone(), v.clone());
+            }
+        }
+        claims.insert("iss".to_owned(), Value::String(self.config.issuer.clone()));
+        claims.insert("sub".to_owned(), Value::String(job.subject.clone()));
+        claims.insert("aud".to_owned(), Value::String(job.client_id.clone()));
+        claims.insert("iat".to_owned(), Value::Number(now.into()));
+        claims.insert("exp".to_owned(), Value::Number(exp.into()));
+        claims.insert("jti".to_owned(), Value::String(job.jti.clone()));
+        claims.insert("events".to_owned(), json!({ BACKCHANNEL_LOGOUT_EVENT: {} }));
+        if let Some(sid) = &job.sid {
+            claims.insert("sid".to_owned(), Value::String(sid.clone()));
+        }
+        self.keys.sign_jwt("logout+jwt", &claims)
+    }
+
+    /// 处理一批到期的 Back-Channel Logout 投递任务（返回本轮成功投递数）；供后台 worker 与测试主动触发。
+    pub async fn process_due_logout_deliveries(
+        &self,
+        limit: usize,
+    ) -> Result<usize, OAuthProviderError> {
+        let Some(http) = &self.http else {
+            return Ok(0);
+        };
+        let now = now_unix_secs()?;
+        let jobs = self.store.due_logout_deliveries(now, limit).await?;
+        let mut delivered = 0_usize;
+        for job in jobs {
+            let token = self.sign_logout_token(&job, now)?;
+            let form = [("logout_token", token.as_str())];
+            let sent = http
+                .post(&job.backchannel_logout_uri)
+                .header("user-agent", LOGOUT_USER_AGENT)
+                .form(&form)
+                .send()
+                .await;
+            let next_attempts = job.attempts.saturating_add(1);
+            match sent {
+                Ok(resp) if resp.status().is_success() => {
+                    self.store
+                        .update_logout_delivery(
+                            &job.jti,
+                            LogoutDeliveryStatus::Delivered,
+                            next_attempts,
+                            now,
+                            None,
+                        )
+                        .await?;
+                    let mut event = self
+                        .audit_event(OAuthAuditKind::LogoutBackchannelDispatched, now)
+                        .with_client_id(job.client_id.clone())
+                        .with_subject(job.subject.clone());
+                    if let Some(sid) = &job.sid {
+                        event = event.with_sid(sid.clone());
+                    }
+                    self.emit_audit(event);
+                    delivered += 1;
+                }
+                outcome => {
+                    let err_msg = match outcome {
+                        Ok(resp) => format!("HTTP {}", resp.status().as_u16()),
+                        Err(err) => err.to_string(),
+                    };
+                    let (next_status, next_at) = if next_attempts >= MAX_ATTEMPTS {
+                        (LogoutDeliveryStatus::Failed, now)
+                    } else {
+                        let backoff = RETRY_BACKOFF_SECS
+                            .get((next_attempts - 1) as usize)
+                            .copied()
+                            .unwrap_or(600);
+                        (LogoutDeliveryStatus::Pending, now.saturating_add(backoff))
+                    };
+                    self.store
+                        .update_logout_delivery(
+                            &job.jti,
+                            next_status,
+                            next_attempts,
+                            next_at,
+                            Some(&err_msg),
+                        )
+                        .await?;
+                    if next_status == LogoutDeliveryStatus::Failed {
+                        self.emit_audit(
+                            self.audit_event(OAuthAuditKind::LogoutBackchannelFailed, now)
+                                .with_client_id(job.client_id)
+                                .with_subject(job.subject)
+                                .with_detail(err_msg),
+                        );
+                    }
+                }
+            }
+        }
+        Ok(delivered)
+    }
+}

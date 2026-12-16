@@ -25,7 +25,7 @@ kxed 的 `auth-oauth` 仅覆盖客户端（Relying Party）侧的外部登录对
 | `josekit` | 0.11.1 | MIT OR Apache-2.0 | 覆盖 JWS/JWE/JWK，但默认依赖 OpenSSL，纯 Rust 后端引入 `aws-lc-rs` 与 RustCrypto 全家桶，违背 kxed 单密码库（`ring`）约束 | 不采用（[josekit](https://crates.io/crates/josekit)） |
 | `jsonwebtoken` + `ring` | 12.0.0 / 0.17.14 | MIT / ISC-style | 极活跃；已存在于 `kxed-plugins` 的 `auth` 锁文件中，且已有 `RING_PROVIDER` 完成非对称签名/验签封装 | **采用（零新增第三方依赖）**（[jsonwebtoken](https://crates.io/crates/jsonwebtoken)） |
 
-密钥与公钥 JWK 导出直接基于 `ring::signature::RsaKeyPair::public()`（提取 `n`、`e`）与 `ring::signature::EcdsaKeyPair::public_key()`（提取 P-256 65 字节未压缩点拆 `x`、`y`），结合已有 `jsonwebtoken`、`sha2`、`argon2`、`subtle`、`base64`、`zeroize`、`axum`、`sea-orm`、`fred`、`reqwest` 与 `governor`，不引入任何新的外部 crate。
+密钥与公钥 JWK 导出直接基于 `ring::signature::RsaKeyPair::public_key()`（解析 PKCS#1 DER 提取 `n`、`e`）与 `ring::signature::EcdsaKeyPair::public_key()`（提取 P-256 65 字节未压缩点拆 `x`、`y`），结合已有 `jsonwebtoken`、`sha2`、`argon2`、`subtle`、`base64`、`zeroize`、`axum`、`sea-orm`、`fred`、`reqwest` 与 `governor`，不引入任何新的外部 crate。
 
 ## 关键架构决策
 
@@ -84,7 +84,7 @@ SQL 后端默认表前缀 `kxed_oauth_`，可通过 `OAuthProviderTables` 定制
 | --- | --- | --- |
 | `kxed_oauth_clients` | 静态同步与动态注册客户端 | `id`（PK）、`client_id`（UK）、`client_name`、`client_secret_hash`（可空）、`is_confidential`、`is_active`、`skip_consent`、`access_token_format`、`redirect_uris_json`、`post_logout_redirect_uris_json`、`grant_types_json`、`response_types_json`、`allowed_scopes_json`、`backchannel_logout_uri`、`is_dynamic` |
 | `kxed_oauth_auth_codes` | 一次性授权码 | `id`（PK）、`code_hash`（UK）、`grant_id`、`client_id`、`subject`、`sid`、`redirect_uri`、`scope`、`code_challenge`、`code_challenge_method`、`nonce`、`auth_time`、`acr`、`amr_json`、`tenant`、`expires_at`（IDX）、`consumed_at` |
-| `kxed_oauth_tokens` | Access（JWT `jti` / Opaque）与 Refresh 令牌 | `id`（PK）、`token_hash`（UK）、`token_kind`、`grant_id`（IDX）、`family_id`（IDX）、`parent_token_id`、`client_id`（IDX）、`subject`（IDX）、`sid`（IDX）、`scope`、`audience`、`expires_at`（IDX）、`consumed_at`、`revoked_at` |
+| `kxed_oauth_tokens` | Access（JWT `jti` / Opaque）与 Refresh 令牌 | `id`（PK）、`token_hash`（UK）、`token_kind`、`grant_id`（IDX）、`family_id`（IDX）、`parent_token_hash`、`client_id`（IDX）、`subject`（IDX）、`sid`（IDX）、`scope`、`audience`、`expires_at`（IDX）、`consumed_at`、`revoked_at` |
 | `kxed_oauth_consents` | 用户授权同意记录 | `id`（PK）、`subject` + `client_id`（联合 UK）、`granted_scopes`、`revoked_at` |
 | `kxed_oauth_device_codes` | RFC 8628 设备授权码 | `id`（PK）、`device_code_hash`（UK）、`user_code_hash`（UK）、`client_id`、`scope`、`status`、`subject`、`sid`、`auth_time`、`acr`、`amr_json`、`tenant`、`interval_secs`、`last_polled_at`、`expires_at`（IDX）、`consumed_at` |
 | `kxed_oauth_logout_deliveries` | Back-Channel Logout 派发重试队列 | `id`（PK）、`jti`（UK）、`client_id`、`backchannel_logout_uri`、`subject`、`sid`、`extra_claims_json`、`status`（IDX）、`attempts`、`next_attempt_at`（IDX）、`last_error` |

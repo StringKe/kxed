@@ -27,6 +27,9 @@ pub mod passkey;
 mod password;
 mod pat;
 mod plugin;
+#[cfg(feature = "auth-oauth-provider")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth-provider")))]
+pub mod provider;
 mod rate_limit;
 mod recent_auth;
 #[cfg(feature = "auth-redis")]
@@ -34,7 +37,7 @@ mod redis;
 mod scope;
 mod stateful;
 mod trace;
-#[cfg(any(test, feature = "livecell"))]
+#[cfg(feature = "livecell")]
 pub(crate) use stateful::request_cache;
 pub mod sync;
 mod two_factor;
