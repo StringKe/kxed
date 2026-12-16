@@ -296,6 +296,7 @@ fn contacts() -> Repeater {
             .label("Primary contact")
             .schema(email())])
         .collapsible()
+        .cloneable()
 }
 
 /// Builder 的块体与 Repeater 条目体共用同一组过渡 class。
@@ -308,6 +309,7 @@ fn sections() -> Builder {
             .label("Intro")
             .schema(headline())])
         .collapsible()
+        .cloneable()
 }
 
 /// 类型多、容器窄的 Builder：添加块类型那一行放不下时的样子。

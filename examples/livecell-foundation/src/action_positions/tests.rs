@@ -45,6 +45,12 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
     assert!(remind.contains("class=\"kxed-action-icon "), "{remind}");
     assert!(remind.contains("kxed-button-subtle"), "{remind}");
     assert!(remind.contains("data-kxed-size=\"sm\""), "{remind}");
+    let delete = html
+        .split("<button")
+        .find(|tag| tag.contains("kxed-row-wide-only"))
+        .expect("第 4 行的删除平铺在行内");
+    assert!(delete.contains("kxed-color-danger"), "{delete}");
+    assert!(delete.contains("kxed-button-subtle"), "{delete}");
 
     let detail = runtime
         .test("/action-positions/1", Viewer::anonymous())

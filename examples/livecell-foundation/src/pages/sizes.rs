@@ -9,8 +9,10 @@ use kxed::plugins::livecell::sdui::{
     SegmentedOption, Select, SelectOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry,
     TextInput, Timeline, TimelineItem, Wizard,
 };
+use kxed::plugins::livecell::sdui::{ComponentEvent, EventCtx, LiveError, LiveResult};
 use kxed::serde_json::json;
 use kxed::view::{view, View};
+use std::time::Duration;
 
 const TIERS: [(Size, &str); 5] = [
     (Size::Xs, "xs"),
@@ -36,12 +38,29 @@ const COMPACT_TIERS: [(Size, &str); 5] = [
     (Size::CompactXl, "xl"),
 ];
 
+/// 慢动作按钮的服务端耗时：远超 `--kxed-delay-busy`，加载圈必然出现，验收有时间在往返期间重复点击。
+const SLOW_SAVE: Duration = Duration::from_secs(2);
+
 #[derive(Default)]
-pub struct SizesPage;
+pub struct SizesPage {
+    /// 慢动作按钮真正执行的次数；加载期间的重复点击被拦下时它不增加。
+    slow_saves: u64,
+}
 
 impl LiveComponent for SizesPage {
     fn title(&self) -> Option<String> {
         Some("Sizes".to_string())
+    }
+
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        match event.target.as_str() {
+            "slow_save" => {
+                kxed::tokio::time::sleep(SLOW_SAVE).await;
+                self.slow_saves += 1;
+                Ok(())
+            }
+            target => Err(LiveError::not_found(format!("unknown event {target}"))),
+        }
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
@@ -104,14 +123,14 @@ impl LiveComponent for SizesPage {
                         .size(size)
                 })}
                 {close_buttons()}
-                {controls(ctx)}
+                {controls(ctx, self.slow_saves)}
             </section>
         }
     }
 }
 
 /// 读控件高度的组件：字段名带档位，同页的 id 与 radio 组不重复。
-fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
+fn controls(ctx: RenderCtx<'_>, slow_saves: u64) -> impl View + '_ {
     view! {
         <section>
             {ladder(ctx, "button", |size| Button::make("Save").variant_default().size(size))}
@@ -127,6 +146,11 @@ fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
             {ladder(ctx, "button-loading", |size| {
                 Button::make("Save").icon(icons::check()).extra_attribute("aria-busy", "true").size(size)
             })}
+            <section data-size-sample="button-slow">
+                <h2>"button-slow"</h2>
+                {ctx.render(Button::make("Slow save").icon(icons::check()).action("slow_save"))}
+                " Saved "<output data-slow-saves="">{slow_saves.to_string()}</output>" times"
+            </section>
             {ladder(ctx, "action-icon", |size| {
                 ActionIcon::make("Settings", icons::settings()).variant_default().size(size)
             })}

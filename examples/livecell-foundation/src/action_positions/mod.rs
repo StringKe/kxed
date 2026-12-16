@@ -1,4 +1,4 @@
-//! 对照页头与表格行内的按钮位置默认和显式优先：三个只读记录各按行授权两个动作，「查看」加两个动作刚好都平铺可见。
+//! 对照页头与表格行内的按钮位置默认和显式优先：前三个记录各按行授权两个动作，「查看」加两个动作刚好都平铺可见；第四个只放行删除。
 //! 页头默认中性的 Default 变体（只写危险色的 Suspend 改取 Outline），行内默认 Subtle 加 Sm；显式写的变体在两处都照画。只有图标的 Remind 画成 ActionIcon。
 
 #[cfg(test)]
@@ -14,6 +14,9 @@ use kxed::plugins::livecell::sdui::{
     Viewer,
 };
 use kxed::serde_json::{json, Value};
+
+/// 只放行删除的那一行：行里只有「查看」，删除平铺在行内，是 Fly 行内删除（subtle 红色）的样本。
+const DELETABLE: u64 = 4;
 
 /// 每行放行的动作：每行最多 2 个，加上「查看」链接不超过行内平铺上限 3。
 fn allowed_for(id: u64) -> &'static [&'static str] {
@@ -33,7 +36,7 @@ pub struct ActionPositions {
 impl ActionPositions {
     pub fn seed() -> Self {
         Self {
-            rows: (1..=3)
+            rows: (1..=DELETABLE)
                 .map(|id| json!({"id": id, "name": format!("Record {id}")}))
                 .collect(),
         }
@@ -81,11 +84,23 @@ impl ResourceContract for ActionPositions {
     async fn access(
         &self,
         _viewer: &Viewer,
-        _id: Option<&u64>,
+        id: Option<&u64>,
     ) -> Result<ResourceAccess, ResourceError> {
-        Ok(ResourceAccess::none()
+        let access = ResourceAccess::none()
             .allow(ResourceOperation::List)
-            .allow(ResourceOperation::View))
+            .allow(ResourceOperation::View);
+        Ok(if id == Some(&DELETABLE) {
+            access.allow(ResourceOperation::Delete)
+        } else {
+            access
+        })
+    }
+
+    /// 样本只展示删除入口：确认后报错，记录留在原处，可以反复验收。
+    async fn delete(&self, _viewer: &Viewer, _id: &u64) -> Result<(), ResourceError> {
+        Err(ResourceError::conflict(
+            "Sample record: deletion is not stored",
+        ))
     }
 
     fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
