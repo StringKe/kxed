@@ -154,10 +154,24 @@ pub(crate) fn replaced(
 ) -> bool {
     old.principal.subject == new.principal.subject
         && match policy {
-            LoginPolicy::Concurrent => false,
+            LoginPolicy::Concurrent | LoginPolicy::EvictOldest { .. } => false,
             LoginPolicy::ReplaceDevice => old.info.device == new.info.device,
             LoginPolicy::ReplaceAll => true,
         }
+}
+
+/// 当活跃数达到或超过 `limit` 时，按 `(created_at_ms ASC, id ASC)` 选出应原子淘汰的最旧记录 ID。
+pub(crate) fn evict_oldest_ids(mut active: Vec<(i64, String)>, limit: usize) -> Vec<String> {
+    if active.len() < limit {
+        return Vec::new();
+    }
+    let evict_count = active.len() + 1 - limit;
+    active.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    active
+        .into_iter()
+        .take(evict_count)
+        .map(|(_, id)| id)
+        .collect()
 }
 
 /// 计算 `last_seen_at` 写回的最小节流间隔（秒）：`min(60, (idle_secs / 10).max(1))`。

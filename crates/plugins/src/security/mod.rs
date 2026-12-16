@@ -25,7 +25,9 @@ pub use ctx::AppCtxRateLimiter;
 #[cfg(feature = "web-ssr")]
 pub(crate) use plugin::EffectiveDefaultCsp;
 pub use plugin::{SecurityCapability, SecurityPlugin};
-pub use rate_limiter::{RateLimitError, RateLimiter, RateQuota, RateQuotaError, RateStatus};
+pub use rate_limiter::{
+    RateBudget, RateLimitError, RateLimiter, RateQuota, RateQuotaError, RateStatus,
+};
 pub use reject::{SecurityMetrics, SecurityRejectReason};
 
 #[cfg(test)]

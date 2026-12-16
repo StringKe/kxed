@@ -28,6 +28,7 @@ fn sample_session(
             device: "laptop".to_owned(),
             abilities: vec!["*".to_owned()],
             created_at: now,
+            created_at_ms: 0,
             expires_at,
             last_seen_at: now,
             idle_secs,

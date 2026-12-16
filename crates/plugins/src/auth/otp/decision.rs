@@ -1,4 +1,4 @@
-use crate::auth::otp::format::{generate_salt, hash_code, verify_code_hash};
+use crate::auth::otp::format::{generate_salt, hash_code, validate_code_input, verify_code_hash};
 use crate::auth::otp::{
     IssuedOtp, OtpError, OtpFormat, OtpRecord, OtpStoreDecision, OtpStoreMutation,
 };
@@ -127,14 +127,16 @@ pub(crate) fn decide_verify(
             outcome: Err(OtpError::Expired),
         };
     }
-    if verify_code_hash(
-        &record.code_hash,
-        purpose,
-        target,
-        &record.salt,
-        code,
-        record.case_insensitive,
-    ) {
+    if validate_code_input(code).is_ok()
+        && verify_code_hash(
+            &record.code_hash,
+            purpose,
+            target,
+            &record.salt,
+            code,
+            record.case_insensitive,
+        )
+    {
         return OtpStoreDecision {
             mutation: OtpStoreMutation::Delete,
             outcome: Ok(Some(record)),

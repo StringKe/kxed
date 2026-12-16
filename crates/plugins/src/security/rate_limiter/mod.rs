@@ -1,13 +1,18 @@
 //! 业务层按主体（账户、租户、操作）限流，与 HTTP 边界限流复用同一后端与 GCRA 算法。
 
+mod dynamic;
 pub(crate) mod procedure;
 mod process;
 #[cfg(feature = "security-redis")]
 mod shared;
 mod status;
+mod table;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_dynamic;
 
+pub use dynamic::RateBudget;
 #[cfg(feature = "security-redis")]
 pub(crate) use status::emission_micros;
 pub use status::RateStatus;
@@ -126,7 +131,7 @@ impl std::error::Error for RateQuotaError {}
 
 const INVALID_QUOTA: &str = "rate quota name must be 1..=128 bytes without whitespace or control characters, count and burst must be in 1..=1000000, and the period must be 1s..=24h with at least 1us per request";
 
-const fn valid(name: &[u8], count: u32, period: Duration, burst: u32) -> bool {
+pub(super) const fn valid_name(name: &[u8]) -> bool {
     if name.is_empty() || name.len() > MAX_NAME_BYTES {
         return false;
     }
@@ -137,11 +142,19 @@ const fn valid(name: &[u8], count: u32, period: Duration, burst: u32) -> bool {
         }
         index += 1;
     }
+    true
+}
+
+pub(super) const fn valid_rate(count: u32, period: Duration, burst: u32) -> bool {
     let period = period.as_nanos();
     matches!(count, 1..=MAX_RATE)
         && matches!(burst, 1..=MAX_RATE)
         && matches!(period, MIN_PERIOD_NANOS..=MAX_PERIOD_NANOS)
         && period / count as u128 >= 1_000
+}
+
+const fn valid(name: &[u8], count: u32, period: Duration, burst: u32) -> bool {
+    valid_name(name) && valid_rate(count, period, burst)
 }
 
 /// [`RateLimiter`] 执行限流检查或状态变更的错误类型，支持通过 `?` 直接转换为 [`AppErr`]。

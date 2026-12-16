@@ -183,6 +183,7 @@ mod tests {
             abilities: Vec::new(),
             // 2026-12-11T20:12:09Z -> Asia/Dubai (UTC+04:00) 为 2026-12-12 00:12:09
             created_at: 1_797_019_929,
+            created_at_ms: 0,
             // 2026-12-11T21:24:44Z -> Asia/Dubai (UTC+04:00) 为 2026-12-12 01:24:44
             last_seen_at: 1_797_024_284,
             // 2026-12-12T20:12:09Z -> Asia/Dubai (UTC+04:00) 为 2026-12-13 00:12:09

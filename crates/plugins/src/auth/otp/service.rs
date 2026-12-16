@@ -3,7 +3,7 @@ use crate::auth::otp::decision::{
     decide_issue, decide_verify, from_unix_ms, remaining_ms, to_unix_ms, ResolvedIssueOptions,
 };
 use crate::auth::otp::format::{
-    storage_key, validate_code_input, validate_metadata, validate_purpose, validate_target,
+    storage_key, validate_metadata, validate_purpose, validate_target,
 };
 use crate::auth::otp::{
     IssuedOtp, OtpConfig, OtpError, OtpFormat, OtpIssueOptions, OtpMetrics, OtpStatus, OtpStore,
@@ -90,10 +90,7 @@ impl OtpService {
         target: &str,
         code: &str,
     ) -> Result<OtpVerification, OtpError> {
-        if let Err(error) = validate_purpose(purpose)
-            .and_then(|()| validate_target(target))
-            .and_then(|()| validate_code_input(code))
-        {
+        if let Err(error) = validate_purpose(purpose).and_then(|()| validate_target(target)) {
             self.metrics.record_verify_miss("invalid");
             return Err(error);
         }

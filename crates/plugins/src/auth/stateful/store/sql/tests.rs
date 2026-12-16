@@ -17,6 +17,7 @@ fn sample_session(id: &str, subject: &str, now: i64) -> StoredAuthSession {
             device: "browser".to_owned(),
             abilities: Vec::new(),
             created_at: now,
+            created_at_ms: 0,
             last_seen_at: now,
             expires_at: now + 3_600,
             idle_secs: 600,

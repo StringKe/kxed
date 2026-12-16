@@ -1,5 +1,5 @@
-use super::status::{emission_micros, status, RateStatus};
-use super::{RateLimitError, RateQuota};
+use super::status::{emission_micros, status, status_raw, RateStatus};
+use super::{RateBudget, RateLimitError, RateQuota};
 use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use fred::error::Error;
@@ -60,6 +60,51 @@ impl SharedCounter {
             .map(drop)
     }
 
+    pub(super) async fn hit_dynamic(
+        &self,
+        scope: &str,
+        key: &str,
+        budget: RateBudget,
+        cost: u32,
+    ) -> Result<RateStatus, RateLimitError> {
+        let redis_key = dynamic_counter_key(&self.key_prefix, scope, key);
+        let (wait, lead) = self
+            .bounded(self.run_raw(redis_key, budget.emission(), budget.burst(), i64::from(cost)))
+            .await?;
+        if wait > 0 {
+            return Err(RateLimitError::Limited {
+                retry_after: Duration::from_micros(wait),
+            });
+        }
+        Ok(status_raw(budget.emission(), budget.burst(), lead))
+    }
+
+    pub(super) async fn refund_dynamic(
+        &self,
+        scope: &str,
+        key: &str,
+        budget: RateBudget,
+        count: u32,
+    ) -> Result<RateStatus, RateLimitError> {
+        let redis_key = dynamic_counter_key(&self.key_prefix, scope, key);
+        let (_, lead) = self
+            .bounded(self.run_raw(
+                redis_key,
+                budget.emission(),
+                budget.burst(),
+                -i64::from(count),
+            ))
+            .await?;
+        Ok(status_raw(budget.emission(), budget.burst(), lead))
+    }
+
+    pub(super) async fn clear_dynamic(&self, scope: &str, key: &str) -> Result<(), RateLimitError> {
+        let connection = self.pool.next_connected();
+        self.bounded(connection.del::<i64, _>(dynamic_counter_key(&self.key_prefix, scope, key)))
+            .await
+            .map(drop)
+    }
+
     /// Redis 出错或超时按不可用拒绝，与 HTTP 层的 503 同一原则：放行会让每个进程各自不受限。
     async fn bounded<T>(
         &self,
@@ -77,16 +122,30 @@ impl SharedCounter {
 
     /// 返回（需要等待的微秒数, 理论到达时刻领先 Redis 当前时刻的微秒数）。
     async fn run(&self, quota: &RateQuota, key: &str, cost: i64) -> Result<(u64, u64), Error> {
-        let keys = vec![counter_key(&self.key_prefix, quota, key)];
-        let emission = emission_micros(quota.emission());
-        let args = vec![
-            emission.to_string(),
-            quota.burst().to_string(),
-            cost.to_string(),
-        ];
+        let redis_key = counter_key(&self.key_prefix, quota, key);
+        self.run_raw(redis_key, quota.emission(), quota.burst(), cost)
+            .await
+    }
+
+    async fn run_raw(
+        &self,
+        redis_key: String,
+        emission: Duration,
+        burst: u32,
+        cost: i64,
+    ) -> Result<(u64, u64), Error> {
+        let keys = vec![redis_key];
+        let emission = emission_micros(emission);
+        let args = vec![emission.to_string(), burst.to_string(), cost.to_string()];
         let connection = self.pool.next_connected();
         QUOTA_SCRIPT.eval(connection, keys, args).await
     }
+}
+
+/// 动态配额计数键仅按 `scope` 与主体键 hash tag 隔离，允许同一主体动态调整配额并平滑延续在途消耗。
+fn dynamic_counter_key(key_prefix: &str, scope: &str, key: &str) -> String {
+    let digest = blake3::hash(key.as_bytes()).to_hex();
+    format!("{key_prefix}{{key:{}}}:dyn:{scope}", &digest[..16])
 }
 
 /// 以主体键摘要作为 Cluster hash tag，并将配额名称、次数、周期与突发上限编码进键名以隔离不同配额计数器。

@@ -1,14 +1,17 @@
-use crate::auth::engine::{
-    CedarAuthorizer, EntityStatus, EntityStore, MemoryEntityStore, StoredEdge, StoredEntity,
-};
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-use crate::auth::engine::{SqlAuthzAuditSink, SqlEntityStore};
+#[cfg(feature = "seaorm-sqlite")]
+use crate::auth::engine::{CedarAuthorizer, EntityStatus, SqlAuthzAuditSink, SqlEntityStore};
+use crate::auth::engine::{EntityStore, MemoryEntityStore, StoredEdge, StoredEntity};
+#[cfg(feature = "seaorm-sqlite")]
 use crate::auth::sync::{
     AppAuthzManifest, AppRoleManifestMaterializer, AuthSyncHub, RoleTemplateManifest,
 };
 use kxed_core::audit::Actor;
-use kxed_core::auth::{AttrValue, AuthzError, EntityUid, SchemaFragment, SchemaRegistry};
+#[cfg(feature = "seaorm-sqlite")]
+use kxed_core::auth::{AttrValue, SchemaFragment, SchemaRegistry};
+use kxed_core::auth::{AuthzError, EntityUid};
+#[cfg(feature = "seaorm-sqlite")]
 use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(feature = "seaorm-sqlite")]
 use std::sync::Arc;
 
 fn admin_actor() -> Actor {

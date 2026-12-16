@@ -248,6 +248,7 @@ async fn revoking_single_session_enforces_ownership_csrf_and_protects_current() 
             device: String::new(),
             abilities: vec!["*".to_owned()],
             created_at: now,
+            created_at_ms: 0,
             expires_at: now + 3600,
             last_seen_at: now,
             idle_secs: 0,

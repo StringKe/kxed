@@ -1,4 +1,6 @@
+use axum::http::request::Parts;
 use axum::http::{Method, Request};
+use axum::response::Response;
 use bytes::Bytes;
 use std::fmt;
 use std::sync::Arc;
@@ -22,6 +24,39 @@ pub(crate) const MAX_CLIENT_KEY_BYTES: usize = 256;
 /// 自定义业务指纹计算器：接收方法、URI、请求头、扩展与已缓冲请求体字节，返回稳定指纹文本。
 pub type IdempotencyFingerprinter = Arc<dyn Fn(&Request<Bytes>) -> String + Send + Sync>;
 
+/// 自定义幂等键作用域提取器：接收请求元信息（方法、URI、请求头与扩展），返回隔离作用域文本；
+/// 返回 `None` 时回退默认 `RequestContext` 身份作用域。
+pub type IdempotencyKeyScopeExtractor = Arc<dyn Fn(&Parts) -> Option<String> + Send + Sync>;
+
+/// 幂等冲突类别（供自定义冲突响应 formatter 渲染协议信封）。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IdempotencyConflict {
+    /// 相同幂等键与指纹的请求仍在处理中。
+    InFlight {
+        raw_key: String,
+        operation_id: Option<String>,
+    },
+    /// 相同幂等键已被不同请求指纹占用。
+    PayloadMismatch { raw_key: String },
+}
+
+impl IdempotencyConflict {
+    /// 生成框架默认 409 冲突响应（含 `Retry-After` 与 `idempotency-operation-id` 头）。
+    pub fn default_response(&self) -> Response {
+        match self {
+            Self::InFlight { operation_id, .. } => {
+                super::outcome::default_conflict_in_flight(operation_id.as_deref())
+            }
+            Self::PayloadMismatch { .. } => super::outcome::default_conflict_mismatch(),
+        }
+    }
+}
+
+/// 自定义幂等冲突响应渲染器。
+pub type IdempotencyConflictFormatter =
+    Arc<dyn Fn(&IdempotencyConflict) -> Response + Send + Sync>;
+
 /// HTTP 路由级幂等中间件配置。
 #[derive(Clone)]
 pub struct IdempotencyConfig {
@@ -36,6 +71,8 @@ pub struct IdempotencyConfig {
     pub(crate) replay_header: bool,
     pub(crate) methods: Vec<Method>,
     pub(crate) fingerprinter: Option<IdempotencyFingerprinter>,
+    pub(crate) key_scope_extractor: Option<IdempotencyKeyScopeExtractor>,
+    pub(crate) conflict_formatter: Option<IdempotencyConflictFormatter>,
 }
 
 impl fmt::Debug for IdempotencyConfig {
@@ -53,6 +90,8 @@ impl fmt::Debug for IdempotencyConfig {
             .field("replay_header", &self.replay_header)
             .field("methods", &self.methods)
             .field("custom_fingerprinter", &self.fingerprinter.is_some())
+            .field("custom_key_scope", &self.key_scope_extractor.is_some())
+            .field("custom_conflict_formatter", &self.conflict_formatter.is_some())
             .finish()
     }
 }
@@ -78,6 +117,8 @@ impl IdempotencyConfig {
             replay_header: true,
             methods: vec![Method::POST, Method::PUT, Method::PATCH, Method::DELETE],
             fingerprinter: None,
+            key_scope_extractor: None,
+            conflict_formatter: None,
         }
     }
 
@@ -147,6 +188,24 @@ impl IdempotencyConfig {
         F: Fn(&Request<Bytes>) -> String + Send + Sync + 'static,
     {
         self.fingerprinter = Some(Arc::new(fingerprinter));
+        self
+    }
+
+    /// 配置自定义幂等键作用域提取器（无需把业务隔离维度伪装写入 `RequestContext::identity`）。
+    pub fn with_key_scope_extractor<F>(mut self, extractor: F) -> Self
+    where
+        F: Fn(&Parts) -> Option<String> + Send + Sync + 'static,
+    {
+        self.key_scope_extractor = Some(Arc::new(extractor));
+        self
+    }
+
+    /// 配置自定义冲突响应 formatter（覆盖默认 409 JSON 响应，支持输出业务协议信封）。
+    pub fn with_conflict_formatter<F>(mut self, formatter: F) -> Self
+    where
+        F: Fn(&IdempotencyConflict) -> Response + Send + Sync + 'static,
+    {
+        self.conflict_formatter = Some(Arc::new(formatter));
         self
     }
 

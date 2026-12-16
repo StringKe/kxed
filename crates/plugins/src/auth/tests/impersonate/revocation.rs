@@ -84,6 +84,7 @@ fn a_record_written_before_impersonation_reads_back() {
             device: String::new(),
             abilities: vec!["*".into()],
             created_at: 1_000,
+            created_at_ms: 0,
             expires_at: 1_060,
             last_seen_at: 1_000,
             idle_secs: 0,

@@ -4,6 +4,7 @@ mod commands;
 mod connection;
 #[cfg(feature = "auth-session")]
 mod csrf;
+mod evict_oldest;
 #[cfg(feature = "auth-session")]
 mod guards;
 mod lifecycle;

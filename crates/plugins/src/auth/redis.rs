@@ -4,7 +4,7 @@ use crate::auth::stateful::store::redis_ops::{
     mget_raw, sadd_id, smembers, srem_ids, unavailable, DEFAULT_KEY_PREFIX,
     MAX_SESSIONS_PER_SUBJECT,
 };
-use crate::auth::stateful::store::{replaced, should_touch};
+use crate::auth::stateful::store::{evict_oldest_ids, replaced, should_touch};
 use crate::auth::{
     AuthAudit, AuthError, AuthStore, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
 };
@@ -90,8 +90,8 @@ impl RedisAuthStore {
         let members = smembers(&self.pool, &sub_key).await?;
         let keys: Vec<String> = members.iter().map(|id| self.record_key(id)).collect();
         let raws = mget_raw(&self.pool, &keys).await?;
-        let (mut stale, mut expired_keys, mut superseded, mut active_count) =
-            (Vec::new(), Vec::new(), Vec::new(), 0_usize);
+        let (mut stale, mut expired_keys, mut superseded) = (Vec::new(), Vec::new(), Vec::new());
+        let mut active: Vec<(i64, String, Option<i64>)> = Vec::new();
         let mut max_index_ttl = absolute_ttl_secs(&session.info, now).unwrap_or(ttl_secs);
         for ((id, rec_key), raw_opt) in members.into_iter().zip(keys).zip(raws) {
             let Some(raw) = raw_opt else {
@@ -105,16 +105,23 @@ impl RedisAuthStore {
             } else if replaced(policy, &existing, &session) {
                 superseded.push(id);
             } else {
-                active_count += 1;
-                if let Some(rem) = absolute_ttl_secs(&existing.info, now) {
-                    max_index_ttl = max_index_ttl.max(rem);
-                }
+                active.push((existing.info.effective_created_at_ms(), id, absolute_ttl_secs(&existing.info, now)));
             }
         }
         del_keys(&self.pool, &expired_keys).await?;
         srem_ids(&self.pool, &sub_key, &stale).await?;
-        if active_count >= limit {
-            return Err(AuthError::Capacity);
+        if active.len() >= limit {
+            if !policy.is_evict_oldest() {
+                return Err(AuthError::Capacity);
+            }
+            let evicted = evict_oldest_ids(active.iter().map(|(ts, id, _)| (*ts, id.clone())).collect(), limit);
+            active.retain(|(_, id, _)| !evicted.contains(id));
+            superseded.extend(evicted);
+        }
+        for (_, _, rem) in active {
+            if let Some(rem) = rem {
+                max_index_ttl = max_index_ttl.max(rem);
+            }
         }
         let rec_key = self.record_key(&session.info.id);
         if !redis_ops::set_nx(&self.pool, rec_key, body, ttl_secs).await? {

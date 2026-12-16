@@ -149,3 +149,51 @@ async fn config_overrides_and_invalid_inputs_are_enforced() {
     assert_eq!(app_err.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(app_err.code(), Some("otp_rate_limited"));
 }
+
+#[tokio::test]
+async fn verify_treats_empty_and_malformed_codes_as_business_failure_not_invalid_input() {
+    let mut running = PluginHarness::new()
+        .plugin(CachePlugin::new())
+        .plugin(OtpPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let otp = otp_service(&running);
+
+    // 无记录时空码返回 NotFound 而非 InvalidInput
+    assert!(matches!(
+        otp.verify("login", "nobody", "").await,
+        Err(OtpError::NotFound)
+    ));
+
+    // 有记录时空码、含控制字符与超长码均返回 InvalidCode 直到 Locked，绝不返 InvalidInput
+    let issued = otp
+        .issue("login", "user:empty", OtpIssueOptions::new().with_max_attempts(3))
+        .await
+        .unwrap();
+    assert!(matches!(
+        otp.verify("login", "user:empty", "").await,
+        Err(OtpError::InvalidCode {
+            remaining_attempts: 2
+        })
+    ));
+    assert!(matches!(
+        otp.verify("login", "user:empty", "12\n34").await,
+        Err(OtpError::InvalidCode {
+            remaining_attempts: 1
+        })
+    ));
+    assert!(matches!(
+        otp.verify("login", "user:empty", &"9".repeat(300)).await,
+        Err(OtpError::Locked)
+    ));
+    assert!(otp.verify("login", "user:empty", &issued.code).await.is_err());
+
+    // 非法 purpose/target 仍属调用方参数错，返回 InvalidInput
+    assert!(matches!(
+        otp.verify("bad purpose", "user:empty", "123456").await,
+        Err(OtpError::InvalidInput { .. })
+    ));
+
+    running.shutdown().await.unwrap();
+}

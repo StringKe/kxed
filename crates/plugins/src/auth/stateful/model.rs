@@ -110,50 +110,6 @@ impl AuthKind {
     }
 }
 
-/// 签发新认证记录时对同一主体存量活跃记录的处理策略。
-#[derive(Clone, Copy, Debug, Default)]
-pub enum LoginPolicy {
-    /// 保留存量活跃记录，超出 `max_sessions_per_subject` 时拒绝签发。
-    #[default]
-    Concurrent,
-    /// 替换同一 `device` 标签下的存量活跃记录。
-    ReplaceDevice,
-    /// 替换该主体的全部存量活跃记录。
-    ReplaceAll,
-}
-
-/// 单次会话登录或令牌签发的可选参数。
-#[derive(Clone, Debug)]
-pub struct LoginOptions {
-    pub device: String,
-    /// 令牌允许的权限模式列表；默认 `["*"]` 继承账户完整角色与权限，传空列表则不授予任何权限。
-    pub abilities: Vec<String>,
-    pub lifetime_secs: Option<u64>,
-    pub idle_secs: Option<u64>,
-    pub policy: LoginPolicy,
-    /// Cookie 登录的「记住我」开关：有效期取 `remember_lifetime` 且不设闲置超时；令牌签发不接受该选项。
-    pub remember: bool,
-    /// 发起登录的客户端 IP（如 `ctx.client_ip()`）；默认不记录。
-    pub ip: Option<IpAddr>,
-    /// 登录请求的 `User-Agent`（剥离控制字符并按 256 字节字符边界截断）；默认不记录。
-    pub user_agent: Option<String>,
-}
-
-impl Default for LoginOptions {
-    fn default() -> Self {
-        Self {
-            device: String::new(),
-            abilities: vec!["*".to_owned()],
-            lifetime_secs: None,
-            idle_secs: None,
-            policy: LoginPolicy::default(),
-            remember: false,
-            ip: None,
-            user_agent: None,
-        }
-    }
-}
-
 /// `AuthSessionInfo::user_agent` 的字节上限。
 pub(crate) const MAX_USER_AGENT_BYTES: usize = 256;
 
@@ -175,6 +131,9 @@ pub struct AuthSessionInfo {
     pub device: String,
     pub abilities: Vec<String>,
     pub created_at: i64,
+    /// 创建时间（UTC 毫秒，兼容旧记录缺省按 `created_at * 1000` 推算，用于同秒内精确排序与最旧会话淘汰）。
+    #[serde(default)]
+    pub created_at_ms: i64,
     pub expires_at: i64,
     pub last_seen_at: i64,
     pub idle_secs: u64,
@@ -190,6 +149,17 @@ pub struct AuthSessionInfo {
     /// 登录时的 `User-Agent`（至多 256 字节，展示范围同 `ip`）。
     #[serde(default)]
     pub user_agent: Option<String>,
+}
+
+impl AuthSessionInfo {
+    /// 返回用于毫秒级排序与最旧会话淘汰的有效创建时间戳（旧记录缺省按 `created_at * 1000` 推算）。
+    pub const fn effective_created_at_ms(&self) -> i64 {
+        if self.created_at_ms > 0 {
+            self.created_at_ms
+        } else {
+            self.created_at.saturating_mul(1_000)
+        }
+    }
 }
 
 /// 认证存储持久化的完整记录载荷。

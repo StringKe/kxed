@@ -114,13 +114,12 @@ where
         Ok(None) => return inner.call(request).await,
         Err(err) => return Ok(err.into_response()),
     };
-    let scoped =
-        match IdempotencyKeyHeader::scope(request.extensions().get::<RequestContext>(), &raw_key) {
-            Ok(scoped) => scoped,
-            Err(err) => return Ok(err.into_response()),
-        };
-    let cache_key = storage_key(&config.namespace, scoped.as_str());
     let (parts, body) = request.into_parts();
+    let scoped = match resolve_scoped_key(&config, &parts, &raw_key) {
+        Ok(scoped) => scoped,
+        Err(err) => return Ok(err.into_response()),
+    };
+    let cache_key = storage_key(&config.namespace, &scoped);
     let bytes = match Limited::new(body, config.max_request_bytes).collect().await {
         Ok(collected) => collected.to_bytes(),
         Err(_) => {
@@ -137,8 +136,7 @@ where
     let (parts, bytes) = req_with_bytes.into_parts();
     let mut request = Request::from_parts(parts, Body::from(bytes));
     let operation_id = kxed_utils::id::next_id().to_string();
-    let idempotency_key =
-        IdempotencyKey::new(raw_key, scoped.as_str().to_owned(), operation_id.clone());
+    let idempotency_key = IdempotencyKey::new(raw_key.clone(), scoped, operation_id.clone());
     request.extensions_mut().insert(idempotency_key);
     request
         .extensions_mut()
@@ -165,16 +163,41 @@ where
             }
             Ok(false) => match cache.get(&cache_key).await {
                 Ok(Some(raw)) => {
-                    return Ok(resolve_existing(&raw, &fingerprint, config.replay_header));
+                    return Ok(resolve_existing(&config, &raw_key, &raw, &fingerprint));
                 }
                 Ok(None) if attempt == 0 => continue,
-                Ok(None) => return Ok(conflict_in_flight(None)),
+                Ok(None) => return Ok(conflict_in_flight(&config, &raw_key, None)),
                 Err(err) => return store_failure(inner, &config, err, request).await,
             },
             Err(err) => return store_failure(inner, &config, err, request).await,
         }
     }
-    Ok(conflict_in_flight(None))
+    Ok(conflict_in_flight(&config, &raw_key, None))
+}
+
+const MAX_CUSTOM_SCOPE_BYTES: usize = 512;
+
+fn resolve_scoped_key(
+    config: &IdempotencyConfig,
+    parts: &axum::http::request::Parts,
+    raw_key: &str,
+) -> Result<String, AppErr> {
+    if let Some(extractor) = &config.key_scope_extractor {
+        if let Some(scope) = extractor(parts) {
+            if scope.trim().is_empty()
+                || scope.len() > MAX_CUSTOM_SCOPE_BYTES
+                || scope.chars().any(char::is_control)
+            {
+                return Err(AppErr::bad_request(
+                    "custom idempotency key scope must be 1..=512 non-control bytes",
+                )
+                .with_code("cache_invalid_idempotency_scope"));
+            }
+            return Ok(format!("custom:{}:{scope}:{raw_key}", scope.len()));
+        }
+    }
+    IdempotencyKeyHeader::scope(parts.extensions.get::<RequestContext>(), raw_key)
+        .map(|scoped| scoped.as_str().to_owned())
 }
 
 fn compute_fingerprint(config: &IdempotencyConfig, request: &Request<bytes::Bytes>) -> String {

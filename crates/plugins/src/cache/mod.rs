@@ -41,7 +41,8 @@ pub use http::{
 #[cfg(feature = "cache-http")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cache-http")))]
 pub use idempotency::{
-    idempotency, IdempotencyConfig, IdempotencyFingerprinter, IdempotencyKey, IdempotencyLayer,
+    idempotency, IdempotencyConfig, IdempotencyConflict, IdempotencyConflictFormatter,
+    IdempotencyFingerprinter, IdempotencyKey, IdempotencyKeyScopeExtractor, IdempotencyLayer,
     IdempotencyService, DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL,
     DEFAULT_MAX_IDEMPOTENCY_REQUEST_BYTES, DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES,
     IDEMPOTENCY_OPERATION_ID_HEADER,

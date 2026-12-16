@@ -6,7 +6,7 @@ use std::time::Duration;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum OtpError {
-    /// 调用方提供的 `purpose`、`target`、`code`、`metadata` 或时限参数不合法。
+    /// 调用方提供的 `purpose`、`target`、`metadata` 或时限参数不合法。
     #[error("invalid otp input: {reason}")]
     InvalidInput { reason: String },
     /// 指定的 [`OtpFormat`](crate::auth::otp::OtpFormat) 长度或自定义字符集不合法。

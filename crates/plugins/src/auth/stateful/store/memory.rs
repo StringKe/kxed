@@ -1,4 +1,4 @@
-use super::{replaced, AuthStore};
+use super::{evict_oldest_ids, replaced, AuthStore};
 use crate::auth::{
     AuthAudit, AuthError, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
 };
@@ -107,19 +107,26 @@ impl AuthStore for MemoryAuthStore {
             return Err(AuthError::Invalid);
         }
         let mut records = self.records.lock().map_err(poisoned)?;
-        let (mut expired, mut superseded, mut count) = (Vec::new(), Vec::new(), 0);
+        let (mut expired, mut superseded, mut active) = (Vec::new(), Vec::new(), Vec::new());
         for record in records.of_subject(&session.principal.subject) {
             if !record.is_active(now) {
                 expired.push(record.info.id.clone());
             } else if replaced(policy, record, &session) {
                 superseded.push(record.info.id.clone());
             } else {
-                count += 1;
+                active.push((record.info.effective_created_at_ms(), record.info.id.clone()));
             }
         }
         records.remove_all(&expired);
-        if count >= limit || records.sessions.contains_key(&session.info.id) {
+        if records.sessions.contains_key(&session.info.id) {
             return Err(AuthError::Capacity);
+        }
+        if active.len() >= limit {
+            if policy.is_evict_oldest() {
+                superseded.extend(evict_oldest_ids(active, limit));
+            } else {
+                return Err(AuthError::Capacity);
+            }
         }
         // 容量只计有效记录；表面已满时才全表清掉过期记录再判断一次，每秒至多扫一次。
         if records.sessions.len() - superseded.len() >= self.capacity {

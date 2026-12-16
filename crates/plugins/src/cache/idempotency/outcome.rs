@@ -1,4 +1,4 @@
-use super::config::IdempotencyConfig;
+use super::config::{IdempotencyConfig, IdempotencyConflict};
 use super::store::{attach_operation_id_header, decode_entry, StoredEntry};
 use axum::body::Body;
 use axum::http::header::{HeaderValue, RETRY_AFTER};
@@ -11,7 +11,12 @@ pub(crate) fn record_outcome(outcome: &'static str) {
     metrics::counter!("kxed_http_idempotency_requests_total", "outcome" => outcome).increment(1);
 }
 
-pub(crate) fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: bool) -> Response {
+pub(crate) fn resolve_existing(
+    config: &IdempotencyConfig,
+    raw_key: &str,
+    raw: &[u8],
+    fingerprint: &str,
+) -> Response {
     match decode_entry(raw) {
         StoredEntry::InFlight {
             fingerprint: stored,
@@ -19,19 +24,19 @@ pub(crate) fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: boo
         } => {
             if stored == fingerprint {
                 record_outcome("conflict_in_flight");
-                conflict_in_flight(operation_id.as_deref())
+                conflict_in_flight(config, raw_key, operation_id.as_deref())
             } else {
                 record_outcome("conflict_mismatch");
-                conflict_mismatch()
+                conflict_mismatch(config, raw_key)
             }
         }
         StoredEntry::Completed(record) => {
             if record.fingerprint == fingerprint {
                 record_outcome("replayed");
-                record.to_http_response(replay_header)
+                record.to_http_response(config.replay_header)
             } else {
                 record_outcome("conflict_mismatch");
-                conflict_mismatch()
+                conflict_mismatch(config, raw_key)
             }
         }
         StoredEntry::Corrupt => {
@@ -46,7 +51,33 @@ pub(crate) fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: boo
     }
 }
 
-pub(crate) fn conflict_in_flight(operation_id: Option<&str>) -> Response {
+pub(crate) fn conflict_in_flight(
+    config: &IdempotencyConfig,
+    raw_key: &str,
+    operation_id: Option<&str>,
+) -> Response {
+    let conflict = IdempotencyConflict::InFlight {
+        raw_key: raw_key.to_owned(),
+        operation_id: operation_id.map(str::to_owned),
+    };
+    render_conflict(config, &conflict)
+}
+
+fn conflict_mismatch(config: &IdempotencyConfig, raw_key: &str) -> Response {
+    let conflict = IdempotencyConflict::PayloadMismatch {
+        raw_key: raw_key.to_owned(),
+    };
+    render_conflict(config, &conflict)
+}
+
+fn render_conflict(config: &IdempotencyConfig, conflict: &IdempotencyConflict) -> Response {
+    if let Some(formatter) = &config.conflict_formatter {
+        return formatter(conflict);
+    }
+    conflict.default_response()
+}
+
+pub(crate) fn default_conflict_in_flight(operation_id: Option<&str>) -> Response {
     let mut conflict = AppErr::new(
         StatusCode::CONFLICT,
         "a request with this idempotency-key is currently in progress",
@@ -65,7 +96,7 @@ pub(crate) fn conflict_in_flight(operation_id: Option<&str>) -> Response {
     response
 }
 
-fn conflict_mismatch() -> Response {
+pub(crate) fn default_conflict_mismatch() -> Response {
     AppErr::new(
         StatusCode::CONFLICT,
         "idempotency-key was already used with a different request fingerprint",

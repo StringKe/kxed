@@ -139,6 +139,7 @@ pub fn stored_session_seeds() -> Vec<Vec<u8>> {
         device: "laptop".to_owned(),
         abilities: vec!["*".to_owned()],
         created_at: 1_700_000_000,
+        created_at_ms: 0,
         expires_at: 1_700_086_400,
         last_seen_at: 1_700_000_600,
         idle_secs: 1_800,

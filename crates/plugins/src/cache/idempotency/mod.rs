@@ -9,12 +9,15 @@ mod store;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_custom;
+#[cfg(test)]
 mod tests_enhancements;
 #[cfg(test)]
 mod tests_property;
 
 pub use config::{
-    IdempotencyConfig, IdempotencyFingerprinter, DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL,
+    IdempotencyConfig, IdempotencyConflict, IdempotencyConflictFormatter, IdempotencyFingerprinter,
+    IdempotencyKeyScopeExtractor, DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL,
     DEFAULT_MAX_IDEMPOTENCY_REQUEST_BYTES, DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES,
 };
 pub use key::IdempotencyKey;

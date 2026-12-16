@@ -1,7 +1,7 @@
 use super::model::bounded_user_agent;
 use super::{
-    now, token, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, LoginOptions,
-    StoredAuthSession,
+    now, now_ms, token, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions,
+    LoginOptions, StoredAuthSession,
 };
 
 impl AuthSessions {
@@ -46,6 +46,7 @@ impl AuthSessions {
             return Err(AuthError::Invalid);
         }
         let now = now()?;
+        let created_at_ms = now_ms()?;
         Ok(StoredAuthSession {
             info: AuthSessionInfo {
                 id: token::random_id()?,
@@ -56,6 +57,7 @@ impl AuthSessions {
                 device: options.device.clone(),
                 abilities: options.abilities.clone(),
                 created_at: now,
+                created_at_ms,
                 expires_at: now + lifetime as i64,
                 last_seen_at: now,
                 idle_secs: idle,

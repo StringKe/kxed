@@ -4,6 +4,7 @@ mod cookie;
 mod error;
 mod events;
 mod issuance;
+mod login_options;
 mod model;
 mod prepare;
 pub(crate) mod request_cache;
@@ -21,6 +22,7 @@ pub(crate) use cookie::RETRY_LIMIT;
 #[cfg(feature = "auth-session")]
 pub(crate) use cookie::{CookiePeers, RetrySlots};
 pub use error::AuthError;
+pub use login_options::{LoginOptions, LoginPolicy};
 pub use model::*;
 pub use store::{AuthStore, MemoryAuthStore, SharedAuthStore};
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
@@ -185,8 +187,8 @@ impl AuthSessions {
             .map(|session| session.info)
             .collect::<Vec<_>>();
         sessions.sort_by(|a, b| {
-            b.created_at
-                .cmp(&a.created_at)
+            b.effective_created_at_ms()
+                .cmp(&a.effective_created_at_ms())
                 .then_with(|| a.id.cmp(&b.id))
         });
         Ok(sessions)
@@ -237,9 +239,8 @@ impl AuthSessions {
         policy: LoginPolicy,
     ) -> Result<(), AuthError> {
         let audit = self.audit(Some(&record.principal))?;
-        self.store
-            .issue(record, policy, self.config.max_sessions_per_subject, &audit)
-            .await
+        let limit = policy.effective_limit(self.config.max_sessions_per_subject);
+        self.store.issue(record, policy, limit, &audit).await
     }
 }
 
@@ -248,5 +249,13 @@ fn now() -> Result<i64, AuthError> {
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|time| i64::try_from(time.as_secs()).ok())
+        .ok_or_else(|| AuthError::unavailable(UnavailableCause::Clock))
+}
+
+fn now_ms() -> Result<i64, AuthError> {
+    kxed_core::clock::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|time| i64::try_from(time.as_millis()).ok())
         .ok_or_else(|| AuthError::unavailable(UnavailableCause::Clock))
 }

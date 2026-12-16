@@ -2,6 +2,7 @@ use super::{
     active, begin_detached, inactive_at, live, unavailable, AuthError, LoginPolicy, RevokeScope,
     SqlAuthStore, StoredAuthSession,
 };
+use crate::auth::stateful::store::evict_oldest_ids;
 use crate::auth::{AuthAudit, UnavailableCause};
 use kxed_core::audit::SqlDialect;
 use kxed_core::command::MAX_RUN_ROWS;
@@ -69,7 +70,7 @@ impl SqlAuthStore {
             .to_owned();
         transaction.execute(&query).await.map_err(unavailable)?;
         let replaced = match policy {
-            LoginPolicy::Concurrent => None,
+            LoginPolicy::Concurrent | LoginPolicy::EvictOldest { .. } => None,
             LoginPolicy::ReplaceDevice => Some(Cond::all().add(Expr::col("device").eq(device))),
             LoginPolicy::ReplaceAll => Some(Cond::all()),
         };
@@ -77,29 +78,56 @@ impl SqlAuthStore {
             let condition = self.account(&subject).add(replaced);
             self.retire(&transaction, condition, audit).await?;
         }
-        let mut query = Query::select()
-            .from(self.tables.records_iden())
-            .expr_as(Expr::col("id").count(), "count")
-            .cond_where(self.account(&subject))
-            .cond_where(active(now))
-            .to_owned();
-        if matches!(self.dialect, SqlDialect::MySql | SqlDialect::TiDb) {
-            query.lock(LockType::Update);
-        }
-        let count: i64 = transaction
-            .query_one(&query)
-            .await
-            .map_err(unavailable)?
-            .ok_or_else(|| {
-                AuthError::unavailable_detailed(
-                    UnavailableCause::StoreQuery,
-                    "count returned no row",
-                )
-            })?
-            .try_get("", "count")
-            .map_err(unavailable)?;
-        if count >= limit as i64 {
-            return Err(AuthError::Capacity);
+        if policy.is_evict_oldest() {
+            let mut query = Query::select()
+                .from(self.tables.records_iden())
+                .columns(["id", "body"])
+                .cond_where(self.account(&subject))
+                .cond_where(active(now))
+                .to_owned();
+            if matches!(self.dialect, SqlDialect::MySql | SqlDialect::TiDb) {
+                query.lock(LockType::Update);
+            }
+            let rows = transaction.query_all(&query).await.map_err(unavailable)?;
+            let mut active_entries = Vec::with_capacity(rows.len());
+            for row in rows {
+                let id: String = row.try_get("", "id").map_err(unavailable)?;
+                let body: String = row.try_get("", "body").map_err(unavailable)?;
+                let decoded = StoredAuthSession::decode_body(&body, &id)?;
+                active_entries.push((decoded.info.effective_created_at_ms(), id));
+            }
+            let evict_ids = evict_oldest_ids(active_entries, limit);
+            if !evict_ids.is_empty() {
+                let condition = self
+                    .account(&subject)
+                    .add(Expr::col("id").is_in(evict_ids));
+                self.retire(&transaction, condition, audit).await?;
+            }
+        } else {
+            let mut query = Query::select()
+                .from(self.tables.records_iden())
+                .expr_as(Expr::col("id").count(), "count")
+                .cond_where(self.account(&subject))
+                .cond_where(active(now))
+                .to_owned();
+            if matches!(self.dialect, SqlDialect::MySql | SqlDialect::TiDb) {
+                query.lock(LockType::Update);
+            }
+            let count: i64 = transaction
+                .query_one(&query)
+                .await
+                .map_err(unavailable)?
+                .ok_or_else(|| {
+                    AuthError::unavailable_detailed(
+                        UnavailableCause::StoreQuery,
+                        "count returned no row",
+                    )
+                })?
+                .try_get("", "count")
+                .map_err(unavailable)?;
+            if count >= limit as i64 {
+                return Err(AuthError::Capacity);
+            }
         }
         transaction.execute(&row).await.map_err(unavailable)?;
         transaction.commit().await.map_err(unavailable)
