@@ -4,7 +4,9 @@
   "description": "PixiJS 8, Spine 4.2, GSAP 2D game rendering vertical extension built on @kxed/solid and @kxed/game-core",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/stage.js"
+  ],
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"

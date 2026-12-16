@@ -1,3 +1,4 @@
+import 'pixi.js/unsafe-eval'
 import { Application, type ApplicationOptions, type Container, type DestroyOptions } from 'pixi.js'
 import { createEffect, createRoot, createSignal, flush, untrack, type Accessor } from 'solid-js'
 import type { MasterClock, QualityTier } from '@kxed/game-core'
