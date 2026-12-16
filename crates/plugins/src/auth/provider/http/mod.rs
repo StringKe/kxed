@@ -68,23 +68,31 @@ pub fn router(service: Arc<OAuthProviderService>) -> Router {
     router.with_state(service)
 }
 
-/// 返回需要向 `AuthPlugin` 的 `AnonymousPaths` 登记的精确协议路径清单。
+/// 返回需要向 `AuthPlugin` 的 `AnonymousPaths` 登记的精确匿名路径（保留浏览器会话解析，供授权、同意、登出与设备确认页使用）。
 pub(crate) fn anonymous_paths(config: &OAuthProviderConfig) -> Vec<String> {
+    let prefix = config.path_prefix.trim_end_matches('/');
+    vec![
+        format!("{prefix}/authorize"),
+        format!("{prefix}/consent"),
+        format!("{prefix}/logout"),
+        format!("{prefix}/device"),
+    ]
+}
+
+/// 返回需要向 `AuthPlugin` 登记为精确透传（`PassthroughExact`）的协议端点：
+/// 跳过宿主 `AuthLayer` 对 `Authorization: Bearer/Basic` 的提取与校验，原样交由 OAuth Provider 自验。
+pub(crate) fn passthrough_paths(config: &OAuthProviderConfig) -> Vec<String> {
     let prefix = config.path_prefix.trim_end_matches('/');
     let mut paths = vec![
         "/.well-known/openid-configuration".to_owned(),
         "/.well-known/oauth-authorization-server".to_owned(),
         "/.well-known/jwks.json".to_owned(),
-        format!("{prefix}/authorize"),
-        format!("{prefix}/consent"),
         format!("{prefix}/token"),
         format!("{prefix}/revoke"),
         format!("{prefix}/introspect"),
         format!("{prefix}/register"),
         format!("{prefix}/userinfo"),
-        format!("{prefix}/logout"),
         format!("{prefix}/device_authorization"),
-        format!("{prefix}/device"),
     ];
     if config.protected_resource.enabled {
         paths.push("/.well-known/oauth-protected-resource".to_owned());

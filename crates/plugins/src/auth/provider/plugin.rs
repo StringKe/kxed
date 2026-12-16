@@ -200,6 +200,9 @@ impl Plugin for OAuthProviderPlugin {
             for path in http::anonymous_paths(&cfg) {
                 paths.register_exact(&path)?;
             }
+            for path in http::passthrough_paths(&cfg) {
+                paths.register_passthrough_exact(&path)?;
+            }
         }
         Ok(())
     }
