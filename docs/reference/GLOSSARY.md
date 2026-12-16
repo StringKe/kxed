@@ -870,3 +870,5 @@ Fly 后台账户表（`AccountAdmin::delete_user` 与 `SeaOrmAccountService::del
 | 术语与导出 | 用途说明 | 参考 |
 | --- | --- | --- |
 | createSubAppBridge、createSubAppHost、SUBAPP_PROTOCOL_VERSION、DEFAULT_HIGH_RISK_CAPABILITIES、SubAppInitialContext、SubAppPlayerInfo、SubAppProtocolMismatchInfo、SubAppLifecycleEvent | `@kxed/solid` 子应用与宿主桥接：提供 `kxed_sub_rpc` 双向协议版本协商、多环境 origin fail-closed 白名单、`handshake_ack` 初始上下文、`whenReady` 超时回落 `standalone`、`locale_change`/`audio_change`/`account_change` 生命周期同步及可配置高危能力确认 | [@kxed/solid](../../clients/solid/README.md) |
+| createGameBridge、applySafeAreaCssVars、DEFAULT_ALLOWED_GAME_EVENTS、GameBridge、GameSessionTicket、GameScorePayload、GameMilestonePayload | `@kxed/game-core` 游戏宿主桥接 Facade：统一运行时联动（主时钟暂停恢复、宿主静音优先、安全区变量与视口同步、全局错误捕获）、防重复游玩状态机、隔离存档、仅内存会话票据、白名单埋点与分享 | [@kxed/game-core](../../clients/game/core/README.md) |
+| createGameI18n、GAME_SYSTEM_FONT_STACKS、getSystemFontProfile、normalizeLocaleTag、getBaseLocale、resolveTextDirection | `@kxed/game-core` 游戏多语言与全系统字体栈管理器：严格 `locale -> base -> en` 回落，同步文档语言/RTL 方向及印度各书写系统与乌尔都语 Naskh 系统字体变量 | [@kxed/game-core](../../clients/game/core/README.md) |

@@ -13,6 +13,7 @@ export interface TrackState {
 export interface AudioStoreState {
   masterVolume: number
   masterMuted: boolean
+  hostMuted: boolean
   suspendedByVisibility: boolean
   unlockState: AudioUnlockState
   tracks: Record<AudioTrack, TrackState>
@@ -58,7 +59,7 @@ export interface GestureUnlockTarget {
 }
 
 const ALL_TRACKS: readonly AudioTrack[] = ['bgm', 'sfx', 'voice']
-const GESTURE_EVENTS = ['pointerdown', 'touchstart', 'keydown'] as const
+const GESTURE_EVENTS = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'] as const
 
 function clampVolume(value: number): number {
   if (!Number.isFinite(value)) return 0
@@ -87,6 +88,7 @@ export class AudioController {
       return createStore<AudioStoreState>({
         masterVolume: clampVolume(options.initialMasterVolume ?? 1),
         masterMuted: false,
+        hostMuted: false,
         suspendedByVisibility: autoSuspend ? visibility.isHidden() : false,
         unlockState: 'locked',
         tracks: {
@@ -118,10 +120,20 @@ export class AudioController {
   }
 
   getEffectiveGain(track: AudioTrack): number {
-    if (this.state.suspendedByVisibility || this.state.masterMuted) return 0
+    if (this.state.hostMuted || this.state.suspendedByVisibility || this.state.masterMuted) return 0
     const trackState = this.state.tracks[track]
     if (trackState.muted) return 0
     return clampVolume(this.state.masterVolume * trackState.volume)
+  }
+
+  /** 宿主全局静音覆盖开关：优先级高于游戏内 masterMuted 与分轨开关。 */
+  setHostMuted(muted: boolean): void {
+    flush(() => {
+      this.setState((s) => {
+        s.hostMuted = muted
+      })
+    })
+    this.syncBackendGains()
   }
 
   setMasterVolume(volume: number): void {
@@ -264,7 +276,7 @@ export class AudioController {
   }
 
   private syncBackendGains(): void {
-    const masterGain = this.state.suspendedByVisibility || this.state.masterMuted
+    const masterGain = this.state.hostMuted || this.state.suspendedByVisibility || this.state.masterMuted
       ? 0
       : this.state.masterVolume
     this.backend?.setMasterGain?.(masterGain)

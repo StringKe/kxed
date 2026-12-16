@@ -1,0 +1,210 @@
+import type { Accessor } from 'solid-js'
+import type {
+  SafeAreaInsets,
+  SubAppBridge,
+  SubAppInitialContext,
+  SubAppLifecycleEvent,
+  SubAppPlayerInfo,
+  SubAppTextDirection,
+  SubAppTransportMode,
+  SubAppTransportOptions,
+} from '@kxed/solid'
+import type { AudioController } from './audio.js'
+import type { MasterClock } from './clock.js'
+
+export type GamePlayerInfo = SubAppPlayerInfo
+
+export type GameLifecyclePhase = 'idle' | 'loading' | 'ready' | 'playing' | 'stopped' | 'quit'
+
+export interface GameSessionTicket {
+  playSessionId?: string
+  seed?: string | number
+  ticket: string
+  expiresAt: number
+}
+
+/** 客户端提交成绩载荷：协议明确标为不可信客户端输入，仅作展示或供服务端校验复算。 */
+export interface GameScorePayload {
+  score: number
+  mode?: string
+  level?: number | string
+  playSessionId?: string
+  durationMs?: number
+  checksum?: string
+  replayOps?: unknown
+  meta?: Record<string, unknown>
+}
+
+export interface GameScoreResult {
+  accepted: boolean
+  standalone?: boolean
+  raw?: unknown
+}
+
+/** 客户端里程碑事件载荷：协议明确标为不可信客户端输入，为未来奖励或任务判定预留扩展槽位。 */
+export interface GameMilestonePayload {
+  milestone: string
+  value?: number
+  playSessionId?: string
+  meta?: Record<string, unknown>
+}
+
+export interface GameMilestoneResult {
+  accepted: boolean
+  standalone?: boolean
+  raw?: unknown
+}
+
+export interface GameSharePayload {
+  title?: string
+  text?: string
+  url?: string
+  path?: string
+  params?: Record<string, string>
+}
+
+export interface GameShareResult {
+  shared: boolean
+  method: 'host' | 'web_share' | 'clipboard' | 'none'
+}
+
+export type GameErrorSource = 'onerror' | 'unhandledrejection' | 'webglcontextlost' | 'manual'
+
+export interface GameErrorReport {
+  source: GameErrorSource
+  message: string
+  stack?: string
+  filename?: string
+  lineno?: number
+  colno?: number
+  fatal?: boolean
+  meta?: Record<string, unknown>
+}
+
+export interface GameStorageLike {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+  key?(index: number): string | null
+  readonly length?: number
+}
+
+export interface GameStorageAdapter {
+  get<T = unknown>(key: string): Promise<T | null>
+  set(key: string, value: unknown): Promise<void>
+  remove(key: string): Promise<void>
+  clear(): Promise<void>
+}
+
+export interface GameAnalyticsAdapter {
+  readonly allowedEvents: ReadonlySet<string>
+  track(name: string, props?: Record<string, unknown>): Promise<boolean>
+}
+
+export interface GameViewportLike {
+  resize(screenWidth: number, screenHeight: number, safeArea?: Partial<SafeAreaInsets>): unknown
+  layout?: () => { screenWidth: number; screenHeight: number }
+}
+
+export interface GameCanvasLike {
+  addEventListener(type: string, listener: (event: unknown) => void): void
+  removeEventListener(type: string, listener: (event: unknown) => void): void
+}
+
+export interface GameDocumentLike {
+  documentElement?: {
+    style?: {
+      setProperty(name: string, value: string): void
+    }
+  }
+}
+
+export interface GameWindowErrorHost {
+  addEventListener?(type: string, listener: (event: unknown) => void): void
+  removeEventListener?(type: string, listener: (event: unknown) => void): void
+  navigator?: {
+    share?(data: { title?: string; text?: string; url?: string }): Promise<void>
+    clipboard?: { writeText(text: string): Promise<void> }
+  }
+  location?: { href?: string }
+}
+
+export interface GameRuntimeBindings {
+  clock?: MasterClock
+  audio?: AudioController
+  viewport?: GameViewportLike
+  canvas?: GameCanvasLike
+  captureGlobalErrors?: boolean
+}
+
+export interface GameBridgeOptions extends Omit<SubAppTransportOptions, 'appId'> {
+  slug: string
+  storagePrefix?: string
+  allowedEvents?: readonly string[]
+  ticketRefreshSkewMs?: number
+  errorThrottleMs?: number
+  bridge?: SubAppBridge
+  document?: GameDocumentLike
+  localStorage?: GameStorageLike
+  errorHost?: GameWindowErrorHost
+  now?: () => number
+}
+
+export interface GameLocaleChangePayload {
+  locale: string
+  dir?: SubAppTextDirection
+  regionCode?: string
+}
+
+export interface GameBridge {
+  readonly slug: string
+  readonly mode: SubAppTransportMode
+  readonly subApp: SubAppBridge
+  readonly ready: Accessor<boolean>
+  readonly phase: Accessor<GameLifecyclePhase>
+  readonly context: Accessor<SubAppInitialContext>
+  readonly safeArea: Accessor<SafeAreaInsets>
+  readonly locale: Accessor<string>
+  readonly dir: Accessor<SubAppTextDirection>
+  readonly regionCode: Accessor<string | undefined>
+  readonly muted: Accessor<boolean>
+  readonly hidden: Accessor<boolean>
+  readonly player: Accessor<GamePlayerInfo>
+  readonly storage: GameStorageAdapter
+  readonly analytics: GameAnalyticsAdapter
+  whenReady(timeoutMs?: number): Promise<SubAppInitialContext>
+  bindRuntime(bindings: GameRuntimeBindings): () => void
+  reportLoadingProgress(progress: number): Promise<boolean>
+  loadingFinished(): Promise<boolean>
+  gameplayStart(meta?: Record<string, unknown>): Promise<boolean>
+  gameplayStop(meta?: Record<string, unknown>): Promise<boolean>
+  quit(reason?: string): Promise<boolean>
+  getSessionTicket(options?: { forceRefresh?: boolean }): Promise<GameSessionTicket | null>
+  submitScore(payload: GameScorePayload): Promise<GameScoreResult>
+  reportMilestone(payload: GameMilestonePayload): Promise<GameMilestoneResult>
+  trackEvent(name: string, props?: Record<string, unknown>): Promise<boolean>
+  reportError(error: unknown, meta?: Partial<Omit<GameErrorReport, 'message'>>): Promise<boolean>
+  share(payload?: GameSharePayload): Promise<GameShareResult>
+  openLocalePicker(): Promise<void>
+  requestCapability<T = unknown>(capability: string, payload?: unknown): Promise<T>
+  onLocaleChange(listener: (event: GameLocaleChangePayload) => void): () => void
+  onAudioChange(listener: (muted: boolean) => void): () => void
+  onAccountChange(listener: (player: GamePlayerInfo) => void): () => void
+  onSafeAreaChange(listener: (insets: SafeAreaInsets) => void): () => void
+  onPause(listener: () => void): () => void
+  onResume(listener: () => void): () => void
+  onLifecycle(listener: (event: SubAppLifecycleEvent) => void): () => void
+  dispose(): void
+}
+
+export const DEFAULT_ALLOWED_GAME_EVENTS: readonly string[] = Object.freeze([
+  'game_card_click',
+  'game_load_start',
+  'game_ready',
+  'game_load_failed',
+  'game_start',
+  'game_exit',
+  'level_start',
+  'level_complete',
+  'level_fail',
+])
