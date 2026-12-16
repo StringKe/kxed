@@ -31,7 +31,7 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 | `crypto` | （`crypto` / `utils-crypto` feature）最小对称密码学原语：安全随机、常量时间比对、单次与流式 SHA-256（`Sha256Hasher`）、HMAC-SHA256、HKDF-SHA256 与 AES-256-GCM |
 | `draw` | （`draw` / `utils-draw` feature）拒绝采样无偏随机、Fisher-Yates 洗牌、不放回抽取与 blake3 commit-reveal 公开验证见证 |
 | `fs` | 原子文件写入（`atomic_write`）：同目录唯一临时文件、`sync_all`、Unix 可选权限（如 `0o600`/`0o644`/`0o755`）、原子 `rename` 与失败自动清理 |
-| `time` | 复用 `kxed-duration` 的时长编解码、UTC 日边界、秒级时间分桶对齐与宽松时间解析 |
+| `time` | 复用 `kxed-duration` 的时长编解码、UTC 日边界、秒级分桶对齐、IANA 业务日切分（`BusinessDay`）、RFC 9110 HTTP-date（`format_http_date` / `format_http_date_unix_secs` / `parse_http_date`）、微秒截断、Unix 秒/微秒与 RFC 3339 严格/宽松互转 |
 | `id` | 无锁 64 位时间有序数字 ID（`SnowflakeId`、`SnowflakeGenerator`、`SnowflakeConfig`、`next_id`/`next_id_i64`/`init_node_id`、按毫秒区间直查主键 `min_for_timestamp_ms`/`max_for_timestamp_ms`）、URL 友好编码与反枚举混淆（`IdObfuscator`、`RadixCodec`、`SqidCodec`、`PrefixedId`、`IdFormat`，支持 Base36/Base62/Crockford Base32/Base58/Sqids）、规则短码生成器（`ShortCodeGenerator`、`ShortCodeOptions`、`random_short_code`）与防 JS 精度丢失及短码序列化模块（`serde_string`、`serde_obfuscated_base36`、`serde_sqid` 等） |
 | `money` | 零 `f64` 多币种整数金额体系（`Money`、`Currency`、`MoneyError`，另经 `kxed::money::*` 顶层导出）：完整内置活跃 ISO 4217 标准币种（0/2/3 位小数）与常见稳定币（`USDT`/`USDC`），并支持合法自定义币种码（`Currency::custom`，`[A-Z0-9]{2,8}`，无专属符号保留 `<code> <amount>` 前缀），提供纯按位十进制解析、千分位格式化、同币种 checked 算术与 `i128` 安全汇总 |
 | `text` | NFKC 规范化、Slug、零分配 HTML/XML 转义（`escape_html`/`escape_html_text`/`escape_html_attr`/`escape_xml`）、文件名清洗（`sanitize_filename`/`sanitize_filename_ascii`）、UTF-8 字符/字节边界截断、电子表格公式防注入、敏感字段脱敏与 URL / Host 规范化 |

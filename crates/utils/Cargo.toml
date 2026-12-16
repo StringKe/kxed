@@ -29,6 +29,7 @@ base64 = { workspace = true, default-features = true }
 const-hex = { workspace = true, default-features = true }
 flate2 = { workspace = true, default-features = true }
 getrandom = "0.4.3"
+httpdate = "1.0.3"
 ipnet = { workspace = true, default-features = true }
 jiff = { workspace = true, default-features = true }
 kxed-duration = { workspace = true, default-features = true }

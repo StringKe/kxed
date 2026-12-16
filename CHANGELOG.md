@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **时间工具增强：IANA 业务日切分、RFC 9110 HTTP-date 与微秒级 RFC 3339 互转（`kxed-utils`）**。`kxed::utils::time` 新增 `BusinessDay`（基于 IANA 时区的日期串/紧凑日期码/夏令时安全起止区间/同日判定，非法时区返回 `TimeError::InvalidTimeZone`）、`format_http_date` / `format_http_date_unix_secs` / `parse_http_date`（复用 `httpdate`），以及 `now_unix_micros_i64`、`truncate_micros`、`system_time_{to,from}_unix_{secs,micros}`、严格 `parse_rfc3339`、`format_rfc3339_utc` 与 `format_rfc3339_utc_secs`。
+
 - **`SeaOrmStore` 自定义筛选、分页批量富化与 SQL `LIKE` 转义辅助（`kxed-livecell`：`fly-seaorm`、`sdui`）**。
   - `SeaOrmStore` 新增 `with_custom_filter` / `with_custom_filter_for` 将虚拟或计算态筛选键映射为任意 `sea_orm::Condition`（支持与 `with_strict_indexed_filters` 组合），新增 `with_page_enricher` 与 `paginate_query_async` 支持分页后按当前页批量异步关联富化（空页自动跳过并保留分页元数据）。
   - `Record` 新增 `value_mut`，`RecordPage` 新增 `map_records` 与 `try_map_records_async`（自动保留 `total`/`has_more`/`summaries`/`groups`/`cursors`）；`fly::seaorm` 公开导出 `escape_like`、`like_prefix_pattern` 与 `like_contains_pattern`。
