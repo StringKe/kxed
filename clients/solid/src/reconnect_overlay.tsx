@@ -25,10 +25,10 @@ export function ReconnectOverlay(props: ReconnectOverlayProps): JSX.Element {
   const message = createMemo(() => {
     if (status() === 'reconnecting') {
       const attempt = props.connection.reconnectAttempt()
-      const base = props.reconnectLabel ?? '网络连接不稳定，正在重新连接'
-      return attempt > 0 ? `${base}（第 ${attempt} 次）` : base
+      const base = props.reconnectLabel ?? 'Connection unstable, reconnecting...'
+      return attempt > 0 ? `${base} (attempt ${attempt})` : base
     }
-    return props.disconnectedLabel ?? '连接已断开，请重试'
+    return props.disconnectedLabel ?? 'Connection lost. Please try again.'
   })
 
   return (
@@ -48,7 +48,7 @@ export function ReconnectOverlay(props: ReconnectOverlayProps): JSX.Element {
                 class="kxed-button kxed-button--primary"
                 onClick={() => props.onRetry?.()}
               >
-                {props.retryLabel ?? '重新连接'}
+                {props.retryLabel ?? 'Reconnect'}
               </button>
             </Show>
           </div>

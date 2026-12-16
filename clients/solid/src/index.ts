@@ -162,6 +162,8 @@ export {
 } from './web_push.js'
 
 export {
+  DEFAULT_HIGH_RISK_CAPABILITIES,
+  SUBAPP_PROTOCOL_VERSION,
   createSubAppBridge,
   createSubAppHost,
   subAppTransport,
@@ -169,8 +171,12 @@ export {
   type SubAppBridge,
   type SubAppHostController,
   type SubAppHostOptions,
+  type SubAppInitialContext,
   type SubAppLifecycleEvent,
   type SubAppMessagePortLike,
+  type SubAppPlayerInfo,
+  type SubAppProtocolMismatchInfo,
+  type SubAppTextDirection,
   type SubAppTransportMode,
   type SubAppTransportOptions,
   type SubAppWindowLike,

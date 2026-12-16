@@ -863,3 +863,9 @@ Fly 后台账户表（`AccountAdmin::delete_user` 与 `SeaOrmAccountService::del
 | 增量预聚合 | `RollupTables` | `RollupLedgerStore` |
 | 搜索同步 | `SearchSyncTables` | `SearchSyncStore`、`SqlSearchSyncStore` |
 | 动态翻译 | `I18nTables` | `TranslationStore`、`TranslationStoreFuture`、`SqlTranslationStore` |
+
+### 前端子应用与游戏桥接
+
+| 术语与导出 | 用途说明 | 参考 |
+| --- | --- | --- |
+| createSubAppBridge、createSubAppHost、SUBAPP_PROTOCOL_VERSION、DEFAULT_HIGH_RISK_CAPABILITIES、SubAppInitialContext、SubAppPlayerInfo、SubAppProtocolMismatchInfo、SubAppLifecycleEvent | `@kxed/solid` 子应用与宿主桥接：提供 `kxed_sub_rpc` 双向协议版本协商、多环境 origin fail-closed 白名单、`handshake_ack` 初始上下文、`whenReady` 超时回落 `standalone`、`locale_change`/`audio_change`/`account_change` 生命周期同步及可配置高危能力确认 | [@kxed/solid](../../clients/solid/README.md) |

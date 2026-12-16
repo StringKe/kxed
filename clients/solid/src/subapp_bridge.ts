@@ -1,15 +1,28 @@
 import { createRoot, createSignal, type Accessor } from 'solid-js'
 import { flushWrite } from './reactivity.js'
 import type { SafeAreaInsets } from './platform_detect.js'
+import {
+  ZERO_SUBAPP_INSETS,
+  createDeferred,
+  mergeInitialContext,
+  normalizeAllowedOrigins,
+  normalizePlayerInfo,
+  normalizeSafeAreaInsets,
+  normalizeTextDirection,
+  startIframeHandshake,
+} from './subapp_handshake.js'
 import { createPortClient, type PortClient } from './subapp_port.js'
 import {
+  SUBAPP_PROTOCOL_VERSION,
   toSubAppRpcError,
+  type SubAppInitialContext,
   type SubAppLifecycleEvent,
   type SubAppMessagePortLike,
+  type SubAppPlayerInfo,
+  type SubAppTextDirection,
   type SubAppTransportMode,
   type SubAppTransportOptions,
   type SubAppWindowLike,
-  type SubAppWireMessage,
 } from './subapp_types.js'
 import { RpcError, type Transport } from './types.js'
 
@@ -21,9 +34,7 @@ export function subAppTransport(options: SubAppTransportOptions = {}): Transport
     return {
       async call(name, input, callOptions) {
         try {
-          if (nativeBridge.call) {
-            return await nativeBridge.call(name, input, callOptions)
-          }
+          if (nativeBridge.call) return await nativeBridge.call(name, input, callOptions)
           if (nativeBridge.invoke) {
             return await nativeBridge.invoke('kxed_sub_rpc', { name, input: input ?? null, headers: callOptions.headers })
           }
@@ -33,9 +44,7 @@ export function subAppTransport(options: SubAppTransportOptions = {}): Transport
         }
       },
       async stream(name, input, callOptions) {
-        if (nativeBridge.stream) {
-          return await nativeBridge.stream(name, input, callOptions)
-        }
+        if (nativeBridge.stream) return await nativeBridge.stream(name, input, callOptions)
         const value = nativeBridge.call
           ? await nativeBridge.call(name, input, callOptions)
           : nativeBridge.invoke
@@ -52,10 +61,7 @@ export function subAppTransport(options: SubAppTransportOptions = {}): Transport
     }
   }
 
-  if (options.port) {
-    return createPortClient(options.port, options.timeoutMs ?? 30_000).transport
-  }
-
+  if (options.port) return createPortClient(options.port, options.timeoutMs ?? 30_000).transport
   throw new RpcError(503, {
     error: 'subapp_bridge_unavailable',
     message: 'neither window.$kxedSubApp nor MessageChannel port is available',
@@ -66,120 +72,231 @@ export interface SubAppBridge {
   readonly mode: SubAppTransportMode
   readonly appId: string
   readonly version?: string
+  readonly protocolVersion: Accessor<number>
+  readonly ready: Accessor<boolean>
+  readonly context: Accessor<SubAppInitialContext>
   readonly capabilities: Accessor<readonly string[]>
   readonly safeArea: Accessor<SafeAreaInsets>
   readonly hidden: Accessor<boolean>
+  readonly locale: Accessor<string>
+  readonly dir: Accessor<SubAppTextDirection>
+  readonly regionCode: Accessor<string | undefined>
+  readonly muted: Accessor<boolean>
+  readonly player: Accessor<SubAppPlayerInfo>
   readonly transport: Transport
+  whenReady(timeoutMs?: number): Promise<SubAppInitialContext>
   requestPayment(order: unknown): Promise<unknown>
   requestCapability<T = unknown>(capability: string, payload?: unknown): Promise<T>
   notifyReady(): Promise<void>
-  close(): Promise<void>
+  close(reason?: string): Promise<void>
   onLifecycle(listener: (event: SubAppLifecycleEvent) => void): () => void
   dispose(): void
 }
 
-const ZERO_INSETS: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 5_000
+
+const standaloneTransport: Transport = {
+  async call() {
+    throw new RpcError(503, { error: 'subapp_bridge_unavailable', message: 'subapp bridge not connected' })
+  },
+  async stream() {
+    throw new RpcError(503, { error: 'subapp_bridge_unavailable', message: 'subapp bridge not connected' })
+  },
+}
 
 /** 子应用侧统一宿主桥接 SDK：统一屏蔽原生 `atDocumentStart` 冻结对象与 `iframe` `MessageChannel` 差异。 */
 export function createSubAppBridge(options: SubAppTransportOptions = {}): SubAppBridge {
   const win = options.window ?? (typeof window !== 'undefined' ? (window as unknown as SubAppWindowLike) : undefined)
   const nativeBridge = options.nativeBridge ?? win?.$kxedSubApp
+  const allowedOrigins = normalizeAllowedOrigins(options.expectedHostOrigin, options.expectedHostOrigins)
+  const requestedProtocol = options.protocolVersion ?? SUBAPP_PROTOCOL_VERSION
+  const minProtocol = options.minProtocolVersion ?? requestedProtocol
   const lifecycleListeners = new Set<(event: SubAppLifecycleEvent) => void>()
 
   let disposeRoot = () => {}
   let portClient: PortClient | null = null
   let unsubNativeLifecycle: (() => void) | undefined
+  let cleanupHandshake = () => {}
   let disposed = false
+  const readyDeferred = createDeferred<SubAppInitialContext>()
 
   return createRoot((dispose) => {
     disposeRoot = dispose
-    const initialSafeArea: SafeAreaInsets = {
-      ...ZERO_INSETS,
-      ...nativeBridge?.safeArea,
+    const needsIframeHandshake =
+      !nativeBridge && !options.port && typeof MessageChannel !== 'undefined' && Boolean(win?.parent) && allowedOrigins.length > 0
+    const initialMode: SubAppTransportMode = nativeBridge
+      ? 'native'
+      : options.port || needsIframeHandshake
+        ? 'iframe'
+        : 'standalone'
+
+    let currentMode: SubAppTransportMode = initialMode
+    let resolvedVersion = nativeBridge?.version ?? options.version
+    let handshakeSettled = !needsIframeHandshake
+
+    const baseContext: SubAppInitialContext = {
+      protocolVersion: nativeBridge?.protocolVersion ?? requestedProtocol,
+      mode: initialMode,
+      appId: nativeBridge?.appId ?? options.appId ?? '',
+      version: resolvedVersion,
+      locale: nativeBridge?.locale ?? options.locale ?? 'en',
+      dir: normalizeTextDirection(nativeBridge?.dir ?? options.dir),
+      regionCode: nativeBridge?.regionCode ?? options.regionCode,
+      muted: nativeBridge?.muted ?? options.muted ?? false,
+      safeArea: normalizeSafeAreaInsets(ZERO_SUBAPP_INSETS, nativeBridge?.safeArea),
+      player: normalizePlayerInfo(nativeBridge?.player),
+      capabilities: [...(nativeBridge?.capabilities ?? nativeBridge?.permissions ?? [])],
+      launchParams: { ...(nativeBridge?.launchParams ?? options.launchParams) },
     }
-    const [capabilities, setCapabilities] = createSignal<readonly string[]>(
-      nativeBridge?.capabilities ?? nativeBridge?.permissions ?? [],
-    )
-    const [safeArea, setSafeArea] = createSignal<SafeAreaInsets>(initialSafeArea)
+
+    const [protocolVersion, setProtocolVersion] = createSignal(baseContext.protocolVersion)
+    const [ready, setReady] = createSignal(!needsIframeHandshake)
+    const [context, setContext] = createSignal<SubAppInitialContext>(baseContext)
+    const [capabilities, setCapabilities] = createSignal<readonly string[]>(baseContext.capabilities)
+    const [safeArea, setSafeArea] = createSignal<SafeAreaInsets>(baseContext.safeArea)
     const [hidden, setHidden] = createSignal(false)
+    const [locale, setLocale] = createSignal(baseContext.locale)
+    const [dir, setDir] = createSignal<SubAppTextDirection>(baseContext.dir)
+    const [regionCode, setRegionCode] = createSignal<string | undefined>(baseContext.regionCode)
+    const [muted, setMuted] = createSignal(baseContext.muted)
+    const [player, setPlayer] = createSignal<SubAppPlayerInfo>(baseContext.player)
+
+    const settleReady = (next: SubAppInitialContext) => {
+      if (handshakeSettled) return
+      handshakeSettled = true
+      cleanupHandshake()
+      resolvedVersion = next.version ?? resolvedVersion
+      currentMode = next.mode
+      flushWrite(() => {
+        setProtocolVersion(next.protocolVersion)
+        setContext(next)
+        setCapabilities(next.capabilities)
+        setSafeArea(next.safeArea)
+        setLocale(next.locale)
+        setDir(next.dir)
+        setRegionCode(next.regionCode)
+        setMuted(next.muted)
+        setPlayer(next.player)
+        setReady(true)
+      })
+      readyDeferred.resolve(next)
+    }
 
     const dispatchLifecycle = (event: SubAppLifecycleEvent) => {
       flushWrite(() => {
         if (event.type === 'pause') setHidden(true)
         else if (event.type === 'resume') setHidden(false)
         else if (event.type === 'safe_area' && event.safeArea) {
-          setSafeArea((prev) => ({ ...prev, ...event.safeArea }))
+          const next = normalizeSafeAreaInsets(safeArea(), event.safeArea)
+          setSafeArea(next)
+          setContext((prev) => ({ ...prev, safeArea: next }))
+        } else if (event.type === 'locale_change') {
+          const nextDir = event.dir ? normalizeTextDirection(event.dir) : dir()
+          const nextRegion = event.regionCode ?? regionCode()
+          setLocale(event.locale)
+          setDir(nextDir)
+          setRegionCode(nextRegion)
+          setContext((prev) => ({ ...prev, locale: event.locale, dir: nextDir, regionCode: nextRegion }))
+        } else if (event.type === 'audio_change') {
+          setMuted(event.muted)
+          setContext((prev) => ({ ...prev, muted: event.muted }))
+        } else if (event.type === 'account_change') {
+          const nextPlayer = normalizePlayerInfo(event.player)
+          setPlayer(nextPlayer)
+          setContext((prev) => ({ ...prev, player: nextPlayer }))
         }
       })
-      for (const listener of lifecycleListeners) {
-        listener(event)
-      }
+      for (const listener of lifecycleListeners) listener(event)
     }
 
-    let mode: SubAppTransportMode = 'standalone'
-    let transport: Transport
+    let baseTransport: Transport = standaloneTransport
+    const attachPortClient = (port: SubAppMessagePortLike) => {
+      portClient = createPortClient(port, options.timeoutMs ?? 30_000)
+      baseTransport = portClient.transport
+      portClient.onLifecycle(dispatchLifecycle)
+    }
 
     if (nativeBridge) {
-      mode = 'native'
-      transport = subAppTransport({ nativeBridge })
+      baseTransport = subAppTransport({ nativeBridge })
       unsubNativeLifecycle = nativeBridge.onLifecycle?.(dispatchLifecycle)
+      readyDeferred.resolve(baseContext)
     } else if (options.port) {
-      mode = 'iframe'
-      portClient = createPortClient(options.port, options.timeoutMs ?? 30_000)
-      transport = portClient.transport
-      portClient.onLifecycle(dispatchLifecycle)
-    } else if (typeof MessageChannel !== 'undefined' && win?.parent && options.expectedHostOrigin) {
-      if (options.expectedHostOrigin === '*') {
-        throw new RpcError(403, {
-          error: 'sub_app_origin_required',
-          message: 'expectedHostOrigin must not be wildcard *',
-        })
-      }
-      mode = 'iframe'
-      const channel = new MessageChannel()
-      portClient = createPortClient(channel.port1 as unknown as SubAppMessagePortLike, options.timeoutMs ?? 30_000)
-      transport = portClient.transport
-      portClient.onLifecycle(dispatchLifecycle)
-
-      const onAck = (event: { origin: string; source: unknown; data: unknown }) => {
-        if (event.origin !== options.expectedHostOrigin || event.source !== win.parent) return
-        const msg = event.data as Partial<SubAppWireMessage> | null
-        if (!msg || msg.channel !== 'kxed_sub_rpc' || msg.type !== 'handshake_ack') return
-        flushWrite(() => {
-          if (msg.capabilities) setCapabilities(msg.capabilities)
-          if (msg.safeArea) setSafeArea((prev) => ({ ...prev, ...msg.safeArea }))
-        })
-      }
-      win.addEventListener?.('message', onAck)
-      win.parent.postMessage(
-        { channel: 'kxed_sub_rpc', type: 'handshake_init', appId: options.appId ?? '' },
-        options.expectedHostOrigin,
-        [channel.port2],
-      )
-      const prevDispose = disposeRoot
-      disposeRoot = () => {
-        win.removeEventListener?.('message', onAck)
-        prevDispose()
-      }
+      attachPortClient(options.port)
+      readyDeferred.resolve(baseContext)
+    } else if (needsIframeHandshake && win) {
+      cleanupHandshake = startIframeHandshake({
+        win,
+        allowedOrigins,
+        appId: baseContext.appId,
+        version: resolvedVersion,
+        requestedProtocol,
+        minProtocol,
+        onPortAttached: attachPortClient,
+        onAck: (patch) => settleReady(mergeInitialContext(context(), patch)),
+        onReject: (err) => {
+          if (handshakeSettled) return
+          handshakeSettled = true
+          portClient?.dispose()
+          portClient = null
+          baseTransport = standaloneTransport
+          readyDeferred.reject(err)
+        },
+      })
     } else {
-      transport = {
-        async call() {
-          throw new RpcError(503, { error: 'subapp_bridge_unavailable', message: 'subapp bridge not connected' })
-        },
-        async stream() {
-          throw new RpcError(503, { error: 'subapp_bridge_unavailable', message: 'subapp bridge not connected' })
-        },
-      }
+      readyDeferred.resolve(baseContext)
+    }
+
+    const transport: Transport = {
+      call: (name, input, callOptions) => baseTransport.call(name, input, callOptions),
+      stream: (name, input, callOptions) => baseTransport.stream(name, input, callOptions),
     }
 
     return {
-      mode,
-      appId: nativeBridge?.appId ?? options.appId ?? '',
-      version: nativeBridge?.version,
+      get mode() {
+        return currentMode
+      },
+      appId: baseContext.appId,
+      get version() {
+        return resolvedVersion
+      },
+      protocolVersion,
+      ready,
+      context,
       capabilities,
       safeArea,
       hidden,
+      locale,
+      dir,
+      regionCode,
+      muted,
+      player,
       transport,
+      whenReady(timeoutMs?: number): Promise<SubAppInitialContext> {
+        if (handshakeSettled) return readyDeferred.promise
+        const limit = timeoutMs ?? options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS
+        if (limit <= 0) return readyDeferred.promise
+        return new Promise<SubAppInitialContext>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            if (!handshakeSettled) {
+              portClient?.dispose()
+              portClient = null
+              baseTransport = standaloneTransport
+              settleReady({ ...context(), mode: 'standalone' })
+            }
+            resolve(context())
+          }, limit)
+          readyDeferred.promise.then(
+            (ctx) => {
+              clearTimeout(timer)
+              resolve(ctx)
+            },
+            (err) => {
+              clearTimeout(timer)
+              reject(err)
+            },
+          )
+        })
+      },
       async requestPayment(order: unknown) {
         if (nativeBridge?.requestPayment) return nativeBridge.requestPayment(order)
         if (portClient) return portClient.sendRequest({ type: 'capability', capability: 'payment.request', payload: order })
@@ -196,12 +313,12 @@ export function createSubAppBridge(options: SubAppTransportOptions = {}): SubApp
         }
         if (portClient) await portClient.sendRequest({ type: 'notify_ready' })
       },
-      async close() {
+      async close(reason?: string) {
         if (nativeBridge?.close) {
-          await nativeBridge.close()
+          await nativeBridge.close(reason)
           return
         }
-        if (portClient) await portClient.sendRequest({ type: 'close' })
+        if (portClient) await portClient.sendRequest({ type: 'close', ...(reason ? { reason } : {}) })
       },
       onLifecycle(listener: (event: SubAppLifecycleEvent) => void): () => void {
         lifecycleListeners.add(listener)
@@ -210,8 +327,10 @@ export function createSubAppBridge(options: SubAppTransportOptions = {}): SubApp
       dispose() {
         if (disposed) return
         disposed = true
+        cleanupHandshake()
         unsubNativeLifecycle?.()
         portClient?.dispose()
+        portClient = null
         lifecycleListeners.clear()
         disposeRoot()
       },

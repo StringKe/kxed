@@ -1,8 +1,18 @@
 import type { SafeAreaInsets } from './platform_detect.js'
 import {
+  ZERO_SUBAPP_INSETS,
+  negotiateProtocolVersion,
+  normalizePlayerInfo,
+  normalizeSafeAreaInsets,
+  normalizeTextDirection,
+} from './subapp_handshake.js'
+import {
+  SUBAPP_PROTOCOL_VERSION,
   toSubAppRpcError,
+  type SubAppInitialContext,
   type SubAppLifecycleEvent,
   type SubAppMessagePortLike,
+  type SubAppProtocolMismatchInfo,
   type SubAppWireMessage,
 } from './subapp_types.js'
 import type { CallOptions, FrameStream } from './types.js'
@@ -10,21 +20,31 @@ import type { CallOptions, FrameStream } from './types.js'
 export interface SubAppHostOptions {
   appId: string
   version?: string
+  protocolVersion?: number
+  minProtocolVersion?: number
   /** 必须是独立的沙箱 Origin（例如 https://<app-id>.sandbox.example.com），严禁与主站同源。 */
   sandboxOrigin: string
   hostOrigin: string
   /** 来自签名清单 `packs/<app-id>/pack.json` 的权限白名单。 */
   permissions: readonly string[]
+  /** 需宿主弹窗确认的高危能力集合；默认沿用内置列表，可按业务场景覆盖为空数组以静默放行白名单能力。 */
+  highRiskCapabilities?: readonly string[]
   safeArea?: Partial<SafeAreaInsets>
+  context?: Partial<Omit<SubAppInitialContext, 'protocolVersion' | 'mode' | 'appId' | 'capabilities'>>
   /** 受限 `kxed_sub_rpc` 执行器（严禁直接接主壳全量 `kxed_rpc`）。 */
   executeSubRpc: (name: string, input: unknown, options: CallOptions) => Promise<unknown>
   streamSubRpc?: (name: string, input: unknown, options: CallOptions) => Promise<FrameStream>
   onConfirmCapability?: (capability: string, payload: unknown) => Promise<boolean>
+  onProtocolMismatch?: (info: SubAppProtocolMismatchInfo) => void
   onReady?: () => void
-  onClose?: () => void
+  onClose?: (reason?: string) => void
 }
 
-const HIGH_RISK_CAPABILITIES = new Set(['payment.request', 'auth.profile_readonly', 'auth.scoped_token'])
+export const DEFAULT_HIGH_RISK_CAPABILITIES: readonly string[] = Object.freeze([
+  'payment.request',
+  'auth.profile_readonly',
+  'auth.scoped_token',
+])
 
 function isAllowedByAcl(permissions: readonly string[], name: string): boolean {
   for (const rule of permissions) {
@@ -55,6 +75,10 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
     )
   }
 
+  const hostProtocolMax = options.protocolVersion ?? SUBAPP_PROTOCOL_VERSION
+  const hostProtocolMin = options.minProtocolVersion ?? 1
+  const highRiskSet = new Set(options.highRiskCapabilities ?? DEFAULT_HIGH_RISK_CAPABILITIES)
+
   let activePort: SubAppMessagePortLike | null = null
   const streamControllers = new Map<string, AbortController>()
   const callControllers = new Map<string, AbortController>()
@@ -73,7 +97,7 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
       rejectCall(msg.callId, 403, 'subapp_permission_denied', `capability ${msg.capability} is not allowed by ACL`)
       return
     }
-    if (HIGH_RISK_CAPABILITIES.has(msg.capability)) {
+    if (highRiskSet.has(msg.capability)) {
       const confirmed = options.onConfirmCapability
         ? await options.onConfirmCapability(msg.capability, msg.payload)
         : false
@@ -150,7 +174,7 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
       return
     }
     if (msg.type === 'close' && msg.callId) {
-      options.onClose?.()
+      options.onClose?.(msg.reason)
       postReply({ channel: 'kxed_sub_rpc', type: 'resolve', callId: msg.callId, result: { ok: true } })
       return
     }
@@ -210,16 +234,61 @@ export function createSubAppHost(options: SubAppHostOptions): SubAppHostControll
       if (!msg || msg.channel !== 'kxed_sub_rpc' || msg.type !== 'handshake_init') return false
       const port = event.ports?.[0]
       if (!port) return false
-      attachPort(port)
+
+      const requested = msg.protocolVersion ?? SUBAPP_PROTOCOL_VERSION
+      const minRequested = msg.minProtocolVersion ?? requested
+      const negotiated = negotiateProtocolVersion(requested, minRequested, hostProtocolMax, hostProtocolMin)
       const target = expectedSource as { postMessage?: (data: unknown, origin: string) => void }
+      if (negotiated === null) {
+        port.close?.()
+        options.onProtocolMismatch?.({
+          requested,
+          minRequested,
+          supported: hostProtocolMax,
+          minSupported: hostProtocolMin,
+        })
+        target.postMessage?.(
+          {
+            channel: 'kxed_sub_rpc',
+            type: 'handshake_reject',
+            appId: options.appId,
+            reason: 'protocol_version_unsupported',
+            protocolVersion: hostProtocolMax,
+            minProtocolVersion: hostProtocolMin,
+            handshakeId: msg.handshakeId,
+          } satisfies SubAppWireMessage,
+          options.sandboxOrigin,
+        )
+        return false
+      }
+
+      attachPort(port)
+      const safeArea = normalizeSafeAreaInsets(ZERO_SUBAPP_INSETS, options.context?.safeArea ?? options.safeArea)
+      const ackContext: SubAppInitialContext = {
+        protocolVersion: negotiated,
+        mode: 'iframe',
+        appId: options.appId,
+        version: options.version ?? options.context?.version,
+        locale: options.context?.locale ?? 'en',
+        dir: normalizeTextDirection(options.context?.dir),
+        regionCode: options.context?.regionCode,
+        muted: options.context?.muted ?? false,
+        safeArea,
+        player: normalizePlayerInfo(options.context?.player),
+        capabilities: [...options.permissions],
+        launchParams: { ...options.context?.launchParams },
+      }
       target.postMessage?.(
         {
           channel: 'kxed_sub_rpc',
           type: 'handshake_ack',
           appId: options.appId,
-          version: options.version,
+          version: ackContext.version,
+          protocolVersion: negotiated,
+          handshakeId: msg.handshakeId,
           capabilities: [...options.permissions],
-          safeArea: options.safeArea,
+          safeArea,
+          context: ackContext,
         } satisfies SubAppWireMessage,
         options.sandboxOrigin,
       )
