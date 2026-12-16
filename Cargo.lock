@@ -4388,6 +4388,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-example-oauth-provider"
+version = "0.0.19-alpha"
+dependencies = [
+ "base64 0.23.1",
+ "form_urlencoded",
+ "kxed",
+ "ring",
+]
+
+[[package]]
 name = "kxed-example-plugin-lifecycle"
 version = "0.0.19-alpha"
 dependencies = [

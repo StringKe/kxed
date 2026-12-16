@@ -84,6 +84,7 @@ examples/                  覆盖各能力组合的可运行后端应用示例
   mailer/                  JWT 邮箱读取、SMTP 错误分类重试、durable 事件与通知通道
   webhook/                 事件驱动带死信的 HMAC 签名出站 webhook 投递
   mcp/                     挂载在业务端口并受 Auth 保护的手写 MCP 服务示例
+  oauth-provider/          OAuth 2.1、OIDC 1.0、Device Code 服务端与受保护资源端示例
   procedure-cluster/       多实例 task 与 resident 位置 Procedure 的崩溃接管与 quorum 验证
   resident-sql/            基于 SQL 条件写 fence 的有状态 Resident 示例
   result-dispatch/         #[dispatch] 跨进程调用、失败分类与重试边界

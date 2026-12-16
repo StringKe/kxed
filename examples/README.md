@@ -15,6 +15,7 @@ cd kxed
 | [http-features](http-features/README.md) | 验证 SSE、上传与模板渲染 | 8080 |
 | [rpc-clients](rpc-clients/README.md) | 生成客户端并对照 REST 与 RPC 响应 | 8080 |
 | [mcp](mcp/README.md) | 通过 MCP 查询自己的订单 | 8080 |
+| [oauth-provider](oauth-provider/README.md) | 运行 OAuth 2.1、OIDC 与 Device Code 授权服务端 | 8080 |
 | [grpc](grpc/README.md) | 在同一端口调用 HTTP 和 gRPC | 8080 |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 用换行符分隔 TCP 消息 | 8080、TCP 9443 |
 

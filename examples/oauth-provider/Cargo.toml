@@ -1,0 +1,26 @@
+[package]
+name = "kxed-example-oauth-provider"
+default-run = "kxed-example-oauth-provider"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Minimal runnable OAuth 2.1, OIDC 1.0, Device Code, and Resource Server example"
+
+[dependencies]
+kxed = { workspace = true, features = ["auth-oauth-provider"] }
+base64 = { workspace = true }
+form_urlencoded = { workspace = true }
+ring = { workspace = true }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true
