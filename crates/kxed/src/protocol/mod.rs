@@ -20,8 +20,14 @@ pub use methods::{
 pub(crate) use router::extract_request_host;
 pub(crate) use router::{normalize_host_binding, AxumMount, HostDispatch, HostDispatchSlot};
 pub use router::{Grouped, ResourceRoutes, RouteGroup, Router, TopLevel};
-pub use tcp::{Tcp, TcpService, MAX_TCP_PAYLOAD};
-pub use udp::{Udp, UdpService, MAX_UDP_PAYLOAD};
+pub use tcp::{
+    Tcp, TcpClient, TcpClientError, TcpClientOptions, TcpClientSession, TcpFrameCorrelator,
+    TcpLateResponse, TcpReconnectPolicy, TcpService, TcpSessionWriter, TcpSubmitOutcome,
+    MAX_TCP_PAYLOAD,
+};
+pub use udp::{
+    Udp, UdpRpcClient, UdpRpcCodec, UdpRpcError, UdpRpcOptions, UdpService, MAX_UDP_PAYLOAD,
+};
 pub use ws::socket::{Conn, EventCx, FromConn, Msg, Route, Socket, Topic};
 pub use ws::{Ws, WsExt, WsFrame};
 

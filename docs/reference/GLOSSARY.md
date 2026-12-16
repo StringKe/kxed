@@ -374,6 +374,8 @@
 | 对象存储合并结局未知 | 分片上传最后一步 `ObjectWriter::finish` 合并超时返回的 `ObjectStoreError::CommitUnknown`（504，`FailureClass::Indeterminate`），此时存储端可能已合并成功，框架会在后台自动尝试清理未完成的残片 | [分段读写](../../crates/plugins/docs/OBJECT-STORE.md#分段读写) |
 | 队列分组（queue） | 后台任务按业务隔离并发配额的命名队列：写 `#[task(queue = "report")]` 即可限制报表任务不占满核心交易队列（配置对应 `QueueSettings`，运行期通过 `TaskService::queue_states` 查 `QueueState` 或在线暂停队列，控制报错为 `QueueControlError`） | [TASK 第 8 节](../../crates/runtime/docs/TASK.md#8-死信优先级与队列分组) |
 | 具名监听 | 用 `App::tcp(name, TcpService)` 与 `App::udp(name, UdpService)` 注册的自定义二进制协议端口，处理函数分别接收连接句柄 `Tcp` 与数据报句柄 `Udp` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
+| TcpClient、TcpClientSession、TcpSessionWriter、TcpClientOptions、TcpReconnectPolicy、TcpFrameCorrelator、TcpSubmitOutcome、TcpLateResponse、TcpClientError | 出站 TCP 长连多路复用客户端：对称于 `TcpService`，提供自定义 `codec`、滑动窗口限流、`TcpFrameCorrelator` 关联配对与推送帧分流、响应超时后的 `TcpLateResponse` 宽限、`NotSent` / `Unknown` 区分（`TcpSubmitOutcome`）、指数退避重连（`TcpReconnectPolicy`）与经 `TcpSessionWriter` 执行的优雅退登钩子 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
+| UdpRpcClient、UdpRpcCodec、UdpRpcOptions、UdpRpcError | 出站 UDP 请求-响应客户端：对称于 `UdpService`，按 `UdpRpcCodec` 提取关联 ID 实现并发多路复用、按 `UdpRpcOptions` 定时重发，并在取消或超时时经 RAII 自动清理等待槽 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | 角色与权限 | 角色表示成员关系。授权策略决定主体可以对哪些资源执行某个动作。 | [Cedar](../../crates/plugins/docs/AUTHZ.md) |
 | <a id="db-identity"></a>库身份 | 在调用 `.within(&txn)` 同事务写任务或账户前，框架用来核对「当前传入的事务与目标表确实连着同一个物理数据库实例」的底层校验机制 | [事务内接纳](../../crates/runtime/docs/STORAGE.md#事务内接纳) |
 | 两步验证（two_factor） | 账号密码通过后再校验一次手机验证器动态码（TOTP）或一次性恢复码的安全登录方式，JSON 接口与 Fly 管理后台均内置完整流程 | [NAMING 第 2 节](../maintainers/NAMING.md#2-公开类型与-trait) |

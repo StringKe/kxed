@@ -1,6 +1,8 @@
+mod client;
 mod procedures;
 mod runtime;
 
+pub use client::{UdpRpcClient, UdpRpcCodec, UdpRpcError, UdpRpcOptions};
 pub(crate) use runtime::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
 
 /// kxed 在常规 IPv4 和 IPv6 部署中接受的最大 UDP payload。

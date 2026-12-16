@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **出站 TCP 长连多路复用客户端与出站 UDP 请求-响应客户端（`kxed::net`）**。
+  - 新增 `TcpClient`、`TcpClientSession`、`TcpSessionWriter`、`TcpClientOptions`、`TcpReconnectPolicy`、`TcpFrameCorrelator`、`TcpSubmitOutcome`、`TcpLateResponse` 与 `TcpClientError`，支持自定义 `tokio_util::codec`、滑动窗口并发限流、响应超时后 `TcpLateResponse` 宽限回包、`NotSent` / `Unknown` 精确区分、指数退避重连及建连初始化/优雅退登钩子。
+  - 新增 `UdpRpcClient`、`UdpRpcCodec`、`UdpRpcOptions` 与 `UdpRpcError`，提供按关联 ID 配对的多路复用收发、可配重发策略、单次发送模式及取消/超时 RAII 等待槽自动清理。
+
 - **Fly/SDUI 交互表单增强：`Repeater` 异步选项、级联 `SelectFilter`、零占位 `FormEffect` 与 `UploadCtx`（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
   - 修复 `Repeater`（`Stacked` / `Table` / `Simple`）行内 `Select::options_async` 失效问题：空表单收集阶段自动展开 Repeater 模板行并按通配路径（如 `items.*.game_id`）缓存，行内渲染从表单根 `$async_options` 命中。
   - `TableQuery` 新增保留当前分页/游标的 `take_filter` 与 `without_filter`（`clear_filter` 保持重置页码不变）；`SelectFilter` 新增 `without_empty` / `without_empty_if` 控制空值清空项，并与 `FilterField` 共同新增 `options_async_with_query` 传入当前 `TableQuery`（列表筛选变化时自动级联刷新）。

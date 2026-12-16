@@ -1,3 +1,4 @@
+mod client;
 mod codec;
 mod procedures;
 mod runtime;
@@ -6,6 +7,10 @@ mod service;
 mod tests;
 mod writer;
 
+pub use client::{
+    TcpClient, TcpClientError, TcpClientOptions, TcpClientSession, TcpFrameCorrelator,
+    TcpLateResponse, TcpReconnectPolicy, TcpSessionWriter, TcpSubmitOutcome,
+};
 pub(crate) use runtime::spawn_tcp_accept;
 pub use service::TcpService;
 pub(crate) use service::{LengthPrefix, TcpDecoder, TcpEncoder, TcpFramer};

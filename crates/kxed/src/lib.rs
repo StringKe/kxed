@@ -168,7 +168,11 @@ pub mod http {
 pub mod net {
     pub use crate::protocol::Socket;
     pub use crate::protocol::{Conn, EventCx, FromConn, Msg, Route, Topic};
-    pub use crate::protocol::{Tcp, TcpService, Udp, UdpService, Ws, WsExt, WsFrame};
+    pub use crate::protocol::{
+        Tcp, TcpClient, TcpClientError, TcpClientOptions, TcpClientSession, TcpFrameCorrelator,
+        TcpLateResponse, TcpReconnectPolicy, TcpService, TcpSessionWriter, TcpSubmitOutcome, Udp,
+        UdpRpcClient, UdpRpcCodec, UdpRpcError, UdpRpcOptions, UdpService, Ws, WsExt, WsFrame,
+    };
     pub use kxed_core::{ChannelParams, CloseReason, ConnectionId};
     pub use kxed_core::{ConnectionSink, WsRoutes};
     pub use kxed_runtime::fabric::Uid;
