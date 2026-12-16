@@ -4,7 +4,9 @@ mod config;
 mod crypto;
 mod error;
 mod message;
+mod notification;
 mod p256;
+mod resolver;
 #[cfg(test)]
 mod tests;
 mod vapid;
@@ -15,6 +17,11 @@ pub use config::{
 pub use crypto::encrypt_web_push_payload;
 pub use error::WebPushError;
 pub use message::{WebPushMessage, WebPushSubscription, WebPushUrgency, MAX_WEBPUSH_PAYLOAD_BYTES};
+pub use notification::{
+    DeclarativeWebPushNotification, WebPushNotification, WebPushNotificationAction,
+    DECLARATIVE_WEBPUSH_CONTENT_TYPE, DECLARATIVE_WEBPUSH_VERSION, DEFAULT_WEBPUSH_CONTENT_TYPE,
+};
+pub use resolver::{WebPushCredentialFuture, WebPushCredentialResolver};
 pub use vapid::sign_vapid_jwt;
 
 use crate::http_client::{AppCtxHttp, HttpClientCapability, HttpClientError, HttpResponse};
@@ -22,39 +29,32 @@ use crate::notify::{ChannelDelivery, ChannelOutcome, NotifyChannel};
 use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;
 use reqwest::StatusCode;
-use ring::signature::EcdsaKeyPair;
+use resolver::{ResolvedWebPushCredentials, WebPushCredentialPool};
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
 
 type InvalidSubscriptionHandler =
     dyn Fn(AppCtx, WebPushSubscription) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync;
-
-struct WebPushInner {
-    subject: String,
-    vapid_expiration: Duration,
-    default_ttl: u32,
-    allow_insecure_http: bool,
-    key_pair: EcdsaKeyPair,
-    public_key_b64: String,
-}
 
 /// 基于 `HttpClientPlugin` 与 `ring` 实现的标准 Web Push 通知通道。
 /// 投递强制经 `only_public_targets()` 防 SSRF；上游 404/410 触发失效回调并按 `Dropped` 正常移除，429/503 携带 `Retry-After` 时按要求延时重试。
 #[derive(Clone)]
 pub struct WebPushChannel {
-    inner: Arc<WebPushInner>,
+    credentials: Arc<WebPushCredentialPool>,
     on_invalid_subscription: Option<Arc<InvalidSubscriptionHandler>>,
 }
 
 impl fmt::Debug for WebPushChannel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("WebPushChannel")
-            .field("subject", &self.inner.subject)
-            .field("default_ttl", &self.inner.default_ttl)
-            .field("public_key", &self.inner.public_key_b64)
+        let mut s = f.debug_struct("WebPushChannel");
+        if let Some(default) = self.credentials.default_credentials() {
+            s.field("subject", &default.subject)
+                .field("default_ttl", &default.default_ttl)
+                .field("public_key", &default.public_key_b64);
+        }
+        s.field("has_resolver", &self.credentials.has_resolver())
             .finish_non_exhaustive()
     }
 }
@@ -62,23 +62,55 @@ impl fmt::Debug for WebPushChannel {
 impl WebPushChannel {
     /// 校验配置并预解析 P-256 VAPID 密钥对；配置有误时在装配期即失败，不拖到运行时投递。
     pub fn new(config: WebPushConfig) -> Result<Self, WebPushError> {
-        let parsed = config.build_vapid_key()?;
+        let resolved = ResolvedWebPushCredentials::from_config(config)?;
         Ok(Self {
-            inner: Arc::new(WebPushInner {
-                subject: config.subject,
-                vapid_expiration: config.vapid_expiration,
-                default_ttl: config.default_ttl,
-                allow_insecure_http: config.allow_insecure_http,
-                key_pair: parsed.key_pair,
-                public_key_b64: parsed.public_key_b64,
-            }),
+            credentials: Arc::new(WebPushCredentialPool::from_static(resolved)),
             on_invalid_subscription: None,
         })
     }
 
+    /// 构造纯动态凭据模式的 Web Push 通道：每次投递经解析器按 `credential_key` 加载并缓存 VAPID 密钥。
+    pub fn from_resolver<R>(resolver: R) -> Self
+    where
+        R: WebPushCredentialResolver,
+    {
+        Self {
+            credentials: Arc::new(WebPushCredentialPool::from_resolver(Arc::new(resolver))),
+            on_invalid_subscription: None,
+        }
+    }
+
+    /// 在保留静态默认凭据的同时挂载动态凭据解析器；消息携带 `credential_key` 时走解析器，省略时沿用默认凭据。
+    #[must_use]
+    pub fn with_credential_resolver<R>(mut self, resolver: R) -> Self
+    where
+        R: WebPushCredentialResolver,
+    {
+        self.credentials = Arc::new(self.credentials.with_resolver(Arc::new(resolver)));
+        self
+    }
+
+    /// 失效指定 `credential_key` 的本地 VAPID 凭据缓存。
+    pub fn invalidate_credential(&self, credential_key: &str) {
+        self.credentials.invalidate(credential_key);
+    }
+
+    /// 清空全部动态 VAPID 凭据缓存。
+    pub fn clear_credential_cache(&self) {
+        self.credentials.clear_cache();
+    }
+
     /// 返回 65 字节未压缩 VAPID 公钥的无填充 Base64URL 编码，供浏览器前端注册 `PushManager.subscribe` 使用。
+    /// 纯动态模式无静态默认凭据时返回空字符串，可改用 [`Self::default_vapid_public_key`]。
     pub fn vapid_public_key(&self) -> &str {
-        &self.inner.public_key_b64
+        self.default_vapid_public_key().unwrap_or("")
+    }
+
+    /// 返回静态默认凭据的 Base64URL VAPID 公钥；纯动态模式返回 `None`。
+    pub fn default_vapid_public_key(&self) -> Option<&str> {
+        self.credentials
+            .default_credentials()
+            .map(|cred| cred.public_key_b64.as_str())
     }
 
     /// 注册订阅失效回调：当推送服务返回 `404 Not Found` 或 `410 Gone` 时调用，以便业务删除已退订或过期的终端记录。
@@ -92,6 +124,15 @@ impl WebPushChannel {
         self
     }
 
+    /// 同步发送单条 Web Push 消息，绕过 Outbox 直接返回投递结果。
+    pub async fn send(
+        &self,
+        ctx: &AppCtx,
+        message: WebPushMessage,
+    ) -> Result<ChannelOutcome, WebPushError> {
+        self.send_message(ctx, message).await
+    }
+
     async fn notify_invalid(&self, ctx: &AppCtx, subscription: WebPushSubscription) {
         if let Some(handler) = &self.on_invalid_subscription {
             handler(ctx.clone(), subscription).await;
@@ -103,10 +144,15 @@ impl WebPushChannel {
         ctx: &AppCtx,
         message: WebPushMessage,
     ) -> Result<ChannelOutcome, WebPushError> {
+        let creds = self
+            .credentials
+            .resolve(ctx, message.credential_key.as_deref())
+            .await?;
         let validated = message
             .subscription
-            .validate(self.inner.allow_insecure_http)?;
+            .validate(creds.allow_insecure_http)?;
         let topic = message.validate_topic()?;
+        let content_type = message.resolve_content_type()?;
         let plaintext = message.resolve_payload()?;
         let encrypted = match plaintext {
             Some(bytes) => Some(encrypt_web_push_payload(
@@ -117,14 +163,14 @@ impl WebPushChannel {
             None => None,
         };
         let jwt = vapid::sign_with_key(
-            &self.inner.key_pair,
-            &self.inner.subject,
-            self.inner.vapid_expiration,
+            &creds.key_pair,
+            &creds.subject,
+            creds.vapid_expiration,
             &validated.endpoint,
             vapid::current_unix_secs(),
         )?;
-        let authorization = vapid::authorization_header(&jwt, &self.inner.public_key_b64);
-        let ttl = message.ttl.unwrap_or(self.inner.default_ttl).to_string();
+        let authorization = vapid::authorization_header(&jwt, &creds.public_key_b64);
+        let ttl = message.ttl.unwrap_or(creds.default_ttl).to_string();
 
         // 推送 endpoint 由浏览器客户端上报，必须经过 only_public_targets() 阻断内网与元数据 SSRF。
         let client = ctx
@@ -146,7 +192,7 @@ impl WebPushChannel {
         if let Some(ciphertext) = encrypted {
             request = request
                 .header("content-encoding", "aes128gcm")
-                .header("content-type", "application/octet-stream")
+                .header("content-type", content_type)
                 .body(ciphertext);
         }
 

@@ -1,3 +1,7 @@
+use super::notification::{
+    DeclarativeWebPushNotification, WebPushNotification, DECLARATIVE_WEBPUSH_CONTENT_TYPE,
+    DEFAULT_WEBPUSH_CONTENT_TYPE,
+};
 use super::WebPushError;
 use kxed_utils::codec::{decode_base64_flexible, decode_base64_url, encode_base64_url};
 use serde::{Deserialize, Serialize};
@@ -108,6 +112,12 @@ pub struct WebPushMessage {
     /// RFC 8030 `Urgency` 提示。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub urgency: Option<WebPushUrgency>,
+    /// 加密载荷的 `Content-Type`；省略时默认 `application/octet-stream`，Declarative Web Push 使用 `application/notification+json`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    /// 可选的动态凭据路由键；省略时沿用通道静态默认凭据。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_key: Option<String>,
 }
 
 impl WebPushMessage {
@@ -120,6 +130,8 @@ impl WebPushMessage {
             ttl: None,
             topic: None,
             urgency: None,
+            content_type: None,
+            credential_key: None,
         }
     }
 
@@ -142,6 +154,35 @@ impl WebPushMessage {
             payload_base64: Some(encode_base64_url(body.as_ref())),
             ..Self::new(subscription)
         }
+    }
+
+    /// 以结构化 `WebPushNotification` 构造面向 Service Worker 的推送消息。
+    pub fn notification(
+        subscription: WebPushSubscription,
+        notification: &WebPushNotification,
+    ) -> Self {
+        Self::json(subscription, &notification.to_value())
+    }
+
+    /// 按 W3C / Safari 18.4+ Declarative Web Push（8030）规范填充展示载荷并设置 `Content-Type: application/notification+json`。
+    #[must_use]
+    pub fn declarative(mut self, notification: DeclarativeWebPushNotification) -> Self {
+        self.payload = Some(notification.to_value().to_string());
+        self.payload_base64 = None;
+        self.content_type = Some(DECLARATIVE_WEBPUSH_CONTENT_TYPE.to_owned());
+        self
+    }
+
+    #[must_use]
+    pub fn content_type(mut self, content_type: impl Into<String>) -> Self {
+        self.content_type = Some(content_type.into());
+        self
+    }
+
+    #[must_use]
+    pub fn credential_key(mut self, key: impl Into<String>) -> Self {
+        self.credential_key = Some(key.into());
+        self
     }
 
     #[must_use]
@@ -211,6 +252,24 @@ impl WebPushMessage {
             ));
         }
         Ok(Some(topic))
+    }
+
+    pub(super) fn resolve_content_type(&self) -> Result<&str, WebPushError> {
+        let Some(raw) = self.content_type.as_deref() else {
+            return Ok(DEFAULT_WEBPUSH_CONTENT_TYPE);
+        };
+        let trimmed = raw.trim();
+        let valid = !trimmed.is_empty()
+            && trimmed.len() <= 128
+            && trimmed
+                .bytes()
+                .all(|b| b.is_ascii() && !b.is_ascii_control());
+        if !valid {
+            return Err(WebPushError::InvalidRequest(
+                "web push `content_type` must be a valid non-empty ASCII header value".to_owned(),
+            ));
+        }
+        Ok(trimmed)
     }
 }
 

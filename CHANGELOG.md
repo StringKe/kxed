@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **通知推送底座增强：Declarative Web Push（8030）、FCM 多目标与动态凭据路由（`kxed-plugins`、`kxed`：`notify-webpush`、`notify-fcm`）**。
+  - **Web Push**：`WebPushMessage` 新增可选 `content_type`（默认 `application/octet-stream`）、`credential_key` 与 `.declarative(DeclarativeWebPushNotification)` 构造器（自动设置 `Content-Type: application/notification+json` 并输出 `{"web_push": 8030, "notification": ...}`）；新增面向 Service Worker 的 `WebPushNotification` / `WebPushNotificationAction` 构建器。
+  - **FCM**：目标抽象为 `FcmTarget::{Token, Topic, Condition}`（保持既有 `{"token": "..."}` JSON 扁平反序列化兼容），`FcmMessage` 新增 `to_topic`/`to_condition`/`with_target`、`image`、`fcm_options`/`analytics_label`、`validate_only` 与 `credential_key`。
+  - **同步发送与动态凭据**：`WebPushChannel` 与 `FcmChannel` 公开 `send(&ctx, message)` 同步单发原语，并新增 `WebPushCredentialResolver` / `FcmCredentialResolver` 与按 key 缓存且支持密钥热轮换的凭据/OAuth2 令牌池（缺省沿用静态默认凭据）。
+
 - **OAuth 按次回调校验与内置防重放状态存储（`kxed-plugins`：`auth-oauth`）**。`OAuthAuthorizationOptions` 新增 `redirect_uri`（`.with_redirect_uri(...)`），`OAuthProviderConfig` 新增 `allowed_redirect_origins` / `allowed_redirect_paths` 白名单，回调 URI 严格拒绝 `userinfo`、`query`、`fragment` 与路径遍历；`OAuthClient` 新增 `validate_redirect_uri` 与 `exchange_code_with_redirect_uri`（保留 4 参数 `exchange_code` 兼容）；新增基于 `Cache` 的 `CacheOAuthStateStore`（`OAuthStateStore` / `OAuthStoredState`），以 `insert_with_ttl` + 原子 `compare_and_swap` 置 `USED` 墓碑防并发重放并透传可选 JSON 业务上下文。
 
 - **`web-ssr check` 可带首屏数据与栈上限（`kxed-plugins`：`web-ssr`）**。`--request <json>` 读入 JSON 文件里的 `url` 与 `context.plugins`，替换冒烟请求的默认 url 和空 plugins，依赖首屏数据的真实产物也能自检；`--stack-limit <bytes>` 覆盖冒烟栈上限（debug 构建默认 1 MiB），对应 serve 的 `with_runtime_bounds`。两个都不传时行为不变。`smoke_check_ssr_bundle` 与 `verify_ssr_bundle_file` 新增 `SmokeOptions` 参数，原调用改为传 `SmokeOptions::default()`。

@@ -4,12 +4,15 @@ mod config;
 mod error;
 mod message;
 mod oauth;
+mod resolver;
 #[cfg(test)]
 mod tests;
+mod wire;
 
 pub use config::{FcmConfig, DEFAULT_FCM_ENDPOINT_BASE, DEFAULT_FCM_TOKEN_URI};
 pub use error::FcmError;
-pub use message::FcmMessage;
+pub use message::{FcmMessage, FcmTarget};
+pub use resolver::{FcmCredentialFuture, FcmCredentialResolver};
 
 use crate::http_client::{
     AppCtxHttp, HttpClient, HttpClientCapability, HttpClientError, HttpResponse,
@@ -18,8 +21,9 @@ use crate::notify::{ChannelDelivery, ChannelOutcome, NotifyChannel};
 use error::parse_google_rpc_error;
 use kxed_core::plugin::PluginDeclaration;
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
-use oauth::{FcmTokenCache, TokenOutcome};
+use oauth::TokenOutcome;
 use reqwest::StatusCode;
+use resolver::{FcmCredentialPool, ResolvedFcmCredentials};
 use serde_json::Value;
 use std::fmt;
 use std::future::Future;
@@ -29,25 +33,22 @@ use std::sync::Arc;
 type InvalidTokenHandler =
     dyn Fn(AppCtx, String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync;
 
-struct FcmInner {
-    project_id: String,
-    send_url: String,
-    tokens: FcmTokenCache,
-}
-
 /// 基于 `HttpClientPlugin`、`ring` 与 `jsonwebtoken` 实现的 FCM HTTP v1 通知通道。
 /// 自动维护进程级 OAuth2 Access Token 单飞缓存；遇到 401 强制重刷并重试一次；遇到 `UNREGISTERED` 或 404 触发失效回调并按 `Dropped` 正常移除。
 #[derive(Clone)]
 pub struct FcmChannel {
-    inner: Arc<FcmInner>,
+    credentials: Arc<FcmCredentialPool>,
     on_invalid_token: Option<Arc<InvalidTokenHandler>>,
 }
 
 impl fmt::Debug for FcmChannel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("FcmChannel")
-            .field("project_id", &self.inner.project_id)
-            .field("send_url", &self.inner.send_url)
+        let mut s = f.debug_struct("FcmChannel");
+        if let Some(default) = self.credentials.default_credentials() {
+            s.field("project_id", &default.project_id)
+                .field("send_url", &default.send_url);
+        }
+        s.field("has_resolver", &self.credentials.has_resolver())
             .finish_non_exhaustive()
     }
 }
@@ -55,17 +56,42 @@ impl fmt::Debug for FcmChannel {
 impl FcmChannel {
     /// 校验配置并预解析 Service Account RSA 私钥；配置有误时在装配期即报错。
     pub fn new(config: FcmConfig) -> Result<Self, FcmError> {
-        let key_pair = config.parse_key_pair()?;
-        let send_url = config.send_url();
-        let tokens = FcmTokenCache::new(config.client_email, config.token_uri, key_pair);
+        let resolved = ResolvedFcmCredentials::from_config(config)?;
         Ok(Self {
-            inner: Arc::new(FcmInner {
-                project_id: config.project_id,
-                send_url,
-                tokens,
-            }),
+            credentials: Arc::new(FcmCredentialPool::from_static(resolved)),
             on_invalid_token: None,
         })
+    }
+
+    /// 构造纯动态凭据模式的 FCM 通道：按 `credential_key` 解析凭据并维护按 key 隔离的 OAuth2 令牌池。
+    pub fn from_resolver<R>(resolver: R) -> Self
+    where
+        R: FcmCredentialResolver,
+    {
+        Self {
+            credentials: Arc::new(FcmCredentialPool::from_resolver(Arc::new(resolver))),
+            on_invalid_token: None,
+        }
+    }
+
+    /// 在保留静态默认凭据的同时挂载动态凭据解析器；消息携带 `credential_key` 时走解析器，省略时沿用默认凭据。
+    #[must_use]
+    pub fn with_credential_resolver<R>(mut self, resolver: R) -> Self
+    where
+        R: FcmCredentialResolver,
+    {
+        self.credentials = Arc::new(self.credentials.with_resolver(Arc::new(resolver)));
+        self
+    }
+
+    /// 失效指定 `credential_key` 的本地 FCM 凭据与令牌缓存。
+    pub fn invalidate_credential(&self, credential_key: &str) {
+        self.credentials.invalidate(credential_key);
+    }
+
+    /// 清空全部动态 FCM 凭据与令牌缓存。
+    pub fn clear_credential_cache(&self) {
+        self.credentials.clear_cache();
     }
 
     /// 注册设备令牌失效回调：当 FCM 返回 `UNREGISTERED` 或 `404 Not Found` 时调用，以便业务清理已卸载或失效的设备令牌。
@@ -79,6 +105,15 @@ impl FcmChannel {
         self
     }
 
+    /// 同步发送单条 FCM 消息，绕过 Outbox 直接返回投递结果。
+    pub async fn send(
+        &self,
+        ctx: &AppCtx,
+        message: FcmMessage,
+    ) -> Result<ChannelOutcome, FcmError> {
+        self.send_message(ctx, message).await
+    }
+
     async fn notify_invalid_token(&self, ctx: &AppCtx, device_token: String) {
         if let Some(handler) = &self.on_invalid_token {
             handler(ctx.clone(), device_token).await;
@@ -90,25 +125,32 @@ impl FcmChannel {
         ctx: &AppCtx,
         message: FcmMessage,
     ) -> Result<ChannelOutcome, FcmError> {
+        let creds = self
+            .credentials
+            .resolve(ctx, message.credential_key.as_deref())
+            .await?;
         let wire_body = message.to_wire_body()?;
+        let device_token = match message.target {
+            FcmTarget::Token(token) => Some(token),
+            FcmTarget::Topic(_) | FcmTarget::Condition(_) => None,
+        };
         let client = ctx.http().map_err(|_| {
             FcmError::InvalidRequest("HttpClientPlugin is not registered".to_owned())
         })?;
-        let access_token = match self.inner.tokens.access_token(&client).await? {
+        let access_token = match creds.tokens.access_token(&client).await? {
             TokenOutcome::Token(token) => token,
             TokenOutcome::RetryAfter { delay, reason } => {
                 return Ok(ChannelOutcome::retry_after(delay, reason));
             }
         };
 
-        let first = match self.post_message(&client, &access_token, &wire_body).await {
+        let first = match Self::post_message(&creds, &client, &access_token, &wire_body).await {
             Ok(response) => response,
             Err(HttpClientError::TooLarge { .. }) => return Ok(ChannelOutcome::Delivered),
             Err(error) => return Err(map_fcm_http_error(error)),
         };
         if first.status() == StatusCode::UNAUTHORIZED {
-            let refreshed = match self
-                .inner
+            let refreshed = match creds
                 .tokens
                 .refresh_after_unauthorized(&client, &access_token)
                 .await?
@@ -118,24 +160,24 @@ impl FcmChannel {
                     return Ok(ChannelOutcome::retry_after(delay, reason));
                 }
             };
-            let second = match self.post_message(&client, &refreshed, &wire_body).await {
+            let second = match Self::post_message(&creds, &client, &refreshed, &wire_body).await {
                 Ok(response) => response,
                 Err(HttpClientError::TooLarge { .. }) => return Ok(ChannelOutcome::Delivered),
                 Err(error) => return Err(map_fcm_http_error(error)),
             };
-            return self.settle_response(ctx, message.token, second).await;
+            return self.settle_response(ctx, device_token, second).await;
         }
-        self.settle_response(ctx, message.token, first).await
+        self.settle_response(ctx, device_token, first).await
     }
 
     async fn post_message(
-        &self,
+        creds: &ResolvedFcmCredentials,
         client: &HttpClient,
         access_token: &SecretString,
         wire_body: &Value,
     ) -> Result<HttpResponse, HttpClientError> {
         client
-            .post(&self.inner.send_url)
+            .post(&creds.send_url)
             .with_token(access_token.expose_secret())
             .json(wire_body)
             .send()
@@ -145,7 +187,7 @@ impl FcmChannel {
     async fn settle_response(
         &self,
         ctx: &AppCtx,
-        device_token: String,
+        device_token: Option<String>,
         response: HttpResponse,
     ) -> Result<ChannelOutcome, FcmError> {
         let status = response.status();
@@ -160,10 +202,17 @@ impl FcmChannel {
             .unwrap_or_else(|| format!("fcm returned {status}"));
 
         if error_code == Some("UNREGISTERED") || status == StatusCode::NOT_FOUND {
-            self.notify_invalid_token(ctx, device_token).await;
-            return Ok(ChannelOutcome::dropped(format!(
-                "fcm device token unregistered ({status}): {reason}"
-            )));
+            if let Some(token) = device_token {
+                self.notify_invalid_token(ctx, token).await;
+                return Ok(ChannelOutcome::dropped(format!(
+                    "fcm device token unregistered ({status}): {reason}"
+                )));
+            }
+            return Err(FcmError::Rejected {
+                status: status.as_u16(),
+                error_code: rpc.fcm_error_code,
+                reason,
+            });
         }
         if status == StatusCode::UNAUTHORIZED {
             return Err(FcmError::Denied { reason });

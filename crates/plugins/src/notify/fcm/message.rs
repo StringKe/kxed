@@ -1,34 +1,72 @@
+use super::wire;
 use super::FcmError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
+/// FCM HTTP v1 投递目标：单设备 Registration Token、主题 Topic 或布尔条件表达式。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FcmTarget {
+    Token(String),
+    Topic(String),
+    Condition(String),
+}
+
+impl Default for FcmTarget {
+    fn default() -> Self {
+        Self::Token(String::new())
+    }
+}
+
+impl FcmTarget {
+    pub fn as_token(&self) -> Option<&str> {
+        match self {
+            Self::Token(token) => Some(token.as_str()),
+            Self::Topic(_) | Self::Condition(_) => None,
+        }
+    }
+}
+
 /// `FcmChannel` 从 `Notification::to_channel` 消费的标准 JSON 载荷；业务侧可直接构造并调用 [`Self::to_value`]。
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct FcmMessage {
-    /// 目标设备的 FCM Registration Token。
-    pub token: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// 投递目标（序列化为扁平的 `token`、`topic` 或 `condition` 字段，兼容既有 `{"token": "..."}` 格式）。
+    pub target: FcmTarget,
     pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub image: Option<String>,
     pub data: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android: Option<Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apns: Option<Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webpush: Option<Value>,
+    pub fcm_options: Option<Value>,
+    pub validate_only: bool,
+    pub credential_key: Option<String>,
 }
 
 impl FcmMessage {
     pub fn new(token: impl Into<String>) -> Self {
+        Self::with_target(FcmTarget::Token(token.into()))
+    }
+
+    pub fn to_topic(topic: impl Into<String>) -> Self {
+        Self::with_target(FcmTarget::Topic(topic.into()))
+    }
+
+    pub fn to_condition(condition: impl Into<String>) -> Self {
+        Self::with_target(FcmTarget::Condition(condition.into()))
+    }
+
+    pub fn with_target(target: FcmTarget) -> Self {
         Self {
-            token: token.into(),
+            target,
             ..Self::default()
         }
+    }
+
+    pub fn token(&self) -> Option<&str> {
+        self.target.as_token()
     }
 
     #[must_use]
@@ -40,6 +78,12 @@ impl FcmMessage {
     #[must_use]
     pub fn body(mut self, body: impl Into<String>) -> Self {
         self.body = Some(body.into());
+        self
+    }
+
+    #[must_use]
+    pub fn image(mut self, image: impl Into<String>) -> Self {
+        self.image = Some(image.into());
         self
     }
 
@@ -73,50 +117,42 @@ impl FcmMessage {
         self
     }
 
+    #[must_use]
+    pub fn fcm_options(mut self, options: Value) -> Self {
+        self.fcm_options = Some(options);
+        self
+    }
+
+    #[must_use]
+    pub fn analytics_label(mut self, label: impl Into<String>) -> Self {
+        let mut map = match self.fcm_options.take() {
+            Some(Value::Object(existing)) => existing,
+            _ => Map::new(),
+        };
+        map.insert("analytics_label".to_owned(), Value::String(label.into()));
+        self.fcm_options = Some(Value::Object(map));
+        self
+    }
+
+    #[must_use]
+    pub fn validate_only(mut self, validate_only: bool) -> Self {
+        self.validate_only = validate_only;
+        self
+    }
+
+    #[must_use]
+    pub fn credential_key(mut self, key: impl Into<String>) -> Self {
+        self.credential_key = Some(key.into());
+        self
+    }
+
     /// 编码为 `serde_json::Value`，供 `Notification::to_channel` 直接返回。
     pub fn to_value(&self) -> Value {
         serde_json::to_value(self).expect("FcmMessage is always JSON serializable")
     }
 
-    /// 组装 FCM HTTP v1 `/messages:send` 请求体（`{"message": { ... }}`）。
+    /// 组装 FCM HTTP v1 `/messages:send` 请求体（`{"message": { ... }, "validate_only": true}`）。
     pub(super) fn to_wire_body(&self) -> Result<Value, FcmError> {
-        let token = self.token.trim();
-        if token.is_empty() {
-            return Err(FcmError::InvalidRequest(
-                "fcm message device token must be non-empty".to_owned(),
-            ));
-        }
-        let mut message = Map::new();
-        message.insert("token".to_owned(), Value::String(token.to_owned()));
-        if self.title.is_some() || self.body.is_some() {
-            let mut notification = Map::new();
-            if let Some(title) = &self.title {
-                notification.insert("title".to_owned(), Value::String(title.clone()));
-            }
-            if let Some(body) = &self.body {
-                notification.insert("body".to_owned(), Value::String(body.clone()));
-            }
-            message.insert("notification".to_owned(), Value::Object(notification));
-        }
-        if !self.data.is_empty() {
-            let data = self
-                .data
-                .iter()
-                .map(|(k, v)| (k.clone(), Value::String(v.clone())))
-                .collect();
-            message.insert("data".to_owned(), Value::Object(data));
-        }
-        if let Some(android) = &self.android {
-            message.insert("android".to_owned(), android.clone());
-        }
-        if let Some(apns) = &self.apns {
-            message.insert("apns".to_owned(), apns.clone());
-        }
-        if let Some(webpush) = &self.webpush {
-            message.insert("webpush".to_owned(), webpush.clone());
-        }
-        let mut root = Map::new();
-        root.insert("message".to_owned(), Value::Object(message));
-        Ok(Value::Object(root))
+        wire::to_wire_body(self)
     }
 }

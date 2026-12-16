@@ -206,8 +206,8 @@ fn notify_plugin() -> NotifyPlugin {
 
 ### Web Push 与 FCM 推送通道
 
-- **Web Push（`notify-webpush`）**：基于 `ring` 实现 RFC 8292 P-256 ES256 VAPID JWT 与 RFC 8291 `aes128gcm` 内容加密，按 `WebPushConfig` 构造 `WebPushChannel` 投递 `WebPushMessage`（含 `WebPushSubscription` 与 `WebPushUrgency`）。默认开启公网目标校验防 SSRF，遇 410/404 失效订阅自动调用失效回调并返回 `ChannelOutcome::Dropped`，遇 429/503 携带 `Retry-After` 时返回 `ChannelOutcome::RetryAfter`。
-- **FCM HTTP v1（`notify-fcm`）**：基于 `ring` RS256 签发 Google Service Account JWT 并通过 `ArcSwap` 单飞缓存 OAuth2 访问令牌，按 `FcmConfig` 构造 `FcmChannel` 投递 `FcmMessage`。遇 401 自动强制重刷令牌并重试一次，遇 404/`UNREGISTERED` 自动触发失效回调并返回 `ChannelOutcome::Dropped`，遇 `QUOTA_EXCEEDED` 返回 `RetryAfter` 或可重试限流错误。
+- **Web Push（`notify-webpush`）**：基于 `ring` 实现 RFC 8292 P-256 ES256 VAPID JWT 与 RFC 8291 `aes128gcm` 内容加密，按 `WebPushConfig` 或 `WebPushCredentialResolver` 构造 `WebPushChannel` 投递 `WebPushMessage`（含 `WebPushSubscription`、`WebPushUrgency`、面向 Service Worker 的 `WebPushNotification`、W3C / Safari 18.4+ Declarative Web Push 8030 的 `DeclarativeWebPushNotification` 及可选 `content_type` / `credential_key`），并公开 `WebPushChannel::send` 支持同步单发。默认开启公网目标校验防 SSRF，遇 410/404 失效订阅自动调用失效回调并返回 `ChannelOutcome::Dropped`，遇 429/503 携带 `Retry-After` 时返回 `ChannelOutcome::RetryAfter`。
+- **FCM HTTP v1（`notify-fcm`）**：基于 `ring` RS256 签发 Google Service Account JWT 并按 `credential_key` 维护 `ArcSwap` 单飞 OAuth2 令牌缓存池，按 `FcmConfig` 或 `FcmCredentialResolver` 构造 `FcmChannel` 投递 `FcmMessage`（支持 `FcmTarget::{Token, Topic, Condition}`、`image`、`fcm_options`/`analytics_label`、`validate_only` 与 `credential_key`，兼容旧版 `{"token": "..."}` 载荷），并公开 `FcmChannel::send` 支持同步单发。遇 401 自动强制重刷令牌并重试一次，单设备 token 遇 404/`UNREGISTERED` 自动触发失效回调并返回 `ChannelOutcome::Dropped`，遇 `QUOTA_EXCEEDED` 返回 `RetryAfter` 或可重试限流错误。
 
 ### 邮件通道与大附件
 
