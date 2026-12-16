@@ -3,7 +3,7 @@
 
 use super::hook_runtime::wrap_error_page;
 use super::{Entry, Factory, Shared};
-use crate::fly::i18n::{builtin, msg, text};
+use crate::fly::i18n::{msg, text};
 use crate::fly::ResourceRoutes;
 use crate::sdui::{
     Closure, Color, ComponentBox, Link, LiveComponent, LiveError, MountCtx, RenderCtx, RenderSsr,
@@ -83,7 +83,7 @@ impl Missing {
                 let owner = owner.clone();
                 let label = Closure::new(move |ctx| {
                     let name = owner.label_text(ctx);
-                    builtin().text_with(ctx, "fly-back-to", &[("resource", name.into())])
+                    text(ctx, "fly-back-to", &[("resource", name.into())])
                 });
                 (label, url)
             }

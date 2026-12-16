@@ -80,9 +80,8 @@ fn notifications_follow_the_mounted_locale() {
     let french = RenderCtx::new("p", 0).with_locale(&fr, Some(&app));
     assert_eq!(text(&french, "fly-deleted", &args), "Order supprimé");
     let chinese = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
-    assert_eq!(text(&chinese, "fly-saved", &args), "已保存Order");
+    assert_eq!(text(&chinese, "fly-saved", &args), "已保存 Order");
 }
-
 #[test]
 fn account_errors_have_a_translated_message_matching_their_english_display() {
     use crate::fly::account::AccountError;

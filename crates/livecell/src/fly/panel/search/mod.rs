@@ -109,7 +109,7 @@ pub(super) fn render(ctx: &RenderCtx<'_>, state: &GlobalSearchState) -> SchemaNo
             let builtin = crate::fly::i18n::builtin();
             let separator = builtin.text(ctx, "fly-search-scope-separator");
             let scope = scope.join(&separator).into();
-            builtin.text_with(ctx, "fly-search-placeholder-scope", &[("scope", scope)])
+            crate::fly::i18n::text(ctx, "fly-search-placeholder-scope", &[("scope", scope)])
         })
     };
     RenderedFragment::capture(|sink| {
