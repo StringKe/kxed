@@ -87,7 +87,7 @@ async fn get_trace(
     let Some(record) = state.store.get_for_owner(&viewer.owner_subject, &id) else {
         return Err(StatusCode::NOT_FOUND);
     };
-    Ok(Json(record).into_response())
+    Ok(Json(record.as_ref()).into_response())
 }
 
 async fn clear_traces(
