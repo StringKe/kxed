@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **`client_meta` 新增 CDN 边缘地理头优先回退与 `DeviceTrafficClass` 流量细分（`kxed-plugins`、`kxed`：`client-meta`）**。
+  - `client-meta-ip` 新增 `EdgeGeoOrigin::{Cloudflare, CloudFront}`、`parse_edge_geo_headers`、`resolve_ip_info_with_edge_headers`、`IpInfo::merge_fallback` 与 `AppCtxIp::ip_info_with_edge_headers`，优先采信受信任 Cloudflare/CloudFront 边缘头并按缺失字段自动回退 MMDB（自动忽略 `XX`/`T1` 占位符，默认 `IpInfo` 提取器零破坏）。
+  - `client-meta-device` 新增 `DeviceTrafficClass::{Human, AdCrawler, Preview, Prefetch, Bot}`、`classify_traffic` 与 `classify_traffic_headers`，统一识别广告审核爬虫、社媒链接预览与浏览器预取流量。
+
 - **`object_store` 新增运行时多桶 S3 客户端池、`version_id` 读写删、图片 `VariantFit::Cover`/质量/Singleflight 与轻量魔数嗅探（`kxed-plugins`、`kxed`：`object-store`）**。
   - 新增 `S3ClientPool`（`object-store-s3`），按端点、桶名、样式与凭据指纹提供有界 LRU 缓存及按桶失效能力。
   - `ObjectStoreClient` 新增 `head_version`、`get_version` 与 `delete_version`（版本不匹配拒绝误删并返回 `NotFound`）。

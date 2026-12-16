@@ -1,6 +1,7 @@
-use crate::client_meta::ip::{IpDatabase, IpInfo};
+use crate::client_meta::ip::{resolve_ip_info_with_edge_headers, IpDatabase, IpInfo};
 use axum::extract::{FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
+use axum::http::HeaderMap;
 use kxed_core::{AppCtx, AppErr, ClientIp};
 use std::net::IpAddr;
 
@@ -8,12 +9,33 @@ use std::net::IpAddr;
 pub trait AppCtxIp {
     /// 查询 `ip` 在当前 MMDB 中的记录；地址未命中时返回 `Ok(None)`。
     fn ip_info(&self, ip: IpAddr) -> Result<Option<IpInfo>, AppErr>;
+
+    /// 优先解析受信任 CDN（Cloudflare / CloudFront）边缘头，缺失字段自动回退查询当前 MMDB。
+    fn ip_info_with_edge_headers(
+        &self,
+        headers: &HeaderMap,
+        ip: Option<IpAddr>,
+    ) -> Result<Option<IpInfo>, AppErr>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxIp for C {
     #[track_caller]
     fn ip_info(&self, ip: IpAddr) -> Result<Option<IpInfo>, AppErr> {
         Ok(self.as_ref().require_state::<IpDatabase>()?.lookup(ip)?)
+    }
+
+    #[track_caller]
+    fn ip_info_with_edge_headers(
+        &self,
+        headers: &HeaderMap,
+        ip: Option<IpAddr>,
+    ) -> Result<Option<IpInfo>, AppErr> {
+        let db = self.as_ref().state::<IpDatabase>();
+        Ok(resolve_ip_info_with_edge_headers(
+            headers,
+            db.as_deref(),
+            ip,
+        )?)
     }
 }
 

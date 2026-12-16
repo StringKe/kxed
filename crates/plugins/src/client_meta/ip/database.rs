@@ -17,6 +17,18 @@ pub struct IpInfo {
     pub asn: Option<u32>,
 }
 
+impl IpInfo {
+    /// 保留本实例中已解析的非空字段，仅用 `fallback` 补齐为 `None` 的字段。
+    #[must_use]
+    pub fn merge_fallback(self, fallback: Self) -> Self {
+        Self {
+            country: self.country.or(fallback.country),
+            region: self.region.or(fallback.region),
+            asn: self.asn.or(fallback.asn),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Record<'a> {
     #[serde(borrow, default)]
