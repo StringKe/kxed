@@ -151,13 +151,9 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, parts: &Parts) -> Result<Re
         .extract(&parts.headers, &state.extra_auth_cookies);
     let has_exposed_cookies = !exposed_cookies.is_empty();
     let safe_headers = extract_safe_headers(&parts.headers);
-    #[cfg(feature = "session")]
-    let session = crate::session::Session::from_extensions(&parts.extensions).ok();
-    #[cfg(not(feature = "session"))]
-    let session: Option<()> = None;
     let raw_headers = parts.headers.clone();
 
-    let csrf_token = extract_csrf_token(session).await;
+    let csrf_token = extract_csrf_token(&parts.extensions).await;
 
     let build_id = state.build_id.read().clone();
     let mut ssr_ctx = assemble_default_context(

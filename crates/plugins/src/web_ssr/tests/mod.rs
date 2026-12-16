@@ -11,6 +11,8 @@ use tower::ServiceExt;
 mod bench;
 mod bridge;
 mod cookie;
+#[cfg(feature = "session")]
+mod csrf;
 mod degrade;
 mod origin_and_csp;
 mod rejections;

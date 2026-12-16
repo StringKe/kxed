@@ -57,11 +57,7 @@ pub(crate) async fn serve_index(state: &WebSsrState, parts: &Parts) -> Result<Re
     let exposed_cookies = state
         .cookie_policy
         .extract(&parts.headers, &state.extra_auth_cookies);
-    #[cfg(feature = "session")]
-    let session = crate::session::Session::from_extensions(&parts.extensions).ok();
-    #[cfg(not(feature = "session"))]
-    let session: Option<()> = None;
-    let csrf_token = extract_csrf_token(session).await;
+    let csrf_token = extract_csrf_token(&parts.extensions).await;
     let build_id = state.build_id.read().clone();
     let ssr_ctx = assemble_default_context(
         &app_ctx,
@@ -106,13 +102,24 @@ pub(crate) async fn serve_index(state: &WebSsrState, parts: &Parts) -> Result<Re
     Ok(resp)
 }
 
+/// 新建令牌会写会话：匿名访客因此被下发会话 Cookie，直出页被迫 `private, no-store`。
+/// 所以只有站点要求同步器令牌时才新建，其余情况只读会话里已有的令牌。
 #[cfg(feature = "session")]
-pub(crate) async fn extract_csrf_token(session: Option<crate::session::Session>) -> Option<String> {
-    let session = session?;
-    crate::session::csrf_token(&session).await.ok()
+pub(crate) async fn extract_csrf_token(extensions: &axum::http::Extensions) -> Option<String> {
+    let session = crate::session::Session::from_extensions(extensions).ok()?;
+    let mint = kxed_web_site::SitePolicy::from_extensions(extensions)
+        .is_some_and(|p| p.security.csrf == kxed_web_site::SiteCsrfPolicy::SynchronizerToken);
+    if mint {
+        return crate::session::csrf_token(&session).await.ok();
+    }
+    session
+        .get::<String>(crate::session::CSRF_SESSION_KEY)
+        .await
+        .ok()
+        .flatten()
 }
 
 #[cfg(not(feature = "session"))]
-pub(crate) async fn extract_csrf_token(_session: Option<()>) -> Option<String> {
+pub(crate) async fn extract_csrf_token(_extensions: &axum::http::Extensions) -> Option<String> {
     None
 }

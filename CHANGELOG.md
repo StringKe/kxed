@@ -204,6 +204,8 @@
 
 ### 修复
 
+- **Web SSR 给匿名访客下发会话 Cookie 并禁止缓存（`kxed-plugins`：`web-ssr`）**。直出时每次都取 CSRF 令牌，会话里没有令牌就新建并写入会话，匿名访客每个直出页都拿到会话 `Set-Cookie`，页面被强制成 `private, no-store`。现在只读会话里已有的令牌，只有站点 CSRF 策略为 `SynchronizerToken` 时才新建；默认按 Origin 与 Fetch Metadata 判定 CSRF 的站点，匿名直出页不再下发 Cookie。
+
 - **`ClientOnly` 把子组件创建两遍（`clients/solid`）**。`ClientOnly` 读了两次 `props.children`，Solid 2 下每读一次就重新创建一遍子组件，Google 登录回跳页这类挂载即执行副作用的子组件会跑两次（授权码处理两次、提示条弹两条）。现在只读一次。
 
 - **Web SSR 里 `clearTimeout(undefined)` 抛错导致渲染卡死（`kxed-plugins`：`web-ssr`）**。`clearTimeout`、`clearInterval`、`clearImmediate` 显式收到 `undefined` 或 `null` 时会抛类型转换错误。`onCleanup(() => clearInterval(ticker))` 这类写法在 ticker 没启动时抛错，错误落在框架内部的 promise 回调里没人接，`render` 永不返回，请求等到预算耗尽回 `504` 且没有日志。现在三个函数与浏览器一致，非法 id 一律空操作。
