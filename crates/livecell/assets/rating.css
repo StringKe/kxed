@@ -3,7 +3,7 @@
 /* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，md 不写属性，字段外壳回到 md，lg 容器里的 sm 字段因此仍是 sm。 */
 :root,
 .kxed-field {
-  --kxed-rating-size: var(--kxed-font-size-lg);
+  --kxed-rating-size: var(--kxed-rating-size-md);
   --kxed-rating-half-size: var(--kxed-font-size-sm);
 }
 
@@ -14,7 +14,7 @@
 }
 
 [data-kxed-size="lg"] {
-  --kxed-rating-size: var(--kxed-font-size-xl);
+  --kxed-rating-size: var(--kxed-rating-size-lg);
   --kxed-rating-half-size: var(--kxed-font-size-md);
 }
 

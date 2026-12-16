@@ -125,7 +125,8 @@ body {
   font-size: var(--kxed-font-size-sm);
 }
 
-[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) button:not([class]) {
+/* 只给示例页手写的朴素按钮上样式，字段自带的按钮（repeater、工具栏）按字段自己的样式画。 */
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) button:not([class]):not(.kxed-field *) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -141,7 +142,7 @@ body {
   cursor: pointer;
 }
 
-[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) button:not([class]):hover {
+[data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) button:not([class]):not(.kxed-field *):hover {
   background: var(--kxed-subtle);
 }
 
@@ -225,6 +226,9 @@ body {
 .theme-table { width: 100%; border-collapse: collapse; font-size: var(--kxed-font-size-sm); }
 .theme-table :is(th, td) { padding: var(--kxed-space-2); border-bottom: 1px solid var(--kxed-divider); text-align: start; vertical-align: top; }
 .theme-table code { font-family: var(--kxed-font-mono); font-size: var(--kxed-font-size-xs); }
+
+/* 事件状态是一行 JSON，窄屏下换行，不把页面撑出横向滚动。 */
+#event-state { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 48rem) {
   [data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) {

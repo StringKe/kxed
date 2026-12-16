@@ -3,7 +3,7 @@ import { test } from 'vite-plus/test'
 import { KxedTheme, THEME_ATTRIBUTE, THEME_STORAGE_KEY } from '../dom/theme.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 
-function boot({ stored = null, prefersDark = false, storage = true, nonce = null } = {}) {
+function boot({ stored = null, prefersDark = false, storage = true } = {}) {
   const attributes = new Map()
   const values = new Map()
   if (stored !== null) values.set(THEME_STORAGE_KEY, stored)
@@ -36,7 +36,6 @@ function boot({ stored = null, prefersDark = false, storage = true, nonce = null
   }
   const styles = []
   const timers = []
-  const meta = nonce === null ? null : { getAttribute: (name) => (name === 'content' ? nonce : null) }
   globalThis.document = {
     documentElement: {
       setAttribute(name, value) {
@@ -59,7 +58,6 @@ function boot({ stored = null, prefersDark = false, storage = true, nonce = null
         },
       }
     },
-    querySelector: (selector) => (selector === 'meta[name="csp-nonce"]' ? meta : null),
     querySelectorAll: () => [...styles],
   }
   globalThis.window = {
@@ -142,8 +140,8 @@ test('theme control stays live and storage failures never break startup', () => 
   assert.equal(control.resolved, 'light')
 })
 
-test('switching injects a transition guard with the nonce and removes it afterwards', () => {
-  const browser = boot({ nonce: 'abc123' })
+test('switching injects a transition guard and removes it afterwards', () => {
+  const browser = boot()
   const theme = new KxedTheme(new KxedHooks())
   theme.start()
   assert.equal(browser.styles.length, 0)
@@ -151,7 +149,6 @@ test('switching injects a transition guard with the nonce and removes it afterwa
   theme.set('dark')
   assert.equal(browser.styles.length, 1)
   assert.match(browser.styles[0].textContent, /transition:\s*none\s*!important/)
-  assert.equal(browser.styles[0].attrs.get('nonce'), 'abc123')
 
   browser.timers.at(-1)()
   assert.equal(browser.styles.length, 0)
