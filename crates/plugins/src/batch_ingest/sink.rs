@@ -8,11 +8,41 @@ use serde::Serialize;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+/// 批写目标 [`BatchSink::flush_with_outcome`] 返回的按条回执状态。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BatchItemOutcome {
+    /// 本条已写入或命中下游幂等去重，可以安全确认并销账。
+    Accepted,
+    /// 本条因瞬态原因未落盘，保留在缓冲中仅重试未成功条目。
+    Retryable { message: String },
+    /// 本条被下游业务拒收，立即转入死信而不再重复提交整批。
+    Rejected { message: String },
+}
+
+/// 批写目标 [`BatchSink::flush_with_outcome`] 的批次结论。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BatchOutcome {
+    /// 整批记录全部确认送达。
+    AllAccepted,
+    /// 按输入批次顺序一一对应的逐条回执；长度不足时尾部缺省条目按可重试保留。
+    Partial(Vec<BatchItemOutcome>),
+}
+
 /// 业务实现的异步批写目标。
 #[async_trait]
 pub trait BatchSink<T: Send + 'static>: Send + Sync + 'static {
     /// 将一批攒好的记录异步写入数据库或下游系统。
     async fn flush(&self, ctx: &AppCtx, batch: Vec<T>) -> Result<(), BatchFlushError>;
+
+    /// 带按条回执的批写入口；默认委托给 [`BatchSink::flush`] 并返回 [`BatchOutcome::AllAccepted`]。
+    async fn flush_with_outcome(
+        &self,
+        ctx: &AppCtx,
+        batch: Vec<T>,
+    ) -> Result<BatchOutcome, BatchFlushError> {
+        self.flush(ctx, batch).await?;
+        Ok(BatchOutcome::AllAccepted)
+    }
 
     /// 估算单条记录占用的内存字节数，用于 `max_batch_bytes` 与 `max_buffered_bytes` 水位控制。
     /// 含堆分配字段（如 `String` / `Vec` / `serde_json::Value`）的类型建议覆写此方法。

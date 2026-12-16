@@ -1,0 +1,276 @@
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
+use tokio::sync::{mpsc, oneshot};
+
+use super::DiskSpoolRecord;
+
+enum SqliteCommand {
+    Append {
+        payloads: Vec<String>,
+        reply: oneshot::Sender<Result<Vec<u64>, String>>,
+    },
+    Peek {
+        max_items: usize,
+        max_bytes: usize,
+        reply: oneshot::Sender<Result<Vec<DiskSpoolRecord>, String>>,
+    },
+    Settle {
+        seqs: Vec<u64>,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    Pending {
+        reply: oneshot::Sender<Result<(u64, u64), String>>,
+    },
+    Prune {
+        reply: oneshot::Sender<Result<u64, String>>,
+    },
+}
+
+/// 基于 SQLite WAL 模式的专用单写协程磁盘 Spool，供无中心库配额的边缘节点本地落盘与按序补投。
+#[derive(Clone)]
+pub struct SqliteDiskSpool {
+    tx: mpsc::Sender<SqliteCommand>,
+}
+
+impl SqliteDiskSpool {
+    pub async fn open(dir: &Path, file_name: &str) -> Result<Self, String> {
+        tokio::fs::create_dir_all(dir)
+            .await
+            .map_err(|error| format!("create sqlite spool dir `{}`: {error}", dir.display()))?;
+        let db_path = dir.join(file_name);
+        let url = format!("sqlite://{}?mode=rwc", db_path.display());
+        let mut opt = ConnectOptions::new(url);
+        opt.max_connections(1).min_connections(1);
+        let db = Database::connect(opt)
+            .await
+            .map_err(|error| format!("open sqlite spool `{}`: {error}", db_path.display()))?;
+        init_schema(&db).await?;
+
+        let (tx, rx) = mpsc::channel(2_048);
+        tokio::spawn(run_worker(db, rx));
+        Ok(Self { tx })
+    }
+
+    pub async fn append_batch(&self, payloads: Vec<String>) -> Result<Vec<u64>, String> {
+        let (reply, wait) = oneshot::channel();
+        self.tx
+            .send(SqliteCommand::Append { payloads, reply })
+            .await
+            .map_err(|_| "sqlite spool worker exited".to_owned())?;
+        wait.await
+            .map_err(|_| "sqlite spool worker dropped reply".to_owned())?
+    }
+
+    pub async fn peek_batch(
+        &self,
+        max_items: usize,
+        max_bytes: usize,
+    ) -> Result<Vec<DiskSpoolRecord>, String> {
+        let (reply, wait) = oneshot::channel();
+        self.tx
+            .send(SqliteCommand::Peek {
+                max_items,
+                max_bytes,
+                reply,
+            })
+            .await
+            .map_err(|_| "sqlite spool worker exited".to_owned())?;
+        wait.await
+            .map_err(|_| "sqlite spool worker dropped reply".to_owned())?
+    }
+
+    pub async fn settle(&self, seqs: &[u64]) -> Result<(), String> {
+        if seqs.is_empty() {
+            return Ok(());
+        }
+        let (reply, wait) = oneshot::channel();
+        self.tx
+            .send(SqliteCommand::Settle {
+                seqs: seqs.to_vec(),
+                reply,
+            })
+            .await
+            .map_err(|_| "sqlite spool worker exited".to_owned())?;
+        wait.await
+            .map_err(|_| "sqlite spool worker dropped reply".to_owned())?
+    }
+
+    pub async fn pending_stats(&self) -> Result<(u64, u64), String> {
+        let (reply, wait) = oneshot::channel();
+        self.tx
+            .send(SqliteCommand::Pending { reply })
+            .await
+            .map_err(|_| "sqlite spool worker exited".to_owned())?;
+        wait.await
+            .map_err(|_| "sqlite spool worker dropped reply".to_owned())?
+    }
+
+    /// 清理已送达的历史行，控制边缘节点本地数据库体积。
+    pub async fn prune_delivered(&self) -> Result<u64, String> {
+        let (reply, wait) = oneshot::channel();
+        self.tx
+            .send(SqliteCommand::Prune { reply })
+            .await
+            .map_err(|_| "sqlite spool worker exited".to_owned())?;
+        wait.await
+            .map_err(|_| "sqlite spool worker dropped reply".to_owned())?
+    }
+}
+
+async fn init_schema(db: &DatabaseConnection) -> Result<(), String> {
+    for sql in [
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "CREATE TABLE IF NOT EXISTS kxed_batch_spool (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            payload TEXT NOT NULL,
+            payload_bytes INTEGER NOT NULL,
+            created_at_ms INTEGER NOT NULL,
+            delivered_at_ms INTEGER
+        )",
+        "CREATE INDEX IF NOT EXISTS idx_kxed_batch_spool_pending ON kxed_batch_spool (delivered_at_ms, seq)",
+    ] {
+        db.execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
+            .await
+            .map_err(|error| format!("sqlite spool init failed: {error}"))?;
+    }
+    Ok(())
+}
+
+async fn run_worker(db: DatabaseConnection, mut rx: mpsc::Receiver<SqliteCommand>) {
+    while let Some(command) = rx.recv().await {
+        match command {
+            SqliteCommand::Append { payloads, reply } => {
+                let _ = reply.send(exec_append(&db, payloads).await);
+            }
+            SqliteCommand::Peek {
+                max_items,
+                max_bytes,
+                reply,
+            } => {
+                let _ = reply.send(exec_peek(&db, max_items, max_bytes).await);
+            }
+            SqliteCommand::Settle { seqs, reply } => {
+                let _ = reply.send(exec_settle(&db, &seqs).await);
+            }
+            SqliteCommand::Pending { reply } => {
+                let _ = reply.send(exec_pending(&db).await);
+            }
+            SqliteCommand::Prune { reply } => {
+                let _ = reply.send(exec_prune(&db).await);
+            }
+        }
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+async fn exec_append(db: &DatabaseConnection, payloads: Vec<String>) -> Result<Vec<u64>, String> {
+    let created = now_ms();
+    let mut seqs = Vec::with_capacity(payloads.len());
+    for payload in payloads {
+        let bytes = i64::try_from(payload.len()).unwrap_or(i64::MAX);
+        let stmt = Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO kxed_batch_spool (payload, payload_bytes, created_at_ms) VALUES (?, ?, ?)",
+            [payload.into(), bytes.into(), created.into()],
+        );
+        let res = db
+            .execute_raw(stmt)
+            .await
+            .map_err(|error| format!("sqlite spool insert: {error}"))?;
+        seqs.push(res.last_insert_id());
+    }
+    Ok(seqs)
+}
+
+async fn exec_peek(
+    db: &DatabaseConnection,
+    max_items: usize,
+    max_bytes: usize,
+) -> Result<Vec<DiskSpoolRecord>, String> {
+    let limit = i64::try_from(max_items.max(1)).unwrap_or(i64::MAX);
+    let stmt = Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "SELECT seq, payload, payload_bytes FROM kxed_batch_spool WHERE delivered_at_ms IS NULL ORDER BY seq ASC LIMIT ?",
+        [limit.into()],
+    );
+    let rows = db
+        .query_all_raw(stmt)
+        .await
+        .map_err(|error| format!("sqlite spool query: {error}"))?;
+    let mut records = Vec::with_capacity(rows.len());
+    let mut total_bytes = 0_usize;
+    for row in rows {
+        let seq: i64 = row
+            .try_get("", "seq")
+            .map_err(|error| format!("sqlite spool seq: {error}"))?;
+        let payload: String = row
+            .try_get("", "payload")
+            .map_err(|error| format!("sqlite spool payload: {error}"))?;
+        let len: i64 = row
+            .try_get("", "payload_bytes")
+            .map_err(|error| format!("sqlite spool bytes: {error}"))?;
+        let len = usize::try_from(len).unwrap_or(payload.len());
+        if !records.is_empty() && total_bytes.saturating_add(len) > max_bytes {
+            break;
+        }
+        total_bytes = total_bytes.saturating_add(len);
+        records.push(DiskSpoolRecord {
+            seq: u64::try_from(seq).unwrap_or(0),
+            payload,
+            payload_bytes: len,
+        });
+    }
+    Ok(records)
+}
+
+async fn exec_settle(db: &DatabaseConnection, seqs: &[u64]) -> Result<(), String> {
+    let delivered = now_ms();
+    for &seq in seqs {
+        let stmt = Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "UPDATE kxed_batch_spool SET delivered_at_ms = ? WHERE seq = ? AND delivered_at_ms IS NULL",
+            [delivered.into(), (seq as i64).into()],
+        );
+        db.execute_raw(stmt)
+            .await
+            .map_err(|error| format!("sqlite spool settle: {error}"))?;
+    }
+    Ok(())
+}
+
+async fn exec_pending(db: &DatabaseConnection) -> Result<(u64, u64), String> {
+    let stmt = Statement::from_string(
+        DbBackend::Sqlite,
+        "SELECT COUNT(*) AS cnt, COALESCE(SUM(payload_bytes), 0) AS bytes FROM kxed_batch_spool WHERE delivered_at_ms IS NULL",
+    );
+    let Some(row) = db
+        .query_one_raw(stmt)
+        .await
+        .map_err(|error| format!("sqlite spool pending: {error}"))?
+    else {
+        return Ok((0, 0));
+    };
+    let cnt: i64 = row.try_get("", "cnt").unwrap_or(0);
+    let bytes: i64 = row.try_get("", "bytes").unwrap_or(0);
+    Ok((u64::try_from(cnt).unwrap_or(0), u64::try_from(bytes).unwrap_or(0)))
+}
+
+async fn exec_prune(db: &DatabaseConnection) -> Result<u64, String> {
+    let stmt = Statement::from_string(
+        DbBackend::Sqlite,
+        "DELETE FROM kxed_batch_spool WHERE delivered_at_ms IS NOT NULL",
+    );
+    let res = db
+        .execute_raw(stmt)
+        .await
+        .map_err(|error| format!("sqlite spool prune: {error}"))?;
+    Ok(res.rows_affected())
+}

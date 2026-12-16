@@ -122,7 +122,7 @@ async fn main() -> kxed::Result<()> {
 
 | 键 | 缺省 | 范围与含义 |
 | --- | ---: | --- |
-| `batch_ingest.backend` | `memory` | 缓冲后端：`memory`（进程内有界缓冲）或 `redis`（Redis Streams 持久化缓冲） |
+| `batch_ingest.backend` | `memory` | 缓冲后端：`memory`（进程内有界缓冲）、`disk_spool`（本地磁盘 Spool）或 `redis`（Redis Streams 持久化缓冲） |
 | `batch_ingest.max_batch_items` | `500` | 单批最大记录条数，范围 `1..=100000` |
 | `batch_ingest.max_batch_bytes` | `1048576`（1 MiB） | 单批最大估算字节数，范围 `64..=256 MiB` |
 | `batch_ingest.flush_interval` | `500ms` | 定时刷批最大等待间隔，范围 `1ms..=5m` |

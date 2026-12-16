@@ -46,6 +46,8 @@ pub enum BatchIngestBackendKind {
     /// 基于共享 Redis / Valkey Streams 的持久化缓冲，支持多实例崩溃接管（支持 `valkey` 别名）。
     #[serde(alias = "valkey")]
     Redis,
+    /// 基于本地磁盘 Spool（group-commit JSONL 或 SQLite WAL）的持久化缓冲，适合边缘节点离线耐受。
+    DiskSpool,
 }
 
 /// 有界缓冲队列满载时的背压策略。

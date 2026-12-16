@@ -1,5 +1,6 @@
 //! 单管道覆写选项 [`BatchPipelineOptions`] 及其与全局 [`BatchIngestConfig`] 的合并逻辑。
 
+use crate::batch_ingest::disk_spool::DiskSpoolOptions;
 use super::{
     check_batch_ingest_config, BackpressurePolicy, BatchIngestBackendKind, BatchIngestConfig,
     DeadLetterPolicy,
@@ -28,6 +29,7 @@ pub struct BatchPipelineOptions {
     pub redis_consumer_group: Option<String>,
     pub redis_claim_idle_timeout: Option<Duration>,
     pub redis_poll_interval: Option<Duration>,
+    pub disk_spool: Option<DiskSpoolOptions>,
 }
 
 impl BatchPipelineOptions {
@@ -140,6 +142,14 @@ impl BatchPipelineOptions {
     #[must_use]
     pub fn with_redis_poll_interval(mut self, interval: Duration) -> Self {
         self.redis_poll_interval = Some(interval);
+        self
+    }
+
+    /// 指定本地磁盘 Spool 参数并将本管道后端切换为 [`BatchIngestBackendKind::DiskSpool`]。
+    #[must_use]
+    pub fn with_disk_spool(mut self, options: DiskSpoolOptions) -> Self {
+        self.backend = Some(BatchIngestBackendKind::DiskSpool);
+        self.disk_spool = Some(options);
         self
     }
 

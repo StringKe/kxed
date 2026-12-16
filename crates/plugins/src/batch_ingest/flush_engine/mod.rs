@@ -3,11 +3,14 @@
 mod dead_letter;
 #[cfg(test)]
 mod dead_letter_tests;
+mod partial;
 
 use crate::batch_ingest::metrics::PipelineCounters;
 use crate::batch_ingest::{
-    BatchDeadLetterSink, BatchFlushError, BatchIngestConfig, BatchSink, DeadLetterKind,
+    BatchDeadLetterSink, BatchFlushError, BatchIngestConfig, BatchOutcome, BatchSink,
+    DeadLetterKind,
 };
+use partial::{record_accepted, split_partial_outcomes};
 use kxed_core::AppCtx;
 use kxed_utils::retry::{BackoffPolicy, JitterMode, Retryable};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -121,17 +124,10 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                 self.config.max_retries
             };
             match self
-                .flush_sub_batch(items, max_retries, drain_deadline)
+                .flush_sub_batch(items, max_retries, drain_deadline, &mut outcome)
                 .await
             {
-                SubBatchResult::Ok(flushed) => {
-                    outcome.flushed_items += flushed.len();
-                    for entry in flushed {
-                        if let Some(id) = entry.record_id {
-                            outcome.ackable_ids.push(id);
-                        }
-                    }
-                }
+                SubBatchResult::Ok(flushed) => record_accepted(flushed, &mut outcome),
                 SubBatchResult::Poisoned {
                     mut items,
                     message,
@@ -209,9 +205,10 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
 
     async fn flush_sub_batch(
         &self,
-        items: Vec<TrackedItem<T>>,
+        mut items: Vec<TrackedItem<T>>,
         max_retries: u32,
         drain_deadline: Option<Instant>,
+        outcome: &mut FlushOutcome,
     ) -> SubBatchResult<T> {
         let backoff = BackoffPolicy::new(self.config.initial_backoff, self.config.max_backoff)
             .with_jitter(JitterMode::Equal);
@@ -219,14 +216,56 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
         loop {
             let raw_items: Vec<T> = items.iter().map(|entry| entry.item.clone()).collect();
             let started = Instant::now();
-            let result = self.sink.flush(&self.ctx, raw_items).await;
+            let result = self.sink.flush_with_outcome(&self.ctx, raw_items).await;
             let elapsed = started.elapsed();
             match result {
-                Ok(()) => {
+                Ok(BatchOutcome::AllAccepted) => {
                     let count = items.len();
                     self.counters
                         .record_flush_outcome("ok", elapsed, count as u64);
                     return SubBatchResult::Ok(items);
+                }
+                Ok(BatchOutcome::Partial(per_item)) => {
+                    let split = split_partial_outcomes(items, per_item);
+                    if !split.accepted.is_empty() {
+                        let count = split.accepted.len() as u64;
+                        self.counters.record_flush_outcome("ok", elapsed, count);
+                        record_accepted(split.accepted, outcome);
+                    }
+                    for (entry, message) in split.rejected {
+                        self.dead_letter_tracked(
+                            vec![entry],
+                            DeadLetterKind::Poisoned,
+                            &message,
+                            attempt + 1,
+                            outcome,
+                        )
+                        .await;
+                    }
+                    if split.retryable.is_empty() {
+                        return SubBatchResult::Ok(Vec::new());
+                    }
+                    items = split.retryable;
+                    let message = split
+                        .retry_message
+                        .unwrap_or_else(|| "partial batch retryable failure".to_owned());
+                    let delay = backoff.delay_for_attempt(attempt, self.next_unit_random());
+                    let next_delay = clamp_delay_for_drain(delay, drain_deadline);
+                    if attempt < max_retries && next_delay.is_some() {
+                        let wait = next_delay.unwrap_or(Duration::ZERO);
+                        self.counters.record_flush_outcome("retry", elapsed, 0);
+                        if !wait.is_zero() {
+                            tokio::time::sleep(wait).await;
+                        }
+                        attempt += 1;
+                        continue;
+                    }
+                    self.counters.record_flush_outcome("exhausted", elapsed, 0);
+                    return SubBatchResult::RetriesExhausted {
+                        items,
+                        message,
+                        attempts: attempt + 1,
+                    };
                 }
                 Err(BatchFlushError::Poisoned { message }) => {
                     self.counters.record_flush_outcome("poisoned", elapsed, 0);

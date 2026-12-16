@@ -1,5 +1,6 @@
 //! 强类型攒批提交句柄 [`BatchIngester<T>`] 与面向全局运行时的类型擦除管道抽象。
 
+use crate::batch_ingest::disk_spool::DiskSpoolPipeline;
 use crate::batch_ingest::memory_pipeline::MemoryPipeline;
 use crate::batch_ingest::metrics::BatchIngestMetricsSnapshot;
 #[cfg(feature = "batch-ingest-redis")]
@@ -11,9 +12,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
-/// 单个具名强类型管道的底层运行时枚举（内存有界缓冲或 Redis Streams 持久化缓冲）。
+/// 单个具名强类型管道的底层运行时枚举（内存有界缓冲、本地磁盘 Spool 或 Redis Streams）。
 pub(crate) enum PipelineRuntime<T: Clone + Send + 'static> {
     Memory(MemoryPipeline<T>),
+    DiskSpool(Box<DiskSpoolPipeline<T>>),
     #[cfg(feature = "batch-ingest-redis")]
     Redis(RedisStreamPipeline<T>),
 }
@@ -22,6 +24,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) fn name(&self) -> &str {
         match self {
             Self::Memory(pipeline) => pipeline.name(),
+            Self::DiskSpool(pipeline) => pipeline.name(),
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.name(),
         }
@@ -30,6 +33,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) fn drain_timeout(&self) -> Duration {
         match self {
             Self::Memory(pipeline) => pipeline.drain_timeout(),
+            Self::DiskSpool(pipeline) => pipeline.drain_timeout(),
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.drain_timeout(),
         }
@@ -38,6 +42,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) fn is_draining(&self) -> bool {
         match self {
             Self::Memory(pipeline) => pipeline.is_draining(),
+            Self::DiskSpool(pipeline) => pipeline.is_draining(),
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.is_draining(),
         }
@@ -46,6 +51,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) fn snapshot(&self) -> BatchIngestMetricsSnapshot {
         match self {
             Self::Memory(pipeline) => pipeline.snapshot(),
+            Self::DiskSpool(pipeline) => pipeline.snapshot(),
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.snapshot(),
         }
@@ -54,6 +60,10 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) fn try_enqueue_batch(&self, items: Vec<T>) -> Result<(), BatchIngestError> {
         match self {
             Self::Memory(pipeline) => pipeline.try_enqueue_batch(items),
+            Self::DiskSpool(_) => Err(BatchIngestError::BackendUnavailable {
+                pipeline: self.name().to_owned(),
+                message: "disk spool backend requires async enqueue".to_owned(),
+            }),
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(_) => Err(BatchIngestError::BackendUnavailable {
                 pipeline: self.name().to_owned(),
@@ -70,6 +80,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     ) -> Result<(), BatchIngestError> {
         match self {
             Self::Memory(pipeline) => pipeline.enqueue_batch(items, deadline, cancellation).await,
+            Self::DiskSpool(pipeline) => pipeline.enqueue_batch(items, deadline, cancellation).await,
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.enqueue_batch(items, deadline, cancellation).await,
         }
@@ -78,6 +89,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) async fn flush(&self) -> Result<(), BatchIngestError> {
         match self {
             Self::Memory(pipeline) => pipeline.flush().await,
+            Self::DiskSpool(pipeline) => pipeline.flush().await,
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.flush().await,
         }
@@ -86,6 +98,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) fn begin_drain(&self) {
         match self {
             Self::Memory(pipeline) => pipeline.begin_drain(),
+            Self::DiskSpool(pipeline) => pipeline.begin_drain(),
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.begin_drain(),
         }
@@ -94,6 +107,7 @@ impl<T: Clone + Send + 'static> PipelineRuntime<T> {
     pub(crate) async fn drain_by(&self, deadline: Instant) -> Result<(), BatchIngestError> {
         match self {
             Self::Memory(pipeline) => pipeline.drain_by(deadline).await,
+            Self::DiskSpool(pipeline) => pipeline.drain_by(deadline).await,
             #[cfg(feature = "batch-ingest-redis")]
             Self::Redis(pipeline) => pipeline.drain_by(deadline).await,
         }

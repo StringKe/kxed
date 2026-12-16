@@ -1,9 +1,11 @@
 pub use kxed_plugins::batch_ingest::{
     batch_ingest_error_of, validate_pipeline_name, AppCtxBatchIngest, BackpressurePolicy,
-    BatchDeadLetterSink, BatchFlushError, BatchIngestBackendKind, BatchIngestCapability,
-    BatchIngestConfig, BatchIngestError, BatchIngestMetricsSnapshot, BatchIngestPlugin,
-    BatchIngestService, BatchIngester, BatchPipelineOptions, BatchPipelineSpec, BatchRecordCodec,
-    BatchSink, DeadLetterKind, DeadLetterPolicy, DeadLetterReason, JsonRecordCodec,
+    BatchDeadLetterSink, BatchDeliveryMode, BatchFlushError, BatchIngestBackendKind,
+    BatchIngestCapability, BatchIngestConfig, BatchIngestError, BatchIngestMetricsSnapshot,
+    BatchIngestPlugin, BatchIngestService, BatchIngester, BatchItemOutcome, BatchOutcome,
+    BatchPipelineOptions, BatchPipelineSpec, BatchRecordCodec, BatchSink, DeadLetterKind,
+    DeadLetterPolicy, DeadLetterReason, DiskSpoolMetricsSnapshot, DiskSpoolMode, DiskSpoolOptions,
+    DiskSpoolPipeline, DiskSpoolRecord, JsonRecordCodec, JsonlDiskSpool, JsonlRecoveryReport,
     DEFAULT_DRAIN_TIMEOUT, DEFAULT_FLUSH_INTERVAL, DEFAULT_INITIAL_BACKOFF, DEFAULT_MAX_BACKOFF,
     DEFAULT_MAX_BATCH_BYTES, DEFAULT_MAX_BATCH_ITEMS, DEFAULT_MAX_BUFFERED_BYTES,
     DEFAULT_MAX_BUFFERED_ITEMS, DEFAULT_MAX_RETRIES, DEFAULT_REDIS_CLAIM_IDLE_TIMEOUT,
@@ -12,6 +14,9 @@ pub use kxed_plugins::batch_ingest::{
     METRIC_BUFFERED_ITEMS, METRIC_DEAD_LETTER_TOTAL, METRIC_ENQUEUE_TOTAL,
     METRIC_FLUSH_DURATION_SECONDS, METRIC_FLUSH_TOTAL,
 };
+#[cfg(feature = "seaorm-sqlite")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-sqlite")))]
+pub use kxed_plugins::batch_ingest::SqliteDiskSpool;
 #[cfg(feature = "batch-ingest-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "batch-ingest-redis")))]
 pub use kxed_plugins::batch_ingest::{

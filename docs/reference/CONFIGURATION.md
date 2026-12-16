@@ -956,7 +956,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | 默认值或合同 |
 |---|---|
-| `batch_ingest.backend` | `"memory"`；缓冲后端，可选 `"memory"`（进程内内存）或 `"redis"`（需 `batch-ingest-redis`） |
+| `batch_ingest.backend` | `"memory"`；缓冲后端，可选 `"memory"`（进程内内存）、`"disk_spool"`（本地磁盘 Spool）或 `"redis"`（需 `batch-ingest-redis`） |
 | `batch_ingest.max_batch_items` | `500`；单批最大条目数触发阈值，范围 `1..=100000` |
 | `batch_ingest.max_batch_bytes` | `1048576`（1MiB）；单批最大估算字节触发阈值，范围 `64..=268435456` |
 | `batch_ingest.flush_interval` | `"500ms"`；最长等待刷批周期，范围 `1ms..=5m` |

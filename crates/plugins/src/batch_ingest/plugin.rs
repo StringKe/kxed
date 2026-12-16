@@ -1,8 +1,7 @@
 //! `BatchIngestPlugin` 生命周期实现：多管道注册、配置预检、多实例内存告警、启动装配与停机有界排空。
 
 use crate::batch_ingest::config::validate_pipeline_name;
-use crate::batch_ingest::memory_pipeline::MemoryPipeline;
-use crate::batch_ingest::pipeline::{ErasedPipeline, PipelineRuntime};
+use crate::batch_ingest::factory::{PipelineFactory, TypedPipelineFactory};
 use crate::batch_ingest::{
     BatchIngestBackendKind, BatchIngestConfig, BatchIngestService, BatchPipelineSpec, BatchSink,
     DeadLetterPolicy,
@@ -15,7 +14,6 @@ use kxed_core::{AppCtx, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
 use std::time::Instant;
 
 /// 声明高吞吐攒批管道能力已就绪的插件能力标记。
@@ -23,102 +21,6 @@ use std::time::Instant;
 pub struct BatchIngestCapability;
 
 impl PluginCapability for BatchIngestCapability {}
-
-trait PipelineFactory: Send + Sync {
-    fn name(&self) -> &str;
-
-    fn has_codec(&self) -> bool;
-
-    fn has_dead_letter(&self) -> bool;
-
-    fn resolve_config(&self, base: &BatchIngestConfig) -> Result<BatchIngestConfig, String>;
-
-    fn build(
-        &self,
-        base: &BatchIngestConfig,
-        ctx: &PluginRun,
-        app_ctx: AppCtx,
-    ) -> PluginResult<(Arc<dyn ErasedPipeline>, BatchIngestBackendKind)>;
-}
-
-struct TypedPipelineFactory<T: Clone + Send + 'static> {
-    spec: BatchPipelineSpec<T>,
-}
-
-impl<T: Clone + Send + 'static> PipelineFactory for TypedPipelineFactory<T> {
-    fn name(&self) -> &str {
-        &self.spec.name
-    }
-
-    fn has_codec(&self) -> bool {
-        self.spec.codec.is_some()
-    }
-
-    fn has_dead_letter(&self) -> bool {
-        self.spec.dead_letter.is_some()
-    }
-
-    fn resolve_config(&self, base: &BatchIngestConfig) -> Result<BatchIngestConfig, String> {
-        self.spec.options.resolve(base)
-    }
-
-    fn build(
-        &self,
-        base: &BatchIngestConfig,
-        ctx: &PluginRun,
-        app_ctx: AppCtx,
-    ) -> PluginResult<(Arc<dyn ErasedPipeline>, BatchIngestBackendKind)> {
-        let config = self.spec.options.resolve(base).map_err(|message| {
-            PluginError::config(format!("batch_ingest `{}`: {message}", self.spec.name))
-        })?;
-        match config.backend {
-            BatchIngestBackendKind::Memory => {
-                let pipeline = MemoryPipeline::spawn(
-                    self.spec.name.clone(),
-                    config,
-                    Arc::clone(&self.spec.sink),
-                    self.spec.dead_letter.clone(),
-                    app_ctx,
-                );
-                let runtime: Arc<dyn ErasedPipeline> = Arc::new(PipelineRuntime::Memory(pipeline));
-                Ok((runtime, BatchIngestBackendKind::Memory))
-            }
-            BatchIngestBackendKind::Redis => build_redis_pipeline(&self.spec, config, ctx, app_ctx),
-        }
-    }
-}
-
-#[cfg(feature = "batch-ingest-redis")]
-fn build_redis_pipeline<T: Clone + Send + 'static>(
-    spec: &BatchPipelineSpec<T>,
-    config: BatchIngestConfig,
-    ctx: &PluginRun,
-    app_ctx: AppCtx,
-) -> PluginResult<(Arc<dyn ErasedPipeline>, BatchIngestBackendKind)> {
-    let pool = ctx.require_state::<crate::redis::RedisPool>()?;
-    let pipeline = crate::batch_ingest::redis_buffer::RedisStreamPipeline::spawn_with_pool(
-        config,
-        (*pool).clone(),
-        spec,
-        app_ctx,
-    )
-    .map_err(|error| PluginError::config(error.to_string()))?;
-    let runtime: Arc<dyn ErasedPipeline> = Arc::new(PipelineRuntime::Redis(pipeline));
-    Ok((runtime, BatchIngestBackendKind::Redis))
-}
-
-#[cfg(not(feature = "batch-ingest-redis"))]
-fn build_redis_pipeline<T: Clone + Send + 'static>(
-    spec: &BatchPipelineSpec<T>,
-    _config: BatchIngestConfig,
-    _ctx: &PluginRun,
-    _app_ctx: AppCtx,
-) -> PluginResult<(Arc<dyn ErasedPipeline>, BatchIngestBackendKind)> {
-    Err(PluginError::config(format!(
-        "batch_ingest pipeline `{}` requires the kxed feature `batch-ingest-redis` or `cluster-backends` (kxed-plugins feature `batch-ingest-redis`) for redis backend",
-        spec.name
-    )))
-}
 
 /// 高吞吐通用攒批管道插件，支持在同应用内注册多个具名独立管道并编排优雅停机有界排空。
 #[derive(Default)]
@@ -142,7 +44,7 @@ impl BatchIngestPlugin {
         self.with_pipeline_spec(BatchPipelineSpec::new(name, sink))
     }
 
-    /// 注册一条自带 JSON 编解码器的具名攒批管道，可在内存与 `batch-ingest-redis` 后端间按配置无缝切换。
+    /// 注册一条自带 JSON 编解码器的具名攒批管道，可在内存、本地磁盘 Spool 与 `batch-ingest-redis` 后端间无缝切换。
     #[must_use]
     pub fn with_durable_pipeline<T: Clone + Serialize + DeserializeOwned + Send + 'static>(
         self,
@@ -241,6 +143,13 @@ impl Plugin for BatchIngestPlugin {
                     )));
                 }
             }
+            if resolved.backend == BatchIngestBackendKind::DiskSpool
+                && (!factory.has_codec() || !factory.has_disk_spool())
+            {
+                return Err(PluginError::config(format!(
+                    "batch_ingest pipeline `{name}` using disk_spool backend requires a codec and DiskSpoolOptions"
+                )));
+            }
         }
         Ok(())
     }
@@ -260,7 +169,7 @@ impl Plugin for BatchIngestPlugin {
         let mut pipelines = HashMap::with_capacity(self.factories.len());
         let mut memory_pipelines = Vec::new();
         for factory in &self.factories {
-            let (runtime, backend) = factory.build(&base, &ctx, app_ctx.clone())?;
+            let (runtime, backend) = factory.build(&base, &ctx, app_ctx.clone()).await?;
             if backend == BatchIngestBackendKind::Memory {
                 memory_pipelines.push(factory.name().to_owned());
             }

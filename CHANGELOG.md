@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **`BatchIngest` 本地 `DiskSpool` 后端、`BatchOutcome::Partial` 按条回执与 Live/Backfill 双速切换（`kxed-plugins`、`kxed`：`batch-ingest`）**。
+  - 新增 `BatchOutcome::{AllAccepted, Partial}` 与 `BatchItemOutcome::{Accepted, Retryable, Rejected}`，并在 `BatchSink` 新增默认方法 `flush_with_outcome`（不破坏既有 `BatchSink::flush` 实现）；`FlushEngine` 支持按条确认已成功条目、仅重试可重试条目并将拒收条目送入死信。
+  - 新增 `BatchIngestBackendKind::DiskSpool`、`DiskSpoolPipeline`、`DiskSpoolOptions`、`DiskSpoolMode::{Jsonl, Sqlite}`、`DiskSpoolRecord`、`DiskSpoolMetricsSnapshot`、`BatchDeliveryMode::{Live, Backfill}`、`JsonlDiskSpool`、`JsonlRecoveryReport` 与（`seaorm-sqlite` 下）`SqliteDiskSpool`，支持 5ms group-commit fsync、段文件轮换与销账清理、重启恢复跳过损坏行及按积压水位自动切换 Live/Backfill 投递速率。
+
 - **分布式固定槽位公平分片租约池（`kxed-plugins`、`kxed`：`redis`）**。
   - 在 `kxed::plugins::redis` 新增 `SlotLeasePool`、`SlotLeaseOptions`、`SlotLease`、`SlotLeaseReleaseReason`、`SlotPoolHeartbeat`、`SlotLeaseError`、`SlotLeaseStore`、`SlotLeaseFuture`、`MemorySlotLeaseStore` 与 `RedisSlotLeaseStore`。
   - 支持固定 `0..slot_count` 槽位 `ceil(N / alive)` 公平上限、单调递增 `epoch` 护栏、本地 `local_deadline < lease_duration` 提前主动断连防双活、超额仅让出最高槽位重平衡及死节点互斥接管。
