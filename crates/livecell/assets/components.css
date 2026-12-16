@@ -208,6 +208,8 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  /* field-shell 给 .kxed-field 设了 align-content: start，被撑高的布尔字段会让控件贴顶。 */
+  align-content: center;
   gap: var(--kxed-space-1) var(--kxed-space-3);
 }
 

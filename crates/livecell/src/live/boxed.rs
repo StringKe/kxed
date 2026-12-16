@@ -12,6 +12,7 @@ trait ErasedLiveComponent: Send + 'static {
     fn title(&self) -> Option<String>;
     fn heading(&self) -> Option<String>;
     fn subheading(&self) -> Option<String>;
+    fn parent_label(&self) -> Option<String>;
     fn status(&self) -> Option<u16>;
     fn head(&self) -> Vec<HeadTag>;
     fn push_transport(&self) -> Option<crate::PushTransport>;
@@ -61,6 +62,10 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
 
     fn subheading(&self) -> Option<String> {
         LiveComponent::subheading(self)
+    }
+
+    fn parent_label(&self) -> Option<String> {
+        LiveComponent::parent_label(self)
     }
 
     fn status(&self) -> Option<u16> {
@@ -166,6 +171,10 @@ impl ComponentBox {
 
     pub fn subheading(&self) -> Option<String> {
         ErasedLiveComponent::subheading(&*self.0)
+    }
+
+    pub fn parent_label(&self) -> Option<String> {
+        ErasedLiveComponent::parent_label(&*self.0)
     }
 
     pub fn status(&self) -> Option<u16> {

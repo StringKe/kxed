@@ -33,6 +33,11 @@ pub trait LiveComponent: Send + 'static {
         None
     }
 
+    /// 面包屑里上一级记录页的名称，页面 mount 取回记录后才有；`None` 时外壳保留按路由拼的通用名。
+    fn parent_label(&self) -> Option<String> {
+        None
+    }
+
     /// 首屏响应的 HTTP 状态码，缺省 200。页面不存在这类整页结论返回 404，爬虫与监控才不把它当成正常页面。
     /// 页面仍照常挂载并带着会话，只有首屏响应的状态码变化；不在 400 到 599 之间的值按 200 处理。
     fn status(&self) -> Option<u16> {

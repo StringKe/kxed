@@ -165,6 +165,12 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         self.page.current_subheading().map(str::to_string)
     }
 
+    /// 详情页的页头就是记录名，面包屑的详情一段与它同名；取不回记录时不给，外壳退回通用名。
+    fn parent_label(&self) -> Option<String> {
+        (self.error.is_none() && !self.record.is_null())
+            .then(|| R::record_label(&self.record, &self.language))
+    }
+
     /// 每次 mount 都重新取回记录：Initial、Navigate 与 Remount 都不依赖上一个进程的内存。
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         let reason = ctx.reason();

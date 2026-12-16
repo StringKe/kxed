@@ -69,8 +69,9 @@ impl PanelPage {
             {
                 breadcrumb = breadcrumb.link_at(owner, list);
             }
-            if let Some((label, url)) = &self.middle {
-                breadcrumb = breadcrumb.item(label.clone(), url.clone());
+            if let Some((generic, url)) = &self.middle {
+                let label = self.inner.as_ref().and_then(|inner| inner.parent_label());
+                breadcrumb = breadcrumb.item(label.unwrap_or_else(|| generic.clone()), url.clone());
             }
             breadcrumb = breadcrumb.text(current);
         }

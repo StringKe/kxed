@@ -62,5 +62,26 @@ async fn an_edit_opened_from_the_detail_links_the_detail_between_list_and_edit()
         .find(&format!("href=\"/admin/notes/1?{LIST}\""))
         .expect("detail segment");
     assert!(list < detail, "{trail}");
-    assert!(trail[detail..].contains(">Note details</a>"), "{trail}");
+    assert!(trail[detail..].contains(">First note</a>"), "{trail}");
+    assert!(!trail.contains("Note details"), "{trail}");
+}
+
+#[tokio::test]
+async fn the_detail_segment_falls_back_to_the_generic_name_when_the_record_is_missing() {
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+        .resource(Notes::seed())
+        .register(&runtime)
+        .unwrap();
+    let html = runtime
+        .mount(
+            "/admin/notes/99/edit",
+            Some("from=view"),
+            Viewer::authenticated("alice"),
+        )
+        .await
+        .unwrap()
+        .html;
+    let html = crate::fly::strip_kx_anchors(&html);
+    assert!(breadcrumb(&html).contains(">Note details</a>"), "{html}");
 }

@@ -247,6 +247,7 @@ fn choices() {
 
 - **`Rating`** 渲染 `role="radiogroup"`，字段值为分数字符串（如 `"3.5"`）。支持 `count(u16)`（默认 5）、`allow_half()`、`allow_clear()`、`color(Color)`、`size(Size)`，设为 `readonly()` 时输出静态 `role="img"`。`allow_half()` 把同一颗星裁成两半：每颗星的起始一半取 n - 0.5，结束一半取 n，悬停任一半整颗星放大；只读态的半颗星是空星上叠一颗只露起始一半的实心星。
 - **`SegmentedControl`** 单选分段控件，支持 `SegmentedOption::icon(PreEscaped<String>)`、单项 `disabled()`/`disabled_if(...)`、`full_width()` 与 `size(Size)`。
+- **`Toggle` 与 `Checkbox` 在多列 `Grid` 里** 没有顶部标题，与带标题的输入框同排时沉到格底并撑到输入框高度，控件行与输入框垂直居中对齐，行间距与普通字段相同。
 - **`Chip` 与 `ChipGroup`** 药丸开关与选项组（样式见 `chip.css`）。`Chip` 为单个布尔勾选，`ChipGroup` 默认单选，`multiple()` 切换为多选。
 
 ### 日期字段
