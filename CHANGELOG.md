@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **通用厂商无关 SMS 底座与 Outbox 桥接（`kxed-plugins`、`kxed`：`notify`）**。新增 `SmsProvider` trait（`SmsSendFuture`、`SmsMessage`、三态 `SmsOutcome::{Accepted, Rejected, Uncertain}`、`SmsReceipt` 与 `SmsError`）与 `SmsChannel<P>` 桥接层：同步 OTP 场景直调 `SmsProvider::send` / `SmsChannel::send`，异步通知经 `SmsChannel<P>` 接入 `NotifyPlugin` Outbox（自动注入 `notify-<outbox_id>` 幂等键）；`SmsOutcome::Uncertain` 与 `SmsError::Uncertain` 固定按 `FailureClass::Settled` 移入死信并支持 `on_uncertain` 回调，严禁触发 Retry 导致重复发短信。
+
 - **通知延迟投递、批量写入、退避抖动、可靠性修复与 Fly 通知运维面板（`kxed-plugins`、`kxed-livecell`、`kxed`：`notify`、`outbox`、`livecell-fly`）**。
   - **延迟与批量投递**：`Notify` 新增 `.deliver_at(DateTimeUtc)` / `.delay(Duration)`（零 schema 变更直接写入 outbox `lease_until`）；新增 `AppCtxNotify::notify_many` / `NotifyStore::notify_many`（`NotifyMany`）支持分块 multi-row INSERT 原子批量落库。
   - **可靠性与上下文修复**：`BackoffSchedule` 新增 `.with_jitter(JitterMode)` 与确定性采样方法；修复 `Settle` 按 `(退避分组, 错误原因)` 分组写入，不再覆盖同组其他行的 `last_error`；`WebPushChannel` 与 `FcmChannel` 新增 `on_invalid_subscription_with_delivery` / `on_invalid_token_with_delivery` 传入 `ChannelDelivery`（保留旧回调兼容）；`NotifyStore::migrations_for(tables)` 对非默认表前缀派生唯一迁移名避免同库冲突；清理已不存在的 `notify recipient update` 文案。

@@ -45,6 +45,7 @@ mod plugin;
 mod relay;
 mod send;
 mod send_many;
+mod sms;
 #[cfg(all(feature = "notify", feature = "mail"))]
 mod smtp;
 mod store;
@@ -83,6 +84,7 @@ pub use plugin::{NotifyCapability, NotifyPlugin};
 pub use relay::{NotifyRelay, RelayReport};
 pub use send::{Notify, Sent};
 pub use send_many::NotifyMany;
+pub use sms::{SmsChannel, SmsError, SmsMessage, SmsOutcome, SmsProvider, SmsReceipt, SmsSendFuture};
 #[cfg(all(feature = "notify", feature = "mail"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "notify", feature = "mail"))))]
 pub use smtp::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};
