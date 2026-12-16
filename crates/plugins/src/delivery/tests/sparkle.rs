@@ -68,17 +68,17 @@ fn delivery_rollout_is_deterministic_monotonic_and_respects_bounds() {
     let mut half_hits = 0_usize;
     for idx in 0..1_000 {
         let device = format!("dev-{idx:04}");
-        assert!(!never.includes(&device));
-        assert!(always.includes(&device));
+        assert!(!never.matches(&device));
+        assert!(always.matches(&device));
         let bucket = rollout_bucket(&device, "v1.2.0");
         assert!(bucket < 100);
-        if quarter.includes(&device) {
-            assert!(half.includes(&device));
+        if quarter.matches(&device) {
+            assert!(half.matches(&device));
         }
-        if half.includes(&device) {
+        if half.matches(&device) {
             half_hits += 1;
         }
     }
     assert!((400..=600).contains(&half_hits), "unexpected 50% hit count: {half_hits}");
-    assert_eq!(half.select("dev-0001", &"new", &"old"), if half.includes("dev-0001") { &"new" } else { &"old" });
+    assert_eq!(half.select("dev-0001", &"new", &"old"), if half.matches("dev-0001") { &"new" } else { &"old" });
 }

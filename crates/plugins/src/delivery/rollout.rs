@@ -39,7 +39,7 @@ impl DeliveryRollout {
     }
 
     /// 判定给定主体（如设备 ID、租户 ID、用户 ID）是否命中本次灰度放量。
-    pub fn includes(&self, subject: &str) -> bool {
+    pub fn matches(&self, subject: &str) -> bool {
         match self.percentage {
             0 => false,
             100.. => true,
@@ -49,7 +49,7 @@ impl DeliveryRollout {
 
     /// 按命中结果在候选版本与兜底版本间二选一。
     pub fn select<'a, T>(&self, subject: &str, candidate: &'a T, fallback: &'a T) -> &'a T {
-        if self.includes(subject) {
+        if self.matches(subject) {
             candidate
         } else {
             fallback

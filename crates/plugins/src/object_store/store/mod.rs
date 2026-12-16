@@ -3,7 +3,7 @@
 mod budget;
 mod download;
 #[cfg(test)]
-mod enhanced_tests;
+mod tests;
 mod error;
 mod local_list;
 mod mirror;

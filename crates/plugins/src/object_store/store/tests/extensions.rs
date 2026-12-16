@@ -2,7 +2,7 @@ use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder};
 use object_store::path::Path;
 
-use super::{
+use super::super::{
     probe_image_dimensions, sniff_media, MediaKind, ObjectStoreClient, VariantFit, VariantSpec,
 };
 
@@ -89,7 +89,7 @@ async fn version_helpers_read_and_delete_matching_object() {
 #[cfg(feature = "object-store-s3")]
 #[test]
 fn s3_client_pool_caches_evicts_lru_and_invalidates_by_bucket() {
-    use super::S3ClientPool;
+    use super::super::S3ClientPool;
     use crate::object_store::S3Config;
 
     let pool = S3ClientPool::new(2);

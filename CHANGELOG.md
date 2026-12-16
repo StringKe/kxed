@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **`kxed::logging` 新增可选后台符号化 `panic_hook` 与 Prometheus textfile 原子导出（`kxed`）**。
+  - 新增 `PanicReport`、`PanicHookOptions`、`PanicHookGuard`、`install_panic_hook` 与 `install_tracing_panic_hook`：业务线程 panic 时仅捕获 `Backtrace` 快速入有界队列，专用后台线程符号化并按 UTF-8 边界截断后回调上报，主线程 panic 时同步等待刷盘并默认链式调用原 hook。
+  - 新增 `PrometheusMetricKind`、`PrometheusMetric`、`PrometheusSample`、`render_prometheus_text` 与 `PrometheusTextfile`：支持同名指标连续聚合渲染与同目录暂存写入、Unix 默认 `0o644` 权限设置及原子 `rename` 导出（异步与同步双接口）。
+
 - **`client_meta` 新增 CDN 边缘地理头优先回退与 `DeviceTrafficClass` 流量细分（`kxed-plugins`、`kxed`：`client-meta`）**。
   - `client-meta-ip` 新增 `EdgeGeoOrigin::{Cloudflare, CloudFront}`、`parse_edge_geo_headers`、`resolve_ip_info_with_edge_headers`、`IpInfo::merge_fallback` 与 `AppCtxIp::ip_info_with_edge_headers`，优先采信受信任 Cloudflare/CloudFront 边缘头并按缺失字段自动回退 MMDB（自动忽略 `XX`/`T1` 占位符，默认 `IpInfo` 提取器零破坏）。
   - `client-meta-device` 新增 `DeviceTrafficClass::{Human, AdCrawler, Preview, Prefetch, Bot}`、`classify_traffic` 与 `classify_traffic_headers`，统一识别广告审核爬虫、社媒链接预览与浏览器预取流量。

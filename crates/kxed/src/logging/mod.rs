@@ -4,13 +4,22 @@
 mod error;
 mod file;
 mod layers;
+mod panic_hook;
+mod textfile;
 
 pub use error::LoggingError;
 pub use file::LogRotation;
 use file::{FileOutput, DEFAULT_MAX_FILES};
 pub(crate) use layers::{filtered_layers, install_layers, parse_filter, BoxedLayer};
+pub use panic_hook::{
+    install_panic_hook, install_tracing_panic_hook, PanicHookGuard, PanicHookOptions, PanicReport,
+};
 use std::path::PathBuf;
 use std::str::FromStr;
+pub use textfile::{
+    render_prometheus_text, PrometheusMetric, PrometheusMetricKind, PrometheusSample,
+    PrometheusTextfile,
+};
 use tracing_appender::non_blocking::{ErrorCounter, NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::{EnvFilter, Layer, Registry};
 

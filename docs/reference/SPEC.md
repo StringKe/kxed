@@ -1322,7 +1322,9 @@ flowchart LR
 - HTTP、WS、TCP 和 UDP 处理函数及其 Future 析构，TCP 编解码器。
 - `#[dispatch]`、Event、Task（Normal、Map、Reduce）和 Resident 生命周期回调。
 
-其他范围沿用原 hook，包括业务自行用 `tokio::spawn` 启动的任务。
+其他范围沿用原 hook，包括业务自行用 `tokio::spawn` 启动的任务。应用若需在进程内捕获未处理 panic 并避免在业务线程执行昂贵符号化，可显式调用 `kxed::logging::install_panic_hook`（或 `install_tracing_panic_hook`）安装后台符号化 hook（配置 `PanicHookOptions`，返回 `PanicHookGuard` 支持显式 `wait_flush` 与 `dropped_total`，上报体为 `PanicReport`，主线程 panic 时按 `main_thread_flush_timeout` 同步刷盘并默认链式调用原 hook）。
+
+对于需要对接本机 `node_exporter` textfile collector 的无 HTTP 端口进程或边车导出场景，`kxed::logging` 提供 `PrometheusMetricKind`、`PrometheusMetric`、`PrometheusSample`、`render_prometheus_text` 与 `PrometheusTextfile`（同目录 `.tmp` 暂存写入、Unix 默认 `0o644` 权限与原子 `rename`，同时支持异步与同步写入）。
 
 #### 告警规则与抓取边界
 
