@@ -69,8 +69,8 @@ impl PanelLayout {
                     .attr("x-data", "kxedSidebar()")
                     .data("kxed-sidebar-collapsible", "true")
                     .data("kxed-sidebar-key", self.sidebar_storage_key())
-                    .attr("x-on:keydown.escape", "close()")
-                    .attr("x-on:keydown.tab", "trap($event)")
+                    .attr("x-on:keydown.escape.window", "close()")
+                    .attr("x-on:keydown.tab.window", "trap($event)")
                     .attr("x-bind:data-kxed-sidebar", "desktop ? 'open' : 'collapsed'")
                     .attr(
                         "x-bind:data-kxed-drawer",

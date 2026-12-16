@@ -1,6 +1,6 @@
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { menuItems } from '../extensions/menu'
-import { completedFor, finishLeaveIfStalled, focusWhenShown, type AlpineMagics, type Component } from './alpine'
+import { claimOpen, completedFor, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics, type Component } from './alpine'
 
 export interface MenuOptions {
   trigger?: string
@@ -29,8 +29,6 @@ interface SubmenuState {
   escape(event: KeyboardEvent): void
   back(event: KeyboardEvent): void
 }
-
-const lastMenu = new WeakMap<Element | Document, () => void>()
 
 function focusEdge(menu: Element | null | undefined, last: boolean) {
   if (!(menu instanceof HTMLElement)) return
@@ -65,7 +63,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
     open: false,
     init() {
       self = this
-      scope = self.$el.parentElement?.closest('[role=menu],[role=dialog],[role=alertdialog]') || self.$el.ownerDocument
+      scope = openScope(self.$el)
       self.$watch('open', (value) => {
         const panelEl = self.$refs[panel]
         if (value) {
@@ -80,7 +78,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
       })
     },
     destroy() {
-      if (lastMenu.get(scope) === replace) lastMenu.delete(scope)
+      releaseOpen(scope, replace)
       floating?.stop(true)
       floating = null
     },
@@ -89,11 +87,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
       else self.openAt(false)
     },
     openAt(last) {
-      const previous = lastMenu.get(scope)
-      if (previous !== replace) {
-        previous?.()
-        lastMenu.set(scope, replace)
-      }
+      claimOpen(scope, replace)
       self.open = true
       self.$nextTick(() => {
         if (self.open) focusEdge(self.$refs[panel], last)

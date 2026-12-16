@@ -1,5 +1,5 @@
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
-import { finishLeaveIfStalled, focusWhenShown, type AlpineMagics, type Component } from './alpine'
+import { claimOpen, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics, type Component } from './alpine'
 
 interface AppSwitcherState {
   open: boolean
@@ -49,6 +49,13 @@ export function appSwitcher(): Component<AppSwitcherState> {
   const manualFolders = new Map<string, boolean>()
   let positioned = false
   let floating: FloatingHandle | null = null
+  let scope: Element | Document
+  // 与 kxedMenu 共用同一个占位登记：顶栏上别的下拉打开时，切换器立即隐藏，不与新面板叠着播离场过渡。
+  const replace = () => {
+    self.open = false
+    const panel = self.$refs.panel
+    if (panel) panel.style.display = 'none'
+  }
 
   const clearNarrowPosition = (panel: HTMLElement | undefined) => {
     if (!panel) return
@@ -166,6 +173,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
     },
     init() {
       self = this
+      scope = openScope(self.$el)
       seedFolders()
       self.$watch('query', () => {
         applyFilter()
@@ -188,6 +196,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       })
     },
     destroy() {
+      releaseOpen(scope, replace)
       unbindViewport()
       floating?.stop(true)
       floating = null
@@ -197,6 +206,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       else self.openAt(false)
     },
     openAt(last) {
+      claimOpen(scope, replace)
       self.open = true
       self.$nextTick(() => {
         syncPosition()

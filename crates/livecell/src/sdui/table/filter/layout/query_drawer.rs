@@ -10,6 +10,8 @@ pub(super) const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
 const STATE_REF: &str = "kxedDrawerState";
 const OPEN_ATTRIBUTE: &str = "kxedOpen() ? 'true' : 'false'";
+/// 表单收成底部抽屉的视口宽度，与 filter-layout.css 里窄屏段的断点一致；只有这时 Escape 与 Tab 才按模态处理。
+const SHEET_MEDIA: &str = "(max-width: 40rem)";
 
 /// 窄屏抽屉与遮罩的进出场：起止态与过渡写在 filter-layout.css。
 const TRANSITION: [(&str, &str); 4] = [
@@ -43,7 +45,8 @@ pub(super) fn sheet_open(area: &FilterArea<'_>) -> bool {
 pub(crate) fn scope_attrs(area: &FilterArea<'_>, attrs: AttrBag) -> AttrBag {
     let path = sheet_path(area);
     let open = sheet_open(area);
-    let options = serde_json::json!({"path": path, "open": open, "live": true});
+    let options =
+        serde_json::json!({"path": path, "open": open, "live": true, "media": SHEET_MEDIA});
     let action = serde_json::to_string(&area.state.filters_action()).expect("action serializes");
     attrs
         .attr("x-data", format!("kxedDrawer({options})"))

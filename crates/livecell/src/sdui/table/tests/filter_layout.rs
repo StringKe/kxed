@@ -120,7 +120,9 @@ async fn the_query_form_is_also_a_drawer_opened_from_a_toolbar_button_with_the_a
         "抽屉与遮罩收起时盖住"
     );
     assert!(closed.contains("class=\"kxed-query-filter-backdrop\" x-on:click=\"kxedSet(false)\""));
-    assert!(closed.contains("x-on:keydown.escape=\"kxedEscape($event)\""));
+    assert!(closed.contains("x-on:keydown.escape.window=\"kxedEscape($event)\""));
+    assert!(closed.contains("x-on:keydown.tab.window=\"kxedTrap($event)\""));
+    assert!(closed.contains("&quot;media&quot;:&quot;(max-width: 40rem)&quot;"));
     let toolbar = closed.find("kxed-table-toolbar").expect("toolbar");
     let trigger = closed.find("kxed-query-filter-trigger").expect("trigger");
     assert!(toolbar < trigger, "入口在工具条里，与搜索框同排");
@@ -131,7 +133,7 @@ async fn the_query_form_is_also_a_drawer_opened_from_a_toolbar_button_with_the_a
         !html.contains("x-cloak=\"\" x-on:click=\"kxedSet(false)\""),
         "store 记着已打开：{html}"
     );
-    assert!(!html.contains("x-cloak=\"\" x-on:keydown.escape=\"kxedEscape($event)\""));
+    assert!(!html.contains("x-cloak=\"\" x-on:keydown.escape.window=\"kxedEscape($event)\""));
     assert!(html.contains("type=\"hidden\" value=\"true\""));
 }
 

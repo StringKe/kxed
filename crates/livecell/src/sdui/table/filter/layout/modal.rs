@@ -93,7 +93,8 @@ pub(super) fn render(
         open,
     )
     .attr("x-ref", PANEL_REF)
-    .attr("x-on:keydown.escape", "kxedEscape($event)")
+    .attr("x-on:keydown.escape.window", "kxedEscape($event)")
+    .attr("x-on:keydown.tab.window", "kxedTrap($event)")
     .data("kxed-filter-form", "")
     .data(
         "livecell-key",

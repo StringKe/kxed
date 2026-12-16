@@ -1,7 +1,7 @@
 import { reportError } from '../client/errors'
 import { performCopy } from './copy'
 import type { KxedPlugin } from './hooks'
-import { handleTableScroll, startTableScrollObserver, stopTableScrollObserver, syncTableScrollEnd, syncTableScrolls } from './table-scroll-end'
+import { handleTableFocus, handleTableScroll, startTableScrollObserver, stopTableScrollObserver, syncTableScrollEnd, syncTableScrolls } from './table-scroll-end'
 
 export { syncTableScrollEnd }
 
@@ -30,6 +30,7 @@ export const affordancesPlugin: KxedPlugin = {
     startTableScrollObserver()
     document.addEventListener('error', hideBroken, true)
     document.addEventListener('scroll', handleTableScroll, true)
+    document.addEventListener('focusin', handleTableFocus)
     document.addEventListener('submit', guardNativeSubmit)
     document.addEventListener('click', handlePatGroupToggle)
     document.addEventListener('click', handleDismissTarget)
@@ -42,6 +43,7 @@ export const affordancesPlugin: KxedPlugin = {
       stopTableScrollObserver()
       document.removeEventListener('error', hideBroken, true)
       document.removeEventListener('scroll', handleTableScroll, true)
+      document.removeEventListener('focusin', handleTableFocus)
       document.removeEventListener('submit', guardNativeSubmit)
       document.removeEventListener('click', handlePatGroupToggle)
       document.removeEventListener('click', handleDismissTarget)

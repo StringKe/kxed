@@ -109,7 +109,7 @@ test('kxedScrollShadow writes the measured row actions width for end-fixed colum
 })
 
 const SIDEBAR = `
-  <div id="layout" data-kxed-sidebar="open" x-data="kxedSidebar()" x-on:keydown.escape="close()" x-on:keydown.tab="trap($event)" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
+  <div id="layout" data-kxed-sidebar="open" x-data="kxedSidebar()" x-on:keydown.escape.window="close()" x-on:keydown.tab.window="trap($event)" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
     <button id="toggle" type="button" x-ref="toggle" x-on:click="toggle()">menu</button>
     <aside x-ref="sidebar" x-on:click="closeOnLink($event)"><a id="first" href="#a">a</a><a id="last" href="#b">b</a></aside>
   </div>`

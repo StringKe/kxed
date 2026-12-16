@@ -102,7 +102,8 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         sheet_open(area),
     )
     .attr("x-ref", PANEL_REF)
-    .attr("x-on:keydown.escape", "kxedEscape($event)")
+    .attr("x-on:keydown.escape.window", "kxedEscape($event)")
+    .attr("x-on:keydown.tab.window", "kxedTrap($event)")
     .data("kxed-filter-form", "")
     .data(
         "kxed-expanded",

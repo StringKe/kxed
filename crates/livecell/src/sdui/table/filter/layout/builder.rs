@@ -158,6 +158,7 @@ fn write_footer(
     let mut add_attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Variant::Default.class())
+        .class("kxed-filter-builder-add")
         .attr("type", "button")
         .data("livecell-click", area.state.filters_action())
         .data(

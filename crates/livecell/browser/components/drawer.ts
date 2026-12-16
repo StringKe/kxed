@@ -1,11 +1,12 @@
 import type { ComponentStack, StackEntry } from '../dom/stack-manager'
 import type { KxedBrowser } from '../extensions/hooks'
-import { completedFor, emitInput, finishLeaveIfStalled, focusWhenShown, ownsEvent, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
+import { completedFor, emitInput, entryTarget, finishLeaveIfStalled, focusLost, focusWhenShown, ownsEvent, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
 
 export interface DrawerOptions {
   path: string
   open?: boolean
   live?: boolean
+  media?: string
 }
 
 interface DrawerState {
@@ -41,6 +42,8 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
     const modal = panelEl?.getAttribute('aria-modal') === 'true' || overlayEl.querySelector(':scope > .kxed-drawer-backdrop') !== null
     stackEntry = modalStack.push({ element: overlayEl, modal, portal: true })
   }
+  // 打开且（若声明了 media）处于该视口宽度时才是模态：窄屏抽屉在宽屏是页面里的普通表单，不拦 Tab 与 Escape。
+  const modal = () => self.kxedOpen() && (!options.media || window.matchMedia(options.media).matches)
   const leaveStack = (waitLeave: boolean) => {
     const entry = stackEntry
     stackEntry = null
@@ -80,7 +83,7 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       if (now) {
         enterStack()
         self.kxedReturn = document.activeElement
-        queueMicrotask(() => focusWhenShown(resolvePanel))
+        queueMicrotask(() => focusWhenShown(() => entryTarget(resolvePanel())))
         return
       }
       const root = resolveOverlay()
@@ -90,14 +93,15 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       self.kxedReturn = null
       back?.focus()
     },
+    // 筛选弹窗与窄屏抽屉把 Escape 与 Tab 挂在 window 上：焦点丢到 body（点掉的控件被 morph 移除）后仍能关闭、仍被拉回面板。
     kxedEscape(event) {
-      if (stackEntry && !modalStack.isTop(stackEntry)) return
-      if (!ownsEvent(event, resolvePanel())) return
+      if (!modal() || (stackEntry && !modalStack.isTop(stackEntry))) return
+      if (!ownsEvent(event, resolvePanel()) && !focusLost(event)) return
       event.stopPropagation()
       self.kxedSet(false)
     },
     kxedTrap(event) {
-      trapTab(event, resolvePanel())
+      if (modal()) trapTab(event, resolvePanel())
     },
     kxedCompleted(event, target) {
       if (self.kxedOpen() && completedFor(event, target)) self.kxedSet(false)

@@ -99,7 +99,7 @@ test('kxedAppSwitcher works under Alpine CSP: search auto-expands folders, clear
 const MOBILE_DRAWER = `
 <div class="kxed-fly">
   <div id="layout" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true"
-       x-data="kxedSidebar()" x-on:keydown.escape="close()" x-on:keydown.tab="trap($event)"
+       x-data="kxedSidebar()" x-on:keydown.escape.window="close()" x-on:keydown.tab.window="trap($event)"
        x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'"
        x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'"
        x-bind:data-kxed-sidebar-ready="ready">

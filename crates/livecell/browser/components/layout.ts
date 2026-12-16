@@ -1,5 +1,5 @@
 import type { ComponentStack, StackEntry } from '../dom/stack-manager'
-import { finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, type AlpineMagics, type Component } from './alpine'
+import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, type AlpineMagics, type Component } from './alpine'
 
 interface ScrollShadowState {
   start: boolean
@@ -194,7 +194,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
         finishLeaveIfStalled(backdrop)
         if (self.sidebar) {
           enterStack()
-          queueMicrotask(() => focusWhenShown(() => self.$refs.sidebar?.querySelector<HTMLElement>('button, a[href]')))
+          queueMicrotask(() => focusWhenShown(() => (self.$refs.sidebar ? entryTarget(self.$refs.sidebar) : null)))
         } else {
           leaveStack()
         }

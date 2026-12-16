@@ -87,8 +87,8 @@ fn a_collapsible_sidebar_behaves_as_a_keyboard_reachable_overlay() {
         let end = start + html[start..].find('>').expect("tag end");
         html[open..end].to_string()
     };
-    assert!(html.contains("x-on:keydown.escape=\"close()\""));
-    assert!(html.contains("x-on:keydown.tab=\"trap($event)\""));
+    assert!(html.contains("x-on:keydown.escape.window=\"close()\""));
+    assert!(html.contains("x-on:keydown.tab.window=\"trap($event)\""));
     let backdrop = tag("kxed-panel-backdrop");
     assert!(backdrop.contains("x-on:click=\"close()\""), "{backdrop}");
     assert!(backdrop.contains("aria-hidden=\"true\""), "{backdrop}");

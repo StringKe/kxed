@@ -325,6 +325,15 @@ async fn query_layout_hides_mode_switch_and_supports_advanced_modal_and_standalo
         "{adv_html}"
     );
     assert!(
+        adv_html.contains("x-on:keydown.escape.window=\"kxedEscape($event)\""),
+        "{adv_html}"
+    );
+    assert!(
+        adv_html.contains("x-on:keydown.tab.window=\"kxedTrap($event)\""),
+        "{adv_html}"
+    );
+    assert!(adv_html.contains("kxed-filter-builder-add"), "{adv_html}");
+    assert!(
         adv_html.contains("class=\"kxed-filter-builder\""),
         "{adv_html}"
     );

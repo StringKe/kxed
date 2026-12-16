@@ -175,7 +175,7 @@ test('kxedDrawer reads and writes open through the field store and moves focus o
     await page.click('#trigger')
     await shown(page, '#drawer', true)
     assert.equal(await page.evaluate(() => window.$kxed.fields.get('$drawer.edit')), true)
-    await focused(page, 'panel')
+    await focused(page, 'close')
     await page.keyboard.press('Tab')
     await focused(page, 'close')
     await page.keyboard.press('Escape')

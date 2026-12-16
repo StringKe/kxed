@@ -166,6 +166,8 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 - Alpine CSP 组件包括 `kxedDisclosure`、`kxedPicker`、`kxedDrawer`、`kxedHover`、`kxedMenu` 和 `kxedSubmenu`。选择器委托 `kxed:picker-keys` 处理键盘交互。
 - 模态打开时，`:root[data-kxed-scroll-lock]` 锁定背景滚动。
+- 模态浮层（`Modal`、`Drawer`、高级筛选弹窗与抽屉、640px 以下的查询抽屉、窄屏主导航侧栏）打开时焦点落在 `[data-autofocus]` 元素，没有则落在第一个可见的可聚焦元素（标题栏关闭键除外）；Tab 在浮层内首尾相接；Esc 在焦点于浮层内或已落到 `body` 时都关闭浮层，关闭后焦点回到触发键。
+- 顶栏下拉（应用切换器、时区、用户菜单、主题）同一时间只开一个，后开的立即收起前一个，不播离场过渡。
 - 样式见 `overlay.css` 和 `menu.css`，进出场动画见[动效表](SDUI.md#动效)。
 
 悬停或键盘聚焦触发的 `Tooltip`。

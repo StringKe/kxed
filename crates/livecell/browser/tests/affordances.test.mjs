@@ -409,6 +409,38 @@ test('table scroll container syncs data-kxed-scroll-end based on horizontal over
   assert.deepEqual(failures, [])
 })
 
+test('focusing a control under the sticky end column scrolls it clear, and focusing inside the pinned cell does not scroll', async () => {
+  const body = `
+    <div id="pin-scroll" class="kxed-table-scroll" style="width:300px;overflow-x:auto">
+      <table style="width:800px;border-collapse:separate;border-spacing:0"><tbody><tr>
+        <td style="width:300px">a</td>
+        <td style="width:300px">b</td>
+        <td id="covered" style="width:100px"><button id="under" type="button">x</button></td>
+        <td data-pin="end" style="position:sticky;inset-inline-end:0;width:100px;background:#fff"><button id="pinned" type="button">p</button></td>
+      </tr></tbody></table>
+    </div>`
+  const failures = await within(body, async (page) => {
+    const state = await page.evaluate(() => {
+      const scroll = document.getElementById('pin-scroll')
+      const overlap = () => {
+        const a = document.getElementById('under').getBoundingClientRect()
+        const b = document.querySelector('[data-pin]').getBoundingClientRect()
+        return a.right > b.left && a.left < b.right
+      }
+      scroll.scrollLeft = 0
+      document.getElementById('under').focus()
+      const afterUnder = { overlap: overlap(), scrolled: scroll.scrollLeft }
+      scroll.scrollLeft = 0
+      document.getElementById('pinned').focus()
+      return { afterUnder, afterPinned: scroll.scrollLeft }
+    })
+    assert.equal(state.afterUnder.overlap, false)
+    assert.ok(state.afterUnder.scrolled > 0)
+    assert.equal(state.afterPinned, 0)
+  })
+  assert.deepEqual(failures, [])
+})
+
 test('shortcut handler caches parsed bindings and skips visibility/modal queries on non-matching keys', async () => {
   const body = `
     <button id="save" type="button" data-livecell-shortcut='["mod+s"]'>save</button>
