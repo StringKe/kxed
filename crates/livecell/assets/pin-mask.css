@@ -24,14 +24,14 @@
   color: var(--kxed-placeholder);
 }
 
-.kxed-pin-input > .kxed-pin-cell[readonly]:not(:disabled) {
-  background: var(--kxed-readonly);
+.kxed-pin-input > .kxed-pin-cell[readonly] {
+  caret-color: transparent;
 }
 
 .kxed-pin-input > .kxed-pin-cell:disabled {
-  border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
+  opacity: 0.6;
   cursor: not-allowed;
 }
 

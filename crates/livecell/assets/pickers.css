@@ -20,16 +20,14 @@
 }
 
 .kxed-picker-root > .kxed-input:is(:disabled, [aria-disabled="true"]) {
-  border-color: var(--kxed-disabled-border);
   background-color: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
-  opacity: 1;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
-/* 只读外观与 TextInput 同源，只换 --kxed-readonly 底色；Cascader 触发器不是原生输入框，读 aria-readonly。 */
+/* 只读外观与 TextInput 同源，不换底色；Cascader 触发器不是原生输入框，读 aria-readonly，光标不显示为可点。 */
 .kxed-picker-root > .kxed-input:is([readonly], [aria-readonly="true"]):not(:disabled, [aria-disabled="true"]) {
-  background-color: var(--kxed-readonly);
   cursor: default;
 }
 

@@ -315,6 +315,12 @@
   | 页头、`ActionBar` 里只写 `.color(Color::Danger)` 的动作：灰色 default | red outline | 显式写 `.variant_default()` |
   | `ActionBar` 里不写变体的批量动作：filled 36px | default 36px，危险色为 red outline | 显式写 `.variant(Variant::Filled)` |
 
+- **Livecell 字段外壳照 Mantine Input.Wrapper（`kxed-livecell`：`sdui`、`fly`）**。字段的说明文字（`helper_text`）从输入框下方挪到 label 与输入框之间，顺序为 label、说明、输入框、错误；勾选类字段的说明仍跟在 label 后。表单 label 字号随字段档位（xs 到 xl 为 12/14/16/18/20px），行高 1.55；说明与错误比档位字号小 2px，行高 1.2，分别与输入框隔 5px，label 紧贴输入框。表格工具条、筛选栏与空态里的 `.kxed-label` 不变。必填星号与错误文字在暗色下改用 red-8。错误态的输入文字、placeholder 与前后缀也换成错误色。前后缀（`prefix`、`suffix`）不再是带浅灰底的附加块，改画在外框以内：无底色、dimmed 色、内容居中，最小宽为控件高度减 2px，长文本按内容撑宽、不截断，相邻一侧的输入内边距归零。输入框类禁用时边框不再变色，改为 opacity 0.6。删去与默认边框同值的悬停边框规则。
+
+  | 旧外观 | 新外观 | 要保持旧外观 |
+  | --- | --- | --- |
+  | 只读的输入框、TagsInput、PinInput、KeyValue 行、代码与 Markdown 编辑器、富文本、选择器触发器：gray-1 底色 | 与可编辑相同，只隐藏插入光标 | 锁定字段需要看得出来时改用 `disabled` |
+
 - **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。`Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明；表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。`copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。新增 i18n key `sdui-copied`。
 
   | 旧写法 | 新写法 |

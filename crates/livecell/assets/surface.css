@@ -60,25 +60,3 @@
   }
 }
 
-@media (hover: hover) {
-  :where(.kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor):hover:not(
-    :focus-within, .kxed-field-invalid *,
-    :has(> :is(input, select, textarea, trix-editor):is(:disabled, [readonly], [aria-disabled="true"], [aria-readonly="true"])),
-    :has(> .kxed-date-range > input[readonly])
-  ),
-  :is(
-    :is(.kxed-field, .kxed-pagination-size) > .kxed-select:not(:disabled, [data-kxed-readonly="true"]),
-    .kxed-select-panel .kxed-select:not(:disabled, [data-kxed-readonly="true"]),
-    .kxed-options-search:not(:disabled, [readonly]),
-    .kxed-table-search:not(:disabled, [readonly]),
-    .kxed-picker-root > .kxed-input:not(:disabled, [readonly], [aria-disabled="true"], [aria-readonly="true"]),
-    .kxed-global-search > .kxed-global-search-input:not(:disabled),
-    .kxed-fly .kxed-fly-app-switcher-search-input:not(:disabled),
-    .kxed-key-value-row input:not(:disabled, [readonly]),
-    .kxed-pin-input > .kxed-pin-cell:not(:disabled, [readonly]),
-    input.kxed-checkbox:not(:checked, :disabled, [data-kxed-readonly="true"]),
-    input.kxed-radio:not(:checked, :disabled, [data-kxed-readonly="true"])
-  ):hover:not(:focus-within, [aria-expanded="true"], .kxed-field-invalid *) {
-    border-color: var(--kxed-control-border-hover);
-  }
-}

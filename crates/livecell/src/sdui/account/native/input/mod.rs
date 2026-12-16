@@ -248,6 +248,9 @@ impl AccountInput {
                             <span class="kxed-required" aria-hidden="true">" *"</span>
                         }
                     </label>
+                    @if let Some(text) = helper_ref {
+                        <p id={helper_id_ref} class="kxed-helper">{text}</p>
+                    }
                     <div class="kxed-input-wrap">
                         <input ..input_ref>
                         @if let Some(toggle) = reveal_toggle_ref {
@@ -260,7 +263,7 @@ impl AccountInput {
                         }
                     </div>
                 }
-                @if let Some(text) = helper_ref {
+                @if let (true, Some(text)) = (checkbox, helper_ref) {
                     <p id={helper_id_ref} class="kxed-helper">{text}</p>
                 }
                 @if let Some(message) = error_ref {

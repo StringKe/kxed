@@ -11,15 +11,11 @@
 }
 
 
-/* 锁定外观与 TextInput 同源：禁用取三个 disabled token，只读只换 --kxed-readonly 底色；工具栏与预览区跟着外框换底。 */
+/* 锁定外观与 TextInput 同源：禁用换 disabled 底色与字色、opacity 0.6，只读不换外观；工具栏与预览区跟着外框换底。 */
 .kxed-markdown-wrap:has(> textarea:disabled) {
-  border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
-}
-
-.kxed-markdown-wrap:has(> textarea[readonly]:not(:disabled)) {
-  background: var(--kxed-readonly);
+  opacity: 0.6;
 }
 
 .kxed-markdown-wrap:has(> textarea:is(:disabled, [readonly])) :is(.kxed-markdown-toolbar, .kxed-markdown-preview) {

@@ -249,7 +249,7 @@ fn plan_card<'a>(prepared: &'a PreparedField<'_>, value: &'a str, selected: &str
 | `control_attributes_for(target)` | 单字段包含多个子控件且各自绑定不同 store 路径时，将绑定属性改指 `target` |
 | `choice_control_attributes(kind)` | 用于 checkbox/radio/select/range/color：只读时输出 `disabled` + `data-kxed-readonly="true"`（除 `Radio`/`Color` 外附带 `aria-readonly="true"`） |
 | `choice_control_attributes_for(target, kind)` | 多子控件选择类字段（如权限矩阵）按子路径生成属性 |
-| `wrap(control, FieldChrome::Input, extra)` | 套一层承载 `prefix`/`suffix` 的 `kxed-input-wrap`，外包 `kxed-field`、标签、帮助/错误文本、Tooltip、复制按钮并挂载 `Assets` |
+| `wrap(control, FieldChrome::Input, extra)` | 套一层承载 `prefix`/`suffix` 的 `kxed-input-wrap`，外包 `kxed-field`、标签、帮助/错误文本、Tooltip、复制按钮并挂载 `Assets`。前后缀画在输入框外框以内的 section 里，最小宽为控件高度减 2px；服务端量不了文字宽度，所以宽度随内容撑开、不截断，调用方不用声明宽度 |
 | `wrap(control, FieldChrome::Boolean, extra)` | 标签排在控件右侧，外层附加 `kxed-field-inline` |
 | `wrap(control, FieldChrome::Group, extra)` | 原样放入控件不套输入框内层（适用于选项组与富文本容器，需自行决定是否读取 `prefix`） |
 

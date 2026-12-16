@@ -293,11 +293,11 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | hover | default 与 outline 用 `--kxed-default-hover`，行用同值，`--kxed-duration-fast` |
 | active | 按钮、表格工具条的筛选与列设置 summary、LightFilter 触发器下移 1px，底色深一级。其余可点控件与条目行见尺寸表说明 |
 | focus-visible | 见上文焦点规则 |
-| disabled | 统一用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不用透明度 |
-| readonly | 外框换 `--kxed-readonly` 底色，文本控件仍可聚焦复制。选择类控件渲染为 `disabled` 加 `data-kxed-readonly="true"` |
+| disabled | 输入框类边框不变，换 `--kxed-disabled` 底色与 `--kxed-disabled-color` 字色，整体 opacity 0.6，`cursor: not-allowed`。勾选、开关与按钮类另用 `--kxed-disabled-border` 边框，不用透明度 |
+| readonly | 输入框类外观与可编辑相同，只隐藏插入光标，仍可聚焦复制；要让锁定字段看得出来，改用 disabled。选择类控件渲染为 `disabled` 加 `data-kxed-readonly="true"`，未选中项换 `--kxed-readonly` 底色 |
 | busy | `aria-busy` 加 `aria-disabled`（不设原生 `disabled`），往返超 `--kxed-delay-busy` 才显示忙碌态 |
 | selected | primary-light 底加 light-color 文字。页签 2px 主色底线、字重 600。分页当前页是主色 filled |
-| invalid | 外框 `--kxed-danger`。未勾选 Checkbox/Radio/Switch 轨道换危险色边框。下方 12px `--kxed-danger-text`，挂 `aria-invalid` 与 `aria-describedby` |
+| invalid | 外框、输入文字、placeholder 与前后缀换 `--kxed-danger`。未勾选 Checkbox/Radio/Switch 轨道换危险色边框。输入框下方错误文字比档位字号小 2px，挂 `aria-invalid` 与 `aria-describedby` |
 | loading | 首屏用等尺寸 Skeleton。已有数据时叠局部遮罩加 `aria-busy`，保留旧数据不跳版 |
 | empty、filtered-empty、error、forbidden | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
 

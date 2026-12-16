@@ -125,14 +125,14 @@
   color: var(--kxed-placeholder);
 }
 
-.kxed-key-value-row input[readonly]:not(:disabled) {
-  background: var(--kxed-readonly);
+.kxed-key-value-row input[readonly] {
+  caret-color: transparent;
 }
 
 .kxed-key-value-row input:disabled {
-  border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
+  opacity: 0.6;
   cursor: not-allowed;
 }
 

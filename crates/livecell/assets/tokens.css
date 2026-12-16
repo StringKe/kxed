@@ -179,7 +179,7 @@
   /* 正文取 md：控件、表格、导航、标签页与菜单项各自写 sm，不靠继承正文字号。 */
   --kxed-font-size-body: var(--kxed-font-size-md);
   --kxed-tracking-tight: -0.02em;
-  --kxed-line-height-xs: 1.4; --kxed-line-height-sm: 1.45; --kxed-line-height-md: 1.55; --kxed-line-height-lg: 1.6; --kxed-line-height-xl: 1.65;
+  --kxed-line-height-tight: 1.2; --kxed-line-height-xs: 1.4; --kxed-line-height-sm: 1.45; --kxed-line-height-md: 1.55; --kxed-line-height-lg: 1.6; --kxed-line-height-xl: 1.65;
   --kxed-line-height-h1: 1.3; --kxed-line-height-h2: 1.35; --kxed-line-height-h3: 1.4; --kxed-line-height-h4: 1.45; --kxed-line-height-h5: 1.5; --kxed-line-height-h6: 1.5;
   --kxed-line-height-body: var(--kxed-line-height-md);
   /* 行高是无单位数，calc 里与长度相加减会让整条声明失效；要与长度运算时读行盒高度。 */

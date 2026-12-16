@@ -45,14 +45,16 @@ impl PreparedField<'_> {
         header_action: Option<&impl RenderSsr>,
         sink: &mut RenderSink<'_>,
     ) {
+        // 顺序照 Mantine 的 inputWrapperOrder 默认值：label、description、input、error；勾选类的说明跟在 label 后。
         if matches!(chrome, FieldChrome::Boolean) {
             self.render_content_section(control, chrome, ctx, sink);
             self.render_label_section(chrome, ctx, header_action, sink);
+            self.render_helper(ctx, sink);
         } else {
             self.render_label_section(chrome, ctx, header_action, sink);
+            self.render_helper(ctx, sink);
             self.render_content_section(control, chrome, ctx, sink);
         }
-        self.render_helper(ctx, sink);
         self.render_error(ctx, sink);
     }
 

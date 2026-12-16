@@ -273,17 +273,13 @@ button.kxed-calendar-title:hover,
 }
 
 .kxed-input-wrap:has(.kxed-date-range > input[data-kxed-range-part="start"]:disabled):has(.kxed-date-range > input[data-kxed-range-part="end"]:disabled) {
-  border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
+  opacity: 0.6;
 }
 
 .kxed-date-range > input[data-kxed-range-part]:disabled {
   color: var(--kxed-disabled-color);
-}
-
-.kxed-input-wrap:has(.kxed-date-range > input[data-kxed-range-part][readonly]:not(:disabled)) {
-  background: var(--kxed-readonly);
 }
 
 .kxed-date-range-separator {

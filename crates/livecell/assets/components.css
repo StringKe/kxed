@@ -12,15 +12,23 @@
   color: var(--kxed-placeholder);
 }
 
+/* 错误态照 Mantine：输入文字与 placeholder 也换成 error 色。 */
+.kxed-field-invalid :is(.kxed-input, .kxed-select, .kxed-textarea),
+.kxed-field-invalid :is(.kxed-input, .kxed-textarea)::placeholder {
+  color: var(--kxed-danger);
+}
+
 /* 输入框与下拉悬停边框与聚焦光晕平滑过渡，错误态与禁用态保持自身边框色。 */
 :is(.kxed-input-wrap, .kxed-table-search, .kxed-options-search, .kxed-select-panel .kxed-select, :is(.kxed-field, .kxed-pagination-size) > .kxed-select) {
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
+/* 禁用照 Mantine Input：边框不变，换 disabled 底色与字色，整体 opacity 0.6。外框画在 wrap 上，透明度也给 wrap，里面的控件不再叠一层。编辑器、选择器、TagsInput、PinInput 与 KeyValue 行在各自的样式文件里写同一条规则。 */
 .kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
-  border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"]) {
@@ -30,10 +38,8 @@
   cursor: not-allowed;
 }
 
-/* 只读与禁用分开：只读外框只换 --kxed-readonly 底色，文字色与边框不变。原生 select 不认 readonly，只读时渲染为 disabled 加 data-kxed-readonly，外观同样按只读算。编辑器、选择器与 KeyValue 行在各自的样式文件里按同一个 token 写同一条规则。 */
-.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):is([readonly]:not(:disabled), [data-kxed-readonly="true"])) {
-  background: var(--kxed-readonly);
-}
+/* 只读照 Mantine 不换外观，只隐藏插入光标；要让锁定字段看得出来，调用方改用 disabled。原生 select 不认 readonly，只读时渲染为 disabled 加 data-kxed-readonly，外观按可编辑算。 */
+:is(.kxed-input, .kxed-textarea)[readonly] { caret-color: transparent; }
 
 /* Chrome 给 disabled 的 select 加 0.7 透明度，只读 select 的文字因此像禁用，这里还原。 */
 .kxed-select[data-kxed-readonly="true"] {
