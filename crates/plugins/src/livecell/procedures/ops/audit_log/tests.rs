@@ -17,6 +17,28 @@ fn sample_record(id: i64, entity: &str, subject_id: &str) -> AuditLogRecord {
     }
 }
 
+/// 变更明细只换登记过的键名（任意层级），值与原始 `changes` 不变。
+#[test]
+fn registered_change_keys_are_shown_with_their_labels() {
+    let mut record = sample_record(1, "Employee", "7");
+    record.changes =
+        serde_json::json!({"change_kind": "grant", "edge": {"actor_type": "user"}, "note": "x"});
+    let presenter = AuditLogPresenter::new()
+        .change_key_labels([("change_kind", "变更类型"), ("actor_type", "操作者类型")]);
+    let view = view_with_names(
+        &record,
+        &ResolvedActors::default(),
+        Some(&presenter),
+        &HashMap::new(),
+    );
+    let shown: Value = serde_json::from_str(&view.changes_pretty).unwrap();
+    assert_eq!(
+        shown,
+        serde_json::json!({"变更类型": "grant", "edge": {"操作者类型": "user"}, "note": "x"})
+    );
+    assert_eq!(view.changes, record.changes);
+}
+
 #[tokio::test]
 async fn presenter_resolves_entity_and_subject_labels_in_single_deduplicated_batch() {
     let calls = Arc::new(AtomicUsize::new(0));

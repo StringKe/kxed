@@ -300,7 +300,7 @@ async fn audit_log_table_renders_denied_kind_with_label_and_filter_option() {
         .render_schema(&ctx, &mut sink);
     let html = buf.into_string();
     assert!(
-        html.contains(r#"denied" class="kxed-badge kxed-color-danger""#),
+        html.contains(r#"class="kxed-badge kxed-color-danger" data-variant="light">Denied<"#),
         "{html}"
     );
     assert!(html.contains(r#"denied" x-on:click"#), "{html}");

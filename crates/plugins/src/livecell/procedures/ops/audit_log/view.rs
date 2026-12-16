@@ -85,8 +85,11 @@ pub(crate) fn view_with_names(
     let extras = extract_extras(presenter, record);
     let redacted_fields = redacted_fields(&record.changes);
     let redacted_summary = (!redacted_fields.is_empty()).then(|| redacted_fields.join(", "));
-    let changes_pretty = serde_json::to_string_pretty(&record.changes)
-        .unwrap_or_else(|_| record.changes.to_string());
+    let shown = presenter.map_or_else(
+        || record.changes.clone(),
+        |p| p.relabel_changes(&record.changes),
+    );
+    let changes_pretty = serde_json::to_string_pretty(&shown).unwrap_or_else(|_| shown.to_string());
     AuditLogView {
         id: record.id.to_string(),
         created_at: record.created_at.clone(),

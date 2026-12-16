@@ -42,8 +42,7 @@ pub(super) fn build_table(
             ("authz_decision", Color::Gray),
             ("denied", Color::Danger),
         ])
-        .quick_filter()
-        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("kind")));
+        .quick_filter();
     let entity = TextColumn::make("entity")
         .label(msg("fly-audit-log-entity"))
         .format_state_using(|ctx: &ClosureCtx<'_>| {
@@ -54,8 +53,7 @@ pub(super) fn build_table(
             let raw = cell_text(ctx.get("entity"));
             localized_entity(ctx, &raw)
         })
-        .quick_filter()
-        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("entity")));
+        .quick_filter();
     let action = BadgeColumn::make("action")
         .label(msg("fly-audit-log-action"))
         .format_state_using(|ctx: &ClosureCtx<'_>| {
@@ -90,8 +88,7 @@ pub(super) fn build_table(
             ("reset", Color::Warning),
             ("role_deprecated", Color::Warning),
             ("evaluation_error", Color::Warning),
-        ])
-        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("action")));
+        ]);
     let actor = TextColumn::make("actor_label")
         .label(msg("fly-audit-log-actor"))
         .format_state_using(|ctx: &ClosureCtx<'_>| {
@@ -106,8 +103,11 @@ pub(super) fn build_table(
             }
         })
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("actor")));
+    // 不选类型时服务端按「实际操作」过滤：去掉表示「全部」的空项，占位写明默认范围。
     let kind_filter = SelectFilter::make("kind")
         .label(msg("fly-audit-log-kind"))
+        .placeholder(msg("fly-audit-log-kind-operations"))
+        .without_empty()
         .options([
             FilterOption::new("operations", msg("fly-audit-log-kind-operations")),
             FilterOption::new("all", msg("fly-audit-log-kind-all")),
@@ -145,6 +145,7 @@ pub(super) fn build_table(
             }
         })
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
+        .placeholder("-")
         .nowrap();
 
     let mut table = Table::make(state)

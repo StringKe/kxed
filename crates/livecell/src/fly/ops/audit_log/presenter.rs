@@ -21,11 +21,12 @@ pub type AuditActorBatchResolver = Arc<
 /// 按 `(entity, action)` 动态解析业务审计动作展示名的同步回调。
 pub type AuditActionLabelResolver = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 
-/// 审计日志业务展示登记：声明实体/动作展示名、按页批量操作者与记录标识解析器，以及从 `changes` 载荷抽取的列表扩展列。
-/// 列表与详情展示解析后的名称，悬停 `tooltip` 始终保留原始机器值。
+/// 审计日志业务展示登记：声明实体/动作展示名、变更明细的键名、按页批量操作者与记录标识解析器，以及从 `changes` 载荷抽取的列表扩展列。
+/// 列表与详情只展示解析后的名称；原始机器值留在详情页的变更 JSON 与筛选里。
 #[derive(Clone, Default)]
 pub struct AuditLogPresenter {
     entity_labels: HashMap<String, String>,
+    change_key_labels: HashMap<String, String>,
     action_labels: HashMap<String, String>,
     entity_action_labels: HashMap<(String, String), String>,
     action_label_resolver: Option<AuditActionLabelResolver>,
@@ -38,6 +39,7 @@ impl std::fmt::Debug for AuditLogPresenter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AuditLogPresenter")
             .field("entity_labels", &self.entity_labels)
+            .field("change_key_labels", &self.change_key_labels)
             .field("action_labels", &self.action_labels)
             .field("entity_action_labels", &self.entity_action_labels)
             .field(
@@ -76,7 +78,43 @@ impl AuditLogPresenter {
         self
     }
 
-    /// 登记单个业务审计动作的展示名（优先于内置默认映射，悬停仍保留原始值）。
+    /// 批量登记详情页「变更明细」里的键名，例如 `("change_kind", "变更类型")`。
+    /// 任意层级同名的键都会改用登记的名称；没登记的键照原样显示。
+    #[must_use]
+    pub fn change_key_labels<K, V>(mut self, labels: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: Into<String>,
+        V: Into<String>,
+    {
+        for (key, label) in labels {
+            self.change_key_labels.insert(key.into(), label.into());
+        }
+        self
+    }
+
+    /// 把变更载荷里登记过的键名换成展示名，供详情页的变更明细使用；值不变。
+    pub fn relabel_changes(&self, changes: &serde_json::Value) -> serde_json::Value {
+        use serde_json::Value;
+        match changes {
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .map(|(key, value)| {
+                        let shown = self.change_key_labels.get(key).unwrap_or(key);
+                        (shown.clone(), self.relabel_changes(value))
+                    })
+                    .collect(),
+            ),
+            Value::Array(items) => Value::Array(
+                items
+                    .iter()
+                    .map(|item| self.relabel_changes(item))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    /// 登记单个业务审计动作的展示名（优先于内置默认映射）。
     #[must_use]
     pub fn action_label(mut self, action: impl Into<String>, label: impl Into<String>) -> Self {
         self.action_labels.insert(action.into(), label.into());
