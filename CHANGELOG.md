@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **DomainEvents 订阅回调支持 `AppCtx` 注入与 SeaORM 迁移诊断/共用元表过滤（`kxed-plugins`、`kxed`：`domain-events`、`seaorm-migration`）**。
+  - **DomainEvents `AppCtx` 注入**：`DomainEventsPlugin` 与 `SubscriptionRegistry` 新增 `with_subscribe_ctx` / `with_subscribe_versioned_ctx`（及 `domain-events-sql` 下的 `with_subscribe_in_tx_ctx` / `with_subscribe_versioned_in_tx_ctx`），`DomainEventDispatcher` 新增 `.with_app_ctx(AppCtx)` 并由插件启动时自动绑定，业务订阅回调可直接从 `AppCtx` 读取数据库连接或其他插件状态，无需手写 `OnceLock` 桥接。
+  - **SeaORM 迁移错误诊断与共用元表插件过滤**：迁移失败日志（`CombinedMigrator`、`SerializedMigration::apply`、`migrate` 命令与启动迁移）保留具体迁移名、方向与脱敏后的 `SqlxError::Database` 原始错误码与消息（避免 TiDB 仅显示 `HY000` 并脱敏 URL 凭据）；`SeaOrmPlugin` 托管已注册插件迁移名集合并新增 `SeaOrmMigrations::{plugin_migration_names, pending, app_status}` 及 `load_app_migration_models`、`app_pending_migrations`、`registered_plugin_migrations`、`is_registered_plugin_migration`，使共用迁移元表的业务 `Migrator` 与 `without_plugin_migrations()` 自动忽略带自定义前缀的官方插件迁移。
+
 - **`utils-crypto` 主包透出、流式 SHA-256、有界流式解压与 `AppKeyRing` 一体化轮换加解密（`kxed-utils`、`kxed-core`、`kxed`）**。
   - `kxed` 主包新增 `utils-crypto` feature（透出 `kxed::utils::crypto`）；`kxed_utils::crypto` 新增流式 `Sha256Hasher`（支持分块 `update`、`io::Write`、`finalize` / `finalize_hex` / `finalize_reset`）。
   - `kxed_utils::codec` 新增基于 `flate2` 的防 zip-bomb 有界流式解压 `gunzip_bounded` 与 `inflate_bounded`（错误类型 `CompressionError`，拒绝超限、损坏与尾部多余字节）。

@@ -60,9 +60,10 @@ pub use kxed_macros::tenant;
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use migration::{
-    down_serialized, migrate_serialized, MigrationLock, MigrationState, PluginMigrations,
-    RollbackError, SeaOrmMigrations, SerializedMigration, PRIORITY_ACCOUNTS, PRIORITY_AUDIT,
-    PRIORITY_PLUGIN,
+    app_pending_migrations, down_serialized, is_registered_plugin_migration,
+    load_app_migration_models, migrate_serialized, registered_plugin_migrations, MigrationLock,
+    MigrationState, PluginMigrations, RollbackError, SeaOrmMigrations, SerializedMigration,
+    PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN,
 };
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]

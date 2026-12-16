@@ -3,14 +3,22 @@
 mod fresh;
 mod ops;
 mod plan;
+mod registry;
+#[cfg(test)]
+mod registry_tests;
 mod rollback;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
+mod traced;
 
 pub(crate) use ops::MigrationOps;
 pub use ops::{MigrationState, SeaOrmMigrations};
 pub(crate) use plan::{AppMigrationsFn, CombinedMigrator};
 pub use plan::{PluginMigrations, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN};
+pub use registry::{
+    app_pending_migrations, is_registered_plugin_migration, load_app_migration_models,
+    registered_plugin_migrations,
+};
 pub use rollback::RollbackError;
 
 use sea_orm::{
@@ -146,18 +154,30 @@ impl SerializedMigration {
         rolled.map(drop).map_err(|interrupted| interrupted.error)
     }
 
-    /// 返回本次执行的迁移名：先在锁内读状态再执行，并发的另一个进程拿到锁时读到的已是执行后的状态。
+    /// 返回本次执行的迁移名：先在锁内读状态再逐条执行，失败时记录具体迁移名与数据库原始报错。
     pub(crate) async fn apply<M: MigratorTrait>(
         self,
         steps: Option<u32>,
     ) -> Result<Vec<String>, DbErr> {
         let planned = match self.planned::<M>(MigrationStatus::Pending).await {
-            Ok(names) => names,
+            Ok(names) => take(names, steps),
             Err(error) => return Err(self.give_up(error).await),
         };
-        let migrated = M::up(&self.transaction, steps).await;
+        let mut migrated = Ok(());
+        for name in &planned {
+            if let Err(error) = M::up(&self.transaction, Some(1)).await {
+                crate::seaorm::connection::cause::warn_migration(
+                    "database migration step failed",
+                    Some(name),
+                    Some("up"),
+                    &error,
+                );
+                migrated = Err(error);
+                break;
+            }
+        }
         self.finish(migrated).await?;
-        Ok(take(planned, steps))
+        Ok(planned)
     }
 
     /// 运行期聚合迁移器的串行 `up`，语义与 [`Self::apply`] 一致。

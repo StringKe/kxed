@@ -271,7 +271,12 @@ fn rollback_failed(failure: &RollbackError) -> AppErr {
     if failure.is_missing_down() {
         return AppErr::unprocessable(format!("{failure}{unknown}")).with_code(NO_DOWN_CODE);
     }
-    crate::seaorm::connection::cause::warn("database migration rollback failed", &failure.error);
+    crate::seaorm::connection::cause::warn_migration(
+        "database migration rollback failed",
+        failure.migration.as_deref(),
+        Some("down"),
+        &failure.error,
+    );
     AppErr::new(
         StatusCode::INTERNAL_SERVER_ERROR,
         format!("{failure}{unknown}; see the log for the cause"),
@@ -297,9 +302,14 @@ fn listed(names: Vec<String>) -> Table {
         })
 }
 
-/// `DbErr` 的 Display 可能带连接串，原因按 `cause::warn` 的口径写进命令进程的 stderr 日志。
+/// `DbErr` 的 Display 可能带连接串，原因按脱敏诊断口径写进命令进程的 stderr 日志。
 pub(super) fn failed(error: DbErr) -> AppErr {
-    crate::seaorm::connection::cause::warn("database migration failed", &error);
+    crate::seaorm::connection::cause::warn_migration(
+        "database migration failed",
+        None,
+        Some("up"),
+        &error,
+    );
     AppErr::new(
         StatusCode::INTERNAL_SERVER_ERROR,
         "database migration failed; see the log for the cause",

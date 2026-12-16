@@ -1,11 +1,16 @@
 //! 插件数据库迁移声明与自动聚合：各官方 SQL 插件在 `Plugin::declare` 中按实际配置发布 [`PluginMigrations`]，
 //! `SeaOrmPlugin::start` 从 `ProcessLocalProbe::published` 收集后按优先级稳定排序、按迁移名去重并与应用 `Migrator` 合并。
 
+use super::registry::{
+    is_missing_table_error, query_all_models, query_filtered_models, record_plugin_migrations,
+};
+use super::traced::TracedMigration;
 use kxed_core::plugin::ProcessLocalProbe;
 use sea_orm::sea_query::IntoIden;
-use sea_orm::DynIden;
+use sea_orm::{ConnectionTrait, DbErr, DynIden};
+use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{seaql_migrations, MigrationTrait, MigratorTraitSelf};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 /// 审计日志表优先级（最先建表，供 `FeaturesPlugin`、`SettingsPlugin`、`FlyAccountPlugin` 等依赖）。
@@ -60,6 +65,8 @@ pub(crate) type AppMigrationsFn = fn() -> Vec<Box<dyn MigrationTrait>>;
 #[derive(Clone)]
 pub(crate) struct CombinedMigrator {
     sources: Arc<[PluginMigrations]>,
+    plugin_names: Arc<BTreeSet<String>>,
+    include_plugins: bool,
     app: Option<AppMigrationsFn>,
     table_name: fn() -> DynIden,
 }
@@ -75,41 +82,112 @@ impl CombinedMigrator {
         table_name: Option<fn() -> DynIden>,
         include_plugins: bool,
     ) -> Self {
-        let mut sources: Vec<PluginMigrations> = if include_plugins {
-            probe.published::<PluginMigrations>().cloned().collect()
-        } else {
-            Vec::new()
-        };
-        sources.sort_by(|a, b| (a.priority, a.owner).cmp(&(b.priority, b.owner)));
-        Self {
-            sources: Arc::from(sources),
-            app,
-            table_name: table_name.unwrap_or(default_migration_table),
+        let mut all_sources: Vec<PluginMigrations> =
+            probe.published::<PluginMigrations>().cloned().collect();
+        all_sources.sort_by(|a, b| (a.priority, a.owner).cmp(&(b.priority, b.owner)));
+        let plugin_names: BTreeSet<String> = all_sources
+            .iter()
+            .flat_map(|source| source.build().into_iter().map(|m| m.name().to_owned()))
+            .collect();
+        let table_fn = table_name.unwrap_or(default_migration_table);
+        let resolved_table = table_fn().to_string();
+        if !plugin_names.is_empty() {
+            record_plugin_migrations(&resolved_table, plugin_names.iter().cloned());
         }
+        let sources = if include_plugins {
+            Arc::from(all_sources)
+        } else {
+            Arc::from(Vec::new())
+        };
+        Self {
+            sources,
+            plugin_names: Arc::new(plugin_names),
+            include_plugins,
+            app,
+            table_name: table_fn,
+        }
+    }
+
+    /// 返回当前已注册插件托管的有序迁移名列表。
+    pub(crate) fn plugin_migration_names(&self) -> Vec<String> {
+        self.plugin_names.iter().cloned().collect()
     }
 
     /// 返回聚合去重后的有序迁移列表（供测试与静态核验使用）。
     pub(crate) fn resolved_migrations(&self) -> Vec<Box<dyn MigrationTrait>> {
         let mut seen = HashSet::new();
-        let mut out = Vec::new();
+        let mut out: Vec<Box<dyn MigrationTrait>> = Vec::new();
         for source in self.sources.iter() {
             for migration in source.build() {
                 if seen.insert(migration.name().to_owned()) {
-                    out.push(migration);
+                    out.push(Box::new(TracedMigration(migration)));
                 }
             }
         }
         if let Some(app_fn) = self.app {
             for migration in app_fn() {
                 if seen.insert(migration.name().to_owned()) {
-                    out.push(migration);
+                    out.push(Box::new(TracedMigration(migration)));
                 }
             }
         }
         out
     }
+
+    pub(crate) async fn status_read_only<C: ConnectionTrait>(
+        &self,
+        db: &C,
+    ) -> Result<Vec<super::MigrationState>, DbErr> {
+        if self.include_plugins {
+            return Ok(self
+                .get_migration_with_status_read_only(db)
+                .await?
+                .into_iter()
+                .map(|migration| super::MigrationState {
+                    name: migration.name().to_owned(),
+                    applied: migration.status() == sea_orm_migration::MigrationStatus::Applied,
+                })
+                .collect());
+        }
+        let ordered: Vec<String> = self
+            .resolved_migrations()
+            .into_iter()
+            .map(|m| m.name().to_owned())
+            .collect();
+        let applied = match self.filtered_models(db).await {
+            Ok(models) => models
+                .into_iter()
+                .map(|m| m.version)
+                .collect::<HashSet<String>>(),
+            Err(error) if is_missing_table_error(&error) => HashSet::new(),
+            Err(error) => return Err(error),
+        };
+        Ok(ordered
+            .into_iter()
+            .map(|name| {
+                let is_applied = applied.contains(&name);
+                super::MigrationState {
+                    name,
+                    applied: is_applied,
+                }
+            })
+            .collect())
+    }
+
+    pub(crate) async fn filtered_models<C: ConnectionTrait>(
+        &self,
+        db: &C,
+    ) -> Result<Vec<seaql_migrations::Model>, DbErr> {
+        let keep_names: HashSet<String> = self
+            .resolved_migrations()
+            .into_iter()
+            .map(|m| m.name().to_owned())
+            .collect();
+        query_filtered_models(db, (self.table_name)(), &keep_names, &self.plugin_names).await
+    }
 }
 
+#[async_trait]
 impl MigratorTraitSelf for CombinedMigrator {
     fn migrations(&self) -> Vec<Box<dyn MigrationTrait>> {
         self.resolved_migrations()
@@ -117,6 +195,17 @@ impl MigratorTraitSelf for CombinedMigrator {
 
     fn migration_table_name(&self) -> DynIden {
         (self.table_name)()
+    }
+
+    async fn get_migration_models<C>(&self, db: &C) -> Result<Vec<seaql_migrations::Model>, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        self.install(db).await?;
+        if self.include_plugins {
+            return query_all_models(db, self.migration_table_name()).await;
+        }
+        self.filtered_models(db).await
     }
 }
 
@@ -172,6 +261,8 @@ mod tests {
         sources.sort_by(|a, b| (a.priority, a.owner).cmp(&(b.priority, b.owner)));
         let migrator = CombinedMigrator {
             sources: Arc::from(sources),
+            plugin_names: Arc::new(std::collections::BTreeSet::new()),
+            include_plugins: true,
             app: Some(app_migrations),
             table_name: default_migration_table,
         };

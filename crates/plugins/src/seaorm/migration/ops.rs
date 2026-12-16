@@ -1,6 +1,7 @@
 use super::{CombinedMigrator, MigrationLock, RollbackError, SerializedMigration};
 use sea_orm::{DatabaseConnection, DbErr};
-use sea_orm_migration::{MigrationStatus, MigratorTrait, MigratorTraitSelf};
+use sea_orm_migration::{MigrationStatus, MigratorTrait};
+use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -77,6 +78,13 @@ impl MigrationOps {
         }
     }
 
+    pub(crate) fn plugin_migration_names(&self) -> Vec<String> {
+        match self {
+            Self::Static { .. } => Vec::new(),
+            Self::Combined(m) => m.plugin_migration_names(),
+        }
+    }
+
     pub(crate) async fn run_fresh(
         &self,
         db: &DatabaseConnection,
@@ -127,15 +135,7 @@ async fn status_self(
     migrator: &CombinedMigrator,
     db: &DatabaseConnection,
 ) -> Result<Vec<MigrationState>, DbErr> {
-    Ok(migrator
-        .get_migration_with_status_read_only(db)
-        .await?
-        .into_iter()
-        .map(|migration| MigrationState {
-            name: migration.name().to_owned(),
-            applied: migration.status() == MigrationStatus::Applied,
-        })
-        .collect())
+    migrator.status_read_only(db).await
 }
 
 fn fresh<M: MigratorTrait + 'static>(
@@ -259,6 +259,33 @@ impl SeaOrmMigrations {
     /// 查询失败，或数据库记录了 `migrations()` 里没有的迁移时返回错误。
     pub async fn status(&self) -> Result<Vec<MigrationState>, DbErr> {
         self.ops.run_status(&self.connection).await
+    }
+
+    /// 返回所有尚未执行的迁移名（严格只读，不改动数据库）。
+    pub async fn pending(&self) -> Result<Vec<String>, DbErr> {
+        Ok(self
+            .status()
+            .await?
+            .into_iter()
+            .filter(|state| !state.applied)
+            .map(|state| state.name)
+            .collect())
+    }
+
+    /// 返回当前由 `SeaOrmPlugin` 托管的已注册插件迁移名列表（有序去重）。
+    pub fn plugin_migration_names(&self) -> Vec<String> {
+        self.ops.plugin_migration_names()
+    }
+
+    /// 仅返回业务 `Migrator` 自身的迁移状态，自动过滤已托管的插件迁移。
+    pub async fn app_status(&self) -> Result<Vec<MigrationState>, DbErr> {
+        let plugins: HashSet<String> = self.plugin_migration_names().into_iter().collect();
+        Ok(self
+            .status()
+            .await?
+            .into_iter()
+            .filter(|state| !plugins.contains(&state.name))
+            .collect())
     }
 
     /// 执行最早的 `steps` 个待执行迁移（`None` 为全部），返回本次执行的迁移名。

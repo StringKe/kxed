@@ -109,7 +109,7 @@ impl Plugin for SeaOrmPlugin {
         if let Some((lock, ops)) = resolved_migration.clone() {
             if !CommandProcess::is_active(&ctx.app_state()) {
                 if let Err(error) = ops.run_up(&connection, lock, None).await {
-                    cause::warn("database migration failed", &error);
+                    cause::warn_migration("database migration failed", None, Some("up"), &error);
                     let error = PluginError::message(format!("database migration failed: {error}"));
                     return Err(self.abandon(&connection, rollback(), error).await);
                 }
