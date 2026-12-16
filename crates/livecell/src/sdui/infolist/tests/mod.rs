@@ -144,6 +144,17 @@ fn copyable_entries_carry_their_own_copy_source() {
 }
 
 #[test]
+fn default_copy_keys_name_the_entry_they_copy() {
+    let html = render(json!({"path": "/a", "owner": "ann"}), |infolist| {
+        infolist
+            .entry(TextEntry::make("path").label("Storage path").copyable())
+            .entry(TextEntry::make("owner").copyable())
+    });
+    assert!(html.contains("aria-label=\"Copy: Storage path\""), "{html}");
+    assert!(html.contains("aria-label=\"Copy: Owner\""), "{html}");
+}
+
+#[test]
 fn extra_classes_and_attributes_land_on_the_entry_wrapper() {
     let html = render(json!({"id": 1}), |infolist| {
         infolist.entry(

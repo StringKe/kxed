@@ -99,6 +99,7 @@ impl Link {
         self
     }
 
+    /// 整页跳转，不走站内导航；仍在当前标签页打开，要新开标签页用 `open_in_new_tab()`。
     pub fn external(self) -> Self {
         self.external_if(true)
     }

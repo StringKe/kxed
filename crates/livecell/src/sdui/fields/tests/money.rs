@@ -16,7 +16,7 @@ fn money_errors(field: &MoneyInput, value: serde_json::Value) -> Vec<String> {
 }
 
 #[test]
-fn money_input_renders_decimal_inputmode_tabular_nums_right_align_and_currency() {
+fn money_input_renders_decimal_inputmode_tabular_nums_and_currency() {
     let html = MoneyInput::make("amount")
         .label("结算金额")
         .currency(Currency::from_static("CNY"))
@@ -29,7 +29,7 @@ fn money_input_renders_decimal_inputmode_tabular_nums_right_align_and_currency()
     assert!(html.contains("type=\"text\""), "{html}");
     assert!(html.contains("inputmode=\"decimal\""), "{html}");
     assert!(html.contains("font-variant-numeric:tabular-nums"), "{html}");
-    assert!(html.contains("text-align:right"), "{html}");
+    assert!(!html.contains("text-align"), "{html}");
     assert!(html.contains("data-kxed-tabular-nums=\"true\""), "{html}");
     assert!(html.contains("data-kxed-money-scale=\"2\""), "{html}");
     assert!(html.contains("data-kxed-money-currency"), "{html}");

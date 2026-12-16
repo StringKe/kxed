@@ -199,22 +199,10 @@ time {
   font-weight: var(--kxed-font-weight-regular);
 }
 
-/* 7. MoneyInput 右对齐与币种前后缀。 */
+/* 7. MoneyInput 与 NumberInput 一样左对齐，只保留等宽数字；币种前后缀画成字段外壳的 section。 */
 .kxed-money-input,
-.kxed-field-money .kxed-input,
 input[data-kxed-money] {
-  text-align: end;
   font-variant-numeric: tabular-nums;
-}
-
-.kxed-money-prefix,
-.kxed-money-suffix {
-  flex: none;
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
-  white-space: nowrap;
-  user-select: none;
 }
 
 /* 8. 一键复制 [data-kxed-copy] 交互态与成功态反馈。 */

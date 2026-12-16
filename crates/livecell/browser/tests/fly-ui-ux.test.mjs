@@ -98,7 +98,7 @@ test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scro
       }
     })
     assert.equal(metrics.compactFontSize, '12px')
-    assert.match(metrics.moneyAlign, /end|right/)
+    assert.match(metrics.moneyAlign, /start|left/, 'amount inputs read left to right like NumberInput')
     assert.equal(metrics.moneyTabular, 'tabular-nums')
     assert.equal(metrics.cellTabular, 'tabular-nums')
     assert.equal(metrics.tabBorderBottom, '2px')

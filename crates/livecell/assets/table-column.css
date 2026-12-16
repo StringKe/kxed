@@ -164,7 +164,7 @@
   color: var(--kxed-role-light-color, var(--kxed-text));
 }
 
-/* 动作驱动行内开关列：使用 button[role="switch"] 呈现轨道开关，禁止点击瞬间本地预翻转。 */
+/* 动作驱动行内开关列：使用 button[role="switch"] 呈现轨道开关，禁止点击瞬间本地预翻转。档位取 Switch 的 sm（38×20），与表单开关一致；行内位置的开关档位 Mantine 没有规定，这是 kxed 自定的。 */
 .kxed-action-toggle {
   display: inline-flex;
   align-items: center;
@@ -173,8 +173,8 @@
 }
 
 .kxed-action-toggle-switch {
-  --kxed-switch-width: var(--kxed-switch-width-sm);
-  --kxed-check-size: var(--kxed-check-size-sm);
+  --kxed-switch-width: var(--kxed-switch-width-md);
+  --kxed-check-size: var(--kxed-check-size-md);
   --kxed-switch-thumb: calc(var(--kxed-check-size) - var(--kxed-space-1));
   position: relative;
   box-sizing: border-box;

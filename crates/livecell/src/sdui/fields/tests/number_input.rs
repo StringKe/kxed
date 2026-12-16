@@ -25,6 +25,9 @@ fn number_input_keeps_the_constraints_its_rules_declared() {
     let plain = NumberInput::make("seats").render_to_string();
     assert!(plain.contains("step=\"any\""), "{plain}");
     assert!(plain.contains("inputmode=\"decimal\""), "{plain}");
+
+    let integer = NumberInput::make("seats").integer().render_to_string();
+    assert!(integer.contains("inputmode=\"numeric\""), "{integer}");
 }
 
 #[test]

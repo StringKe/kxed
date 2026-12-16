@@ -306,10 +306,12 @@ fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         return;
     }
     let label = prepared.entry().copy_label.get(prepared.ctx());
+    let target = prepared.entry().label_text(prepared.ctx());
+    let aria_label = CopyButton::named(prepared.ctx(), &label, &target);
     CopyButton {
         text: &text,
         label: &label,
-        aria_label: &label,
+        aria_label: &aria_label,
         copied: &prepared.ctx().sdui("sdui-copied"),
         size: None,
         tooltip: true,

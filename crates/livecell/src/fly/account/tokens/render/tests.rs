@@ -93,6 +93,12 @@ fn issue_form_uses_inline_fields_with_and_without_abilities_and_table_wrap_is_fo
             html.contains("placeholder=\"e.g. Claude MCP, CI deploy script\""),
             "{html}"
         );
+        let name_label =
+            &html[html.find("for=\"kxed-fly-pat-name\"").expect("name label")..name_pos];
+        assert!(
+            name_label.contains("kxed-required"),
+            "the required name carries the asterisk: {html}"
+        );
         assert!(
             html.contains("class=\"kxed-fly-pat-table-wrap\" tabindex=\"0\""),
             "{html}"

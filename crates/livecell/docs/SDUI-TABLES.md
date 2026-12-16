@@ -308,7 +308,7 @@ fn feed(source: SharedRecordSource) {
 ### 动作驱动列与行内编辑
 
 - **动作驱动列**
-  - `ActionToggleColumn`：不写入 `$edit` store，点击直接执行或确认后派发行级动作，默认关闭整行跳转。
+  - `ActionToggleColumn`：不写入 `$edit` store，点击直接执行或确认后派发行级动作，默认关闭整行跳转。开关画成 Switch 的 sm 档（38×20），与表单开关同尺寸，不跟表格密度换档。
     - 状态与动作：`.make(name)`、`.state_using(|ctx| ...)`（自定义当前开闭判定）、`.on_value(value)`（未设 `state_using` 时按值相等判断，均缺省时按 `is_truthy`）、`.on_action(name)` / `.off_action(name)` / `.action(name)`（当前为开时取 `off_action` 回退 `action`，关时取 `on_action` 回退 `action`）。
     - 文案与禁用：`.on_label(..)` / `.off_label(..)` / `.without_labels()`；`.disabled()`、`.disabled_if(..)`、`.disabled_when_on()`、`.disabled_when_off()`。
     - 方向性确认：`.confirm_on(..)` / `.confirm_on_description(..)` / `.confirm_on_color(..)`、`.confirm_off(..)` / `.confirm_off_description(..)` / `.confirm_off_color(..)`、`.confirm_placement(OverlayPlacement)`（默认 `OverlayPlacement::Start`）；列级确认文案与颜色覆盖绑定动作自带的 Popconfirm 配置。

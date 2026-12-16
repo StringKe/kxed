@@ -321,6 +321,8 @@
   | --- | --- | --- |
   | 只读的输入框、TagsInput、PinInput、KeyValue 行、代码与 Markdown 编辑器、富文本、选择器触发器：gray-1 底色 | 与可编辑相同，只隐藏插入光标 | 锁定字段需要看得出来时改用 `disabled` |
 
+- **Livecell 复制键的可访问名带上复制对象，行内开关改为 sm 档，金额输入改为左对齐（`kxed-livecell`：`sdui`）**。表单字段、Infolist entry 与表格复制列的复制键 `aria-label` 从「Copy」改为「Copy: 字段名」（列表里是列名），同页多个复制键读屏能分清；悬停说明仍是 `copy_label`。`ActionToggleColumn` 的开关从 32×16 改为 38×20，与表单里的 Switch 同档。`MoneyInput` 的输入文字改为左对齐，与 `NumberInput` 一致，仍用等宽数字；表格里的金额列照旧右对齐。`NumberInput::integer()` 输出 `inputmode="numeric"`，手机上弹纯数字键盘。
+
 - **Livecell 失焦校验不再要求字段输入过（`kxed-livecell`：`browser`）**。字段聚焦过再失焦就按 `data-livecell-rules` 判，Tab 扫过空的必填字段会立即报错；以前只有输入过的字段才在失焦时判，新建页跳过空字段不报错、编辑页清空已有值才报错，两页表现不一致。
 
 - **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。`Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明；表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。`copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。新增 i18n key `sdui-copied`。

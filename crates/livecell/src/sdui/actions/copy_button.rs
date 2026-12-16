@@ -20,6 +20,15 @@ pub(crate) struct CopyButton<'a> {
 }
 
 impl CopyButton<'_> {
+    /// 默认文案「Copy」在同页会重名，可访问名补上复制的对象；作者自定的 `copy_label` 原样用。
+    pub(crate) fn named(ctx: &ClosureCtx<'_>, label: &str, target: &str) -> String {
+        if label == ctx.sdui("sdui-copy") && !target.is_empty() {
+            format!("{label}: {target}")
+        } else {
+            label.to_owned()
+        }
+    }
+
     pub(crate) fn render(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         crate::sdui::bundles::push_ui_extras(sink);
         let icon = PreEscaped(format!("{}{}", icons::copy().0, icons::check().0));

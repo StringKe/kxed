@@ -1,5 +1,5 @@
 //! 金融级定点数金额输入框：全程整数/字符串定点数校验与转换，零 `f64`，兼容 `@alpinejs/csp`。
-//! 固定输出 `inputmode="decimal"` 与 `tabular-nums` 右对齐，支持 `Currency` 前后缀、小数位校验与最小货币单位整数提交。
+//! 固定输出 `inputmode="decimal"` 与 `tabular-nums`（左对齐，同 NumberInput），支持 `Currency` 前后缀、小数位校验与最小货币单位整数提交。
 
 mod validation;
 
@@ -19,7 +19,7 @@ use validation::{
 };
 
 const MONEY_INPUT: ElementKind = ElementKind::new("kxed-money-input");
-const MONEY_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
+const MONEY_STYLE: &str = "font-variant-numeric:tabular-nums";
 
 #[derive(Clone, Debug)]
 struct MoneyConfig {

@@ -176,6 +176,9 @@ fn copyable_fields_expose_the_rendered_value_and_stay_silent_when_empty() {
 
     let empty = render(|field| field.copyable());
     assert!(!empty.contains("data-kxed-copy-button"), "{empty}");
+
+    let named = render_with(json!({"motto": "ship it"}), |field| field.copyable());
+    assert!(named.contains("aria-label=\"Copy: Motto\""), "{named}");
 }
 
 #[test]

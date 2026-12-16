@@ -105,7 +105,13 @@ impl NumberInput {
             .name(&prepared.name)
             .attr("value", &value);
         if !self.rule_declares("inputmode") {
-            input = input.attr("inputmode", "decimal");
+            // 整数字段弹纯数字键盘，没有小数点键。
+            let mode = if self.field.has_integer_constraint() {
+                "numeric"
+            } else {
+                "decimal"
+            };
+            input = input.attr("inputmode", mode);
         }
         match &authored_step {
             Some(step) => input = input.attr("step", step),

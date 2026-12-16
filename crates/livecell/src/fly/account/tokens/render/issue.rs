@@ -21,13 +21,17 @@ pub(super) fn issue_card<'a>(page: &'a ApiTokensPage, ctx: &'a RenderCtx<'a>) ->
             <form class="kxed-fly-pat-form" data-livecell-submit=ACTION_ISSUE>
                 <div class="kxed-fly-pat-inline-fields">
                     <div class="kxed-field">
-                        <label class="kxed-label" for="kxed-fly-pat-name">{&name_label}</label>
+                        <label class="kxed-label" for="kxed-fly-pat-name">
+                            {&name_label}
+                            <span class="kxed-required" aria-hidden="true">" *"</span>
+                        </label>
                         <div class="kxed-input-wrap">
                             <input
                                 class="kxed-input"
                                 type="text"
                                 id="kxed-fly-pat-name"
                                 name="name"
+                                required
                                 value=&page.name
                                 placeholder=&name_placeholder
                                 maxlength=&max_len

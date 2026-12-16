@@ -309,10 +309,14 @@ impl PreparedField<'_> {
             return;
         }
         let label = self.field.copy_label.get(ctx);
+        let aria_label = match self.label_text(ctx) {
+            Some((field, _)) => CopyButton::named(ctx, &label, &field),
+            None => label.clone(),
+        };
         CopyButton {
             text: &text,
             label: &label,
-            aria_label: &label,
+            aria_label: &aria_label,
             copied: &ctx.sdui("sdui-copied"),
             size: None,
             tooltip: true,

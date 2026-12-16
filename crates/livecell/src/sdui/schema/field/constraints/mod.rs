@@ -50,6 +50,12 @@ impl Field {
             .retain(|existing| !matches!(existing, FieldConstraint::Integer));
     }
 
+    pub(crate) fn has_integer_constraint(&self) -> bool {
+        self.constraints
+            .iter()
+            .any(|constraint| matches!(constraint, FieldConstraint::Integer))
+    }
+
     pub(crate) fn remove_step_constraint(&mut self) {
         self.constraints
             .retain(|existing| !matches!(existing, FieldConstraint::Step { .. }));
@@ -62,10 +68,7 @@ impl Field {
         messages: &mut Vec<String>,
     ) {
         let text = cell_text(value);
-        let has_integer = self
-            .constraints
-            .iter()
-            .any(|constraint| matches!(constraint, FieldConstraint::Integer));
+        let has_integer = self.has_integer_constraint();
         let has_numeric_gate = has_integer
             || self
                 .constraints

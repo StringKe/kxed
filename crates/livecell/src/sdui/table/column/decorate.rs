@@ -174,10 +174,12 @@ impl PreparedColumn<'_> {
             return;
         }
         let copy_label = self.column().copy_label.get(self.ctx());
+        let target = self.column().header_label(self.ctx());
+        let aria_label = CopyButton::named(self.ctx(), &copy_label, &target);
         CopyButton {
             text: &text,
             label: &copy_label,
-            aria_label: &copy_label,
+            aria_label: &aria_label,
             copied: &self.ctx().sdui("sdui-copied"),
             size: Some(Size::Sm),
             tooltip: true,
