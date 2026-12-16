@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **Fly 审计操作者类型配置与按页批量鉴权（`kxed-livecell`、`kxed-plugins`：`livecell-fly`）**。
+  - `FlyRecordAudit` 新增 `with_actor_type`、`with_actor_type_resolver`、`actor_type` 与 `actor`（默认仍沿用 `viewer.guard()`）；`FlyAccountPlugin`、`FlyDatabaseAccountPlugin`、`FlyStatelessSpokePlugin` 与 `FlyAccounts` 新增 `with_audit_actor_type`（及 `FlyAccounts::audit_actor_type` / `record_audit`），同步驱动 `LivecellPlugin` 注入的 `FlyRecordAudit` 与内置 `kind = "denied"` 越权拒绝审计行使用统一操作者类型。
+  - `ResourceContract` 新增带默认实现的 `authorize_batch(&self, viewer, ids)`，导出管线与列表页翻页均按页调用 `authorize_batch` 并执行返回长度 fail-closed 校验，消除导出万行数据的逐行 N+1 鉴权查询。
+
 - **通用厂商无关 SMS 底座与 Outbox 桥接（`kxed-plugins`、`kxed`：`notify`）**。新增 `SmsProvider` trait（`SmsSendFuture`、`SmsMessage`、三态 `SmsOutcome::{Accepted, Rejected, Uncertain}`、`SmsReceipt` 与 `SmsError`）与 `SmsChannel<P>` 桥接层：同步 OTP 场景直调 `SmsProvider::send` / `SmsChannel::send`，异步通知经 `SmsChannel<P>` 接入 `NotifyPlugin` Outbox（自动注入 `notify-<outbox_id>` 幂等键）；`SmsOutcome::Uncertain` 与 `SmsError::Uncertain` 固定按 `FailureClass::Settled` 移入死信并支持 `on_uncertain` 回调，严禁触发 Retry 导致重复发短信。
 
 - **通知延迟投递、批量写入、退避抖动、可靠性修复与 Fly 通知运维面板（`kxed-plugins`、`kxed-livecell`、`kxed`：`notify`、`outbox`、`livecell-fly`）**。

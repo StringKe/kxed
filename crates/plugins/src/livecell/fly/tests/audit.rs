@@ -121,3 +121,81 @@ async fn livecell_start_provides_record_audit_for_the_configured_actor_id_type()
     );
     running.shutdown().await.unwrap();
 }
+
+#[test]
+fn with_actor_type_and_resolver_override_guard_while_preserving_default() {
+    let fixed = FlyRecordAudit::new(ActorIdKind::BigInt).with_actor_type("employee");
+    assert_eq!(fixed.actor_type(), Some("employee"));
+    assert_eq!(
+        fixed
+            .stamp(&Viewer::authenticated("42").with_guard("user"))
+            .map_err(|e| e.kind()),
+        stamped("employee", AuditActorId::Int(42))
+    );
+    assert_eq!(
+        fixed
+            .stamp(&Viewer::authenticated("42").with_guard("user").with_impersonator("9"))
+            .map_err(|e| e.kind()),
+        stamped("employee", AuditActorId::Int(9))
+    );
+    assert_eq!(
+        fixed
+            .actor(&Viewer::authenticated("42").with_guard("user"))
+            .unwrap(),
+        Actor::new("employee", "42").unwrap()
+    );
+
+    let dynamic = FlyRecordAudit::new(ActorIdKind::BigInt)
+        .with_actor_type("employee")
+        .with_actor_type_resolver(|viewer| {
+            (viewer.guard() == Some("app")).then(|| std::sync::Arc::from("app"))
+        });
+    assert_eq!(
+        dynamic
+            .stamp(&Viewer::authenticated("10").with_guard("app"))
+            .map_err(|e| e.kind()),
+        stamped("app", AuditActorId::Int(10))
+    );
+    assert_eq!(
+        dynamic
+            .stamp(&Viewer::authenticated("10").with_guard("user"))
+            .map_err(|e| e.kind()),
+        stamped("employee", AuditActorId::Int(10))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn livecell_start_inherits_fly_accounts_audit_actor_type() {
+    let accounts = std::sync::Arc::new(
+        crate::livecell::FlyAccounts::new(
+            "/account",
+            "/admin",
+            super::service::Directory::default(),
+        )
+        .unwrap()
+        .with_audit_actor_type("employee"),
+    );
+    assert_eq!(accounts.audit_actor_type().as_deref(), Some("employee"));
+    assert_eq!(
+        accounts
+            .record_audit(ActorIdKind::BigInt)
+            .stamp(&Viewer::authenticated("12").with_guard("user"))
+            .map_err(|e| e.kind()),
+        stamped("employee", AuditActorId::Int(12))
+    );
+    let mut running = PluginHarness::new()
+        .state(accounts.as_ref().clone())
+        .plugin(LivecellPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let audit = running.state::<FlyRecordAudit>().unwrap();
+    assert_eq!(audit.actor_type(), Some("employee"));
+    assert_eq!(
+        audit
+            .stamp(&Viewer::authenticated("12").with_guard("user"))
+            .map_err(|e| e.kind()),
+        stamped("employee", AuditActorId::Int(12))
+    );
+    running.shutdown().await.unwrap();
+}

@@ -8,16 +8,14 @@ mod tests;
 use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
 use super::TransferRequest;
 use crate::fly::panel::{PanelDefaults, ViewerTimezone};
-use crate::fly::resource::access::{authorize, authorize_bounded, settle_row};
+use crate::fly::resource::access::{authorize, authorize_batch_checked};
 use crate::fly::resource::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
-    ResourceRoutes,
+    ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ResourceRoutes,
 };
 use crate::sdui::table::{MemoryRecords, RecordPage, TableQuery, TableState, MAX_PER_PAGE};
 use crate::sdui::temporal::TemporalColumnKind;
 use crate::sdui::{cell_text, Viewer};
 use futures_util::stream::{self, BoxStream, StreamExt};
-use futures_util::FutureExt;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -278,12 +276,8 @@ async fn collect_rows<R: ResourceContract>(
             key.parse::<R::Id>().ok().map(|id| (record.value(), id))
         })
         .collect();
-    let grants = authorize_bounded(candidates.iter().map(|(_, id)| {
-        resource
-            .access(viewer, Some(id))
-            .map(|decision| settle_row(decision, ResourceAccess::none()))
-    }))
-    .await?;
+    let ids: Vec<R::Id> = candidates.iter().map(|(_, id)| id.clone()).collect();
+    let grants = authorize_batch_checked(resource, viewer, &ids).await?;
     Ok(candidates
         .iter()
         .zip(grants)

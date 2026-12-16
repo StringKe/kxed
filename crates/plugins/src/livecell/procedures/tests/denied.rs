@@ -65,3 +65,46 @@ async fn a_denied_submit_is_one_audit_row_and_repeats_in_the_window_merge_into_i
     assert_eq!(row.changes["suppressed"], json!(0));
     running.shutdown().await.unwrap();
 }
+
+#[cfg(feature = "livecell-fly")]
+#[tokio::test]
+async fn denied_submit_uses_configured_fly_record_audit_actor_type() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let manager = SchemaManager::new(&db);
+    for migration in crate::seaorm::audit::history_migrations() {
+        migration.up(&manager).await.unwrap();
+    }
+    let store: Arc<dyn AuditLogStore> = Arc::new(SqlAuditLogStore::with_default_tables(db));
+    let audit = crate::livecell::FlyRecordAudit::new(kxed_core::audit::ActorIdKind::BigInt)
+        .with_actor_type("employee");
+    let mut running = PluginHarness::new()
+        .state(store.clone())
+        .state(audit)
+        .boot()
+        .await
+        .unwrap();
+    let app = LivecellAppCtx::default();
+    app.install(AppCtx::new(running.app_state()));
+    let runner = HostProcedures::new(app);
+    let viewer = Viewer::authenticated("101")
+        .with_guard("user")
+        .with_tenant("acme");
+
+    runner
+        .denied(&viewer, DeniedSubmit::new("Order", "delete", ["9".to_owned()]))
+        .await;
+
+    let rows = store
+        .query(AuditLogQuery {
+            kind: Some("denied".to_owned()),
+            ..AuditLogQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].actor_type.as_str(), rows[0].actor_id.as_deref()),
+        ("employee", Some("101"))
+    );
+    running.shutdown().await.unwrap();
+}

@@ -68,6 +68,8 @@ pub(in crate::livecell::fly) struct Installed {
     pub app_slug: Option<String>,
     /// 解析后的 SSO / Cedar 主体实体类型（如 `"Employee"`）；`None` 表示沿用 guard 名。
     pub principal_type: Option<String>,
+    /// 审计操作者类型覆盖（如 `"employee"`）；`None` 表示沿用 `viewer.guard()`。
+    pub audit_actor_type: Option<Arc<str>>,
     /// 插件是否启用了 `{base}/tokens` 个人 API Token 账户页（供跨克隆 `FlyAccounts` 的顶栏菜单感知）。
     pub api_tokens_enabled: bool,
     /// 完整应用启动器（App Launcher）跳转地址（跨克隆共享）。
@@ -87,6 +89,7 @@ pub struct FlyAccounts {
     external_login: Option<Arc<str>>,
     guard: Option<GuardName>,
     principal_type: Option<Arc<str>>,
+    pub(in crate::livecell::fly) audit_actor_type: Option<Arc<str>>,
     tenancy_override: Option<Tenancy>,
     self_signup: bool,
     stateless_spoke: bool,
@@ -135,6 +138,7 @@ impl FlyAccounts {
             external_login: None,
             guard: None,
             principal_type: None,
+            audit_actor_type: None,
             tenancy_override: None,
             self_signup: false,
             stateless_spoke: false,
@@ -273,7 +277,7 @@ impl FlyAccounts {
         Ok(())
     }
 
-    pub(super) fn installed(&self) -> Result<Arc<Installed>, AccountError> {
+    pub(in crate::livecell::fly) fn installed(&self) -> Result<Arc<Installed>, AccountError> {
         self.installed
             .read()
             .map_err(|_| AccountError::Unavailable)?

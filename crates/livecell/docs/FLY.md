@@ -928,7 +928,8 @@ async fn run_action(&self, viewer: &Viewer, _: &str, target: &ActionTarget<i64>,
 含[标准审计列](../../../docs/reference/AUDIT.md)的实体可调用 `SeaOrmStore::with_audit(Arc<dyn RecordAudit>)`，启用审计和软删除。
 
 - **操作者解析（`FlyRecordAudit`）**
-  - kxed 在 `LivecellPlugin::start` 中自动注入 `Arc<FlyRecordAudit>`（`RecordAudit::stamp(viewer)` 将带 guard 的登录者转为 `AuditStamp` / `Actor::new(guard, subject)`，匿名入口取 `current_actor()` 或 `system`，缺 guard 或 ID 转换失败返回 `Failed` 回滚事务）。
+  - kxed 在 `LivecellPlugin::start` 中自动注入 `Arc<FlyRecordAudit>`（默认沿用 `viewer.guard()`，匿名入口取 `current_actor()` 或 `system`，缺 guard 或 ID 转换失败返回 `Failed` 回滚事务）。
+  - 需要统一覆盖操作者类型（如多应用 SSO 统一记 `"employee"`）时，可调用 `FlyRecordAudit::with_actor_type(...)` / `with_actor_type_resolver(...)` 或在 `FlyAccountPlugin` / `FlyDatabaseAccountPlugin` / `FlyStatelessSpokePlugin` / `FlyAccounts` 上配置 `.with_audit_actor_type(...)`；`LivecellPlugin` 提供的 `FlyRecordAudit` 与内置 `kind = "denied"` 越权拒绝审计行将自动沿用同一 `actor_type`。
   - 注意：若实体含 `deleted_at` 列却漏调 `with_audit`，所有读写均安全拒绝并返回 `Failed`。
 - **自动软删与回收站对接**
   - 所有查询与关联读取自动追加带表名的 `deleted_at IS NULL`。

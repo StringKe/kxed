@@ -1,5 +1,7 @@
 use super::ListPage;
-use crate::fly::resource::access::{authorize, authorize_bounded, settle_row};
+use crate::fly::resource::access::{
+    authorize, authorize_batch_checked, authorize_bounded, settle_row,
+};
 use crate::fly::resource::procedures as slots;
 use crate::fly::resource::{
     ActionKind, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
@@ -154,13 +156,9 @@ pub(super) async fn authorize_loaded_rows<R: ResourceContract>(
         );
     }
     let page = slots::prefetch::<R>(rows.iter().map(|(key, _)| key.clone()).collect()).await?;
+    let row_ids: Vec<R::Id> = rows.iter().map(|(_, id)| id.clone()).collect();
     let grants = slots::with_prefetch(page, async {
-        authorize_bounded(rows.iter().map(|(_, id)| {
-            FutureExt::map(resource.access(viewer, Some(id)), |decision| {
-                settle_row(decision, ResourceAccess::none())
-            })
-        }))
-        .await
+        authorize_batch_checked(resource, viewer, &row_ids).await
     })
     .await?;
     let row_access: BTreeMap<String, ResourceAccess> = rows

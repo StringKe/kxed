@@ -137,6 +137,7 @@ impl Plugin for FlyAccountPlugin {
             authorizer,
             app_slug,
             principal_type,
+            audit_actor_type: self.accounts.audit_actor_type.clone(),
             api_tokens_enabled: self.accounts.api_tokens_enabled(),
             app_launcher_url: self.accounts.app_launcher_url.clone(),
         })?;

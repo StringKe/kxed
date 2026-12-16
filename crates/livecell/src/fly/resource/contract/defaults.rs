@@ -15,6 +15,22 @@ pub(super) async fn access<R: ResourceContract + ?Sized>(
     }
 }
 
+pub(super) async fn authorize_batch<R: ResourceContract + ?Sized>(
+    resource: &R,
+    viewer: &Viewer,
+    ids: &[R::Id],
+) -> Result<Vec<ResourceAccess>, ResourceError> {
+    use crate::fly::resource::access::{authorize_bounded, settle_row};
+    use futures_util::FutureExt;
+
+    authorize_bounded(ids.iter().map(|id| {
+        resource
+            .access(viewer, Some(id))
+            .map(|decision| settle_row(decision, ResourceAccess::none()))
+    }))
+    .await
+}
+
 pub(super) fn records<R: ResourceContract + ?Sized>() -> SharedRecordSource {
     match R::procedures().and_then(|procedures| procedures.list) {
         Some(name) => slots::records::<R>(name, false),

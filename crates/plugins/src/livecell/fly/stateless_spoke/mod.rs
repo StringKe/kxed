@@ -42,7 +42,7 @@ impl FlyAccountPlugin {
 
 /// [`FlyAccountPlugin::stateless_spoke`] 返回的零状态组合插件：无数据库依赖，无进程内状态。
 pub struct FlyStatelessSpokePlugin {
-    routes: FlyAccountPlugin,
+    pub(super) routes: FlyAccountPlugin,
     session: SessionPlugin,
     auth: AuthPlugin,
     guards: Vec<AuthGuard>,

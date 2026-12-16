@@ -164,10 +164,20 @@ impl Plugin for LivecellPlugin {
         ctx.require_state::<StatSections>()?
             .register("livecell", move || stat_section(&stats.metrics_snapshot()))?;
         #[cfg(feature = "livecell-fly")]
-        ctx.provide(FlyRecordAudit::new(
-            ctx.config::<kxed_core::audit::AuditConfig>()?
-                .actor_id_kind(),
-        ))?;
+        {
+            let mut audit = FlyRecordAudit::new(
+                ctx.config::<kxed_core::audit::AuditConfig>()?
+                    .actor_id_kind(),
+            );
+            if let Some(actor_type) = ctx
+                .app_state()
+                .get::<crate::livecell::FlyAccounts>()
+                .and_then(|accounts| accounts.audit_actor_type())
+            {
+                audit = audit.with_actor_type(actor_type);
+            }
+            ctx.provide(audit)?;
+        }
         route_authz::install(&runtime, &ctx.app_state());
         #[cfg(feature = "livecell-object-store")]
         if self.object_store_uploads {

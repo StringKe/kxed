@@ -70,7 +70,7 @@ pub(super) async fn record(
     viewer: &Viewer,
     submit: DeniedSubmit,
 ) {
-    let actor = match actor_of(viewer) {
+    let actor = match actor_of(app, viewer) {
         Ok(actor) => actor,
         Err(reason) => {
             tracing::warn!(target: "kxed::livecell", %reason, "denied submit has no recordable actor");
@@ -150,8 +150,27 @@ async fn write(
 ) {
 }
 
-/// 与 `FlyRecordAudit` 同一换算：模拟登录时记真实操作者，匿名页面沿用当前调用链的操作者。
-fn actor_of(viewer: &Viewer) -> Result<Actor, String> {
+/// 与 `FlyRecordAudit` 同一换算：优先沿用已配置的 `FlyRecordAudit` / `FlyAccounts::audit_actor_type`，模拟登录记真实操作者，匿名页沿用当前调用链操作者。
+fn actor_of(app: &AppCtx, viewer: &Viewer) -> Result<Actor, String> {
+    #[cfg(feature = "livecell-fly")]
+    {
+        if let Some(audit) = app.state::<crate::livecell::FlyRecordAudit>() {
+            return audit.resolve_actor(viewer);
+        }
+        if let Some(actor_type) = app
+            .state::<crate::livecell::FlyAccounts>()
+            .and_then(|accounts| accounts.audit_actor_type())
+        {
+            return match viewer.impersonator().or(viewer.subject()) {
+                Some(subject) => {
+                    Actor::new(actor_type.as_ref(), subject).map_err(|e| e.to_string())
+                }
+                None => Ok(current_actor()),
+            };
+        }
+    }
+    #[cfg(not(feature = "livecell-fly"))]
+    let _ = app;
     match (viewer.guard(), viewer.impersonator().or(viewer.subject())) {
         (Some(guard), Some(subject)) => Actor::new(guard, subject).map_err(|e| e.to_string()),
         (_, None) => Ok(current_actor()),

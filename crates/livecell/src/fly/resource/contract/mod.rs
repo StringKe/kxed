@@ -203,6 +203,14 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl Future<Output = Result<ResourceAccess, ResourceError>> + Send {
         defaults::access::<Self>(id.map(ToString::to_string))
     }
+    /// 按页批量裁决多条记录权限：导出与列表翻页优先调用它以消除逐行 `access` 的 N+1 查询，返回值必须与 `ids` 等长且同序；缺省并发回退 `access`。
+    fn authorize_batch(
+        &self,
+        viewer: &Viewer,
+        ids: &[Self::Id],
+    ) -> impl Future<Output = Result<Vec<ResourceAccess>, ResourceError>> + Send {
+        defaults::authorize_batch(self, viewer, ids)
+    }
     /// 列表一页的取数，必须将 viewer 的租户与行级条件应用于查询及总数统计；平铺列表只实现这一个方法即可。
     fn list(
         &self,

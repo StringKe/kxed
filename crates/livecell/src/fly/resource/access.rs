@@ -207,6 +207,29 @@ pub(crate) fn settle_row<T>(
     }
 }
 
+/// 调用 `ResourceContract::authorize_batch` 并核对返回长度与入参严格一致；长度不符按 fail-closed 失败，防止权限错位。
+pub(crate) async fn authorize_batch_checked<R: ResourceContract>(
+    resource: &R,
+    viewer: &Viewer,
+    ids: &[R::Id],
+) -> Result<Vec<ResourceAccess>, ResourceError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let grants = resource.authorize_batch(viewer, ids).await?;
+    if grants.len() != ids.len() {
+        tracing::warn!(
+            target: "kxed::livecell",
+            resource = %R::label(),
+            expected = ids.len(),
+            actual = grants.len(),
+            "authorize_batch returned a mismatched number of access decisions"
+        );
+        return Err(ResourceError::operation(ResourceErrorKind::Failed));
+    }
+    Ok(grants)
+}
+
 pub(super) async fn authorize<R: ResourceContract>(
     resource: &R,
     viewer: &Viewer,

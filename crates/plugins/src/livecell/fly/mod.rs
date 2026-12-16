@@ -151,7 +151,7 @@ impl FlyAccountPlugin {
         FlyDatabaseAccountPlugin::new(Self::new(accounts), None)
     }
 
-    fn map_accounts(mut self, f: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
+    pub(super) fn map_accounts(mut self, f: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
         let accounts = Arc::make_mut(&mut self.accounts);
         *accounts = f(accounts.clone());
         self

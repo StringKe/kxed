@@ -174,3 +174,140 @@ async fn export_load_runs_resource_list_inside_export_timezone_scope() {
     assert_eq!(page.len(), 1);
     assert_eq!(seen_tzs.lock().unwrap().as_slice(), &["Asia/Shanghai"]);
 }
+
+struct BatchedExportResource {
+    total_rows: usize,
+    row_access_calls: Arc<std::sync::atomic::AtomicUsize>,
+    batch_sizes: Arc<Mutex<Vec<usize>>>,
+    mismatched_len: bool,
+}
+
+impl ResourceContract for BatchedExportResource {
+    type Record = Value;
+    type Id = i64;
+
+    fn label() -> String {
+        "Click".into()
+    }
+
+    fn routes() -> ResourceRoutes {
+        ResourceRoutes::new("/clicks")
+    }
+
+    fn table(state: &TableState) -> Table {
+        Table::make(state).column(TextColumn::make("id").label("ID"))
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+    }
+
+    async fn access(&self, _: &Viewer, id: Option<&i64>) -> Result<ResourceAccess, ResourceError> {
+        if id.is_some() {
+            self.row_access_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        Ok(ResourceAccess::all())
+    }
+
+    async fn authorize_batch(
+        &self,
+        _: &Viewer,
+        ids: &[i64],
+    ) -> Result<Vec<ResourceAccess>, ResourceError> {
+        self.batch_sizes.lock().unwrap().push(ids.len());
+        if self.mismatched_len {
+            return Ok(vec![ResourceAccess::all()]);
+        }
+        Ok(ids
+            .iter()
+            .map(|id| {
+                if id % 2 == 0 {
+                    ResourceAccess::all()
+                } else {
+                    ResourceAccess::none()
+                }
+            })
+            .collect())
+    }
+
+    async fn list(&self, _: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
+        let rows: Vec<Value> = (1..=self.total_rows as i64)
+            .map(|id| json!({"id": id}))
+            .collect();
+        Ok(crate::sdui::table::RecordSource::load(&MemoryRecords::new(rows), query).await?)
+    }
+}
+
+#[tokio::test]
+async fn export_uses_authorize_batch_per_page_instead_of_per_row_access() {
+    let row_access_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let batch_sizes = Arc::new(Mutex::new(Vec::new()));
+    let resource = BatchedExportResource {
+        total_rows: 250,
+        row_access_calls: row_access_calls.clone(),
+        batch_sizes: batch_sizes.clone(),
+        mismatched_len: false,
+    };
+    let request = TransferRequest {
+        viewer: Viewer::authenticated("alice"),
+        params: Default::default(),
+        query: None,
+        language: Default::default(),
+        csrf: String::new(),
+    };
+    let download = run(
+        Arc::new(resource),
+        BatchedExportResource::routes(),
+        &request,
+        &TransferFormats::csv_only(),
+    )
+    .await
+    .unwrap();
+    let bytes: Vec<u8> = download
+        .body
+        .collect::<Vec<_>>()
+        .await
+        .into_iter()
+        .flat_map(|chunk| chunk.unwrap())
+        .collect();
+    let csv = String::from_utf8(bytes).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 1 + 125, "header plus 125 even rows");
+    assert_eq!(
+        row_access_calls.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "per-row access must not be called when authorize_batch is overridden"
+    );
+    assert_eq!(batch_sizes.lock().unwrap().as_slice(), &[100, 100, 50]);
+}
+
+#[tokio::test]
+async fn export_aborts_fail_closed_when_authorize_batch_returns_wrong_length() {
+    let resource = BatchedExportResource {
+        total_rows: 3,
+        row_access_calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        batch_sizes: Arc::new(Mutex::new(Vec::new())),
+        mismatched_len: true,
+    };
+    let request = TransferRequest {
+        viewer: Viewer::authenticated("alice"),
+        params: Default::default(),
+        query: None,
+        language: Default::default(),
+        csrf: String::new(),
+    };
+    let download = run(
+        Arc::new(resource),
+        BatchedExportResource::routes(),
+        &request,
+        &TransferFormats::csv_only(),
+    )
+    .await
+    .unwrap();
+    let chunks: Vec<Result<Vec<u8>, String>> = download.body.collect().await;
+    assert!(
+        chunks.iter().any(Result::is_err),
+        "mismatched authorize_batch length must abort the export"
+    );
+}
