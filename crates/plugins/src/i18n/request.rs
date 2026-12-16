@@ -77,7 +77,7 @@ impl RequestLanguage {
     }
 
     pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        match self.language.catalog() {
+        let out = match self.language.catalog() {
             Some(catalog) => lookup_layered_message(
                 catalog,
                 self.site_catalog.as_deref(),
@@ -90,7 +90,11 @@ impl RequestLanguage {
                 Some(site) => site.message_with(self.locale(), key, args),
                 None => key.to_string(),
             },
+        };
+        if out == key && kxed_core::debug_trace::is_recording() {
+            crate::i18n::trace::record_miss(self.locale().as_str(), key);
         }
+        out
     }
 
     /// 偏好排在路径语言与 cookie 之后、请求头之前；按 `i18n.negotiation` 裁剪 `viewer` 与 `Accept-Language`。
@@ -136,7 +140,7 @@ impl RequestLanguage {
         self.switch_cookie(tag, self.is_https)
     }
 
-    #[cfg(any(test, feature = "templates"))]
+    #[cfg(any(test, feature = "templates", feature = "web-ssr"))]
     pub(crate) fn negotiate_with_policy(
         setup: Arc<LanguageSetup>,
         headers: &HeaderMap,
@@ -274,12 +278,29 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
             .require_state::<LanguageSetup>()?;
         let policy = SitePolicy::from_extensions(&parts.extensions).map(Arc::as_ref);
         let is_https = detect_https(parts);
-        Ok(Self::negotiate_with_request(
+        let lang = Self::negotiate_with_request(
             setup,
             &parts.headers,
             parts.uri.query(),
             policy,
             is_https,
-        ))
+        );
+        if kxed_core::debug_trace::is_recording() {
+            let origin = if lang.path.is_some() {
+                "path_or_query"
+            } else if lang.cookie.is_some() {
+                "cookie"
+            } else if lang.accept_language.is_some() {
+                "accept_language"
+            } else {
+                "default"
+            };
+            crate::i18n::trace::record_negotiate(
+                lang.locale().as_str(),
+                origin,
+                lang.catalog_name(),
+            );
+        }
+        Ok(lang)
     }
 }

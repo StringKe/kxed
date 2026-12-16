@@ -27,11 +27,12 @@
   - Cron `.heartbeat(slug)` 成功终态日志自动附带 `service` 字段（取 `AppConfig::effective_slug`，未配置时回退 `"kxed"`）；`TaskCtx` 新增 `suppress_heartbeat()` / `is_heartbeat_suppressed()`，允许批处理任务在部分失败但返回 `Ok` 时抑制本次心跳输出（每次重试 attempt 自动重置）。
   - `kxed::plugin`（`kxed_core::plugin`）新增结构化心跳原语 `emit_heartbeat`、`emit_app_heartbeat`、`resolve_heartbeat_service`、`HEARTBEAT_LOG_TARGET` 与受管周期循环 `HeartbeatLoop` / `HeartbeatOutcome::{Healthy, Suppress}`，自动绑定 `PluginStopToken` 停机与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 计数。
 
-- **全框架插件自报 trace SPI 与嵌入式页面调试条（`kxed-core`、`kxed-livecell`、`kxed-plugins`、`kxed`：`debug-bar`）**。
+- **全框架插件自报 trace SPI 与嵌入式页面调试条（`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`、`kxed`：`debug-bar`）**。
   - 在 `kxed-core::debug_trace`（重导出为 `kxed::debug_trace`）新增插件自报采集接口 `TraceContributor`、`TraceRegistry`、`TracePanelDescriptor`、`TraceEntry`、`DebugTraceSession` 与统一脱敏管线 `redact`，并通过 `PluginBuild::register_trace_contributor` / `PluginRun::register_trace_contributor` 解耦各插件面板声明与上报，关闭态经原子快速路径零分配跳过。
   - 新增 `DebugBarPlugin`（`[debug_bar]` 配置节、`DebugTracingLayer`、按查看者隔离的内存环形缓冲 `DebugStore`、fail-closed 权限与签名 `HttpOnly` Cookie 激活、`/_debug/*` 端点、Shadow DOM 零内联脚本前端与 `en`/`hi`/`zh-CN` 三语文案），前端支持声明式积木渲染与 `window.KxedDebug.registerPanel` 插件自定义渲染器扩展。
   - `SeaOrmPlugin` 与 `LivecellPlugin` 率先接入自报面板：SQL 面板支持模板归一化、dev 脱敏参数、慢查询与 N+1 重复聚合预警；Livecell 面板覆盖 `mount`/`event`/`render`/`diff`/`push`/`resource`，通过 `DocumentHook::BodyEnd` 按需注入调试条，并在 `runtime.js`（+143 B）与 WS/SSE 响应中联动 `X-Kxed-Debug-Id` / `debug_trace_id`。
   - `CachePlugin`、`RedisPlugin`、`SessionPlugin` 与 `AuthPlugin`（Cedar）接入各自自报面板：`cache` 统计命中率与操作耗时；`redis` 覆盖命令与 Lua 脚本执行；`session` 脱敏展示入站 Cookie 名称与长度、出站 `Set-Cookie` 属性、会话存储读写与当前认证 Guard；`cedar` 记录 `inspect` 与 `plan_filter` 裁决、策略命中及同三元组重复裁决预警。
+  - `ProcedurePlugin`、`TaskPlugin`、`MeshPlugin`、`HttpClientPlugin`、`NotifyPlugin`、`DomainEventsPlugin`、`I18nPlugin` 与 `WebSsrPlugin` 接入各自自报面板：`business` 覆盖 Procedure / Task / Mesh 业务调用链路；`http_client` 记录脱敏出站目标、状态码、重试次数与耗时；`outbox` 覆盖通知写入与领域事件入队；`i18n` 记录语言协商来源并预警缺失翻译键；`web_ssr` 记录 SSR 渲染耗时、HTML 体积与降级预警，并经 `SsrDocumentHook::BodyEnd` 携带 `csp_nonce` 自动注入调试条。
 
 - **TiDB/MySQL 存量库安全 DDL 守卫、`audit::columns` 列注释回调与 SeaORM 分批/限速清理/慢批熔断原语（`kxed-plugins`、`kxed`：`seaorm`）**。
   - **存量库安全 DDL 守卫（`seaorm::tidb`）**：新增跨方言 `index_exists`、`drop_index_if_exists`、`reject_duplicates`（建唯一键前查非空重复组并返回冲突样例）、`ensure_index`、`ensure_index_with_comment`（按 `information_schema.statistics` 核验列顺序与唯一性、建唯一键前先查重、支持单引号转义的 MySQL/TiDB 索引 `COMMENT` 并建后回查）与 `build_mysql_add_index_ddl`。

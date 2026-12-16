@@ -251,12 +251,11 @@ impl DebugTraceSession {
 
 fn estimate_entry_bytes(entry: &TraceEntry) -> usize {
     let group = entry.group_key.as_ref().map_or(0, String::len);
-    entry.panel_id.len()
-        + entry.event_type.len()
-        + entry.summary.len()
-        + group
-        + entry.fields.len() * 64
-        + 96
+    let fields_bytes = entry.fields.iter().fold(0_usize, |acc, (k, v)| {
+        acc.saturating_add(k.len() + 16)
+            .saturating_add(super::redact::estimate_json_bytes(v, 0))
+    });
+    entry.panel_id.len() + entry.event_type.len() + entry.summary.len() + group + fields_bytes + 96
 }
 
 struct ScopeCounterGuard;

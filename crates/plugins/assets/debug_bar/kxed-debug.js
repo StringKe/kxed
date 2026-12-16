@@ -108,20 +108,10 @@ class DebugBarController {
       if (detail.id) this.onLiveTrace(detail.id, detail.transport || 'http');
     });
 
-    if (window.Kxed && typeof window.Kxed.use === 'function') {
-      window.Kxed.use({
-        name: 'kxed-debug-bar',
-        setup: (kxed) => {
-          if (typeof kxed.hook === 'function') {
-            kxed.hook('message.received', (msg) => {
-              if (msg && msg.debug_trace_id) {
-                this.onLiveTrace(msg.debug_trace_id, 'push');
-              }
-            });
-          }
-        },
-      });
-    }
+    window.addEventListener('kxed:message.received', (ev) => {
+      const msg = ev.detail || {};
+      if (msg.debug_trace_id) this.onLiveTrace(msg.debug_trace_id, 'push');
+    });
   }
 
   bindResize() {
@@ -161,6 +151,7 @@ class DebugBarController {
   async setExpanded(next) {
     this.expanded = next;
     this.drawer.classList.toggle('kxd-hidden', !next);
+    this.renderCollapsedBar();
     if (!next) return;
     this.drawer.style.height = `${this.drawerHeight}px`;
     if (Object.keys(this.dict).length === 0) await this.loadI18n();
@@ -190,7 +181,12 @@ class DebugBarController {
       if (res.ok) {
         const data = await res.json();
         this.traces = Array.isArray(data.traces) ? data.traces : [];
-        if (!this.currentId && this.traces.length > 0) {
+        if (this.traces.length === 0) {
+          this.currentId = '';
+          this.record = null;
+          this.tabs.textContent = '';
+          this.body.textContent = tr(this.dict, 'debug-bar-empty', 'No traces recorded yet.');
+        } else if (!this.currentId || !this.traces.some((item) => item.trace_id === this.currentId)) {
           this.currentId = this.traces[0].trace_id;
         }
         this.renderTraceSelect();
@@ -242,6 +238,7 @@ class DebugBarController {
       headers: { 'X-Kxed-Debug-Action': 'clear' },
     });
     this.traces = [];
+    this.currentId = '';
     this.record = null;
     this.renderTraceSelect();
     this.tabs.textContent = '';
@@ -316,7 +313,11 @@ class DebugBarController {
     if (!this.record) return;
     const panel = (this.record.panels || []).find((p) => p.descriptor.id === this.activePanel);
     if (!panel) return;
+    const expectedPanel = panel.descriptor.id;
+    const expectedTrace = this.currentId;
     await loadPluginAssets(this.shadow, panel.descriptor.assets || []);
+    if (this.activePanel !== expectedPanel || this.currentId !== expectedTrace) return;
+    this.body.textContent = '';
     const customName = panel.descriptor.renderer;
     if (customName && customRenderers.has(customName)) {
       customRenderers.get(customName)(this.body, panel, this.record, this.dict);

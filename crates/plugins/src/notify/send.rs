@@ -161,25 +161,45 @@ impl<'a> IntoFuture for Notify<'a> {
                 .schedule
                 .map_or(0, |schedule| schedule.resolve_ms(now));
             let batch = prepared.to_batch(now, deliver_at_ms);
-            match self.transaction {
-                Some(transaction) => {
-                    store
-                        .backend()
-                        .insert_notification_batch_in_txn(transaction, batch)
-                        .await?;
-                }
-                None => {
-                    store.backend().insert_notification_batch(batch).await?;
-                    // 带 `.within` 时提交时刻在调用方手里，延迟行到期前由 relay 轮询领取。
-                    if prepared.has_outbox() && deliver_at_ms <= now {
-                        store.wake();
+            let started = std::time::Instant::now();
+            let channels_label = kxed_core::debug_trace::is_recording().then(|| {
+                format!(
+                    "{}{}{}",
+                    if prepared.database.is_some() { "db," } else { "" },
+                    if prepared.push.is_some() { "push," } else { "" },
+                    if prepared.custom.is_empty() { "" } else { "custom" },
+                )
+            });
+            let write_res: Result<(), NotifyError> = match self.transaction {
+                Some(transaction) => store
+                    .backend()
+                    .insert_notification_batch_in_txn(transaction, batch)
+                    .await
+                    .map(|_| ()),
+                None => match store.backend().insert_notification_batch(batch).await {
+                    Ok(_) => {
+                        if prepared.has_outbox() && deliver_at_ms <= now {
+                            store.wake();
+                        }
+                        if prepared.database.is_some() && prepared.push.is_none() {
+                            store.refresh_inbox(&prepared.to, &prepared.id).await;
+                        }
+                        Ok(())
                     }
-                    // 选了 push 的由 relay 推送时刷新；`.within` 的提交时刻不在这里，那些页面下次进入时才看到。
-                    if prepared.database.is_some() && prepared.push.is_none() {
-                        store.refresh_inbox(&prepared.to, &prepared.id).await;
-                    }
-                }
+                    Err(err) => Err(err),
+                },
+            };
+            if let Some(channels_label) = channels_label.as_deref() {
+                crate::outbox::trace::record_event(
+                    "notify.send",
+                    "notify",
+                    channels_label.trim_end_matches(','),
+                    prepared.name,
+                    started,
+                    write_res.is_err(),
+                );
             }
+            write_res?;
             Ok(Sent {
                 id: prepared.id,
                 channels: prepared.channels,

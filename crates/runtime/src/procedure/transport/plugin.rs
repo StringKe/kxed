@@ -147,6 +147,7 @@ impl Plugin for ProcedurePlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::business_trace::BusinessTraceContributor))?;
         let config = ctx.config::<RpcConfig>()?;
         self.builtins_guard = Some(PluginBuiltinsGuard::acquire(self.plugin_builtins));
         #[cfg(feature = "procedure-client")]

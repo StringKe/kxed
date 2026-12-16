@@ -192,6 +192,25 @@ fn is_ident_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$'
 }
 
+/// 粗估 `serde_json::Value` 内存占用，避免复杂嵌套字段低估单条 trace 字节上限。
+pub(super) fn estimate_json_bytes(value: &Value, depth: usize) -> usize {
+    if depth >= 6 {
+        return 16;
+    }
+    match value {
+        Value::Null | Value::Bool(_) => 8,
+        Value::Number(_) => 16,
+        Value::String(s) => s.len() + 24,
+        Value::Array(items) => items
+            .iter()
+            .fold(24_usize, |acc, v| acc.saturating_add(estimate_json_bytes(v, depth + 1))),
+        Value::Object(map) => map.iter().fold(32_usize, |acc, (k, v)| {
+            acc.saturating_add(k.len() + 16)
+                .saturating_add(estimate_json_bytes(v, depth + 1))
+        }),
+    }
+}
+
 /// 脱敏 dev 模式下可选记录的 SQL 绑定参数。
 pub fn redact_sql_param(column_hint: Option<&str>, raw: &str) -> String {
     if column_hint.is_some_and(is_sensitive_key) || looks_like_secret_value(raw) {
@@ -200,10 +219,17 @@ pub fn redact_sql_param(column_hint: Option<&str>, raw: &str) -> String {
     truncate_text(raw, 128)
 }
 
-/// 脱敏 URL：去除 userinfo 凭据并对敏感 query 参数值替换 `[REDACTED]`。
+/// 脱敏 URL：去除 userinfo 凭据并对敏感 query 参数值替换 `[REDACTED]`（同时兼容相对路径）。
 pub fn redact_url(raw: &str) -> String {
-    let Ok(mut parsed) = url::Url::parse(raw) else {
-        return truncate_text(raw, 512);
+    let (mut parsed, is_relative) = match url::Url::parse(raw) {
+        Ok(url) => (url, false),
+        Err(_) if raw.starts_with('/') && !raw.starts_with("//") => {
+            match url::Url::parse(&format!("http://kxed.invalid{raw}")) {
+                Ok(url) => (url, true),
+                Err(_) => return truncate_text(raw, 512),
+            }
+        }
+        Err(_) => return truncate_text(raw, 512),
     };
     if !parsed.username().is_empty() || parsed.password().is_some() {
         let _ = parsed.set_username(REDACTED);
@@ -222,6 +248,14 @@ pub fn redact_url(raw: &str) -> String {
             })
             .collect();
         parsed.query_pairs_mut().clear().extend_pairs(pairs);
+    }
+    if is_relative {
+        let mut out = parsed.path().to_owned();
+        if let Some(q) = parsed.query() {
+            out.push('?');
+            out.push_str(q);
+        }
+        return truncate_text(&out, 1024);
     }
     truncate_text(parsed.as_str(), 1024)
 }

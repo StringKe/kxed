@@ -7,6 +7,7 @@ pub mod http;
 mod lease;
 mod policy;
 mod relay;
+pub(crate) mod trace;
 #[cfg(any(
     feature = "outbox-sql",
     feature = "notify",

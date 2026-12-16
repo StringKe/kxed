@@ -1,8 +1,19 @@
 const loadedAssets = new Set();
 
+function isSameOriginAssetUrl(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
+    return false;
+  }
+  try {
+    return new URL(raw, window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadPluginAssets(shadow, assets) {
   for (const asset of assets) {
-    if (!asset || !asset.url || loadedAssets.has(asset.url) || !asset.url.startsWith('/')) continue;
+    if (!asset || !asset.url || loadedAssets.has(asset.url) || !isSameOriginAssetUrl(asset.url)) continue;
     loadedAssets.add(asset.url);
     if (asset.kind === 'stylesheet') {
       const link = document.createElement('link');

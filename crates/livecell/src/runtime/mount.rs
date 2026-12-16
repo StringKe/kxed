@@ -70,7 +70,7 @@ impl LivecellRuntime {
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
         let component = unwind::guarded_sync(|| (matched.factory)())
             .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
-        let pattern = matched.pattern.clone();
+        let pattern = kxed_core::debug_trace::is_recording().then(|| matched.pattern.clone());
         let ctx = MountCtx::new(
             path,
             matched.pattern,
@@ -154,15 +154,9 @@ impl LivecellRuntime {
         };
         let render_us = super::trace::elapsed_us(render_started);
         let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
-        super::trace::record_mount(
-            path,
-            &pattern,
-            mount_us,
-            render_us,
-            rendered.html.len(),
-            descriptors.len(),
-            topics.len(),
-        );
+        if let Some(pattern) = pattern.as_deref() {
+            super::trace::record_mount(path, pattern, mount_us, render_us, rendered.html.len(), descriptors.len(), topics.len());
+        }
         if let Err(error) = self
             .inner
             .check_html(&rendered.html)

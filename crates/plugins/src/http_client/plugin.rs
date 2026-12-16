@@ -36,6 +36,9 @@ impl Plugin for HttpClientPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        ctx.register_trace_contributor(std::sync::Arc::new(
+            crate::http_client::trace::HttpClientTraceContributor,
+        ))?;
         let client = HttpClient::new(&*ctx.config::<HttpClientConfig>()?)?;
         #[cfg(feature = "testing")]
         let client = match ctx.app_state().get::<crate::http_client::HttpFake>() {

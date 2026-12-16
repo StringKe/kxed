@@ -31,6 +31,7 @@ mod error;
 mod fake;
 mod pacer;
 mod plugin;
+mod trace;
 
 pub use client::{
     parse_retry_after, HttpClient, HttpRequest, HttpResponse, MultipartForm, MultipartPart,

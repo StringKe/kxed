@@ -226,7 +226,19 @@ async fn cookie_activation_mode_requires_signed_cookie() {
     .await;
     assert!(active.headers().get(DEBUG_HEADER).is_some());
 
-    // 无同源头 DELETE 被拒绝；带自定义头允许清空。
+    // 畸形同名旧 Cookie 位于前方时，不掩盖后方有效签名 Cookie。
+    let multi_cookie = format!("kxed_debug=broken; {pair}");
+    let active_multi = send_req(
+        &app,
+        Request::get("/page")
+            .header(header::COOKIE, multi_cookie)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(active_multi.headers().get(DEBUG_HEADER).is_some());
+
+    // 无同源头与空 Host + Origin: http:// 均被拒绝；带自定义头允许清空。
     let csrf_fail = send_req(
         &app,
         Request::delete("/_debug/traces")
@@ -235,6 +247,16 @@ async fn cookie_activation_mode_requires_signed_cookie() {
     )
     .await;
     assert_eq!(csrf_fail.status(), StatusCode::FORBIDDEN);
+
+    let csrf_empty_host = send_req(
+        &app,
+        Request::delete("/_debug/traces")
+            .header(header::ORIGIN, "http://")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(csrf_empty_host.status(), StatusCode::FORBIDDEN);
 
     let csrf_ok = send_req(
         &app,

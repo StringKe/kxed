@@ -87,6 +87,10 @@ impl DomainEventDispatcher {
         entry: &SubscriptionEntry,
         envelope: &DomainEventEnvelope,
     ) -> Result<InboxOutcome, DomainEventError> {
+        #[cfg_attr(
+            not(feature = "domain-events-sql"),
+            allow(clippy::infallible_destructuring_match)
+        )]
         let handler = match &entry.handler {
             SubscriptionHandler::AtLeastOnce(handler) => handler,
             #[cfg(feature = "domain-events-sql")]

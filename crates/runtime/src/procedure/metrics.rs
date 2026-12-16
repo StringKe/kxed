@@ -35,6 +35,10 @@ impl Labels {
         };
         Self { transport, origin }
     }
+
+    pub(crate) fn transport(self) -> &'static str {
+        self.transport
+    }
 }
 
 pub(crate) fn call(name: &'static str, labels: Labels, failure: Option<&AppErr>) {

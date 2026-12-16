@@ -17,6 +17,7 @@ mod session;
 pub mod stream;
 #[cfg(test)]
 mod tests;
+mod trace;
 mod transport;
 pub mod types;
 

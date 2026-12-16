@@ -176,4 +176,9 @@ fn redaction_cleans_sql_cookies_urls_and_secrets() {
     assert!(!clean_url.contains("abc"));
     assert!(!clean_url.contains("xyz"));
     assert!(clean_url.contains("page=2"));
+
+    let clean_rel = redact::redact_url("/callback?token=secret99&page=3");
+    assert!(!clean_rel.contains("secret99"));
+    assert!(clean_rel.starts_with("/callback?"));
+    assert!(clean_rel.contains("page=3"));
 }

@@ -1,4 +1,4 @@
-//! `AuthPlugin` 自报 `cedar` 与 `session` trace 面板：记录 Cedar 裁决/过滤计划、策略命中与重复裁决预警。
+//! `AuthPlugin` 自报 `cedar` trace 面板：记录 Cedar 裁决/过滤计划、策略命中与重复裁决预警。
 
 use kxed_core::auth::{AuthzDecision, AuthzRequest, EntityUid, FilterPlan, FilterRequest};
 use kxed_core::debug_trace::{

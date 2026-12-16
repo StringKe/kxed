@@ -21,6 +21,7 @@ mod runtime;
 mod sandbox;
 mod smoke;
 mod timers;
+mod trace;
 mod watcher;
 
 #[cfg(test)]

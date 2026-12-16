@@ -42,10 +42,26 @@ async fn main() -> kxed::Result<()> {
 
 ## 安全边界与隔离
 
-- 非 `local` / `dev` 环境开启 `debug_bar.enabled = true` 时，必须已注册 `Authorizer`（默认校验 Cedar 动作 `Debug::Action::"Inspect"`）或通过 `DebugBarPlugin::with_access_check` 提供只读鉴权回调，否则启动阶段 fail-closed 拒绝。
+- 非 `local` / `dev` 环境开启 `debug_bar.enabled = true` 时，必须已注册 `Authorizer`（默认校验 Cedar 动作 `Debug::Action::"Inspect"`，资源 `Debug::"bar"`）或通过 `DebugBarPlugin::with_access_check` 提供只读鉴权回调，否则启动阶段 fail-closed 拒绝。
 - `DebugStore` 每条记录强制绑定 `owner_subject`；查看者仅能查询或清空本人的 trace，跨查看者读取 `GET /_debug/traces/{id}` 一律返回 `404`。
 - 所有字段、SQL 模板、Cookie、Header 与 URL 在写入会话前统一经过 `kxed::debug_trace::redact` 脱敏，不留存凭据或 Cookie 明文。
 - 页面注入采用零内联脚本的同源 ES 模块与 Shadow DOM，严格遵守 `script-src 'self'`（以及 `web_ssr` 的 CSP nonce）。
+
+## 端点清单（以默认前缀 `/_debug` 为例）
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /_debug/traces` | 查询本人最近的 trace 摘要列表（`?limit=30`）与当前 Cookie 激活状态 |
+| `DELETE /_debug/traces` | 清空本人的内存 trace 缓冲（须带同源 `Origin` / `Sec-Fetch-Site: same-origin` 或 `X-Requested-With` 头） |
+| `GET /_debug/traces/{id}` | 读取本人的单条完整 trace 详情，非本人归属返回 `404` |
+| `POST /_debug/activate` | 为当前受权查看者签发绑定 `owner_subject` 的 `HttpOnly` 激活 Cookie（同源 CSRF 校验） |
+| `POST /_debug/deactivate` | 清除当前查看者的激活 Cookie（同源 CSRF 校验） |
+| `GET /_debug/i18n` | 返回前端三语词典（`?locale=en\|zh-CN\|hi`） |
+| `GET /_debug/assets/*` | 提供同源前端模块与样式（`kxed-debug.js`、`panels.js`、`kxed-debug.css`） |
+
+## 面板清单
+
+内置与官方插件共提供 13 个面板（按顺序）：`timeline`（含 HTTP 请求与响应摘要）、`business`（Procedure / Task / Mesh）、`sql`、`livecell`、`web_ssr`、`cedar`、`cache`、`redis`、`session`、`http_client`、`outbox`、`i18n`、`logs`。未启用的插件不注册对应面板。
 
 ## 插件自报 Trace 能力
 

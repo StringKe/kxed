@@ -26,6 +26,7 @@ mod request;
 mod request_tests;
 mod setup;
 pub(crate) mod sites;
+mod trace;
 mod validation;
 
 #[cfg(feature = "i18n-db")]

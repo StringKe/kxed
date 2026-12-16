@@ -101,10 +101,10 @@ pub(crate) fn verify_activation_cookie(
             continue;
         }
         let Some(hex_mac) = value.trim().strip_prefix("1.") else {
-            return false;
+            continue;
         };
         let Ok(bytes) = const_hex::decode(hex_mac) else {
-            return false;
+            continue;
         };
         if bytes.len() == expected.len() && bool::from(bytes.ct_eq(&expected)) {
             return true;
@@ -152,6 +152,9 @@ pub(crate) fn is_same_origin_mutation(headers: &HeaderMap) -> bool {
             .get(header::HOST)
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default();
+        if host.is_empty() {
+            return false;
+        }
         if let Some(origin_host) = origin
             .strip_prefix("https://")
             .or_else(|| origin.strip_prefix("http://"))

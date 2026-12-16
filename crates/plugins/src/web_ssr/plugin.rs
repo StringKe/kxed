@@ -225,6 +225,7 @@ impl Plugin for WebSsrPlugin {
 
     /// 在 `build` 阶段发布静态资产与 PWA 根文件 CORS 豁免清单，供 `SecurityPlugin` 在 `start` 阶段自动合并。
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::web_ssr::trace::WebSsrTraceContributor))?;
         let config = ctx.config::<WebSsrConfig>()?;
         let mount = self.effective_mount(&config);
         let dir = self.dir.as_deref().or(config.dir.as_deref());
@@ -290,6 +291,7 @@ impl Plugin for WebSsrPlugin {
         let mut contributors = self.contributors.clone();
         contributors.sort_by_key(|c| c.priority());
         let mut document_hooks = self.document_hooks.clone();
+        document_hooks.push(Arc::new(crate::web_ssr::trace::WebSsrDebugBarHook));
         document_hooks.sort_by_key(|h| h.priority());
 
         let dev_vite_client = config

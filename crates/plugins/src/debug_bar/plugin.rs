@@ -14,7 +14,6 @@ use kxed_core::debug_trace::TraceRegistry;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginError, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };
-use kxed_core::request::HttpStage;
 use kxed_core::ConfigRepository;
 use std::sync::Arc;
 
@@ -101,14 +100,6 @@ impl Plugin for DebugBarPlugin {
         let config = ctx.config::<DebugBarConfig>()?;
         let repo = ctx.config_repository()?;
         let is_dev = is_dev_env(repo.environment());
-        let has_authorizer = ctx.app_state().contains::<Arc<dyn Authorizer>>()
-            || ctx.app_state().contains::<Box<dyn Authorizer>>();
-
-        if !is_dev && self.custom_check.is_none() && !has_authorizer {
-            return Err(PluginError::config(
-                "debug_bar.enabled = true outside local/dev requires an Authorizer (Cedar) or DebugBarPlugin::with_access_check",
-            ));
-        }
 
         if !is_installed() {
             tracing::warn!(
@@ -129,12 +120,27 @@ impl Plugin for DebugBarPlugin {
 
         let routes = router(gate_state.clone());
         let layer = DebugGateLayer::new(gate_state);
-        ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-            graphs.merge_main(routes).layer_all(layer)
-        })?;
+        ctx.http_request_hook(move |graphs| graphs.merge_main(routes).layer_all(layer))?;
 
         arm();
         self.armed = true;
+        Ok(())
+    }
+
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
+        if self.store.is_none() {
+            return Ok(());
+        }
+        let repo = ctx.config_repository()?;
+        let is_dev = is_dev_env(repo.environment());
+        let has_authorizer = ctx.app_state().contains::<Arc<dyn Authorizer>>()
+            || ctx.app_state().contains::<Box<dyn Authorizer>>();
+
+        if !is_dev && self.custom_check.is_none() && !has_authorizer {
+            return Err(PluginError::config(
+                "debug_bar.enabled = true outside local/dev requires an Authorizer (Cedar) or DebugBarPlugin::with_access_check",
+            ));
+        }
         Ok(())
     }
 

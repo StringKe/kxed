@@ -18,6 +18,7 @@ pub async fn execute<P: Procedure>(
     caller: Caller,
     input: P::Input,
 ) -> Result<P::Output, AppErr> {
+    let started = std::time::Instant::now();
     let labels = super::metrics::Labels::of(&caller);
     let result = async {
         if let Some(remote) = remote_for::<P>(ctx, &caller).await? {
@@ -26,7 +27,18 @@ pub async fn execute<P: Procedure>(
         run::<P>(ctx, caller, input).await.map(|(_, output)| output)
     }
     .await;
-    super::metrics::call(P::descriptor().name, labels, result.as_ref().err());
+    let descriptor = P::descriptor();
+    super::metrics::call(descriptor.name, labels, result.as_ref().err());
+    if kxed_core::debug_trace::is_recording() {
+        let err_code = result.as_ref().err().map(|e| e.code().unwrap_or("error"));
+        crate::business_trace::record_procedure(
+            descriptor.name,
+            descriptor.kind.as_str(),
+            labels.transport(),
+            started,
+            err_code,
+        );
+    }
     result
 }
 
@@ -117,10 +129,21 @@ pub fn json_call<P: Procedure>(
     input: Value,
 ) -> BoxFuture<'static, Result<WireOutput, AppErr>> {
     Box::pin(async move {
+        let started = std::time::Instant::now();
         let descriptor = P::descriptor();
         let labels = super::metrics::Labels::of(&caller);
         let result = wire_call::<P>(ctx, caller, input).await;
         super::metrics::call(descriptor.name, labels, result.as_ref().err());
+        if kxed_core::debug_trace::is_recording() {
+            let err_code = result.as_ref().err().map(|e| e.code().unwrap_or("error"));
+            crate::business_trace::record_procedure(
+                descriptor.name,
+                descriptor.kind.as_str(),
+                labels.transport(),
+                started,
+                err_code,
+            );
+        }
         match result {
             Ok(WireOutput::Stream(stream)) => Ok(WireOutput::Stream(super::metrics::frames(
                 stream,

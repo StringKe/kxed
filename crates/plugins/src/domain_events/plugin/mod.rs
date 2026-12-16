@@ -234,6 +234,7 @@ impl Plugin for DomainEventsPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::outbox::trace::OutboxTraceContributor))?;
         let tables = self.resolve_tables()?.clone();
         if self.service_name.trim().is_empty() {
             return Err(PluginError::config(

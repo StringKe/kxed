@@ -174,6 +174,7 @@ impl HttpRequest {
                         |source| source.to_string(),
                     ),
                 })?;
+        let started = std::time::Instant::now();
         let target = target_of(&method, request.url());
         if let Some(reason) = self.build_error {
             return Err(HttpClientError::InvalidRequest { target, reason });
@@ -199,6 +200,13 @@ impl HttpRequest {
                 None => None,
             };
             let Some(limit) = self.client.attempt_timeout(self.timeout) else {
+                crate::http_client::trace::record_request(
+                    method.as_str(),
+                    &target,
+                    Err("deadline_exceeded"),
+                    attempt,
+                    started,
+                );
                 return Err(HttpClientError::DeadlineExceeded { target });
             };
             let copy = request
@@ -215,7 +223,16 @@ impl HttpRequest {
             let (class, asked) = match &outcome {
                 Ok(response) => match status_class(response.status()) {
                     Some(class) => (class, response.retry_after()),
-                    None => return outcome,
+                    None => {
+                        crate::http_client::trace::record_request(
+                            method.as_str(),
+                            &target,
+                            Ok(response.status().as_u16()),
+                            attempt,
+                            started,
+                        );
+                        return outcome;
+                    }
                 },
                 Err(error) => (error.class(), None),
             };
@@ -229,6 +246,17 @@ impl HttpRequest {
                 || !class.can_retry(self.idempotent)
                 || !self.client.has_time_for(pause)
             {
+                let status = match &outcome {
+                    Ok(resp) => Ok(resp.status().as_u16()),
+                    Err(_) => Err("error"),
+                };
+                crate::http_client::trace::record_request(
+                    method.as_str(),
+                    &target,
+                    status,
+                    attempt,
+                    started,
+                );
                 return outcome;
             }
             tokio::time::sleep(pause).await;

@@ -134,7 +134,7 @@ impl Cache {
     ) -> Result<(), CacheError> {
         check_key(&key)?;
         let started = std::time::Instant::now();
-        let key_str = key.to_string();
+        let key_str = kxed_core::debug_trace::is_recording().then(|| key.to_string());
         let res = match &self.backend {
             Backend::Local(local) => local.insert(key, value, ttl).await,
             #[cfg(feature = "cache-redis")]
@@ -143,7 +143,9 @@ impl Cache {
             Backend::Sql(sql) => sql.insert(&key, &value, ttl).await,
             Backend::Custom(custom) => custom.insert(key, value, ttl).await,
         };
-        crate::cache::trace::record_op("set", self.backend_name(), &key_str, if res.is_ok() { "ok" } else { "error" }, started, res.is_err());
+        if let Some(key_str) = key_str.as_deref() {
+            crate::cache::trace::record_op("set", self.backend_name(), key_str, if res.is_ok() { "ok" } else { "error" }, started, res.is_err());
+        }
         res
     }
 

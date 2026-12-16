@@ -54,7 +54,11 @@ impl LivecellRuntime {
         }
         let event_started = std::time::Instant::now();
         let operation_count = operations.len();
-        let calls: Vec<String> = message.calls.iter().take(4).map(|c| c.method.clone()).collect();
+        let calls: Vec<String> = if kxed_core::debug_trace::is_recording() {
+            message.calls.iter().take(4).map(|c| c.method.clone()).collect()
+        } else {
+            Vec::new()
+        };
         let updates = message.updates.len();
         let mut returns = Vec::new();
         let mut error = None;

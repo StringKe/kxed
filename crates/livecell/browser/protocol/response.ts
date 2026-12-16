@@ -47,6 +47,7 @@ export interface WireResponse {
   connection?: string
   csrf?: string
   event_id?: string
+  debug_trace_id?: string
   revision: number
   returns: unknown[]
   dispatches: WireDispatch[]
@@ -55,7 +56,7 @@ export interface WireResponse {
   effects: WireEffect[]
 }
 
-const RESPONSE_KEYS = ['version', 'page', 'connection', 'csrf', 'event_id', 'revision', 'returns', 'dispatches', 'error', 'assets', 'effects'] as const
+const RESPONSE_KEYS = ['version', 'page', 'connection', 'csrf', 'event_id', 'debug_trace_id', 'revision', 'returns', 'dispatches', 'error', 'assets', 'effects'] as const
 const EFFECT_KEYS = ['kind', 'target', 'html', 'frame', 'url', 'errors', 'name', 'payload', 'reason', 'key', 'at', 'limit'] as const
 const REMOUNT_REASONS = new Set(['gone', 'unavailable'])
 
@@ -76,6 +77,7 @@ export function decodeWireResponse(value: unknown): WireResponse {
   if (hasOwn(response, 'csrf')) decoded.csrf = readString(response.csrf, '$.csrf', MAX_WIRE_FIELD_BYTES)
   if (Boolean(decoded.connection) !== Boolean(decoded.csrf)) invalid('$', 'connection and csrf must be provided together')
   if (hasOwn(response, 'event_id')) decoded.event_id = readString(response.event_id, '$.event_id', MAX_WIRE_FIELD_BYTES)
+  if (hasOwn(response, 'debug_trace_id')) decoded.debug_trace_id = readString(response.debug_trace_id, '$.debug_trace_id', MAX_WIRE_FIELD_BYTES)
   if (hasOwn(response, 'error')) decoded.error = decodeError(response.error)
   if (decoded.error && !decoded.event_id) invalid('$.error', 'requires event_id')
   return decoded

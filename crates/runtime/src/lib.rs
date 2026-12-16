@@ -2,6 +2,9 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(any(feature = "procedure", feature = "task"))]
+pub(crate) mod business_trace;
+
 #[cfg(any(feature = "event", feature = "resident", feature = "task"))]
 #[doc(hidden)]
 pub mod capped_bytes;

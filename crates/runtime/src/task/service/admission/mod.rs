@@ -36,6 +36,21 @@ impl TaskService {
         trigger: InstanceTrigger,
         options: TaskOptions,
     ) -> Result<TaskHandle<T>, TaskSubmitError> {
+        let started = std::time::Instant::now();
+        let durable = self.inner.durable.get().is_some();
+        let result = self.admit_inner(task, trigger, options).await;
+        if kxed_core::debug_trace::is_recording() {
+            crate::business_trace::record_task_submit(T::NAME, durable, started, result.is_err());
+        }
+        result
+    }
+
+    async fn admit_inner<T: TaskSpec>(
+        &self,
+        task: T,
+        trigger: InstanceTrigger,
+        options: TaskOptions,
+    ) -> Result<TaskHandle<T>, TaskSubmitError> {
         let prepared = self
             .prepare(&task, trigger, options)
             .map_err(|error| self.fail(error))?;

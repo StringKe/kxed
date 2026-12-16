@@ -271,6 +271,7 @@ impl Plugin for I18nPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::i18n::trace::I18nTraceContributor))?;
         let config = ctx.config::<I18nConfig>()?;
         let app = ctx.config::<AppConfig>()?;
         let cookie_name = resolve_cookie_name(&config, &app);

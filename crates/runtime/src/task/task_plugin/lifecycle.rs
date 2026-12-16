@@ -12,6 +12,9 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         &mut self,
         ctx: &mut kxed_core::plugin::PluginBuild,
     ) -> kxed_core::plugin::PluginResult {
+        ctx.register_trace_contributor(std::sync::Arc::new(
+            crate::business_trace::BusinessTraceContributor,
+        ))?;
         self.check_settings()?;
         self.check_cluster_scope(&ctx.app_state())?;
         Ok(())

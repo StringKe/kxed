@@ -147,6 +147,7 @@ impl Plugin for MeshPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::mesh::trace::MeshTraceContributor))?;
         let config = Arc::new(self.load_config(ctx.config::<MeshConfig>())?);
         if !config.enabled {
             return Ok(());

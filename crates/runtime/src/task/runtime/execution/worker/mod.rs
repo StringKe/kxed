@@ -238,6 +238,14 @@ pub(in crate::task::runtime) fn run_worker(
         if let Some(outcome) = outcome {
             observer.record_attempt(outcome);
         }
+        if kxed_core::debug_trace::is_recording() {
+            crate::business_trace::record_task_attempt(
+                entry.name,
+                work.attempt,
+                elapsed,
+                result.succeeded(),
+            );
+        }
         let ran = outcome.map(|_| elapsed);
         if let WorkerResult::Panic(panic) = &result {
             observer.record_panic(

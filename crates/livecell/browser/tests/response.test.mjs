@@ -13,6 +13,7 @@ test('response decoder validates and normalizes the complete server envelope', (
       connection: 'connection-a',
       csrf: 'csrf-a',
       event_id: 'event-a',
+      debug_trace_id: 'dbg-trace-1',
       returns: [null, { saved: true }],
       dispatches: [{ name: 'saved', params: [7, { source: 'server' }], self: true }],
       error: { code: 'component_invalid', message: 'title is required', operation_index: 1, target: 'publish', fields: { title: ['title is required'] } },
@@ -35,6 +36,7 @@ test('response decoder validates and normalizes the complete server envelope', (
   assert.equal(decoded.connection, 'connection-a')
   assert.equal(decoded.csrf, 'csrf-a')
   assert.equal(decoded.event_id, 'event-a')
+  assert.equal(decoded.debug_trace_id, 'dbg-trace-1')
   assert.deepEqual(decoded.returns, [null, { saved: true }])
   assert.deepEqual(decoded.dispatches, [{ name: 'saved', params: [7, { source: 'server' }], self: true }])
   assert.equal(decoded.effects.at(-1).payload, pluginPayload)
@@ -82,6 +84,8 @@ test('response decoder rejects invalid envelope fields and layered protocol shap
     response({ revision: 1.5 }),
     response({ revision: Number.MAX_SAFE_INTEGER + 1 }),
     response({ event_id: '' }),
+    response({ debug_trace_id: '' }),
+    response({ debug_trace_id: 42 }),
     response({ connection: 'connection-a' }),
     response({ csrf: 'csrf-a' }),
     response({ extra: true }),

@@ -86,6 +86,7 @@ impl MeshClient {
     }
 
     /// `mesh.default_call_timeout`：流没有调用那样的内建期限，需要整体限时的流读取沿用它。
+    #[cfg_attr(not(feature = "auth"), allow(dead_code))]
     pub(crate) fn default_call_timeout(&self) -> Option<Duration> {
         self.runtime.as_ref().map(|rt| rt.default_call_timeout)
     }
@@ -139,8 +140,10 @@ impl MeshPeerClient {
             .select(&self.peer_slug, self.instance_id.as_deref())?;
         let timeout = self.effective_timeout(method, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
-        let reply_bytes = session.call(method, payload, timeout, meta).await?;
-        decode_payload(&reply_bytes)
+        let started = Instant::now();
+        let reply_bytes = session.call(method, payload, timeout, meta).await;
+        crate::mesh::trace::record_mesh("mesh.call", &self.peer_slug, method, started, reply_bytes.is_err());
+        decode_payload(&reply_bytes?)
     }
 
     /// 发起异步通知（发后即忘，不等待对端回执）。
@@ -155,7 +158,10 @@ impl MeshPeerClient {
             .select(&self.peer_slug, self.instance_id.as_deref())?;
         let timeout = self.effective_timeout(topic, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
-        session.notify(topic, payload, false, timeout, meta).await
+        let started = Instant::now();
+        let res = session.notify(topic, payload, false, timeout, meta).await;
+        crate::mesh::trace::record_mesh("mesh.notify", &self.peer_slug, topic, started, res.is_err());
+        res
     }
 
     /// 发起带送达确认的异步通知，等待对端处理管线回发 `Ack`。

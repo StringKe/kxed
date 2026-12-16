@@ -118,8 +118,10 @@ async fn respond_ssr_or_shell(state: &WebSsrState, parts: Parts) -> Result<Respo
         .and_then(|value| value.to_str().ok())
         .is_some_and(|accept| accept.contains("text/html"));
     let path = parts.uri.path().to_owned();
+    let started = std::time::Instant::now();
     match respond_ssr(state, &parts).await {
         Err(err) if navigation && err.status().is_server_error() => {
+            crate::web_ssr::trace::record_fallback_shell(&path, err.status().as_u16(), started);
             tracing::warn!(target: "kxed::web_ssr", status = err.status().as_u16(), error = %err, path, "SSR failed, serving the client-rendered shell");
             let mut resp = serve_index(state, &parts).await?;
             *resp.status_mut() = err.status();
@@ -132,6 +134,7 @@ async fn respond_ssr_or_shell(state: &WebSsrState, parts: Parts) -> Result<Respo
 }
 
 pub(crate) async fn respond_ssr(state: &WebSsrState, parts: &Parts) -> Result<Response, AppErr> {
+    let started = std::time::Instant::now();
     let deadline = tokio::time::Instant::now() + state.budget;
     let _permit = state.admission.admit(deadline).await?;
     let method = parts.method.as_str().to_owned();
@@ -282,6 +285,15 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, parts: &Parts) -> Result<Re
         dev_vite_client: state.dev_vite_client.as_deref(),
     });
 
+    let html_bytes = html.len();
+    crate::web_ssr::trace::record_render(
+        parts.uri.path(),
+        status_u16,
+        html_bytes,
+        dehydrated_calls.len(),
+        csp_nonce.is_some(),
+        started,
+    );
     let mut resp = (status, Html(html)).into_response();
     apply_extra_headers(
         resp.headers_mut(),

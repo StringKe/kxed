@@ -112,9 +112,19 @@ impl DomainEvents {
         C: ConnectionTrait,
         E: Event,
     {
+        let started = std::time::Instant::now();
         let inner = self.require()?;
         let new_record = build_new_record(inner, event, meta)?;
-        let saved = insert_outbox_in_tx_with_table(tx, &inner.tables.outbox, &new_record).await?;
+        let res = insert_outbox_in_tx_with_table(tx, &inner.tables.outbox, &new_record).await;
+        crate::outbox::trace::record_event(
+            "outbox.enqueue",
+            "domain_event_tx",
+            &inner.service_name,
+            E::NAME,
+            started,
+            res.is_err(),
+        );
+        let saved = res?;
         inner.wake.notify_one();
         Ok(saved)
     }
@@ -130,9 +140,19 @@ impl DomainEvents {
         event: &E,
         meta: OutboxMeta,
     ) -> Result<OutboxRecord, DomainEventError> {
+        let started = std::time::Instant::now();
         let inner = self.require()?;
         let new_record = build_new_record(inner, event, meta)?;
-        let saved = inner.store.insert_outbox(new_record).await?;
+        let res = inner.store.insert_outbox(new_record).await;
+        crate::outbox::trace::record_event(
+            "outbox.enqueue",
+            "domain_event",
+            &inner.service_name,
+            E::NAME,
+            started,
+            res.is_err(),
+        );
+        let saved = res?;
         inner.wake.notify_one();
         Ok(saved)
     }

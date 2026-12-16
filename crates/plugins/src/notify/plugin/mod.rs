@@ -117,6 +117,7 @@ impl Plugin for NotifyPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::outbox::trace::OutboxTraceContributor))?;
         let config = ctx.config::<NotifyConfig>()?;
         let push = ctx.app_state().get::<InstalledUserPush>().ok_or_else(|| {
             PluginError::message(
