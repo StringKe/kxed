@@ -175,3 +175,51 @@ async fn an_unreachable_hub_is_unavailable_not_revoked_unless_fail_open() {
         "explicit fail_open allows when Hub is unreachable"
     );
 }
+
+/// 发起一次停在 Hub 调用里的校验，等它确实进入调用后返回句柄。
+async fn start_stuck_check(
+    cache: &Arc<SpokeRevocationCache>,
+    claims: &StatelessSsoClaims,
+) -> tokio::task::JoinHandle<RevocationVerdict> {
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let initiator = {
+        let (cache, claims, entered) = (Arc::clone(cache), claims.clone(), Arc::clone(&entered));
+        tokio::spawn(async move {
+            cache
+                .check_with(&claims, |_| async move {
+                    entered.notify_one();
+                    std::future::pending().await
+                })
+                .await
+        })
+    };
+    entered.notified().await;
+    initiator
+}
+
+#[tokio::test]
+async fn a_cancelled_check_does_not_leave_the_user_failing_closed() {
+    let cache = Arc::new(SpokeRevocationCache::new(
+        &FlySsoRevocationConfig::default().with_cache_ttl(Duration::from_secs(0)),
+    ));
+    let claims = sample_claims("u1", "s1", -5);
+
+    // 客户端断开取消了发起方，之后同一票据的校验要重新问 Hub，而不是永远 fail-closed。
+    let initiator = start_stuck_check(&cache, &claims).await;
+    initiator.abort();
+    assert!(initiator.await.expect_err("aborted").is_cancelled());
+    assert_eq!(
+        cache.check_with(&claims, |_| async { Ok(false) }).await,
+        Active
+    );
+
+    // 发起方被取消时已在等待的请求，接手重新发起，拿到真实结论。
+    let initiator = start_stuck_check(&cache, &claims).await;
+    let waiter = {
+        let (cache, claims) = (Arc::clone(&cache), claims.clone());
+        tokio::spawn(async move { cache.check_with(&claims, |_| async { Ok(true) }).await })
+    };
+    tokio::task::yield_now().await;
+    initiator.abort();
+    assert_eq!(waiter.await.expect("join"), Revoked);
+}

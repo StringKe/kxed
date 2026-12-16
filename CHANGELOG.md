@@ -258,6 +258,8 @@
 
 ### 修复
 
+- **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
+
 - **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
 
 - **`PixiStageManager` 切换画质分辨率时高分屏画布缩小（`clients/game/pixi`）**。PixiJS 8 的 `renderer.width` 与 `renderer.height` 已是逻辑 CSS 尺寸，`applyResolution` 之前又除以 `renderer.resolution` 再调用 `renderer.resize`，在 DPR=2 设备触发画质降级或 `low_memory` 时会把画布缩为原面积的 1/4。现在直接以 `renderer.width` 与 `renderer.height` 调用 `renderer.resize`。

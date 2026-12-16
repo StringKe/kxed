@@ -1,6 +1,7 @@
 //! 无状态 SSO 跨应用退出与吊销校验（方案 D：Mesh RPC 短缓存 + Hub Push 即时驱逐 + fail-closed）。
 #![cfg_attr(not(feature = "mesh"), allow(dead_code))]
 
+mod in_flight;
 #[cfg(feature = "mesh")]
 pub(crate) mod wire;
 
@@ -257,25 +258,32 @@ impl SpokeRevocationCache {
             SsoUnavailablePolicy::FailClosed => RevocationVerdict::Unavailable,
             SsoUnavailablePolicy::FailOpen => RevocationVerdict::Active,
         };
-        let (tx, mut rx) = {
-            let Ok(mut state) = self.state.write() else {
-                return fallback;
+        let guard = loop {
+            let (tx, mut rx) = {
+                let Ok(mut state) = self.state.write() else {
+                    return fallback;
+                };
+                if let Some(existing) = state.in_flight.get(&key) {
+                    (None, existing.clone())
+                } else {
+                    let (tx, rx) = watch::channel(None);
+                    state.in_flight.insert(key.clone(), rx.clone());
+                    (Some(tx), rx)
+                }
             };
-            if let Some(existing) = state.in_flight.get(&key) {
-                (None, existing.clone())
-            } else {
-                let (tx, rx) = watch::channel(None);
-                state.in_flight.insert(key.clone(), rx.clone());
-                (Some(tx), rx)
+            if let Some(tx) = tx {
+                break in_flight::InFlightGuard::new(&self.state, key, tx);
             }
-        };
-        let Some(tx) = tx else {
             while rx.borrow().is_none() {
                 if rx.changed().await.is_err() {
                     break;
                 }
             }
-            return (*rx.borrow()).unwrap_or(fallback);
+            // 通道关闭却没有结论说明发起方被取消，条目已被它的守卫摘掉，重新竞争发起。
+            let verdict = *rx.borrow();
+            if let Some(verdict) = verdict {
+                return verdict;
+            }
         };
         let req = SsoCheckRevocationRequest::from_claims(claims);
         let outcome = fetch(req).await;
@@ -296,10 +304,7 @@ impl SpokeRevocationCache {
                 fallback
             }
         };
-        if let Ok(mut state) = self.state.write() {
-            state.in_flight.remove(&key);
-        }
-        let _ = tx.send(Some(verdict));
+        guard.finish(verdict);
         verdict
     }
 }
