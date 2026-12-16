@@ -10,6 +10,7 @@ import { ModalDialog } from './modal-dialog'
 import { node } from './node'
 import { connectionNoticeText, disconnectReasonHint, noticeText } from './notice-text'
 import type { DisconnectDetail } from '../transports/websocket'
+import { guardPopstate, type PopstateGuard } from './popstate-guard'
 import { atRenderedValue, valueActionPaths } from './unsaved-input'
 
 const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
@@ -33,6 +34,7 @@ export class KxedUiState {
   private reconnectedTimer = 0
   private leaveGuarded = false
   private leaveConfirmed = false
+  private popstate: PopstateGuard | null = null
   private readonly leaveDialog = new ModalDialog('lc-livecell-leave')
   private readonly beforeUnload = (event: BeforeUnloadEvent) => {
     event.preventDefault()
@@ -55,11 +57,32 @@ export class KxedUiState {
       this.syncDisconnectAttrs(this.offline ? this.lastDisconnect : null)
       this.render()
     })
-    document.addEventListener('input', (event) => this.markDirty(event))
+    document.addEventListener('input', (event) => {
+      this.popstate?.sync()
+      this.markDirty(event)
+    })
     document.addEventListener('change', (event) => this.markDirty(event))
     document.addEventListener('click', (event) => this.confirmLeave(event, false), true)
     document.addEventListener('keydown', (event) => this.confirmLeave(event, true), true)
+    this.popstate = guardPopstate(
+      () => this.unsaved(),
+      (leave) => this.confirmHistoryLeave(leave),
+    )
     this.render()
+  }
+
+  private confirmHistoryLeave(leave: () => void) {
+    const text = noticeText('leave', document.querySelector(CONFIRM_LEAVE))
+    const proceed = () => {
+      this.leaveConfirmed = true
+      this.syncLeaveGuard(false)
+      leave()
+    }
+    const buttons = [
+      { label: text.discard, className: 'kxed-button-default', run: proceed },
+      { label: text.stay, className: 'kxed-color-primary' },
+    ]
+    this.leaveDialog.show(text.title, text.message, buttons, document.activeElement instanceof HTMLElement ? document.activeElement : null)
   }
 
   /** 页面声明了离开前确认，且有未保存的输入。 */
@@ -280,6 +303,7 @@ export class KxedUiState {
     this.leaveConfirmed = false
     this.leaveDialog.close(false)
     this.syncLeaveGuard(false)
+    this.popstate?.sync()
     syncScrollLock()
     scheduleScrollLock()
     this.hooks.cancelFrame('ui')

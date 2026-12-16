@@ -275,6 +275,9 @@ impl Tabs {
             attrs = attrs.boolean("hidden", active != index);
         }
         attrs = attrs.role("tabpanel").aria("labelledby", &ids.tab);
+        if let Some(dir) = tab.dir {
+            attrs = attrs.attr("dir", dir);
+        }
         if !self.persist {
             attrs = attrs
                 .attr("x-cloak", "")

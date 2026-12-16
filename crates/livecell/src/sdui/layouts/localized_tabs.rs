@@ -221,9 +221,13 @@ impl LocalizedTabs {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let tabs = self.locales.iter().map(|locale| {
             let schema = (self.builder)(&locale.code, ctx);
-            Tab::make(locale.label.clone())
+            let tab = Tab::make(locale.label.clone())
                 .slug(locale.code.clone())
-                .schema(schema)
+                .schema(schema);
+            match kxed_i18n::Locale::parse(&locale.code) {
+                Ok(parsed) => tab.dir(parsed.direction().as_str()),
+                Err(_) => tab,
+            }
         });
         let mut inner = Tabs::make(self.name.get(ctx))
             .tabs(tabs)

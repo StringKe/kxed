@@ -166,12 +166,8 @@
   line-height: 1;
 }
 
-/* 下钻链接只包住标签文字，伪元素铺满卡片，整张卡片可点而读屏只念一次标签。 */
+/* 下钻链接只包住标签文字，伪元素铺满卡片，整张卡片可点而读屏只念一次标签；触点是整张卡，链接本身不撑高，带链接与不带链接的指标块等高。 */
 .kxed-stat-link { color: inherit; text-decoration: none; }
-
-@media (max-width: 40rem) {
-  .kxed-stat-link { display: inline-flex; align-items: center; min-height: var(--kxed-control-height-sm); }
-}
 .kxed-stat-link::after {
   content: "";
   position: absolute;

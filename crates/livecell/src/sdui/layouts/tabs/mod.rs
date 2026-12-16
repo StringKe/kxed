@@ -16,9 +16,16 @@ pub struct Tab {
     schema: SchemaSource,
     disabled: Closure<bool>,
     closable: Closure<bool>,
+    dir: Option<&'static str>,
 }
 
 impl Tab {
+    /// 面板内容的书写方向，只给语言页签用：同一页里各语言的方向可以不同；代码不是合法 BCP 47（如 `zh.CN`）时不调用，继承页面方向。
+    pub(crate) fn dir(mut self, dir: &'static str) -> Self {
+        self.dir = Some(dir);
+        self
+    }
+
     pub fn make(label: impl IntoClosure<String>) -> Self {
         Self {
             label: label.into_closure(),
@@ -26,6 +33,7 @@ impl Tab {
             schema: Schema::new().into_schema(),
             disabled: Closure::value(false),
             closable: Closure::value(true),
+            dir: None,
         }
     }
 

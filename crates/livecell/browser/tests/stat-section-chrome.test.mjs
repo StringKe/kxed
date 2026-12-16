@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { launchBrowser, openPage } from './support/real-browser.mjs'
+
+const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
+const sheets = ['tokens', 'motion', 'livecell', 'components', 'surface', 'layouts', 'widget', 'widget-chrome']
+let browser
+
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+async function within(body, viewport, run) {
+  const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport, runtime: false })
+  try {
+    await run(opened.page)
+  } finally {
+    await opened.close()
+  }
+}
+
+const stat = (id, label, linked) => `<div class="kxed-stat" id="${id}"><span class="kxed-stat-label">${linked ? `<a class="kxed-stat-link" href="#${id}-hit">${label}</a>` : label}</span><div class="kxed-stat-value">42</div></div>`
+const grid = `<div class="kxed-stat-grid">${stat('plain', 'Plain', false)}${stat('linked', 'Linked', true)}</div>`
+
+test('带链接的统计卡点卡片角落也能跳转，箭头不占用热区', async () => {
+  await within(grid, { width: 1200, height: 800 }, async (page) => {
+    const card = await page.locator('#linked').evaluate((el) => el.getBoundingClientRect().toJSON())
+    await page.mouse.click(card.right - 4, card.bottom - 4)
+    assert.equal(await page.evaluate(() => location.hash), '#linked-hit')
+    const arrow = await page.locator('#linked .kxed-stat-label').evaluate((el) => {
+      const style = getComputedStyle(el, '::after')
+      return { mask: style.maskImage || style.webkitMaskImage, position: style.position }
+    })
+    assert.match(arrow.mask, /svg/)
+    assert.notEqual(arrow.position, 'absolute')
+    const hotspot = await page.locator('#linked .kxed-stat-link').evaluate((el) => getComputedStyle(el, '::after').position)
+    assert.equal(hotspot, 'absolute')
+  })
+})
+
+test('390 宽时带链接与不带链接的统计卡等高', async () => {
+  await within(grid, { width: 390, height: 800 }, async (page) => {
+    const heights = await page.evaluate(() => ['plain', 'linked'].map((id) => document.getElementById(id).getBoundingClientRect().height))
+    assert.equal(heights[0], heights[1])
+  })
+})
+
+test('折叠分区的箭头与标题起点到卡片边缘的留白对称', async () => {
+  const body = `<details class="kxed-section kxed-section-collapsible" data-kxed-surface="card" style="width:600px"><summary class="kxed-section-header kxed-section-toggle"><h2 id="t">Title</h2></summary><div class="kxed-section-body">x</div></details>`
+  await within(body, { width: 1200, height: 800 }, async (page) => {
+    const m = await page.evaluate(() => {
+      const toggle = document.querySelector('.kxed-section-toggle').getBoundingClientRect()
+      const card = document.querySelector('.kxed-section').getBoundingClientRect()
+      const bodyRight = document.querySelector('.kxed-section-body').getBoundingClientRect().right
+      const chevron = getComputedStyle(document.querySelector('.kxed-section-toggle'), '::after')
+      return { toggleOver: toggle.right - card.right, chevronGap: bodyRight - (toggle.right - parseFloat(chevron.right)) }
+    })
+    assert.ok(m.toggleOver <= 0, `summary 超出分区 ${m.toggleOver}px`)
+    assert.ok(Math.abs(m.chevronGap) <= 1, `箭头右缘与正文右缘相差 ${m.chevronGap}px`)
+  })
+})

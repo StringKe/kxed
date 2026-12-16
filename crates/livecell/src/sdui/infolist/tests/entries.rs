@@ -52,7 +52,7 @@ fn boolean_entries_pick_an_icon_and_a_semantic_colour_per_state() {
     assert!(html.contains("<span>true</span></span>"), "{html}");
     assert!(html.contains(&format!(
         "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><svg",
-        Color::Danger.class()
+        Color::Gray.class()
     )));
     assert!(html.contains("<span>false</span></span>"), "{html}");
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));

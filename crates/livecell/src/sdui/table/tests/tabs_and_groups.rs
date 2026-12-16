@@ -86,7 +86,11 @@ async fn filter_tabs_sync_url_preserve_filters_and_apply_extra_filters_and_colum
         html.contains(">Name<") && html.contains(">Status<"),
         "{html}"
     );
-    assert!(!html.contains(">Region<"), "{html}");
+    let head = html
+        .split("<thead")
+        .nth(1)
+        .and_then(|rest| rest.split("</thead>").next());
+    assert!(!head.expect("thead").contains(">Region<"), "{html}");
     assert!(
         !html.contains("?tab=pending&amp;"),
         "切换链接不应残留旧的未前缀 tab 参数：{html}"

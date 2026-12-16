@@ -193,12 +193,25 @@ fn write_search_cell(area: &FilterArea<'_>, meta: &QuerySearchMeta, sink: &mut R
     } else {
         "kxed-query-filter-cell kxed-query-filter-cell-search"
     };
+    // 清除键是一次导航：只去掉搜索词，已生效的其他条件保留；只在服务端已生效的搜索词非空时出现。
+    let clear = (!area.state.effective_search().is_empty()).then(|| {
+        crate::sdui::close_link(
+            area.ctx.sdui("sdui-clear"),
+            crate::sdui::Size::Sm,
+            crate::sdui::CloseVariant::Transparent,
+            AttrBag::new()
+                .class("kxed-query-search-clear")
+                .attr("href", area.state.clear_search_url())
+                .data("livecell-navigate", ""),
+        )
+    });
     sink.render(crate::view! {
         <div class={class}>
             <span class="kxed-query-filter-label" title={&meta.label}>{&meta.label}</span>
             <div class="kxed-query-filter-control">
                 <div class="kxed-input-wrap">
                     <input ..&input_attrs>
+                    {&clear}
                 </div>
             </div>
         </div>

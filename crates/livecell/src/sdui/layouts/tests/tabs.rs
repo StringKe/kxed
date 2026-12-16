@@ -202,6 +202,32 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
 }
 
 #[test]
+fn localized_tabs_panels_follow_the_script_direction_of_each_locale() {
+    use crate::sdui::{ClosureCtx, LocalizedTabs, RenderOperation, TextInput, Viewer};
+    use std::collections::BTreeMap;
+
+    let tabs = LocalizedTabs::field("title", ["en", "ur", "ar-SA", "zh.CN"], |path, _| {
+        TextInput::make(path)
+    });
+    let state = serde_json::json!({});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = crate::sdui::render_to_string(|sink| tabs.render_with_context(&ctx, sink));
+    let panel = |index: usize| {
+        let start = html
+            .find(&format!("id=\"title_locales-panel-{index}\""))
+            .unwrap();
+        let tag_start = html[..start].rfind("<div").unwrap();
+        html[tag_start..start + html[start..].find('>').unwrap()].to_owned()
+    };
+    assert!(panel(0).contains("dir=\"ltr\""), "{}", panel(0));
+    assert!(panel(1).contains("dir=\"rtl\""), "{}", panel(1));
+    assert!(panel(2).contains("dir=\"rtl\""), "{}", panel(2));
+    assert!(!panel(3).contains("dir="), "{}", panel(3));
+}
+
+#[test]
 fn localized_tabs_builds_locale_tabs_and_round_trips_nested_json_objects() {
     use crate::sdui::{
         ClosureCtx, Dehydrator, LocalizedTabs, RenderOperation, Schema, TextInput, Viewer,

@@ -54,6 +54,7 @@ test('UI state coalesces DOM writes into animation frames', () => {
   const timers = new Map()
   globalThis.window = {
     Alpine: { morph() {}, magic() {} },
+    location: { href: 'http://localhost/' },
     addEventListener(name, handler) {
       windowListeners.set(name, handler)
     },
@@ -268,14 +269,17 @@ test('stay, Escape and the backdrop close the modal and keep the page guarded', 
   assert.deepEqual(page.followed, [])
 })
 
-test('Tab and Shift+Tab cycle between the modal buttons in both directions', () => {
+test('Tab and Shift+Tab cycle between the close button and the modal buttons in both directions', () => {
   const { click, link, dialog } = unsavedForm()
   click(link)
   const root = dialog()
+  const close = root.find('kxed-modal-close')
   const [leave, stay] = root.find('kxed-modal-footer').children
   const tab = { key: 'Tab', shiftKey: false, defaultPrevented: false, preventDefault: () => (tab.defaultPrevented = true) }
   root.listeners.get('keydown')(tab)
   assert.equal(tab.defaultPrevented, true)
+  assert.equal(globalThis.document.activeElement, close)
+  root.listeners.get('keydown')(tab)
   assert.equal(globalThis.document.activeElement, leave)
   root.listeners.get('keydown')(tab)
   assert.equal(globalThis.document.activeElement, stay)
@@ -283,7 +287,19 @@ test('Tab and Shift+Tab cycle between the modal buttons in both directions', () 
   root.listeners.get('keydown')(back)
   assert.equal(globalThis.document.activeElement, leave)
   root.listeners.get('keydown')(back)
+  assert.equal(globalThis.document.activeElement, close)
+  root.listeners.get('keydown')(back)
   assert.equal(globalThis.document.activeElement, stay)
+})
+
+test('the close button dismisses the leave modal like Escape and keeps the page guarded', () => {
+  const { windowListeners, page, click, link, dialog } = unsavedForm()
+  click(link)
+  dialog().find('kxed-modal-close').listeners.get('click')()
+  assert.equal(dialog(), null)
+  assert.equal(globalThis.document.activeElement, link)
+  assert.equal(windowListeners.has('beforeunload'), true)
+  assert.deepEqual(page.followed, [])
 })
 
 test('choosing leave replays the link without the guard and drops beforeunload', () => {
@@ -370,6 +386,7 @@ function installOfflineHarness(docEl, offline, createElement) {
     querySelector: () => null,
   }
   globalThis.window = {
+    location: { href: 'http://localhost/' },
     addEventListener: (name, handler) => windowListeners.set(name, handler),
     setTimeout: (callback, ms) => (timers.set(timers.size + 1, { callback, ms }), timers.size),
     clearTimeout: (id) => timers.delete(id),

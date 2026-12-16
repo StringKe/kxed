@@ -369,6 +369,16 @@ async fn searchable_table_merges_search_into_query_card_and_supports_composite_a
     );
     assert_eq!(state.query().search(), "Ada");
     assert_eq!(state.clear_search_url(), "/users");
+    assert!(
+        !rendered.contains("kxed-query-search-clear"),
+        "空搜索框不出现清除键: {rendered}"
+    );
+    let searched = build(&state).render_schema_to_string(&Render::empty().ctx());
+    assert!(
+        searched.contains("class=\"kxed-close-button kxed-query-search-clear\"")
+            && searched.contains("href=\"/users\""),
+        "有搜索词时出现指向清除地址的清除键: {searched}"
+    );
 
     // 复合维度切到「邮箱」时自动清掉「姓名」草稿。
     state.apply_event(&update("field:$table.users.draft_name", json!("Ada")));

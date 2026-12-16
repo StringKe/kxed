@@ -31,21 +31,25 @@
   color: var(--kxed-primary-text);
 }
 
-/* 可点的指标在标签后带一个右指向的箭头，数字可以点这件事一眼可见。 */
-.kxed-stat-link::after {
-  content: "›";
+/* 可点的指标在标签后带一个 Lucide chevron-right，数字可以点这件事一眼可见。箭头挂在标签上而不是链接上，链接的 ::after 留给整卡热区。 */
+.kxed-stat-label:has(> .kxed-stat-link)::after {
+  content: "";
   display: inline-block;
+  vertical-align: middle;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
   margin-inline-start: var(--kxed-space-1);
-  color: var(--kxed-muted);
-  line-height: 1;
-  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+  background: var(--kxed-muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-stat:hover > .kxed-stat-label > .kxed-stat-link::after {
-  color: currentcolor;
+.kxed-stat:hover > .kxed-stat-label:has(> .kxed-stat-link)::after {
+  background: currentcolor;
 }
 
-[dir="rtl"] .kxed-stat-link::after {
+[dir="rtl"] .kxed-stat-label:has(> .kxed-stat-link)::after {
   transform: scaleX(-1);
 }
 

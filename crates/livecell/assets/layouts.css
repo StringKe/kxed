@@ -88,12 +88,12 @@ details.kxed-section-collapsible {
   display: none;
 }
 
-/* 与折叠面板、导航分组同一个折角：收起朝下，展开朝上，垂直光学居中并与右缘保留呼吸间距。 */
+/* 与折叠面板、导航分组同一个折角：收起朝下，展开朝上，垂直光学居中；右缘与标题起点同在内容边界上，两侧留白对称。 */
 .kxed-section-toggle::after {
   content: "";
   position: absolute;
   top: 50%;
-  inset-inline-end: var(--kxed-space-2);
+  inset-inline-end: 0;
   width: var(--kxed-chevron-size);
   height: var(--kxed-chevron-size);
   border-right: var(--kxed-icon-stroke) solid currentcolor;
@@ -106,6 +106,8 @@ details.kxed-section-collapsible {
 
 .kxed-section-collapsible > .kxed-section-toggle {
   position: relative;
+  /* width:100% 加右内边距在 content-box 下会超出分区，箭头因此贴着边框。 */
+  box-sizing: border-box;
   padding-inline-end: var(--kxed-space-6);
 }
 

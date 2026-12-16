@@ -268,7 +268,7 @@ impl TableFilter for SelectFilter {
     fn label(&self, ctx: &ClosureCtx<'_>) -> String {
         match &self.label {
             Some(label) => label.get(ctx),
-            None => self.key.clone(),
+            None => crate::sdui::schema::field::humanize(&self.key),
         }
     }
 
