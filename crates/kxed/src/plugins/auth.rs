@@ -119,15 +119,18 @@ pub use kxed_plugins::auth::{
 #[cfg(feature = "auth-oauth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]
 pub use kxed_plugins::auth::{
-    can_auto_link_by_email, pkce_s256_challenge, resolve_email_match, verify_telegram_login,
-    CacheOAuthStateStore, JwksCache, MemoryOAuthIdentityStore, OAuthAuthorizationOptions,
-    OAuthAuthorizationStart, OAuthClient, OAuthClientConfig, OAuthEmailMatch, OAuthError,
-    OAuthIdentityLink, OAuthIdentityProfile, OAuthIdentityStore, OAuthPendingState,
-    OAuthProviderConfig, OAuthStateStore, OAuthStoredState, OAuthTables, OAuthTokenResponse,
-    OAuthUserInfo, OidcClaims, OidcDiscoveryDocument, TelegramLoginPayload, DEFAULT_CLOCK_SKEW,
-    DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
+    can_auto_link_by_email, generate_apple_client_secret, generate_apple_client_secret_at,
+    parse_apple_form_post_user, pkce_s256_challenge, resolve_email_match, verify_telegram_login,
+    verify_telegram_mini_app_data, verify_telegram_mini_app_init_data, AppleClientSecretConfig,
+    AppleFormPostUser, AppleUserName, CacheOAuthStateStore, JwksCache, MemoryOAuthIdentityStore,
+    OAuthAuthorizationOptions, OAuthAuthorizationStart, OAuthClient, OAuthClientConfig,
+    OAuthEmailMatch, OAuthError, OAuthIdentityLink, OAuthIdentityProfile, OAuthIdentityStore,
+    OAuthPendingState, OAuthProviderConfig, OAuthStateStore, OAuthStoredState, OAuthTables,
+    OAuthTokenResponse, OAuthUserInfo, OidcClaims, OidcDiscoveryDocument, TelegramLoginPayload,
+    TelegramMiniAppData, TelegramMiniAppUser, APPLE_ISSUER, DEFAULT_APPLE_CLIENT_SECRET_LIFETIME,
+    DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
     DEFAULT_OAUTH_STATE_KEY_PREFIX, DEFAULT_OAUTH_USED_TTL, DEFAULT_STATE_LIFETIME,
-    OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
+    MAX_APPLE_CLIENT_SECRET_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
 };
 #[cfg(feature = "auth-passkey")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-passkey")))]

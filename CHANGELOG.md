@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **OAuth 补全 Apple / Facebook 预设与 Telegram Mini App `initData` 验签（`kxed-plugins`：`auth-oauth`）**。新增 `OAuthProviderConfig::apple` 与 `AppleClientSecretConfig`（支持从 `.p8` P-256 私钥自动签发 ES256 `client_secret` JWT，兼容省略公钥的 Apple PKCS#8 v1）、`generate_apple_client_secret` / `parse_apple_form_post_user`；`OidcClaims` 兼容字符串 `"true"` 形式的 `email_verified` 并新增 `is_private_email()`；新增 `OAuthProviderConfig::facebook`（兼容 Graph API `/me` 嵌套 `picture.data.url` 与 Facebook Limited Login OIDC）；新增 Telegram Mini App `initData`（`HMAC-SHA256("WebAppData", bot_token)`）验签函数 `verify_telegram_mini_app_init_data` 与 `verify_telegram_mini_app_data`。
+
 - **PWA 静态资产 CORS 豁免、`ETag`/304、动态 `RequestOrigin`、未渲染路由钩子与自动 CSP Nonce（`kxed-plugins`：`security`、`web-ssr`）**。
   - `security.cors.exempt_paths` 支持精确单文件绕过 CORS（不注入 `Vary: Origin`）；注册 `WebSsrPlugin` 时自动向 `SecurityPlugin` 声明静态子目录与 `/sw.js`、`/manifest.webmanifest` 等根静态文件豁免，根治 PWA 断网冷启动因 `Vary: Origin` 导致的缓存失效。
   - `web_ssr` 静态文件服务补齐强 `ETag` 与 `If-None-Match` 304 协商，并收紧内容哈希识别规则，避免将 `/assets/icon-192.png` 等普通连字符资源误标为 `immutable`。

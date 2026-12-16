@@ -248,8 +248,8 @@ fn extract_and_validate_claims(
             return Err(OAuthError::NonceMismatch);
         }
     }
-    // 严格仅当 email_verified 为布尔 true 时认定已验证，不接受字符串或缺失值。
-    let email_verified = object.get("email_verified").and_then(Value::as_bool) == Some(true);
+    // 兼容 Apple ID Token 将 email_verified 以布尔或字符串 `"true"` 编码的格式，其他非布尔值一律视为未验证。
+    let email_verified = parse_bool_claim(object.get("email_verified")) == Some(true);
     Ok(OidcClaims {
         issuer,
         subject,
@@ -268,6 +268,15 @@ fn extract_and_validate_claims(
         locale: optional_string(object, "locale")?,
         raw,
     })
+}
+
+pub(crate) fn parse_bool_claim(value: Option<&Value>) -> Option<bool> {
+    match value {
+        Some(Value::Bool(flag)) => Some(*flag),
+        Some(Value::String(text)) if text == "true" => Some(true),
+        Some(Value::String(text)) if text == "false" => Some(false),
+        _ => None,
+    }
 }
 
 fn numeric_date(value: &Value) -> Option<u64> {

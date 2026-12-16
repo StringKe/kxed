@@ -1,3 +1,4 @@
+use super::apple::generate_apple_client_secret_at;
 use super::pkce::{now_unix_secs, validate_pending_state};
 use super::redirect::assert_redirect_uri_matches;
 use super::{OAuthError, OAuthPendingState, OAuthProviderConfig, OAuthTokenResponse};
@@ -65,7 +66,12 @@ pub(crate) async fn exchange_code(
     form.append_pair("code", code);
     form.append_pair("redirect_uri", &locked_redirect_uri);
     form.append_pair("client_id", &provider.client_id);
-    if let Some(secret) = &provider.client_secret {
+    let dynamic_secret = provider
+        .apple_client_secret
+        .as_ref()
+        .map(|config| generate_apple_client_secret_at(&provider.client_id, config, now_unix))
+        .transpose()?;
+    if let Some(secret) = dynamic_secret.as_ref().or(provider.client_secret.as_ref()) {
         form.append_pair("client_secret", secret.expose_secret());
     }
     if let Some(verifier) = &pending.code_verifier {

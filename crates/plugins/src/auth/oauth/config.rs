@@ -1,5 +1,5 @@
 pub(crate) use super::redirect::validate_http_url;
-use super::OAuthError;
+use super::{AppleClientSecretConfig, OAuthError};
 use kxed_core::SecretString;
 use std::time::Duration;
 use url::Url;
@@ -15,13 +15,6 @@ pub const DEFAULT_DISCOVERY_TTL: Duration = Duration::from_secs(3600);
 /// 默认 ID Token 时间声明容忍偏移（60 秒）。
 pub const DEFAULT_CLOCK_SKEW: Duration = Duration::from_secs(60);
 
-const GOOGLE_AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const GOOGLE_USERINFO_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
-const GOOGLE_JWKS_URI: &str = "https://www.googleapis.com/oauth2/v3/certs";
-const GOOGLE_ISSUER: &str = "https://accounts.google.com";
-const GOOGLE_LEGACY_ISSUER: &str = "accounts.google.com";
-
 /// OAuth2 / OIDC 身份提供商配置。
 #[non_exhaustive]
 #[derive(Clone, Debug)]
@@ -32,6 +25,8 @@ pub struct OAuthProviderConfig {
     pub client_id: String,
     /// 服务端机密客户端密钥；原生移动端 PKCE 公共客户端或纯 ID Token 验签场景可为空。
     pub client_secret: Option<SecretString>,
+    /// Apple Sign In 动态签发 ES256 `client_secret` JWT 配置；设置时令牌交换优先按次动态签发。
+    pub apple_client_secret: Option<AppleClientSecretConfig>,
     /// 授权跳转端点 URL；配置了 `issuer` 时也可经 OIDC Discovery 自动补齐。
     pub authorize_url: Option<String>,
     /// 令牌交换端点 URL；配置了 `issuer` 时也可经 OIDC Discovery 自动补齐。
@@ -57,93 +52,13 @@ pub struct OAuthProviderConfig {
 }
 
 impl OAuthProviderConfig {
-    /// 构建 Google OAuth2 / OIDC 提供商预设，开箱支持 Web 授权码流与移动端 Google Sign-In ID Token 直换。
-    pub fn google(
-        client_id: impl Into<String>,
-        client_secret: Option<SecretString>,
-        redirect_uri: Option<String>,
-    ) -> Self {
-        Self {
-            provider: "google".to_owned(),
-            client_id: client_id.into(),
-            client_secret,
-            authorize_url: Some(GOOGLE_AUTHORIZE_URL.to_owned()),
-            token_url: Some(GOOGLE_TOKEN_URL.to_owned()),
-            userinfo_url: Some(GOOGLE_USERINFO_URL.to_owned()),
-            jwks_uri: Some(GOOGLE_JWKS_URI.to_owned()),
-            issuer: Some(GOOGLE_ISSUER.to_owned()),
-            additional_issuers: vec![GOOGLE_LEGACY_ISSUER.to_owned()],
-            redirect_uri,
-            allowed_redirect_origins: Vec::new(),
-            allowed_redirect_paths: Vec::new(),
-            scopes: vec![
-                "openid".to_owned(),
-                "email".to_owned(),
-                "profile".to_owned(),
-            ],
-            use_pkce: true,
-        }
-    }
-
-    /// 构建标准 OIDC 提供商配置，默认启用 PKCE S256 并请求 `openid email profile`；端点可手动指定或交由 Discovery 补齐。
-    pub fn oidc(
-        provider: impl Into<String>,
-        issuer: impl Into<String>,
-        client_id: impl Into<String>,
-        client_secret: Option<SecretString>,
-        redirect_uri: Option<String>,
-    ) -> Self {
-        Self {
-            provider: provider.into(),
-            client_id: client_id.into(),
-            client_secret,
-            authorize_url: None,
-            token_url: None,
-            userinfo_url: None,
-            jwks_uri: None,
-            issuer: Some(issuer.into()),
-            additional_issuers: Vec::new(),
-            redirect_uri,
-            allowed_redirect_origins: Vec::new(),
-            allowed_redirect_paths: Vec::new(),
-            scopes: vec![
-                "openid".to_owned(),
-                "email".to_owned(),
-                "profile".to_owned(),
-            ],
-            use_pkce: true,
-        }
-    }
-
-    /// 构建通用 OAuth2 授权码流提供商配置，默认启用 PKCE S256。
-    pub fn oauth2(
-        provider: impl Into<String>,
-        client_id: impl Into<String>,
-        client_secret: Option<SecretString>,
-        authorize_url: impl Into<String>,
-        token_url: impl Into<String>,
-        redirect_uri: impl Into<String>,
-    ) -> Self {
-        Self {
-            provider: provider.into(),
-            client_id: client_id.into(),
-            client_secret,
-            authorize_url: Some(authorize_url.into()),
-            token_url: Some(token_url.into()),
-            userinfo_url: None,
-            jwks_uri: None,
-            issuer: None,
-            additional_issuers: Vec::new(),
-            redirect_uri: Some(redirect_uri.into()),
-            allowed_redirect_origins: Vec::new(),
-            allowed_redirect_paths: Vec::new(),
-            scopes: Vec::new(),
-            use_pkce: true,
-        }
-    }
-
     pub fn with_client_secret(mut self, secret: SecretString) -> Self {
         self.client_secret = Some(secret);
+        self
+    }
+
+    pub fn with_apple_client_secret(mut self, config: AppleClientSecretConfig) -> Self {
+        self.apple_client_secret = Some(config);
         self
     }
 

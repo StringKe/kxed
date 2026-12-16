@@ -5,6 +5,8 @@ mod jwks;
 #[cfg(feature = "testing")]
 mod oidc;
 #[cfg(feature = "testing")]
+mod providers;
+#[cfg(feature = "testing")]
 mod redirect;
 #[cfg(feature = "testing")]
 mod state_store;

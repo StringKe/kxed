@@ -1,5 +1,7 @@
 //! OAuth2 / OIDC 授权码流（PKCE S256、防重放 `state` / `nonce`）、OIDC Discovery + `ArcSwap` JWKS 缓存验签、Telegram Login Widget 验签以及防接管与防自锁外部身份绑定存储。
 
+mod apple;
+mod apple_p256;
 mod client;
 mod config;
 mod error;
@@ -8,6 +10,7 @@ mod linking;
 mod model;
 mod oidc;
 mod pkce;
+mod presets;
 mod redirect;
 mod state_store;
 mod store;
@@ -15,6 +18,11 @@ mod telegram;
 mod token;
 mod userinfo;
 
+pub use apple::{
+    generate_apple_client_secret, generate_apple_client_secret_at, parse_apple_form_post_user,
+    AppleClientSecretConfig, AppleFormPostUser, AppleUserName, APPLE_ISSUER,
+    DEFAULT_APPLE_CLIENT_SECRET_LIFETIME, MAX_APPLE_CLIENT_SECRET_LIFETIME,
+};
 pub use client::OAuthClient;
 pub use config::{
     OAuthClientConfig, OAuthProviderConfig, DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL,
@@ -66,7 +74,10 @@ pub use store::SqlOAuthIdentityStore;
 pub use store::{
     MemoryOAuthIdentityStore, OAuthIdentityStore, OAuthTables, OAUTH_IDENTITIES_TABLE,
 };
-pub use telegram::{verify_telegram_login, TelegramLoginPayload, TELEGRAM_MAX_FUTURE_SKEW};
+pub use telegram::{
+    verify_telegram_login, verify_telegram_mini_app_data, verify_telegram_mini_app_init_data,
+    TelegramLoginPayload, TelegramMiniAppData, TelegramMiniAppUser, TELEGRAM_MAX_FUTURE_SKEW,
+};
 
 #[cfg(test)]
 mod tests;

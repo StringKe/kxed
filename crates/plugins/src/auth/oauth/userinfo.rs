@@ -55,12 +55,7 @@ fn parse_userinfo(raw: Value) -> Result<OAuthUserInfo, OAuthError> {
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
-    let picture = object
-        .get("picture")
-        .or_else(|| object.get("avatar_url"))
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned);
+    let picture = extract_picture(object);
     Ok(OAuthUserInfo {
         subject,
         email,
@@ -70,6 +65,28 @@ fn parse_userinfo(raw: Value) -> Result<OAuthUserInfo, OAuthError> {
         picture,
         raw,
     })
+}
+
+fn extract_picture(object: &serde_json::Map<String, Value>) -> Option<String> {
+    if let Some(picture) = object.get("picture") {
+        if let Some(url) = picture.as_str().filter(|value| !value.is_empty()) {
+            return Some(url.to_owned());
+        }
+        // 兼容 Facebook Graph API `/me` 返回的嵌套 `picture: { data: { url } }` 结构。
+        if let Some(url) = picture
+            .get("data")
+            .and_then(|data| data.get("url"))
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+        {
+            return Some(url.to_owned());
+        }
+    }
+    object
+        .get("avatar_url")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
 }
 
 fn value_as_id(value: &Value) -> Option<String> {

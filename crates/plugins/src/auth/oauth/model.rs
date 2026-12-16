@@ -129,6 +129,11 @@ pub struct OidcClaims {
 }
 
 impl OidcClaims {
+    /// 解析 Apple Sign In 等提供商的 `is_private_email` 声明，兼容布尔与 `"true"` / `"false"` 字符串。
+    pub fn is_private_email(&self) -> Option<bool> {
+        super::oidc::parse_bool_claim(self.raw.get("is_private_email"))
+    }
+
     /// 转换为统一的外部身份画像，供自动关联判定与身份绑定持久化复用。
     pub fn to_identity_profile(&self, provider: impl Into<String>) -> OAuthIdentityProfile {
         OAuthIdentityProfile {
