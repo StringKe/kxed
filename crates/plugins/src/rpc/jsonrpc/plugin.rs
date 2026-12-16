@@ -1,7 +1,10 @@
 //! `JsonRpcPlugin` 插件配置、方法别名与前缀映射，以及 Axum 路由挂载。
 
+use super::flexible::{
+    JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcDispatcher, JsonRpcFuture, SharedMethodHandler,
+};
 use super::protocol;
-use super::types::{DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH};
+use super::types::{JsonRpcError, DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH};
 use axum::http::Method;
 use axum::routing::post;
 use axum::Router;
@@ -11,8 +14,10 @@ use kxed_core::plugin::{
 };
 use kxed_core::ConfigRepository;
 use kxed_runtime::procedure::ProcedureTransportEndpoint;
+use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::sync::Arc;
 
 /// `JsonRpcPlugin::new()` 默认挂 `POST /jsonrpc`，将对外非流式 procedure 导出为标准 JSON-RPC 2.0 端点。
@@ -20,8 +25,14 @@ pub struct JsonRpcPlugin {
     path: String,
     max_batch_size: usize,
     max_body_bytes: usize,
+    batch_enabled: bool,
+    notifications_enabled: bool,
+    require_object_params: bool,
     aliases: BTreeMap<String, String>,
     prefix_mappings: Vec<(String, String)>,
+    authenticator: Option<Arc<dyn JsonRpcAuthenticator>>,
+    dispatcher: Option<Arc<dyn JsonRpcDispatcher>>,
+    method_handlers: BTreeMap<String, SharedMethodHandler>,
 }
 
 impl Default for JsonRpcPlugin {
@@ -37,8 +48,14 @@ impl JsonRpcPlugin {
             path: DEFAULT_PATH.to_owned(),
             max_batch_size: DEFAULT_MAX_BATCH_SIZE,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            batch_enabled: true,
+            notifications_enabled: true,
+            require_object_params: false,
             aliases: BTreeMap::new(),
             prefix_mappings: Vec::new(),
+            authenticator: None,
+            dispatcher: None,
+            method_handlers: BTreeMap::new(),
         }
     }
 
@@ -60,6 +77,55 @@ impl JsonRpcPlugin {
     #[must_use]
     pub fn with_max_body_bytes(mut self, max_body_bytes: usize) -> Self {
         self.max_body_bytes = max_body_bytes;
+        self
+    }
+
+    /// 开关批量数组请求支持（默认 `true`）；设为 `false` 时数组请求直接返回 `-32600 Invalid Request`。
+    #[must_use]
+    pub fn with_batch_enabled(mut self, enabled: bool) -> Self {
+        self.batch_enabled = enabled;
+        self
+    }
+
+    /// 开关无 `id` 的 Notification 请求支持（默认 `true`）；设为 `false` 时拒绝无 `id` 请求并返回 `-32600`。
+    #[must_use]
+    pub fn with_notifications_enabled(mut self, enabled: bool) -> Self {
+        self.notifications_enabled = enabled;
+        self
+    }
+
+    /// 是否强制要求 `params` 必须是 JSON 对象（默认 `false`）；开启后缺失或非对象参数返回 `-32602`。
+    #[must_use]
+    pub fn with_require_object_params(mut self, required: bool) -> Self {
+        self.require_object_params = required;
+        self
+    }
+
+    /// 注册自定义鉴权提取器，替代默认的 Bearer/Session 鉴权流程。
+    #[must_use]
+    pub fn with_authenticator(mut self, authenticator: Arc<dyn JsonRpcAuthenticator>) -> Self {
+        self.authenticator = Some(authenticator);
+        self
+    }
+
+    /// 注册非 Procedure 自定义分发器；返回 `NotHandled` 时回退到标准 Procedure 注册表。
+    #[must_use]
+    pub fn with_dispatcher(mut self, dispatcher: Arc<dyn JsonRpcDispatcher>) -> Self {
+        self.dispatcher = Some(dispatcher);
+        self
+    }
+
+    /// 按方法名直接注册非 Procedure 异步处理器，优先级高于 `with_dispatcher` 与 Procedure 注册表。
+    #[must_use]
+    pub fn with_method_handler<F, Fut>(mut self, method: impl Into<String>, handler: F) -> Self
+    where
+        F: Fn(JsonRpcCallCtx) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Value, JsonRpcError>> + Send + 'static,
+    {
+        let boxed: SharedMethodHandler = Arc::new(move |call| -> JsonRpcFuture<'static, _> {
+            Box::pin(handler(call))
+        });
+        self.method_handlers.insert(method.into(), boxed);
         self
     }
 
@@ -129,9 +195,15 @@ impl JsonRpcPlugin {
         Arc::new(JsonRpcState {
             max_batch_size: self.max_batch_size,
             max_body_bytes: self.max_body_bytes,
+            batch_enabled: self.batch_enabled,
+            notifications_enabled: self.notifications_enabled,
+            require_object_params: self.require_object_params,
             error_formatter,
             aliases: self.aliases.clone(),
             prefix_mappings,
+            authenticator: self.authenticator.clone(),
+            dispatcher: self.dispatcher.clone(),
+            method_handlers: self.method_handlers.clone(),
         })
     }
 }
@@ -140,9 +212,15 @@ impl JsonRpcPlugin {
 pub(crate) struct JsonRpcState {
     pub(crate) max_batch_size: usize,
     pub(crate) max_body_bytes: usize,
+    pub(crate) batch_enabled: bool,
+    pub(crate) notifications_enabled: bool,
+    pub(crate) require_object_params: bool,
     pub(crate) error_formatter: Option<kxed_core::SharedErrorFormatter>,
     aliases: BTreeMap<String, String>,
     prefix_mappings: Vec<(String, String)>,
+    pub(crate) authenticator: Option<Arc<dyn JsonRpcAuthenticator>>,
+    pub(crate) dispatcher: Option<Arc<dyn JsonRpcDispatcher>>,
+    pub(crate) method_handlers: BTreeMap<String, SharedMethodHandler>,
 }
 
 impl JsonRpcState {

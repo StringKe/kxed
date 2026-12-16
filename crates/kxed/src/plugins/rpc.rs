@@ -19,10 +19,11 @@ pub mod jsonrpc {
         JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError,
     };
     pub use kxed_plugins::rpc::jsonrpc::{
-        JsonRpcError, JsonRpcId, JsonRpcPlugin, JsonRpcRequest, JsonRpcResponse, APP_ERROR_MAX,
-        APP_ERROR_MIN, DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH,
-        INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND,
-        PARSE_ERROR,
+        JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
+        JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcError, JsonRpcFuture, JsonRpcId,
+        JsonRpcPlugin, JsonRpcRequest, JsonRpcResponse, APP_ERROR_MAX, APP_ERROR_MIN,
+        DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, INTERNAL_ERROR,
+        INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND, PARSE_ERROR,
     };
 }
 

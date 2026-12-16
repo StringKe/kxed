@@ -76,6 +76,11 @@ async fn main() -> kxed::Result<()> {
 | `with_max_body_bytes(n)` | 1 MiB | 整个 HTTP 请求的字节上限，须大于 0 |
 | `with_method_alias(alias, proc)` | 无 | `addNumbers` 直接匹配 `math.add` |
 | `with_prefix_mapping(ext, proc)` | 无 | 将 `v1.` 替换为 `math.` |
+| `with_batch_enabled(bool)` | `true` | 设为 `false` 时数组批量请求返回 `-32600` |
+| `with_notifications_enabled(bool)` | `true` | 设为 `false` 时无 `id` 通知返回 `-32600` |
+| `with_require_object_params(bool)` | `false` | 设为 `true` 时非对象 `params` 返回 `-32602` |
+| `with_authenticator(auth)` | 无 | 自定义 `JsonRpcAuthenticator`，支持返 HTTP 错误或 JSON-RPC 错误 |
+| `with_dispatcher(disp)` / `with_method_handler(name, f)` | 无 | 非 Procedure 自定义分发，未命中回退 Procedure 注册表 |
 
 ### 单次调用、批量与通知
 

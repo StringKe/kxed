@@ -3,6 +3,7 @@
 #[cfg(feature = "http-client")]
 mod client;
 mod error;
+mod flexible;
 mod idempotency;
 mod plugin;
 mod protocol;
@@ -14,6 +15,10 @@ pub use client::{JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient};
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use error::JsonRpcClientError;
+pub use flexible::{
+    JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
+    JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcFuture,
+};
 pub use plugin::JsonRpcPlugin;
 pub use types::{
     JsonRpcError, JsonRpcId, JsonRpcRequest, JsonRpcResponse, APP_ERROR_MAX, APP_ERROR_MIN,

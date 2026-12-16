@@ -61,3 +61,11 @@
 | --- | --- | --- |
 | 400 | `presence_invalid_topic`、`presence_invalid_limit` | 检查主题和请求数量，`limit` 上限为 1024 |
 | 503 | `presence_topic_members_busy` | 每个实例最多同时查询 64 个节点。可用配额低于 `min(对端数, 8)` 时减少并发 |
+
+## 入站 Webhook
+
+| HTTP | `error` | 检查项 |
+| --- | --- | --- |
+| 404 | `webhook_host_denied`、`webhook_credential_not_found` | 请求 `Host` 未命中白名单或路径参数对应的目标凭据不存在 |
+| 401 | `webhook_signature_rejected` | 共享密钥头或 HMAC-SHA256 签名不匹配、或时间窗过期 |
+| 500 | `webhook_inbound_failed` | 凭据加载或幂等去重存储读写失败 |

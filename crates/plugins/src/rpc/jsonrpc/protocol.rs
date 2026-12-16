@@ -1,21 +1,22 @@
-//! JSON-RPC 2.0 HTTP 协议处理器：支持单条与批量调用、Notification、方法映射并复用 `Session::call` 8 步流水线。
+//! JSON-RPC 2.0 HTTP 协议处理器：支持单条/批量、Notification、方法映射、灵活模式自定义鉴权与非 Procedure 分发。
 
 use super::error::{
     internal_error, into_jsonrpc_error_with, invalid_request, method_not_found, parse_error,
 };
-use super::idempotency::derive_batch_key;
+use super::flexible::{authenticate, try_dispatch_custom, AuthRejected, PreparedAuth};
 use super::plugin::JsonRpcState;
-use super::types::{parse_call_object, JsonRpcId, JsonRpcResponse, ParsedCall};
-use crate::rpc::http::{check_origin, is_json_content, resolve_bearer_credential};
+use super::types::{
+    parse_call_object, JsonRpcError, JsonRpcId, JsonRpcResponse, ParsedCall, INVALID_PARAMS,
+};
+use crate::rpc::http::{check_origin, is_json_content};
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use kxed_core::{AppCtx, AppErr, IdempotencyKeyHeader};
+use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{
-    find, schema, CallMeta, CallRequest, Capabilities, Origin, Session, WireOutput,
-    CONFIRMATION_HEADER, TRANSPORT_UNSUPPORTED,
+    find, schema, CallRequest, Session, WireOutput, TRANSPORT_UNSUPPORTED,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -47,7 +48,15 @@ pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Requ
     };
     match payload {
         Value::Object(_) => handle_single(&state, ctx, &parts.headers, payload).await,
-        Value::Array(items) => handle_batch(&state, ctx, &parts.headers, items).await,
+        Value::Array(items) => {
+            if !state.batch_enabled {
+                return single_error(
+                    JsonRpcId::Null,
+                    invalid_request("Invalid Request: batch requests are disabled"),
+                );
+            }
+            handle_batch(&state, ctx, &parts.headers, items).await
+        }
         _ => single_error(
             JsonRpcId::Null,
             invalid_request("Invalid Request: expected object or array"),
@@ -65,20 +74,21 @@ async fn handle_single(
         Ok(parsed) => parsed,
         Err(response) => return Json(*response).into_response(),
     };
+    if let Some(rejection) = validate_call_constraints(state, &parsed) {
+        return Json(rejection).into_response();
+    }
     let is_notification = parsed.id.is_none();
-    let prepared = match prepare_session(ctx, headers).await {
+    let prepared = match authenticate(state, ctx, headers).await {
         Ok(prepared) => prepared,
-        Err(error) => {
+        Err(AuthRejected::Http(err)) => return err.into_response(),
+        Err(AuthRejected::Rpc(err)) => {
             return match parsed.id {
-                Some(id) => single_error(
-                    id,
-                    into_jsonrpc_error_with(&error, state.error_formatter.as_ref(), Some(headers)),
-                ),
+                Some(id) => single_error(id, err),
                 None => StatusCode::NO_CONTENT.into_response(),
             };
         }
     };
-    let response = dispatch_call(state, &prepared.session, prepared.meta, parsed, headers).await;
+    let response = dispatch_call(state, &prepared, None, parsed, headers).await;
     if is_notification {
         StatusCode::NO_CONTENT.into_response()
     } else {
@@ -111,7 +121,10 @@ async fn handle_batch(
             )),
         );
     }
-    let prepared = prepare_session(ctx, headers).await;
+    let auth = authenticate(state, ctx, headers).await;
+    if let Err(AuthRejected::Http(err)) = auth {
+        return err.into_response();
+    }
     let mut responses = Vec::with_capacity(items.len());
     for (index, item) in items.into_iter().enumerate() {
         let parsed = match parse_call_object(item) {
@@ -121,27 +134,24 @@ async fn handle_batch(
                 continue;
             }
         };
-        match &prepared {
+        if let Some(rejection) = validate_call_constraints(state, &parsed) {
+            responses.push(rejection);
+            continue;
+        }
+        match &auth {
             Ok(prepared) => {
-                let meta = prepared.batch_meta(index);
                 if let Some(reply) =
-                    dispatch_call(state, &prepared.session, meta, parsed, headers).await
+                    dispatch_call(state, prepared, Some(index), parsed, headers).await
                 {
                     responses.push(reply);
                 }
             }
-            Err(error) => {
+            Err(AuthRejected::Rpc(err)) => {
                 if let Some(id) = parsed.id {
-                    responses.push(JsonRpcResponse::err(
-                        id,
-                        into_jsonrpc_error_with(
-                            error,
-                            state.error_formatter.as_ref(),
-                            Some(headers),
-                        ),
-                    ));
+                    responses.push(JsonRpcResponse::err(id, err.clone()));
                 }
             }
+            Err(AuthRejected::Http(_)) => unreachable!(),
         }
     }
     if responses.is_empty() {
@@ -151,50 +161,45 @@ async fn handle_batch(
     }
 }
 
-struct PreparedSession {
-    session: Session,
-    meta: CallMeta,
-}
-
-impl PreparedSession {
-    fn batch_meta(&self, index: usize) -> CallMeta {
-        let mut meta = self.meta.clone();
-        if let Some(base) = self.meta.idempotency_key.as_deref() {
-            meta.idempotency_key = Some(Arc::from(derive_batch_key(base, index)));
-        }
-        meta
+fn validate_call_constraints(state: &JsonRpcState, parsed: &ParsedCall) -> Option<JsonRpcResponse> {
+    if !state.notifications_enabled && parsed.id.is_none() {
+        return Some(JsonRpcResponse::err(
+            JsonRpcId::Null,
+            invalid_request("Invalid Request: notifications are not allowed"),
+        ));
     }
-}
-
-async fn prepare_session(ctx: AppCtx, headers: &HeaderMap) -> Result<PreparedSession, AppErr> {
-    let client_ip = ctx.client_ip();
-    let credential = resolve_bearer_credential(&ctx, headers, "a JSON-RPC").await?;
-    let idempotency_key = IdempotencyKeyHeader::client_key(headers)?.map(Into::into);
-    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    let meta = CallMeta {
-        idempotency_key,
-        api_version: CallMeta::api_version_from_headers(headers),
-        confirmation: text(CONFIRMATION_HEADER).map(Into::into),
-        transport: Capabilities::JSONRPC.name,
-    };
-    let session = Session::open(
-        ctx,
-        Origin::Remote { client_ip },
-        credential,
-        Capabilities::JSONRPC,
-    )?;
-    Ok(PreparedSession { session, meta })
+    if state.require_object_params && !matches!(parsed.params, Some(Value::Object(_))) {
+        let id = parsed.id.clone().unwrap_or(JsonRpcId::Null);
+        return Some(JsonRpcResponse::err(
+            id,
+            JsonRpcError::new(INVALID_PARAMS, "Invalid params: params must be a JSON object"),
+        ));
+    }
+    None
 }
 
 async fn dispatch_call(
     state: &JsonRpcState,
-    session: &Session,
-    meta: CallMeta,
+    prepared: &PreparedAuth,
+    batch_index: Option<usize>,
     parsed: ParsedCall,
     headers: &HeaderMap,
 ) -> Option<JsonRpcResponse> {
-    let fmt = state.error_formatter.as_ref();
     let resolved = state.resolve_method(&parsed.method);
+    if let Some(reply) = try_dispatch_custom(state, prepared, &resolved, &parsed, headers).await {
+        return parsed.id.map(|id| match reply {
+            Ok(value) => JsonRpcResponse::ok(id, value),
+            Err(err) => JsonRpcResponse::err(id, err),
+        });
+    }
+    let PreparedAuth::Procedure(prepared_session) = prepared else {
+        return parsed
+            .id
+            .map(|id| JsonRpcResponse::err(id, method_not_found(&parsed.method)));
+    };
+    let session = &prepared_session.session;
+    let meta = prepared_session.batch_meta(batch_index);
+    let fmt = state.error_formatter.as_ref();
     let registration = find(&resolved).filter(|registration| !registration.descriptor.internal);
     let Some(registration) = registration else {
         return parsed.id.map(|id| {
@@ -248,6 +253,6 @@ fn accepts_unit(input_schema: fn() -> Value) -> bool {
         .unwrap_or(false)
 }
 
-fn single_error(id: JsonRpcId, error: super::types::JsonRpcError) -> Response {
+fn single_error(id: JsonRpcId, error: JsonRpcError) -> Response {
     Json(JsonRpcResponse::err(id, error)).into_response()
 }

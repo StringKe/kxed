@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **入站 Webhook 验签/去重原语与 `JsonRpcPlugin` 灵活模式（`kxed-plugins`、`kxed`：`webhook`、`rpc-jsonrpc`）**。
+  - `webhook::inbound` 新增入站验签与幂等去重原语：`InboundAuthMode::{SecretHeader, Hmac}`、`InboundWebhookCredential`（支持 `allowed_hosts` 白名单与 `Debug` 脱敏）、`InboundWebhookSecretResolver`、`InboundWebhookVerifier`、`verify_inbound_webhook` / `verify_inbound_webhook_at`、`is_constant_time_eq`、`InboundWebhookError`、`InboundDedupeStore`、`MemoryInboundDedupeStore`，以及 `webhook-sql` 下的 `SqlInboundDedupeStore`、`claim_inbound_dedupe_in_tx` 与 `inbound_dedupe_migrations`。
+  - `JsonRpcPlugin` 新增灵活模式开关与钩子：`with_batch_enabled`、`with_notifications_enabled`、`with_require_object_params`、`with_authenticator`（`JsonRpcAuthenticator` / `JsonRpcCaller` / `JsonRpcAuthFailure::{HttpResponse, RpcError}`）、`with_dispatcher`（`JsonRpcDispatcher` / `JsonRpcCallCtx` / `JsonRpcDispatchResult`）与 `with_method_handler`，默认行为保持不变。
+
 - **`kxed::logging` 新增可选后台符号化 `panic_hook` 与 Prometheus textfile 原子导出（`kxed`）**。
   - 新增 `PanicReport`、`PanicHookOptions`、`PanicHookGuard`、`install_panic_hook` 与 `install_tracing_panic_hook`：业务线程 panic 时仅捕获 `Backtrace` 快速入有界队列，专用后台线程符号化并按 UTF-8 边界截断后回调上报，主线程 panic 时同步等待刷盘并默认链式调用原 hook。
   - 新增 `PrometheusMetricKind`、`PrometheusMetric`、`PrometheusSample`、`render_prometheus_text` 与 `PrometheusTextfile`：支持同名指标连续聚合渲染与同目录暂存写入、Unix 默认 `0o644` 权限设置及原子 `rename` 导出（异步与同步双接口）。
