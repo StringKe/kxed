@@ -15,9 +15,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
+  min-width: calc(var(--kxed-input-height) - 2px);
   border: 0;
-  border-inline-end: 1px solid var(--kxed-border);
-  padding: 0 var(--kxed-space-2);
+  padding: 0;
   background: transparent;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -35,18 +35,25 @@
   cursor: default;
 }
 
+/* 左侧色块照 Mantine ColorSwatch：圆形，内阴影描边，边长按档 16/18/22/28/36px；文本框从色块之后开始。 */
 .kxed-color-swatch {
+  --kxed-color-preview-size: var(--kxed-color-preview-size-sm);
   box-sizing: border-box;
   display: block;
-  width: var(--kxed-color-swatch-size);
-  height: var(--kxed-color-swatch-size);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius-sm);
+  width: var(--kxed-color-preview-size);
+  height: var(--kxed-color-preview-size);
+  border-radius: 50%;
   background-color: var(--kxed-subtle);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%), inset 0 0 4px rgb(0 0 0 / 15%);
 }
 
-.kxed-color-input {
-  font-family: var(--kxed-font-mono);
+.kxed-field[data-kxed-size="xs"] .kxed-color-swatch { --kxed-color-preview-size: var(--kxed-color-preview-size-xs); }
+.kxed-field[data-kxed-size="md"] .kxed-color-swatch { --kxed-color-preview-size: var(--kxed-color-preview-size-md); }
+.kxed-field[data-kxed-size="lg"] .kxed-color-swatch { --kxed-color-preview-size: var(--kxed-color-preview-size-lg); }
+.kxed-field[data-kxed-size="xl"] .kxed-color-swatch { --kxed-color-preview-size: var(--kxed-color-preview-size-xl); }
+
+.kxed-color-swatch-trigger + .kxed-input {
+  padding-inline-start: 0;
 }
 
 .kxed-color-popover {

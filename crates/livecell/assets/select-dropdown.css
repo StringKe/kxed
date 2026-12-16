@@ -6,7 +6,7 @@
   display: flex;
   align-items: center;
   width: 100%;
-  padding-inline-end: var(--kxed-input-height);
+  padding-inline-end: calc(var(--kxed-input-height) - 2px);
   text-align: start;
   cursor: pointer;
 }
@@ -20,17 +20,18 @@
   white-space: nowrap;
 }
 
+/* 多选照 Mantine multiline：至少一个档位高，换行后随内容长，上下内边距取多行档。 */
 .kxed-select-trigger:has(> .kxed-select-tags) {
   height: auto;
-  min-height: var(--kxed-control-height-sm);
-  padding-block: var(--kxed-space-1);
+  min-height: var(--kxed-input-height);
+  padding-block: var(--kxed-textarea-py);
 }
 
 .kxed-select-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--kxed-space-1);
+  gap: var(--kxed-pill-group-gap);
   overflow: visible;
   white-space: normal;
 }

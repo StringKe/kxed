@@ -230,6 +230,23 @@ fn a_locked_searchable_select_disables_every_option_button() {
 }
 
 #[test]
+fn a_readonly_custom_select_stays_focusable_but_cannot_open() {
+    for multiple in [false, true] {
+        let select = Select::make("pick").options([SelectOption::new("a", "A")]);
+        let select = if multiple { select.multiple() } else { select };
+        let html = render(select.readonly());
+        let at = html.find("role=\"combobox\"").expect("trigger");
+        let start = html[..at].rfind('<').unwrap();
+        let tag = &html[start..at + html[at..].find('>').unwrap()];
+        assert!(tag.contains("aria-readonly=\"true\""), "{tag}");
+        assert!(tag.contains("tabindex=\"0\""), "{tag}");
+        assert!(!tag.contains("x-on:click"), "{tag}");
+        assert!(!tag.contains("x-on:keydown"), "{tag}");
+        assert!(!html.contains("kxed-select-clear"), "{html}");
+    }
+}
+
+#[test]
 fn a_locked_color_picker_locks_its_text_input_and_disables_palette_controls() {
     let trigger_tag = |html: &str| {
         let at = html

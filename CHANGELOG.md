@@ -235,6 +235,7 @@
 ### 变更
 
 - **Livecell Checkbox、Radio、Switch 补齐五档并改 token 命名（`kxed-livecell`：`sdui`、`table`）**。方框 xs 到 xl 为 16/20/24/30/36px，圆角固定 4px，Radio 圆点 6/8/10/14/16px；Switch 轨道 32×16、38×20、46×24、56×30、72×36，拇指 12/14/18/22/28px、边距 2/2.5/3/3/3.5px，关闭轨道改 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），表格行内开关禁用态同此。选项文字与 label 行高随档（等于方框边长）。`CheckboxList` 的「全选」改为 subtle、xs 档 Button。表格行内开关固定 38×20 不变。token 改名：`--kxed-check-size-sm/md/lg`（16/20/24px）-> `--kxed-check-size-xs/sm/md`，`--kxed-switch-width-sm/md/lg`（32/38/46px）-> `--kxed-switch-width-xs/sm/md`，另增 `-lg`、`-xl`、`--kxed-radio-dot-*`、`--kxed-switch-thumb-*`、`--kxed-switch-pad-*`。
+- **Livecell Select、MultiSelect、TagsInput 与 ColorPicker 的几何按五档调整（`kxed-livecell`：`sdui`）**。下拉右侧箭头列宽改为控件高减 2px，占位文字取 `--kxed-placeholder`；多选 `Select` 与 `TagsInput` 的上下内边距取多行档、标签与输入框间距按档 6/8/10/12px，最小高等于档位高，换行后随内容增高。`ColorPicker` 的色块改为圆形、边长按档 16/18/22/28/36px，文本框改用正文字体。只读 `Select` 可聚焦、带 `aria-readonly`，不展开浮层。
 - **Livecell 日期一族的输入框改为按钮（`kxed-livecell`：`sdui`、`table`）**。`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与表格的 `DateRangeFilter` 整个输入框是 `<button class="kxed-date-input">`，点击、Enter 或 Space 打开浮层，不能键入；按钮里显示格式化文字，真实值在隐藏载体 `{name}-value` 里提交。右侧图标区画日历或时钟图标，宽 `calc(var(--kxed-input-height) - 2px)`、取 `--kxed-muted`、不接指针。`DateTimePicker` 的显示文字按服务端时间显示规则写成 `2026-09-05 14:30`。月历的日、月、年格子、区间月历与时间面板每一列只有一个 `tabindex="0"` 停靠格（已选、今天、第一个可用），方向键移动停靠格，Esc 关闭后焦点回到按钮。只读的按钮外观不变、打不开浮层；禁用沿用字段外壳的禁用外观。
 
   | 旧用法或旧外观 | 新 | 保留旧行为 |
@@ -386,11 +387,12 @@
 
 - **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 
-- **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
-
 - **Livecell 折叠分区展开后正文宽 0（`kxed-livecell`：`sdui`）**。`Section::collapsible()` 的标题 `<summary>` 带着分组标题的浮动样式，展开后正文被挤到浮动旁边、宽度变成 0，字段挤出卡片右缘、标签逐字竖排。现在标题不再浮动，正文占满分区宽度。
 
 - **表单「未保存」标记漏报与误报（`kxed-livecell`：`sdui`、`store`、`browser`）**。Select、多选、日期、Repeater、KeyValue、TagsInput、Builder 与 FileUpload 这些走 `$field.*` 的改值动作以前不通知组件，表单改了也不标未保存，离开时不提示；现在它们落地后以 `field:<path>` 更新转发给组件，`apply_field_operation` 对这类调用返回 `Written`。另一方面，标记以前一旦置上就不撤销，把值改回原样仍提示未保存；现在按值判定，触碰过的字段全部回到装载值时标记撤销，浏览器端的离开守卫同样按控件的初始值判定。`FormState::apply` 改为 `apply(&event, ctx.fields())`，调用方补上第二个参数。翻页、`$field.next`、`$field.prev` 与向导步骤只移动视图位置，不计入未保存。
+
+- **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
+
 - **登录页、错误页与账户页继承 Panel `Brand` 时丢失品牌样式（`kxed-plugins`：`livecell-fly`）**。没调 `with_account_brand` 的应用，品牌位是先渲染成字符串再塞进页面，`Brand` 登记的 `panel-brand.css` 随之丢掉：SVG logo 写 `width="100%"` 会撑满整张卡片，品牌名显示成浏览器默认的蓝色下划线链接。现在品牌位连同它登记的样式一起预渲染，页面渲染时一并带上；显式 `with_account_brand` 的组件同样保留样式。应用切换器图标 `.kxed-fly-app-icon` 补上对内部 `img`、`svg` 的 `max-width` 与 `max-height` 约束。
 
 - **`PixiStageManager` 切换画质分辨率时高分屏画布缩小（`clients/game/pixi`）**。PixiJS 8 的 `renderer.width` 与 `renderer.height` 已是逻辑 CSS 尺寸，`applyResolution` 之前又除以 `renderer.resolution` 再调用 `renderer.resize`，在 DPR=2 设备触发画质降级或 `low_memory` 时会把画布缩为原面积的 1/4。现在直接以 `renderer.width` 与 `renderer.height` 调用 `renderer.resize`。

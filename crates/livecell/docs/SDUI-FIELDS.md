@@ -169,7 +169,7 @@ fn pickers() {
 }
 ```
 
-- **占位与颜色** `Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉在右侧画上下箭头 `.kxed-combobox-chevron`（`icons::chevrons_up_down()`），边长 xs 到 xl 为 14/18/20/24/28px，取 `--kxed-combobox-chevron-color`，字段出错时取 danger 色；可清空且已有值时清除键取代箭头。可搜索单选 `Select` 为 `role="combobox"` 浮层，多选平铺。`ColorPicker::make(name)` 渲染带圆角色块预览与自定义色板浮层的 `#rrggbb` 取色器。
+- **占位与颜色** `Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉在右侧画上下箭头 `.kxed-combobox-chevron`（`icons::chevrons_up_down()`），边长 xs 到 xl 为 14/18/20/24/28px，取 `--kxed-combobox-chevron-color`，字段出错时取 danger 色；可清空且已有值时清除键取代箭头；箭头列宽为控件高减 2px，占位文字取 `--kxed-placeholder`。多选 `Select` 的触发器至少一个档位高，标签换行后随内容增高。只读的 `Select` 可 Tab 聚焦、带 `aria-readonly="true"`，点击与键盘都不展开，外观与可编辑时相同。可搜索单选 `Select` 为 `role="combobox"` 浮层，多选平铺。`ColorPicker::make(name)` 渲染带圆形色块预览（边长 16/18/22/28/36px）与自定义色板浮层的 `#rrggbb` 取色器，文本框用正文字体。
 - **`Transfer` 与 `Cascader`**
   - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
   - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。

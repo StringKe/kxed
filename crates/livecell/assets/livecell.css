@@ -39,6 +39,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-input-line-height: var(--kxed-line-height-sm);
   --kxed-pill-height: var(--kxed-pill-height-md);
   --kxed-pill-px: var(--kxed-space-2);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-sm);
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
 [data-kxed-size="xs"] {
@@ -53,6 +54,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-pill-height: var(--kxed-pill-height-sm);
   --kxed-pill-px: calc(var(--kxed-space-1) + var(--kxed-space-half));
   --kxed-pill-font-size: var(--kxed-font-size-xs);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-xs);
 }
 [data-kxed-size="md"],
 [data-kxed-size="lg"],
@@ -69,6 +71,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-pill-px: var(--kxed-space-3);
   --kxed-pill-font-size: var(--kxed-font-size-sm);
 }
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-md);
 [data-kxed-size="lg"] {
   --kxed-input-height: var(--kxed-control-height-lg);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-lg);
@@ -81,6 +84,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 }
 [data-kxed-size="xl"] {
   --kxed-input-height: var(--kxed-control-height-xl);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-xl);
   --kxed-input-px: var(--kxed-input-px-xl);
   --kxed-textarea-py: var(--kxed-textarea-py-xl);
@@ -92,6 +96,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 
 .kxed-input-wrap {
   box-sizing: border-box;
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
   display: flex;
   align-items: stretch;
   min-height: var(--kxed-input-height);
@@ -173,7 +178,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 
 /* 下拉触发器右侧的上下箭头：右侧区是一个控件高的方块，文字不压进去；箭头不接指针，点击落在触发器上。原生 select 画不了子元素，由 .kxed-native-select 包一层。 */
 :is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select) { position: relative; }
-:is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select > .kxed-select) { padding-inline-end: var(--kxed-input-height); }
+:is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select > .kxed-select) { padding-inline-end: calc(var(--kxed-input-height) - 2px); }
 .kxed-native-select { display: grid; min-width: 0; }
 .kxed-combobox-chevron {
   position: absolute;
@@ -182,7 +187,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-input-height);
+  width: calc(var(--kxed-input-height) - 2px);
   color: var(--kxed-combobox-chevron-color);
   pointer-events: none;
 }
