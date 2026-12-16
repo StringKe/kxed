@@ -12,6 +12,7 @@ mod mesh_roles;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_sql;
 mod relay_dlq;
+mod subscribe_ctx;
 
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::{DomainEventDispatcher, SubscriptionRegistry};

@@ -96,7 +96,13 @@ let plugin = DomainEventsPlugin::new("gw-analytics")
             })
         },
         |event, _env| async move { Ok(()) },
-    );
+    )
+    .with_subscribe_ctx::<OrderCreated, _, _>("analytics-with-db", |ctx, event, _env| async move {
+        // 直接从 AppCtx 获取数据库连接或其他插件状态，无需手写 OnceLock 桥接
+        let _db = ctx.state::<sea_orm::DatabaseConnection>();
+        let _ = event;
+        Ok(())
+    });
 ```
 
 ### 3. 死信重投与历史重放

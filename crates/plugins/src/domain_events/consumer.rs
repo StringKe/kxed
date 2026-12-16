@@ -2,6 +2,7 @@ use crate::domain_events::error::DomainEventError;
 use crate::domain_events::store::{is_stale_version, DomainEventStore, InboxCommit};
 use crate::domain_events::subscription::{SubscriptionEntry, SubscriptionHandler};
 use crate::domain_events::types::{DomainEventEnvelope, InboxOutcome, VersionedKey};
+use kxed_core::AppCtx;
 use std::sync::Arc;
 
 pub use crate::domain_events::subscription::SubscriptionRegistry;
@@ -11,11 +12,23 @@ pub use crate::domain_events::subscription::SubscriptionRegistry;
 pub struct DomainEventDispatcher {
     store: Arc<dyn DomainEventStore>,
     registry: Arc<SubscriptionRegistry>,
+    app_ctx: Option<AppCtx>,
 }
 
 impl DomainEventDispatcher {
     pub fn new(store: Arc<dyn DomainEventStore>, registry: Arc<SubscriptionRegistry>) -> Self {
-        Self { store, registry }
+        Self {
+            store,
+            registry,
+            app_ctx: None,
+        }
+    }
+
+    /// 绑定应用上下文，供 `subscribe*_ctx` 订阅回调读取已注册插件状态。
+    #[must_use]
+    pub fn with_app_ctx(mut self, ctx: AppCtx) -> Self {
+        self.app_ctx = Some(ctx);
+        self
     }
 
     pub fn has_local_consumer(&self, event_name: &str, consumer_group: &str) -> bool {
@@ -81,13 +94,14 @@ impl DomainEventDispatcher {
                 let versioned_key = resolve_versioned_key(entry, envelope)?;
                 let handler = Arc::clone(handler);
                 let env_clone = envelope.clone();
+                let app_ctx = self.app_ctx.clone();
                 return self
                     .store
                     .execute_inbox_tx(
                         &entry.consumer_group,
                         envelope,
                         versioned_key,
-                        Box::new(move |tx| handler(tx, env_clone)),
+                        Box::new(move |tx| handler(app_ctx, tx, env_clone)),
                     )
                     .await;
             }
@@ -136,7 +150,7 @@ impl DomainEventDispatcher {
             }
         }
 
-        handler(envelope.clone()).await?;
+        handler(self.app_ctx.clone(), envelope.clone()).await?;
 
         let inserted = self
             .store

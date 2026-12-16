@@ -1,3 +1,4 @@
+mod subscribe;
 mod wiring;
 
 use crate::domain_events::config::DomainEventsConfig;
@@ -11,7 +12,7 @@ use crate::domain_events::tables::DomainEventTables;
 #[cfg(feature = "domain-events-mesh")]
 use crate::domain_events::transport::install_mesh_handlers;
 use crate::domain_events::transport::{DomainEventTransport, WebhookBridge};
-use crate::domain_events::types::{DomainEventRoute, VersionedKey};
+use crate::domain_events::types::DomainEventRoute;
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::MeshPlugin;
 #[cfg(feature = "domain-events-sql")]
@@ -22,11 +23,8 @@ use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,
 };
-use kxed_core::AppErr;
-use kxed_runtime::event::Event;
-use serde::de::DeserializeOwned;
+use kxed_core::AppCtx;
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::Notify;
 
@@ -130,104 +128,6 @@ impl DomainEventsPlugin {
         self
     }
 
-    /// 声明式订阅强类型领域事件并绑定消费组（至少一次 at-least-once，业务回调需自保幂等）。
-    #[must_use]
-    pub fn with_subscribe<E, F, Fut>(
-        mut self,
-        consumer_group: impl Into<String>,
-        handler: F,
-    ) -> Self
-    where
-        E: Event + DeserializeOwned,
-        F: Fn(E, crate::domain_events::DomainEventEnvelope) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
-    {
-        self.subscriptions
-            .subscribe::<E, _, _>(consumer_group, handler);
-        self
-    }
-
-    /// 声明式订阅带实体版本裁决键提取器的强类型领域事件（至少一次 at-least-once，业务回调需自保幂等）。
-    #[must_use]
-    pub fn with_subscribe_versioned<E, K, F, Fut>(
-        mut self,
-        consumer_group: impl Into<String>,
-        key_extractor: K,
-        handler: F,
-    ) -> Self
-    where
-        E: Event + DeserializeOwned,
-        K: Fn(&E, &crate::domain_events::DomainEventEnvelope) -> Option<VersionedKey>
-            + Send
-            + Sync
-            + 'static,
-        F: Fn(E, crate::domain_events::DomainEventEnvelope) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
-    {
-        self.subscriptions.subscribe_versioned::<E, _, _, _>(
-            consumer_group,
-            key_extractor,
-            handler,
-        );
-        self
-    }
-
-    /// 声明式订阅强类型领域事件并与 Inbox/水位同事务执行业务 SQL 写入。
-    #[cfg(feature = "domain-events-sql")]
-    #[must_use]
-    pub fn with_subscribe_in_tx<E, F>(
-        mut self,
-        consumer_group: impl Into<String>,
-        handler: F,
-    ) -> Self
-    where
-        E: Event + DeserializeOwned,
-        F: for<'tx> Fn(
-                &'tx sea_orm::DatabaseTransaction,
-                E,
-                crate::domain_events::DomainEventEnvelope,
-            ) -> futures_util::future::BoxFuture<'tx, Result<(), AppErr>>
-            + Send
-            + Sync
-            + 'static,
-    {
-        self.subscriptions
-            .subscribe_in_tx::<E, _>(consumer_group, handler);
-        self
-    }
-
-    /// 声明式订阅带实体版本裁决键提取器的强类型领域事件，并与 Inbox/水位同事务执行业务 SQL 写入。
-    #[cfg(feature = "domain-events-sql")]
-    #[must_use]
-    pub fn with_subscribe_versioned_in_tx<E, K, F>(
-        mut self,
-        consumer_group: impl Into<String>,
-        key_extractor: K,
-        handler: F,
-    ) -> Self
-    where
-        E: Event + DeserializeOwned,
-        K: Fn(&E, &crate::domain_events::DomainEventEnvelope) -> Option<VersionedKey>
-            + Send
-            + Sync
-            + 'static,
-        F: for<'tx> Fn(
-                &'tx sea_orm::DatabaseTransaction,
-                E,
-                crate::domain_events::DomainEventEnvelope,
-            ) -> futures_util::future::BoxFuture<'tx, Result<(), AppErr>>
-            + Send
-            + Sync
-            + 'static,
-    {
-        self.subscriptions.subscribe_versioned_in_tx::<E, _, _>(
-            consumer_group,
-            key_extractor,
-            handler,
-        );
-        self
-    }
-
     fn load_config(
         &self,
         from_repo: PluginResult<Arc<DomainEventsConfig>>,
@@ -309,8 +209,11 @@ impl Plugin for DomainEventsPlugin {
             instance_id,
             Arc::clone(&wake),
         ));
-        let dispatcher =
-            DomainEventDispatcher::new(Arc::clone(&store), Arc::new(self.subscriptions.clone()));
+        let dispatcher = DomainEventDispatcher::new(
+            Arc::clone(&store),
+            Arc::new(self.subscriptions.clone()),
+        )
+        .with_app_ctx(AppCtx::new(ctx.app_state()));
 
         let service = DomainEvents::new(DomainEventsInner {
             service_name: self.service_name.clone(),
