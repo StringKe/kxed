@@ -1,0 +1,28 @@
+{
+  "name": "@kxed/example-minigame-sandbox",
+  "version": "0.0.19-alpha",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "serve:host": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "serve:game": "vite preview --host 127.0.0.1 --port 4174 --strictPort --bypass-lock"
+  },
+  "dependencies": {
+    "@kxed/game-core": "file:../../clients/game/core",
+    "@kxed/game-pixi": "file:../../clients/game/pixi",
+    "@kxed/game-web": "file:../../clients/game/web",
+    "@kxed/solid": "file:../../clients/solid",
+    "@solidjs/web": "^2.0.5",
+    "gsap": "^3.12.7",
+    "pixi.js": "^8.9.1",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2",
+    "vite": "^8.4.4"
+  }
+}

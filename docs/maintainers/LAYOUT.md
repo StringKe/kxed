@@ -89,6 +89,7 @@ examples/                  覆盖各能力组合的可运行后端应用示例
   result-dispatch/         #[dispatch] 跨进程调用、失败分类与重试边界
   rpc-clients/             /_rpc 值调用与流订阅示例，clients/ 含 Java 与 PHP 客户端验收样例
   web-spa/                 kxed + Vite 前后端分离、Cookie 会话、WS 订阅与 static_files.spa 同源托管示例
+  minigame-sandbox/        PixiJS 8 小游戏与跨源宿主 iframe MessageChannel 联调示例
   search/                  Search 索引构建、outbox 同步、回表水合与引擎切换
   task-queues/             队列隔离、优先级、.within 事务下单、死信运维与积压告警 Cron
 

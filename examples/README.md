@@ -48,6 +48,7 @@ cd kxed
 | 示例 | 任务 | 端口 |
 | --- | --- | --- |
 | [web-spa](web-spa/README.md) | 开发和发布 Vite 单页应用 | 5173（开发）、8080（生产） |
+| [minigame-sandbox](minigame-sandbox/README.md) | 跨源联调 PixiJS 8 小游戏与宿主沙箱协议 | 4173（宿主）、4174（游戏） |
 | [livecell-foundation](livecell-foundation/README.md) | 验证 Livecell 的通知与页面切换 | 18082 |
 | [livecell-custom-field](livecell-custom-field/README.md) | 给表单增加星级评分 | 18081 |
 | [livecell-cluster](livecell-cluster/README.md) | 让 Livecell 页面跨节点恢复 | 18181、18182 |
