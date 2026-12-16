@@ -55,6 +55,12 @@ pub use kxed_plugins::livecell::{
     SsoUnavailablePolicy, StatelessSsoClaims, Tenancy, TotpEngine, TotpSealer,
     FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
 };
+#[cfg(all(feature = "livecell-fly", feature = "notify"))]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "livecell-fly", feature = "notify"))))]
+pub use kxed_plugins::livecell::{
+    NotifyAdmin, NotifyChannelView, NotifyChannelsResource, NotifyDeadLetterPageView,
+    NotifyDeadLetterView, NotifyDeadLettersResource, StoreNotifyAdmin, DEFAULT_NOTIFY_OPS_ACTION,
+};
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
 pub use kxed_plugins::livecell::{

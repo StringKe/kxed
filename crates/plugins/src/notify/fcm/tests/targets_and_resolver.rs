@@ -273,3 +273,68 @@ async fn fcm_dynamic_resolver_pools_token_caches_per_key_and_hot_rotates() {
     );
     assert_eq!(oauth_a_hits.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn fcm_invalid_token_with_delivery_receives_recipient_and_notification_id() {
+    use super::support::recipient;
+    use crate::notify::{ChannelDelivery, NotifyChannel};
+
+    let fake = HttpFake::new()
+        .route(Method::POST, TOKEN_URI, |_| {
+            FakeResponse::json(&json!({ "access_token": "tok-1", "expires_in": 3600 }))
+        })
+        .route(Method::POST, SEND_URL, |_| {
+            FakeResponse::json(&json!({
+                "error": {
+                    "status": "NOT_FOUND",
+                    "message": "unregistered",
+                    "details": [{ "errorCode": "UNREGISTERED" }]
+                }
+            }))
+            .with_status(404)
+        });
+
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let sink = captured.clone();
+    let legacy_hits = Arc::new(AtomicUsize::new(0));
+    let legacy_sink = legacy_hits.clone();
+
+    let channel = FcmChannel::new(fcm_config())
+        .unwrap()
+        .on_invalid_token(move |_ctx, _token| {
+            let legacy_sink = legacy_sink.clone();
+            async move {
+                legacy_sink.fetch_add(1, Ordering::SeqCst);
+            }
+        })
+        .on_invalid_token_with_delivery(move |_ctx, token, delivery| {
+            let sink = sink.clone();
+            async move {
+                sink.lock()
+                    .unwrap()
+                    .push((token, delivery.notification_id, delivery.recipient));
+            }
+        });
+
+    let state = AppState::default();
+    state.insert("test", HttpClient::fake(&fake)).unwrap();
+    let ctx = AppCtx::new(state);
+    let to = recipient("99");
+    let delivery = ChannelDelivery {
+        outbox_id: 55,
+        notification_id: "notif-55".to_owned(),
+        name: "fcm_notice".to_owned(),
+        recipient: to.clone(),
+        body: FcmMessage::new("dead-tok-55").title("Hi").to_value(),
+        attempts: 1,
+    };
+
+    let outcome = channel.deliver_outcome(&ctx, &delivery).await.unwrap();
+    assert!(matches!(outcome, ChannelOutcome::Dropped { .. }));
+    assert_eq!(legacy_hits.load(Ordering::SeqCst), 1);
+    let items = captured.lock().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].0, "dead-tok-55");
+    assert_eq!(items[0].1, "notif-55");
+    assert_eq!(items[0].2, to);
+}

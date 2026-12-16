@@ -119,6 +119,8 @@ async fn pay(ctx: AppCtx, guard: &GuardName, user_id: &str, invoice: u64) -> Res
 }
 ```
 
+延迟与批量发送：`Notify` 与 `NotifyMany` 均支持 `.deliver_at(DateTimeUtc)` 和 `.delay(Duration)`（零 schema 变更直接写 outbox `lease_until`），并可通过 `ctx.notify_many(recipients, notification)` 经分块 multi-row INSERT 原子群发。
+
 收件人（`Recipient`）寻址与多租户隔离规则：
 
 - **按 Guard 隔离用户收件人**：有登录上下文时传 `identity.uid()`，后台任务只有用户 ID 时传 `Uid::of(&ctx.default_guard()?, id)`（格式 `<guard>:<subject>`，严禁传不带 guard 的裸字符串 ID）。
@@ -317,7 +319,9 @@ fn database() -> SeaOrmPlugin {
 
 - **跨节点自动分工与推送路由**：多副本共享数据库三张表，通过 Outbox 条件更新租约自动分担投递（任一节点崩溃后租约到期由存活节点接手）；执行投递的节点无需自己持有目标用户的 WebSocket 连接，底层自动按 `Uid` 路由到连接所在节点下发。各节点时钟偏差需远小于 `notify.lease_duration`。
 
-### 运维命令与指标
+### 运维命令、Fly 面板与指标
+
+同时启用 `livecell-fly` 与 `notify` 时，可将内置的 `NotifyChannelsResource` 与 `NotifyDeadLettersResource` 挂载至 Fly 后台（数据面由 `NotifyAdmin` / `StoreNotifyAdmin` 提供，自动经 `AppState` 注入），在网页端查看各通道积压与死信，并执行按通道、单条或批量重放与清理。
 
 | CLI 命令 | 作用 |
 | --- | --- |

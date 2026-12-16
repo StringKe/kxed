@@ -28,7 +28,10 @@
 //! }
 //! ```
 
+#[cfg(not(test))]
 mod channel;
+#[cfg(test)]
+pub(crate) mod channel;
 mod channels;
 mod commands;
 mod config;
@@ -41,6 +44,7 @@ mod notification;
 mod plugin;
 mod relay;
 mod send;
+mod send_many;
 #[cfg(all(feature = "notify", feature = "mail"))]
 mod smtp;
 mod store;
@@ -78,6 +82,7 @@ pub use notification::{
 pub use plugin::{NotifyCapability, NotifyPlugin};
 pub use relay::{NotifyRelay, RelayReport};
 pub use send::{Notify, Sent};
+pub use send_many::NotifyMany;
 #[cfg(all(feature = "notify", feature = "mail"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "notify", feature = "mail"))))]
 pub use smtp::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};

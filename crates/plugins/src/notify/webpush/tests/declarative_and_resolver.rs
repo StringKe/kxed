@@ -328,3 +328,56 @@ async fn webpush_dynamic_resolver_routes_by_key_and_hot_rotates_vapid_keys() {
         ChannelOutcome::Delivered
     );
 }
+
+#[tokio::test]
+async fn webpush_invalid_subscription_with_delivery_receives_recipient_and_notification_id() {
+    use crate::notify::{ChannelDelivery, NotifyChannel, Recipient};
+    use kxed_core::GuardName;
+
+    let endpoint = "https://fcm.googleapis.com/fcm/send/gone-with-delivery";
+    let (_, _, _, sub) = generate_subscription(endpoint);
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let sink = captured.clone();
+    let legacy_hits = Arc::new(AtomicUsize::new(0));
+    let legacy_sink = legacy_hits.clone();
+
+    let channel = WebPushChannel::new(generate_config("mailto:push@example.com"))
+        .unwrap()
+        .on_invalid_subscription(move |_ctx, _sub| {
+            let legacy_sink = legacy_sink.clone();
+            async move {
+                legacy_sink.fetch_add(1, Ordering::SeqCst);
+            }
+        })
+        .on_invalid_subscription_with_delivery(move |_ctx, expired, delivery| {
+            let sink = sink.clone();
+            async move {
+                sink.lock()
+                    .unwrap()
+                    .push((expired.endpoint, delivery.notification_id, delivery.recipient));
+            }
+        });
+
+    let fake = HttpFake::new().route(Method::POST, endpoint, |_| FakeResponse::status(410));
+    let state = AppState::default();
+    state.insert("test", HttpClient::fake(&fake)).unwrap();
+    let ctx = AppCtx::new(state);
+    let to = Recipient::user_of(GuardName::new("user").unwrap(), "88");
+    let delivery = ChannelDelivery {
+        outbox_id: 77,
+        notification_id: "notif-77".to_owned(),
+        name: "alert".to_owned(),
+        recipient: to.clone(),
+        body: WebPushMessage::text(sub, "hi").to_value(),
+        attempts: 1,
+    };
+
+    let outcome = channel.deliver_outcome(&ctx, &delivery).await.unwrap();
+    assert!(matches!(outcome, ChannelOutcome::Dropped { .. }));
+    assert_eq!(legacy_hits.load(Ordering::SeqCst), 1);
+    let items = captured.lock().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].0, endpoint);
+    assert_eq!(items[0].1, "notif-77");
+    assert_eq!(items[0].2, to);
+}

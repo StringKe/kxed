@@ -1,12 +1,14 @@
 use crate::notify::channel::{ChannelRegistry, PUSH};
 use crate::notify::notification::{encode_body, validate_name};
-use crate::notify::store::sql::now_ms;
+use crate::notify::store::sql::{millis, now_ms};
 use crate::notify::store::{NewNotification, NotifyStore, OutboxDelivery};
 use crate::notify::{Channels, Notification, NotifyError, Recipient};
+use crate::seaorm::sea_orm::prelude::DateTimeUtc;
 use crate::seaorm::sea_orm::DatabaseTransaction;
 use std::future::{Future, IntoFuture};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// 一次发送的结果。`id` 是通知 id：站内信的主键，也随在线推送下发，客户端据它去重与标记已读。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,20 +18,44 @@ pub struct Sent {
     pub channels: Channels,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum DeliverySchedule {
+    At(i64),
+    Delay(Duration),
+}
+
+impl DeliverySchedule {
+    pub(crate) fn resolve_ms(self, now: i64) -> i64 {
+        match self {
+            Self::At(ms) => ms.max(0),
+            Self::Delay(delay) => now.saturating_add(millis(delay)),
+        }
+    }
+}
+
+pub(crate) fn datetime_to_ms(at: DateTimeUtc) -> i64 {
+    let millis = at.unix_timestamp_nanos() / 1_000_000;
+    i64::try_from(millis).unwrap_or(if millis < 0 { 0 } else { i64::MAX })
+}
+
 /// 通道正文在构造时就序列化好：之后的 future 不借用调用方的通知值。
-struct Prepared {
-    id: String,
-    to: Recipient,
-    name: &'static str,
-    channels: Channels,
-    database: Option<String>,
-    push: Option<String>,
+pub(crate) struct Prepared {
+    pub(crate) id: String,
+    pub(crate) to: Recipient,
+    pub(crate) name: &'static str,
+    pub(crate) channels: Channels,
+    pub(crate) database: Option<String>,
+    pub(crate) push: Option<String>,
     /// 应用通道的名字与正文。
-    custom: Vec<(String, String)>,
+    pub(crate) custom: Vec<(String, String)>,
 }
 
 impl Prepared {
-    fn to_batch(&self, created_at_ms: i64) -> NewNotification {
+    pub(crate) fn has_outbox(&self) -> bool {
+        self.push.is_some() || !self.custom.is_empty()
+    }
+
+    pub(crate) fn to_batch(&self, created_at_ms: i64, deliver_at_ms: i64) -> NewNotification {
         let push = self.push.as_ref().map(|body| (PUSH, body));
         let custom = self
             .custom
@@ -55,6 +81,7 @@ impl Prepared {
             database_body: self.database.clone(),
             deliveries,
             created_at_ms,
+            deliver_at_ms,
         }
     }
 }
@@ -64,6 +91,7 @@ impl Prepared {
 pub struct Notify<'a> {
     store: Result<Arc<NotifyStore>, NotifyError>,
     prepared: Result<Prepared, NotifyError>,
+    schedule: Option<DeliverySchedule>,
     transaction: Option<&'a DatabaseTransaction>,
 }
 
@@ -80,12 +108,25 @@ impl Notify<'static> {
         Self {
             store,
             prepared,
+            schedule: None,
             transaction: None,
         }
     }
 }
 
 impl<'a> Notify<'a> {
+    /// 指定最早投递时刻（UTC）；零 schema 变更直接写入 outbox 的 `lease_until` 列，到期前不会被 relay 认领。
+    pub fn deliver_at(mut self, at: DateTimeUtc) -> Self {
+        self.schedule = Some(DeliverySchedule::At(datetime_to_ms(at)));
+        self
+    }
+
+    /// 相对当前提交时刻延迟 `delay` 后再允许 relay 认领投递。
+    pub fn delay(mut self, delay: Duration) -> Self {
+        self.schedule = Some(DeliverySchedule::Delay(delay));
+        self
+    }
+
     /// 在调用方的 sea-orm 事务里写入：事务提交后通知才存在、才会推送，回滚则什么都不留下。
     /// 事务须开在 `SeaOrmPlugin` 的库上；返回错误时调用方回滚（`?` 丢弃事务即回滚）。
     pub fn within<'c>(self, transaction: &'c DatabaseTransaction) -> Notify<'c>
@@ -95,6 +136,7 @@ impl<'a> Notify<'a> {
         Notify {
             store: self.store,
             prepared: self.prepared,
+            schedule: self.schedule,
             transaction: Some(transaction),
         }
     }
@@ -114,7 +156,11 @@ impl<'a> IntoFuture for Notify<'a> {
                     channels: prepared.channels,
                 });
             }
-            let batch = prepared.to_batch(now_ms());
+            let now = now_ms();
+            let deliver_at_ms = self
+                .schedule
+                .map_or(0, |schedule| schedule.resolve_ms(now));
+            let batch = prepared.to_batch(now, deliver_at_ms);
             match self.transaction {
                 Some(transaction) => {
                     store
@@ -124,8 +170,8 @@ impl<'a> IntoFuture for Notify<'a> {
                 }
                 None => {
                     store.backend().insert_notification_batch(batch).await?;
-                    // 带 `.within` 时提交时刻在调用方手里，那些行由 relay 的轮询领取。
-                    if prepared.push.is_some() || !prepared.custom.is_empty() {
+                    // 带 `.within` 时提交时刻在调用方手里，延迟行到期前由 relay 轮询领取。
+                    if prepared.has_outbox() && deliver_at_ms <= now {
                         store.wake();
                     }
                     // 选了 push 的由 relay 推送时刷新；`.within` 的提交时刻不在这里，那些页面下次进入时才看到。
@@ -142,7 +188,7 @@ impl<'a> IntoFuture for Notify<'a> {
     }
 }
 
-fn prepare<N: Notification>(
+pub(crate) fn prepare<N: Notification>(
     registered: &ChannelRegistry,
     to: &Recipient,
     notification: &N,

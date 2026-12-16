@@ -11,6 +11,16 @@ fn owner(of: &Recipient) -> Vec<Value> {
     vec![of.kind().to_owned().into(), of.id().to_owned().into()]
 }
 
+const MAX_MULTI_INSERT_ROWS: usize = 100;
+
+pub(crate) struct NotificationInsertRow<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) to: &'a Recipient,
+    pub(crate) name: &'a str,
+    pub(crate) body: &'a str,
+    pub(crate) created_at: i64,
+}
+
 pub(crate) async fn insert<C: ConnectionTrait>(
     db: &C,
     table: &str,
@@ -20,16 +30,46 @@ pub(crate) async fn insert<C: ConnectionTrait>(
     body: &str,
     created_at: i64,
 ) -> Result<(), NotifyError> {
-    let sql = format!(
-        "INSERT INTO {table} (id, recipient_kind, recipient_id, name, body, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?)"
-    );
-    let mut values = vec![Value::from(id)];
-    values.extend(owner(to));
-    values.extend([name.into(), body.into(), created_at.into()]);
-    db.execute_raw(statement(db.get_database_backend(), &sql, values))
-        .await
-        .map_err(failed("notification write"))?;
+    insert_many(
+        db,
+        table,
+        &[NotificationInsertRow {
+            id,
+            to,
+            name,
+            body,
+            created_at,
+        }],
+    )
+    .await
+}
+
+/// 分块执行 multi-row INSERT，避免单条语句超过各 SQL 方言的参数绑定上限。
+pub(crate) async fn insert_many<C: ConnectionTrait>(
+    db: &C,
+    table: &str,
+    rows: &[NotificationInsertRow<'_>],
+) -> Result<(), NotifyError> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let backend = db.get_database_backend();
+    for chunk in rows.chunks(MAX_MULTI_INSERT_ROWS) {
+        let tuples = vec!["(?, ?, ?, ?, ?, ?)"; chunk.len()].join(", ");
+        let sql = format!(
+            "INSERT INTO {table} (id, recipient_kind, recipient_id, name, body, created_at) \
+             VALUES {tuples}"
+        );
+        let mut values = Vec::with_capacity(chunk.len() * 6);
+        for row in chunk {
+            values.push(Value::from(row.id));
+            values.extend(owner(row.to));
+            values.extend([row.name.into(), row.body.into(), row.created_at.into()]);
+        }
+        db.execute_raw(statement(backend, &sql, values))
+            .await
+            .map_err(failed("notification write"))?;
+    }
     Ok(())
 }
 

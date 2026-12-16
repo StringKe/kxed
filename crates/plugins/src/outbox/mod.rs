@@ -17,6 +17,7 @@ mod relay;
 pub mod sql;
 
 pub use backoff::BackoffSchedule;
+pub use kxed_utils::retry::JitterMode;
 pub use lease::LeaseOwner;
 pub use policy::OutboxRelayPolicy;
 pub use relay::{

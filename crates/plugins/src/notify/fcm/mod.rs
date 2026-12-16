@@ -32,6 +32,9 @@ use std::sync::Arc;
 
 type InvalidTokenHandler =
     dyn Fn(AppCtx, String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync;
+type InvalidTokenWithDeliveryHandler = dyn Fn(AppCtx, String, ChannelDelivery) -> Pin<Box<dyn Future<Output = ()> + Send>>
+    + Send
+    + Sync;
 
 /// 基于 `HttpClientPlugin`、`ring` 与 `jsonwebtoken` 实现的 FCM HTTP v1 通知通道。
 /// 自动维护进程级 OAuth2 Access Token 单飞缓存；遇到 401 强制重刷并重试一次；遇到 `UNREGISTERED` 或 404 触发失效回调并按 `Dropped` 正常移除。
@@ -39,6 +42,7 @@ type InvalidTokenHandler =
 pub struct FcmChannel {
     credentials: Arc<FcmCredentialPool>,
     on_invalid_token: Option<Arc<InvalidTokenHandler>>,
+    on_invalid_token_with_delivery: Option<Arc<InvalidTokenWithDeliveryHandler>>,
 }
 
 impl fmt::Debug for FcmChannel {
@@ -60,6 +64,7 @@ impl FcmChannel {
         Ok(Self {
             credentials: Arc::new(FcmCredentialPool::from_static(resolved)),
             on_invalid_token: None,
+            on_invalid_token_with_delivery: None,
         })
     }
 
@@ -71,6 +76,7 @@ impl FcmChannel {
         Self {
             credentials: Arc::new(FcmCredentialPool::from_resolver(Arc::new(resolver))),
             on_invalid_token: None,
+            on_invalid_token_with_delivery: None,
         }
     }
 
@@ -105,16 +111,37 @@ impl FcmChannel {
         self
     }
 
+    /// 注册带投递上下文的设备令牌失效回调：经 Outbox 投递遇到 `UNREGISTERED`/`404` 时可拿到 `recipient` 与 `notification_id`。
+    #[must_use]
+    pub fn on_invalid_token_with_delivery<F, Fut>(mut self, callback: F) -> Self
+    where
+        F: Fn(AppCtx, String, ChannelDelivery) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.on_invalid_token_with_delivery = Some(Arc::new(move |ctx, token, delivery| {
+            Box::pin(callback(ctx, token, delivery))
+        }));
+        self
+    }
+
     /// 同步发送单条 FCM 消息，绕过 Outbox 直接返回投递结果。
     pub async fn send(
         &self,
         ctx: &AppCtx,
         message: FcmMessage,
     ) -> Result<ChannelOutcome, FcmError> {
-        self.send_message(ctx, message).await
+        self.send_message(ctx, message, None).await
     }
 
-    async fn notify_invalid_token(&self, ctx: &AppCtx, device_token: String) {
+    async fn notify_invalid_token(
+        &self,
+        ctx: &AppCtx,
+        device_token: String,
+        delivery: Option<&ChannelDelivery>,
+    ) {
+        if let (Some(handler), Some(delivery)) = (&self.on_invalid_token_with_delivery, delivery) {
+            handler(ctx.clone(), device_token.clone(), delivery.clone()).await;
+        }
         if let Some(handler) = &self.on_invalid_token {
             handler(ctx.clone(), device_token).await;
         }
@@ -124,6 +151,7 @@ impl FcmChannel {
         &self,
         ctx: &AppCtx,
         message: FcmMessage,
+        delivery: Option<&ChannelDelivery>,
     ) -> Result<ChannelOutcome, FcmError> {
         let creds = self
             .credentials
@@ -165,9 +193,12 @@ impl FcmChannel {
                 Err(HttpClientError::TooLarge { .. }) => return Ok(ChannelOutcome::Delivered),
                 Err(error) => return Err(map_fcm_http_error(error)),
             };
-            return self.settle_response(ctx, device_token, second).await;
+            return self
+                .settle_response(ctx, device_token, delivery, second)
+                .await;
         }
-        self.settle_response(ctx, device_token, first).await
+        self.settle_response(ctx, device_token, delivery, first)
+            .await
     }
 
     async fn post_message(
@@ -188,6 +219,7 @@ impl FcmChannel {
         &self,
         ctx: &AppCtx,
         device_token: Option<String>,
+        delivery: Option<&ChannelDelivery>,
         response: HttpResponse,
     ) -> Result<ChannelOutcome, FcmError> {
         let status = response.status();
@@ -203,7 +235,7 @@ impl FcmChannel {
 
         if error_code == Some("UNREGISTERED") || status == StatusCode::NOT_FOUND {
             if let Some(token) = device_token {
-                self.notify_invalid_token(ctx, token).await;
+                self.notify_invalid_token(ctx, token, delivery).await;
                 return Ok(ChannelOutcome::dropped(format!(
                     "fcm device token unregistered ({status}): {reason}"
                 )));
@@ -278,7 +310,7 @@ impl NotifyChannel for FcmChannel {
             serde_json::from_value(delivery.body.clone()).map_err(|error| {
                 FcmError::InvalidRequest(format!("invalid fcm channel payload: {error}"))
             })?;
-        self.send_message(ctx, message).await
+        self.send_message(ctx, message, Some(delivery)).await
     }
 }
 

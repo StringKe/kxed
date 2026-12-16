@@ -37,6 +37,9 @@ use std::sync::Arc;
 
 type InvalidSubscriptionHandler =
     dyn Fn(AppCtx, WebPushSubscription) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync;
+type InvalidSubscriptionWithDeliveryHandler = dyn Fn(AppCtx, WebPushSubscription, ChannelDelivery) -> Pin<Box<dyn Future<Output = ()> + Send>>
+    + Send
+    + Sync;
 
 /// 基于 `HttpClientPlugin` 与 `ring` 实现的标准 Web Push 通知通道。
 /// 投递强制经 `only_public_targets()` 防 SSRF；上游 404/410 触发失效回调并按 `Dropped` 正常移除，429/503 携带 `Retry-After` 时按要求延时重试。
@@ -44,6 +47,7 @@ type InvalidSubscriptionHandler =
 pub struct WebPushChannel {
     credentials: Arc<WebPushCredentialPool>,
     on_invalid_subscription: Option<Arc<InvalidSubscriptionHandler>>,
+    on_invalid_subscription_with_delivery: Option<Arc<InvalidSubscriptionWithDeliveryHandler>>,
 }
 
 impl fmt::Debug for WebPushChannel {
@@ -66,6 +70,7 @@ impl WebPushChannel {
         Ok(Self {
             credentials: Arc::new(WebPushCredentialPool::from_static(resolved)),
             on_invalid_subscription: None,
+            on_invalid_subscription_with_delivery: None,
         })
     }
 
@@ -77,6 +82,7 @@ impl WebPushChannel {
         Self {
             credentials: Arc::new(WebPushCredentialPool::from_resolver(Arc::new(resolver))),
             on_invalid_subscription: None,
+            on_invalid_subscription_with_delivery: None,
         }
     }
 
@@ -124,16 +130,39 @@ impl WebPushChannel {
         self
     }
 
+    /// 注册带投递上下文的订阅失效回调：经 Outbox 投递遇到 `404`/`410` 时可拿到 `recipient` 与 `notification_id`。
+    #[must_use]
+    pub fn on_invalid_subscription_with_delivery<F, Fut>(mut self, callback: F) -> Self
+    where
+        F: Fn(AppCtx, WebPushSubscription, ChannelDelivery) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.on_invalid_subscription_with_delivery = Some(Arc::new(move |ctx, sub, delivery| {
+            Box::pin(callback(ctx, sub, delivery))
+        }));
+        self
+    }
+
     /// 同步发送单条 Web Push 消息，绕过 Outbox 直接返回投递结果。
     pub async fn send(
         &self,
         ctx: &AppCtx,
         message: WebPushMessage,
     ) -> Result<ChannelOutcome, WebPushError> {
-        self.send_message(ctx, message).await
+        self.send_message(ctx, message, None).await
     }
 
-    async fn notify_invalid(&self, ctx: &AppCtx, subscription: WebPushSubscription) {
+    async fn notify_invalid(
+        &self,
+        ctx: &AppCtx,
+        subscription: WebPushSubscription,
+        delivery: Option<&ChannelDelivery>,
+    ) {
+        if let (Some(handler), Some(delivery)) =
+            (&self.on_invalid_subscription_with_delivery, delivery)
+        {
+            handler(ctx.clone(), subscription.clone(), delivery.clone()).await;
+        }
         if let Some(handler) = &self.on_invalid_subscription {
             handler(ctx.clone(), subscription).await;
         }
@@ -143,6 +172,7 @@ impl WebPushChannel {
         &self,
         ctx: &AppCtx,
         message: WebPushMessage,
+        delivery: Option<&ChannelDelivery>,
     ) -> Result<ChannelOutcome, WebPushError> {
         let creds = self
             .credentials
@@ -201,7 +231,7 @@ impl WebPushChannel {
             Err(HttpClientError::TooLarge { .. }) => return Ok(ChannelOutcome::Delivered),
             Err(error) => return Err(map_http_error(error)),
         };
-        self.settle_response(ctx, message.subscription, response)
+        self.settle_response(ctx, message.subscription, delivery, response)
             .await
     }
 
@@ -209,6 +239,7 @@ impl WebPushChannel {
         &self,
         ctx: &AppCtx,
         subscription: WebPushSubscription,
+        delivery: Option<&ChannelDelivery>,
         response: HttpResponse,
     ) -> Result<ChannelOutcome, WebPushError> {
         let status = response.status();
@@ -216,7 +247,7 @@ impl WebPushChannel {
             return Ok(ChannelOutcome::Delivered);
         }
         if matches!(status, StatusCode::NOT_FOUND | StatusCode::GONE) {
-            self.notify_invalid(ctx, subscription).await;
+            self.notify_invalid(ctx, subscription, delivery).await;
             return Ok(ChannelOutcome::dropped(format!(
                 "web push subscription expired or gone ({status})"
             )));
@@ -272,7 +303,7 @@ impl NotifyChannel for WebPushChannel {
             serde_json::from_value(delivery.body.clone()).map_err(|error| {
                 WebPushError::InvalidRequest(format!("invalid web push channel payload: {error}"))
             })?;
-        self.send_message(ctx, message).await
+        self.send_message(ctx, message, Some(delivery)).await
     }
 }
 

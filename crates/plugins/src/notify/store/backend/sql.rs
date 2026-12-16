@@ -33,6 +33,36 @@ impl NotifyStoreBackend for SqlNotifyStore {
         Box::pin(async move { self.write_batch(txn, &batch).await })
     }
 
+    fn insert_notification_batches(
+        &self,
+        batches: Vec<NewNotification>,
+    ) -> NotifyStoreFuture<'_, Result<(), NotifyError>> {
+        Box::pin(async move {
+            if batches.is_empty() {
+                return Ok(());
+            }
+            let transaction = begin(&self.db).await?;
+            self.write_batches(&transaction, &batches).await?;
+            transaction
+                .commit()
+                .await
+                .map_err(failed("notification commit"))
+        })
+    }
+
+    fn insert_notification_batches_in_txn<'a>(
+        &'a self,
+        txn: &'a DatabaseTransaction,
+        batches: Vec<NewNotification>,
+    ) -> NotifyStoreFuture<'a, Result<(), NotifyError>> {
+        Box::pin(async move {
+            if batches.is_empty() {
+                return Ok(());
+            }
+            self.write_batches(txn, &batches).await
+        })
+    }
+
     fn page_notifications<'a>(
         &'a self,
         of: &'a Recipient,

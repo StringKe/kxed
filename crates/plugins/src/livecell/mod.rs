@@ -59,6 +59,14 @@ mod error_response;
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use cron_ops::{CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource};
+#[cfg(all(feature = "livecell-fly", feature = "notify"))]
+mod notify_ops;
+#[cfg(all(feature = "livecell-fly", feature = "notify"))]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "livecell-fly", feature = "notify"))))]
+pub use notify_ops::{
+    NotifyAdmin, NotifyChannelView, NotifyChannelsResource, NotifyDeadLetterPageView,
+    NotifyDeadLetterView, NotifyDeadLettersResource, StoreNotifyAdmin, DEFAULT_NOTIFY_OPS_ACTION,
+};
 #[cfg(feature = "livecell-fly")]
 mod fly;
 #[cfg(feature = "livecell-fly")]

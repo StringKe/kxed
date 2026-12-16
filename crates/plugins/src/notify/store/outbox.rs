@@ -20,22 +20,60 @@ pub struct OutboxDelivery {
 
 pub(crate) type Delivery = OutboxDelivery;
 
+const MAX_MULTI_INSERT_ROWS: usize = 100;
+
+pub(crate) struct OutboxInsertRow<'a> {
+    pub(crate) row: &'a OutboxDelivery,
+    pub(crate) created_at: i64,
+    pub(crate) lease_until: i64,
+}
+
 /// 在调用方的连接或事务里追加一行；事务回滚时它一起消失。
 pub(crate) async fn insert<C: ConnectionTrait>(
     db: &C,
     table: &str,
     row: &OutboxDelivery,
     created_at: i64,
+    lease_until: i64,
 ) -> Result<(), NotifyError> {
-    let sql =
-        format!("INSERT INTO {table} (id, {COLUMNS}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-    let mut values = Vec::with_capacity(8);
-    values.push(kxed_utils::id::next_id_i64().into());
-    values.extend(row_values(row));
-    values.push(created_at.into());
-    db.execute_raw(statement(db.get_database_backend(), &sql, values))
-        .await
-        .map_err(failed("notify outbox write"))?;
+    insert_many(
+        db,
+        table,
+        &[OutboxInsertRow {
+            row,
+            created_at,
+            lease_until,
+        }],
+    )
+    .await
+}
+
+/// 分块执行 multi-row INSERT，写入 `lease_until` 以零 schema 变更支持延迟投递。
+pub(crate) async fn insert_many<C: ConnectionTrait>(
+    db: &C,
+    table: &str,
+    rows: &[OutboxInsertRow<'_>],
+) -> Result<(), NotifyError> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let backend = db.get_database_backend();
+    for chunk in rows.chunks(MAX_MULTI_INSERT_ROWS) {
+        let tuples = vec!["(?, ?, ?, ?, ?, ?, ?, ?, ?)"; chunk.len()].join(", ");
+        let sql = format!(
+            "INSERT INTO {table} (id, {COLUMNS}, created_at, lease_until) VALUES {tuples}"
+        );
+        let mut values = Vec::with_capacity(chunk.len() * 9);
+        for item in chunk {
+            values.push(kxed_utils::id::next_id_i64().into());
+            values.extend(row_values(item.row));
+            values.push(item.created_at.into());
+            values.push(item.lease_until.into());
+        }
+        db.execute_raw(statement(backend, &sql, values))
+            .await
+            .map_err(failed("notify outbox write"))?;
+    }
     Ok(())
 }
 

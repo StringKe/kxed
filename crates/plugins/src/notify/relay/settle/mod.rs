@@ -13,14 +13,13 @@ mod tests;
 /// 防止上游畸形 `Retry-After` 把一条 outbox 行冻结过久。
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(3_600);
 
-/// 一轮投递的结论，最后一次性落库：删除处理完的行、按尝试次数或 `Retry-After` 分组退避、移入死信。
+/// 一轮投递的结论，最后一次性落库：删除处理完的行、按 `(退避分组, 错误原因)` 分组退避、移入死信。
 #[derive(Default)]
 pub(super) struct Settle {
     done: Vec<i64>,
-    retry: BTreeMap<i64, (Vec<i64>, String)>,
-    retry_after: BTreeMap<i64, (Vec<i64>, String)>,
-    unavailable: Vec<i64>,
-    unavailable_reason: String,
+    retry: BTreeMap<(i64, String), Vec<i64>>,
+    retry_after: BTreeMap<(i64, String), Vec<i64>>,
+    unavailable: BTreeMap<String, Vec<i64>>,
     dead: Vec<(Delivery, String)>,
 }
 
@@ -39,18 +38,15 @@ impl Settle {
                 label
             }
             Outcome::Unavailable(reason) => {
-                self.unavailable.push(row.id);
-                self.unavailable_reason = reason;
+                self.unavailable.entry(reason).or_default().push(row.id);
                 report.unavailable += 1;
                 "unavailable"
             }
             Outcome::Retry(error) if row.attempts < i64::from(max) => {
-                let group = self
-                    .retry
-                    .entry(row.attempts)
-                    .or_insert_with(|| (Vec::new(), String::new()));
-                group.0.push(row.id);
-                group.1 = error;
+                self.retry
+                    .entry((row.attempts, error))
+                    .or_default()
+                    .push(row.id);
                 report.retried += 1;
                 "retried"
             }
@@ -60,12 +56,10 @@ impl Settle {
             }
             Outcome::RetryAfter(delay, reason) if row.attempts < i64::from(max) => {
                 let wait_ms = millis(delay.min(MAX_RETRY_AFTER));
-                let group = self
-                    .retry_after
-                    .entry(wait_ms)
-                    .or_insert_with(|| (Vec::new(), String::new()));
-                group.0.push(row.id);
-                group.1 = reason;
+                self.retry_after
+                    .entry((wait_ms, reason))
+                    .or_default()
+                    .push(row.id);
                 report.retried += 1;
                 "retried"
             }
@@ -98,24 +92,25 @@ impl Settle {
     ) -> Result<(), NotifyError> {
         backend.delete_claimed_outbox(token, &self.done).await?;
         let now = now_ms();
-        for (attempts, (ids, error)) in &self.retry {
+        for ((attempts, error), ids) in &self.retry {
             let attempts = u32::try_from(*attempts).unwrap_or(u32::MAX);
             let retry_at = now.saturating_add(millis(settings.backoff(attempts)));
             backend
                 .release_claimed_outbox(token, ids, retry_at, error, false)
                 .await?;
         }
-        for (wait_ms, (ids, error)) in &self.retry_after {
+        for ((wait_ms, error), ids) in &self.retry_after {
             let retry_at = now.saturating_add(*wait_ms);
             backend
                 .release_claimed_outbox(token, ids, retry_at, error, false)
                 .await?;
         }
-        let retry_at = now.saturating_add(millis(unavailable_backoff));
-        let reason = &self.unavailable_reason;
-        backend
-            .release_claimed_outbox(token, &self.unavailable, retry_at, reason, true)
-            .await?;
+        let unavailable_retry_at = now.saturating_add(millis(unavailable_backoff));
+        for (reason, ids) in &self.unavailable {
+            backend
+                .release_claimed_outbox(token, ids, unavailable_retry_at, reason, true)
+                .await?;
+        }
         report.dead_lettered += backend
             .move_claimed_to_dead_letter(token, &self.dead)
             .await?;

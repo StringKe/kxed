@@ -5,7 +5,7 @@ use kxed_core::push_spi::{InstalledUserPush, UserNotice};
 use kxed_core::{PushError, Reject, Uid};
 
 /// 裸 subject 在多 guard 应用里会推到别的 guard 的同名在线连接，无 guard 前缀的 `user` 记录不推送，记入死信等规整后重放。
-const BARE_USER_RECIPIENT: &str = "the user recipient was written before recipients carried a guard; run `notify recipient update --guard <name>` and then `notify dead retry`";
+const BARE_USER_RECIPIENT: &str = "the user recipient was written before recipients carried a guard; migrate recipient_kind/recipient_id to `identity` (`<guard>:<subject>`) and then run `notify dead retry`";
 
 /// 在线推送是尽力而为的提示，站内信才是事实来源：离线不补发；`Unconfirmed` 的帧可能已经到达，重发会让用户看到两条提示，所以同样按已处理结算。
 pub(super) async fn deliver(push: &InstalledUserPush, state: &AppState, row: &Delivery) -> Outcome {

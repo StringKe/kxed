@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **通知延迟投递、批量写入、退避抖动、可靠性修复与 Fly 通知运维面板（`kxed-plugins`、`kxed-livecell`、`kxed`：`notify`、`outbox`、`livecell-fly`）**。
+  - **延迟与批量投递**：`Notify` 新增 `.deliver_at(DateTimeUtc)` / `.delay(Duration)`（零 schema 变更直接写入 outbox `lease_until`）；新增 `AppCtxNotify::notify_many` / `NotifyStore::notify_many`（`NotifyMany`）支持分块 multi-row INSERT 原子批量落库。
+  - **可靠性与上下文修复**：`BackoffSchedule` 新增 `.with_jitter(JitterMode)` 与确定性采样方法；修复 `Settle` 按 `(退避分组, 错误原因)` 分组写入，不再覆盖同组其他行的 `last_error`；`WebPushChannel` 与 `FcmChannel` 新增 `on_invalid_subscription_with_delivery` / `on_invalid_token_with_delivery` 传入 `ChannelDelivery`（保留旧回调兼容）；`NotifyStore::migrations_for(tables)` 对非默认表前缀派生唯一迁移名避免同库冲突；清理已不存在的 `notify recipient update` 文案。
+  - **Fly 通知运维面板**：新增 `NotifyAdmin`、`StoreNotifyAdmin`、`NotifyChannelsResource`、`NotifyDeadLettersResource` 与自动装配的 `FlyNotifyAdminPlugin`，补齐 `zh-CN`/`en`/`hi` 三语 `fly-notify-*` 文案，支持积压统计、死信分页筛选、单条/按通道/批量重放与清理。
+
 - **OAuth 身份存储多域 `scope`、外部事务协作与 `AppCtxAuth::oauth_store()`（`kxed-plugins`：`auth-oauth`）**。`OAuthIdentityStore` 新增带默认实现的 `find_by_external_in_scope` / `list_by_subject_in_scope` / `link_in_scope` / `unlink_in_scope`，`SqlOAuthIdentityStore` 与 `MemoryOAuthIdentityStore` 支持 `.with_scope(...)` / `.scoped(...)`（默认 `""` 保持单域兼容）；SQL 表新增 `scope VARCHAR(128) NOT NULL DEFAULT ''` 列与唯一索引 `(scope, provider, external_sub)`、索引 `(scope, subject)`，支持存量旧表自动升级与幂等 SeaORM 迁移；`SqlOAuthIdentityStore` 新增接受外部 `&impl ConnectionTrait` 的 `link_in_tx` / `unlink_in_tx`（及 `*_with_scope` 与事务内只读查询）；`AppCtxAuth` 新增 `oauth_store()` 便捷入口。
 
 - **`@kxed/vite-plugin` 构建期 PWA 预缓存清单生成与 SW 注入（`kxed-plugins`：`vite`）**。Web 生产构建启用 `pwa.enabled` 时默认扫描构建产物生成 `precache-manifest.json`（含内容哈希 `version` 与 `entries`），并向自定义 `sw.js` 替换占位符或幂等前置注入 `self.__KXED_PRECACHE_MANIFEST`；支持通过 `pwa.precache` 定制 `manifestFile`、`injectSw`、`injectionPoint` 与 `exclude`，原生壳目标自动跳过。

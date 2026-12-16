@@ -250,7 +250,7 @@ async fn requeue(
             body: letter.body.clone(),
             attempts: 0,
         };
-        outbox::insert(&transaction, &tables.outbox, &row, created_at).await?;
+        outbox::insert(&transaction, &tables.outbox, &row, created_at, 0).await?;
     }
     let ids: Vec<Value> = batch
         .iter()

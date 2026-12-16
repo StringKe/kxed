@@ -12,7 +12,7 @@ pub const MAX_RECIPIENT_ID_BYTES: usize = MAX_GUARD_NAME_BYTES + 1 + 256;
 
 /// 登录用户的收件人种类，id 是 `<guard>:<subject>`。
 const IDENTITY: &str = "identity";
-/// 无 guard 前缀的用户收件人种类，id 为裸 subject；`notify recipient update` 将其规整为 `identity`。
+/// 无 guard 前缀的用户收件人种类，id 为裸 subject；需先将数据规整为带 guard 的 `identity` 后再重放。
 pub(crate) const BARE_USER: &str = "user";
 
 /// 一种通知。`NAME` 是落库与下发给客户端的稳定名字。

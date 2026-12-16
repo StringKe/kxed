@@ -3,6 +3,8 @@ mod default;
 mod fly_inspect;
 #[cfg(all(feature = "livecell-fly", feature = "notify"))]
 mod fly_notifications;
+#[cfg(all(feature = "livecell-fly", feature = "notify"))]
+mod fly_notify_admin;
 #[cfg(feature = "livecell-fly")]
 mod fly_queue_admin;
 #[cfg(feature = "ledger")]
@@ -30,6 +32,8 @@ pub(crate) use default::AssemblySettings;
 pub(crate) use fly_inspect::FlyInspectPlugin;
 #[cfg(all(feature = "livecell-fly", feature = "notify"))]
 pub(crate) use fly_notifications::FlyNotificationsPlugin;
+#[cfg(all(feature = "livecell-fly", feature = "notify"))]
+pub(crate) use fly_notify_admin::FlyNotifyAdminPlugin;
 #[cfg(feature = "livecell-fly")]
 pub(crate) use fly_queue_admin::FlyQueueAdminPlugin;
 #[cfg(feature = "ledger")]

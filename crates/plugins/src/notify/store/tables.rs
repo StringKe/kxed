@@ -99,6 +99,46 @@ impl NotifyTables {
             (format!("{}_failed", self.dead_letter), "failed_at"),
         ]
     }
+
+    /// 默认表名返回 `None` 保持既有迁移名不变；非默认前缀或自定义表名派生稳定唯一后缀避免同库冲突。
+    pub(crate) fn migration_name_suffix(&self) -> Option<String> {
+        if *self == Self::default() {
+            return None;
+        }
+        if let (Some(p1), Some(p2), Some(p3)) = (
+            self.notifications.strip_suffix(NOTIFICATIONS_SUFFIX),
+            self.outbox.strip_suffix(OUTBOX_SUFFIX),
+            self.dead_letter.strip_suffix(DEAD_LETTER_SUFFIX),
+        ) {
+            if p1 == p2 && p2 == p3 {
+                let trimmed = p1.trim_end_matches('_');
+                return Some(if trimmed.is_empty() {
+                    "bare".to_owned()
+                } else {
+                    trimmed.to_owned()
+                });
+            }
+        }
+        let hash = fnv1a_64(&[
+            self.notifications.as_bytes(),
+            b"|",
+            self.outbox.as_bytes(),
+            b"|",
+            self.dead_letter.as_bytes(),
+        ]);
+        Some(format!("{}_{hash:08x}", self.notifications))
+    }
+}
+
+fn fnv1a_64(parts: &[&[u8]]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for part in parts {
+        for &byte in *part {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    hash
 }
 
 fn validate_ident(field: &str, name: &str) -> Result<(), NotifyError> {
@@ -164,6 +204,41 @@ mod tests {
         assert!(NotifyTables::new("dup", "dup", "other").is_err());
         assert!(NotifyTables::new("dup", "other", "dup").is_err());
         assert!(NotifyTables::new("other", "dup", "dup").is_err());
+    }
+
+    #[test]
+    fn migrations_for_non_default_tables_derive_unique_names() {
+        use crate::notify::NotifyStore;
+
+        let default_m = NotifyStore::migrations();
+        let default_names: Vec<&str> = default_m.iter().map(|m| m.name()).collect();
+        assert_eq!(
+            default_names,
+            vec![
+                "m20261013_000001_kxed_notify_tables",
+                "m20261211_000001_kxed_notify_unread_index",
+            ]
+        );
+
+        let acme = NotifyStore::migrations_for(NotifyTables::with_prefix("acme_").unwrap()).unwrap();
+        let acme_names: Vec<&str> = acme.iter().map(|m| m.name()).collect();
+        assert_eq!(
+            acme_names,
+            vec![
+                "m20261013_000001_kxed_notify_tables_acme",
+                "m20261211_000001_kxed_notify_unread_index_acme",
+            ]
+        );
+
+        let bare = NotifyStore::migrations_for(NotifyTables::with_prefix("").unwrap()).unwrap();
+        assert_eq!(bare[0].name(), "m20261013_000001_kxed_notify_tables_bare");
+
+        let custom_a =
+            NotifyStore::migrations_for(NotifyTables::new("n_a", "o_a", "d_a").unwrap()).unwrap();
+        let custom_b =
+            NotifyStore::migrations_for(NotifyTables::new("n_a", "o_b", "d_b").unwrap()).unwrap();
+        assert_ne!(custom_a[0].name(), custom_b[0].name());
+        assert_ne!(custom_a[1].name(), custom_b[1].name());
     }
 
     #[cfg(feature = "seaorm-sqlite")]

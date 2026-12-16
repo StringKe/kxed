@@ -23,6 +23,7 @@ pub use tables::{NotifyTables, DEAD_LETTER_TABLE, NOTIFICATIONS_TABLE, OUTBOX_TA
 use crate::notify::channel::ChannelRegistry;
 use crate::notify::inbox::Notifications;
 use crate::notify::send::Notify;
+use crate::notify::send_many::NotifyMany;
 use crate::notify::{Notification, NotifyError, Recipient};
 use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::plugin::AppState;
@@ -115,6 +116,16 @@ impl NotifyStore {
         notification: N,
     ) -> Notify<'static> {
         Notify::new(Ok(self.clone()), to, &notification)
+    }
+
+    /// 与 [`AppCtxNotify::notify_many`](crate::notify::AppCtxNotify::notify_many) 相同。
+    pub fn notify_many<R, I, N>(self: &Arc<Self>, recipients: I, notification: N) -> NotifyMany<'static>
+    where
+        R: Into<Recipient>,
+        I: IntoIterator<Item = R>,
+        N: Notification,
+    {
+        NotifyMany::new(Ok(self.clone()), recipients, &notification)
     }
 
     /// 与 [`AppCtxNotify::notifications`](crate::notify::AppCtxNotify::notifications) 相同。

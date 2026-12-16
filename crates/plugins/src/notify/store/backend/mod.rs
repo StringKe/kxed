@@ -24,6 +24,8 @@ pub struct NewNotification {
     pub database_body: Option<String>,
     pub deliveries: Vec<OutboxDelivery>,
     pub created_at_ms: i64,
+    /// 最早允许 relay 认领的毫秒时间戳（0 表示立即投递，直接落入 outbox `lease_until` 列）。
+    pub deliver_at_ms: i64,
 }
 
 /// 通知存储后端契约：覆盖站内信读写、outbox 写入/认领/结算与死信管理。
@@ -43,6 +45,33 @@ pub trait NotifyStoreBackend: Send + Sync + 'static {
         Box::pin(std::future::ready(Err(NotifyError::invalid(
             "the configured notify store backend does not support SQL transactions (.within)",
         ))))
+    }
+
+    /// 批量原子写入多条通知（供 `ctx.notify_many` 使用）；默认顺序调用单条写入，SQL 后端覆写为 multi-row INSERT。
+    fn insert_notification_batches(
+        &self,
+        batches: Vec<NewNotification>,
+    ) -> NotifyStoreFuture<'_, Result<(), NotifyError>> {
+        Box::pin(async move {
+            for batch in batches {
+                self.insert_notification_batch(batch).await?;
+            }
+            Ok(())
+        })
+    }
+
+    /// 在调用方提供的 SQL 事务中批量写入多条通知。
+    fn insert_notification_batches_in_txn<'a>(
+        &'a self,
+        txn: &'a DatabaseTransaction,
+        batches: Vec<NewNotification>,
+    ) -> NotifyStoreFuture<'a, Result<(), NotifyError>> {
+        Box::pin(async move {
+            for batch in batches {
+                self.insert_notification_batch_in_txn(txn, batch).await?;
+            }
+            Ok(())
+        })
     }
 
     fn page_notifications<'a>(
@@ -225,9 +254,46 @@ impl SqlNotifyStore {
             )
             .await?;
         }
-        for row in &batch.deliveries {
-            outbox::insert(conn, &self.tables.outbox, row, batch.created_at_ms).await?;
+        let rows: Vec<_> = batch
+            .deliveries
+            .iter()
+            .map(|row| outbox::OutboxInsertRow {
+                row,
+                created_at: batch.created_at_ms,
+                lease_until: batch.deliver_at_ms,
+            })
+            .collect();
+        outbox::insert_many(conn, &self.tables.outbox, &rows).await?;
+        Ok(())
+    }
+
+    async fn write_batches<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        batches: &[NewNotification],
+    ) -> Result<(), NotifyError> {
+        let mut db_rows = Vec::new();
+        let mut outbox_rows = Vec::new();
+        for batch in batches {
+            if let Some(body) = &batch.database_body {
+                db_rows.push(notifications::NotificationInsertRow {
+                    id: &batch.id,
+                    to: &batch.recipient,
+                    name: &batch.name,
+                    body,
+                    created_at: batch.created_at_ms,
+                });
+            }
+            for row in &batch.deliveries {
+                outbox_rows.push(outbox::OutboxInsertRow {
+                    row,
+                    created_at: batch.created_at_ms,
+                    lease_until: batch.deliver_at_ms,
+                });
+            }
         }
+        notifications::insert_many(conn, &self.tables.notifications, &db_rows).await?;
+        outbox::insert_many(conn, &self.tables.outbox, &outbox_rows).await?;
         Ok(())
     }
 }

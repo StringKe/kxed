@@ -256,3 +256,138 @@ async fn retry_after_outcome_dead_letters_when_attempts_exhausted() {
         letters[0].reason
     );
 }
+
+#[tokio::test]
+async fn settle_preserves_distinct_last_errors_within_same_attempt_and_wait_group() {
+    let channel = ScriptedChannel::default();
+    channel.push(Err(AppErr::new(
+        kxed_core::StatusCode::SERVICE_UNAVAILABLE,
+        "error alpha",
+    )));
+    channel.push(Err(AppErr::new(
+        kxed_core::StatusCode::SERVICE_UNAVAILABLE,
+        "error beta",
+    )));
+    channel.push(Ok(ChannelOutcome::retry_after(
+        Duration::from_secs(30),
+        "retry-after one",
+    )));
+    channel.push(Ok(ChannelOutcome::retry_after(
+        Duration::from_secs(30),
+        "retry-after two",
+    )));
+    let (db, store, relay) = setup(channel, 5).await;
+    for uid in ["1", "2", "3", "4"] {
+        let to = Recipient::user_of(GuardName::new("user").unwrap(), uid);
+        store
+            .notify(&to, Alert { channel: "push_ext" })
+            .await
+            .unwrap();
+    }
+
+    let report = relay.run_once(&AppState::default()).await.unwrap();
+    assert_eq!((report.claimed, report.retried), (4, 4));
+
+    let rows = db
+        .query_all_raw(Statement::from_string(
+            db.get_database_backend(),
+            format!("SELECT last_error FROM {OUTBOX_TABLE} ORDER BY id"),
+        ))
+        .await
+        .unwrap();
+    let mut errors: Vec<String> = rows
+        .iter()
+        .map(|row| row.try_get_by_index::<String>(0).unwrap())
+        .collect();
+    errors.sort();
+    assert_eq!(errors.len(), 4);
+    assert!(errors.iter().any(|e| e.contains("error alpha")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("error beta")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("retry-after one")),
+        "{errors:?}"
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("retry-after two")),
+        "{errors:?}"
+    );
+}
+
+#[tokio::test]
+async fn delayed_and_batch_notifications_write_lease_until_and_multi_row_insert() {
+    use crate::notify::store::NOTIFICATIONS_TABLE;
+    use crate::seaorm::sea_orm::prelude::DateTimeUtc;
+
+    struct BothNotice;
+    impl Notification for BothNotice {
+        const NAME: &'static str = "both_notice";
+        fn via(&self, _to: &Recipient) -> Channels {
+            Channels::new().database().custom("push_ext")
+        }
+        fn to_database(&self) -> Value {
+            json!({ "kind": "batch" })
+        }
+    }
+
+    let channel = ScriptedChannel::default();
+    let (db, store, relay) = setup(channel, 3).await;
+    let user = recipient();
+
+    let future_at = DateTimeUtc(
+        time::OffsetDateTime::now_utc() + time::Duration::seconds(300),
+    );
+    store
+        .notify(&user, Alert { channel: "push_ext" })
+        .deliver_at(future_at)
+        .await
+        .unwrap();
+    store
+        .notify(&user, Alert { channel: "push_ext" })
+        .delay(Duration::from_secs(120))
+        .await
+        .unwrap();
+
+    let report = relay.run_once(&AppState::default()).await.unwrap();
+    assert_eq!(report.claimed, 0);
+    let rows = outbox_lease_until(&db).await;
+    assert_eq!(rows.len(), 2);
+    let now = now_ms();
+    assert!(rows[0].0 > now + 200_000);
+    assert!(rows[1].0 > now + 100_000);
+
+    let recipients: Vec<Recipient> = (0..125)
+        .map(|idx| Recipient::user_of(GuardName::new("user").unwrap(), &format!("u-{idx}")))
+        .collect();
+    let sent = store.notify_many(recipients, BothNotice).await.unwrap();
+    assert_eq!(sent.len(), 125);
+
+    let db_count = db
+        .query_one_raw(Statement::from_string(
+            db.get_database_backend(),
+            format!("SELECT COUNT(*) FROM {NOTIFICATIONS_TABLE}"),
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index::<i64>(0)
+        .unwrap();
+    assert_eq!(db_count, 125);
+
+    let outbox_count = db
+        .query_one_raw(Statement::from_string(
+            db.get_database_backend(),
+            format!("SELECT COUNT(*) FROM {OUTBOX_TABLE}"),
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index::<i64>(0)
+        .unwrap();
+    assert_eq!(outbox_count, 127);
+
+    let report = relay.run_once(&AppState::default()).await.unwrap();
+    assert_eq!(report.delivered, 100);
+    let report = relay.run_once(&AppState::default()).await.unwrap();
+    assert_eq!(report.delivered, 25);
+    assert_eq!(outbox_lease_until(&db).await.len(), 2);
+}

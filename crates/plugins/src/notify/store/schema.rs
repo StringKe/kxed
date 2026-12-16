@@ -30,21 +30,35 @@ impl NotifyStore {
 }
 
 pub(super) fn migrations_unchecked(tables: NotifyTables) -> Vec<Box<dyn MigrationTrait>> {
+    let suffix = tables.migration_name_suffix();
+    let tables_name = match &suffix {
+        Some(tag) => format!("m20261013_000001_kxed_notify_tables_{tag}"),
+        None => "m20261013_000001_kxed_notify_tables".to_owned(),
+    };
+    let index_name = match &suffix {
+        Some(tag) => format!("m20261211_000001_kxed_notify_unread_index_{tag}"),
+        None => "m20261211_000001_kxed_notify_unread_index".to_owned(),
+    };
     vec![
         Box::new(NotifyTablesMigration {
             tables: tables.clone(),
+            migration_name: tables_name,
         }),
-        Box::new(NotifyUnreadIndexMigration { tables }),
+        Box::new(NotifyUnreadIndexMigration {
+            tables,
+            migration_name: index_name,
+        }),
     ]
 }
 
 struct NotifyTablesMigration {
     tables: NotifyTables,
+    migration_name: String,
 }
 
 impl MigrationName for NotifyTablesMigration {
     fn name(&self) -> &str {
-        "m20261013_000001_kxed_notify_tables"
+        &self.migration_name
     }
 }
 
@@ -72,11 +86,12 @@ impl MigrationTrait for NotifyTablesMigration {
 
 struct NotifyUnreadIndexMigration {
     tables: NotifyTables,
+    migration_name: String,
 }
 
 impl MigrationName for NotifyUnreadIndexMigration {
     fn name(&self) -> &str {
-        "m20261211_000001_kxed_notify_unread_index"
+        &self.migration_name
     }
 }
 

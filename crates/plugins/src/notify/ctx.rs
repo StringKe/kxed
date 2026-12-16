@@ -1,5 +1,6 @@
 use crate::notify::inbox::Notifications;
 use crate::notify::send::Notify;
+use crate::notify::send_many::NotifyMany;
 use crate::notify::store::NotifyStore;
 use crate::notify::{Notification, NotifyError, Recipient};
 use kxed_core::AppCtx;
@@ -13,6 +14,13 @@ pub trait AppCtxNotify {
     fn notify<N: Notification>(&self, to: impl Into<Recipient>, notification: N)
         -> Notify<'static>;
 
+    /// 向多个收件人批量发送同一通知，底层使用分块 multi-row INSERT 原子落库。
+    fn notify_many<R, I, N>(&self, recipients: I, notification: N) -> NotifyMany<'static>
+    where
+        R: Into<Recipient>,
+        I: IntoIterator<Item = R>,
+        N: Notification;
+
     /// `of` 的站内信：分页、未读数、标记已读与删除。
     fn notifications(&self, of: impl Into<Recipient>) -> Notifications;
 }
@@ -24,6 +32,15 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxNotify for C {
         notification: N,
     ) -> Notify<'static> {
         Notify::new(store(self.as_ref()), &to.into(), &notification)
+    }
+
+    fn notify_many<R, I, N>(&self, recipients: I, notification: N) -> NotifyMany<'static>
+    where
+        R: Into<Recipient>,
+        I: IntoIterator<Item = R>,
+        N: Notification,
+    {
+        NotifyMany::new(store(self.as_ref()), recipients, &notification)
     }
 
     fn notifications(&self, of: impl Into<Recipient>) -> Notifications {
