@@ -70,7 +70,12 @@ impl SqlDomainEventStore {
         let probe_list = probes(tables);
         let probe_refs: Vec<&str> = probe_list.iter().map(String::as_str).collect();
         if schema_current(db, &probe_refs, &[] as &[&str]).await? {
-            return Ok(());
+            return crate::domain_events::store::history_migration::ensure_history_indexes(
+                db,
+                sql_dialect,
+                tables,
+            )
+            .await;
         }
         execute_statements(db, &create_statements(sql_dialect, tables)).await
     }

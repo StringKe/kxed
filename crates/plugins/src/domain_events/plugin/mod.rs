@@ -26,6 +26,7 @@ use kxed_core::plugin::{
 use kxed_core::AppCtx;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Notify;
 
 /// 声明跨服务领域事件能力已注册的能力标记。
@@ -41,6 +42,9 @@ impl PluginCapability for DomainEventsCapability {
 pub struct DomainEventsPlugin {
     service_name: String,
     config_override: Option<DomainEventsConfig>,
+    max_attempts_override: Option<u32>,
+    base_backoff_override: Option<Duration>,
+    max_backoff_override: Option<Duration>,
     store_override: Option<Arc<dyn DomainEventStore>>,
     transport_override: Option<Arc<dyn DomainEventTransport>>,
     webhook_bridges: Vec<Arc<dyn WebhookBridge>>,
@@ -55,6 +59,9 @@ impl DomainEventsPlugin {
         Self {
             service_name: service_name.into(),
             config_override: None,
+            max_attempts_override: None,
+            base_backoff_override: None,
+            max_backoff_override: None,
             store_override: None,
             transport_override: None,
             webhook_bridges: Vec::new(),
@@ -88,6 +95,42 @@ impl DomainEventsPlugin {
     #[must_use]
     pub fn with_config(mut self, config: DomainEventsConfig) -> Self {
         self.config_override = Some(config);
+        self
+    }
+
+    /// 覆写 Outbox 默认最大重试次数（不覆盖配置文件中的路由、轮询间隔等其他项）。
+    #[must_use]
+    pub fn with_max_attempts(mut self, max_attempts: u32) -> Self {
+        self.max_attempts_override = Some(max_attempts);
+        self
+    }
+
+    /// 覆写 Outbox 重试初始退避与退避上限（不覆盖配置文件中的其他项）。
+    #[must_use]
+    pub fn with_backoff(mut self, base_backoff: Duration, max_backoff: Duration) -> Self {
+        self.base_backoff_override = Some(base_backoff);
+        self.max_backoff_override = Some(max_backoff);
+        self
+    }
+
+    /// 覆写 Outbox 重试退避上限（不覆盖配置文件中的其他项）。
+    #[must_use]
+    pub fn with_max_backoff(mut self, max_backoff: Duration) -> Self {
+        self.max_backoff_override = Some(max_backoff);
+        self
+    }
+
+    /// 一次性覆写 Outbox 最大重试次数与退避区间（不覆盖配置文件中的其他项）。
+    #[must_use]
+    pub fn with_retry_policy(
+        mut self,
+        max_attempts: u32,
+        base_backoff: Duration,
+        max_backoff: Duration,
+    ) -> Self {
+        self.max_attempts_override = Some(max_attempts);
+        self.base_backoff_override = Some(base_backoff);
+        self.max_backoff_override = Some(max_backoff);
         self
     }
 
@@ -139,6 +182,15 @@ impl DomainEventsPlugin {
                 Err(_) => DomainEventsConfig::default(),
             },
         };
+        if let Some(max_attempts) = self.max_attempts_override {
+            cfg.max_attempts = max_attempts;
+        }
+        if let Some(base_backoff) = self.base_backoff_override {
+            cfg.base_backoff = base_backoff;
+        }
+        if let Some(max_backoff) = self.max_backoff_override {
+            cfg.max_backoff = max_backoff;
+        }
         for (event_name, routes) in &self.extra_routes {
             cfg.routes
                 .entry(event_name.clone())

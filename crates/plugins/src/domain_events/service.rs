@@ -1,6 +1,7 @@
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::DomainEventDispatcher;
 use crate::domain_events::error::DomainEventError;
+use crate::domain_events::history::{OutboxHistoryPage, OutboxHistoryQuery};
 use crate::domain_events::relay::OutboxRelay;
 #[cfg(feature = "domain-events-sql")]
 use crate::domain_events::store::insert_outbox_in_tx_with_table;
@@ -60,6 +61,29 @@ impl DomainEvents {
 
     pub fn source_service(&self) -> Result<&str, DomainEventError> {
         Ok(self.require()?.service_name.as_str())
+    }
+
+    /// 返回当前生效的默认 Outbox 最大投递尝试次数。
+    pub fn max_attempts(&self) -> Result<u32, DomainEventError> {
+        Ok(self.require()?.config.max_attempts)
+    }
+
+    /// 返回当前生效的 `[domain_events]` 运行配置只读引用。
+    pub fn config(&self) -> Result<&DomainEventsConfig, DomainEventError> {
+        Ok(self.require()?.config.as_ref())
+    }
+
+    /// 只读分页查询历史 Outbox 事件（支持事件名、状态、时间半开区间 `[from, to)`、实体键前缀与游标分页），供对账补漏与只读拉取使用。
+    pub async fn query_history(
+        &self,
+        mut query: OutboxHistoryQuery,
+    ) -> Result<OutboxHistoryPage, DomainEventError> {
+        let inner = self.require()?;
+        if query.limit.is_none() {
+            query.limit = Some(inner.config.default_replay_limit);
+        }
+        let _ = query.clone().normalize(inner.config.default_replay_limit)?;
+        inner.store.query_outbox_history(query).await
     }
 
     /// 在业务数据库事务内原子写入 Outbox 记录（默认元数据）；事务回滚则事件一起消失。

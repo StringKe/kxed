@@ -11,8 +11,9 @@ pub use kxed_plugins::domain_events::{
 pub use kxed_plugins::domain_events::{
     store, AppCtxDomainEvents, BridgedTransport, DomainEventDispatcher, DomainEventEnvelope,
     DomainEventError, DomainEventRoute, DomainEventStore, DomainEventTables, DomainEventTransport,
-    DomainEvents, DomainEventsCapability, DomainEventsConfig, DomainEventsPlugin, InboxCommit,
-    InboxOutcome, MemoryDomainEventStore, NewOutboxRecord, NoopTransport, OutboxMeta, OutboxRecord,
-    OutboxRelay, OutboxStatus, RelayTickReport, ReplayReport, ReplayRequest, SubscriptionRegistry,
-    VersionedKey, WatermarkRecord, WebhookBridge, MESH_RPC_REPLAY, MESH_TOPIC_EVENT,
+    DomainEvents, DomainEventsCapability, DomainEventsConfig, DomainEventsPlugin, HistoryCursor,
+    InboxCommit, InboxOutcome, MemoryDomainEventStore, NewOutboxRecord, NoopTransport,
+    OutboxHistoryPage, OutboxHistoryQuery, OutboxMeta, OutboxRecord, OutboxRelay, OutboxStatus,
+    RelayTickReport, ReplayReport, ReplayRequest, SubscriptionRegistry, VersionedKey,
+    WatermarkRecord, WebhookBridge, MAX_HISTORY_QUERY_LIMIT, MESH_RPC_REPLAY, MESH_TOPIC_EVENT,
 };

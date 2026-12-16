@@ -48,7 +48,7 @@
 | WebhookAttemptRecord、WebhookDeliveryStatus、WebhookBackoffPolicy、OutboxTickReport | 记录投递状态、退避策略和轮询结果 | [SPEC 加密与签名](SPEC.md#加密与签名) |
 | WebhookDeliveryRequest、WebhookDeliveryResponse、WebhookTransport、WebhookTransportError、WebhookOutboxError | 定义传输接口、响应和错误 | [SPEC 加密与签名](SPEC.md#加密与签名) |
 | DomainEventsPlugin、DomainEventsConfig、DomainEventsCapability、AppCtxDomainEvents、DomainEvents、DomainEventError | 注册领域事件插件，读取配置和上下文 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
-| OutboxRelay、DomainEventDispatcher、SubscriptionRegistry | 分派事件并匹配订阅者 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
+| OutboxRelay、DomainEventDispatcher、SubscriptionRegistry、HistoryCursor、OutboxHistoryQuery、OutboxHistoryPage、MAX_HISTORY_QUERY_LIMIT | 分派领域事件、匹配订阅者与按游标只读拉取历史事件对账 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
 | DomainEventStore、MemoryDomainEventStore、SqlDomainEventStore、domain_events_migrations、insert_outbox_in_tx | 在提交业务事务时写入待发送的事件 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
 | DomainEventTransport、MeshDomainEventTransport、BridgedTransport、NoopTransport、WebhookBridge | 选择事件传输方式，可桥接到 Mesh 或 Webhook | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
 | DomainEventEnvelope、DomainEventRoute、NewOutboxRecord、OutboxMeta、OutboxRecord、OutboxStatus | 记录事件、路由和发件箱状态 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |

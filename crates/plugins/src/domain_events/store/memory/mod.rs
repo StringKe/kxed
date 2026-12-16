@@ -1,5 +1,8 @@
+mod history;
+
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::{is_stale_version, DomainEventStore, InboxCommit};
+use crate::domain_events::history::{OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT};
+use crate::domain_events::store::{DomainEventStore, InboxCommit};
 use crate::domain_events::types::{
     InboxOutcome, NewOutboxRecord, OutboxRecord, OutboxStatus, WatermarkRecord,
 };
@@ -9,11 +12,11 @@ use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 struct MemoryState {
-    next_id: i64,
-    outbox: BTreeMap<i64, OutboxRecord>,
+    pub(super) next_id: i64,
+    pub(super) outbox: BTreeMap<i64, OutboxRecord>,
     event_id_index: HashMap<String, i64>,
-    inbox: HashMap<(String, String, String), InboxOutcome>,
-    watermarks: HashMap<(String, String), WatermarkRecord>,
+    pub(super) inbox: HashMap<(String, String, String), InboxOutcome>,
+    pub(super) watermarks: HashMap<(String, String), WatermarkRecord>,
 }
 
 /// 纯内存领域事件存储，供无数据库场景与确定性单元测试使用。
@@ -260,6 +263,16 @@ impl DomainEventStore for MemoryDomainEventStore {
         })
     }
 
+    fn query_outbox_history(
+        &self,
+        query: OutboxHistoryQuery,
+    ) -> BoxFuture<'_, Result<OutboxHistoryPage, DomainEventError>> {
+        Box::pin(async move {
+            let normalized = query.normalize(MAX_HISTORY_QUERY_LIMIT)?;
+            Ok(history::query_memory_history(&self.state.lock(), &normalized))
+        })
+    }
+
     fn has_inbox_event(
         &self,
         consumer_group: &str,
@@ -284,43 +297,7 @@ impl DomainEventStore for MemoryDomainEventStore {
     }
 
     fn commit_inbox(&self, commit: InboxCommit) -> BoxFuture<'_, Result<bool, DomainEventError>> {
-        Box::pin(async move {
-            let mut state = self.state.lock();
-            let inbox_key = (
-                commit.consumer_group.clone(),
-                commit.source_service,
-                commit.event_id,
-            );
-            if state.inbox.contains_key(&inbox_key) {
-                return Ok(false);
-            }
-            state.inbox.insert(inbox_key, commit.outcome);
-            if commit.outcome == InboxOutcome::Processed {
-                if let Some(vk) = commit.versioned_key {
-                    let wm_key = (commit.consumer_group.clone(), vk.entity_key.clone());
-                    let should_update = match state.watermarks.get(&wm_key) {
-                        None => true,
-                        Some(_) if vk.force_override => true,
-                        Some(existing) => {
-                            !is_stale_version(vk.schema_version, vk.source_updated_at_ms, existing)
-                        }
-                    };
-                    if should_update {
-                        state.watermarks.insert(
-                            wm_key,
-                            WatermarkRecord {
-                                consumer_group: commit.consumer_group,
-                                entity_key: vk.entity_key,
-                                schema_version: vk.schema_version,
-                                source_updated_at_ms: vk.source_updated_at_ms,
-                                updated_at_ms: commit.processed_at_ms,
-                            },
-                        );
-                    }
-                }
-            }
-            Ok(true)
-        })
+        Box::pin(async move { Ok(history::commit_memory_inbox(&mut self.state.lock(), commit)) })
     }
 }
 

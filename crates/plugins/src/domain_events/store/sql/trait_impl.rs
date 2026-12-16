@@ -2,6 +2,8 @@ use super::{
     claim_outbox_sql, insert_outbox_in_tx_with_table, surrender_leases_sql, SqlDomainEventStore,
 };
 use crate::domain_events::error::DomainEventError;
+use crate::domain_events::history::{OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT};
+use crate::domain_events::store::sql_history::query_outbox_history_sql;
 use crate::domain_events::store::sql_inbox::{
     commit_inbox_sql, execute_inbox_tx_sql, get_watermark_sql, has_inbox_sql,
 };
@@ -168,6 +170,16 @@ impl DomainEventStore for SqlDomainEventStore {
                 limit,
             )
             .await
+        })
+    }
+
+    fn query_outbox_history(
+        &self,
+        query: OutboxHistoryQuery,
+    ) -> BoxFuture<'_, Result<OutboxHistoryPage, DomainEventError>> {
+        Box::pin(async move {
+            let normalized = query.normalize(MAX_HISTORY_QUERY_LIMIT)?;
+            query_outbox_history_sql(&self.db, &self.tables.outbox, &normalized).await
         })
     }
 

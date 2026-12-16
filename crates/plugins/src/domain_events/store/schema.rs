@@ -21,10 +21,17 @@ pub fn domain_events_migrations_with_tables(
     } else {
         format!("m20261208_000001_{}", tables.outbox)
     };
-    vec![Box::new(DomainEventsTablesMigration {
-        migration_name,
-        tables,
-    })]
+    let history_migration =
+        crate::domain_events::store::history_migration::DomainEventsHistoryIndexMigration::new(
+            tables.clone(),
+        );
+    vec![
+        Box::new(DomainEventsTablesMigration {
+            migration_name,
+            tables,
+        }),
+        Box::new(history_migration),
+    ]
 }
 
 struct DomainEventsTablesMigration {
@@ -200,12 +207,12 @@ mod tests {
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let stmts = create_statements(dialect, &defaults);
-            assert_eq!(stmts.len(), 7, "{dialect:?}");
+            assert_eq!(stmts.len(), 8, "{dialect:?}");
             assert!(stmts[3..]
                 .iter()
                 .all(|s| s.starts_with("CREATE INDEX IF NOT EXISTS")));
         }
-        assert_eq!(domain_events_migrations().len(), 1);
+        assert_eq!(domain_events_migrations().len(), 2);
     }
 
     #[test]

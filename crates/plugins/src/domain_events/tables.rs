@@ -64,32 +64,44 @@ impl DomainEventTables {
     }
 
     #[cfg(feature = "domain-events-sql")]
-    pub(crate) fn outbox_indexes(&self) -> [(String, &'static str); 3] {
+    pub(crate) fn outbox_replay_index(&self) -> String {
         if self.outbox == DOMAIN_OUTBOX_TABLE {
-            [
-                (
-                    "kxed_domain_outbox_claim".to_owned(),
-                    "status, next_attempt_at_ms, lease_until_ms, id",
-                ),
-                ("kxed_domain_outbox_owner".to_owned(), "lease_owner"),
-                (
-                    "kxed_domain_outbox_replay".to_owned(),
-                    "status, event_name, occurred_at_ms, id",
-                ),
-            ]
+            "kxed_domain_outbox_replay".to_owned()
         } else {
-            [
-                (
-                    derived_index_name(&self.outbox, "claim"),
-                    "status, next_attempt_at_ms, lease_until_ms, id",
-                ),
-                (derived_index_name(&self.outbox, "owner"), "lease_owner"),
-                (
-                    derived_index_name(&self.outbox, "replay"),
-                    "status, event_name, occurred_at_ms, id",
-                ),
-            ]
+            derived_index_name(&self.outbox, "replay")
         }
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn outbox_history_index(&self) -> String {
+        if self.outbox == DOMAIN_OUTBOX_TABLE {
+            "kxed_domain_outbox_history".to_owned()
+        } else {
+            derived_index_name(&self.outbox, "history")
+        }
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn outbox_indexes(&self) -> [(String, &'static str); 4] {
+        let claim = if self.outbox == DOMAIN_OUTBOX_TABLE {
+            "kxed_domain_outbox_claim".to_owned()
+        } else {
+            derived_index_name(&self.outbox, "claim")
+        };
+        let owner = if self.outbox == DOMAIN_OUTBOX_TABLE {
+            "kxed_domain_outbox_owner".to_owned()
+        } else {
+            derived_index_name(&self.outbox, "owner")
+        };
+        [
+            (claim, "status, next_attempt_at_ms, lease_until_ms, id"),
+            (owner, "lease_owner"),
+            (
+                self.outbox_replay_index(),
+                "status, event_name, occurred_at_ms, id",
+            ),
+            (self.outbox_history_index(), "event_name, occurred_at_ms, id"),
+        ]
     }
 
     #[cfg(feature = "domain-events-sql")]

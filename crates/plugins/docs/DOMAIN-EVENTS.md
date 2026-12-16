@@ -134,6 +134,6 @@ let report = ctx
 
 ## 重试与重放
 
-- 多实例按租约领取待发事件。接收方离线或处理失败时退避重试，租约过期可重新领取。超过尝试次数后查死信。
+- 多实例按租约领取待发事件。接收方离线或处理失败时退避重试，租约过期可重新领取。可通过 `DomainEventsPlugin::with_max_attempts` / `with_backoff` / `with_max_backoff` / `with_retry_policy` 单独覆写重试策略而不覆盖配置文件中的路由等字段。超过尝试次数后查死信。
 - 消费端按 `(consumer_group, source_service, event_id)` 去重，按 `(consumer_group, entity_key)` 比较版本和更新时间，避免旧事件覆盖新状态。
-- 按事件名、时间范围和消费组重放已发送事件。跨服务用 Mesh 的 `_kxed.domain_event.replay.v1`。
+- 按事件名、时间范围和消费组重放已发送事件（跨服务用 Mesh 的 `_kxed.domain_event.replay.v1`）；下游对账补漏可直接调用只读游标接口 `ctx.domain_events().query_history(OutboxHistoryQuery { .. })`，配套在线索引迁移 `m20261216_000001_*_history_index` 在 TiDB 上异步加索引不锁表。

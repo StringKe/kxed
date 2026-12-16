@@ -1,8 +1,12 @@
+#[cfg(feature = "domain-events-sql")]
+mod history_migration;
 mod memory;
 #[cfg(feature = "domain-events-sql")]
 mod schema;
 #[cfg(feature = "domain-events-sql")]
 mod sql;
+#[cfg(feature = "domain-events-sql")]
+mod sql_history;
 #[cfg(feature = "domain-events-sql")]
 mod sql_inbox;
 #[cfg(feature = "domain-events-sql")]
@@ -18,6 +22,7 @@ pub use schema::{
 pub use sql::{insert_outbox_in_tx, insert_outbox_in_tx_with_table, SqlDomainEventStore};
 
 use crate::domain_events::error::DomainEventError;
+use crate::domain_events::history::{OutboxHistoryPage, OutboxHistoryQuery};
 #[cfg(feature = "domain-events-sql")]
 use crate::domain_events::types::DomainEventEnvelope;
 use crate::domain_events::types::{
@@ -109,6 +114,15 @@ pub trait DomainEventStore: Send + Sync {
         to_occurred_at_ms: Option<i64>,
         limit: u32,
     ) -> BoxFuture<'_, Result<Vec<OutboxRecord>, DomainEventError>>;
+
+    /// 按事件名、状态、发生时间区间、实体键前缀与游标只读分页查询历史 Outbox 事件。
+    fn query_outbox_history(
+        &self,
+        query: OutboxHistoryQuery,
+    ) -> BoxFuture<'_, Result<OutboxHistoryPage, DomainEventError>> {
+        let _ = query;
+        Box::pin(async { Err(DomainEventError::Unavailable) })
+    }
 
     fn has_inbox_event(
         &self,

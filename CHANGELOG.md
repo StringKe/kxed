@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **DomainEvents 只读历史对账查询 API、在线历史索引迁移与重试退避覆写（`kxed-plugins`、`kxed`：`domain-events`）**。
+  - 新增 `HistoryCursor`、`OutboxHistoryQuery`、`OutboxHistoryPage`、`MAX_HISTORY_QUERY_LIMIT` 与 `DomainEvents::query_history` / `DomainEventStore::query_outbox_history`，支持按 `event_name`、状态集合、`include_dead_letter`、`[from_occurred_at_ms, to_occurred_at_ms)` 半开时间窗口、`entity_key_prefixes`（自动转义通配符防误匹配）及 `(occurred_at_ms, id)` 游标只读分页拉取历史事件。
+  - 新增在线增量索引迁移 `m20261216_000001_kxed_domain_events_history_index`（自定义表名为 `m20261216_000001_<outbox>_history_index`），为存量 Outbox 表幂等补齐 `(status, event_name, occurred_at_ms, id)` 与 `(event_name, occurred_at_ms, id)` 索引（TiDB 原生在线加索引不锁表）。
+  - `DomainEventsPlugin` 新增 `with_max_attempts`、`with_backoff`、`with_max_backoff`、`with_retry_policy`（仅覆写重试参数不覆盖 TOML 其他配置）；`DomainEvents` 新增 `max_attempts()` 与 `config()` 只读读取，并补充 `max_backoff > 0` 与 `base_backoff <= max_backoff` 配置校验。
+
 - **时间工具增强：IANA 业务日切分、RFC 9110 HTTP-date 与微秒级 RFC 3339 互转（`kxed-utils`）**。`kxed::utils::time` 新增 `BusinessDay`（基于 IANA 时区的日期串/紧凑日期码/夏令时安全起止区间/同日判定，非法时区返回 `TimeError::InvalidTimeZone`）、`format_http_date` / `format_http_date_unix_secs` / `parse_http_date`（复用 `httpdate`），以及 `now_unix_micros_i64`、`truncate_micros`、`system_time_{to,from}_unix_{secs,micros}`、严格 `parse_rfc3339`、`format_rfc3339_utc` 与 `format_rfc3339_utc_secs`。
 
 - **`SeaOrmStore` 自定义筛选、分页批量富化与 SQL `LIKE` 转义辅助（`kxed-livecell`：`fly-seaorm`、`sdui`）**。

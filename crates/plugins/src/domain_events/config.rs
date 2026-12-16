@@ -95,6 +95,18 @@ impl ConfigSection for DomainEventsConfig {
                 "max_attempts must be greater than 0",
             ));
         }
+        if self.max_backoff.is_zero() {
+            return Err(ConfigError::section(
+                Self::NAMESPACE,
+                "max_backoff must be greater than 0",
+            ));
+        }
+        if self.base_backoff > self.max_backoff {
+            return Err(ConfigError::section(
+                Self::NAMESPACE,
+                "base_backoff must not exceed max_backoff",
+            ));
+        }
         if self.lease_duration.is_zero() {
             return Err(ConfigError::section(
                 Self::NAMESPACE,

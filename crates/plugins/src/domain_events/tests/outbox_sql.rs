@@ -158,7 +158,7 @@ async fn single_clean_migration_includes_trace_columns_and_round_trips() {
         }
     }
 
-    assert_eq!(domain_events_migrations().len(), 1);
+    assert_eq!(domain_events_migrations().len(), 2);
 
     let mut opts = ConnectOptions::new("sqlite::memory:");
     opts.max_connections(1).min_connections(1);
