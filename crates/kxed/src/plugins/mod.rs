@@ -27,6 +27,10 @@ pub mod client_meta;
 #[cfg_attr(docsrs, doc(cfg(feature = "consensus")))]
 pub mod consensus;
 
+#[cfg(feature = "debug-bar")]
+#[cfg_attr(docsrs, doc(cfg(feature = "debug-bar")))]
+pub mod debug_bar;
+
 #[cfg(feature = "delivery")]
 #[cfg_attr(docsrs, doc(cfg(feature = "delivery")))]
 pub mod delivery;

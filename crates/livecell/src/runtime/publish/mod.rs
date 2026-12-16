@@ -37,6 +37,7 @@ impl LivecellRuntime {
         message.check()?;
         let queued = self.dispatch_local(Arc::new(message.clone()));
         self.inner.relay_publish(&message);
+        super::trace::record_push(&message.topic, &message.name, queued);
         Ok(queued)
     }
 

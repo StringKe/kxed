@@ -82,10 +82,25 @@ pub(super) fn encode_response(
     config: &LivecellLimits,
 ) -> Result<Vec<u8>, RuntimeError> {
     response_fields(response, config)?;
-    let encoded = serde_json::to_vec(response)
+    let mut encoded = serde_json::to_vec(response)
         .map_err(|error| RuntimeError::Serialization(error.to_string()))?;
+    if let Some(session) = kxed_core::debug_trace::current_session() {
+        append_debug_trace_id(&mut encoded, session.trace_id());
+    }
     check_len(encoded.len(), response_limit(config), "response bytes")?;
     Ok(encoded)
+}
+
+fn append_debug_trace_id(encoded: &mut Vec<u8>, trace_id: &str) {
+    if encoded.last() != Some(&b'}') || trace_id.is_empty() {
+        return;
+    }
+    if let Ok(quoted) = serde_json::to_string(trace_id) {
+        encoded.pop();
+        encoded.extend_from_slice(b",\"debug_trace_id\":");
+        encoded.extend_from_slice(quoted.as_bytes());
+        encoded.push(b'}');
+    }
 }
 
 fn response_fields(response: &ServerMessage, config: &LivecellLimits) -> Result<(), RuntimeError> {

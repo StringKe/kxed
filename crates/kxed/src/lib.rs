@@ -73,7 +73,7 @@ pub use app::builder::App;
     feature = "seaorm-sqlite"
 )))]
 pub use kxed_core::audit;
-pub use kxed_core::{auth, crypto, report, trace, AppCtx, CallFailure, TraceContext};
+pub use kxed_core::{auth, crypto, debug_trace, report, trace, AppCtx, CallFailure, TraceContext};
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",

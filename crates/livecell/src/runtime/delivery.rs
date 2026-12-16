@@ -17,6 +17,7 @@ pub(super) fn merged_descriptors(
         }
         normalize_descriptors(&mut descriptors);
     }
+    super::trace::record_resource(descriptors.len());
     descriptors
 }
 

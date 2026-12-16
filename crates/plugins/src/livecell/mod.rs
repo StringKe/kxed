@@ -118,6 +118,7 @@ mod session_cookie;
 mod shutdown;
 mod socket;
 mod sse;
+mod trace;
 mod sweep;
 pub(crate) use crate::sync;
 #[cfg(all(test, feature = "livecell-fly"))]

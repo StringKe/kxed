@@ -94,6 +94,15 @@ impl PluginRun {
         crate::plugin::ProcessLocalProbe::from_state(&self.state)
     }
 
+    /// 在 `start` 或 `ready` 阶段向 [`crate::debug_trace::TraceRegistry`] 补充注册 trace 面板与聚合器。
+    pub fn register_trace_contributor(
+        &self,
+        contributor: Arc<dyn crate::debug_trace::TraceContributor>,
+    ) -> PluginResult {
+        crate::debug_trace::TraceRegistry::for_state(&self.state)?.register(contributor);
+        Ok(())
+    }
+
     pub fn health(&self) -> PluginHealth {
         self.health.clone()
     }

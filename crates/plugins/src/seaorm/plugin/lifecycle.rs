@@ -10,8 +10,8 @@ use crate::seaorm::{DatabaseCapability, DatabaseConfig};
 use kxed_core::audit::AuditConfig;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    HealthGate, HealthVerdict, Plugin, PluginDeclaration, PluginError, PluginHealth, PluginResult,
-    PluginRun, PluginStop, PluginStopToken, ProcessLocalProbe,
+    HealthGate, HealthVerdict, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginHealth,
+    PluginResult, PluginRun, PluginStop, PluginStopToken, ProcessLocalProbe,
 };
 use kxed_core::ExposeSecret as _;
 use sea_orm::{Database, DatabaseConnection};
@@ -29,6 +29,10 @@ impl Plugin for SeaOrmPlugin {
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         probe.config::<DatabaseConfig>()?;
         check_entities(probe.config::<AuditConfig>()?.actor_id_kind())
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::seaorm::trace::SeaOrmTraceContributor))
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {

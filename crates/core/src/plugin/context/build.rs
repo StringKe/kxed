@@ -43,6 +43,15 @@ impl PluginBuild {
         crate::plugin::ProcessLocalProbe::from_state(&self.state)
     }
 
+    /// 向进程内 [`crate::debug_trace::TraceRegistry`] 注册本插件自报的 trace 面板与聚合器。
+    pub fn register_trace_contributor(
+        &mut self,
+        contributor: Arc<dyn crate::debug_trace::TraceContributor>,
+    ) -> PluginResult {
+        crate::debug_trace::TraceRegistry::for_state(&self.state)?.register(contributor);
+        Ok(())
+    }
+
     pub(crate) fn new(plugin: &'static str, state: AppState) -> Self {
         Self { plugin, state }
     }

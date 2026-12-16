@@ -186,6 +186,7 @@ features!(
     "delivery",
     "delivery-sql",
     "consensus",
+    "debug-bar",
     "domain-events",
     "domain-events-sql",
     "domain-events-mesh",

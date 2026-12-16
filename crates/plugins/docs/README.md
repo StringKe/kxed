@@ -92,6 +92,7 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | [设置（`settings`）](SETTINGS.md) | `settings`、`settings-fly` | 管理运行时设置与[功能开关](FEATURES.md) |
 | [请求调试（`inspect`）](INSPECT.md) | `inspect` | 查慢请求、SQL 耗时和告警日志 |
+| [页面调试条（`debug_bar`）](DEBUG-BAR.md) | `debug-bar` | 页面嵌入式调试条与插件自报全链路 trace 聚合 |
 
 主包还提供[复式账本](../../ledger/docs/LEDGER.md)（`ledger`）、[电子表格](SPREADSHEET.md)（`spreadsheet`）和[抽签](DRAW.md)（`utils-draw`）。
 

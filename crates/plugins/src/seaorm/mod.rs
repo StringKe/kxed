@@ -30,6 +30,7 @@ pub mod tenant;
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
 pub mod tidb;
+mod trace;
 mod translatable;
 
 #[cfg(feature = "seaorm-object-store")]

@@ -70,6 +70,7 @@ impl LivecellRuntime {
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
         let component = unwind::guarded_sync(|| (matched.factory)())
             .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
+        let pattern = matched.pattern.clone();
         let ctx = MountCtx::new(
             path,
             matched.pattern,
@@ -90,6 +91,7 @@ impl LivecellRuntime {
             turn.recovery,
         ));
         let mut ctx = ctx;
+        let mount_started = std::time::Instant::now();
         let mut pending = Requeue::new(&self.inner, page.clone(), component);
         let mounted = tokio::time::timeout_at(
             turn.deadline,
@@ -100,6 +102,7 @@ impl LivecellRuntime {
             ),
         )
         .await;
+        let mount_us = u64::try_from(mount_started.elapsed().as_micros()).unwrap_or(u64::MAX);
         let component = pending.into_component();
         // 超时的组件多半也卡在 drop：同步交给释放队列，所在命令的期限不会在这之后先把它截断。
         let Ok(mounted) = mounted else {
@@ -120,6 +123,7 @@ impl LivecellRuntime {
         let mut sensitive = BTreeSet::new();
         let mut collections = Default::default();
         let language = self.inner.language(turn.locale.clone());
+        let render_started = std::time::Instant::now();
         let mut reactive = ScopedRuntime::with_limits(self.inner.config.reactive_limits());
         let rendered = unwind::guarded_sync(|| {
             let chrome = crate::PageChrome::capture(&component);
@@ -148,7 +152,17 @@ impl LivecellRuntime {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Component(mount_panic(path, "render")));
         };
+        let render_us = super::trace::elapsed_us(render_started);
         let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
+        super::trace::record_mount(
+            path,
+            &pattern,
+            mount_us,
+            render_us,
+            rendered.html.len(),
+            descriptors.len(),
+            topics.len(),
+        );
         if let Err(error) = self
             .inner
             .check_html(&rendered.html)

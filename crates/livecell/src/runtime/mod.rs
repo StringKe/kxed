@@ -43,6 +43,7 @@ mod retired;
 mod retiring;
 mod routes;
 mod session;
+mod trace;
 mod topics;
 mod unwind;
 mod upload;

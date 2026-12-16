@@ -105,11 +105,13 @@ impl App {
             Ok(format) if !format.trim().is_empty() => format.parse()?,
             _ => LogFormat::Text,
         };
-        #[cfg_attr(not(feature = "inspect"), allow(unused_mut))]
+        #[cfg_attr(not(any(feature = "inspect", feature = "debug-bar")), allow(unused_mut))]
         let mut layers = filtered_layers(&directives, format, std::io::stderr, layers)?;
         // 启动档命令同样启动 `InspectPlugin`，与服务进程装同一组层，它不会因找不到 Layer 而告警。
         #[cfg(feature = "inspect")]
         layers.push(Box::new(kxed_plugins::inspect::layer()));
+        #[cfg(feature = "debug-bar")]
+        layers.push(Box::new(kxed_plugins::debug_bar::layer()));
         install_layers(layers)?;
         Ok(())
     }

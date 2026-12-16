@@ -42,6 +42,10 @@ export class HttpChannel {
 
   private async request(init: RequestInit) {
     const response = await fetch(this.endpoint(), init)
+    const debugTraceId = response.headers?.get('x-kxed-debug-id')?.trim()
+    if (debugTraceId && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('kxed:debug-trace', { detail: { id: debugTraceId, transport: 'http' } }))
+    }
     if (!response.ok) {
       const retryAfter = response.headers?.get('retry-after') ?? null
       const headerRequestId = response.headers?.get('x-request-id')?.trim() || ''

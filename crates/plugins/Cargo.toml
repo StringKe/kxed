@@ -186,6 +186,25 @@ delivery = [
     "dep:tokio",
     "dep:tracing",
 ]
+debug-bar = [
+    "dep:axum",
+    "dep:blake3",
+    "dep:bytes",
+    "dep:const-hex",
+    "dep:http-body-util",
+    "dep:kxed-duration",
+    "dep:kxed-i18n",
+    "dep:parking_lot",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:subtle",
+    "dep:tokio",
+    "dep:tower",
+    "dep:tracing",
+    "dep:tracing-subscriber",
+    "dep:uuid",
+    "uuid/v4",
+]
 delivery-sql = [
     "delivery",
     "seaorm",

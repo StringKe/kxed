@@ -14,6 +14,7 @@ impl LivecellRuntime {
         assets: &crate::Assets,
         view_assets: &mut AssetCollector,
     ) -> Effect {
+        let render_started = std::time::Instant::now();
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let mut collections = Default::default();
         let language = self.inner.language(state.locale.clone());
@@ -33,6 +34,8 @@ impl LivecellRuntime {
                 push_transport: state.push_transport,
             },
         );
+        let render_us = crate::runtime::trace::elapsed_us(render_started);
+        crate::runtime::trace::record_event_render(page, state.revision, rendered.html.len(), render_us);
         state.sensitive = known_sensitive;
         if !collections.is_empty() || !state.collections.is_empty() {
             state.collections = std::sync::Arc::new(collections);
@@ -125,6 +128,7 @@ fn commit_patch_frame(
         templates: Vec::new(),
         ops,
     };
+    crate::runtime::trace::record_diff_patch(frame.ops.len(), html.len(), next_seq.into(), 0);
     let descriptors = crate::runtime::delivery::merged_descriptors(assets, &[view_assets]);
     state.patch_history.push(frame.clone(), descriptors);
     state.last_html = Some(html);
@@ -140,6 +144,7 @@ fn fallback_morph(
     html: String,
     keep_snapshot_baseline: bool,
 ) -> Effect {
+    crate::runtime::trace::record_diff_morph(html.len(), 0);
     let epoch = state.advance_render_epoch();
     if keep_snapshot_baseline {
         state.snapshot_epoch = Some(epoch);

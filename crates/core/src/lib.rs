@@ -14,6 +14,7 @@ mod ctx;
 #[cfg(test)]
 mod ctx_tests;
 pub mod database;
+pub mod debug_trace;
 mod execution;
 pub mod fs_watch;
 mod handler;
