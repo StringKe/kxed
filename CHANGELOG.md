@@ -308,6 +308,13 @@
 
 - **Livecell 按钮加载态、图标 section 与行内档位照 Mantine Button（`kxed-livecell`：`sdui`）**。忙碌超过 `--kxed-delay-busy` 后，按钮的文字与图标变透明、宽度不变，正中叠一个加载圈：Button 边长为按钮高度的 1/1.8，ActionIcon 为方块边长的 0.55，环宽为边长的 1/8，颜色取按钮文字色，转一圈 1.2s（减少动态效果时 2.4s）；按钮上另加一层亮色白、暗色黑的 15% 遮罩（新增 `--kxed-loading-overlay`、`--kxed-loop-loader`）。加载圈不再挤在文字前面。带图标的一侧内边距收到 2/3，图标与文字间距为 `--kxed-spacing-xs`（10px）；图标 span 带 `data-position="start"` 或 `"end"`。表格行内按钮与 SDUI 自带的行内控件（上移、下移等）不再由 `tables.css` 改写高度、内边距与字号，统一取位置默认的 compact-xs 档（22px），行内控件写出 `data-kxed-size="compact-xs"`。Fly 列表行内的删除键改为 subtle 红色，确认气泡里的确认键仍为实心红。
 
+- **Livecell 批量操作条取页头的位置默认，危险色动作在 default 位置改取 outline（`kxed-livecell`：`sdui`、`fly`）**。`ActionBar` 里没写变体与尺寸的批量动作（含 Fly 资源批量动作）从 filled 改为 default 变体 sm 36px，只有图标的为 input-sm ActionIcon。页头与批量操作条这类默认 `Default` 的位置上，写了 `Color::Danger` 却没写变体的动作改画 red outline，以前是不带颜色的中性按钮。危险动作只认 `Color::Danger`，框架不按动作名推断。
+
+  | 旧外观 | 新外观 | 要保持旧外观 |
+  | --- | --- | --- |
+  | 页头、`ActionBar` 里只写 `.color(Color::Danger)` 的动作：灰色 default | red outline | 显式写 `.variant_default()` |
+  | `ActionBar` 里不写变体的批量动作：filled 36px | default 36px，危险色为 red outline | 显式写 `.variant(Variant::Filled)` |
+
 - **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。`Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明；表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。`copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。新增 i18n key `sdui-copied`。
 
   | 旧写法 | 新写法 |

@@ -63,6 +63,7 @@ macro_rules! action_chrome_builders {
                 self.chrome.badge_color = Some(color.into_closure());
                 self
             }
+            /// 危险动作只认 `Color::Danger`：红色、Fly 页头排到末尾与确认键配色都按它判断，不按动作名推断。
             pub fn color(
                 mut self,
                 color: impl $crate::sdui::IntoClosure<$crate::sdui::Color>,

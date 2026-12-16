@@ -1,5 +1,5 @@
 //! 对照页头与表格行内的按钮位置默认和显式优先：三个只读记录各按行授权两个动作，「查看」加两个动作刚好都平铺可见。
-//! 页头默认中性的 Default 变体，行内默认 Subtle 加 Sm；显式写的变体在两处都照画。只有图标的 Remind 画成 ActionIcon。
+//! 页头默认中性的 Default 变体（只写危险色的 Suspend 改取 Outline），行内默认 Subtle 加 Sm；显式写的变体在两处都照画。只有图标的 Remind 画成 ActionIcon。
 
 #[cfg(test)]
 mod tests;

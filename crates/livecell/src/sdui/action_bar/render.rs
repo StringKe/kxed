@@ -1,7 +1,7 @@
 //! ActionBar 的 DOM：`role="toolbar"` 外壳、`aria-live` 数量、全选与清除两个意图按钮、批量动作区。
 
 use super::{action_bar_style, ActionBar, ACTION_BAR, ACTION_BAR_ACTIONS, ACTION_BAR_COUNT};
-use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Variant};
+use crate::sdui::schema::{ClosureCtx, ElementKind, PositionDefault, Size, Variant};
 use crate::sdui::{
     push_assets, push_style, AttrBag, AttrBagExt, Color, Lazy, RenderSink, RenderSsr,
 };
@@ -39,7 +39,8 @@ pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
         write_intent_button(&bar.target, &Value::Array(Vec::new()), &clear, sink);
         if let Some(actions) = &bar.actions {
             let actions_body = Lazy::new(|s: &mut RenderSink<'_>| {
-                actions.get(rctx).render(rctx, s);
+                let actions_ctx = (*rctx).at_position(PositionDefault::ACTION_BAR);
+                actions.get(&actions_ctx).render(&actions_ctx, s);
             });
             crate::view! {
                 <div class={ACTION_BAR_ACTIONS.default_classes()}>{actions_body}</div>

@@ -42,7 +42,7 @@ fn page_moves_danger_actions_into_more_menu_when_overflowing() {
     assert!(folded.contains("Delete"), "{folded}");
 }
 
-/// 页头资源动作没写变体时取页头位置默认 default（只写颜色也是中性），显式写的变体照画。
+/// 页头资源动作没写变体时取页头位置默认 default，只写了危险色的改取 outline 留住红色，显式写的变体照画。
 #[test]
 fn header_actions_default_to_default_variant_and_explicit_variant_wins() {
     let mut state = ActionState::new(vec![
@@ -74,7 +74,7 @@ fn header_actions_default_to_default_variant_and_explicit_variant_wins() {
         html[start..end].to_owned()
     };
     let suspend = tag_of("Suspend");
-    assert!(suspend.contains("kxed-button-default"), "{suspend}");
+    assert!(suspend.contains("kxed-button-outline"), "{suspend}");
     assert!(!suspend.contains("data-kxed-size"), "{suspend}");
     let publish = tag_of("Publish");
     assert!(publish.contains("kxed-button-filled"), "{publish}");

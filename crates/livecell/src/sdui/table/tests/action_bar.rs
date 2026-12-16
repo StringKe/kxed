@@ -111,3 +111,21 @@ async fn bulk_actions_disable_by_count_and_confirm_before_running() {
     let two = floating(json!({"$table": {"users": {"selected": ["1", "2"]}}}));
     assert!(!tag_around(&two, "data-livecell-click=\"merge\"").contains(" disabled"));
 }
+
+#[tokio::test]
+async fn bulk_actions_take_the_toolbar_defaults_and_danger_stays_red() {
+    let state = users(2).await;
+    let html = render(
+        table(&state),
+        json!({"$table": {"users": {"selected": ["1", "2"]}}}),
+    );
+    let actions = &html[html.find("kxed-action-bar-actions").expect("actions")..];
+    let merge = tag_around(actions, "data-livecell-click=\"merge\"");
+    assert!(merge.contains("kxed-button-default"), "{merge}");
+    assert!(
+        !merge.contains("data-kxed-size"),
+        "默认 sm 档不写属性：{merge}"
+    );
+    let purge = tag_around(actions, "kxed-color-danger");
+    assert!(purge.contains("kxed-button-outline"), "{purge}");
+}

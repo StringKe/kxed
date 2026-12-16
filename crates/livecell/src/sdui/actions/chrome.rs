@@ -84,7 +84,9 @@ impl ActionChrome {
     pub fn resolved_variant(&self, ctx: &ClosureCtx<'_>) -> Variant {
         self.variant
             .get(ctx)
-            .or(ctx.position().map(|position| position.variant))
+            .or(ctx
+                .position()
+                .map(|position| position.variant_for(self.color.get(ctx))))
             .unwrap_or_default()
     }
 

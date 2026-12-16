@@ -105,6 +105,7 @@ impl Variant {
 }
 
 /// 位置给的按钮默认：渲染某个位置的容器经 `ClosureCtx::at_position` 写入，位置上直接摆放的按钮类控件没写变体或尺寸时取它，显式写的总是优先。浮层面板与菜单项不在这个位置上，渲染时清掉。
+/// 默认变体为 `Default` 的位置（页头、批量操作条）上，写了 `Color::Danger` 而没写变体的动作取 `Outline`，见 [`Self::variant_for`]。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PositionDefault {
     pub variant: Variant,
@@ -126,4 +127,15 @@ impl PositionDefault {
         size: Size::Sm,
         icon_size: Size::InputSm,
     };
+    /// 批量操作栏的动作区：和页头同是工具栏，取同一套默认，不比行内动作更重。
+    pub const ACTION_BAR: Self = Self::PAGE_HEADER;
+
+    /// 没写变体时取的变体。default 变体不带颜色，危险色动作在这里改取 outline，红色才留得住。
+    pub fn variant_for(self, color: crate::sdui::Color) -> Variant {
+        if self.variant == Variant::Default && color == crate::sdui::Color::Danger {
+            Variant::Outline
+        } else {
+            self.variant
+        }
+    }
 }

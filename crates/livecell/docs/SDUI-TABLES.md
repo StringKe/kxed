@@ -343,7 +343,7 @@ fn feed(source: SharedRecordSource) {
 
 ## 批量操作条
 
-`ActionBar` 在存在已选记录时展示已选计数、「全选」、「清除选择」与批量操作按钮。选中集合为空时不输出任何 DOM。
+`ActionBar` 在存在已选记录时展示已选计数、「全选」、「清除选择」与批量操作按钮。选中集合为空时不输出任何 DOM。批量操作按钮没写变体与尺寸时取和页头相同的位置默认（`Default`、sm 36px，危险色为 `Outline`，只有图标的为 input-sm ActionIcon）；「全选」「清除选择」为灰色 subtle sm。
 
 勾选表格任意行可在底部看到 `ActionBar`。
 

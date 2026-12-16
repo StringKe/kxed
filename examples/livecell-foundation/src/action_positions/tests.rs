@@ -61,7 +61,8 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
         .unwrap();
     let html = detail.html();
     let suspend = tag_of(html, "Suspend");
-    assert!(suspend.contains("kxed-button-default"), "{suspend}");
+    assert!(suspend.contains("kxed-button-outline"), "{suspend}");
+    assert!(suspend.contains("kxed-color-danger"), "{suspend}");
     let approve = tag_of(html, "Approve");
     assert!(approve.contains("kxed-button-light"), "{approve}");
     assert!(!html.contains(">Remind"), "第 2 行不放行 Remind");

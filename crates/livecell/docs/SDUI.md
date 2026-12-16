@@ -165,7 +165,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 控件 | xs | sm（默认） | md | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
 | Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | xs 12、sm 14、md 16、lg 18、xl 20，行高 1，字重 600 | lg 50、xl 60。左右内边距 xs 到 xl 为 14/18/22/26/32。紧凑档 compact-xs 到 compact-xl 高 22/26/30/34/40、内边距 7/8/10/12/14，字号同名档。高读 `--kxed-control-height-*`，内边距读 `--kxed-button-px-*`。筛选触发器读工具条 `--kxed-input-height` |
-| ActionIcon（`ActionIcon::make` 与 `hidden_label` 触发器） | 18 | 22 | 28 | 4 | 图标 xs、sm 14，md 16，lg、xl 20 | 默认 md；lg 34、xl 44，读 `--kxed-icon-button-*`。`Size::InputXs` 到 `InputXl` 为 30/36/42/50/60，与同名按钮、输入等高，图标 input-xs、input-sm 16，其余 20；紧凑档取同名常规档。位置默认：表格行内 subtle sm，页头 default input-sm |
+| ActionIcon（`ActionIcon::make` 与 `hidden_label` 触发器） | 18 | 22 | 28 | 4 | 图标 xs、sm 14，md 16，lg、xl 20 | 默认 md；lg 34、xl 44，读 `--kxed-icon-button-*`。`Size::InputXs` 到 `InputXl` 为 30/36/42/50/60，与同名按钮、输入等高，图标 input-xs、input-sm 16，其余 20；紧凑档取同名常规档。位置默认：表格行内 subtle sm，页头与批量操作条 default input-sm |
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput、搜索与账户输入 | 30 | 36 | 42 | 4 | xs 12/20、sm 14/22、md 16/24、lg 18、xl 20 | lg 50、xl 60。`box-sizing: border-box`，高度读 `--kxed-input-height`，左右内边距读 `--kxed-input-px`，为高度的 1/3 |
 | DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读字段外壳 `--kxed-input-height`。面板宽至少 17.5rem，不随触发框拉伸 |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | lg 50、xl 60。外壳内边距 4，选项高等于 control-height 减 8 |
@@ -230,9 +230,10 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 - **主次按钮与链接形态**
   - 按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`）的变体与颜色：`Variant` 取 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。什么都不写是主色实心按钮，中性按钮写 `.variant_default()`，单区最多一个主按钮。
   - 变体简写 `.variant_default()`、`.light()`、`.outline()`、`.subtle()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。
-  - 位置默认：没写变体或尺寸的按钮类控件按所在位置取默认，调用方显式写的总是照画，解析顺序是显式值、位置默认、`Filled` / `Sm`。表格行内（`Table::row_actions`、`ActionSet::row`、Fly 资源行内操作）默认 `CompactXs` 的 `Subtle`，颜色照调用方；页头动作区（`PageHeader`、`PageLayout` 页头、`ResourcePage`）默认 `Default`，页面主入口显式写 `Filled`。画成 ActionIcon 的控件另取位置的图标档：表格行内 `Sm`（22px），页头 `InputSm`（36px），都与同位置的按钮等高；不在位置上时默认 `Md`。默认跟位置走，不分控件类型，也不分 SDUI 与 Fly。
-  - 位置由渲染它的容器经 `ClosureCtx::at_position(PositionDefault::TABLE_ROW | PAGE_HEADER)` 写入；Popconfirm、Modal、Drawer、Popover 面板与下拉菜单面板经 `without_position` 清掉，面板里的按钮按自身写法画。下拉菜单项不是按钮，不带 `kxed-button-<variant>` 类与尺寸属性。
-  - `Default` 不显示颜色，只写了颜色的动作在页头是中性按钮，要在页头显示颜色就显式写变体。
+  - 位置默认：没写变体或尺寸的按钮类控件按所在位置取默认，调用方显式写的总是照画，解析顺序是显式值、位置默认、`Filled` / `Sm`。表格行内（`Table::row_actions`、`ActionSet::row`、Fly 资源行内操作）默认 `CompactXs` 的 `Subtle`，颜色照调用方；页头动作区（`PageHeader`、`PageLayout` 页头、`ResourcePage`）与批量操作条的动作区（`ActionBar`，含 Fly 批量动作）默认 `Default`，页面主入口显式写 `Filled`。画成 ActionIcon 的控件另取位置的图标档：表格行内 `Sm`（22px），页头与批量操作条 `InputSm`（36px），都与同位置的按钮等高；不在位置上时默认 `Md`。默认跟位置走，不分控件类型，也不分 SDUI 与 Fly。
+  - 位置由渲染它的容器经 `ClosureCtx::at_position(PositionDefault::TABLE_ROW | PAGE_HEADER | ACTION_BAR)` 写入；Popconfirm、Modal、Drawer、Popover 面板与下拉菜单面板经 `without_position` 清掉，面板里的按钮按自身写法画。下拉菜单项不是按钮，不带 `kxed-button-<variant>` 类与尺寸属性。
+  - `Default` 不显示颜色。位置默认为 `Default` 时，写了 `Color::Danger` 的动作改取 `Outline`，红色留得住；其他颜色仍是中性按钮，要显示就显式写变体。
+  - 危险动作只认 `color == Color::Danger` 一条：按钮与菜单项的红色、Fly 页头把危险动作排到末尾、行内切换列的确认键配色都按它判断，框架不按动作名或方法名推断。删除、清空、吊销一类动作要写 `.danger()`。
   - `Link` 默认是文字链（主色文字，悬停加下划线），调用 `.button()` 或任一变体方法后画成按钮，规则同上。
 
 | 表面 | 圆角 | 阴影 |
