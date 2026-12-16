@@ -11,7 +11,7 @@ use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, R
 use crate::sdui::table::MAX_PER_PAGE;
 use crate::sdui::{
     cell_text, Action, ClosureCtx, Color, ComponentEvent, ComponentOperation, EventCtx, Link,
-    LiveError, LiveResult, MessageArg, RenderSink, RouteSkeleton, SchemaComponent, Size, Table,
+    LiveError, LiveResult, MessageArg, RenderSink, RouteSkeleton, SchemaComponent, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -236,7 +236,6 @@ impl SchemaComponent for RestoreRow {
             .label(msg("fly-restore"))
             .subtle()
             .color(Color::Gray)
-            .size(Size::Xs)
             .key(format!("{ACTION_RESTORE}:{id}"))
             .arguments([Value::String(id)])
             .render_schema(ctx, sink);

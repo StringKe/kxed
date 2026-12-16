@@ -2,8 +2,7 @@ use super::row_control::{build_row_control, more, row_delete, RowControl, RowDel
 use super::state::{action_key_for_namespace, method_for_namespace};
 use super::{ActionScope, ActionState, ResourceAction};
 use crate::sdui::{
-    cell_text, ClosureCtx, Link, MenuItem, OverlayPlacement, RenderSink, SchemaComponent, Size,
-    Table,
+    cell_text, ClosureCtx, Link, MenuItem, OverlayPlacement, RenderSink, SchemaComponent, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -151,7 +150,7 @@ impl SchemaComponent for RowActions {
             .map(|link| RowControl::Link(Box::new(link)));
         let links = (self.links)()
             .into_iter()
-            .map(|link| RowControl::Link(Box::new(link.subtle().size(Size::Xs))));
+            .map(|link| RowControl::Link(Box::new(link.subtle())));
         let actions = self
             .actions
             .iter()

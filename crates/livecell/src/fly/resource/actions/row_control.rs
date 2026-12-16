@@ -3,7 +3,7 @@ use crate::fly::resource::feedback::delete_confirm_as;
 use crate::fly::resource::ACTION_DELETE;
 use crate::sdui::{
     Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, Modal, OverlayPlacement, Popconfirm,
-    RenderSink, RouteSkeleton, SchemaComponent, Size, ToggleAction,
+    RenderSink, RouteSkeleton, SchemaComponent, ToggleAction,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -84,8 +84,7 @@ impl RowLink {
             Link::make(crate::fly::i18n::msg(self.label), url)
                 .skeleton(self.skeleton)
                 .subtle()
-                .color(Color::Gray)
-                .size(Size::Xs),
+                .color(Color::Gray),
         )
     }
 }
@@ -255,7 +254,6 @@ pub(super) fn row_delete(delete: &RowDelete, id: &str, suffix: &str) -> Popconfi
     )
     .color(Color::Gray)
     .subtle()
-    .size(Size::Xs)
     .placement(OverlayPlacement::Start)
     .key(format!("{}:{id}{suffix}", delete.method))
     .arguments([Value::String(id.to_string())])
