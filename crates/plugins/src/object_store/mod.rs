@@ -34,9 +34,13 @@ pub use settings::ObjectStoreConfig;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub use store::fuzz_entry;
+#[cfg(feature = "object-store-s3")]
+#[cfg_attr(docsrs, doc(cfg(feature = "object-store-s3")))]
+pub use store::S3ClientPool;
 pub use store::{
-    ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectStoreMirrorPolicy,
-    ObjectWriter, VariantSpec, MAX_LIST_PAGE,
+    classify_media_kind, probe_image_dimensions, sniff_media, MediaKind, MediaProbe, ObjectPage,
+    ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectStoreMirrorPolicy, ObjectWriter,
+    VariantFit, VariantSpec, MAX_LIST_PAGE,
 };
 #[cfg(feature = "object-store-tus")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store-tus")))]

@@ -6,6 +6,12 @@
 
 ### 新增
 
+- **`object_store` 新增运行时多桶 S3 客户端池、`version_id` 读写删、图片 `VariantFit::Cover`/质量/Singleflight 与轻量魔数嗅探（`kxed-plugins`、`kxed`：`object-store`）**。
+  - 新增 `S3ClientPool`（`object-store-s3`），按端点、桶名、样式与凭据指纹提供有界 LRU 缓存及按桶失效能力。
+  - `ObjectStoreClient` 新增 `head_version`、`get_version` 与 `delete_version`（版本不匹配拒绝误删并返回 `NotFound`）。
+  - 图片变体新增 `VariantFit::{Contain, Cover}`、`VariantSpec::with_fit`、`VariantSpec::with_quality` 与同键并发 Singleflight 合并生成（默认 `Contain` 保持既有变体路径不变）。
+  - 新增零全图解码魔数与图片宽高探测原语 `sniff_media`、`probe_image_dimensions`、`classify_media_kind`、`MediaProbe` 与 `MediaKind`。
+
 - **`delivery` 新增 Sparkle `appcast-mac.xml` 投影与确定性百分比灰度分桶（`kxed-plugins`、`kxed`：`delivery`）**。
   - 新增 `SparkleAppcastOptions`、`DeliveryManifest::to_sparkle_appcast_xml`、`DeliveryHandle::build_sparkle_appcast_xml` 与 `GET /_delivery/updates/{app_id}/{channel}/appcast-mac.xml`（带 `ETag`/304 协商与 XML 转义）。
   - 新增 `DeliveryRollout` 与 `rollout_bucket`，基于 SHA-256 `(salt, subject)` 确定性分桶支持 0-100% 渐进放量。

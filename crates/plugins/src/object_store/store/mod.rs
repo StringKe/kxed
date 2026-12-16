@@ -2,25 +2,34 @@
 
 mod budget;
 mod download;
+#[cfg(test)]
+mod enhanced_tests;
 mod error;
 mod local_list;
 mod mirror;
 mod open;
 mod ops;
 mod range;
+#[cfg(feature = "object-store-s3")]
+mod s3_pool;
 mod scope;
 #[cfg(test)]
 mod scope_tests;
 mod shared_upload;
 mod sign;
+mod sniff;
 mod transfer;
 mod variant;
+mod version;
 
 pub(crate) use budget::Buffers;
 pub use error::ObjectStoreError;
 pub use mirror::ObjectStoreMirrorPolicy;
+#[cfg(feature = "object-store-s3")]
+pub use s3_pool::S3ClientPool;
+pub use sniff::{classify_media_kind, probe_image_dimensions, sniff_media, MediaKind, MediaProbe};
 pub use transfer::{ObjectReader, ObjectWriter};
-pub use variant::VariantSpec;
+pub use variant::{VariantFit, VariantSpec};
 
 #[cfg(feature = "fuzz")]
 pub mod fuzz_entry {
@@ -64,6 +73,7 @@ pub struct ObjectStoreClient {
     mirror: Option<Arc<mirror::Mirror>>,
     read_budget: BufferBudget,
     write_budget: BufferBudget,
+    variant_flights: variant::VariantFlights,
 }
 
 /// [`ObjectStoreClient::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，`next` 原样作为下一次 `list` 的 `after`，为 `None` 时已列完。
@@ -101,6 +111,7 @@ impl ObjectStoreClient {
             mirror: None,
             read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
             write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
+            variant_flights: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         }
     }
 

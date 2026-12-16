@@ -1,8 +1,9 @@
 pub use kxed_plugins::object_store::{
-    object_store, AppCtxObjectStore, FilePartStore, LocalStoreConfig, ObjectPage, ObjectPath,
-    ObjectReader, ObjectStoreCapability, ObjectStoreClient, ObjectStoreConfig, ObjectStoreError,
-    ObjectStoreMirrorPolicy, ObjectStorePlugin, ObjectWriter, S3Config, SignedUrlOptions,
-    StoredFile, VariantSpec, MAX_LIST_PAGE,
+    classify_media_kind, object_store, probe_image_dimensions, sniff_media, AppCtxObjectStore,
+    FilePartStore, LocalStoreConfig, MediaKind, MediaProbe, ObjectPage, ObjectPath, ObjectReader,
+    ObjectStoreCapability, ObjectStoreClient, ObjectStoreConfig, ObjectStoreError,
+    ObjectStoreMirrorPolicy, ObjectStorePlugin, ObjectWriter, S3ClientPool, S3Config,
+    SignedUrlOptions, StoredFile, VariantFit, VariantSpec, MAX_LIST_PAGE,
 };
 #[cfg(feature = "object-store-tus")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store-tus")))]

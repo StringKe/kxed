@@ -1,9 +1,10 @@
 //! 不可信图片字节的解码与缩略图编码，全部是同步 CPU 工作，由调用方放进 `spawn_blocking`。
 //! 解码前先只读头部取宽高，宽、高与像素数超过上限时不解码，压缩比极高的小文件也展不开成巨大的像素缓冲。
 
-use super::{Encoding, VariantSpec};
+use super::{Encoding, VariantFit, VariantSpec};
 use crate::object_store::ObjectStoreError;
 use image::codecs::jpeg::JpegEncoder;
+use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::io::Cursor;
 
@@ -84,15 +85,25 @@ pub(super) fn render(
     let mut image =
         DynamicImage::from_decoder(decoder).map_err(|_| ObjectStoreError::InvalidImage)?;
     image.apply_orientation(orientation);
-    if image.width() > spec.width || image.height() > spec.height {
-        image = image.thumbnail(spec.width, spec.height);
+    match spec.fit {
+        VariantFit::Contain => {
+            if image.width() > spec.width || image.height() > spec.height {
+                image = image.thumbnail(spec.width, spec.height);
+            }
+        }
+        VariantFit::Cover => {
+            if image.width() != spec.width || image.height() != spec.height {
+                image = image.resize_to_fill(spec.width, spec.height, FilterType::Lanczos3);
+            }
+        }
     }
     let mut out = Cursor::new(Vec::new());
+    let quality = spec.quality.unwrap_or(JPEG_QUALITY);
     let written = match spec.encoding {
         Encoding::Png => image.write_to(&mut out, ImageFormat::Png),
         Encoding::Webp => image.write_to(&mut out, ImageFormat::WebP),
         Encoding::Jpeg => {
-            image.write_with_encoder(JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY))
+            image.write_with_encoder(JpegEncoder::new_with_quality(&mut out, quality))
         }
     };
     written.map_err(|_| ObjectStoreError::InvalidImage)?;
