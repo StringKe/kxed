@@ -33,6 +33,7 @@ mod recent_auth;
 mod redis;
 mod scope;
 mod stateful;
+mod trace;
 #[cfg(any(test, feature = "livecell"))]
 pub(crate) use stateful::request_cache;
 pub mod sync;

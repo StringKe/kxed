@@ -146,6 +146,10 @@ impl Plugin for CachePlugin {
         Self::check_type_config(probe)
     }
 
+    fn build(&mut self, ctx: &mut kxed_core::plugin::PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::cache::trace::CacheTraceContributor))
+    }
+
     /// 共享 Redis 上不允许无界数据；缺连接池的报错也经这里。判定只读配置，按类型声明时预检也执行，与启动同一结论。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<CacheConfig>()?;

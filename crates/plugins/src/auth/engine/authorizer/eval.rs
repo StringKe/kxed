@@ -164,6 +164,7 @@ impl Authorizer for CedarAuthorizer {
             };
 
             self.record_decision(request, &effective_resource, &decision);
+            crate::auth::trace::record_decision(request, &effective_resource, &decision);
             Ok(decision)
         })
     }
@@ -173,6 +174,7 @@ impl Authorizer for CedarAuthorizer {
         request: &'a FilterRequest,
     ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
         Box::pin(async move {
+            let started = Instant::now();
             let mut roots = vec![request.principal.clone()];
             if let Some(on_behalf_of) = &request.context.on_behalf_of {
                 roots.push(on_behalf_of.clone());
@@ -187,14 +189,17 @@ impl Authorizer for CedarAuthorizer {
                 crate::auth::engine::closure_cache::load_closure(&self.store, &roots, now_utc_us())
                     .await?;
             let compiled = self.compiled.read();
-            compile_filter_plan(
+            let plan = compile_filter_plan(
                 &self.schema,
                 self.entity_projection.as_ref(),
                 &compiled.policy_set,
                 &compiled.policy_names,
                 request,
                 &stored,
-            )
+            )?;
+            let duration_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+            crate::auth::trace::record_filter_plan(request, &plan, duration_us);
+            Ok(plan)
         })
     }
 }

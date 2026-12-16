@@ -74,14 +74,29 @@ impl LuaScript {
         V: TryInto<MultipleValues> + Send,
         V::Error: Into<Error> + Send,
     {
+        let started = std::time::Instant::now();
         let keys: MultipleKeys = keys.into();
         let args: MultipleValues = args.try_into().map_err(Into::into)?;
-        match client.evalsha(sha1, keys.clone(), args.clone()).await {
+        let res = match client.evalsha(sha1, keys.clone(), args.clone()).await {
             Err(error) if error.details().starts_with("NOSCRIPT") => {
                 client.eval(self.lua, keys, args).await
             }
             outcome => outcome,
-        }
+        };
+        kxed_core::debug_trace::record_with(|| {
+            let duration_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+            kxed_core::debug_trace::TraceEntry::new("redis", "redis.script", format!("EVALSHA {sha1}"))
+                .with_duration_us(duration_us)
+                .with_severity(if res.is_err() {
+                    kxed_core::debug_trace::TraceSeverity::Error
+                } else {
+                    kxed_core::debug_trace::TraceSeverity::Normal
+                })
+                .with_field("op", "EVALSHA")
+                .with_field("key", sha1)
+                .with_field("status", if res.is_ok() { "ok" } else { "error" })
+        });
+        res
     }
 
     /// 严格单键执行（`KEYS` 长度恒为 1），100% 兼容 Redis Cluster 无 `CROSSSLOT` 风险。

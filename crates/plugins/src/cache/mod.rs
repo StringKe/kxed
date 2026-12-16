@@ -22,6 +22,7 @@ mod sql;
 mod tables;
 mod tags;
 mod topology;
+mod trace;
 
 use std::sync::Arc;
 

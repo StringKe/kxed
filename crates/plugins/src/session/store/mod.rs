@@ -105,11 +105,13 @@ impl SessionRecords {
         operation: SessionBackendOperation,
         call: impl Future<Output = session_store::Result<T>>,
     ) -> session_store::Result<T> {
+        let started = std::time::Instant::now();
         let result = match tokio::time::timeout(self.limits.backend_timeout, call).await {
             Ok(result) => result,
             Err(_) => {
                 self.metrics.backend_error(operation);
                 crate::session::layer::failure::note(operation, "timeout");
+                crate::session::trace::record_store_op(operation.as_str(), started, true);
                 return Err(Error::Backend(format!(
                     "session backend {} timed out",
                     operation.as_str()
@@ -123,6 +125,7 @@ impl SessionRecords {
                 crate::session::layer::failure::kind(error),
             );
         }
+        crate::session::trace::record_store_op(operation.as_str(), started, result.is_err());
         result
     }
 

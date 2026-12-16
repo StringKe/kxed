@@ -21,6 +21,7 @@ pub(crate) mod sso_url;
 mod store;
 mod tables;
 mod topology;
+mod trace;
 
 pub use config::{
     CookieProtection, SameSiteConfig, SessionAnonymousConfig, SessionBackendKind, SessionConfig,

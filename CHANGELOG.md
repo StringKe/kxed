@@ -14,6 +14,7 @@
   - 在 `kxed-core::debug_trace`（重导出为 `kxed::debug_trace`）新增插件自报采集接口 `TraceContributor`、`TraceRegistry`、`TracePanelDescriptor`、`TraceEntry`、`DebugTraceSession` 与统一脱敏管线 `redact`，并通过 `PluginBuild::register_trace_contributor` / `PluginRun::register_trace_contributor` 解耦各插件面板声明与上报，关闭态经原子快速路径零分配跳过。
   - 新增 `DebugBarPlugin`（`[debug_bar]` 配置节、`DebugTracingLayer`、按查看者隔离的内存环形缓冲 `DebugStore`、fail-closed 权限与签名 `HttpOnly` Cookie 激活、`/_debug/*` 端点、Shadow DOM 零内联脚本前端与 `en`/`hi`/`zh-CN` 三语文案），前端支持声明式积木渲染与 `window.KxedDebug.registerPanel` 插件自定义渲染器扩展。
   - `SeaOrmPlugin` 与 `LivecellPlugin` 率先接入自报面板：SQL 面板支持模板归一化、dev 脱敏参数、慢查询与 N+1 重复聚合预警；Livecell 面板覆盖 `mount`/`event`/`render`/`diff`/`push`/`resource`，通过 `DocumentHook::BodyEnd` 按需注入调试条，并在 `runtime.js`（+143 B）与 WS/SSE 响应中联动 `X-Kxed-Debug-Id` / `debug_trace_id`。
+  - `CachePlugin`、`RedisPlugin`、`SessionPlugin` 与 `AuthPlugin`（Cedar）接入各自自报面板：`cache` 统计命中率与操作耗时；`redis` 覆盖命令与 Lua 脚本执行；`session` 脱敏展示入站 Cookie 名称与长度、出站 `Set-Cookie` 属性、会话存储读写与当前认证 Guard；`cedar` 记录 `inspect` 与 `plan_filter` 裁决、策略命中及同三元组重复裁决预警。
 
 - **TiDB/MySQL 存量库安全 DDL 守卫、`audit::columns` 列注释回调与 SeaORM 分批/限速清理/慢批熔断原语（`kxed-plugins`、`kxed`：`seaorm`）**。
   - **存量库安全 DDL 守卫（`seaorm::tidb`）**：新增跨方言 `index_exists`、`drop_index_if_exists`、`reject_duplicates`（建唯一键前查非空重复组并返回冲突样例）、`ensure_index`、`ensure_index_with_comment`（按 `information_schema.statistics` 核验列顺序与唯一性、建唯一键前先查重、支持单引号转义的 MySQL/TiDB 索引 `COMMENT` 并建后回查）与 `build_mysql_add_index_ddl`。

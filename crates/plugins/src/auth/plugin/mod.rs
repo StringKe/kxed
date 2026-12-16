@@ -93,6 +93,7 @@ impl Plugin for AuthPlugin {
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         ctx.provide(AnonymousPaths::default())?;
+        ctx.register_trace_contributor(Arc::new(crate::auth::trace::AuthTraceContributor))?;
         Ok(())
     }
 

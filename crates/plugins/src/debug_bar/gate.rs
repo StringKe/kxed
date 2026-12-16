@@ -118,8 +118,10 @@ where
                 thresholds,
             ));
             req_ctx.attach(session.clone());
+            record_inbound_cookies_and_guards(request.headers(), &req_ctx, &session);
 
             let response = scope(session.clone(), inner.call(request)).await?;
+            record_outbound_cookies(response.headers(), &session);
             let response = finalize_response(response, &session, &state).await;
             Ok(response)
         })
@@ -193,6 +195,55 @@ fn inject_html_fallback(raw: bytes::Bytes, session: &DebugTraceSession) -> bytes
     out.push_str(&injection);
     out.push_str(&html[pos..]);
     bytes::Bytes::from(out)
+}
+
+fn record_inbound_cookies_and_guards(
+    headers: &axum::http::HeaderMap,
+    req_ctx: &RequestContext,
+    session: &DebugTraceSession,
+) {
+    if let Some(raw) = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()) {
+        for (name, len) in kxed_core::debug_trace::redact::redact_cookie_header(raw) {
+            session.push_entry(
+                kxed_core::debug_trace::TraceEntry::new("session", "cookie.inbound", name.clone())
+                    .with_field("op", "cookie.in")
+                    .with_field("name", name)
+                    .with_field("bytes", len)
+                    .with_field("status", "redacted"),
+            );
+        }
+    }
+    if let Some(identity) = req_ctx.identity() {
+        let summary = match identity.tenant() {
+            Some(tenant) => format!("{} (tenant={})", identity.subject(), tenant),
+            None => identity.subject().to_owned(),
+        };
+        session.push_entry(
+            kxed_core::debug_trace::TraceEntry::new("session", "auth.guard", summary)
+                .with_field("op", "auth.guard")
+                .with_field("guard", identity.guard().as_str())
+                .with_field("scheme", format!("{:?}", identity.scheme()))
+                .with_field("status", "authenticated"),
+        );
+    }
+}
+
+fn record_outbound_cookies(headers: &axum::http::HeaderMap, session: &DebugTraceSession) {
+    for raw in headers.get_all(header::SET_COOKIE) {
+        if let Ok(text) = raw.to_str() {
+            let clean = kxed_core::debug_trace::redact::redact_set_cookie_header(text);
+            let name = clean
+                .split_once('=')
+                .map_or("cookie", |(n, _)| n)
+                .to_owned();
+            session.push_entry(
+                kxed_core::debug_trace::TraceEntry::new("session", "cookie.outbound", clean)
+                    .with_field("op", "cookie.out")
+                    .with_field("name", name)
+                    .with_field("status", "redacted"),
+            );
+        }
+    }
 }
 
 fn is_debug_endpoint(path: &str, endpoint: &str) -> bool {

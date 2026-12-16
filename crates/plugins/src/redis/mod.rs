@@ -6,6 +6,7 @@ mod error;
 mod plugin;
 pub(crate) mod script;
 mod tls;
+mod trace;
 mod url;
 
 pub use config::RedisConfig;

@@ -76,16 +76,35 @@ impl Cache {
         &self.backend
     }
 
+    fn backend_name(&self) -> &'static str {
+        match &self.backend {
+            Backend::Local(_) => "memory",
+            #[cfg(feature = "cache-redis")]
+            Backend::Redis(_) => "redis",
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(_) => "sql",
+            Backend::Custom(_) => "custom",
+        }
+    }
+
     pub async fn get(&self, key: &str) -> Result<Option<CacheValue>, CacheError> {
         check_key(key)?;
-        match &self.backend {
+        let started = std::time::Instant::now();
+        let res = match &self.backend {
             Backend::Local(local) => Ok(local.get(key).await),
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.get(key).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.get(key).await,
             Backend::Custom(custom) => custom.get(key).await,
-        }
+        };
+        let outcome = match &res {
+            Ok(Some(_)) => "hit",
+            Ok(None) => "miss",
+            Err(_) => "error",
+        };
+        crate::cache::trace::record_op("get", self.backend_name(), key, outcome, started, res.is_err());
+        res
     }
 
     /// 期限取 `cache.time_to_live`。超限的值返回 `ValueTooLarge`，同一 key 的旧值随之失效。
@@ -114,14 +133,18 @@ impl Cache {
         ttl: Option<Duration>,
     ) -> Result<(), CacheError> {
         check_key(&key)?;
-        match &self.backend {
+        let started = std::time::Instant::now();
+        let key_str = key.to_string();
+        let res = match &self.backend {
             Backend::Local(local) => local.insert(key, value, ttl).await,
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.insert(&key, &value, ttl).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.insert(&key, &value, ttl).await,
             Backend::Custom(custom) => custom.insert(key, value, ttl).await,
-        }
+        };
+        crate::cache::trace::record_op("set", self.backend_name(), &key_str, if res.is_ok() { "ok" } else { "error" }, started, res.is_err());
+        res
     }
 
     /// 仅当键不存在（含已过期）时写入并返回 `true`，已存在时保持不变并返回 `false`；发出后超时或断连返回 [`CacheError::Indeterminate`]。
@@ -189,7 +212,8 @@ impl Cache {
 
     pub async fn invalidate(&self, key: &str) -> Result<(), CacheError> {
         check_key(key)?;
-        match &self.backend {
+        let started = std::time::Instant::now();
+        let res = match &self.backend {
             Backend::Local(local) => {
                 local.invalidate(key).await;
                 Ok(())
@@ -199,7 +223,9 @@ impl Cache {
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.invalidate(key).await,
             Backend::Custom(custom) => custom.invalidate(key).await,
-        }
+        };
+        crate::cache::trace::record_op("invalidate", self.backend_name(), key, if res.is_ok() { "ok" } else { "error" }, started, res.is_err());
+        res
     }
 
     /// key 上的值仍等于 `expected` 时删除并返回 `true`；比较与删除是一步，读到的值不会在删除前被换成别人的。

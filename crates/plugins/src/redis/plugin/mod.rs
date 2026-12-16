@@ -80,6 +80,10 @@ impl Plugin for RedisPlugin {
         dependencies.provide_capability::<RedisCapability>();
     }
 
+    fn build(&mut self, ctx: &mut kxed_core::plugin::PluginBuild) -> PluginResult {
+        ctx.register_trace_contributor(Arc::new(crate::redis::trace::RedisTraceContributor))
+    }
+
     /// `redis.url` 为空时不建立连接也不提供连接池。
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<RedisConfig>()?;
