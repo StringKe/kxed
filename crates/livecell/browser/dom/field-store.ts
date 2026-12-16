@@ -6,6 +6,7 @@ import type { WireUpdate } from '../protocol'
 import { clearStagedFields, stageField } from './deferred-fields'
 import { FIELD_PREFIX, fieldPathSegments, holdsReference, readFieldPath } from './field-path'
 import { fieldValue, type BindableElement } from './field-value'
+import { PORTAL_ATTR } from './stack-manager'
 import { writeFieldValue } from './field-write'
 
 // 浏览器侧的 field store 镜像，供 $get/$set 做零往返联动，不能当作计算新值的底（见 docs/LIVECELL.md 7.2）。
@@ -106,16 +107,20 @@ export class KxedFieldStore implements KxedFieldState {
     if (this.index) return this.index
     const index = new Map<string, BindableElement[]>()
     const root = this.root()
-    // data-livecell-model 只有 .live() 字段才有；非 live 字段靠 data-livecell-bind 定位，Drawer 开合这类框架状态控件只带 restore。
-    const elements = root ? root.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-bind],[data-livecell-restore]') : []
-    for (let position = 0; position < elements.length; position += 1) {
-      const element = elements[position]
-      if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
-      const marker = element.dataset.livecellModel || element.dataset.livecellBind || element.dataset.livecellRestore || ''
-      if (marker.indexOf(FIELD_PREFIX) !== 0) continue
-      const group = index.get(marker) || []
-      group.push(element)
-      index.set(marker, group)
+    // 打开的 Modal/Drawer 被移进 body 末端的 Portal，控件仍属本页；只扫 page 根时回写后弹窗字段读成 undefined，Select 触发键被清空。
+    const portals = root && typeof document.querySelectorAll === 'function' ? Array.from(document.querySelectorAll<HTMLElement>(`body > [${PORTAL_ATTR}]`)) : []
+    for (const scope of root ? [root, ...portals] : []) {
+      // data-livecell-model 只有 .live() 字段才有；非 live 字段靠 data-livecell-bind 定位，Drawer 开合这类框架状态控件只带 restore。
+      const elements = scope.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-bind],[data-livecell-restore]')
+      for (let position = 0; position < elements.length; position += 1) {
+        const element = elements[position]
+        if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
+        const marker = element.dataset.livecellModel || element.dataset.livecellBind || element.dataset.livecellRestore || ''
+        if (marker.indexOf(FIELD_PREFIX) !== 0) continue
+        const group = index.get(marker) || []
+        group.push(element)
+        index.set(marker, group)
+      }
     }
     this.index = index
     return index

@@ -396,6 +396,7 @@
 
 - **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 
+- **Livecell 弹窗里的 Select 在服务端回写后不再显示为空（`kxed-livecell`：`browser`）**。打开的 Modal 与 Drawer 会移进 body 末端的 Portal，field store 原先只在 page 根里找控件。服务端回写弹窗的其他部分后（如选「自定义」后多出一个天数输入框），弹窗字段的 `$get` 读成 `undefined`，同一弹窗里所有 Select 的触发键被清成占位文字或空白，hidden input 里的值其实还在。现在 field store 同时扫描 Portal 里的控件。
 - **Livecell 表单弹窗回写后仍拦遮罩、morph 换 Alpine 组件时整节点替换（`kxed-livecell`：`browser`）**。弹窗与抽屉每次打开时记下表单快照，点遮罩改为与快照比较；服务端确认改值后 morph 清掉脏标记、把 `defaultValue` 同步成新值，也不再放行误触关闭。提交成功或取消后下次打开重新取快照。morph 在同一位置遇到 `x-data` 组件名不同（如高级筛选切字段，值控件在 `kxedPicker()` 与文本框 `{}` 之间互换）时整节点替换，不再复用旧组件的元素，旧组件的 `$watch` 不会在新作用域里求值报错。
 - **Livecell 表头空白处可排序、窄屏详情单列、列设置未展开时 Esc 不抢焦点、状态点徽标暗色底、紧凑表字号（`kxed-livecell`：`sdui`、`browser`）**。可排序表头的整个格子都是排序热区，键盘仍只停在链接上。`column_span(2)` 的条目在 40rem 以下不再撑出第二列。列设置与筛选面板的 Esc 处理漏了 `[open]` 过滤，没展开时按 Esc 也会把焦点拉到摘要，现在只在展开时生效。带复制键的单行代码块不再比复制键矮。状态点徽标在暗色下的底色与描边改为 `--kxed-dark-5`，亮色描边取 `--kxed-gray-4`。`data-density="compact"` 只收紧行距，字号不再降到 xs，与同页信息列表同为 sm。
 - **Livecell Fly 页头开关动作、错误页标题与文案、窄屏面包屑、审计详情徽标色、令牌页「全选」（`kxed-livecell`：`fly`、`sdui`）**。声明 `.column_only()` 的开关动作不再进详情与编辑页头（弹窗与确认动作仍保留）；面板内 404 与 403 结论页标题改为 `h1`；资源页读取失败的结果页只显示固定文案，后端原文改记 `kxed::livecell` 的 warn 日志（旧：显示后端报错原文）；390 宽面包屑保留直接上级与当前项并隐藏中间层级，当前项按 `--kxed-breadcrumb-current-max` 限宽并显示省略号；审计日志详情的类型与动作徽标与列表共用同一份颜色映射；令牌页「全选」改为 subtle、compact-xs 档的按钮；`sdui-offline` 可被应用 ftl 覆盖并加了测试。

@@ -806,7 +806,7 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 
 | magic | 语义 |
 | --- | --- |
-| `$get(path)` | 按「已渲染控件 -> `$set` 暂存 -> store 快照」顺序读取裸字段路径（不带 `field:` 前缀），建立 Alpine 响应式依赖 |
+| `$get(path)` | 按「已渲染控件 -> `$set` 暂存 -> store 快照」顺序读取裸字段路径（不带 `field:` 前缀），建立 Alpine 响应式依赖；已渲染控件包括打开后移入 body 末端 Portal 的 Modal 与 Drawer 里的控件 |
 | `$set(path, value)` | 本地写入 field store 与绑定控件，不立即发请求，随下次动作批次或重挂一并提交 |
 | `$theme` | 明暗模式开关：`mode`（档位）、`resolved`（生效值）、`set(mode)`、`toggle()` |
 | `$kxed` | 等同 `window.$kxed` |

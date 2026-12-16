@@ -19,7 +19,7 @@ export interface StackEntry {
   suspended: boolean
 }
 
-const PORTAL_ATTR = 'data-kxed-portal'
+export const PORTAL_ATTR = 'data-kxed-portal'
 const OPENED_EVENT = 'kxed:overlay-opened'
 const DEFAULT_BASE_Z = 1000
 
