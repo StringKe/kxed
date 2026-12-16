@@ -7,6 +7,42 @@ use crate::sdui::{
 };
 use serde_json::Value;
 
+/// 列表列与详情条目共用同一份取值到颜色的映射，同一状态两处颜色一致。
+const KIND_COLORS: [(&str, Color); 6] = [
+    ("entity", Color::Primary),
+    ("record", Color::Info),
+    ("auth", Color::Warning),
+    ("authz_change", Color::Primary),
+    ("authz_decision", Color::Gray),
+    ("denied", Color::Danger),
+];
+
+const ACTION_COLORS: [(&str, Color); 23] = [
+    ("create", Color::Success),
+    ("enable", Color::Success),
+    ("restore", Color::Success),
+    ("allow", Color::Success),
+    ("entity_created", Color::Success),
+    ("edge_granted", Color::Success),
+    ("policy_published", Color::Success),
+    ("update", Color::Info),
+    ("entity_updated", Color::Info),
+    ("role_migrated", Color::Info),
+    ("export", Color::Info),
+    ("import", Color::Info),
+    ("login", Color::Info),
+    ("logout", Color::Gray),
+    ("delete", Color::Danger),
+    ("disable", Color::Danger),
+    ("deny", Color::Danger),
+    ("entity_deleted", Color::Danger),
+    ("edge_revoked", Color::Danger),
+    ("policy_deleted", Color::Danger),
+    ("reset", Color::Warning),
+    ("role_deprecated", Color::Warning),
+    ("evaluation_error", Color::Warning),
+];
+
 pub(super) fn has_tenant_values(state: &TableState) -> bool {
     state
         .records()
@@ -34,14 +70,7 @@ pub(super) fn build_table(
             ("authz_decision", msg("fly-audit-log-kind-authz-decision")),
             ("denied", msg("fly-audit-log-kind-denied")),
         ])
-        .colors([
-            ("entity", Color::Primary),
-            ("record", Color::Info),
-            ("auth", Color::Warning),
-            ("authz_change", Color::Primary),
-            ("authz_decision", Color::Gray),
-            ("denied", Color::Danger),
-        ])
+        .colors(KIND_COLORS)
         .quick_filter();
     let entity = TextColumn::make("entity")
         .label(msg("fly-audit-log-entity"))
@@ -64,31 +93,7 @@ pub(super) fn build_table(
             let raw = cell_text(ctx.get("action"));
             localized_action(ctx, &raw)
         })
-        .colors([
-            ("create", Color::Success),
-            ("enable", Color::Success),
-            ("restore", Color::Success),
-            ("allow", Color::Success),
-            ("entity_created", Color::Success),
-            ("edge_granted", Color::Success),
-            ("policy_published", Color::Success),
-            ("update", Color::Info),
-            ("entity_updated", Color::Info),
-            ("role_migrated", Color::Info),
-            ("export", Color::Info),
-            ("import", Color::Info),
-            ("login", Color::Info),
-            ("logout", Color::Gray),
-            ("delete", Color::Danger),
-            ("disable", Color::Danger),
-            ("deny", Color::Danger),
-            ("entity_deleted", Color::Danger),
-            ("edge_revoked", Color::Danger),
-            ("policy_deleted", Color::Danger),
-            ("reset", Color::Warning),
-            ("role_deprecated", Color::Warning),
-            ("evaluation_error", Color::Warning),
-        ]);
+        .colors(ACTION_COLORS);
     let actor = TextColumn::make("actor_label")
         .label(msg("fly-audit-log-actor"))
         .format_state_using(|ctx: &ClosureCtx<'_>| {
@@ -234,7 +239,7 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
                     let raw = cell_text(ctx.get("kind"));
                     kind_label_key(&raw).map_or(raw, |key| builtin().text(ctx, key))
                 })
-                .badge(),
+                .colors(KIND_COLORS),
         )
         .entry(
             TextEntry::make("entity")
@@ -272,7 +277,7 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
                     let raw = cell_text(ctx.get("action"));
                     localized_action(ctx, &raw)
                 })
-                .badge(),
+                .colors(ACTION_COLORS),
         )
         .entry(
             TextEntry::make("actor")

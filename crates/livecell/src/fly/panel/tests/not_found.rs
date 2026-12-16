@@ -41,6 +41,8 @@ async fn unknown_paths_render_the_not_found_page_inside_the_panel_shell() {
         assert!(html.contains("href=\"/admin/work\""), "{html}");
         assert!(html.contains("Page not found"), "{html}");
         assert!(html.contains("href=\"/admin\""), "{html}");
+        assert_eq!(html.matches("<h1").count(), 1, "{html}");
+        assert!(html.contains("<h1 class=\"kxed-result-title\">"), "{html}");
     }
 }
 

@@ -362,5 +362,6 @@ async fn options_async_failure_renders_error_state() {
         .await
         .expect("mount create with failing options");
 
-    page.assert_see("dept load failed");
+    page.assert_see("The operation failed");
+    page.assert_dont_see("dept load failed");
 }

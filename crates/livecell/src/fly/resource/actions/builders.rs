@@ -195,7 +195,7 @@ impl ResourceAction {
         self
     }
 
-    /// 仅在表格列中展示，不占用行尾 `RowActions` 槽位（详情/编辑页头仍保留）。
+    /// 仅在表格列中展示，不占用行尾 `RowActions` 槽位；开关动作不进详情/编辑页头，弹窗与确认动作仍保留。
     #[must_use]
     pub fn column_only(mut self) -> Self {
         self.column_only = true;

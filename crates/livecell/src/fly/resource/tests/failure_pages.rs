@@ -134,8 +134,46 @@ impl LiveComponent for InvalidProbe {
 
     fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
         let error = ResourceError::operation(ResourceErrorKind::Invalid);
-        ctx.render(failure_view(&error, None, "/invalid".to_string()))
+        ctx.render(failure_view(&error, None, "/invalid".to_string(), false))
     }
+}
+
+/// 资源页读取失败时渲染的结果页，失败原文是后端报错。
+struct FailedProbe;
+
+impl LiveComponent for FailedProbe {
+    async fn mount(&mut self, _: &mut MountCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
+        let error = ResourceError::failed("sqlx::Error: pool timed out connecting to 10.0.0.1");
+        ctx.render(failure_view(&error, None, "/failed".to_string(), false))
+    }
+}
+
+/// 读取失败的结果页显示固定文案，后端报错原文不出现在页面上。
+#[tokio::test]
+async fn a_load_failure_shows_generic_copy_instead_of_the_backend_message() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/failed", || FailedProbe).unwrap();
+    let catalog = crate::fly::i18n::catalog_builder().unwrap().build();
+    let supported = catalog.locales();
+    runtime.i18n(catalog, Locale::en(), supported).unwrap();
+    let html = runtime
+        .mount("/failed", None, Viewer::anonymous())
+        .await
+        .unwrap()
+        .html;
+    assert!(
+        !html.contains("sqlx") && !html.contains("10.0.0.1"),
+        "{html}"
+    );
+    assert!(!text_of(&html, "kxed-result-subtitle").is_empty(), "{html}");
 }
 
 /// 请求无效的结果页标题是短状态名，整句建议只作说明，三种内置语言都如此。
@@ -236,6 +274,12 @@ async fn denied_pages_return_403_while_not_found_returns_404_and_failed_stays_20
             .unwrap();
         assert_eq!(mounted.chrome.status, Some(404), "{path}");
         assert!(mounted.html.contains("Record not found"));
+        // 结果页外层没有页头，结论标题是整页唯一的 h1。
+        assert_eq!(mounted.html.matches("<h1").count(), 1, "{path}");
+        assert!(
+            mounted.html.contains("<h1 class=\"kxed-result-title\""),
+            "{path}"
+        );
     }
 
     assert_eq!(

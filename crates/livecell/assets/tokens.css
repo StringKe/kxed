@@ -290,7 +290,7 @@
   --kxed-empty-icon-sm: 2.5rem;
   --kxed-empty-icon-md: 4rem;
   /* 可滚动区域的高度上限：下拉列表、浮层面板与多行编辑器。 */
-  --kxed-dropdown-max-height: 16rem;
+  --kxed-dropdown-max-height: 16rem; --kxed-breadcrumb-current-max: 24rem;
   --kxed-panel-max-height: 24rem;
   --kxed-editor-min-height: 10rem;
   --kxed-editor-max-height: 32rem;

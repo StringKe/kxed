@@ -44,6 +44,11 @@ fn ability_toggles_declare_ui_extras_without_token_rows() {
         let has_toggle = !state.abilities.is_empty();
         assert_eq!(html.contains("data-kxed-pat-group-toggle"), has_toggle);
         assert_eq!(
+            html.contains(r#"data-kxed-size="compact-xs""#),
+            has_toggle,
+            "{html}"
+        );
+        assert_eq!(
             assets.items().iter().any(|asset| matches!(
                 asset, crate::ViewAsset::Script { src, .. } if src.ends_with("/kxed-ui-extras.js")
             )),

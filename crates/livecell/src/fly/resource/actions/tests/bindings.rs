@@ -202,7 +202,7 @@ async fn table_with_claimed_omits_row_action_column_when_all_actions_claimed() {
     let html = table.render_schema_to_string(&ClosureCtx::empty());
     assert!(!html.contains("kxed-table-fixed-end"), "{html}");
 
-    // PageHeader 仍然保留 column_only 动作。
+    // PageHeader 仍然保留非开关的 column_only 动作。
     let rec = json!({"id": 1, "active": true});
     let page = state.page(
         ResourcePage::make("T"),

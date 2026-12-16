@@ -52,7 +52,9 @@ async fn a_failed_list_authorization_renders_an_error_result_with_retry() {
     assert!(html.contains("data-status=\"error\""), "{html}");
     assert!(html.contains("role=\"alert\""), "{html}");
     assert!(
-        html.contains("Unable to load") && html.contains("Permissions unavailable"),
+        html.contains("Unable to load")
+            && html.contains("The operation failed")
+            && !html.contains("Permissions unavailable"),
         "{html}"
     );
     let extra = &html[html.find("kxed-result-extra").expect("result actions")..];

@@ -260,7 +260,7 @@ pub(crate) fn page<'a, R: ResourceContract>(
             let ctx = error_ctx(ctx, &slug, kind, error.page_status());
             let (page, list, location) = failure();
             let back = super::feedback::back_link(R::localized_plural_label(&ctx), list);
-            let view = super::feedback::failure_view(error, Some(back), location);
+            let view = super::feedback::failure_view(error, Some(back), location, true);
             sink.render(page.render_outcome(ctx, ctx.render(view)));
         } else {
             let ctx = resource_ctx(ctx, &slug, kind, None);

@@ -111,7 +111,7 @@
   color: var(--kxed-bright);
   letter-spacing: var(--kxed-tracking-tight);
 }
-.kxed-fly-pat-group-toggle { flex-shrink: 0; font-size: var(--kxed-font-size-xs); color: var(--kxed-primary-text); }
+.kxed-fly-pat-group-toggle { flex-shrink: 0; }
 .kxed-fly-pat-ability-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kxed-space-2); }
 .kxed-fly-pat-ability {
   display: flex;

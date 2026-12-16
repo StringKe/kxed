@@ -62,6 +62,15 @@ fn summary_infolist_localizes_fields_and_renders_millis_timestamp() {
     assert!(html.contains("认证事件"), "{html}");
     assert!(html.contains("用户"), "{html}");
     assert!(html.contains("登录"), "{html}");
+    // 详情徽标与列表用同一份颜色映射。
+    assert!(
+        html.contains(r#"kxed-color-warning" data-variant="light">认证事件<"#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"kxed-color-info" data-variant="light">登录<"#),
+        "{html}"
+    );
     assert!(html.contains("管理员甲"), "{html}");
     assert!(html.contains(">默认</dd>"), "{html}");
 }

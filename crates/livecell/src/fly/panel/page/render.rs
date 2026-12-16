@@ -97,7 +97,9 @@ impl PanelPage {
                 None => inner_sink.render(wrap_error_page(
                     ctx,
                     ctx.render(
-                        ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
+                        ResultView::forbidden()
+                            .page_heading()
+                            .subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
                     ),
                 )),
                 Some(inner) => inner.render(ctx, inner_sink),

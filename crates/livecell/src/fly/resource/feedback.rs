@@ -9,9 +9,28 @@ use crate::sdui::{
 };
 
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
-pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: String) -> StatusView {
-    let message = error.message().to_string();
-    let shown = error.clone();
+/// `page_heading`：结果页外层没有页头时为真，结论标题写成整页唯一的 h1。
+pub(crate) fn failure_view(
+    error: &ResourceError,
+    back: Option<Link>,
+    retry: String,
+    page_heading: bool,
+) -> StatusView {
+    let heading = |result: ResultView| {
+        if page_heading {
+            result.page_heading()
+        } else {
+            result
+        }
+    };
+    // 读取失败的原文来自后端，可能带库名与地址，只进日志，页面显示固定文案。
+    let shown = if error.kind() == ResourceErrorKind::Failed && error.builtin_message().is_none() {
+        tracing::warn!(target: "kxed::livecell", error = %error.message(), "resource page load failed");
+        ResourceError::operation(ResourceErrorKind::Failed)
+    } else {
+        error.clone()
+    };
+    let message = shown.message().to_string();
     let subtitle = Closure::new(move |ctx| shown.localized_message(ctx));
     let title = msg(error.status_heading());
     let back = back.map(Link::button);
@@ -25,6 +44,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
                 .title(title)
                 .subtitle(subtitle)
                 .extra(extra);
+            let result = heading(result);
             StatusView::make(ViewState::Forbidden).forbidden(result)
         }
         ResourceErrorKind::NotFound => {
@@ -33,6 +53,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
                 .title(title)
                 .subtitle(subtitle)
                 .extra(extra);
+            let result = heading(result);
             StatusView::make(ViewState::NotFound).not_found(result)
         }
         // 原样重进只会得到同样的结果，因此只给返回。
@@ -42,6 +63,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
                 .title(title)
                 .subtitle(subtitle)
                 .extra(extra);
+            let result = heading(result);
             StatusView::make(ViewState::Error(message)).error(result)
         }
         _ => {
@@ -56,6 +78,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
                 .title(title)
                 .subtitle(subtitle)
                 .extra(extra);
+            let result = heading(result);
             StatusView::make(ViewState::Error(message)).error(result)
         }
     }

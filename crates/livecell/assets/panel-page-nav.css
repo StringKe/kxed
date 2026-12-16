@@ -47,6 +47,7 @@
 }
 
 .kxed-breadcrumb-current {
+  max-width: var(--kxed-breadcrumb-current-max);
   color: var(--kxed-text);
   overflow: hidden;
   text-overflow: ellipsis;

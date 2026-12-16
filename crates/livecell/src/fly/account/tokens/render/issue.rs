@@ -138,7 +138,8 @@ fn render_abilities_block(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut 
         s.render(view! {
             <button
                 type="button"
-                class="kxed-button kxed-button-subtle kxed-color-gray kxed-button-xs kxed-fly-pat-group-toggle"
+                class="kxed-button kxed-button-subtle kxed-color-gray kxed-fly-pat-group-toggle"
+                data-kxed-size="compact-xs"
                 data-kxed-pat-group-toggle="true"
                 data-label-select-all=select_all_label
                 data-label-deselect-all=deselect_all_label

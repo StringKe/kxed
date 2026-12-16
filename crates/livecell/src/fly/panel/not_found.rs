@@ -118,6 +118,7 @@ impl LiveComponent for Missing {
             ctx,
             ctx.render(
                 ResultView::not_found()
+                    .page_heading()
                     .title(self.title.clone())
                     .subtitle(self.message.clone())
                     .extra(back),
@@ -151,6 +152,7 @@ impl LiveComponent for NotFound {
             ctx,
             ctx.render(
                 ResultView::not_found()
+                    .page_heading()
                     .subtitle(msg("fly-page-not-found-description"))
                     .extra(back),
             ),

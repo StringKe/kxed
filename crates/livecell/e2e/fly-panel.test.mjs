@@ -164,7 +164,7 @@ describe('fly-tenant panel topbar', () => {
         assert.equal(middle(boxes.bell), middle(boxes.user), summary)
         assert.equal(middle(boxes.search), middle(boxes.theme), summary)
         assert.equal(await horizontalOverflow(page), 0, summary)
-        // 详情页的面包屑带一段长引用号：宽屏留在顶栏里省略，不压到铃铛上；手机宽度只留上级作返回链接，长记录名不进顶栏。
+        // 详情页的面包屑带一段长引用号：宽屏留在顶栏里省略，不压到铃铛上；手机宽度只留直接上级与当前项，当前项限宽省略。
         const reference = `TOPBAR-${viewport.width}-${Date.now()}-LONG`
         await createOrder(page, reference)
         await Promise.all([page.waitForURL(/\/t\/acme\/orders\/\d+(\/edit)?$/), page.getByRole('link', { name: reference, exact: true }).click()])
@@ -177,14 +177,19 @@ describe('fly-tenant panel topbar', () => {
           const shown = items.filter((item) => item.width > 0)
           assert.deepEqual(
             shown.map((item) => [item.name, item.text]),
-            [['kxed-breadcrumb-link', 'Orders']],
+            [
+              ['kxed-breadcrumb-link', 'Orders'],
+              ['kxed-breadcrumb-separator', '/'],
+              ['kxed-breadcrumb-current', reference],
+            ],
             crumbSummary,
           )
         } else {
           // 宽屏面包屑可以换行，各段依次排开。
           for (let index = 1; index < items.length; index += 1) assert.ok(items[index - 1].width > 0, crumbSummary)
         }
-        assert.ok(crumbs.x + crumbs.width <= detail.boxes.bell.x, crumbSummary)
+        // 手机宽度控件折到第二行，面包屑只要在铃铛上方即可。
+        assert.ok(crumbs.x + crumbs.width <= detail.boxes.bell.x || crumbs.y + crumbs.height <= detail.boxes.bell.y, crumbSummary)
         assert.ok(detail.topbar.height <= 2 * control + 3 * space + 1, crumbSummary)
         assert.equal(await horizontalOverflow(page), 0, crumbSummary)
       } finally {

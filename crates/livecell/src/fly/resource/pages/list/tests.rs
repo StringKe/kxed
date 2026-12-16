@@ -314,7 +314,8 @@ async fn a_failing_tab_source_fails_the_mount_but_only_notifies_after_a_write() 
         .expect("mount with failing tabs")
         .html;
     assert!(!failed.contains("<table"), "{failed}");
-    assert!(failed.contains("Tab source is down"), "{failed}");
+    assert!(!failed.contains("Tab source is down"), "{failed}");
+    assert!(failed.contains("The operation failed"), "{failed}");
 
     queue.tabs_fail.store(false, Ordering::SeqCst);
     let mut page = runtime

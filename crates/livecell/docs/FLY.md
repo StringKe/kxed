@@ -690,7 +690,7 @@ flowchart LR
 - `access(viewer, None)` 控制列表、新建与回收站。`Some(id)` 控制单行读写、删除与恢复。行权限最多并发检查 8 项。
 - 从详情进入的编辑页，面包屑的详情一段显示记录名（`record_label`）；记录取不回时保留通用的「{资源} 详情」。关联页的父详情一段不取父记录，仍是通用名。
 - 同时含 Section 与裸字段的表单里，Section 外的字段按 Section 的内边距缩进，左右缘与 Section 内字段对齐。
-- 列表、详情和编辑页可关闭内置删除。403、404、冲突和加载失败分别显示错误页。无记录与筛选为空都留在表格里：页签、工具条、表头（含操作列）与页头新建照常渲染，表体分别显示「还没有记录」与「无匹配」加清除筛选。
+- 列表、详情和编辑页可关闭内置删除。403、404、冲突和加载失败分别显示错误页；加载失败只显示固定文案，后端原文进日志。面板内的 404 与 403 结论页标题是页面唯一的 `h1`。无记录与筛选为空都留在表格里：页签、工具条、表头（含操作列）与页头新建照常渲染，表体分别显示「还没有记录」与「无匹配」加清除筛选。
 - 所有读写都要把可信 `Viewer` 的租户和行级限制写入 SQL。
 
 ### 乐观锁
@@ -771,7 +771,7 @@ fn actions() -> Vec<ResourceAction> {
 | `.toggle(field)` / `.from_toggle(ToggleAction)` / `.configure_toggle(..)` | 绑定 `ToggleAction` 二态切换；服务端按列表快照重算目标值写入 `.value_field(field)`（同时用于 `ActionSelectColumn` 单动作模式的写入字段名） |
 | `.quick_edit(fields)` | 构造紧凑弹窗（`OverlaySize::Sm`）、开启 `Modal::fill_from_record()` 预填并使用「保存」提交按钮 |
 | `.bulk_set(field, value)` | 向提交面注入固定字段值，常用于无弹窗批量设值动作 |
-| `.column_only()` / `.also_in_row_actions()` | `.column_only()` 仅隐藏列表行尾 `RowActions`（详情/编辑页头 `PageHeader` 仍保留）；`.also_in_row_actions()` 在被表格列认领时仍保留于行尾 `RowActions` |
+| `.column_only()` / `.also_in_row_actions()` | `.column_only()` 仅隐藏列表行尾 `RowActions`，开关动作也不进详情/编辑页头 `PageHeader`，弹窗与确认动作仍保留；`.also_in_row_actions()` 在被表格列认领时仍保留于行尾 `RowActions` |
 | `.success_notification_with(\|ctx\| ...)` | 按当前记录/求值上下文动态生成成功通知文案（覆盖 `.success_notification` 与 `ToggleAction` 成功文案） |
 | `.visible_if(..)` / `.hidden_if(..)` / `.when_field_eq(..)` / `.when_field_in(..)` | 条件显隐与**前后端双重强制校验**：前端渲染过滤无资格记录，服务端提交前基于快照记录再次求值校验（`Bulk` 动作逐条校验所选记录），不满足返回 `Denied` |
 
@@ -800,7 +800,7 @@ Select::make("role").options_with(|ctx| {
 
 - **列表动作列自动桥接（`ActionState::table`）**
   - `ActionState::table` 自动读取 `table.claimed_action_names()`；当表格包含 `ActionToggleColumn` 或 `ActionSelectColumn` 时，自动调用 `table.with_row_action_bindings(self.row_action_bindings())` 下发授权、条件显隐、禁用态与触发模式（Direct / Popconfirm / Modal）。
-  - 已被列认领且未标 `.also_in_row_actions()` 的 `Record` 动作，以及标记了 `.column_only()` 的 `Record` 动作，自动从列表行尾 `RowActions` 释放（不占用行尾平铺名额；若行尾无其他入口则隐藏操作列）。详情与编辑页头 `PageHeader` 仍正常显示这些 `Record` 动作。
+  - 已被列认领且未标 `.also_in_row_actions()` 的 `Record` 动作，以及标记了 `.column_only()` 的 `Record` 动作，自动从列表行尾 `RowActions` 释放（不占用行尾平铺名额；若行尾无其他入口则隐藏操作列）。详情与编辑页头 `PageHeader` 仍显示其中的弹窗与确认动作，开关动作不显示。
 - **列表行尾（`Table::fixed_actions`）**
   - 当整行点击默认去详情页（`RecordTarget::View`）时，依次排列「查看」->「编辑」-> `ResourceContract::row_links()` 导航链接 -> 剩余已授权 `Record` 动作 -> 内置删除（`Popconfirm`）。
   - 超出 3 个或除删除外已有 2 个以上操作时，多余项与删除自动收进 `More` 下拉菜单（窄屏卡片视图下删除始终收进 `More`。`Table::row_action` 自定义控件不计入名额。全表无任何可用行操作时自动隐藏操作列）。

@@ -82,6 +82,7 @@ impl<R: ResourceContract> ListPage<R> {
                 error,
                 self.back_link(),
                 self.table.url_for(self.table.query()),
+                false,
             );
         }
         StatusView::make(ViewState::Ready).content(Schema::new().component(self.table()))

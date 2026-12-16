@@ -119,11 +119,10 @@ impl ActionState {
     ) -> Vec<HeaderControl> {
         let mut bound = Vec::new();
         for action in &self.actions {
-            // 仅供列内选值动作（无独立弹窗且非开关）不能作为裸页头按钮渲染。
+            // 开关只属于列；仅供列内选值且无独立弹窗的动作也不能作为裸页头按钮渲染。
             if action.column_only
-                && action.value_field.is_some()
-                && action.toggle.is_none()
-                && action.effective_modal().is_none()
+                && (action.toggle.is_some()
+                    || (action.value_field.is_some() && action.effective_modal().is_none()))
             {
                 continue;
             }
@@ -168,7 +167,7 @@ mod page_filter_tests {
     use kxed_view::RenderSsrExt;
 
     #[test]
-    fn page_filters_column_only_value_field_actions_but_keeps_modal_and_toggle_actions() {
+    fn page_filters_column_only_value_field_and_toggle_actions_but_keeps_modal_actions() {
         let mut state = ActionState::new(vec![
             ResourceAction::new("set_role", ActionScope::Record)
                 .value_field("role")
@@ -202,7 +201,7 @@ mod page_filter_tests {
             .render_to_string();
         assert!(!html.contains("set_role"), "{html}");
         assert!(html.contains("改角色"), "{html}");
-        assert!(html.contains("$resource.action.toggle_active"), "{html}");
+        assert!(!html.contains("toggle_active"), "{html}");
         crate::fly::ops::tests::assert_csp_subset(&html);
     }
 }

@@ -198,13 +198,10 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-/* 手机宽度的顶栏只放一段：当前页名称已是页头标题，有上级时只留上级作返回链接，长记录名不再被截成半截。 */
+/* 手机宽度的顶栏留直接上级与当前页，中间层级隐藏；上级保持原宽，当前页放不下时用省略号收缩。 */
 @media (max-width: 40rem) {
   .kxed-panel-topbar { padding-block: var(--kxed-space-1); }
-  .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) { display: none; }
-  .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) > .kxed-breadcrumb-item:nth-last-child(2) { display: flex; }
-  .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) > .kxed-breadcrumb-item:last-child,
-  .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) .kxed-breadcrumb-separator { display: none; }
+  .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child):not(:nth-last-child(2)) { display: none; }
 }
 
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
