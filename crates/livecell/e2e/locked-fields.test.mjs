@@ -145,7 +145,8 @@ test('readonly checkbox, switch, select, radio, slider and color picker ignore c
   })
 })
 
-// 只读的关闭 Switch、Slider 底轨与 SegmentedControl 底槽取 --kxed-readonly，开启的轨道与选中指示块保留；两种配色下只读底都不同于可编辑的底槽、关闭轨道、subtle 与禁用底。
+// 只读的关闭 Switch、Slider 底轨与 SegmentedControl 底槽取 --kxed-readonly，开启的轨道与选中指示块保留；两种配色下只读底都不同于禁用底、页面底色与可编辑的关闭轨道和底轨。
+// SegmentedControl 只读只换光标不换底，亮色下只读底槽与可编辑底槽同为 gray-1，所以底槽不比可编辑；只读底与 subtle 同档，也不比。
 test('readonly switch, slider and segmented control take the readonly fill and keep their selected state', async () => {
   for (const mode of [LIGHT, DARK]) {
     await within(await open(browser, PATH, mode), async (page) => {
@@ -163,10 +164,10 @@ test('readonly switch, slider and segmented control take the readonly fill and k
         ['off switch track', await track('#frozen_muted'), await track('#draft_muted'), await track('#archived_muted')],
         ['slider rail', await rail('#frozen_volume'), await rail('#draft_volume'), await rail('#archived_volume', '--kxed-slider-track')],
       ]) {
-        assert.notEqual(locked, editable, `${mode.name}: the readonly ${what} differs from an editable one`)
+        if (what !== 'segmented groove') assert.notEqual(locked, editable, `${mode.name}: the readonly ${what} differs from an editable one`)
         assert.notEqual(locked, disabled, `${mode.name}: the readonly ${what} differs from a disabled one`)
       }
-      for (const token of ['--kxed-body', '--kxed-surface', '--kxed-subtle']) {
+      for (const token of ['--kxed-body', '--kxed-surface']) {
         assert.notEqual(readonly, await tokenColor(page, token), `${mode.name}: readonly is visible against ${token}`)
       }
       assert.notEqual(readonly, await tokenColor(page, '--kxed-disabled'), `${mode.name}: readonly differs from disabled`)

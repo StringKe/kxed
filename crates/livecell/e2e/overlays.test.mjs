@@ -159,19 +159,21 @@ test('a suggestion popup at the bottom of a modal shows whole', async () => {
   })
 })
 
-// /overlays 页：浮层伸出所在容器的哪条边由 edge 指定，四角离边 2px 取点，命中的必须是浮层自己。
+// /overlays 页：浮层伸出所在容器的哪条边由 edge 指定，四角离边 INSET 取点，命中的必须是浮层自己。
+// 浮层圆角 8px，角上的点距圆心 (8 - INSET) × √2，须小于 8 才落在圆弧内，所以 INSET 至少 3；圆角再变时按此重算。
+const INSET = 3
 function wholeOutside(locator, container, edge) {
   return locator.evaluate(
-    async (element, [selector, side]) => {
+    async (element, [selector, side, inset]) => {
       await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
       await new Promise((resolve) => requestAnimationFrame(resolve))
       const box = element.getBoundingClientRect()
       const outer = element.closest(selector).getBoundingClientRect()
       const corners = [
-        [box.left + 2, box.top + 2],
-        [box.right - 2, box.top + 2],
-        [box.left + 2, box.bottom - 2],
-        [box.right - 2, box.bottom - 2],
+        [box.left + inset, box.top + inset],
+        [box.right - inset, box.top + inset],
+        [box.left + inset, box.bottom - inset],
+        [box.right - inset, box.bottom - inset],
       ]
       // Tooltip 面板是 pointer-events: none，命中测试会穿过它；取点时临时放开，判的仍是绘制层叠。
       const pointerEvents = element.style.pointerEvents
@@ -180,7 +182,7 @@ function wholeOutside(locator, container, edge) {
       element.style.pointerEvents = pointerEvents
       return { overflows: side === 'top' ? box.top < outer.top : box.bottom > outer.bottom, inside }
     },
-    [container, edge],
+    [container, edge, INSET],
   )
 }
 
@@ -226,6 +228,11 @@ test('a tooltip on an entry at the page start edge stays inside the viewport', a
 
 test('a row menu in a scrolling table reaches past the scroll area and shows whole', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    // 表格贴近视口底部时菜单会翻到触发器上方，先把滚动区移到视口上部，菜单才会向下越过滚动区。
+    await page
+      .locator('.kxed-table-scroll')
+      .first()
+      .evaluate((element) => element.scrollIntoView({ block: 'start' }))
     await page.getByRole('button', { name: 'Shipment actions' }).nth(2).click()
     const menu = page.locator('.kxed-table-scroll .kxed-menu-panel[role=menu]').filter({ visible: true })
     await menu.waitFor()

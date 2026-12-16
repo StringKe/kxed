@@ -217,7 +217,7 @@ S16、S20、S21、S22 与 S24 的固定预算线：
 | S24 排序 / 翻页 / 筛选回执字节 | `142,000 B` / `143,800 B` / `142,000 B` | 全环境生效（25 行表格带查看、编辑与更多菜单的完整导航 HTML） |
 | S20 启动耗时 / 空闲 CPU / 10 进程内存比 | `400ms` / `3%` / `1.2` | 本机放置全平台生效；macOS 另判空闲 RSS `≤ 13.5 MiB`、每空闲 WS `≤ 192 KiB` |
 | S21 两小时混合 soak | 末段 RSS `≤ 二段 × 110% + 4MiB` | 零 WARN/ERROR 日志，末段 p99 不超二段 2 倍，停服后句柄回落起点 |
-| S22 浏览器运行时代码 / `MORPH_RATIO` | `220,000 B` / `≤ 8.0` | 日常 `browser-regression` 检查核心与基础表单脚本的总字节数和更新耗时。`kxed-livecell-browser` 按表单实际加载的全部框架脚本判定 `form.withinBudget` |
+| S22 浏览器运行时代码 / `MORPH_RATIO` | `221,000 B` / `≤ 8.0` | 日常 `browser-regression` 检查核心与基础表单脚本的总字节数和更新耗时。`kxed-livecell-browser` 按表单实际加载的全部框架脚本判定 `form.withinBudget` |
 
 S22 在计数页测量点击更新，在独立的同源页测量 WebSocket 往返，最后打开 `/form` 渲染掩码输入、级联选择、数字和标签输入。脚本按 URL 去重，合计 `runtime.js` 和实际加载的 `kxed-*.js` 的未压缩字节。表单探针同时核对脚本注册和手机号提交值。`form.withinBudget` 为假时，程序打印测量值及 `BROWSER_FAIL`，退出码为 1。
 

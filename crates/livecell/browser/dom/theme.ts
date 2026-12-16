@@ -16,6 +16,7 @@ let transitionGuardTimer = -1
 
 // 悬停用的颜色 transition 会在换配色时跟着过渡、闪出中间色；切换期间注入 transition: none 再移除，同 Mantine 9.9.1 的 disableTransition。
 // 已知限制：依赖样式重算先于 10ms 定时器（实测余量约 1.5ms），更慢的环境若闪色，移除前读一次 getComputedStyle 强制重算。
+// 已知限制：style-src 收紧到只认 nonce 时这段内联样式会被拦，切主题退回有过渡；届时由服务端输出 nonce 并在这里带上。
 export function withoutTransitions() {
   const style = document.createElement('style')
   style.setAttribute(TRANSITION_GUARD_ATTRIBUTE, 'true')
