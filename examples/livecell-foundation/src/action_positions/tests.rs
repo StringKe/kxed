@@ -24,6 +24,7 @@ async fn list_rows_and_detail_header_pick_position_defaults_and_explicit_wins() 
         &runtime,
         crate::notes::Notes::seed(),
         ActionPositions::seed(),
+        crate::shipments::Shipments::seed(),
     )
     .unwrap();
 

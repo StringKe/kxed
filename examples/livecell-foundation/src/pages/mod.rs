@@ -12,6 +12,7 @@ pub(super) mod overlays;
 pub(super) mod panel;
 pub(super) mod plan;
 pub(super) mod sizes;
+mod sizes_values;
 pub(super) mod theme;
 pub(super) mod users;
 pub(super) mod widgets;

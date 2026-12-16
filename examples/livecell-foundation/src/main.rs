@@ -5,6 +5,7 @@ mod clock;
 mod direct_storage;
 mod notes;
 mod pages;
+mod shipments;
 mod upload;
 
 use kxed::axum::body::Bytes;
@@ -59,6 +60,7 @@ async fn main() -> kxed::Result<()> {
         &plugin.runtime(),
         notes.clone(),
         action_positions::ActionPositions::seed(),
+        shipments::Shipments::seed(),
     )?;
     let clock = clock::ClockPlugin::new(plugin.runtime());
     let storage = direct_storage::DemoStorage::default();
