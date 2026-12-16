@@ -1,6 +1,6 @@
 {
   "name": "@kxed/game",
-  "version": "0.0.19-alpha",
+  "version": "0.0.19-alpha.1",
   "private": true,
   "description": "PixiJS 2D game rendering vertical extension for kxed (@kxed/game-core, @kxed/game-pixi, @kxed/game-web)",
   "license": "MIT",
