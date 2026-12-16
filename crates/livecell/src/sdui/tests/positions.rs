@@ -52,11 +52,13 @@ async fn row_actions_default_to_small_subtle_and_overlays_and_menu_items_do_not_
                 .extra_attribute("data-probe", "archive"),
         )
         .row_action(
-            Menu::make("More").extra_attribute("data-probe", "more").action(
-                Action::make("hold")
-                    .label("Hold")
-                    .extra_attribute("data-probe", "hold"),
-            ),
+            Menu::make("More")
+                .extra_attribute("data-probe", "more")
+                .action(
+                    Action::make("hold")
+                        .label("Hold")
+                        .extra_attribute("data-probe", "hold"),
+                ),
         )
         .render_schema_to_string(&ctx);
 

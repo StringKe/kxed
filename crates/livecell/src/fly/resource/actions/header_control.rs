@@ -113,7 +113,6 @@ impl<T: SchemaComponent> SchemaComponent for WithRecord<T> {
     }
 }
 
-
 pub(super) fn build_header_control(
     action: &ResourceAction,
     method: String,

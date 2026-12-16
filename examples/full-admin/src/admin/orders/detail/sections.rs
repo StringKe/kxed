@@ -138,9 +138,7 @@ impl OrderDetail {
                         )
                         .component(TextInput::make("tracking_no").label("运单号").required()),
                 )
-                .footer(
-                    Schema::new().component(Button::make("确认发货").action(SHIP)),
-                );
+                .footer(Schema::new().component(Button::make("确认发货").action(SHIP)));
             actions = actions.component(drawer);
         }
         if status == "shipped" {

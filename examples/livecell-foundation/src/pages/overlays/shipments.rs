@@ -183,7 +183,5 @@ pub(super) fn shipment_drawer(rates: &TableState) -> Drawer {
                     .suggestions(CARRIERS.iter().map(|name| AutocompleteOption::new(*name))),
             ),
         )
-        .footer(
-            Schema::new().component(Button::make("Save shipment").action("save_shipment")),
-        )
+        .footer(Schema::new().component(Button::make("Save shipment").action("save_shipment")))
 }

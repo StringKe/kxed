@@ -196,8 +196,8 @@ pub use schema::dehydrate::Value;
 pub use schema::{
     AsField, ChoiceControlKind, Closure, ClosureCtx, Color, ColumnSpan, Condition, Dehydrate,
     Dehydrator, ElementKind, Field, FieldChrome, FieldSlots, IconPosition, IntoClosure, IntoSchema,
-    LiveBinding, PreparedField, Rule, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
-    PositionDefault, SchemaSource, Size, StateAttributes, StateAttrs, StateTrigger, Surface,
+    LiveBinding, PositionDefault, PreparedField, Rule, Schema, SchemaComponent, SchemaComponentExt,
+    SchemaNode, SchemaSource, Size, StateAttributes, StateAttrs, StateTrigger, Surface,
     TextTransform, ThemeMode, Validator, Variant,
 };
 pub use table::{
