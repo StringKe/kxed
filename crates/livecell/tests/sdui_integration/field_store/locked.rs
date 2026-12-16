@@ -40,7 +40,6 @@ async fn locked_collections_render_no_buttons_and_drop_direct_writes() {
         1,
         "只有可编辑的 open 带新增按钮：{html}"
     );
-    assert!(!html.contains("kxed-key-value-add"), "{html}");
     assert!(!html.contains("kxed-builder-types"), "{html}");
     assert!(html.contains("type=\"file\""), "{html}");
 

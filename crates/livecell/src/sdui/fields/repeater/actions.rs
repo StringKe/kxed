@@ -2,8 +2,8 @@
 
 use super::RepeaterLayout;
 use crate::sdui::fields::{
-    collection_located_params, encode_action_params, render_collection_action_button,
-    render_collection_toggle_button,
+    collection_located_params, render_button, render_collection_action_button,
+    render_collection_toggle_button, text_button, wire, CollectionIcon,
 };
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaSource};
 use crate::sdui::{view, Lazy, RenderSink};
@@ -99,7 +99,12 @@ impl ItemActions<'_> {
         } else {
             json!([self.index, self.key, direction])
         };
-        render_collection_action_button(label, &self.reorder, &params, None, sink);
+        let icon = if direction < 0 {
+            CollectionIcon::Up
+        } else {
+            CollectionIcon::Down
+        };
+        render_collection_action_button(label, icon, &self.reorder, &params, sink);
     }
 
     fn render_remove(&self, label: &str, sink: &mut RenderSink<'_>) {
@@ -108,13 +113,7 @@ impl ItemActions<'_> {
         } else {
             json!([self.index, self.key, 0])
         };
-        render_collection_action_button(
-            label,
-            &self.delete,
-            &params,
-            Some(ElementKind::REPEATER_REMOVE.default_classes()),
-            sink,
-        );
+        render_collection_action_button(label, CollectionIcon::Remove, &self.delete, &params, sink);
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`：副本取应用那一刻的条目值与渲染登记的字段，而不是渲染时写进按钮的快照。
@@ -129,18 +128,18 @@ impl ItemActions<'_> {
             );
             render_collection_action_button(
                 label,
+                CollectionIcon::Clone,
                 crate::sdui::FIELD_DUPLICATE,
                 &params,
-                None,
                 sink,
             );
             return;
         }
         render_collection_action_button(
             label,
+            CollectionIcon::Clone,
             &self.add,
             &json!([self.index, self.key]),
-            None,
             sink,
         );
     }
@@ -160,25 +159,10 @@ pub(super) fn render_add_button(
         (true, _) => json!([plan.target]),
         (false, _) => json!([name]),
     };
-    let params_str = encode_action_params(&params);
-    sink.render(view! {
-        <button
-            class={ElementKind::REPEATER_ADD.default_classes()}
-            type="button"
-            data-livecell-click={action}
-            data-livecell-params={&params_str}
-        >
-            {label}
-        </button>
-    });
+    render_button(&wire(text_button(label), action, &params), sink);
 }
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：展开与否是一次性 UI 状态。
 pub(super) fn render_toggle_button(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    render_collection_toggle_button(
-        ElementKind::REPEATER_TOGGLE.default_classes(),
-        "sdui-repeater-toggle-item",
-        ctx,
-        sink,
-    );
+    render_collection_toggle_button("sdui-repeater-toggle-item", ctx, sink);
 }

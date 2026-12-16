@@ -237,7 +237,7 @@ pub(super) fn resolve_toggle_control(
     ResolvedControl::Action(Box::new(act))
 }
 
-/// 不设 size：触发按钮由表格行内样式压到 compact 档，菜单项与页头「更多」同为 md 档。
+/// 不设 size：触发按钮取所在位置的默认档，菜单项与页头「更多」同为 md 档。
 pub(super) fn more(id: &str, prefix: &str) -> Menu {
     Menu::make(crate::fly::i18n::msg("fly-more"))
         .key(format!("{prefix}-{id}"))
@@ -245,14 +245,14 @@ pub(super) fn more(id: &str, prefix: &str) -> Menu {
         .subtle()
 }
 
-/// 行内删除的触发按钮是中性色，常驻红色只留给确认气泡里的确认键；操作列在行尾，向行首展开才留在视口内。
+/// 行内删除的触发按钮用 subtle 红色，破坏性动作一眼可辨，实心红只留给确认气泡里的确认键；操作列在行尾，向行首展开才留在视口内。
 pub(super) fn row_delete(delete: &RowDelete, id: &str, suffix: &str) -> Popconfirm {
     delete_confirm_as(
         delete.method.clone(),
         delete.label.clone(),
         delete.recoverable,
     )
-    .color(Color::Gray)
+    .color(Color::Danger)
     .subtle()
     .placement(OverlayPlacement::Start)
     .key(format!("{}:{id}{suffix}", delete.method))

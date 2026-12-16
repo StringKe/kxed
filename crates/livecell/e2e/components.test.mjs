@@ -261,10 +261,11 @@ for (const [kind, name] of [
       const field = page.locator(`[data-livecell-field="${name}"]`)
       const body = field.locator(`.kxed-${kind}-body`).first()
       const transitioning = () => page.waitForFunction((bodyClass) => document.getAnimations().some((animation) => animation instanceof CSSTransition && animation.effect?.target?.classList.contains(bodyClass)), `kxed-${kind}-body`)
-      await field.locator(`.kxed-${kind}-toggle`).first().click()
+      const toggle = field.locator('button[aria-expanded]').first()
+      await toggle.click()
       await transitioning()
       await body.waitFor({ state: 'hidden' })
-      await field.locator(`.kxed-${kind}-toggle`).first().click()
+      await toggle.click()
       await transitioning()
       await body.waitFor({ state: 'visible' })
     })
@@ -331,14 +332,11 @@ test('a viewer time zone date column shows the calendar date of the browser time
   })
 })
 
-// 复制路径键在没有悬停的触屏上同样可见：不透明、平时取 muted 文字，聚焦后换主色文字。
-test('json view copy keys stay visible without hover and turn primary on focus', async () => {
+// 复制路径键在没有悬停的触屏上同样可见：不透明，是 ActionIcon xs。
+test('json view copy keys stay visible without hover', async () => {
   await within(await open(browser, PATH, LIGHT), async (page) => {
-    const copy = page.locator('.kxed-json-copy').first()
+    const copy = page.locator('.kxed-json-copy [data-kxed-copy-button]').first()
     assert.equal(await computed(copy, 'opacity'), '1')
-    assert.equal(await computed(copy, 'color'), await tokenColor(page, '--kxed-muted'))
-    await copy.focus()
-    await copy.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
-    assert.equal(await computed(copy, 'color'), await tokenColor(page, '--kxed-primary-text'))
+    assert.equal(await copy.isVisible(), true)
   })
 })

@@ -120,7 +120,7 @@
 }
 
 /* 单元格里的复制按钮跟着取值走，不占满整格。 */
-.kxed-table-cell > .kxed-copy-button {
+.kxed-table-cell > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
   margin-inline-start: var(--kxed-space-2);
   vertical-align: middle;
 }

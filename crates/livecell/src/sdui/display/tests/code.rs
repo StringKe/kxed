@@ -26,19 +26,16 @@ fn code_block_carries_its_language_and_escapes_content() {
         "{html}"
     );
     assert!(!html.contains("<img src=x onerror"));
-    assert!(!html.contains("kxed-copy-button"));
+    assert!(!html.contains("data-kxed-copy-button"));
 }
 
 #[test]
 fn copyable_block_carries_the_raw_text_for_the_clipboard_and_skips_when_empty() {
     let html = Code::block("fn main() {}").copyable().render_to_string();
-    assert!(html.contains("class=\"kxed-copy-button\""));
+    assert!(html.contains("data-kxed-copy-button"), "{html}");
     assert!(html.contains("data-livecell-copy=\"fn main() {}\""));
-    assert!(
-        html.contains("<!--kx:t-->Copy<!--/kx:t--></button>"),
-        "{html}"
-    );
+    assert!(html.contains("aria-label=\"Copy\""), "{html}");
 
     let empty = Code::block("").copyable().render_to_string();
-    assert!(!empty.contains("kxed-copy-button"));
+    assert!(!empty.contains("data-kxed-copy-button"));
 }

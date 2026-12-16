@@ -306,6 +306,24 @@
   | `ElementKind::ACTION_ICON`、`.kxed-action-icon`（按钮里包图标的 span） | `ElementKind::BUTTON_SECTION`、`.kxed-button-section`；`ACTION_ICON` 与 `.kxed-action-icon` 改指 ActionIcon 根元素 |
   | 自定义 action 的 `hidden_label()` 来自 `action_chrome_builders!` | 另写 `action_hidden_label_builders!(Type)`；`action_builders!` 已包含 |
 
+- **Livecell 按钮加载态、图标 section 与行内档位照 Mantine Button（`kxed-livecell`：`sdui`）**。忙碌超过 `--kxed-delay-busy` 后，按钮的文字与图标变透明、宽度不变，正中叠一个加载圈：Button 边长为按钮高度的 1/1.8，ActionIcon 为方块边长的 0.55，环宽为边长的 1/8，颜色取按钮文字色，转一圈 1.2s（减少动态效果时 2.4s）；按钮上另加一层亮色白、暗色黑的 15% 遮罩（新增 `--kxed-loading-overlay`、`--kxed-loop-loader`）。加载圈不再挤在文字前面。带图标的一侧内边距收到 2/3，图标与文字间距为 `--kxed-spacing-xs`（10px）；图标 span 带 `data-position="start"` 或 `"end"`。表格行内按钮与 SDUI 自带的行内控件（上移、下移等）不再由 `tables.css` 改写高度、内边距与字号，统一取位置默认的 compact-xs 档（22px），行内控件写出 `data-kxed-size="compact-xs"`。Fly 列表行内的删除键改为 subtle 红色，确认气泡里的确认键仍为实心红。
+
+- **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。`Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明；表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。`copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。新增 i18n key `sdui-copied`。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | `ElementKind::COPY_BUTTON`、`ElementKind::INFOLIST_COPY` | 已删除，没有替代常量 |
+  | `.kxed-copy-button`、`.kxed-field-copy`、`.kxed-infolist-copy` | `[data-kxed-copy-button]` |
+  | Fly 详情页复制键的 `data-kxed-copy` | 已删除，只保留 `data-livecell-copy` |
+
+- **Livecell 条目按钮与表格工具条入口改用 Button 和 ActionIcon（`kxed-livecell`：`sdui`）**。Repeater、Builder、KeyValue、FileUpload 的上移、下移、复制、折叠改为 subtle 灰色 ActionIcon，删除改为 subtle 红色 ActionIcon，原来的文字只留作可访问名；「添加条目」「添加块类型」「下载」改为 default 变体 Button，宽度随文字，不再撑满整行。表格工具条的「筛选」与「列设置」入口画成 default 变体 Button，仍是 `<details>/<summary>`，键盘行为不变。
+
+  | 旧写法 | 新写法 |
+  | --- | --- |
+  | `.kxed-repeater-add`、`-remove`、`-toggle`，`.kxed-builder-toggle` | `.kxed-button` 或 `.kxed-action-icon` |
+  | `.kxed-key-value-reorder`、`-add`、`-delete`，`.kxed-file-action`、`.kxed-file-delete` | `.kxed-button` 或 `.kxed-action-icon` |
+  | `ElementKind::REPEATER_ADD`、`REPEATER_REMOVE`、`REPEATER_TOGGLE`、`BUILDER_TOGGLE`、`KEY_VALUE_REORDER`、`KEY_VALUE_ADD`、`KEY_VALUE_DELETE`、`FILE_ACTION` | 已删除 |
+
 - **Livecell 按下反馈照 Mantine 的全局 active 类（`kxed-livecell`：`sdui`）**。只有按钮、关闭键、图标键与分页控件按下时下移 1px，分页的当前页也下移；按下不再换底色，保持 hover 色。页签、分段、Chip、ToggleButtons、日历格与导航、日期与 LightFilter 触发器、用户菜单与租户切换触发器、表头排序、Spoiler 不再下移；菜单项、选项、树行、导航项、Transfer 行、折叠面板标题与数字输入步进键不再叠底色。`--kxed-press-tint` 已删除。
 
 - **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。

@@ -101,7 +101,7 @@ fn users_table(state: &TableState) -> Table {
                 .summary_label("Rows")
                 .summarize(),
         )
-        .column(TextColumn::make("email").sortable().toggleable())
+        .column(TextColumn::make("email").sortable().toggleable().copyable())
         .column(
             TextColumn::make("team.name")
                 .label("Team")

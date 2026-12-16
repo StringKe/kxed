@@ -49,8 +49,9 @@ fn chrome_decorations_reach_button_and_link_alike() {
     assert!(button.contains("role=\"tooltip\""), "{button}");
     assert!(button.contains("Remove the record"), "{button}");
     assert!(button.contains("kxed-action-tooltip"), "{button}");
-    assert!(button
-        .contains("<span class=\"kxed-button-section\" aria-hidden=\"true\"><svg></svg></span>"));
+    assert!(button.contains(
+        "<span class=\"kxed-button-section\" data-position=\"start\" aria-hidden=\"true\"><svg></svg></span>"
+    ));
     assert!(button.contains("<span class=\"kxed-action-badge kxed-color-danger\">3</span>"));
     assert!(button.contains("data-analytics=\"delete\""));
 
@@ -158,7 +159,7 @@ fn action_icon_is_a_filled_md_square_named_only_by_its_label() {
     assert!(html.contains("data-kxed-size=\"md\""), "{html}");
     assert!(
         crate::sdui::strip_kx_anchors(&html).contains(
-            "<span class=\"kxed-button-section\" aria-hidden=\"true\"><svg></svg></span>"
+            "<span class=\"kxed-button-section\" data-position=\"start\" aria-hidden=\"true\"><svg></svg></span>"
         ),
         "{html}"
     );

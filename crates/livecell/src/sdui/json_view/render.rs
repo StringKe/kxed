@@ -5,9 +5,12 @@ use super::{
     json_style, JsonView, JSON_COPY, JSON_KEY, JSON_META, JSON_NODE, JSON_NOTE, JSON_TREE,
     JSON_VIEW,
 };
+use crate::sdui::actions::CopyButton;
 use crate::sdui::i18n::count;
 use crate::sdui::value::truncate;
-use crate::sdui::{push_style, view, ClosureCtx, HtmlBuffer, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{
+    push_style, view, ClosureCtx, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Size,
+};
 use serde_json::Value;
 
 /// 渲染一棵只读 JSON 树。它不依赖求值上下文，自定义组件直接调用它；未设置的文案与截断说明按英文补齐。
@@ -23,7 +26,9 @@ pub(crate) fn render_json_in(
     sink: &mut RenderSink<'_>,
 ) {
     if view.copy_paths {
+        // 复制键在缓冲里渲染，资产收不回来，这里补上它需要的脚本与说明浮层样式。
         crate::sdui::bundles::push_ui_extras(sink);
+        push_style(sink, crate::sdui::overlay::overlay_style());
     }
     let view = &view.resolve_labels(ctx);
     let mut walker = Walker {
@@ -71,7 +76,7 @@ impl Walker<'_, '_> {
         self.nodes += 1;
         let mut copy_buf = HtmlBuffer::new();
         if self.view.copy_paths {
-            self.copy_button(path, &mut copy_buf);
+            self.copy_button(path, depth, &mut copy_buf);
         }
         let copy_html = copy_buf.into_string();
         let mut line_buf = HtmlBuffer::new();
@@ -256,23 +261,24 @@ impl Walker<'_, '_> {
     }
 
     /// 可见文字保持简短，完整路径写进可访问名称：读屏用户能听到复制的是哪一个节点。
-    fn copy_button(&self, path: &str, buf: &mut HtmlBuffer) {
-        let copy_class = JSON_COPY.default_classes();
-        let copy_label = shown(&self.view.copy_label);
-        let aria_label = format!("{copy_label} {path}");
-        render_to_buf(
-            buf,
-            view! {
-                <button
-                    type="button"
-                    class={copy_class}
-                    data-livecell-copy={path}
-                    aria-label={&aria_label}
-                >
-                    {copy_label}
-                </button>
-            },
-        );
+    /// 只有整段（根节点）的复制键挂 Tooltip，其余节点的说明写进 title，节点多时 DOM 不随之膨胀。
+    fn copy_button(&self, path: &str, depth: usize, buf: &mut HtmlBuffer) {
+        let slot_class = JSON_COPY.default_classes();
+        let label = shown(&self.view.copy_label);
+        let aria_label = format!("{label} {path}");
+        let copied = self.ctx.sdui("sdui-copied");
+        let button = crate::Lazy::new(|sink: &mut RenderSink<'_>| {
+            CopyButton {
+                text: path,
+                label,
+                aria_label: &aria_label,
+                copied: &copied,
+                size: Some(Size::Xs),
+                tooltip: depth == 0,
+            }
+            .render(self.ctx, sink)
+        });
+        render_to_buf(buf, view! { <span class={slot_class}>{button}</span> });
     }
 }
 

@@ -138,14 +138,9 @@ fn copyable_entries_carry_their_own_copy_source() {
             .entry(TextEntry::make("blank").copyable())
     });
 
-    assert_eq!(html.matches("kxed-infolist-copy").count(), 1);
-    assert!(
-        html.contains(concat!(
-            "<button class=\"kxed-infolist-copy\" data-livecell-copy=\"a&quot;b\" ",
-            "type=\"button\">Copy token</button>"
-        )),
-        "{html}"
-    );
+    assert_eq!(html.matches("data-kxed-copy-button").count(), 1);
+    assert!(html.contains("data-livecell-copy=\"a&quot;b\""), "{html}");
+    assert!(html.contains("aria-label=\"Copy token\""), "{html}");
 }
 
 #[test]

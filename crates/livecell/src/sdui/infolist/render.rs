@@ -2,6 +2,7 @@
 
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
+use crate::sdui::actions::CopyButton;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::IconPosition;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
@@ -304,12 +305,16 @@ fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
     if text.is_empty() {
         return;
     }
-    crate::sdui::bundles::push_ui_extras(sink);
     let label = prepared.entry().copy_label.get(prepared.ctx());
-    let class = ElementKind::INFOLIST_COPY.default_classes();
-    sink.render(crate::view! {
-        <button class={class} data-livecell-copy={&text} type="button">{&label}</button>
-    });
+    CopyButton {
+        text: &text,
+        label: &label,
+        aria_label: &label,
+        copied: &prepared.ctx().sdui("sdui-copied"),
+        size: None,
+        tooltip: true,
+    }
+    .render(prepared.ctx(), sink);
 }
 
 /// 槽位与字段外壳同形：八个槽都是 `<div>`，行内槽的横排由 `.kxed-slot-*` 的 inline-flex 决定。

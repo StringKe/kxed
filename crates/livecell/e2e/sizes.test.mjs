@@ -274,8 +274,8 @@ test('a long card title is cut to one line and keeps the header at the height of
   })
 })
 
-// 忙碌旋转指示的边长随按钮尺寸取档：xs、sm、md 逐档变大，紧凑档与同名档一样大。
-test('the busy button spinner grows with the button size', async () => {
+// 忙碌加载圈的边长跟着按钮高度走，紧凑档按自己的高度算。
+test('the busy button loader is sized from the button height', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const spinners = await page.evaluate(() =>
       Object.fromEntries(
@@ -291,9 +291,14 @@ test('the busy button spinner grows with the button size', async () => {
       ),
     )
     const summary = JSON.stringify(spinners)
-    assert.ok(spinners.xs > 0, summary)
-    assert.ok(spinners.xs < spinners.sm, summary)
-    assert.ok(spinners.sm < spinners.md, summary)
-    assert.equal(spinners['compact-xs'], spinners.xs, summary)
+    // 加载圈边长是按钮高度的 1/1.8：xs 30px、sm 36px、md 42px、compact-xs 22px。
+    for (const [tier, height] of [
+      ['xs', 30],
+      ['sm', 36],
+      ['md', 42],
+      ['compact-xs', 22],
+    ]) {
+      assert.ok(Math.abs(spinners[tier] - height / 1.8) < 0.5, `${tier}: ${summary}`)
+    }
   })
 })

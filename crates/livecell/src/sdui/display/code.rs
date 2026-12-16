@@ -1,8 +1,9 @@
-//! Code：行内代码与代码块。块形态可选复制按钮，与 `CodeEntry`/表格列复制按钮同样用 runtime 的 `data-livecell-copy`，不实现语法高亮。
+//! Code：行内代码与代码块。块形态可选复制键，与 `CodeEntry`/表格列复制键同用 `CopyButton`，不实现语法高亮。
 
 use super::display_style;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{stylesheet, view, RenderSsr};
+use crate::sdui::actions::CopyButton;
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::{stylesheet, view, PreEscaped, RenderSink, RenderSsr};
 
 pub struct Code {
     text: Closure<String>,
@@ -57,26 +58,40 @@ impl Code {
             .filter(|_| block)
             .map(|syntax| syntax.get(ctx))
             .filter(|syntax| !syntax.is_empty());
-        let copy = (block && self.copyable && !text.is_empty()).then(|| self.copy_label.get(ctx));
-        let script = copy
-            .as_ref()
-            .map(|_| crate::Lazy::new(crate::sdui::bundles::push_ui_extras));
-        let classes = ElementKind::COPY_BUTTON.default_classes();
+        let copy = (block && self.copyable && !text.is_empty())
+            .then(|| (self.copy_label.get(ctx), ctx.sdui("sdui-copied")));
         let (inline, code) = if block {
-            let code = view! {
-                <div class="kxed-code-block">
-                    <pre class="kxed-code-pre" data-language={syntax.as_deref()}>
-                        <code>{text.as_str()}</code>
-                    </pre>
-                    @if let Some(label) = &copy {
-                        <button type="button" class={classes} data-livecell-copy={text.as_str()}>{label}</button>
-                    }
-                </div>
-            };
+            // 复制键要经 sink 渲染才会带上说明浮层的样式与脚本，所以整块延迟到渲染时写出。
+            let code = crate::Lazy::new(move |sink: &mut RenderSink<'_>| {
+                let button = copy.as_ref().map(|(label, copied)| {
+                    PreEscaped(sink.capture(|sink| {
+                        CopyButton {
+                            text: &text,
+                            label,
+                            aria_label: label,
+                            copied,
+                            size: None,
+                            tooltip: true,
+                        }
+                        .render(&ClosureCtx::empty(), sink)
+                    }))
+                });
+                let (text, syntax) = (&text, syntax.as_deref());
+                sink.render(view! {
+                    <div class="kxed-code-block">
+                        <pre class="kxed-code-pre" data-language={syntax}>
+                            <code>{text.as_str()}</code>
+                        </pre>
+                        @if let Some(button) = &button {
+                            {button}
+                        }
+                    </div>
+                });
+            });
             (None, Some(code))
         } else {
             (Some(view! { <code class="kxed-code">{&text}</code> }), None)
         };
-        (inline, code, script, stylesheet(display_style()))
+        (inline, code, stylesheet(display_style()))
     }
 }

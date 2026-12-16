@@ -61,7 +61,7 @@ fn with_state(state: serde_json::Value, body: impl Fn(&ClosureCtx<'_>) -> String
 fn collapsible_items_toggle_local_alpine_state_only() {
     let html = members().collapsed().render_to_string();
     assert!(html.contains("x-data=\"{open:false}\""), "{html}");
-    assert!(html.contains("class=\"kxed-repeater-toggle\""), "{html}");
+    assert!(html.contains("x-on:click=\"open=!open\""), "{html}");
     assert!(html.contains("class=\"kxed-repeater-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(
@@ -99,14 +99,19 @@ fn item_count_bounds_remove_the_buttons_that_would_break_them() {
     assert!(fixed.contains("aria-label=\"Remove\""), "{fixed}");
 }
 
-/// 删除按钮的危险色挂在与语言无关的 class 上，中文界面里同样生效。
+/// 删除是 subtle 的危险色 ActionIcon，颜色挂在与语言无关的 class 上，中文界面里同样生效。
 #[test]
-fn the_remove_button_is_marked_by_class_in_every_locale() {
+fn the_remove_button_is_a_danger_action_icon_in_every_locale() {
     let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();
     let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&zh, None);
     let html = members().render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
     assert!(html.contains("aria-label=\"移除\""), "{html}");
-    assert_eq!(html.matches("kxed-repeater-remove").count(), 2, "{html}");
+    assert_eq!(
+        html.matches("kxed-action-icon kxed-color-danger kxed-button-subtle")
+            .count(),
+        2,
+        "{html}"
+    );
 }
 
 #[test]
@@ -145,8 +150,10 @@ fn cloning_sends_the_item_identity_to_field_duplicate() {
                 .render_schema_to_string(ctx)
         },
     );
-    let clone = "aria-label=\"Clone\" data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;members&quot;,0,{&quot;id&quot;:&quot;7&quot;}]\"";
+    let clone = "aria-label=\"Clone\"";
+    let params = "data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;members&quot;,0,{&quot;id&quot;:&quot;7&quot;}]\"";
     assert!(html.contains(clone), "{html}");
+    assert!(html.contains(params), "{html}");
     assert!(!html.contains("&quot;email&quot;"), "{html}");
 }
 

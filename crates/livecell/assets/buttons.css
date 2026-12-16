@@ -3,12 +3,12 @@
 .kxed-button {
   --kxed-button-height: var(--kxed-control-height-sm);
   --kxed-button-px: var(--kxed-button-px-sm);
-  --kxed-button-spinner: var(--kxed-icon-size-md);
+  position: relative;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--kxed-space-2);
+  gap: var(--kxed-spacing-xs);
   min-height: var(--kxed-button-height);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
@@ -25,10 +25,14 @@
 }
 
 /* 档位取 Mantine Button：xs 到 xl 的高度、左右内边距与同名字号；compact-* 同档字号，高度与内边距更小。 */
-.kxed-button:is([data-kxed-size="xs"], [data-kxed-size="compact-xs"]) { --kxed-button-spinner: var(--kxed-icon-size-sm); font-size: var(--kxed-font-size-xs); }
-.kxed-button:is([data-kxed-size="md"], [data-kxed-size="compact-md"]) { --kxed-button-spinner: var(--kxed-icon-size-lg); font-size: var(--kxed-font-size-md); }
-.kxed-button:is([data-kxed-size="lg"], [data-kxed-size="compact-lg"]) { --kxed-button-spinner: var(--kxed-icon-size-lg); font-size: var(--kxed-font-size-lg); }
-.kxed-button:is([data-kxed-size="xl"], [data-kxed-size="compact-xl"]) { --kxed-button-spinner: var(--kxed-icon-size-lg); font-size: var(--kxed-font-size-xl); }
+.kxed-button:is([data-kxed-size="xs"], [data-kxed-size="compact-xs"]) { font-size: var(--kxed-font-size-xs); }
+.kxed-button:is([data-kxed-size="md"], [data-kxed-size="compact-md"]) { font-size: var(--kxed-font-size-md); }
+.kxed-button:is([data-kxed-size="lg"], [data-kxed-size="compact-lg"]) { font-size: var(--kxed-font-size-lg); }
+.kxed-button:is([data-kxed-size="xl"], [data-kxed-size="compact-xl"]) { font-size: var(--kxed-font-size-xl); }
+
+/* 带图标的一侧内边距收到 2/3，图标与文字间距 --kxed-spacing-xs，同 Mantine Button 的 section。:where 只占一级特异度，菜单项等借用按钮 class 的地方仍按各自样式排版。 */
+.kxed-button:where(:has(> .kxed-button-section[data-position="start"])) { padding-inline-start: calc(var(--kxed-button-px) / 1.5); }
+.kxed-button:where(:has(> .kxed-button-section[data-position="end"])) { padding-inline-end: calc(var(--kxed-button-px) / 1.5); }
 .kxed-button[data-kxed-size="xs"] { --kxed-button-height: var(--kxed-control-height-xs); --kxed-button-px: var(--kxed-button-px-xs); }
 .kxed-button[data-kxed-size="md"] { --kxed-button-height: var(--kxed-control-height-md); --kxed-button-px: var(--kxed-button-px-md); }
 .kxed-button[data-kxed-size="lg"] { --kxed-button-height: var(--kxed-control-height-lg); --kxed-button-px: var(--kxed-button-px-lg); }
@@ -50,19 +54,6 @@
   .kxed-pagination-item,
   .kxed-tab-add,
   .kxed-transfer-actions button,
-  .kxed-file-action,
-  .kxed-repeater-actions button,
-  .kxed-repeater-toggle,
-  .kxed-repeater-add,
-  .kxed-key-value-reorder,
-  .kxed-key-value-delete,
-  .kxed-key-value-add,
-  .kxed-builder-actions button,
-  .kxed-builder-types button,
-  .kxed-builder-toggle,
-  .kxed-copy-button,
-  .kxed-field-copy,
-  .kxed-infolist-copy,
   button.kxed-table-tree-toggle,
   .kxed-markdown-toolbar button:not(.kxed-button),
   .kxed-theme-switch-trigger,
@@ -76,19 +67,6 @@
   .kxed-pagination-item,
   .kxed-tab-add,
   .kxed-transfer-actions button,
-  .kxed-file-action,
-  .kxed-repeater-actions button,
-  .kxed-repeater-toggle,
-  .kxed-repeater-add,
-  .kxed-key-value-reorder,
-  .kxed-key-value-delete,
-  .kxed-key-value-add,
-  .kxed-builder-actions button,
-  .kxed-builder-types button,
-  .kxed-builder-toggle,
-  .kxed-copy-button,
-  .kxed-field-copy,
-  .kxed-infolist-copy,
   button.kxed-table-tree-toggle,
   .kxed-markdown-toolbar button:not(.kxed-button),
   .kxed-theme-switch-trigger,
@@ -108,43 +86,6 @@
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
-}
-
-/* 忙碌：runtime 立即写 aria-busy 与 aria-disabled，往返超过 --kxed-delay-busy 后才挂 data-kxed-busy-delayed 显示旋转指示与 progress 光标，短往返零闪烁；服务端直出 aria-busy 仍沿用 CSS 延时。指示器平时宽 0 并用负外边距抵消 gap，不忙时不占位。 */
-.kxed-button::before {
-  content: "";
-  flex: none;
-  box-sizing: border-box;
-  width: 0;
-  height: var(--kxed-button-spinner);
-  margin-inline-end: calc(var(--kxed-space-2) * -1);
-  border: 0 solid currentColor;
-  border-inline-end-color: transparent;
-  border-radius: 50%;
-  visibility: hidden;
-}
-
-:is(.kxed-button, .kxed-action-icon)[data-kxed-busy-delayed="true"],
-:is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy]),
-:where([data-kxed-busy-delayed="true"]):not(:disabled, input, select, textarea) {
-  cursor: progress;
-}
-
-.kxed-button[data-kxed-busy-delayed="true"]::before {
-  width: var(--kxed-button-spinner);
-  margin-inline-end: 0;
-  border-width: 2px;
-  visibility: visible;
-  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
-}
-
-.kxed-button[aria-busy="true"]:not([data-kxed-busy])::before {
-  width: var(--kxed-button-spinner);
-  margin-inline-end: 0;
-  border-width: 2px;
-  visibility: visible;
-  transition: width 0s var(--kxed-delay-busy), margin-inline-end 0s var(--kxed-delay-busy), border-width 0s var(--kxed-delay-busy), visibility 0s var(--kxed-delay-busy);
-  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
 /* ActionIcon：ActionIcon::make 与带 hidden_label 的触发器，几何照 Mantine ActionIcon.module.css，配色与 hover 和 .kxed-button 共用 color.css 的变体变量。默认 md；xs 到 xl 读 --kxed-icon-button-*，input-* 与同名按钮、输入等高。
@@ -196,35 +137,6 @@
   color: var(--kxed-role-fg, var(--kxed-danger-fg));
   font-variant-numeric: tabular-nums;
   pointer-events: none;
-}
-
-/* 忙碌照 Mantine 的 loading：图标隐去，同尺寸的旋转指示叠在中间；延时规则与 .kxed-button 相同。 */
-.kxed-action-icon::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  width: var(--kxed-action-icon-glyph);
-  height: var(--kxed-action-icon-glyph);
-  margin: auto;
-  border: 2px solid currentColor;
-  border-inline-end-color: transparent;
-  border-radius: 50%;
-  visibility: hidden;
-}
-.kxed-action-icon[data-kxed-busy-delayed="true"]::before {
-  visibility: visible;
-  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
-}
-.kxed-action-icon[data-kxed-busy-delayed="true"] > .kxed-button-section { visibility: hidden; }
-.kxed-action-icon[aria-busy="true"]:not([data-kxed-busy])::before {
-  visibility: visible;
-  transition: visibility 0s var(--kxed-delay-busy);
-  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
-}
-.kxed-action-icon[aria-busy="true"]:not([data-kxed-busy]) > .kxed-button-section {
-  visibility: hidden;
-  transition: visibility 0s var(--kxed-delay-busy);
 }
 
 /* 关闭、移除与清除键，由 sdui::close_button 渲染，几何、颜色与状态照 Mantine CloseButton.module.css。

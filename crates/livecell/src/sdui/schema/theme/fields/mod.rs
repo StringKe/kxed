@@ -49,8 +49,6 @@ impl ElementKind {
     pub const TAG_CLOSE: Self = Self::new("kxed-tag-close");
     pub const KEY_VALUE: Self = Self::new("kxed-key-value");
     pub const KEY_VALUE_ROW: Self = Self::new("kxed-key-value-row");
-    pub const KEY_VALUE_ADD: Self = Self::new("kxed-key-value-add");
-    pub const KEY_VALUE_DELETE: Self = Self::new("kxed-key-value-delete");
     pub const TOGGLE_BUTTONS: Self = Self::new("kxed-toggle-buttons");
     pub const TOGGLE_BUTTON: Self = Self::new("kxed-toggle-button");
 }
@@ -74,5 +72,4 @@ impl ElementKind {
     pub const TOGGLE_OFF: Self = Self::new("kxed-toggle-off");
     pub const SPLIT: Self = Self::new("kxed-split");
     pub const LOADING_INDICATOR: Self = Self::new("kxed-loading-indicator");
-    pub const COPY_BUTTON: Self = Self::new("kxed-copy-button");
 }

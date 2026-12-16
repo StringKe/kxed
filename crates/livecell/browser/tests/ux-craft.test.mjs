@@ -19,7 +19,7 @@ afterAll(async () => {
 
 async function withinLocal(body, run) {
   const entry = await bundle('browser/tests/support/local-first-entry.mjs')
-  const styles = css('tokens.css', 'motion.css', 'livecell.css', 'buttons.css', 'components.css', 'choice.css', 'notification.css', 'offline-notice.css')
+  const styles = css('tokens.css', 'motion.css', 'livecell.css', 'buttons.css', 'button-loading.css', 'components.css', 'choice.css', 'notification.css', 'offline-notice.css')
   const opened = await openPage(browser, body, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -38,7 +38,7 @@ async function withinLocal(body, run) {
   }
 }
 
-test('perceived latency: fast <150ms busy round trip never flashes spinner or progress cursor', async () => {
+test('perceived latency: fast <150ms busy round trip never flashes the loader or the busy cursor', async () => {
   const body = '<button id="save" type="button" class="kxed-button">Save</button>'
   await withinLocal(body, async (page) => {
     const read = () =>
@@ -52,7 +52,6 @@ test('perceived latency: fast <150ms busy round trip never flashes spinner or pr
           delayed: btn.dataset.kxedBusyDelayed ?? null,
           title: btn.getAttribute('title'),
           spinnerVisibility: before.visibility,
-          spinnerWidth: parseFloat(before.width) || 0,
           cursor: style.cursor,
         }
       })
@@ -63,8 +62,7 @@ test('perceived latency: fast <150ms busy round trip never flashes spinner or pr
     assert.equal(immediate.busy, 'true')
     assert.equal(immediate.delayed, null)
     assert.equal(immediate.spinnerVisibility, 'hidden')
-    assert.equal(immediate.spinnerWidth, 0)
-    assert.notEqual(immediate.cursor, 'progress')
+    assert.notEqual(immediate.cursor, 'not-allowed')
 
     // Finish in 50ms (< 150ms threshold), then wait past 150ms to confirm cancelled timer never fires.
     await page.waitForTimeout(50)
@@ -76,11 +74,10 @@ test('perceived latency: fast <150ms busy round trip never flashes spinner or pr
     assert.equal(settled.delayed, null)
     assert.equal(settled.title, null)
     assert.equal(settled.spinnerVisibility, 'hidden')
-    assert.equal(settled.spinnerWidth, 0)
   })
 })
 
-test('perceived latency: slow >150ms busy round trip reveals spinner, progress cursor and localized title scent', async () => {
+test('perceived latency: slow >150ms busy round trip reveals the loader, the busy cursor and a localized title', async () => {
   const body = '<button id="save" type="button" class="kxed-button">保存</button>'
   await withinLocal(body, async (page) => {
     await page.evaluate(() => {
@@ -112,7 +109,7 @@ test('perceived latency: slow >150ms busy round trip reveals spinner, progress c
     assert.equal(afterThreshold.title, '正在处理，请稍候…')
     assert.equal(afterThreshold.visibility, 'visible')
     assert.ok(afterThreshold.width > 0)
-    assert.equal(afterThreshold.cursor, 'progress')
+    assert.equal(afterThreshold.cursor, 'not-allowed')
 
     await page.evaluate(() => window.kxedLocal.busy.set(document.getElementById('save'), false))
     const done = await page.evaluate(() => {

@@ -83,8 +83,8 @@ async fn sdui_inline_controls_use_the_compact_subtle_button() {
         first
             .split('<')
             .filter(|tag| tag.contains("kxed-table-inline-action"))
-            .all(|tag| !tag.contains("data-kxed-size")),
-        "上移与下移不走 Size 档位，高度来自 compact：{first}"
+            .all(|tag| tag.contains("data-kxed-size=\"compact-xs\"")),
+        "上移与下移与行动作同取 compact-xs 档：{first}"
     );
     assert!(
         super::support::strip_kx_anchors(first).contains("<div class=\"kxed-table-row-actions\">"),

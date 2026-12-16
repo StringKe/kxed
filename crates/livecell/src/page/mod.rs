@@ -25,6 +25,7 @@ pub const STYLE_CSS: &str = concat!(
     include_str!("../../assets/components.css"),
     include_str!("../../assets/surface.css"),
     include_str!("../../assets/buttons.css"),
+    include_str!("../../assets/button-loading.css"),
     include_str!("../../assets/collections.css"),
     include_str!("../../assets/tables.css"),
     include_str!("../../assets/infolist.css"),

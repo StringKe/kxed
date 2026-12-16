@@ -1,11 +1,21 @@
 //! 列设置面板：显隐勾选与列顺序。勾选状态写进 `<表>_cols`，顺序写进 `<表>_order`，两者都是 URL 状态，分享链接、浏览器回退与换进程重挂之后按同一套列设置渲染。
 
 use super::super::{toggled_on, Frame};
-use crate::sdui::schema::{Color, ElementKind, Variant};
+use crate::sdui::schema::{Color, ElementKind, Size, Variant};
 use crate::sdui::table::column::Column;
 use crate::sdui::table::state::COLUMN_MOVE;
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 use serde_json::json;
+
+/// 面板入口是 `<summary>`：保留 details 的开合与键盘语义，外观借 Button default sm（与工具条输入同高）。
+pub(super) fn summary_attrs() -> AttrBag {
+    Size::Sm.apply(
+        AttrBag::new()
+            .class(ElementKind::BUTTON.default_classes())
+            .class(Color::Primary.class())
+            .class(Variant::Default.class()),
+    )
+}
 
 /// 收起的列也要渲染出自己的勾选框：浏览器按 array 形状收集同一条 model 上全部勾中的 value，缺席的列会被当成「取消勾选」而永远回不来。
 pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
@@ -52,7 +62,7 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     });
     sink.render(crate::view! {
         <details class={details_class}>
-            <summary>{&columns_label}</summary>
+            <summary ..summary_attrs()>{&columns_label}</summary>
             <div ..&body_attrs>{&rows}</div>
         </details>
     });

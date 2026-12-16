@@ -106,7 +106,8 @@ fn the_copy_button_carries_the_record_value_not_the_decorated_text() {
 
     assert!(html.contains(">#abc"), "{html}");
     assert!(html.contains("data-livecell-copy=\"abc\""), "{html}");
-    assert!(html.contains("class=\"kxed-copy-button\""), "{html}");
+    assert!(html.contains("data-kxed-copy-button"), "{html}");
+    assert!(html.contains("data-kxed-size=\"sm\""), "{html}");
 
     let empty = cell(
         &TextColumn::make("token").copyable(),

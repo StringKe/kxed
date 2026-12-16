@@ -81,9 +81,9 @@ fn a_disabled_or_readonly_repeater_renders_no_item_buttons_and_disables_its_chil
 fn a_readonly_key_value_keeps_its_rows_readable_without_add_delete_or_reorder() {
     let state = json!({"meta": [{"key": "env", "value": "prod"}, {"key": "tier", "value": "a"}]});
     let buttons = [
-        "class=\"kxed-key-value-add\"",
-        "class=\"kxed-key-value-delete\"",
-        "class=\"kxed-key-value-reorder\"",
+        "data-livecell-click=\"$field.add\"",
+        "data-livecell-click=\"$field.remove\"",
+        "data-livecell-click=\"$field.reorder\"",
     ];
     let editable = render(state.clone(), KeyValue::make("meta").reorderable());
     for button in buttons {
@@ -141,7 +141,7 @@ fn a_disabled_or_readonly_upload_keeps_download_but_not_delete_or_reorder() {
                 format!("/files/{token}")
             })
     };
-    let delete = "class=\"kxed-file-action kxed-file-delete\"";
+    let delete = "data-livecell-click=\"$field.remove\"";
     let editable = render(state.clone(), upload());
     assert!(editable.contains(delete), "{editable}");
     assert!(editable.contains(ITEM_BUTTONS[2]), "{editable}");

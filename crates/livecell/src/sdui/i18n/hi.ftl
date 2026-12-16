@@ -5,6 +5,7 @@ sdui-search = खोजें
 sdui-close = बंद करें
 sdui-notification-close = सूचना बंद करें
 sdui-copy = कॉपी करें
+sdui-copied = कॉपी हो गया
 sdui-cancel = रद्द करें
 sdui-confirm = पुष्टि करें
 sdui-clear = साफ़ करें

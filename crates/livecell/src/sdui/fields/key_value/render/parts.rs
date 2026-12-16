@@ -1,8 +1,9 @@
 use super::super::RowPlan;
 use super::Row;
+use crate::sdui::fields::{render_collection_action_button, CollectionIcon};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// 表头与行共用同一套列，因此第三格必须存在，否则动作列会把值列挤到表头之外。
 pub(super) fn render_headings(key: &str, value: &str, sink: &mut RenderSink<'_>) {
@@ -40,19 +41,12 @@ pub(super) fn render_step(
     } else {
         json!([row.index, row.entry.0, direction])
     };
-    let class = ElementKind::KEY_VALUE_REORDER.default_classes();
-    let encoded = encode(&params);
-    sink.render(view! {
-        <button
-            class=class
-            type="button"
-            aria-label=label
-            data-livecell-click=action
-            data-livecell-params=encoded.as_str()
-        >
-            {label}
-        </button>
-    });
+    let icon = if direction < 0 {
+        CollectionIcon::Up
+    } else {
+        CollectionIcon::Down
+    };
+    render_collection_action_button(label, icon, action, &params, sink);
 }
 
 pub(super) fn render_delete_button(
@@ -67,25 +61,8 @@ pub(super) fn render_delete_button(
     } else {
         json!([row.index, row.entry.0])
     };
-    let class = ElementKind::KEY_VALUE_DELETE.default_classes();
-    let aria_label = ctx.sdui("sdui-key-value-remove");
-    let encoded = encode(&params);
-    let label = ctx.sdui("sdui-remove");
-    sink.render(view! {
-        <button
-            class=class
-            type="button"
-            aria-label=aria_label.as_str()
-            data-livecell-click=action
-            data-livecell-params=encoded.as_str()
-        >
-            {label.as_str()}
-        </button>
-    });
-}
-
-pub(super) fn encode(params: &Value) -> String {
-    serde_json::to_string(params).expect("key value params serialize")
+    let label = ctx.sdui("sdui-key-value-remove");
+    render_collection_action_button(&label, CollectionIcon::Remove, action, &params, sink);
 }
 
 pub(super) fn render_key_control(

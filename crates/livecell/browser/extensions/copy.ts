@@ -9,10 +9,22 @@ const COPY_TARGET_ATTR = 'data-kxed-copy-target'
 const COPY_DONE_ATTR = 'data-kxed-copy-done'
 const COPIED_ATTR = 'data-kxed-copied'
 const LIVE_ATTR = 'data-kxed-copy-live'
-const RESET_MS = 1800
+const RESET_MS = 1000
 
 const feedbackTimers = new WeakMap<Element, number>()
-const savedLabels = new WeakMap<Element, string>()
+const savedLabels = new WeakMap<Element, { read: () => string; write: (text: string) => void; text: string }>()
+
+// 完成文案的落点：有悬停说明面板的换面板文字，只带 title 的图标键换 title（换文字会抹掉图标），其余按钮换自己的文字。
+function labelSlot(element: Element): { read: () => string; write: (text: string) => void } {
+  const panel = document.getElementById(element.getAttribute('aria-describedby') ?? '')
+  if (panel?.getAttribute('role') === 'tooltip') {
+    return { read: () => panel.textContent ?? '', write: (text) => (panel.textContent = text) }
+  }
+  if (element.hasAttribute('title') && (element.textContent ?? '').trim() === '') {
+    return { read: () => element.getAttribute('title') ?? '', write: (text) => element.setAttribute('title', text) }
+  }
+  return { read: () => element.textContent ?? '', write: (text) => (element.textContent = text) }
+}
 
 export function resolveCopyText(element: Element): string | null {
   const direct = element.getAttribute(COPY_ATTR)
@@ -50,15 +62,16 @@ function announceCopy(message: string) {
   region.textContent = message
 }
 
-// 统一 [data-kxed-copy] 与 [data-livecell-copy] 的复制反馈：按钮短暂成功/失败态、可选完成文案、无障碍状态播报与通知栈。
+// 统一 [data-kxed-copy] 与 [data-livecell-copy] 的复制反馈：按钮短暂成功/失败态（data-kxed-copied）、可选完成文案、无障碍状态播报与通知栈。
 export function applyCopyFeedback(element: Element, ok: boolean) {
   const prev = feedbackTimers.get(element)
   if (prev !== undefined) window.clearTimeout(prev)
   element.setAttribute(COPIED_ATTR, ok ? 'true' : 'false')
   const doneLabel = ok ? element.getAttribute(COPY_DONE_ATTR) : null
   if (doneLabel && !savedLabels.has(element)) {
-    savedLabels.set(element, element.textContent ?? '')
-    element.textContent = doneLabel
+    const slot = labelSlot(element)
+    savedLabels.set(element, { ...slot, text: slot.read() })
+    slot.write(doneLabel)
   }
   const copy = noticeText('copy', element)
   announceCopy(ok ? copy.done : copy.failed)
@@ -67,7 +80,7 @@ export function applyCopyFeedback(element: Element, ok: boolean) {
     element.removeAttribute(COPIED_ATTR)
     const original = savedLabels.get(element)
     if (original !== undefined) {
-      element.textContent = original
+      original.write(original.text)
       savedLabels.delete(element)
     }
     feedbackTimers.delete(element)

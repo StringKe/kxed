@@ -82,7 +82,7 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Tag::make(text)` | 复用 `kxed-tag` 样式，支持 `color`、`size`。调用 `close_action(action)`、`close_arguments(values)`、`close_label`（默认 `Remove tag`）后渲染可点击移除按钮 |
 | `Indicator::make(content)` | 在四角（`IndicatorPosition::TopEnd`/`TopStart`/`BottomEnd`/`BottomStart`）叠圆点或 `value(n)` 数字（超 `max` 99 显 `99+`，0 隐藏，`with_zero()` 显示，`label` 给读屏名） |
 | `Divider` | `Divider::make()` 水平线（支持 `label` 与 `DividerLabelPosition::Left`/`Center`/`Right`）。`Divider::vertical()` 输出带 `aria-orientation="vertical"` 的垂直分隔线 |
-| `Code` | `Code::inline(text)` 与 `Code::block(text)`（纯文本转义，`syntax(name)` 写 `data-language`，`copyable()` 加复用 `ElementKind::COPY_BUTTON` 的 `data-livecell-copy` 按钮） |
+| `Code` | `Code::inline(text)` 与 `Code::block(text)`（纯文本转义，`syntax(name)` 写 `data-language`，`copyable()` 加统一的复制键，见 `LIVECELL.md` 的 `data-livecell-copy`） |
 | `NumberFormatter::make(value)` | 服务端数值格式化（底层同 `format_number`），支持 `precision`、`group_separator`、`decimal_separator`、`prefix`、`suffix` 与 `currency(symbol)`，非有限数显示 `-` |
 
 ### Card

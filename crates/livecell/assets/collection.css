@@ -44,74 +44,9 @@
   margin-inline-start: auto;
 }
 
-/* 行内按钮随字段外壳的档位取高度与字号，比同档输入框矮一个 space-2，字重与 .kxed-button 一致。 */
-.kxed-repeater-actions button,
-.kxed-repeater-toggle,
-.kxed-key-value-reorder,
-.kxed-key-value-delete {
-  min-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
-  border: 0;
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-2);
-  background: transparent;
-  color: var(--kxed-text);
-  font: inherit;
-  font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-medium);
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-@media (max-width: 40rem) {
-  .kxed-repeater-actions button,
-  .kxed-repeater-toggle,
-  .kxed-key-value-reorder,
-  .kxed-key-value-delete {
-    min-height: var(--kxed-control-height-sm);
-  }
-}
-
-.kxed-repeater-actions button:hover,
-.kxed-repeater-toggle:hover,
-.kxed-key-value-reorder:hover {
-  background: var(--kxed-default-hover);
-}
-
-.kxed-repeater-actions .kxed-repeater-remove,
-.kxed-key-value-delete {
-  color: var(--kxed-danger-text);
-}
-
-.kxed-repeater-actions .kxed-repeater-remove:hover,
-.kxed-key-value-delete:hover {
-  background: var(--kxed-danger-light-hover);
-}
-
-.kxed-repeater-add,
-.kxed-key-value-add {
-  justify-self: stretch;
-  min-height: var(--kxed-input-height);
-  border: 1px dashed var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-button-px);
-  background: transparent;
-  color: var(--kxed-text);
-  font: inherit;
-  font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-medium);
-  cursor: pointer;
-  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-repeater-add:hover,
-.kxed-key-value-add:hover {
-  border-color: var(--kxed-primary);
-  color: var(--kxed-primary-text);
-}
-
-:is(.kxed-repeater-actions button, .kxed-repeater-toggle, .kxed-key-value-reorder, .kxed-key-value-delete, .kxed-repeater-add, .kxed-key-value-add):focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
+/* 添加键是标准 Button，在网格里取自然宽度而不是拉满整行。 */
+:is(.kxed-repeater-body, .kxed-key-value) > .kxed-button {
+  justify-self: start;
 }
 
 /* 一维数组：条目控件与按钮同一行，按钮与输入框首行对齐。 */
@@ -204,6 +139,6 @@
 }
 
 
-.kxed-key-value > .kxed-key-value-add {
+.kxed-key-value > .kxed-button {
   grid-column: 1 / -1;
 }

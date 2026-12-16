@@ -124,6 +124,7 @@
   --kxed-skeleton-glow: var(--kxed-gray-2); --kxed-skeleton-glow: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
   --kxed-default-hover: var(--kxed-gray-0); --kxed-default-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-5));
   --kxed-menu-item-hover: var(--kxed-gray-1); --kxed-menu-item-hover: light-dark(var(--kxed-gray-1), var(--kxed-dark-4));
+  --kxed-loading-overlay: rgb(255 255 255 / 0.15); --kxed-loading-overlay: light-dark(rgb(255 255 255 / 0.15), rgb(0 0 0 / 0.15));
   --kxed-close-color: var(--kxed-gray-7); --kxed-close-color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
   --kxed-close-hover: var(--kxed-gray-0); --kxed-close-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
   --kxed-notification-close-hover: var(--kxed-gray-0); --kxed-notification-close-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-8));
@@ -329,6 +330,7 @@
   --kxed-motion-shift: 0.5rem;
   --kxed-motion-shift-lg: 2rem;
   --kxed-loop-spin: 0.8s;
+  --kxed-loop-loader: 1.2s;
   --kxed-loop-pulse: 1.5s;
   --kxed-loop-shimmer: 1.4s;
   --kxed-loop-stripes: 1s;
@@ -340,6 +342,6 @@
     --kxed-duration-fast: 0s; --kxed-duration-mid: 0s; --kxed-duration-slow: 0s; --kxed-duration-progress: 0s;
     --kxed-motion-scale-from: 1; --kxed-motion-scale-y-from: 1; --kxed-motion-slide-scale-from: 1;
     --kxed-motion-slide-shift: 0px; --kxed-motion-shift: 0; --kxed-motion-shift-lg: 0;
-    --kxed-loop-pulse: 0s; --kxed-loop-shimmer: 0s; --kxed-loop-spin: 1.6s; --kxed-loop-stripes: 0s;
+    --kxed-loop-pulse: 0s; --kxed-loop-shimmer: 0s; --kxed-loop-spin: 1.6s; --kxed-loop-loader: 2.4s; --kxed-loop-stripes: 0s;
   }
 }

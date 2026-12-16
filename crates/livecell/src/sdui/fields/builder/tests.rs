@@ -78,9 +78,10 @@ fn block_type_icons_reach_both_the_picker_and_the_block_header() {
     ));
     assert_eq!(
         html.matches("class=\"kxed-builder-icon\"").count(),
-        2,
+        1,
         "{html}"
     );
+    assert_eq!(html.matches("<svg></svg>").count(), 2, "{html}");
     assert!(
         html.contains("class=\"kxed-builder-label\">Hero</span>"),
         "{html}"
@@ -99,7 +100,7 @@ fn collapsible_blocks_only_move_local_alpine_state() {
         },
     );
     assert!(html.contains("x-data=\"{open:false}\""), "{html}");
-    assert!(html.contains("class=\"kxed-builder-toggle\""), "{html}");
+    assert!(html.contains("x-on:click=\"open=!open\""), "{html}");
     assert!(html.contains("class=\"kxed-builder-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(
@@ -120,8 +121,10 @@ fn cloning_sends_the_block_identity_to_field_duplicate() {
                 .render_schema_to_string(ctx)
         },
     );
-    let clone = "aria-label=\"Clone\" data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;content&quot;,0,{&quot;id&quot;:&quot;9&quot;}]\"";
+    let clone = "aria-label=\"Clone\"";
+    let params = "data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;content&quot;,0,{&quot;id&quot;:&quot;9&quot;}]\"";
     assert!(html.contains(clone), "{html}");
+    assert!(html.contains(params), "{html}");
     assert!(!html.contains("&quot;kind&quot;"), "{html}");
 }
 

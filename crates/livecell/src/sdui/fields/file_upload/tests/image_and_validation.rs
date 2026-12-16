@@ -162,7 +162,10 @@ fn image_upload_defaults_mime_whitelist_local_preview_hints_and_url_echo() {
     assert!(html.contains("1200 × 675 px"), "{html}");
     assert!(html.contains("src=\"/media/cover.webp\""), "{html}");
     assert!(html.contains("data-aspect-ratio=\"16:9\""), "{html}");
-    assert!(html.contains("kxed-file-delete"), "{html}");
+    assert!(
+        html.contains("kxed-action-icon kxed-color-danger kxed-button-subtle"),
+        "{html}"
+    );
 }
 
 #[test]

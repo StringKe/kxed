@@ -191,7 +191,7 @@ async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
         .iter()
         .find(|tag| tag.contains("aria-haspopup=\"dialog\""))
         .expect("row delete trigger");
-    assert!(delete.contains("kxed-color-gray"), "{delete}");
+    assert!(delete.contains("kxed-color-danger"), "{delete}");
     assert!(delete.contains("data-kxed-size=\"compact-xs\""), "{delete}");
 
     let edit = header(&mount(&notes, "/notes/1/edit", None).await);

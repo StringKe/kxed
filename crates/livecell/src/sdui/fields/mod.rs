@@ -5,6 +5,11 @@ mod checkbox;
 mod checkbox_list;
 mod chip;
 mod choice;
+mod collection_button;
+use collection_button::{
+    button_html, local_remove_html, render_button, render_collection_action_button,
+    render_collection_toggle_button, text_button, wire, CollectionIcon,
+};
 mod code_editor;
 mod file_upload;
 mod form_effect;
@@ -105,51 +110,6 @@ fn collection_located_params(
         params.push(id.clone());
     }
     serde_json::Value::Array(params)
-}
-
-fn encode_action_params(params: &serde_json::Value) -> String {
-    serde_json::to_string(params).expect("collection action params serialize")
-}
-
-fn render_collection_action_button(
-    label: &str,
-    action: &str,
-    params: &serde_json::Value,
-    extra_class: Option<&str>,
-    sink: &mut crate::sdui::RenderSink<'_>,
-) {
-    use crate::sdui::{view, AttrBag, AttrBagExt};
-    let mut attrs = AttrBag::new()
-        .attr("type", "button")
-        .aria("label", label)
-        .data("livecell-click", action)
-        .data("livecell-params", encode_action_params(params));
-    if let Some(class) = extra_class {
-        attrs = attrs.class(class);
-    }
-    sink.render(view! { <button ..attrs>{label}</button> });
-}
-
-/// 折叠开关只切 Alpine 局部状态，不发请求：Repeater 与 Builder 共用。
-fn render_collection_toggle_button(
-    class: &str,
-    aria_label_key: &str,
-    ctx: &crate::sdui::ClosureCtx<'_>,
-    sink: &mut crate::sdui::RenderSink<'_>,
-) {
-    let aria_label = ctx.sdui(aria_label_key);
-    let label = ctx.sdui("sdui-toggle");
-    sink.render(crate::sdui::view! {
-        <button
-            type="button"
-            class=class
-            x-on:click="open=!open"
-            :aria-expanded="open"
-            aria-label=aria_label.as_str()
-        >
-            {label.as_str()}
-        </button>
-    });
 }
 
 /// 折叠体只在可折叠时外包容器，不可折叠时直接输出内容。

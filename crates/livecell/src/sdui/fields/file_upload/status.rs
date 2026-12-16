@@ -1,6 +1,7 @@
 //! 上传进度条与本地实时图片预览。上传结果由 runtime 写回字段：默认整体替换，追加模式经 `$field.append` 由服务端接在合并视图里的已有列表之后。
 
-use crate::sdui::{view, AttrBag, AttrBagExt, ClosureCtx, Lazy, RenderSink};
+use crate::sdui::fields::local_remove_html;
+use crate::sdui::{view, AttrBag, AttrBagExt, ClosureCtx, Lazy, PreEscaped, RenderSink};
 
 pub(super) struct StatusConfig<'a> {
     pub(super) target: &'a str,
@@ -63,6 +64,7 @@ fn render_local_preview_list(
     sink: &mut RenderSink<'_>,
 ) {
     let ratio = aspect_ratio.filter(|r| !r.is_empty());
+    let remove_html = local_remove_html(remove_label);
     sink.render(view! {
         <ul
             class="kxed-file-list kxed-file-list-grid kxed-upload-local-previews"
@@ -81,14 +83,7 @@ fn render_local_preview_list(
                         <span class="kxed-file-name" x-text="item.name"></span>
                     </div>
                     <div class="kxed-file-actions">
-                        <button
-                            type="button"
-                            class="kxed-file-action kxed-file-delete"
-                            aria-label=remove_label
-                            x-on:click="removePreview(item.id)"
-                        >
-                            {remove_label}
-                        </button>
+                        {PreEscaped(remove_html.as_str())}
                     </div>
                 </li>
             </template>

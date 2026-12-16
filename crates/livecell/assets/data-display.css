@@ -182,7 +182,7 @@
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-code-block > .kxed-copy-button {
+.kxed-code-block > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
   position: absolute;
   top: var(--kxed-space-2);
   right: var(--kxed-space-2);

@@ -215,7 +215,7 @@ fn a_single_file_field_clears_itself_instead_of_writing_an_array() {
     );
     assert!(html.contains(&attribute(&json!(["avatar", null]))));
     assert!(
-        html.contains("class=\"kxed-file-action kxed-file-delete\""),
+        html.contains("kxed-action-icon kxed-color-danger kxed-button-subtle"),
         "{html}"
     );
 }
@@ -249,7 +249,7 @@ fn list_actions_can_be_turned_off() {
         json!({"docs": [file("t/a.png", "a.png", "image/png", 1024)]}),
         linked("docs").without_delete_button().without_preview(),
     );
-    assert!(!html.contains("kxed-file-action"));
+    assert!(!html.contains("kxed-action-icon"));
     assert!(!html.contains("kxed-file-preview"));
     assert!(html.contains("class=\"kxed-file-name\""));
 }

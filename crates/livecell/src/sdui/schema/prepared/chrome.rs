@@ -1,6 +1,7 @@
 //! 字段外壳的排版：内容槽位、label、hint、helper、error 与复制按钮。
 
 use super::{resolved, PreparedField};
+use crate::sdui::actions::CopyButton;
 use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::field::{humanize, FieldChrome};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
@@ -8,8 +9,6 @@ use crate::sdui::{
     render_to_string, AttrBag, AttrBagExt, Lazy, OverlayPlacement, PreEscaped, RenderSink,
     RenderSsr, Tooltip,
 };
-
-const FIELD_COPY: ElementKind = ElementKind::new("kxed-field-copy");
 
 impl PreparedField<'_> {
     pub(super) fn render_with_chrome(
@@ -307,16 +306,16 @@ impl PreparedField<'_> {
         if !self.field.copyable.get(ctx) || text.is_empty() {
             return;
         }
-        crate::sdui::bundles::push_ui_extras(sink);
         let label = self.field.copy_label.get(ctx);
-        crate::view! {
-            <button
-                type="button"
-                class={FIELD_COPY.default_classes()}
-                data-livecell-copy={text.as_str()}
-            >{label}</button>
+        CopyButton {
+            text: &text,
+            label: &label,
+            aria_label: &label,
+            copied: &ctx.sdui("sdui-copied"),
+            size: None,
+            tooltip: true,
         }
-        .render_to(sink);
+        .render(ctx, sink);
     }
 }
 

@@ -1,7 +1,7 @@
 use super::super::{BlockPlan, Builder, BuilderBlock, BuilderType};
-use crate::sdui::fields::encode_action_params;
+use crate::sdui::fields::{button_html, text_button, wire};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{view, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{view, PreEscaped, RenderSink};
 use serde_json::json;
 
 impl Builder {
@@ -18,8 +18,7 @@ impl Builder {
         let add = self.add_name(ctx);
         let target = &plan.target;
         let types_class = ElementKind::BUILDER_TYPES.default_classes();
-        let icon_class = ElementKind::BUILDER_ICON.default_classes();
-        let buttons: Vec<_> = self
+        let buttons: Vec<String> = self
             .block_types()
             .iter()
             .map(|block_type| {
@@ -29,30 +28,17 @@ impl Builder {
                 } else {
                     json!([kind])
                 };
-                let label = block_type.label.get(ctx);
-                let icon_html = block_type.icon.as_ref().map(|icon| icon.get(ctx));
-                (encode_action_params(&params), label, icon_html)
+                let mut button = text_button(&block_type.label.get(ctx));
+                if let Some(icon) = &block_type.icon {
+                    button = button.icon(icon.clone());
+                }
+                button_html(&wire(button, &add, &params))
             })
             .collect();
-        let add_ref = add.as_str();
         sink.render(view! {
             <div class=types_class>
-                @for (idx, (params, label, icon_html)) in buttons.iter().enumerate() key=idx {
-                    <button
-                        type="button"
-                        data-livecell-click=add_ref
-                        data-livecell-params=params.as_str()
-                    >
-                        @match icon_html {
-                            Some(icon_html) => {
-                                <span class=icon_class aria-hidden="true">
-                                    {Lazy::new(|s: &mut RenderSink<'_>| icon_html.render_to(s))}
-                                </span>
-                            },
-                            None => {},
-                        }
-                        {label.as_str()}
-                    </button>
+                @for (idx, html) in buttons.iter().enumerate() key=idx {
+                    {PreEscaped(html.as_str())}
                 }
             </div>
         });

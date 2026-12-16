@@ -5,6 +5,7 @@ sdui-search = Search
 sdui-close = Close
 sdui-notification-close = Close notification
 sdui-copy = Copy
+sdui-copied = Copied
 sdui-cancel = Cancel
 sdui-confirm = Confirm
 sdui-clear = Clear

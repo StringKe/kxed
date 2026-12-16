@@ -83,6 +83,7 @@ pub(super) fn core_styles() -> Vec<Style> {
         crate::style!(file: "assets/components.css"),
         crate::style!(file: "assets/surface.css"),
         crate::style!(file: "assets/buttons.css"),
+        crate::style!(file: "assets/button-loading.css"),
         crate::style!(file: "assets/collections.css"),
         crate::style!(file: "assets/tables.css"),
         crate::style!(file: "assets/infolist.css"),

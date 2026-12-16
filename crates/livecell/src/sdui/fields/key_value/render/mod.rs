@@ -4,10 +4,11 @@ mod parts;
 
 use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
+use crate::sdui::fields::{render_button, text_button, wire};
 use crate::sdui::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{render_to_string, view, AttrBagExt, Lazy, PreEscaped, RenderSink};
-use parts::{encode, render_delete_button, render_headings, render_key_control, render_step};
+use parts::{render_delete_button, render_headings, render_key_control, render_step};
 use serde_json::{json, Value};
 
 const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
@@ -62,8 +63,6 @@ impl KeyValue {
                 json!([prepared.name.as_str()])
             };
             let control_class = ElementKind::KEY_VALUE.default_classes();
-            let add_class = ElementKind::KEY_VALUE_ADD.default_classes();
-            let add_params_str = encode(&add_params);
             let add_text = plan.interactive.then(|| self.add_text(&ctx));
             let headings = self.headings(&ctx);
             let prepared_ref = &prepared;
@@ -74,7 +73,7 @@ impl KeyValue {
             let identities_ref = identities.as_slice();
             let keys_ref = keys.as_slice();
             let add_ref = add.as_str();
-            let add_params_ref = add_params_str.as_str();
+            let add_params_ref = &add_params;
             let add_text_ref = add_text.as_deref();
             let headings_ref = headings.as_ref();
             render_to_string(|s| {
@@ -105,14 +104,9 @@ impl KeyValue {
                         })}
                         @match add_text_ref {
                             Some(add_text) => {
-                                <button
-                                    class=add_class
-                                    type="button"
-                                    data-livecell-click=add_ref
-                                    data-livecell-params=add_params_ref
-                                >
-                                    {add_text}
-                                </button>
+                                {Lazy::new(|s2: &mut RenderSink<'_>| {
+                                    render_button(&wire(text_button(add_text), add_ref, add_params_ref), s2);
+                                })}
                             },
                             None => {},
                         }

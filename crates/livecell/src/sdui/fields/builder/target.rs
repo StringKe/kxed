@@ -1,6 +1,8 @@
 //! Builder 块操作按钮的定位参数。
 
-use crate::sdui::fields::{collection_located_params, render_collection_action_button};
+use crate::sdui::fields::{
+    collection_located_params, render_collection_action_button, CollectionIcon,
+};
 use crate::sdui::RenderSink;
 use serde_json::{json, Value};
 
@@ -32,7 +34,12 @@ impl BlockTarget<'_> {
         } else {
             json!([self.index, self.key, self.kind, direction])
         };
-        render_collection_action_button(label, action, &params, None, sink);
+        let icon = if direction < 0 {
+            CollectionIcon::Up
+        } else {
+            CollectionIcon::Down
+        };
+        render_collection_action_button(label, icon, action, &params, sink);
     }
 
     pub(super) fn render_remove(&self, action: &str, label: &str, sink: &mut RenderSink<'_>) {
@@ -41,7 +48,7 @@ impl BlockTarget<'_> {
         } else {
             json!([self.index, self.key, self.kind, 0])
         };
-        render_collection_action_button(label, action, &params, None, sink);
+        render_collection_action_button(label, CollectionIcon::Remove, action, &params, sink);
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`，副本取应用那一刻的块值，登记的字段里带 `kind`。
@@ -55,18 +62,18 @@ impl BlockTarget<'_> {
             );
             render_collection_action_button(
                 label,
+                CollectionIcon::Clone,
                 crate::sdui::FIELD_DUPLICATE,
                 &params,
-                None,
                 sink,
             );
             return;
         }
         render_collection_action_button(
             label,
+            CollectionIcon::Clone,
             action,
             &json!([self.index, self.key, self.kind]),
-            None,
             sink,
         );
     }

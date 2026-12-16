@@ -81,7 +81,7 @@ fn browser() -> impl View {
 | 脚本加载顺序 | `Assets::livecell()` 固定按 `1. theme.js -> 2. runtime.js（内置 KxedViewPatcher 与 patchDomTree） -> 3. before_alpine -> 4. alpine-csp.min.js (3.17.5) -> 5. application` 输出 |
 | 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$theme`（`kxed:theme.changed`）。含 `send`、`navigate`、`request.*` 与 `use` |
 | 命令错误回执 | 终局错误先应用 `revision`/`assets`/`morph`，再以 `KxedCommandError`（含 `code`/`operationIndex`/`target`/`field`/`returns`/`revision`）拒绝 Promise。字段 `Err` 保留 store 并写校验信息 |
-| 忙碌态（Busy） | 在途命令写 `aria-busy="true"`、`data-kxed-busy="true"`（按钮加 `aria-disabled="true"` 保焦点），超 `--kxed-delay-busy`（`0.1s`）显 16px 加载环。乐观动作与表单控件照常排队 |
+| 忙碌态（Busy） | 在途命令写 `aria-busy="true"`、`data-kxed-busy="true"`（按钮加 `aria-disabled="true"` 保焦点），超 `--kxed-delay-busy` 后按钮内容变透明、正中显示加载圈，见 [SDUI 状态反馈](SDUI.md)。乐观动作与表单控件照常排队 |
 | 跨页导航反馈 | 超 `--kxed-delay-progress` 显示进度条与 `.kxed-route-skeleton`（`list`/`form`/`detail`/`dashboard` 各变体），完成后播 `kxed-fade` |
 | 页内与菜单高亮 | 跨页点击当下乐观高亮 `nav` 与 `.kxed-panel-tabs`。仅改查询串的链接按页内局部刷新处理，不触发顶栏进度条与淡入 |
 
@@ -119,7 +119,7 @@ fn browser() -> impl View {
 | --- | --- |
 | `data-livecell-update="<路径>"` + `data-livecell-update-value="<JSON>"` | 表单控件在 `change`、普通元素在 `click` 时乐观写入并发送更新（表单控件 busy 时照常排队，普通元素忽略） |
 | `data-livecell-bind="field:<路径>"` | 挂在非 `.live()` 控件上，修改过的值随下一次表单动作批次一并提交 |
-| `data-livecell-copy="<文本>"` | 点击写入剪贴板并弹出 2 秒自动收起的 `copy` 组通知（失败为 danger 并派发 `livecell:error`） |
+| `data-livecell-copy="<文本>"` | 点击写入剪贴板并弹出 2 秒自动收起的 `copy` 组通知（失败为 danger 并派发 `livecell:error`）。`Code` 块、表格列、Infolist entry、字段、`JsonView` 与 Fly 详情页标题的 `copyable` 共用同一个复制键：subtle gray 的 ActionIcon（表格单元格 sm、JsonView xs，其余默认 md）加悬停说明，`copy_label` 同时是说明文字与可访问名。复制成功后按钮带 `data-kxed-copied="true"` 共 1 秒，期间图标换成对勾、颜色换成 teal、说明换成「已复制」，并向 `aria-live` 状态区播报 |
 | `data-livecell-hide-broken` / `data-livecell-indeterminate` | 图片加载失败时隐藏（含 runtime 启动前已失败图片）。同步 checkbox 的 `indeterminate` 半选态 |
 | `data-livecell-local-time="datetime\|date"` | 将带 `Z` 或时区偏移的 `<time>` 按浏览器本地时区与 `<html lang>` 改写为 `YYYY-MM-DD[ HH:mm:ss]`（无时区文本保留原样） |
 | `data-livecell-shortcut='["mod+s"]'` / `data-livecell-tabs` | 全局快捷键拦截并触发按钮点击。tablist 方向键、Home/End 移焦及 Delete 关闭标签 |

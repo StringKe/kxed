@@ -4,6 +4,7 @@ mod action;
 mod builders;
 mod button;
 pub mod chrome;
+mod copy_button;
 mod group;
 mod keybinding;
 mod link;
@@ -25,6 +26,7 @@ pub use builders::{
 };
 pub use button::{ActionIcon, Button};
 pub use chrome::ActionChrome;
+pub(crate) use copy_button::CopyButton;
 pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;
 pub use modal::{modal_field, modal_scope, Modal, MODAL_FIELD_ROOT};

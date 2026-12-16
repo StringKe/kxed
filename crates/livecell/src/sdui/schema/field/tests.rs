@@ -168,17 +168,14 @@ fn copyable_fields_expose_the_rendered_value_and_stay_silent_when_empty() {
         field.copyable().copy_label("Copy motto")
     });
     assert!(
-        html.contains("class=\"kxed-field-copy\""),
+        html.contains("data-kxed-copy-button"),
         "复制按钮缺失\n{html}"
     );
     assert!(html.contains("data-livecell-copy=\"ship it\""), "{html}");
-    assert!(
-        html.contains("<!--kx:t-->Copy motto<!--/kx:t--></button>"),
-        "{html}"
-    );
+    assert!(html.contains("aria-label=\"Copy motto\""), "{html}");
 
     let empty = render(|field| field.copyable());
-    assert!(!empty.contains("kxed-field-copy"), "{empty}");
+    assert!(!empty.contains("data-kxed-copy-button"), "{empty}");
 }
 
 #[test]

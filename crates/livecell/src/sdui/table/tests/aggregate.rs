@@ -104,6 +104,10 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
 
     assert!(!html.contains("<select"), "{html}");
     assert!(html.contains("class=\"kxed-table-filter-panel\""));
+    assert!(
+        html.contains("<summary class=\"kxed-button kxed-color-primary kxed-button-default\">"),
+        "{html}"
+    );
     assert!(html.contains("data-livecell-model=\"field:$table.users.f_team\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.f_archived\""));
     assert!(

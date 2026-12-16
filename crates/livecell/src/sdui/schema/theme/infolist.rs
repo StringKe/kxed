@@ -13,7 +13,6 @@ impl ElementKind {
     pub const INFOLIST_IMAGE: Self = Self::new("kxed-infolist-image");
     pub const INFOLIST_COLOR: Self = Self::new("kxed-infolist-color");
     pub const INFOLIST_LIST: Self = Self::new("kxed-infolist-list");
-    pub const INFOLIST_COPY: Self = Self::new("kxed-infolist-copy");
     pub const INFOLIST_REPEATABLE: Self = Self::new("kxed-infolist-repeatable");
     pub const INFOLIST_REPEATABLE_ITEM: Self = Self::new("kxed-infolist-repeatable-item");
 }

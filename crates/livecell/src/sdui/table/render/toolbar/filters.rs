@@ -2,6 +2,7 @@
 //! 清除走 `data-livecell-navigate` 链接而不是按钮：筛选是可分享、可回退、可粘贴的 URL 状态，清掉一维应当同样能被浏览器回退带回来。
 
 use super::super::Frame;
+use super::settings::summary_attrs;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{
     query_scope_attrs, render_bar, render_light, render_query, render_query_trigger,
@@ -120,7 +121,7 @@ fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
         .collect();
     sink.render(crate::view! {
         <details class={details_class}>
-            <summary>
+            <summary ..summary_attrs()>
                 {&summary_label}
                 @if active > 0 {
                     <span class="kxed-table-filter-count">{active}</span>

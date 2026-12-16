@@ -55,6 +55,22 @@ test('copy, broken images, indeterminate checkboxes and shortcuts work from data
   )
 })
 
+test('an icon-only copy button without a tooltip panel swaps its title and keeps its icon', async () => {
+  const body = '<button id="copy" type="button" title="Copy" data-livecell-copy="$.a" data-kxed-copy-done="Copied"><svg aria-hidden="true"></svg></button>'
+  await within(
+    body,
+    async (page) => {
+      await page.click('#copy')
+      await page.waitForFunction(() => document.getElementById('copy')?.getAttribute('data-kxed-copied') === 'true')
+      assert.equal(await page.getAttribute('#copy', 'title'), 'Copied')
+      assert.equal(await page.evaluate(() => document.querySelectorAll('#copy svg').length), 1)
+      await page.waitForFunction(() => !document.getElementById('copy')?.hasAttribute('data-kxed-copied'), undefined, { timeout: 5000 })
+      assert.equal(await page.getAttribute('#copy', 'title'), 'Copy')
+    },
+    { init: () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } }) },
+  )
+})
+
 test('a copy button answers with a toast, brief copied state and polite live announcement', async () => {
   const body = '<button id="copy" type="button" data-livecell-copy="token-123" data-kxed-copy-done="Copied!">copy</button>'
   const granted = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } })
@@ -85,6 +101,24 @@ test('a copy button answers with a toast, brief copied state and polite live ann
       assert.match(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent || ''), /Could not copy/)
     },
     { init: denied },
+  )
+}, 20_000)
+
+test('an icon copy button swaps its tooltip text to the done label and restores it', async () => {
+  const body = `<button id="copy" type="button" aria-label="Copy" aria-describedby="tip" data-livecell-copy="token-123" data-kxed-copy-done="Copied">i</button>
+    <span id="tip" role="tooltip" hidden>Copy</span>`
+  const granted = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } })
+  await within(
+    body,
+    async (page) => {
+      await page.click('#copy')
+      await page.waitForFunction(() => document.getElementById('copy')?.getAttribute('data-kxed-copied') === 'true')
+      assert.equal(await page.textContent('#tip'), 'Copied')
+      assert.equal(await page.textContent('#copy'), 'i')
+      await page.waitForFunction(() => !document.getElementById('copy')?.hasAttribute('data-kxed-copied'), undefined, { timeout: 5000 })
+      assert.equal(await page.textContent('#tip'), 'Copy')
+    },
+    { init: granted },
   )
 }, 20_000)
 

@@ -44,7 +44,7 @@
 }
 
 /* 可复制的值与「复制」按钮同排时留出间距；代码块独占整行，复制按钮悬浮在右上角避免把代码框压窄。 */
-.kxed-infolist-entry-value:has(> .kxed-infolist-copy) {
+.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -56,7 +56,7 @@
   display: block;
 }
 
-.kxed-infolist-entry-value:has(> .kxed-infolist-code) > .kxed-infolist-copy {
+.kxed-infolist-entry-value:has(> .kxed-infolist-code) > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
   position: absolute;
   top: var(--kxed-space-2);
   inset-inline-end: var(--kxed-space-2);
@@ -122,36 +122,6 @@
   list-style: none;
 }
 
-.kxed-infolist-copy {
-  border: 0;
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-1);
-  background: transparent;
-  color: var(--kxed-primary-text);
-  font: inherit;
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-xs);
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-@media (max-width: 40rem) {
-  .kxed-infolist-copy {
-    min-height: var(--kxed-control-height-sm);
-    padding-inline: var(--kxed-space-2);
-  }
-}
-
-.kxed-infolist-copy:hover {
-  background: var(--kxed-primary-light-hover);
-}
-
-.kxed-infolist-copy:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
 /* 对象数组嵌套一层，条目之间用边框分隔，避免与外层 entry 的 label 混读。 */
 .kxed-infolist-repeatable {
   display: grid;
@@ -198,7 +168,7 @@
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-infolist-entry-value:has(> .kxed-infolist-copy) > .kxed-infolist-code {
+.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-infolist-code {
   padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-2));
 }
 

@@ -143,48 +143,6 @@ a.kxed-file-name:hover {
   gap: var(--kxed-space-1);
 }
 
-.kxed-file-action {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  min-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-2);
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
-  font: inherit;
-  font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-medium);
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-@media (max-width: 40rem) {
-  .kxed-file-action {
-    min-height: var(--kxed-control-height-sm);
-  }
-}
-
-.kxed-file-action:hover {
-  background: var(--kxed-default-hover);
-}
-
-.kxed-file-action.kxed-file-delete {
-  color: var(--kxed-danger-text);
-}
-
-.kxed-file-action.kxed-file-delete:hover {
-  border-color: var(--kxed-danger);
-  background: var(--kxed-danger-light-hover);
-}
-
-.kxed-file-action:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
 .kxed-file-rejected {
   border-color: var(--kxed-danger);
   background: var(--kxed-danger-light);

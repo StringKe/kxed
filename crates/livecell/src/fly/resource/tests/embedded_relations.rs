@@ -72,7 +72,7 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
         .unwrap();
     let html = page.html.as_str();
     assert!(has_ui_extras(&page.view_assets), "{html}");
-    assert!(html.contains("data-kxed-copy=\"First note\""), "{html}");
+    assert!(html.contains("data-kxed-copy-button"), "{html}");
     assert!(html.contains("data-livecell-copy=\"First note\""), "{html}");
     assert!(html.contains("aria-label=\"Copy First note\""), "{html}");
 
@@ -91,7 +91,11 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
         .mount("/notes/999", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(!missing.html.contains("data-kxed-copy"), "{}", missing.html);
+    assert!(
+        !missing.html.contains("data-kxed-copy-button"),
+        "{}",
+        missing.html
+    );
 }
 
 #[tokio::test]

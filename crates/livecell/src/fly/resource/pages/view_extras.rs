@@ -3,7 +3,10 @@
 use super::ViewPage;
 use crate::fly::i18n;
 use crate::fly::resource::{hook_bridge, EmbeddedRelation, ResourceContract, ResourcePage};
-use crate::sdui::{Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style, Text};
+use crate::sdui::actions::CopyButton;
+use crate::sdui::{
+    ClosureCtx, Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style, Text,
+};
 use serde_json::Value;
 
 /// 详情页标题复制配置。
@@ -35,21 +38,18 @@ impl CopyableHeading {
             Some(_) => copy_word.clone(),
             None => format!("{copy_word} {heading}"),
         };
+        let copied_word = crate::sdui::i18n::builtin().text(language, "sdui-copied");
         let heading = heading.to_owned();
         Some(SchemaNode::view(Lazy(move |sink: &mut RenderSink<'_>| {
-            crate::sdui::bundles::push_ui_extras(sink);
-            let (heading, copy_word, aria_label) = (&heading, &copy_word, &aria_label);
-            sink.render(kxed_view::view! {
-                <button
-                    type="button"
-                    class="kxed-copy-button"
-                    data-kxed-copy=&heading
-                    data-livecell-copy=&heading
-                    aria-label=&aria_label
-                >
-                    {&copy_word}
-                </button>
-            });
+            CopyButton {
+                text: &heading,
+                label: &copy_word,
+                aria_label: &aria_label,
+                copied: &copied_word,
+                size: None,
+                tooltip: true,
+            }
+            .render(&ClosureCtx::empty(), sink);
         })))
     }
 }
@@ -136,7 +136,7 @@ impl<R: ResourceContract> ViewPage<R> {
         self.page.document_title()
     }
 
-    /// 在详情页主标题旁显示一键复制按钮（带 `data-kxed-copy` 与无障碍 `aria-label`）。
+    /// 在详情页主标题旁显示一键复制按钮（带 `data-livecell-copy` 与无障碍 `aria-label`）。
     pub fn copyable(mut self) -> Self {
         self.copyable.enable();
         self

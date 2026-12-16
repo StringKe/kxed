@@ -15,6 +15,5 @@ impl ElementKind {
     pub const FILE_NAME: Self = Self::new("kxed-file-name");
     pub const FILE_META: Self = Self::new("kxed-file-meta");
     pub const FILE_ACTIONS: Self = Self::new("kxed-file-actions");
-    pub const FILE_ACTION: Self = Self::new("kxed-file-action");
     pub const FILE_REJECTED: Self = Self::new("kxed-file-rejected");
 }

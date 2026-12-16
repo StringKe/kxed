@@ -100,9 +100,9 @@ impl ActionChrome {
     pub fn content(&self, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
         let show_label = !self.hidden_label.get(ctx);
         let before = matches!(self.icon_position, IconPosition::Before);
-        let leading = before.then(|| self.icon_view(ctx));
+        let leading = before.then(|| self.icon_view(ctx, "start"));
         let label = show_label.then(|| self.label.get(ctx));
-        let trailing = (!before).then(|| self.icon_view(ctx));
+        let trailing = (!before).then(|| self.icon_view(ctx, "end"));
         (leading, label, trailing, self.badge_view(ctx))
     }
 
@@ -230,10 +230,11 @@ impl ActionChrome {
         (!self.keybindings.is_empty()).then(|| self.keybindings.join(" "))
     }
 
-    fn icon_view(&self, ctx: &ClosureCtx<'_>) -> Option<impl View> {
+    /// `position` 写进 `data-position`，按钮据此收窄图标那一侧的内边距。
+    fn icon_view(&self, ctx: &ClosureCtx<'_>, position: &'static str) -> Option<impl View> {
         let icon = self.icon.as_ref()?.get(ctx);
         Some(crate::view! {
-            <span class={ElementKind::BUTTON_SECTION.default_classes()} aria-hidden="true">{icon}</span>
+            <span class={ElementKind::BUTTON_SECTION.default_classes()} data-position={position} aria-hidden="true">{icon}</span>
         })
     }
 

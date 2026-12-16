@@ -2,11 +2,12 @@
 
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
+use crate::sdui::actions::CopyButton;
 use crate::sdui::infolist::text_size_style;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IconPosition, SchemaComponent};
 use crate::sdui::value::{cell_text, truncate};
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, Style, Tooltip};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, Size, Style, Tooltip};
 
 /// 列装饰与展示型列的样式。第三方 crate 展开 `column_builders!` 时也要拿到这份 CSS，因此它是函数而不是宏：`style!` 的 include 基准是调用宏的 crate，宏展开在别处会找不到文件。
 pub fn column_style() -> Style {
@@ -172,15 +173,16 @@ impl PreparedColumn<'_> {
         if text.is_empty() {
             return;
         }
-        crate::sdui::bundles::push_ui_extras(sink);
-        let attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(ElementKind::COPY_BUTTON.default_classes())
-            .data("livecell-copy", text);
         let copy_label = self.column().copy_label.get(self.ctx());
-        sink.render(crate::view! {
-            <button ..&attrs>{&copy_label}</button>
-        });
+        CopyButton {
+            text: &text,
+            label: &copy_label,
+            aria_label: &copy_label,
+            copied: &self.ctx().sdui("sdui-copied"),
+            size: Some(Size::Sm),
+            tooltip: true,
+        }
+        .render(self.ctx(), sink);
     }
 }
 

@@ -99,6 +99,9 @@
   --kxed-role-outline-hover: var(--kxed-info-outline-hover);
 }
 
+/* 复制键复制成功后换 teal：角色变量由同元素的 tone 档派生，覆盖 tone 即整套换色。 */
+[data-kxed-copy-button][data-kxed-copied="true"] { --kxed-tone-0: var(--kxed-teal-0); --kxed-tone-1: var(--kxed-teal-1); --kxed-tone-2: var(--kxed-teal-2); --kxed-tone-4: var(--kxed-teal-4); --kxed-tone-6: var(--kxed-teal-6); --kxed-tone-7: var(--kxed-teal-7); --kxed-tone-8: var(--kxed-teal-8); --kxed-tone-9: var(--kxed-teal-9); }
+
 /* 命名色只登记 Mantine 变体规则要用到的档位，角色变量在下面统一按 tokens.css 语义色同一套规则派生。 */
 .kxed-color-dark { --kxed-tone-0: var(--kxed-dark-0); --kxed-tone-1: var(--kxed-dark-1); --kxed-tone-2: var(--kxed-dark-2); --kxed-tone-4: var(--kxed-dark-4); --kxed-tone-6: var(--kxed-dark-6); --kxed-tone-7: var(--kxed-dark-7); --kxed-tone-8: var(--kxed-dark-8); --kxed-tone-9: var(--kxed-dark-9); }
 .kxed-color-gray { --kxed-tone-0: var(--kxed-gray-0); --kxed-tone-1: var(--kxed-gray-1); --kxed-tone-2: var(--kxed-gray-2); --kxed-tone-4: var(--kxed-gray-4); --kxed-tone-6: var(--kxed-gray-6); --kxed-tone-7: var(--kxed-gray-7); --kxed-tone-8: var(--kxed-gray-8); --kxed-tone-9: var(--kxed-gray-9); }

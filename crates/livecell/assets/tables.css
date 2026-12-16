@@ -253,28 +253,9 @@
   display: flex;
 }
 
-/* 行内操作与 SDUI 自带的行内控件取 compact-xs 档，有操作的行与无操作的行同高；行内浮层与菜单面板里的按钮保持自己的档位。 */
-.kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *),
-.kxed-button.kxed-table-inline-action {
-  height: var(--kxed-control-height-compact-xs);
-  min-height: 0;
-  padding-inline: var(--kxed-space-2);
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-medium);
-  box-shadow: none;
-}
-
+/* 行内操作的尺寸与变体全由位置默认给出（compact-xs、subtle），这里不再改写几何。触屏上点击区用伪元素向上下外扩，可见几何不变。 */
 @media (max-width: 40rem), (pointer: coarse) {
-  .kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *),
-  .kxed-button.kxed-table-inline-action {
-    position: relative;
-    height: auto;
-    min-height: var(--kxed-control-height-sm);
-    padding-inline: var(--kxed-space-3);
-  }
-
-  .kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *)::after,
-  .kxed-button.kxed-table-inline-action::after {
+  :is(.kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *), .kxed-button.kxed-table-inline-action)::after {
     content: "";
     position: absolute;
     inset: calc(-1 * var(--kxed-space-1)) 0;

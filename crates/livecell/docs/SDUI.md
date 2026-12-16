@@ -277,7 +277,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Tree 展开与收起 | 新子层 `kxed-slide` 纵向展开（mid ease-out-quint） | 子层 fast 反向收拢高度 | `tree` 扩展暂留收起子层并写 `data-state="leaving"` 与 `inert`，`animationend` 后移除 |
 | Tabs | 指示条 slow 滑向新页签，面板 fast 淡入 | 旧面板直接隐藏 | 指示条元素读取 `--kxed-ink-left` 与 `--kxed-ink-width` |
 | 按钮 hover 与按下 | fast，ease-out | - | `transition` 含 background-color、border-color、color 与 transform |
-| 按钮忙碌 | 超过 `--kxed-delay-busy` 显示对应 `--kxed-icon-size-*` 旋转圈 | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |
+| 按钮忙碌 | 超过 `--kxed-delay-busy` 后文字与图标变透明、宽度不变，正中叠加载圈（Button 边长为按钮高度的 1/1.8，ActionIcon 为方块边长的 0.55，颜色取按钮文字色）与一层 15% 明暗遮罩 | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |
 | 表格刷新与页面导航 | 超过 `--kxed-delay-busy` 后遮罩 mid 淡入。导航显示顶栏进度条与骨架 | 立即消失 | `data-kxed-busy` 加 `transition-delay: var(--kxed-delay-busy)` |
 | 新增与删除记录 | 新行 primary-light 底色 slow 淡回透明 | 删除行直接移除 | 新行带 `data-livecell-added` |
 | 拖拽排序 | 被拖行透明度 0.5，落点画 2px 主色线 | drop 后立即消失 | `data-kxed-dragging` 与 `data-kxed-drop-position` |
@@ -336,7 +336,8 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 - **按需样式与专属类**
   - `Slider`（`slider.css`）、`Repeater` 与 `KeyValue`（`collection.css`）等低频样式仅在渲染对应字段时下发。
-  - `KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 删除按钮带 `kxed-file-delete` 呈现危险色。
+  - `KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 的删除键是 subtle 红色 ActionIcon。
+  - Repeater、Builder、KeyValue 与 FileUpload 的条目按钮都是标准组件：上移、下移、复制、折叠为 subtle 灰色 ActionIcon（md 档），删除为 subtle 红色 ActionIcon，添加条目、添加块类型与下载为 default 变体 Button（sm 档）。表格工具条的「筛选」与「列设置」入口仍是 `<details>` 的 `<summary>`，带 `kxed-button` default sm 的 class，开合与键盘行为由 details 提供。
 
 ### 配色与对比度
 

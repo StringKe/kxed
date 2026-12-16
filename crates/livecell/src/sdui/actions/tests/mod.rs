@@ -1,4 +1,5 @@
 mod chrome;
+mod copy_button;
 mod group;
 mod modal;
 mod presets;

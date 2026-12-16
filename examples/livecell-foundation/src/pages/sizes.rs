@@ -1,4 +1,4 @@
-//! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button、ActionIcon、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating、Select 的下拉箭头）各按 xs 到 xl 五档渲染 `data-size-sample`，弹窗、抽屉与通知的关闭键各有一份常驻样本，另有按钮 compact 五档、ActionIcon input 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
+//! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button 及其图标 section 与加载态、ActionIcon 及其加载态、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating、Select 的下拉箭头）各按 xs 到 xl 五档渲染 `data-size-sample`，弹窗、抽屉与通知的关闭键各有一份常驻样本，另有按钮 compact 五档、ActionIcon input 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
 
 use kxed::plugins::livecell::sdui::{close_button, AttrBag, AttrBagExt, CloseVariant};
 use kxed::plugins::livecell::sdui::{
@@ -118,8 +118,20 @@ fn controls(ctx: RenderCtx<'_>) -> impl View + '_ {
             {ladder_in(ctx, "button-compact", &COMPACT_TIERS, |size| {
                 Button::make("Save").variant_default().size(size)
             })}
+            {ladder(ctx, "button-section-start", |size| {
+                Button::make("Save").icon(icons::check()).variant_default().size(size)
+            })}
+            {ladder(ctx, "button-section-end", |size| {
+                Button::make("Next").icon(icons::chevron_right()).icon_after().variant_default().size(size)
+            })}
+            {ladder(ctx, "button-loading", |size| {
+                Button::make("Save").icon(icons::check()).extra_attribute("aria-busy", "true").size(size)
+            })}
             {ladder(ctx, "action-icon", |size| {
                 ActionIcon::make("Settings", icons::settings()).variant_default().size(size)
+            })}
+            {ladder(ctx, "action-icon-loading", |size| {
+                ActionIcon::make("Settings", icons::settings()).extra_attribute("aria-busy", "true").size(size)
             })}
             {ladder_in(ctx, "action-icon-input", &INPUT_TIERS, |size| {
                 ActionIcon::make("Settings", icons::settings()).variant_default().size(size)

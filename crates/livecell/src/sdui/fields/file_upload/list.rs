@@ -2,11 +2,11 @@
 //! 重排与删除经 `$field.reorder` / `$field.remove` 由服务端在合并视图上执行，按钮带文件 token 作身份，同一次渲染上的第二次点击仍落在它指的那个文件上。
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
+use crate::sdui::actions::Link;
+use crate::sdui::fields::{render_collection_action_button, CollectionIcon};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
-
-const FILE_DELETE: &str = "kxed-file-delete";
 
 /// 面板排布。`Grid` 与 `Compact` 只换列表的 class，条目结构三者一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -185,13 +185,12 @@ impl FileList {
         let identity = serde_json::json!({"token": file.token()});
         let identity_ref = &identity;
         let actions_class = ElementKind::FILE_ACTIONS.default_classes();
-        let action_class = ElementKind::FILE_ACTION.default_classes();
         sink.render(view! {
             <div class=actions_class>
                 @if can_up {
                     {Lazy::new(|s: &mut RenderSink<'_>| {
                         let params = serde_json::json!([self.target, index, -1, identity_ref]);
-                        self.render_wire(&self.labels.move_up, crate::sdui::FIELD_REORDER, params, None, s);
+                        self.render_wire(&self.labels.move_up, CollectionIcon::Up, crate::sdui::FIELD_REORDER, params, s);
                     })}
                 }
                 @if can_down {
@@ -199,18 +198,23 @@ impl FileList {
                         let params = serde_json::json!([self.target, index, 1, identity_ref]);
                         self.render_wire(
                             &self.labels.move_down,
+                            CollectionIcon::Down,
                             crate::sdui::FIELD_REORDER,
                             params,
-                            None,
                             s,
                         );
                     })}
                 }
                 @match download_href {
                     Some(href) => {
-                        <a class=action_class href=href download=file.name()>
-                            {self.labels.download.as_str()}
-                        </a>
+                        {Lazy::new(|s: &mut RenderSink<'_>| {
+                            // external：下载链接不走站内导航拦截。
+                            Link::make(self.labels.download.clone(), href.to_string())
+                                .variant_default()
+                                .external()
+                                .extra_attribute("download", file.name().to_string())
+                                .render_schema(&ClosureCtx::empty(), s);
+                        })}
                     },
                     None => {},
                 }
@@ -223,15 +227,15 @@ impl FileList {
         });
     }
 
-    /// 被拒条目不外泄 token，删除按钮只能按位置删。删除带 danger 修饰 class，与下载等中性操作区分。
+    /// 被拒条目不外泄 token，删除按钮只能按位置删。
     fn render_delete(&self, index: usize, identity: Option<Value>, sink: &mut RenderSink<'_>) {
         let label = &self.labels.delete;
         if !self.listed {
             self.render_wire(
                 label,
+                CollectionIcon::Remove,
                 crate::sdui::FIELD_SELECT,
                 serde_json::json!([self.target, null]),
-                Some(FILE_DELETE),
                 sink,
             );
             return;
@@ -240,9 +244,9 @@ impl FileList {
         params.extend(identity);
         self.render_wire(
             label,
+            CollectionIcon::Remove,
             crate::sdui::FIELD_REMOVE,
             Value::Array(params),
-            Some(FILE_DELETE),
             sink,
         );
     }
@@ -250,21 +254,12 @@ impl FileList {
     fn render_wire(
         &self,
         label: &str,
+        icon: CollectionIcon,
         action: &str,
         params: Value,
-        extra_class: Option<&str>,
         sink: &mut RenderSink<'_>,
     ) {
-        let mut attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(ElementKind::FILE_ACTION.default_classes())
-            .aria("label", label)
-            .data("livecell-click", action)
-            .data("livecell-params", params.to_string());
-        if let Some(class) = extra_class {
-            attrs = attrs.class(class);
-        }
-        sink.render(view! { <button ..attrs>{label}</button> });
+        render_collection_action_button(label, icon, action, &params, sink);
     }
 
     fn render_rejected(&self, name: &str, reason: &str, index: usize, sink: &mut RenderSink<'_>) {

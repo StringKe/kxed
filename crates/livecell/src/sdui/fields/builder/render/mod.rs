@@ -172,12 +172,7 @@ impl Builder {
         sink: &mut RenderSink<'_>,
     ) {
         if plan.collapsible {
-            render_collection_toggle_button(
-                ElementKind::BUILDER_TOGGLE.default_classes(),
-                "sdui-builder-toggle-block",
-                block_ctx,
-                sink,
-            );
+            render_collection_toggle_button("sdui-builder-toggle-block", block_ctx, sink);
         }
         if let Some(icon) = self.block_icon(block, kind, block_ctx) {
             let icon_class = ElementKind::BUILDER_ICON.default_classes();

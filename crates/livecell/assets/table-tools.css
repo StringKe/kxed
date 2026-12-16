@@ -1,47 +1,10 @@
 /* 表格工具：列设置与筛选面板、已生效筛选条、分组标题行、汇总行与拖拽把手。汇总行和分组标题行都是 <tr>，与数据行同处一个 <tbody>，只改视觉不改表格结构。 */
 
-/* 外框 1px 描边算进工具条档位的 --kxed-input-height，summary 因此比它矮两条描边。 */
+/* 外壳只负责定位面板；入口 <summary> 带 .kxed-button，外观与几何全部来自 Button。 */
 .kxed-table-column-toggle,
 .kxed-table-filter-panel {
   position: relative;
   width: fit-content;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
-  font-size: var(--kxed-font-size-sm);
-}
-
-.kxed-table-column-toggle > summary,
-.kxed-table-filter-panel > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--kxed-space-2);
-  height: calc(var(--kxed-input-height) - 2px);
-  padding: 0 var(--kxed-button-px);
-  font-size: var(--kxed-input-font-size);
-  border-radius: var(--kxed-radius);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-table-column-toggle > summary:hover,
-.kxed-table-filter-panel > summary:hover {
-  background: var(--kxed-default-hover);
-}
-
-/* 按下与 default 按钮同一套：保持 hover 底，下移 1px。 */
-.kxed-table-column-toggle > summary:active,
-.kxed-table-filter-panel > summary:active {
-  transform: translateY(var(--kxed-press-shift));
-}
-
-.kxed-table-column-toggle > summary:focus-visible,
-.kxed-table-filter-panel > summary:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
 }
 
 /* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。淡入淡出放在面板 div 上而不是 ::details-content：opacity 小于 1 会让 ::details-content 成为层叠上下文，把面板的 z-index 困在里面，过渡期间被后面的 .kxed-table-scroll 盖住。 */

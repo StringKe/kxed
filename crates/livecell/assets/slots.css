@@ -27,34 +27,18 @@
   line-height: var(--kxed-line-height-xs);
 }
 
-/* 复制按钮由字段外壳渲染，取值来自自己的 data-copy，不依赖相邻节点。 */
-.kxed-field-copy,
-.kxed-copy-button,
-.kxed-infolist-copy {
+/* 复制键：复制与完成两枚图标叠在同一格，客户端复制成功后写 data-kxed-copied，换图标并把颜色换成 teal。 */
+.kxed-action-tooltip:has(> [data-kxed-copy-button]) {
   justify-self: start;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-half) var(--kxed-space-2);
-  background: var(--kxed-surface);
-  color: var(--kxed-role, var(--kxed-text));
-  font: inherit;
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-field-copy:hover,
-.kxed-copy-button:hover,
-.kxed-infolist-copy:hover {
-  background: var(--kxed-default-hover);
+[data-kxed-copy-button] > .kxed-button-section > svg:nth-child(2),
+[data-kxed-copy-button][data-kxed-copied="true"] > .kxed-button-section > svg:first-child {
+  display: none;
 }
 
-.kxed-field-copy:focus-visible,
-.kxed-copy-button:focus-visible,
-.kxed-infolist-copy:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
+[data-kxed-copy-button][data-kxed-copied="true"] > .kxed-button-section > svg:nth-child(2) {
+  display: block;
 }
 
 /* runtime 每帧用 hidden 属性收起指示器，因此 display 必须让位给 hidden。 */
