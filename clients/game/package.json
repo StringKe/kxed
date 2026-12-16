@@ -10,6 +10,9 @@
     "pixi",
     "web"
   ],
+  "overrides": {
+    "@kxed/solid": "file:../solid"
+  },
   "scripts": {
     "typecheck": "npm --prefix core run typecheck && npm --prefix pixi run typecheck && npm --prefix web run typecheck",
     "test": "npm --prefix core test && npm --prefix pixi test && npm --prefix web test",

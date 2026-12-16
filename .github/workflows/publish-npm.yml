@@ -1,0 +1,183 @@
+name: Publish NPM Packages
+
+on:
+  push:
+    tags:
+      - "npm-v0.0.*"
+      - "v0.0.*"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref or tag to publish (leave empty for current ref)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Build, test, pack, and validate without publishing to npm"
+        required: false
+        type: boolean
+        default: false
+      dist_tag:
+        description: "npm dist-tag (auto derives alpha/beta/latest from package version)"
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - alpha
+          - beta
+          - latest
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify-and-publish:
+    name: Verify & Publish @kxed Frontend Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Validate manifests, versions, and publish invariants
+        id: meta
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_DIST_TAG: ${{ inputs.dist_tag || 'auto' }}
+        run: |
+          set -euo pipefail
+          node <<'EOF'
+          const fs = require('node:fs');
+
+          const packages = [
+            { dir: 'clients/solid', expectedName: '@kxed/solid' },
+            { dir: 'clients/game/core', expectedName: '@kxed/game-core' },
+            { dir: 'clients/game/pixi', expectedName: '@kxed/game-pixi' },
+            { dir: 'clients/game/web', expectedName: '@kxed/game-web' },
+          ];
+
+          const versions = new Set();
+          for (const entry of packages) {
+            const pkgPath = `${entry.dir}/package.json`;
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            if (pkg.name !== entry.expectedName) {
+              throw new Error(`${pkgPath}: expected name ${entry.expectedName}, got ${pkg.name}`);
+            }
+            if (pkg.private === true) {
+              throw new Error(`${pkgPath}: private must not be true for publishable package`);
+            }
+            if (!pkg.version) {
+              throw new Error(`${pkgPath}: missing version`);
+            }
+            versions.add(pkg.version);
+            for (const section of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
+              const deps = pkg[section] || {};
+              for (const [dep, spec] of Object.entries(deps)) {
+                if (typeof spec !== 'string') continue;
+                if (spec.startsWith('file:') || spec.startsWith('workspace:') || spec.startsWith('link:')) {
+                  throw new Error(`${pkgPath}: ${section}.${dep} uses non-publishable specifier '${spec}'`);
+                }
+                if (dep.startsWith('@kxed/') && !spec.includes(pkg.version)) {
+                  throw new Error(`${pkgPath}: ${section}.${dep}='${spec}' does not align with version ${pkg.version}`);
+                }
+              }
+            }
+            if (pkg.publishConfig?.access !== 'public') {
+              throw new Error(`${pkgPath}: publishConfig.access must be 'public'`);
+            }
+          }
+
+          if (versions.size !== 1) {
+            throw new Error(`All @kxed frontend packages must share the same version, found: ${[...versions].join(', ')}`);
+          }
+          const version = [...versions][0];
+
+          const refType = process.env.REF_TYPE || '';
+          const refName = process.env.REF_NAME || '';
+          if (refType === 'tag') {
+            const stripped = refName.replace(/^npm-/, '');
+            if (stripped !== `v${version}`) {
+              throw new Error(`Tag '${refName}' does not match frontend package version 'v${version}'`);
+            }
+          }
+
+          let distTag = process.env.INPUT_DIST_TAG || 'auto';
+          if (distTag === 'auto') {
+            if (version.includes('-alpha')) distTag = 'alpha';
+            else if (version.includes('-beta')) distTag = 'beta';
+            else if (version.includes('-rc')) distTag = 'next';
+            else distTag = 'latest';
+          }
+
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `dist_tag=${distTag}\n`);
+          console.log(`Validated 4 @kxed frontend packages at version ${version} (dist-tag: ${distTag})`);
+          EOF
+
+      - name: Install, build, typecheck, and test @kxed/solid
+        working-directory: clients/solid
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
+
+      - name: Install, build, typecheck, and test @kxed/game-*
+        working-directory: clients/game
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
+
+      - name: Audit tarball contents (npm pack --dry-run)
+        run: |
+          set -euo pipefail
+          for dir in clients/solid clients/game/core clients/game/pixi clients/game/web; do
+            echo "=== npm pack --dry-run: ${dir} ==="
+            (cd "${dir}" && npm pack --dry-run)
+          done
+
+      - name: Publish packages in topological order
+        if: ${{ inputs.dry_run != true }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ steps.meta.outputs.dist_tag }}
+          PKG_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${NODE_AUTH_TOKEN:-}" ]]; then
+            echo "::error::Missing NPM_TOKEN secret for publishing to npmjs.org." >&2
+            exit 1
+          fi
+          for entry in \
+            "clients/solid:@kxed/solid" \
+            "clients/game/core:@kxed/game-core" \
+            "clients/game/pixi:@kxed/game-pixi" \
+            "clients/game/web:@kxed/game-web"; do
+            dir="${entry%%:*}"
+            pkg="${entry#*:}"
+            if npm view "${pkg}@${PKG_VERSION}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+              echo "Skipping ${pkg}@${PKG_VERSION}: already published on npmjs.org"
+              continue
+            fi
+            echo "Publishing ${pkg}@${PKG_VERSION} from ${dir} (tag=${DIST_TAG})..."
+            (cd "${dir}" && npm publish --access public --tag "${DIST_TAG}" --registry=https://registry.npmjs.org)
+          done

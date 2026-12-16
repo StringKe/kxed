@@ -1,20 +1,47 @@
 {
   "name": "@kxed/solid",
   "version": "0.0.19-alpha",
-  "private": true,
   "description": "SolidJS 2.0 cross-platform runtime foundation for kxed (RPC, Web SSR dehydration, PlatformAdapter, Connection/serverNow, OTA/PWA updates, SubApp bridge)",
   "license": "MIT",
   "type": "module",
+  "sideEffects": [
+    "./dist/styles.css"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StringKe/kxed.git",
+    "directory": "clients/solid"
+  },
+  "homepage": "https://github.com/StringKe/kxed/tree/main/clients/solid#readme",
+  "bugs": {
+    "url": "https://github.com/StringKe/kxed/issues"
+  },
+  "keywords": [
+    "kxed",
+    "solidjs",
+    "rpc",
+    "ssr",
+    "pwa"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "files": [
     "dist",
-    "templates",
     "README.md"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "solid": "./src/index.ts",
+      "browser": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
       "worker": {
         "types": "./dist/index.d.ts",
         "import": "./dist/server.js"
@@ -22,10 +49,6 @@
       "node": {
         "types": "./dist/index.d.ts",
         "import": "./dist/server.js"
-      },
-      "browser": {
-        "types": "./dist/index.d.ts",
-        "import": "./dist/index.js"
       },
       "default": {
         "types": "./dist/index.d.ts",

@@ -40,3 +40,4 @@
 - 运行 `cargo xtask readme-consumer --out <空目录> --crates-io`。示例应能编译，`GET /` 返回 200，进程正常停止。
 - 检查 [docs.rs](https://docs.rs/kxed) 版本、镜像的版本标签和修订号，以及 `/metrics` 中的 `kxed_build_info`。
 - 若 `HELLO_VERSION` 改变，在变更记录标明集群协议不兼容，按[整批替换](../../deploy/RECOVERY.md#不能滚动的升级)操作。
+- 前端与小游戏 npm 包（`@kxed/solid`、`@kxed/game-core`、`@kxed/game-pixi`、`@kxed/game-web`）的打包检查与发布流程见[前端 npm 包接入与发布](../how-to/NPM-PACKAGES.md)。

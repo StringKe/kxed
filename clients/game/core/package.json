@@ -1,10 +1,33 @@
 {
   "name": "@kxed/game-core",
   "version": "0.0.19-alpha",
-  "private": true,
   "description": "PixiJS 2D game vertical core: MasterClock (60/90/120fps + QualityTier) and AudioController (3-track + gesture unlock), built on @kxed/solid",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StringKe/kxed.git",
+    "directory": "clients/game/core"
+  },
+  "homepage": "https://github.com/StringKe/kxed/tree/main/clients/game/core#readme",
+  "bugs": {
+    "url": "https://github.com/StringKe/kxed/issues"
+  },
+  "keywords": [
+    "kxed",
+    "game",
+    "clock",
+    "audio",
+    "solidjs"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "files": [
     "dist",
     "README.md"
@@ -21,9 +44,6 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
-  },
-  "dependencies": {
-    "@kxed/solid": "file:../../solid"
   },
   "peerDependencies": {
     "@kxed/solid": "^0.0.19-alpha",
