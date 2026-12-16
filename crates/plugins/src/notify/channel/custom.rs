@@ -9,13 +9,14 @@ use std::pin::Pin;
 use std::time::{Duration, Instant};
 
 /// 通道单次投递的非失败结局。
-/// [`Self::Dropped`] 表示终端已失效或退订，由 relay 正常移除 outbox 且绝不进入死信；[`Self::RetryAfter`] 表示上游要求按指定时长限速等待后重试。
+/// `Dropped` 正常移除不进死信，`RetryAfter` 按指定时长重试，`Uncertain` 严禁自动重试、直接进死信等待人工对账。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ChannelOutcome {
     Delivered,
     Dropped { reason: String },
     RetryAfter { delay: Duration, reason: String },
+    Uncertain { reason: String },
 }
 
 impl ChannelOutcome {
@@ -28,6 +29,13 @@ impl ChannelOutcome {
     pub fn retry_after(delay: Duration, reason: impl Into<String>) -> Self {
         Self::RetryAfter {
             delay,
+            reason: reason.into(),
+        }
+    }
+
+    /// 构造不可盲目重试的 `Uncertain` 终态，由 relay 直接转死信等待人工对账。
+    pub fn uncertain(reason: impl Into<String>) -> Self {
+        Self::Uncertain {
             reason: reason.into(),
         }
     }
@@ -101,6 +109,7 @@ impl<C: NotifyChannel> ErasedChannel for C {
                 Ok(ChannelOutcome::RetryAfter { delay, reason }) => {
                     Outcome::RetryAfter(delay, reason)
                 }
+                Ok(ChannelOutcome::Uncertain { reason }) => Outcome::Uncertain(reason),
                 Err(error) => settle(&error),
             }
         })

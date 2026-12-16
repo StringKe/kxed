@@ -1,14 +1,14 @@
-//! 持久化 Signed Webhook Outbox 的核心数据结构、退避策略与存储/传输 trait。
+//! 持久化 Signed Webhook Outbox 的核心数据结构与退避策略。
+
+pub use super::store_trait::{WebhookOutboxStore, WebhookTransport};
+
+pub(super) use super::store_trait::sanitize_error_text;
 
 use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use axum::http::HeaderMap;
-use futures_util::future::BoxFuture;
-use kxed_utils::text::{mask_url_credentials, truncate_chars_with_ellipsis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
-
-const MAX_ERROR_CHARS: usize = 512;
 
 /// Signed Webhook Outbox 错误。
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -103,6 +103,7 @@ pub struct WebhookEnqueueRequest {
     pub headers: BTreeMap<String, String>,
     pub request_id: Option<String>,
     pub traceparent: Option<String>,
+    pub partition_key: Option<String>,
 }
 
 impl WebhookEnqueueRequest {
@@ -120,6 +121,7 @@ impl WebhookEnqueueRequest {
             headers: BTreeMap::new(),
             request_id: None,
             traceparent: None,
+            partition_key: None,
         }
     }
 
@@ -161,6 +163,15 @@ impl WebhookEnqueueRequest {
         self.traceparent = Some(traceparent.into());
         self
     }
+
+    /// 指定分道保序键（如 `subscription_id`）；同键记录严格按顺序投递，前驱退避时阻塞同道后续记录。
+    #[must_use]
+    pub fn with_partition_key(mut self, partition_key: impl Into<String>) -> Self {
+        let key = partition_key.into();
+        let trimmed = key.trim();
+        self.partition_key = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        self
+    }
 }
 
 /// 单次外呼尝试的脱敏留痕记录。
@@ -194,6 +205,8 @@ pub struct WebhookOutboxRecord {
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traceparent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partition_key: Option<String>,
 }
 
 /// 单轮 Outbox 投递统计。
@@ -203,6 +216,7 @@ pub struct OutboxTickReport {
     pub delivered: usize,
     pub retried: usize,
     pub dead_lettered: usize,
+    pub uncertain: usize,
 }
 
 /// 传输层实际外呼的签名请求。
@@ -221,12 +235,13 @@ pub struct WebhookDeliveryResponse {
     pub status: u16,
 }
 
-/// 传输层失败结果，标记是否应进入指数退避重试。
+/// 传输层失败结果，标记是否应进入指数退避重试或不可重发的 `Uncertain` 终态。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct WebhookTransportError {
     pub status: Option<u16>,
     pub retryable: bool,
+    pub uncertain: bool,
     pub message: String,
 }
 
@@ -235,6 +250,7 @@ impl WebhookTransportError {
         Self {
             status,
             retryable: true,
+            uncertain: false,
             message: sanitize_error_text(&message.into()),
         }
     }
@@ -243,105 +259,22 @@ impl WebhookTransportError {
         Self {
             status,
             retryable: false,
+            uncertain: false,
             message: sanitize_error_text(&message.into()),
         }
     }
-}
 
-/// 出站 Webhook HTTP 传输抽象，便于接入 `HttpClient` 或单测桩实现。
-pub trait WebhookTransport: Send + Sync {
-    fn send(
-        &self,
-        request: WebhookDeliveryRequest,
-    ) -> BoxFuture<'_, Result<WebhookDeliveryResponse, WebhookTransportError>>;
-}
-
-/// 持久化 Outbox 存储抽象（支持内存实现与 SeaORM SQL 实现）。
-pub trait WebhookOutboxStore: Send + Sync {
-    fn enqueue(&self, record: WebhookOutboxRecord)
-        -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
-
-    fn claim_due(
-        &self,
-        now_ms: i64,
-        limit: usize,
-    ) -> BoxFuture<'_, Result<Vec<WebhookOutboxRecord>, WebhookOutboxError>>;
-
-    fn mark_delivered(
-        &self,
-        id: &str,
-        attempt: WebhookAttemptRecord,
-    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
-
-    fn schedule_retry(
-        &self,
-        id: &str,
-        next_attempt_at_ms: i64,
-        attempt: WebhookAttemptRecord,
-    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
-
-    fn mark_dead_letter(
-        &self,
-        id: &str,
-        attempt: WebhookAttemptRecord,
-    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
-
-    fn get(
-        &self,
-        id: &str,
-    ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>>;
-}
-
-impl<T: WebhookOutboxStore + ?Sized> WebhookOutboxStore for std::sync::Arc<T> {
-    fn enqueue(
-        &self,
-        record: WebhookOutboxRecord,
-    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
-        (**self).enqueue(record)
+    /// 构造不可盲目重试的 `Uncertain` 失败：强制 `retryable = false`，直接移入死信等待人工核对。
+    pub fn uncertain(status: Option<u16>, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            retryable: false,
+            uncertain: true,
+            message: sanitize_error_text(&message.into()),
+        }
     }
 
-    fn claim_due(
-        &self,
-        now_ms: i64,
-        limit: usize,
-    ) -> BoxFuture<'_, Result<Vec<WebhookOutboxRecord>, WebhookOutboxError>> {
-        (**self).claim_due(now_ms, limit)
+    pub fn is_uncertain(&self) -> bool {
+        self.uncertain
     }
-
-    fn mark_delivered(
-        &self,
-        id: &str,
-        attempt: WebhookAttemptRecord,
-    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
-        (**self).mark_delivered(id, attempt)
-    }
-
-    fn schedule_retry(
-        &self,
-        id: &str,
-        next_attempt_at_ms: i64,
-        attempt: WebhookAttemptRecord,
-    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
-        (**self).schedule_retry(id, next_attempt_at_ms, attempt)
-    }
-
-    fn mark_dead_letter(
-        &self,
-        id: &str,
-        attempt: WebhookAttemptRecord,
-    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
-        (**self).mark_dead_letter(id, attempt)
-    }
-
-    fn get(
-        &self,
-        id: &str,
-    ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>> {
-        (**self).get(id)
-    }
-}
-
-pub(super) fn sanitize_error_text(raw: &str) -> String {
-    let scrubbed = mask_url_credentials(raw);
-    truncate_chars_with_ellipsis(&scrubbed, MAX_ERROR_CHARS)
 }

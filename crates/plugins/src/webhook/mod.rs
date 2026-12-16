@@ -1,5 +1,8 @@
 //! 通用持久化 Signed Webhook Outbox：写库落队列 + `tokio::sync::Notify` 即时唤醒外呼 + HMAC-SHA256 签名 + 指数退避 + 脱敏留痕。
+//! 支持按 `partition_key` 分道保序并发、动态签名密钥解析、投递前实时授权检查与不可盲目重试的 `Uncertain` 终态。
 
+mod dispatch;
+mod hooks;
 #[cfg(feature = "http-client")]
 mod http;
 mod memory;
@@ -8,17 +11,23 @@ mod signer;
 #[cfg(feature = "webhook-sql")]
 mod sql;
 #[cfg(feature = "webhook-sql")]
+mod sql_decode;
+#[cfg(feature = "webhook-sql")]
 mod sql_schema;
+mod store_trait;
 mod tables;
 mod types;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_h2;
+#[cfg(test)]
 mod tests_prop;
 #[cfg(all(test, feature = "webhook-sql", feature = "seaorm-sqlite"))]
 mod tests_sql;
 
+pub use hooks::{WebhookAuthDecision, WebhookDeliveryAuthorizer, WebhookSignerResolver};
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use http::HttpWebhookTransport;
@@ -39,31 +48,24 @@ pub use types::{
     WebhookOutboxRecord, WebhookOutboxStore, WebhookTransport, WebhookTransportError,
 };
 
-use futures_util::stream::{self, StreamExt as _};
-use kxed_core::{RequestContext, TraceContext};
-use signer::build_wire_headers;
+use dispatch::DeliveryEngine;
+use kxed_core::TraceContext;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
-use tracing::Instrument as _;
-use types::sanitize_error_text;
 
 const DEFAULT_DELIVERY_CONCURRENCY: usize = 8;
 static DELIVERY_SEQ: AtomicU64 = AtomicU64::new(1);
-
-enum DeliveryOutcome {
-    Delivered,
-    Retried,
-    DeadLettered,
-}
 
 /// 持久化签名 Webhook Outbox 调度器：入队写库后通过 [`Notify`] 立即唤醒后台外呼，失败按指数退避重试，全程脱敏留痕。
 pub struct SignedWebhookOutbox<S, T> {
     store: S,
     transport: T,
     signer: WebhookSigner,
+    signer_resolver: Option<Arc<dyn WebhookSignerResolver>>,
+    authorizer: Option<Arc<dyn WebhookDeliveryAuthorizer>>,
     policy: WebhookBackoffPolicy,
     concurrency: usize,
     notify: Arc<Notify>,
@@ -90,6 +92,8 @@ where
             store,
             transport,
             signer,
+            signer_resolver: None,
+            authorizer: None,
             policy,
             concurrency: DEFAULT_DELIVERY_CONCURRENCY,
             notify: Arc::new(Notify::new()),
@@ -100,6 +104,20 @@ where
     #[must_use]
     pub fn with_concurrency(mut self, concurrency: usize) -> Self {
         self.concurrency = concurrency.max(1);
+        self
+    }
+
+    /// 注册动态签名器解析钩子：投递每条记录时动态选择签名密钥，未设置时沿用默认固定 `WebhookSigner`。
+    #[must_use]
+    pub fn with_signer_resolver(mut self, resolver: Arc<dyn WebhookSignerResolver>) -> Self {
+        self.signer_resolver = Some(resolver);
+        self
+    }
+
+    /// 注册投递前实时授权检查钩子：每次外呼前实时校验订阅/目标授权，支持 `Allow`/`Revoked`/`Defer`。
+    #[must_use]
+    pub fn with_authorizer(mut self, authorizer: Arc<dyn WebhookDeliveryAuthorizer>) -> Self {
+        self.authorizer = Some(authorizer);
         self
     }
 
@@ -156,6 +174,7 @@ where
             updated_at_ms: now_ms,
             request_id,
             traceparent,
+            partition_key: request.partition_key,
         };
         self.store.enqueue(record).await?;
         self.notify.notify_one();
@@ -167,115 +186,19 @@ where
         self.drain_once_at(current_time_ms()).await
     }
 
-    /// 以指定时间戳（毫秒）领取并投递一批到期记录，便于确定性测试指数退避与重试窗口。
+    /// 以指定时间戳（毫秒）领取并投递一批到期记录，便于确定性测试指数退避与分道保序窗口。
     pub async fn drain_once_at(&self, now_ms: i64) -> Result<OutboxTickReport, WebhookOutboxError> {
         let due = self.store.claim_due(now_ms, self.policy.batch_size).await?;
-        let mut report = OutboxTickReport {
-            claimed: due.len(),
-            ..OutboxTickReport::default()
+        let engine = DeliveryEngine {
+            store: &self.store,
+            transport: &self.transport,
+            signer: &self.signer,
+            signer_resolver: self.signer_resolver.as_ref(),
+            authorizer: self.authorizer.as_ref(),
+            policy: self.policy,
+            concurrency: self.concurrency,
         };
-        let mut results = stream::iter(due)
-            .map(|record| self.deliver_record(record, now_ms))
-            .buffer_unordered(self.concurrency);
-        while let Some(outcome) = results.next().await {
-            match outcome? {
-                DeliveryOutcome::Delivered => report.delivered += 1,
-                DeliveryOutcome::Retried => report.retried += 1,
-                DeliveryOutcome::DeadLettered => report.dead_lettered += 1,
-            }
-        }
-        Ok(report)
-    }
-
-    async fn deliver_record(
-        &self,
-        record: WebhookOutboxRecord,
-        now_ms: i64,
-    ) -> Result<DeliveryOutcome, WebhookOutboxError> {
-        let attempt_no = record.attempts.saturating_add(1);
-        let deliver_span = record
-            .traceparent
-            .as_deref()
-            .and_then(TraceContext::from_traceparent)
-            .and_then(|parent| kxed_core::trace::instrument(&parent, "outbox.deliver"))
-            .unwrap_or_else(|| {
-                tracing::info_span!(
-                    "outbox.deliver",
-                    delivery_id = %record.id,
-                    event_type = %record.event_type,
-                    request_id = record.request_id.as_deref().unwrap_or("")
-                )
-            });
-        let (masked_headers, send_result) = async {
-            let wire_headers = build_wire_headers(&record, &self.signer, now_ms);
-            let masked_headers = mask_headers(&wire_headers);
-            let delivery = WebhookDeliveryRequest {
-                id: record.id.clone(),
-                url: record.url.clone(),
-                event_type: record.event_type.clone(),
-                headers: wire_headers,
-                body: record.payload.clone(),
-            };
-            let outcome = match &record.request_id {
-                Some(req_id) => {
-                    let req_ctx = RequestContext::for_audit(req_id.clone());
-                    kxed_core::audit::within_request(req_ctx, self.transport.send(delivery)).await
-                }
-                None => self.transport.send(delivery).await,
-            };
-            (masked_headers, outcome)
-        }
-        .instrument(deliver_span)
-        .await;
-        match send_result {
-            Ok(response) => {
-                let attempt = WebhookAttemptRecord {
-                    attempt: attempt_no,
-                    attempted_at_ms: now_ms,
-                    status_code: Some(response.status),
-                    error: None,
-                    request_headers_masked: masked_headers,
-                    next_retry_at_ms: None,
-                };
-                self.store.mark_delivered(&record.id, attempt).await?;
-                Ok(DeliveryOutcome::Delivered)
-            }
-            Err(error) => {
-                let can_retry = error.retryable && attempt_no < self.policy.max_attempts;
-                let error_text = sanitize_error_text(&error.message);
-                if can_retry {
-                    let delay_ms = self
-                        .policy
-                        .delay_for_attempt(attempt_no)
-                        .as_millis()
-                        .min(i64::MAX as u128) as i64;
-                    let next_at = now_ms.saturating_add(delay_ms);
-                    let attempt = WebhookAttemptRecord {
-                        attempt: attempt_no,
-                        attempted_at_ms: now_ms,
-                        status_code: error.status,
-                        error: Some(error_text),
-                        request_headers_masked: masked_headers,
-                        next_retry_at_ms: Some(next_at),
-                    };
-                    self.store
-                        .schedule_retry(&record.id, next_at, attempt)
-                        .await?;
-                    Ok(DeliveryOutcome::Retried)
-                } else {
-                    let attempt = WebhookAttemptRecord {
-                        attempt: attempt_no,
-                        attempted_at_ms: now_ms,
-                        status_code: error.status,
-                        error: Some(error_text),
-                        request_headers_masked: masked_headers,
-                        next_retry_at_ms: None,
-                    };
-                    self.store.mark_dead_letter(&record.id, attempt).await?;
-                    Ok(DeliveryOutcome::DeadLettered)
-                }
-            }
-        }
+        engine.drain_batch(due, now_ms).await
     }
 
     /// 持续运行后台外呼循环：收到 `enqueue` 的 [`Notify`] 信号立即投递，空闲时按 `poll_interval` 兜底扫描。

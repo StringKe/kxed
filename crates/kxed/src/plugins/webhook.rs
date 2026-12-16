@@ -3,11 +3,12 @@
 pub use kxed_plugins::webhook::HttpWebhookTransport;
 pub use kxed_plugins::webhook::{
     is_sensitive_header_name, mask_header_map, mask_headers, MemoryWebhookOutboxStore,
-    OutboxTickReport, SignedWebhookOutbox, WebhookAttemptRecord, WebhookBackoffPolicy,
-    WebhookCapability, WebhookDeliveryRequest, WebhookDeliveryResponse, WebhookDeliveryStatus,
-    WebhookEnqueueRequest, WebhookOutboxError, WebhookOutboxRecord, WebhookOutboxStore,
-    WebhookPlugin, WebhookSigner, WebhookTables, WebhookTablesError, WebhookTransport,
-    WebhookTransportError, REDACTED_HEADER_VALUE,
+    OutboxTickReport, SignedWebhookOutbox, WebhookAttemptRecord, WebhookAuthDecision,
+    WebhookBackoffPolicy, WebhookCapability, WebhookDeliveryAuthorizer, WebhookDeliveryRequest,
+    WebhookDeliveryResponse, WebhookDeliveryStatus, WebhookEnqueueRequest, WebhookOutboxError,
+    WebhookOutboxRecord, WebhookOutboxStore, WebhookPlugin, WebhookSigner, WebhookSignerResolver,
+    WebhookTables, WebhookTablesError, WebhookTransport, WebhookTransportError,
+    REDACTED_HEADER_VALUE,
 };
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]

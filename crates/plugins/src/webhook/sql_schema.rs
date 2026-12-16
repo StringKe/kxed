@@ -18,7 +18,7 @@ pub(super) async fn migrate_table(
     let probe = format!(
         "SELECT id, url, event_type, payload, headers_masked, status, attempts, \
          next_attempt_at_ms, lease_owner, lease_until_ms, last_status_code, last_error, \
-         attempt_history, created_at_ms, updated_at_ms, request_id, traceparent \
+         attempt_history, created_at_ms, updated_at_ms, request_id, traceparent, partition_key \
          FROM {} WHERE 1 = 0",
         tables.outbox
     );
@@ -34,7 +34,8 @@ pub(super) async fn migrate_table(
     {
         return Ok(());
     }
-    execute_create(database, sql_dialect, tables).await
+    execute_create(database, sql_dialect, tables).await?;
+    ensure_partition_key_column(database, sql_dialect, tables).await
 }
 
 /// 返回默认表（`kxed_webhook_outbox`）的 SeaORM 单条建表迁移，可并入应用 `Migrator::migrations()`。
@@ -118,7 +119,8 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables)
                 created_at_ms BIGINT NOT NULL, \
                 updated_at_ms BIGINT NOT NULL, \
                 request_id VARCHAR(128) NULL, \
-                traceparent VARCHAR(128) NULL{}\
+                traceparent VARCHAR(128) NULL, \
+                partition_key VARCHAR(128) NULL{}\
             ){MYSQL_OPTIONS}",
             inline_indexes(sql_dialect, &indexes)
         )
@@ -141,7 +143,8 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables)
                 created_at_ms BIGINT NOT NULL, \
                 updated_at_ms BIGINT NOT NULL, \
                 request_id TEXT NULL, \
-                traceparent TEXT NULL\
+                traceparent TEXT NULL, \
+                partition_key TEXT NULL\
             )"
         )
     };
@@ -164,6 +167,32 @@ async fn execute_create(
 ) -> Result<(), DbErr> {
     for ddl in create_statements(sql_dialect, tables) {
         connection.execute_unprepared(&ddl).await?;
+    }
+    Ok(())
+}
+
+async fn ensure_partition_key_column(
+    database: &DatabaseConnection,
+    sql_dialect: SqlDialect,
+    tables: &WebhookTables,
+) -> Result<(), DbErr> {
+    let check = format!("SELECT partition_key FROM {} WHERE 1 = 0", tables.outbox);
+    if database.execute_unprepared(&check).await.is_ok() {
+        return Ok(());
+    }
+    let col_type = if sql_dialect.is_mysql_family() {
+        "VARCHAR(128) NULL"
+    } else {
+        "TEXT NULL"
+    };
+    let alter = format!(
+        "ALTER TABLE {} ADD COLUMN partition_key {col_type}",
+        tables.outbox
+    );
+    if let Err(err) = database.execute_unprepared(&alter).await {
+        if database.execute_unprepared(&check).await.is_err() {
+            return Err(err);
+        }
     }
     Ok(())
 }

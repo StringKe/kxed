@@ -107,7 +107,7 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 ### 出站节流门控与目标级熔断
 
 - `OutboundPacer` 提供进程内多维两阶段原子节流（`PacerConstraint::MinInterval`、`TokenBucket` 含前台预留比例、`SlidingWindow`），任一维度受阻时不扣减任何维度配额；内置 429 单调推进冷却（`record_cooldown` + `parse_retry_after`）、保守 AIMD 降速恢复（`AimdConfig`）与上游配额只收紧不抬高校准（`calibrate_quota`）。
-- `TargetCircuitBreaker`（`CircuitBreakerConfig` / `CircuitState`）提供保守默认阈值（连续 5 次失败熔断 30 秒、半开 1 路探测、连续 2 次成功恢复）的目标级熔断，可通过 `HttpRequest::with_circuit_breaker` 挂载，打开态直接返回 `HttpClientError::CircuitOpen`（503 `http_client_circuit_open` 并透传 `Retry-After`）。
+- `TargetCircuitBreaker`（`CircuitBreakerConfig` / `CircuitState`）提供保守默认阈值（连续 5 次失败熔断 30 秒、半开 1 路探测、连续 2 次成功恢复）的目标级熔断，可通过 `HttpRequest::with_circuit_breaker` 挂载，打开态直接返回 `HttpClientError::CircuitOpen`（503 `http_client_circuit_unavailable` 并透传 `Retry-After`）。
 
 ### 单元测试替身（`HttpFake`）
 
@@ -179,5 +179,5 @@ async fn the_handler_path_uses_the_fake() {
 | 2xx 响应超 16 MiB / JSON 解码失败 | `TooLarge` / `Decode` | `Settled` | 502 | `http_client_response_too_large` / `http_client_invalid_response` |
 | `only_public_targets()` 拦下私网用户输入 URL | `PrivateTarget` | `Settled` | 422 | `http_client_private_target_denied` |
 | 全局 `only_public_targets` 拦下私网配置上游 / 非法请求参数 | `PrivateUpstream` / `InvalidRequest` | `Settled` | 500 | `http_client_private_upstream_denied` / `http_client_invalid_request` |
-| 目标级熔断器打开或半开饱和 | `CircuitOpen` | `NotExecuted` | 503（透传 `Retry-After`） | `http_client_circuit_open` |
+| 目标级熔断器打开或半开饱和 | `CircuitOpen` | `NotExecuted` | 503（透传 `Retry-After`） | `http_client_circuit_unavailable` |
 | 单测 `HttpFake` 未匹配路由 | `Stray` | `Settled` | 500 | `http_client_fake_route_not_found` |

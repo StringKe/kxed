@@ -21,6 +21,7 @@ fn sample_record(id: &str, now_ms: i64) -> WebhookOutboxRecord {
         updated_at_ms: now_ms,
         request_id: None,
         traceparent: None,
+        partition_key: None,
     }
 }
 

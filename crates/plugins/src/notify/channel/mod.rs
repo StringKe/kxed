@@ -36,6 +36,8 @@ pub(crate) enum Outcome {
     RetryAfter(Duration, String),
     /// 投递面整体不可用，与这一行无关：退避后重试，不计尝试次数。
     Unavailable(String),
+    /// 结局不确定（请求已发出但未确认结果），严禁自动重试，直接进死信等待人工核对。
+    Uncertain(String),
     /// 重试不会成功，直接进死信。
     Dead(String),
 }

@@ -391,3 +391,28 @@ async fn delayed_and_batch_notifications_write_lease_until_and_multi_row_insert(
     assert_eq!(report.delivered, 25);
     assert_eq!(outbox_lease_until(&db).await.len(), 2);
 }
+
+#[tokio::test]
+async fn uncertain_outcome_moves_directly_to_dead_letter_without_retry() {
+    let channel = ScriptedChannel::default();
+    channel.push(Ok(ChannelOutcome::uncertain("gateway timed out after send")));
+    let (db, store, relay) = setup(channel, 5).await;
+    store
+        .notify(
+            &recipient(),
+            Alert {
+                channel: "push_ext",
+            },
+        )
+        .await
+        .unwrap();
+
+    let report = relay.run_once(&AppState::default()).await.unwrap();
+    assert_eq!(report.dead_lettered, 1);
+    assert_eq!(report.retried, 0);
+    assert!(outbox_lease_until(&db).await.is_empty());
+
+    let dead = store.dead_letters(None, None, 10).await.unwrap();
+    assert_eq!(dead.len(), 1);
+    assert!(dead[0].reason.starts_with("[uncertain]"));
+}

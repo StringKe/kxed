@@ -204,7 +204,7 @@ fn notify_plugin() -> NotifyPlugin {
 }
 ```
 
-重试与幂等去重：`ChannelDelivery::outbox_id` 在跨进程重试期间保持不变，可传给下游网关作幂等键；通道可覆写 `NotifyChannel::deliver_outcome` 返回 `ChannelOutcome::Delivered`、`ChannelOutcome::Dropped`（用于浏览器订阅或设备令牌已失效等场景，记 `outcome="dropped"` 且不进入死信队列）或 `ChannelOutcome::RetryAfter(delay)`（遵从上游 `Retry-After` 精确退避）。直接返回 `Err` 时，`NotExecuted` / `Indeterminate` 按指数退避重试至 `notify.max_attempts` 后移入死信，`Settled` 直接移入死信。
+重试与幂等去重：`ChannelDelivery::outbox_id` 在跨进程重试期间保持不变，可传给下游网关作幂等键；通道可覆写 `NotifyChannel::deliver_outcome` 返回 `ChannelOutcome::Delivered`、`ChannelOutcome::Dropped`（不进死信）、`ChannelOutcome::RetryAfter(delay)`（按上游限速退避）或 `ChannelOutcome::Uncertain`（请求已发但结局不明，严禁重试，直接带 `[uncertain]` 标记移入死信等待人工核对）。直接返回 `Err` 时，`NotExecuted` / `Indeterminate` 退避重试，`Settled` 直接移入死信。
 
 ### Web Push 与 FCM 推送通道
 

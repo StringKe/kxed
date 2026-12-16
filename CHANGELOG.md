@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **`Outbox` 跨进程唤醒与受管 Worker 模板、`Webhook` 分道保序/动态密钥/实时授权与通用 `Uncertain` 终态（`kxed-plugins`、`kxed`：`outbox`、`webhook`、`notify`）**。
+  - `outbox` 新增跨进程 Redis Pub/Sub 唤醒器 `RedisWakeupBus` / `RedisWakeupSubscriber`（`redis` feature，独立克隆连接、断线自动重订阅补扫、故障自动降级轮询）与受管周期/唤醒循环模板 `run_managed_worker_loop` / `ManagedWorkerConfig`（自动接入 `PluginStopToken` 与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 追踪）。
+  - 将不可盲目重试的 `Uncertain` 终态上提为通用原语：`outbox` 新增 `DeliveryDisposition` 与 `format_uncertain_reason`，`notify::ChannelOutcome` 新增 `Uncertain`，`webhook::WebhookTransportError` 新增 `uncertain(...)`；三者遇 `Uncertain` 一律严禁自动重试、直接转人工核对死信。
+  - `webhook` 支持按 `partition_key` 分道保序并发（前驱重试/暂缓时阻塞本道后续并经 `WebhookOutboxStore::release_claimed` 归还租约，异道照常并发；SQL 自动兼容补列 `partition_key`）、动态签名解析 `WebhookSignerResolver` 与投递前实时授权检查 `WebhookDeliveryAuthorizer`（`WebhookAuthDecision::{Allow, Revoked, Defer}`）。
+
 - **`BatchIngest` 本地 `DiskSpool` 后端、`BatchOutcome::Partial` 按条回执与 Live/Backfill 双速切换（`kxed-plugins`、`kxed`：`batch-ingest`）**。
   - 新增 `BatchOutcome::{AllAccepted, Partial}` 与 `BatchItemOutcome::{Accepted, Retryable, Rejected}`，并在 `BatchSink` 新增默认方法 `flush_with_outcome`（不破坏既有 `BatchSink::flush` 实现）；`FlushEngine` 支持按条确认已成功条目、仅重试可重试条目并将拒收条目送入死信。
   - 新增 `BatchIngestBackendKind::DiskSpool`、`DiskSpoolPipeline`、`DiskSpoolOptions`、`DiskSpoolMode::{Jsonl, Sqlite}`、`DiskSpoolRecord`、`DiskSpoolMetricsSnapshot`、`BatchDeliveryMode::{Live, Backfill}`、`JsonlDiskSpool`、`JsonlRecoveryReport` 与（`seaorm-sqlite` 下）`SqliteDiskSpool`，支持 5ms group-commit fsync、段文件轮换与销账清理、重启恢复跳过损坏行及按积压水位自动切换 Live/Backfill 投递速率。
@@ -22,7 +27,7 @@
 
 - **`HttpClient` 请求级定制、Multipart 上传、多维出站节流门控与目标级熔断器（`kxed-plugins`、`kxed`：`http-client`）**。
   - `HttpRequest` 新增 `redirect(RedirectPolicy)`（支持 `SameOrigin`/`None`/`Limited(usize)`，默认不变）、`proxy(url)` 与 `connect_timeout(Duration)`（按 `(proxy_url, connect_timeout, redirect, public_only)` 缓存连接池，非法 URL 或与 `only_public_targets` 组合一律 fail-closed 拒绝）、可重放内存 `multipart(MultipartForm)`（`MultipartPart`）以及 `with_circuit_breaker(Arc<TargetCircuitBreaker>, target_key)`。
-  - 公开 `parse_retry_after` 与 `HttpClientError::retry_after`，新增 `HttpClientError::CircuitOpen`（`FailureClass::NotExecuted`，映射 503 `http_client_circuit_open` 并透传 `Retry-After`）。
+  - 公开 `parse_retry_after` 与 `HttpClientError::retry_after`，新增 `HttpClientError::CircuitOpen`（`FailureClass::NotExecuted`，映射 503 `http_client_circuit_unavailable` 并透传 `Retry-After`）。
   - 新增进程内多维两阶段原子出站节流门控 `OutboundPacer`（`PacerConstraint::{MinInterval, TokenBucket, SlidingWindow}`、`PacerPriority` 前台预留份额、429 单调冷却、保守 `AimdConfig` 自适应降速恢复与 `calibrate_quota` 只收紧不抬高校准）与目标级熔断器 `TargetCircuitBreaker`（`CircuitBreakerConfig`、`CircuitState`、`CircuitPermit`）。
 
 - **出站 TCP 长连多路复用客户端与出站 UDP 请求-响应客户端（`kxed::net`）**。

@@ -172,7 +172,7 @@ impl CallFailure for HttpClientError {
             Self::TooLarge { .. } => "http_client_response_too_large",
             Self::Decode { .. } => "http_client_invalid_response",
             Self::Stray { .. } => "http_client_fake_route_not_found",
-            Self::CircuitOpen { .. } => "http_client_circuit_open",
+            Self::CircuitOpen { .. } => "http_client_circuit_unavailable",
         }
     }
 

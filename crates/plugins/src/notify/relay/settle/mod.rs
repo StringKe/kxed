@@ -67,6 +67,12 @@ impl Settle {
                 let reason = format!("gave up after {} attempts: {reason}", row.attempts);
                 return self.dead(row, reason);
             }
+            Outcome::Uncertain(reason) => {
+                let tagged = crate::outbox::format_uncertain_reason(&reason);
+                counted(&row.channel, "uncertain");
+                self.dead.push((row, tagged));
+                return;
+            }
             Outcome::Dead(reason) => return self.dead(row, reason),
         };
         counted(&row.channel, label);
