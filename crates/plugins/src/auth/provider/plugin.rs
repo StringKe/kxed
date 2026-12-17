@@ -12,9 +12,7 @@ use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,
 };
-use kxed_core::{
-    AppCtx, AppErr, ConfigRepository, ExposeSecret, ProcessLocalSurface, ProcessLocalUse,
-};
+use kxed_core::{AppCtx, AppErr, ConfigRepository, ProcessLocalSurface, ProcessLocalUse};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -111,21 +109,13 @@ impl OAuthProviderPlugin {
                 "oauth_provider.enabled=true requires oauth_provider.signing_key or OAuthProviderPlugin::with_signing_keys",
             )
         })?;
-        let current = SigningKey::from_pem(
-            current_cfg.algorithm,
-            current_cfg.kid.clone(),
-            current_cfg.private_key_pem.expose_secret(),
-        )
-        .map_err(|err| PluginError::config(err.to_string()))?;
+        let current = SigningKey::from_config(current_cfg)
+            .map_err(|err| PluginError::config(err.to_string()))?;
         let mut previous = Vec::with_capacity(config.previous_signing_keys.len());
         for prev in &config.previous_signing_keys {
             previous.push(
-                SigningKey::from_pem(
-                    prev.algorithm,
-                    prev.kid.clone(),
-                    prev.private_key_pem.expose_secret(),
-                )
-                .map_err(|err| PluginError::config(err.to_string()))?,
+                SigningKey::from_config(prev)
+                    .map_err(|err| PluginError::config(err.to_string()))?,
             );
         }
         SigningKeySet::new(current, previous).map_err(|err| PluginError::config(err.to_string()))

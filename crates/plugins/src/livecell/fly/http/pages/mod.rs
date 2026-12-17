@@ -33,7 +33,7 @@ pub(super) struct Back {
     pub(super) next: Option<String>,
 }
 
-/// 后台顶栏菜单的退出入口：Livecell 页面拿不到账户表单的 CSRF token，GET 只给确认表单，退出仍由 POST 完成。
+/// 退出确认页与无 CSRF 令牌时的回退入口：GET 只返回带当前会话 CSRF 的确认表单，绝不直接登出，退出仍由 POST 完成。
 pub(super) async fn logout(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,

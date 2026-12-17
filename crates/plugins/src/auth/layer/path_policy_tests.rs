@@ -263,3 +263,70 @@ fn percent_encoded_disguise_and_non_post_methods_never_bypass_path_policy() {
         }
     });
 }
+
+#[test]
+fn method_exact_anonymous_rules_allow_only_declared_method_and_reject_encoded_bypass() {
+    use kxed_web_site::SiteAuthPolicy;
+
+    let mut value = AuthConfig::defaults();
+    value["default_policy"] = serde_json::json!("required");
+    let config: AuthConfig = serde_json::from_value(value).unwrap();
+    let policy = PathPolicy::compile(
+        &config,
+        &[
+            AnonymousRule::MethodExact("GET", "/_livecell"),
+            AnonymousRule::MethodExact("GET", "/_livecell/stream"),
+        ],
+        Vec::new(),
+    );
+
+    assert_eq!(
+        policy.mode_for_request(&Method::GET, "/_livecell", "/_livecell"),
+        PathAuthMode::Anonymous
+    );
+    assert_eq!(
+        policy.mode_for_request(&Method::GET, "/_livecell/stream", "/_livecell/stream"),
+        PathAuthMode::Anonymous
+    );
+    assert_eq!(
+        policy.mode_for_request(&Method::POST, "/_livecell", "/_livecell"),
+        PathAuthMode::Required
+    );
+    assert_eq!(
+        policy.mode_for_request(&Method::POST, "/_livecell/upload", "/_livecell/upload"),
+        PathAuthMode::Required
+    );
+    // 百分号编码伪装不得绕过方法级精确规则。
+    assert_eq!(
+        policy.mode_for_request(&Method::GET, "/%5flivecell", "/_livecell"),
+        PathAuthMode::Required
+    );
+    // 多域名后台 SiteAuthPolicy::Required 同样放行插件登记的方法级精确匿名路径，拒绝 POST 命令。
+    assert_eq!(
+        policy.mode_for_site_request(
+            SiteAuthPolicy::Required,
+            &Method::GET,
+            "/_livecell",
+            "/_livecell",
+        ),
+        PathAuthMode::Anonymous
+    );
+    assert_eq!(
+        policy.mode_for_site_request(
+            SiteAuthPolicy::Required,
+            &Method::GET,
+            "/_livecell/stream",
+            "/_livecell/stream",
+        ),
+        PathAuthMode::Anonymous
+    );
+    assert_eq!(
+        policy.mode_for_site_request(
+            SiteAuthPolicy::Required,
+            &Method::POST,
+            "/_livecell",
+            "/_livecell",
+        ),
+        PathAuthMode::Required
+    );
+}

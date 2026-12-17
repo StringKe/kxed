@@ -319,3 +319,105 @@ async fn ingress_doctor_supports_custom_sse_path() {
     assert_eq!(report["sse_path"], "/custom/sse");
     assert_eq!(row(&report, "ingress_sse_stream")["status"], "PASS");
 }
+
+#[cfg(all(feature = "livecell-fly", feature = "security"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ingress_doctor_and_login_page_pass_under_required_default_policy_without_manual_rules() {
+    use crate::plugins::auth::{AuthPlugin, MemoryAuthStore};
+    use crate::plugins::livecell::fly::account::{
+        AccountError, AccountProfile, AccountService, AccountTenant,
+    };
+    use crate::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Viewer};
+    use crate::plugins::security::SecurityPlugin;
+    use crate::plugins::session::SessionPlugin;
+    use kxed_core::ConfigLoader;
+
+    struct DummyAccounts;
+    impl AccountService for DummyAccounts {
+        async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+            Err(AccountError::SignedOut)
+        }
+        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+        async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+            Ok(Vec::new())
+        }
+        async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+    }
+
+    // default_policy=required 且不手写任何 auth.anonymous_paths，验证 doctor 三项与登录页均通过。
+    let config = ConfigLoader::testing()
+        .with_override("audit.actor_id_type", "varchar")
+        .unwrap()
+        .with_override("auth.default_policy", "required")
+        .unwrap();
+    let accounts =
+        Arc::new(FlyAccounts::new("/account", "/admin", Arc::new(DummyAccounts)).unwrap());
+    let running = App::new()
+        .config(config)
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(SecurityPlugin::new())
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(16).unwrap(), accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts))
+        .plugin(LivecellPlugin::new())
+        .start()
+        .await
+        .unwrap();
+    let addr = running.http;
+
+    let outcome = call(
+        &DOCTOR,
+        App::new(),
+        url_args(format!("http://{addr}/account/login")),
+    )
+    .await;
+    let report = outcome.output.to_json();
+    assert_eq!(outcome.code, 0, "{report}");
+    assert_eq!(row(&report, "ingress_http")["status"], "PASS", "{report}");
+    assert_eq!(
+        row(&report, "ingress_ws_upgrade")["status"],
+        "PASS",
+        "{report}"
+    );
+    assert_eq!(
+        row(&report, "ingress_origin_host")["status"],
+        "PASS",
+        "{report}"
+    );
+    assert_eq!(
+        row(&report, "ingress_sse_stream")["status"],
+        "PASS",
+        "{report}"
+    );
+
+    // POST /_livecell 与 POST /_livecell/upload 无凭据仍必须返回 401。
+    for path in ["/_livecell", "/_livecell/upload"] {
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let req = format!(
+            "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(req.as_bytes()).await.unwrap();
+        let mut resp = String::new();
+        stream.read_to_string(&mut resp).await.unwrap();
+        assert!(
+            resp.starts_with("HTTP/1.1 401"),
+            "POST {path} must require authentication, got: {resp}"
+        );
+    }
+
+    running.shutdown().await.unwrap();
+}

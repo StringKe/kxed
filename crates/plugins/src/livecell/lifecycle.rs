@@ -77,7 +77,7 @@ impl Plugin for LivecellPlugin {
             http::normalize_host(host).map_err(PluginError::config)?;
         }
         #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-        check_public_paths(&self.endpoint, probe)?;
+        super::public_paths::check(&self.endpoint, probe)?;
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
         let section = probe.config::<LivecellConfig>()?;
@@ -160,7 +160,7 @@ impl Plugin for LivecellPlugin {
             },
         )?;
         #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-        register_public_paths(&self.endpoint, ctx)?;
+        super::public_paths::register(&self.endpoint, ctx)?;
         Ok(())
     }
 
@@ -295,53 +295,4 @@ fn stat_section(stats: &LivecellMetricsSnapshot) -> serde_json::Value {
         "mount_capacity_reject_total": stats.mount_capacity_reject_total,
         "command_busy_reject_total": stats.command_busy_reject_total,
     })
-}
-
-/// 登录页与公开错误页加载的静态资产及语言切换路径统一登记为匿名；POST 命令、SSE 流与上传端点仍要求认证。
-#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-fn public_static_paths(endpoint: &str) -> ([String; 1], [String; 4]) {
-    let base = endpoint.trim_end_matches('/');
-    (
-        [format!("{base}/assets")],
-        [
-            format!("{base}/style.css"),
-            format!("{base}/runtime.js"),
-            format!("{base}/favicon.svg"),
-            format!("{base}/locale"),
-        ],
-    )
-}
-
-#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-fn register_public_paths(endpoint: &str, ctx: &PluginBuild) -> PluginResult {
-    let Some(paths) = ctx.app_state().get::<crate::auth::AnonymousPaths>() else {
-        return Ok(());
-    };
-    let (prefixes, exacts) = public_static_paths(endpoint);
-    for prefix in &prefixes {
-        paths.register(prefix)?;
-    }
-    for exact in &exacts {
-        paths.register_exact(exact)?;
-    }
-    Ok(())
-}
-
-#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-fn check_public_paths(endpoint: &str, probe: &ProcessLocalProbe) -> PluginResult {
-    if !probe.is_registered::<crate::auth::AuthPlugin>() {
-        return Ok(());
-    }
-    let auth = probe.config::<crate::auth::AuthConfig>()?;
-    let (prefixes, exacts) = public_static_paths(endpoint);
-    if let Some(conflict) = prefixes
-        .iter()
-        .chain(&exacts)
-        .find(|path| auth.required_paths.contains(*path))
-    {
-        return Err(PluginError::config(format!(
-            "path {conflict} is registered as anonymous/passthrough by a plugin and also listed in auth.required_paths: remove it from auth.required_paths"
-        )));
-    }
-    Ok(())
 }

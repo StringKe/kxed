@@ -27,6 +27,7 @@ pub(crate) struct PathPolicy {
     rules: PathPrefixTable<PathAuthMode>,
     plugin_rules: PathPrefixTable<PathAuthMode>,
     exact: BTreeSet<Box<str>>,
+    method_exact: BTreeSet<(Box<str>, Box<str>)>,
     passthrough_exact: BTreeSet<Box<str>>,
     transports: Vec<ProcedureTransportEndpoint>,
 }
@@ -57,13 +58,24 @@ impl PathPolicy {
                 AnonymousRule::PassthroughPrefix(prefix) => {
                     Some((*prefix, PathAuthMode::Passthrough))
                 }
-                AnonymousRule::Exact(_) | AnonymousRule::PassthroughExact(_) => None,
+                AnonymousRule::Exact(_)
+                | AnonymousRule::MethodExact(_, _)
+                | AnonymousRule::PassthroughExact(_) => None,
             })
             .collect();
         let exact = registered
             .iter()
             .filter_map(|rule| match rule {
                 AnonymousRule::Exact(path) => Some(Box::from(*path)),
+                _ => None,
+            })
+            .collect();
+        let method_exact = registered
+            .iter()
+            .filter_map(|rule| match rule {
+                AnonymousRule::MethodExact(method, path) => {
+                    Some((Box::from(*method), Box::from(*path)))
+                }
                 _ => None,
             })
             .collect();
@@ -84,6 +96,7 @@ impl PathPolicy {
             ),
             plugin_rules: PathPrefixTable::new(plugin_prefixes),
             exact,
+            method_exact,
             passthrough_exact,
             transports,
         }
@@ -161,6 +174,9 @@ impl PathPolicy {
                 PathAuthMode::Required
             };
         }
+        if let Some(mode) = self.match_method_exact(method, wire_path, canonical_path) {
+            return mode;
+        }
         if let Some((prefix, &mode)) = self.plugin_rules.get_matched(canonical_path) {
             return if kxed_core::matches_path_prefix(wire_path, prefix) {
                 mode
@@ -202,6 +218,11 @@ impl PathPolicy {
                 PathAuthMode::Required
             };
         }
+        if let Some(mode) =
+            self.match_method_exact(method.unwrap_or(&Method::GET), wire_path, canonical_path)
+        {
+            return mode;
+        }
         if let Some((prefix, &mode)) = self.rules.get_matched(canonical_path) {
             return match mode {
                 PathAuthMode::Required => PathAuthMode::Required,
@@ -239,6 +260,31 @@ impl PathPolicy {
             return PathAuthMode::Anonymous;
         }
         PathAuthMode::from(self.default)
+    }
+
+    fn match_method_exact(
+        &self,
+        method: &Method,
+        wire_path: &str,
+        canonical_path: &str,
+    ) -> Option<PathAuthMode> {
+        let method = method.as_str();
+        let has_canonical = self
+            .method_exact
+            .iter()
+            .any(|(m, p)| m.as_ref() == method && p.as_ref() == canonical_path);
+        if !has_canonical {
+            return None;
+        }
+        let has_wire = self
+            .method_exact
+            .iter()
+            .any(|(m, p)| m.as_ref() == method && p.as_ref() == wire_path);
+        Some(if has_wire {
+            PathAuthMode::Anonymous
+        } else {
+            PathAuthMode::Required
+        })
     }
 }
 

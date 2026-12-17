@@ -4,7 +4,7 @@ mod verify;
 pub use jwk::{JwkDocument, JwkKey};
 pub use verify::{VerifyingKey, VerifyingKeySet};
 
-use super::OAuthProviderError;
+use super::{OAuthProviderError, SigningKeyConfig};
 use crate::auth::jwt::crypto::{install_crypto_provider, jsonwebtoken as jwt};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -98,8 +98,9 @@ impl SigningKey {
         let n = URL_SAFE_NO_PAD.encode(n_bytes);
         let e = URL_SAFE_NO_PAD.encode(e_bytes);
         let kid = resolve_kid(kid, &rsa_thumbprint(&n, &e))?;
-        let encoding = EncodingKey::from_rsa_pem(pem.as_bytes())
-            .map_err(|err| OAuthProviderError::signing_key(err.to_string()))?;
+        let encoding = EncodingKey::from_rsa_pem(pem.as_bytes()).map_err(|_| {
+            OAuthProviderError::signing_key("failed to construct RSA signing key from PEM")
+        })?;
         let decoding = DecodingKey::from_rsa_raw_components(n_bytes, e_bytes);
         let jwk = JwkKey {
             kty: "RSA".to_owned(),
@@ -141,8 +142,9 @@ impl SigningKey {
         let x = URL_SAFE_NO_PAD.encode(&pub_bytes[1..33]);
         let y = URL_SAFE_NO_PAD.encode(&pub_bytes[33..65]);
         let kid = resolve_kid(kid, &ec_p256_thumbprint(&x, &y))?;
-        let encoding = EncodingKey::from_ec_pem(pem.as_bytes())
-            .map_err(|err| OAuthProviderError::signing_key(err.to_string()))?;
+        let encoding = EncodingKey::from_ec_pem(pem.as_bytes()).map_err(|_| {
+            OAuthProviderError::signing_key("failed to construct EC P-256 signing key from PEM")
+        })?;
         let decoding = DecodingKey::from_ec_der(pub_bytes);
         let jwk = JwkKey {
             kty: "EC".to_owned(),
@@ -179,6 +181,12 @@ impl SigningKey {
             SigningAlgorithm::Rs256 => Self::from_rsa_pem(kid, &normalized),
             SigningAlgorithm::Es256 => Self::from_ec_p256_pem(kid, &normalized),
         }
+    }
+
+    /// 从 [`SigningKeyConfig`] 加载签名私钥（支持 `private_key_pem` 与 `private_key_pem_b64`）。
+    pub fn from_config(config: &SigningKeyConfig) -> Result<Self, OAuthProviderError> {
+        let pem = config.resolve_private_key_pem()?;
+        Self::from_pem(config.algorithm, config.kid.clone(), &pem)
     }
 
     /// 返回密钥标识符 `kid`。

@@ -327,9 +327,10 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
         assert_eq!(status, 401, "host={host}");
     }
 
-    // 3) 登录页静态资源、语言切换与后台内显式匿名子组 `/docs` 均匿名可达；命令/流/上传端点仍要求认证。
+    // 3) 登录页静态资源、语言切换、GET /_livecell、GET /_livecell/stream 探针与后台内显式匿名子组 `/docs` 均匿名可达；POST 命令/热重绑/上传端点仍要求认证。
     for path in [
         "/account/login",
+        "/_livecell",
         "/_livecell/style.css",
         "/_livecell/runtime.js",
         "/_livecell/favicon.svg",
@@ -338,6 +339,22 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
         let (status, _, _) = send_http(addr, "GET", path, &[("Host", "admin.test")], "").await;
         assert_eq!(status, 200, "anonymous GET {path} must succeed");
     }
+    let (status, _, _) = send_http(
+        addr,
+        "GET",
+        "/_livecell/stream",
+        &[
+            ("Host", "admin.test"),
+            ("Accept", "text/event-stream"),
+            ("X-Livecell-Probe", "1"),
+        ],
+        "",
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "anonymous GET /_livecell/stream probe must succeed"
+    );
     let (status, _, _) = send_http(
         addr,
         "POST",
@@ -349,7 +366,7 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
     assert_eq!(status, 200);
     for (method, path) in [
         ("POST", "/_livecell"),
-        ("GET", "/_livecell/stream"),
+        ("POST", "/_livecell/stream/rebind"),
         ("POST", "/_livecell/upload"),
     ] {
         let (status, _, _) = send_http(addr, method, path, &[("Host", "admin.test")], "").await;

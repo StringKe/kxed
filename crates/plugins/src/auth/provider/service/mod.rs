@@ -2,6 +2,7 @@ mod authorize;
 mod consent;
 mod device;
 mod issue;
+mod logout;
 mod manage;
 mod oidc;
 mod refresh;
@@ -10,8 +11,8 @@ mod token;
 
 pub use authorize::{AuthorizeDecision, AuthorizeRequest, ConsentDecision, ConsentPrompt};
 pub use device::{DeviceAuthorizeRequest, DeviceVerifyOutcome};
+pub use logout::{LogoutRequest, LogoutResolution};
 pub use manage::{ClientCredentials, IntrospectRequest, RevokeRequest};
-pub use oidc::{LogoutRequest, LogoutResolution};
 pub use token::TokenRequest;
 
 use super::crypto::{hash_secret, now_unix_secs};

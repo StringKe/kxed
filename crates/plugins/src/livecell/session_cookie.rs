@@ -124,7 +124,7 @@ pub(super) async fn remount_command(
     forward: Arc<LivecellForward>,
     ctx: AppCtx,
     body: Vec<u8>,
-    headers: &HeaderMap,
+    (headers, extensions): (&HeaderMap, &axum::http::Extensions),
     request_viewer: &Viewer,
 ) -> Response {
     let cookie = requested_session(headers);
@@ -200,15 +200,17 @@ pub(super) async fn remount_command(
         body,
         session: session_for_remount,
         headers,
+        extensions,
     };
     local_remount(runtime, commands, ctx, request, Some(&forward), retire).await
 }
 
-/// 本机重挂的输入：请求头只用于按本次请求重新协商 locale。
+/// 本机重挂的输入：请求头用于重新协商 locale，扩展用于注入当前会话 CSRF 令牌。
 struct RemountRequest<'a> {
     body: Vec<u8>,
     session: Option<&'a str>,
     headers: &'a HeaderMap,
+    extensions: &'a axum::http::Extensions,
 }
 
 /// forward 关闭但 recovery 开启时的重挂入口：没有这条路径，已失效 page 的 Remount POST 会再次被转成 Remount 信号，浏览器原地循环直到 fatal。
@@ -218,11 +220,13 @@ pub(super) async fn local_remount_command(
     ctx: AppCtx,
     body: Vec<u8>,
     headers: &HeaderMap,
+    extensions: &axum::http::Extensions,
 ) -> Response {
     let request = RemountRequest {
         body,
         session: requested_session(headers),
         headers,
+        extensions,
     };
     local_remount(runtime, commands, ctx, request, None, None).await
 }
@@ -240,6 +244,7 @@ async fn local_remount(
         body,
         session,
         headers,
+        extensions,
     } = request;
     let message = match runtime.decode_message(&body) {
         Ok(message) => message,
@@ -253,7 +258,7 @@ async fn local_remount(
     )
     .await
     {
-        Ok(viewer) => viewer,
+        Ok(viewer) => crate::livecell::viewer_grants::attach_session_csrf(viewer, extensions).await,
         Err(error) => return error.into_response(),
     };
     let locale = crate::livecell::locale::negotiate(&runtime, headers);

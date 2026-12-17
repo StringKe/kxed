@@ -102,6 +102,7 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "access_token",
         "jwt_secret_base64",
         "private_key_pem",
+        "private_key_pem_b64",
         "signing_key_hex",
         "client_secret_b64",
         // 复数是一组凭据，同样判定。

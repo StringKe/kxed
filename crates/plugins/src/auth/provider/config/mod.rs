@@ -39,7 +39,7 @@ pub enum AccessTokenFormat {
     Opaque,
 }
 
-/// 单把签名私钥配置（私钥经环境变量或内存配置注入，绝不落库、绝不打日志）。
+/// 单把签名私钥配置（支持 `private_key_pem` 原始 PEM / `_FILE` 或 `private_key_pem_b64` Base64 编码 PEM，绝不落库、绝不打日志）。
 #[derive(Clone, Deserialize)]
 #[non_exhaustive]
 pub struct SigningKeyConfig {
@@ -47,7 +47,10 @@ pub struct SigningKeyConfig {
     pub kid: Option<String>,
     #[serde(default)]
     pub algorithm: SigningAlgorithm,
-    pub private_key_pem: SecretString,
+    #[serde(default)]
+    pub private_key_pem: Option<SecretString>,
+    #[serde(default)]
+    pub private_key_pem_b64: Option<SecretString>,
 }
 
 impl std::fmt::Debug for SigningKeyConfig {

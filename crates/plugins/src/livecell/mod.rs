@@ -122,6 +122,8 @@ mod policy;
 #[cfg(test)]
 mod policy_tests;
 mod procedures;
+#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+mod public_paths;
 mod request_viewer;
 mod route_authz;
 mod session_cookie;

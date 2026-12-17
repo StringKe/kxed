@@ -174,8 +174,10 @@ async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_pr
     let router = running.http().unwrap();
     let guards = running.require_state::<AuthGuards>().unwrap();
 
-    // 登录页静态资源与语言切换自动匿名可达，无需应用在 auth.anonymous_paths 手工登记。
+    // 登录页静态资源、语言切换、GET /_livecell（WS 握手/能力发现）与 GET /_livecell/stream（SSE 探针）自动匿名可达，无需应用手写 auth.anonymous_paths。
     for path in [
+        "/_livecell",
+        "/_livecell/stream",
         "/_livecell/style.css",
         "/_livecell/runtime.js",
         "/_livecell/favicon.svg",
@@ -191,6 +193,27 @@ async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_pr
     ] {
         assert_eq!(status(&router, path).await, StatusCode::OK, "{path}");
     }
+    let sse_probe = router
+        .clone()
+        .oneshot(
+            Request::get("/_livecell/stream")
+                .header("accept", "text/event-stream")
+                .header("x-livecell-probe", "1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sse_probe.status(), StatusCode::OK);
+    let content_type = sse_probe
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    assert!(
+        content_type.contains("text/event-stream"),
+        "expected SSE content-type, got {content_type}"
+    );
     let asset_status = status(&router, "/_livecell/assets/nonexistent.css").await;
     assert_ne!(
         asset_status,
@@ -209,10 +232,10 @@ async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_pr
         .unwrap();
     assert_eq!(locale_resp.status(), StatusCode::OK);
 
-    // Livecell 命令、SSE 流与上传端点仍要求认证。
+    // Livecell POST 命令、流热重绑与上传端点仍要求认证。
     for (method, path) in [
         ("POST", "/_livecell"),
-        ("GET", "/_livecell/stream"),
+        ("POST", "/_livecell/stream/rebind"),
         ("POST", "/_livecell/upload"),
     ] {
         let req = Request::builder()
@@ -229,52 +252,54 @@ async fn livecell_registers_login_static_assets_and_locale_as_anonymous_while_pr
     }
     running.shutdown().await.unwrap();
 
-    // 显式在 auth.required_paths 收紧 Livecell 静态路径时，check_config 与 start 给出一致配置错误。
-    let mut loader = ConfigLoader::testing();
-    loader = loader
-        .with_override("audit.actor_id_type", json!("varchar"))
-        .unwrap()
-        .with_override("auth.required_paths", json!(["/_livecell/style.css"]))
-        .unwrap();
-    let check_accounts = self::accounts();
-    let mut registry = PluginRegistry::new();
-    let auth_plugin = auth(check_accounts.clone());
-    let registered_ids = vec![
-        PluginId::of::<SessionPlugin>(),
-        PluginId::of::<AuthPlugin>(),
-        PluginId::of::<FlyAccountPlugin>(),
-        PluginId::of::<LivecellPlugin>(),
-    ];
-    registry
-        .register(SessionPlugin::new())
-        .register(auth_plugin)
-        .register(FlyAccountPlugin::new(check_accounts))
-        .register(LivecellPlugin::new());
-    let probe = ProcessLocalProbe::new(loader.load().unwrap(), registered_ids)
-        .with_published(registry.published());
-    let check_errors: Vec<String> = registry
-        .check_config(&probe)
-        .into_iter()
-        .filter_map(|checked| checked.err().map(|error| error.to_string()))
-        .collect();
-    assert!(
-        check_errors
-            .iter()
-            .any(|msg| msg.contains("/_livecell/style.css") && msg.contains("auth.required_paths")),
-        "{check_errors:?}"
-    );
-    let boot_err = harness(
-        self::accounts(),
-        &[("auth.required_paths", json!(["/_livecell/style.css"]))],
-    )
-    .plugin(LivecellPlugin::new())
-    .boot()
-    .await
-    .err()
-    .expect("boot must reject conflicting required_paths")
-    .to_string();
-    assert!(
-        boot_err.contains("/_livecell/style.css") && boot_err.contains("auth.required_paths"),
-        "{boot_err}"
-    );
+    // 显式在 auth.required_paths 收紧 Livecell 静态路径或 GET 端点时，check_config 与 start 给出一致配置错误。
+    for conflict_path in ["/_livecell/style.css", "/_livecell", "/_livecell/stream"] {
+        let mut loader = ConfigLoader::testing();
+        loader = loader
+            .with_override("audit.actor_id_type", json!("varchar"))
+            .unwrap()
+            .with_override("auth.required_paths", json!([conflict_path]))
+            .unwrap();
+        let check_accounts = self::accounts();
+        let mut registry = PluginRegistry::new();
+        let auth_plugin = auth(check_accounts.clone());
+        let registered_ids = vec![
+            PluginId::of::<SessionPlugin>(),
+            PluginId::of::<AuthPlugin>(),
+            PluginId::of::<FlyAccountPlugin>(),
+            PluginId::of::<LivecellPlugin>(),
+        ];
+        registry
+            .register(SessionPlugin::new())
+            .register(auth_plugin)
+            .register(FlyAccountPlugin::new(check_accounts))
+            .register(LivecellPlugin::new());
+        let probe = ProcessLocalProbe::new(loader.load().unwrap(), registered_ids)
+            .with_published(registry.published());
+        let check_errors: Vec<String> = registry
+            .check_config(&probe)
+            .into_iter()
+            .filter_map(|checked| checked.err().map(|error| error.to_string()))
+            .collect();
+        assert!(
+            check_errors
+                .iter()
+                .any(|msg| msg.contains(conflict_path) && msg.contains("auth.required_paths")),
+            "{conflict_path}: {check_errors:?}"
+        );
+        let boot_err = harness(
+            self::accounts(),
+            &[("auth.required_paths", json!([conflict_path]))],
+        )
+        .plugin(LivecellPlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("boot must reject conflicting required_paths")
+        .to_string();
+        assert!(
+            boot_err.contains(conflict_path) && boot_err.contains("auth.required_paths"),
+            "{conflict_path}: {boot_err}"
+        );
+    }
 }

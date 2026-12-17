@@ -40,9 +40,11 @@ pub(super) async fn command(
 ) -> axum::response::Response {
     let runtime = target.runtime.clone();
     let recovery = runtime.is_recovery_enabled();
-    let headers = request.headers().clone();
-    let peer = peer_addr(request.extensions());
-    let client = proxied_client(request.extensions());
+    let (parts, req_body) = request.into_parts();
+    let headers = parts.headers;
+    let extensions = parts.extensions;
+    let peer = peer_addr(&extensions);
+    let client = proxied_client(&extensions);
     // 准入先于读 body 与解析：来源与并发额度不依赖消息内容，被拒的请求不该再付读取与解析的代价。
     // 此时还没有消息里的 guard，来源取请求的 primary 身份。
     let viewer = ctx_viewer(&ctx, None).unwrap_or_default();
@@ -59,7 +61,7 @@ pub(super) async fn command(
         Err(rejected) => return rejection_response(&rejected),
     };
     let limit = runtime.config().max_request_bytes;
-    let body = match axum::body::to_bytes(request.into_body(), limit).await {
+    let body = match axum::body::to_bytes(req_body, limit).await {
         Ok(body) => Vec::from(body),
         Err(_) => return protocol_error_response(ProtocolError::MessageTooLarge { limit }),
     };
@@ -70,8 +72,15 @@ pub(super) async fn command(
         // forward 关闭时归址不存在，但 recovery 仍会把失效 page 转成 Remount 信号：Remount POST 必须走重挂路径，否则浏览器只会再次收到 Remount 信号。
         if recovery && !require_query && local_remount_probe(&body) {
             let commands = &target.commands;
-            return session_cookie::local_remount_command(runtime, commands, ctx, body, &headers)
-                .await;
+            return session_cookie::local_remount_command(
+                runtime,
+                commands,
+                ctx,
+                body,
+                &headers,
+                &extensions,
+            )
+            .await;
         }
         // 可缓存首屏的挂载不依赖 recovery，却同样在本机建 page 与 session：recovery 关闭时前面没有过闸，在这里补上。
         if !require_query && attach_probe(&body) {
@@ -88,8 +97,15 @@ pub(super) async fn command(
                 None => None,
             };
             let commands = &target.commands;
-            return session_cookie::local_remount_command(runtime, commands, ctx, body, &headers)
-                .await;
+            return session_cookie::local_remount_command(
+                runtime,
+                commands,
+                ctx,
+                body,
+                &headers,
+                &extensions,
+            )
+            .await;
         }
         return target.local(ctx, body).await;
     };
@@ -107,7 +123,13 @@ pub(super) async fn command(
     if probe.kind == ClientKind::Remount {
         let commands = &target.commands;
         return session_cookie::remount_command(
-            runtime, commands, forward, ctx, body, &headers, &viewer,
+            runtime,
+            commands,
+            forward,
+            ctx,
+            body,
+            (&headers, &extensions),
+            &viewer,
         )
         .await;
     }

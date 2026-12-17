@@ -1,8 +1,78 @@
-use super::{OAuthProviderConfig, StaticClientConfig};
-use crate::auth::provider::{OAuthErrorCode, OAuthProviderError};
+use super::{OAuthProviderConfig, SigningKeyConfig, StaticClientConfig};
+use crate::auth::provider::{OAuthErrorCode, OAuthProviderError, SigningKey};
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+use base64::Engine;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
 use std::time::Duration;
 use url::Url;
+use zeroize::Zeroizing;
+
+const MAX_PRIVATE_KEY_PEM_B64_BYTES: usize = 64 * 1024;
+
+impl SigningKeyConfig {
+    /// 解析签名私钥 PEM 原文；支持 `private_key_pem`（含 `_FILE`）与 `private_key_pem_b64`，两者互斥且错误信息绝不回显密钥。
+    pub fn resolve_private_key_pem(&self) -> Result<Zeroizing<String>, OAuthProviderError> {
+        let pem = self
+            .private_key_pem
+            .as_ref()
+            .map(|secret| secret.expose_secret().trim())
+            .filter(|text| !text.is_empty());
+        let b64 = self
+            .private_key_pem_b64
+            .as_ref()
+            .map(|secret| secret.expose_secret().trim())
+            .filter(|text| !text.is_empty());
+        match (pem, b64) {
+            (Some(_), Some(_)) => Err(OAuthProviderError::signing_key(
+                "signing key must set only one of private_key_pem or private_key_pem_b64",
+            )),
+            (None, None) => Err(OAuthProviderError::signing_key(
+                "signing key requires private_key_pem or private_key_pem_b64",
+            )),
+            (Some(raw), None) => Ok(Zeroizing::new(raw.to_owned())),
+            (None, Some(encoded)) => decode_pem_b64(encoded),
+        }
+    }
+}
+
+fn decode_pem_b64(encoded: &str) -> Result<Zeroizing<String>, OAuthProviderError> {
+    if encoded.len() > MAX_PRIVATE_KEY_PEM_B64_BYTES {
+        return Err(OAuthProviderError::signing_key(
+            "private_key_pem_b64 exceeds maximum allowed length",
+        ));
+    }
+    let compact: Zeroizing<String> = Zeroizing::new(
+        encoded
+            .chars()
+            .filter(|ch| !ch.is_ascii_whitespace())
+            .collect(),
+    );
+    if compact.is_empty() {
+        return Err(OAuthProviderError::signing_key(
+            "private_key_pem_b64 must not be empty",
+        ));
+    }
+    let decoded = STANDARD
+        .decode(compact.as_bytes())
+        .or_else(|err| {
+            if compact.contains('=') {
+                Err(err)
+            } else {
+                STANDARD_NO_PAD.decode(compact.as_bytes())
+            }
+        })
+        .map(Zeroizing::new)
+        .map_err(|_| OAuthProviderError::signing_key("invalid base64 in private_key_pem_b64"))?;
+    let pem = std::str::from_utf8(&decoded).map_err(|_| {
+        OAuthProviderError::signing_key("decoded private_key_pem_b64 is not valid UTF-8")
+    })?;
+    if pem.trim().is_empty() {
+        return Err(OAuthProviderError::signing_key(
+            "decoded private_key_pem_b64 must not be empty",
+        ));
+    }
+    Ok(Zeroizing::new(pem.to_owned()))
+}
 
 pub(super) fn validate_provider_config(config: &OAuthProviderConfig) -> Result<(), ConfigError> {
     if !config.enabled {
@@ -30,11 +100,10 @@ pub(super) fn validate_provider_config(config: &OAuthProviderConfig) -> Result<(
         ));
     }
     if let Some(key) = &config.signing_key {
-        if key.private_key_pem.expose_secret().trim().is_empty() {
-            return Err(section_error(
-                "signing_key.private_key_pem must not be empty",
-            ));
-        }
+        SigningKey::from_config(key).map_err(|err| section_error(err.to_string()))?;
+    }
+    for key in &config.previous_signing_keys {
+        SigningKey::from_config(key).map_err(|err| section_error(err.to_string()))?;
     }
     Ok(())
 }

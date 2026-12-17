@@ -3,6 +3,7 @@ mod edge_and_plugin;
 mod oauth21;
 mod oidc;
 mod resource;
+mod signing_key_b64;
 #[cfg(feature = "seaorm-sqlite")]
 mod store_sql;
 mod support;

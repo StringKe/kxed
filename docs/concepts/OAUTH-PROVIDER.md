@@ -56,7 +56,7 @@ kxed 的 `auth-oauth` 仅覆盖客户端（Relying Party）侧的外部登录对
 
 - `config`：`OAuthProviderConfig`、`OAuthProviderBackendKind`、`StaticClientConfig`、`DynamicRegistrationConfig`、`ProtectedResourceConfig`、`AccessTokenFormat`、`SigningAlgorithm`、`SigningKeyConfig`。
 - `error`：`OAuthProviderError`（`#[non_exhaustive]`）与 RFC 错误码映射（`invalid_request`、`invalid_client`、`invalid_grant`、`unauthorized_client`、`unsupported_grant_type`、`invalid_scope`、`access_denied`、`login_required`、`consent_required`、`authorization_pending`、`slow_down`、`expired_token`）。
-- `keys`：`SigningKeySet`、`VerifyingKeySet`、`JwkDocument`、`JwkKey`；从 PEM 私钥加载 RSA（≥ 2048 bit，RS256）与 P-256（ES256）密钥，拒绝 `none` 与对称算法，支持 `current` + `previous` 多 `kid` 轮换，私钥用 `Zeroizing` 包装且 `Debug` 脱敏。
+- `keys`：`SigningKeySet`、`VerifyingKeySet`、`JwkDocument`、`JwkKey`；从原始 PEM（`private_key_pem` / `_FILE`）或标准 Base64 编码完整 PEM（`private_key_pem_b64`）加载 RSA（≥ 2048 bit，RS256）与 P-256（ES256）密钥，拒绝 `none` 与对称算法，支持 `current` + `previous` 多 `kid` 轮换，私钥用 `Zeroizing` 包装且错误与 `Debug` 全程脱敏。
 - `model`：客户端、授权码、令牌、同意记录、设备码、登出投递任务、Discovery 文档、RFC 8414 / 9728 元数据与声明结构体。
 - `subject`：`OAuthSubjectSource` trait、`AuthenticatedSubject`、`SubjectClaims`、`LogoutOutcome`，用于解耦宿主应用的账号表、登录页跳转与会话状态。
 - `audit`：`OAuthAuditSink` trait、`OAuthAuditEvent`、`OAuthAuditKind`、`TracingOAuthAuditSink`。
@@ -113,7 +113,7 @@ SQL 后端默认表前缀 `kxed_oauth_`，可通过 `OAuthProviderTables` 定制
 | `/oauth2/introspect` | `POST` | RFC 7662 | 仅限已认证客户端调用；同时支持 JWT 与 Opaque 令牌，返回 `active` 及标准声明 |
 | `/oauth2/register` | `POST` | RFC 7591 | 默认关闭；开启后校验初始访问令牌（可选）、`redirect_uris` 与授权类型白名单，返回注册结果 |
 | `/oauth2/userinfo` | `GET` / `POST` | OIDC Core §5.3 | 验证含 `openid` scope 的有效 Bearer 令牌并实时查询 `OAuthSubjectSource`，按已授 scope 返回声明 |
-| `/oauth2/logout` | `GET` / `POST` | OIDC RP-Initiated Logout | 校验 `id_token_hint`（验签通过允许过期）与精确匹配的 `post_logout_redirect_uri`；缺有效提示时展示带 CSRF 确认页 |
+| `/oauth2/logout` | `GET` / `POST` | OIDC RP-Initiated Logout | 校验 `id_token_hint`（验签通过允许过期，且须与当前会话主体一致）与精确匹配的 `post_logout_redirect_uri`；缺有效或匹配提示时展示带会话绑定 CSRF 确认页，绝不直接登出 |
 | `/oauth2/device_authorization` | `POST` | RFC 8628 §3.1 | 颁发 `device_code`、去混淆字符集 `user_code`、`verification_uri`、`verification_uri_complete`、`expires_in`、`interval` |
 | `/oauth2/device` | `GET` / `POST` | RFC 8628 §3.3 | 用户输入或预填 `user_code`，带 CSRF 防护完成批准或拒绝 |
 
@@ -139,7 +139,7 @@ SQL 后端默认表前缀 `kxed_oauth_`，可通过 `OAuthProviderTables` 定制
 | 授权码拦截 | 强制 PKCE `S256`，拒绝缺失或 `plain`；严格校验 `code_verifier` 长度（43..=128）与 RFC 7636 字符集 |
 | 授权码与刷新令牌重放 | 原子条件更新确保单次消费；授权码二次兑换吊销该 `grant_id` 下全部令牌；旧 refresh 令牌二次使用吊销整条 `family_id` 链 |
 | 跨站授权 / 登出与点击劫持 | 同意页、登出确认页与设备确认页输出 `X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'`、`Referrer-Policy: no-referrer`、`Cache-Control: no-store`，POST 强制校验绑定主体与会话的一次性签名 CSRF 令牌 |
-| 算法混淆与密钥泄露 | 签名与验签白名单限定 RS256 / ES256，显式拒绝 `none` 与对称 `HS*`；私钥仅经环境变量或内存配置注入，不入库、不打印日志；所有令牌、授权码、设备码与 `client_secret` 持久化层只存 SHA-256 哈希并以常数时间比对 |
+| 算法混淆与密钥泄露 | 签名与验签白名单限定 RS256 / ES256，显式拒绝 `none` 与对称 `HS*`；私钥仅经环境变量（`private_key_pem` / `_FILE` / `private_key_pem_b64`）或内存配置注入，不入库、不打印日志、错误不回显密钥内容；所有令牌、授权码、设备码与 `client_secret` 持久化层只存 SHA-256 哈希并以常数时间比对 |
 | 暴力枚举与轮询滥用 | 集成 `SecurityPlugin` `RateLimiter` 对令牌、设备码、动态注册、内省与撤销端点按 IP 与客户端限流；设备码轮询早于 `interval` 返回 `slow_down` 并递增退避间隔 5 秒 |
 | 审计与事后追踪 | 全关键节点发射结构化审计事件（`authorize.*`、`token.*`、`client.registered`、`device.*`、`logout.*`），严格脱敏不记录明文凭据 |
 
