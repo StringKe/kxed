@@ -15,7 +15,8 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-const copy = '<div class="kxed-overlay-anchor kxed-tooltip kxed-action-tooltip"><button type="button" class="kxed-action-icon kxed-color-gray kxed-button-subtle" data-kxed-copy-button data-kxed-size="sm" aria-label="Copy: Email"><span class="kxed-button-section" data-position="start" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em"><rect width="14" height="14" x="8" y="8"/></svg></span></button></div>'
+const copy =
+  '<div class="kxed-overlay-anchor kxed-tooltip kxed-action-tooltip"><button type="button" class="kxed-action-icon kxed-color-gray kxed-button-subtle" data-kxed-copy-button data-kxed-size="sm" aria-label="Copy: Email"><span class="kxed-button-section" data-position="start" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em"><rect width="14" height="14" x="8" y="8"/></svg></span></button></div>'
 
 test('可复制单元格的文字与同行其他单元格同一基线，复制键与文字垂直居中，行高不变', async () => {
   const row = (id, cell) => `<tr class="kxed-table-row" id="${id}"><td class="kxed-table-cell" id="${id}-name">User 01</td><td class="kxed-table-cell" id="${id}-email">${cell}</td></tr>`
