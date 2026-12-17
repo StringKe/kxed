@@ -118,6 +118,7 @@ impl ResourceContract for Shipments {
     fn table(state: &TableState) -> Table {
         Table::make(state)
             .searchable()
+            .refreshable()
             .search_placeholder("Reference, customer or tracking number")
             .filter_bar(filters::bar())
             .fixed_actions("9rem")

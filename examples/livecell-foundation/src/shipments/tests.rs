@@ -29,6 +29,21 @@ async fn list_has_the_advanced_filter_entry_and_wide_rows() {
 }
 
 #[kxed::tokio::test(flavor = "multi_thread")]
+async fn list_refresh_button_sits_in_the_query_form_actions() {
+    let runtime = runtime();
+    let page = runtime
+        .test("/shipments", Viewer::anonymous())
+        .await
+        .unwrap();
+    let html = page.html();
+    let (before, actions) = html
+        .split_once("kxed-query-filter-actions")
+        .expect("查询表单操作行");
+    assert!(actions.contains("Refresh"), "刷新键在操作行里");
+    assert!(!before.contains("Refresh"), "工具条不再重复刷新键");
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn create_form_has_a_collapsed_section() {
     let runtime = runtime();
     let page = runtime
