@@ -1,9 +1,11 @@
-//! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，两个 modal 用同名字段不会共用一份状态；开合是纯客户端状态，服务端只收提交那一次调用。
+//! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，两个 modal 用同名字段不会共用一份状态；开合写在 `modal_open_field` 下，关着时只渲染遮罩外壳，打开后由那次 store 写入触发的重绘取回面板。
 
 mod render;
 #[cfg(test)]
 mod render_tests;
 mod slide_over;
+#[cfg(test)]
+pub(crate) mod testing;
 
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{
@@ -28,11 +30,23 @@ pub fn modal_field(key: &str, field: &str) -> String {
     format!("{}.{}", modal_scope(key), field)
 }
 
-/// action 外壳的 Alpine 组件：开合状态、聚焦面板、焦点陷阱与把焦点还给触发按钮。
-pub(crate) const SCOPE_STATE: &str =
-    "kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})";
+/// 一个 modal 开合状态的 field path。开合写进 store 而不是只留在 Alpine 里，服务端才能只在打开时渲染面板（关着的弹窗不挂载内容），重挂后照样打开。
+/// 测试里先打开再断言面板：`page.set(format!("field:{}", modal_open_field("$resource.action.rename:2")), true)`。
+pub fn modal_open_field(key: &str) -> String {
+    format!(
+        "{}modal:{}",
+        crate::store::UI_STATE_PREFIX,
+        crate::sdui::table::escape_segment(key)
+    )
+}
 
-/// 触发按钮的点击表达式：打开对话框并把焦点移到第一个输入或按钮（标题栏关闭键除外），键盘用户不会停在被遮住的页面上。
+/// 本 modal 此刻是否打开，以页面 store 为准。
+pub(crate) fn is_open(ctx: &ClosureCtx<'_>, key: &str) -> bool {
+    crate::sdui::value::boolean_state(ctx.for_page_scope("").get(&modal_open_field(key)))
+        .unwrap_or(false)
+}
+
+/// 触发按钮的点击表达式：打开对话框（面板取回前显示加载圈）并把焦点移到第一个输入或按钮（标题栏关闭键除外），键盘用户不会停在被遮住的页面上。
 pub(crate) const OPEN_EXPRESSION: &str = "show('entry')";
 
 /// 关闭表达式：收起对话框并把焦点还给触发按钮。
@@ -237,6 +251,16 @@ impl Modal {
             form = form.with_record_fallback();
         }
         form
+    }
+
+    /// 包住触发键与弹窗的 Alpine 组件：开合状态（同步到 store）、聚焦面板、焦点陷阱与把焦点还给触发按钮。
+    pub(crate) fn scope_state(&self, ctx: &ClosureCtx<'_>, key: &str) -> String {
+        let options = serde_json::json!({
+            "trigger": crate::sdui::actions::keybinding::TRIGGER_REF,
+            "path": modal_open_field(key),
+            "open": is_open(ctx, key),
+        });
+        format!("kxedDisclosure({options})")
     }
 
     fn resolve_heading(&self, ctx: &ClosureCtx<'_>, label: &str) -> String {

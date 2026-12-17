@@ -168,6 +168,14 @@ async fn dead_letters_table_renders_refresh_record_popconfirm_and_bulk_modal() {
         .sync()
         .await
         .unwrap();
+    for action in ["replay_selected", "purge_selected"] {
+        let field = crate::sdui::actions::modal_open_field(&format!("$resource.action.{action}"));
+        mounted
+            .set(format!("field:{field}"), json!(true))
+            .sync()
+            .await
+            .unwrap();
+    }
     let html = crate::fly::strip_kx_anchors(mounted.html());
     assert!(
         html.contains("data-livecell-click=\"$table.dead-letters.$reload\""),

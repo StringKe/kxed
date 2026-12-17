@@ -3,7 +3,7 @@ use crate::hooks::{
     RenderHookRuntime,
 };
 use crate::sdui::actions::Action;
-use crate::sdui::{RenderCtx, Schema, SchemaRender, TextInput};
+use crate::sdui::{RenderCtx, RenderOperation, Schema, SchemaRender, TextInput, Viewer};
 
 #[test]
 fn modal_renders_all_four_overlay_hooks_in_exact_positions() {
@@ -38,7 +38,11 @@ fn modal_renders_all_four_overlay_hooks_in_exact_positions() {
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("orders", 1).with_hook_runtime(runtime);
-    let html = ctx.render_to_string(action);
+    let state = super::testing::open_state(&["deleteOrder"]);
+    let viewer = Viewer::anonymous();
+    let html = ctx
+        .with_schema(&state, &viewer, RenderOperation::Direct)
+        .render_to_string(action);
 
     let body_open = html.find("class=\"kxed-modal-body\"").expect("modal body");
     let body_before = html
@@ -76,13 +80,21 @@ fn modal_produces_identical_dom_with_no_hooks() {
             .modal_schema(Schema::new().component(TextInput::make("reason")))
     };
 
+    let state = super::testing::open_state(&["deleteOrder"]);
+    let viewer = Viewer::anonymous();
     let plain_ctx = RenderCtx::new("orders", 1);
     let empty_registry = RenderHookRegistry::new();
     let empty_rt = RenderHookRuntime::new(&empty_registry, HookAmbient::new());
     let hook_ctx = RenderCtx::new("orders", 1).with_hook_runtime(empty_rt);
 
+    let plain = plain_ctx
+        .with_schema(&state, &viewer, RenderOperation::Direct)
+        .render_to_string(make_action());
+    assert!(plain.contains("kxed-modal-body"), "{plain}");
     assert_eq!(
-        plain_ctx.render_to_string(make_action()),
-        hook_ctx.render_to_string(make_action())
+        plain,
+        hook_ctx
+            .with_schema(&state, &viewer, RenderOperation::Direct)
+            .render_to_string(make_action())
     );
 }

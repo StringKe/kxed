@@ -14,6 +14,12 @@ fn rename_field(id: &str) -> String {
     )
 }
 
+/// `record` 形如 `rename:1`，即行动作 modal 在页面 store 里的开合键。
+fn open_modal(record: &str) -> String {
+    let key = format!("$resource.action.{record}");
+    format!("field:{}", crate::sdui::actions::modal_open_field(&key))
+}
+
 fn action_field(name: &str) -> String {
     format!(
         "field:{}",
@@ -51,6 +57,8 @@ async fn row_action_validates_its_modal_and_preserves_other_action_values() {
     assert!(rejected.effects.iter().any(|effect| matches!(effect, Effect::Validation { errors } if errors.get(rename_field("1").trim_start_matches("field:")).is_some())));
     assert_eq!(notes.titles(), ["First note", "Second note"]);
     let reply = page
+        .set(open_modal("rename:1"), true)
+        .set(open_modal("rename:2"), true)
         .set(rename_field("1"), "  Updated  ")
         .set(rename_field("2"), "Kept input")
         .set("field:title", "Forged page data")
@@ -180,11 +188,20 @@ async fn record_action_modals_compute_options_from_their_own_record() {
     notes.allow_action("duplicate", Some(1), true);
     notes.allow_action("duplicate", Some(2), true);
     let runtime = runtime_for(&notes);
-    let list = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    let mut list = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    list.set(open_modal("duplicate:1"), true)
+        .set(open_modal("duplicate:2"), true)
+        .sync()
+        .await
+        .unwrap();
     list.assert_see("copy of First note")
         .assert_see("copy of Second note");
     for path in ["/notes/2", "/notes/2/edit"] {
-        let page = runtime.test(path, Viewer::anonymous()).await.unwrap();
+        let mut page = runtime.test(path, Viewer::anonymous()).await.unwrap();
+        page.set(open_modal("duplicate:2"), true)
+            .sync()
+            .await
+            .unwrap();
         page.assert_see("copy of Second note")
             .assert_dont_see("copy of First note");
     }

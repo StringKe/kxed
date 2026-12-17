@@ -36,15 +36,14 @@ fn disabled_link_items_stay_menuitems_without_a_target() {
 
 #[test]
 fn confirmed_action_item_renders_its_modal_and_stays_a_menuitem() {
-    let html = Menu::make("More")
-        .action(
-            Action::make("deleteOrder")
-                .label("Delete")
-                .key("delete-7")
-                .requires_confirmation()
-                .modal_heading("Delete order 7?"),
-        )
-        .render_to_string();
+    let menu = Menu::make("More").action(
+        Action::make("deleteOrder")
+            .label("Delete")
+            .key("delete-7")
+            .requires_confirmation()
+            .modal_heading("Delete order 7?"),
+    );
+    let html = crate::sdui::actions::modal_testing::render_open(&menu, &["delete-7"]);
     assert!(html.contains("class=\"kxed-action\""), "{html}");
     assert!(html.contains("class=\"kxed-modal\""), "{html}");
     assert!(html.contains("role=\"dialog\""));

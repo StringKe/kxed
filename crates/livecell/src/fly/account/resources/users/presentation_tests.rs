@@ -52,7 +52,20 @@ async fn users_table_uses_action_toggle_with_modals_disables_self_and_renders_in
 
     let zh = Language::parse("zh-CN").unwrap();
     let page_lang = RenderCtx::new("p", 0).with_locale(zh.locale(), zh.catalog());
-    let ctx = ClosureCtx::empty().with_page_language(page_lang);
+    let open = crate::sdui::actions::modal_testing::open_state(&[
+        &format!("fly-action:{DISABLE}:2"),
+        &format!("fly-action:{ENABLE}:3"),
+    ]);
+    let no_errors = BTreeMap::new();
+    let anonymous = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(
+        &no_errors,
+        &open,
+        &anonymous,
+        RenderOperation::Direct,
+        false,
+    )
+    .with_page_language(page_lang);
     let table_view = table(&table_state).with_row_action_bindings(Arc::new(UserActionBindings));
     assert_eq!(table_view.claimed_action_names(), vec![ENABLE, DISABLE]);
     let html = strip_kx_anchors(&table_view.render_schema_to_string(&ctx));

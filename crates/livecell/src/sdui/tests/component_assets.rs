@@ -122,7 +122,11 @@ fn nested_editors_and_field_actions_keep_child_assets() {
         .hint_action(Action::make("second").modal_schema(
             Schema::new().component(MaskInput::make("phone", "9999").script(custom)),
         ));
-    let (html, assets) = field.render_schema_with_assets(&ClosureCtx::empty());
+    let errors = std::collections::BTreeMap::new();
+    let state = crate::sdui::actions::modal_testing::open_state(&["second"]);
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let (html, assets) = field.render_schema_with_assets(&ctx);
     assert!(html.contains("说明") && html.contains("确认") && html.contains("data-kxed-carrier"));
     assert_scripts(&assets, &[COMPONENTS, FORM, UI]);
     let (_, reference) = render_with_assets(|sink| push_script(sink, custom));

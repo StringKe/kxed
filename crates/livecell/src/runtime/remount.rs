@@ -251,7 +251,10 @@ impl LivecellRuntime {
                 &mut event,
                 &base,
             ) {
-                Ok(crate::store::FieldApply::Written) => restored += 1,
+                // 弹窗开合这类 `$ui:` 界面状态写入同样落地（Consumed），重挂后照原样打开。
+                Ok(crate::store::FieldApply::Written | crate::store::FieldApply::Consumed) => {
+                    restored += 1
+                }
                 Ok(crate::store::FieldApply::Dropped) => {
                     if let Some(suppressed) = self.inner.counters.remount_warnings.admit() {
                         tracing::warn!(

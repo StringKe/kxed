@@ -49,6 +49,9 @@ pub const FIELD_NEXT: &str = "$field.next";
 pub const FIELD_PREV: &str = "$field.prev";
 pub const FIELD_LOAD_MORE: &str = "$field.loadMore";
 
+/// 纯界面状态（弹窗开合）的顶层键前缀：写入落进 store 后照常整页重绘，但不作为字段更新交给组件，组件跳过重绘也不会让弹窗面板取不回来。
+pub const UI_STATE_PREFIX: &str = "$ui:";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldApply {
     Ignored,
@@ -114,7 +117,9 @@ fn forwards_as_field_update(event: &ComponentEvent, base: &CollectionBase<'_>) -
     match event.target.as_str() {
         FIELD_LOAD_MORE => true,
         FIELD_NEXT | FIELD_PREV => false,
-        _ => write_target(event).is_some_and(|(path, _)| base.cursor(&path).is_none()),
+        _ => write_target(event).is_some_and(|(path, _)| {
+            !path.starts_with(UI_STATE_PREFIX) && base.cursor(&path).is_none()
+        }),
     }
 }
 
@@ -218,7 +223,11 @@ fn apply(
                 return Ok(FieldApply::Dropped);
             };
             write_path(store, &path, value, meter)?;
-            Ok(FieldApply::Written)
+            Ok(if path.starts_with(UI_STATE_PREFIX) {
+                FieldApply::Consumed
+            } else {
+                FieldApply::Written
+            })
         }
         ComponentOperation::Call { params, .. } => {
             apply_call(store, &event.target, &path, params, base, meter)

@@ -13,7 +13,6 @@ const TRIGGER_REF: &str = "kxedPopconfirmTrigger";
 const CANCEL_REF: &str = "kxedPopconfirmCancel";
 const DISCLOSURE_STATE: &str =
     "kxedDisclosure({trigger: 'kxedPopconfirmTrigger', panel: 'kxedPopconfirmPanel'})";
-const MODAL_STATE: &str = "kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})";
 
 pub(super) struct PopconfirmView {
     pub action: String,
@@ -207,7 +206,7 @@ impl ActionToggleColumn {
         let anchor_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-action kxed-action-toggle")
             .data("livecell-key", unique_key)
-            .attr("x-data", MODAL_STATE);
+            .attr("x-data", modal.scope_state(ctx, modal_key));
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_switch(ctx, current_on, &trigger_attrs, s);
             modal.render_with_context(

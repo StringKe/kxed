@@ -3,6 +3,7 @@ use crate::sdui::account::{
     AccountForm, AccountPage, GlobalSearch, GlobalSearchError, GlobalSearchSource,
     GlobalSearchState, SearchQuery, SearchResult,
 };
+use crate::sdui::actions::modal_testing;
 use crate::sdui::table::MemoryRecords;
 use crate::sdui::*;
 use serde_json::json;
@@ -153,21 +154,21 @@ fn action_order_independence_semantic_colors_and_modal_color_inheritance() {
         .run("users.ban")
         .requires_confirmation();
 
-    let html = before.render_to_string();
+    let html = modal_testing::render_open(&before, &["ban"]);
     let footer = &html[html.find("kxed-modal-footer").expect("modal footer")..];
     assert!(footer.contains("kxed-color-danger"), "{footer}");
 
-    let warn = Action::make("archive")
-        .warning()
-        .requires_confirmation()
-        .render_to_string();
+    let warn = modal_testing::render_open(
+        &Action::make("archive").warning().requires_confirmation(),
+        &["archive"],
+    );
     let warn_footer = &warn[warn.find("kxed-modal-footer").expect("modal footer")..];
     assert!(warn_footer.contains("kxed-color-warning"), "{warn_footer}");
 
-    let overridden = Action::make("ban")
-        .danger()
-        .modal_color(Color::Primary)
-        .render_to_string();
+    let overridden = modal_testing::render_open(
+        &Action::make("ban").danger().modal_color(Color::Primary),
+        &["ban"],
+    );
     let overridden_footer =
         &overridden[overridden.find("kxed-modal-footer").expect("modal footer")..];
     assert!(

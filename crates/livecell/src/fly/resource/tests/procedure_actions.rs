@@ -86,6 +86,11 @@ async fn a_procedure_action_shows_only_on_admitted_rows_and_keeps_the_modal_open
     let runtime = runtime_with(&drafts, runner.clone());
     let viewer = Viewer::anonymous();
     let mut page = runtime.test("/draft-notes", viewer).await.unwrap();
+    for id in ["1", "2"] {
+        let key = format!("{SHIP}:{id}");
+        let open = format!("field:{}", crate::sdui::actions::modal_open_field(&key));
+        page.set(open, true).sync().await.unwrap();
+    }
     page.assert_see(&ship_title("1"))
         .assert_dont_see(&ship_title("2"));
     assert_eq!(

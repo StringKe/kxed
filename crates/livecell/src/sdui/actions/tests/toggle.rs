@@ -1,4 +1,6 @@
-use crate::sdui::actions::{modal_field, Action, ActionOutcome, ActionSet, Modal, ToggleAction};
+use crate::sdui::actions::{
+    modal_field, modal_open_field, Action, ActionOutcome, ActionSet, Modal, ToggleAction,
+};
 use crate::sdui::i18n::Locale;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{Color, Size};
@@ -144,7 +146,7 @@ fn toggle_presets_localize_and_confirm_directionally() {
 #[test]
 fn toggle_supports_scalar_matching_custom_values_record_fallback_and_modal() {
     let errors = BTreeMap::new();
-    let empty_page = json!({});
+    let empty_page = crate::sdui::actions::modal_testing::open_state(&["switchSale"]);
     let viewer = Viewer::anonymous();
     let rec_on = json!({"status": "on_sale", "active": 1});
     let rec_off = json!({"status": "off_shelf", "active": 0});
@@ -314,6 +316,15 @@ async fn action_set_recomputes_toggle_from_snapshot_and_prefills_edit_modal() {
         .test("/items", Viewer::authenticated("ann"))
         .await
         .unwrap();
+    assert!(!page.html().contains("kxed-modal-panel"));
+    // 打开是一次 store 写入：不经组件 event（这里的 event 对不认识的目标报错），整页重绘带出两行的面板。
+    let reply = page
+        .set(format!("field:{}", modal_open_field("edit:1")), true)
+        .set(format!("field:{}", modal_open_field("edit:2")), true)
+        .sync()
+        .await
+        .unwrap();
+    assert!(reply.error.is_none(), "{:?}", reply.error);
     let html = page.html();
     assert!(html.contains("value=\"Alpha\""), "{html}");
     assert!(html.contains("value=\"Beta\""), "{html}");
@@ -367,54 +378,6 @@ async fn action_set_recomputes_toggle_from_snapshot_and_prefills_edit_modal() {
             ),
         ]
     );
-}
-
-#[test]
-fn modal_fill_from_record_falls_back_until_store_overrides() {
-    let errors = BTreeMap::new();
-    let record = json!({"id": 1, "reason": "from record"});
-    let empty_store = json!({});
-    let viewer = Viewer::anonymous();
-    let modal = Modal::make("Edit")
-        .fill_from_record()
-        .schema(Schema::new().component(TextInput::make("reason").live()));
-    let action = Action::make("edit").key("edit-1").modal(modal.clone());
-
-    let base_empty = ClosureCtx::for_render(
-        &errors,
-        &empty_store,
-        &viewer,
-        RenderOperation::Direct,
-        false,
-    );
-    let ctx_empty = base_empty.for_record(&record);
-    let html_prefilled = action.render_schema_to_string(&ctx_empty);
-    assert!(
-        html_prefilled.contains("value=\"from record\""),
-        "{html_prefilled}"
-    );
-
-    let slide_html = Action::make("edit")
-        .key("edit-1")
-        .modal(modal.slide_over())
-        .render_schema_to_string(&ctx_empty);
-    assert!(slide_html.contains("value=\"from record\""), "{slide_html}");
-
-    let edited_store = json!({"$modal:edit-1": {"reason": "from store"}});
-    let base_edited = ClosureCtx::for_render(
-        &errors,
-        &edited_store,
-        &viewer,
-        RenderOperation::Event,
-        false,
-    );
-    let ctx_edited = base_edited.for_record(&record);
-    let html_edited = action.render_schema_to_string(&ctx_edited);
-    assert!(
-        html_edited.contains("value=\"from store\""),
-        "{html_edited}"
-    );
-    assert!(!html_edited.contains("from record"), "{html_edited}");
 }
 
 struct FeedBoard {

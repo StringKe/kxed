@@ -29,7 +29,9 @@ pub use chrome::ActionChrome;
 pub use copy_button::CopyButton;
 pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;
-pub use modal::{modal_field, modal_scope, Modal, MODAL_FIELD_ROOT};
+#[cfg(test)]
+pub(crate) use modal::testing as modal_testing;
+pub use modal::{modal_field, modal_open_field, modal_scope, Modal, MODAL_FIELD_ROOT};
 pub use post_form::PostForm;
 pub use presets::{CreateAction, DeleteAction, EditAction, ReplicateAction, ViewAction};
 pub use set::{ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger};

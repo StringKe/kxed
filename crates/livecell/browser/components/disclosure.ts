@@ -1,6 +1,9 @@
 import type { ComponentStack, StackEntry } from '../dom/stack-manager'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
-import { completedFor, finishLeaveIfStalled, focusTarget, focusWhenShown, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
+import { completedFor, emitInput, finishLeaveIfStalled, focusTarget, focusWhenShown, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
+
+// 懒渲染弹窗承载开合的隐藏 input 的 x-ref 名，与 sdui modal 渲染一致。
+const STATE = 'kxedModalState'
 
 function isFloatingDisclosure(panel: HTMLElement | undefined): boolean {
   if (!panel?.classList) return false
@@ -11,6 +14,8 @@ export interface DisclosureOptions {
   open?: boolean
   trigger?: string
   panel?: string
+  // 行内动作弹窗的开合路径：服务端只在 store 记为打开时渲染面板，开合经隐藏 input 立即回传换回面板。
+  path?: string
 }
 
 interface DisclosureState {
@@ -26,6 +31,7 @@ interface DisclosureState {
   focusOut(event: FocusEvent): void
   trap(event: KeyboardEvent): void
   completed(event: Event, target: string): void
+  panelReady(): void
 }
 
 // 弹出层的开合与焦点：Popover、Popconfirm、Modal、筛选浮层与动作组共用。
@@ -39,8 +45,18 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
   let stackEntry: StackEntry | null = null
   let returnFocus: HTMLElement | null = null
   let floating: FloatingHandle | null = null
-  const resolvePanel = () => self.$refs[panel] || panelEl || undefined
+  let pendingFocus: string | null = null
+  const path = options.path
+  // 懒渲染面板随 morph 进出，可能在 Portal 里才挂上，不用 x-ref，按根的直接子元素现取。
+  const resolvePanel = () => (path ? (modalRoot?.querySelector<HTMLElement>(':scope > .kxed-modal-panel') ?? undefined) : self.$refs[panel] || panelEl || undefined)
   const resolveModalRoot = () => modalRoot || resolvePanel()?.closest<HTMLElement>('.kxed-modal') || null
+  const syncStore = (open: boolean) => {
+    if (!path) return
+    const stored = self.$get?.(path)
+    if ((stored === true || stored === 'true') === open) return
+    self.$set?.(path, open)
+    emitInput(self.$refs[STATE])
+  }
   const syncFloating = (open: boolean) => {
     const target = resolvePanel()
     if (open && isFloatingDisclosure(target)) {
@@ -72,7 +88,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
   }
   const resolveFocus = (focus: string) => {
     const el = resolvePanel()
-    if (el && !self.$refs[panel]) {
+    if (el && (path || !self.$refs[panel])) {
       const refs = { ...self.$refs, [panel]: el }
       return focusTarget(refs, panel, focus)
     }
@@ -83,13 +99,14 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     init() {
       self = this
       panelEl = self.$refs[panel] ?? null
-      modalRoot = resolveModalRoot()
+      modalRoot = path ? self.$el.querySelector<HTMLElement>(':scope > .kxed-modal') : resolveModalRoot()
       if (self.open) {
         enterStack()
         syncFloating(true)
         queueMicrotask(scheduleScrollLock)
       }
       self.$watch('open', (value) => {
+        syncStore(value === true)
         if (value) {
           enterStack()
           syncFloating(true)
@@ -114,7 +131,9 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     show(focus) {
       returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
       self.open = true
-      if (focus) {
+      // 面板还没从服务端取回：落点交给面板挂上时的 panelReady。
+      if (focus && path && !resolvePanel()) pendingFocus = focus
+      else if (focus) {
         queueMicrotask(() => {
           // 进场未完成时就被关掉，不再把焦点送进正在收起的面板。
           focusWhenShown(() => (self.open ? resolveFocus(focus) : null))
@@ -157,6 +176,14 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     },
     completed(event, target) {
       if (self.open && completedFor(event, target)) self.dismiss()
+    },
+    // 懒渲染面板挂上时（x-init）把焦点送进面板；焦点已在面板里（重挂原地 morph）时不动。
+    panelReady() {
+      const focus = pendingFocus || 'entry'
+      pendingFocus = null
+      const el = resolvePanel()
+      if (!self.open || !el || el.contains(document.activeElement)) return
+      queueMicrotask(() => focusWhenShown(() => (self.open ? resolveFocus(focus) : null)))
     },
   }
 }

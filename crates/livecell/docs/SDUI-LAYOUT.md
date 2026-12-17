@@ -179,7 +179,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 ## 浮层
 
-服务端预先渲染浮层。浏览器负责开合、焦点和键盘退出。
+服务端预先渲染浮层，`Action` 的 Modal 例外：面板在打开后才取回（见[确认弹窗](SDUI-FORMS.md#确认弹窗)）。浏览器负责开合、焦点和键盘退出。
 
 - Alpine CSP 组件包括 `kxedDisclosure`、`kxedPicker`、`kxedDrawer`、`kxedHover`、`kxedMenu` 和 `kxedSubmenu`。选择器委托 `kxed:picker-keys` 处理键盘交互。
 - 模态打开时，`:root[data-kxed-scroll-lock]` 锁定背景滚动。

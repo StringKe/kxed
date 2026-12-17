@@ -90,7 +90,9 @@ async fn bulk_actions_disable_by_count_and_confirm_before_running() {
         ])
         .action_bar_position(ActionBarPosition::Bottom);
 
-    let one = render_with(&list, &json!({"$list": {"people": {"selected": ["1"]}}}));
+    let mut open = crate::sdui::actions::modal_testing::open_state(&["purge"]);
+    open["$list"] = json!({"people": {"selected": ["1"]}});
+    let one = render_with(&list, &open);
     assert!(tag_around(&one, "data-livecell-click=\"merge\"").contains(" disabled"));
     assert!(one.contains("role=\"dialog\""));
     assert!(one.contains("kxed-color-danger"));

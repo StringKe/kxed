@@ -1,4 +1,5 @@
 use super::attribute;
+use crate::sdui::actions::modal_testing;
 use crate::sdui::{Action, ActionGroup};
 
 fn row_actions() -> Vec<Action> {
@@ -14,11 +15,11 @@ fn row_actions() -> Vec<Action> {
 
 #[test]
 fn overflow_keeps_the_first_visible_actions_inline_and_folds_the_rest_into_a_menu() {
-    let html = ActionGroup::make(row_actions())
+    let group = ActionGroup::make(row_actions())
         .label("More")
         .key("row-7")
-        .overflow(2)
-        .render_to_string();
+        .overflow(2);
+    let html = modal_testing::render_open(&group, &["delete"]);
     assert!(
         html.starts_with("<div class=\"kxed-action-group\""),
         "{html}"
@@ -50,9 +51,8 @@ fn overflow_keeps_the_first_visible_actions_inline_and_folds_the_rest_into_a_men
 
 #[test]
 fn overflow_without_leftovers_renders_no_menu() {
-    let html = ActionGroup::make(row_actions())
-        .overflow(3)
-        .render_to_string();
+    let group = ActionGroup::make(row_actions()).overflow(3);
+    let html = modal_testing::render_open(&group, &["delete"]);
     assert!(!html.contains("data-livecell-menu"), "{html}");
     assert!(!html.contains("aria-haspopup"), "{html}");
     assert!(html.contains("data-livecell-click=\"delete\""));

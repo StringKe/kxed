@@ -3,7 +3,7 @@
 use super::builders::action_builders;
 use super::chrome::ActionChrome;
 use super::keybinding::TRIGGER_REF;
-use super::modal::{Modal, OPEN_EXPRESSION, SCOPE_STATE};
+use super::modal::{Modal, OPEN_EXPRESSION};
 use super::scope::Scope;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaSource};
 use crate::sdui::{Button, Lazy, RenderSink};
@@ -256,7 +256,7 @@ impl Action {
             ctx,
             &tooltip_key,
             Lazy(|sink: &mut RenderSink<'_>| {
-                Scope::new(Some(SCOPE_STATE.to_string()))
+                Scope::new(Some(modal.scope_state(ctx, &key)))
                     .key(&key)
                     .keyboard(hint.clone())
                     .wrap(sink, |sink| {

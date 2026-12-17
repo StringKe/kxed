@@ -114,10 +114,10 @@ pub use account::{
 };
 pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 pub use actions::{
-    modal_field, modal_scope, Action, ActionChrome, ActionGroup, ActionGroupAlignment, ActionIcon,
-    ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger, Button, CopyButton,
-    CreateAction, DeleteAction, EditAction, Link, Modal, PostForm, ReplicateAction, ToggleAction,
-    ViewAction, MODAL_FIELD_ROOT,
+    modal_field, modal_open_field, modal_scope, Action, ActionChrome, ActionGroup,
+    ActionGroupAlignment, ActionIcon, ActionOutcome, ActionPlacement, ActionRecords, ActionSet,
+    ActionTrigger, Button, CopyButton, CreateAction, DeleteAction, EditAction, Link, Modal,
+    PostForm, ReplicateAction, ToggleAction, ViewAction, MODAL_FIELD_ROOT,
 };
 pub use anchor::{Anchor, AnchorDirection, AnchorLink, AnchorVariant};
 pub use card::{Card, CardSection};

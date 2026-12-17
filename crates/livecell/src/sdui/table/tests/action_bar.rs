@@ -100,7 +100,9 @@ async fn bulk_actions_disable_by_count_and_confirm_before_running() {
     let state = users(2).await;
     let floating = |store: Value| render(table(&state), store);
 
-    let one = floating(json!({"$table": {"users": {"selected": ["1"]}}}));
+    let mut open = crate::sdui::actions::modal_testing::open_state(&["purge"]);
+    open["$table"] = json!({"users": {"selected": ["1"]}});
+    let one = floating(open);
     assert!(tag_around(&one, "data-livecell-click=\"merge\"").contains(" disabled"));
     assert!(one.contains("role=\"dialog\""));
     assert!(one.contains("kxed-color-danger"));

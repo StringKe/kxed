@@ -1,3 +1,4 @@
+use crate::sdui::actions::modal_testing::render_open;
 use crate::sdui::actions::{modal_field, modal_scope, Action, Modal, MODAL_FIELD_ROOT};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
@@ -10,16 +11,19 @@ fn reason_modal(heading: &str) -> Modal {
 
 #[test]
 fn modal_form_state_lives_in_its_own_namespace() {
-    let first = Action::make("deleteUser")
-        .modal(reason_modal("Delete user"))
-        .render_to_string();
+    let first = render_open(
+        &Action::make("deleteUser").modal(reason_modal("Delete user")),
+        &["deleteUser"],
+    );
     assert!(first.contains("data-livecell-model=\"field:$modal:deleteUser.reason\""));
     assert!(!first.contains("data-livecell-model=\"field:reason\""));
 
-    let second = Action::make("archiveUser")
-        .key("archive-42")
-        .modal(reason_modal("Archive user"))
-        .render_to_string();
+    let second = render_open(
+        &Action::make("archiveUser")
+            .key("archive-42")
+            .modal(reason_modal("Archive user")),
+        &["archive-42"],
+    );
     assert!(second.contains("data-livecell-model=\"field:$modal:archive-42.reason\""));
 
     assert_eq!(MODAL_FIELD_ROOT, "$modal");
@@ -39,13 +43,16 @@ fn modal_form_state_lives_in_its_own_namespace() {
 
 #[test]
 fn modal_is_a_keyboard_reachable_dialog() {
-    let html = Action::make("deleteUser")
-        .label("Delete")
-        .modal(reason_modal("Delete user").description("This cannot be undone"))
-        .render_to_string();
-    assert!(html.contains(
-        "x-data=\"kxedDisclosure({trigger: &#39;kxedActionTrigger&#39;, panel: &#39;kxedModalPanel&#39;})\""
-    ));
+    let html = render_open(
+        &Action::make("deleteUser")
+            .label("Delete")
+            .modal(reason_modal("Delete user").description("This cannot be undone")),
+        &["deleteUser"],
+    );
+    assert!(
+        html.contains("x-data=\"kxedDisclosure({&quot;open&quot;:true,&quot;path&quot;:&quot;$ui:modal:deleteUser&quot;,&quot;trigger&quot;:&quot;kxedActionTrigger&quot;})\""),
+        "{html}"
+    );
     assert!(html.contains("data-livecell-key=\"action:deleteUser\""));
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("role=\"dialog\""));
@@ -55,7 +62,7 @@ fn modal_is_a_keyboard_reachable_dialog() {
     assert!(html.contains("aria-describedby=\"kxed-modal-deleteUser-description\""));
     assert!(html.contains("id=\"kxed-modal-deleteUser-description\""));
     assert!(html.contains("tabindex=\"-1\""));
-    assert!(html.contains("x-ref=\"kxedModalPanel\""));
+    assert!(html.contains("x-init=\"panelReady()\""));
     assert!(html.contains("x-on:keydown.tab=\"trap($event)\""));
     assert!(html.contains("class=\"kxed-close-button kxed-modal-close\""));
     assert!(html.contains("aria-label=\"Close\""));
@@ -69,6 +76,38 @@ fn modal_is_a_keyboard_reachable_dialog() {
     ));
     assert!(html.contains("kxed-modal-header"));
     assert!(html.contains("kxed-modal-footer"));
+}
+
+/// 关着的弹窗只有开合 input 与遮罩外壳，面板与表单要等 store 记为打开后的那次重绘才出现。
+#[test]
+fn a_closed_modal_mounts_no_panel_until_the_store_opens_it() {
+    let action = Action::make("deleteUser")
+        .key("delete:7")
+        .modal(reason_modal("Delete user"));
+    let closed = action.render_to_string();
+    assert!(closed.contains("class=\"kxed-modal\""), "{closed}");
+    assert!(closed.contains("class=\"kxed-modal-backdrop\""), "{closed}");
+    assert!(
+        closed.contains("data-livecell-model=\"field:$ui:modal:delete%3A7\""),
+        "{closed}"
+    );
+    assert!(closed.contains("value=\"false\""), "{closed}");
+    for absent in [
+        "kxed-modal-panel",
+        "role=\"dialog\"",
+        "$modal:delete",
+        "data-livecell-click",
+    ] {
+        assert!(!closed.contains(absent), "{absent}: {closed}");
+    }
+    let open = render_open(&action, &["delete:7"]);
+    assert!(open.contains("value=\"true\""), "{open}");
+    assert_eq!(open.matches("class=\"kxed-modal-panel\"").count(), 1);
+    assert!(open.contains("data-livecell-model=\"field:$modal:delete%3A7.reason\""));
+    assert!(open.contains("data-livecell-click=\"deleteUser\""));
+    assert!(render_open(&action, &["delete:8"])
+        .find("kxed-modal-panel")
+        .is_none());
 }
 
 #[test]
@@ -112,13 +151,14 @@ fn modal_width_shares_the_overlay_ladder_and_animates_in_and_out() {
 
 #[test]
 fn close_button_and_escape_are_independently_switchable() {
-    let bare = Action::make("purge")
-        .modal(
+    let bare = render_open(
+        &Action::make("purge").modal(
             Modal::make("Purge")
                 .without_close_button()
                 .without_close_on_escape(),
-        )
-        .render_to_string();
+        ),
+        &["purge"],
+    );
     assert!(!bare.contains("kxed-modal-close"));
     assert!(!bare.contains("x-on:keydown.escape.window="));
     assert!(bare.contains("kxed-modal-header"));
@@ -126,15 +166,17 @@ fn close_button_and_escape_are_independently_switchable() {
 
 #[test]
 fn confirmation_shorthands_configure_a_single_modal() {
-    let html = Action::make("purge")
-        .label("Purge")
-        .requires_confirmation()
-        .modal_heading("Purge everything")
-        .modal_description("All records are removed.")
-        .modal_submit_label("Purge now")
-        .modal_cancel_label("Keep")
-        .modal_color(Color::Danger)
-        .render_to_string();
+    let html = render_open(
+        &Action::make("purge")
+            .label("Purge")
+            .requires_confirmation()
+            .modal_heading("Purge everything")
+            .modal_description("All records are removed.")
+            .modal_submit_label("Purge now")
+            .modal_cancel_label("Keep")
+            .modal_color(Color::Danger),
+        &["purge"],
+    );
     assert_eq!(html.matches("role=\"dialog\"").count(), 1);
     assert!(html.contains("Purge everything"));
     assert!(html.contains("All records are removed."));
@@ -160,6 +202,8 @@ fn two_modals_with_the_same_field_name_read_two_different_store_entries() {
         "reason": "page level",
         "$modal:deleteUser": {"reason": "spam"},
         "$modal:archiveUser": {"reason": "stale"},
+        "$ui:modal:deleteUser": true,
+        "$ui:modal:archiveUser": true,
     });
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
@@ -191,7 +235,12 @@ fn two_modals_with_the_same_field_name_read_two_different_store_entries() {
 #[test]
 fn row_modal_reads_page_store_and_does_not_fall_back_to_record_fields() {
     let errors = std::collections::BTreeMap::new();
-    let state = serde_json::json!({"reason": "page secret", "$modal:archive-1": {"reason": "typed reason"}});
+    let state = serde_json::json!({
+        "reason": "page secret",
+        "$modal:archive-1": {"reason": "typed reason"},
+        "$ui:modal:archive-1": true,
+        "$ui:modal:archive-2": true,
+    });
     let record = serde_json::json!({"id": 1, "reason": "record secret"});
     let viewer = Viewer::anonymous();
     let context = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event, false);
@@ -203,17 +252,21 @@ fn row_modal_reads_page_store_and_does_not_fall_back_to_record_fields() {
     assert!(html.contains("value=\"typed reason\""));
     assert!(!html.contains("secret"));
     let empty = action.key("archive-2").render_schema_to_string(&row);
+    assert!(empty.contains("kxed-modal-panel"), "{empty}");
     assert!(!empty.contains("secret"));
     assert!(!empty.contains("typed reason"));
 }
 
 #[test]
 fn modal_heading_ids_do_not_collapse_distinct_record_keys() {
-    let html = ["rename:a.b", "rename:a-b", "rename:a/b", "rename:a%2Fb"].map(|key| {
-        Action::make("rename")
-            .key(key)
-            .modal(reason_modal("Rename"))
-            .render_to_string()
+    let keys = ["rename:a.b", "rename:a-b", "rename:a/b", "rename:a%2Fb"];
+    let html = keys.map(|key| {
+        render_open(
+            &Action::make("rename")
+                .key(key)
+                .modal(reason_modal("Rename")),
+            &keys,
+        )
     });
     let ids: std::collections::BTreeSet<_> = html
         .iter()
@@ -239,7 +292,11 @@ fn a_form_modal_without_a_heading_is_titled_by_the_action_label() {
     let heading = |action: Action, locale: &str| {
         let locale = crate::sdui::i18n::Locale::parse(locale).unwrap();
         let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&locale, None);
-        let html = action.render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
+        let errors = std::collections::BTreeMap::new();
+        let state = crate::sdui::actions::modal_testing::open_state(&["export"]);
+        let viewer = Viewer::anonymous();
+        let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+        let html = action.render_schema_to_string(&ctx.with_page_language(page));
         let title = html
             .split("class=\"kxed-modal-heading\"")
             .nth(1)
@@ -285,4 +342,53 @@ fn a_form_modal_without_a_heading_is_titled_by_the_action_label() {
         ),
         "导出订单"
     );
+}
+
+#[test]
+fn modal_fill_from_record_falls_back_until_store_overrides() {
+    let errors = std::collections::BTreeMap::new();
+    let record = serde_json::json!({"id": 1, "reason": "from record"});
+    let empty_store = crate::sdui::actions::modal_testing::open_state(&["edit-1"]);
+    let viewer = Viewer::anonymous();
+    let modal = Modal::make("Edit")
+        .fill_from_record()
+        .schema(Schema::new().component(TextInput::make("reason").live()));
+    let action = Action::make("edit").key("edit-1").modal(modal.clone());
+
+    let base_empty = ClosureCtx::for_render(
+        &errors,
+        &empty_store,
+        &viewer,
+        RenderOperation::Direct,
+        false,
+    );
+    let ctx_empty = base_empty.for_record(&record);
+    let html_prefilled = action.render_schema_to_string(&ctx_empty);
+    assert!(
+        html_prefilled.contains("value=\"from record\""),
+        "{html_prefilled}"
+    );
+
+    let slide_html = Action::make("edit")
+        .key("edit-1")
+        .modal(modal.slide_over())
+        .render_schema_to_string(&ctx_empty);
+    assert!(slide_html.contains("value=\"from record\""), "{slide_html}");
+
+    let edited_store =
+        serde_json::json!({"$modal:edit-1": {"reason": "from store"}, "$ui:modal:edit-1": true});
+    let base_edited = ClosureCtx::for_render(
+        &errors,
+        &edited_store,
+        &viewer,
+        RenderOperation::Event,
+        false,
+    );
+    let ctx_edited = base_edited.for_record(&record);
+    let html_edited = action.render_schema_to_string(&ctx_edited);
+    assert!(
+        html_edited.contains("value=\"from store\""),
+        "{html_edited}"
+    );
+    assert!(!html_edited.contains("from record"), "{html_edited}");
 }

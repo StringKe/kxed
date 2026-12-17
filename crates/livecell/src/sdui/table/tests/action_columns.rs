@@ -1,4 +1,5 @@
 use super::support::Render;
+use crate::sdui::actions::modal_testing::open_state;
 use crate::sdui::actions::Modal;
 use crate::sdui::overlay::OverlayPlacement;
 use crate::sdui::table::records::MemoryRecords;
@@ -248,7 +249,7 @@ async fn toggle_column_honors_bindings_authorization_and_all_three_modes() {
         .column(ActionToggleColumn::make("a").action("direct_act"))
         .column(ActionToggleColumn::make("b").action("pop_act"))
         .column(ActionToggleColumn::make("c").action("modal_act"))
-        .render_schema_to_string(&Render::empty().ctx());
+        .render_schema_to_string(&Render::new(open_state(&["m:1", "m:2"])).ctx());
 
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("data-livecell-click=\"direct_act\""));
@@ -336,7 +337,7 @@ async fn select_column_filters_current_value_unauthorized_and_degrades_to_badge(
                 .action_for("rejected", "reject")
                 .action_for("archived", "archive"),
         )
-        .render_schema_to_string(&Render::empty().ctx());
+        .render_schema_to_string(&Render::new(open_state(&["rej:1", "rej:2"])).ctx());
 
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("kxed-overlay-anchor kxed-action-select"));

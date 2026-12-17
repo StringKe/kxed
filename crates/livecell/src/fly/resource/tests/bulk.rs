@@ -97,7 +97,12 @@ async fn bulk_business_failure_keeps_records_and_modal_input() {
     let response = page.submit(BULK).await.unwrap();
     assert!(morphed(response, "Cannot change these notes"));
     assert_eq!(notes.titles(), ["First note", "Second note"]);
-    page.set(SELECTED, json!(["1", "2"])).sync().await.unwrap();
+    let open = format!("field:{}", crate::sdui::actions::modal_open_field(BULK));
+    page.set(SELECTED, json!(["1", "2"]))
+        .set(open, true)
+        .sync()
+        .await
+        .unwrap();
     page.assert_see("value=\"Attempt\"");
 }
 

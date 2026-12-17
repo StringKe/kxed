@@ -71,6 +71,18 @@
   outline: none;
 }
 
+/* 面板打开后才从服务端取回：取回前根上只有遮罩，正中转一个与 Spin 同几何的加载圈。 */
+.kxed-modal:not(:has(> .kxed-modal-panel))::after {
+  content: "";
+  position: relative;
+  width: var(--kxed-spin-size-lg);
+  height: var(--kxed-spin-size-lg);
+  border: calc(var(--kxed-spin-size-lg) / 8) solid var(--kxed-primary);
+  border-inline-start-color: transparent;
+  border-radius: 50%;
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
 /* x-show 在根上，Alpine 按根的过渡时长结束阶段：根整体淡入淡出，面板同步缩放，离开快一档。 */
 .kxed-modal-enter,
 .kxed-modal-enter > .kxed-modal-panel {

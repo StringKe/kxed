@@ -809,6 +809,7 @@ impl LiveComponent for Slugger {
 | 3. 结算与失败回滚 | 收到回执后交还服务端 DOM。若未获回执而失败，自动还原至点击前快照。在途 busy 不吞点击，表单批次自动跳过该路径防二次翻转 |
 
 - **改值动作通知组件** 落地后改了字段值的 `$field.*` 调用（含 `add`、`remove`、`reorder`、`duplicate`、`append`）会以 `field:<path>` 更新转发给组件，值取 store 里的新值，表单因此计入未保存；`$field.next`、`$field.prev` 与向导步骤这类只移动视图位置的调用不转发。
+- **界面状态不通知组件** 顶层键以 `$ui:` 开头的 `field:` 更新（`Action` 弹窗开合 `$ui:modal:<key>`）只落地 store 并照常整页重绘，不交给组件 `event`；重挂回放时同样落地。
 - **显式关闭** 元素设置 `data-livecell-optimistic="false"`，或 `update` 目标非 `field:`、值为服务端解析对象（如 `{"$toggle": key}`）时，跳过本地乐观写入仅发命令。
 
 ### 7.4 客户端校验

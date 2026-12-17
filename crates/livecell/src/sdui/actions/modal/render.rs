@@ -1,4 +1,4 @@
-//! modal 的 HTML：对话框语义、焦点陷阱与作用域化的表单。表单节点在 `$modal:<key>` 作用域下渲染，字段名因此与页面字段互不覆盖。
+//! modal 的 HTML：开合 input、遮罩外壳，以及仅在打开时渲染的面板（对话框语义、焦点陷阱与作用域化的表单）。表单节点在 `$modal:<key>` 作用域下渲染，字段名因此与页面字段互不覆盖。
 
 use super::{Modal, CLOSE_EXPRESSION};
 use crate::hooks::{HookPayload, OverlayHook};
@@ -8,8 +8,8 @@ use crate::sdui::{
 };
 use serde_json::Value;
 
-/// 面板在 Alpine 作用域里的 `x-ref` 名字，打开时聚焦与焦点陷阱都靠它取到面板。
-const PANEL_REF: &str = "kxedModalPanel";
+/// 开合隐藏 input 的 `x-ref` 名字，与 runtime `kxedDisclosure` 一致。面板不用 x-ref：它随 morph 挂进 Portal，组件按根的直接子元素现取。
+const STATE_REF: &str = "kxedModalState";
 
 /// 根整体淡入淡出、面板同时缩放，actions.css 按根上的阶段 class 取起止态。
 const TRANSITION: [(&str, &str); 4] = [
@@ -31,22 +31,7 @@ pub(super) fn render(
     metadata: Value,
     sink: &mut RenderSink<'_>,
 ) {
-    let token = percent_encoding::utf8_percent_encode(key, percent_encoding::NON_ALPHANUMERIC);
-    let heading_id = format!("kxed-modal-{token}-heading");
-    let description_id = format!("kxed-modal-{token}-description");
-    let description = modal
-        .description
-        .as_ref()
-        .map(|description| description.get(ctx));
-
-    let scope = super::modal_scope(key);
-    let form = modal.form_ctx(ctx, &scope);
-    let mut body_buf = HtmlBuffer::new();
-    {
-        let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
-        modal.schema.get(&form).render(&form, &mut body_sink);
-    }
-    let body_html = body_buf.into_string();
+    let open = super::is_open(ctx, key);
     // 点遮罩默认关闭；没有显式声明时属性留空，浏览器守卫在表单已改动时才拦截并抖动提示。
     let explicit_backdrop = modal
         .close_on_backdrop_click
@@ -86,6 +71,78 @@ pub(super) fn render(
         backdrop_attrs = backdrop_attrs.attr("x-on:click", CLOSE_EXPRESSION);
     }
 
+    let panel = Lazy::new(|sink: &mut RenderSink<'_>| {
+        if open {
+            write_panel(
+                modal,
+                ctx,
+                trigger_color,
+                key,
+                action,
+                heading,
+                arguments.clone(),
+                metadata.clone(),
+                sink,
+            );
+        }
+    });
+    let path = super::modal_open_field(key);
+    write_state_input(&path, open, sink);
+    crate::view! {
+        <div ..root_attrs>
+            <div ..backdrop_attrs></div>
+            {panel}
+        </div>
+    }
+    .render_to(sink);
+    push_assets(sink, &modal.assets);
+}
+
+/// 承载开合的隐藏 input：model 绑定让 runtime 在开合时立即回传，服务端据此重绘出面板。
+fn write_state_input(path: &str, open: bool, sink: &mut RenderSink<'_>) {
+    let marker = format!("field:{path}");
+    let value = if open { "true" } else { "false" };
+    crate::view! {
+        <input
+            type="hidden"
+            value={value}
+            x-ref={STATE_REF}
+            data-livecell-model={marker.as_str()}
+            data-livecell-debounce="0"
+        >
+    }
+    .render_to(sink);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_panel(
+    modal: &Modal,
+    ctx: &ClosureCtx<'_>,
+    trigger_color: Color,
+    key: &str,
+    action: &str,
+    heading: &str,
+    arguments: Vec<Value>,
+    metadata: Value,
+    sink: &mut RenderSink<'_>,
+) {
+    let token = percent_encoding::utf8_percent_encode(key, percent_encoding::NON_ALPHANUMERIC);
+    let heading_id = format!("kxed-modal-{token}-heading");
+    let description_id = format!("kxed-modal-{token}-description");
+    let description = modal
+        .description
+        .as_ref()
+        .map(|description| description.get(ctx));
+
+    let scope = super::modal_scope(key);
+    let form = modal.form_ctx(ctx, &scope);
+    let mut body_buf = HtmlBuffer::new();
+    {
+        let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
+        modal.schema.get(&form).render(&form, &mut body_sink);
+    }
+    let body_html = body_buf.into_string();
+
     let mut panel_attrs = AttrBag::new()
         .class("kxed-modal-panel")
         .role("dialog")
@@ -93,7 +150,7 @@ pub(super) fn render(
         .aria("labelledby", &heading_id)
         .data("livecell-validate-scope", "")
         .tabindex(-1)
-        .attr("x-ref", PANEL_REF)
+        .attr("x-init", "panelReady()")
         .attr("x-on:keydown.tab", "trap($event)");
     if description.is_some() {
         panel_attrs = panel_attrs.aria("describedby", &description_id);
@@ -121,23 +178,19 @@ pub(super) fn render(
 
     let description_id_ref = description_id.as_str();
     crate::view! {
-        <div ..root_attrs>
-            <div ..backdrop_attrs></div>
-            <div ..panel_attrs>
-                {header_view}
-                @if let Some(error) = error {
-                    <p class="kxed-modal-error" role="alert">{error}</p>
-                }
-                @if let Some(ref description) = description {
-                    <p id={description_id_ref} class="kxed-modal-description">{description}</p>
-                }
-                {body_view}
-                {footer_view}
-            </div>
+        <div ..panel_attrs>
+            {header_view}
+            @if let Some(error) = error {
+                <p class="kxed-modal-error" role="alert">{error}</p>
+            }
+            @if let Some(ref description) = description {
+                <p id={description_id_ref} class="kxed-modal-description">{description}</p>
+            }
+            {body_view}
+            {footer_view}
         </div>
     }
     .render_to(sink);
-    push_assets(sink, &modal.assets);
 }
 
 fn write_header(
