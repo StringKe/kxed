@@ -216,7 +216,7 @@ impl ResourceAction {
         self
     }
 
-    /// 列表行内始终收进「More」菜单，不占平铺名额；详情与编辑页头照常排列。
+    /// 列表行与详情、编辑页头都始终收进「More」菜单，不占平铺名额。
     #[must_use]
     pub fn in_more_menu(mut self) -> Self {
         self.in_more_menu = true;
