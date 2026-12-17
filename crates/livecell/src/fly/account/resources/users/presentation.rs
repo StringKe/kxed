@@ -138,14 +138,15 @@ pub(super) fn infolist(record: &Value) -> Infolist {
         .columns(1u8)
         .columns_md(3u8)
         .surface(Surface::Plain)
-        .entry(id_entry())
         .entry(username_entry())
         .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))
+        .entry(id_entry())
         .entry(status_entry())
         .entry(
             TextEntry::make("totp_enabled")
                 .label(msg("fly-users-two-factor"))
                 .format_state_using(two_factor_text)
+                .color_for("true", Color::Success)
                 .badge(),
         )
 }
@@ -203,7 +204,7 @@ mod layout_tests {
 
 /// 弹窗标题、说明与提交按钮同一组文案 key 前缀；提交按钮文字与行内按钮相同，用户确认的就是看到的那个操作。
 /// 成功通知是同前缀的 `-done`，写出对象与结果。
-/// 有 `risk` 色的动作画成该色实心按钮（删除不可恢复用红，停用、撤销会话与重置两步验证可逆转用橙），其余保持资源动作的 default 变体。
+/// 有 `risk` 色的动作画成该色描边按钮（删除不可恢复用红，停用、撤销会话与重置两步验证可逆转用橙），其余保持资源动作的 default 变体。
 fn record_action(
     name: &str,
     key: &'static str,
@@ -213,7 +214,7 @@ fn record_action(
     ResourceAction::new(name, ActionScope::Record).configure(|action| {
         let action = action.label(msg(key)).modal(modal);
         match risk {
-            Some(color) => action.variant(Variant::Filled).color(color),
+            Some(color) => action.variant(Variant::Outline).color(color),
             None => action,
         }
     })
@@ -266,7 +267,7 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     let enable = ResourceAction::new(ENABLE, ActionScope::Record).configure(|action| {
         action
             .label(msg("fly-users-enable"))
-            .variant(Variant::Filled)
+            .variant(Variant::Outline)
             .color(Color::Warning)
             .requires_confirmation()
             .modal_heading(msg("fly-users-enable-heading"))

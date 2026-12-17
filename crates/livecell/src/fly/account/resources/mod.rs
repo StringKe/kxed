@@ -153,7 +153,10 @@ fn id_column() -> TextColumn {
 }
 
 fn id_entry() -> TextEntry {
-    TextEntry::make("id").label(msg("fly-users-id")).copyable()
+    TextEntry::make("id")
+        .label(msg("fly-users-id"))
+        .monospace()
+        .copyable()
 }
 
 fn username_column() -> TextColumn {
@@ -183,6 +186,8 @@ fn status_entry() -> TextEntry {
     TextEntry::make("disabled")
         .label(msg("fly-users-status"))
         .format_state_using(status_text)
+        .color_for("true", Color::Danger)
+        .color_for("false", Color::Success)
         .badge()
 }
 

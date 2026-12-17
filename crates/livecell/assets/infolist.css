@@ -43,6 +43,10 @@
   overflow-wrap: anywhere;
 }
 
+.kxed-infolist-entry-mono > .kxed-infolist-entry-value {
+  font-family: var(--kxed-font-mono);
+}
+
 /* inline 标签布局是 flex：anywhere 让值的最小宽度趋近 0，不给伸展就会被挤成逐字竖排。 */
 .kxed-infolist-entry-value {
   flex: 1 1 8rem;

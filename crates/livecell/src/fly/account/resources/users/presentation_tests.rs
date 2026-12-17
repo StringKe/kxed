@@ -56,5 +56,15 @@ async fn users_table_shows_display_name_under_username_status_badge_and_renders_
     let info_html = strip_kx_anchors(&buf.into_string());
     assert!(info_html.contains("用户概览"), "{info_html}");
     assert!(info_html.contains("已停用"), "{info_html}");
+    let status = &info_html[..info_html.find("已停用").expect("status value")];
+    assert!(status[status.rfind("<dd").expect("status dd")..].contains("kxed-color-danger"));
+    assert!(
+        info_html.contains("kxed-infolist-entry-mono"),
+        "{info_html}"
+    );
+    assert!(
+        info_html.find("Carol") < info_html.find(">3<"),
+        "{info_html}"
+    );
     crate::fly::ops::tests::assert_csp_subset(&info_html);
 }

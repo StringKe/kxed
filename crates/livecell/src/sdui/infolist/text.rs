@@ -81,6 +81,14 @@ impl TextEntry {
         self
     }
 
+    /// 取值用等宽字体（`--kxed-font-mono`），适合 ID、哈希与标识；与 `TextColumn::monospace` 同一字体 token。
+    pub fn monospace(mut self) -> Self {
+        self.entry
+            .extra_classes
+            .push(Closure::value("kxed-infolist-entry-mono".to_owned()));
+        self
+    }
+
     /// 遇到 JSON 布尔值时关闭默认语义徽章，保留原始字面量 `true`/`false`。
     pub fn raw_bool(mut self) -> Self {
         self.raw_bool = true;
