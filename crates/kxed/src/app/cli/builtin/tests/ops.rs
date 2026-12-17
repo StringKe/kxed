@@ -28,6 +28,8 @@ async fn probe_ready_and_live_succeed_against_running_app_via_addr_file() {
     let dir = tempfile::tempdir().unwrap();
     let addr_file = dir.path().join("addrs.json");
     let loader = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("server.http.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("server.management.bind", "127.0.0.1:0")

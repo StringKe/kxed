@@ -356,6 +356,8 @@ async fn ingress_doctor_and_login_page_pass_under_required_default_policy_withou
 
     // default_policy=required 且不手写任何 auth.anonymous_paths，验证 doctor 三项与登录页均通过。
     let config = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("audit.actor_id_type", "varchar")
         .unwrap()
         .with_override("auth.default_policy", "required")
