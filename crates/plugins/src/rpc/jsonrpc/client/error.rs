@@ -17,8 +17,8 @@ pub enum JsonRpcClientError {
     #[error("JSON-RPC HTTP {status}: {transport}")]
     HttpStatus {
         status: StatusCode,
-        remote: Option<JsonRpcError>,
-        body: Option<Value>,
+        remote: Option<Box<JsonRpcError>>,
+        body: Option<Box<Value>>,
         #[source]
         transport: Box<HttpClientError>,
     },
@@ -50,7 +50,7 @@ impl JsonRpcClientError {
     pub fn remote_error(&self) -> Option<&JsonRpcError> {
         match self {
             Self::Remote(error) => Some(error),
-            Self::HttpStatus { remote, .. } => remote.as_ref(),
+            Self::HttpStatus { remote, .. } => remote.as_deref(),
             _ => None,
         }
     }
@@ -58,7 +58,7 @@ impl JsonRpcClientError {
     /// 远端返回的结构化 JSON 错误体（非 2xx 为原始 JSON 响应体，2xx JSON-RPC 错误为 `error.data`）。
     pub fn error_body(&self) -> Option<&Value> {
         match self {
-            Self::HttpStatus { body, .. } => body.as_ref(),
+            Self::HttpStatus { body, .. } => body.as_deref(),
             Self::Remote(error) => error.data.as_ref(),
             _ => None,
         }
@@ -69,10 +69,10 @@ impl JsonRpcClientError {
         match self {
             Self::Remote(error) => error.data.as_ref().and_then(extract_platform_code),
             Self::HttpStatus { remote, body, .. } => remote
-                .as_ref()
+                .as_deref()
                 .and_then(|err| err.data.as_ref())
                 .and_then(extract_platform_code)
-                .or_else(|| body.as_ref().and_then(extract_platform_code)),
+                .or_else(|| body.as_deref().and_then(extract_platform_code)),
             Self::Transport(HttpClientError::Status { response, .. }) => response
                 .json::<Value>()
                 .ok()
@@ -177,8 +177,8 @@ pub(super) fn from_http_status(
     };
     JsonRpcClientError::HttpStatus {
         status,
-        remote,
-        body,
+        remote: remote.map(Box::new),
+        body: body.map(Box::new),
         transport: Box::new(transport),
     }
 }
