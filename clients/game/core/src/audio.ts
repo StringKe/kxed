@@ -11,21 +11,19 @@ import {
   type AudioControllerOptions,
   type AudioStoreState,
   type AudioTrack,
+  type AudioUnlockOptions,
   type AudioUnlockState,
+  type GestureUnlockOptions,
   type GestureUnlockTarget,
   type PlayOptions,
 } from './audio_types.js'
 
+export { DEFAULT_POINTER_TRIGGERS } from './audio_types.js'
 export type {
-  AudioBackendAdapter,
-  AudioControllerOptions,
-  AudioPlayRequest,
-  AudioStoreState,
-  AudioTrack,
-  AudioUnlockState,
-  GestureUnlockTarget,
-  PlayOptions,
-  TrackState,
+  AudioBackendAdapter, AudioControllerOptions, AudioPlayRequest, AudioStoreState,
+  AudioTrack, AudioUnlockOptions, AudioUnlockState, GestureListenerOptions,
+  GesturePointerTriggers, GestureUnlockEvent, GestureUnlockOptions, GestureUnlockTarget,
+  PlayOptions, PointerTriggerTiming, TrackState,
 } from './audio_types.js'
 
 /** 通用分轨音控器：管理 bgm/sfx/voice 三轨状态、手势解锁（含中断重挂）与切后台静音恢复。 */
@@ -36,7 +34,7 @@ export class AudioController {
   private readonly disposeRoot: () => void
   private readonly unsubVisibility: () => void
   private readonly unsubInterruption: () => void
-  private readonly gestureRegistry = new GestureUnlockRegistry()
+  private readonly gestureRegistry: GestureUnlockRegistry
   private unlockPromise: Promise<boolean> | null = null
   private unlockEpoch = 0
   private resumeEpoch = 0
@@ -46,6 +44,7 @@ export class AudioController {
 
   constructor(options: AudioControllerOptions = {}) {
     this.backend = options.backend
+    this.gestureRegistry = new GestureUnlockRegistry(options.gestureUnlock)
     const visibility = options.visibility ?? options.platform?.visibility ?? createDocumentVisibilitySource()
     const autoSuspend = options.autoSuspendOnHidden ?? true
     const initiallySuspended = autoSuspend ? visibility.isHidden() : false
@@ -121,17 +120,21 @@ export class AudioController {
     this.syncTrackGain(track)
   }
 
-  /** 在用户手势回调中触发音频上下文解锁，并发调用幂等复用并在成功后卸载监听器。 */
-  async unlock(): Promise<boolean> {
+  /** 在用户手势回调中触发音频上下文解锁；默认并发幂等复用，传 restartIfPending 时允许新手势重启挂起的旧尝试。 */
+  async unlock(options?: AudioUnlockOptions): Promise<boolean> {
     if (this.disposed) return false
     if (this.snapshot.unlockState === 'unlocked') {
       if (this.backend?.isUnlocked?.() !== false) return true
       this.setUnlockState('locked')
     }
-    if (this.unlockPromise) return this.unlockPromise
+    if (this.unlockPromise) {
+      const canRestart = Boolean(options?.restartIfPending) && this.backend?.isUnlocked?.() !== true
+      if (!canRestart) return this.unlockPromise
+    }
 
     this.resumeEpoch += 1
     const epoch = ++this.unlockEpoch
+    this.unlockPromise = null
     this.setUnlockState('unlocking')
 
     let finished = false
@@ -150,6 +153,7 @@ export class AudioController {
         if (ok) {
           this.setUnlockState('unlocked')
           this.gestureRegistry.detachAll()
+          this.gestureRegistry.resetDeduplication()
         } else {
           this.setUnlockState('locked')
           this.gestureRegistry.attachAll()
@@ -175,8 +179,8 @@ export class AudioController {
     return pending
   }
 
-  /** 托管绑定浏览器手势解锁事件：同一目标只挂一份监听，中断回退后自动重挂，dispose 时统一释放。 */
-  bindGestureUnlock(target?: GestureUnlockTarget): () => void {
+  /** 托管绑定浏览器手势解锁事件：按配置区分指针时机并做同手势去重，新手势可重启挂起解锁，dispose 时统一释放。 */
+  bindGestureUnlock(target?: GestureUnlockTarget, options?: GestureUnlockOptions): () => void {
     if (this.disposed) return () => {}
     const host = target ?? (typeof window !== 'undefined' ? (window as unknown as GestureUnlockTarget) : undefined)
     if (!host) return () => {}
@@ -184,9 +188,10 @@ export class AudioController {
       host,
       () => {
         if (this.disposed) return
-        void this.unlock()
+        void this.unlock({ restartIfPending: true })
       },
       this.snapshot.unlockState !== 'unlocked',
+      options,
     )
   }
 
@@ -224,6 +229,7 @@ export class AudioController {
       s.suspendedByVisibility = hidden
     })
     this.resumeEpoch += 1
+    this.gestureRegistry.resetDeduplication()
     if (hidden) {
       this.backend?.suspend?.()
       this.syncBackendGains()
@@ -310,6 +316,7 @@ export class AudioController {
   private relock(): void {
     this.unlockEpoch += 1
     this.unlockPromise = null
+    this.gestureRegistry.resetDeduplication()
     this.setUnlockState('locked')
     this.gestureRegistry.attachAll()
   }

@@ -186,7 +186,7 @@ describe('AudioController', () => {
     const target = createMockGestureTarget()
     audio.bindGestureUnlock(target)
 
-    target.dispatch('touchstart')
+    target.dispatch('touchend')
     await flushMicrotasks()
     expect(unlockCalls).toBe(1)
     expect(audio.state.unlockState).toBe('unlocked')

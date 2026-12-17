@@ -10,15 +10,22 @@ export {
 
 export {
   AudioController,
+  DEFAULT_POINTER_TRIGGERS,
   createAudioController,
   type AudioBackendAdapter,
   type AudioControllerOptions,
   type AudioPlayRequest,
   type AudioStoreState,
   type AudioTrack,
+  type AudioUnlockOptions,
   type AudioUnlockState,
+  type GestureListenerOptions,
+  type GesturePointerTriggers,
+  type GestureUnlockEvent,
+  type GestureUnlockOptions,
   type GestureUnlockTarget,
   type PlayOptions,
+  type PointerTriggerTiming,
   type TrackState,
 } from './audio.js'
 
