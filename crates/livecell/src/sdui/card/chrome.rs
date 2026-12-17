@@ -27,6 +27,7 @@ pub struct Card {
     size: Closure<Size>,
     surface: Closure<Surface>,
     hoverable: bool,
+    href: Option<Closure<String>>,
 }
 
 impl Default for Card {
@@ -48,6 +49,7 @@ impl Card {
             size: Closure::value(Size::Sm),
             surface: Closure::value(Surface::default()),
             hoverable: false,
+            href: None,
         }
     }
 
@@ -107,6 +109,13 @@ impl Card {
         self
     }
 
+    /// 整张卡片作为链接，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片。
+    /// HTML 不允许 `<a>` 嵌套 `<a>` 或 `<button>`：设了 href 的卡片，`extra`、正文与 `footer` 里不要放链接、按钮等可交互控件。
+    pub fn href(mut self, href: impl IntoClosure<String>) -> Self {
+        self.href = Some(href.into_closure());
+        self
+    }
+
     /// 悬停时抬升阴影，提示卡片可交互。
     pub fn hoverable(mut self) -> Self {
         self.hoverable = true;
@@ -144,10 +153,22 @@ impl Card {
                 .render_to(s);
             }
         });
-        crate::view! {
-            <div ..attrs>{content}</div>
+        let href = self
+            .href
+            .as_ref()
+            .map(|href| href.get(ctx))
+            .filter(|href| !href.is_empty() && crate::url::is_safe_href(href));
+        if let Some(href) = href {
+            crate::view! {
+                <a ..attrs href={href.as_str()}>{content}</a>
+            }
+            .render_to(sink);
+        } else {
+            crate::view! {
+                <div ..attrs>{content}</div>
+            }
+            .render_to(sink);
         }
-        .render_to(sink);
         push_style(sink, card_style());
     }
 

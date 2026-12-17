@@ -8,6 +8,8 @@
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
   color: var(--kxed-text);
+  /* 整卡作为 <a> 渲染时不带链接下划线。 */
+  text-decoration: none;
 }
 
 /* 档位写在卡片根上，只改头部高度、标题字号与内边距；livecell.css 在根的直接子元素上把控件变量重置回 sm。 */

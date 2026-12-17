@@ -3,6 +3,20 @@ use crate::sdui::card::Card;
 use crate::sdui::{Button, PreEscaped, Schema, SchemaNode, TextInput};
 
 #[test]
+fn card_href_renders_an_anchor_and_unsafe_href_falls_back_to_div() {
+    let html = Card::make().href("/orders/42").render_to_string();
+    assert!(html.contains("<a "), "{html}");
+    assert!(html.contains("href=\"/orders/42\""), "{html}");
+    assert!(html.contains("</a>"), "{html}");
+    let bad = Card::make().href("javascript:alert(1)").render_to_string();
+    assert!(
+        !bad.contains("<a ") && !bad.contains("javascript:"),
+        "{bad}"
+    );
+    assert!(!Card::make().render_to_string().contains("<a "));
+}
+
+#[test]
 fn card_renders_header_body_and_footer() {
     let html = crate::sdui::strip_kx_anchors(
         &Card::make()
