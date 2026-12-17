@@ -217,6 +217,7 @@ fn write_search_cell(area: &FilterArea<'_>, meta: &QuerySearchMeta, sink: &mut R
             <span class="kxed-query-filter-label" title={&meta.label}>{&meta.label}</span>
             <div class="kxed-query-filter-control">
                 <div class="kxed-input-wrap">
+                    <span class="kxed-query-search-icon" aria-hidden="true">{crate::sdui::icons::search()}</span>
                     <input ..&input_attrs>
                     {&clear}
                 </div>

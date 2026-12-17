@@ -61,6 +61,10 @@
   grid-column: span 2;
 }
 
+/* 与工具条搜索框同一个放大镜：作为输入外壳里的首个弹性项，不拦点击。 */
+.kxed-query-search-icon { flex: none; display: flex; align-self: center; margin-inline-start: var(--kxed-space-2); color: var(--kxed-placeholder); pointer-events: none; }
+.kxed-query-search-icon > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); }
+
 .kxed-query-search-clear {
   flex: none;
   align-self: center;

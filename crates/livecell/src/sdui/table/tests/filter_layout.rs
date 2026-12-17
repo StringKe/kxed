@@ -345,6 +345,12 @@ async fn searchable_table_merges_search_into_query_card_and_supports_composite_a
         "{rendered}"
     );
     assert!(
+        rendered.contains(
+            "<div class=\"kxed-input-wrap\"><span class=\"kxed-query-search-icon\" aria-hidden=\"true\"><svg"
+        ),
+        "查询卡的搜索格与工具条一样带放大镜：{rendered}"
+    );
+    assert!(
         !rendered.contains("field:$table.users.search"),
         "{rendered}"
     );
