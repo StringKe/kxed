@@ -97,13 +97,13 @@ fn dashboard_columns_fix_the_grid_per_breakpoint() {
         .render(RenderCtx::new("stats", 1))
         .render_to_string();
     assert!(
-        fixed.contains("style=\"--kxed-cols:1;--kxed-cols-md:2;--kxed-cols-lg:3\""),
+        fixed.contains("style=\"--kxed-widgets-cols:1;--kxed-widgets-cols-sm:1;--kxed-widgets-cols-md:2;--kxed-widgets-cols-lg:3\" data-kxed-columns=\"true\""),
         "{fixed}"
     );
     let auto = DashboardPage::make(PlainBoard)
         .render(RenderCtx::new("plain", 1))
         .render_to_string();
-    assert!(!auto.contains("--kxed-cols-lg"), "{auto}");
+    assert!(!auto.contains("data-kxed-columns"), "{auto}");
 }
 
 #[test]

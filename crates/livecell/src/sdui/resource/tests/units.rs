@@ -195,7 +195,9 @@ fn dashboard_sorts_widgets_and_writes_column_variables() {
         .widget_sorted(1, StatWidget::make().stat(Stat::make("Earlier", "1")))
         .header_widget(StatWidget::make().stat(Stat::make("Header", "0")));
     let html = render_to_string(|sink| dashboard.render_widgets(&ClosureCtx::empty(), sink));
-    assert!(html.contains("--kxed-cols:2;--kxed-cols-md:3"));
+    assert!(html.contains(
+        "style=\"--kxed-widgets-cols:2;--kxed-widgets-cols-sm:2;--kxed-widgets-cols-md:3;--kxed-widgets-cols-lg:3\" data-kxed-columns=\"true\""
+    ));
     assert!(html.contains("kxed-resource-dashboard-header"));
     assert!(html.contains("kxed-resource-dashboard-body"));
     let earlier = html.find("Earlier").expect("earlier widget");

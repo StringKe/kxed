@@ -31,6 +31,13 @@
 
 /* 跨度按 auto-fit 当前能放下的列数封顶：超过显式列数的跨度会生出隐式窄列，把单列页面撑出横向滚动。 */
 .kxed-widgets > .kxed-widget { grid-column: span min(var(--kxed-widget-span, 1), max(1, round(down, (100cqi + var(--kxed-space-4)) / (var(--kxed-widgets-track) + var(--kxed-space-4))))); }
+
+/* 声明了列数的栅格：服务端写好四档列数，断点与 layout.css 同为 30rem / 48rem / 64rem；跨度按当前档列数封顶，跨满整行的表格卡占满一行，不生隐式列。 */
+.kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols); grid-template-columns: repeat(var(--kxed-widgets-cols-now), minmax(0, 1fr)); }
+@media (min-width: 30rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-sm); } }
+@media (min-width: 48rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-md); } }
+@media (min-width: 64rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-lg); } }
+.kxed-widgets[data-kxed-columns] > .kxed-widget { grid-column: span min(var(--kxed-widget-span, 1), var(--kxed-widgets-cols-now)); }
 .kxed-widget {
   display: grid;
   align-content: start;

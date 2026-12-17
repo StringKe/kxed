@@ -14,7 +14,8 @@ struct Slot {
     widget: Box<dyn Widget>,
 }
 
-/// 栅格列数。只写变量不写 class，断点由 `layout.css` 的 `--kxed-cols*` 链决定。
+/// 固定的栅格列数。四档都写出来，未声明的档沿用小一档：`widget.css` 要拿当前档列数给卡片跨度封顶，
+/// 而 `--kxed-cols*` 注册为不继承，卡片读不到父栅格的值，所以改写会继承的 `--kxed-widgets-cols*`。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Columns {
     base: Option<u16>,
@@ -25,16 +26,16 @@ struct Columns {
 
 impl Columns {
     fn style(self) -> Option<String> {
-        let declarations: Vec<String> = [
-            ("--kxed-cols", self.base),
-            ("--kxed-cols-sm", self.small),
-            ("--kxed-cols-md", self.medium),
-            ("--kxed-cols-lg", self.large),
-        ]
-        .into_iter()
-        .filter_map(|(name, value)| value.map(|value| format!("{name}:{}", value.max(1))))
-        .collect();
-        (!declarations.is_empty()).then(|| declarations.join(";"))
+        if self == Self::default() {
+            return None;
+        }
+        let base = self.base.unwrap_or(1).max(1);
+        let small = self.small.map_or(base, |value| value.max(1));
+        let medium = self.medium.map_or(small, |value| value.max(1));
+        let large = self.large.map_or(medium, |value| value.max(1));
+        Some(format!(
+            "--kxed-widgets-cols:{base};--kxed-widgets-cols-sm:{small};--kxed-widgets-cols-md:{medium};--kxed-widgets-cols-lg:{large}"
+        ))
     }
 }
 
@@ -240,21 +241,15 @@ impl Dashboard {
         let mut ordered: Vec<&Slot> = slots.iter().collect();
         ordered.sort_by_key(|slot| slot.sort);
         let style = self.columns.style();
-        let class = match &style {
-            Some(_) => format!(
-                "{} {}",
-                ElementKind::GRID.default_classes(),
-                kind.default_classes()
-            ),
-            None => format!(
-                "{} {}",
-                ElementKind::WIDGETS.default_classes(),
-                kind.default_classes()
-            ),
-        };
+        let fixed = style.as_ref().map(|_| "true");
+        let class = format!(
+            "{} {}",
+            ElementKind::WIDGETS.default_classes(),
+            kind.default_classes()
+        );
         let ordered_ref = &ordered;
         view! {
-            <div class={&class} style={style.as_deref()}>
+            <div class={&class} style={style.as_deref()} data-kxed-columns={fixed}>
                 {Lazy::new(|s| {
                     for slot in ordered_ref {
                         render_widget(slot.widget.as_ref(), ctx, s);
