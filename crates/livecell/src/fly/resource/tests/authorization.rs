@@ -18,6 +18,14 @@ fn rendered(response: &ServerMessage) -> String {
         .collect()
 }
 
+fn denied_text(path: &str) -> &'static str {
+    if path.ends_with("/create") {
+        "permission to create these records"
+    } else {
+        "permission to view or change these records"
+    }
+}
+
 #[tokio::test]
 async fn denied_mounts_do_not_expose_records_or_run_form_side_effects() {
     let notes = Notes::seed();
@@ -25,7 +33,7 @@ async fn denied_mounts_do_not_expose_records_or_run_form_side_effects() {
     let runtime = runtime_for(&notes);
     for path in ["/notes", "/notes/create", "/notes/1", "/notes/1/edit"] {
         let mut page = runtime.test(path, Viewer::anonymous()).await.unwrap();
-        page.assert_see("permission to view or change these records")
+        page.assert_see(denied_text(path))
             .assert_dont_see("First note");
         let response = page.call(ACTION_DELETE, [json!(1)]).await.unwrap();
         assert!(!rendered(response).contains("First note"));
@@ -74,17 +82,11 @@ async fn revoked_access_stops_each_page_before_updates_or_actions() {
         page.set("field:title", "forged edit");
         let save_response = page.call(ACTION_SAVE, []).await.unwrap();
         let save_html = rendered(save_response);
-        assert!(
-            save_html.contains("permission to view or change these records"),
-            "{path}: {save_html}"
-        );
+        assert!(save_html.contains(denied_text(path)), "{path}: {save_html}");
         let _ = page.call(ACTION_DELETE, [json!(1)]).await.unwrap();
         assert_eq!(notes.titles(), ["First note", "Second note"], "{path}");
         let html = page.html();
-        assert!(
-            html.contains("permission to view or change these records"),
-            "{path}: {html}"
-        );
+        assert!(html.contains(denied_text(path)), "{path}: {html}");
         assert!(!html.contains("First note"), "{path}: {html}");
     }
 }

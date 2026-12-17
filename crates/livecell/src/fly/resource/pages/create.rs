@@ -135,6 +135,7 @@ impl<R: ResourceContract> CreatePage<R> {
         authorize(&self.resource, viewer, None, ResourceOperation::Create)
             .await
             .map(|_| ())
+            .map_err(ResourceError::for_create)
     }
 
     fn handle_auth_error(&mut self, error: ResourceError, ctx: &EventCtx<'_>) {

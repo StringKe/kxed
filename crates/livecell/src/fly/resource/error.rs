@@ -176,6 +176,16 @@ impl ResourceError {
         self.key
     }
 
+    /// 新建页把内置的拒权文案换成「新建」的说法；应用自带的拒权文案与其他错误原样保留。
+    pub(crate) fn for_create(self) -> Self {
+        match (self.kind(), self.builtin_message()) {
+            (ResourceErrorKind::Denied, Some(_)) => {
+                Self::builtin(ResourceErrorKind::Denied, "fly-operation-denied-create")
+            }
+            _ => self,
+        }
+    }
+
     /// 显示文案：目录文案按 `Builtin::text` 的顺序取，应用条目优先；纯文本原样返回 `message`。
     /// `page` 在 render 里是 ctx，在 mount 与事件里是 `MountCtx` 或 `EventCtx`。
     pub fn localized_message(&self, page: &impl PageLanguage) -> String {

@@ -45,6 +45,19 @@ async fn a_denied_list_renders_the_forbidden_result_instead_of_an_empty_table() 
 }
 
 #[tokio::test]
+async fn a_denied_create_page_says_create_not_view_or_change() {
+    let notes = Notes::seed();
+    notes.set_access(ResourceAccess::none());
+    let html = mount(&notes, "/notes/create", None).await;
+    assert!(html.contains("data-status=\"403\""), "{html}");
+    assert!(
+        html.contains("permission to create these records"),
+        "{html}"
+    );
+    assert!(!html.contains("view or change"), "{html}");
+}
+
+#[tokio::test]
 async fn a_failed_list_authorization_renders_an_error_result_with_retry() {
     let notes = Notes::seed();
     notes.fail_access(1);

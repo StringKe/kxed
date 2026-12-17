@@ -50,6 +50,7 @@ fly-bulk-reselect = Select the records again to retry.
 fly-action-completed = Action completed
 fly-action-denied = You do not have permission to use this feature; ask your administrator for access
 fly-operation-denied = You do not have permission to view or change these records; ask your administrator for access
+fly-operation-denied-create = You do not have permission to create these records; ask your administrator for access
 fly-operation-not-implemented = This operation is not available yet
 
 ## Page states: empty, denied, invalid and failed are kept apart

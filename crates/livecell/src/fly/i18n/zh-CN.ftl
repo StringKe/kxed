@@ -47,6 +47,7 @@ fly-bulk-reselect = 请重新选择记录后再试。
 fly-action-completed = 操作已完成
 fly-action-denied = 你没有使用这项功能的权限，如需使用请联系管理员
 fly-operation-denied = 你没有查看或修改这类记录的权限，如需访问请联系管理员
+fly-operation-denied-create = 你没有新建这类记录的权限，如需新建请联系管理员
 fly-operation-not-implemented = 这项操作还没有开放
 
 ## 页面状态：空态、无权、请求无效与加载失败各用一条文案
