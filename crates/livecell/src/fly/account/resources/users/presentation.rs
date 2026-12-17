@@ -94,7 +94,7 @@ pub(super) fn table(state: &TableState) -> Table {
         .format_state_using(two_factor_text)
         .color_for("true", Color::Success);
     Table::make(state)
-        .column(id_column().toggleable_hidden())
+        .column(id_column().hidden_by_default())
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(status)
@@ -149,7 +149,7 @@ mod layout_tests {
     use crate::sdui::table::{MemoryRecords, TableState};
 
     #[tokio::test]
-    async fn users_table_hides_id_column_by_default_as_toggleable() {
+    async fn users_table_hides_id_column_by_default() {
         let mut state = TableState::new(
             "users",
             MemoryRecords::new([serde_json::json!({

@@ -164,7 +164,7 @@ fn group_column_search_and_column_visibility_round_trip() {
 }
 
 #[test]
-fn an_empty_column_list_hides_every_toggleable_column() {
+fn an_empty_column_list_hides_every_column() {
     let url = declared_url();
     let hidden = url.decode("users_cols=", &defaults());
     assert_eq!(

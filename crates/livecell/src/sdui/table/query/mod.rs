@@ -129,12 +129,12 @@ impl TableQuery {
         self
     }
 
-    /// 当前显式勾选的可切换列。None 表示用户没碰过开关，此时按各列自己的默认可见性渲染。
+    /// 当前显式勾选的列。None 表示用户没碰过开关，此时按各列自己的默认可见性渲染；Some 时未列入的非常显列一律收起。
     pub fn visible_columns(&self) -> Option<&BTreeSet<String>> {
         self.visible_columns.as_ref()
     }
 
-    /// 一列是否可见。只对声明了 `toggleable` 的列有意义，`hidden_by_default` 是列自己的默认态。
+    /// 一列是否可见。常显列（`always_visible`）不走这里，`hidden_by_default` 是列自己的默认态。
     pub fn is_column_visible(&self, column: &str, hidden_by_default: bool) -> bool {
         match &self.visible_columns {
             Some(columns) => columns.contains(column),

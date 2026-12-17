@@ -29,6 +29,8 @@ pub(crate) struct TableView {
     pub density_select: bool,
     pub density_label: Closure<String>,
     pub density_labels: [Closure<String>; 3],
+    /// 只读静态表不接事件，列设置面板因此关闭。
+    pub column_settings: bool,
     pub reorderable_columns: bool,
     pub pinnable_columns: bool,
     pub stack_narrow: bool,
@@ -86,6 +88,7 @@ impl TableView {
                 DENSITY_MIDDLE.clone(),
                 DENSITY_SMALL.clone(),
             ],
+            column_settings: true,
             reorderable_columns: false,
             pinnable_columns: false,
             stack_narrow: false,

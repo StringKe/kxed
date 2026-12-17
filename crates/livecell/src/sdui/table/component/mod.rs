@@ -63,7 +63,9 @@ impl Table {
             .into_iter()
             .enumerate()
             .map(|(index, row)| Record::new(index.to_string(), row));
-        Self::make(&TableState::preloaded(name, RecordPage::new(records)))
+        let mut table = Self::make(&TableState::preloaded(name, RecordPage::new(records)));
+        table.view.column_settings = false;
+        table
     }
 
     component_asset_builders!(assets);

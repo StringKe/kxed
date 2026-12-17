@@ -136,8 +136,7 @@ impl ResourceContract for Customers {
                 DateColumn::make("created_at")
                     .label("注册时间")
                     .date_only()
-                    .sortable()
-                    .toggleable(),
+                    .sortable(),
             )
     }
 

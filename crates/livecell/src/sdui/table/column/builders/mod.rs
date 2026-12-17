@@ -120,15 +120,14 @@ macro_rules! column_common_builders {
                 self.column.visible = $crate::sdui::Closure::new(move |ctx| !hidden.get(ctx));
                 self
             }
-            /// 允许用户自行切换本列显示与否，勾选状态进 URL 的 `<表>_cols`。
-            pub fn toggleable(mut self) -> Self {
-                self.column.toggleable = true;
+            /// 本列必须常显：列设置里不给勾选框，用户的显隐选择（URL 的 `<表>_cols`）对它无效。
+            pub fn always_visible(mut self) -> Self {
+                self.column.always_visible = true;
                 self
             }
-            /// 允许切换，且默认收起。
-            pub fn toggleable_hidden(mut self) -> Self {
-                self.column.toggleable = true;
-                self.column.toggled_hidden = true;
+            /// 用户没动过列设置时默认收起，列设置里仍可勾选显示。
+            pub fn hidden_by_default(mut self) -> Self {
+                self.column.hidden_by_default = true;
                 self
             }
             /// 单元格取值上方的说明文字。

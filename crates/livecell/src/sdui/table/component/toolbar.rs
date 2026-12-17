@@ -231,7 +231,7 @@ impl Table {
         self
     }
 
-    /// 列显隐面板的标题。面板只列出声明了 `toggleable` 的列。
+    /// 列显隐面板的标题。面板列出全部数据列，`always_visible` 的列不给勾选框。
     pub fn columns_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.toolbar.columns_label = label.into_closure();
         self

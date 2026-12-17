@@ -103,12 +103,12 @@ fn users_table(state: &TableState) -> Table {
                 .summary_label("Rows")
                 .summarize(),
         )
-        .column(TextColumn::make("email").sortable().toggleable().copyable())
+        .column(TextColumn::make("email").sortable().copyable())
         .column(
             TextColumn::make("team.name")
                 .label("Team")
                 .sortable()
-                .toggleable_hidden(),
+                .hidden_by_default(),
         )
         .column(TextColumn::make("role").badge().sortable().summarize())
         // 加入时刻是 UTC 晚上 20:30，东八区的浏览器里日期已是第二天，换算一眼可见。
@@ -117,8 +117,7 @@ fn users_table(state: &TableState) -> Table {
                 .label("Joined")
                 .date_only()
                 .viewer_time_zone()
-                .sortable()
-                .toggleable(),
+                .sortable(),
         )
         .column(
             IconColumn::make("active")

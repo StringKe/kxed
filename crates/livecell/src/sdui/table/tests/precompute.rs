@@ -85,8 +85,9 @@ async fn frame_precomputes_header_and_row_labels_once_across_many_rows() {
     assert!(html.contains("kxed-table-fixed-start-edge"));
     assert!(html.contains("kxed-table-fixed-end-edge"));
 
-    assert_eq!(name_header_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(code_header_calls.load(Ordering::SeqCst), 1);
+    // 表头一次，列设置面板一次；与行数无关。
+    assert_eq!(name_header_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(code_header_calls.load(Ordering::SeqCst), 2);
     assert_eq!(select_label_calls.load(Ordering::SeqCst), 1);
     assert_eq!(expand_label_calls.load(Ordering::SeqCst), 1);
     assert_eq!(collapse_label_calls.load(Ordering::SeqCst), 1);

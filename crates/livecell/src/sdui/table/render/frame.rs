@@ -142,9 +142,9 @@ pub(in crate::sdui::table) fn visible_columns<'a>(
 }
 
 pub(in crate::sdui::table) fn toggled_on(table: &Table, column: &Column) -> bool {
-    !column.toggleable
+    column.always_visible
         || table
             .state
             .query()
-            .is_column_visible(&column.name, column.toggled_hidden)
+            .is_column_visible(&column.name, column.hidden_by_default)
 }

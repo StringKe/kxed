@@ -21,6 +21,9 @@ pub(super) fn summary_attrs() -> AttrBag {
 /// 收起的列也要渲染出自己的勾选框：浏览器按 array 形状收集同一条 model 上全部勾中的 value，缺席的列会被当成「取消勾选」而永远回不来。
 pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let table = frame.table;
+    if !table.view.column_settings {
+        return false;
+    }
     let reorder = table.view.reorderable_columns;
     let pinnable = table.view.pinnable_columns;
     let columns = ordered(frame);
@@ -28,7 +31,7 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let active_columns: Vec<(usize, &Column)> = columns
         .into_iter()
         .enumerate()
-        .filter(|(_, column)| column.toggleable || reorder || pinnable)
+        .filter(|(_, column)| !column.always_visible || reorder || pinnable)
         .collect();
     if active_columns.is_empty() {
         return false;
@@ -43,10 +46,10 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
             let label = column.header_label(&frame.ctx);
             let label_ref = label.as_str();
             let inner = crate::Lazy::new(|inner_sink: &mut RenderSink<'_>| {
-                if column.toggleable {
-                    toggle_box(frame, label_ref, column, inner_sink);
-                } else {
+                if column.always_visible {
                     inner_sink.render(crate::view! { <span>{label_ref}</span> });
+                } else {
+                    toggle_box(frame, label_ref, column, inner_sink);
                 }
                 if reorder {
                     let moves = crate::Lazy::new(|s: &mut RenderSink<'_>| {

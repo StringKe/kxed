@@ -319,9 +319,9 @@ async fn query_layout_puts_refresh_in_the_form_actions_instead_of_the_toolbar() 
     let reload = format!("data-livecell-click=\"{}\"", state.reload_action());
     assert_eq!(html.matches(&reload).count(), 1, "{html}");
     let actions = html.find("kxed-query-filter-actions").expect("actions");
-    let toolbar = html.find("kxed-table-toolbar-options");
+    let toolbar = html.find("kxed-table-toolbar-options").expect("options");
     assert!(html.find(&reload).unwrap() > actions, "{html}");
-    assert!(toolbar.is_none(), "{html}");
+    assert!(!html[toolbar..].contains(&reload), "{html}");
 }
 
 #[tokio::test]

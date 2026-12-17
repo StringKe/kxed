@@ -82,9 +82,10 @@ pub struct Column {
     pub search_key: Option<String>,
     pub align: ColumnAlign,
     pub visible: Closure<bool>,
-    pub toggleable: bool,
-    /// 可切换列的默认态。用户动过开关之后由查询里的显式集合说了算。
-    pub toggled_hidden: bool,
+    /// 常显列：不进列设置的勾选，不受 `<表>_cols` 影响。
+    pub always_visible: bool,
+    /// 默认态是否收起。用户动过开关之后由查询里的显式集合说了算。
+    pub hidden_by_default: bool,
     pub width: Option<String>,
     pub min_width: Option<String>,
     /// 窄屏不显示本列，表头、单元格与汇总格同步隐藏。
@@ -146,8 +147,8 @@ impl Column {
             search_key: None,
             align: ColumnAlign::Start,
             visible: Closure::value(true),
-            toggleable: false,
-            toggled_hidden: false,
+            always_visible: false,
+            hidden_by_default: false,
             width: None,
             min_width: None,
             narrow_hidden: false,

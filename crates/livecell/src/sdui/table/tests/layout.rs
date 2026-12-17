@@ -12,7 +12,7 @@ use std::sync::Arc;
 fn columns(state: &TableState) -> Table {
     Table::make(state)
         .column(TextColumn::make("id"))
-        .column(TextColumn::make("name").toggleable())
+        .column(TextColumn::make("name"))
         .column(TextColumn::make("status"))
         .reorderable_columns()
         .with_density_select()
@@ -136,7 +136,7 @@ async fn column_settings_move_columns_and_persist_the_order_in_the_url() {
         "/users?users_cols=id&users_order=name%2Cid"
     );
     let page = html(columns(&hidden));
-    assert_eq!(header_order(&page), ["Id", "Status"]);
+    assert_eq!(header_order(&page), ["Id"]);
     assert!(page.contains("{&quot;$move&quot;:&quot;id&quot;,&quot;by&quot;:-1}"));
 }
 

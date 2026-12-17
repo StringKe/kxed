@@ -128,11 +128,11 @@ impl ResourceContract for StockMoves {
             )
             .column(TextColumn::make("reason").label("原因"))
             .column(TextColumn::make("reference").label("关联单号"))
-            .column(TextColumn::make("actor").label("经办人").toggleable())
+            .column(TextColumn::make("actor").label("经办人"))
             .column(
                 TextColumn::make("sku_code")
                     .label("规格编码")
-                    .toggleable_hidden(),
+                    .hidden_by_default(),
             )
     }
 

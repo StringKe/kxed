@@ -30,7 +30,7 @@ impl ResourceContract for Payroll {
             .column(TextColumn::make("name"))
             .column(TextColumn::make("salary").visible(boss))
             .column(TextColumn::make("internal").hidden())
-            .column(TextColumn::make("note").toggleable())
+            .column(TextColumn::make("note"))
     }
 
     fn form() -> Schema {

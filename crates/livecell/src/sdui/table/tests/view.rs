@@ -155,13 +155,18 @@ async fn a_record_action_sends_the_row_key_and_yields_to_a_record_url() {
 }
 
 #[tokio::test]
-async fn a_column_hidden_by_default_still_offers_its_toggle() {
+async fn the_column_panel_lists_every_data_column_except_always_visible_ones() {
     let html = render(|table| {
         table
-            .column(TextColumn::make("name").toggleable())
-            .column(TextColumn::make("status").toggleable_hidden())
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("status").hidden_by_default())
+            .column(TextColumn::make("code").always_visible())
     })
     .await;
+
+    assert!(html.contains(">Code</th>"));
+    assert!(!html.contains("data-livecell-value=\"array\" type=\"checkbox\" value=\"code\""));
+    assert!(!html.contains("kxed-table-select"), "选择列不进列设置");
 
     assert!(html.contains(">Name</th>"));
     assert!(!html.contains(">Status</th>"));
@@ -225,7 +230,7 @@ async fn the_toolbar_puts_search_first_and_settings_last() {
         table
             .searchable()
             .with_density_select()
-            .column(TextColumn::make("name").toggleable())
+            .column(TextColumn::make("name"))
     })
     .await;
     let search = html

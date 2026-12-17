@@ -31,7 +31,7 @@ pub(super) fn rates_table(state: &TableState) -> Table {
     Table::make(state)
         .caption("Carrier rates")
         .column(TextColumn::make("carrier").searchable())
-        .column(TextColumn::make("service").toggleable())
+        .column(TextColumn::make("service"))
         .searchable()
         .search_placeholder("Search carrier")
         .filter(

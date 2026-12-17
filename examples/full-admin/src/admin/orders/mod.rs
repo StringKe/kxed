@@ -104,7 +104,7 @@ impl ResourceContract for Orders {
             .column(
                 TextColumn::make("receiver")
                     .label("收件人")
-                    .toggleable_hidden(),
+                    .hidden_by_default(),
             )
             .column(
                 DateColumn::make("placed_at")

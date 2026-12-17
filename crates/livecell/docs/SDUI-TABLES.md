@@ -297,7 +297,8 @@ fn feed(source: SharedRecordSource) {
   - `FilterTabs::reset_filters_on_switch()` 时筛选、全局搜索与单列搜索回到 `with_defaults` 的取值（默认查询里的固定范围不丢），排序、分组、每页条数与列设置保留，点当前标签不清空。
 - **汇总与分组** 数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总。列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染。
 - **列显隐与密度**
-  - `toggleable()`/`toggleable_hidden()` 写 `<表>_cols`（`Table::visible_column_names` 读取）。
+  - 列设置默认列出全部数据列（选择列与操作列除外），勾选写 `<表>_cols`（`Table::visible_column_names` 读取）。`hidden_by_default()` 让列初始收起，`always_visible()` 让列常显、不给勾选框。
+  - `<表>_cols` 一旦存在即是完整的可见集合：未列入的非常显列收起，旧链接只带部分列时其余列随之收起。
   - `reorderable_columns()` 写 `order`。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 40rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 40rem 以下将每行转为堆叠卡片。

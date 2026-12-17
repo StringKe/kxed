@@ -100,7 +100,7 @@ impl ResourceContract for Products {
                     .sortable()
                     .description_below(field("code")),
             )
-            .column(TextColumn::make("category").label("类目").toggleable())
+            .column(TextColumn::make("category").label("类目"))
             .column(STATUSES.iter().fold(
                 BadgeColumn::make("status_label").label("状态"),
                 |column, (key, label)| column.color_for(*label, status_color(key)),
@@ -126,7 +126,7 @@ impl ResourceContract for Products {
                     .label("更新时间")
                     .sortable()
                     .viewer_time_zone()
-                    .toggleable_hidden(),
+                    .hidden_by_default(),
             )
     }
 
