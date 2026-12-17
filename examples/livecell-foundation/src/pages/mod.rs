@@ -17,7 +17,7 @@ pub(super) mod theme;
 pub(super) mod users;
 pub(super) mod widgets;
 use crate::notes::ExportNotes;
-use kxed::plugins::livecell::sdui::FormState;
+use kxed::plugins::livecell::sdui::{modal_field, FormState};
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellAppCtx, MountCtx,
     RenderCtx, RenderSsr,
@@ -41,6 +41,7 @@ pub struct PageA {
     pub name: String,
     pub count: u64,
     pub avatar: Option<serde_json::Value>,
+    relocate_country: String,
     form: FormState,
 }
 
@@ -50,6 +51,7 @@ impl Default for PageA {
             name: String::new(),
             count: 0,
             avatar: None,
+            relocate_country: String::new(),
             form: FormState::new(),
         }
     }
@@ -69,6 +71,18 @@ impl LiveComponent for PageA {
         {
             return Ok(());
         }
+        if event.target == format!("field:{}", modal_field("relocate", "country")) {
+            self.relocate_country = event.payload["value"].as_str().unwrap_or_default().into();
+            let city = form::CITIES
+                .iter()
+                .find(|(code, _)| *code == self.relocate_country)
+                .and_then(|(_, cities)| cities.last());
+            ctx.write_field(
+                modal_field("relocate", "city"),
+                city.map_or(serde_json::Value::Null, |(value, _)| (*value).into()),
+            );
+            return Ok(());
+        }
         if self.form.apply(&event, ctx.fields())
             && !matches!(event.target.as_str(), "field:name" | "field:avatar")
         {
@@ -85,6 +99,7 @@ impl LiveComponent for PageA {
                 }
             }
             "field:avatar" => self.avatar = Some(event.payload["value"].clone()),
+            "relocate" => ctx.notify("success", "Relocated"),
             "increment" => {
                 self.count += 1;
                 ctx.notify("success", format!("Count is {}", self.count));
@@ -129,7 +144,7 @@ impl LiveComponent for PageA {
                         <button type="button" data-livecell-click="increment">{format!("Count {count}")}</button>
                         <div id="lc-clock" class="foundation-status" data-livecell-id="clock">"Waiting for realtime"</div>
                     </div>
-                    {form::page_a(ctx, name)}
+                    {form::page_a(ctx, name, &self.relocate_country)}
                     <p class="foundation-status">{uploaded}</p>
                     <div class="foundation-row">
                         <a href="/b" data-livecell-navigate="">"Page B"</a>

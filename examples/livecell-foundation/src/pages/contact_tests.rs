@@ -30,6 +30,26 @@ fn errors(page: &LiveTest<'_>) -> Value {
 }
 
 #[kxed::tokio::test(flavor = "multi_thread")]
+async fn relocate_modal_country_change_rewrites_city_options_and_value() {
+    let (runtime, mut running) = booted().await;
+    let mut page = runtime.test("/", Viewer::anonymous()).await.unwrap();
+    assert!(page.html().contains("$modal:relocate.city"));
+    assert!(!page.html().contains("Tokyo"));
+
+    page.set("field:$modal:relocate.country", "jp")
+        .sync()
+        .await
+        .unwrap();
+    page.assert_see("Tokyo").assert_no_errors();
+    assert!(
+        page.html().contains(r#"value="osaka""#),
+        "the server-written city is rendered: {}",
+        page.html()
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn live_validation_and_submit_land_errors_on_their_fields_and_a_valid_submit_counts_once() {
     let (runtime, mut running) = booted().await;
     let mut page = runtime.test("/", Viewer::anonymous()).await.unwrap();

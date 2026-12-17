@@ -19,7 +19,40 @@ const COUNTRIES: &[(&str, &str)] = &[
     ("us", "United States"),
 ];
 
-pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str) -> impl View + 'a {
+/// 国家到城市选项：弹窗里选国家后服务端据此回写城市。
+pub(super) const CITIES: &[(&str, &[(&str, &str)])] = &[
+    ("cn", &[("bj", "Beijing"), ("sh", "Shanghai")]),
+    ("jp", &[("tokyo", "Tokyo"), ("osaka", "Osaka")]),
+    ("us", &[("nyc", "New York"), ("sf", "San Francisco")]),
+];
+
+/// 弹窗表单，服务端回写联动样本：选国家后 `PageA::event` 经 `write_field` 改城市值，渲染按当前国家换城市选项。
+fn relocate(country: &str) -> Action {
+    let countries = CITIES
+        .iter()
+        .map(|(code, _)| SelectOption::new(*code, code.to_uppercase()));
+    let cities = CITIES
+        .iter()
+        .find(|(code, _)| *code == country)
+        .into_iter()
+        .flat_map(|(_, cities)| cities.iter())
+        .map(|(value, label)| SelectOption::new(*value, *label));
+    Action::make("relocate").label("Relocate").modal(
+        Modal::make("Relocate").schema(
+            Schema::new()
+                .component(TextInput::make("note").label("Note").live())
+                .component(
+                    Select::make("country")
+                        .label("Country")
+                        .options(countries)
+                        .live(),
+                )
+                .component(Select::make("city").label("City").options(cities).live()),
+        ),
+    )
+}
+
+pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str, country: &str) -> impl View + 'a {
     // 单用户演示的 avatar 只检查 token 结构。attachment 直传存储，按租户验签。
     let avatar = FileUpload::make("avatar")
         .label("Avatar")
@@ -51,6 +84,7 @@ pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str) -> impl View + 'a {
     let save = Action::make("save")
         .label("Save")
         .modal(Modal::make("Save profile").description("Persist the current server state"));
+    let relocate = relocate(country);
 
     view! {
         {ctx.render(TextInput::make("name").label("Name").value(name).required().live())}
@@ -67,6 +101,7 @@ pub fn page_a<'a>(ctx: RenderCtx<'a>, name: &'a str) -> impl View + 'a {
         {ctx.render(Checkbox::make("agree").label("Agree").live())}
         {ctx.render(Slider::make("volume").label("Volume").live())}
         {ctx.render_ref(&save)}
+        {ctx.render_ref(&relocate)}
         {ctx.render(record_actions())}
         {page_links()}
     }
