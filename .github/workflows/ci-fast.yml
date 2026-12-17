@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-fast-${{ github.workflow }}-${{ github.ref }}
+  group: ci-fast-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -38,25 +38,11 @@ jobs:
           free_disk_space: "false"
           install_nextest: "true"
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
-      - name: Run xtask unit tests
-        run: cargo test --locked -p xtask
-
-      - name: Check code shape
-        run: cargo xtask code-shape
-
-      - name: Check Cargo manifests and 0.0.x-alpha metadata
-        run: cargo xtask manifest-check
-
-      - name: Check documentation contracts
-        run: cargo xtask docs-check
-
-      - name: Run critical REST contract tests (procedure_integration)
+      - name: Run Fast Gates
         run: |
-          set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true' EXIT
-          cargo nextest run --locked -p kxed-runtime --features procedure,procedure-host,testing --test procedure_integration
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true' EXIT
+          cargo xtask ci-fast --group gates
 
   lint-all-features:
     name: Lint Workspace (All Features)
@@ -75,7 +61,7 @@ jobs:
           install_nextest: "false"
 
       - name: Lint workspace (all features)
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+        run: cargo xtask ci-fast --only clippy
 
   lint-default:
     name: Lint Workspace (Default Features)
@@ -94,7 +80,7 @@ jobs:
           install_nextest: "false"
 
       - name: Lint workspace (default features)
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo xtask ci-fast --only clippy-default
 
   lint-backends:
     name: Lint Backends (${{ matrix.package }})
@@ -123,7 +109,7 @@ jobs:
       - name: Lint single-backend feature combinations (${{ matrix.package }})
         env:
           KXED_CLIPPY_BACKENDS_PACKAGE: ${{ matrix.package }}
-        run: cargo xtask gate --only clippy-backends
+        run: cargo xtask ci-fast --only clippy-backends
 
   test-core:
     name: Test Core, Runtime & Livecell

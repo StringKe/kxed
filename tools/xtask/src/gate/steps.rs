@@ -68,64 +68,116 @@ fn smoke_build() -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn fmt_step() -> Step {
+    spawn(
+        "fmt",
+        "cargo",
+        &["fmt", "--all", "--", "--check"],
+        None,
+        NO_ENV,
+    )
+}
+
+pub(crate) fn xtask_test_step() -> Step {
+    spawn(
+        "xtask-test",
+        "cargo",
+        &["test", "--locked", "-p", "xtask"],
+        None,
+        NO_ENV,
+    )
+}
+
+pub(crate) fn code_shape_step() -> Step {
+    in_process("code-shape", || code_shape::run(Vec::new()))
+}
+
+pub(crate) fn manifest_check_step() -> Step {
+    in_process("manifest-check", manifest_check::run)
+}
+
+pub(crate) fn docs_check_step() -> Step {
+    in_process("docs-check", || docs_check::run(Vec::new()))
+}
+
+pub(crate) fn procedure_integration_step() -> Step {
+    spawn(
+        "procedure-integration",
+        "cargo",
+        &[
+            "nextest",
+            "run",
+            "--locked",
+            "-p",
+            "kxed-runtime",
+            "--features",
+            "procedure,procedure-host,testing",
+            "--test",
+            "procedure_integration",
+        ],
+        None,
+        NO_ENV,
+    )
+}
+
+pub(crate) fn clippy_step() -> Step {
+    spawn(
+        "clippy",
+        "cargo",
+        &[
+            "clippy",
+            "--locked",
+            "--workspace",
+            "--all-targets",
+            "--all-features",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        None,
+        NO_ENV,
+    )
+}
+
+pub(crate) fn clippy_default_step() -> Step {
+    // feature 门控的代码在 default features 下会变成未用或缺符号，只有 all-features 编译时拦不住。
+    spawn(
+        "clippy-default",
+        "cargo",
+        &[
+            "clippy",
+            "--locked",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        None,
+        NO_ENV,
+    )
+}
+
+pub(crate) fn clippy_backends_step() -> Step {
+    in_process("clippy-backends", super::backend_clippy::run)
+}
+
 /// 顺序与 `CONTRIBUTING.md` 一致：两组 feature 的中间产物按哈希共存于同一 `target/`，只有不带哈希的最终二进制会被另一组重新链接，所以 `smoke-build` 与 smoke 之间不插入 all-features 构建；Livecell example 经 `include_str!` 内嵌 `assets/`，`smoke-build` 排在 bundle 之后。
 pub fn all() -> Vec<Step> {
     vec![
         in_process("msrv", super::msrv::run),
-        spawn(
-            "fmt",
-            "cargo",
-            &["fmt", "--all", "--", "--check"],
-            None,
-            NO_ENV,
-        ),
-        spawn(
-            "xtask-test",
-            "cargo",
-            &["test", "--locked", "-p", "xtask"],
-            None,
-            NO_ENV,
-        ),
-        in_process("code-shape", || code_shape::run(Vec::new())),
-        in_process("manifest-check", manifest_check::run),
-        in_process("docs-check", || docs_check::run(Vec::new())),
+        fmt_step(),
+        xtask_test_step(),
+        code_shape_step(),
+        manifest_check_step(),
+        docs_check_step(),
         in_process("advisory", super::advisory::run),
         in_process("fuzz-check", fuzz::check),
         in_process("windows-check", super::windows::run),
         in_process("loom", super::loom::run),
-        spawn(
-            "clippy",
-            "cargo",
-            &[
-                "clippy",
-                "--locked",
-                "--workspace",
-                "--all-targets",
-                "--all-features",
-                "--",
-                "-D",
-                "warnings",
-            ],
-            None,
-            NO_ENV,
-        ),
-        // feature 门控的代码在 default features 下会变成未用或缺符号，只有 all-features 编译时拦不住。
-        spawn(
-            "clippy-default",
-            "cargo",
-            &[
-                "clippy",
-                "--locked",
-                "--workspace",
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings",
-            ],
-            None,
-            NO_ENV,
-        ),
-        in_process("clippy-backends", super::backend_clippy::run),
+        clippy_step(),
+        clippy_default_step(),
+        clippy_backends_step(),
         spawn(
             "test-build",
             "cargo",

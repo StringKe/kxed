@@ -9,9 +9,9 @@ pub(crate) mod deploy_template;
 mod doctest;
 mod loom;
 mod msrv;
-mod preflight;
+pub(crate) mod preflight;
 mod rpc_targets;
-mod steps;
+pub(crate) mod steps;
 #[cfg(test)]
 mod tests;
 mod vite;
@@ -57,13 +57,13 @@ pub(crate) fn run_recorded(release: bool) -> Result<Vec<StepRecord>> {
 }
 
 /// 计划内的步骤名，并发组同时列出组名与子步骤名。
-fn names<'a>(plan: &[&'a Step]) -> Vec<&'a str> {
+pub(crate) fn names<'a>(plan: &[&'a Step]) -> Vec<&'a str> {
     plan.iter()
         .flat_map(|step| std::iter::once(step.name).chain(parts(step).iter().map(|part| part.name)))
         .collect()
 }
 
-fn run_steps(
+pub(crate) fn run_steps(
     command: &str,
     all: Vec<Step>,
     args: Vec<String>,
@@ -87,7 +87,7 @@ fn run_steps(
 }
 
 /// `--from` 与 `--only` 用于局部重跑：并发组里的子步骤可用 `--only` 单独运行，`--from` 子步骤从它所在的组开始。
-fn plan<'a>(all: &'a [Step], args: &[String]) -> Result<Vec<&'a Step>> {
+pub(crate) fn plan<'a>(all: &'a [Step], args: &[String]) -> Result<Vec<&'a Step>> {
     let mut selected: Vec<&Step> = all.iter().collect();
     let mut index = 0;
     while index < args.len() {

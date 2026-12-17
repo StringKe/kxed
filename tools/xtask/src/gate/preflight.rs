@@ -22,7 +22,7 @@ pub(super) fn test_service_vars(
 }
 
 /// gate 的结论只对 SQLite 临时文件成立，父 shell 残留的真实库变量会让同一 HEAD 得出不同结果；在创建任何线程与子进程之前调用，env 修改不会与读取并发。
-pub(super) fn scrub_test_services() {
+pub(crate) fn scrub_test_services() {
     let names = test_service_vars(std::env::vars_os());
     if names.is_empty() {
         println!(

@@ -1,5 +1,6 @@
 mod bench_compare;
 mod bump_version;
+mod ci_fast;
 mod clients;
 mod code_shape;
 mod compose;
@@ -17,6 +18,7 @@ mod full_backend_token;
 mod fuzz;
 mod gate;
 mod guide_check;
+mod hooks;
 mod k8s_rolling;
 mod k8s_runtime;
 mod kustomize;
@@ -70,6 +72,8 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "fuzz" => fuzz::run(args),
         "reliability" => reliability::run(args),
         "gate" => gate::run(args),
+        "ci-fast" => ci_fast::run(args),
+        "hooks" => hooks::run(args),
         "release" => gate::release(args),
         "doctor" => doctor::run(args),
         "config-check" => config_check::run(args),
@@ -143,6 +147,8 @@ fn print_help() {
            {verify_all}\n\
            {fuzz}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
+           {ci_fast}\n\
+           {hooks}\n\
            release [--from <step>] [--only <step>] [--list]\n\
            {doctor}\n\
            {config_check}\n\
@@ -180,6 +186,8 @@ fn print_help() {
            {vm}\n\
            kustomize-parse <path>...",
         fuzz = fuzz::USAGE,
+        ci_fast = ci_fast::USAGE,
+        hooks = hooks::USAGE,
         clients = clients::USAGE,
         perf_smoke = perf_smoke::USAGE,
         target_gc = target_gc::USAGE,

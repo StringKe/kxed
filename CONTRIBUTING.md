@@ -56,7 +56,7 @@
 
 ## 本地门禁
 
-提交前执行 `cargo xtask gate`。用 `--list` 查看步骤，`--only <step>` 单跑。失败后先修复，再用 `--from <step>` 从失败处继续。
+首次检出先运行 `cargo xtask hooks install` 启用 `.githooks/`（提交前检查暂存区格式，推 `main` 前执行 `cargo xtask ci-fast`）。日常推送 `main` 前执行 `cargo xtask ci-fast` 与受影响模块测试；完整发版前门禁执行 `cargo xtask gate`。两者均支持 `--list`、`--only <step>` 与 `--from <step>` 续跑。
 
 | 阶段 | 检查步骤 |
 | --- | --- |

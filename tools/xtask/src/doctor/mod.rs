@@ -91,7 +91,7 @@ pub const TOOLS: &[Tool] = &[
         "cargo-nextest",
         &[&["cargo", "nextest", "--version"]],
         &[Gate, Services],
-        &["test-build", "test"],
+        &["test-build", "test", "procedure-integration"],
         "cargo install --locked cargo-nextest",
     ),
     tool(

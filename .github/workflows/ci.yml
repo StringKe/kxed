@@ -7,7 +7,7 @@ on:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -38,29 +38,14 @@ jobs:
           min_free_disk_gb: "45"
           install_nextest: "true"
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
+      - name: Run Fast Gates
+        run: |
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true' EXIT
+          cargo xtask ci-fast --group gates
 
-      - name: Run xtask unit tests
-        run: cargo test --locked -p xtask
-
-      - name: Check code shape
-        run: cargo xtask code-shape
-
-      - name: Check Cargo manifests and 0.0.x-alpha metadata
-        run: cargo xtask manifest-check
-
-      - name: Check documentation contracts
-        run: cargo xtask docs-check
-
-      - name: Lint workspace (all features)
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-
-      - name: Lint workspace (default features)
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
-      - name: Lint single-backend feature combinations
-        run: cargo xtask gate --only clippy-backends
+      - name: Run Lint (all, default & single-backend features)
+        run: cargo xtask ci-fast --group lint
 
       - name: Run core, runtime & livecell tests
         run: |

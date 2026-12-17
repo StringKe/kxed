@@ -5,7 +5,7 @@ description: kxed 门禁纪律、真实库轮次触发与证据词汇
 
 ## 门禁纪律
 
-- 完整门禁入口为 `cargo xtask gate`（步骤清单与实现以 `CONTRIBUTING.md`「本地门禁」及 `tools/xtask/src/gate/` 为准）；发布 crate 或改部署配置另跑 `cargo xtask release`；发版前在 Linux 跑 `cargo xtask reliability`；全量收尾跑 `cargo xtask verify-all`。
+- 推 `main` 前快检入口为 `cargo xtask ci-fast`（规则见 `AGENTS.md`）；完整门禁入口为 `cargo xtask gate`（步骤清单与实现以 `CONTRIBUTING.md`「本地门禁」及 `tools/xtask/src/gate/` 为准）；发布 crate 或改部署配置另跑 `cargo xtask release`；发版前在 Linux 跑 `cargo xtask reliability`；全量收尾跑 `cargo xtask verify-all`。
 - 首个失败处停止，修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑；局部修改先跑局部 check 与行为测试，完整 clippy/test 留到最终接线跑一次。
 - 复用唯一根 `target/`（`fuzz/target`、`target/loom` 等独立构建目录除外），不为临时实验或 worktree 新建 `CARGO_TARGET_DIR`，不改 debug profile。
 - 改根 `Cargo.lock` 须同步 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`。
