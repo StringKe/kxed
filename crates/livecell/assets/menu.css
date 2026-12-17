@@ -139,9 +139,9 @@
 .kxed-menu-panel[data-confirming] { visibility: hidden; pointer-events: none; }
 .kxed-menu-panel[data-confirming] .kxed-popconfirm-panel { visibility: visible; pointer-events: auto; }
 
-/* 禁用项排在危险色之后、特异度相同，危险色盖不住禁用态。 */
+/* 禁用项排在危险色之后、特异度相同，危险色盖不住禁用态。点击后 runtime 立即写的忙碌 aria-disabled 不算禁用，否则每次点菜单项都闪一下禁用灰与禁止光标。 */
 .kxed-menu-panel .kxed-menu-item:disabled,
-.kxed-menu-panel .kxed-menu-item[aria-disabled="true"] { background: transparent; color: var(--kxed-disabled-color); cursor: not-allowed; }
+.kxed-menu-panel .kxed-menu-item[aria-disabled="true"]:not([data-kxed-busy="true"]) { background: transparent; color: var(--kxed-disabled-color); cursor: not-allowed; }
 .kxed-menu-panel .kxed-action-badge { margin-inline-start: auto; }
 .kxed-menu-row[data-shortcut] .kxed-menu-item { padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-5)); }
 .kxed-menu-shortcut {

@@ -16,9 +16,10 @@ afterAll(async () => {
 }, 30_000)
 
 const item = (name) => `<div class="kxed-menu-row" role="none"><button class="kxed-button kxed-menu-item" role="menuitem" tabindex="-1" type="button">${name}</button></div>`
+const items = `${item('Confirm pickup')}${item('Reschedule')}${item('Cancel pickup')}`
 const menu = (key) => `<div class="kxed-menu" id="${key}" data-livecell-key="menu:${key}" x-data="kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})" x-on:click.outside="close()" x-on:keydown.escape="escape($event)">
   <button class="kxed-button kxed-button-default kxed-menu-trigger" type="button" id="${key}-trigger" aria-haspopup="menu" aria-controls="${key}-panel" x-ref="kxedMenuTrigger" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="toggle()">Pickup actions</button>
-  <div id="${key}-panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" aria-labelledby="${key}-trigger" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">${item('Confirm pickup')}${item('Reschedule')}</div>
+  <div id="${key}-panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" aria-labelledby="${key}-trigger" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">${items}</div>
 </div>`
 const body = `<div style="padding: 200px 40px 1200px; display: flex; justify-content: flex-end">${menu('pickup')}</div>
   <div style="display: flex; justify-content: flex-end; padding: 0 40px">${menu('row-1')}</div>`
@@ -40,6 +41,46 @@ test('服务端重绘打开着的菜单时面板留在触发键下方', async ()
     const after = await page.locator('#pickup-panel').boundingBox()
     assert.ok(Math.abs(after.y - before.y) <= 0.5 && Math.abs(after.x - before.x) <= 0.5, `重绘后面板从 (${before.x}, ${before.y}) 跳到 (${after.x}, ${after.y})`)
     assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('收起途中的服务端重绘不掐断菜单的淡出', async () => {
+  const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 1160, height: 900 } })
+  const { page } = opened
+  try {
+    await page.click('#pickup-trigger')
+    await reaches(page, '#pickup-panel', true)
+    await page.waitForFunction(() => document.getElementById('pickup-panel').getAnimations().length === 0)
+    await page.click('#pickup-trigger')
+    await page.waitForFunction(() => document.getElementById('pickup-panel').classList.contains('kxed-motion-slide-leave'))
+    await page.evaluate((html) => window.Kxed.patchDomTree(document.getElementById('pickup'), html), menu('pickup'))
+    const leaving = await page.evaluate(() => document.getElementById('pickup-panel').classList.contains('kxed-motion-slide-leave'))
+    assert.equal(leaving, true, '重绘删掉了淡出 class')
+    await reaches(page, '#pickup-panel', false)
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('点击后忙碌中的菜单项不显示禁用灰与禁止光标', async () => {
+  const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 1160, height: 900 } })
+  const { page } = opened
+  try {
+    await page.click('#pickup-trigger')
+    await reaches(page, '#pickup-panel', true)
+    const look = await page.evaluate(() => {
+      const [plain, busy, disabled] = document.querySelectorAll('#pickup-panel .kxed-menu-item')
+      busy.setAttribute('aria-disabled', 'true')
+      busy.dataset.kxedBusy = 'true'
+      disabled.setAttribute('aria-disabled', 'true')
+      const pick = (el) => ({ color: getComputedStyle(el).color, cursor: getComputedStyle(el).cursor })
+      return { plain: pick(plain), busy: pick(busy), disabled: pick(disabled) }
+    })
+    assert.deepEqual(look.busy, look.plain, `忙碌项 ${JSON.stringify(look.busy)} 与普通项 ${JSON.stringify(look.plain)} 不同`)
+    assert.equal(look.disabled.cursor, 'not-allowed', '真正禁用的项仍显示禁止光标')
   } finally {
     await opened.close()
   }

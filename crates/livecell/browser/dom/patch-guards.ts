@@ -84,6 +84,22 @@ export function isClientFloatingState(attrName: string): boolean {
   return CLIENT_FLOATING_ATTRS.has(attrName)
 }
 
+// Alpine 进出场期间挂上的 x-transition class 只在浏览器里；morph 照服务端覆盖 class 会掐断淡出，面板闪回不透明后突然消失。
+export function withLiveTransitionClasses(el: Element, nextClass: string): string {
+  const next = new Set(nextClass.split(/\s+/).filter(Boolean))
+  let changed = false
+  for (const name of el.getAttributeNames()) {
+    if (!name.startsWith('x-transition:')) continue
+    for (const cls of (el.getAttribute(name) ?? '').split(/\s+/)) {
+      if (cls && el.classList.contains(cls) && !next.has(cls)) {
+        next.add(cls)
+        changed = true
+      }
+    }
+  }
+  return changed ? [...next].join(' ') : nextClass
+}
+
 export function isIllegalFileInputValue(el: Element, attrName: string, value: string): boolean {
   return attrName.toLowerCase() === 'value' && el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'file' && value !== ''
 }

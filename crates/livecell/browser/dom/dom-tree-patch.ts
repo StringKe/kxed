@@ -1,5 +1,5 @@
 import { clearDirtyFields, ensureFormDirtyTracking, formIdentityChanged, isControlUnconfirmed } from './form-dirty'
-import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClientFloatingState, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClientFloatingState, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS, withLiveTransitionClasses } from './patch-guards'
 
 export interface DomPatchOptions {
   key?: (element: Element) => string | null
@@ -42,7 +42,8 @@ function syncAttributes(from: Element, to: Element) {
   for (const name of toNames) {
     if (!isSafeAttrName(name)) continue
     if (alpineManaged && alpineManaged.has(name)) continue
-    const nextVal = to.getAttribute(name) ?? ''
+    const raw = to.getAttribute(name) ?? ''
+    const nextVal = name === 'class' ? withLiveTransitionClasses(from, raw) : raw
     if (URL_ATTRS.has(name.toLowerCase()) && !isSafeUrl(nextVal)) continue
     if (isIllegalFileInputValue(from, name, nextVal)) continue
     if (name === 'value' && isFormControl(from)) {
