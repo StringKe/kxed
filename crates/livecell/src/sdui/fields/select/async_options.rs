@@ -27,8 +27,10 @@ pub type AsyncOptionsLoader = Arc<
 >;
 
 /// 收集 `schema` 中所有声明了 `options_async` 的字段并并发加载，返回按字段名索引的 JSON 选项映射。
+/// `namespace` 是字段所在的 `$` 命名空间（例如仪表盘筛选）：`$` 开头的名字默认视为框架内部项不参与收集，传入后该命名空间下的字段照常收集。
 pub(crate) async fn load_schema_options(
     schema: &Schema,
+    namespace: Option<&'static str>,
     viewer: &Viewer,
     page: &impl PageLanguage,
 ) -> Result<Map<String, Value>, ResourceError> {
@@ -38,6 +40,9 @@ pub(crate) async fn load_schema_options(
         .with_language(page.locale(), page.catalog());
     let mut fields = FieldSet::default();
     fields.source(schema.clone().into_schema());
+    if let Some(namespace) = namespace {
+        fields.keep_namespace(namespace);
+    }
     let loaders = collect_loaders(fields.entries(&ctx), &ctx);
     if loaders.is_empty() {
         return Ok(Map::new());

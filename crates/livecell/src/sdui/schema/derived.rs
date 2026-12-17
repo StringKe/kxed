@@ -14,6 +14,7 @@ pub(crate) struct FieldSet {
     explicit: Vec<Field>,
     sources: Vec<SchemaSource>,
     without: Vec<String>,
+    keep_namespace: Option<&'static str>,
 }
 
 impl FieldSet {
@@ -23,6 +24,12 @@ impl FieldSet {
 
     pub(crate) fn source(&mut self, source: SchemaSource) {
         self.sources.push(source);
+    }
+
+    /// `$` 开头的名字默认按框架命名空间滤掉；调用方自己的字段挂在某个 `$` 命名空间下时（例如仪表盘筛选），用它放行该命名空间。
+    #[cfg(feature = "fly")]
+    pub(crate) fn keep_namespace(&mut self, namespace: &'static str) {
+        self.keep_namespace = Some(namespace);
     }
 
     pub(crate) fn exclude(&mut self, name: String) {
@@ -79,7 +86,13 @@ impl FieldSet {
             .into_inner()
             .unwrap_or_else(PoisonError::into_inner)
             .into_iter()
-            .filter(|entry| !entry.name.starts_with('$') && seen.insert(entry.name.clone()))
+            .filter(|entry| {
+                let own = !entry.name.starts_with('$')
+                    || self
+                        .keep_namespace
+                        .is_some_and(|ns| entry.name.starts_with(&format!("{ns}.")));
+                own && seen.insert(entry.name.clone())
+            })
             .collect()
     }
 }

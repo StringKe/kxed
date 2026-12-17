@@ -1,12 +1,12 @@
 use super::fetch::{self, failure_state, read_failed, retry_index, Arrivals, Hosted, Loaded};
-use super::filters::{self, DashboardFilters, ACTION_FILTER_RESET};
+use super::filters::{self, DashboardFilters, FilterBar, ACTION_FILTER_RESET};
 use super::hooks;
 use super::{DashboardContract, DashboardLoadCtx, ErasedWidget, Reading, WidgetData};
 use crate::fly::{i18n, ResourceError};
 use crate::sdui::{
     Action, ComponentEvent, Dashboard, EventCtx, Language, LiveComponent, LiveError, LiveResult,
-    MountCtx, MountReason, RenderCtx, RenderSsr, ResourcePage, Schema, Style, TopicMessage,
-    ViewState, Viewer, WarnWindow, WidgetStatus,
+    MountCtx, MountReason, RenderCtx, RenderSsr, ResourcePage, Style, TopicMessage, ViewState,
+    Viewer, WarnWindow, WidgetStatus,
 };
 use futures_util::stream::{self, StreamExt};
 use serde_json::json;
@@ -104,7 +104,7 @@ pub struct DashboardPage<D> {
     contract: Arc<D>,
     slots: Vec<Slot>,
     arrivals: Arrivals,
-    filters_schema: Option<Schema>,
+    filter_bar: FilterBar,
     default_filters: DashboardFilters,
     filters: DashboardFilters,
     last_context: Option<DashboardLoadCtx>,
@@ -128,14 +128,14 @@ impl<D: DashboardContract> DashboardPage<D> {
                 awaiting: false,
             })
             .collect();
-        let filters_schema = contract.filters_schema();
+        let filter_bar = FilterBar::new(contract.filters_schema());
         let default_filters = contract.default_filters();
         let filters = default_filters.clone();
         Self {
             contract,
             slots,
             arrivals: Arrivals::default(),
-            filters_schema,
+            filter_bar,
             default_filters,
             filters,
             last_context: None,
@@ -225,6 +225,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     /// 重挂时浏览器上已有页面，`load_async` 也不在重挂里登记，读数在 mount 里取完再出页。
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.language = ctx.language();
+        self.filter_bar.load(ctx.viewer(), &self.language).await?;
         if ctx.reason() == MountReason::Remount {
             let viewer = ctx.viewer().clone();
             self.load(&viewer, self.all(), true).await;
@@ -335,13 +336,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
                     let status = slot.status.clone();
                     dashboard.widget(Hosted { inner, status })
                 });
-        hooks::render_dashboard_page(
-            page,
-            dashboard,
-            self.filters_schema.as_ref(),
-            &self.filters,
-            ctx,
-        )
+        hooks::render_dashboard_page(page, dashboard, &self.filter_bar, &self.filters, ctx)
     }
 
     fn styles(&self) -> Vec<Style> {

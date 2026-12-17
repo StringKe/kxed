@@ -42,6 +42,7 @@ impl<R: ResourceContract> EditPage<R> {
         };
         let load_options = crate::sdui::fields::select::async_options::load_schema_options(
             &schema,
+            None,
             viewer,
             &self.language,
         );

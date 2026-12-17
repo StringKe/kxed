@@ -128,7 +128,7 @@ Fly 内置 `en`、`hi`、`zh-CN`。[示例](../../../examples/fly-tenant/README.
 
 ## 仪表盘
 
-`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。覆写 `refresh_label` 显示刷新按钮。
+`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。覆写 `refresh_label` 显示刷新按钮。`filters_schema` 里的 `Select::options_async` 在页面 mount 时按当前 viewer 预取，取数失败时页面按错误挂载。
 
 `DashboardWidget::load` 异步返回 `WidgetData<Self::Data>`。`build` 同步生成卡片，参数为 `None` 时只渲染外壳。
 

@@ -161,13 +161,50 @@ pub(super) fn closure_ctx<'a>(ctx: &'a RenderCtx<'a>, state: &'a Value) -> Closu
     base.with_page_language(*ctx).with_render_ctx(ctx)
 }
 
+/// 筛选栏的 schema 与 mount 时预取的 `Select::options_async` 选项；render 同步，只读已取好的结果。
+pub(super) struct FilterBar {
+    pub schema: Option<Schema>,
+    pub options: Map<String, Value>,
+}
+
+impl FilterBar {
+    pub(super) fn new(schema: Option<Schema>) -> Self {
+        Self {
+            schema,
+            options: Map::new(),
+        }
+    }
+
+    pub(super) async fn load(
+        &mut self,
+        viewer: &crate::sdui::Viewer,
+        language: &crate::sdui::Language,
+    ) -> Result<(), crate::fly::ResourceError> {
+        let Some(schema) = &self.schema else {
+            return Ok(());
+        };
+        self.options = crate::sdui::fields::select::async_options::load_schema_options(
+            schema,
+            Some(FILTER_FIELD_ROOT),
+            viewer,
+            language,
+        )
+        .await?;
+        Ok(())
+    }
+}
+
 /// 渲染仪表盘全局筛选栏（包含 Schema 表单与筛选/重置按钮）。
 pub(super) fn render_bar<'a>(
     schema: &'a Schema,
+    options: &Map<String, Value>,
     filters: &DashboardFilters,
     ctx: &'a RenderCtx<'a>,
 ) -> impl RenderSsr + 'a {
-    let state = serde_json::json!({ FILTER_FIELD_ROOT: filters.to_value() });
+    let state = serde_json::json!({
+        FILTER_FIELD_ROOT: filters.to_value(),
+        crate::sdui::fields::select::async_options::ASYNC_OPTIONS_KEY: options,
+    });
     let apply = ctx.render(
         Action::make(ACTION_FILTER_APPLY)
             .label(crate::sdui::i18n::msg("sdui-filters-apply"))

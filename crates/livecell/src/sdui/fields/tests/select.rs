@@ -237,7 +237,7 @@ async fn select_options_async_loads_concurrently_and_injects_into_render() {
 
     let viewer = Viewer::anonymous();
     let lang = Language::default();
-    let loaded = load_schema_options(&schema, &viewer, &lang)
+    let loaded = load_schema_options(&schema, None, &viewer, &lang)
         .await
         .expect("concurrent load");
     let mut state = Map::new();
@@ -251,6 +251,27 @@ async fn select_options_async_loads_concurrently_and_injects_into_render() {
     assert!(html.contains("Core team"), "{html}");
     assert!(html.contains("Tech"), "{html}");
     assert!(html.contains("China"), "{html}");
+}
+
+#[cfg(feature = "fly")]
+#[tokio::test]
+async fn select_options_async_skips_dollar_namespaces_unless_the_caller_keeps_one() {
+    use crate::sdui::fields::select::async_options::load_schema_options;
+    use crate::sdui::{Language, Schema, Viewer};
+
+    let schema = Schema::new().component(
+        Select::make("$scope.pick")
+            .options_async(|_| async { Ok(vec![SelectOption::new("a", "Alpha")]) }),
+    );
+    let (viewer, lang) = (Viewer::anonymous(), Language::default());
+    let skipped = load_schema_options(&schema, None, &viewer, &lang)
+        .await
+        .expect("load without namespace");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let kept = load_schema_options(&schema, Some("$scope"), &viewer, &lang)
+        .await
+        .expect("load with namespace");
+    assert!(kept.contains_key("$scope.pick"), "{kept:?}");
 }
 
 #[cfg(feature = "fly")]
@@ -289,7 +310,7 @@ async fn repeater_select_options_async_loads_on_empty_form_and_resolves_for_ever
 
     let viewer = Viewer::anonymous();
     let lang = Language::default();
-    let loaded = load_schema_options(&schema, &viewer, &lang)
+    let loaded = load_schema_options(&schema, None, &viewer, &lang)
         .await
         .expect("empty form must still collect repeater template async_options");
     assert!(loaded.contains_key("items.*.game_id"), "{loaded:?}");

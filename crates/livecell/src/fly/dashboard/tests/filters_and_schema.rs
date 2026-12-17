@@ -176,6 +176,41 @@ async fn dashboard_global_filters_refresh_all_widgets_including_table_widget() {
     assert!(page.html().contains("acme:2026-01-01..2026-01-31"));
 }
 
+struct AsyncFilterDashboard;
+
+impl DashboardContract for AsyncFilterDashboard {
+    fn localized_label(_page: &impl PageLanguage) -> String {
+        "Report".to_owned()
+    }
+
+    fn filters_schema(&self) -> Option<Schema> {
+        Some(Schema::new().component(
+            crate::sdui::Select::make("$dashboard_filters.target").options_async(|_| async {
+                Ok(vec![crate::sdui::SelectOption::new("t1", "Target One")])
+            }),
+        ))
+    }
+
+    fn widgets(&self) -> DashboardWidgets {
+        DashboardWidgets::new()
+    }
+}
+
+#[tokio::test]
+async fn dashboard_filter_select_options_async_are_loaded_on_mount() {
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(Open(AtomicBool::new(true))))
+        .dashboard("/report", || AsyncFilterDashboard)
+        .register(&runtime)
+        .expect("register report dashboard");
+    let mut page = runtime
+        .test("/admin/report", Viewer::authenticated("alice"))
+        .await
+        .expect("mount report");
+    let html = settled(&mut page).await;
+    assert!(html.contains("Target One"), "{html}");
+}
+
 #[derive(Serialize)]
 struct RegionRow {
     region: &'static str,
