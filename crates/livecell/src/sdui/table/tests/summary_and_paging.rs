@@ -109,9 +109,11 @@ async fn simple_pagination_skips_total_and_renders_only_prev_next() {
     assert!(!state.has_previous_page());
     assert!(state.has_next_page());
 
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &Table::make(&state)
+            .column(TextColumn::make("name"))
+            .render_to_string(),
+    );
 
     assert!(html.contains("data-pagination-mode=\"simple\""), "{html}");
     assert!(html.contains("events_page=2"), "{html}");

@@ -104,7 +104,16 @@ async fn list_merges_subject_with_entity_and_keeps_secondary_filters_addressable
     assert!(html.contains("搜索表名或完整记录标识"), "{html}");
     assert!(html.contains(">系统<"), "{html}");
     let capabilities = table.capabilities();
-    for key in ["kind", "action", "created_at", "actor_id", "request_id"] {
+    for key in [
+        "kind",
+        "action",
+        "created_at_from",
+        "created_at_to",
+        "entity",
+        "subject_id",
+        "actor_id",
+        "request_id",
+    ] {
         assert!(capabilities.allows_filter(key), "{key}");
     }
 }

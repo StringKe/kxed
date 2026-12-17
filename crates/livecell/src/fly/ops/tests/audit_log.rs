@@ -173,7 +173,7 @@ fn detail_page_shows_formatted_change_values() {
 }
 
 #[tokio::test]
-async fn audit_log_table_is_refreshable_and_supports_kind_and_entity_quick_filters() {
+async fn audit_log_table_is_refreshable_and_supports_the_kind_quick_filter() {
     use crate::fly::strip_kx_anchors;
     use crate::sdui::{MemoryRecords, RenderCtx, SchemaComponentExt, TableSort, TableState};
 
@@ -204,10 +204,6 @@ async fn audit_log_table_is_refreshable_and_supports_kind_and_entity_quick_filte
     assert!(html.contains(">刷新</button>"), "{html}");
     assert!(
         html.contains("href=\"/audit?audit_logs_f_kind=entity\""),
-        "{html}"
-    );
-    assert!(
-        html.contains("href=\"/audit?audit_logs_f_entity=user\""),
         "{html}"
     );
     let _ = TableSort::descending("created_at");

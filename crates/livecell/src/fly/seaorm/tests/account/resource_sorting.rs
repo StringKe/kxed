@@ -1,7 +1,7 @@
-//! 内置账户资源（用户、租户、成员）的表头排序能力、默认排序、正反切换与多页游标回归测试。
+//! 内置账户资源（用户、租户、成员）的表头排序能力、默认排序、正反切换与多页翻页回归测试。
 
 use super::pages::{
-    failure, member_with_auth, members_page, next, operator, usernames, users_page,
+    failure, member_with_auth, members_page, operator, usernames, users_page,
     TestAccountAuthorizer, GUARD,
 };
 use super::{fixture, Fixture, PASSWORD};
@@ -75,11 +75,13 @@ pub(super) async fn account_resources_sort_and_paginate(db: &DatabaseConnection)
         .with_per_page(2)
         .with_sort(TableSort::descending("username"));
     let mut user_names = Vec::new();
-    loop {
+    for page_no in 1.. {
+        user_query.set_page(page_no);
         let page = users.list(&op, &user_query).await.unwrap();
         user_names.extend(usernames(&page));
-        let Some(cursor) = next(&page) else { break };
-        user_query.set_cursor(Some(cursor));
+        if page.records().len() < 2 {
+            break;
+        }
     }
     assert_eq!(user_names, ["dave", "carol", "bob", "alice", "alfred"]);
     let bad_user = users
@@ -98,11 +100,13 @@ pub(super) async fn account_resources_sort_and_paginate(db: &DatabaseConnection)
         .with_per_page(2)
         .with_sort(TableSort::descending("name"));
     let mut tenant_ids = Vec::new();
-    loop {
+    for page_no in 1.. {
+        tenant_query.set_page(page_no);
         let page = tenants.list(&op, &tenant_query).await.unwrap();
         tenant_ids.extend(page.records().iter().map(|r| r.key().to_owned()));
-        let Some(cursor) = next(&page) else { break };
-        tenant_query.set_cursor(Some(cursor));
+        if page.records().len() < 2 {
+            break;
+        }
     }
     assert_eq!(tenant_ids, ["globex", "zeta", "beta", "acme"]);
     let bad_tenant = tenants
@@ -121,11 +125,13 @@ pub(super) async fn account_resources_sort_and_paginate(db: &DatabaseConnection)
         .with_per_page(2)
         .with_sort(TableSort::descending("role"));
     let mut role_order = Vec::new();
-    loop {
+    for page_no in 1.. {
+        member_query.set_page(page_no);
         let page = members.list(&acme_admin, &member_query).await.unwrap();
         role_order.extend(usernames(&page));
-        let Some(cursor) = next(&page) else { break };
-        member_query.set_cursor(Some(cursor));
+        if page.records().len() < 2 {
+            break;
+        }
     }
     assert_eq!(role_order, ["dave", "bob", "alfred", "alice"]);
 
@@ -133,11 +139,13 @@ pub(super) async fn account_resources_sort_and_paginate(db: &DatabaseConnection)
         .with_per_page(2)
         .with_sort(TableSort::ascending("username"));
     let mut name_order = Vec::new();
-    loop {
+    for page_no in 1.. {
+        by_name.set_page(page_no);
         let page = members.list(&acme_admin, &by_name).await.unwrap();
         name_order.extend(usernames(&page));
-        let Some(cursor) = next(&page) else { break };
-        by_name.set_cursor(Some(cursor));
+        if page.records().len() < 2 {
+            break;
+        }
     }
     assert_eq!(name_order, ["alfred", "alice", "bob", "dave"]);
     let bad_member = members

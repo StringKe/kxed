@@ -1,7 +1,7 @@
 //! 账户管理页的规则：被降级或跨 guard 的调用者被拒，敏感动作要调用者自己的密码，开通租户走 `TenantsResource`。
 
 use super::pages::{
-    confirmed, failure, first_page, grant_role, member_with_auth, members_page, next, on, operator,
+    confirmed, failure, first_page, grant_role, member_with_auth, members_page, on, operator,
     usernames, users_page, TestAccountAuthorizer,
 };
 use super::{fixture, test_tables, Fixture, PASSWORD, REFERENCES_TABLE};
@@ -284,9 +284,8 @@ pub(super) async fn members_without_an_account_row_do_not_hide_later_pages(
     let admin = member_with_auth(&shared, alice, "acme");
     let first = members.list(&admin, &first_page(1)).await.unwrap();
     assert_eq!(usernames(&first), ["dave"]);
-    assert!(next(&first).is_some());
     let rest = members
-        .list(&admin, &super::pages::after(&first, 1))
+        .list(&admin, &first_page(1).with_page(2))
         .await
         .unwrap();
     assert_eq!(usernames(&rest), ["alice"]);

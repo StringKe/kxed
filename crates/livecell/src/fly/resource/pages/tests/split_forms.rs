@@ -292,8 +292,8 @@ async fn view_page_header_demotes_extra_primary_actions_and_handles_missing_key_
     assert_eq!(
         html.matches("kxed-color-primary kxed-button-filled")
             .count(),
-        1,
-        "only Edit should stay solid primary: {html}"
+        0,
+        "detail header has no solid primary button, Edit is outlined: {html}"
     );
     assert!(html.contains("Publish"), "{html}");
     assert!(html.contains("kxed-button-default"), "{html}");

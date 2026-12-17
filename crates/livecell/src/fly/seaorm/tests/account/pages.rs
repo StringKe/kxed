@@ -147,20 +147,8 @@ pub(super) fn usernames(page: &RecordPage) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn next(page: &RecordPage) -> Option<String> {
-    page.cursors()
-        .and_then(|cursors| cursors.next())
-        .map(str::to_owned)
-}
-
 pub(super) fn first_page(per_page: u32) -> TableQuery {
     MembersResource::table_defaults().with_per_page(per_page)
-}
-
-pub(super) fn after(page: &RecordPage, per_page: u32) -> TableQuery {
-    let mut query = first_page(per_page);
-    query.set_cursor(next(page));
-    query
 }
 
 pub(super) fn failure<T: std::fmt::Debug>(
@@ -233,9 +221,12 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
 
     let first = members.list(&admin, &first_page(2)).await.unwrap();
     assert_eq!(usernames(&first), ["dave", "bob"]);
-    let rest = members.list(&admin, &after(&first, 2)).await.unwrap();
+    // 成员列表按页码分页，第二页靠页码取，不靠游标。
+    let rest = members
+        .list(&admin, &first_page(2).with_page(2))
+        .await
+        .unwrap();
     assert_eq!(usernames(&rest), ["alice"]);
-    assert_eq!(next(&rest), None);
 
     let (own, bob_row, carol_row, dave_row) = (
         ActionTarget::Record(alice),

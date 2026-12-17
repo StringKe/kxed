@@ -54,7 +54,11 @@ async fn groups_follow_first_appearance_with_uncategorized_last_and_badges_show_
         html.find(needle)
             .unwrap_or_else(|| panic!("missing {needle} in {html}"))
     };
-    let (login, billing, other) = (at(">Login</h2>"), at(">Billing</h2>"), at(">Other</h2>"));
+    let (login, billing, other) = (
+        at("-->Login<!--/kx:t--></h2>"),
+        at("-->Billing<!--/kx:t--></h2>"),
+        at("-->Other<!--/kx:t--></h2>"),
+    );
     assert!(login < billing && billing < other, "{html}");
     assert!(login < at("data-feature=\"d-login\"") && at("data-feature=\"d-login\"") < billing);
     assert!(billing < at("data-feature=\"e-billing\"") && at("data-feature=\"e-billing\"") < other);

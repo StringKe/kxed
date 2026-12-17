@@ -170,7 +170,7 @@ async fn delete_uses_a_modal_on_rows_and_record_headers() {
 
 /// 没写变体的行内资源动作取行内位置默认（小号 subtle，颜色不变），删除触发显式写了灰色 subtle；页头删除显式描边。
 #[tokio::test]
-async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
+async fn row_operations_default_to_small_subtle_and_header_delete_folds_as_danger() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);
     // 第 1 行平铺「查看」与动作、删除收进「More」；第 2 行只有「查看」，删除平铺在行尾。
@@ -206,14 +206,10 @@ async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
     assert!(delete.contains("kxed-color-danger"), "{delete}");
     assert!(delete.contains("data-kxed-size=\"compact-xs\""), "{delete}");
 
+    // 编辑页头的删除收进「More」，菜单项仍是危险色。
     let edit = header(&mount(&notes, "/notes/1/edit", None).await);
-    let delete = edit
-        .split("<button")
-        .map(|rest| &rest[..rest.find('>').unwrap_or(rest.len())])
-        .find(|tag| tag.contains("kxed-button-outline"))
-        .expect("header delete");
-    assert!(delete.contains("kxed-color-danger"), "{delete}");
-    assert!(delete.contains("kxed-button-outline"), "{delete}");
+    let (_, folded) = split_more(&edit);
+    assert!(folded.contains("kxed-color-danger"), "{edit}");
 }
 
 #[tokio::test]

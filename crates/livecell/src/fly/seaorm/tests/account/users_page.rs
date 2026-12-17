@@ -1,7 +1,7 @@
 //! 内置用户管理页经公开的 `ResourceContract` 方法驱动：只对运维租户里的运维角色开放，调用者不能对自己停用、重置或删除，搜索时按用户名翻页，删除后撤销被删账户的认证记录；运维角色为空或与 `TenantRoles` 里的角色同名时页面建不出来。
 
 use super::pages::{
-    after, confirmed, failure, first_page, member_with_auth, next, on, operator, usernames,
+    confirmed, failure, first_page, member_with_auth, on, operator, usernames,
     users_page_recording, TestAccountAuthorizer,
 };
 use super::{fixture, source, Fixture, PASSWORD};
@@ -51,7 +51,10 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     assert_eq!(usernames(&all), ["dave", "carol", "bob", "alice"]);
     let first = pages.list(&operator, &first_page(3)).await.unwrap();
     assert_eq!(usernames(&first), ["dave", "carol", "bob"]);
-    let rest = pages.list(&operator, &after(&first, 3)).await.unwrap();
+    let rest = pages
+        .list(&operator, &first_page(3).with_page(2))
+        .await
+        .unwrap();
     assert_eq!(usernames(&rest), ["alice"]);
     let searched = first_page(10).with_search(" DA");
     let searched = pages.list(&operator, &searched).await.unwrap();
@@ -109,27 +112,22 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     let taken = json!({"username": "erin", "password": PASSWORD});
     let taken = pages.create(&operator, &taken).await;
     assert_eq!(failure(taken), on(ResourceErrorKind::Conflict, "username"));
-    // 默认按 id 倒序翻页，显式切到用户名升序时游标是上一页最后一个用户名。
+    // 默认按 id 倒序按页码翻页，显式切到用户名升序时顺序随之改变。
     let ernie = json!({"username": "ernie", "password": PASSWORD});
     pages.create(&operator, &ernie).await.unwrap();
-    let mut default_search = first_page(1).with_search("er");
-    let first_by_id = pages.list(&operator, &default_search).await.unwrap();
+    let by_id = first_page(1).with_search("er");
+    let first_by_id = pages.list(&operator, &by_id).await.unwrap();
     assert_eq!(usernames(&first_by_id), ["ernie"]);
-    default_search.set_cursor(next(&first_by_id));
-    let rest_by_id = pages.list(&operator, &default_search).await.unwrap();
+    let rest_by_id = pages.list(&operator, &by_id.with_page(2)).await.unwrap();
     assert_eq!(usernames(&rest_by_id), ["erin"]);
-    assert_eq!(next(&rest_by_id), None);
 
-    let mut query = first_page(1)
+    let by_name = first_page(1)
         .with_search("er")
         .with_sort(TableSort::ascending("username"));
-    let first = pages.list(&operator, &query).await.unwrap();
+    let first = pages.list(&operator, &by_name).await.unwrap();
     assert_eq!(usernames(&first), ["erin"]);
-    assert_eq!(next(&first).as_deref(), Some("erin"));
-    query.set_cursor(next(&first));
-    let rest = pages.list(&operator, &query).await.unwrap();
+    let rest = pages.list(&operator, &by_name.with_page(2)).await.unwrap();
     assert_eq!(usernames(&rest), ["ernie"]);
-    assert_eq!(next(&rest), None);
 
     let own = pages
         .run_action(

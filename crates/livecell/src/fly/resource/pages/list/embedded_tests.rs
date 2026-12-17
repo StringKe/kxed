@@ -208,7 +208,7 @@ async fn embedded_relation_keeps_the_list_subheading_without_a_second_heading() 
     .unwrap();
 
     let view = rt.test("/projects/1", Viewer::anonymous()).await.unwrap();
-    let html = view.html();
+    let html = crate::fly::strip_kx_anchors(view.html());
     assert!(
         html.contains("<p class=\"kxed-resource-page-subheading\">Notes kept on this project</p>"),
         "{html}"

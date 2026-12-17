@@ -107,7 +107,7 @@ async fn row_actions_header_label_is_visually_hidden() {
         .row_actions_label("Ops")
         .row_actions(Schema::new().component(Button::make("Edit")))
         .column(TextColumn::make("id"));
-    let html = RenderCtx::new("p", 0).render_to_string(table);
+    let html = crate::sdui::strip_kx_anchors(&RenderCtx::new("p", 0).render_to_string(table));
     assert!(
         html.contains("<span class=\"kxed-sr-only\">Ops</span></th>"),
         "{html}"
