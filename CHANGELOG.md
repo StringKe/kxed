@@ -6,7 +6,7 @@
 
 ### 新增
 
-- **横向滚动的表格也能随页面滚动吸顶表头（`kxed-livecell`：`sdui::table`）**。`Table::sticky_header()` 现在对 `scroll_x`、`min_width`、固定列与窄屏溢出的表格同样生效：表头整体贴在页面顶部，Panel 内缺省停在顶栏下沿（`--kxed-topbar-height`），`sticky_header_offset(css)` 可改写；横向滚动时表头与表体逐列对齐，固定列表头格压在交汇处，窄屏固定列退回正常流时表头照样吸顶。默认仍关闭，`max_height` 表格仍在自己的滚动区里吸顶，`stacked_on_narrow()` 转成卡片后不吸顶。页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`），不支持的浏览器里表头随页面滚走；Panel 默认吸顶也收进同一条件，不再在这类浏览器里把表头按顶栏高度下推、压住首行。
+- **横向滚动的表格也能随页面滚动吸顶表头（`kxed-livecell`：`sdui::table`）**。`Table::sticky_header()` 现在对 `scroll_x`、`min_width`、固定列与窄屏溢出的表格同样生效：表头整体贴在页面顶部，Panel 内缺省停在顶栏下沿（`--kxed-topbar-height`），`sticky_header_offset(css)` 可改写；横向滚动时表头与表体逐列对齐，固定列表头格压在交汇处，窄屏固定列退回正常流时表头照样吸顶。Panel 外默认关闭，Panel 内 48rem 以上默认开启，`max_height` 表格仍在自己的滚动区里吸顶，`stacked_on_narrow()` 转成卡片后不吸顶。页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`），不支持的浏览器里表头随页面滚走；Panel 默认吸顶也收进同一条件，不再在这类浏览器里把表头按顶栏高度下推、压住首行。
 - **`Popconfirm` 可指定面板宽度（`kxed-livecell`：`sdui::overlay`）**。新增 `Popconfirm::width("20rem")`，只放行数字加单位的 CSS 长度，设置后不再受默认最小宽度约束。
 - **`Group` 可带悬停说明与最大宽度（`kxed-livecell`：`sdui::layouts`）**。新增 `Group::title(text)` 输出 `title` 属性，`Group::max_width("24rem")` 写入 `max-width`，只放行数字加单位的 CSS 长度。
 - **`Image` 放行 `data:image/` 地址（`kxed-livecell`：`sdui::media`、`url`）**。新增 `url::is_safe_img_src`，`Image` 的 `src` 在 `is_safe_href` 之外放行 `data:image/`（含 SVG），其他 `data:` 仍拒绝；应用 CSP 须允许 `img-src data:`。
@@ -252,6 +252,7 @@
 
 ### 变更
 
+- **Panel 里的表格默认吸顶表头，`max_height` 表格的固定列表头格不再被盖住（`kxed-livecell`：`sdui::table`）**。Panel 内所有表格在 48rem 以上默认把表头吸在顶栏下沿，横向滚动与带固定操作列的表格不再需要显式调用 `sticky_header()`；Panel 外与窄屏仍按 `sticky_header()` 开启，`max_height` 表格仍在自己的滚动区里吸顶。设了 `max_height` 的表格横向滚动时，起始侧固定列的表头格会被滑过的普通表头格盖住，现在固定列表头格恢复在普通表头格之上。
 - **Livecell 二次确认按风险等级选用组件，内置删除与清除改用 Modal 确认（`kxed-livecell`：`fly`）**。可轻易撤销的低风险操作用 `Popconfirm`，破坏性、不可撤销或需要填内容的操作用 Modal 确认，规则写在 SDUI-LAYOUT.md「二次确认的选用」。列表行、详情与编辑页头的删除，以及死信「清除」的行内确认由气泡改为 Modal，确认键仍是危险色；`PageHeader::delete` 的类型随之由 `Popconfirm` 改为 `Action`。重放、暂停与恢复、移出成员保持气泡。
 - **Fly 顶栏「应用启动器」改名「工作台」（`kxed-livecell`：`fly`、`sdui`）**。这个入口只链到 Hub 根地址，不是应用列表；顶栏按钮、窄屏抽屉底部入口与应用切换器底部链接的图标由 9 点网格改为主页图标，文案由「应用启动器」改为「工作台」（en `Workspace`）。i18n 键 `fly-app-launcher`、`fly-app-launcher-open` 改名为 `fly-workspace`、`fly-workspace-open`，覆盖了旧键的应用改用新键。`Layout::app_launcher(url, label)` 传入的 `label` 照旧优先。表格筛选文档新增布局选用规则：筛选条件超过 3 个或查询大表用 `FiltersLayout::Query`，其余用 `FiltersLayout::Panel`。
 - **Livecell 内置动作按风险定按钮颜色（`kxed-livecell`、`kxed-plugins`：`fly`、`cron_ops`、`notify_ops`）**。不可恢复用 `Color::Danger`，可恢复的状态切换或立即触发外部动作用 `Color::Warning`，普通确认用主色，查看类用中性色，不用成功绿表示动作。内置动作改为 Warning 的有：死信与通知死信的「重放」（行内与批量，此前中性或默认）、队列与 Cron 的「恢复」、Cron 的「立即执行」、用户管理的「启用」、成员的「移出」（此前 Danger）、回收站的「恢复」（行内与批量，此前中性）。规则与确认组件合并在 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」。

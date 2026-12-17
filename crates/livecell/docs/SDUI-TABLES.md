@@ -290,7 +290,7 @@ fn feed(source: SharedRecordSource) {
 
 - **区域顺序与吸顶**
   - 自上而下依次为查询表单、工具条（起始侧 `kxed-table-toolbar-search` 放搜索与筛选，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置）、生效筛选条、批量操作条、表格（带键盘可聚焦横向滚动区，由 `caption` 提供可访问名）与分页条。
-  - Panel 内未设 `scroll_x`、`min_width`、`max_height` 与固定列的表格在 48rem 以上自动将表头吸顶于顶栏下方；横向滚动的表格与窄屏用 `sticky_header()` 开启，`max_height` 表格在自己的滚动区里吸顶。
+  - Panel 内的表格（含 `scroll_x`、`min_width` 与固定列）在 48rem 以上默认将表头吸顶于顶栏下方；Panel 外与窄屏用 `sticky_header()` 开启，`max_height` 表格在自己的滚动区里吸顶，固定列表头格压在滑过的表头格之上。
 - **顶部筛选标签**
   - `Table::filter_tabs(FilterTabs)` 渲染标签栏，`TableState::declare_tabs` 登记标签键与附加筛选（每次登记整体替换，标签组可动态生成）。
   - 切换标签写 URL 的 `tab` 并重置分页，默认保留当前筛选。

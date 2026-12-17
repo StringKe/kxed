@@ -69,13 +69,12 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
     .kxed-table[data-sticky-page][data-stack="narrow"] > .kxed-table-head { position: static; }
   }
 
-  /* Panel 里没有横向滚动区的表格默认吸在顶栏下沿；窄屏不吸顶，留给 sticky_header() 显式开启。 */
+  /* Panel 里的表格（含横向滚动与固定列）默认吸在顶栏下沿；窄屏不吸顶，留给 sticky_header() 显式开启。 */
   @media (min-width: 48rem) {
-    .kxed-panel .kxed-table-scroll:not([data-overflow="auto"]) > .kxed-table > .kxed-table-head .kxed-table-header-cell {
+    .kxed-panel .kxed-table:not([data-sticky-head]) > .kxed-table-head {
       position: sticky;
       top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
       z-index: calc(var(--kxed-z-sticky) + 2);
-      background: var(--kxed-table-head-bg);
     }
   }
 }
@@ -90,7 +89,8 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   box-shadow: -6px 0 12px -8px var(--kxed-table-sticky-shadow);
 }
 [dir="rtl"] .kxed-table-scroll[data-kxed-scroll-end="true"] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) { box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow); }
-.kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) { z-index: calc(var(--kxed-z-sticky) + 3); background: var(--kxed-table-head-bg); }
+.kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]),
+.kxed-table[data-sticky-head] > .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) { z-index: calc(var(--kxed-z-sticky) + 3); background: var(--kxed-table-head-bg); }
 
 /* 展开浮层或菜单时始终抬高当前固定格，防止被 DOM 靠后行的 position: sticky 固定格层叠上下文压住，层级仍低于顶栏。 */
 .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(
