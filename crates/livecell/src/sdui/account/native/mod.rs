@@ -6,7 +6,7 @@ mod workspace;
 pub use input::AccountInput;
 pub use page::{AccountNavItem, AccountPage};
 
-use crate::hooks::AccountHook;
+use crate::hooks::{AccountHook, HookPayload, RenderHookCtx};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
@@ -84,10 +84,27 @@ impl AccountForm {
         self
     }
 
+    /// 在 `AccountHook` 槽位里渲染与内置账户卡片同标记的表单卡片（`section.kxed-account-card`），原生 POST 到 `action` 并带 CSRF；CSRF 与语言取自 hook 上下文。
+    /// `key` 区分同页的多张卡片，参与 `id` 与字段 id 的生成，须在页面内唯一。
+    /// 在 `AccountHook` 以外的槽位调用会 panic。
+    pub fn render_card_to(&self, key: &str, hook: &RenderHookCtx<'_>, sink: &mut RenderSink<'_>) {
+        let HookPayload::Account { csrf, .. } = *hook.payload() else {
+            panic!("AccountForm::render_card_to 只能在 AccountHook 槽位里调用");
+        };
+        let lang = hook.locale().to_string();
+        let id = format!("kxed-account-card-{key}");
+        view! {
+            <section class="kxed-account-card" id={&id}>
+                {Lazy::new(|s| self.render_to(csrf, key, &lang, None, s))}
+            </section>
+        }
+        .render_to(sink);
+    }
+
     pub(super) fn render_to(
         &self,
         csrf: &str,
-        index: usize,
+        index: &str,
         lang: &str,
         hook_view: Option<hooks::AccountHookView<'_>>,
         sink: &mut RenderSink<'_>,
@@ -166,7 +183,12 @@ impl SchemaComponent for FormBlockNode {
         let hook_view = ctx
             .render_ctx()
             .map(|r| hooks::AccountHookView::new(r, &self.base, &self.csrf));
-        self.form
-            .render_to(&self.csrf, self.index, &self.lang, hook_view, sink);
+        self.form.render_to(
+            &self.csrf,
+            &self.index.to_string(),
+            &self.lang,
+            hook_view,
+            sink,
+        );
     }
 }

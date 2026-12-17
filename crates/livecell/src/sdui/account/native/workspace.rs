@@ -58,7 +58,7 @@ fn render_block(
     sink: &mut RenderSink<'_>,
 ) {
     match block {
-        AccountBlock::Form(form) => form.render_to(csrf, index, lang, hook_view, sink),
+        AccountBlock::Form(form) => form.render_to(csrf, &index.to_string(), lang, hook_view, sink),
         AccountBlock::Card(_, view) | AccountBlock::Content(view) => view.render_to(sink),
     }
 }

@@ -500,6 +500,8 @@ fn tax_id() -> TextInput {
 | `AccountPage` | 原生账户页：`document(csrf)` 注入令牌。支持 `brand`、`Layout::theme_script()`、`headless()`、`user` 与 `workspace` + `card(label, html)` |
 | `AccountForm` / `AccountInput` | 组装原生 POST 表单与字段，`AccountInput` 区分 `new_password`、`current_password`（默认带可访问显隐切换）、`checkbox`、`helper` 与 `error` |
 
+- **账户页 hook 里的表单卡片** `AccountHook` 槽位的渲染闭包里调用 `AccountForm::render_card_to(key, hook, sink)`，输出与内置账户卡片同标记的 `section.kxed-account-card`，表单原生 POST 到 `AccountForm::new` 给的 action，CSRF 与语言取自 hook 上下文。`key` 在页面内须唯一，用于生成卡片与字段 id；非 `AccountHook` 槽位调用会 panic。
+
 - **运维找回边界** 框架不内置邮件发送通道，不提供邮件重置密码或邮件 MFA。Fly 应用可通过运维命令 `fly user password` 与 `fly totp reset` 重置凭证，详见 [Fly 账户运维命令](FLY.md#账户运维命令)。
 
 ## 表单和动作状态

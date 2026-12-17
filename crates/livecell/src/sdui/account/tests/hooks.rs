@@ -184,3 +184,38 @@ fn user_menu_renders_shell_profile_before_and_after_hooks() {
     let items = html.find("kxed-user-menu-items").expect("user menu items");
     assert!(before < header && header < after && after < items);
 }
+
+#[test]
+fn hook_renders_form_card_with_builtin_markup_and_csrf() {
+    let mut registry = RenderHookRegistry::new();
+    registry.add(RenderHookRegistration::new(
+        AccountHook::PageAfter,
+        |hook, sink| {
+            AccountForm::new("/account/rename", "Save")
+                .heading("Rename")
+                .input(AccountInput::text("username", "Username", "alice").required())
+                .render_card_to("rename", hook, sink)
+        },
+    ));
+    let ambient = HookAmbient::new().with_account_page(HookAccountPageKind::Login);
+    let runtime = RenderHookRuntime::new(&registry, ambient);
+    let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
+    let html = AccountPage::new("Account").document_with_ctx(
+        &Layout::new(),
+        "csrf-9",
+        true,
+        &ctx,
+        "/account",
+    );
+
+    for needle in [
+        "class=\"kxed-account-card\" id=\"kxed-account-card-rename\"",
+        "action=\"/account/rename\"",
+        "name=\"csrf\" value=\"csrf-9\"",
+        "kxed-field",
+        "kxed-required",
+        "name=\"username\"",
+    ] {
+        assert!(html.contains(needle), "{needle}: {html}");
+    }
+}
