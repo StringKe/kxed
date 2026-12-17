@@ -108,7 +108,8 @@ test('tabs move focus with arrows, switch on Enter into the URL and close on Del
 })
 
 test('spoiler expands and collapses the clipped body', async () => {
-  const opened = await open(browser, '/widgets', LIGHT)
+  // 文案断言英文，locale 不跟随本机语言。
+  const opened = await open(browser, '/widgets', { ...LIGHT, locale: 'en' })
   await within(opened, async (page) => {
     const toggle = page.locator('.kxed-spoiler-toggle')
     const clipped = () => page.locator('.kxed-spoiler-body').evaluate((body) => body.classList.contains('kxed-spoiler-clipped'))

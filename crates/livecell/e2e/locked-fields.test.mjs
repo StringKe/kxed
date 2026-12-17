@@ -69,17 +69,18 @@ test('locked collections offer no collection buttons and large fields grow their
     })
     assert.equal(large.action.font, large.input.font, 'repeater buttons take the large font size')
     assert.equal(large.reveal.font, large.input.font, 'the reveal key takes the large font size')
-    assert.ok(large.action.height > 28 && large.reveal.height > 28, `inline buttons grow with the lg field: ${JSON.stringify(large)}`)
+    // 档位已改名：md 字段的条目图标键比字段高一档为 34px（默认 sm 字段为 28px），密码显示键取 md 的 28px（sm 为 26px）。
+    assert.ok(large.action.height > 28 && large.reveal.height > 26, `inline buttons grow with the lg field: ${JSON.stringify(large)}`)
   })
 })
 
-// 只读的 TextInput、MarkdownEditor 与 RichText 同取 --kxed-readonly 底，禁用的三者同取 --kxed-disabled 底；编辑器的工具栏按钮两种都不可点。
+// 只读的 TextInput、MarkdownEditor 与 RichText 照 Mantine 与可编辑同底（只隐藏插入光标），禁用的三者同取 --kxed-disabled 底；编辑器的工具栏按钮两种都不可点。
 test('readonly and disabled text, markdown and rich text fields share one locked look per state', async () => {
   await within(await open(browser, PATH, LIGHT), async (page) => {
     const background = (name, shell) => computed(page.locator(`[data-livecell-field="${name}"] ${shell}`), 'background-color')
-    const readonly = await tokenColor(page, '--kxed-readonly')
+    const readonly = await tokenColor(page, '--kxed-surface')
     const disabled = await tokenColor(page, '--kxed-disabled')
-    assert.notEqual(readonly, await tokenColor(page, '--kxed-surface'), 'readonly differs from an editable shell')
+    assert.notEqual(readonly, disabled, 'disabled differs from an editable shell')
     for (const [name, shell, expected] of [
       ['frozen_code', '.kxed-input-wrap', readonly],
       ['frozen_notes', '.kxed-markdown-wrap', readonly],
@@ -140,13 +141,15 @@ test('readonly checkbox, switch, select, radio, slider and color picker ignore c
     }
     assert.equal(await computed(page.locator('[data-livecell-field="frozen_status"] .kxed-select-trigger'), 'opacity'), '1', 'the readonly select text is not dimmed like a disabled one')
     assert.equal(await computed(page.locator('#frozen_tier-1'), 'background-color'), await tokenColor(page, '--kxed-readonly'))
-    assert.equal(await computed(page.locator('[data-livecell-field="frozen_status"] .kxed-select-trigger'), 'background-color'), await tokenColor(page, '--kxed-readonly'))
-    assert.equal(await computed(page.locator('[data-livecell-field="frozen_color"] .kxed-input-wrap'), 'background-color'), await tokenColor(page, '--kxed-readonly'))
+    // 选择器触发器与取色输入框的只读底照 Mantine 与可编辑相同。
+    assert.equal(await computed(page.locator('[data-livecell-field="frozen_status"] .kxed-select-trigger'), 'background-color'), await tokenColor(page, '--kxed-surface'))
+    assert.equal(await computed(page.locator('[data-livecell-field="frozen_color"] .kxed-input-wrap'), 'background-color'), await tokenColor(page, '--kxed-surface'))
   })
 })
 
 // 只读的关闭 Switch、Slider 底轨与 SegmentedControl 底槽取 --kxed-readonly，开启的轨道与选中指示块保留；两种配色下只读底都不同于禁用底、页面底色与可编辑的关闭轨道和底轨。
 // SegmentedControl 只读只换光标不换底，亮色下只读底槽与可编辑底槽同为 gray-1，所以底槽不比可编辑；只读底与 subtle 同档，也不比。
+// 暗色下 Switch 关闭轨道照 Mantine 取 dark-5，与 --kxed-readonly 同值，所以暗色的关闭轨道也不比可编辑。
 test('readonly switch, slider and segmented control take the readonly fill and keep their selected state', async () => {
   for (const mode of [LIGHT, DARK]) {
     await within(await open(browser, PATH, mode), async (page) => {
@@ -164,7 +167,7 @@ test('readonly switch, slider and segmented control take the readonly fill and k
         ['off switch track', await track('#frozen_muted'), await track('#draft_muted'), await track('#archived_muted')],
         ['slider rail', await rail('#frozen_volume'), await rail('#draft_volume'), await rail('#archived_volume', '--kxed-slider-track')],
       ]) {
-        if (what !== 'segmented groove') assert.notEqual(locked, editable, `${mode.name}: the readonly ${what} differs from an editable one`)
+        if (what !== 'segmented groove' && !(what === 'off switch track' && mode === DARK)) assert.notEqual(locked, editable, `${mode.name}: the readonly ${what} differs from an editable one`)
         assert.notEqual(locked, disabled, `${mode.name}: the readonly ${what} differs from a disabled one`)
       }
       for (const token of ['--kxed-body', '--kxed-surface']) {

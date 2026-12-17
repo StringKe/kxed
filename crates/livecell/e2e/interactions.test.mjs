@@ -262,7 +262,7 @@ test('theme switch writes the preference and repaints the page dark', async () =
     const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
     const light = await background()
     await page.locator('.kxed-theme-switch-trigger').click()
-    await page.getByRole('menuitem', { name: 'Dark' }).click()
+    await page.getByRole('menuitemradio', { name: 'Dark' }).click()
     assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-kxed-theme')), 'dark')
     assert.notEqual(await background(), light)
   })
@@ -278,7 +278,7 @@ test('mobile panel sidebar toggles its expanded state', async () => {
 })
 
 test('private topic page rejects an anonymous visitor', async () => {
-  const context = await browser.newContext()
+  const context = await browser.newContext({ locale: 'en' })
   try {
     const response = await (await context.newPage()).goto(baseUrl() + '/private')
     assert.equal(response?.status(), 403)
