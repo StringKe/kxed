@@ -85,19 +85,16 @@ pub(in crate::livecell::fly::http) fn sign_in_again_with_scheme(
     scheme: Option<kxed_core::RequestScheme>,
 ) -> Response {
     let excluded = accounts.account_routes();
-    let local_target = return_to.map(|raw| {
-        crate::auth::return_path(raw, &excluded)
-            .unwrap_or("/")
-            .to_owned()
-    });
+    let valid_local = return_to.and_then(|raw| crate::auth::return_path(raw, &excluded));
     let sso = accounts.effective_sso();
     if sso.enabled && sso.login_url.is_some() {
         let Some(resolved_login_url) = sso.resolve_login_url(headers, scheme) else {
             let words = Words::negotiate(accounts, headers);
             return invalid_redirect_response(accounts, &words);
         };
-        let next = local_target.map(|local_path| {
-            let expanded = sso.expand_next(&local_path, headers, scheme);
+        let next = return_to.map(|_| {
+            let local_path = valid_local.unwrap_or("/");
+            let expanded = sso.expand_next(local_path, headers, scheme);
             // 跨站 SSO 登录页下未通过当前 Host 校验而未能展开为同 Host URL 时，回落到 `/` 防止相对路径错跳到 Hub。
             if !resolved_login_url.starts_with('/') && expanded.starts_with('/') {
                 "/".to_owned()
@@ -114,7 +111,7 @@ pub(in crate::livecell::fly::http) fn sign_in_again_with_scheme(
             }
         };
     }
-    let target = match local_target.as_deref() {
+    let target = match valid_local {
         Some(path) => accounts.sign_in_url(path),
         None => accounts.login_path(),
     };
