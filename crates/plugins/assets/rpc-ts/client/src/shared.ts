@@ -171,7 +171,7 @@ export async function* sseFrames(response: Response): AsyncGenerator<Frame> {
         }
         split = buffer.indexOf('\n\n')
       }
-      let chunk: ReadableStreamReadResult<Uint8Array>
+      let chunk: Awaited<ReturnType<typeof reader.read>>
       try {
         chunk = await reader.read()
       } catch (error) {

@@ -229,6 +229,41 @@ jobs:
       - name: Dry-run topological alpha packaging
         run: cargo xtask publish --alpha --dry-run
 
+  rpc-ts-client:
+    name: Verify RPC TS Client
+    needs: fast-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: crates/plugins/assets/rpc-ts/client/package-lock.json
+
+      - name: Install dependencies
+        working-directory: crates/plugins/assets/rpc-ts/client
+        run: npm ci
+
+      - name: Check Bun/DOM TypeScript compatibility matrix
+        working-directory: crates/plugins/assets/rpc-ts/client
+        run: npm run typecheck:matrix
+
+      - name: Check formatting, lint, tests, and bundle
+        working-directory: crates/plugins/assets/rpc-ts/client
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/vp check
+          ./node_modules/.bin/vp test run
+          ./node_modules/.bin/vp run bundle
+
+      - name: Verify embedded client.js bundle is up to date
+        run: git diff --exit-code crates/runtime/assets/procedure/client.js
+
   ci-summary:
     name: CI Fast Summary
     if: always()
@@ -242,6 +277,7 @@ jobs:
       - test-facade-smoke
       - test-examples-workspace
       - packaging-dry-run
+      - rpc-ts-client
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -256,6 +292,7 @@ jobs:
           RESULT_TEST_FACADE_SMOKE: ${{ needs.test-facade-smoke.result }}
           RESULT_TEST_EXAMPLES_WORKSPACE: ${{ needs.test-examples-workspace.result }}
           RESULT_PACKAGING_DRY_RUN: ${{ needs.packaging-dry-run.result }}
+          RESULT_RPC_TS_CLIENT: ${{ needs.rpc-ts-client.result }}
         run: |
           set -euo pipefail
 
@@ -269,6 +306,7 @@ jobs:
             "test-facade-smoke:RESULT_TEST_FACADE_SMOKE"
             "test-examples-workspace:RESULT_TEST_EXAMPLES_WORKSPACE"
             "packaging-dry-run:RESULT_PACKAGING_DRY_RUN"
+            "rpc-ts-client:RESULT_RPC_TS_CLIENT"
           )
 
           failed=0

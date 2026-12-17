@@ -8,10 +8,12 @@
   "scripts": {
     "build": "vp run bundle",
     "check": "vp check",
-    "test": "vp test"
+    "test": "vp test",
+    "typecheck:matrix": "tsc --noEmit -p tests/tsconfig.dom.json && tsc --noEmit -p tests/tsconfig.bun.json && tsc --noEmit -p tests/tsconfig.bun-dom.json"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "bun-types": "1.4.5",
     "typescript": "7.0.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
     "vite-plus": "1.6.0"
