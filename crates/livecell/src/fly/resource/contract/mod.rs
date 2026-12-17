@@ -5,8 +5,8 @@ mod projection;
 
 use super::procedures::{self as slots, slot_write, ResourceProcedures};
 use super::{
-    ActionTarget, EmbeddedRelation, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes,
-    SecretRevealStore,
+    ActionTarget, EmbeddedRelation, RecordHeading, ResourceAccess, ResourceAction, ResourceError,
+    ResourceRoutes, SecretRevealStore,
 };
 use crate::hooks::{RenderHookCtx, ResourceHook};
 use crate::sdui::infolist::Infolist;
@@ -52,10 +52,13 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn icon() -> Option<PreEscaped<String>> {
         None
     }
-    /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；
-    /// 默认依次回退记录里的 `name` / `title` / `label` / `key_field` 非空文本，均缺失时回退按 page 语言的 `localized_label`。
+    /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；默认依次回退记录里的 `name` / `title` / `label` / `key_field` 非空文本，均缺失时回退按 page 语言的 `localized_label`。
     fn record_label(record: &Value, page: &impl PageLanguage) -> String {
         projection::default_record_label::<Self>(record, page)
+    }
+    /// 详情页标题旁的状态徽标与标题下的副标题，取自这条记录；缺省两者都没有。
+    fn record_heading(_record: &Value, _page: &impl PageLanguage) -> RecordHeading {
+        RecordHeading::default()
     }
     /// 记录里承载身份的字段名。列表页按它拼行链接，因此必须与 `Self::Id` 的文本形式一致。
     fn key_field() -> &'static str {
@@ -153,8 +156,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn edit_dehydrator(&self) -> Dehydrator {
         Dehydrator::from_schema(self.edit_form())
     }
-    /// 编辑页回显与刷新用的记录投影：默认合并 `record_value(record)` 与 `self.edit_form()` 声明的字段，
-    /// 保证覆写 `edit_form(&self)` 新增的字段在编辑页加载与保存后刷新时都能正确回显。
+    /// 编辑页回显与刷新用的记录投影：默认合并 `record_value(record)` 与 `self.edit_form()` 声明的字段，保证覆写 `edit_form(&self)` 新增的字段在编辑页加载与保存后刷新时都能正确回显。
     fn edit_record_value(&self, record: &Self::Record) -> Value {
         projection::default_edit_record_value(self, record)
     }
@@ -168,8 +170,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         record: &Self::Record,
     ) -> impl Future<Output = Value> + Send {
-        let projected = Self::record_value(record);
-        async move { projected }
+        std::future::ready(Self::record_value(record))
     }
     /// 一条记录的身份；默认取 `record_value` 里 `key_field` 的文本再按 `FromStr` 解析，`key_field` 必须与 `Self::Id` 的文本形式一致。
     fn record_id(record: &Self::Record) -> Self::Id {

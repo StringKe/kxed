@@ -1,14 +1,15 @@
 //! 用户管理页的表格、表单、详情与动作声明；这里只决定呈现，能不能用由 `UsersResource` 按调用者重新判定。
 
 use super::super::{
-    current_password_field, id_column, id_entry, status_entry, username_column, username_entry,
+    current_password_field, id_column, id_entry, status_column, status_entry, username_column,
+    username_entry,
 };
 use crate::fly::account::{AccountRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::{builtin, msg};
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
-    cell_text, ActionToggleColumn, BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule,
-    Schema, Table, TableState, Text, TextColumn, TextEntry, TextInput, Variant,
+    cell_text, BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule, Schema, Section,
+    Surface, Table, TableState, Text, TextEntry, TextInput, Variant,
 };
 use serde_json::{json, Value};
 
@@ -81,23 +82,19 @@ fn name_field(name: &'static str, label: &'static str, hint: &'static str) -> Te
         .trim()
 }
 
+/// 显示名作用户名下的副行，状态只读成徽标；启停留在行「更多」与详情页的动作里。
 pub(super) fn table(state: &TableState) -> Table {
-    let status = ActionToggleColumn::make("disabled")
-        .label(msg("fly-users-status"))
-        .state_using(|ctx| !crate::sdui::is_truthy(ctx.get("disabled")))
-        .on_action(ENABLE)
-        .off_action(DISABLE)
-        .on_label(msg("fly-users-active"))
-        .off_label(msg("fly-users-disabled"));
     let two_factor = BadgeColumn::make("totp_enabled")
         .label(msg("fly-users-two-factor"))
         .format_state_using(two_factor_text)
         .color_for("true", Color::Success);
+    let username = username_column()
+        .label(msg("fly-users-username-display-name"))
+        .description_below(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("display_name")));
     Table::make(state)
         .column(id_column().hidden_by_default())
-        .column(username_column())
-        .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
-        .column(status)
+        .column(username)
+        .column(status_column())
         .column(two_factor)
         .searchable()
         .search_placeholder(msg("fly-users-search"))
@@ -112,15 +109,15 @@ pub(super) fn form() -> Schema {
     let display_name = TextInput::make("display_name")
         .label(msg("fly-users-display-name"))
         .helper_text(msg("fly-users-display-name-hint"))
+        .placeholder(msg("fly-users-display-name-placeholder"))
         .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
         .trim();
     let grid = crate::sdui::Grid::make(2).schema(
         Schema::new()
-            .component(name_field(
-                "username",
-                "fly-users-username",
-                "fly-users-username-hint",
-            ))
+            .component(
+                name_field("username", "fly-users-username", "fly-users-username-hint")
+                    .placeholder(msg("fly-users-username-placeholder")),
+            )
             .component(display_name)
             .component(password_field("fly-users-password")),
     );
@@ -129,8 +126,18 @@ pub(super) fn form() -> Schema {
     )
 }
 
+/// 详情正文是一张「用户概览」卡；条目横排，宽屏三列。
+pub(super) fn detail(record: &Value) -> Schema {
+    let overview = Schema::new().component(infolist(record));
+    Schema::new().component(Section::make(msg("fly-users-overview")).schema(overview))
+}
+
 pub(super) fn infolist(record: &Value) -> Infolist {
     Infolist::make(record.clone())
+        .horizontal()
+        .columns(1u8)
+        .columns_md(3u8)
+        .surface(Surface::Plain)
         .entry(id_entry())
         .entry(username_entry())
         .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))

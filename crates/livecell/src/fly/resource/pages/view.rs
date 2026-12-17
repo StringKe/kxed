@@ -168,9 +168,8 @@ impl<R: ResourceContract> ViewPage<R> {
         if self.error.is_some() {
             return page;
         }
-        if let Some(button) = self.copyable.render(page.current_heading(), language) {
-            page = page.status(button);
-        }
+        let copy = self.copyable.render(page.current_heading(), language);
+        page = R::record_heading(&self.record, language).apply(page, copy);
         let mut header = PageHeader::default();
         if self.editable && self.access.allows(ResourceOperation::Update) {
             header.primary = Some(
@@ -217,7 +216,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     }
 
     fn subheading(&self) -> Option<String> {
-        self.page.current_subheading().map(str::to_string)
+        self.chrome().current_subheading().map(str::to_string)
     }
 
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {

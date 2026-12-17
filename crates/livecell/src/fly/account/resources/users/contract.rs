@@ -4,12 +4,12 @@ use super::{UsersResource, SOURCE};
 use crate::fly::account::{AccountError, NewAccount, UserListSort, UserSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
-    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ActionTarget, RecordHeading, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceOperation,
 };
 use crate::sdui::{
-    cell_text, Infolist, Link, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table,
-    TableQuery, TableSort, TableState, Viewer,
+    cell_text, Badge, Color, Infolist, Link, PageLanguage, PreEscaped, Record, RecordPage, Schema,
+    Table, TableQuery, TableSort, TableState, Viewer,
 };
 use serde_json::Value;
 
@@ -55,6 +55,16 @@ impl ResourceContract for UsersResource {
         cell_text(record.get("username"))
     }
 
+    fn record_heading(record: &Value, page: &impl PageLanguage) -> RecordHeading {
+        let (key, color) = match record.get("disabled") {
+            Some(Value::Bool(true)) => ("fly-users-disabled", Color::Danger),
+            _ => ("fly-users-active", Color::Success),
+        };
+        RecordHeading::new()
+            .status(Badge::make(text(page, key, &[])).color(color))
+            .subheading(cell_text(record.get("display_name")))
+    }
+
     fn table(state: &TableState) -> Table {
         presentation::table(state)
     }
@@ -75,6 +85,10 @@ impl ResourceContract for UsersResource {
 
     fn infolist(record: &Value) -> Infolist {
         presentation::infolist(record)
+    }
+
+    fn detail(record: &Value) -> Schema {
+        presentation::detail(record)
     }
 
     fn record_value(record: &Value) -> Value {

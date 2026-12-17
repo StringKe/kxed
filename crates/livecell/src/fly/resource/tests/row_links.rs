@@ -31,6 +31,11 @@ async fn row_links_count_toward_the_row_operation_limit() {
         .filter(|tag| tag.contains("aria-haspopup=") && !tag.contains("role=\"menuitem\""))
         .count();
     assert_eq!((links, links + triggers), (1, 2), "{row}");
+    // 链接与「查看」同一种灰色 subtle 小按钮，不是蓝色文字链接。
+    let href = row.find("href=\"/notes/1/history\"").expect("history link");
+    let tag = &row[row[..href].rfind("<a").expect("link tag")..];
+    let tag = &tag[..tag.find('>').expect("tag end")];
+    assert!(tag.contains("kxed-color-gray"), "{tag}");
     assert_eq!(row.matches("role=\"menuitem\"").count(), 4, "{row}");
     let menu = &row[row.find("kxed-menu-panel").expect("row menu panel")..];
     assert!(!menu.contains("/notes/1/history"), "{row}");

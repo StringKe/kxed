@@ -428,7 +428,7 @@ Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 
 | 资源 | 默认动作 | 示例中的操作范围 |
 | --- | --- | --- |
 | `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员（默认 `id DESC`，支持按 `id`、`username`、`role` 排序）、添加已有用户、改角色和移除成员；使用 `MembersWithRoles` 配置角色选项后，角色列通过 `ActionSelectColumn` 行内切换角色（详情页头保留弹窗入口），移出操作采用就地 `Popconfirm` 确认 |
-| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户；状态列通过 `ActionToggleColumn` 行内开关触发启停（沿用密码复核弹窗，本人行自动禁用），停用、启用、重置密码、重置两步验证和删除均需要再次确认操作者本人的密码 |
+| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户；列表的显示名是用户名下的副行，状态列是只读徽标，启停在行内「更多」与详情页头（本人行不提供）；详情页标题旁显示状态徽标、标题下显示显示名，正文为「用户概览」卡；停用、启用、重置密码、重置两步验证和删除均需要再次确认操作者本人的密码 |
 | `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户（默认 `id ASC`，支持按 `id`、`name` 排序） |
 
 内置账户列表的排序走既有主键、用户名与角色索引。自定义 `AccountAdmin` 无需改动即可编译，覆写 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted` 或 `list_members_in_tenant_sorted` 后即可响应表头排序。
@@ -695,6 +695,7 @@ flowchart LR
   - 每个标签是独立数据范围时加 `reset_filters_on_switch()`，切换标签会清空筛选与搜索，`table_defaults()` 的固定范围保留（见 [SDUI 表格](SDUI.md#表格)）。
   - 标签只是视图，不是权限边界，可见范围仍须在 `list` 里按 viewer 过滤。
 - `access(viewer, None)` 控制列表、新建与回收站。`Some(id)` 控制单行读写、删除与恢复。行权限最多并发检查 8 项。
+- 详情页标题旁的状态徽标与标题下的副标题由 `record_heading(record, page)` 按记录给出（`RecordHeading::new().status(Badge).subheading(text)`），徽标排在复制标题键之前；`ViewPage::subheading` 的静态副标题优先。
 - 从详情进入的编辑页，面包屑的详情一段显示记录名（`record_label`）；记录取不回时保留通用的「{资源} 详情」。关联页的父详情一段不取父记录，仍是通用名。
 - 同时含 Section 与裸字段的表单里，Section 外的字段按 Section 的内边距缩进，左右缘与 Section 内字段对齐。
 - 列表、详情和编辑页可关闭内置删除。403、404、冲突和加载失败分别显示错误页；加载失败只显示固定文案，后端原文进日志。面板内的 404 与 403 结论页标题是页面唯一的 `h1`。无记录与筛选为空都留在表格里：页签、工具条、表头（含操作列）与页头新建照常渲染，表体分别显示「还没有记录」与「无匹配」加清除筛选。
@@ -809,7 +810,7 @@ Select::make("role").options_with(|ctx| {
   - `ActionState::table` 自动读取 `table.claimed_action_names()`；当表格包含 `ActionToggleColumn` 或 `ActionSelectColumn` 时，自动调用 `table.with_row_action_bindings(self.row_action_bindings())` 下发授权、条件显隐、禁用态与触发模式（Direct / Popconfirm / Modal）。
   - 已被列认领且未标 `.also_in_row_actions()` 的 `Record` 动作，以及标记了 `.column_only()` 的 `Record` 动作，自动从列表行尾 `RowActions` 释放（不占用行尾平铺名额；若行尾无其他入口则隐藏操作列）。详情与编辑页头 `PageHeader` 仍显示其中的弹窗与确认动作，开关动作不显示。
 - **列表行尾（`Table::fixed_actions`）**
-  - 当整行点击默认去详情页（`RecordTarget::View`）时，依次排列「查看」->「编辑」-> `ResourceContract::row_links()` 导航链接 -> 剩余已授权 `Record` 动作 -> 内置删除（Modal 确认）。
+  - 当整行点击默认去详情页（`RecordTarget::View`）时，依次排列「查看」->「编辑」-> `ResourceContract::row_links()` 导航链接（与「查看」同为灰色 subtle 按钮）-> 剩余已授权 `Record` 动作 -> 内置删除（Modal 确认）。
   - 超出 3 个或除删除外已有 2 个以上操作时，多余项与删除自动收进 `More` 下拉菜单（窄屏卡片视图下删除始终收进 `More`。`Table::row_action` 自定义控件不计入名额。全表无任何可用行操作时自动隐藏操作列）。
   - 两个阈值用 `ListPage::row_action_layout(RowActionLayout { inline_limit, fold_delete_from })` 调整，默认 `3` 与 `2`。要整列布局一致时，把 `fold_delete_from` 设成 `usize::MAX` 让删除始终平铺，或设成 `0` 让它始终收进 `More`。
 - **页面头部** 依次排列主按钮（新建或编辑）-> 已授权 `Page` / `Record` 动作 -> 删除。超出 3 个时多余动作与删除（`MenuItem::action`，Modal 确认）收进页头 `More` 菜单（`ResourcePage::action` 追加的控件不计入名额）。
