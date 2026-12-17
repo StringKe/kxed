@@ -261,15 +261,16 @@ fn from_marker<'a>(html: &'a str, marker: &str) -> &'a str {
 }
 
 #[tokio::test]
-async fn a_withheld_list_offers_the_way_up_one_level() {
+async fn a_withheld_top_level_list_offers_the_way_back_home() {
     let notes = Notes::seed();
     notes.deny_loads();
     let html = mount(&notes, "/notes", None).await;
     let row = from_marker(&html, "data-state=\"forbidden\"");
     assert!(
-        row.contains("href=\"/\"") && row.contains("Up one level"),
+        row.contains("href=\"/\"") && row.contains("Back to home"),
         "{html}"
     );
+    assert!(!row.contains("Up one level"), "{html}");
 }
 
 #[tokio::test]

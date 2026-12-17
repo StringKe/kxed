@@ -100,7 +100,14 @@ impl<R: ResourceContract> ListPage<R> {
             self.routes.parent(),
             self.account_url.as_deref(),
             self.embedded_namespace.as_deref(),
+            !self.nested && self.embedded_namespace.is_none(),
         )
+    }
+
+    /// 关联页绑定父记录后挂的列表，上一级是父记录页而不是面板首页。
+    pub(crate) fn nested(mut self) -> Self {
+        self.nested = true;
+        self
     }
 
     /// 取不到标签时保留上一次的标签组，由调用方决定报错方式。

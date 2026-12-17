@@ -31,7 +31,7 @@ fn heading(html: &str) -> String {
 }
 
 #[tokio::test]
-async fn a_denied_or_missing_list_offers_the_way_up_one_level() {
+async fn a_denied_top_level_list_offers_the_way_back_home() {
     let notes = Notes::seed();
     notes.set_access(ResourceAccess::none());
     let runtime = runtime_for(&notes);
@@ -43,9 +43,10 @@ async fn a_denied_or_missing_list_offers_the_way_up_one_level() {
     assert!(html.contains("data-status=\"403\""), "{html}");
     let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
     assert!(
-        extra.contains("href=\"/\"") && extra.contains("Up one level"),
+        extra.contains("href=\"/\"") && extra.contains("Back to home"),
         "{html}"
     );
+    assert!(!extra.contains("Up one level"), "{html}");
     // 403 的唯一出路与 404 同为主按钮。
     assert!(extra.contains("kxed-color-primary"), "{html}");
     assert_eq!(heading(html), "Notes");
@@ -110,6 +111,34 @@ async fn a_malformed_owner_offers_the_owner_list() {
         extra.contains("href=\"/projects\"") && extra.contains("Up one level"),
         "{html}"
     );
+}
+
+#[tokio::test]
+async fn a_denied_relation_list_still_offers_the_way_up_one_level() {
+    let runtime = LivecellRuntime::default();
+    RelationPages::new(
+        ResourceRoutes::new("/projects/{project}/notes"),
+        "project",
+        |_: u64| {
+            let notes = Notes::seed();
+            notes.set_access(ResourceAccess::none());
+            notes
+        },
+    )
+    .register(&runtime)
+    .unwrap();
+    let html = runtime
+        .mount("/projects/7/notes", None, Viewer::anonymous())
+        .await
+        .unwrap()
+        .html;
+    assert!(html.contains("data-status=\"403\""), "{html}");
+    let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
+    assert!(
+        extra.contains("href=\"/projects/7\"") && extra.contains("Up one level"),
+        "{html}"
+    );
+    assert!(!extra.contains("Back to home"), "{html}");
 }
 
 fn text_of(html: &str, class: &str) -> String {

@@ -407,6 +407,7 @@
 
 ### 修复
 
+- **Livecell 顶层列表的 403 页出口写「返回首页」（`kxed-livecell`：`fly`）**。顶层列表无权时，结果页与表格内的出口原先写「返回上一级」，实际跳转目标是面板首页，文案与去向不符；现在改为「返回首页」，目标不变。关联页列表与内嵌列表的上一级是父记录页，仍显示「返回上一级」。
 - **Livecell 侧栏当前项在窗口缩矮或站内导航后也会滚进可视区（`kxed-livecell`：`browser`）**。侧栏只在初始化时把当前项滚进可视区。页面加载后窗口变矮、或站内导航换了当前项，当前项就停在侧栏可视区之外。现在侧栏高度变化与 `aria-current` 变化时都会重新对齐。
 
 - **Livecell 表格多选筛选的触发键与其他下拉语义一致（`kxed-livecell`：`sdui`）**。`SelectFilter::multiple()` 的触发键原是只有 `aria-label` 的 `<button>`，现在和 Select 字段一样是 `div[role=combobox]`，带 `aria-haspopup="listbox"`、`aria-expanded`、`aria-controls`（指向弹层），并支持 Enter、Space、向下键展开。

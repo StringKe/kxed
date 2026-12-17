@@ -71,7 +71,7 @@ where
         self.parent_id = raw_owner;
         let resource = (self.factory)(owner);
         let mut inner = match self.kind {
-            PageKind::List => ComponentBox::new(ListPage::with_routes(resource, routes)),
+            PageKind::List => ComponentBox::new(ListPage::with_routes(resource, routes).nested()),
             PageKind::Create => ComponentBox::new(CreatePage::with_routes(resource, routes)),
             PageKind::View => ComponentBox::new(ViewPage::with_routes(resource, routes)),
             PageKind::Edit => ComponentBox::new(EditPage::with_routes(resource, routes)),

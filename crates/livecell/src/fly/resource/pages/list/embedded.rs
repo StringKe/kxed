@@ -80,10 +80,12 @@ pub(super) fn child_url(
     }
 }
 
+/// `top_level` 为真时上一级就是面板首页，文案写「返回首页」；关联列表与内嵌列表的上一级是父记录页。
 pub(super) fn back_link(
     parent: Option<String>,
     account_url: Option<&str>,
     embedded: Option<&str>,
+    top_level: bool,
 ) -> Option<crate::sdui::actions::Link> {
     use crate::fly::i18n::msg;
     use crate::sdui::{actions::Link, RouteSkeleton};
@@ -93,7 +95,12 @@ pub(super) fn back_link(
                 Some(slug) => append_relation(parent, slug),
                 None => parent,
             };
-            Some(Link::make(msg("fly-back-up"), url).skeleton(RouteSkeleton::List))
+            let label = if top_level {
+                "fly-back-home"
+            } else {
+                "fly-back-up"
+            };
+            Some(Link::make(msg(label), url).skeleton(RouteSkeleton::List))
         }
         (None, Some(url)) => Some(Link::make(msg("fly-account-return"), url.to_owned()).external()),
         (None, None) => None,
