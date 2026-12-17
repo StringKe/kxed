@@ -216,6 +216,13 @@ impl ResourceAction {
         self
     }
 
+    /// 列表行内始终收进「More」菜单，不占平铺名额；详情与编辑页头照常排列。
+    #[must_use]
+    pub fn in_more_menu(mut self) -> Self {
+        self.in_more_menu = true;
+        self
+    }
+
     /// 被表格列认领时仍保留在行尾 `RowActions` 中。
     #[must_use]
     pub fn also_in_row_actions(mut self) -> Self {

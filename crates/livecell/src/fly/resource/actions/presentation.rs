@@ -179,27 +179,34 @@ impl SchemaComponent for RowActions {
                 let method = method_for_namespace(self.namespace.as_deref(), &action.name);
                 let key =
                     action_key_for_namespace(self.namespace.as_deref(), &action.name, Some(&id));
-                build_row_control(
+                let control = build_row_control(
                     action,
                     method,
                     key,
                     vec![Value::String(id.clone())],
                     OverlayPlacement::Start,
-                )
+                );
+                (action.in_more_menu, control)
             });
-        let actions: Vec<RowControl> = record_links
+        let (pinned, actions): (Vec<_>, Vec<_>) = record_links
             .chain(links)
+            .map(|control| (false, control))
             .chain(actions)
-            .filter(|control| control.is_rendered(ctx))
-            .collect();
+            .filter(|(_, control)| control.is_rendered(ctx))
+            .partition(|(in_menu, _)| *in_menu);
+        let actions: Vec<RowControl> = actions.into_iter().map(|(_, control)| control).collect();
         let delete = self
             .delete
             .as_ref()
             .filter(|delete| (delete.allowed)(id.as_str()));
         let layout = self.layout;
-        let fold_delete = delete.is_some() && actions.len() >= layout.fold_delete_from;
+        let fold_delete =
+            delete.is_some() && actions.len() + pinned.len() >= layout.fold_delete_from;
         let reserved = usize::from(delete.is_some() && !fold_delete);
-        let inline = if !fold_delete && actions.len() + reserved <= layout.inline_limit {
+        // 有 `in_more_menu` 的动作时「More」触发键必定出现，平铺名额先让出一格给它。
+        let menu_slot = usize::from(!pinned.is_empty());
+        let inline = if !fold_delete && actions.len() + reserved + menu_slot <= layout.inline_limit
+        {
             actions.len()
         } else {
             layout.inline_limit.saturating_sub(1 + reserved)
@@ -212,6 +219,11 @@ impl SchemaComponent for RowActions {
                 folded.push(control.into_menu_item(ctx));
             }
         }
+        folded.extend(
+            pinned
+                .into_iter()
+                .map(|(_, control)| control.into_menu_item(ctx)),
+        );
         // 宽屏的删除贴在行内；窄屏的卡片把它收进「更多」，避免常驻删除入口误触。两份同一个动作，样式只显示其一，行里已有「更多」时并进同一个菜单。
         let mut narrow_menu = None;
         if let Some(delete) = delete.filter(|_| fold_delete) {

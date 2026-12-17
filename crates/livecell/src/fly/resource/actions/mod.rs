@@ -75,6 +75,7 @@ pub struct ResourceAction {
     column_only: bool,
     also_in_row_actions: bool,
     in_toolbar: bool,
+    in_more_menu: bool,
     visibility_rules: Vec<Closure<bool>>,
     chrome_configured: bool,
 }
@@ -110,6 +111,7 @@ impl ResourceAction {
             column_only: false,
             also_in_row_actions: false,
             in_toolbar: false,
+            in_more_menu: false,
             visibility_rules: Vec::new(),
             chrome_configured: false,
         }
