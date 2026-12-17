@@ -146,7 +146,11 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(revoke_family_locked(&mut self.state.lock(), family_id, now)) })
     }
 
-    fn revoke_client_tokens<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+    fn revoke_client_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { Ok(self.revoke_client_tokens_sync(client_id, now)) })
     }
 
@@ -209,7 +213,10 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         })
     }
 
-    fn list_client_consents<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, Vec<StoredConsent>> {
+    fn list_client_consents<'a>(
+        &'a self,
+        client_id: &'a str,
+    ) -> ProviderStoreFuture<'a, Vec<StoredConsent>> {
         Box::pin(async move { Ok(self.list_client_consents_sync(client_id)) })
     }
 
@@ -222,7 +229,11 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(self.revoke_consent_sync(subject, client_id, now)) })
     }
 
-    fn revoke_client_consents<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+    fn revoke_client_consents<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { Ok(self.revoke_client_consents_sync(client_id, now)) })
     }
 
@@ -265,7 +276,11 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         })
     }
 
-    fn deny_device_code<'a>(&'a self, user_code_hash: &'a str, now: i64) -> ProviderStoreFuture<'a, bool> {
+    fn deny_device_code<'a>(
+        &'a self,
+        user_code_hash: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, bool> {
         Box::pin(async move { Ok(self.deny_device_sync(user_code_hash, now)) })
     }
 
@@ -278,7 +293,10 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(self.poll_device_sync(device_code_hash, client_id, now)) })
     }
 
-    fn enqueue_logout_delivery<'a>(&'a self, job: LogoutDeliveryJob) -> ProviderStoreFuture<'a, ()> {
+    fn enqueue_logout_delivery<'a>(
+        &'a self,
+        job: LogoutDeliveryJob,
+    ) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move {
             self.enqueue_logout_sync(job);
             Ok(())

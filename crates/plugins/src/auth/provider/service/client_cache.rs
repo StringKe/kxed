@@ -43,9 +43,13 @@ impl ClientCache {
 
     pub(crate) fn put(&self, client_id: &str, client: Option<StoredClient>) {
         let expires_at = Instant::now() + self.ttl;
-        self.by_id
-            .write()
-            .insert(client_id.to_owned(), CachedEntry { value: client, expires_at });
+        self.by_id.write().insert(
+            client_id.to_owned(),
+            CachedEntry {
+                value: client,
+                expires_at,
+            },
+        );
         *self.active_list.write() = None;
     }
 

@@ -73,10 +73,8 @@ impl OAuthPageRenderer for DefaultOAuthPageRenderer {
             .filter(|s| !s.is_empty())
             .map(|d| format!("<p>{}</p>", escape_html(d)))
             .unwrap_or_default();
-        let links_html = render_optional_links(
-            prompt.client_uri.as_deref(),
-            prompt.policy_uri.as_deref(),
-        );
+        let links_html =
+            render_optional_links(prompt.client_uri.as_deref(), prompt.policy_uri.as_deref());
         let scopes_html: String = prompt
             .scopes
             .iter()

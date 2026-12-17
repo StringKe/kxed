@@ -239,7 +239,10 @@ impl OAuthProviderService {
         let client = self.store.find_client(client_id).await?.ok_or_else(|| {
             OAuthProviderError::protocol(OAuthErrorCode::InvalidClient, "unknown client_id")
         })?;
-        let subjects = self.store.list_client_active_subjects(client_id, now).await?;
+        let subjects = self
+            .store
+            .list_client_active_subjects(client_id, now)
+            .await?;
         let revoked_tokens = self.store.revoke_client_tokens(client_id, now).await?;
         let revoked_consents = self.store.revoke_client_consents(client_id, now).await?;
         let logout_enqueued = self

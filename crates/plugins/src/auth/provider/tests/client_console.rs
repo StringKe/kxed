@@ -130,7 +130,8 @@ async fn client_lifecycle_secret_rotation_and_revocation() {
     assert!(refreshed_client.secrets[0].last_used_at.is_some());
 
     // UserInfo 仅返回 allowed_claims（不含 email/employee_no）
-    let (status, _, ui_body) = send_get(&harness.router, "/oauth2/userinfo", Some(&access_token)).await;
+    let (status, _, ui_body) =
+        send_get(&harness.router, "/oauth2/userinfo", Some(&access_token)).await;
     assert_eq!(status, StatusCode::OK);
     let ui_json: Value = serde_json::from_str(&ui_body).unwrap();
     assert_eq!(ui_json["name"], "Alice Chen");
@@ -198,7 +199,10 @@ async fn client_lifecycle_secret_rotation_and_revocation() {
         &harness.router,
         "/oauth2/token",
         Some(&basic_auth("console-app", &secret_v2)),
-        &[("grant_type", "refresh_token"), ("refresh_token", &refresh_token)],
+        &[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", &refresh_token),
+        ],
     )
     .await;
     assert_eq!(rf_after, StatusCode::BAD_REQUEST);

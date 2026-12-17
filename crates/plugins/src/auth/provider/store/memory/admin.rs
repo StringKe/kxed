@@ -6,7 +6,11 @@ use crate::auth::provider::{
 use std::collections::BTreeSet;
 
 impl MemoryOAuthProviderStore {
-    pub(super) fn consume_auth_code_sync(&self, code_hash: &str, now: i64) -> AuthCodeConsumeResult {
+    pub(super) fn consume_auth_code_sync(
+        &self,
+        code_hash: &str,
+        now: i64,
+    ) -> AuthCodeConsumeResult {
         let mut state = self.state.lock();
         let Some(record) = state.auth_codes.get_mut(code_hash) else {
             return AuthCodeConsumeResult::NotFound;
@@ -202,7 +206,11 @@ impl MemoryOAuthProviderStore {
         count
     }
 
-    pub(super) fn list_client_active_subjects_sync(&self, client_id: &str, now: i64) -> Vec<String> {
+    pub(super) fn list_client_active_subjects_sync(
+        &self,
+        client_id: &str,
+        now: i64,
+    ) -> Vec<String> {
         let state = self.state.lock();
         let mut subjects = BTreeSet::new();
         for token in state.tokens.values() {

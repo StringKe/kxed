@@ -312,7 +312,10 @@ impl OAuthProviderService {
         let mut revoked_tokens = 0_u64;
         let mut logout_enqueued = 0_usize;
         if !active {
-            let subjects = self.store.list_client_active_subjects(client_id, now).await?;
+            let subjects = self
+                .store
+                .list_client_active_subjects(client_id, now)
+                .await?;
             revoked_tokens = self.store.revoke_client_tokens(client_id, now).await?;
             logout_enqueued = self
                 .enqueue_client_backchannel_logouts(&client, &subjects, extra_logout_claims, now)

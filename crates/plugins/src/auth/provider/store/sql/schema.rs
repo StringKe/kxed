@@ -214,7 +214,11 @@ pub(crate) fn create_statements(
             (false, format!("idx_{}_grant", tables.tokens), "grant_id"),
             (false, format!("idx_{}_sub", tables.tokens), "subject, sid"),
             (false, format!("idx_{}_cid", tables.tokens), "client_id"),
-            (false, format!("idx_{}_cid_sub", tables.tokens), "client_id, subject"),
+            (
+                false,
+                format!("idx_{}_cid_sub", tables.tokens),
+                "client_id, subject",
+            ),
         ],
     );
     push_table(

@@ -86,7 +86,8 @@ async fn ensure_column(
     definition: &str,
 ) -> Result<(), DbErr> {
     let backend = connection.get_database_backend();
-    let probe = Statement::from_string(backend, format!("SELECT {column} FROM {table} WHERE 1 = 0"));
+    let probe =
+        Statement::from_string(backend, format!("SELECT {column} FROM {table} WHERE 1 = 0"));
     if connection.query_one_raw(probe).await.is_ok() {
         return Ok(());
     }

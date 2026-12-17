@@ -133,7 +133,9 @@ pub(super) async fn find_client(
     let table = &tables.clients;
     let query = statement(
         backend,
-        &format!("SELECT {CLIENT_SELECT_COLS} FROM {table} WHERE client_id = ? AND deleted_at IS NULL"),
+        &format!(
+            "SELECT {CLIENT_SELECT_COLS} FROM {table} WHERE client_id = ? AND deleted_at IS NULL"
+        ),
         vec![Value::from(client_id.to_owned())],
     );
     let Some(row) = db.query_one_raw(query).await.map_err(unavailable)? else {
@@ -165,8 +167,12 @@ pub(super) async fn list_backchannel_logout_clients(
     Ok(out)
 }
 
-pub(super) fn decode_client(row: &sea_orm::QueryResult) -> Result<StoredClient, OAuthProviderError> {
-    let fmt: Option<String> = row.try_get("", "access_token_format").map_err(unavailable)?;
+pub(super) fn decode_client(
+    row: &sea_orm::QueryResult,
+) -> Result<StoredClient, OAuthProviderError> {
+    let fmt: Option<String> = row
+        .try_get("", "access_token_format")
+        .map_err(unavailable)?;
     let access_token_format = match fmt.as_deref() {
         Some("jwt") => Some(AccessTokenFormat::Jwt),
         Some("opaque") => Some(AccessTokenFormat::Opaque),
@@ -194,14 +200,23 @@ pub(super) fn decode_client(row: &sea_orm::QueryResult) -> Result<StoredClient, 
         client_secret_hash: row.try_get("", "client_secret_hash").map_err(unavailable)?,
         is_confidential,
         is_active: row.try_get::<i16>("", "is_active").map_err(unavailable)? != 0,
-        skip_consent: row.try_get::<i16>("", "skip_consent").map_err(unavailable)? != 0,
+        skip_consent: row
+            .try_get::<i16>("", "skip_consent")
+            .map_err(unavailable)?
+            != 0,
         access_token_format,
-        redirect_uris: from_json(&row.try_get::<String>("", "redirect_uris_json").map_err(unavailable)?)?,
+        redirect_uris: from_json(
+            &row.try_get::<String>("", "redirect_uris_json")
+                .map_err(unavailable)?,
+        )?,
         post_logout_redirect_uris: from_json(
             &row.try_get::<String>("", "post_logout_redirect_uris_json")
                 .map_err(unavailable)?,
         )?,
-        grant_types: from_json(&row.try_get::<String>("", "grant_types_json").map_err(unavailable)?)?,
+        grant_types: from_json(
+            &row.try_get::<String>("", "grant_types_json")
+                .map_err(unavailable)?,
+        )?,
         response_types: from_json(
             &row.try_get::<String>("", "response_types_json")
                 .map_err(unavailable)?,
@@ -210,8 +225,13 @@ pub(super) fn decode_client(row: &sea_orm::QueryResult) -> Result<StoredClient, 
             &row.try_get::<String>("", "allowed_scopes_json")
                 .map_err(unavailable)?,
         )?,
-        audiences: from_json(&row.try_get::<String>("", "audiences_json").map_err(unavailable)?)?,
-        backchannel_logout_uri: row.try_get("", "backchannel_logout_uri").map_err(unavailable)?,
+        audiences: from_json(
+            &row.try_get::<String>("", "audiences_json")
+                .map_err(unavailable)?,
+        )?,
+        backchannel_logout_uri: row
+            .try_get("", "backchannel_logout_uri")
+            .map_err(unavailable)?,
         is_dynamic: row.try_get::<i16>("", "is_dynamic").map_err(unavailable)? != 0,
         created_at: row_ts(row, "created_at")?,
         client_type,

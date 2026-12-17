@@ -188,9 +188,10 @@ async fn run_logout(
         }
         Err(err) => {
             let (code, desc) = err.rfc_error();
-            let page = service
-                .page_renderer()
-                .render_error(&headers, &raw_url, code.as_str(), desc);
+            let page =
+                service
+                    .page_renderer()
+                    .render_error(&headers, &raw_url, code.as_str(), desc);
             secure_page_response(code.status_code(), page)
         }
     }
