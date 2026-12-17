@@ -9,12 +9,12 @@ use crate::sdui::fields::remote_options;
 use crate::sdui::schema::derived::{covers, FieldSet};
 use crate::sdui::schema::{ClosureCtx, Dehydrator, IntoSchema, OptionsTrigger, Schema, Validator};
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult,
+    ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult, PageLanguage,
     RenderOperation,
 };
 use crate::store::{get_path, FieldView};
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct FormState {
     scope: Option<String>,
@@ -122,6 +122,18 @@ impl FormState {
         )
     }
 
+    fn evaluation_state(&self, fields: FieldView<'_>) -> Value {
+        let mut state = self.current(fields);
+        if let (Value::Object(dst), Value::Object(src)) = (&mut state, self.state()) {
+            for (key, value) in src {
+                if key.starts_with('$') {
+                    dst.insert(key, value);
+                }
+            }
+        }
+        state
+    }
+
     /// 本进程收到的字段更新让某个字段的取值不同于装载时。
     pub fn is_dirty(&self) -> bool {
         self.dirty
@@ -135,7 +147,19 @@ impl FormState {
         ctx: &mut EventCtx<'_>,
     ) -> Option<Value> {
         let state = self.current(ctx.fields());
-        let errors = validator.run_localized(&state, ctx.viewer(), RenderOperation::Event, &ctx);
+        let eval_state = self.evaluation_state(ctx.fields());
+        let empty = BTreeMap::new();
+        let errors = {
+            let eval_ctx = ClosureCtx::for_render(
+                &empty,
+                &eval_state,
+                ctx.viewer(),
+                RenderOperation::Event,
+                false,
+            )
+            .with_language(ctx.locale(), ctx.catalog());
+            validator.run_in(&eval_ctx)
+        };
         let valid = errors.is_empty();
         for (field, messages) in errors {
             let path = self
@@ -149,7 +173,15 @@ impl FormState {
         if !valid {
             return None;
         }
-        Some(dehydrator.apply_as(&state, ctx.viewer(), RenderOperation::Event))
+        let eval_ctx = ClosureCtx::for_render(
+            &empty,
+            &eval_state,
+            ctx.viewer(),
+            RenderOperation::Event,
+            false,
+        )
+        .with_language(ctx.locale(), ctx.catalog());
+        Some(dehydrator.apply_in(&state, &eval_ctx))
     }
 
     /// 绑定 procedure 的表单提交：脱水后调用 `Schema::bind` 的 procedure。校验失败时字段错误已写进事件上下文，返回 `Ok(None)`。
@@ -189,11 +221,17 @@ impl FormState {
     ) -> LiveResult<(&'static str, Value)> {
         let name = bound(schema)?;
         let state = self.current(ctx.fields());
-        let input = Dehydrator::from_schema(schema.clone()).apply_as(
-            &state,
+        let eval_state = self.evaluation_state(ctx.fields());
+        let empty = BTreeMap::new();
+        let eval_ctx = ClosureCtx::for_render(
+            &empty,
+            &eval_state,
             ctx.viewer(),
             RenderOperation::Event,
-        );
+            false,
+        )
+        .with_language(ctx.locale(), ctx.catalog());
+        let input = Dehydrator::from_schema(schema.clone()).apply_in(&state, &eval_ctx);
         Ok((name, input))
     }
 
