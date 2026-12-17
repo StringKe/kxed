@@ -1,4 +1,4 @@
-//! `AppErr` 到 JSON-RPC 2.0 错误对象的映射，以及客户端强类型错误定义。
+//! `AppErr` 到 JSON-RPC 2.0 错误对象的服务端映射。
 
 use super::types::{
     JsonRpcError, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR,
@@ -8,9 +8,6 @@ use kxed_core::{
     resolve_operation_id, AppErr, ErrorFormatCtx, ErrorSurface, SharedErrorFormatter, StatusCode,
 };
 use serde_json::{Map, Value};
-
-#[cfg(feature = "http-client")]
-use crate::http_client::HttpClientError;
 
 /// 将框架 `AppErr` 映射为标准 JSON-RPC 2.0 错误对象：
 /// 若已注册 [`SharedErrorFormatter`]，优先使用其 `format_error` 作为 `error.data` 与可选 `jsonrpc_code`；
@@ -107,100 +104,6 @@ fn jsonrpc_code(status: StatusCode, error_code: &str) -> i64 {
         StatusCode::GATEWAY_TIMEOUT => -32054,
         status if status.is_client_error() => -32000,
         _ => -32050,
-    }
-}
-
-/// JSON-RPC 2.0 客户端调用失败：区分传输/超时错误、远端 JSON-RPC 业务错误与编解码协议错误。
-#[cfg(feature = "http-client")]
-#[non_exhaustive]
-#[derive(Debug, thiserror::Error)]
-pub enum JsonRpcClientError {
-    /// 底层 HTTP 传输、超时、SSRF 拦截或非 2xx 响应失败。
-    #[error("JSON-RPC transport failed: {0}")]
-    Transport(#[from] HttpClientError),
-    /// 远端服务返回了 JSON-RPC 2.0 Error 响应。
-    #[error("JSON-RPC remote error {}: {}", .0.code, .0.message)]
-    Remote(JsonRpcError),
-    /// 请求参数序列化为 JSON 失败。
-    #[error("JSON-RPC could not serialize params for `{method}`: {reason}")]
-    Serialize { method: String, reason: String },
-    /// 响应 `result` 反序列化为目标类型失败。
-    #[error("JSON-RPC could not decode result for `{method}`: {reason}")]
-    Deserialize { method: String, reason: String },
-    /// 远端响应违反 JSON-RPC 2.0 协议（如版本不符、id 不匹配或缺少 result/error）。
-    #[error("JSON-RPC protocol error: {reason}")]
-    Protocol { reason: String },
-}
-
-#[cfg(feature = "http-client")]
-impl JsonRpcClientError {
-    /// 远端返回的 JSON-RPC 错误对象（若属于远端错误）。
-    pub fn remote_error(&self) -> Option<&JsonRpcError> {
-        match self {
-            Self::Remote(error) => Some(error),
-            _ => None,
-        }
-    }
-
-    /// 底层出站 HTTP 错误（若属于传输错误）。
-    pub fn transport_error(&self) -> Option<&HttpClientError> {
-        match self {
-            Self::Transport(error) => Some(error),
-            _ => None,
-        }
-    }
-
-    /// 是否由远端返回 JSON-RPC 错误引起。
-    pub fn is_remote(&self) -> bool {
-        matches!(self, Self::Remote(_))
-    }
-
-    /// 是否由底层 HTTP 超时或调用方期限耗尽引起。
-    pub fn is_timeout(&self) -> bool {
-        matches!(
-            self,
-            Self::Transport(
-                HttpClientError::Timeout { .. } | HttpClientError::DeadlineExceeded { .. }
-            )
-        )
-    }
-}
-
-#[cfg(feature = "http-client")]
-impl From<JsonRpcClientError> for AppErr {
-    fn from(error: JsonRpcClientError) -> Self {
-        match error {
-            JsonRpcClientError::Transport(transport) => transport.into(),
-            JsonRpcClientError::Remote(remote) => {
-                tracing::warn!(
-                    code = remote.code,
-                    error = %remote.message,
-                    "remote JSON-RPC call returned an error"
-                );
-                AppErr::new(StatusCode::BAD_GATEWAY, "upstream JSON-RPC call failed")
-                    .with_code("rpc_rejected")
-            }
-            JsonRpcClientError::Serialize { method, reason } => {
-                tracing::warn!(method = %method, error = %reason, "JSON-RPC params serialization failed");
-                AppErr::internal(format!("jsonrpc serialize `{method}`: {reason}"))
-            }
-            JsonRpcClientError::Deserialize { method, reason } => {
-                tracing::warn!(method = %method, error = %reason, "JSON-RPC result decode failed");
-                AppErr::new(
-                    StatusCode::BAD_GATEWAY,
-                    "upstream JSON-RPC returned an invalid result",
-                )
-                .with_code("rpc_invalid")
-            }
-            JsonRpcClientError::Protocol { reason } => {
-                tracing::warn!(error = %reason, "JSON-RPC protocol violation");
-                AppErr::new(
-                    StatusCode::BAD_GATEWAY,
-                    "upstream JSON-RPC violated protocol",
-                )
-                .with_code("rpc_invalid")
-            }
-        }
     }
 }
 

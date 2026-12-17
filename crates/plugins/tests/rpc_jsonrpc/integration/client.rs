@@ -1,10 +1,13 @@
 use crate::support::{boot, serve_router, with_test_context};
 use crate::{AddInput, EchoInput, NOTIFY_HITS};
+use axum::http::StatusCode;
+use kxed_core::AppErr;
 use kxed_plugins::http_client::{
     FakeResponse, HttpClient, HttpClientConfig, HttpClientError, HttpFake, Method,
 };
 use kxed_plugins::rpc::jsonrpc::{
-    JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError, JsonRpcPlugin,
+    JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError, JsonRpcId,
+    JsonRpcPlugin,
 };
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -195,4 +198,164 @@ async fn jsonrpc_client_and_server_complete_end_to_end_round_trip() {
     }
 
     running.shutdown().await.unwrap();
+}
+
+#[test]
+fn jsonrpc_client_debug_redacts_bearer_token() {
+    let token = "tok_live_super_secret_rpc_token";
+    let http = HttpClient::new(&HttpClientConfig::default()).expect("http client");
+    let client = JsonRpcClient::new(http, "https://rpc.example").with_bearer_token(token);
+    let debug = format!("{client:?}");
+    assert!(!debug.contains(token), "{debug}");
+    assert!(debug.contains("[redacted]"), "{debug}");
+}
+
+#[tokio::test]
+async fn jsonrpc_client_explicit_id_supports_string_idempotency_key_and_rejects_mismatch() {
+    let fake = HttpFake::new().route(Method::POST, "https://rpc.example.com/jsonrpc", |request| {
+        let body: Value = serde_json::from_slice(request.body()).unwrap();
+        let id = body["id"].clone();
+        match body["method"].as_str().unwrap() {
+            "wallet.debit" => FakeResponse::json(&json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "settled": true, "echo_id": body["id"] }
+            })),
+            "math.add" => {
+                let sum = body["params"]["left"].as_i64().unwrap()
+                    + body["params"]["right"].as_i64().unwrap();
+                FakeResponse::json(&json!({ "jsonrpc": "2.0", "id": id, "result": sum }))
+            }
+            "wallet.wrong_id" => FakeResponse::json(&json!({
+                "jsonrpc": "2.0",
+                "id": "idem-other-999",
+                "result": { "settled": true }
+            })),
+            _ => FakeResponse::status(404),
+        }
+    });
+
+    let client = JsonRpcClient::new(HttpClient::fake(&fake), "https://rpc.example.com/jsonrpc");
+
+    // 显式字符串幂等号 id
+    let raw = client
+        .call_raw_with_id(
+            "idem-bet-20261217-001",
+            "wallet.debit",
+            json!({ "amount": 100 }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(raw["settled"], true);
+    assert_eq!(raw["echo_id"], "idem-bet-20261217-001");
+
+    // 显式数值 id + 强类型返回
+    let sum: i64 = client
+        .call_with_id(
+            JsonRpcId::from(7001_u64),
+            "math.add",
+            &AddInput {
+                left: 19,
+                right: 23,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(sum, 42);
+
+    // 服务端返回不匹配的 id 必须被严格拒绝
+    let mismatched = client
+        .call_raw_with_id("idem-bet-expected", "wallet.wrong_id", json!({}))
+        .await
+        .unwrap_err();
+    assert!(matches!(mismatched, JsonRpcClientError::Protocol { .. }));
+
+    fake.assert_sent(|recorded| {
+        let body: Value = serde_json::from_slice(recorded.body()).unwrap();
+        body["method"] == "wallet.debit" && body["id"] == "idem-bet-20261217-001"
+    });
+}
+
+#[tokio::test]
+async fn jsonrpc_client_non_2xx_structured_errors_expose_http_status_and_platform_code() {
+    let fake = HttpFake::new().route(Method::POST, "https://rpc.example.com/jsonrpc", |request| {
+        let body: Value = serde_json::from_slice(request.body()).unwrap();
+        let id = body["id"].clone();
+        match body["method"].as_str().unwrap() {
+            "err.408" => FakeResponse::json(&json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": -32054,
+                    "message": "request timeout",
+                    "data": { "platform_code": "PLAT_TIMEOUT_408" }
+                }
+            }))
+            .with_status(408),
+            "err.429" => FakeResponse::json(&json!({
+                "error": "rate_limited",
+                "message": "too many requests",
+                "platform_code": "PLAT_RATE_LIMIT_429"
+            }))
+            .with_status(429)
+            .header("retry-after", "3"),
+            "err.503" => FakeResponse::json(&json!({
+                "status": 503,
+                "error": "unavailable",
+                "message": "maintenance",
+                "details": { "platform_code": "PLAT_MAINTENANCE_503" }
+            }))
+            .with_status(503),
+            _ => FakeResponse::status(500),
+        }
+    });
+
+    let client = JsonRpcClient::new(HttpClient::fake(&fake), "https://rpc.example.com/jsonrpc");
+
+    // 408：带 JSON-RPC 错误信封与 error.data.platform_code
+    let err_408 = client
+        .call_raw_with_id("idem-408", "err.408", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(err_408.http_status(), Some(StatusCode::REQUEST_TIMEOUT));
+    assert_eq!(err_408.platform_code().as_deref(), Some("PLAT_TIMEOUT_408"));
+    assert_eq!(err_408.remote_error().unwrap().code, -32054);
+    assert!(err_408.is_remote());
+    assert_eq!(
+        AppErr::from(err_408).status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+
+    // 429：带平铺结构化 JSON 与 Retry-After 头
+    let err_429 = client
+        .call_raw_with_id("idem-429", "err.429", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(err_429.http_status(), Some(StatusCode::TOO_MANY_REQUESTS));
+    assert_eq!(
+        err_429.platform_code().as_deref(),
+        Some("PLAT_RATE_LIMIT_429")
+    );
+    assert_eq!(err_429.retry_after(), Some(Duration::from_secs(3)));
+    assert_eq!(err_429.error_body().unwrap()["error"], "rate_limited");
+    assert!(matches!(
+        err_429.transport_error(),
+        Some(HttpClientError::Status { .. })
+    ));
+
+    // 503：带 details.platform_code 结构化错误体
+    let err_503 = client
+        .call_raw_with_id("idem-503", "err.503", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(err_503.http_status(), Some(StatusCode::SERVICE_UNAVAILABLE));
+    assert_eq!(
+        err_503.platform_code().as_deref(),
+        Some("PLAT_MAINTENANCE_503")
+    );
+    assert_eq!(err_503.error_body().unwrap()["error"], "unavailable");
+    assert_eq!(
+        AppErr::from(err_503).status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
 }

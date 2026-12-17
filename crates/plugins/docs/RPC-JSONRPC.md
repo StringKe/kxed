@@ -146,17 +146,18 @@ async fn sync_partner(ctx: &AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-- `call` 返回反序列化后的结果，`notify` 只检查 HTTP 2xx。
+- `call` / `call_raw` 自动分配递增数值 `id`；需要携带业务幂等号或显式数值 `id` 时使用 `call_with_id` / `call_raw_with_id`，响应 `id` 仍严格核对。`notify` 只检查 HTTP 2xx。
 - `batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`。批量请求成功时仍须逐项检查。
 
 ### 客户端错误分类
 
-用 `?` 可直接把 `JsonRpcClientError` 转成 `AppErr`。
+用 `?` 可直接把 `JsonRpcClientError` 转成 `AppErr`。非 2xx 且携带结构化错误体时，可通过 `.http_status()`、`.platform_code()`、`.remote_error()`、`.error_body()` 与 `.retry_after()` 同时取得 HTTP 状态码与上游结构化错误详情。
 
 | `JsonRpcClientError` 变体 | 转 `AppErr` 状态与错误码 | 说明 |
 | --- | --- | --- |
-| `Transport(HttpClientError)` | 沿用 `HttpClientError` 映射 | 网络失败、超时、SSRF 拦截或上游非 2xx 状态码 |
-| `Remote(JsonRpcError)` | 502 `rpc_rejected` | 远端返回了 JSON-RPC 2.0 Error 对象，可用 `.remote_error()` 取 `code`/`message`/`data` |
+| `Transport(HttpClientError)` | 沿用 `HttpClientError` 映射 | 网络失败、超时、SSRF 拦截或熔断拒绝 |
+| `HttpStatus { status, remote, body, transport }` | 沿用底层 `HttpClientError::Status` 映射（408/429/503 转 503 并透传 `Retry-After`） | 上游返回非 2xx 状态码，保留原始状态码、可选解析出的 JSON-RPC 错误对象与结构化 JSON 响应体（可用 `.http_status()` 与 `.platform_code()` 读取） |
+| `Remote(JsonRpcError)` | 502 `rpc_rejected` | 远端在 HTTP 2xx 响应中返回了 JSON-RPC 2.0 Error 对象，可用 `.remote_error()` 取 `code`/`message`/`data` |
 | `Serialize { method, reason }` | 500 内部错误 | 本地请求参数无法序列化为 JSON |
 | `Deserialize { method, reason }` | 502 `rpc_invalid` | 远端 `result` 无法解码为目标 Rust 类型 |
 | `Protocol { reason }` | 502 `rpc_invalid` | 远端违反协议（版本非 `2.0`、响应 `id` 不匹配、缺少结果或重复条目） |

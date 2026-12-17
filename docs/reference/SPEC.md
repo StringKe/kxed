@@ -446,7 +446,7 @@ flowchart TD
 | `SpreadsheetError` | `SyncLimitExceeded`、`UnsupportedFormat`、`FormatMismatch`、`ZipBomb`、`TooManyColumns`、`TooManyRows`、`ExportLimitExceeded` | 413、422、422 | `file_too_large`、`invalid_format`、`invalid_limit` |
 | `SpreadsheetError` | `EmptyHeader`、`BlankHeaderColumn`、`DuplicateHeaderColumn`、`MissingRequiredHeaders`、`InvalidUtf8`、`MalformedCsv`、`WorkbookRead`、`RowMapping`、`InvalidInput` | 422 | `spreadsheet_invalid` |
 | `SpreadsheetError` | `Storage`、`WorkbookWrite`、`Database`、`Task`、`Notification`、`Io` | 503、500 | `object_store_unavailable`、`encode_failed`、`database_failed`、`task_failed`、`notify_failed`、`app_error` |
-| `JsonRpcClientError` | `Transport`（透传 `HttpClientError`）、`Remote`、`Serialize`、`Deserialize`、`Protocol` | 透传、502、500、502、502 | 透传、`rpc_rejected`、`app_error`、`rpc_invalid` |
+| `JsonRpcClientError` | `Transport`（透传 `HttpClientError`）、`HttpStatus`（非 2xx 状态码与结构化错误体）、`Remote`、`Serialize`、`Deserialize`、`Protocol` | 透传、透传、502、500、502、502 | 透传、透传、`rpc_rejected`、`app_error`、`rpc_invalid` |
 
 `McpPlugin` 治理模式下，`execute_tools` 遇到非法调用返回 `rpc_invalid`，对未标注 `dry_run` 的接口请求演练时在对应结果项返回 `rpc_dry_run_unsupported`；受限模式下单请求超时返回 `rpc_timeout`，响应体超限返回 `rpc_too_large`。
 
