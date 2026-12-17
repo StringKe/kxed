@@ -254,6 +254,7 @@
 
 ### 变更
 
+- **Livecell 全局样式基线（`kxed-livecell`：资源 `livecell.css`）**。所有元素与伪元素统一 `box-sizing: border-box`；`input`、`button`、`textarea`、`select` 跟随页面字体（`font: inherit`），`button` 与 `select` 不做大小写变换；窄屏下阻止浏览器自行放大字号。`raw_html` 里没写 class 的元素同样按这套基线排版。
 - **advisory 门禁只拦漏洞、unsound 与 yanked**。unmaintained 公告照常打印但不再让 `cargo xtask gate` 失败：chrono 与 pin-utils 经 cedar-policy-core、async-imap 等必选依赖进入锁文件，上游没有替代版本；审计仍不带任何 ignore。
 - **Fly 登录页不再显示本地开发提示条（`kxed-plugins`：`livecell::fly`）**。启用 `fly.accounts.dev_login` 时登录页照旧预填用户名与密码，表单上方不再出现警告提示；i18n 键 `fly-account-dev-login-banner` 已删除。
 - **登录表单的「记住我」靠行尾对齐（`kxed-livecell`：`sdui::account`）**。原生账户表单里 `name="remember"` 的勾选项排到表单行尾，RTL 下自动镜像到行首；勾选框与文字的顺序、点击区域、键盘与读屏行为不变，其他勾选项仍靠行首。用到 Fly 登录页的下游不需要改写法。

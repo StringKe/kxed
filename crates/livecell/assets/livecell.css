@@ -6,8 +6,22 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。 */
+/* 全局基线只有这几条：盒模型统一 border-box，表单控件跟随页面字体、不被浏览器默认的系统小字号与大小写变换改掉。 */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+input,
+button,
+textarea,
+select { font: inherit; }
+button,
+select { text-transform: none; }
+
+/* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。窄屏横置时阻止浏览器自行放大字号。 */
 body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed-line-height-body); }
+@media (max-width: 31.25em) {
+  body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+}
 [x-cloak] { display: none !important; }
 .kxed-sr-only {
   position: absolute;
