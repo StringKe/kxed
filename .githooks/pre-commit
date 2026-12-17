@@ -2,6 +2,12 @@
 # 提交前格式化检查：仅检查暂存区内的 Rust 源码，秒级拦截格式漂移。
 set -euo pipefail
 
+if command -v rustup >/dev/null 2>&1; then
+  if toolchain_cargo="$(rustup which cargo 2>/dev/null)"; then
+    export PATH="$(dirname "${toolchain_cargo}"):${PATH}"
+  fi
+fi
+
 if ! command -v rustfmt >/dev/null 2>&1; then
   echo "pre-commit: rustfmt 未安装，请确认 rustup 工具链可用。" >&2
   exit 1

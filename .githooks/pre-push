@@ -2,6 +2,12 @@
 # 推送前快速门禁：推 main 时运行与 CI Fast 共用定义的 cargo xtask ci-fast。
 set -euo pipefail
 
+if command -v rustup >/dev/null 2>&1; then
+  if toolchain_cargo="$(rustup which cargo 2>/dev/null)"; then
+    export PATH="$(dirname "${toolchain_cargo}"):${PATH}"
+  fi
+fi
+
 zero="0000000000000000000000000000000000000000"
 has_push=0
 pushes_main=0

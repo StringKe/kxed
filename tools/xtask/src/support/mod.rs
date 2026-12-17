@@ -37,6 +37,7 @@ pub fn command_display(command: &Command) -> String {
 }
 
 pub fn run(command: &mut Command) -> Result<()> {
+    toolchain::prepend_toolchain_bin(command);
     println!("+ {}", command_display(command));
     let started = std::time::Instant::now();
     let status = command
@@ -54,6 +55,7 @@ pub fn run(command: &mut Command) -> Result<()> {
 }
 
 pub fn output(command: &mut Command) -> Result<Output> {
+    toolchain::prepend_toolchain_bin(command);
     println!("+ {}", command_display(command));
     let output = command
         .output()
