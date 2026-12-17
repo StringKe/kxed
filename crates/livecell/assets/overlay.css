@@ -235,6 +235,30 @@
   display: inline-block;
 }
 
+/* 箭头照 Mantine 的 FloatingArrow：转 45° 的方块一半伸出面板，clip-path 只留伸出的三角，尖角带圆角。水平位置由 floating.ts 写进 --kxed-arrow-x，面板贴视口边平移后箭头仍对准触发器；朝向按实际落点 data-kxed-placement 取，翻到下方后箭头跟着换到上沿。 */
+.kxed-tooltip-panel[data-kxed-arrow]::after {
+  content: "";
+  position: absolute;
+  left: var(--kxed-arrow-x, 50%);
+  width: var(--kxed-tooltip-arrow-size);
+  height: var(--kxed-tooltip-arrow-size);
+  background: inherit;
+  translate: -50% 0;
+  rotate: 45deg;
+}
+
+.kxed-tooltip-panel[data-kxed-arrow]:is([data-kxed-placement="top"], [data-placement="top"]:not([data-kxed-placement]))::after {
+  bottom: calc(var(--kxed-tooltip-arrow-size) / -2);
+  border-bottom-right-radius: var(--kxed-tooltip-arrow-radius);
+  clip-path: polygon(0 100%, 100% 100%, 100% 0);
+}
+
+.kxed-tooltip-panel[data-kxed-arrow]:is([data-kxed-placement="bottom"], [data-placement="bottom"]:not([data-kxed-placement]))::after {
+  top: calc(var(--kxed-tooltip-arrow-size) / -2);
+  border-top-left-radius: var(--kxed-tooltip-arrow-radius);
+  clip-path: polygon(0 100%, 0 0, 100% 0);
+}
+
 /* class 名与输入框前后缀的 .kxed-affix 分开，吸附内容不会带上前后缀的底色与内边距。 */
 .kxed-affix-container {
   z-index: var(--kxed-z-sticky);

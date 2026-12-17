@@ -20,6 +20,7 @@ pub struct Tooltip {
     class: Option<&'static str>,
     text_target: Option<String>,
     inline_panel: bool,
+    arrow: bool,
 }
 
 /// 显式 `key` 导出的说明 id。根元素不是被说明的控件时（下拉菜单的根是容器），调用方把它写到真正的控件上。
@@ -59,7 +60,14 @@ impl Tooltip {
             class: None,
             text_target: None,
             inline_panel: false,
+            arrow: false,
         }
+    }
+
+    /// 面板带指向触发器的箭头并与触发器居中对齐，照 Mantine Tooltip 的 `withArrow`；只有内联面板能带箭头，开启后不走全局复用浮层。
+    pub(crate) fn with_arrow(mut self) -> Self {
+        self.arrow = true;
+        self
     }
 
     /// 强制渲染内联隐藏面板（例如表单字段输入框在外部通过 `aria-describedby="kxed-tooltip-field-*"` 直接引用面板 id）。
@@ -127,6 +135,7 @@ impl Tooltip {
         self.target.render(ctx, &mut target_sink);
         let target_html = target_buf.into_string();
         if !self.inline_panel
+            && !self.arrow
             && self.text_target.is_none()
             && self.describes_root
             && self.class.is_none()
@@ -153,7 +162,8 @@ impl Tooltip {
             .class("kxed-tooltip-panel")
             .boolean("hidden", true)
             .role("tooltip")
-            .data("placement", self.placement.token());
+            .data("placement", self.placement.token())
+            .boolean("data-kxed-arrow", self.arrow);
         let mut anchor_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-tooltip")
             .data("kxed-tooltip", "");

@@ -5,8 +5,7 @@ use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::field::{humanize, FieldChrome};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
-    render_to_string, AttrBag, AttrBagExt, Lazy, OverlayPlacement, PreEscaped, RenderSink,
-    RenderSsr, Tooltip,
+    render_to_string, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, Tooltip,
 };
 
 impl PreparedField<'_> {
@@ -286,8 +285,8 @@ impl PreparedField<'_> {
         });
         let tooltip_node = Tooltip::raw_html(tooltip, mark_html)
             .key(self.tooltip_key())
-            .placement(OverlayPlacement::End)
-            .inline_panel();
+            .inline_panel()
+            .with_arrow();
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_label(ctx, s);
             tooltip_node.render_schema(ctx, s);

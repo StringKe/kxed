@@ -55,6 +55,61 @@ test('delegated tooltipPlugin opens on hover delay, closes on leave delay, suppo
   }
 })
 
+test('arrow tooltip centers on its trigger, shifts inside the viewport with the arrow still on the trigger, and flips below', async () => {
+  const tip = (id, style) => `
+    <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position: absolute; ${style}">
+      <button id="${id}" type="button" style="width: 16px; height: 16px; padding: 0">?</button>
+      <span id="${id}-panel" class="kxed-tooltip-panel" data-placement="top" data-kxed-arrow="" role="tooltip" hidden="" style="width: 200px">Explains the field</span>
+    </div>`
+  const body = `
+    <div id="host" style="--kxed-delay-hover-open: 0ms; --kxed-delay-hover-close: 0ms">
+      ${tip('left', 'left: 12px; top: 300px')}
+      ${tip('middle', 'left: 392px; top: 300px')}
+      ${tip('right', 'right: 12px; top: 300px')}
+      ${tip('flip', 'left: 392px; top: 4px')}
+    </div>`
+  const { page, failures, close } = await openPage(browser, body, { viewport: { width: 800, height: 600 } })
+  const measure = (id) =>
+    page.evaluate((id) => {
+      const trigger = document.getElementById(id).getBoundingClientRect()
+      const panel = document.getElementById(`${id}-panel`)
+      const box = panel.getBoundingClientRect()
+      return {
+        placement: panel.getAttribute('data-kxed-placement'),
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom,
+        triggerTop: trigger.top,
+        triggerBottom: trigger.bottom,
+        triggerCenter: trigger.left + trigger.width / 2,
+        arrowX: Number.parseFloat(panel.style.getPropertyValue('--kxed-arrow-x')),
+      }
+    }, id)
+  try {
+    for (const id of ['left', 'middle', 'right', 'flip']) {
+      await page.focus(`#${id}`)
+      await page.waitForFunction((id) => document.getElementById(`${id}-panel`).hasAttribute('data-kxed-placement'), id, { timeout: 1_000 })
+      const m = await measure(id)
+      assert.ok(m.left >= 8 && m.right <= 792, `${id} panel stays inside the viewport: ${JSON.stringify(m)}`)
+      assert.ok(Math.abs(m.left + m.arrowX - m.triggerCenter) <= 1, `${id} arrow points at the trigger: ${JSON.stringify(m)}`)
+      if (id === 'flip') {
+        assert.equal(m.placement, 'bottom')
+        assert.equal(Math.round(m.top - m.triggerBottom), 9)
+      } else {
+        assert.equal(m.placement, 'top')
+        assert.equal(Math.round(m.triggerTop - m.bottom), 9)
+      }
+      if (id === 'middle') assert.ok(Math.abs((m.left + m.right) / 2 - m.triggerCenter) <= 1, `middle panel is centered: ${JSON.stringify(m)}`)
+      await page.keyboard.press('Escape')
+      await nextFrame(page)
+    }
+    assert.deepEqual(await failures(), [])
+  } finally {
+    await close()
+  }
+})
+
 test('inline data-kxed-tooltip-text reuses a single global tooltip panel with aria-describedby, hover switching, focus and Escape', async () => {
   const body = `
     <div id="host" style="--kxed-delay-hover-open: 0ms; --kxed-delay-hover-close: 40ms">

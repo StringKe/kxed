@@ -140,7 +140,7 @@ fn tooltip_joins_the_describedby_list_instead_of_replacing_it() {
     );
     assert!(html.contains("id=\"kxed-tooltip-field-motto\""), "{html}");
     assert!(
-        html.contains("role=\"tooltip\" data-placement=\"end\""),
+        html.contains("role=\"tooltip\" data-placement=\"top\" data-kxed-arrow"),
         "{html}"
     );
     assert!(

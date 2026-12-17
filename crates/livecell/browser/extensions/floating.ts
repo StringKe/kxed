@@ -10,6 +10,11 @@ export interface FloatingHandle {
 
 const SHOW_FRAMES = 8
 const HIDE_TIMEOUT_MS = 350
+/** 面板带箭头的标记；箭头样式在 overlay.css，这里只算它的水平位置。 */
+export const ARROW_ATTR = 'data-kxed-arrow'
+const ARROW_X_VAR = '--kxed-arrow-x'
+// 箭头中心离面板左右边至少 9px：Mantine arrowOffset 默认 5px 加箭头边长 8px 的一半，尖角不会落进面板圆角。
+const ARROW_EDGE = 9
 
 const pendingCleanups = new WeakMap<HTMLElement, () => void>()
 
@@ -119,6 +124,7 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
   panel.style.maxHeight = ''
   panel.style.overflowY = ''
   panel.style.transformOrigin = ''
+  panel.style.removeProperty(ARROW_X_VAR)
 }
 
 export function positionFloating(trigger: HTMLElement | null | undefined, panel: HTMLElement | null | undefined, options: FloatingOptions = {}): FloatingLayoutResult | null {
@@ -198,6 +204,12 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
     panel.style.bottom = `${bottom}px`
   }
   panel.style.transformOrigin = originFor(layout.placement, rtl)
+  if (panel.hasAttribute(ARROW_ATTR)) {
+    // 面板贴视口边被平移时，箭头仍对准触发器中心，只在离面板边太近时停在 ARROW_EDGE。
+    const center = triggerRect.left + triggerRect.width / 2 - layout.left
+    const arrowX = Math.min(Math.max(ARROW_EDGE, center), Math.max(ARROW_EDGE, panelWidth - ARROW_EDGE))
+    panel.style.setProperty(ARROW_X_VAR, `${Math.round(arrowX)}px`)
+  }
   panel.style.maxHeight = layout.maxHeight > 0 ? `${layout.maxHeight}px` : ''
   panel.style.overflowY = layout.clampScroll ? 'auto' : ''
   if (panel.hasAttribute('data-kxed-staging')) {

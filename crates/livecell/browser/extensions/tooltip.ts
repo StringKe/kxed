@@ -1,11 +1,13 @@
 import { cssMilliseconds } from '../components/timers'
-import { attachFloating, type FloatingHandle } from './floating'
+import { ARROW_ATTR, attachFloating, type FloatingHandle, type FloatingOptions } from './floating'
 import type { KxedPlugin } from './hooks'
 
 const TOOLTIP_SELECTOR = '[data-kxed-tooltip-text], [data-kxed-tooltip]'
 const PANEL_SELECTOR = ':scope > .kxed-tooltip-panel'
 const OPEN_ATTR = 'data-open'
 const SINGLETON_ID = 'kxed-tooltip-singleton'
+// 带箭头的面板照 Mantine Tooltip：与触发器居中对齐，间距是默认 offset 5px 加箭头边长（--kxed-tooltip-arrow-size，8px）的一半。
+const ARROW_FLOATING: FloatingOptions = { preferAlign: 'center', gap: 9 }
 
 interface TooltipEntry {
   open: boolean
@@ -172,7 +174,7 @@ export const tooltipPlugin: KxedPlugin = {
         anchor.setAttribute(OPEN_ATTR, 'true')
         panel.hidden = false
         entry.floating?.stop(true)
-        entry.floating = attachFloating(resolveTrigger(anchor, panel), panel)
+        entry.floating = attachFloating(resolveTrigger(anchor, panel), panel, panel.hasAttribute(ARROW_ATTR) ? ARROW_FLOATING : {})
         queueMicrotask(() => {
           if (entry.open && anchor.isConnected) entry.floating?.update()
         })

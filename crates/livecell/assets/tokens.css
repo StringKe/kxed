@@ -133,7 +133,7 @@
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-readonly: var(--kxed-gray-1); --kxed-readonly: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
   --kxed-tooltip-bg: var(--kxed-gray-9); --kxed-tooltip-bg: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
-  --kxed-tooltip-fg: var(--kxed-white); --kxed-tooltip-fg: light-dark(var(--kxed-white), var(--kxed-black));
+  --kxed-tooltip-fg: var(--kxed-white); --kxed-tooltip-fg: light-dark(var(--kxed-white), var(--kxed-black)); --kxed-tooltip-arrow-size: 0.5rem; --kxed-tooltip-arrow-radius: 0.1875rem;
   --kxed-overlay: rgb(0 0 0 / 0.6);
 
   /* 焦点环与 Mantine 的 .mantine-focus-auto 相同：主色实心 2px outline，偏移 2px；会裁切的容器里改用向内偏移。 */
