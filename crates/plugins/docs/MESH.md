@@ -255,6 +255,6 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 Spoke 合并策略时报 `@id` 冲突时，先核对总台与子站文件中的策略标识。消除重复后等待下一轮同步，再比较两端版本。详见[本地策略与总台快照](../../../docs/concepts/AUTHZ-CEDAR-REDESIGN.md#子站如何合并策略)。
 
-Spoke 经 Mesh 流拉取快照：Hub 先发总字节数，再按单帧上限切块发送，Spoke 收齐且长度一致后才整体应用，所以快照大小不受 `max_frame_bytes` 限制。单次拉取的总时长受 `default_call_timeout` 约束。Hub 首次启动时在自身存储生成并持久化稳定的权威实例标识 `authority_id`（库重建即变），随每份快照与失效通知下发；Spoke 镜像记录 `(authority_id, revision)`，当检测到实例标识变化时先拉回新实例的完整全量快照，再在单个存储事务与 `CedarAuthorizer` 快照写锁内原子替换旧镜像（不出现半空窗口），同实例的低版本或同版本则拒绝回退；存量无 `authority_id` 镜像首次见到标识时仅补记不误清。全量快照（Spoke 每次启动后的第一次拉取或跨实例重建）会整表替换本地实体、边与策略；无状态 SSO 按票据写入的角色边随后由 Spoke 按进程内缓存重写回去，持旧 Cookie 的用户不用重新登录。
+Spoke 经 Mesh 流拉取快照：Hub 先发总字节数，再按单帧上限切块发送，Spoke 收齐且长度一致后才整体应用，所以快照大小不受 `max_frame_bytes` 限制。单次拉取的总时长受 `default_call_timeout` 约束。Hub 首次启动时在自身存储生成并持久化稳定的权威实例标识 `authority_id`（库重建即变），随每份快照、清单注册回执与失效通知下发；Spoke 镜像记录 `(authority_id, revision)` 并按 `authority_id` 绑定清单注册状态，当检测到实例标识变化时先拉回新实例的完整全量快照并在单个存储事务与 `CedarAuthorizer` 快照写锁内原子替换旧镜像（不出现半空窗口），同时使旧实例的清单注册状态失效并自动、幂等地向新 Hub 重新注册清单与同步物化增量（无论由周期对账、失效广播还是业务侧 `sync_once_via_mesh` 最先发现切换都能恢复，并发触发只注册一次）；同实例的低版本或同版本则拒绝回退；存量无 `authority_id` 镜像首次见到标识时仅补记不误清。全量快照（Spoke 每次启动后的第一次拉取或跨实例重建）会整表替换本地实体、边与策略；无状态 SSO 按票据写入的角色边随后由 Spoke 按进程内缓存重写回去，持旧 Cookie 的用户不用重新登录。
 
 同步延迟时先核对 peer 和连接状态，再比较 Hub 与 Spoke 的 revision。Spoke 定期核对连续失败两次后写 `warn`（target `kxed::auth::sync`），恢复后写一条 `info`。见[同步配置与快照字段](../src/auth/sync/mod.rs)。

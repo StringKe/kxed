@@ -24,7 +24,6 @@ pub(crate) fn normalize_authority_id(id: Option<&str>) -> Option<&str> {
 }
 
 /// 判断是否检测到来自不同 Hub 权威实例的切换（仅双方均携带非空标识且不等时为真）。
-#[cfg(feature = "mesh")]
 pub(crate) fn is_authority_switched(local: Option<&str>, incoming: Option<&str>) -> bool {
     matches!(
         (

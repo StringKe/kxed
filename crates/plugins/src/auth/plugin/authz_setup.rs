@@ -302,7 +302,6 @@ impl AuthPlugin {
         let stop = ctx.stop_token();
         let interval_secs = config.sync.reconcile_interval_secs.max(1);
         ctx.spawn("auth-sync-reconcile", async move {
-            let mut registered = false;
             let mut failures: u32 = 0;
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(interval_secs));
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -312,16 +311,13 @@ impl AuthPlugin {
                     _ = stop.cancelled() => return Ok(()),
                     _ = ticker.tick() => {}
                 }
-                if !registered {
-                    match spoke.register_manifest_via_mesh().await {
-                        Ok(_) => registered = true,
-                        Err(err) => {
-                            tracing::debug!(
-                                target: "kxed::auth::sync",
-                                error = %err,
-                                "spoke manifest registration pending hub availability"
-                            );
-                        }
+                if !spoke.is_manifest_registered() {
+                    if let Err(err) = spoke.ensure_manifest_registered_via_mesh().await {
+                        tracing::debug!(
+                            target: "kxed::auth::sync",
+                            error = %err,
+                            "spoke manifest registration pending hub availability"
+                        );
                     }
                 }
                 match spoke.sync_once_via_mesh().await {

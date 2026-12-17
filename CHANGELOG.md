@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **Hub 换实例后 Spoke 清单自动幂等重注册（`kxed-plugins`：`auth::sync`、`auth::plugin`）**。`RegisterManifestAck` 补充 `authority_id` 字段，`AuthSyncSpoke` 改为按 Hub 权威实例标识跟踪清单注册状态（新增 `is_manifest_registered`、`registered_authority_id`、`mark_manifest_registered`、`ensure_manifest_registered_via_mesh`），移除 `spawn_sync_reconcile` 中常驻 `true` 的 `registered` 局部变量。检测到 Hub `authority_id` 切换时自动使旧注册失效并并发幂等地向新 Hub 重注册清单、拉回新物化增量（周期对账、失效广播与业务侧 `sync_once_via_mesh` 均可触发恢复），解决换空 Hub 库不重启 Spoke 时 Hub 丢失角色与资源清单的问题。
 - **`JsonRpcClient` 新增严格响应校验与内部直连传输配置，`JsonRpcPlugin` 开启 `auth_before_parse` 时将鉴权提前到 `Content-Type` 检查之前（`kxed-plugins`、`kxed`：`rpc-jsonrpc`、`http-client`）**。新增 `JsonRpcStrictResponseOptions`、`JsonRpcClient::with_strict_response`（成功只认 HTTP 200，拒绝未知字段、任意层级重复字段与 `result`/`error` 并存，非 2xx JSON-RPC 错误亦严格校验 `id` 与 envelope，非 JSON-RPC 结构化错误体仍透传原状态码与 `platform_code`）、`HttpRequest::no_proxy` 与 `JsonRpcClient::with_no_proxy` / `with_redirect` / `with_direct_internal_transport`（跳过系统代理且禁止重定向，叠加底层默认单次尝试不重试与既有安全检查）；服务端开启 `with_auth_before_parse(true)` 时先执行身份校验再校验 `Content-Type`，无凭据且无媒体类型的请求返回 401 而非 415。
 - **游戏端 i18n 分段加载与资源包生命周期安全管理（`@kxed/game-core`、`@kxed/game-pixi`）**。
   - `@kxed/game-core` 的 `createGameI18n` 支持同语种启动词条首帧立即可用且不再阻断 `loader` 加载完整词典（改按已完整加载集合而非 `catalog.has(tag)` 判断）；新增 `prepare(locale, dir?)`（返回 `PreparedLocale`，提供 `commit()`、`isStale()` 与预加载词典快照）、`commit(prepared)`、`isLocaleLoaded(locale)` 与 `autoLoadInitial` 选项，可将词典预加载与 Pixi 语言图集并行完成后原子提交；异步加载失败保留旧词典与文档属性，并发连切按请求序号丢弃过期结果。

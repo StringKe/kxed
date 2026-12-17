@@ -3,6 +3,11 @@
     feature = "auth-sync"
 ))]
 mod concurrent_and_legacy;
+#[cfg(all(
+    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+    feature = "auth-sync"
+))]
+mod manifest_reregister;
 
 use super::support::build_record_registry;
 use crate::auth::engine::authorizer::CedarAuthorizer;

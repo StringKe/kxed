@@ -18,17 +18,42 @@ impl AuthSyncSpoke {
         self.mesh.read().is_some()
     }
 
-    /// 经由 Mesh 向 Hub 上报本应用的 [`super::AppAuthzManifest`]。
+    /// 经由 Mesh 向 Hub 上报本应用的 [`super::AppAuthzManifest`]，并记录已接受清单的 Hub 权威实例标识。
     pub async fn register_manifest_via_mesh(&self) -> Result<RegisterManifestAck, AuthzError> {
+        let _guard = self.register_lock.lock().await;
+        self.send_manifest_registration().await
+    }
+
+    /// 幂等地确保清单已向当前 Hub 权威实例注册：已向当前实例注册时直接返回 `Ok(None)` 不发 RPC，
+    /// 尚未注册或检测到 Hub 权威实例切换失效时才发送一次注册请求（并发调用串行去重）。
+    pub async fn ensure_manifest_registered_via_mesh(
+        &self,
+    ) -> Result<Option<RegisterManifestAck>, AuthzError> {
+        if self.is_manifest_registered() {
+            return Ok(None);
+        }
+        let _guard = self.register_lock.lock().await;
+        if self.is_manifest_registered() {
+            return Ok(None);
+        }
+        self.send_manifest_registration().await.map(Some)
+    }
+
+    async fn send_manifest_registration(&self) -> Result<RegisterManifestAck, AuthzError> {
         let mesh = self.mesh.read().clone().ok_or_else(|| {
             AuthzError::Unavailable("auth::sync spoke mesh client is not attached".to_owned())
         })?;
-        mesh.peer(&self.hub_peer)
+        let ack: RegisterManifestAck = mesh
+            .peer(&self.hub_peer)
             .call(MESH_METHOD_REGISTER_MANIFEST, &self.manifest)
             .await
             .map_err(|err| {
                 AuthzError::Unavailable(format!("register manifest via mesh failed: {err}"))
-            })
+            })?;
+        if ack.accepted {
+            self.mark_manifest_registered(ack.authority_id.as_deref());
+        }
+        Ok(ack)
     }
 
     async fn pull_delta_via_mesh(
@@ -84,14 +109,36 @@ impl AuthSyncSpoke {
         }
         let need_record_authority = (store_auth.is_none() || authz_auth.is_none())
             && normalize_authority_id(delta.authority_id.as_deref()).is_some();
-        if !authority_switched && delta.revision <= since_revision {
+        let mut applied = if !authority_switched && delta.revision <= since_revision {
             if need_record_authority {
                 self.apply_delta(&delta).await?;
+            } else {
+                self.reconcile_manifest_authority(delta.authority_id.as_deref());
             }
-            return Ok(false);
+            false
+        } else {
+            self.apply_delta(&delta).await?;
+            true
+        };
+
+        // 检测到 Hub 换实例导致已注册清单失效时，立即自动、幂等重注册并拉回新物化的增量版本。
+        if self.should_reregister_manifest() {
+            if let Some(ack) = self.ensure_manifest_registered_via_mesh().await? {
+                tracing::info!(
+                    target: "kxed::auth::sync",
+                    app_slug = %self.manifest.app_slug,
+                    authority_id = ack.authority_id.as_deref().unwrap_or(""),
+                    revision = ack.revision,
+                    "re-registered spoke authz manifest after hub authority switch"
+                );
+                if ack.revision > delta.revision {
+                    let post = self.pull_delta_via_mesh(&mesh, delta.revision).await?;
+                    self.apply_delta(&post).await?;
+                    applied = true;
+                }
+            }
         }
-        self.apply_delta(&delta).await?;
-        Ok(true)
+        Ok(applied)
     }
 
     /// 经由 Mesh 向 Hub 远程验签个人 API 令牌（PAT）；空令牌返 401，网络/存储故障 fail-closed 返 503。

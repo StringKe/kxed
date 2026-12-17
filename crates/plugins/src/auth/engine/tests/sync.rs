@@ -390,6 +390,7 @@ async fn mesh_duplicate_call_handler_does_not_silently_overwrite_existing() {
             Ok(RegisterManifestAck {
                 accepted: true,
                 revision: 9_999,
+                authority_id: None,
             })
         },
     );
@@ -408,6 +409,7 @@ async fn mesh_duplicate_call_handler_does_not_silently_overwrite_existing() {
             Ok(RegisterManifestAck {
                 accepted: false,
                 revision: 1,
+                authority_id: None,
             })
         },
     );

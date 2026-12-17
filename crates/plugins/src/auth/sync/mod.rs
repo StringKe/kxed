@@ -96,6 +96,9 @@ pub const MANIFEST_ENTITY_TYPE: &str = "AppAuthzManifest";
 pub struct RegisterManifestAck {
     pub accepted: bool,
     pub revision: u64,
+    /// 接受该清单的 Hub 权威实例标识（Hub 换库重建后会变化，Spoke 据此判定是否需要重注册）。
+    #[serde(default)]
+    pub authority_id: Option<String>,
 }
 
 /// Spoke 拉取增量快照的 RPC 请求体。

@@ -15,10 +15,9 @@ pub(crate) use cedar_codec::{
     build_cedar_context, build_cedar_entities, parse_action_uid, to_cedar_uid,
 };
 pub use memory::MemoryEntityStore;
-#[cfg(feature = "mesh")]
-pub(crate) use sync_state::is_authority_switched;
 pub(crate) use sync_state::{
-    classify_delta_apply, generate_authority_id, normalize_authority_id, DeltaApplyAction,
+    classify_delta_apply, generate_authority_id, is_authority_switched, normalize_authority_id,
+    DeltaApplyAction,
 };
 pub use types::{EntityStatus, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
 

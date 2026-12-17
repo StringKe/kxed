@@ -48,6 +48,7 @@ impl AuthSyncHub {
                     )
                     .await
                     .map_err(AppErr::from)?;
+                    let authority_id = hub.authority_id().await.map_err(AppErr::from)?;
                     let revision = hub
                         .authorizer
                         .store()
@@ -57,6 +58,7 @@ impl AuthSyncHub {
                     Ok(RegisterManifestAck {
                         accepted: true,
                         revision,
+                        authority_id: Some(authority_id),
                     })
                 }
             },
