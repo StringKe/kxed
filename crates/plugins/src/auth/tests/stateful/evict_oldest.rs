@@ -49,6 +49,7 @@ fn synthetic_session(
             impersonator: None,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new(subject),
         token_hash: Some(format!("hash-{id}")),

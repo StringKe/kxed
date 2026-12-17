@@ -65,6 +65,7 @@ impl PersonalAccessTokens {
             remember: false,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         };
         self.sessions
             .issue_token(AuthPrincipal::new(subject), options)
@@ -103,6 +104,7 @@ impl PersonalAccessTokens {
             remember: false,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         };
         self.sessions
             .issue_token(AuthPrincipal::new(subject).with_tenant(tenant), options)

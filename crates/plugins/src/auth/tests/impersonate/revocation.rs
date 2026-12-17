@@ -92,6 +92,7 @@ fn a_record_written_before_impersonation_reads_back() {
             impersonator: None,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new("alice"),
         token_hash: None,

@@ -45,6 +45,25 @@ impl AuthSessions {
         {
             return Err(AuthError::Invalid);
         }
+        let mut amr = Vec::with_capacity(options.amr.len());
+        let mut amr_seen = std::collections::HashSet::new();
+        for method in &options.amr {
+            let trimmed = method.trim();
+            if trimmed.is_empty()
+                || trimmed.len() > 32
+                || trimmed
+                    .bytes()
+                    .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+            {
+                return Err(AuthError::Invalid);
+            }
+            if amr_seen.insert(trimmed.to_owned()) {
+                amr.push(trimmed.to_owned());
+            }
+        }
+        if amr.len() > 16 {
+            return Err(AuthError::Invalid);
+        }
         let now = now()?;
         let created_at_ms = now_ms()?;
         Ok(StoredAuthSession {
@@ -67,6 +86,7 @@ impl AuthSessions {
                     .map(|operator| operator.subject.clone()),
                 ip: options.ip,
                 user_agent: options.user_agent.as_deref().and_then(bounded_user_agent),
+                amr,
             },
             principal,
             token_hash: None,

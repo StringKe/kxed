@@ -72,6 +72,7 @@ fn session_source_is_empty_for_records_written_before_it_existed() {
             impersonator: None,
             ip: Some("198.51.100.1".parse().unwrap()),
             user_agent: Some("curl/8".into()),
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new("alice"),
         token_hash: None,

@@ -252,6 +252,7 @@ impl ApiTokenService for FlyAccounts {
             remember: false,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         };
         let guard = installed.auth.guard().as_str();
         let actor = Actor::new(guard, record.principal.subject.as_str())

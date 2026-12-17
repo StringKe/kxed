@@ -15,6 +15,7 @@ pub(crate) fn intended_key(guard: &GuardName) -> String {
 #[derive(Deserialize)]
 struct Back {
     return_to: Option<String>,
+    prompt: Option<String>,
 }
 
 /// 身份解析后处理登录页 GET 请求：目标 guard 未登录且不携带 Bearer 凭据时按校验结果更新或清除回跳地址。
@@ -47,16 +48,21 @@ fn intended_target<'a>(
     let session = session.filter(|_| !bearer && request.method() == Method::GET)?;
     let guard = guards.login_page_guard(path)?;
     let sessions = guards.get(guard.as_str())?;
+    let back = Query::<Back>::try_from_uri(request.uri())
+        .ok()
+        .map(|Query(b)| b);
+    let force_login = back
+        .as_ref()
+        .and_then(|b| b.prompt.as_deref())
+        .is_some_and(|p| p.split_whitespace().any(|token| token == "login"));
     let signed_in = request
         .extensions()
         .get::<RequestContext>()
         .is_some_and(|context| context.identity_of(guard.as_str()).is_some());
-    if signed_in {
+    if signed_in && !force_login {
         return None;
     }
-    let return_to = Query::<Back>::try_from_uri(request.uri())
-        .ok()
-        .and_then(|Query(back)| back.return_to);
+    let return_to = back.and_then(|b| b.return_to);
     Some((sessions, session, return_to))
 }
 

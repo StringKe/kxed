@@ -2,6 +2,7 @@ use super::OAuthProviderError;
 use axum::http::{Extensions, HeaderMap, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -19,6 +20,9 @@ pub struct AuthenticatedSubject {
     pub amr: Vec<String>,
     pub tenant: Option<String>,
     pub requires_reauth: bool,
+    /// 本次请求是否刚完成宿主登录页的显式重新认证（一次性消费标记，用于闭合 `prompt=login` 与 `max_age=0` 回跳）。
+    #[serde(default)]
+    pub reauthenticated: bool,
 }
 
 impl AuthenticatedSubject {
@@ -32,6 +36,7 @@ impl AuthenticatedSubject {
             amr: Vec::new(),
             tenant: None,
             requires_reauth: false,
+            reauthenticated: false,
         }
     }
 
@@ -67,6 +72,13 @@ impl AuthenticatedSubject {
     #[must_use]
     pub fn with_requires_reauth(mut self, requires_reauth: bool) -> Self {
         self.requires_reauth = requires_reauth;
+        self
+    }
+
+    /// 标记本次授权请求刚经登录页完成显式重新认证（一次性满足当前 `prompt=login` 或 `max_age=0`）。
+    #[must_use]
+    pub fn with_reauthenticated(mut self, reauthenticated: bool) -> Self {
+        self.reauthenticated = reauthenticated;
         self
     }
 }
@@ -160,6 +172,18 @@ impl SubjectClaims {
     }
 }
 
+/// 主体吊销状态条目（供 Back-Channel 兜底端点批量返回）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubjectRevocationStatus {
+    /// 主体当前是否处于活跃状态（停用、锁定、离职或不存在时为 `false`）。
+    pub active: bool,
+    /// 会话撤销水位（Unix 秒）；客户端早于等于该时刻建立的会话须立即失效。
+    pub sso_revoked_before: Option<i64>,
+    /// 可选：该主体面向当前客户端的实时应用角色（仅当客户端允许角色声明时填充）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_roles: Option<Vec<String>>,
+}
+
 /// 宿主本地登出结果（可返回 `Set-Cookie` 等响应头以清理浏览器会话）。
 #[derive(Clone, Debug, Default)]
 pub struct LogoutOutcome {
@@ -185,6 +209,33 @@ pub trait OAuthSubjectSource: Send + Sync + 'static {
         scopes: &'a [String],
         client_id: &'a str,
     ) -> SubjectFuture<'a, Option<SubjectClaims>>;
+
+    /// 批量查询主体的活跃状态、撤销水位与可选应用角色（供 Back-Channel 兜底状态端点调用）。
+    /// 默认按 `load_subject_claims` 逐条回落检查是否活跃；宿主可覆写以提供单次批量查询与水位/角色。
+    fn load_revocation_statuses<'a>(
+        &'a self,
+        subjects: &'a [String],
+        client_id: &'a str,
+        allowed_scopes: &'a [String],
+    ) -> SubjectFuture<'a, BTreeMap<String, SubjectRevocationStatus>> {
+        Box::pin(async move {
+            let mut statuses = BTreeMap::new();
+            for subject in subjects {
+                let claims = self
+                    .load_subject_claims(subject, allowed_scopes, client_id)
+                    .await?;
+                statuses.insert(
+                    subject.clone(),
+                    SubjectRevocationStatus {
+                        active: claims.is_some(),
+                        sso_revoked_before: None,
+                        app_roles: None,
+                    },
+                );
+            }
+            Ok(statuses)
+        })
+    }
 
     /// 在 RP-Initiated Logout 时终止宿主本地会话并返回待附带的响应头。
     fn end_local_session<'a>(

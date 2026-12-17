@@ -241,13 +241,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: crates/plugins/assets/rpc-ts/client/package-lock.json
 
       - name: Install dependencies
         working-directory: crates/plugins/assets/rpc-ts/client
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Check Bun/DOM TypeScript compatibility matrix
         working-directory: crates/plugins/assets/rpc-ts/client

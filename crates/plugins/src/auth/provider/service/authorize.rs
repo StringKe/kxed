@@ -152,8 +152,10 @@ impl OAuthProviderService {
             None => true,
             Some(sub) => {
                 sub.requires_reauth
-                    || has_login
-                    || max_age.is_some_and(|limit| now.saturating_sub(sub.auth_time) > limit)
+                    || (!sub.reauthenticated
+                        && (has_login
+                            || max_age
+                                .is_some_and(|limit| now.saturating_sub(sub.auth_time) > limit)))
             }
         };
         if needs_login {

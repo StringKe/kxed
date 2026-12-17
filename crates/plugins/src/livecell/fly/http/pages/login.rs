@@ -30,33 +30,45 @@ pub(in crate::livecell::fly::http) async fn login(
         _ => None,
     };
     let return_to = back.return_to.as_deref();
-    if let Some(viewer) = accounts.current_with_headers(&session, &headers).await? {
-        let safe_next = validated_next.and_then(|next| {
-            sso.resolve_host_only_next(&next, &headers, &accounts.account_routes())
-        });
-        let explicit_target =
-            safe_next.or_else(|| return_to.and_then(|path| accounts.return_path(path)));
-        let mut target = explicit_target
-            .clone()
-            .unwrap_or_else(|| accounts.home(viewer.tenant()));
-        if accounts.current(&session).await?.is_some() {
-            if viewer.tenant().is_none() {
-                let entered =
-                    actions::ensure_session_tenant(&accounts, &session, actions::url_path(&target))
-                        .await?;
-                if explicit_target.is_none() {
-                    if let Some(tenant) = entered.as_deref() {
-                        target = accounts.home(Some(tenant));
+    let force_login = back
+        .prompt
+        .as_deref()
+        .is_some_and(|raw| raw.split_whitespace().any(|token| token == "login"));
+    if force_login {
+        accounts.mark_reauth_pending(&session).await?;
+    }
+    if !force_login {
+        if let Some(viewer) = accounts.current_with_headers(&session, &headers).await? {
+            let safe_next = validated_next.and_then(|next| {
+                sso.resolve_host_only_next(&next, &headers, &accounts.account_routes())
+            });
+            let explicit_target =
+                safe_next.or_else(|| return_to.and_then(|path| accounts.return_path(path)));
+            let mut target = explicit_target
+                .clone()
+                .unwrap_or_else(|| accounts.home(viewer.tenant()));
+            if accounts.current(&session).await?.is_some() {
+                if viewer.tenant().is_none() {
+                    let entered = actions::ensure_session_tenant(
+                        &accounts,
+                        &session,
+                        actions::url_path(&target),
+                    )
+                    .await?;
+                    if explicit_target.is_none() {
+                        if let Some(tenant) = entered.as_deref() {
+                            target = accounts.home(Some(tenant));
+                        }
                     }
                 }
+                let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+                return Ok(actions::attach_cookie(
+                    protected(Redirect::to(&target).into_response()),
+                    sso_cookie,
+                ));
             }
-            let sso_cookie = accounts.issue_stateless_cookie(&session).await;
-            return Ok(actions::attach_cookie(
-                protected(Redirect::to(&target).into_response()),
-                sso_cookie,
-            ));
+            return Ok(protected(Redirect::to(&target).into_response()));
         }
-        return Ok(protected(Redirect::to(&target).into_response()));
     }
     if sso.enabled && sso.login_url.is_some() {
         let scheme = request_scheme.map(|ext| ext.0);

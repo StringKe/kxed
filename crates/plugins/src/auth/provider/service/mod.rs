@@ -11,6 +11,7 @@ mod manage;
 mod oidc;
 mod refresh;
 mod register;
+mod revocation_status;
 mod token;
 
 pub use authorize::{AuthorizeDecision, AuthorizeRequest, ConsentDecision, ConsentPrompt};
@@ -19,16 +20,20 @@ pub use client_grants::{RevokeGrantResult, RotatedClientSecret};
 pub use device::{DeviceAuthorizeRequest, DeviceVerifyOutcome};
 pub use logout::{LogoutRequest, LogoutResolution};
 pub use manage::{ClientCredentials, IntrospectRequest, RevokeRequest};
+pub use revocation_status::{
+    RevocationStatusRequest, RevocationStatusResponse, MAX_REVOCATION_STATUS_SUBS,
+};
 pub use token::TokenRequest;
 
 use self::client_cache::ClientCache;
 use super::crypto::{hash_secret, now_unix_secs};
 use super::{
     AuthorizationServerMetadata, DefaultOAuthPageRenderer, JwkDocument, OAuthAuditEvent,
-    OAuthAuditKind, OAuthAuditSink, OAuthClientType, OAuthPageRenderer, OAuthProviderConfig,
-    OAuthProviderError, OAuthProviderStore, OAuthSubjectSource, ProtectedResourceMetadata,
-    SigningKeySet, StaticClientConfig, StoredClient, StoredClientSecret, TracingOAuthAuditSink,
-    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    OAuthAuditKind, OAuthAuditSink, OAuthBackchannelFailureHook, OAuthClientType,
+    OAuthPageRenderer, OAuthProviderConfig, OAuthProviderError, OAuthProviderStore,
+    OAuthSubjectSource, ProtectedResourceMetadata, SigningKeySet, StaticClientConfig, StoredClient,
+    StoredClientSecret, TracingOAuthAuditSink, GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS,
+    GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
 };
 use crate::http_client::HttpClient;
 use crate::security::RateLimiter;
@@ -45,6 +50,7 @@ pub struct OAuthProviderService {
     pub(crate) subjects: Arc<dyn OAuthSubjectSource>,
     pub(crate) audit: Arc<dyn OAuthAuditSink>,
     pub(crate) page_renderer: Arc<dyn OAuthPageRenderer>,
+    pub(crate) backchannel_failure_hook: Option<Arc<dyn OAuthBackchannelFailureHook>>,
     pub(crate) client_cache: Arc<ClientCache>,
     pub(crate) csrf_secret: Arc<Zeroizing<[u8; 32]>>,
     pub(crate) http: Option<HttpClient>,
@@ -77,6 +83,7 @@ impl OAuthProviderService {
             subjects,
             audit: Arc::new(TracingOAuthAuditSink),
             page_renderer: Arc::new(DefaultOAuthPageRenderer),
+            backchannel_failure_hook: None,
             client_cache: Arc::new(ClientCache::default()),
             csrf_secret: Arc::new(Zeroizing::new(csrf_bytes)),
             http: None,
@@ -101,6 +108,16 @@ impl OAuthProviderService {
     /// 读取当前页面渲染器。
     pub fn page_renderer(&self) -> &Arc<dyn OAuthPageRenderer> {
         &self.page_renderer
+    }
+
+    /// 注入 Back-Channel Logout 重试耗尽永久失败时的告警钩子。
+    #[must_use]
+    pub fn with_backchannel_failure_hook(
+        mut self,
+        hook: Arc<dyn OAuthBackchannelFailureHook>,
+    ) -> Self {
+        self.backchannel_failure_hook = Some(hook);
+        self
     }
 
     /// 注入 HTTP 客户端（用于 Back-Channel Logout 1.0 外发投递）。

@@ -147,6 +147,7 @@ pub fn stored_session_seeds() -> Vec<Vec<u8>> {
         impersonator: None,
         ip: Some("192.0.2.10".parse().expect("ip")),
         user_agent: Some("Mozilla/5.0".to_owned()),
+        amr: Vec::new(),
     };
     let mut principal = AuthPrincipal::new("42")
         .with_tenant("acme")

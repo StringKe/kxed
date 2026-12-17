@@ -58,6 +58,7 @@ impl AuthSessions {
             device: current.info.device.clone(),
             ip: current.info.ip,
             user_agent: current.info.user_agent.clone(),
+            amr: current.info.amr.clone(),
             lifetime_secs: Some(remaining.min(self.config.session_lifetime.as_secs())),
             ..LoginOptions::default()
         };

@@ -228,7 +228,17 @@ pub(in crate::livecell::fly::http) async fn login_finish(
         .flatten();
     let remember = parsed.remember.unwrap_or(false);
     if let Err(err) = accounts
-        .establish(&session, principal, remember, source.ip, source.user_agent)
+        .establish_with_context(
+            &session,
+            principal,
+            session::EstablishContext {
+                amr: vec!["hwk".to_owned(), "passkey".to_owned()],
+                remember,
+                ip: source.ip,
+                user_agent: source.user_agent,
+                reauth_hint: false,
+            },
+        )
         .await
     {
         let (status, code) = match err {

@@ -29,7 +29,7 @@ mod validate;
 pub(in crate::livecell::fly) use access::expand_admin_url;
 pub use access::{fly_access_schema_fragment, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION};
 pub use kxed_livecell::fly::account::FlyActor;
-pub(in crate::livecell::fly) use login::PendingChallenge;
+pub(in crate::livecell::fly) use login::{EstablishContext, PendingChallenge};
 use paths::checked_account_paths;
 pub(in crate::livecell::fly) use sso::{install_sso, publish_sso_surface};
 pub(super) use validate::auth_error;
@@ -41,6 +41,8 @@ pub(super) const NOTICE_KEY: &str = "fly.notice";
 pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
 pub(in crate::livecell::fly) const PASSKEY_REG_KEY: &str = "fly.passkey.reg";
 pub(in crate::livecell::fly) const PASSKEY_AUTH_KEY: &str = "fly.passkey.auth";
+pub(in crate::livecell::fly) const REAUTH_PENDING_KEY: &str = "fly.reauth.pending";
+pub(in crate::livecell::fly) const REAUTH_COMPLETED_KEY: &str = "fly.reauth.completed";
 
 /// Passkey 运行期上下文（已校验的 `Webauthn` 引擎与持久化存储）。
 pub(in crate::livecell::fly) struct PasskeyRuntime {

@@ -142,6 +142,7 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
             impersonator: None,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new("emp_42").with_tenant("t1"),
         token_hash: None,

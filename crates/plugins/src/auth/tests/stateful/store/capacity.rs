@@ -28,6 +28,7 @@ pub(in crate::auth::tests::stateful) fn record(
             impersonator: None,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new(subject),
         token_hash: None,

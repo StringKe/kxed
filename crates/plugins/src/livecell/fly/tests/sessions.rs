@@ -256,6 +256,7 @@ async fn revoking_single_session_enforces_ownership_csrf_and_protects_current() 
             impersonator: None,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new("bob"),
         token_hash: None,

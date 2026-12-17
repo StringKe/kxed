@@ -36,6 +36,7 @@ fn sample_session(
             impersonator: None,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new(subject).with_tenant("acme"),
         token_hash: Some("deadbeef".repeat(8)),

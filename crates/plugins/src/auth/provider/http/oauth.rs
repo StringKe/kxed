@@ -1,8 +1,9 @@
 use super::{
-    check_rate_limit, extract_bearer, json_no_store, json_public_cache, MANAGE_QUOTA, TOKEN_QUOTA,
+    check_rate_limit, extract_bearer, json_no_store, json_public_cache, MANAGE_QUOTA,
+    REVOCATION_STATUS_QUOTA, TOKEN_QUOTA,
 };
 use crate::auth::provider::service::{
-    ClientCredentials, IntrospectRequest, RevokeRequest, TokenRequest,
+    ClientCredentials, IntrospectRequest, RevocationStatusRequest, RevokeRequest, TokenRequest,
 };
 use crate::auth::provider::{
     DynamicClientRegistrationRequest, OAuthErrorCode, OAuthProviderError, OAuthProviderService,
@@ -118,6 +119,42 @@ pub(super) async fn register(
     let bearer = extract_bearer(&headers);
     match service.handle_register(bearer.as_deref(), req).await {
         Ok(created) => json_no_store(StatusCode::CREATED, &created),
+        Err(err) => err.into_oauth_response(),
+    }
+}
+
+pub(super) async fn revocation_status(
+    State(service): State<Arc<OAuthProviderService>>,
+    headers: HeaderMap,
+    body: Result<axum::Json<RevocationStatusRequest>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    if let Err(err) = check_rate_limit(
+        &service,
+        &headers,
+        "revocation_status",
+        &REVOCATION_STATUS_QUOTA,
+    )
+    .await
+    {
+        return err.into_oauth_response();
+    }
+    let auth_header = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok());
+    let creds = match ClientCredentials::from_authorization_header(auth_header) {
+        Ok(creds) => creds,
+        Err(err) => return err.into_oauth_response(),
+    };
+    let req = match body {
+        Ok(axum::Json(payload)) => payload,
+        Err(_) => {
+            return OAuthProviderError::protocol(
+                OAuthErrorCode::InvalidRequest,
+                "invalid JSON revocation status request body",
+            )
+            .into_oauth_response();
+        }
+    };
+    match service.handle_revocation_status(creds, req).await {
+        Ok(resp) => json_no_store(StatusCode::OK, &resp),
         Err(err) => err.into_oauth_response(),
     }
 }

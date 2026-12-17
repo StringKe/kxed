@@ -1,7 +1,7 @@
 use super::{
-    http, MemoryOAuthProviderStore, OAuthAuditSink, OAuthPageRenderer, OAuthProviderBackendKind,
-    OAuthProviderConfig, OAuthProviderError, OAuthProviderService, OAuthProviderStore,
-    OAuthProviderTables, OAuthSubjectSource, SigningKey, SigningKeySet,
+    http, plugin_store, OAuthAuditSink, OAuthBackchannelFailureHook, OAuthPageRenderer,
+    OAuthProviderBackendKind, OAuthProviderConfig, OAuthProviderError, OAuthProviderService,
+    OAuthProviderStore, OAuthProviderTables, OAuthSubjectSource, SigningKey, SigningKeySet,
 };
 use crate::auth::{AnonymousPaths, AuthCapability};
 use crate::http_client::HttpClient;
@@ -52,6 +52,8 @@ pub struct OAuthProviderPlugin {
     signing_keys: Option<SigningKeySet>,
     audit: Option<Arc<dyn OAuthAuditSink>>,
     page_renderer: Option<Arc<dyn OAuthPageRenderer>>,
+    backchannel_failure_hook: Option<Arc<dyn OAuthBackchannelFailureHook>>,
+    revocation_status_path: Option<String>,
     tables: OAuthProviderTables,
 }
 
@@ -64,6 +66,8 @@ impl OAuthProviderPlugin {
             signing_keys: None,
             audit: None,
             page_renderer: None,
+            backchannel_failure_hook: None,
+            revocation_status_path: None,
             tables: OAuthProviderTables::default(),
         }
     }
@@ -93,6 +97,23 @@ impl OAuthProviderPlugin {
     #[must_use]
     pub fn with_page_renderer(mut self, renderer: Arc<dyn OAuthPageRenderer>) -> Self {
         self.page_renderer = Some(renderer);
+        self
+    }
+
+    /// 注入 Back-Channel Logout 重试耗尽永久失败时的告警钩子。
+    #[must_use]
+    pub fn with_backchannel_failure_hook(
+        mut self,
+        hook: Arc<dyn OAuthBackchannelFailureHook>,
+    ) -> Self {
+        self.backchannel_failure_hook = Some(hook);
+        self
+    }
+
+    /// 为 Back-Channel 兜底状态查询端点额外挂载一个兼容路径（例如 `"/api/internal/oidc/revocation-status"`）。
+    #[must_use]
+    pub fn with_revocation_status_path(mut self, path: impl Into<String>) -> Self {
+        self.revocation_status_path = Some(path.into());
         self
     }
 
@@ -187,7 +208,10 @@ impl Plugin for OAuthProviderPlugin {
         if !cfg.enabled {
             return Ok(Vec::new());
         }
-        Ok(http::route_infos(&cfg))
+        Ok(http::route_infos(
+            &cfg,
+            self.revocation_status_path.as_deref(),
+        ))
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
@@ -199,7 +223,7 @@ impl Plugin for OAuthProviderPlugin {
             for path in http::anonymous_paths(&cfg) {
                 paths.register_exact(&path)?;
             }
-            for path in http::passthrough_paths(&cfg) {
+            for path in http::passthrough_paths(&cfg, self.revocation_status_path.as_deref()) {
                 paths.register_passthrough_exact(&path)?;
             }
         }
@@ -213,62 +237,9 @@ impl Plugin for OAuthProviderPlugin {
         }
         let keys = self.resolve_signing_keys(&config)?;
         let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
-        let store: Arc<dyn OAuthProviderStore> = if let Some(custom) = &self.store {
-            Arc::clone(custom)
-        } else {
-            match config.backend {
-                OAuthProviderBackendKind::Memory => Arc::new(MemoryOAuthProviderStore::new()),
-                OAuthProviderBackendKind::Database => {
-                    #[cfg(any(feature = "auth-sql", feature = "seaorm"))]
-                    {
-                        let db = ctx.require_state::<crate::seaorm::DatabaseConnection>()?;
-                        let sql = super::SqlOAuthProviderStore::with_tables(
-                            (*db).clone(),
-                            self.tables.clone(),
-                            actor_id,
-                        );
-                        sql.ensure_schema()
-                            .await
-                            .map_err(|err| PluginError::message(err.to_string()))?;
-                        Arc::new(sql)
-                    }
-                    #[cfg(not(any(feature = "auth-sql", feature = "seaorm")))]
-                    {
-                        let _ = actor_id;
-                        return Err(PluginError::config(
-                            "oauth_provider.backend=database requires `auth-sql` or `seaorm`",
-                        ));
-                    }
-                }
-                OAuthProviderBackendKind::Redis => {
-                    #[cfg(any(feature = "auth-redis", feature = "redis"))]
-                    {
-                        let pool = ctx.require_state::<crate::redis::RedisPool>()?;
-                        let mut redis = super::RedisOAuthProviderStore::new((*pool).clone());
-                        let prefix = config.redis_key_prefix.clone().or_else(|| {
-                            ctx.config::<kxed_core::crypto::AppConfig>()
-                                .ok()
-                                .and_then(|app| {
-                                    app.effective_slug()
-                                        .map(|_| app.redis_prefix("oauth_provider"))
-                                })
-                        });
-                        if let Some(prefix) = prefix {
-                            redis = redis
-                                .with_key_prefix(prefix)
-                                .map_err(|err| PluginError::config(err.to_string()))?;
-                        }
-                        Arc::new(redis)
-                    }
-                    #[cfg(not(any(feature = "auth-redis", feature = "redis")))]
-                    {
-                        return Err(PluginError::config(
-                            "oauth_provider.backend=redis requires `auth-redis` or `redis`",
-                        ));
-                    }
-                }
-            }
-        };
+        let store =
+            plugin_store::resolve_store(&ctx, &config, self.store.as_ref(), &self.tables, actor_id)
+                .await?;
         let mut service =
             OAuthProviderService::new((*config).clone(), keys, store, Arc::clone(&self.subjects))
                 .map_err(|err| PluginError::message(err.to_string()))?;
@@ -285,6 +256,9 @@ impl Plugin for OAuthProviderPlugin {
         if let Some(renderer) = &self.page_renderer {
             service = service.with_page_renderer(Arc::clone(renderer));
         }
+        if let Some(hook) = &self.backchannel_failure_hook {
+            service = service.with_backchannel_failure_hook(Arc::clone(hook));
+        }
         if let Some(http) = ctx.app_state().get::<HttpClient>() {
             service = service.with_http_client((*http).clone());
         }
@@ -296,7 +270,10 @@ impl Plugin for OAuthProviderPlugin {
             .await
             .map_err(|err| PluginError::message(err.to_string()))?;
         let service = ctx.provide(service)?;
-        let api_router = http::router(Arc::clone(&service));
+        let api_router = http::router_with_revocation_path(
+            Arc::clone(&service),
+            self.revocation_status_path.as_deref(),
+        );
         ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
             graphs.merge_main(api_router)
         })

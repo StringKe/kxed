@@ -116,10 +116,20 @@ pub(super) async fn login(
         AccountLogin::Authenticated(principal) => {
             let sso_next = session.get::<String>(session::SSO_NEXT_KEY).await?;
             match accounts
-                .establish(&session, principal, remember, source.ip, source.user_agent)
+                .establish_with_context(
+                    &session,
+                    principal,
+                    session::EstablishContext {
+                        amr: vec!["pwd".to_owned()],
+                        remember,
+                        ip: source.ip,
+                        user_agent: source.user_agent,
+                        reauth_hint: false,
+                    },
+                )
                 .await
             {
-                Ok(()) => {
+                Ok(_) => {
                     let _ = session.remove_value(session::SSO_NEXT_KEY).await;
                     if let Some(target) = sso_next
                         .as_deref()
@@ -210,12 +220,16 @@ pub(super) async fn challenge(
         }
     };
     let established = accounts
-        .establish(
+        .establish_with_context(
             &session,
             principal.clone(),
-            pending.remember,
-            source.ip,
-            source.user_agent,
+            session::EstablishContext {
+                amr: vec!["pwd".to_owned(), "otp".to_owned()],
+                remember: pending.remember,
+                ip: source.ip,
+                user_agent: source.user_agent,
+                reauth_hint: pending.reauth,
+            },
         )
         .await;
     if let Err(AccountError::InvalidCredentials) = established {

@@ -20,11 +20,44 @@ const TOKEN_QUOTA: RateQuota =
     RateQuota::per("oauth-provider-token", 60, Duration::from_secs(60), 60);
 const MANAGE_QUOTA: RateQuota =
     RateQuota::per("oauth-provider-manage", 30, Duration::from_secs(60), 30);
+const REVOCATION_STATUS_QUOTA: RateQuota = RateQuota::per(
+    "oauth-provider-revocation-status",
+    120,
+    Duration::from_secs(60),
+    120,
+);
 const DEVICE_QUOTA: RateQuota =
     RateQuota::per("oauth-provider-device", 30, Duration::from_secs(60), 30);
 
+pub(crate) fn revocation_status_paths(
+    config: &OAuthProviderConfig,
+    extra_path: Option<&str>,
+) -> Vec<String> {
+    let prefix = config.path_prefix.trim_end_matches('/');
+    let default_path = format!("{prefix}/revocation-status");
+    let mut paths = vec![default_path.clone()];
+    for candidate in [extra_path, config.revocation_status_path.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        let trimmed = candidate.trim();
+        if trimmed.starts_with('/') && !paths.iter().any(|existing| existing == trimmed) {
+            paths.push(trimmed.to_owned());
+        }
+    }
+    paths
+}
+
 /// 构建 OAuth 2.1 / OIDC / Device Code 全部协议路由（可直接挂载到任意 `axum::Router` 或测试 harness）。
 pub fn router(service: Arc<OAuthProviderService>) -> Router {
+    router_with_revocation_path(service, None)
+}
+
+/// 构建包含可选额外 `revocation-status` 兼容路径的完整 OAuth Provider 路由。
+pub(crate) fn router_with_revocation_path(
+    service: Arc<OAuthProviderService>,
+    extra_revocation_path: Option<&str>,
+) -> Router {
     let prefix = service
         .config()
         .path_prefix
@@ -59,6 +92,9 @@ pub fn router(service: Arc<OAuthProviderService>) -> Router {
             &format!("{prefix}/device"),
             get(device::device_page_get).post(device::device_page_post),
         );
+    for rev_path in revocation_status_paths(service.config(), extra_revocation_path) {
+        router = router.route(&rev_path, post(oauth::revocation_status));
+    }
     if service.config().protected_resource.enabled {
         router = router.route(
             "/.well-known/oauth-protected-resource",
@@ -81,7 +117,10 @@ pub(crate) fn anonymous_paths(config: &OAuthProviderConfig) -> Vec<String> {
 
 /// 返回需要向 `AuthPlugin` 登记为精确透传（`PassthroughExact`）的协议端点：
 /// 跳过宿主 `AuthLayer` 对 `Authorization: Bearer/Basic` 的提取与校验，原样交由 OAuth Provider 自验。
-pub(crate) fn passthrough_paths(config: &OAuthProviderConfig) -> Vec<String> {
+pub(crate) fn passthrough_paths(
+    config: &OAuthProviderConfig,
+    extra_revocation_path: Option<&str>,
+) -> Vec<String> {
     let prefix = config.path_prefix.trim_end_matches('/');
     let mut paths = vec![
         "/.well-known/openid-configuration".to_owned(),
@@ -94,6 +133,7 @@ pub(crate) fn passthrough_paths(config: &OAuthProviderConfig) -> Vec<String> {
         format!("{prefix}/userinfo"),
         format!("{prefix}/device_authorization"),
     ];
+    paths.extend(revocation_status_paths(config, extra_revocation_path));
     if config.protected_resource.enabled {
         paths.push("/.well-known/oauth-protected-resource".to_owned());
     }
@@ -101,7 +141,10 @@ pub(crate) fn passthrough_paths(config: &OAuthProviderConfig) -> Vec<String> {
 }
 
 /// 返回用于 `kxed` 路由表诊断的 [`RouteInfo`] 清单。
-pub(crate) fn route_infos(config: &OAuthProviderConfig) -> Vec<RouteInfo> {
+pub(crate) fn route_infos(
+    config: &OAuthProviderConfig,
+    extra_revocation_path: Option<&str>,
+) -> Vec<RouteInfo> {
     let prefix = config.path_prefix.trim_end_matches('/');
     let mut routes = vec![
         RouteInfo::http([Method::GET], "/.well-known/openid-configuration"),
@@ -118,6 +161,9 @@ pub(crate) fn route_infos(config: &OAuthProviderConfig) -> Vec<RouteInfo> {
         RouteInfo::http([Method::POST], format!("{prefix}/device_authorization")),
         RouteInfo::http([Method::GET, Method::POST], format!("{prefix}/device")),
     ];
+    for rev_path in revocation_status_paths(config, extra_revocation_path) {
+        routes.push(RouteInfo::http([Method::POST], rev_path));
+    }
     if config.protected_resource.enabled {
         routes.push(RouteInfo::http(
             [Method::GET],

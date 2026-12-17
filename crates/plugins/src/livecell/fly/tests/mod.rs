@@ -56,6 +56,7 @@ mod profile_dedup;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod prompted_commands;
 mod public_paths;
+mod reauth_and_amr;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod register;
 mod remember;

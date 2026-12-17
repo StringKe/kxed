@@ -3,12 +3,40 @@ use super::{
     LogoutDeliveryJob, LogoutDeliveryStatus, OAuthAuditKind, OAuthProviderError,
     OAuthProviderService, StoredClient, BACKCHANNEL_LOGOUT_EVENT,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 /// Back-Channel Logout 1.0 投递失败退避序列（秒）：立即 -> 5s -> 30s -> 2m -> 10m。
 const RETRY_BACKOFF_SECS: &[i64] = &[5, 30, 120, 600];
 const MAX_ATTEMPTS: u32 = 5;
 const LOGOUT_USER_AGENT: &str = "kxed-oauth-provider/1.0";
+
+/// Back-Channel Logout 重试耗尽标记 `Failed` 时的结构化告警载荷（不含任何令牌原文）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackchannelLogoutFailure {
+    pub jti: String,
+    pub client_id: String,
+    pub backchannel_logout_uri: String,
+    pub subject: String,
+    pub sid: Option<String>,
+    pub attempts: u32,
+    pub last_error: String,
+    pub occurred_at: i64,
+}
+
+/// Back-Channel Logout 重试耗尽永久失败时的告警回调钩子（供宿主接入日志告警、指标或工单）。
+pub trait OAuthBackchannelFailureHook: Send + Sync + 'static {
+    fn on_failure(&self, failure: BackchannelLogoutFailure);
+}
+
+impl<F> OAuthBackchannelFailureHook for F
+where
+    F: Fn(BackchannelLogoutFailure) + Send + Sync + 'static,
+{
+    fn on_failure(&self, failure: BackchannelLogoutFailure) {
+        self(failure);
+    }
+}
 
 impl OAuthProviderService {
     /// 为指定主体（及可选单会话 `sid`）向关联客户端入队 Back-Channel Logout 1.0 投递任务。
@@ -69,6 +97,34 @@ impl OAuthProviderService {
         }
         self.enqueue_backchannel_jobs(subject, sid, extra_claims, targets, now)
             .await
+    }
+
+    /// 向单个指定客户端入队 Back-Channel Logout 1.0 投递任务（适用于按应用隔离的角色撤销通知）。
+    pub async fn dispatch_backchannel_logout_to_client(
+        &self,
+        client_id: &str,
+        subject: &str,
+        sid: Option<&str>,
+        extra_claims: Map<String, Value>,
+    ) -> Result<usize, OAuthProviderError> {
+        let now = now_unix_secs()?;
+        let Some(client) = self.get_client(client_id).await? else {
+            return Ok(0);
+        };
+        if !client.is_active {
+            return Ok(0);
+        }
+        let Some(uri) = client.backchannel_logout_uri else {
+            return Ok(0);
+        };
+        self.enqueue_backchannel_jobs(
+            subject,
+            sid,
+            extra_claims,
+            vec![(client.client_id, uri)],
+            now,
+        )
+        .await
     }
 
     async fn enqueue_backchannel_jobs(
@@ -227,6 +283,29 @@ impl OAuthProviderService {
                         )
                         .await?;
                     if next_status == LogoutDeliveryStatus::Failed {
+                        tracing::error!(
+                            target: "kxed::auth::oauth_provider",
+                            event = "oidc_backchannel_logout_failed",
+                            jti = %job.jti,
+                            client_id = %job.client_id,
+                            subject = %job.subject,
+                            sid = ?job.sid,
+                            attempts = next_attempts,
+                            error = %err_msg,
+                            "OIDC back-channel logout delivery permanently failed after max attempts"
+                        );
+                        if let Some(hook) = &self.backchannel_failure_hook {
+                            hook.on_failure(BackchannelLogoutFailure {
+                                jti: job.jti.clone(),
+                                client_id: job.client_id.clone(),
+                                backchannel_logout_uri: job.backchannel_logout_uri.clone(),
+                                subject: job.subject.clone(),
+                                sid: job.sid.clone(),
+                                attempts: next_attempts,
+                                last_error: err_msg.clone(),
+                                occurred_at: now,
+                            });
+                        }
                         self.emit_audit(
                             self.audit_event(OAuthAuditKind::LogoutBackchannelFailed, now)
                                 .with_client_id(job.client_id)

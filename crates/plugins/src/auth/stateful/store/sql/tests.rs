@@ -25,6 +25,7 @@ fn sample_session(id: &str, subject: &str, now: i64) -> StoredAuthSession {
             impersonator: None,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         },
         principal: AuthPrincipal::new(subject),
         token_hash: None,

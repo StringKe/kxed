@@ -149,6 +149,9 @@ pub struct AuthSessionInfo {
     /// 登录时的 `User-Agent`（至多 256 字节，展示范围同 `ip`）。
     #[serde(default)]
     pub user_agent: Option<String>,
+    /// 本次认证实际使用的认证方式列表（RFC 8176，如 `["pwd"]`、`["pwd", "otp"]`、`["tg"]`、`["hwk", "passkey"]`）。
+    #[serde(default)]
+    pub amr: Vec<String>,
 }
 
 impl AuthSessionInfo {

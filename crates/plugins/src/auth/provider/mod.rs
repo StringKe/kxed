@@ -10,6 +10,7 @@ mod logout;
 mod model;
 mod pages;
 mod plugin;
+mod plugin_store;
 mod resource;
 mod service;
 mod store;
@@ -28,6 +29,7 @@ pub use http::router as oauth_provider_router;
 pub use keys::{
     JwkDocument, JwkKey, SigningAlgorithm, SigningKey, SigningKeySet, VerifyingKey, VerifyingKeySet,
 };
+pub use logout::{BackchannelLogoutFailure, OAuthBackchannelFailureHook};
 pub use model::{
     AuthorizationServerMetadata, DeviceAuthorizationResponse, DeviceCodeStatus,
     DynamicClientRegistrationRequest, DynamicClientRegistrationResponse, IntrospectionResponse,
@@ -48,8 +50,9 @@ pub use resource::{
 pub use service::{
     AuthorizeDecision, AuthorizeRequest, ClientCredentials, ConsentDecision, ConsentPrompt,
     CreateClientInput, CreatedClientResult, DeviceAuthorizeRequest, DeviceVerifyOutcome,
-    IntrospectRequest, LogoutRequest, LogoutResolution, OAuthProviderService, RevokeGrantResult,
-    RevokeRequest, RotatedClientSecret, TokenRequest, UpdateClientInput,
+    IntrospectRequest, LogoutRequest, LogoutResolution, OAuthProviderService,
+    RevocationStatusRequest, RevocationStatusResponse, RevokeGrantResult, RevokeRequest,
+    RotatedClientSecret, TokenRequest, UpdateClientInput, MAX_REVOCATION_STATUS_SUBS,
 };
 #[cfg(any(
     feature = "auth-redis",
@@ -101,6 +104,7 @@ pub use store::{
 };
 pub use subject::{
     AuthenticatedSubject, LogoutOutcome, OAuthSubjectSource, SubjectClaims, SubjectFuture,
+    SubjectRevocationStatus,
 };
 
 #[cfg(test)]

@@ -61,6 +61,8 @@ pub struct LoginOptions {
     pub ip: Option<IpAddr>,
     /// 登录请求的 `User-Agent`（剥离控制字符并按 256 字节字符边界截断）；默认不记录。
     pub user_agent: Option<String>,
+    /// 本次登录实际使用的认证方式（RFC 8176 `amr`，如 `["pwd"]`、`["pwd", "otp"]`、`["tg"]`）。
+    pub amr: Vec<String>,
 }
 
 impl Default for LoginOptions {
@@ -74,6 +76,7 @@ impl Default for LoginOptions {
             remember: false,
             ip: None,
             user_agent: None,
+            amr: Vec::new(),
         }
     }
 }

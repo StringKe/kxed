@@ -155,6 +155,9 @@ pub struct OAuthProviderConfig {
     pub issuer: String,
     #[serde(default = "default_path_prefix")]
     pub path_prefix: String,
+    /// 可选：为 Back-Channel 兜底状态查询端点额外挂载的兼容路径（例如 `"/api/internal/oidc/revocation-status"`）；标准路径 `{path_prefix}/revocation-status` 始终可用。
+    #[serde(default)]
+    pub revocation_status_path: Option<String>,
     #[serde(default)]
     pub allow_insecure_http: bool,
     #[serde(default)]
@@ -209,6 +212,7 @@ impl Default for OAuthProviderConfig {
             redis_key_prefix: None,
             issuer: String::new(),
             path_prefix: DEFAULT_PATH_PREFIX.to_owned(),
+            revocation_status_path: None,
             allow_insecure_http: false,
             access_token_format: AccessTokenFormat::Jwt,
             signing_key: None,
@@ -250,6 +254,7 @@ impl ConfigSection for OAuthProviderConfig {
             "redis_key_prefix": null,
             "issuer": "",
             "path_prefix": DEFAULT_PATH_PREFIX,
+            "revocation_status_path": null,
             "allow_insecure_http": false,
             "access_token_format": "jwt",
             "signing_key": null,

@@ -32,6 +32,7 @@ impl AuthSessions {
             remember: record.info.remember,
             ip: record.info.ip,
             user_agent: record.info.user_agent,
+            amr: record.info.amr,
             ..LoginOptions::default()
         };
         let mut replacement = self.prepare(record.principal, AuthKind::Session, &options)?;

@@ -193,6 +193,7 @@ mod tests {
             impersonator: None,
             ip: None,
             user_agent: Some("Chrome/131".to_owned()),
+            amr: Vec::new(),
         }];
 
         let rendered = session_list(&accounts, &words, &sessions, "current-id", "csrf-tok", None);

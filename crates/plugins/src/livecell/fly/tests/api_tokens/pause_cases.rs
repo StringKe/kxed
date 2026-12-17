@@ -82,6 +82,7 @@ async fn seed_existing_token(running: &RunningPluginHarness, name: &str) -> Stri
         remember: false,
         ip: None,
         user_agent: None,
+        amr: Vec::new(),
     };
     sessions
         .issue_token(record.principal, options)

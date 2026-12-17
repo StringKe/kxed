@@ -260,6 +260,7 @@ mod tests {
                 impersonator: None,
                 ip: None,
                 user_agent: Some("Chrome/120".to_owned()),
+                amr: Vec::new(),
             },
             crate::auth::AuthSessionInfo {
                 id: "other-id".to_owned(),
@@ -278,6 +279,7 @@ mod tests {
                 impersonator: None,
                 ip: None,
                 user_agent: Some("Safari/17".to_owned()),
+                amr: Vec::new(),
             },
         ];
         let rendered = session_list(&accounts, &words, &sessions, "current-id", "csrf-tok", None);
