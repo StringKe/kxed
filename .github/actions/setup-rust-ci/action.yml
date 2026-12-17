@@ -96,6 +96,22 @@ runs:
         save-if: ${{ inputs.save_cache }}
         env-vars: RUSTFLAGS CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG
 
+    # kache 只在 push 到受保护分支（main）时写 R2，其余事件只读；fork PR 拿不到 secret 时整步跳过。
+    - name: Setup kache compile cache (R2)
+      if: ${{ env.KACHE_R2_ACCESS_KEY_ID != '' && runner.os == 'Linux' }}
+      uses: kunobi-ninja/kache-action@66f8e9fa2c4dc1d4e3e1b2018a2cd8161ae41288 # v1
+      with:
+        version: v2.5.1
+        s3-bucket: ${{ env.KACHE_R2_BUCKET }}
+        s3-endpoint: ${{ env.KACHE_R2_ENDPOINT }}
+        s3-region: auto
+        s3-access-key-id: ${{ env.KACHE_R2_ACCESS_KEY_ID }}
+        s3-secret-access-key: ${{ env.KACHE_R2_SECRET_ACCESS_KEY }}
+        github-cache: "false"
+        manifest-key: ${{ inputs.cache_key }}
+        save-cache: ${{ inputs.save_cache }}
+        pr-comment: "false"
+
     - name: Install cargo-nextest
       if: ${{ inputs.install_nextest == 'true' }}
       uses: taiki-e/install-action@v2
