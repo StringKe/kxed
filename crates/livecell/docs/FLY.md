@@ -633,7 +633,7 @@ let presenter = AuditLogPresenter::new()
 
 同一操作者对同一资源同一操作，60 秒窗口内只写第一行。其余次数累加到该键下一次写入行的 `suppressed`，所以一阵连续拒绝结束后，最后一个窗口的次数要等下次被拒才落库。窗口状态在本进程内，N>1 时每个节点各自合并。窗口表最多跟踪 4096 个键，满载时新键照常写行但不合并。
 
-`AppState` 里没有 `AuditLogStore` 时（未启用 `livecell-fly-seaorm`，或既未挂载 `FlyDatabaseAccountPlugin` 也未与 `SeaOrmPlugin` 同用 `FlyAccountPlugin::stateless_spoke`，且未自行 `provide` 存储），只输出 `tracing` 事件（`target = kxed::livecell`，`category = security`）。写库失败只记 warn。
+`AppState` 里没有 `AuditLogStore` 时（未启用 `livecell-fly-seaorm`，或既未挂载 `FlyDatabaseAccountPlugin` 也未与 `SeaOrmPlugin` 同用 `FlyAccountPlugin::stateless_spoke`，且未自行 `provide` 存储），只输出 `tracing` 事件（`target = kxed::livecell`，`category = security`）。写库失败只记 warn。`FlyDatabaseAccountPlugin` 默认的 SQL 审计存储会随插件迁移建出审计表（`with_audit_log_store` 注入自定义存储且没开认证与导出审计时除外），应用不用为 `denied` 手动加 `audit::history_migrations()`。
 
 ## Resource 与页面
 

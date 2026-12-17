@@ -1009,10 +1009,13 @@ m20261006_000001_create_articles
 cargo run -- migrate status
 ```
 
-预期输出（可选账户脚手架表保持 `applied`，文章表变为 `pending`）：
+预期输出（账户插件自带的审计表与可选账户脚手架表保持 `applied`，文章表变为 `pending`）：
 
 ```text output
 MIGRATION                                               STATUS
+m20261022_000001_kxed_audit_log                         applied
+m20261211_000001_kxed_audit_log_created_at_id           applied
+m20261211_000002_kxed_audit_log_actor_created_at_id     applied
 m20261209_000001_account_tables_newsroom_account_users  applied
 m20261006_000001_create_articles                        pending
 ```

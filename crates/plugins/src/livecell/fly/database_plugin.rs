@@ -31,7 +31,9 @@ impl Plugin for FlyDatabaseAccountPlugin {
         seaorm::publish_migrations(
             declaration,
             self.account_tables.as_ref(),
-            self.export_audit || self.audit_log,
+            // 越权提交总会写 `kind = denied`，默认 SQL 审计存储因此无条件需要审计表；只有注入了自定义存储且没开 auth/export 审计时才不建。
+            (self.audit_store.is_none() || self.export_audit || self.audit_log)
+                .then(|| self.audit_tables.clone().unwrap_or_default()),
         );
     }
 

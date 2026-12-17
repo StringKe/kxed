@@ -2,6 +2,7 @@
 
 use super::{app, json, refused, seeded, statuses, text};
 use kxed::plugins::notify::NotifyStore;
+use kxed::plugins::seaorm::audit;
 use kxed::plugins::seaorm::sea_orm_migration::MigrationTrait;
 use kxed::plugins::settings::SettingsPlugin;
 use kxed::serde_json::Value;
@@ -32,7 +33,9 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     let run = |args: &[&str]| app(directory.path(), args, "");
     let notify = newest_first(NotifyStore::migrations());
     let settings = newest_first(SettingsPlugin::migrations());
-    let total = OWN + notify.len() + settings.len();
+    // 被拒提交写的审计表由 Fly 账户 plugin 自带迁移（优先级 10，最先建、最后删），Migrator 里没有。
+    let audit = newest_first(audit::history_migrations());
+    let total = OWN + notify.len() + settings.len() + audit.len();
     // 回滚是破坏性命令：没有终端时不带 --force 不执行。
     refused(&run(&["migrate", "down"]), 64, "--force");
     let applied = statuses(directory.path());
@@ -62,6 +65,7 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     let mut expected = settings;
     expected.extend(notify);
     expected.push(ACCOUNT_TABLES.to_owned());
+    expected.extend(audit);
     assert_eq!(migrations(&rest), expected);
     let after_all = statuses(directory.path());
     assert_eq!(after_all, vec!["pending"; total]);

@@ -283,3 +283,62 @@ async fn auto_migrate_publishes_fly_account_and_audit_migrations_without_explici
 
     running.shutdown().await.unwrap();
 }
+
+struct AllowEverything;
+
+impl kxed_core::auth::Authorizer for AllowEverything {
+    fn inspect<'a>(
+        &'a self,
+        _request: &'a kxed_core::auth::AuthzRequest,
+    ) -> kxed_core::auth::BoxFuture<
+        'a,
+        Result<kxed_core::auth::AuthzDecision, kxed_core::auth::AuthzError>,
+    > {
+        Box::pin(async { Ok(kxed_core::auth::AuthzDecision::allow(Vec::new(), 0)) })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a kxed_core::auth::FilterRequest,
+    ) -> kxed_core::auth::BoxFuture<
+        'a,
+        Result<kxed_core::auth::FilterPlan, kxed_core::auth::AuthzError>,
+    > {
+        Box::pin(async { Ok(kxed_core::auth::FilterPlan::AllowAll) })
+    }
+}
+
+/// Fly 提交被拒时框架总会往 `kxed_audit_log` 写一行 `denied`。应用接了自己的 `Authorizer`、又没开 `with_audit_log` 与 `with_export_audit` 时，也要有这张表。
+#[tokio::test]
+async fn denied_submit_rows_have_their_table_without_any_audit_opt_in() {
+    use crate::seaorm::audit::history::{AuditLogStore, LogLine};
+    use kxed_core::audit::Actor;
+
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.denied_table")))
+        .plugin(plugin().with_authorizer(Arc::new(AllowEverything)))
+        .boot()
+        .await
+        .expect("boot without any audit opt-in");
+
+    let store = running
+        .require_state::<Arc<dyn AuditLogStore>>()
+        .expect("the Fly database plugin installs the default audit store");
+    let actor = Actor::new("web", "1").unwrap();
+    store
+        .write(LogLine {
+            kind: "denied",
+            subject: "orders",
+            subject_id: "1",
+            tenant_id: "acme",
+            action: "export",
+            changes: serde_json::json!({}),
+            actor: &actor,
+        })
+        .await
+        .expect("the denied row must find kxed_audit_log");
+
+    running.shutdown().await.unwrap();
+}

@@ -117,7 +117,7 @@ impl FlyAccountPlugin {
 pub(super) fn publish_migrations(
     declaration: &mut kxed_core::plugin::PluginDeclaration,
     account_tables: Option<&AccountTables>,
-    audit: bool,
+    audit_tables: Option<crate::seaorm::audit::history::AuditTables>,
 ) {
     if let Some(tables) = account_tables.cloned() {
         declaration.publish(crate::seaorm::PluginMigrations::new(
@@ -126,8 +126,12 @@ pub(super) fn publish_migrations(
             move || SeaOrmAccountService::migrations(tables.clone()),
         ));
     }
-    if audit {
-        declaration.publish(crate::seaorm::PluginMigrations::audit("fly_accounts"));
+    if let Some(tables) = audit_tables {
+        declaration.publish(crate::seaorm::PluginMigrations::new(
+            "fly_accounts",
+            crate::seaorm::PRIORITY_AUDIT,
+            move || crate::seaorm::audit::history::history_migrations_with(tables.clone()),
+        ));
     }
 }
 
