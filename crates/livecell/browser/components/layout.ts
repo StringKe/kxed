@@ -135,6 +135,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
   let self: SidebarState & AlpineMagics
   let media: MediaQueryList | null = null
   let stackEntry: StackEntry | null = null
+  let revealObservers: Array<MutationObserver | ResizeObserver> = []
   const enterStack = () => {
     const element = self.$refs.sidebar ?? self.$el
     if (!element || stackEntry) return
@@ -178,9 +179,19 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       })
       media.addEventListener('change', resized)
       // 分组的展开在子组件 init 里，等它们落定再量；直接 scrollIntoView 会连整页一起滚，所以只改侧栏自己的 scrollTop。
-      self.$nextTick(() => revealCurrent(root.querySelector<HTMLElement>('.kxed-panel-sidebar')))
+      // 站内导航只换 aria-current、窗口缩矮只改侧栏高度，两者都不重跑 init，所以持续观察。
+      const reveal = () => revealCurrent(root.querySelector<HTMLElement>('.kxed-panel-sidebar'))
+      self.$nextTick(reveal)
+      const aside = root.querySelector<HTMLElement>('.kxed-panel-sidebar')
+      if (aside) {
+        revealObservers = [new MutationObserver(reveal), new ResizeObserver(reveal)]
+        revealObservers[0].observe(aside, { subtree: true, attributes: true, attributeFilter: ['aria-current'] })
+        revealObservers[1].observe(aside)
+      }
     },
     destroy() {
+      for (const observer of revealObservers) observer.disconnect()
+      revealObservers = []
       media?.removeEventListener('change', resized)
       leaveStack()
       scheduleScrollLock()
