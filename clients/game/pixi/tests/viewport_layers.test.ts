@@ -75,6 +75,38 @@ describe('ViewportAdapter', () => {
     expect(root.scale.x).toBeCloseTo(0.5, 6)
     adapter.dispose()
   })
+
+  it('固定竖版 360x640 启动并 resize 后，layout、applyTo 与屏幕反投影三者保持一致', () => {
+    const adapter = createViewportAdapter({
+      portrait: { width: 360, height: 640 },
+      orientationMode: 'portrait',
+      initialWidth: 360,
+      initialHeight: 640,
+    })
+    const resized = adapter.resize(390, 844)
+    const current = adapter.layout()
+    expect(current).toEqual(resized)
+    expect(current.screenWidth).toBe(390)
+    expect(current.screenHeight).toBe(844)
+
+    const target = new Container()
+    adapter.applyTo(target)
+    expect(target.position.x).toBeCloseTo(resized.offsetX, 6)
+    expect(target.position.y).toBeCloseTo(resized.offsetY, 6)
+    expect(target.scale.x).toBeCloseTo(resized.scale, 6)
+    expect(target.scale.y).toBeCloseTo(resized.scale, 6)
+
+    const designPt = { x: 180, y: 320 }
+    const screenPt = designToScreen(current, designPt.x, designPt.y)
+    expect(screenPt.x).toBeCloseTo(target.position.x + designPt.x * target.scale.x, 6)
+    expect(screenPt.y).toBeCloseTo(target.position.y + designPt.y * target.scale.y, 6)
+
+    const back = screenToDesign(current, screenPt.x, screenPt.y)
+    expect(back.x).toBeCloseTo(designPt.x, 6)
+    expect(back.y).toBeCloseTo(designPt.y, 6)
+
+    adapter.dispose()
+  })
 })
 
 describe('LayerManager', () => {

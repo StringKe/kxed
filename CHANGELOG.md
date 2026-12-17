@@ -464,6 +464,7 @@
 
 ### 修复
 
+- **`@kxed/game-pixi` 的 `ViewportAdapter` 在非浏览器条件（如 Bun 默认条件与 SSR 运行时）下 `resize` 后坐标映射不一致（`clients/game/pixi`：`0.0.19-alpha.4`）**。此前 `ViewportAdapter` 仅依赖 `solid-js` `createSignal`/`createEffect` 保存与同步布局，在非浏览器条件下命中 `solid-js` 服务端空实现，导致 `resize` 返回新尺寸但 `layout()`、`applyTo()` 与 `bindContainer()` 仍停留初始尺寸。现在实例维护权威 `currentLayout` 并在 `layout()` 内保留 signal 依赖读取，同时直接同步绑定容器，保证 Bun 默认条件与 `browser` 条件下 `layout`、`applyTo`、`bindContainer` 与屏幕反投影完全一致。
 - **授权同步按 Hub 权威实例标识识别换库重建，防止同 revision 或低 revision 误用旧镜像（`kxed-plugins`：`auth`、`auth-sync`）**。此前 Spoke 仅按单调 `revision` 判断是否拉取更新，当 Hub 更换实例、重建数据库或切换沙箱且修订号相同或更低时，Spoke 会跳过同步导致新员工 403 且旧授权驻留。现在 Hub 首次启动时在 `EntityStore`（Memory / SQL / Redis，SQL 自动对存量 `kxed_auth_sync_state` 补齐 `authority_id` 列）生成并持久化稳定的 `authority_id` 随快照与失效事件下发；Spoke 镜像记录 `(authority_id, revision)`，实例标识变化时先完整拉取新全量快照再原子清空重建（无半空窗口），同实例低版本拒绝回退，存量无标识镜像首次见到即记录且不误清。
 - **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
 - **详情、编辑页头按记录字段可见的动作被藏起（`kxed-livecell`：`fly::resource` 页头）**。页头先用记录裁决 `visible`，渲染时又在页面上下文里重算一次，`ctx.get(..)` 读不到记录字段，已放行的动作被藏起；`in_more_menu` 的动作全被藏起且资源不支持删除时整个「More」都不出。现在页头控件沿用按记录裁决的结果。

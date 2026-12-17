@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, flush, type Accessor } from 'solid-js'
+import { createRoot, createSignal, flush, type Accessor } from 'solid-js'
 import type { SafeAreaInsets } from '@kxed/solid'
 
 export type ViewportOrientation = 'portrait' | 'landscape'
@@ -129,15 +129,22 @@ export function designToScreen(layout: ViewportLayout, x: number, y: number): Vi
   }
 }
 
-/** 响应式视口适配器：管理横竖屏设计分辨率、安全区缩放与舞台容器对齐。 */
+function applyTransform(target: ViewportTransformTarget, layout: ViewportLayout): void {
+  target.position.set(layout.offsetX, layout.offsetY)
+  target.scale.set(layout.scale, layout.scale)
+}
+
+/** 响应式视口适配器：管理横竖屏设计分辨率、安全区缩放与舞台容器对齐，同时兼容 browser 与非 browser 运行时。 */
 export class ViewportAdapter {
   private readonly portrait: DesignResolution
   private readonly landscape: DesignResolution
   private readonly orientationMode: ViewportOrientationMode
   private readonly fitMode: ViewportFitMode
   private readonly disposeRoot: () => void
+  private readonly signalLayout: Accessor<ViewportLayout>
   private readonly setLayout: (value: ViewportLayout) => void
-  private readonly boundCleanups = new Set<() => void>()
+  private readonly boundEntries = new Set<{ target: ViewportTransformTarget }>()
+  private currentLayout: ViewportLayout
   private disposed = false
 
   readonly layout: Accessor<ViewportLayout>
@@ -166,64 +173,56 @@ export class ViewportAdapter {
     })
 
     this.disposeRoot = disposeFn
-    this.layout = state.layout
+    this.currentLayout = initialLayout
+    this.signalLayout = state.layout
     this.setLayout = state.setLayout
+    // 读取 signal 保留 Solid 浏览器端响应式订阅，同时以实例字段兜底 solid-js 服务端/非浏览器 no-op signal。
+    this.layout = () => {
+      this.signalLayout()
+      return this.currentLayout
+    }
   }
 
   resize(screenWidth: number, screenHeight: number, safeArea?: Partial<SafeAreaInsets>): ViewportLayout {
-    const current = this.layout()
     const next = computeViewportLayout({
       screenWidth,
       screenHeight,
-      safeArea: safeArea ?? current.safeArea,
+      safeArea: safeArea ?? this.currentLayout.safeArea,
       portrait: this.portrait,
       landscape: this.landscape,
       orientationMode: this.orientationMode,
       fitMode: this.fitMode,
     })
     if (!this.disposed) {
+      this.currentLayout = next
       flush(() => {
         this.setLayout(next)
       })
+      for (const entry of Array.from(this.boundEntries)) {
+        applyTransform(entry.target, next)
+      }
     }
     return next
   }
 
   applyTo(target: ViewportTransformTarget): void {
-    const current = this.layout()
-    target.position.set(current.offsetX, current.offsetY)
-    target.scale.set(current.scale, current.scale)
+    applyTransform(target, this.layout())
   }
 
   bindContainer(target: ViewportTransformTarget): () => void {
     if (this.disposed) return () => {}
-    let disposeEffect = () => {}
-    createRoot((dispose) => {
-      disposeEffect = dispose
-      createEffect(
-        () => this.layout(),
-        (current) => {
-          target.position.set(current.offsetX, current.offsetY)
-          target.scale.set(current.scale, current.scale)
-        },
-      )
-    })
-    flush()
-    const cleanup = () => {
-      disposeEffect()
-      this.boundCleanups.delete(cleanup)
+    const entry = { target }
+    this.boundEntries.add(entry)
+    applyTransform(target, this.currentLayout)
+    return () => {
+      this.boundEntries.delete(entry)
     }
-    this.boundCleanups.add(cleanup)
-    return cleanup
   }
 
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    for (const cleanup of Array.from(this.boundCleanups)) {
-      cleanup()
-    }
-    this.boundCleanups.clear()
+    this.boundEntries.clear()
     this.disposeRoot()
   }
 }
