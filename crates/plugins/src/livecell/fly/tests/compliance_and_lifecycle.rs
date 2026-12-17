@@ -251,7 +251,7 @@ async fn first_login_flow_changes_password_keeps_current_session_revokes_others_
         !profile.html.contains("kxed-button kxed-color-primary"),
         "profile cards must share peer-level button styling without a lone primary button"
     );
-    assert!(profile.html.contains("kxed-button kxed-color-default"));
+    assert!(profile.html.contains("kxed-button kxed-button-default"));
 
     fixture.running.shutdown().await.unwrap();
 }

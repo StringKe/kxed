@@ -1,3 +1,5 @@
+mod actions;
+
 use super::{CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
@@ -285,6 +287,34 @@ fn contract_labels_empty_copy_and_clock_icon_match_locales() {
     assert!(icon.as_str().contains("<svg"));
 }
 
+fn open_modal_markers(html: &str, needle: &str) -> Vec<String> {
+    html.split("data-livecell-model=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|marker| marker.starts_with("field:$ui:modal:") && marker.contains(needle))
+        .map(str::to_owned)
+        .collect()
+}
+
+async fn open_modals(
+    runtime: &LivecellRuntime,
+    viewer: &Viewer,
+    locale: Locale,
+    needle: &str,
+) -> String {
+    let mut live = runtime
+        .test_localized("/admin/cron-schedules", viewer.clone(), locale)
+        .await
+        .unwrap();
+    let markers = open_modal_markers(live.html(), needle);
+    assert!(!markers.is_empty(), "expected modal markers for `{needle}`");
+    for marker in markers {
+        live.set(marker, true);
+    }
+    live.sync().await.unwrap();
+    live.html().to_owned()
+}
+
 #[tokio::test]
 async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_modal() {
     let (runtime, viewer, triggers) = setup_runtime(sample_rows());
@@ -300,10 +330,17 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
     );
     assert_contains_all(
         zh_html,
-        "定时任务|任务名称|执行任务|Cron 表达式|错失策略|重叠策略|状态|运行中|已暂停|暂停这个定时任务？|暂停后不会按既定排期自动触发|kxed-action-toggle|刷新|声明状态|下次执行|已声明|未声明|仅补最后一次|允许重叠|默认|跳过|暂未排期|立即执行|立即执行这个定时任务？|将立即向任务队列提交一次执行，不影响后续既定排期。",
+        "定时任务|任务名称|执行任务|Cron 表达式|错失策略|重叠策略|状态|运行中|已暂停|暂停这个定时任务？|暂停后不会按既定排期自动触发|kxed-action-toggle|刷新|声明状态|下次执行|已声明|未声明|仅补最后一次|允许重叠|默认|跳过|暂未排期|立即执行",
         "zh-CN html",
     );
     assert_csp_subset(zh_html);
+    let zh_modal = open_modals(&runtime, &viewer, zh.clone(), "trigger").await;
+    assert_contains_all(
+        &zh_modal,
+        "立即执行这个定时任务？|将立即向任务队列提交一次执行，不影响后续既定排期。",
+        "zh-CN trigger modal",
+    );
+    assert_csp_subset(&zh_modal);
 
     let en_page = mount(&runtime, "/admin/cron-schedules", &viewer, Locale::en()).await;
     let en_html = en_page.html.as_str();
@@ -317,10 +354,17 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
     );
     assert_contains_all(
         en_html,
-        "Cron schedules|Name|Task|Expression|Misfire|Overlap|Status|Active|Paused|Pause this cron schedule?|kxed-action-toggle|aria-checked=\"true\"|aria-checked=\"false\"|$resource.action.resume|.$reload\"|Refresh|Next fire|Declared|Undeclared|Latest|Allow|Default|Skip|Not scheduled|Trigger now|Trigger this cron schedule now?|Submits one immediate run to the task queue without changing the regular schedule.",
+        "Cron schedules|Name|Task|Expression|Misfire|Overlap|Status|Active|Paused|Pause this cron schedule?|kxed-action-toggle|aria-checked=\"true\"|aria-checked=\"false\"|$resource.action.resume|.$reload\"|Refresh|Next fire|Declared|Undeclared|Latest|Allow|Default|Skip|Not scheduled|Trigger now",
         "en html",
     );
     assert_csp_subset(en_html);
+    let en_modal = open_modals(&runtime, &viewer, Locale::en(), "trigger").await;
+    assert_contains_all(
+        &en_modal,
+        "Trigger this cron schedule now?|Submits one immediate run to the task queue without changing the regular schedule.",
+        "en trigger modal",
+    );
+    assert_csp_subset(&en_modal);
 
     let effects_zh =
         call_effects(&runtime, &viewer, zh, "$resource.action.trigger", "cron-1").await;
@@ -415,67 +459,4 @@ async fn list_and_detail_prefer_chinese_label_and_description_with_name_fallback
         view_fallback.chrome.title.as_deref(),
         Some("legacy-cleanup · admin")
     );
-}
-
-#[tokio::test]
-async fn pause_and_resume_enforce_authz_state_flip_and_unknown_id() {
-    let (resource, _) = setup_resource(sample_rows());
-    let op = viewer_named("alice");
-    let guest = viewer_named("bob");
-
-    assert!(!authz(&resource, &guest, "pause", Some("cron-1")).await);
-    assert!(!authz(&resource, &op, "pause", None).await);
-    assert!(!authz(&resource, &op, "pause", Some("missing")).await);
-    assert!(!authz(&resource, &op, "unknown", Some("cron-1")).await);
-    assert!(authz(&resource, &op, "pause", Some("cron-1")).await);
-    assert!(!authz(&resource, &op, "resume", Some("cron-1")).await);
-    assert!(authz(&resource, &op, "resume", Some("cron-2")).await);
-    assert!(!authz(&resource, &op, "pause", Some("cron-2")).await);
-
-    assert_eq!(
-        run_err(&resource, &guest, "pause", "cron-1").await,
-        ResourceErrorKind::Denied
-    );
-    assert_eq!(
-        resource
-            .run_action(&op, "pause", &ActionTarget::Page, &json!(null))
-            .await
-            .unwrap_err()
-            .kind(),
-        ResourceErrorKind::Invalid
-    );
-    assert_eq!(
-        run_err(&resource, &op, "pause", "missing").await,
-        ResourceErrorKind::NotFound
-    );
-    assert_eq!(
-        run_err(&resource, &op, "resume", "cron-1").await,
-        ResourceErrorKind::Conflict
-    );
-
-    run_record(&resource, &op, "pause", "cron-1").await.unwrap();
-    assert!(!authz(&resource, &op, "pause", Some("cron-1")).await);
-    assert!(authz(&resource, &op, "resume", Some("cron-1")).await);
-    assert_eq!(
-        run_err(&resource, &op, "pause", "cron-1").await,
-        ResourceErrorKind::Conflict
-    );
-    run_record(&resource, &op, "resume", "cron-1")
-        .await
-        .unwrap();
-    assert!(authz(&resource, &op, "pause", Some("cron-1")).await);
-
-    let (runtime, viewer, _) = setup_runtime(sample_rows());
-    let zh = Locale::parse("zh-CN").unwrap();
-    let paused = call_effects(&runtime, &viewer, zh, "$resource.action.pause", "cron-1").await;
-    assert!(paused.contains("已暂停定时任务"), "{paused}");
-    let resumed = call_effects(
-        &runtime,
-        &viewer,
-        Locale::en(),
-        "$resource.action.resume",
-        "cron-1",
-    )
-    .await;
-    assert!(resumed.contains("Cron schedule resumed"), "{resumed}");
 }

@@ -9,7 +9,7 @@ use crate::sdui::fields::remote_options;
 use crate::sdui::schema::derived::{covers, FieldSet};
 use crate::sdui::schema::{ClosureCtx, Dehydrator, IntoSchema, OptionsTrigger, Schema, Validator};
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult, PageLanguage,
+    ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult,
     RenderOperation,
 };
 use crate::store::{get_path, FieldView};
@@ -139,6 +139,21 @@ impl FormState {
         self.dirty
     }
 
+    fn event_eval_ctx<'a>(
+        empty: &'a BTreeMap<String, Vec<String>>,
+        eval_state: &'a Value,
+        ctx: &'a EventCtx<'_>,
+    ) -> ClosureCtx<'a> {
+        ClosureCtx::for_render(
+            empty,
+            eval_state,
+            ctx.viewer(),
+            RenderOperation::Event,
+            false,
+        )
+        .with_language(ctx.locale(), ctx.catalog())
+    }
+
     /// 校验并产出提交面。校验失败时错误已经写进事件上下文，返回 `None`；失败文案按事件上下文的 page locale 与应用目录取，与 render 同一查找顺序。
     pub fn submit(
         &self,
@@ -149,17 +164,7 @@ impl FormState {
         let state = self.current(ctx.fields());
         let eval_state = self.evaluation_state(ctx.fields());
         let empty = BTreeMap::new();
-        let errors = {
-            let eval_ctx = ClosureCtx::for_render(
-                &empty,
-                &eval_state,
-                ctx.viewer(),
-                RenderOperation::Event,
-                false,
-            )
-            .with_language(ctx.locale(), ctx.catalog());
-            validator.run_in(&eval_ctx)
-        };
+        let errors = validator.run_in(&Self::event_eval_ctx(&empty, &eval_state, ctx));
         let valid = errors.is_empty();
         for (field, messages) in errors {
             let path = self
@@ -173,14 +178,7 @@ impl FormState {
         if !valid {
             return None;
         }
-        let eval_ctx = ClosureCtx::for_render(
-            &empty,
-            &eval_state,
-            ctx.viewer(),
-            RenderOperation::Event,
-            false,
-        )
-        .with_language(ctx.locale(), ctx.catalog());
+        let eval_ctx = Self::event_eval_ctx(&empty, &eval_state, ctx);
         Some(dehydrator.apply_in(&state, &eval_ctx))
     }
 
@@ -223,14 +221,7 @@ impl FormState {
         let state = self.current(ctx.fields());
         let eval_state = self.evaluation_state(ctx.fields());
         let empty = BTreeMap::new();
-        let eval_ctx = ClosureCtx::for_render(
-            &empty,
-            &eval_state,
-            ctx.viewer(),
-            RenderOperation::Event,
-            false,
-        )
-        .with_language(ctx.locale(), ctx.catalog());
+        let eval_ctx = Self::event_eval_ctx(&empty, &eval_state, ctx);
         let input = Dehydrator::from_schema(schema.clone()).apply_in(&state, &eval_ctx);
         Ok((name, input))
     }

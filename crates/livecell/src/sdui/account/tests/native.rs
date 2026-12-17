@@ -59,14 +59,15 @@ fn native_forms_preserve_composition_order_labels_and_safe_values() {
 }
 
 fn field_of<'a>(html: &'a str, name: &str) -> &'a str {
-    let input = html
+    let body = html.find("<body").map_or(html, |at| &html[at..]);
+    let input = body
         .find(&format!("name=\"{name}\""))
         .unwrap_or_else(|| panic!("{name} input"));
-    let start = html[..input]
+    let start = body[..input]
         .rfind("<div class=\"kxed-field")
         .expect("field wrapper");
-    let end = start + html[start..].find("</div>").expect("wrapper end");
-    &html[start..end]
+    let end = start + body[start..].find("</div>").expect("wrapper end");
+    &body[start..end]
 }
 
 #[test]

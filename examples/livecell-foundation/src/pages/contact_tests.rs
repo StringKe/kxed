@@ -33,6 +33,12 @@ fn errors(page: &LiveTest<'_>) -> Value {
 async fn relocate_modal_country_change_rewrites_city_options_and_value() {
     let (runtime, mut running) = booted().await;
     let mut page = runtime.test("/", Viewer::anonymous()).await.unwrap();
+    assert!(!page.html().contains("$modal:relocate.city"));
+
+    page.set("field:$ui:modal:relocate", true)
+        .sync()
+        .await
+        .unwrap();
     assert!(page.html().contains("$modal:relocate.city"));
     assert!(!page.html().contains("Tokyo"));
 
