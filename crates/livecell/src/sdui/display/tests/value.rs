@@ -55,6 +55,29 @@ fn money_value_formats_minor_units_with_sign_and_semantic_color() {
 }
 
 #[test]
+fn money_value_decimal_formats_string_amount_and_colors_by_sign() {
+    let html = MoneyValue::decimal("-1234.50", "USD")
+        .colored()
+        .render_to_string();
+    assert!(html.contains("-$1,234.50"), "{html}");
+    assert!(
+        html.contains("kxed-money-value kxed-money-negative"),
+        "{html}"
+    );
+    let zero = MoneyValue::decimal("0.00", "USD")
+        .colored()
+        .render_to_string();
+    assert!(zero.contains("kxed-money-zero"), "{zero}");
+}
+
+#[test]
+fn money_value_decimal_unknown_code_appends_escaped_code() {
+    let html = MoneyValue::decimal("1234.50", "<b>").render_to_string();
+    assert!(html.contains("1,234.50 &lt;b&gt;"), "{html}");
+    assert!(html.contains("data-kxed-money-unknown-currency"), "{html}");
+}
+
+#[test]
 fn unparseable_money_value_falls_back_to_the_empty_placeholder() {
     let html = MoneyValue::make("n/a").render_to_string();
     assert!(html.contains("kxed-cell-empty"), "{html}");
