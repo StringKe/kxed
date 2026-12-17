@@ -7,6 +7,7 @@ import {
   normalizeLocaleTag,
   resolveTextDirection,
   type GameI18nDocumentLike,
+  type GameLocaleMessages,
 } from '../src/index.js'
 
 function createMockDoc() {
@@ -23,6 +24,22 @@ function createMockDoc() {
     },
   }
   return { doc, vars }
+}
+
+interface Deferred<T> {
+  readonly promise: Promise<T>
+  resolve(value: T): void
+  reject(reason: unknown): void
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
 }
 
 describe('createGameI18n', () => {
@@ -87,38 +104,213 @@ describe('createGameI18n', () => {
     i18n.dispose()
   })
 
-  it('异步 loader 并发切换语言时只保留最后一次切换结果，防竞态回盖', async () => {
-    const resolvers = new Map<string, () => void>()
+  it('有同语种启动词条时首帧立即可用，且仍会通过 loader 加载并合并完整词典', async () => {
+    const loaderCalls: string[] = []
+    const hiDeferred = createDeferred<GameLocaleMessages>()
+    const enDeferred = createDeferred<GameLocaleMessages>()
+
     const i18n = createGameI18n({
-      initialLocale: 'en',
+      initialLocale: 'hi-IN',
+      defaultLocale: 'en',
       applyDocumentAttributes: false,
-      messages: { en: { title: 'Arrow Escape' } },
+      autoLoadInitial: false,
+      messages: {
+        en: { boot: 'Loading...', sharedOnlyInBoot: 'Boot EN' },
+        'hi-IN': { boot: 'लोड हो रहा है...', keepFromBoot: 'प्रारंभ' },
+      },
       loader: async (tag) => {
-        if (tag === 'en') return { title: 'Arrow Escape' }
-        await new Promise<void>((resolve) => {
-          resolvers.set(tag, resolve)
-        })
-        if (tag === 'hi-IN') return { default: { title: 'तीर पलायन' } }
-        if (tag === 'gu-IN') return { title: 'તીર બચાવ' }
+        loaderCalls.push(tag)
+        if (tag === 'hi-IN') return await hiDeferred.promise
+        if (tag === 'en') return await enDeferred.promise
         return null
       },
     })
 
-    const slowHi = i18n.setLocale('hi-IN')
-    const fastGu = i18n.setLocale('gu-IN')
+    // 启动词条首帧同步可用，完整词典尚未加载
+    expect(i18n.locale()).toBe('hi-IN')
+    expect(i18n.ready()).toBe(false)
+    expect(i18n.isLocaleLoaded('hi-IN')).toBe(false)
+    expect(i18n.t('boot')).toBe('लोड हो रहा है...')
+    expect(i18n.hasKey('play')).toBe(false)
 
-    resolvers.get('gu-IN')?.()
-    await Promise.resolve()
-    resolvers.get('gu')?.()
-    await fastGu
+    const preparedPromise = i18n.prepare('hi-IN')
+    hiDeferred.resolve({ boot: 'खेल तैयार है', play: 'अभी खेलें' })
+    enDeferred.resolve({ boot: 'Ready', play: 'Play Now', onlyEnFull: 'Full EN' })
+    const prepared = await preparedPromise
 
-    resolvers.get('hi-IN')?.()
-    await Promise.resolve()
-    resolvers.get('hi')?.()
-    await slowHi
+    // prepare 成功但未 commit 前，当前生效词典与状态不变
+    expect(loaderCalls).toContain('hi-IN')
+    expect(loaderCalls).toContain('en')
+    expect(i18n.t('boot')).toBe('लोड हो रहा है...')
+    expect(i18n.hasKey('play')).toBe(false)
+    expect(i18n.ready()).toBe(false)
+    expect(prepared.isStale()).toBe(false)
 
-    expect(i18n.locale()).toBe('gu-IN')
-    expect(i18n.t('title')).toBe('તીર બચાવ')
+    // commit 后原子生效，合并保留启动词条中独有键
+    expect(prepared.commit()).toBe(true)
+    expect(prepared.commit()).toBe(false)
+    expect(i18n.ready()).toBe(true)
+    expect(i18n.isLocaleLoaded('hi-IN')).toBe(true)
+    expect(i18n.t('boot')).toBe('खेल तैयार है')
+    expect(i18n.t('play')).toBe('अभी खेलें')
+    expect(i18n.t('keepFromBoot')).toBe('प्रारंभ')
+    expect(i18n.t('onlyEnFull')).toBe('Full EN')
+
+    // 已完整加载的语种再次切换命中缓存，不再重复拉取 hi-IN
+    const callsBeforeRepeat = loaderCalls.filter((t) => t === 'hi-IN').length
+    const second = await i18n.prepare('hi-IN')
+    expect(i18n.commit(second)).toBe(true)
+    expect(loaderCalls.filter((t) => t === 'hi-IN').length).toBe(callsBeforeRepeat)
+
+    i18n.dispose()
+  })
+
+  it('prepare 与 setLocale 加载失败时保留旧词典和文档属性，后续重试可恢复', async () => {
+    const { doc } = createMockDoc()
+    let failUr = true
+
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      document: doc,
+      autoLoadInitial: false,
+      messages: {
+        en: { title: 'Orbit Tap', subtitle: 'Boot EN' },
+        'ur-IN': { title: 'شروع' },
+      },
+      loader: async (tag) => {
+        if (tag === 'en') return { title: 'Orbit Tap Full', subtitle: 'Ready' }
+        if (tag === 'ur-IN' || tag === 'ur') {
+          if (failUr) throw new Error('network offline')
+          return tag === 'ur-IN' ? { title: 'آربٹ ٹیپ', subtitle: 'تیار' } : null
+        }
+        return null
+      },
+    })
+
+    await expect(i18n.setLocale('en')).resolves.toBe(true)
+    expect(i18n.locale()).toBe('en')
+    expect(i18n.t('title')).toBe('Orbit Tap Full')
+    expect(doc.documentElement?.lang).toBe('en')
+    expect(doc.documentElement?.dir).toBe('ltr')
+
+    await expect(i18n.prepare('ur-IN')).rejects.toThrow('network offline')
+    expect(i18n.locale()).toBe('en')
+    expect(i18n.dir()).toBe('ltr')
+    expect(i18n.t('title')).toBe('Orbit Tap Full')
+    expect(doc.documentElement?.lang).toBe('en')
+    expect(doc.documentElement?.dir).toBe('ltr')
+
+    await expect(i18n.setLocale('ur-IN')).rejects.toThrow('network offline')
+    expect(i18n.locale()).toBe('en')
+    expect(i18n.t('title')).toBe('Orbit Tap Full')
+
+    failUr = false
+    const preparedUr = await i18n.prepare('ur-IN')
+    expect(i18n.locale()).toBe('en')
+    expect(preparedUr.commit()).toBe(true)
+    expect(i18n.locale()).toBe('ur-IN')
+    expect(i18n.dir()).toBe('rtl')
+    expect(i18n.t('title')).toBe('آربٹ ٹیپ')
+    expect(doc.documentElement?.lang).toBe('ur-IN')
+    expect(doc.documentElement?.dir).toBe('rtl')
+
+    i18n.dispose()
+  })
+
+  it('快速连切 A、B、A 时按请求序号丢弃过期结果，最终稳定停在最后一次选择', async () => {
+    const queueA: Array<Deferred<GameLocaleMessages>> = []
+    const queueB: Array<Deferred<GameLocaleMessages>> = []
+
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      applyDocumentAttributes: false,
+      autoLoadInitial: false,
+      messages: { en: { title: 'English' } },
+      loader: async (tag) => {
+        if (tag === 'en') return { title: 'English Full' }
+        if (tag === 'hi') {
+          const d = createDeferred<GameLocaleMessages>()
+          queueA.push(d)
+          return await d.promise
+        }
+        if (tag === 'gu') {
+          const d = createDeferred<GameLocaleMessages>()
+          queueB.push(d)
+          return await d.promise
+        }
+        return null
+      },
+    })
+
+    // 快速连切：A(seq=1 慢) -> B(seq=2 快) -> A(seq=3 中)
+    const firstA = i18n.setLocale('hi')
+    const middleB = i18n.setLocale('gu')
+    const lastA = i18n.setLocale('hi')
+
+    expect(queueA).toHaveLength(2)
+    expect(queueB).toHaveLength(1)
+
+    // B 最先返回，但因已有更新的 seq=3，不得生效
+    queueB[0]!.resolve({ title: 'Gujarati B' })
+    await expect(middleB).resolves.toBe(false)
+    expect(i18n.locale()).toBe('en')
+    expect(i18n.t('title')).toBe('English')
+
+    // 最后一次 A 返回，提交生效
+    queueA[1]!.resolve({ title: 'Hindi A Final' })
+    await expect(lastA).resolves.toBe(true)
+    expect(i18n.locale()).toBe('hi')
+    expect(i18n.t('title')).toBe('Hindi A Final')
+
+    // 迟到的第一次 A 返回，必须按序号丢弃，不能回盖
+    queueA[0]!.resolve({ title: 'Hindi A Stale' })
+    await expect(firstA).resolves.toBe(false)
+    expect(i18n.locale()).toBe('hi')
+    expect(i18n.t('title')).toBe('Hindi A Final')
+
+    i18n.dispose()
+  })
+
+  it('最小用例：prepare 与语言图集并行加载后原子提交，迟到的 prepare 不覆盖新语言', async () => {
+    const hiAtlas = createDeferred<{ frame: string }>()
+    const urAtlas = createDeferred<{ frame: string }>()
+    let activeAtlas = 'atlas-en'
+
+    const i18n = createGameI18n({
+      initialLocale: 'en',
+      applyDocumentAttributes: false,
+      autoLoadInitial: false,
+      messages: { en: { play: 'PLAY' } },
+      loader: async (tag) => {
+        if (tag === 'hi') return { play: 'खेलें' }
+        if (tag === 'ur') return { play: 'کھیلیں' }
+        if (tag === 'en') return { play: 'PLAY' }
+        return null
+      },
+    })
+
+    const switchWithAtlas = async (locale: string, atlasPromise: Promise<{ frame: string }>) => {
+      const [prepared, atlas] = await Promise.all([i18n.prepare(locale), atlasPromise])
+      if (prepared.commit()) {
+        activeAtlas = atlas.frame
+      }
+    }
+
+    const slowSwitch = switchWithAtlas('hi', hiAtlas.promise)
+    const fastSwitch = switchWithAtlas('ur', urAtlas.promise)
+
+    urAtlas.resolve({ frame: 'atlas-ur' })
+    await fastSwitch
+    expect(i18n.locale()).toBe('ur')
+    expect(i18n.t('play')).toBe('کھیلیں')
+    expect(activeAtlas).toBe('atlas-ur')
+
+    hiAtlas.resolve({ frame: 'atlas-hi' })
+    await slowSwitch
+    expect(i18n.locale()).toBe('ur')
+    expect(i18n.t('play')).toBe('کھیلیں')
+    expect(activeAtlas).toBe('atlas-ur')
+
     i18n.dispose()
   })
 })

@@ -1,14 +1,24 @@
 import { createRoot, createSignal, flush, type Accessor } from 'solid-js'
 import type { SubAppTextDirection } from '@kxed/solid'
+import {
+  GAME_SYSTEM_FONT_STACKS,
+  getBaseLocale,
+  getSystemFontProfile,
+  normalizeLocaleTag,
+  resolveTextDirection,
+  type GameFontProfile,
+} from './i18n_fonts.js'
+
+export {
+  GAME_SYSTEM_FONT_STACKS,
+  getBaseLocale,
+  getSystemFontProfile,
+  normalizeLocaleTag,
+  resolveTextDirection,
+  type GameFontProfile,
+}
 
 export type GameLocaleMessages = Record<string, string>
-
-export interface GameFontProfile {
-  readonly fontFamily: string
-  readonly lineHeight: number
-  readonly letterSpacing: string
-  readonly dir: SubAppTextDirection
-}
 
 export interface GameI18nDocumentLike {
   documentElement?: {
@@ -28,10 +38,23 @@ export interface GameI18nOptions {
   initialLocale?: string
   defaultLocale?: string
   initialDir?: SubAppTextDirection
+  /** 内置词典：配合 loader 时作为首帧立即可用的启动词条，不阻断后续异步加载完整词典。 */
   messages?: Record<string, GameLocaleMessages>
   loader?: GameLocaleLoader
+  /** 仅在提供 loader 时生效；默认为 true，创建后自动异步补齐 initialLocale 完整词典。 */
+  autoLoadInitial?: boolean
   document?: GameI18nDocumentLike
   applyDocumentAttributes?: boolean
+}
+
+export interface PreparedLocale {
+  readonly locale: string
+  readonly dir: SubAppTextDirection
+  readonly fontProfile: GameFontProfile
+  readonly seq: number
+  readonly messages: Readonly<Record<string, GameLocaleMessages>>
+  isStale(): boolean
+  commit(): boolean
 }
 
 export interface GameI18n {
@@ -41,121 +64,20 @@ export interface GameI18n {
   readonly ready: Accessor<boolean>
   t(key: string, params?: Record<string, string | number>): string
   hasKey(key: string): boolean
-  setLocale(locale: string, dir?: SubAppTextDirection): Promise<void>
+  isLocaleLoaded(locale: string): boolean
+  prepare(locale: string, dir?: SubAppTextDirection): Promise<PreparedLocale>
+  commit(prepared: PreparedLocale): boolean
+  setLocale(locale: string, dir?: SubAppTextDirection): Promise<boolean>
   dispose(): void
 }
 
-const RTL_BASES = new Set(['ur', 'ar', 'fa', 'he', 'ps', 'sd', 'ug', 'yi'])
-
-/** 全系统字体栈预设：零网页字体，覆盖拉丁、印度各书写系统与乌尔都语 Naskh（禁用 Nastaliq）。 */
-export const GAME_SYSTEM_FONT_STACKS: Readonly<Record<string, GameFontProfile>> = Object.freeze({
-  default: Object.freeze({
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    lineHeight: 1.45,
-    letterSpacing: 'normal',
-    dir: 'ltr',
-  }),
-  hi: Object.freeze({
-    fontFamily: '"Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  mr: Object.freeze({
-    fontFamily: '"Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  gu: Object.freeze({
-    fontFamily: '"Kohinoor Gujarati", "Gujarati Sangam MN", "Nirmala UI", "Noto Sans Gujarati", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  as: Object.freeze({
-    fontFamily: '"Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", "Noto Sans Bengali", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  bn: Object.freeze({
-    fontFamily: '"Kohinoor Bangla", "Bangla Sangam MN", "Nirmala UI", "Noto Sans Bengali", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  pa: Object.freeze({
-    fontFamily: '"Gurmukhi Sangam MN", "Nirmala UI", "Noto Sans Gurmukhi", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  or: Object.freeze({
-    fontFamily: '"Oriya Sangam MN", "Nirmala UI", "Noto Sans Oriya", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  ur: Object.freeze({
-    fontFamily: '"Geeza Pro", "Segoe UI", system-ui, -apple-system, "Noto Naskh Arabic", sans-serif',
-    lineHeight: 1.75,
-    letterSpacing: '0',
-    dir: 'rtl',
-  }),
-  ta: Object.freeze({
-    fontFamily: '"Tamil Sangam MN", "Nirmala UI", "Noto Sans Tamil", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  te: Object.freeze({
-    fontFamily: '"Telugu Sangam MN", "Nirmala UI", "Noto Sans Telugu", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  kn: Object.freeze({
-    fontFamily: '"Kannada Sangam MN", "Nirmala UI", "Noto Sans Kannada", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-  ml: Object.freeze({
-    fontFamily: '"Malayalam Sangam MN", "Nirmala UI", "Noto Sans Malayalam", system-ui, sans-serif',
-    lineHeight: 1.65,
-    letterSpacing: '0',
-    dir: 'ltr',
-  }),
-})
-
-export function normalizeLocaleTag(locale?: string): string {
-  if (!locale) return 'en'
-  const cleaned = locale.trim().replace(/_/g, '-')
-  if (!cleaned) return 'en'
-  const parts = cleaned.split('-').filter(Boolean)
-  if (parts.length === 0) return 'en'
-  const lang = parts[0]!.toLowerCase()
-  const rest = parts.slice(1).map((seg) => (seg.length === 2 ? seg.toUpperCase() : seg))
-  return [lang, ...rest].join('-')
-}
-
-export function getBaseLocale(locale: string): string {
-  const normalized = normalizeLocaleTag(locale)
-  const idx = normalized.indexOf('-')
-  return idx === -1 ? normalized : normalized.slice(0, idx)
-}
-
-export function resolveTextDirection(locale: string, explicitDir?: SubAppTextDirection): SubAppTextDirection {
-  if (explicitDir === 'ltr' || explicitDir === 'rtl') return explicitDir
-  return RTL_BASES.has(getBaseLocale(locale)) ? 'rtl' : 'ltr'
-}
-
-export function getSystemFontProfile(locale: string, explicitDir?: SubAppTextDirection): GameFontProfile {
-  const base = getBaseLocale(locale)
-  const preset = GAME_SYSTEM_FONT_STACKS[base] ?? GAME_SYSTEM_FONT_STACKS.default!
-  const dir = explicitDir ?? preset.dir
-  return dir === preset.dir ? preset : { ...preset, dir }
+interface InternalPreparedRecord {
+  readonly seq: number
+  readonly locale: string
+  readonly dir: SubAppTextDirection
+  readonly fontProfile: GameFontProfile
+  readonly stagedDicts: Map<string, GameLocaleMessages>
+  committed: boolean
 }
 
 function unwrapLoadedMessages(raw: unknown): GameLocaleMessages | null {
@@ -188,7 +110,7 @@ function applyDocumentLocale(
   el.style?.setProperty('--kxed-game-letter-spacing', profile.letterSpacing)
 }
 
-/** 轻量游戏多语言管理器：按精确 locale -> base -> defaultLocale 严格回落，自动同步文档方向与系统字体栈。 */
+/** 轻量游戏多语言管理器：支持启动词条分段加载、prepare/commit 原子切换与请求序号防乱序回盖。 */
 export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
   const defaultLocale = normalizeLocaleTag(options.defaultLocale ?? 'en')
   const initialLocale = normalizeLocaleTag(options.initialLocale ?? defaultLocale)
@@ -197,10 +119,16 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
   const doc = options.document ?? (typeof document !== 'undefined' ? (document as unknown as GameI18nDocumentLike) : undefined)
   const shouldApplyDoc = options.applyDocumentAttributes !== false
 
+  const bootstrapCatalog = new Map<string, GameLocaleMessages>()
   const catalog = new Map<string, GameLocaleMessages>()
+  const loadedFullTags = new Set<string>()
+  const preparedRecords = new WeakMap<PreparedLocale, InternalPreparedRecord>()
+
   if (options.messages) {
     for (const [tag, dict] of Object.entries(options.messages)) {
-      catalog.set(normalizeLocaleTag(tag), { ...dict })
+      const normalizedTag = normalizeLocaleTag(tag)
+      bootstrapCatalog.set(normalizedTag, { ...dict })
+      catalog.set(normalizedTag, { ...dict })
     }
   }
 
@@ -231,22 +159,27 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
 
   if (shouldApplyDoc) applyDocumentLocale(doc, initialLocale, initialProfile)
 
+  const buildTargetTags = (normalized: string): string[] => {
+    const base = getBaseLocale(normalized)
+    return base !== normalized ? [normalized, base] : [normalized]
+  }
+
   const buildChain = (tag: string): string[] => {
     const normalized = normalizeLocaleTag(tag)
-    const base = getBaseLocale(normalized)
-    const chain = [normalized]
-    if (base !== normalized) chain.push(base)
+    const chain = buildTargetTags(normalized)
     if (!chain.includes(defaultLocale)) chain.push(defaultLocale)
     return chain
   }
 
-  const loadTag = async (tag: string): Promise<void> => {
-    if (!options.loader || catalog.has(tag)) return
+  const loadTag = async (tag: string): Promise<{ tag: string; dict: GameLocaleMessages | null; error?: unknown }> => {
+    if (!options.loader || loadedFullTags.has(tag)) {
+      return { tag, dict: null }
+    }
     try {
       const loaded = unwrapLoadedMessages(await options.loader(tag))
-      if (loaded) catalog.set(tag, { ...loaded })
-    } catch {
-      // 缺失某级语言文件时沿回落链继续尝试下一级
+      return { tag, dict: loaded ? { ...loaded } : null }
+    } catch (error) {
+      return { tag, dict: null, error }
     }
   }
 
@@ -259,28 +192,107 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
     return undefined
   }
 
-  const setLocale = async (nextLocale: string, explicitDir?: SubAppTextDirection): Promise<void> => {
-    if (disposed) return
-    const seq = ++switchSeq
+  const commit = (prepared: PreparedLocale): boolean => {
+    if (disposed) return false
+    const record = preparedRecords.get(prepared)
+    if (!record || record.committed || record.seq !== switchSeq) return false
+
+    record.committed = true
+    for (const [tag, dict] of record.stagedDicts) {
+      catalog.set(tag, { ...dict })
+      loadedFullTags.add(tag)
+    }
+
+    if (shouldApplyDoc) applyDocumentLocale(doc, record.locale, record.fontProfile)
+    flush(() => {
+      signals.setLocaleSignal(record.locale)
+      signals.setDirSignal(record.dir)
+      signals.setFontProfileSignal(record.fontProfile)
+      signals.setRevision((n) => n + 1)
+      signals.setReadySignal(true)
+    })
+    return true
+  }
+
+  const prepare = async (nextLocale: string, explicitDir?: SubAppTextDirection): Promise<PreparedLocale> => {
     const normalized = normalizeLocaleTag(nextLocale)
     const nextDir = resolveTextDirection(normalized, explicitDir)
     const nextProfile = getSystemFontProfile(normalized, nextDir)
 
-    await Promise.all(buildChain(normalized).map((tag) => loadTag(tag)))
-    if (disposed || seq !== switchSeq) return
+    if (disposed) {
+      return {
+        locale: normalized,
+        dir: nextDir,
+        fontProfile: nextProfile,
+        seq: switchSeq,
+        messages: Object.freeze({}),
+        isStale: () => true,
+        commit: () => false,
+      }
+    }
 
-    if (shouldApplyDoc) applyDocumentLocale(doc, normalized, nextProfile)
-    flush(() => {
-      signals.setLocaleSignal(normalized)
-      signals.setDirSignal(nextDir)
-      signals.setFontProfileSignal(nextProfile)
-      signals.setRevision((n) => n + 1)
-      signals.setReadySignal(true)
-    })
+    const seq = ++switchSeq
+    const chain = buildChain(normalized)
+    const targetTags = buildTargetTags(normalized)
+    const results = await Promise.all(chain.map((tag) => loadTag(tag)))
+
+    const stagedDicts = new Map<string, GameLocaleMessages>()
+    const errors = new Map<string, unknown>()
+    for (const item of results) {
+      if (item.dict) {
+        stagedDicts.set(item.tag, {
+          ...(bootstrapCatalog.get(item.tag) ?? {}),
+          ...item.dict,
+        })
+      } else if (item.error !== undefined) {
+        errors.set(item.tag, item.error)
+      }
+    }
+
+    if (options.loader) {
+      const anyTargetLoaded = targetTags.some((tag) => loadedFullTags.has(tag) || stagedDicts.has(tag))
+      const firstTargetError = targetTags.find((tag) => errors.has(tag))
+      if (!anyTargetLoaded && firstTargetError !== undefined) {
+        throw errors.get(firstTargetError)
+      }
+    }
+
+    const snapshot: Record<string, GameLocaleMessages> = {}
+    for (const [tag, dict] of stagedDicts) {
+      snapshot[tag] = { ...dict }
+    }
+
+    const record: InternalPreparedRecord = {
+      seq,
+      locale: normalized,
+      dir: nextDir,
+      fontProfile: nextProfile,
+      stagedDicts,
+      committed: false,
+    }
+
+    const handle: PreparedLocale = {
+      locale: normalized,
+      dir: nextDir,
+      fontProfile: nextProfile,
+      seq,
+      messages: Object.freeze(snapshot),
+      isStale: () => disposed || record.committed || record.seq !== switchSeq,
+      commit: () => commit(handle),
+    }
+
+    preparedRecords.set(handle, record)
+    return handle
   }
 
-  if (options.loader) {
-    void setLocale(initialLocale, initialDir)
+  const setLocale = async (nextLocale: string, explicitDir?: SubAppTextDirection): Promise<boolean> => {
+    if (disposed) return false
+    const prepared = await prepare(nextLocale, explicitDir)
+    return commit(prepared)
+  }
+
+  if (options.loader && options.autoLoadInitial !== false) {
+    void setLocale(initialLocale, initialDir).catch(() => {})
   }
 
   return {
@@ -295,11 +307,20 @@ export function createGameI18n(options: GameI18nOptions = {}): GameI18n {
     hasKey(key: string): boolean {
       return lookup(key) !== undefined
     },
+    isLocaleLoaded(tag: string): boolean {
+      if (!options.loader) return true
+      return buildTargetTags(normalizeLocaleTag(tag)).some((item) => loadedFullTags.has(item))
+    },
+    prepare,
+    commit,
     setLocale,
     dispose() {
       if (disposed) return
       disposed = true
+      switchSeq += 1
       catalog.clear()
+      bootstrapCatalog.clear()
+      loadedFullTags.clear()
       disposeRoot()
     },
   }

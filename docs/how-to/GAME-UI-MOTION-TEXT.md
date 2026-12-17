@@ -157,7 +157,7 @@ export async function runIrisTransition(
 
 1. **定义可参数化 SVG 模板**：用 `<linearGradient>`、多层 `<feDropShadow>`/`<feGaussianBlur>`、立体位移投影、内高光描边与图案填充（`<pattern>`）描述艺术字风格；文案、字号自适应规则与 `dir="rtl"` 由占位符注入。
 2. **构建期按语言批量烘焙**：在构建脚本中读取 `locales/<lang>.json`，通过完整排版引擎（无头浏览器/Playwright、Skia 或 HarfBuzz + Resvg）完成复杂书写系统的合字与双向塑形，导出 2x 高清 PNG/WebP 并打包为各语言独立的 Spritesheet 图集（例如 `art-text-en`、`art-text-hi`、`art-text-ur`）。
-3. **运行时按语言分包加载**：将语言艺术字图集注册到 `AssetBundleManager`，仅加载当前 `i18n.locale()` 对应语言包；切换语言时卸载旧包释放 GPU 纹理，并在 Pixi 场景中直接用 `Sprite` 渲染，可自由叠加 Spine 光效或流光着色器。
+3. **运行时按语言分包加载**：将语言艺术字图集注册到 `AssetBundleManager`，为当前语言建立独立场景作用域（`createScope`），并通过 `Promise.all([i18n.prepare(nextLocale), nextScope.loadBundle(artBundle)])` 并行预加载；确认 `prepared.commit()` 生效后再 `dispose()` 旧语言作用域释放 GPU 纹理，并在 Pixi 场景中直接用 `Sprite` 渲染，可自由叠加 Spine 光效或流光着色器。
 
 ### 3.2 L2：高频数字与 MSDF 艺术位图字体
 

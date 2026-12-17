@@ -42,9 +42,12 @@ export {
 } from './stage.js'
 
 export {
+  AssetBundleCancelledError,
   AssetBundleManager,
   createAssetBundleManager,
+  isAssetBundleCancelledError,
   type AssetBundleManagerOptions,
+  type AssetBundleScope,
   type AssetCasPool,
   type AssetsBackendLike,
   type DeliveryPackAssetEntry,

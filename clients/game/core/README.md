@@ -7,7 +7,7 @@
 - `MasterClock`：按秒数 `dt` 驱动 60/90/120fps 一致流速，内置 `QualityTier` 动态降级，并订阅 `@kxed/solid` 的 `PlatformAdapter` 处理切后台挂起与低内存降级。
 - `AudioController`：`bgm`/`sfx`/`voice` 三轨音量与静音管理、首次手势解锁（兼容 `pointerdown`/`touchstart`/`touchend`/`click`/`keydown`）、宿主静音优先覆盖（`setHostMuted`）及切后台自动静音恢复。
 - `createGameBridge`：小游戏高层宿主桥接 Facade，提供 `whenReady` 初始上下文、Safe Area CSS 变量（`--kxed-safe-area-*`）自动注入、`bindRuntime`（一键联动 `MasterClock`、`AudioController`、`ViewportAdapter` 与全局异常捕获）、加载与游玩防重复状态机（`reportLoadingProgress`/`loadingFinished`/`gameplayStart`/`gameplayStop`/`quit`）、命名空间隔离与无痕兜底 `storage`、仅内存缓存的 `getSessionTicket`、`submitScore`/`reportMilestone`（不可信客户端输入标记）、白名单 `analytics.track`/`trackEvent`、`reportError`、`share` 与 `openLocalePicker`。
-- `createGameI18n`：轻量游戏多语言管理器，严格按 `locale -> base -> defaultLocale` 回落，自动同步 `document.documentElement.lang`/`dir` 与全系统字体栈（覆盖印度多书写系统行高与乌尔都语 RTL Naskh 字体栈，零网页字体）。
+- `createGameI18n`：轻量游戏多语言管理器，严格按 `locale -> base -> defaultLocale` 回落，支持内置启动词条立即可用与异步分段加载完整词典、`prepare(locale)` / `commit()` 分离（便于与 Pixi 语言图集原子提交）、加载失败保留旧词典及按请求序号丢弃过期切换，并自动同步 `document.documentElement.lang`/`dir` 与全系统字体栈（覆盖印度多书写系统行高与乌尔都语 RTL Naskh 字体栈，零网页字体）。
 
 ## 安装
 

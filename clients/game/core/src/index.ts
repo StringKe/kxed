@@ -35,6 +35,7 @@ export {
   type GameI18nOptions,
   type GameLocaleLoader,
   type GameLocaleMessages,
+  type PreparedLocale,
 } from './i18n.js'
 
 export {
