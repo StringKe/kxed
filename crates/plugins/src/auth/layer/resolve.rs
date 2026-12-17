@@ -34,8 +34,12 @@ impl SessionCredential {
     }
 }
 
+pub(super) struct ResolveOutcome {
+    pub(super) stale_session_binding: bool,
+    pub(super) renewed_sso_cookie: Option<axum::http::HeaderValue>,
+}
+
 /// 解析请求携带的全部凭据并写入 `RequestContext`；同一 guard 同时出现多种凭据或与上游身份冲突时返回 400。
-/// 返回 `Ok(true)` 表示有状态会话曾携带已失效/被吊销的认证绑定。
 pub(super) async fn resolve(
     runtime: &AuthRuntime,
     credentials: Credentials<'_>,
@@ -43,7 +47,7 @@ pub(super) async fn resolve(
     context: &RequestContext,
     path: &str,
     #[cfg_attr(not(feature = "auth-session"), allow(unused_variables))] required: bool,
-) -> Result<bool, Rejection> {
+) -> Result<ResolveOutcome, Rejection> {
     let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
     #[cfg_attr(not(feature = "auth-session"), allow(unused_mut))]
     let mut stale_session_binding = false;
@@ -84,10 +88,12 @@ pub(super) async fn resolve(
             .map_err(|_| Rejection::Conflict)?;
     }
     let mut cookie_principal_type: Option<String> = None;
+    let mut renewed_sso_cookie = None;
     if identities.is_empty() && !context.has_identity() {
         match runtime.cookie_fallback.verify(headers).await {
             StatelessCookieOutcome::Verified(verified) => {
                 cookie_principal_type = verified.principal_type;
+                renewed_sso_cookie = verified.renewed_cookie;
                 identities
                     .insert(Arc::new(verified.identity))
                     .map_err(|_| Rejection::Conflict)?;
@@ -101,7 +107,10 @@ pub(super) async fn resolve(
     }
     if context.has_identity() {
         return if identities.is_empty() {
-            Ok(stale_session_binding)
+            Ok(ResolveOutcome {
+                stale_session_binding,
+                renewed_sso_cookie,
+            })
         } else {
             Err(Rejection::Conflict)
         };
@@ -120,7 +129,10 @@ pub(super) async fn resolve(
     context
         .set_identities(identities)
         .map_err(|_| Rejection::Conflict)?;
-    Ok(stale_session_binding)
+    Ok(ResolveOutcome {
+        stale_session_binding,
+        renewed_sso_cookie,
+    })
 }
 
 #[cfg(feature = "auth-session")]

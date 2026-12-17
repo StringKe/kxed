@@ -37,17 +37,24 @@ pub(in crate::livecell::fly::http) async fn login(
     if force_login {
         accounts.mark_reauth_pending(&session).await?;
     }
+    let is_spoke = sso.login_url.is_some() || accounts.is_stateless_spoke();
+    let mut cleared_sso: Option<axum::http::HeaderValue> = None;
     if !force_login {
-        if let Some(viewer) = accounts.current_with_headers(&session, &headers).await? {
-            let safe_next = validated_next.and_then(|next| {
-                sso.resolve_host_only_next(&next, &headers, &accounts.account_routes())
+        let current_viewer = if is_spoke {
+            accounts.current_with_headers(&session, &headers).await?
+        } else {
+            accounts.current(&session).await?
+        };
+        if let Some(mut viewer) = current_viewer {
+            let safe_next = validated_next.as_deref().and_then(|next| {
+                sso.resolve_host_only_next(next, &headers, &accounts.account_routes())
             });
             let explicit_target =
                 safe_next.or_else(|| return_to.and_then(|path| accounts.return_path(path)));
             let mut target = explicit_target
                 .clone()
                 .unwrap_or_else(|| accounts.home(viewer.tenant()));
-            if accounts.current(&session).await?.is_some() {
+            if !is_spoke {
                 if viewer.tenant().is_none() {
                     let entered = actions::ensure_session_tenant(
                         &accounts,
@@ -60,33 +67,48 @@ pub(in crate::livecell::fly::http) async fn login(
                             target = accounts.home(Some(tenant));
                         }
                     }
-                }
-                if let Some(active) = accounts.current(&session).await? {
-                    if let Some(required) = accounts.pending_compliance_redirect(&active).await? {
-                        let _ = crate::livecell::fly::http::setup::store_compliance_next(
-                            &accounts,
-                            &session,
-                            &headers,
-                            explicit_target.as_deref(),
-                        )
-                        .await?;
-                        let sso_cookie = accounts.issue_stateless_cookie(&session).await;
-                        return Ok(actions::attach_cookie(
-                            protected(Redirect::to(&required).into_response()),
-                            sso_cookie,
-                        ));
+                    if let Some(refreshed) = accounts.current(&session).await? {
+                        viewer = refreshed;
                     }
                 }
-                let sso_cookie = accounts.issue_stateless_cookie(&session).await;
-                return Ok(actions::attach_cookie(
-                    protected(Redirect::to(&target).into_response()),
-                    sso_cookie,
-                ));
+                if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
+                    let _ = crate::livecell::fly::http::setup::store_compliance_next(
+                        &accounts,
+                        &session,
+                        &headers,
+                        explicit_target.as_deref(),
+                    )
+                    .await?;
+                    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+                    return Ok(actions::attach_cookie(
+                        protected(Redirect::to(&required).into_response()),
+                        sso_cookie,
+                    ));
+                }
+                let is_cross_origin_next =
+                    target.starts_with("http://") || target.starts_with("https://");
+                let sso_cookie = if is_cross_origin_next && sso.enabled && sso.stateless {
+                    accounts.issue_verified_stateless_cookie(&session).await
+                } else {
+                    accounts.issue_stateless_cookie(&session).await
+                };
+                if is_cross_origin_next && sso.enabled && sso.stateless && sso_cookie.is_none() {
+                    if let Ok(installed) = accounts.installed() {
+                        let _ = installed.auth.logout(&session).await;
+                    }
+                    cleared_sso = accounts.clear_stateless_cookie(Some(&viewer));
+                } else {
+                    return Ok(actions::attach_cookie(
+                        protected(Redirect::to(&target).into_response()),
+                        sso_cookie,
+                    ));
+                }
+            } else {
+                if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
+                    return Ok(protected(Redirect::to(&required).into_response()));
+                }
+                return Ok(protected(Redirect::to(&target).into_response()));
             }
-            if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
-                return Ok(protected(Redirect::to(&required).into_response()));
-            }
-            return Ok(protected(Redirect::to(&target).into_response()));
         }
     }
     if sso.enabled && sso.login_url.is_some() {
@@ -123,7 +145,7 @@ pub(in crate::livecell::fly::http) async fn login(
     };
     let csrf = forms::csrf(&session).await?;
     let page = login_form(page, &accounts, &words, &csrf, "", false, true);
-    Ok(render_customized(
+    let reply = render_customized(
         &accounts,
         &words,
         crate::livecell::fly::AccountPageKind::Login,
@@ -132,7 +154,8 @@ pub(in crate::livecell::fly::http) async fn login(
         return_to,
         page,
     )
-    .await)
+    .await;
+    Ok(actions::attach_cookie(reply, cleared_sso))
 }
 
 pub(in crate::livecell::fly::http) async fn login_response(

@@ -70,8 +70,8 @@ pub(crate) fn register_hub_rpc(
                     return Err(AppErr::internal("stateless SSO runtime unavailable"));
                 };
                 let claims = req.into_claims();
-                let revoked = rt.is_revoked_or_inactive(&claims).await;
-                Ok(SsoCheckRevocationResponse { revoked })
+                let resp = rt.check_revocation_for_spoke(&claims).await;
+                Ok(resp)
             }
         },
     );
@@ -169,7 +169,7 @@ pub(crate) fn build_spoke_hook(
                         .call(MESH_METHOD_SSO_CHECK_REVOCATION, &req)
                         .await
                         .map_err(|err| err.to_string())?;
-                    Ok(resp.revoked)
+                    Ok(resp)
                 })
                 .await
         })

@@ -121,6 +121,7 @@ impl<M: CookieMode> SessionTemplate<M> {
             spec,
             self.mode.protection(),
             self.always_save,
+            self.expiry,
         ));
         let reissuer = self
             .keys

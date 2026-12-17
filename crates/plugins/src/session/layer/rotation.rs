@@ -60,6 +60,7 @@ pub(crate) struct RotatedCookie {
     partitioned: bool,
     protection: Protection,
     always_save: bool,
+    default_expiry: Expiry,
 }
 
 pub(crate) enum Protection {
@@ -69,7 +70,12 @@ pub(crate) enum Protection {
 }
 
 impl RotatedCookie {
-    pub(crate) fn from_spec(spec: &CookieSpec, protection: Protection, always_save: bool) -> Self {
+    pub(crate) fn from_spec(
+        spec: &CookieSpec,
+        protection: Protection,
+        always_save: bool,
+        default_expiry: Expiry,
+    ) -> Self {
         Self {
             name: spec.name.clone(),
             path: spec.path.clone(),
@@ -80,6 +86,7 @@ impl RotatedCookie {
             partitioned: spec.partitioned,
             protection,
             always_save,
+            default_expiry,
         }
     }
 
@@ -191,7 +198,7 @@ where
         let response = self.inner.call(request);
         let response = crate::session::store::track_loads(async move {
             let response = response.await;
-            (response, crate::session::store::loaded())
+            (response, crate::session::store::loaded_session())
         });
         Box::pin(async move {
             let (Ok(response), loaded) = response.await;
@@ -214,7 +221,7 @@ where
                 return Ok(AppErr::from(error).into_response());
             }
             let Ok(response) = ready.call(request).await;
-            let loaded = crate::session::store::loaded();
+            let loaded = crate::session::store::loaded_session();
             finalize_delivery(response, loaded, context).await
         }))
     }
@@ -255,12 +262,19 @@ fn prepare_delivery(
 
 async fn finalize_delivery(
     mut response: Response,
-    loaded: bool,
+    loaded: crate::session::store::LoadedSession,
     context: DeliveryContext,
 ) -> Result<Response, Infallible> {
-    if loaded || context.session.is_modified() {
+    if loaded.loaded || context.session.is_modified() {
         crate::session::flash::age(&context.session).await;
     }
+    let sliding_renewed = super::class::maybe_renew_inactivity(
+        &context.session,
+        loaded,
+        context.cookie.default_expiry,
+        context.cookie.always_save,
+    )
+    .await;
     super::class::restore_persistence(
         &context.session,
         context.reissued || context.cookie.always_save,
@@ -271,10 +285,16 @@ async fn finalize_delivery(
         .id()
         .filter(|after| Some(*after) != context.before)
     else {
-        if let (true, Some(id), Some(cookies)) =
-            (context.reissued, context.session.id(), &context.cookies)
-        {
-            context.cookie.add(cookies, id, context.session.expiry());
+        if let (true, Some(id), Some(cookies)) = (
+            context.reissued || sliding_renewed,
+            context.session.id(),
+            &context.cookies,
+        ) {
+            let effective = context
+                .session
+                .expiry()
+                .or(Some(context.cookie.default_expiry));
+            context.cookie.add(cookies, id, effective);
         }
         return Ok(response);
     };

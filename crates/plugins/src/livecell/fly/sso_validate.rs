@@ -2,6 +2,7 @@ use super::config::FlyAccountConfig;
 use super::sso::FlySsoConfig;
 use crate::session::overrides::{
     canonical_host, extract_request_host, rewrite_url_host, validate_redirect_next,
+    SessionLoginRedirect, SessionOverrides,
 };
 use crate::session::sso_url::{is_local_only_allowed_host, valid_template_url};
 use axum::http::{HeaderMap, Uri};
@@ -9,6 +10,7 @@ use kxed_core::crypto::AppKey;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
 use kxed_utils::net::strip_ipv6_brackets;
 use std::net::Ipv6Addr;
+use std::sync::Arc;
 
 const MAX_COOKIE_NAME_BYTES: usize = 128;
 const MAX_COOKIE_DOMAIN_BYTES: usize = 253;
@@ -124,6 +126,22 @@ pub(super) fn validate_sso_config(sso: &FlySsoConfig) -> Result<(), ConfigError>
     if sso.stateless_ttl_secs == Some(0) {
         return Err(invalid("sso.stateless_ttl_secs must be greater than 0"));
     }
+    if sso.stateless_idle_ttl_secs == Some(0) {
+        return Err(invalid(
+            "sso.stateless_idle_ttl_secs must be greater than 0",
+        ));
+    }
+    if sso.stateless_max_lifetime_secs == Some(0) {
+        return Err(invalid(
+            "sso.stateless_max_lifetime_secs must be greater than 0",
+        ));
+    }
+    let (idle_ttl, max_lifetime) = sso.effective_stateless_window();
+    if idle_ttl > max_lifetime {
+        return Err(invalid(
+            "sso.stateless_idle_ttl_secs must not exceed sso.stateless_max_lifetime_secs",
+        ));
+    }
     if sso
         .principal_type
         .as_deref()
@@ -226,6 +244,39 @@ pub(super) fn resolve_host_only_next(
         "blocking cross-host SSO redirect with host-only cookie; falling back to hub home"
     );
     None
+}
+
+pub(super) fn to_session_overrides(
+    sso: &FlySsoConfig,
+    local_login_path: &str,
+    excluded_routes: &[String],
+) -> Option<SessionOverrides> {
+    if !sso.enabled {
+        return None;
+    }
+    let login_redirect = sso.login_url.as_ref().map(|url| SessionLoginRedirect {
+        local_login_path: local_login_path.to_owned(),
+        sso_login_url: url.clone(),
+        allowed_redirect_hosts: sso.allowed_redirect_hosts.clone(),
+        excluded_routes: excluded_routes.to_vec(),
+        strict_origin_check: sso
+            .strict_origin_check
+            .as_ref()
+            .map(|hook| Arc::clone(&hook.0)),
+    });
+    if sso.stateless {
+        return Some(SessionOverrides {
+            login_redirect,
+            ..SessionOverrides::default()
+        });
+    }
+    Some(SessionOverrides {
+        cookie_name: sso.cookie_name.clone(),
+        cookie_domain: sso.normalized_cookie_domain(),
+        session_namespace: sso.session_namespace.clone(),
+        shared_key: sso.shared_key.clone(),
+        login_redirect,
+    })
 }
 
 /// 若启用了 Fly SSO 且既未开启无状态 Cookie 模式也未使用共享 Redis 会话，返回面向运维的切换提示。

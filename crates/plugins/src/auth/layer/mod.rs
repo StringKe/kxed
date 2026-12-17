@@ -19,12 +19,13 @@ pub(crate) use cookie_fallback::{
 pub(crate) use resolve::{bearer_token, Rejection};
 
 use crate::auth::jwt::JwtVerifier;
-use crate::auth::login_page::{is_navigation, login_redirect, login_redirect_with_status};
+use crate::auth::login_page::is_navigation;
 use crate::auth::stateful::token_guard;
 use crate::auth::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
+use cookie_fallback::redirect_unauthenticated;
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
 use kxed_core::{canonical_path, AppErr, Identity, RequestContext};
@@ -50,7 +51,7 @@ pub(crate) struct AuthRuntime {
     pub(super) cookie_fallback: Arc<StatelessCookieFallback>,
     pub(super) principal_type: Option<String>,
     #[cfg(feature = "auth-session")]
-    session_cookie_clear: Option<SessionCookieClear>,
+    pub(super) session_cookie_clear: Option<SessionCookieClear>,
 }
 
 impl AuthRuntime {
@@ -225,7 +226,7 @@ where
     let bearer = credentials.token.is_some();
     #[cfg(feature = "auth-session")]
     let session = credentials.session.as_session().cloned();
-    let stale_session_binding = match resolve_identities(
+    let resolved = match resolve_identities(
         runtime,
         credentials,
         request.headers(),
@@ -235,9 +236,11 @@ where
     )
     .await
     {
-        Ok(stale) => stale,
+        Ok(outcome) => outcome,
         Err(rejection) => return rejection.record(metrics, guard),
     };
+    let (stale_session_binding, mut renewed_sso_cookie) =
+        (resolved.stale_session_binding, resolved.renewed_sso_cookie);
     #[cfg(feature = "auth-session")]
     if !stateless_session {
         let guards = &runtime.guards;
@@ -278,64 +281,18 @@ where
     } else {
         AuthOutcome::Anonymous
     };
+    if authenticated && !bearer && renewed_sso_cookie.is_none() {
+        renewed_sso_cookie = runtime
+            .cookie_fallback
+            .renew_cookie_header(request.headers())
+            .await;
+    }
     metrics.record(guard, outcome);
-    let Ok(response) = next.call(request).await;
-    response
-}
-
-async fn redirect_unauthenticated(
-    runtime: &AuthRuntime,
-    login: &str,
-    request: Request,
-    stale_session_binding: bool,
-    #[cfg(feature = "auth-session")] session: Option<&crate::session::Session>,
-) -> Response {
-    let clear_sso = runtime
-        .cookie_fallback
-        .clear_cookie_header(request.headers());
-    #[cfg(feature = "auth-session")]
-    let has_session_cookie = runtime
-        .session_cookie_clear
-        .as_ref()
-        .is_some_and(|spec| spec.has_cookie(request.headers()));
-    #[cfg(feature = "auth-session")]
-    let session_missing_in_store =
-        has_session_cookie && session.is_none_or(|sess| sess.id().is_none());
-    #[cfg(not(feature = "auth-session"))]
-    let session_missing_in_store = false;
-
-    let clearing_stale = stale_session_binding || clear_sso.is_some() || session_missing_in_store;
-    if !clearing_stale {
-        return login_redirect(login, &request);
-    }
-
-    let mut response = login_redirect_with_status(login, &request, StatusCode::SEE_OTHER);
-    drop(request);
-    #[cfg(feature = "auth-session")]
-    let mut flushed_session = false;
-    #[cfg(feature = "auth-session")]
-    if let Some(sess) = session {
-        if sess.id().is_some() && sess.flush().await.is_ok() {
-            flushed_session = true;
-        }
-    }
-
-    #[cfg(feature = "auth-session")]
-    if has_session_cookie && !flushed_session {
-        if let Some(clear) = runtime
-            .session_cookie_clear
-            .as_ref()
-            .and_then(SessionCookieClear::clear_header)
-        {
-            response
-                .headers_mut()
-                .append(axum::http::header::SET_COOKIE, clear);
-        }
-    }
-    if let Some(clear_sso) = clear_sso {
-        response
-            .headers_mut()
-            .append(axum::http::header::SET_COOKIE, clear_sso);
+    let Ok(mut response) = next.call(request).await;
+    if let Some(cookie) = renewed_sso_cookie {
+        runtime
+            .cookie_fallback
+            .attach_renewed_cookie(&mut response, cookie);
     }
     response
 }

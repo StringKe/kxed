@@ -2,7 +2,7 @@ use crate::livecell::fly::sso_revocation::{
     FlySsoRevocationConfig, SsoRevocationMode, SsoUnavailablePolicy,
 };
 use crate::livecell::fly::sso_stateless::mesh_revocation::{
-    RevocationVerdict, SpokeRevocationCache, SsoRevokedEvent,
+    RevocationVerdict, SpokeRevocationCache, SsoCheckRevocationResponse, SsoRevokedEvent,
 };
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,6 +10,27 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use RevocationVerdict::{Active, Revoked, Unavailable};
+
+fn active_resp() -> SsoCheckRevocationResponse {
+    SsoCheckRevocationResponse {
+        revoked: false,
+        session_revoked: false,
+    }
+}
+
+fn revoked_ticket_resp() -> SsoCheckRevocationResponse {
+    SsoCheckRevocationResponse {
+        revoked: true,
+        session_revoked: false,
+    }
+}
+
+fn revoked_session_resp() -> SsoCheckRevocationResponse {
+    SsoCheckRevocationResponse {
+        revoked: true,
+        session_revoked: true,
+    }
+}
 
 fn sample_claims(user_id: &str, session_id: &str, iat_offset: i64) -> StatelessSsoClaims {
     let now = now_unix().expect("unix clock");
@@ -36,7 +57,7 @@ async fn spoke_cache_coalesces_concurrent_checks_and_caches_within_ttl() {
                     async move {
                         calls.fetch_add(1, Ordering::SeqCst);
                         tokio::task::yield_now().await;
-                        Ok(false)
+                        Ok(active_resp())
                     }
                 })
                 .await
@@ -57,7 +78,7 @@ async fn spoke_cache_coalesces_concurrent_checks_and_caches_within_ttl() {
             let calls = Arc::clone(&calls);
             async move {
                 calls.fetch_add(1, Ordering::SeqCst);
-                Ok(true)
+                Ok(revoked_session_resp())
             }
         })
         .await;
@@ -74,11 +95,15 @@ async fn push_session_revoked_evicts_only_target_device_immediately() {
     let dev_b = sample_claims("u1", "dev-b", -5);
 
     assert_eq!(
-        cache.check_with(&dev_a, |_| async { Ok(false) }).await,
+        cache
+            .check_with(&dev_a, |_| async { Ok(active_resp()) })
+            .await,
         Active
     );
     assert_eq!(
-        cache.check_with(&dev_b, |_| async { Ok(false) }).await,
+        cache
+            .check_with(&dev_b, |_| async { Ok(active_resp()) })
+            .await,
         Active
     );
 
@@ -89,12 +114,16 @@ async fn push_session_revoked_evicts_only_target_device_immediately() {
     });
 
     assert_eq!(
-        cache.check_with(&dev_a, |_| async { Ok(false) }).await,
+        cache
+            .check_with(&dev_a, |_| async { Ok(active_resp()) })
+            .await,
         Revoked,
         "revoked device A must be rejected immediately"
     );
     assert_eq!(
-        cache.check_with(&dev_b, |_| async { Ok(true) }).await,
+        cache
+            .check_with(&dev_b, |_| async { Ok(revoked_session_resp()) })
+            .await,
         Active,
         "device B must stay active in cache"
     );
@@ -110,7 +139,9 @@ async fn push_user_revoked_before_rejects_old_tokens_and_allows_new_ones() {
     let water = old_token.issued_at + 10;
 
     assert_eq!(
-        cache.check_with(&old_token, |_| async { Ok(false) }).await,
+        cache
+            .check_with(&old_token, |_| async { Ok(active_resp()) })
+            .await,
         Active
     );
 
@@ -120,11 +151,15 @@ async fn push_user_revoked_before_rejects_old_tokens_and_allows_new_ones() {
     });
 
     assert_eq!(
-        cache.check_with(&old_token, |_| async { Ok(false) }).await,
+        cache
+            .check_with(&old_token, |_| async { Ok(active_resp()) })
+            .await,
         Revoked
     );
     assert_eq!(
-        cache.check_with(&new_token, |_| async { Ok(false) }).await,
+        cache
+            .check_with(&new_token, |_| async { Ok(active_resp()) })
+            .await,
         Active
     );
 }
@@ -158,7 +193,9 @@ async fn an_unreachable_hub_is_unavailable_not_revoked_unless_fail_open() {
         assert_eq!(waiter.await.expect("join"), Unavailable);
     }
     assert_eq!(
-        closed.check_with(&claims, |_| async { Ok(false) }).await,
+        closed
+            .check_with(&claims, |_| async { Ok(active_resp()) })
+            .await,
         Active,
         "an unreachable Hub must not leave a revocation behind"
     );
@@ -209,7 +246,9 @@ async fn a_cancelled_check_does_not_leave_the_user_failing_closed() {
     initiator.abort();
     assert!(initiator.await.expect_err("aborted").is_cancelled());
     assert_eq!(
-        cache.check_with(&claims, |_| async { Ok(false) }).await,
+        cache
+            .check_with(&claims, |_| async { Ok(active_resp()) })
+            .await,
         Active
     );
 
@@ -217,9 +256,44 @@ async fn a_cancelled_check_does_not_leave_the_user_failing_closed() {
     let initiator = start_stuck_check(&cache, &claims).await;
     let waiter = {
         let (cache, claims) = (Arc::clone(&cache), claims.clone());
-        tokio::spawn(async move { cache.check_with(&claims, |_| async { Ok(true) }).await })
+        tokio::spawn(async move {
+            cache
+                .check_with(&claims, |_| async { Ok(revoked_session_resp()) })
+                .await
+        })
     };
     tokio::task::yield_now().await;
     initiator.abort();
     assert_eq!(waiter.await.expect("join"), Revoked);
+}
+
+#[tokio::test]
+async fn ticket_only_revocation_does_not_poison_session_id_for_reissued_cookie() {
+    let cache = SpokeRevocationCache::new(
+        &FlySsoRevocationConfig::default().with_cache_ttl(Duration::from_secs(60)),
+    );
+    let stale_ticket = sample_claims("u-loop", "same-sid", -60);
+    let reissued_ticket = sample_claims("u-loop", "same-sid", 0);
+
+    // Hub 因旧票据（如 issued_at <= sso_revoked_before）拒签但未销毁 sid：只缓存该旧票据，不封禁 sid。
+    assert_eq!(
+        cache
+            .check_with(&stale_ticket, |_| async { Ok(revoked_ticket_resp()) })
+            .await,
+        Revoked
+    );
+    assert_eq!(
+        cache
+            .check_with(&stale_ticket, |_| async { Ok(active_resp()) })
+            .await,
+        Revoked,
+        "stale ticket stays cached as revoked within cache TTL"
+    );
+    assert_eq!(
+        cache
+            .check_with(&reissued_ticket, |_| async { Ok(active_resp()) })
+            .await,
+        Active,
+        "Hub-reissued cookie with newer issued_at under same sid must not trigger a redirect loop"
+    );
 }

@@ -105,7 +105,7 @@ impl StatelessSsoRuntime {
             .await
             .map_err(|_| AppErr::authentication_unavailable())?;
         self.evict_session(&claims.user_id, &session_id);
-        let ttl = i64::try_from(self.ttl().as_secs()).unwrap_or(i64::MAX);
+        let ttl = i64::try_from(self.max_lifetime().as_secs()).unwrap_or(i64::MAX);
         self.broadcast_revoked(SsoRevokedEvent::SessionRevoked {
             user_id: claims.user_id,
             session_id,

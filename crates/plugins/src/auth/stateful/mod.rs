@@ -208,8 +208,28 @@ impl AuthSessions {
         &self,
         id: &str,
     ) -> Result<Option<AuthSessionInfo>, AuthError> {
-        if let Some(info) = request_cache::get_store_info(&self.guard, id) {
-            return Ok(Some(info));
+        self.session_in_store_with_touch(id, false).await
+    }
+
+    /// 核对底层 `AuthStore` 与 validator 并在有效时按节流间隔推进 `last_seen_at`，供 Spoke 活跃续期同步保活 Hub 会话。
+    #[cfg(feature = "livecell-fly")]
+    pub(crate) async fn session_in_store_touch(
+        &self,
+        id: &str,
+    ) -> Result<Option<AuthSessionInfo>, AuthError> {
+        self.session_in_store_with_touch(id, true).await
+    }
+
+    #[cfg(feature = "livecell-fly")]
+    async fn session_in_store_with_touch(
+        &self,
+        id: &str,
+        touch: bool,
+    ) -> Result<Option<AuthSessionInfo>, AuthError> {
+        if !touch {
+            if let Some(info) = request_cache::get_store_info(&self.guard, id) {
+                return Ok(Some(info));
+            }
         }
         let Some(record) = self.load_record(id).await? else {
             return Ok(None);
@@ -217,7 +237,7 @@ impl AuthSessions {
         if !self.is_owned_and_valid(&record).await? {
             return Ok(None);
         }
-        let Some(record) = self.reread(record, false).await? else {
+        let Some(record) = self.reread(record, touch).await? else {
             return Ok(None);
         };
         request_cache::record_store(&self.guard, &record);

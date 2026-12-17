@@ -38,6 +38,42 @@ pub(crate) async fn restore_persistence(session: &tower_sessions::Session, savin
     }
 }
 
+/// 已认证的 `OnInactivity` 会话在剩余时间不超过一半时自动滑动续期，避免每次请求写存储或写 Cookie。
+pub(crate) async fn maybe_renew_inactivity(
+    session: &tower_sessions::Session,
+    loaded: crate::session::store::LoadedSession,
+    default_expiry: Expiry,
+    always_save: bool,
+) -> bool {
+    if !loaded.authenticated || session.is_modified() || always_save || session.id().is_none() {
+        return false;
+    }
+    let Expiry::OnInactivity(inactivity) = session.expiry().unwrap_or(default_expiry) else {
+        return false;
+    };
+    let Some(expiry_date) = loaded.expiry_date else {
+        return false;
+    };
+    if inactivity <= time::Duration::ZERO {
+        return false;
+    }
+    let now = OffsetDateTime::from(kxed_core::clock::now());
+    let remaining = expiry_date - now;
+    if remaining * 2 > inactivity {
+        return false;
+    }
+    let has_persist_until = session
+        .get_value(PERSIST_UNTIL_KEY)
+        .await
+        .ok()
+        .flatten()
+        .is_some();
+    if has_persist_until {
+        return false;
+    }
+    session.save().await.is_ok()
+}
+
 /// 标记当前会话已通过身份认证，后续保存时进入已登录容量池并使用完整会话期限。
 pub async fn mark_authenticated(session: &Session) -> Result<(), SessionError> {
     session

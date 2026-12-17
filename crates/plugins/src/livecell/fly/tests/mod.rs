@@ -84,6 +84,7 @@ mod sso_mesh_revocation;
 mod sso_multi_db;
 mod sso_multihost;
 mod sso_multihost_local;
+mod sso_sliding_expiry;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod sso_stateless_tenant;
 mod sso_store;

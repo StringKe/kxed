@@ -1,10 +1,10 @@
+use super::sso_mesh::wire_mesh_sso_revocation;
 use super::FlyAccounts;
 use crate::auth::{
     AuthBackendKind, AuthConfig, AuthSessions, CedarAuthorizer, StatelessCookieFallback,
 };
 use crate::livecell::fly::sso::{self, FlySsoConfig};
-use crate::livecell::fly::sso_revocation::SsoRevocationMode;
-use crate::livecell::fly::sso_stateless::mesh_revocation::SsoRevokedEvent;
+use crate::livecell::fly::sso_stateless::mesh_revocation::{RevocationVerdict, SsoRevokedEvent};
 use crate::livecell::fly::sso_stateless::verify::TicketCheck;
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::session::{Session, SessionConfig};
@@ -186,7 +186,8 @@ impl FlyAccounts {
             if let Some(rt) = &installed.stateless_sso {
                 rt.evict_session(user_id, session_id);
                 let now = now_unix().unwrap_or(0);
-                let exp = now.saturating_add(i64::try_from(rt.ttl().as_secs()).unwrap_or(86_400));
+                let exp = now
+                    .saturating_add(i64::try_from(rt.max_lifetime().as_secs()).unwrap_or(86_400));
                 rt.broadcast_revoked(SsoRevokedEvent::SessionRevoked {
                     user_id: user_id.to_owned(),
                     session_id: session_id.to_owned(),
@@ -206,19 +207,22 @@ impl FlyAccounts {
         rt.cached_claims(subject, viewer.tenant())
     }
 
-    pub(in crate::livecell::fly) async fn issue_stateless_cookie(&self, session: &Session) -> Option<HeaderValue> {
-        self.issue_stateless_cookie_after(session, None).await
-    }
-
-    /// 签发无状态 SSO Cookie；原地轮换安全戳时传 `min_issued_at` 避免同秒被 `revoked_before` 误杀。
-    pub(in crate::livecell::fly) async fn issue_stateless_cookie_after(&self, session: &Session, min_issued_at: Option<i64>) -> Option<HeaderValue> {
+    async fn build_stateless_claims(
+        &self,
+        session: &Session,
+        min_issued_at: Option<i64>,
+    ) -> Option<(Arc<StatelessSsoRuntime>, StatelessSsoClaims)> {
         let installed = self.installed().ok()?;
-        let rt = installed.stateless_sso.as_ref()?;
+        let rt = installed.stateless_sso.as_ref()?.clone();
         let viewer = self.current(session).await.ok().flatten()?;
         let now = now_unix()?;
         let issued_at = min_issued_at.map_or(now, |floor| now.max(floor));
-        let exp = issued_at.saturating_add(rt.ttl().as_secs() as i64);
-        let mut claims = StatelessSsoClaims::new(viewer.subject()?.to_owned(), issued_at, exp);
+        let idle = i64::try_from(rt.ttl().as_secs()).unwrap_or(i64::MAX);
+        let max_life = i64::try_from(rt.max_lifetime().as_secs()).unwrap_or(i64::MAX);
+        let abs_exp = issued_at.saturating_add(max_life);
+        let exp = issued_at.saturating_add(idle).min(abs_exp);
+        let mut claims = StatelessSsoClaims::new(viewer.subject()?.to_owned(), issued_at, exp)
+            .with_abs_exp(abs_exp);
         if let Some(sid) = viewer.auth_session() {
             claims = claims.with_session_id(sid);
         }
@@ -249,6 +253,35 @@ impl FlyAccounts {
         {
             claims = claims.with_roles([role]);
         }
+        Some((rt, claims))
+    }
+
+    pub(in crate::livecell::fly) async fn issue_stateless_cookie(
+        &self,
+        session: &Session,
+    ) -> Option<HeaderValue> {
+        self.issue_stateless_cookie_after(session, None).await
+    }
+
+    /// 签发无状态 SSO Cookie；原地轮换安全戳时传 `min_issued_at` 避免同秒被 `revoked_before` 误杀。
+    pub(in crate::livecell::fly) async fn issue_stateless_cookie_after(
+        &self,
+        session: &Session,
+        min_issued_at: Option<i64>,
+    ) -> Option<HeaderValue> {
+        let (rt, claims) = self.build_stateless_claims(session, min_issued_at).await?;
+        rt.set_cookie_header(&claims)
+    }
+
+    /// 签发无状态 SSO Cookie 并先经本机吊销判定核验，拒绝向 Spoke 下发会被立即拒签的票据以阻断死循环。
+    pub(in crate::livecell::fly) async fn issue_verified_stateless_cookie(
+        &self,
+        session: &Session,
+    ) -> Option<HeaderValue> {
+        let (rt, claims) = self.build_stateless_claims(session, None).await?;
+        if rt.revocation_verdict(&claims).await != RevocationVerdict::Active {
+            return None;
+        }
         rt.set_cookie_header(&claims)
     }
 
@@ -260,89 +293,5 @@ impl FlyAccounts {
             rt.evict_user(subject);
         }
         rt.clear_cookie_header()
-    }
-}
-
-fn wire_mesh_sso_revocation(
-    context: &PluginRun,
-    auth_cfg: &AuthConfig,
-    sso: &FlySsoConfig,
-    is_stateless_spoke: bool,
-    runtime: &Arc<StatelessSsoRuntime>,
-) -> PluginResult {
-    if sso.revocation.mode == SsoRevocationMode::Off {
-        return Ok(());
-    }
-    #[cfg(feature = "mesh")]
-    {
-        use crate::livecell::fly::sso_stateless::mesh_revocation::wire::{
-            build_spoke_hook, build_spoke_session_ender, register_hub_rpc, HubRevocationBroadcaster,
-        };
-        use crate::mesh::client::MeshRuntime;
-        use crate::mesh::plugin::MeshHandlerRegistrar;
-
-        let state = context.app_state();
-        let mesh_rt = state.get::<MeshRuntime>();
-        let registrar = state.get::<MeshHandlerRegistrar>();
-        let is_hub = sso.login_url.is_none() && !is_stateless_spoke;
-
-        if is_hub {
-            if let (Some(mesh_rt), Some(registrar)) = (mesh_rt, registrar) {
-                register_hub_rpc(&registrar, Arc::downgrade(runtime));
-                runtime.install_hub_broadcaster(HubRevocationBroadcaster::new(
-                    mesh_rt,
-                    kxed_core::AppCtx::new(state),
-                ));
-            } else if sso.revocation.mode == SsoRevocationMode::Mesh {
-                return Err(PluginError::config(
-                    "fly.accounts.sso.revocation.mode = 'mesh' requires MeshPlugin on Hub",
-                ));
-            }
-            return Ok(());
-        }
-
-        if let Some(mesh_rt) = mesh_rt {
-            let hub_peer = sso
-                .revocation
-                .hub_peer
-                .clone()
-                .or_else(|| auth_cfg.sync.hub_peer.clone())
-                .unwrap_or_else(|| "hub".to_owned());
-            runtime.install_hub_session_ender(build_spoke_session_ender(
-                Arc::clone(&mesh_rt),
-                kxed_core::AppCtx::new(state.clone()),
-                hub_peer.clone(),
-                &sso.revocation,
-            ));
-            let hook = build_spoke_hook(
-                mesh_rt,
-                kxed_core::AppCtx::new(state),
-                hub_peer,
-                &sso.revocation,
-                registrar.as_deref(),
-                Arc::downgrade(runtime),
-            );
-            runtime.install_mesh_revocation_check(hook);
-        } else if sso.revocation.mode == SsoRevocationMode::Mesh {
-            return Err(PluginError::config(
-                "fly.accounts.sso.revocation.mode = 'mesh' requires MeshPlugin on Spoke",
-            ));
-        } else {
-            tracing::warn!(
-                target: "kxed::livecell::sso",
-                "stateless SSO spoke started without MeshPlugin; remote revocation checks are inactive"
-            );
-        }
-        Ok(())
-    }
-    #[cfg(not(feature = "mesh"))]
-    {
-        let _ = (context, auth_cfg, is_stateless_spoke, runtime);
-        if sso.revocation.mode == SsoRevocationMode::Mesh {
-            return Err(PluginError::config(
-                "fly.accounts.sso.revocation.mode = 'mesh' requires the `mesh` feature",
-            ));
-        }
-        Ok(())
     }
 }

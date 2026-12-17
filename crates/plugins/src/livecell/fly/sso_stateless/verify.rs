@@ -2,6 +2,8 @@
 
 use super::claims::{self, extract_cookie};
 use super::mesh_revocation::RevocationVerdict;
+#[cfg(feature = "mesh")]
+use super::mesh_revocation::SsoCheckRevocationResponse;
 use super::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::auth::{
     AuthKind, StatelessCookieOutcome, StatelessCookieVerifier, VerifiedStatelessCookie,
@@ -17,16 +19,35 @@ pub(crate) enum TicketCheck {
     Unavailable,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RevocationDetail {
+    Active,
+    RevokedTicket,
+    RevokedSession,
+    Unavailable,
+}
+
+impl RevocationDetail {
+    fn into_verdict(self) -> RevocationVerdict {
+        match self {
+            Self::Active => RevocationVerdict::Active,
+            Self::RevokedTicket | Self::RevokedSession => RevocationVerdict::Revoked,
+            Self::Unavailable => RevocationVerdict::Unavailable,
+        }
+    }
+}
+
 impl StatelessSsoRuntime {
-    pub(crate) async fn revocation_verdict(
+    async fn revocation_detail(
         &self,
         claims: &StatelessSsoClaims,
-    ) -> RevocationVerdict {
+        touch_local_session: bool,
+    ) -> RevocationDetail {
         if let Some(hook) = &self.revocation_check {
             if (hook.0)(claims).await {
                 self.evict_user(&claims.user_id);
                 self.revoke_synced_roles(&claims.user_id).await;
-                return RevocationVerdict::Revoked;
+                return RevocationDetail::RevokedTicket;
             }
         }
         let mesh_hook = self
@@ -39,15 +60,20 @@ impl StatelessSsoRuntime {
                 RevocationVerdict::Active => {}
                 RevocationVerdict::Revoked => {
                     self.evict_matching(claims);
-                    return RevocationVerdict::Revoked;
+                    return RevocationDetail::RevokedTicket;
                 }
-                RevocationVerdict::Unavailable => return RevocationVerdict::Unavailable,
+                RevocationVerdict::Unavailable => return RevocationDetail::Unavailable,
             }
         }
         if let Some(auth) = &self.local_sessions {
             let active = if let Some(sid) = claims.session_id.as_deref() {
+                let record = if touch_local_session {
+                    auth.session_in_store_touch(sid).await
+                } else {
+                    auth.session_in_store(sid).await
+                };
                 matches!(
-                    auth.session_in_store(sid).await,
+                    record,
                     Ok(Some(rec))
                         if rec.kind == AuthKind::Session
                             && rec.subject == claims.user_id
@@ -66,10 +92,41 @@ impl StatelessSsoRuntime {
             };
             if !active {
                 self.evict_matching(claims);
-                return RevocationVerdict::Revoked;
+                return RevocationDetail::RevokedSession;
             }
         }
-        RevocationVerdict::Active
+        RevocationDetail::Active
+    }
+
+    pub(crate) async fn revocation_verdict(
+        &self,
+        claims: &StatelessSsoClaims,
+    ) -> RevocationVerdict {
+        self.revocation_detail(claims, false).await.into_verdict()
+    }
+
+    /// Hub 侧响应 Spoke 远程吊销查询：先验应用吊销再校验本地会话，并在活跃时节流推进 `last_seen_at`。
+    #[cfg(feature = "mesh")]
+    pub(crate) async fn check_revocation_for_spoke(
+        &self,
+        claims: &StatelessSsoClaims,
+    ) -> SsoCheckRevocationResponse {
+        match self.revocation_detail(claims, true).await {
+            RevocationDetail::Active => SsoCheckRevocationResponse {
+                revoked: false,
+                session_revoked: false,
+            },
+            RevocationDetail::RevokedTicket | RevocationDetail::Unavailable => {
+                SsoCheckRevocationResponse {
+                    revoked: true,
+                    session_revoked: false,
+                }
+            }
+            RevocationDetail::RevokedSession => SsoCheckRevocationResponse {
+                revoked: true,
+                session_revoked: true,
+            },
+        }
     }
 
     pub(crate) async fn is_revoked_or_inactive(&self, claims: &StatelessSsoClaims) -> bool {
@@ -119,6 +176,11 @@ impl StatelessSsoRuntime {
         if claims.exp <= now || claims.tenant.as_deref() != tenant {
             return None;
         }
+        if let Some(abs_exp) = claims.abs_exp {
+            if abs_exp <= now {
+                return None;
+            }
+        }
         Some(claims.clone())
     }
 
@@ -162,6 +224,8 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
                     return StatelessCookieOutcome::Unavailable(self.guard.clone())
                 }
             };
+            let renewed_cookie =
+                now_unix().and_then(|now| self.renew_cookie_header_for(&claims, now));
             let principal_type = self
                 .principal_type
                 .clone()
@@ -169,10 +233,11 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
             let Some(identity) = claims.to_identity(self.guard.clone()) else {
                 return StatelessCookieOutcome::Absent;
             };
-            StatelessCookieOutcome::Verified(VerifiedStatelessCookie {
+            StatelessCookieOutcome::Verified(Box::new(VerifiedStatelessCookie {
                 identity,
                 principal_type,
-            })
+                renewed_cookie,
+            }))
         })
     }
 
@@ -186,5 +251,25 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
     fn clear_cookie_header(&self, headers: &HeaderMap) -> Option<HeaderValue> {
         extract_cookie(headers, &self.cookie_name)?;
         StatelessSsoRuntime::clear_cookie_header(self)
+    }
+
+    fn cookie_name(&self) -> Option<&str> {
+        Some(self.cookie_name())
+    }
+
+    fn renew_cookie_header<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+    ) -> Pin<Box<dyn Future<Output = Option<HeaderValue>> + Send + 'a>> {
+        Box::pin(async move {
+            let token = extract_cookie(headers, &self.cookie_name)?;
+            let now = now_unix()?;
+            let claims = self.unseal(&token, now)?;
+            self.renewal_claims(&claims, now)?;
+            if self.revocation_verdict(&claims).await != RevocationVerdict::Active {
+                return None;
+            }
+            self.renew_cookie_header_for(&claims, now)
+        })
     }
 }

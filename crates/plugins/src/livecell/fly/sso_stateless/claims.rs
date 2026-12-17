@@ -31,6 +31,12 @@ pub struct StatelessSsoClaims {
     pub session_id: Option<String>,
     pub issued_at: i64,
     pub exp: i64,
+    /// 绝对到期 Unix 秒数（滑动续期不可超过该上限）；旧票据缺省为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abs_exp: Option<i64>,
+    /// 最近一次滑动续期时刻（Unix 秒数），保持 `issued_at` 恒为首次签发时刻供吊销水位校验。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renewed_at: Option<i64>,
 }
 
 impl StatelessSsoClaims {
@@ -47,7 +53,19 @@ impl StatelessSsoClaims {
             session_id: None,
             issued_at,
             exp,
+            abs_exp: None,
+            renewed_at: None,
         }
+    }
+
+    pub fn with_abs_exp(mut self, abs_exp: i64) -> Self {
+        self.abs_exp = Some(abs_exp);
+        self
+    }
+
+    pub fn with_renewed_at(mut self, renewed_at: i64) -> Self {
+        self.renewed_at = Some(renewed_at);
+        self
     }
 
     pub fn with_email(mut self, email: impl Into<String>) -> Self {

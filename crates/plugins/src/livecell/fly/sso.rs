@@ -3,11 +3,12 @@ use super::sso_stateless::{RevocationHook, StatelessSsoClaims};
 pub(crate) use super::sso_validate::diagnose_topology;
 pub(super) use super::sso_validate::valid_allowed_host;
 use super::sso_validate::{
-    check_local_only_allowed_hosts, resolve_host_only_next, validate_sso_config,
+    check_local_only_allowed_hosts, resolve_host_only_next, to_session_overrides,
+    validate_sso_config,
 };
 use crate::session::overrides::{
     build_sso_login_redirect, expand_next_with_request_host, resolve_sso_login_url,
-    validate_redirect_next, SessionLoginRedirect, SessionOverrides,
+    validate_redirect_next, SessionOverrides,
 };
 use axum::http::HeaderMap;
 use kxed_core::{ConfigError, RequestScheme, SecretString};
@@ -67,9 +68,15 @@ pub struct FlySsoConfig {
     /// 是否启用无状态自包含 AEAD 签名 Cookie SSO：子应用无需共享 Hub 数据库或 Redis，直接验签构建 `Viewer` 与 `ViewerProfile`。
     #[serde(default)]
     pub stateless: bool,
-    /// 无状态 SSO Cookie 有效期（秒）；省略时沿用 `auth.stateful.session_lifetime`。
+    /// 无状态 SSO Cookie 固定有效期兼容项（秒）；仅设置该项且未设置滑动续期项时同时作为空闲与绝对上限。
     #[serde(default)]
     pub stateless_ttl_secs: Option<u64>,
+    /// 无状态 SSO Cookie 滑动续期空闲超时（秒）；省略时默认 7 天（604800 秒）。
+    #[serde(default)]
+    pub stateless_idle_ttl_secs: Option<u64>,
+    /// 无状态 SSO Cookie 绝对最长生命周期（秒，从首次登录起算）；省略时默认 30 天（2592000 秒）。
+    #[serde(default)]
+    pub stateless_max_lifetime_secs: Option<u64>,
     /// 无状态 SSO 主体的 Cedar 实体类型（如 `"Employee"`）；省略时回退 `auth.principal_type`、Cookie 载荷或 guard 名。
     #[serde(default)]
     pub principal_type: Option<String>,
@@ -141,6 +148,27 @@ impl FlySsoConfig {
     pub fn with_stateless_ttl(mut self, ttl: Duration) -> Self {
         self.stateless_ttl_secs = Some(ttl.as_secs());
         self
+    }
+
+    /// 设置无状态 SSO Cookie 滑动续期空闲超时（默认 7 天）。
+    pub fn with_stateless_idle_ttl(mut self, ttl: Duration) -> Self {
+        self.stateless_idle_ttl_secs = Some(ttl.as_secs());
+        self
+    }
+
+    /// 设置无状态 SSO Cookie 绝对最长生命周期（默认 30 天）。
+    pub fn with_stateless_max_lifetime(mut self, lifetime: Duration) -> Self {
+        self.stateless_max_lifetime_secs = Some(lifetime.as_secs());
+        self
+    }
+
+    /// 解析生效的无状态 SSO `(idle_ttl, max_lifetime)`。
+    pub(crate) fn effective_stateless_window(&self) -> (Duration, Duration) {
+        super::sso_stateless::sliding::effective_stateless_window(
+            self.stateless_ttl_secs,
+            self.stateless_idle_ttl_secs,
+            self.stateless_max_lifetime_secs,
+        )
     }
 
     /// 指定无状态 SSO 主体的 Cedar 实体类型（如 `"Employee"`）。
@@ -226,32 +254,7 @@ impl FlySsoConfig {
         local_login_path: &str,
         excluded_routes: &[String],
     ) -> Option<SessionOverrides> {
-        if !self.enabled {
-            return None;
-        }
-        let login_redirect = self.login_url.as_ref().map(|url| SessionLoginRedirect {
-            local_login_path: local_login_path.to_owned(),
-            sso_login_url: url.clone(),
-            allowed_redirect_hosts: self.allowed_redirect_hosts.clone(),
-            excluded_routes: excluded_routes.to_vec(),
-            strict_origin_check: self
-                .strict_origin_check
-                .as_ref()
-                .map(|hook| Arc::clone(&hook.0)),
-        });
-        if self.stateless {
-            return Some(SessionOverrides {
-                login_redirect,
-                ..SessionOverrides::default()
-            });
-        }
-        Some(SessionOverrides {
-            cookie_name: self.cookie_name.clone(),
-            cookie_domain: self.normalized_cookie_domain(),
-            session_namespace: self.session_namespace.clone(),
-            shared_key: self.shared_key.clone(),
-            login_redirect,
-        })
+        to_session_overrides(self, local_login_path, excluded_routes)
     }
 
     pub(crate) fn validate_next(&self, raw: &str, excluded_routes: &[&str]) -> Option<String> {

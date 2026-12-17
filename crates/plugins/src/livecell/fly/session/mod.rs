@@ -21,6 +21,7 @@ mod register;
 mod roles;
 mod shell;
 mod sso;
+mod sso_mesh;
 #[cfg(feature = "testing")]
 mod testing;
 #[cfg(test)]

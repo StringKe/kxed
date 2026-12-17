@@ -228,8 +228,20 @@ impl SessionStore for SessionRecords {
         let loaded = self.load_key(SessionKey::of(session_id)).await;
         if loaded.is_err() {
             crate::session::layer::failure::note_load_failure(session_id);
-        } else {
-            let _ = LOADED.try_with(|loaded| loaded.set(true));
+        } else if let Ok(ref maybe_record) = loaded {
+            let info = match maybe_record {
+                Some(rec) => LoadedSession {
+                    loaded: true,
+                    expiry_date: Some(rec.expiry_date),
+                    authenticated: SessionClass::of(rec) == SessionClass::Authenticated,
+                },
+                None => LoadedSession {
+                    loaded: true,
+                    expiry_date: None,
+                    authenticated: false,
+                },
+            };
+            let _ = LOADED.try_with(|slot| slot.set(info));
         }
         Ok(loaded?.map(|mut record| {
             record.id = *session_id;
@@ -245,17 +257,28 @@ impl SessionStore for SessionRecords {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LoadedSession {
+    pub(crate) loaded: bool,
+    pub(crate) expiry_date: Option<OffsetDateTime>,
+    pub(crate) authenticated: bool,
+}
+
 tokio::task_local! {
-    /// 当前请求是否已从存储后端加载过会话记录。
-    static LOADED: Cell<bool>;
+    /// 当前请求是否已从存储后端加载过会话记录及其到期快照。
+    static LOADED: Cell<LoadedSession>;
 }
 
 pub(crate) fn track_loads<F: Future>(request: F) -> impl Future<Output = F::Output> {
-    LOADED.scope(Cell::new(false), request)
+    LOADED.scope(Cell::new(LoadedSession::default()), request)
 }
 
 pub(crate) fn loaded() -> bool {
-    LOADED.try_with(Cell::get).unwrap_or(false)
+    LOADED.try_with(Cell::get).is_ok_and(|s| s.loaded)
+}
+
+pub(crate) fn loaded_session() -> LoadedSession {
+    LOADED.try_with(Cell::get).unwrap_or_default()
 }
 
 /// 落库字节里的 `id` 固定写 0，避免保存 Cookie 明文 ID；读出时由调用方回填。

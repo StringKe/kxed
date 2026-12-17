@@ -2,6 +2,7 @@ mod claims;
 pub(crate) mod hub_logout;
 pub(crate) mod mesh_revocation;
 mod roles;
+pub(crate) mod sliding;
 pub(crate) mod verify;
 
 pub(crate) use claims::{now_unix, RevocationHook};
@@ -31,6 +32,7 @@ pub(crate) struct StatelessSsoRuntime {
     cookie_domain: Option<String>,
     cookie_secure: bool,
     ttl: Duration,
+    max_lifetime: Duration,
     crypto: Crypto,
     guard: GuardName,
     principal_type: Option<String>,
@@ -52,7 +54,7 @@ impl StatelessSsoRuntime {
         sso: &FlySsoConfig,
         guard: GuardName,
         cookie_secure: bool,
-        default_ttl: Duration,
+        _default_ttl: Duration,
     ) -> Result<Self, String> {
         let key = sso.shared_key.as_ref().ok_or_else(|| {
             "sso.stateless requires sso.shared_key (or sso.cookie_key) with at least 64 bytes base64"
@@ -62,15 +64,13 @@ impl StatelessSsoRuntime {
             "sso.shared_key must be valid base64 encoding at least 64 bytes (high-entropy, same format as app.key)"
                 .to_owned()
         })?;
-        let ttl = sso
-            .stateless_ttl_secs
-            .map(Duration::from_secs)
-            .unwrap_or(default_ttl);
+        let (ttl, max_lifetime) = sso.effective_stateless_window();
         Ok(Self {
             cookie_name: sso.effective_cookie_name().to_owned(),
             cookie_domain: sso.normalized_cookie_domain(),
             cookie_secure,
             ttl,
+            max_lifetime,
             crypto: Crypto::new(app_key),
             guard,
             principal_type: sso.principal_type.clone(),
@@ -120,6 +120,14 @@ impl StatelessSsoRuntime {
         self.ttl
     }
 
+    pub(crate) fn max_lifetime(&self) -> Duration {
+        self.max_lifetime
+    }
+
+    pub(crate) fn cookie_name(&self) -> &str {
+        &self.cookie_name
+    }
+
     pub(crate) fn seal(&self, claims: &StatelessSsoClaims) -> Result<String, String> {
         let bytes = serde_json::to_vec(claims).map_err(|e| e.to_string())?;
         let purpose = format!("{PURPOSE_PREFIX}{}", self.cookie_name);
@@ -142,6 +150,11 @@ impl StatelessSsoRuntime {
         let claims: StatelessSsoClaims = serde_json::from_slice(&plaintext).ok()?;
         if claims.v != CLAIMS_VERSION || claims.user_id.is_empty() || claims.exp <= now_unix {
             return None;
+        }
+        if let Some(abs_exp) = claims.abs_exp {
+            if abs_exp <= now_unix || claims.exp > abs_exp {
+                return None;
+            }
         }
         Some(claims)
     }
@@ -194,7 +207,7 @@ impl StatelessSsoRuntime {
         self.cookie_header(String::new(), time::Duration::ZERO)
     }
 
-    fn remember(&self, claims: &StatelessSsoClaims, now_unix: i64) {
+    pub(super) fn remember(&self, claims: &StatelessSsoClaims, now_unix: i64) {
         if let Ok(guard) = self.verified.read() {
             if guard.get(&claims.user_id) == Some(claims) {
                 return;

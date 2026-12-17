@@ -4,17 +4,18 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 
-/// 无状态加密 Cookie 验签结果：包含认证身份与可选的 Cedar 主体实体类型（如 `"Employee"`）。
+/// 无状态加密 Cookie 验签结果：包含认证身份、可选 Cedar 主体实体类型与可选滑动续期响应头。
 pub(crate) struct VerifiedStatelessCookie {
     pub(crate) identity: Identity,
     pub(crate) principal_type: Option<String>,
+    pub(crate) renewed_cookie: Option<HeaderValue>,
 }
 
 /// 无状态 Cookie 的核验结论。`Unavailable` 是票据有效但吊销结论拿不到：要求登录的路由回 503，不跳登录也不清 Cookie，
 /// 否则 Hub 认得会话又签回来，形成重定向循环。只有 Fly 的无状态 SSO 构造 `Verified` 与 `Unavailable`。
 #[cfg_attr(not(feature = "livecell-fly"), allow(dead_code))]
 pub(crate) enum StatelessCookieOutcome {
-    Verified(VerifiedStatelessCookie),
+    Verified(Box<VerifiedStatelessCookie>),
     Absent,
     Unavailable(kxed_core::GuardName),
 }
@@ -38,6 +39,19 @@ pub(crate) trait StatelessCookieVerifier: Send + Sync {
     /// 若请求头携带了本无状态 SSO Cookie，则返回清除该 Cookie 的 `Set-Cookie`（`Max-Age=0`）。
     fn clear_cookie_header(&self, _headers: &HeaderMap) -> Option<HeaderValue> {
         None
+    }
+
+    /// 返回当前无状态 SSO Cookie 名称（用于在写回续期前检查响应是否已下发同名 `Set-Cookie`）。
+    fn cookie_name(&self) -> Option<&str> {
+        None
+    }
+
+    /// 本地会话已认证通过时，若请求携带了可续期的无状态 SSO Cookie 且剩余时间不超过一半，返回续期 `Set-Cookie`。
+    fn renew_cookie_header<'a>(
+        &'a self,
+        _headers: &'a HeaderMap,
+    ) -> Pin<Box<dyn Future<Output = Option<HeaderValue>> + Send + 'a>> {
+        Box::pin(async { None })
     }
 }
 
@@ -82,6 +96,106 @@ impl StatelessCookieFallback {
         let verifier = self.verifier.read().ok().and_then(|slot| slot.clone())?;
         verifier.clear_cookie_header(headers)
     }
+
+    pub(crate) fn cookie_name(&self) -> Option<String> {
+        let verifier = self.verifier.read().ok().and_then(|slot| slot.clone())?;
+        verifier.cookie_name().map(str::to_owned)
+    }
+
+    pub(crate) async fn renew_cookie_header(&self, headers: &HeaderMap) -> Option<HeaderValue> {
+        let verifier = self.verifier.read().ok().and_then(|slot| slot.clone())?;
+        verifier.renew_cookie_header(headers).await
+    }
+
+    pub(crate) fn attach_renewed_cookie(
+        &self,
+        response: &mut axum::response::Response,
+        cookie: HeaderValue,
+    ) {
+        if matches!(
+            response.status(),
+            axum::http::StatusCode::UNAUTHORIZED | axum::http::StatusCode::FORBIDDEN
+        ) {
+            return;
+        }
+        if let Some(name) = self.cookie_name() {
+            let already_set = response
+                .headers()
+                .get_all(axum::http::header::SET_COOKIE)
+                .iter()
+                .any(|value| {
+                    value.to_str().ok().is_some_and(|raw| {
+                        raw.split_once('=')
+                            .is_some_and(|(k, _)| k.trim() == name.as_str())
+                    })
+                });
+            if already_set {
+                return;
+            }
+        }
+        response
+            .headers_mut()
+            .append(axum::http::header::SET_COOKIE, cookie);
+    }
+}
+
+pub(super) async fn redirect_unauthenticated(
+    runtime: &super::AuthRuntime,
+    login: &str,
+    request: axum::extract::Request,
+    stale_session_binding: bool,
+    #[cfg(feature = "auth-session")] session: Option<&crate::session::Session>,
+) -> axum::response::Response {
+    use crate::auth::login_page::{login_redirect, login_redirect_with_status};
+    use axum::http::StatusCode;
+    let clear_sso = runtime
+        .cookie_fallback
+        .clear_cookie_header(request.headers());
+    #[cfg(feature = "auth-session")]
+    let has_session_cookie = runtime
+        .session_cookie_clear
+        .as_ref()
+        .is_some_and(|spec| spec.has_cookie(request.headers()));
+    #[cfg(feature = "auth-session")]
+    let session_missing_in_store =
+        has_session_cookie && session.is_none_or(|sess| sess.id().is_none());
+    #[cfg(not(feature = "auth-session"))]
+    let session_missing_in_store = false;
+
+    let clearing_stale = stale_session_binding || clear_sso.is_some() || session_missing_in_store;
+    if !clearing_stale {
+        return login_redirect(login, &request);
+    }
+
+    let mut response = login_redirect_with_status(login, &request, StatusCode::SEE_OTHER);
+    drop(request);
+    #[cfg(feature = "auth-session")]
+    let mut flushed_session = false;
+    #[cfg(feature = "auth-session")]
+    if let Some(sess) = session {
+        if sess.id().is_some() && sess.flush().await.is_ok() {
+            flushed_session = true;
+        }
+    }
+
+    #[cfg(feature = "auth-session")]
+    if has_session_cookie && !flushed_session {
+        if let Some(clear) = runtime
+            .session_cookie_clear
+            .as_ref()
+            .and_then(SessionCookieClear::clear_header)
+        {
+            response
+                .headers_mut()
+                .append(axum::http::header::SET_COOKIE, clear);
+        }
+    }
+    if let Some(clear_sso) = clear_sso {
+        response
+            .headers_mut()
+            .append(axum::http::header::SET_COOKIE, clear_sso);
+    }
+    response
 }
 
 #[cfg(feature = "auth-session")]
