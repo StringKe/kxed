@@ -1,193 +1,122 @@
-use super::labels::{kind_label_key, localized_action, localized_entity};
-use crate::fly::i18n::{builtin, msg};
+use super::labels::{
+    action_colors, action_display, actor_display, entity_display, subject_display, tenant_display,
+    ACTIONS, KIND_COLORS,
+};
+use crate::fly::i18n::msg;
 use crate::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn};
 use crate::sdui::display::EMPTY_TEXT;
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, DateRangeFilter,
-    FilterOption, Infolist, SelectFilter, Table, TableState, TextColumn, TextEntry, TextFilter,
+    cell_text, BadgeColumn, ClosureCtx, DateColumn, DateRangeFilter, FilterOption, SelectFilter,
+    Table, TableState, TextColumn, TextFilter,
 };
-use serde_json::Value;
 
-/// 列表列与详情条目共用同一份取值到颜色的映射，同一状态两处颜色一致。
-const KIND_COLORS: [(&str, Color); 6] = [
-    ("entity", Color::Primary),
-    ("record", Color::Info),
-    ("auth", Color::Warning),
-    ("authz_change", Color::Primary),
-    ("authz_decision", Color::Gray),
-    ("denied", Color::Danger),
-];
-
-const ACTION_COLORS: [(&str, Color); 23] = [
-    ("create", Color::Success),
-    ("enable", Color::Success),
-    ("restore", Color::Success),
-    ("allow", Color::Success),
-    ("entity_created", Color::Success),
-    ("edge_granted", Color::Success),
-    ("policy_published", Color::Success),
-    ("update", Color::Info),
-    ("entity_updated", Color::Info),
-    ("role_migrated", Color::Info),
-    ("export", Color::Info),
-    ("import", Color::Info),
-    ("login", Color::Info),
-    ("logout", Color::Gray),
-    ("delete", Color::Danger),
-    ("disable", Color::Danger),
-    ("deny", Color::Danger),
-    ("entity_deleted", Color::Danger),
-    ("edge_revoked", Color::Danger),
-    ("policy_deleted", Color::Danger),
-    ("reset", Color::Warning),
-    ("role_deprecated", Color::Warning),
-    ("evaluation_error", Color::Warning),
-];
-
-pub(super) fn has_tenant_values(state: &TableState) -> bool {
-    state
-        .records()
-        .iter()
-        .any(|record| !cell_text(record.value().get("tenant_id")).is_empty())
-}
-
-pub(super) fn build_table(
-    state: &TableState,
-    show_tenant: bool,
-    extra_columns: &[AuditLogExtraColumn],
-) -> Table {
+pub(super) fn build_table(state: &TableState, extra_columns: &[AuditLogExtraColumn]) -> Table {
     let created_at = DateColumn::make("created_at")
         .label(msg("fly-audit-log-created-at"))
         .viewer_time_zone()
-        .with_millis()
         .sortable();
     let kind = BadgeColumn::make("kind")
         .label(msg("fly-audit-log-kind"))
-        .labels([
-            ("entity", msg("fly-audit-log-kind-entity")),
-            ("record", msg("fly-audit-log-kind-record")),
-            ("auth", msg("fly-audit-log-kind-auth")),
-            ("authz_change", msg("fly-audit-log-kind-authz-change")),
-            ("authz_decision", msg("fly-audit-log-kind-authz-decision")),
-            ("denied", msg("fly-audit-log-kind-denied")),
-        ])
+        .labels(KIND_KEYS.map(|(raw, key)| (raw, msg(key))))
         .colors(KIND_COLORS)
         .quick_filter();
-    let entity = TextColumn::make("entity")
-        .label(msg("fly-audit-log-entity"))
-        .format_state_using(|ctx: &ClosureCtx<'_>| {
-            let custom = cell_text(ctx.get("entity_label"));
-            if !custom.is_empty() {
-                return custom;
-            }
-            let raw = cell_text(ctx.get("entity"));
-            localized_entity(ctx, &raw)
-        })
-        .quick_filter();
-    let action = BadgeColumn::make("action")
-        .label(msg("fly-audit-log-action"))
-        .format_state_using(|ctx: &ClosureCtx<'_>| {
-            let custom = cell_text(ctx.get("action_label"));
-            if !custom.is_empty() {
-                return custom;
-            }
-            let raw = cell_text(ctx.get("action"));
-            localized_action(ctx, &raw)
-        })
-        .colors(ACTION_COLORS);
-    let actor = TextColumn::make("actor_label")
-        .label(msg("fly-audit-log-actor"))
-        .format_state_using(|ctx: &ClosureCtx<'_>| {
-            let label = cell_text(ctx.get("actor_label"));
-            let raw = cell_text(ctx.get("actor"));
-            if label == "system" || raw == "system" {
-                builtin().text(ctx, "fly-audit-log-actor-system")
-            } else if !label.is_empty() {
-                label
-            } else {
-                raw
-            }
-        })
-        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("actor")));
-    // 不选类型时服务端按「实际操作」过滤：去掉表示「全部」的空项，占位写明默认范围。
-    let kind_filter = SelectFilter::make("kind")
-        .label(msg("fly-audit-log-kind"))
-        .placeholder(msg("fly-audit-log-kind-operations"))
-        .without_empty()
-        .options([
-            FilterOption::new("operations", msg("fly-audit-log-kind-operations")),
-            FilterOption::new("all", msg("fly-audit-log-kind-all")),
-            FilterOption::new("entity", msg("fly-audit-log-kind-entity")),
-            FilterOption::new("record", msg("fly-audit-log-kind-record")),
-            FilterOption::new("auth", msg("fly-audit-log-kind-auth")),
-            FilterOption::new("authz_change", msg("fly-audit-log-kind-authz-change")),
-            FilterOption::new("authz_decision", msg("fly-audit-log-kind-authz-decision")),
-            FilterOption::new("denied", msg("fly-audit-log-kind-denied")),
-        ]);
-    let entity_filter = TextFilter::make("entity")
-        .label(msg("fly-audit-log-entity"))
-        .placeholder(msg("fly-audit-log-entity-placeholder"));
-    let subject_filter = TextFilter::make("subject_id")
-        .label(msg("fly-audit-log-subject-id"))
-        .placeholder(msg("fly-audit-log-subject-id-placeholder"));
-    let created_filter = DateRangeFilter::make("created_at")
-        .label(msg("fly-audit-log-created-at"))
-        .viewer_time_zone();
-    let actor_filter = TextFilter::make("actor_id")
-        .label(msg("fly-audit-log-actor-id"))
-        .placeholder(msg("fly-audit-log-actor-id-placeholder"));
-    let request_filter = TextFilter::make("request_id")
-        .label(msg("fly-audit-log-request-id"))
-        .placeholder(msg("fly-audit-log-request-id-placeholder"));
-
+    // 对象名与对象类型合并成一列：上行记录显示名，下行对象类型；原始记录标识放进悬停提示。
     let subject = TextColumn::make("subject_label")
-        .label(msg("fly-audit-log-subject-id"))
-        .format_state_using(|ctx: &ClosureCtx<'_>| {
-            let label = cell_text(ctx.get("subject_label"));
-            if !label.is_empty() {
-                label
-            } else {
-                cell_text(ctx.get("subject_id"))
-            }
-        })
+        .label(msg("fly-audit-log-subject-column"))
+        .format_state_using(subject_display)
+        .description_below(entity_display)
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
         .placeholder(EMPTY_TEXT)
         .nowrap();
+    let action = BadgeColumn::make("action")
+        .label(msg("fly-audit-log-action"))
+        .format_state_using(action_display)
+        .colors(action_colors());
+    let actor = TextColumn::make("actor_label")
+        .label(msg("fly-audit-log-actor"))
+        .format_state_using(actor_display)
+        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("actor")));
+    // 租户列留在列设置里按需勾选，默认不占位。
+    let tenant = TextColumn::make("tenant_id")
+        .label(msg("fly-audit-log-tenant"))
+        .format_state_using(tenant_display)
+        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("tenant_id")))
+        .hidden_by_default();
 
     let mut table = Table::make(state)
         .refreshable()
+        .searchable()
+        .search_placeholder(msg("fly-audit-log-search"))
         .column(created_at)
         .column(kind)
-        .column(entity)
-        .column(action)
         .column(subject)
+        .column(action)
         .column(actor);
     for extra in extra_columns {
         table = append_extra_column(table, extra);
     }
-    if show_tenant {
-        let tenant = TextColumn::make("tenant_id")
-            .label(msg("fly-audit-log-tenant"))
-            .format_state_using(|ctx: &ClosureCtx<'_>| {
-                let raw = cell_text(ctx.get("tenant_id"));
-                if raw.is_empty() {
-                    EMPTY_TEXT.to_owned()
-                } else if raw == "default" {
-                    builtin().text(ctx, "fly-audit-log-tenant-default")
-                } else {
-                    raw
-                }
-            })
-            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("tenant_id")));
-        table = table.column(tenant);
-    }
+    // 类型、动作与记录时间留在工具条；对象、记录标识、操作者与请求编号收进高级筛选，URL 参数同样有效。
     table
-        .filter(kind_filter)
-        .filter(entity_filter)
-        .filter(subject_filter)
-        .filter(actor_filter)
-        .filter(request_filter)
-        .filter(created_filter)
+        .column(tenant)
+        .filter(kind_filter())
+        .filter(action_filter())
+        .filter(
+            DateRangeFilter::make("created_at")
+                .label(msg("fly-audit-log-created-at"))
+                .viewer_time_zone(),
+        )
+        .filter(
+            TextFilter::make("entity")
+                .label(msg("fly-audit-log-entity"))
+                .placeholder(msg("fly-audit-log-entity-placeholder"))
+                .advanced(),
+        )
+        .filter(
+            TextFilter::make("subject_id")
+                .label(msg("fly-audit-log-subject-id"))
+                .placeholder(msg("fly-audit-log-subject-id-placeholder"))
+                .advanced(),
+        )
+        .filter(
+            TextFilter::make("actor_id")
+                .label(msg("fly-audit-log-actor-id"))
+                .placeholder(msg("fly-audit-log-actor-id-placeholder"))
+                .advanced(),
+        )
+        .filter(
+            TextFilter::make("request_id")
+                .label(msg("fly-audit-log-request-id"))
+                .placeholder(msg("fly-audit-log-request-id-placeholder"))
+                .advanced(),
+        )
+}
+
+/// 不选类型时服务端按「实际操作」过滤：去掉表示「全部」的空项，占位写明默认范围。
+fn kind_filter() -> SelectFilter {
+    let kinds = KIND_KEYS.map(|(raw, key)| FilterOption::new(raw, msg(key)));
+    SelectFilter::make("kind")
+        .label(msg("fly-audit-log-kind"))
+        .placeholder(msg("fly-audit-log-kind-operations"))
+        .without_empty()
+        .options(
+            [
+                FilterOption::new("operations", msg("fly-audit-log-kind-operations")),
+                FilterOption::new("all", msg("fly-audit-log-kind-all")),
+            ]
+            .into_iter()
+            .chain(kinds),
+        )
+}
+
+fn action_filter() -> SelectFilter {
+    SelectFilter::make("action")
+        .label(msg("fly-audit-log-action"))
+        .multiple()
+        .options(
+            ACTIONS
+                .iter()
+                .map(|(raw, key)| FilterOption::new(*raw, msg(key))),
+        )
 }
 
 fn append_extra_column(table: Table, extra: &AuditLogExtraColumn) -> Table {
@@ -220,106 +149,11 @@ fn append_extra_column(table: Table, extra: &AuditLogExtraColumn) -> Table {
     }
 }
 
-pub(super) fn summary_infolist(record: &Value) -> Infolist {
-    Infolist::make(record.clone())
-        .entry(
-            TextEntry::make("id")
-                .label(msg("fly-audit-log-id"))
-                .copyable(),
-        )
-        .entry(
-            crate::sdui::DateEntry::make("created_at")
-                .label(msg("fly-audit-log-created-at"))
-                .viewer_time_zone()
-                .with_millis(),
-        )
-        .entry(
-            TextEntry::make("kind")
-                .label(msg("fly-audit-log-kind"))
-                .format_state_using(|ctx: &ClosureCtx<'_>| {
-                    let raw = cell_text(ctx.get("kind"));
-                    kind_label_key(&raw).map_or(raw, |key| builtin().text(ctx, key))
-                })
-                .colors(KIND_COLORS),
-        )
-        .entry(
-            TextEntry::make("entity")
-                .label(msg("fly-audit-log-entity"))
-                .format_state_using(|ctx: &ClosureCtx<'_>| {
-                    let custom = cell_text(ctx.get("entity_label"));
-                    if !custom.is_empty() {
-                        return custom;
-                    }
-                    let raw = cell_text(ctx.get("entity"));
-                    localized_entity(ctx, &raw)
-                }),
-        )
-        .entry(
-            TextEntry::make("subject_id")
-                .label(msg("fly-audit-log-subject-id"))
-                .format_state_using(|ctx: &ClosureCtx<'_>| {
-                    let label = cell_text(ctx.get("subject_label"));
-                    if !label.is_empty() {
-                        label
-                    } else {
-                        cell_text(ctx.get("subject_id"))
-                    }
-                })
-                .placeholder(EMPTY_TEXT),
-        )
-        .entry(
-            TextEntry::make("action")
-                .label(msg("fly-audit-log-action"))
-                .format_state_using(|ctx: &ClosureCtx<'_>| {
-                    let custom = cell_text(ctx.get("action_label"));
-                    if !custom.is_empty() {
-                        return custom;
-                    }
-                    let raw = cell_text(ctx.get("action"));
-                    localized_action(ctx, &raw)
-                })
-                .colors(ACTION_COLORS),
-        )
-        .entry(
-            TextEntry::make("actor")
-                .label(msg("fly-audit-log-actor"))
-                .format_state_using(|ctx: &ClosureCtx<'_>| {
-                    let label = cell_text(ctx.get("actor_label"));
-                    let raw = cell_text(ctx.get("actor"));
-                    if label == "system" || raw == "system" {
-                        builtin().text(ctx, "fly-audit-log-actor-system")
-                    } else if !label.is_empty() {
-                        label
-                    } else {
-                        raw
-                    }
-                }),
-        )
-        .entry(
-            TextEntry::make("request_id")
-                .label(msg("fly-audit-log-request-id"))
-                .copyable()
-                .placeholder(EMPTY_TEXT),
-        )
-        .entry(
-            TextEntry::make("tenant_id")
-                .label(msg("fly-audit-log-tenant"))
-                .format_state_using(|ctx: &ClosureCtx<'_>| {
-                    let raw = cell_text(ctx.get("tenant_id"));
-                    if raw.is_empty() {
-                        EMPTY_TEXT.to_owned()
-                    } else if raw == "default" {
-                        builtin().text(ctx, "fly-audit-log-tenant-default")
-                    } else {
-                        raw
-                    }
-                })
-                .placeholder(EMPTY_TEXT),
-        )
-}
-
-pub(super) fn changes_entry() -> CodeEntry {
-    CodeEntry::make("changes_pretty")
-        .label(msg("fly-audit-log-changes"))
-        .syntax("json")
-}
+const KIND_KEYS: [(&str, &str); 6] = [
+    ("entity", "fly-audit-log-kind-entity"),
+    ("record", "fly-audit-log-kind-record"),
+    ("auth", "fly-audit-log-kind-auth"),
+    ("authz_change", "fly-audit-log-kind-authz-change"),
+    ("authz_decision", "fly-audit-log-kind-authz-decision"),
+    ("denied", "fly-audit-log-kind-denied"),
+];

@@ -1,4 +1,4 @@
-use super::view::summary_infolist;
+use super::detail::summary_infolist;
 use super::*;
 use crate::sdui::schema::{SchemaComponent, SchemaComponentExt};
 use crate::sdui::{ClosureCtx, Language, RenderOperation, Viewer};
@@ -15,7 +15,7 @@ fn record_label_localizes_entity_and_action_and_prefers_custom_labels() {
     });
     assert_eq!(
         AuditLogResource::record_label(&builtin_record, &zh),
-        "用户 · 新建 #42"
+        "用户 · 新建"
     );
 
     let custom_record = json!({
@@ -27,7 +27,7 @@ fn record_label_localizes_entity_and_action_and_prefers_custom_labels() {
     });
     assert_eq!(
         AuditLogResource::record_label(&custom_record, &zh),
-        "自定义订单 · 审批通过 #99"
+        "自定义订单 · 审批通过"
     );
 }
 
@@ -62,13 +62,13 @@ fn summary_infolist_localizes_fields_and_renders_millis_timestamp() {
     assert!(html.contains("认证事件"), "{html}");
     assert!(html.contains("用户"), "{html}");
     assert!(html.contains("登录"), "{html}");
-    // 详情徽标与列表用同一份颜色映射。
+    // 认证事件青，登录不在着色名单里落灰。
     assert!(
-        html.contains(r#"kxed-color-warning" data-variant="light">认证事件<"#),
+        html.contains(r#"kxed-color-info" data-variant="light">认证事件<"#),
         "{html}"
     );
     assert!(
-        html.contains(r#"kxed-color-info" data-variant="light">登录<"#),
+        html.contains(r#"kxed-color-gray" data-variant="light">登录<"#),
         "{html}"
     );
     assert!(html.contains("管理员甲"), "{html}");
@@ -76,10 +76,10 @@ fn summary_infolist_localizes_fields_and_renders_millis_timestamp() {
 }
 
 #[tokio::test]
-async fn single_tenant_hides_empty_tenant_column_and_enables_view_row_action() {
+async fn tenant_column_stays_in_column_settings_and_view_row_action_is_enabled() {
     use crate::sdui::table::MemoryRecords;
 
-    let mut single_state = TableState::new(
+    let mut state = TableState::new(
         "audit_logs",
         MemoryRecords::new([json!({
             "id": "1",
@@ -92,51 +92,12 @@ async fn single_tenant_hides_empty_tenant_column_and_enables_view_row_action() {
             "tenant_id": ""
         })]),
     );
-    single_state.load().await;
-
-    let resource = AuditLogResource::new();
-    let single_table = resource.table_for(&single_state);
-    assert!(
-        !single_table
-            .capabilities()
-            .declared_columns()
-            .contains(&"tenant_id".to_owned()),
-        "single-tenant audit table should hide empty tenant_id column"
-    );
-
-    let multi_table = AuditLogResource::new()
-        .with_multi_tenant(true)
-        .table_for(&single_state);
-    assert!(
-        multi_table
-            .capabilities()
-            .declared_columns()
-            .contains(&"tenant_id".to_owned()),
-        "multi-tenant audit table should keep tenant_id column"
-    );
-
-    let mut populated_state = TableState::new(
-        "audit_logs",
-        MemoryRecords::new([json!({
-            "id": "2",
-            "created_at": "2026-04-01T08:30:15.456Z",
-            "kind": "auth",
-            "entity": "user",
-            "subject_id": "u-2",
-            "action": "login",
-            "actor": "web:2",
-            "tenant_id": "acme"
-        })]),
-    );
-    populated_state.load().await;
-    let auto_multi = AuditLogResource::table(&populated_state);
-    assert!(
-        auto_multi
-            .capabilities()
-            .declared_columns()
-            .contains(&"tenant_id".to_owned()),
-        "audit table should show tenant_id when records contain non-empty tenant values"
-    );
+    state.load().await;
+    let table = AuditLogResource::table(&state);
+    assert!(table
+        .capabilities()
+        .declared_columns()
+        .contains(&"tenant_id".to_owned()));
     assert!(AuditLogResource::should_show_view_row_action());
 }
 
@@ -355,7 +316,7 @@ async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_tit
         "{table_html}"
     );
     assert!(
-        table_html.contains(r#"data-livecell-local-time="datetime-ms""#),
+        table_html.contains(r#"data-livecell-local-time="datetime""#),
         "{table_html}"
     );
     assert!(
@@ -366,8 +327,9 @@ async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_tit
         table_html.contains(r#"title="2026-12-12 03:03:55 UTC+04:00""#),
         "{table_html}"
     );
+    // 列表时间不带毫秒；详情仍保留，供区分同一秒内的先后。
     assert!(
-        table_html.contains(">2026-12-12 03:03:55.142</time>"),
+        table_html.contains(">2026-12-12 03:03:55</time>"),
         "{table_html}"
     );
     assert!(

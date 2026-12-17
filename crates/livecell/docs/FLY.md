@@ -593,21 +593,26 @@ panel.register(&runtime)?;
 
 ## 操作审计日志页
 
-用 `panel.resource(AuditLogResource::new())` 挂载 `{panel}/audit-logs`。页面只读，授权器检查 `Ops::Action::"ManageOps"`。列表工具栏带刷新按钮，默认按 `created_at DESC` 游标分页（支持按 `created_at` 升降序与 `id` 排序，走 `(created_at, id)` 联合索引双向游标），`kind` 与 `entity` 列支持点击快速筛选（`.quick_filter()`），默认每页 25 条，最多 100 条。
+用 `panel.resource(AuditLogResource::new())` 挂载 `{panel}/audit-logs`。页面只读，授权器检查 `Ops::Action::"ManageOps"`。列表工具栏左侧是搜索框，随后是「类型」「动作」「记录时间」三个筛选，右侧是刷新与列设置。默认列依次为记录时间（精确到秒）、类型徽章、对象 / 记录标识（上行记录显示名，下行对象类型）、动作徽章、操作者，行尾是「查看」；租户列默认收起，在列设置里勾选。默认按 `created_at DESC` 游标分页（支持按 `created_at` 升降序与 `id` 排序，走 `(created_at, id)` 联合索引双向游标），`kind` 列支持点击快速筛选（`.quick_filter()`），默认每页 25 条，最多 100 条。
 
 | 筛选项 | 如何填写 |
 | --- | --- |
-| `kind` | 默认 `operations` 隐藏 `authz_decision`。选 `all` 显示全部，或指定 `entity`、`record`、`auth`、`authz_change`、`authz_decision`、`denied` |
-| `entity` | 填原始对象名或表格上显示的对象名。显示名按内置文案（每种可协商语言，含应用目录的覆盖）和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略首尾空白与大小写；一个显示名可对应多个原始名 |
-| `subject_id` | 精确匹配记录标识。查单条记录的变更时与 `entity` 同时填写 |
-| `actor_id` | 填裸 id，或表格上显示的 `类型:id`（如 `employee:42`）。后者同时约束操作者类型与 id；整串仍按 id 匹配，含 `:` 的 id 不受影响。按解析后的人名搜索不支持 |
+| 搜索框（`ListInput::search`） | 表名（`entity`）包含输入文字，或记录标识（`subject_id`）与输入文字完全相等；`%`、`_` 按字面匹配。记录显示名由 `AuditLogPresenter` 在渲染时解析、不在库里，所以不能按显示名搜。对应 `AuditLogFilter::search` |
+| `kind` | 默认 `operations`（实际操作）隐藏 `authz_decision`。选 `all` 显示全部，或指定 `entity`、`record`、`auth`、`authz_change`、`authz_decision`、`denied` |
+| `action` | 多选，命中任一动作的原始值。对应 `AuditLogFilter::actions` |
 | `created_at` | 按查看者时区选择日期范围，含起止两天。接口参数为 `created_at_from` 和 `created_at_to`，格式 `YYYY-MM-DD` |
+| `entity` | 高级筛选。填原始对象名或表格上显示的对象名。显示名按内置文案（每种可协商语言，含应用目录的覆盖）和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略首尾空白与大小写；一个显示名可对应多个原始名 |
+| `subject_id` | 高级筛选。精确匹配记录标识。查单条记录的变更时与 `entity` 同时填写 |
+| `actor_id` | 高级筛选。填裸 id，或表格上显示的 `类型:id`（如 `employee:42`）。后者同时约束操作者类型与 id；整串仍按 id 匹配，含 `:` 的 id 不受影响。按解析后的人名搜索不支持 |
+| `request_id` | 高级筛选。精确匹配请求编号 |
 
-详情展示元数据和 `changes` JSON。实体变更包含 `before` 和 `after`，脱敏字段只在 `redacted` 中列出名称。
+高级筛选默认折叠在筛选区的「展开」里，也可直接用 URL 参数 `f_<名>`。
+
+详情页标题是「对象名 · 动作」，右侧是类型徽章，副标题是「日志 ID」。「审计日志」卡片三列横排展示日志 ID、记录时间（保留毫秒）、类型、对象、记录标识、动作、操作者、租户与请求编号；「变更明细」卡片可折叠、默认展开，列出已脱敏字段（`changes.redacted`）与 `changes` JSON。实体变更包含 `before` 和 `after`，脱敏字段只在 `redacted` 中列出名称。类型徽章：权限变更蓝、认证事件青、越权拒绝红，其余灰；动作徽章：创建与授予绿、更新青、撤销与删除红，其余灰，列表与详情同一套颜色。
 
 `ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 时，`FlyAccountPlugin::seaorm` 与挂载了 `SeaOrmPlugin` 的 `FlyAccountPlugin::stateless_spoke` 在启动阶段都会自动注册默认 `SeaOrmAuditLog` 与 `AuditLogStore`，也可以用 `FlyPanels::audit_log()` 获取数据源。
 
-`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。列表支持 `request_id` 精确筛选；通过 `AuditLogPresenter` 可配置 `with_actor_resolver`（适用于 `stateless_spoke` 批量解析操作者姓名）、`action_label_for` / `with_action_label_resolver`（按 `(entity, action)` 定制动作名）、`change_key_labels`（详情页「变更明细」里的键名，任意层级同名键都换）、`change_value_format(key, f)`、`change_instant_keys([..])` 及 `with_extra_column`（配合 `AuditLogResource::with_presenter` 从 `changes` 抽列）。`change_value_format` 按原始键名登记值的格式化回调，任意层级同名键都生效，回调返回 `None` 时值照原样显示，同一个键再次登记覆盖旧回调；`change_instant_keys` 声明这些键的值是时刻，按查看者的展示时区显示成 `YYYY-MM-DD HH:mm:ss`，与列表时间列同一口径，接受 RFC 3339 字符串与 Unix 秒、毫秒整数，解析不了的值照原样显示。列表扩展列不走这两个入口。列表的类型、对象与动作列只显示展示名，不再用悬停提示露出原始机器值；类型筛选不选时按「实际操作」过滤，占位写明这一默认范围。
+`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities`、`actions` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。列表支持 `request_id` 精确筛选；通过 `AuditLogPresenter` 可配置 `with_actor_resolver`（适用于 `stateless_spoke` 批量解析操作者姓名）、`action_label_for` / `with_action_label_resolver`（按 `(entity, action)` 定制动作名）、`change_key_labels`（详情页「变更明细」里的键名，任意层级同名键都换）、`change_value_format(key, f)`、`change_instant_keys([..])` 及 `with_extra_column`（配合 `AuditLogResource::with_presenter` 从 `changes` 抽列）。`change_value_format` 按原始键名登记值的格式化回调，任意层级同名键都生效，回调返回 `None` 时值照原样显示，同一个键再次登记覆盖旧回调；`change_instant_keys` 声明这些键的值是时刻，按查看者的展示时区显示成 `YYYY-MM-DD HH:mm:ss`，与列表时间列同一口径，接受 RFC 3339 字符串与 Unix 秒、毫秒整数，解析不了的值照原样显示。列表扩展列不走这两个入口。列表的类型、对象与动作列只显示展示名，不再用悬停提示露出原始机器值；类型筛选不选时按「实际操作」过滤，占位写明这一默认范围。
 
 <!-- 不编译：片段，结果交给 AuditLogResource::with_presenter -->
 ```rust,ignore

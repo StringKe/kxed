@@ -1,7 +1,7 @@
 use super::diff::{tuple_key, value_text};
 use super::payload_filter::apply_payload_filter;
 pub use super::payload_filter::AuditPayloadFilter;
-use super::{row, AuditTables, KIND_ENTITY};
+use super::{row, search, AuditTables, KIND_ENTITY};
 use crate::seaorm::audit::{Audited, DateTimeUtc};
 use crate::seaorm::tenant::{tenant_value, TenantScoped};
 use crate::seaorm::AsConnection;
@@ -52,6 +52,10 @@ pub struct AuditLogQuery {
     /// 排除这些 `subject`；空表示不排除。
     pub exclude_subjects: Vec<String>,
     pub subject_id: Option<String>,
+    /// 命中其中任一 `action`；空表示不限。
+    pub actions: Vec<String>,
+    /// 文本搜索：`subject` 含该文本（大小写按数据库 LIKE 规则），或 `subject_id` 与它完全相等；`%`、`_` 按字面匹配。
+    pub search: Option<String>,
     pub tenant_id: Option<String>,
     /// 命中其中任一操作者；空表示不限。
     pub actors: Vec<AuditLogActor>,
@@ -184,6 +188,12 @@ pub async fn query_on(
     }
     if let Some(subject_id) = query.subject_id.as_deref() {
         select.and_where(Expr::col(row::Col::SubjectId).eq(subject_id));
+    }
+    if !query.actions.is_empty() {
+        select.and_where(Expr::col(row::Col::Action).is_in(query.actions.clone()));
+    }
+    if let Some(search) = query.search.as_deref().filter(|text| !text.is_empty()) {
+        select.cond_where(search::condition(search));
     }
     if let Some(tenant_id) = query.tenant_id.as_deref() {
         select.and_where(Expr::col(row::Col::TenantId).eq(tenant_id));

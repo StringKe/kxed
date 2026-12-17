@@ -11,6 +11,9 @@ mod payload_filter;
 mod read;
 mod record;
 pub(crate) mod row;
+mod search;
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod search_tests;
 mod store;
 pub(crate) mod table;
 mod tables;

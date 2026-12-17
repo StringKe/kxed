@@ -29,7 +29,7 @@ pub struct AuditLogRecord {
     pub created_at: String,
 }
 
-/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth` / `authz_change` / `authz_decision` / `denied`）、对象、对象标识、操作者、请求编号精确匹配，
+/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth` / `authz_change` / `authz_decision` / `denied`）、动作、对象、对象标识、操作者、请求编号精确匹配，另有搜索框文字 `search`，
 /// 按 `created_at` 半开区间筛选，支持 `exclude_kinds` 排除高频判定记录（例如默认隐藏 `authz_decision`，不改数据库全量落库）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AuditLogFilter {
@@ -38,6 +38,11 @@ pub struct AuditLogFilter {
     /// 命中其中任一对象；空表示不限。一个展示名可能对应多个原始名，例如内置的「用户」对应 `user` 与 `kxed_users`。
     pub entities: Vec<String>,
     pub subject_id: Option<String>,
+    /// 命中其中任一动作（`action` 原始值）；空表示不限。
+    pub actions: Vec<String>,
+    /// 工具条搜索框文字：对象名（表名）包含它，或 `subject_id` 与它完全相等；`%`、`_` 按字面匹配。
+    /// 记录显示名由 [`AuditLogPresenter`] 在渲染时解析、不在库里，所以不参与搜索。
+    pub search: Option<String>,
     /// 命中其中任一操作者；空表示不限。由 [`AuditActorMatch::candidates`] 从筛选框文字得出。
     pub actors: Vec<AuditActorMatch>,
     /// 按 `changes.request_id` 精确筛选；为空表示不限。

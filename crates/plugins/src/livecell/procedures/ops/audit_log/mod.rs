@@ -1,12 +1,12 @@
-//! 只读操作审计日志页的 procedure：直接读框架已有 `kxed_audit_log` 表（经 `AuditLogSource`），支持按 `kind`、`entity`、`subject_id`、`actor_id` 与日期区间筛选、游标分页，详情页附漂亮格式化 JSON 与脱敏字段摘要。
+//! 只读操作审计日志页的 procedure：直接读框架已有 `kxed_audit_log` 表（经 `AuditLogSource`），支持搜索框、`kind`、`action`、`entity`、`subject_id`、`actor_id`、`request_id` 与日期区间筛选、游标分页，详情页附漂亮格式化 JSON 与脱敏字段摘要。
 
+mod filter;
 mod view;
 
 use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
 use kxed_livecell::fly::ops::{
-    audit_entity_candidates, AuditActorMatch, AuditLogFilter, AuditLogPresenter, AuditLogRecord,
-    AuditLogSort, AuditLogSortColumn, AuditLogSource,
+    AuditLogPresenter, AuditLogRecord, AuditLogSort, AuditLogSortColumn, AuditLogSource,
 };
 use kxed_livecell::fly::{UtcRange, ViewerTimezone};
 use kxed_livecell::{Language, LivecellRuntime};
@@ -51,27 +51,8 @@ pub(crate) async fn list(
 ) -> Result<Collection<AuditLogView>, AppErr> {
     require_operator(ctx).await?;
     let sort = parse_sort(&input.sort)?;
-    let raw_kind = filter_text(&input, "kind");
-    let (kind, exclude_kinds) = match raw_kind.as_deref() {
-        None | Some("operations") => (None, vec!["authz_decision".to_owned()]),
-        Some("all") => (None, Vec::new()),
-        Some(specific) => (Some(specific.to_owned()), Vec::new()),
-    };
     let presenter = ctx.state::<AuditLogPresenter>();
-    let filter = AuditLogFilter {
-        kind,
-        exclude_kinds,
-        entities: filter_text(&input, "entity")
-            .map(|text| audit_entity_candidates(&text, presenter.as_deref(), &languages(ctx)))
-            .unwrap_or_default(),
-        subject_id: filter_text(&input, "subject_id"),
-        actors: filter_text(&input, "actor_id")
-            .map(|text| AuditActorMatch::candidates(&text))
-            .unwrap_or_default(),
-        request_id: filter_text(&input, "request_id"),
-        created_from: day_bound(&input, "created_at_from", |range| range.start_iso())?,
-        created_to: day_bound(&input, "created_at_to", |range| range.end_iso())?,
-    };
+    let filter = filter::build(&input, presenter.as_deref(), &languages(ctx))?;
     let limit = effective_per_page(input.per_page);
     let mut rows = source(ctx)?
         .entries_sorted(&filter, Some(sort), input.after.as_deref(), limit + 1)
@@ -224,6 +205,21 @@ fn filter_text(input: &ListInput, key: &str) -> Option<String> {
     }
 }
 
+fn filter_many(input: &ListInput, key: &str) -> Vec<String> {
+    match input.filters.get(key) {
+        Some(FilterValue::Many(values)) => values
+            .iter()
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        Some(FilterValue::Text(value)) if !value.trim().is_empty() => {
+            vec![value.trim().to_owned()]
+        }
+        _ => Vec::new(),
+    }
+}
+
 pub(crate) async fn resolve_actor_names(
     ctx: &AppCtx,
     presenter: Option<&AuditLogPresenter>,
@@ -310,5 +306,7 @@ async fn resolve_subject_names(
         .await
 }
 
+#[cfg(test)]
+mod filter_tests;
 #[cfg(test)]
 mod tests;

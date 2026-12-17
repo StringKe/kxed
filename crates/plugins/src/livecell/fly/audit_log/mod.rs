@@ -187,6 +187,8 @@ fn build_query(
         subjects: filter.entities.clone(),
         exclude_subjects: Vec::new(),
         subject_id: filter.subject_id.clone(),
+        actions: filter.actions.clone(),
+        search: filter.search.clone(),
         tenant_id: None,
         actors: filter
             .actors
