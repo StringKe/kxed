@@ -21,15 +21,6 @@ async function operator(viewport) {
   return { page, close: () => context.close() }
 }
 
-// 元素中心点上最上层的是不是遮罩。
-function coveredByBackdrop(locator) {
-  return locator.evaluate((element) => {
-    const box = element.getBoundingClientRect()
-    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-    return Boolean(hit?.closest('.kxed-modal-backdrop'))
-  })
-}
-
 describe('fly-tenant operations panel', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
@@ -40,22 +31,17 @@ describe('fly-tenant operations panel', () => {
     await browser?.close()
   })
 
-  test('the pause dialog covers the topbar and the fixed header, and its toast stays clear of the topbar', async () => {
+  test('pausing a queue confirms in a popconfirm, its toast stays clear of the topbar, and the switch resumes it directly', async () => {
     for (const viewport of VIEWPORTS) {
       const { page, close } = await operator(viewport)
       try {
         await page.goto(`${BASE}/queues`)
-        const action = page.locator('.kxed-table-body .kxed-table-fixed-end button').first()
-        await action.filter({ hasText: 'Pause' }).waitFor()
-        await page.locator('.kxed-table-body .kxed-modal[style*="display: none"]').first().waitFor({ state: 'attached' })
-        await action.click()
-        const dialog = page.getByRole('dialog')
-        await dialog.waitFor()
-        await page.waitForFunction(() => !document.querySelector('.kxed-modal-enter'))
-        for (const target of ['.kxed-panel-topbar', '.kxed-theme-switch', '.kxed-table-head .kxed-table-fixed-end']) {
-          assert.ok(await coveredByBackdrop(page.locator(target)), JSON.stringify({ viewport, target }))
-        }
-        await dialog.locator('.kxed-modal-footer button').last().click()
+        const toggle = page.locator('.kxed-table-body').getByRole('switch').first()
+        await toggle.and(page.locator('[aria-checked="true"]')).waitFor()
+        await toggle.click()
+        const confirm = page.getByRole('alertdialog')
+        await confirm.waitFor()
+        await confirm.getByRole('button', { name: 'Pause', exact: true }).click()
         const toast = page.locator('.kxed-notification').first()
         await toast.waitFor()
         await toast.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
@@ -66,8 +52,9 @@ describe('fly-tenant operations panel', () => {
           return { clear: box.top >= topbar.bottom || box.bottom <= topbar.top, onTop: element.contains(hit) }
         })
         assert.ok(placement.clear && placement.onTop, JSON.stringify({ viewport, placement }))
-        await action.filter({ hasText: 'Resume' }).click()
-        await action.filter({ hasText: 'Pause' }).waitFor()
+        await toggle.and(page.locator('[aria-checked="false"]')).waitFor()
+        await toggle.click()
+        await toggle.and(page.locator('[aria-checked="true"]')).waitFor()
       } finally {
         await close()
       }
