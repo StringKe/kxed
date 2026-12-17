@@ -48,6 +48,8 @@
   inline-size: 2.25rem;
   block-size: 1.25rem;
   min-inline-size: 0;
+  /* 按钮自带 min-height 是按钮档位高度，不清掉会把轨道撑成正方形、药丸圆角变成正圆。 */
+  min-block-size: 0;
   margin: 0;
   padding: 0;
   border: 1px solid transparent;
