@@ -1,8 +1,61 @@
 use crate::auth::provider::config::validate_endpoint_uri;
 use crate::auth::provider::{
-    OAuthClientType, OAuthErrorCode, OAuthProviderError, GRANT_AUTHORIZATION_CODE,
-    GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    AccessTokenFormat, OAuthClientType, OAuthErrorCode, OAuthProviderError, StoredClient,
+    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
 };
+use serde::{Deserialize, Serialize};
+
+/// 创建 OAuth 客户端输入参数（对应后台控制台「新建客户端」）。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct CreateClientInput {
+    pub client_id: Option<String>,
+    pub client_name: String,
+    pub description: Option<String>,
+    pub logo_uri: Option<String>,
+    pub client_uri: Option<String>,
+    pub policy_uri: Option<String>,
+    pub client_type: OAuthClientType,
+    pub grant_types: Vec<String>,
+    pub redirect_uris: Vec<String>,
+    pub post_logout_redirect_uris: Vec<String>,
+    pub backchannel_logout_uri: Option<String>,
+    pub allowed_scopes: Vec<String>,
+    pub allowed_claims: Vec<String>,
+    pub allowed_app_roles: Vec<String>,
+    pub audiences: Vec<String>,
+    pub skip_consent: bool,
+    pub access_token_format: Option<AccessTokenFormat>,
+    pub initial_secret_override: Option<String>,
+}
+
+/// 更新 OAuth 客户端配置输入参数。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct UpdateClientInput {
+    pub client_name: String,
+    pub description: Option<String>,
+    pub logo_uri: Option<String>,
+    pub client_uri: Option<String>,
+    pub policy_uri: Option<String>,
+    pub client_type: OAuthClientType,
+    pub grant_types: Vec<String>,
+    pub redirect_uris: Vec<String>,
+    pub post_logout_redirect_uris: Vec<String>,
+    pub backchannel_logout_uri: Option<String>,
+    pub allowed_scopes: Vec<String>,
+    pub allowed_claims: Vec<String>,
+    pub allowed_app_roles: Vec<String>,
+    pub audiences: Vec<String>,
+    pub skip_consent: bool,
+    pub access_token_format: Option<AccessTokenFormat>,
+}
+
+/// 创建客户端返回结果；机密客户端的 `client_secret` 明文仅此一次返回。
+#[derive(Clone, Debug)]
+pub struct CreatedClientResult {
+    pub client: StoredClient,
+    pub client_secret: Option<String>,
+    pub secret_id: Option<String>,
+}
 
 pub(super) struct ValidatedClientFields {
     pub(super) client_name: String,

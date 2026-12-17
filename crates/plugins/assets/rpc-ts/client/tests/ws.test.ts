@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { createRpcClient, isRpcError, type Transport } from '../src/runtime.ts'
-import { autoTransport, wsTransport } from '../src/ws.ts'
+import { autoTransport, DISPOSED, wsTransport, type WsCloseEvent } from '../src/ws.ts'
 
 type Sent = Record<string, unknown>
 
@@ -10,8 +10,9 @@ class FakeSocket {
   onopen: (() => void) | null = null
   onerror: (() => void) | null = null
   onmessage: ((event: { data: unknown }) => void) | null = null
-  onclose: ((event: { code: number; reason?: string }) => void) | null = null
+  onclose: ((event: { code: number; reason?: string; wasClean?: boolean }) => void) | null = null
   readonly sent: Sent[] = []
+  closed: { code: number; reason?: string } | null = null
 
   constructor(
     readonly url: string,
@@ -36,7 +37,8 @@ class FakeSocket {
   }
 
   close(code = 1000, reason?: string) {
-    this.onclose?.({ code, reason })
+    this.closed = { code, reason }
+    this.onclose?.({ code, reason, wasClean: code === 1000 })
   }
 }
 
@@ -231,3 +233,131 @@ for (const [code, reason, expected] of [
     assert.equal(opened.length, 1, 'subsequent calls must not open a new socket after terminal close')
   })
 }
+
+test('aborting a call while the WebSocket handshake is pending rejects with AbortError and sends no frame after open', async () => {
+  const { opened, socket } = sockets()
+  const transport = wsTransport('ws://test/_rpc/ws', { socket })
+  const controller = new AbortController()
+  const pending = transport.call('orders.create', { sku: 'A-1' }, { signal: controller.signal })
+  await tick()
+  assert.equal(opened.length, 1)
+  controller.abort()
+  opened[0].open()
+  await assert.rejects(pending, (error: unknown) => error instanceof DOMException && error.name === 'AbortError')
+  await tick()
+  assert.equal(opened[0].sent.length, 0, 'cancelled call must not emit a frame after handshake opens')
+})
+
+test('concurrent calls sharing a handshaking socket drop only aborted calls and send the rest', async () => {
+  const { opened, socket } = sockets()
+  const transport = wsTransport('ws://test/_rpc/ws', { socket })
+  const cancelB = new AbortController()
+  const callA = transport.call('orders.a', 1, {})
+  const callB = transport.call('orders.b', 2, { signal: cancelB.signal })
+  const callC = transport.call('orders.c', 3, {})
+  await tick()
+  assert.equal(opened.length, 1)
+  cancelB.abort()
+  await assert.rejects(callB, (error: unknown) => error instanceof DOMException && error.name === 'AbortError')
+  opened[0].open()
+  await tick()
+  assert.equal(opened.length, 1, 'concurrent calls share one socket')
+  assert.deepEqual(
+    opened[0].sent.map((frame) => frame.name),
+    ['orders.a', 'orders.c'],
+  )
+  const corrA = opened[0].sent[0].corr
+  const corrC = opened[0].sent[1].corr
+  opened[0].receive({ corr: corrC, kind: 'item', payload: 'res-c' })
+  opened[0].receive({ corr: corrC, kind: 'done' })
+  opened[0].receive({ corr: corrA, kind: 'item', payload: 'res-a' })
+  opened[0].receive({ corr: corrA, kind: 'done' })
+  assert.deepEqual(await Promise.all([callA, callC]), ['res-a', 'res-c'])
+})
+
+test('a call whose signal times out during a delayed handshake rejects immediately and sends no frame when open arrives later', async () => {
+  const { opened, socket } = sockets()
+  const transport = wsTransport('ws://test/_rpc/ws', { socket })
+  const timedOut = transport.call('orders.slow_open', { id: 1 }, { signal: AbortSignal.timeout(20) })
+  const survivor = transport.call('orders.keep', { id: 2 }, {})
+  await assert.rejects(timedOut, (error: unknown) => error instanceof DOMException && error.name === 'TimeoutError')
+  assert.equal(opened.length, 1)
+  assert.equal(opened[0].sent.length, 0)
+  opened[0].open()
+  await tick()
+  assert.deepEqual(
+    opened[0].sent.map((frame) => frame.name),
+    ['orders.keep'],
+  )
+  const corr = opened[0].sent[0].corr
+  opened[0].receive({ corr, kind: 'item', payload: 'kept' })
+  opened[0].receive({ corr, kind: 'done' })
+  assert.equal(await survivor, 'kept')
+})
+
+test('dispose closes the socket, fails in-flight and subsequent calls with rpc_disposed, and notifies onClose once', async () => {
+  const { opened, socket } = sockets()
+  const closedEvents: WsCloseEvent[] = []
+  const transport = wsTransport('ws://test/_rpc/ws', { socket, onClose: (event) => closedEvents.push(event) })
+  const pending = transport.call('orders.pending', {}, {})
+  await tick()
+  opened[0].open()
+  await tick()
+  assert.equal(opened[0].sent.length, 1)
+  transport.dispose('room_left')
+  transport.dispose('second_call_ignored')
+  await assert.rejects(pending, (error: unknown) => isRpcError(error, DISPOSED) && error.message.includes('room_left'))
+  assert.deepEqual(opened[0].closed, { code: 1000, reason: 'room_left' })
+  assert.equal(closedEvents.length, 1)
+  assert.equal(closedEvents[0].code, 1000)
+  assert.equal(closedEvents[0].reason, 'room_left')
+  assert.equal(closedEvents[0].disposed, true)
+  assert.ok(isRpcError(closedEvents[0].error, DISPOSED))
+  await assert.rejects(transport.call('orders.after', {}, {}), (error: unknown) => isRpcError(error, DISPOSED))
+  assert.equal(opened.length, 1, 'disposed transport must not open a new socket')
+})
+
+test('dispose during a pending handshake rejects waiting calls with rpc_disposed and prevents sending after late open', async () => {
+  const { opened, socket } = sockets()
+  const closedEvents: WsCloseEvent[] = []
+  const transport = wsTransport('ws://test/_rpc/ws', { socket, onClose: (event) => closedEvents.push(event) })
+  const pending = transport.call('orders.opening', {}, {})
+  await tick()
+  transport.dispose('shutdown')
+  await assert.rejects(pending, (error: unknown) => isRpcError(error, DISPOSED))
+  opened[0].open()
+  await tick()
+  assert.equal(opened[0].sent.length, 0)
+  assert.deepEqual(opened[0].closed, { code: 1000, reason: 'shutdown' })
+  assert.equal(closedEvents.length, 1)
+  assert.equal(closedEvents[0].disposed, true)
+})
+
+test('onClose reports disconnect and terminal close reasons from the underlying socket', async () => {
+  const { opened, socket } = sockets()
+  const closedEvents: WsCloseEvent[] = []
+  const transport = wsTransport('ws://test/_rpc/ws', { socket, onClose: (event) => closedEvents.push(event) })
+  const first = transport.call('orders.first', {}, {})
+  await tick()
+  opened[0].open()
+  await tick()
+  opened[0].close(1006, 'network_drop')
+  await assert.rejects(first, (error: unknown) => isRpcError(error, 'rpc_disconnected'))
+  assert.equal(closedEvents.length, 1)
+  assert.equal(closedEvents[0].code, 1006)
+  assert.equal(closedEvents[0].reason, 'network_drop')
+  assert.equal(closedEvents[0].disposed, false)
+  assert.ok(isRpcError(closedEvents[0].error, 'rpc_disconnected'))
+
+  const second = transport.call('orders.second', {}, {})
+  await tick()
+  opened[1].open()
+  await tick()
+  opened[1].close(4002, 'kicked')
+  await assert.rejects(second, (error: unknown) => isRpcError(error, 'session_replaced'))
+  assert.equal(closedEvents.length, 2)
+  assert.equal(closedEvents[1].code, 4002)
+  assert.equal(closedEvents[1].reason, 'kicked')
+  assert.equal(closedEvents[1].disposed, false)
+  assert.ok(isRpcError(closedEvents[1].error, 'session_replaced'))
+})
