@@ -20,6 +20,7 @@ pub struct Select {
     pub(super) field: Field,
     value: Option<Closure<String>>,
     values: Vec<Closure<String>>,
+    values_resolver: Option<Closure<Vec<String>>>,
     options: Vec<SelectOption>,
     options_resolver: Closure<Vec<SelectOption>>,
     options_limit: Option<Closure<usize>>,
@@ -46,6 +47,7 @@ impl Select {
             field,
             value: None,
             values: Vec::new(),
+            values_resolver: None,
             options: Vec::new(),
             options_resolver: Closure::value(Vec::new()),
             options_limit: None,
@@ -72,6 +74,14 @@ impl Select {
 
     pub fn values(mut self, values: impl IntoIterator<Item = impl IntoClosure<String>>) -> Self {
         self.values = values.into_iter().map(IntoClosure::into_closure).collect();
+        self
+    }
+
+    pub fn values_with(
+        mut self,
+        values: impl Fn(&ClosureCtx<'_>) -> Vec<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.values_resolver = Some(Closure::new(values));
         self
     }
 
@@ -254,11 +264,14 @@ impl Select {
         );
     }
 
-    /// 合并视图没有取值时的 default：多选读 `values`，缺省时退回 `value`；单选读 `value`。
+    /// 合并视图没有取值时的 default：多选优先读 `values_with` / `values`，缺省退回 `value`；单选读 `value`。
     fn declared_values(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
         let single = || -> Vec<String> { self.value.iter().map(|value| value.get(ctx)).collect() };
         if !self.multiple.get(ctx) {
             return single();
+        }
+        if let Some(resolver) = &self.values_resolver {
+            return resolver.get(ctx);
         }
         let values: Vec<_> = self.values.iter().map(|value| value.get(ctx)).collect();
         if values.is_empty() {

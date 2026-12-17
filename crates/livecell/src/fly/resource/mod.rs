@@ -33,6 +33,7 @@ pub use actions::{
     ResourceAction,
 };
 pub use contract::ResourceContract;
+pub(crate) use embedded_relations::ACTION_REFRESH_RELATION;
 pub use embedded_relations::{
     parse_relation_query, with_relation_query, EmbeddedRelation, ACTION_SELECT_RELATION,
     RELATION_QUERY_KEY,

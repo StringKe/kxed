@@ -274,19 +274,29 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             }
             return Ok(());
         };
-        if self.relations.owns_call_target(&event.target)
-            && self.relations.dispatch_event(event.clone(), ctx).await?
-        {
-            return Ok(());
+        if self.relations.owns_call_target(&event.target) {
+            let mutates =
+                event.target.starts_with("fly_action:") || event.target.starts_with("fly_delete:");
+            if self.relations.dispatch_event(event.clone(), ctx).await? {
+                if let Some(id) = mutates.then(|| self.id.clone()).flatten() {
+                    if let Err(err) = self
+                        .load(ctx.viewer(), runner_of(ctx.procedures()), id)
+                        .await
+                    {
+                        self.report_error(ctx, err);
+                    }
+                }
+                return Ok(());
+            }
         }
         let ids = self.id.iter().map(ToString::to_string);
         let procedures = runner_of(ctx.procedures());
-        if let Err(error) = self
+        if let Err(err) = self
             .actions
             .refresh(&self.resource, ctx.viewer(), procedures, ids, false)
             .await
         {
-            self.report_error(ctx, error);
+            self.report_error(ctx, err);
             return Ok(());
         }
         if let Some(success) = self
@@ -294,15 +304,14 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             .dispatch(&self.resource, &event, ctx, None)
             .await
         {
-            let reload = match self.id.clone() {
-                Some(id) if success => {
-                    self.load(ctx.viewer(), runner_of(ctx.procedures()), id)
-                        .await
+            if let Some(id) = success.then(|| self.id.clone()).flatten() {
+                match self
+                    .load(ctx.viewer(), runner_of(ctx.procedures()), id)
+                    .await
+                {
+                    Ok(()) => self.relations.refresh_after_parent_mutation(ctx).await?,
+                    Err(err) => self.report_error(ctx, err),
                 }
-                _ => Ok(()),
-            };
-            if let Err(error) = reload {
-                self.report_error(ctx, error);
             }
             return Ok(());
         }

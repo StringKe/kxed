@@ -96,6 +96,12 @@ impl<R: ResourceContract> ListPage<R> {
             self.revealed_secret = None;
             return Ok(());
         }
+        if matches!(event.operation, ComponentOperation::Call { .. })
+            && event.target == crate::fly::resource::ACTION_REFRESH_RELATION
+        {
+            self.reload(ctx).await;
+            return Ok(());
+        }
         if self.trash {
             return self.trash_event(event, ctx).await;
         }

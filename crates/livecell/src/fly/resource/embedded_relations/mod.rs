@@ -1,17 +1,15 @@
 //! 详情页内嵌多 Tab 关联子表管理器：支持 `?relation=` URL 同步、懒加载当前激活 Tab、角标计数与子表内直接操作，与独立路由 `RelationPages` 共存。
 
 mod query;
+mod render;
 
 pub use query::{parse_relation_query, with_relation_query};
 
-use crate::fly::i18n;
-use crate::fly::resource::hook_bridge::{self, RelationsHooks};
 use crate::fly::resource::{ListPage, ResourceContract, ResourceRoutes};
 use crate::sdui::{
-    push_style, ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation, EventCtx,
-    Language, LiveResult, MountCtx, RenderCtx, RenderSink, Style, Text, Viewer,
+    ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation, EventCtx, Language,
+    LiveResult, MountCtx, Style, Text, Viewer,
 };
-use kxed_view::{view, Lazy};
 use serde_json::Value;
 use std::future::Future;
 use std::sync::Arc;
@@ -20,6 +18,8 @@ use std::sync::Arc;
 pub const RELATION_QUERY_KEY: &str = "relation";
 /// 页内事件切换关联子表的动作名，参数为 `[slug]`。
 pub const ACTION_SELECT_RELATION: &str = "$resource.relation.select";
+/// 父记录发生变更后通知当前激活关联子表重新拉取数据的内部动作名。
+pub(crate) const ACTION_REFRESH_RELATION: &str = "$resource.relation.refresh";
 
 type ChildFactory<O> = Arc<dyn Fn(O) -> ComponentBox + Send + Sync>;
 type BadgeLoader<O> =
@@ -27,8 +27,8 @@ type BadgeLoader<O> =
 
 /// 详情页下方的单个内嵌关联子表定义。
 pub struct EmbeddedRelation<O> {
-    slug: String,
-    label: Text,
+    pub(super) slug: String,
+    pub(super) label: Text,
     badge_static: Option<usize>,
     badge_loader: Option<BadgeLoader<O>>,
     factory: ChildFactory<O>,
@@ -116,14 +116,14 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelation<O> {
 
 /// 详情页持有的内嵌关联子表状态：仅在 Tab 激活时构造并挂载对应子表组件。
 pub(crate) struct EmbeddedRelationsState<O> {
-    tabs: Vec<EmbeddedRelation<O>>,
-    active: usize,
-    badges: Vec<Option<usize>>,
-    mounted: Vec<Option<ComponentBox>>,
-    path: String,
-    query: Option<String>,
-    owner: Option<O>,
-    language: Language,
+    pub(super) tabs: Vec<EmbeddedRelation<O>>,
+    pub(super) active: usize,
+    pub(super) badges: Vec<Option<usize>>,
+    pub(super) mounted: Vec<Option<ComponentBox>>,
+    pub(super) path: String,
+    pub(super) query: Option<String>,
+    pub(super) owner: Option<O>,
+    pub(super) language: Language,
 }
 
 impl<O> Default for EmbeddedRelationsState<O> {
@@ -210,80 +210,35 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         Ok(true)
     }
 
-    pub(crate) fn render(
-        &self,
-        ctx: RenderCtx<'_>,
-        owner_id: Option<&str>,
-        hooks: &RelationsHooks,
-        sink: &mut RenderSink<'_>,
-    ) -> bool {
-        if self.tabs.is_empty() || self.owner.is_none() {
-            return false;
+    /// 父记录发生写操作后同步刷新角标计数、清理非激活 Tab 缓存并重载当前可见子表。
+    pub(crate) async fn refresh_after_parent_mutation(
+        &mut self,
+        ctx: &mut EventCtx<'_>,
+    ) -> LiveResult {
+        if self.tabs.is_empty() {
+            return Ok(());
         }
-        sink.render(&hooks.before);
-        crate::sdui::bundles::push_ui_extras(sink);
-        push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
-        let active_slug = self.active_slug().unwrap_or_default();
-        let child_ctx = hook_bridge::with_parent_id(ctx, owner_id);
-        let tab_items: Vec<(String, String, &str, &str, Option<usize>)> = self
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(index, tab)| {
-                let (url, _) = with_relation_query(&self.path, self.query.as_deref(), &tab.slug);
-                let label = i18n::label(&self.language, &tab.label);
-                let selected = if index == self.active {
-                    "true"
-                } else {
-                    "false"
-                };
-                let badge = self.badges.get(index).copied().flatten();
-                (url, label, tab.slug.as_str(), selected, badge)
-            })
-            .collect();
-
-        sink.render(view! {
-            <div class="kxed-tabs kxed-embedded-relations" data-kxed-embedded-relations="true">
-                <div class="kxed-tab-list" role="tablist" data-livecell-tabs="">
-                    {&hooks.tabs_start}
-                    @for (url, label, slug, selected, badge) in &tab_items key=*slug {
-                        <a
-                            href=url
-                            class="kxed-tab"
-                            role="tab"
-                            aria-selected=*selected
-                            data-livecell-navigate="true"
-                            data-kxed-relation=*slug
-                        >
-                            <span>{label}</span>
-                            @if let Some(count) = *badge {
-                                <span
-                                    class="kxed-badge"
-                                    data-kxed-relation-badge=*slug
-                                    data-variant="light"
-                                >
-                                    {count}
-                                </span>
-                            }
-                        </a>
-                    }
-                    {&hooks.tabs_end}
-                </div>
-                <div
-                    class="kxed-tab-panel"
-                    role="tabpanel"
-                    data-kxed-relation-panel=active_slug
-                >
-                    {Lazy::new(|s: &mut RenderSink<'_>| {
-                        if let Some(child) = self.mounted.get(self.active).and_then(Option::as_ref) {
-                            child.render(child_ctx, s);
-                        }
-                    })}
-                </div>
-            </div>
-        });
-        sink.render(&hooks.after);
-        true
+        let Some(owner) = self.owner.clone() else {
+            return Ok(());
+        };
+        self.refresh_badges(&owner, ctx.viewer()).await;
+        for (idx, slot) in self.mounted.iter_mut().enumerate() {
+            if idx != self.active {
+                *slot = None;
+            }
+        }
+        if let Some(child) = self.mounted.get_mut(self.active).and_then(Option::as_mut) {
+            let refresh_event = ComponentEvent {
+                target: ACTION_REFRESH_RELATION.to_owned(),
+                payload: Value::Null,
+                operation: ComponentOperation::Call {
+                    params: Vec::new(),
+                    metadata: Value::Null,
+                },
+            };
+            child.event(refresh_event, ctx).await?;
+        }
+        Ok(())
     }
 
     pub(crate) fn styles(&self) -> Vec<Style> {
