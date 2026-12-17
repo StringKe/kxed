@@ -19,10 +19,22 @@ pub fn id_codec(data: &[u8]) -> bool {
         (SnowflakeId::from_base62, SnowflakeId::to_base62),
         (SnowflakeId::from_crockford32, SnowflakeId::to_crockford32),
         (SnowflakeId::from_base58, SnowflakeId::to_base58),
-        (SnowflakeId::from_obfuscated_base36, SnowflakeId::to_obfuscated_base36),
-        (SnowflakeId::from_obfuscated_base62, SnowflakeId::to_obfuscated_base62),
-        (SnowflakeId::from_obfuscated_crockford32, SnowflakeId::to_obfuscated_crockford32),
-        (SnowflakeId::from_obfuscated_base58, SnowflakeId::to_obfuscated_base58),
+        (
+            SnowflakeId::from_obfuscated_base36,
+            SnowflakeId::to_obfuscated_base36,
+        ),
+        (
+            SnowflakeId::from_obfuscated_base62,
+            SnowflakeId::to_obfuscated_base62,
+        ),
+        (
+            SnowflakeId::from_obfuscated_crockford32,
+            SnowflakeId::to_obfuscated_crockford32,
+        ),
+        (
+            SnowflakeId::from_obfuscated_base58,
+            SnowflakeId::to_obfuscated_base58,
+        ),
     ];
     for (decode, encode) in codecs {
         if let Ok(id) = decode(text) {
@@ -37,10 +49,19 @@ pub fn id_codec(data: &[u8]) -> bool {
     }
     if let Ok(prefixed) = PrefixedId::from_str(text) {
         let reparsed = PrefixedId::from_str(prefixed.as_str()).expect("prefixed as_str must parse");
-        assert_eq!((reparsed.prefix(), reparsed.id()), (prefixed.prefix(), prefixed.id()));
-        let canonical = prefixed.id().to_prefixed(prefixed.prefix()).expect("valid prefix");
+        assert_eq!(
+            (reparsed.prefix(), reparsed.id()),
+            (prefixed.prefix(), prefixed.id())
+        );
+        let canonical = prefixed
+            .id()
+            .to_prefixed(prefixed.prefix())
+            .expect("valid prefix");
         let recanon = PrefixedId::from_str(&canonical).expect("canonical prefixed must parse");
-        assert_eq!((recanon.prefix(), recanon.id()), (prefixed.prefix(), prefixed.id()));
+        assert_eq!(
+            (recanon.prefix(), recanon.id()),
+            (prefixed.prefix(), prefixed.id())
+        );
         accepted = true;
     }
     let sqids = SqidCodec::default();
@@ -74,5 +95,8 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         sqids.encode_many(&[1, 2, 3]).expect("sample sqid many"),
         "abcd2345".to_owned(),
     ];
-    entries.into_iter().map(|s| ("id_codec", s.into_bytes())).collect()
+    entries
+        .into_iter()
+        .map(|s| ("id_codec", s.into_bytes()))
+        .collect()
 }

@@ -4,14 +4,14 @@ use super::injection::{DebugBarInjection, DebugBarSummary};
 use super::redact::{redact_fields, truncate_text};
 use super::types::{TraceEntry, TraceLogRecord, TraceSeverity, TraceSpanRecord, TraceThresholds};
 use crate::sync::Mutex;
-// 进程级 static 只能用 const 构造，loom 的原子没有 const new；这个开关只做 Relaxed 计数，不需要 loom 建模。
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
 /// 进程内当前活跃的调试会话计数；为 0 时 `is_recording()` 一次 Relaxed 读取即返，零堆分配。
+/// 用 std 原子：static 只能 const 构造而 loom 原子没有 const new，这个 Relaxed 计数也不需要 loom 建模。
 static ACTIVE_SCOPES: AtomicUsize = AtomicUsize::new(0);
 
 tokio::task_local! {
