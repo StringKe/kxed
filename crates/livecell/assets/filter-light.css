@@ -26,17 +26,19 @@
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-light-filter-trigger::after {
-  content: "";
-  border-inline: var(--kxed-caret-half) solid transparent;
-  border-block-start: var(--kxed-caret-height) solid currentcolor;
-  opacity: 0.6;
+.kxed-light-filter-chevron {
+  display: inline-flex;
+  color: var(--kxed-muted);
+}
+
+.kxed-light-filter-chevron > svg {
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .kxed-light-filter-trigger:hover {

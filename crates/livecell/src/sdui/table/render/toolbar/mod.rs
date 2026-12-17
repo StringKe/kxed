@@ -97,7 +97,10 @@ fn search(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             frame.table.toolbar.search_debounce.as_millis().to_string(),
         );
     sink.render(crate::view! {
-        <input ..&attrs>
+        <span class="kxed-table-search-wrap">
+            <span class="kxed-table-search-icon" aria-hidden="true">{crate::sdui::icons::search()}</span>
+            <input ..&attrs>
+        </span>
     });
 }
 

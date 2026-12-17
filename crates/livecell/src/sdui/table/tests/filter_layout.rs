@@ -265,8 +265,10 @@ async fn light_layout_summarises_each_filter_and_clears_one_at_a_time() {
     assert!(html.contains("<span class=\"kxed-light-filter-label\">Team</span><span class=\"kxed-light-filter-value\">Core</span>"));
     assert!(html.contains("<span class=\"kxed-light-filter-value\">Yes</span>"));
     assert!(
-        html.contains("<span class=\"kxed-light-filter-label\">Role</span></button>"),
-        "未生效的筛选只显示字段名"
+        html.contains(
+            "<span class=\"kxed-light-filter-label\">Role</span><span class=\"kxed-light-filter-chevron\" aria-hidden=\"true\"><svg"
+        ),
+        "未生效的筛选只显示字段名和下拉箭头"
     );
     assert!(html.contains("aria-label=\"Clear Team\" data-livecell-navigate=\"\" href=\"/users?users_f_archived=true\""));
     assert!(!html.contains("aria-label=\"Clear Role\""));

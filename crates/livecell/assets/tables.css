@@ -77,6 +77,36 @@
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
+/* 工具条搜索框带放大镜：外壳接管伸缩尺寸，图标不拦点击，焦点仍落在输入框上。 */
+.kxed-table-search-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 22rem;
+}
+
+.kxed-table-search-wrap > .kxed-table-search {
+  flex: 1 1 auto;
+  max-width: none;
+  padding-inline-start: calc(var(--kxed-input-px) + 1rem + var(--kxed-space-2));
+}
+
+.kxed-table-search-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--kxed-input-px);
+  display: flex;
+  align-items: center;
+  color: var(--kxed-placeholder);
+  pointer-events: none;
+}
+
+.kxed-table-search-icon > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 .kxed-table-search::placeholder {
   color: var(--kxed-placeholder);
 }
@@ -141,16 +171,10 @@
   cursor: pointer;
 }
 
-/* 右对齐列的排序箭头放到文字前面，表头文字右缘与单元格数字右缘对齐。 */
-.kxed-table-header-cell[style*="text-align:end"] .kxed-table-sort {
-  flex-direction: row-reverse;
-}
+@media (max-width: 40rem) { .kxed-table-sort { min-height: var(--kxed-control-height-sm); } }
 
-@media (max-width: 40rem) {
-  .kxed-table-sort {
-    min-height: var(--kxed-control-height-sm);
-  }
-}
+/* 右对齐列的排序箭头放到文字前面：箭头隐藏时仍占位，放在右侧会让表头文字右缘与单元格数字右缘错开。 */
+.kxed-table-header-cell[style*="text-align:end"] .kxed-table-sort { flex-direction: row-reverse; }
 
 .kxed-table-sort:hover {
   color: var(--kxed-bright);
@@ -171,7 +195,21 @@
   background-color: var(--kxed-placeholder);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
-  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  opacity: 0;
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out), opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 未排序的双箭头只在悬停或键盘聚焦时出现；占位保留，出现时表头不跳动。触屏没有悬停，一直显示。 */
+.kxed-table-header-cell:hover .kxed-table-sort::after,
+.kxed-table-sort:focus-visible::after,
+.kxed-table-header-cell:is([aria-sort="ascending"], [aria-sort="descending"]) .kxed-table-sort::after {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .kxed-table-sort::after {
+    opacity: 1;
+  }
 }
 
 .kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort::after,

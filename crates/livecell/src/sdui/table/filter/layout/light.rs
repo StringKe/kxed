@@ -124,6 +124,7 @@ fn write_item(
                 @if let Some(summary) = summary_ref {
                     <span class="kxed-light-filter-value">{summary}</span>
                 }
+                <span class="kxed-light-filter-chevron" aria-hidden="true">{crate::sdui::icons::chevron_down()}</span>
             </button>
             {clear_link_ref}
             <div ..&panel_attrs>{&panel_body}</div>

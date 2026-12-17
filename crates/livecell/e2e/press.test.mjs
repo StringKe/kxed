@@ -80,7 +80,8 @@ test('the drawer close button moves down one pixel when pressed while the light 
   })
 })
 
-test('the light filter trigger shares the button weight 600 and line height 1', async () => {
+// 触发键是「标签：取值」的筛选条目，按设计用常规字重，不跟按钮的 600；行高仍为 1。
+test('the light filter trigger uses the regular weight and line height 1', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Edit shipment' }).click()
     await page.getByRole('dialog', { name: 'Edit shipment' }).waitFor()
@@ -91,7 +92,7 @@ test('the light filter trigger shares the button weight 600 and line height 1', 
         const style = getComputedStyle(element)
         return { weight: style.fontWeight, lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize) }
       })
-    assert.equal(trigger.weight, '600')
+    assert.equal(trigger.weight, '400')
     assert.equal(trigger.lineHeight, trigger.fontSize)
   })
 })

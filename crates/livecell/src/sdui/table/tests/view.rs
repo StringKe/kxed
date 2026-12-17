@@ -240,6 +240,11 @@ async fn the_toolbar_puts_search_first_and_settings_last() {
         .find("kxed-table-toolbar-options")
         .expect("options group");
     assert!(search < options, "{html}");
+    assert!(
+        html[search..options]
+            .contains("<span class=\"kxed-table-search-icon\" aria-hidden=\"true\"><svg"),
+        "搜索框左侧带不参与读屏的放大镜：{html}"
+    );
     let (_, settings) = html.split_at(options);
     assert!(settings.contains("field:$table.users.density"), "{html}");
     assert!(settings.contains("field:$table.users.cols"), "{html}");
