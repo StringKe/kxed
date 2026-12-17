@@ -15,7 +15,6 @@
   --kxed-notification-fg: var(--kxed-primary-fg);
   --kxed-notification-shift: var(--kxed-motion-shift-lg);
   position: relative;
-  box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;

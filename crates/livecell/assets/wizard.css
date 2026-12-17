@@ -78,7 +78,6 @@ button.kxed-wizard-step {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
   width: var(--kxed-step-icon);
   height: var(--kxed-step-icon);
   border: 2px solid var(--kxed-step-color);

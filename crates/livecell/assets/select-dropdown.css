@@ -51,7 +51,6 @@
   inset-inline-start: 0;
   min-width: 100%;
   max-width: calc(100vw - 2 * var(--kxed-space-4));
-  box-sizing: border-box;
   display: grid;
   gap: var(--kxed-space-2);
   transform-origin: top;

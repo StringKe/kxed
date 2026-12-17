@@ -33,7 +33,6 @@
 /* 同理，两层的 padding 只写一次，行号列单独对齐纵向 padding。 */
 .kxed-code-editor,
 .kxed-code-editor-highlight {
-  box-sizing: border-box;
   margin: 0;
   padding: var(--kxed-textarea-py) var(--kxed-input-px);
   border: 0;

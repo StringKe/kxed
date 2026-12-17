@@ -144,7 +144,6 @@ a[data-kxed-nav-loading="true"] {
 
 :is(a.kxed-nav-item, a.kxed-topnav-link)[data-kxed-nav-loading="true"]::after {
   content: '';
-  box-sizing: border-box;
   flex: none;
   width: var(--kxed-icon-size-sm);
   height: var(--kxed-icon-size-sm);

@@ -1,7 +1,6 @@
 /* 外壳与内部 input 同带 kxed-tags-input，因此外壳规则限定在 div 上。照 Mantine PillsInput（multiline 输入框加 Pill.Group）：内边距取多行档，标签与输入框间距按档，输入框行高 1.6em、最小宽 100px。 */
 
 div.kxed-tags-input {
-  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

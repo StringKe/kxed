@@ -79,7 +79,6 @@
 
 /* 行内编辑控件：静止时就有描边，读者看得出这一格能改；宽度跟内容走，下拉箭头紧贴文字而不是甩到列尾。 */
 .kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input) {
-  box-sizing: border-box;
   width: auto;
   min-width: 5rem;
   max-width: min(100%, 10rem);
@@ -148,7 +147,6 @@
 }
 
 .kxed-table-number-input-wrap > input.kxed-input {
-  box-sizing: border-box;
   width: auto;
   min-width: 5rem;
   max-width: min(100%, 10rem);
@@ -177,7 +175,6 @@
   --kxed-switch-thumb: var(--kxed-switch-thumb-sm);
   --kxed-switch-pad: var(--kxed-switch-pad-sm);
   position: relative;
-  box-sizing: border-box;
   flex: none;
   width: var(--kxed-switch-width);
   height: var(--kxed-check-size);
@@ -193,7 +190,6 @@
 .kxed-action-toggle-switch::after {
   content: "";
   position: absolute;
-  box-sizing: border-box;
   top: 50%;
   inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
   width: var(--kxed-switch-thumb);

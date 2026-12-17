@@ -104,7 +104,6 @@
 
 /* 菜单项沿用 Button 与 Link 的元素与 class，两级选择器压过按钮尺寸、variant 与链接下划线。上下内边距是行高与文字行盒之差的一半。 */
 .kxed-menu-panel .kxed-menu-item {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: flex-start;

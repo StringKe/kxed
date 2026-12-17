@@ -92,7 +92,6 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
   width: var(--kxed-timeline-bullet);
   height: var(--kxed-timeline-bullet);
   margin-block-start: calc(var(--kxed-space-half) / 2);

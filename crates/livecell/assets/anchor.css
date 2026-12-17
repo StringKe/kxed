@@ -98,7 +98,6 @@
 
 /* 横向 line 形态与页签同高，读 control-height-sm。 */
 .kxed-anchor[data-direction="horizontal"][data-variant="line"] .kxed-anchor-link {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   height: var(--kxed-control-height-sm);

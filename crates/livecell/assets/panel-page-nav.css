@@ -78,7 +78,6 @@
 }
 
 .kxed-sub-nav-item {
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   height: var(--kxed-control-height-sm);

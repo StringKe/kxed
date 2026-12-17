@@ -2,7 +2,6 @@
 
 /* Badge 高度、内边距与字号读 livecell.css 按档位赋值的 --kxed-pill-*，与 Tag 同源；xs、sm 与 md 只靠高度区分。 */
 .kxed-badge {
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
@@ -66,7 +65,6 @@
 
 .kxed-indicator-badge {
   position: absolute;
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;

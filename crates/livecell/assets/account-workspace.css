@@ -15,7 +15,6 @@
 }
 
 .kxed-account-bar-inner {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-4);
@@ -74,7 +73,6 @@
 }
 
 .kxed-account-shell {
-  box-sizing: border-box;
   display: grid;
   grid-template-columns: 13.75rem minmax(0, 1fr);
   align-items: start;

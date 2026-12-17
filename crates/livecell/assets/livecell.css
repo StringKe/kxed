@@ -115,7 +115,6 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 }
 
 .kxed-input-wrap {
-  box-sizing: border-box;
   display: flex;
   align-items: stretch;
   min-height: var(--kxed-input-height);
@@ -150,7 +149,6 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   align-items: center;
   justify-content: center;
   min-width: calc(var(--kxed-input-height) - 2px);
-  box-sizing: border-box;
   padding-inline: var(--kxed-space-2);
   color: var(--kxed-muted);
   font-size: var(--kxed-input-font-size);
@@ -178,7 +176,6 @@ input[class*="kxed-"]::-ms-clear { display: none; }
 .kxed-input,
 .kxed-select,
 .kxed-textarea {
-  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -256,7 +253,6 @@ input[class*="kxed-"]::-ms-clear { display: none; }
 /* 多列 Grid 中布尔开关/复选框没有顶部 label：沉到格底并撑到输入框高度，控件行与同排输入框的控件行垂直居中对齐，不依赖 label 的实际行高。 */
 .kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline { min-height: var(--kxed-input-height); align-self: end; }
 .kxed-options-search {
-  box-sizing: border-box;
   width: 100%;
   min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-control-border);
@@ -281,7 +277,6 @@ input[class*="kxed-"]::-ms-clear { display: none; }
   transition: opacity var(--kxed-duration-slow) var(--kxed-ease-out-circ);
 }
 .kxed-expired-panel {
-  box-sizing: border-box;
   display: grid;
   gap: var(--kxed-space-3);
   width: 100%;
@@ -315,7 +310,6 @@ input[class*="kxed-"]::-ms-clear { display: none; }
 .kxed-expired-reload { justify-self: end; }
 .kxed-expired-banner,
 .kxed-draft-restored-toast {
-  box-sizing: border-box;
   display: grid;
   gap: var(--kxed-space-2);
   border: 1px solid var(--kxed-border);

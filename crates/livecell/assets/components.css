@@ -60,7 +60,6 @@
 input.kxed-checkbox,
 input.kxed-radio {
   appearance: none;
-  box-sizing: border-box;
   display: inline-grid;
   flex: none;
   place-content: center;
@@ -145,7 +144,6 @@ input.kxed-toggle {
   --kxed-switch-off: light-dark(var(--kxed-gray-3), var(--kxed-dark-5));
   appearance: none;
   position: relative;
-  box-sizing: border-box;
   flex: none;
   width: var(--kxed-switch-width);
   height: var(--kxed-check-size);
@@ -160,7 +158,6 @@ input.kxed-toggle {
 input.kxed-toggle::after {
   content: "";
   position: absolute;
-  box-sizing: border-box;
   top: 50%;
   inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
   width: var(--kxed-switch-thumb);
@@ -260,7 +257,6 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
 .kxed-tag {
   display: inline-flex;
   align-items: center;
-  box-sizing: border-box;
   min-height: var(--kxed-pill-height);
   border-radius: var(--kxed-radius-pill);
   padding: 0 var(--kxed-pill-px);

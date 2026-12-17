@@ -37,7 +37,6 @@
 }
 
 .kxed-tree-row {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-1);
@@ -109,7 +108,6 @@
 /* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size（独立的树取 sm），选中与半选都是主色 filled。 */
 .kxed-tree-checkbox {
   position: relative;
-  box-sizing: border-box;
   display: inline-grid;
   place-content: center;
   flex: none;
@@ -269,7 +267,6 @@
   inset-inline-start: 0;
   min-width: 100%;
   max-width: calc(100vw - 2 * var(--kxed-space-4));
-  box-sizing: border-box;
   transform-origin: top;
   padding: var(--kxed-space-1);
   max-height: var(--kxed-dropdown-max-height);

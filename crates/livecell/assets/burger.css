@@ -6,7 +6,6 @@
   --kxed-burger-color: var(--kxed-black);
   --kxed-burger-color: light-dark(var(--kxed-black), var(--kxed-white));
 
-  box-sizing: border-box;
   flex: none;
   width: calc(var(--kxed-burger-size) + var(--kxed-spacing-xs));
   height: calc(var(--kxed-burger-size) + var(--kxed-spacing-xs));

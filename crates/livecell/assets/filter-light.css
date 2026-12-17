@@ -18,7 +18,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-2);
-  box-sizing: border-box;
   height: var(--kxed-input-height);
   border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);

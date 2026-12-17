@@ -135,7 +135,6 @@
 }
 
 .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"] {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -191,7 +190,6 @@
 }
 
 .kxed-tenant-switcher-item {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   width: 100%;

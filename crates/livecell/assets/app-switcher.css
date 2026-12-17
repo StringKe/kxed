@@ -6,7 +6,6 @@
 .kxed-fly .kxed-panel-topbar:has(.kxed-fly-app-switcher[data-kxed-switcher-open="true"]) { z-index: var(--kxed-z-dropdown); }
 .kxed-fly .kxed-fly-app-switcher { position: relative; display: block; width: 100%; margin-top: 0; }
 .kxed-fly .kxed-fly-app-switcher-trigger {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -53,7 +52,6 @@
   line-height: 1;
 }
 .kxed-fly .kxed-fly-app-switcher-panel {
-  box-sizing: border-box;
   position: fixed;
   z-index: var(--kxed-z-dropdown);
   display: flex;
@@ -95,7 +93,6 @@
   pointer-events: none;
 }
 .kxed-fly .kxed-fly-app-switcher-search-input {
-  box-sizing: border-box;
   width: 100%;
   min-height: var(--kxed-control-height-xs);
   padding: var(--kxed-space-1) var(--kxed-space-7) var(--kxed-space-1) calc(var(--kxed-space-2) * 2 + var(--kxed-icon-size-md));
@@ -162,7 +159,6 @@
 .kxed-fly .kxed-fly-app-switcher-group { display: grid; gap: var(--kxed-space-1); }
 .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-switcher-group { grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: var(--kxed-space-2); }
 .kxed-fly .kxed-fly-app-item {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -208,7 +204,6 @@
 /* 二级折叠目录：grid-template-rows 0fr <-> 1fr 严格同步伸缩，内边距落在 .kxed-fly-app-folder-list 内部避免跳变。 */
 .kxed-fly .kxed-fly-app-folder { grid-column: 1 / -1; display: flex; flex-direction: column; }
 .kxed-fly .kxed-fly-app-folder-trigger {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);

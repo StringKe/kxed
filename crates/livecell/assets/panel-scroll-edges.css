@@ -46,7 +46,6 @@
   display: none;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
   width: var(--kxed-control-height-xs);
   height: var(--kxed-control-height-xs);
   margin-block: auto;

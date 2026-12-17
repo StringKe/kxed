@@ -6,7 +6,6 @@
 
 /* 输入框不套字段外壳，外框与高度画在自身上，与顶栏同一行的 sm 档控件等高；聚焦边框在 livecell.css。行首放大镜与行尾快捷键提示叠在输入框内边距里，不接收点击。 */
 .kxed-global-search > .kxed-global-search-input {
-  box-sizing: border-box;
   width: 100%;
   height: var(--kxed-control-height-sm);
   min-height: var(--kxed-control-height-sm);
@@ -154,7 +153,6 @@
 }
 
 .kxed-global-search-result {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);

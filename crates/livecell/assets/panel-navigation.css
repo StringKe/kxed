@@ -8,7 +8,6 @@
 
 /* 可折叠分组渲染成 button、不可折叠的是 div，border-box 让两者同高同宽。标题定高且文字不换行：折叠收窄途中也只裁切、不会被挤成竖排。 */
 .kxed-nav-group-header {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -119,7 +118,6 @@ button.kxed-nav-group-header[aria-expanded='false']::after {
 }
 
 .kxed-nav-item {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);
@@ -297,7 +295,6 @@ a.kxed-nav-item:hover {
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-initial {
     display: inline-flex;
     flex: 0 0 auto;
-    box-sizing: border-box;
     min-width: var(--kxed-icon-size-md);
     height: var(--kxed-icon-size-md);
     padding-inline: var(--kxed-space-1);

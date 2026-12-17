@@ -80,7 +80,6 @@
 }
 
 textarea.kxed-markdown-editor {
-  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: var(--kxed-editor-min-height);

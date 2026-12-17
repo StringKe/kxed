@@ -24,7 +24,6 @@
 
 /* border-box 让 max-height 连上下内边距一起算：content-box 会让侧栏比视口高出两倍 padding，内部滚到底的最后一项落在屏外，页底滚动时粘性侧栏被顶起、logo 被切。 */
 .kxed-panel-sidebar {
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--kxed-space-4);
@@ -66,7 +65,6 @@
 .kxed-panel:not([data-kxed-drawer='open']) .kxed-panel-sidebar-footer:has(> .kxed-sidebar-launcher-link:only-child) { display: none; }
 .kxed-sidebar-launcher-link {
   display: none;
-  box-sizing: border-box;
   align-items: center;
   gap: var(--kxed-space-2);
   width: 100%;
@@ -96,7 +94,6 @@
 /* border-box 让外框正好等于 --kxed-topbar-height：扣掉上下 8px 与 1px 底边仍放得下 36px 的控件，窄屏换行时各行也保留这层内边距。 */
 .kxed-panel-topbar {
   display: flex;
-  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-4);
@@ -126,7 +123,6 @@
 .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) { flex-shrink: 0; }
 .kxed-launcher-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 .kxed-launcher-trigger {
-  box-sizing: border-box;
   display: inline-flex;
   flex: none;
   align-items: center;

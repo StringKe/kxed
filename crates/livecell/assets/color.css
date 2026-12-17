@@ -214,7 +214,6 @@
 .kxed-action-badge {
   display: inline-flex;
   align-items: center;
-  box-sizing: border-box;
   min-height: var(--kxed-pill-height-sm);
   border-radius: var(--kxed-radius-pill);
   padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));

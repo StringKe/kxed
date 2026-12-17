@@ -48,7 +48,6 @@
 /* border-box 让外框正好等于档位 token，块方向不留内边距、内容靠 align-items 居中：xs 档 40px 扣掉 1px 底边后，extra 里的 sm 控件（36px）仍放得下。标题因此只能占一行，超长时截断，全文在 title 属性里。 */
 .kxed-card-header {
   display: flex;
-  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);

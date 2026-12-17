@@ -2,7 +2,6 @@
 .kxed-fly-pat {
   display: grid;
   gap: var(--kxed-space-5);
-  box-sizing: border-box;
   inline-size: 100%;
   max-inline-size: var(--kxed-fly-form-width);
   margin-inline: auto;

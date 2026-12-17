@@ -30,7 +30,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
   min-width: var(--kxed-pagination-size);
   height: var(--kxed-pagination-size);
   border: 1px solid var(--kxed-border);
@@ -130,7 +129,6 @@
 /* 条数下拉跟页码同档：外框读 --kxed-pagination-size，不另写一套尺寸。 */
 .kxed-pagination .kxed-picker-root > .kxed-pagination-select,
 .kxed-pagination .kxed-pagination-select {
-  box-sizing: border-box;
   width: auto;
   min-width: 6.5rem;
   height: var(--kxed-pagination-size);

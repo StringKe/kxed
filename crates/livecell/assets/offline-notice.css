@@ -34,7 +34,6 @@
   }
 
   .kxed-offline-notice .kxed-alert {
-    box-sizing: border-box;
     block-size: var(--kxed-offline-notice-block-size);
     padding: var(--kxed-space-3);
     overflow: hidden;
@@ -71,7 +70,6 @@
   z-index: var(--kxed-z-expired);
   inset-inline: 0;
   bottom: var(--kxed-space-5);
-  box-sizing: border-box;
   display: grid;
   gap: var(--kxed-space-2);
   inline-size: min(32rem, calc(100vw - 2 * var(--kxed-space-5)));

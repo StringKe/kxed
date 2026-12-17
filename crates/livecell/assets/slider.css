@@ -51,7 +51,6 @@
   position: absolute;
   inset-inline-start: var(--kxed-mark-pos, 0%);
   top: 50%;
-  box-sizing: border-box;
   width: var(--kxed-slider-mark-size);
   height: var(--kxed-slider-mark-size);
   border: 1px solid var(--kxed-border);
@@ -75,7 +74,6 @@
   z-index: 1;
   inset-inline-start: var(--kxed-slider-fill, 0%);
   top: 50%;
-  box-sizing: border-box;
   width: var(--kxed-check-size);
   height: var(--kxed-check-size);
   border: var(--kxed-space-1) solid var(--kxed-primary);

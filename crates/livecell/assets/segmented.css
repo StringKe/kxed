@@ -3,7 +3,6 @@
 .kxed-segmented {
   --kxed-segmented-root: var(--kxed-segmented-bg);
   --kxed-segmented-indicator: var(--kxed-segmented-thumb);
-  box-sizing: border-box;
   display: inline-flex;
   align-items: stretch;
   max-width: 100%;
@@ -34,7 +33,6 @@
 
 /* 指示块比外壳矮上下两份内边距，外壳与同一行的输入框等高。 */
 .kxed-segmented-item {
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;

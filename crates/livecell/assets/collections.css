@@ -6,7 +6,6 @@
 }
 
 .kxed-select-option {
-  box-sizing: border-box;
   min-height: var(--kxed-row-height-dense);
   border: 0;
   border-radius: var(--kxed-radius);

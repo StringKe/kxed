@@ -5,7 +5,6 @@
 }
 
 .kxed-pin-input > .kxed-pin-cell {
-  box-sizing: border-box;
   width: var(--kxed-input-height);
   height: var(--kxed-input-height);
   padding: 0;

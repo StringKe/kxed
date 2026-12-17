@@ -30,7 +30,6 @@
 
 .kxed-topnav-link,
 .kxed-topnav-trigger {
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-2);

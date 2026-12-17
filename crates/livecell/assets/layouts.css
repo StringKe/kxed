@@ -107,7 +107,6 @@ details.kxed-section-collapsible {
 .kxed-section-collapsible > .kxed-section-toggle {
   position: relative;
   /* width:100% 加右内边距在 content-box 下会超出分区，箭头因此贴着边框。 */
-  box-sizing: border-box;
   padding-inline-end: var(--kxed-space-6);
 }
 

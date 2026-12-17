@@ -41,7 +41,6 @@ details.kxed-collapse-panel {
 }
 
 .kxed-collapse-header {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);

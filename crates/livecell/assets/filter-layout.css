@@ -122,7 +122,6 @@
 }
 
 .kxed-query-filter-toggle {
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
@@ -202,7 +201,6 @@
     flex-direction: column;
     align-items: stretch;
     gap: var(--kxed-space-3);
-    box-sizing: border-box;
     max-height: 85dvh;
     overflow-y: auto;
     overscroll-behavior: contain;

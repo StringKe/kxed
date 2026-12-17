@@ -155,7 +155,6 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
 }
 
 .kxed-rich-text-toolbar .trix-input--dialog {
-  box-sizing: border-box;
   flex: 1 1 auto;
   min-width: 0;
   min-height: var(--kxed-control-height-xs);

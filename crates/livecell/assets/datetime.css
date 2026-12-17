@@ -59,7 +59,6 @@
   inset-inline-start: 0;
   transform-origin: top;
   inset-block-start: calc(100% + var(--kxed-space-1));
-  box-sizing: border-box;
   width: max-content;
   min-width: 17.5rem;
   max-width: calc(100vw - 2 * var(--kxed-space-4));

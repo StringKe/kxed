@@ -8,7 +8,6 @@
   content: "";
   position: absolute;
   inset: 0;
-  box-sizing: border-box;
   width: var(--kxed-loader-size);
   height: var(--kxed-loader-size);
   margin: auto;

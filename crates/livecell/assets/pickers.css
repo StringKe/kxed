@@ -45,7 +45,6 @@
   display: grid;
   gap: var(--kxed-space-half);
   transform-origin: top;
-  box-sizing: border-box;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
@@ -93,7 +92,6 @@
 }
 
 .kxed-picker-option {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -181,7 +179,6 @@
 /* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size，勾与半选横线按边长等比推出。 */
 .kxed-cascader-check {
   flex: none;
-  box-sizing: border-box;
   display: inline-grid;
   place-content: center;
   width: var(--kxed-check-size);
@@ -252,7 +249,6 @@
 }
 
 .kxed-transfer-list li {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);

@@ -6,7 +6,6 @@
 }
 
 .kxed-file-upload > input[type="file"] {
-  box-sizing: border-box;
   width: 100%;
   border: 1px dashed var(--kxed-border);
   border-radius: var(--kxed-radius);

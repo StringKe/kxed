@@ -4,7 +4,6 @@
   --kxed-button-height: var(--kxed-control-height-sm);
   --kxed-button-px: var(--kxed-button-px-sm);
   position: relative;
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -92,7 +91,6 @@
   --kxed-action-icon-size: var(--kxed-icon-button-md);
   --kxed-action-icon-glyph: var(--kxed-icon-size-md);
   position: relative;
-  box-sizing: border-box;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -152,7 +150,6 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
   width: var(--kxed-close-size);
   height: var(--kxed-close-size);
   min-width: var(--kxed-close-size);

@@ -112,7 +112,6 @@
 }
 
 .kxed-toggle-button span {
-  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   min-height: var(--kxed-input-height);

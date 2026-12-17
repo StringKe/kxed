@@ -142,7 +142,6 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   position: absolute;
   inset: 0;
   z-index: calc(var(--kxed-z-sticky) + 5);
-  box-sizing: border-box;
   width: var(--kxed-icon-size-lg);
   height: var(--kxed-icon-size-lg);
   margin: min(calc(var(--kxed-row-height-default) * 3), 50%) auto auto;
@@ -188,7 +187,6 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 
 /* 表头全选画成与行复选框同一外观，mixed 显示横杠对应部分选中；勾号与半选横线的伪元素高度不同，按基线对齐会让表头行随选中状态变高，因此用 inline-grid 居中。 */
 .kxed-table-select-all {
-  box-sizing: border-box;
   display: inline-grid;
   place-content: center;
   vertical-align: middle;

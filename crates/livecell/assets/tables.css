@@ -64,7 +64,6 @@
   flex: 1 1 14rem;
   min-width: 0;
   max-width: 22rem;
-  box-sizing: border-box;
   height: var(--kxed-input-height);
   border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
@@ -96,7 +95,6 @@
 }
 
 .kxed-table {
-  box-sizing: border-box;
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -118,7 +116,6 @@
 }
 
 .kxed-table-header-cell {
-  box-sizing: border-box;
   position: relative;
   border-bottom: 1px solid var(--kxed-divider);
   background: var(--kxed-table-head-bg);
@@ -189,7 +186,6 @@
 }
 
 .kxed-table-cell {
-  box-sizing: border-box;
   vertical-align: middle;
   white-space: nowrap;
 }

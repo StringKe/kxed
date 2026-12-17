@@ -16,7 +16,6 @@ body.kxed-account-body {
 .kxed-simple-page-panel {
   display: grid;
   gap: var(--kxed-space-4);
-  box-sizing: border-box;
   min-width: 0;
   width: min(24rem, 100%);
   border: 1px solid var(--kxed-divider);

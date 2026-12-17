@@ -51,7 +51,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   width: min(var(--kxed-overlay-size), 100%);
   max-height: calc(100dvh - 2 * var(--kxed-space-4));
   overflow: visible;
