@@ -37,8 +37,8 @@
 }
 
 .kxed-light-filter-chevron > svg {
-  width: 0.875rem;
-  height: 0.875rem;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
 }
 
 .kxed-light-filter-trigger:hover {
