@@ -426,6 +426,7 @@
 
 ### 修复
 
+- **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
 - **可复制代码块内容短时复制键盖住末尾（`kxed-livecell`：`sdui::display`）**。`Code::block(..).copyable()` 收缩到内容宽时，浮在行尾的复制键压在最后几个字符上；代码块现在给复制键留出行尾内边距，复制键也随书写方向放在行尾。
 - **Windows 目标编译失败（`kxed`：`assembly::transport::systemd`）**。非 unix 分支的 `LISTEN_FDS` 起始描述符缺少整数类型，`x86_64-pc-windows-msvc` 下 `kxed` 编译报 E0689；现在与 unix 分支同为 `i32`。
 - **`kxed_loom` 构建失败（`kxed-core`：`debug_trace`）**。调试会话计数器是进程级 static，loom 原子没有 const 构造；计数器改用 std 原子，loom 模型照常编译运行。

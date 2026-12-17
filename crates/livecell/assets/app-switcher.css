@@ -108,7 +108,6 @@
 }
 .kxed-fly .kxed-fly-app-switcher-search-input::placeholder { color: var(--kxed-placeholder); }
 .kxed-fly .kxed-fly-app-switcher-search-input:focus-visible { outline: none; }
-.kxed-fly .kxed-fly-app-switcher-search-input::-webkit-search-cancel-button { display: none; }
 .kxed-fly .kxed-fly-app-switcher-search-clear {
   position: absolute;
   inset-inline-end: calc(var(--kxed-space-2) + var(--kxed-space-1));

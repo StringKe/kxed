@@ -151,6 +151,16 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 .kxed-reveal-toggle[aria-pressed="false"] .kxed-icon-eye-off,
 .kxed-reveal-toggle[aria-pressed="true"] .kxed-icon-eye { display: none; }
 :is(.kxed-icon-eye, .kxed-icon-eye-off) { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
+/* 浏览器给 search、number、password 自带的清除键、加减键与显示密码键一律去掉，kxed 控件自带同类按键，两套并存会出现两个。 */
+input[class*="kxed-"]::-webkit-inner-spin-button,
+input[class*="kxed-"]::-webkit-outer-spin-button,
+input[class*="kxed-"]::-webkit-search-decoration,
+input[class*="kxed-"]::-webkit-search-cancel-button,
+input[class*="kxed-"]::-webkit-search-results-button,
+input[class*="kxed-"]::-webkit-search-results-decoration { appearance: none; }
+input[class*="kxed-"][type="number"] { -moz-appearance: textfield; }
+input[class*="kxed-"]::-ms-reveal,
+input[class*="kxed-"]::-ms-clear { display: none; }
 .kxed-input,
 .kxed-select,
 .kxed-textarea {
