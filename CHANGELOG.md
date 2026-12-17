@@ -255,6 +255,7 @@
 
 ### 变更
 
+- **Fly「更多」下拉触发键带向下箭头（`kxed-livecell`：`fly`）**。资源页页头与表格行内的「更多」按钮在文字后显示 chevron，表明点开是下拉菜单；菜单项与行为不变。
 - **表单必填星号移到 label 左侧（`kxed-livecell`：`sdui`、`fly`）**。字段 label、Repeater 表格表头、账户原生表单与 Fly API Token 表单的必填星号统一显示成「* 组织名称」。与 Mantine 默认的右侧星号不同，全局生效，不提供配置项。
 - **Livecell 静态面统一去阴影，只靠边框区分（`kxed-livecell`：样式）**。Card 与 `data-kxed-surface` 外框、Widget、仪表盘筛选栏、查询筛选区、列表卡片、Fly 列表页表格外框、分步表单纸面、账号页的工作区卡片与表单卡片、登录页面板不再画阴影，它们本来就有 1px 边框，外观上只是少了一层投影；`Card::hoverable()` 的悬停反馈由抬升阴影改为边框加深。菜单、下拉、弹窗、抽屉、通知、提示、全局搜索与移动端滑出层等浮在内容上方的层，以及滑块圆钮、分段选中块、表格固定列边缘阴影和聚焦环不变。
 - **Livecell 全局样式基线（`kxed-livecell`：资源 `livecell.css`）**。所有元素与伪元素统一 `box-sizing: border-box`；`input`、`button`、`textarea`、`select` 跟随页面字体（`font: inherit`），`button` 与 `select` 不做大小写变换；窄屏下阻止浏览器自行放大字号。`raw_html` 里没写 class 的元素同样按这套基线排版。

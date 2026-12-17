@@ -243,6 +243,8 @@ pub(super) fn more(id: &str, prefix: &str) -> Menu {
         .key(format!("{prefix}-{id}"))
         .color(Color::Gray)
         .subtle()
+        .icon(crate::sdui::icons::chevron_down())
+        .icon_after()
 }
 
 /// 行内删除的触发按钮用 subtle 红色，破坏性动作一眼可辨，实心红只留给确认弹窗里的确认键。

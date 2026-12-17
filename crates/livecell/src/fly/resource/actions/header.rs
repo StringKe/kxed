@@ -98,6 +98,8 @@ impl ActionState {
         let mut menu = Menu::make(crate::fly::i18n::msg("fly-more"))
             .key(menu_key)
             .variant_default()
+            .icon(crate::sdui::icons::chevron_down())
+            .icon_after()
             .items(
                 remaining_normal
                     .into_iter()
