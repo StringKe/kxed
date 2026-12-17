@@ -37,7 +37,7 @@ fn numbers_use_precision_grouping_and_custom_separators() {
     assert!(!plain.contains("kxed-stat-value-row"));
 
     let broken = markup(Stat::number("Ratio", f64::NAN));
-    assert!(broken.contains("<span class=\"kxed-stat-value\">-</span>"));
+    assert!(broken.contains("<span class=\"kxed-stat-value\">—</span>"));
     assert!(!broken.contains("NaN"));
 }
 

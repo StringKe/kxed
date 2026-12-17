@@ -120,7 +120,7 @@ fn an_empty_value_shows_a_dash_unless_the_placeholder_is_cleared() {
     let html = render(json!({"nickname": null}), |infolist| {
         infolist.entry(TextEntry::make("nickname"))
     });
-    assert!(html.contains("<span class=\"kxed-infolist-placeholder\">-</span>"));
+    assert!(html.contains("<span class=\"kxed-infolist-placeholder\">—</span>"));
 
     let cleared = render(json!({"nickname": null}), |infolist| {
         infolist.entry(TextEntry::make("nickname").placeholder(""))

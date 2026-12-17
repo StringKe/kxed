@@ -262,6 +262,7 @@
 
 ### 变更
 
+- **默认空值占位从「-」改为「—」（`kxed-livecell`：`sdui`、`fly::ops`）**。表格空单元格、详情条目、`EmptyValue`、`KeyValues` 空值、`NumberFormatter` 与 `format_number` 的非有限数、审计日志列表与详情的空值都改用破折号「—」，与负号区分开。显式 `.placeholder(..)` 的不受影响。
 - **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。`FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。
 - **统计卡组均分整行（`kxed-livecell`：`sdui::widgets`）**。`.kxed-stat-grid` 由 `auto-fill` 改为 `auto-fit`：卡片数少于可放列数时拉宽填满，宽内容区的 4 张 KPI 卡不再只占左半边。
 - **应用启动器入口改用宫格图标，侧栏应用切换器改用上下箭头（`kxed-livecell`：`sdui::panel`、`fly::panel`）**。顶栏、窄屏抽屉与切换器面板里去应用启动器的入口从主页图标换成 `grid`；切换器触发键末尾的 CSS 画的下箭头换成 Lucide `chevrons-up-down`，展开时不再旋转。

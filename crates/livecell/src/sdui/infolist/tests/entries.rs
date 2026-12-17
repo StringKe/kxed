@@ -158,7 +158,7 @@ fn number_entries_format_amounts_like_the_number_column() {
     assert!(html.contains(">4.3 kg<"), "{html}");
     assert!(html.contains("&lt;n/a&gt;"), "{html}");
     assert!(
-        html.contains("<span class=\"kxed-infolist-placeholder\">-</span>"),
+        html.contains("<span class=\"kxed-infolist-placeholder\">—</span>"),
         "{html}"
     );
 }

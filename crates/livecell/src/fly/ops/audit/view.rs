@@ -1,6 +1,7 @@
 use super::labels::{kind_label_key, localized_action, localized_entity};
 use crate::fly::i18n::{builtin, msg};
 use crate::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn};
+use crate::sdui::display::EMPTY_TEXT;
 use crate::sdui::{
     cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, DateRangeFilter,
     FilterOption, Infolist, SelectFilter, Table, TableState, TextColumn, TextEntry, TextFilter,
@@ -150,7 +151,7 @@ pub(super) fn build_table(
             }
         })
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
-        .placeholder("-")
+        .placeholder(EMPTY_TEXT)
         .nowrap();
 
     let mut table = Table::make(state)
@@ -170,7 +171,7 @@ pub(super) fn build_table(
             .format_state_using(|ctx: &ClosureCtx<'_>| {
                 let raw = cell_text(ctx.get("tenant_id"));
                 if raw.is_empty() {
-                    "-".to_owned()
+                    EMPTY_TEXT.to_owned()
                 } else if raw == "default" {
                     builtin().text(ctx, "fly-audit-log-tenant-default")
                 } else {
@@ -191,7 +192,7 @@ pub(super) fn build_table(
 
 fn append_extra_column(table: Table, extra: &AuditLogExtraColumn) -> Table {
     let field = format!("extras.{}", extra.key());
-    let placeholder = extra.placeholder_text().unwrap_or("-").to_owned();
+    let placeholder = extra.placeholder_text().unwrap_or(EMPTY_TEXT).to_owned();
     match extra.kind() {
         AuditExtraColumnKind::Text => {
             let column = TextColumn::make(field)
@@ -264,7 +265,7 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
                         cell_text(ctx.get("subject_id"))
                     }
                 })
-                .placeholder("-"),
+                .placeholder(EMPTY_TEXT),
         )
         .entry(
             TextEntry::make("action")
@@ -298,7 +299,7 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
             TextEntry::make("request_id")
                 .label(msg("fly-audit-log-request-id"))
                 .copyable()
-                .placeholder("-"),
+                .placeholder(EMPTY_TEXT),
         )
         .entry(
             TextEntry::make("tenant_id")
@@ -306,14 +307,14 @@ pub(super) fn summary_infolist(record: &Value) -> Infolist {
                 .format_state_using(|ctx: &ClosureCtx<'_>| {
                     let raw = cell_text(ctx.get("tenant_id"));
                     if raw.is_empty() {
-                        "-".to_owned()
+                        EMPTY_TEXT.to_owned()
                     } else if raw == "default" {
                         builtin().text(ctx, "fly-audit-log-tenant-default")
                     } else {
                         raw
                     }
                 })
-                .placeholder("-"),
+                .placeholder(EMPTY_TEXT),
         )
 }
 

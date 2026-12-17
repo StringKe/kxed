@@ -1,4 +1,4 @@
-//! NumberFormatter：千分位、小数位与前后缀的服务端数字格式化。不接触浏览器 locale，同一取值在各处显示一致；非有限数写成占位横线。
+//! NumberFormatter：千分位、小数位与前后缀的服务端数字格式化。不接触浏览器 locale，同一取值在各处显示一致；非有限数写成空值占位「—」。
 
 use super::display_style;
 use crate::sdui::i18n::{I18n, Locale};
@@ -153,7 +153,7 @@ impl NumberFormatter {
 
 number_format_builders!(NumberFormatter);
 
-/// 千分位与小数位格式化，独立于组件供表格列与 infolist entry 直接调用。非有限数写成 `-`，不把 `NaN` 或 `inf` 交给最终用户。
+/// 千分位与小数位格式化，独立于组件供表格列与 infolist entry 直接调用。非有限数写成空值占位「—」，不把 `NaN` 或 `inf` 交给最终用户。
 pub fn format_number(
     value: f64,
     precision: Option<u8>,
@@ -161,7 +161,7 @@ pub fn format_number(
     decimal_separator: &str,
 ) -> String {
     if !value.is_finite() {
-        return "-".to_string();
+        return super::EMPTY_TEXT.to_string();
     }
     let raw = match precision {
         Some(precision) => format!("{:.*}", usize::from(precision), value),
@@ -183,7 +183,7 @@ pub fn format_number(
     text
 }
 
-/// `viewer_locale()` 打开后的数值文本：数字按页面语言分组并写小数点；币种是 ISO 4217 代码时整段按该语言的货币格式输出，小数位取币种的标准位数，不是代码（如 `¥`）时把它按 `currency_text` 拼在本地化数字前。非有限数写成 `-`。
+/// `viewer_locale()` 打开后的数值文本：数字按页面语言分组并写小数点；币种是 ISO 4217 代码时整段按该语言的货币格式输出，小数位取币种的标准位数，不是代码（如 `¥`）时把它按 `currency_text` 拼在本地化数字前。非有限数写成空值占位「—」。
 pub(crate) fn viewer_locale_text(
     locale: &Locale,
     value: f64,
@@ -191,7 +191,7 @@ pub(crate) fn viewer_locale_text(
     currency: Option<&str>,
 ) -> String {
     if !value.is_finite() {
-        return "-".to_string();
+        return super::EMPTY_TEXT.to_string();
     }
     let number = || I18n::format_number(locale, value, precision);
     match currency {
@@ -201,9 +201,9 @@ pub(crate) fn viewer_locale_text(
     }
 }
 
-/// 给 `format_number` 的结果加货币符号：负号在符号前（`-¥345.00`、`-USD 12.50`），与 zh-CN、en-US 的 `Intl.NumberFormat` 和财务报表一致；舍入成零的负数不带负号，非有限数的占位横线原样返回。
+/// 给 `format_number` 的结果加货币符号：负号在符号前（`-¥345.00`、`-USD 12.50`），与 zh-CN、en-US 的 `Intl.NumberFormat` 和财务报表一致；舍入成零的负数不带负号，非有限数的空值占位原样返回。
 pub(crate) fn currency_text(number: &str, symbol: &str) -> String {
-    if number == "-" {
+    if number == super::EMPTY_TEXT {
         return number.to_string();
     }
     match number.strip_prefix('-') {

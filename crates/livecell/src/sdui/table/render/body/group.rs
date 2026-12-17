@@ -63,7 +63,7 @@ mod tests {
             &table.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None)),
         );
         assert!(
-            zh_html.contains("<span class=\"kxed-cell-empty\">-</span>"),
+            zh_html.contains("<span class=\"kxed-cell-empty\">—</span>"),
             "{zh_html}"
         );
         assert!(zh_html.contains("scope=\"colgroup\">是</th>"), "{zh_html}");

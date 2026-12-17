@@ -16,8 +16,8 @@ fn grouping_precision_and_sign_follow_the_declared_separators() {
 
 #[test]
 fn non_finite_values_render_as_a_placeholder() {
-    assert_eq!(format_number(f64::NAN, None, ",", "."), "-");
-    assert_eq!(format_number(f64::INFINITY, Some(2), ",", "."), "-");
+    assert_eq!(format_number(f64::NAN, None, ",", "."), "—");
+    assert_eq!(format_number(f64::INFINITY, Some(2), ",", "."), "—");
 }
 
 #[test]
@@ -42,7 +42,7 @@ fn currency_puts_the_minus_sign_before_the_symbol() {
         (-12.5, "USD ", "-USD 12.50"),
         (345.0, "¥", "¥345.00"),
         (-0.001, "¥", "¥0.00"),
-        (f64::NAN, "¥", "-"),
+        (f64::NAN, "¥", "—"),
     ] {
         let html = NumberFormatter::make(value)
             .currency(symbol)

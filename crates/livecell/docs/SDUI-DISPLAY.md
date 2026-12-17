@@ -87,9 +87,9 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `TextBlock::make(text)` | 排版文本，默认 `<p>`，文本转义。`size(Size)`（`Xs` 到 `Xl`，默认 `Md`）、`weight(TextWeight::Regular/Medium/Bold)`、`dimmed()` 次要色、`span()` 改行内、`truncate()` 单行省略，全部走 token，自定义页面不必写内联样式 |
 | `MoneyValue::make(value)` | 独立金额文本，`value` 是最小货币单位整数或数字字符串，格式化与表格 `MoneyColumn`、`MoneyEntry` 一致：`currency(Currency)`、`signed()`、`colored()`；无法解析时显示 `EmptyValue` |
 | `MoneyValue::decimal(amount, code)` | `amount` 是已格式化的十进制字符串（如 `"1234.50"`），`code` 是币种代码字符串，其余 builder 同上。代码不合法或无法识别时不报错，按两位小数输出数字并在后面带上转义后的原代码（标记带 `data-kxed-money-unknown-currency`） |
-| `EmptyValue::make()` | 淡色「-」（ASCII 短横线，全库统一的空值占位），表示这里没有值，与表格空单元格同一份标记 |
+| `EmptyValue::make()` | 淡色「—」（破折号，全库统一的空值占位，与负号区分），表示这里没有值，与表格空单元格同一份标记 |
 | `Table::static_rows(name, rows)` | 只读静态表：行在渲染时一次给定（`serde_json::Value`），不必持有 `TableState`，无事件；排序、分页、筛选仍用 `Table::make` 加数据源 |
-| `NumberFormatter::make(value)` | 服务端数值格式化（底层同 `format_number`），支持 `precision`、`group_separator`、`decimal_separator`、`prefix`、`suffix` 与 `currency(symbol)`，非有限数显示 `-` |
+| `NumberFormatter::make(value)` | 服务端数值格式化（底层同 `format_number`），支持 `precision`、`group_separator`、`decimal_separator`、`prefix`、`suffix` 与 `currency(symbol)`，非有限数显示空值占位「—」 |
 
 ### Card
 

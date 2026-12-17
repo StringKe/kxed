@@ -3,8 +3,8 @@
 use super::display_style;
 use crate::sdui::{push_style, RenderSink};
 
-/// 全库唯一的默认空值占位：ASCII 短横线，各处默认值与测试都引用它。
-pub(crate) const EMPTY_TEXT: &str = "-";
+/// 全库唯一的默认空值占位：破折号「—」，与负号「-」区分开；各处默认值与测试都引用它。
+pub(crate) const EMPTY_TEXT: &str = "\u{2014}";
 
 /// 写出淡色占位 span 并登记样式；`text` 是占位文字。
 pub(crate) fn render_empty(text: &str, sink: &mut RenderSink<'_>) {

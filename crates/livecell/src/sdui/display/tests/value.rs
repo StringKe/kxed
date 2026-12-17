@@ -88,6 +88,6 @@ fn empty_value_renders_the_muted_dash_and_its_stylesheet() {
     let (html, assets) = rendered(&EmptyValue::make());
     assert!(html.contains("class=\"kxed-cell-empty\""), "{html}");
     let bare = html.replace("<!--kx:t-->", "").replace("<!--/kx:t-->", "");
-    assert!(bare.contains("kxed-cell-empty\">-</span>"), "{html}");
+    assert!(bare.contains("kxed-cell-empty\">—</span>"), "{html}");
     assert!(assets.contains("data-display.css"), "{assets}");
 }

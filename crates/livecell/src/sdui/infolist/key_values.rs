@@ -104,7 +104,7 @@ mod tests {
         );
         assert!(
             zh_html.contains(
-                "<dt>note</dt><dd><span class=\"kxed-infolist-placeholder\">-</span></dd>"
+                "<dt>note</dt><dd><span class=\"kxed-infolist-placeholder\">—</span></dd>"
             ),
             "{zh_html}"
         );

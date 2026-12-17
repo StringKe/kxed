@@ -74,7 +74,7 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
     ));
     assert!(html.contains(">2026-09-05 11:22:33 UTC</time>"), "{html}");
     assert_eq!(
-        html.matches("<span class=\"kxed-cell-empty\">-</span></td>")
+        html.matches("<span class=\"kxed-cell-empty\">—</span></td>")
             .count(),
         2,
         "{html}"
