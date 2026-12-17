@@ -4,7 +4,9 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
-const sheets = ['tokens', 'motion', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-view']
+const sheets = ['tokens', 'motion', 'livecell', 'components', 'surface', 'buttons', 'panel', 'tables', 'table-view', 'table-stack']
+const DESKTOP = { width: 1440, height: 900 }
+const PHONE = { width: 390, height: 844 }
 let browser
 
 beforeAll(async () => {
@@ -15,15 +17,121 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('sticky_header 的表头随页面滚动停在偏移处', async () => {
-  const rows = Array.from({ length: 60 }, (_, i) => `<tr class="kxed-table-row"><td class="kxed-table-cell">row ${i}</td></tr>`).join('')
-  const body = `<div class="kxed-table-scroll"><table class="kxed-table" data-sticky-page style="--kxed-table-sticky-top:56px"><thead class="kxed-table-head"><tr class="kxed-table-row"><th class="kxed-table-header-cell" id="h">Name</th></tr></thead><tbody class="kxed-table-body">${rows}</tbody></table></div>`
-  const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 900, height: 600 } })
+// Panel 顶栏下的宽表：横向滚动区，首列 fixed_start()，末列 fixed_actions()。首列在 DOM 最前，交汇格要靠层级压住滑过的表头格与表体固定格。
+function panelPage({ sticky = true, offset = '', stack = false } = {}) {
+  const start = 'kxed-table-fixed-start kxed-table-fixed-start-edge" data-pin="start'
+  const pin = 'kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end'
+  const head = Array.from({ length: 8 }, (_, i) => `<th class="kxed-table-header-cell" style="min-width:14rem">Col ${i}</th>`).join('')
+  const cells = (r) => Array.from({ length: 8 }, (_, i) => `<td class="kxed-table-cell">r${r} c${i}</td>`).join('')
+  const rows = Array.from({ length: 80 }, (_, r) => `<tr class="kxed-table-row"><td class="kxed-table-cell ${start}">#${r}</td>${cells(r)}<td class="kxed-table-cell ${pin}">Edit</td></tr>`).join('')
+  const flags = `${sticky ? ' data-sticky-page' : ''}${stack ? ' data-stack="narrow"' : ''}${offset ? ` style="--kxed-table-sticky-top:${offset}"` : ''}`
+  const table = `<table class="kxed-table"${flags}><thead class="kxed-table-head"><tr class="kxed-table-row"><th class="kxed-table-header-cell ${start}" id="key">Key</th>${head}<th class="kxed-table-header-cell ${pin}" id="ops">Actions</th></tr></thead><tbody class="kxed-table-body">${rows}</tbody></table>`
+  return `<div class="kxed-panel"><aside class="kxed-panel-sidebar"></aside><div class="kxed-panel-main"><header class="kxed-panel-topbar" id="topbar">Top</header><div class="kxed-table-wrap"><div class="kxed-table-scroll" data-overflow="auto" tabindex="0">${table}</div></div></div></div>`
+}
+
+async function open(viewport, options) {
+  return openPage(browser, panelPage(options), { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport })
+}
+
+const firstHeadCell = (page) => page.locator('.kxed-table-head th').first()
+
+for (const [name, viewport] of [
+  ['desktop', DESKTOP],
+  ['phone', PHONE],
+]) {
+  test(`sticky_header 的表头在横向滚动区里也随页面滚动吸在顶栏下沿（${name}）`, async () => {
+    const opened = await open(viewport)
+    try {
+      const { page } = opened
+      assert.ok(await page.locator('.kxed-table-scroll').evaluate((el) => el.scrollWidth > el.clientWidth), '表格应当横向溢出')
+      await page.evaluate(() => window.scrollTo(0, 1200))
+      const topbar = await page.locator('#topbar').evaluate((el) => el.getBoundingClientRect().bottom)
+      const top = await firstHeadCell(page).evaluate((el) => el.getBoundingClientRect().top)
+      assert.ok(topbar > 0, `顶栏应当吸顶：${topbar}`)
+      assert.equal(Math.round(top), Math.round(topbar))
+      // 顶栏压在表头之上：顶栏中点命中顶栏而不是表头格。
+      const hit = await page.evaluate(() => {
+        const bar = document.getElementById('topbar').getBoundingClientRect()
+        return document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2)?.closest('#topbar') !== null
+      })
+      assert.ok(hit, '顶栏应当盖住表头')
+    } finally {
+      await opened.close()
+    }
+  })
+}
+
+test('sticky_header_offset 改写吸顶距离', async () => {
+  const opened = await open(DESKTOP, { offset: '100px' })
   try {
-    await opened.page.evaluate(() => window.scrollTo(0, 800))
-    const top = await opened.page.locator('#h').evaluate((el) => el.getBoundingClientRect().top)
-    assert.equal(Math.round(top), 56)
+    await opened.page.evaluate(() => window.scrollTo(0, 1200))
+    assert.equal(Math.round(await firstHeadCell(opened.page).evaluate((el) => el.getBoundingClientRect().top)), 100)
   } finally {
     await opened.close()
+  }
+})
+
+test('吸顶后横向滚动，表头与表体逐列对齐，固定操作列表头格压在交汇处', async () => {
+  const opened = await open(DESKTOP)
+  try {
+    const { page } = opened
+    await page.evaluate(() => window.scrollTo(0, 1200))
+    await page.locator('.kxed-table-scroll').evaluate((el) => {
+      el.scrollLeft = 500
+    })
+    const columns = await page.evaluate(() => {
+      const head = [...document.querySelectorAll('.kxed-table-head th')]
+      const body = [...document.querySelector('.kxed-table-body tr').children]
+      return head.map((th, i) => [th.getBoundingClientRect(), body[i].getBoundingClientRect()].map((r) => [Math.round(r.left), Math.round(r.width)]))
+    })
+    for (const [i, [head, body]] of columns.entries()) assert.deepEqual(head, body, `第 ${i} 列表头与表体错位`)
+    const intersection = await page.evaluate(() => {
+      const scroll = document.querySelector('.kxed-table-scroll').getBoundingClientRect()
+      const visible = (cell) => {
+        const box = cell.getBoundingClientRect()
+        return [0.1, 0.5, 0.9].every((x) => document.elementFromPoint(box.left + box.width * x, box.top + box.height / 2)?.closest('th') === cell)
+      }
+      const key = document.getElementById('key')
+      const ops = document.getElementById('ops')
+      return {
+        stuckLeft: Math.round(key.getBoundingClientRect().left - scroll.left),
+        stuckRight: Math.round(scroll.right - ops.getBoundingClientRect().right),
+        tops: [key, ops].map((cell) => Math.round(cell.getBoundingClientRect().top)),
+        bar: Math.round(document.getElementById('topbar').getBoundingClientRect().bottom),
+        visible: [visible(key), visible(ops)],
+      }
+    })
+    assert.ok(intersection.stuckLeft >= 0 && intersection.stuckLeft < 4, `首列应贴滚动区左缘：${intersection.stuckLeft}`)
+    assert.ok(intersection.stuckRight >= 0 && intersection.stuckRight < 24, `操作列应贴滚动区右缘：${intersection.stuckRight}`)
+    assert.deepEqual(intersection.tops, [intersection.bar, intersection.bar])
+    assert.deepEqual(intersection.visible, [true, true], '交汇处的固定列表头格被滑过的表头格或固定列单元格压住')
+  } finally {
+    await opened.close()
+  }
+})
+
+test('未开启 sticky_header 时横向滚动表格的表头随页面滚走', async () => {
+  const opened = await open(DESKTOP, { sticky: false })
+  try {
+    await opened.page.evaluate(() => window.scrollTo(0, 1200))
+    assert.ok((await firstHeadCell(opened.page).evaluate((el) => el.getBoundingClientRect().bottom)) < 0)
+  } finally {
+    await opened.close()
+  }
+})
+
+test('窄屏堆叠成卡片时排序链接条不吸顶，宽屏照常吸顶', async () => {
+  for (const [viewport, stuck] of [
+    [PHONE, false],
+    [DESKTOP, true],
+  ]) {
+    const opened = await open(viewport, { stack: true })
+    try {
+      await opened.page.evaluate(() => window.scrollTo(0, 1200))
+      const head = await opened.page.locator('.kxed-table-head').evaluate((el) => el.getBoundingClientRect().bottom)
+      assert.equal(head > 0, stuck, `${viewport.width}px 下表头底边 ${head}`)
+    } finally {
+      await opened.close()
+    }
   }
 })

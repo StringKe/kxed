@@ -55,21 +55,28 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 }
 .kxed-table[data-sticky-head] > .kxed-table-head > tr + tr .kxed-table-header-cell { top: var(--kxed-head-row-1-height, 0px); }
 
-/* sticky_header()：表格不在自己的滚动区里时，表头随页面滚动吸顶；偏移默认 0，可由 sticky_header_offset() 改写。写在 Panel 规则之前，Panel 内仍以顶栏高度为默认偏移。 */
-.kxed-table-scroll:not([data-overflow="auto"]) > .kxed-table[data-sticky-page] > .kxed-table-head .kxed-table-header-cell {
-  position: sticky;
-  top: var(--kxed-table-sticky-top, 0px);
-  z-index: calc(var(--kxed-z-sticky) + 2);
-  background: var(--kxed-table-head-bg);
-}
-
-/* Panel 里没有自己滚动区的表格，表头随页面滚动吸在顶栏下沿；窄屏表格自带横向滚动区，吸顶对页面滚动不起作用，不在此列。 */
-@media (min-width: 48rem) {
-  .kxed-panel .kxed-table-scroll:not([data-overflow="auto"]) > .kxed-table > .kxed-table-head .kxed-table-header-cell {
+/* 表头随页面吸顶靠单轴滚动容器：滚动区 overflow-x: auto 配 overflow-y: clip 时只在横向成为滚动容器，表头越过它贴住页面，固定列仍贴滚动区左右。不支持的浏览器把滚动区当纵向滚动容器，top 偏移会把表头压到首行上，所以整段只在支持时生效，否则表头随页面滚走。 */
+@supports named-feature(single-axis-scroll-container) {
+  /* sticky_header()：偏移默认 0，Panel 内默认顶栏高度，可由 sticky_header_offset() 改写；设了 max_height 的表格在自己的滚动区里吸顶。整个 thead 纵向吸顶、单元格只管横向固定：多行表头一起走，窄屏固定列退回正常流时表头格也不掉队，交汇格的层级在 thead 内照旧。 */
+  .kxed-table[data-sticky-page]:not([data-sticky-head]) > .kxed-table-head {
     position: sticky;
-    top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
+    top: var(--kxed-table-sticky-top, 0px);
     z-index: calc(var(--kxed-z-sticky) + 2);
-    background: var(--kxed-table-head-bg);
+  }
+  .kxed-panel .kxed-table[data-sticky-page]:not([data-sticky-head]) > .kxed-table-head { top: var(--kxed-table-sticky-top, var(--kxed-topbar-height)); }
+  /* 窄屏堆叠成卡片时表头只剩一排排序链接，不是列头，不吸顶。 */
+  @media (max-width: 40rem) {
+    .kxed-table[data-sticky-page][data-stack="narrow"] > .kxed-table-head { position: static; }
+  }
+
+  /* Panel 里没有横向滚动区的表格默认吸在顶栏下沿；窄屏不吸顶，留给 sticky_header() 显式开启。 */
+  @media (min-width: 48rem) {
+    .kxed-panel .kxed-table-scroll:not([data-overflow="auto"]) > .kxed-table > .kxed-table-head .kxed-table-header-cell {
+      position: sticky;
+      top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
+      z-index: calc(var(--kxed-z-sticky) + 2);
+      background: var(--kxed-table-head-bg);
+    }
   }
 }
 

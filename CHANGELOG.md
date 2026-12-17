@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **横向滚动的表格也能随页面滚动吸顶表头（`kxed-livecell`：`sdui::table`）**。`Table::sticky_header()` 现在对 `scroll_x`、`min_width`、固定列与窄屏溢出的表格同样生效：表头整体贴在页面顶部，Panel 内缺省停在顶栏下沿（`--kxed-topbar-height`），`sticky_header_offset(css)` 可改写；横向滚动时表头与表体逐列对齐，固定列表头格压在交汇处，窄屏固定列退回正常流时表头照样吸顶。默认仍关闭，`max_height` 表格仍在自己的滚动区里吸顶，`stacked_on_narrow()` 转成卡片后不吸顶。页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`），不支持的浏览器里表头随页面滚走；Panel 默认吸顶也收进同一条件，不再在这类浏览器里把表头按顶栏高度下推、压住首行。
 - **`Popconfirm` 可指定面板宽度（`kxed-livecell`：`sdui::overlay`）**。新增 `Popconfirm::width("20rem")`，只放行数字加单位的 CSS 长度，设置后不再受默认最小宽度约束。
 - **`Group` 可带悬停说明与最大宽度（`kxed-livecell`：`sdui::layouts`）**。新增 `Group::title(text)` 输出 `title` 属性，`Group::max_width("24rem")` 写入 `max-width`，只放行数字加单位的 CSS 长度。
 - **`Image` 放行 `data:image/` 地址（`kxed-livecell`：`sdui::media`、`url`）**。新增 `url::is_safe_img_src`，`Image` 的 `src` 在 `is_safe_href` 之外放行 `data:image/`（含 SVG），其他 `data:` 仍拒绝；应用 CSP 须允许 `img-src data:`。

@@ -199,13 +199,14 @@ impl Table {
         self
     }
 
-    /// 表头随页面滚动吸顶（对应 Mantine 的 `stickyHeader`）。表格不在自己的滚动区里时才生效，设了 `max_height`、`scroll_x` 或固定列的表格由滚动区自己吸顶。
+    /// 表头随页面滚动吸顶，默认关闭。横向滚动与固定列照常可用；设了 `max_height` 的表格在自己的滚动区里吸顶，不跟页面。
+    /// 依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`），不支持时表头随页面滚走。
     pub fn sticky_header(mut self) -> Self {
         self.view.sticky_header = true;
         self
     }
 
-    /// 页面滚动吸顶时表头距视口顶部的距离（对应 Mantine 的 `stickyHeaderOffset`），例如固定顶栏的高度；缺省 0。
+    /// 页面滚动吸顶时表头距视口顶部的距离，例如固定页头的高度；缺省 0，Panel 内缺省为顶栏高度 `--kxed-topbar-height`。
     pub fn sticky_header_offset(mut self, offset: impl Into<String>) -> Self {
         self.view.sticky_header_offset = Some(offset.into());
         self

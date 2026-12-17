@@ -122,6 +122,7 @@ impl ResourceContract for Shipments {
             .search_placeholder("Reference, customer or tracking number")
             .filter_bar(filters::bar())
             .fixed_actions("9rem")
+            .sticky_header()
             .column(
                 TextColumn::make("reference")
                     .label("Reference")

@@ -290,7 +290,7 @@ fn feed(source: SharedRecordSource) {
 
 - **区域顺序与吸顶**
   - 自上而下依次为查询表单、工具条（起始侧 `kxed-table-toolbar-search` 放搜索与筛选，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置）、生效筛选条、批量操作条、表格（带键盘可聚焦横向滚动区，由 `caption` 提供可访问名）与分页条。
-  - Panel 内无自带纵向滚动的表格在 48rem 以上自动将表头吸顶于顶栏下方。
+  - Panel 内未设 `scroll_x`、`min_width`、`max_height` 与固定列的表格在 48rem 以上自动将表头吸顶于顶栏下方；横向滚动的表格与窄屏用 `sticky_header()` 开启，`max_height` 表格在自己的滚动区里吸顶。
 - **顶部筛选标签**
   - `Table::filter_tabs(FilterTabs)` 渲染标签栏，`TableState::declare_tabs` 登记标签键与附加筛选（每次登记整体替换，标签组可动态生成）。
   - 切换标签写 URL 的 `tab` 并重置分页，默认保留当前筛选。
@@ -307,7 +307,8 @@ fn feed(source: SharedRecordSource) {
 - **固定列与滚动**
   - `fixed_start()`、`fixed_end()` 固定首尾数值宽度列，`fixed_actions(width)` 固定操作列（关键字宽度由 runtime 测量 `data-kxed-table-actions` 写入 `--kxed-table-actions-width`）。
   - `scroll_x(min_width)` 与 `max_height(height)` 控制横纵滚动，大数据集走服务端分页。横向滚动条是细条，颜色随主题。
-  - `sticky_header()` 让表头随页面滚动吸顶，`sticky_header_offset(css)` 指定距视口顶部的距离（缺省 0，Panel 内缺省为顶栏高度）。只在表格不在自己的滚动区里时生效：设了 `max_height`、`scroll_x` 或固定列的表格由滚动区自己吸顶。
+  - `sticky_header()` 让表头随页面滚动吸顶（默认关闭），`sticky_header_offset(css)` 指定距视口顶部的距离（缺省 0，Panel 内缺省为顶栏高度 `--kxed-topbar-height`，表头停在顶栏下沿）。横向滚动区（`scroll_x`、固定列、窄屏溢出）里同样生效：整个表头纵向贴住页面，横向随表体滚动并逐列对齐，固定列表头格压在滑过的表头格与表体固定格之上，顶栏压在表头之上。设了 `max_height` 的表格仍在自己的滚动区里吸顶；`stacked_on_narrow()` 的表格在 40rem 以下转成卡片后，排序链接条不吸顶。
+  - 页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`）；不支持的浏览器里表头随页面滚走，Panel 的默认吸顶同样只在支持时生效。
   - 列设置与筛选面板的开合只存在浏览器里，勾选列后的重绘不会收起面板。
   - 表格比容器宽时，末端固定列在初始位置盖住它下面的内容列，固定列左缘出现阴影提示后面还有内容，向右滚动即可完整看到被盖的列；Tab 键聚焦到被盖住的控件时滚动区自动滚开，不让焦点留在固定列下面。
 
