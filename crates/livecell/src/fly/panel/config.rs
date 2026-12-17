@@ -99,6 +99,12 @@ impl Panel {
         self
     }
 
+    /// 侧栏导航分组一直展开，分组标题不带折叠箭头。分组少、条目短的后台用它省掉一层交互。
+    pub fn without_collapsible_groups(mut self) -> Self {
+        self.shared.collapsible_groups = false;
+        self
+    }
+
     /// 配置 Panel 级主题（品牌主色派生 CSS 变量、圆角、默认明暗模式与自定义 token）；
     /// 自动通过 `<head>` 注入变量块，并可通过 `current_theme()` 同步到 `page::Layout::theme`。
     pub fn theme(mut self, theme: PanelTheme) -> Self {

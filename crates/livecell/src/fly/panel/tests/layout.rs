@@ -160,3 +160,27 @@ async fn layout_switches_reach_the_shell_and_tabs_are_scoped_to_the_panel() {
         "{html}"
     );
 }
+
+/// 分组默认可折叠；`without_collapsible_groups` 之后分组一直展开，不挂折叠组件。
+#[tokio::test]
+async fn navigation_groups_collapse_unless_the_panel_turns_it_off() {
+    let collapsible = html(&grouped(None), "/admin/work").await;
+    assert!(
+        aside(&collapsible).contains("kxedNavGroup()"),
+        "{collapsible}"
+    );
+
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+        .without_collapsible_groups()
+        .page("work", "Workbench", counter)
+        .group(Label::new(|_| "Content"), |panel| {
+            panel.page("drafts", "Drafts", counter)
+        })
+        .register(&runtime)
+        .unwrap();
+    let fixed = html(&runtime, "/admin/work").await;
+    let sidebar = aside(&fixed);
+    assert!(sidebar.contains("Content"), "{sidebar}");
+    assert!(!sidebar.contains("kxedNavGroup()"), "{sidebar}");
+}

@@ -78,9 +78,10 @@ pub(super) fn bind_with<'a>(
             return NavigationGroup::ungrouped().items(items);
         };
         let label = &shared.groups[index];
-        let mut declared = NavigationGroup::make(label.text(language))
-            .key(group_key(index))
-            .collapsible();
+        let mut declared = NavigationGroup::make(label.text(language)).key(group_key(index));
+        if shared.collapsible_groups {
+            declared = declared.collapsible();
+        }
         if let Some(icon) = &label.icon {
             declared = declared.icon(icon.clone());
         }

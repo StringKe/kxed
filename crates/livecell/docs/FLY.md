@@ -28,6 +28,7 @@
 | `group(label, \|panel\| ..)` | 将闭包内注册的页面归入同一导航分组。`side` / `top` 下渲染分组标题，`mix` 下作为顶栏一级入口 |
 | `skeleton(RouteSkeleton)` | 紧接自定义页面注册后调用，声明站内跳转时的骨架屏形状（`Dashboard`、`TabbedForm`、`Detail`。Resource 与 `dashboard` 自动声明） |
 | `layout(Layout)` | 固定面板外壳布局：默认 `Layout::side()`，可选 `top()`、`mix()`，支持 `.collapsed_sidebar()`、`.without_fixed_header()`、`.tabs_bar()` 与 `.width(ContentWidth)` |
+| `without_collapsible_groups()` | 侧栏导航分组一直展开，分组标题不带折叠箭头；默认可折叠 |
 | `tenant_parameter("tenant")` | 强制所有页面路径携带该租户参数，并在挂载与交互时与可信 `Viewer::tenant()` 比对 |
 | `defaults(PanelDefaults)` | 集中设置全站表格密度、分页模式、每页条数、默认排序、文本自动 trim 与日期/时区偏好（见[全局默认值与默认排序](#全局默认值与默认排序)） |
 | `brand(..)` / `topbar_item(..)` / `without_account_menu()` | 配置品牌标识、在默认账户菜单前追加顶栏项（闭包接收 `TopbarCtx`，在 `render` 期纯同步组合），或关闭/重排默认账户菜单 |
