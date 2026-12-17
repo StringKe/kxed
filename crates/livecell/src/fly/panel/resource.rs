@@ -76,6 +76,7 @@ impl Panel {
             .account_links
             .as_ref()
             .map(|links| links.profile.clone());
+        self.last_entry_start = Some(self.shared.entries.len());
         for (kind, path) in [
             (PageKind::List, routes.index_pattern()),
             (PageKind::Create, routes.create_pattern()),
@@ -96,6 +97,7 @@ impl Panel {
                 cluster: None,
                 cluster_root: None,
                 has_inner_page: true,
+                clear_on_forbidden_event: false,
                 factory: Arc::new(move |ctx, _| {
                     let bound = routes.bind(ctx).ok_or_else(|| {
                         LiveError::not_found("Resource route parameter is missing")

@@ -94,15 +94,19 @@ impl PanelPage {
         );
         let content = context::scope_sync(&self.shared.defaults, &self.timezone, || {
             RenderedFragment::capture(|inner_sink| match self.inner.as_ref() {
-                None => inner_sink.render(wrap_error_page(
-                    ctx,
-                    ctx.render(
-                        ResultView::forbidden()
+                None => {
+                    let view = match &self.forbidden_subtitle {
+                        Some(text) => ResultView::forbidden()
+                            .page_heading()
+                            .subtitle(text.clone())
+                            .request_id(),
+                        None => ResultView::forbidden()
                             .page_heading()
                             .subtitle(crate::fly::i18n::msg(ACCESS_DENIED))
                             .request_id(),
-                    ),
-                )),
+                    };
+                    inner_sink.render(wrap_error_page(ctx, ctx.render(view)));
+                }
                 Some(inner) => inner.render(ctx, inner_sink),
             })
         });

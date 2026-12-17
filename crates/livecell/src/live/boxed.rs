@@ -16,6 +16,7 @@ trait ErasedLiveComponent: Send + 'static {
     fn status(&self) -> Option<u16>;
     fn head(&self) -> Vec<HeadTag>;
     fn push_transport(&self) -> Option<crate::PushTransport>;
+    fn should_clear_on_forbidden_event(&self) -> bool;
     fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
@@ -78,6 +79,10 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
 
     fn push_transport(&self) -> Option<crate::PushTransport> {
         LiveComponent::push_transport(self)
+    }
+
+    fn should_clear_on_forbidden_event(&self) -> bool {
+        LiveComponent::should_clear_on_forbidden_event(self)
     }
 
     fn event<'a>(
@@ -187,6 +192,10 @@ impl ComponentBox {
 
     pub fn push_transport(&self) -> Option<crate::PushTransport> {
         ErasedLiveComponent::push_transport(&*self.0)
+    }
+
+    pub fn should_clear_on_forbidden_event(&self) -> bool {
+        ErasedLiveComponent::should_clear_on_forbidden_event(&*self.0)
     }
 
     pub fn event<'a>(

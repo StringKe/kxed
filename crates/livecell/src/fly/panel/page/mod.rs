@@ -49,6 +49,8 @@ pub(super) struct PanelPage {
     missing: bool,
     catch_all: bool,
     has_inner_page: bool,
+    clear_on_forbidden_event: bool,
+    forbidden_subtitle: Option<String>,
 }
 
 impl PanelPage {
@@ -137,6 +139,7 @@ impl LiveComponent for PanelPage {
             self.inbox = Inbox::mount(source.clone(), ctx, limit).await;
         }
         self.missing = false;
+        self.forbidden_subtitle = None;
         let inner = self.inner.insert(context::scope_sync(
             &self.shared.defaults,
             &self.timezone,
@@ -214,17 +217,7 @@ impl LiveComponent for PanelPage {
             self.timezone = tz;
             return Ok(());
         }
-        match &mut self.inner {
-            Some(inner) => {
-                context::scope_async(
-                    self.shared.defaults.clone(),
-                    self.timezone.clone(),
-                    inner.event(event, ctx),
-                )
-                .await
-            }
-            None => Ok(()),
-        }
+        self.dispatch_inner_event(event, ctx).await
     }
 
     /// 明确拒绝时清空内层并返回 forbidden，runtime 据此摘除本页，停止向它推送渲染。

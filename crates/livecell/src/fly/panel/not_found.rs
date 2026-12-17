@@ -55,6 +55,7 @@ pub(super) fn entry(base: &str, entries: &[Entry]) -> Option<Entry> {
         cluster: None,
         cluster_root: None,
         has_inner_page: false,
+        clear_on_forbidden_event: false,
     })
 }
 

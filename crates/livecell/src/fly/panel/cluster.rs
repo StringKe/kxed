@@ -148,6 +148,12 @@ impl Cluster {
             .push(Box::new(move |panel| panel.page_schema(path, label, build)));
         self
     }
+
+    /// 为刚加入本 Cluster 的页面或资源开启事件拒权清空，语义同 [`Panel::clear_on_forbidden_event`]。
+    pub fn clear_on_forbidden_event(mut self) -> Self {
+        self.actions.push(Box::new(Panel::clear_on_forbidden_event));
+        self
+    }
 }
 
 impl Panel {
@@ -209,6 +215,7 @@ impl Panel {
             }
         }
         panel.shared.clusters[cluster_idx].items = nav_items;
+        panel.last_entry_start = (start < panel.shared.entries.len()).then_some(start);
         panel
     }
 

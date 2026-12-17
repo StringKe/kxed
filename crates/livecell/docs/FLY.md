@@ -27,6 +27,7 @@
 | `relation::<P>(pages)` | 在父资源 `P` 下挂载关联 CRUD 页面，侧栏保持高亮父资源条目（见[关联 CRUD 页面](#关联-crud-页面)） |
 | `group(label, \|panel\| ..)` | 将闭包内注册的页面归入同一导航分组。`side` / `top` 下渲染分组标题，`mix` 下作为顶栏一级入口 |
 | `skeleton(RouteSkeleton)` | 紧接自定义页面注册后调用，声明站内跳转时的骨架屏形状（`Dashboard`、`TabbedForm`、`Detail`。Resource 与 `dashboard` 自动声明） |
+| `clear_on_forbidden_event()` | 紧接页面、`resource`、`relation` 或 `cluster` 后调用（也可由组件覆写 `LiveComponent::should_clear_on_forbidden_event`）：内页事件返回 `LiveError::forbidden` 时清空内页并改渲染 `ResultView::forbidden`，同时保留拒绝回执与侧栏导航；默认关闭 |
 | `layout(Layout)` | 固定面板外壳布局：默认 `Layout::side()`，可选 `top()`、`mix()`，支持 `.collapsed_sidebar()`、`.without_fixed_header()`、`.tabs_bar()` 与 `.width(ContentWidth)`。`ContentWidth::Full` 下表单页缺省随内容区铺满，`.narrow_forms()` 让新建、编辑等表单页回到居中窄列（`--kxed-fly-form-width`），列表、详情与仪表盘照样铺满 |
 | `without_collapsible_groups()` | 侧栏导航分组一直展开，分组标题不带折叠箭头；默认可折叠 |
 | `tenant_parameter("tenant")` | 强制所有页面路径携带该租户参数，并在挂载与交互时与可信 `Viewer::tenant()` 比对 |
@@ -64,6 +65,7 @@
 | --- | --- |
 | 首次挂载被拒 | 返回 `LiveError::forbidden`（HTTP 403），不构造业务组件。整页打开时渲染无导航的 403 结果页（租户不匹配时引导去账户页切换租户，详见 [LIVECELL 组件错误](LIVECELL.md#组件错误)） |
 | 已挂载组件中途失权 | 立即清理业务组件。后续事件与只读查询全部拦截，不再调用业务处理器 |
+| 开启 `clear_on_forbidden_event` 的内页事件被拒 | 内页事件返回 `LiveError::forbidden` 时释放内层组件并改渲染 `ResultView::forbidden`，同时保留命令拒绝回执、审计与外层侧栏导航；未开启该选项的页面保持原组件渲染不变 |
 | 事件或查询时 `allows` 返回 `Err` | 当次操作报错中止，保留已挂载的业务组件，下次交互重新裁决 |
 | 挂载时 `allows_paths` 失败/超时，或列表可见性返回 `Failed` | 返回 `LiveError::unavailable`（带 `Retry-After` 的 HTTP 503），浏览器按暂时故障重试且不扣减重挂预算。单个 Resource 可见性超时或返回 `Denied` / `NotFound` / `Invalid` / `Conflict` 仅隐藏该导航项 |
 

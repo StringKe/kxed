@@ -85,3 +85,175 @@ async fn revoked_event_clears_content_without_dispatching() {
     assert!(rendered.contains("data-status=\\\"403\\\""), "{rendered}");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
+
+struct SitePage {
+    site_allowed: Arc<AtomicBool>,
+    drops: Arc<AtomicUsize>,
+    component_clear_flag: bool,
+}
+
+impl crate::sdui::LiveComponent for SitePage {
+    async fn event(
+        &mut self,
+        event: crate::sdui::ComponentEvent,
+        _: &mut crate::sdui::EventCtx<'_>,
+    ) -> crate::sdui::LiveResult {
+        if event.target == "bad_input" {
+            return Err(LiveError::invalid("invalid payload"));
+        }
+        if !self.site_allowed.load(Ordering::SeqCst) {
+            return Err(LiveError::forbidden("Site alpha revoked"));
+        }
+        Ok(())
+    }
+
+    fn should_clear_on_forbidden_event(&self) -> bool {
+        self.component_clear_flag
+    }
+
+    fn render(&self, _: crate::sdui::RenderCtx<'_>) -> impl crate::sdui::RenderSsr {
+        "Site alpha workbench"
+    }
+
+    async fn drop_component(&mut self) -> crate::sdui::LiveResult {
+        self.drops.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn default_inner_forbidden_event_keeps_component_and_receipt() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let site_allowed = Arc::new(AtomicBool::new(true));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let runtime = crate::sdui::LivecellRuntime::default();
+    super::Panel::new("admin", "/admin", access)
+        .page("site", "Site", {
+            let site_allowed = site_allowed.clone();
+            let drops = drops.clone();
+            move || SitePage {
+                site_allowed: site_allowed.clone(),
+                drops: drops.clone(),
+                component_clear_flag: false,
+            }
+        })
+        .register(&runtime)
+        .unwrap();
+
+    let mut page = runtime
+        .test("/admin/site", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    site_allowed.store(false, Ordering::SeqCst);
+    let result = page.call("save", []).await.unwrap();
+    let error = result
+        .error
+        .as_ref()
+        .expect("must preserve forbidden receipt");
+    assert_eq!(error.code, "component_forbidden");
+    assert_eq!(error.message, "Site alpha revoked");
+    let rendered = serde_json::to_string(&result.effects).unwrap();
+    assert!(
+        rendered.contains("Site alpha workbench"),
+        "default behavior must keep inner component: {rendered}"
+    );
+    assert_eq!(drops.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn page_option_clears_inner_to_forbidden_view_and_preserves_receipt_and_nav() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let site_allowed = Arc::new(AtomicBool::new(true));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let runtime = crate::sdui::LivecellRuntime::default();
+    super::Panel::new("admin", "/admin", access)
+        .page("site", "Site", {
+            let site_allowed = site_allowed.clone();
+            let drops = drops.clone();
+            move || SitePage {
+                site_allowed: site_allowed.clone(),
+                drops: drops.clone(),
+                component_clear_flag: false,
+            }
+        })
+        .clear_on_forbidden_event()
+        .page("other", "Other Page", || super::Counter {
+            calls: Arc::default(),
+            drops: Arc::default(),
+        })
+        .register(&runtime)
+        .unwrap();
+
+    let mut page = runtime
+        .test("/admin/site", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    // 非 Forbidden 错误不会清空内页。
+    let invalid = page.call("bad_input", []).await.unwrap();
+    assert_eq!(invalid.error.as_ref().unwrap().code, "component_invalid");
+    assert_eq!(drops.load(Ordering::SeqCst), 0);
+
+    // 中途撤权后再点一次：内页变为 ResultView::forbidden，拒绝回执与侧栏导航均保留。
+    site_allowed.store(false, Ordering::SeqCst);
+    let denied = page.call("save", []).await.unwrap();
+    let error = denied
+        .error
+        .as_ref()
+        .expect("must preserve forbidden receipt");
+    assert_eq!(error.code, "component_forbidden");
+    assert_eq!(error.message, "Site alpha revoked");
+    let rendered = serde_json::to_string(&denied.effects).unwrap();
+    assert!(!rendered.contains("Site alpha workbench"), "{rendered}");
+    assert!(rendered.contains("data-status=\\\"403\\\""), "{rendered}");
+    assert!(rendered.contains("Site alpha revoked"), "{rendered}");
+    assert!(
+        rendered.contains("Other Page"),
+        "shell navigation should remain accessible: {rendered}"
+    );
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+
+    // 清空后再次触发事件仍保持拒权回执且不恢复旧组件。
+    let follow_up = page.call("save", []).await.unwrap();
+    assert_eq!(
+        follow_up.error.as_ref().unwrap().code,
+        "component_forbidden"
+    );
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn component_option_clears_inner_to_forbidden_view_without_panel_flag() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let site_allowed = Arc::new(AtomicBool::new(true));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let runtime = crate::sdui::LivecellRuntime::default();
+    super::Panel::new("admin", "/admin", access)
+        .page("site", "Site", {
+            let site_allowed = site_allowed.clone();
+            let drops = drops.clone();
+            move || SitePage {
+                site_allowed: site_allowed.clone(),
+                drops: drops.clone(),
+                component_clear_flag: true,
+            }
+        })
+        .register(&runtime)
+        .unwrap();
+
+    let mut page = runtime
+        .test("/admin/site", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    site_allowed.store(false, Ordering::SeqCst);
+    let denied = page.call("save", []).await.unwrap();
+    let error = denied
+        .error
+        .as_ref()
+        .expect("must preserve forbidden receipt");
+    assert_eq!(error.code, "component_forbidden");
+    assert_eq!(error.message, "Site alpha revoked");
+    let rendered = serde_json::to_string(&denied.effects).unwrap();
+    assert!(!rendered.contains("Site alpha workbench"), "{rendered}");
+    assert!(rendered.contains("data-status=\\\"403\\\""), "{rendered}");
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+}

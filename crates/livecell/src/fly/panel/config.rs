@@ -200,6 +200,7 @@ impl Panel {
     {
         self.procedures
             .page(&routes::join(&self.base, path), &factory);
+        self.last_entry_start = Some(self.shared.entries.len());
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path),
             label: Some(label.into_label()),
@@ -211,6 +212,7 @@ impl Panel {
             cluster: None,
             cluster_root: None,
             has_inner_page: false,
+            clear_on_forbidden_event: false,
         });
         self
     }
@@ -223,6 +225,7 @@ impl Panel {
     {
         self.procedures
             .page(&routes::join(&self.base, path.as_ref()), &factory);
+        self.last_entry_start = Some(self.shared.entries.len());
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: None,
@@ -234,6 +237,7 @@ impl Panel {
             cluster: None,
             cluster_root: None,
             has_inner_page: false,
+            clear_on_forbidden_event: false,
         });
         self
     }

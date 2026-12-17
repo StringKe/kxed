@@ -55,6 +55,11 @@ pub trait LiveComponent: Send + 'static {
         None
     }
 
+    /// 内页事件返回 `LiveError::forbidden` 时，是否由外层 Fly `PanelPage` 清空本内页并改为渲染 `ResultView::forbidden`（默认 `false`）。
+    fn should_clear_on_forbidden_event(&self) -> bool {
+        false
+    }
+
     /// 只渲染的页面不必实现；浏览器发来的事件按未知 target 拒绝。
     fn event(
         &mut self,

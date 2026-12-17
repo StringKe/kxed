@@ -124,6 +124,23 @@ impl Panel {
         self
     }
 
+    /// 为刚注册的页面（`page`、`authorized_page`、`hidden_page`、`dashboard`、`page_schema`、`resource`、`relation` 或 `cluster`）
+    /// 开启事件拒权清空：内页事件返回 `LiveError::forbidden` 时清空内页、展示 `ResultView::forbidden`，同时保留拒绝回执。
+    pub fn clear_on_forbidden_event(mut self) -> Self {
+        let Some(start) = self.last_entry_start else {
+            tracing::warn!(
+                target: "kxed::livecell",
+                panel = %self.shared.id,
+                "Panel::clear_on_forbidden_event called before registering any page; option was ignored"
+            );
+            return self;
+        };
+        for entry in &mut self.shared.entries[start..] {
+            entry.clear_on_forbidden_event = true;
+        }
+        self
+    }
+
     /// 把 `entries` 里注册的导航条目归进一个分组：侧栏里是带标题的一段，`mix` 布局里是顶栏的一个一级入口。
     /// `label` 与 `page` 的名字同一种写法，可带图标；没有归组的条目在无标题的缺省组里。分组按第一次出现的位置排列。
     pub fn group(mut self, label: impl IntoLabel, entries: impl FnOnce(Self) -> Self) -> Self {

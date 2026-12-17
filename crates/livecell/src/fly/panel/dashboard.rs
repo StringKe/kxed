@@ -13,6 +13,7 @@ impl Panel {
     {
         let mut label = Label::new(|page| D::localized_label(page));
         label.icon = D::icon();
+        self.last_entry_start = Some(self.shared.entries.len());
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: Some(label),
@@ -27,6 +28,7 @@ impl Panel {
             cluster: None,
             cluster_root: None,
             has_inner_page: false,
+            clear_on_forbidden_event: false,
         });
         self
     }

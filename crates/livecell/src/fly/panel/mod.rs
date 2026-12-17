@@ -80,6 +80,8 @@ struct Entry {
     cluster_root: Option<String>,
     /// 内层页面是否自带 `ResourcePage` 壳（为 `true` 时由内层独占 `PageHook::PageStart/PageEnd`）。
     has_inner_page: bool,
+    /// 内页事件返回 `LiveError::forbidden` 时是否清空内页并展示 `ResultView::forbidden`（同时保留拒绝回执）。
+    clear_on_forbidden_event: bool,
 }
 
 struct Shared {
@@ -150,6 +152,8 @@ pub struct Panel {
     procedures: resource::ProcedureChecks,
     /// `group` 闭包里注册的条目归入的分组。
     group: Option<usize>,
+    /// 最近一次注册调用新增条目的起始下标，供 `.clear_on_forbidden_event()` 等链式页级开关定位整组页面。
+    last_entry_start: Option<usize>,
 }
 
 impl Panel {
@@ -206,6 +210,7 @@ impl Panel {
             invalid_relation: false,
             procedures: resource::ProcedureChecks::default(),
             group: None,
+            last_entry_start: None,
             base,
         }
     }

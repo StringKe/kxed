@@ -17,6 +17,13 @@ impl PanelPage {
         LiveError::forbidden(crate::fly::i18n::text(&self.language, ACCESS_DENIED, &[]))
     }
 
+    pub(super) fn denied_with_subtitle(&self) -> LiveError {
+        match &self.forbidden_subtitle {
+            Some(text) if !text.trim().is_empty() => LiveError::forbidden(text.clone()),
+            _ => self.denied(),
+        }
+    }
+
     pub(super) fn tenant_matches(&self, viewer: &Viewer) -> bool {
         self.shared.tenant_parameter.is_none()
             || self
@@ -39,12 +46,59 @@ impl PanelPage {
         self.search = None;
         self.inbox = None;
         self.missing = false;
+        self.forbidden_subtitle = None;
         let Some(inner) = &mut self.inner else {
             return Ok(());
         };
         let released = inner.drop_component().await;
         self.inner = None;
         released
+    }
+
+    /// 仅清空内层页面并记录拒绝文案，保留外层导航、搜索与通知，供内页事件拒权时切换为无权限视图。
+    pub(super) async fn clear_inner(&mut self, subtitle: Option<String>) -> LiveResult {
+        self.missing = false;
+        self.forbidden_subtitle = subtitle;
+        let Some(inner) = &mut self.inner else {
+            return Ok(());
+        };
+        let released = inner.drop_component().await;
+        self.inner = None;
+        released
+    }
+
+    pub(super) async fn dispatch_inner_event(
+        &mut self,
+        event: ComponentEvent,
+        ctx: &mut crate::sdui::EventCtx<'_>,
+    ) -> LiveResult {
+        let Some(inner) = &mut self.inner else {
+            return Err(self.denied_with_subtitle());
+        };
+        let should_clear = self.clear_on_forbidden_event || inner.should_clear_on_forbidden_event();
+        let outcome = scope_async(
+            self.shared.defaults.clone(),
+            self.timezone.clone(),
+            inner.event(event, ctx),
+        )
+        .await;
+        if let Err(ref error) = outcome {
+            if error.kind() == crate::sdui::LiveErrorKind::Forbidden && should_clear {
+                let msg = error.message().trim();
+                let subtitle = (!msg.is_empty()).then(|| msg.to_owned());
+                if let Err(drop_err) = self.clear_inner(subtitle).await {
+                    tracing::warn!(
+                        target: "kxed::livecell",
+                        panel = %self.shared.id,
+                        path = %self.path,
+                        error = %drop_err,
+                        "failed to drop inner page after forbidden event"
+                    );
+                }
+                ctx.render_page();
+            }
+        }
+        outcome
     }
 }
 
@@ -129,10 +183,13 @@ impl super::PanelPage {
         cluster: Option<usize>,
         catch_all: bool,
         has_inner_page: bool,
+        clear_on_forbidden_event: bool,
     ) -> Self {
         Self {
             catch_all,
             has_inner_page,
+            clear_on_forbidden_event,
+            forbidden_subtitle: None,
             shared,
             factory,
             crumb,

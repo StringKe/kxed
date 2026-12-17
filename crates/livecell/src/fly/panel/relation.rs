@@ -16,6 +16,7 @@ impl Panel {
         // 父参数写错在 register 时报 InvalidPath；这里先记下，避免 builder 链中途返回 Result。
         match pages.pages() {
             Ok(entries) => {
+                self.last_entry_start = Some(self.shared.entries.len());
                 for (path, page) in entries {
                     self.shared.entries.push(Entry {
                         path,
@@ -27,6 +28,7 @@ impl Panel {
                         cluster: None,
                         cluster_root: None,
                         has_inner_page: true,
+                        clear_on_forbidden_event: false,
                         factory: Arc::new(move |_, _| Ok(ComponentBox::new(page()))),
                     });
                 }

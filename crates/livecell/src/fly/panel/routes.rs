@@ -59,6 +59,7 @@ impl Panel {
             let crumb = entry.crumb.clone();
             let cluster = entry.cluster;
             let has_inner_page = entry.has_inner_page;
+            let clear_on_forbidden_event = entry.clear_on_forbidden_event;
             let shared = shared.clone();
             let catch_all = not_found::is_entry(&entry.path);
             runtime.page(entry.path.clone(), move || {
@@ -69,6 +70,7 @@ impl Panel {
                     cluster,
                     catch_all,
                     has_inner_page,
+                    clear_on_forbidden_event,
                 )
             })?;
         }
