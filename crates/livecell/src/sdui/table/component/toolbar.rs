@@ -133,6 +133,7 @@ impl Table {
     }
 
     /// Fly 列表页放进工具条的页面动作，排在 `toolbar(..)` 的自定义控件之后，两者互不覆盖。
+    #[cfg(feature = "fly")]
     pub(crate) fn toolbar_actions(mut self, schema: impl IntoSchema) -> Self {
         self.toolbar.actions = Some(schema.into_schema());
         self

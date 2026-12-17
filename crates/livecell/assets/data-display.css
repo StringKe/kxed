@@ -187,7 +187,12 @@
 .kxed-code-block > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
   position: absolute;
   top: var(--kxed-space-2);
-  right: var(--kxed-space-2);
+  inset-inline-end: var(--kxed-space-2);
+}
+
+/* 复制键浮在行尾，短内容的末尾会被它盖住；给它让出键宽加两侧间距。 */
+.kxed-code-block:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-code-pre {
+  padding-inline-end: calc(var(--kxed-space-2) * 2 + var(--kxed-icon-button-md));
 }
 
 .kxed-number {
