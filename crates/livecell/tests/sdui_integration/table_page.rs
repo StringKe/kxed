@@ -247,7 +247,16 @@ async fn a_page_selection_survives_a_remount_on_a_fresh_incarnation() {
         .await
         .unwrap();
     let html = remounted.html();
-    assert_eq!(html.matches(" checked").count(), 3, "{html}");
+    let selected_checked = html
+        .split("<input ")
+        .skip(1)
+        .filter_map(|part| part.split('>').next())
+        .filter(|tag| {
+            tag.contains("data-livecell-model=\"field:$table.users.selected\"")
+                && tag.contains(" checked")
+        })
+        .count();
+    assert_eq!(selected_checked, 3, "{html}");
     assert!(html.contains("aria-checked=\"true\""), "{html}");
 }
 

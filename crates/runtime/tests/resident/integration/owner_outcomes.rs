@@ -175,6 +175,7 @@ async fn owner_counts_and_logs_every_handler_outcome() {
         Err(ResidentCallError::Business(Unit))
     );
     assert_eq!(probe.call(Step::Panic).await, Err(ResidentCallError::Panic));
+    wait_until(|| service.active() == 0, "panic 的激活没有结束").await;
     assert_eq!(
         probe.call(Step::Hang).await,
         Err(ResidentCallError::Timeout)
