@@ -235,7 +235,7 @@ impl SchemaComponent for RestoreRow {
         Action::make(ACTION_RESTORE)
             .label(msg("fly-restore"))
             .subtle()
-            .color(Color::Gray)
+            .color(Color::Warning)
             .key(format!("{ACTION_RESTORE}:{id}"))
             .arguments([Value::String(id)])
             .render_schema(ctx, sink);
@@ -260,7 +260,8 @@ impl SchemaComponent for RestoreSelection {
         }
         Action::make(ACTION_RESTORE)
             .label(msg("fly-restore-selected"))
-            .variant_default()
+            .outline()
+            .color(Color::Warning)
             .key(ACTION_RESTORE)
             .render_schema(ctx, sink);
     }

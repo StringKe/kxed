@@ -63,7 +63,7 @@ macro_rules! action_chrome_builders {
                 self.chrome.badge_color = Some(color.into_closure());
                 self
             }
-            /// 危险动作只认 `Color::Danger`：红色、Fly 页头排到末尾与确认键配色都按它判断，不按动作名推断。
+            /// 危险动作只认 `Color::Danger`：红色、Fly 页头排到末尾与确认键配色都按它判断，不按动作名推断。按风险定色的规则见 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」。
             pub fn color(
                 mut self,
                 color: impl $crate::sdui::IntoClosure<$crate::sdui::Color>,
@@ -201,7 +201,7 @@ macro_rules! action_modal_builders {
                 self.modal = Some(modal);
                 self
             }
-            /// 点击后先弹确认框，用于高风险、破坏性或需要填内容的操作（选用规则见 SDUI-LAYOUT.md「二次确认的选用」）。已经配过 modal 时保留原有配置。
+            /// 点击后先弹确认框，用于高风险、破坏性或需要填内容的操作（选用规则见 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」）。已经配过 modal 时保留原有配置。
             pub fn requires_confirmation(mut self) -> Self {
                 if self.modal.is_none() {
                     self.modal = Some(<$crate::sdui::actions::Modal as Default>::default());

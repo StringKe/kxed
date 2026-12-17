@@ -129,18 +129,20 @@ fn feedback(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 - **操作中** 命令在途用 `Spin` 或 `LoadingOverlay` 的 `while_loading(targets)`，首屏未就绪用 `Skeleton`，耗时超 2 秒的操作用 `Progress` 展示进度并提供取消入口。
 - **操作后** 成功用自动消失的 `Notification::success`，字段报错走校验提示，区块失败用 `Alert`，后台任务失败用常驻的 `Notification::danger`，长流程终态汇总用 `ResultView`。
 
-### 二次确认的选用
+### 操作按钮的颜色与二次确认
 
-二次确认的组件代表操作的风险等级，按下表选，不按页面空间或习惯选。
+操作按钮的颜色和二次确认的组件都代表操作的风险等级，按下表选，不按页面空间或习惯选。确认键与触发按钮同色。
 
-| 风险等级 | 组件 | 适用 | 例子 |
+| 风险等级 | 按钮颜色 | 确认组件 | 例子 |
 | --- | --- | --- | --- |
-| 低：可轻易撤销、影响小 | `Popconfirm`（气泡，`Popconfirm::make` 或 `ResourceAction::popconfirm`） | 防误触即可，不需要用户输入 | 恢复、暂停与恢复队列、重放 |
-| 高：破坏性、不可撤销或影响面大 | Modal 确认（`Action::requires_confirmation` 加 `modal_*`） | 删除、强制删除、批量动作，以及需要填原因或密码的操作 | 删除、清除死信、批量重放与清除 |
+| 不可恢复 | `Color::Danger` | Modal 确认（`Action::requires_confirmation` 加 `modal_*`） | 删除、强制删除、清除死信 |
+| 可恢复的状态切换，或立即触发外部动作 | `Color::Warning` | 单条用 `Popconfirm`（`Popconfirm::make` 或 `ResourceAction::popconfirm`），批量或需要填内容用 Modal | 暂停与恢复、停用与启用、移出成员、重放、立即执行、从回收站恢复 |
+| 普通确认 | `Color::Primary` | `Popconfirm` | 新建、保存、一般提交 |
+| 查看类 | `Color::Gray` 的 default 或 subtle 变体 | 不确认 | 查看、编辑入口 |
 
-- 删除一律用 Modal，不论能否从回收站恢复；Fly 内置的单条与批量删除都已按此实现。
+- 删除一律用 Modal，不论能否从回收站恢复；批量动作一律用 Modal。
 - 需要填内容的确认只能用 Modal，气泡不放表单字段。
-- 破坏性确认的确认键用 `Color::Danger`，气泡与 Modal 相同。
+- 不用 `Color::Success` 表示动作，成功绿只用于状态徽标与结果提示。
 
 独立 SDUI 页面在布局骨架中放入 `OfflineNotice::make()` 可在断线超 1 秒时自动显示底部重连提示条（Fly Panel 已内置，见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)）。
 
@@ -269,7 +271,7 @@ fn order_overlays(id: u64) {
 | 组件 | 用途与常用配置 |
 | --- | --- |
 | `Drawer::make(key)` | `DrawerPlacement`、`OverlaySize`。存 `$drawer.<key>`（`DRAWER_FIELD_ROOT`/`drawer_field`），含 `live()`、`open_in`/`close_in`、`close_after`、`non_modal()` |
-| `Popconfirm::make(action)` | 低风险操作就地 `alertdialog` 确认（选用见[二次确认的选用](#二次确认的选用)），动作参数仅挂在确认按钮上，同页重复时用 `key` 区分，仅在目标匹配且校验通过时收起 |
+| `Popconfirm::make(action)` | 低风险操作就地 `alertdialog` 确认（选用见[操作按钮的颜色与二次确认](#操作按钮的颜色与二次确认)），动作参数仅挂在确认按钮上，同页重复时用 `key` 区分，仅在目标匹配且校验通过时收起 |
 | `Popover` | 点击展开非模态 `role="dialog"` 面板，失焦、点击外部或按 Escape 收起 |
 | `HoverCard::make(key, target)` | 悬停或聚焦展开预览卡，默认延时 `--kxed-delay-hover-open`/`close`（100 ms），可用 `open_delay`/`close_delay` 覆盖 |
 | `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::html`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |

@@ -259,6 +259,8 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     let enable = ResourceAction::new(ENABLE, ActionScope::Record).configure(|action| {
         action
             .label(msg("fly-users-enable"))
+            .variant(Variant::Filled)
+            .color(Color::Warning)
             .requires_confirmation()
             .modal_heading(msg("fly-users-enable-heading"))
             .modal_description(msg("fly-users-enable-description"))

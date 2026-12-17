@@ -217,7 +217,9 @@ pub(super) fn actions() -> Vec<ResourceAction> {
         .configure(|action| {
             action
                 .label(msg("fly-cron-trigger"))
+                .color(Color::Warning)
                 .requires_confirmation()
+                .modal_color(Color::Warning)
                 .modal_heading(msg("fly-cron-trigger-heading"))
                 .modal_description(msg("fly-cron-trigger-description"))
                 .modal_submit_label(msg("fly-cron-trigger"))
@@ -236,7 +238,7 @@ pub(super) fn actions() -> Vec<ResourceAction> {
         .confirm_label(msg("fly-cron-pause"))
         .success_notification(Text::msg("fly-cron-pause-done"));
     let resume = ResourceAction::new(ACTION_RESUME, ActionScope::Record)
-        .configure(|action| action.label(msg("fly-cron-resume")))
+        .configure(|action| action.label(msg("fly-cron-resume")).color(Color::Warning))
         .success_notification(Text::msg("fly-cron-resume-done"));
     vec![trigger, pause, resume]
 }

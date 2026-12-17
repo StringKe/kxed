@@ -169,12 +169,17 @@ impl ResourceContract for DeadLettersResource {
         ];
         vec![
             popconfirmed(REPLAY, ActionScope::Record, replay),
-            confirmed(PURGE, ActionScope::Record, Some(Color::Danger), purge),
-            confirmed(REPLAY_SELECTED, ActionScope::Bulk, None, replay_selected),
+            confirmed(PURGE, ActionScope::Record, Color::Danger, purge),
+            confirmed(
+                REPLAY_SELECTED,
+                ActionScope::Bulk,
+                Color::Warning,
+                replay_selected,
+            ),
             confirmed(
                 PURGE_SELECTED,
                 ActionScope::Bulk,
-                Some(Color::Danger),
+                Color::Danger,
                 purge_selected,
             ),
         ]
@@ -194,31 +199,28 @@ impl ResourceContract for DeadLettersResource {
 /// 一个动作的按钮、确认标题、说明与成功通知的文案 key；提交按钮与行内按钮同一文案，用户确认的就是看到的那个操作。
 type Keys = [&'static str; 4];
 
-/// `danger` 为 `Some` 时触发按钮是该色的实心按钮，确认键同色；`None` 时触发按钮保持资源动作的 default 变体，确认键是主色。
-fn trigger(action: Action, danger: Option<Color>) -> Action {
-    match danger {
-        Some(color) => action.variant(Variant::Filled).color(color),
-        None => action,
-    }
+/// 触发按钮是 `color` 色的实心按钮，按风险定色：清除不可恢复用 danger，重放立即触发外部动作用 warning。
+fn trigger(action: Action, color: Color) -> Action {
+    action.variant(Variant::Filled).color(color)
 }
 
 /// 重放只是把任务重新排队，风险低，用气泡确认；清除不可撤销，走 `confirmed` 的弹窗。
 fn popconfirmed(name: &str, scope: ActionScope, keys: Keys) -> ResourceAction {
     let [label, heading, description, done] = keys;
     ResourceAction::new(name, scope)
-        .configure(|action| action.label(msg(label)))
+        .configure(|action| trigger(action.label(msg(label)), Color::Warning))
         .popconfirm(msg(heading))
         .confirm_description(msg(description))
-        .confirm_color(Color::Primary)
+        .confirm_color(Color::Warning)
         .confirm_label(msg(label))
         .success_notification(Text::msg(done))
 }
 
-fn confirmed(name: &str, scope: ActionScope, danger: Option<Color>, keys: Keys) -> ResourceAction {
+fn confirmed(name: &str, scope: ActionScope, color: Color, keys: Keys) -> ResourceAction {
     let [label, heading, description, done] = keys;
     ResourceAction::new(name, scope)
         .configure(|action| {
-            trigger(action.label(msg(label)), danger)
+            trigger(action.label(msg(label)), color)
                 .requires_confirmation()
                 .modal_heading(msg(heading))
                 .modal_description(msg(description))

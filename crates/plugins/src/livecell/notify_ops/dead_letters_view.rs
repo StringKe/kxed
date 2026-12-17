@@ -98,7 +98,7 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     vec![
         popconfirmed(
             ACTION_REPLAY,
-            Color::Gray,
+            Color::Warning,
             "fly-notify-dead-replay",
             "fly-notify-dead-replay-heading",
             "fly-notify-dead-replay-description",
@@ -114,7 +114,7 @@ pub(super) fn actions() -> Vec<ResourceAction> {
         ),
         bulk_confirmed(
             ACTION_REPLAY_SELECTED,
-            Color::Gray,
+            Color::Warning,
             "fly-notify-dead-replay",
             "fly-notify-dead-replay-selected-heading",
             "fly-notify-dead-replay-selected-description",

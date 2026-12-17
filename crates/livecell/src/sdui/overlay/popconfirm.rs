@@ -16,7 +16,7 @@ const CANCEL_REF: &str = "kxedPopconfirmCancel";
 const STATE: &str =
     "kxedDisclosure({trigger: 'kxedPopconfirmTrigger', panel: 'kxedPopconfirmPanel'})";
 
-/// 就地确认气泡，只用于低风险、可轻易撤销的操作；破坏性或需要填内容的操作用 Modal 确认，规则见 SDUI-LAYOUT.md「二次确认的选用」。
+/// 就地确认气泡，只用于低风险、可轻易撤销的操作；破坏性或需要填内容的操作用 Modal 确认，规则见 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」。
 #[derive(Clone)]
 pub struct Popconfirm {
     pub(crate) chrome: ActionChrome,

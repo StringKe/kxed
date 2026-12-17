@@ -225,7 +225,7 @@ impl ResourceContract for QueuesResource {
             .confirm_color(Color::Warning)
             .confirm_label(msg("fly-queues-pause"));
         let resume = ResourceAction::new(RESUME, ActionScope::Record)
-            .configure(|action| action.label(msg("fly-queues-resume")));
+            .configure(|action| action.label(msg("fly-queues-resume")).color(Color::Warning));
         vec![
             pause.success_notification(Text::msg("fly-queues-pause-done")),
             resume.success_notification(Text::msg("fly-queues-resume-done")),

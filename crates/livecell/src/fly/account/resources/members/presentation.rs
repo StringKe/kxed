@@ -129,11 +129,11 @@ pub(super) fn actions<R: MemberRoleOptions>() -> Vec<ResourceAction> {
             action
                 .label(msg("fly-members-remove"))
                 .variant(Variant::Filled)
-                .color(Color::Danger)
+                .color(Color::Warning)
         })
         .popconfirm(msg("fly-members-remove-heading"))
         .confirm_description(msg("fly-members-remove-description"))
-        .confirm_color(Color::Danger)
+        .confirm_color(Color::Warning)
         .confirm_label(msg("fly-members-remove"))
         .success_notification(Text::msg("fly-members-remove-done"));
     if !R::OPTIONS.is_empty() {

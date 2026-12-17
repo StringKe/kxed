@@ -181,5 +181,15 @@ async fn dead_letters_table_renders_refresh_record_popconfirm_and_bulk_modal() {
     // 每行只有「重放」是气泡；「清除」不可撤销，行内与批量都是 Modal。
     assert_eq!(html.matches("role=\"alertdialog\"").count(), 2, "{html}");
     assert_eq!(html.matches("kxed-modal-panel").count(), 4, "{html}");
+    // 按风险定色：重放立即触发外部动作用 warning，清除不可恢复用 danger。
+    let trigger = |label: &str| {
+        let at = html
+            .find(label)
+            .unwrap_or_else(|| panic!("{label}: {html}"));
+        let open = html[..at].rfind("<button").expect("button open");
+        html[open..at].to_owned()
+    };
+    assert!(trigger(">Replay<").contains("kxed-color-warning"), "{html}");
+    assert!(trigger(">Purge<").contains("kxed-color-danger"), "{html}");
     super::assert_csp_subset(&html);
 }
