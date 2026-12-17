@@ -4,8 +4,7 @@
 use super::header_control::{build_header_control, HeaderControl, WithRecord};
 use super::{ActionScope, ActionState};
 use crate::sdui::{
-    ClosureCtx, Link, Menu, MenuItem, OverlayPlacement, Popconfirm, RenderOperation, ResourcePage,
-    Viewer,
+    Action, ClosureCtx, Link, Menu, MenuItem, RenderOperation, ResourcePage, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -19,7 +18,7 @@ pub(crate) const HEADER_ACTION_LIMIT: usize = 3;
 pub(crate) struct PageHeader {
     pub primary: Option<Link>,
     pub toggle: Option<Link>,
-    pub delete: Option<Popconfirm>,
+    pub delete: Option<Action>,
 }
 
 impl ActionState {
@@ -97,9 +96,7 @@ impl ActionState {
                     .map(|control| control.into_menu_item(&eval_ctx).danger()),
             );
             if let Some(delete) = header.delete {
-                // 页头贴着视口右缘，菜单向下展开，确认面板从菜单项左侧弹出才不会越出视口。
-                let delete = delete.placement(OverlayPlacement::Start);
-                menu = menu.item(MenuItem::popconfirm(delete).danger());
+                menu = menu.item(MenuItem::action(delete).danger());
             }
         }
         match projection {

@@ -1,11 +1,10 @@
-//! 页面反馈：终局失败按种类换成 SDUI 的结果页，删除统一用贴着触发按钮的 Popconfirm。
+//! 页面反馈：终局失败按种类换成 SDUI 的结果页，删除统一用 Modal 确认（选用规则见 SDUI-LAYOUT.md「二次确认的选用」）。
 //! 无权、不存在与读取失败各有自己的状态码和出路，不会互相冒充，也不会伪装成空列表。
 
 use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
 use crate::fly::i18n::{msg, msg_with};
 use crate::sdui::{
-    Closure, Color, EventCtx, Link, OverlayPlacement, Popconfirm, ResultView, Schema, StatusView,
-    ViewState,
+    Action, Closure, Color, EventCtx, Link, ResultView, Schema, StatusView, ViewState,
 };
 
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
@@ -150,40 +149,39 @@ pub(crate) fn back_link(plural: String, url: String) -> Link {
     .skeleton(crate::sdui::RouteSkeleton::List)
 }
 
-/// 单条记录的删除。确认按钮才带 wire 调用，焦点先落在取消上，回车不会直接删除。
-/// 触发按钮的 variant 由所在位置决定：页头描边，行内 ghost。
+/// 单条记录的删除。删除是破坏性操作，按风险等级用 Modal 确认；确认按钮才带 wire 调用。
+/// 触发按钮的 variant 由所在位置决定：页头描边，行内 subtle。
 /// `recoverable` 是 viewer 能在回收站恢复它：说明写成可以恢复，不承诺做不到的事，也不吓唬能撤回的删除。
-pub(crate) fn delete_confirm(label: String, recoverable: bool) -> Popconfirm {
+pub(crate) fn delete_confirm(label: String, recoverable: bool) -> Action {
     delete_confirm_as(ACTION_DELETE, label, recoverable)
 }
 
-/// 指定自定义删除动作名（用于嵌入式子表命名空间隔离）的删除确认气泡。
+/// 指定自定义删除动作名（用于嵌入式子表命名空间隔离）的删除确认。
 pub(crate) fn delete_confirm_as(
     action: impl crate::sdui::IntoClosure<String>,
     label: String,
     recoverable: bool,
-) -> Popconfirm {
+) -> Action {
     let consequence = match recoverable {
         true => "fly-delete-recoverable",
         false => "fly-delete-irreversible",
     };
-    Popconfirm::make(action)
+    Action::make(action)
         .label(msg("fly-delete"))
         .color(Color::Danger)
-        .title(msg_with(
+        .requires_confirmation()
+        .modal_heading(msg_with(
             "fly-delete-confirm",
             vec![
                 ("resource_inline", inline_name(&label).into()),
                 ("resource", label.into()),
             ],
         ))
-        .description(msg(consequence))
-        .confirm_label(msg("fly-delete"))
+        .modal_description(msg(consequence))
+        .modal_submit_label(msg("fly-delete"))
+        .modal_color(Color::Danger)
 }
 
-/// 页头的删除贴在页面顶部，向下展开才不会被视口上沿截掉。
-pub(crate) fn header_delete(label: String, recoverable: bool) -> Popconfirm {
-    delete_confirm(label, recoverable)
-        .outline()
-        .placement(OverlayPlacement::Bottom)
+pub(crate) fn header_delete(label: String, recoverable: bool) -> Action {
+    delete_confirm(label, recoverable).outline()
 }

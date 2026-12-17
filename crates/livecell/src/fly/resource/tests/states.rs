@@ -141,32 +141,21 @@ async fn a_failed_record_load_offers_retry_on_the_same_address() {
 }
 
 #[tokio::test]
-async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
+async fn delete_uses_a_modal_on_rows_and_record_headers() {
     let notes = Notes::seed();
     let list = mount(&notes, "/notes", None).await;
     // 每行有「查看」与「编辑」时删除只收在「More」里，宽窄屏共用这一份。
-    assert_eq!(list.matches("role=\"alertdialog\"").count(), 2, "{list}");
-    assert_eq!(
-        list.matches("aria-haspopup=\"dialog\"").count(),
-        2,
-        "{list}"
-    );
+    assert_eq!(list.matches("kxed-modal-panel").count(), 2, "{list}");
+    assert!(!list.contains("kxed-popconfirm-panel"), "{list}");
+    assert!(!list.contains("role=\"alertdialog\""), "{list}");
     assert!(!list.contains("kxed-row-wide-only"), "{list}");
     assert!(!list.contains("kxed-row-narrow-only"), "{list}");
     assert!(list.contains("Delete this note?"), "{list}");
-    assert_eq!(
-        list.matches("data-placement=\"bottom\"").count(),
-        2,
-        "menu confirmations open below their item: {list}"
-    );
-    assert!(!list.contains("data-placement=\"top\""), "{list}");
-    assert!(!list.contains("class=\"kxed-modal\""), "{list}");
 
     let edit = mount(&notes, "/notes/1/edit", None).await;
-    assert_eq!(edit.matches("role=\"alertdialog\"").count(), 1, "{edit}");
-    assert!(edit.contains("kxed-popconfirm-panel"), "{edit}");
-    assert!(edit.contains("data-placement=\"bottom\""), "{edit}");
-    assert!(!edit.contains("class=\"kxed-modal\""), "{edit}");
+    assert_eq!(edit.matches("kxed-modal-panel").count(), 1, "{edit}");
+    assert!(!edit.contains("kxed-popconfirm-panel"), "{edit}");
+    assert!(!edit.contains("role=\"alertdialog\""), "{edit}");
 }
 
 /// 没写变体的行内资源动作取行内位置默认（小号 subtle，颜色不变），删除触发显式写了灰色 subtle；页头删除显式描边。
@@ -186,9 +175,7 @@ async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
         .skip(1)
         .map(|rest| &rest[..rest.find('>').unwrap()])
         .filter(|tag| {
-            !tag.contains("role=\"menuitem\"")
-                && (tag.contains("aria-haspopup=\"dialog\"")
-                    || tag.contains("x-ref=\"kxedActionTrigger\""))
+            !tag.contains("role=\"menuitem\"") && tag.contains("x-ref=\"kxedActionTrigger\"")
         })
         .collect();
     assert_eq!(tags.len(), 2, "{tags:#?}");
@@ -198,13 +185,13 @@ async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
     }
     let rename = tags
         .iter()
-        .find(|tag| tag.contains("kxedActionTrigger"))
+        .find(|tag| tag.contains("kxed-color-primary"))
         .expect("row rename trigger");
     assert!(rename.contains("kxed-color-primary"), "{rename}");
     assert!(rename.contains("data-kxed-size=\"compact-xs\""), "{rename}");
     let delete = tags
         .iter()
-        .find(|tag| tag.contains("aria-haspopup=\"dialog\""))
+        .find(|tag| tag.contains("kxed-color-danger"))
         .expect("row delete trigger");
     assert!(delete.contains("kxed-color-danger"), "{delete}");
     assert!(delete.contains("data-kxed-size=\"compact-xs\""), "{delete}");
@@ -213,7 +200,7 @@ async fn row_operations_default_to_small_subtle_and_header_delete_is_outline() {
     let delete = edit
         .split("<button")
         .map(|rest| &rest[..rest.find('>').unwrap_or(rest.len())])
-        .find(|tag| tag.contains("aria-haspopup=\"dialog\""))
+        .find(|tag| tag.contains("kxed-button-outline"))
         .expect("header delete");
     assert!(delete.contains("kxed-color-danger"), "{delete}");
     assert!(delete.contains("kxed-button-outline"), "{delete}");
@@ -245,7 +232,8 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
         .find("aria-haspopup=\"menu\"")
         .expect("row menu trigger")..];
     assert!(menu.contains(">More</button>"), "{html}");
-    assert_eq!(html.matches("role=\"alertdialog\"").count(), 2, "{html}");
+    assert_eq!(html.matches("Delete this note?").count(), 2, "{html}");
+    assert!(!html.contains("role=\"alertdialog\""), "{html}");
     // 行内与页头的「More」是同一个 Menu 组件，不经 ActionGroup 外壳。
     assert!(html.contains("data-livecell-key=\"menu:row-1\""), "{html}");
     assert!(
@@ -285,7 +273,7 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
         delete > folded.find("role=\"separator\"").unwrap(),
         "{edit}"
     );
-    assert!(folded.contains("data-placement=\"bottom\""), "{edit}");
+    assert!(folded.contains("kxed-modal-panel"), "{edit}");
 
     let view = header(&mount(&notes, "/notes/1", None).await);
     let (inline, folded) = split_more(&view);

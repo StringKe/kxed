@@ -201,7 +201,7 @@ macro_rules! action_modal_builders {
                 self.modal = Some(modal);
                 self
             }
-            /// 点击后先弹确认框。已经配过 modal 时保留原有配置。
+            /// 点击后先弹确认框，用于高风险、破坏性或需要填内容的操作（选用规则见 SDUI-LAYOUT.md「二次确认的选用」）。已经配过 modal 时保留原有配置。
             pub fn requires_confirmation(mut self) -> Self {
                 if self.modal.is_none() {
                     self.modal = Some(<$crate::sdui::actions::Modal as Default>::default());

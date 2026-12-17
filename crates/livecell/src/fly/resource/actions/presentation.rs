@@ -214,9 +214,9 @@ impl SchemaComponent for RowActions {
         // 宽屏的删除贴在行内；窄屏的卡片把它收进「更多」，避免常驻删除入口误触。两份同一个动作，样式只显示其一，行里已有「更多」时并进同一个菜单。
         let mut narrow_menu = None;
         if let Some(delete) = delete.filter(|_| fold_delete) {
-            folded.push(MenuItem::popconfirm(row_delete(delete, &id, ":menu")));
+            folded.push(MenuItem::action(row_delete(delete, &id, ":menu")));
         } else if let Some(delete) = delete {
-            let narrow = MenuItem::popconfirm(row_delete(delete, &id, ":menu").class(NARROW_ONLY));
+            let narrow = MenuItem::action(row_delete(delete, &id, ":menu").class(NARROW_ONLY));
             if folded.is_empty() {
                 narrow_menu = Some(more(&id, "row-narrow").class(NARROW_ONLY).item(narrow));
             } else {

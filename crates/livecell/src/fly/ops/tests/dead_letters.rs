@@ -178,7 +178,8 @@ async fn dead_letters_table_renders_refresh_record_popconfirm_and_bulk_modal() {
     assert!(html.contains("Purge this dead letter?"), "{html}");
     assert!(html.contains("Replay these dead letters?"), "{html}");
     assert!(html.contains("Purge these dead letters?"), "{html}");
-    assert!(html.contains("kxed-popconfirm-panel"), "{html}");
-    assert!(html.contains("kxed-modal"), "{html}");
+    // 每行只有「重放」是气泡；「清除」不可撤销，行内与批量都是 Modal。
+    assert_eq!(html.matches("role=\"alertdialog\"").count(), 2, "{html}");
+    assert_eq!(html.matches("kxed-modal-panel").count(), 4, "{html}");
     super::assert_csp_subset(&html);
 }

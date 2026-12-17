@@ -168,8 +168,8 @@ impl ResourceContract for DeadLettersResource {
             "fly-dead-letters-purge-selected-done",
         ];
         vec![
-            popconfirmed(REPLAY, ActionScope::Record, None, replay),
-            popconfirmed(PURGE, ActionScope::Record, Some(Color::Danger), purge),
+            popconfirmed(REPLAY, ActionScope::Record, replay),
+            confirmed(PURGE, ActionScope::Record, Some(Color::Danger), purge),
             confirmed(REPLAY_SELECTED, ActionScope::Bulk, None, replay_selected),
             confirmed(
                 PURGE_SELECTED,
@@ -202,18 +202,14 @@ fn trigger(action: Action, danger: Option<Color>) -> Action {
     }
 }
 
-fn popconfirmed(
-    name: &str,
-    scope: ActionScope,
-    danger: Option<Color>,
-    keys: Keys,
-) -> ResourceAction {
+/// 重放只是把任务重新排队，风险低，用气泡确认；清除不可撤销，走 `confirmed` 的弹窗。
+fn popconfirmed(name: &str, scope: ActionScope, keys: Keys) -> ResourceAction {
     let [label, heading, description, done] = keys;
     ResourceAction::new(name, scope)
-        .configure(|action| trigger(action.label(msg(label)), danger))
+        .configure(|action| action.label(msg(label)))
         .popconfirm(msg(heading))
         .confirm_description(msg(description))
-        .confirm_color(danger.unwrap_or(Color::Primary))
+        .confirm_color(Color::Primary)
         .confirm_label(msg(label))
         .success_notification(Text::msg(done))
 }

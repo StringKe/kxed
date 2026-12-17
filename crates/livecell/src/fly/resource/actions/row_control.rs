@@ -8,7 +8,7 @@ use crate::sdui::{
 use serde_json::Value;
 use std::sync::Arc;
 
-/// 列表行的删除：按行裁决是否出现，确认用 Popconfirm。
+/// 列表行的删除：按行裁决是否出现，确认用 Modal。
 pub(crate) struct RowDelete {
     pub(super) label: String,
     pub(super) recoverable: bool,
@@ -245,8 +245,8 @@ pub(super) fn more(id: &str, prefix: &str) -> Menu {
         .subtle()
 }
 
-/// 行内删除的触发按钮用 subtle 红色，破坏性动作一眼可辨，实心红只留给确认气泡里的确认键；操作列在行尾，向行首展开才留在视口内。
-pub(super) fn row_delete(delete: &RowDelete, id: &str, suffix: &str) -> Popconfirm {
+/// 行内删除的触发按钮用 subtle 红色，破坏性动作一眼可辨，实心红只留给确认弹窗里的确认键。
+pub(super) fn row_delete(delete: &RowDelete, id: &str, suffix: &str) -> Action {
     delete_confirm_as(
         delete.method.clone(),
         delete.label.clone(),
@@ -254,7 +254,6 @@ pub(super) fn row_delete(delete: &RowDelete, id: &str, suffix: &str) -> Popconfi
     )
     .color(Color::Danger)
     .subtle()
-    .placement(OverlayPlacement::Start)
     .key(format!("{}:{id}{suffix}", delete.method))
     .arguments([Value::String(id.to_string())])
 }

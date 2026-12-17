@@ -125,9 +125,22 @@ fn feedback(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 ### 选择反馈组件
 
-- **操作前** 纯文本说明统一用 `Tooltip`（仅 `<option>` 与 SVG `<title>` 用原生。自定义调 `ActionChrome::wrap_tooltip`、`PreparedColumn::wrap_cell_tooltip`）。含操作用 `Popover`，不可逆确认用 `Popconfirm`。
+- **操作前** 纯文本说明统一用 `Tooltip`（仅 `<option>` 与 SVG `<title>` 用原生。自定义调 `ActionChrome::wrap_tooltip`、`PreparedColumn::wrap_cell_tooltip`）。含操作用 `Popover`，二次确认按风险等级选 `Popconfirm` 或 Modal 确认（见下）。
 - **操作中** 命令在途用 `Spin` 或 `LoadingOverlay` 的 `while_loading(targets)`，首屏未就绪用 `Skeleton`，耗时超 2 秒的操作用 `Progress` 展示进度并提供取消入口。
 - **操作后** 成功用自动消失的 `Notification::success`，字段报错走校验提示，区块失败用 `Alert`，后台任务失败用常驻的 `Notification::danger`，长流程终态汇总用 `ResultView`。
+
+### 二次确认的选用
+
+二次确认的组件代表操作的风险等级，按下表选，不按页面空间或习惯选。
+
+| 风险等级 | 组件 | 适用 | 例子 |
+| --- | --- | --- | --- |
+| 低：可轻易撤销、影响小 | `Popconfirm`（气泡，`Popconfirm::make` 或 `ResourceAction::popconfirm`） | 防误触即可，不需要用户输入 | 恢复、暂停与恢复队列、重放 |
+| 高：破坏性、不可撤销或影响面大 | Modal 确认（`Action::requires_confirmation` 加 `modal_*`） | 删除、强制删除、批量动作，以及需要填原因或密码的操作 | 删除、清除死信、批量重放与清除 |
+
+- 删除一律用 Modal，不论能否从回收站恢复；Fly 内置的单条与批量删除都已按此实现。
+- 需要填内容的确认只能用 Modal，气泡不放表单字段。
+- 破坏性确认的确认键用 `Color::Danger`，气泡与 Modal 相同。
 
 独立 SDUI 页面在布局骨架中放入 `OfflineNotice::make()` 可在断线超 1 秒时自动显示底部重连提示条（Fly Panel 已内置，见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)）。
 
@@ -256,7 +269,7 @@ fn order_overlays(id: u64) {
 | 组件 | 用途与常用配置 |
 | --- | --- |
 | `Drawer::make(key)` | `DrawerPlacement`、`OverlaySize`。存 `$drawer.<key>`（`DRAWER_FIELD_ROOT`/`drawer_field`），含 `live()`、`open_in`/`close_in`、`close_after`、`non_modal()` |
-| `Popconfirm::make(action)` | 不可逆操作就地 `alertdialog` 确认，动作参数仅挂在确认按钮上，同页重复时用 `key` 区分，仅在目标匹配且校验通过时收起 |
+| `Popconfirm::make(action)` | 低风险操作就地 `alertdialog` 确认（选用见[二次确认的选用](#二次确认的选用)），动作参数仅挂在确认按钮上，同页重复时用 `key` 区分，仅在目标匹配且校验通过时收起 |
 | `Popover` | 点击展开非模态 `role="dialog"` 面板，失焦、点击外部或按 Escape 收起 |
 | `HoverCard::make(key, target)` | 悬停或聚焦展开预览卡，默认延时 `--kxed-delay-hover-open`/`close`（100 ms），可用 `open_delay`/`close_delay` 覆盖 |
 | `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::html`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
