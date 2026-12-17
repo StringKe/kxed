@@ -117,11 +117,11 @@ export function tokenColor(page, token) {
   }, token)
 }
 
-// 订单列表行的删除：行已有「查看」与「编辑」时删除收进「More」菜单，经 Popconfirm 确认后行消失；宽屏与卡片布局同一条路径。
+// 订单列表行的删除：行已有「查看」与「编辑」时删除收进「More」菜单，删除是破坏性操作，经 Modal 确认后行消失；宽屏与卡片布局同一条路径。
 export async function deleteRow(page, row) {
   await row.getByRole('button', { name: 'More', exact: true }).click()
-  await row.getByRole('menuitem', { name: 'Delete', exact: true }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await row.waitFor({ state: 'detached' })
 }
 
