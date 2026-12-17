@@ -10,7 +10,8 @@ use crate::sdui::RenderSink;
 
 /// 一站式筛选栏配置：组合基础/高级表单筛选器、布局与高级条件构建器。
 pub struct FilterBar {
-    pub(crate) layout: FiltersLayout,
+    /// `None` 表示没显式选排布：表格取 `Bar`，宿主默认值可以改写。
+    pub(crate) layout: Option<FiltersLayout>,
     pub(crate) filters: Vec<Box<dyn TableFilter>>,
     pub(crate) visible_count: usize,
     pub(crate) columns: Option<u8>,
@@ -29,7 +30,7 @@ impl Default for FilterBar {
 impl FilterBar {
     pub fn new() -> Self {
         Self {
-            layout: FiltersLayout::Bar,
+            layout: None,
             filters: Vec::new(),
             visible_count: DEFAULT_VISIBLE_FILTERS,
             columns: None,
@@ -40,28 +41,24 @@ impl FilterBar {
         }
     }
 
-    pub fn bar(mut self) -> Self {
-        self.layout = FiltersLayout::Bar;
-        self
+    pub fn bar(self) -> Self {
+        self.layout(FiltersLayout::Bar)
     }
 
-    pub fn query(mut self) -> Self {
-        self.layout = FiltersLayout::Query;
-        self
+    pub fn query(self) -> Self {
+        self.layout(FiltersLayout::Query)
     }
 
-    pub fn light(mut self) -> Self {
-        self.layout = FiltersLayout::Light;
-        self
+    pub fn light(self) -> Self {
+        self.layout(FiltersLayout::Light)
     }
 
-    pub fn panel(mut self) -> Self {
-        self.layout = FiltersLayout::Panel;
-        self
+    pub fn panel(self) -> Self {
+        self.layout(FiltersLayout::Panel)
     }
 
     pub fn layout(mut self, layout: FiltersLayout) -> Self {
-        self.layout = layout;
+        self.layout = Some(layout);
         self
     }
 

@@ -376,3 +376,22 @@ async fn query_layout_hides_mode_switch_and_supports_advanced_modal_and_standalo
     );
     let _ = TableQuery::new().with_filter_match(FilterMatch::All);
 }
+
+#[tokio::test]
+async fn a_filter_bar_without_a_layout_follows_the_host_default_and_an_explicit_one_wins() {
+    let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(sample_rows())));
+    state.load().await;
+    let render = |bar: FilterBar| {
+        let table = Table::make(&state)
+            .column(TextColumn::make("name"))
+            .filter_bar(bar.basic(TextFilter::make("name").label("Name")))
+            .filters_layout_or(FiltersLayout::Light);
+        strip_kx_anchors(&table.render_schema_to_string(&Render::empty().ctx()))
+    };
+    let unset = render(FilterBar::new());
+    assert!(unset.contains("kxed-light-filter-label"), "{unset}");
+    assert!(!unset.contains("class=\"kxed-bar-filter\""), "{unset}");
+    let explicit = render(FilterBar::new().bar());
+    assert!(explicit.contains("class=\"kxed-bar-filter\""), "{explicit}");
+    assert!(!explicit.contains("kxed-light-filter-label"), "{explicit}");
+}

@@ -682,7 +682,7 @@ flowchart LR
   - `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 经 `ResourceRoutes` 生成 URL（记录 ID 若恰为 `create` 自动转义首字母避免撞路由。业务主键切勿使用会被 URL 标准与 `canonical_path` 拦截的 `.` 或 `..`）。
   - 带查询条件的列表会经 `ResourceRoutes::append_return_to` 把列表地址传给子页（详情进编辑另带 `from=view`），取消、删除或 `AfterCreate::Index` 经 `ResourceRoutes::return_to(query)` 安全跳回原列表（限本资源路径、`<= 2048` 字节）。
 - **列表声明白名单、全局默认筛选布局与树形表格**
-  - `PanelDefaults::new().filters_layout(FiltersLayout::Query | Bar)` 可为整套后台面板设定默认列表筛选布局；资源自身用 `Table::filters_layout` 或 `Table::filter_bar` 显式指定时优先生效（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
+  - `PanelDefaults::new().filters_layout(FiltersLayout::Query | Bar)` 可为整套后台面板设定默认列表筛选布局；资源自身用 `Table::filters_layout` 或带排布（`.bar()`、`.query()`、`.light()`、`.panel()`）的 `FilterBar` 显式指定时优先生效，没写排布的 `FilterBar` 跟随面板默认值（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
   - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（自定义筛选用 `CustomFilter`）、`FilterBuilder` 高级条件字段/操作符白名单、`OR` 开关与条件上限及分组列；未声明参数或越权操作符一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。
   - `table_defaults()` 中未登记筛选器的条件作为不可篡改的服务端固定范围。
   - 每次表格查询变化均写回 URL 并重新 `mount` 整页（参考吞吐见 [BENCH 第 3.9 节](../../../benchmark/docs/BENCH.md#39-性能面)）。

@@ -168,8 +168,17 @@ impl Table {
     /// 整组注入声明式筛选栏配置（布局、基础/高级筛选器、条件构建器与胶囊开关）。
     pub fn filter_bar(mut self, bar: FilterBar) -> Self {
         self.toolbar.filters.extend(bar.filters);
-        self.toolbar.filters_layout = bar.layout;
-        self.toolbar.filters_layout_explicit = true;
+        // 没写排布的筛选栏取 `Bar`，但不算显式声明，宿主（如 Fly 的 `PanelDefaults`）仍可经 `filters_layout_or` 改写。
+        match bar.layout {
+            Some(layout) => {
+                self.toolbar.filters_layout = layout;
+                self.toolbar.filters_layout_explicit = true;
+            }
+            None if !self.toolbar.filters_layout_explicit => {
+                self.toolbar.filters_layout = FiltersLayout::Bar;
+            }
+            None => {}
+        }
         self.toolbar.visible_filter_count = bar.visible_count;
         if let Some(columns) = bar.columns {
             self.toolbar.bar_columns = Some(columns);

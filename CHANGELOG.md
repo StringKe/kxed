@@ -257,6 +257,7 @@
 
 ### 变更
 
+- **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。`FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。
 - **统计卡组均分整行（`kxed-livecell`：`sdui::widgets`）**。`.kxed-stat-grid` 由 `auto-fill` 改为 `auto-fit`：卡片数少于可放列数时拉宽填满，宽内容区的 4 张 KPI 卡不再只占左半边。
 - **内置用户管理三页按记录呈现状态，行内链接改灰色按钮（`kxed-livecell`：`fly::account`、`fly::resource`）**。用户列表把显示名放到用户名下方作灰色副行，表头写「用户名 / 显示名」；状态列从 `ActionToggleColumn` 开关改成只读徽标（正常绿、已停用红），启用与停用回到行内「更多」和详情页头；详情页标题旁显示状态徽标、标题下显示显示名，正文是「用户概览」一张卡，条目横排、宽屏三列；新建表单的用户名与显示名带「例如：」占位文字。`ResourceContract::row_links()` 的链接在行内与「查看」同为灰色 subtle 按钮，不再是蓝色文字链接，「以此用户身份」随之变化。
 - **Fly「更多」下拉触发键带向下箭头（`kxed-livecell`：`fly`）**。资源页页头与表格行内的「更多」按钮在文字后显示 chevron，表明点开是下拉菜单；菜单项与行为不变。
