@@ -606,7 +606,13 @@ panel.register(&runtime)?;
 
 `ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 时，`FlyAccountPlugin::seaorm` 与挂载了 `SeaOrmPlugin` 的 `FlyAccountPlugin::stateless_spoke` 在启动阶段都会自动注册默认 `SeaOrmAuditLog` 与 `AuditLogStore`，也可以用 `FlyPanels::audit_log()` 获取数据源。
 
-`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。列表支持 `request_id` 精确筛选；通过 `AuditLogPresenter` 可配置 `with_actor_resolver`（适用于 `stateless_spoke` 批量解析操作者姓名）、`action_label_for` / `with_action_label_resolver`（按 `(entity, action)` 定制动作名）、`change_key_labels`（详情页「变更明细」里的键名，任意层级同名键都换，值不变）及 `with_extra_column`（配合 `AuditLogResource::with_presenter` 从 `changes` 抽列）。列表的类型、对象与动作列只显示展示名，不再用悬停提示露出原始机器值；类型筛选不选时按「实际操作」过滤，占位写明这一默认范围。
+`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。列表支持 `request_id` 精确筛选；通过 `AuditLogPresenter` 可配置 `with_actor_resolver`（适用于 `stateless_spoke` 批量解析操作者姓名）、`action_label_for` / `with_action_label_resolver`（按 `(entity, action)` 定制动作名）、`change_key_labels`（详情页「变更明细」里的键名，任意层级同名键都换）、`change_value_format(key, f)`、`change_instant_keys([..])` 及 `with_extra_column`（配合 `AuditLogResource::with_presenter` 从 `changes` 抽列）。`change_value_format` 按原始键名登记值的格式化回调，任意层级同名键都生效，回调返回 `None` 时值照原样显示，同一个键再次登记覆盖旧回调；`change_instant_keys` 声明这些键的值是时刻，按查看者的展示时区显示成 `YYYY-MM-DD HH:mm:ss`，与列表时间列同一口径，接受 RFC 3339 字符串与 Unix 秒、毫秒整数，解析不了的值照原样显示。列表扩展列不走这两个入口。列表的类型、对象与动作列只显示展示名，不再用悬停提示露出原始机器值；类型筛选不选时按「实际操作」过滤，占位写明这一默认范围。
+
+```rust,ignore
+let presenter = AuditLogPresenter::new()
+    .change_key_labels([("sso_revoked_before", "单点登录失效时间")])
+    .change_instant_keys(["sso_revoked_before"]);
+```
 
 ### 越权提交留痕
 
