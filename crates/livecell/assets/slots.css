@@ -32,6 +32,14 @@
   justify-self: start;
 }
 
+/* 表格单元格里的复制键只有图标，按基线对齐会落在键底边、把同行文字挤偏。外边距抵掉自身高度，不撑高行；
+   middle 对齐的是小写字母中线，再上移到大写字母中线，与文字框中线重合。 */
+.kxed-table-cell > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
+  vertical-align: middle;
+  margin-block: calc(var(--kxed-icon-button-sm) / -2);
+  translate: 0 calc(0.5ex - 0.5cap);
+}
+
 [data-kxed-copy-button] > .kxed-button-section > svg:nth-child(2),
 [data-kxed-copy-button][data-kxed-copied="true"] > .kxed-button-section > svg:first-child {
   display: none;
