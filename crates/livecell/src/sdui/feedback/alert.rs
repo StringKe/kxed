@@ -45,7 +45,7 @@ impl AlertKind {
 
 pub struct Alert {
     kind: AlertKind,
-    title: Closure<String>,
+    title: Option<Closure<String>>,
     description: Option<Closure<String>>,
     icon: Option<Closure<PreEscaped<String>>>,
     show_icon: bool,
@@ -61,7 +61,7 @@ impl Alert {
     pub fn make(kind: AlertKind, title: impl IntoClosure<String>) -> Self {
         Self {
             kind,
-            title: title.into_closure(),
+            title: Some(title.into_closure()),
             description: None,
             icon: None,
             show_icon: true,
@@ -72,6 +72,14 @@ impl Alert {
             banner: false,
             visible_when: None,
         }
+    }
+
+    /// 只有一段说明、没有标题的提示：正文常规字重、正文色，对应 Mantine 只写 children 的 Alert。`info(..)` 等写法的文字是标题，加粗并取语义色，适合「保存失败」这类短标题。
+    pub fn message(kind: AlertKind, text: impl IntoClosure<String>) -> Self {
+        let mut alert = Self::make(kind, String::new());
+        alert.title = None;
+        alert.description = Some(text.into_closure());
+        alert
     }
 
     pub fn success(title: impl IntoClosure<String>) -> Self {
@@ -202,7 +210,7 @@ impl Alert {
         } else {
             None
         };
-        let title = self.title.get(ctx);
+        let title = self.title.as_ref().map(|t| t.get(ctx));
         let description = self.description.as_ref().map(|d| d.get(ctx));
         let actions_view = self.actions.as_ref().map(|actions| actions.view_in(ctx));
         let close_view = self.closable.then(|| self.close_button(ctx));
@@ -212,7 +220,9 @@ impl Alert {
                     <div class="kxed-alert-icon" aria-hidden="true">{PreEscaped(icon.0.as_str())}</div>
                 }
                 <div class="kxed-alert-body">
-                    <p class="kxed-alert-title">{title}</p>
+                    @if let Some(ref title) = title {
+                        <p class="kxed-alert-title">{title}</p>
+                    }
                     @if let Some(ref desc) = description {
                         <p class="kxed-alert-description">{desc}</p>
                     }

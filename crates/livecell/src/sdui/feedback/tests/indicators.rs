@@ -200,6 +200,20 @@ fn alert_kinds_map_to_roles_colors_and_optional_dismissal() {
     assert!(!bare.contains("kxed-alert-icon"));
 }
 
+/// 只有正文的提示不出标题行，文字按说明样式渲染（常规字重、正文色），语义色与读屏角色仍随类型。
+#[test]
+fn alert_message_renders_body_text_without_a_title() {
+    let html = Alert::message(AlertKind::Info, "Settings are read-only").render_to_string();
+    assert!(!html.contains("kxed-alert-title"), "{html}");
+    assert!(
+        html.contains(
+            "<p class=\"kxed-alert-description\"><!--kx:t-->Settings are read-only<!--/kx:t--></p>"
+        ),
+        "{html}"
+    );
+    assert!(html.contains("role=\"status\""), "{html}");
+}
+
 #[test]
 fn alert_visible_when_hides_server_side_and_merges_with_closable() {
     use crate::sdui::{ClosureCtx, Condition, RenderOperation, SchemaComponentExt, Viewer};
