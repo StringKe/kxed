@@ -319,6 +319,8 @@ pub(in crate::livecell::fly) fn account_route_path(base: &str, kind: AccountPage
         AccountPageKind::Impersonate => "impersonate",
         AccountPageKind::StopImpersonating => "stop-impersonating",
         AccountPageKind::TotpEnroll => "totp",
+        AccountPageKind::PasswordSetup => "password/setup",
+        AccountPageKind::TotpSetup => "totp/setup",
         AccountPageKind::Profile => "profile",
         AccountPageKind::Sessions => "sessions",
         AccountPageKind::Tokens => "tokens",

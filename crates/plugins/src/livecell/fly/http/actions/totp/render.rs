@@ -14,7 +14,23 @@ pub(super) fn enrollment_page(
     issue: Option<FieldIssue>,
     error: Option<AccountError>,
 ) -> AccountPage {
-    let mut page = status::page(words, "fly-account-totp-enable", error);
+    let page = status::page(words, "fly-account-totp-enable", error);
+    let page = append_enrollment_material(page, words, display, true);
+    page.form(confirmation_form(
+        accounts.path("totp-confirm"),
+        words.t("fly-account-totp-confirm"),
+        words,
+        issue,
+        None,
+    ))
+}
+
+pub(in crate::livecell::fly::http) fn append_enrollment_material(
+    mut page: AccountPage,
+    words: &Words,
+    display: Option<&PendingTotpDisplay>,
+    include_instructions: bool,
+) -> AccountPage {
     if let Some(display) = display {
         let text = |key: &str| {
             let content = words.t(key);
@@ -46,7 +62,9 @@ pub(super) fn enrollment_page(
                 {uri_code}
             </details>
         };
-        page = page.child(text("fly-account-totp-instructions"));
+        if include_instructions {
+            page = page.child(text("fly-account-totp-instructions"));
+        }
         if let Some(svg) = qr::render_svg(&display.uri, &words.t("fly-account-totp-enable")) {
             page = page.child(kxed_view::view! {
                 <div class="kxed-totp-qr">{svg}</div>
@@ -79,29 +97,33 @@ pub(super) fn enrollment_page(
             page = page.child(copy_recovery);
         }
     }
-    page.form(confirmation_form(accounts, words, issue))
+    page
 }
 
-fn confirmation_form(
-    accounts: &FlyAccounts,
+pub(in crate::livecell::fly::http) fn confirmation_form(
+    action: String,
+    submit_label: String,
     words: &Words,
     issue: Option<FieldIssue>,
+    next_target: Option<&str>,
 ) -> AccountForm {
     let input = AccountInput::text("code", words.t("fly-account-code"), "")
         .autocomplete("one-time-code")
         .inputmode("numeric")
-        .required();
+        .required()
+        .autofocus();
     let input = match issue {
         Some(issue) => input.error(words.t(issue.message)),
         None => input,
     };
-    AccountForm::new(
-        accounts.path("totp-confirm"),
-        words.t("fly-account-totp-confirm"),
-    )
-    .primary()
-    .main_form()
-    .input(input)
+    let mut form = AccountForm::new(action, submit_label)
+        .primary()
+        .main_form()
+        .input(input);
+    if let Some(next) = next_target {
+        form = form.hidden("next", next);
+    }
+    form
 }
 
 #[cfg(test)]
@@ -147,6 +169,7 @@ mod tests {
             secret: "JBSWY3DPEHPK3PXP".to_owned(),
             uri: "otpauth://totp/Kxed:alice?secret=JBSWY3DPEHPK3PXP&issuer=Kxed".to_owned(),
             recovery_codes: vec!["AAAA-1111".to_owned(), "BBBB-2222".to_owned()],
+            expires_at: 0,
         };
 
         let zh = Words::chinese();

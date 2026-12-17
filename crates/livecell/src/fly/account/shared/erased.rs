@@ -40,6 +40,11 @@ pub(super) trait ErasedAccountService: Send + Sync + 'static {
         current: &'a str,
         password: &'a str,
     ) -> AccountFuture<'a, ()>;
+    fn complete_forced_password_change<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        password: &'a str,
+    ) -> AccountFuture<'a, ()>;
     fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>>;
     fn tenants_capped<'a>(
         &'a self,
@@ -58,6 +63,7 @@ pub(super) trait ErasedAccountService: Send + Sync + 'static {
         viewer: &'a Viewer,
         password: &'a str,
     ) -> AccountFuture<'a, PendingTotp>;
+    fn begin_forced_totp<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, PendingTotp>;
     fn confirm_totp<'a>(&'a self, viewer: &'a Viewer, code: &'a str) -> AccountFuture<'a, ()>;
     fn disable_totp<'a>(
         &'a self,
@@ -154,6 +160,16 @@ impl<S: AccountService> ErasedAccountService for S {
         ))
     }
 
+    fn complete_forced_password_change<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        password: &'a str,
+    ) -> AccountFuture<'a, ()> {
+        Box::pin(AccountService::complete_forced_password_change(
+            self, viewer, password,
+        ))
+    }
+
     fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>> {
         Box::pin(AccountService::tenants(self, viewer))
     }
@@ -185,6 +201,10 @@ impl<S: AccountService> ErasedAccountService for S {
         password: &'a str,
     ) -> AccountFuture<'a, PendingTotp> {
         Box::pin(AccountService::begin_totp(self, viewer, password))
+    }
+
+    fn begin_forced_totp<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, PendingTotp> {
+        Box::pin(AccountService::begin_forced_totp(self, viewer))
     }
 
     fn confirm_totp<'a>(&'a self, viewer: &'a Viewer, code: &'a str) -> AccountFuture<'a, ()> {

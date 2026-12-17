@@ -148,12 +148,23 @@ async fn redirect_revoked_session_html_get(
         .map(|id| crate::livecell::assembly::viewer(Some(id)));
     if let Some(ref viewer) = viewer {
         match state.accounts.is_session_valid(viewer).await {
-            // 会话仍有效：若因未完成强制合规（如 TOTP/改密）被面板拒绝，303 引导至合规页且不清 Cookie。
+            // 会话仍有效：若因未完成强制合规（如 TOTP/改密）被面板拒绝，保留原路径并 303 引导至独立合规页且不清 Cookie。
             Ok(true) => {
                 if !is_account && response.status() == StatusCode::FORBIDDEN {
                     if let Ok(Some(required)) =
                         state.accounts.pending_compliance_redirect(viewer).await
                     {
+                        if let (Some(ref sess), Some(raw_target)) = (&session, target.as_deref()) {
+                            if let Some(safe_target) = state.accounts.return_path(raw_target) {
+                                let _ = sess
+                                    .insert(
+                                        crate::livecell::fly::session::COMPLIANCE_NEXT_KEY,
+                                        safe_target,
+                                    )
+                                    .await;
+                                let _ = sess.save().await;
+                            }
+                        }
                         tracing::info!(
                             target: "kxed::livecell::access",
                             guard = viewer.guard().unwrap_or(""),

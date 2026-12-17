@@ -5,13 +5,13 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 
-pub(super) fn redirect(path: &str) -> Response {
+pub(in crate::livecell::fly::http) fn redirect(path: &str) -> Response {
     protected(Redirect::to(path).into_response())
 }
 
 /// 表单 POST 登录/2FA 挑战成功后的跳转：同源继续返回 303，
 /// 跨端口/跨子域返回 200 同源跳转页（`<meta http-equiv="refresh">`）以避开严格 CSP `form-action 'self'`。
-pub(super) fn post_login_redirect(
+pub(in crate::livecell::fly::http) fn post_login_redirect(
     target: &str,
     headers: &HeaderMap,
     request_scheme: Option<kxed_core::RequestScheme>,

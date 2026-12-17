@@ -77,6 +77,14 @@ impl SharedAccountService {
         ErasedAccountService::change_password(&*self.0, viewer, current, password).await
     }
 
+    pub async fn complete_forced_password_change(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        ErasedAccountService::complete_forced_password_change(&*self.0, viewer, password).await
+    }
+
     pub async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
         ErasedAccountService::tenants(&*self.0, viewer).await
     }
@@ -108,6 +116,10 @@ impl SharedAccountService {
         password: &str,
     ) -> Result<PendingTotp, AccountError> {
         ErasedAccountService::begin_totp(&*self.0, viewer, password).await
+    }
+
+    pub async fn begin_forced_totp(&self, viewer: &Viewer) -> Result<PendingTotp, AccountError> {
+        ErasedAccountService::begin_forced_totp(&*self.0, viewer).await
     }
 
     pub async fn confirm_totp(&self, viewer: &Viewer, code: &str) -> Result<(), AccountError> {

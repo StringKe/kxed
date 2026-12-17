@@ -75,6 +75,14 @@ impl<S: AccountService> AccountService for Arc<S> {
         S::change_password(self, viewer, current, password)
     }
 
+    fn complete_forced_password_change(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        S::complete_forced_password_change(self, viewer, password)
+    }
+
     fn tenants(
         &self,
         viewer: &Viewer,
@@ -113,6 +121,13 @@ impl<S: AccountService> AccountService for Arc<S> {
         password: &str,
     ) -> impl Future<Output = Result<PendingTotp, AccountError>> + Send {
         S::begin_totp(self, viewer, password)
+    }
+
+    fn begin_forced_totp(
+        &self,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<PendingTotp, AccountError>> + Send {
+        S::begin_forced_totp(self, viewer)
     }
 
     fn confirm_totp(

@@ -67,6 +67,14 @@ impl AccountService for SeaOrmAccountService {
         self.replace_password(viewer, current, password).await
     }
 
+    async fn complete_forced_password_change(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        self.complete_forced_password(viewer, password).await
+    }
+
     async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
         self.memberships(viewer).await
     }
@@ -98,6 +106,10 @@ impl AccountService for SeaOrmAccountService {
         password: &str,
     ) -> Result<PendingTotp, AccountError> {
         self.start_totp(viewer, password).await
+    }
+
+    async fn begin_forced_totp(&self, viewer: &Viewer) -> Result<PendingTotp, AccountError> {
+        self.start_forced_totp(viewer).await
     }
 
     async fn confirm_totp(&self, viewer: &Viewer, code: &str) -> Result<(), AccountError> {

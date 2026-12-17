@@ -206,17 +206,19 @@ impl FlyAccounts {
         rt.cached_claims(subject, viewer.tenant())
     }
 
-    pub(in crate::livecell::fly) async fn issue_stateless_cookie(
-        &self,
-        session: &Session,
-    ) -> Option<HeaderValue> {
+    pub(in crate::livecell::fly) async fn issue_stateless_cookie(&self, session: &Session) -> Option<HeaderValue> {
+        self.issue_stateless_cookie_after(session, None).await
+    }
+
+    /// 签发无状态 SSO Cookie；原地轮换安全戳时传 `min_issued_at` 避免同秒被 `revoked_before` 误杀。
+    pub(in crate::livecell::fly) async fn issue_stateless_cookie_after(&self, session: &Session, min_issued_at: Option<i64>) -> Option<HeaderValue> {
         let installed = self.installed().ok()?;
         let rt = installed.stateless_sso.as_ref()?;
         let viewer = self.current(session).await.ok().flatten()?;
-        let user_id = viewer.subject()?.to_owned();
         let now = now_unix()?;
-        let exp = now.saturating_add(rt.ttl().as_secs() as i64);
-        let mut claims = StatelessSsoClaims::new(user_id, now, exp);
+        let issued_at = min_issued_at.map_or(now, |floor| now.max(floor));
+        let exp = issued_at.saturating_add(rt.ttl().as_secs() as i64);
+        let mut claims = StatelessSsoClaims::new(viewer.subject()?.to_owned(), issued_at, exp);
         if let Some(sid) = viewer.auth_session() {
             claims = claims.with_session_id(sid);
         }

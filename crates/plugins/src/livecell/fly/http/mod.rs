@@ -8,6 +8,7 @@ mod passkeys;
 mod profile;
 pub(in crate::livecell::fly) mod session_redirect;
 mod sessions;
+mod setup;
 mod source;
 mod status;
 mod switch;
@@ -34,6 +35,8 @@ use words::Words;
 const PASSWORD_LOGIN: &str = "login";
 const CHALLENGE: &str = "challenge";
 const PASSWORD_ACTION: &str = "password";
+const PASSWORD_SETUP: &str = "password/setup";
+const TOTP_SETUP: &str = "totp/setup";
 
 /// 与密码表单无关的会话内账户动作，外部登录模式同样保留。
 const SESSION_ACTIONS_COMMON: [&str; 7] = [
@@ -88,8 +91,11 @@ pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static st
         .then_some(PASSKEY_LOGIN_ROUTES)
         .into_iter()
         .flatten();
+    let password_setup = (!accounts.uses_external_login()).then_some(PASSWORD_SETUP);
     entry_pages(accounts)
         .chain(session_actions(accounts))
+        .chain(password_setup)
+        .chain(std::iter::once(TOTP_SETUP))
         .chain(IMPERSONATION)
         .chain(ACTIVE_SESSIONS)
         .chain(tokens)
@@ -134,8 +140,11 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
         .then_some(PASSKEY_LOGIN_ROUTES)
         .into_iter()
         .flatten();
+    let password_setup = (!accounts.uses_external_login()).then_some(PASSWORD_SETUP);
     let pages = entry_pages(accounts)
         .chain(SESSION_PAGES)
+        .chain(password_setup)
+        .chain(std::iter::once(TOTP_SETUP))
         .chain(IMPERSONATION)
         .chain(token_page);
     let actions = session_actions(accounts)
@@ -177,6 +186,10 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             get(pages::challenge).post(actions::challenge),
         )
         .route(&accounts.path("profile"), get(pages::profile))
+        .route(
+            &accounts.path(TOTP_SETUP),
+            get(setup::totp_page).post(setup::totp_submit),
+        )
         .route(&accounts.path("logout"), get(pages::logout))
         .route(&accounts.path("tenant"), get(switch::confirm))
         .route(
@@ -197,10 +210,15 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             axum::routing::post(sessions::revoke_others),
         );
     if !accounts.uses_external_login() {
-        router = router.route(
-            &accounts.path(PASSWORD_LOGIN),
-            get(pages::login).post(actions::login),
-        );
+        router = router
+            .route(
+                &accounts.path(PASSWORD_LOGIN),
+                get(pages::login).post(actions::login),
+            )
+            .route(
+                &accounts.path(PASSWORD_SETUP),
+                get(setup::password_page).post(setup::password_submit),
+            );
         if accounts.signup_open() {
             let page = get(actions::register::page).post(actions::register::submit);
             router = router.route(&accounts.path(REGISTER), page);

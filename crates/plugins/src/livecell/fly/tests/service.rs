@@ -13,6 +13,7 @@ pub(super) struct Directory {
 
 struct State {
     password: String,
+    must_change_password: bool,
     stamp: u64,
     totp: bool,
     enrollment: bool,
@@ -35,6 +36,7 @@ impl Default for Directory {
         Self {
             state: Mutex::new(State {
                 password: "correct-password".to_string(),
+                must_change_password: false,
                 stamp: 1,
                 totp: false,
                 enrollment: false,
@@ -80,6 +82,12 @@ impl Directory {
     }
     pub fn require_totp(&self) {
         self.state.lock().unwrap().totp = true;
+    }
+    pub fn require_password_change(&self) {
+        self.state.lock().unwrap().must_change_password = true;
+    }
+    pub fn current_password(&self) -> String {
+        self.state.lock().unwrap().password.clone()
     }
     pub fn session_checks(&self) -> usize {
         self.session_checks.load(Ordering::SeqCst)
@@ -192,6 +200,15 @@ impl AccountService for Directory {
         ))
     }
 
+    async fn compliance_state(&self, viewer: &Viewer) -> Result<AccountCompliance, AccountError> {
+        Self::known(viewer)?;
+        let state = self.state.lock().unwrap();
+        Ok(AccountCompliance {
+            must_change_password: state.must_change_password,
+            totp_enabled: state.totp,
+        })
+    }
+
     async fn update_profile(&self, viewer: &Viewer, name: &str) -> Result<(), AccountError> {
         Self::known(viewer)?;
         self.state.lock().unwrap().display_name = name.to_string();
@@ -205,11 +222,34 @@ impl AccountService for Directory {
         password: &str,
     ) -> Result<(), AccountError> {
         Self::known(viewer)?;
+        if password.chars().count() < MIN_PASSWORD_CHARS {
+            return Err(AccountError::PasswordRejected);
+        }
         let mut state = self.state.lock().unwrap();
         if current != state.password {
             return Err(AccountError::InvalidCredentials);
         }
         state.password = password.to_string();
+        state.must_change_password = false;
+        state.stamp += 1;
+        Ok(())
+    }
+
+    async fn complete_forced_password_change(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        Self::known(viewer)?;
+        if password.chars().count() < MIN_PASSWORD_CHARS {
+            return Err(AccountError::PasswordRejected);
+        }
+        let mut state = self.state.lock().unwrap();
+        if !state.must_change_password {
+            return Err(AccountError::Denied);
+        }
+        state.password = password.to_string();
+        state.must_change_password = false;
         state.stamp += 1;
         Ok(())
     }
@@ -245,6 +285,20 @@ impl AccountService for Directory {
         let mut state = self.state.lock().unwrap();
         if password != state.password {
             return Err(AccountError::InvalidCredentials);
+        }
+        state.enrollment = true;
+        Ok(PendingTotp {
+            secret: "test-secret".into(),
+            uri: "otpauth://totp/test?secret=test-secret".into(),
+            recovery_codes: vec!["recovery-code".into()],
+        })
+    }
+
+    async fn begin_forced_totp(&self, viewer: &Viewer) -> Result<PendingTotp, AccountError> {
+        Self::known(viewer)?;
+        let mut state = self.state.lock().unwrap();
+        if state.totp {
+            return Err(AccountError::Conflict);
         }
         state.enrollment = true;
         Ok(PendingTotp {

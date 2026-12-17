@@ -19,6 +19,15 @@ pub(in crate::livecell::fly::http) async fn landing(
         return Ok(accounts.home(None));
     };
     if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
+        if let Some(safe) = intended
+            .as_deref()
+            .and_then(|raw| accounts.return_path(raw))
+        {
+            let _ = session
+                .insert(crate::livecell::fly::session::COMPLIANCE_NEXT_KEY, safe)
+                .await;
+            let _ = session.save().await;
+        }
         return Ok(required);
     }
     Ok(intended.unwrap_or_else(|| accounts.home(entered.as_deref())))

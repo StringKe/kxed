@@ -102,6 +102,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     totp::disable_requires_a_code(db).await;
     totp::disable_rate_limit(db).await;
     totp::disabled_accounts_are_blocked_even_with_unchanged_stamps(db).await;
+    totp::forced_password_change_and_forced_totp_enforce_preconditions(db).await;
     limits::pair(db).await;
     limits::source_spray(db).await;
     limits::many_sources(db).await;

@@ -79,6 +79,16 @@ pub trait AccountService: Send + Sync + 'static {
         async { Err(AccountError::Denied) }
     }
 
+    /// 首次登录强制改密：仅在账户有效且处于 `must_change_password = true` 时更新密码、清零标记并原子轮换安全戳。
+    /// 非强制改密状态必须返回 `AccountError::Denied`，严禁成为免旧密码改密通用入口。
+    fn complete_forced_password_change(
+        &self,
+        _viewer: &Viewer,
+        _password: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        async { Err(AccountError::Denied) }
+    }
+
     /// 缺省返回单租户默认组织（`default`），无需多租户的自定义业务表不必覆写。
     fn tenants(
         &self,
@@ -139,6 +149,15 @@ pub trait AccountService: Send + Sync + 'static {
         &self,
         _viewer: &Viewer,
         _password: &str,
+    ) -> impl Future<Output = Result<PendingTotp, AccountError>> + Send {
+        async { Err(AccountError::Denied) }
+    }
+
+    /// 强制两步验证合规流程发起 TOTP 绑定（无需重复输入密码）：调用方必须已核验当前会话有效且账号命中强制 TOTP 策略；
+    /// 已启用 TOTP 时返回 `AccountError::Conflict`。缺省返回 `Denied`。
+    fn begin_forced_totp(
+        &self,
+        _viewer: &Viewer,
     ) -> impl Future<Output = Result<PendingTotp, AccountError>> + Send {
         async { Err(AccountError::Denied) }
     }

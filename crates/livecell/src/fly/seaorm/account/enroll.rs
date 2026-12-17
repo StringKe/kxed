@@ -67,6 +67,19 @@ impl SeaOrmAccountService {
     ) -> Result<PendingTotp, AccountError> {
         let id = self.user_id(viewer)?;
         self.recheck_password(id, password).await?;
+        self.start_totp_for_id(id).await
+    }
+
+    /// 强制两步验证合规流程使用：调用方已校验有效会话与强制策略，跳过重复密码核验直接生成待确认密钥。
+    pub(super) async fn start_forced_totp(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<PendingTotp, AccountError> {
+        let id = self.user_id(viewer)?;
+        self.start_totp_for_id(id).await
+    }
+
+    async fn start_totp_for_id(&self, id: i64) -> Result<PendingTotp, AccountError> {
         let found = self.active_user(id).await?;
         if found.totp_secret.is_some() {
             return Err(AccountError::Conflict);

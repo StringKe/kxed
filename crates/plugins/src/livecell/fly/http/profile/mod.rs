@@ -1,11 +1,11 @@
 //! 账户页：资料、改密（仅密码账户）、两步验证、可切换的租户与退出。租户组至多列出 `ACCOUNT_TENANT_LIMIT` 个，更多时给出按名称或 id 的搜索框。
 
+mod identifiers;
 pub(in crate::livecell::fly::http) mod recovery;
 mod tenants;
 
 use super::forms::FieldIssue;
 use super::pages::{render_workspace_with_csrf, sign_in_again};
-use super::status::RenderedFragment;
 use super::words::Words;
 use super::{forms, Failure};
 use crate::livecell::fly::FlyAccounts;
@@ -13,7 +13,8 @@ use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Redirect, Response};
-use kxed_livecell::fly::account::{AccountError, AccountForm, AccountIdentifier, AccountInput};
+use identifiers::render_identifiers;
+use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -109,6 +110,16 @@ async fn profile_page(
     let Some(viewer) = accounts.current_with_headers(session, headers).await? else {
         return Ok(sign_in_again(accounts, query.return_to.as_deref(), headers));
     };
+    if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
+        let _ = super::setup::store_compliance_next(
+            accounts,
+            session,
+            headers,
+            query.return_to.as_deref(),
+        )
+        .await?;
+        return Ok(super::protected(Redirect::to(&required).into_response()));
+    }
     let service = accounts.service()?;
     let supports_password = service.supports_password();
     let profile = match accounts.resolve_account_profile(&viewer).await {
@@ -181,7 +192,6 @@ async fn profile_page(
     page = page.form(
         AccountForm::new(accounts.path("profile"), t("fly-account-save-profile"))
             .heading(t("fly-account-basic-info"))
-            .primary()
             .input(mark(
                 AccountInput::text("display_name", t("fly-account-display-name"), display_name)
                     .required(),
@@ -270,70 +280,24 @@ async fn profile_page(
     Ok(reply)
 }
 
-fn render_identifiers(
-    words: &Words,
-    heading: &str,
-    identifiers: &[AccountIdentifier],
-) -> RenderedFragment {
-    RenderedFragment::render(kxed_view::view! {
-        <section class="kxed-account-group">
-            <h2 class="kxed-account-group-title">{heading}</h2>
-            <dl class="kxed-infolist kxed-account-identifiers">
-                @for (idx, item) in identifiers.iter().enumerate() key=idx {
-                    <dt class="kxed-infolist-label">{identifier_label(words, &item.kind)}</dt>
-                    <dd class="kxed-infolist-value">{item.value.as_str()}</dd>
+impl FlyAccounts {
+    /// 供宿主自定义个人资料页扩展动作（如自助改用户名）在校验失败时原地重绘完整 `/account/profile` 页面并保留指定 HTTP 状态码。
+    pub async fn render_profile_with_status(
+        &self,
+        session: &Session,
+        headers: &HeaderMap,
+        status: axum::http::StatusCode,
+    ) -> Response {
+        let words = Words::negotiate(self, headers);
+        let query = ProfileQuery::default();
+        match profile_page(self, &words, session, headers, None, None, &query).await {
+            Ok(mut response) => {
+                if response.status() == axum::http::StatusCode::OK {
+                    *response.status_mut() = status;
                 }
-            </dl>
-        </section>
-    })
-}
-
-fn identifier_label(words: &Words, kind: &str) -> String {
-    match kind.trim().to_ascii_lowercase().as_str() {
-        "username" => words.t("fly-account-username"),
-        "employee_no" | "employee-no" | "employee_id" | "employee-id" => {
-            words.t_or("fly-account-identifier-employee-id", "工号", "Employee ID")
+                response
+            }
+            Err(failure) => failure.page(&words, None),
         }
-        "email" => words.t_or("fly-account-identifier-email", "邮箱", "Email"),
-        "phone" | "mobile" | "phone_number" | "phone-number" => {
-            words.t_or("fly-account-identifier-phone", "手机号", "Phone")
-        }
-        _ => kind.to_owned(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::render_identifiers;
-    use crate::livecell::fly::http::words::Words;
-    use kxed_livecell::fly::account::AccountIdentifier;
-
-    #[test]
-    fn profile_identifiers_localize_common_internal_kinds() {
-        let identifiers = vec![
-            AccountIdentifier::new("username", "zhangsan"),
-            AccountIdentifier::new("employee_no", "E0042"),
-            AccountIdentifier::new("email", "zhangsan@corp.io"),
-            AccountIdentifier::new("phone", "13800138000"),
-        ];
-
-        let en_rendered =
-            render_identifiers(&Words::english(), "Sign-in identifiers", &identifiers);
-        let en_html = en_rendered.as_str();
-        assert!(en_html.contains("Username"), "{en_html}");
-        assert!(en_html.contains("Employee ID"), "{en_html}");
-        assert!(en_html.contains("Email"), "{en_html}");
-        assert!(en_html.contains("Phone"), "{en_html}");
-        assert!(!en_html.contains(">employee_no<"), "{en_html}");
-        assert!(!en_html.contains(">username<"), "{en_html}");
-
-        let zh_rendered = render_identifiers(&Words::chinese(), "登录标识", &identifiers);
-        let zh_html = zh_rendered.as_str();
-        assert!(zh_html.contains("用户名"), "{zh_html}");
-        assert!(zh_html.contains("工号"), "{zh_html}");
-        assert!(zh_html.contains("邮箱"), "{zh_html}");
-        assert!(zh_html.contains("手机号"), "{zh_html}");
-        assert!(!zh_html.contains(">employee_no<"), "{zh_html}");
-        assert!(!zh_html.contains(">username<"), "{zh_html}");
     }
 }

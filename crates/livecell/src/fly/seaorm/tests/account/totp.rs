@@ -296,3 +296,60 @@ pub(super) async fn disabled_accounts_are_blocked_even_with_unchanged_stamps(
         Err(AccountError::Denied)
     );
 }
+
+/// 强制首次改密与强制 TOTP 发起的 SQL 层前置条件门禁：非 `must_change_password` 必须被拒，成功后原子清零标记并轮换安全戳；已启用 TOTP 再次发起返回 `Conflict`。
+pub(super) async fn forced_password_change_and_forced_totp_enforce_preconditions(
+    db: &DatabaseConnection,
+) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    let alice = Fixture::viewer(fixture.alice);
+    let dave = Fixture::viewer(fixture.dave);
+
+    // 非 must_change_password 状态调用必须返回 Denied
+    assert_eq!(
+        accounts
+            .complete_forced_password_change(&alice, "Forced-Password-Denied-123!")
+            .await,
+        Err(AccountError::Denied)
+    );
+
+    // 置位 must_change_password = true 后允许无旧密码完成首次改密，并轮换安全戳
+    let stamp_before = find_user_row(db, fixture.alice).await.stamp;
+    let tables = test_tables();
+    let mut flag = Query::update();
+    flag.table(tables.users_iden())
+        .value(UserCol::MustChangePassword, true)
+        .and_where(Expr::col(UserCol::Id).eq(fixture.alice));
+    db.execute(&flag).await.unwrap();
+
+    assert_eq!(
+        accounts
+            .complete_forced_password_change(&alice, "short")
+            .await,
+        Err(AccountError::PasswordRejected)
+    );
+    accounts
+        .complete_forced_password_change(&alice, "First-Login-New-Pass-2026!")
+        .await
+        .unwrap();
+    let after = find_user_row(db, fixture.alice).await;
+    assert!(!after.must_change_password);
+    assert_ne!(after.stamp, stamp_before);
+
+    // 第二次再调用必须拒绝
+    assert_eq!(
+        accounts
+            .complete_forced_password_change(&alice, "Another-New-Pass-2026!")
+            .await,
+        Err(AccountError::Denied)
+    );
+
+    // begin_forced_totp 对未启用用户成功、对已启用用户返回 Conflict
+    let pending = accounts.begin_forced_totp(&alice).await.unwrap();
+    assert!(!pending.secret.is_empty());
+    assert_eq!(
+        accounts.begin_forced_totp(&dave).await.err(),
+        Some(AccountError::Conflict)
+    );
+}

@@ -17,7 +17,7 @@ pub enum HookLayoutKind {
     Simple,
 }
 
-/// 认证与账户页类型（12 页全覆盖），与 `AccountHook` 正交组合。
+/// 认证与账户页类型（含首次改密与强制两步验证绑定页），与 `AccountHook` 正交组合。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HookAccountPageKind {
@@ -29,6 +29,8 @@ pub enum HookAccountPageKind {
     Impersonate,
     StopImpersonating,
     TotpEnroll,
+    PasswordSetup,
+    TotpSetup,
     Profile,
     Sessions,
     Tokens,

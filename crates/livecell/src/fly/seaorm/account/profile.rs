@@ -100,14 +100,30 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         let id = self.user_id(viewer)?;
         self.recheck_password(id, current).await?;
-        match self.write_password(id, password, true).await? {
+        match self.write_password(id, password, true, false).await? {
+            1 => Ok(()),
+            _ => Err(AccountError::Denied),
+        }
+    }
+
+    pub(super) async fn complete_forced_password(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        let id = self.user_id(viewer)?;
+        let found = self.active_user(id).await?;
+        if !found.must_change_password {
+            return Err(AccountError::Denied);
+        }
+        match self.write_password(id, password, true, true).await? {
             1 => Ok(()),
             _ => Err(AccountError::Denied),
         }
     }
 
     pub async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
-        match self.write_password(user, password, false).await? {
+        match self.write_password(user, password, false, false).await? {
             1 => Ok(()),
             _ => Err(AccountError::NotFound),
         }
@@ -118,6 +134,7 @@ impl SeaOrmAccountService {
         id: i64,
         password: &str,
         active_only: bool,
+        require_must_change: bool,
     ) -> Result<u64, AccountError> {
         let hash = self.passwords.hash(password).await?;
         let stamp = new_stamp()?;
@@ -135,6 +152,9 @@ impl SeaOrmAccountService {
             .and_where(Expr::col(UserCol::Id).eq(id));
         if active_only {
             update.and_where(Expr::col(UserCol::Disabled).eq(false));
+        }
+        if require_must_change {
+            update.and_where(Expr::col(UserCol::MustChangePassword).eq(true));
         }
         self.db
             .execute(&update)

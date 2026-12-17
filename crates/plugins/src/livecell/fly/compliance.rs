@@ -6,7 +6,7 @@ use kxed_livecell::fly::account::AccountError;
 use kxed_livecell::Viewer;
 
 impl FlyAccounts {
-    /// 若当前已登录账户尚未满足合规要求，返回必须先前往处理的账户中心地址（`?required=password` 或 `?required=totp`）。
+    /// 若当前已登录账户尚未满足合规要求，返回必须先前往处理的独立合规页地址（`password/setup` 或 `totp/setup`）。
     /// 无状态 SSO / 共享会话无本地账户表子站不阻断。
     pub async fn pending_compliance_redirect(
         &self,
@@ -28,16 +28,26 @@ impl FlyAccounts {
             Err(error) => return Err(error),
         };
         if state.must_change_password {
-            return Ok(Some(format!("{}?required=password", self.path("profile"))));
+            return Ok(Some(self.path("password/setup")));
         }
         if !state.totp_enabled
             && self
                 .totp_required_for(viewer, &installed.config.require_totp)
                 .await?
         {
-            return Ok(Some(format!("{}?required=totp", self.path("profile"))));
+            return Ok(Some(self.path("totp/setup")));
         }
         Ok(None)
+    }
+
+    /// 判断当前已登录账户是否受 `require_totp` 策略约束。
+    pub(in crate::livecell::fly) async fn is_totp_required(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<bool, AccountError> {
+        let installed = self.installed()?;
+        self.totp_required_for(viewer, &installed.config.require_totp)
+            .await
     }
 
     async fn totp_required_for(

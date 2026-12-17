@@ -61,11 +61,30 @@ pub(in crate::livecell::fly::http) async fn login(
                         }
                     }
                 }
+                if let Some(active) = accounts.current(&session).await? {
+                    if let Some(required) = accounts.pending_compliance_redirect(&active).await? {
+                        let _ = crate::livecell::fly::http::setup::store_compliance_next(
+                            &accounts,
+                            &session,
+                            &headers,
+                            explicit_target.as_deref(),
+                        )
+                        .await?;
+                        let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+                        return Ok(actions::attach_cookie(
+                            protected(Redirect::to(&required).into_response()),
+                            sso_cookie,
+                        ));
+                    }
+                }
                 let sso_cookie = accounts.issue_stateless_cookie(&session).await;
                 return Ok(actions::attach_cookie(
                     protected(Redirect::to(&target).into_response()),
                     sso_cookie,
                 ));
+            }
+            if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
+                return Ok(protected(Redirect::to(&required).into_response()));
             }
             return Ok(protected(Redirect::to(&target).into_response()));
         }
