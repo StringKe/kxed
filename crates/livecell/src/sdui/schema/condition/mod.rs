@@ -14,9 +14,17 @@ pub struct Condition(Node);
 
 #[derive(Clone, Debug, PartialEq)]
 enum Node {
-    Eq { path: String, value: Value },
+    Eq {
+        path: String,
+        value: Value,
+    },
     Filled(String),
     Checked(String),
+    Cmp {
+        path: String,
+        op: &'static str,
+        rhs: f64,
+    },
     All(Vec<Node>),
     Any(Vec<Node>),
     Not(Box<Node>),
@@ -106,6 +114,43 @@ impl ConditionField {
     pub fn checked(self) -> Condition {
         Condition(Node::Checked(self.path))
     }
+
+    /// 数值大于 `rhs`。`gt`、`ge`、`lt`、`le` 只认数值与十进制数字字符串（首尾空白忽略）；
+    /// 缺席、空串、纯空白、布尔、数组与非数字（含 `NaN`、`inf`）一律不成立，`lt` 与 `le` 也一样。
+    pub fn gt(self, rhs: f64) -> Condition {
+        self.cmp(">", rhs)
+    }
+
+    pub fn ge(self, rhs: f64) -> Condition {
+        self.cmp(">=", rhs)
+    }
+
+    pub fn lt(self, rhs: f64) -> Condition {
+        self.cmp("<", rhs)
+    }
+
+    pub fn le(self, rhs: f64) -> Condition {
+        self.cmp("<=", rhs)
+    }
+
+    fn cmp(self, op: &'static str, rhs: f64) -> Condition {
+        assert!(rhs.is_finite(), "Condition 数值比较的右值必须是有限数");
+        Condition(Node::Cmp {
+            path: self.path,
+            op,
+            rhs,
+        })
+    }
+}
+
+/// 取值按数字读：数值本身，或去掉首尾空白后能解析成有限十进制数的字符串；其余为 `None`。
+fn number(value: Option<&Value>) -> Option<f64> {
+    let parsed = match value? {
+        Value::Number(number) => number.as_f64()?,
+        Value::String(text) => text.trim().parse::<f64>().ok()?,
+        _ => return None,
+    };
+    parsed.is_finite().then_some(parsed)
 }
 
 fn holds(node: &Node, ctx: &ClosureCtx<'_>) -> bool {
@@ -113,6 +158,12 @@ fn holds(node: &Node, ctx: &ClosureCtx<'_>) -> bool {
         Node::Eq { path, value } => loose_eq(ctx.get(path), value),
         Node::Filled(path) => !is_empty_value(ctx.get(path)),
         Node::Checked(path) => is_truthy(ctx.get(path)),
+        Node::Cmp { path, op, rhs } => number(ctx.get(path)).is_some_and(|actual| match *op {
+            ">" => actual > *rhs,
+            ">=" => actual >= *rhs,
+            "<" => actual < *rhs,
+            _ => actual <= *rhs,
+        }),
         Node::All(nodes) => nodes.iter().all(|node| holds(node, ctx)),
         Node::Any(nodes) => nodes.iter().any(|node| holds(node, ctx)),
         Node::Not(inner) => !holds(inner, ctx),
@@ -137,6 +188,11 @@ fn render(node: &Node, ctx: &ClosureCtx<'_>) -> String {
             format!("({read} != null && ({read} + '').trim() !== '')")
         }
         Node::Checked(path) => truthy(&read(path, ctx)),
+        Node::Cmp { path, op, rhs } => {
+            // `n - n === 0` 同时挡住 NaN 与 Infinity，空白串先排除，否则 `+'  '` 会变成 0。
+            let text = format!("({0} == null ? '' : {0} + '')", read(path, ctx));
+            format!("({text}.trim() !== '' && +{text} - +{text} === 0 && +{text} {op} {rhs})")
+        }
         Node::All(nodes) => join(nodes, " && ", "true", ctx),
         Node::Any(nodes) => join(nodes, " || ", "false", ctx),
         Node::Not(inner) => format!("!{}", render(inner, ctx)),

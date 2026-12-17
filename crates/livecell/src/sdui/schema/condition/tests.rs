@@ -36,6 +36,60 @@ fn comparisons_follow_the_loose_store_semantics() {
 }
 
 #[test]
+fn numeric_comparisons_read_numbers_and_decimal_strings_only() {
+    let gt = Condition::field("w").gt(100.0);
+    for (value, expected) in [
+        (json!(101), true),
+        (json!("100.5"), true),
+        (json!(" 101 "), true),
+        (json!("1e3"), true),
+        (json!(100), false),
+        (json!(""), false),
+        (json!("   "), false),
+        (json!("abc"), false),
+        (json!("inf"), false),
+        (json!(true), false),
+        (json!([200]), false),
+        (json!(null), false),
+    ] {
+        assert_eq!(
+            holds_for(&gt, &json!({ "w": value.clone() })),
+            expected,
+            "{value}"
+        );
+    }
+    assert!(!holds_for(&gt, &json!({})));
+    // 缺席与非数字对 lt/le 同样不成立，不会被当成 0。
+    for blank in [json!({}), json!({"w": ""}), json!({"w": "x"})] {
+        assert!(
+            !holds_for(&Condition::field("w").lt(1.0), &blank),
+            "{blank}"
+        );
+        assert!(
+            !holds_for(&Condition::field("w").le(1.0), &blank),
+            "{blank}"
+        );
+    }
+    let state = json!({"w": "100"});
+    assert!(holds_for(&Condition::field("w").ge(100.0), &state));
+    assert!(holds_for(&Condition::field("w").le(100.0), &state));
+    assert!(!holds_for(&Condition::field("w").lt(100.0), &state));
+}
+
+#[test]
+fn numeric_comparison_expression_reads_the_field_and_keeps_the_operand_sign() {
+    let errors = BTreeMap::new();
+    let state = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let expression = Condition::field("w").ge(-2.5).expression(&ctx);
+    assert!(
+        expression.contains("$get('w')") && expression.ends_with(">= -2.5)"),
+        "{expression}"
+    );
+}
+
+#[test]
 fn membership_emptiness_and_truthiness_use_the_server_definitions() {
     let state = json!({"plan": "pro", "note": "  ", "tags": [], "count": 0, "agree": "yes"});
     assert!(holds_for(

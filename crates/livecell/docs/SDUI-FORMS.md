@@ -482,7 +482,8 @@ fn tax_id() -> TextInput {
 }
 ```
 
-- **条件构造** `Condition::field(路径)` 支持 `eq(v)`、`ne(v)`、`is_in([..])`、`filled()`、`blank()`、`checked()` 及布尔组合 `and(..)`、`or(..)`、`not()`（`Repeater` 内写条目相对路径。比较兼容 `"1"` 与 `1` 及 `is_truthy` 真值集）。
+- **条件构造** `Condition::field(路径)` 支持 `eq(v)`、`ne(v)`、`is_in([..])`、`filled()`、`blank()`、`checked()`、数值比较 `gt(f64)`、`ge(f64)`、`lt(f64)`、`le(f64)` 及布尔组合 `and(..)`、`or(..)`、`not()`（`Repeater` 内写条目相对路径。比较兼容 `"1"` 与 `1` 及 `is_truthy` 真值集）。
+- **数值比较** 只认数值与十进制数字字符串，首尾空白忽略；缺席、空串、纯空白、布尔、数组与非数字一律不成立，`lt`、`le` 也一样，不会把空值当 0。`Alert::visible_when(Condition::field("weight").gt(100.0))` 在权重超过 100 时才显示提示，与 `closable()` 同用时两者须同时成立。
 - **双端求值** 浏览器挂 `$get('<路径>')` 拼成的 Alpine CSP `x-show`（依赖字段须同页渲染载体）。服务端同步求值控制首屏 `display:none` 并在为假时跳过校验与提交面（与 `visible`/`hidden_if` 同用时须同时满足）。
 
 ## 认证表单

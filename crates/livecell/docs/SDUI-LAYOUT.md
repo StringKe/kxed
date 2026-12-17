@@ -149,7 +149,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 | 组件 | 常用配置与行为细节 |
 | --- | --- |
-| `Alert` | 支持 `Success`、`Info`、`Warning`、`Error` 四类及 `description`、`actions`、`banner`、`without_icon`。`closable()` 用局部状态隐藏，`close_action(name)` 额外通知服务端 |
+| `Alert` | 支持 `Success`、`Info`、`Warning`、`Error` 四类及 `description`、`actions`、`banner`、`without_icon`。`closable()` 用局部状态隐藏，`close_action(name)` 额外通知服务端。`visible_when(Condition)` 按字段值显隐，见[本地联动](SDUI-FORMS.md#本地联动-visible_when) |
 | `EmptyState` | 提供图标、标题、说明与 `actions` 引导下一步，`simple()` 切换紧凑形态 |
 | `Skeleton` | 默认标题加三行段落，支持 `with_avatar`、`rows`（<= 12）、`round`、`active`、`size(Size)`、`loading(false)` 与自由组合块 `Skeleton::blocks` |
 | `Progress` / `RingProgress` | `Progress` 支持线形、`Progress::circle` 与 `Progress::dashboard`（钳制 `0..=100`，满百默认 `Success`，支持 `steps(n)` 与多段 `section`）。`RingProgress` 渲染多段圆环与 `center` 内容 |

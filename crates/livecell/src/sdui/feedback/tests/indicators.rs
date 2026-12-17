@@ -199,3 +199,31 @@ fn alert_kinds_map_to_roles_colors_and_optional_dismissal() {
     let bare = Alert::info("Note").without_icon().render_to_string();
     assert!(!bare.contains("kxed-alert-icon"));
 }
+
+#[test]
+fn alert_visible_when_hides_server_side_and_merges_with_closable() {
+    use crate::sdui::{ClosureCtx, Condition, RenderOperation, SchemaComponentExt, Viewer};
+    use std::collections::BTreeMap;
+    let render = |alert: &Alert, state: &serde_json::Value| {
+        let errors = BTreeMap::new();
+        let viewer = Viewer::anonymous();
+        let ctx = ClosureCtx::for_render(&errors, state, &viewer, RenderOperation::Direct, false);
+        alert.render_schema_to_string(&ctx)
+    };
+    let alert = Alert::warning("Too heavy").visible_when(Condition::field("weight").gt(100.0));
+    let shown = render(&alert, &serde_json::json!({"weight": "101"}));
+    assert!(shown.contains("x-show=\""), "{shown}");
+    assert!(!shown.contains("display:none"), "{shown}");
+    crate::sdui::csp_subset::assert_csp_subset(&shown);
+    let hidden = render(&alert, &serde_json::json!({"weight": "100"}));
+    assert!(hidden.contains("display:none"), "{hidden}");
+
+    let closable = Alert::warning("Too heavy")
+        .closable()
+        .visible_when(Condition::field("weight").gt(100.0));
+    let html = render(&closable, &serde_json::json!({"weight": 5}));
+    assert!(html.contains("x-show=\"shown &amp;&amp; ("), "{html}");
+    assert!(html.contains("x-data=\"{shown:true}\""), "{html}");
+    assert!(html.contains("display:none"), "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+}

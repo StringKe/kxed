@@ -1,7 +1,9 @@
 //! Alert：页面内的持久提示。关闭是纯客户端状态，Alpine 在 morph 中保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出；需要服务端记住「已读」时用 `close_action` 同时回传一次调用。
 
 use super::feedback_style;
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, Color, Condition, IntoClosure, IntoSchema, SchemaSource,
+};
 use crate::sdui::{stylesheet, AttrBag, AttrBagExt, PreEscaped, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -52,6 +54,7 @@ pub struct Alert {
     close_label: Closure<String>,
     close_action: Option<Closure<String>>,
     banner: bool,
+    visible_when: Option<Condition>,
 }
 
 impl Alert {
@@ -67,6 +70,7 @@ impl Alert {
             close_label: crate::sdui::i18n::msg("sdui-close"),
             close_action: None,
             banner: false,
+            visible_when: None,
         }
     }
 
@@ -125,6 +129,14 @@ impl Alert {
         self
     }
 
+    /// 字段值满足 `condition` 时才显示，例如 `Condition::field("weight").gt(100.0)`。
+    /// 浏览器随字段值当帧切换，服务端求值为假时首屏即隐藏；与 `closable` 同用时两者须同时成立。
+    /// 路径按所在 Repeater 条目限定，规则同字段的 `visible_when`。
+    pub fn visible_when(mut self, condition: Condition) -> Self {
+        self.visible_when = Some(condition);
+        self
+    }
+
     /// 页面顶部通栏形态：去掉圆角与侧边框。
     pub fn banner(mut self) -> Self {
         self.banner = true;
@@ -156,13 +168,30 @@ impl Alert {
         if self.banner {
             attrs = attrs.class("kxed-alert-banner");
         }
+        let concealed = self
+            .visible_when
+            .as_ref()
+            .is_some_and(|condition| !condition.matches(ctx));
+        let condition = self
+            .visible_when
+            .as_ref()
+            .map(|condition| condition.expression(ctx));
         if self.closable {
             // 只有离开阶段：Alert 随页面渲染出现，关闭是用户刚做的动作，需要交代它去了哪里。
+            let show = condition.map_or_else(
+                || "shown".to_owned(),
+                |condition| format!("shown && ({condition})"),
+            );
             attrs = attrs
                 .attr("x-data", "{shown:true}")
-                .attr("x-show", "shown")
+                .attr("x-show", show)
                 .attr("x-transition:leave", "kxed-alert-leave")
                 .attr("x-transition:leave-end", "kxed-alert-hidden");
+        } else if let Some(condition) = condition {
+            attrs = attrs.attr("x-data", "{}").attr("x-show", condition);
+        }
+        if concealed {
+            attrs = attrs.attr("style", "display:none");
         }
         let icon = if self.show_icon {
             Some(
