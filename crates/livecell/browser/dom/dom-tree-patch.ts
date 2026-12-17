@@ -1,5 +1,5 @@
 import { clearDirtyFields, ensureFormDirtyTracking, formIdentityChanged, isControlUnconfirmed } from './form-dirty'
-import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClientFloatingState, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
 
 export interface DomPatchOptions {
   key?: (element: Element) => string | null
@@ -36,7 +36,7 @@ function syncAttributes(from: Element, to: Element) {
   const formProtected = isProtectedLiveControl(from)
   for (const name of from.getAttributeNames()) {
     if (formProtected && (name === 'value' || name === 'checked' || name === 'selected')) continue
-    if (isClientOpenState(from, name)) continue
+    if (isClientOpenState(from, name) || isClientFloatingState(name)) continue
     if (!toNames.has(name) && !(alpineManaged && alpineManaged.has(name))) from.removeAttribute(name)
   }
   for (const name of toNames) {
