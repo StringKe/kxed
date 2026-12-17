@@ -3,6 +3,7 @@
 
 use super::builders::layout_visibility_builders;
 use super::span::{layouts_style, span_declarations, style_attribute};
+use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaSource, Size,
@@ -112,6 +113,9 @@ macro_rules! flex_layout {
                 sink: &mut RenderSink<'_>,
             ) {
                 if !self.visible.get(ctx) {
+                    if collecting_hidden(ctx) {
+                        self.schema.get(ctx).render(ctx, sink);
+                    }
                     return;
                 }
                 let style = style_attribute(declarations);

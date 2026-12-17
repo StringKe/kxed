@@ -65,6 +65,11 @@ pub(crate) fn collecting(ctx: &ClosureCtx<'_>) -> bool {
     ctx.collector().is_some()
 }
 
+/// 静态全量收集时，条件隐藏的布局容器也要向下遍历子 schema（仅收集字段，不输出 DOM 也不影响校验与提交面）。
+pub(crate) fn collecting_hidden(ctx: &ClosureCtx<'_>) -> bool {
+    ctx.includes_hidden_containers()
+}
+
 /// 向 runtime 登记集合的渲染方式。收集渲染的 HTML 会被丢弃，其中的集合（例如预览块里的）并没有出现在页面上，登记了就等于为未渲染的 state 开放客户端引用。
 pub(crate) fn register_rendered(ctx: &ClosureCtx<'_>, name: &str, collection: RenderedCollection) {
     if !collecting(ctx) {

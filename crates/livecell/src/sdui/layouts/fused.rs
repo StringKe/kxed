@@ -3,6 +3,7 @@
 
 use super::builders::{layout_children_builders, layout_visibility_builders};
 use super::span::{layouts_style, render_children, span_declarations, style_attribute};
+use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaNode, SchemaSource,
@@ -44,6 +45,9 @@ impl FusedGroup {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.visible.get(ctx) {
+            if collecting_hidden(ctx) {
+                render_children(&self.schema, &self.children, ctx, sink);
+            }
             return;
         }
         let aria_label = self

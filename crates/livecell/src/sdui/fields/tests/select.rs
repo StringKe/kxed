@@ -334,3 +334,112 @@ async fn repeater_select_options_async_loads_on_empty_form_and_resolves_for_ever
     assert!(html.contains("data-kxed-form-effect="), "{html}");
     assert!(html.contains("x-data=\"kxedFormEffect()\""), "{html}");
 }
+
+#[cfg(feature = "fly")]
+#[tokio::test]
+async fn select_options_async_loads_inside_initially_hidden_layout_containers() {
+    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::layouts::{Collapse, CollapsePanel, FusedGroup, Grid, Group, Section, Stack};
+    use crate::sdui::schema::{ClosureCtx, Validator};
+    use crate::sdui::{Language, RenderOperation, Schema, Viewer};
+    use serde_json::{json, Map, Value};
+    use std::collections::BTreeMap;
+
+    let is_relay = |ctx: &ClosureCtx<'_>| {
+        ctx.get("path")
+            .and_then(Value::as_str)
+            .is_some_and(|v| v == "private_relay")
+    };
+
+    let schema =
+        Schema::new()
+            .component(
+                Section::make("Private").visible(is_relay).schema(
+                    Schema::new().component(
+                        Grid::make(1u8).schema(
+                            Schema::new().component(
+                                Select::make("private_tg_chat_id")
+                                    .required()
+                                    .visible(is_relay)
+                                    .options_async(|_| async {
+                                        Ok(vec![
+                                            SelectOption::new("", "请选择已托管群组"),
+                                            SelectOption::new("-1001", "Alpha Group"),
+                                        ])
+                                    }),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            .component(Group::make().visible(is_relay).schema(
+                Schema::new().component(
+                    Select::make("group_pick").options_async(|_| async {
+                        Ok(vec![SelectOption::new("g1", "Group Opt")])
+                    }),
+                ),
+            ))
+            .component(Stack::make().visible(is_relay).schema(
+                Schema::new().component(
+                    Select::make("stack_pick").options_async(|_| async {
+                        Ok(vec![SelectOption::new("s1", "Stack Opt")])
+                    }),
+                ),
+            ))
+            .component(FusedGroup::make().visible(is_relay).schema(
+                Schema::new().component(
+                    Select::make("fused_pick").options_async(|_| async {
+                        Ok(vec![SelectOption::new("f1", "Fused Opt")])
+                    }),
+                ),
+            ))
+            .component(
+                Collapse::make("extra").panel(
+                    CollapsePanel::make("hidden_panel", "Hidden")
+                        .visible(is_relay)
+                        .schema(Schema::new().component(
+                            Select::make("collapse_pick").options_async(|_| async {
+                                Ok(vec![SelectOption::new("c1", "Collapse Opt")])
+                            }),
+                        )),
+                ),
+            );
+
+    let viewer = Viewer::anonymous();
+    let lang = Language::default();
+    let loaded = load_schema_options(&schema, None, &viewer, &lang)
+        .await
+        .expect("load hidden container async_options");
+    assert!(loaded.contains_key("private_tg_chat_id"), "{loaded:?}");
+    assert!(loaded.contains_key("group_pick"), "{loaded:?}");
+    assert!(loaded.contains_key("stack_pick"), "{loaded:?}");
+    assert!(loaded.contains_key("fused_pick"), "{loaded:?}");
+    assert!(loaded.contains_key("collapse_pick"), "{loaded:?}");
+
+    // 隐藏状态下，容器内的必填字段不触发校验错误。
+    let hidden_errors = Validator::from_schema(schema.clone()).run(&json!({"path": "direct"}));
+    assert!(hidden_errors.is_empty(), "{hidden_errors:?}");
+
+    // 切换条件为可见后，所有预加载选项直接渲染进对应下拉框。
+    let mut state = Map::new();
+    state.insert("path".to_string(), json!("private_relay"));
+    state.insert(ASYNC_OPTIONS_KEY.to_string(), Value::Object(loaded));
+    let state = Value::Object(state);
+    let errors = BTreeMap::new();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = schema.render_to_string(&ctx);
+
+    assert!(html.contains("请选择已托管群组"), "{html}");
+    assert!(html.contains("Alpha Group"), "{html}");
+    assert!(html.contains("Group Opt"), "{html}");
+    assert!(html.contains("Stack Opt"), "{html}");
+    assert!(html.contains("Fused Opt"), "{html}");
+    assert!(html.contains("Collapse Opt"), "{html}");
+
+    // 可见状态下，隐藏分节里的必填字段恢复正常校验。
+    let visible_errors = Validator::from_schema(schema).run(&json!({"path": "private_relay"}));
+    assert!(
+        visible_errors.contains_key("private_tg_chat_id"),
+        "{visible_errors:?}"
+    );
+}

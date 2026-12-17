@@ -40,6 +40,7 @@ pub(crate) async fn load_schema_options(
         .with_language(page.locale(), page.catalog());
     let mut fields = FieldSet::default();
     fields.source(schema.clone().into_schema());
+    fields.include_hidden_containers();
     if let Some(namespace) = namespace {
         fields.keep_namespace(namespace);
     }
@@ -126,7 +127,7 @@ fn collect_loaders(
                 } else {
                     ctx.for_scope(&scope)
                 };
-                let scope_ctx = scoped.collecting_into(&collector);
+                let scope_ctx = scoped.collecting_all_into(&collector);
                 template_render(&scope_ctx);
                 let nested = collector
                     .into_inner()

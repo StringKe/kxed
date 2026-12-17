@@ -93,6 +93,14 @@ fn plain_section_keeps_its_static_shell_and_gains_layout_modifiers() {
     ));
     assert!(html.contains("<p class=\"kxed-section-description\">Account</p>"));
     assert!(!html.contains("<details"));
+    assert_eq!(
+        Section::make("Hidden")
+            .visible(false)
+            .schema(Schema::new().component(TextInput::make("secret")))
+            .render_to_string(),
+        ""
+    );
+    assert_eq!(Section::make("Hidden").hidden().render_to_string(), "");
 }
 
 #[test]

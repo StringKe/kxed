@@ -30,6 +30,7 @@ pub struct ClosureCtx<'a> {
     operation: RenderOperation,
     restore: bool,
     collector: Option<&'a Collector>,
+    include_hidden_containers: bool,
     paths: Option<&'a PathSink>,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
@@ -55,6 +56,7 @@ impl<'a> ClosureCtx<'a> {
             operation: RenderOperation::Direct,
             restore: false,
             collector: None,
+            include_hidden_containers: false,
             paths: None,
             locale: None,
             catalog: None,
@@ -276,8 +278,20 @@ impl<'a> ClosureCtx<'a> {
         ctx
     }
 
+    /// 静态全量收集（如 `Select::options_async` 预加载）：条件隐藏的布局容器也要继续向下收集子字段。
+    #[cfg(feature = "fly")]
+    pub(crate) fn collecting_all_into<'b>(&'b self, collector: &'b Collector) -> ClosureCtx<'b> {
+        let mut ctx = self.collecting_into(collector);
+        ctx.include_hidden_containers = true;
+        ctx
+    }
+
     pub(crate) const fn collector(&self) -> Option<&'a Collector> {
         self.collector
+    }
+
+    pub(crate) const fn includes_hidden_containers(&self) -> bool {
+        self.include_hidden_containers
     }
 
     pub(crate) fn recording_into<'b>(&'b self, paths: &'b PathSink) -> ClosureCtx<'b> {

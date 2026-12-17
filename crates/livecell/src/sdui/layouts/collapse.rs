@@ -3,6 +3,7 @@
 
 use super::builders::layout_visibility_builders;
 use super::span::{layouts_style, span_declarations, state_segment, style_attribute};
+use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
     Schema, SchemaSource, Size, Surface,
@@ -205,6 +206,12 @@ impl Collapse {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if collecting_hidden(ctx) {
+            for panel in &self.panels {
+                panel.schema.get(ctx).render(ctx, sink);
+            }
+            return;
+        }
         let open = self.open_panels(ctx);
         let mut attrs = AttrBag::new()
             .class("kxed-collapse")

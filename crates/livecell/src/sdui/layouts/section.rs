@@ -1,9 +1,10 @@
 //! Section：分节容器，可紧凑、可选外观、可折叠。折叠态放在 Alpine 的 `x-data` 里会被每一次服务端 morph 重新初始化，因此用 `<details>` 拿原生开合，再用 `$set` 把结果暂存进 field store；暂存值随下一次批次与重挂回到服务端，渲染出的 `open` 与浏览器一致。
 
-use super::builders::layout_children_builders;
+use super::builders::{layout_children_builders, layout_visibility_builders};
 use super::span::{
     layouts_style, render_children, span_declarations, state_segment, style_attribute, GridColumns,
 };
+use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaNode, SchemaSource, Surface,
@@ -26,6 +27,7 @@ pub struct Section {
     surface: Closure<Surface>,
     schema: SchemaSource,
     children: Vec<SchemaNode>,
+    visible: Closure<bool>,
     columns: GridColumns,
     span: ColumnSpan,
     assets: Assets,
@@ -44,6 +46,7 @@ impl Section {
             surface: Closure::value(Surface::default()),
             schema: Schema::new().into_schema(),
             children: Vec::new(),
+            visible: Closure::value(true),
             columns: GridColumns::default(),
             span: ColumnSpan::default(),
             assets: Assets::default(),
@@ -110,8 +113,15 @@ impl Section {
     }
 
     layout_children_builders!();
+    layout_visibility_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if !self.visible.get(ctx) {
+            if collecting_hidden(ctx) {
+                render_children(&self.schema, &self.children, ctx, sink);
+            }
+            return;
+        }
         let collapsed = self.collapsed.get(ctx);
         let collapsible = self.collapsible.get(ctx) || collapsed;
         let style = style_attribute(span_declarations(&self.span, ctx));

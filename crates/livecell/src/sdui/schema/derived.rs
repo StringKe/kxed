@@ -15,6 +15,8 @@ pub(crate) struct FieldSet {
     sources: Vec<SchemaSource>,
     without: Vec<String>,
     keep_namespace: Option<&'static str>,
+    #[cfg(feature = "fly")]
+    include_hidden_containers: bool,
 }
 
 impl FieldSet {
@@ -30,6 +32,12 @@ impl FieldSet {
     #[cfg(feature = "fly")]
     pub(crate) fn keep_namespace(&mut self, namespace: &'static str) {
         self.keep_namespace = Some(namespace);
+    }
+
+    /// 静态全量收集（如 `Select::options_async` 预加载）时穿透条件隐藏的布局容器，确保后显示字段也能拿到预加载选项。
+    #[cfg(feature = "fly")]
+    pub(crate) fn include_hidden_containers(&mut self) {
+        self.include_hidden_containers = true;
     }
 
     pub(crate) fn exclude(&mut self, name: String) {
@@ -73,6 +81,13 @@ impl FieldSet {
             return Vec::new();
         }
         let collector = Collector::default();
+        #[cfg(feature = "fly")]
+        let collecting = if self.include_hidden_containers {
+            ctx.collecting_all_into(&collector)
+        } else {
+            ctx.collecting_into(&collector)
+        };
+        #[cfg(not(feature = "fly"))]
         let collecting = ctx.collecting_into(&collector);
         let mut buf = crate::sdui::HtmlBuffer::new();
         let mut assets = crate::sdui::AssetCollector::new();
