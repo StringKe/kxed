@@ -16,7 +16,11 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     }
     crate::sdui::bundles::push_sdui_components(sink);
     push_style(sink, filter_light_style());
+    let bar_id = area.id("light-filter-bar");
+    let open = area.state.is_filters_open();
+    let folding = area.has_explicit_advanced();
     let bar_attrs = AttrBag::new()
+        .id(&bar_id)
         .class(ElementKind::LIGHT_FILTER.default_classes())
         .role("group")
         .aria("label", area.text(&area.texts.label))
@@ -27,7 +31,11 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         let mut active = false;
         for (index, filter) in area.filters.iter().enumerate() {
-            active |= write_item(area, index, &**filter, s);
+            let folded = folding && !open && filter.is_advanced();
+            active |= write_item(area, index, &**filter, folded, s);
+        }
+        if folding {
+            write_toggle(area, &bar_id, open, s);
         }
         if active {
             let clear_attrs = AttrBag::new()
@@ -46,16 +54,25 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     true
 }
 
-/// 一个筛选标签与它的浮层。返回值表示这一维当前是否生效。
+/// 一个筛选标签与它的浮层。返回值表示这一维当前是否生效。收起的高级筛选只在生效时露出，已应用的条件不会藏进「展开」。
 fn write_item(
     area: &FilterArea<'_>,
     index: usize,
     filter: &dyn TableFilter,
+    folded: bool,
     sink: &mut RenderSink<'_>,
 ) -> bool {
     let applied = area.prepared(filter);
-    let label = filter.label(&area.ctx);
     let summary = filter.summary(&applied);
+    if folded && summary.is_none() {
+        return false;
+    }
+    let label = filter.label(&area.ctx);
+    let idle = match &summary {
+        Some(_) => None,
+        None => filter.idle_summary(&area.ctx),
+    };
+    let idle_attr = idle.as_ref().map(|_| "true");
     let panel_id = format!("{}-{index}", area.id("light-filter"));
     let clear = area.text(&area.texts.clear);
 
@@ -121,8 +138,8 @@ fn write_item(
         <div ..&wrap_attrs>
             <button ..&trigger_attrs>
                 <span class="kxed-light-filter-label">{label_ref}</span>
-                @if let Some(summary) = summary_ref {
-                    <span class="kxed-light-filter-value">{summary}</span>
+                @if let Some(value) = summary_ref.or(idle.as_deref()) {
+                    <span class="kxed-light-filter-value" data-kxed-idle={idle_attr}>{value}</span>
                 }
                 <span class="kxed-light-filter-chevron" aria-hidden="true">{crate::sdui::icons::chevron_down()}</span>
             </button>
@@ -131,6 +148,33 @@ fn write_item(
         </div>
     });
     summary.is_some()
+}
+
+/// 「展开」与「收起」切换高级筛选，开合存在表格状态里，与查询卡的展开键同一个字段。
+fn write_toggle(area: &FilterArea<'_>, controls: &str, open: bool, sink: &mut RenderSink<'_>) {
+    let label = if open {
+        area.text(&area.texts.collapse)
+    } else {
+        area.text(&area.texts.expand)
+    };
+    let chevron = if open {
+        crate::sdui::icons::chevron_up()
+    } else {
+        crate::sdui::icons::chevron_down()
+    };
+    let attrs = AttrBag::new()
+        .class(ElementKind::LIGHT_FILTER_TRIGGER.default_classes())
+        .attr("type", "button")
+        .aria("expanded", if open { "true" } else { "false" })
+        .aria("controls", controls)
+        .data("livecell-update", area.state.filters_open_target())
+        .data("livecell-update-value", (!open).to_string());
+    sink.render(crate::view! {
+        <button ..&attrs>
+            <span class="kxed-light-filter-label">{&label}</span>
+            <span class="kxed-light-filter-chevron" aria-hidden="true">{chevron}</span>
+        </button>
+    });
 }
 
 fn write_footer(area: &FilterArea<'_>, clear_url: &str, clear: &str, sink: &mut RenderSink<'_>) {

@@ -290,6 +290,11 @@ impl TableFilter for SelectFilter {
         (!labels.is_empty()).then(|| labels.join(", "))
     }
 
+    /// 去掉空项后不选就是占位写明的默认范围，标签上照样交代出来。
+    fn idle_summary(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.hide_empty.get(ctx).then(|| self.placeholder.get(ctx))
+    }
+
     #[cfg(feature = "fly")]
     fn async_options_loader(&self) -> Option<(String, AsyncFilterOptionsLoader)> {
         self.async_options

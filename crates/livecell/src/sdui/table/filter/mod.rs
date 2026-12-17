@@ -80,6 +80,11 @@ pub trait TableFilter: Send + Sync + 'static {
         })
     }
 
+    /// 没有生效值时浮层筛选标签上显示的默认范围，例如去掉空项的下拉不选时代表的档位；缺省没有。
+    fn idle_summary(&self, _ctx: &ClosureCtx<'_>) -> Option<String> {
+        None
+    }
+
     /// 是否隐藏单元格外层静态标签（如复合前置条件格自带维度下拉，不重复占标签宽度）。
     fn is_outer_label_hidden(&self) -> bool {
         false

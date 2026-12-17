@@ -101,7 +101,7 @@ async fn list_merges_subject_with_entity_and_keeps_secondary_filters_addressable
     let html = render_with(&table, &json!({}));
     assert!(html.contains("Isobay 浏览器总控"), "{html}");
     assert!(html.contains("应用"), "{html}");
-    assert!(html.contains("搜索对象名、表名或完整记录标识"), "{html}");
+    assert!(html.contains("搜索表名或完整记录标识"), "{html}");
     assert!(html.contains(">系统<"), "{html}");
     let capabilities = table.capabilities();
     for key in ["kind", "action", "created_at", "actor_id", "request_id"] {

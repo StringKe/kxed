@@ -61,8 +61,13 @@
   outline: none;
 }
 
-.kxed-light-filter-trigger[data-kxed-active="true"] .kxed-light-filter-label::after {
+.kxed-light-filter-trigger:has(> .kxed-light-filter-value) .kxed-light-filter-label::after {
   content: ":";
+}
+
+/* 没选值时交代的默认范围，用弱化色与真正生效的值区分。 */
+.kxed-light-filter-value[data-kxed-idle] {
+  color: var(--kxed-muted);
 }
 
 .kxed-light-filter-value {

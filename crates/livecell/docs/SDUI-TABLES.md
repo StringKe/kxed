@@ -265,7 +265,7 @@ impl RecordSource for Users {
 | `Panel`（默认） | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
 | `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载次级「高级筛选」弹窗与 Active Chips；992px 以下 2 列，640px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
 | `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载「高级筛选」抽屉（承载高级维度或 `FilterBuilder`），下方同步渲染 Active Chips；40rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉内按「应用」生效 |
-| `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
+| `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层。`.advanced()` 的筛选收进行末「展开」键，已生效的照常露出；`SelectFilter::without_empty()` 不选时标签上用弱化色显示占位（`TableFilter::idle_summary`），交代默认范围 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
 
 脱离表格单独筛选 `List` 等组件时，使用同名的 `FilterState` 搭配 `BarFilter`、`QueryFilter` 或 `LightFilter` 共享 URL 查询键（文案可通过 `filter_texts(FilterTexts)` 替换）。
 

@@ -291,6 +291,57 @@ async fn light_layout_without_active_filters_has_no_clear_all() {
     assert!(!html.contains(">Clear filters</a>"));
 }
 
+fn folding_table(state: &TableState) -> Table {
+    Table::make(state)
+        .column(TextColumn::make("name"))
+        .filter(
+            SelectFilter::make("role")
+                .label("Role")
+                .placeholder("Members")
+                .without_empty()
+                .options([FilterOption::plain("admin")]),
+        )
+        .filter(
+            SelectFilter::make("team")
+                .label("Team")
+                .advanced()
+                .options([
+                    FilterOption::new("core", "Core"),
+                    FilterOption::plain("edge"),
+                ]),
+        )
+        .filter(TernaryFilter::make("archived").label("Archived").advanced())
+        .filters_layout(FiltersLayout::Light)
+}
+
+async fn folding_html(query: Option<&str>) -> String {
+    let state = TableState::new("users", Arc::new(MemoryRecords::new(rows())));
+    let capabilities = folding_table(&state).capabilities();
+    let mut state = state.declare(capabilities);
+    state.read_location("/users", query);
+    state.load().await;
+    let context = Render::empty();
+    super::support::strip_kx_anchors(&folding_table(&state).render_schema_to_string(&context.ctx()))
+}
+
+/// Light 布局把 `.advanced()` 的筛选收进「展开」，已生效的照常露出；去掉空项的下拉不选时用弱化色交代默认范围。
+#[tokio::test]
+async fn light_layout_folds_advanced_filters_and_shows_the_idle_scope() {
+    let folded = folding_html(None).await;
+    assert!(folded.contains("<span class=\"kxed-light-filter-label\">Role</span><span class=\"kxed-light-filter-value\" data-kxed-idle=\"true\">Members</span>"), "{folded}");
+    assert!(!folded.contains(">Team</span>"), "{folded}");
+    assert!(!folded.contains(">Archived</span>"), "{folded}");
+    assert!(
+        folded.contains("aria-expanded=\"false\" aria-controls=\"kxed-light-filter-bar-users\""),
+        "{folded}"
+    );
+    assert!(folded.contains("data-livecell-update-value=\"true\"><span class=\"kxed-light-filter-label\">Expand</span>"), "{folded}");
+
+    let applied = folding_html(Some("users_f_team=core")).await;
+    assert!(applied.contains("<span class=\"kxed-light-filter-label\">Team</span><span class=\"kxed-light-filter-value\">Core</span>"), "{applied}");
+    assert!(!applied.contains(">Archived</span>"), "{applied}");
+}
+
 #[tokio::test]
 async fn panel_layout_deduplicates_matching_custom_filter_label() {
     use crate::sdui::{ClosureCtx, CustomFilter, Schema, TextInput};
