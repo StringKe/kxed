@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **`Popconfirm` 可指定面板宽度（`kxed-livecell`：`sdui::overlay`）**。新增 `Popconfirm::width("20rem")`，只放行数字加单位的 CSS 长度，设置后不再受默认最小宽度约束。
 - **`Group` 可带悬停说明与最大宽度（`kxed-livecell`：`sdui::layouts`）**。新增 `Group::title(text)` 输出 `title` 属性，`Group::max_width("24rem")` 写入 `max-width`，只放行数字加单位的 CSS 长度。
 - **`Image` 放行 `data:image/` 地址（`kxed-livecell`：`sdui::media`、`url`）**。新增 `url::is_safe_img_src`，`Image` 的 `src` 在 `is_safe_href` 之外放行 `data:image/`（含 SVG），其他 `data:` 仍拒绝；应用 CSP 须允许 `img-src data:`。
 - **`Card` 可整张作为链接（`kxed-livecell`：`sdui::card`）**。新增 `Card::href(url)`，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片；卡片内不要再放链接或按钮。

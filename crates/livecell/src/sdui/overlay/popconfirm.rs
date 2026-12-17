@@ -4,6 +4,7 @@ use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::ProcedureCall;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
+use crate::sdui::widgets::css_length;
 use crate::sdui::{
     push_assets, push_style, AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr,
 };
@@ -30,6 +31,7 @@ pub struct Popconfirm {
     cancel_label: Closure<String>,
     confirm_color: Closure<Color>,
     placement: OverlayPlacement,
+    width: Option<String>,
 }
 
 impl Popconfirm {
@@ -54,6 +56,7 @@ impl Popconfirm {
             cancel_label: crate::sdui::i18n::msg("sdui-cancel"),
             confirm_color: Closure::value(Color::Danger),
             placement: OverlayPlacement::Top,
+            width: None,
         }
     }
 
@@ -160,6 +163,13 @@ impl Popconfirm {
         self
     }
 
+    /// 气泡面板宽度，写成 CSS 长度（如 `20rem`）。只放行数字加单位，其余取值被忽略；设置后不再受默认最小宽度约束。
+    pub fn width(mut self, width: impl Into<String>) -> Self {
+        let width = width.into();
+        self.width = css_length(&width).map(str::to_owned);
+        self
+    }
+
     pub(crate) fn action_name(&self, ctx: &ClosureCtx<'_>) -> String {
         self.action.get(ctx)
     }
@@ -188,6 +198,9 @@ impl Popconfirm {
             .attr("x-on:keydown.tab", "trap($event)");
         for (name, value) in ANCHORED_TRANSITION {
             panel_attrs = panel_attrs.attr(name, value);
+        }
+        if let Some(width) = &self.width {
+            panel_attrs = panel_attrs.attr("style", format!("width:{width};min-width:0"));
         }
         if description.is_some() {
             panel_attrs = panel_attrs.aria("describedby", &description_id);

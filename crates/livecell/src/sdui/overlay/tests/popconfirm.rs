@@ -14,6 +14,15 @@ fn delete_row(id: u64) -> Popconfirm {
         .cancel_label("Keep")
 }
 
+#[test]
+fn width_lands_on_the_panel_and_rejects_unsafe_lengths() {
+    let html = delete_row(1).width("20rem").render_to_string();
+    assert!(html.contains("style=\"width:20rem;min-width:0\""), "{html}");
+    let bad = delete_row(1).width("1px;color:red").render_to_string();
+    assert!(!bad.contains("width:1px"), "{bad}");
+    assert!(!delete_row(1).render_to_string().contains("min-width:0"));
+}
+
 /// 触发按钮不带任何 wire 属性，唯一的结构化 call 挂在面板里的确认按钮上：点开浮层不会执行动作，只有确认才会发出 `deleteOrder`。
 #[test]
 fn action_is_only_bound_to_the_confirm_button_inside_the_panel() {
