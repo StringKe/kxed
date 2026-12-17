@@ -166,7 +166,9 @@ impl FixedLayout {
                 "inset-inline-end",
                 &["0px".to_string()],
             );
-            if let Some(w) = table.view.fixed_actions.as_deref().and_then(css_length) {
+            // 只写数值宽度。`max-content` 这类关键字写到单元格上，表格自动布局按 auto 处理，照样把多出的宽度分给操作列；
+            // 按内容定宽交给 `table-view.css` 的 1% 规则收紧。
+            if let Some(w) = width(table.view.fixed_actions.as_deref()) {
                 s.style.push(format!("width:{w}"));
             }
             s

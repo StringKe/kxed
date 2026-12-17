@@ -199,7 +199,8 @@ async fn list_and_trash_pin_the_row_action_column_to_the_end() {
             actions.contains("kxed-table-fixed-end"),
             "{query:?}: {html}"
         );
-        assert!(actions.contains("width:max-content"), "{query:?}: {html}");
+        let opening = actions.split('>').next().unwrap_or_default();
+        assert!(!opening.contains("width:"), "{query:?}: {opening}");
     }
 }
 

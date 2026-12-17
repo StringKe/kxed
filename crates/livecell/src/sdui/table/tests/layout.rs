@@ -222,7 +222,7 @@ async fn end_fixed_columns_sit_beside_a_content_sized_actions_column() {
     );
     assert!(measured.contains("x-bind:style=\"actions\""), "{measured}");
     assert!(measured.contains("data-kxed-table-actions"), "{measured}");
-    assert!(measured.contains("width:max-content"), "{measured}");
+    assert!(!measured.contains("width:max-content"), "{measured}");
     assert!(
         measured.contains(
             "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 0))"
