@@ -24,6 +24,7 @@ pub struct WidgetChrome {
     updated_at: Option<Closure<SystemTime>>,
     stale: Closure<bool>,
     push_transport: Option<crate::PushTransport>,
+    bare: bool,
 }
 
 impl WidgetChrome {
@@ -41,6 +42,7 @@ impl WidgetChrome {
             updated_at: None,
             stale: Closure::value(false),
             push_transport: None,
+            bare: false,
         }
     }
 
@@ -125,6 +127,12 @@ impl WidgetChrome {
 
     pub fn hidden(self) -> Self {
         self.hidden_if(true)
+    }
+
+    /// 不画卡片边框、背景与内边距：标题与描述成为 body 上方的普通区块标题，不加分隔线，适合本身带边框的表格贴地放。
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
+        self
     }
 
     pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
@@ -220,6 +228,10 @@ macro_rules! widget_chrome_builders {
             }
             pub fn hidden(self) -> Self {
                 self.hidden_if(true)
+            }
+            pub fn bare(mut self) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).bare();
+                self
             }
             pub fn hidden_if(mut self, hidden: impl $crate::sdui::IntoClosure<bool>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).hidden_if(hidden);

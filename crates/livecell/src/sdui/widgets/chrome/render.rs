@@ -31,6 +31,7 @@ impl WidgetChrome {
         let aria_busy = (state == ViewState::Loading).then_some("true");
         let stale_attr = stale.then_some("true");
         let push_attr = self.push_transport.map(|push| push.as_str());
+        let bare_attr = self.bare.then_some("true");
 
         let hook_ctx = ctx.render_ctx().map(|render_ctx| {
             match (self.id.as_deref(), render_ctx.hook_runtime()) {
@@ -75,6 +76,7 @@ impl WidgetChrome {
                 aria-busy={aria_busy}
                 data-kxed-stale={stale_attr}
                 data-livecell-push={push_attr}
+                data-kxed-bare={bare_attr}
             >
                 {&header}
                 <div class={body_class}>{&body_content}</div>

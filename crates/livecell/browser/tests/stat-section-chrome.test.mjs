@@ -49,6 +49,31 @@ test('390 宽时带链接与不带链接的统计卡等高', async () => {
   })
 })
 
+test('4 张统计卡在宽内容区均分整行，右侧不留空轨道', async () => {
+  const four = `<div class="kxed-stat-grid" style="width:1200px">${['a', 'b', 'c', 'd'].map((id) => stat(id, id, false)).join('')}</div>`
+  await within(four, { width: 1280, height: 800 }, async (page) => {
+    const m = await page.evaluate(() => ({
+      grid: document.querySelector('.kxed-stat-grid').getBoundingClientRect().right,
+      last: document.getElementById('d').getBoundingClientRect().right,
+    }))
+    assert.ok(Math.abs(m.grid - m.last) <= 1, `末卡右缘与栅格右缘相差 ${m.grid - m.last}px`)
+  })
+})
+
+test('bare 外壳不画边框、背景与标题分隔线，标题在 body 上方', async () => {
+  const widget = (bare) => `<section class="kxed-widget"${bare ? ' data-kxed-bare="true"' : ''}><div class="kxed-widget-header"><h2 class="kxed-widget-heading">矩阵</h2></div><div class="kxed-widget-body"><table class="kxed-table"><tr><td>x</td></tr></table></div></section>`
+  await within(`${widget(true)}${widget(false)}`, { width: 1200, height: 800 }, async (page) => {
+    const [bare, framed] = await page.evaluate(() => [...document.querySelectorAll('.kxed-widget')].map((el) => {
+      const shell = getComputedStyle(el)
+      const header = getComputedStyle(el.querySelector('.kxed-widget-header'))
+      return { border: shell.borderTopWidth, padding: shell.paddingTop, background: shell.backgroundColor, divider: header.borderBottomWidth }
+    }))
+    assert.deepEqual(bare, { border: '0px', padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px' })
+    assert.notEqual(framed.border, '0px')
+    assert.notEqual(framed.divider, '0px')
+  })
+})
+
 test('折叠分区的箭头与标题起点到卡片边缘的留白对称', async () => {
   const body = `<details class="kxed-section kxed-section-collapsible" data-kxed-surface="card" style="width:600px"><summary class="kxed-section-header kxed-section-toggle"><h2 id="t">Title</h2></summary><div class="kxed-section-body">x</div></details>`
   await within(body, { width: 1200, height: 800 }, async (page) => {

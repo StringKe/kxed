@@ -137,6 +137,23 @@ fn widgets_mix_boxed_widgets_and_report_their_count() {
 }
 
 #[test]
+fn only_a_bare_widget_marks_its_shell_frameless() {
+    let markup = Widgets::make()
+        .widget(ChartWidget::make(ChartKind::Bar).heading("Bare").bare())
+        .widget(ChartWidget::make(ChartKind::Bar).heading("Framed"))
+        .render_schema_to_string(&ClosureCtx::empty());
+    assert_eq!(
+        markup.matches("data-kxed-bare=\"true\"").count(),
+        1,
+        "{markup}"
+    );
+    assert!(
+        markup.find("data-kxed-bare") < markup.find("Bare"),
+        "{markup}"
+    );
+}
+
+#[test]
 fn a_third_party_widget_reuses_the_same_card_shell() {
     struct Panel(crate::sdui::widgets::WidgetChrome);
 

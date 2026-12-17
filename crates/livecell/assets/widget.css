@@ -42,8 +42,9 @@
   background: var(--kxed-surface);
 }
 
-/* 统计卡片组里每块数字自己就是一张贴地的指标卡，外壳只保留标题与页脚，避免卡片套卡片。 */
-.kxed-widget:has(> .kxed-widget-body > .kxed-stat-grid) {
+/* 统计卡片组里每块数字自己就是一张贴地的指标卡，外壳只保留标题与页脚，避免卡片套卡片；`bare()` 的外壳同样不画框，body 里的表格自带边框。 */
+.kxed-widget:has(> .kxed-widget-body > .kxed-stat-grid),
+.kxed-widget[data-kxed-bare] {
   border: 0;
   padding: 0;
   background: none;
@@ -112,8 +113,8 @@
 .kxed-widget-status[role="alert"] { color: var(--kxed-danger-text); }
 .kxed-widget-updated { margin-inline-start: auto; font-size: var(--kxed-font-size-xs); line-height: var(--kxed-line-height-xs); }
 .kxed-widget[data-kxed-stale] .kxed-widget-updated { color: var(--kxed-warning-text); }
-.kxed-widget:has(> .kxed-widget-body > .kxed-stat-grid) > .kxed-widget-footer { margin-inline: 0; border-top: 0; padding: 0; }
-.kxed-stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--kxed-space-4); }
+:is(.kxed-widget:has(> .kxed-widget-body > .kxed-stat-grid), .kxed-widget[data-kxed-bare]) > .kxed-widget-footer { margin-inline: 0; border-top: 0; padding: 0; }
+.kxed-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--kxed-space-4); }
 
 /* 6 张 KPI 卡片在桌面端均衡呈 3×2，避免 1440px 下出现 5+1 落单尾行。 */
 @media (min-width: 64rem) {

@@ -94,6 +94,11 @@ impl TableWidget {
         self.chrome = self.chrome.footer(footer);
         self
     }
+    /// 标题在外、表格自带边框贴地放，不再卡片套表格。
+    pub fn bare(mut self) -> Self {
+        self.chrome = self.chrome.bare();
+        self
+    }
     pub fn column(self, key: impl Into<String>, label: impl Into<String>) -> Self {
         self.column_with(TableWidgetColumn::make(key, label))
     }

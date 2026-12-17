@@ -47,18 +47,18 @@
   gap: var(--kxed-space-5);
 }
 
-.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) {
+.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]) {
   border-color: var(--kxed-divider);
   padding: var(--kxed-space-5);
 }
 
-.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) > .kxed-widget-header {
+.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]) > .kxed-widget-header {
   margin-inline: calc(-1 * var(--kxed-space-5));
   margin-block-start: calc(-1 * var(--kxed-space-5));
   padding: var(--kxed-space-3) var(--kxed-space-5);
 }
 
-.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) > .kxed-widget-footer {
+.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]) > .kxed-widget-footer {
   margin-inline: calc(-1 * var(--kxed-space-5));
   padding: var(--kxed-space-3) var(--kxed-space-5) 0;
 }
