@@ -880,7 +880,7 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
   - 调用 `Panel::relation::<P>(pages)`（`P` 为父 Resource 类型。路径缺父参数时 `Panel::register` 返回 `InvalidPath`）。
   - 四张子页面自动继承 Panel 侧栏、顶栏、准入与租户校验，侧栏保持高亮父资源，面包屑自动生成「父列表 / 父详情 / 当前子页」返回链（独立调用 `RelationPages::register(&runtime)` 则不套 Panel 外壳）。
 - **详情页内嵌关联子表（`EmbeddedRelation`）**
-  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方挂载按 Tab 懒加载的关联子表（支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标）。
+  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方挂载按 Tab 懒加载的关联子表（支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标）。子表页头不出标题，左侧显示 `ListPage::subheading` 的说明（用 `configured` 设置），右侧是新建等主操作；子资源的 `table_for` 里调 `Table::without_column_settings()` 可去掉列设置。
   - `EmbeddedRelation` 自动对子列表调用 `ListPage::with_embedded_namespace(slug)`：将子表动作方法名隔离为 `fly_action:<slug>:<action>`（表单 key 为 `fly-action:<slug>:<action>[:<id>]`），将行内删除动作隔离为 `fly_delete:<slug>`，并在表格同步、清除筛选及跳转链接中保留 `?relation=<slug>`（`RELATION_QUERY_KEY`）上下文，避免多 Tab 或父子页事件串位。
 - **归属校验不变量**
   - 每次 `mount` 从 URL 重新解析父 ID（解析失败直接渲染 404 页），`factory` 仅构造轻量句柄。

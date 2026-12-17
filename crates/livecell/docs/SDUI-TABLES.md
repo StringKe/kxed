@@ -301,6 +301,7 @@ fn feed(source: SharedRecordSource) {
   - 列设置默认列出全部数据列（选择列与操作列除外），勾选写 `<表>_cols`（`Table::visible_column_names` 读取）。`hidden_by_default()` 让列初始收起，`always_visible()` 让列常显、不给勾选框。
   - `<表>_cols` 一旦存在即是完整的可见集合：未列入的非常显列收起，旧链接只带部分列时其余列随之收起。
   - `reorderable_columns()` 写 `order`。
+  - `without_column_settings()` 不渲染列设置面板，列显隐与顺序固定为声明的样子，适合嵌在页签里的小表。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 40rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 40rem 以下将每行转为堆叠卡片。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮（文案由 `Table::refresh_label` 定制；`FiltersLayout::Query` 且有查询控件时改排在表单操作行「查询」「重置」之后），点击发送 `TableState::reload_action()`（`$table.<表>.$reload`）。

@@ -171,6 +171,12 @@ impl Table {
         self
     }
 
+    /// 工具条不放「列设置」面板。列少、嵌在页签里的小表用它，列显隐与顺序固定为作者声明的样子。
+    pub fn without_column_settings(mut self) -> Self {
+        self.view.column_settings = false;
+        self
+    }
+
     /// 在工具条展示列管理面板，允许运行时把任意列固定到左侧、右侧或取消固定。
     pub fn pinnable_columns(mut self) -> Self {
         self.view.pinnable_columns = true;

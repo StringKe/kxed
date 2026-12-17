@@ -250,3 +250,14 @@ async fn the_toolbar_puts_search_first_and_settings_last() {
     assert!(settings.contains("field:$table.users.cols"), "{html}");
     assert!(!html[search..options].contains("field:$table.users.density"));
 }
+
+#[tokio::test]
+async fn without_column_settings_drops_the_columns_panel() {
+    let html = render(|table| {
+        table
+            .without_column_settings()
+            .column(TextColumn::make("name"))
+    })
+    .await;
+    assert!(!html.contains("field:$table.users.cols"), "{html}");
+}

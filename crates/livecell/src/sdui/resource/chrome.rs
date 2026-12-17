@@ -183,7 +183,7 @@ impl ResourcePage {
         let actions_class = ElementKind::RESOURCE_PAGE_ACTIONS.default_classes();
         let heading = self.heading.as_str();
         let subheading = self.subheading.as_deref();
-        if self.embedded && !show_actions {
+        if self.embedded && !show_actions && subheading.is_none() {
             ctx.render_hook_to(PageHook::HeaderAfter, HookPayload::Page, sink);
             return;
         }
@@ -201,6 +201,14 @@ impl ResourcePage {
                             <p class={subheading_class}>{subheading}</p>
                         }
                     </div>
+                }
+                // 页签面板里标题由页签承担，说明文字仍留在左侧，与右侧主操作同一行。
+                @if self.embedded {
+                    @if let Some(subheading) = subheading {
+                        <div class={headings_class}>
+                            <p class={subheading_class}>{subheading}</p>
+                        </div>
+                    }
                 }
                 @if show_actions {
                     <div class={actions_class}>

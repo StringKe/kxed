@@ -190,3 +190,27 @@ async fn embedded_relation_isolates_delete_namespace_preserves_relation_query_an
     assert_eq!(notes.rows.lock().unwrap().len(), 1);
     assert_eq!(parent.rows.lock().unwrap().len(), 2);
 }
+
+/// 页签里的子表不出 H1，但作者给的说明文字仍显示在页头左侧。
+#[tokio::test]
+async fn embedded_relation_keeps_the_list_subheading_without_a_second_heading() {
+    let parent = ChildItems::seeded();
+    let notes = ChildItems::seeded();
+    let rt = LivecellRuntime::default();
+    rt.page("/projects/{id}", move || {
+        let n_rel = notes.clone();
+        ViewPage::with_routes(parent.clone(), ResourceRoutes::new("/projects")).relation(
+            EmbeddedRelation::configured("notes", "Notes", move |_| {
+                ListPage::make(n_rel.clone()).subheading("Notes kept on this project")
+            }),
+        )
+    })
+    .unwrap();
+
+    let view = rt.test("/projects/1", Viewer::anonymous()).await.unwrap();
+    let html = view.html();
+    assert!(
+        html.contains("<p class=\"kxed-resource-page-subheading\">Notes kept on this project</p>"),
+        "{html}"
+    );
+}
