@@ -46,6 +46,11 @@ body.kxed-account-body {
   line-height: var(--kxed-line-height-md);
 }
 
+/* 登录表单的「记住我」按惯例靠行尾；只收缩外壳到内容宽，勾选框与文字的顺序和点击区不变，RTL 下自动镜像。 */
+.kxed-account-form > .kxed-checkbox-field:has(> input[name="remember"]) {
+  justify-self: end;
+}
+
 .kxed-account-form button[type="submit"] {
   justify-self: start;
   margin-top: var(--kxed-space-2);

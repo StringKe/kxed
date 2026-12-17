@@ -254,6 +254,7 @@
 
 ### 变更
 
+- **登录表单的「记住我」靠行尾对齐（`kxed-livecell`：`sdui::account`）**。原生账户表单里 `name="remember"` 的勾选项排到表单行尾，RTL 下自动镜像到行首；勾选框与文字的顺序、点击区域、键盘与读屏行为不变，其他勾选项仍靠行首。用到 Fly 登录页的下游不需要改写法。
 - **Panel 里的表格默认吸顶表头，`max_height` 表格的固定列表头格不再被盖住（`kxed-livecell`：`sdui::table`）**。Panel 内所有表格在 48rem 以上默认把表头吸在顶栏下沿，横向滚动与带固定操作列的表格不再需要显式调用 `sticky_header()`；Panel 外与窄屏仍按 `sticky_header()` 开启，`max_height` 表格仍在自己的滚动区里吸顶。设了 `max_height` 的表格横向滚动时，起始侧固定列的表头格会被滑过的普通表头格盖住，现在固定列表头格恢复在普通表头格之上。
 - **Livecell 二次确认按风险等级选用组件，内置删除与清除改用 Modal 确认（`kxed-livecell`：`fly`）**。可轻易撤销的低风险操作用 `Popconfirm`，破坏性、不可撤销或需要填内容的操作用 Modal 确认，规则写在 SDUI-LAYOUT.md「二次确认的选用」。列表行、详情与编辑页头的删除，以及死信「清除」的行内确认由气泡改为 Modal，确认键仍是危险色；`PageHeader::delete` 的类型随之由 `Popconfirm` 改为 `Action`。重放、暂停与恢复、移出成员保持气泡。
 - **Fly 顶栏「应用启动器」改名「工作台」（`kxed-livecell`：`fly`、`sdui`）**。这个入口只链到 Hub 根地址，不是应用列表；顶栏按钮、窄屏抽屉底部入口与应用切换器底部链接的图标由 9 点网格改为主页图标，文案由「应用启动器」改为「工作台」（en `Workspace`）。i18n 键 `fly-app-launcher`、`fly-app-launcher-open` 改名为 `fly-workspace`、`fly-workspace-open`，覆盖了旧键的应用改用新键。`Layout::app_launcher(url, label)` 传入的 `label` 照旧优先。表格筛选文档新增布局选用规则：筛选条件超过 3 个或查询大表用 `FiltersLayout::Query`，其余用 `FiltersLayout::Panel`。
