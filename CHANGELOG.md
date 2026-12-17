@@ -254,6 +254,7 @@
 
 ### 变更
 
+- **Fly 登录页不再显示本地开发提示条（`kxed-plugins`：`livecell::fly`）**。启用 `fly.accounts.dev_login` 时登录页照旧预填用户名与密码，表单上方不再出现警告提示；i18n 键 `fly-account-dev-login-banner` 已删除。
 - **登录表单的「记住我」靠行尾对齐（`kxed-livecell`：`sdui::account`）**。原生账户表单里 `name="remember"` 的勾选项排到表单行尾，RTL 下自动镜像到行首；勾选框与文字的顺序、点击区域、键盘与读屏行为不变，其他勾选项仍靠行首。用到 Fly 登录页的下游不需要改写法。
 - **Panel 里的表格默认吸顶表头，`max_height` 表格的固定列表头格不再被盖住（`kxed-livecell`：`sdui::table`）**。Panel 内所有表格在 48rem 以上默认把表头吸在顶栏下沿，横向滚动与带固定操作列的表格不再需要显式调用 `sticky_header()`；Panel 外与窄屏仍按 `sticky_header()` 开启，`max_height` 表格仍在自己的滚动区里吸顶。设了 `max_height` 的表格横向滚动时，起始侧固定列的表头格会被滑过的普通表头格盖住，现在固定列表头格恢复在普通表头格之上。
 - **Livecell 二次确认按风险等级选用组件，内置删除与清除改用 Modal 确认（`kxed-livecell`：`fly`）**。可轻易撤销的低风险操作用 `Popconfirm`，破坏性、不可撤销或需要填内容的操作用 Modal 确认，规则写在 SDUI-LAYOUT.md「二次确认的选用」。列表行、详情与编辑页头的删除，以及死信「清除」的行内确认由气泡改为 Modal，确认键仍是危险色；`PageHeader::delete` 的类型随之由 `Popconfirm` 改为 `Action`。重放、暂停与恢复、移出成员保持气泡。

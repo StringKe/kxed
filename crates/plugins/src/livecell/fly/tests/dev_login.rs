@@ -74,7 +74,7 @@ fn dev_only_options_reject_non_local_and_release_builds() {
 }
 
 #[tokio::test]
-async fn login_page_prefills_credentials_and_shows_banner_only_in_local_debug_mode() {
+async fn login_page_prefills_credentials_without_a_banner_in_local_debug_mode() {
     let store = Arc::new(MemoryAuthStore::new(64).unwrap());
     let directory = Arc::new(super::service::Directory::default());
     let accounts = Arc::new(FlyAccounts::new("/account", "/work", directory).unwrap());
@@ -102,38 +102,18 @@ async fn login_page_prefills_credentials_and_shows_banner_only_in_local_debug_mo
     };
     let en = browser.get("/account/login").await;
     assert_eq!(en.status, axum::http::StatusCode::OK);
-    assert!(
-        en.html
-            .contains("Local development mode: default credentials have been prefilled."),
-        "{}",
-        en.html
-    );
     assert!(en.html.contains("value=\"alice\""), "{}", en.html);
     assert!(en.html.contains("value=\"dev-pass-123\""), "{}", en.html);
-
-    let zh = browser.get_in("/account/login", "zh-CN").await;
-    assert_eq!(zh.status, axum::http::StatusCode::OK);
-    assert!(
-        zh.html.contains("本地开发模式：已自动预填默认登录凭据。"),
-        "{}",
-        zh.html
-    );
-    assert!(zh.html.contains("value=\"alice\""), "{}", zh.html);
-    assert!(zh.html.contains("value=\"dev-pass-123\""), "{}", zh.html);
+    assert!(!en.html.contains("role=\"alert\""), "{}", en.html);
 
     running.shutdown().await.unwrap();
 }
 
 #[tokio::test]
-async fn login_page_without_dev_login_has_no_banner_and_no_password_value() {
+async fn login_page_without_dev_login_has_no_password_value() {
     let mut fixture = Fixture::boot().await;
     let reply = fixture.browser.get("/account/login").await;
     assert_eq!(reply.status, axum::http::StatusCode::OK);
-    assert!(
-        !reply.html.contains("Local development mode"),
-        "{}",
-        reply.html
-    );
     let password_input = reply
         .html
         .split("<input")

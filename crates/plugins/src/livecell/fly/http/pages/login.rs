@@ -200,13 +200,6 @@ fn login_form(
         None => page,
     };
     let dev_login = accounts.dev_login();
-    let page = if dev_login.is_some() {
-        let banner =
-            kxed_livecell::sdui::Alert::warning(t("fly-account-dev-login-banner")).banner();
-        status::with(page, banner)
-    } else {
-        page
-    };
     let prefill_username = if prefill && username.is_empty() {
         dev_login
             .as_ref()
