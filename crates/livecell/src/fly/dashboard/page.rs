@@ -328,14 +328,18 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
                     .label(refresh),
             );
         }
-        let dashboard =
-            self.slots
-                .iter()
-                .fold(Dashboard::make(String::new()), |dashboard, slot| {
-                    let inner = slot.widget.build(slot.data.as_deref());
-                    let status = slot.status.clone();
-                    dashboard.widget(Hosted { inner, status })
-                });
+        let grid = match D::columns() {
+            Some(columns) => Dashboard::make(String::new())
+                .columns(1)
+                .columns_md(columns.min(2))
+                .columns_lg(columns),
+            None => Dashboard::make(String::new()),
+        };
+        let dashboard = self.slots.iter().fold(grid, |dashboard, slot| {
+            let inner = slot.widget.build(slot.data.as_deref());
+            let status = slot.status.clone();
+            dashboard.widget(Hosted { inner, status })
+        });
         hooks::render_dashboard_page(page, dashboard, &self.filter_bar, &self.filters, ctx)
     }
 

@@ -47,6 +47,11 @@ pub trait DashboardContract: Send + Sync + 'static {
         None
     }
 
+    /// 宽屏（64rem 起）卡片栅格固定的列数；平板 2 列、手机 1 列。缺省 `None` 按卡片最小宽度自动排布，一卡一指标的统计页常设 3。
+    fn columns() -> Option<u16> {
+        None
+    }
+
     /// 页头刷新按钮的文案。缺省返回内置多语言「刷新」按钮；不需要刷新按钮时覆写返回 `None`。
     fn refresh_label(page: &impl PageLanguage) -> Option<String> {
         Some(crate::fly::i18n::text(page, "fly-refresh", &[]))

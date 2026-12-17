@@ -74,6 +74,38 @@ impl DashboardContract for PlainBoard {
     }
 }
 
+struct ThreeColumnBoard;
+
+impl DashboardContract for ThreeColumnBoard {
+    fn localized_label(_page: &impl PageLanguage) -> String {
+        "Stats".to_string()
+    }
+
+    fn columns() -> Option<u16> {
+        Some(3)
+    }
+
+    fn widgets(&self) -> DashboardWidgets {
+        PlainBoard.widgets()
+    }
+}
+
+/// 声明了列数的仪表盘按断点固定列数：手机 1 列、平板 2 列、宽屏为声明值；没声明时按卡片最小宽度自动排。
+#[test]
+fn dashboard_columns_fix_the_grid_per_breakpoint() {
+    let fixed = DashboardPage::make(ThreeColumnBoard)
+        .render(RenderCtx::new("stats", 1))
+        .render_to_string();
+    assert!(
+        fixed.contains("style=\"--kxed-cols:1;--kxed-cols-md:2;--kxed-cols-lg:3\""),
+        "{fixed}"
+    );
+    let auto = DashboardPage::make(PlainBoard)
+        .render(RenderCtx::new("plain", 1))
+        .render_to_string();
+    assert!(!auto.contains("--kxed-cols-lg"), "{auto}");
+}
+
 #[test]
 fn dashboard_page_renders_filters_before_and_after_hooks() {
     let mut registry = RenderHookRegistry::new();
