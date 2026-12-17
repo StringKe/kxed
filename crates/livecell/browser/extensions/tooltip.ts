@@ -1,5 +1,5 @@
 import { cssMilliseconds } from '../components/timers'
-import { ARROW_ATTR, attachFloating, type FloatingHandle, type FloatingOptions } from './floating'
+import { ARROW_SELECTOR, attachFloating, type FloatingHandle, type FloatingOptions } from './floating'
 import type { KxedPlugin } from './hooks'
 
 const TOOLTIP_SELECTOR = '[data-kxed-tooltip-text], [data-kxed-tooltip]'
@@ -174,7 +174,7 @@ export const tooltipPlugin: KxedPlugin = {
         anchor.setAttribute(OPEN_ATTR, 'true')
         panel.hidden = false
         entry.floating?.stop(true)
-        entry.floating = attachFloating(resolveTrigger(anchor, panel), panel, panel.hasAttribute(ARROW_ATTR) ? ARROW_FLOATING : {})
+        entry.floating = attachFloating(resolveTrigger(anchor, panel), panel, panel.querySelector(ARROW_SELECTOR) ? ARROW_FLOATING : {})
         queueMicrotask(() => {
           if (entry.open && anchor.isConnected) entry.floating?.update()
         })

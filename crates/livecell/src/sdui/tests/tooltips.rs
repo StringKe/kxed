@@ -12,7 +12,10 @@ fn assert_sdui_tooltip(html: &str, text: &str) {
             || html.contains(&format!(
                 "<!--kx:t-->{text}<!--/kx:t--><!--/kx:b:3--></span>"
             ))
-            || html.contains(&format!("<!--kx:t-->{text}<!--/kx:t--></span>")))
+            || html.contains(&format!("<!--kx:t-->{text}<!--/kx:t--></span>"))
+            || html.contains(&format!(
+                "<!--kx:t-->{text}<!--/kx:t--><!--/kx:b:0--><!--/kx:t--><span class=\"kxed-tooltip-arrow\""
+            )))
         && html.contains("aria-describedby=\"kxed-tooltip-");
     assert!(is_inline || is_panel, "no SDUI Tooltip for {text}: {html}");
     crate::sdui::csp_subset::assert_csp_subset(html);

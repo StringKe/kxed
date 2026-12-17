@@ -1,4 +1,4 @@
-import { autoUpdate, computePosition, flip, offset, shift, size, type Middleware, type Placement } from '@floating-ui/dom'
+import { arrow, autoUpdate, computePosition, flip, offset, shift, size, type Placement } from '@floating-ui/dom'
 import { nextFrame } from '../components/alpine'
 
 // 定位计算交给 @floating-ui/dom：翻转、贴边、限高与 fixed 包含块换算都由它做；这里只负责 kxed 的方向词、首帧预置、清理与 data-kxed-* 属性。
@@ -21,11 +21,10 @@ export interface FloatingHandle {
 const DEFAULT_GAP = 4
 const DEFAULT_MARGIN = 8
 const HIDE_TIMEOUT_MS = 350
-/** 面板带箭头的标记；箭头样式在 overlay.css，这里只算它的水平位置。 */
-export const ARROW_ATTR = 'data-kxed-arrow'
-const ARROW_X_VAR = '--kxed-arrow-x'
-// 箭头中心离面板左右边至少 9px：Mantine arrowOffset 默认 5px 加箭头边长 8px 的一半，尖角不会落进面板圆角。
-const ARROW_EDGE = 9
+/** 面板里的箭头元素；样式在 overlay.css，位置由 Floating UI 的 arrow 中间件算。 */
+export const ARROW_SELECTOR = ':scope > .kxed-tooltip-arrow'
+// 箭头离面板左右边至少 5px，即 Mantine 的 arrowOffset 默认值，尖角不会落进面板圆角。
+const ARROW_PADDING = 5
 
 const pendingCleanups = new WeakMap<HTMLElement, () => void>()
 
@@ -147,13 +146,7 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
   panel.style.maxHeight = ''
   panel.style.overflowY = ''
   panel.style.transformOrigin = ''
-  panel.style.removeProperty(ARROW_X_VAR)
-}
-
-// 记下触发器中心相对面板左边的距离，箭头据此对准触发器；放在 shift 之后，x 已是贴边平移后的最终值。
-const arrowProbe: Middleware = {
-  name: 'kxedArrow',
-  fn: ({ x, rects }) => ({ data: { center: rects.reference.x + rects.reference.width / 2 - x } }),
+  panel.querySelector<HTMLElement>(ARROW_SELECTOR)?.style.removeProperty('left')
 }
 
 /** 定位一次；`isCurrent` 在 floating-ui 算完后再判一次，面板已关闭或有更新的一轮时丢弃结果，不把清理过的面板写回 fixed。 */
@@ -199,6 +192,7 @@ export async function positionFloating(trigger: HTMLElement | null | undefined, 
   const preferred = parsePreferred(panel, options)
   const rtl = isRtl(panel)
   const padding = { top: margin + topbarInset(trigger), right: margin, bottom: margin, left: margin }
+  const arrowElement = panel.querySelector<HTMLElement>(ARROW_SELECTOR)
   const result = await computePosition(trigger, panel, {
     strategy: 'fixed',
     placement: toPlacement(preferred.placement, preferred.align, rtl),
@@ -215,7 +209,8 @@ export async function positionFloating(trigger: HTMLElement | null | undefined, 
           elements.floating.style.overflowY = maxHeight > 0 && naturalHeight > maxHeight + 1 ? 'auto' : ''
         },
       }),
-      arrowProbe,
+      // 放在 shift 之后：面板贴边平移后，箭头仍按触发器中心定位。
+      ...(arrowElement ? [arrow({ element: arrowElement, padding: ARROW_PADDING })] : []),
     ],
   })
   if (!isCurrent() || !panel.isConnected) return false
@@ -229,12 +224,8 @@ export async function positionFloating(trigger: HTMLElement | null | undefined, 
   panel.style.right = 'auto'
   panel.style.bottom = 'auto'
   panel.style.transformOrigin = originFor(layout.placement, rtl)
-  if (panel.hasAttribute(ARROW_ATTR)) {
-    // 面板贴视口边被平移时，箭头仍对准触发器中心，只在离面板边太近时停在 ARROW_EDGE。
-    const center = (result.middlewareData.kxedArrow as { center: number }).center
-    const arrowX = Math.min(Math.max(ARROW_EDGE, center), Math.max(ARROW_EDGE, panel.offsetWidth - ARROW_EDGE))
-    panel.style.setProperty(ARROW_X_VAR, `${Math.round(arrowX)}px`)
-  }
+  const arrowX = result.middlewareData.arrow?.x
+  if (arrowElement && arrowX != null) arrowElement.style.left = `${Math.round(arrowX)}px`
   return true
 }
 

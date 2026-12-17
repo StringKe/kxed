@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from './support/real-browser.mjs'
 
@@ -59,8 +60,10 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
   const tip = (id, style) => `
     <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position: absolute; ${style}">
       <button id="${id}" type="button" style="width: 16px; height: 16px; padding: 0">?</button>
-      <span id="${id}-panel" class="kxed-tooltip-panel" data-placement="top" data-kxed-arrow="" role="tooltip" hidden="" style="width: 200px">Explains the field</span>
+      <span id="${id}-panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="" style="width: 200px">Explains the field<span class="kxed-tooltip-arrow" aria-hidden="true"></span></span>
     </div>`
+  const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
+  const head = `<style>${css('tokens')}${css('overlay')}</style>`
   const body = `
     <div id="host" style="--kxed-delay-hover-open: 0ms; --kxed-delay-hover-close: 0ms">
       ${tip('left', 'left: 12px; top: 300px')}
@@ -68,12 +71,13 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
       ${tip('right', 'right: 12px; top: 300px')}
       ${tip('flip', 'left: 392px; top: 4px')}
     </div>`
-  const { page, failures, close } = await openPage(browser, body, { viewport: { width: 800, height: 600 } })
+  const { page, failures, close } = await openPage(browser, body, { head, viewport: { width: 800, height: 600 } })
   const measure = (id) =>
     page.evaluate((id) => {
       const trigger = document.getElementById(id).getBoundingClientRect()
       const panel = document.getElementById(`${id}-panel`)
       const box = panel.getBoundingClientRect()
+      const arrow = panel.querySelector('.kxed-tooltip-arrow').getBoundingClientRect()
       return {
         placement: panel.getAttribute('data-kxed-placement'),
         left: box.left,
@@ -83,7 +87,9 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
         triggerTop: trigger.top,
         triggerBottom: trigger.bottom,
         triggerCenter: trigger.left + trigger.width / 2,
-        arrowX: Number.parseFloat(panel.style.getPropertyValue('--kxed-arrow-x')),
+        arrowCenter: arrow.left + arrow.width / 2,
+        arrowTop: arrow.top,
+        arrowBottom: arrow.bottom,
       }
     }, id)
   try {
@@ -92,13 +98,15 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
       await page.waitForFunction((id) => document.getElementById(`${id}-panel`).hasAttribute('data-kxed-placement'), id, { timeout: 1_000 })
       const m = await measure(id)
       assert.ok(m.left >= 8 && m.right <= 792, `${id} panel stays inside the viewport: ${JSON.stringify(m)}`)
-      assert.ok(Math.abs(m.left + m.arrowX - m.triggerCenter) <= 1, `${id} arrow points at the trigger: ${JSON.stringify(m)}`)
+      assert.ok(Math.abs(m.arrowCenter - m.triggerCenter) <= 1, `${id} arrow points at the trigger: ${JSON.stringify(m)}`)
       if (id === 'flip') {
         assert.equal(m.placement, 'bottom')
         assert.equal(Math.round(m.top - m.triggerBottom), 9)
+        assert.ok(m.arrowTop < m.top, `flipped arrow sits on the top edge: ${JSON.stringify(m)}`)
       } else {
         assert.equal(m.placement, 'top')
         assert.equal(Math.round(m.triggerTop - m.bottom), 9)
+        assert.ok(m.arrowBottom > m.bottom, `arrow sits on the bottom edge: ${JSON.stringify(m)}`)
       }
       if (id === 'middle') assert.ok(Math.abs((m.left + m.right) / 2 - m.triggerCenter) <= 1, `middle panel is centered: ${JSON.stringify(m)}`)
       await page.keyboard.press('Escape')

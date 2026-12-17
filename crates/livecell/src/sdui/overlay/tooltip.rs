@@ -162,8 +162,7 @@ impl Tooltip {
             .class("kxed-tooltip-panel")
             .boolean("hidden", true)
             .role("tooltip")
-            .data("placement", self.placement.token())
-            .boolean("data-kxed-arrow", self.arrow);
+            .data("placement", self.placement.token());
         let mut anchor_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-tooltip")
             .data("kxed-tooltip", "");
@@ -184,19 +183,40 @@ impl Tooltip {
             }
         });
         let text_ref = text.as_str();
-        crate::view! {
-            <div ..anchor_attrs>
-                {target}
-                <span ..panel_attrs>
-                    @if let Some(ref morph) = self.text_target {
-                        <span id={format!("lc-{morph}")} data-livecell-id={morph.as_str()}>{text_ref}</span>
-                    } else {
-                        {text_ref}
-                    }
-                </span>
-            </div>
+        let content = Lazy::new(|sink: &mut RenderSink<'_>| {
+            crate::view! {
+                @if let Some(ref morph) = self.text_target {
+                    <span id={format!("lc-{morph}")} data-livecell-id={morph.as_str()}>{text_ref}</span>
+                } else {
+                    {text_ref}
+                }
+            }
+            .render_to(sink);
+        });
+        // 箭头是真实元素，Floating UI 的 arrow 中间件要量它；分两支渲染，不带箭头的说明面板结构保持不变。
+        if self.arrow {
+            crate::view! {
+                <div ..anchor_attrs>
+                    {target}
+                    <span ..panel_attrs>{content}<span class="kxed-tooltip-arrow" aria-hidden="true"></span></span>
+                </div>
+            }
+            .render_to(sink);
+        } else {
+            crate::view! {
+                <div ..anchor_attrs>
+                    {target}
+                    <span ..panel_attrs>
+                        @if let Some(ref morph) = self.text_target {
+                            <span id={format!("lc-{morph}")} data-livecell-id={morph.as_str()}>{text_ref}</span>
+                        } else {
+                            {text_ref}
+                        }
+                    </span>
+                </div>
+            }
+            .render_to(sink);
         }
-        .render_to(sink);
         push_style(sink, overlay_style());
     }
 }
