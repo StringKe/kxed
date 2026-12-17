@@ -102,6 +102,9 @@
 .kxed-menu-panel .kxed-menu-item:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
 .kxed-menu-panel .kxed-menu-item.kxed-color-danger { color: var(--kxed-danger-text); }
 .kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-danger-light-hover); }
+/* 暂停、停用这类可逆的风险动作用橙色，与红色的删除区分；不触发危险分隔线，位置按声明顺序。 */
+.kxed-menu-panel .kxed-menu-item.kxed-color-warning { color: var(--kxed-warning-text); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-warning:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-warning-light-hover); }
 
 /* 菜单项打开确认气泡时面板自己隐藏，气泡留在原位，不与菜单叠成两层。 */
 .kxed-menu-panel[data-confirming] { visibility: hidden; pointer-events: none; }

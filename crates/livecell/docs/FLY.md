@@ -820,7 +820,7 @@ Select::make("role").options_with(|ctx| {
   - 超出 3 个或除删除外已有 2 个以上操作时，多余项与删除自动收进 `More` 下拉菜单（窄屏卡片视图下删除始终收进 `More`。`Table::row_action` 自定义控件不计入名额。全表无任何可用行操作时自动隐藏操作列）。
   - 标了 `ResourceAction::in_more_menu()` 的 `Record` 动作在行内始终收进 `More`，不占平铺名额（「More」触发键占一格）；详情与编辑页头同样把它收进 `More`，风险动作仍排在分隔线之后。
   - 两个阈值用 `ListPage::row_action_layout(RowActionLayout { inline_limit, fold_delete_from })` 调整，默认 `3` 与 `2`。要整列布局一致时，把 `fold_delete_from` 设成 `usize::MAX` 让删除始终平铺，或设成 `0` 让它始终收进 `More`。
-- **页面头部** 依次排列主按钮（新建或编辑）-> 已授权 `Page` / `Record` 动作 -> 删除。超出 3 个时多余动作与删除（`MenuItem::action`，Modal 确认）收进页头 `More` 菜单（`ResourcePage::action` 追加的控件不计入名额）。
+- **页面头部** 依次排列主按钮（列表的新建是实心主色，详情的编辑是描边）-> 已授权 `Page` / `Record` 动作 -> 「More」。内置删除总在 `More` 菜单末尾的分隔线之后（`MenuItem::action`，Modal 确认），页头没有其他动作时也收进去；超出 3 个时多余动作同样收进 `More`（`ResourcePage::action` 追加的控件不计入名额）。`More` 菜单里 `Color::Warning` 的项显示橙色，位置按声明顺序，`Color::Danger` 的项为红色并排在分隔线之后。
 
 ### 授权与执行：手写 `run_action` 或绑定 procedure
 

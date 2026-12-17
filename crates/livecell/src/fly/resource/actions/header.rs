@@ -1,5 +1,5 @@
 //! 页头操作按「主入口、回收站切换、已授权的页面与记录动作、删除」排成一组，风险操作总在最后。
-//! 总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的与删除收进「More」菜单；删除在菜单末尾用分隔线隔开。
+//! 删除总在「More」菜单末尾，用分隔线隔开；总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的也收进「More」。
 
 use super::header_control::{build_header_control, HeaderControl, WithRecord};
 use super::{ActionScope, ActionState};
@@ -78,18 +78,23 @@ impl ActionState {
         let count = normal_actions.len()
             + danger_actions.len()
             + usize::from(primary.is_some())
-            + usize::from(toggle.is_some())
-            + usize::from(header.delete.is_some());
+            + usize::from(toggle.is_some());
         let mut nodes: Vec<SchemaNode> = Vec::new();
-        // `in_more_menu` 的动作总在「More」里，触发键先占一个名额，其余照常平铺。
-        if count + usize::from(has_pinned) <= HEADER_ACTION_LIMIT {
+        // `in_more_menu` 的动作与内置删除总在「More」里（删除与行内 `fold_delete` 一致，不在页头常驻），触发键先占一个名额，其余照常平铺。
+        let has_menu = has_pinned || header.delete.is_some();
+        if count + usize::from(has_menu) <= HEADER_ACTION_LIMIT {
             nodes.extend(primary.map(SchemaNode::component));
             nodes.extend(toggle.map(SchemaNode::component));
             nodes.extend(normal_actions.into_iter().map(SchemaNode::component));
             nodes.extend(danger_actions.into_iter().map(SchemaNode::component));
-            nodes.extend(header.delete.map(SchemaNode::component));
-            if has_pinned {
-                let menu = more_menu(menu_key, pinned_normal, pinned_danger, None, &eval_ctx);
+            if has_menu {
+                let menu = more_menu(
+                    menu_key,
+                    pinned_normal,
+                    pinned_danger,
+                    header.delete,
+                    &eval_ctx,
+                );
                 nodes.push(with_record(menu, projection));
             }
             return nodes;

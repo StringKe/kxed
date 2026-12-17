@@ -305,21 +305,31 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
         "{view}"
     );
 
-    let few = mount(&Notes::seed(), "/notes/1/edit", None).await;
-    assert!(!few.contains("menu:resource-page-header"), "{few}");
+    // 页头没有其他动作时删除也收进「More」，不在页头常驻。
+    let few = header(&mount(&Notes::seed(), "/notes/1/edit", None).await);
+    let (inline, folded) = split_more(&few);
+    assert!(markers(inline, "delete").is_empty(), "{few}");
+    assert_eq!(folded.matches("role=\"menuitem\"").count(), 1, "{few}");
+    assert!(!markers(folded, "delete").is_empty(), "{few}");
 }
 
 #[tokio::test]
-async fn inline_header_operations_keep_delete_after_the_other_actions() {
+async fn header_delete_always_folds_behind_the_other_actions() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);
-    let edit = header(&mount(&notes, "/notes/1/edit", None).await);
-    assert!(!edit.contains("menu:resource-page-header"), "{edit}");
-    let rename = edit.find("rename").expect("record action");
-    let delete = edit
-        .find(&markers(&edit, "delete")[0])
-        .expect("delete modal shell");
-    assert!(rename < delete, "{edit}");
+    let view = header(&mount(&notes, "/notes/1", None).await);
+    let (inline, folded) = split_more(&view);
+    assert!(inline.contains("rename"), "{view}");
+    assert!(markers(inline, "delete").is_empty(), "{view}");
+    assert!(!markers(folded, "delete").is_empty(), "{view}");
+    // 详情页的「编辑」是描边按钮，不再是实心主色。
+    let href = inline
+        .find("href=\"/notes/1/edit?from=view\"")
+        .expect("edit link");
+    let tag_start = inline[..href].rfind('<').expect("edit tag");
+    let tag = &inline[tag_start..tag_start + inline[tag_start..].find('>').unwrap()];
+    assert!(tag.contains("kxed-button-default"), "{tag}");
+    assert!(!tag.contains("kxed-button-filled"), "{tag}");
 }
 
 #[tokio::test]

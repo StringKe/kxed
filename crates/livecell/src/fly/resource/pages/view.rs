@@ -14,8 +14,8 @@ use crate::fly::resource::{
 use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
 use crate::sdui::{
-    Color, ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError,
-    LiveResult, MountCtx, RenderCtx, RenderSsr, RouteSkeleton, Style, Text, Variant, Viewer,
+    ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError, LiveResult,
+    MountCtx, RenderCtx, RenderSsr, RouteSkeleton, Style, Text, Variant, Viewer,
 };
 use serde_json::Value;
 
@@ -177,8 +177,7 @@ impl<R: ResourceContract> ViewPage<R> {
                     i18n::label_closure(&self.edit_label),
                     super::edit_from_view(&self.routes, &id.to_string(), &self.list),
                 )
-                .variant(Variant::Filled)
-                .color(Color::Primary)
+                .variant(Variant::Default)
                 .skeleton(RouteSkeleton::Form),
             );
         }
