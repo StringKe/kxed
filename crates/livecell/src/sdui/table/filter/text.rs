@@ -2,7 +2,7 @@
 
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::fields::TextInput;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Schema};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Rule, Schema};
 use crate::sdui::RenderSink;
 
 /// 文本筛选器的匹配模式，决定写入 URL 与查询的键后缀。
@@ -30,6 +30,7 @@ pub struct TextFilter {
     placeholder: Option<Closure<String>>,
     match_mode: TextFilterMatch,
     trim: bool,
+    rules: Vec<Rule>,
     tier: FilterTier,
 }
 
@@ -41,8 +42,21 @@ impl TextFilter {
             placeholder: None,
             match_mode: TextFilterMatch::Exact,
             trim: false,
+            rules: Vec::new(),
             tier: FilterTier::Basic,
         }
+    }
+
+    /// 给输入框挂一条校验规则，只在浏览器里提示：非法值显示错误文案，筛选值本身仍照常回传。
+    /// 服务端 `TableQuery` 的筛选值不走 `Rule`，不会据此拒绝请求，需要拒绝时在 `TableQuery` 消费处自行校验。
+    pub fn rule(mut self, rule: Rule) -> Self {
+        self.rules.push(rule);
+        self
+    }
+
+    pub fn rules(mut self, rules: impl IntoIterator<Item = Rule>) -> Self {
+        self.rules.extend(rules);
+        self
     }
 
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
@@ -126,6 +140,7 @@ impl TableFilter for TextFilter {
         if self.trim {
             input = input.trim();
         }
+        input = input.rules(self.rules.iter().cloned());
         // 面板排布没有提交按钮，非草稿模式在失焦/变更时立即回传。
         if !filter.is_drafting() {
             input = input.live_with(LiveBinding::new().on_change());
@@ -149,5 +164,46 @@ impl TableFilter for TextFilter {
             raw
         };
         (!text.is_empty()).then_some(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sdui::table::{MemoryRecords, TableState};
+    use std::collections::BTreeMap;
+
+    fn control_html(filter: &TextFilter, drafting: bool) -> String {
+        let state = serde_json::json!({});
+        let errors = BTreeMap::new();
+        let viewer = crate::sdui::Viewer::anonymous();
+        let ctx = ClosureCtx::for_render(
+            &errors,
+            &state,
+            &viewer,
+            crate::sdui::RenderOperation::Direct,
+            false,
+        );
+        let table_state = TableState::new("items", MemoryRecords::new([]));
+        let mut prepared = PreparedFilter::new(&table_state, ctx, vec![filter.wire_key()]);
+        if drafting {
+            prepared = prepared.drafting();
+        }
+        crate::sdui::render_to_string(|sink| filter.control(&prepared, sink))
+    }
+
+    #[test]
+    fn rules_reach_the_browser_without_a_form_shell() {
+        let filter = TextFilter::make("code")
+            .rule(Rule::min_length(3))
+            .rules([Rule::alpha_num()]);
+        for drafting in [false, true] {
+            let html = control_html(&filter, drafting);
+            assert!(html.contains("data-livecell-rules"), "{html}");
+            assert!(html.contains("min_length"), "{html}");
+            assert!(html.contains("data-livecell-error-for"), "{html}");
+        }
+        let plain = control_html(&TextFilter::make("code"), false);
+        assert!(!plain.contains("data-livecell-rules"), "{plain}");
     }
 }

@@ -12,6 +12,7 @@
 - **`Card` 可整张作为链接（`kxed-livecell`：`sdui::card`）**。新增 `Card::href(url)`，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片；卡片内不要再放链接或按钮。
 - **`TextColumn` 可用等宽字体（`kxed-livecell`：`sdui::table`）**。新增 `TextColumn::monospace()`，单元格走 `--kxed-font-mono` token，适合 ID、哈希与代码。
 - **`MoneyValue` 可直接显示十进制字符串金额（`kxed-livecell`：`sdui::display`）**。新增 `MoneyValue::decimal(amount, code)`，`amount` 是已格式化的十进制字符串，`code` 是币种代码字符串；代码无法识别时不报错，按两位小数输出数字并在后面带上转义后的原代码。`colored()` 沿用盈为正色、亏为负色、零为中性色的 `kxed-money-*` 标记。
+- **`TextFilter` 可挂校验规则（`kxed-livecell`：`sdui::table`）**。新增 `TextFilter::rule(Rule)` 与 `rules(..)`，规则经 `data-livecell-rules` 下发，筛选面板没有 form 外壳也会在输入框下显示错误。仅浏览器提示：筛选值照常回传，服务端 `TableQuery` 的筛选值不走 `Rule`，不做服务端校验。
 - **`Alert::visible_when(Condition)` 按字段值显示提示，`Condition` 新增数值比较 `gt`、`ge`、`lt`、`le`（`kxed-livecell`：`sdui::feedback`、`sdui::schema`）**。例如 `Alert::warning("权重过高").visible_when(Condition::field("weight").gt(100.0))`。服务端与浏览器同一判定：只认数值与十进制数字字符串，空串、纯空白、缺席与非数字一律不成立；服务端为假时首屏即隐藏，与 `closable()` 同用时合并为 `shown && (条件)`。
 - **`Section::without_heading()` 可隐藏分节标题（`kxed-livecell`：`sdui::layouts`）**。页签内容区里与页签同名的分节不再重复标题；不渲染标题且 `description` 为空时整个 header 省掉。折叠分节的 `<summary>` 是点击目标，`collapsible()` 或 `collapsed()` 时该设置被忽略，折叠状态键仍按标题生成。
 - **可搜索的单选 `SelectFilter` 有值时显示清除键，可以回到「全部」（`kxed-livecell`：`sdui::table`）**。此前 `searchable()` 单选选项里没有空项，选中后无法取消；现在非 `without_empty()` 的可搜索单选会带清除键，非草稿与草稿模式都按各自的筛选路径回写空值。
