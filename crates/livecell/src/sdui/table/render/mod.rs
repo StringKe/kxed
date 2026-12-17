@@ -47,9 +47,15 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         .enumerate()
         .map(|(pos, col)| ColumnRenderMeta::compute(col.column(), &fixed.sticky_cols[pos]))
         .collect();
+    // 窄屏收起的列当不了卡片标题，显式标了 `record_title` 也一样。
     let stack_title = columns
         .iter()
-        .position(|column| !column.column().narrow_hidden);
+        .position(|column| column.column().record_title && !column.column().narrow_hidden)
+        .or_else(|| {
+            columns
+                .iter()
+                .position(|column| !column.column().narrow_hidden)
+        });
     let header_labels = columns
         .iter()
         .map(|column| column.column().header_label(ctx))

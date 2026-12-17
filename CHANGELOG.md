@@ -7,6 +7,7 @@
 ### 新增
 
 - **普通 `FormState` 新增服务端字段值变化回调（`kxed-livecell`：`sdui`、`store`、`runtime`）**。`FormState` 新增 `on_change`、`on_any_change`、`watch`、`watch_any`、`clear_watchers`、`handle_event`、`apply_with`、`clear_field`、`set_field` 及 `FieldChange`/`FormChangeCtx`（提供与 `FormEffect` 对齐的 `clear`/`clear_fields`/`set`/`get`/`current`）。runtime 在写入 `field_store` 前采样目标路径旧展示值，原生 `Select::live` 等改值调用提升为 `field:<path>` 更新后仅在值真正变化时按顺序触发回调；回调写回的依赖字段在当前操作结束后立即落入 `field_store` 供同消息后续操作读取，断线重连（remount）保留最新值且不重放旧变化，页面卸载、换表单或 `clear_watchers()` 立即释放旧回调。用法示例：构造时 `.on_change("game", |_, form| { form.clear("match_id"); })` 或在 `event()` 中 `self.form.apply_with(&event, ctx, |change, form| { if change.field() == "game" { form.clear("match_id"); self.results.clear(); } })`。
+- **列级 `record_title()`（`kxed-livecell`：`sdui::Table` 各列）**。标了它的列承接整行点击（`record_url` / `record_action`）并做窄屏卡片标题；没有列标它时仍取第一个未被 `hidden_on_narrow` 收起的列。首列是徽标、状态这类辅助列、主标识在后面时使用。
 - **`Alert::message(kind, text)`（`kxed-livecell`：`sdui::feedback`）**。只有一段说明、没有标题的提示：不出标题行，文字常规字重、正文色，对应 Mantine 只写 children 的 Alert。`Alert::info(..)` 等写法不变，文字仍是加粗、语义色的标题。
 - **`DashboardContract::columns()`（`kxed-livecell`：`fly::dashboard`）**。缺省 `None`，卡片栅格仍按最小宽度自动排布；返回列数时宽屏（64rem 起）固定为该列数，平板 2 列、手机 1 列。
 - **`Table::without_column_settings()`；内嵌关联子表显示说明文字（`kxed-livecell`：`sdui::table`、`fly`）**。`without_column_settings()` 让工具条不放列设置面板。`EmbeddedRelation` 子表页头原本只在有动作时出现，现在 `ListPage::subheading(..)` 设了说明也会出页头，说明在左、主操作在右，仍不出标题。

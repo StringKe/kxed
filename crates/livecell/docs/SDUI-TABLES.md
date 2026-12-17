@@ -306,7 +306,7 @@ fn feed(source: SharedRecordSource) {
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 40rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 40rem 以下将每行转为堆叠卡片。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮（文案由 `Table::refresh_label` 定制；`FiltersLayout::Query` 且有查询控件时改排在表单操作行「查询」「重置」之后），点击发送 `TableState::reload_action()`（`$table.<表>.$reload`）。
-- **行链接、单元格快捷交互与导航骨架** `record_url` 设置整行跳转链接，配合 `record_skeleton(RouteSkeleton)` 或按行求值的 `record_skeleton_by(|ctx| ..)` 声明目标页骨架；`record_action` 与 `record_arguments` 绑定整行点击动作（`record_url` 存在时优先）。展示型单元格按列 `.url(..)`（搭配 `.open_in_new_tab()`、`.skeleton(..)`）> `.quick_filter()` / `.filter_link(key)` / `.filter_link_value(key, value)`（须已声明对应筛选能力且筛选值非空）> `.action(name)` / `.action_arguments(args)`（默认参数 `[row_key]`）> 整行链接的优先级渲染；可编辑列、动作列与快捷筛选列默认关闭 `record_link`。
+- **行链接、单元格快捷交互与导航骨架** `record_url` 设置整行跳转链接，配合 `record_skeleton(RouteSkeleton)` 或按行求值的 `record_skeleton_by(|ctx| ..)` 声明目标页骨架；`record_action` 与 `record_arguments` 绑定整行点击动作（`record_url` 存在时优先）。整行点击只落在标题列上，标题列同时是窄屏卡片的标题：缺省取第一个未被 `hidden_on_narrow` 收起的列，首列是徽标、状态这类辅助列时给主标识列标 `.record_title()`。展示型单元格按列 `.url(..)`（搭配 `.open_in_new_tab()`、`.skeleton(..)`）> `.quick_filter()` / `.filter_link(key)` / `.filter_link_value(key, value)`（须已声明对应筛选能力且筛选值非空）> `.action(name)` / `.action_arguments(args)`（默认参数 `[row_key]`）> 整行链接的优先级渲染；可编辑列、动作列与快捷筛选列默认关闭 `record_link`。
 - **固定列与滚动**
   - `fixed_start()`、`fixed_end()` 固定首尾数值宽度列，`fixed_actions(width)` 固定操作列（关键字宽度由 runtime 测量 `data-kxed-table-actions` 写入 `--kxed-table-actions-width`）。
   - `scroll_x(min_width)` 与 `max_height(height)` 控制横纵滚动，大数据集走服务端分页。横向滚动条是细条，颜色随主题。

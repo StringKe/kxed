@@ -112,6 +112,31 @@ async fn a_record_url_wraps_display_cells_but_never_an_editable_control() {
     assert!(html.contains("data-livecell-model=\"field:$table.users.$edit.status:1\""));
 }
 
+/// 首列是辅助列时，`record_title` 把整行链接与窄屏卡片标题挪到主标识列；首列保持纯文本。
+#[tokio::test]
+async fn record_title_moves_the_row_link_off_the_first_column() {
+    let html = render(|table| {
+        table
+            .record_url("/users/current")
+            .stacked_on_narrow()
+            .column(TextColumn::make("status"))
+            .column(TextColumn::make("name").record_title())
+    })
+    .await;
+    assert!(
+        html.contains(
+            "<a class=\"kxed-link\" data-livecell-navigate=\"\" href=\"/users/current\">row 1</a>"
+        ),
+        "{html}"
+    );
+    assert_eq!(html.matches("href=\"/users/current\"").count(), 2, "{html}");
+    assert_eq!(html.matches("data-stack-title=\"\"").count(), 2, "{html}");
+    assert!(
+        html.contains("data-label=\"Name\" data-stack-title=\"\""),
+        "{html}"
+    );
+}
+
 /// 同一张表里不同的行进不同的页面（能编辑的进表单，只读的进详情），占位按行取形状。
 #[tokio::test]
 async fn a_record_skeleton_can_differ_per_row() {

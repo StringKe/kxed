@@ -195,6 +195,12 @@ macro_rules! column_common_builders {
                 self
             }
             $crate::sdui::column_text_builders!();
+            /// 本列做标题列：整行点击行为（`record_url` / `record_action`）落在这里，窄屏卡片也拿它做标题。
+            /// 首列是徽标、状态这类辅助列、主标识在后面时用它；没有列标它时取第一个未被 `hidden_on_narrow` 收起的列。
+            pub fn record_title(mut self) -> Self {
+                self.column.record_title = true;
+                self
+            }
             /// 本列不跟随整行点击行为。
             pub fn without_record_link(mut self) -> Self {
                 self.column.record_link = false;

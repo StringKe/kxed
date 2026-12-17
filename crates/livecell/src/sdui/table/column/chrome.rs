@@ -90,6 +90,8 @@ pub struct Column {
     pub min_width: Option<String>,
     /// 窄屏不显示本列，表头、单元格与汇总格同步隐藏。
     pub narrow_hidden: bool,
+    /// 显式指定的标题列：整行点击行为落在这一列，窄屏卡片也拿它做标题。
+    pub record_title: bool,
     pub grow: bool,
     pub wrap: bool,
     pub nowrap: bool,
@@ -152,6 +154,7 @@ impl Column {
             width: None,
             min_width: None,
             narrow_hidden: false,
+            record_title: false,
             grow: false,
             wrap: false,
             nowrap: false,
