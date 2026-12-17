@@ -140,7 +140,102 @@ pub struct StoredPolicy {
     pub enabled: bool,
 }
 
-/// 实体、边与策略的同步快照（支持全量与增量同步）。
+/// 持久化 Spoke 应用授权清单（独立于 `kxed_auth_entities` 存储，不进入 `StoreDelta` 广播）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredManifest {
+    pub app_slug: String,
+    pub build_version: String,
+    pub digest: String,
+    pub manifest_json: String,
+    pub revision: u64,
+    pub updated_at: i64,
+}
+
+/// 持久化 Cedar 策略模板（含 `?principal` / `?resource` 槽位，用于职责模板与作用域解耦）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredPolicyTemplate {
+    pub id: String,
+    /// 可选所属应用 `app_slug`：`None` 表示全局模板，`Some(slug)` 表示仅对指定应用生效。
+    #[serde(default)]
+    pub app_slug: Option<String>,
+    pub source: String,
+    pub revision: u64,
+    pub enabled: bool,
+}
+
+impl StoredPolicyTemplate {
+    pub fn new(id: impl Into<String>, source: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            app_slug: None,
+            source: source.into(),
+            revision: 0,
+            enabled: true,
+        }
+    }
+
+    #[must_use]
+    pub fn with_app_slug(mut self, app_slug: impl Into<String>) -> Self {
+        self.app_slug = Some(app_slug.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+/// 持久化 Cedar 策略模板链接（将模板槽位绑定至具体主体与资源作用域，避免笛卡尔积权限泄漏）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredTemplateLink {
+    pub link_id: String,
+    pub template_id: String,
+    #[serde(default)]
+    pub principal: Option<EntityUid>,
+    #[serde(default)]
+    pub resource: Option<EntityUid>,
+    #[serde(default)]
+    pub expires_at_us: Option<i64>,
+    pub granted_by_type: String,
+    pub granted_by_id: String,
+    pub reason: String,
+}
+
+impl StoredTemplateLink {
+    pub fn new(
+        link_id: impl Into<String>,
+        template_id: impl Into<String>,
+        principal: Option<EntityUid>,
+        resource: Option<EntityUid>,
+        actor: &Actor,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self {
+            link_id: link_id.into(),
+            template_id: template_id.into(),
+            principal,
+            resource,
+            expires_at_us: None,
+            granted_by_type: actor.entity_type().to_owned(),
+            granted_by_id: actor.entity_id().unwrap_or("system").to_owned(),
+            reason: reason.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_expires_at_us(mut self, expires_at_us: i64) -> Self {
+        self.expires_at_us = Some(expires_at_us);
+        self
+    }
+
+    pub fn is_expired(&self, now_us: i64) -> bool {
+        self.expires_at_us.is_some_and(|exp| exp <= now_us)
+    }
+}
+
+/// 实体、边、策略与策略模板链接的同步快照（支持全量与增量同步，不含应用清单）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoreDelta {
     /// 发布该快照的 Hub 权威实例标识（Hub 首次启动生成并持久化，库重建即变）。
@@ -156,7 +251,15 @@ pub struct StoreDelta {
     #[serde(default)]
     pub policies: Vec<StoredPolicy>,
     #[serde(default)]
+    pub policy_templates: Vec<StoredPolicyTemplate>,
+    #[serde(default)]
+    pub template_links: Vec<StoredTemplateLink>,
+    #[serde(default)]
     pub deleted_entities: Vec<EntityUid>,
     #[serde(default)]
     pub deleted_edges: Vec<(EntityUid, EntityUid)>,
+    #[serde(default)]
+    pub deleted_policy_templates: Vec<String>,
+    #[serde(default)]
+    pub deleted_template_links: Vec<String>,
 }

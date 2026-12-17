@@ -252,9 +252,12 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 | `mode` | `standalone` 关闭同步，`hub` 提供快照，`spoke` 接收快照 |
 | `hub_peer` | Spoke 连接的 Hub 名称，默认 `hub` |
 | `reconcile_interval_secs` | 定期核对版本的间隔，默认 30 秒 |
+| `require_manifest_registered` | 清单尚未被 Hub 接受前是否保持插件 `not_ready`，默认 `false` |
 
 Spoke 合并策略时报 `@id` 冲突时，先核对总台与子站文件中的策略标识。消除重复后等待下一轮同步，再比较两端版本。详见[本地策略与总台快照](../../../docs/concepts/AUTHZ-CEDAR-REDESIGN.md#子站如何合并策略)。
 
-Spoke 经 Mesh 流拉取快照：Hub 先发总字节数，再按单帧上限切块发送，Spoke 收齐且长度一致后才整体应用，所以快照大小不受 `max_frame_bytes` 限制。单次拉取的总时长受 `default_call_timeout` 约束。Hub 首次启动时在自身存储生成并持久化稳定的权威实例标识 `authority_id`（库重建即变），随每份快照、清单注册回执与失效通知下发；Spoke 镜像记录 `(authority_id, revision)` 并按 `authority_id` 绑定清单注册状态，当检测到实例标识变化时先拉回新实例的完整全量快照并在单个存储事务与 `CedarAuthorizer` 快照写锁内原子替换旧镜像（不出现半空窗口），同时使旧实例的清单注册状态失效并自动、幂等地向新 Hub 重新注册清单与同步物化增量（无论由周期对账、失效广播还是业务侧 `sync_once_via_mesh` 最先发现切换都能恢复，并发触发只注册一次）；同实例的低版本或同版本则拒绝回退；存量无 `authority_id` 镜像首次见到标识时仅补记不误清。全量快照（Spoke 每次启动后的第一次拉取或跨实例重建）会整表替换本地实体、边与策略；无状态 SSO 按票据写入的角色边随后由 Spoke 按进程内缓存重写回去，持旧 Cookie 的用户不用重新登录。
+Spoke 清单注册（`MESH_METHOD_REGISTER_MANIFEST`）与快照拉取（`MESH_METHOD_PULL_DELTA`）均经 Mesh 流式分块传输：发送端先报总字节数再按单帧上限切块发送，接收端校验长度一致后才反序列化与应用，不再受 `max_frame_bytes`（64 KiB）单帧上限限制，单次操作受 `default_call_timeout` 约束。Hub 将应用清单独立持久化在专用清单存储（SQL 后端为 `kxed_auth_manifests`，MySQL / TiDB 采用 `MEDIUMTEXT`；Redis 采用独立 Hash；内存后端采用独立映射），不混入 `kxed_auth_entities` 也不进入 `export_delta` 快照广播。注册回执包含清单 SHA-256 内容摘要 `manifest_digest`，Spoke 可通过 `manifest_status()` 与 `query_hub_manifest_status_via_mesh()`（`MESH_METHOD_MANIFEST_STATUS`）对账。多站点应用推荐在 `RoleTemplateManifest` 中声明 `scope_type` 与 `policy_template`（Cedar 策略模板），由 Hub 物化为 `StoredPolicyTemplate` 并按 `StoredTemplateLink` 绑定具体主体与站点作用域，增量同步仅下发本应用模板与单站链接变更。
 
-同步延迟时先核对 peer 和连接状态，再比较 Hub 与 Spoke 的 revision。Spoke 定期核对连续失败两次后写 `warn`（target `kxed::auth::sync`），恢复后写一条 `info`。见[同步配置与快照字段](../src/auth/sync/mod.rs)。
+Hub 首次启动时在自身存储生成并持久化稳定的权威实例标识 `authority_id`（库重建即变），随每份快照、清单注册回执与失效通知下发；Spoke 镜像记录 `(authority_id, revision)` 并按 `authority_id` 绑定清单注册状态，当检测到实例标识变化时先拉回新实例的完整全量快照并在单个存储事务与 `CedarAuthorizer` 快照写锁内原子替换旧镜像（不出现半空窗口），同时使旧实例的清单注册状态失效并自动、幂等地向新 Hub 重新注册清单与同步物化增量（无论由周期对账、失效广播还是业务侧 `sync_once_via_mesh` 最先发现切换都能恢复，并发触发只注册一次）；同实例的低版本或同版本则拒绝回退；存量无 `authority_id` 镜像首次见到标识时仅补记不误清。全量快照（Spoke 每次启动后的第一次拉取或跨实例重建）会整表替换本地实体、边、策略与模板链接；无状态 SSO 按票据写入的角色边随后由 Spoke 按进程内缓存重写回去，持旧 Cookie 的用户不用重新登录。
+
+同步延迟或清单注册失败时先核对 peer、连接状态与 `manifest_status()`，再比较 Hub 与 Spoke 的 revision 与摘要。Spoke 定期核对或清单注册连续失败两次后写 `warn`（target `kxed::auth::sync`），恢复后写一条 `info`。见[同步配置与快照字段](../src/auth/sync/mod.rs)与[大规模多站点授权清单设计](../../../docs/concepts/AUTHZ-MULTI-SITE-MANIFEST.md)。

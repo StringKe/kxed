@@ -5,6 +5,8 @@ mod deactivate;
 mod login_pages;
 mod resolve;
 pub(crate) mod store_select;
+#[cfg(feature = "mesh")]
+mod sync_reconcile;
 mod topology;
 
 use cleanup::Janitor;
@@ -268,9 +270,10 @@ impl Plugin for AuthPlugin {
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let guards = ctx.require_state::<AuthGuards>()?;
         let config = ctx.config::<AuthConfig>()?;
+        let readiness_gate = authz_setup::AuthReadinessGate::new();
 
         #[cfg(feature = "mesh")]
-        Self::spawn_sync_reconcile(&ctx, &config)?;
+        Self::spawn_sync_reconcile(&ctx, &config, Arc::clone(&readiness_gate))?;
 
         let Some(mut janitor) = Janitor::new(&guards, &config) else {
             return Ok(());
@@ -292,11 +295,7 @@ impl Plugin for AuthPlugin {
                         _ = stop.cancelled() => return Ok(()),
                         healthy = janitor.run_due() => healthy,
                     };
-                    if healthy {
-                        health.ready();
-                    } else {
-                        health.not_ready_soft("authentication store unavailable");
-                    }
+                    readiness_gate.set_store_healthy(healthy, &health);
                 }
             }),
         )

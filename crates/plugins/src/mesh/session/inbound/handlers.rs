@@ -270,12 +270,11 @@ pub(super) fn handle_stream_open(
             shared: Arc::clone(&shared),
             id,
         };
+        let close_guard = stream.clone_sender();
         if let Err(err) =
             run_in_inbound_scope(req_ctx, span, handler(caller, payload, stream)).await
         {
-            let _ = shared
-                .frame_tx
-                .try_send(MeshFrame::StreamClose { id, err: Some(err) });
+            close_guard.close_with_remote_error(err);
         }
     });
 }

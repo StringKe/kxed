@@ -29,6 +29,8 @@ permit(principal in Role::"admin", action == Biz::Action::"Manage", resource);
 
 资源类型实现 `AccessResource`。列表查询先应用权限过滤，再计数和分页。过滤条件无法转换时终止查询。界面隐藏按钮后，写入接口仍需独立鉴权。
 
+多站点或按作用域隔离的授权场景，可将职责定义为含 `?principal` / `?resource` 槽位的 Cedar 策略模板（`StoredPolicyTemplate`），按主体与站点创建轻量链接（`StoredTemplateLink`），经 `CedarAuthorizer::reload_from_store` 或 `auth-sync` 增量同步编译生效，避免按站点复制角色实体与跨站笛卡尔积越权。详见[大规模多站点授权清单设计](../../../docs/concepts/AUTHZ-MULTI-SITE-MANIFEST.md)。
+
 ## Config
 
 | `[auth]` 字段 | 用途 |

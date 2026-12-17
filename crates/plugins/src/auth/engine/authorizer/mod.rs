@@ -4,11 +4,13 @@ mod batch;
 mod compile;
 mod eval;
 
-use self::compile::compile_and_validate;
+use self::compile::{compile_and_validate, compile_and_validate_with_templates};
 use crate::auth::engine::ability_map::TokenAbilityMap;
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
 use crate::auth::engine::schema::{build_cedar_schema_json, EntitySchemaProjection};
-use crate::auth::engine::store::{EntityStore, MemoryEntityStore};
+use crate::auth::engine::store::{
+    now_utc_us, EntityStore, MemoryEntityStore, StoredPolicyTemplate, StoredTemplateLink,
+};
 use cedar_policy::{Authorizer as CedarCoreAuthorizer, PolicyId, PolicySet, Schema};
 use kxed_core::audit::AuthzDecisionEvent;
 use kxed_core::auth::{
@@ -90,34 +92,7 @@ impl CedarAuthorizer {
 
     /// 从目录加载所有 `*.cedar` 文件（按文件名排序拼接）。
     pub fn load_policies_dir(dir: &Path) -> Result<String, AuthzError> {
-        if !dir.exists() {
-            return Ok(String::new());
-        }
-        let mut files: Vec<_> = std::fs::read_dir(dir)
-            .map_err(|err| {
-                AuthzError::Schema(format!(
-                    "failed to read policies directory `{}`: {err}",
-                    dir.display()
-                ))
-            })?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("cedar"))
-            .collect();
-        files.sort();
-
-        let mut combined = String::new();
-        for file in files {
-            let content = std::fs::read_to_string(&file).map_err(|err| {
-                AuthzError::Schema(format!(
-                    "failed to read policy file `{}`: {err}",
-                    file.display()
-                ))
-            })?;
-            combined.push_str(&content);
-            combined.push('\n');
-        }
-        Ok(combined)
+        compile::load_policies_dir(dir)
     }
 
     /// 构造期配置受限令牌（PAT）粗粒度 ability 到 Cedar 动作 ID 的策略映射表。
@@ -196,6 +171,53 @@ impl CedarAuthorizer {
         Ok(())
     }
 
+    /// 原子热替换策略集（含 Cedar 策略模板与模板链接）。
+    pub fn reload_policies_with_templates(
+        &self,
+        policy_src: &str,
+        templates: &[StoredPolicyTemplate],
+        links: &[StoredTemplateLink],
+        revision: u64,
+    ) -> Result<(), AuthzError> {
+        let authority_id = self.authority_id();
+        let next = self.prepare_policies_with_templates(
+            policy_src,
+            templates,
+            links,
+            authority_id,
+            revision,
+        )?;
+        self.publish_prepared_policies(next);
+        Ok(())
+    }
+
+    /// 从绑定的 [`EntityStore`] 重新加载静态策略、Cedar 策略模板与有效链接，经 Strict 校验后原子切换。
+    pub async fn reload_from_store(&self) -> Result<(), AuthzError> {
+        let now_us = now_utc_us();
+        let policies = self.store.list_policies().await?;
+        let templates = self.store.list_policy_templates().await?;
+        let links = self.store.list_template_links(now_us).await?;
+        let revision = self.store.current_revision().await?;
+        let mut combined = self.base_policies.clone();
+        combined.push('\n');
+        for policy in &policies {
+            if policy.enabled {
+                combined.push_str(&policy.source);
+                combined.push('\n');
+            }
+        }
+        let authority_id = self.authority_id();
+        let prepared = self.prepare_policies_with_templates(
+            &combined,
+            &templates,
+            &links,
+            authority_id,
+            revision,
+        )?;
+        self.publish_prepared_policies(prepared);
+        Ok(())
+    }
+
     /// 预编译并严格校验新策略集（不修改当前生效快照），供同步两阶段原子发布使用。
     pub(crate) fn prepare_policies(
         &self,
@@ -204,6 +226,26 @@ impl CedarAuthorizer {
         revision: u64,
     ) -> Result<CompiledPolicies, AuthzError> {
         compile_and_validate(&self.schema, policy_src, true, authority_id, revision)
+    }
+
+    /// 预编译并严格校验含 Cedar 策略模板与模板链接的策略集（不修改当前生效快照）。
+    pub(crate) fn prepare_policies_with_templates(
+        &self,
+        policy_src: &str,
+        templates: &[StoredPolicyTemplate],
+        links: &[StoredTemplateLink],
+        authority_id: Option<String>,
+        revision: u64,
+    ) -> Result<CompiledPolicies, AuthzError> {
+        compile_and_validate_with_templates(
+            &self.schema,
+            policy_src,
+            templates,
+            links,
+            true,
+            authority_id,
+            revision,
+        )
     }
 
     /// 原子发布已通过校验的预编译策略集。

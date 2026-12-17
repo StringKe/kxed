@@ -1,5 +1,5 @@
-use super::AppAuthzManifest;
-use crate::auth::engine::{EntityStatus, EntityStore, StoredEntity};
+use super::{AppAuthzManifest, RoleTemplateManifest};
+use crate::auth::engine::{EntityStatus, EntityStore, StoredEntity, StoredPolicyTemplate};
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AttrValue, AuthzError, BoxFuture, EntityUid};
 use std::collections::{BTreeMap, BTreeSet};
@@ -136,29 +136,50 @@ impl AppRoleManifestMaterializer {
         &self,
         app_uid: &EntityUid,
         app_slug: &str,
-        role_key: &str,
-        display_name: Option<&str>,
+        tpl: &RoleTemplateManifest,
         existing_role: Option<&StoredEntity>,
         is_disabled: bool,
     ) -> Result<StoredEntity, AuthzError> {
+        let role_key = tpl.role_key.trim();
         let role_id = format!("{app_slug}:{role_key}");
-        let uid = EntityUid::new(self.config.app_role_entity_type.as_str(), role_id)?;
+        let uid = EntityUid::new(self.config.app_role_entity_type.as_str(), role_id.as_str())?;
         let status_str = if is_disabled { "disabled" } else { "active" };
         let mut meta = existing_role
             .map(StoredEntity::metadata_value)
             .filter(serde_json::Value::is_object)
             .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()));
         if let Some(obj) = meta.as_object_mut() {
-            match display_name {
-                Some(name) => {
-                    obj.insert(
-                        "display_name".to_owned(),
-                        serde_json::Value::String(name.to_owned()),
-                    );
-                }
-                None => {
-                    obj.insert("display_name".to_owned(), serde_json::Value::Null);
-                }
+            obj.insert(
+                "display_name".to_owned(),
+                tpl.display_name
+                    .as_ref()
+                    .map(|name| serde_json::Value::String(name.clone()))
+                    .unwrap_or(serde_json::Value::Null),
+            );
+            if let Some(scope_type) = tpl
+                .scope_type
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                obj.insert(
+                    "scope_type".to_owned(),
+                    serde_json::Value::String(scope_type.to_owned()),
+                );
+            } else {
+                obj.remove("scope_type");
+            }
+            if tpl
+                .policy_template
+                .as_deref()
+                .is_some_and(|src| !src.trim().is_empty())
+            {
+                obj.insert(
+                    "policy_template_id".to_owned(),
+                    serde_json::Value::String(role_id),
+                );
+            } else {
+                obj.remove("policy_template_id");
             }
         }
         Ok(StoredEntity::new(uid)
@@ -259,14 +280,8 @@ impl ManifestMaterializer for AppRoleManifestMaterializer {
                 let expected_role_id = format!("{app_slug}:{role_key}");
                 let is_disabled = disabled_role_ids.contains(&expected_role_id);
                 let existing_role = existing_role_map.get(&expected_role_id).copied();
-                let role_entity = self.build_role_entity(
-                    &app_uid,
-                    app_slug,
-                    role_key,
-                    tpl.display_name.as_deref(),
-                    existing_role,
-                    is_disabled,
-                )?;
+                let role_entity =
+                    self.build_role_entity(&app_uid, app_slug, tpl, existing_role, is_disabled)?;
                 incoming_role_ids.insert(role_entity.uid.id().to_owned());
                 entities.push(role_entity);
             }
@@ -296,7 +311,23 @@ impl ManifestMaterializer for AppRoleManifestMaterializer {
                 entities.push(ent);
             }
 
-            store.upsert_entities_atomic(entities, actor, reason).await
+            store
+                .upsert_entities_atomic(entities, actor, reason)
+                .await?;
+
+            for tpl in &manifest.role_templates {
+                let role_key = tpl.role_key.trim();
+                let Some(src) = tpl.policy_template.as_deref().map(str::trim) else {
+                    continue;
+                };
+                if role_key.is_empty() || src.is_empty() {
+                    continue;
+                }
+                let template = StoredPolicyTemplate::new(format!("{app_slug}:{role_key}"), src)
+                    .with_app_slug(app_slug);
+                store.put_policy_template(template, actor, reason).await?;
+            }
+            Ok(())
         })
     }
 }

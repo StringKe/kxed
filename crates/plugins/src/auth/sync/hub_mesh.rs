@@ -1,36 +1,58 @@
 use super::{
-    AppAuthzManifest, AuthSyncHub, PullDeltaRequest, RegisterManifestAck, VerifyPatRequest,
-    MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
+    AuthSyncHub, ManifestStatusRequest, PullDeltaRequest, RegisterManifestAck,
+    RegisterManifestOpen, VerifyPatRequest, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_PULL_DELTA,
+    MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
 };
 use axum::http::StatusCode;
 use kxed_core::AppErr;
 use std::sync::Arc;
 
 impl AuthSyncHub {
-    /// 在 `MeshHandlerRegistrar` 上自动注册 Hub 侧 `register_manifest`、`pull_delta` 与 `verify_pat` 处理器。
-    /// 若配置了 `allowed_peers`，三项处理器统一受声明式方法级 Peer ACL 约束（fail-closed）。
+    /// 在 `MeshHandlerRegistrar` 上自动注册 Hub 侧流式 `register_manifest`、`manifest_status`、`pull_delta` 与 `verify_pat` 处理器。
+    /// 若配置了 `allowed_peers`，四项处理器统一受声明式方法级 Peer ACL 约束（fail-closed）。
     pub(crate) fn install_mesh_handlers(
         hub: &Arc<Self>,
         registrar: &crate::mesh::plugin::MeshHandlerRegistrar,
     ) {
         if let Some(allowed) = hub.allowed_peers.read().clone() {
             registrar.set_allowed_peers(MESH_METHOD_REGISTER_MANIFEST, allowed.iter().cloned());
+            registrar.set_allowed_peers(MESH_METHOD_MANIFEST_STATUS, allowed.iter().cloned());
             registrar.set_allowed_peers(MESH_METHOD_PULL_DELTA, allowed.iter().cloned());
             registrar.set_allowed_peers(MESH_METHOD_VERIFY_PAT, allowed);
         }
 
         let hub_reg = Arc::clone(hub);
-        registrar.register_call(
+        registrar.register_stream(
             MESH_METHOD_REGISTER_MANIFEST,
-            move |caller, manifest: AppAuthzManifest| {
+            move |caller, open: RegisterManifestOpen, mut stream| {
                 let hub = Arc::clone(&hub_reg);
                 async move {
-                    if caller.peer_slug != manifest.app_slug {
+                    if caller.peer_slug != open.app_slug {
                         tracing::warn!(
                             target: "kxed::auth::sync",
                             peer_slug = %caller.peer_slug,
+                            manifest_app_slug = %open.app_slug,
+                            "rejected forged auth manifest stream open from mismatched mesh peer"
+                        );
+                        return Err(AppErr::new(
+                            StatusCode::FORBIDDEN,
+                            format!(
+                                "mesh peer `{}` is not allowed to register manifest for app `{}`",
+                                caller.peer_slug, open.app_slug
+                            ),
+                        )
+                        .with_code("mesh_manifest_peer_mismatch"));
+                    }
+                    let manifest = super::wire::receive_manifest(&mut stream)
+                        .await
+                        .map_err(AppErr::from)?;
+                    if caller.peer_slug != manifest.app_slug || open.app_slug != manifest.app_slug {
+                        tracing::warn!(
+                            target: "kxed::auth::sync",
+                            peer_slug = %caller.peer_slug,
+                            open_app_slug = %open.app_slug,
                             manifest_app_slug = %manifest.app_slug,
-                            "rejected forged auth manifest registration from mismatched mesh peer"
+                            "rejected auth manifest payload with mismatched app_slug"
                         );
                         return Err(AppErr::new(
                             StatusCode::FORBIDDEN,
@@ -40,6 +62,17 @@ impl AuthSyncHub {
                             ),
                         )
                         .with_code("mesh_manifest_peer_mismatch"));
+                    }
+                    let actual_digest = manifest.digest();
+                    if !open.digest.is_empty() && open.digest != actual_digest {
+                        return Err(AppErr::new(
+                            StatusCode::BAD_REQUEST,
+                            format!(
+                                "manifest digest mismatch: header `{}` != payload `{actual_digest}`",
+                                open.digest
+                            ),
+                        )
+                        .with_code("mesh_manifest_digest_mismatch"));
                     }
                     hub.register_manifest_persisted(
                         manifest,
@@ -55,11 +88,38 @@ impl AuthSyncHub {
                         .current_revision()
                         .await
                         .map_err(AppErr::from)?;
-                    Ok(RegisterManifestAck {
+                    let ack = RegisterManifestAck {
                         accepted: true,
                         revision,
                         authority_id: Some(authority_id),
-                    })
+                        manifest_digest: Some(actual_digest),
+                    };
+                    super::wire::send_manifest_ack(&stream, &ack)
+                        .await
+                        .map_err(AppErr::from)
+                }
+            },
+        );
+
+        let hub_status = Arc::clone(hub);
+        registrar.register_call(
+            MESH_METHOD_MANIFEST_STATUS,
+            move |caller, req: ManifestStatusRequest| {
+                let hub = Arc::clone(&hub_status);
+                async move {
+                    if caller.peer_slug != req.app_slug {
+                        return Err(AppErr::new(
+                            StatusCode::FORBIDDEN,
+                            format!(
+                                "mesh peer `{}` is not allowed to query manifest status for app `{}`",
+                                caller.peer_slug, req.app_slug
+                            ),
+                        )
+                        .with_code("mesh_manifest_peer_mismatch"));
+                    }
+                    hub.manifest_status(&req.app_slug)
+                        .await
+                        .map_err(AppErr::from)
                 }
             },
         );
@@ -67,11 +127,13 @@ impl AuthSyncHub {
         let hub_pull = Arc::clone(hub);
         registrar.register_stream(
             MESH_METHOD_PULL_DELTA,
-            move |_caller, req: PullDeltaRequest, stream| {
+            move |caller, req: PullDeltaRequest, stream| {
                 let hub = Arc::clone(&hub_pull);
                 async move {
+                    let app_filter =
+                        (!caller.peer_slug.trim().is_empty()).then_some(caller.peer_slug.as_str());
                     let delta = hub
-                        .export_delta(req.since_revision)
+                        .export_delta_for_app(req.since_revision, app_filter)
                         .await
                         .map_err(AppErr::from)?;
                     super::wire::send_snapshot(&stream, &delta)

@@ -1,9 +1,9 @@
 use super::{
-    now_utc_us, validate_edge_mutation, EntityStore, StoreDelta, StoredEdge, StoredEntity,
-    StoredPolicy,
+    now_utc_us, EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,
+    StoredPolicyTemplate, StoredTemplateLink,
 };
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
-use kxed_core::audit::{Actor, AuthzChangeKind};
+use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
 use parking_lot::RwLock;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -17,8 +17,13 @@ pub(super) struct MemoryState {
     pub(super) edges_by_child: HashMap<EntityUid, HashMap<EntityUid, Option<i64>>>,
     pub(super) edges_by_parent: HashMap<EntityUid, HashSet<EntityUid>>,
     pub(super) policies: BTreeMap<String, StoredPolicy>,
+    pub(super) policy_templates: BTreeMap<String, StoredPolicyTemplate>,
+    pub(super) template_links: BTreeMap<String, (StoredTemplateLink, u64)>,
+    pub(super) manifests: BTreeMap<String, StoredManifest>,
     pub(super) deleted_entities: HashMap<EntityUid, u64>,
     pub(super) deleted_edges: HashMap<(EntityUid, EntityUid), u64>,
+    pub(super) deleted_policy_templates: HashMap<String, u64>,
+    pub(super) deleted_template_links: HashMap<String, u64>,
     pub(super) revision: u64,
     pub(super) authoritative_revision: u64,
     pub(super) self_authority_id: Option<String>,
@@ -109,25 +114,7 @@ impl EntityStore for MemoryEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(async move {
-            validate_edge_mutation(&edge.child, actor, reason)?;
-            {
-                let mut guard = self.state.write();
-                guard.revision += 1;
-                let rev = guard.revision;
-                guard.upsert_edge_entry(edge.clone(), rev);
-            }
-            self.record_audit(
-                AuthzChangeKind::EdgeGranted,
-                actor,
-                edge.child.clone(),
-                reason,
-                None,
-                serde_json::to_value(&edge).ok(),
-            );
-            crate::auth::engine::closure_cache::invalidate();
-            Ok(())
-        })
+        Box::pin(async move { self.grant_edge_sync(edge, actor, reason) })
     }
 
     fn revoke_edge<'a>(
@@ -137,30 +124,7 @@ impl EntityStore for MemoryEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(async move {
-            validate_edge_mutation(child, actor, reason)?;
-            let prev = {
-                let mut guard = self.state.write();
-                guard.revision += 1;
-                let rev = guard.revision;
-                let key = (child.clone(), parent.clone());
-                let prev = guard.remove_edge_entry(&key);
-                if prev.is_some() {
-                    guard.deleted_edges.insert(key, rev);
-                }
-                prev
-            };
-            self.record_audit(
-                AuthzChangeKind::EdgeRevoked,
-                actor,
-                child.clone(),
-                reason,
-                prev.and_then(|p| serde_json::to_value(p).ok()),
-                None,
-            );
-            crate::auth::engine::closure_cache::invalidate();
-            Ok(())
-        })
+        Box::pin(async move { self.revoke_edge_sync(child, parent, actor, reason) })
     }
 
     fn list_policies<'a>(&'a self) -> BoxFuture<'a, Result<Vec<StoredPolicy>, AuthzError>> {
@@ -178,6 +142,75 @@ impl EntityStore for MemoryEntityStore {
             crate::auth::engine::closure_cache::invalidate();
             Ok(rev)
         })
+    }
+
+    fn list_policy_templates<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, Result<Vec<StoredPolicyTemplate>, AuthzError>> {
+        Box::pin(async move { Ok(self.list_policy_templates_sync()) })
+    }
+
+    fn put_policy_template<'a>(
+        &'a self,
+        template: StoredPolicyTemplate,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move { self.put_policy_template_sync(template, actor, reason) })
+    }
+
+    fn delete_policy_template<'a>(
+        &'a self,
+        template_id: &'a str,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move { self.delete_policy_template_sync(template_id, actor, reason) })
+    }
+
+    fn list_template_links<'a>(
+        &'a self,
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<Vec<StoredTemplateLink>, AuthzError>> {
+        Box::pin(async move { Ok(self.list_template_links_sync(now_us)) })
+    }
+
+    fn link_template<'a>(
+        &'a self,
+        link: StoredTemplateLink,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move { self.link_template_sync(link, actor, reason) })
+    }
+
+    fn unlink_template<'a>(
+        &'a self,
+        link_id: &'a str,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move { self.unlink_template_sync(link_id, actor, reason) })
+    }
+
+    fn put_manifest<'a>(
+        &'a self,
+        manifest: StoredManifest,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move { self.put_manifest_sync(manifest, actor, reason) })
+    }
+
+    fn get_manifest<'a>(
+        &'a self,
+        app_slug: &'a str,
+    ) -> BoxFuture<'a, Result<Option<StoredManifest>, AuthzError>> {
+        Box::pin(async move { Ok(self.get_manifest_sync(app_slug)) })
+    }
+
+    fn list_manifests<'a>(&'a self) -> BoxFuture<'a, Result<Vec<StoredManifest>, AuthzError>> {
+        Box::pin(async move { Ok(self.list_manifests_sync()) })
     }
 
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {

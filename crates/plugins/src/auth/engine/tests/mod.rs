@@ -8,6 +8,7 @@ mod entity_store_sql;
 mod filter_sqlite;
 mod guardrails;
 mod hotpath_perf;
+mod multi_site_manifest;
 mod pat_sync;
 mod schema_projection;
 mod support;

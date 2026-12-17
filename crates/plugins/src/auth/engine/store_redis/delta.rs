@@ -62,6 +62,8 @@ impl RedisEntityStore {
         edges.sort_by(|a, b| (&a.child, &a.parent).cmp(&(&b.child, &b.parent)));
 
         let policies = self.list_policies_impl().await?;
+        let policy_templates = self.list_policy_templates_impl().await?;
+        let template_links = self.list_template_links_impl(now_us).await?;
         Ok(StoreDelta {
             authority_id,
             revision,
@@ -69,8 +71,12 @@ impl RedisEntityStore {
             entities,
             edges,
             policies,
+            policy_templates,
+            template_links,
             deleted_entities: Vec::new(),
             deleted_edges: Vec::new(),
+            deleted_policy_templates: Vec::new(),
+            deleted_template_links: Vec::new(),
         })
     }
 
@@ -94,7 +100,8 @@ impl RedisEntityStore {
             }
             DeltaApplyAction::RebuildFull | DeltaApplyAction::Apply => {}
         }
-        if delta.is_full || action == DeltaApplyAction::RebuildFull {
+        let replace_full = delta.is_full || action == DeltaApplyAction::RebuildFull;
+        if replace_full {
             let existing_edges: Vec<(String, String)> = self
                 .client
                 .hgetall(self.all_edges_key())
@@ -217,6 +224,7 @@ impl RedisEntityStore {
                     })?;
             }
         }
+        self.apply_templates_delta_impl(delta, replace_full).await?;
         if let Some(auth) = incoming_auth {
             self.set_authoritative_authority_id(auth).await?;
         }

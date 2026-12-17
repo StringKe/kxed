@@ -208,7 +208,8 @@ impl ConfigSection for AuthConfig {
             "sync": {
                 "mode": "standalone",
                 "hub_peer": null,
-                "reconcile_interval_secs": 30
+                "reconcile_interval_secs": 30,
+                "require_manifest_registered": false
             },
             "password": {
                 "max_concurrency": 4,

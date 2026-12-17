@@ -114,6 +114,12 @@ impl SqlEntityStore {
         let policies_rev_idx = self.tables.policies_revision_index();
         let policies = &self.tables.policies;
         let sync_state = self.tables.sync_state_table();
+        let manifests = self.tables.manifests_table();
+        let policy_templates = self.tables.policy_templates_table();
+        let template_links = self.tables.template_links_table();
+        let tpl_rev_idx = self.tables.policy_templates_revision_index();
+        let link_rev_idx = self.tables.template_links_revision_index();
+        let link_tpl_idx = self.tables.template_links_template_index();
         let ent_mysql_idx = if backend == DbBackend::MySql {
             format!(
                 ",\n                    INDEX {entities_rev_idx} (revision),\n                    INDEX {entities_created_idx} (entity_type, deleted_at, created_at, entity_id)"
@@ -175,6 +181,9 @@ impl SqlEntityStore {
                     updated_at BIGINT NOT NULL
                 )"#
             ),
+            Self::manifests_table_ddl(backend, &manifests),
+            Self::policy_templates_table_ddl(backend, &policy_templates, &tpl_rev_idx),
+            Self::template_links_table_ddl(backend, &template_links, &link_rev_idx, &link_tpl_idx),
         ];
 
         for sql in stmts {
@@ -204,6 +213,13 @@ impl SqlEntityStore {
             ),
             (edges.as_str(), edges_rev_idx.as_str(), "revision"),
             (policies.as_str(), policies_rev_idx.as_str(), "revision"),
+            (policy_templates.as_str(), tpl_rev_idx.as_str(), "revision"),
+            (template_links.as_str(), link_rev_idx.as_str(), "revision"),
+            (
+                template_links.as_str(),
+                link_tpl_idx.as_str(),
+                "template_id, deleted_at",
+            ),
         ] {
             self.ensure_index(backend, table, idx, cols).await?;
         }
@@ -223,11 +239,17 @@ impl SqlEntityStore {
         conn: &C,
         backend: DbBackend,
     ) -> Result<u64, AuthzError> {
+        let manifests = self.tables.manifests_table();
+        let policy_templates = self.tables.policy_templates_table();
+        let template_links = self.tables.template_links_table();
         let mut max_rev: i64 = 0;
         for table in [
             self.tables.entities.as_str(),
             self.tables.edges.as_str(),
             self.tables.policies.as_str(),
+            manifests.as_str(),
+            policy_templates.as_str(),
+            template_links.as_str(),
         ] {
             let sql = format!("SELECT COALESCE(MAX(revision), 0) AS rev FROM {table}");
             let row = conn

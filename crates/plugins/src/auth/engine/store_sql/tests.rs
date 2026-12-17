@@ -1,7 +1,5 @@
-use super::{
-    AuthzTables, AuthzTablesError, EntityStore, SqlEntityStore, StoredEdge, StoredEntity,
-    StoredPolicy, AUTH_POLICIES_TABLE,
-};
+use super::{AuthzTables, AuthzTablesError, SqlEntityStore, AUTH_POLICIES_TABLE};
+use crate::auth::engine::store::{EntityStore, StoredEdge, StoredEntity, StoredPolicy};
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
@@ -292,6 +290,7 @@ async fn apply_delta_full_empty_policies_clears_stale_policies_and_deleted_entit
         }],
         deleted_entities: Vec::new(),
         deleted_edges: Vec::new(),
+        ..Default::default()
     };
     store.apply_delta(&full_v1).await.unwrap();
     assert_eq!(store.list_policies().await.unwrap().len(), 1);
@@ -313,6 +312,7 @@ async fn apply_delta_full_empty_policies_clears_stale_policies_and_deleted_entit
         policies: Vec::new(),
         deleted_entities: vec![role.clone()],
         deleted_edges: Vec::new(),
+        ..Default::default()
     };
     store.apply_delta(&inc_del_role).await.unwrap();
     let closure_after_del = store
@@ -334,6 +334,7 @@ async fn apply_delta_full_empty_policies_clears_stale_policies_and_deleted_entit
         policies: Vec::new(),
         deleted_entities: Vec::new(),
         deleted_edges: Vec::new(),
+        ..Default::default()
     };
     store.apply_delta(&full_empty_policies).await.unwrap();
     assert!(

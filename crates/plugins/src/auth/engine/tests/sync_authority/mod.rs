@@ -97,6 +97,7 @@ pub(super) fn make_full_snapshot(
         policies: vec![make_role_policy(policy_id, role_id, revision)],
         deleted_entities: Vec::new(),
         deleted_edges: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -142,6 +143,7 @@ async fn apply_delta_full_with_empty_policies_clears_memory_store_and_authorizer
         }],
         deleted_entities: Vec::new(),
         deleted_edges: Vec::new(),
+        ..Default::default()
     };
     spoke.apply_delta(&full_v1).await.unwrap();
 
@@ -158,6 +160,7 @@ async fn apply_delta_full_with_empty_policies_clears_memory_store_and_authorizer
         policies: Vec::new(),
         deleted_entities: Vec::new(),
         deleted_edges: Vec::new(),
+        ..Default::default()
     };
     spoke.apply_delta(&full_v2_empty_policies).await.unwrap();
 

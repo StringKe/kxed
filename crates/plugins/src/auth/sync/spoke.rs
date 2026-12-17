@@ -1,31 +1,25 @@
+use super::spoke_manifest::{ManifestRegisterDiagnostics, ManifestRegistration};
 use super::{AppAuthzManifest, AuthzDeltaSnapshot};
 use crate::auth::engine::store::{
-    classify_delta_apply, is_authority_switched, normalize_authority_id, DeltaApplyAction,
+    classify_delta_apply, normalize_authority_id, now_utc_us, DeltaApplyAction,
 };
-use crate::auth::engine::{CedarAuthorizer, StoreDelta};
+use crate::auth::engine::{CedarAuthorizer, StoreDelta, StoredPolicyTemplate, StoredTemplateLink};
 use kxed_core::auth::{AuthzError, BoxFuture};
 use parking_lot::RwLock;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 type FullSnapshotHook = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) enum ManifestRegistration {
-    #[default]
-    NeverRegistered,
-    /// 已向该 Hub 权威实例完成注册（`None` 仅兼容未返回 `authority_id` 的旧 Hub 回执）。
-    Registered(Option<String>),
-    /// 检测到 Hub 权威实例切换后失效，需自动幂等重注册。
-    Invalidated,
-}
-
 /// Spoke 侧同步适配器：应用来自 Hub 的全量/增量快照并原子刷新本地 `EntityStore` 与 `CedarAuthorizer`。
 pub struct AuthSyncSpoke {
     pub(super) manifest: AppAuthzManifest,
+    pub(super) local_digest: String,
     pub(super) authorizer: Arc<CedarAuthorizer>,
     pub(super) hub_peer: String,
     full_snapshot_hooks: RwLock<Vec<FullSnapshotHook>>,
     pub(super) manifest_registration: RwLock<ManifestRegistration>,
+    pub(super) register_diagnostics: RwLock<ManifestRegisterDiagnostics>,
     #[cfg(feature = "mesh")]
     pub(super) register_lock: tokio::sync::Mutex<()>,
     #[cfg(feature = "mesh")]
@@ -34,12 +28,15 @@ pub struct AuthSyncSpoke {
 
 impl AuthSyncSpoke {
     pub fn new(manifest: AppAuthzManifest, authorizer: Arc<CedarAuthorizer>) -> Self {
+        let local_digest = manifest.digest();
         Self {
             manifest,
+            local_digest,
             authorizer,
             hub_peer: "hub".to_owned(),
             full_snapshot_hooks: RwLock::new(Vec::new()),
             manifest_registration: RwLock::new(ManifestRegistration::NeverRegistered),
+            register_diagnostics: RwLock::new(ManifestRegisterDiagnostics::default()),
             #[cfg(feature = "mesh")]
             register_lock: tokio::sync::Mutex::new(()),
             #[cfg(feature = "mesh")]
@@ -74,84 +71,103 @@ impl AuthSyncSpoke {
         &self.authorizer
     }
 
-    /// 清单是否已向当前 Hub 权威实例成功注册（权威实例切换后立即返回 `false`）。
-    pub fn is_manifest_registered(&self) -> bool {
-        let current = self.authorizer.authority_id();
-        match &*self.manifest_registration.read() {
-            ManifestRegistration::Registered(reg) => {
-                !is_authority_switched(reg.as_deref(), current.as_deref())
-            }
-            ManifestRegistration::NeverRegistered | ManifestRegistration::Invalidated => false,
-        }
+    fn has_policy_or_template_payload(delta: &AuthzDeltaSnapshot) -> bool {
+        delta.is_full
+            || !delta.policies.is_empty()
+            || !delta.policy_templates.is_empty()
+            || !delta.template_links.is_empty()
+            || !delta.deleted_policy_templates.is_empty()
+            || !delta.deleted_template_links.is_empty()
     }
 
-    /// 返回当前已确认接受清单的 Hub 权威实例标识（未注册或已失效时返回 `None`）。
-    pub fn registered_authority_id(&self) -> Option<String> {
-        if !self.is_manifest_registered() {
-            return None;
-        }
-        match &*self.manifest_registration.read() {
-            ManifestRegistration::Registered(id) => id.clone(),
-            _ => None,
-        }
-    }
-
-    /// 曾注册过清单且当前权威实例已切换导致失效时返回 `true`，供同步路径自动触发恢复。
-    #[cfg(feature = "mesh")]
-    pub(super) fn should_reregister_manifest(&self) -> bool {
-        let current = self.authorizer.authority_id();
-        match &*self.manifest_registration.read() {
-            ManifestRegistration::Invalidated => true,
-            ManifestRegistration::Registered(reg) => {
-                is_authority_switched(reg.as_deref(), current.as_deref())
+    async fn build_effective_policy_inputs(
+        &self,
+        delta: &AuthzDeltaSnapshot,
+        replace_full: bool,
+    ) -> Result<(String, Vec<StoredPolicyTemplate>, Vec<StoredTemplateLink>), AuthzError> {
+        let mut combined = self.authorizer.base_policies().to_owned();
+        combined.push('\n');
+        if replace_full || !delta.policies.is_empty() {
+            for policy in &delta.policies {
+                if policy.enabled {
+                    combined.push_str(&policy.source);
+                    combined.push('\n');
+                }
             }
-            ManifestRegistration::NeverRegistered => false,
-        }
-    }
-
-    /// 收到 Hub 权威实例标识时对账清单注册状态：实例切换则立即置为失效，旧回执缺标识时补齐。
-    pub(super) fn reconcile_manifest_authority(&self, incoming_auth: Option<&str>) {
-        let Some(incoming) = normalize_authority_id(incoming_auth) else {
-            return;
-        };
-        let mut guard = self.manifest_registration.write();
-        match &mut *guard {
-            ManifestRegistration::NeverRegistered | ManifestRegistration::Invalidated => {}
-            ManifestRegistration::Registered(None) => {
-                *guard = ManifestRegistration::Registered(Some(incoming.to_owned()));
-            }
-            ManifestRegistration::Registered(Some(registered)) => {
-                if registered.as_str() != incoming {
-                    *guard = ManifestRegistration::Invalidated;
+        } else {
+            for policy in self.authorizer.store().list_policies().await? {
+                if policy.enabled {
+                    combined.push_str(&policy.source);
+                    combined.push('\n');
                 }
             }
         }
-    }
 
-    /// 记录清单已由指定 Hub 权威实例接受（若与当前本地已切换的权威实例冲突则保持失效，防止迟到回执污染）。
-    pub fn mark_manifest_registered(&self, ack_authority: Option<&str>) {
-        let norm_ack = normalize_authority_id(ack_authority);
-        let current = self.authorizer.authority_id();
-        let mut guard = self.manifest_registration.write();
-        if is_authority_switched(norm_ack, current.as_deref()) {
-            // 防止迟到的旧 Hub 回执覆盖刚切换到新 Hub 的失效标记。
-            *guard = ManifestRegistration::Invalidated;
-            return;
+        let app_slug = self.manifest.app_slug.as_str();
+        let mut tpl_map: BTreeMap<String, StoredPolicyTemplate> = if replace_full {
+            BTreeMap::new()
+        } else {
+            self.authorizer
+                .store()
+                .list_policy_templates()
+                .await?
+                .into_iter()
+                .map(|tpl| (tpl.id.clone(), tpl))
+                .collect()
+        };
+        let deleted_tpls: HashSet<&str> = delta
+            .deleted_policy_templates
+            .iter()
+            .map(String::as_str)
+            .collect();
+        for tpl_id in &deleted_tpls {
+            tpl_map.remove(*tpl_id);
         }
-        let recorded = norm_ack.or(current.as_deref()).map(str::to_owned);
-        *guard = ManifestRegistration::Registered(recorded);
-    }
-
-    fn build_combined_policy_source(&self, delta: &AuthzDeltaSnapshot) -> String {
-        let mut combined = self.authorizer.base_policies().to_owned();
-        combined.push('\n');
-        for policy in &delta.policies {
-            if policy.enabled {
-                combined.push_str(&policy.source);
-                combined.push('\n');
+        for tpl in &delta.policy_templates {
+            if tpl.enabled {
+                tpl_map.insert(tpl.id.clone(), tpl.clone());
+            } else {
+                tpl_map.remove(&tpl.id);
             }
         }
-        combined
+        tpl_map.retain(|_, tpl| {
+            tpl.enabled
+                && tpl
+                    .app_slug
+                    .as_deref()
+                    .is_none_or(|owner| owner == app_slug)
+        });
+
+        let now_us = now_utc_us();
+        let mut link_map: BTreeMap<String, StoredTemplateLink> = if replace_full {
+            BTreeMap::new()
+        } else {
+            self.authorizer
+                .store()
+                .list_template_links(now_us)
+                .await?
+                .into_iter()
+                .map(|link| (link.link_id.clone(), link))
+                .collect()
+        };
+        if !deleted_tpls.is_empty() {
+            link_map.retain(|_, link| !deleted_tpls.contains(link.template_id.as_str()));
+        }
+        for link_id in &delta.deleted_template_links {
+            link_map.remove(link_id);
+        }
+        for link in &delta.template_links {
+            if !link.is_expired(now_us) {
+                link_map.insert(link.link_id.clone(), link.clone());
+            }
+        }
+        link_map.retain(|_, link| tpl_map.contains_key(&link.template_id));
+
+        Ok((
+            combined,
+            tpl_map.into_values().collect(),
+            link_map.into_values().collect(),
+        ))
     }
 
     /// 将 Hub 推送或拉取到的 [`AuthzDeltaSnapshot`] 原子应用到本地 `EntityStore` 与 `CedarAuthorizer`。
@@ -180,21 +196,27 @@ impl AuthSyncSpoke {
             return Ok(());
         }
 
-        let has_policy_payload = !delta.policies.is_empty() || delta.is_full;
+        let has_policy_payload = Self::has_policy_or_template_payload(delta);
+        let pre_replace_full = delta.is_full || authz_action == DeltaApplyAction::RebuildFull;
         let mut prepared = if has_policy_payload
+            && pre_replace_full
             && matches!(
                 authz_action,
                 DeltaApplyAction::Apply | DeltaApplyAction::RebuildFull
             ) {
-            let combined = self.build_combined_policy_source(delta);
+            let (combined, templates, links) =
+                self.build_effective_policy_inputs(delta, true).await?;
             let target_auth = incoming_auth
                 .or(authz_auth.as_deref())
                 .or(store_auth.as_deref())
                 .map(str::to_owned);
-            Some(
-                self.authorizer
-                    .prepare_policies(&combined, target_auth, delta.revision)?,
-            )
+            Some(self.authorizer.prepare_policies_with_templates(
+                &combined,
+                &templates,
+                &links,
+                target_auth,
+                delta.revision,
+            )?)
         } else {
             None
         };
@@ -223,6 +245,7 @@ impl AuthSyncSpoke {
                 return Ok(());
             }
 
+            let replace_full = delta.is_full || authz_action == DeltaApplyAction::RebuildFull;
             if has_policy_payload
                 && matches!(
                     authz_action,
@@ -230,13 +253,17 @@ impl AuthSyncSpoke {
                 )
                 && prepared.is_none()
             {
-                let combined = self.build_combined_policy_source(delta);
+                let (combined, templates, links) = self
+                    .build_effective_policy_inputs(delta, replace_full)
+                    .await?;
                 let target_auth = incoming_auth
                     .or(authz_auth.as_deref())
                     .or(store_auth.as_deref())
                     .map(str::to_owned);
-                prepared = Some(self.authorizer.prepare_policies(
+                prepared = Some(self.authorizer.prepare_policies_with_templates(
                     &combined,
+                    &templates,
+                    &links,
                     target_auth,
                     delta.revision,
                 )?);

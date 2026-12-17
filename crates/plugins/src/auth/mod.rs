@@ -166,12 +166,13 @@ pub use engine::authz_audit_migrations;
 )]
 pub use engine::{
     AuthzAuditRow, AuthzTables, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE,
-    AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+    AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_MANIFESTS_TABLE, AUTH_POLICIES_TABLE,
+    AUTH_POLICY_TEMPLATES_TABLE, AUTH_TEMPLATE_LINKS_TABLE,
 };
 pub use engine::{
     AuthzAuditSink, CedarAuthorizer, EntityStatus, EntityStore, MemoryAuthzAuditSink,
-    MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy, TokenAbilityMap,
-    TracingAuthzAuditSink,
+    MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,
+    StoredPolicyTemplate, StoredTemplateLink, TokenAbilityMap, TracingAuthzAuditSink,
 };
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg_attr(
@@ -185,8 +186,10 @@ pub use sync::{
     parse_bearer_header, AppAuthzManifest, AppRoleManifestMaterializer, AppRoleMaterializeConfig,
     AuthSessionsPatVerifier, AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke,
     AuthzDeltaSnapshot, AuthzInvalidationEvent, HubPatVerifier, ManifestMaterializer,
-    PullDeltaRequest, RegisterManifestAck, RoleTemplateManifest, SubjectActiveCheck,
-    VerifyPatRequest, VerifyPatResponse, MANIFEST_ENTITY_TYPE, MESH_METHOD_VERIFY_PAT,
+    ManifestStatusRequest, ManifestStatusResponse, PullDeltaRequest, RegisterManifestAck,
+    RegisterManifestOpen, RoleTemplateManifest, SpokeManifestStatus, SubjectActiveCheck,
+    VerifyPatRequest, VerifyPatResponse, MANIFEST_ENTITY_TYPE, MAX_MANIFEST_BYTES,
+    MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_VERIFY_PAT,
 };
 
 #[cfg(test)]

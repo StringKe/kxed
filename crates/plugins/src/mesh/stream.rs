@@ -166,9 +166,22 @@ impl MeshStream {
     pub fn split(self) -> (MeshStreamSender, MeshStreamReceiver) {
         (self.sender, self.receiver)
     }
+
+    pub(crate) fn clone_sender(&self) -> MeshStreamSender {
+        self.sender.clone()
+    }
 }
 
 impl MeshStreamSender {
+    pub(crate) fn close_with_remote_error(&self, err: RemoteError) {
+        if !self.outbound_closed.swap(true, Ordering::AcqRel) {
+            let _ = self.frame_tx.try_send(MeshFrame::StreamClose {
+                id: self.stream_id,
+                err: Some(err),
+            });
+        }
+    }
+
     pub fn stream_id(&self) -> u64 {
         self.stream_id
     }

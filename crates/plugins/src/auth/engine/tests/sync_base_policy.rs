@@ -87,6 +87,7 @@ fn full_snapshot(hub_policy_id: &str) -> AuthzDeltaSnapshot {
         }],
         deleted_entities: Vec::new(),
         deleted_edges: Vec::new(),
+        ..Default::default()
     }
 }
 

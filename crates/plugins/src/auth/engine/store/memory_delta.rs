@@ -1,6 +1,7 @@
 use super::{
     classify_delta_apply, generate_authority_id, normalize_authority_id, now_utc_us,
     DeltaApplyAction, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
+    StoredPolicyTemplate, StoredTemplateLink,
 };
 use kxed_core::auth::{AuthzError, EntityUid};
 
@@ -53,6 +54,18 @@ impl MemoryEntityStore {
                 .filter(|p| p.enabled)
                 .cloned()
                 .collect();
+            let policy_templates: Vec<StoredPolicyTemplate> = guard
+                .policy_templates
+                .values()
+                .filter(|tpl| tpl.enabled)
+                .cloned()
+                .collect();
+            let template_links: Vec<StoredTemplateLink> = guard
+                .template_links
+                .values()
+                .filter(|(link, _)| !link.is_expired(now_us))
+                .map(|(link, _)| link.clone())
+                .collect();
             return Ok(StoreDelta {
                 authority_id,
                 revision: guard.revision,
@@ -60,8 +73,12 @@ impl MemoryEntityStore {
                 entities,
                 edges,
                 policies,
+                policy_templates,
+                template_links,
                 deleted_entities: Vec::new(),
                 deleted_edges: Vec::new(),
+                deleted_policy_templates: Vec::new(),
+                deleted_template_links: Vec::new(),
             });
         }
 
@@ -109,6 +126,44 @@ impl MemoryEntityStore {
             Vec::new()
         };
 
+        let policy_templates: Vec<StoredPolicyTemplate> = guard
+            .policy_templates
+            .values()
+            .filter(|tpl| tpl.enabled && tpl.revision > since_revision)
+            .cloned()
+            .collect();
+
+        let template_links: Vec<StoredTemplateLink> = guard
+            .template_links
+            .values()
+            .filter(|(link, rev)| *rev > since_revision && !link.is_expired(now_us))
+            .map(|(link, _)| link.clone())
+            .collect();
+
+        let mut deleted_policy_templates: Vec<String> = guard
+            .deleted_policy_templates
+            .iter()
+            .filter(|(_, rev)| **rev > since_revision)
+            .map(|(id, _)| id.clone())
+            .chain(
+                guard
+                    .policy_templates
+                    .values()
+                    .filter(|tpl| !tpl.enabled && tpl.revision > since_revision)
+                    .map(|tpl| tpl.id.clone()),
+            )
+            .collect();
+        deleted_policy_templates.sort();
+        deleted_policy_templates.dedup();
+
+        let mut deleted_template_links: Vec<String> = guard
+            .deleted_template_links
+            .iter()
+            .filter(|(_, rev)| **rev > since_revision)
+            .map(|(id, _)| id.clone())
+            .collect();
+        deleted_template_links.sort();
+
         Ok(StoreDelta {
             authority_id,
             revision: guard.revision,
@@ -116,8 +171,12 @@ impl MemoryEntityStore {
             entities,
             edges,
             policies,
+            policy_templates,
+            template_links,
             deleted_entities,
             deleted_edges,
+            deleted_policy_templates,
+            deleted_template_links,
         })
     }
 
@@ -150,6 +209,10 @@ impl MemoryEntityStore {
             guard.deleted_entities.clear();
             guard.deleted_edges.clear();
             guard.policies.clear();
+            guard.policy_templates.clear();
+            guard.template_links.clear();
+            guard.deleted_policy_templates.clear();
+            guard.deleted_template_links.clear();
         } else {
             for uid in &delta.deleted_entities {
                 guard.entities.remove(uid);
@@ -160,6 +223,24 @@ impl MemoryEntityStore {
             for pair in &delta.deleted_edges {
                 guard.remove_edge_entry(pair);
                 guard.deleted_edges.insert(pair.clone(), rev);
+            }
+            for tpl_id in &delta.deleted_policy_templates {
+                guard.policy_templates.remove(tpl_id);
+                guard.deleted_policy_templates.insert(tpl_id.clone(), rev);
+                let cascaded: Vec<String> = guard
+                    .template_links
+                    .iter()
+                    .filter(|(_, (link, _))| link.template_id == *tpl_id)
+                    .map(|(id, _)| id.clone())
+                    .collect();
+                for link_id in cascaded {
+                    guard.template_links.remove(&link_id);
+                    guard.deleted_template_links.insert(link_id, rev);
+                }
+            }
+            for link_id in &delta.deleted_template_links {
+                guard.template_links.remove(link_id);
+                guard.deleted_template_links.insert(link_id.clone(), rev);
             }
         }
         let now = now_utc_us();
@@ -180,6 +261,16 @@ impl MemoryEntityStore {
             for policy in &delta.policies {
                 guard.policies.insert(policy.id.clone(), policy.clone());
             }
+        }
+        for tpl in &delta.policy_templates {
+            guard.deleted_policy_templates.remove(&tpl.id);
+            guard.policy_templates.insert(tpl.id.clone(), tpl.clone());
+        }
+        for link in &delta.template_links {
+            guard.deleted_template_links.remove(&link.link_id);
+            guard
+                .template_links
+                .insert(link.link_id.clone(), (link.clone(), rev));
         }
         if let Some(auth) = incoming_auth {
             guard.synced_authority_id = Some(auth);

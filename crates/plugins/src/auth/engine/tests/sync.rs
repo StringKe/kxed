@@ -74,6 +74,7 @@ async fn auth_sync_sql_full_and_incremental_delta_and_manifest_persistence() {
             actions: vec!["Record::View".to_owned()],
             inherits: vec![],
             renamed_from: None,
+            ..Default::default()
         }],
     };
     let spoke = AuthSyncSpoke::new(manifest.clone(), spoke_authz.clone());
@@ -307,9 +308,7 @@ async fn auth_sync_mesh_rpc_and_invalidation_loopback() {
 #[tokio::test]
 async fn auth_sync_register_manifest_rejects_mismatched_mesh_peer() {
     use crate::auth::engine::store::MemoryEntityStore;
-    use crate::auth::sync::{
-        AppAuthzManifest, AuthSyncHub, RegisterManifestAck, MESH_METHOD_REGISTER_MANIFEST,
-    };
+    use crate::auth::sync::{AppAuthzManifest, AuthSyncHub, AuthSyncSpoke};
     use crate::mesh::plugin::test_mesh_loopback_pair;
 
     let ((hub_mesh, hub_registrar), (isobay_mesh, _isobay_registrar)) =
@@ -332,24 +331,33 @@ async fn auth_sync_register_manifest_rejects_mismatched_mesh_peer() {
         role_templates: Vec::new(),
     };
 
-    // 1. 已认证对端 gw-isobay 注册自身 app_slug = "gw-isobay" 必须成功并落库。
-    let ack: RegisterManifestAck = isobay_mesh
-        .peer("gw-hub")
-        .call(MESH_METHOD_REGISTER_MANIFEST, &make_manifest("gw-isobay"))
+    // 1. 已认证对端 gw-isobay 通过流式协议注册自身 app_slug = "gw-isobay" 必须成功并落库。
+    let valid_authz =
+        Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
+    let valid_spoke =
+        AuthSyncSpoke::new(make_manifest("gw-isobay"), valid_authz).with_hub_peer("gw-hub");
+    valid_spoke.attach_mesh(isobay_mesh.clone());
+    let ack = valid_spoke
+        .register_manifest_via_mesh()
         .await
         .expect("matching peer_slug must succeed");
     assert!(ack.accepted);
+    assert_eq!(
+        ack.manifest_digest.as_deref(),
+        Some(valid_spoke.manifest_digest())
+    );
     assert_eq!(hub.manifests().len(), 1);
     assert_eq!(hub.manifests()[0].app_slug, "gw-isobay");
 
     // 2. 同一对端 gw-isobay 尝试代注册 gw-hub 或 gw-attr 必须被拒绝且绝不落库。
     for forged_slug in ["gw-hub", "gw-attr"] {
-        let err = isobay_mesh
-            .peer("gw-hub")
-            .call::<_, RegisterManifestAck>(
-                MESH_METHOD_REGISTER_MANIFEST,
-                &make_manifest(forged_slug),
-            )
+        let forged_authz =
+            Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
+        let forged_spoke =
+            AuthSyncSpoke::new(make_manifest(forged_slug), forged_authz).with_hub_peer("gw-hub");
+        forged_spoke.attach_mesh(isobay_mesh.clone());
+        let err = forged_spoke
+            .register_manifest_via_mesh()
             .await
             .expect_err("mismatched peer_slug must be rejected");
         let msg = err.to_string();
@@ -377,7 +385,7 @@ async fn auth_sync_register_manifest_rejects_mismatched_mesh_peer() {
 async fn mesh_duplicate_call_handler_does_not_silently_overwrite_existing() {
     use crate::auth::engine::store::MemoryEntityStore;
     use crate::auth::sync::{
-        AppAuthzManifest, AuthSyncHub, RegisterManifestAck, MESH_METHOD_REGISTER_MANIFEST,
+        AuthSyncHub, ManifestStatusRequest, ManifestStatusResponse, MESH_METHOD_MANIFEST_STATUS,
     };
     use crate::mesh::plugin::test_mesh_loopback_pair;
 
@@ -385,11 +393,15 @@ async fn mesh_duplicate_call_handler_does_not_silently_overwrite_existing() {
         test_mesh_loopback_pair("gw-hub", "gw-isobay");
 
     let installed_custom = hub_registrar.register_call(
-        MESH_METHOD_REGISTER_MANIFEST,
-        move |_caller, _manifest: AppAuthzManifest| async move {
-            Ok(RegisterManifestAck {
-                accepted: true,
-                revision: 9_999,
+        MESH_METHOD_MANIFEST_STATUS,
+        move |_caller, req: ManifestStatusRequest| async move {
+            Ok(ManifestStatusResponse {
+                app_slug: req.app_slug,
+                registered: true,
+                build_version: Some("custom".to_owned()),
+                digest: None,
+                revision: Some(9_999),
+                updated_at: None,
                 authority_id: None,
             })
         },
@@ -404,33 +416,34 @@ async fn mesh_duplicate_call_handler_does_not_silently_overwrite_existing() {
     AuthSyncHub::install_mesh_handlers(&hub, &hub_registrar);
 
     let duplicate = hub_registrar.register_call(
-        MESH_METHOD_REGISTER_MANIFEST,
-        move |_caller, _manifest: AppAuthzManifest| async move {
-            Ok(RegisterManifestAck {
-                accepted: false,
-                revision: 1,
+        MESH_METHOD_MANIFEST_STATUS,
+        move |_caller, req: ManifestStatusRequest| async move {
+            Ok(ManifestStatusResponse {
+                app_slug: req.app_slug,
+                registered: false,
+                build_version: None,
+                digest: None,
+                revision: Some(1),
+                updated_at: None,
                 authority_id: None,
             })
         },
     );
     assert!(!duplicate, "duplicate registration must be rejected");
 
-    let manifest = AppAuthzManifest {
-        app_slug: "gw-isobay".to_owned(),
-        build_version: "1.0.0".to_owned(),
-        schema_fragment: kxed_core::auth::SchemaFragment::new(None),
-        action_ids: vec![],
-        display_name: None,
-        admin_url: None,
-        role_templates: Vec::new(),
-    };
-    let ack: RegisterManifestAck = spoke_mesh
+    let resp: ManifestStatusResponse = spoke_mesh
         .peer("gw-hub")
-        .call(MESH_METHOD_REGISTER_MANIFEST, &manifest)
+        .call(
+            MESH_METHOD_MANIFEST_STATUS,
+            &ManifestStatusRequest {
+                app_slug: "gw-isobay".to_owned(),
+            },
+        )
         .await
         .unwrap();
     assert_eq!(
-        ack.revision, 9_999,
+        resp.revision,
+        Some(9_999),
         "builtin handler must not silently overwrite custom handler"
     );
     assert!(hub.manifests().is_empty());

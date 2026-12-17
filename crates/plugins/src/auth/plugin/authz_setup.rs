@@ -3,12 +3,45 @@ use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore, MemoryEn
 use crate::auth::sync::{AppAuthzManifest, AuthSyncHub, AuthSyncMode, AuthSyncSpoke};
 use crate::auth::AuthConfig;
 use kxed_core::auth::{Authorizer, EntityTypeSchema, SchemaFragment, SchemaRegistry};
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
+use kxed_core::plugin::{PluginError, PluginHealth, PluginResult, PluginRun};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// 周期对账连续失败到这个次数时升级为 warn，恢复时再记一条 info。
-#[cfg(feature = "mesh")]
-const RECONCILE_WARN_AFTER: u32 = 2;
+/// 协调会话存储健康与 Spoke 清单注册就绪状态，避免两个后台任务互相覆盖 `PluginHealth`。
+pub(super) struct AuthReadinessGate {
+    store_healthy: AtomicBool,
+    manifest_ready: AtomicBool,
+}
+
+impl AuthReadinessGate {
+    pub(super) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            store_healthy: AtomicBool::new(true),
+            manifest_ready: AtomicBool::new(true),
+        })
+    }
+
+    pub(super) fn set_store_healthy(&self, healthy: bool, health: &PluginHealth) {
+        self.store_healthy.store(healthy, Ordering::Release);
+        self.apply(health);
+    }
+
+    #[cfg(feature = "mesh")]
+    pub(super) fn set_manifest_ready(&self, ready: bool, health: &PluginHealth) {
+        self.manifest_ready.store(ready, Ordering::Release);
+        self.apply(health);
+    }
+
+    fn apply(&self, health: &PluginHealth) {
+        if !self.store_healthy.load(Ordering::Acquire) {
+            health.not_ready_soft("authentication store unavailable");
+        } else if !self.manifest_ready.load(Ordering::Acquire) {
+            health.not_ready_soft("auth sync manifest not yet registered");
+        } else {
+            health.ready();
+        }
+    }
+}
 
 impl AuthPlugin {
     pub(super) async fn setup_authorizer(
@@ -285,58 +318,5 @@ impl AuthPlugin {
         };
         ctx.provide::<Arc<dyn crate::auth::oauth::OAuthIdentityStore>>(oauth_store)?;
         Ok(())
-    }
-
-    #[cfg(feature = "mesh")]
-    pub(super) fn spawn_sync_reconcile(ctx: &PluginRun, config: &AuthConfig) -> PluginResult {
-        if config.sync.mode != AuthSyncMode::Spoke {
-            return Ok(());
-        }
-        let Some(spoke) = ctx.app_state().get::<AuthSyncSpoke>() else {
-            return Ok(());
-        };
-        if !spoke.has_mesh() {
-            return Ok(());
-        }
-        let spoke = Arc::clone(&spoke);
-        let stop = ctx.stop_token();
-        let interval_secs = config.sync.reconcile_interval_secs.max(1);
-        ctx.spawn("auth-sync-reconcile", async move {
-            let mut failures: u32 = 0;
-            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(interval_secs));
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = stop.cancelled() => return Ok(()),
-                    _ = ticker.tick() => {}
-                }
-                if !spoke.is_manifest_registered() {
-                    if let Err(err) = spoke.ensure_manifest_registered_via_mesh().await {
-                        tracing::debug!(
-                            target: "kxed::auth::sync",
-                            error = %err,
-                            "spoke manifest registration pending hub availability"
-                        );
-                    }
-                }
-                match spoke.sync_once_via_mesh().await {
-                    Ok(_) if failures >= RECONCILE_WARN_AFTER => {
-                        tracing::info!(target: "kxed::auth::sync", failures, "spoke authz reconciliation recovered");
-                        failures = 0;
-                    }
-                    Ok(_) => failures = 0,
-                    Err(err) => {
-                        failures += 1;
-                        // 启动时 Hub 可能还没连上，第一次失败不算异常；连续失败说明本地授权数据在变旧，要让线上看得见。
-                        if failures == RECONCILE_WARN_AFTER {
-                            tracing::warn!(target: "kxed::auth::sync", error = %err, failures, "spoke authz reconciliation keeps failing; local grants may be stale");
-                        } else {
-                            tracing::debug!(target: "kxed::auth::sync", error = %err, failures, "spoke periodic authz reconciliation failed");
-                        }
-                    }
-                }
-            }
-        })
     }
 }

@@ -2,10 +2,14 @@
 
 mod crud;
 mod delta;
+mod manifests_templates;
 mod queries;
 
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
-use crate::auth::engine::store::{EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
+use crate::auth::engine::store::{
+    EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,
+    StoredPolicyTemplate, StoredTemplateLink,
+};
 use fred::prelude::Client as RedisClient;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
@@ -54,6 +58,18 @@ impl RedisEntityStore {
 
     pub(super) fn policies_key(&self) -> String {
         format!("{}:authz:policies", self.prefix)
+    }
+
+    pub(super) fn policy_templates_key(&self) -> String {
+        format!("{}:authz:policy_templates", self.prefix)
+    }
+
+    pub(super) fn template_links_key(&self) -> String {
+        format!("{}:authz:template_links", self.prefix)
+    }
+
+    pub(super) fn manifests_key(&self) -> String {
+        format!("{}:authz:manifests", self.prefix)
     }
 
     pub(super) fn revision_key(&self) -> String {
@@ -150,6 +166,95 @@ impl EntityStore for RedisEntityStore {
             crate::auth::engine::closure_cache::invalidate();
             Ok(rev)
         })
+    }
+
+    fn list_policy_templates<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, Result<Vec<StoredPolicyTemplate>, AuthzError>> {
+        Box::pin(self.list_policy_templates_impl())
+    }
+
+    fn put_policy_template<'a>(
+        &'a self,
+        template: StoredPolicyTemplate,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move {
+            let rev = self
+                .put_policy_template_impl(template, actor, reason)
+                .await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(rev)
+        })
+    }
+
+    fn delete_policy_template<'a>(
+        &'a self,
+        template_id: &'a str,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move {
+            let rev = self
+                .delete_policy_template_impl(template_id, actor, reason)
+                .await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(rev)
+        })
+    }
+
+    fn list_template_links<'a>(
+        &'a self,
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<Vec<StoredTemplateLink>, AuthzError>> {
+        Box::pin(self.list_template_links_impl(now_us))
+    }
+
+    fn link_template<'a>(
+        &'a self,
+        link: StoredTemplateLink,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move {
+            let rev = self.link_template_impl(link, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(rev)
+        })
+    }
+
+    fn unlink_template<'a>(
+        &'a self,
+        link_id: &'a str,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move {
+            let rev = self.unlink_template_impl(link_id, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(rev)
+        })
+    }
+
+    fn put_manifest<'a>(
+        &'a self,
+        manifest: StoredManifest,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(self.put_manifest_impl(manifest, actor, reason))
+    }
+
+    fn get_manifest<'a>(
+        &'a self,
+        app_slug: &'a str,
+    ) -> BoxFuture<'a, Result<Option<StoredManifest>, AuthzError>> {
+        Box::pin(self.get_manifest_impl(app_slug))
+    }
+
+    fn list_manifests<'a>(&'a self) -> BoxFuture<'a, Result<Vec<StoredManifest>, AuthzError>> {
+        Box::pin(self.list_manifests_impl())
     }
 
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {

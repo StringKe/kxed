@@ -179,6 +179,8 @@ impl SqlEntityStore {
             }
 
             let policies = self.list_policies_impl().await?;
+            let policy_templates = self.list_policy_templates_impl().await?;
+            let template_links = self.list_template_links_impl(now_us).await?;
             return Ok(StoreDelta {
                 authority_id,
                 revision,
@@ -186,8 +188,12 @@ impl SqlEntityStore {
                 entities,
                 edges,
                 policies,
+                policy_templates,
+                template_links,
                 deleted_entities: Vec::new(),
                 deleted_edges: Vec::new(),
+                deleted_policy_templates: Vec::new(),
+                deleted_template_links: Vec::new(),
             });
         }
 
@@ -274,6 +280,10 @@ impl SqlEntityStore {
             Vec::new()
         };
 
+        let (policy_templates, template_links, deleted_policy_templates, deleted_template_links) =
+            self.export_templates_and_links_delta(since_revision, now_us)
+                .await?;
+
         Ok(StoreDelta {
             authority_id,
             revision,
@@ -281,8 +291,12 @@ impl SqlEntityStore {
             entities,
             edges,
             policies,
+            policy_templates,
+            template_links,
             deleted_entities,
             deleted_edges,
+            deleted_policy_templates,
+            deleted_template_links,
         })
     }
 

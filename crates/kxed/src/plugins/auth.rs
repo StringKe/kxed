@@ -120,10 +120,12 @@ pub use kxed_plugins::auth::{
     AppRoleMaterializeConfig, AuthSessionsPatVerifier, AuthSyncConfig, AuthSyncHub, AuthSyncMode,
     AuthSyncSpoke, AuthzAuditSink, AuthzDeltaSnapshot, AuthzInvalidationEvent, CedarAuthorizer,
     DeactivatePrincipalReport, EntityStatus, EntityStore, HubPatVerifier, ManifestMaterializer,
-    MemoryAuthzAuditSink, MemoryEntityStore, PullDeltaRequest, RegisterManifestAck,
-    RoleTemplateManifest, StoreDelta, StoredEdge, StoredEntity, StoredPolicy, SubjectActiveCheck,
-    TokenAbilityMap, TracingAuthzAuditSink, VerifyPatRequest, VerifyPatResponse,
-    MANIFEST_ENTITY_TYPE, MESH_METHOD_VERIFY_PAT,
+    ManifestStatusRequest, ManifestStatusResponse, MemoryAuthzAuditSink, MemoryEntityStore,
+    PullDeltaRequest, RegisterManifestAck, RegisterManifestOpen, RoleTemplateManifest,
+    SpokeManifestStatus, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,
+    StoredPolicyTemplate, StoredTemplateLink, SubjectActiveCheck, TokenAbilityMap,
+    TracingAuthzAuditSink, VerifyPatRequest, VerifyPatResponse, MANIFEST_ENTITY_TYPE,
+    MAX_MANIFEST_BYTES, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_VERIFY_PAT,
 };
 #[cfg(feature = "auth-oauth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]
@@ -238,5 +240,6 @@ pub use kxed_plugins::auth::{sea_orm, AuthTables, SqlAuthStore};
 )]
 pub use kxed_plugins::auth::{
     AuthzAuditRow, AuthzTables, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE,
-    AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+    AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_MANIFESTS_TABLE, AUTH_POLICIES_TABLE,
+    AUTH_POLICY_TEMPLATES_TABLE, AUTH_TEMPLATE_LINKS_TABLE,
 };

@@ -251,10 +251,14 @@ impl SqlEntityStore {
         let rev = delta.revision as i64;
         let replace_full = delta.is_full || action == DeltaApplyAction::RebuildFull;
         if replace_full {
+            let tpl_table = self.tables.policy_templates_table();
+            let links_table = self.tables.template_links_table();
             for (table, label) in [
-                (&self.tables.entities, "entities"),
-                (&self.tables.edges, "edges"),
-                (&self.tables.policies, "policies"),
+                (self.tables.entities.as_str(), "entities"),
+                (self.tables.edges.as_str(), "edges"),
+                (self.tables.policies.as_str(), "policies"),
+                (tpl_table.as_str(), "policy_templates"),
+                (links_table.as_str(), "template_links"),
             ] {
                 tx.execute_raw(Statement::from_string(
                     backend,
@@ -268,6 +272,8 @@ impl SqlEntityStore {
         } else {
             self.apply_soft_deletes(&tx, backend, delta, now, rev)
                 .await?;
+            self.apply_template_soft_deletes(&tx, backend, delta, now, rev)
+                .await?;
         }
         self.apply_entities_batch(&tx, backend, &delta.entities, replace_full, now, rev)
             .await?;
@@ -275,6 +281,24 @@ impl SqlEntityStore {
             .await?;
         self.apply_policies_batch(&tx, backend, &delta.policies, replace_full, now, rev)
             .await?;
+        self.apply_policy_templates_batch(
+            &tx,
+            backend,
+            &delta.policy_templates,
+            replace_full,
+            now,
+            rev,
+        )
+        .await?;
+        self.apply_template_links_batch(
+            &tx,
+            backend,
+            &delta.template_links,
+            replace_full,
+            now,
+            rev,
+        )
+        .await?;
         let next_auth = incoming_auth.or(current_auth.as_deref());
         self.set_authoritative_state_on(&tx, backend, next_auth, delta.revision, now)
             .await?;

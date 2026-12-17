@@ -1,6 +1,8 @@
 # 大规模多站点授权清单设计
 
-单个 Spoke 应用需要管理上千个站点时，按「每站点一个 `AppRole` 模板」上报 `AppAuthzManifest` 会同时撞上 Mesh 单帧上限、SQL 存储列宽与全量同步膨胀。本文记录现状瓶颈，对比两条演进路线并给出推荐方案，作为后续实现前的评审基准。
+> **实现状态（2026-12-18）**：本文推荐的**阶段一（流式注册 + 独立清单表 + 摘要确认与可选就绪门控）**与**阶段二（B1 职责模板与站点作用域解耦：Cedar Policy Template 与 Template-Linked Policies 全栈支持）**均已落地。
+
+单个 Spoke 应用需要管理上千个站点时，按「每站点一个 `AppRole` 模板」上报 `AppAuthzManifest` 会同时撞上 Mesh 单帧上限、SQL 存储列宽与全量同步膨胀。本文记录设计背景、两条演进路线对比与落地方案。
 
 ## 1. 现状与瓶颈
 
@@ -21,7 +23,7 @@
 
 1. **流式注册**：复用 `wire.rs` 的「总字节长度前缀 + `MeshStream::max_item_bytes` 分块」协议，将 `MESH_METHOD_REGISTER_MANIFEST` 清单注册 RPC 改为流式传输，彻底消除 64 KiB 单帧限制。
 2. **清单分表与大列宽**：在 Hub 侧将 `AppAuthzManifest` 从 `kxed_auth_entities` 拆出，独立落表 `kxed_auth_manifests(app_slug, build_version, digest, manifest_json, revision, updated_at)`；MySQL / TiDB 使用 `MEDIUMTEXT`（上限 16 MiB），PostgreSQL / SQLite 使用 `TEXT`。清单不再混入 `export_delta` 全量快照。
-3. **版本确认与就绪门控**：Spoke 注册时携带清单内容摘要 `digest`（blake3）；Hub 在回执中返回已接受的 `(accepted, revision, manifest_digest)` 并提供只读状态查询接口；Spoke 暴露本地注册状态、将连续失败升级为 `warn`，并支持可选启动就绪检查（未注册成功则未就绪或显式告警）。
+3. **版本确认与就绪门控**：Spoke 注册时携带清单内容摘要 `digest`（SHA-256）；Hub 在回执中返回已接受的 `(accepted, revision, authority_id, manifest_digest)` 并提供只读状态查询接口 `MESH_METHOD_MANIFEST_STATUS`；Spoke 暴露 `manifest_status()` / `query_hub_manifest_status_via_mesh()`、将连续失败升级为 `warn`，并支持可选 `[auth.sync]` `require_manifest_registered` 就绪门控（默认关闭，开启后未注册成功保持 `not_ready`）。
 
 **局限**：单靠路线 A 无法消除数据模型的 $O(S)$ 膨胀。只要仍按「每站 N 个 `AppRole`」建角色，1000 站点仍会在 Hub 产生数千个 `AppRole` 实体与海量授权边；每次新增或下线站点都必须改动 Spoke 清单、重新注册并重放物化；Hub 管理台角色选择器在数千个角色下也难以运维。
 

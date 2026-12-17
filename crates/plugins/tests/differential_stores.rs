@@ -179,6 +179,7 @@ fn make_delta(
         policies,
         deleted_entities,
         deleted_edges,
+        ..Default::default()
     }
 }
 

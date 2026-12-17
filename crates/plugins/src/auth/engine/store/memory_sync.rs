@@ -1,5 +1,5 @@
 use super::memory::MemoryState;
-use super::{MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy};
+use super::{validate_edge_mutation, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 
@@ -76,6 +76,62 @@ impl MemoryState {
 }
 
 impl MemoryEntityStore {
+    pub(super) fn grant_edge_sync(
+        &self,
+        edge: StoredEdge,
+        actor: &Actor,
+        reason: &str,
+    ) -> Result<(), AuthzError> {
+        validate_edge_mutation(&edge.child, actor, reason)?;
+        {
+            let mut guard = self.state.write();
+            guard.revision += 1;
+            let rev = guard.revision;
+            guard.upsert_edge_entry(edge.clone(), rev);
+        }
+        self.record_audit(
+            AuthzChangeKind::EdgeGranted,
+            actor,
+            edge.child.clone(),
+            reason,
+            None,
+            serde_json::to_value(&edge).ok(),
+        );
+        crate::auth::engine::closure_cache::invalidate();
+        Ok(())
+    }
+
+    pub(super) fn revoke_edge_sync(
+        &self,
+        child: &EntityUid,
+        parent: &EntityUid,
+        actor: &Actor,
+        reason: &str,
+    ) -> Result<(), AuthzError> {
+        validate_edge_mutation(child, actor, reason)?;
+        let prev = {
+            let mut guard = self.state.write();
+            guard.revision += 1;
+            let rev = guard.revision;
+            let key = (child.clone(), parent.clone());
+            let prev = guard.remove_edge_entry(&key);
+            if prev.is_some() {
+                guard.deleted_edges.insert(key, rev);
+            }
+            prev
+        };
+        self.record_audit(
+            AuthzChangeKind::EdgeRevoked,
+            actor,
+            child.clone(),
+            reason,
+            prev.and_then(|p| serde_json::to_value(p).ok()),
+            None,
+        );
+        crate::auth::engine::closure_cache::invalidate();
+        Ok(())
+    }
+
     pub(super) fn list_policies_sync(&self) -> Vec<StoredPolicy> {
         let guard = self.state.read();
         guard

@@ -1,6 +1,7 @@
 use super::{
     map_mesh_pat_error, AuthSyncSpoke, AuthzDeltaSnapshot, AuthzInvalidationEvent,
-    PullDeltaRequest, RegisterManifestAck, VerifyPatRequest, VerifyPatResponse,
+    ManifestStatusRequest, ManifestStatusResponse, PullDeltaRequest, RegisterManifestAck,
+    RegisterManifestOpen, VerifyPatRequest, VerifyPatResponse, MESH_METHOD_MANIFEST_STATUS,
     MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
     MESH_TOPIC_INVALIDATE,
 };
@@ -43,17 +44,62 @@ impl AuthSyncSpoke {
         let mesh = self.mesh.read().clone().ok_or_else(|| {
             AuthzError::Unavailable("auth::sync spoke mesh client is not attached".to_owned())
         })?;
-        let ack: RegisterManifestAck = mesh
-            .peer(&self.hub_peer)
-            .call(MESH_METHOD_REGISTER_MANIFEST, &self.manifest)
+        let open = RegisterManifestOpen {
+            app_slug: self.manifest.app_slug.clone(),
+            build_version: self.manifest.build_version.clone(),
+            digest: self.local_digest.clone(),
+        };
+        let register = async {
+            let stream = mesh
+                .peer(&self.hub_peer)
+                .open_stream(MESH_METHOD_REGISTER_MANIFEST, &open)
+                .await
+                .map_err(|err| {
+                    AuthzError::Unavailable(format!("register manifest via mesh failed: {err}"))
+                })?;
+            super::wire::send_manifest_and_recv_ack(stream, &self.manifest).await
+        };
+        let limit = mesh.default_call_timeout().ok_or_else(|| {
+            AuthzError::Unavailable("auth::sync spoke mesh runtime is not started".to_owned())
+        })?;
+        let result = tokio::time::timeout(limit, register).await.map_err(|_| {
+            AuthzError::Unavailable(format!("register manifest via mesh exceeded {limit:?}"))
+        })?;
+        match result {
+            Ok(ack) => {
+                if ack.accepted {
+                    self.mark_manifest_registered_with_digest(
+                        ack.authority_id.as_deref(),
+                        ack.manifest_digest.as_deref(),
+                    );
+                }
+                Ok(ack)
+            }
+            Err(err) => {
+                self.record_manifest_register_failure(&err.to_string());
+                Err(err)
+            }
+        }
+    }
+
+    /// 经由 Mesh 向 Hub 查询当前应用的清单持久化与摘要状态（用于对账与排障）。
+    pub async fn query_hub_manifest_status_via_mesh(
+        &self,
+    ) -> Result<ManifestStatusResponse, AuthzError> {
+        let mesh = self.mesh.read().clone().ok_or_else(|| {
+            AuthzError::Unavailable("auth::sync spoke mesh client is not attached".to_owned())
+        })?;
+        mesh.peer(&self.hub_peer)
+            .call(
+                MESH_METHOD_MANIFEST_STATUS,
+                &ManifestStatusRequest {
+                    app_slug: self.manifest.app_slug.clone(),
+                },
+            )
             .await
             .map_err(|err| {
-                AuthzError::Unavailable(format!("register manifest via mesh failed: {err}"))
-            })?;
-        if ack.accepted {
-            self.mark_manifest_registered(ack.authority_id.as_deref());
-        }
-        Ok(ack)
+                AuthzError::Unavailable(format!("query hub manifest status via mesh failed: {err}"))
+            })
     }
 
     async fn pull_delta_via_mesh(

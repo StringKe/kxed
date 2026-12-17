@@ -4,6 +4,9 @@ pub const AUTH_ENTITIES_TABLE: &str = "kxed_auth_entities";
 pub const AUTH_EDGES_TABLE: &str = "kxed_auth_edges";
 pub const AUTH_POLICIES_TABLE: &str = "kxed_auth_policies";
 pub const AUTH_SYNC_STATE_TABLE: &str = "kxed_auth_sync_state";
+pub const AUTH_MANIFESTS_TABLE: &str = "kxed_auth_manifests";
+pub const AUTH_POLICY_TEMPLATES_TABLE: &str = "kxed_auth_policy_templates";
+pub const AUTH_TEMPLATE_LINKS_TABLE: &str = "kxed_auth_template_links";
 
 const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
@@ -106,13 +109,12 @@ impl AuthzTables {
         Ok(())
     }
 
-    /// 返回持久化权威同步水位的元数据表名（随 `entities` 表前缀自动派生）。
-    pub fn sync_state_table(&self) -> String {
+    fn derived_table(&self, default_name: &str, suffix: &str) -> String {
         if self.entities == AUTH_ENTITIES_TABLE {
-            return AUTH_SYNC_STATE_TABLE.to_owned();
+            return default_name.to_owned();
         }
         if let Some(stem) = self.entities.strip_suffix("_entities") {
-            let candidate = format!("{stem}_sync_state");
+            let candidate = format!("{stem}{suffix}");
             if is_valid_sql_identifier(&candidate)
                 && candidate != self.entities
                 && candidate != self.edges
@@ -121,15 +123,50 @@ impl AuthzTables {
                 return candidate;
             }
         }
-        let max_prefix = MAX_SQL_IDENTIFIER_LEN - "_sync_state".len();
+        let max_prefix = MAX_SQL_IDENTIFIER_LEN - suffix.len();
         let base = &self.entities[..self.entities.len().min(max_prefix)];
-        format!("{base}_sync_state")
+        format!("{base}{suffix}")
+    }
+
+    /// 返回持久化权威同步水位的元数据表名（随 `entities` 表前缀自动派生）。
+    pub fn sync_state_table(&self) -> String {
+        self.derived_table(AUTH_SYNC_STATE_TABLE, "_sync_state")
+    }
+
+    /// 返回持久化应用授权清单的独立表名（随 `entities` 表前缀自动派生）。
+    pub fn manifests_table(&self) -> String {
+        self.derived_table(AUTH_MANIFESTS_TABLE, "_manifests")
+    }
+
+    /// 返回持久化 Cedar 策略模板的表名（随 `entities` 表前缀自动派生）。
+    pub fn policy_templates_table(&self) -> String {
+        self.derived_table(AUTH_POLICY_TEMPLATES_TABLE, "_policy_templates")
+    }
+
+    /// 返回持久化 Cedar 策略模板链接的表名（随 `entities` 表前缀自动派生）。
+    pub fn template_links_table(&self) -> String {
+        self.derived_table(AUTH_TEMPLATE_LINKS_TABLE, "_template_links")
     }
 
     fn derived_index(table: &str, suffix: &str) -> String {
         let max_prefix = MAX_SQL_IDENTIFIER_LEN - suffix.len();
         let base = &table[..table.len().min(max_prefix)];
         format!("{base}{suffix}")
+    }
+
+    /// 返回 `policy_templates` 表按 `(revision)` 加速增量同步的索引名。
+    pub fn policy_templates_revision_index(&self) -> String {
+        Self::derived_index(&self.policy_templates_table(), "_revision")
+    }
+
+    /// 返回 `template_links` 表按 `(revision)` 加速增量同步的索引名。
+    pub fn template_links_revision_index(&self) -> String {
+        Self::derived_index(&self.template_links_table(), "_revision")
+    }
+
+    /// 返回 `template_links` 表按 `(template_id, deleted_at)` 加速级联删除的索引名。
+    pub fn template_links_template_index(&self) -> String {
+        Self::derived_index(&self.template_links_table(), "_tpl_deleted")
     }
 
     /// 返回 `edges` 表按 `(child_type, child_id, deleted_at)` 加速 `load_closure` 查询的联合索引名。

@@ -55,7 +55,7 @@ pub use filter::{filter_plan_to_sea_query, SqlFilterPlan};
 pub use schema::{build_cedar_schema, build_cedar_schema_json};
 pub use store::{
     now_utc_us, EntityStatus, EntityStore, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity,
-    StoredPolicy,
+    StoredManifest, StoredPolicy, StoredPolicyTemplate, StoredTemplateLink,
 };
 #[cfg(feature = "auth-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
@@ -66,7 +66,8 @@ pub use store_redis::RedisEntityStore;
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use store_sql::{
-    AuthzTables, SqlEntityStore, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+    AuthzTables, SqlEntityStore, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_MANIFESTS_TABLE,
+    AUTH_POLICIES_TABLE, AUTH_POLICY_TEMPLATES_TABLE, AUTH_TEMPLATE_LINKS_TABLE,
 };
 
 pub use cedar_policy;

@@ -85,6 +85,7 @@ mod p1_03_atomic_policy {
             }],
             deleted_entities: Vec::new(),
             deleted_edges: Vec::new(),
+            ..Default::default()
         };
         spoke.apply_delta(&snap_v1).await.unwrap();
         assert_eq!(authz.revision(), 1);
@@ -131,6 +132,7 @@ mod p1_03_atomic_policy {
             }],
             deleted_entities: Vec::new(),
             deleted_edges: vec![(alice.clone(), role_v1.clone())],
+            ..Default::default()
         };
         let err = spoke
             .apply_delta(&bad_snap)
@@ -194,6 +196,7 @@ mod p1_03_atomic_policy {
             }],
             deleted_entities: Vec::new(),
             deleted_edges: vec![(alice.clone(), role_v1.clone())],
+            ..Default::default()
         };
         spoke.apply_delta(&fixed_snap).await.unwrap();
         assert_eq!(authz.revision(), 3);
@@ -255,6 +258,7 @@ mod p1_03_atomic_policy {
             }],
             deleted_entities: Vec::new(),
             deleted_edges: Vec::new(),
+            ..Default::default()
         };
 
         spoke.apply_delta(&make_snap(1)).await.unwrap();
