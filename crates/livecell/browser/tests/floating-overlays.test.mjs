@@ -91,7 +91,7 @@ test('side panels flip between start and end, clamp vertically, and RTL maps sta
   assert.equal(rtlDrop.left, 12)
 })
 
-test('topnav more panel resets anchor-scope positioning and stays within viewport bounds', async () => {
+test('topnav more panel at the end of the header opens fixed below its trigger and stays within viewport bounds', async () => {
   const body = `
     <header style="display:flex;justify-content:flex-end;padding:8px 12px">
       <nav class="kxed-topnav" style="flex:none">
@@ -121,7 +121,6 @@ test('topnav more panel resets anchor-scope positioning and stays within viewpor
         const style = getComputedStyle(panel)
         return {
           position: style.position,
-          positionArea: style.getPropertyValue('position-area').trim(),
           trigger,
           panel: panel.getBoundingClientRect(),
           vw: window.innerWidth,
@@ -129,7 +128,6 @@ test('topnav more panel resets anchor-scope positioning and stays within viewpor
       })
 
       assert.equal(metrics.position, 'fixed')
-      assert.ok(metrics.positionArea === '' || metrics.positionArea === 'none', `unexpected position-area: ${metrics.positionArea}`)
       assert.ok(metrics.panel.right <= metrics.vw - 4, `panel right ${metrics.panel.right} exceeded viewport ${metrics.vw}`)
       assert.ok(metrics.panel.top >= metrics.trigger.bottom - 2)
     },

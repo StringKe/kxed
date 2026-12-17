@@ -196,33 +196,6 @@ a.kxed-nav-item:hover {
   display: none;
 }
 
-/* 侧栏自己滚动并裁切溢出，栏内的说明改为锚定触发器的 fixed 定位，越过侧栏右缘完整显示；不支持 anchor positioning 的浏览器保留绝对定位，折叠条目仍有读屏可读的名称。 */
-@supports (anchor-name: --kxed-nav-tip) {
-  .kxed-panel-sidebar .kxed-tooltip {
-    anchor-name: --kxed-nav-tip;
-    anchor-scope: --kxed-nav-tip;
-  }
-
-  .kxed-panel-sidebar .kxed-tooltip > .kxed-tooltip-panel[data-placement] {
-    position: fixed;
-    position-anchor: --kxed-nav-tip;
-  }
-
-  /* 说明与条目中线对齐；position-area 与 margin 归零，避免与通用浮层的定位叠加。 */
-  .kxed-panel-sidebar .kxed-tooltip > .kxed-tooltip-panel[data-placement="end"] {
-    position-area: none;
-    margin: 0;
-    top: anchor(center);
-    inset-inline-start: calc(anchor(end) + var(--kxed-space-2));
-    translate: 0 -50%;
-  }
-
-  .kxed-panel-sidebar .kxed-tooltip > .kxed-tooltip-panel[data-placement="top"] {
-    bottom: calc(anchor(top) + var(--kxed-space-2));
-    left: anchor(center);
-  }
-}
-
 /* 几何与配色来自 .kxed-badge 的 filled sm 档，这里只让一位数计数保持圆形。 */
 .kxed-nav-badge {
   flex: 0 0 auto;

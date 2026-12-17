@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage, reaches } from './support/real-browser.mjs'
 
-// 点菜单项会触发服务端重绘；morph 不能把 runtime 写入的浮层定位属性当成多余属性删掉，否则面板退回 CSS 锚点定位却留着内联坐标，跳到别处。
+// 点菜单项会触发服务端重绘；morph 不能把 runtime 写入的浮层定位属性当成多余属性删掉，否则面板退回 CSS 绝对定位却留着内联坐标，跳到别处。
 const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
 const sheets = ['tokens', 'motion', 'livecell', 'components', 'buttons', 'overlay', 'menu']
 

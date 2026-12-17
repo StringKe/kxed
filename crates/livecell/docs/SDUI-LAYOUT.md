@@ -277,7 +277,7 @@ fn order_overlays(id: u64) {
 | `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::html`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
 | `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd` |
 
-- **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，支持 CSS anchor positioning 时逃逸 `overflow` 裁切，旧浏览器 40rem 以下贴底展开。
+- **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 用 Floating UI 定位成 `position: fixed`，越出 `overflow` 裁切，空间不够时翻转或沿视口边平移。
 - `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
 - 确认气泡 `Popconfirm` 的按钮与 Modal 页脚同一档，面板有统一最小宽度（`--kxed-popconfirm-min-width`）；`width("20rem")` 指定面板宽度（只放行数字加单位的 CSS 长度），设置后不再受最小宽度约束。
 - 通知栈固定在视口右下角，不盖页头操作键与顶栏。

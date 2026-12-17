@@ -42,37 +42,6 @@
 .kxed-menu-panel[data-placement$="start"] { inset-inline-start: 0; }
 .kxed-menu-panel[data-placement$="end"] { inset-inline-end: 0; }
 
-/* 与锚点浮层一致：支持 anchor positioning 时顶层面板在任何视口下都 fixed 并锚定 .kxed-menu，贴视口边时翻到触发器另一端或另一侧。runtime floating 接管后交由视口坐标定位，不与 position-area 冲突。 */
-@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
-  .kxed-menu { anchor-name: --kxed-menu; anchor-scope: --kxed-menu; }
-  .kxed-menu-panel[data-placement]:not([data-kxed-floating="true"]) {
-    position: fixed;
-    position-anchor: --kxed-menu;
-    inset: auto;
-    margin-block: var(--kxed-space-1);
-    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
-  }
-  .kxed-menu-panel[data-kxed-floating="true"] {
-    position-anchor: auto;
-    position-area: none;
-    position-try-fallbacks: none;
-    position-visibility: always;
-  }
-  .kxed-menu-panel[data-placement="bottom-start"] { position-area: block-end span-inline-end; }
-  .kxed-menu-panel[data-placement="bottom-end"] { position-area: block-end span-inline-start; }
-  .kxed-menu-panel[data-placement="top-start"] { position-area: block-start span-inline-end; }
-  .kxed-menu-panel[data-placement="top-end"] { position-area: block-start span-inline-start; }
-
-  @media (max-width: 40rem) {
-    .kxed-menu-panel .kxed-menu-sub { position: static; }
-    .kxed-menu-submenu:not([data-kxed-floating="true"]) {
-      top: -1px;
-      inset-inline: -1px;
-      min-width: 0;
-      max-width: none;
-    }
-  }
-}
 .kxed-menu-sub { position: relative; }
 .kxed-menu-submenu { top: calc(var(--kxed-space-1) * -1 - 1px); inset-inline-start: calc(100% + var(--kxed-space-1)); }
 .kxed-menu-row,
@@ -173,19 +142,6 @@
   rotate: 45deg;
 }
 [dir="rtl"] .kxed-menu-chevron { rotate: -135deg; }
-
-/* 与锚点浮层一致：不支持 anchor positioning 时窄屏贴视口底部展开，子菜单盖在父面板上，Escape 或左方向键回到父级。 */
-@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
-  @media (max-width: 40rem) {
-    .kxed-menu-panel[data-placement]:not([data-kxed-floating="true"]),
-    .kxed-menu-submenu:not([data-kxed-floating="true"]) {
-      position: fixed;
-      inset: auto var(--kxed-space-4) var(--kxed-space-4);
-      max-width: none;
-      transform-origin: bottom;
-    }
-  }
-}
 
 /* 顶栏语言与时区切换器沿用 menu 面板，触发器与主题切换同高、图标居中防挤压。 */
 .kxed-locale-switch,

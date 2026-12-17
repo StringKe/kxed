@@ -182,39 +182,7 @@ a.kxed-topnav-link:hover,
   list-style: none;
 }
 
-@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
-  /* 面板 fixed 定位不受裁切，入口列表在 runtime 量宽之前超出的部分直接裁掉，不压到工具区。 */
-  .kxed-topnav {
-    overflow-x: clip;
-  }
-
-  .kxed-topnav-entry {
-    anchor-name: --kxed-topnav;
-    anchor-scope: --kxed-topnav;
-  }
-
-  .kxed-topnav-panel:not([data-kxed-floating="true"]),
-  .kxed-topnav-more > .kxed-topnav-panel:not([data-kxed-floating="true"]) {
-    position: fixed;
-    position-anchor: --kxed-topnav;
-    inset: auto;
-    margin-block: var(--kxed-space-1);
-    position-area: block-end span-inline-end;
-    position-try-fallbacks: flip-inline;
-  }
-
-  .kxed-topnav-panel[data-kxed-floating="true"] {
-    position-anchor: auto;
-    position-area: none;
-    position-try-fallbacks: none;
-    position-visibility: always;
-  }
-}
-
-/* 不支持 anchor positioning 时绝对定位的面板会被滚动容器裁切，条目改为折行。 */
-@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
-  .kxed-topnav-list {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
+/* 打开的面板由 runtime floating-ui 定位成 fixed，不受这里裁切；入口列表在 runtime 量宽之前超出的部分直接裁掉，不压到工具区。 */
+.kxed-topnav {
+  overflow-x: clip;
 }

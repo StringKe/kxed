@@ -253,7 +253,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 叠放层级统一使用 `--kxed-z-*` token，自下而上依次为：`sticky`（吸顶）、`topbar`（Panel 顶栏）、`sidebar`（窄屏侧栏）、`overlay`（Modal 与 Drawer）、`dropdown`（锚点下拉浮层）、`notification`（通知栈）、`tooltip`（悬停说明）、`expired`（会话过期弹窗）。
 
-- **防裁切** 承载子 Schema 的容器（Modal、Drawer、Card、Collapse、RichText、直角 `Surface::Card` Infolist）不设 `overflow: hidden`。滚动表格在支持 CSS anchor positioning 时以 `position: fixed` 让浮层越出滚动区。
+- **防裁切** 承载子 Schema 的容器（Modal、Drawer、Card、Collapse、RichText、直角 `Surface::Card` Infolist）不设 `overflow: hidden`。滚动表格里的浮层由 runtime 用 Floating UI 定位成 `position: fixed`，越出滚动区。
 - **叠放上下文** 局部上下文内可用 `0..=9` 加 `isolation: isolate` 排先后。吸顶容器内的 Modal 打开期间自动抬升至 `overlay` 层以盖住顶栏与表头。
 
 ### 动效

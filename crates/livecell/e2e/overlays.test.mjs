@@ -207,7 +207,7 @@ test('a tooltip on the first row of a card-surface infolist shows whole above th
   })
 })
 
-// /detail 首个 entry 贴着页面起始边：居中的说明会越出视口左缘，anchor positioning 的回退让它贴着值的起始端铺开。
+// /detail 首个 entry 贴着页面起始边：居中的说明会越出视口左缘，Floating UI 的 shift 把它平移回视口内。
 test('a tooltip on an entry at the page start edge stays inside the viewport', async () => {
   for (const width of [1440, 375]) {
     await within(await open(browser, '/detail', LIGHT), async (page) => {

@@ -77,7 +77,7 @@ export function isClientOpenState(el: Element, attrName: string): boolean {
   return attrName === 'open' && el.matches('details.kxed-table-column-toggle, details.kxed-table-filter-panel')
 }
 
-// 浮层定位属性只由 runtime floating 写入，与它写的内联坐标成对；morph 只删属性会让面板退回 CSS 锚点定位却留着坐标，跳离触发键。
+// 浮层定位属性只由 runtime floating 写入，与它写的内联坐标成对；morph 只删属性会让面板退回 CSS 绝对定位却留着坐标，跳离触发键。
 const CLIENT_FLOATING_ATTRS = new Set(['data-kxed-floating', 'data-kxed-staging', 'data-kxed-placement', 'data-kxed-align', 'data-kxed-width-locked'])
 
 export function isClientFloatingState(attrName: string): boolean {
