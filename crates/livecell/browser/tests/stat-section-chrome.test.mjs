@@ -61,14 +61,18 @@ test('4 张统计卡在宽内容区均分整行，右侧不留空轨道', async 
 })
 
 test('bare 外壳不画边框、背景与标题分隔线，标题在 body 上方', async () => {
-  const widget = (bare) => `<section class="kxed-widget"${bare ? ' data-kxed-bare="true"' : ''}><div class="kxed-widget-header"><h2 class="kxed-widget-heading">矩阵</h2></div><div class="kxed-widget-body"><table class="kxed-table"><tr><td>x</td></tr></table></div></section>`
+  const widget = (bare) =>
+    `<section class="kxed-widget"${bare ? ' data-kxed-bare="true"' : ''}><div class="kxed-widget-header"><h2 class="kxed-widget-heading">矩阵</h2></div><div class="kxed-widget-body"><div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table"><tbody><tr><td>x</td></tr></tbody></table></div></div></div></section>`
   await within(`${widget(true)}${widget(false)}`, { width: 1200, height: 800 }, async (page) => {
-    const [bare, framed] = await page.evaluate(() => [...document.querySelectorAll('.kxed-widget')].map((el) => {
-      const shell = getComputedStyle(el)
-      const header = getComputedStyle(el.querySelector('.kxed-widget-header'))
-      return { border: shell.borderTopWidth, padding: shell.paddingTop, background: shell.backgroundColor, divider: header.borderBottomWidth }
-    }))
-    assert.deepEqual(bare, { border: '0px', padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px' })
+    const [bare, framed] = await page.evaluate(() =>
+      [...document.querySelectorAll('.kxed-widget')].map((el) => {
+        const shell = getComputedStyle(el)
+        const header = getComputedStyle(el.querySelector('.kxed-widget-header'))
+        const scroll = getComputedStyle(el.querySelector('.kxed-table-scroll'))
+        return { border: shell.borderTopWidth, padding: shell.paddingTop, background: shell.backgroundColor, divider: header.borderBottomWidth, table: scroll.borderTopWidth, radius: scroll.borderTopLeftRadius !== '0px' }
+      }),
+    )
+    assert.deepEqual(bare, { border: '0px', padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px', table: '1px', radius: true })
     assert.notEqual(framed.border, '0px')
     assert.notEqual(framed.divider, '0px')
   })
