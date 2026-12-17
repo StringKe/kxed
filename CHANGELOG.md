@@ -7,6 +7,7 @@
 ### 新增
 
 - **普通 `FormState` 新增服务端字段值变化回调（`kxed-livecell`：`sdui`、`store`、`runtime`）**。`FormState` 新增 `on_change`、`on_any_change`、`watch`、`watch_any`、`clear_watchers`、`handle_event`、`apply_with`、`clear_field`、`set_field` 及 `FieldChange`/`FormChangeCtx`（提供与 `FormEffect` 对齐的 `clear`/`clear_fields`/`set`/`get`/`current`）。runtime 在写入 `field_store` 前采样目标路径旧展示值，原生 `Select::live` 等改值调用提升为 `field:<path>` 更新后仅在值真正变化时按顺序触发回调；回调写回的依赖字段在当前操作结束后立即落入 `field_store` 供同消息后续操作读取，断线重连（remount）保留最新值且不重放旧变化，页面卸载、换表单或 `clear_watchers()` 立即释放旧回调。用法示例：构造时 `.on_change("game", |_, form| { form.clear("match_id"); })` 或在 `event()` 中 `self.form.apply_with(&event, ctx, |change, form| { if change.field() == "game" { form.clear("match_id"); self.results.clear(); } })`。
+- **游标分页显示当前页码与条数范围（`kxed-livecell`：`sdui::table`）**。游标模式的分页条在上一页、下一页之间显示当前页序号，左侧写「第 a-b 条」（新文案键 `sdui-pagination-range`），仍不数总数。序号由翻页链接逐页累计，写进 `<表>_page`，经 `TableQuery::cursor_page()` 读取，只用于显示，翻页间有记录增删时是近似值。
 - **新增 Lucide 图标 `network` 与 `send`（`kxed-livecell`：`sdui::icons`）**。`icons::network()`（组织树）与 `icons::send()`（纸飞机），也可按名称 `"network"`、`"send"` 取用。
 - **`TextEntry` 可用等宽字体（`kxed-livecell`：`sdui::infolist`）**。新增 `TextEntry::monospace()`，值走 `--kxed-font-mono` token，与 `TextColumn::monospace()` 一致，适合 ID、标识与哈希。
 - **行操作可指定始终收进「更多」（`kxed-livecell`：`fly::resource`）**。新增 `ResourceAction::in_more_menu()`：列表行内该动作不平铺，总在「More」菜单里，排在按个数溢出的动作之后；「More」触发键占一个平铺名额，删除的折叠阈值按全部动作计数。详情与编辑页头同样生效：标记的动作总在页头「More」里，其余按名额平铺。

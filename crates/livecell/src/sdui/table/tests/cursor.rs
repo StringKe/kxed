@@ -160,18 +160,33 @@ async fn cursor_table_links_restore_the_same_records_and_ignore_page_events() {
     state.load().await;
     let next = state.next_url().unwrap();
     assert!(next.contains("rows_cursor="));
-    assert!(!next.contains("rows_page="));
+    assert!(next.contains("rows_page=2"), "{next}");
     assert_eq!(state.previous_url(), None);
     assert_eq!(state.total_pages(), None);
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .render_schema_to_string(&Render::empty().ctx());
+    let render = |state: &TableState| {
+        Table::make(state)
+            .column(TextColumn::make("name"))
+            .render_schema_to_string(&Render::empty().ctx())
+    };
+    let html = render(&state);
     assert!(html.contains("rel=\"next\""));
-    assert!(!html.contains("aria-current=\"page\""));
+    assert!(html.contains(">1-2<"), "{html}");
+    assert_eq!(html.matches("aria-current=\"page\"").count(), 1, "{html}");
     let mut restored = TableState::new("rows", source).with_defaults(query());
     restored.read_location("/records", next.split_once('?').map(|(_, query)| query));
     restored.load().await;
     assert_eq!(keys(restored.snapshot()), ["30", "40"]);
+    assert_eq!(restored.query().cursor_page(), 2);
+    assert_eq!(restored.query().offset(), 0);
+    let html = render(&restored);
+    assert!(html.contains(">3-4<"), "{html}");
+    let current = &html[html.find("aria-current=\"page\"").expect("current page")..];
+    assert!(
+        current[..current.find("</a>").expect("link end")].contains(">2<"),
+        "{current}"
+    );
+    let back = restored.previous_url().unwrap();
+    assert!(!back.contains("rows_page="), "{back}");
     assert_eq!(
         restored.apply_event(&update(&restored.field_target("page"), json!(99))),
         TableEvent::Ignored

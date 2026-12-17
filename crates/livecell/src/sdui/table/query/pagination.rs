@@ -56,11 +56,30 @@ impl TableQuery {
     /// 首次游标查询没有边界，数据源据此返回首批记录与可继续请求的游标。
     pub fn cursor_pagination(mut self) -> Self {
         self.pagination = TablePagination::Cursor(None);
+        self.cursor_page = 1;
         self
     }
 
+    /// 换游标后序号回到第 1 页；翻页时由 [`Self::set_cursor_page`] 接着写入序号。
     pub fn set_cursor(&mut self, token: Option<String>) {
         self.pagination = TablePagination::Cursor(token.filter(|token| !token.is_empty()));
+        self.cursor_page = 1;
+    }
+
+    /// 游标模式下当前是第几页。游标只描述边界，序号由翻页链接逐页加减得到，数据在翻页间增删时只是近似值；没有游标时恒为 1。
+    pub const fn cursor_page(&self) -> u32 {
+        match self.pagination {
+            TablePagination::Cursor(Some(_)) => self.cursor_page,
+            _ => 1,
+        }
+    }
+
+    /// 首页（没有游标）不记序号，地址里多余的 `page` 不会让两个同样的首页查询不相等。
+    pub fn set_cursor_page(&mut self, page: u32) {
+        self.cursor_page = match self.pagination {
+            TablePagination::Cursor(Some(_)) => page.max(1),
+            _ => 1,
+        };
     }
 
     pub const fn page(&self) -> u32 {
@@ -80,6 +99,7 @@ impl TableQuery {
     }
 
     pub(super) fn reset_pagination(&mut self) {
+        self.cursor_page = 1;
         self.pagination = match self.pagination {
             TablePagination::Page(_) => TablePagination::Page(1),
             TablePagination::Cursor(_) => TablePagination::Cursor(None),

@@ -97,6 +97,7 @@ sdui-pagination-last = 最后一页
 sdui-pagination-page = 页码
 sdui-pagination-per-page-unit = 条/页
 sdui-pagination-total = 第 { $start }-{ $end } 条，共 { $total } 条
+sdui-pagination-range = 第 { $start }-{ $end } 条
 
 ## 表格
 

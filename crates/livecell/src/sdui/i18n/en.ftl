@@ -97,6 +97,7 @@ sdui-pagination-last = Last page
 sdui-pagination-page = Page
 sdui-pagination-per-page-unit = / page
 sdui-pagination-total = { $start }-{ $end } of { $total }
+sdui-pagination-range = { $start }-{ $end }
 
 ## Table
 

@@ -1,4 +1,4 @@
-//! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 sm 档：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口。
+//! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 sm 档：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口，游标模式显示当前页序号与「第 a-b 条」，不数总数。
 
 use super::toolbar::per_page_select;
 use super::Frame;
@@ -27,13 +27,16 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let simple = frame.state.query().is_simple_pagination()
         || frame.table.pagination.mode == PaginationMode::Simple;
     let current = frame.state.query().page();
+    let cursor = frame.state.query().uses_cursor();
     let mut nav_attrs = markup::nav_attrs(SIZE, &texts.label.get(&frame.ctx))
         .class(ElementKind::TABLE_PAGINATION.default_classes());
     if simple {
         nav_attrs = nav_attrs.data("pagination-mode", "simple");
     }
     let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        if !simple {
+        if cursor {
+            range_text(frame, s);
+        } else if !simple {
             total_text(frame, s);
         }
         markup::render_list(s, |inner| {
@@ -43,7 +46,9 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
                 Step::Previous,
                 inner,
             );
-            if simple && !frame.state.query().uses_cursor() {
+            if cursor {
+                cursor_page_link(frame, inner);
+            } else if simple {
                 page_link(frame, current, true, inner);
             }
             if !simple {
@@ -78,14 +83,9 @@ fn total_text(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let Some(total) = frame.state.total_records() else {
         return;
     };
-    let shown = frame.state.records().len() as u64;
-    if shown == 0 {
+    let Some((start, end)) = shown_range(frame, frame.state.query().page()) else {
         return;
-    }
-    let start = u64::from(frame.state.query().page().saturating_sub(1))
-        * u64::from(frame.state.query().per_page())
-        + 1;
-    let end = start + shown - 1;
+    };
     let total = total.max(end);
     let number = |value: u64| MessageArg::Number(value as f64);
     let text = frame.ctx.sdui_with(
@@ -98,6 +98,41 @@ fn total_text(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     );
     sink.render(crate::view! {
         <span class="kxed-pagination-total">{&text}</span>
+    });
+}
+
+/// 游标模式不数总数，只写「第 a-b 条」；序号来自翻页链接逐页累计，翻页间数据增删时是近似值。
+fn range_text(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    let Some((start, end)) = shown_range(frame, frame.state.query().cursor_page()) else {
+        return;
+    };
+    let number = |value: u64| MessageArg::Number(value as f64);
+    let text = frame.ctx.sdui_with(
+        "sdui-pagination-range",
+        &[("start", number(start)), ("end", number(end))],
+    );
+    sink.render(crate::view! {
+        <span class="kxed-pagination-total">{&text}</span>
+    });
+}
+
+/// 当前页的首末序号（从 1 起）；本页没有记录时为 None。
+fn shown_range(frame: &Frame<'_>, page: u32) -> Option<(u64, u64)> {
+    let shown = frame.state.records().len() as u64;
+    if shown == 0 {
+        return None;
+    }
+    let start = u64::from(page.saturating_sub(1)) * u64::from(frame.state.query().per_page()) + 1;
+    Some((start, start + shown - 1))
+}
+
+/// 游标模式的当前页：指向本页自身的地址，`page_url` 会把查询切成页码模式，不能用。
+fn cursor_page_link(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    let page = frame.state.query().cursor_page();
+    let label = format!("{} {page}", frame.ctx.sdui("sdui-pagination-page"));
+    let href = frame.state.url_for(frame.state.query());
+    markup::render_item(sink, |s| {
+        markup::render_link(&href, &label, page.to_string(), None, true, s);
     });
 }
 

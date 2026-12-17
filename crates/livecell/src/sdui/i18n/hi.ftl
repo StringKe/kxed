@@ -97,6 +97,7 @@ sdui-pagination-last = अंतिम पेज
 sdui-pagination-page = पेज
 sdui-pagination-per-page-unit = / पेज
 sdui-pagination-total = { $total } में से { $start }-{ $end }
+sdui-pagination-range = { $start }-{ $end }
 
 ## तालिका
 

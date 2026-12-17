@@ -91,12 +91,7 @@ impl TableUrl {
             if defaults.cursor().is_some() {
                 after_reset.push(pair(&self.key(KEY_CURSOR), ""));
             }
-            if query.cursor() != defaults.cursor() {
-                after_same.push(pair(
-                    &self.key(KEY_CURSOR),
-                    query.cursor().unwrap_or_default(),
-                ));
-            }
+            after_same.extend(self.cursor_pairs(query, defaults));
         } else {
             if defaults.uses_cursor() || defaults.page() != 1 {
                 after_reset.push(pair(&self.key(KEY_PAGE), "1"));

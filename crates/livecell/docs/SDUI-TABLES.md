@@ -192,6 +192,7 @@ impl RecordSource for Users {
 - **游标分页**
   - `TableQuery::new().cursor_pagination()` 开启，数据源读 `query.cursor()` 并以 `RecordPage::with_cursors(previous, next)` 返回前后游标（提供 `previous_url`/`next_url`，要求唯一标量行键）。
   - 查询条件变更会清空游标，内置游标上限 16 KiB 且不含权限签名，每次加载仍须校验权限。游标排序须在末尾追加确定性主键 tie-breaker。
+  - 分页条显示上一页、当前页序号与下一页，左侧写「第 a-b 条」（文案键 `sdui-pagination-range`），不数总数。序号由翻页链接逐页加减，翻页间有记录插入或删除时是近似值。
 
 ### 加载和错误状态
 
@@ -216,7 +217,7 @@ impl RecordSource for Users {
 | `<表>_search` | 全局搜索词 |
 | `<表>_sort` | 单列名或逗号分隔的多列排序（如 `col1:asc,col2:desc`）；省略时沿用默认排序，空串 `<表>_sort=` 显式清除排序 |
 | `<表>_dir` | 单列排序时的方向 `asc`（默认）或 `desc`；多列排序方向内联于 `<表>_sort` |
-| `<表>_page` | 1-based 页码（`TableQuery::offset()` 返回 0-based 偏移），仅页码模式有效 |
+| `<表>_page` | 1-based 页码（`TableQuery::offset()` 返回 0-based 偏移）。游标模式下是翻页链接累计的页序号（`TableQuery::cursor_page()`），只用于显示，不参与取数 |
 | `<表>_cursor` | 不透明游标，仅游标模式翻页后写出（首页省略多余的 `<表>_cursor=`） |
 | `<表>_per_page` | 每页条数，限制在 `1..=MAX_PER_PAGE` |
 | `<表>_f_<名>` | 单维筛选值，空串表示清除 |

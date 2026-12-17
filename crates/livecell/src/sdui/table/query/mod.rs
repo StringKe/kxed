@@ -44,6 +44,8 @@ pub struct TableQuery {
     density: Option<TableDensity>,
     tree_parent: Option<String>,
     pagination: TablePagination,
+    /// 游标模式下当前是第几页，只用于显示页码与条数范围；没有游标时恒为 1。
+    cursor_page: u32,
     pagination_mode: PaginationMode,
     per_page: u32,
     capabilities: Option<Arc<TableCapabilities>>,
@@ -73,6 +75,7 @@ impl TableQuery {
             density: None,
             tree_parent: None,
             pagination: TablePagination::Page(1),
+            cursor_page: 1,
             pagination_mode: PaginationMode::Standard,
             per_page: DEFAULT_PER_PAGE,
             capabilities: None,

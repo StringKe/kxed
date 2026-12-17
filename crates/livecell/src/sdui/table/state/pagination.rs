@@ -59,8 +59,14 @@ impl TableState {
     }
 
     pub fn cursor_url(&self, token: Option<&str>) -> String {
+        self.cursor_step_url(token, 1)
+    }
+
+    /// 游标翻页链接带上目标页序号，下一页加一、上一页减一，供分页条显示当前页码与条数范围。
+    fn cursor_step_url(&self, token: Option<&str>, page: u32) -> String {
         let mut query = self.query.clone();
         query.set_cursor(token.map(str::to_string));
+        query.set_cursor_page(page);
         self.url_for(&query)
     }
 
@@ -69,7 +75,8 @@ impl TableState {
             return None;
         }
         if self.query.uses_cursor() {
-            Some(self.cursor_url(self.snapshot.cursors()?.previous()))
+            let page = self.query.cursor_page().saturating_sub(1).max(1);
+            Some(self.cursor_step_url(self.snapshot.cursors()?.previous(), page))
         } else {
             Some(self.page_url(self.query.page().saturating_sub(1).max(1)))
         }
@@ -80,7 +87,8 @@ impl TableState {
             return None;
         }
         if self.query.uses_cursor() {
-            Some(self.cursor_url(self.snapshot.cursors()?.next()))
+            let page = self.query.cursor_page().saturating_add(1);
+            Some(self.cursor_step_url(self.snapshot.cursors()?.next(), page))
         } else {
             Some(self.page_url(self.query.page().saturating_add(1)))
         }
