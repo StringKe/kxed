@@ -84,7 +84,11 @@ impl super::RedisOAuthProviderStore {
             .saturating_add(REPLAY_RETENTION_SECS);
         self.set_json(&self.key("tok", &token.token_hash), &token, Some(ttl))
             .await?;
-        for (kind, id) in [("grant", &token.grant_id), ("family", &token.family_id)] {
+        for (kind, id) in [
+            ("grant", &token.grant_id),
+            ("family", &token.family_id),
+            ("client_tokens", &token.client_id),
+        ] {
             let idx = self.key(kind, id);
             let _: i64 = self
                 .pool

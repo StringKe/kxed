@@ -228,6 +228,14 @@ impl OAuthResourceVerifier {
                 }
             }
         }
+        if let (Some(store), Some(cid)) = (&self.local_store, claims.client_id.as_deref()) {
+            if !store.find_client(cid).await?.is_some_and(|c| c.is_active) {
+                return Err(OAuthProviderError::protocol(
+                    OAuthErrorCode::InvalidToken,
+                    "access token client is disabled",
+                ));
+            }
+        }
         Ok(VerifiedAccessToken {
             subject: claims.sub,
             client_id: claims.client_id.unwrap_or_default(),
@@ -266,6 +274,16 @@ impl OAuthResourceVerifier {
                     "invalid, expired, or revoked access token",
                 )
             })?;
+        if !store
+            .find_client(&stored.client_id)
+            .await?
+            .is_some_and(|c| c.is_active)
+        {
+            return Err(OAuthProviderError::protocol(
+                OAuthErrorCode::InvalidToken,
+                "access token client is disabled",
+            ));
+        }
         Ok(VerifiedAccessToken {
             subject: stored.subject.unwrap_or_else(|| stored.client_id.clone()),
             client_id: stored.client_id,

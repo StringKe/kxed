@@ -37,12 +37,18 @@ impl OAuthProviderService {
                 description: "consent challenge expired or subject mismatch".to_owned(),
             });
         }
-        let Some(client) = self.store.find_client(&challenge.client_id).await? else {
+        let Some(client) = self.get_client(&challenge.client_id).await? else {
             return Ok(AuthorizeDecision::DirectError {
                 code: OAuthErrorCode::InvalidClient,
                 description: "unknown client_id".to_owned(),
             });
         };
+        if !client.is_active {
+            return Ok(AuthorizeDecision::DirectError {
+                code: OAuthErrorCode::UnauthorizedClient,
+                description: "client is disabled".to_owned(),
+            });
+        }
         if !client.allows_redirect_uri(&challenge.redirect_uri) {
             return Ok(AuthorizeDecision::DirectError {
                 code: OAuthErrorCode::InvalidRedirectUri,

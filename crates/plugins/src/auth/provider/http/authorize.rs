@@ -1,10 +1,11 @@
-use super::{extract_bearer, json_no_store, redirect_no_store, secure_html_response};
-use crate::auth::provider::crypto::escape_html;
+use super::{extract_bearer, json_no_store, redirect_no_store, secure_page_response};
 use crate::auth::provider::service::{
-    AuthorizeDecision, AuthorizeRequest, ConsentDecision, ConsentPrompt, LogoutRequest,
-    LogoutResolution,
+    AuthorizeDecision, AuthorizeRequest, ConsentDecision, LogoutRequest, LogoutResolution,
 };
-use crate::auth::provider::{OAuthErrorCode, OAuthProviderError, OAuthProviderService};
+use crate::auth::provider::{
+    ConsentRenderCtx, LogoutConfirmRenderCtx, OAuthErrorCode, OAuthProviderError,
+    OAuthProviderService,
+};
 use axum::extract::{Form, OriginalUri, Query, State};
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::Response;
@@ -26,22 +27,34 @@ pub(super) async fn authorize(
         Err(err) => return err.into_oauth_response(),
     };
     let raw_url = uri.to_string();
+    let prefix = service.config().path_prefix.trim_end_matches('/');
     match service.handle_authorize(req, &raw_url, subject).await {
         Ok(AuthorizeDecision::Redirect(target)) => redirect_no_store(&target),
         Ok(AuthorizeDecision::ShowConsent(prompt)) => {
-            let prefix = service.config().path_prefix.trim_end_matches('/');
-            secure_html_response(StatusCode::OK, render_consent_page(prefix, &prompt))
+            let page = service.page_renderer().render_consent(&ConsentRenderCtx {
+                headers: &headers,
+                raw_uri: &raw_url,
+                path_prefix: prefix,
+                prompt: &prompt,
+            });
+            secure_page_response(StatusCode::OK, page)
         }
-        Ok(AuthorizeDecision::DirectError { code, description }) => secure_html_response(
-            StatusCode::BAD_REQUEST,
-            render_error_page(code.as_str(), &description),
-        ),
+        Ok(AuthorizeDecision::DirectError { code, description }) => {
+            let page = service.page_renderer().render_error(
+                &headers,
+                &raw_url,
+                code.as_str(),
+                &description,
+            );
+            secure_page_response(StatusCode::BAD_REQUEST, page)
+        }
         Err(err) => err.into_oauth_response(),
     }
 }
 
 pub(super) async fn consent(
     State(service): State<Arc<OAuthProviderService>>,
+    OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
     extensions: Extensions,
     Form(decision): Form<ConsentDecision>,
@@ -54,16 +67,28 @@ pub(super) async fn consent(
         Ok(sub) => sub,
         Err(err) => return err.into_oauth_response(),
     };
+    let raw_url = uri.to_string();
+    let prefix = service.config().path_prefix.trim_end_matches('/');
     match service.handle_consent(decision, subject).await {
         Ok(AuthorizeDecision::Redirect(target)) => redirect_no_store(&target),
         Ok(AuthorizeDecision::ShowConsent(prompt)) => {
-            let prefix = service.config().path_prefix.trim_end_matches('/');
-            secure_html_response(StatusCode::OK, render_consent_page(prefix, &prompt))
+            let page = service.page_renderer().render_consent(&ConsentRenderCtx {
+                headers: &headers,
+                raw_uri: &raw_url,
+                path_prefix: prefix,
+                prompt: &prompt,
+            });
+            secure_page_response(StatusCode::OK, page)
         }
-        Ok(AuthorizeDecision::DirectError { code, description }) => secure_html_response(
-            StatusCode::BAD_REQUEST,
-            render_error_page(code.as_str(), &description),
-        ),
+        Ok(AuthorizeDecision::DirectError { code, description }) => {
+            let page = service.page_renderer().render_error(
+                &headers,
+                &raw_url,
+                code.as_str(),
+                &description,
+            );
+            secure_page_response(StatusCode::BAD_REQUEST, page)
+        }
         Err(err) => err.into_oauth_response(),
     }
 }
@@ -87,24 +112,27 @@ pub(super) async fn userinfo(
 
 pub(super) async fn logout_get(
     State(service): State<Arc<OAuthProviderService>>,
+    OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
     extensions: Extensions,
     Query(req): Query<LogoutRequest>,
 ) -> Response {
-    run_logout(service, headers, extensions, req, false).await
+    run_logout(service, uri.to_string(), headers, extensions, req, false).await
 }
 
 pub(super) async fn logout_post(
     State(service): State<Arc<OAuthProviderService>>,
+    OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
     extensions: Extensions,
     Form(req): Form<LogoutRequest>,
 ) -> Response {
-    run_logout(service, headers, extensions, req, true).await
+    run_logout(service, uri.to_string(), headers, extensions, req, true).await
 }
 
 async fn run_logout(
     service: Arc<OAuthProviderService>,
+    raw_url: String,
     headers: HeaderMap,
     extensions: Extensions,
     req: LogoutRequest,
@@ -121,10 +149,15 @@ async fn run_logout(
     match service.handle_logout(req, session, is_post).await {
         Ok(LogoutResolution::RequireConfirmation { csrf_token, .. }) => {
             let prefix = service.config().path_prefix.trim_end_matches('/');
-            secure_html_response(
-                StatusCode::OK,
-                render_logout_confirm_page(prefix, &csrf_token),
-            )
+            let page = service
+                .page_renderer()
+                .render_logout_confirm(&LogoutConfirmRenderCtx {
+                    headers: &headers,
+                    raw_uri: &raw_url,
+                    path_prefix: prefix,
+                    csrf_token: &csrf_token,
+                });
+            secure_page_response(StatusCode::OK, page)
         }
         Ok(LogoutResolution::Completed {
             subject,
@@ -133,10 +166,12 @@ async fn run_logout(
         }) => {
             let mut resp = match redirect_to {
                 Some(target) => redirect_no_store(&target),
-                None => secure_html_response(
-                    StatusCode::OK,
-                    "<!doctype html><html><head><meta charset=\"utf-8\"><title>Signed Out</title></head><body><h1>Signed Out</h1><p>Your session has been ended.</p></body></html>".to_owned(),
-                ),
+                None => {
+                    let page = service
+                        .page_renderer()
+                        .render_logged_out(&headers, &raw_url);
+                    secure_page_response(StatusCode::OK, page)
+                }
             };
             if let Some(sub) = subject {
                 if let Ok(outcome) = service
@@ -153,49 +188,10 @@ async fn run_logout(
         }
         Err(err) => {
             let (code, desc) = err.rfc_error();
-            secure_html_response(code.status_code(), render_error_page(code.as_str(), desc))
+            let page = service
+                .page_renderer()
+                .render_error(&headers, &raw_url, code.as_str(), desc);
+            secure_page_response(code.status_code(), page)
         }
     }
-}
-
-fn render_consent_page(prefix: &str, prompt: &ConsentPrompt) -> String {
-    let client_name = escape_html(&prompt.client_name);
-    let csrf = escape_html(&prompt.csrf_token);
-    let scopes_html: String = prompt
-        .scopes
-        .iter()
-        .map(|s| format!("<li>{}</li>", escape_html(s)))
-        .collect();
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Authorize {client_name}</title></head>\
-         <body><h1>Authorize {client_name}</h1>\
-         <p>The application requests access to the following scopes:</p>\
-         <ul>{scopes_html}</ul>\
-         <form method=\"post\" action=\"{prefix}/consent\">\
-         <input type=\"hidden\" name=\"csrf_token\" value=\"{csrf}\">\
-         <button type=\"submit\" name=\"decision\" value=\"approve\">Approve</button>\
-         <button type=\"submit\" name=\"decision\" value=\"deny\">Deny</button>\
-         </form></body></html>"
-    )
-}
-
-fn render_logout_confirm_page(prefix: &str, csrf_token: &str) -> String {
-    let csrf = escape_html(csrf_token);
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Confirm Sign Out</title></head>\
-         <body><h1>Confirm Sign Out</h1>\
-         <form method=\"post\" action=\"{prefix}/logout\">\
-         <input type=\"hidden\" name=\"csrf_token\" value=\"{csrf}\">\
-         <button type=\"submit\">Sign Out</button>\
-         </form></body></html>"
-    )
-}
-
-fn render_error_page(code: &str, description: &str) -> String {
-    let code = escape_html(code);
-    let description = escape_html(description);
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Authorization Error</title></head>\
-         <body><h1>Authorization Error</h1><p><strong>{code}</strong>: {description}</p></body></html>"
-    )
 }

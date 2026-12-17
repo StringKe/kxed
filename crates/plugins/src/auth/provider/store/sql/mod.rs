@@ -1,6 +1,8 @@
+mod client_admin;
 mod clients;
 mod ddl;
 mod device;
+mod evolve;
 mod logout;
 #[cfg(feature = "seaorm-migration")]
 mod migration;
@@ -50,11 +52,7 @@ impl SqlOAuthProviderStore {
         tables: OAuthProviderTables,
         actor_id: ActorIdKind,
     ) -> Self {
-        Self {
-            db,
-            tables,
-            actor_id,
-        }
+        Self { db, tables, actor_id }
     }
 
     /// 返回当前生效的物理表配置。
@@ -62,7 +60,7 @@ impl SqlOAuthProviderStore {
         &self.tables
     }
 
-    /// 幂等创建 6 张核心表及索引（表与列带中文注释、标准 9 审计列、UTC `DATETIME(6)`）。
+    /// 幂等创建 6 张核心表及增量列/索引（表与列带中文注释、标准 9 审计列、UTC `DATETIME(6)`）。
     pub async fn ensure_schema(&self) -> Result<(), OAuthProviderError> {
         schema::migrate(&self.db, &self.tables, self.actor_id).await
     }
@@ -73,17 +71,31 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         Box::pin(async move { clients::upsert_client(&self.db, &self.tables, client).await })
     }
 
-    fn find_client<'a>(
-        &'a self,
-        client_id: &'a str,
-    ) -> ProviderStoreFuture<'a, Option<StoredClient>> {
+    fn find_client<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, Option<StoredClient>> {
         Box::pin(async move { clients::find_client(&self.db, &self.tables, client_id).await })
     }
 
+    fn list_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(async move { client_admin::list_clients(&self.db, &self.tables).await })
+    }
+
+    fn delete_client<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { client_admin::delete_client(&self.db, &self.tables, client_id).await })
+    }
+
+    fn touch_client_used<'a>(
+        &'a self,
+        client_id: &'a str,
+        secret_id: Option<&'a str>,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, ()> {
+        Box::pin(async move {
+            client_admin::touch_client_used(&self.db, &self.tables, client_id, secret_id, now).await
+        })
+    }
+
     fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
-        Box::pin(
-            async move { clients::list_backchannel_logout_clients(&self.db, &self.tables).await },
-        )
+        Box::pin(async move { clients::list_backchannel_logout_clients(&self.db, &self.tables).await })
     }
 
     fn save_auth_code<'a>(&'a self, code: StoredAuthCode) -> ProviderStoreFuture<'a, ()> {
@@ -95,19 +107,14 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         code_hash: &'a str,
         now: i64,
     ) -> ProviderStoreFuture<'a, AuthCodeConsumeResult> {
-        Box::pin(
-            async move { tokens::consume_auth_code(&self.db, &self.tables, code_hash, now).await },
-        )
+        Box::pin(async move { tokens::consume_auth_code(&self.db, &self.tables, code_hash, now).await })
     }
 
     fn save_token<'a>(&'a self, token: StoredToken) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move { tokens::save_token(&self.db, &self.tables, token).await })
     }
 
-    fn find_token<'a>(
-        &'a self,
-        token_hash: &'a str,
-    ) -> ProviderStoreFuture<'a, Option<StoredToken>> {
+    fn find_token<'a>(&'a self, token_hash: &'a str) -> ProviderStoreFuture<'a, Option<StoredToken>> {
         Box::pin(async move { tokens::find_token(&self.db, &self.tables, token_hash).await })
     }
 
@@ -133,6 +140,50 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         Box::pin(async move { tokens::revoke_family(&self.db, &self.tables, family_id, now).await })
     }
 
+    fn revoke_client_tokens<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move {
+            client_admin::revoke_client_tokens(&self.db, &self.tables, client_id, now).await
+        })
+    }
+
+    fn revoke_client_subject_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        subject: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move {
+            client_admin::revoke_client_subject_tokens(
+                &self.db,
+                &self.tables,
+                client_id,
+                subject,
+                now,
+            )
+            .await
+        })
+    }
+
+    fn list_client_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<StoredToken>> {
+        Box::pin(async move {
+            client_admin::list_client_tokens(&self.db, &self.tables, client_id, now).await
+        })
+    }
+
+    fn list_client_active_subjects<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<String>> {
+        Box::pin(async move {
+            client_admin::list_client_active_subjects(&self.db, &self.tables, client_id, now).await
+        })
+    }
+
     fn active_clients_for_subject<'a>(
         &'a self,
         subject: &'a str,
@@ -152,9 +203,28 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         subject: &'a str,
         client_id: &'a str,
     ) -> ProviderStoreFuture<'a, Option<StoredConsent>> {
-        Box::pin(
-            async move { clients::find_consent(&self.db, &self.tables, subject, client_id).await },
-        )
+        Box::pin(async move { clients::find_consent(&self.db, &self.tables, subject, client_id).await })
+    }
+
+    fn list_client_consents<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, Vec<StoredConsent>> {
+        Box::pin(async move { client_admin::list_client_consents(&self.db, &self.tables, client_id).await })
+    }
+
+    fn revoke_consent<'a>(
+        &'a self,
+        subject: &'a str,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move {
+            client_admin::revoke_consent(&self.db, &self.tables, subject, client_id, now).await
+        })
+    }
+
+    fn revoke_client_consents<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move {
+            client_admin::revoke_client_consents(&self.db, &self.tables, client_id, now).await
+        })
     }
 
     fn save_device_code<'a>(&'a self, device: StoredDeviceCode) -> ProviderStoreFuture<'a, ()> {
@@ -183,29 +253,14 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
     ) -> ProviderStoreFuture<'a, bool> {
         Box::pin(async move {
             device::approve_device_code(
-                &self.db,
-                &self.tables,
-                user_code_hash,
-                subject,
-                sid,
-                auth_time,
-                acr,
-                amr,
-                tenant,
-                now,
+                &self.db, &self.tables, user_code_hash, subject, sid, auth_time, acr, amr, tenant, now,
             )
             .await
         })
     }
 
-    fn deny_device_code<'a>(
-        &'a self,
-        user_code_hash: &'a str,
-        now: i64,
-    ) -> ProviderStoreFuture<'a, bool> {
-        Box::pin(async move {
-            device::deny_device_code(&self.db, &self.tables, user_code_hash, now).await
-        })
+    fn deny_device_code<'a>(&'a self, user_code_hash: &'a str, now: i64) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { device::deny_device_code(&self.db, &self.tables, user_code_hash, now).await })
     }
 
     fn poll_device_code<'a>(
@@ -219,10 +274,7 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         })
     }
 
-    fn enqueue_logout_delivery<'a>(
-        &'a self,
-        job: LogoutDeliveryJob,
-    ) -> ProviderStoreFuture<'a, ()> {
+    fn enqueue_logout_delivery<'a>(&'a self, job: LogoutDeliveryJob) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move { logout::enqueue_logout(&self.db, &self.tables, job).await })
     }
 
@@ -244,13 +296,7 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
     ) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move {
             logout::update_logout(
-                &self.db,
-                &self.tables,
-                jti,
-                status,
-                attempts,
-                next_attempt_at,
-                last_error,
+                &self.db, &self.tables, jti, status, attempts, next_attempt_at, last_error,
             )
             .await
         })

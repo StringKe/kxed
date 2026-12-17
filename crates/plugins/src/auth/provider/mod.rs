@@ -8,6 +8,7 @@ mod http;
 mod keys;
 mod logout;
 mod model;
+mod pages;
 mod plugin;
 mod resource;
 mod service;
@@ -30,10 +31,14 @@ pub use keys::{
 pub use model::{
     AuthorizationServerMetadata, DeviceAuthorizationResponse, DeviceCodeStatus,
     DynamicClientRegistrationRequest, DynamicClientRegistrationResponse, IntrospectionResponse,
-    LogoutDeliveryJob, LogoutDeliveryStatus, ProtectedResourceMetadata, StoredAuthCode,
-    StoredClient, StoredConsent, StoredDeviceCode, StoredToken, StoredTokenKind,
-    TokenIssueResponse, BACKCHANNEL_LOGOUT_EVENT, GRANT_AUTHORIZATION_CODE,
+    LogoutDeliveryJob, LogoutDeliveryStatus, OAuthClientType, ProtectedResourceMetadata,
+    StoredAuthCode, StoredClient, StoredClientSecret, StoredConsent, StoredDeviceCode, StoredToken,
+    StoredTokenKind, TokenIssueResponse, BACKCHANNEL_LOGOUT_EVENT, GRANT_AUTHORIZATION_CODE,
     GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+};
+pub use pages::{
+    ConsentRenderCtx, DefaultOAuthPageRenderer, LogoutConfirmRenderCtx, OAuthPageRenderer,
+    OAuthPageResponse,
 };
 pub use plugin::{AppCtxOAuthProvider, OAuthProviderCapability, OAuthProviderPlugin};
 pub use resource::{
@@ -42,8 +47,9 @@ pub use resource::{
 };
 pub use service::{
     AuthorizeDecision, AuthorizeRequest, ClientCredentials, ConsentDecision, ConsentPrompt,
-    DeviceAuthorizeRequest, DeviceVerifyOutcome, IntrospectRequest, LogoutRequest,
-    LogoutResolution, OAuthProviderService, RevokeRequest, TokenRequest,
+    CreateClientInput, CreatedClientResult, DeviceAuthorizeRequest, DeviceVerifyOutcome,
+    IntrospectRequest, LogoutRequest, LogoutResolution, OAuthProviderService, RevokeGrantResult,
+    RevokeRequest, RotatedClientSecret, TokenRequest, UpdateClientInput,
 };
 #[cfg(any(
     feature = "auth-redis",

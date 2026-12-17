@@ -1,3 +1,4 @@
+mod client_console;
 mod device;
 mod edge_and_plugin;
 mod oauth21;

@@ -1,15 +1,17 @@
+mod admin;
 mod device_logout;
 
+use self::admin::{revoke_family_locked, revoke_grant_locked};
 use super::{
     AuthCodeConsumeResult, DevicePollResult, OAuthProviderStore, ProviderStoreFuture,
     RefreshConsumeResult,
 };
 use crate::auth::provider::{
     LogoutDeliveryJob, LogoutDeliveryStatus, StoredAuthCode, StoredClient, StoredConsent,
-    StoredDeviceCode, StoredToken, StoredTokenKind,
+    StoredDeviceCode, StoredToken,
 };
 use parking_lot::Mutex;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 pub(super) const SLOW_DOWN_INCREMENT_SECS: u64 = 5;
 
@@ -65,6 +67,26 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(self.state.lock().clients.get(client_id).cloned()) })
     }
 
+    fn list_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(async move { Ok(self.list_clients_sync()) })
+    }
+
+    fn delete_client<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { Ok(self.delete_client_sync(client_id)) })
+    }
+
+    fn touch_client_used<'a>(
+        &'a self,
+        client_id: &'a str,
+        secret_id: Option<&'a str>,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, ()> {
+        Box::pin(async move {
+            self.touch_client_used_sync(client_id, secret_id, now);
+            Ok(())
+        })
+    }
+
     fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
         Box::pin(async move { Ok(self.list_backchannel_logout_clients_sync()) })
     }
@@ -84,28 +106,7 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         code_hash: &'a str,
         now: i64,
     ) -> ProviderStoreFuture<'a, AuthCodeConsumeResult> {
-        Box::pin(async move {
-            let mut state = self.state.lock();
-            let Some(record) = state.auth_codes.get_mut(code_hash) else {
-                return Ok(AuthCodeConsumeResult::NotFound);
-            };
-            if record.consumed_at.is_some() {
-                let grant_id = record.grant_id.clone();
-                let client_id = record.client_id.clone();
-                let subject = record.subject.clone();
-                revoke_grant_locked(&mut state, &grant_id, now);
-                return Ok(AuthCodeConsumeResult::Replayed {
-                    grant_id,
-                    client_id,
-                    subject,
-                });
-            }
-            if record.expires_at <= now {
-                return Ok(AuthCodeConsumeResult::Expired);
-            }
-            record.consumed_at = Some(now);
-            Ok(AuthCodeConsumeResult::Consumed(Box::new(record.clone())))
-        })
+        Box::pin(async move { Ok(self.consume_auth_code_sync(code_hash, now)) })
     }
 
     fn save_token<'a>(&'a self, token: StoredToken) -> ProviderStoreFuture<'a, ()> {
@@ -130,48 +131,11 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         token_hash: &'a str,
         now: i64,
     ) -> ProviderStoreFuture<'a, RefreshConsumeResult> {
-        Box::pin(async move {
-            let mut state = self.state.lock();
-            let Some(record) = state.tokens.get_mut(token_hash) else {
-                return Ok(RefreshConsumeResult::NotFound);
-            };
-            if record.token_kind != StoredTokenKind::Refresh {
-                return Ok(RefreshConsumeResult::NotFound);
-            }
-            if record.consumed_at.is_some() {
-                let family_id = record.family_id.clone();
-                let client_id = record.client_id.clone();
-                let subject = record.subject.clone();
-                revoke_family_locked(&mut state, &family_id, now);
-                return Ok(RefreshConsumeResult::Replayed {
-                    family_id,
-                    client_id,
-                    subject,
-                });
-            }
-            if record.revoked_at.is_some() {
-                return Ok(RefreshConsumeResult::Revoked);
-            }
-            if record.expires_at <= now {
-                return Ok(RefreshConsumeResult::Expired);
-            }
-            record.consumed_at = Some(now);
-            Ok(RefreshConsumeResult::Consumed(Box::new(record.clone())))
-        })
+        Box::pin(async move { Ok(self.consume_refresh_sync(token_hash, now)) })
     }
 
     fn revoke_token<'a>(&'a self, token_hash: &'a str, now: i64) -> ProviderStoreFuture<'a, bool> {
-        Box::pin(async move {
-            let mut state = self.state.lock();
-            let Some(record) = state.tokens.get_mut(token_hash) else {
-                return Ok(false);
-            };
-            if record.revoked_at.is_none() {
-                record.revoked_at = Some(now);
-                return Ok(true);
-            }
-            Ok(false)
-        })
+        Box::pin(async move { Ok(self.revoke_token_sync(token_hash, now)) })
     }
 
     fn revoke_grant<'a>(&'a self, grant_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
@@ -182,30 +146,41 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(revoke_family_locked(&mut self.state.lock(), family_id, now)) })
     }
 
+    fn revoke_client_tokens<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move { Ok(self.revoke_client_tokens_sync(client_id, now)) })
+    }
+
+    fn revoke_client_subject_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        subject: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move { Ok(self.revoke_client_subject_tokens_sync(client_id, subject, now)) })
+    }
+
+    fn list_client_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<StoredToken>> {
+        Box::pin(async move { Ok(self.list_client_tokens_sync(client_id, now)) })
+    }
+
+    fn list_client_active_subjects<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<String>> {
+        Box::pin(async move { Ok(self.list_client_active_subjects_sync(client_id, now)) })
+    }
+
     fn active_clients_for_subject<'a>(
         &'a self,
         subject: &'a str,
         sid: Option<&'a str>,
     ) -> ProviderStoreFuture<'a, Vec<String>> {
-        Box::pin(async move {
-            let state = self.state.lock();
-            let mut set = BTreeSet::new();
-            for token in state.tokens.values() {
-                if token.subject.as_deref() == Some(subject)
-                    && sid.is_none_or(|expected| token.sid.as_deref() == Some(expected))
-                {
-                    set.insert(token.client_id.clone());
-                }
-            }
-            for code in state.auth_codes.values() {
-                if code.subject == subject
-                    && sid.is_none_or(|expected| code.sid.as_deref() == Some(expected))
-                {
-                    set.insert(code.client_id.clone());
-                }
-            }
-            Ok(set.into_iter().collect())
-        })
+        Box::pin(async move { Ok(self.active_clients_for_subject_sync(subject, sid)) })
     }
 
     fn save_consent<'a>(&'a self, consent: StoredConsent) -> ProviderStoreFuture<'a, ()> {
@@ -232,6 +207,23 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
                 .filter(|c| c.revoked_at.is_none())
                 .cloned())
         })
+    }
+
+    fn list_client_consents<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, Vec<StoredConsent>> {
+        Box::pin(async move { Ok(self.list_client_consents_sync(client_id)) })
+    }
+
+    fn revoke_consent<'a>(
+        &'a self,
+        subject: &'a str,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { Ok(self.revoke_consent_sync(subject, client_id, now)) })
+    }
+
+    fn revoke_client_consents<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move { Ok(self.revoke_client_consents_sync(client_id, now)) })
     }
 
     fn save_device_code<'a>(&'a self, device: StoredDeviceCode) -> ProviderStoreFuture<'a, ()> {
@@ -273,11 +265,7 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         })
     }
 
-    fn deny_device_code<'a>(
-        &'a self,
-        user_code_hash: &'a str,
-        now: i64,
-    ) -> ProviderStoreFuture<'a, bool> {
+    fn deny_device_code<'a>(&'a self, user_code_hash: &'a str, now: i64) -> ProviderStoreFuture<'a, bool> {
         Box::pin(async move { Ok(self.deny_device_sync(user_code_hash, now)) })
     }
 
@@ -290,10 +278,7 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
         Box::pin(async move { Ok(self.poll_device_sync(device_code_hash, client_id, now)) })
     }
 
-    fn enqueue_logout_delivery<'a>(
-        &'a self,
-        job: LogoutDeliveryJob,
-    ) -> ProviderStoreFuture<'a, ()> {
+    fn enqueue_logout_delivery<'a>(&'a self, job: LogoutDeliveryJob) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move {
             self.enqueue_logout_sync(job);
             Ok(())
@@ -325,26 +310,4 @@ impl OAuthProviderStore for MemoryOAuthProviderStore {
     fn purge_expired<'a>(&'a self, before: i64) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { Ok(self.purge_expired_sync(before)) })
     }
-}
-
-fn revoke_grant_locked(state: &mut State, grant_id: &str, now: i64) -> u64 {
-    let mut count = 0_u64;
-    for token in state.tokens.values_mut() {
-        if token.grant_id == grant_id && token.revoked_at.is_none() {
-            token.revoked_at = Some(now);
-            count += 1;
-        }
-    }
-    count
-}
-
-fn revoke_family_locked(state: &mut State, family_id: &str, now: i64) -> u64 {
-    let mut count = 0_u64;
-    for token in state.tokens.values_mut() {
-        if token.family_id == family_id && token.revoked_at.is_none() {
-            token.revoked_at = Some(now);
-            count += 1;
-        }
-    }
-    count
 }

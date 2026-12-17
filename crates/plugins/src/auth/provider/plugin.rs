@@ -1,7 +1,7 @@
 use super::{
-    http, MemoryOAuthProviderStore, OAuthAuditSink, OAuthProviderBackendKind, OAuthProviderConfig,
-    OAuthProviderError, OAuthProviderService, OAuthProviderStore, OAuthProviderTables,
-    OAuthSubjectSource, SigningKey, SigningKeySet,
+    http, MemoryOAuthProviderStore, OAuthAuditSink, OAuthPageRenderer, OAuthProviderBackendKind,
+    OAuthProviderConfig, OAuthProviderError, OAuthProviderService, OAuthProviderStore,
+    OAuthProviderTables, OAuthSubjectSource, SigningKey, SigningKeySet,
 };
 use crate::auth::{AnonymousPaths, AuthCapability};
 use crate::http_client::HttpClient;
@@ -51,6 +51,7 @@ pub struct OAuthProviderPlugin {
     store: Option<Arc<dyn OAuthProviderStore>>,
     signing_keys: Option<SigningKeySet>,
     audit: Option<Arc<dyn OAuthAuditSink>>,
+    page_renderer: Option<Arc<dyn OAuthPageRenderer>>,
     tables: OAuthProviderTables,
 }
 
@@ -62,6 +63,7 @@ impl OAuthProviderPlugin {
             store: None,
             signing_keys: None,
             audit: None,
+            page_renderer: None,
             tables: OAuthProviderTables::default(),
         }
     }
@@ -84,6 +86,13 @@ impl OAuthProviderPlugin {
     #[must_use]
     pub fn with_audit_sink(mut self, sink: Arc<dyn OAuthAuditSink>) -> Self {
         self.audit = Some(sink);
+        self
+    }
+
+    /// 注入自定义 OAuth 交互页面渲染器。
+    #[must_use]
+    pub fn with_page_renderer(mut self, renderer: Arc<dyn OAuthPageRenderer>) -> Self {
+        self.page_renderer = Some(renderer);
         self
     }
 
@@ -272,6 +281,9 @@ impl Plugin for OAuthProviderPlugin {
         }
         if let Some(sink) = &self.audit {
             service = service.with_audit_sink(Arc::clone(sink));
+        }
+        if let Some(renderer) = &self.page_renderer {
+            service = service.with_page_renderer(Arc::clone(renderer));
         }
         if let Some(http) = ctx.app_state().get::<HttpClient>() {
             service = service.with_http_client((*http).clone());

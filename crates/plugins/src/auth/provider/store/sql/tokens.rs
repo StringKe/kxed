@@ -318,7 +318,7 @@ fn decode_auth_code(row: &QueryResult) -> Result<StoredAuthCode, OAuthProviderEr
     })
 }
 
-fn decode_token(row: &QueryResult) -> Result<StoredToken, OAuthProviderError> {
+pub(super) fn decode_token(row: &QueryResult) -> Result<StoredToken, OAuthProviderError> {
     let raw_kind: String = row.try_get("", "token_kind").map_err(unavailable)?;
     let token_kind = StoredTokenKind::parse(&raw_kind)
         .ok_or_else(|| OAuthProviderError::storage_unavailable("unknown token_kind in database"))?;

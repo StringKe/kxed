@@ -1,9 +1,17 @@
 use super::{next_snowflake_id, opt_ts_val, row_opt_ts, row_ts, ts_val, unavailable};
 use crate::auth::provider::{
-    AccessTokenFormat, OAuthProviderError, OAuthProviderTables, StoredClient, StoredConsent,
+    AccessTokenFormat, OAuthClientType, OAuthProviderError, OAuthProviderTables, StoredClient,
+    StoredConsent,
 };
 use crate::seaorm::sql::statement;
 use sea_orm::{ConnectionTrait, DatabaseConnection, Value};
+
+pub(super) const CLIENT_SELECT_COLS: &str = "client_id, client_name, client_secret_hash, \
+    is_confidential, is_active, skip_consent, access_token_format, redirect_uris_json, \
+    post_logout_redirect_uris_json, grant_types_json, response_types_json, allowed_scopes_json, \
+    audiences_json, backchannel_logout_uri, is_dynamic, client_type, description, logo_uri, \
+    client_uri, policy_uri, allowed_claims_json, allowed_app_roles_json, secrets_json, \
+    last_used_at, created_at";
 
 pub(super) async fn upsert_client(
     db: &DatabaseConnection,
@@ -18,10 +26,15 @@ pub(super) async fn upsert_client(
     let response_json = to_json(&client.response_types)?;
     let scopes_json = to_json(&client.allowed_scopes)?;
     let audiences_json = to_json(&client.audiences)?;
+    let claims_json = to_json(&client.allowed_claims)?;
+    let roles_json = to_json(&client.allowed_app_roles)?;
+    let secrets_json = to_json(&client.secrets)?;
     let format_str = client.access_token_format.map(|fmt| match fmt {
         AccessTokenFormat::Jwt => "jwt".to_owned(),
         AccessTokenFormat::Opaque => "opaque".to_owned(),
     });
+    let client_type_str = client.client_type.as_str().to_owned();
+    let now_ts = crate::auth::provider::crypto::now_unix_secs().unwrap_or(client.created_at);
     let update = statement(
         backend,
         &format!(
@@ -29,7 +42,10 @@ pub(super) async fn upsert_client(
              is_active = ?, skip_consent = ?, access_token_format = ?, redirect_uris_json = ?, \
              post_logout_redirect_uris_json = ?, grant_types_json = ?, response_types_json = ?, \
              allowed_scopes_json = ?, audiences_json = ?, backchannel_logout_uri = ?, \
-             is_dynamic = ?, updated_at = ? WHERE client_id = ?"
+             is_dynamic = ?, client_type = ?, description = ?, logo_uri = ?, client_uri = ?, \
+             policy_uri = ?, allowed_claims_json = ?, allowed_app_roles_json = ?, \
+             secrets_json = ?, last_used_at = ?, deleted_at = NULL, updated_at = ? \
+             WHERE client_id = ?"
         ),
         vec![
             Value::from(client.client_name.clone()),
@@ -46,7 +62,16 @@ pub(super) async fn upsert_client(
             Value::from(audiences_json.clone()),
             Value::from(client.backchannel_logout_uri.clone()),
             Value::from(i16::from(client.is_dynamic)),
-            ts_val(client.created_at),
+            Value::from(client_type_str.clone()),
+            Value::from(client.description.clone()),
+            Value::from(client.logo_uri.clone()),
+            Value::from(client.client_uri.clone()),
+            Value::from(client.policy_uri.clone()),
+            Value::from(claims_json.clone()),
+            Value::from(roles_json.clone()),
+            Value::from(secrets_json.clone()),
+            opt_ts_val(client.last_used_at),
+            ts_val(now_ts),
             Value::from(client.client_id.clone()),
         ],
     );
@@ -61,7 +86,9 @@ pub(super) async fn upsert_client(
              is_active, skip_consent, access_token_format, redirect_uris_json, \
              post_logout_redirect_uris_json, grant_types_json, response_types_json, \
              allowed_scopes_json, audiences_json, backchannel_logout_uri, is_dynamic, \
-             created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+             client_type, description, logo_uri, client_uri, policy_uri, allowed_claims_json, \
+             allowed_app_roles_json, secrets_json, last_used_at, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ),
         vec![
             Value::from(next_snowflake_id()),
@@ -80,8 +107,17 @@ pub(super) async fn upsert_client(
             Value::from(audiences_json),
             Value::from(client.backchannel_logout_uri),
             Value::from(i16::from(client.is_dynamic)),
+            Value::from(client_type_str),
+            Value::from(client.description),
+            Value::from(client.logo_uri),
+            Value::from(client.client_uri),
+            Value::from(client.policy_uri),
+            Value::from(claims_json),
+            Value::from(roles_json),
+            Value::from(secrets_json),
+            opt_ts_val(client.last_used_at),
             ts_val(client.created_at),
-            ts_val(client.created_at),
+            ts_val(now_ts),
         ],
     );
     db.execute_raw(insert).await.map_err(unavailable)?;
@@ -97,13 +133,7 @@ pub(super) async fn find_client(
     let table = &tables.clients;
     let query = statement(
         backend,
-        &format!(
-            "SELECT client_id, client_name, client_secret_hash, is_confidential, is_active, \
-             skip_consent, access_token_format, redirect_uris_json, \
-             post_logout_redirect_uris_json, grant_types_json, response_types_json, \
-             allowed_scopes_json, audiences_json, backchannel_logout_uri, is_dynamic, created_at \
-             FROM {table} WHERE client_id = ? AND deleted_at IS NULL"
-        ),
+        &format!("SELECT {CLIENT_SELECT_COLS} FROM {table} WHERE client_id = ? AND deleted_at IS NULL"),
         vec![Value::from(client_id.to_owned())],
     );
     let Some(row) = db.query_one_raw(query).await.map_err(unavailable)? else {
@@ -121,12 +151,9 @@ pub(super) async fn list_backchannel_logout_clients(
     let query = statement(
         backend,
         &format!(
-            "SELECT client_id, client_name, client_secret_hash, is_confidential, is_active, \
-             skip_consent, access_token_format, redirect_uris_json, \
-             post_logout_redirect_uris_json, grant_types_json, response_types_json, \
-             allowed_scopes_json, audiences_json, backchannel_logout_uri, is_dynamic, created_at \
-             FROM {table} WHERE is_active <> 0 AND backchannel_logout_uri IS NOT NULL \
-             AND backchannel_logout_uri <> '' AND deleted_at IS NULL"
+            "SELECT {CLIENT_SELECT_COLS} FROM {table} WHERE is_active <> 0 \
+             AND backchannel_logout_uri IS NOT NULL AND backchannel_logout_uri <> '' \
+             AND deleted_at IS NULL"
         ),
         vec![],
     );
@@ -138,41 +165,43 @@ pub(super) async fn list_backchannel_logout_clients(
     Ok(out)
 }
 
-fn decode_client(row: &sea_orm::QueryResult) -> Result<StoredClient, OAuthProviderError> {
-    let fmt: Option<String> = row
-        .try_get("", "access_token_format")
-        .map_err(unavailable)?;
+pub(super) fn decode_client(row: &sea_orm::QueryResult) -> Result<StoredClient, OAuthProviderError> {
+    let fmt: Option<String> = row.try_get("", "access_token_format").map_err(unavailable)?;
     let access_token_format = match fmt.as_deref() {
         Some("jwt") => Some(AccessTokenFormat::Jwt),
         Some("opaque") => Some(AccessTokenFormat::Opaque),
         _ => None,
     };
+    let is_confidential = row
+        .try_get::<i16>("", "is_confidential")
+        .map_err(unavailable)?
+        != 0;
+    let raw_type: Option<String> = row.try_get("", "client_type").ok().flatten();
+    let client_type = raw_type
+        .as_deref()
+        .and_then(OAuthClientType::parse)
+        .unwrap_or(if is_confidential {
+            OAuthClientType::Confidential
+        } else {
+            OAuthClientType::Public
+        });
+    let raw_claims: Option<String> = row.try_get("", "allowed_claims_json").ok().flatten();
+    let raw_roles: Option<String> = row.try_get("", "allowed_app_roles_json").ok().flatten();
+    let raw_secrets: Option<String> = row.try_get("", "secrets_json").ok().flatten();
     Ok(StoredClient {
         client_id: row.try_get("", "client_id").map_err(unavailable)?,
         client_name: row.try_get("", "client_name").map_err(unavailable)?,
         client_secret_hash: row.try_get("", "client_secret_hash").map_err(unavailable)?,
-        is_confidential: row
-            .try_get::<i16>("", "is_confidential")
-            .map_err(unavailable)?
-            != 0,
+        is_confidential,
         is_active: row.try_get::<i16>("", "is_active").map_err(unavailable)? != 0,
-        skip_consent: row
-            .try_get::<i16>("", "skip_consent")
-            .map_err(unavailable)?
-            != 0,
+        skip_consent: row.try_get::<i16>("", "skip_consent").map_err(unavailable)? != 0,
         access_token_format,
-        redirect_uris: from_json(
-            &row.try_get::<String>("", "redirect_uris_json")
-                .map_err(unavailable)?,
-        )?,
+        redirect_uris: from_json(&row.try_get::<String>("", "redirect_uris_json").map_err(unavailable)?)?,
         post_logout_redirect_uris: from_json(
             &row.try_get::<String>("", "post_logout_redirect_uris_json")
                 .map_err(unavailable)?,
         )?,
-        grant_types: from_json(
-            &row.try_get::<String>("", "grant_types_json")
-                .map_err(unavailable)?,
-        )?,
+        grant_types: from_json(&row.try_get::<String>("", "grant_types_json").map_err(unavailable)?)?,
         response_types: from_json(
             &row.try_get::<String>("", "response_types_json")
                 .map_err(unavailable)?,
@@ -181,15 +210,19 @@ fn decode_client(row: &sea_orm::QueryResult) -> Result<StoredClient, OAuthProvid
             &row.try_get::<String>("", "allowed_scopes_json")
                 .map_err(unavailable)?,
         )?,
-        audiences: from_json(
-            &row.try_get::<String>("", "audiences_json")
-                .map_err(unavailable)?,
-        )?,
-        backchannel_logout_uri: row
-            .try_get("", "backchannel_logout_uri")
-            .map_err(unavailable)?,
+        audiences: from_json(&row.try_get::<String>("", "audiences_json").map_err(unavailable)?)?,
+        backchannel_logout_uri: row.try_get("", "backchannel_logout_uri").map_err(unavailable)?,
         is_dynamic: row.try_get::<i16>("", "is_dynamic").map_err(unavailable)? != 0,
         created_at: row_ts(row, "created_at")?,
+        client_type,
+        description: row.try_get("", "description").ok().flatten(),
+        logo_uri: row.try_get("", "logo_uri").ok().flatten(),
+        client_uri: row.try_get("", "client_uri").ok().flatten(),
+        policy_uri: row.try_get("", "policy_uri").ok().flatten(),
+        allowed_claims: opt_from_json(raw_claims.as_deref())?,
+        allowed_app_roles: opt_from_json(raw_roles.as_deref())?,
+        secrets: opt_from_json(raw_secrets.as_deref())?,
+        last_used_at: row_opt_ts(row, "last_used_at").unwrap_or(None),
     })
 }
 
@@ -253,10 +286,7 @@ pub(super) async fn find_consent(
             "SELECT subject, client_id, granted_scopes, updated_at, revoked_at \
              FROM {table} WHERE subject = ? AND client_id = ? AND revoked_at IS NULL AND deleted_at IS NULL"
         ),
-        vec![
-            Value::from(subject.to_owned()),
-            Value::from(client_id.to_owned()),
-        ],
+        vec![Value::from(subject.to_owned()), Value::from(client_id.to_owned())],
     );
     let Some(row) = db.query_one_raw(query).await.map_err(unavailable)? else {
         return Ok(None);
@@ -280,4 +310,13 @@ pub(super) fn from_json<T: serde::de::DeserializeOwned>(
 ) -> Result<T, OAuthProviderError> {
     serde_json::from_str(raw)
         .map_err(|err| OAuthProviderError::storage_unavailable(err.to_string()))
+}
+
+fn opt_from_json<T: serde::de::DeserializeOwned + Default>(
+    raw: Option<&str>,
+) -> Result<T, OAuthProviderError> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(text) => from_json(text),
+        None => Ok(T::default()),
+    }
 }

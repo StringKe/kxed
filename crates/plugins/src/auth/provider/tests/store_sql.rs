@@ -212,3 +212,85 @@ async fn broadcast_backchannel_logout_covers_all_active_clients_and_secret_env_f
     .unwrap();
     assert_eq!(loaded.kid(), "rsa-escaped");
 }
+
+#[tokio::test]
+async fn sql_store_evolves_legacy_clients_table_and_preserves_secret_hash() {
+    use sea_orm::{ConnectionTrait, Statement};
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let backend = db.get_database_backend();
+    // 模拟线上已建旧版 16 业务列结构（不含 client_type / secrets_json / last_used_at 等新列）
+    let legacy_ddl = "CREATE TABLE hub_oauth_clients (\
+        id BIGINT NOT NULL PRIMARY KEY, \
+        client_id VARCHAR(128) NOT NULL, \
+        client_name VARCHAR(255) NOT NULL, \
+        client_secret_hash VARCHAR(128) NULL, \
+        is_confidential SMALLINT NOT NULL DEFAULT 0, \
+        is_active SMALLINT NOT NULL DEFAULT 1, \
+        skip_consent SMALLINT NOT NULL DEFAULT 0, \
+        access_token_format VARCHAR(16) NULL, \
+        redirect_uris_json TEXT NOT NULL, \
+        post_logout_redirect_uris_json TEXT NOT NULL, \
+        grant_types_json TEXT NOT NULL, \
+        response_types_json TEXT NOT NULL, \
+        allowed_scopes_json TEXT NOT NULL, \
+        audiences_json TEXT NOT NULL, \
+        backchannel_logout_uri VARCHAR(512) NULL, \
+        is_dynamic SMALLINT NOT NULL DEFAULT 0, \
+        created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), \
+        created_by_id BIGINT NOT NULL DEFAULT 0, \
+        created_by_type VARCHAR(32) NOT NULL DEFAULT '', \
+        updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), \
+        updated_by_id BIGINT NOT NULL DEFAULT 0, \
+        updated_by_type VARCHAR(32) NOT NULL DEFAULT '', \
+        deleted_at TEXT NULL, \
+        deleted_by_id BIGINT NULL, \
+        deleted_by_type VARCHAR(32) NULL)";
+    db.execute_raw(Statement::from_string(backend, legacy_ddl))
+        .await
+        .unwrap();
+    let legacy_hash = crate::auth::provider::crypto::hash_secret("legacy-prod-secret");
+    let insert_legacy = format!(
+        "INSERT INTO hub_oauth_clients (id, client_id, client_name, client_secret_hash, \
+         is_confidential, is_active, skip_consent, access_token_format, redirect_uris_json, \
+         post_logout_redirect_uris_json, grant_types_json, response_types_json, \
+         allowed_scopes_json, audiences_json, backchannel_logout_uri, is_dynamic, \
+         created_at, updated_at) VALUES (1, 'growth', '增长平台', '{legacy_hash}', 1, 1, 1, \
+         'opaque', '[\"https://aa.mipaio.com/sso/callback\"]', '[\"https://aa.mipaio.com/login\"]', \
+         '[\"authorization_code\",\"client_credentials\"]', '[\"code\"]', '[\"openid\",\"profile\"]', \
+         '[]', 'https://aa.mipaio.com/sso/backchannel-logout', 0, \
+         '2026-12-17T00:00:00Z', '2026-12-17T00:00:00Z')"
+    );
+    db.execute_raw(Statement::from_string(backend, insert_legacy))
+        .await
+        .unwrap();
+
+    let tables = OAuthProviderTables::with_prefix("hub").unwrap();
+    let store = Arc::new(SqlOAuthProviderStore::with_tables(
+        db,
+        tables,
+        ActorIdKind::BigInt,
+    ));
+    store.ensure_schema().await.unwrap();
+    store.ensure_schema().await.unwrap();
+
+    let loaded = store.find_client("growth").await.unwrap().unwrap();
+    assert!(loaded.is_confidential);
+    assert!(loaded.is_active);
+    assert_eq!(loaded.effective_secrets().len(), 1);
+    assert_eq!(loaded.effective_secrets()[0].secret_hash, legacy_hash);
+
+    let h = build_harness(
+        Some(Arc::clone(&store) as Arc<dyn OAuthProviderStore>),
+        |cfg| cfg.clients.clear(),
+    )
+    .await;
+    let (status, _, _) = send_form(
+        &h.router,
+        "/oauth2/token",
+        Some(&basic_auth("growth", "legacy-prod-secret")),
+        &[("grant_type", "client_credentials"), ("scope", "profile")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}

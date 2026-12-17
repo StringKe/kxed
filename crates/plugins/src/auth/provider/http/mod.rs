@@ -2,7 +2,7 @@ mod authorize;
 mod device;
 mod oauth;
 
-use super::{OAuthProviderConfig, OAuthProviderError, OAuthProviderService};
+use super::{OAuthPageResponse, OAuthProviderConfig, OAuthProviderError, OAuthProviderService};
 use crate::security::RateQuota;
 use axum::http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, PRAGMA, REFERRER_POLICY,
@@ -181,7 +181,12 @@ pub(super) fn json_public_cache<T: serde::Serialize>(payload: &T) -> Response {
 
 /// 渲染带防点击劫持（`X-Frame-Options: DENY` + `CSP frame-ancestors 'none'`）与 `no-store` 的交互 HTML 页。
 pub(super) fn secure_html_response(status: StatusCode, html: String) -> Response {
-    let mut resp = (status, html).into_response();
+    secure_page_response(status, OAuthPageResponse::html(html))
+}
+
+/// 渲染页面渲染器产出的 HTML 响应并合并可选附加响应头（如语言偏好 Cookie）。
+pub(super) fn secure_page_response(status: StatusCode, page: OAuthPageResponse) -> Response {
+    let mut resp = (status, page.html).into_response();
     let headers = resp.headers_mut();
     headers.insert(
         CONTENT_TYPE,
@@ -193,8 +198,13 @@ pub(super) fn secure_html_response(status: StatusCode, html: String) -> Response
     headers.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(
         CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'; frame-ancestors 'none'; form-action 'self'"),
+        HeaderValue::from_static(
+            "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; form-action 'self'",
+        ),
     );
+    for (name, value) in page.extra_headers {
+        headers.append(name, value);
+    }
     resp
 }
 

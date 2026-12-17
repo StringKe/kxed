@@ -9,6 +9,7 @@ mod redis;
     all(feature = "auth-oauth-provider", feature = "seaorm")
 ))]
 mod sql;
+mod tables;
 
 pub use memory::MemoryOAuthProviderStore;
 #[cfg(any(
@@ -53,6 +54,11 @@ pub use sql::SqlOAuthProviderStore;
     )))
 )]
 pub use sql::{oauth_provider_migrations, oauth_provider_migrations_with_tables};
+pub use tables::{
+    OAuthProviderTables, DEFAULT_OAUTH_AUTH_CODES_TABLE, DEFAULT_OAUTH_CLIENTS_TABLE,
+    DEFAULT_OAUTH_CONSENTS_TABLE, DEFAULT_OAUTH_DEVICE_CODES_TABLE,
+    DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE, DEFAULT_OAUTH_TOKENS_TABLE,
+};
 
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 pub(crate) fn sql_ddl_for_test(
@@ -72,88 +78,6 @@ use std::pin::Pin;
 
 pub type ProviderStoreFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, OAuthProviderError>> + Send + 'a>>;
-
-pub const DEFAULT_OAUTH_CLIENTS_TABLE: &str = "kxed_oauth_clients";
-pub const DEFAULT_OAUTH_AUTH_CODES_TABLE: &str = "kxed_oauth_auth_codes";
-pub const DEFAULT_OAUTH_TOKENS_TABLE: &str = "kxed_oauth_tokens";
-pub const DEFAULT_OAUTH_CONSENTS_TABLE: &str = "kxed_oauth_consents";
-pub const DEFAULT_OAUTH_DEVICE_CODES_TABLE: &str = "kxed_oauth_device_codes";
-pub const DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE: &str = "kxed_oauth_logout_deliveries";
-
-/// SQL 物理表名配置（支持按统一前缀派生，隔离多实例或多租户数据）。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OAuthProviderTables {
-    pub clients: String,
-    pub auth_codes: String,
-    pub tokens: String,
-    pub consents: String,
-    pub device_codes: String,
-    pub logout_deliveries: String,
-}
-
-impl Default for OAuthProviderTables {
-    fn default() -> Self {
-        Self {
-            clients: DEFAULT_OAUTH_CLIENTS_TABLE.to_owned(),
-            auth_codes: DEFAULT_OAUTH_AUTH_CODES_TABLE.to_owned(),
-            tokens: DEFAULT_OAUTH_TOKENS_TABLE.to_owned(),
-            consents: DEFAULT_OAUTH_CONSENTS_TABLE.to_owned(),
-            device_codes: DEFAULT_OAUTH_DEVICE_CODES_TABLE.to_owned(),
-            logout_deliveries: DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE.to_owned(),
-        }
-    }
-}
-
-impl OAuthProviderTables {
-    /// 按统一前缀（如 `"hub"`）派生 6 张物理表名。
-    pub fn with_prefix(prefix: &str) -> Result<Self, OAuthProviderError> {
-        let prefix = prefix.trim().trim_end_matches('_');
-        validate_sql_identifier(prefix)?;
-        let tables = Self {
-            clients: format!("{prefix}_oauth_clients"),
-            auth_codes: format!("{prefix}_oauth_auth_codes"),
-            tokens: format!("{prefix}_oauth_tokens"),
-            consents: format!("{prefix}_oauth_consents"),
-            device_codes: format!("{prefix}_oauth_device_codes"),
-            logout_deliveries: format!("{prefix}_oauth_logout_deliveries"),
-        };
-        tables.validate()?;
-        Ok(tables)
-    }
-
-    /// 校验全部 6 张物理表名是否为安全 ASCII SQL 标识符。
-    pub fn validate(&self) -> Result<(), OAuthProviderError> {
-        for name in [
-            &self.clients,
-            &self.auth_codes,
-            &self.tokens,
-            &self.consents,
-            &self.device_codes,
-            &self.logout_deliveries,
-        ] {
-            validate_sql_identifier(name)?;
-        }
-        Ok(())
-    }
-}
-
-fn validate_sql_identifier(name: &str) -> Result<(), OAuthProviderError> {
-    let valid = !name.is_empty()
-        && name.len() <= 63
-        && name
-            .as_bytes()
-            .first()
-            .is_some_and(|b| b.is_ascii_lowercase())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-    if !valid {
-        return Err(OAuthProviderError::invalid_config(format!(
-            "invalid SQL table identifier: {name:?}"
-        )));
-    }
-    Ok(())
-}
 
 /// 原子消费授权码结果：区分正常单次消费、不存在/已过期与**重放攻击**。
 #[derive(Clone, Debug)]
@@ -200,7 +124,7 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         false
     }
 
-    /// 写入或更新客户端记录（静态配置同步或 RFC 7591 动态注册）。
+    /// 写入或更新客户端记录（静态配置同步、控制台管理或 RFC 7591 动态注册）。
     fn upsert_client<'a>(&'a self, client: StoredClient) -> ProviderStoreFuture<'a, ()>;
 
     /// 按 `client_id` 查找客户端。
@@ -208,6 +132,28 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         &'a self,
         client_id: &'a str,
     ) -> ProviderStoreFuture<'a, Option<StoredClient>>;
+
+    /// 列出全部未删除的客户端（按创建时间倒序）。
+    fn list_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// 删除指定客户端记录（存在返回 `true`）。
+    fn delete_client<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, bool> {
+        let _ = client_id;
+        Box::pin(async { Ok(false) })
+    }
+
+    /// 记录客户端与匹配密钥的最近使用时间。
+    fn touch_client_used<'a>(
+        &'a self,
+        client_id: &'a str,
+        secret_id: Option<&'a str>,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, ()> {
+        let _ = (client_id, secret_id, now);
+        Box::pin(async { Ok(()) })
+    }
 
     /// 列出全部处于活跃状态且配置了 `backchannel_logout_uri` 的客户端（供离职/锁定与单点登出全量广播）。
     fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
@@ -217,7 +163,7 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
     /// 写入一次性授权码（仅存哈希）。
     fn save_auth_code<'a>(&'a self, code: StoredAuthCode) -> ProviderStoreFuture<'a, ()>;
 
-    /// 原子单次消费授权码；二次消费返回 `Replayed` 并由调用方或存储层立即吊销同 `grant_id` 令牌。
+    /// 原子单次消费授权码；二次消费返回 `Replayed` 并立即吊销同 `grant_id` 令牌。
     fn consume_auth_code<'a>(
         &'a self,
         code_hash: &'a str,
@@ -249,7 +195,48 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
     /// 按 `family_id` 吊销整条刷新链及关联访问令牌（Refresh 重放时触发）。
     fn revoke_family<'a>(&'a self, family_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64>;
 
-    /// 查询主体在某会话或全局下仍活跃（或曾经授权过）且配置了 `backchannel_logout_uri` 的客户端 ID 集合。
+    /// 按 `client_id` 立即吊销该客户端签发的全部未撤销令牌。
+    fn revoke_client_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
+        let _ = (client_id, now);
+        Box::pin(async { Ok(0) })
+    }
+
+    /// 按 `client_id` 与 `subject` 立即吊销该员工在此客户端的全部未撤销令牌。
+    fn revoke_client_subject_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        subject: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
+        let _ = (client_id, subject, now);
+        Box::pin(async { Ok(0) })
+    }
+
+    /// 列出指定客户端当前未过期且未吊销的令牌（供控制台授权与令牌管理）。
+    fn list_client_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<StoredToken>> {
+        let _ = (client_id, now);
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// 查询指定客户端下当前拥有活跃令牌或有效同意记录的全部主体集合。
+    fn list_client_active_subjects<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<String>> {
+        let _ = (client_id, now);
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// 查询主体在某会话或全局下仍活跃（或曾经授权过）的客户端 ID 集合。
     fn active_clients_for_subject<'a>(
         &'a self,
         subject: &'a str,
@@ -265,6 +252,36 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         subject: &'a str,
         client_id: &'a str,
     ) -> ProviderStoreFuture<'a, Option<StoredConsent>>;
+
+    /// 列出指定客户端全部有效的用户同意记录。
+    fn list_client_consents<'a>(
+        &'a self,
+        client_id: &'a str,
+    ) -> ProviderStoreFuture<'a, Vec<StoredConsent>> {
+        let _ = client_id;
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// 撤销单个用户对指定客户端的授权同意记录。
+    fn revoke_consent<'a>(
+        &'a self,
+        subject: &'a str,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, bool> {
+        let _ = (subject, client_id, now);
+        Box::pin(async { Ok(false) })
+    }
+
+    /// 撤销指定客户端的全部有效用户同意记录。
+    fn revoke_client_consents<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
+        let _ = (client_id, now);
+        Box::pin(async { Ok(0) })
+    }
 
     /// 写入 RFC 8628 设备授权记录。
     fn save_device_code<'a>(&'a self, device: StoredDeviceCode) -> ProviderStoreFuture<'a, ()>;

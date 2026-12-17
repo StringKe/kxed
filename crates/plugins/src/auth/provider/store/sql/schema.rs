@@ -14,7 +14,9 @@ pub(super) async fn migrate(
     tables.validate()?;
     let probes = [
         format!(
-            "SELECT id, client_id, client_secret_hash, created_at FROM {} WHERE 1 = 0",
+            "SELECT id, client_id, client_secret_hash, client_type, description, logo_uri, \
+             client_uri, policy_uri, allowed_claims_json, allowed_app_roles_json, secrets_json, \
+             last_used_at, created_at FROM {} WHERE 1 = 0",
             tables.clients
         ),
         format!(
@@ -72,7 +74,8 @@ pub(super) async fn ensure_schema(
         connection,
         &create_statements(sql_dialect, tables, actor_id),
     )
-    .await
+    .await?;
+    super::evolve::evolve_schema(connection, sql_dialect, tables).await
 }
 
 /// 生成 6 张表的 DDL：每表带中文表/列注释、标准 9 审计列、UTC `DATETIME(6)` / `TIMESTAMPTZ` 及跨方言索引。
@@ -100,7 +103,12 @@ pub(crate) fn create_statements(
              post_logout_redirect_uris_json TEXT NOT NULL{}, grant_types_json TEXT NOT NULL{}, \
              response_types_json TEXT NOT NULL{}, allowed_scopes_json TEXT NOT NULL{}, \
              audiences_json TEXT NOT NULL{}, backchannel_logout_uri VARCHAR(512) NULL{}, \
-             is_dynamic SMALLINT NOT NULL DEFAULT 0{}, {audit}",
+             is_dynamic SMALLINT NOT NULL DEFAULT 0{}, \
+             client_type VARCHAR(16) NOT NULL DEFAULT 'confidential'{}, \
+             description VARCHAR(1024) NULL{}, logo_uri VARCHAR(512) NULL{}, \
+             client_uri VARCHAR(512) NULL{}, policy_uri VARCHAR(512) NULL{}, \
+             allowed_claims_json TEXT NULL{}, allowed_app_roles_json TEXT NULL{}, \
+             secrets_json TEXT NULL{}, last_used_at {ts} NULL{}, {audit}",
             cc(mysql, "雪花主键"),
             cc(mysql, "客户端唯一标识"),
             cc(mysql, "客户端名称"),
@@ -117,6 +125,15 @@ pub(crate) fn create_statements(
             cc(mysql, "受众 audience 列表 JSON"),
             cc(mysql, "后端登出回调地址"),
             cc(mysql, "是否动态注册"),
+            cc(mysql, "客户端类型 confidential/public/device"),
+            cc(mysql, "应用说明"),
+            cc(mysql, "应用图标地址"),
+            cc(mysql, "应用首页地址"),
+            cc(mysql, "隐私政策地址"),
+            cc(mysql, "允许下发的 claims 白名单 JSON"),
+            cc(mysql, "允许下发的应用角色白名单 JSON"),
+            cc(mysql, "多密钥哈希与宽限期列表 JSON"),
+            cc(mysql, "客户端最近使用时刻 UTC"),
         ),
         &[(true, format!("uk_{}_cid", tables.clients), "client_id")],
     );
@@ -196,6 +213,8 @@ pub(crate) fn create_statements(
             (false, format!("idx_{}_family", tables.tokens), "family_id"),
             (false, format!("idx_{}_grant", tables.tokens), "grant_id"),
             (false, format!("idx_{}_sub", tables.tokens), "subject, sid"),
+            (false, format!("idx_{}_cid", tables.tokens), "client_id"),
+            (false, format!("idx_{}_cid_sub", tables.tokens), "client_id, subject"),
         ],
     );
     push_table(
@@ -213,11 +232,14 @@ pub(crate) fn create_statements(
             cc(mysql, "已同意 scope JSON"),
             cc(mysql, "撤销同意时刻 UTC"),
         ),
-        &[(
-            true,
-            format!("uk_{}_sub_cid", tables.consents),
-            "subject, client_id",
-        )],
+        &[
+            (
+                true,
+                format!("uk_{}_sub_cid", tables.consents),
+                "subject, client_id",
+            ),
+            (false, format!("idx_{}_cid", tables.consents), "client_id"),
+        ],
     );
     push_table(
         &mut stmts,

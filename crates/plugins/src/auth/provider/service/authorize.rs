@@ -35,11 +35,16 @@ pub struct AuthorizeRequest {
     pub max_age: Option<String>,
 }
 
-/// 渲染给浏览器同意页的数据载荷（含一次性签名 CSRF 令牌）。
+/// 渲染给浏览器同意页的数据载荷（含应用元数据与一次性签名 CSRF 令牌）。
 #[derive(Clone, Debug)]
 pub struct ConsentPrompt {
     pub client_id: String,
     pub client_name: String,
+    pub client_description: Option<String>,
+    pub logo_uri: Option<String>,
+    pub client_uri: Option<String>,
+    pub policy_uri: Option<String>,
+    pub subject: String,
     pub scopes: Vec<String>,
     pub csrf_token: String,
 }
@@ -87,7 +92,7 @@ impl OAuthProviderService {
         subject: Option<AuthenticatedSubject>,
     ) -> Result<AuthorizeDecision, OAuthProviderError> {
         let now = now_unix_secs()?;
-        let Some(client) = self.store.find_client(&req.client_id).await? else {
+        let Some(client) = self.get_client(&req.client_id).await? else {
             return Ok(AuthorizeDecision::DirectError {
                 code: OAuthErrorCode::InvalidClient,
                 description: "unknown client_id".to_owned(),
@@ -189,6 +194,7 @@ impl OAuthProviderService {
                     req.state.as_deref(),
                 )));
             }
+            let subject_id = subject.subject.clone();
             let challenge = ConsentChallenge {
                 client_id: client.client_id.clone(),
                 subject: subject.subject,
@@ -206,6 +212,11 @@ impl OAuthProviderService {
             return Ok(AuthorizeDecision::ShowConsent(ConsentPrompt {
                 client_id: client.client_id,
                 client_name: client.client_name,
+                client_description: client.description,
+                logo_uri: client.logo_uri,
+                client_uri: client.client_uri,
+                policy_uri: client.policy_uri,
+                subject: subject_id,
                 scopes,
                 csrf_token,
             }));

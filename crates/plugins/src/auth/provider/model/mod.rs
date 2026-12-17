@@ -1,12 +1,13 @@
+mod client;
 mod wire;
 
+pub use client::{OAuthClientType, StoredClient, StoredClientSecret};
 pub use wire::{
     AuthorizationServerMetadata, DeviceAuthorizationResponse, DynamicClientRegistrationRequest,
     DynamicClientRegistrationResponse, IntrospectionResponse, ProtectedResourceMetadata,
     TokenIssueResponse,
 };
 
-use super::AccessTokenFormat;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -15,53 +16,6 @@ pub const GRANT_REFRESH_TOKEN: &str = "refresh_token";
 pub const GRANT_CLIENT_CREDENTIALS: &str = "client_credentials";
 pub const GRANT_DEVICE_CODE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 pub const BACKCHANNEL_LOGOUT_EVENT: &str = "http://schemas.openid.net/event/backchannel-logout";
-
-/// 持久化的 OAuth 客户端模型（静态与动态注册统一数据结构）。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StoredClient {
-    pub client_id: String,
-    pub client_name: String,
-    pub client_secret_hash: Option<String>,
-    pub is_confidential: bool,
-    pub is_active: bool,
-    pub skip_consent: bool,
-    pub access_token_format: Option<AccessTokenFormat>,
-    pub redirect_uris: Vec<String>,
-    pub post_logout_redirect_uris: Vec<String>,
-    pub grant_types: Vec<String>,
-    pub response_types: Vec<String>,
-    pub allowed_scopes: Vec<String>,
-    pub audiences: Vec<String>,
-    pub backchannel_logout_uri: Option<String>,
-    pub is_dynamic: bool,
-    pub created_at: i64,
-}
-
-impl StoredClient {
-    /// 精确匹配回调 `redirect_uri`（逐字节相等，严禁通配）。
-    pub fn allows_redirect_uri(&self, uri: &str) -> bool {
-        self.redirect_uris.iter().any(|allowed| allowed == uri)
-    }
-
-    /// 精确匹配登出回跳 `post_logout_redirect_uri`。
-    pub fn allows_post_logout_redirect_uri(&self, uri: &str) -> bool {
-        self.post_logout_redirect_uris
-            .iter()
-            .any(|allowed| allowed == uri)
-    }
-
-    /// 检查是否允许指定 `grant_type`。
-    pub fn allows_grant_type(&self, grant: &str) -> bool {
-        self.grant_types.iter().any(|allowed| allowed == grant)
-    }
-
-    /// 检查是否允许指定 `response_type`。
-    pub fn allows_response_type(&self, response_type: &str) -> bool {
-        self.response_types
-            .iter()
-            .any(|allowed| allowed == response_type)
-    }
-}
 
 /// 一次性授权码记录（只存 `code_hash`，不落明文授权码）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

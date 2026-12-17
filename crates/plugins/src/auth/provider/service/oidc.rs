@@ -32,7 +32,9 @@ impl OAuthProviderService {
                     "subject is disabled or no longer active",
                 )
             })?;
-        let filtered = profile.filtered_by_scopes(scopes);
+        let filtered = profile
+            .filtered_by_scopes(scopes)
+            .filtered_by_allowed_claims(&client.allowed_claims);
         let mut claims = match serde_json::to_value(&filtered)
             .map_err(|err| OAuthProviderError::internal(err.to_string()))?
         {
@@ -89,6 +91,16 @@ impl OAuthProviderService {
                     "access token is missing, expired, or revoked",
                 )
             })?;
+        let client = self
+            .get_client(&stored.client_id)
+            .await?
+            .filter(|c| c.is_active)
+            .ok_or_else(|| {
+                OAuthProviderError::protocol(
+                    OAuthErrorCode::InvalidToken,
+                    "client is disabled or unknown",
+                )
+            })?;
         let scopes = parse_scopes(&stored.scope);
         if !scopes.iter().any(|s| s == "openid") {
             return Err(OAuthProviderError::protocol(
@@ -112,6 +124,8 @@ impl OAuthProviderService {
                     "subject is disabled or inactive",
                 )
             })?;
-        Ok(claims.filtered_by_scopes(&scopes))
+        Ok(claims
+            .filtered_by_scopes(&scopes)
+            .filtered_by_allowed_claims(&client.allowed_claims))
     }
 }

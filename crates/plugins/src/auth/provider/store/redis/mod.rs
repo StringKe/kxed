@@ -1,3 +1,4 @@
+mod admin;
 mod ops;
 mod scripts;
 mod tokens;
@@ -11,8 +12,6 @@ use crate::auth::provider::{
     LogoutDeliveryJob, LogoutDeliveryStatus, OAuthProviderError, StoredAuthCode, StoredClient,
     StoredConsent, StoredDeviceCode, StoredToken,
 };
-use crate::redis::fred::prelude::{ClientLike, Expiration, KeysInterface};
-use crate::redis::fred::types::{ClusterHash, CustomCommand};
 use crate::redis::RedisPool;
 
 const DEFAULT_PREFIX: &str = "kxed:oauth_provider";
@@ -63,58 +62,8 @@ impl RedisOAuthProviderStore {
         format!(
             "{}:{{oauth_provider}}:{kind}:{}",
             self.key_prefix,
-            escape_segment(id)
+            scripts::escape_segment(id)
         )
-    }
-
-    pub(super) async fn get_json<T: serde::de::DeserializeOwned>(
-        &self,
-        key: &str,
-    ) -> Result<Option<(String, T)>, OAuthProviderError> {
-        let raw: Option<String> = self.pool.get(key).await.map_err(unavailable)?;
-        let Some(raw) = raw else {
-            return Ok(None);
-        };
-        let value = serde_json::from_str(&raw)
-            .map_err(|err| OAuthProviderError::storage_unavailable(err.to_string()))?;
-        Ok(Some((raw, value)))
-    }
-
-    pub(super) async fn set_json<T: serde::Serialize>(
-        &self,
-        key: &str,
-        value: &T,
-        ttl_secs: Option<i64>,
-    ) -> Result<(), OAuthProviderError> {
-        let raw = serde_json::to_string(value)
-            .map_err(|err| OAuthProviderError::internal(err.to_string()))?;
-        let exp = ttl_secs.map(|s| Expiration::EX(s.max(1)));
-        let _: () = self
-            .pool
-            .set(key, raw, exp, None, false)
-            .await
-            .map_err(unavailable)?;
-        Ok(())
-    }
-
-    pub(super) async fn cas_replace(
-        &self,
-        key: &str,
-        expected: &str,
-        replacement: &str,
-        ttl_secs: i64,
-    ) -> Result<bool, OAuthProviderError> {
-        let command = CustomCommand::new_static("EVAL", ClusterHash::Offset(2), false);
-        let args = vec![
-            scripts::CAS_REPLACE_SCRIPT.to_owned(),
-            "1".to_owned(),
-            key.to_owned(),
-            expected.to_owned(),
-            replacement.to_owned(),
-            ttl_secs.max(1).to_string(),
-        ];
-        let updated: i64 = self.pool.custom(command, args).await.map_err(unavailable)?;
-        Ok(updated == 1)
     }
 }
 
@@ -123,16 +72,30 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
         Box::pin(async move { self.upsert_client_inner(client).await })
     }
 
-    fn find_client<'a>(
-        &'a self,
-        client_id: &'a str,
-    ) -> ProviderStoreFuture<'a, Option<StoredClient>> {
+    fn find_client<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, Option<StoredClient>> {
         Box::pin(async move {
             Ok(self
                 .get_json::<StoredClient>(&self.key("client", client_id))
                 .await?
                 .map(|(_, v)| v))
         })
+    }
+
+    fn list_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
+        Box::pin(async move { self.list_clients_inner().await })
+    }
+
+    fn delete_client<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { self.delete_client_inner(client_id).await })
+    }
+
+    fn touch_client_used<'a>(
+        &'a self,
+        client_id: &'a str,
+        secret_id: Option<&'a str>,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, ()> {
+        Box::pin(async move { self.touch_client_used_inner(client_id, secret_id, now).await })
     }
 
     fn list_backchannel_logout_clients(&self) -> ProviderStoreFuture<'_, Vec<StoredClient>> {
@@ -155,10 +118,7 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
         Box::pin(async move { self.save_token_inner(token).await })
     }
 
-    fn find_token<'a>(
-        &'a self,
-        token_hash: &'a str,
-    ) -> ProviderStoreFuture<'a, Option<StoredToken>> {
+    fn find_token<'a>(&'a self, token_hash: &'a str) -> ProviderStoreFuture<'a, Option<StoredToken>> {
         Box::pin(async move {
             Ok(self
                 .get_json::<StoredToken>(&self.key("tok", token_hash))
@@ -187,6 +147,38 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
         Box::pin(async move { self.revoke_index(&self.key("family", family_id), now).await })
     }
 
+    fn revoke_client_tokens<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move { self.revoke_client_tokens_inner(client_id, now).await })
+    }
+
+    fn revoke_client_subject_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        subject: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move {
+            self.revoke_client_subject_tokens_inner(client_id, subject, now)
+                .await
+        })
+    }
+
+    fn list_client_tokens<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<StoredToken>> {
+        Box::pin(async move { self.list_client_tokens_inner(client_id, now).await })
+    }
+
+    fn list_client_active_subjects<'a>(
+        &'a self,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, Vec<String>> {
+        Box::pin(async move { self.list_client_active_subjects_inner(client_id, now).await })
+    }
+
     fn active_clients_for_subject<'a>(
         &'a self,
         subject: &'a str,
@@ -196,13 +188,7 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
     }
 
     fn save_consent<'a>(&'a self, consent: StoredConsent) -> ProviderStoreFuture<'a, ()> {
-        Box::pin(async move {
-            let key = self.key(
-                "consent",
-                &format!("{}:{}", consent.subject, consent.client_id),
-            );
-            self.set_json(&key, &consent, None).await
-        })
+        Box::pin(async move { self.save_consent_inner(consent).await })
     }
 
     fn find_consent<'a>(
@@ -218,6 +204,23 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
                 .map(|(_, v)| v)
                 .filter(|c| c.revoked_at.is_none()))
         })
+    }
+
+    fn list_client_consents<'a>(&'a self, client_id: &'a str) -> ProviderStoreFuture<'a, Vec<StoredConsent>> {
+        Box::pin(async move { self.list_client_consents_inner(client_id).await })
+    }
+
+    fn revoke_consent<'a>(
+        &'a self,
+        subject: &'a str,
+        client_id: &'a str,
+        now: i64,
+    ) -> ProviderStoreFuture<'a, bool> {
+        Box::pin(async move { self.revoke_consent_inner(subject, client_id, now).await })
+    }
+
+    fn revoke_client_consents<'a>(&'a self, client_id: &'a str, now: i64) -> ProviderStoreFuture<'a, u64> {
+        Box::pin(async move { self.revoke_client_consents_inner(client_id, now).await })
     }
 
     fn save_device_code<'a>(&'a self, device: StoredDeviceCode) -> ProviderStoreFuture<'a, ()> {
@@ -244,24 +247,13 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
     ) -> ProviderStoreFuture<'a, bool> {
         Box::pin(async move {
             self.approve_device_code_inner(
-                user_code_hash,
-                subject,
-                sid,
-                auth_time,
-                acr,
-                amr,
-                tenant,
-                now,
+                user_code_hash, subject, sid, auth_time, acr, amr, tenant, now,
             )
             .await
         })
     }
 
-    fn deny_device_code<'a>(
-        &'a self,
-        user_code_hash: &'a str,
-        now: i64,
-    ) -> ProviderStoreFuture<'a, bool> {
+    fn deny_device_code<'a>(&'a self, user_code_hash: &'a str, now: i64) -> ProviderStoreFuture<'a, bool> {
         Box::pin(async move { self.deny_device_code_inner(user_code_hash, now).await })
     }
 
@@ -277,10 +269,7 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
         })
     }
 
-    fn enqueue_logout_delivery<'a>(
-        &'a self,
-        job: LogoutDeliveryJob,
-    ) -> ProviderStoreFuture<'a, ()> {
+    fn enqueue_logout_delivery<'a>(&'a self, job: LogoutDeliveryJob) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move { self.enqueue_logout_inner(job).await })
     }
 
@@ -309,19 +298,6 @@ impl OAuthProviderStore for RedisOAuthProviderStore {
     fn purge_expired<'a>(&'a self, _before: i64) -> ProviderStoreFuture<'a, u64> {
         Box::pin(async move { Ok(0) })
     }
-}
-
-fn escape_segment(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '%' => out.push_str("%25"),
-            '{' => out.push_str("%7B"),
-            '}' => out.push_str("%7D"),
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 pub(super) fn unavailable(error: crate::redis::fred::error::Error) -> OAuthProviderError {

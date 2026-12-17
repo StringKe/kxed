@@ -1,8 +1,6 @@
 use super::token::JwtAccessTokenClaims;
 use super::OAuthProviderService;
-use crate::auth::provider::crypto::{
-    hash_secret, is_constant_time_eq, now_unix_secs, parse_scopes,
-};
+use crate::auth::provider::crypto::{hash_secret, now_unix_secs, parse_scopes};
 use crate::auth::provider::{
     IntrospectionResponse, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredClient,
     StoredTokenKind,
@@ -107,9 +105,9 @@ impl OAuthProviderService {
                 ));
             }
         };
+        let now = now_unix_secs()?;
         let client = self
-            .store
-            .find_client(&client_id)
+            .get_client(&client_id)
             .await?
             .filter(|c| c.is_active)
             .ok_or_else(|| {
@@ -118,24 +116,30 @@ impl OAuthProviderService {
                     "invalid client credentials",
                 )
             })?;
+        let mut matched_secret_id = None;
         if client.is_confidential || require_confidential {
-            let expected = client.client_secret_hash.as_deref().ok_or_else(|| {
-                OAuthProviderError::protocol(
+            if client.effective_secrets().is_empty() {
+                return Err(OAuthProviderError::protocol(
                     OAuthErrorCode::InvalidClient,
                     "confidential client authentication required",
-                )
-            })?;
+                ));
+            }
             let presented = presented_secret.as_deref().ok_or_else(|| {
                 OAuthProviderError::protocol(OAuthErrorCode::InvalidClient, "missing client_secret")
             })?;
             let actual_hash = hash_secret(presented);
-            if !is_constant_time_eq(&actual_hash, expected) {
+            let Some(secret_id) = client.match_secret(&actual_hash, now) else {
                 return Err(OAuthProviderError::protocol(
                     OAuthErrorCode::InvalidClient,
                     "invalid client credentials",
                 ));
-            }
+            };
+            matched_secret_id = Some(secret_id);
         }
+        let _ = self
+            .store
+            .touch_client_used(&client.client_id, matched_secret_id.as_deref(), now)
+            .await;
         Ok(client)
     }
 
@@ -207,6 +211,13 @@ impl OAuthProviderService {
             return Ok(IntrospectionResponse::default());
         };
         if !stored.is_active(now) {
+            return Ok(IntrospectionResponse::default());
+        }
+        if !self
+            .get_client(&stored.client_id)
+            .await?
+            .is_some_and(|c| c.is_active)
+        {
             return Ok(IntrospectionResponse::default());
         }
         if let Some(sub) = &stored.subject {

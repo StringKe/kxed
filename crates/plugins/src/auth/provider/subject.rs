@@ -124,6 +124,40 @@ impl SubjectClaims {
             extra: self.extra.clone(),
         }
     }
+
+    /// 按客户端允许的 claims 白名单裁剪声明；白名单为空时原样返回，`sub` 始终保留。
+    pub fn filtered_by_allowed_claims(&self, allowed_claims: &[String]) -> Self {
+        if allowed_claims.is_empty() {
+            return self.clone();
+        }
+        let allow = |name: &str| allowed_claims.iter().any(|c| c == name);
+        let mut extra = Map::new();
+        for (k, v) in &self.extra {
+            if allow(k) {
+                extra.insert(k.clone(), v.clone());
+            }
+        }
+        Self {
+            sub: self.sub.clone(),
+            name: allow("name").then(|| self.name.clone()).flatten(),
+            preferred_username: allow("preferred_username")
+                .then(|| self.preferred_username.clone())
+                .flatten(),
+            email: allow("email").then(|| self.email.clone()).flatten(),
+            email_verified: allow("email_verified")
+                .then_some(self.email_verified)
+                .flatten(),
+            phone_number: allow("phone_number")
+                .then(|| self.phone_number.clone())
+                .flatten(),
+            phone_number_verified: allow("phone_number_verified")
+                .then_some(self.phone_number_verified)
+                .flatten(),
+            picture: allow("picture").then(|| self.picture.clone()).flatten(),
+            updated_at: allow("updated_at").then_some(self.updated_at).flatten(),
+            extra,
+        }
+    }
 }
 
 /// 宿主本地登出结果（可返回 `Set-Cookie` 等响应头以清理浏览器会话）。

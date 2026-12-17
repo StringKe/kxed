@@ -121,12 +121,18 @@ pub(crate) fn validate_issuer(issuer: &str, allow_insecure_http: bool) -> Result
     validate_scheme(&parsed, allow_insecure_http, "issuer")
 }
 
-/// 校验单个重定向或回调 URL（禁止 fragment 与相对路径，生产要求 https 或 loopback）。
+/// 校验单个重定向或回调 URL（禁止通配符、fragment 与相对路径，生产要求 https 或 loopback）。
 pub(crate) fn validate_endpoint_uri(
     field: &str,
     uri: &str,
     allow_insecure_http: bool,
 ) -> Result<(), OAuthProviderError> {
+    if uri.contains('*') {
+        return Err(OAuthProviderError::protocol(
+            OAuthErrorCode::InvalidRedirectUri,
+            format!("{field} must not contain wildcards"),
+        ));
+    }
     let parsed = Url::parse(uri).map_err(|_| {
         OAuthProviderError::protocol(
             OAuthErrorCode::InvalidRedirectUri,

@@ -1,7 +1,7 @@
 use super::crypto::now_unix_secs;
 use super::{
     LogoutDeliveryJob, LogoutDeliveryStatus, OAuthAuditKind, OAuthProviderError,
-    OAuthProviderService, BACKCHANNEL_LOGOUT_EVENT,
+    OAuthProviderService, StoredClient, BACKCHANNEL_LOGOUT_EVENT,
 };
 use serde_json::{json, Map, Value};
 
@@ -23,9 +23,11 @@ impl OAuthProviderService {
         let client_ids = self.store.active_clients_for_subject(subject, sid).await?;
         let mut targets = Vec::new();
         for client_id in client_ids {
-            if let Some(client) = self.store.find_client(&client_id).await? {
-                if let Some(uri) = client.backchannel_logout_uri {
-                    targets.push((client.client_id, uri));
+            if let Some(client) = self.get_client(&client_id).await? {
+                if client.is_active {
+                    if let Some(uri) = client.backchannel_logout_uri {
+                        targets.push((client.client_id, uri));
+                    }
                 }
             }
         }
@@ -55,10 +57,12 @@ impl OAuthProviderService {
             if seen.contains(&client_id) {
                 continue;
             }
-            if let Some(client) = self.store.find_client(&client_id).await? {
-                if let Some(uri) = client.backchannel_logout_uri {
-                    if seen.insert(client.client_id.clone()) {
-                        targets.push((client.client_id, uri));
+            if let Some(client) = self.get_client(&client_id).await? {
+                if client.is_active {
+                    if let Some(uri) = client.backchannel_logout_uri {
+                        if seen.insert(client.client_id.clone()) {
+                            targets.push((client.client_id, uri));
+                        }
                     }
                 }
             }
@@ -83,6 +87,42 @@ impl OAuthProviderService {
                 backchannel_logout_uri: uri,
                 subject: subject.to_owned(),
                 sid: sid.map(str::to_owned),
+                extra_claims: extra_claims.clone(),
+                status: LogoutDeliveryStatus::Pending,
+                attempts: 0,
+                next_attempt_at: now,
+                last_error: None,
+            };
+            self.store.enqueue_logout_delivery(job).await?;
+            enqueued += 1;
+        }
+        Ok(enqueued)
+    }
+
+    /// 针对单个客户端的一组受影响主体入队 Back-Channel Logout 任务（用于单客户端授权吊销或客户端停用）。
+    pub(crate) async fn enqueue_client_backchannel_logouts(
+        &self,
+        client: &StoredClient,
+        subjects: &[String],
+        extra_claims: Map<String, Value>,
+        now: i64,
+    ) -> Result<usize, OAuthProviderError> {
+        let Some(uri) = client
+            .backchannel_logout_uri
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(0);
+        };
+        let mut enqueued = 0_usize;
+        for subject in subjects {
+            let job = LogoutDeliveryJob {
+                jti: uuid::Uuid::new_v4().to_string(),
+                client_id: client.client_id.clone(),
+                backchannel_logout_uri: uri.to_owned(),
+                subject: subject.clone(),
+                sid: None,
                 extra_claims: extra_claims.clone(),
                 status: LogoutDeliveryStatus::Pending,
                 attempts: 0,

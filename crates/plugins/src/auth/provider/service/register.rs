@@ -5,8 +5,8 @@ use crate::auth::provider::crypto::{
 };
 use crate::auth::provider::{
     DynamicClientRegistrationRequest, DynamicClientRegistrationResponse, OAuthAuditKind,
-    OAuthErrorCode, OAuthProviderError, StoredClient, GRANT_AUTHORIZATION_CODE,
-    GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    OAuthClientType, OAuthErrorCode, OAuthProviderError, StoredClient, StoredClientSecret,
+    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
 };
 use kxed_core::ExposeSecret;
 
@@ -134,10 +134,23 @@ impl OAuthProviderService {
             .client_name
             .filter(|n| !n.trim().is_empty())
             .unwrap_or_else(|| client_id.clone());
+        let secret_hash = client_secret.as_deref().map(hash_secret);
+        let secrets = match (&client_secret, &secret_hash) {
+            (Some(raw), Some(hash)) => vec![StoredClientSecret {
+                id: generate_token("sec_")?,
+                secret_hash: hash.clone(),
+                prefix: raw.chars().take(12).collect(),
+                created_at: now,
+                expires_at: None,
+                revoked_at: None,
+                last_used_at: None,
+            }],
+            _ => Vec::new(),
+        };
         let stored = StoredClient {
             client_id: client_id.clone(),
             client_name: client_name.clone(),
-            client_secret_hash: client_secret.as_deref().map(hash_secret),
+            client_secret_hash: secret_hash,
             is_confidential,
             is_active: true,
             skip_consent: false,
@@ -151,8 +164,22 @@ impl OAuthProviderService {
             backchannel_logout_uri: req.backchannel_logout_uri,
             is_dynamic: true,
             created_at: now,
+            client_type: if is_confidential {
+                OAuthClientType::Confidential
+            } else {
+                OAuthClientType::Public
+            },
+            description: None,
+            logo_uri: None,
+            client_uri: None,
+            policy_uri: None,
+            allowed_claims: Vec::new(),
+            allowed_app_roles: Vec::new(),
+            secrets,
+            last_used_at: None,
         };
-        self.store.upsert_client(stored).await?;
+        self.store.upsert_client(stored.clone()).await?;
+        self.client_cache.put(&client_id, Some(stored));
         self.emit_audit(
             self.audit_event(OAuthAuditKind::ClientRegistered, now)
                 .with_client_id(client_id.clone()),

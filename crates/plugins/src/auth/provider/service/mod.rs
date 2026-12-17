@@ -1,4 +1,8 @@
 mod authorize;
+mod client_admin;
+mod client_cache;
+mod client_grants;
+mod client_validate;
 mod consent;
 mod device;
 mod issue;
@@ -10,18 +14,21 @@ mod register;
 mod token;
 
 pub use authorize::{AuthorizeDecision, AuthorizeRequest, ConsentDecision, ConsentPrompt};
+pub use client_admin::{CreateClientInput, CreatedClientResult, UpdateClientInput};
+pub use client_grants::{RevokeGrantResult, RotatedClientSecret};
 pub use device::{DeviceAuthorizeRequest, DeviceVerifyOutcome};
 pub use logout::{LogoutRequest, LogoutResolution};
 pub use manage::{ClientCredentials, IntrospectRequest, RevokeRequest};
 pub use token::TokenRequest;
 
+use self::client_cache::ClientCache;
 use super::crypto::{hash_secret, now_unix_secs};
 use super::{
-    AuthorizationServerMetadata, JwkDocument, OAuthAuditEvent, OAuthAuditKind, OAuthAuditSink,
-    OAuthProviderConfig, OAuthProviderError, OAuthProviderStore, OAuthSubjectSource,
-    ProtectedResourceMetadata, SigningKeySet, StaticClientConfig, StoredClient,
-    TracingOAuthAuditSink, GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE,
-    GRANT_REFRESH_TOKEN,
+    AuthorizationServerMetadata, DefaultOAuthPageRenderer, JwkDocument, OAuthAuditEvent,
+    OAuthAuditKind, OAuthAuditSink, OAuthClientType, OAuthPageRenderer, OAuthProviderConfig,
+    OAuthProviderError, OAuthProviderStore, OAuthSubjectSource, ProtectedResourceMetadata,
+    SigningKeySet, StaticClientConfig, StoredClient, StoredClientSecret, TracingOAuthAuditSink,
+    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
 };
 use crate::http_client::HttpClient;
 use crate::security::RateLimiter;
@@ -37,6 +44,8 @@ pub struct OAuthProviderService {
     pub(crate) store: Arc<dyn OAuthProviderStore>,
     pub(crate) subjects: Arc<dyn OAuthSubjectSource>,
     pub(crate) audit: Arc<dyn OAuthAuditSink>,
+    pub(crate) page_renderer: Arc<dyn OAuthPageRenderer>,
+    pub(crate) client_cache: Arc<ClientCache>,
     pub(crate) csrf_secret: Arc<Zeroizing<[u8; 32]>>,
     pub(crate) http: Option<HttpClient>,
     pub(crate) rate_limiter: Option<RateLimiter>,
@@ -67,6 +76,8 @@ impl OAuthProviderService {
             store,
             subjects,
             audit: Arc::new(TracingOAuthAuditSink),
+            page_renderer: Arc::new(DefaultOAuthPageRenderer),
+            client_cache: Arc::new(ClientCache::default()),
             csrf_secret: Arc::new(Zeroizing::new(csrf_bytes)),
             http: None,
             rate_limiter: None,
@@ -78,6 +89,18 @@ impl OAuthProviderService {
     pub fn with_audit_sink(mut self, sink: Arc<dyn OAuthAuditSink>) -> Self {
         self.audit = sink;
         self
+    }
+
+    /// 注入自定义 OAuth 交互页面渲染器（同意屏、登出确认页、错误页）。
+    #[must_use]
+    pub fn with_page_renderer(mut self, renderer: Arc<dyn OAuthPageRenderer>) -> Self {
+        self.page_renderer = renderer;
+        self
+    }
+
+    /// 读取当前页面渲染器。
+    pub fn page_renderer(&self) -> &Arc<dyn OAuthPageRenderer> {
+        &self.page_renderer
     }
 
     /// 注入 HTTP 客户端（用于 Back-Channel Logout 1.0 外发投递）。
@@ -106,7 +129,9 @@ impl OAuthProviderService {
         let now = now_unix_secs()?;
         for static_client in &self.config.clients {
             let record = static_client_to_stored(static_client, now);
-            self.store.upsert_client(record).await?;
+            let cid = record.client_id.clone();
+            self.store.upsert_client(record.clone()).await?;
+            self.client_cache.put(&cid, Some(record));
         }
         Ok(())
     }
@@ -252,6 +277,20 @@ fn static_client_to_stored(cfg: &StaticClientConfig, now: i64) -> StoredClient {
     } else {
         (false, None, true)
     };
+    let secrets = client_secret_hash
+        .as_ref()
+        .map(|hash| {
+            vec![StoredClientSecret {
+                id: "static".to_owned(),
+                secret_hash: hash.clone(),
+                prefix: "static".to_owned(),
+                created_at: now,
+                expires_at: None,
+                revoked_at: None,
+                last_used_at: None,
+            }]
+        })
+        .unwrap_or_default();
     StoredClient {
         client_id: cfg.client_id.clone(),
         client_name: cfg
@@ -272,5 +311,18 @@ fn static_client_to_stored(cfg: &StaticClientConfig, now: i64) -> StoredClient {
         backchannel_logout_uri: cfg.backchannel_logout_uri.clone(),
         is_dynamic: false,
         created_at: now,
+        client_type: if is_confidential {
+            OAuthClientType::Confidential
+        } else {
+            OAuthClientType::Public
+        },
+        description: None,
+        logo_uri: None,
+        client_uri: None,
+        policy_uri: None,
+        allowed_claims: Vec::new(),
+        allowed_app_roles: Vec::new(),
+        secrets,
+        last_used_at: None,
     }
 }
