@@ -138,12 +138,17 @@ impl PanelLayout {
                             if let Some((url, label)) = launcher_ref {
                                 Self::render_sidebar_launcher_link(url, label, s);
                             }
-                            if !footer_html_ref.is_empty() {
+                            // 下游页尾可能是裸文本；包一层元素，CSS 的「只剩启动器链接」判断才不会把它一起藏掉。
+                            if !footer_html_ref.is_empty() || hook_footer_ref.is_some() {
+                                s.buf.push_raw("<div class=\"kxed-panel-sidebar-footer-content\">");
                                 s.buf.push_raw(footer_html_ref);
+                                if let Some((hook_html, _)) = hook_footer_ref {
+                                    s.buf.push_raw(hook_html);
+                                }
+                                s.buf.push_raw("</div>");
                             }
                             s.assets.extend_assets(footer_assets_ref);
-                            if let Some((hook_html, hook_assets)) = hook_footer_ref {
-                                s.buf.push_raw(hook_html);
+                            if let Some((_, hook_assets)) = hook_footer_ref {
                                 s.assets.extend_assets(hook_assets);
                             }
                         })}

@@ -425,6 +425,7 @@
 
 ### 修复
 
+- **侧栏页尾传裸文本时桌面宽度整块不显示（`kxed-livecell`：`sdui::panel`）**。`sidebar_footer(SchemaNode::view("..."))` 渲染出的裸文本不算元素，CSS 判断「页尾只有启动器链接」时把它连同页尾一起藏掉。下游页尾内容现在包在 `.kxed-panel-sidebar-footer-content` 里，桌面宽度与窄屏抽屉都显示，启动器链接位置不变。
 - **点菜单项时被点项闪一下禁用灰与禁止光标，菜单不淡出直接消失（`kxed-livecell`：`assets`、`browser`）**。点击后 runtime 立即给菜单项写的忙碌 `aria-disabled` 不再套用菜单禁用样式，往返超过忙碌延时才显示加载态，与按钮一致；服务端重绘时 morph 保留 Alpine 进出场正在挂着的 `x-transition` class，菜单照常淡出收起。
 - **点菜单项后菜单面板在收起前跳到页面下方（`kxed-livecell`：`browser`）**。点菜单项触发的服务端重绘会删掉 runtime 写入的浮层定位属性（`data-kxed-floating` 等），却留着内联坐标，面板退回 CSS 锚点定位后把坐标叠在锚点区域上，收起动画里闪到触发键下方几百像素处。morph 现在保留这组只由 runtime 写入的定位属性，面板留在原位收起。
 - **Livecell 侧栏导航区被压矮时自己滚动，当前项滚进导航区可视范围（`kxed-livecell`：`assets`、`browser`）**。视口很矮时（如高 130px），侧栏导航区 `.kxed-panel-sidebar-body` 被压到比内容矮，内容溢出到导航区之外，由整个侧栏一起滚动：当前项虽在屏内，却落在导航区自己的范围之外，有页尾时还会压在页尾上。现在导航区自己滚动，页头页尾留在原位；加载、窗口缩矮与站内导航后只滚导航区把当前项滚进可视范围，整页不滚。
