@@ -30,6 +30,7 @@ mod relations;
 mod remount;
 mod return_context;
 mod row_links;
+mod row_more_menu;
 mod states;
 pub(crate) mod support;
 mod toolbar_actions;
