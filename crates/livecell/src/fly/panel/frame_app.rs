@@ -94,7 +94,7 @@ impl PanelFrame {
                 {
                     layout = layout.app_launcher(
                         launcher_url,
-                        crate::fly::i18n::text(ctx, "fly-app-launcher", &[]),
+                        crate::fly::i18n::text(ctx, "fly-workspace", &[]),
                     );
                 }
                 if let Some(sub_navigation) = sub_navigation {

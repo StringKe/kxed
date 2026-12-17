@@ -188,7 +188,7 @@ fn render_launcher_footer<'a>(
     if url.is_empty() || !crate::sdui::url::is_safe_href(url) {
         return None;
     }
-    let label = i18n::text(ctx, "fly-app-launcher-open", &[]);
+    let label = i18n::text(ctx, "fly-workspace-open", &[]);
     Some(view! {
         <div class="kxed-fly-app-switcher-footer">
             <a
@@ -197,7 +197,7 @@ fn render_launcher_footer<'a>(
                 data-livecell-external="true"
             >
                 <span class="kxed-fly-app-switcher-launcher-icon" aria-hidden="true">
-                    {icons::app_launcher()}
+                    {icons::home()}
                 </span>
                 <span class="kxed-fly-app-switcher-launcher-label">{&label}</span>
                 <span class="kxed-fly-app-switcher-launcher-arrow" aria-hidden="true">{icons::arrow_right()}</span>

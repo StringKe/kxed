@@ -79,7 +79,7 @@ impl PanelLayout {
         self
     }
 
-    /// 顶栏最左端的应用启动器 9-dot 入口（透传给内置 `AppLayout`，同时在窄屏抽屉底部展示快捷入口）。
+    /// 顶栏最左端回到工作台（应用总入口）的主页图标入口（透传给内置 `AppLayout`，同时在窄屏抽屉底部展示快捷入口）。
     pub fn app_launcher(
         mut self,
         url: impl IntoClosure<String>,

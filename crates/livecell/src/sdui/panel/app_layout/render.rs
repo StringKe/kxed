@@ -221,7 +221,7 @@ impl AppLayout {
                 title={label}
                 data-livecell-external="true"
             >
-                {crate::sdui::icons::app_launcher()}
+                {crate::sdui::icons::home()}
             </a>
         }
         .render_to(sink);

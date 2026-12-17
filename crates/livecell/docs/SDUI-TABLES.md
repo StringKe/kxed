@@ -242,6 +242,8 @@ impl RecordSource for Users {
 
 `TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。
 
+**布局选用规则**：筛选条件超过 3 个，或查询的是大表（每次查询代价高，不宜改一个控件就重查）时用 `FiltersLayout::Query`，改动先成草稿，点「查询」才提交；其余用默认的 `FiltersLayout::Panel`，控件一改就生效。
+
 - **预设筛选器**
   - `SelectFilter`（原生单选、`multiple()` 多选，或 `searchable()` 启用下拉内搜索框，可搜索单选在有值时显示清除键回到「全部」，`without_empty()` 时不显示；`options_async(...)` 与同字段名 `FilterField::select` 共享 `$async_filter_options` 缓存）、`TernaryFilter`（是/否/全部）。
   - `TextFilter`：支持精确 `exact()`（默认，URL 键 `<键>`）、前缀 `prefix()`（`<键>_prefix`，可走前缀索引）与包含 `contains()`（`<键>_contains`），面板内按回车或 change 提交。`rule(Rule)`、`rules([..])` 把规则下发给浏览器，面板没有 form 外壳也会在输入框下提示错误；筛选值照常回传，服务端 `TableQuery` 的筛选值不走 `Rule`，不会据此拒绝请求。

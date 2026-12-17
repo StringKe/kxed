@@ -216,7 +216,7 @@ impl Shell<'_> {
         if let Some(url) = launcher_url.as_deref() {
             layout = layout.app_launcher(
                 url.to_owned(),
-                crate::fly::i18n::text(ctx, "fly-app-launcher", &[]),
+                crate::fly::i18n::text(ctx, "fly-workspace", &[]),
             );
         }
         if let Some(switcher) = crate::fly::panel::apps::render(
