@@ -1,7 +1,9 @@
 //! 一行浮层筛选标签。标签显示字段名与已生效值的摘要，浮层里的控件绑到草稿，「应用」提交；单项清除与全部清除是可分享、可回退的导航链接。
 //! 浮层开合与焦点是 Alpine 局部状态，与 Popover 一致，服务端只预先渲染内容。
 
-use super::{filter_light_style, write_field, write_submit_button, FilterArea};
+use super::{
+    filter_advanced_style, filter_light_style, modal, write_field, write_submit_button, FilterArea,
+};
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::TableFilter;
@@ -11,11 +13,14 @@ const PANEL_REF: &str = "kxedLightPanel";
 const TRIGGER_REF: &str = "kxedLightTrigger";
 
 pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
-    if area.filters.is_empty() {
+    if area.filters.is_empty() && !area.show_advanced_modal() {
         return false;
     }
     crate::sdui::bundles::push_sdui_components(sink);
     push_style(sink, filter_light_style());
+    if area.show_advanced_modal() {
+        push_style(sink, filter_advanced_style());
+    }
     let bar_id = area.id("light-filter-bar");
     let open = area.state.is_filters_open();
     let folding = area.has_explicit_advanced();
@@ -36,6 +41,10 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
         }
         if folding {
             write_toggle(area, &bar_id, open, s);
+        }
+        // `advanced_modal` 的规则构造器与查询卡同一个弹窗入口，排在筛选标签之后。
+        if let Some(builder) = area.builder {
+            modal::render(area, builder, s);
         }
         if active {
             let clear_attrs = AttrBag::new()

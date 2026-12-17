@@ -267,6 +267,31 @@ async fn bar_layout_renders_basic_bar_drawer_builder_and_active_chips() {
     );
 }
 
+/// Light 布局同样给 `advanced_filter_modal` 渲染弹窗入口，规则构造器不会因为换了布局而用不到。
+#[tokio::test]
+async fn light_layout_renders_the_advanced_modal_trigger() {
+    let make = |state: &TableState| {
+        Table::make(state)
+            .column(TextColumn::make("name"))
+            .filter(TextFilter::make("name").label("Name"))
+            .advanced_filter_modal(sample_builder())
+            .filters_layout(FiltersLayout::Light)
+    };
+    let init = TableState::new("orders", Arc::new(MemoryRecords::new(sample_rows())));
+    let cap = make(&init).capabilities();
+    let mut state = init.declare(cap);
+    state.read_location("/orders", None);
+    state.load().await;
+    let ctx = Render::empty();
+    let html = strip_kx_anchors(&make(&state).render_schema_to_string(&ctx.ctx()));
+    assert!(html.contains("class=\"kxed-light-filter\""), "{html}");
+    assert!(
+        html.contains("kxed-query-filter-advanced-trigger"),
+        "{html}"
+    );
+    assert!(html.contains("class=\"kxed-filter-modal\""), "{html}");
+}
+
 #[tokio::test]
 async fn query_layout_hides_mode_switch_and_supports_advanced_modal_and_standalone_bar_filter() {
     let make_plain_query = |state: &TableState| {
