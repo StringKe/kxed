@@ -39,4 +39,4 @@
 
 [Livecell](../../crates/livecell/docs/LIVECELL.md) 在服务端保存页面状态，向浏览器发送局部更新。[SDUI](../../crates/livecell/docs/SDUI.md) 提供表单和表格等组件。[Fly](../../crates/livecell/docs/FLY.md) 用这些组件构建管理后台。
 
-[文档首页](../README.md) · [Cedar 授权设计](AUTHZ-CEDAR-REDESIGN.md) · [原型实测](AUTHZ-CEDAR-PROTOTYPE.md) · [OAuth 2.1 / OIDC 服务端设计](OAUTH-PROVIDER.md)
+[文档首页](../README.md) · [Cedar 授权设计](AUTHZ-CEDAR-REDESIGN.md) · [多站点授权清单设计](AUTHZ-MULTI-SITE-MANIFEST.md) · [原型实测](AUTHZ-CEDAR-PROTOTYPE.md) · [OAuth 2.1 / OIDC 服务端设计](OAUTH-PROVIDER.md)
