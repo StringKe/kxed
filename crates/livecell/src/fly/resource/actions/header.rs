@@ -62,8 +62,16 @@ impl ActionState {
         }
         let actions = self.page_actions(record, &eval_ctx, projection.clone(), toolbar);
         let empty = ClosureCtx::empty();
+        let (pinned, actions): (Vec<_>, Vec<_>) =
+            actions.into_iter().partition(|(in_menu, _)| *in_menu);
+        let (pinned_normal, pinned_danger): (Vec<HeaderControl>, Vec<HeaderControl>) = pinned
+            .into_iter()
+            .map(|(_, control)| control)
+            .partition(|control| !control.is_danger(&empty));
+        let has_pinned = !pinned_normal.is_empty() || !pinned_danger.is_empty();
         let (normal_actions, danger_actions): (Vec<HeaderControl>, Vec<HeaderControl>) = actions
             .into_iter()
+            .map(|(_, control)| control)
             .partition(|control| !control.is_danger(&empty));
         let primary = header.primary.map(Link::button);
         let toggle = header.toggle.map(Link::button);
@@ -73,12 +81,17 @@ impl ActionState {
             + usize::from(toggle.is_some())
             + usize::from(header.delete.is_some());
         let mut nodes: Vec<SchemaNode> = Vec::new();
-        if count <= HEADER_ACTION_LIMIT {
+        // `in_more_menu` 的动作总在「More」里，触发键先占一个名额，其余照常平铺。
+        if count + usize::from(has_pinned) <= HEADER_ACTION_LIMIT {
             nodes.extend(primary.map(SchemaNode::component));
             nodes.extend(toggle.map(SchemaNode::component));
             nodes.extend(normal_actions.into_iter().map(SchemaNode::component));
             nodes.extend(danger_actions.into_iter().map(SchemaNode::component));
             nodes.extend(header.delete.map(SchemaNode::component));
+            if has_pinned {
+                let menu = more_menu(menu_key, pinned_normal, pinned_danger, None, &eval_ctx);
+                nodes.push(with_record(menu, projection));
+            }
             return nodes;
         }
         let mut slots = HEADER_ACTION_LIMIT - 1;
@@ -93,38 +106,10 @@ impl ActionState {
                 .take(slots)
                 .map(SchemaNode::component),
         );
-        let remaining_normal: Vec<HeaderControl> = normal_actions.collect();
-        let has_normal_in_menu = !remaining_normal.is_empty();
-        let mut menu = Menu::make(crate::fly::i18n::msg("fly-more"))
-            .key(menu_key)
-            .variant_default()
-            .icon(crate::sdui::icons::chevron_down())
-            .icon_after()
-            .items(
-                remaining_normal
-                    .into_iter()
-                    .map(|control| control.into_menu_item(&eval_ctx)),
-            );
-        if !danger_actions.is_empty() || header.delete.is_some() {
-            if has_normal_in_menu {
-                menu = menu.divider();
-            }
-            menu = menu.items(
-                danger_actions
-                    .into_iter()
-                    .map(|control| control.into_menu_item(&eval_ctx).danger()),
-            );
-            if let Some(delete) = header.delete {
-                menu = menu.item(MenuItem::action(delete).danger());
-            }
-        }
-        nodes.push(match projection {
-            Some(record) => SchemaNode::component(WithRecord {
-                inner: menu,
-                record,
-            }),
-            None => SchemaNode::component(menu),
-        });
+        let normal: Vec<HeaderControl> = normal_actions.chain(pinned_normal).collect();
+        let danger: Vec<HeaderControl> = danger_actions.into_iter().chain(pinned_danger).collect();
+        let menu = more_menu(menu_key, normal, danger, header.delete, &eval_ctx);
+        nodes.push(with_record(menu, projection));
         nodes
     }
 
@@ -134,7 +119,7 @@ impl ActionState {
         eval_ctx: &ClosureCtx<'_>,
         projection: Option<Arc<Value>>,
         toolbar: bool,
-    ) -> Vec<HeaderControl> {
+    ) -> Vec<(bool, HeaderControl)> {
         let mut bound = Vec::new();
         for action in &self.actions {
             if action.in_toolbar != toolbar {
@@ -168,11 +153,57 @@ impl ActionState {
             let record_arc = (action.scope == ActionScope::Record)
                 .then(|| projection.clone())
                 .flatten();
-            bound.push(build_header_control(
-                action, method, key, arguments, record_arc,
-            ));
+            let control = build_header_control(action, method, key, arguments, record_arc);
+            bound.push((action.in_more_menu, control));
         }
         bound
+    }
+}
+
+/// 「More」菜单：普通动作在前，风险动作与删除在后并用分隔线隔开。
+fn more_menu(
+    key: &str,
+    normal: Vec<HeaderControl>,
+    danger: Vec<HeaderControl>,
+    delete: Option<Action>,
+    ctx: &ClosureCtx<'_>,
+) -> Menu {
+    let has_normal = !normal.is_empty();
+    let mut menu = Menu::make(crate::fly::i18n::msg("fly-more"))
+        .key(key)
+        .variant_default()
+        .icon(crate::sdui::icons::chevron_down())
+        .icon_after()
+        .items(
+            normal
+                .into_iter()
+                .map(|control| control.into_menu_item(ctx)),
+        );
+    if danger.is_empty() && delete.is_none() {
+        return menu;
+    }
+    if has_normal {
+        menu = menu.divider();
+    }
+    menu = menu.items(
+        danger
+            .into_iter()
+            .map(|control| control.into_menu_item(ctx).danger()),
+    );
+    if let Some(delete) = delete {
+        menu = menu.item(MenuItem::action(delete).danger());
+    }
+    menu
+}
+
+/// Record 动作的弹窗经 `ClosureCtx::record` 读投影，菜单要带着记录渲染。
+fn with_record(menu: Menu, projection: Option<Arc<Value>>) -> SchemaNode {
+    match projection {
+        Some(record) => SchemaNode::component(WithRecord {
+            inner: menu,
+            record,
+        }),
+        None => SchemaNode::component(menu),
     }
 }
 

@@ -1,4 +1,4 @@
-//! `in_more_menu` 的 Record 动作：列表行内始终收进「More」，未标记的动作照常平铺。
+//! `in_more_menu` 的 Record 动作：列表行内与详情页头都始终收进「More」，未标记的动作照常平铺。
 
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::resource::{
@@ -93,4 +93,26 @@ async fn in_more_menu_actions_always_fold_and_the_rest_stay_inline() {
         assert!(!inline.contains(label), "{label} inline: {row}");
     }
     assert_eq!(menu.matches("role=\"menuitem\"").count(), 2, "{row}");
+}
+
+#[tokio::test]
+async fn in_more_menu_actions_also_fold_in_the_view_page_header() {
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(AllowAll))
+        .resource(Apps)
+        .register(&runtime)
+        .expect("register panel");
+    let page = runtime
+        .test("/admin/app/1", Viewer::authenticated("alice"))
+        .await
+        .expect("mount");
+    let html = crate::fly::strip_kx_anchors(page.html());
+    let panel = html.find("kxed-menu-panel").expect("header More menu");
+    let (inline, menu) = html.split_at(panel);
+    assert!(inline.contains(">Retire"), "{html}");
+    assert!(!menu.contains(">Retire"), "{html}");
+    for label in [">Enable", ">Disable"] {
+        assert!(menu.contains(label), "{label} not in menu: {html}");
+        assert!(!inline.contains(label), "{label} inline: {html}");
+    }
 }

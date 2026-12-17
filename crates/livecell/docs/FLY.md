@@ -812,7 +812,7 @@ Select::make("role").options_with(|ctx| {
 - **列表行尾（`Table::fixed_actions`）**
   - 当整行点击默认去详情页（`RecordTarget::View`）时，依次排列「查看」->「编辑」-> `ResourceContract::row_links()` 导航链接（与「查看」同为灰色 subtle 按钮）-> 剩余已授权 `Record` 动作 -> 内置删除（Modal 确认）。
   - 超出 3 个或除删除外已有 2 个以上操作时，多余项与删除自动收进 `More` 下拉菜单（窄屏卡片视图下删除始终收进 `More`。`Table::row_action` 自定义控件不计入名额。全表无任何可用行操作时自动隐藏操作列）。
-  - 标了 `ResourceAction::in_more_menu()` 的 `Record` 动作在行内始终收进 `More`，不占平铺名额（「More」触发键占一格）；详情与编辑页头照常排列。
+  - 标了 `ResourceAction::in_more_menu()` 的 `Record` 动作在行内始终收进 `More`，不占平铺名额（「More」触发键占一格）；详情与编辑页头同样把它收进 `More`，风险动作仍排在分隔线之后。
   - 两个阈值用 `ListPage::row_action_layout(RowActionLayout { inline_limit, fold_delete_from })` 调整，默认 `3` 与 `2`。要整列布局一致时，把 `fold_delete_from` 设成 `usize::MAX` 让删除始终平铺，或设成 `0` 让它始终收进 `More`。
 - **页面头部** 依次排列主按钮（新建或编辑）-> 已授权 `Page` / `Record` 动作 -> 删除。超出 3 个时多余动作与删除（`MenuItem::action`，Modal 确认）收进页头 `More` 菜单（`ResourcePage::action` 追加的控件不计入名额）。
 
