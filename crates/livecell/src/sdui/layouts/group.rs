@@ -4,9 +4,10 @@
 use super::builders::layout_visibility_builders;
 use super::span::{layouts_style, span_declarations, style_attribute};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoSchema,
-    Schema, SchemaSource, Size,
+    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
+    IntoSchema, Schema, SchemaSource, Size,
 };
+use crate::sdui::widgets::css_length;
 use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr};
 
 /// 主轴上的排布，对应 CSS `justify-content`。
@@ -106,6 +107,7 @@ macro_rules! flex_layout {
                 kind: ElementKind,
                 declarations: Vec<String>,
                 grow: bool,
+                title: Option<String>,
                 ctx: &ClosureCtx<'_>,
                 sink: &mut RenderSink<'_>,
             ) {
@@ -118,7 +120,7 @@ macro_rules! flex_layout {
                     self.schema.get(ctx).render(ctx, s);
                 });
                 crate::view! {
-                    <div class={kind.default_classes()} style=style data-grow=grow>{body}</div>
+                    <div class={kind.default_classes()} style=style title=title.as_deref() data-grow=grow>{body}</div>
                 }
                 .render_to(sink);
                 push_style(sink, layouts_style());
@@ -145,6 +147,8 @@ pub struct Group {
     align: Option<FlexAlign>,
     nowrap: bool,
     grow: bool,
+    title: Option<Closure<String>>,
+    max_width: Option<String>,
 }
 
 impl Group {
@@ -159,7 +163,22 @@ impl Group {
             align: None,
             nowrap: false,
             grow: false,
+            title: None,
+            max_width: None,
         }
+    }
+
+    /// 悬停说明，输出为外层 `<div>` 的 `title` 属性。
+    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
+        self.title = Some(title.into_closure());
+        self
+    }
+
+    /// 最大宽度，写成 CSS 长度（如 `24rem`），只放行数字加单位，其余取值被忽略。
+    pub fn max_width(mut self, width: impl Into<String>) -> Self {
+        let width = width.into();
+        self.max_width = css_length(&width).map(str::to_owned);
+        self
     }
 
     /// 不换行，放不下时子组件按 flex 规则收缩。
@@ -179,7 +198,18 @@ impl Group {
         if self.nowrap {
             declarations.push("--kxed-group-wrap:nowrap".to_string());
         }
-        self.render_box(ElementKind::GROUP, declarations, self.grow, ctx, sink);
+        if let Some(width) = &self.max_width {
+            declarations.push(format!("max-width:{width}"));
+        }
+        let title = self.title.as_ref().map(|title| title.get(ctx));
+        self.render_box(
+            ElementKind::GROUP,
+            declarations,
+            self.grow,
+            title,
+            ctx,
+            sink,
+        );
     }
 }
 
@@ -211,7 +241,7 @@ impl Stack {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let declarations = self.declarations("kxed-stack", ctx);
-        self.render_box(ElementKind::STACK, declarations, false, ctx, sink);
+        self.render_box(ElementKind::STACK, declarations, false, None, ctx, sink);
     }
 }
 

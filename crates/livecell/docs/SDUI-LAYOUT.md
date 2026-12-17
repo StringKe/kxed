@@ -94,7 +94,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | `NavigationBadge` | 支持同步计数，或调 `deferred()` 后通过 `navigation_badge_target`、`navigation_badge_html`、`navigation_badge_name_target`、`navigation_badge_name_html` 异步 morph 推送 |
 | `Breadcrumb` / `SubNavigation` | `Breadcrumb::from_navigation` 自动提取路径（超 5 段折叠中间层至 Tooltip，`link_at` 可改写链接）。`SubNavigation` 在内容区顶部渲染二级页签导航 |
 | `GlobalSearch` | `GlobalSearchState`（`MAX_SEARCH_CHARS`、`DEFAULT_MIN_LENGTH`）调 `GlobalSearchSource::search`/`search_loader`（`SearchResult`），`kxedSearch` 响应 `⌘K` |
-| `Group` / `Stack` | 把 `.schema(..)` 里的组件排成一行或一列，不带 chrome。`Group` 默认换行、竖向居中、靠起始端；`Stack` 默认子组件横向拉伸、靠顶端；两者间距默认 md（16px）。`gap(Size)` 取 `--kxed-spacing-*` 同名档（xs 10、sm 12、md 16、lg 20、xl 32），`justify(FlexJustify)`、`align(FlexAlign)` 改两条轴的对齐；`Group` 另有 `nowrap()` 与 `grow()`（子组件等分整行，每个不超过等分宽）。都支持 `column_span*`、`visible` / `hidden_if` |
+| `Group` / `Stack` | 把 `.schema(..)` 里的组件排成一行或一列，不带 chrome。`Group` 默认换行、竖向居中、靠起始端；`Stack` 默认子组件横向拉伸、靠顶端；两者间距默认 md（16px）。`gap(Size)` 取 `--kxed-spacing-*` 同名档（xs 10、sm 12、md 16、lg 20、xl 32），`justify(FlexJustify)`、`align(FlexAlign)` 改两条轴的对齐；`Group` 另有 `nowrap()` 与 `grow()`（子组件等分整行，每个不超过等分宽）、`title(text)`（悬停说明，输出 `title` 属性）与 `max_width("24rem")`（最大宽度，只放行数字加单位的 CSS 长度）。都支持 `column_span*`、`visible` / `hidden_if` |
 | `FusedGroup` | 将一组相邻控件与按钮去除内侧圆角拼成一体，通过 `label(..)` 设置 `aria-label` |
 | `Dashboard` | 分 header/body/footer 排布 widget，支持 `data(Value)`/`set_data` 与整页 `state(ViewState)`/`set_state`/`view_state()`/`status_view`（单卡状态见[只读详情与仪表盘](SDUI-CHARTS.md#只读详情与仪表盘)） |
 | `ResourcePage` | 提供标题、页头动作与 `status(impl SchemaComponent)`。将 `render_form(ctx, schema, submit, cancel)` 返回的视图传给 `page.render(ctx, body)` 可组成表单页（CRUD 约束见 [Fly](FLY.md)） |

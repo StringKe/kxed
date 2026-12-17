@@ -19,6 +19,18 @@ fn group_keeps_schema_nodes_and_visibility_until_render() {
 }
 
 #[test]
+fn group_title_and_max_width_render_and_reject_unsafe_lengths() {
+    let html = Group::make()
+        .title("a \"hint\"")
+        .max_width("24rem")
+        .render_to_string();
+    assert!(html.contains("title=\"a &quot;hint&quot;\""), "{html}");
+    assert!(html.contains("max-width:24rem"), "{html}");
+    let bad = Group::make().max_width("1px;color:red").render_to_string();
+    assert!(!bad.contains("max-width"), "{bad}");
+}
+
+#[test]
 fn group_and_stack_write_only_the_options_that_leave_the_mantine_defaults() {
     let group = Group::make()
         .gap(Size::Xs)
