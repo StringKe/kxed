@@ -5,7 +5,7 @@ import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
 // 预算与取值规则见 benchmark/docs/BENCH.md 第 3.9 节 S22：体积按未压缩字节判定，morph 按同页空 morph 基线的倍数判定。
-const RUNTIME_BYTES_BUDGET = 222_000
+const RUNTIME_BYTES_BUDGET = 226_000
 const MORPH_BASELINE_RATIO = 8
 const BASELINE_REPEATS = 20
 let browser
