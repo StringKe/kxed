@@ -62,7 +62,7 @@
   rotate: -135deg;
 }
 
-/* 一级卡片与独立表格统一采用 1px 细边 + --kxed-shadow-xs；可下钻指标卡用 ::before 铺满热区，让 ::after 的箭头留在标签右侧。 */
+/* 一级卡片与独立表格统一采用 1px 细边、不用阴影；可下钻指标卡用 ::before 铺满热区，让 ::after 的箭头留在标签右侧。 */
 .kxed-fly .kxed-stat-link::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .kxed-fly .kxed-stat-link::after { position: static; inset: auto; outline: none; }
 .kxed-fly .kxed-stat-link:focus-visible::before { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
@@ -108,7 +108,6 @@
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-xs);
 }
 .kxed-fly .kxed-resource-page-body .kxed-table-scroll > .kxed-table { border-radius: var(--kxed-radius-md); }
 .kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); }
@@ -154,7 +153,6 @@
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-fly-form-pad) var(--kxed-fly-form-pad) 0;
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-xs);
 }
 
 /* 向导拆进表单栅格：上一步、下一步与表单的保存、取消排进同一条底栏。 */

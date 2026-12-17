@@ -124,7 +124,7 @@ fn order_card(view_all_link: PreEscaped<String>, cover_image_html: PreEscaped<St
 }
 ```
 
-- **外观与尺寸** `surface(Surface)` 控制外框（见[容器外观](SDUI-LAYOUT.md#容器外观)），`hoverable()` 悬停抬升至 md 阴影，`href(url)` 让整张卡片渲染成 `<a href>`（`is_safe_href` 校验，被拒时退回普通卡片；HTML 不允许 `<a>` 嵌套链接或按钮，设了 href 的卡片里不要放 `extra`、正文或 `footer` 交互控件），`size(Size)` 切换头部高度、字号与内边距（见[尺寸表](SDUI.md#尺寸体系)），`loading(closure)` 为真时仅将正文替换为 `Skeleton`。
+- **外观与尺寸** `surface(Surface)` 控制外框（见[容器外观](SDUI-LAYOUT.md#容器外观)），`hoverable()` 悬停时边框加深，`href(url)` 让整张卡片渲染成 `<a href>`（`is_safe_href` 校验，被拒时退回普通卡片；HTML 不允许 `<a>` 嵌套链接或按钮，设了 href 的卡片里不要放 `extra`、正文或 `footer` 交互控件），`size(Size)` 切换头部高度、字号与内边距（见[尺寸表](SDUI.md#尺寸体系)），`loading(closure)` 为真时仅将正文替换为 `Skeleton`。
 - **分区排版** `extra` 始终贴头部行尾。正文为单列 grid（头像组、浮层锚点等块级元素勿放进 `<p>`）。`CardSection` 默认抵消内边距贴满卡片左右边缘，`inherit_padding()` 保留内边距，`divided()` 添加上下分隔线。
 
 ### Avatar 与 Image

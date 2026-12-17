@@ -38,7 +38,7 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | `Surface` | 中文 | 外观 |
 |---|---|---|
-| `Card` | 卡片 | 分隔线色描边、md 圆角、`--kxed-surface` 底色、xs 阴影与内边距 |
+| `Card` | 卡片 | 分隔线色描边、md 圆角、`--kxed-surface` 底色与内边距，无阴影 |
 | `Plain` | 无边框分组 | 没有描边、底色、阴影与外围内边距，标题与内容之间保留分组间距，相邻分组之间用细分隔线区分 |
 | `Filled` | 浅底填充 | 没有描边，`--kxed-subtle` 浅底、md 圆角与内边距 |
 | `Auto`（默认） | 自动 | 最外层按 `Card` 渲染，嵌在 `card`、`filled` 或 `auto` 容器里按 `Plain` 渲染 |

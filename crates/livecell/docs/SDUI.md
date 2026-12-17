@@ -240,8 +240,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 表面 | 圆角 | 阴影 |
 |---|---|---|
 | 控件、Popover、Menu、Combobox、Notification、Tooltip | 4 | 贴地无阴影。浮层 shadow-md。Notification shadow-lg |
-| Card、Widget、列表卡片 | md 8 | shadow-xs |
-| 查询区、表单 Section、Fieldset、折叠面板、Fly 详情纸面、Stat 指标卡 | md 8 | 无 |
+| Card、Widget、列表卡片、查询区、表单 Section、Fieldset、折叠面板、Fly 详情纸面、Stat 指标卡 | md 8 | 无，只靠边框区分 |
 | Modal、会话过期弹窗 | md 8 | shadow-xl |
 | Drawer | 0 | shadow-xl |
 

@@ -208,7 +208,6 @@
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-xs);
 }
 
 /* 卡片自己就是分组，表单不再画分隔线与上下留白；输入框限宽，长卡片里的单行输入不被拉成通栏。 */

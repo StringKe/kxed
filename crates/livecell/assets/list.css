@@ -108,7 +108,6 @@
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-4);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-xs);
 }
 
 .kxed-list-card > .kxed-list-actions {

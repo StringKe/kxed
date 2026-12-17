@@ -35,7 +35,7 @@
   font-weight: var(--kxed-font-weight-medium);
 }
 
-/* 页头标题收紧字距，卡片与表格容器加一层极轻柔微阴影与清晰边线。 */
+/* 页头标题收紧字距，卡片与表格容器靠清晰边线区分，不用阴影。 */
 .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
   letter-spacing: var(--kxed-tracking-tight);
   text-wrap: balance;
@@ -50,7 +50,6 @@
 .kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) {
   border-color: var(--kxed-divider);
   padding: var(--kxed-space-5);
-  box-shadow: var(--kxed-shadow-xs);
 }
 
 .kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) > .kxed-widget-header {
