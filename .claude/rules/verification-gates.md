@@ -9,7 +9,7 @@ description: kxed 门禁纪律、真实库轮次触发与证据词汇
 - 首个失败处停止，修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑；局部修改先跑局部 check 与行为测试，完整 clippy/test 留到最终接线跑一次。
 - 复用唯一根 `target/`（`fuzz/target`、`target/loom` 等独立构建目录除外），不为临时实验或 worktree 新建 `CARGO_TARGET_DIR`，不改 debug profile。
 - 改根 `Cargo.lock` 须同步 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`。
-- `advisory` 审计根锁、`fuzz/Cargo.lock` 与 `third_party/` 合成锁，严禁加 ignore；上游补丁版本有 advisory 时升级上游并删补丁。
+- `advisory` 审计根锁、`fuzz/Cargo.lock` 与 `third_party/` 合成锁，漏洞、unsound 与 yanked 让步骤失败，unmaintained 只打印；严禁加 ignore；上游补丁版本有 advisory 时升级上游并删补丁。
 
 ## 额外触发
 

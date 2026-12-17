@@ -9,10 +9,10 @@ use std::path::Path;
 use std::process::Command;
 
 const FUZZ_MANIFEST: &str = "fuzz/Cargo.toml";
-/// unmaintained、unsound 与 yanked 默认只告警；三份锁都按 `--deny warnings` 判定，任何一类都让步骤失败。
-pub(crate) const AUDIT_ARGS: [&str; 3] = ["audit", "--deny", "warnings"];
+/// 漏洞始终失败；unsound 与 yanked 也拦。unmaintained 只打印：上游没有替代版本时拦住它只能靠 ignore，而 ignore 会连同日后的漏洞一起放过。
+pub(crate) const AUDIT_ARGS: [&str; 5] = ["audit", "--deny", "unsound", "--deny", "yanked"];
 
-/// 根锁、fuzz 锁与 third_party 补丁都不带 ignore 审计，任何 advisory 都让步骤失败。
+/// 根锁、fuzz 锁与 third_party 补丁都不带 ignore 审计，漏洞、unsound 与 yanked 都让步骤失败。
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
     support::run(&mut audit_command(&root, "Cargo.lock"))?;

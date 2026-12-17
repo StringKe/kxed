@@ -129,7 +129,7 @@ fn plan_inherited(
         }
         #[cfg(not(unix))]
         {
-            3
+            3_i32
         }
     };
     for idx in 0..count {

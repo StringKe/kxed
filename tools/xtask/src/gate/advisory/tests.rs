@@ -3,9 +3,9 @@ use super::patched::{patched_packages, render_lock};
 use serde_json::json;
 use std::path::Path;
 
-/// 三份锁共用同一组参数：任何一份漏掉 `--deny warnings`，unmaintained 与 yanked 就只是告警。
+/// 三份锁共用同一组参数：任何一份漏掉 `--deny unsound --deny yanked`，这两类就只是告警。
 #[test]
-fn every_lockfile_is_audited_with_warnings_denied() {
+fn every_lockfile_is_audited_with_unsound_and_yanked_denied() {
     for lock in [
         "Cargo.lock",
         "fuzz/Cargo.lock",
@@ -17,7 +17,10 @@ fn every_lockfile_is_audited_with_warnings_denied() {
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
         assert_eq!(command.get_program(), "cargo");
-        assert_eq!(args, ["audit", "--deny", "warnings", "--file", lock]);
+        assert_eq!(
+            args,
+            ["audit", "--deny", "unsound", "--deny", "yanked", "--file", lock]
+        );
         assert_eq!(command.get_current_dir(), Some(Path::new("/repo")));
     }
 }

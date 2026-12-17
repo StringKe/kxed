@@ -254,6 +254,7 @@
 
 ### 变更
 
+- **advisory 门禁只拦漏洞、unsound 与 yanked**。unmaintained 公告照常打印但不再让 `cargo xtask gate` 失败：chrono 与 pin-utils 经 cedar-policy-core、async-imap 等必选依赖进入锁文件，上游没有替代版本；审计仍不带任何 ignore。
 - **Fly 登录页不再显示本地开发提示条（`kxed-plugins`：`livecell::fly`）**。启用 `fly.accounts.dev_login` 时登录页照旧预填用户名与密码，表单上方不再出现警告提示；i18n 键 `fly-account-dev-login-banner` 已删除。
 - **登录表单的「记住我」靠行尾对齐（`kxed-livecell`：`sdui::account`）**。原生账户表单里 `name="remember"` 的勾选项排到表单行尾，RTL 下自动镜像到行首；勾选框与文字的顺序、点击区域、键盘与读屏行为不变，其他勾选项仍靠行首。用到 Fly 登录页的下游不需要改写法。
 - **Panel 里的表格默认吸顶表头，`max_height` 表格的固定列表头格不再被盖住（`kxed-livecell`：`sdui::table`）**。Panel 内所有表格在 48rem 以上默认把表头吸在顶栏下沿，横向滚动与带固定操作列的表格不再需要显式调用 `sticky_header()`；Panel 外与窄屏仍按 `sticky_header()` 开启，`max_height` 表格仍在自己的滚动区里吸顶。设了 `max_height` 的表格横向滚动时，起始侧固定列的表头格会被滑过的普通表头格盖住，现在固定列表头格恢复在普通表头格之上。
@@ -425,6 +426,9 @@
 
 ### 修复
 
+- **Windows 目标编译失败（`kxed`：`assembly::transport::systemd`）**。非 unix 分支的 `LISTEN_FDS` 起始描述符缺少整数类型，`x86_64-pc-windows-msvc` 下 `kxed` 编译报 E0689；现在与 unix 分支同为 `i32`。
+- **`kxed_loom` 构建失败（`kxed-core`：`debug_trace`）**。调试会话计数器是进程级 static，loom 原子没有 const 构造；计数器改用 std 原子，loom 模型照常编译运行。
+- **curve25519-dalek 升到 5.1.0**，修复 RUSTSEC-2026-0620（AVX-512 后端标量乘法错误），经 `ed25519-dalek` 进入客户端 OTA 签名校验。
 - **侧栏页尾传裸文本时桌面宽度整块不显示（`kxed-livecell`：`sdui::panel`）**。`sidebar_footer(SchemaNode::view("..."))` 渲染出的裸文本不算元素，CSS 判断「页尾只有启动器链接」时把它连同页尾一起藏掉。下游页尾内容现在包在 `.kxed-panel-sidebar-footer-content` 里，桌面宽度与窄屏抽屉都显示，启动器链接位置不变。
 - **点菜单项时被点项闪一下禁用灰与禁止光标，菜单不淡出直接消失（`kxed-livecell`：`assets`、`browser`）**。点击后 runtime 立即给菜单项写的忙碌 `aria-disabled` 不再套用菜单禁用样式，往返超过忙碌延时才显示加载态，与按钮一致；服务端重绘时 morph 保留 Alpine 进出场正在挂着的 `x-transition` class，菜单照常淡出收起。
 - **点菜单项后菜单面板在收起前跳到页面下方（`kxed-livecell`：`browser`）**。点菜单项触发的服务端重绘会删掉 runtime 写入的浮层定位属性（`data-kxed-floating` 等），却留着内联坐标，面板退回 CSS 锚点定位后把坐标叠在锚点区域上，收起动画里闪到触发键下方几百像素处。morph 现在保留这组只由 runtime 写入的定位属性，面板留在原位收起。

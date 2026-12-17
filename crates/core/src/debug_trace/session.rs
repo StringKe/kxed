@@ -3,8 +3,9 @@
 use super::injection::{DebugBarInjection, DebugBarSummary};
 use super::redact::{redact_fields, truncate_text};
 use super::types::{TraceEntry, TraceLogRecord, TraceSeverity, TraceSpanRecord, TraceThresholds};
-use crate::sync::atomic::{AtomicUsize, Ordering};
 use crate::sync::Mutex;
+// 进程级 static 只能用 const 构造，loom 的原子没有 const new；这个开关只做 Relaxed 计数，不需要 loom 建模。
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;

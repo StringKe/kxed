@@ -77,7 +77,7 @@ Fabric 默认使用 `7900/tcp` 和 `7901/udp`。只允许集群节点互访，�
 
 ## 依赖与 advisory 门禁
 
-运行 `cargo xtask gate --only advisory` 检查工作区、fuzz 和第三方依赖。解码器测试见 [fuzz](fuzz/README.md)。
+运行 `cargo xtask gate --only advisory` 检查工作区、fuzz 和第三方依赖。漏洞、unsound 与 yanked 公告让检查失败；unmaintained 公告只打印，因为上游没有替代版本时只能加 ignore，而 ignore 会把同一个包日后的漏洞一起放过。审计不带任何 ignore。解码器测试见 [fuzz](fuzz/README.md)。
 
 | 使用位置 | 核对内容 |
 | --- | --- |
