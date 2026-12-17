@@ -1,139 +1,38 @@
-// procedure 的 WebSocket 传输：一条连接按 corr 多路复用调用，上行 call 与 cancel，下行沿用 item、error、done 帧。
+// procedure 的 WebSocket 传输：一条连接按 corr 多路复用调用，支持握手超时、单流首帧超时、订阅重连状态与 dispose 零发送守卫。
 import { isRpcError, RpcError } from './errors'
-import type { ErrorBody } from './errors'
 import { disconnected } from './runtime'
 import type { CallOptions, Frame, FrameStream, Transport } from './runtime'
+import { abortReason, connectTimeoutError, disposedError, firstFrameTimeoutError, Inbox, normalizeErrorBody, terminalClose, WS_CONNECT_TIMEOUT, wsMeta } from './ws_support'
+import type { WsCloseEvent, WsOptions, WsSubscriptionStateEvent, WsTransport } from './ws_support'
 
-export const DISPOSED = 'rpc_disposed'
-
-export interface WsCloseEvent {
-  code: number
-  reason: string
-  wasClean?: boolean
-  /** 连接关闭、终局错误或 `dispose()` 对应的规范化错误。 */
-  error: RpcError
-  /** 是否由调用方主动调用 `dispose()` 触发。 */
-  disposed: boolean
-}
-
-export interface WsOptions {
-  /** 每次建连时求值；有值时作为 `bearer.<token>` 子协议发出，浏览器不能设 `Authorization` 头。 */
-  token?: () => string | undefined
-  protocols?: string[]
-  /** 浏览器 WebSocket 构造器，测试里替换。 */
-  socket?: (url: string, protocols: string[]) => WebSocket
-  /** 连接断开或 `dispose()` 关闭底层连接时通知调用方。 */
-  onClose?: (event: WsCloseEvent) => void
-}
-
-export interface WsTransport extends Transport {
-  /** 主动关闭底层 WebSocket 并终止所有在途调用，之后不再重连。 */
-  dispose(reason?: string): void
-}
-
-/** 一帧的等待队列：WebSocket 的 message 事件把帧推进来，异步迭代取走。 */
-class Inbox implements AsyncIterator<Frame> {
-  private frames: Frame[] = []
-  private waiting: { resolve: (result: IteratorResult<Frame>) => void; reject: (error: unknown) => void }[] = []
-  private failure: RpcError | undefined
-  private ended = false
-
-  constructor(private readonly onEnd?: () => void) {}
-
-  push(frame: Frame) {
-    if (this.ended) return
-    const waiter = this.waiting.shift()
-    if (waiter) waiter.resolve({ value: frame, done: false })
-    else this.frames.push(frame)
-  }
-
-  /** `done` 帧之后没有更多帧；已缓存的帧仍然交出去。 */
-  end() {
-    this.close()
-  }
-
-  fail(error: RpcError) {
-    if (this.ended) return
-    this.failure = error
-    this.close()
-  }
-
-  private close() {
-    if (this.ended) return
-    this.ended = true
-    this.onEnd?.()
-    while (this.waiting.length) {
-      const waiter = this.waiting.shift()!
-      if (this.failure) waiter.reject(this.failure)
-      else waiter.resolve({ value: undefined, done: true })
-    }
-  }
-
-  next(): Promise<IteratorResult<Frame>> {
-    const frame = this.frames.shift()
-    if (frame) return Promise.resolve({ value: frame, done: false })
-    if (this.failure) return Promise.reject(this.failure)
-    if (this.ended) return Promise.resolve({ value: undefined, done: true })
-    return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }))
-  }
-
-  return(): Promise<IteratorResult<Frame>> {
-    this.close()
-    return Promise.resolve({ value: undefined, done: true })
-  }
-
-  [Symbol.asyncIterator]() {
-    return this
-  }
-}
-
-/** 上行帧里的调用元数据：与 HTTP 的同名头一一对应。 */
-function meta(headers: Record<string, string> | undefined): Record<string, unknown> {
-  const frame: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(headers ?? {})) {
-    const header = name.toLowerCase()
-    if (header === 'idempotency-key') frame.idempotency_key = value
-    else if (header === 'x-password-confirmation') frame.confirmation = value
-    else if (header === 'x-kxed-api') {
-      const version = Number(value)
-      if (Number.isInteger(version)) frame.api_version = version
-    }
-  }
-  return frame
-}
-
-/** 终局关闭码：收到后绝不自动重连，直接关闭通道并向活跃订阅/调用抛出明确错误。 */
-const TERMINAL_CLOSE: Record<number, { error: string; status: number; message: string }> = {
-  1008: { error: 'policy_violation', status: 403, message: 'the WebSocket closed due to policy violation (1008)' },
-  4001: { error: 'unauthorized', status: 401, message: 'the WebSocket closed as unauthorized (4001)' },
-  4002: { error: 'session_replaced', status: 409, message: 'the WebSocket session was replaced (4002)' },
-}
-
-function terminalClose(event: { code: number; reason?: string }): RpcError | undefined {
-  const spec = TERMINAL_CLOSE[event.code]
-  if (!spec) return undefined
-  return new RpcError(spec.status, { error: spec.error, message: event.reason ? `${spec.message}: ${event.reason}` : spec.message })
-}
-
-function abortReason(signal: AbortSignal): unknown {
-  if (signal.reason !== undefined) return signal.reason
-  if (typeof DOMException === 'function') return new DOMException('The operation was aborted.', 'AbortError')
-  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
-}
-
-function disposedError(reason?: string): RpcError {
-  return new RpcError(0, { error: DISPOSED, code: DISPOSED, message: reason ? `the WebSocket transport was disposed: ${reason}` : 'the WebSocket transport was disposed' })
-}
+// kxed:reexports-begin
+export { DISPOSED, WS_CONNECT_TIMEOUT, WS_FIRST_FRAME_TIMEOUT } from './ws_support'
+export type { WsCloseEvent, WsOptions, WsSubscriptionState, WsSubscriptionStateEvent, WsTransport } from './ws_support'
+// kxed:reexports-end
 
 /** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连；终局关闭码或 `dispose()` 停止重连。 */
 export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransport {
   let ready: Promise<WebSocket> | undefined
   let activeSocket: WebSocket | undefined
   let rejectOpening: ((error: RpcError) => void) | undefined
+  let connectTimer: ReturnType<typeof setTimeout> | undefined
   let terminal: RpcError | undefined
   let disposed = false
   let corr = 1
   const pending = new Map<number, Inbox>()
+
+  const clearConnectTimer = () => {
+    if (connectTimer !== undefined) {
+      clearTimeout(connectTimer)
+      connectTimer = undefined
+    }
+  }
+
+  const sendFrame = (ws: WebSocket, frame: Record<string, unknown>): boolean => {
+    if (disposed || activeSocket !== ws) return false
+    ws.send(JSON.stringify(frame))
+    return true
+  }
 
   const failPending = (error: RpcError) => {
     for (const [id, inbox] of pending) {
@@ -147,6 +46,14 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       options.onClose?.(event)
     } catch {
       // 调用方回调异常不影响传输层状态回收。
+    }
+  }
+
+  const notifySubState = (event: WsSubscriptionStateEvent) => {
+    try {
+      options.onSubscriptionState?.(event)
+    } catch {
+      // 调用方回调异常不影响订阅状态机推进。
     }
   }
 
@@ -164,7 +71,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       inbox.end()
       return
     }
-    inbox.push({ kind: 'error', payload: (message.payload ?? { error: 'rpc_failed', message: 'the call failed' }) as ErrorBody })
+    inbox.push({ kind: 'error', payload: normalizeErrorBody(message.payload) })
   }
 
   const connect = (): Promise<WebSocket> => {
@@ -177,17 +84,40 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       rejectOpening = (error) => {
         if (!opened) reject(error)
       }
-      const ws = (options.socket ?? ((url, protocols) => new WebSocket(url, protocols)))(url, protocols)
+      const ws = (options.socket ?? ((u, p) => new WebSocket(u, p)))(url, protocols)
       activeSocket = ws
+      if (typeof options.connectTimeoutMs === 'number' && options.connectTimeoutMs > 0) {
+        const ms = options.connectTimeoutMs
+        connectTimer = setTimeout(() => {
+          connectTimer = undefined
+          if (opened || disposed || activeSocket !== ws) return
+          activeSocket = undefined
+          ready = undefined
+          rejectOpening = undefined
+          ws.onopen = ws.onerror = ws.onmessage = ws.onclose = null
+          try {
+            ws.close?.(1000, 'connect_timeout')
+          } catch {
+            // 底层已关闭或测试桩未实现 close 时忽略。
+          }
+          const error = connectTimeoutError(ms)
+          reject(error)
+          notifyClose({ code: 1000, reason: 'connect_timeout', wasClean: false, error, disposed: false })
+        }, ms)
+      }
       ws.onopen = () => {
         if (disposed || activeSocket !== ws) return
         opened = true
+        clearConnectTimer()
         rejectOpening = undefined
         resolve(ws)
       }
       ws.onerror = () => {
         if (disposed || activeSocket !== ws) return
-        if (!opened) reject(disconnected('the WebSocket failed to open'))
+        if (!opened) {
+          clearConnectTimer()
+          reject(disconnected('the WebSocket failed to open'))
+        }
       }
       ws.onmessage = (event) => {
         if (disposed || activeSocket !== ws) return
@@ -200,6 +130,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       }
       ws.onclose = (event) => {
         if (disposed || activeSocket !== ws) return
+        clearConnectTimer()
         activeSocket = undefined
         ready = undefined
         rejectOpening = undefined
@@ -236,28 +167,55 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     return ws
   }
 
-  const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number) => {
+  const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number, firstFrameTimeoutMs?: number) => {
     const ws = await waitForConnect(call.signal)
     if (call.signal?.aborted) throw abortReason(call.signal)
-    if (disposed) throw terminal ?? disposedError()
+    if (disposed || activeSocket !== ws) throw terminal ?? disposedError()
     const id = corr++
+    let firstFrameTimer: ReturnType<typeof setTimeout> | undefined
+    const clearFirstFrameTimer = () => {
+      if (firstFrameTimer !== undefined) {
+        clearTimeout(firstFrameTimer)
+        firstFrameTimer = undefined
+      }
+    }
     const onAbort = () => {
       if (!pending.delete(id)) return
+      clearFirstFrameTimer()
       inbox.fail(disconnected('the call was cancelled'))
       try {
-        ws.send(JSON.stringify({ corr: id, kind: 'cancel' }))
+        sendFrame(ws, { corr: id, kind: 'cancel' })
       } catch {
         // 连接已在关闭中：取消已经生效，不必再送。
       }
     }
-    const inbox = new Inbox(() => call.signal?.removeEventListener('abort', onAbort))
+    const inbox = new Inbox(() => {
+      clearFirstFrameTimer()
+      call.signal?.removeEventListener('abort', onAbort)
+    }, clearFirstFrameTimer)
     pending.set(id, inbox)
     call.signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...meta(call.headers) }
+      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...wsMeta(call.headers) }
       if (input !== undefined) frame.input = input
       if (typeof resumeFrom === 'number') frame.resume_from = resumeFrom
-      ws.send(JSON.stringify(frame))
+      if (!sendFrame(ws, frame)) {
+        pending.delete(id)
+        inbox.fail(terminal ?? disposedError())
+        return inbox
+      }
+      if (typeof firstFrameTimeoutMs === 'number' && firstFrameTimeoutMs > 0) {
+        firstFrameTimer = setTimeout(() => {
+          firstFrameTimer = undefined
+          if (!pending.delete(id)) return
+          inbox.fail(firstFrameTimeoutError(name, firstFrameTimeoutMs))
+          try {
+            sendFrame(ws, { corr: id, kind: 'cancel' })
+          } catch {
+            // 连接已关闭时忽略单流取消帧。
+          }
+        }, firstFrameTimeoutMs)
+      }
     } catch (error) {
       pending.delete(id)
       inbox.fail(disconnected(error))
@@ -276,14 +234,30 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       return value
     },
     async stream(name, input, call): Promise<FrameStream> {
-      const opened = await start(name, input, call)
+      const firstFrameMs = options.streamFirstFrameTimeoutMs
+      notifySubState({ name, state: 'subscribing', attempt: 0 })
+      let opened: Inbox
+      try {
+        opened = await start(name, input, call, undefined, firstFrameMs)
+      } catch (error) {
+        notifySubState({ name, state: 'closed', attempt: 0, error: error instanceof RpcError ? error : undefined })
+        throw error
+      }
       return {
-        frames: resumable(opened, (after) => start(name, input, call, after), call.signal),
+        frames: resumable(
+          name,
+          opened,
+          (after) => start(name, input, call, after, firstFrameMs),
+          call.signal,
+          () => disposed,
+          notifySubState,
+        ),
       }
     },
     dispose(reason?: string) {
       if (disposed) return
       disposed = true
+      clearConnectTimer()
       const error = disposedError(reason)
       terminal = error
       ready = undefined
@@ -306,27 +280,49 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
   }
 }
 
-/** 可靠订阅断线后带最后一个 `seq` 重订；普通流与还没见过序号的流照常把断开交给调用方。 */
-async function* resumable(first: Inbox, resume: (after: number) => Promise<Inbox>, signal: AbortSignal | undefined): AsyncGenerator<Frame> {
+/** 可靠订阅断线后带最后一个 `seq` 重订并上报重连状态；普通流与还没见过序号的流照常把断开交给调用方。 */
+async function* resumable(name: string, first: Inbox, resume: (after: number) => Promise<Inbox>, signal: AbortSignal | undefined, isDisposed: () => boolean, onState: (event: WsSubscriptionStateEvent) => void): AsyncGenerator<Frame> {
   let inbox = first
   let lastSeq: number | undefined
-  for (;;) {
-    try {
-      for (;;) {
-        const next = await inbox.next()
-        if (next.done) return
-        const frame = next.value
-        if (frame.kind === 'item' && typeof frame.seq === 'number') lastSeq = frame.seq
-        yield frame
+  let attempt = 0
+  let active = false
+  let closedError: RpcError | undefined
+  try {
+    for (;;) {
+      try {
+        for (;;) {
+          const next = await inbox.next()
+          if (next.done) return
+          const frame = next.value
+          if (frame.kind === 'item') {
+            if (typeof frame.seq === 'number') lastSeq = frame.seq
+            if (!active) {
+              active = true
+              onState({ name, state: 'active', attempt, lastSeq })
+            }
+          } else if (frame.kind === 'error') {
+            closedError = new RpcError(frame.payload.status ?? 0, frame.payload)
+          }
+          yield frame
+        }
+      } catch (error) {
+        if (!isRpcError(error, 'rpc_disconnected') || lastSeq === undefined || signal?.aborted || isDisposed()) {
+          if (error instanceof RpcError) closedError = error
+          throw error
+        }
+        active = false
+        attempt += 1
+        onState({ name, state: 'reconnecting', attempt, lastSeq, error })
+        inbox = await resume(lastSeq)
       }
-    } catch (error) {
-      if (!isRpcError(error, 'rpc_disconnected') || lastSeq === undefined || signal?.aborted) throw error
-      inbox = await resume(lastSeq)
     }
+  } finally {
+    await inbox.return()
+    onState({ name, state: 'closed', attempt, lastSeq, error: closedError })
   }
 }
 
-/** 优先使用 WebSocket，建连失败时回落到 HTTP；WebSocket 首次建连成功后固定使用 WebSocket，已建立的连接不受影响。 */
+/** 优先使用 WebSocket，建连失败或握手超时时回落到 HTTP；WebSocket 首次建连成功后固定使用 WebSocket，已建立的连接不受影响。 */
 export function autoTransport(ws: Transport, http: Transport): Transport {
   let state: 'unknown' | 'ws' | 'http' = 'unknown'
   const run = async <T>(send: (transport: Transport) => Promise<T>): Promise<T> => {
@@ -336,7 +332,8 @@ export function autoTransport(ws: Transport, http: Transport): Transport {
       state = 'ws'
       return result
     } catch (error) {
-      if (state === 'ws' || !isRpcError(error, 'rpc_disconnected')) throw error
+      const fallback = isRpcError(error, 'rpc_disconnected') || isRpcError(error, WS_CONNECT_TIMEOUT)
+      if (state === 'ws' || !fallback) throw error
       state = 'http'
       return send(http)
     }

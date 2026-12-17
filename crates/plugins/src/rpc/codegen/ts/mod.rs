@@ -34,6 +34,9 @@ pub const NSH: &str = include_str!("../../../../assets/rpc-ts/client/src/nsh.ts"
 pub const SUBAPP: &str = include_str!("../../../../assets/rpc-ts/client/src/subapp.ts");
 /// 客户端侧混合路由器。
 pub const HYBRID: &str = include_str!("../../../../assets/rpc-ts/client/src/hybrid.ts");
+/// WebSocket 传输共享类型、错误常量与收件箱。
+pub(crate) const WS_SUPPORT: &str =
+    include_str!("../../../../assets/rpc-ts/client/src/ws_support.ts");
 /// WebSocket 传输与自动选择。
 pub const WS: &str = include_str!("../../../../assets/rpc-ts/client/src/ws.ts");
 
@@ -60,7 +63,8 @@ pub(crate) fn runtime_source() -> String {
         out
     };
     [
-        ERRORS, SHARED, FETCH, TAURI, SSR, CAPACITOR, WEBVIEW, NSH, SUBAPP, HYBRID, WS, RUNTIME,
+        ERRORS, SHARED, FETCH, TAURI, SSR, CAPACITOR, WEBVIEW, NSH, SUBAPP, HYBRID, WS_SUPPORT, WS,
+        RUNTIME,
     ]
     .into_iter()
     .map(strip)
@@ -71,7 +75,8 @@ pub(crate) fn runtime_source() -> String {
 /// 运行时导出的名字，命名类型不能与它们同名。
 pub(crate) fn runtime_exports() -> Vec<&'static str> {
     [
-        ERRORS, SHARED, FETCH, TAURI, SSR, CAPACITOR, WEBVIEW, NSH, SUBAPP, HYBRID, WS, RUNTIME,
+        ERRORS, SHARED, FETCH, TAURI, SSR, CAPACITOR, WEBVIEW, NSH, SUBAPP, HYBRID, WS_SUPPORT, WS,
+        RUNTIME,
     ]
     .into_iter()
     .flat_map(str::lines)
