@@ -62,56 +62,52 @@ pub(super) fn render_expanded_row<'a>(
     );
 
     kxed_view::view! {
-        <tr class="kxed-table-expanded-row">
-            <td class="kxed-table-expanded-cell" colspan="3">
-                <div class="kxed-features-scope-panel">
-                    @if load_error {
-                        {ctx.render(Alert::warning(text(&ctx, "features-scope-options-load-failed")))}
-                    }
-                    @if !item.scopes.is_empty() {
-                        <div class="kxed-features-scope-list">
-                            @for entry in &item.scopes key=entry.scope.as_str() {
-                                <div class="kxed-features-scope-row">
-                                    <div class="kxed-features-scope-row-info">
-                                        @match match input {
-                                            ScopeInput::Select(options) => options
-                                                .iter()
-                                                .find(|opt| opt.value == entry.scope)
-                                                .map(|opt| opt.label.as_str())
-                                                .filter(|label| *label != entry.scope),
-                                            ScopeInput::CustomInput => None,
-                                        } {
-                                            Some(label) => {
-                                                <span class="kxed-features-scope-label">{label}</span>
-                                            },
-                                            None => {},
-                                        }
-                                        <code class="kxed-features-key">{entry.scope.as_str()}</code>
-                                        {ctx.render(if entry.active {
-                                            Badge::make(text(&ctx, "features-scope-enabled")).color(Color::Success)
-                                        } else {
-                                            Badge::make(text(&ctx, "features-scope-disabled")).color(Color::Danger)
-                                        })}
-                                    </div>
-                                    {ctx.render(
-                                        Button::make(text(&ctx, "features-scope-reset"))
-                                            .subtle()
-                                            .color(Color::Gray)
-                                            .size(Size::Xs)
-                                            .action(SCOPE_RESET.to_owned())
-                                            .arguments(vec![json!(item.name), json!(entry.scope)]),
-                                    )}
-                                </div>
-                            }
+        <div class="kxed-features-scope-panel">
+            @if load_error {
+                {ctx.render(Alert::warning(text(&ctx, "features-scope-options-load-failed")))}
+            }
+            @if !item.scopes.is_empty() {
+                <div class="kxed-features-scope-list">
+                    @for entry in &item.scopes key=entry.scope.as_str() {
+                        <div class="kxed-features-scope-row">
+                            <div class="kxed-features-scope-row-info">
+                                @match match input {
+                                    ScopeInput::Select(options) => options
+                                        .iter()
+                                        .find(|opt| opt.value == entry.scope)
+                                        .map(|opt| opt.label.as_str())
+                                        .filter(|label| *label != entry.scope),
+                                    ScopeInput::CustomInput => None,
+                                } {
+                                    Some(label) => {
+                                        <span class="kxed-features-scope-label">{label}</span>
+                                    },
+                                    None => {},
+                                }
+                                <code class="kxed-features-key">{entry.scope.as_str()}</code>
+                                {ctx.render(if entry.active {
+                                    Badge::make(text(&ctx, "features-scope-enabled")).color(Color::Success)
+                                } else {
+                                    Badge::make(text(&ctx, "features-scope-disabled")).color(Color::Danger)
+                                })}
+                            </div>
+                            {ctx.render(
+                                Button::make(text(&ctx, "features-scope-reset"))
+                                    .subtle()
+                                    .color(Color::Gray)
+                                    .size(Size::Xs)
+                                    .action(SCOPE_RESET.to_owned())
+                                    .arguments(vec![json!(item.name), json!(entry.scope)]),
+                            )}
                         </div>
                     }
-                    <div class="kxed-features-scope-form" data-livecell-validate-scope="true">
-                        <p class="kxed-features-scope-form-title">{form_heading.as_str()}</p>
-                        <div class="kxed-features-scope-form-fields">{form_fields}</div>
-                        <div class="kxed-features-scope-form-actions">{form_actions}</div>
-                    </div>
                 </div>
-            </td>
-        </tr>
+            }
+            <div class="kxed-features-scope-form" data-livecell-validate-scope="true">
+                <p class="kxed-features-scope-form-title">{form_heading.as_str()}</p>
+                <div class="kxed-features-scope-form-fields">{form_fields}</div>
+                <div class="kxed-features-scope-form-actions">{form_actions}</div>
+            </div>
+        </div>
     }
 }

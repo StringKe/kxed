@@ -3,6 +3,7 @@
 
 mod actions;
 mod render;
+mod row;
 mod scopes;
 #[cfg(test)]
 mod tests;

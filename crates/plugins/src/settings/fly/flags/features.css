@@ -1,13 +1,93 @@
-/* 功能开关全宽紧凑管理表与行内范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
+/* 功能开关分组卡片：每个分类一张卡片，开关在左、名称与说明在右，下方是放量与生效态行和范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
 
-.kxed-features-table .kxed-table-header-cell,
-.kxed-features-table .kxed-table-cell {
-  padding-block: var(--kxed-table-cell-y, var(--kxed-space-3));
-  padding-inline: var(--kxed-table-cell-x, var(--kxed-space-4));
+.kxed-features-groups {
+  display: grid;
+  gap: var(--kxed-space-4);
 }
 
-.kxed-features-col-actions {
-  text-align: end;
+.kxed-features-group {
+  display: grid;
+  gap: var(--kxed-space-4);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-5);
+  background: var(--kxed-surface);
+}
+
+.kxed-features-group-title {
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-features-list {
+  display: grid;
+  gap: var(--kxed-space-5);
+}
+
+.kxed-features-item {
+  display: grid;
+  gap: var(--kxed-space-4);
+}
+
+.kxed-features-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kxed-space-3);
+}
+
+/* 开关由 Button 承载，覆盖按钮自带的尺寸与配色；轨道和圆点用 CSS 绘制。 */
+.kxed-features-switch[role="switch"],
+.kxed-features-switch[role="switch"]:hover,
+.kxed-features-switch[role="switch"]:active {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 2.25rem;
+  block-size: 1.25rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-switch-off);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-features-switch[role="switch"]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 1px;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border-radius: 50%;
+  background: var(--kxed-white);
+  box-shadow: var(--kxed-shadow-xs);
+  transform: translateY(-50%);
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-features-switch[role="switch"][aria-checked="true"],
+.kxed-features-switch[role="switch"][aria-checked="true"]:hover,
+.kxed-features-switch[role="switch"][aria-checked="true"]:active {
+  background: var(--kxed-primary);
+}
+
+.kxed-features-switch[role="switch"][aria-checked="true"]::after {
+  transform: translate(1rem, -50%);
+}
+
+.kxed-features-switch[role="switch"][aria-checked="true"]:dir(rtl)::after {
+  transform: translate(-1rem, -50%);
+}
+
+.kxed-features-switch[role="switch"]:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
 }
 
 .kxed-features-identity {
@@ -34,8 +114,8 @@
 .kxed-features-key {
   display: inline-block;
   border-radius: var(--kxed-radius-sm, var(--kxed-radius));
-  padding: 0.0625rem var(--kxed-space-1);
-  background: var(--kxed-subtle);
+  padding: 0.0625rem 0.375rem;
+  background: var(--kxed-gray-1);
   color: var(--kxed-muted);
   font-family: var(--kxed-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--kxed-font-size-xs);
@@ -58,31 +138,29 @@
   overflow-wrap: anywhere;
 }
 
-.kxed-features-status {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--kxed-space-1);
-}
-
-.kxed-features-rollout-note {
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
-}
-
-.kxed-features-actions {
+.kxed-features-rollout {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--kxed-space-2);
+  gap: var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-4);
 }
 
-.kxed-features-actions-divider {
-  inline-size: 1px;
-  block-size: 1rem;
-  background: var(--kxed-divider);
+.kxed-features-rollout-label {
+  flex: none;
+  inline-size: 6rem;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-features-rollout-note {
+  flex: 1;
+  min-inline-size: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-features-scope-toggle[aria-expanded="true"] {
@@ -90,15 +168,12 @@
   color: var(--kxed-text);
 }
 
-.kxed-features-table .kxed-table-expanded-cell {
-  padding: var(--kxed-space-3) var(--kxed-table-cell-x, var(--kxed-space-4)) var(--kxed-space-4);
-  border-top: 1px dashed var(--kxed-divider);
-  background: color-mix(in srgb, var(--kxed-default-hover) 60%, var(--kxed-surface));
-}
-
 .kxed-features-scope-panel {
   display: grid;
   gap: var(--kxed-space-3);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4) var(--kxed-space-4);
+  background: color-mix(in srgb, var(--kxed-default-hover) 60%, var(--kxed-surface));
 }
 
 .kxed-features-scope-list {
@@ -129,7 +204,7 @@
 .kxed-features-scope-label {
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium, var(--kxed-font-weight-medium));
+  font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-sm);
 }
 
@@ -165,79 +240,20 @@
 }
 
 @media (max-width: 48rem) {
-  .kxed-features-actions {
-    justify-content: flex-start;
-  }
-
   .kxed-features-scope-form-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 40rem) {
-  .kxed-table-scroll:has(> .kxed-features-table) {
-    overflow-x: visible;
+  .kxed-features-group {
+    padding: var(--kxed-space-4);
   }
 
-  .kxed-features-table {
-    display: block;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .kxed-features-table > .kxed-table-head {
-    display: none;
-  }
-
-  .kxed-features-table > .kxed-table-body,
-  .kxed-features-table .kxed-table-expanded-row,
-  .kxed-features-table .kxed-table-expanded-cell {
-    display: block;
-    width: 100%;
-  }
-
-  .kxed-features-table .kxed-table-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--kxed-space-3);
-    padding: var(--kxed-space-3) var(--kxed-space-4);
-    border-bottom: 1px solid var(--kxed-divider);
-  }
-
-  .kxed-features-table .kxed-table-cell {
-    display: block;
-    width: auto;
-    min-width: 0;
-    max-width: none;
-    padding: 0;
-    border: 0;
-    text-align: start;
-    white-space: normal;
-  }
-
-  .kxed-features-status {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--kxed-space-2);
-  }
-
-  .kxed-features-table .kxed-table-cell:has(> .kxed-features-actions) {
-    padding-top: var(--kxed-space-2);
-    border-top: 1px solid var(--kxed-divider);
-  }
-
-  .kxed-features-actions {
-    justify-content: flex-start;
-  }
-
-  .kxed-features-actions-divider {
-    display: none;
-  }
-
-  .kxed-features-table .kxed-table-expanded-cell {
-    padding: var(--kxed-space-3) var(--kxed-space-4);
-    box-sizing: border-box;
+  .kxed-features-rollout-label,
+  .kxed-features-rollout-note {
+    flex: 1 1 100%;
+    inline-size: auto;
   }
 
   .kxed-features-scope-form {

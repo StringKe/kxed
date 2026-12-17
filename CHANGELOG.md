@@ -263,6 +263,7 @@
 
 ### 变更
 
+- **功能开关页改为分组卡片（`kxed-plugins`：`settings`）**。`FeatureMeta` 新增 `category` 字段与 `with_category(..)`，`FeatureSummary` 同步带出 `category`；同一分类的开关归入一张卡片，没设分类的归入末尾「其他」组。每个开关左侧是开关控件（点击即全局强制开启或关闭），取代原来的「全局开启 / 全局关闭」按钮；下方「放量与生效态」行显示状态徽章（默认全量开启绿、全量关闭灰、按比例放量蓝、强制开启蓝、强制关闭橙）与说明，「恢复默认放量」在跟随默认时禁用，可用时先弹确认。范围覆写入口保留在这一行。删除文案键 `features-enable-global`、`features-disable-global` 与 `features-col-*`。
 - **表格工具条与表头外观对齐设计（`kxed-livecell`：`sdui::table`）**。工具条搜索框左侧加放大镜图标；浮层筛选（`FiltersLayout::Light`）的触发键改为常规字重，下拉箭头换成 Lucide `chevron-down`；可排序列未排序时双箭头只在悬停或键盘聚焦时出现（触屏仍常显），右对齐列的排序箭头改放在标签右侧；行操作列的表头文字（`row_actions_label`）只对读屏可见。
 - **默认空值占位从「-」改为「—」（`kxed-livecell`：`sdui`、`fly::ops`）**。表格空单元格、详情条目、`EmptyValue`、`KeyValues` 空值、`NumberFormatter` 与 `format_number` 的非有限数、审计日志列表与详情的空值都改用破折号「—」，与负号区分开。显式 `.placeholder(..)` 的不受影响。
 - **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。`FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。

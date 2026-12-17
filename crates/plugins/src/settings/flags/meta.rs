@@ -91,6 +91,8 @@ pub struct FeatureMeta {
     pub label: Option<String>,
     pub description: Option<String>,
     pub scope: Option<FeatureScopeConfig>,
+    /// 管理页按它分组；未配置的开关归入页面末尾的「其他」组。
+    pub category: Option<String>,
     /// 有业务名称时不再显示原始 key；key 改放在名称的悬停提示里。
     pub hide_key: bool,
 }
@@ -101,8 +103,7 @@ impl FeatureMeta {
         Self {
             label: non_empty(label.into()),
             description: non_empty(description.into()),
-            scope: None,
-            hide_key: false,
+            ..Self::default()
         }
     }
 
@@ -110,20 +111,23 @@ impl FeatureMeta {
     pub fn label(label: impl Into<String>) -> Self {
         Self {
             label: non_empty(label.into()),
-            description: None,
-            scope: None,
-            hide_key: false,
+            ..Self::default()
         }
     }
 
     /// 仅设置用途说明；空白字符串视为未配置。
     pub fn description(description: impl Into<String>) -> Self {
         Self {
-            label: None,
             description: non_empty(description.into()),
-            scope: None,
-            hide_key: false,
+            ..Self::default()
         }
+    }
+
+    /// 设置管理页分组名；空白字符串视为未配置。
+    #[must_use]
+    pub fn with_category(mut self, category: impl Into<String>) -> Self {
+        self.category = non_empty(category.into());
+        self
     }
 
     #[must_use]
@@ -214,6 +218,15 @@ mod tests {
         assert_eq!(populated.label.as_deref(), Some("账单 2.0"));
         assert_eq!(populated.description.as_deref(), Some("启用新版账单引擎"));
         assert_eq!(populated.scope, None);
+
+        assert_eq!(FeatureMeta::default().with_category("  ").category, None);
+        assert_eq!(
+            FeatureMeta::default()
+                .with_category(" 统一登录 ")
+                .category
+                .as_deref(),
+            Some("统一登录")
+        );
     }
 
     #[test]

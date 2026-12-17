@@ -55,11 +55,9 @@ async fn pure_global_flag_hides_scope_controls_even_with_legacy_overrides() {
 
     assert!(html.contains("Maintenance Banner"), "{html}");
     assert!(!html.contains("kxed-features-scope-toggle"), "{html}");
-    assert!(!html.contains("kxed-features-actions-divider"), "{html}");
     assert!(!html.contains("Scopes ("), "{html}");
-    assert!(!html.contains("kxed-table-expanded-row"), "{html}");
+    assert!(!html.contains("kxed-features-scope-panel"), "{html}");
     assert!(!html.contains("tenant:legacy"), "{html}");
-    assert!(!html.contains("Actions &amp; scopes"), "{html}");
 
     // 即使伪造 SCOPE_TOGGLE 或 SCOPE_SAVE 事件，纯全局开关也不展开且不写入覆写
     let mut revision = mounted.revision;
@@ -73,7 +71,7 @@ async fn pure_global_flag_hides_scope_controls_even_with_legacy_overrides() {
     )
     .await;
     assert!(
-        !after_toggle.contains("kxed-table-expanded-row"),
+        !after_toggle.contains("kxed-features-scope-panel"),
         "{after_toggle}"
     );
 

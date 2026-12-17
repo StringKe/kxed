@@ -119,7 +119,9 @@ pub(super) fn row_slice<'a>(html: &'a str, feature: &str) -> &'a str {
         .find(&marker)
         .unwrap_or_else(|| panic!("missing row for {feature} in {html}"));
     let rest = &html[start..];
-    let end = rest.find("</tr>").unwrap_or(rest.len());
+    let end = rest[1..]
+        .find("data-feature=\"")
+        .map_or(rest.len(), |at| at + 1);
     &rest[..end]
 }
 
@@ -159,10 +161,9 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
         .unwrap();
     let html = mounted.html.as_str();
 
-    // 1. 全宽紧凑表格结构：不产生 .kxed-resource-form 缩窄页面，也不再按开关堆叠 .kxed-section 卡片
-    assert!(html.contains("kxed-table-wrap"), "{html}");
-    assert!(html.contains("kxed-table-scroll"), "{html}");
-    assert!(html.contains("kxed-features-table"), "{html}");
+    // 1. 分组卡片结构：不再渲染表格，也不产生 .kxed-resource-form 缩窄页面
+    assert!(html.contains("kxed-features-group"), "{html}");
+    assert!(!html.contains("kxed-table"), "{html}");
     assert!(!html.contains("kxed-resource-form"), "{html}");
     assert!(!html.contains("kxed-section"), "{html}");
 
@@ -189,42 +190,15 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
     );
     assert!(!legacy_row.contains("kxed-features-label"), "{legacy_row}");
 
-    // 3. 生效态按钮主次：克制 outline/subtle，禁止无间距红绿实心按钮硬贴
-    assert!(
-        billing_row.contains("kxed-features-actions"),
-        "{billing_row}"
-    );
-    assert!(
-        billing_row.contains("kxed-color-success kxed-button-outline"),
-        "{billing_row}"
-    );
-    assert!(
-        billing_row.contains("kxed-color-danger kxed-button-outline"),
-        "{billing_row}"
-    );
-    assert!(!billing_row.contains("disabled"), "{billing_row}");
-
-    // 默认全量关闭：开启可用 outline，关闭为 disabled
-    assert!(
-        dark_row.contains("kxed-color-success kxed-button-outline"),
-        "{dark_row}"
-    );
-    assert!(
-        !dark_row.contains("kxed-color-danger kxed-button-outline"),
-        "{dark_row}"
-    );
-    assert!(dark_row.contains("disabled"), "{dark_row}");
-
-    // 默认全量开启：关闭可用 outline，开启为 disabled
-    assert!(
-        !legacy_row.contains("kxed-color-success kxed-button-outline"),
-        "{legacy_row}"
-    );
-    assert!(
-        legacy_row.contains("kxed-color-danger kxed-button-outline"),
-        "{legacy_row}"
-    );
-    assert!(legacy_row.contains("disabled"), "{legacy_row}");
+    // 3. 开关取代「全局开启/关闭」按钮：默认全量开启时 aria-checked 为 true，其余为 false
+    for row in [billing_row, dark_row] {
+        assert!(row.contains("role=\"switch\""), "{row}");
+        assert!(row.contains("aria-checked=\"false\""), "{row}");
+    }
+    assert!(legacy_row.contains("role=\"switch\""), "{legacy_row}");
+    assert!(legacy_row.contains("aria-checked=\"true\""), "{legacy_row}");
+    assert!(!html.contains("Enable globally"), "{html}");
+    assert!(!html.contains("Disable globally"), "{html}");
 
     // 4. 未声明范围配置的纯全局开关不渲染范围覆写按钮，显式配置了范围覆写的 dark-mode 才展示紧凑计数
     assert!(
@@ -237,7 +211,7 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
     );
     assert!(dark_row.contains("Scopes (0)"), "{dark_row}");
     assert!(!html.contains("No scope overrides"), "{html}");
-    assert!(!html.contains("kxed-table-expanded-row"), "{html}");
+    assert!(!html.contains("kxed-features-scope-panel"), "{html}");
 
     // 展开 dark-mode 范围覆写管理区
     let mut revision = mounted.revision;
@@ -251,7 +225,7 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
     )
     .await;
     assert!(
-        expanded_html.contains("kxed-table-expanded-row"),
+        expanded_html.contains("kxed-features-scope-panel"),
         "{expanded_html}"
     );
     assert!(
@@ -329,7 +303,7 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
     )
     .await;
     assert!(
-        !collapsed_html.contains("kxed-table-expanded-row"),
+        !collapsed_html.contains("kxed-features-scope-panel"),
         "{collapsed_html}"
     );
 
