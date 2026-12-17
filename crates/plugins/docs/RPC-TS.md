@@ -69,7 +69,7 @@ for await (const change of rpc.orders.feed({ id: 7 }, { signal: abort.signal }))
 | 传输方式 | 使用场景 |
 | --- | --- |
 | `fetchTransport(baseUrl, opts)` | 浏览器 HTTP 与 SSE。向 `/_rpc/{name}` 发送 POST，传 `token` 时用 Bearer，否则沿用同源 Cookie |
-| `wsTransport(wsUrl, opts)` | 多个调用共用 `/_rpc/ws` 连接，按 `corr` 多路复用并支持可靠订阅续传、可选握手超时（`connectTimeoutMs`）、单流首帧超时（`streamFirstFrameTimeoutMs`）、订阅重连状态回调（`onSubscriptionState`）与 `dispose()` 零幽灵发送 |
+| `wsTransport(wsUrl, opts)` | 多个调用共用 `/_rpc/ws` 连接，按 `corr` 多路复用并支持可靠订阅续传、可选握手超时（`connectTimeoutMs`）、单流首帧超时（`streamFirstFrameTimeoutMs`）、单次订阅首条数据总预算（`streamFirstItemBudgetMs` / `CallOptions.firstItemBudgetMs`）、无 `seq` 流显式策略（`unsequencedStream` / `CallOptions.unsequenced`）、订阅重连状态回调（`onSubscriptionState`）与 `dispose()` 零幽灵发送 |
 | `autoTransport(ws, http)` | 首次 WS 握手失败时回落 HTTP；WS 一旦连通，后续固定使用它 |
 | `ssrTransport(opts?)` | Web SSR 期间对接 `__kxed_ssr_call(name, inputJson, metaJson)` 并读写规范键脱水缓存，水合期命中 `__KXED_DATA__.calls` 后回落 `fallback` |
 | `tauriTransport(core?)` | Tauri 2 通过 `invoke("kxed_rpc")` 调用，支持 `kxed_rpc_cancel` 与每 32 帧 `kxed_rpc_ack` 背压 |

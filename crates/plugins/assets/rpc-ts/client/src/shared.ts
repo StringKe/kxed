@@ -8,15 +8,36 @@ export interface ProcedureInfo {
   stream: boolean
   idempotent?: boolean
 }
+/** 无 `seq` 流在首条数据总预算超时后的结束方式。 */
+export type WsUnsequencedTimeoutMode = 'error' | 'complete'
+/** 无 `seq` 流收到 `done` 帧时的处理方式。 */
+export type WsUnsequencedDoneMode = 'complete' | 'error' | 'resubscribe'
+/** 无 `seq` 流遇到可恢复错误时的处理方式。 */
+export type WsUnsequencedErrorMode = 'error' | 'resubscribe'
+/** 无 `seq` 流（未收到可靠 `seq` 的订阅）的显式超时、`done` 与可恢复错误重订策略。 */
+export interface WsUnsequencedStreamPolicy {
+  onTimeout?: WsUnsequencedTimeoutMode
+  onDone?: WsUnsequencedDoneMode
+  onRecoverableError?: WsUnsequencedErrorMode
+  isRecoverableError?: (error: RpcError) => boolean
+  resubscribeDelayMs?: number | ((attempt: number) => number)
+  maxResubscribeAttempts?: number
+}
 export interface CallOptions {
   signal?: AbortSignal
   headers?: Record<string, string>
+  /** 单次订阅从开始连接（握手前）到收到首条 `item` 数据的总预算（毫秒）；仅对流/订阅生效。 */
+  firstItemBudgetMs?: number
+  /** 单次无 `seq` 流的显式超时、`done` 与可恢复错误重订策略；覆写传输层默认配置。 */
+  unsequenced?: WsUnsequencedStreamPolicy
 }
 export type Frame = { kind: 'item'; payload: unknown; seq?: number } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
 /** 一次流式调用的帧；`kind` 来自响应，页面脚本没有描述时据它决定断线后是否重调；响应是一个值时另放在 `single`。 */
 export interface FrameStream {
   kind?: ProcedureKind
   single?: { value: unknown }
+  /** 传输层已按显式策略处理重订或终止时设为 `true`，外层 `iterate` 不再擅自重连。 */
+  noAutoReconnect?: boolean
   frames: AsyncIterator<Frame>
 }
 

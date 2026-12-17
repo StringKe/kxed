@@ -7,7 +7,7 @@ import type { CallOptions, FrameStream, ProcedureInfo, ProcedureKind, Transport 
 export { RpcError, isRpcError } from './errors'
 export type { ErrorBody, FailureClass, Violation } from './errors'
 export { DISCONNECTED, canonicalJson, cancelledError, disconnected, isUpgradeRequired, offlineError } from './shared'
-export type { CallOptions, Frame, FrameStream, ProcedureInfo, ProcedureKind, Transport } from './shared'
+export type { CallOptions, Frame, FrameStream, ProcedureInfo, ProcedureKind, Transport, WsUnsequencedDoneMode, WsUnsequencedErrorMode, WsUnsequencedStreamPolicy, WsUnsequencedTimeoutMode } from './shared'
 export { fetchTransport } from './fetch'
 export type { FetchOptions } from './fetch'
 export { tauriTransport } from './tauri'
@@ -57,7 +57,9 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
     let opened: FrameStream | undefined
     try {
       const nextCall = cursor === undefined ? call : { ...call, headers: { ...dropLastEventId(call).headers, 'last-event-id': cursor } }
-      const source = pending ?? options.transport.stream(name, input, nextCall)
+      // mutation 流严禁触发任何无 seq 重订或自动重发。
+      const safeCall = kind === 'mutation' ? { ...nextCall, unsequenced: { ...nextCall.unsequenced, onDone: 'complete' as const, onRecoverableError: 'error' as const } } : nextCall
+      const source = pending ?? options.transport.stream(name, input, safeCall)
       pending = undefined
       opened = await source
       kind ??= opened.kind
@@ -81,6 +83,7 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
       }
     } catch (error) {
       if (call.signal?.aborted) return
+      if (opened?.noAutoReconnect) throw error
       if (isRpcError(error, LAGGED) && (kind === 'subscription' || kind === undefined)) resetCursor()
       else if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
     } finally {
