@@ -200,17 +200,11 @@ impl TableUrl {
 
     /// 游标模式的地址：游标与默认不同时写出，非首页再带上页序号（只用于显示，不参与取数）。
     pub(super) fn cursor_pairs(&self, query: &TableQuery, defaults: &TableQuery) -> Vec<String> {
-        let mut pairs = Vec::new();
-        if query.cursor() != defaults.cursor() {
-            pairs.push(pair(
-                &self.key(KEY_CURSOR),
-                query.cursor().unwrap_or_default(),
-            ));
-        }
-        if query.cursor_page() > 1 {
-            pairs.push(pair(&self.key(KEY_PAGE), &query.cursor_page().to_string()));
-        }
-        pairs
+        let cursor = (query.cursor() != defaults.cursor())
+            .then(|| pair(&self.key(KEY_CURSOR), query.cursor().unwrap_or_default()));
+        let page = (query.cursor_page() > 1)
+            .then(|| pair(&self.key(KEY_PAGE), &query.cursor_page().to_string()));
+        cursor.into_iter().chain(page).collect()
     }
 
     fn decode_page(&self, pairs: &BTreeMap<String, String>, defaults: &TableQuery) -> u32 {
