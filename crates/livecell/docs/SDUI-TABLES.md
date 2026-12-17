@@ -189,6 +189,7 @@ impl RecordSource for Users {
 - **页码分页（默认）**
   - `RecordPage::with_total` 渲染完整页码条（文案键 `sdui-pagination-total`，条数下拉取 `per_page_options` 或 `per_page_options_or`，超 7 页由 `page_items` 折叠为 `kxed-pagination-ellipsis`）。
   - 仅调 `with_more` 时只显示上下页。
+- **简单分页** 查询设 `PaginationMode::Simple`（`TableQuery::with_pagination_mode` 或 `simple_pagination()`；Fly 资源用 `ResourceContract::pagination_mode()`，它同时设查询与表格），数据源跳过 `COUNT(*)`。分页条显示上一页、当前页序号与下一页，左侧写「第 a-b 条」，与游标分页同一文案键。`Table::pagination_mode` 只改分页条外观，不让数据源少数一次，应当改查询。
 - **游标分页**
   - `TableQuery::new().cursor_pagination()` 开启，数据源读 `query.cursor()` 并以 `RecordPage::with_cursors(previous, next)` 返回前后游标（提供 `previous_url`/`next_url`，要求唯一标量行键）。
   - 查询条件变更会清空游标，内置游标上限 16 KiB 且不含权限签名，每次加载仍须校验权限。游标排序须在末尾追加确定性主键 tie-breaker。

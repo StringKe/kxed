@@ -1,4 +1,4 @@
-//! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 sm 档：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口，游标模式显示当前页序号与「第 a-b 条」，不数总数。
+//! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 sm 档：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口，游标与简单分页显示当前页序号与「第 a-b 条」，不数总数。
 
 use super::toolbar::per_page_select;
 use super::Frame;
@@ -35,8 +35,10 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     }
     let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         if cursor {
-            range_text(frame, s);
-        } else if !simple {
+            range_text(frame, frame.state.query().cursor_page(), s);
+        } else if simple {
+            range_text(frame, current, s);
+        } else {
             total_text(frame, s);
         }
         markup::render_list(s, |inner| {
@@ -101,9 +103,9 @@ fn total_text(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     });
 }
 
-/// 游标模式不数总数，只写「第 a-b 条」；序号来自翻页链接逐页累计，翻页间数据增删时是近似值。
-fn range_text(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    let Some((start, end)) = shown_range(frame, frame.state.query().cursor_page()) else {
+/// 游标与简单分页不数总数，只写「第 a-b 条」；游标模式的页序号来自翻页链接逐页累计，翻页间数据增删时是近似值。
+fn range_text(frame: &Frame<'_>, page: u32, sink: &mut RenderSink<'_>) {
+    let Some((start, end)) = shown_range(frame, page) else {
         return;
     };
     let number = |value: u64| MessageArg::Number(value as f64);

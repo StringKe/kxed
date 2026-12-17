@@ -264,6 +264,7 @@
 
 ### 变更
 
+- **简单分页显示「第 a-b 条」（`kxed-livecell`：`sdui::table`）**。`PaginationMode::Simple` 的分页条在上一页、当前页、下一页左侧写本页范围，与游标分页同一文案键 `sdui-pagination-range`，仍不数总数。
 - **详情页头按钮改描边，内置删除总在「More」里（`kxed-livecell`：`fly`、`sdui::menu`）**。详情页的「编辑」从实心主色改为描边（`Variant::Default`）。内置删除不再平铺在页头，固定收进「More」菜单的分隔线之后，页头没有其他动作时也如此，与行内 `fold_delete` 一致。菜单里 `Color::Warning` 的项（如暂停、停用）显示橙色，此前只有 `Color::Danger` 上色。
 - **Fly 审计日志列表与详情重排（`kxed-livecell`：`fly::ops`；`kxed-plugins`：审计存储）**。
   - 列表默认列改为：记录时间（精确到秒）、类型徽章、对象 / 记录标识（上行记录显示名，下行对象类型）、动作徽章、操作者与「查看」；租户列默认收起，可在列设置里勾选。

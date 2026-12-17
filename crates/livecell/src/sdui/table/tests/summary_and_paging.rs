@@ -115,7 +115,11 @@ async fn simple_pagination_skips_total_and_renders_only_prev_next() {
 
     assert!(html.contains("data-pagination-mode=\"simple\""), "{html}");
     assert!(html.contains("events_page=2"), "{html}");
-    assert!(!html.contains("kxed-pagination-total"), "{html}");
+    // 不数总数，但写出本页范围，与游标分页一致。
+    assert!(
+        html.contains("<span class=\"kxed-pagination-total\">1-2</span>"),
+        "{html}"
+    );
     // 没有总数时仍标出当前页码，读者翻页后知道自己在第几页。
     assert!(
         html.contains("aria-current=\"page\" aria-label=\"Page 1\""),
