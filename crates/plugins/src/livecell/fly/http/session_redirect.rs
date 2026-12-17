@@ -2,7 +2,7 @@
 //! 受保护页面收到 403/401 时，未登录或会话已失效则 303 重定向回登录页（携带失效 Cookie 时一并清理）；
 //! 已登录且会话有效但无权限的请求，以及 AJAX/JSON/API 请求保留原 401/403。
 
-use super::pages::sign_in_again;
+use super::pages::sign_in_again_with_scheme;
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{SameSiteConfig, Session, SessionCookieConfig};
 use axum::extract::{Request, State};
@@ -128,6 +128,10 @@ async fn redirect_revoked_session_html_get(
         .path_and_query()
         .map(|pq| pq.as_str().to_owned());
     let req_headers = request.headers().clone();
+    let req_scheme = request
+        .extensions()
+        .get::<kxed_core::RequestScheme>()
+        .copied();
 
     let mut response = next.run(request).await;
     let is_auth_failure = matches!(
@@ -179,7 +183,8 @@ async fn redirect_revoked_session_html_get(
     }
 
     if !is_account_login_redirect {
-        response = sign_in_again(&state.accounts, target.as_deref(), &req_headers);
+        response =
+            sign_in_again_with_scheme(&state.accounts, target.as_deref(), &req_headers, req_scheme);
     }
     if has_session_cookie && !flushed_session {
         if let Some(clear) = state.cookie_spec.clear_header() {

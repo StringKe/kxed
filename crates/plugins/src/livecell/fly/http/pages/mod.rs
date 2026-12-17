@@ -69,16 +69,44 @@ pub(super) async fn logout(
     .await)
 }
 
-/// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
+/// 会话已不成立时转到登录页；`return_to` 仅接受当前站点的合法相对路径，跨站绝对 URL 或不可信 Host 一律回落到 `/`。
 pub(super) fn sign_in_again(
     accounts: &FlyAccounts,
     return_to: Option<&str>,
     headers: &HeaderMap,
 ) -> Response {
+    sign_in_again_with_scheme(accounts, return_to, headers, None)
+}
+
+pub(in crate::livecell::fly::http) fn sign_in_again_with_scheme(
+    accounts: &FlyAccounts,
+    return_to: Option<&str>,
+    headers: &HeaderMap,
+    scheme: Option<kxed_core::RequestScheme>,
+) -> Response {
+    let excluded = accounts.account_routes();
+    let local_target = return_to.map(|raw| {
+        crate::auth::return_path(raw, &excluded)
+            .unwrap_or("/")
+            .to_owned()
+    });
     let sso = accounts.effective_sso();
     if sso.enabled && sso.login_url.is_some() {
-        let next = return_to.and_then(|path| sso.validate_next(path, &accounts.account_routes()));
-        return match sso.login_redirect_url(next.as_deref(), headers, None) {
+        let Some(resolved_login_url) = sso.resolve_login_url(headers, scheme) else {
+            let words = Words::negotiate(accounts, headers);
+            return invalid_redirect_response(accounts, &words);
+        };
+        let next = local_target.map(|local_path| {
+            let expanded = sso.expand_next(&local_path, headers, scheme);
+            // 跨站 SSO 登录页下未通过当前 Host 校验而未能展开为同 Host URL 时，回落到 `/` 防止相对路径错跳到 Hub。
+            if !resolved_login_url.starts_with('/') && expanded.starts_with('/') {
+                "/".to_owned()
+            } else {
+                sso.validate_next(&expanded, &excluded)
+                    .unwrap_or_else(|| "/".to_owned())
+            }
+        });
+        return match sso.login_redirect_url(next.as_deref(), headers, scheme) {
             Some(target) => protected(Redirect::to(&target).into_response()),
             None => {
                 let words = Words::negotiate(accounts, headers);
@@ -86,8 +114,8 @@ pub(super) fn sign_in_again(
             }
         };
     }
-    let target = match return_to.and_then(|path| accounts.return_path(path)) {
-        Some(path) => accounts.sign_in_url(&path),
+    let target = match local_target.as_deref() {
+        Some(path) => accounts.sign_in_url(path),
         None => accounts.login_path(),
     };
     protected(Redirect::to(&target).into_response())

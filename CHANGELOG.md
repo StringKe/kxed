@@ -8,7 +8,7 @@
 
 - **多域名同进程根路径后台支持：按 Host 认证策略隔离、未登录/无权限分流、Livecell 多 Host 回退与登录页静态路径自动匿名登记（`kxed-web-site`、`kxed-plugins`、`kxed`）**。
   - 新增 `SiteAuthPolicy::{Default, Required, Anonymous, Passthrough}`、`SitePolicy::with_auth` 与 `Router::host_site_policy` / `hosts_site_policy`：`AuthLayer` 按前置 `SitePolicy::auth` 决定各域名与路径组的认证策略，支持公开域匿名或凭据透传、后台域强制要求登录并隔绝其他域名 `.public()` 路由（如 `GET /{code}`）的串扰，单站点默认行为保持不变。
-  - `FlyAccountPlugin` 重定向中间件区分未登录与已登录无权限：浏览器 HTML GET 未携带登录态时 303 重定向至 `/account/login?return_to=...`（不附多余清 Cookie 头），已登录且会话有效但无权限仍返回 `403 Forbidden`，`SiteAuthPolicy::Passthrough` 站点与 AJAX/JSON/API 请求不被劫持。
+  - `FlyAccountPlugin` 重定向中间件区分未登录与已登录无权限：浏览器 HTML GET 未携带登录态时 303 重定向至 `/account/login?return_to=...`（不附多余清 Cookie 头），已登录且会话有效但无权限仍返回 `403 Forbidden`，`SiteAuthPolicy::Passthrough` 站点与 AJAX/JSON/API 请求不被劫持；`sign_in_again` 在失效 Cookie 或未登录跳转时仅接受当前站点的同 Host 相对路径（跨站 SSO 下按受信任 `Host` 与 `RequestScheme` 展开，跨站绝对 URL 或不可信 Host 一律回落到 `/`）。
   - `LivecellPlugin` 新增 `with_hosts(...)` 并支持重复调用 `with_host(...)` 绑定多个后台域名（如生产域与 `127.0.0.1`/`localhost`）；命中后台域名时未匹配 Livecell 的路径（`/admin*` 301、`/api/*` 与应用自有路由）回退主路由，并保留 `GET {endpoint}` 的 WebSocket/能力发现路由；非后台域名仍与 Livecell 隔离。
   - `LivecellPlugin::build` 自动向 `AnonymousPaths` 登记 `{endpoint}/assets`、`{endpoint}/style.css`、`{endpoint}/runtime.js`、`{endpoint}/favicon.svg`、`{endpoint}/locale` 以及方法限定的 `GET {endpoint}`（WS 升级与能力发现）和 `GET {endpoint}/stream`（SSE 探针与流，经 `AnonymousPaths::register_method_exact` 登记，与 `check_config` 一致），保证 `default_policy = required` 且无手写匿名规则时登录页与 `ingress doctor` 均可通过；`POST {endpoint}`、`POST {endpoint}/stream/rebind` 与 `POST {endpoint}/upload` 仍要求认证。
 

@@ -245,7 +245,7 @@ async fn multi_app_aead_cookie_sso_roaming_and_redirect() {
     assert_eq!(s, StatusCode::SEE_OTHER);
     assert_eq!(
         loc.as_deref(),
-        Some("https://hub.example.com/account/login?next=%2Fadmin%2Fwork")
+        Some("https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork")
     );
 
     mini_run.shutdown().await.unwrap();

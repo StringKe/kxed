@@ -318,3 +318,112 @@ async fn sessions_page_renders_all_timestamps_in_requested_timezone_with_offset_
 
     fixture.running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn sign_in_again_restricts_next_to_same_host_relative_path_and_falls_back_to_root() {
+    use super::service::Directory;
+    use crate::auth::{AuthPlugin, MemoryAuthStore};
+    use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
+    use crate::session::SessionPlugin;
+    use axum::routing::get;
+    use axum::Router;
+    use kxed_core::testing::PluginHarness;
+    use serde_json::json;
+    use std::sync::Arc;
+
+    let accounts =
+        Arc::new(FlyAccounts::new("/account", "/", Arc::new(Directory::default())).unwrap());
+    let sso = FlySsoConfig::enabled()
+        .with_login_url("https://hub.example.com/account/login")
+        .with_allowed_redirect_hosts(["spoke.example.com", "hub.example.com"]);
+    let mut running = PluginHarness::new()
+        .config_override("audit.actor_id_type", json!("varchar"))
+        .config_override("auth.default_policy", json!("anonymous"))
+        .config_override("session.cookie.secure", json!(false))
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(32).unwrap(), accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts).with_sso(sso))
+        .plugin(LivecellPlugin::new())
+        .boot_http(
+            Router::new().route("/operations", get(|| async { StatusCode::FORBIDDEN })),
+            None,
+        )
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+
+    // 1) Spoke 携带失效 Cookie 且 Host 合法：同 host 相对路径展开为同源绝对 URL，不裸传相对 next 给 Hub。
+    let valid_host_req = Request::builder()
+        .method("GET")
+        .uri("/operations?tab=1")
+        .header(header::HOST, "spoke.example.com")
+        .header(header::ACCEPT, "text/html")
+        .header("sec-fetch-mode", "navigate")
+        .header(header::COOKIE, "kxed_session=stale-session-id")
+        .body(Body::empty())
+        .unwrap();
+    let resp = router.clone().oneshot(valid_host_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        resp.headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2Foperations%3Ftab%3D1")
+    );
+
+    // 2) Spoke 携带失效 Cookie 但 Host 未授权或缺失：拒绝展开到伪造 Host 且不跨站带出相对路径，一律回落 `/`。
+    for host in [Some("evil.example.com"), None] {
+        let mut builder = Request::builder()
+            .method("GET")
+            .uri("/operations?tab=1")
+            .header(header::ACCEPT, "text/html")
+            .header("sec-fetch-mode", "navigate")
+            .header(header::COOKIE, "kxed_session=stale-session-id");
+        if let Some(h) = host {
+            builder = builder.header(header::HOST, h);
+        }
+        let resp = router
+            .clone()
+            .oneshot(builder.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            resp.headers()
+                .get(header::LOCATION)
+                .and_then(|v| v.to_str().ok()),
+            Some("https://hub.example.com/account/login?next=%2F"),
+            "host={host:?}"
+        );
+    }
+
+    // 3) 跨站绝对 URL、协议相对 URL 与伪造 return_to 访问 `/account/profile` 均被拦截并回落到同 host `/`。
+    for bad in [
+        "https%3A%2F%2Fevil.example%2Fphish",
+        "%2F%2Fevil.example%2Fphish",
+        "https%3A%2F%2Fhub.example.com%2Fadmin",
+    ] {
+        let req = Request::builder()
+            .method("GET")
+            .uri(format!("/account/profile?return_to={bad}"))
+            .header(header::HOST, "spoke.example.com")
+            .header(header::ACCEPT, "text/html")
+            .body(Body::empty())
+            .unwrap();
+        let resp = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            resp.headers()
+                .get(header::LOCATION)
+                .and_then(|v| v.to_str().ok()),
+            Some("https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2F"),
+            "bad return_to={bad}"
+        );
+    }
+
+    running.shutdown().await.unwrap();
+}
