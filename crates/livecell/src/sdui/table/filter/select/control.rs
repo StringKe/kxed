@@ -102,19 +102,27 @@ impl SelectFilter {
             .attr("x-data", "kxedPicker()")
             .attr("x-on:keydown.escape", "escape($event)")
             .attr("x-on:click.outside", "open=false");
+        let list_id = format!("{}-listbox", filter.field_name(&self.key));
         let trigger_attrs = AttrBag::new()
-            .attr("type", "button")
             .class(ElementKind::INPUT.default_classes())
             .class("kxed-select-trigger")
+            .role("combobox")
+            .tabindex(0)
             .aria("label", &label)
+            .aria("haspopup", "listbox")
             .aria("expanded", "false")
+            .aria("controls", &list_id)
             .attr("x-bind:aria-expanded", "open")
-            .attr("x-on:click", "open = !open");
+            .attr("x-on:click", "open = !open")
+            .attr("x-on:keydown.enter.prevent", "open = !open")
+            .attr("x-on:keydown.space.prevent", "open = !open")
+            .attr("x-on:keydown.arrow-down.prevent", "open = true");
         let dropdown_attrs = crate::sdui::overlay::DROPDOWN_TRANSITION
             .into_iter()
             .fold(AttrBag::new(), |panel, (name, value)| {
                 panel.attr(name, value)
             })
+            .attr("id", &list_id)
             .class("kxed-select-dropdown")
             .role("group")
             .aria("label", &label)
@@ -143,10 +151,10 @@ impl SelectFilter {
 
         sink.render(crate::view! {
             <div ..&root_attrs>
-                <button ..&trigger_attrs>
+                <div ..&trigger_attrs>
                     {&summary}
                     {crate::sdui::Lazy::new(crate::sdui::fields::render_combobox_chevron)}
-                </button>
+                </div>
                 <div ..&dropdown_attrs>
                     @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
                         <label class={label_class}>

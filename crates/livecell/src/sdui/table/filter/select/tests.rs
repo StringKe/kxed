@@ -91,3 +91,40 @@ fn select_filter_disallow_empty_omits_blank_option_and_take_filter_preserves_pag
     assert_eq!(q.take_filter("pending_publish"), Some(json!("1")));
     assert_eq!(q.page(), 3);
 }
+
+#[test]
+fn multiple_select_filter_trigger_is_a_combobox_owning_its_popup() {
+    use crate::sdui::render_to_string;
+
+    let filter = SelectFilter::make("status")
+        .multiple()
+        .options([FilterOption::new("open", "Open")]);
+    let state = json!({});
+    let errors = BTreeMap::new();
+    let viewer = crate::sdui::Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(
+        &errors,
+        &state,
+        &viewer,
+        crate::sdui::RenderOperation::Direct,
+        false,
+    );
+    let table_state = TableState::new("report", MemoryRecords::new([]));
+    let prepared = PreparedFilter::new(&table_state, ctx, vec!["status".to_owned()]);
+    let html = render_to_string(|sink| filter.control(&prepared, sink));
+    for needle in [
+        "role=\"combobox\"",
+        "aria-haspopup=\"listbox\"",
+        "aria-expanded=\"false\"",
+        "tabindex=\"0\"",
+    ] {
+        assert!(html.contains(needle), "missing {needle}: {html}");
+    }
+    assert!(!html.contains("<button"), "trigger must not be a button: {html}");
+    let controls = html
+        .split("aria-controls=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("aria-controls");
+    assert!(html.contains(&format!("id=\"{controls}\"")), "{html}");
+}
