@@ -49,10 +49,15 @@ fn modal_is_a_keyboard_reachable_dialog() {
             .modal(reason_modal("Delete user").description("This cannot be undone")),
         &["deleteUser"],
     );
-    assert!(
-        html.contains("x-data=\"kxedDisclosure({&quot;open&quot;:true,&quot;path&quot;:&quot;$ui:modal:deleteUser&quot;,&quot;trigger&quot;:&quot;kxedActionTrigger&quot;})\""),
-        "{html}"
-    );
+    // 键顺序随 serde_json 的 preserve_order feature 变化，逐项断言。
+    assert!(html.contains("x-data=\"kxedDisclosure({"), "{html}");
+    for entry in [
+        "&quot;open&quot;:true",
+        "&quot;path&quot;:&quot;$ui:modal:deleteUser&quot;",
+        "&quot;trigger&quot;:&quot;kxedActionTrigger&quot;",
+    ] {
+        assert!(html.contains(entry), "{entry}: {html}");
+    }
     assert!(html.contains("data-livecell-key=\"action:deleteUser\""));
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("role=\"dialog\""));
