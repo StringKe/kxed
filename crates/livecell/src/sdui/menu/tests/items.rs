@@ -221,12 +221,42 @@ fn danger_actions_get_an_automatic_divider_after_regular_items() {
 
     let with_popconfirm = Menu::make("More")
         .action(Action::make("edit").label("Edit"))
-        .popconfirm(crate::sdui::Popconfirm::make("delete").label("Delete"))
+        .popconfirm(
+            crate::sdui::Popconfirm::make("delete")
+                .label("Delete")
+                .color(crate::sdui::Color::Danger),
+        )
         .render_to_string();
     assert_eq!(
         with_popconfirm.matches("kxed-menu-divider").count(),
         1,
         "danger popconfirm after regular action should get an automatic divider: {with_popconfirm}"
+    );
+}
+
+/// 分组只看菜单项自己的颜色：橙色项即使带确认（确认键缺省红色）也留在分隔线之前，分隔线只出现在红色项前。
+#[test]
+fn confirmed_warning_items_stay_above_the_danger_divider() {
+    let html = Menu::make("More")
+        .action(Action::make("probe").label("Probe"))
+        .popconfirm(
+            crate::sdui::Popconfirm::make("disable")
+                .label("Disable")
+                .color(crate::sdui::Color::Warning),
+        )
+        .popconfirm(
+            crate::sdui::Popconfirm::make("delete")
+                .label("Delete")
+                .color(crate::sdui::Color::Danger),
+        )
+        .render_to_string();
+    assert_eq!(html.matches("kxed-menu-divider").count(), 1, "{html}");
+    let disable_pos = html.find(">Disable<").expect("disable item");
+    let divider_pos = html.find("kxed-menu-divider").expect("divider");
+    let delete_pos = html.find(">Delete<").expect("delete item");
+    assert!(
+        disable_pos < divider_pos && divider_pos < delete_pos,
+        "{html}"
     );
 }
 

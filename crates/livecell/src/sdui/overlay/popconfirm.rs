@@ -36,6 +36,7 @@ pub struct Popconfirm {
 }
 
 impl Popconfirm {
+    #[cfg(feature = "fly")]
     pub(crate) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
         self.chrome.color.get(ctx) == Color::Danger || self.confirm_color.get(ctx) == Color::Danger
     }

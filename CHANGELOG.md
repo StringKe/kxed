@@ -461,6 +461,7 @@
 
 - **授权同步按 Hub 权威实例标识识别换库重建，防止同 revision 或低 revision 误用旧镜像（`kxed-plugins`：`auth`、`auth-sync`）**。此前 Spoke 仅按单调 `revision` 判断是否拉取更新，当 Hub 更换实例、重建数据库或切换沙箱且修订号相同或更低时，Spoke 会跳过同步导致新员工 403 且旧授权驻留。现在 Hub 首次启动时在 `EntityStore`（Memory / SQL / Redis，SQL 自动对存量 `kxed_auth_sync_state` 补齐 `authority_id` 列）生成并持久化稳定的 `authority_id` 随快照与失效事件下发；Spoke 镜像记录 `(authority_id, revision)`，实例标识变化时先完整拉取新全量快照再原子清空重建（无半空窗口），同实例低版本拒绝回退，存量无标识镜像首次见到即记录且不误清。
 - **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
+- **列表行「更多」菜单的分隔线插在带确认的橙色项前（`kxed-livecell`：`sdui::Menu`）**。菜单此前把确认键为红色（`Popconfirm` 缺省）的项都当成危险项，带确认的普通或橙色操作前也会插分隔线。现在只看菜单项自己的颜色，与页头「更多」一致：普通、橙色、分隔线、红色。只设了 `confirm_color(Color::Danger)` 而项本身没标红的 `Popconfirm` 不再自动带分隔线。
 - **表格比内容宽时操作列落在中段（`kxed-livecell`：`sdui::Table`）**。多出的宽度此前也按比例分给操作列，按钮从操作列左缘排起；没声明宽度的操作列现在收到按钮所需宽度，操作贴着表格右缘。
 - **Light 筛选布局忽略高级筛选与默认范围（`kxed-livecell`：`FiltersLayout::Light`、`LightFilter`）**。`.advanced()` 的筛选此前全部平铺成一行，现在收进行末「展开」键（与查询卡共用开合状态），已生效的照常露出；去掉空项的 `SelectFilter` 不选时，标签上用弱化色显示占位写明的默认范围，例如审计日志的「类型：实际操作」。新增 `TableFilter::idle_summary` 缺省方法。审计日志搜索占位改为「搜索表名或完整记录标识」，不再写搜不到的对象名。
 - **固定列数的仪表盘里卡片跨度失效（`kxed-livecell`：`sdui::Dashboard`、`DashboardContract::columns`）**。声明了列数后栅格换成普通 `kxed-grid`，卡片的 `span(..)` 被忽略，跨满整行的表格卡只占一列被截断。现在仍是卡片栅格，跨度按当前断点的列数封顶，`span(12)` 的表格卡占满一行。

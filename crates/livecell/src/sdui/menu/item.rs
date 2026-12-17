@@ -165,7 +165,8 @@ impl MenuItem {
             Kind::Action(action) => action.is_danger(ctx),
             Kind::Link(link) => link.is_danger(ctx),
             Kind::PostForm(form) => form.is_danger(ctx),
-            Kind::Popconfirm(popconfirm) => popconfirm.is_danger(ctx),
+            // 只看菜单项自己的颜色：确认键缺省就是红色，算进来会把每个带确认的橙色、普通项都当成危险项，在它前面插分隔线。
+            Kind::Popconfirm(popconfirm) => popconfirm.chrome.color.get(ctx) == Color::Danger,
             _ => false,
         }
     }
