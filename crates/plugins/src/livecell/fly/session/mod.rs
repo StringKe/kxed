@@ -16,6 +16,7 @@ use std::time::Duration;
 mod access;
 mod login;
 mod paths;
+mod reauth;
 mod register;
 mod roles;
 mod shell;

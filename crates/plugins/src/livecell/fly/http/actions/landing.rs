@@ -45,8 +45,10 @@ pub(in crate::livecell::fly::http) async fn ensure_session_tenant(
             match accounts.service()?.select_tenant(&viewer, &tenant).await {
                 Ok(()) => {
                     let auth = &accounts.installed()?.auth;
-                    auth.change_session_tenant(session, Some(tenant.clone()))
+                    let info = auth
+                        .change_session_tenant(session, Some(tenant.clone()))
                         .await?;
+                    accounts.rebind_reauth_completed(session, &info.id).await;
                     Ok(Some(tenant))
                 }
                 // 原地址写的租户不是成员：照原地址打开，Panel 的结果页给出换租户的出口。
