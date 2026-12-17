@@ -1,9 +1,18 @@
 import 'pixi.js/unsafe-eval'
-import { Application, type ApplicationOptions, type Container, type DestroyOptions } from 'pixi.js'
+import { Application, type ApplicationOptions, type Container, type Texture } from 'pixi.js'
 import { createEffect, createRoot, createSignal, flush, untrack, type Accessor } from 'solid-js'
 import type { MasterClock, QualityTier } from '@kxed/game-core'
 import {
+  destroyOwnedTexturesOnly,
+  destroyStageApp,
+  resolveStageDestroyOptions,
+  type PixiStageDestroyOptions,
+  type ResolvedStageDestroyOptions,
+  type StageTextureDestroyPolicy,
+} from './stage_destroy.js'
+import {
   createDefaultGsapDriver,
+  detectRendererBackendFromType,
   probeRendererPreference,
   resolveDevicePixelRatio,
   type GsapClockDriver,
@@ -11,62 +20,29 @@ import {
   type RendererProbeInput,
   type RendererProbeResult,
 } from './stage_probe.js'
+import type {
+  PixiApplicationLike,
+  PixiRendererLike,
+  PixiStageManagerOptions,
+  QualityResolutionMap,
+  SpineUpdatable,
+  StageFrameHook,
+} from './stage_types.js'
 
 export {
   probeRendererPreference,
   type GsapClockDriver,
+  type PixiApplicationLike,
+  type PixiRendererLike,
+  type PixiStageDestroyOptions,
+  type PixiStageManagerOptions,
+  type QualityResolutionMap,
   type RendererBackendKind,
   type RendererProbeInput,
   type RendererProbeResult,
-}
-
-export interface SpineUpdatable {
-  autoUpdate: boolean
-  update(dt: number): void
-}
-
-export interface PixiRendererLike {
-  type?: number
-  resolution: number
-  width: number
-  height: number
-  resize(width: number, height: number, resolution?: number): void
-}
-
-function detectRendererBackendFromType(type: number | undefined, fallback: RendererBackendKind): RendererBackendKind {
-  if (type === 2) return 'webgpu'
-  if (type === 1) return 'webgl'
-  if (type === 4) return 'canvas'
-  return fallback
-}
-
-export interface PixiApplicationLike {
-  readonly stage: Container
-  readonly renderer: PixiRendererLike
-  init(options?: Partial<ApplicationOptions>): Promise<void>
-  render(): void
-  destroy(rendererDestroyOptions?: boolean | { removeView?: boolean }, options?: DestroyOptions): void
-}
-
-export type StageFrameHook = (dt: number, elapsed: number) => void
-
-export interface QualityResolutionMap {
-  high: number
-  medium: number
-  low: number
-}
-
-export interface PixiStageManagerOptions {
-  clock: MasterClock
-  app?: PixiApplicationLike
-  appFactory?: () => PixiApplicationLike
-  gsapDriver?: GsapClockDriver
-  maxResolution?: number
-  devicePixelRatio?: number
-  qualityResolutionMap?: Partial<QualityResolutionMap>
-  applicationOptions?: Partial<ApplicationOptions>
-  restoreGsapTickerOnDestroy?: boolean
-  probeOptions?: RendererProbeInput
+  type SpineUpdatable,
+  type StageFrameHook,
+  type StageTextureDestroyPolicy,
 }
 
 const DEFAULT_MAX_RESOLUTION = 2
@@ -88,8 +64,10 @@ export class PixiStageManager {
   private readonly appOptions: Partial<ApplicationOptions>
   private readonly restoreGsapTickerOnDestroy: boolean
   private readonly probeOptions?: RendererProbeInput
+  private readonly defaultTextureDestroyPolicy: StageTextureDestroyPolicy
   private readonly activeSpines = new Set<SpineUpdatable>()
   private readonly preRenderHooks = new Set<StageFrameHook>()
+  private readonly ownedTextures = new Set<Texture>()
 
   private readonly disposeRoot: () => void
   private readonly setInitialized: (value: boolean) => void
@@ -104,6 +82,8 @@ export class PixiStageManager {
 
   private unsubClock: (() => void) | null = null
   private disposeQualityEffect: (() => void) | null = null
+  private pendingDestroyOptions: ResolvedStageDestroyOptions | null = null
+  private initializing = false
   private disposed = false
 
   constructor(options: PixiStageManagerOptions) {
@@ -120,6 +100,7 @@ export class PixiStageManager {
     this.appOptions = options.applicationOptions ?? {}
     this.restoreGsapTickerOnDestroy = options.restoreGsapTickerOnDestroy ?? false
     this.probeOptions = options.probeOptions
+    this.defaultTextureDestroyPolicy = options.textureDestroyPolicy ?? 'owned'
 
     const initialRes = this.computeResolution(this.clock.qualityTier())
     let disposeFn = () => {}
@@ -166,6 +147,7 @@ export class PixiStageManager {
 
   async init(extraOptions?: Partial<ApplicationOptions>): Promise<void> {
     if (this.disposed || this.initialized()) return
+    this.initializing = true
 
     const probe = probeRendererPreference(this.probeOptions)
     const initialResolution = this.computeResolution(this.clock.qualityTier())
@@ -205,19 +187,24 @@ export class PixiStageManager {
         break
       } catch (err) {
         lastError = err
-        if (this.disposed) return
+        if (this.disposed) {
+          this.initializing = false
+          this.flushPendingOwnedTextures()
+          return
+        }
       }
     }
 
+    this.initializing = false
     if (!activeBackend) {
       throw lastError ?? new Error('failed to initialize PixiJS renderer')
     }
 
     if (this.disposed) {
-      this.app.destroy(
-        { removeView: true },
-        { children: true, texture: true, textureSource: true },
-      )
+      const destroyOpts =
+        this.pendingDestroyOptions ?? resolveStageDestroyOptions(undefined, this.defaultTextureDestroyPolicy)
+      destroyStageApp(this.app, destroyOpts, this.ownedTextures)
+      this.ownedTextures.clear()
       return
     }
 
@@ -249,6 +236,16 @@ export class PixiStageManager {
     }
   }
 
+  /** 将离屏动态纹理绑定到本舞台生命周期，舞台按默认 `'owned'` 策略销毁时一并释放。 */
+  ownTexture(texture: Texture): () => void {
+    if (!this.disposed) {
+      this.ownedTextures.add(texture)
+    }
+    return () => {
+      this.ownedTextures.delete(texture)
+    }
+  }
+
   renderNow(): void {
     if (this.disposed || !this.initialized()) return
     this.app.render()
@@ -260,9 +257,11 @@ export class PixiStageManager {
     return Math.max(0.5, Math.round(capped * 100) / 100)
   }
 
-  destroy(removeView = true): void {
+  destroy(options?: boolean | PixiStageDestroyOptions): void {
     if (this.disposed) return
     this.disposed = true
+    const resolved = resolveStageDestroyOptions(options, this.defaultTextureDestroyPolicy)
+    this.pendingDestroyOptions = resolved
 
     if (this.unsubClock) {
       this.unsubClock()
@@ -283,13 +282,21 @@ export class PixiStageManager {
       flush(() => {
         this.setInitialized(false)
       })
-      this.app.destroy(
-        { removeView },
-        { children: true, texture: true, textureSource: true },
-      )
+      destroyStageApp(this.app, resolved, this.ownedTextures)
+      this.ownedTextures.clear()
+    } else if (!this.initializing) {
+      this.flushPendingOwnedTextures()
     }
 
     this.disposeRoot()
+  }
+
+  private flushPendingOwnedTextures(): void {
+    if (this.ownedTextures.size === 0) return
+    const resolved =
+      this.pendingDestroyOptions ?? resolveStageDestroyOptions(undefined, this.defaultTextureDestroyPolicy)
+    destroyOwnedTexturesOnly(this.ownedTextures, resolved)
+    this.ownedTextures.clear()
   }
 
   private stepFrame(dt: number, elapsed: number): void {

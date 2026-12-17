@@ -32,6 +32,7 @@ export {
   type GsapClockDriver,
   type PixiApplicationLike,
   type PixiRendererLike,
+  type PixiStageDestroyOptions,
   type PixiStageManagerOptions,
   type QualityResolutionMap,
   type RendererBackendKind,
@@ -39,6 +40,7 @@ export {
   type RendererProbeResult,
   type SpineUpdatable,
   type StageFrameHook,
+  type StageTextureDestroyPolicy,
 } from './stage.js'
 
 export {

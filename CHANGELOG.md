@@ -278,6 +278,7 @@
 
 ### 变更
 
+- **`PixiStageManager.destroy` 默认改为仅销毁本舞台拥有的动态纹理，不再误销毁跨场景共用的资源包纹理（`@kxed/game-pixi`：`0.0.19-alpha.6`）**。此前 `destroy()` 无条件向 PixiJS `app.destroy` 传递 `{ children: true, texture: true, textureSource: true }`，会破坏其他舞台经同一 `AssetBundleManager` 作用域仍持有的共享纹理与图集底图。现在 `AssetBundleManager` 在资源包加载完成时登记托管纹理与纹理源、引用计数归零卸载时解除登记；`PixiStageManager.destroy(options?)` 默认按 `texturePolicy: 'owned'` 安全策略仅销毁本舞台拥有的动态纹理（含显示树上的独占动态纹理、同底图动态子纹理本体与 `ownTexture()` 绑定的离屏动态纹理），保留经 `AssetBundleManager`、Pixi 全局 `Cache`、内置单例（`Texture.EMPTY` / `Texture.WHITE`）与 `preserveTextures` 保护的外部共享纹理；新增 `PixiStageDestroyOptions`、`StageTextureDestroyPolicy`（`'owned' | 'all' | 'none'`）、`PixiStageManagerOptions.textureDestroyPolicy` 与 `PixiStageManager.ownTexture()`，调用方可传 `stage.destroy({ texturePolicy: 'all' })` 或构造期 `textureDestroyPolicy: 'all'` 显式沿用全部销毁的旧行为，异步 `init()` 未完成前触发的竞态销毁同样遵循所选策略。
 - **简单分页显示「第 a-b 条」（`kxed-livecell`：`sdui::table`）**。`PaginationMode::Simple` 的分页条在上一页、当前页、下一页左侧写本页范围，与游标分页同一文案键 `sdui-pagination-range`，仍不数总数。
 - **详情页头按钮改描边，内置删除总在「More」里（`kxed-livecell`：`fly`、`sdui::menu`）**。详情页的「编辑」从实心主色改为描边（`Variant::Default`）。内置删除不再平铺在页头，固定收进「More」菜单的分隔线之后，页头没有其他动作时也如此，与行内 `fold_delete` 一致。菜单里 `Color::Warning` 的项（如暂停、停用）显示橙色，此前只有 `Color::Danger` 上色。
 - **Fly 审计日志列表与详情重排（`kxed-livecell`：`fly::ops`；`kxed-plugins`：审计存储）**。

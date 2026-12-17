@@ -103,6 +103,16 @@ export function resolveDevicePixelRatio(override?: number): number {
   return 1
 }
 
+export function detectRendererBackendFromType(
+  type: number | undefined,
+  fallback: RendererBackendKind,
+): RendererBackendKind {
+  if (type === 2) return 'webgpu'
+  if (type === 1) return 'webgl'
+  if (type === 4) return 'canvas'
+  return fallback
+}
+
 export function createDefaultGsapDriver(): GsapClockDriver {
   const tickCallback = () => {
     gsap.updateRoot(gsap.ticker.time)

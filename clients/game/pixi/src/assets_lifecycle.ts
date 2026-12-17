@@ -12,6 +12,10 @@ import {
   type AssetsBackendLike,
   type ProgressCallback,
 } from './assets_types.js'
+import {
+  registerManagedBundleResources,
+  unregisterManagedBundleResources,
+} from './texture_registry.js'
 
 /** 资源包生命周期状态机：维护引用计数、在途加载复用与取消回收、以及加载/卸载串行化。 */
 export class BundleLifecycleStore {
@@ -248,6 +252,7 @@ export class BundleLifecycleStore {
 
         entry.loaded = true
         entry.value = result
+        entry.trackedResources = registerManagedBundleResources(result)
         entry.backgroundLoaded = false
         this.loadedBundles.add(bundleId)
         for (const waiter of waiters) waiter.resolve(result)
@@ -286,10 +291,13 @@ export class BundleLifecycleStore {
       releaseUnloading = resolve
     })
 
+    const releasedResources: Array<ReadonlySet<object> | null> = []
     for (const id of batch) {
       const entry = this.getOrCreateEntry(id)
       entry.loaded = false
       entry.value = undefined
+      releasedResources.push(entry.trackedResources)
+      entry.trackedResources = null
       entry.backgroundLoaded = false
       entry.unloading = unloadingPromise
       this.loadedBundles.delete(id)
@@ -301,6 +309,9 @@ export class BundleLifecycleStore {
         await this.onAfterUnload(id)
       }
     } finally {
+      for (const resources of releasedResources) {
+        unregisterManagedBundleResources(resources)
+      }
       for (const id of batch) {
         const entry = this.entries.get(id)
         if (entry && entry.unloading === unloadingPromise) {
