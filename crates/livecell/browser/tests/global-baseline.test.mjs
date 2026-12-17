@@ -17,15 +17,11 @@ afterAll(async () => {
 }, 30_000)
 
 test('无 class 元素按 border-box 计尺寸，表单控件跟随页面字体', async () => {
-  const opened = await openPage(
-    browser,
-    '<div style="font-family: Georgia; font-size: 18px"><div id="box" style="width: 200px; padding: 10px; border: 1px solid"></div><button id="btn">Save</button><input id="field"><select id="pick"><option>a</option></select><textarea id="area"></textarea></div>',
-    {
-      runtime: false,
-      head: '<link rel="stylesheet" href="/ux.css">',
-      files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css') } },
-    },
-  )
+  const opened = await openPage(browser, '<div style="font-family: Georgia; font-size: 18px"><div id="box" style="width: 200px; padding: 10px; border: 1px solid"></div><button id="btn">Save</button><input id="field"><select id="pick"><option>a</option></select><textarea id="area"></textarea></div>', {
+    runtime: false,
+    head: '<link rel="stylesheet" href="/ux.css">',
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css') } },
+  })
   try {
     const got = await opened.page.evaluate(() => {
       const style = (id) => getComputedStyle(document.getElementById(id))
