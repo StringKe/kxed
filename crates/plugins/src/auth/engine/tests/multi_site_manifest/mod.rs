@@ -1,5 +1,6 @@
 #![cfg(all(feature = "auth-sync", feature = "seaorm-sqlite"))]
 
+mod rolling_compat;
 mod template_links;
 
 use crate::auth::engine::store::MemoryEntityStore;

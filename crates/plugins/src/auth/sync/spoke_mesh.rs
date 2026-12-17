@@ -1,3 +1,4 @@
+use super::wire::{SingleFrameManifest, SingleFrameManifestAck, StreamManifestError};
 use super::{
     map_mesh_pat_error, AuthSyncSpoke, AuthzDeltaSnapshot, AuthzInvalidationEvent,
     ManifestStatusRequest, ManifestStatusResponse, PullDeltaRequest, RegisterManifestAck,
@@ -49,22 +50,84 @@ impl AuthSyncSpoke {
             build_version: self.manifest.build_version.clone(),
             digest: self.local_digest.clone(),
         };
-        let register = async {
-            let stream = mesh
-                .peer(&self.hub_peer)
-                .open_stream(MESH_METHOD_REGISTER_MANIFEST, &open)
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("register manifest via mesh failed: {err}"))
-                })?;
-            super::wire::send_manifest_and_recv_ack(stream, &self.manifest).await
-        };
         let limit = mesh.default_call_timeout().ok_or_else(|| {
             AuthzError::Unavailable("auth::sync spoke mesh runtime is not started".to_owned())
         })?;
-        let result = tokio::time::timeout(limit, register).await.map_err(|_| {
-            AuthzError::Unavailable(format!("register manifest via mesh exceeded {limit:?}"))
-        })?;
+        let stream_register = async {
+            let stream = match mesh
+                .peer(&self.hub_peer)
+                .open_stream(MESH_METHOD_REGISTER_MANIFEST, &open)
+                .await
+            {
+                Ok(stream) => stream,
+                Err(crate::mesh::MeshError::MethodNotFound { .. }) => {
+                    return Err(StreamManifestError::MethodNotFound);
+                }
+                Err(crate::mesh::MeshError::Remote { code, .. })
+                    if code == "mesh_method_not_found" =>
+                {
+                    return Err(StreamManifestError::MethodNotFound);
+                }
+                Err(err) => {
+                    return Err(StreamManifestError::Other(AuthzError::Unavailable(
+                        format!("register manifest via mesh failed: {err}"),
+                    )));
+                }
+            };
+            super::wire::send_manifest_and_recv_ack(stream, &self.manifest).await
+        };
+        let stream_result = tokio::time::timeout(limit, stream_register)
+            .await
+            .map_err(|_| {
+                StreamManifestError::Other(AuthzError::Unavailable(format!(
+                    "register manifest via mesh exceeded {limit:?}"
+                )))
+            });
+
+        let result: Result<RegisterManifestAck, AuthzError> = match stream_result {
+            Ok(Ok(ack)) => Ok(ack),
+            Ok(Err(StreamManifestError::MethodNotFound)) => {
+                // 对端为尚未升级流式注册的旧 Hub：自动回落单帧兼容 RPC，确保滚动发布零中断。
+                let has_scoped_templates = self
+                    .manifest
+                    .role_templates
+                    .iter()
+                    .any(|tpl| tpl.scope_type.is_some() || tpl.policy_template.is_some());
+                if has_scoped_templates {
+                    tracing::warn!(
+                        target: "kxed::auth::sync",
+                        app_slug = %self.manifest.app_slug,
+                        hub_peer = %self.hub_peer,
+                        "hub does not support streaming manifest registration; falling back to legacy single-frame RPC without scope_type/policy_template"
+                    );
+                } else {
+                    tracing::info!(
+                        target: "kxed::auth::sync",
+                        app_slug = %self.manifest.app_slug,
+                        hub_peer = %self.hub_peer,
+                        "hub does not support streaming manifest registration; falling back to legacy single-frame RPC"
+                    );
+                }
+                let legacy_req = SingleFrameManifest::from(&self.manifest);
+                mesh.peer(&self.hub_peer)
+                    .call::<SingleFrameManifest, SingleFrameManifestAck>(
+                        MESH_METHOD_REGISTER_MANIFEST,
+                        &legacy_req,
+                    )
+                    .await
+                    .map(RegisterManifestAck::from)
+                    .map_err(|err| {
+                        AuthzError::Unavailable(format!(
+                            "legacy register manifest fallback via mesh failed: {err}"
+                        ))
+                    })
+            }
+            Ok(Err(StreamManifestError::Other(err))) | Err(StreamManifestError::Other(err)) => {
+                Err(err)
+            }
+            Err(StreamManifestError::MethodNotFound) => unreachable!(),
+        };
+
         match result {
             Ok(ack) => {
                 if ack.accepted {

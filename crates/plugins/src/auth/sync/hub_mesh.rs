@@ -1,5 +1,6 @@
+use super::wire::{SingleFrameManifest, SingleFrameManifestAck};
 use super::{
-    AuthSyncHub, ManifestStatusRequest, PullDeltaRequest, RegisterManifestAck,
+    AppAuthzManifest, AuthSyncHub, ManifestStatusRequest, PullDeltaRequest, RegisterManifestAck,
     RegisterManifestOpen, VerifyPatRequest, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_PULL_DELTA,
     MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
 };
@@ -97,6 +98,53 @@ impl AuthSyncHub {
                     super::wire::send_manifest_ack(&stream, &ack)
                         .await
                         .map_err(AppErr::from)
+                }
+            },
+        );
+
+        let hub_reg_legacy = Arc::clone(hub);
+        // 滚动发布期兼容旧 Spoke 发起的单帧 register_manifest RPC（calls 与 streams 分表注册并共用同一份 Peer ACL）。
+        registrar.register_call(
+            MESH_METHOD_REGISTER_MANIFEST,
+            move |caller, legacy: SingleFrameManifest| {
+                let hub = Arc::clone(&hub_reg_legacy);
+                async move {
+                    if caller.peer_slug != legacy.app_slug {
+                        tracing::warn!(
+                            target: "kxed::auth::sync",
+                            peer_slug = %caller.peer_slug,
+                            manifest_app_slug = %legacy.app_slug,
+                            "rejected forged legacy auth manifest registration from mismatched mesh peer"
+                        );
+                        return Err(AppErr::new(
+                            StatusCode::FORBIDDEN,
+                            format!(
+                                "mesh peer `{}` is not allowed to register manifest for app `{}`",
+                                caller.peer_slug, legacy.app_slug
+                            ),
+                        )
+                        .with_code("mesh_manifest_peer_mismatch"));
+                    }
+                    let manifest = AppAuthzManifest::from(legacy);
+                    hub.register_manifest_persisted(
+                        manifest,
+                        &kxed_core::audit::Actor::system(),
+                        "mesh spoke legacy manifest registration",
+                    )
+                    .await
+                    .map_err(AppErr::from)?;
+                    let authority_id = hub.authority_id().await.map_err(AppErr::from)?;
+                    let revision = hub
+                        .authorizer
+                        .store()
+                        .current_revision()
+                        .await
+                        .map_err(AppErr::from)?;
+                    Ok(SingleFrameManifestAck {
+                        accepted: true,
+                        revision,
+                        authority_id: Some(authority_id),
+                    })
                 }
             },
         );
