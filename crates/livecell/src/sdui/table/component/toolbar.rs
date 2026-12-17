@@ -23,6 +23,7 @@ pub(crate) struct TableToolbar {
     /// 工具条内置控件的尺寸档；密度只管行高，两者不联动。
     pub size: Size,
     pub extra: Option<SchemaSource>,
+    pub actions: Option<SchemaSource>,
     pub filters: Vec<Box<dyn TableFilter>>,
     pub filters_layout: FiltersLayout,
     pub filters_layout_explicit: bool,
@@ -67,6 +68,7 @@ impl TableToolbar {
             column_search_debounce: SEARCH_DEBOUNCE,
             size: Size::Sm,
             extra: None,
+            actions: None,
             filters: Vec::new(),
             filters_layout: FiltersLayout::Panel,
             filters_layout_explicit: false,
@@ -127,6 +129,12 @@ impl Table {
     /// 工具条里的自定义控件。控件名用 `TableState::filter_path` 取，一条更新因此既写进 store 又落到查询的同一维筛选上。
     pub fn toolbar(mut self, schema: impl IntoSchema) -> Self {
         self.toolbar.extra = Some(schema.into_schema());
+        self
+    }
+
+    /// Fly 列表页放进工具条的页面动作，排在 `toolbar(..)` 的自定义控件之后，两者互不覆盖。
+    pub(crate) fn toolbar_actions(mut self, schema: impl IntoSchema) -> Self {
+        self.toolbar.actions = Some(schema.into_schema());
         self
     }
 

@@ -74,6 +74,7 @@ pub struct ResourceAction {
     preset_values: Map<String, Value>,
     column_only: bool,
     also_in_row_actions: bool,
+    in_toolbar: bool,
     visibility_rules: Vec<Closure<bool>>,
     chrome_configured: bool,
 }
@@ -108,6 +109,7 @@ impl ResourceAction {
             preset_values: Map::new(),
             column_only: false,
             also_in_row_actions: false,
+            in_toolbar: false,
             visibility_rules: Vec::new(),
             chrome_configured: false,
         }

@@ -9,7 +9,7 @@ mod settings;
 use super::{hooks, Frame};
 use crate::hooks::TableHook;
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
-use crate::sdui::schema::{ElementKind, Size};
+use crate::sdui::schema::{ElementKind, PositionDefault, Size};
 use crate::sdui::table::filter::FiltersLayout;
 use crate::sdui::table::url::KEY_SEARCH;
 use crate::sdui::{render_with_assets, AttrBag, AttrBagExt, RenderSink};
@@ -30,6 +30,10 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let (options_html, options_assets) = render_with_assets(|s| {
         if let Some(source) = &table.toolbar.extra {
             source.get(&frame.ctx).render(&frame.ctx, s);
+        }
+        if let Some(source) = &table.toolbar.actions {
+            let ctx = frame.ctx.at_position(PositionDefault::TABLE_TOOLBAR);
+            source.get(&ctx).render(&ctx, s);
         }
         controls::refresh_button(frame, s);
         controls::group_select(frame, s);

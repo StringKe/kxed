@@ -19,6 +19,9 @@ async function signIn(username, tenant = 'acme', viewport = { width: 1280, heigh
   return { page, context, close: () => context.close() }
 }
 
+// 订单的导出调用了 `in_toolbar()`：在表格工具条右侧选项区，不在页头。
+const toolbarExport = (page) => page.locator('.kxed-table-toolbar-options').getByRole('button', { name: 'Export', exact: true })
+
 async function upload(page, name, text) {
   await page.goto(`${BASE}/t/acme/orders/import`)
   await page.getByRole('heading', { name: 'Import Orders' }).waitFor()
@@ -132,10 +135,8 @@ describe('fly-tenant order export and import', () => {
       const reference = `EXP-${Date.now()}`
       await upload(page, 'export.csv', `reference,title,amount\n${reference},Export check,42`)
       await page.getByText(/^1 order imported$/i).waitFor()
-      // 页头已有新建与回收站两个平铺入口，导出与导入按溢出规则收进「More」菜单。
       await page.goto(`${BASE}/t/acme/orders`)
-      await page.getByRole('button', { name: 'More', exact: true }).first().click()
-      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export', exact: true }).click()])
+      const [download] = await Promise.all([page.waitForEvent('download'), toolbarExport(page).click()])
       const text = await readFile(await download.path(), 'utf8')
       assert.ok(text.startsWith('﻿'), 'the file starts with a UTF-8 BOM so spreadsheets open it as UTF-8')
       const [header, ...records] = text.slice(1).split(/\r?\n/)
@@ -144,6 +145,34 @@ describe('fly-tenant order export and import', () => {
       assert.ok(download.suggestedFilename().endsWith('.csv'))
     } finally {
       await close()
+    }
+  })
+
+  test('the toolbar export matches the search box height, stays inside the viewport and downloads at desktop and phone widths', async () => {
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 375, height: 812 },
+    ]) {
+      const { page, close } = await signIn('alice', 'acme', viewport)
+      try {
+        await page.goto(`${BASE}/t/acme/orders`)
+        const exported = toolbarExport(page)
+        await exported.waitFor()
+        assert.equal(await page.locator('.kxed-resource-page-actions').getByRole('button', { name: 'Export', exact: true }).count(), 0)
+        const button = await exported.boundingBox()
+        const search = await page.locator('.kxed-table-search').boundingBox()
+        const layout = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }))
+        const summary = JSON.stringify({ viewport, button, search, layout })
+        assert.ok(layout.scroll <= layout.client, summary)
+        assert.ok(button.x >= 0 && button.x + button.width <= layout.client, summary)
+        assert.equal(Math.round(button.height), Math.round(search.height), summary)
+        const apart = button.x >= search.x + search.width || search.x >= button.x + button.width || button.y >= search.y + search.height || search.y >= button.y + button.height
+        assert.ok(apart, summary)
+        const [download] = await Promise.all([page.waitForEvent('download'), exported.click()])
+        assert.ok(download.suggestedFilename().endsWith('.csv'))
+      } finally {
+        await close()
+      }
     }
   })
 

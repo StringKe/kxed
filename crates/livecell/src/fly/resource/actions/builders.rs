@@ -202,6 +202,20 @@ impl ResourceAction {
         self
     }
 
+    /// 列表页上不进页头，改放表格工具条右侧选项区，放行、可见与溢出菜单照页头；详情与编辑页没有表格，仍在页头。
+    /// 只对 `ActionScope::Page` 有意义，其他范围调用直接 panic。
+    #[must_use]
+    pub fn in_toolbar(mut self) -> Self {
+        assert!(
+            self.scope == super::ActionScope::Page,
+            "in_toolbar() only applies to ActionScope::Page actions, `{}` is {:?}",
+            self.name,
+            self.scope
+        );
+        self.in_toolbar = true;
+        self
+    }
+
     /// 被表格列认领时仍保留在行尾 `RowActions` 中。
     #[must_use]
     pub fn also_in_row_actions(mut self) -> Self {

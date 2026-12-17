@@ -31,6 +31,7 @@ mod return_context;
 mod row_links;
 mod states;
 pub(crate) mod support;
+mod toolbar_actions;
 mod transfer;
 mod transfer_sheet;
 mod trash;

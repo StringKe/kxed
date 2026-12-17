@@ -842,6 +842,10 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 - 默认支持 CSV，使用 `CsvExportFormat` 和 `CsvImportFormat`。
 - 开启 `spreadsheet-xlsx` 并注册 [SpreadsheetPlugin](../../plugins/docs/SPREADSHEET.md#与-fly-管理后台集成) 后，支持导出 XLSX，导入 XLSX、XLS 和 ODS，以及下载模板和失败行。
 - 用 `TransferRoute::with_formats` 或 `SpreadsheetPlugin::with_fly_formats` 注册自定义格式。
+- 两者默认在列表页头。链式调用 `.in_toolbar()`（如 `ExportAction::make().in_toolbar()`、`ExportAction::with_format("xlsx", "Excel").in_toolbar()`）后改放表格工具条右侧选项区，与列设置、刷新同排：
+  - 放行、可见与跳转和页头一致，导出照旧带当前筛选、排序、搜索与 `format`；工具条里的动作超过 3 个时同样收进「More」菜单。
+  - 没写 `size` 时随 `Table::toolbar_size` 取档；`Table::toolbar(schema)` 的自定义控件保留并排在它们前面，窄屏随工具条一起换行。
+  - `in_toolbar()` 适用于任意 `ActionScope::Page` 动作，对 `Record`、`Bulk` 动作调用会 panic；详情与编辑页没有表格，这类自定义 Page 动作仍在页头。
 
 | 路由 | 权限要求 | 核心处理逻辑与限制 |
 | --- | --- | --- |

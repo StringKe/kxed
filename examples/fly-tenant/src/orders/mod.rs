@@ -238,7 +238,11 @@ impl ResourceContract for Orders {
                     .requires_confirmation()
             })
             .success_notification(Text::msg("order-deleted-selected-notice"));
-        vec![ExportAction::make(), ImportAction::make(), delete_selected]
+        vec![
+            ExportAction::make().in_toolbar(),
+            ImportAction::make(),
+            delete_selected,
+        ]
     }
 
     /// 业务租户的成员都能导出本租户的订单，也能逐行导入成自己创建的订单；导入的每一行仍经 `orders.create` 的同一组规则。

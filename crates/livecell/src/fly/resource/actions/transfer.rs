@@ -13,7 +13,8 @@ pub(crate) const IMPORT: &str = "import";
 pub struct ExportAction;
 
 impl ExportAction {
-    /// 动作名是 `export`；`authorize_action(viewer, "export", None)` 放行且列表放行 `List` 时页头出现「导出」。
+    /// 动作名是 `export`；`authorize_action(viewer, "export", None)` 放行且列表放行 `List` 时页头出现「导出」，
+    /// 链上 `.in_toolbar()` 则改放表格工具条，如 `ExportAction::make().in_toolbar()`。
     pub fn make() -> ResourceAction {
         builtin(EXPORT, ActionKind::Export, "fly-export")
     }
@@ -35,7 +36,7 @@ impl ExportAction {
 pub struct ImportAction;
 
 impl ImportAction {
-    /// 动作名是 `import`；`authorize_action(viewer, "import", None)` 放行且列表放行 `Create` 时页头出现「导入」。
+    /// 动作名是 `import`；`authorize_action(viewer, "import", None)` 放行且列表放行 `Create` 时页头出现「导入」，`.in_toolbar()` 同样适用。
     pub fn make() -> ResourceAction {
         builtin(IMPORT, ActionKind::Import, "fly-import")
     }

@@ -129,6 +129,8 @@ impl PositionDefault {
     };
     /// 批量操作栏的动作区：和页头同是工具栏，取同一套默认，不比行内动作更重。
     pub const ACTION_BAR: Self = Self::PAGE_HEADER;
+    /// 表格工具条的产品动作：取页头默认，`Sm` 不写尺寸属性，按钮因此随工具条 `toolbar_size` 取档。
+    pub const TABLE_TOOLBAR: Self = Self::PAGE_HEADER;
 
     /// 没写变体时取的变体。default 变体不带颜色，危险色动作在这里改取 outline，红色才留得住。
     pub fn variant_for(self, color: crate::sdui::Color) -> Variant {

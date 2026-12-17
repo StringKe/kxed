@@ -41,11 +41,15 @@ pub(super) fn action_key_for_namespace(
 }
 
 impl ActionState {
-    /// 新建、详情与编辑页：导出与导入只属于列表页，这里不出现也不裁决。
+    /// 新建、详情与编辑页：导出与导入只属于列表页，这里不出现也不裁决；这些页没有表格工具条，`in_toolbar` 的动作回到页头。
     pub fn new(actions: Vec<ResourceAction>) -> Self {
         let custom = actions
             .into_iter()
             .filter(|action| action.kind == ActionKind::Custom)
+            .map(|mut action| {
+                action.in_toolbar = false;
+                action
+            })
             .collect();
         Self::for_list(custom)
     }

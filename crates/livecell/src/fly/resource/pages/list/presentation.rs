@@ -144,6 +144,9 @@ impl<R: ResourceContract> ListPage<R> {
             .pagination_mode(R::pagination_mode())
             .filters_layout_or(PanelDefaults::current().current_filters_layout())
             .per_page_options_or([10, 25, 50, 100]);
+        if let Some(actions) = self.actions.toolbar() {
+            table = table.toolbar_actions(actions);
+        }
         if !self.tabs.is_empty() && !self.trash {
             table = table.filter_tabs(self.tabs.clone());
         }

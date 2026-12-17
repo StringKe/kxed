@@ -4,7 +4,8 @@
 use super::header_control::{build_header_control, HeaderControl, WithRecord};
 use super::{ActionScope, ActionState};
 use crate::sdui::{
-    Action, ClosureCtx, Link, Menu, MenuItem, RenderOperation, ResourcePage, Viewer,
+    Action, ClosureCtx, Link, Menu, MenuItem, RenderOperation, ResourcePage, Schema, SchemaNode,
+    Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -25,10 +26,26 @@ impl ActionState {
     /// `record` 是详情或编辑页的记录标识与投影，Record 动作带上投影，弹窗字段经 `ClosureCtx::record` 读取。
     pub fn page(
         &self,
-        mut page: ResourcePage,
+        page: ResourcePage,
         record: Option<(&str, &Value)>,
         header: PageHeader,
     ) -> ResourcePage {
+        page.actions(self.controls(record, header, false, "resource-page-header"))
+    }
+
+    /// 列表页表格工具条里 `in_toolbar` 的 Page 动作；放行、可见与「More」溢出和页头同一套，没有一个放行时是 `None`。
+    pub(crate) fn toolbar(&self) -> Option<Schema> {
+        let controls = self.controls(None, PageHeader::default(), true, "resource-table-toolbar");
+        (!controls.is_empty()).then(|| Schema::new().components(controls))
+    }
+
+    fn controls(
+        &self,
+        record: Option<(&str, &Value)>,
+        header: PageHeader,
+        toolbar: bool,
+        menu_key: &str,
+    ) -> Vec<SchemaNode> {
         let projection = record.map(|(_, value)| Arc::new(value.clone()));
         let errors = BTreeMap::new();
         let viewer = self.viewer.clone().unwrap_or_else(Viewer::anonymous);
@@ -43,7 +60,7 @@ impl ActionState {
         if let Some((_, value)) = record {
             eval_ctx = eval_ctx.with_record(value);
         }
-        let actions = self.page_actions(record, &eval_ctx, projection.clone());
+        let actions = self.page_actions(record, &eval_ctx, projection.clone(), toolbar);
         let empty = ClosureCtx::empty();
         let (normal_actions, danger_actions): (Vec<HeaderControl>, Vec<HeaderControl>) = actions
             .into_iter()
@@ -55,31 +72,31 @@ impl ActionState {
             + usize::from(primary.is_some())
             + usize::from(toggle.is_some())
             + usize::from(header.delete.is_some());
+        let mut nodes: Vec<SchemaNode> = Vec::new();
         if count <= HEADER_ACTION_LIMIT {
-            if let Some(primary) = primary {
-                page = page.action(primary);
-            }
-            if let Some(toggle) = toggle {
-                page = page.action(toggle);
-            }
-            page = page.actions(normal_actions);
-            page = page.actions(danger_actions);
-            if let Some(delete) = header.delete {
-                page = page.action(delete);
-            }
-            return page;
+            nodes.extend(primary.map(SchemaNode::component));
+            nodes.extend(toggle.map(SchemaNode::component));
+            nodes.extend(normal_actions.into_iter().map(SchemaNode::component));
+            nodes.extend(danger_actions.into_iter().map(SchemaNode::component));
+            nodes.extend(header.delete.map(SchemaNode::component));
+            return nodes;
         }
         let mut slots = HEADER_ACTION_LIMIT - 1;
         for link in [primary, toggle].into_iter().flatten() {
-            page = page.action(link);
+            nodes.push(SchemaNode::component(link));
             slots -= 1;
         }
         let mut normal_actions = normal_actions.into_iter();
-        page = page.actions(normal_actions.by_ref().take(slots));
+        nodes.extend(
+            normal_actions
+                .by_ref()
+                .take(slots)
+                .map(SchemaNode::component),
+        );
         let remaining_normal: Vec<HeaderControl> = normal_actions.collect();
         let has_normal_in_menu = !remaining_normal.is_empty();
         let mut menu = Menu::make(crate::fly::i18n::msg("fly-more"))
-            .key("resource-page-header")
+            .key(menu_key)
             .variant_default()
             .items(
                 remaining_normal
@@ -99,13 +116,14 @@ impl ActionState {
                 menu = menu.item(MenuItem::action(delete).danger());
             }
         }
-        match projection {
-            Some(record) => page.action(WithRecord {
+        nodes.push(match projection {
+            Some(record) => SchemaNode::component(WithRecord {
                 inner: menu,
                 record,
             }),
-            None => page.action(menu),
-        }
+            None => SchemaNode::component(menu),
+        });
+        nodes
     }
 
     fn page_actions(
@@ -113,9 +131,13 @@ impl ActionState {
         record: Option<(&str, &Value)>,
         eval_ctx: &ClosureCtx<'_>,
         projection: Option<Arc<Value>>,
+        toolbar: bool,
     ) -> Vec<HeaderControl> {
         let mut bound = Vec::new();
         for action in &self.actions {
+            if action.in_toolbar != toolbar {
+                continue;
+            }
             // 开关只属于列；仅供列内选值且无独立弹窗的动作也不能作为裸页头按钮渲染。
             if action.column_only
                 && (action.toggle.is_some()
