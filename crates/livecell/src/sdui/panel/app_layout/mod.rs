@@ -83,6 +83,12 @@ impl AppLayout {
         self
     }
 
+    /// 见 [`PageLayout::narrow_forms`](crate::sdui::PageLayout::narrow_forms)。
+    pub fn narrow_forms(mut self) -> Self {
+        self.page = self.page.narrow_forms();
+        self
+    }
+
     pub fn narrow(self) -> Self {
         self.width(ContentWidth::Narrow)
     }

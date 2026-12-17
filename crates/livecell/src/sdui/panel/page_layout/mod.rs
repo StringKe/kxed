@@ -27,6 +27,7 @@ pub struct PageLayout {
     pub(super) subheading: Option<Closure<String>>,
     pub(super) header_actions: Vec<SchemaNode>,
     pub(super) width: ContentWidth,
+    pub(super) narrow_forms: bool,
     pub(super) base_path: Option<String>,
     pub(super) schema: SchemaSource,
     pub(super) children: Vec<SchemaNode>,
@@ -48,6 +49,7 @@ impl PageLayout {
             subheading: None,
             header_actions: Vec::new(),
             width: ContentWidth::default(),
+            narrow_forms: false,
             base_path: None,
             schema: Schema::new().into_schema(),
             children: Vec::new(),
@@ -118,6 +120,12 @@ impl PageLayout {
 
     pub fn width(mut self, width: ContentWidth) -> Self {
         self.width = width;
+        self
+    }
+
+    /// `ContentWidth::Full` 下表单页缺省随内容区铺满；开了它新建、编辑等表单页回到居中窄列（`--kxed-fly-form-width`），列表与仪表盘照样铺满。
+    pub fn narrow_forms(mut self) -> Self {
+        self.narrow_forms = true;
         self
     }
 

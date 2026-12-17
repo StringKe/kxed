@@ -13,6 +13,7 @@ pub struct Layout {
     fixed_header: bool,
     tabs_bar: bool,
     width: ContentWidth,
+    narrow_forms: bool,
 }
 
 impl Layout {
@@ -35,6 +36,7 @@ impl Layout {
             fixed_header: true,
             tabs_bar: false,
             width: ContentWidth::Wide,
+            narrow_forms: false,
         }
     }
 
@@ -62,6 +64,12 @@ impl Layout {
         self
     }
 
+    /// `ContentWidth::Full` 下新建、编辑等表单页缺省铺满内容区；开了它表单页回到居中窄列，列表、详情与仪表盘照样铺满。
+    pub const fn narrow_forms(mut self) -> Self {
+        self.narrow_forms = true;
+        self
+    }
+
     pub(super) const fn mode(self) -> NavigationMode {
         self.mode
     }
@@ -77,6 +85,9 @@ impl Layout {
         }
         if self.collapsed_sidebar {
             layout = layout.collapsed_sidebar();
+        }
+        if self.narrow_forms {
+            layout = layout.narrow_forms();
         }
         if self.tabs_bar && tracked {
             layout = layout.tabs_bar_scope(panel);
