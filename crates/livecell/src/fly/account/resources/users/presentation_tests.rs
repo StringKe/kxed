@@ -62,9 +62,8 @@ async fn users_table_shows_display_name_under_username_status_badge_and_renders_
         info_html.contains("kxed-infolist-entry-mono"),
         "{info_html}"
     );
-    assert!(
-        info_html.find("Carol") < info_html.find(">3<"),
-        "{info_html}"
-    );
+    let name_at = info_html.find(">Carol<").expect("display name");
+    let id_at = info_html.find(">3<").expect("id");
+    assert!(name_at < id_at, "{info_html}");
     crate::fly::ops::tests::assert_csp_subset(&info_html);
 }

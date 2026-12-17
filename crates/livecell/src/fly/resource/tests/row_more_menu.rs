@@ -68,6 +68,10 @@ impl ResourceContract for Apps {
             .load(query)
             .await?)
     }
+
+    async fn find(&self, _: &Viewer, id: &u64) -> Result<Value, ResourceError> {
+        Ok(json!({"id": id, "title": "App 1"}))
+    }
 }
 
 #[tokio::test]
@@ -107,12 +111,19 @@ async fn in_more_menu_actions_also_fold_in_the_view_page_header() {
         .await
         .expect("mount");
     let html = crate::fly::strip_kx_anchors(page.html());
-    let panel = html.find("kxed-menu-panel").expect("header More menu");
-    let (inline, menu) = html.split_at(panel);
-    assert!(inline.contains(">Retire"), "{html}");
-    assert!(!menu.contains(">Retire"), "{html}");
+    let start = html
+        .find("kxed-resource-page-actions")
+        .expect("header actions");
+    let end = html.find("kxed-resource-page-body").expect("page body");
+    let header = &html[start..end];
+    let panel = header
+        .find("id=\"kxed-menu-resource-page-header\"")
+        .expect("header More menu");
+    let (inline, menu) = header.split_at(panel);
+    assert!(inline.contains(">Retire"), "{header}");
+    assert!(!menu.contains(">Retire"), "{header}");
     for label in [">Enable", ">Disable"] {
-        assert!(menu.contains(label), "{label} not in menu: {html}");
-        assert!(!inline.contains(label), "{label} inline: {html}");
+        assert!(menu.contains(label), "{label} not in menu: {header}");
+        assert!(!inline.contains(label), "{label} inline: {header}");
     }
 }
