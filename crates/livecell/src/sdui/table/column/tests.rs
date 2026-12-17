@@ -134,6 +134,14 @@ fn typography_and_semantic_colour_land_on_the_cell_element() {
 }
 
 #[test]
+fn monospace_text_column_uses_the_mono_font_token() {
+    let html = cell(&TextColumn::make("id").monospace(), json!({"id": "a1b2"}));
+    assert!(html.contains("font-family:var(--kxed-font-mono)"), "{html}");
+    let plain = cell(&TextColumn::make("id"), json!({"id": "a1b2"}));
+    assert!(!plain.contains("font-family"), "{plain}");
+}
+
+#[test]
 fn badge_cells_map_values_to_semantic_colours_and_escape_the_record() {
     let column = BadgeColumn::make("status")
         .color_for("open", Color::Success)

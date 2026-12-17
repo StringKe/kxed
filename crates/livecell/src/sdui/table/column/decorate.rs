@@ -64,10 +64,15 @@ impl Column {
 
     /// 与行无关的静态字号、字重声明，供表级 `Frame` 一次性预计算。
     pub(crate) fn static_text_style(&self) -> Vec<&'static str> {
-        [text_size_style(self.text_size), self.weight.style()]
-            .into_iter()
-            .flatten()
-            .collect()
+        [
+            text_size_style(self.text_size),
+            self.weight.style(),
+            self.monospace
+                .then_some("font-family:var(--kxed-font-mono)"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// 字号、字重与语义色的 inline 声明。取值来自 `Color` 常量，不经用户输入，因此拼进 style 属性不需要再过白名单。
@@ -76,9 +81,8 @@ impl Column {
             .color
             .as_ref()
             .map(|color| format!("color:{}", color.get(ctx).text_var()));
-        [text_size_style(self.text_size), self.weight.style()]
+        self.static_text_style()
             .into_iter()
-            .flatten()
             .map(str::to_string)
             .chain(color)
             .collect()

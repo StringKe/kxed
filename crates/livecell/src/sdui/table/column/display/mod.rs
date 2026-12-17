@@ -69,6 +69,12 @@ impl TextColumn {
         self
     }
 
+    /// 单元格用等宽字体（`--kxed-font-mono`），适合 ID、哈希与代码。
+    pub fn monospace(mut self) -> Self {
+        self.column.monospace = true;
+        self
+    }
+
     /// 布尔值按原始 `"true"` / `"false"` 文本输出，不自动转成语义徽章。
     pub fn raw_bool(mut self) -> Self {
         self.raw_bool = true;
