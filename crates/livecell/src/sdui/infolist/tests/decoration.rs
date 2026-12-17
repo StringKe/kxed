@@ -108,6 +108,21 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
     )));
 }
 
+/// 空值不套药丸，只出占位；占位设成空串时 `<dd>` 留空，也不出空药丸。
+#[test]
+fn empty_badged_values_show_the_placeholder_without_a_pill() {
+    let html = render(json!({"plan": null, "tier": ""}), |infolist| {
+        infolist
+            .entry(TextEntry::make("plan").badge())
+            .entry(TextEntry::make("tier").badge().placeholder(""))
+    });
+    assert!(!html.contains("kxed-badge"), "{html}");
+    assert!(
+        html.contains("<span class=\"kxed-infolist-placeholder\">—</span>"),
+        "{html}"
+    );
+}
+
 #[test]
 fn icons_sit_beside_the_value_and_stay_hidden_from_assistive_technology() {
     let html = render(json!({"status": "ok"}), |infolist| {

@@ -110,7 +110,10 @@ fn write_decorated(
         if entry.badge.get(ctx) {
             let (val_html, val_assets) = render_with_assets(&render_value);
             let already_badge = val_html.starts_with("<span class=\"kxed-badge");
-            if !already_badge {
+            // 空值只出占位，不套药丸：一个灰色空药丸看起来像渲染故障，与表格列同一规则。
+            let empty = val_html.is_empty()
+                || val_html.starts_with("<span class=\"kxed-infolist-placeholder");
+            if !already_badge && !empty {
                 let class = match entry.color.as_ref().map(|color| color.get(ctx)) {
                     Some(color) => format!("kxed-badge {}", color.class()),
                     None => "kxed-badge".to_string(),
