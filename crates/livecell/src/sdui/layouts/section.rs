@@ -18,6 +18,7 @@ pub const SECTION_FIELD_ROOT: &str = "$section";
 pub struct Section {
     key: Option<Closure<String>>,
     heading: Closure<String>,
+    show_heading: bool,
     description: Option<Closure<String>>,
     collapsed: Closure<bool>,
     collapsible: Closure<bool>,
@@ -35,6 +36,7 @@ impl Section {
         Self {
             key: None,
             heading: heading.into_closure(),
+            show_heading: true,
             description: None,
             collapsed: Closure::value(false),
             collapsible: Closure::value(false),
@@ -60,6 +62,14 @@ impl Section {
 
     pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
         self.description = Some(description.into_closure());
+        self
+    }
+
+    /// 不渲染 `<h2>`，用于页签内容区里与页签同名的分节。`description` 为空时整个 header 一并省掉；
+    /// 折叠态的 `<summary>` 是点击目标，必须有标题，因此 `collapsible` 或 `collapsed` 时本设置被忽略。
+    /// 折叠状态键仍按标题生成。
+    pub fn without_heading(mut self) -> Self {
+        self.show_heading = false;
         self
     }
 
@@ -179,17 +189,22 @@ impl Section {
         sink: &mut RenderSink<'_>,
     ) {
         let attrs = self.shell_attrs(ctx, modifiers, style);
-        let heading = self.heading.get(ctx);
+        let heading = self.show_heading.then(|| self.heading.get(ctx));
         let description = self.description.as_ref().map(|d| d.get(ctx));
+        let has_header = heading.is_some() || description.is_some();
         let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
         crate::view! {
             <section ..attrs>
-                <div class={ElementKind::SECTION_HEADER.default_classes()}>
-                    <h2>{heading}</h2>
-                    @if let Some(ref text) = description {
-                        <p class={ElementKind::SECTION_DESCRIPTION.default_classes()}>{text}</p>
-                    }
-                </div>
+                @if has_header {
+                    <div class={ElementKind::SECTION_HEADER.default_classes()}>
+                        @if let Some(ref heading) = heading {
+                            <h2>{heading}</h2>
+                        }
+                        @if let Some(ref text) = description {
+                            <p class={ElementKind::SECTION_DESCRIPTION.default_classes()}>{text}</p>
+                        }
+                    </div>
+                }
                 {body}
             </section>
         }

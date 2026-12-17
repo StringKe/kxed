@@ -96,6 +96,35 @@ fn plain_section_keeps_its_static_shell_and_gains_layout_modifiers() {
 }
 
 #[test]
+fn without_heading_drops_h2_and_an_empty_header_but_keeps_collapsible_summary() {
+    let bare = Section::make("Profile")
+        .without_heading()
+        .render_to_string();
+    assert!(
+        !bare.contains("<h2") && !bare.contains("kxed-section-header"),
+        "{bare}"
+    );
+
+    let described = Section::make("Profile")
+        .without_heading()
+        .description("Account")
+        .render_to_string();
+    assert!(!described.contains("<h2"), "{described}");
+    assert!(described.contains("kxed-section-header"), "{described}");
+    assert!(described.contains("Account"), "{described}");
+
+    let collapsible = Section::make("Profile")
+        .without_heading()
+        .collapsible()
+        .render_to_string();
+    assert!(
+        collapsible.contains("<h2") && collapsible.contains("<summary"),
+        "{collapsible}"
+    );
+    assert!(collapsible.contains("section:Profile"), "{collapsible}");
+}
+
+#[test]
 fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store() {
     let closed = Section::make("Billing details")
         .description("Cards")
