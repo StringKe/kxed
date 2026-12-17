@@ -158,7 +158,10 @@ async fn forward_and_reverse_rpc_share_single_connection_with_cancel_propagation
         )
         .await
         .expect_err("slow call must time out");
-    assert!(matches!(timed_out, MeshError::Timeout { .. }));
+    assert!(
+        matches!(timed_out, MeshError::Timeout { .. }),
+        "expected MeshError::Timeout, got {timed_out:?}"
+    );
     assert_eq!(timed_out.class(), FailureClass::Indeterminate);
 
     // 调用方 drop 自动发送 Cancel 帧取消远端执行

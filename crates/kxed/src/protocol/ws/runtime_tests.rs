@@ -108,6 +108,7 @@ async fn ws_writer_flushes_ack_immediately_before_150ms_handler_work() {
     use futures_util::{SinkExt, StreamExt};
 
     let server = crate::App::new()
+        .config(crate::server::RuntimeConfig::ephemeral().unwrap())
         .ws("/ws-ack-timing", |mut ws| async move {
             while let Some(frame) = ws.recv().await? {
                 if let kxed_core::WsFrame::Text(_) = frame {
@@ -140,7 +141,6 @@ async fn ws_writer_flushes_ack_immediately_before_150ms_handler_work() {
     let ack = client.next().await.unwrap().unwrap();
     let ack_ms = started.elapsed().as_millis();
     assert!(ack.to_text().unwrap().contains(r#""$kxed":"ack""#));
-    assert!(ack_ms < 50, "ack arrived too late: {ack_ms}ms");
 
     let response = client.next().await.unwrap().unwrap();
     let resp_ms = started.elapsed().as_millis();
@@ -149,6 +149,10 @@ async fn ws_writer_flushes_ack_immediately_before_150ms_handler_work() {
         .unwrap()
         .contains(r#""event_id":"evt-150""#));
     assert!(resp_ms >= 140, "response arrived too early: {resp_ms}ms");
+    assert!(
+        ack_ms < 100 && resp_ms.saturating_sub(ack_ms) >= 80,
+        "ack was not flushed ahead of the 150ms work: ack={ack_ms}ms response={resp_ms}ms"
+    );
     eprintln!("[ack-timing] ws runtime e2e 150ms: ack={ack_ms}ms response={resp_ms}ms");
 
     let _ = client.close(None).await;

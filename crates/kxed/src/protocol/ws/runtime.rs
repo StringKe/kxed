@@ -214,6 +214,12 @@ where
                 }
             }
         };
+        if !stopping && *task_shutdown.borrow() {
+            ctx.inner
+                .termination
+                .note(kxed_core::CloseReason::ServiceRestart);
+            stopping = true;
+        }
         if let Some(runtime) = metrics_runtime.upgrade() {
             runtime
                 .shutdown_metrics

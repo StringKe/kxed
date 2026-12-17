@@ -137,6 +137,12 @@ impl MeshError {
                 method: method.to_owned(),
             };
         }
+        if err.code == "mesh_timeout" {
+            return Self::Timeout {
+                peer: peer.to_owned(),
+                method: method.to_owned(),
+            };
+        }
         if err.not_executed && err.code == "mesh_busy" {
             return Self::Overloaded {
                 peer: peer.to_owned(),

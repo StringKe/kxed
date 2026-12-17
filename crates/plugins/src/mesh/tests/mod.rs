@@ -193,3 +193,24 @@ fn error_codes_and_failure_classes_are_strict() {
         assert_eq!(app_err.code(), Some(expected_code));
     }
 }
+
+#[test]
+fn remote_timeout_error_maps_to_indeterminate_mesh_timeout() {
+    use crate::mesh::error::RemoteError;
+    let err = MeshError::from_remote(
+        "billing",
+        "invoices.slow",
+        RemoteError {
+            code: "mesh_timeout".to_owned(),
+            status: 504,
+            message: "remote handler exceeded deadline".to_owned(),
+            not_executed: false,
+        },
+    );
+    assert!(matches!(
+        err,
+        MeshError::Timeout { ref peer, ref method }
+            if peer == "billing" && method == "invoices.slow"
+    ));
+    assert_eq!(err.class(), FailureClass::Indeterminate);
+}

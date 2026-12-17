@@ -69,9 +69,15 @@ async fn http_call(addr: SocketAddr, method: &str, path: &str) -> (u16, String) 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn management_port_exposes_task_drain_endpoints_and_triggers_drain_token() {
     let probe = Arc::new(DrainProbe::default());
+    let loader = kxed::config::ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("server.http.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("server.management.bind", "127.0.0.1:0")
+        .unwrap();
     let running = App::new()
-        .http_bind("127.0.0.1:0".parse().unwrap())
-        .management_bind("127.0.0.1:0".parse().unwrap())
+        .config(loader)
         .provide(DrainProbeHandle(probe.clone()))
         .start()
         .await
@@ -252,7 +258,9 @@ async fn background_worker_drain_pause_inflight_resume_and_shutdown_409() {
     let shutdown_gate_entered = Arc::new(Notify::new());
     let shutdown_gate_release = Arc::new(Notify::new());
 
-    let loader = kxed::config::ConfigLoader::new()
+    let loader = kxed::config::ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("server.role", "worker")
         .unwrap()
         .with_override("server.management.bind", "127.0.0.1:0")

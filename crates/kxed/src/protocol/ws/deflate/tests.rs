@@ -204,6 +204,7 @@ async fn deflate_transport_round_trips_compressed_frames_and_ping_pong() {
 #[tokio::test]
 async fn http_upgrade_negotiates_permessage_deflate_end_to_end() {
     let server = crate::App::new()
+        .config(crate::server::RuntimeConfig::ephemeral().unwrap())
         .ws("/ws-deflate", |mut ws| async move {
             while let Some(frame) = ws.recv().await? {
                 if let kxed_core::WsFrame::Text(text) = frame {

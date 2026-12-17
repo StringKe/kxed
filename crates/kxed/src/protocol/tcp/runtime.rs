@@ -238,6 +238,7 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
             finished = &mut writer => break (Some(finished), stopping),
         }
     };
+    let stopping = stopping || *task_shutdown.borrow();
     if let Some(runtime) = runtime.upgrade() {
         runtime.shutdown_metrics.connection_closed(
             crate::server::metrics::shutdown::ShutdownSurface::Tcp,
