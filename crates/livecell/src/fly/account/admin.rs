@@ -85,6 +85,14 @@ pub trait AccountAdmin: Send + Sync + 'static {
         self.list_tenants(after, limit)
     }
 
+    /// 页码分页：按 `sort` 排序后跳过 `offset` 个、至多取 `limit` 个，连同租户总数。
+    fn list_tenants_page(
+        &self,
+        sort: TenantListSort,
+        offset: u64,
+        limit: u64,
+    ) -> impl Future<Output = Result<(Vec<AccountTenant>, u64), AccountError>> + Send;
+
     /// 单组织模式幂等确保默认组织（`"default"`）存在，返回是否新建。
     fn ensure_default_tenant(&self) -> impl Future<Output = Result<bool, AccountError>> + Send {
         self.create_tenant(DEFAULT_TENANT, DEFAULT_TENANT_NAME)
@@ -162,6 +170,16 @@ pub trait AccountAdmin: Send + Sync + 'static {
         self.list_users_by_prefix(prefix, after, limit)
     }
 
+    /// 页码分页：按 `sort` 排序后跳过 `offset` 个、至多取 `limit` 个，连同符合条件的总数。
+    /// `prefix` 为 `Some` 时与 [`Self::list_users_by_prefix`] 同样只列、只数用户名前缀匹配的账户。
+    fn list_users_page(
+        &self,
+        prefix: Option<&str>,
+        sort: UserListSort,
+        offset: u64,
+        limit: u64,
+    ) -> impl Future<Output = Result<(Vec<AccountRecord>, u64), AccountError>> + Send;
+
     /// 按账户 id 升序列出租户 `tenant` 里 id 大于 `after` 的成员，至多 `limit` 个，带各自的角色；租户不存在时是空表。
     /// 每条查询都带租户条件，结果里不会出现别的租户的成员。
     fn list_members_in_tenant(
@@ -182,6 +200,15 @@ pub trait AccountAdmin: Send + Sync + 'static {
         let parsed = after.map(parse_id_cursor).transpose();
         async move { self.list_members_in_tenant(tenant, parsed?, limit).await }
     }
+
+    /// 页码分页：租户 `tenant` 的成员按 `sort` 排序后跳过 `offset` 个、至多取 `limit` 个，连同该租户的成员总数；列表与计数都带租户条件。
+    fn list_members_in_tenant_page(
+        &self,
+        tenant: &str,
+        sort: MemberListSort,
+        offset: u64,
+        limit: u64,
+    ) -> impl Future<Output = Result<(Vec<MemberRecord>, u64), AccountError>> + Send;
 
     /// 单组织默认入口：列出默认组织（`"default"`）的成员与角色。
     fn list_members(

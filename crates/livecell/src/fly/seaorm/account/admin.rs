@@ -159,6 +159,35 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::list_tenants_sorted(self, sort, after, limit).await
     }
 
+    async fn list_tenants_page(
+        &self,
+        sort: TenantListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<AccountTenant>, u64), AccountError> {
+        Self::list_tenants_page(self, sort, offset, limit).await
+    }
+
+    async fn list_users_page(
+        &self,
+        prefix: Option<&str>,
+        sort: UserListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<AccountRecord>, u64), AccountError> {
+        Self::list_users_page(self, prefix, sort, offset, limit).await
+    }
+
+    async fn list_members_in_tenant_page(
+        &self,
+        tenant: &str,
+        sort: MemberListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<MemberRecord>, u64), AccountError> {
+        Self::list_members_in_tenant_page(self, tenant, sort, offset, limit).await
+    }
+
     fn min_password_chars(&self) -> usize {
         self.passwords.min_chars()
     }

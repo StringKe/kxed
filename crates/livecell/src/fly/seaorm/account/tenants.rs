@@ -7,7 +7,7 @@ use crate::fly::account::{
     decode_tenant_name_cursor, is_valid_account_name, is_valid_tenant_id, AccountError,
     AccountTenant, MembershipChange, TenantListSort, TenantSortColumn,
 };
-use sea_orm::sea_query::{Expr, ExprTrait, LockType, Query};
+use sea_orm::sea_query::{Expr, ExprTrait, LockType, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, DbBackend, SqlErr, TransactionTrait};
 
 impl SeaOrmAccountService {
@@ -47,12 +47,21 @@ impl SeaOrmAccountService {
         after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountTenant>, AccountError> {
+        let mut query = self.tenants_query(sort, after)?;
+        self.fetch_tenants(query.limit(limit)).await
+    }
+
+    /// 租户列表的排序，不带条数：游标翻页传 `after` 边界，页码翻页由调用方另加 offset 并据此计数。
+    pub(super) fn tenants_query(
+        &self,
+        sort: TenantListSort,
+        after: Option<&str>,
+    ) -> Result<SelectStatement, AccountError> {
         let order = sql_order(sort.direction);
         let mut query = Query::select();
         query
             .columns([TenantCol::Id, TenantCol::Name])
-            .from(self.tables.tenants_iden())
-            .limit(limit);
+            .from(self.tables.tenants_iden());
         match sort.column {
             TenantSortColumn::Id => {
                 if let Some(cursor) = after {
@@ -77,9 +86,16 @@ impl SeaOrmAccountService {
                     .order_by(TenantCol::Id, order);
             }
         }
+        Ok(query)
+    }
+
+    pub(super) async fn fetch_tenants(
+        &self,
+        query: &SelectStatement,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
         let rows: Vec<TenantRow> = self
             .db
-            .query_all(&query)
+            .query_all(query)
             .await
             .map_err(unavailable)?
             .into_iter()

@@ -1,7 +1,7 @@
 use super::super::{admin_log, denied, input_failure, page_with_cursor, Read};
 use super::presentation::{self, CONFIRMED};
 use super::{UsersResource, SOURCE};
-use crate::fly::account::{AccountError, NewAccount, UserListSort, UserSortColumn};
+use crate::fly::account::{AccountError, AccountRecord, NewAccount, UserListSort, UserSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
     ActionTarget, RecordHeading, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
@@ -74,9 +74,7 @@ impl ResourceContract for UsersResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new()
-            .cursor_pagination()
-            .with_sort(TableSort::descending("id"))
+        TableQuery::new().with_sort(TableSort::descending("id"))
     }
 
     fn form() -> Schema {
@@ -117,9 +115,22 @@ impl ResourceContract for UsersResource {
         let actor = self.require_authorized_actor(viewer).await?;
         let sort = user_sort(query)?;
         let per_page = query.per_page().max(1);
-        let limit = u64::from(per_page) + 1;
         let admin = self.accounts.admin()?;
         let prefix = query.search().trim();
+        let project = |account: AccountRecord| {
+            let id = account.id;
+            let value = self.value(&account, actor);
+            self.rows.put(id, Some(account));
+            Record::new(id.to_string(), value)
+        };
+        if !query.uses_cursor() {
+            let prefix = (!prefix.is_empty()).then_some(prefix);
+            let (rows, total) = admin
+                .list_users_page(prefix, sort, query.offset(), u64::from(per_page))
+                .await?;
+            return Ok(RecordPage::new(rows.into_iter().map(project)).with_total(total));
+        }
+        let limit = u64::from(per_page) + 1;
         let rows = if prefix.is_empty() {
             admin.list_users_sorted(sort, query.cursor(), limit).await?
         } else {
@@ -131,12 +142,7 @@ impl ResourceContract for UsersResource {
             rows,
             per_page,
             |account| sort.cursor_for(account),
-            |account| {
-                let id = account.id;
-                let value = self.value(&account, actor);
-                self.rows.put(id, Some(account));
-                Record::new(id.to_string(), value)
-            },
+            project,
         ))
     }
 

@@ -11,7 +11,7 @@ use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::fly::account::{
     parse_id_cursor, AccountError, AccountRecord, MembershipChange, UserListSort, UserSortColumn,
 };
-use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr, Query};
+use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, DbErr, SqlErr, TransactionTrait};
 
 /// 以 `prefix` 开头的字符串都小于它的后继：末字符换成下一个码位，末字符已是最大码位时去掉再进位。UTF-8 的字节序就是码位序。
@@ -92,41 +92,8 @@ impl SeaOrmAccountService {
         after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
-        let order = sql_order(sort.direction);
-        let mut query = Query::select();
-        query
-            .columns(UserCol::ALL)
-            .from(self.tables.users_iden())
-            .limit(limit);
-        match sort.column {
-            UserSortColumn::Id => {
-                if let Some(cursor) = after.map(parse_id_cursor).transpose()? {
-                    query.and_where(after_expr(
-                        sort.direction,
-                        Expr::col(UserCol::Id),
-                        Expr::val(cursor),
-                    ));
-                }
-                query.order_by(UserCol::Id, order);
-            }
-            UserSortColumn::Username => {
-                let bytes = self.username_bytes_expr();
-                if let Some(cursor) = after {
-                    query.and_where(after_expr(sort.direction, bytes.clone(), Expr::val(cursor)));
-                }
-                query.order_by_expr(bytes, order);
-            }
-        }
-        let rows: Vec<UserRow> = self
-            .db
-            .query_all(&query)
-            .await
-            .map_err(unavailable)?
-            .into_iter()
-            .map(decode_row)
-            .collect::<Result<_, _>>()
-            .map_err(unavailable)?;
-        Ok(rows.into_iter().map(record).collect())
+        let mut query = self.users_query(None, sort, after)?;
+        self.fetch_users(query.limit(limit)).await
     }
 
     /// `prefix` 与存下的用户名同样规整后按前缀匹配。
@@ -148,19 +115,31 @@ impl SeaOrmAccountService {
         after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
-        let prefix = normalized(prefix);
-        let pattern = format!("{}%", escape_like(&prefix));
-        let username = Expr::col((self.tables.users_iden(), UserCol::Username));
+        let mut query = self.users_query(Some(prefix), sort, after)?;
+        self.fetch_users(query.limit(limit)).await
+    }
+
+    /// 账户列表的筛选与排序，不带条数：游标翻页传 `after` 边界，页码翻页由调用方另加 offset 并据此计数。
+    /// `prefix` 与存下的用户名同样规整后按前缀匹配，`%` 与 `_` 按字面。
+    pub(super) fn users_query(
+        &self,
+        prefix: Option<&str>,
+        sort: UserListSort,
+        after: Option<&str>,
+    ) -> Result<SelectStatement, AccountError> {
         let bytes = self.username_bytes_expr();
         let order = sql_order(sort.direction);
         let mut query = Query::select();
-        query
-            .columns(UserCol::ALL)
-            .from(self.tables.users_iden())
-            .and_where(username.like(LikeExpr::new(pattern).escape(LIKE_ESCAPE)))
-            .and_where(bytes.clone().gte(prefix.as_str()));
-        if let Some(end) = successor(&prefix) {
-            query.and_where(bytes.clone().lt(end));
+        query.columns(UserCol::ALL).from(self.tables.users_iden());
+        if let Some(prefix) = prefix.map(normalized) {
+            let pattern = format!("{}%", escape_like(&prefix));
+            let username = Expr::col((self.tables.users_iden(), UserCol::Username));
+            query
+                .and_where(username.like(LikeExpr::new(pattern).escape(LIKE_ESCAPE)))
+                .and_where(bytes.clone().gte(prefix.as_str()));
+            if let Some(end) = successor(&prefix) {
+                query.and_where(bytes.clone().lt(end));
+            }
         }
         match sort.column {
             UserSortColumn::Username => {
@@ -180,10 +159,16 @@ impl SeaOrmAccountService {
                 query.order_by(UserCol::Id, order);
             }
         }
-        query.limit(limit);
+        Ok(query)
+    }
+
+    pub(super) async fn fetch_users(
+        &self,
+        query: &SelectStatement,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
         let rows: Vec<UserRow> = self
             .db
-            .query_all(&query)
+            .query_all(query)
             .await
             .map_err(unavailable)?
             .into_iter()

@@ -1,7 +1,7 @@
 use super::super::{admin_log, denied, input_failure, page_with_cursor, Read};
 use super::presentation::{self, value, CHANGE_ROLE, REMOVE, SET_ROLE};
 use super::{MemberRoleOptions, MembersWithRoles, SOURCE};
-use crate::fly::account::{MemberListSort, MemberSortColumn};
+use crate::fly::account::{MemberListSort, MemberRecord, MemberSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
@@ -64,9 +64,7 @@ impl<R: MemberRoleOptions> ResourceContract for MembersWithRoles<R> {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new()
-            .cursor_pagination()
-            .with_sort(TableSort::descending("id"))
+        TableQuery::new().with_sort(TableSort::descending("id"))
     }
 
     fn form() -> Schema {
@@ -105,22 +103,33 @@ impl<R: MemberRoleOptions> ResourceContract for MembersWithRoles<R> {
         let scope = self.require(viewer).await?;
         let sort = member_sort(query)?;
         let per_page = query.per_page().max(1);
+        let admin = self.accounts.admin()?;
+        let project = |member: MemberRecord| {
+            let id = member.account.id;
+            let row = value(&member, scope.actor);
+            self.members.put((scope.tenant.clone(), id), Some(member));
+            Record::new(id.to_string(), row)
+        };
+        if !query.uses_cursor() {
+            let (rows, total) = admin
+                .list_members_in_tenant_page(
+                    &scope.tenant,
+                    sort,
+                    query.offset(),
+                    u64::from(per_page),
+                )
+                .await?;
+            return Ok(RecordPage::new(rows.into_iter().map(project)).with_total(total));
+        }
         let limit = u64::from(per_page) + 1;
-        let rows = self
-            .accounts
-            .admin()?
+        let rows = admin
             .list_members_in_tenant_sorted(&scope.tenant, sort, query.cursor(), limit)
             .await?;
         Ok(page_with_cursor(
             rows,
             per_page,
             |member| sort.cursor_for(member),
-            |member| {
-                let id = member.account.id;
-                let row = value(&member, scope.actor);
-                self.members.put((scope.tenant.clone(), id), Some(member));
-                Record::new(id.to_string(), row)
-            },
+            project,
         ))
     }
 

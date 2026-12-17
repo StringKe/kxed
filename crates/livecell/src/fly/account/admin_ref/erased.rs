@@ -30,6 +30,26 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
         after: Option<&'a str>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountTenant>>;
+    fn list_tenants_page(
+        &self,
+        sort: TenantListSort,
+        offset: u64,
+        limit: u64,
+    ) -> AdminFuture<'_, (Vec<AccountTenant>, u64)>;
+    fn list_users_page<'a>(
+        &'a self,
+        prefix: Option<&'a str>,
+        sort: UserListSort,
+        offset: u64,
+        limit: u64,
+    ) -> AdminFuture<'a, (Vec<AccountRecord>, u64)>;
+    fn list_members_in_tenant_page<'a>(
+        &'a self,
+        tenant: &'a str,
+        sort: MemberListSort,
+        offset: u64,
+        limit: u64,
+    ) -> AdminFuture<'a, (Vec<MemberRecord>, u64)>;
     fn min_password_chars(&self) -> usize;
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
     fn find_user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
@@ -125,6 +145,39 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountTenant>> {
         Box::pin(AccountAdmin::list_tenants_sorted(self, sort, after, limit))
+    }
+
+    fn list_tenants_page(
+        &self,
+        sort: TenantListSort,
+        offset: u64,
+        limit: u64,
+    ) -> AdminFuture<'_, (Vec<AccountTenant>, u64)> {
+        Box::pin(AccountAdmin::list_tenants_page(self, sort, offset, limit))
+    }
+
+    fn list_users_page<'a>(
+        &'a self,
+        prefix: Option<&'a str>,
+        sort: UserListSort,
+        offset: u64,
+        limit: u64,
+    ) -> AdminFuture<'a, (Vec<AccountRecord>, u64)> {
+        Box::pin(AccountAdmin::list_users_page(
+            self, prefix, sort, offset, limit,
+        ))
+    }
+
+    fn list_members_in_tenant_page<'a>(
+        &'a self,
+        tenant: &'a str,
+        sort: MemberListSort,
+        offset: u64,
+        limit: u64,
+    ) -> AdminFuture<'a, (Vec<MemberRecord>, u64)> {
+        Box::pin(AccountAdmin::list_members_in_tenant_page(
+            self, tenant, sort, offset, limit,
+        ))
     }
 
     fn min_password_chars(&self) -> usize {

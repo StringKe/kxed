@@ -1,6 +1,7 @@
 use super::support::{HubEmployeeRow, HubEmployees, SNOWFLAKE_EMP_ID};
 use kxed_livecell::fly::account::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberListSort, MemberRecord,
+    NewAccount, TenantListSort, TotpRekey, UserListSort,
 };
 
 impl AccountAdmin for HubEmployees {
@@ -174,6 +175,41 @@ impl AccountAdmin for HubEmployees {
         Ok(members)
     }
 
+    /// 内存实现按游标版的顺序取全量再切页；排序参数同游标版一样不生效。
+    async fn list_tenants_page(
+        &self,
+        _: TenantListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<AccountTenant>, u64), AccountError> {
+        page(self.list_tenants(None, u64::MAX).await?, offset, limit)
+    }
+
+    async fn list_users_page(
+        &self,
+        prefix: Option<&str>,
+        _: UserListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<AccountRecord>, u64), AccountError> {
+        let rows = match prefix {
+            Some(prefix) => self.list_users_by_prefix(prefix, None, u64::MAX).await?,
+            None => self.list_users(None, u64::MAX).await?,
+        };
+        page(rows, offset, limit)
+    }
+
+    async fn list_members_in_tenant_page(
+        &self,
+        tenant: &str,
+        _: MemberListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<MemberRecord>, u64), AccountError> {
+        let rows = self.list_members_in_tenant(tenant, None, u64::MAX).await?;
+        page(rows, offset, limit)
+    }
+
     async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {
         let mut rows = self.rows.lock().unwrap();
         let row = rows
@@ -275,4 +311,14 @@ impl AccountAdmin for HubEmployees {
     async fn rekey_totp(&self) -> Result<TotpRekey, AccountError> {
         Ok(TotpRekey::default())
     }
+}
+
+fn page<T>(rows: Vec<T>, offset: u64, limit: u64) -> Result<(Vec<T>, u64), AccountError> {
+    let total = rows.len() as u64;
+    let rows = rows
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
+    Ok((rows, total))
 }

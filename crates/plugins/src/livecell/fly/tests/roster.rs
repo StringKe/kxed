@@ -159,6 +159,32 @@ impl AccountAdmin for Roster {
     ) -> Result<Vec<AccountTenant>, AccountError> {
         Ok(Vec::new())
     }
+    async fn list_tenants_page(
+        &self,
+        _: TenantListSort,
+        _: u64,
+        _: u64,
+    ) -> Result<(Vec<AccountTenant>, u64), AccountError> {
+        Ok((Vec::new(), 0))
+    }
+    async fn list_users_page(
+        &self,
+        _: Option<&str>,
+        _: UserListSort,
+        _: u64,
+        _: u64,
+    ) -> Result<(Vec<AccountRecord>, u64), AccountError> {
+        Err(UNSUPPORTED)
+    }
+    async fn list_members_in_tenant_page(
+        &self,
+        _: &str,
+        _: MemberListSort,
+        _: u64,
+        _: u64,
+    ) -> Result<(Vec<MemberRecord>, u64), AccountError> {
+        Err(UNSUPPORTED)
+    }
     fn min_password_chars(&self) -> usize {
         12
     }

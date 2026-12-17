@@ -1,4 +1,4 @@
-//! 账户管理面 SQL 排序与游标多页翻页回归测试：覆盖 `AccountAdminRef` 透传与 `SeaOrmAccountService` 索引排序。
+//! 账户管理面 SQL 排序、游标多页翻页与页码分页回归测试：覆盖 `AccountAdminRef` 透传与 `SeaOrmAccountService` 索引排序。
 
 use super::{fixture, Fixture, PASSWORD};
 use crate::fly::account::{
@@ -245,4 +245,35 @@ pub(super) async fn seaorm_sorted_queries_and_cursors(db: &DatabaseConnection) {
             .await,
         Err(AccountError::InvalidName)
     );
+
+    // 5. 页码分页：与游标同序切页，总数带同样的前缀与租户条件。
+    let (rows, total) = admin
+        .list_users_page(None, UserListSort::username_asc(), 2, 2)
+        .await
+        .unwrap();
+    let names: Vec<_> = rows.into_iter().map(|row| row.identifier).collect();
+    assert_eq!((names, total), (vec!["alice".into(), "alicia".into()], 7));
+    let (rows, total) = admin
+        .list_users_page(Some("AL"), UserListSort::id_desc(), 3, 2)
+        .await
+        .unwrap();
+    let names: Vec<String> = rows.into_iter().map(|row| row.identifier).collect();
+    assert_eq!((names, total), (vec!["alice".into()], 4));
+    let (rows, total) = admin
+        .list_members_in_tenant_page("acme", MemberListSort::role_desc(), 0, 2)
+        .await
+        .unwrap();
+    let names: Vec<String> = rows.into_iter().map(|row| row.account.identifier).collect();
+    assert_eq!((names, total), (vec!["al_x".into(), "dave".into()], 5));
+    let (_, total) = admin
+        .list_members_in_tenant_page("globex", MemberListSort::id_asc(), 0, 2)
+        .await
+        .unwrap();
+    assert_eq!(total, 1);
+    let (rows, total) = admin
+        .list_tenants_page(TenantListSort::name_asc(), 4, 2)
+        .await
+        .unwrap();
+    let ids: Vec<String> = rows.into_iter().map(|row| row.id).collect();
+    assert_eq!((ids, total), (vec!["globex".into()], 5));
 }

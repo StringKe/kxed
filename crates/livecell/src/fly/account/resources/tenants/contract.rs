@@ -1,6 +1,6 @@
 use super::super::{admin_log, denied, page_with_cursor};
 use super::{presentation, TenantsResource, SOURCE};
-use crate::fly::account::{AccountError, TenantListSort, TenantSortColumn};
+use crate::fly::account::{AccountError, AccountTenant, TenantListSort, TenantSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
@@ -68,9 +68,7 @@ impl ResourceContract for TenantsResource {
     }
 
     fn table_defaults() -> TableQuery {
-        TableQuery::new()
-            .cursor_pagination()
-            .with_sort(TableSort::ascending("id"))
+        TableQuery::new().with_sort(TableSort::ascending("id"))
     }
 
     fn form() -> Schema {
@@ -112,17 +110,24 @@ impl ResourceContract for TenantsResource {
         let _actor = self.require_authorized_actor(viewer).await?;
         let sort = tenant_sort(query)?;
         let per_page = query.per_page().max(1);
+        let admin = self.accounts.admin()?;
+        let project =
+            |tenant: AccountTenant| Record::new(tenant.id.clone(), presentation::value(&tenant));
+        if !query.uses_cursor() {
+            let (rows, total) = admin
+                .list_tenants_page(sort, query.offset(), u64::from(per_page))
+                .await?;
+            return Ok(RecordPage::new(rows.into_iter().map(project)).with_total(total));
+        }
         let limit = u64::from(per_page) + 1;
-        let rows = self
-            .accounts
-            .admin()?
+        let rows = admin
             .list_tenants_sorted(sort, query.cursor(), limit)
             .await?;
         Ok(page_with_cursor(
             rows,
             per_page,
             |tenant| sort.cursor_for(tenant),
-            |tenant| Record::new(tenant.id.clone(), presentation::value(&tenant)),
+            project,
         ))
     }
 

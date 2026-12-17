@@ -58,6 +58,37 @@ impl<'a> AccountAdminRef<'a> {
         self.0.list_tenants_sorted(sort, after, limit).await
     }
 
+    pub async fn list_tenants_page(
+        &self,
+        sort: TenantListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<AccountTenant>, u64), AccountError> {
+        self.0.list_tenants_page(sort, offset, limit).await
+    }
+
+    pub async fn list_users_page(
+        &self,
+        prefix: Option<&str>,
+        sort: UserListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<AccountRecord>, u64), AccountError> {
+        self.0.list_users_page(prefix, sort, offset, limit).await
+    }
+
+    pub async fn list_members_in_tenant_page(
+        &self,
+        tenant: &str,
+        sort: MemberListSort,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(Vec<MemberRecord>, u64), AccountError> {
+        self.0
+            .list_members_in_tenant_page(tenant, sort, offset, limit)
+            .await
+    }
+
     pub async fn ensure_default_tenant(&self) -> Result<bool, AccountError> {
         self.0
             .create_tenant(DEFAULT_TENANT, DEFAULT_TENANT_NAME)

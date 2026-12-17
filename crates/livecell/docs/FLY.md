@@ -431,7 +431,7 @@ Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 
 | `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户；列表的显示名是用户名下的副行，状态列是只读徽标，启停在行内「更多」与详情页头（本人行不提供）；详情页标题旁显示状态徽标、标题下显示显示名，正文为「用户概览」卡；停用、启用、重置密码、重置两步验证和删除均需要再次确认操作者本人的密码 |
 | `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户（默认 `id ASC`，支持按 `id`、`name` 排序） |
 
-内置账户列表的排序走既有主键、用户名与角色索引。自定义 `AccountAdmin` 无需改动即可编译，覆写 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted` 或 `list_members_in_tenant_sorted` 后即可响应表头排序。
+内置账户列表的排序走既有主键、用户名与角色索引。三张表默认用页码分页，显示「第 a-b 条，共 n 条」与页码窗口。数据来自 `AccountAdmin` 的必需方法 `list_users_page`、`list_members_in_tenant_page`、`list_tenants_page`：按排序跳过 `offset` 个、至多取 `limit` 个，同时返回符合条件的总数。用户列表带搜索词时，传入 `prefix` 只列、只数用户名前缀匹配的账户；成员列表的取数和计数都带租户条件。面板强制游标分页时，这三张表仍走游标方法。覆写 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted` 或 `list_members_in_tenant_sorted` 后，游标分页也能响应表头排序。
 
 创建租户需在资源上指定 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看，直接提交也会被拒绝。
 
