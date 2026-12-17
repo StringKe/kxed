@@ -1,7 +1,7 @@
 //! JSON-RPC 2.0 协议类型、标准错误码常量与严格请求帧解析。
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
@@ -253,76 +253,4 @@ pub(crate) struct ParsedCall {
     pub(crate) id: Option<JsonRpcId>,
     pub(crate) method: String,
     pub(crate) params: Option<Value>,
-}
-
-/// 严格校验单条 JSON-RPC 2.0 对象，非法时返回带对应 `id`（可判定时）或 `null` 的 `-32600` 响应。
-pub(crate) fn parse_call_object(value: Value) -> Result<ParsedCall, Box<JsonRpcResponse>> {
-    let Value::Object(mut object) = value else {
-        return Err(invalid_request(
-            JsonRpcId::Null,
-            "Invalid Request: expected JSON object",
-        ));
-    };
-    let id = match parse_id(&mut object) {
-        Ok(id) => id,
-        Err(message) => return Err(invalid_request(JsonRpcId::Null, message)),
-    };
-    let reply_id = id.clone().unwrap_or(JsonRpcId::Null);
-    let version = object.get("jsonrpc").and_then(Value::as_str);
-    if version != Some(JSONRPC_VERSION) {
-        return Err(invalid_request(
-            reply_id,
-            "Invalid Request: jsonrpc must be \"2.0\"",
-        ));
-    }
-    let Some(Value::String(method)) = object.remove("method") else {
-        return Err(invalid_request(
-            reply_id,
-            "Invalid Request: method must be a string",
-        ));
-    };
-    if method.is_empty() {
-        return Err(invalid_request(
-            reply_id,
-            "Invalid Request: method must not be empty",
-        ));
-    }
-    let params = match object.remove("params") {
-        None => None,
-        Some(value @ (Value::Null | Value::Object(_) | Value::Array(_))) => Some(value),
-        Some(_) => {
-            return Err(invalid_request(
-                reply_id,
-                "Invalid Request: params must be an object, array or omitted",
-            ));
-        }
-    };
-    Ok(ParsedCall { id, method, params })
-}
-
-fn parse_id(object: &mut Map<String, Value>) -> Result<Option<JsonRpcId>, &'static str> {
-    let Some(raw) = object.remove("id") else {
-        return Ok(None);
-    };
-    match raw {
-        Value::Null => Ok(Some(JsonRpcId::Null)),
-        Value::String(text) => Ok(Some(JsonRpcId::Text(text))),
-        Value::Number(number) => {
-            if let Some(signed) = number.as_i64() {
-                Ok(Some(JsonRpcId::Integer(signed)))
-            } else if let Some(unsigned) = number.as_u64() {
-                Ok(Some(JsonRpcId::Unsigned(unsigned)))
-            } else {
-                Err("Invalid Request: id must not be a fractional number")
-            }
-        }
-        _ => Err("Invalid Request: id must be a string, integer or null"),
-    }
-}
-
-fn invalid_request(id: JsonRpcId, message: &str) -> Box<JsonRpcResponse> {
-    Box::new(JsonRpcResponse::err(
-        id,
-        JsonRpcError::new(INVALID_REQUEST, message),
-    ))
 }

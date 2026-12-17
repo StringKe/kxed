@@ -4,6 +4,7 @@ use super::flexible::{
     JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcDispatcher, JsonRpcFuture, SharedMethodHandler,
 };
 use super::protocol;
+use super::strict::{JsonRpcProtocolErrorFormatter, JsonRpcStrictSingleOptions};
 use super::types::{JsonRpcError, DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH};
 use axum::http::Method;
 use axum::routing::post;
@@ -28,6 +29,9 @@ pub struct JsonRpcPlugin {
     batch_enabled: bool,
     notifications_enabled: bool,
     require_object_params: bool,
+    auth_before_parse: bool,
+    strict_single: Option<JsonRpcStrictSingleOptions>,
+    protocol_error_formatter: Option<Arc<dyn JsonRpcProtocolErrorFormatter>>,
     aliases: BTreeMap<String, String>,
     prefix_mappings: Vec<(String, String)>,
     authenticator: Option<Arc<dyn JsonRpcAuthenticator>>,
@@ -51,6 +55,9 @@ impl JsonRpcPlugin {
             batch_enabled: true,
             notifications_enabled: true,
             require_object_params: false,
+            auth_before_parse: false,
+            strict_single: None,
+            protocol_error_formatter: None,
             aliases: BTreeMap::new(),
             prefix_mappings: Vec::new(),
             authenticator: None,
@@ -98,6 +105,33 @@ impl JsonRpcPlugin {
     #[must_use]
     pub fn with_require_object_params(mut self, required: bool) -> Self {
         self.require_object_params = required;
+        self
+    }
+
+    /// 按需启用严格单请求模式：自动禁用批量数组与无 `id` 通知，并按选项启用字符串 `id`、未知/重复字段与先鉴权后解析约束。
+    #[must_use]
+    pub fn with_strict_single(mut self, options: JsonRpcStrictSingleOptions) -> Self {
+        self.batch_enabled = false;
+        self.notifications_enabled = false;
+        self.auth_before_parse = options.is_auth_before_parse();
+        self.strict_single = Some(options);
+        self
+    }
+
+    /// 开关是否在读取和解析请求体 JSON 之前先执行鉴权（默认 `false`）。
+    #[must_use]
+    pub fn with_auth_before_parse(mut self, enabled: bool) -> Self {
+        self.auth_before_parse = enabled;
+        self
+    }
+
+    /// 注册自定义协议错误格式化器，按需覆写 `-32700`/`-32600`/`-32602` 等协议错误的 HTTP 状态码或响应体。
+    #[must_use]
+    pub fn with_protocol_error_formatter(
+        mut self,
+        formatter: Arc<dyn JsonRpcProtocolErrorFormatter>,
+    ) -> Self {
+        self.protocol_error_formatter = Some(formatter);
         self
     }
 
@@ -168,6 +202,15 @@ impl JsonRpcPlugin {
                 "jsonrpc max_body_bytes must be greater than 0",
             ));
         }
+        if self
+            .strict_single
+            .as_ref()
+            .is_some_and(|opts| opts.max_id_bytes() == Some(0))
+        {
+            return Err(PluginError::config(
+                "jsonrpc strict_single max_id_bytes must be greater than 0",
+            ));
+        }
         for (alias, procedure) in &self.aliases {
             if alias.trim().is_empty() || procedure.trim().is_empty() {
                 return Err(PluginError::config(
@@ -197,6 +240,9 @@ impl JsonRpcPlugin {
             batch_enabled: self.batch_enabled,
             notifications_enabled: self.notifications_enabled,
             require_object_params: self.require_object_params,
+            auth_before_parse: self.auth_before_parse,
+            strict_single: self.strict_single.clone(),
+            protocol_error_formatter: self.protocol_error_formatter.clone(),
             error_formatter,
             aliases: self.aliases.clone(),
             prefix_mappings,
@@ -214,6 +260,9 @@ pub(crate) struct JsonRpcState {
     pub(crate) batch_enabled: bool,
     pub(crate) notifications_enabled: bool,
     pub(crate) require_object_params: bool,
+    pub(crate) auth_before_parse: bool,
+    pub(crate) strict_single: Option<JsonRpcStrictSingleOptions>,
+    pub(crate) protocol_error_formatter: Option<Arc<dyn JsonRpcProtocolErrorFormatter>>,
     pub(crate) error_formatter: Option<kxed_core::SharedErrorFormatter>,
     aliases: BTreeMap<String, String>,
     prefix_mappings: Vec<(String, String)>,

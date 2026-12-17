@@ -4,6 +4,7 @@ mod client;
 mod flexible;
 mod pipeline;
 mod server;
+mod strict;
 mod support;
 
 use kxed_core::{AppCtx, AppErr, StatusCode};

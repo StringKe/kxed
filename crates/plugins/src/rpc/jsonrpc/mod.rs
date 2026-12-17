@@ -2,11 +2,14 @@
 
 #[cfg(feature = "http-client")]
 mod client;
+mod dispatch;
 mod error;
 mod flexible;
 mod idempotency;
+mod parse;
 mod plugin;
 mod protocol;
+mod strict;
 mod types;
 
 #[cfg(feature = "http-client")]
@@ -17,6 +20,10 @@ pub use flexible::{
     JsonRpcDispatcher, JsonRpcFuture,
 };
 pub use plugin::JsonRpcPlugin;
+pub use strict::{
+    JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorFormatter, JsonRpcProtocolErrorKind,
+    JsonRpcStrictSingleOptions, DEFAULT_STRICT_MAX_ID_BYTES,
+};
 pub use types::{
     JsonRpcError, JsonRpcId, JsonRpcRequest, JsonRpcResponse, APP_ERROR_MAX, APP_ERROR_MIN,
     DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, INTERNAL_ERROR, INVALID_PARAMS,
