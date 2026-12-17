@@ -90,10 +90,13 @@ impl LocaleSwitch {
             .map(|opt| opt.short_label.clone())
             .unwrap_or_else(|| default_short_label(&self.current));
         let full = matched.map_or(self.current.as_str(), |opt| opt.label.as_str());
-        let aria = self
-            .aria_label
-            .clone()
-            .unwrap_or_else(|| localized_aria_label(ctx, full));
+        // 可见文本（语言代码）必须出现在可访问名里，否则 axe label-content-name-mismatch 报错。
+        let aria = format!(
+            "{short} {}",
+            self.aria_label
+                .clone()
+                .unwrap_or_else(|| localized_aria_label(ctx, full))
+        );
 
         let trigger_attrs = dropdown::trigger(
             AttrBag::new()

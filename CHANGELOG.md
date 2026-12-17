@@ -397,6 +397,7 @@
 
 - **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 
+- **Livecell 表格列宽拖动柄、用户菜单与语言切换触发键通过 axe 检查（`kxed-livecell`：`sdui`、`browser`）**。可聚焦的列宽拖动柄挂载时按实际列宽补上 `aria-valuenow`；用户菜单触发键在显示名可见时不再另设 `aria-label`，可访问名由显示名给出；语言切换触发键的可访问名以可见的语言代码开头（如 `EN Language: English`）。
 - **Livecell 表格搜索框输入后换页不再丢焦点（`kxed-livecell`：`browser`）**。搜索触发换页、整根 DOM 被替换时，浏览器按 `data-livecell-model` 路径把焦点和光标还给新页里的同名输入框，继续按 Tab 不再从页面顶部重新开始。
 - **Livecell 账户页只读分组（登录标识、恢复码）标题与内容之间留出间距（`kxed-livecell`：`assets`）**。`.kxed-account-group` 与表单分组同样按网格排，标题与内容间距、标题字号与表单分组一致。
 - **Livecell 页面重挂时打开的弹窗里未提交的输入不再丢失（`kxed-livecell`：`browser`）**。重挂（重连、后退恢复）抓取表单状态时，除 page 根外也扫描被移进 body 末端 Portal 的打开态 Modal 与 Drawer，弹窗里的脏值与页面字段一起回放。

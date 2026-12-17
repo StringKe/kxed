@@ -36,7 +36,7 @@ fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
         .nth(1)
         .expect("trigger");
     assert!(
-        trigger[..trigger.find('>').unwrap()].contains("aria-label=\"Ada Lovelace\""),
+        !trigger[..trigger.find('>').unwrap()].contains("aria-label"),
         "{html}"
     );
 }

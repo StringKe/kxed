@@ -77,6 +77,7 @@ export function applyColumnWidth(table: HTMLTableElement, th: HTMLElement, width
   const px = `${clamped}px`
   if (th.style.width !== px) th.style.width = px
   if (th.style.minWidth !== px) th.style.minWidth = px
+  th.querySelector('[data-kxed-col-resize]')?.setAttribute('aria-valuenow', String(clamped))
   const row = th.parentElement
   if (!row) return
   const colIndex = Array.from(row.children).indexOf(th)
@@ -100,7 +101,16 @@ export function resizeColumnByKey(event: KeyboardEvent, resizer: HTMLElement): b
   return true
 }
 
+// 可聚焦的 separator 必须带 aria-valuenow（axe aria-required-attr），首次挂载时按实际列宽补上。
+function syncResizeValues(table: HTMLTableElement) {
+  table.querySelectorAll<HTMLElement>('th [data-kxed-col-resize]').forEach((handle) => {
+    if (handle.hasAttribute('aria-valuenow')) return
+    handle.setAttribute('aria-valuenow', String(Math.round(handle.closest('th')?.getBoundingClientRect().width ?? 0)))
+  })
+}
+
 export function restoreTableWidths(table: HTMLTableElement) {
+  syncResizeValues(table)
   const key = tableStorageKey(table)
   if (!key) return
   const widths = readWidths(key)
