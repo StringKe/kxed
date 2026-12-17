@@ -227,7 +227,10 @@ fn after_state_hydrated_runs_before_formatting_and_before_the_rules_see_the_valu
 #[test]
 fn marking_a_field_required_is_independent_from_the_required_attribute() {
     let starred = render(|field| field.label("Motto").mark_as_required());
-    assert!(starred.contains("class=\"kxed-required\""), "{starred}");
+    // 星号排在 label 文字左侧，显示成「* Motto」。
+    let mark = starred.find("* </span>").expect("mark");
+    let text = starred.find("Motto<").expect("label text");
+    assert!(mark < text, "{starred}");
     assert!(!starred.contains(" required"), "{starred}");
 
     let silent = render(|field| {

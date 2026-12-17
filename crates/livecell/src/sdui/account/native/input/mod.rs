@@ -231,17 +231,17 @@ impl AccountInput {
                 @if checkbox {
                     <input ..input_ref>
                     <label for={id_ref} class="kxed-label">
-                        {label_ref}
                         @if required {
-                            <span class="kxed-required" aria-hidden="true">" *"</span>
+                            <span class="kxed-required" aria-hidden="true">"* "</span>
                         }
+                        {label_ref}
                     </label>
                 } else {
                     <label for={id_ref} class="kxed-label">
-                        {label_ref}
                         @if required {
-                            <span class="kxed-required" aria-hidden="true">" *"</span>
+                            <span class="kxed-required" aria-hidden="true">"* "</span>
                         }
+                        {label_ref}
                     </label>
                     @if let Some(text) = helper_ref {
                         <p id={helper_id_ref} class="kxed-helper">{text}</p>

@@ -226,10 +226,10 @@ impl PreparedField<'_> {
         let req_class = ElementKind::REQUIRED.default_classes();
         crate::view! {
             <label id={id.as_str()} class={class.as_str()} for={self.name.as_str()}>
-                {label}
                 @if required {
-                    <span class={req_class} aria-hidden="true">" *"</span>
+                    <span class={req_class} aria-hidden="true">"* "</span>
                 }
+                {label}
             </label>
         }
         .render_to(sink);

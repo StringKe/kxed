@@ -22,8 +22,8 @@ pub(super) fn issue_card<'a>(page: &'a ApiTokensPage, ctx: &'a RenderCtx<'a>) ->
                 <div class="kxed-fly-pat-inline-fields">
                     <div class="kxed-field">
                         <label class="kxed-label" for="kxed-fly-pat-name">
+                            <span class="kxed-required" aria-hidden="true">"* "</span>
                             {&name_label}
-                            <span class="kxed-required" aria-hidden="true">" *"</span>
                         </label>
                         <div class="kxed-input-wrap">
                             <input

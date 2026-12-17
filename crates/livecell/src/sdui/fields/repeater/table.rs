@@ -64,10 +64,10 @@ impl Repeater {
                 <tr>
                     @for (idx, cell, label, required) in &cols key=*idx {
                         <th ..cell>
-                            {label}
                             @if *required {
-                                <span class={ElementKind::REQUIRED.default_classes()} aria-hidden="true">" *"</span>
+                                <span class={ElementKind::REQUIRED.default_classes()} aria-hidden="true">"* "</span>
                             }
+                            {label}
                         </th>
                     }
                     <th scope="col" class={ElementKind::REPEATER_TABLE_HEAD.default_classes()}>
