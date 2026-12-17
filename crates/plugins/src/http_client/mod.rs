@@ -35,7 +35,7 @@ mod trace;
 
 pub use client::{
     parse_retry_after, HttpClient, HttpRequest, HttpResponse, MultipartForm, MultipartPart,
-    RedirectPolicy, MAX_RESPONSE_BYTES,
+    ProtocolRetryPolicy, RedirectPolicy, MAX_RESPONSE_BYTES,
 };
 pub use config::HttpClientConfig;
 pub use ctx::AppCtxHttp;

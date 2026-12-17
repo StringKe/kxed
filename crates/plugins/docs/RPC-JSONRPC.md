@@ -151,7 +151,7 @@ async fn sync_partner(ctx: &AppCtx) -> Result<(), AppErr> {
 
 - `call` / `call_raw` 自动分配递增数值 `id`；需要携带业务幂等号或显式数值 `id` 时使用 `call_with_id` / `call_raw_with_id`，响应 `id` 仍严格核对。`notify` 只检查 HTTP 2xx。
 - `with_strict_response(JsonRpcStrictResponseOptions::new())` 开启严格响应校验：成功只认 HTTP 200（拒绝 201/202/204 等），递归拒绝任意层级重复字段、顶层与 `error` 对象未知字段以及 `result`/`error` 并存，并在非 2xx JSON-RPC 错误信封下同样严格核对 `id` 与 envelope。
-- 内部服务直连调用可使用 `with_direct_internal_transport()`（等效于禁止重定向 `RedirectPolicy::None` 且跳过系统代理 `no_proxy`；底层 `HttpClient` 请求默认 `attempts = 1` 本即禁止自动重试，非 2xx 仍保留原状态码与结构化错误，且原有超时、响应体预算与 `only_public_targets()` 等安全检查保持生效）；也可单独用 `with_redirect(...)` 与 `with_no_proxy(true)` 组合配置。
+- 内部服务直连调用可使用 `with_direct_internal_transport()`（等效于禁止重定向 `RedirectPolicy::None`、跳过系统代理 `no_proxy` 且启用 `ProtocolRetryPolicy::Never` 经 `reqwest::retry::never()` 彻底关闭 HTTP/2 `REFUSED_STREAM` 等底层协议级自动重发；该策略纳入 `HttpClient` 连接池键、与默认池隔离，同时保留既有超时、响应体预算与 `only_public_targets()` 等安全检查）；也可单独用 `with_redirect(...)`、`with_no_proxy(true)` 与 `with_protocol_retry(...)` 组合配置。
 - `batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`。批量请求成功时仍须逐项检查。
 
 ### 客户端错误分类

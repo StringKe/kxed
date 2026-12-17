@@ -9,7 +9,7 @@ pub use error::JsonRpcClientError;
 pub use strict::JsonRpcStrictResponseOptions;
 
 use super::types::{JsonRpcId, JsonRpcRequest, JsonRpcResponse, JSONRPC_VERSION};
-use crate::http_client::{HttpClient, HttpRequest, RedirectPolicy};
+use crate::http_client::{HttpClient, HttpRequest, ProtocolRetryPolicy, RedirectPolicy};
 use error::from_http_status;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -30,6 +30,7 @@ pub struct JsonRpcClient {
     timeout: Option<Duration>,
     redirect: Option<RedirectPolicy>,
     no_proxy: bool,
+    protocol_retry: ProtocolRetryPolicy,
     strict_response: Option<JsonRpcStrictResponseOptions>,
     next_id: Arc<AtomicU64>,
 }
@@ -47,6 +48,7 @@ impl fmt::Debug for JsonRpcClient {
             .field("timeout", &self.timeout)
             .field("redirect", &self.redirect)
             .field("no_proxy", &self.no_proxy)
+            .field("protocol_retry", &self.protocol_retry)
             .field("strict_response", &self.strict_response)
             .field("next_id", &self.next_id)
             .finish()
@@ -64,6 +66,7 @@ impl JsonRpcClient {
             timeout: None,
             redirect: None,
             no_proxy: false,
+            protocol_retry: ProtocolRetryPolicy::Default,
             strict_response: None,
             next_id: Arc::new(AtomicU64::new(1)),
         }
@@ -111,11 +114,19 @@ impl JsonRpcClient {
         self
     }
 
-    /// 内部服务直连预设：忽略系统代理、禁止重定向且保持底层不自动重试，同时保留既有框架安全与期限检查。
+    /// 覆写底层传输协议级重试策略（默认沿用 `HttpClient` 既有行为；需要严格禁止 HTTP/2 拒流重发时设为 [`ProtocolRetryPolicy::Never`]）。
+    #[must_use]
+    pub fn with_protocol_retry(mut self, policy: ProtocolRetryPolicy) -> Self {
+        self.protocol_retry = policy;
+        self
+    }
+
+    /// 内部服务直连预设：忽略系统代理、禁止重定向并关闭底层 `reqwest` 协议级重试（`ProtocolRetryPolicy::Never`），同时保留既有框架安全与期限检查。
     #[must_use]
     pub fn with_direct_internal_transport(mut self) -> Self {
         self.no_proxy = true;
         self.redirect = Some(RedirectPolicy::None);
+        self.protocol_retry = ProtocolRetryPolicy::Never;
         self
     }
 
@@ -230,6 +241,9 @@ impl JsonRpcClient {
         }
         if self.no_proxy {
             request = request.no_proxy();
+        }
+        if self.protocol_retry != ProtocolRetryPolicy::Default {
+            request = request.protocol_retry(self.protocol_retry);
         }
         request
     }

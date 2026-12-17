@@ -6,16 +6,16 @@ mod response;
 mod target_label;
 mod targets;
 
+pub use kxed_runtime::http_client::ProtocolRetryPolicy;
 pub use multipart::{MultipartForm, MultipartPart};
 pub use redirect::RedirectPolicy;
 pub use request::HttpRequest;
 pub use response::{parse_retry_after, HttpResponse, MAX_RESPONSE_BYTES};
 
 use crate::http_client::{HttpClientConfig, HttpClientError};
-use kxed_core::plugin::{PluginError, PluginResult};
+use kxed_core::plugin::PluginResult;
 use kxed_core::{AppCtx, RequestContext};
-use pool::{ClientPoolCache, ClientPoolKey};
-use reqwest::redirect::Policy;
+use pool::{build_default_pair, ClientPoolCache, ClientPoolKey};
 use reqwest::Method;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -42,6 +42,8 @@ struct Shared {
     client: reqwest::Client,
     public_client: reqwest::Client,
     variants: ClientPoolCache,
+    #[cfg(feature = "testing")]
+    user_agent: String,
     timeout: Duration,
     connect_timeout: Duration,
     in_flight: Arc<Semaphore>,
@@ -54,31 +56,26 @@ pub(super) struct ExecutionOptions {
     pub redirect: RedirectPolicy,
     pub proxy_url: Option<String>,
     pub no_proxy: bool,
+    pub protocol_retry: ProtocolRetryPolicy,
     pub connect_timeout: Option<Duration>,
 }
 
 impl HttpClient {
     /// 按 `settings` 建连接池；`HttpClientPlugin::new()` 在 start 时用 `http_client.*` 调用它，失败让 start 失败。
     pub fn new(settings: &HttpClientConfig) -> PluginResult<Self> {
-        let options = kxed_runtime::http_client::OutboundHttpOptions::default()
-            .with_connect_timeout(settings.connect_timeout)
-            .with_user_agent(settings.user_agent.as_str());
-        let builder = || {
-            kxed_runtime::http_client::client_builder(&options)
-                .redirect(Policy::custom(redirect::same_origin))
-        };
-        // 经代理时 resolver 只看到代理地址，判定不了目标，所以只放行公网的连接池直连。
-        let public = builder().dns_resolver(targets::PublicOnly).no_proxy();
-        let built = |result: reqwest::Result<reqwest::Client>| {
-            result.map_err(|error| {
-                PluginError::from(format!("http_client could not be built: {error}"))
-            })
-        };
+        let (client, public_client) = build_default_pair(
+            settings.connect_timeout,
+            settings.user_agent.as_str(),
+            #[cfg(feature = "testing")]
+            false,
+        )?;
         Ok(Self {
             shared: Arc::new(Shared {
-                client: built(builder().build())?,
-                public_client: built(public.build())?,
+                client,
+                public_client,
                 variants: ClientPoolCache::new(settings.user_agent.clone()),
+                #[cfg(feature = "testing")]
+                user_agent: settings.user_agent.clone(),
                 timeout: settings.timeout,
                 connect_timeout: settings.connect_timeout,
                 in_flight: Arc::new(Semaphore::new(settings.max_in_flight.max(1))),
@@ -100,6 +97,35 @@ impl HttpClient {
         })
     }
 
+    /// 仅测试用：将默认池与变体池切换为明文 HTTP/2 prior knowledge，便于本地验证协议级重试行为。
+    #[cfg(feature = "testing")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+    pub fn with_http2_prior_knowledge(self) -> PluginResult<Self> {
+        let (client, public_client) = build_default_pair(
+            self.shared.connect_timeout,
+            self.shared.user_agent.as_str(),
+            true,
+        )?;
+        Ok(Self {
+            shared: Arc::new(Shared {
+                client,
+                public_client,
+                variants: ClientPoolCache::new_http2_prior_knowledge(
+                    self.shared.user_agent.clone(),
+                ),
+                user_agent: self.shared.user_agent.clone(),
+                timeout: self.shared.timeout,
+                connect_timeout: self.shared.connect_timeout,
+                in_flight: self.shared.in_flight.clone(),
+                response_bytes: self.shared.response_bytes.clone(),
+                fake: self.shared.fake.clone(),
+            }),
+            scope: self.scope,
+            deadline: self.deadline,
+            filter: self.filter,
+        })
+    }
+
     /// 缺省配置、请求先交给 `fake` 的客户端，供直接接收 `HttpClient` 的 service 在单元测试里使用。
     #[cfg(feature = "testing")]
     #[track_caller]
@@ -117,9 +143,8 @@ impl HttpClient {
             shared: Arc::new(Shared {
                 client: self.shared.client.clone(),
                 public_client: self.shared.public_client.clone(),
-                variants: ClientPoolCache::new(
-                    concat!("kxed/", env!("CARGO_PKG_VERSION")).to_owned(),
-                ),
+                variants: ClientPoolCache::new(self.shared.user_agent.clone()),
+                user_agent: self.shared.user_agent.clone(),
                 timeout: self.shared.timeout,
                 connect_timeout: self.shared.connect_timeout,
                 in_flight: self.shared.in_flight.clone(),
@@ -276,6 +301,7 @@ impl HttpClient {
         let is_default = options.redirect == RedirectPolicy::SameOrigin
             && options.proxy_url.is_none()
             && !options.no_proxy
+            && options.protocol_retry == ProtocolRetryPolicy::Default
             && options
                 .connect_timeout
                 .is_none_or(|t| t == self.shared.connect_timeout);
@@ -293,6 +319,7 @@ impl HttpClient {
                 .connect_timeout
                 .unwrap_or(self.shared.connect_timeout),
             redirect: options.redirect,
+            protocol_retry: options.protocol_retry,
             public_only,
         };
         self.shared.variants.get_or_build(key, target)

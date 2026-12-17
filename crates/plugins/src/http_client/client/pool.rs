@@ -1,10 +1,11 @@
-//! 按 `(proxy_url, connect_timeout, redirect_policy, public_only)` 缓存的动态 `reqwest::Client` 池。
+//! 按 `(proxy_url, no_proxy, connect_timeout, redirect, protocol_retry, public_only)` 缓存的动态 `reqwest::Client` 池。
 //! 代理地址非法或与 `only_public_targets` 同时开启时一律 fail-closed 拒绝，绝不静默降级直连。
 
 use super::redirect::RedirectPolicy;
 use super::targets::PublicOnly;
 use crate::http_client::HttpClientError;
-use kxed_runtime::http_client::{client_builder, OutboundHttpOptions};
+use kxed_core::plugin::{PluginError, PluginResult};
+use kxed_runtime::http_client::{client_builder, OutboundHttpOptions, ProtocolRetryPolicy};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -17,11 +18,14 @@ pub(super) struct ClientPoolKey {
     pub no_proxy: bool,
     pub connect_timeout: Duration,
     pub redirect: RedirectPolicy,
+    pub protocol_retry: ProtocolRetryPolicy,
     pub public_only: bool,
 }
 
 pub(super) struct ClientPoolCache {
     user_agent: String,
+    #[cfg(feature = "testing")]
+    http2_prior_knowledge: bool,
     entries: Mutex<VecDeque<(ClientPoolKey, reqwest::Client)>>,
 }
 
@@ -29,6 +33,17 @@ impl ClientPoolCache {
     pub(super) fn new(user_agent: String) -> Self {
         Self {
             user_agent,
+            #[cfg(feature = "testing")]
+            http2_prior_knowledge: false,
+            entries: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    #[cfg(feature = "testing")]
+    pub(super) fn new_http2_prior_knowledge(user_agent: String) -> Self {
+        Self {
+            user_agent,
+            http2_prior_knowledge: true,
             entries: Mutex::new(VecDeque::new()),
         }
     }
@@ -62,7 +77,13 @@ impl ClientPoolCache {
                 return Ok(client);
             }
         }
-        let client = build_variant(&self.user_agent, &key, target)?;
+        let client = build_variant(
+            &self.user_agent,
+            #[cfg(feature = "testing")]
+            self.http2_prior_knowledge,
+            &key,
+            target,
+        )?;
         let mut guard = self.entries.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(pos) = guard.iter().position(|(existing, _)| existing == &key) {
             let entry = guard.remove(pos).expect("position verified");
@@ -104,15 +125,46 @@ fn validate_proxy_url(raw: &str, target: &str) -> Result<(), HttpClientError> {
     Ok(())
 }
 
+pub(super) fn build_default_pair(
+    connect_timeout: Duration,
+    user_agent: &str,
+    #[cfg(feature = "testing")] http2_prior_knowledge: bool,
+) -> PluginResult<(reqwest::Client, reqwest::Client)> {
+    let options = OutboundHttpOptions::default()
+        .with_connect_timeout(connect_timeout)
+        .with_user_agent(user_agent);
+    let make = || {
+        let mut builder =
+            client_builder(&options).redirect(RedirectPolicy::SameOrigin.to_reqwest_policy());
+        #[cfg(feature = "testing")]
+        if http2_prior_knowledge {
+            builder = builder.http2_prior_knowledge();
+        }
+        builder
+    };
+    // 经代理时 resolver 只看到代理地址，判定不了目标，所以只放行公网的连接池直连。
+    let public = make().dns_resolver(PublicOnly).no_proxy();
+    let wrap = |res: reqwest::Result<reqwest::Client>| {
+        res.map_err(|error| PluginError::from(format!("http_client could not be built: {error}")))
+    };
+    Ok((wrap(make().build())?, wrap(public.build())?))
+}
+
 fn build_variant(
     user_agent: &str,
+    #[cfg(feature = "testing")] http2_prior_knowledge: bool,
     key: &ClientPoolKey,
     target: &str,
 ) -> Result<reqwest::Client, HttpClientError> {
     let options = OutboundHttpOptions::default()
         .with_connect_timeout(key.connect_timeout)
-        .with_user_agent(user_agent);
+        .with_user_agent(user_agent)
+        .with_protocol_retry(key.protocol_retry);
     let mut builder = client_builder(&options).redirect(key.redirect.to_reqwest_policy());
+    #[cfg(feature = "testing")]
+    if http2_prior_knowledge {
+        builder = builder.http2_prior_knowledge();
+    }
     if key.public_only {
         builder = builder.dns_resolver(PublicOnly).no_proxy();
     } else if key.no_proxy {
@@ -145,6 +197,7 @@ mod tests {
             no_proxy: false,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::None,
+            protocol_retry: ProtocolRetryPolicy::Default,
             public_only: false,
         };
         assert!(cache.get_or_build(key_a.clone(), "GET a").is_ok());
@@ -156,16 +209,30 @@ mod tests {
             no_proxy: true,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::None,
+            protocol_retry: ProtocolRetryPolicy::Default,
             public_only: false,
         };
         assert!(cache.get_or_build(key_no_proxy, "GET a").is_ok());
         assert_eq!(cache.cached_len(), 2);
+
+        let key_never_retry = ClientPoolKey {
+            proxy_url: None,
+            no_proxy: true,
+            connect_timeout: Duration::from_secs(3),
+            redirect: RedirectPolicy::None,
+            protocol_retry: ProtocolRetryPolicy::Never,
+            public_only: false,
+        };
+        assert!(cache.get_or_build(key_never_retry.clone(), "GET a").is_ok());
+        assert!(cache.get_or_build(key_never_retry, "GET a").is_ok());
+        assert_eq!(cache.cached_len(), 3);
 
         let bad_scheme = ClientPoolKey {
             proxy_url: Some("ftp://127.0.0.1:8888".to_owned()),
             no_proxy: false,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::SameOrigin,
+            protocol_retry: ProtocolRetryPolicy::Default,
             public_only: false,
         };
         assert!(matches!(
@@ -178,6 +245,7 @@ mod tests {
             no_proxy: false,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::SameOrigin,
+            protocol_retry: ProtocolRetryPolicy::Default,
             public_only: true,
         };
         assert!(matches!(
@@ -190,6 +258,7 @@ mod tests {
             no_proxy: true,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::None,
+            protocol_retry: ProtocolRetryPolicy::Default,
             public_only: false,
         };
         assert!(matches!(

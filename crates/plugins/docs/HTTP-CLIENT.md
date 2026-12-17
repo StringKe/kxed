@@ -72,7 +72,7 @@ async fn main() -> kxed::Result<()> {
 | 选择请求方法 | `get`、`post`、`put`、`patch`、`delete`、`head` |
 | 附认证和参数 | `with_token`、`with_basic_auth`、`header`、`query` |
 | 发送 JSON、表单、Multipart 或字节 | `json`、`form`、`multipart`（`MultipartForm`/`MultipartPart`）、`body` |
-| 覆盖重定向、代理与熔断 | `redirect`（`RedirectPolicy`）、`proxy`、`connect_timeout`、`with_circuit_breaker` |
+| 覆盖重定向、代理、协议重试与熔断 | `redirect`（`RedirectPolicy`）、`proxy`、`no_proxy`、`protocol_retry`（`ProtocolRetryPolicy`）、`connect_timeout`、`with_circuit_breaker` |
 | 只接受 2xx | `receive_json::<T>()` 解码 JSON，`receive_text()` 返回字符串 |
 | 自行检查状态和响应头 | `send()` 返回 `HttpResponse`，包括未跟随的 3xx 和上游错误响应 |
 

@@ -2,6 +2,7 @@
 
 mod client;
 mod client_strict;
+mod direct_retry;
 mod flexible;
 mod pipeline;
 mod server;

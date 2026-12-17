@@ -1,7 +1,7 @@
 use super::multipart::MultipartForm;
 use super::redirect::RedirectPolicy;
 use super::target_label::target_of;
-use super::{ExecutionOptions, HttpClient, HttpResponse};
+use super::{ExecutionOptions, HttpClient, HttpResponse, ProtocolRetryPolicy};
 use crate::http_client::error::status_class;
 use crate::http_client::pacer::TargetCircuitBreaker;
 use crate::http_client::HttpClientError;
@@ -28,6 +28,7 @@ pub struct HttpRequest {
     redirect: RedirectPolicy,
     proxy_url: Option<String>,
     no_proxy: bool,
+    protocol_retry: ProtocolRetryPolicy,
     build_error: Option<String>,
     circuit_breaker: Option<(Arc<TargetCircuitBreaker>, String)>,
     attempts: u32,
@@ -55,6 +56,7 @@ impl HttpRequest {
             redirect: RedirectPolicy::SameOrigin,
             proxy_url: None,
             no_proxy: false,
+            protocol_retry: ProtocolRetryPolicy::Default,
             build_error: None,
             circuit_breaker: None,
             attempts: 1,
@@ -132,6 +134,12 @@ impl HttpRequest {
         self
     }
 
+    /// 覆写底层传输（`reqwest`）协议级重试策略；设为 [`ProtocolRetryPolicy::Never`] 时禁用 HTTP/2 `REFUSED_STREAM` 等协议自动重发，并按策略独立缓存连接池。
+    pub fn protocol_retry(mut self, policy: ProtocolRetryPolicy) -> Self {
+        self.protocol_retry = policy;
+        self
+    }
+
     /// 覆写本次请求的建连超时（与 `proxy` 组合时会独立缓存连接池）。
     pub fn connect_timeout(mut self, timeout: Duration) -> Self {
         self.connect_timeout = Some(timeout);
@@ -192,6 +200,7 @@ impl HttpRequest {
             redirect: self.redirect,
             proxy_url: self.proxy_url,
             no_proxy: self.no_proxy,
+            protocol_retry: self.protocol_retry,
             connect_timeout: self.connect_timeout,
         };
         let mut attempt = 1;
