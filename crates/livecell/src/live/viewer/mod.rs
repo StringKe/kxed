@@ -331,6 +331,7 @@ impl Viewer {
     }
 }
 
+mod authz;
 mod debug;
 mod profile;
 #[cfg(test)]

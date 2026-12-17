@@ -1,6 +1,6 @@
 use super::{
-    AccessResource, ActionSet, AttrValue, AuthContext, ColumnMapping, EntityUid, FilterPlan,
-    PrincipalUid,
+    AccessResource, ActionSet, AttrValue, AuthContext, BatchAuthzRequest, ColumnMapping, EntityUid,
+    FilterPlan, PrincipalUid,
 };
 use crate::AppErr;
 use serde::{Deserialize, Serialize};
@@ -314,9 +314,17 @@ pub trait Authorizer: Send + Sync + 'static {
         })
     }
 
-    /// 针对列表/查询生成三态过滤计划（供 ORM 翻译为 SQL `WHERE`）。
+    /// 针对列表/查询生成三态过滤计划（供 ORM 翻译为 SQL `WHERE` 或内存求值）。
     fn plan_filter<'a>(
         &'a self,
         request: &'a FilterRequest,
     ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>>;
+
+    /// 批量判定同一主体对一批内存资源的访问权限，返回与输入等长的允许布尔向量。
+    fn authorize_batch<'a>(
+        &'a self,
+        request: &'a BatchAuthzRequest,
+    ) -> BoxFuture<'a, Result<Vec<bool>, AuthzError>> {
+        super::batch::default_authorize_batch(self, request)
+    }
 }

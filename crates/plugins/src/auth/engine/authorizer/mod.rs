@@ -1,5 +1,6 @@
 //! Cedar 统一授权引擎实现（`kxed_core::auth::Authorizer`）。
 
+mod batch;
 mod compile;
 mod eval;
 

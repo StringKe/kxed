@@ -1,6 +1,6 @@
 use super::{
     AccessResource, ActionSet, AuthContext, Authorizer, AuthzDecision, AuthzError, AuthzRequest,
-    FilterPlan, FilterRequest, PrincipalUid, SystemCall,
+    BatchAuthzRequest, FilterPlan, FilterRequest, PrincipalUid, SystemCall,
 };
 use crate::{AppCtx, AppErr};
 use std::sync::Arc;
@@ -95,6 +95,55 @@ impl<'a> AuthHandle<'a> {
         Ok(authorizer.plan_filter(&request).await?)
     }
 
+    /// 批量过滤内存资源目录，返回当前主体有权执行 `action` 的子集（保持原序）。
+    pub async fn filter_resources<R, A>(
+        &self,
+        action: A,
+        resources: impl IntoIterator<Item = R>,
+    ) -> Result<Vec<R>, AppErr>
+    where
+        R: AccessResource,
+        A: ActionSet,
+    {
+        let items: Vec<R> = resources.into_iter().collect();
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (principal, auth_ctx) = self.require_principal_and_context().await?;
+        let request = BatchAuthzRequest::for_resources(principal, action, &items, auth_ctx)?;
+        let authorizer = self.authorizer()?;
+        let allowed = authorizer.authorize_batch(&request).await?;
+        Ok(items
+            .into_iter()
+            .zip(allowed)
+            .filter_map(|(item, ok)| ok.then_some(item))
+            .collect())
+    }
+
+    /// 批量过滤内存资源切片，返回当前主体有权执行 `action` 的引用子集（保持原序）。
+    pub async fn filter_resource_refs<'b, R, A>(
+        &self,
+        action: A,
+        resources: &'b [R],
+    ) -> Result<Vec<&'b R>, AppErr>
+    where
+        R: AccessResource,
+        A: ActionSet,
+    {
+        if resources.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (principal, auth_ctx) = self.require_principal_and_context().await?;
+        let request = BatchAuthzRequest::for_resources(principal, action, resources, auth_ctx)?;
+        let authorizer = self.authorizer()?;
+        let allowed = authorizer.authorize_batch(&request).await?;
+        Ok(resources
+            .iter()
+            .zip(allowed)
+            .filter_map(|(item, ok)| ok.then_some(item))
+            .collect())
+    }
+
     /// 代指定主体与上下文执行单条资源判定（Task / Resident / 异步队列场景）。
     pub async fn authorize_as<A, R>(
         &self,
@@ -163,6 +212,12 @@ impl<'a> AuthHandle<'a> {
     pub async fn plan_filter_request(&self, request: &FilterRequest) -> Result<FilterPlan, AppErr> {
         let authorizer = self.authorizer()?;
         Ok(authorizer.plan_filter(request).await?)
+    }
+
+    /// 直接按原始 [`BatchAuthzRequest`] 调用引擎批量判定内存资源目录。
+    pub async fn authorize_batch(&self, request: &BatchAuthzRequest) -> Result<Vec<bool>, AppErr> {
+        let authorizer = self.authorizer()?;
+        Ok(authorizer.authorize_batch(request).await?)
     }
 
     async fn require_principal_and_context(&self) -> Result<(PrincipalUid, AuthContext), AppErr> {

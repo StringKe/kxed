@@ -9,8 +9,8 @@ use crate::auth::engine::store::{
 };
 use cedar_policy::{Decision, Request as CedarRequest};
 use kxed_core::auth::{
-    AttrValue, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason,
-    EntityUid, FilterPlan, FilterRequest,
+    AttrValue, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BatchAuthzRequest, BoxFuture,
+    DenyReason, EntityUid, FilterPlan, FilterRequest,
 };
 use std::time::Instant;
 
@@ -211,5 +211,12 @@ impl Authorizer for CedarAuthorizer {
             crate::auth::trace::record_filter_plan(request, &plan, duration_us);
             Ok(plan)
         })
+    }
+
+    fn authorize_batch<'a>(
+        &'a self,
+        request: &'a BatchAuthzRequest,
+    ) -> BoxFuture<'a, Result<Vec<bool>, AuthzError>> {
+        Box::pin(self.authorize_batch_impl(request))
     }
 }

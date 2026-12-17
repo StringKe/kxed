@@ -71,3 +71,53 @@ async fn viewer_delegates_authorization_and_filter_plan_to_authorizer() {
     let unauth = Viewer::anonymous().with_authorizer(Arc::new(StaticAuthorizer(true)));
     assert!(!unauth.can_action("Record::Action::View").await.unwrap());
 }
+
+#[tokio::test]
+async fn viewer_batch_filters_memory_catalog_items() {
+    use kxed_core::auth::{BatchResource, FilterExpr};
+
+    struct EvenSiteAuthorizer;
+    impl Authorizer for EvenSiteAuthorizer {
+        fn inspect<'a>(
+            &'a self,
+            _req: &'a AuthzRequest,
+        ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+            Box::pin(async {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    1,
+                ))
+            })
+        }
+
+        fn plan_filter<'a>(
+            &'a self,
+            _req: &'a FilterRequest,
+        ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+            Box::pin(async { Ok(FilterPlan::from_expr(FilterExpr::eq("region", "apac"))) })
+        }
+    }
+
+    let viewer = Viewer::from_principal(PrincipalUid::new("Employee", "e1").unwrap())
+        .with_authorizer(Arc::new(EvenSiteAuthorizer));
+
+    let catalog = vec![("s1", "apac"), ("s2", "eu"), ("s3", "apac")];
+    let allowed = viewer
+        .filter_items("Site::Action::\"View\"", "Site", catalog, |(id, region)| {
+            Ok(
+                BatchResource::new(EntityUid::new("Site", *id)?, BTreeMap::new())
+                    .with_attr("region", *region),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(allowed, vec![("s1", "apac"), ("s3", "apac")]);
+
+    let anon = Viewer::anonymous().with_authorizer(Arc::new(EvenSiteAuthorizer));
+    assert!(matches!(
+        anon.authorize_batch("Site::Action::\"View\"", "Site", Vec::new())
+            .await,
+        Err(AuthzError::Unauthenticated)
+    ));
+}

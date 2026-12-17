@@ -1,7 +1,17 @@
-use super::AttrValue;
-use serde::{Deserialize, Serialize};
+mod compile;
+mod eval;
+#[cfg(test)]
+mod tests;
 
-/// 列表/查询过滤计划，由 `Authorizer::plan_filter` 产出并交由 ORM 层翻译为 SQL `WHERE`。
+pub use compile::CompiledFilter;
+pub(crate) use eval::eval_batch_with_plan;
+
+use super::{AccessResource, AttrValue, AuthzError, BatchResource, ColumnMapping, EntityUid};
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+/// 列表/查询过滤计划，由 `Authorizer::plan_filter` 产出，可下推为 SQL `WHERE` 或直接内存求值。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FilterPlan {
     AllowAll,
@@ -26,9 +36,58 @@ impl FilterPlan {
     pub fn is_deny_all(&self) -> bool {
         matches!(self, Self::DenyAll)
     }
+
+    /// 预编译本过滤计划以供内存批量求值（`In` 与连续同列 `Or(Eq)` 自动转为哈希查找）。
+    pub fn compile(&self) -> CompiledFilter<'_> {
+        CompiledFilter::compile(self)
+    }
+
+    /// 使用自定义列值查找回调对单条内存记录求值（fail-closed）。
+    pub fn matches_with<'r, F>(&self, lookup: F) -> bool
+    where
+        F: FnMut(&str) -> Option<Cow<'r, AttrValue>>,
+    {
+        self.compile().matches_with(lookup)
+    }
+
+    /// 按显式 `(EntityUid, attrs)` 与可选 `ColumnMapping` 判定单条内存资源是否允许。
+    pub fn matches_attrs(
+        &self,
+        uid: &EntityUid,
+        attrs: &BTreeMap<String, AttrValue>,
+        mappings: &[ColumnMapping],
+    ) -> bool {
+        self.compile().matches_attrs(uid, attrs, mappings)
+    }
+
+    /// 判定单条 [`AccessResource`] 是否满足本过滤计划。
+    pub fn matches_resource<R: AccessResource>(&self, resource: &R) -> Result<bool, AuthzError> {
+        self.compile().matches_resource(resource)
+    }
+
+    /// 在内存中批量过滤一组 [`AccessResource`]，返回允许的子集并保持原始顺序。
+    pub fn filter_resources<R: AccessResource>(
+        &self,
+        resources: impl IntoIterator<Item = R>,
+    ) -> Result<Vec<R>, AuthzError> {
+        self.compile().filter_resources(resources)
+    }
+
+    /// 在内存中批量过滤 [`AccessResource`] 切片，返回允许的引用子集并保持原始顺序。
+    pub fn filter_resource_refs<'r, R: AccessResource>(
+        &self,
+        resources: &'r [R],
+    ) -> Result<Vec<&'r R>, AuthzError> {
+        self.compile().filter_resource_refs(resources)
+    }
+
+    /// 针对原始 [`BatchResource`] 列表执行一次预编译内存求值，返回等长允许标记向量。
+    pub fn eval_batch(&self, resources: &[BatchResource], mappings: &[ColumnMapping]) -> Vec<bool> {
+        eval_batch_with_plan(self, resources, mappings)
+    }
 }
 
-/// 可下推到 SQL `WHERE` 的比较运算符白名单。
+/// 可下推到 SQL `WHERE` 与内存过滤的比较运算符白名单。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FilterOp {
     Eq,

@@ -1,5 +1,6 @@
 mod audit_batch_dedup;
 mod audit_sql;
+mod batch_memory;
 mod delegation;
 mod entity_store;
 mod entity_store_admin;

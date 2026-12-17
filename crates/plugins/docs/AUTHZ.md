@@ -23,7 +23,8 @@ permit(principal in Role::"admin", action == Biz::Action::"Manage", resource);
 | 没有具体记录的动作，例如创建 | `authorize_action(action)` | 拒绝时返回错误 |
 | 修改一条记录 | `authorize(action, &record)` | 按记录属性和上下文裁决 |
 | 是否显示按钮 | `inspect(action, &record)` | 返回决策，用 `is_allowed()` 判断 |
-| 查询哪些记录 | `plan_filter::<Record, _>(action)` | `AllowAll`、`DenyAll` 或 `Filter(expr)` |
+| 查询哪些记录 | `plan_filter::<Record, _>(action)` | `AllowAll`、`DenyAll` 或 `Filter(expr)`，可下推 SQL 或直接调用 `filter_resources` 内存过滤 |
+| 批量过滤内存目录 | `filter_resources(action, items)` / `Viewer::filter_items(..)` | 单次 TPE 编译加内存求值，返回允许的子集（不逐条调用 Cedar） |
 | 后台代表用户操作 | `authorize_as(principal, context, action, &record)` | 使用指定主体与上下文 |
 
 资源类型实现 `AccessResource`。列表查询先应用权限过滤，再计数和分页。过滤条件无法转换时终止查询。界面隐藏按钮后，写入接口仍需独立鉴权。

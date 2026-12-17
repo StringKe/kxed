@@ -13,6 +13,7 @@ pub mod builtin_policies;
 pub(crate) mod closure_cache;
 pub mod filter;
 pub mod schema;
+pub(crate) mod schema_projection;
 pub mod store;
 #[cfg(feature = "auth-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
