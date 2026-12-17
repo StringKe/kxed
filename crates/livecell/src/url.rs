@@ -39,6 +39,19 @@ pub fn is_safe_href(url: &str) -> bool {
         .is_some_and(valid_authority)
 }
 
+/// `<img src>` 的判定：在 `is_safe_href` 之上放行 `data:image/`。`<img>` 里的图片（含 SVG）不执行脚本，点击也不导航，
+/// 拒绝 `data:` 的理由（href 一点即执行）不适用；其他 `data:` 仍拒绝。应用 CSP 须允许 `img-src data:`。
+pub fn is_safe_img_src(url: &str) -> bool {
+    if is_safe_href(url) {
+        return true;
+    }
+    let url = url.trim_matches(' ');
+    !url.chars().any(char::is_control)
+        && url.len() > "data:image/".len()
+        && url.is_char_boundary("data:image/".len())
+        && url[.."data:image/".len()].eq_ignore_ascii_case("data:image/")
+}
+
 fn explicit_scheme_end(url: &str) -> Option<usize> {
     let colon = url.find(':')?;
     if colon == 0

@@ -64,6 +64,20 @@ fn image_without_safe_src_renders_default_fallback_glyph() {
 }
 
 #[test]
+fn image_allows_data_image_but_rejects_other_data_uris() {
+    let svg = Image::make("data:image/svg+xml;base64,PHN2Zy8+", "Logo").render_to_string();
+    assert!(svg.contains("<img"), "{svg}");
+    assert!(
+        svg.contains("src=\"data:image/svg+xml;base64,PHN2Zy8+\""),
+        "{svg}"
+    );
+    for hostile in ["data:text/html;base64,PHNjcmlwdD4=", "data:image/", "data:"] {
+        let html = Image::make(hostile, "x").render_to_string();
+        assert!(!html.contains("<img"), "{hostile}: {html}");
+    }
+}
+
+#[test]
 fn image_custom_fallback_overrides_default_glyph() {
     let html = Image::make("", "Missing")
         .fallback(SchemaNode::view("no photo"))

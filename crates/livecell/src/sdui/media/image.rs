@@ -1,4 +1,4 @@
-//! `Image`：独立图片组件。`src` 走 `is_safe_href` 白名单，被拒或运行期加载失败都回退到 `fallback`；失败回退靠 `data-livecell-hide-broken` 把 `<img>` 藏起来。
+//! `Image`：独立图片组件。`src` 走 `is_safe_img_src` 白名单（`is_safe_href` 加 `data:image/`，含 SVG，应用 CSP 须允许 `img-src data:`），被拒或运行期加载失败都回退到 `fallback`；失败回退靠 `data-livecell-hide-broken` 把 `<img>` 藏起来。
 
 use super::media_style;
 use crate::sdui::schema::{
@@ -115,7 +115,7 @@ impl Image {
     fn render_frame(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let alt = self.alt.get(ctx);
         let source = self.src.get(ctx);
-        let safe = !source.is_empty() && crate::sdui::url::is_safe_href(&source);
+        let safe = !source.is_empty() && crate::url::is_safe_img_src(&source);
         if safe {
             crate::sdui::bundles::push_ui_extras(sink);
         }
