@@ -68,8 +68,13 @@ impl SelectFilter {
         {
             select = select.value(selected.clone());
         }
-        if !self.multiple && self.hide_empty.get(ctx) {
-            select = select.required();
+        if !self.multiple {
+            // 可搜索单选的选项里没有空项，清除键是回到「全部」的唯一入口。
+            select = if self.hide_empty.get(ctx) {
+                select.required()
+            } else {
+                select.clearable()
+            };
         }
         if !filter.is_drafting() {
             select = select.live_with(LiveBinding::new().on_change());

@@ -243,7 +243,7 @@ impl RecordSource for Users {
 `TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。
 
 - **预设筛选器**
-  - `SelectFilter`（原生单选、`multiple()` 多选，或 `searchable()` 启用下拉内搜索框；`options_async(...)` 与同字段名 `FilterField::select` 共享 `$async_filter_options` 缓存）、`TernaryFilter`（是/否/全部）。
+  - `SelectFilter`（原生单选、`multiple()` 多选，或 `searchable()` 启用下拉内搜索框，可搜索单选在有值时显示清除键回到「全部」，`without_empty()` 时不显示；`options_async(...)` 与同字段名 `FilterField::select` 共享 `$async_filter_options` 缓存）、`TernaryFilter`（是/否/全部）。
   - `TextFilter`：支持精确 `exact()`（默认，URL 键 `<键>`）、前缀 `prefix()`（`<键>_prefix`，可走前缀索引）与包含 `contains()`（`<键>_contains`），面板内按回车或 change 提交。
   - `DateRangeFilter`：单个按钮式输入框显示 `开始 至 结束`，点击打开月历弹层，输入框与 `RangePicker` 相同（见 [日期字段](SDUI-FIELDS.md#日期字段)）。URL 键 `<键>_from`/`_to`，占位键 `sdui-date-from-placeholder`/`sdui-date-to-placeholder`；内置快捷预设（今日 / 昨日 / 近 7 天 / 近 30 天 / 本月 / 上月）收进弹层左侧栏。
   - `NumberRangeFilter`：单行双端数值输入（`<键>_min`/`_max`），支持 `integer()`、`step()`、`unit(...)`（或 `suffix(...)`）与 `prefix()`。

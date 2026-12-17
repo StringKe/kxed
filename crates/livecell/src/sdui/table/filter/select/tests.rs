@@ -120,11 +120,81 @@ fn multiple_select_filter_trigger_is_a_combobox_owning_its_popup() {
     ] {
         assert!(html.contains(needle), "missing {needle}: {html}");
     }
-    assert!(!html.contains("<button"), "trigger must not be a button: {html}");
+    assert!(
+        !html.contains("<button"),
+        "trigger must not be a button: {html}"
+    );
     let controls = html
         .split("aria-controls=\"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("aria-controls");
     assert!(html.contains(&format!("id=\"{controls}\"")), "{html}");
+}
+
+fn render_searchable(filter: &SelectFilter, drafting: bool) -> (String, TableState) {
+    use crate::sdui::render_to_string;
+    use crate::sdui::table::TableQuery;
+
+    let state = json!({});
+    let errors = BTreeMap::new();
+    let viewer = crate::sdui::Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(
+        &errors,
+        &state,
+        &viewer,
+        crate::sdui::RenderOperation::Direct,
+        false,
+    );
+    let table_state = TableState::new("items", MemoryRecords::new([]))
+        .with_defaults(TableQuery::new().with_filter("status", json!("open")));
+    let mut prepared = PreparedFilter::new(&table_state, ctx, vec!["status".to_owned()]);
+    if drafting {
+        prepared = prepared.drafting();
+    }
+    let html = render_to_string(|sink| filter.control(&prepared, sink));
+    (html, table_state)
+}
+
+#[test]
+fn searchable_single_select_filter_can_clear_back_to_all() {
+    let options = [
+        FilterOption::new("open", "Open"),
+        FilterOption::new("closed", "Closed"),
+    ];
+    let (live, state) = render_searchable(
+        &SelectFilter::make("status")
+            .searchable()
+            .options(options.clone()),
+        false,
+    );
+    assert!(live.contains("kxed-select-clear"), "{live}");
+    assert!(live.contains(&state.filter_path("status")), "{live}");
+
+    let (draft, state) = render_searchable(
+        &SelectFilter::make("status")
+            .searchable()
+            .options(options.clone()),
+        true,
+    );
+    assert!(draft.contains("kxed-select-clear"), "{draft}");
+    assert!(draft.contains(&state.draft_path("status")), "{draft}");
+
+    let (required, _) = render_searchable(
+        &SelectFilter::make("status")
+            .searchable()
+            .without_empty()
+            .options(options.clone()),
+        false,
+    );
+    assert!(!required.contains("kxed-select-clear"), "{required}");
+
+    let (multiple, _) = render_searchable(
+        &SelectFilter::make("status")
+            .searchable()
+            .multiple()
+            .options(options),
+        false,
+    );
+    assert!(!multiple.contains("kxed-select-clear"), "{multiple}");
 }

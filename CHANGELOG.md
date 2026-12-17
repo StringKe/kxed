@@ -12,6 +12,7 @@
 - **`Card` 可整张作为链接（`kxed-livecell`：`sdui::card`）**。新增 `Card::href(url)`，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片；卡片内不要再放链接或按钮。
 - **`TextColumn` 可用等宽字体（`kxed-livecell`：`sdui::table`）**。新增 `TextColumn::monospace()`，单元格走 `--kxed-font-mono` token，适合 ID、哈希与代码。
 - **`MoneyValue` 可直接显示十进制字符串金额（`kxed-livecell`：`sdui::display`）**。新增 `MoneyValue::decimal(amount, code)`，`amount` 是已格式化的十进制字符串，`code` 是币种代码字符串；代码无法识别时不报错，按两位小数输出数字并在后面带上转义后的原代码。`colored()` 沿用盈为正色、亏为负色、零为中性色的 `kxed-money-*` 标记。
+- **可搜索的单选 `SelectFilter` 有值时显示清除键，可以回到「全部」（`kxed-livecell`：`sdui::table`）**。此前 `searchable()` 单选选项里没有空项，选中后无法取消；现在非 `without_empty()` 的可搜索单选会带清除键，非草稿与草稿模式都按各自的筛选路径回写空值。
 - **Select 选项可带色点或图标，Repeater 条目间互斥与动态上限，行操作折叠阈值可配置（`kxed-livecell`：`sdui::fields`、`fly::resource`）**。新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀；新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰；`Repeater::max_items` 改为接受常量或闭包；新增 `ListPage::row_action_layout(RowActionLayout)` 调整行内平铺上限与删除折叠阈值，默认 `3` 与 `2` 不变。Repeater、Builder、KeyValue 与上传列表的图标按钮补上 tooltip。
 - **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。新增公开 `TextBlock` 与 `TextWeight`（`size`、`weight`、`dimmed`、`span`、`truncate`，字号与字重走 token），并把 `CopyButton::copied()` 改名为公开的 `copied_label()`，不保留旧名。
 
