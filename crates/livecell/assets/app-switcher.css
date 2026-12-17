@@ -25,18 +25,8 @@
 .kxed-fly .kxed-fly-app-switcher-trigger:hover { background: var(--kxed-default-hover); border-color: var(--kxed-border); }
 .kxed-fly .kxed-fly-app-switcher-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 .kxed-fly .kxed-fly-app-switcher-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kxed-fly .kxed-fly-app-switcher-trigger::after {
-  content: "";
-  flex: none;
-  width: var(--kxed-chevron-size);
-  height: var(--kxed-chevron-size);
-  margin-top: calc(-1 * var(--kxed-chevron-nudge));
-  border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
-  border-bottom: var(--kxed-icon-stroke) solid var(--kxed-muted);
-  rotate: 45deg;
-  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
-}
-.kxed-fly .kxed-fly-app-switcher-trigger[aria-expanded="true"]::after { margin-top: var(--kxed-chevron-nudge); rotate: -135deg; }
+/* 上下箭头（selector）表明点开是切换，不随展开旋转。 */
+.kxed-fly .kxed-fly-app-switcher-selector { display: inline-flex; flex: none; color: var(--kxed-muted); font-size: var(--kxed-font-size-md); }
 .kxed-fly .kxed-fly-app-badge {
   display: inline-flex;
   flex: none;
@@ -318,7 +308,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .kxed-fly .kxed-fly-app-switcher-trigger,
-  .kxed-fly .kxed-fly-app-switcher-trigger::after,
   .kxed-fly .kxed-fly-app-item,
   .kxed-fly .kxed-fly-app-switcher-launcher,
   .kxed-fly .kxed-fly-app-folder-trigger,

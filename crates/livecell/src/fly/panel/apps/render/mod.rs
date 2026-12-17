@@ -79,6 +79,7 @@ pub(super) fn render(
                 >
                     {render_leading(current)}
                     <span class="kxed-fly-app-switcher-label">{current.name()}</span>
+                    <span class="kxed-fly-app-switcher-selector" aria-hidden="true">{icons::chevrons_up_down()}</span>
                 </button>
                 <div
                     id=&ids.panel
@@ -197,7 +198,7 @@ fn render_launcher_footer<'a>(
                 data-livecell-external="true"
             >
                 <span class="kxed-fly-app-switcher-launcher-icon" aria-hidden="true">
-                    {icons::home()}
+                    {icons::grid()}
                 </span>
                 <span class="kxed-fly-app-switcher-launcher-label">{&label}</span>
                 <span class="kxed-fly-app-switcher-launcher-arrow" aria-hidden="true">{icons::arrow_right()}</span>

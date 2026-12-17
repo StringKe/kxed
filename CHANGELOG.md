@@ -7,6 +7,7 @@
 ### 新增
 
 - **普通 `FormState` 新增服务端字段值变化回调（`kxed-livecell`：`sdui`、`store`、`runtime`）**。`FormState` 新增 `on_change`、`on_any_change`、`watch`、`watch_any`、`clear_watchers`、`handle_event`、`apply_with`、`clear_field`、`set_field` 及 `FieldChange`/`FormChangeCtx`（提供与 `FormEffect` 对齐的 `clear`/`clear_fields`/`set`/`get`/`current`）。runtime 在写入 `field_store` 前采样目标路径旧展示值，原生 `Select::live` 等改值调用提升为 `field:<path>` 更新后仅在值真正变化时按顺序触发回调；回调写回的依赖字段在当前操作结束后立即落入 `field_store` 供同消息后续操作读取，断线重连（remount）保留最新值且不重放旧变化，页面卸载、换表单或 `clear_watchers()` 立即释放旧回调。用法示例：构造时 `.on_change("game", |_, form| { form.clear("match_id"); })` 或在 `event()` 中 `self.form.apply_with(&event, ctx, |change, form| { if change.field() == "game" { form.clear("match_id"); self.results.clear(); } })`。
+- **新增 Lucide 图标 `network` 与 `send`（`kxed-livecell`：`sdui::icons`）**。`icons::network()`（组织树）与 `icons::send()`（纸飞机），也可按名称 `"network"`、`"send"` 取用。
 - **`TextEntry` 可用等宽字体（`kxed-livecell`：`sdui::infolist`）**。新增 `TextEntry::monospace()`，值走 `--kxed-font-mono` token，与 `TextColumn::monospace()` 一致，适合 ID、标识与哈希。
 - **行操作可指定始终收进「更多」（`kxed-livecell`：`fly::resource`）**。新增 `ResourceAction::in_more_menu()`：列表行内该动作不平铺，总在「More」菜单里，排在按个数溢出的动作之后；「More」触发键占一个平铺名额，删除的折叠阈值按全部动作计数。详情与编辑页头不受影响。
 - **仪表盘卡片外壳可去框（`kxed-livecell`：`sdui::widgets`、`fly::dashboard`）**。`WidgetChrome::bare()`（各内置 widget 与 `widget_chrome_builders!` 同名方法、Fly `TableWidget::bare()`）不画卡片边框、背景与内边距，标题与描述作为 body 上方的普通区块标题、不加分隔线，body 里的表格保留自己的边框；外壳带 `data-kxed-bare`。
@@ -261,6 +262,7 @@
 
 - **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。`FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。
 - **统计卡组均分整行（`kxed-livecell`：`sdui::widgets`）**。`.kxed-stat-grid` 由 `auto-fill` 改为 `auto-fit`：卡片数少于可放列数时拉宽填满，宽内容区的 4 张 KPI 卡不再只占左半边。
+- **应用启动器入口改用宫格图标，侧栏应用切换器改用上下箭头（`kxed-livecell`：`sdui::panel`、`fly::panel`）**。顶栏、窄屏抽屉与切换器面板里去应用启动器的入口从主页图标换成 `grid`；切换器触发键末尾的 CSS 画的下箭头换成 Lucide `chevrons-up-down`，展开时不再旋转。
 - **内置用户详情：状态与两步验证按值上色，ID 等宽，风险动作改描边（`kxed-livecell`：`fly::account`）**。详情正文的状态条目「正常」绿、「已停用」红（成员页同一条目同步），两步验证开启为绿；字段顺序为用户名、显示名、ID，ID 等宽并可复制；停用、启用、撤销会话、重置两步验证与删除从实心改为同色描边按钮，颜色仍按风险等级。
 - **内置用户管理三页按记录呈现状态，行内链接改灰色按钮（`kxed-livecell`：`fly::account`、`fly::resource`）**。用户列表把显示名放到用户名下方作灰色副行，表头写「用户名 / 显示名」；状态列从 `ActionToggleColumn` 开关改成只读徽标（正常绿、已停用红），启用与停用回到行内「更多」和详情页头；详情页标题旁显示状态徽标、标题下显示显示名，正文是「用户概览」一张卡，条目横排、宽屏三列；新建表单的用户名与显示名带「例如：」占位文字。`ResourceContract::row_links()` 的链接在行内与「查看」同为灰色 subtle 按钮，不再是蓝色文字链接，「以此用户身份」随之变化。
 - **Fly「更多」下拉触发键带向下箭头（`kxed-livecell`：`fly`）**。资源页页头与表格行内的「更多」按钮在文字后显示 chevron，表明点开是下拉菜单；菜单项与行为不变。

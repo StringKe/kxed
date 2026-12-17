@@ -102,8 +102,8 @@ async fn app_switcher_renders_launcher_footer_and_prefers_panel_override() {
     let footer_end = footer_pos + s_access[footer_pos..].find("</div>").unwrap();
     let footer_slice = &s_access[footer_pos..footer_end];
     assert!(
-        footer_slice.contains(crate::sdui::icons::home().as_str()),
-        "footer must include home icon: {footer_slice}"
+        footer_slice.contains(crate::sdui::icons::grid().as_str()),
+        "footer must include the launcher grid icon: {footer_slice}"
     );
 
     let overridden = render_panel_with_launcher(

@@ -170,7 +170,7 @@ impl PanelLayout {
         view! {
             <a class="kxed-sidebar-launcher-link" href={url} data-livecell-external="true">
                 <span class="kxed-sidebar-launcher-icon" aria-hidden="true">
-                    {crate::sdui::icons::home()}
+                    {crate::sdui::icons::grid()}
                 </span>
                 <span class="kxed-sidebar-launcher-label">{label}</span>
                 <span class="kxed-sidebar-launcher-arrow" aria-hidden="true">{crate::sdui::icons::arrow_right()}</span>

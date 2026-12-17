@@ -89,7 +89,7 @@ fn app_layout_renders_app_launcher_divider_and_rejects_unsafe_href() {
         "{trigger}"
     );
     assert!(
-        trigger.contains(crate::sdui::icons::home().as_str()),
+        trigger.contains(crate::sdui::icons::grid().as_str()),
         "{trigger}"
     );
 
@@ -167,7 +167,7 @@ fn side_layout_places_app_switcher_in_sidebar_and_launcher_in_topbar_and_drawer_
         "{footer}"
     );
     assert!(
-        footer.contains(crate::sdui::icons::home().as_str()),
+        footer.contains(crate::sdui::icons::grid().as_str()),
         "{footer}"
     );
 }
