@@ -19,10 +19,10 @@ mod totp;
 
 pub(super) use landing::{ensure_session_tenant, url_path};
 pub(super) use mutations::account_action;
+use redirect::redirect;
 pub(in crate::livecell::fly::http) use redirect::{
     attach_cookie, post_login_redirect, redirect as redirect_to,
 };
-use redirect::redirect;
 pub(in crate::livecell::fly::http) use totp::render::{
     append_enrollment_material, confirmation_form,
 };

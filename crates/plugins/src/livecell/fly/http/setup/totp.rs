@@ -1,6 +1,4 @@
-use super::{
-    continue_to_compliance, finish_redirect, resolve_and_sync_target, SetupQuery,
-};
+use super::{continue_to_compliance, finish_redirect, resolve_and_sync_target, SetupQuery};
 use crate::livecell::fly::http::actions::{
     append_enrollment_material, confirmation_form, load_pending_display, refresh_current_session,
     revoke_with_notice, PendingTotpDisplay, PENDING_TOTP_DISPLAY_TTL_SECS,
@@ -45,7 +43,10 @@ pub(in crate::livecell::fly::http) async fn page(
     .await?;
     let state = accounts.service()?.compliance_state(&viewer).await?;
     if state.must_change_password {
-        return Ok(continue_to_compliance(&accounts.path("password/setup"), None));
+        return Ok(continue_to_compliance(
+            &accounts.path("password/setup"),
+            None,
+        ));
     }
     if state.totp_enabled || !accounts.is_totp_required(&viewer).await? {
         return finish_redirect(
@@ -85,7 +86,10 @@ pub(in crate::livecell::fly::http) async fn submit(
     let viewer = authenticated(&accounts, &session).await?;
     let state = accounts.service()?.compliance_state(&viewer).await?;
     if state.must_change_password {
-        return Ok(continue_to_compliance(&accounts.path("password/setup"), None));
+        return Ok(continue_to_compliance(
+            &accounts.path("password/setup"),
+            None,
+        ));
     }
     let target = resolve_and_sync_target(
         &accounts,
@@ -210,9 +214,7 @@ async fn ensure_pending_display(
         recovery_codes: enrollment.recovery_codes,
         expires_at: now.saturating_add(PENDING_TOTP_DISPLAY_TTL_SECS),
     };
-    session
-        .insert(session::PENDING_TOTP_KEY, &display)
-        .await?;
+    session.insert(session::PENDING_TOTP_KEY, &display).await?;
     session.save().await?;
     Ok(display)
 }

@@ -1,9 +1,5 @@
-use super::{
-    continue_to_compliance, finish_redirect, resolve_and_sync_target, SetupQuery,
-};
-use crate::livecell::fly::http::actions::{
-    refresh_current_session, revoke_with_notice,
-};
+use super::{continue_to_compliance, finish_redirect, resolve_and_sync_target, SetupQuery};
+use crate::livecell::fly::http::actions::{refresh_current_session, revoke_with_notice};
 use crate::livecell::fly::http::forms::{self, FieldIssue, PostedForm};
 use crate::livecell::fly::http::pages::{render_customized, sign_in_again, Feedback};
 use crate::livecell::fly::http::words::Words;
@@ -58,15 +54,7 @@ pub(in crate::livecell::fly::http) async fn page(
         )
         .await;
     }
-    render_setup_page(
-        &accounts,
-        &words,
-        &session,
-        viewer,
-        target.as_deref(),
-        None,
-    )
-    .await
+    render_setup_page(&accounts, &words, &session, viewer, target.as_deref(), None).await
 }
 
 pub(in crate::livecell::fly::http) async fn submit(
