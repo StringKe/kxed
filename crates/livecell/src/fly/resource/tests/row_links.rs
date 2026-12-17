@@ -92,7 +92,12 @@ async fn delete_moves_into_more_once_a_row_has_view_and_edit() {
         row(1)
     );
     let menu = &row(1)[row(1).find("kxed-menu-panel").expect("row menu")..];
-    assert!(menu.contains("Delete this note?"), "{}", row(1));
+    assert_eq!(
+        super::modals::markers(menu, "delete").len(),
+        1,
+        "{}",
+        row(1)
+    );
     assert!(row(2).contains("kxed-row-wide-only"), "{}", row(2));
     assert!(!row(2).contains(">Edit<"), "{}", row(2));
 }

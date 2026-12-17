@@ -1,5 +1,6 @@
 //! 页面状态与操作呈现：读取失败、无权与不存在各自渲染成可区分的结构（两种空态在 `empty_states`），删除用 Popconfirm，行操作超过上限时收进菜单。断言全部落在真实 mount 出的 HTML 上。
 
+use super::modals::{markers, open_all};
 use super::pages::runtime_for;
 use super::support::Notes;
 use crate::fly::resource::ACTION_SAVE;
@@ -143,8 +144,12 @@ async fn a_failed_record_load_offers_retry_on_the_same_address() {
 #[tokio::test]
 async fn delete_uses_a_modal_on_rows_and_record_headers() {
     let notes = Notes::seed();
-    let list = mount(&notes, "/notes", None).await;
-    // 每行有「查看」与「编辑」时删除只收在「More」里，宽窄屏共用这一份。
+    let runtime = runtime_for(&notes);
+    let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    // 每行有「查看」与「编辑」时删除只收在「More」里，宽窄屏共用这一份；关着时只有外壳。
+    assert_eq!(markers(page.html(), "delete").len(), 2, "{}", page.html());
+    assert!(!page.html().contains("kxed-modal-panel"), "{}", page.html());
+    let list = open_all(&mut page, "delete").await;
     assert_eq!(list.matches("kxed-modal-panel").count(), 2, "{list}");
     assert!(!list.contains("kxed-popconfirm-panel"), "{list}");
     assert!(!list.contains("role=\"alertdialog\""), "{list}");
@@ -152,7 +157,12 @@ async fn delete_uses_a_modal_on_rows_and_record_headers() {
     assert!(!list.contains("kxed-row-narrow-only"), "{list}");
     assert!(list.contains("Delete this note?"), "{list}");
 
-    let edit = mount(&notes, "/notes/1/edit", None).await;
+    let mut page = runtime
+        .test("/notes/1/edit", Viewer::anonymous())
+        .await
+        .unwrap();
+    assert_eq!(markers(page.html(), "delete").len(), 1, "{}", page.html());
+    let edit = open_all(&mut page, "delete").await;
     assert_eq!(edit.matches("kxed-modal-panel").count(), 1, "{edit}");
     assert!(!edit.contains("kxed-popconfirm-panel"), "{edit}");
     assert!(!edit.contains("role=\"alertdialog\""), "{edit}");
@@ -232,7 +242,7 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
         .find("aria-haspopup=\"menu\"")
         .expect("row menu trigger")..];
     assert!(menu.contains(">More</button>"), "{html}");
-    assert_eq!(html.matches("Delete this note?").count(), 2, "{html}");
+    assert_eq!(markers(&html, "delete").len(), 2, "{html}");
     assert!(!html.contains("role=\"alertdialog\""), "{html}");
     // 行内与页头的「More」是同一个 Menu 组件，不经 ActionGroup 外壳。
     assert!(html.contains("data-livecell-key=\"menu:row-1\""), "{html}");
@@ -267,13 +277,12 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
     assert_eq!(folded.matches("role=\"menuitem\"").count(), 2, "{edit}");
     assert_eq!(folded.matches("role=\"separator\"").count(), 1, "{edit}");
     let delete = folded
-        .find("Delete this note?")
-        .expect("delete confirmation");
+        .find(&markers(folded, "delete")[0])
+        .expect("delete modal shell");
     assert!(
         delete > folded.find("role=\"separator\"").unwrap(),
         "{edit}"
     );
-    assert!(folded.contains("kxed-modal-panel"), "{edit}");
 
     let view = header(&mount(&notes, "/notes/1", None).await);
     let (inline, folded) = split_more(&view);
@@ -287,7 +296,7 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
     );
     assert_eq!(folded.matches("role=\"menuitem\"").count(), 3, "{view}");
     let delete = folded
-        .find("Delete this note?")
+        .find(&markers(folded, "delete")[0])
         .expect("delete follows access on the detail page");
     assert!(
         delete > folded.find("role=\"separator\"").unwrap(),
@@ -305,7 +314,9 @@ async fn inline_header_operations_keep_delete_after_the_other_actions() {
     let edit = header(&mount(&notes, "/notes/1/edit", None).await);
     assert!(!edit.contains("menu:resource-page-header"), "{edit}");
     let rename = edit.find("rename").expect("record action");
-    let delete = edit.find("Delete this note?").expect("delete confirmation");
+    let delete = edit
+        .find(&markers(&edit, "delete")[0])
+        .expect("delete modal shell");
     assert!(rename < delete, "{edit}");
 }
 

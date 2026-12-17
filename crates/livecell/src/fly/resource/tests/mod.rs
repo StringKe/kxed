@@ -18,6 +18,7 @@ mod hooks;
 mod import_rows;
 mod inline_edit;
 mod last_page;
+mod modals;
 mod operation;
 mod p0_wiring;
 mod pages;

@@ -147,7 +147,7 @@ async fn a_read_only_record_opens_its_detail_where_delete_follows_access() {
             .test(&format!("/notes/{id}"), viewer.clone())
             .await
             .unwrap();
-        let shown = view.html().contains("Delete this note?");
+        let shown = !super::modals::markers(view.html(), "delete").is_empty();
         assert_eq!(shown, id == 2, "{}", view.html());
         let reply = view.call(ACTION_DELETE, []).await.unwrap();
         assert_eq!(reply.error, None);

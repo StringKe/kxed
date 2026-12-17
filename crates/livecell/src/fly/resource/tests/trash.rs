@@ -162,7 +162,12 @@ async fn deleted_records_stay_out_of_reach_without_restore_access() {
 #[tokio::test]
 async fn an_empty_deleted_list_says_the_trash_is_empty_without_offering_create() {
     let bin = Bin::new(trash_access(), &[1], &[]);
-    let (_, _, list) = open(&bin, None).await;
+    let runtime = runtime(&bin);
+    let mut page = runtime
+        .test("/items", Viewer::anonymous())
+        .await
+        .expect("mount list");
+    let list = super::modals::open_all(&mut page, "delete").await;
     assert!(list.contains("href=\"/items?trashed=1\""), "{list}");
     assert!(
         list.contains("You can restore it from the trash."),

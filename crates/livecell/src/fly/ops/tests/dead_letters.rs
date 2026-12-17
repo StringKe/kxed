@@ -168,14 +168,19 @@ async fn dead_letters_table_renders_refresh_record_popconfirm_and_bulk_modal() {
         .sync()
         .await
         .unwrap();
-    for action in ["replay_selected", "purge_selected"] {
-        let field = crate::sdui::actions::modal_open_field(&format!("$resource.action.{action}"));
-        mounted
-            .set(format!("field:{field}"), json!(true))
-            .sync()
-            .await
-            .unwrap();
+    // 行内与批量弹窗关着时只有外壳，全部记为打开后才有面板文案。
+    let open: Vec<String> = mounted
+        .html()
+        .split("data-livecell-model=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|marker| marker.starts_with("field:$ui:modal:"))
+        .map(str::to_owned)
+        .collect();
+    for marker in open {
+        mounted.set(marker, true);
     }
+    mounted.sync().await.unwrap();
     let html = crate::fly::strip_kx_anchors(mounted.html());
     assert!(
         html.contains("data-livecell-click=\"$table.dead-letters.$reload\""),
