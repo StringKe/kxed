@@ -147,6 +147,25 @@ pub(crate) async fn post_raw(
     headers: &[(&str, &str)],
     body: &str,
 ) -> (StatusCode, Vec<u8>) {
+    post_raw_impl(http, path, headers, body, true).await
+}
+
+pub(crate) async fn post_raw_exact_headers(
+    http: &Router,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> (StatusCode, Vec<u8>) {
+    post_raw_impl(http, path, headers, body, false).await
+}
+
+async fn post_raw_impl(
+    http: &Router,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+    default_json_ct: bool,
+) -> (StatusCode, Vec<u8>) {
     let mut builder = axum::http::Request::post(path);
     let mut has_ct = false;
     for (name, value) in headers {
@@ -155,7 +174,7 @@ pub(crate) async fn post_raw(
         }
         builder = builder.header(*name, *value);
     }
-    if !has_ct {
+    if default_json_ct && !has_ct {
         builder = builder.header("content-type", "application/json");
     }
     let request = builder.body(Body::from(body.to_owned())).unwrap();

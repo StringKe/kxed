@@ -80,7 +80,7 @@ async fn main() -> kxed::Result<()> {
 | `with_notifications_enabled(bool)` | `true` | 设为 `false` 时无 `id` 通知返回 `-32600` |
 | `with_require_object_params(bool)` | `false` | 设为 `true` 时非对象 `params` 返回 `-32602` |
 | `with_strict_single(opts)` | 关闭 | 启用严格单请求模式（禁用批与通知，按 `JsonRpcStrictSingleOptions` 校验非空字符串 `id`、上限、未知/重复字段与鉴权顺序） |
-| `with_auth_before_parse(bool)` | `false` | 设为 `true` 时先鉴权再读取和解析请求体 JSON |
+| `with_auth_before_parse(bool)` | `false` | 设为 `true` 时先鉴权再检查 `Content-Type` 并读取、解析请求体 JSON（无凭据且无类型返回 401 而非 415） |
 | `with_protocol_error_formatter(fmt)` | 无 | 按 `JsonRpcProtocolErrorCtx` 自定义协议错误的 HTTP 状态码与响应体 |
 | `with_authenticator(auth)` | 无 | 自定义 `JsonRpcAuthenticator`，支持返 HTTP 错误或 JSON-RPC 错误 |
 | `with_dispatcher(disp)` / `with_method_handler(name, f)` | 无 | 非 Procedure 自定义分发，未命中回退 Procedure 注册表 |
@@ -150,6 +150,8 @@ async fn sync_partner(ctx: &AppCtx) -> Result<(), AppErr> {
 ```
 
 - `call` / `call_raw` 自动分配递增数值 `id`；需要携带业务幂等号或显式数值 `id` 时使用 `call_with_id` / `call_raw_with_id`，响应 `id` 仍严格核对。`notify` 只检查 HTTP 2xx。
+- `with_strict_response(JsonRpcStrictResponseOptions::new())` 开启严格响应校验：成功只认 HTTP 200（拒绝 201/202/204 等），递归拒绝任意层级重复字段、顶层与 `error` 对象未知字段以及 `result`/`error` 并存，并在非 2xx JSON-RPC 错误信封下同样严格核对 `id` 与 envelope。
+- 内部服务直连调用可使用 `with_direct_internal_transport()`（等效于禁止重定向 `RedirectPolicy::None` 且跳过系统代理 `no_proxy`；底层 `HttpClient` 请求默认 `attempts = 1` 本即禁止自动重试，非 2xx 仍保留原状态码与结构化错误，且原有超时、响应体预算与 `only_public_targets()` 等安全检查保持生效）；也可单独用 `with_redirect(...)` 与 `with_no_proxy(true)` 组合配置。
 - `batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`。批量请求成功时仍须逐项检查。
 
 ### 客户端错误分类

@@ -183,7 +183,10 @@ pub(super) fn from_http_status(
     }
 }
 
-fn parse_remote_error(value: &Value, expected_id: Option<&JsonRpcId>) -> Option<JsonRpcError> {
+pub(super) fn parse_remote_error(
+    value: &Value,
+    expected_id: Option<&JsonRpcId>,
+) -> Option<JsonRpcError> {
     let parsed: JsonRpcResponse = serde_json::from_value(value.clone()).ok()?;
     if parsed.jsonrpc != JSONRPC_VERSION || parsed.result.is_some() {
         return None;

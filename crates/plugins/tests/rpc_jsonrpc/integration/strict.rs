@@ -1,6 +1,6 @@
 //! 覆盖 `JsonRpcPlugin` 严格单请求选项：非空字符串 `id`、长度上限、拒绝未知/重复字段、先鉴权后解析与自定义协议错误返回格式。
 
-use super::support::{boot, post_json, post_raw, with_test_context};
+use super::support::{boot, post_json, post_raw, post_raw_exact_headers, with_test_context};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::Json;
@@ -286,4 +286,76 @@ fn strict_single_rejects_zero_max_id_bytes_at_check_config() {
         .with_strict_single(JsonRpcStrictSingleOptions::new().with_max_id_bytes(Some(0)));
     let error = plugin.check_config(&probe).unwrap_err();
     assert!(error.to_string().contains("max_id_bytes"), "{error}");
+}
+
+#[tokio::test]
+async fn auth_before_parse_runs_before_content_type_check() {
+    let auth_calls = Arc::new(AtomicUsize::new(0));
+    let plugin = JsonRpcPlugin::new()
+        .with_path("/strict-auth-ct")
+        .with_auth_before_parse(true)
+        .with_authenticator(Arc::new(CountingBearerAuth {
+            expected: "tok-ct".to_owned(),
+            calls: Arc::clone(&auth_calls),
+        }))
+        .with_method_handler("wallet.ping", |_| async { Ok(json!({ "ok": true })) });
+
+    let mut running = boot(plugin).await;
+    let http = with_test_context(running.http().unwrap(), running.app_state());
+
+    // 无凭据且无 Content-Type：必须先鉴权返回 401，而不是 415
+    let (status, _) = post_raw_exact_headers(&http, "/strict-auth-ct", &[], "{not-json").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(auth_calls.load(Ordering::SeqCst), 1);
+
+    // 无凭据且错误 Content-Type：仍返回 401
+    let (status, _) = post_raw_exact_headers(
+        &http,
+        "/strict-auth-ct",
+        &[("content-type", "text/plain")],
+        "hello",
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(auth_calls.load(Ordering::SeqCst), 2);
+
+    // 携带有效凭据但无 Content-Type：鉴权通过后再检查媒体类型，返回 415
+    let (status, _) = post_raw_exact_headers(
+        &http,
+        "/strict-auth-ct",
+        &[("authorization", "Bearer tok-ct")],
+        r#"{"jsonrpc":"2.0","id":"1","method":"wallet.ping"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(auth_calls.load(Ordering::SeqCst), 3);
+
+    // 携带有效凭据与 application/json：正常放行
+    let (status, body) = post_json(
+        &http,
+        "/strict-auth-ct",
+        &[("authorization", "Bearer tok-ct")],
+        &json!({ "jsonrpc": "2.0", "id": "ok", "method": "wallet.ping" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.unwrap()["result"]["ok"], true);
+    running.shutdown().await.unwrap();
+
+    // 默认未开启 auth_before_parse 时保持原顺序：无凭据且无 Content-Type 返回 415
+    let default_calls = Arc::new(AtomicUsize::new(0));
+    let default_plugin = JsonRpcPlugin::new()
+        .with_path("/default-auth-ct")
+        .with_authenticator(Arc::new(CountingBearerAuth {
+            expected: "tok-ct".to_owned(),
+            calls: Arc::clone(&default_calls),
+        }))
+        .with_method_handler("wallet.ping", |_| async { Ok(json!({ "ok": true })) });
+    let mut default_running = boot(default_plugin).await;
+    let default_http =
+        with_test_context(default_running.http().unwrap(), default_running.app_state());
+    let (status, _) = post_raw_exact_headers(&default_http, "/default-auth-ct", &[], "{}").await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(default_calls.load(Ordering::SeqCst), 0);
+    default_running.shutdown().await.unwrap();
 }

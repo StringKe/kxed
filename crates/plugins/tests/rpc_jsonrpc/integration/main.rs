@@ -1,6 +1,7 @@
 //! `rpc-jsonrpc` 集成测试：覆盖服务端 JSON-RPC 2.0 完整契约、8 步安全流水线与 `JsonRpcClient` + `HttpFake` 联调。
 
 mod client;
+mod client_strict;
 mod flexible;
 mod pipeline;
 mod server;

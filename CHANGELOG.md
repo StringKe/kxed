@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **`JsonRpcClient` 新增严格响应校验与内部直连传输配置，`JsonRpcPlugin` 开启 `auth_before_parse` 时将鉴权提前到 `Content-Type` 检查之前（`kxed-plugins`、`kxed`：`rpc-jsonrpc`、`http-client`）**。新增 `JsonRpcStrictResponseOptions`、`JsonRpcClient::with_strict_response`（成功只认 HTTP 200，拒绝未知字段、任意层级重复字段与 `result`/`error` 并存，非 2xx JSON-RPC 错误亦严格校验 `id` 与 envelope，非 JSON-RPC 结构化错误体仍透传原状态码与 `platform_code`）、`HttpRequest::no_proxy` 与 `JsonRpcClient::with_no_proxy` / `with_redirect` / `with_direct_internal_transport`（跳过系统代理且禁止重定向，叠加底层默认单次尝试不重试与既有安全检查）；服务端开启 `with_auth_before_parse(true)` 时先执行身份校验再校验 `Content-Type`，无凭据且无媒体类型的请求返回 401 而非 415。
 - **游戏端 i18n 分段加载与资源包生命周期安全管理（`@kxed/game-core`、`@kxed/game-pixi`）**。
   - `@kxed/game-core` 的 `createGameI18n` 支持同语种启动词条首帧立即可用且不再阻断 `loader` 加载完整词典（改按已完整加载集合而非 `catalog.has(tag)` 判断）；新增 `prepare(locale, dir?)`（返回 `PreparedLocale`，提供 `commit()`、`isStale()` 与预加载词典快照）、`commit(prepared)`、`isLocaleLoaded(locale)` 与 `autoLoadInitial` 选项，可将词典预加载与 Pixi 语言图集并行完成后原子提交；异步加载失败保留旧词典与文档属性，并发连切按请求序号丢弃过期结果。
   - `@kxed/game-pixi` 的 `AssetBundleManager` 新增场景作用域 `createScope(label?)`（`AssetBundleScope`：`loadBundle`/`loadBundles`/`loadDeliveryPack`/`backgroundLoad`/`releaseBundle`/`releaseBundles`/`releaseAll`/`getHeldBundles`/`dispose`）、`AssetBundleCancelledError` / `isAssetBundleCancelledError`、`getRefCount`、`isLoading`、`getPendingBundles` 与 `whenIdle`；按场景持有引用计数避免误卸共用资源，场景退出或 `unloadAll` 立即取消在途请求并在底层加载完成后确定性卸载回收（含 `AssetCasPool.releasePack`），加载失败与 `loadBundles` 部分失败自动回滚不泄漏，并保留前台/后台加载优先级与多调用方进度回报。

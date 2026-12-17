@@ -14,6 +14,7 @@ const MAX_CACHED_CLIENTS: usize = 64;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) struct ClientPoolKey {
     pub proxy_url: Option<String>,
+    pub no_proxy: bool,
     pub connect_timeout: Duration,
     pub redirect: RedirectPolicy,
     pub public_only: bool,
@@ -41,6 +42,12 @@ impl ClientPoolCache {
             return Err(HttpClientError::InvalidRequest {
                 target: target.to_owned(),
                 reason: "proxy cannot be combined with only_public_targets".to_owned(),
+            });
+        }
+        if key.no_proxy && key.proxy_url.is_some() {
+            return Err(HttpClientError::InvalidRequest {
+                target: target.to_owned(),
+                reason: "proxy cannot be combined with no_proxy".to_owned(),
             });
         }
         if let Some(proxy_url) = &key.proxy_url {
@@ -108,6 +115,8 @@ fn build_variant(
     let mut builder = client_builder(&options).redirect(key.redirect.to_reqwest_policy());
     if key.public_only {
         builder = builder.dns_resolver(PublicOnly).no_proxy();
+    } else if key.no_proxy {
+        builder = builder.no_proxy();
     } else if let Some(proxy_url) = &key.proxy_url {
         let proxy =
             reqwest::Proxy::all(proxy_url).map_err(|err| HttpClientError::InvalidRequest {
@@ -133,6 +142,7 @@ mod tests {
         let cache = ClientPoolCache::new("kxed-test/1".to_owned());
         let key_a = ClientPoolKey {
             proxy_url: Some("http://127.0.0.1:8888".to_owned()),
+            no_proxy: false,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::None,
             public_only: false,
@@ -141,8 +151,19 @@ mod tests {
         assert!(cache.get_or_build(key_a, "GET a").is_ok());
         assert_eq!(cache.cached_len(), 1);
 
+        let key_no_proxy = ClientPoolKey {
+            proxy_url: None,
+            no_proxy: true,
+            connect_timeout: Duration::from_secs(3),
+            redirect: RedirectPolicy::None,
+            public_only: false,
+        };
+        assert!(cache.get_or_build(key_no_proxy, "GET a").is_ok());
+        assert_eq!(cache.cached_len(), 2);
+
         let bad_scheme = ClientPoolKey {
             proxy_url: Some("ftp://127.0.0.1:8888".to_owned()),
+            no_proxy: false,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::SameOrigin,
             public_only: false,
@@ -154,12 +175,25 @@ mod tests {
 
         let conflict = ClientPoolKey {
             proxy_url: Some("http://127.0.0.1:8888".to_owned()),
+            no_proxy: false,
             connect_timeout: Duration::from_secs(3),
             redirect: RedirectPolicy::SameOrigin,
             public_only: true,
         };
         assert!(matches!(
             cache.get_or_build(conflict, "GET a"),
+            Err(HttpClientError::InvalidRequest { .. })
+        ));
+
+        let no_proxy_conflict = ClientPoolKey {
+            proxy_url: Some("http://127.0.0.1:8888".to_owned()),
+            no_proxy: true,
+            connect_timeout: Duration::from_secs(3),
+            redirect: RedirectPolicy::None,
+            public_only: false,
+        };
+        assert!(matches!(
+            cache.get_or_build(no_proxy_conflict, "GET a"),
             Err(HttpClientError::InvalidRequest { .. })
         ));
     }

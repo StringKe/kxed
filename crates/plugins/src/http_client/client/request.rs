@@ -27,6 +27,7 @@ pub struct HttpRequest {
     connect_timeout: Option<Duration>,
     redirect: RedirectPolicy,
     proxy_url: Option<String>,
+    no_proxy: bool,
     build_error: Option<String>,
     circuit_breaker: Option<(Arc<TargetCircuitBreaker>, String)>,
     attempts: u32,
@@ -53,6 +54,7 @@ impl HttpRequest {
             connect_timeout: None,
             redirect: RedirectPolicy::SameOrigin,
             proxy_url: None,
+            no_proxy: false,
             build_error: None,
             circuit_breaker: None,
             attempts: 1,
@@ -124,6 +126,12 @@ impl HttpRequest {
         self
     }
 
+    /// 显式忽略系统代理环境变量直连目标地址（与 `proxy` 同时启用时 fail-closed 拒绝）。
+    pub fn no_proxy(mut self) -> Self {
+        self.no_proxy = true;
+        self
+    }
+
     /// 覆写本次请求的建连超时（与 `proxy` 组合时会独立缓存连接池）。
     pub fn connect_timeout(mut self, timeout: Duration) -> Self {
         self.connect_timeout = Some(timeout);
@@ -183,6 +191,7 @@ impl HttpRequest {
         let options = ExecutionOptions {
             redirect: self.redirect,
             proxy_url: self.proxy_url,
+            no_proxy: self.no_proxy,
             connect_timeout: self.connect_timeout,
         };
         let mut attempt = 1;

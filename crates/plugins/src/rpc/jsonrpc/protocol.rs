@@ -21,14 +21,6 @@ use std::sync::Arc;
 
 pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    if !is_json_content(&parts.headers) {
-        return AppErr::new(
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "JSON-RPC HTTP endpoint takes application/json",
-        )
-        .with_code("unsupported_media_type")
-        .into_response();
-    }
     if let Err(error) = check_origin(&parts.headers, &parts.uri, &parts.extensions, "JSON-RPC") {
         return error.into_response();
     }
@@ -50,6 +42,14 @@ pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Requ
     } else {
         None
     };
+    if !is_json_content(&parts.headers) {
+        return AppErr::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "JSON-RPC HTTP endpoint takes application/json",
+        )
+        .with_code("unsupported_media_type")
+        .into_response();
+    }
     let bytes = match to_bytes(body, state.max_body_bytes).await {
         Ok(bytes) => bytes,
         Err(error) => {

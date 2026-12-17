@@ -2,12 +2,14 @@
 
 mod batch;
 mod error;
+mod strict;
 
 pub use batch::{JsonRpcBatchItem, JsonRpcBatchOutcome};
 pub use error::JsonRpcClientError;
+pub use strict::JsonRpcStrictResponseOptions;
 
 use super::types::{JsonRpcId, JsonRpcRequest, JsonRpcResponse, JSONRPC_VERSION};
-use crate::http_client::{HttpClient, HttpRequest};
+use crate::http_client::{HttpClient, HttpRequest, RedirectPolicy};
 use error::from_http_status;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -16,6 +18,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use strict::{parse_strict_non_2xx, parse_strict_success};
 
 /// 复用 `kxed_plugins::http_client::HttpClient` 的 JSON-RPC 2.0 客户端。
 #[derive(Clone)]
@@ -25,6 +28,9 @@ pub struct JsonRpcClient {
     headers: Vec<(String, String)>,
     bearer_token: Option<String>,
     timeout: Option<Duration>,
+    redirect: Option<RedirectPolicy>,
+    no_proxy: bool,
+    strict_response: Option<JsonRpcStrictResponseOptions>,
     next_id: Arc<AtomicU64>,
 }
 
@@ -39,6 +45,9 @@ impl fmt::Debug for JsonRpcClient {
                 &self.bearer_token.as_ref().map(|_| "[redacted]"),
             )
             .field("timeout", &self.timeout)
+            .field("redirect", &self.redirect)
+            .field("no_proxy", &self.no_proxy)
+            .field("strict_response", &self.strict_response)
             .field("next_id", &self.next_id)
             .finish()
     }
@@ -53,6 +62,9 @@ impl JsonRpcClient {
             headers: Vec::new(),
             bearer_token: None,
             timeout: None,
+            redirect: None,
+            no_proxy: false,
+            strict_response: None,
             next_id: Arc::new(AtomicU64::new(1)),
         }
     }
@@ -82,6 +94,35 @@ impl JsonRpcClient {
     #[must_use]
     pub fn only_public_targets(mut self) -> Self {
         self.http = self.http.only_public_targets();
+        self
+    }
+
+    /// 覆写单次调用的重定向策略（内部服务直连推荐 `RedirectPolicy::None`）。
+    #[must_use]
+    pub fn with_redirect(mut self, policy: RedirectPolicy) -> Self {
+        self.redirect = Some(policy);
+        self
+    }
+
+    /// 显式忽略系统代理环境变量直连目标地址（默认 `false`）。
+    #[must_use]
+    pub fn with_no_proxy(mut self, enabled: bool) -> Self {
+        self.no_proxy = enabled;
+        self
+    }
+
+    /// 内部服务直连预设：忽略系统代理、禁止重定向且保持底层不自动重试，同时保留既有框架安全与期限检查。
+    #[must_use]
+    pub fn with_direct_internal_transport(mut self) -> Self {
+        self.no_proxy = true;
+        self.redirect = Some(RedirectPolicy::None);
+        self
+    }
+
+    /// 按需启用客户端严格响应校验（限制 HTTP 200、精确核对 id/envelope、拒绝多余/重复字段与 result/error 并存）。
+    #[must_use]
+    pub fn with_strict_response(mut self, options: JsonRpcStrictResponseOptions) -> Self {
+        self.strict_response = Some(options);
         self
     }
 
@@ -130,6 +171,12 @@ impl JsonRpcClient {
         let id = id.into();
         let request = JsonRpcRequest::call(id.clone(), method, normalize_params(params));
         let http_response = self.post(&request).send().await?;
+        if let Some(strict) = &self.strict_response {
+            if !http_response.is_success() {
+                return Err(parse_strict_non_2xx(http_response, &id, strict));
+            }
+            return parse_strict_success(&http_response, &id, strict);
+        }
         if !http_response.is_success() {
             return Err(from_http_status(http_response, Some(&id)));
         }
@@ -177,6 +224,12 @@ impl JsonRpcClient {
         }
         if let Some(timeout) = self.timeout {
             request = request.timeout(timeout);
+        }
+        if let Some(policy) = self.redirect {
+            request = request.redirect(policy);
+        }
+        if self.no_proxy {
+            request = request.no_proxy();
         }
         request
     }

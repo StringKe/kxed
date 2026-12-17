@@ -26,6 +26,7 @@ pub mod jsonrpc {
     #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
     pub use kxed_plugins::rpc::jsonrpc::{
         JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError,
+        JsonRpcStrictResponseOptions,
     };
 }
 

@@ -14,7 +14,10 @@ mod types;
 
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
-pub use client::{JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError};
+pub use client::{
+    JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError,
+    JsonRpcStrictResponseOptions,
+};
 pub use flexible::{
     JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller, JsonRpcDispatchResult,
     JsonRpcDispatcher, JsonRpcFuture,

@@ -53,6 +53,7 @@ struct Shared {
 pub(super) struct ExecutionOptions {
     pub redirect: RedirectPolicy,
     pub proxy_url: Option<String>,
+    pub no_proxy: bool,
     pub connect_timeout: Option<Duration>,
 }
 
@@ -274,6 +275,7 @@ impl HttpClient {
     ) -> Result<reqwest::Client, HttpClientError> {
         let is_default = options.redirect == RedirectPolicy::SameOrigin
             && options.proxy_url.is_none()
+            && !options.no_proxy
             && options
                 .connect_timeout
                 .is_none_or(|t| t == self.shared.connect_timeout);
@@ -286,6 +288,7 @@ impl HttpClient {
         }
         let key = ClientPoolKey {
             proxy_url: options.proxy_url.clone(),
+            no_proxy: options.no_proxy,
             connect_timeout: options
                 .connect_timeout
                 .unwrap_or(self.shared.connect_timeout),
