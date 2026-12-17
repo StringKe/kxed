@@ -408,6 +408,7 @@
 - **Livecell 侧栏当前项在窗口缩矮或站内导航后也会滚进可视区（`kxed-livecell`：`browser`）**。侧栏只在初始化时把当前项滚进可视区。页面加载后窗口变矮、或站内导航换了当前项，当前项就停在侧栏可视区之外。现在侧栏高度变化与 `aria-current` 变化时都会重新对齐。
 
 - **Livecell 表格多选筛选的触发键与其他下拉语义一致（`kxed-livecell`：`sdui`）**。`SelectFilter::multiple()` 的触发键原是只有 `aria-label` 的 `<button>`，现在和 Select 字段一样是 `div[role=combobox]`，带 `aria-haspopup="listbox"`、`aria-expanded`、`aria-controls`（指向弹层），并支持 Enter、Space、向下键展开。
+- **站点根 404 与首屏 403 等结果页补上请求编号与复制键（`kxed-plugins`：Livecell 结果页）**。此前只有 Fly 面板内的 404 显示编号，根 404、首屏拒权与其他首屏失败页的响应头虽有 `x-request-id`，页面上却没有。现在结果页在请求有编号时显示它和复制键，编号与响应头一致；没有编号的路径照常不显示。
 
 - **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 

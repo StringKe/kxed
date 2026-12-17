@@ -19,12 +19,18 @@ pub(super) struct ResultPage<'a> {
     pub exits: &'a [Exit<'a>],
     pub layout: Option<&'a kxed_livecell::Layout>,
     pub brand: Option<super::BrandView>,
+    /// 请求编号从 viewer 取；只有 SDUI 的 `ResultView` 会显示它。
+    #[cfg(feature = "livecell-sdui")]
+    pub viewer: &'a kxed_livecell::Viewer,
 }
 
 #[cfg(feature = "livecell-sdui")]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
     use kxed_livecell::sdui::account::AccountPage;
-    use kxed_livecell::sdui::{Color, Link, ResultStatus, ResultView, Schema};
+    use kxed_livecell::sdui::{
+        Color, Lazy, Link, RenderCtx, RenderOperation, RenderSink, RenderSsr, ResultStatus,
+        ResultView, Schema, SchemaRender,
+    };
 
     let status = match input.status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ResultStatus::Forbidden,
@@ -36,6 +42,7 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
         .status_code(input.status.as_u16().to_string())
         .full_page()
         .page_heading()
+        .request_id()
         .title(input.title.to_string())
         .subtitle(input.detail.to_string());
     if !input.exits.is_empty() {
@@ -55,6 +62,14 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
         result = result.extra(actions);
     }
     // 结果页自己带标题，面板顶部不再重复一个页面标题；`title` 只写进文档标题。
+    // 请求编号只能从渲染上下文里的 viewer 读到，`AccountPage::child` 不带上下文，所以在这里自带一份。
+    let viewer = input.viewer.clone();
+    let result = Lazy::new(move |sink: &mut RenderSink<'_>| {
+        let state = serde_json::Value::Null;
+        let base = RenderCtx::new("kxed-result-page", 0);
+        let ctx = base.with_schema(&state, &viewer, RenderOperation::Direct);
+        ctx.render_ref(&result).render_to(sink);
+    });
     let mut page = AccountPage::new(input.title)
         .headless()
         .lang(input.lang)

@@ -209,6 +209,8 @@ impl FirstScreen<'_> {
             exits: &exits,
             layout: self.layout,
             brand: self.exits.brand.clone(),
+            #[cfg(feature = "livecell-sdui")]
+            viewer: self.viewer,
         });
         let mut response = crate::livecell::session_cookie::page_response(html, None);
         *response.status_mut() = status;
