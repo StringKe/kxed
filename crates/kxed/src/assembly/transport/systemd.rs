@@ -1,12 +1,16 @@
 //! systemd socket activation（`LISTEN_PID`、`LISTEN_FDS`、`LISTEN_FDNAMES`）监听接管。
 //! 进程未收到合法 `LISTEN_FDS` 或 `LISTEN_PID` 不匹配时返回空，调用方照旧执行普通 `bind`。
 
-use crate::plugin::{PluginError, PluginResult};
+// 只有 unix 能接管描述符；其他平台只在测试里编译解析逻辑，免得 Windows 构建出现未用代码。
+#[cfg(any(unix, test))]
+use crate::plugin::PluginError;
+use crate::plugin::PluginResult;
+#[cfg(any(unix, test))]
 use std::io;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 
-#[cfg(unix)]
+#[cfg(any(unix, test))]
 const SD_LISTEN_FDS_START: i32 = 3;
 
 #[derive(Default)]
@@ -82,12 +86,14 @@ pub(super) fn take_inherited_listeners() -> PluginResult<InheritedListeners> {
     }
 }
 
+#[cfg(any(unix, test))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct InheritedPlan {
     http_fd: Option<i32>,
     management_fd: Option<i32>,
 }
 
+#[cfg(any(unix, test))]
 fn plan_inherited(
     current_pid: u32,
     listen_pid: Option<&str>,
@@ -122,18 +128,8 @@ fn plan_inherited(
         .unwrap_or_default();
 
     let mut plan = InheritedPlan::default();
-    let start = {
-        #[cfg(unix)]
-        {
-            SD_LISTEN_FDS_START
-        }
-        #[cfg(not(unix))]
-        {
-            3_i32
-        }
-    };
     for idx in 0..count {
-        let fd = start
+        let fd = SD_LISTEN_FDS_START
             .checked_add(i32::try_from(idx).map_err(|_| {
                 PluginError::config(format!("LISTEN_FDS count {count} exceeds platform range"))
             })?)
@@ -157,6 +153,7 @@ fn plan_inherited(
     Ok(plan)
 }
 
+#[cfg(any(unix, test))]
 fn open_planned(
     plan: InheritedPlan,
     mut opener: impl FnMut(i32) -> io::Result<(TcpListener, SocketAddr)>,
