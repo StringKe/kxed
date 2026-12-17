@@ -60,7 +60,8 @@
 }
 .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar-section { transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out); }
 .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar-section { opacity: 0; transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out); }
-.kxed-panel-sidebar-body { flex: 1 1 auto; min-height: 0; }
+/* 中段被压矮时自己滚动：只有 min-height: 0 时内容会溢出盒子压到页尾上，页头页尾也跟着整栏滚走。 */
+.kxed-panel-sidebar-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; }
 .kxed-panel-sidebar-footer { padding-top: var(--kxed-space-3); border-top: 1px solid var(--kxed-divider); }
 .kxed-panel:not([data-kxed-drawer='open']) .kxed-panel-sidebar-footer:has(> .kxed-sidebar-launcher-link:only-child) { display: none; }
 .kxed-sidebar-launcher-link {

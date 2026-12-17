@@ -248,14 +248,20 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
   }
 }
 
-// 等价于 block: 'nearest'：已在可见区不动，否则滚到最近的边。
+// 先在中段滚动区里对齐，再在整个侧栏里对齐：页头页尾占满高度时中段被压没，只能靠侧栏整体滚。
 function revealCurrent(aside: HTMLElement | null | undefined) {
   const current = aside?.querySelector<HTMLElement>('[aria-current="page"]')
-  if (!aside || !current || aside.clientHeight === 0) return
-  const box = aside.getBoundingClientRect()
+  if (!aside || !current) return
+  for (const scroller of [current.closest<HTMLElement>('.kxed-panel-sidebar-body'), aside]) if (scroller) revealIn(scroller, current)
+}
+
+// 等价于 block: 'nearest'：已在可见区不动，否则滚到最近的边。
+function revealIn(scroller: HTMLElement, current: HTMLElement) {
+  if (scroller.clientHeight === 0) return
+  const box = scroller.getBoundingClientRect()
   const item = current.getBoundingClientRect()
-  if (item.bottom > box.bottom) aside.scrollTop += item.bottom - box.bottom
-  else if (item.top < box.top) aside.scrollTop -= box.top - item.top
+  if (item.bottom > box.bottom) scroller.scrollTop += item.bottom - box.bottom
+  else if (item.top < box.top) scroller.scrollTop -= box.top - item.top
 }
 
 // 服务端按面板写 data-kxed-sidebar-key，缺省面板与几套面板共域名时各记各的折叠偏好。
