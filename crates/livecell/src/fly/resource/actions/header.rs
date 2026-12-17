@@ -4,8 +4,8 @@
 use super::header_control::{build_header_control, HeaderControl, WithRecord};
 use super::{ActionScope, ActionState};
 use crate::sdui::{
-    Action, ClosureCtx, Link, Menu, MenuItem, RenderOperation, ResourcePage, Schema, SchemaNode,
-    Viewer,
+    Action, Closure, ClosureCtx, Link, Menu, MenuItem, RenderOperation, ResourcePage, Schema,
+    SchemaNode, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -158,7 +158,10 @@ impl ActionState {
             let record_arc = (action.scope == ActionScope::Record)
                 .then(|| projection.clone())
                 .flatten();
-            let control = build_header_control(action, method, key, arguments, record_arc);
+            let mut control = build_header_control(action, method, key, arguments, record_arc);
+            // 可见性上面已按记录裁决过。页头渲染时 ctx 的 state 是页面而不是记录，`visible` 再求一次读不到记录字段，
+            // 会把已放行的动作又藏起来，「More」里没有可见项时整个菜单都不出。
+            control.chrome_mut().visible = Closure::value(true);
             bound.push((action.in_more_menu, control));
         }
         bound

@@ -332,6 +332,16 @@ async fn header_delete_always_folds_behind_the_other_actions() {
     assert!(!tag.contains("kxed-button-filled"), "{tag}");
 }
 
+/// 页头按记录裁决可见性后不再用页面上下文重算：读记录字段的 `visible` 放行的 `in_more_menu` 动作留在「More」里。
+#[tokio::test]
+async fn header_more_menu_keeps_actions_made_visible_by_the_record() {
+    let notes = Notes::seed();
+    notes.allow_action("retire", Some(1), true);
+    let view = header(&mount(&notes, "/notes/1", None).await);
+    let (_, folded) = split_more(&view);
+    assert!(!markers(folded, "retire").is_empty(), "{view}");
+}
+
 #[tokio::test]
 async fn an_unconfirmed_create_leaves_the_form_for_the_list() {
     let notes = Notes::seed();

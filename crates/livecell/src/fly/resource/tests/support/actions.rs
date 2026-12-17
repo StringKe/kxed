@@ -22,7 +22,23 @@ pub(super) fn definitions() -> Vec<ResourceAction> {
             action.label(name).modal(modal)
         })
     })
+    .chain([retire()])
     .collect()
+}
+
+/// 收进「More」、按记录字段决定可见的动作：只有标题是「First note」的记录能下线。
+fn retire() -> ResourceAction {
+    ResourceAction::new("retire", ActionScope::Record)
+        .in_more_menu()
+        .configure(|action| {
+            action
+                .label("retire")
+                .color(crate::sdui::Color::Warning)
+                .modal(Modal::make("retire"))
+                .visible(|ctx: &ClosureCtx<'_>| {
+                    ctx.get("title").and_then(serde_json::Value::as_str) == Some("First note")
+                })
+        })
 }
 
 /// 选项按动作所属的记录算出，验证弹窗能读到这条记录。

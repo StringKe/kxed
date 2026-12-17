@@ -463,6 +463,7 @@
 
 - **授权同步按 Hub 权威实例标识识别换库重建，防止同 revision 或低 revision 误用旧镜像（`kxed-plugins`：`auth`、`auth-sync`）**。此前 Spoke 仅按单调 `revision` 判断是否拉取更新，当 Hub 更换实例、重建数据库或切换沙箱且修订号相同或更低时，Spoke 会跳过同步导致新员工 403 且旧授权驻留。现在 Hub 首次启动时在 `EntityStore`（Memory / SQL / Redis，SQL 自动对存量 `kxed_auth_sync_state` 补齐 `authority_id` 列）生成并持久化稳定的 `authority_id` 随快照与失效事件下发；Spoke 镜像记录 `(authority_id, revision)`，实例标识变化时先完整拉取新全量快照再原子清空重建（无半空窗口），同实例低版本拒绝回退，存量无标识镜像首次见到即记录且不误清。
 - **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
+- **详情、编辑页头按记录字段可见的动作被藏起（`kxed-livecell`：`fly::resource` 页头）**。页头先用记录裁决 `visible`，渲染时又在页面上下文里重算一次，`ctx.get(..)` 读不到记录字段，已放行的动作被藏起；`in_more_menu` 的动作全被藏起且资源不支持删除时整个「More」都不出。现在页头控件沿用按记录裁决的结果。
 - **功能开关页的开关画成 36×36 圆形按钮（`kxed-plugins`：`settings` Fly 页）**。开关由按钮承载，按钮自带的 `min-height` 把轨道撑成正方形；开关样式现在清掉最小高度，恢复 36×20 的胶囊开关。
 - **Light 筛选布局没有 `advanced_filter_modal` 的入口（`kxed-livecell`：`FiltersLayout::Light`、`LightFilter`）**。规则构造器的弹窗入口此前只在查询卡里渲染，Light 下挂了也用不到；现在排在筛选标签之后，与查询卡同一个弹窗。
 - **列表行「更多」菜单的分隔线插在带确认的橙色项前（`kxed-livecell`：`sdui::Menu`）**。菜单此前把确认键为红色（`Popconfirm` 缺省）的项都当成危险项，带确认的普通或橙色操作前也会插分隔线。现在只看菜单项自己的颜色，与页头「更多」一致：普通、橙色、分隔线、红色。只设了 `confirm_color(Color::Danger)` 而项本身没标红的 `Popconfirm` 不再自动带分隔线。

@@ -28,6 +28,14 @@ impl HeaderControl {
         }
     }
 
+    pub(super) fn chrome_mut(&mut self) -> &mut ActionChrome {
+        match self {
+            Self::Action(action) => action.chrome_mut(),
+            Self::Popconfirm(pop, _) => &mut pop.chrome,
+            Self::Toggle(toggle, ..) => toggle.chrome_mut(),
+        }
+    }
+
     pub(super) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
         self.chrome().color.get(ctx) == Color::Danger
     }
