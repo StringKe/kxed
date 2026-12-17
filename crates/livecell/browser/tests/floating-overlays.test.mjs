@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { computeFloatingPosition } from '../extensions/floating.ts'
 import { launchBrowser, nextFrame, openPage, reaches } from './support/real-browser.mjs'
 
 let browser
@@ -41,62 +40,53 @@ async function within(body, run, options = {}) {
   }
 }
 
-test('computeFloatingPosition handles side start/end flip, vertical clamp, and RTL clamping', () => {
-  // LTR 右侧空间不足时从 end 翻到 start，且底部溢出时向上 clamp。
-  const sub = computeFloatingPosition({
-    trigger: { top: 480, bottom: 512, left: 660, right: 780, width: 120, height: 32 },
-    panelWidth: 200,
-    panelHeight: 180,
-    viewportWidth: 800,
-    viewportHeight: 600,
-    rtl: false,
-    preferPlacement: 'end',
-    preferAlign: 'start',
-  })
+// 一个说明面板：按参数摆放触发键、面板尺寸、期望方向与书写方向，聚焦后量面板实际落点。
+async function placeTip({ trigger, panel, placement, dir = 'ltr' }) {
+  const body = `
+    <div dir="${dir}">
+      <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:fixed;left:${trigger.left}px;top:${trigger.top}px">
+        <button id="trigger" type="button" style="width:${trigger.width}px;height:${trigger.height}px;padding:0;border:0">t</button>
+        <span id="panel" class="kxed-tooltip-panel" data-placement="${placement}" role="tooltip" hidden="" style="width:${panel.width}px;height:${panel.height}px;padding:0;border:0;box-sizing:border-box">p</span>
+      </div>
+    </div>`
+  let result
+  await within(
+    body,
+    async (page) => {
+      await page.focus('#trigger')
+      await page.waitForFunction(() => document.getElementById('panel').hasAttribute('data-kxed-placement'))
+      result = await page.evaluate(() => {
+        const el = document.getElementById('panel')
+        const box = el.getBoundingClientRect()
+        return { placement: el.getAttribute('data-kxed-placement'), align: el.getAttribute('data-kxed-align'), left: Math.round(box.left), top: Math.round(box.top) }
+      })
+    },
+    { viewport: { width: 800, height: 600 } },
+  )
+  return result
+}
+
+test('side panels flip between start and end, clamp vertically, and RTL maps start and end to physical sides', async () => {
+  // LTR 右侧空间不足时从 end 翻到 start，靠近底部时向上贴边。
+  const sub = await placeTip({ trigger: { left: 660, top: 540, width: 120, height: 32 }, panel: { width: 200, height: 180 }, placement: 'end' })
   assert.equal(sub.placement, 'start')
   assert.equal(sub.left, 660 - 4 - 200)
   assert.equal(sub.top, 600 - 180 - 8)
 
   // LTR 左侧空间不足时从 start 翻到 end，并垂直居中。
-  const tip = computeFloatingPosition({
-    trigger: { top: 200, bottom: 232, left: 10, right: 90, width: 80, height: 32 },
-    panelWidth: 160,
-    panelHeight: 40,
-    viewportWidth: 800,
-    viewportHeight: 600,
-    rtl: false,
-    preferPlacement: 'start',
-    preferAlign: 'center',
-  })
+  const tip = await placeTip({ trigger: { left: 10, top: 200, width: 80, height: 32 }, panel: { width: 160, height: 40 }, placement: 'start' })
   assert.equal(tip.placement, 'end')
   assert.equal(tip.left, 90 + 4)
   assert.equal(tip.top, 196)
 
-  // RTL 下 preferPlacement=end 在物理左侧；靠近左缘时翻到物理右侧（placement=start）。
-  const rtlSide = computeFloatingPosition({
-    trigger: { top: 120, bottom: 152, left: 20, right: 120, width: 100, height: 32 },
-    panelWidth: 180,
-    panelHeight: 80,
-    viewportWidth: 800,
-    viewportHeight: 600,
-    rtl: true,
-    preferPlacement: 'end',
-    preferAlign: 'start',
-  })
+  // RTL 下 end 在物理左侧；靠近左缘时翻到物理右侧（placement=start）。
+  const rtlSide = await placeTip({ trigger: { left: 20, top: 120, width: 100, height: 32 }, panel: { width: 180, height: 80 }, placement: 'end', dir: 'rtl' })
   assert.equal(rtlSide.placement, 'start')
   assert.equal(rtlSide.left, 120 + 4)
 
-  // RTL 底部下拉靠左缘时翻转并 clamp 到视口内。
-  const rtlDrop = computeFloatingPosition({
-    trigger: { top: 40, bottom: 72, left: 12, right: 92, width: 80, height: 32 },
-    panelWidth: 220,
-    panelHeight: 120,
-    viewportWidth: 800,
-    viewportHeight: 600,
-    rtl: true,
-    preferPlacement: 'bottom',
-    preferAlign: 'start',
-  })
+  // RTL 下拉的 start 对齐是右对齐，靠左缘放不下时换成 end 对齐（左对齐）。
+  const rtlDrop = await placeTip({ trigger: { left: 12, top: 40, width: 80, height: 32 }, panel: { width: 220, height: 120 }, placement: 'bottom', dir: 'rtl' })
+  assert.equal(rtlDrop.placement, 'bottom')
   assert.equal(rtlDrop.align, 'end')
   assert.equal(rtlDrop.left, 12)
 })

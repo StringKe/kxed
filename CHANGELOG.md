@@ -256,6 +256,7 @@
 ### 变更
 
 - **Fly「更多」下拉触发键带向下箭头（`kxed-livecell`：`fly`）**。资源页页头与表格行内的「更多」按钮在文字后显示 chevron，表明点开是下拉菜单；菜单项与行为不变。
+- **Livecell 浮层定位改用 `@floating-ui/dom`（`kxed-livecell`：浏览器运行时）**。Tooltip、Select 与日期等选择器、Menu、子菜单、Disclosure、表格列设置与筛选面板、提及、应用切换器共用的 JS 定位从自写计算换成 Floating UI 1.8.0 的 `computePosition` 与 `autoUpdate`（`offset`、`flip`、`shift`、`size`），方向、对齐、贴边留白 8px、朝上不压住 sticky 顶栏、与触发器等宽、放不下时限高出滚动条等行为不变。`kxed-form-widgets.js`、`kxed-sdui-components.js`、`kxed-ui-extras.js` 各增加约 12 KB 未压缩字节，S22 运行时脚本预算随之从 226,000 B 调到 239,000 B。`computeFloatingPosition` 与 `FloatingLayoutInput`、`FloatingLayoutResult`、`FloatingRect` 类型删除；`positionFloating` 改为返回 `Promise<boolean>`。菜单与顶栏下拉的 CSS 锚点定位不变。
 - **字段问号提示改为上方居中并带箭头（`kxed-livecell`：`sdui`）**。`.tooltip()` 的问号说明照 Mantine Tooltip 的 `position="top"`、`withArrow`、`arrowSize={8}`、`arrowRadius={3}`：面板在问号上方居中，与问号相隔 9px；贴视口左右边时面板水平平移，箭头仍对准问号；上方放不下时翻到下方，箭头随之换到上沿。箭头尺寸来自新 token `--kxed-tooltip-arrow-size`、`--kxed-tooltip-arrow-radius`。其他 Tooltip 的默认值不变（上方、无箭头）。
 - **表单必填星号移到 label 左侧（`kxed-livecell`：`sdui`、`fly`）**。字段 label、Repeater 表格表头、账户原生表单与 Fly API Token 表单的必填星号统一显示成「* 组织名称」。与 Mantine 默认的右侧星号不同，全局生效，不提供配置项。
 - **Livecell 静态面统一去阴影，只靠边框区分（`kxed-livecell`：样式）**。Card 与 `data-kxed-surface` 外框、Widget、仪表盘筛选栏、查询筛选区、列表卡片、Fly 列表页表格外框、分步表单纸面、账号页的工作区卡片与表单卡片、登录页面板不再画阴影，它们本来就有 1px 边框，外观上只是少了一层投影；`Card::hoverable()` 的悬停反馈由抬升阴影改为边框加深。菜单、下拉、弹窗、抽屉、通知、提示、全局搜索与移动端滑出层等浮在内容上方的层，以及滑块圆钮、分段选中块、表格固定列边缘阴影和聚焦环不变。

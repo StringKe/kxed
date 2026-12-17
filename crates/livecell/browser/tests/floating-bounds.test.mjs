@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { computeFloatingPosition } from '../extensions/floating.ts'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 let browser
@@ -17,21 +16,33 @@ afterAll(async () => {
 
 const asset = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
 
-test('topInset 让朝上展开的面板不越过顶栏', () => {
-  const input = {
-    trigger: { top: 300, bottom: 332, left: 100, right: 300, width: 200, height: 32 },
-    panelWidth: 200,
-    panelHeight: 400,
-    viewportWidth: 800,
-    viewportHeight: 400,
-    rtl: false,
+test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', async () => {
+  const body = (topbar) => `
+    ${topbar ? '<header class="kxed-panel-topbar" style="position:fixed;inset:0 0 auto 0;height:56px"></header>' : ''}
+    <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:absolute;left:100px;top:300px;--kxed-delay-hover-open:0ms">
+      <button id="trigger" type="button" style="width:200px;height:32px">trigger</button>
+      <span id="panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="" style="width:200px;height:400px">tall</span>
+    </div>`
+  const measure = async (topbar) => {
+    const opened = await openPage(browser, body(topbar), { viewport: { width: 800, height: 400 } })
+    try {
+      await opened.page.focus('#trigger')
+      await opened.page.waitForFunction(() => document.getElementById('panel').hasAttribute('data-kxed-placement'))
+      const result = await opened.page.evaluate(() => {
+        const panel = document.getElementById('panel')
+        const box = panel.getBoundingClientRect()
+        return { placement: panel.getAttribute('data-kxed-placement'), maxHeight: panel.style.maxHeight, overflowY: panel.style.overflowY, top: Math.round(box.top), bottom: Math.round(box.bottom) }
+      })
+      assert.deepEqual(await opened.failures(), [])
+      return result
+    } finally {
+      await opened.close()
+    }
   }
-  const free = computeFloatingPosition(input)
-  assert.equal(free.placement, 'top')
-  assert.equal(free.maxHeight, 300 - 4 - 8)
-  const guarded = computeFloatingPosition({ ...input, topInset: 56 })
-  assert.equal(guarded.maxHeight, 300 - 4 - 8 - 56)
-  assert.equal(guarded.clampScroll, true)
+  const free = await measure(false)
+  assert.deepEqual(free, { placement: 'top', maxHeight: `${300 - 4 - 8}px`, overflowY: 'auto', top: 8, bottom: 296 })
+  const guarded = await measure(true)
+  assert.deepEqual(guarded, { placement: 'top', maxHeight: `${300 - 4 - 8 - 56}px`, overflowY: 'auto', top: 64, bottom: 296 })
 })
 
 test('高级筛选弹窗不再是 fixed 后代的定位块，下拉能越过弹窗下沿', async () => {

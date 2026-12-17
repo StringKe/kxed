@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { computeFloatingPosition } from '../extensions/floating.ts'
 import { launchBrowser, nextFrame, openPage, reaches } from './support/real-browser.mjs'
 
 let browser
@@ -38,48 +37,49 @@ async function within(body, run, options = {}) {
   }
 }
 
-test('computeFloatingPosition flips upward when bottom space is tight and clamps horizontal bounds', () => {
-  const flipped = computeFloatingPosition({
-    trigger: { top: 540, bottom: 572, left: 620, right: 700, width: 80, height: 32 },
-    panelWidth: 220,
-    panelHeight: 180,
-    viewportWidth: 800,
-    viewportHeight: 600,
-    rtl: false,
-  })
+// 一个向下展开的说明面板：触发键与面板尺寸按参数摆放，聚焦后量面板实际落点。
+async function placeBelow({ viewport, trigger, panel }) {
+  const body = `
+    <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:absolute;left:${trigger.left}px;top:${trigger.top}px">
+      <button id="trigger" type="button" style="width:${trigger.width}px;height:${trigger.height}px;padding:0;border:0">t</button>
+      <span id="panel" class="kxed-tooltip-panel" data-placement="bottom" role="tooltip" hidden="" style="width:${panel.width}px;height:${panel.height}px;padding:0;border:0">p</span>
+    </div>`
+  let result
+  await within(
+    body,
+    async (page) => {
+      await page.focus('#trigger')
+      await page.waitForFunction(() => document.getElementById('panel').hasAttribute('data-kxed-placement'))
+      result = await page.evaluate(() => {
+        const el = document.getElementById('panel')
+        const box = el.getBoundingClientRect()
+        return { placement: el.getAttribute('data-kxed-placement'), align: el.getAttribute('data-kxed-align'), left: Math.round(box.left), top: Math.round(box.top), bottom: Math.round(box.bottom), maxHeight: el.style.maxHeight, overflowY: el.style.overflowY }
+      })
+    },
+    { viewport },
+  )
+  return result
+}
+
+test('bottom panel flips upward with end alignment near the bottom-right corner, stays below with start alignment when it fits, and clamps height with a scrollbar', async () => {
+  const flipped = await placeBelow({ viewport: { width: 800, height: 600 }, trigger: { left: 620, top: 540, width: 80, height: 32 }, panel: { width: 220, height: 180 } })
   assert.equal(flipped.placement, 'top')
-  assert.equal(flipped.top, null)
-  assert.equal(flipped.bottom, 600 - 540 + 4)
   assert.equal(flipped.align, 'end')
   assert.equal(flipped.left, 700 - 220)
-  assert.equal(flipped.clampScroll, false)
+  assert.equal(flipped.bottom, 540 - 4)
+  assert.equal(flipped.overflowY, '')
 
-  const below = computeFloatingPosition({
-    trigger: { top: 40, bottom: 72, left: 24, right: 224, width: 200, height: 32 },
-    panelWidth: 200,
-    panelHeight: 160,
-    viewportWidth: 800,
-    viewportHeight: 600,
-    rtl: false,
-  })
+  const below = await placeBelow({ viewport: { width: 800, height: 600 }, trigger: { left: 24, top: 40, width: 200, height: 32 }, panel: { width: 200, height: 160 } })
   assert.equal(below.placement, 'bottom')
-  assert.equal(below.top, 76)
-  assert.equal(below.bottom, null)
-  assert.equal(below.align, 'start')
+  assert.equal(below.align, null)
   assert.equal(below.left, 24)
-  assert.equal(below.clampScroll, false)
+  assert.equal(below.top, 76)
+  assert.equal(below.overflowY, '')
 
-  const clamped = computeFloatingPosition({
-    trigger: { top: 140, bottom: 172, left: 2, right: 60, width: 58, height: 32 },
-    panelWidth: 240,
-    panelHeight: 500,
-    viewportWidth: 320,
-    viewportHeight: 300,
-    rtl: false,
-  })
+  const clamped = await placeBelow({ viewport: { width: 320, height: 300 }, trigger: { left: 2, top: 140, width: 58, height: 32 }, panel: { width: 240, height: 500 } })
   assert.equal(clamped.placement, 'top')
-  assert.equal(clamped.maxHeight, 128)
-  assert.equal(clamped.clampScroll, true)
+  assert.equal(clamped.maxHeight, '128px')
+  assert.equal(clamped.overflowY, 'auto')
   assert.equal(clamped.left, 8)
 })
 
