@@ -26,6 +26,7 @@ use steps::{Action, Step};
 
 pub fn run(args: Vec<String>) -> Result<()> {
     run_steps("gate", steps::all(), args, |plan| {
+        preflight::scrub_git_repo_env();
         preflight::scrub_test_services();
         doctor::check(
             Purpose::Gate,
@@ -50,6 +51,7 @@ pub(crate) fn run_recorded(release: bool) -> Result<Vec<StepRecord>> {
     };
     let plan: Vec<&Step> = all.iter().collect();
     if !release {
+        preflight::scrub_git_repo_env();
         preflight::scrub_test_services();
     }
     doctor::check(purpose, &names(&plan), !release)?;

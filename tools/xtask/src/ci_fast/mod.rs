@@ -64,6 +64,7 @@ pub(crate) fn select_group(args: Vec<String>) -> Result<(Vec<Step>, Vec<String>)
 pub fn run(args: Vec<String>) -> Result<()> {
     let (steps, rest) = select_group(args)?;
     run_steps("ci-fast", steps, rest, |plan| {
+        preflight::scrub_git_repo_env();
         preflight::scrub_test_services();
         doctor::check(Purpose::Gate, &names(plan), false)
     })

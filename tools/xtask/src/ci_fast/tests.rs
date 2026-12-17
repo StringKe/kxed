@@ -122,4 +122,27 @@ fn ci_workflows_and_hooks_delegate_to_ci_fast_single_source_of_truth() {
         pre_push.contains("cargo xtask ci-fast"),
         "pre-push must invoke cargo xtask ci-fast"
     );
+    assert!(
+        pre_push.contains("git rev-parse --local-env-vars"),
+        "pre-push must scrub git local env vars before spawning xtask"
+    );
+}
+
+#[test]
+fn git_repo_env_scrubbing_filters_hook_location_vars_only() {
+    let found = crate::gate::preflight::git_repo_vars([
+        ("GIT_DIR".into(), "/repo/.git/worktrees/wt".into()),
+        ("GIT_INDEX_FILE".into(), "/repo/.git/index".into()),
+        ("GIT_WORK_TREE".into(), "/repo".into()),
+        ("GIT_AUTHOR_NAME".into(), "tester".into()),
+        ("PATH".into(), "/usr/bin".into()),
+    ]);
+    assert_eq!(
+        found,
+        vec![
+            std::ffi::OsString::from("GIT_DIR"),
+            std::ffi::OsString::from("GIT_INDEX_FILE"),
+            std::ffi::OsString::from("GIT_WORK_TREE"),
+        ]
+    );
 }

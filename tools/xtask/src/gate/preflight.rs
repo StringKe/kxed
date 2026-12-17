@@ -4,6 +4,46 @@ use std::ffi::OsString;
 
 const TEST_SERVICE_PREFIX: &str = "KXED_TEST_";
 const CLUSTER_SMOKES: &str = "cluster-smokes";
+const GIT_REPO_ENV_VARS: &[&str] = &[
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_QUARANTINE_PATH",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+];
+
+/// 选出由 git hook 等外层调用注入的仓库定位变量，避免子进程临时仓库误改宿主仓库。
+pub(crate) fn git_repo_vars(vars: impl IntoIterator<Item = (OsString, OsString)>) -> Vec<OsString> {
+    let mut names: Vec<OsString> = vars
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| {
+            name.to_str()
+                .is_some_and(|name| GIT_REPO_ENV_VARS.contains(&name))
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// 在创建任何线程与子进程前清除宿主仓库的 git 定位变量，保证 xtask 与临时仓库测试互不串扰。
+pub(crate) fn scrub_git_repo_env() {
+    let names = git_repo_vars(std::env::vars_os());
+    for name in &names {
+        std::env::remove_var(name);
+    }
+}
 
 /// 选出会把用例切到真实后端的变量名；只看前缀，新增的测试变量不必在这里登记。
 pub(super) fn test_service_vars(

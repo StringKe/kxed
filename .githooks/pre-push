@@ -8,6 +8,15 @@ if command -v rustup >/dev/null 2>&1; then
   fi
 fi
 
+# 清理 git 钩子注入的仓库定位变量，防止子进程在临时目录执行 git init/add 时落到宿主仓库。
+if git_local_vars="$(git rev-parse --local-env-vars 2>/dev/null)"; then
+  while IFS= read -r var; do
+    [[ -n "${var}" ]] && unset "${var}"
+  done <<< "${git_local_vars}"
+else
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX GIT_IMPLICIT_WORK_TREE GIT_SHALLOW_FILE GIT_GRAFT_FILE GIT_QUARANTINE_PATH GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+fi
+
 zero="0000000000000000000000000000000000000000"
 has_push=0
 pushes_main=0
