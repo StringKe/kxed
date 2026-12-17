@@ -9,6 +9,7 @@ mod idempotency;
 mod parse;
 mod plugin;
 mod protocol;
+mod router;
 mod strict;
 mod types;
 
@@ -23,6 +24,7 @@ pub use flexible::{
     JsonRpcDispatcher, JsonRpcFuture,
 };
 pub use plugin::JsonRpcPlugin;
+pub use router::JsonRpcRouter;
 pub use strict::{
     JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorFormatter, JsonRpcProtocolErrorKind,
     JsonRpcStrictSingleOptions, DEFAULT_STRICT_MAX_ID_BYTES,

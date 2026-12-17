@@ -127,10 +127,10 @@ mod tests {
 
 | 上下文方法 | `PluginBuild` | `PluginRun` (`start`) | `PluginRun` (`ready`) | `PluginStop` |
 |---|:---:|:---:|:---:|:---:|
-| `provide::<T>(value)` | 可用 | 可用 | 返回 `WrongPhase` | 无 |
+| `provide::<T>(value)`、`register_http_listener(name, service)` | 可用（仅 `provide`） | 可用 | 返回 `WrongPhase` | 无 |
 | `require_state::<T>()`、`app_state()` | 可用 | 可用 | 可用 | 可用 |
 | `config::<T>()`、`config_repository()` | 可用 | 可用 | 可用 | 可用 |
-| `health()`、`activation()`、`tasks()`、`spawn(..)`、`http_transform(..)` | 无 | 可用 | 可用 | 无 |
+| `health()`、`activation()`、`tasks()`、`spawn(..)`、`spawn_worker(..)`、`spawn_batch_worker(..)`、`http_transform(..)` | 无 | 可用 | 可用 | 无 |
 | `seal_http_pipeline()` | 无 | 返回 `WrongPhase` | 可用 | 无 |
 | `stop_token()` | 无 | 可用 | 可用 | 可用（`drain`/`shutdown` 期已取消） |
 | `deadline()`、`remaining()`、`total_budget()`、`slice(..)`、`abandoned()` | 无 | 无 | 无 | 可用 |

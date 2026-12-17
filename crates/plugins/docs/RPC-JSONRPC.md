@@ -83,7 +83,35 @@ async fn main() -> kxed::Result<()> {
 | `with_auth_before_parse(bool)` | `false` | 设为 `true` 时先鉴权再检查 `Content-Type` 并读取、解析请求体 JSON（无凭据且无类型返回 401 而非 415） |
 | `with_protocol_error_formatter(fmt)` | 无 | 按 `JsonRpcProtocolErrorCtx` 自定义协议错误的 HTTP 状态码与响应体 |
 | `with_authenticator(auth)` | 无 | 自定义 `JsonRpcAuthenticator`，支持返 HTTP 错误或 JSON-RPC 错误 |
-| `with_dispatcher(disp)` / `with_method_handler(name, f)` | 无 | 非 Procedure 自定义分发，未命中回退 Procedure 注册表 |
+| `with_dispatcher(disp)` / `with_method_handler(name, f)` | 无 | 非 Procedure 自定义分发；`JsonRpcPlugin` 默认回退 Procedure 注册表，`JsonRpcRouter` 默认关闭回退 |
+| `with_procedure_fallback(bool)` | 插件 `true` / 独立 Router `false` | 控制自定义分发未命中时是否回退到全局 Procedure 注册表 |
+| `with_dedicated_listener(name, bind)` / `with_loopback_listener(name, bind)` | 主路由 | `JsonRpcPlugin` 改挂独立具名 HTTP 监听（不挂主路由，也不暴露探针端口）；`with_loopback_listener` 强制回环校验 |
+
+### 独立监听的严格 JSON-RPC Router
+
+需要将内部或管理写接口与业务主端口、探针端口完全隔离时，可直接用 `JsonRpcRouter` 构建独立 `HttpListenerService` 并挂到 `App::http_listener`（或在插件 `start` 调用 `ctx.register_http_listener`），复用同一套先鉴权后解析、严格单请求解码、协议错误格式化器与 `TransportPlugin` 生命周期（就绪探针联动、端口冲突检查与优雅关闭顺序），同时可与主端口的 `JsonRpcPlugin` 共存且方法面互不干扰：
+
+<!-- 不编译：应用侧独立回环 JSON-RPC 监听接入示例 -->
+```rust,ignore
+use kxed::plugins::rpc::jsonrpc::{JsonRpcRouter, JsonRpcStrictSingleOptions};
+use kxed::prelude::*;
+use std::net::{Ipv4Addr, SocketAddr};
+
+let rtp_listener = JsonRpcRouter::new()
+    .with_path("/internal/rtp")
+    .with_strict_single(JsonRpcStrictSingleOptions::new().with_auth_before_parse(true))
+    .with_require_object_params(true)
+    .with_authenticator(auth)
+    .with_method_handler("rtp.set", handle_rtp_set)
+    .into_listener_service()?
+    .with_bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, 18081)))
+    .with_loopback_only(true);
+
+App::new()
+    .http_listener("rtp_admin", rtp_listener)
+    .run()
+    .await?;
+```
 
 ### 单次调用、批量与通知
 

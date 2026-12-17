@@ -39,6 +39,7 @@ use std::time::Duration;
 pub(crate) struct ServerBindings {
     pub(crate) role: kxed_core::ProcessRole,
     pub(crate) http: SocketAddr,
+    pub(crate) http_listeners: BTreeMap<String, SocketAddr>,
     pub(crate) websocket: Option<SocketAddr>,
     pub(crate) tcp: ListenerBinds,
     pub(crate) udp: ListenerBinds,
@@ -243,9 +244,20 @@ impl TryFrom<&ServerConfig> for ServerBindings {
             http_access_log: config.http.access_log.enabled,
             shutdown: config.shutdown.budget()?,
         };
+        let http_listeners = config
+            .http
+            .listeners
+            .iter()
+            .map(|(name, section)| {
+                let path = format!("server.http.listeners.{name}.bind");
+                validate_listener_name(&path, name)?;
+                Ok((name.clone(), config_addr(&path, &section.bind)?))
+            })
+            .collect::<Result<BTreeMap<_, _>, ConfigError>>()?;
         Ok(Self {
             role: config.role,
             http: config_addr("server.http.bind", &config.http.bind)?,
+            http_listeners,
             websocket: optional_config_addr(
                 "server.websocket.bind",
                 config.websocket.bind.as_deref(),

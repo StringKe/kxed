@@ -29,9 +29,24 @@ pub(crate) async fn dispatch_call(
             .id
             .map(|id| JsonRpcResponse::err(id, method_not_found(&parsed.method)));
     };
+    if !state.procedure_fallback {
+        return parsed
+            .id
+            .map(|id| JsonRpcResponse::err(id, method_not_found(&parsed.method)));
+    }
     let session = &prepared_session.session;
     let meta = prepared_session.batch_meta(batch_index);
-    let fmt = state.error_formatter.as_ref();
+    let dynamic_fmt = state
+        .error_formatter
+        .is_none()
+        .then(|| {
+            session
+                .ctx()
+                .state::<kxed_core::SharedErrorFormatter>()
+                .map(|formatter| (*formatter).clone())
+        })
+        .flatten();
+    let fmt = state.error_formatter.as_ref().or(dynamic_fmt.as_ref());
     let registration = find(&resolved).filter(|registration| !registration.descriptor.internal);
     let Some(registration) = registration else {
         return parsed.id.map(|id| {

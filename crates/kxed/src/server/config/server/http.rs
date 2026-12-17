@@ -4,11 +4,14 @@ use super::super::limits::{
     MAX_HTTP_IN_FLIGHT_BODY_LIMIT, MAX_HTTP_TIMEOUT_LIMIT,
 };
 use super::{bounded_count, config_error, ConfigError, ConfigSection, ServerConfig};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
 pub(super) struct HttpListenerSection {
     pub(super) bind: String,
+    #[serde(default)]
+    pub(super) listeners: BTreeMap<String, super::listeners::NamedBindSection>,
     pub(super) max_in_flight: usize,
     pub(super) max_body_bytes: usize,
     max_in_flight_body_bytes: Option<usize>,
@@ -32,6 +35,7 @@ pub(super) struct HttpListenerSection {
 pub(super) fn defaults() -> serde_json::Value {
     serde_json::json!({
         "bind": "127.0.0.1:8080",
+        "listeners": {},
         "max_in_flight": DEFAULT_HTTP_MAX_IN_FLIGHT,
         "max_body_bytes": DEFAULT_HTTP_MAX_BODY_BYTES,
         "max_in_flight_body_bytes": null,

@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 
 #[derive(serde::Deserialize)]
 pub(super) struct NamedBindSection {
-    bind: String,
+    pub(super) bind: String,
 }
 
 /// 一种协议的具名监听地址：`server.<protocol>.listeners.<name>.bind` 逐个覆盖，其余监听用 `server.<protocol>.bind`。

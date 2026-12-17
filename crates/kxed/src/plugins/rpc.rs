@@ -17,10 +17,10 @@ pub mod jsonrpc {
         JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
         JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcError, JsonRpcFuture, JsonRpcId,
         JsonRpcPlugin, JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorFormatter,
-        JsonRpcProtocolErrorKind, JsonRpcRequest, JsonRpcResponse, JsonRpcStrictSingleOptions,
-        APP_ERROR_MAX, APP_ERROR_MIN, DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH,
-        DEFAULT_STRICT_MAX_ID_BYTES, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST,
-        JSONRPC_VERSION, METHOD_NOT_FOUND, PARSE_ERROR,
+        JsonRpcProtocolErrorKind, JsonRpcRequest, JsonRpcResponse, JsonRpcRouter,
+        JsonRpcStrictSingleOptions, APP_ERROR_MAX, APP_ERROR_MIN, DEFAULT_MAX_BATCH_SIZE,
+        DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, DEFAULT_STRICT_MAX_ID_BYTES, INTERNAL_ERROR,
+        INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND, PARSE_ERROR,
     };
     #[cfg(feature = "http-client")]
     #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]

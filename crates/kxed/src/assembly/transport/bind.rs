@@ -1,5 +1,6 @@
 use super::conflicts::ListenerPlan;
-use super::spawn::{BoundSockets, BoundTcp, BoundUdp};
+use super::http_listeners::{bind_http_listeners, plan_http_listeners};
+use super::sockets::{BoundSockets, BoundTcp, BoundUdp};
 use super::{TransportPlugin, TransportState};
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::bind as http_bind;
@@ -34,6 +35,7 @@ impl TransportPlugin {
         &mut self,
         runtime: Arc<Runtime>,
         repository: &ConfigRepository,
+        extra_http: Option<&kxed_core::ExtraHttpListeners>,
     ) -> PluginResult<(
         TransportState,
         PendingTransport,
@@ -75,6 +77,16 @@ impl TransportPlugin {
             .as_ref()
             .filter(|_| self.public_enabled)
             .and_then(|tls| tls.http_redirect_bind);
+        let planned_http = plan_http_listeners(
+            &mut self.http_listeners,
+            extra_http,
+            &self.http_listener_binds,
+            self.public_enabled,
+        )?;
+        let planned_http_addrs: Vec<(String, SocketAddr)> = planned_http
+            .iter()
+            .map(|item| (item.setting.clone(), item.addr))
+            .collect();
         let mut inherited = super::systemd::take_inherited_listeners()?;
         let worker_mgmt_only = !self.public_enabled
             && (self.management_addr.is_some() || inherited.management.is_some())
@@ -84,6 +96,7 @@ impl TransportPlugin {
                 http_addr,
                 ws_addr.filter(|_| separate_ws),
                 http_redirect_addr,
+                planned_http_addrs,
             )
             .check_distinct()?;
         }
@@ -112,6 +125,7 @@ impl TransportPlugin {
         } else {
             None
         };
+        let http_listeners = bind_http_listeners(planned_http).await?;
         let tcp = self.bind_tcp().await?;
         let udp = self.bind_udp().await?;
         let management_listener = if let Some(pair) = inherited.management.take() {
@@ -137,6 +151,10 @@ impl TransportPlugin {
         };
         let addresses = TransportState {
             http: actual_http,
+            http_listeners: http_listeners
+                .iter()
+                .map(|bound| (bound.name.clone(), bound.addr))
+                .collect(),
             http_redirect: http_redirect_listener.as_ref().map(|(_, addr)| *addr),
             ws: ws_listener
                 .as_ref()
@@ -165,6 +183,7 @@ impl TransportPlugin {
                 sockets: BoundSockets {
                     http_listener,
                     http_port: actual_http.port(),
+                    http_listeners,
                     http_redirect_listener,
                     ws_listener,
                     tcp,
@@ -183,10 +202,12 @@ impl TransportPlugin {
         http: SocketAddr,
         websocket: Option<SocketAddr>,
         http_redirect: Option<SocketAddr>,
+        http_listeners: Vec<(String, SocketAddr)>,
     ) -> ListenerPlan<'_> {
         let public = self.public_enabled;
         ListenerPlan {
             http,
+            http_listeners,
             websocket,
             management: self.management_addr,
             http_redirect,
@@ -305,7 +326,10 @@ pub(super) fn listener_setting(
 }
 
 /// 多个 listener 一起绑定，只有 os error 的消息分不出是哪个端口冲突；对常见绑定失败补充具体改法。
-fn bind_failed(setting: String, addr: SocketAddr) -> impl FnOnce(std::io::Error) -> String {
+pub(super) fn bind_failed(
+    setting: String,
+    addr: SocketAddr,
+) -> impl FnOnce(std::io::Error) -> String {
     move |error| {
         let hint = match error.kind() {
             std::io::ErrorKind::AddrInUse => format!(

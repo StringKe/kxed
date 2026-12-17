@@ -2,6 +2,7 @@
 //! 预检与 start 绑定之前用同一判定提前报出是哪两处配置相撞。
 
 use super::bind::listener_setting;
+use super::http_listeners::planned_app_http_listeners;
 use super::{public_enabled, TransportPlugin};
 use crate::app::cli::builtin::separate_ws;
 use crate::app::Listeners;
@@ -19,8 +20,14 @@ impl TransportPlugin {
     ) -> PluginResult {
         let server = &config.server;
         let public = public_enabled(config);
+        let http_listeners = if public {
+            planned_app_http_listeners(&app.http_listeners, &server.http_listeners)?
+        } else {
+            Vec::new()
+        };
         ListenerPlan {
             http: app.http_addr.unwrap_or(server.http),
+            http_listeners,
             websocket: separate_ws(app, &config.repository, server.websocket, public),
             management: app.management_addr.or(server.management),
             http_redirect: public
@@ -55,6 +62,7 @@ struct Planned {
 /// 本进程会绑定的全部监听；`websocket` 只在单独绑定时传入，`named` 为 `None` 表示不绑定业务 TCP、UDP。
 pub(super) struct ListenerPlan<'a> {
     pub(super) http: SocketAddr,
+    pub(super) http_listeners: Vec<(String, SocketAddr)>,
     pub(super) websocket: Option<SocketAddr>,
     pub(super) management: Option<SocketAddr>,
     pub(super) http_redirect: Option<SocketAddr>,
@@ -94,6 +102,11 @@ impl ListenerPlan<'_> {
             addr,
         };
         let mut planned = vec![tcp("server.http.bind", self.http)];
+        planned.extend(
+            self.http_listeners
+                .iter()
+                .map(|(setting, addr)| tcp(setting, *addr)),
+        );
         planned.extend(
             self.websocket
                 .map(|addr| tcp("server.websocket.bind", addr)),
@@ -157,6 +170,7 @@ mod tests {
     fn plan<'a>(http: &str, management: Option<&str>) -> ListenerPlan<'a> {
         ListenerPlan {
             http: addr(http),
+            http_listeners: Vec::new(),
             websocket: None,
             management: management.map(addr),
             http_redirect: None,

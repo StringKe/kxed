@@ -160,6 +160,8 @@ impl PluginHarness {
         manager.provide_framework_state(WsRoutes::default())?;
         manager.provide_framework_state(crate::command::StatSections::default())?;
         manager.provide_framework_state(crate::ManagementRoutes::default())?;
+        manager.provide_framework_state(crate::ExtraHttpListeners::default())?;
+        manager.provide_framework_state(crate::plugin::BackgroundDrain::new())?;
         for provide in self.initial_state {
             provide(&mut manager)?;
         }

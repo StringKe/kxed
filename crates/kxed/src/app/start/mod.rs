@@ -77,6 +77,7 @@ impl App {
         );
         let process_local = kxed_runtime::fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
+        self.http_listener_binds = server.http_listeners;
         if self.ws_addr.is_none() {
             self.ws_addr = server.websocket;
         }
@@ -140,6 +141,7 @@ impl App {
             ))?;
         }
         plugins.provide_framework_state(management_routes)?;
+        plugins.provide_framework_state(kxed_core::ExtraHttpListeners::default())?;
         plugins.provide_framework_state(kxed_core::HttpDrainSignal::default())?;
         plugins.provide_framework_state(kxed_core::plugin::BackgroundDrain::new())?;
         let webhook_sources = self.webhook_sources.iter().copied();
@@ -238,6 +240,7 @@ impl App {
             owner: Some(owner),
             addr_file,
             http: transport.http,
+            http_listeners: transport.http_listeners.clone(),
             ws: transport.ws,
             tcp: transport.tcp.clone(),
             udp: transport.udp.clone(),

@@ -138,7 +138,8 @@ pub mod http {
     pub use axum::routing::MethodFilter;
     pub use kxed_core::{
         accepts_html, accepts_markdown, local_return_path, source_prefix, Collection, Cursor,
-        HttpDrainSignal, PageLinks, PageMeta, RequestContext, RequestOrigin, MAX_RETURN_PATH_BYTES,
+        HttpDrainSignal, HttpListenerService, PageLinks, PageMeta, RequestContext, RequestOrigin,
+        MAX_RETURN_PATH_BYTES,
     };
     pub use kxed_web_site::{
         escape_json_ld_raw, serialize_json_ld, AppCtxSite, ArticleJsonLd, HeadAlternate,

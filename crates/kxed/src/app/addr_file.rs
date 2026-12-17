@@ -36,6 +36,7 @@ pub(super) fn write(
 ) -> crate::Result<AddrFileGuard> {
     let document = serde_json::json!({
         "http": transport.http,
+        "http_listeners": transport.http_listeners,
         "ws": transport.ws,
         "tcp": transport.tcp,
         "udp": transport.udp,
@@ -65,6 +66,8 @@ fn write_atomic(path: &Path, bytes: Vec<u8>) -> crate::Result<AddrFileGuard> {
 #[derive(Clone, Debug, serde::Deserialize, PartialEq, Eq)]
 pub struct AddrFile {
     pub http: SocketAddr,
+    #[serde(default)]
+    pub http_listeners: std::collections::BTreeMap<String, SocketAddr>,
     pub ws: Option<SocketAddr>,
     pub tcp: std::collections::BTreeMap<String, SocketAddr>,
     pub udp: std::collections::BTreeMap<String, SocketAddr>,

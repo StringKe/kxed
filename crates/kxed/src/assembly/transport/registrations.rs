@@ -7,6 +7,7 @@ use kxed_core::ConfigRepository;
 pub(super) fn check_registrations(
     router: Option<&Router>,
     repository: &ConfigRepository,
+    http_listeners: &Listeners<kxed_core::HttpListenerService>,
     tcp: &Listeners<TcpService>,
     udp: &Listeners<UdpService>,
     public_enabled: bool,
@@ -14,13 +15,14 @@ pub(super) fn check_registrations(
     if let Some(error) = router.and_then(|router| router.startup_errors.first()) {
         return Err(error.clone().into());
     }
-    check_routes_and_listeners(router, repository, tcp, udp, public_enabled)
+    check_routes_and_listeners(router, repository, http_listeners, tcp, udp, public_enabled)
 }
 
 /// 预检自己列出路由表的全部 `startup_errors`，只调这一半。
 pub(super) fn check_routes_and_listeners(
     router: Option<&Router>,
     repository: &ConfigRepository,
+    http_listeners: &Listeners<kxed_core::HttpListenerService>,
     tcp: &Listeners<TcpService>,
     udp: &Listeners<UdpService>,
     public_enabled: bool,
@@ -37,6 +39,7 @@ pub(super) fn check_routes_and_listeners(
             .check_host_routes(repository)
             .map_err(PluginError::config)?;
     }
+    http_listeners.check("http_listener")?;
     tcp.check("tcp")?;
     udp.check("udp")?;
     // 每连接的读缓冲与 codec scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；

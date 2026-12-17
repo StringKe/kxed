@@ -13,6 +13,7 @@ pub struct Running {
     pub http: SocketAddr,
     pub ws: Option<SocketAddr>,
     pub management: Option<SocketAddr>,
+    pub(super) http_listeners: BTreeMap<String, SocketAddr>,
     pub(super) tcp: BTreeMap<String, SocketAddr>,
     pub(super) udp: BTreeMap<String, SocketAddr>,
     pub(super) app: AppCtx,
@@ -38,6 +39,11 @@ impl Running {
 
     pub fn ws_addr(&self) -> Option<SocketAddr> {
         self.ws
+    }
+
+    /// `App::http_listener(name, ..)` 或插件经 `register_http_listener` 注册的独立 HTTP 监听实际地址；公开连接关闭或没有这个名字时为 `None`。
+    pub fn http_listener_addr(&self, name: &str) -> Option<SocketAddr> {
+        self.http_listeners.get(name).copied()
     }
 
     /// `App::tcp(name, ..)` 实际绑定的地址；公开连接关闭或没有这个名字时为 `None`。

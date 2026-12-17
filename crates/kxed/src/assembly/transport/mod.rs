@@ -2,7 +2,9 @@ mod bind;
 mod conflicts;
 mod context;
 mod exposure;
+mod http_listeners;
 mod registrations;
+mod sockets;
 mod spawn;
 pub(crate) mod startup_log;
 mod supervisor;
@@ -36,6 +38,7 @@ const GRPC_CANCEL_RESERVE: std::time::Duration = std::time::Duration::from_milli
 #[derive(Clone)]
 pub(crate) struct TransportState {
     pub(crate) http: SocketAddr,
+    pub(crate) http_listeners: BTreeMap<String, SocketAddr>,
     pub(crate) http_redirect: Option<SocketAddr>,
     pub(crate) ws: Option<SocketAddr>,
     pub(crate) tcp: BTreeMap<String, SocketAddr>,
@@ -48,9 +51,11 @@ pub(crate) struct TransportPlugin {
     pending: Option<PendingTransport>,
     runtime: Option<Arc<Runtime>>,
     router: Option<Router>,
+    pub(super) http_listeners: Listeners<kxed_core::HttpListenerService>,
     pub(super) tcp: Listeners<TcpService>,
     pub(super) udp: Listeners<UdpService>,
     http_addr: Option<SocketAddr>,
+    pub(super) http_listener_binds: BTreeMap<String, SocketAddr>,
     ws_addr: Option<SocketAddr>,
     tcp_binds: Option<ListenerBinds>,
     udp_binds: Option<ListenerBinds>,
@@ -77,9 +82,11 @@ impl TransportPlugin {
             pending: None,
             runtime: None,
             router: Some(std::mem::take(&mut app.router)),
+            http_listeners: std::mem::take(&mut app.http_listeners),
             tcp: std::mem::take(&mut app.tcp),
             udp: std::mem::take(&mut app.udp),
             http_addr: app.http_addr,
+            http_listener_binds: std::mem::take(&mut app.http_listener_binds),
             ws_addr: app.ws_addr,
             tcp_binds: app.tcp_binds.take(),
             udp_binds: app.udp_binds.take(),
@@ -145,6 +152,7 @@ impl TransportPlugin {
         check_routes_and_listeners(
             Some(&app.router),
             &config.repository,
+            &app.http_listeners,
             &app.tcp,
             &app.udp,
             public_enabled(config),
@@ -186,6 +194,7 @@ impl Plugin for TransportPlugin {
         check_registrations(
             self.router.as_ref(),
             &repository,
+            &self.http_listeners,
             &self.tcp,
             &self.udp,
             self.public_enabled,
@@ -204,8 +213,10 @@ impl Plugin for TransportPlugin {
             .ws
             .extend(routes.into_iter().map(WsRoute::from));
         crate::protocol::http::grpc_stream::register_metrics();
-        let (addresses, pending, host_dispatch, asset_manifest) =
-            self.prepare_servers(runtime.clone(), &repository).await?;
+        let extra_http = ctx.app_state().get::<kxed_core::ExtraHttpListeners>();
+        let (addresses, pending, host_dispatch, asset_manifest) = self
+            .prepare_servers(runtime.clone(), &repository, extra_http.as_deref())
+            .await?;
         if !asset_manifest.is_empty()
             && ctx
                 .app_state()

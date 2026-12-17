@@ -2,9 +2,11 @@ use super::gate::{ContextGate, ContextLease};
 use crate::plugin::health::{PluginActivation, PluginHealth};
 use crate::plugin::task_group::TaskGroup;
 use crate::plugin::{
-    AppState, PluginError, PluginPhase, PluginResult, PluginStopToken, PluginTasks,
+    AppState, BatchLoop, BatchLoopCtx, BatchLoopOptions, IntoBatchLoopControl, PluginError,
+    PluginPhase, PluginResult, PluginStopToken, PluginTasks,
 };
 use crate::request::{HttpPipelineRegistry, HttpStage, PublicHttpGraphs, SealedHttpPipeline};
+use crate::{ExtraHttpListeners, HttpListenerService};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -188,6 +190,49 @@ impl PluginRun {
             return Ok(());
         }
         self.spawn(name, future)
+    }
+
+    /// 启动受管协作批次循环 worker：基于 [`Self::spawn_worker`]（在 `web` 角色或关闭后台工作时自动跳过），
+    /// 统一组合全图 `activation` 等待、`PluginStopToken` 停机、`BackgroundDrain` 预排空暂停/恢复与 `in_flight` 追踪，
+    /// 以及固定延时或定频 `Skip` 调度；等待期间不计 `in_flight`，停机后不领新批次。
+    pub fn spawn_batch_worker<F, Fut, Out>(
+        &self,
+        name: impl Into<String>,
+        options: BatchLoopOptions,
+        run_batch: F,
+    ) -> PluginResult
+    where
+        F: FnMut(BatchLoopCtx) -> Fut + Send + 'static,
+        Fut: Future<Output = Out> + Send + 'static,
+        Out: IntoBatchLoopControl + Send + 'static,
+    {
+        let activation = self.activation();
+        let stop = self.stop_token();
+        let stop_after = stop.clone();
+        let drain = self.background_drain();
+        self.spawn_worker(name, async move {
+            BatchLoop::new(options)
+                .run(activation, stop, drain, run_batch)
+                .await;
+            // service task 在插件 drain 取消 stop_token 前返回 Ok(()) 会被 TaskGroup 判为提前退出。
+            stop_after.cancelled().await;
+            Ok(())
+        })
+    }
+
+    /// 在 `start` 阶段登记一条独立 HTTP 监听（不挂主路由，也不出现在运维/探针端口），由宿主 `TransportPlugin` 统一绑定与优雅关闭。
+    pub fn register_http_listener(
+        &self,
+        name: impl Into<String>,
+        service: HttpListenerService,
+    ) -> PluginResult {
+        self.gate
+            .only_in("register_http_listener", PluginPhase::Start)?;
+        self.gate.while_open(|| {
+            self.state
+                .require::<ExtraHttpListeners>()?
+                .register(name, service)
+        })
     }
 
     pub fn http_transform<F>(&self, stage: HttpStage, transform: F) -> PluginResult

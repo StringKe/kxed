@@ -3,6 +3,7 @@
 mod connection;
 mod departure;
 mod handler_panic;
+mod http_listeners;
 mod management;
 mod read_deadline;
 mod reserved;
@@ -30,6 +31,7 @@ pub use handler_panic::{
     catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook,
     take_handler_panic_location, within_handler, within_handler_future, CaughtPanic,
 };
+pub use http_listeners::{ExtraHttpListeners, HttpListenerService, RegisteredHttpListener};
 pub use management::ManagementRoutes;
 pub use read_deadline::{read_before_deadline, READ_DEADLINE_RECHECK};
 pub(crate) use reserved::panic_message;

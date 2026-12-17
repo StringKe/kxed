@@ -1,5 +1,6 @@
 mod api;
 mod background_drain;
+mod batch_loop;
 mod capability;
 mod context;
 mod error;
@@ -17,6 +18,10 @@ mod trace;
 pub use crate::request::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
 pub use api::{Plugin, PluginDeclaration, PluginId, PluginResult};
 pub use background_drain::{BackgroundBatchGuard, BackgroundDrain};
+pub use batch_loop::{
+    BatchLoop, BatchLoopControl, BatchLoopCtx, BatchLoopOptions, BatchLoopSchedule,
+    IntoBatchLoopControl,
+};
 pub use capability::{CapabilityHint, PluginCapability, PluginCapabilityId};
 pub use context::{PluginBuild, PluginRun, PluginStop};
 pub use error::{PluginError, PluginPhase};

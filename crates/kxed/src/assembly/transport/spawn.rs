@@ -1,4 +1,6 @@
 use super::bind::{PendingTransport, PreparedRoutes};
+use super::http_listeners::spawn_extra_http_listeners;
+use super::sockets::{BoundSockets, BoundTcp, BoundUdp};
 use super::TransportPlugin;
 use crate::outbound::datagram::DatagramSender;
 use crate::plugin::{PluginError, PluginResult, PublicHttpGraphs, SealedHttpPipeline};
@@ -9,15 +11,13 @@ use crate::protocol::{
     mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer,
     track_http_requests,
 };
-use crate::protocol::{TcpService, UdpService};
 use crate::server::{HttpListener, Runtime, RuntimeTask};
 use axum::http::StatusCode;
 use axum::Router as AxumRouter;
 use kxed_core::{catch_route_conflict, claims_reserved_http_path};
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::{TcpListener, UdpSocket};
+use tokio::net::TcpListener;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::timeout::TimeoutLayer;
 
@@ -25,30 +25,6 @@ use tower_http::timeout::TimeoutLayer;
 /// framework 用固定上限补齐同一类有界保护，同时保持它们不被业务 Session/Auth/Authz 拦截。
 const OPERATIONS_BODY_LIMIT: usize = 4_096;
 const OPERATIONS_TIMEOUT: Duration = Duration::from_secs(5);
-
-pub(super) struct BoundSockets {
-    pub(super) http_listener: Option<TcpListener>,
-    pub(super) http_port: u16,
-    pub(super) http_redirect_listener: Option<(TcpListener, SocketAddr)>,
-    pub(super) ws_listener: Option<(TcpListener, SocketAddr)>,
-    pub(super) tcp: Vec<BoundTcp>,
-    pub(super) udp: Vec<BoundUdp>,
-    pub(super) management_listener: Option<(TcpListener, SocketAddr)>,
-}
-
-pub(super) struct BoundTcp {
-    pub(super) name: String,
-    pub(super) addr: SocketAddr,
-    pub(super) listener: TcpListener,
-    pub(super) service: TcpService,
-}
-
-pub(super) struct BoundUdp {
-    pub(super) name: String,
-    pub(super) addr: SocketAddr,
-    pub(super) socket: UdpSocket,
-    pub(super) service: UdpService,
-}
 
 impl TransportPlugin {
     pub(super) fn spawn_servers(
@@ -66,6 +42,7 @@ impl TransportPlugin {
         let BoundSockets {
             http_listener,
             http_port,
+            http_listeners,
             http_redirect_listener,
             ws_listener,
             tcp,
@@ -200,6 +177,7 @@ impl TransportPlugin {
             };
             spawn_http(&runtime, listener, router, HttpListener::Business, options);
         }
+        spawn_extra_http_listeners(&runtime, &self.grpc, http_listeners);
         for bound in tcp {
             spawn_tcp(&runtime, bound, tls.tcp.clone());
         }
@@ -233,7 +211,7 @@ fn spawn_udp(runtime: &Arc<Runtime>, bound: BoundUdp) -> PluginResult {
     Ok(())
 }
 
-fn spawn_http(
+pub(super) fn spawn_http(
     runtime: &Arc<Runtime>,
     listener: TcpListener,
     router: AxumRouter,

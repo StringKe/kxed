@@ -34,6 +34,7 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState, http_tls:
         node = %runtime.fabric.local_id().hex(),
         http = %addresses.http,
         http_url = %http_url,
+        http_listeners = %named(&addresses.http_listeners),
         http_redirect = %bound(addresses.http_redirect),
         websocket = %bound(addresses.ws),
         tcp = %named(&addresses.tcp),

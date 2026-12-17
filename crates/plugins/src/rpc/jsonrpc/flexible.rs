@@ -146,11 +146,19 @@ pub(crate) async fn authenticate(
             Err(JsonRpcAuthFailure::RpcError(err)) => Err(AuthRejected::Rpc(err)),
         };
     }
+    let dynamic_fmt = state
+        .error_formatter
+        .is_none()
+        .then(|| {
+            ctx.state::<kxed_core::SharedErrorFormatter>()
+                .map(|formatter| (*formatter).clone())
+        })
+        .flatten();
     match prepare_session(ctx, headers).await {
         Ok(session) => Ok(PreparedAuth::Procedure(session)),
         Err(error) => Err(AuthRejected::Rpc(into_jsonrpc_error_with(
             &error,
-            state.error_formatter.as_ref(),
+            state.error_formatter.as_ref().or(dynamic_fmt.as_ref()),
             Some(headers),
         ))),
     }

@@ -12,6 +12,7 @@ struct DrainPhase {
 struct BackgroundDrainInner {
     state: Mutex<DrainPhase>,
     draining_tx: watch::Sender<bool>,
+    shutdown_tx: watch::Sender<bool>,
     in_flight: AtomicUsize,
     token: RwLock<CancellationToken>,
 }
@@ -42,6 +43,7 @@ impl Default for BackgroundDrain {
 impl BackgroundDrain {
     pub fn new() -> Self {
         let (draining_tx, _) = watch::channel(false);
+        let (shutdown_tx, _) = watch::channel(false);
         Self {
             inner: Arc::new(BackgroundDrainInner {
                 state: Mutex::new(DrainPhase {
@@ -49,6 +51,7 @@ impl BackgroundDrain {
                     shutdown: false,
                 }),
                 draining_tx,
+                shutdown_tx,
                 in_flight: AtomicUsize::new(0),
                 token: RwLock::new(CancellationToken::new()),
             }),
@@ -93,6 +96,12 @@ impl BackgroundDrain {
     pub async fn wait_resumed(&self) {
         let mut rx = self.inner.draining_tx.subscribe();
         let _ = rx.wait_for(|draining| !*draining).await;
+    }
+
+    /// 若当前已进入不可逆停机阶段则立即返回，否则等待直到 [`Self::enter_shutdown`] 被调用。
+    pub async fn shutdown(&self) {
+        let mut rx = self.inner.shutdown_tx.subscribe();
+        let _ = rx.wait_for(|shutdown| *shutdown).await;
     }
 
     /// 原子检查当前未进入排空/停机并递增活跃批次计数，返回 RAII 守卫；
@@ -173,6 +182,7 @@ impl BackgroundDrain {
         phase.shutdown = true;
         phase.draining = true;
         self.inner.draining_tx.send_replace(true);
+        self.inner.shutdown_tx.send_replace(true);
         self.inner
             .token
             .read()
@@ -250,10 +260,20 @@ mod tests {
         drop(batch2);
         assert_eq!(drain.in_flight(), 0);
 
+        let shutdown_waiter = tokio::spawn({
+            let drain = drain.clone();
+            async move {
+                drain.shutdown().await;
+            }
+        });
+        tokio::task::yield_now().await;
+        assert!(!shutdown_waiter.is_finished());
+
         drain.enter_shutdown();
         assert!(drain.is_shutdown());
         assert!(drain.is_draining());
         assert!(token2.is_cancelled());
+        shutdown_waiter.await.expect("shutdown should resolve");
         assert!(!drain.cancel_drain());
         assert!(drain.is_draining());
         assert!(drain.try_enter_batch().is_none());

@@ -8,6 +8,7 @@ use crate::protocol::{Router, TcpService, UdpService, Ws};
 use crate::server::ListenerBinds;
 use crate::AppErr;
 use kxed_core::ConfigLoader;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::panic::Location;
@@ -35,9 +36,11 @@ use std::time::Duration;
 /// ```
 pub struct App {
     pub(crate) router: Router,
+    pub(crate) http_listeners: Listeners<kxed_core::HttpListenerService>,
     pub(crate) tcp: Listeners<TcpService>,
     pub(crate) udp: Listeners<UdpService>,
     pub(crate) http_addr: Option<SocketAddr>,
+    pub(crate) http_listener_binds: BTreeMap<String, SocketAddr>,
     pub(crate) ws_addr: Option<SocketAddr>,
     pub(crate) tcp_binds: Option<ListenerBinds>,
     pub(crate) udp_binds: Option<ListenerBinds>,
@@ -82,9 +85,11 @@ impl App {
     pub fn new() -> Self {
         Self {
             router: Router::new(),
+            http_listeners: Listeners::default(),
             tcp: Listeners::default(),
             udp: Listeners::default(),
             http_addr: None,
+            http_listener_binds: BTreeMap::new(),
             ws_addr: None,
             tcp_binds: None,
             udp_binds: None,
@@ -182,6 +187,19 @@ impl App {
         Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
     {
         self.router.ws_with_protocols(path, protocols, handler);
+        self
+    }
+
+    /// 具名独立 HTTP 监听（不挂主路由，也不暴露探针与运维端点），地址优先取 `HttpListenerService::with_bind_addr`，
+    /// 否则取 `server.http.listeners.<name>.bind`；同名注册两次时 `start` 在绑定端口之前失败。
+    #[track_caller]
+    pub fn http_listener(
+        mut self,
+        name: impl Into<String>,
+        service: kxed_core::HttpListenerService,
+    ) -> Self {
+        self.http_listeners
+            .push(name.into(), service, Location::caller());
         self
     }
 
