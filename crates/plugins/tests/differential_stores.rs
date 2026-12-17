@@ -171,6 +171,7 @@ fn make_delta(
     }
 
     StoreDelta {
+        authority_id: None,
         revision: rev,
         is_full,
         entities,

@@ -152,7 +152,7 @@ impl AuthPlugin {
         }
     }
 
-    pub(super) fn setup_sync(
+    pub(super) async fn setup_sync(
         &self,
         ctx: &PluginRun,
         config: &AuthConfig,
@@ -162,6 +162,10 @@ impl AuthPlugin {
             AuthSyncMode::Standalone => {}
             AuthSyncMode::Hub => {
                 let mut hub_instance = AuthSyncHub::new(cedar);
+                hub_instance
+                    .authority_id()
+                    .await
+                    .map_err(|err| PluginError::context("auth sync hub authority_id", err))?;
                 if let Some(materializer) = self.sync_setup.materializer.clone() {
                     hub_instance = hub_instance.with_manifest_materializer(materializer);
                 }

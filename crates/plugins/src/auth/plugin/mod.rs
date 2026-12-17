@@ -195,7 +195,7 @@ impl Plugin for AuthPlugin {
                 .map(|(name, sessions)| (name, Arc::new(sessions))),
         );
         if let Some(cedar) = self.setup_authorizer(&ctx, &config).await? {
-            self.setup_sync(&ctx, &config, cedar)?;
+            self.setup_sync(&ctx, &config, cedar).await?;
         }
         ctx.provide(kxed_runtime::procedure::DelegationLifetimes::new(
             guards

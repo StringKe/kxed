@@ -115,6 +115,16 @@ impl EntityStore for LatencyCountingStore {
         self.inner.current_revision()
     }
 
+    fn authority_id<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, AuthzError>> {
+        self.inner.authority_id()
+    }
+
+    fn authoritative_state<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, Result<(Option<String>, u64), AuthzError>> {
+        self.inner.authoritative_state()
+    }
+
     fn list_entities_by_type<'a>(
         &'a self,
         entity_type: &'a str,

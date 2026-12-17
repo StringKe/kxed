@@ -1,0 +1,179 @@
+use super::{
+    map_mesh_pat_error, AuthSyncSpoke, AuthzDeltaSnapshot, AuthzInvalidationEvent,
+    PullDeltaRequest, RegisterManifestAck, VerifyPatRequest, VerifyPatResponse,
+    MESH_METHOD_PULL_DELTA, MESH_METHOD_REGISTER_MANIFEST, MESH_METHOD_VERIFY_PAT,
+    MESH_TOPIC_INVALIDATE,
+};
+use crate::auth::engine::store::{is_authority_switched, normalize_authority_id};
+use kxed_core::auth::AuthzError;
+use std::sync::Arc;
+
+impl AuthSyncSpoke {
+    /// 绑定 Mesh 客户端，用于向 Hub 上报清单与拉取增量快照。
+    pub fn attach_mesh(&self, mesh: crate::mesh::MeshClient) {
+        *self.mesh.write() = Some(mesh);
+    }
+
+    pub fn has_mesh(&self) -> bool {
+        self.mesh.read().is_some()
+    }
+
+    /// 经由 Mesh 向 Hub 上报本应用的 [`super::AppAuthzManifest`]。
+    pub async fn register_manifest_via_mesh(&self) -> Result<RegisterManifestAck, AuthzError> {
+        let mesh = self.mesh.read().clone().ok_or_else(|| {
+            AuthzError::Unavailable("auth::sync spoke mesh client is not attached".to_owned())
+        })?;
+        mesh.peer(&self.hub_peer)
+            .call(MESH_METHOD_REGISTER_MANIFEST, &self.manifest)
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("register manifest via mesh failed: {err}"))
+            })
+    }
+
+    async fn pull_delta_via_mesh(
+        &self,
+        mesh: &crate::mesh::MeshClient,
+        since_revision: u64,
+    ) -> Result<AuthzDeltaSnapshot, AuthzError> {
+        let pull = async {
+            let stream = mesh
+                .peer(&self.hub_peer)
+                .open_stream(MESH_METHOD_PULL_DELTA, &PullDeltaRequest { since_revision })
+                .await
+                .map_err(|err| {
+                    AuthzError::Unavailable(format!("pull delta via mesh failed: {err}"))
+                })?;
+            super::wire::receive_snapshot(stream).await
+        };
+        let limit = mesh.default_call_timeout().ok_or_else(|| {
+            AuthzError::Unavailable("auth::sync spoke mesh runtime is not started".to_owned())
+        })?;
+        tokio::time::timeout(limit, pull).await.map_err(|_| {
+            AuthzError::Unavailable(format!("pull delta via mesh exceeded {limit:?}"))
+        })?
+    }
+
+    /// 经由 Mesh 向 Hub 拉取最新全量/增量快照并应用到本地引擎；返回是否有新版本或新权威源被应用。
+    pub async fn sync_once_via_mesh(&self) -> Result<bool, AuthzError> {
+        let mesh = self.mesh.read().clone().ok_or_else(|| {
+            AuthzError::Unavailable("auth::sync spoke mesh client is not attached".to_owned())
+        })?;
+        let (store_auth, store_rev) = self.authorizer.store().authoritative_state().await?;
+        let authz_auth = self.authorizer.authority_id();
+        let authz_rev = self.authorizer.revision();
+        let since_revision = if is_authority_switched(store_auth.as_deref(), authz_auth.as_deref())
+        {
+            0
+        } else {
+            authz_rev.min(store_rev)
+        };
+        let mut delta = self.pull_delta_via_mesh(&mesh, since_revision).await?;
+        let authority_switched =
+            is_authority_switched(store_auth.as_deref(), delta.authority_id.as_deref())
+                || is_authority_switched(authz_auth.as_deref(), delta.authority_id.as_deref());
+        if authority_switched && !delta.is_full {
+            // 检测到 Hub 权威实例切换，先完整拉回新实例全量快照，再进入本地原子替换。
+            delta = self.pull_delta_via_mesh(&mesh, 0).await?;
+            if !delta.is_full {
+                return Err(AuthzError::Unavailable(
+                    "hub authority switched but returned a non-full snapshot for since_revision=0"
+                        .to_owned(),
+                ));
+            }
+        }
+        let need_record_authority = (store_auth.is_none() || authz_auth.is_none())
+            && normalize_authority_id(delta.authority_id.as_deref()).is_some();
+        if !authority_switched && delta.revision <= since_revision {
+            if need_record_authority {
+                self.apply_delta(&delta).await?;
+            }
+            return Ok(false);
+        }
+        self.apply_delta(&delta).await?;
+        Ok(true)
+    }
+
+    /// 经由 Mesh 向 Hub 远程验签个人 API 令牌（PAT）；空令牌返 401，网络/存储故障 fail-closed 返 503。
+    pub async fn verify_pat(
+        &self,
+        raw_token: &str,
+    ) -> Result<VerifyPatResponse, kxed_core::AppErr> {
+        let token = raw_token.trim();
+        if token.is_empty() {
+            return Err(kxed_core::AppErr::unauthorized());
+        }
+        let mesh = self.mesh.read().clone().ok_or_else(|| {
+            kxed_core::AppErr::new(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "auth::sync spoke mesh client is not attached",
+            )
+            .with_code("auth_unavailable")
+        })?;
+        mesh.peer(&self.hub_peer)
+            .call::<VerifyPatRequest, VerifyPatResponse>(
+                MESH_METHOD_VERIFY_PAT,
+                &VerifyPatRequest {
+                    token: token.to_owned(),
+                },
+            )
+            .await
+            .map_err(map_mesh_pat_error)
+    }
+
+    /// 经由 Mesh 向 Hub 远程验签 PAT 并强制校验产品级粗粒度能力码（不足返 403）。
+    pub async fn verify_pat_with_ability(
+        &self,
+        raw_token: &str,
+        required_ability: &str,
+    ) -> Result<VerifyPatResponse, kxed_core::AppErr> {
+        let resp = self.verify_pat(raw_token).await?;
+        if !resp.has_ability(required_ability) {
+            return Err(kxed_core::AppErr::forbidden());
+        }
+        Ok(resp)
+    }
+
+    /// 在 `MeshHandlerRegistrar` 上自动注册 Spoke 侧 `invalidate` 通知处理器（通过方法级 Peer ACL 锁定仅接收 `hub_peer`）。
+    pub(crate) fn install_mesh_handlers(
+        spoke: &Arc<Self>,
+        registrar: &crate::mesh::plugin::MeshHandlerRegistrar,
+    ) {
+        let spoke_inv = Arc::clone(spoke);
+        registrar.register_notify_with_peers(
+            MESH_TOPIC_INVALIDATE,
+            [spoke.hub_peer.clone()],
+            move |_caller, event: AuthzInvalidationEvent| {
+                let spoke = Arc::clone(&spoke_inv);
+                async move {
+                    let (store_auth, store_rev) = spoke
+                        .authorizer
+                        .store()
+                        .authoritative_state()
+                        .await
+                        .map_err(kxed_core::AppErr::from)?;
+                    let authz_auth = spoke.authorizer.authority_id();
+                    let authz_rev = spoke.authorizer.revision();
+                    let authority_switched =
+                        is_authority_switched(store_auth.as_deref(), event.authority_id.as_deref())
+                            || is_authority_switched(
+                                authz_auth.as_deref(),
+                                event.authority_id.as_deref(),
+                            );
+                    let need_record_authority = store_auth.is_none()
+                        && normalize_authority_id(event.authority_id.as_deref()).is_some();
+                    if authority_switched
+                        || need_record_authority
+                        || event.revision > authz_rev.min(store_rev)
+                    {
+                        spoke
+                            .sync_once_via_mesh()
+                            .await
+                            .map_err(kxed_core::AppErr::from)?;
+                    }
+                    Ok(())
+                }
+            },
+        );
+    }
+}

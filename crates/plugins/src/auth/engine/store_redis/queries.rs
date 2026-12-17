@@ -1,6 +1,9 @@
 use super::RedisEntityStore;
-use crate::auth::engine::store::{StoredEdge, StoredEntity, StoredPolicy};
+use crate::auth::engine::store::{
+    generate_authority_id, normalize_authority_id, StoredEdge, StoredEntity, StoredPolicy,
+};
 use fred::prelude::{HashesInterface, KeysInterface};
+use fred::types::SetOptions;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 
@@ -75,6 +78,51 @@ impl RedisEntityStore {
                 AuthzError::Unavailable(format!("redis get authoritative_revision failed: {err}"))
             })?;
         Ok(rev.unwrap_or(0).max(0) as u64)
+    }
+
+    pub(super) async fn authority_id_impl(&self) -> Result<String, AuthzError> {
+        let key = self.self_authority_id_key();
+        let existing: Option<String> = self.client.get(&key).await.map_err(|err| {
+            AuthzError::Unavailable(format!("redis get authority_id failed: {err}"))
+        })?;
+        if let Some(id) = normalize_authority_id(existing.as_deref()) {
+            return Ok(id.to_owned());
+        }
+        let candidate = generate_authority_id()?;
+        let _: Option<String> = self
+            .client
+            .set(&key, candidate.as_str(), None, Some(SetOptions::NX), false)
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis set authority_id failed: {err}"))
+            })?;
+        let persisted: Option<String> = self.client.get(&key).await.map_err(|err| {
+            AuthzError::Unavailable(format!("redis readback authority_id failed: {err}"))
+        })?;
+        normalize_authority_id(persisted.as_deref())
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                AuthzError::Unavailable("redis authority_id missing after SET NX".to_owned())
+            })
+    }
+
+    pub(super) async fn authoritative_state_impl(
+        &self,
+    ) -> Result<(Option<String>, u64), AuthzError> {
+        let rev = self.authoritative_revision_impl().await?;
+        let raw: Option<String> = self
+            .client
+            .get(self.authoritative_authority_id_key())
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!(
+                    "redis get authoritative_authority_id failed: {err}"
+                ))
+            })?;
+        Ok((
+            normalize_authority_id(raw.as_deref()).map(str::to_owned),
+            rev,
+        ))
     }
 
     pub(super) async fn list_entities_by_type_impl(

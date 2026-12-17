@@ -21,6 +21,8 @@ pub(super) struct MemoryState {
     pub(super) deleted_edges: HashMap<(EntityUid, EntityUid), u64>,
     pub(super) revision: u64,
     pub(super) authoritative_revision: u64,
+    pub(super) self_authority_id: Option<String>,
+    pub(super) synced_authority_id: Option<String>,
 }
 
 /// 单机原生内存 `EntityStore`，线程安全、零外部依赖，适合测试与轻量部署。
@@ -186,6 +188,22 @@ impl EntityStore for MemoryEntityStore {
         Box::pin(async move { Ok(self.state.read().authoritative_revision) })
     }
 
+    fn authority_id<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, AuthzError>> {
+        Box::pin(async move { self.authority_id_sync().map(Some) })
+    }
+
+    fn authoritative_state<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, Result<(Option<String>, u64), AuthzError>> {
+        Box::pin(async move {
+            let guard = self.state.read();
+            Ok((
+                guard.synced_authority_id.clone(),
+                guard.authoritative_revision,
+            ))
+        })
+    }
+
     fn list_entities_by_type<'a>(
         &'a self,
         entity_type: &'a str,
@@ -259,12 +277,12 @@ impl EntityStore for MemoryEntityStore {
         since_revision: u64,
         now_us: i64,
     ) -> BoxFuture<'a, Result<StoreDelta, AuthzError>> {
-        Box::pin(async move { Ok(self.export_delta_sync(since_revision, now_us)) })
+        Box::pin(async move { self.export_delta_sync(since_revision, now_us) })
     }
 
     fn apply_delta<'a>(&'a self, delta: &'a StoreDelta) -> BoxFuture<'a, Result<(), AuthzError>> {
         Box::pin(async move {
-            self.apply_delta_sync(delta);
+            self.apply_delta_sync(delta)?;
             crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })

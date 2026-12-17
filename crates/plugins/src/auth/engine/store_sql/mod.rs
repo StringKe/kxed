@@ -7,6 +7,7 @@ mod edges_policies;
 mod entities;
 mod queries;
 mod schema;
+mod sync_state;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -185,6 +186,22 @@ impl EntityStore for SqlEntityStore {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
             self.authoritative_revision_on(&self.db, backend).await
+        })
+    }
+
+    fn authority_id<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, AuthzError>> {
+        Box::pin(async move {
+            let backend = self.db.get_database_backend();
+            self.authority_id_on(&self.db, backend).await.map(Some)
+        })
+    }
+
+    fn authoritative_state<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, Result<(Option<String>, u64), AuthzError>> {
+        Box::pin(async move {
+            let backend = self.db.get_database_backend();
+            self.authoritative_state_on(&self.db, backend).await
         })
     }
 

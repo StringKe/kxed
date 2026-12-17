@@ -1,78 +1,16 @@
 use super::delta_sql::{
-    build_edge_pk_conds, build_uid_conds, dedup_last, row_placeholders, soft_delete_header,
-    DELTA_DELETE_CHUNK, DELTA_EDGE_CHUNK, DELTA_ENTITY_CHUNK, DELTA_POLICY_CHUNK,
+    build_edge_pk_conds, build_uid_conds, dedup_last, row_placeholders, DELTA_EDGE_CHUNK,
+    DELTA_ENTITY_CHUNK, DELTA_POLICY_CHUNK,
 };
 use super::SqlEntityStore;
 use crate::auth::engine::store::{
-    now_utc_us, EntityStatus, StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
+    classify_delta_apply, normalize_authority_id, now_utc_us, DeltaApplyAction, EntityStatus,
+    StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
 };
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait, Value as SeaValue};
 
 impl SqlEntityStore {
-    async fn apply_soft_deletes<C: ConnectionTrait>(
-        &self,
-        tx: &C,
-        backend: DbBackend,
-        delta: &StoreDelta,
-        now: i64,
-        rev: i64,
-    ) -> Result<(), AuthzError> {
-        let entities_table = &self.tables.entities;
-        let edges_table = &self.tables.edges;
-        let del_uids: Vec<&EntityUid> = delta.deleted_entities.iter().collect();
-        for chunk in del_uids.chunks(DELTA_DELETE_CHUNK) {
-            for (table, ty_col, id_col, extra_where, label) in [
-                (
-                    entities_table.as_str(),
-                    "entity_type",
-                    "entity_id",
-                    "",
-                    "delete entity",
-                ),
-                (
-                    edges_table.as_str(),
-                    "child_type",
-                    "child_id",
-                    "deleted_at IS NULL AND ",
-                    "cascade delete entity edges",
-                ),
-                (
-                    edges_table.as_str(),
-                    "parent_type",
-                    "parent_id",
-                    "deleted_at IS NULL AND ",
-                    "cascade delete entity edges",
-                ),
-            ] {
-                let mut idx = 1;
-                let (set_clause, mut vals) = soft_delete_header(backend, now, rev, &mut idx);
-                let cond = build_uid_conds(backend, chunk, ty_col, id_col, &mut idx, &mut vals);
-                let sql = format!("UPDATE {table} {set_clause} WHERE {extra_where}({cond})");
-                tx.execute_raw(Statement::from_sql_and_values(backend, sql, vals))
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("apply_delta {label} failed: {err}"))
-                    })?;
-            }
-        }
-
-        let del_edges: Vec<(&EntityUid, &EntityUid)> =
-            delta.deleted_edges.iter().map(|(c, p)| (c, p)).collect();
-        for chunk in del_edges.chunks(DELTA_DELETE_CHUNK) {
-            let mut idx = 1;
-            let (set_clause, mut vals) = soft_delete_header(backend, now, rev, &mut idx);
-            let cond = build_edge_pk_conds(backend, chunk, &mut idx, &mut vals);
-            let sql = format!("UPDATE {edges_table} {set_clause} WHERE {cond}");
-            tx.execute_raw(Statement::from_sql_and_values(backend, sql, vals))
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("apply_delta delete edge failed: {err}"))
-                })?;
-        }
-        Ok(())
-    }
-
     async fn apply_entities_batch<C: ConnectionTrait>(
         &self,
         tx: &C,
@@ -283,16 +221,36 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin apply_delta tx failed: {err}"))
         })?;
-        let current = self.authoritative_revision_on(&tx, backend).await?;
-        if delta.revision <= current {
-            tx.commit().await.map_err(|err| {
-                AuthzError::Unavailable(format!("commit noop apply_delta tx failed: {err}"))
-            })?;
-            return Ok(());
-        }
+        let (current_auth, current_rev) = self.authoritative_state_on(&tx, backend).await?;
+        let incoming_auth = normalize_authority_id(delta.authority_id.as_deref());
+        let action = classify_delta_apply(
+            current_auth.as_deref(),
+            current_rev,
+            incoming_auth,
+            delta.revision,
+            delta.is_full,
+        )?;
         let now = now_utc_us();
+        match action {
+            DeltaApplyAction::Noop => {
+                tx.commit().await.map_err(|err| {
+                    AuthzError::Unavailable(format!("commit noop apply_delta tx failed: {err}"))
+                })?;
+                return Ok(());
+            }
+            DeltaApplyAction::RecordAuthorityOnly => {
+                self.set_authoritative_state_on(&tx, backend, incoming_auth, current_rev, now)
+                    .await?;
+                tx.commit().await.map_err(|err| {
+                    AuthzError::Unavailable(format!("commit authority_id tx failed: {err}"))
+                })?;
+                return Ok(());
+            }
+            DeltaApplyAction::RebuildFull | DeltaApplyAction::Apply => {}
+        }
         let rev = delta.revision as i64;
-        if delta.is_full {
+        let replace_full = delta.is_full || action == DeltaApplyAction::RebuildFull;
+        if replace_full {
             for (table, label) in [
                 (&self.tables.entities, "entities"),
                 (&self.tables.edges, "edges"),
@@ -311,13 +269,14 @@ impl SqlEntityStore {
             self.apply_soft_deletes(&tx, backend, delta, now, rev)
                 .await?;
         }
-        self.apply_entities_batch(&tx, backend, &delta.entities, delta.is_full, now, rev)
+        self.apply_entities_batch(&tx, backend, &delta.entities, replace_full, now, rev)
             .await?;
-        self.apply_edges_batch(&tx, backend, &delta.edges, delta.is_full, now, rev)
+        self.apply_edges_batch(&tx, backend, &delta.edges, replace_full, now, rev)
             .await?;
-        self.apply_policies_batch(&tx, backend, &delta.policies, delta.is_full, now, rev)
+        self.apply_policies_batch(&tx, backend, &delta.policies, replace_full, now, rev)
             .await?;
-        self.set_authoritative_revision_on(&tx, backend, delta.revision, now)
+        let next_auth = incoming_auth.or(current_auth.as_deref());
+        self.set_authoritative_state_on(&tx, backend, next_auth, delta.revision, now)
             .await?;
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit apply_delta tx failed: {err}"))

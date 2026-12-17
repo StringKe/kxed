@@ -316,6 +316,7 @@ async fn spoke_invalidate_notify_rejects_non_hub_peer_via_method_acl() {
         .notify_ack(
             MESH_TOPIC_INVALIDATE,
             &AuthzInvalidationEvent {
+                authority_id: None,
                 revision: 1,
                 affected_entities: Vec::new(),
                 policy_changed: true,

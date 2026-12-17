@@ -8,6 +8,8 @@ mod materialize;
 mod pat;
 mod spoke;
 #[cfg(feature = "mesh")]
+mod spoke_mesh;
+#[cfg(feature = "mesh")]
 mod wire;
 
 pub use hub::AuthSyncHub;
@@ -105,6 +107,9 @@ pub struct PullDeltaRequest {
 /// Hub 下发给 Spoke 的全量或增量同步快照。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthzDeltaSnapshot {
+    /// 发布该快照的 Hub 权威实例标识（Hub 首次启动生成并持久化，库重建即变）。
+    #[serde(default)]
+    pub authority_id: Option<String>,
     pub revision: u64,
     #[serde(default)]
     pub is_full: bool,
@@ -120,6 +125,7 @@ pub struct AuthzDeltaSnapshot {
 impl From<StoreDelta> for AuthzDeltaSnapshot {
     fn from(delta: StoreDelta) -> Self {
         Self {
+            authority_id: delta.authority_id,
             revision: delta.revision,
             is_full: delta.is_full,
             entities: delta.entities,
@@ -134,6 +140,7 @@ impl From<StoreDelta> for AuthzDeltaSnapshot {
 impl From<&AuthzDeltaSnapshot> for StoreDelta {
     fn from(delta: &AuthzDeltaSnapshot) -> Self {
         Self {
+            authority_id: delta.authority_id.clone(),
             revision: delta.revision,
             is_full: delta.is_full,
             entities: delta.entities.clone(),
@@ -148,6 +155,8 @@ impl From<&AuthzDeltaSnapshot> for StoreDelta {
 /// Hub 广播的版本化失效通知。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthzInvalidationEvent {
+    #[serde(default)]
+    pub authority_id: Option<String>,
     pub revision: u64,
     pub affected_entities: Vec<EntityUid>,
     pub policy_changed: bool,

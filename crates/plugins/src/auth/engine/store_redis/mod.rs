@@ -63,6 +63,14 @@ impl RedisEntityStore {
     pub(super) fn authoritative_revision_key(&self) -> String {
         format!("{}:authz:authoritative_revision", self.prefix)
     }
+
+    pub(super) fn self_authority_id_key(&self) -> String {
+        format!("{}:authz:authority_id", self.prefix)
+    }
+
+    pub(super) fn authoritative_authority_id_key(&self) -> String {
+        format!("{}:authz:authoritative_authority_id", self.prefix)
+    }
 }
 
 impl EntityStore for RedisEntityStore {
@@ -150,6 +158,16 @@ impl EntityStore for RedisEntityStore {
 
     fn authoritative_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
         Box::pin(self.authoritative_revision_impl())
+    }
+
+    fn authority_id<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, AuthzError>> {
+        Box::pin(async move { self.authority_id_impl().await.map(Some) })
+    }
+
+    fn authoritative_state<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, Result<(Option<String>, u64), AuthzError>> {
+        Box::pin(self.authoritative_state_impl())
     }
 
     fn list_entities_by_type<'a>(

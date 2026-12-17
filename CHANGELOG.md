@@ -429,6 +429,7 @@
 
 ### 修复
 
+- **授权同步按 Hub 权威实例标识识别换库重建，防止同 revision 或低 revision 误用旧镜像（`kxed-plugins`：`auth`、`auth-sync`）**。此前 Spoke 仅按单调 `revision` 判断是否拉取更新，当 Hub 更换实例、重建数据库或切换沙箱且修订号相同或更低时，Spoke 会跳过同步导致新员工 403 且旧授权驻留。现在 Hub 首次启动时在 `EntityStore`（Memory / SQL / Redis，SQL 自动对存量 `kxed_auth_sync_state` 补齐 `authority_id` 列）生成并持久化稳定的 `authority_id` 随快照与失效事件下发；Spoke 镜像记录 `(authority_id, revision)`，实例标识变化时先完整拉取新全量快照再原子清空重建（无半空窗口），同实例低版本拒绝回退，存量无标识镜像首次见到即记录且不误清。
 - **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
 - **可复制代码块内容短时复制键盖住末尾（`kxed-livecell`：`sdui::display`）**。`Code::block(..).copyable()` 收缩到内容宽时，浮在行尾的复制键压在最后几个字符上；代码块现在给复制键留出行尾内边距，复制键也随书写方向放在行尾。
 - **Windows 目标编译失败（`kxed`：`assembly::transport::systemd`）**。非 unix 分支的 `LISTEN_FDS` 起始描述符缺少整数类型，`x86_64-pc-windows-msvc` 下 `kxed` 编译报 E0689；现在与 unix 分支同为 `i32`。

@@ -1,6 +1,7 @@
 use super::SqlEntityStore;
-use kxed_core::auth::EntityUid;
-use sea_orm::{DbBackend, Value as SeaValue};
+use crate::auth::engine::store::StoreDelta;
+use kxed_core::auth::{AuthzError, EntityUid};
+use sea_orm::{ConnectionTrait, DbBackend, Statement, Value as SeaValue};
 use std::collections::HashMap;
 use std::hash::Hash;
 
@@ -98,4 +99,69 @@ pub(super) fn build_edge_pk_conds(
         vals.push(SeaValue::from(parent.id().to_owned()));
     }
     conds.join(" OR ")
+}
+
+impl SqlEntityStore {
+    pub(super) async fn apply_soft_deletes<C: ConnectionTrait>(
+        &self,
+        tx: &C,
+        backend: DbBackend,
+        delta: &StoreDelta,
+        now: i64,
+        rev: i64,
+    ) -> Result<(), AuthzError> {
+        let entities_table = &self.tables.entities;
+        let edges_table = &self.tables.edges;
+        let del_uids: Vec<&EntityUid> = delta.deleted_entities.iter().collect();
+        for chunk in del_uids.chunks(DELTA_DELETE_CHUNK) {
+            for (table, ty_col, id_col, extra_where, label) in [
+                (
+                    entities_table.as_str(),
+                    "entity_type",
+                    "entity_id",
+                    "",
+                    "delete entity",
+                ),
+                (
+                    edges_table.as_str(),
+                    "child_type",
+                    "child_id",
+                    "deleted_at IS NULL AND ",
+                    "cascade delete entity edges",
+                ),
+                (
+                    edges_table.as_str(),
+                    "parent_type",
+                    "parent_id",
+                    "deleted_at IS NULL AND ",
+                    "cascade delete entity edges",
+                ),
+            ] {
+                let mut idx = 1;
+                let (set_clause, mut vals) = soft_delete_header(backend, now, rev, &mut idx);
+                let cond = build_uid_conds(backend, chunk, ty_col, id_col, &mut idx, &mut vals);
+                let sql = format!("UPDATE {table} {set_clause} WHERE {extra_where}({cond})");
+                tx.execute_raw(Statement::from_sql_and_values(backend, sql, vals))
+                    .await
+                    .map_err(|err| {
+                        AuthzError::Unavailable(format!("apply_delta {label} failed: {err}"))
+                    })?;
+            }
+        }
+
+        let del_edges: Vec<(&EntityUid, &EntityUid)> =
+            delta.deleted_edges.iter().map(|(c, p)| (c, p)).collect();
+        for chunk in del_edges.chunks(DELTA_DELETE_CHUNK) {
+            let mut idx = 1;
+            let (set_clause, mut vals) = soft_delete_header(backend, now, rev, &mut idx);
+            let cond = build_edge_pk_conds(backend, chunk, &mut idx, &mut vals);
+            let sql = format!("UPDATE {edges_table} {set_clause} WHERE {cond}");
+            tx.execute_raw(Statement::from_sql_and_values(backend, sql, vals))
+                .await
+                .map_err(|err| {
+                    AuthzError::Unavailable(format!("apply_delta delete edge failed: {err}"))
+                })?;
+        }
+        Ok(())
+    }
 }

@@ -143,6 +143,9 @@ pub struct StoredPolicy {
 /// 实体、边与策略的同步快照（支持全量与增量同步）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoreDelta {
+    /// 发布该快照的 Hub 权威实例标识（Hub 首次启动生成并持久化，库重建即变）。
+    #[serde(default)]
+    pub authority_id: Option<String>,
     pub revision: u64,
     #[serde(default)]
     pub is_full: bool,

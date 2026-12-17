@@ -57,6 +57,7 @@ mod p1_03_atomic_policy {
         let role_v2 = EntityUid::new("Role", "v2").unwrap();
 
         let snap_v1 = AuthzDeltaSnapshot {
+            authority_id: None,
             revision: 1,
             is_full: true,
             entities: vec![StoredEntity::new(alice.clone())
@@ -100,6 +101,7 @@ mod p1_03_atomic_policy {
 
         // rev 2 携带实体/边改动 + 无法通过 Strict 校验的非法策略，必须先失败且绝不半写入 EntityStore
         let bad_snap = AuthzDeltaSnapshot {
+            authority_id: None,
             revision: 2,
             is_full: false,
             entities: vec![StoredEntity::new(bob.clone())
@@ -164,6 +166,7 @@ mod p1_03_atomic_policy {
 
         // 恢复重试：Hub 修复策略发布 rev 3，Spoke 成功原子切换到完整新版
         let fixed_snap = AuthzDeltaSnapshot {
+            authority_id: None,
             revision: 3,
             is_full: false,
             entities: vec![StoredEntity::new(bob.clone())
@@ -223,6 +226,7 @@ mod p1_03_atomic_policy {
         let alice = EntityUid::new("AdminUser", "alice").unwrap();
         let role_for = |v: u64| EntityUid::new("Role", format!("gen-{v}")).unwrap();
         let make_snap = |v: u64| AuthzDeltaSnapshot {
+            authority_id: None,
             revision: v,
             is_full: true,
             entities: vec![StoredEntity::new(alice.clone())

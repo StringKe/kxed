@@ -122,8 +122,18 @@ impl SqlEntityStore {
         let edges_table = &self.tables.edges;
         let policies_table = &self.tables.policies;
         let revision = self.current_revision_on(&self.db, backend).await?;
+        let authority_id = Some(self.authority_id_on(&self.db, backend).await?);
+        if since_revision == 0 && revision == 0 {
+            return Ok(StoreDelta {
+                authority_id,
+                revision: 0,
+                is_full: true,
+                ..StoreDelta::default()
+            });
+        }
         if revision <= since_revision {
             return Ok(StoreDelta {
+                authority_id,
                 revision,
                 ..StoreDelta::default()
             });
@@ -170,6 +180,7 @@ impl SqlEntityStore {
 
             let policies = self.list_policies_impl().await?;
             return Ok(StoreDelta {
+                authority_id,
                 revision,
                 is_full: true,
                 entities,
@@ -264,6 +275,7 @@ impl SqlEntityStore {
         };
 
         Ok(StoreDelta {
+            authority_id,
             revision,
             is_full: false,
             entities,

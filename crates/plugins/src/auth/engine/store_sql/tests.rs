@@ -276,6 +276,7 @@ async fn apply_delta_full_empty_policies_clears_stale_policies_and_deleted_entit
     let user = EntityUid::new("User", "u1").unwrap();
     let role = EntityUid::new("Role", "admin").unwrap();
     let full_v1 = StoreDelta {
+        authority_id: None,
         revision: 1,
         is_full: true,
         entities: vec![
@@ -304,6 +305,7 @@ async fn apply_delta_full_empty_policies_clears_stale_policies_and_deleted_entit
     );
 
     let inc_del_role = StoreDelta {
+        authority_id: None,
         revision: 2,
         is_full: false,
         entities: Vec::new(),
@@ -324,6 +326,7 @@ async fn apply_delta_full_empty_policies_clears_stale_policies_and_deleted_entit
     );
 
     let full_empty_policies = StoreDelta {
+        authority_id: None,
         revision: 3,
         is_full: true,
         entities: vec![StoredEntity::new(user.clone())],

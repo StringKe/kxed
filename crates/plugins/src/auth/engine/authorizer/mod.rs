@@ -1,28 +1,27 @@
 //! Cedar 统一授权引擎实现（`kxed_core::auth::Authorizer`）。
 
+mod compile;
 mod eval;
 
+use self::compile::compile_and_validate;
 use crate::auth::engine::ability_map::TokenAbilityMap;
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
-use crate::auth::engine::builtin_policies::builtin_guardrail_policies;
 use crate::auth::engine::schema::{build_cedar_schema_json, EntitySchemaProjection};
 use crate::auth::engine::store::{EntityStore, MemoryEntityStore};
-use cedar_policy::{
-    Authorizer as CedarCoreAuthorizer, PolicyId, PolicySet, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Authorizer as CedarCoreAuthorizer, PolicyId, PolicySet, Schema};
 use kxed_core::audit::AuthzDecisionEvent;
 use kxed_core::auth::{
     AttrValue, AuthzDecision, AuthzError, AuthzRequest, EntityUid, SchemaRegistry,
 };
 use parking_lot::RwLock;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
-use std::str::FromStr;
 use std::sync::Arc;
 
 pub(crate) struct CompiledPolicies {
     pub(super) policy_set: PolicySet,
     pub(super) policy_names: HashMap<PolicyId, String>,
+    pub(super) authority_id: Option<String>,
     pub(super) revision: u64,
 }
 
@@ -71,7 +70,8 @@ impl CedarAuthorizer {
         store: Arc<dyn EntityStore>,
         include_builtin_guardrails: bool,
     ) -> Result<Self, AuthzError> {
-        let compiled = compile_and_validate(&schema, policy_src, include_builtin_guardrails, 0)?;
+        let compiled =
+            compile_and_validate(&schema, policy_src, include_builtin_guardrails, None, 0)?;
         Ok(Self {
             schema,
             entity_projection: None,
@@ -182,9 +182,15 @@ impl CedarAuthorizer {
         self.compiled.read().revision
     }
 
+    /// 返回当前生效策略快照所对应的 Hub 权威实例标识（未绑定或单机模式为 `None`）。
+    pub fn authority_id(&self) -> Option<String> {
+        self.compiled.read().authority_id.clone()
+    }
+
     /// 原子热替换策略集（经 Strict 校验通过后才切换，失败保持旧策略不变）。
     pub fn reload_policies(&self, policy_src: &str, revision: u64) -> Result<(), AuthzError> {
-        let next = self.prepare_policies(policy_src, revision)?;
+        let authority_id = self.authority_id();
+        let next = self.prepare_policies(policy_src, authority_id, revision)?;
         self.publish_prepared_policies(next);
         Ok(())
     }
@@ -193,9 +199,10 @@ impl CedarAuthorizer {
     pub(crate) fn prepare_policies(
         &self,
         policy_src: &str,
+        authority_id: Option<String>,
         revision: u64,
     ) -> Result<CompiledPolicies, AuthzError> {
-        compile_and_validate(&self.schema, policy_src, true, revision)
+        compile_and_validate(&self.schema, policy_src, true, authority_id, revision)
     }
 
     /// 原子发布已通过校验的预编译策略集。
@@ -211,11 +218,27 @@ impl CedarAuthorizer {
 
     /// 在仅同步实体/边（策略未变）时推进本地引擎版本号。
     pub fn advance_revision(&self, revision: u64) {
+        self.advance_sync_state(None, revision);
+    }
+
+    pub(crate) fn advance_sync_state(&self, authority_id: Option<&str>, revision: u64) {
         let mut guard = self.compiled.write();
+        if let Some(auth) = crate::auth::engine::store::normalize_authority_id(authority_id) {
+            guard.authority_id = Some(auth.to_owned());
+        }
         if revision > guard.revision {
             guard.revision = revision;
         }
         crate::auth::engine::closure_cache::invalidate();
+    }
+
+    pub(crate) fn record_authority_id(&self, authority_id: Option<&str>) {
+        if let Some(auth) = crate::auth::engine::store::normalize_authority_id(authority_id) {
+            let mut guard = self.compiled.write();
+            if guard.authority_id.is_none() {
+                guard.authority_id = Some(auth.to_owned());
+            }
+        }
     }
 
     pub(super) fn needs_store_lookup(
@@ -268,58 +291,4 @@ impl CedarAuthorizer {
             self.audit.record_decision(event);
         }
     }
-}
-
-fn compile_and_validate(
-    schema: &Schema,
-    policy_src: &str,
-    include_builtin_guardrails: bool,
-    revision: u64,
-) -> Result<CompiledPolicies, AuthzError> {
-    let full_src = if include_builtin_guardrails {
-        format!("{}\n{}", builtin_guardrail_policies(), policy_src)
-    } else {
-        policy_src.to_owned()
-    };
-
-    let policy_set = PolicySet::from_str(&full_src)
-        .map_err(|err| AuthzError::Schema(format!("Cedar policy parse error: {err}")))?;
-
-    // 校验 @id 注解唯一性并构建 PolicyId -> 可读名映射。
-    let mut policy_names = HashMap::new();
-    let mut seen_ids = HashSet::new();
-    for policy in policy_set.policies() {
-        let display = match policy.annotation("id") {
-            Some(id) => {
-                if !seen_ids.insert(id.to_owned()) {
-                    return Err(AuthzError::Schema(format!(
-                        "duplicate Cedar policy @id({id:?})"
-                    )));
-                }
-                id.to_owned()
-            }
-            None => policy.id().to_string(),
-        };
-        policy_names.insert(policy.id().clone(), display);
-    }
-
-    let validator = Validator::new(schema.clone());
-    let validation = validator.validate(&policy_set, ValidationMode::Strict);
-    if !validation.validation_passed() {
-        let errors: Vec<String> = validation
-            .validation_errors()
-            .map(|err| err.to_string())
-            .collect();
-        return Err(AuthzError::Schema(format!(
-            "Cedar policy strict validation failed ({} error(s)): {}",
-            errors.len(),
-            errors.join("; ")
-        )));
-    }
-
-    Ok(CompiledPolicies {
-        policy_set,
-        policy_names,
-        revision,
-    })
 }

@@ -12,6 +12,7 @@ mod schema_projection;
 mod support;
 mod sync;
 mod sync_atomic_policy;
+mod sync_authority;
 #[cfg(feature = "auth-sync")]
 mod sync_base_policy;
 mod sync_watermark;

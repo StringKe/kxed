@@ -1,5 +1,8 @@
 use super::RedisEntityStore;
-use crate::auth::engine::store::{StoreDelta, StoredEdge, StoredEntity};
+use crate::auth::engine::store::{
+    classify_delta_apply, normalize_authority_id, DeltaApplyAction, StoreDelta, StoredEdge,
+    StoredEntity,
+};
 use fred::prelude::{HashesInterface, KeysInterface};
 use kxed_core::auth::{AuthzError, EntityUid};
 
@@ -10,8 +13,18 @@ impl RedisEntityStore {
         now_us: i64,
     ) -> Result<StoreDelta, AuthzError> {
         let revision = self.current_revision_impl().await?;
+        let authority_id = Some(self.authority_id_impl().await?);
+        if since_revision == 0 && revision == 0 {
+            return Ok(StoreDelta {
+                authority_id,
+                revision: 0,
+                is_full: true,
+                ..StoreDelta::default()
+            });
+        }
         if revision <= since_revision {
             return Ok(StoreDelta {
+                authority_id,
                 revision,
                 ..StoreDelta::default()
             });
@@ -50,6 +63,7 @@ impl RedisEntityStore {
 
         let policies = self.list_policies_impl().await?;
         Ok(StoreDelta {
+            authority_id,
             revision,
             is_full: true,
             entities,
@@ -61,11 +75,26 @@ impl RedisEntityStore {
     }
 
     pub(super) async fn apply_delta_impl(&self, delta: &StoreDelta) -> Result<(), AuthzError> {
-        let current = self.authoritative_revision_impl().await?;
-        if delta.revision <= current {
-            return Ok(());
+        let (current_auth, current_rev) = self.authoritative_state_impl().await?;
+        let incoming_auth = normalize_authority_id(delta.authority_id.as_deref());
+        let action = classify_delta_apply(
+            current_auth.as_deref(),
+            current_rev,
+            incoming_auth,
+            delta.revision,
+            delta.is_full,
+        )?;
+        match action {
+            DeltaApplyAction::Noop => return Ok(()),
+            DeltaApplyAction::RecordAuthorityOnly => {
+                if let Some(auth) = incoming_auth {
+                    self.set_authoritative_authority_id(auth).await?;
+                }
+                return Ok(());
+            }
+            DeltaApplyAction::RebuildFull | DeltaApplyAction::Apply => {}
         }
-        if delta.is_full {
+        if delta.is_full || action == DeltaApplyAction::RebuildFull {
             let existing_edges: Vec<(String, String)> = self
                 .client
                 .hgetall(self.all_edges_key())
@@ -188,6 +217,9 @@ impl RedisEntityStore {
                     })?;
             }
         }
+        if let Some(auth) = incoming_auth {
+            self.set_authoritative_authority_id(auth).await?;
+        }
         let _: () = self
             .client
             .set(
@@ -200,6 +232,25 @@ impl RedisEntityStore {
             .await
             .map_err(|err| {
                 AuthzError::Unavailable(format!("redis set authoritative_revision failed: {err}"))
+            })?;
+        Ok(())
+    }
+
+    async fn set_authoritative_authority_id(&self, auth: &str) -> Result<(), AuthzError> {
+        let _: () = self
+            .client
+            .set(
+                self.authoritative_authority_id_key(),
+                auth,
+                None,
+                None,
+                false,
+            )
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!(
+                    "redis set authoritative_authority_id failed: {err}"
+                ))
             })?;
         Ok(())
     }

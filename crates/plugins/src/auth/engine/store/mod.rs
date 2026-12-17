@@ -6,13 +6,20 @@ mod bench;
 mod cedar_codec;
 mod memory;
 mod memory_admin;
+mod memory_delta;
 mod memory_sync;
+mod sync_state;
 mod types;
 
 pub(crate) use cedar_codec::{
     build_cedar_context, build_cedar_entities, parse_action_uid, to_cedar_uid,
 };
 pub use memory::MemoryEntityStore;
+#[cfg(feature = "mesh")]
+pub(crate) use sync_state::is_authority_switched;
+pub(crate) use sync_state::{
+    classify_delta_apply, generate_authority_id, normalize_authority_id, DeltaApplyAction,
+};
 pub use types::{EntityStatus, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
 
 use kxed_core::audit::Actor;
@@ -79,6 +86,18 @@ pub trait EntityStore: Send + Sync + 'static {
     /// 已完整安装的 Hub 权威同步水位（与本地投影写入水位分离）。
     fn authoritative_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
         self.current_revision()
+    }
+
+    /// 读取或首次原子生成并持久化本存储作为权威源（Hub）时的稳定实例标识；库重建即变。
+    fn authority_id<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, AuthzError>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// 读取本存储作为镜像（Spoke）已记录的 Hub 权威状态 `(authority_id, authoritative_revision)`。
+    fn authoritative_state<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, Result<(Option<String>, u64), AuthzError>> {
+        Box::pin(async move { Ok((None, self.authoritative_revision().await?)) })
     }
 
     /// 按实体类型反查全部未删除实体（按 UID 升序返回）。

@@ -8,7 +8,7 @@ use crate::auth::engine::{now_utc_us, CedarAuthorizer, StoredEntity};
 use kxed_core::auth::{AuthzError, EntityUid};
 use parking_lot::RwLock;
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 type ManifestObserver = Arc<dyn Fn(&AppAuthzManifest) + Send + Sync>;
 
@@ -21,6 +21,7 @@ pub struct AuthSyncHub {
     pub(super) allowed_peers: RwLock<Option<Vec<String>>>,
     observers: RwLock<Vec<ManifestObserver>>,
     materialize_lock: tokio::sync::Mutex<()>,
+    fallback_authority_id: OnceLock<String>,
     #[cfg(feature = "mesh")]
     mesh: RwLock<Option<crate::mesh::MeshClient>>,
 }
@@ -35,6 +36,7 @@ impl AuthSyncHub {
             allowed_peers: RwLock::new(None),
             observers: RwLock::new(Vec::new()),
             materialize_lock: tokio::sync::Mutex::new(()),
+            fallback_authority_id: OnceLock::new(),
             #[cfg(feature = "mesh")]
             mesh: RwLock::new(None),
         }
@@ -197,14 +199,28 @@ impl AuthSyncHub {
         self.manifests.read().values().cloned().collect()
     }
 
-    /// 构造带当前权威版本号的失效事件，供 Mesh 广播给全部 Spoke。
+    /// 读取或首次生成并持久化 Hub 权威实例标识（底层存储未重建时保持稳定，库重建即变）。
+    pub async fn authority_id(&self) -> Result<String, AuthzError> {
+        if let Some(id) = self.authorizer.store().authority_id().await? {
+            return Ok(id);
+        }
+        if let Some(id) = self.fallback_authority_id.get() {
+            return Ok(id.clone());
+        }
+        let generated = crate::auth::engine::store::generate_authority_id()?;
+        Ok(self.fallback_authority_id.get_or_init(|| generated).clone())
+    }
+
+    /// 构造带当前权威实例标识与版本号的失效事件，供 Mesh 广播给全部 Spoke。
     pub async fn build_invalidation(
         &self,
         affected_entities: Vec<EntityUid>,
         policy_changed: bool,
     ) -> Result<AuthzInvalidationEvent, AuthzError> {
+        let authority_id = Some(self.authority_id().await?);
         let revision = self.authorizer.store().current_revision().await?;
         Ok(AuthzInvalidationEvent {
+            authority_id,
             revision,
             affected_entities,
             policy_changed,
@@ -221,7 +237,11 @@ impl AuthSyncHub {
             .store()
             .export_delta(since_revision, now_utc_us())
             .await?;
-        Ok(AuthzDeltaSnapshot::from(delta))
+        let mut snapshot = AuthzDeltaSnapshot::from(delta);
+        if snapshot.authority_id.is_none() {
+            snapshot.authority_id = Some(self.authority_id().await?);
+        }
+        Ok(snapshot)
     }
 
     /// 经由 Mesh 向全部在线 Spoke 对端广播 [`AuthzInvalidationEvent`]，返回成功投递的对端数量。

@@ -65,6 +65,7 @@ fn full_snapshot(hub_policy_id: &str) -> AuthzDeltaSnapshot {
     let carol = EntityUid::new("AdminUser", "carol").unwrap();
     let finance = EntityUid::new("Role", "finance").unwrap();
     AuthzDeltaSnapshot {
+        authority_id: None,
         revision: 1,
         is_full: true,
         entities: vec![user(&alice), user(&carol)],
