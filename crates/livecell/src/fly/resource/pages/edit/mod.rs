@@ -225,7 +225,8 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 return Ok(());
             }
         }
-        if self.actions.apply(&event, ctx.fields()) || self.form.apply(&event, ctx.fields()) {
+        if self.actions.apply(&event, ctx.fields()) || self.form.handle_event(&event, ctx).is_some()
+        {
             return Ok(());
         }
         let ComponentOperation::Call { .. } = &event.operation else {

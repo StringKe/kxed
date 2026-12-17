@@ -179,8 +179,8 @@ fn overlay_fields(base: Option<Value>, fields: &Map<String, Value>) -> Value {
     Value::Object(left)
 }
 
-/// 按 `merge_schema` 的规则取合并视图里某条路径上的数组，只解析这一条路径。
-pub(crate) fn merged_array(base: &Value, store: &Value, path: &str) -> Option<Vec<Value>> {
+/// 按 `merge_schema` 的规则取合并视图里某条路径上的值，只解析这一条路径。
+pub(crate) fn merged_value(base: &Value, store: &Value, path: &str) -> Option<Value> {
     let mut base = Some(base);
     let mut store = Some(store);
     for segment in path.split('.') {
@@ -211,11 +211,15 @@ pub(crate) fn merged_array(base: &Value, store: &Value, path: &str) -> Option<Ve
             Some(_) => return None,
         }
     }
-    let merged = match store {
-        Some(store) => overlay(base.cloned(), store)?,
-        None => base?.clone(),
-    };
-    match merged {
+    match store {
+        Some(store) => overlay(base.cloned(), store),
+        None => base.cloned(),
+    }
+}
+
+/// 按 `merge_schema` 的规则取合并视图里某条路径上的数组，只解析这一条路径。
+pub(crate) fn merged_array(base: &Value, store: &Value, path: &str) -> Option<Vec<Value>> {
+    match merged_value(base, store, path)? {
         Value::Array(items) => Some(items),
         _ => None,
     }

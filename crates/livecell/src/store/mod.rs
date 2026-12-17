@@ -74,7 +74,8 @@ pub(crate) fn apply_field_operation_with(
     base: &CollectionBase<'_>,
 ) -> FieldApply {
     let mut event = event.clone();
-    addressed_apply(store, &mut event, base, &mut Meter::unbounded())
+    addressed_apply(store, &mut event, base, &mut Meter::unbounded(), false)
+        .map(|(applied, _)| applied)
         .unwrap_or(FieldApply::Rejected)
 }
 
@@ -87,7 +88,19 @@ pub(crate) fn apply_field_operation_capped(
     event: &mut ComponentEvent,
     base: &CollectionBase<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    addressed_apply(store, event, base, &mut Meter::bounded(used, limit))
+    addressed_apply(store, event, base, &mut Meter::bounded(used, limit), false)
+        .map(|(applied, _)| applied)
+}
+
+/// 与 `apply_field_operation_capped` 相同，并在改写 store 前采样目标路径的旧展示值供服务端字段变化回调比对。
+pub(crate) fn apply_field_operation_tracked(
+    store: &mut Value,
+    used: &mut usize,
+    limit: usize,
+    event: &mut ComponentEvent,
+    base: &CollectionBase<'_>,
+) -> Result<(FieldApply, Option<Value>), FieldLimit> {
+    addressed_apply(store, event, base, &mut Meter::bounded(used, limit), true)
 }
 
 fn addressed_apply(
@@ -95,20 +108,44 @@ fn addressed_apply(
     event: &mut ComponentEvent,
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
-) -> Result<FieldApply, FieldLimit> {
+    track_previous: bool,
+) -> Result<(FieldApply, Option<Value>), FieldLimit> {
     // 先于身份解析判定：解析途中会物化数组、补 id，非规范下标不能借它改动 store。
     if write_target(event).is_some_and(|(path, _)| path.split('.').any(budget::noncanonical_index))
     {
-        return Ok(FieldApply::Dropped);
+        return Ok((FieldApply::Dropped, None));
     }
     if !address::resolve_event(store, event, base, meter)? {
-        return Ok(FieldApply::Dropped);
+        return Ok((FieldApply::Dropped, None));
     }
+    let previous = track_previous
+        .then(|| {
+            write_target(event)
+                .filter(|(path, _)| !path.starts_with(UI_STATE_PREFIX))
+                .and_then(|(path, _)| {
+                    merge::merged_value(base.state(), store, &path).or_else(|| {
+                        base.declared(&path)
+                            .map(|items| Value::Array(items.to_vec()))
+                    })
+                })
+        })
+        .flatten();
     let applied = apply(store, event, base, meter)?;
     if applied == FieldApply::Consumed && forwards_as_field_update(event, base) {
-        return Ok(promote_to_field_update(store, event));
+        let promoted = promote_to_field_update(store, event);
+        return Ok((
+            promoted,
+            (promoted == FieldApply::Written)
+                .then_some(previous)
+                .flatten(),
+        ));
     }
-    Ok(applied)
+    Ok((
+        applied,
+        (applied == FieldApply::Written)
+            .then_some(previous)
+            .flatten(),
+    ))
 }
 
 /// 改值的操作与 `loadMore` 页码都要让组件看到新值，表单才能按值判定未保存、远程选项才能翻页。

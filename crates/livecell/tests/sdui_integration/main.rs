@@ -2,6 +2,7 @@ mod collection_defaults;
 mod editor_fields;
 mod field_store;
 mod file_upload_validation;
+mod form_change;
 mod markdown_render;
 mod pickers;
 mod remount;

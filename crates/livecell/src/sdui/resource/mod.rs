@@ -8,7 +8,7 @@ mod tests;
 
 pub use chrome::{page_message, ResourcePage};
 pub use dashboard::Dashboard;
-pub use form::{render_form, FormState};
+pub use form::{render_form, FieldChange, FormChangeCtx, FormState};
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::RenderCtx;

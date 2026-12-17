@@ -75,6 +75,7 @@ pub struct EventCtx<'a> {
     navigation: Option<DeferredNavigation>,
     render_page: bool,
     fields: Option<(Arc<Value>, Arc<RenderedCollections>)>,
+    previous_field: Option<(String, Option<Value>)>,
     field_writes: Vec<(String, Value)>,
     #[cfg(feature = "fly")]
     discard_form_values: Option<std::collections::BTreeSet<String>>,
@@ -130,6 +131,7 @@ impl<'a> EventCtx<'a> {
             navigation: None,
             render_page: true,
             fields: None,
+            previous_field: None,
             field_writes: Vec::new(),
             #[cfg(feature = "fly")]
             discard_form_values: None,
@@ -169,6 +171,16 @@ impl<'a> EventCtx<'a> {
 
     pub(crate) fn set_fields(&mut self, fields: Option<(Arc<Value>, Arc<RenderedCollections>)>) {
         self.fields = fields;
+    }
+
+    pub(crate) fn set_previous_field(&mut self, previous: Option<(String, Option<Value>)>) {
+        self.previous_field = previous;
+    }
+
+    /// runtime 在本次字段写入落地前采样的旧展示值；外层 `None` 表示当前并非由 runtime 采样该路径。
+    pub fn previous_field_value(&self, path: &str) -> Option<Option<&Value>> {
+        let (recorded, value) = self.previous_field.as_ref()?;
+        (recorded == path).then_some(value.as_ref())
     }
 
     /// 把组件在应用时求出的值写回 field store 的 `path`（不带 `field:` 前缀），例如意图解析成的具体取值。

@@ -401,3 +401,41 @@ fn table_picker_calls_promote_to_field_updates() {
         }
     );
 }
+
+#[test]
+fn tracked_field_operation_captures_previous_value_from_state_store_and_declared_collections() {
+    let mut store = json!({});
+    let mut used = EMPTY_STORE_BYTES;
+    let collections: rendered::RenderedCollections = [(
+        "tags".to_string(),
+        rendered::RenderedCollection::Declared(vec![json!("alpha")]),
+    )]
+    .into();
+    let state = || json!({"game": "teen_patti"});
+    let base = CollectionBase::lazy(&state).with_collections(&collections);
+
+    let mut first = call(FIELD_SELECT, vec![json!("game"), json!("ak47")]);
+    assert_eq!(
+        apply_field_operation_tracked(&mut store, &mut used, usize::MAX, &mut first, &base),
+        Ok((FieldApply::Written, Some(json!("teen_patti"))))
+    );
+    assert_eq!(first.target, "field:game");
+
+    let mut second = call(FIELD_SELECT, vec![json!("game"), json!("rummy")]);
+    assert_eq!(
+        apply_field_operation_tracked(&mut store, &mut used, usize::MAX, &mut second, &base),
+        Ok((FieldApply::Written, Some(json!("ak47"))))
+    );
+
+    let mut toggled = call(FIELD_TOGGLE, vec![json!("tags"), json!("beta")]);
+    assert_eq!(
+        apply_field_operation_tracked(&mut store, &mut used, usize::MAX, &mut toggled, &base),
+        Ok((FieldApply::Written, Some(json!(["alpha"]))))
+    );
+    assert_eq!(
+        toggled.operation,
+        ComponentOperation::Update {
+            value: json!(["alpha", "beta"])
+        }
+    );
+}

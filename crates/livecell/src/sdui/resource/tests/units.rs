@@ -277,3 +277,95 @@ fn empty_dashboard_sections_render_nothing() {
     let html = render_to_string(|sink| dashboard.render_widgets(&ClosureCtx::empty(), sink));
     assert!(!html.contains("kxed-resource-dashboard-body"));
 }
+
+#[test]
+fn form_state_watchers_fire_in_order_respect_scope_and_track_dirty() {
+    use crate::live::{EventCtx, Viewer};
+    use std::sync::{Arc, Mutex};
+
+    let viewer = Viewer::anonymous();
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let log_a = order.clone();
+    let log_b = order.clone();
+    let mut modal = FormState::scoped("$modal:edit")
+        .on_change("game", move |change, form| {
+            log_a.lock().unwrap().push(format!(
+                "game:{}->{}",
+                change.previous_str().unwrap_or(""),
+                change.as_str().unwrap_or("")
+            ));
+            form.clear("match_id");
+            assert_eq!(form.get("match_id"), Some(json!("")));
+        })
+        .on_any_change(move |change, form| {
+            log_b
+                .lock()
+                .unwrap()
+                .push(format!("any:{}:{}", change.field(), change.is_changed()));
+            assert_eq!(form.current()["match_id"], json!(""));
+        });
+    modal.fill(json!({"game": "teen_patti", "match_id": "TP-101"}));
+
+    let mut ctx = EventCtx::new(&viewer);
+    let store = json!({"$modal:edit": {"game": "ak47"}});
+    ctx.set_fields(Some((
+        Arc::new(store),
+        Arc::new(RenderedCollections::new()),
+    )));
+    let change = modal
+        .handle_event(
+            &update_event("field:$modal:edit.game", json!("ak47")),
+            &mut ctx,
+        )
+        .expect("scoped update claimed");
+    assert!(change.is_changed());
+    assert_eq!(change.field(), "game");
+    assert_eq!(change.previous_str(), Some("teen_patti"));
+    assert_eq!(change.as_str(), Some("ak47"));
+    assert!(modal.is_dirty());
+    assert_eq!(
+        *order.lock().unwrap(),
+        vec!["game:teen_patti->ak47", "any:game:true"]
+    );
+    assert_eq!(
+        ctx.take_field_writes(),
+        vec![("$modal:edit.match_id".to_owned(), json!(""))]
+    );
+
+    // 重复写入相同值时仍认领事件，但不触发变化回调。
+    order.lock().unwrap().clear();
+    let repeat = modal
+        .handle_event(
+            &update_event("field:$modal:edit.game", json!("ak47")),
+            &mut ctx,
+        )
+        .expect("repeat update still claimed");
+    assert!(!repeat.is_changed());
+    assert!(order.lock().unwrap().is_empty());
+
+    // 改回初始 game，但 match_id 已被清空，因此表单仍应保持未保存。
+    let revert_store = json!({"$modal:edit": {"game": "teen_patti", "match_id": ""}});
+    ctx.set_fields(Some((
+        Arc::new(revert_store),
+        Arc::new(RenderedCollections::new()),
+    )));
+    let reverted = modal
+        .handle_event(
+            &update_event("field:$modal:edit.game", json!("teen_patti")),
+            &mut ctx,
+        )
+        .expect("revert claimed");
+    assert!(reverted.is_changed());
+    assert!(modal.is_dirty());
+
+    modal.clear_watchers();
+    order.lock().unwrap().clear();
+    let after_clear = modal
+        .handle_event(
+            &update_event("field:$modal:edit.game", json!("rummy")),
+            &mut ctx,
+        )
+        .expect("claimed after clear");
+    assert!(after_clear.is_changed());
+    assert!(order.lock().unwrap().is_empty());
+}

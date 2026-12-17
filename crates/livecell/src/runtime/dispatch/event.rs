@@ -61,28 +61,19 @@ impl LivecellRuntime {
         for (operation_index, mut event) in operations.into_iter().enumerate() {
             let is_call = matches!(&event.operation, ComponentOperation::Call { .. });
             let target = event.target.clone();
-            let apply = {
-                let page = &mut *state;
-                let component = &page.component;
-                let load = || component.schema_state();
-                let base =
-                    crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
-                crate::store::apply_field_operation_capped(
-                    std::sync::Arc::make_mut(&mut page.field_store),
-                    &mut page.store_bytes,
-                    self.inner.config.max_field_store_bytes,
-                    &mut event,
-                    &base,
-                )
-            };
             // 超限写入在落地前就被拒；不能把它交给组件，否则同一条消息里的后续 operation 会基于一个客户端以为已写入的 store 继续跑。
-            let apply = match apply {
-                Ok(apply) => apply,
+            let applied = match super::field_writes::apply_operation(
+                state,
+                &mut event,
+                self.inner.config.max_field_store_bytes,
+            ) {
+                Ok(applied) => applied,
                 Err(limit) => {
                     error = Some(field_limit_error(limit, operation_index));
                     break;
                 }
             };
+            let apply = applied.apply;
             // Dropped 的写入依赖的组件条目已不匹配，store 未变，交给组件等于让它处理一条没有落地的更新。
             if matches!(
                 apply,
@@ -94,6 +85,7 @@ impl LivecellRuntime {
                 continue;
             }
             ctx.set_fields(Some((state.field_store.clone(), state.collections.clone())));
+            ctx.set_previous_field(applied.previous);
             let outcome = crate::live::within(
                 self.procedure_runner(),
                 viewer,
@@ -102,6 +94,7 @@ impl LivecellRuntime {
             .await;
             // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
             ctx.set_fields(None);
+            ctx.set_previous_field(None);
             let writes = ctx.take_field_writes();
             #[cfg(feature = "fly")]
             if let (Some(preserved), true) = (ctx.take_discard_form_values(), outcome.is_ok()) {

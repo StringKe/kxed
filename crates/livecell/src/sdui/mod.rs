@@ -196,7 +196,9 @@ pub use render::{
     push_assets, push_script, push_style, render_to_string, render_with_assets, stylesheet,
     AttrBagExt, SchemaRender,
 };
-pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};
+pub use resource::{
+    page_message, render_form, Dashboard, FieldChange, FormChangeCtx, FormState, ResourcePage,
+};
 pub use sanitize::sanitize_html;
 pub use schema::dehydrate::Value;
 pub use schema::{

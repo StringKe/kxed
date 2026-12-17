@@ -509,6 +509,25 @@ fn tax_id() -> TextInput {
 
 `FormState::scoped(modal_scope(key))` 捕获对应 Modal 字段（写错误渲染 `.kxed-modal-error` 并保留弹窗）。普通表单忽略 `$table`/`$modal`，`Table` 提供 `row_action`/`bulk_action` 与 `row_actions`/`bulk_actions`。
 
+### 服务端字段变化回调
+
+当普通表单（或 Modal 作用域表单）里的 `Select`、`Toggle`、`DateTimePicker`、集合控件或任意 `.live()` 字段改值时，runtime 在写入 `field_store` 前采样该路径的旧展示值，并将改值的 `$field.*` 调用统一提升为 `field:<path>` 更新送达组件。`FormState` 据此提供结构化的服务端变化回调（回调归当前 `FormState` 实例所有，随页面卸载、替换实例或 `clear_watchers()` 释放，重连恢复快照时不重放旧变化）：
+
+- **注册回调**：`FormState::on_change(field, |change, form| ..)`、`on_any_change(..)`、`watch(..)`、`watch_any(..)`。`FormChangeCtx` 提供与 `FormEffect` 同名的 `clear`、`clear_fields`、`set` 以及 `get`/`current`/`event`，写入在当前操作结束后立即落入 `field_store`，同消息里的后续操作与重渲染立即看到新值。
+- **事件派发**：`form.handle_event(&event, ctx) -> Option<FieldChange>` 认领字段更新、在 `change.is_changed()` 为真时按注册顺序执行已注册回调并返回变更快照（重复选同值不误触发），适合随后执行异步重算或 `form.clear_field`/`set_field`；不需要异步时可直接用 `form.apply_with(&event, ctx, |change, form| ..)` 就地清空依赖字段与组件查询结果。
+
+<!-- 不编译：示意自定义 LiveComponent 中使用 FormState 响应 Select.live 变化并清空依赖字段与旧查询结果 -->
+```rust,ignore
+if self.form.apply_with(&event, ctx, |change, form| {
+    if change.field() == "game" {
+        form.clear("match_id");
+        self.results.clear();
+    }
+}) {
+    return Ok(());
+}
+```
+
 ### 二态切换动作 ToggleAction
 
 `ToggleAction` 根据当前记录状态在开/关两态间切换外观、确认方式与提交值，实现 `SchemaComponent` 且可作为 `ActionTrigger::Toggle` 接入 `ActionSet`。
