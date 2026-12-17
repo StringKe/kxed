@@ -54,6 +54,8 @@
 | helm | 安装 Envoy Gateway 与 Traefik 控制器 | Helm 4（`brew install helm`） | 该步 FAIL |
 | openssl | 生成本地 Compose 与静态校验测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |
 
+编译缓存可选：`bash tools/kache-setup.sh` 装 kache 2.5.1 并设为用户级 `rustc-wrapper`，本机各 worktree 互相复用编译产物；1Password 里读得到 R2 凭据时，再与其他开发者和 CI 共用 R2 远端，读不到只用本地缓存。临时绕开用 `KACHE_DISABLED=1`。CI 只有 push 到 `main` 的任务写远端，PR 只读。
+
 ## 本地门禁
 
 首次检出先运行 `cargo xtask hooks install` 启用 `.githooks/`（提交前检查暂存区格式，推 `main` 前执行 `cargo xtask ci-fast`）。日常推送 `main` 前执行 `cargo xtask ci-fast` 与受影响模块测试；完整发版前门禁执行 `cargo xtask gate`。两者均支持 `--list`、`--only <step>` 与 `--from <step>` 续跑。
