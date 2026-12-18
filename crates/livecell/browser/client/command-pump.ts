@@ -182,6 +182,7 @@ export class CommandPump {
   retryBusy(id: string | undefined) {
     const active = this.commands.active()
     if (active?.eventId !== id) return false
+    if (!active) throw new TypeError("Cannot read properties of null (reading 'transport')")
     if (active.transport !== 'websocket') return true
     const wait = rejectionRetryDelay(active.busyRetries++, 0, Math.random)
     const left = this.deadline.remaining(active, 1)

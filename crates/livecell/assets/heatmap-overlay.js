@@ -201,7 +201,7 @@
       var height = Math.max(1, Number(p.viewportHeight) || 720);
       controls.hidden = p.showControls === false;
       // 服务端的透明度只是初始值；之后每次数据更新都重置会覆盖用户拖动过的滑条。
-      if (!state.opacitySeeded && typeof p.opacity === "number") state.opacitySeeded = true, state.opacity = Math.round(clamp(p.opacity, 0.1, 1) * 100);
+      if (!state.opacitySeeded && typeof p.opacity === "number") { state.opacitySeeded = true; state.opacity = Math.round(clamp(p.opacity, 0.1, 1) * 100); }
       syncBackdrop();
       canvas.width = width;
       canvas.height = height;
@@ -237,7 +237,7 @@
       opacityTrack.focus();
       var pointerId = event.pointerId;
       if (typeof opacityTrack.setPointerCapture === "function" && pointerId !== undefined) {
-        try { opacityTrack.setPointerCapture(pointerId); } catch (_) {}
+        try { opacityTrack.setPointerCapture(pointerId); } catch {}
       }
       setOpacityFromClientX(event.clientX);
       var move = function (e) { setOpacityFromClientX(e.clientX); };
@@ -250,7 +250,7 @@
         for (var i = 0; i < endEvents.length; i++) window.removeEventListener(endEvents[i], cleanup);
         opacityTrack.removeEventListener("lostpointercapture", cleanup);
         if (typeof opacityTrack.releasePointerCapture === "function" && pointerId !== undefined) {
-          try { opacityTrack.releasePointerCapture(pointerId); } catch (_) {}
+          try { opacityTrack.releasePointerCapture(pointerId); } catch {}
         }
         if (state.activeDragCleanup === cleanup) state.activeDragCleanup = null;
       };

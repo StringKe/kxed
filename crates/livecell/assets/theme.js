@@ -3,11 +3,11 @@
   var mode = 'light'
   try {
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) mode = 'dark'
-  } catch (error) {}
+  } catch {}
   try {
     var stored = window.localStorage.getItem('kxed-theme')
     if (stored === 'light' || stored === 'dark') mode = stored
-  } catch (error) {}
+  } catch {}
   root.setAttribute('data-kxed-theme', mode)
   document.addEventListener('click', function (event) {
     var target = event.target

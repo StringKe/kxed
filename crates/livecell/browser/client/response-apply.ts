@@ -90,7 +90,8 @@ export class ResponseApply {
     }
     // WebSocket 上的认证失效回执随后就是关闭帧：按 401 收口，不能当作断线重连；回显的 event_id 可能已经结算。
     if (code === UNAUTHORIZED && response.page === this.state.page) {
-      if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
+      // code 等于常量说明 response.error 存在。
+      if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error!, response.returns, response.revision), false)
       this.recover('reauthenticate')
       return
     }
@@ -105,7 +106,7 @@ export class ResponseApply {
     // 推送通道落后：错过的推送无法补发，在途命令的结果也不再可靠，整页重挂取回一致状态。
     if (code === TOPIC_LAGGED) {
       void this.remount.request()
-      this.failInflight(command, new KxedCommandError(response.error, response.returns, response.revision))
+      this.failInflight(command, new KxedCommandError(response.error!, response.returns, response.revision))
       return
     }
     if (response.event_id && !connecting && !command) {
@@ -131,7 +132,7 @@ export class ResponseApply {
     // recovery 关闭时服务端对死 page 的 connect 或转发命令回 page_gone：不能完成握手，也没有重挂可走。
     if (code === PAGE_GONE) {
       if (connecting && this.pump.inFlightOverHttp()) return
-      if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
+      if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error!, response.returns, response.revision), false)
       this.recover('expired')
       return
     }

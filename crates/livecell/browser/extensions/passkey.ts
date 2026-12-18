@@ -20,7 +20,8 @@ function queryInput(trigger: Element, attrName: string, fallbackSelectors: strin
   const direct = selector ? document.querySelector(selector) : null
   if (direct && 'value' in direct) return direct as HTMLInputElement
   const form = trigger.closest?.('form')
-  for (const fallback of form ? fallbackSelectors : []) {
+  if (!form) return null
+  for (const fallback of fallbackSelectors) {
     const found = form.querySelector(fallback)
     if (found && 'value' in found) return found as HTMLInputElement
   }

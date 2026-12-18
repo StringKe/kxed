@@ -73,7 +73,7 @@ export class KxedRequests implements KxedRequestBrowser {
     this.uploads?.stop()
   }
 
-  private async uploadOnce(field: string, files: FileList | readonly File[], options: KxedUploadOptions, allowRetry: boolean) {
+  private async uploadOnce(field: string, files: FileList | readonly File[], options: KxedUploadOptions, allowRetry: boolean): Promise<KxedResult> {
     if (!field) throw new Error('Livecell upload field is required')
     if (options.append && !field.startsWith(FIELD_PREFIX)) throw new Error('Livecell append upload requires a field: target')
     const selected = Array.from(files)

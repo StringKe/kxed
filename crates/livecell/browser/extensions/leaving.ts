@@ -25,7 +25,7 @@ function keysIn(html: string) {
 
 // 放回时接在前面最近一个仍在或同样离场的兄弟之后，前面没有时放在父元素最前：
 // 同一次 morph 里新插到它原位置的通知排在它后面，连续离场的几条保持原顺序。
-function anchor(node: Element, kept: Set<string>, held: Set<Element>) {
+function anchor(node: Element, kept: ReadonlySet<string | null>, held: Set<Element>) {
   for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
     if (held.has(sibling) || kept.has(sibling.getAttribute('data-livecell-key'))) return sibling
   }
@@ -67,7 +67,7 @@ export function holdLeaving(target: string, element: Element, html: string): () 
   const candidates = Array.from(element.querySelectorAll<HTMLElement>(LEAVING))
   const owned = Array.from(element.querySelectorAll<HTMLElement>(RUNTIME))
   if (candidates.length === 0 && owned.length === 0) return () => {}
-  const kept = keysIn(html)
+  const kept: ReadonlySet<string | null> = keysIn(html)
   const held: Held[] = []
   const holding = new Set<Element>()
   for (const node of candidates) {

@@ -21,7 +21,10 @@ export default defineConfig({
     ignorePatterns: ['assets/**', 'node_modules/**', '**/*.md'],
   },
   lint: {
-    ignorePatterns: ['assets/**', 'node_modules/**'],
+    // assets 里只有 echarts-driver.js、heatmap-overlay.js、theme.js 是手写源码，其余为打包产物与 vendor。
+    ignorePatterns: ['assets/runtime.js', 'assets/kxed-*.js', 'assets/vendor/**', 'assets/*.css', 'assets/*.map', 'node_modules/**'],
+    // typeCheck 按 tsconfig.json（strict）检查 browser/**/*.ts，需与 typeAware 同时开启。
+    options: { typeAware: true, typeCheck: true },
     // Alpine 调方法时把 this 绑到求值元素的合并作用域，嵌套组件的同名状态会遮住本组件；组件在 init 里记下自己根元素上的 this，后续方法都经它读写。
     overrides: [{ files: ['browser/components/**'], rules: { 'typescript/no-this-alias': 'off' } }],
   },
