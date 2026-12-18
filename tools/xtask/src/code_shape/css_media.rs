@@ -42,8 +42,8 @@ fn media_problems(code: &str) -> Vec<String> {
             problems.push(format!(
                 "@media uses `{inner}`; write `(width < 48rem)` or `(width >= 48rem)`"
             ));
-        } else if inner.starts_with("width") {
-            let mut parts = inner["width".len()..].split_whitespace();
+        } else if let Some(rest) = inner.strip_prefix("width") {
+            let mut parts = rest.split_whitespace();
             let (operator, value) = (parts.next(), parts.next());
             let valid = matches!(operator, Some("<" | ">="))
                 && value.is_some_and(|value| BREAKPOINTS.contains(&value))
