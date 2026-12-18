@@ -3,10 +3,10 @@ mod list;
 
 use super::command_service as service;
 use crate::task::{TaskId, TaskPlugin};
-#[cfg(test)]
-pub(super) use cancel::count_pending_matches;
 #[cfg(all(test, feature = "task-sqlite"))]
-pub(super) use cancel::{cancel_foreign, pending_name_known, pending_outcome, preview_cancel};
+pub(super) use cancel::{
+    cancel_foreign, count_pending_matches, pending_name_known, pending_outcome, preview_cancel,
+};
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
 #[cfg(all(test, feature = "task-sqlite"))]
