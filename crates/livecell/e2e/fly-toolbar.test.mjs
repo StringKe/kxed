@@ -85,4 +85,20 @@ describe('fly-tenant list toolbar with a bar filter', () => {
       await close()
     }
   })
+
+  // 判定贴着临界宽度时也不能错：没写 stack 的宽度上，字段、按钮组和右侧区必须真的和搜索框同一行。
+  test('every width either stays on one line or stacks, never wraps on its own', async () => {
+    const { page, close } = await ordersAt(1440)
+    try {
+      for (let width = 1440; width >= 640; width -= 6) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        const boxes = await toolbarBoxes(page)
+        if (boxes.mode === 'stack') continue
+        for (const name of ['lastField', 'actions', 'options']) assert.equal(boxes[name].top, boxes.search.top, `${width}px: ${name} wrapped without stacking: ${JSON.stringify(boxes)}`)
+      }
+    } finally {
+      await close()
+    }
+  })
 })

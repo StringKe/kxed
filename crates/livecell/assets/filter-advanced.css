@@ -44,6 +44,8 @@
 .kxed-table-toolbar[data-kxed-toolbar="measure"],
 .kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter) { flex-wrap: nowrap; }
 .kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter, .kxed-bar-filter-fields > .kxed-field) { flex: none; }
+/* 搜索框的内容宽度比它在 tables.css 里的 flex-basis 14rem 窄，量的时候按 basis 计，否则差十来像素会误判为放得下。 */
+.kxed-table-toolbar[data-kxed-toolbar="measure"] .kxed-table-search { min-width: 14rem; }
 
 .kxed-bar-filter-actions { display: flex; flex-wrap: wrap; align-items: center; flex: none; gap: var(--kxed-space-2); }
 .kxed-bar-filter-advanced-trigger,
