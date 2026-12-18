@@ -90,6 +90,7 @@ sdui-record-error-pagination-mode = This list could not be loaded; contact your 
 sdui-record-error-unconfirmed = The operation may have taken effect. Check the result before retrying.
 sdui-record-error-unavailable = This list is temporarily unavailable. Please try again later.
 sdui-record-error-forbidden = You do not have permission to view this list.
+sdui-record-error-filter-expired = The active filter snapshot has expired; please run the filter again
 sdui-pagination-first = First page
 sdui-pagination-previous = Previous page
 sdui-pagination-next = Next page

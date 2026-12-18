@@ -89,7 +89,7 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     pub(super) async fn refresh_header_widgets(&mut self, viewer: &Viewer) {
-        if self.error.is_some() || self.trash {
+        if self.error.is_some() || self.trash || self.table.has_missing_filter_ref() {
             self.header_widgets.clear();
             return;
         }
@@ -102,7 +102,7 @@ impl<R: ResourceContract> ListPage<R> {
         &'a self,
         ctx: RenderCtx<'a>,
     ) -> Option<impl kxed_view::View + 'a> {
-        if self.error.is_some() || self.trash {
+        if self.error.is_some() || self.trash || self.table.has_missing_filter_ref() {
             return None;
         }
         let widgets = self

@@ -90,6 +90,7 @@ sdui-record-error-pagination-mode = 列表无法加载，请联系管理员处�
 sdui-record-error-unconfirmed = 操作可能已经生效，请先核对结果再决定是否重试
 sdui-record-error-unavailable = 列表暂时无法加载，请稍后重试
 sdui-record-error-forbidden = 你没有查看此列表的权限
+sdui-record-error-filter-expired = 筛选条件已过期，请重新筛选
 sdui-pagination-first = 第一页
 sdui-pagination-previous = 上一页
 sdui-pagination-next = 下一页

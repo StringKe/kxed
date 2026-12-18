@@ -15,6 +15,8 @@ mod query;
 mod tests;
 #[cfg(test)]
 mod tests_async_options;
+#[cfg(test)]
+mod tests_filter_ref;
 mod transfer;
 mod trash;
 
@@ -200,6 +202,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let runner = runner_of(ctx.procedures());
         let table_def = self.resource.table_for(&self.table);
         let query = self.table.source_query();
+        let missing_filter_ref = self.table.has_missing_filter_ref();
         let resource = self.resource.as_ref();
         let language = &self.language;
         let trash = self.trash;
@@ -226,7 +229,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         };
         let load_filters = table_def.load_async_filter_options(viewer, &query, language, false);
         let load_widgets = async {
-            if trash {
+            if trash || missing_filter_ref {
                 header_widgets.clear();
             } else {
                 header_widgets.refresh(resource, viewer, &query).await;

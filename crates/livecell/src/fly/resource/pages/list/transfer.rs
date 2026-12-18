@@ -59,6 +59,12 @@ impl<R: ResourceContract> ListPage<R> {
         if kind == ActionKind::Import {
             return Ok(self.routes.import());
         }
+        if self.table.has_missing_filter_ref() {
+            return Err(ResourceError::builtin(
+                ResourceErrorKind::Invalid,
+                "fly-export-filter-expired",
+            ));
+        }
         if self
             .table
             .snapshot()

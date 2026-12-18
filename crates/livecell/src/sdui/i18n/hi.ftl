@@ -90,6 +90,7 @@ sdui-record-error-pagination-mode = यह सूची लोड नहीं �
 sdui-record-error-unconfirmed = यह कार्रवाई शायद लागू हो गई है। फिर से प्रयास करने से पहले परिणाम जाँचें।
 sdui-record-error-unavailable = यह सूची अस्थायी रूप से उपलब्ध नहीं है। कृपया बाद में पुनः प्रयास करें।
 sdui-record-error-forbidden = आपको यह सूची देखने की अनुमति नहीं है।
+sdui-record-error-filter-expired = फ़िल्टर शर्तें समाप्त हो गई हैं; कृपया फिर से फ़िल्टर करें
 sdui-pagination-first = पहला पेज
 sdui-pagination-previous = पिछला पेज
 sdui-pagination-next = अगला पेज

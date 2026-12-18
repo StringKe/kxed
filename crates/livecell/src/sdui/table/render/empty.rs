@@ -8,12 +8,14 @@ use crate::sdui::{
     escape_attr_into, is_safe_url, render_with_assets, AttrBag, AttrBagExt, Button, RenderSink,
 };
 
-/// 临时失败带重试按钮，按原查询重新取数；永久失败（坏游标、非法筛选）重试只会得到同样结果，只留文案。
+/// 临时失败带重试按钮，按原查询重新取数；永久失败（坏游标、非法筛选）重试只会得到同样结果，只留文案；
+/// 筛选快照过期时附带重置筛选链接，避免用户停在死胡同。
 pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool, sink: &mut RenderSink<'_>) {
     let class = ElementKind::TABLE_ERROR.default_classes();
     let colspan = frame.span().to_string();
     let colspan_ref = colspan.as_str();
     let actions_class = ElementKind::TABLE_STATE_ACTIONS.default_classes();
+    let show_reset = !retryable && frame.state.has_missing_filter_ref();
     line("error", sink, |s| {
         let retry_view = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
             let retry = Button::make(frame.ctx.sdui("sdui-retry"))
@@ -22,11 +24,25 @@ pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool, sink: &mu
             retry.render_with_context(&frame.ctx, inner);
         });
         let retry_ref = &retry_view;
+        let reset_view = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
+            let reset_attrs = AttrBag::new()
+                .class(ElementKind::BUTTON.default_classes())
+                .class(crate::sdui::schema::Variant::Default.class())
+                .attr("href", frame.state.clear_all_filters_url())
+                .data("livecell-navigate", "");
+            let reset_text = frame.ctx.sdui("sdui-table-reset-filters");
+            inner.render(crate::view! {
+                <a ..&reset_attrs>{&reset_text}</a>
+            });
+        });
+        let reset_ref = &reset_view;
         s.render(crate::view! {
             <td class={class} colspan={colspan_ref}>
                 <div role="alert">{message}</div>
                 @if retryable {
                     <div class={actions_class}>{retry_ref}</div>
+                } else if show_reset {
+                    <div class={actions_class}>{reset_ref}</div>
                 }
             </td>
         });

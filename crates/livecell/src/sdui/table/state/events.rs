@@ -43,6 +43,7 @@ impl TableState {
             return TableEvent::Reload;
         }
         let before = self.query.clone();
+        let was_missing_ref = self.missing_filter_ref;
         let applied = match &event.operation {
             ComponentOperation::Update { value } => self
                 .event_key(&event.target)
@@ -55,7 +56,8 @@ impl TableState {
         if !applied {
             return TableEvent::Ignored;
         }
-        if self.query.has_same_data(&before) {
+        let recovered_missing_ref = was_missing_ref && !self.missing_filter_ref;
+        if self.query.has_same_data(&before) && !recovered_missing_ref {
             return TableEvent::Unchanged;
         }
         if self.deselect_on_reload {
@@ -102,6 +104,7 @@ impl TableState {
         }
         if let Some(name) = key.strip_prefix(FILTER_PREFIX) {
             if self.capabilities().allows_filter(name) {
+                self.missing_filter_ref = false;
                 let coerced = self.filter_value(name, value);
                 self.query.set_filter(name, coerced);
             }
@@ -109,6 +112,7 @@ impl TableState {
         }
         if let Some(column) = key.strip_prefix(SEARCH_PREFIX) {
             if self.capabilities().allows_column_search(column) {
+                self.missing_filter_ref = false;
                 self.query.set_column_search(column, text(value));
             }
             return true;
@@ -122,6 +126,7 @@ impl TableState {
                 .query
                 .set_per_page(unsigned(value).unwrap_or(DEFAULT_PER_PAGE)),
             KEY_SEARCH if self.capabilities().allows_global_search() => {
+                self.missing_filter_ref = false;
                 self.query.set_search(text(value))
             }
             KEY_SEARCH => {}
@@ -134,6 +139,7 @@ impl TableState {
                 let allowed =
                     tab.is_empty() || self.capabilities().allows_tab_in(&tab, &self.defaults);
                 if allowed {
+                    self.missing_filter_ref = false;
                     let mut query = std::mem::take(&mut self.query);
                     self.switch_tab(&mut query, (!tab.is_empty()).then_some(tab));
                     self.query = query;

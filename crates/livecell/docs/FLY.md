@@ -749,7 +749,7 @@ flowchart LR
   - 带查询条件的列表会经 `ResourceRoutes::append_return_to` 把列表地址传给子页（详情进编辑另带 `from=view`），取消、删除或 `AfterCreate::Index` 经 `ResourceRoutes::return_to(query)` 安全跳回原列表（限本资源路径、`<= 2048` 字节）。
 - **列表声明白名单、全局默认筛选布局与树形表格**
   - `PanelDefaults::new().filters_layout(FiltersLayout::Query | Bar)` 可为整套后台面板设定默认列表筛选布局；资源自身用 `Table::filters_layout` 或带排布（`.bar()`、`.query()`、`.light()`、`.panel()`）的 `FilterBar` 显式指定时优先生效，没写排布的 `FilterBar` 跟随面板默认值（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
-  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（含 `AdvancedSearch` 中的所有子筛选与 `off_url` 标记，自定义筛选用 `CustomFilter`）及分组列，并绑定 `viewer_scope` 以隔离 `<表>_fref` 非 URL 筛选快照；未声明参数一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。导出路由若检测到 `TableState::has_missing_filter_ref()`（`fref` 过期或跨用户），直接以 `fly-export-filter-expired` 拒绝，绝不退化为全表导出。
+  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（含 `AdvancedSearch` 中的所有子筛选与 `off_url` 标记，自定义筛选用 `CustomFilter`）及分组列，并绑定 `viewer_scope` 以隔离 `<表>_fref` 非 URL 筛选快照；未声明参数一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。`TableState` 与 `ListPage` 检测到 `TableState::has_missing_filter_ref()`（`fref` 过期、切换实例槽位或跨用户）时默认 fail-closed：列表直接渲染 `sdui-record-error-filter-expired` 错误与重置链接且不调 `list` / 页头汇总，列表导出动作与导出路由均以 `fly-export-filter-expired` 拒绝，绝不退化为未筛选列表或全表导出。
   - `table_defaults()` 中未登记筛选器的条件作为不可篡改的服务端固定范围。
   - 每次表格查询变化均写回 URL 并重新 `mount` 整页（参考吞吐见 [BENCH 第 3.9 节](../../../benchmark/docs/BENCH.md#39-性能面)）。
   - 覆写 `ResourceContract::tree_parent()` 后切换为 `TableQuery::with_tree(parent)` 树形表格（根节点标 `Record::with_lazy_children` 并实现 `RecordSource::children`，或小数据用 `tree_records`。内置 `SeaOrmStore` 不含 `children`，需自定义服务）。

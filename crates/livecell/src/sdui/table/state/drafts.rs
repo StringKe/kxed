@@ -90,6 +90,7 @@ impl TableState {
 
     /// 把全部草稿并进查询。取值按 `defaults` 的形状回解，与控件直接写 `f_<键>` 得到同一种 JSON。
     pub fn submit_filters(&mut self) {
+        self.missing_filter_ref = false;
         for (name, value) in std::mem::take(&mut self.drafts) {
             let coerced = self.filter_value(&name, &value);
             self.query.set_filter(name.clone(), coerced);
@@ -106,6 +107,7 @@ impl TableState {
 
     /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值（包含查询卡片首格搜索词），排序恢复默认，分页回到起点。
     pub fn reset_filters(&mut self) {
+        self.missing_filter_ref = false;
         for name in std::mem::take(&mut self.drafts).into_keys() {
             self.forget_draft(&name);
         }

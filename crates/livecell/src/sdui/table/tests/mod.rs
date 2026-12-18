@@ -11,6 +11,7 @@ mod filter_bar;
 mod filter_custom;
 mod filter_keys;
 mod filter_layout;
+mod filter_ref;
 mod filter_standalone;
 mod grid;
 mod hooks;

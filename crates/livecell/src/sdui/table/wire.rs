@@ -203,7 +203,11 @@ impl TableState {
     }
 
     /// 把当前查询写回浏览器地址。产品在事件被本表接下之后调用它，排序、页码、筛选与列可见性因此进入 URL，浏览器回退与换进程重挂都能重建出同一页。
+    /// 若当前处于筛选快照缺失的 fail-closed 状态，不覆盖地址栏，避免静默剥离过期的 `<表>_fref`。
     pub fn sync_url(&self, ctx: &mut EventCtx<'_>) {
+        if self.has_missing_filter_ref() {
+            return;
+        }
         ctx.navigate(self.url_for(self.query()));
     }
 }

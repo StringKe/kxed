@@ -33,7 +33,14 @@ impl LoadStatus {
 impl TableState {
     /// 临时失败保留快照供重试；永久失败不能继续展示数据或保留选择集。
     /// 交给数据源的查询带着能力声明，数据源据此只在声明过的路径上筛选、搜索与排序。页码超出总页数时回到最后一页再取一次。
+    /// URL 携带的 `<表>_fref` 筛选快照缺失或跨用户时直接 fail-closed，绝不向数据源发起未筛选查询。
     pub async fn load(&mut self) {
+        if self.missing_filter_ref {
+            self.fail(RecordError::builtin_permanent(
+                "sdui-record-error-filter-expired",
+            ));
+            return;
+        }
         self.fetch().await;
         if let Some(last) = self.overflowed_last_page() {
             self.query.set_page(last);

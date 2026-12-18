@@ -229,11 +229,13 @@ impl TableState {
     }
 
     /// 从 URL query string 重建查询。首次 mount、Navigate 与 Remount 都走这条路径，表格状态因此不依赖任何进程内残留。
+    /// 若 URL 显式携带的 `<表>_fref` 快照已过期或不属于当前用户，立即置为永久错误并清空旧快照，避免退化为未筛选列表。
     pub fn read_query_string(&mut self, query: Option<&str>) {
         self.location_query = query
             .unwrap_or_default()
             .trim_start_matches('?')
             .to_string();
+        let was_missing = self.missing_filter_ref;
         let (decoded, missing_ref) = self
             .url
             .decode_checked(&self.location_query, &self.defaults);
@@ -243,6 +245,13 @@ impl TableState {
         self.drafts.clear();
         self.draft_search = None;
         self.composite_dims.clear();
+        if missing_ref {
+            self.fail(super::records::RecordError::builtin_permanent(
+                "sdui-record-error-filter-expired",
+            ));
+        } else if was_missing {
+            self.status = LoadStatus::Idle;
+        }
     }
 
     /// 同时记住当前路径，分页与排序链接据此拼出完整 href。

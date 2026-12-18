@@ -1050,6 +1050,12 @@
 
 ### 修复
 
+#### 表格与后台筛选
+
+- **非 URL 筛选快照（`<表>_fref`）过期、切槽位或跨用户时，列表与导出默认 fail-closed（`kxed-livecell`：`sdui`、`fly`）**。
+  - 原先只有 Fly 通用导出路由检查 `TableState::has_missing_filter_ref()`，列表翻页或重挂时缺少快照会静默丢失 `BatchTextFilter` 等非 URL 条件并返回未筛选全量数据，列表页导出按钮也会生成不带 `fref` 的导出链接。
+  - 现在 `TableState::read_query_string` 与 `TableState::load` 在 `missing_filter_ref` 为真时直接置为永久错误 `sdui-record-error-filter-expired`（清空快照与选择集、跳过数据源取数，并在表体提供重置筛选链接）；`ListPage` 同步跳过页头统计汇总并在导出动作入口拒绝 `fly-export-filter-expired`。用户重置或重新提交筛选后立即清除过期标记并恢复正常查询。
+
 #### 授权、身份与集群恢复
 
 - **总台换库重建后，子站重新识别授权来源**。Hub 将 `authority_id` 持久化到内存、SQL 或 Redis 存储，SQL 为存量 `kxed_auth_sync_state` 补列。Spoke 同时比较来源和 `revision`。换来源时即使修订号相同或更低也会先取全量快照再原子替换。同一来源拒绝倒退。旧镜像首次收到来源标识时先记录，保留现有数据。
