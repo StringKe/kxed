@@ -122,7 +122,6 @@ async fn concurrent_revocations_never_replace_an_accepted_sequence() -> Result<(
                 sequence,
                 revoked_keys: vec![key.into()],
                 revoked_packages: Vec::new(),
-                signature: None,
                 updated_at_ms: sequence as i64,
             });
             let outcomes = tokio::join!(
