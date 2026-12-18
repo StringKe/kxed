@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
-const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-view', 'layouts', 'widget'].map((name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')).join('\n')
+const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-view', 'layouts', 'widget', 'app-switcher'].map((name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')).join('\n')
 let browser
 
 beforeAll(async () => {
@@ -55,6 +55,23 @@ test('固定列数仪表盘跨断点缩放时，卡片实际跨度不超过当�
         assert.ok(Math.abs(box.item - expected) < 1, label)
       }
     }
+  })
+})
+
+test('应用切换面板和仪表盘在同一宽度结束窄屏布局', async () => {
+  const body = `<div class="kxed-fly"><div class="kxed-fly-app-switcher-panel"></div>
+    <div class="kxed-widgets" data-kxed-columns="true"
+      style="--kxed-widgets-cols:1;--kxed-widgets-cols-sm:2;--kxed-widgets-cols-md:3;--kxed-widgets-cols-lg:4"></div></div>`
+  await measure(body, async (page) => {
+    const actual = []
+    for (const width of [767, 768, 769, 768, 767]) {
+      await page.setViewportSize({ width, height: 800 })
+      actual.push(await page.evaluate(() => [
+        getComputedStyle(document.querySelector('.kxed-fly-app-switcher-panel')).position,
+        getComputedStyle(document.querySelector('.kxed-widgets')).gridTemplateColumns.split(' ').length,
+      ]))
+    }
+    assert.deepEqual(actual, [['static', 1], ['fixed', 2], ['fixed', 2], ['fixed', 2], ['static', 1]])
   })
 })
 

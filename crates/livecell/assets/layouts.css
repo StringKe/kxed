@@ -1,4 +1,4 @@
-/* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与 slots.css 里；这里只写 Group 与 Stack、分节与分组的紧凑形态、<details> 折叠壳与熔接控件组的控件层选择器。页签在 tabs.css，向导在 wizard.css。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
+/* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与 slots.css 里；这里只写 Group 与 Stack、分节与分组的紧凑形态、<details> 折叠壳与熔接控件组的控件层选择器。页签在 tabs.css，向导在 wizard.css。断点沿用 layout.css。 */
 
 /* Group 与 Stack 照 Mantine 的 Group.module.css 与 Stack.module.css；偏离默认的取值由服务端写成 inline 变量。 */
 .kxed-group {
