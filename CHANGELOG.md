@@ -196,6 +196,8 @@
 
 #### 事件、投递与后台调度
 
+- **TiDB 并发补建任务索引**。多个实例同时启动，遇到另一个实例正在建索引时，等目标表上的索引可见再校验。若并发 DDL 改变了表结构，先查目录，仍缺失时再试。
+
 - **双进程作业示例可按默认命令启动**。[集群示例](examples/procedure-cluster/README.md)现在直接启用 `task-sqlite`，单独构建时也能用 SQLite 共享任务记录。
 
 - **DomainEvents 只读历史对账查询 API、在线历史索引迁移与重试退避覆写（`kxed-plugins`、`kxed`：`domain-events`）**。

@@ -26,7 +26,8 @@ pub(super) async fn add(
             row.try_get("", "index_name").map_err(unavailable)?,
         ));
     }
-    let options = if driver.dialect().audit == SqlDialect::TiDb {
+    let tidb = driver.dialect().audit == SqlDialect::TiDb;
+    let options = if tidb {
         ""
     } else {
         " ALGORITHM=INPLACE LOCK=NONE"
@@ -40,24 +41,64 @@ pub(super) async fn add(
             "CREATE {unique}INDEX {} ON {table} ({}){options}",
             index.name, index.columns
         );
-        if let Err(error) = database.execute_unprepared(&sql).await {
-            if !duplicate_index(&error) {
-                return Err(unavailable(error));
+        let Err(error) = database.execute_unprepared(&sql).await else {
+            continue;
+        };
+        match (tidb, mysql_number(&error)) {
+            (false, Some(1061)) => continue,
+            (true, Some(1061 | 8028)) => {
+                ensure_visible(database, table, &index.name, &sql, error).await?;
             }
+            _ => return Err(unavailable(error)),
         }
     }
     Ok(())
 }
 
-/// 同时启动的另一个实例已经建好同名索引，随后还要按目录复核。
-fn duplicate_index(error: &DbErr) -> bool {
+/// TiDB 的 1061 也可能表示后台 DDL 尚未结束。8028 表示并发 DDL 改变了元数据。
+async fn ensure_visible(
+    database: &impl ConnectionTrait,
+    table: &str,
+    index: &str,
+    sql: &str,
+    mut error: DbErr,
+) -> Result<(), TaskStoreError> {
+    let probe = Statement::from_sql_and_values(
+        DbBackend::MySql,
+        "SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ? LIMIT 1",
+        [table.into(), index.into()],
+    );
+    let budget = super::super::SqlTaskStoreConfig::default().startup_timeout;
+    tokio::time::timeout(budget, async {
+        while database
+            .query_one_raw(probe.clone())
+            .await
+            .map_err(unavailable)?
+            .is_none()
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            if mysql_number(&error) == Some(8028) {
+                match database.execute_unprepared(sql).await {
+                    Ok(_) => break,
+                    Err(next) if matches!(mysql_number(&next), Some(1061 | 8028)) => error = next,
+                    Err(next) => return Err(unavailable(next)),
+                }
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(unavailable)?
+}
+
+fn mysql_number(error: &DbErr) -> Option<u16> {
     let (DbErr::Exec(RuntimeErr::SqlxError(error)) | DbErr::Query(RuntimeErr::SqlxError(error))) =
         error
     else {
-        return false;
+        return None;
     };
     error
         .as_database_error()
         .and_then(|error| error.try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>())
-        .is_some_and(|error| error.number() == 1061)
+        .map(|error| error.number())
 }

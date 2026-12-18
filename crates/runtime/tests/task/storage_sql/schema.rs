@@ -52,17 +52,18 @@ async fn concurrent_startups_restore_missing_indexes_under_each_prefix() {
             database.execute_unprepared(&drop_index).await.unwrap();
             let probe = || database.query_one_raw(Statement::from_string(backend, lookup.clone()));
             assert!(probe().await.unwrap().is_none(), "{name}");
-            let (a, b) = tokio::join!(
+            let (a, b, c) = tokio::join!(
+                SqlTaskStore::connect(&config),
                 SqlTaskStore::connect(&config),
                 SqlTaskStore::connect(&config)
             );
-            for result in [a, b] {
+            for result in [a, b, c] {
                 let store = result.unwrap_or_else(|err| panic!("{name}: {err:?}"));
+                assert!(probe().await.unwrap().is_some(), "{name}");
                 let restored = store.get(task.id).await.unwrap().unwrap();
                 assert_eq!(restored.admission.input, task.input);
                 store.close().await.unwrap();
             }
-            assert!(probe().await.unwrap().is_some(), "{name}");
         }
     }
     database.close().await.unwrap();
