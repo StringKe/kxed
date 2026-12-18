@@ -168,10 +168,9 @@ impl Plugin for NshPlugin {
         dependencies.provide_capability::<NshCapability>();
         if self.shared_delivery {
             dependencies.require_capability::<DeliveryCapability>();
-            return;
         }
         #[cfg(feature = "nsh-sql")]
-        if self.use_sql_store && self.store.is_none() {
+        if !self.shared_delivery && self.use_sql_store && self.store.is_none() {
             dependencies.require_capability::<crate::seaorm::DatabaseCapability>();
             #[cfg(feature = "seaorm-migration")]
             {

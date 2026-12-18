@@ -1,8 +1,9 @@
-use super::NshStore;
+use super::{NshStore, NshStoreFuture};
 use crate::delivery::{
     BundleRelease, DeliveryError, DeliveryStore, DeliveryStoreFuture, PackRelease, RevocationList,
     RuntimeRelease,
 };
+use crate::nsh::{NshAppRelease, NshError, NshPackageRecord, NshRevocationList};
 use bytes::Bytes;
 use std::sync::Arc;
 
@@ -185,3 +186,132 @@ impl DeliveryStore for NshToDeliveryStoreAdapter {
         Box::pin(async move { Ok(None) })
     }
 }
+
+struct DeliveryToNshStoreAdapter {
+    inner: Arc<dyn DeliveryStore>,
+}
+
+pub(in crate::nsh) fn wrap_delivery_store(inner: Arc<dyn DeliveryStore>) -> Arc<dyn NshStore> {
+    Arc::new(DeliveryToNshStoreAdapter { inner })
+}
+
+macro_rules! delegate_delivery {
+    ($store:ty) => {
+        impl NshStore for $store {
+            fn put_package(&self, record: NshPackageRecord) -> NshStoreFuture<'_, ()> {
+                Box::pin(async move {
+                    self.inner
+                        .put_bundle(record.into())
+                        .await
+                        .map_err(NshError::from)
+                })
+            }
+
+            fn latest_package<'a>(
+                &'a self,
+                app_id: &'a str,
+                channel: &'a str,
+            ) -> NshStoreFuture<'a, Option<NshPackageRecord>> {
+                Box::pin(async move {
+                    Ok(self
+                        .inner
+                        .latest_bundle(app_id, channel)
+                        .await?
+                        .map(NshPackageRecord::from))
+                })
+            }
+
+            fn list_packages<'a>(
+                &'a self,
+                app_id: &'a str,
+                channel: &'a str,
+                limit: usize,
+            ) -> NshStoreFuture<'a, Vec<NshPackageRecord>> {
+                Box::pin(async move {
+                    let rows = self.inner.list_bundles(app_id, channel, limit).await?;
+                    Ok(rows.into_iter().map(NshPackageRecord::from).collect())
+                })
+            }
+
+            fn put_app_release(&self, release: NshAppRelease) -> NshStoreFuture<'_, ()> {
+                Box::pin(async move {
+                    self.inner
+                        .put_runtime_release(release.into())
+                        .await
+                        .map_err(NshError::from)
+                })
+            }
+
+            fn latest_app_release<'a>(
+                &'a self,
+                app_id: &'a str,
+                channel: &'a str,
+            ) -> NshStoreFuture<'a, Option<NshAppRelease>> {
+                Box::pin(async move {
+                    Ok(self
+                        .inner
+                        .latest_runtime_release(app_id, channel)
+                        .await?
+                        .map(NshAppRelease::from))
+                })
+            }
+
+            fn put_revocation_list(&self, list: NshRevocationList) -> NshStoreFuture<'_, ()> {
+                Box::pin(async move {
+                    self.inner
+                        .put_revocation_list(list.into())
+                        .await
+                        .map_err(NshError::from)
+                })
+            }
+
+            fn latest_revocation_list<'a>(
+                &'a self,
+                app_id: &'a str,
+            ) -> NshStoreFuture<'a, Option<NshRevocationList>> {
+                Box::pin(async move {
+                    Ok(self
+                        .inner
+                        .latest_revocation_list(app_id)
+                        .await?
+                        .map(NshRevocationList::from))
+                })
+            }
+
+            fn put_asset_blob<'a>(
+                &'a self,
+                app_id: &'a str,
+                channel: &'a str,
+                file_name: &'a str,
+                bytes: Vec<u8>,
+            ) -> NshStoreFuture<'a, ()> {
+                Box::pin(async move {
+                    self.inner
+                        .put_asset_blob(app_id, channel, file_name, Bytes::from(bytes))
+                        .await
+                        .map_err(NshError::from)
+                })
+            }
+
+            fn get_asset_blob<'a>(
+                &'a self,
+                app_id: &'a str,
+                channel: &'a str,
+                file_name: &'a str,
+            ) -> NshStoreFuture<'a, Option<Vec<u8>>> {
+                Box::pin(async move {
+                    Ok(self
+                        .inner
+                        .get_asset_blob(app_id, channel, file_name)
+                        .await?
+                        .map(|b| b.to_vec()))
+                })
+            }
+        }
+    };
+}
+
+delegate_delivery!(super::MemoryNshStore);
+#[cfg(feature = "nsh-sql")]
+delegate_delivery!(super::SqlNshStore);
+delegate_delivery!(DeliveryToNshStoreAdapter);

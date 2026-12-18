@@ -31,7 +31,15 @@ pub const DEFAULT_DELIVERY_REVOCATIONS_TABLE: &str = "kxed_delivery_revocations"
 /// 默认二进制资产表名。
 pub const DEFAULT_DELIVERY_BLOBS_TABLE: &str = "kxed_delivery_blobs";
 
-/// [`SqlDeliveryStore`] 的 5 张物理表名配置（默认 `kxed_delivery_*`，支持 `.with_prefix(...)`、逐表覆写与 `kxed_nsh_*` 兼容映射）。
+#[cfg_attr(
+    feature = "delivery-sql",
+    doc = "[`SqlDeliveryStore`] 使用的 5 张物理表的表名。"
+)]
+#[cfg_attr(
+    not(feature = "delivery-sql"),
+    doc = "启用 `delivery-sql` 后，`SqlDeliveryStore` 使用这里配置的 5 个表名。"
+)]
+/// 默认使用 `kxed_delivery_*`，可用 [`Self::with_prefix`] 统一改前缀，也可逐表指定，支持映射到 `kxed_nsh_*`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeliveryTables {
     pub bundles: String,

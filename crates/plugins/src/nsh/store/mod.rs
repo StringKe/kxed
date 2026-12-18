@@ -2,7 +2,10 @@ mod adapter;
 mod memory;
 #[cfg(feature = "nsh-sql")]
 mod sql;
+#[cfg(test)]
+mod tests;
 
+pub(super) use adapter::wrap_delivery_store;
 pub(crate) use adapter::NshToDeliveryStoreAdapter;
 pub use memory::MemoryNshStore;
 #[cfg(feature = "nsh-sql")]
@@ -30,7 +33,12 @@ pub const DEFAULT_NSH_REVOCATIONS_TABLE: &str = "kxed_nsh_revocations";
 /// 默认二进制资产表名（可选：业务也可将大文件托管到 `ObjectStore`）。
 pub const DEFAULT_NSH_BLOBS_TABLE: &str = "kxed_nsh_blobs";
 
-/// [`SqlNshStore`] 的 4 张物理表名配置（保留默认 `kxed_nsh_*`，支持 `.with_prefix(...)` 与逐表覆写）。
+#[cfg_attr(feature = "nsh-sql", doc = "[`SqlNshStore`] 使用的 4 张物理表的表名。")]
+#[cfg_attr(
+    not(feature = "nsh-sql"),
+    doc = "启用 `nsh-sql` 后，`SqlNshStore` 使用这里配置的 4 个表名。"
+)]
+/// 默认使用 `kxed_nsh_*`，可用 [`Self::with_prefix`] 统一改前缀，也可逐表指定。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NshTables {
     pub packages: String,

@@ -244,3 +244,39 @@ fn nsh_plugin_with_shared_delivery_declares_dependency_and_routes() {
         .iter()
         .any(|r| r.path == "/_nsh/updates/{app_id}/{channel}/packs/{pack_id}/{file}"));
 }
+
+#[tokio::test]
+async fn shared_delivery_serves_the_same_asset_on_both_routes_without_a_database() {
+    let plugin = NshPlugin::new().with_shared_delivery();
+    #[cfg(feature = "nsh-sql")]
+    let plugin = plugin.with_sql_store();
+    let mut running = kxed_core::testing::PluginHarness::new()
+        .plugin(plugin)
+        .plugin(crate::delivery::DeliveryPlugin::new())
+        .boot_http(axum::Router::new(), None)
+        .await
+        .unwrap();
+    let nsh = running.state::<NshHandle>().unwrap();
+    let bytes = [0, 1, 255];
+    nsh.store()
+        .put_asset_blob("com.shared.nsh", "stable", "app.nshpkg", bytes.to_vec())
+        .await
+        .unwrap();
+    let digest = crate::nsh::sha256_hex(&bytes);
+    for prefix in ["/_nsh", "/_delivery"] {
+        let url = format!("{prefix}/updates/com.shared.nsh/stable/assets/app.nshpkg");
+        let response = running
+            .http()
+            .unwrap()
+            .oneshot(Request::get(url).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["x-content-sha256"], digest);
+        let body = axum::body::to_bytes(response.into_body(), bytes.len())
+            .await
+            .unwrap();
+        assert_eq!(body.as_ref(), bytes);
+    }
+    running.shutdown().await.unwrap();
+}
