@@ -164,14 +164,14 @@ impl SqlTaskStoreConfig {
 
     /// 自建连接池的选项：会话上限、回池探测与取出前探活都在这里按数据库设置。
     fn pool_options(&self, tune: impl FnOnce(&mut ConnectOptions)) -> ConnectOptions {
-        let mut options = ConnectOptions::new(self.url.expose_secret().to_owned());
+        let url = self.url.expose_secret();
+        let mut options = ConnectOptions::new(super::driver::sqlite::pool_url(url));
         options
             .max_connections(self.max_connections)
             .min_connections(1)
             .connect_timeout(self.connect_timeout)
             .acquire_timeout(self.connect_timeout)
             .sqlx_logging(false);
-        let url = self.url.expose_secret();
         if url.starts_with("sqlite:") {
             super::driver::sqlite::connect_options(&mut options, self.connect_timeout);
         } else if url.starts_with("mysql:") {

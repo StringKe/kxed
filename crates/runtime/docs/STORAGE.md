@@ -144,6 +144,8 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 
 ## 连接与 schema
 
+SQLite 内存库只在进程内生效。默认缓存设置下，`sqlite:events?mode=memory` 让同名任务连接池共享表和数据。`sqlite::memory:` 和 `sqlite:?mode=memory` 各自建库，同一个池的连接共享数据，不同池彼此隔离。最后一条连接关闭后数据就会消失，不能用于持久订阅。
+
 `SqlTaskStore::migrate` 维护六张表。
 
 - 任务和控制表为 `kxed_task_records`、`kxed_task_control`。

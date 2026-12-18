@@ -99,14 +99,23 @@ impl Driver for Sqlite {
     }
 }
 
-/// SQLite 连接对应进程内 worker 线程，禁用取用前探活以省去线程往返，并将 `busy_timeout` 与连接获取超时对齐。
+/// SQLite 仅按 URI 共享命名内存库。裸名在 SQLx 解码后转成十六进制，避免名字里的问号或井号被当成 URI 分隔符。
+/// 每条连接都有自己的工作线程，省去取用前探活往返，并将 `busy_timeout` 与连接获取超时对齐。
 #[cfg(feature = "task-sqlite")]
 pub(in crate::task::storage::sql) fn connect_options(
     options: &mut ConnectOptions,
     busy_timeout: std::time::Duration,
 ) {
     options.test_before_acquire(false);
+    let named = memory_source(options.get_url())
+        .is_some_and(|(name, _)| name != ":memory:" && !name.starts_with("file:"));
     options.map_sqlx_sqlite_opts(move |options| {
+        let options = if named {
+            let name = const_hex::encode(options.get_filename().as_os_str().as_encoded_bytes());
+            options.filename(format!("file:kxed-task-{name}"))
+        } else {
+            options
+        };
         options
             .journal_mode(sea_orm::sqlx::sqlite::SqliteJournalMode::Wal)
             .synchronous(sea_orm::sqlx::sqlite::SqliteSynchronous::Full)
@@ -127,16 +136,26 @@ pub(in crate::task::storage::sql) type Keepalive = sea_orm::sqlx::SqliteConnecti
 #[cfg(not(feature = "task-sqlite"))]
 pub(in crate::task::storage::sql) type Keepalive = std::convert::Infallible;
 
-/// 与 sqlx 解析规则一致：库名为 `:memory:` / `file::memory:` 或带 `mode=memory` 参数。
-pub(in crate::task::storage::sql) fn is_memory(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("sqlite:") else {
-        return false;
-    };
+fn memory_source(url: &str) -> Option<(&str, &str)> {
+    let rest = url.strip_prefix("sqlite:")?;
     let rest = rest.strip_prefix("//").unwrap_or(rest);
     let (database, params) = rest.split_once('?').unwrap_or((rest, ""));
-    database == ":memory:"
-        || database == "file::memory:"
-        || params.split('&').any(|pair| pair == "mode=memory")
+    (matches!(database, ":memory:" | "file::memory:")
+        || url::form_urlencoded::parse(params.as_bytes())
+            .any(|(key, value)| key == "mode" && value == "memory"))
+    .then_some((database, params))
+}
+
+pub(in crate::task::storage::sql) fn is_memory(url: &str) -> bool {
+    memory_source(url).is_some()
+}
+
+/// 匿名库交给 SQLx 生成池内共用的唯一名称。
+pub(in crate::task::storage::sql) fn pool_url(url: &str) -> String {
+    match memory_source(url) {
+        Some(("", params)) => format!("sqlite::memory:?{params}"),
+        _ => url.to_owned(),
+    }
 }
 
 /// 用池自己的连接参数打开，连到同一个共享缓存内存库。

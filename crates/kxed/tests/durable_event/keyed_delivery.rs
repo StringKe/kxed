@@ -104,7 +104,9 @@ impl Command for InspectReceipts {
 async fn in_memory_sqlite_is_rejected_by_preflight_and_start() {
     for (database, shared) in [
         (":memory:", "?cache=shared"),
+        (":memory:?mode=memory", "&cache=shared"),
         ("events?mode=memory", "&cache=shared"),
+        ("events?m%6Fde=memo%72y", "&cache=shared"),
         ("//events?mode=memory", "&cache=shared"),
     ] {
         for suffix in ["", shared] {
@@ -125,12 +127,7 @@ async fn in_memory_sqlite_is_rejected_by_preflight_and_start() {
                 err.to_string().contains("#[on(E, durable)]"),
                 "{url}: {err}"
             );
-        }
-    }
-    for (base, shared) in [("", "?cache=shared"), ("?mode=memory", "&cache=shared")] {
-        for suffix in ["", shared] {
-            let url = format!("sqlite::memory:{base}{suffix}");
-            let app = || App::new().without_logging().config(base_config(&url));
+
             let inspect = app().call(["receipts", "inspect"]).await;
             assert_eq!(inspect.code, 0, "{url}: {}", inspect.stderr);
             assert_eq!(inspect.stdout.trim(), "ready");

@@ -188,6 +188,79 @@ async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
 }
 
 #[tokio::test]
+async fn every_memory_url_exposes_the_migrated_schema_on_a_second_connection() {
+    for url in [
+        "sqlite::memory:",
+        "sqlite:file::memory:?cache=shared",
+        "sqlite:file:events?mode=memory",
+        "sqlite:file:events?mode=memory&cache=shared",
+        "sqlite:events?mode=memory",
+        "sqlite://events?mode=memory&cache=shared",
+        "sqlite://?mode=memory",
+        "sqlite:?mode=memory",
+        "sqlite://named%20task?cache=shared&mode=memory",
+        "sqlite:events?m%6Fde=memo%72y",
+    ] {
+        let config = SqlTaskStoreConfig::default()
+            .with_url(url.to_owned())
+            .with_max_connections(2);
+        let store = SqlTaskStore::connect(&config)
+            .await
+            .unwrap_or_else(|error| panic!("{url}: {error}"));
+        let pool = store.database.get_sqlite_connection_pool();
+        let first = pool.acquire().await.unwrap();
+        let count =
+            Statement::from_string(DbBackend::Sqlite, "SELECT COUNT(*) FROM kxed_task_records");
+        store
+            .database
+            .query_one_raw(count)
+            .await
+            .unwrap_or_else(|error| panic!("{url}: {error}"));
+        drop(first);
+        store.close().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn named_and_anonymous_memory_pools_do_not_cross_read() {
+    let open = |name: &str| {
+        let config = SqlTaskStoreConfig::default().with_url(format!("sqlite:{name}?mode=memory"));
+        async move { SqlTaskStore::connect(&config).await.unwrap() }
+    };
+    let first = open("one").await;
+    let shared = open("//o%6Ee").await;
+    let other = open("two").await;
+    let fragment = open("one%23x").await;
+    let question = open("one%3Fx").await;
+    let anonymous = open("").await;
+    let second = open("").await;
+    for store in [&first, &anonymous] {
+        store
+            .database
+            .execute_unprepared("CREATE TABLE probe (n INTEGER)")
+            .await
+            .unwrap();
+    }
+    for (store, expected) in [
+        (&shared, 1),
+        (&other, 0),
+        (&second, 0),
+        (&fragment, 0),
+        (&question, 0),
+    ] {
+        let query = Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT COUNT(*) AS n FROM sqlite_schema WHERE name = 'probe'",
+        );
+        let row = store.database.query_one_raw(query).await.unwrap().unwrap();
+        assert_eq!(row.try_get::<i64>("", "n").unwrap(), expected);
+    }
+    for store in [first, shared, other, anonymous, second, fragment, question] {
+        store.close().await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn memory_database_outlives_every_pooled_connection() {
     let config = SqlTaskStoreConfig {
         url: "sqlite::memory:".to_owned().into(),
