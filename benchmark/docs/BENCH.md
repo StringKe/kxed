@@ -196,6 +196,8 @@ flowchart LR
 | S27 | SQLite 业务写与 Task 争用 | 半数客户端执行业务写事务（间隔 20ms），半数并发提交持久 Task | 同库共享文件 vs `split` 独立 Task 文件 |
 | S28 | WebSocket 逐帧身份复查 | 每帧执行 `require_identity` 后回显（内存存储、SQLite 实时查库与 `revalidate_every(1s)`） | 无鉴权 `plain` 对照与每帧 SQL 读次数 |
 
+S11、S12、S12b 和 S27 用客户端标识和请求序号生成任务幂等键。只有同一次提交遇到 `CommitUnknown` 后重试才复用该键。共享存储每次启动使用独立命名空间。S11 内存模式为 262,144 个结果各留一个幂等键，保留 1 秒。比较版本时须使用相同的键生成规则和容量配置，避免把其他客户端的已有结果计作一次新任务。
+
 通用判据与 AWS 10 台 `c7gd.medium`（1 vCPU，基线 `bcbec996`）SSH 放置硬下限：
 
 | 维度 | 通过要求 |

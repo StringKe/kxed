@@ -6,6 +6,7 @@ use kxed::task::storage::TaskStoreError;
 use kxed::task::{ResultReadError, TaskHandle, TaskOutcome, TaskService, TaskSubmitError};
 use kxed_runtime::task::TaskSettings;
 use std::sync::Arc;
+use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]
 struct S11Echo {
@@ -31,11 +32,13 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
             start_app(&url, None, Some(storage)).await
         }
         "memory" => {
-            // 内存模式把终态结果留到 result_ttl，持续吞吐上限是 result_items / result_ttl；按 F1 的 16384 条与默认 5m 会在约 0.2s 后全部 AdmissionTimeout。
+            // 终态结果和幂等键保留到同一截止时间。每条结果都要留一个键，避免先耗尽幂等额度。
             let mut settings = TaskSettings::default();
             settings.concurrency = 16;
             settings.map_per_root_in_flight = 8;
             settings.result_items = 262_144;
+            settings.idempotency_items = settings.result_items;
+            settings.idempotency_key_bytes = settings.result_items * 64;
             settings.result_ttl = std::time::Duration::from_secs(1);
             let service = TaskService::new(settings).map_err(text)?;
             let ctx = kxed_bench::tasks::ctx(&service)?;
@@ -57,7 +60,7 @@ pub(super) async fn setup_shared(mode: String) -> Result<Target, String> {
         other => return Err(format!("S12 has no mode {other}")),
     };
     let url = std::env::var(variable).map_err(|_| format!("{variable} is not set"))?;
-    start_app(&url, Some(format!("s12-{}", std::process::id())), None).await
+    start_app(&url, Some(format!("s12-{}", Uuid::new_v4().simple())), None).await
 }
 
 /// S12b：同一共享存储负载，后端为 TiDB；单独成面使过载与恢复以 TiDB 为容量基线判定。
@@ -67,7 +70,12 @@ pub(super) async fn setup_tidb(mode: String) -> Result<Target, String> {
     }
     let url = std::env::var("KXED_BENCH_SURFACES_TASK_TIDB_URL")
         .map_err(|_| "KXED_BENCH_SURFACES_TASK_TIDB_URL is not set".to_string())?;
-    start_app(&url, Some(format!("s12b-{}", std::process::id())), None).await
+    start_app(
+        &url,
+        Some(format!("s12b-{}", Uuid::new_v4().simple())),
+        None,
+    )
+    .await
 }
 
 async fn start_app(
@@ -112,6 +120,7 @@ fn target(ctx: AppCtx, stop: StopFuture) -> Result<Target, String> {
 
 pub(super) struct Submitter {
     ctx: AppCtx,
+    client: uuid::fmt::Simple,
     sequence: u64,
 }
 
@@ -122,12 +131,16 @@ enum Submitted {
 
 impl Submitter {
     pub(super) fn new(ctx: AppCtx) -> Self {
-        Self { ctx, sequence: 0 }
+        Self {
+            ctx,
+            client: Uuid::new_v4().simple(),
+            sequence: 0,
+        }
     }
 
     /// `Overloaded` 与准入拒绝都确定未写入，记为有界拒绝；`CommitUnknown` 用同一幂等键重提，收敛到同一条记录，耗时计入延迟。
     async fn submit(&self, sequence: u64) -> Result<Submitted, String> {
-        let key = format!("s12-{}-{sequence}", std::process::id());
+        let key = format!("s12-{}-{sequence}", self.client);
         let submit = async {
             loop {
                 let submitted = self
@@ -189,4 +202,24 @@ impl Client for Submitter {
             }
         })
     }
+}
+
+#[tokio::test]
+async fn task_keys_distinguish_clients_and_sequences_but_preserve_retries() {
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    let ctx = kxed_bench::tasks::ctx(&service).unwrap();
+    let mut ids = std::collections::HashSet::new();
+    for _ in 0..16 {
+        let client = Submitter::new(ctx.clone());
+        for sequence in 1..=4 {
+            let submit = async || match client.submit(sequence).await.unwrap() {
+                Submitted::Handle(handle) => handle.id(),
+                Submitted::Rejected => panic!("unexpected admission rejection"),
+            };
+            let id = submit().await;
+            assert!(ids.insert(id), "independent submissions reused {id}");
+            assert_eq!(id, submit().await);
+        }
+    }
+    service.shutdown().await.unwrap();
 }
