@@ -28,10 +28,9 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
   const pending = new Map<number, InstanceType<typeof Inbox>>()
 
   const clearConnectTimer = () => {
-    if (connectTimer !== undefined) {
-      clearTimeout(connectTimer)
-      connectTimer = undefined
-    }
+    if (connectTimer === undefined) return
+    clearTimeout(connectTimer)
+    connectTimer = undefined
   }
 
   const sendFrame = (ws: WebSocket, frame: Record<string, unknown>): boolean => {
@@ -47,21 +46,15 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     }
   }
 
-  const notifyClose = (event: WsCloseEvent) => {
+  const runIsolated = (run: () => void) => {
     try {
-      options.onClose?.(event)
+      run()
     } catch {
-      // 调用方回调异常不影响传输层状态回收。
+      // 底层关闭和调用方回调抛错时，仍须完成连接回收和订阅状态更新。
     }
   }
-
-  const notifySubState = (event: WsSubscriptionStateEvent) => {
-    try {
-      options.onSubscriptionState?.(event)
-    } catch {
-      // 调用方回调异常不影响订阅状态机推进。
-    }
-  }
+  const notifyClose = (event: WsCloseEvent) => runIsolated(() => options.onClose?.(event))
+  const notifySubState = (event: WsSubscriptionStateEvent) => runIsolated(() => options.onSubscriptionState?.(event))
 
   const dispatch = (message: { corr?: number; kind?: string; payload?: unknown; seq?: number; epoch?: unknown; procedure_kind?: unknown }) => {
     if (typeof message.corr !== 'number') return
@@ -115,11 +108,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
           ready = undefined
           rejectOpening = undefined
           ws.onopen = ws.onerror = ws.onmessage = ws.onclose = null
-          try {
-            ws.close?.(1000, 'connect_timeout')
-          } catch {
-            // 底层已关闭或测试桩未实现 close 时忽略。
-          }
+          runIsolated(() => ws.close?.(1000, 'connect_timeout'))
           const error = connectTimeoutError(ms)
           reject(error)
           notifyClose({ code: 1000, reason: 'connect_timeout', wasClean: false, error, disposed: false })
@@ -195,10 +184,9 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     const id = corr++
     let firstFrameTimer: ReturnType<typeof setTimeout> | undefined
     const clearFirstFrameTimer = () => {
-      if (firstFrameTimer !== undefined) {
-        clearTimeout(firstFrameTimer)
-        firstFrameTimer = undefined
-      }
+      if (firstFrameTimer === undefined) return
+      clearTimeout(firstFrameTimer)
+      firstFrameTimer = undefined
     }
     const sendCancel = () => {
       try {
@@ -325,11 +313,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       failPending(error)
       if (!socket) return
       const closeReason = reason ?? 'disposed'
-      try {
-        socket.close?.(1000, closeReason)
-      } catch {
-        // 底层已关闭或测试桩未实现 close 时忽略。
-      }
+      runIsolated(() => socket.close?.(1000, closeReason))
       notifyClose({ code: 1000, reason: closeReason, wasClean: true, error, disposed: true })
     },
   }

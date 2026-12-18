@@ -76,3 +76,46 @@ for (const state of ['fresh', 'disconnected', 'terminal', 'disposed']) {
     assert.ok(opened.every((ws) => ws.sent.length === 0))
   })
 }
+
+test('dispose settles outstanding work even if the socket and observers throw', async () => {
+  for (const phase of ['opening', 'subscribed']) {
+    const { opened, socket } = sockets()
+    const events: string[] = []
+    const transport = wsTransport('ws://test/_rpc/ws', {
+      socket,
+      onClose(event) {
+        events.push(event.reason ?? '')
+        throw new Error('observer')
+      },
+      onSubscriptionState(event) {
+        events.push(event.state)
+        throw new Error('subscription observer')
+      },
+    })
+    const stream = transport.stream('orders.feed', {}, {})
+    const call = transport.call('orders.read', 1, {})
+    const results = Promise.allSettled([stream, call])
+    await tick()
+    const ws = opened[0]
+    if (phase === 'subscribed') {
+      ws.open()
+      await stream
+    }
+    ws.close = () => {
+      events.push('socket')
+      throw new Error('already closed')
+    }
+    transport.dispose('fixture')
+    transport.dispose('again')
+    const [feed, read] = await results
+    assert.equal(feed.status, phase === 'subscribed' ? 'fulfilled' : 'rejected')
+    assert.equal(read.status, 'rejected')
+    assert.ok(isRpcError(read.reason, 'rpc_disposed'))
+    assert.ok(events.includes('subscribing'))
+    assert.deepEqual(
+      events.filter((value) => ['socket', 'fixture', 'again'].includes(value)),
+      ['socket', 'fixture'],
+    )
+    assert.equal(opened.length, 1)
+  }
+})
