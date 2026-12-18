@@ -5,6 +5,7 @@ use kxed_view_core::block::{
 use kxed_view_core::cache::{CacheKey, ComponentCache, DepStore};
 use kxed_view_core::render::{EventPath, EventPathSegment, EventRegistry};
 use kxed_view_core::wire::PatchOp;
+use kxed_view_core::{AttrStr, IntoOptionalAttr};
 use proptest::prelude::*;
 
 const SLOT: SnapshotRenderOp = SnapshotRenderOp::Slot {
@@ -101,8 +102,58 @@ fn integer_row_ids_resolve_in_a_fresh_worker_without_rendering_the_list() {
         .unwrap();
 }
 
+fn check_attr<T: IntoOptionalAttr>(value: T, text: Option<String>, expected: DynamicSlot) {
+    assert_eq!(value.into_optional_attr(), text);
+    assert_eq!(value.to_attr_slot("data-n"), expected);
+    assert_eq!(<&T>::to_attr_slot(&&value, "data-n"), expected);
+}
+
+#[test]
+fn attribute_slots_keep_integer_extremes_and_display_fallbacks() {
+    let name = AttrStr::from_static("data-n");
+    macro_rules! integers {
+        ($slot:ident, $wide:ty; $($ty:ty),+) => {$(
+            for value in [<$ty>::MIN, 0, 1, <$ty>::MAX] {
+                check_attr(value, Some(value.to_string()), DynamicSlot::$slot {
+                    name: name.clone(),
+                    value: <$wide>::try_from(value).unwrap(),
+                });
+            }
+        )+};
+    }
+    integers!(AttrUInt, u64; u8, u16, u32, u64, usize);
+    integers!(AttrInt, i64; i8, i16, i32, i64, isize);
+    fn display(value: impl IntoOptionalAttr, text: Option<&str>) {
+        let text = text.map(str::to_owned);
+        check_attr(
+            value,
+            text.clone(),
+            DynamicSlot::Attr {
+                name: AttrStr::from_static("data-n"),
+                value: text,
+            },
+        );
+    }
+    display(i128::MIN, Some(&i128::MIN.to_string()));
+    display(u128::MAX, Some(&u128::MAX.to_string()));
+    display(-0.0_f32, Some("-0"));
+    display(f64::NAN, Some("NaN"));
+    display('雪', Some("雪"));
+    display(true, Some(""));
+    display(false, None);
+    display(None::<i64>, None);
+    display(Some(-3_i64), Some("-3"));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
+
+    #[test]
+    fn attribute_slots_keep_random_signed_and_unsigned_values(u in any::<u64>(), i in any::<i64>()) {
+        let name = AttrStr::from_static("data-n");
+        check_attr(u, Some(u.to_string()), DynamicSlot::AttrUInt { name: name.clone(), value: u });
+        check_attr(i, Some(i.to_string()), DynamicSlot::AttrInt { name, value: i });
+    }
 
     #[test]
     fn changed_raw_html_replaces_the_whole_frame_including_earlier_text(

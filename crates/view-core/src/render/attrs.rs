@@ -105,189 +105,39 @@ impl<T: Display> IntoOptionalAttr for Option<T> {
     }
 }
 
-impl IntoOptionalAttr for u8 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
+macro_rules! scalar_attrs {
+    ($($ty:ty $(=> $slot:ident($wide:ty))?),+ $(,)?) => {$(
+        impl IntoOptionalAttr for $ty {
+            #[inline]
+            fn into_optional_attr(&self) -> Option<String> {
+                Some(self.to_string())
+            }
 
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrUInt {
-            name: AttrStr::from_static(name),
-            value: u64::from(*self),
+            $(
+                #[inline]
+                fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
+                    DynamicSlot::$slot {
+                        name: AttrStr::from_static(name),
+                        value: *self as $wide,
+                    }
+                }
+            )?
         }
-    }
+    )+};
 }
 
-impl IntoOptionalAttr for u16 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrUInt {
-            name: AttrStr::from_static(name),
-            value: u64::from(*self),
-        }
-    }
-}
-
-impl IntoOptionalAttr for u32 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrUInt {
-            name: AttrStr::from_static(name),
-            value: u64::from(*self),
-        }
-    }
-}
-
-impl IntoOptionalAttr for u64 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrUInt {
-            name: AttrStr::from_static(name),
-            value: *self,
-        }
-    }
-}
-
-impl IntoOptionalAttr for u128 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-}
-
-impl IntoOptionalAttr for usize {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrUInt {
-            name: AttrStr::from_static(name),
-            value: *self as u64,
-        }
-    }
-}
-
-impl IntoOptionalAttr for i8 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrInt {
-            name: AttrStr::from_static(name),
-            value: i64::from(*self),
-        }
-    }
-}
-
-impl IntoOptionalAttr for i16 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrInt {
-            name: AttrStr::from_static(name),
-            value: i64::from(*self),
-        }
-    }
-}
-
-impl IntoOptionalAttr for i32 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrInt {
-            name: AttrStr::from_static(name),
-            value: i64::from(*self),
-        }
-    }
-}
-
-impl IntoOptionalAttr for i64 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrInt {
-            name: AttrStr::from_static(name),
-            value: *self,
-        }
-    }
-}
-
-impl IntoOptionalAttr for i128 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-}
-
-impl IntoOptionalAttr for isize {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-
-    #[inline]
-    fn to_attr_slot(&self, name: &'static str) -> DynamicSlot {
-        DynamicSlot::AttrInt {
-            name: AttrStr::from_static(name),
-            value: *self as i64,
-        }
-    }
-}
-
-impl IntoOptionalAttr for f32 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-}
-
-impl IntoOptionalAttr for f64 {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
-}
-
-impl IntoOptionalAttr for char {
-    #[inline]
-    fn into_optional_attr(&self) -> Option<String> {
-        Some(self.to_string())
-    }
+scalar_attrs! {
+    u8 => AttrUInt(u64),
+    u16 => AttrUInt(u64),
+    u32 => AttrUInt(u64),
+    u64 => AttrUInt(u64),
+    usize => AttrUInt(u64),
+    i8 => AttrInt(i64),
+    i16 => AttrInt(i64),
+    i32 => AttrInt(i64),
+    i64 => AttrInt(i64),
+    isize => AttrInt(i64),
+    u128, i128, f32, f64, char,
 }
 
 impl IntoOptionalAttr for bool {
