@@ -71,3 +71,27 @@ fn compiles_and_runs() {
     let _ = ExplicitSerde { value: 1 };
     let _ = PreludeSerde { value: 1 };
 }
+
+#[cfg(feature = "livecell")]
+#[test]
+fn livecell_hook_scope_matches_panel_and_route_together() {
+    use kxed::plugins::livecell::hooks::{HookAmbient, HookScope};
+
+    let scope = HookScope::all([HookScope::panel("ops"), HookScope::route_prefix("/users")]);
+    for panel in ["ops", "other"] {
+        for (route, matches_route) in [
+            ("/users", true),
+            ("/users/42", true),
+            ("/users?tab=all", true),
+            ("/users-extra", false),
+            ("/", false),
+        ] {
+            let ambient = HookAmbient::new().with_panel(panel).with_route_path(route);
+            assert_eq!(
+                scope.matches(&ambient),
+                panel == "ops" && matches_route,
+                "{panel} {route}"
+            );
+        }
+    }
+}
