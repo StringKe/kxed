@@ -48,9 +48,16 @@ struct StreamState {
 #[derive(Clone, Default)]
 pub(crate) struct SimulatedRedisStream {
     state: Arc<Mutex<StreamState>>,
+    pub(crate) append_gate: Option<Arc<tokio::sync::Barrier>>,
 }
 
 impl SimulatedRedisStream {
+    async fn synchronize_writers(&self) {
+        if let Some(gate) = &self.append_gate {
+            gate.wait().await;
+        }
+    }
+
     pub(crate) fn with_delete_on_ack() -> Self {
         let stream = Self::default();
         stream.state.lock().delete_on_ack = true;
@@ -135,6 +142,7 @@ impl RedisStreamTransport for SimulatedRedisStream {
         max_len: usize,
         fields: Vec<(String, String)>,
     ) -> Result<String, String> {
+        self.synchronize_writers().await;
         let mut state = self.state.lock();
         state.single_add_calls += 1;
         state.last_max_len = Some(max_len);
@@ -157,6 +165,7 @@ impl RedisStreamTransport for SimulatedRedisStream {
         max_len: usize,
         entries: &[Vec<(String, String)>],
     ) -> Result<RedisBatchAddOutcome, String> {
+        self.synchronize_writers().await;
         let mut state = self.state.lock();
         state.last_max_len = Some(max_len);
         state.batch_add_calls += 1;

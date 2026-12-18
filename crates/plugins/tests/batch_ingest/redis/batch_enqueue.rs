@@ -230,3 +230,65 @@ async fn enqueue_batch_wait_backpressure_unblocks_after_xack_frees_capacity() {
     assert_eq!(flushed, vec![1, 2, 3, 4]);
     assert_eq!(transport.stream_len(), 0);
 }
+
+#[tokio::test]
+async fn competing_batches_share_capacity_without_partial_writes() {
+    for width in 1..=4 {
+        for capacity in width..2 * width {
+            check_competing_batches(width, capacity).await;
+        }
+    }
+}
+
+async fn check_competing_batches(width: usize, capacity: usize) {
+    let mut stream = SimulatedRedisStream::default();
+    stream.append_gate = Some(Arc::new(tokio::sync::Barrier::new(2)));
+    let transport = Arc::new(stream);
+    let sink = OrderSink::default();
+    let mut cfg = batch_redis_config();
+    cfg.redis_stream_max_len = capacity;
+    cfg.backpressure = BackpressurePolicy::Reject;
+    let spec = BatchPipelineSpec::new("orders", sink.clone()).with_json_codec();
+    let pipeline = RedisStreamPipeline::spawn_with_transport(
+        cfg,
+        transport.clone(),
+        Some("node-batch".to_owned()),
+        &spec,
+        AppCtx::new(AppState::default()),
+    )
+    .unwrap();
+    let batch = |start| {
+        (start..start + width as u64)
+            .map(|id| OrderEvent {
+                id,
+                poisoned: false,
+            })
+            .collect()
+    };
+    let results = tokio::time::timeout(EVENT_LIMIT, async {
+        tokio::join!(
+            pipeline.enqueue_batch(batch(1), None, None),
+            pipeline.enqueue_batch(batch(101), None, None)
+        )
+    })
+    .await
+    .unwrap();
+    pipeline
+        .drain_by(Instant::now() + EVENT_LIMIT)
+        .await
+        .unwrap();
+
+    let (start, rejected) = match results {
+        (Ok(()), Err(error)) => (1, error),
+        (Err(error), Ok(())) => (101, error),
+        other => panic!("width={width}, capacity={capacity}, {other:?}"),
+    };
+    assert!(matches!(
+        rejected,
+        BatchIngestError::Overloaded { buffered_items, .. } if buffered_items == width
+    ));
+    assert_eq!(transport.acked_count(), width);
+    let mut delivered = sink.flushed.lock().clone();
+    delivered.sort_unstable();
+    assert_eq!(delivered, (start..start + width as u64).collect::<Vec<_>>());
+}
