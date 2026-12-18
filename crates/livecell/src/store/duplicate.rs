@@ -41,7 +41,7 @@ pub(super) fn apply(
     let Some(fields) = base.copied_fields(name, &key) else {
         return Ok(FieldApply::Dropped);
     };
-    let Some(id) = next_item_key(&merged) else {
+    let Some(id) = next_item_key(super::identity::max_id(&merged)) else {
         return Ok(FieldApply::Dropped);
     };
     let mut copy = match project(source, fields) {

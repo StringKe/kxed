@@ -65,7 +65,7 @@ pub(super) fn max_id(items: &[Value]) -> u64 {
     max_raw(&raw)
 }
 
-fn max_raw(raw: &[RawId<'_>]) -> u64 {
+pub(super) fn max_raw(raw: &[RawId<'_>]) -> u64 {
     raw.iter()
         .filter_map(|id| match id.as_ref()?.as_deref()? {
             Value::Number(number) => number.as_u64(),

@@ -55,17 +55,17 @@ pub(super) fn apply_collection(
         FIELD_REORDER => params.get(3),
         _ => None,
     };
-    let merged = if target == FIELD_ADD || expect.is_some_and(by_id) {
-        identify(store, name, base, meter)?
+    let max_id = if target == FIELD_ADD || expect.is_some_and(by_id) {
+        pin(store, name, base, meter)?
     } else {
-        None
+        0
     };
     // 新条目没有组件 state 可绑，客户端参数里的引用标记不成立。
     let param = params.get(1).cloned().and_then(detach);
     let Some(items) = get_path(store, name).and_then(Value::as_array) else {
         // 目标数组不存在时 remove 与 reorder 没有作用对象；add 与 append 只新建末段数组，不在途中的已有数组里补元素。
         if matches!(target, FIELD_ADD | FIELD_APPEND) && indices_exist(store, &segments) {
-            let Some(fresh) = additions(target, &[], param) else {
+            let Some(fresh) = additions(target, 0, param) else {
                 return Ok(FieldApply::Dropped);
             };
             if fresh.len() > MAX_FIELD_INDEX + 1 {
@@ -86,8 +86,7 @@ pub(super) fn apply_collection(
     match target {
         FIELD_ADD | FIELD_APPEND => {
             // 引用组件 state 的条目在 store 里只有引用标记，新条目的 id 要避开它们解析后的 id。
-            let resolved = merged.unwrap_or_default();
-            let Some(fresh) = additions(target, &resolved, param) else {
+            let Some(fresh) = additions(target, max_id, param) else {
                 return Ok(FieldApply::Dropped);
             };
             if items.len() + fresh.len() > MAX_FIELD_INDEX + 1 {
@@ -162,11 +161,27 @@ pub(super) fn locate(
     expect: &Value,
     base: &CollectionBase<'_>,
 ) -> Option<usize> {
-    let items = merged_array(base.state(), store, name)?;
-    if items.get(hint).is_some_and(|item| matches(expect, item)) {
-        return Some(hint);
+    if let Some(id) = expect
+        .as_object()
+        .filter(|fields| fields.len() == 1)
+        .and_then(|fields| fields.get("id"))
+        .filter(|id| !id.is_null())
+    {
+        let ids = merged_ids(base.state(), store, name)?;
+        return preferred(&ids, hint, |raw| {
+            raw.as_ref().and_then(Option::as_deref) == Some(id)
+        });
     }
-    items.iter().position(|item| matches(expect, item))
+    let items = merged_array(base.state(), store, name)?;
+    preferred(&items, hint, |item| matches(expect, item))
+}
+
+fn preferred<T>(items: &[T], hint: usize, matches: impl Fn(&T) -> bool) -> Option<usize> {
+    if items.get(hint).is_some_and(&matches) {
+        Some(hint)
+    } else {
+        items.iter().position(matches)
+    }
 }
 
 /// 标量按 SDUI 展示的文本比较，`1` 与 `"1"` 是同一项；对象按 `expect` 给出的每个键比较。
@@ -190,11 +205,11 @@ pub(super) fn scalar_text(value: &Value) -> Option<String> {
 }
 
 /// 追加到末尾的新元素：add 补一个带 id 的条目，append 原样接上参数数组；append 的参数里有引用时整条不成立。
-fn additions(target: &str, resolved: &[Value], param: Option<Value>) -> Option<Vec<Value>> {
+fn additions(target: &str, max_id: u64, param: Option<Value>) -> Option<Vec<Value>> {
     match (target, param) {
         (FIELD_APPEND, Some(Value::Array(items))) => Some(items),
         (FIELD_APPEND, _) => None,
-        (_, param) => Some(vec![new_item(resolved, param)?]),
+        (_, param) => Some(vec![new_item(max_id, param)?]),
     }
 }
 
@@ -205,30 +220,28 @@ pub(super) fn array_at<'a>(store: &'a mut Value, path: &str) -> &'a mut Vec<Valu
 }
 
 /// 需要新 `id` 而已有 `id` 里已经有 `u64::MAX` 时没有可用的整数，返回 None，新增整条丢弃。
-fn new_item(items: &[Value], item: Option<Value>) -> Option<Value> {
+fn new_item(max_id: u64, item: Option<Value>) -> Option<Value> {
     let item = match item {
         Some(Value::Object(object)) if object.contains_key("id") => Value::Object(object),
         Some(Value::String(kind)) => {
-            let key = next_item_key(items)?;
+            let key = next_item_key(max_id)?;
             json!({"id": key, "kind": kind})
         }
         Some(Value::Object(mut object)) => {
-            object.insert("id".to_string(), json!(next_item_key(items)?));
+            object.insert("id".to_string(), json!(next_item_key(max_id)?));
             Value::Object(object)
         }
         Some(value) => value,
         None => {
-            let key = next_item_key(items)?;
+            let key = next_item_key(max_id)?;
             json!({"id": key})
         }
     };
     Some(item)
 }
 
-pub(super) fn next_item_key(items: &[Value]) -> Option<String> {
-    identity::max_id(items)
-        .checked_add(1)
-        .map(|key| key.to_string())
+pub(super) fn next_item_key(max_id: u64) -> Option<String> {
+    max_id.checked_add(1).map(|key| key.to_string())
 }
 
 /// 按 `{"id": ...}` 身份定位的调用。`{"token": ...}` 这类控件自带的身份不需要补 id。
@@ -239,36 +252,21 @@ pub(super) fn by_id(expect: &Value) -> bool {
 }
 
 /// `add` 与按 id 定位的调用应用前给合并视图里没有 `id` 的对象条目补上 `item_identities` 算出的 id：按钮渲染时带的就是它，先补齐再定位、取新 id，同一次渲染上的后续按钮才对得上。
-/// 补的 id 写成 store 覆写，返回补齐之后的合并视图数组。
-pub(super) fn identify(
-    store: &mut Value,
-    name: &str,
-    base: &CollectionBase<'_>,
-    meter: &mut Meter<'_>,
-) -> Result<Option<Vec<Value>>, FieldLimit> {
-    pin(store, name, base, meter)?;
-    Ok(merged_array(base.state(), store, name))
-}
-
-/// 只补 id、不要合并视图的调用方用它：借用读取条目 id，不物化合并数组。
+/// 返回合并视图中最大的整数 id。已有身份齐全时只读 id，不物化整份数组。
 pub(super) fn pin(
     store: &mut Value,
     name: &str,
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
-) -> Result<(), FieldLimit> {
-    match identified(store, name, base) {
-        Some(items) => write_path(store, name, Value::Array(items), meter),
-        None => Ok(()),
-    }
-}
-
-/// 补好 id 的 store 数组；合并视图里没有缺 id 的对象条目时为 None。
-fn identified(store: &Value, name: &str, base: &CollectionBase<'_>) -> Option<Vec<Value>> {
-    let items = get_path(store, name)?.as_array()?;
-    let raw = merged_ids(base.state(), store, name)?;
+) -> Result<u64, FieldLimit> {
+    let Some(items) = get_path(store, name).and_then(Value::as_array) else {
+        return Ok(0);
+    };
+    let Some(raw) = merged_ids(base.state(), store, name) else {
+        return Ok(0);
+    };
     if items.len() != raw.len() || !raw.iter().any(|id| matches!(id, Some(None))) {
-        return None;
+        return Ok(identity::max_raw(&raw));
     }
     let mut identified = items.clone();
     for ((slot, raw), id) in identified.iter_mut().zip(&raw).zip(identity::resolve(&raw)) {
@@ -276,7 +274,10 @@ fn identified(store: &Value, name: &str, base: &CollectionBase<'_>) -> Option<Ve
             slot.insert("id".to_string(), id);
         }
     }
-    Some(identified)
+    write_path(store, name, Value::Array(identified), meter)?;
+    Ok(merged_ids(base.state(), store, name)
+        .as_deref()
+        .map_or(0, identity::max_raw))
 }
 
 fn reorder_item(items: &mut [Value], index: usize, direction: i64) {

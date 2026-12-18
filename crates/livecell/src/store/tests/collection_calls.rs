@@ -120,3 +120,102 @@ fn stale_collection_calls_do_not_pad_a_shorter_parent_array() {
     );
     assert_eq!(store["members"][0]["links"], json!([{"id": "1"}]));
 }
+
+#[test]
+fn add_assigns_ids_above_every_rendered_id_even_after_reference_reordering() {
+    let collections: RenderedCollections = [("rows".to_string(), RenderedCollection::View)].into();
+    for value in [
+        json!(7),
+        json!("15"),
+        json!("not-a-number"),
+        json!(u64::MAX - 1),
+    ] {
+        let load = || json!({"rows": [{"id": value, "payload": [1, 2]}, {"id":"2"}]});
+        let base = CollectionBase::lazy(&load).with_collections(&collections);
+        let key = value
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| value.to_string());
+        let max = key.parse::<u64>().unwrap_or(2);
+        for count in 0..=3 {
+            for reverse in [false, true] {
+                let mut rows = vec![json!({"$ref":{"key": value}}), json!({"$ref":{"key":"2"}})];
+                rows.extend((0..count).map(|i| json!({"name":i})));
+                if reverse {
+                    rows.reverse();
+                }
+                let mut store = json!({"rows": rows});
+                let before = merge_schema(load(), &store);
+                assert_eq!(
+                    before["rows"].as_array().unwrap().len(),
+                    count + 2,
+                    "{store}"
+                );
+                let event = call(FIELD_ADD, vec![json!("rows")]);
+                let applied = apply_field_operation_with(&mut store, &event, &base);
+                if let Some(next) = max.checked_add(count as u64 + 1) {
+                    assert_eq!(applied, FieldApply::Written);
+                    let view = merge_schema(load(), &store);
+                    let actual = view["rows"].as_array().unwrap();
+                    assert_eq!(actual.len(), count + 3);
+                    assert_eq!(actual[count + 2], json!({"id": next.to_string()}));
+                    let mut id = max;
+                    for (row, previous) in actual.iter().zip(before["rows"].as_array().unwrap()) {
+                        if previous.get("id").is_none() {
+                            id += 1;
+                            assert_eq!(row["id"], id.to_string());
+                        } else {
+                            assert_eq!(row, previous);
+                        }
+                    }
+                } else {
+                    assert_eq!(applied, FieldApply::Dropped);
+                    assert_eq!(store["rows"].as_array().unwrap().len(), count + 2);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn id_lookup_matches_the_rendered_view_for_duplicate_missing_and_overlaid_keys() {
+    let load = || json!({"rows":[{"id":"8","name":"left"},{"id":"9","name":"right"}]});
+    let base = CollectionBase::lazy(&load);
+    let samples = [
+        json!({"$ref":{"key":"8"}}),
+        json!({"$ref":{"key":"9"},"id":8}),
+        json!({"id":"8"}),
+        json!({"id":8}),
+        json!({}),
+        json!({"id":null}),
+        json!({"$ref":{"key":"gone"}}),
+        json!("8"),
+        json!({"id":{"x":1}}),
+    ];
+    for first in &samples {
+        for second in &samples {
+            let store = json!({"rows":[first,second]});
+            let view = merge_schema(load(), &store);
+            let rows = view["rows"].as_array().unwrap();
+            for id in [
+                json!("8"),
+                json!(8),
+                json!("9"),
+                json!(null),
+                json!({"x":1}),
+            ] {
+                let same = |row: &Value| row.get("id") == Some(&id);
+                for hint in 0..=3 {
+                    let expected = rows
+                        .get(hint)
+                        .filter(|row| same(row))
+                        .map(|_| hint)
+                        .or_else(|| rows.iter().position(same));
+                    let actual =
+                        collection::locate(&store, "rows", hint, &json!({"id": id}), &base);
+                    assert_eq!(actual, expected, "{store} {id} {hint}");
+                }
+            }
+        }
+    }
+}
