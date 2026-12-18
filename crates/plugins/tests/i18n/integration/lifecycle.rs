@@ -173,3 +173,54 @@ async fn declarative_bundles_boot_without_disk_directory_and_serve_all_locales()
     assert_eq!(i18n.t(&Locale::en(), "greeting"), "Hello");
     manager.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn disk_reloads_keep_inline_keys_for_every_locale() {
+    let fixture = Fixture::standard();
+    let mut running = fixture
+        .harness()
+        .config_override("i18n.auto_reload", true)
+        .plugin(
+            I18nPlugin::new()
+                .with_dir(fixture.dir())
+                .with_bundle("en", "farewell = Bye")
+                .with_bundle("zh-CN", "farewell = 再见"),
+        )
+        .boot()
+        .await
+        .unwrap();
+    let i18n = running.require_state::<I18n>().unwrap();
+    let zh = Locale::parse("zh-CN").unwrap();
+    let locales = [(Locale::en(), "Bye"), (zh, "再见")];
+    let check_bundles = || {
+        for (locale, expected) in &locales {
+            assert_eq!(i18n.t(locale, "farewell"), *expected, "{locale:?}");
+        }
+    };
+    check_bundles();
+    let mut greetings = ["Hello", "你好"];
+    for (index, greeting) in [(0, "First"), (1, "第二次"), (0, "Third change")] {
+        let file = fixture.dir().join(["en", "zh-CN"][index]).join("main.ftl");
+        let mut source = format!("greeting = {greeting}");
+        tokio::time::timeout(Duration::from_secs(4), async {
+            loop {
+                source.push('\n');
+                std::fs::write(&file, &source).unwrap();
+                for _ in 0..12 {
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                    if i18n.t(&locales[index].0, "greeting") == greeting {
+                        return;
+                    }
+                }
+            }
+        })
+        .await
+        .expect("the changed disk key must reload");
+        greetings[index] = greeting;
+        for ((locale, _), value) in locales.iter().zip(greetings) {
+            assert_eq!(i18n.t(locale, "greeting"), value, "{locale:?}");
+        }
+        check_bundles();
+    }
+    running.shutdown().await.unwrap();
+}
