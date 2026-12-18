@@ -119,7 +119,8 @@ async fn concurrent_releases_only_accept_each_current_lease_once() {
         ]
     }))
     .await;
-    for group in results.chunks_exact(3) {
+    assert_eq!(results.len(), leases.len() * 3);
+    for group in results.as_chunks::<3>().0 {
         assert_eq!(group[0], Ok(false));
         assert_ne!(group[1].as_ref().unwrap(), group[2].as_ref().unwrap());
     }

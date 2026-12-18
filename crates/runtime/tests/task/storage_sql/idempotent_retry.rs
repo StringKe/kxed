@@ -85,7 +85,7 @@ async fn sqlite_commit_unknown_for_an_existing_key_names_a_candidate_that_is_nev
 async fn a_duplicate_admitted_after_the_transaction_snapshot_still_has_one_owner() {
     use kxed_core::audit::Actor;
     use sea_orm::sea_query::{Expr, ExprTrait, Query};
-    use sea_orm::{ConnectionTrait, DbBackend, IsolationLevel};
+    use sea_orm::{ConnectionTrait, DbBackend};
 
     let fixture = super::support::row_lock_fixture().await;
     if fixture.database.get_database_backend() != DbBackend::MySql {
@@ -102,18 +102,14 @@ async fn a_duplicate_admitted_after_the_transaction_snapshot_still_has_one_owner
         } else {
             None
         };
-        let tx = fixture
-            .database
-            .begin_with_config(Some(IsolationLevel::RepeatableRead), None)
-            .await
-            .unwrap();
+        let tx = fixture.database.begin().await.unwrap();
         let snapshot = Query::select()
             .column("id")
             .from("kxed_task_records")
             .and_where(Expr::col("namespace").eq(&fixture.namespace))
-            .limit(1)
+            .and_where(Expr::col("id").eq(first.id.to_string()))
             .to_owned();
-        tx.query_one(&snapshot).await.unwrap();
+        assert!(tx.query_one(&snapshot).await.unwrap().is_none());
         if let Some(id) = prior {
             other
                 .cancel(
@@ -142,6 +138,16 @@ async fn a_duplicate_admitted_after_the_transaction_snapshot_still_has_one_owner
         }
         let expected = first.id;
         assert_eq!(other.admit(first).await, Ok(expected));
+        assert!(fixture
+            .database
+            .query_one(&snapshot)
+            .await
+            .unwrap()
+            .is_some());
+        assert!(
+            tx.query_one(&snapshot).await.unwrap().is_none(),
+            "the fixture must preserve the pre-insert snapshot"
+        );
         retry.id = fresh_id();
         assert_eq!(
             fixture.store.admit_within(&tx, retry.clone()).await,
