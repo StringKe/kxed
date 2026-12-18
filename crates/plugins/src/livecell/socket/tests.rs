@@ -328,3 +328,23 @@ async fn open_local_websocket_rebinds_to_new_page_on_connect_without_disconnect(
 
     session.abort();
 }
+
+#[tokio::test]
+async fn acknowledgement_yields_to_the_writer_before_command_execution() {
+    let (_open, stop) = watch::channel(false);
+    let (socket, browser, _inbound) = browser_socket(stop);
+    for (index, id) in ["a", "用户界面", "event/123", "quoted-\"id", "math\\path"]
+        .into_iter()
+        .enumerate()
+    {
+        let ack = chunks::send_ack(&socket, id);
+        tokio::pin!(ack);
+        assert!(futures_util::poll!(&mut ack).is_pending());
+        assert_eq!(browser.len(), index + 1);
+        let frame = browser.frame(index).await;
+        assert_eq!(frame["$kxed"], "ack");
+        assert_eq!(frame["id"], id);
+        assert!(ack.await.unwrap().is_continue());
+        assert_eq!(browser.len(), index + 1);
+    }
+}
