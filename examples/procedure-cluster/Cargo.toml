@@ -13,7 +13,7 @@ readme = "README.md"
 publish = false
 
 [dependencies]
-kxed = { workspace = true, features = ["auth"] }
+kxed = { workspace = true, features = ["auth", "task-sqlite"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

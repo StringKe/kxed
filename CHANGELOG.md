@@ -196,6 +196,8 @@
 
 #### 事件、投递与后台调度
 
+- **双进程作业示例可按默认命令启动**。[集群示例](examples/procedure-cluster/README.md)现在直接启用 `task-sqlite`，单独构建时也能用 SQLite 共享任务记录。
+
 - **DomainEvents 只读历史对账查询 API、在线历史索引迁移与重试退避覆写（`kxed-plugins`、`kxed`：`domain-events`）**。
   - 新增 `HistoryCursor`、`OutboxHistoryQuery`、`OutboxHistoryPage`、`MAX_HISTORY_QUERY_LIMIT` 与 `DomainEvents::query_history` / `DomainEventStore::query_outbox_history`，支持按 `event_name`、状态集合、`include_dead_letter`、`[from_occurred_at_ms, to_occurred_at_ms)` 半开时间窗口、`entity_key_prefixes`（自动转义通配符防误匹配）及 `(occurred_at_ms, id)` 游标只读分页拉取历史事件。
   - 新增在线增量索引迁移 `m20261216_000001_kxed_domain_events_history_index`（自定义表名为 `m20261216_000001_<outbox>_history_index`），为存量 Outbox 表幂等补齐 `(status, event_name, occurred_at_ms, id)` 与 `(event_name, occurred_at_ms, id)` 索引（TiDB 原生在线加索引不锁表）。
