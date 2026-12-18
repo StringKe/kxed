@@ -1,4 +1,4 @@
-//! 推送前快速检查与 GitHub Actions `CI Fast` 的唯一定义：覆盖 Fast Gates 与全/默认/单后端特性 lint，不含全量测试。
+//! GitHub Actions 与本地复现共用的 CI 检查步骤。
 
 #[cfg(test)]
 mod tests;

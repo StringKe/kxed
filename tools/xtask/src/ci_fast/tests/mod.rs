@@ -4,6 +4,10 @@ use crate::gate::{plan, steps::Step};
 use crate::support;
 
 #[cfg(unix)]
+mod compile_push;
+#[cfg(unix)]
+mod pre_commit;
+#[cfg(unix)]
 mod pre_push;
 
 fn step_names(steps: &[Step]) -> Vec<&'static str> {
@@ -91,7 +95,7 @@ fn ci_fast_doctor_checks_nextest_only_when_procedure_integration_runs() {
 }
 
 #[test]
-fn ci_workflows_delegate_to_ci_fast_and_pre_commit_checks_rustfmt() {
+fn ci_workflows_delegate_to_ci_fast() {
     let root = support::workspace_root();
     let ci_fast = std::fs::read_to_string(root.join(".github/workflows/ci-fast.yml")).unwrap();
     for needle in [
@@ -113,12 +117,6 @@ fn ci_workflows_delegate_to_ci_fast_and_pre_commit_checks_rustfmt() {
     ] {
         assert!(ci.contains(needle), "ci.yml must delegate to `{needle}`");
     }
-
-    let pre_commit = std::fs::read_to_string(root.join(".githooks/pre-commit")).unwrap();
-    assert!(
-        pre_commit.contains("rustfmt"),
-        "pre-commit must check rustfmt"
-    );
 }
 
 #[test]

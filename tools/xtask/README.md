@@ -11,22 +11,39 @@ cargo xtask release --list
 
 ## 推送前快检
 
-首次检出运行 `cargo xtask hooks install`。用 `cargo xtask hooks status` 确认 `core.hooksPath` 指向 `.githooks`。同一仓库的多个 worktree 共用这项配置，各自运行检出目录中的钩子。提交时只检查暂存的 Rust 文件。
+首次检出运行 `cargo xtask hooks install`。用 `cargo xtask hooks status` 确认 `core.hooksPath` 指向 `.githooks`。同一仓库的多个 worktree 共用这项配置，各自运行检出目录中的钩子。
 
-[推送钩子](../../.githooks/pre-push)读取 Git 提供的每个远端引用及新旧提交。先确认是快进，再逐次检查提交里的文件类型和路径。一次推送只执行下表中的一项。
+提交时，[提交钩子](../../.githooks/pre-commit)从 Git 暂存区读取改动的 Rust 源文件和对应的 `Cargo.toml`，按 edition 分批执行 `rustfmt --check`。只暂存部分改动时，检查只看暂存内容，不读取未暂存的子模块。删除文件或只改 `third_party/` 和非 Rust 文件时，钩子不启动 Rust 工具。格式有误时，修正提示中的文件并重新暂存。
 
-| 待推内容 | 钩子执行的命令 |
+[推送钩子](../../.githooks/pre-push)读取每个远端引用的新旧提交。推往 `main` 的提交必须是当前 `HEAD`。其他分支采用相同的检查范围。
+
+| 待推内容 | 本地检查 |
 | --- | --- |
-| 所有更新都只改普通、不可执行的 Markdown 文件（`*.md`）或 `docs/design/` 下的 `*.pen` | `cargo xtask docs-check --strict-prose` |
-| 其他更新中包含 `refs/heads/main` | `cargo xtask ci-fast` |
-| 其余分支更新 | `cargo fmt --all -- --check` |
-| 只删除引用 | 无需检查 |
+| 只删除引用 | 直接返回 |
+| 所有更新均从已知基线快进到当前 `HEAD`，每次变更仅涉及普通、不可执行的 `*.md` 或 `docs/design/` 下的 `*.pen` | `cargo xtask docs-check --strict-prose` |
+| 其他更新 | [按 edition 检查改动的 Rust 文件](../../.githooks/rustfmt.sh)，再[检查直接改动的包](../../.githooks/check-crates.sh) |
 
-首次推送、基线缺失、非快进、没有文件差异或包含可执行文件与符号链接时，按普通更新处理。把源码改名为 `.md`，或先改代码再撤销，也会触发代码检查。往 `main` 推送的提交必须是当前 `HEAD`。纯文档检查同样要求所有待推更新都指向当前 `HEAD`。若目标提交不同，请在各自的工作区分别推送。
+例如只改 `crates/core/src/lib.rs`，钩子只选择 `kxed-core`。要单独复现这次编译检查，运行以下命令。
 
-纯文档检查第一次运行会构建 `xtask` 和它的依赖。钩子在 `target/docs-check` 缓存这些产物，已设 `CARGO_TARGET_DIR` 时用该目录下的 `docs-check`，避开应用构建目录的锁。检查失败会中止推送。按报错修正文档并提交，再次推送即可。改了教程或示例时，按[写作手册](../../docs/maintainers/WRITING.md#验证)验证可执行内容。
+```bash
+cargo check --locked --all-features --manifest-path crates/core/Cargo.toml
+```
 
-涉及代码的改动另跑[受影响的行为测试](../../tests/README.md#选择定向测试)。本地 `ci-fast` 与 [CI Fast](../../.github/workflows/ci-fast.yml) 使用[相同的检查定义](src/ci_fast/mod.rs)。远端 CI 仍分组运行全量测试。
+Cargo 开启该包的全部特性，检查库和二进制目标，按需编译依赖。改到包清单、独立测试文件、包内示例或基准时，钩子给该包加上 `--all-targets`。钩子按测试路径和父模块中的 `#[cfg(test)]` 声明识别独立测试文件。普通源码中的内联测试随[定向行为测试](../../tests/README.md#选择定向测试)和远端 CI 验证。编译检查不运行测试。使用该包的其他成员由远端 CI 验证。
+
+- 钩子比较远端旧提交和待推版本的最终差异。删除文件会检查原包。跨包移动会检查两端仍存在的包。嵌套包按最近的清单归属，改动包内的样式、模板和其他资源也会触发检查。同一版本的每个包只检查一次。
+- 客户端使用各自的包清单。fuzz 使用其指定的 nightly 检查二进制和测试目标。`tests/repo/fixtures/` 是打包消费者模板，只查改动的 Rust 文件格式。`third_party/` 不直接运行格式化或全特性编译。
+- 改动工作区清单、锁文件或根工具链配置，或删除成员清单时，运行 `cargo metadata --locked --format-version 1` 核对对应工作区。改动第三方补丁也会校验根工作区。若已检查同一工作区的成员，直接复用 Cargo 的清单和依赖解析。
+- 推送新分支时，按远端名称或推送地址找到远端的 `main` 跟踪分支，与共同祖先比较。找不到时改用本地 `main`。首次推送 `main` 或新分支没有共同基线时，钩子会提示按新增文件检查。已有远端分支的旧提交在本地缺失时，先 `git fetch` 再重试。
+- 工作区另有改动时，代码检查从待推提交生成临时副本，不改动暂存区和工作文件。格式或编译失败会中止推送。修正后重新提交并推送。
+
+普通包的编译检查使用 `target/push-check`，纯文档检查使用 `target/docs-check`，避开日常构建锁。已设 `CARGO_TARGET_DIR` 时使用该目录下同名的子目录。首次运行需要编译依赖，后续推送复用 Cargo 的构建产物。
+
+纯文档检查要求所有更新都指向当前 `HEAD`。改了教程或示例时，按[写作手册](../../docs/maintainers/WRITING.md#验证)验证可执行内容。
+
+## 在本地复现远端 CI
+
+[CI Fast](../../.github/workflows/ci-fast.yml) 与本地 `cargo xtask ci-fast` 使用[相同的检查定义](src/ci_fast/mod.rs)。提交和推送时无需运行整套检查。
 
 | 范围 | 命令 | 依次执行 |
 | --- | --- | --- |
@@ -137,4 +154,4 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 
 ## 在门禁里的位置
 
-修改任何源码、配置或 `xtask` 自身后，最低必跑检查为 `cargo test --locked -p xtask` 与 `cargo xtask code-shape`。提交前完整门禁顺序见 [贡献指南](../../CONTRIBUTING.md#本地门禁)。
+修改源码、可执行配置或 `xtask` 自身后，交付前运行 `cargo test --locked -p xtask`、`cargo xtask code-shape` 和受影响的用例。发版前的完整门禁顺序见[贡献指南](../../CONTRIBUTING.md#本地门禁)。

@@ -9,8 +9,8 @@ use std::process::{Command, Stdio};
 use tempfile::TempDir;
 
 const DOCS: &str = "xtask docs-check --strict-prose";
-const FAST: &str = "xtask ci-fast";
-const FMT: &str = "fmt --all -- --check";
+const CHECK: &str = "check --locked --all-features --manifest-path";
+const ALL: &str = "check --locked --all-features --all-targets --manifest-path";
 
 struct Repo(TempDir);
 
@@ -19,7 +19,26 @@ impl Repo {
         let repo = Self(tempfile::tempdir().unwrap());
         fs::create_dir_all(repo.work().join("docs/design")).unwrap();
         for (name, script) in [
-            ("rustup", "#!/bin/sh\necho \"$HOME/cargo\"\n"),
+            (
+                "rustup",
+                r#"#!/bin/sh
+if [ "$1" = run ]; then
+  test -z "$CARGO_TARGET_DIR" || exit 94
+  echo "$*" >> "$HOME/calls"
+else
+  echo "$HOME/$2"
+fi
+"#,
+            ),
+            (
+                "rustfmt",
+                r#"#!/bin/sh
+for file in "$@"; do
+  case "$file" in *.rs) echo "fmt ${file#*/tree/}" >> "$HOME/calls" ;; esac
+done
+test ! -e "$HOME/fmt-fail"
+"#,
+            ),
             (
                 "cargo",
                 r#"#!/bin/sh
@@ -28,7 +47,7 @@ echo "$*" >> "$HOME/calls"
 if [ "$1 $2" = "xtask docs-check" ]; then
   test "$CARGO_TARGET_DIR" = "$HOME/cache/docs-check" || exit 97
 else
-  test "$CARGO_TARGET_DIR" = "$HOME/cache" || exit 96
+  test "$CARGO_TARGET_DIR" = "$HOME/cache/push-check" || exit 96
 fi
 test ! -e "$HOME/fail"
 "#,
@@ -69,6 +88,7 @@ test ! -e "$HOME/fail"
     }
 
     fn commit(&self, path: &str, content: &str) -> String {
+        fs::create_dir_all(self.work().join(path).parent().unwrap()).unwrap();
         fs::write(self.work().join(path), content).unwrap();
         self.git(&["add", "-A"]);
         self.git(&["commit", "--quiet", "-m", "test"]);
@@ -85,9 +105,17 @@ test ! -e "$HOME/fail"
     }
 
     fn check(&self, input: &str, expected: &str) {
+        self.expect(input, true, expected);
+    }
+
+    fn expect(&self, input: &str, success: bool, expected: &str) {
+        self.expect_remote("origin", input, success, expected);
+    }
+
+    fn expect_remote(&self, remote: &str, input: &str, success: bool, expected: &str) {
         let mut hook = self
             .command(support::workspace_root().join(".githooks/pre-push"))
-            .args(["origin", "../origin.git"])
+            .args([remote, "../origin.git"])
             .env("GIT_DIR", ".git")
             .env("GIT_WORK_TREE", ".")
             .env("GIT_INDEX_FILE", ".git/index")
@@ -102,7 +130,7 @@ test ! -e "$HOME/fail"
             .write_all(input.as_bytes())
             .unwrap();
         let output = hook.wait_with_output().unwrap();
-        assert!(output.status.success(), "{input}: {output:?}");
+        assert_eq!(output.status.success(), success, "{input}: {output:?}");
         self.assert_calls(expected);
     }
 }
@@ -154,47 +182,164 @@ fn docs_push_is_blocked_on_check_failure_and_can_be_retried() {
 }
 
 #[test]
-fn every_commit_and_pushed_ref_counts_even_when_code_is_reverted() {
+fn main_and_topic_check_only_changed_packages_and_stop_on_format_errors() {
     let repo = Repo::new();
-    let base = repo.commit("lib.rs", "old");
-    let code = repo.commit("lib.rs", "new");
-    let docs = repo.commit("README.md", "docs");
-    let main = update("main", &code, &docs);
+    repo.commit("crates/a/Cargo.toml", "[package]");
+    repo.commit("crates/b/Cargo.toml", "[package]");
+    let base = repo.commit("crates/b/src/lib.rs", "untouched");
+    let code = repo.commit("crates/a/src/lib.rs", "changed");
+    let docs = repo.commit("README.md", "notes");
+    let main = update("main", &base, &docs);
     let branch = update("topic", &base, &docs);
-    repo.check(&main, DOCS);
-    repo.check(&update("topic", &code, &docs), DOCS);
-    repo.check(&branch, FMT);
-    repo.check(&format!("{main}{branch}"), FAST);
-    repo.check(&format!("{branch}{main}"), FAST);
-    repo.check(&update("main", &base, &docs), FAST);
-    let revert = repo.commit("lib.rs", "old");
-    repo.check(&update("main", &base, &revert), FAST);
-    let zero = "0".repeat(base.len());
-    repo.check(&update("main", &zero, &revert), FAST);
-    repo.check(&update("main", &"f".repeat(base.len()), &revert), FAST);
-    repo.check(&format!("(delete) {zero} refs/heads/main {revert}\n"), "");
-    repo.git(&["checkout", "-q", "-b", "diverged", &code]);
-    let divergent = repo.commit("other.md", "docs");
-    repo.check(&update("main", &docs, &divergent), FAST);
+    let calls = format!("fmt crates/a/src/lib.rs\n{CHECK} crates/a/Cargo.toml");
+    repo.check(&main, &calls);
+    repo.check(&branch, &calls);
+    repo.check(&format!("{main}{branch}"), &calls);
+    repo.check(&update("main", &code, &docs), DOCS);
+    let fail = repo.0.path().join("fmt-fail");
+    fs::write(&fail, "").unwrap();
+    repo.expect(&main, false, "fmt crates/a/src/lib.rs");
+    fs::remove_file(fail).unwrap();
+    repo.check(&main, &calls);
 }
 
 #[test]
-fn renamed_code_executables_symlinks_and_unrelated_pen_files_need_fast_checks() {
+fn moves_check_both_packages_while_deletions_and_assets_do_not_run_rustfmt() {
     let repo = Repo::new();
-    let base = repo.commit("lib.rs", "code");
-    repo.git(&["mv", "lib.rs", "lib.md"]);
-    let renamed = repo.commit("lib.md", "code");
-    repo.check(&update("main", &base, &renamed), FAST);
+    repo.commit("crates/a/Cargo.toml", "[package]");
+    repo.commit("crates/a/tests/nested/Cargo.toml", "[package]");
+    repo.commit("examples/b/Cargo.toml", "[package]");
+    let base = repo.commit("crates/a/tests/nested/old.rs", "code");
+    repo.git(&["mv", "crates/a/tests/nested/old.rs", "examples/b/new.rs"]);
+    let moved = repo.commit("examples/b/new.rs", "code");
+    repo.check(
+        &update("main", &base, &moved),
+        &format!("fmt examples/b/new.rs\n{CHECK} crates/a/tests/nested/Cargo.toml\n{CHECK} examples/b/Cargo.toml"),
+    );
+    repo.git(&["rm", "examples/b/new.rs"]);
+    let deleted = repo.commit("crates/a/assets/styles.css", "css");
+    repo.check(
+        &update("main", &moved, &deleted),
+        &format!("{CHECK} crates/a/Cargo.toml\n{CHECK} examples/b/Cargo.toml"),
+    );
+}
+
+#[test]
+fn new_topic_uses_remote_main_and_unknown_baseline_blocks_without_running_cargo() {
+    let repo = Repo::new();
+    repo.commit("crates/a/Cargo.toml", "[package]");
+    let base = repo.commit("crates/a/unrelated.rs", "untouched");
+    repo.git(&["remote", "add", "origin", "../source.git"]);
+    repo.git(&["remote", "set-url", "--push", "origin", "../origin.git"]);
+    repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+    let tip = repo.commit("crates/a/new.rs", "changed");
+    let zero = "0".repeat(tip.len());
+    let topic = update("topic", &zero, &tip);
+    let calls = format!("fmt crates/a/new.rs\n{CHECK} crates/a/Cargo.toml");
+    repo.check(&topic, &calls);
+    repo.expect_remote("../origin.git", &topic, true, &calls);
+    repo.expect(&update("main", &"f".repeat(tip.len()), &tip), false, "");
+    repo.check(&format!("(delete) {zero} refs/heads/main {tip}\n"), "");
+    repo.check(
+        &update("main", &zero, &tip),
+        &format!("fmt crates/a/new.rs\nfmt crates/a/unrelated.rs\n{ALL} crates/a/Cargo.toml"),
+    );
+}
+
+#[test]
+fn extra_targets_apply_only_to_the_package_with_test_or_example_changes() {
+    let repo = Repo::new();
+    repo.commit("crates/a/Cargo.toml", "[package]");
+    let base = repo.commit("examples/b/Cargo.toml", "[package]");
+    repo.commit("crates/a/src/lib.rs", "lib");
+    repo.commit("crates/a/src/item/tests_async_options.rs", "test");
+    let mixed = repo.commit("examples/b/src/main.rs", "main");
+    repo.check(
+        &update("main", &base, &mixed),
+        &format!("fmt crates/a/src/item/tests_async_options.rs\nfmt crates/a/src/lib.rs\nfmt examples/b/src/main.rs\n{ALL} crates/a/Cargo.toml\n{CHECK} examples/b/Cargo.toml"),
+    );
+    let example = repo.commit("examples/b/examples/demo.rs", "demo");
+    repo.check(
+        &update("main", &mixed, &example),
+        &format!("fmt examples/b/examples/demo.rs\n{ALL} examples/b/Cargo.toml"),
+    );
+}
+
+#[test]
+fn deleting_a_member_manifest_checks_its_workspace() {
+    let repo = Repo::new();
+    repo.commit("crates/a/Cargo.toml", "[package]");
+    let base = repo.commit("clients/core/Cargo.toml", "[package]");
+    repo.git(&["rm", "crates/a/Cargo.toml", "clients/core/Cargo.toml"]);
+    let removed = repo.commit("README.md", "changed");
+    repo.check(
+        &update("main", &base, &removed),
+        "metadata --locked --format-version 1\nmetadata --locked --manifest-path clients/Cargo.toml --format-version 1",
+    );
+}
+
+#[test]
+fn workspace_files_and_independent_packages_have_separate_checks() {
+    let repo = Repo::new();
+    let base = repo.commit("Cargo.toml", "[workspace]");
+    let lock = repo.commit("Cargo.lock", "lock");
+    repo.check(
+        &update("main", &base, &lock),
+        "metadata --locked --format-version 1",
+    );
+    repo.commit("clients/Cargo.toml", "[workspace]");
+    repo.commit("clients/core/Cargo.toml", "[package]");
+    let client = repo.commit("clients/core/src/lib.rs", "client");
+    repo.check(
+        &update("main", &lock, &client),
+        &format!("fmt clients/core/src/lib.rs\n{ALL} clients/core/Cargo.toml"),
+    );
+    repo.commit("fuzz/Cargo.toml", "[package]");
+    repo.commit(
+        "fuzz/rust-toolchain.toml",
+        "[toolchain]\nchannel = \"nightly-test\"\n",
+    );
+    let fuzz = repo.commit("fuzz/fuzz_targets/sample.rs", "target");
+    repo.check(
+        &update("main", &client, &fuzz),
+        "fmt fuzz/fuzz_targets/sample.rs\nrun nightly-test cargo check --locked --manifest-path fuzz/Cargo.toml --bins --tests",
+    );
+}
+
+#[test]
+fn reverted_code_and_non_members_do_not_trigger_workspace_checks() {
+    let repo = Repo::new();
+    let base = repo.commit("tools/xtask/Cargo.toml", "[package]");
+    repo.commit("tools/xtask/src/lib.rs", "temporary");
+    repo.git(&["rm", "tools/xtask/src/lib.rs"]);
+    let revert = repo.commit(".githooks/pre-push", "script");
+    repo.check(&update("main", &base, &revert), "");
+    repo.commit("tests/repo/fixtures/sample/Cargo.toml", "[package]");
+    let fixture = repo.commit("tests/repo/fixtures/sample/src/main.rs", "template");
+    repo.check(
+        &update("main", &revert, &fixture),
+        "fmt tests/repo/fixtures/sample/src/main.rs",
+    );
+}
+
+#[test]
+fn links_executable_markdown_and_non_design_pen_are_not_documentation_only() {
+    let repo = Repo::new();
+    let base = repo.commit("crates/a/Cargo.toml", "[package]");
+    symlink("Cargo.toml", repo.work().join("crates/a/link.md")).unwrap();
+    let link = repo.commit("crates/a/README.md", "docs");
+    let check = format!("{CHECK} crates/a/Cargo.toml");
+    repo.check(&update("main", &base, &link), &check);
     fs::set_permissions(
-        repo.work().join("lib.md"),
+        repo.work().join("crates/a/README.md"),
         fs::Permissions::from_mode(0o755),
     )
     .unwrap();
-    let executable = repo.commit("lib.md", "code");
-    repo.check(&update("main", &renamed, &executable), FAST);
-    symlink("lib.md", repo.work().join("link.md")).unwrap();
-    let link = repo.commit("README.md", "docs");
-    repo.check(&update("main", &executable, &link), FAST);
-    let other = repo.commit("docs/tool.pen", "other");
-    repo.check(&update("main", &link, &other), FAST);
+    let executable = repo.commit("crates/a/README.md", "docs");
+    repo.check(&update("main", &link, &executable), &check);
+    let other = repo.commit("crates/a/theme.pen", "theme");
+    repo.check(
+        &update("main", &executable, &other),
+        &format!("{CHECK} crates/a/Cargo.toml"),
+    );
 }

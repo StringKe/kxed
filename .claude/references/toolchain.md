@@ -6,7 +6,8 @@
 | --- | --- |
 | 文档、示例和首页工程 | [写作与验证](../../docs/maintainers/WRITING.md)、[示例](../../examples/README.md)、[仓库外消费者](../../CONTRIBUTING.md#readme-consumer) |
 | 测试归属、工作区和存储 | [测试目录](../../tests/README.md)、[仓库测试](../../tests/repo/README.md)、[本地服务](../../CONTRIBUTING.md#本地测试服务) |
-| 纯文档推送、代码快检和完整门禁 | [本地门禁](../../CONTRIBUTING.md#本地门禁)、[推送规则](../../AGENTS.md) |
+| 提交和推送时的检查范围 | [Git 钩子规则](../../AGENTS.md)、[推送前快检](../../tools/xtask/README.md#推送前快检) |
+| 开发验证和发版前的完整门禁 | [贡献指南](../../CONTRIBUTING.md#本地门禁)、[验证规则](../rules/verification-gates.md) |
 | 浏览器和原生宿主 | [Livecell 构建](../../crates/livecell/README.md)、[客户端与独立锁文件](../../clients/README.md)、[前端包](../../docs/how-to/NPM-PACKAGES.md) |
 | 性能对照与故障恢复 | [基准命令](../../benchmark/README.md)、[验收阈值](../../benchmark/docs/BENCH.md)、[故障测试](../../docs/maintainers/RELIABILITY.md) |
 | Compose、EC2、Kubernetes 和镜像 | [部署目录](../../deploy/README.md)、[部署测试](../../tests/deploy/README.md) |

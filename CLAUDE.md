@@ -14,7 +14,8 @@ kxed 将 HTTP、WebSocket、TCP、UDP、后台任务、定时调度、事件和�
 
 - 所有 `cargo` 命令带 `--locked`；改动根 `Cargo.lock` 后同步执行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`。
 - 完成声明须附当前运行证据；无法执行的检查标 `UNKNOWN`，静态阅读不能写 `PASS`。
-- 新检出先运行 `cargo xtask hooks install`。按[推送规则](AGENTS.md)核对待推提交。纯文档只跑 `cargo xtask docs-check --strict-prose`，其他推往 `origin/main` 的更新须通过 `cargo xtask ci-fast` 和受影响模块测试。远端 CI 后台跑全量，报红由提交方当轮修复。
+- 新检出先运行 `cargo xtask hooks install`。提交时只用 `rustfmt` 分批检查暂存的 Rust 文件。
+- 按[推送规则](AGENTS.md)核对待推提交。纯文档推送只跑 `cargo xtask docs-check --strict-prose`。其余推送由[钩子](tools/xtask/README.md#推送前快检)检查改动的 Rust 文件格式，并对直接改动的包运行 `cargo check --locked`。远端 CI 后台跑全量，报红由提交方当轮修复。
 - 行为变化同步更新合同、教程、示例与 `CHANGELOG.md`；文档仅维护简体中文版，不跨文档复制细节。
 - 预发布阶段禁止堆积向后兼容包袱：升级 API、配置或协议时直接替换并删除旧路径，不保留 `#[deprecated]` 别名、双轨字段或兼容垫片（除非明确经用户批准用于跨发版平滑切换）。
 - 依赖优先成熟通用库，按维护状态、传递依赖规模与锁文件复用度取舍。

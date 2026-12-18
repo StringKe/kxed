@@ -1025,7 +1025,9 @@
 
 #### 维护和检查方式
 
-- **纯文档推送只做严格文档检查**。[推送钩子](tools/xtask/README.md#推送前快检)逐个检查待推提交。纯文档检查使用单独的构建缓存，推往 `main` 的代码或混合改动仍跑九项快检。多个工作区共用同一个 `xtask` 时，工具从调用目录定位仓库，避免误查其他检出。
+- **提交和推送只检查改动范围**。[提交钩子](.githooks/pre-commit)按暂存的 `Cargo.toml` 选择 edition，分批检查暂存文件。推送到 `main` 和其他分支时，只检查变动的 Rust 文件格式和直接改动包的编译结果。全仓 `ci-fast` 交给远端 CI，本地可手动复现。
+
+- **纯文档推送只做严格文档检查**。[推送钩子](tools/xtask/README.md#推送前快检)逐个检查待推提交。纯文档检查使用单独的构建缓存。多个工作区共用同一个 `xtask` 时，工具从调用目录定位仓库，避免误查其他检出。
 
 - **advisory 门禁只拦漏洞、unsound 与 yanked**。unmaintained 公告照常打印但不再让 `cargo xtask gate` 失败：chrono 与 pin-utils 经 cedar-policy-core、async-imap 等必选依赖进入锁文件，上游没有替代版本；审计仍不带任何 ignore。
 

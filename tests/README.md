@@ -5,7 +5,7 @@
 | 要验证的行为 | 命令 | 通过条件 |
 | --- | --- | --- |
 | 纯文档推送 | `cargo xtask docs-check --strict-prose` | [钩子](../tools/xtask/README.md#推送前快检)判定所有更新只涉及文档，严格检查通过 |
-| 其他推往 `main` 的更新 | `cargo xtask ci-fast` | [九项检查](../tools/xtask/README.md#推送前快检)和受改动影响的行为测试通过 |
+| 其余推送（含 `main`） | [推送钩子](../tools/xtask/README.md#推送前快检)调用 `rustfmt` 和 `cargo check --locked` | 改动的 Rust 文件格式正确，直接改动的包及其必要依赖通过编译检查 |
 | 文档与示例 | `cargo xtask docs-check --strict-prose`、`cargo xtask guide-check` | 链接、术语和篇幅符合要求。教程能还原为独立工程，验证块输出符合预期 |
 | [默认启动与退出](runtime/README.md) | `cargo xtask default-process-smoke` | 两个示例响应正确并在 SIGTERM 后正常退出，`fly-tenant` 离线预检能识别缺失配置 |
 | [部署清单](deploy/README.md) | `cargo xtask compose-contract`、`tests/deploy/static.sh` | 分别核对 Compose 拓扑和部署脚本、EC2、Kubernetes 等静态约束 |

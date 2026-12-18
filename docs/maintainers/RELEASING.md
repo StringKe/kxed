@@ -29,7 +29,7 @@ Rust 框架当前只发布 `0.0.<N>-alpha`。Git 标签必须与工作区版本�
 3. 执行 `cargo xtask gate`。通过后在本地提交候选版本，用 `git status --porcelain` 确认工作区没有改动。
 4. 对同一提交执行 `KXED_DEPLOY_DOCKER=1 cargo xtask release`，并在 Linux 上执行 `cargo xtask reliability`。最后运行 `cargo xtask verify-all`，解决失败或环境缺失后重新验证。
 5. 运行 `cargo xtask publish --alpha --dry-run` 和 `cargo xtask readme-consumer --out <空目录>`，检查打包和仓库外的安装结果。
-6. 获准推送后，按[推送规则](../../AGENTS.md)通过 `cargo xtask ci-fast` 和受影响用例，将验证过的提交快进推送到 `main`。用 `gh run list --commit "$(git rev-parse HEAD)"` 确认该提交的 CI 全部通过。
+6. 确认受影响的行为用例已通过。获准推送后，按[推送规则](../../AGENTS.md)将验证过的提交快进推送到 `main`。用 `gh run list --commit "$(git rev-parse HEAD)"` 确认该提交的 CI 全部通过。
 7. 获准发布后，为同一提交创建签名标签并推送。确认 Publish 成功，所有包都已上架，GitHub Release 标为预发布。
 
 发布中断时，先查失败包和已上架版本。工作流会跳过已上架的版本，手动重跑前核对标签与提交。

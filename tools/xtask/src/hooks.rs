@@ -8,7 +8,7 @@ use std::process::Command;
 pub const USAGE: &str = "hooks install|status";
 
 const HOOKS_DIR: &str = ".githooks";
-const REQUIRED_HOOKS: &[&str] = &["pre-commit", "pre-push"];
+const REQUIRED_HOOKS: &[&str] = &["pre-commit", "pre-push", "rustfmt.sh", "check-crates.sh"];
 
 pub fn run(args: Vec<String>) -> Result<()> {
     match args.as_slice() {
@@ -26,10 +26,10 @@ fn install() -> Result<()> {
         .args(["config", "core.hooksPath", HOOKS_DIR]);
     support::run(&mut cmd)?;
     println!("PASS git hooks installed (core.hooksPath = {HOOKS_DIR})");
-    println!("  pre-commit: checks rustfmt on staged Rust files");
-    println!("  pre-push:   documentation only: `cargo xtask docs-check --strict-prose`");
+    println!("  pre-commit: 分批检查暂存的 Rust 文件格式");
+    println!("  pre-push:   纯文档运行 cargo xtask docs-check --strict-prose");
     println!(
-        "              other updates: `cargo xtask ci-fast` for main, cargo fmt check otherwise"
+        "              其他推送检查改动的 Rust 文件格式，用 cargo check --locked 检查直接改动的包"
     );
     Ok(())
 }
@@ -58,6 +58,9 @@ fn ensure_hook_files(root: &Path) -> Result<()> {
         let path = root.join(HOOKS_DIR).join(name);
         if !path.is_file() {
             bail!("missing hook script: {}", path.display());
+        }
+        if name.ends_with(".sh") {
+            continue;
         }
         #[cfg(unix)]
         {

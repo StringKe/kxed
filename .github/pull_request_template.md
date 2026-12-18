@@ -18,9 +18,9 @@
 | --- | --- | --- |
 |  |  |  |
 
-按 `AGENTS.md` 填写实际运行的推送检查。纯文档列出严格文档检查的结果，其他推往 `main` 的更新列出快检和受影响用例。下列项目按改动范围填写。
+按 `AGENTS.md` 填写实际运行的推送检查。纯文档列出严格文档检查结果。代码改动列出格式检查、直接改动包的编译结果和受影响用例。下列项目按改动范围填写。
 
-- 在最终提交上运行 `cargo xtask gate`。用 `--list` 查步骤，修复后用 `--from <step>` 继续。
+- 需要完整门禁时，列出 `cargo xtask gate` 的结果。用 `--list` 查步骤，修复后用 `--from <step>` 继续。
 - 发布包或部署资产变更另跑 `KXED_DEPLOY_DOCKER=1 cargo xtask release`，确认 `deploy-static` 没有跳过检查。
 - 拓扑变更附镜像、代理、Compose、kind 和目标环境的运行证据。
 - 存储变更附 `cargo xtask services rounds` 对应后端的结果。

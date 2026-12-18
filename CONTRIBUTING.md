@@ -73,9 +73,9 @@
 
 ## 本地门禁
 
-首次检出先运行 `cargo xtask hooks install`，用 `cargo xtask hooks status` 确认钩子已启用。提交时钩子检查暂存的 Rust 文件。推送时，纯文档只跑 `cargo xtask docs-check --strict-prose`。其他推往 `main` 的更新由钩子执行 `cargo xtask ci-fast`，提交方另跑受影响模块的测试。判定范围与失败处理见[推送前快检](tools/xtask/README.md#推送前快检)。
+首次检出先运行 `cargo xtask hooks install`，用 `cargo xtask hooks status` 确认钩子已启用。提交时钩子分批检查暂存的 Rust 文件，不启动 Cargo。推送时，纯文档只跑 `cargo xtask docs-check --strict-prose`。其他推送检查改动的 Rust 文件格式，并用 `cargo check --locked` 检查直接改动的包。改动人另跑受影响的行为测试。选包和失败处理见[推送前快检](tools/xtask/README.md#推送前快检)。
 
-发版前执行完整门禁 `cargo xtask gate`。`ci-fast` 和 `gate` 均支持 `--list`、`--only <step>` 与 `--from <step>`。
+远端 CI 执行 `ci-fast`，需要在本地复现时可手动运行。发版前执行完整门禁 `cargo xtask gate`。两条命令均支持 `--list`、`--only <step>` 与 `--from <step>`。
 
 | 阶段 | 检查步骤 |
 | --- | --- |

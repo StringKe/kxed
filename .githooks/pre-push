@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if command -v rustup >/dev/null 2>&1; then
-  if toolchain_cargo="$(rustup which cargo 2>/dev/null)"; then
-    PATH="$(dirname "${toolchain_cargo}"):${PATH}"
-    export PATH
-  fi
-fi
-
+hooks="$(cd "${0%/*}" && pwd -P)"
 # 清理 git 钩子注入的仓库定位变量，防止子进程在临时目录执行 git init/add 时落到宿主仓库。
 if git_local_vars="$(git rev-parse --local-env-vars 2>/dev/null)"; then
   while IFS= read -r var; do
@@ -17,6 +11,7 @@ else
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX GIT_IMPLICIT_WORK_TREE GIT_SHALLOW_FILE GIT_GRAFT_FILE GIT_QUARANTINE_PATH GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 fi
 
+export GIT_NO_REPLACE_OBJECTS=1
 cd -- "$(git rev-parse --show-toplevel)"
 
 # 禁止重命名折叠，逐次检查旧、新文件类型和路径，避免遗漏改名或后续撤销的代码。
@@ -44,51 +39,91 @@ documents_only_range() {
     --no-ext-diff --ignore-submodules=none "$before..$after" -- | only_documents
 }
 
-has_push=0
-pushes_main=0
+new_ref_base() {
+  local tip="$1" remote="$2" url="$3" name
+  if git merge-base "$tip" "refs/remotes/$remote/main" 2>/dev/null; then
+    return
+  fi
+  while IFS= read -r name; do
+    if git remote get-url --push --all "$name" | grep -Fx -- "$url" > /dev/null &&
+        git merge-base "$tip" "refs/remotes/$name/main" 2>/dev/null; then
+      return
+    fi
+  done < <(git remote)
+  git merge-base "$tip" refs/heads/main 2>/dev/null
+}
+
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+tmp="$(cd "$tmp" && pwd -P)"
+head="$(git rev-parse --verify --quiet HEAD)" || head=
 docs_only=1
 other_tip=0
-head="$(git rev-parse --verify --quiet HEAD)" || head=
 
 while read -r _local_ref local_sha remote_ref remote_sha; do
-  [[ -z "${local_sha:-}" ]] && continue
-  if [[ "$local_sha" =~ ^0+$ ]]; then
-    continue
-  fi
-  has_push=1
-  if [[ "${remote_ref}" == "refs/heads/main" ]]; then
-    pushes_main=1
-    if [[ "$local_sha" != "$head" ]]; then
-      echo "pre-push: main 的待推提交与当前 HEAD 不同，请从检出该提交的工作区推送。" >&2
+  [[ -n "$local_sha" && ! "$local_sha" =~ ^0+$ ]] || continue
+  tip="$(git rev-parse --verify "$local_sha^{commit}")"
+  if [[ "$tip" != "$head" ]]; then
+    if [[ "$remote_ref" == refs/heads/main ]]; then
+      echo 'pre-push: main 的待推提交与当前 HEAD 不同，请从检出该提交的工作区推送。' >&2
       exit 1
     fi
-  fi
-  if [[ "$local_sha" != "$head" ]]; then
     other_tip=1
   fi
-  if [[ "$docs_only" == 1 ]] && ! documents_only_range "$remote_sha" "$local_sha"; then
+  if [[ "$remote_sha" =~ ^0+$ ]]; then
+    if [[ "$remote_ref" == refs/heads/main ]] ||
+        ! base="$(new_ref_base "$tip" "${1:-origin}" "${2:-}")"; then
+      echo "pre-push: $remote_ref 没有共同基线，按新增文件检查待推版本。" >&2
+      base="$(git hash-object -t tree --stdin </dev/null)"
+    fi
+    docs_only=0
+  elif ! base="$(git rev-parse --quiet --verify "$remote_sha^{commit}")"; then
+    echo "pre-push: 本地缺少 $remote_ref 的基线，请先 fetch 后再推送。" >&2
+    exit 1
+  fi
+  if [[ "$docs_only" == 1 ]] && ! documents_only_range "$base" "$tip"; then
     docs_only=0
   fi
+  printf '%s\n' "$base" >> "$tmp/ranges-$tip"
 done
 
-if [[ "${has_push}" -eq 0 ]]; then
-  exit 0
+shopt -s nullglob
+ranges=("$tmp"/ranges-*)
+[[ ${#ranges[@]} -gt 0 ]] || exit 0
+
+if toolchain_cargo="$(rustup which cargo 2>/dev/null)"; then
+  export PATH="${toolchain_cargo%/*}:$PATH"
 fi
 
 if [[ "$docs_only" == 1 ]]; then
   if [[ "$other_tip" == 1 ]]; then
-    echo "pre-push: 文档检查只能验证当前 HEAD，请在各自的工作区分别推送不同提交。" >&2
+    echo 'pre-push: 文档检查只能验证当前 HEAD，请在各自的工作区分别推送不同提交。' >&2
     exit 1
   fi
-  echo "pre-push: 仅文档变更，执行 cargo xtask docs-check --strict-prose"
+  echo 'pre-push: 仅文档变更，执行 cargo xtask docs-check --strict-prose'
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/docs-check"
-  exec cargo xtask docs-check --strict-prose
+  cargo xtask docs-check --strict-prose
+  exit 0
 fi
 
-if [[ "${pushes_main}" -eq 1 ]]; then
-  echo "pre-push: 检测到推送 main，执行 cargo xtask ci-fast..."
-  exec cargo xtask ci-fast
-fi
+for range in "${ranges[@]}"; do
+  tip="${range##*-}"
+  work="$tmp/$tip"
+  mkdir "$work"
+  sort -u "$range" > "$work/bases"
+  while IFS= read -r base; do
+    git diff --raw --no-abbrev --no-renames --no-ext-diff -z "$base" "$tip" --
+  done < "$work/bases" > "$work/changes"
+  [[ -s "$work/changes" ]] || continue
 
-echo "pre-push: 非 main 推送，执行快速格式检查"
-exec cargo fmt --all -- --check
+  GIT_INDEX_FILE="$work/index" git read-tree --no-sparse-checkout "$tip"
+  GIT_INDEX_FILE="$work/index" bash "$hooks/rustfmt.sh" pre-push < "$work/changes"
+  root="$PWD"
+  state="$(git --no-optional-locks status --porcelain --untracked-files=normal --ignore-submodules=none)"
+  if [[ "$tip" != "$head" || -n "$state" ]] ||
+      ! git ls-files -v | LC_ALL=C awk '$1 != "H" {exit 1}'; then
+    root="$work/tree"
+    GIT_INDEX_FILE="$work/index" git checkout-index --all --ignore-skip-worktree-bits --prefix="$root/"
+  fi
+  bash "$hooks/check-crates.sh" "$root" "$work/changes"
+done
