@@ -1,4 +1,6 @@
 use crate::notify::NotifyError;
+use crate::seaorm::sql::indexes::Index;
+use crate::seaorm::SqlDialect;
 
 pub const NOTIFICATIONS_TABLE: &str = "kxed_notifications";
 pub const OUTBOX_TABLE: &str = "kxed_notify_outbox";
@@ -67,36 +69,34 @@ impl NotifyTables {
         Ok(())
     }
 
-    pub(crate) fn unread_index_name(&self) -> String {
-        format!("{}_unread", self.notifications)
-    }
-
-    pub(crate) fn notifications_indexes(&self) -> [(String, &'static str); 3] {
+    pub(super) fn indexes(&self, dialect: SqlDialect) -> [Index<'_>; 8] {
+        let n = self.notifications.as_str();
+        let o = self.outbox.as_str();
+        let d = self.dead_letter.as_str();
+        let [unread, inbox, created, claim, owner, channel, dead_channel, failed] =
+            crate::sql_identifier::index_names(
+                dialect,
+                &[n, o, d],
+                [
+                    (n, "unread"),
+                    (n, "inbox"),
+                    (n, "created"),
+                    (o, "claim"),
+                    (o, "owner"),
+                    (o, "channel"),
+                    (d, "channel"),
+                    (d, "failed"),
+                ],
+            );
         [
-            (
-                format!("{}_inbox", self.notifications),
-                "recipient_kind, recipient_id, id",
-            ),
-            (
-                self.unread_index_name(),
-                "recipient_kind, recipient_id, read_at, id",
-            ),
-            (format!("{}_created", self.notifications), "created_at"),
-        ]
-    }
-
-    pub(crate) fn outbox_indexes(&self) -> [(String, &'static str); 3] {
-        [
-            (format!("{}_claim", self.outbox), "id, lease_until"),
-            (format!("{}_owner", self.outbox), "lease_owner"),
-            (format!("{}_channel", self.outbox), "channel, created_at"),
-        ]
-    }
-
-    pub(crate) fn dead_letter_indexes(&self) -> [(String, &'static str); 2] {
-        [
-            (format!("{}_channel", self.dead_letter), "channel, id"),
-            (format!("{}_failed", self.dead_letter), "failed_at"),
+            Index::new(n, inbox, "recipient_kind, recipient_id, id"),
+            Index::new(n, unread, "recipient_kind, recipient_id, read_at, id"),
+            Index::new(n, created, "created_at"),
+            Index::new(o, claim, "id, lease_until"),
+            Index::new(o, owner, "lease_owner"),
+            Index::new(o, channel, "channel, created_at"),
+            Index::new(d, dead_channel, "channel, id"),
+            Index::new(d, failed, "failed_at"),
         ]
     }
 

@@ -3,7 +3,7 @@ use super::unavailable;
 use crate::cache::{CacheError, CacheTables};
 use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
 /// 结构完整时只读探测目录跳过 DDL；PostgreSQL 下通过 advisory lock 串行建表避免并发目录冲突。
@@ -27,7 +27,7 @@ pub(super) async fn migrate(
         format!("SELECT namespace, generation FROM {meta} WHERE 1 = 0"),
         format!("SELECT set_key, member, score, expires_at FROM {sorted} WHERE 1 = 0"),
     ];
-    if indexes::current(database, &probes, &specs(tables))
+    if indexes::current(database, &probes, &specs(tables, sql_dialect))
         .await
         .map_err(unavailable)?
     {
@@ -49,8 +49,8 @@ pub(super) async fn migrate(
     }
 }
 
-fn specs(tables: &CacheTables) -> [Index<'_>; 4] {
-    let [entries, locks, rank, expiry] = tables.index_names();
+pub(super) fn specs(tables: &CacheTables, dialect: SqlDialect) -> [Index<'_>; 4] {
+    let [entries, locks, rank, expiry] = tables.index_names(dialect);
     [
         Index::new(&tables.entries, entries, "expires_at"),
         Index::new(&tables.locks, locks, "expires_at"),
@@ -69,7 +69,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -
         SqlDialect::Postgres => (r#""key" TEXT"#, "BYTEA", "TEXT"),
         SqlDialect::Sqlite => (r#""key" TEXT"#, "BLOB", "TEXT"),
     };
-    let indexes = specs(tables);
+    let indexes = specs(tables, sql_dialect);
     let inline = |table: &str| -> String {
         indexes
             .iter()
@@ -126,13 +126,13 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -
 }
 
 async fn execute_create(
-    connection: &impl ConnectionTrait,
+    connection: &(impl ConnectionTrait + TransactionTrait<Transaction = DatabaseTransaction>),
     sql_dialect: SqlDialect,
     tables: &CacheTables,
 ) -> Result<(), DbErr> {
     crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect, tables))
         .await?;
-    indexes::repair(connection, &specs(tables)[..2]).await?;
+    indexes::repair(connection, &specs(tables, sql_dialect)[..2]).await?;
     ensure_sorted_sets_indexes(connection, sql_dialect, tables).await
 }
 

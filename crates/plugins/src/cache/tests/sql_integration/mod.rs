@@ -193,4 +193,135 @@ async fn cache_plugin_rejects_invalid_table_prefix() {
     assert!(err.to_string().contains("cache"), "{err}");
 }
 
+#[tokio::test]
+async fn sqlite_cache_long_index_names() {
+    verify_long_index_names("sqlite::memory:").await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
+async fn shared_database_cache_long_index_names() {
+    verify_long_index_names(&std::env::var("KXED_TEST_AUTH_DATABASE_URL").unwrap()).await;
+}
+
+async fn verify_long_index_names(url: &str) {
+    use crate::cache::{cache_migrations_for, CacheTables, SqlCacheStore};
+    use crate::seaorm::{dialect, index_exists, SqlDialect};
+    use sea_orm::{ConnectOptions, ConnectionTrait, Database, SqlErr};
+    use sea_orm_migration::SchemaManager;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let mut options = ConnectOptions::new(url);
+    options.max_connections(1);
+    let db = Database::connect(options).await.unwrap();
+    let dialect = dialect(&db).await.unwrap();
+    let seed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let prefix = format!("tenant_{seed:x}_");
+    let stem = format!("{prefix:0<62}");
+    let manager = SchemaManager::new(&db);
+    for tables in [
+        CacheTables::with_prefix(&format!("{prefix:0<46}")).unwrap(),
+        CacheTables::new(
+            format!("{stem}a"),
+            format!("{stem}b"),
+            format!("{stem}c"),
+            format!("{stem}d"),
+        )
+        .unwrap(),
+        CacheTables::new(
+            stem.clone(),
+            format!("{stem}_"),
+            format!("{stem}m"),
+            format!("{prefix:0<61}z"),
+        )
+        .unwrap(),
+    ] {
+        SqlCacheStore::migrate_with_tables(&db, &tables)
+            .await
+            .unwrap();
+        let names = tables.index_names(dialect);
+        let all = [
+            &tables.entries,
+            &tables.locks,
+            &tables.meta,
+            &tables.sorted_sets,
+        ];
+        let keys = [
+            (&tables.entries, "expiry"),
+            (&tables.locks, "expiry"),
+            (&tables.sorted_sets, "rank"),
+            (&tables.sorted_sets, "expiry"),
+        ];
+        for ((table, suffix), name) in keys.into_iter().zip(&names) {
+            let full = format!("{table}_{suffix}");
+            match dialect {
+                SqlDialect::Sqlite => assert_eq!(*name, full),
+                SqlDialect::Postgres => {
+                    assert!(name.len() <= 63 && !all.contains(&name));
+                    if table.len() < 62 {
+                        assert_eq!(name, &full[..full.len().min(63)]);
+                    }
+                }
+                _ => {
+                    assert!(name.len() <= 64);
+                    if full.len() <= 64 {
+                        assert_eq!(*name, full);
+                    }
+                }
+            }
+            assert!(
+                index_exists(&db, table, name).await.unwrap(),
+                "{table}.{name}"
+            );
+        }
+        assert_ne!(names[2], names[3]);
+        let shadow = format!("{prefix}shadow");
+        if !dialect.is_mysql_family() {
+            db.execute_unprepared(&format!("CREATE TEMP TABLE {shadow} (id BIGINT)"))
+                .await
+                .unwrap();
+            let schema = if dialect == SqlDialect::Sqlite {
+                "temp."
+            } else {
+                ""
+            };
+            db.execute_unprepared(&format!(
+                "CREATE UNIQUE INDEX {schema}{} ON {shadow} (id)",
+                names[2]
+            ))
+            .await
+            .unwrap();
+        }
+        let migrations = cache_migrations_for(tables.clone()).unwrap();
+        migrations[1].down(&manager).await.unwrap();
+        assert!(!index_exists(&db, &tables.sorted_sets, &names[3])
+            .await
+            .unwrap());
+        migrations[1].up(&manager).await.unwrap();
+        SqlCacheStore::migrate_with_tables(&db, &tables)
+            .await
+            .unwrap();
+        assert!(index_exists(&db, &tables.sorted_sets, &names[3])
+            .await
+            .unwrap());
+        if !dialect.is_mysql_family() {
+            let insert = format!("INSERT INTO {shadow} VALUES (1)");
+            db.execute_unprepared(&insert).await.unwrap();
+            let error = db.execute_unprepared(&insert).await.unwrap_err();
+            assert!(matches!(
+                error.sql_err(),
+                Some(SqlErr::UniqueConstraintViolation(_))
+            ));
+            db.execute_unprepared(&format!("DROP TABLE {shadow}"))
+                .await
+                .unwrap();
+        }
+        migrations[0].down(&manager).await.unwrap();
+    }
+    db.close().await.unwrap();
+}
+
 mod custom_backend;

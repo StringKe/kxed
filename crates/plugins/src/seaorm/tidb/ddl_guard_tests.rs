@@ -54,6 +54,9 @@ fn audit_columns_with_comments_renders_mysql_comments_and_skips_sqlite() {
     assert!(!custom_sql.contains("COMMENT '更新时间'"), "{custom_sql}");
 }
 
+#[cfg(any(feature = "seaorm-sqlite", feature = "seaorm-postgres"))]
+mod ownership;
+
 #[cfg(feature = "seaorm-sqlite")]
 #[tokio::test]
 async fn sqlite_ddl_guard_index_lifecycle_and_duplicate_rejection() {

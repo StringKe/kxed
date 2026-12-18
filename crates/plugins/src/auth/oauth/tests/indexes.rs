@@ -98,6 +98,28 @@ async fn verify(db: DatabaseConnection) {
                 .unwrap();
             assert_eq!(link.subject, expected);
         }
+        if mask == 6 {
+            db.execute_unprepared(&drop_index(&external)).await.unwrap();
+            let keys = if db.get_database_backend() == DbBackend::MySql {
+                "(scope, provider, external_sub(8))"
+            } else {
+                "(scope, provider, external_sub) WHERE scope = ''"
+            };
+            db.execute_unprepared(&format!("CREATE UNIQUE INDEX {external} ON {table} {keys}"))
+                .await
+                .unwrap();
+            assert!(SqlOAuthIdentityStore::migrate_with_tables(&db, &tables)
+                .await
+                .is_err());
+            assert!(crate::seaorm::index_exists(&db, table, &external)
+                .await
+                .unwrap());
+            db.execute_unprepared(&drop_index(&external)).await.unwrap();
+            SqlOAuthIdentityStore::migrate_with_tables(&db, &tables)
+                .await
+                .unwrap();
+            assert!(db.execute_unprepared(&insert(3)).await.is_err());
+        }
         if mask == 7 {
             db.execute_unprepared(&drop_index(&subject)).await.unwrap();
             db.execute_unprepared(&format!("CREATE INDEX {subject} ON {table} (email)"))

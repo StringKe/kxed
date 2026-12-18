@@ -131,7 +131,8 @@ async fn ensure_scope_column_and_indexes(
             let drop = if sql_dialect.is_mysql_family() {
                 format!("ALTER TABLE {table} DROP INDEX {name}")
             } else {
-                format!("DROP INDEX IF EXISTS {name}")
+                let schema = crate::seaorm::sql::schema_name(connection).await?;
+                format!("DROP INDEX IF EXISTS {schema}.{name}")
             };
             connection.execute_unprepared(&drop).await?;
         }
@@ -164,15 +165,18 @@ async fn scope_indexes(
              CROSS JOIN LATERAL unnest(x.indkey) WITH ORDINALITY AS k(num, pos) \
              LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.num \
              WHERE n.nspname = current_schema() AND t.relname = lower(?) \
+               AND pg_catalog.pg_table_is_visible(t.oid) AND x.indisvalid AND x.indisready \
+               AND x.indpred IS NULL AND k.pos <= x.indnkeyatts \
                AND i.relname IN (lower(?), lower(?)) ORDER BY i.relname, k.pos"
         }
         DbBackend::Sqlite => {
             "SELECT i.name, c.name, CASE WHEN i.\"unique\" THEN 'y' ELSE 'n' END \
-             FROM pragma_index_list(?) i JOIN pragma_index_info(i.name) c \
-             WHERE i.name COLLATE NOCASE IN (?, ?) ORDER BY i.name, c.seqno"
+             FROM pragma_index_list(?, 'main') i JOIN pragma_index_info(i.name, 'main') c \
+             WHERE i.partial = 0 AND i.name COLLATE NOCASE IN (?, ?) ORDER BY i.name, c.seqno"
         }
         _ => {
-            "SELECT index_name, column_name, CASE WHEN non_unique = 0 THEN 'y' ELSE 'n' END \
+            "SELECT index_name, CASE WHEN sub_part IS NULL THEN column_name ELSE '' END, \
+                    CASE WHEN non_unique = 0 THEN 'y' ELSE 'n' END \
              FROM information_schema.statistics WHERE table_schema = DATABASE() \
                AND table_name = ? AND index_name IN (?, ?) ORDER BY index_name, seq_in_index"
         }

@@ -1,6 +1,8 @@
+use super::schema::specs;
 use crate::cache::CacheTables;
+use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::{dialect, SqlDialect};
-use sea_orm::{ConnectionTrait, DbErr, Statement};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbErr, Statement, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
 pub(super) struct CacheSortedSetsIndexesMigration {
@@ -24,156 +26,97 @@ impl MigrationTrait for CacheSortedSetsIndexesMigration {
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let sql_dialect = dialect(db).await?;
-        revert_sorted_sets_indexes(db, sql_dialect, &self.tables).await
+        rebuild(db, sql_dialect, &self.tables, false).await
     }
 }
 
-/// 幂等升级 `sorted_sets` 索引：重建 `(set_key, score DESC, member ASC)` 并补齐 `(set_key, expires_at)`。
 pub(super) async fn ensure_sorted_sets_indexes(
-    connection: &impl ConnectionTrait,
+    connection: &(impl ConnectionTrait + TransactionTrait<Transaction = DatabaseTransaction>),
     sql_dialect: SqlDialect,
     tables: &CacheTables,
 ) -> Result<(), DbErr> {
-    let sorted_table = &tables.sorted_sets;
-    let rank_index = tables.sorted_rank_index();
-    let expiry_index = tables.sorted_expiry_index();
-
-    if sql_dialect.is_mysql_family() {
-        match mysql_score_collation(connection, sorted_table, &rank_index).await? {
-            Some(collation) if collation.eq_ignore_ascii_case("D") => {}
-            Some(_) => {
-                connection
-                    .execute_unprepared(&format!("DROP INDEX {rank_index} ON {sorted_table}"))
-                    .await?;
-                exec_mysql_create_index(
-                    connection,
-                    &format!(
-                        "CREATE INDEX {rank_index} ON {sorted_table} (set_key, score DESC, member ASC)"
-                    ),
-                )
-                .await?;
-            }
-            None => {
-                exec_mysql_create_index(
-                    connection,
-                    &format!(
-                        "CREATE INDEX {rank_index} ON {sorted_table} (set_key, score DESC, member ASC)"
-                    ),
-                )
-                .await?;
-            }
-        }
-        if !mysql_index_exists(connection, sorted_table, &expiry_index).await? {
-            exec_mysql_create_index(
-                connection,
-                &format!("CREATE INDEX {expiry_index} ON {sorted_table} (set_key, expires_at)"),
-            )
-            .await?;
-        }
-        return Ok(());
-    }
-
-    connection
-        .execute_unprepared(&format!("DROP INDEX IF EXISTS {rank_index}"))
-        .await?;
-    connection
-        .execute_unprepared(&format!(
-            "CREATE INDEX IF NOT EXISTS {rank_index} ON {sorted_table} (set_key, score DESC, member ASC)"
-        ))
-        .await?;
-    connection
-        .execute_unprepared(&format!(
-            "CREATE INDEX IF NOT EXISTS {expiry_index} ON {sorted_table} (set_key, expires_at)"
-        ))
-        .await?;
-    Ok(())
+    rebuild(connection, sql_dialect, tables, true).await
 }
 
-async fn revert_sorted_sets_indexes(
-    connection: &impl ConnectionTrait,
+async fn rebuild(
+    connection: &(impl ConnectionTrait + TransactionTrait<Transaction = DatabaseTransaction>),
     sql_dialect: SqlDialect,
     tables: &CacheTables,
+    upgrade: bool,
 ) -> Result<(), DbErr> {
-    let sorted_table = &tables.sorted_sets;
-    let rank_index = tables.sorted_rank_index();
-    let expiry_index = tables.sorted_expiry_index();
-
+    let [_, _, mut rank, expiry] = specs(tables, sql_dialect);
+    if !upgrade {
+        rank.columns = "set_key, score, member";
+    }
+    let indexes = [rank, expiry];
+    let [rank, expiry] = &indexes;
+    let desired = if upgrade { &indexes[..] } else { &indexes[..1] };
     if sql_dialect.is_mysql_family() {
-        if mysql_index_exists(connection, sorted_table, &expiry_index).await? {
-            connection
-                .execute_unprepared(&format!("DROP INDEX {expiry_index} ON {sorted_table}"))
-                .await?;
+        let has_rank = replaceable(connection, rank).await?;
+        if !upgrade && replaceable(connection, expiry).await? {
+            drop_mysql_index(connection, expiry).await?;
         }
-        if mysql_index_exists(connection, sorted_table, &rank_index).await? {
-            connection
-                .execute_unprepared(&format!("DROP INDEX {rank_index} ON {sorted_table}"))
-                .await?;
+        if has_rank
+            && (!upgrade
+                || mysql_score_collation(connection, rank)
+                    .await?
+                    .is_some_and(|value| !value.eq_ignore_ascii_case("D")))
+        {
+            drop_mysql_index(connection, rank).await?;
         }
-        exec_mysql_create_index(
-            connection,
-            &format!("CREATE INDEX {rank_index} ON {sorted_table} (set_key, score, member)"),
-        )
-        .await?;
-        return Ok(());
+        return indexes::repair(connection, desired).await;
     }
 
-    connection
-        .execute_unprepared(&format!("DROP INDEX IF EXISTS {expiry_index}"))
-        .await?;
-    connection
-        .execute_unprepared(&format!("DROP INDEX IF EXISTS {rank_index}"))
-        .await?;
-    connection
-        .execute_unprepared(&format!(
-            "CREATE INDEX IF NOT EXISTS {rank_index} ON {sorted_table} (set_key, score, member)"
-        ))
-        .await?;
-    Ok(())
+    let (transaction, schema) = indexes::begin_change(connection, &tables.sorted_sets).await?;
+    for index in &indexes {
+        if upgrade && index.name == expiry.name {
+            continue;
+        }
+        if replaceable(&transaction, index).await? {
+            transaction
+                .execute_unprepared(&format!("DROP INDEX {schema}.{}", index.name))
+                .await?;
+        }
+    }
+    for index in desired {
+        transaction.execute_unprepared(&index.separate()).await?;
+    }
+    indexes::repair(&transaction, desired).await?;
+    transaction.commit().await
 }
 
-async fn mysql_index_exists(
-    connection: &impl ConnectionTrait,
-    table_name: &str,
-    index_name: &str,
-) -> Result<bool, DbErr> {
-    let sql = format!(
-        "SELECT CAST(COUNT(*) AS SIGNED) FROM information_schema.statistics \
-         WHERE table_schema = DATABASE() AND table_name = '{table_name}' AND index_name = '{index_name}'"
-    );
-    let stmt = Statement::from_string(connection.get_database_backend(), sql);
-    let count = connection
-        .query_one_raw(stmt)
-        .await?
-        .and_then(|row| row.try_get_by_index::<i64>(0).ok())
-        .unwrap_or(0);
-    Ok(count > 0)
+async fn replaceable(db: &impl ConnectionTrait, index: &Index<'_>) -> Result<bool, DbErr> {
+    if !indexes::present(db, std::slice::from_ref(index)).await? {
+        return Ok(false);
+    }
+    if !indexes::definition_matches(db, index).await? {
+        return Err(DbErr::Custom(format!(
+            "unexpected index {} on {}",
+            index.name, index.table
+        )));
+    }
+    Ok(true)
+}
+
+async fn drop_mysql_index(db: &impl ConnectionTrait, index: &Index<'_>) -> Result<(), DbErr> {
+    db.execute_unprepared(&format!("DROP INDEX {} ON {}", index.name, index.table))
+        .await
+        .map(drop)
 }
 
 async fn mysql_score_collation(
     connection: &impl ConnectionTrait,
-    table_name: &str,
-    index_name: &str,
+    rank: &Index<'_>,
 ) -> Result<Option<String>, DbErr> {
-    let sql = format!(
+    let stmt = Statement::from_sql_and_values(
+        connection.get_database_backend(),
         "SELECT CAST(COLLATION AS CHAR) FROM information_schema.statistics \
-         WHERE table_schema = DATABASE() AND table_name = '{table_name}' \
-         AND index_name = '{index_name}' AND column_name = 'score' LIMIT 1"
+         WHERE table_schema = DATABASE() AND table_name = ? \
+         AND index_name = ? AND column_name = 'score' LIMIT 1",
+        [rank.table.into(), rank.name.as_str().into()],
     );
-    let stmt = Statement::from_string(connection.get_database_backend(), sql);
     let row = connection.query_one_raw(stmt).await?;
-    Ok(row.and_then(|row| row.try_get_by_index::<Option<String>>(0).ok().flatten()))
-}
-
-async fn exec_mysql_create_index(
-    connection: &impl ConnectionTrait,
-    sql: &str,
-) -> Result<(), DbErr> {
-    if let Err(error) = connection.execute_unprepared(sql).await {
-        let text = error.to_string().to_ascii_lowercase();
-        if text.contains("duplicate key name") || text.contains("1061") {
-            return Ok(());
-        }
-        return Err(error);
-    }
-    Ok(())
+    row.map(|row| row.try_get_by_index(0))
+        .transpose()
+        .map(Option::flatten)
 }

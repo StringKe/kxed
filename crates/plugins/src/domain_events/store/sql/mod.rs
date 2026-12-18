@@ -1,14 +1,14 @@
 mod trait_impl;
 
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::schema::{create_statements, probes, DOMAIN_OUTBOX_TABLE};
+use crate::domain_events::store::schema::{self, probes, DOMAIN_OUTBOX_TABLE};
 use crate::domain_events::store::sql_inbox::execute_inbox_tx_sql;
 use crate::domain_events::store::sql_query::{decode_outbox_row, OUTBOX_SELECT_COLS};
 use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey,
 };
-use crate::seaorm::sql::{execute_statements, placeholders, statement};
+use crate::seaorm::sql::{placeholders, statement};
 use crate::seaorm::{dialect, schema_current};
 use futures_util::future::BoxFuture;
 use kxed_core::database::{validate_table_name, TableNameError};
@@ -66,18 +66,10 @@ impl SqlDomainEventStore {
         tables
             .validate()
             .map_err(|err| DbErr::Custom(err.to_string()))?;
-        let sql_dialect = dialect(db).await?;
-        let probe_list = probes(tables);
-        let probe_refs: Vec<&str> = probe_list.iter().map(String::as_str).collect();
-        if schema_current(db, &probe_refs, &[] as &[&str]).await? {
-            return crate::domain_events::store::history_migration::ensure_history_indexes(
-                db,
-                sql_dialect,
-                tables,
-            )
-            .await;
+        if schema_current(db, &probes(tables), &[] as &[&str]).await? {
+            return schema::ensure_missing(db, &schema::specs(tables)).await;
         }
-        execute_statements(db, &create_statements(sql_dialect, tables)).await
+        schema::create(db, dialect(db).await?, tables).await
     }
 
     /// 使用当前 store 绑定的表名配置幂等建表与索引。

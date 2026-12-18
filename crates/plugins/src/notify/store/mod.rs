@@ -220,3 +220,101 @@ impl NotifyStore {
         self.wake.notified().await;
     }
 }
+
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod index_tests {
+    use super::{NotifyStore, NotifyTables};
+    use crate::seaorm::index_exists;
+    use sea_orm::{ConnectionTrait, Database, DbBackend, DbErr};
+    use sea_orm_migration::SchemaManager;
+    use std::time::UNIX_EPOCH;
+
+    #[tokio::test]
+    async fn sqlite_notify_index_ownership() {
+        verify("sqlite::memory:").await.unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires KXED_TEST_AUTH_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
+    async fn shared_database_notify_index_ownership() {
+        verify(&std::env::var("KXED_TEST_AUTH_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+    }
+
+    async fn verify(url: &str) -> Result<(), DbErr> {
+        let db = Database::connect(url).await?;
+        let manager = SchemaManager::new(&db);
+        let seed = UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let other = format!("n{seed:x}");
+        let tables = NotifyTables::with_prefix(&format!("{other}_")).unwrap();
+        let name = format!("{}_unread", tables.notifications);
+        let plan = NotifyStore::migrations_for(tables.clone()).unwrap();
+        db.execute_unprepared(&format!("CREATE TABLE {other} (id BIGINT)"))
+            .await?;
+        db.execute_unprepared(&format!("CREATE UNIQUE INDEX {name} ON {other} (id)"))
+            .await?;
+        let local = db.get_database_backend() == DbBackend::MySql;
+        let outcomes = [
+            plan[0].up(&manager).await.is_ok(),
+            plan[1].up(&manager).await.is_ok(),
+            plan[1].down(&manager).await.is_ok(),
+        ];
+        assert!(index_exists(&db, &other, &name).await?, "{outcomes:?}");
+        assert_eq!(outcomes, [local; 3]);
+        assert_eq!(
+            index_exists(&db, &tables.notifications, &name).await?,
+            local
+        );
+        db.execute_unprepared(&format!("DROP TABLE {other}"))
+            .await?;
+        plan[0].up(&manager).await?;
+        plan[1].up(&manager).await?;
+        plan[1].down(&manager).await?;
+        plan[1].up(&manager).await?;
+        assert!(index_exists(&db, &tables.notifications, &name).await?);
+        plan[0].down(&manager).await?;
+        let long = NotifyTables::new(
+            format!("N{other:_<61}"),
+            format!("O{other:_<62}"),
+            format!("D{other:_<60}"),
+        )
+        .unwrap();
+        let plan = NotifyStore::migrations_for(long).unwrap();
+        plan[0].up(&manager).await?;
+        plan[1].down(&manager).await?;
+        plan[1].up(&manager).await?;
+        plan[0].down(&manager).await
+    }
+
+    #[tokio::test]
+    async fn failed_unread_upgrade_keeps_the_legacy_index() -> Result<(), DbErr> {
+        let db = Database::connect("sqlite::memory:").await?;
+        db.execute_unprepared(
+            "CREATE TABLE kxed_notifications (recipient_kind TEXT, recipient_id TEXT, read_at BIGINT)",
+        ).await?;
+        db.execute_unprepared(
+            "CREATE INDEX kxed_notifications_unread ON kxed_notifications \
+             (recipient_kind, recipient_id, read_at)",
+        )
+        .await?;
+        let plan = NotifyStore::migrations();
+        let manager = SchemaManager::new(&db);
+        assert!(plan[1].up(&manager).await.is_err());
+        assert!(index_exists(&db, "kxed_notifications", "kxed_notifications_unread").await?);
+        db.execute_unprepared("ALTER TABLE kxed_notifications ADD COLUMN id TEXT")
+            .await?;
+        plan[1].up(&manager).await?;
+        db.execute_unprepared("DROP INDEX kxed_notifications_unread")
+            .await?;
+        db.execute_unprepared(
+            "CREATE UNIQUE INDEX kxed_notifications_unread ON kxed_notifications (id)",
+        )
+        .await?;
+        assert!(plan[1].up(&manager).await.is_err());
+        let insert = "INSERT INTO kxed_notifications(id) VALUES ('u')";
+        db.execute_unprepared(insert).await?;
+        assert!(db.execute_unprepared(insert).await.is_err());
+        Ok(())
+    }
+}

@@ -143,6 +143,7 @@
 | 500 `database_backend_unsupported` | 在 MySQL / TiDB 上调用了不支持的 `exec_with_returning` | 改为先执行 `exec` 再查询，或在事务内先查后改 |
 | `from_connection` 启动失败 | 外部传入的连接池与 `database.url` 指向不同实例，或缺少系统函数权限 | 确保两边直连同一台主库，PostgreSQL 补授 `pg_control_system()` 权限 |
 | PostgreSQL 缺 `pg_control_system` 权限 | 数据库收回了函数执行权限 | 请数据库管理员核对应用账号权限 |
+| 迁移报 `missing or invalid indexes after creation` 或 `unexpected index` | 名称已被其他表占用，或索引的列和唯一性与迁移要求不符 | 核对 schema、表、键列和唯一性，保留仍被其他业务使用的索引。解决名称或定义冲突后[重新检查存储](../../crates/plugins/docs/SEAORM.md#业务表迁移) |
 
 ### 超时后是否可以重试
 

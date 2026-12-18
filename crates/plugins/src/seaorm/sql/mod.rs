@@ -9,6 +9,8 @@ use crate::seaorm::SqlDialect;
 #[cfg(any(
     feature = "auth",
     feature = "cache-sql",
+    feature = "notify",
+    feature = "domain-events-sql",
     feature = "reliable-push-sql",
     feature = "search",
     feature = "session",
@@ -16,6 +18,19 @@ use crate::seaorm::SqlDialect;
     feature = "webhook-sql",
 ))]
 pub(crate) mod indexes;
+
+pub(crate) async fn schema_name(db: &impl ConnectionTrait) -> Result<String, DbErr> {
+    if db.get_database_backend() == DbBackend::Sqlite {
+        return Ok("main".into());
+    }
+    db.query_one_raw(Statement::from_string(
+        db.get_database_backend(),
+        "SELECT pg_catalog.quote_ident(current_schema())",
+    ))
+    .await?
+    .ok_or_else(|| DbErr::RecordNotFound("current schema".into()))?
+    .try_get_by_index(0)
+}
 
 /// 语句统一用 `?` 书写，PostgreSQL 在这里改写为 `$1, $2, ...`；调用方字面量不含问号。
 #[allow(dead_code)]

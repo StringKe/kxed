@@ -15,7 +15,54 @@ pub fn is_valid_sql_identifier(name: &str) -> bool {
         .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
 }
 
+#[cfg(any(feature = "cache-sql", feature = "notify",))]
+pub(super) fn index_names<const N: usize>(
+    dialect: crate::seaorm::SqlDialect,
+    tables: &[&str],
+    keys: [(&str, &str); N],
+) -> [String; N] {
+    use crate::seaorm::SqlDialect;
+    let mut names = keys.map(|(table, suffix)| format!("{table}_{suffix}"));
+    let limit = match dialect {
+        SqlDialect::Sqlite => return names,
+        SqlDialect::Postgres => MAX_SQL_IDENTIFIER_LEN,
+        SqlDialect::MySql | SqlDialect::TiDb => 64,
+    };
+    if names.iter().all(|name| name.len() <= limit) {
+        return names;
+    }
+    let mut reserved: std::collections::BTreeSet<_> = tables
+        .iter()
+        .copied()
+        .chain(
+            names
+                .iter()
+                .map(String::as_str)
+                .filter(|name| name.len() <= limit),
+        )
+        .map(|name| name.to_ascii_lowercase())
+        .collect();
+    for (name, (table, suffix)) in names.iter_mut().zip(keys) {
+        if name.len() <= limit {
+            continue;
+        }
+        if dialect == SqlDialect::Postgres {
+            // 旧库保留 PostgreSQL 截断后的物理名，和表名或另一个索引冲突时才改名。
+            if reserved.insert(name[..limit].to_ascii_lowercase()) {
+                name.truncate(limit);
+            } else {
+                *name = derived_index_name(&table.to_ascii_lowercase(), suffix);
+            }
+        } else {
+            *name = derived_index_name(table, suffix);
+        }
+    }
+    names
+}
+
 #[cfg(any(
+    feature = "cache-sql",
+    feature = "notify",
     feature = "webhook-sql",
     feature = "reliable-push-sql",
     all(feature = "auth-oauth", feature = "seaorm")
@@ -40,6 +87,8 @@ pub(super) fn fnv1a_hex8(bytes: &[u8]) -> String {
 }
 
 #[cfg(any(
+    feature = "cache-sql",
+    feature = "notify",
     feature = "webhook-sql",
     feature = "reliable-push-sql",
     all(feature = "auth-oauth", feature = "seaorm"),
@@ -79,6 +128,8 @@ mod tests {
     }
 
     #[cfg(any(
+        feature = "cache-sql",
+        feature = "notify",
         feature = "webhook-sql",
         feature = "reliable-push-sql",
         all(feature = "auth-oauth", feature = "seaorm")
@@ -87,7 +138,7 @@ mod tests {
     fn derived_names_preserve_existing_prefixes_and_suffixes() {
         for len in 1..=MAX_SQL_IDENTIFIER_LEN {
             let table = "t".repeat(len);
-            for suffix in ["external", "subject", "expiry", "due", "owner"] {
+            for suffix in ["external", "subject", "expiry", "rank", "due", "owner"] {
                 let name = derived_index_name(&table, suffix);
                 let full = format!("{table}_{suffix}");
                 assert!(is_valid_sql_identifier(&name));

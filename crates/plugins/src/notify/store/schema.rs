@@ -1,9 +1,9 @@
 use super::{NotifyStore, NotifyTables};
 use crate::notify::{NotifyError, MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES};
-use crate::outbox::sql::{create_index_statements, inline_indexes};
-use crate::seaorm::sea_orm::{ConnectionTrait, DbErr, Statement};
+use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
+use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::SqlDialect;
 
 fn recipient_columns() -> String {
@@ -67,7 +67,9 @@ impl MigrationTrait for NotifyTablesMigration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let dialect = crate::seaorm::dialect(db).await?;
-        crate::seaorm::sql::execute_statements(db, &create_statements(dialect, &self.tables)).await
+        crate::seaorm::sql::execute_statements(db, &create_statements(dialect, &self.tables))
+            .await?;
+        indexes::repair(db, &self.tables.indexes(dialect)).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
@@ -98,91 +100,69 @@ impl MigrationName for NotifyUnreadIndexMigration {
 #[async_trait]
 impl MigrationTrait for NotifyUnreadIndexMigration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        let dialect = crate::seaorm::dialect(db).await?;
-        recreate_unread_index(
-            db,
-            dialect,
-            &self.tables,
-            "recipient_kind, recipient_id, read_at, id",
-            true,
-        )
-        .await
+        recreate_unread_index(manager, &self.tables, true).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        let dialect = crate::seaorm::dialect(db).await?;
-        recreate_unread_index(
-            db,
-            dialect,
-            &self.tables,
-            "recipient_kind, recipient_id, read_at",
-            false,
-        )
-        .await
+        recreate_unread_index(manager, &self.tables, false).await
     }
 }
 
 async fn recreate_unread_index(
-    db: &impl ConnectionTrait,
-    dialect: SqlDialect,
+    manager: &SchemaManager<'_>,
     tables: &NotifyTables,
-    columns: &str,
-    expect_id_column: bool,
+    upgrade: bool,
 ) -> Result<(), DbErr> {
-    let table = &tables.notifications;
-    let index = tables.unread_index_name();
+    let db = manager.get_connection();
+    let dialect = crate::seaorm::dialect(db).await?;
+    let [_, mut unread, ..] = tables.indexes(dialect);
+    let old = "recipient_kind, recipient_id, read_at";
+    let previous = if upgrade {
+        old
+    } else {
+        std::mem::replace(&mut unread.columns, old)
+    };
     if dialect.is_mysql_family() {
-        let (exists, has_id) = mysql_unread_index_state(db, table, &index).await?;
-        if exists && has_id == expect_id_column {
-            return Ok(());
-        }
-        if exists {
-            db.execute_unprepared(&format!("DROP INDEX {index} ON {table}"))
-                .await?;
-        }
-        let sql = format!("CREATE INDEX {index} ON {table} ({columns})");
-        if let Err(error) = db.execute_unprepared(&sql).await {
-            let text = error.to_string().to_ascii_lowercase();
-            if text.contains("duplicate key name") || text.contains("1061") {
-                return Ok(());
-            }
-            return Err(error);
-        }
-        return Ok(());
+        return replace_unread(db, &unread, previous, None).await;
     }
-    db.execute_unprepared(&format!("DROP INDEX IF EXISTS {index}"))
-        .await?;
-    db.execute_unprepared(&format!(
-        "CREATE INDEX IF NOT EXISTS {index} ON {table} ({columns})"
-    ))
-    .await?;
-    Ok(())
+    let (tx, schema) = indexes::begin_change(db, unread.table).await?;
+    replace_unread(&tx, &unread, previous, Some(&schema)).await?;
+    tx.commit().await
 }
 
-async fn mysql_unread_index_state(
+async fn replace_unread(
     db: &impl ConnectionTrait,
-    table_name: &str,
-    index_name: &str,
-) -> Result<(bool, bool), DbErr> {
-    let sql = format!(
-        "SELECT CAST(COUNT(*) AS SIGNED), \
-         CAST(SUM(CASE WHEN column_name = 'id' THEN 1 ELSE 0 END) AS SIGNED) \
-         FROM information_schema.statistics \
-         WHERE table_schema = DATABASE() AND table_name = '{table_name}' AND index_name = '{index_name}'"
-    );
-    let stmt = Statement::from_string(db.get_database_backend(), sql);
-    let row = db.query_one_raw(stmt).await?;
-    let total = row
-        .as_ref()
-        .and_then(|r| r.try_get_by_index::<i64>(0).ok())
-        .unwrap_or(0);
-    let id_cols = row
-        .as_ref()
-        .and_then(|r| r.try_get_by_index::<Option<i64>>(1).ok().flatten())
-        .unwrap_or(0);
-    Ok((total > 0, id_cols > 0))
+    index: &Index<'_>,
+    previous: &str,
+    schema: Option<&str>,
+) -> Result<(), DbErr> {
+    let table = index.table;
+    let name = &index.name;
+    let actual = indexes::key_columns(db, index).await?;
+    if indexes::matches_columns(db, &actual, index.columns) {
+        return Ok(());
+    }
+    let conflict = || DbErr::Custom(format!("unexpected index {name} on {table}"));
+    if indexes::matches_columns(db, &actual, previous) {
+        let sql = if let Some(schema) = schema {
+            format!("DROP INDEX {schema}.{name}")
+        } else {
+            db.execute_unprepared(&format!(
+                "SELECT {} FROM {table} WHERE 1 = 0",
+                index.columns
+            ))
+            .await?;
+            format!("DROP INDEX {name} ON {table}")
+        };
+        db.execute_unprepared(&sql).await?;
+    } else if !actual.is_empty() {
+        return Err(conflict());
+    }
+    indexes::ensure(db, std::slice::from_ref(index)).await?;
+    if !indexes::matches_columns(db, &indexes::key_columns(db, index).await?, index.columns) {
+        return Err(conflict());
+    }
+    Ok(())
 }
 
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
@@ -193,22 +173,15 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &NotifyTables) -> V
         "notification_id VARCHAR(32) NOT NULL, channel VARCHAR(32) NOT NULL, {recipient}, \
          name VARCHAR(128) NOT NULL, body TEXT NOT NULL"
     );
-    let notification_indexes = tables.notifications_indexes();
-    let outbox_indexes = tables.outbox_indexes();
-    let dead_letter_indexes = tables.dead_letter_indexes();
-    let notif_idx_refs: Vec<(&str, &str)> = notification_indexes
-        .iter()
-        .map(|(name, cols)| (name.as_str(), *cols))
-        .collect();
-    let outbox_idx_refs: Vec<(&str, &str)> = outbox_indexes
-        .iter()
-        .map(|(name, cols)| (name.as_str(), *cols))
-        .collect();
-    let dead_idx_refs: Vec<(&str, &str)> = dead_letter_indexes
-        .iter()
-        .map(|(name, cols)| (name.as_str(), *cols))
-        .collect();
-
+    let mysql = dialect.is_mysql_family();
+    let indexes = tables.indexes(dialect);
+    let inline = |table: &str| -> String {
+        indexes
+            .iter()
+            .filter(|index| mysql && index.table == table)
+            .map(Index::inline)
+            .collect()
+    };
     let notifications_table = &tables.notifications;
     let outbox_table = &tables.outbox;
     let dead_letter_table = &tables.dead_letter;
@@ -218,35 +191,23 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &NotifyTables) -> V
             "CREATE TABLE IF NOT EXISTS {notifications_table} (id VARCHAR(32) NOT NULL PRIMARY KEY, \
              {recipient}, name VARCHAR(128) NOT NULL, body TEXT NOT NULL, read_at BIGINT NULL, \
              created_at BIGINT NOT NULL{}){options}",
-            inline_indexes(dialect, &notif_idx_refs)
+            inline(notifications_table)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {outbox_table} ({id}, {row}, created_at BIGINT NOT NULL, \
              lease_owner VARCHAR(96) NULL, lease_until BIGINT NOT NULL DEFAULT 0, \
              attempts INT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL{}){options}",
-            inline_indexes(dialect, &outbox_idx_refs)
+            inline(outbox_table)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {dead_letter_table} ({id}, outbox_id BIGINT NOT NULL, {row}, \
              reason VARCHAR(512) NOT NULL, attempts INT NOT NULL, failed_at BIGINT NOT NULL{}){options}",
-            inline_indexes(dialect, &dead_idx_refs)
+            inline(dead_letter_table)
         ),
     ];
-    statements.extend(create_index_statements(
-        dialect,
-        notifications_table,
-        &notif_idx_refs,
-    ));
-    statements.extend(create_index_statements(
-        dialect,
-        outbox_table,
-        &outbox_idx_refs,
-    ));
-    statements.extend(create_index_statements(
-        dialect,
-        dead_letter_table,
-        &dead_idx_refs,
-    ));
+    if !mysql {
+        statements.extend(indexes.iter().map(Index::separate));
+    }
     statements
 }
 

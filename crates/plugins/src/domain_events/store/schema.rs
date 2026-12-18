@@ -1,10 +1,10 @@
 pub use crate::domain_events::tables::{
     DomainEventTables, DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE,
 };
-use crate::outbox::sql::{create_index_statements, inline_indexes};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
+use crate::seaorm::sql::indexes::{self, Index};
 use crate::seaorm::SqlDialect;
 
 /// 返回领域事件插件使用默认表名的托管 SeaORM 迁移集合。
@@ -53,7 +53,7 @@ impl MigrationTrait for DomainEventsTablesMigration {
             .map_err(|err| DbErr::Custom(err.to_string()))?;
         let db = manager.get_connection();
         let dialect = crate::seaorm::dialect(db).await?;
-        crate::seaorm::sql::execute_statements(db, &create_statements(dialect, &self.tables)).await
+        create(db, dialect, &self.tables).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
@@ -71,6 +71,45 @@ impl MigrationTrait for DomainEventsTablesMigration {
         }
         Ok(())
     }
+}
+
+pub(super) fn specs(tables: &DomainEventTables) -> [Index<'_>; 5] {
+    let [claim, owner, replay, history] = tables
+        .outbox_indexes()
+        .map(|(name, cols)| Index::new(&tables.outbox, name, cols));
+    let [(name, cols)] = tables.inbox_indexes();
+    [
+        claim,
+        owner,
+        replay,
+        history,
+        Index::new(&tables.inbox, name, cols),
+    ]
+}
+
+pub(super) async fn create(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &DomainEventTables,
+) -> Result<(), DbErr> {
+    crate::seaorm::sql::execute_statements(db, &create_statements(dialect, tables)).await?;
+    indexes::repair(db, &specs(tables)).await
+}
+
+pub(super) async fn ensure_missing(
+    db: &impl ConnectionTrait,
+    indexes: &[Index<'_>],
+) -> Result<(), DbErr> {
+    if indexes::present(db, indexes).await? {
+        return Ok(());
+    }
+    for index in indexes {
+        let only = std::slice::from_ref(index);
+        if !indexes::present(db, only).await? {
+            indexes::ensure(db, only).await?;
+        }
+    }
+    Ok(())
 }
 
 /// MySQL 与 TiDB 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联。
@@ -94,17 +133,14 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DomainEventTables)
     } else {
         ", UNIQUE (consumer_group, source_service, event_id)".to_owned()
     };
-    let outbox_indexes_owned = tables.outbox_indexes();
-    let outbox_indexes: Vec<(&str, &str)> = outbox_indexes_owned
-        .iter()
-        .map(|(name, cols)| (name.as_str(), *cols))
-        .collect();
-    let inbox_indexes_owned = tables.inbox_indexes();
-    let inbox_indexes: Vec<(&str, &str)> = inbox_indexes_owned
-        .iter()
-        .map(|(name, cols)| (name.as_str(), *cols))
-        .collect();
-
+    let indexes = specs(tables);
+    let inline = |table: &str| -> String {
+        indexes
+            .iter()
+            .filter(|index| mysql && index.table == table)
+            .map(Index::inline)
+            .collect()
+    };
     let outbox = &tables.outbox;
     let inbox = &tables.inbox;
     let watermark = &tables.watermark;
@@ -136,7 +172,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DomainEventTables)
                 traceparent VARCHAR(128) NULL\
                 {outbox_unique}{}\
             ){options}",
-            inline_indexes(dialect, &outbox_indexes)
+            inline(outbox)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {inbox} (\
@@ -149,7 +185,7 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DomainEventTables)
                 processed_at_ms BIGINT NOT NULL\
                 {inbox_unique}{}\
             ){options}",
-            inline_indexes(dialect, &inbox_indexes)
+            inline(inbox)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {watermark} (\
@@ -162,8 +198,9 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DomainEventTables)
             ){options}"
         ),
     ];
-    statements.extend(create_index_statements(dialect, outbox, &outbox_indexes));
-    statements.extend(create_index_statements(dialect, inbox, &inbox_indexes));
+    if !mysql {
+        statements.extend(indexes.iter().map(Index::separate));
+    }
     statements
 }
 

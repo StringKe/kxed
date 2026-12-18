@@ -82,33 +82,17 @@ impl CacheTables {
     }
 
     #[cfg(feature = "cache-sql")]
-    pub(crate) fn entries_expiry_index(&self) -> String {
-        format!("{}_expiry", self.entries)
-    }
-
-    #[cfg(feature = "cache-sql")]
-    pub(crate) fn locks_expiry_index(&self) -> String {
-        format!("{}_expiry", self.locks)
-    }
-
-    #[cfg(feature = "cache-sql")]
-    pub(crate) fn sorted_rank_index(&self) -> String {
-        format!("{}_rank", self.sorted_sets)
-    }
-
-    #[cfg(feature = "cache-sql")]
-    pub(crate) fn sorted_expiry_index(&self) -> String {
-        format!("{}_expiry", self.sorted_sets)
-    }
-
-    #[cfg(feature = "cache-sql")]
-    pub(crate) fn index_names(&self) -> [String; 4] {
-        [
-            self.entries_expiry_index(),
-            self.locks_expiry_index(),
-            self.sorted_rank_index(),
-            self.sorted_expiry_index(),
-        ]
+    pub(crate) fn index_names(&self, dialect: crate::seaorm::SqlDialect) -> [String; 4] {
+        crate::sql_identifier::index_names(
+            dialect,
+            &[&self.entries, &self.locks, &self.meta, &self.sorted_sets],
+            [
+                (&self.entries, "expiry"),
+                (&self.locks, "expiry"),
+                (&self.sorted_sets, "rank"),
+                (&self.sorted_sets, "expiry"),
+            ],
+        )
     }
 }
 
@@ -168,6 +152,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_identifiers_and_duplicates() {
+        assert!(CacheTables::new("tenant.entries", "b", "c", "d").is_err());
         assert!(CacheTables::with_prefix("1bad_").is_err());
         assert!(CacheTables::with_prefix("bad-prefix_").is_err());
         assert!(CacheTables::with_prefix("bad;drop_").is_err());
@@ -176,5 +161,39 @@ mod tests {
         assert!(CacheTables::new("a".repeat(63), "b", "c", "d").is_ok());
         assert!(CacheTables::new("dup", "dup", "c", "d").is_err());
         assert!(CacheTables::new("a", "b", "dup", "dup").is_err());
+    }
+
+    #[cfg(feature = "cache-sql")]
+    #[test]
+    fn long_index_names_follow_the_backend_identifier_limits() {
+        use crate::seaorm::SqlDialect::{MySql, Postgres, Sqlite, TiDb};
+
+        for len in 56..=63 {
+            let base = "t".repeat(len - 1);
+            let tables = CacheTables::new(
+                format!("{base}a"),
+                format!("{base}b"),
+                format!("{base}c"),
+                format!("{base}d"),
+            )
+            .unwrap();
+            let full = tables.index_names(Sqlite);
+            let pg = tables.index_names(Postgres);
+            assert_eq!(pg.iter().collect::<BTreeSet<_>>().len(), 4);
+            for (n, name) in pg.iter().enumerate() {
+                assert!(name.len() <= 63);
+                if len < 62 || (len == 62 && n != 3) {
+                    assert_eq!(name, &full[n][..full[n].len().min(63)]);
+                }
+            }
+            for dialect in [MySql, TiDb] {
+                for (name, full) in tables.index_names(dialect).iter().zip(&full) {
+                    assert!(name.len() <= 64);
+                    if full.len() <= 64 {
+                        assert_eq!(name, full);
+                    }
+                }
+            }
+        }
     }
 }

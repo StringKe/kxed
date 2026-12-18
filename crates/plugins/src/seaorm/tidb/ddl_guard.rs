@@ -2,6 +2,7 @@
 
 use super::TiDbMigrationTarget;
 use crate::seaorm::connection::dialect::detect;
+use crate::seaorm::sql::schema_name;
 use crate::seaorm::SqlDialect;
 use sea_orm::{ConnectionTrait, DbErr, QueryResult, Statement, Value};
 
@@ -59,14 +60,14 @@ pub async fn index_exists<T: TiDbMigrationTarget + ?Sized>(
         ),
         SqlDialect::Postgres => Statement::from_sql_and_values(
             backend,
-            "SELECT COUNT(*) AS cnt FROM pg_indexes \
+            "SELECT COUNT(*) AS cnt FROM pg_catalog.pg_indexes \
              WHERE schemaname = current_schema() AND tablename = $1 AND indexname = $2",
             vec![Value::from(table), Value::from(index)],
         ),
         SqlDialect::Sqlite => Statement::from_sql_and_values(
             backend,
-            "SELECT COUNT(*) AS cnt FROM sqlite_master \
-             WHERE type = 'index' AND tbl_name = ? AND name = ?",
+            "SELECT COUNT(*) AS cnt FROM main.sqlite_master \
+             WHERE type = 'index' AND tbl_name = ? COLLATE NOCASE AND name = ? COLLATE NOCASE",
             vec![Value::from(table), Value::from(index)],
         ),
     };
@@ -91,7 +92,8 @@ pub async fn drop_index_if_exists<T: TiDbMigrationTarget + ?Sized>(
     let sql = if dialect.is_mysql_family() {
         format!("ALTER TABLE `{table}` DROP INDEX `{index}`")
     } else {
-        format!("DROP INDEX IF EXISTS \"{index}\"")
+        let schema = schema_name(conn).await?;
+        format!("DROP INDEX IF EXISTS {schema}.\"{index}\"")
     };
     conn.execute_unprepared(&sql).await?;
     Ok(true)
@@ -113,6 +115,11 @@ pub async fn reject_duplicates<T: TiDbMigrationTarget + ?Sized>(
     let conn = target.tidb_connection();
     let dialect = detect(conn).await?;
     let quote = if dialect.is_mysql_family() { '`' } else { '"' };
+    let physical = if dialect.is_mysql_family() {
+        format!("`{table}`")
+    } else {
+        format!("{}.\"{table}\"", schema_name(conn).await?)
+    };
     let group = quote_cols(columns, quote);
     let not_null = columns
         .iter()
@@ -121,7 +128,7 @@ pub async fn reject_duplicates<T: TiDbMigrationTarget + ?Sized>(
         .join(" AND ");
     let count_sql = format!(
         "SELECT COUNT(*) AS cnt FROM (\
-         SELECT 1 FROM {quote}{table}{quote} WHERE {not_null} \
+         SELECT 1 FROM {physical} WHERE {not_null} \
          GROUP BY {group} HAVING COUNT(*) > 1\
          ) AS dup_groups"
     );
@@ -155,7 +162,7 @@ pub async fn reject_duplicates<T: TiDbMigrationTarget + ?Sized>(
     };
     let sample_sql = format!(
         "SELECT {select_cols}, COUNT(*) AS dup_cnt \
-         FROM {quote}{table}{quote} WHERE {not_null} \
+         FROM {physical} WHERE {not_null} \
          GROUP BY {group} HAVING COUNT(*) > 1 LIMIT {limit}"
     );
     let rows = conn
@@ -247,11 +254,17 @@ pub async fn ensure_index_with_comment<T: TiDbMigrationTarget + ?Sized>(
             .await?;
         }
         let kind = if unique { "UNIQUE INDEX" } else { "INDEX" };
-        let sql = format!(
-            "CREATE {kind} IF NOT EXISTS \"{index}\" ON \"{table}\" ({})",
-            quote_cols(columns, '"')
-        );
+        let schema = schema_name(conn).await?;
+        let columns = quote_cols(columns, '"');
+        let sql = if dialect == SqlDialect::Sqlite {
+            format!("CREATE {kind} IF NOT EXISTS {schema}.\"{index}\" ON \"{table}\" ({columns})")
+        } else {
+            format!("CREATE {kind} IF NOT EXISTS \"{index}\" ON {schema}.\"{table}\" ({columns})")
+        };
         conn.execute_unprepared(&sql).await?;
+        if !index_exists(target, table, index).await? {
+            return Err(DbErr::Custom(format!("索引 `{table}.{index}` 未建成")));
+        }
         return Ok(());
     }
 

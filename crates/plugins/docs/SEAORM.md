@@ -558,7 +558,11 @@ SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件�
 
 插件迁移先按优先级、再按插件名排序。同名迁移只保留第一次出现的实现，业务迁移取名时避开插件已有名称。仅注册 `SeaOrmPlugin::new()` 不会启用这套自动迁移。见[迁移计划](../src/seaorm/migration/plan.rs)与[注册入口](../src/seaorm/plugin/mod.rs)。
 
-认证、会话、状态机、缓存、可靠推送、Webhook 和搜索同步的存储迁移会按表名和索引名检查插件索引。MySQL 和 TiDB 上即使另一张表有同名索引，目标表缺失的索引仍会补建。已有表需要补建时，连接账号要有建索引权限。只运行已登记的迁移计划不会重放已经完成的版本，修复缺失索引可直接调用相应存储的 `migrate` 或 `migrate_with_tables`。见[逐个删除和恢复索引的测试](../src/seaorm/sql/indexes/tests.rs)。
+认证、会话、状态机、缓存、通知、领域事件、可靠推送、Webhook 和搜索同步在迁移时核对索引所属的表。MySQL 和 TiDB 允许不同表使用同名索引，目标表缺失时仍会补建。SQLite 和 PostgreSQL 在同一 schema 内遇到其他表的同名索引时会报告冲突。请先查清索引用途，保留其他表的约束。
+
+状态机幂等键还要有覆盖全部记录的唯一索引。同名的普通索引、部分索引或只包含列前缀的索引都不满足要求。通知和缓存升级或回退时，迁移只替换自己能识别的旧索引。缓存和通知遇到过长的派生名称时，优先沿用 PostgreSQL 已截断且没有冲突的名称。
+
+补建索引需要建索引权限。已完成的迁移版本不会自动重放。可调用相应存储的 `migrate`、`migrate_with_tables` 或 `migrate_tables` 重新检查。参见[插件索引恢复测试](../src/seaorm/sql/indexes/tests.rs)和[领域事件迁移](../src/domain_events/store/history_migration.rs)。
 
 - **服务进程自动串行迁移**：服务启动时在建池后、对外暴露连接前获取跨进程迁移锁（PostgreSQL 用事务级 advisory lock，MySQL/TiDB 用 `GET_LOCK`，SQLite 用 `IMMEDIATE` 写事务，默认最多等待 60s）自动执行待跑迁移，失败立即关池退出。
 - **CLI 运维命令手动控制**：运行 `./app <command>` 时不触发自动迁移，而是提供以下六条子命令（支持 `--connection <name>` 指定具名库，后四条破坏性命令在非交互终端需加 `--force`）：
@@ -877,7 +881,7 @@ ensure_index_with_comment(
 - `index_exists` 查询指定名称。`drop_index_if_exists` 返回是否实际删除。`build_mysql_add_index_ddl` 只生成 SQL。
 - `ensure_index` 与 `ensure_index_with_comment` 在创建唯一索引前调用 `reject_duplicates`。只检查所有键列均非空的记录。发现重复时返回冲突组数和样例，默认最多 5 组。先处理重复记录，再重跑迁移。
 - MySQL 和 TiDB 会核对列顺序与唯一性。满足要求时保留原索引，包括用已有唯一索引满足普通索引要求。只改注释不会重建。列顺序不符或需要升级为唯一索引时会先删后建，失败后应核对实际索引再恢复。
-- SQLite 和 PostgreSQL 只按名称判断是否已存在。变更同名索引的定义要在迁移中显式处理。具体分支见[索引实现](../src/seaorm/tidb/ddl_guard.rs)。
+- SQLite 在 `main` 下、PostgreSQL 在 `current_schema()` 下核对表名和索引名。`ensure_index` 创建后会复查归属。临时表和临时索引同名时，查重、创建和删除仍以持久表为准。变更同表同名索引的定义要在迁移中显式处理。见[索引实现](../src/seaorm/tidb/ddl_guard.rs)。
 
 ### 表与索引注释
 
