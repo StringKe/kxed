@@ -26,7 +26,13 @@ impl DateRangeFilter {
             "kxed-filter-date-{}-calendar",
             filter.field_name(&start_key).replace(['$', '.'], "-")
         );
-        let from_ph = ctx.sdui("sdui-date-from-placeholder");
+        // 主行用标题当占位，两端都空时栏的样式只留起点这一段。
+        let from_ph = filter
+            .placeholder(
+                self.label(ctx),
+                Some(ctx.sdui("sdui-date-from-placeholder")),
+            )
+            .unwrap_or_default();
         let to_ph = ctx.sdui("sdui-date-to-placeholder");
         let sep_text = ctx.sdui("sdui-range-to");
         let clear_label = ctx.sdui("sdui-clear");

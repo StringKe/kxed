@@ -22,6 +22,11 @@
   white-space: nowrap;
 }
 
+/* 日期区间两端都空时只显示起点那段占位（即字段标题），选了日期再出现「至」和终点。 */
+.kxed-bar-filter-fields .kxed-date-range:has(> [data-kxed-range-text="end"].kxed-date-input-placeholder):has(> [data-kxed-range-text="start"].kxed-date-input-placeholder) > :not([data-kxed-range-text="start"]) {
+  display: none;
+}
+
 :is(.kxed-bar-filter, .kxed-bar-filter-backdrop, .kxed-bar-filter-drawer, .kxed-filter-modal-backdrop, .kxed-filter-modal)[hidden],
 :is(.kxed-bar-filter, .kxed-bar-filter-fields, .kxed-bar-filter-actions) > [hidden] { display: none; }
 

@@ -10,6 +10,15 @@ use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
 
 impl SelectFilter {
+    /// 没选值时的文字：默认「全部」，顶部筛选栏主行换成标题。
+    fn idle_text(&self, filter: &PreparedFilter<'_>) -> String {
+        let ctx = filter.ctx();
+        let own = Some(self.placeholder.get(ctx));
+        filter
+            .placeholder(TableFilter::label(self, ctx), own)
+            .unwrap_or_default()
+    }
+
     pub(super) fn render_control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         if self.searchable {
             self.render_searchable(filter, sink);
@@ -29,7 +38,7 @@ impl SelectFilter {
         let allow_empty = !self.hide_empty.get(ctx);
         let mut options = Vec::with_capacity(resolved.len() + usize::from(allow_empty));
         if allow_empty {
-            options.push(SimpleOption::new("", self.placeholder.get(ctx)));
+            options.push(SimpleOption::new("", self.idle_text(filter)));
         }
         for (option_value, label) in &resolved {
             options.push(SimpleOption::new(option_value, label.clone()));
@@ -48,7 +57,7 @@ impl SelectFilter {
             .label(TableFilter::label(self, ctx))
             .hidden_label()
             .searchable()
-            .placeholder(self.placeholder.get(ctx))
+            .placeholder(self.idle_text(filter))
             .options(resolved.iter().map(|(option_value, label)| {
                 SelectOption::new(option_value.clone(), label.clone())
             }));
@@ -99,7 +108,7 @@ impl SelectFilter {
         let resolved = self.resolved_options(filter);
         let summary = self
             .summary(filter)
-            .unwrap_or_else(|| self.placeholder.get(ctx));
+            .unwrap_or_else(|| self.idle_text(filter));
 
         let root_attrs = AttrBag::new()
             .class("kxed-picker-root")

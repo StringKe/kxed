@@ -103,6 +103,18 @@ fn delete_stays_inline_only_when_every_row_action_fits() {
     assert!(roomy.contains("kxed-row-wide-only"), "{roomy}");
 }
 
+/// 行里因 `in_more_menu` 已经有「更多」时，删除只在菜单底部出现一次，行尾不再另放一份。
+#[test]
+fn delete_joins_an_existing_more_menu_instead_of_staying_inline() {
+    let mut row = labelled_row(3, 2);
+    row.actions[2].0.in_more_menu = true;
+    row.actions[1].0.in_more_menu = true;
+    let html = render_row(&row);
+    assert!(!html.contains("kxed-row-wide-only"), "{html}");
+    assert!(!html.contains("kxed-row-narrow-only"), "{html}");
+    assert_eq!(html.matches("emp-1:menu").count(), 1, "{html}");
+}
+
 /// 「More」里普通项在前、橙色其次、红色在后，删除始终在最后。
 #[test]
 fn more_menu_orders_normal_then_warning_then_danger_then_delete() {

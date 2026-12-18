@@ -103,12 +103,15 @@ impl TableFilter for BatchTextFilter {
         self.tier
     }
 
+    fn placeholder_hint(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.placeholder.as_ref().map(|p| p.get(ctx))
+    }
+
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         let ctx = filter.ctx();
-        let placeholder = self
-            .placeholder
-            .as_ref()
-            .map(|p| p.get(ctx))
+        let own = self.placeholder_hint(ctx);
+        let placeholder = filter
+            .placeholder(TableFilter::label(self, ctx), own)
             .unwrap_or_else(|| ctx.sdui("sdui-batch-text-placeholder"));
         let mut textarea = Textarea::make(filter.field_name(&self.key))
             .label(TableFilter::label(self, ctx))

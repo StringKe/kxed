@@ -178,7 +178,10 @@ impl TableFilter for NumberRangeFilter {
         let max_key = self.max_key();
         let sep = filter.ctx().sdui("sdui-range-to");
         let min_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            self.bound_input(filter, &min_key, self.min_placeholder.clone(), s);
+            let own = Some(self.min_placeholder.get(filter.ctx()));
+            let label = TableFilter::label(self, filter.ctx());
+            let text = filter.placeholder(label, own).unwrap_or_default();
+            self.bound_input(filter, &min_key, Closure::value(text), s);
         });
         let max_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             self.bound_input(filter, &max_key, self.max_placeholder.clone(), s);

@@ -45,8 +45,12 @@
   max-width: 100%;
 }
 
-.kxed-select-clear {
-  margin-inline-start: var(--kxed-space-1);
+/* 清除键接替箭头的槽位：贴右、垂直居中，落在触发器为箭头留的内边距里。 */
+.kxed-select-trigger > .kxed-select-clear {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc((var(--kxed-input-height) - 2px - var(--kxed-close-size)) / 2);
+  margin-block: auto;
 }
 
 .kxed-select-dropdown {
@@ -64,6 +68,14 @@
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface-elevated);
   box-shadow: var(--kxed-shadow-md);
+}
+
+/* 选项列表照 Mantine maxDropdownHeight 统一限高，超出在浮层里滚动；勾选列表直接画在浮层上，浮层自己限高。 */
+.kxed-select-dropdown > [role="listbox"],
+.kxed-select-dropdown[role="group"] {
+  max-height: var(--kxed-dropdown-max-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .kxed-select-dropdown[data-kxed-align="end"] {

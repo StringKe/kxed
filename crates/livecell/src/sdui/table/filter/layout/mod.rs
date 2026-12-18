@@ -184,6 +184,29 @@ pub(crate) fn write_field(
     if hidden {
         attrs = attrs.bool_attr("hidden", true);
     }
+    render_field(attrs, label, write_control, sink);
+}
+
+/// 顶部筛选栏主行的一格：标签只给读屏器，筛选器自带的占位挪到悬停提示。
+pub(crate) fn write_hinted_field(
+    label: &str,
+    hint: Option<&str>,
+    write_control: impl Fn(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
+    let mut attrs = AttrBag::new().class(ElementKind::FIELD.default_classes());
+    if let Some(hint) = hint.filter(|hint| !hint.is_empty()) {
+        attrs = attrs.attr("title", hint);
+    }
+    render_field(attrs, label, write_control, sink);
+}
+
+fn render_field(
+    attrs: AttrBag,
+    label: &str,
+    write_control: impl Fn(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
     let label_class = ElementKind::LABEL.default_classes();
     let control = crate::Lazy::new(write_control);
     sink.render(crate::view! {

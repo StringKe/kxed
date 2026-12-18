@@ -188,14 +188,15 @@ impl SchemaComponent for RowActions {
             .delete
             .as_ref()
             .filter(|delete| (delete.allowed)(id.as_str()));
-        // 删除排在最后、同样占平铺名额，因此只有全部放得下时才平铺；「More」触发键不占名额。
         let total = actions.len() + usize::from(delete.is_some());
-        let mut fold_delete = delete.is_some() && total > self.inline_limit;
         let mut actions = actions.into_iter();
         let mut inline: Vec<RowControl> = actions.by_ref().take(self.inline_limit).collect();
         let mut overflow: Vec<RowControl> = actions
             .chain(pinned.into_iter().map(|(_, control)| control))
             .collect();
+        // 删除排在最后、同样占平铺名额：放不下，或行里本来就有「更多」时，收进菜单底部，不在行尾另放一份。
+        let mut fold_delete =
+            delete.is_some() && (total > self.inline_limit || !overflow.is_empty());
         // 菜单里只剩一项时不值得多点一下，直接平铺这一项。
         if overflow.len() + usize::from(fold_delete) == 1 {
             inline.append(&mut overflow);
@@ -210,17 +211,13 @@ impl SchemaComponent for RowActions {
             .into_iter()
             .map(|control| control.into_menu_item(ctx))
             .collect();
-        // 宽屏的删除贴在行内；窄屏的卡片把它收进「更多」，避免常驻删除入口误触。两份同一个动作，样式只显示其一，行里已有「更多」时并进同一个菜单。
+        // 宽屏的删除贴在行内；窄屏的卡片把它收进单独的「更多」，避免常驻删除入口误触。两份同一个动作，样式只显示其一。
         let mut narrow_menu = None;
         if let Some(delete) = delete.filter(|_| fold_delete) {
             folded.push(MenuItem::action(row_delete(delete, &id, ":menu")));
         } else if let Some(delete) = delete {
             let narrow = MenuItem::action(row_delete(delete, &id, ":menu").class(NARROW_ONLY));
-            if folded.is_empty() {
-                narrow_menu = Some(more(&id, "row-narrow").class(NARROW_ONLY).item(narrow));
-            } else {
-                folded.push(narrow);
-            }
+            narrow_menu = Some(more(&id, "row-narrow").class(NARROW_ONLY).item(narrow));
         }
         if !folded.is_empty() {
             more(&id, "row").items(folded).render_schema(ctx, sink);

@@ -112,6 +112,11 @@ pub trait TableFilter: Send + Sync + 'static {
         None
     }
 
+    /// 筛选器自带的占位文字（如「例如：1008805」）。顶部筛选栏主行用标题顶替占位时，把它写进悬停提示。
+    fn placeholder_hint(&self, _ctx: &ClosureCtx<'_>) -> Option<String> {
+        None
+    }
+
     /// 是否隐藏单元格外层静态标签（如复合前置条件格自带维度下拉，不重复占标签宽度）。
     fn is_outer_label_hidden(&self) -> bool {
         false
@@ -148,6 +153,7 @@ pub struct PreparedFilter<'a> {
     ctx: ClosureCtx<'a>,
     keys: Vec<String>,
     drafting: bool,
+    label_placeholder: bool,
 }
 
 impl<'a> PreparedFilter<'a> {
@@ -157,6 +163,22 @@ impl<'a> PreparedFilter<'a> {
             ctx,
             keys,
             drafting: false,
+            label_placeholder: false,
+        }
+    }
+
+    /// 顶部筛选栏主行的字段标签只给读屏器，控件改用标题当占位；筛选器自带的占位由栏挪到悬停提示。
+    pub fn label_as_placeholder(mut self) -> Self {
+        self.label_placeholder = true;
+        self
+    }
+
+    /// 控件该显示的占位：标题顶替占位时取 `label`，否则取筛选器自带的 `own`。
+    pub fn placeholder(&self, label: String, own: Option<String>) -> Option<String> {
+        if self.label_placeholder {
+            Some(label)
+        } else {
+            own
         }
     }
 
@@ -242,6 +264,7 @@ impl<'a> PreparedFilter<'a> {
             ctx: self.ctx,
             keys,
             drafting: self.drafting,
+            label_placeholder: self.label_placeholder,
         }
     }
 }

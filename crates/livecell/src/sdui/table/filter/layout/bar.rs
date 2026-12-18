@@ -3,7 +3,7 @@
 use super::query_drawer::{scope_attrs, write_scope_state};
 use super::{
     filter_advanced_style, filter_layout_style, modal, write_action_button, write_field,
-    write_submit_button, FilterArea,
+    write_hinted_field, write_submit_button, FilterArea,
 };
 use crate::sdui::icons;
 use crate::sdui::overlay::drawer_field;
@@ -121,9 +121,11 @@ fn write_bar(
         .count();
     let fields_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         for filter in basic_filters {
-            let prepared = area.prepared(*filter).drafting();
+            let prepared = area.prepared(*filter).drafting().label_as_placeholder();
             let label = filter.label(&area.ctx);
-            write_field(&label, false, |inner| filter.control(&prepared, inner), s);
+            let hint = filter.placeholder_hint(&area.ctx);
+            let control = |inner: &mut RenderSink<'_>| filter.control(&prepared, inner);
+            write_hinted_field(&label, hint.as_deref(), control, s);
         }
     });
     // 没有基础筛选时栏里只剩高级入口，「重置」「查询」在抽屉底部。

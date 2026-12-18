@@ -133,15 +133,22 @@ impl TableFilter for TextFilter {
         self.tier
     }
 
+    fn placeholder_hint(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.placeholder.as_ref().map(|p| p.get(ctx))
+    }
+
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         let key = self.wire_key();
         let ctx = filter.ctx();
+        let label = TableFilter::label(self, ctx);
+        let own = self.placeholder.as_ref().map(|p| p.get(ctx));
+        let placeholder = filter.placeholder(label.clone(), own);
         let mut input = TextInput::make(filter.field_name(&key))
-            .label(TableFilter::label(self, ctx))
+            .label(label)
             .hidden_label()
             .value(filter.text(&key));
-        if let Some(placeholder) = &self.placeholder {
-            input = input.placeholder(placeholder.clone());
+        if let Some(placeholder) = placeholder {
+            input = input.placeholder(placeholder);
         }
         if self.trim {
             input = input.trim();

@@ -132,6 +132,7 @@ fn plan() -> Select {
             SelectOption::new("enterprise", "Enterprise"),
         ])
         .value("team")
+        .clearable()
         .live()
 }
 

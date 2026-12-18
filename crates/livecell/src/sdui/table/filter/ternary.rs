@@ -95,7 +95,12 @@ impl TableFilter for TernaryFilter {
         SimpleSelect::new(self.label(ctx), selected)
             .model(filter.target(&self.key))
             .options([
-                SimpleOption::new("", self.all.get(ctx)),
+                SimpleOption::new(
+                    "",
+                    filter
+                        .placeholder(self.label(ctx), Some(self.all.get(ctx)))
+                        .unwrap_or_default(),
+                ),
                 SimpleOption::new("true", self.truthy.get(ctx)),
                 SimpleOption::new("false", self.falsy.get(ctx)),
             ])

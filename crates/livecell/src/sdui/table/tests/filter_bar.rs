@@ -182,6 +182,11 @@ async fn bar_layout_renders_basic_bar_drawer_advanced_search_and_active_chips() 
                     .label("Name")
                     .placeholder("Search name"),
             )
+            .basic(
+                SelectFilter::make("region")
+                    .label("Region")
+                    .options([FilterOption::new("eu", "EU")]),
+            )
             .advanced(NumberRangeFilter::make("amount").label("Amount"))
             .advanced_search(sample_advanced_search())
             .with_columns(3);
@@ -210,6 +215,11 @@ async fn bar_layout_renders_basic_bar_drawer_advanced_search_and_active_chips() 
 
     assert!(html.contains("class=\"kxed-bar-filter-scope\""), "{html}");
     assert!(html.contains("class=\"kxed-bar-filter\""), "{html}");
+    // 主行字段标签只给读屏器：控件用标题当占位，自带占位挪到悬停提示，下拉未选时显示标题而不是「全部」。
+    assert!(html.contains("title=\"Search name\""), "{html}");
+    assert!(html.contains("placeholder=\"Name\""), "{html}");
+    assert!(!html.contains("placeholder=\"Search name\""), "{html}");
+    assert!(html.contains("data-kxed-label=\"Region\""), "{html}");
     assert!(
         html.contains("kxed-query-filter-advanced-trigger"),
         "{html}"

@@ -4,6 +4,9 @@ use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
 use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
+const SKIP_CLEAR_TOGGLE: &str =
+    "open = $el.contains($event.target.closest('[data-livecell-click]')) ? false : !open";
+
 /// 收起时显示当前选中项的触发器。可访问名称与 listbox 同指向字段 label。
 pub(super) fn render_trigger(
     field: &Select,
@@ -39,7 +42,8 @@ pub(super) fn render_trigger(
         trigger
             .tabindex(0)
             .attr("x-bind:aria-expanded", "open")
-            .attr("x-on:click", "open = !open")
+            // 清除键与标签移除键在触发器里：它们的 click 要冒泡到 document 让 runtime 派发事件，所以不 stop，改由触发器跳过。
+            .attr("x-on:click", SKIP_CLEAR_TOGGLE)
             .attr("x-on:keydown.enter.prevent", "open = !open")
             .attr("x-on:keydown.space.prevent", "open = !open")
             .attr("x-on:keydown.arrow-down.prevent", "open = true")
@@ -90,8 +94,7 @@ pub(super) fn render_trigger(
                                             .tabindex(-1)
                                             .data("kxed-select-remove-tag", value)
                                             .data("livecell-click", crate::sdui::FIELD_TOGGLE)
-                                            .data("livecell-params", remove_params)
-                                            .attr("x-on:click.stop", "");
+                                            .data("livecell-params", remove_params);
                                         crate::sdui::close_button(
                                             remove_label,
                                             Size::Md,
@@ -163,7 +166,6 @@ fn render_clear_button(
         .class("kxed-select-clear")
         .data("livecell-click", crate::sdui::FIELD_SELECT)
         .data("livecell-params", params)
-        .attr("x-on:click.stop", "open = false")
         .attr("x-on:keydown.enter.stop", "")
         .attr("x-on:keydown.space.stop", "");
     crate::sdui::close_button(

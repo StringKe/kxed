@@ -161,6 +161,10 @@ impl TableFilter for TierOverride {
         self.tier
     }
 
+    fn placeholder_hint(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.inner.placeholder_hint(ctx)
+    }
+
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         self.inner.control(filter, sink);
     }

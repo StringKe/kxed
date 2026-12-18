@@ -262,7 +262,7 @@ impl RecordSource for Users {
 
 ### 筛选器
 
-`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。单行筛选栏（`Bar`）和搜索框、列设置排在工具条同一行，不画卡片，字段标签只给读屏器；没有基础筛选时只放高级入口，不出「重置」「查询」。
+`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。单行筛选栏（`Bar`）和搜索框、列设置排在工具条同一行，不画卡片，字段标签只给读屏器，控件改用字段标题当占位（下拉与三态未选时显示标题而不是「全部」，日期区间两端都空时只显示标题），筛选器自带的 `.placeholder(..)` 挪到这一格的悬停提示；没有基础筛选时只放高级入口，不出「重置」「查询」。
 
 筛选条件较多或每次查询成本较高时用 `FiltersLayout::Query`，先编辑草稿，点「查询」才提交。只有几个快捷条件时可用 `Light`。普通表格默认 `Panel`。传入没指定布局的 `FilterBar` 时独立表格取 `Bar`，Fly 可用 `PanelDefaults::filters_layout` 统一设置。显式调用 `.query()`、`.bar()`、`.light()`、`.panel()` 或 `Table::filters_layout` 的选择优先。
 
