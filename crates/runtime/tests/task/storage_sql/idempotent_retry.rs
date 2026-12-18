@@ -79,3 +79,79 @@ async fn sqlite_commit_unknown_for_an_existing_key_names_a_candidate_that_is_nev
     retry.id = fresh_id();
     assert_eq!(fixture.store.admit(retry).await, Ok(original.id));
 }
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (MySQL or TiDB)"]
+async fn a_duplicate_admitted_after_the_transaction_snapshot_still_has_one_owner() {
+    use kxed_core::audit::Actor;
+    use sea_orm::sea_query::{Expr, ExprTrait, Query};
+    use sea_orm::{ConnectionTrait, DbBackend, IsolationLevel};
+
+    let fixture = super::support::row_lock_fixture().await;
+    if fixture.database.get_database_backend() != DbBackend::MySql {
+        return;
+    }
+    let other = fixture.reconnect().await;
+    for key in 1..=4 {
+        let mut first = admission();
+        first.idempotency = Some([key; 32]);
+        let mut retry = first.clone();
+        retry.id = fresh_id();
+        let prior = if key % 2 == 0 {
+            Some(other.admit(retry.clone()).await.unwrap())
+        } else {
+            None
+        };
+        let tx = fixture
+            .database
+            .begin_with_config(Some(IsolationLevel::RepeatableRead), None)
+            .await
+            .unwrap();
+        let snapshot = Query::select()
+            .column("id")
+            .from("kxed_task_records")
+            .and_where(Expr::col("namespace").eq(&fixture.namespace))
+            .limit(1)
+            .to_owned();
+        tx.query_one(&snapshot).await.unwrap();
+        if let Some(id) = prior {
+            other
+                .cancel(
+                    id,
+                    "cancelled".into(),
+                    Duration::from_secs(60),
+                    Actor::system(),
+                )
+                .await
+                .unwrap();
+            let expired = Query::update()
+                .table("kxed_task_records")
+                .value("expires", 1_i64)
+                .and_where(Expr::col("namespace").eq(&fixture.namespace))
+                .and_where(Expr::col("id").eq(id.to_string()))
+                .to_owned();
+            assert_eq!(
+                fixture
+                    .database
+                    .execute(&expired)
+                    .await
+                    .unwrap()
+                    .rows_affected(),
+                1
+            );
+        }
+        let expected = first.id;
+        assert_eq!(other.admit(first).await, Ok(expected));
+        retry.id = fresh_id();
+        assert_eq!(
+            fixture.store.admit_within(&tx, retry.clone()).await,
+            Ok(expected)
+        );
+        retry.fingerprint[0] ^= key;
+        assert_eq!(
+            fixture.store.admit_within(&tx, retry).await,
+            Err(TaskStoreError::IdempotencyConflict)
+        );
+        tx.commit().await.unwrap();
+    }
+}

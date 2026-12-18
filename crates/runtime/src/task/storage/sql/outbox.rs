@@ -1,7 +1,7 @@
 use super::{record, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError};
 use kxed_core::database::{same_table, table_identity, ErrorCause};
-use sea_orm::sea_query::{Cond, Expr, ExprTrait};
-use sea_orm::{ConnectionTrait, DbErr};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr};
 use std::cell::Cell;
 use std::future::Future;
 use std::sync::Arc;
@@ -144,7 +144,7 @@ impl SqlTaskStore {
         let Some(key) = task.idempotency else {
             return Ok(None);
         };
-        let query = self
+        let mut query = self
             .select()
             .and_where(Expr::col("idempotency").eq(const_hex::encode(key)))
             .cond_where(
@@ -153,10 +153,14 @@ impl SqlTaskStore {
                     .add(Expr::col("expires").gt(self.now())),
             )
             .to_owned();
-        let Some(row) = connection.query_one(&query).await.map_err(|error| {
-            On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
-        })?
-        else {
+        let failed = |error| On::Caller.failed(error, |error| self.acquire_or_unavailable(error));
+        let mut found = connection.query_one(&query).await.map_err(failed)?;
+        if found.is_some() && connection.get_database_backend() == DbBackend::MySql {
+            // 快照中的键可能已被接管。只在命中后锁定复核，避免为新键取得间隙锁。
+            query.lock(LockType::Update);
+            found = connection.query_one(&query).await.map_err(failed)?;
+        }
+        let Some(row) = found else {
             return Ok(None);
         };
         let stored = record::decode(row, self.audit)?;

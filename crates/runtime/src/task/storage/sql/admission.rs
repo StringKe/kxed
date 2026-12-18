@@ -2,8 +2,8 @@ use super::{
     outbox::On, record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT,
 };
 use kxed_core::audit::Stamp;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Query};
-use sea_orm::{ConnectionTrait, DbErr, SqlErr};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Query};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr, SqlErr};
 
 impl SqlTaskStore {
     pub(super) async fn admit_record(
@@ -130,7 +130,10 @@ impl SqlTaskStore {
         if self.insert_new(connection, task, by, on).await? {
             return Ok(task.id);
         }
-        let query = self.select().cond_where(identity).to_owned();
+        let mut query = self.select().cond_where(identity).to_owned();
+        if connection.get_database_backend() == DbBackend::MySql {
+            query.lock(LockType::Update);
+        }
         let rows = connection.query_all(&query).await.map_err(|error| {
             on.failed(error, |error| {
                 crate::task::storage::backend::commit_unknown(error);
