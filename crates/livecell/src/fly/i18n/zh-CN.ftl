@@ -278,6 +278,11 @@ fly-account-sign-in-again = 重新登录
 fly-account-reload = 刷新页面
 fly-account-return = 返回账户页
 fly-account-go-back = 请返回上一页后重试
+fly-account-redirect-title = 正在跳转…
+fly-account-redirect-heading = 登录成功
+fly-account-redirect-detail = 正在跳转到目标页面，请稍候。
+fly-account-redirect-progress = 正在跳转…
+fly-account-redirect-action = 立即跳转
 
 ## 内置用户管理页与成员页
 

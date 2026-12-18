@@ -290,6 +290,11 @@ fly-account-sign-in-again = फिर से साइन इन करें
 fly-account-reload = पेज फिर से लोड करें
 fly-account-return = अपने खाते पर वापस जाएं
 fly-account-go-back = पिछले पेज पर वापस जाएं और फिर से प्रयास करें
+fly-account-redirect-title = रीडायरेक्ट किया जा रहा है…
+fly-account-redirect-heading = साइन इन सफल
+fly-account-redirect-detail = आपको गंतव्य पेज पर ले जाया जा रहा है।
+fly-account-redirect-progress = रीडायरेक्ट किया जा रहा है…
+fly-account-redirect-action = अभी जारी रखें
 
 ## अंतर्निहित उपयोगकर्ता और सदस्य पेज
 

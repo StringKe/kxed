@@ -68,6 +68,13 @@ impl HeadTag {
         ]))
     }
 
+    pub fn meta_http_equiv(http_equiv: impl Into<String>, content: impl Into<String>) -> Self {
+        Self::Meta(BTreeMap::from([
+            ("content".to_string(), content.into()),
+            ("http-equiv".to_string(), http_equiv.into()),
+        ]))
+    }
+
     pub fn link(rel: impl Into<String>, href: impl Into<String>) -> Self {
         Self::Link(BTreeMap::from([
             ("href".to_string(), href.into()),

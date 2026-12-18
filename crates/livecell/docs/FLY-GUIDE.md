@@ -1128,6 +1128,7 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 - 白名单可写精确主机、IPv6 或 `*.example.com`。仅 `KXED_ENV=local` 允许 CIDR 和 `private`（localhost、回环、RFC 1918 与 `100.64.0.0/10`），其他环境预检和启动都会拒绝。
 - 多入口可用 `{scheme}://{host}:18000/account/login`。子站按当前请求展开 `login_url`，跳转和 CSP 的 `form-action` 共用校验结果。未获允许的 Host 不会加入 CSP。
 - 仅限当前主机的 Cookie 无法跨域。若 `next` 指向其他主机，总台用当前主机替换目标主机，保留端口和路径。再次校验失败时记录 `WARN` 并回到总台默认页。
+- 表单 POST 登录或两步验证完成后，同源回跳继续返回 303，跨端口或跨子域回跳返回 200 同源过渡页（`<meta http-equiv="refresh" content="0;url=...">` 并提供「立即跳转」按钮，无 JS 亦可完成跳转），复用登录页 `AccountPage` 卡片外观、宿主品牌与亮暗主题；文案通过 `fly-account-redirect-title`、`fly-account-redirect-heading`、`fly-account-redirect-detail`、`fly-account-redirect-progress` 与 `fly-account-redirect-action` 走 `Words` 多语言目录。
 
 #### 在侧栏显示其他应用
 

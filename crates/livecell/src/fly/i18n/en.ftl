@@ -290,6 +290,11 @@ fly-account-sign-in-again = Sign in again
 fly-account-reload = Reload the page
 fly-account-return = Return to your account
 fly-account-go-back = Return to the previous page and try again
+fly-account-redirect-title = Redirecting…
+fly-account-redirect-heading = Signed in
+fly-account-redirect-detail = Redirecting you to the destination.
+fly-account-redirect-progress = Redirecting…
+fly-account-redirect-action = Continue
 
 ## Built-in users and members pages
 

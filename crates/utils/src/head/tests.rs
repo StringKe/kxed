@@ -235,3 +235,23 @@ fn page_head_and_head_tag_implement_render_ssr_consistently() {
     let json_html = tags[5].render_to_string();
     assert!(json_html.contains("\\u003c/script\\u003e\\u2029"));
 }
+
+#[test]
+fn meta_http_equiv_keeps_attribute_order_escapes_and_deduplicates() {
+    let tag = HeadTag::meta_http_equiv("refresh", "0;url=https://app.example.test/?a=1&b=2");
+    assert_eq!(
+        tag.to_html().expect("valid meta http-equiv"),
+        r#"<meta http-equiv="refresh" content="0;url=https://app.example.test/?a=1&amp;b=2">"#
+    );
+
+    let mut head = vec![tag];
+    HeadTag::upsert(
+        &mut head,
+        HeadTag::meta_http_equiv("REFRESH", "0;url=https://next.example.test/"),
+    );
+    assert_eq!(head.len(), 1);
+    assert_eq!(
+        head[0].to_html().expect("valid replaced meta"),
+        r#"<meta http-equiv="REFRESH" content="0;url=https://next.example.test/">"#
+    );
+}

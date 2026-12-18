@@ -109,6 +109,25 @@ pub(super) fn write_void_tag(
 ) {
     buf.push_static("<");
     buf.push_static(name);
+    if name == "meta" {
+        if let Some(http_equiv) = attributes.get("http-equiv") {
+            buf.push_static(" http-equiv=\"");
+            buf.push_attr_escaped(http_equiv);
+            buf.push_static("\"");
+            for (key, value) in attributes {
+                if key == "http-equiv" {
+                    continue;
+                }
+                buf.push_static(" ");
+                buf.push_attr_escaped(key);
+                buf.push_static("=\"");
+                buf.push_attr_escaped(value);
+                buf.push_static("\"");
+            }
+            buf.push_static(">");
+            return;
+        }
+    }
     write_attributes(buf, attributes);
     buf.push_static(">");
 }

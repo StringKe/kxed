@@ -81,35 +81,40 @@ fn is_cross_origin(
 }
 
 fn cross_origin_refresh_page(target: &str, words: &Words) -> Response {
+    use kxed_livecell::{sdui::icons, HeadTag};
     use kxed_view::prelude::*;
 
-    let lang = words.locale().as_str();
-    let dir = words.locale().direction().as_str();
+    let title = words.t("fly-account-redirect-title");
+    let heading = words.t("fly-account-redirect-heading");
+    let detail = words.t("fly-account-redirect-detail");
+    let progress = words.t("fly-account-redirect-progress");
+    let action = words.t("fly-account-redirect-action");
     let refresh_content = format!("0;url={target}");
-    let (title, hint, action) = if lang.starts_with("zh") {
-        ("正在跳转…", "登录成功，正在跳转到目标页面。", "立即跳转")
-    } else {
-        (
-            "Redirecting…",
-            "Signed in. Redirecting to the destination.",
-            "Continue",
-        )
-    };
-    let html = view! {
-        <!DOCTYPE html>
-        <html lang={lang} dir={dir}>
-            <head>
-                <meta charset="utf-8">
-                <meta name="viewport" content="width=device-width,initial-scale=1">
-                <meta http-equiv="refresh" content={refresh_content.as_str()}>
-                <title>{title}</title>
-            </head>
-            <body>
-                <p>{hint}" "<a href={target}>{action}</a></p>
-            </body>
-        </html>
-    }
-    .render_to_clean_string();
+    let target_owned = target.to_owned();
+    let body = super::super::status::RenderedFragment::render(view! {
+        <section class="kxed-account-redirect" role="status" aria-live="polite">
+            <div class="kxed-account-redirect-icon" aria-hidden="true">
+                {icons::check_circle()}
+            </div>
+            <div class="kxed-account-redirect-copy">
+                <h1 class="kxed-account-redirect-heading">{heading.as_str()}</h1>
+                <p class="kxed-account-redirect-detail">{detail.as_str()}</p>
+            </div>
+            <div class="kxed-account-redirect-status">
+                <span class="kxed-account-redirect-spinner" aria-hidden="true"></span>
+                <span>{progress.as_str()}</span>
+            </div>
+            <div class="kxed-account-redirect-actions">
+                <a href={target_owned.as_str()} class="kxed-button kxed-color-primary">{action.as_str()}</a>
+            </div>
+        </section>
+    });
+    let page = words
+        .page(title)
+        .headless()
+        .head(HeadTag::meta_http_equiv("refresh", refresh_content))
+        .child(body);
+    let html = words.render_account_page(page, "");
     protected(axum::response::Html(html).into_response())
 }
 
@@ -178,6 +183,20 @@ mod tests {
         );
         assert_eq!(cross.status(), StatusCode::OK);
         assert!(cross.headers().get(header::LOCATION).is_none());
+        assert_eq!(
+            cross
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("no-store")
+        );
+        assert_eq!(
+            cross
+                .headers()
+                .get(header::REFERRER_POLICY)
+                .and_then(|v| v.to_str().ok()),
+            Some("same-origin")
+        );
         let body = cross.into_body().collect().await.unwrap().to_bytes();
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(
@@ -187,9 +206,88 @@ mod tests {
             "{html}"
         );
         assert!(
-            html.contains(r#"<a href="http://127.0.0.1:18040/admin?tab=1&amp;next=2">"#),
+            html.contains(
+                r#"<a href="http://127.0.0.1:18040/admin?tab=1&amp;next=2" class="kxed-button kxed-color-primary""#
+            ),
             "{html}"
         );
+        assert!(html.contains("kxed-account-page"), "{html}");
+        assert!(html.contains("kxed-simple-page-panel"), "{html}");
+        assert!(html.contains("kxed-account-redirect-icon"), "{html}");
+        assert!(html.contains("kxed-account-redirect-spinner"), "{html}");
+        assert!(html.contains("Signed in"), "{html}");
+        assert!(
+            html.contains("Redirecting you to the destination."),
+            "{html}"
+        );
+        assert!(html.contains("Continue"), "{html}");
         assert!(!html.contains("<script"), "{html}");
+    }
+
+    #[tokio::test]
+    async fn cross_origin_refresh_page_supports_locales_rtl_and_escapes_target() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, HeaderValue::from_static("127.0.0.1:18000"));
+        let target = r#"http://127.0.0.1:18040/admin?q="a"&x=<1>"#;
+
+        let zh_resp = post_login_redirect(
+            target,
+            &headers,
+            Some(kxed_core::RequestScheme::Http),
+            &Words::chinese(),
+        );
+        assert_eq!(zh_resp.status(), StatusCode::OK);
+        let zh_html = String::from_utf8(
+            zh_resp
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(zh_html.contains(r#"lang="zh-CN""#), "{zh_html}");
+        assert!(zh_html.contains(r#"dir="ltr""#), "{zh_html}");
+        assert!(zh_html.contains("登录成功"), "{zh_html}");
+        assert!(
+            zh_html.contains("正在跳转到目标页面，请稍候。"),
+            "{zh_html}"
+        );
+        assert!(zh_html.contains("立即跳转"), "{zh_html}");
+        assert!(
+            zh_html.contains(
+                r#"content="0;url=http://127.0.0.1:18040/admin?q=&quot;a&quot;&amp;x=&lt;1&gt;""#
+            ),
+            "{zh_html}"
+        );
+        assert!(
+            zh_html
+                .contains(r#"href="http://127.0.0.1:18040/admin?q=&quot;a&quot;&amp;x=&lt;1&gt;""#),
+            "{zh_html}"
+        );
+
+        let ar_words = Words::from_language(kxed_livecell::Language::from(
+            kxed_livecell::Locale::parse("ar").expect("valid ar locale"),
+        ));
+        let ar_resp = post_login_redirect(
+            "https://spoke.example.com/admin",
+            &headers,
+            Some(kxed_core::RequestScheme::Https),
+            &ar_words,
+        );
+        let ar_html = String::from_utf8(
+            ar_resp
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(ar_html.contains(r#"lang="ar""#), "{ar_html}");
+        assert!(ar_html.contains(r#"dir="rtl""#), "{ar_html}");
+        assert!(ar_html.contains("Signed in"), "{ar_html}");
     }
 }
