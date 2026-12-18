@@ -191,7 +191,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         // TiDB 不支持触发器，跳过靠触发器制造存储错误的场景；pg 与 mysql 按子串匹配连带运行它。
         ("search-sync", Target::Sql(Sql::Tidb)) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} shared_database_sync -- --ignored --skip shared_database_sync_triggers"))],
         ("search-sync", _) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} shared_database_sync -- --ignored"))],
-        ("notify", _) => vec![cargo("test --locked -p kxed-plugins --features notify-http,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test notify_integration shared_database_contract -- --ignored")],
+        ("notify", _) => vec![cargo("test --locked -p kxed-plugins --features notify-http,seaorm-sqlite,seaorm-postgres,seaorm-mysql,testing --test notify_integration shared_database_contract -- --ignored")],
         ("features", _) => vec![cargo("test --locked -p kxed-plugins --features settings,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test features_integration shared_database_contract -- --ignored")],
         ("settings", _) => vec![cargo("test --locked -p kxed-plugins --features settings-fly,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test settings_integration shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。

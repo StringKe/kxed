@@ -1137,7 +1137,7 @@ required-features = ["mail", "notify", "seaorm-sqlite", "object-store", "templat
 [[test]]
 name = "notify_integration"
 path = "tests/notify/integration/main.rs"
-required-features = ["notify-http", "seaorm-sqlite"]
+required-features = ["notify-http", "seaorm-sqlite", "testing"]
 
 [[test]]
 name = "object_store_integration"
