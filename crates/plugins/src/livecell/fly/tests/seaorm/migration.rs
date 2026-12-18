@@ -141,3 +141,72 @@ async fn denied_submit_rows_have_their_table_without_any_audit_opt_in() {
     }
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn account_migration_keeps_tenants_without_enabling_audit() {
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.tenants")))
+        .plugin(plugin())
+        .boot()
+        .await
+        .unwrap();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let tenants = [("one", "First"), ("north", "北区"), ("third", "West")];
+    for (id, label) in tenants {
+        assert!(admin.find_tenant(id).await.unwrap().is_none());
+        assert!(admin.create_tenant(id, label).await.unwrap());
+    }
+    for (id, label) in tenants {
+        assert_eq!(admin.find_tenant(id).await.unwrap().unwrap().name, label);
+    }
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn audit_migration_and_store_use_the_same_configured_table() {
+    use crate::seaorm::audit::history::{AuditLogQuery, AuditLogStore};
+    use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
+
+    for (prefix, expected) in [
+        ("sales", "sales_audit_log"),
+        ("sales_", "sales_audit_log"),
+        ("ops_2", "ops_2_audit_log"),
+    ] {
+        let mut running = PluginHarness::new()
+            .config_override("database.url", "sqlite::memory:")
+            .config_override("fly.accounts.totp_key", TOTP_KEY)
+            .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.audit_prefix")))
+            .plugin(
+                plugin()
+                    .with_authorizer(Arc::new(AllowEverything))
+                    .with_audit_table_prefix(prefix)
+                    .unwrap(),
+            )
+            .boot()
+            .await
+            .unwrap();
+        let db = running.require_state::<DatabaseConnection>().unwrap();
+        let tables = db
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB '*_audit_log'",
+            ))
+            .await
+            .unwrap();
+        let names: Vec<String> = tables
+            .iter()
+            .map(|row| row.try_get("", "name").unwrap())
+            .collect();
+        assert_eq!(names, [expected], "{prefix}");
+        let store = running.require_state::<Arc<dyn AuditLogStore>>().unwrap();
+        assert!(store
+            .query(AuditLogQuery::default())
+            .await
+            .unwrap()
+            .is_empty());
+        running.shutdown().await.unwrap();
+    }
+}
