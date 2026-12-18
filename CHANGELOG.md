@@ -565,6 +565,8 @@
 
 #### 配置、运维和通用工具
 
+- **缩短长文本预览的处理时间**。`truncate_chars_with_ellipsis` 只读取定位截断点所需的字符。标识符和 Slug 共用一次遍历，保留原有的 NFKC 规范化和分隔符规则。
+
 - **`kxed::logging` 新增可选后台符号化 `panic_hook` 与 Prometheus textfile 原子导出（`kxed`）**。
   - 新增 `PanicReport`、`PanicHookOptions`、`PanicHookGuard`、`install_panic_hook` 与 `install_tracing_panic_hook`：业务线程 panic 时仅捕获 `Backtrace` 快速入有界队列，专用后台线程符号化并按 UTF-8 边界截断后回调上报，主线程 panic 时同步等待刷盘并默认链式调用原 hook。
   - 新增 `PrometheusMetricKind`、`PrometheusMetric`、`PrometheusSample`、`render_prometheus_text` 与 `PrometheusTextfile`：支持同名指标连续聚合渲染与同目录暂存写入、Unix 默认 `0o644` 权限设置及原子 `rename` 导出（异步与同步双接口）。

@@ -153,15 +153,32 @@ proptest! {
 
     #[test]
     fn utf8_truncation_preserves_prefix_and_respects_bounds(
-        text in ".*",
-        limit in 0usize..64usize,
+        text in "(?s:.*)",
+        limit in prop_oneof![0usize..128, Just(usize::MAX)],
     ) {
         let by_chars = truncate_chars(&text, limit);
-        prop_assert!(text.starts_with(by_chars));
-        prop_assert!(by_chars.chars().count() <= limit);
+        let head: String = text.chars().take(limit).collect();
+        prop_assert_eq!(by_chars, &head);
+        let expected = if text.chars().count() > limit {
+            format!("{}...", head.trim_end())
+        } else {
+            text.clone()
+        };
+        prop_assert_eq!(truncate_chars_with_ellipsis(&text, limit), expected);
 
         let by_bytes = truncate_bytes(&text, limit);
         prop_assert!(text.starts_with(by_bytes));
         prop_assert!(by_bytes.len() <= limit);
+        prop_assert!(by_bytes.len() == text.len() ||
+            by_bytes.len() + text[by_bytes.len()..].chars().next().unwrap().len_utf8() > limit);
+    }
+
+    #[test]
+    fn identifiers_and_slugs_join_normalized_ascii_words(text in "(?s:.*)") {
+        let normalized = normalize_nfkc(&text).to_ascii_lowercase();
+        let words: Vec<_> = normalized.split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty()).collect();
+        prop_assert_eq!(clean_identifier(&text), words.join("_"));
+        prop_assert_eq!(slugify(&text), words.join("-"));
     }
 }

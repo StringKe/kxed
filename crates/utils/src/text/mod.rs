@@ -20,46 +20,36 @@ pub fn normalize_nfkc(input: &str) -> String {
 
 /// 经 NFKC 规范化后提取 ASCII 标识符：非字母数字折为单个 `_`，去除首尾下划线。
 pub fn clean_identifier(input: &str) -> String {
-    let normalized = normalize_nfkc(input);
-    let mut output = String::with_capacity(normalized.len());
-    let mut last_sep = true;
-    for character in normalized.chars() {
-        if character.is_ascii_alphanumeric() {
-            output.push(character.to_ascii_lowercase());
-            last_sep = false;
-        } else if !last_sep {
-            output.push('_');
-            last_sep = true;
-        }
-    }
-    while output.ends_with('_') {
-        output.pop();
-    }
-    output
+    ascii_words(input, '_')
 }
 
 /// 生成 URL 友好的小写连字符 Slug（经 NFKC 规范化，连续非字母数字折叠为单个 `-`）。
 pub fn slugify(input: &str) -> String {
-    let normalized = normalize_nfkc(input);
-    let mut output = String::with_capacity(normalized.len());
-    let mut last_dash = true;
-    for character in normalized.chars() {
+    ascii_words(input, '-')
+}
+
+fn ascii_words(input: &str, separator: char) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut between = false;
+    for character in input.nfkc() {
         if character.is_ascii_alphanumeric() {
+            if between {
+                output.push(separator);
+            }
             output.push(character.to_ascii_lowercase());
-            last_dash = false;
-        } else if !last_dash {
-            output.push('-');
-            last_dash = true;
+            between = false;
+        } else {
+            between = !output.is_empty();
         }
-    }
-    while output.ends_with('-') {
-        output.pop();
     }
     output
 }
 
 /// 按 UTF-8 字符数零分配截断字符串，保证不劈断多字节码位。
 pub fn truncate_chars(input: &str, max_chars: usize) -> &str {
+    if input.len() <= max_chars {
+        return input;
+    }
     match input.char_indices().nth(max_chars) {
         Some((byte_index, _)) => &input[..byte_index],
         None => input,
@@ -71,20 +61,21 @@ pub fn truncate_bytes(input: &str, max_bytes: usize) -> &str {
     if input.len() <= max_bytes {
         return input;
     }
-    let mut end = max_bytes;
-    while end > 0 && !input.is_char_boundary(end) {
-        end -= 1;
-    }
-    &input[..end]
+    &input[..input.floor_char_boundary(max_bytes)]
 }
 
 /// 按字符上限截断并在发生截断时移除尾部空白并追加 `...`。
 pub fn truncate_chars_with_ellipsis(input: &str, max_chars: usize) -> String {
-    if input.chars().count() <= max_chars {
-        return input.to_owned();
-    }
     let head = truncate_chars(input, max_chars);
-    format!("{}...", head.trim_end())
+    if head.len() == input.len() {
+        head.to_owned()
+    } else {
+        let head = head.trim_end();
+        let mut preview = String::with_capacity(head.len() + 3);
+        preview.push_str(head);
+        preview.push_str("...");
+        preview
+    }
 }
 
 /// 判断文本单元格是否具备电子表格公式注入风险（豁免纯十进制有限带符号数字）。
