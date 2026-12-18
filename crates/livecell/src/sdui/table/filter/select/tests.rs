@@ -94,11 +94,41 @@ fn select_filter_disallow_empty_omits_blank_option_and_take_filter_preserves_pag
 
 #[test]
 fn multiple_select_filter_trigger_is_a_combobox_owning_its_popup() {
-    use crate::sdui::render_to_string;
+    for key in ["status", "category", "tier_3"] {
+        for count in [0, 1, 4] {
+            let html = render_checklist(key, count, 0);
+            for needle in [
+                "role=\"combobox\"",
+                "aria-haspopup=\"listbox\"",
+                "aria-expanded=\"false\"",
+                "tabindex=\"0\"",
+            ] {
+                assert!(html.contains(needle), "missing {needle}: {html}");
+            }
+            assert!(!html.contains("<button"), "{html}");
+            for keydown in ["enter", "space", "arrow-down"] {
+                assert!(
+                    html.contains(&format!("x-on:keydown.{keydown}.prevent=")),
+                    "{html}"
+                );
+            }
+            let target = checklist_target(&html);
+            assert_eq!(html.matches(&target).count(), 1, "{html}");
+        }
+    }
+}
 
-    let filter = SelectFilter::make("status")
+fn render_checklist(key: &str, count: usize, mask: usize) -> String {
+    use crate::sdui::render_to_string;
+    use crate::sdui::table::TableQuery;
+    let filter = SelectFilter::make(key)
         .multiple()
-        .options([FilterOption::new("open", "Open")]);
+        .options((0..count).map(|i| FilterOption::new(i.to_string(), format!("Item {i}"))));
+    let selected: Vec<_> = (0..count)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| i.to_string())
+        .collect();
+    let query = TableQuery::new().with_filter(key, json!(selected));
     let state = json!({});
     let errors = BTreeMap::new();
     let viewer = crate::sdui::Viewer::anonymous();
@@ -109,27 +139,19 @@ fn multiple_select_filter_trigger_is_a_combobox_owning_its_popup() {
         crate::sdui::RenderOperation::Direct,
         false,
     );
-    let table_state = TableState::new("report", MemoryRecords::new([]));
-    let prepared = PreparedFilter::new(&table_state, ctx, vec!["status".to_owned()]);
-    let html = render_to_string(|sink| filter.control(&prepared, sink));
-    for needle in [
-        "role=\"combobox\"",
-        "aria-haspopup=\"listbox\"",
-        "aria-expanded=\"false\"",
-        "tabindex=\"0\"",
-    ] {
-        assert!(html.contains(needle), "missing {needle}: {html}");
-    }
-    assert!(
-        !html.contains("<button"),
-        "trigger must not be a button: {html}"
-    );
+    let table_state = TableState::new("report", MemoryRecords::new([])).with_defaults(query);
+    let prepared = PreparedFilter::new(&table_state, ctx, vec![key.to_owned()]);
+    render_to_string(|sink| filter.control(&prepared, sink))
+}
+
+fn checklist_target(html: &str) -> String {
     let controls = html
         .split("aria-controls=\"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("aria-controls");
-    assert!(html.contains(&format!("id=\"{controls}\"")), "{html}");
+    assert!(!controls.is_empty());
+    format!("id=\"{controls}\"")
 }
 
 fn render_searchable(filter: &SelectFilter, drafting: bool) -> (String, TableState) {
@@ -197,4 +219,38 @@ fn searchable_single_select_filter_can_clear_back_to_all() {
         false,
     );
     assert!(!multiple.contains("kxed-select-clear"), "{multiple}");
+}
+
+#[test]
+fn multiple_select_listbox_preserves_native_checked_options() {
+    for count in 0..=4 {
+        for mask in 0..1 << count {
+            let html = render_checklist("status", count, mask);
+            let target = checklist_target(&html);
+            let panel = html
+                .split('<')
+                .filter_map(|s| s.split_once('>'))
+                .find(|(tag, _)| tag.contains(&target))
+                .expect("popup")
+                .0;
+            assert!(panel.contains("role=\"listbox\""), "{html}");
+            assert!(panel.contains("aria-multiselectable=\"true\""), "{html}");
+            let options: Vec<_> = html
+                .split("<input ")
+                .skip(1)
+                .map(|s| s.split_once('>').unwrap().0)
+                .collect();
+            assert_eq!(options.len(), count, "{html}");
+            for (i, tag) in options.iter().enumerate() {
+                assert!(tag.contains("type=\"checkbox\""), "{tag}");
+                assert!(tag.contains("role=\"option\""), "{tag}");
+                assert!(tag.contains(&format!("value=\"{i}\"")), "{tag}");
+                assert!(!tag.contains("aria-checked="), "{tag}");
+                let checked = tag
+                    .split_ascii_whitespace()
+                    .any(|attr| attr == "checked" || attr.starts_with("checked="));
+                assert_eq!(checked, mask & (1 << i) != 0, "mask={mask}: {tag}");
+            }
+        }
+    }
 }

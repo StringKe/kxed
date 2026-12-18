@@ -384,3 +384,33 @@ test('Select::multiple tag capsule remove button supports click, Backspace and s
     assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'false')
   })
 })
+
+test('多选筛选打开时聚焦已选项，方向键只移动焦点，空格只切换当前复选框', async () => {
+  const options = ['Alpha', 'Beta', 'Gamma'].map((label, i) => `<label class="kxed-select-check"><input id="option${i}" type="checkbox" role="option" value="${i}" ${i === 1 ? 'checked' : ''}>${label}</label>`).join('')
+  const body = `
+    <div class="kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
+      <div id="trigger" class="kxed-select-trigger" role="combobox" tabindex="0" aria-label="Status"
+        aria-controls="statuses" aria-haspopup="listbox" x-bind:aria-expanded="open" x-on:keydown.arrow-down.prevent="open = true">Beta</div>
+      <div id="statuses" class="kxed-select-dropdown" role="listbox" aria-multiselectable="true" aria-label="Status" x-show="open" x-cloak>${options}</div>
+    </div>`
+  await within(body, async (page) => {
+    await page.focus('#trigger')
+    await page.keyboard.press('ArrowDown')
+    await reaches(page, '', 'option1')
+    for (const [key, index] of [
+      ['ArrowDown', 2],
+      ['ArrowDown', 0],
+      ['ArrowUp', 2],
+      ['Home', 0],
+      ['End', 2],
+    ]) {
+      await page.keyboard.press(key)
+      await reaches(page, '', `option${index}`)
+    }
+    await page.keyboard.press('Space')
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#statuses :checked'), (item) => item.value)), ['1', '2'])
+    await page.keyboard.press('Escape')
+    await reaches(page, '#statuses', false)
+    await reaches(page, '', 'trigger')
+  })
+})

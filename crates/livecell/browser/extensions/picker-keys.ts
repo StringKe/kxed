@@ -9,8 +9,8 @@ interface PendingCalendarFocus {
   edge: CalendarFocusEdge
 }
 
-function visibleOptions(panel: Element): HTMLButtonElement[] {
-  return Array.from(panel.querySelectorAll<HTMLButtonElement>('.kxed-select-option:not(:disabled)')).filter((item) => item.getClientRects().length > 0)
+function visibleOptions(panel: Element): HTMLElement[] {
+  return Array.from(panel.querySelectorAll<HTMLElement>('.kxed-select-option:not(:disabled),input[type="checkbox"][role="option"]:not(:disabled)')).filter((item) => item.getClientRects().length > 0)
 }
 
 function focusOption(option: HTMLElement | undefined) {
@@ -20,7 +20,8 @@ function focusOption(option: HTMLElement | undefined) {
 }
 
 function handleSelectPanel(target: HTMLElement, event: KeyboardEvent): boolean {
-  const panel = target.closest('.kxed-select-panel')
+  const checkbox = target.matches('input[type="checkbox"][role="option"]')
+  const panel = target.closest(checkbox ? '.kxed-select-dropdown[role="listbox"]' : '.kxed-select-panel')
   if (!panel) return false
   if (target.classList.contains('kxed-options-search')) {
     if (event.key === 'Enter') {
@@ -39,9 +40,9 @@ function handleSelectPanel(target: HTMLElement, event: KeyboardEvent): boolean {
     }
     return false
   }
-  if (!target.classList.contains('kxed-select-option') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return false
+  if (!(checkbox || target.classList.contains('kxed-select-option')) || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return false
   const items = visibleOptions(panel)
-  const next = stepIndex(items.indexOf(target as HTMLButtonElement), items.length, event.key)
+  const next = stepIndex(items.indexOf(target), items.length, event.key)
   if (next < 0) return false
   event.preventDefault()
   focusOption(items[next])

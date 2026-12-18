@@ -114,7 +114,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
             const searchInput = panel.querySelector<HTMLInputElement>('.kxed-options-search')
             if (searchInput) return searchInput.focus({ preventScroll: true })
             if (panel.classList.contains('kxed-select-dropdown')) {
-              const option = panel.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not(:disabled)') || panel.querySelector<HTMLElement>('[role="option"]:not(:disabled)')
+              const option = panel.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not(:disabled),input[role="option"]:checked:not(:disabled)') || panel.querySelector<HTMLElement>('[role="option"]:not(:disabled)')
               if (option) {
                 option.focus({ preventScroll: true })
                 if (typeof option.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' })

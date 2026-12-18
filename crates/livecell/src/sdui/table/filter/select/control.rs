@@ -138,7 +138,8 @@ impl SelectFilter {
             })
             .attr("id", &list_id)
             .class("kxed-select-dropdown")
-            .role("group")
+            .role("listbox")
+            .aria("multiselectable", "true")
             .aria("label", &label)
             .attr("x-show", "open")
             .attr("x-cloak", "");
@@ -150,6 +151,7 @@ impl SelectFilter {
                 let mut input_attrs = AttrBag::new()
                     .class(ElementKind::CHECKBOX.default_classes())
                     .attr("type", "checkbox")
+                    .role("option")
                     .attr("value", &option_value);
                 if contains_option(value, &option_value) {
                     input_attrs = input_attrs.bool_attr("checked", true);
