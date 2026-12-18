@@ -227,3 +227,86 @@ impl StatelessSsoRuntime {
         }
     }
 }
+
+#[cfg(test)]
+#[tokio::test]
+async fn full_snapshots_preserve_only_the_current_local_role_sets() {
+    use crate::auth::{AuthSyncSpoke, AuthzDeltaSnapshot};
+    use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, FlyAccounts, Tenancy};
+    use kxed_core::auth::{EntityTypeSchema, SchemaFragment};
+    use kxed_core::testing::PluginHarness;
+    use kxed_core::SecretString;
+
+    let sso = FlySsoConfig::enabled()
+        .with_stateless(true)
+        .with_cookie_name("kxed_sso")
+        .with_cookie_domain(".example.com")
+        .with_cookie_key(SecretString::from(AppKey::generate_base64().unwrap()))
+        .with_login_url("https://hub.example.com/account/login")
+        .with_allowed_redirect_hosts(["spoke.example.com"]);
+    let fly = FlyAccountPlugin::stateless_spoke("/account", "/admin/work")
+        .unwrap()
+        .with_tenancy(Tenancy::Single)
+        .with_sso(sso)
+        .with_schema_fragment(
+            SchemaFragment::new(None)
+                .with_entity(EntityTypeSchema::new("user").with_member_of(["Role"])),
+        )
+        .with_schema_fragment(fly_access_schema_fragment());
+    let mut running = PluginHarness::new()
+        .config_override("app.slug", "spoke_local_roles")
+        .config_override("app.key", AppKey::generate_base64().unwrap().as_str())
+        .config_override("session.cookie.secure", false)
+        .config_override("auth.sync.mode", "spoke")
+        .plugin(fly)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .unwrap();
+    let installed = running.state::<FlyAccounts>().unwrap().installed().unwrap();
+    let local = installed.stateless_sso.as_ref().unwrap();
+    let spoke = running.state::<AuthSyncSpoke>().unwrap();
+    let store = spoke.authorizer().store();
+    let now = now_unix().unwrap();
+    let rounds: [[&[&str]; 2]; 3] = [
+        [&["reader", "author"], &["support"]],
+        [&["reader"], &["editor", "support"]],
+        [&["author"], &[]],
+    ];
+    for (round, expected) in rounds.into_iter().enumerate() {
+        for (name, roles) in ["alpha", "beta"].into_iter().zip(expected) {
+            let data =
+                StatelessSsoClaims::new(name, now, now + 600).with_roles(roles.iter().copied());
+            local.sync_roles_to_entity_store(&data).await;
+        }
+        for after in [false, true] {
+            if after {
+                spoke
+                    .apply_delta(&AuthzDeltaSnapshot {
+                        revision: 1_000_000 * (round as u64 + 1),
+                        is_full: true,
+                        ..AuthzDeltaSnapshot::default()
+                    })
+                    .await
+                    .unwrap();
+            }
+            for (name, roles) in ["alpha", "beta"].into_iter().zip(expected) {
+                let user = EntityUid::new("user", name).unwrap();
+                let rows = store
+                    .load_closure(std::slice::from_ref(&user), now * 1_000_000)
+                    .await
+                    .unwrap();
+                let actual = rows
+                    .into_iter()
+                    .find(|row| row.uid == user)
+                    .map(|row| row.parents)
+                    .unwrap_or_default();
+                let wanted: BTreeSet<_> = roles
+                    .iter()
+                    .map(|&role| EntityUid::new("Role", role).unwrap())
+                    .collect();
+                assert_eq!(actual, wanted, "round={round} after={after} name={name}");
+            }
+        }
+    }
+    running.shutdown().await.unwrap();
+}

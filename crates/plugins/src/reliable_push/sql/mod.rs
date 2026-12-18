@@ -287,3 +287,6 @@ fn storage_error(error: DbErr) -> AppErr {
 
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
+
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod replay_tests;
