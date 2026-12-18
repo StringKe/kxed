@@ -107,3 +107,92 @@ fn directions_round_trip_through_their_wire_names() {
     );
     assert_eq!(SortDirection::Descending.aria_sort(), "descending");
 }
+
+#[test]
+fn batch_values_keep_first_seen_order_and_stop_at_the_first_overflow() {
+    use crate::sdui::table::{parse_batch_items, FilterValueErrorKind};
+
+    let alphabet = ["", " 甲", "乙 ", "甲\t", "a", "A", "乙", "\u{2003}"];
+    for separator in [",", "，", "\n", "\r\n"] {
+        for index in 0..alphabet.len().pow(3) {
+            let count = alphabet.len();
+            let inputs = [index, index / count, index / count.pow(2)].map(|n| alphabet[n % count]);
+            let mut unique = Vec::new();
+            for part in inputs.map(str::trim) {
+                if !part.is_empty() && !unique.contains(&part) {
+                    unique.push(part);
+                }
+            }
+            let text = inputs.join(separator);
+            let query = TableQuery::new()
+                .with_filter("list", json!(inputs))
+                .with_filter("raw", json!(text));
+            assert_eq!(query.filter_strings("list"), unique);
+            for max in [0, 1, 2, 3, usize::MAX] {
+                let parsed = parse_batch_items(&text, max);
+                if unique.len() <= max {
+                    assert_eq!(parsed.as_ref().unwrap(), &unique);
+                } else {
+                    assert_eq!(parsed, Err(max + 1));
+                }
+                for key in ["raw", "list"] {
+                    let result = query.filter_batch(key, max);
+                    if let Err(error) = &result {
+                        assert_eq!(error.key, key);
+                        assert_eq!(
+                            error.kind,
+                            FilterValueErrorKind::TooManyItems {
+                                actual: max + 1,
+                                max,
+                            }
+                        );
+                    }
+                    assert_eq!(result.ok().as_ref(), parsed.as_ref().ok());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn scalar_filters_preserve_json_types_and_numeric_boundaries() {
+    let mixed = json!(["a,b", " a,b ", 42, true, ["42", null, "c"], null, {"a":1}]);
+    let query = TableQuery::new().with_filter("list", mixed);
+    assert_eq!(
+        query.filter_strings("list"),
+        ["a,b", "42", "true", "42, c", r#"{"a":1}"#]
+    );
+    assert_eq!(
+        query.filter_batch("list", 6).unwrap(),
+        ["a", "b", "42", "true", "c", r#"{"a":1}"#]
+    );
+    for n in [i64::MIN, -1, 0, 1, i64::MAX] {
+        for value in [json!(n), json!(format!(" {n}\t"))] {
+            let query = TableQuery::new().with_filter("n", value);
+            assert_eq!(query.filter_i64("n").unwrap(), Some(n));
+            assert_eq!(query.filter_u64("n").ok().flatten(), u64::try_from(n).ok());
+            assert_eq!(
+                query.filter_bool("n"),
+                match n {
+                    0 => Some(false),
+                    1 => Some(true),
+                    _ => None,
+                }
+            );
+        }
+    }
+    for text in ["NaN", "inF", "1e1000", "-infinity", "1.2.3"] {
+        assert!(TableQuery::new()
+            .with_filter("f", json!(text))
+            .filter_f64("f")
+            .is_err());
+    }
+    for (value, expected) in [(" trUE ", true), ("False", false)] {
+        assert_eq!(
+            TableQuery::new()
+                .with_filter("b", json!(value))
+                .filter_bool("b"),
+            Some(expected)
+        );
+    }
+}

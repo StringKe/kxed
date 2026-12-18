@@ -3,7 +3,8 @@
 use crate::sdui::i18n::{builtin, MessageArg, PageLanguage};
 use crate::sdui::value::cell_text;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::fmt;
 
 /// 筛选值格式或边界校验失败。
@@ -105,23 +106,75 @@ impl From<FilterValueError> for crate::fly::ResourceError {
     }
 }
 
-/// 按英文逗号、中文逗号与换行拆分批量文本，去除空白项并保序去重。
-pub fn parse_batch_items(raw: &str, max_items: usize) -> Result<Vec<String>, usize> {
-    let mut seen = BTreeSet::new();
+fn cell(value: &Value) -> Cow<'_, str> {
+    match value {
+        Value::String(text) => Cow::Borrowed(text),
+        _ => Cow::Owned(cell_text(Some(value))),
+    }
+}
+
+fn texts(value: Option<&Value>) -> impl Iterator<Item = Cow<'_, str>> {
+    match value {
+        Some(Value::Array(items)) => items.as_slice(),
+        Some(item) => std::slice::from_ref(item),
+        None => &[],
+    }
+    .iter()
+    .map(cell)
+}
+
+fn distinct<'a>(
+    values: impl IntoIterator<Item = Cow<'a, str>>,
+    batch: bool,
+    limit: usize,
+) -> Vec<String> {
+    let mut seen = HashSet::new();
     let mut items = Vec::new();
-    for piece in raw.split([',', '，', '\n', '\r']) {
-        let trimmed = piece.trim();
-        if trimmed.is_empty() {
-            continue;
+    let mut accept = |piece: Cow<'a, str>| {
+        if !piece.is_empty() && seen.insert(piece.clone()) {
+            items.push(piece.into_owned());
         }
-        if seen.insert(trimmed.to_owned()) {
-            items.push(trimmed.to_owned());
-            if items.len() > max_items {
-                return Err(items.len());
-            }
+        items.len() <= limit
+    };
+    let delimiters: &[char] = if batch {
+        &[',', '，', '\n', '\r']
+    } else {
+        &[]
+    };
+    for value in values {
+        let more = match value {
+            Cow::Borrowed(s) => s
+                .split(delimiters)
+                .map(str::trim)
+                .map(Cow::Borrowed)
+                .all(&mut accept),
+            Cow::Owned(s) => s
+                .split(delimiters)
+                .map(|piece| Cow::Owned(piece.trim().to_owned()))
+                .all(&mut accept),
+        };
+        if !more {
+            break;
         }
     }
-    Ok(items)
+    items
+}
+
+fn batch_items<'a>(
+    values: impl IntoIterator<Item = Cow<'a, str>>,
+    limit: usize,
+) -> Result<Vec<String>, usize> {
+    let items = distinct(values, true, limit);
+    if items.len() > limit {
+        Err(items.len())
+    } else {
+        Ok(items)
+    }
+}
+
+/// 按英文逗号、中文逗号与换行拆分批量文本，去除空白项并保序去重。
+pub fn parse_batch_items(raw: &str, max_items: usize) -> Result<Vec<String>, usize> {
+    batch_items([Cow::Borrowed(raw)], max_items)
 }
 
 impl super::TableQuery {
@@ -136,7 +189,7 @@ impl super::TableQuery {
     /// 将标量筛选值转为去空白后的非空字符串（兼容数字、布尔与字符串）。
     pub fn filter_text(&self, key: &str) -> Option<String> {
         let value = self.filter(key)?;
-        let text = cell_text(Some(value));
+        let text = cell(value);
         let trimmed = text.trim();
         (!trimmed.is_empty()).then(|| trimmed.to_owned())
     }
@@ -151,97 +204,60 @@ impl super::TableQuery {
                 Some(0) => Some(false),
                 _ => None,
             },
-            Value::String(text) => match text.trim().to_ascii_lowercase().as_str() {
-                "true" | "1" => Some(true),
-                "false" | "0" => Some(false),
+            Value::String(text) => match text.trim() {
+                "1" => Some(true),
+                s if s.eq_ignore_ascii_case("true") => Some(true),
+                "0" => Some(false),
+                s if s.eq_ignore_ascii_case("false") => Some(false),
                 _ => None,
             },
             _ => None,
         }
     }
 
-    /// 读取 `i64` 筛选值；未填返回 `Ok(None)`，格式非法返回 `Err(InvalidNumber)`。
-    pub fn filter_i64(&self, key: &str) -> Result<Option<i64>, FilterValueError> {
+    fn number<T: std::str::FromStr>(
+        &self,
+        key: &str,
+        direct: impl FnOnce(&Value) -> Option<T>,
+        valid: impl FnOnce(&T) -> bool,
+    ) -> Result<Option<T>, FilterValueError> {
         let Some(value) = self.filter(key) else {
             return Ok(None);
         };
-        if let Some(num) = value.as_i64() {
-            return Ok(Some(num));
-        }
-        let text = cell_text(Some(value));
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
-            return Ok(None);
-        }
-        trimmed
-            .parse::<i64>()
-            .map(Some)
-            .map_err(|_| FilterValueError::new(key, FilterValueErrorKind::InvalidNumber))
-    }
-
-    /// 读取 `u64` 筛选值；未填返回 `Ok(None)`，格式非法返回 `Err(InvalidNumber)`。
-    pub fn filter_u64(&self, key: &str) -> Result<Option<u64>, FilterValueError> {
-        let Some(value) = self.filter(key) else {
-            return Ok(None);
+        let number = if let Some(n) = direct(value) {
+            Some(n)
+        } else {
+            let text = cell(value);
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            trimmed.parse().ok()
         };
-        if let Some(num) = value.as_u64() {
-            return Ok(Some(num));
-        }
-        let text = cell_text(Some(value));
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
-            return Ok(None);
-        }
-        trimmed
-            .parse::<u64>()
-            .map(Some)
-            .map_err(|_| FilterValueError::new(key, FilterValueErrorKind::InvalidNumber))
-    }
-
-    /// 读取有限 `f64` 筛选值；未填返回 `Ok(None)`，非法或非有限值返回 `Err(InvalidNumber)`。
-    pub fn filter_f64(&self, key: &str) -> Result<Option<f64>, FilterValueError> {
-        let Some(value) = self.filter(key) else {
-            return Ok(None);
-        };
-        if let Some(num) = value.as_f64().filter(|n| n.is_finite()) {
-            return Ok(Some(num));
-        }
-        let text = cell_text(Some(value));
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
-            return Ok(None);
-        }
-        trimmed
-            .parse::<f64>()
-            .ok()
-            .filter(|n| n.is_finite())
+        number
+            .filter(valid)
             .map(Some)
             .ok_or_else(|| FilterValueError::new(key, FilterValueErrorKind::InvalidNumber))
     }
 
+    /// 读取 `i64` 筛选值；未填返回 `Ok(None)`，格式非法返回 `Err(InvalidNumber)`。
+    pub fn filter_i64(&self, key: &str) -> Result<Option<i64>, FilterValueError> {
+        self.number(key, Value::as_i64, |_| true)
+    }
+
+    /// 读取 `u64` 筛选值；未填返回 `Ok(None)`，格式非法返回 `Err(InvalidNumber)`。
+    pub fn filter_u64(&self, key: &str) -> Result<Option<u64>, FilterValueError> {
+        self.number(key, Value::as_u64, |_| true)
+    }
+
+    /// 读取有限 `f64` 筛选值；未填返回 `Ok(None)`，非法或非有限值返回 `Err(InvalidNumber)`。
+    pub fn filter_f64(&self, key: &str) -> Result<Option<f64>, FilterValueError> {
+        self.number(key, Value::as_f64, |n| n.is_finite())
+    }
+
     /// 读取多选或单值筛选为去重后的非空字符串列表。
     pub fn filter_strings(&self, key: &str) -> Vec<String> {
-        let Some(value) = self.filter(key) else {
-            return Vec::new();
-        };
-        let mut seen = BTreeSet::new();
-        let mut out = Vec::new();
-        let mut push_one = |item: &Value| {
-            let text = cell_text(Some(item));
-            let trimmed = text.trim();
-            if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
-                out.push(trimmed.to_owned());
-            }
-        };
-        match value {
-            Value::Array(items) => {
-                for item in items {
-                    push_one(item);
-                }
-            }
-            other => push_one(other),
-        }
-        out
+        distinct(texts(self.filter(key)), false, usize::MAX)
     }
 
     /// 读取批量文本筛选（`BatchTextFilter` 或数组），按逗号/换行拆分并保序去重，超 `max_items` 返回错误。
@@ -250,57 +266,14 @@ impl super::TableQuery {
         key: &str,
         max_items: usize,
     ) -> Result<Vec<String>, FilterValueError> {
-        let Some(value) = self.filter(key) else {
-            return Ok(Vec::new());
-        };
-        match value {
-            Value::String(raw) => parse_batch_items(raw, max_items).map_err(|actual| {
-                FilterValueError::new(
-                    key,
-                    FilterValueErrorKind::TooManyItems {
-                        actual,
-                        max: max_items,
-                    },
-                )
-            }),
-            Value::Array(items) => {
-                let mut seen = BTreeSet::new();
-                let mut out = Vec::new();
-                for item in items {
-                    let raw = cell_text(Some(item));
-                    for piece in raw.split([',', '，', '\n', '\r']) {
-                        let trimmed = piece.trim();
-                        if trimmed.is_empty() {
-                            continue;
-                        }
-                        if seen.insert(trimmed.to_owned()) {
-                            out.push(trimmed.to_owned());
-                            if out.len() > max_items {
-                                return Err(FilterValueError::new(
-                                    key,
-                                    FilterValueErrorKind::TooManyItems {
-                                        actual: out.len(),
-                                        max: max_items,
-                                    },
-                                ));
-                            }
-                        }
-                    }
-                }
-                Ok(out)
-            }
-            other => {
-                let raw = cell_text(Some(other));
-                parse_batch_items(&raw, max_items).map_err(|actual| {
-                    FilterValueError::new(
-                        key,
-                        FilterValueErrorKind::TooManyItems {
-                            actual,
-                            max: max_items,
-                        },
-                    )
-                })
-            }
-        }
+        batch_items(texts(self.filter(key)), max_items).map_err(|actual| {
+            FilterValueError::new(
+                key,
+                FilterValueErrorKind::TooManyItems {
+                    actual,
+                    max: max_items,
+                },
+            )
+        })
     }
 }
