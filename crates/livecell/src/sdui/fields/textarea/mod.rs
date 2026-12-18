@@ -32,19 +32,10 @@ impl Textarea {
         }
     }
 
-    pub fn value(mut self, value: impl IntoClosure<String>) -> Self {
-        self.value = value.into_closure();
-        self
-    }
-
-    pub fn rows(mut self, rows: impl IntoClosure<u16>) -> Self {
-        self.rows = rows.into_closure();
-        self
-    }
-
-    pub fn cols(mut self, cols: impl IntoClosure<u16>) -> Self {
-        self.cols = Some(cols.into_closure());
-        self
+    closure_builders! {
+        value(value: String);
+        rows(rows: u16);
+        cols(cols: u16) => Some;
     }
 
     /// 高度跟随内容，在 `min_rows`（缺省 1 行）与 `max_rows`（缺省不限）之间伸缩，超出上限出滚动条；开启后 `rows` 不再生效。

@@ -171,25 +171,12 @@ impl KeyValue {
         self
     }
 
-    pub fn key_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.key_placeholder = placeholder.into_closure();
-        self
-    }
-
-    pub fn value_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.value_placeholder = placeholder.into_closure();
-        self
-    }
-
-    /// 键列表头。声明任一表头就会渲染整行表头，另一列缺席时留空占位保持列对齐。
-    pub fn key_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.key_label = Some(label.into_closure());
-        self
-    }
-
-    pub fn value_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.value_label = Some(label.into_closure());
-        self
+    closure_builders! {
+        key_placeholder(placeholder: String);
+        value_placeholder(placeholder: String);
+        /// 键列表头。声明任一表头就会渲染整行表头，另一列缺席时留空占位保持列对齐。
+        key_label(label: String) => Some;
+        value_label(label: String) => Some;
     }
 
     /// 键输入框只读，值仍可编辑，两列都照常提交。它不是服务端边界：提交面里没有可信原值，浏览器改写或增删的键照样提交，固定键要在 service 里按记录原值复核。
@@ -212,24 +199,11 @@ impl KeyValue {
         self
     }
 
-    pub fn add_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.add_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn delete_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.delete_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn reorder_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.reorder_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn add_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.add_label = label.into_closure();
-        self
+    closure_builders! {
+        add_action(action: String) => Some;
+        delete_action(action: String) => Some;
+        reorder_action(action: String) => Some;
+        add_label(label: String);
     }
 
     /// `add_label` 的同义入口，两者写同一个槽位。

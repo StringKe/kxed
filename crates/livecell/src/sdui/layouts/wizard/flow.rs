@@ -25,20 +25,11 @@ impl FlowStep {
         }
     }
 
-    pub fn status(mut self, status: impl IntoClosure<StepStatus>) -> Self {
-        self.status = status.into_closure();
-        self
-    }
-
-    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
-        self.description = Some(description.into_closure());
-        self
-    }
-
-    /// 这一步发生的时刻，ISO 8601 文本。写成 `<time>` 放在描述位置，按查看者的时区显示，与 `TimelineItem::viewer_time_zone` 同一套换算；空串当作这一步还没发生。
-    pub fn at(mut self, at: impl IntoClosure<String>) -> Self {
-        self.at = Some(at.into_closure());
-        self
+    closure_builders! {
+        status(status: StepStatus);
+        description(description: String) => Some;
+        /// 这一步发生的时刻，ISO 8601 文本。写成 `<time>` 放在描述位置，按查看者的时区显示，与 `TimelineItem::viewer_time_zone` 同一套换算；空串当作这一步还没发生。
+        at(at: String) => Some;
     }
 }
 

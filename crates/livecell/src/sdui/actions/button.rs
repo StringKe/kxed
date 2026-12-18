@@ -31,24 +31,11 @@ impl Button {
         }
     }
 
-    pub fn action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.action = action.into_closure();
-        self
-    }
-
-    pub fn arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
-        self.arguments = arguments.into_closure();
-        self
-    }
-
-    pub fn metadata(mut self, metadata: impl IntoClosure<Value>) -> Self {
-        self.metadata = metadata.into_closure();
-        self
-    }
-
-    pub fn button_type(mut self, button_type: impl IntoClosure<String>) -> Self {
-        self.button_type = button_type.into_closure();
-        self
+    closure_builders! {
+        action(action: String);
+        arguments(arguments: Vec<Value>);
+        metadata(metadata: Value);
+        button_type(button_type: String);
     }
 
     pub fn submit(self) -> Self {

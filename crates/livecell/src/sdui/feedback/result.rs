@@ -154,21 +154,12 @@ impl ResultView {
         self.status
     }
 
-    /// 标题，缺省取 `ResultStatus::default_title`。
-    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
-        self.title = Some(title.into_closure());
-        self
-    }
-
-    pub fn subtitle(mut self, subtitle: impl IntoClosure<String>) -> Self {
-        self.subtitle = Some(subtitle.into_closure());
-        self
-    }
-
-    /// 替换默认图形。schema 层不自带图标集，图标由产品提供。
-    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.icon = Some(icon.into_closure());
-        self
+    closure_builders! {
+        /// 标题，缺省取 `ResultStatus::default_title`。
+        title(title: String) => Some;
+        subtitle(subtitle: String) => Some;
+        /// 替换默认图形。schema 层不自带图标集，图标由产品提供。
+        icon(icon: PreEscaped<String>) => Some;
     }
 
     /// 结论下方的操作，例如返回列表、重试或联系管理员。不超过 2 个，主操作放在最前。

@@ -99,21 +99,12 @@ impl Spin {
         self
     }
 
-    /// 圆点旁的说明与读屏文案，默认 `Loading`；设置了 `tip` 时说明以 tip 为准。
-    pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.label = label.into_closure();
-        self
-    }
-
-    /// 指示器下方的可见说明。
-    pub fn tip(mut self, tip: impl IntoClosure<String>) -> Self {
-        self.tip = Some(tip.into_closure());
-        self
-    }
-
-    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
-        self.size = size.into_closure();
-        self
+    closure_builders! {
+        /// 圆点旁的说明与读屏文案，默认 `Loading`；设置了 `tip` 时说明以 tip 为准。
+        label(label: String);
+        /// 指示器下方的可见说明。
+        tip(tip: String) => Some;
+        size(size: Size);
     }
 
     /// 被遮住的内容。加载时内容保留但变淡，指示器叠在上面。

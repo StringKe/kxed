@@ -106,20 +106,11 @@ impl RangePicker {
         self
     }
 
-    /// 输入框里起止两段文字之间的分隔文字，默认 `to`。
-    pub fn separator(mut self, separator: impl IntoClosure<String>) -> Self {
-        self.separator = separator.into_closure();
-        self
-    }
-
-    pub fn start_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.start_placeholder = Some(placeholder.into_closure());
-        self
-    }
-
-    pub fn end_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.end_placeholder = Some(placeholder.into_closure());
-        self
+    closure_builders! {
+        /// 输入框里起止两段文字之间的分隔文字，默认 `to`。
+        separator(separator: String);
+        start_placeholder(placeholder: String) => Some;
+        end_placeholder(placeholder: String) => Some;
     }
 
     /// 只禁用一端；整字段禁用用 `disabled`。

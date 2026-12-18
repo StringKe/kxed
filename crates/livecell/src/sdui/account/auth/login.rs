@@ -36,24 +36,11 @@ impl LoginForm {
         }
     }
 
-    pub fn username_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.username_label = label.into_closure();
-        self
-    }
-
-    pub fn username_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.username_placeholder = Some(placeholder.into_closure());
-        self
-    }
-
-    pub fn password_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.password_label = label.into_closure();
-        self
-    }
-
-    pub fn remember_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.remember_label = label.into_closure();
-        self
+    closure_builders! {
+        username_label(label: String);
+        username_placeholder(placeholder: String) => Some;
+        password_label(label: String);
+        remember_label(label: String);
     }
 
     /// 去掉「记住我」，用于不提供长期登录的产品；登录 handler 也就不传 `LoginOptions::remember`。

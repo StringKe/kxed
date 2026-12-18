@@ -29,25 +29,12 @@ impl TotpDisableForm {
         }
     }
 
-    pub fn password_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.password_label = label.into_closure();
-        self
-    }
-
-    pub fn code_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.code_label = label.into_closure();
-        self
-    }
-
-    /// 两个字段都空时的提示文案。
-    pub fn requirement_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.requirement_message = message.into_closure();
-        self
-    }
-
-    pub fn helper_text(mut self, text: impl IntoClosure<String>) -> Self {
-        self.helper_text = Some(text.into_closure());
-        self
+    closure_builders! {
+        password_label(label: String);
+        code_label(label: String);
+        /// 两个字段都空时的提示文案。
+        requirement_message(message: String);
+        helper_text(text: String) => Some;
     }
 
     pub fn submit(mut self, submit: Action) -> Self {

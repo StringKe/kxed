@@ -125,36 +125,15 @@ impl Autocomplete {
         })
     }
 
-    pub fn limit(mut self, limit: impl IntoClosure<usize>) -> Self {
-        self.limit = limit.into_closure();
-        self
-    }
-
-    /// 文本少于这么多字符时不展示建议，默认 1。
-    pub fn min_chars(mut self, min_chars: impl IntoClosure<usize>) -> Self {
-        self.min_chars = min_chars.into_closure();
-        self
-    }
-
-    pub fn loading(mut self, loading: impl IntoClosure<bool>) -> Self {
-        self.loading = loading.into_closure();
-        self
-    }
-
-    pub fn loading_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.loading_message = message.into_closure();
-        self
-    }
-
-    pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.empty_message = message.into_closure();
-        self
-    }
-
-    /// listbox 的可访问名称。
-    pub fn list_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.list_label = label.into_closure();
-        self
+    closure_builders! {
+        limit(limit: usize);
+        /// 文本少于这么多字符时不展示建议，默认 1。
+        min_chars(min_chars: usize);
+        loading(loading: bool);
+        loading_message(message: String);
+        empty_message(message: String);
+        /// listbox 的可访问名称。
+        list_label(label: String);
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

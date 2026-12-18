@@ -121,20 +121,11 @@ impl List {
         self
     }
 
-    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
-        self.title = Some(title.into_closure());
-        self
-    }
-
-    /// 标题链接。地址过 `is_safe_href` 白名单，被拒时标题渲染成纯文本。
-    pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
-        self.url = Some(url.into_closure());
-        self
-    }
-
-    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
-        self.description = Some(description.into_closure());
-        self
+    closure_builders! {
+        title(title: String) => Some;
+        /// 标题链接。地址过 `is_safe_href` 白名单，被拒时标题渲染成纯文本。
+        url(url: String) => Some;
+        description(description: String) => Some;
     }
 
     /// 描述下方的自由内容，例如标签、进度或多行正文。

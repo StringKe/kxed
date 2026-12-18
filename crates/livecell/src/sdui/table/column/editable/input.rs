@@ -48,19 +48,10 @@ impl TextInputColumn {
         self.input_type("number")
     }
 
-    pub fn min(mut self, min: impl IntoClosure<String>) -> Self {
-        self.min = Some(min.into_closure());
-        self
-    }
-
-    pub fn max(mut self, max: impl IntoClosure<String>) -> Self {
-        self.max = Some(max.into_closure());
-        self
-    }
-
-    pub fn step(mut self, step: impl IntoClosure<String>) -> Self {
-        self.step = Some(step.into_closure());
-        self
+    closure_builders! {
+        min(min: String) => Some;
+        max(max: String) => Some;
+        step(step: String) => Some;
     }
 
     /// 改用 `change` 事件立即提交，适合按回车或失焦才保存的格子。

@@ -105,20 +105,11 @@ impl Modal {
 
     component_asset_builders!(assets);
 
-    pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
-        self.heading = Some(heading.into_closure());
-        self
-    }
-
-    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
-        self.description = Some(description.into_closure());
-        self
-    }
-
-    /// 标题左侧的图标，通常配合 `color` 表达危险程度。
-    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.icon = Some(icon.into_closure());
-        self
+    closure_builders! {
+        heading(heading: String) => Some;
+        description(description: String) => Some;
+        /// 标题左侧的图标，通常配合 `color` 表达危险程度。
+        icon(icon: PreEscaped<String>) => Some;
     }
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
@@ -131,26 +122,13 @@ impl Modal {
         &self.schema
     }
 
-    pub fn submit_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.submit_label = label.into_closure();
-        self
-    }
-
-    pub fn cancel_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.cancel_label = label.into_closure();
-        self
-    }
-
-    /// 关闭按钮的可访问名，默认 `Close`。
-    pub fn close_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.close_label = label.into_closure();
-        self
-    }
-
-    /// 提交按钮的颜色，删除这类动作用 `Color::Danger`。未显式设置时继承触发按钮语义色（`Default` 退回 `Primary`）。
-    pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.color = Some(color.into_closure());
-        self
+    closure_builders! {
+        submit_label(label: String);
+        cancel_label(label: String);
+        /// 关闭按钮的可访问名，默认 `Close`。
+        close_label(label: String);
+        /// 提交按钮的颜色，删除这类动作用 `Color::Danger`。未显式设置时继承触发按钮语义色（`Default` 退回 `Primary`）。
+        color(color: Color) => Some;
     }
 
     pub(super) fn resolve_color(&self, ctx: &ClosureCtx<'_>, trigger_color: Color) -> Color {

@@ -1,5 +1,17 @@
 //! kxed Server-Driven UI framework 的 schema 层：`Schema` 声明契约、字段、布局、动作与 `ElementKind` 主题槽位。
 
+macro_rules! closure_builders {
+    ($($(#[$attr:meta])* $name:ident($arg:ident: $ty:ty) $(=> $wrap:ident)?;)+) => {
+        $(
+            $(#[$attr])*
+            pub fn $name(mut self, $arg: impl IntoClosure<$ty>) -> Self {
+                self.$name = $($wrap)?($arg.into_closure());
+                self
+            }
+        )+
+    };
+}
+
 pub mod account;
 pub mod action_bar;
 pub mod actions;

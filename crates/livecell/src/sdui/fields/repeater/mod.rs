@@ -148,19 +148,10 @@ impl Repeater {
         self.with_nested()
     }
 
-    pub fn add_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.add_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn delete_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.delete_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn reorder_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.reorder_action = Some(action.into_closure());
-        self
+    closure_builders! {
+        add_action(action: String) => Some;
+        delete_action(action: String) => Some;
+        reorder_action(action: String) => Some;
     }
 
     /// 每条 item 操作区内的自定义行内动作，求值上下文为当前条目。

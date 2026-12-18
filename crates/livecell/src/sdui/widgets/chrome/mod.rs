@@ -61,22 +61,13 @@ impl WidgetChrome {
         self
     }
 
-    /// 这一块卡片的数据状态。非 `Ready` 时标题与页脚照常显示，body 换成一句状态说明，卡片带 `data-state`，加载中另带 `aria-busy`；同一仪表盘里其他卡片不受影响。
-    pub fn state(mut self, state: impl IntoClosure<ViewState>) -> Self {
-        self.state = state.into_closure();
-        self
-    }
-
-    /// 读数的取数时刻，标题行右侧显示「更新于」加一个 `<time>`：服务端写到分钟的 UTC 文本，browser runtime 按查看者的时区改写，与 `DateColumn::viewer_time_zone` 同一机制。
-    pub fn updated_at(mut self, time: impl IntoClosure<SystemTime>) -> Self {
-        self.updated_at = Some(time.into_closure());
-        self
-    }
-
-    /// 标记读数已过期（例如数据源超时、显示的是上一次的结果）：卡片带 `data-kxed-stale`，更新时间显示数据可能已过期。
-    pub fn stale(mut self, stale: impl IntoClosure<bool>) -> Self {
-        self.stale = stale.into_closure();
-        self
+    closure_builders! {
+        /// 这一块卡片的数据状态。非 `Ready` 时标题与页脚照常显示，body 换成一句状态说明，卡片带 `data-state`，加载中另带 `aria-busy`；同一仪表盘里其他卡片不受影响。
+        state(state: ViewState);
+        /// 读数的取数时刻，标题行右侧显示「更新于」加一个 `<time>`：服务端写到分钟的 UTC 文本，browser runtime 按查看者的时区改写，与 `DateColumn::viewer_time_zone` 同一机制。
+        updated_at(time: SystemTime) => Some;
+        /// 标记读数已过期（例如数据源超时、显示的是上一次的结果）：卡片带 `data-kxed-stale`，更新时间显示数据可能已过期。
+        stale(stale: bool);
     }
 
     pub fn is_ready(&self, ctx: &ClosureCtx<'_>) -> bool {

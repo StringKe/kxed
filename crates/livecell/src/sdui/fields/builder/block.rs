@@ -27,21 +27,12 @@ impl BuilderBlock {
         }
     }
 
-    /// 块标题。闭包在块作用域求值，因此能读本块内容取名。
-    pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.label = Some(label.into_closure());
-        self
-    }
-
-    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.icon = Some(icon.into_closure());
-        self
-    }
-
-    /// 只读预览。`Builder::block_previews` 打开后用它替换表单。
-    pub fn preview(mut self, preview: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.preview = Some(preview.into_closure());
-        self
+    closure_builders! {
+        /// 块标题。闭包在块作用域求值，因此能读本块内容取名。
+        label(label: String) => Some;
+        icon(icon: PreEscaped<String>) => Some;
+        /// 只读预览。`Builder::block_previews` 打开后用它替换表单。
+        preview(preview: PreEscaped<String>) => Some;
     }
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {

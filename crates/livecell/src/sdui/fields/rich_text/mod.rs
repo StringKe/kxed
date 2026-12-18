@@ -59,28 +59,15 @@ impl RichText {
         self
     }
 
-    /// 链接对话框的确认按钮文案。
-    pub fn link_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.link_label = label.into_closure();
-        self
-    }
-
-    /// 链接对话框的取消链接按钮文案。
-    pub fn unlink_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.unlink_label = label.into_closure();
-        self
-    }
-
-    /// 链接对话框输入框的无障碍名称。
-    pub fn url_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.url_label = label.into_closure();
-        self
-    }
-
-    /// 链接对话框输入框的 placeholder。
-    pub fn url_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.url_placeholder = placeholder.into_closure();
-        self
+    closure_builders! {
+        /// 链接对话框的确认按钮文案。
+        link_label(label: String);
+        /// 链接对话框的取消链接按钮文案。
+        unlink_label(label: String);
+        /// 链接对话框输入框的无障碍名称。
+        url_label(label: String);
+        /// 链接对话框输入框的 placeholder。
+        url_placeholder(placeholder: String);
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

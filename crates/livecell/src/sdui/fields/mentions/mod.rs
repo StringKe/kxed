@@ -152,29 +152,12 @@ impl Mentions {
         })
     }
 
-    pub fn limit(mut self, limit: impl IntoClosure<usize>) -> Self {
-        self.limit = limit.into_closure();
-        self
-    }
-
-    pub fn loading(mut self, loading: impl IntoClosure<bool>) -> Self {
-        self.loading = loading.into_closure();
-        self
-    }
-
-    pub fn loading_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.loading_message = message.into_closure();
-        self
-    }
-
-    pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.empty_message = message.into_closure();
-        self
-    }
-
-    pub fn list_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.list_label = label.into_closure();
-        self
+    closure_builders! {
+        limit(limit: usize);
+        loading(loading: bool);
+        loading_message(message: String);
+        empty_message(message: String);
+        list_label(label: String);
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

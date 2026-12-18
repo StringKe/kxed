@@ -29,20 +29,11 @@ impl Toggle {
         }
     }
 
-    pub fn checked(mut self, checked: impl IntoClosure<bool>) -> Self {
-        self.checked = checked.into_closure();
-        self
-    }
-
-    /// 打开状态的图标。两端图标都渲染成 input 之后的兄弟节点，由 `:checked` 兄弟选择器决定哪一端被强调，因此不需要 JS。
-    pub fn on_icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.on_icon = Some(icon.into_closure());
-        self
-    }
-
-    pub fn off_icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.off_icon = Some(icon.into_closure());
-        self
+    closure_builders! {
+        checked(checked: bool);
+        /// 打开状态的图标。两端图标都渲染成 input 之后的兄弟节点，由 `:checked` 兄弟选择器决定哪一端被强调，因此不需要 JS。
+        on_icon(icon: PreEscaped<String>) => Some;
+        off_icon(icon: PreEscaped<String>) => Some;
     }
 
     /// 打开状态的轨道颜色。inline 自定义属性注入，未设置时回落到主题主色。

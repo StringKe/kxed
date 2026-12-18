@@ -179,44 +179,15 @@ impl Select {
         self
     }
 
-    pub fn search_value(mut self, value: impl IntoClosure<String>) -> Self {
-        self.search_value = value.into_closure();
-        self
-    }
-
-    pub fn search_target(mut self, target: impl IntoClosure<String>) -> Self {
-        self.search_target = Some(target.into_closure());
-        self
-    }
-
-    pub fn search_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.search_placeholder = placeholder.into_closure();
-        self
-    }
-
-    pub fn loading(mut self, loading: impl IntoClosure<bool>) -> Self {
-        self.loading = loading.into_closure();
-        self
-    }
-
-    pub fn loading_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.loading_message = message.into_closure();
-        self
-    }
-
-    pub fn has_more(mut self, has_more: impl IntoClosure<bool>) -> Self {
-        self.has_more = has_more.into_closure();
-        self
-    }
-
-    pub fn load_more_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.load_more_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn load_more_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.load_more_label = label.into_closure();
-        self
+    closure_builders! {
+        search_value(value: String);
+        search_target(target: String) => Some;
+        search_placeholder(placeholder: String);
+        loading(loading: bool);
+        loading_message(message: String);
+        has_more(has_more: bool);
+        load_more_action(action: String) => Some;
+        load_more_label(label: String);
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

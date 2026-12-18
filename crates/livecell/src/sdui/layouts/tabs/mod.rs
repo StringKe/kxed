@@ -217,22 +217,13 @@ impl Tabs {
         self
     }
 
-    /// 页签的高度、字号与内边距档位，高度与同档按钮相同；只作用于页签条，面板正文不受影响。
-    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
-        self.size = size.into_closure();
-        self
-    }
-
-    /// 页签条加面板整体的外框，缺省 `Surface::Auto`：最外层是卡片，嵌在其他容器里无外框。与 `card()` 不同，后者只改页签头的样式。
-    pub fn surface(mut self, surface: impl IntoClosure<Surface>) -> Self {
-        self.surface = surface.into_closure();
-        self
-    }
-
-    /// 页签条另一端的额外内容，例如操作按钮。
-    pub fn extra(mut self, extra: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.extra = Some(extra.into_closure());
-        self
+    closure_builders! {
+        /// 页签的高度、字号与内边距档位，高度与同档按钮相同；只作用于页签条，面板正文不受影响。
+        size(size: Size);
+        /// 页签条加面板整体的外框，缺省 `Surface::Auto`：最外层是卡片，嵌在其他容器里无外框。与 `card()` 不同，后者只改页签头的样式。
+        surface(surface: Surface);
+        /// 页签条另一端的额外内容，例如操作按钮。
+        extra(extra: PreEscaped<String>) => Some;
     }
 
     /// 本组页签在 URL 里占用的键，形如 `settings_tab`。

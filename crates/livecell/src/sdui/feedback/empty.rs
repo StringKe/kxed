@@ -29,21 +29,12 @@ impl EmptyState {
         }
     }
 
-    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
-        self.title = Some(title.into_closure());
-        self
-    }
-
-    /// 说明文字，默认 `No data`。
-    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
-        self.description = description.into_closure();
-        self
-    }
-
-    /// 替换默认的空盒图形。
-    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.icon = Some(icon.into_closure());
-        self
+    closure_builders! {
+        title(title: String) => Some;
+        /// 说明文字，默认 `No data`。
+        description(description: String);
+        /// 替换默认的空盒图形。
+        icon(icon: PreEscaped<String>) => Some;
     }
 
     /// 空态下的动作，例如新建第一条记录或清除筛选。

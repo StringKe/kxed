@@ -80,26 +80,13 @@ impl Builder {
         self
     }
 
-    pub fn add_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.add_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn delete_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.delete_action = Some(action.into_closure());
-        self
-    }
-
-    pub fn reorder_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.reorder_action = Some(action.into_closure());
-        self
-    }
-
-    /// 所有 block 的标题兜底。闭包在 block 作用域求值，因此能按块内容取名。
-    /// 优先级低于 `BuilderBlock::label`，高于 `BuilderType::label`。
-    pub fn block_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.block_label = Some(label.into_closure());
-        self
+    closure_builders! {
+        add_action(action: String) => Some;
+        delete_action(action: String) => Some;
+        reorder_action(action: String) => Some;
+        /// 所有 block 的标题兜底。闭包在 block 作用域求值，因此能按块内容取名。
+        /// 优先级低于 `BuilderBlock::label`，高于 `BuilderType::label`。
+        block_label(label: String) => Some;
     }
 
     pub fn collapsible(self) -> Self {

@@ -66,20 +66,11 @@ impl GlobalSearch {
         self
     }
 
-    pub fn loading_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.loading_message = message.into_closure();
-        self
-    }
-
-    pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.empty_message = message.into_closure();
-        self
-    }
-
-    /// 搜索词还不够长时面板里的提示。
-    pub fn hint_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.hint_message = message.into_closure();
-        self
+    closure_builders! {
+        loading_message(message: String);
+        empty_message(message: String);
+        /// 搜索词还不够长时面板里的提示。
+        hint_message(message: String);
     }
 
     pub fn class(mut self, classes: impl IntoClosure<String>) -> Self {

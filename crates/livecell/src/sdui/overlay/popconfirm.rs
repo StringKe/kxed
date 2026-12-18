@@ -134,30 +134,13 @@ impl Popconfirm {
         self
     }
 
-    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
-        self.title = title.into_closure();
-        self
-    }
-
-    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
-        self.description = Some(description.into_closure());
-        self
-    }
-
-    pub fn confirm_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.confirm_label = label.into_closure();
-        self
-    }
-
-    pub fn cancel_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.cancel_label = label.into_closure();
-        self
-    }
-
-    /// 确认按钮颜色，默认 `Color::Danger`；非破坏性确认可用 `Color::Primary`。
-    pub fn confirm_color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.confirm_color = color.into_closure();
-        self
+    closure_builders! {
+        title(title: String);
+        description(description: String) => Some;
+        confirm_label(label: String);
+        cancel_label(label: String);
+        /// 确认按钮颜色，默认 `Color::Danger`；非破坏性确认可用 `Color::Primary`。
+        confirm_color(color: Color);
     }
 
     pub fn placement(mut self, placement: OverlayPlacement) -> Self {

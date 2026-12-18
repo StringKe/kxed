@@ -60,22 +60,13 @@ impl TimelineItem {
         }
     }
 
-    /// 内容上方的一行加粗标题。
-    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
-        self.title = Some(title.into_closure());
-        self
-    }
-
-    /// 时间标签，排在时间轴的另一侧。
-    pub fn time(mut self, label: impl IntoClosure<String>) -> Self {
-        self.time = Some(label.into_closure());
-        self
-    }
-
-    /// 机器可读时间，写进 `<time datetime>`，通常是 RFC 3339 字符串。
-    pub fn datetime(mut self, datetime: impl IntoClosure<String>) -> Self {
-        self.datetime = Some(datetime.into_closure());
-        self
+    closure_builders! {
+        /// 内容上方的一行加粗标题。
+        title(title: String) => Some;
+        /// 时间标签，排在时间轴的另一侧。
+        time(label: String) => Some;
+        /// 机器可读时间，写进 `<time datetime>`，通常是 RFC 3339 字符串。
+        datetime(datetime: String) => Some;
     }
 
     /// 按查看者的时区显示时间标签：`time` 写服务端的 UTC 文本，浏览器 runtime 把带 `Z` 或时差的 `datetime` 换算成本地的 `YYYY-MM-DD HH:mm:ss` 加时区简称；与 `DateColumn::viewer_time_zone` 同名同义。

@@ -53,21 +53,12 @@ impl Card {
         }
     }
 
-    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
-        self.title = Some(title.into_closure());
-        self
-    }
-
-    /// 标题行末端的操作区，例如「查看全部」链接或一个下拉菜单按钮。
-    pub fn extra(mut self, extra: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.extra = Some(extra.into_closure());
-        self
-    }
-
-    /// 封面图或任意置顶内容，贴满卡片顶部、不带内边距。
-    pub fn cover(mut self, cover: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.cover = Some(cover.into_closure());
-        self
+    closure_builders! {
+        title(title: String) => Some;
+        /// 标题行末端的操作区，例如「查看全部」链接或一个下拉菜单按钮。
+        extra(extra: PreEscaped<String>) => Some;
+        /// 封面图或任意置顶内容，贴满卡片顶部、不带内边距。
+        cover(cover: PreEscaped<String>) => Some;
     }
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
@@ -91,29 +82,16 @@ impl Card {
         self
     }
 
-    /// 加载中时正文换成骨架屏，标题、封面与 extra 不受影响。
-    pub fn loading(mut self, loading: impl IntoClosure<bool>) -> Self {
-        self.loading = loading.into_closure();
-        self
-    }
-
-    /// 头部高度、标题字号与内边距的档位，xs 与 sm 同档；正文、底部与分区里的控件不跟着变档。
-    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
-        self.size = size.into_closure();
-        self
-    }
-
-    /// 容器外观，缺省 `Surface::Auto`：最外层是卡片，嵌在其他容器里是无边框分组。
-    pub fn surface(mut self, surface: impl IntoClosure<Surface>) -> Self {
-        self.surface = surface.into_closure();
-        self
-    }
-
-    /// 整张卡片作为链接，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片。
-    /// HTML 不允许 `<a>` 嵌套 `<a>` 或 `<button>`：设了 href 的卡片，`extra`、正文与 `footer` 里不要放链接、按钮等可交互控件。
-    pub fn href(mut self, href: impl IntoClosure<String>) -> Self {
-        self.href = Some(href.into_closure());
-        self
+    closure_builders! {
+        /// 加载中时正文换成骨架屏，标题、封面与 extra 不受影响。
+        loading(loading: bool);
+        /// 头部高度、标题字号与内边距的档位，xs 与 sm 同档；正文、底部与分区里的控件不跟着变档。
+        size(size: Size);
+        /// 容器外观，缺省 `Surface::Auto`：最外层是卡片，嵌在其他容器里是无边框分组。
+        surface(surface: Surface);
+        /// 整张卡片作为链接，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片。
+        /// HTML 不允许 `<a>` 嵌套 `<a>` 或 `<button>`：设了 href 的卡片，`extra`、正文与 `footer` 里不要放链接、按钮等可交互控件。
+        href(href: String) => Some;
     }
 
     /// 悬停时抬升阴影，提示卡片可交互。

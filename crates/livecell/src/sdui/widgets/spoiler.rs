@@ -53,20 +53,11 @@ impl Spoiler {
         self
     }
 
-    /// 首屏是否展开。
-    pub fn expanded(mut self, expanded: impl IntoClosure<bool>) -> Self {
-        self.expanded = expanded.into_closure();
-        self
-    }
-
-    pub fn show_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.show_label = label.into_closure();
-        self
-    }
-
-    pub fn hide_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.hide_label = label.into_closure();
-        self
+    closure_builders! {
+        /// 首屏是否展开。
+        expanded(expanded: bool);
+        show_label(label: String);
+        hide_label(label: String);
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

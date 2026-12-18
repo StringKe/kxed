@@ -86,19 +86,10 @@ impl Tree {
         self
     }
 
-    pub fn search_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.search_placeholder = placeholder.into_closure();
-        self
-    }
-
-    pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.empty_message = message.into_closure();
-        self
-    }
-
-    pub fn no_match_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.no_match_message = message.into_closure();
-        self
+    closure_builders! {
+        search_placeholder(placeholder: String);
+        empty_message(message: String);
+        no_match_message(message: String);
     }
 
     pub fn render_to_string(&self) -> String {

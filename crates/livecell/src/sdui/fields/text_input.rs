@@ -77,17 +77,10 @@ impl TextInput {
         self.input_type("search")
     }
 
-    pub fn input_type(mut self, input_type: impl IntoClosure<String>) -> Self {
-        self.input_type = input_type.into_closure();
-        self
-    }
-    pub fn autocomplete(mut self, autocomplete: impl IntoClosure<String>) -> Self {
-        self.autocomplete = Some(autocomplete.into_closure());
-        self
-    }
-    pub fn inputmode(mut self, inputmode: impl IntoClosure<String>) -> Self {
-        self.inputmode = Some(inputmode.into_closure());
-        self
+    closure_builders! {
+        input_type(input_type: String);
+        autocomplete(autocomplete: String) => Some;
+        inputmode(inputmode: String) => Some;
     }
     pub fn min_value(mut self, min: impl IntoClosure<String>) -> Self {
         let min = min.into_closure();

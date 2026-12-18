@@ -56,29 +56,12 @@ impl TotpSetupForm {
         self
     }
 
-    pub fn secret_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.secret_label = label.into_closure();
-        self
-    }
-
-    pub fn uri_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.uri_label = label.into_closure();
-        self
-    }
-
-    pub fn code_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.code_label = label.into_closure();
-        self
-    }
-
-    pub fn recovery_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.recovery_label = label.into_closure();
-        self
-    }
-
-    pub fn acknowledge_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.acknowledge_label = label.into_closure();
-        self
+    closure_builders! {
+        secret_label(label: String);
+        uri_label(label: String);
+        code_label(label: String);
+        recovery_label(label: String);
+        acknowledge_label(label: String);
     }
 
     pub fn submit(mut self, submit: Action) -> Self {

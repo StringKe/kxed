@@ -106,28 +106,15 @@ impl Progress {
         self
     }
 
-    /// 可访问名，默认 `Progress`。一页多个进度时应给出能区分它们的名字。
-    pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.label = label.into_closure();
-        self
-    }
-
-    /// 状态，缺省时满 100 视为 `Success`，否则 `Normal`。
-    pub fn status(mut self, status: impl IntoClosure<ProgressStatus>) -> Self {
-        self.status = Some(status.into_closure());
-        self
-    }
-
-    /// 覆盖状态色。
-    pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.color = Some(color.into_closure());
-        self
-    }
-
-    /// 读数文字，同时是 `aria-valuetext`。默认是夹过的百分比加 `%`。
-    pub fn format(mut self, format: impl IntoClosure<String>) -> Self {
-        self.format = Some(format.into_closure());
-        self
+    closure_builders! {
+        /// 可访问名，默认 `Progress`。一页多个进度时应给出能区分它们的名字。
+        label(label: String);
+        /// 状态，缺省时满 100 视为 `Success`，否则 `Normal`。
+        status(status: ProgressStatus) => Some;
+        /// 覆盖状态色。
+        color(color: Color) => Some;
+        /// 读数文字，同时是 `aria-valuetext`。默认是夹过的百分比加 `%`。
+        format(format: String) => Some;
     }
 
     /// 不显示读数文字；`aria-valuetext` 仍然输出。

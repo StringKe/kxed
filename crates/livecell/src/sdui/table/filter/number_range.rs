@@ -38,29 +38,12 @@ impl NumberRangeFilter {
         Self::make(key.base())
     }
 
-    pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.label = Some(label.into_closure());
-        self
-    }
-
-    pub fn min_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.min_placeholder = placeholder.into_closure();
-        self
-    }
-
-    pub fn max_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
-        self.max_placeholder = placeholder.into_closure();
-        self
-    }
-
-    pub fn prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
-        self.prefix = Some(prefix.into_closure());
-        self
-    }
-
-    pub fn suffix(mut self, suffix: impl IntoClosure<String>) -> Self {
-        self.suffix = Some(suffix.into_closure());
-        self
+    closure_builders! {
+        label(label: String) => Some;
+        min_placeholder(placeholder: String);
+        max_placeholder(placeholder: String);
+        prefix(prefix: String) => Some;
+        suffix(suffix: String) => Some;
     }
 
     /// 区间单位别名（等价于 `suffix`），用于在起止输入框右侧显示如「元」「个」「次」。

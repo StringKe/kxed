@@ -36,20 +36,11 @@ impl Avatar {
         }
     }
 
-    pub fn src(mut self, src: impl IntoClosure<String>) -> Self {
-        self.src = Some(src.into_closure());
-        self
-    }
-
-    /// 覆盖默认 `alt`，缺省取 `name`。
-    pub fn alt(mut self, alt: impl IntoClosure<String>) -> Self {
-        self.alt = Some(alt.into_closure());
-        self
-    }
-
-    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
-        self.size = size.into_closure();
-        self
+    closure_builders! {
+        src(src: String) => Some;
+        /// 覆盖默认 `alt`，缺省取 `name`。
+        alt(alt: String) => Some;
+        size(size: Size);
     }
 
     /// 方形头像，默认是圆形。

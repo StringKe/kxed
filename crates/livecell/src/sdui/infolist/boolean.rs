@@ -32,35 +32,14 @@ impl BooleanEntry {
         }
     }
 
-    pub fn true_icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.true_icon = icon.into_closure();
-        self
-    }
-
-    pub fn false_icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.false_icon = icon.into_closure();
-        self
-    }
-
-    pub fn true_color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.true_color = color.into_closure();
-        self
-    }
-
-    pub fn false_color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.false_color = color.into_closure();
-        self
-    }
-
-    /// 真值的无障碍文本。图标本身没有文字，屏幕阅读器读到的就是这一句。
-    pub fn true_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.true_label = label.into_closure();
-        self
-    }
-
-    pub fn false_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.false_label = label.into_closure();
-        self
+    closure_builders! {
+        true_icon(icon: PreEscaped<String>);
+        false_icon(icon: PreEscaped<String>);
+        true_color(color: Color);
+        false_color(color: Color);
+        /// 真值的无障碍文本。图标本身没有文字，屏幕阅读器读到的就是这一句。
+        true_label(label: String);
+        false_label(label: String);
     }
 }
 

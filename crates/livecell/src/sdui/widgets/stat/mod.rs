@@ -74,37 +74,16 @@ impl Stat {
         }
     }
 
-    /// 下钻地址：整块卡片可点，走站内导航。地址过 `is_safe_href` 白名单，被拒时卡片不可点。
-    pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
-        self.url = Some(url.into_closure());
-        self
-    }
-
-    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
-        self.description = Some(description.into_closure());
-        self
-    }
-
-    /// 装饰图标，接受内置 `Icon` 或自定义 `PreEscaped<String>`。图标是装饰，标签已经说明了数字含义。
-    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.icon = Some(icon.into_closure());
-        self
-    }
-
-    /// 语义色。只收 `Color`，任意字符串不进 inline style。显式颜色优先于趋势色。
-    pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.color = Some(color.into_closure());
-        self
-    }
-
-    pub fn prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
-        self.prefix = Some(prefix.into_closure());
-        self
-    }
-
-    pub fn suffix(mut self, suffix: impl IntoClosure<String>) -> Self {
-        self.suffix = Some(suffix.into_closure());
-        self
+    closure_builders! {
+        /// 下钻地址：整块卡片可点，走站内导航。地址过 `is_safe_href` 白名单，被拒时卡片不可点。
+        url(url: String) => Some;
+        description(description: String) => Some;
+        /// 装饰图标，接受内置 `Icon` 或自定义 `PreEscaped<String>`。图标是装饰，标签已经说明了数字含义。
+        icon(icon: PreEscaped<String>) => Some;
+        /// 语义色。只收 `Color`，任意字符串不进 inline style。显式颜色优先于趋势色。
+        color(color: Color) => Some;
+        prefix(prefix: String) => Some;
+        suffix(suffix: String) => Some;
     }
 
     /// 数字取值保留的小数位数，四舍五入。缺省按取值本身的最短表示。
@@ -149,21 +128,12 @@ impl Stat {
         self
     }
 
-    /// 趋势的对比文字（例如「较上周 +12%」），在数值下方单独一行显示，三角与文字取趋势色，数值保持正文色；不设时趋势只是数值旁的三角，读屏念 `Up`、`Down` 或 `No change`，整块指标取趋势色。
-    pub fn trend_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.trend_label = Some(label.into_closure());
-        self
-    }
-
-    /// 加载中：数值换成占位骨架，数字块带 `aria-busy`。
-    pub fn loading(mut self, loading: impl IntoClosure<bool>) -> Self {
-        self.loading = loading.into_closure();
-        self
-    }
-
-    pub fn loading_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.loading_label = label.into_closure();
-        self
+    closure_builders! {
+        /// 趋势的对比文字（例如「较上周 +12%」），在数值下方单独一行显示，三角与文字取趋势色，数值保持正文色；不设时趋势只是数值旁的三角，读屏念 `Up`、`Down` 或 `No change`，整块指标取趋势色。
+        trend_label(label: String) => Some;
+        /// 加载中：数值换成占位骨架，数字块带 `aria-busy`。
+        loading(loading: bool);
+        loading_label(label: String);
     }
 
     /// 倒计时的显示格式：`D` 天、`HH` 时、`mm` 分、`ss` 秒。对非倒计时取值无效。
