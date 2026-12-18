@@ -140,134 +140,51 @@ type BrowserRuleDef = (
     Option<&'static str>,
 );
 
+const fn versioned_browser(
+    pattern: &'static str,
+    name: &'static str,
+    engine: &'static str,
+) -> BrowserRuleDef {
+    (pattern, name, Some("$1"), Some(engine))
+}
+
 pub(super) fn compile_browsers() -> Vec<CompiledBrowserRule> {
-    let defs: &[BrowserRuleDef] = &[
-        (r"EdgA?/(\d+(?:\.\d+)*)", "Edge", Some("$1"), Some("Blink")),
-        (
-            r"EdgiOS/(\d+(?:\.\d+)*)",
-            "Edge",
-            Some("$1"),
-            Some("WebKit"),
-        ),
-        (r"OPR/(\d+(?:\.\d+)*)", "Opera", Some("$1"), Some("Blink")),
-        (
-            r"OPiOS/(\d+(?:\.\d+)*)",
-            "Opera",
-            Some("$1"),
-            Some("WebKit"),
-        ),
-        (
+    const RULES: &[BrowserRuleDef] = &[
+        versioned_browser(r"EdgA?/(\d+(?:\.\d+)*)", "Edge", "Blink"),
+        versioned_browser(r"EdgiOS/(\d+(?:\.\d+)*)", "Edge", "WebKit"),
+        versioned_browser(r"OPR/(\d+(?:\.\d+)*)", "Opera", "Blink"),
+        versioned_browser(r"OPiOS/(\d+(?:\.\d+)*)", "Opera", "WebKit"),
+        versioned_browser(
             r"SamsungBrowser/(\d+(?:\.\d+)*)",
             "Samsung Internet",
-            Some("$1"),
-            Some("Blink"),
+            "Blink",
         ),
-        (
-            r"UCBrowser/(\d+(?:\.\d+)*)",
-            "UC Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"MQQBrowser/(\d+(?:\.\d+)*)",
-            "QQ Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (r"Quark/(\d+(?:\.\d+)*)", "Quark", Some("$1"), Some("Blink")),
-        (
-            r"HuaweiBrowser/(\d+(?:\.\d+)*)",
-            "Huawei Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"MiuiBrowser/(\d+(?:\.\d+)*)",
-            "Miui Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"HeyTapBrowser/(\d+(?:\.\d+)*)",
-            "HeyTap Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"VivoBrowser/(\d+(?:\.\d+)*)",
-            "Vivo Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"baidubrowser/(\d+(?:\.\d+)*)",
-            "Baidu Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"Vivaldi/(\d+(?:\.\d+)*)",
-            "Vivaldi",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"YaBrowser/(\d+(?:\.\d+)*)",
-            "Yandex Browser",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (r"Brave/(\d+(?:\.\d+)*)", "Brave", Some("$1"), Some("Blink")),
-        (
-            r"Firefox/(\d+(?:\.\d+)*)",
-            "Firefox",
-            Some("$1"),
-            Some("Gecko"),
-        ),
-        (
-            r"FxiOS/(\d+(?:\.\d+)*)",
-            "Firefox",
-            Some("$1"),
-            Some("WebKit"),
-        ),
-        (
-            r"Chrome/(\d+(?:\.\d+)*)",
-            "Chrome",
-            Some("$1"),
-            Some("Blink"),
-        ),
-        (
-            r"CriOS/(\d+(?:\.\d+)*)",
-            "Chrome",
-            Some("$1"),
-            Some("WebKit"),
-        ),
-        (
-            r"Version/(\d+(?:\.\d+)*).*Safari/",
-            "Safari",
-            Some("$1"),
-            Some("WebKit"),
-        ),
-        (
-            r"Safari/(\d+(?:\.\d+)*)",
-            "Safari",
-            Some("$1"),
-            Some("WebKit"),
-        ),
-        (
-            r"MSIE (\d+(?:\.\d+)*)",
-            "Internet Explorer",
-            Some("$1"),
-            Some("Trident"),
-        ),
-        (
+        versioned_browser(r"UCBrowser/(\d+(?:\.\d+)*)", "UC Browser", "Blink"),
+        versioned_browser(r"MQQBrowser/(\d+(?:\.\d+)*)", "QQ Browser", "Blink"),
+        versioned_browser(r"Quark/(\d+(?:\.\d+)*)", "Quark", "Blink"),
+        versioned_browser(r"HuaweiBrowser/(\d+(?:\.\d+)*)", "Huawei Browser", "Blink"),
+        versioned_browser(r"MiuiBrowser/(\d+(?:\.\d+)*)", "Miui Browser", "Blink"),
+        versioned_browser(r"HeyTapBrowser/(\d+(?:\.\d+)*)", "HeyTap Browser", "Blink"),
+        versioned_browser(r"VivoBrowser/(\d+(?:\.\d+)*)", "Vivo Browser", "Blink"),
+        versioned_browser(r"baidubrowser/(\d+(?:\.\d+)*)", "Baidu Browser", "Blink"),
+        versioned_browser(r"Vivaldi/(\d+(?:\.\d+)*)", "Vivaldi", "Blink"),
+        versioned_browser(r"YaBrowser/(\d+(?:\.\d+)*)", "Yandex Browser", "Blink"),
+        versioned_browser(r"Brave/(\d+(?:\.\d+)*)", "Brave", "Blink"),
+        versioned_browser(r"Firefox/(\d+(?:\.\d+)*)", "Firefox", "Gecko"),
+        versioned_browser(r"FxiOS/(\d+(?:\.\d+)*)", "Firefox", "WebKit"),
+        versioned_browser(r"Chrome/(\d+(?:\.\d+)*)", "Chrome", "Blink"),
+        versioned_browser(r"CriOS/(\d+(?:\.\d+)*)", "Chrome", "WebKit"),
+        versioned_browser(r"Version/(\d+(?:\.\d+)*).*Safari/", "Safari", "WebKit"),
+        versioned_browser(r"Safari/(\d+(?:\.\d+)*)", "Safari", "WebKit"),
+        versioned_browser(r"MSIE (\d+(?:\.\d+)*)", "Internet Explorer", "Trident"),
+        versioned_browser(
             r"Trident/.*rv:(\d+(?:\.\d+)*)",
             "Internet Explorer",
-            Some("$1"),
-            Some("Trident"),
+            "Trident",
         ),
     ];
-    defs.iter()
+    RULES
+        .iter()
         .map(|(pattern, name, version, engine)| CompiledBrowserRule {
             regex: compile_static_regex(pattern),
             name: (*name).to_owned(),
