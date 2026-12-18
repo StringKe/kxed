@@ -395,30 +395,39 @@ test('dual-key live-change mode batches both ends atomically on range completion
 
     const fire = (target, type) => handler(root, { type, target }, '')
 
-    // 第一次点选起点：仅进入 picking，不提交 batch、不发 change、不关闭浮层。
-    fire(day12, 'click')
-    assert.equal(root.dataset.kxedRangePhase, 'picking')
-    assert.equal(scope.open, true)
-    assert.equal(start.value, '2026-12-12')
-    assert.equal(end.value, '')
-    assert.equal(batches.length, 0)
-    assert.equal(start.events.includes('change'), false)
-
-    // 第二次点选终点：单次 batch 同时发送起止两端，并关闭浮层。
-    fire(day14, 'click')
-    assert.equal(root.dataset.kxedRangePhase, undefined)
-    assert.equal(scope.open, false)
-    assert.equal(start.value, '2026-12-12')
-    assert.equal(end.value, '2026-12-14')
-    assert.deepEqual(batches.at(-1), {
-      updates: [
-        { path: 'field:$table.audit_logs.f_created_at_from', value: '2026-12-12' },
-        { path: 'field:$table.audit_logs.f_created_at_to', value: '2026-12-14' },
-      ],
-      calls: [],
-    })
-    assert.equal(start.events.includes('change'), false)
-    assert.equal(end.events.includes('change'), false)
+    const values = [1, 12, 14, 31].map((day) => `2026-12-${String(day).padStart(2, '0')}`)
+    for (const first of values) {
+      for (const second of values) {
+        const count = batches.length
+        day12.dataset.kxedRangeDate = first
+        day14.dataset.kxedRangeDate = second
+        scope.open = true
+        fire(day12, 'click')
+        assert.equal(root.dataset.kxedRangePhase, 'picking')
+        assert.equal(scope.open, true)
+        assert.equal(start.value, first)
+        assert.equal(end.value, '')
+        assert.equal(batches.length, count)
+        assert.equal(start.events.includes('change'), false)
+        fire(day14, 'click')
+        const [from, to] = [first, second].sort()
+        assert.equal(root.dataset.kxedRangePhase, undefined)
+        assert.equal(scope.open, false)
+        assert.deepEqual([start.value, end.value], [from, to])
+        assert.equal(batches.length, count + 1)
+        assert.deepEqual(batches.at(-1), {
+          updates: [
+            { path: start.dataset.livecellModel, value: from },
+            { path: end.dataset.livecellModel, value: to },
+          ],
+          calls: [],
+        })
+        assert.equal(start.events.includes('change'), false)
+        assert.equal(end.events.includes('change'), false)
+      }
+    }
+    day12.dataset.kxedRangeDate = '2026-12-12'
+    day14.dataset.kxedRangeDate = '2026-12-14'
 
     // 快捷预设：单次 batch 同时提交起止两端。
     scope.open = true

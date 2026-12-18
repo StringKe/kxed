@@ -12,27 +12,34 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-const dayIn = (zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-
-// UTC+14 与 UTC-11 任一时刻都相差一天以上，两块面板的今天必然落在不同日格。
-const days = Array.from({ length: 5 }, (_, offset) => new Date(Date.now() + (offset - 2) * 86_400_000).toISOString().slice(0, 10))
-const calendar = (id, zone) => `
-  <div id="${id}" class="kxed-calendar" data-kxed-today-zone="${zone}">
-    ${days.map((iso, index) => `<button type="button" class="kxed-calendar-day" data-kxed-day="${iso}" aria-selected="false" tabindex="${index === 0 ? 0 : -1}" ${index === 0 ? 'data-today="true"' : ''}>${iso}</button>`).join('')}
-  </div>`
+const date = (timestamp) => new Date(timestamp).toISOString().slice(0, 10)
+const zones = [
+  ['Pacific/Kiritimati', 840],
+  ['Pacific/Pago_Pago', -660],
+  ['Asia/Kathmandu', 345],
+  ['UTC', 0],
+]
 
 test('each calendar marks today in its declared viewer time zone, not in UTC', async () => {
-  const opened = await openPage(browser, calendar('east', 'Pacific/Kiritimati') + calendar('west', 'Pacific/Pago_Pago'))
-  try {
-    for (const [id, zone] of [
-      ['east', 'Pacific/Kiritimati'],
-      ['west', 'Pacific/Pago_Pago'],
-    ]) {
-      const marked = await opened.page.$$eval(`#${id} [data-today="true"]`, (cells) => cells.map((cell) => [cell.dataset.kxedDay, cell.tabIndex]))
-      assert.deepEqual(marked, [[dayIn(zone), 0]], id)
+  for (const now of [Date.UTC(2024, 1, 28, 18, 14), Date.UTC(2024, 1, 28, 18, 15), Date.UTC(2024, 1, 29, 10), Date.UTC(2025, 0, 1, 0), Date.UTC(2025, 11, 31, 23, 59)]) {
+    const days = Array.from({ length: 5 }, (_, i) => date(now + (i - 2) * 86_400_000))
+    const body = zones
+      .map(
+        ([zone], i) => `<div id="cal-${i}" class="kxed-calendar" data-kxed-today-zone="${zone}">
+      ${days.map((iso, index) => `<button type="button" class="kxed-calendar-day" data-kxed-day="${iso}" aria-selected="false" tabindex="${index === 0 ? 0 : -1}" ${index === 0 ? 'data-today="true"' : ''}>${iso}</button>`).join('')}
+    </div>`,
+      )
+      .join('')
+    const init = `window.Date = class extends Date {constructor(...args){super(...(args.length ? args : [${now}]))} static now(){ return ${now} }}`
+    const opened = await openPage(browser, body, { init })
+    try {
+      for (const [i, [zone, minutes]] of zones.entries()) {
+        const marked = await opened.page.$$eval(`#cal-${i} [data-today="true"]`, (cells) => cells.map((cell) => [cell.dataset.kxedDay, cell.tabIndex]))
+        assert.deepEqual(marked, [[date(now + minutes * 60_000), 0]], JSON.stringify({ zone, now }))
+      }
+      assert.deepEqual(await opened.failures(), [])
+    } finally {
+      await opened.close()
     }
-    assert.deepEqual(await opened.failures(), [])
-  } finally {
-    await opened.close()
   }
 })

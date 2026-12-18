@@ -311,42 +311,30 @@ test('top Select opens downward and follows scroll while bottom Select flips upw
   await within(
     body,
     async (page) => {
-      await page.click('#top-trigger')
-      await reaches(page, '#top-panel', true)
-      await page.waitForFunction(() => document.getElementById('top-panel').getAttribute('data-kxed-placement') === 'bottom')
-      const topMetrics = await page.evaluate(() => ({
-        trigger: document.getElementById('top-trigger').getBoundingClientRect(),
-        panel: document.getElementById('top-panel').getBoundingClientRect(),
-        placement: document.getElementById('top-panel').getAttribute('data-kxed-placement'),
-      }))
-      assert.equal(topMetrics.placement, 'bottom')
-      assert.ok(topMetrics.panel.top >= topMetrics.trigger.bottom - 2)
-
-      // 滚动后浮层跟随触发器更新位置。
-      await page.evaluate(() => window.scrollTo(0, 60))
-      await nextFrame(page)
-      const afterScroll = await page.evaluate(() => ({
-        trigger: document.getElementById('top-trigger').getBoundingClientRect(),
-        panel: document.getElementById('top-panel').getBoundingClientRect(),
-      }))
-      assert.ok(Math.abs(afterScroll.panel.top - (afterScroll.trigger.bottom + 4)) <= 2)
-
-      await page.keyboard.press('Escape')
-      await reaches(page, '#top-panel', false)
-
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await nextFrame(page)
-      await page.click('#bot-trigger')
-      await reaches(page, '#bot-panel', true)
-      await page.waitForFunction(() => document.getElementById('bot-panel').getAttribute('data-kxed-placement') === 'top')
-      const botMetrics = await page.evaluate(() => ({
-        trigger: document.getElementById('bot-trigger').getBoundingClientRect(),
-        panel: document.getElementById('bot-panel').getBoundingClientRect(),
-        placement: document.getElementById('bot-panel').getAttribute('data-kxed-placement'),
-      }))
-      assert.equal(botMetrics.placement, 'top')
-      assert.ok(botMetrics.panel.bottom <= botMetrics.trigger.top + 2)
-      assert.ok(botMetrics.panel.top >= 0)
+      for (const id of ['top', 'bot']) {
+        await page.evaluate(() => window.scrollTo(0, 0))
+        await nextFrame(page)
+        await page.click(`#${id}-trigger`)
+        await reaches(page, `#${id}-panel`, true)
+        for (const y of [0, 10, 5, 15, 0]) {
+          await page.evaluate((y) => window.scrollTo(0, y), y)
+          await nextFrame(page)
+          await nextFrame(page)
+          const metrics = await page.evaluate((id) => {
+            const trigger = document.getElementById(id + '-trigger').getBoundingClientRect()
+            const popup = document.getElementById(id + '-panel')
+            const panel = popup.getBoundingClientRect()
+            return { placement: popup.getAttribute('data-kxed-placement'), top: panel.top, bottom: panel.bottom, above: trigger.top - panel.bottom, below: panel.top - trigger.bottom }
+          }, id)
+          const upward = id === 'bot'
+          const label = JSON.stringify({ id, y, metrics })
+          assert.equal(metrics.placement, upward ? 'top' : 'bottom', label)
+          assert.ok(metrics.top >= 0 && metrics.bottom <= 600, label)
+          assert.ok(Math.abs((upward ? metrics.above : metrics.below) - 4) <= 2, label)
+        }
+        await page.keyboard.press('Escape')
+        await reaches(page, `#${id}-panel`, false)
+      }
     },
     { viewport: { width: 960, height: 600 } },
   )

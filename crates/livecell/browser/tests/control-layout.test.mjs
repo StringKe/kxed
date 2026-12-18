@@ -98,23 +98,36 @@ test('密码显隐按钮每次切换只留下对应图标', async () => {
 
 test('数值框在不同尺寸下都使用等宽数字', async () => {
   const sizes = ['xs', 'sm', 'md', 'lg', 'xl']
-  const body = sizes.map((size) => `<div class="kxed-input-wrap" data-livecell-number-input data-kxed-size="${size}"><input class="kxed-input" value="123.45"></div>`).join('')
-  const rows = await layout('number-input', body, () => Array.from(document.querySelectorAll('input'), (input) => getComputedStyle(input).fontVariantNumeric))
-  assert.deepEqual(
-    rows,
-    sizes.map(() => 'tabular-nums'),
+  const body = sizes.map((size) => `<div class="kxed-input-wrap" data-kxed-size="${size}"><input class="kxed-input"></div>`).join('')
+  const rows = await layout('number-input', body, () =>
+    Array.from(document.querySelectorAll('input'), (input) => {
+      const wrap = input.parentElement
+      return Array.from({ length: 12 }, (_, n) => {
+        input.value = String((n - 6) / 10)
+        wrap.toggleAttribute('data-livecell-number-input', n % 3 !== 0)
+        return getComputedStyle(input).fontVariantNumeric
+      })
+    }),
   )
+  for (const row of rows) row.forEach((variant, n) => assert.equal(variant === 'tabular-nums', n % 3 !== 0))
 })
 
 test('两步验证二维码在浅色和深色父级中都保持白底黑码，窄屏不越界', async () => {
-  const body = ['light', 'dark'].map((scheme) => `<div style="color-scheme:${scheme};color:gray;width:130px"><div class="kxed-totp-qr"><svg></svg></div></div>`).join('')
+  const widths = Array.from({ length: 11 }, (_, n) => 80 + 23 * n)
+  const body = widths.map((width, i) => `<div style="color-scheme:${i % 2 ? 'dark' : 'light'};color:rgb(${i * 22},90,100);width:${width}px"><div class="kxed-totp-qr"><svg width="800"></svg></div></div>`).join('')
   const rows = await layout('account-page', body, () =>
     Array.from(document.querySelectorAll('svg'), (svg) => {
       const outer = svg.parentElement
-      return [getComputedStyle(outer).backgroundColor, getComputedStyle(svg).color, svg.getBoundingClientRect().width <= outer.clientWidth]
+      const style = getComputedStyle(outer)
+      const available = outer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      return [style.backgroundColor, getComputedStyle(svg).color, svg.getBoundingClientRect().width, available]
     }),
   )
-  for (const row of rows) assert.deepEqual(row, ['rgb(255, 255, 255)', 'rgb(0, 0, 0)', true])
+  for (const [background, ink, width, available] of rows) {
+    assert.equal(background, 'rgb(255, 255, 255)')
+    assert.equal(ink, 'rgb(0, 0, 0)')
+    assert.equal(width, Math.min(available, 11 * 16))
+  }
 })
 
 test('滑块填充方向服从最近一层文字方向', async () => {
@@ -125,9 +138,19 @@ test('滑块填充方向服从最近一层文字方向', async () => {
 })
 
 test('明暗两档中，空闲和已应用的范围筛选值颜色不同', async () => {
-  const body = ['light', 'dark'].map((scheme) => `<button class="kxed-light-filter-trigger" style="color-scheme:${scheme}"><span class="kxed-light-filter-value" data-kxed-idle>Today</span><span class="kxed-light-filter-value">Today</span></button>`).join('')
-  const rows = await layout('filter-light', body, () => Array.from(document.querySelectorAll('button'), (button) => Array.from(button.children, (item) => getComputedStyle(item).color)))
-  for (const [idle, active] of rows) assert.notEqual(idle, active)
+  const body = ['light', 'dark'].map((scheme) => `<button class="kxed-light-filter-trigger" style="color-scheme:${scheme}"><span class="kxed-light-filter-value"></span></button>`).join('')
+  const rows = await layout('filter-light', body, () =>
+    Array.from(document.querySelectorAll('button'), (button) =>
+      Array.from({ length: 12 }, (_, n) => {
+        const item = button.firstElementChild
+        item.textContent = String(n)
+        item.toggleAttribute('data-kxed-idle', n % 3 === 1)
+        button.style.setProperty('--kxed-muted', `rgb(12, ${n * 17}, 44)`)
+        return [getComputedStyle(item).color, getComputedStyle(button).color]
+      }),
+    ),
+  )
+  for (const row of rows) row.forEach(([actual, label], n) => assert.equal(actual, n % 3 === 1 ? `rgb(12, ${n * 17}, 44)` : label))
 })
 
 test('错误页的请求编号可整段选中，长串按可用宽度折行', async () => {
@@ -168,15 +191,38 @@ test('账户内容随容器收窄，宽屏限制在 72rem', async () => {
 
 test('登录表单的提交键铺满一行，账户卡片的按钮只占自身宽度', async () => {
   const form = '<form class="kxed-account-form"><button type="submit">Save</button></form>'
-  const body = `<div class="kxed-fly"><div class="kxed-simple-page">${form}</div><div class="kxed-account-card">${form}</div></div>`
-  const rows = await layout(['account-form', 'admin'], body, () => Array.from(document.querySelectorAll('button'), (button) => button.offsetWidth === button.parentElement.clientWidth))
-  assert.deepEqual(rows, [true, false])
+  const body = ['simple-page', 'account-card'].flatMap((kind) => [1, 2, 3].map((count) => `<div class="kxed-fly"><div class="kxed-${kind}">${form.repeat(count)}</div></div>`)).join('')
+  const rows = await layout(['account-form', 'admin'], body, () =>
+    Array.from(document.forms, (form) => {
+      const group = form.parentElement
+      const full = group.classList.contains('kxed-simple-page') && group.children.length === 1
+      const sizes = Array.from({ length: 6 }, (_, n) => {
+        group.style.width = `${280 + 47 * n}px`
+        return [form.clientWidth, form.firstElementChild.offsetWidth]
+      })
+      return { full, sizes }
+    }),
+  )
+  for (const { full, sizes } of rows) {
+    for (const [available, width] of sizes) {
+      assert.equal(width === available, full)
+      if (!full) assert.equal(width, sizes[0][1])
+    }
+  }
 })
 
 test('账户页正副标题在两种书写方向下均保持居中', async () => {
-  const body = ['ltr', 'rtl'].map((dir) => `<div dir="${dir}" class="kxed-account-page"><h1 class="kxed-simple-page-heading">Login</h1><p class="kxed-simple-page-subheading">Continue</p></div>`).join('')
-  const rows = await layout(['account-page', 'account-form'], body, () => Array.from(document.querySelectorAll('h1,p'), (title) => getComputedStyle(title).textAlign))
-  assert.deepEqual(rows, ['center', 'center', 'center', 'center'])
+  const body = Array.from({ length: 14 }, (_, n) => `<div dir="${n % 2 ? 'rtl' : 'ltr'}" class="kxed-account-page" style="width:${280 + n * 13}px"><h1 class="kxed-simple-page-heading">Login ${n}</h1><p class="kxed-simple-page-subheading">Continue ${'.'.repeat(n)}</p></div>`).join('')
+  const offsets = await layout(['account-page', 'account-form'], body, () =>
+    Array.from(document.querySelectorAll('h1,p'), (title) => {
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      const text = range.getBoundingClientRect()
+      const box = title.getBoundingClientRect()
+      return (text.left + text.right - box.left - box.right) / 2
+    }),
+  )
+  for (const offset of offsets) assert.ok(Math.abs(offset) <= 1, String(offset))
 })
 
 test('窄屏展开搜索框时保留原宽，收起后同排工具不移动', async () => {
@@ -270,8 +316,13 @@ test('预设日期在窄屏能折行且当前项与其他项底色不同', async
 
 test('成功与警告实心按钮在明暗配色中都用白字', async () => {
   const body = ['light', 'dark'].map((scheme) => `<div style="color-scheme:${scheme}">${['warning', 'success'].map((tone) => `<button style="background:var(--kxed-${tone});color:var(--kxed-${tone}-fg)">${tone}</button>`).join('')}</div>`).join('')
-  const colors = await layout('tokens', body, () => Array.from(document.querySelectorAll('button'), (button) => getComputedStyle(button).color))
-  assert.deepEqual(colors, Array(4).fill('rgb(255, 255, 255)'))
+  const rows = await layout('tokens', body, () =>
+    Array.from({ length: 9 }, (_, n) => {
+      if (n) document.documentElement.style.setProperty('--kxed-white', `rgb(${255 - n}, 255, ${255 - 2 * n})`)
+      return Array.from(document.querySelectorAll('button'), (button) => getComputedStyle(button).color)
+    }),
+  )
+  rows.forEach((colors, n) => assert.deepEqual(colors, Array(4).fill(`rgb(${255 - n}, 255, ${255 - 2 * n})`)))
 })
 
 test('默认主题从最小到最大五档圆角逐档加倍', async () => {

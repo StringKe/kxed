@@ -26,34 +26,36 @@ test('form modal stays guarded after the server echoes the edited value back', a
   const opened = await openPage(browser, body)
   const { page } = opened
   try {
-    const clickBackdrop = () => page.evaluate(() => document.getElementById('backdrop').click())
-    await page.click('#open')
-    await reaches(page, '#modal', true)
-    await page.selectOption('.format', 'xlsx')
-    await page.evaluate(() => document.activeElement?.blur())
-
-    // 服务端回写：真实 morph 剥掉脏标记；确认后的 SetBoolProp 会把 defaultSelected 同步成 xlsx，页面拿不到确认入口，这里直接写。
-    await page.evaluate((html) => {
-      window.Kxed.patchDomTree(document.getElementById('modal'), html)
-      for (const option of document.querySelector('.format').options) option.defaultSelected = option.selected
-    }, modal('xlsx'))
-    const echoed = await page.evaluate(() => ({
-      dirty: document.getElementById('modal').getAttribute('data-kxed-form-dirty'),
-      defaults: Array.from(document.querySelector('.format').options, (option) => option.defaultSelected),
-    }))
-    assert.deepEqual(echoed, { dirty: null, defaults: [false, true] })
-
-    await clickBackdrop()
-    assert.equal(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked'), 'true')
-    await reaches(page, '#modal', true)
-
-    // 显式取消后再打开，当前值就是新快照，点遮罩直接关闭。
-    await page.click('#cancel')
-    await reaches(page, '#modal', false)
-    await page.click('#open')
-    await reaches(page, '#modal', true)
-    await clickBackdrop()
-    await reaches(page, '#modal', false)
+    let current = 'csv'
+    for (const edits of [1, 0, 2, 3, 4]) {
+      const initial = current
+      await page.click('#open')
+      await reaches(page, '#modal', true)
+      for (let i = 0; i < edits; i++) {
+        current = current === 'csv' ? 'xlsx' : 'csv'
+        await page.selectOption('.format', current)
+        await page.evaluate(() => document.activeElement?.blur())
+        // 服务端确认会把 defaultSelected 同步为新值。
+        const echoed = await page.evaluate((html) => {
+          window.Kxed.patchDomTree(document.getElementById('modal'), html)
+          const select = document.querySelector('.format')
+          for (const option of select.options) option.defaultSelected = option.selected
+          return { dirty: document.getElementById('modal').getAttribute('data-kxed-form-dirty'), value: select.value }
+        }, modal(current))
+        assert.deepEqual(echoed, { dirty: null, value: current })
+      }
+      const blocked = await page.evaluate(() => {
+        const backdrop = document.getElementById('backdrop')
+        return !backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      })
+      assert.equal(blocked, initial !== current, JSON.stringify({ initial, edits, current }))
+      if (blocked) {
+        assert.equal(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked'), 'true')
+        await reaches(page, '#modal', true)
+        await page.click('#cancel')
+      }
+      await reaches(page, '#modal', false)
+    }
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()

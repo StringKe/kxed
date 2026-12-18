@@ -31,20 +31,26 @@ test('typing a field back to its rendered value withdraws the unsaved input', ()
 })
 
 test('a checkbox group counts as reverted only when every box is back to its rendered state', () => {
-  const page = guarded()
-  const model = { livecellModel: 'field:tags' }
-  const x = control(page, model, { type: 'checkbox', checked: true, defaultChecked: true })
-  const y = control(page, model, { type: 'checkbox', checked: true, defaultChecked: false })
-  globalThis.document.querySelectorAll = () => [x, y]
-  page.input(y)
-  assert.equal(page.guardedNow(), true)
-  x.checked = false
-  y.checked = false
-  page.input(x)
-  assert.equal(page.guardedNow(), true, 'x is unchecked although it was rendered checked')
-  x.checked = true
-  page.input(x)
-  assert.equal(page.guardedNow(), false)
+  for (let size = 1; size <= 5; size++) {
+    const page = guarded()
+    const model = { livecellModel: 'field:tags' }
+    const boxes = Array.from({ length: size }, (_, i) => {
+      const initial = i % 2 === 0
+      return control(page, model, { type: 'checkbox', checked: initial, defaultChecked: initial })
+    })
+    globalThis.document.querySelectorAll = () => boxes
+    let previous = 0
+    for (let step = 1; step <= 2 ** size; step++) {
+      const n = step % 2 ** size
+      const changes = n ^ (n >> 1)
+      const index = Math.log2(previous ^ changes)
+      const box = boxes[index]
+      box.checked = !box.checked
+      page.input(box)
+      assert.equal(page.guardedNow(), changes !== 0, JSON.stringify({ size, step, changes }))
+      previous = changes
+    }
+  }
 })
 
 test('hidden carriers cannot tell their rendered value apart and stay unsaved', () => {

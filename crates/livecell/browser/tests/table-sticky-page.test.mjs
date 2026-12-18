@@ -124,23 +124,24 @@ test('Panel 外未开启 sticky_header 时横向滚动表格的表头随页面�
 })
 
 test('Panel 里没调 sticky_header 的横向滚动加固定列表格，48rem 以上表头默认贴顶栏下沿，窄屏不吸顶', async () => {
-  for (const [viewport, stuck] of [
-    [DESKTOP, true],
-    [PHONE, false],
-  ]) {
-    const opened = await open(viewport, { sticky: false })
-    try {
-      await opened.page.evaluate(() => window.scrollTo(0, 1200))
-      const { bar, top, bottom } = await opened.page.evaluate(() => ({
-        bar: document.getElementById('topbar').getBoundingClientRect().bottom,
-        top: document.querySelector('.kxed-table-head th').getBoundingClientRect().top,
-        bottom: document.querySelector('.kxed-table-head th').getBoundingClientRect().bottom,
-      }))
-      if (stuck) assert.equal(Math.round(top), Math.round(bar))
-      else assert.ok(bottom < 0, `${viewport.width}px 下表头不应吸顶：${bottom}`)
-    } finally {
-      await opened.close()
+  const opened = await open(DESKTOP, { sticky: false })
+  try {
+    const { page } = opened
+    for (const width of [1440, 390, 767, 768, 769, 1024, 640]) {
+      await page.setViewportSize({ width, height: 850 })
+      for (const y of [240, 720, 1200]) {
+        const { bar, top, bottom } = await page.evaluate((y) => {
+          window.scrollTo(0, y)
+          const cell = document.querySelector('.kxed-table-head th').getBoundingClientRect()
+          return { bar: document.getElementById('topbar').getBoundingClientRect().bottom, top: cell.top, bottom: cell.bottom }
+        }, y)
+        if (width >= 768) assert.equal(Math.round(top), Math.round(bar), JSON.stringify({ width, y }))
+        else assert.ok(bottom < 0, JSON.stringify({ width, y, bottom }))
+      }
     }
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
   }
 })
 

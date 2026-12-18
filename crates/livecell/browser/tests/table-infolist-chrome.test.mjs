@@ -25,9 +25,21 @@ test('点表头格的空白处也触发排序链接，键盘仍只停在链接�
   </tr></thead></table>`
   const { page, close } = await openPage(browser, body, { head: head(), viewport: { width: 600, height: 400 }, runtime: false })
   try {
-    const th = await rect(page, '#th')
-    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.id ?? document.elementFromPoint(x, y)?.tagName, [th.right - 8, th.top + th.height / 2])
-    assert.equal(hit, 'sort', `th ${JSON.stringify(th)}`)
+    for (const width of [320, 480, 600, 840]) {
+      await page.setViewportSize({ width, height: 400 })
+      const hits = await page.evaluate(() => {
+        const th = document.getElementById('th').getBoundingClientRect()
+        const points = []
+        for (let x = 1; x < 10; x++) {
+          for (let y = 1; y < 4; y++) {
+            const el = document.elementFromPoint(th.left + (th.width * x) / 10, th.top + (th.height * y) / 4)
+            points.push(el?.closest('a')?.id ?? el?.tagName)
+          }
+        }
+        return points
+      })
+      assert.deepEqual(hits, Array(27).fill('sort'), String(width))
+    }
     await page.keyboard.press('Tab')
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'sort')
   } finally {

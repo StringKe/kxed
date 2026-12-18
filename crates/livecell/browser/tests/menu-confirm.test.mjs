@@ -58,7 +58,6 @@ const MENU = `
 </div>
 </div>`
 
-const active = (page) => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName)
 const hidden = (page, selector) => reaches(page, selector, false)
 const shown = (page, selector) => reaches(page, selector, true)
 
@@ -92,34 +91,33 @@ test('delete items in the menu use the danger text color', async () => {
   })
 })
 
-test('a menu item that opens a modal closes the menu, focuses the modal and returns focus to the menu button on Escape', async () => {
-  await within(async (page) => {
-    await page.click('#more')
-    await shown(page, '#panel')
-    await page.click('#rotate')
-    await shown(page, '#modal')
-    await hidden(page, '#panel')
-    await reaches(page, '', 'mcancel')
-    await page.keyboard.press('Escape')
-    await hidden(page, '#modal')
-    await reaches(page, '', 'more')
-    assert.equal(await page.getAttribute('#more', 'aria-expanded'), 'false')
-  })
-})
-
-for (const closer of ['#mclose', '#backdrop']) {
-  test(`closing the modal with ${closer} returns focus to the menu button`, async () => {
+for (const opener of ['click', 'ArrowDown']) {
+  test(`a menu item that opens a modal returns focus to the menu button after ${opener}`, async () => {
     await within(async (page) => {
-      await page.click('#more')
-      await shown(page, '#panel')
-      await page.click('#rotate')
-      await shown(page, '#modal')
-      if (closer === '#backdrop') await page.mouse.click(5, 5)
-      else await page.click(closer)
-      await hidden(page, '#modal')
-      await reaches(page, '', 'more')
+      for (const closer of ['Escape', '#mclose', '#backdrop', '#mcancel']) {
+        if (opener === 'click') await page.click('#more')
+        else {
+          await page.focus('#more')
+          await page.keyboard.press(opener)
+        }
+        await shown(page, '#panel')
+        if (opener === 'click') await page.click('#rotate')
+        else {
+          await reaches(page, '', 'rotate')
+          await page.keyboard.press('Enter')
+        }
+        await shown(page, '#modal')
+        await hidden(page, '#panel')
+        await reaches(page, '', 'mcancel')
+        if (closer === 'Escape') await page.keyboard.press('Escape')
+        else if (closer === '#backdrop') await page.mouse.click(5, 5)
+        else await page.click(closer)
+        await hidden(page, '#modal')
+        await reaches(page, '', 'more')
+        assert.equal(await page.getAttribute('#more', 'aria-expanded'), 'false')
+      }
     })
-  })
+  }, 15_000)
 }
 
 test('a menu item that opens a confirm bubble hides the menu body, and Escape closes bubble and menu together', async () => {

@@ -56,12 +56,14 @@ test('the narrow filter sheet focuses its first input, keeps Tab inside, closes 
       await page.click('#trigger')
       await focused(page, 'kw')
       assert.equal(await page.getAttribute('#trigger', 'aria-expanded'), 'true')
-      await press(page, 'Tab')
-      await focused(page, 'submit')
-      await press(page, 'Tab')
-      await focused(page, 'close')
-      await press(page, 'Shift+Tab')
-      await focused(page, 'submit')
+      const order = ['close', 'kw', 'submit']
+      let current = order.indexOf('kw')
+      for (let i = 0; i < 15; i++) {
+        const backwards = i % 5 >= 3
+        await press(page, backwards ? 'Shift+Tab' : 'Tab')
+        current = (current + (backwards ? -1 : 1) + order.length) % order.length
+        await focused(page, order[current])
+      }
 
       await press(page, 'Escape')
       await shown(page, '#sheet', false)

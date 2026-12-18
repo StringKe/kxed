@@ -145,20 +145,25 @@ test('kxedCheckboxBulk toggles group values and updates label under Alpine CSP',
 })
 
 test('kxedSearch renders platform shortcut label under strict Alpine CSP without regex errors', async () => {
+  const keys = Array.from({ length: 11 }, (_, i) => String.fromCharCode(65 + i))
   const body = `
     <div x-data="kxedSearch({open: false})">
       <input x-ref="input" type="search">
-      <span id="shortcut" x-text="shortcutLabel('⌘K', 'Ctrl K')">⌘K</span>
+      ${keys.map((key) => `<span x-text="shortcutLabel('⌘${key}', 'Ctrl ${key}')"></span>`).join('')}
     </div>`
   for (const [platform, expected] of [
-    ['MacIntel', '⌘K'],
-    ['Win32', 'Ctrl K'],
-    ['Linux x86_64', 'Ctrl K'],
+    ['MacIntel', '⌘'],
+    ['Win32', 'Ctrl '],
+    ['Linux x86_64', 'Ctrl '],
   ]) {
     await within(
       body,
       async (page) => {
-        assert.equal(await text(page, '#shortcut'), expected, `platform=${platform}`)
+        assert.deepEqual(
+          await page.$$eval('span[x-text]', (labels) => labels.map((label) => label.textContent)),
+          keys.map((key) => expected + key),
+          platform,
+        )
       },
       {
         init: `Object.defineProperty(navigator, 'platform', { configurable: true, get: () => ${JSON.stringify(platform)} })`,

@@ -124,38 +124,45 @@ test('an icon copy button swaps its tooltip text to the done label and restores 
 
 test('copy falls back to execCommand in non-secure contexts where navigator.clipboard is unavailable', async () => {
   const body = '<button id="copy" type="button" data-livecell-copy="lan-http-token" data-kxed-copy-done="Copied!">copy</button>'
-  const insecureOk = () => {
+  const init = () => {
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
     document.execCommand = (command) => {
-      window.__execCopied = command === 'copy' ? (document.activeElement?.value ?? '') : ''
-      return command === 'copy'
+      const input = document.activeElement
+      window.__execCopied = command === 'copy' ? input.value.slice(input.selectionStart, input.selectionEnd) : null
+      if (window.__copyResult === 'throw') throw new Error('simulated')
+      return window.__copyResult === 'success'
     }
   }
-  const insecureFail = () => {
-    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
-    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
-    document.execCommand = () => false
-  }
   await within(
     body,
     async (page) => {
-      await page.click('#copy')
-      await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="success"]'))
-      assert.equal(await page.evaluate(() => window.__execCopied), 'lan-http-token')
-      assert.equal(await page.evaluate(() => document.querySelectorAll('textarea').length), 0)
-      assert.equal(await focused(page), 'copy')
+      for (const value of ['lan-http-token', '文字 😃', 'first\nsecond', '0']) {
+        for (const result of ['success', 'failure', 'throw']) {
+          await page.evaluate(
+            ({ value, result }) => {
+              document.querySelectorAll('.kxed-notification').forEach((node) => node.remove())
+              window.__execCopied = null
+              window.__copyResult = result
+              document.getElementById('copy').setAttribute('data-livecell-copy', value)
+            },
+            { value, result },
+          )
+          await page.click('#copy')
+          await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level]'))
+          const actual = await page.evaluate(() => ({
+            level: document.querySelector('.kxed-notification').dataset.level,
+            copied: window.__execCopied,
+            feedback: document.getElementById('copy').getAttribute('data-kxed-copied'),
+            remaining: document.querySelectorAll('textarea').length,
+          }))
+          const success = result === 'success'
+          assert.deepEqual(actual, { level: success ? 'success' : 'danger', copied: value, feedback: String(success), remaining: 0 }, JSON.stringify({ value, result }))
+          assert.equal(await focused(page), 'copy')
+        }
+      }
     },
-    { init: insecureOk },
-  )
-  await within(
-    body,
-    async (page) => {
-      await page.click('#copy')
-      await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="danger"]'))
-      assert.equal(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied')), 'false')
-    },
-    { init: insecureFail },
+    { init },
   )
 }, 20_000)
 

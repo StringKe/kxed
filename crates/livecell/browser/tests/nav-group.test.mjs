@@ -174,6 +174,20 @@ test('kxedNavGroup respects prefers-reduced-motion', async () => {
       await nextFrame(page)
       const duration = await page.evaluate(() => getComputedStyle(document.getElementById('outer-body')).transitionDuration)
       assert.equal(duration, '0s')
+      const open = { outer: false, inner: false }
+      for (let n = 0; n < 12; n++) {
+        const target = open.outer && n % 3 !== 2 ? 'inner' : 'outer'
+        open[target] = !open[target]
+        await page.click(`#${target}-btn`)
+        await nextFrame(page)
+        for (const name of Object.keys(open)) {
+          const state = await page.evaluate((name) => {
+            const body = document.getElementById(name + '-body')
+            return [document.getElementById(name + '-btn').getAttribute('aria-expanded'), body.inert, body.getBoundingClientRect().height > 0]
+          }, name)
+          assert.deepEqual(state, [String(open[name]), !open[name], open[name]], JSON.stringify({ n, name, open }))
+        }
+      }
     },
     { viewport: { width: 1280, height: 800 } },
   )

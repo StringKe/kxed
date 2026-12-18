@@ -29,14 +29,25 @@ test('查询区的文本输入与日期区间触发键同宽同高，内部控�
     viewport: { width: 1280, height: 800 },
   })
   try {
-    const { page } = opened
-    const box = (selector) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON())
-    const [text, date] = [await box('#text'), await box('#date')]
-    const [textWrap, dateWrap] = [await box('#text >> xpath=..'), await box('#date >> xpath=..')]
-    assert.equal(Math.round(textWrap.width), Math.round(dateWrap.width))
-    assert.equal(textWrap.height, dateWrap.height)
-    assert.equal(text.height, date.height, `文本输入 ${text.height}，日期触发键 ${date.height}`)
-    assert.ok(text.height <= textWrap.height - 2, `输入 ${text.height} 超出外框内沿 ${textWrap.height - 2}`)
+    const measurements = await opened.page.evaluate(() => {
+      const text = document.getElementById('text')
+      const date = document.getElementById('date')
+      const outer = document.querySelector('.kxed-query-filter').parentElement
+      return Array.from({ length: 11 }, (_, i) => {
+        outer.style.width = `${520 + 60 * i}px`
+        date.firstElementChild.textContent = 'Start - End'.repeat(i + 1)
+        return [text, date].map((item) => {
+          const wrap = item.parentElement.getBoundingClientRect()
+          const rect = item.getBoundingClientRect()
+          return [Math.round(wrap.width), wrap.height, rect.height]
+        })
+      })
+    })
+    for (const [text, date] of measurements) {
+      assert.deepEqual(text, date)
+      assert.ok(text[2] > 0 && text[2] <= text[1] - 2, String(text))
+    }
+    assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
   }

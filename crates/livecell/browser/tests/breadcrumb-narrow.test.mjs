@@ -32,25 +32,30 @@ async function within(viewport, run) {
   }
 }
 
-const rect = (page, selector) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON())
-
-test('390 宽保留上级与当前项，隐藏中间层级，当前项省略号收缩且不溢出视口', async () => {
+test('层级和视口跨过手机断点后，面包屑只隐藏较远的上级，当前项始终可见', async () => {
   await within({ width: 390, height: 800 }, async (page) => {
-    assert.equal(await page.locator('#root').isVisible(), false)
-    assert.equal(await page.locator('#mid').isVisible(), false)
-    assert.equal(await page.locator('#parent').isVisible(), true)
-    const current = await rect(page, '#cur .kxed-breadcrumb-current')
-    assert.ok(current.width > 0, '当前项不可见')
-    assert.ok(current.right <= 390, `当前项溢出视口 ${current.right}px`)
-    const clipped = await page.locator('#cur .kxed-breadcrumb-current').evaluate((el) => el.scrollWidth > el.clientWidth)
-    assert.ok(clipped, '当前项应被省略号截断')
-  })
-})
-
-test('宽屏下过长的当前项不超过最大宽度', async () => {
-  await within({ width: 1600, height: 800 }, async (page) => {
-    const current = await rect(page, '#cur .kxed-breadcrumb-current')
-    const max = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize) * 24)
-    assert.ok(current.width <= max + 1, `当前项宽 ${current.width} 超过 ${max}`)
+    for (const width of [390, 640, 641, 820, 1600, 320, 639]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (let depth = 2; depth <= 5; depth++) {
+        const state = await page.evaluate((depth) => {
+          const list = document.querySelector('ol')
+          while (list.children.length > depth) list.firstElementChild.remove()
+          while (list.children.length < depth) {
+            const link = list.firstElementChild.cloneNode(true)
+            link.removeAttribute('id')
+            link.firstElementChild.textContent = 'Tab ' + list.children.length
+            list.prepend(link)
+          }
+          const item = list.lastElementChild.firstElementChild
+          const rect = item.getBoundingClientRect()
+          return { visible: Array.from(list.children, (child) => child.getBoundingClientRect().width > 0), width: rect.width, right: rect.right, clipped: item.scrollWidth > item.clientWidth }
+        }, depth)
+        assert.deepEqual(
+          state.visible,
+          Array.from({ length: depth }, (_, i) => width > 640 || i >= depth - 2),
+        )
+        assert.ok(state.width > 0 && state.width <= 24 * 16 + 1 && state.right <= width + 1 && state.clipped, JSON.stringify({ width, depth, state }))
+      }
+    }
   })
 })

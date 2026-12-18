@@ -132,39 +132,37 @@ test('ModalStack portals overlays to body, preserves Alpine scope, manages inert
 test('a portaled control regains lost focus without scrolling, unless focus moved or the control left the overlay', async () => {
   const { body, page } = setupPage()
   const drawer = page.appendChild(new MiniNode('DIV'))
-  const button = drawer.appendChild(new MiniNode('BUTTON'))
-  button.focus = (options) => {
-    assert.equal(options.preventScroll, true)
-    document.activeElement = button
-  }
+  const buttons = Array.from({ length: 4 }, () => {
+    const button = drawer.appendChild(new MiniNode('BUTTON'))
+    button.focus = (options) => {
+      assert.equal(options.preventScroll, true)
+      document.activeElement = button
+    }
+    return button
+  })
   const stack = new ModalStack()
   const entry = stack.push({ element: drawer, modal: true, portal: true })
-  document.activeElement = button
-  stack.suspendPortals()
-  document.activeElement = body
-  stack.resumePortals()
-  await Promise.resolve()
-  assert.equal(document.activeElement, button)
-
+  for (const button of buttons) {
+    for (const moved of [false, true]) {
+      for (const removed of [false, true]) {
+        document.activeElement = button
+        stack.suspendPortals()
+        if (removed) page.append(button)
+        document.activeElement = moved ? drawer : body
+        stack.resumePortals()
+        await Promise.resolve()
+        const expected = moved ? drawer : removed ? body : button
+        assert.ok(document.activeElement === expected, JSON.stringify({ index: buttons.indexOf(button), moved, removed }))
+        if (removed) drawer.append(button)
+      }
+    }
+  }
+  document.activeElement = buttons[0]
   stack.remove(entry)
   document.activeElement = body
   stack.push({ element: drawer, modal: true, portal: true })
   await Promise.resolve()
-  assert.equal(document.activeElement, button)
-
-  stack.suspendPortals()
-  document.activeElement = drawer
-  stack.resumePortals()
-  await Promise.resolve()
-  assert.equal(document.activeElement, drawer)
-
-  document.activeElement = button
-  stack.suspendPortals()
-  page.append(button)
-  document.activeElement = body
-  stack.resumePortals()
-  await Promise.resolve()
-  assert.equal(document.activeElement, body)
+  assert.ok(document.activeElement === buttons[0])
 })
 
 test('KxedAssetRegistry seeds data-kxed-bundle keys and loads missing styles in parallel', async () => {

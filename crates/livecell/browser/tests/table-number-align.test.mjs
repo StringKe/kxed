@@ -56,13 +56,21 @@ test('右对齐数值列的表头文字右缘与单元格数字右缘对齐，�
   const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 900, height: 600 } })
   try {
     const { page } = opened
-    const sorted = (await rect(page, '#label')).right
-    const number = (await rect(page, '#v1')).right
-    assert.ok(Math.abs(sorted - number) <= 1, `排序列表头文字右缘 ${sorted} 与数字右缘 ${number} 不对齐`)
-    const sortRight = (await rect(page, '#sort')).right
-    assert.ok(Math.abs(sortRight - number) <= 1 || sortRight >= number, `排序键右缘 ${sortRight}`)
-    const plain = (await rect(page, '#plain-label')).right
-    assert.ok(Math.abs(plain - (await rect(page, '#v2')).right) <= 1)
+    const boxes = await page.evaluate(() => {
+      const table = document.querySelector('table')
+      const right = (id) => document.getElementById(id).getBoundingClientRect().right
+      return Array.from({ length: 12 }, (_, n) => {
+        table.style.width = `${420 + 33 * n}px`
+        document.getElementById('sorted').setAttribute('aria-sort', ['none', 'ascending', 'descending'][n % 3])
+        document.getElementById('v1').textContent = (10 ** n + 12345).toLocaleString('en-US')
+        document.getElementById('v2').textContent = String(10 ** (11 - n))
+        return [right('label') - right('v1'), right('sort') - right('v1'), right('plain-label') - right('v2')]
+      })
+    })
+    for (const [sorted, hit, plain] of boxes) {
+      assert.ok(Math.abs(sorted) <= 1 && hit >= -1 && Math.abs(plain) <= 1, JSON.stringify({ sorted, hit, plain }))
+    }
+    assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
   }

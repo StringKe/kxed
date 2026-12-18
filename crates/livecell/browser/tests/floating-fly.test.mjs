@@ -166,12 +166,22 @@ test('floating dropdown inside .kxed-widgets and transformed ancestor compensate
       await reaches(page, '#t-popup', true)
       await page.waitForFunction(() => document.getElementById('t-popup').getAttribute('data-kxed-placement') === 'top')
       await nextFrame(page)
-      const metrics = await page.evaluate(() => ({
-        trigger: document.getElementById('t-trigger').getBoundingClientRect(),
-        panel: document.getElementById('t-popup').getBoundingClientRect(),
-      }))
-      assert.ok(metrics.panel.bottom <= metrics.trigger.top + 2 && metrics.panel.bottom >= metrics.trigger.top - 10, `expected panel bottom ${metrics.panel.bottom} near trigger top ${metrics.trigger.top}`)
-      assert.ok(Math.abs(metrics.panel.left - metrics.trigger.left) <= 2, `expected panel left ${metrics.panel.left} near trigger left ${metrics.trigger.left}`)
+      for (let n = 0; n < 8; n++) {
+        await page.evaluate((n) => {
+          const host = document.getElementById('transformed-host')
+          host.style.transform = `translate3d(${n * 13}px, ${-(n % 4) * 9}px, 0)`
+          window.dispatchEvent(new Event('resize'))
+        }, n)
+        await nextFrame(page)
+        await nextFrame(page)
+        const metrics = await page.evaluate(() => ({
+          trigger: document.getElementById('t-trigger').getBoundingClientRect(),
+          panel: document.getElementById('t-popup').getBoundingClientRect(),
+        }))
+        const gap = metrics.trigger.top - metrics.panel.bottom
+        assert.ok(gap >= -2 && gap <= 10, JSON.stringify({ n, gap }))
+        assert.ok(Math.abs(metrics.panel.left - metrics.trigger.left) <= 2, JSON.stringify({ n, metrics }))
+      }
     },
     { viewport: { width: 960, height: 600 } },
   )
@@ -314,61 +324,36 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
   await within(
     body,
     async (page) => {
-      await page.click('#form-sel-trigger')
-      await reaches(page, '#form-sel-popup', true)
-      await page.waitForFunction(() => document.getElementById('form-sel-popup').getAttribute('data-kxed-placement') === 'bottom')
-      await page.evaluate(() =>
-        Promise.all(
-          document
-            .getElementById('form-sel-popup')
-            .getAnimations()
-            .map((a) => a.finished),
-        ),
-      )
-      await nextFrame(page)
-
-      const selMetrics = await page.evaluate(() => ({
-        trigger: document.getElementById('form-sel-trigger').getBoundingClientRect(),
-        panel: document.getElementById('form-sel-popup').getBoundingClientRect(),
-        widthLocked: document.getElementById('form-sel-popup').getAttribute('data-kxed-width-locked'),
-      }))
-
-      assert.equal(selMetrics.widthLocked, 'true')
-      assert.ok(selMetrics.trigger.left > 240, `trigger must sit in main area, got left=${selMetrics.trigger.left}`)
-      assert.ok(Math.abs(selMetrics.panel.left - selMetrics.trigger.left) <= 2, `dropdown flew away: panel.left=${selMetrics.panel.left}, trigger.left=${selMetrics.trigger.left}`)
-      assert.ok(Math.abs(selMetrics.panel.top - (selMetrics.trigger.bottom + 4)) <= 2, `dropdown vertical mismatch: panel.top=${selMetrics.panel.top}, trigger.bottom=${selMetrics.trigger.bottom}`)
-      assert.ok(Math.abs(selMetrics.panel.width - selMetrics.trigger.width) <= 2, `dropdown width ${selMetrics.panel.width} must match trigger width ${selMetrics.trigger.width}`)
-
-      await page.keyboard.press('Escape')
-      await reaches(page, '#form-sel-popup', false)
-      await page.waitForFunction(() => !document.getElementById('form-sel-popup').hasAttribute('data-kxed-floating'))
-      const cleared = await page.evaluate(() => ({
-        width: document.getElementById('form-sel-popup').style.width,
-        locked: document.getElementById('form-sel-popup').getAttribute('data-kxed-width-locked'),
-      }))
-      assert.deepEqual(cleared, { width: '', locked: null })
-
-      await page.click('#form-tree-trigger')
-      await reaches(page, '#form-tree-popup', true)
-      await page.waitForFunction(() => document.getElementById('form-tree-popup').getAttribute('data-kxed-placement') === 'bottom')
-      await page.evaluate(() =>
-        Promise.all(
-          document
-            .getElementById('form-tree-popup')
-            .getAnimations()
-            .map((a) => a.finished),
-        ),
-      )
-      await nextFrame(page)
-
-      const treeMetrics = await page.evaluate(() => ({
-        trigger: document.getElementById('form-tree-trigger').getBoundingClientRect(),
-        panel: document.getElementById('form-tree-popup').getBoundingClientRect(),
-      }))
-
-      assert.ok(Math.abs(treeMetrics.panel.left - treeMetrics.trigger.left) <= 2, `tree dropdown flew away: panel.left=${treeMetrics.panel.left}, trigger.left=${treeMetrics.trigger.left}`)
-      assert.ok(Math.abs(treeMetrics.panel.top - (treeMetrics.trigger.bottom + 4)) <= 2, `tree dropdown vertical mismatch: panel.top=${treeMetrics.panel.top}, trigger.bottom=${treeMetrics.trigger.bottom}`)
-      assert.ok(Math.abs(treeMetrics.panel.width - treeMetrics.trigger.width) <= 2, `tree dropdown width ${treeMetrics.panel.width} must match trigger width ${treeMetrics.trigger.width}`)
+      for (const id of ['form-sel', 'form-tree']) {
+        const trigger = page.locator(`#${id}-trigger`)
+        const selector = `#${id}-popup`
+        const popup = page.locator(selector)
+        await trigger.click()
+        await reaches(page, selector, true)
+        await page.waitForFunction((id) => document.getElementById(id + '-popup').hasAttribute('data-kxed-placement'), id)
+        await popup.evaluate((panel) => Promise.all(panel.getAnimations().map((a) => a.finished)))
+        for (const width of [420, 260, 360, 500, 300]) {
+          await page.evaluate(
+            ({ id, width }) => {
+              document.getElementById(id).parentElement.style.width = width + 'px'
+              window.dispatchEvent(new Event('resize'))
+            },
+            { id, width },
+          )
+          await nextFrame(page)
+          await nextFrame(page)
+          const [anchor, panel] = await Promise.all([trigger.boundingBox(), popup.boundingBox()])
+          const label = JSON.stringify({ id, width, anchor, panel })
+          assert.equal(await popup.getAttribute('data-kxed-width-locked'), 'true', label)
+          assert.ok(anchor.x > 240 && Math.abs(panel.x - anchor.x) <= 2, label)
+          assert.ok(Math.abs(panel.y - (anchor.y + anchor.height + 4)) <= 2, label)
+          assert.ok(Math.abs(panel.width - anchor.width) <= 2, label)
+        }
+        await page.keyboard.press('Escape')
+        await reaches(page, selector, false)
+        await page.waitForFunction((id) => !document.getElementById(id + '-popup').hasAttribute('data-kxed-floating'), id)
+        assert.deepEqual(await popup.evaluate((panel) => [panel.style.width, panel.getAttribute('data-kxed-width-locked')]), ['', null])
+      }
     },
     { viewport: { width: 1280, height: 720 } },
   )
@@ -393,40 +378,30 @@ test('Cascader releases width lock when multi-column view renders and staged pan
       await page.waitForFunction(() => document.getElementById('cas-popup').getAttribute('data-kxed-placement') === 'bottom')
       await nextFrame(page)
 
-      const searchMetrics = await page.evaluate(() => {
-        const panel = document.getElementById('cas-popup')
-        return {
-          triggerWidth: document.getElementById('cas-trigger').getBoundingClientRect().width,
-          panelWidth: panel.getBoundingClientRect().width,
+      const popup = page.locator('#cas-popup')
+      const search = await popup.innerHTML()
+      for (let i = 0; i < 8; i++) {
+        const columns = i % 2 === 0 ? 0 : 2 + Math.floor(i / 2)
+        const html = columns === 0 ? search : `<div class="kxed-cascader-columns">${'<div class="kxed-picker-list" style="min-width:160px">Column</div>'.repeat(columns)}</div>`
+        await popup.evaluate((panel, content) => {
+          panel.innerHTML = content
+          window.dispatchEvent(new Event('resize'))
+        }, html)
+        await nextFrame(page)
+        await nextFrame(page)
+        const state = await popup.evaluate((panel) => ({
+          width: panel.getBoundingClientRect().width,
+          trigger: document.getElementById('cas-trigger').getBoundingClientRect().width,
           locked: panel.getAttribute('data-kxed-width-locked'),
           visibility: getComputedStyle(panel).visibility,
           staging: panel.getAttribute('data-kxed-staging'),
-        }
-      })
-      assert.equal(searchMetrics.locked, 'true')
-      assert.equal(searchMetrics.staging, null)
-      assert.equal(searchMetrics.visibility, 'visible')
-      assert.ok(Math.abs(searchMetrics.panelWidth - searchMetrics.triggerWidth) <= 2)
-
-      // 切回多列级联视图后释放固定宽度，允许三列横向展开。
-      await page.evaluate(() => {
-        const panel = document.getElementById('cas-popup')
-        panel.innerHTML = '<div class="kxed-cascader-columns"><div class="kxed-picker-list" style="min-width:160px">Col 1</div><div class="kxed-picker-list" style="min-width:160px">Col 2</div><div class="kxed-picker-list" style="min-width:160px">Col 3</div></div>'
-        window.dispatchEvent(new Event('resize'))
-      })
-      await nextFrame(page)
-      await nextFrame(page)
-
-      const multiMetrics = await page.evaluate(() => {
-        const panel = document.getElementById('cas-popup')
-        return {
-          locked: panel.getAttribute('data-kxed-width-locked'),
-          panelWidth: panel.getBoundingClientRect().width,
-          triggerWidth: document.getElementById('cas-trigger').getBoundingClientRect().width,
-        }
-      })
-      assert.equal(multiMetrics.locked, null)
-      assert.ok(multiMetrics.panelWidth > multiMetrics.triggerWidth + 100, `expected multi-column cascader (${multiMetrics.panelWidth}) to expand wider than trigger (${multiMetrics.triggerWidth})`)
+        }))
+        assert.equal(state.locked, columns === 0 ? 'true' : null)
+        assert.equal(state.staging, null)
+        assert.equal(state.visibility, 'visible')
+        if (columns === 0) assert.ok(Math.abs(state.width - state.trigger) <= 2)
+        else assert.ok(state.width >= columns * 160, JSON.stringify({ columns, state }))
+      }
     },
     { viewport: { width: 1280, height: 720 } },
   )

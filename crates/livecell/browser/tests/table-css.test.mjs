@@ -61,8 +61,15 @@ test('Descriptions 和 List 的显式密度无需加载 Table 就能生效', asy
     <dl class="kxed-infolist kxed-infolist-horizontal" data-kxed-surface="card" data-density="small">${entry}</dl>
     <ul class="kxed-list kxed-list-bordered" data-density="middle"><li class="kxed-list-item">客户</li></ul>`
   await within(body, ['infolist', 'descriptions', 'list'], async (page) => {
-    const paddings = await page.locator('[data-kxed-surface="filled"] > div, [data-kxed-surface="card"] :is(dt, dd), li').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).padding))
-    assert.deepEqual(paddings, ['8px 12px', '4px 8px', '4px 8px', '8px 12px'])
+    const cells = page.locator('[data-kxed-surface="filled"] > div, [data-kxed-surface="card"] :is(dt, dd), li')
+    const densities = ['small', 'compact', 'middle', 'large']
+    for (let i = 0; i < densities.length ** 2; i++) {
+      const selected = [densities[i % 4], densities[Math.floor(i / 4)], densities[(i + 1) % 4]]
+      await page.locator('[data-density]').evaluateAll((blocks, values) => blocks.forEach((block, n) => (block.dataset.density = values[n])), selected)
+      const padded = await cells.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).padding))
+      const expected = selected.map((value) => (value === 'large' ? '12px 16px' : value === 'middle' ? '8px 12px' : '4px 8px'))
+      assert.deepEqual(padded, [expected[0], expected[1], expected[1], expected[2]], selected.join('/'))
+    }
   })
 })
 
@@ -245,8 +252,19 @@ const head = `<thead class="kxed-table-head"><tr class="kxed-table-row"><th clas
 test('表格每一行高度相同，悬停行有底色', async () => {
   const body = `<div style="width:600px"><div class="kxed-table-scroll"><table class="kxed-table">${head}<tbody class="kxed-table-body">${rows(3)}</tbody></table></div></div>`
   await within(body, [], async (page) => {
-    const heights = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.getBoundingClientRect().height))
-    assert.equal(new Set(heights).size, 1, `行高不一致：${heights}`)
+    const table = page.locator('table')
+    for (let count = 2; count <= 9; count++) {
+      const heights = await table.evaluate(
+        (table, { html, density }) => {
+          table.tBodies[0].innerHTML = html
+          table.dataset.density = density
+          return Array.from(table.tBodies[0].rows, (row) => row.getBoundingClientRect().height)
+        },
+        { html: rows(count), density: ['small', 'middle', 'large'][count % 3] },
+      )
+      assert.equal(heights.length, count)
+      assert.ok(heights[0] > 0 && new Set(heights).size === 1, String(heights))
+    }
     const idle = await page
       .locator('tbody td')
       .nth(2)

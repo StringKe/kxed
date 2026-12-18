@@ -168,25 +168,27 @@ test('control constraint rules enforce relative step and date bounds before subm
   ])
   const body = `<form data-livecell-submit="save"><div data-livecell-field><input id="level" type="text" data-livecell-bind="field:level" data-livecell-rules='${stepRules}'><p id="level-error" data-livecell-error-for="level" hidden></p></div><div data-livecell-field><input id="due" type="text" data-livecell-bind="field:due" data-livecell-rules='${dateRules}'><p id="due-error" data-livecell-error-for="due" hidden></p></div><button id="go" type="submit" data-livecell-validate>go</button></form>`
   await within(body, async (page) => {
-    await page.fill('#level', '2')
-    await page.fill('#due', '2025-03-15')
-    await page.click('#go')
-    assert.deepEqual(await calls(page), [])
-    assert.equal((await error(page, 'level')).text, 'Step mismatch')
-    assert.equal((await error(page, 'due')).text, 'Date disabled')
-
-    await page.fill('#due', '2025-02-28')
-    await page.click('#go')
-    assert.equal((await error(page, 'due')).text, 'Before min')
-
-    await page.fill('#level', '9')
-    await page.fill('#due', '2025-03-01')
-    await page.click('#go')
-    assert.deepEqual(await calls(page), ['save'])
-
-    await page.fill('#level', '10')
-    await page.click('#go')
-    assert.deepEqual(await calls(page), ['save', 'save'])
+    const expected = []
+    for (let i = 0; i < 24; i++) {
+      const level = i % 12
+      const day = i < 12 ? 1 : [0, 14, 15, 16, 31, 32][i % 6]
+      const date = new Date(Date.UTC(2025, 2, day)).toISOString().slice(0, 10)
+      await page.fill('#level', String(level))
+      await page.fill('#due', date)
+      await page.click('#go')
+      const levelIssue = level < 1 ? 'At least 1' : level > 10 ? 'At most 10' : level !== 10 && level % 2 === 0 ? 'Step mismatch' : ''
+      const dateIssue = day < 1 ? 'Before min' : day > 31 ? 'After max' : day === 15 ? 'Date disabled' : ''
+      if (!levelIssue && !dateIssue) expected.push('save')
+      assert.deepEqual(await calls(page), expected, JSON.stringify({ level, date }))
+      for (const [field, issue] of [
+        ['level', levelIssue],
+        ['due', dateIssue],
+      ]) {
+        const state = await error(page, field)
+        assert.equal(state.hidden, !issue, JSON.stringify({ level, date, field }))
+        if (issue) assert.equal(state.text, issue)
+      }
+    }
   })
 })
 

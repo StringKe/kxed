@@ -8,64 +8,70 @@ import { LivecellTimeoutError } from '../client/command-deadline.ts'
 import { BrowserEvent, FakeInput, FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers, remountResponse, settleFrames } from './support/remount-harness.mjs'
 
 test('remount carries the store snapshot with dirty overrides and adopts the new page', async () => {
-  const dirty = new FakeInput()
-  const proof = '1'.repeat(64)
-  const root = makeRoot('{"name":"alice","wizard":{"step":2}}', [dirty], proof)
-  root.dataset.livecellCommandTransport = 'websocket'
-  const { events, morphs, scrolled, httpRequests } = bootBrowser(root)
-  const session = new PageSession(new KxedHooks())
-  session.start()
+  for (let i = 0; i < 8; i++) {
+    const dirty = new FakeInput()
+    dirty.defaultValue = `before-${i}`
+    const draft = i === 0 ? '' : `Alice ${i} 中文`
+    dirty.value = draft
+    const proof = i.toString(16).repeat(64)
+    const wizard = { step: i }
+    const root = makeRoot(JSON.stringify({ name: dirty.defaultValue, wizard }), [dirty], proof)
+    root.dataset.livecellCommandTransport = 'websocket'
+    const { events, morphs, scrolled, httpRequests } = bootBrowser(root)
+    const session = new PageSession(new KxedHooks())
+    session.start()
 
-  const socket = FakeWebSocket.instances[0]
-  socket.readyState = FakeWebSocket.OPEN
-  socket.emit('open')
-  socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision: 3, assets: [], effects: [] }) })
-  await flush()
+    const socket = FakeWebSocket.instances[0]
+    socket.readyState = FakeWebSocket.OPEN
+    socket.emit('open')
+    socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision: 3, assets: [], effects: [] }) })
+    await flush()
 
-  const pending = window.$kxed.send('save')
-  const rejected = assert.rejects(pending, /remounting/)
-  await flush()
-  socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[1].event_id, revision: 4, returns: ['save'], assets: [], effects: [{ kind: 'remount', reason: 'gone' }] }) })
-  await flush()
+    const pending = window.$kxed.send('save')
+    const rejected = assert.rejects(pending, /remounting/)
+    await flush()
+    socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[1].event_id, revision: 4, returns: ['save'], assets: [], effects: [{ kind: 'remount', reason: 'gone' }] }) })
+    await flush()
 
-  await rejected
-  const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
-  assert.ok(remountPost, 'remount command must go out via HTTP POST')
-  assert.equal(remountPost.request.target, '/a')
-  assert.deepEqual(remountPost.request.payload, { recovery_proof: proof })
-  assert.deepEqual(remountPost.request.calls, [])
-  assert.deepEqual(remountPost.request.updates, [
-    { path: 'field:name', value: 'Alice' },
-    { path: 'field:wizard.step', value: 2 },
-  ])
+    await rejected
+    const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
+    assert.ok(remountPost, 'remount command must go out via HTTP POST')
+    assert.equal(remountPost.request.target, '/a')
+    assert.deepEqual(remountPost.request.payload, { recovery_proof: proof })
+    assert.deepEqual(remountPost.request.calls, [])
+    assert.deepEqual(remountPost.request.updates, [
+      { path: 'field:name', value: draft },
+      { path: 'field:wizard.step', value: i },
+    ])
 
-  remountPost.resolve(remountResponse(remountPost.request))
-  await settleFrames()
+    remountPost.resolve(remountResponse(remountPost.request))
+    await settleFrames()
 
-  assert.equal(root.dataset.livecellPage, 'page-b')
-  assert.equal(root.dataset.livecellConnection, 'connection-b')
-  // Alpine.morph 的第一个实参是被替换的 page region 元素（lc-page-a），不是 token 字符串。
-  assert.equal(morphs.length, 1)
-  assert.equal(morphs[0].target, root)
-  assert.equal(morphs[0].html, '<main id="lc-page-b">B</main>')
-  const remounted = events.filter((event) => event.type === 'livecell:remounted')
-  assert.deepEqual(
-    remounted.map((event) => event.detail),
-    [{ restored: 2, truncated: [], store: false }],
-  )
-  assert.deepEqual(scrolled, [[12, 34]])
-  assert.equal(events.filter((event) => event.type === 'livecell:error' && /remounting/.test(event.detail?.message || '')).length, 1)
+    assert.equal(root.dataset.livecellPage, 'page-b')
+    assert.equal(root.dataset.livecellConnection, 'connection-b')
+    // Alpine.morph 的第一个实参是被替换的 page region 元素（lc-page-a），不是 token 字符串。
+    assert.equal(morphs.length, 1)
+    assert.equal(morphs[0].target, root)
+    assert.equal(morphs[0].html, '<main id="lc-page-b">B</main>')
+    const remounted = events.filter((event) => event.type === 'livecell:remounted')
+    assert.deepEqual(
+      remounted.map((event) => event.detail),
+      [{ restored: 2, truncated: [], store: false }],
+    )
+    assert.deepEqual(scrolled, [[12, 34]])
+    assert.equal(events.filter((event) => event.type === 'livecell:error' && /remounting/.test(event.detail?.message || '')).length, 1)
 
-  assert.equal(FakeWebSocket.instances.length, 2)
-  const fresh = FakeWebSocket.instances[1]
-  fresh.readyState = FakeWebSocket.OPEN
-  fresh.emit('open')
-  await flush()
-  assert.equal(fresh.sent[0].kind, 'connect')
-  assert.equal(fresh.sent[0].page, 'page-b')
-  fresh.emit('message', { data: JSON.stringify({ version: 1, page: 'page-b', event_id: fresh.sent[0].event_id, revision: 0, assets: [], effects: [] }) })
-  await settleFrames()
-  assert.equal(events.filter((event) => event.type === 'livecell:connected').length, 2)
+    assert.equal(FakeWebSocket.instances.length, 2)
+    const fresh = FakeWebSocket.instances[1]
+    fresh.readyState = FakeWebSocket.OPEN
+    fresh.emit('open')
+    await flush()
+    assert.equal(fresh.sent[0].kind, 'connect')
+    assert.equal(fresh.sent[0].page, 'page-b')
+    fresh.emit('message', { data: JSON.stringify({ version: 1, page: 'page-b', event_id: fresh.sent[0].event_id, revision: 0, assets: [], effects: [] }) })
+    await settleFrames()
+    assert.equal(events.filter((event) => event.type === 'livecell:connected').length, 2)
+  }
 })
 
 test('remount without a store snapshot degrades to an empty restore and still recovers', async () => {

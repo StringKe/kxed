@@ -289,28 +289,28 @@ test('unmasked inputs carry the raw value and composition or disabled inputs are
 })
 
 test('phone mask formats real digits, skips literal separators on backspace and handles paste', () => {
-  const { input, carrier, edit, keydown, paste } = mountMask('(999) 999-9999')
-  edit('13800138000')
-  assert.equal(input.value, '(138) 001-3800')
-  assert.equal(carrier.value, '(138) 001-3800')
-  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
-
-  // 光标在 `-` 右侧（索引 10）按退格，应越过 `-` 直接删除前一位数字 `1` 并准确落位光标。
-  const dashBack = keydown('Backspace', 10)
-  assert.equal(dashBack.preventDefault.mock.calls.length, 1)
-  assert.equal(input.value, '(138) 003-800')
-  assert.deepEqual(input.selection, [8, 8])
-
-  // 光标在 `) ` 右侧（索引 6）按退格，应越过 `) ` 直接删除 `8`。
-  const parenBack = keydown('Backspace', 6)
-  assert.equal(parenBack.preventDefault.mock.calls.length, 1)
-  assert.equal(input.value, '(130) 038-00')
-  assert.deepEqual(input.selection, [3, 3])
-
-  // 粘贴带空格或分隔符的长文本时直接提取数字并格式化，不被 maxlength 截断。
-  input.value = ''
-  const pasted = paste('138 0013 8000', 0, 0)
-  assert.equal(pasted.preventDefault.mock.calls.length, 1)
-  assert.equal(input.value, '(138) 001-3800')
-  assert.equal(carrier.value, '(138) 001-3800')
+  const format = (digits) => `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6, 10)}`
+  for (let seed = 0; seed < 10; seed++) {
+    const { input, carrier, edit, keydown, paste } = mountMask('(999) 999-9999')
+    const digits = Array.from({ length: 11 }, (_, i) => (seed + i) % 10).join('')
+    edit(digits)
+    assert.equal(input.value, format(digits))
+    assert.equal(carrier.value, input.value)
+    assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+    let raw = digits.slice(0, 10)
+    for (const index of seed % 2 ? [2, 5] : [5, 2]) {
+      const pos = index === 2 ? 6 : 10
+      const back = keydown('Backspace', pos)
+      assert.equal(back.preventDefault.mock.calls.length, 1)
+      raw = raw.slice(0, index) + raw.slice(index + 1)
+      assert.equal(input.value, format(raw))
+      assert.equal(carrier.value, input.value)
+      const caret = index === 2 ? 3 : 8
+      assert.deepEqual(input.selection, [caret, caret])
+    }
+    const pasted = paste(digits.split('').join(seed % 2 ? ' ' : '-'), 0, input.value.length)
+    assert.equal(pasted.preventDefault.mock.calls.length, 1)
+    assert.equal(input.value, format(digits))
+    assert.equal(carrier.value, input.value)
+  }
 })

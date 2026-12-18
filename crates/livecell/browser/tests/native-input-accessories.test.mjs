@@ -36,11 +36,17 @@ test('kxed 输入框不显示浏览器自带的清除键与加减键', async () 
       ['switcher', 'search'],
       ['number', 'number'],
     ]) {
-      const native = await tail(id, type)
-      const plain = await tail(id, 'text')
-      assert.ok(native.equals(plain), `${id} 行尾出现了浏览器自带的按键`)
+      for (let n = 1; n <= 4; n++) {
+        await opened.page.locator(`#${id}`).evaluate((input, size) => {
+          input.style.width = `${114 + size * 31}px`
+          input.value = '7'.repeat(size)
+        }, n)
+        const native = await tail(id, type)
+        const plain = await tail(id, 'text')
+        assert.ok(native.equals(plain), `${id} 的 ${n} 位内容行尾出现了浏览器自带的按键`)
+      }
     }
   } finally {
     await opened.close()
   }
-})
+}, 15_000)

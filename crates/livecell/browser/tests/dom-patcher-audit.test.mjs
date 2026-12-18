@@ -304,25 +304,26 @@ test('#5.1/#5.2 cross-op pre-validation shares keyed overlays and simulated inpu
     const result = await opened.page.evaluate(() => {
       const stage = document.getElementById('stage')
 
-      // #5.1: two separate KeyedList ops removing the same key must reject with zero DOM writes
-      const dupSepHost = document.createElement('div')
-      dupSepHost.innerHTML = '<!--kx:b:0--><!--kx:k:1--><p>unchanged</p><!--/kx:k:1--><!--/kx:b:0-->'
-      stage.appendChild(dupSepHost)
-      const dupSepBefore = dupSepHost.innerHTML
-      const dupSepPatcher = window.Kxed.viewPatcher(dupSepHost, { initialSeq: 0 })
-      const rem1 = { KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: 1 } } }] } }
-      const dupSepRes = dupSepPatcher.applyFrame({ base_seq: 0, next_seq: 1, ops: [rem1, rem1] })
-      const dupSepBlocked = dupSepPatcher.applyFrame({ base_seq: 0, next_seq: 1, ops: [rem1] })
-      const dupSepAfterFail = dupSepHost.innerHTML
-      const dupSepRecover = dupSepPatcher.applyFrame({ base_seq: 0, next_seq: 2, ops: [{ FullSync: { html: '<p>recovered</p>' } }] })
-      const dupSep = {
-        ok: dupSepRes.ok,
-        seqAfterFail: dupSepBlocked.ok ? -1 : 0,
-        blockedReason: dupSepBlocked.ok ? null : dupSepBlocked.reason,
-        unchanged: dupSepAfterFail === dupSepBefore,
-        recovered: dupSepRecover.ok && !dupSepPatcher.isDesynced && dupSepHost.textContent === 'recovered',
+      const removals = []
+      for (let count = 1; count <= 7; count++) {
+        for (let repeated = 1; repeated <= count; repeated++) {
+          const host = document.createElement('div')
+          const keys = Array.from({ length: count }, (_, i) => i + 1)
+          host.innerHTML = `<!--kx:b:0-->${keys.map((key) => `<!--kx:k:${key}--><p>${key}</p><!--/kx:k:${key}-->`).join('')}<!--/kx:b:0-->`
+          stage.appendChild(host)
+          const before = host.innerHTML
+          const patcher = window.Kxed.viewPatcher(host, { initialSeq: count })
+          const remove = (id) => ({ KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: id } } }] } })
+          const frame = { base_seq: count, next_seq: count + 1 }
+          const attempt = patcher.applyFrame({ ...frame, ops: [...keys, repeated].map(remove) })
+          const blocked = patcher.applyFrame({ ...frame, ops: [remove(1)] })
+          const unchanged = host.innerHTML === before && patcher.lastAppliedSeq === count
+          const recover = patcher.applyFrame({ base_seq: count, next_seq: count + 2, ops: [{ FullSync: { html: '<p>recovered</p>' } }] })
+          removals.push({ ok: attempt.ok, blockedReason: blocked.reason, unchanged, recovered: recover.ok && !patcher.isDesynced && host.textContent === 'recovered' })
+          patcher.destroy()
+          host.remove()
+        }
       }
-      dupSepPatcher.destroy()
 
       // #5.1: separate KeyedList ops across ReplaceBlock generation reset succeed; duplicate InsertBefore fails atomically
       const genHost = document.createElement('div')
@@ -385,11 +386,12 @@ test('#5.1/#5.2 cross-op pre-validation shares keyed overlays and simulated inpu
       const okTypeCheck = { ok: okTypeRes.ok, t0: i0.type, v0: i0.value, t1: i1.type, v1: i1.value }
       okTypePatcher.destroy()
 
-      return { dupSep, genCheck, typeCheck, okTypeCheck }
+      return { removals, genCheck, typeCheck, okTypeCheck }
     })
 
     await nextFrame(opened.page)
-    assert.deepEqual(result.dupSep, { ok: false, seqAfterFail: 0, blockedReason: 'desynced', unchanged: true, recovered: true })
+    assert.equal(result.removals.length, 28)
+    for (const removal of result.removals) assert.deepEqual(removal, { ok: false, blockedReason: 'desynced', unchanged: true, recovered: true })
     assert.deepEqual(result.genCheck, { genOk: true, dupInsOk: false, desynced: true, unchangedAfterDupIns: true })
     assert.deepEqual(result.typeCheck, {
       ok: false,

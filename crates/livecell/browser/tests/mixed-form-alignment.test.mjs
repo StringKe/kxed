@@ -43,18 +43,22 @@ test('fields outside a Section line up with the fields inside it in a mixed form
     },
   })
   try {
-    const box = await opened.page.evaluate(() => {
+    const boxes = await opened.page.evaluate(() => {
       const rect = (id) => document.getElementById(id).getBoundingClientRect()
-      return {
-        bare: rect('bare'),
-        inside: rect('inside'),
-        section: document.querySelector('.kxed-section').getBoundingClientRect(),
-        save: rect('save'),
-      }
+      const form = document.querySelector('form')
+      return Array.from({ length: 12 }, (_, n) => {
+        form.style.width = `${320 + 41 * n}px`
+        form.dir = n % 2 ? 'ltr' : 'rtl'
+        const edge = form.dir === 'ltr' ? 'left' : 'right'
+        const section = document.querySelector('.kxed-section').getBoundingClientRect()
+        return { bare: rect('bare'), inside: rect('inside'), inset: Math.abs(rect('save')[edge] - section[edge]) }
+      })
     })
-    assert.ok(Math.abs(box.bare.left - box.inside.left) <= 1, `bare ${box.bare.left} vs inside ${box.inside.left}`)
-    assert.ok(Math.abs(box.bare.right - box.inside.right) <= 1, `bare ${box.bare.right} vs inside ${box.inside.right}`)
-    assert.ok(box.save.left <= box.section.left + 1, 'the action row keeps the form edge')
+    for (const box of boxes) {
+      assert.ok(Math.abs(box.bare.left - box.inside.left) <= 1, JSON.stringify(box))
+      assert.ok(Math.abs(box.bare.right - box.inside.right) <= 1, JSON.stringify(box))
+      assert.ok(box.inset <= 1, JSON.stringify(box))
+    }
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()

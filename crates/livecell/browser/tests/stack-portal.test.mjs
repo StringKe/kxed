@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage, reaches } from './support/real-browser.mjs'
 
 let browser
@@ -114,19 +114,27 @@ async function openComponents(fields, scripts, loaded) {
 }
 
 test('a failed form bundle retries on focus and keeps the original input and its value', async () => {
-  const fields = `${tags('tags')}<span id="picker" x-data="kxedPicker({search:'typed'})" x-text="search"></span>`
-  const { page, close, failures } = await openComponents(fields, [widget])
-  try {
-    const input = page.locator('#tags')
-    await input.fill('first')
-    await ready(page, widget).waitFor({ state: 'attached' })
-    await reaches(page, '', 'tags')
-    await page.keyboard.press('Enter')
-    assert.equal(await input.inputValue(), 'first,')
-    assert.equal(await page.textContent('#picker'), 'typed')
-    assert.deepEqual(await failures(), [])
-  } finally {
-    await close()
+  for (const count of [1, 2, 4]) {
+    const fields = Array.from({ length: count }, (_, i) => tags(`tags-${i}`)).join('') + '<span id="picker" x-data="kxedPicker({search:\'typed\'})" x-text="search"></span>'
+    const { page, close, failures } = await openComponents(fields, [widget])
+    try {
+      for (let index = count - 1; index >= 0; index--) {
+        const id = `tags-${index}`
+        const input = page.locator('#' + id)
+        const original = await input.elementHandle()
+        const value = `first-${index}`
+        await input.fill(value)
+        await expect.poll(() => ready(page, widget).count(), { timeout: 2200 }).toBe(1)
+        await reaches(page, '', id)
+        assert.ok(await original.evaluate((node) => document.activeElement === node))
+        await page.keyboard.press('Enter')
+        assert.equal(await input.inputValue(), value + ',')
+        assert.equal(await page.textContent('#picker'), 'typed')
+      }
+      assert.deepEqual(await failures(), [])
+    } finally {
+      await close()
+    }
   }
 })
 

@@ -102,7 +102,16 @@ test('#1 real Chromium protects blurred unconfirmed form inputs across Morph, Pa
 
       // 2. Patch SetText / SetBoolProp must also respect blurred dirty controls
       patcher.hydrate()
-      patcher.applyOp({ op: 'SetText', id: 1, text: 'patch-stale' })
+      const edits = ['', '第一条', '<draft> & 😃', '第二条\n正文', 'Preserve me']
+      const history = []
+      for (const [step, value] of edits.entries()) {
+        area.focus()
+        area.value = value
+        area.dispatchEvent(new Event('input', { bubbles: true }))
+        title.focus()
+        patcher.applyOp({ op: 'SetText', id: 1, text: `patch-stale-${step}` })
+        history.push(area.value)
+      }
       patcher.applyOp({ op: 'SetBoolProp', id: 3, prop: 'checked', value: false })
       const afterPatch = { body: area.value, pin: pin.checked }
 
@@ -157,10 +166,11 @@ test('#1 real Chromium protects blurred unconfirmed form inputs across Morph, Pa
       )
       const afterSwitch = document.getElementById('body').value
       patcher.destroy()
-      return { afterMorph, afterPatch, afterFullSync, afterReset, afterSwitch }
+      return { history, afterMorph, afterPatch, afterFullSync, afterReset, afterSwitch }
     })
 
     await nextFrame(opened.page)
+    assert.deepEqual(result.history, ['', '第一条', '<draft> & 😃', '第二条\n正文', 'Preserve me'])
     assert.deepEqual(result.afterMorph, { body: 'Preserve me', cat: 'b', pin: true, other: 'other-updated' })
     assert.deepEqual(result.afterPatch, { body: 'Preserve me', pin: true })
     assert.deepEqual(result.afterFullSync, { body: 'Preserve me', cat: 'b', pin: true })

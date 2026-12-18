@@ -17,14 +17,14 @@ afterAll(async () => {
 const asset = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
 
 test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', async () => {
-  const body = (topbar) => `
-    ${topbar ? '<header class="kxed-panel-topbar" style="position:fixed;inset:0 0 auto 0;height:56px"></header>' : ''}
-    <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:absolute;left:100px;top:300px;--kxed-delay-hover-open:0ms">
+  const body = (topbar, anchor) => `
+    ${topbar ? `<header class="kxed-panel-topbar" style="position:fixed;inset:0 0 auto 0;height:${topbar}px"></header>` : ''}
+    <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:absolute;left:100px;top:${anchor}px;--kxed-delay-hover-open:0ms">
       <button id="trigger" type="button" style="width:200px;height:32px">trigger</button>
       <span id="panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="" style="width:200px;height:400px">tall</span>
     </div>`
-  const measure = async (topbar) => {
-    const opened = await openPage(browser, body(topbar), { viewport: { width: 800, height: 400 } })
+  const measure = async (topbar, anchor) => {
+    const opened = await openPage(browser, body(topbar, anchor), { viewport: { width: 800, height: 400 } })
     try {
       await opened.page.focus('#trigger')
       await opened.page.waitForFunction(() => document.getElementById('panel').hasAttribute('data-kxed-placement'))
@@ -39,10 +39,13 @@ test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', asy
       await opened.close()
     }
   }
-  const free = await measure(false)
-  assert.deepEqual(free, { placement: 'top', maxHeight: `${300 - 4 - 8}px`, overflowY: 'auto', top: 8, bottom: 296 })
-  const guarded = await measure(true)
-  assert.deepEqual(guarded, { placement: 'top', maxHeight: `${300 - 4 - 8 - 56}px`, overflowY: 'auto', top: 64, bottom: 296 })
+  for (let i = 0; i < 7; i++) {
+    const topbar = i * 14
+    const anchor = 300 + (i % 3) * 20
+    const top = topbar + 8
+    const bottom = anchor - 4
+    assert.deepEqual(await measure(topbar, anchor), { placement: 'top', maxHeight: `${bottom - top}px`, overflowY: 'auto', top, bottom })
+  }
 })
 
 test('高级筛选弹窗不再是 fixed 后代的定位块，下拉能越过弹窗下沿', async () => {

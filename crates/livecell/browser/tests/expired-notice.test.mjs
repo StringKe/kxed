@@ -336,8 +336,6 @@ test('draft restored toast waits 8000ms and pauses countdown while hovered or fo
   }
 
   try {
-    assert.equal(TOAST_DURATION_MS, 8000)
-
     const bootWithDraft = () => {
       store.set('kxed:form-draft:/form', JSON.stringify({ savedAt: Date.now(), viewer: '', entries: { 'name:title': { kind: 'value', value: 'Saved' } } }))
       const env = bootDocument()
@@ -353,30 +351,33 @@ test('draft restored toast waits 8000ms and pauses countdown while hovered or fo
       return { stack, toast }
     }
 
-    // Hover pauses countdown beyond 10s, mouseleave resumes remaining time
-    const hoverCase = bootWithDraft()
-    vi.advanceTimersByTime(3000)
-    assert.ok(hoverCase.stack.find('kxed-draft-restored-toast'))
-    hoverCase.toast.listeners.get('mouseenter')()
-    vi.advanceTimersByTime(12_000)
-    assert.ok(hoverCase.stack.find('kxed-draft-restored-toast'), 'must stay visible while hovered')
-    hoverCase.toast.listeners.get('mouseleave')()
-    vi.advanceTimersByTime(4900)
-    assert.ok(hoverCase.stack.find('kxed-draft-restored-toast'), 'must wait for remaining 5000ms')
-    vi.advanceTimersByTime(200)
-    assert.equal(hoverCase.stack.find('kxed-draft-restored-toast'), null)
-
-    // Focus pauses countdown beyond 10s, focusout resumes remaining time
-    const focusCase = bootWithDraft()
-    vi.advanceTimersByTime(2000)
-    focusCase.toast.listeners.get('focusin')()
-    vi.advanceTimersByTime(12_000)
-    assert.ok(focusCase.stack.find('kxed-draft-restored-toast'), 'must stay visible while focused')
-    focusCase.toast.listeners.get('focusout')({})
-    vi.advanceTimersByTime(5900)
-    assert.ok(focusCase.stack.find('kxed-draft-restored-toast'))
-    vi.advanceTimersByTime(200)
-    assert.equal(focusCase.stack.find('kxed-draft-restored-toast'), null)
+    const pauses = [
+      ['mouseenter', 'mouseleave'],
+      ['focusin', 'focusout'],
+    ]
+    for (const elapsed of [0, 1, 1999, 4500, 7999]) {
+      for (const [enter, leave] of pauses) {
+        for (const overlap of [false, true]) {
+          const { toast, stack } = bootWithDraft()
+          const emit = (event) => toast.listeners.get(event)?.({})
+          const [second, resume] = pauses.find(([name]) => name !== enter)
+          vi.advanceTimersByTime(elapsed)
+          emit(enter)
+          if (overlap) emit(second)
+          vi.advanceTimersByTime(12_000)
+          emit(leave)
+          if (overlap) {
+            vi.advanceTimersByTime(12_000)
+            emit(resume)
+          }
+          vi.advanceTimersByTime(7999 - elapsed)
+          assert.equal(stack.find('kxed-draft-restored-toast'), toast, JSON.stringify({ elapsed, enter, overlap }))
+          vi.advanceTimersByTime(1)
+          assert.equal(stack.find('kxed-draft-restored-toast'), null)
+        }
+      }
+    }
+    assert.equal(TOAST_DURATION_MS, 8000)
   } finally {
     vi.useRealTimers()
     globalThis.HTMLInputElement = prevInput

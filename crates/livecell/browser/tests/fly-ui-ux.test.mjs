@@ -29,32 +29,31 @@ async function within(body, run, options = {}) {
 }
 
 test('nested cards inside section/fieldset/tabs/card use secondary thin border and drop shadows in light and dark themes', async () => {
-  const body = `
-    <section id="outer" class="kxed-section" data-kxed-surface="card">
-      <div id="inner-card" class="kxed-card" data-kxed-surface="card">inner</div>
-      <div id="forced-card" class="kxed-card" data-kxed-surface="card" data-kxed-surface-force="card">forced</div>
-    </section>
-    <div id="outer-tabs" class="kxed-tabs" data-kxed-surface="card">
-      <fieldset id="inner-fieldset" class="kxed-fieldset" data-kxed-surface="card"><legend>sub</legend></fieldset>
-    </div>`
+  const kinds = ['section', 'fieldset', 'tabs', 'card']
+  const body = kinds
+    .map(
+      (outer) => `<div data-outer class="kxed-${outer}" data-kxed-surface="card">
+    ${kinds.map((inner) => `<div class="kxed-${inner}" data-kxed-surface="card">inner</div><div class="kxed-${inner}" data-kxed-surface="card" data-kxed-surface-force="card">forced</div>`).join('')}
+  </div>`,
+    )
+    .join('')
   const failures = await within(body, async (page) => {
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => document.documentElement.setAttribute('data-kxed-theme', value), theme)
-      const styles = await page.evaluate(() => {
-        const read = (id) => {
-          const s = getComputedStyle(document.getElementById(id))
-          return { border: s.borderTopWidth, borderColor: s.borderTopColor, bg: s.backgroundColor, shadow: s.boxShadow }
-        }
-        return { outer: read('outer'), inner: read('inner-card'), forced: read('forced-card'), fieldset: read('inner-fieldset') }
-      })
-      assert.equal(styles.outer.border, '1px')
-      assert.equal(styles.inner.border, '1px')
-      assert.equal(styles.inner.shadow, 'none')
-      assert.notEqual(styles.inner.bg, styles.outer.bg)
-      assert.equal(styles.fieldset.border, '1px')
-      assert.equal(styles.fieldset.shadow, 'none')
-      assert.equal(styles.forced.border, '1px')
-      assert.equal(styles.forced.bg, styles.outer.bg)
+      const styles = await page.locator('[data-outer] > div').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const outer = getComputedStyle(node.parentElement)
+          const inner = getComputedStyle(node)
+          return { outer: outer.borderTopWidth, border: inner.borderTopWidth, shadow: inner.boxShadow, sameBg: inner.backgroundColor === outer.backgroundColor }
+        }),
+      )
+      assert.equal(styles.length, kinds.length ** 2 * 2)
+      for (const [i, style] of styles.entries()) {
+        assert.equal(style.outer, '1px')
+        assert.equal(style.border, '1px')
+        assert.equal(style.sameBg, i % 2 === 1, JSON.stringify({ theme, i, style }))
+        if (i % 2 === 0) assert.equal(style.shadow, 'none')
+      }
     }
   })
   assert.deepEqual(failures, [])
@@ -247,71 +246,41 @@ test('delegated [data-kxed-copy] copies text, toggles copied state and announces
 })
 
 test('pinned table shows no floating shadow or inner vertical scrollbar when content fits, and enables shadow only on horizontal overflow', async () => {
-  const body = `
-    <div style="width: 900px">
-      <div id="fit-scroll" class="kxed-table-scroll" data-overflow="auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-on:resize.window="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end">
-        <table class="kxed-table" style="width: 100%">
-          <thead class="kxed-table-head">
-            <tr>
-              <th class="kxed-table-header-cell">商品</th>
-              <th class="kxed-table-header-cell">价格</th>
-              <th id="fit-end" class="kxed-table-header-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">操作</th>
-            </tr>
-          </thead>
-          <tbody class="kxed-table-body">
-            <tr class="kxed-table-row">
-              <td class="kxed-table-cell">手表</td>
-              <td class="kxed-table-cell">¥999.00</td>
-              <td class="kxed-table-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">编辑</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div style="width: 320px; margin-top: 24px">
-      <div id="wide-scroll" class="kxed-table-scroll" data-overflow="auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-on:resize.window="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end">
-        <table class="kxed-table" style="min-width: 720px">
-          <thead class="kxed-table-head">
-            <tr>
-              <th class="kxed-table-header-cell" style="width: 260px">商品</th>
-              <th class="kxed-table-header-cell" style="width: 260px">规格</th>
-              <th id="wide-end" class="kxed-table-header-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end" style="width: 120px">操作</th>
-            </tr>
-          </thead>
-          <tbody class="kxed-table-body">
-            <tr class="kxed-table-row">
-              <td class="kxed-table-cell">手表</td>
-              <td class="kxed-table-cell">46mm</td>
-              <td class="kxed-table-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">编辑</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>`
+  const widths = Array.from({ length: 12 }, (_, i) => [360 + i * 17, 360 + i * 17 + ((i % 3) - 1) * 40])
+  const body = widths
+    .map(
+      ([available, required]) => `<div style="width:${available}px">
+    <div class="kxed-table-scroll" data-overflow="auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-on:resize.window="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end">
+      <table class="kxed-table" style="min-width:${required}px;width:100%">
+        <thead class="kxed-table-head"><tr>
+          <th class="kxed-table-header-cell">商品</th>
+          <th class="kxed-table-header-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">操作</th>
+        </tr></thead>
+        <tbody class="kxed-table-body"><tr class="kxed-table-row">
+          <td class="kxed-table-cell">手表</td>
+          <td class="kxed-table-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">编辑</td>
+        </tr></tbody>
+      </table>
+    </div></div>`,
+    )
+    .join('')
   const failures = await within(body, async (page) => {
-    await page.waitForFunction(() => document.getElementById('wide-scroll').getAttribute('data-shadow-end') === 'true')
-    const state = await page.evaluate(() => {
-      const fitScroll = document.getElementById('fit-scroll')
-      const fitEnd = document.getElementById('fit-end')
-      const wideScroll = document.getElementById('wide-scroll')
-      const wideEnd = document.getElementById('wide-end')
-      return {
-        fitShadowStart: fitScroll.getAttribute('data-shadow-start'),
-        fitShadowEnd: fitScroll.getAttribute('data-shadow-end'),
-        fitOverflowY: getComputedStyle(fitScroll).overflowY,
-        fitHasVerticalScroll: fitScroll.scrollHeight > fitScroll.clientHeight,
-        fitEndBoxShadow: getComputedStyle(fitEnd, '::after').boxShadow,
-        wideShadowEnd: wideScroll.getAttribute('data-shadow-end'),
-        wideEndBoxShadow: getComputedStyle(wideEnd, '::after').boxShadow,
-      }
-    })
-    assert.equal(state.fitShadowStart, null)
-    assert.equal(state.fitShadowEnd, null)
-    assert.equal(state.fitOverflowY, 'clip')
-    assert.equal(state.fitHasVerticalScroll, false)
-    assert.equal(state.fitEndBoxShadow, 'none')
-    assert.equal(state.wideShadowEnd, 'true')
-    assert.notEqual(state.wideEndBoxShadow, 'none')
+    await page.waitForFunction(() => document.querySelector('.kxed-table-scroll[data-shadow-end="true"]'))
+    const states = await page.locator('.kxed-table-scroll').evaluateAll((scrolls) =>
+      scrolls.map((scroll) => ({
+        start: scroll.hasAttribute('data-shadow-start'),
+        end: scroll.getAttribute('data-shadow-end') === 'true',
+        shadow: getComputedStyle(scroll.querySelector('th[data-pin]'), '::after').boxShadow !== 'none',
+        overflow: getComputedStyle(scroll).overflowY,
+        vertical: scroll.scrollHeight > scroll.clientHeight,
+      })),
+    )
+    assert.equal(states.length, widths.length)
+    for (const [index, state] of states.entries()) {
+      const [available, required] = widths[index]
+      const clipped = required > available
+      assert.deepEqual(state, { start: false, end: clipped, shadow: clipped, overflow: 'clip', vertical: false }, String(widths[index]))
+    }
   })
   assert.deepEqual(failures, [])
 })

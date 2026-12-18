@@ -96,15 +96,12 @@ test('kxedAppSwitcher works under Alpine CSP: search auto-expands folders, clear
   })
 })
 
-const GRID = `
+const grid = (columns) => `
 <div id="switcher" x-data="kxedAppSwitcher()" x-on:click.outside="close()" x-on:keydown.escape="escape($event)" x-on:focusout="focusLeave($event)">
   <button id="trigger" type="button" aria-haspopup="dialog" x-ref="trigger" x-on:click="toggle()">Hub</button>
   <div id="panel" role="dialog" tabindex="-1" x-ref="panel" x-show="open" x-cloak x-on:keydown="panelKey($event)">
-    <div style="display:grid;grid-template-columns:repeat(2,8rem);gap:4px">
-      <a id="a1" class="kxed-fly-app-item" href="/a1" data-kxed-app-item="">A1</a>
-      <a id="a2" class="kxed-fly-app-item" href="/a2" data-kxed-app-item="">A2</a>
-      <a id="a3" class="kxed-fly-app-item" href="/a3" data-kxed-app-item="">A3</a>
-      <a id="a4" class="kxed-fly-app-item" href="/a4" data-kxed-app-item="">A4</a>
+    <div style="display:grid;grid-template-columns:repeat(${columns},8rem);gap:4px">
+      ${Array.from({ length: columns * 3 }, (_, i) => `<a id="a${i}" class="kxed-fly-app-item" href="/a${i}" data-kxed-app-item="">A${i}</a>`).join('')}
     </div>
   </div>
 </div>
@@ -112,23 +109,23 @@ const GRID = `
 `
 
 test('kxedAppSwitcher moves by grid cell with the arrow keys and closes when focus leaves the panel', async () => {
-  await withPage(GRID, async (page) => {
-    const active = () => page.evaluate(() => document.activeElement?.id)
-    await page.click('#trigger')
-    await reaches(page, '#panel', true)
-    await page.focus('#a1')
-    await page.keyboard.press('ArrowDown')
-    assert.equal(await active(), 'a3', '下方向键落到下一行同列，而不是右邻')
-    await page.keyboard.press('ArrowRight')
-    assert.equal(await active(), 'a4')
-    await page.keyboard.press('ArrowLeft')
-    assert.equal(await active(), 'a3')
-    await page.keyboard.press('ArrowUp')
-    assert.equal(await active(), 'a1')
-
-    await page.focus('#outside')
-    await reaches(page, '#panel', false)
-  })
+  for (const columns of [2, 3, 4]) {
+    await withPage(grid(columns), async (page) => {
+      await page.click('#trigger')
+      await reaches(page, '#panel', true)
+      for (let i = 0; i < columns * 3; i++) {
+        const last = columns * 3 - 1
+        const targets = { ArrowDown: i + columns > last ? 0 : i + columns, ArrowUp: i < columns ? last : i - columns, ArrowRight: Math.min(last, i + 1), ArrowLeft: Math.max(0, i - 1) }
+        for (const [key, target] of Object.entries(targets)) {
+          await page.focus(`#a${i}`)
+          await page.keyboard.press(key)
+          assert.equal(await page.evaluate(() => document.activeElement?.id), `a${target}`, JSON.stringify({ columns, i, key }))
+        }
+      }
+      await page.focus('#outside')
+      await reaches(page, '#panel', false)
+    })
+  }
 })
 
 test('kxedAppSwitcher flips left and right arrows in rtl', async () => {
