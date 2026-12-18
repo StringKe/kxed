@@ -97,8 +97,26 @@ function hideBroken(event: Event) {
   if (target instanceof HTMLElement && target.hasAttribute(HIDE_BROKEN)) target.style.display = 'none'
 }
 
-// 首屏与 morph 之后补两件属性做不到的事：runtime 加载前已经失败的图片不会再派发 error，indeterminate 只是 DOM 属性没有对应的 HTML 属性，morph 同步不到它。
+const revealed = new WeakSet<HTMLElement>()
+
+function revealResult(card: HTMLElement) {
+  if (revealed.has(card)) return
+  revealed.add(card)
+  const show = () =>
+    requestAnimationFrame(() => {
+      if (!card.isConnected || !card.getClientRects().length) return
+      const rect = card.getBoundingClientRect()
+      const top = document.querySelector('.kxed-panel-topbar')?.getBoundingClientRect().bottom ?? 0
+      if (rect.top < top || rect.bottom > window.innerHeight) {
+        card.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      }
+    })
+  show()
+  new MutationObserver(show).observe(card, { subtree: true, attributeFilter: ['data-livecell-copy'] })
+}
+
 function settle(scope: ParentNode) {
+  scope.querySelectorAll<HTMLElement>('[data-kxed-secret-reveal="once"]').forEach(revealResult)
   scope.querySelectorAll<HTMLImageElement>(`img[${HIDE_BROKEN}]`).forEach((image) => {
     if (image.complete && image.naturalWidth === 0 && image.getAttribute('src')) image.style.display = 'none'
   })
