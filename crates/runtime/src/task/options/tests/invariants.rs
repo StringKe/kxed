@@ -5,9 +5,22 @@ use std::time::Duration;
 /// 叠加抖动也采用饱和加法而不 panic。
 #[test]
 fn inv30_unvalidated_fixed_duration_max_delay_saturates_without_panic() {
-    let policy = RetryPolicy::fixed(2, Duration::MAX);
-    let delay = policy.delay(TaskId::from_bytes([1; 16]), 1);
-    assert_eq!(delay, Duration::MAX);
+    for seed in [0, 1, 63, 127, 255] {
+        let id = TaskId::from_bytes([seed; 16]);
+        for attempt in [0, 1, 2, 16, 64, u32::MAX] {
+            for base in [
+                Duration::ZERO,
+                MAX_RETRY_BACKOFF,
+                Duration::MAX - Duration::from_secs(1),
+                Duration::MAX,
+            ] {
+                let fixed = RetryPolicy::fixed(2, base).delay(id, attempt);
+                let steps = RetryPolicy::steps(2, &[base]).delay(id, attempt);
+                assert_eq!(fixed, steps);
+                assert!((base..=base.saturating_add(base / 4)).contains(&fixed));
+            }
+        }
+    }
 }
 
 /// INV-30 有界验证：在通过提交校验的退避范围 `backoff <= MAX_RETRY_BACKOFF` 内，
