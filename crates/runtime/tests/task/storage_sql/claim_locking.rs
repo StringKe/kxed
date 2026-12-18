@@ -1,5 +1,5 @@
 use super::service_support::{EVENT_LIMIT, UNTESTED_LEASE};
-use super::support::{admission, claim, DatabaseFixture};
+use super::support::{admission, claim, connect, DatabaseFixture};
 use kxed_runtime::task::storage::{StoredTask, TaskStore};
 use kxed_runtime::task::TaskStatus;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -57,7 +57,8 @@ async fn a_claim_skips_candidate_rows_locked_by_another_transaction() {
     for _ in 0..3 {
         free.insert(fixture.store.admit(admission()).await.unwrap());
     }
-    let blocker = fixture.database.begin().await.unwrap();
+    let locker = connect(&fixture.url).await;
+    let blocker = locker.begin().await.unwrap();
     let lock = Query::select()
         .column("id")
         .from("kxed_task_records")
@@ -67,7 +68,9 @@ async fn a_claim_skips_candidate_rows_locked_by_another_transaction() {
         .to_owned();
     assert!(blocker.query_one(&lock).await.unwrap().is_some());
     let claimer = fixture.reconnect().await;
-    let claimed = tokio::time::timeout(EVENT_LIMIT, claimer.claim(claim(2)))
+    let mut request = claim(2);
+    request.lease_for = UNTESTED_LEASE;
+    let claimed = tokio::time::timeout(EVENT_LIMIT, claimer.claim(request))
         .await
         .expect("claim waited for a candidate row locked elsewhere")
         .unwrap();
@@ -98,12 +101,9 @@ async fn a_claim_reaches_free_candidates_behind_a_long_run_of_locked_rows() {
     // 与领取者相同：MySQL REPEATABLE READ 的 IN 范围加锁会连带锁住其后的空闲行。
     let isolation = (fixture.database.get_database_backend() == DbBackend::MySql)
         .then_some(IsolationLevel::ReadCommitted);
+    let locker = connect(&fixture.url).await;
     #[allow(clippy::disallowed_methods)]
-    let blocker = fixture
-        .database
-        .begin_with_config(isolation, None)
-        .await
-        .unwrap();
+    let blocker = locker.begin_with_config(isolation, None).await.unwrap();
     let lock = Query::select()
         .column("id")
         .from("kxed_task_records")
@@ -115,6 +115,7 @@ async fn a_claim_reaches_free_candidates_behind_a_long_run_of_locked_rows() {
     let claimer = fixture.reconnect().await;
     let mut request = claim(2);
     request.limit = 1;
+    request.lease_for = UNTESTED_LEASE;
     let mut claimed = Vec::new();
     for _ in 0..3 {
         let batch = tokio::time::timeout(EVENT_LIMIT, claimer.claim(request.clone()))
