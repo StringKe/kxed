@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { createRpcClient, fetchTransport, isRpcError } from '../src/runtime.ts'
+import { sseFrames } from '../src/shared.ts'
 import { collect, fast, json, rawSse, server, sse } from './http.ts'
 
 const done = 'event: done\ndata: {"kind":"done"}\n\n'
@@ -91,3 +92,16 @@ test('fetch SSE overwrites Last-Event-ID case-insensitively across call and tran
     )
   }
 })
+
+for (const inline of ['', ',"seq":42'])
+  test(`SSE preserves epoch and UTF-8 at every byte split (inline=${inline})`, async () => {
+    for (const ending of ['\n', '\r\n', '\r']) {
+      const wire = ['id: new:42', 'data: {"kind":"item",', `data: "payload":"更新"${inline}}`, '', ''].join(ending)
+      const bytes = new TextEncoder().encode(wire)
+      for (let split = 0; split <= bytes.length; split++) {
+        const response = rawSse([bytes.slice(0, split), new Uint8Array(), bytes.slice(split)])
+        const frames = await collect(sseFrames(response))
+        assert.deepEqual(frames, [{ kind: 'item', payload: '更新', seq: 42, epoch: 'new' }], JSON.stringify([ending, split]))
+      }
+    }
+  })
