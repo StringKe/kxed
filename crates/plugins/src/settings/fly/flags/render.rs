@@ -1,4 +1,4 @@
-//! 功能开关管理页的 SDUI 渲染：按分类分组的卡片列表，开关、放量与生效态和范围覆写入口见 `row`。
+//! 功能开关管理页的 SDUI 渲染：按分类分组的卡片列表，每个开关的子卡片、生效态和范围覆写入口见 `row`。
 
 use super::row::render_feature;
 use super::{FeatureSummary, FeaturesPage};

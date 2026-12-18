@@ -125,10 +125,13 @@ fn code_entries_keep_whitespace_and_still_escape_the_record() {
     );
 
     assert!(html.contains(concat!(
+        "<span class=\"kxed-infolist-code-language\">html</span>",
         "<pre class=\"kxed-infolist-code\" tabindex=\"0\" data-language=\"html\">",
         "<code>&lt;script&gt;\n  alert(1)</code></pre>"
     )));
     assert!(!html.contains("<script>"));
+    // 复制键缺省开启，空值不出复制键。
+    assert_eq!(html.matches("data-kxed-copy-button").count(), 1);
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));
 }
 

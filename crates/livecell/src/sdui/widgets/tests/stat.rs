@@ -46,7 +46,10 @@ fn a_drill_down_url_links_the_label_and_unsafe_urls_stay_plain_text() {
     assert!(linked.contains("<span class=\"kxed-stat-label\"><a class=\"kxed-stat-link\""));
     assert!(linked.contains("href=\"/orders?status=open\""));
     assert!(linked.contains("data-livecell-navigate"));
-    assert!(linked.contains(">Orders</a></span>"));
+    // 下钻箭头是链接后面的装饰图标，不进链接的可访问名。
+    assert!(
+        linked.contains(">Orders</a><span class=\"kxed-stat-link-icon\" aria-hidden=\"true\"><svg")
+    );
     assert!(rejected.contains("<span class=\"kxed-stat-label\">Orders</span>"));
     assert!(!rejected.contains("javascript:"));
 }

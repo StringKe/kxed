@@ -121,17 +121,18 @@
 .kxed-widget-updated { margin-inline-start: auto; font-size: var(--kxed-font-size-xs); line-height: var(--kxed-line-height-xs); }
 .kxed-widget[data-kxed-stale] .kxed-widget-updated { color: var(--kxed-warning-text); }
 :is(.kxed-widget:has(> .kxed-widget-body > .kxed-stat-grid), .kxed-widget[data-kxed-bare]) > .kxed-widget-footer { margin-inline: 0; border-top: 0; padding: 0; }
-/* bare 外壳不画框，body 里的表格自己收进带圆角的纸面外框，与列表页独立表格同一套边、角与底色；首尾单元格补内圆角防直角底色刺出。 */
-.kxed-widget[data-kxed-bare] > .kxed-widget-body .kxed-table-wrap > .kxed-table-scroll {
+/* 区块里的表格不论外壳画不画框，都自己收进带圆角的纸面外框，与列表页独立表格同一套边、角与底色；首尾单元格补内圆角防直角底色刺出。 */
+.kxed-widget > .kxed-widget-body .kxed-table-wrap > .kxed-table-scroll,
+.kxed-widget > .kxed-widget-body .kxed-table-widget-scroll {
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
-  background: var(--kxed-surface);
+  background-color: var(--kxed-surface);
 }
-.kxed-widget[data-kxed-bare] > .kxed-widget-body .kxed-table-scroll > .kxed-table { border-radius: var(--kxed-radius-md); }
-.kxed-widget[data-kxed-bare] > .kxed-widget-body .kxed-table > .kxed-table-head > tr:first-child > :first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); }
-.kxed-widget[data-kxed-bare] > .kxed-widget-body .kxed-table > .kxed-table-head > tr:first-child > :last-child { border-start-end-radius: calc(var(--kxed-radius-md) - 1px); }
-.kxed-widget[data-kxed-bare] > .kxed-widget-body .kxed-table > :is(tbody:last-child, tfoot) > tr:last-child > :first-child { border-end-start-radius: calc(var(--kxed-radius-md) - 1px); }
-.kxed-widget[data-kxed-bare] > .kxed-widget-body .kxed-table > :is(tbody:last-child, tfoot) > tr:last-child > :last-child { border-end-end-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-widget > .kxed-widget-body .kxed-table-scroll > .kxed-table { border-radius: var(--kxed-radius-md); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child > :first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child > :last-child { border-start-end-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child > :first-child { border-end-start-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child > :last-child { border-end-end-radius: calc(var(--kxed-radius-md) - 1px); }
 .kxed-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--kxed-space-4); }
 
 /* 6 张 KPI 卡片在桌面端均衡呈 3×2，避免 1440px 下出现 5+1 落单尾行。 */

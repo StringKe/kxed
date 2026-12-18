@@ -293,32 +293,3 @@ fn content_width_marks_inner_container_and_preserves_non_full_tiers() {
         );
     }
 }
-
-#[test]
-fn full_width_css_unlocks_form_pages_and_supports_explicit_narrow_override() {
-    let css = crate::page::STYLE_CSS;
-    assert!(
-        css.contains(
-            ".kxed-panel-content-inner[data-kxed-content-width=\"full\"] .kxed-resource-page:has(.kxed-resource-form)"
-        ),
-        "full width rule for form page missing"
-    );
-    assert!(
-        css.contains("max-inline-size: none;") && css.contains("margin-inline: 0;"),
-        "full width reset declarations missing"
-    );
-    assert!(
-        css.contains("data-kxed-form-width=\"narrow\""),
-        "explicit narrow override selector missing"
-    );
-    let pat_css = include_str!("../../../../../assets/api-tokens.css");
-    assert!(
-        pat_css
-            .contains(".kxed-panel-content-inner[data-kxed-content-width=\"full\"] .kxed-fly-pat"),
-        "full width rule for api-tokens page missing"
-    );
-    assert!(
-        pat_css.contains("data-kxed-form-width=\"narrow\""),
-        "narrow override rule for api-tokens page missing"
-    );
-}

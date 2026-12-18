@@ -158,6 +158,14 @@ fn image_upload_defaults_mime_whitelist_local_preview_hints_and_url_echo() {
     assert!(html.contains("kxed-upload-local-previews"), "{html}");
     assert!(html.contains("removePreview(item.id)"), "{html}");
     assert!(html.contains("kxed-image-upload-hints"), "{html}");
+    // 图标、file input 与尺寸提示同在虚线拖放区里。
+    let zone = html
+        .find("<div class=\"kxed-file-dropzone\"><span class=\"kxed-file-dropzone-icon\"")
+        .expect("dropzone");
+    let input = html.find("type=\"file\"").expect("file input");
+    let hints = html.find("kxed-image-upload-hints").expect("hints");
+    let progress = html.find("kxed-upload-status").unwrap_or(html.len());
+    assert!(zone < input && input < hints && hints < progress, "{html}");
     assert!(html.contains("16:9"), "{html}");
     assert!(html.contains("1200 × 675 px"), "{html}");
     assert!(html.contains("src=\"/media/cover.webp\""), "{html}");

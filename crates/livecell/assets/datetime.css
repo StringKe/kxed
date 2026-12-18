@@ -269,8 +269,11 @@ button.kxed-calendar-title:hover,
   font-variant-numeric: tabular-nums;
 }
 
+/* 「至」是连接词，不是取值：常规字重、占位色，两端日期才是读者要看的。 */
 .kxed-date-range-separator {
   padding: 0 var(--kxed-space-1);
+  color: var(--kxed-placeholder);
+  font-weight: var(--kxed-font-weight-regular);
 }
 
 .kxed-query-filter .kxed-date-range-separator {

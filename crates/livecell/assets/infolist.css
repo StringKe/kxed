@@ -70,25 +70,57 @@
   flex: none;
 }
 
-/* 复制键比一行值高：负外边距让它不撑高这一行，值文字与无复制键的行落在同一位置。 */
+/* 复制键比一行值高：负外边距抵到正好一行高，键的中线与值首行文字的中线重合，也不撑高这一行。图标比正文小，12px。 */
 .kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-action-tooltip {
-  margin-block: calc((var(--kxed-control-height-compact-sm) - var(--kxed-icon-button-md)) / 2);
+  margin-block: calc((1lh - var(--kxed-icon-button-md)) / 2);
 }
 
-/* 代码块条目横跨两列，JSON 不被挤进右半。 */
-.kxed-infolist-entry:has(> .kxed-infolist-entry-value > .kxed-infolist-code) {
+.kxed-infolist-entry-value > .kxed-action-tooltip > [data-kxed-copy-button] > .kxed-button-section > svg {
+  width: var(--kxed-icon-size-xs);
+  height: var(--kxed-icon-size-xs);
+}
+
+/* 代码块与 JSON 块条目横跨两列，不被挤进右半。 */
+.kxed-infolist-entry:has(> .kxed-infolist-entry-value > :is(.kxed-infolist-code, .kxed-json)) {
   grid-column: 1 / -1;
 }
 
-.kxed-infolist-entry-value:has(> .kxed-infolist-code) {
+.kxed-infolist-entry-value:has(> :is(.kxed-infolist-code, .kxed-json)) {
   position: relative;
   display: block;
 }
 
-.kxed-infolist-entry-value:has(> .kxed-infolist-code) > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
+/* 顶行：左端语言标签，右端复制键，两者都悬浮在块内，块的上内边距给这一行留高。 */
+.kxed-infolist-entry-value:has(> :is(.kxed-infolist-code, .kxed-json)) > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
   position: absolute;
   top: var(--kxed-space-2);
   inset-inline-end: var(--kxed-space-2);
+}
+
+.kxed-infolist-code-language {
+  position: absolute;
+  top: var(--kxed-space-2);
+  inset-inline-start: calc(var(--kxed-space-3) + 1px);
+  display: flex;
+  align-items: center;
+  height: var(--kxed-icon-button-md);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-infolist-code-language + :is(.kxed-infolist-code, .kxed-json) {
+  padding-block-start: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-space-2));
+}
+
+/* JSON 树在详情里与代码块同一张纸面；行尾的路径复制键仍靠右，右内边距沿用 json-view.css 给它留的位置。 */
+.kxed-infolist-entry-value > .kxed-json {
+  inline-size: 100%;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding-block-end: var(--kxed-space-2);
+  padding-inline-start: var(--kxed-space-3);
+  background: var(--kxed-code-bg);
 }
 
 .kxed-infolist-entry-helper {
@@ -190,7 +222,8 @@
   width: 100%;
   margin: 0;
   overflow-x: auto;
-  border-radius: var(--kxed-radius);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-2) var(--kxed-space-3);
   background: var(--kxed-code-bg);
   font-family: var(--kxed-font-mono);

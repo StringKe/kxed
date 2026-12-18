@@ -23,7 +23,7 @@ async function within(body, viewport, run) {
   }
 }
 
-const stat = (id, label, linked) => `<div class="kxed-stat" id="${id}"><span class="kxed-stat-label">${linked ? `<a class="kxed-stat-link" href="#${id}-hit">${label}</a>` : label}</span><div class="kxed-stat-value">42</div></div>`
+const stat = (id, label, linked) => `<div class="kxed-stat" id="${id}"><span class="kxed-stat-label">${linked ? `<a class="kxed-stat-link" href="#${id}-hit">${label}</a><span class="kxed-stat-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"></svg></span>` : label}</span><div class="kxed-stat-value">42</div></div>`
 const grid = `<div class="kxed-stat-grid">${stat('plain', 'Plain', false)}${stat('linked', 'Linked', true)}</div>`
 
 test('带链接的统计卡点卡片角落也能跳转，箭头不占用热区', async () => {
@@ -31,12 +31,15 @@ test('带链接的统计卡点卡片角落也能跳转，箭头不占用热区',
     const card = await page.locator('#linked').evaluate((el) => el.getBoundingClientRect().toJSON())
     await page.mouse.click(card.right - 4, card.bottom - 4)
     assert.equal(await page.evaluate(() => location.hash), '#linked-hit')
-    const arrow = await page.locator('#linked .kxed-stat-label').evaluate((el) => {
-      const style = getComputedStyle(el, '::after')
-      return { mask: style.maskImage || style.webkitMaskImage, position: style.position }
+    // 箭头跟在标签文字右侧同一行，不脱离文档流去盖住卡片热区。
+    const arrow = await page.evaluate(() => {
+      const icon = document.querySelector('#linked .kxed-stat-link-icon')
+      const link = document.querySelector('#linked .kxed-stat-link').getBoundingClientRect()
+      const box = icon.getBoundingClientRect()
+      return { position: getComputedStyle(icon).position, after: box.left >= link.right - 0.5, sameLine: box.top < link.bottom && box.bottom > link.top, width: box.width }
     })
-    assert.match(arrow.mask, /svg/)
     assert.notEqual(arrow.position, 'absolute')
+    assert.ok(arrow.after && arrow.sameLine && arrow.width > 0, JSON.stringify(arrow))
     const hotspot = await page.locator('#linked .kxed-stat-link').evaluate((el) => getComputedStyle(el, '::after').position)
     assert.equal(hotspot, 'absolute')
   })
@@ -60,7 +63,7 @@ test('4 张统计卡在宽内容区均分整行，右侧不留空轨道', async 
   })
 })
 
-test('bare 外壳不画边框、背景与标题分隔线，标题在 body 上方', async () => {
+test('bare 外壳不画边框与背景；两种外壳的标题下都没有分隔线，表格都自带圆角外框', async () => {
   const widget = (bare) =>
     `<section class="kxed-widget"${bare ? ' data-kxed-bare="true"' : ''}><div class="kxed-widget-header"><h2 class="kxed-widget-heading">矩阵</h2></div><div class="kxed-widget-body"><div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table"><tbody><tr><td>x</td></tr></tbody></table></div></div></div></section>`
   await within(`${widget(true)}${widget(false)}`, { width: 1200, height: 800 }, async (page) => {
@@ -74,7 +77,9 @@ test('bare 外壳不画边框、背景与标题分隔线，标题在 body 上方
     )
     assert.deepEqual(bare, { border: '0px', padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px', table: '1px', radius: true })
     assert.notEqual(framed.border, '0px')
-    assert.notEqual(framed.divider, '0px')
+    assert.equal(framed.divider, '0px')
+    assert.equal(framed.table, '1px')
+    assert.ok(framed.radius)
   })
 })
 

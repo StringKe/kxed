@@ -1,4 +1,4 @@
-//! 功能开关页的单个开关：左侧开关、右侧名称与说明，下方是放量与生效态行与范围覆写展开区。
+//! 功能开关页的单个开关：一张子卡片，上部左侧开关、右侧名称与说明，底栏左侧是生效态徽标与说明、右侧是范围覆写与恢复默认键，展开区在最下。
 
 use super::render::{messages, text};
 use super::scopes::render_expanded_row;
@@ -98,7 +98,6 @@ fn render_rollout<'a>(
     has_scope: bool,
     is_expanded: bool,
 ) -> impl View + 'a {
-    let heading = text(&ctx, "features-status-label");
     let (badge, note) = match item.global {
         Some(true) => (
             Badge::make(text(&ctx, "features-global-enabled")).color(Color::Info),
@@ -138,7 +137,6 @@ fn render_rollout<'a>(
     );
     kxed_view::view! {
         <div class="kxed-features-rollout">
-            <span class="kxed-features-rollout-label">{heading.as_str()}</span>
             {badge}
             <span class="kxed-features-rollout-note">{note.as_str()}</span>
             {scope_toggle}

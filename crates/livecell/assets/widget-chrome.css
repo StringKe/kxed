@@ -31,25 +31,25 @@
   color: var(--kxed-primary-text);
 }
 
-/* 可点的指标在标签后带一个 Lucide chevron-right，数字可以点这件事一眼可见。箭头挂在标签上而不是链接上，链接的 ::after 留给整卡热区。 */
-.kxed-stat-label:has(> .kxed-stat-link)::after {
-  content: "";
-  display: inline-block;
+/* 可点的指标在标签后带一个箭头，数字可以点这件事一眼可见；悬停时随标签换成链接色。 */
+.kxed-stat-link-icon {
+  display: inline-flex;
   vertical-align: middle;
+  margin-inline-start: var(--kxed-space-1);
+  color: var(--kxed-muted);
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-stat-link-icon > svg {
   width: var(--kxed-icon-size-sm);
   height: var(--kxed-icon-size-sm);
-  margin-inline-start: var(--kxed-space-1);
-  background: var(--kxed-muted);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-stat:hover > .kxed-stat-label:has(> .kxed-stat-link)::after {
-  background: currentcolor;
+.kxed-stat:hover > .kxed-stat-label > .kxed-stat-link-icon {
+  color: var(--kxed-primary-text);
 }
 
-[dir="rtl"] .kxed-stat-label:has(> .kxed-stat-link)::after {
+[dir="rtl"] .kxed-stat-link-icon {
   transform: scaleX(-1);
 }
 
@@ -87,14 +87,6 @@
   font-size: var(--kxed-font-size-sm);
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-sm);
-}
-
-/* 卡片头只有一套：Widget 的标题行与 Card 的头部同样通栏、底边一条分隔线，负外边距抵掉 Widget 自身的内边距。指标卡组的外壳没有外框，不画分隔线。 */
-.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]) > .kxed-widget-header {
-  margin-inline: calc(-1 * var(--kxed-space-4));
-  margin-block-start: calc(-1 * var(--kxed-space-4));
-  border-block-end: 1px solid var(--kxed-divider);
-  padding: var(--kxed-space-3) var(--kxed-space-4);
 }
 
 /* 标题行宽度不够时 extra 整体换到标题下方，标题不被挤成竖排；描述总在最后独占一行。 */

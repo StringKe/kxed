@@ -11,7 +11,6 @@ features-global-enabled = 强制开启
 features-global-disabled = 强制关闭
 features-reset-global = 恢复默认放量
 features-reset-confirm = 立即生效，确认恢复默认放量？
-features-status-label = 放量与生效态
 features-category-other = 其他
 features-scope-manage = 范围覆写 ({ $count })
 features-scope-overrides = 范围覆写

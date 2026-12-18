@@ -1,4 +1,4 @@
-/* 功能开关分组卡片：每个分类一张卡片，开关在左、名称与说明在右，下方是放量与生效态行和范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
+/* 功能开关分组卡片：每个分类一张卡片，每个开关一张子卡片，开关在左、名称与说明在右，底栏是生效态与操作，最下是范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
 
 .kxed-features-groups {
   display: grid;
@@ -24,12 +24,16 @@
 
 .kxed-features-list {
   display: grid;
-  gap: var(--kxed-space-5);
+  gap: var(--kxed-space-3);
 }
 
+/* 每个开关是分组卡片里的一张描边子卡片。 */
 .kxed-features-item {
   display: grid;
   gap: var(--kxed-space-4);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
 }
 
 .kxed-features-main {
@@ -149,14 +153,6 @@
   padding-top: var(--kxed-space-4);
 }
 
-.kxed-features-rollout-label {
-  flex: none;
-  inline-size: 6rem;
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
-}
-
 .kxed-features-rollout-note {
   flex: 1;
   min-inline-size: 0;
@@ -252,10 +248,8 @@
     padding: var(--kxed-space-4);
   }
 
-  .kxed-features-rollout-label,
   .kxed-features-rollout-note {
     flex: 1 1 100%;
-    inline-size: auto;
   }
 
   .kxed-features-scope-form {

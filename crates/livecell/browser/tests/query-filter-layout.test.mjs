@@ -72,13 +72,16 @@ test('the action buttons keep one row and one size when the form expands', async
   })
 })
 
-test('few filters keep the action buttons next to the last field', async () => {
+test('few filters keep fixed-width fields on the left and the action buttons on the right edge', async () => {
   await within(form('data-columns="2" data-fit="" data-kxed-expanded="false"', ['A', 'B']), async (page) => {
-    const gap = await page.evaluate(() => {
-      const fields = document.querySelector('.kxed-query-filter-fields').getBoundingClientRect()
+    const m = await page.evaluate(() => {
+      const main = document.querySelector('.kxed-query-filter-main')
+      const pad = parseFloat(getComputedStyle(main).paddingRight)
+      const cells = [...document.querySelectorAll('.kxed-query-filter-cell')].map((el) => el.getBoundingClientRect().width)
       const actions = document.getElementById('actions').getBoundingClientRect()
-      return actions.left - fields.right
+      return { cells, rightGap: main.getBoundingClientRect().right - pad - actions.right, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) }
     })
-    assert.ok(gap < 48, `actions drifted ${gap}px away from the fields`)
+    for (const width of m.cells) assert.ok(width <= 20 * m.rem + 0.5, `field stretched to ${width}px`)
+    assert.ok(Math.abs(m.rightGap) <= 1, `actions sit ${m.rightGap}px away from the right edge`)
   })
 })

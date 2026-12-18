@@ -147,15 +147,6 @@ async fn layout_switches_reach_the_shell_and_tabs_are_scoped_to_the_panel() {
     assert!(html.contains("data-kxed-header=\"static\""), "{html}");
     assert!(html.contains("data-kxed-content=\"full\""), "{html}");
     assert!(html.contains("data-kxed-content-width=\"full\""), "{html}");
-    assert!(!html.contains("data-kxed-form-width"), "{html}");
-    let narrow = Layout::side()
-        .width(crate::sdui::ContentWidth::Full)
-        .narrow_forms();
-    let narrow_html = self::html(&grouped(Some(narrow)), "/admin/notes/1").await;
-    assert!(
-        narrow_html.contains("data-kxed-content-width=\"full\" data-kxed-form-width=\"narrow\""),
-        "{narrow_html}"
-    );
     assert!(
         html.contains("data-kxed-tabs-key=\"kxed-tabs:admin\""),
         "{html}"

@@ -20,6 +20,11 @@
   white-space: nowrap;
 }
 
+/* 选中的是空值项（筛选的「全部」）时文字是占位，与输入框 ::placeholder 同色；服务端渲染与前端选中都维护 aria-selected，不必另设状态。 */
+.kxed-select-panel:has(> .kxed-select-dropdown [role="option"][data-kxed-value=""][aria-selected="true"]) > .kxed-select-trigger > .kxed-select-trigger-text {
+  color: var(--kxed-placeholder);
+}
+
 /* 多选照 Mantine multiline：至少一个档位高，换行后随内容长，上下内边距取多行档。 */
 .kxed-select-trigger:has(> .kxed-select-tags) {
   height: auto;

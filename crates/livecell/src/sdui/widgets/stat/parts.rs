@@ -6,7 +6,7 @@ use crate::sdui::widgets::display_style;
 use crate::sdui::{push_style, RenderSink};
 
 impl Stat {
-    /// 标签文字是下钻链接的可访问名，CSS 再把链接的点击区铺满卡片。
+    /// 标签文字是下钻链接的可访问名，CSS 再把链接的点击区铺满卡片；箭头放在链接外，链接的伪元素留给整卡热区。
     pub(super) fn write_label(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let label = self.label.get(ctx);
         let url = self.url.as_ref().map(|url| url.get(ctx));
@@ -17,6 +17,7 @@ impl Stat {
         };
         sink.render(crate::view! {
             <a class="kxed-stat-link" href={&url} data-livecell-navigate="">{&label}</a>
+            <span class="kxed-stat-link-icon" aria-hidden="true">{crate::sdui::icons::arrow_right()}</span>
         });
     }
 

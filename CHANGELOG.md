@@ -367,9 +367,6 @@
   - 回调写回的依赖字段在当前操作结束后立即落入 `field_store` 供同消息后续操作读取，断线重连（remount）保留最新值且不重放旧变化，页面卸载、换表单或 `clear_watchers()` 立即释放旧回调。
   - 用法示例：构造时 `.on_change("game", |_, form| { form.clear("match_id"); })` 或在 `event()` 中 `self.form.apply_with(&event, ctx, |change, form| { if change.field() == "game" { form.clear("match_id"); self.results.clear(); } })`。
 
-- **`Layout::narrow_forms()`（`kxed-livecell`：`fly::panel`；sdui `PanelLayout` / `AppLayout` / `PageLayout` 同名）**。
-  - `ContentWidth::Full` 下表单页缺省铺满内容区；开了它内容区写 `data-kxed-form-width="narrow"`，新建、编辑等表单页回到居中窄列，其余页面照样铺满。
-
 - **`Alert::message(kind, text)`（`kxed-livecell`：`sdui::feedback`）**。只有一段说明、没有标题的提示：不出标题行，文字常规字重、正文色，对应 Mantine 只写 children 的 Alert。`Alert::info(..)` 等写法不变，文字仍是加粗、语义色的标题。
 
 - **`DashboardContract::columns()`（`kxed-livecell`：`fly::dashboard`）**。缺省 `None`，卡片栅格仍按最小宽度自动排布；返回列数时宽屏（64rem 起）固定为该列数，平板 2 列、手机 1 列。
@@ -644,6 +641,21 @@
 - **详情页头按钮改描边，内置删除总在「More」里（`kxed-livecell`：`fly`、`sdui::menu`）**。
   - 详情页的「编辑」从实心主色改为描边（`Variant::Default`）。内置删除不再平铺在页头，固定收进「More」菜单的分隔线之后，页头没有其他动作时也如此，与行内 `fold_delete` 一致。
   - 菜单里 `Color::Warning` 的项（如暂停、停用）显示橙色，此前只有 `Color::Danger` 上色。
+
+- **Fly 表单页铺满内容区，删除表单限宽（`kxed-livecell`：`fly`、`sdui::panel`）**。新建、编辑、设置、转移等表单页和 API Token 页不再限宽 `56rem` 居中，与列表、详情同宽，不论 `ContentWidth` 取哪一档。删除 CSS 变量 `--kxed-fly-form-width` 与 `Layout::narrow_forms()`（含 sdui `PanelLayout` / `AppLayout` / `PageLayout` 同名方法），调用方删掉这个调用即可。
+- **区块标题加大、去掉分隔线，区块里的表格自带外框（`kxed-livecell`：`sdui::widgets`、`fly`）**。Widget 标题改为 16px、600 字重，标题下不再画通栏分隔线。区块、`Section` 和详情里的表格，以及 `TableWidget`，都带 1px 圆角外框和浅色表头，此前只有列表页独立表格和 `bare()` 区块里的表格有外框。
+- **详情代码块与 JSON 块加边框、语言标签与复制键（`kxed-livecell`：`sdui::infolist`、`sdui::json_view`）**。`CodeEntry` 与 `JsonEntry` 画在 1px 描边圆角纸面里，顶行左端显示语言（`CodeEntry::syntax(..)` 的值，JSON 固定为 `JSON`），右端是整块复制键。两者的复制键改为缺省开启，不要时写 `copyable_if(false)`。
+- **下拉框箭头改为单个向下箭头，空值显示成占位色（`kxed-livecell`：`sdui::fields`、`sdui::table`）**。`Select`、`TreeSelect`、筛选下拉与每页条数下拉的右侧箭头由上下双箭头改为 Lucide `chevron-down`。筛选下拉选中空值项（「全部」）时文字用占位色。
+- **文件上传改为虚线拖放框（`kxed-livecell`：`sdui::fields`）**。`FileUpload` 与图片上传的选择区画成虚线框，里面依次是上传图标、浏览器的文件状态文字与图片尺寸提示，原生「选择文件」按钮隐藏，点击与拖放仍落在 file input 上。
+- **详情复制键缩小并与首行文字对齐（`kxed-livecell`：`sdui::infolist`）**。条目复制图标改为 12px，键的中线与值首行文字的中线重合。
+- **功能开关页每项改为子卡片（`kxed-plugins`：`settings`）**。每个开关画成描边子卡片，底栏左侧是生效态徽标与说明，右侧是范围覆写与「恢复默认放量」。删除「放量与生效态」标签及其文案键 `features-status-label`。
+- **行内「更多」改为描边下拉键，操作列显示表头（`kxed-livecell`：`fly::resource`、`sdui::table`）**。行内「More」从 subtle 灰色文字键改为 default 变体的描边小键，箭头小一档、取占位灰。操作列表头不再只对读屏可见，直接显示 `row_actions_label`（缺省「操作」）。
+- **行内状态下拉显示药丸底色（`kxed-livecell`：`sdui::table`）**。`ActionSelectColumn` 的触发键由 subtle 改为 light 变体，与只读降级徽章同形。
+- **表单底栏不再吸底（`kxed-livecell`：`sdui`、`fly`）**。新建、编辑页与分步表单的提交区跟在表单末尾，上方一条分隔线，长表单里不再盖住最后几个字段。
+- **`NumberInput::without_controls()` 与日期范围连接词改色（`kxed-livecell`：`sdui::fields`）**。新增 `without_controls()` 去掉加减键，同 Mantine `hideControls`，缺省仍显示。日期范围的「至」改为常规字重与占位色。
+- **分页禁用键保留白底与描边（`kxed-livecell`：`sdui::pagination`）**。上一页、下一页禁用时只把不透明度降到 0.4，不再换成灰底。
+- **筛选栏字段不足一行时按钮靠右（`kxed-livecell`：`sdui::table`）**。字段保持 20rem 定宽靠左，查询、重置按钮留在右侧，不再紧跟最后一个字段。
+- **统计卡下钻箭头改为向右箭头，文字链可带图标（`kxed-livecell`：`sdui::widgets`、`sdui::actions`）**。可点的 `Stat` 标签后的 `>` 换成 Lucide `arrow-right`。文字链 `Link` 的 `.icon(..)` 图标比正文小一档、与文字同行居中。
 
 - **Fly 审计日志列表与详情重排（`kxed-livecell`：`fly::ops`；`kxed-plugins`：审计存储）**。
   - 列表默认列改为：记录时间（精确到秒）、类型徽章、对象 / 记录标识（上行记录显示名，下行对象类型）、动作徽章、操作者与「查看」；租户列默认收起，可在列设置里勾选。

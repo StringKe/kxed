@@ -227,6 +227,18 @@
   text-decoration: underline;
 }
 
+/* 带图标的文字链（区块右上角「查看全部」加箭头）：图标与文字同一行居中，图标比正文小一档。 */
+.kxed-link:has(> .kxed-button-section) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-link > .kxed-button-section > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+}
+
 /* 相邻按钮成组，几何同 Mantine Button.Group 与 ActionIcon.Group：间距为 0，首尾只留外侧圆角，中间直角，相邻描边各取一半拼成 1px。
    子项可以是按钮本身，也可以是包着按钮的 Tooltip 外层，首尾按子项算。聚焦的那个抬高一层，焦点环不被邻居盖住。 */
 .kxed-button-group { display: flex; flex-wrap: nowrap; gap: 0; }

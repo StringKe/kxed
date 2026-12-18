@@ -5,52 +5,72 @@
   gap: var(--kxed-space-2);
 }
 
-.kxed-file-upload > input[type="file"] {
-  width: 100%;
+/* 虚线拖放区：图标、file input 与尺寸提示同一行。悬停、聚焦、禁用与错误态都画在框上，input 自身透明无框，撑满剩余宽度接住点击与拖放。 */
+.kxed-file-dropzone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2) var(--kxed-space-3);
   border: 1px dashed var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-4);
   background: var(--kxed-surface);
   color: var(--kxed-muted);
-  font: inherit;
-  font-size: var(--kxed-font-size-sm);
-  cursor: pointer;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-file-upload > input[type="file"]:hover:not(:disabled) {
+.kxed-file-dropzone:has(> input:hover:not(:disabled)) {
   border-color: var(--kxed-primary);
   background: var(--kxed-primary-light);
 }
 
-.kxed-file-upload > input[type="file"]:focus-visible {
+.kxed-file-dropzone:has(> input:focus-visible) {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
 }
 
-.kxed-file-upload > input[type="file"]:disabled {
+.kxed-file-dropzone:has(> input:disabled) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
-  cursor: not-allowed;
 }
 
-.kxed-field-invalid .kxed-file-upload > input[type="file"] {
+.kxed-field-invalid .kxed-file-dropzone {
   border-color: var(--kxed-danger);
 }
 
-.kxed-file-upload > input[type="file"]::file-selector-button {
-  margin-inline-end: var(--kxed-space-3);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-button-px);
-  min-height: var(--kxed-input-height);
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
+.kxed-file-dropzone-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.kxed-file-dropzone-icon > svg {
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+}
+
+.kxed-file-dropzone > input[type="file"] {
+  flex: 1 1 10rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
   font: inherit;
-  font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-medium);
-  cursor: inherit;
+  font-size: var(--kxed-font-size-sm);
+  cursor: pointer;
+}
+
+.kxed-file-dropzone > input[type="file"]:focus-visible {
+  outline: none;
+}
+
+.kxed-file-dropzone > input[type="file"]:disabled {
+  cursor: not-allowed;
+}
+
+.kxed-file-dropzone > input[type="file"]::file-selector-button {
+  display: none;
 }
 
 .kxed-file-list {

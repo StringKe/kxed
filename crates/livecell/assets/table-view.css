@@ -166,6 +166,10 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 /* 各行可用的操作数不同，操作从固定列左缘排起，排在首位的「详情」等常驻操作每行同一位置，不随右对齐上下跳。外移一个按钮内边距，让第一个按钮的文字与表头「操作」左缘对齐。 */
 .kxed-table-body .kxed-table-row-actions { justify-content: flex-start; margin-inline-start: calc(-1 * var(--kxed-space-2)); }
 
+/* 行内「更多」是描边小下拉键：箭头比文字小一档、取占位灰，不与动作文字抢视线。 */
+.kxed-row-more .kxed-button-section { color: var(--kxed-placeholder); }
+.kxed-row-more .kxed-button-section > svg { width: var(--kxed-icon-size-sm); height: var(--kxed-icon-size-sm); }
+
 /* 表格比各列内容宽时，自动布局把多出的宽度按比例也分给操作列，按钮从操作列左缘排起就落在表格中段；没声明宽度的操作列按 1% 收到按钮所需宽度，多出的宽度留给数据列，操作贴着表格右缘。 */
 .kxed-table-cell:has(> .kxed-table-row-actions):not([style*="width:"]) { width: 1%; }
 

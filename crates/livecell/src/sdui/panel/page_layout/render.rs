@@ -111,12 +111,11 @@ impl PageLayout {
         sink: &mut RenderSink<'_>,
     ) {
         let width_name = self.width.name();
-        let form_width = self.narrow_forms.then_some("narrow");
         let own_page = !has_inner_page(ctx);
         let leading_ref = &leading;
         view! {
             <main id="kxed-main-content" tabindex="-1" class={main_class}>
-                <div class={inner_class} data-kxed-content-width={width_name} data-kxed-form-width={form_width}>
+                <div class={inner_class} data-kxed-content-width={width_name}>
                     {leading_ref}
                     {Lazy::new(|s| {
                         render_page_hook(ctx, PageHook::ContentBefore, s);

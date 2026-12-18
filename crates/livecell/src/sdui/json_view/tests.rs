@@ -131,6 +131,18 @@ fn the_entry_reuses_the_viewer_and_falls_back_to_the_placeholder() {
 
     assert!(html.contains("aria-label=\"Meta\""));
     assert!(html.contains("data-livecell-copy=\"$.k\""));
+    assert!(html.contains(
+        "<span class=\"kxed-infolist-code-language\">JSON</span><div class=\"kxed-json\""
+    ));
+    // 整块复制键复制紧凑 JSON 原文；取值为空的条目只显示占位，不出复制键。
+    assert!(
+        html.contains(
+            "aria-label=\"Copy: Meta\" data-livecell-copy=\"{&quot;k&quot;:&quot;v&quot;}\""
+        ),
+        "{html}"
+    );
+    let empty = &html[html.find(">Empty").expect("empty entry")..];
+    assert!(!empty.contains("data-kxed-copy-button"), "{html}");
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">none</span>"));
 }
 

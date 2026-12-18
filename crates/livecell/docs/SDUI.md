@@ -238,7 +238,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 - **主次按钮与链接形态**
   - 按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`）的变体与颜色：`Variant` 取 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。什么都不写是主色实心按钮，中性按钮写 `.variant_default()`，单区最多一个主按钮。
   - 变体简写 `.variant_default()`、`.light()`、`.outline()`、`.subtle()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。
-  - `Link` 默认是文字链，悬停加下划线。调用 `.button()` 或变体方法后采用按钮规则。
+  - `Link` 默认是文字链，悬停加下划线。调用 `.button()` 或变体方法后采用按钮规则。文字链也接受 `.icon(..)`，图标比正文小一档、与文字同行居中；配 `.icon_after()` 放在文字后面，如区块右上角的「查看全部」加 `icons::arrow_right()`。
   - 颜色为 `Color::Danger` 时才按危险操作处理。删除、清空、吊销等动作显式写 `.danger()`。菜单项是否移到危险分组按各自颜色判断，`Warning` 用橙色并保持声明顺序。
 
 显式指定的变体和尺寸优先。没有指定时按容器选择默认值。`Default` 变体使用中性色，容器默认 `Default` 且动作颜色为 `Danger` 时改用红色 `Outline`。显式指定 `Default` 会保留中性色。
@@ -352,7 +352,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 - **按需样式与专属类**
   - `Slider`（`slider.css`）、`Repeater` 与 `KeyValue`（`collection.css`）等低频样式仅在渲染对应字段时下发。
-  - `KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 的删除键是 subtle 红色 ActionIcon。
+  - `KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 的删除键是 subtle 红色 ActionIcon。`FileUpload` 的选择区是虚线拖放框：上传图标、浏览器自带的文件状态文字与图片尺寸提示同一行，原生 file input 撑满剩余宽度接住点击与拖放。
   - Repeater、Builder、KeyValue 与 FileUpload 的条目按钮都是标准组件：上移、下移、复制、折叠、下载为 subtle 灰色 ActionIcon，删除为 subtle 红色 ActionIcon，档位比所在字段高一档（字段默认 sm 时为 md，字段 xl 时仍为 xl）；添加条目与添加块类型为 default 变体 Button，档位与所在字段相同（默认 sm）。同一条目的操作键、Builder 的类型键与表格列设置里的移动键、固定方式键各自包在 `.kxed-button-group` 里：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px；当前固定方式为 light 主色。表格工具条的「筛选」与「列设置」入口仍是 `<details>` 的 `<summary>`，带 `kxed-button` default sm 的 class，开合与键盘行为由 details 提供。
 
 ### 配色与对比度

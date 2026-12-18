@@ -229,7 +229,7 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
   - `role="group"` 内渲染 `length(n)` 格（默认 4，读屏名取 `sdui-pin-cell` 或 `cell_label`）。
   - 支持 `numeric()`、`alphanumeric()`、`mask()` 与 `without_one_time_code()`，内置 `pin_length` 与 `pin_charset` 规则。
   - 格子是边长等于 `--kxed-input-height` 的方格（xs 到 xl 为 30/36/42/50/60px），间距 12px。空格默认显示 `○` 占位符（`placeholder()` 可改），获得焦点的格子隐藏占位符。
-- **`NumberInput` 步进列** 画在输入框右端，宽度 xs 到 xl 为 17/24/27/31/34px，上下箭头为 Lucide chevron（10/14/16/18/20px），两键各占半高、之间没有分隔线，只有列左侧一条边线。`suffix` 紧跟输入文字，位于步进列左侧。步进键 `tabindex="-1"`，键盘用上下方向键步进。
+- **`NumberInput` 步进列** 画在输入框右端，宽度 xs 到 xl 为 17/24/27/31/34px，上下箭头为 Lucide chevron（10/14/16/18/20px），两键各占半高、之间没有分隔线，只有列左侧一条边线。`suffix` 紧跟输入文字，位于步进列左侧。步进键 `tabindex="-1"`，键盘用上下方向键步进。`without_controls()` 去掉步进列，方向键步进仍然有效。
 - **`CodeEditor` 外观** 字号取输入字号减 2px（xs 到 xl 为 10/12/14/16/18px），行高 1.55，上下内边距同多行输入，左右内边距同输入框。
 - **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符、`\` 转义字面量。服务端自动注册 `mask` 规则，默认提交格式化字符串，`unmasked()` 改为仅提交槽位字符（占用 `dehydrate_state_using`）。`.on(...)` 绑定在可见输入框上，`$set` 更新载体后于下次渲染同步可见格。
 

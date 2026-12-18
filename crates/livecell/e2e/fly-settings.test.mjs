@@ -164,12 +164,12 @@ describe('fly-tenant order settings page', () => {
         assert.deepEqual(overlapping(boxes), [], summary)
         for (const box of boxes) assert.ok(box.left >= 0 && box.right <= viewport.width, summary)
         assert.equal(await horizontalOverflow(page), 0, summary)
-        // 与订单新建、编辑页同一表单宽度上限（--kxed-fly-form-width）。
-        const widths = await page.evaluate(() => {
-          const form = document.querySelector('.kxed-resource-form')
-          return { form: form.getBoundingClientRect().width, limit: parseFloat(getComputedStyle(form).maxInlineSize) }
-        })
-        assert.ok(Number.isFinite(widths.limit) && widths.form <= widths.limit + 0.5, JSON.stringify(widths))
+        // 表单与列表、详情同宽，铺满页面主体。
+        const widths = await page.evaluate(() => ({
+          form: document.querySelector('.kxed-resource-form').getBoundingClientRect().width,
+          body: document.querySelector('.kxed-resource-page-body').getBoundingClientRect().width,
+        }))
+        assert.ok(Math.abs(widths.form - widths.body) <= 0.5, JSON.stringify(widths))
       } finally {
         await close()
       }

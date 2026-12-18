@@ -95,7 +95,7 @@
   padding-inline: calc(var(--kxed-space-5) + 1px);
 }
 
-/* 主按钮在前、取消在后，从左起排，与字段左缘对齐，阅读路径的终点就是提交。 */
+/* 主按钮在前、取消在后，从左起排，与字段左缘对齐，阅读路径的终点就是提交。底栏跟在表单末尾、上方一条分隔线，不吸底：吸底的底栏在长表单里会盖住最后几个字段。 */
 .kxed-resource-form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -103,11 +103,6 @@
   gap: var(--kxed-space-2);
   padding-block: var(--kxed-space-3);
   border-top: 1px solid var(--kxed-divider);
-  /* 长表单滚动时提交键吸在视口底边，不用滚到页底才找得到。 */
-  position: sticky;
-  bottom: 0;
-  z-index: var(--kxed-z-sticky);
-  background: var(--kxed-surface);
 }
 
 .kxed-resource-dashboard {

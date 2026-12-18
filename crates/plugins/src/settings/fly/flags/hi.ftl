@@ -11,7 +11,6 @@ features-global-enabled = जबरन चालू
 features-global-disabled = जबरन बंद
 features-reset-global = डिफ़ॉल्ट रोलआउट बहाल करें
 features-reset-confirm = तुरंत लागू होगा। डिफ़ॉल्ट रोलआउट बहाल करें?
-features-status-label = रोलआउट और स्थिति
 features-category-other = अन्य
 features-scope-manage = स्कोप ({ $count })
 features-scope-overrides = स्कोप ओवरराइड

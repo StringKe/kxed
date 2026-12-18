@@ -57,10 +57,9 @@
   cursor: default;
 }
 
+/* 照 Mantine Pagination：禁用键保留白底与描边，只整体降到 0.4 不透明度。 */
 .kxed-pagination-item:disabled {
-  border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
+  opacity: 0.4;
   cursor: not-allowed;
 }
 

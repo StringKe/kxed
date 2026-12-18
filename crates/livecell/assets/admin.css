@@ -1,6 +1,5 @@
 /* Fly 后台页面结构层：定义页面模板布局、宽度、密度与字阶，颜色、阴影、圆角与明暗切换均读取 tokens.css。 */
 :where(.kxed-fly) {
-  --kxed-fly-form-width: 56rem;
   --kxed-gauge-rail: var(--kxed-track);
   --kxed-gauge-ink: var(--kxed-text);
   --kxed-gauge-axis: var(--kxed-muted);
@@ -62,10 +61,6 @@
   rotate: -135deg;
 }
 
-/* 一级卡片与独立表格统一采用 1px 细边、不用阴影；可下钻指标卡用 ::before 铺满热区，让 ::after 的箭头留在标签右侧。 */
-.kxed-fly .kxed-stat-link::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.kxed-fly .kxed-stat-link::after { position: static; inset: auto; outline: none; }
-.kxed-fly .kxed-stat-link:focus-visible::before { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 .kxed-fly :is(.kxed-section, .kxed-section-body, .kxed-infolist, .kxed-infolist-item) { min-width: 0; }
 .kxed-fly .kxed-infolist .kxed-table-header-cell { position: static; }
 @media not all and (max-width: 40rem) {
@@ -103,11 +98,11 @@
   border-radius: var(--kxed-radius-md);
 }
 
-/* 列表页独立表格收进带圆角的纸面外框，不设 overflow: hidden 以免裁切行内菜单与确认浮层；首尾行单元格补齐内圆角防直角底色刺出。 */
-.kxed-fly .kxed-resource-page-body .kxed-table-wrap:not(:is(.kxed-widget, .kxed-section, .kxed-infolist) *) > .kxed-table-scroll {
+/* 页面里的表格（独立列表，以及区块、section、详情里的明细表）都收进带圆角的纸面外框，不设 overflow: hidden 以免裁切行内菜单与确认浮层；首尾行单元格补齐内圆角防直角底色刺出。 */
+.kxed-fly .kxed-resource-page-body .kxed-table-wrap > .kxed-table-scroll {
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
-  background: var(--kxed-surface);
+  background-color: var(--kxed-surface);
 }
 .kxed-fly .kxed-resource-page-body .kxed-table-scroll > .kxed-table { border-radius: var(--kxed-radius-md); }
 .kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); }
@@ -120,23 +115,6 @@
 .kxed-fly .kxed-table-pagination:has(.kxed-pagination-total) { justify-content: space-between; }
 .kxed-fly .kxed-table-pagination .kxed-pagination-total { margin-inline-end: auto; }
 
-/* 表单页单列阅读：限宽让标签、输入与提交区落在同一条视线上，并在内容区居中；紧贴表单上方的提示与容器同宽。 */
-.kxed-fly .kxed-resource-page-body > :is(.kxed-resource-form, .kxed-alert:has(+ .kxed-resource-form), :not(.kxed-resource-form):has(> .kxed-resource-form)) {
-  inline-size: 100%;
-  max-inline-size: var(--kxed-fly-form-width);
-}
-
-/* 含表单的页面整页限宽居中，页头标题与表单落在同一条左边线上。 */
-.kxed-fly .kxed-resource-page:has(.kxed-resource-form) {
-  inline-size: 100%;
-  max-inline-size: var(--kxed-fly-form-width);
-  margin-inline: auto;
-}
-
-.kxed-fly .kxed-resource-page:has(.kxed-resource-form > .kxed-wizard) {
-  max-inline-size: calc(var(--kxed-fly-form-width) + 2 * var(--kxed-space-6));
-}
-
 /* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段。 */
 .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard))) {
   border: 1px solid var(--kxed-divider);
@@ -145,10 +123,8 @@
   background: var(--kxed-surface);
 }
 
-/* 分步表单：步骤条与表单同放一张纸面里，居中，提交区贴住视口底边，长步骤不必滚到底才看到「下一步」。 */
+/* 分步表单：步骤条与表单同放一张纸面里，上一步、下一步与提交排在纸面末尾的同一条底栏。 */
 .kxed-fly .kxed-resource-page-body > .kxed-resource-form:has(> .kxed-wizard) {
-  justify-self: start;
-  max-inline-size: calc(var(--kxed-fly-form-width) + 2 * var(--kxed-space-6));
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-fly-form-pad) var(--kxed-fly-form-pad) 0;
@@ -203,12 +179,8 @@
 
 .kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions,
 .kxed-fly .kxed-resource-form:has(> .kxed-wizard) > .kxed-resource-form-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: var(--kxed-z-sticky);
   align-self: end;
   border-top: 1px solid var(--kxed-divider);
-  background: var(--kxed-surface);
 }
 
 .kxed-fly .kxed-action-bar {
@@ -262,7 +234,6 @@
   display: grid;
   gap: var(--kxed-space-4);
   inline-size: 100%;
-  max-inline-size: var(--kxed-fly-form-width);
 }
 
 .kxed-fly .kxed-fly-transfer .kxed-account-form {

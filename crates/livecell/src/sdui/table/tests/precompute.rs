@@ -95,9 +95,9 @@ async fn frame_precomputes_header_and_row_labels_once_across_many_rows() {
     assert_eq!(move_down_calls.load(Ordering::SeqCst), 1);
 }
 
-/// 操作列表头的文字只给读屏：视觉上不出「操作」二字，但表头仍有可读名称。
+/// 操作列表头直接显示列名，与其他列表头一样可见。
 #[tokio::test]
-async fn row_actions_header_label_is_visually_hidden() {
+async fn row_actions_header_shows_its_label() {
     let mut state = TableState::new(
         "items",
         Arc::new(MemoryRecords::new(vec![json!({"id": 1})])),
@@ -108,9 +108,9 @@ async fn row_actions_header_label_is_visually_hidden() {
         .row_actions(Schema::new().component(Button::make("Edit")))
         .column(TextColumn::make("id"));
     let html = crate::sdui::strip_kx_anchors(&RenderCtx::new("p", 0).render_to_string(table));
+    assert!(html.contains(">Ops</th>"), "{html}");
     assert!(
-        html.contains("<span class=\"kxed-sr-only\">Ops</span></th>"),
+        !html.contains("<span class=\"kxed-sr-only\">Ops</span>"),
         "{html}"
     );
-    assert!(!html.contains(">Ops</th>"), "{html}");
 }

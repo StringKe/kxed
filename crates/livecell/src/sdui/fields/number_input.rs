@@ -18,6 +18,7 @@ pub struct NumberInput {
     min: Option<Closure<String>>,
     max: Option<Closure<String>>,
     step: Option<Closure<String>>,
+    controls: bool,
 }
 
 impl NumberInput {
@@ -32,7 +33,14 @@ impl NumberInput {
             min: None,
             max: None,
             step: None,
+            controls: true,
         }
+    }
+
+    /// 去掉右侧加减键，同 Mantine NumberInput 的 `hideControls`；键盘上下键仍按 `step` 加减。
+    pub fn without_controls(mut self) -> Self {
+        self.controls = false;
+        self
     }
 
     pub fn value(mut self, value: impl IntoClosure<String>) -> Self {
@@ -166,10 +174,12 @@ impl NumberInput {
                 {suffix.as_deref().map(|s| view! {
                     <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
                 })}
-                <div class={NUMBER_CONTROLS.default_classes()}>
-                    <button ..up_attrs>{chevron(true)}</button>
-                    <button ..down_attrs>{chevron(false)}</button>
-                </div>
+                @if self.controls {
+                    <div class={NUMBER_CONTROLS.default_classes()}>
+                        <button ..&up_attrs>{chevron(true)}</button>
+                        <button ..&down_attrs>{chevron(false)}</button>
+                    </div>
+                }
             </div>
         };
         prepared.wrap_control(
@@ -243,6 +253,16 @@ mod tests {
         assert_eq!(html.matches("tabindex=\"-1\"").count(), 2, "{html}");
         assert!(html.contains("<path d=\"m18 15-6-6-6 6\"/>"), "{html}");
         assert!(html.contains("<path d=\"m6 9 6 6 6-6\"/>"), "{html}");
+    }
+
+    #[test]
+    fn hidden_controls_leave_only_the_input() {
+        let html = NumberInput::make("qty")
+            .without_controls()
+            .render_schema_to_string(&ClosureCtx::empty());
+        assert!(html.contains("data-livecell-number-input"), "{html}");
+        assert!(!html.contains("kxed-number-controls"), "{html}");
+        assert!(!html.contains("data-kxed-number-step"), "{html}");
     }
 
     #[test]

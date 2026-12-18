@@ -11,7 +11,6 @@ features-global-enabled = Forced on
 features-global-disabled = Forced off
 features-reset-global = Reset to default rollout
 features-reset-confirm = Takes effect immediately. Reset to the default rollout?
-features-status-label = Rollout & status
 features-category-other = Other
 features-scope-manage = Scopes ({ $count })
 features-scope-overrides = Scope overrides

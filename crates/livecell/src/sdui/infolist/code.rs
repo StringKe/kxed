@@ -6,7 +6,7 @@ use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::RenderSink;
 
-/// 代码条目：日志、SQL、配置片段这类需要保留空白与换行的取值用它。
+/// 代码条目：日志、SQL、配置片段这类需要保留空白与换行的取值用它。缺省带复制键，同 Mantine CodeHighlight 的 `withCopyButton`；不要时写 `copyable_if(false)`。
 pub struct CodeEntry {
     entry: Entry,
     syntax: Option<Closure<String>>,
@@ -14,13 +14,15 @@ pub struct CodeEntry {
 
 impl CodeEntry {
     pub fn make(name: impl Into<String>) -> Self {
+        let mut entry = Entry::new(name, ElementKind::INFOLIST_ENTRY_VALUE);
+        entry.copyable = Closure::value(true);
         Self {
-            entry: Entry::new(name, ElementKind::INFOLIST_ENTRY_VALUE),
+            entry,
             syntax: None,
         }
     }
 
-    /// 代码语法名写成 `data-language`（高亮器的通行属性），供主题或高亮器识别；schema 层不自带高亮。
+    /// 代码语法名写成 `data-language`（高亮器的通行属性），同时作为语言标签显示在代码块顶行左端；schema 层不自带高亮。
     pub fn syntax(mut self, syntax: impl IntoClosure<String>) -> Self {
         self.syntax = Some(syntax.into_closure());
         self
@@ -44,10 +46,20 @@ impl InfolistEntry for CodeEntry {
             .as_ref()
             .map(|syntax| syntax.get(prepared.ctx()))
             .filter(|syntax| !syntax.is_empty());
+        if let Some(syntax) = &syntax {
+            write_language(syntax, sink);
+        }
         sink.render(crate::view! {
             <pre class={class} tabindex="0" data-language={syntax.as_deref()}><code>{&text}</code></pre>
         });
     }
+}
+
+/// 代码块与 JSON 块顶行左端的语言标签，与右端的复制键同一行；排在块前面，块的 CSS 据此给顶行留出高度。
+pub(crate) fn write_language(language: &str, sink: &mut RenderSink<'_>) {
+    sink.render(crate::view! {
+        <span class="kxed-infolist-code-language">{language}</span>
+    });
 }
 
 entry_builders!(CodeEntry);

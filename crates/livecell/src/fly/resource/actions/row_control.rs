@@ -239,10 +239,11 @@ pub(super) fn resolve_toggle_control(
 
 /// 不设 size：触发按钮取所在位置的默认档，菜单项与页头「更多」同为 md 档。
 pub(super) fn more(id: &str, prefix: &str) -> Menu {
+    // 描边的 default 变体：与平铺的 subtle 文字键区分开，一眼看出这是下拉而不是又一个动作。
     Menu::make(crate::fly::i18n::msg("fly-more"))
         .key(format!("{prefix}-{id}"))
-        .color(Color::Gray)
-        .subtle()
+        .class("kxed-row-more")
+        .variant_default()
         .icon(crate::sdui::icons::chevron_down())
         .icon_after()
 }

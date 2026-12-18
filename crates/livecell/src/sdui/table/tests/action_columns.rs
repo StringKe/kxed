@@ -342,10 +342,10 @@ async fn select_column_filters_current_value_unauthorized_and_degrades_to_badge(
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("kxed-overlay-anchor kxed-action-select"));
     assert_eq!(html.matches("class=\"kxed-menu\"").count(), 1, "{html}");
-    // 可编辑触发键带「列名: 当前值」的可访问名与 menu 语义，用 subtle 区别于只读徽章。
+    // 可编辑触发键带「列名: 当前值」的可访问名与 menu 语义，light 药丸底色标出它是可点的状态。
     assert!(html.contains("aria-label=\"Status: 待审核\""), "{html}");
     assert!(html.contains("aria-haspopup=\"menu\""), "{html}");
-    assert!(html.contains("kxed-button-subtle"), "{html}");
+    assert!(html.contains("kxed-button-light"), "{html}");
     // 第1行过滤掉当前值 pending，菜单内保留 approved/rejected/archived 且包含 Modal 与 Popconfirm。
     assert!(html.contains("data-livecell-click=\"approve\""));
     assert!(html.contains("value=\"格式有误\""));

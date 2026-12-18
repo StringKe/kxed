@@ -28,6 +28,7 @@ pub use builders::{
     entry_builders, entry_common_builders, entry_slot_builder, entry_slot_builders,
 };
 pub use chrome::{Entry, EntryDefault, PreparedEntry};
+pub(crate) use code::write_language;
 pub use code::CodeEntry;
 pub use component::Infolist;
 pub use date::DateEntry;

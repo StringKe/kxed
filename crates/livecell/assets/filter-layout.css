@@ -104,12 +104,7 @@
   flex: none;
 }
 
-/* 字段不足一整行时，操作按钮紧跟最后一格而不是被推到最右。 */
-.kxed-query-filter[data-fit] .kxed-query-filter-main {
-  grid-template-columns: auto auto;
-  justify-content: start;
-}
-
+/* 字段不足一整行时字段保持定宽靠左，不被拉宽；操作按钮仍在右侧固定列，与高级筛选栏同形。 */
 .kxed-query-filter[data-fit][data-columns="1"] .kxed-query-filter-fields {
   grid-template-columns: minmax(0, 20rem);
 }

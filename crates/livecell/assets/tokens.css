@@ -233,10 +233,7 @@
   --kxed-switch-width-xs: 2rem; --kxed-switch-width-sm: 2.375rem; --kxed-switch-width-md: 2.875rem; --kxed-switch-width-lg: 3.5rem; --kxed-switch-width-xl: 4.5rem;
   --kxed-switch-thumb-xs: 0.75rem; --kxed-switch-thumb-sm: 0.875rem; --kxed-switch-thumb-md: 1.125rem; --kxed-switch-thumb-lg: 1.375rem; --kxed-switch-thumb-xl: 1.75rem;
   --kxed-switch-pad-xs: 0.125rem; --kxed-switch-pad-sm: 0.15625rem; --kxed-switch-pad-md: 0.1875rem; --kxed-switch-pad-lg: 0.1875rem; --kxed-switch-pad-xl: 0.21875rem;
-  --kxed-icon-size-sm: 0.875rem;
-  --kxed-icon-size-md: 1rem;
-  --kxed-icon-size-lg: 1.25rem;
-  --kxed-icon-size-xl: 3rem;
+  --kxed-icon-size-xs: 0.75rem; --kxed-icon-size-sm: 0.875rem; --kxed-icon-size-md: 1rem; --kxed-icon-size-lg: 1.25rem; --kxed-icon-size-xl: 3rem;
   --kxed-combobox-chevron-size-xs: 0.875rem; --kxed-combobox-chevron-size-sm: 1.125rem; --kxed-combobox-chevron-size-md: 1.25rem; --kxed-combobox-chevron-size-lg: 1.5rem; --kxed-combobox-chevron-size-xl: 1.75rem;
   /* 菜单项、选项与导航项的行高；表格行高由 tables.css 的 data-density 决定，不读这组。 */
   --kxed-row-height-dense: 2rem;

@@ -24,7 +24,6 @@
 
 /* 2. 高密度 Compact 主题预设：对齐 CompactTheme 字号、行高、紧凑间距与全宽布局。 */
 .kxed-density-compact {
-  --kxed-fly-form-width: 100%;
   --kxed-surface-pad: var(--kxed-space-3);
   --kxed-card-pad: var(--kxed-space-3);
   --kxed-table-cell-x: var(--kxed-space-2);

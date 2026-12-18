@@ -315,8 +315,9 @@ impl TableColumn for ActionSelectColumn {
                 "{}: {current_label}",
                 cell.column().header_label(ctx)
             ))
+            // light 变体给药丸一层浅色底，与只读降级的 light 徽章同形，可改与不可改只差一个箭头。
             .color(current_color.unwrap_or(Color::Gray))
-            .subtle()
+            .light()
             .size(Size::Xs)
             .class("kxed-action-select-trigger")
             .icon(crate::sdui::icons::chevron_down())

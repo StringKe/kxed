@@ -37,10 +37,10 @@ pub(crate) fn slide_motion(panel: AttrBag) -> AttrBag {
         .fold(panel, |panel, (name, value)| panel.attr(name, value))
 }
 
-/// 下拉触发器右侧的上下箭头：装饰性，不进可访问树；几何与颜色见 livecell.css 的 `.kxed-combobox-chevron`。
+/// 下拉触发器右侧的向下箭头：装饰性，不进可访问树；几何与颜色见 livecell.css 的 `.kxed-combobox-chevron`。
 pub(crate) fn render_combobox_chevron(sink: &mut RenderSink<'_>) {
     sink.render(view! {
-        <span class="kxed-combobox-chevron" aria-hidden="true">{crate::sdui::icons::chevrons_up_down()}</span>
+        <span class="kxed-combobox-chevron" aria-hidden="true">{crate::sdui::icons::chevron_down()}</span>
     });
 }
 

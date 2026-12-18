@@ -76,27 +76,32 @@ pub(super) fn render_upload(
     let status_config_ref = &status_config;
     let list_ref = &list;
     let entries_ref = entries.as_slice();
+    // 拖放区是 Mantine Dropzone 的形状：虚线框里图标、file input 与尺寸提示同一行。file input 撑满剩余宽度，拖放与点击都直接落在原生控件上，不另写拖放脚本；
+    // 选择按钮藏起来，只留浏览器自带的「未选择任何文件」状态文字。
     let control = view! {
         <div class=root_class>
-            {Lazy::new(|s2: &mut RenderSink<'_>| {
-                render_input(
-                    field,
-                    core,
-                    prepared_ref,
-                    ctx_ref,
-                    policy_ref,
-                    multiple,
-                    entries_ref.len(),
-                    target_ref,
-                    s2,
-                );
-            })}
-            @match hints_ref {
-                Some(hints) => {
-                    {Lazy::new(|s2: &mut RenderSink<'_>| render_image_hints(hints, s2))}
-                },
-                None => {},
-            }
+            <div class="kxed-file-dropzone">
+                <span class="kxed-file-dropzone-icon" aria-hidden="true">{crate::sdui::icons::upload()}</span>
+                {Lazy::new(|s2: &mut RenderSink<'_>| {
+                    render_input(
+                        field,
+                        core,
+                        prepared_ref,
+                        ctx_ref,
+                        policy_ref,
+                        multiple,
+                        entries_ref.len(),
+                        target_ref,
+                        s2,
+                    );
+                })}
+                @match hints_ref {
+                    Some(hints) => {
+                        {Lazy::new(|s2: &mut RenderSink<'_>| render_image_hints(hints, s2))}
+                    },
+                    None => {},
+                }
+            </div>
             {Lazy::new(|s2: &mut RenderSink<'_>| {
                 status::render_progress(status_config_ref, ctx_ref, s2);
                 list_ref.render(ctx_ref, entries_ref, s2);

@@ -75,10 +75,9 @@ pub(super) fn actions_header(frame: &Frame<'_>, rowspan: Option<u32>, sink: &mut
     if frame.has_content_sized_actions() {
         attrs = attrs.data("kxed-table-actions", "");
     }
-    // 操作列的标题对读屏保留、视觉上隐藏：一列按钮自己说明了用途，可见标题只会多一处噪音。
-    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| sr_only(&label, s));
+    // 操作列与数据列一样写可见标题，行里第一个按钮的文字与它左缘对齐（见 table-view.css）。
     sink.render(crate::view! {
-        <th ..&attrs>{&body}</th>
+        <th ..&attrs>{&label}</th>
     });
 }
 
