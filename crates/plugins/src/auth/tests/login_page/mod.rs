@@ -305,3 +305,46 @@ async fn a_login_page_declared_on_a_named_auth_guard_receives_that_guards_guests
     assert_eq!(guards.login_page(guards.default_guard()), None);
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn browser_requests_redirect_guests_only_for_document_navigation() {
+    let mut running = harness(&[])
+        .plugin(plugin())
+        .boot_http(routes(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    for method in [Method::GET, Method::HEAD] {
+        for mode in [None, Some("navigate"), Some("cors"), Some("same-origin")] {
+            for xhr in [None, Some("XMLHttpRequest"), Some("xmlhttprequest")] {
+                let mut builder = Request::builder()
+                    .method(&method)
+                    .uri("/orders")
+                    .header(ACCEPT, BROWSER);
+                if let Some(value) = mode {
+                    builder = builder.header("sec-fetch-mode", value);
+                }
+                if let Some(value) = xhr {
+                    builder = builder.header("x-requested-with", value);
+                }
+                let request = builder.body(Body::empty()).unwrap();
+                let response = router.clone().oneshot(request).await.unwrap();
+                let location = response
+                    .headers()
+                    .get(LOCATION)
+                    .map(|v| v.to_str().unwrap());
+                let expected = if matches!(mode, None | Some("navigate")) && xhr.is_none() {
+                    (StatusCode::FOUND, Some("/sign-in?return_to=%2Forders"))
+                } else {
+                    (StatusCode::UNAUTHORIZED, None)
+                };
+                assert_eq!(
+                    (response.status(), location),
+                    expected,
+                    "{method} mode={mode:?} xhr={xhr:?}"
+                );
+            }
+        }
+    }
+    running.shutdown().await.unwrap();
+}
