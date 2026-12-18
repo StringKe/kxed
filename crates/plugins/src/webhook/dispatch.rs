@@ -40,8 +40,8 @@ impl DeliveryOutcome {
     }
 }
 
-pub(super) struct DeliveryEngine<'a, S, T> {
-    pub store: &'a S,
+pub(super) struct DeliveryEngine<'a, T> {
+    pub store: &'a dyn WebhookOutboxStore,
     pub transport: &'a T,
     pub signer: &'a WebhookSigner,
     pub signer_resolver: Option<&'a Arc<dyn WebhookSignerResolver>>,
@@ -50,11 +50,7 @@ pub(super) struct DeliveryEngine<'a, S, T> {
     pub concurrency: usize,
 }
 
-impl<S, T> DeliveryEngine<'_, S, T>
-where
-    S: WebhookOutboxStore,
-    T: WebhookTransport,
-{
+impl<T: WebhookTransport> DeliveryEngine<'_, T> {
     pub(super) async fn drain_batch(
         &self,
         due: Vec<WebhookOutboxRecord>,

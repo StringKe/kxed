@@ -26,7 +26,7 @@ cargo xtask default-process-smoke
 
 ### 检查不变量模型
 
-在仓库根目录运行 `z3 tests/repo/invariants.smt2`，20 次查询都应返回 `unsat`。每次查询都在寻找违反下表条件的输入。
+在仓库根目录运行 `z3 tests/repo/invariants.smt2`，22 次查询都应返回 `unsat`。每次查询都在寻找违反下表条件的输入。
 
 | 查询 | 条件 | 实现的验证入口 |
 | --- | --- | --- |
@@ -49,6 +49,8 @@ cargo xtask default-process-smoke
 | 18 | 等待根锁期间发生接管、租约到期或封图时，持旧租约的请求不能追加新子任务 | [等锁后再写](../../crates/runtime/tests/task/storage_sql/graph_store/root_writes.rs) |
 | 19 | SSE 跨块的 CRLF 只计一次换行，空块保留前一块末尾的 CR 状态 | [逐字节切分](../../crates/plugins/assets/rpc-ts/client/tests/cursor.test.ts) |
 | 20 | WebSocket 帧有序号时连同代际一起更新，缺序号时两者都保留 | [续订游标](../../crates/plugins/assets/rpc-ts/client/tests/ws_cursor.test.ts) |
+| 21 | Webhook 领取令牌逐轮不同时，旧响应在接管后无法覆盖新租约或结算历史 | [延迟响应](../../crates/plugins/src/webhook/tests_sql/ownership.rs) |
+| 22 | 延后同组后续投递时，仅归还本批仍持有的待发记录。重复归还不改变结果 | [分组投递](../../crates/plugins/src/webhook/tests_sql/ownership.rs) |
 
 模型假定输入是合法的 UTF-8、已分配的工作表名不会被删除。时间与计数使用数学整数，令牌发放和接收显式限制了取值范围。查询只证明表中假设下的模型性质。Rust 的实际行为由表中的用例另验。
 

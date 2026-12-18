@@ -97,6 +97,10 @@ let record = outbox.store().get(&id).await?;
 
 `WebhookBackoffPolicy` 默认每轮最多领取 32 条，每 5 秒轮询，入队会通知本地循环。可重试失败最多尝试 5 次，首次退避 1 秒，随后翻倍，上限 60 秒。`SqlWebhookOutboxStore` 默认租约为 30 秒，可用 `with_lease_duration` 调整。为整批请求的等待和回写留足时间。
 
+`SignedWebhookOutbox` 每轮通过 `WebhookOutboxStore::delivery_batch` 取得本批的存储句柄。SQL 存储按本轮领取的租约回写。另一轮接管后，迟到的响应不能覆盖新结果，旧轮次会收到 `WebhookOutboxError::Store`。归还同组后续记录时也会跳过已被接管的记录。订阅方仍需按投递编号去重，两轮都可能发出 HTTP 请求。
+
+自定义存储可以沿用默认实现。直接调用 SQL 存储的 `claim_due` 时，如果需要同样的保护，请先取 `delivery_batch()` 返回的句柄，用它领取一次，再通过它结算或归还。直接按编号回写的旧接口不携带领取轮次。
+
 | 观察到的结果 | 处理方式 |
 | --- | --- |
 | HTTP 2xx，包括成功响应过大 | 标为 `Delivered`，避免因无法读取大响应再次发送 |

@@ -211,4 +211,5 @@ async fn single_clean_webhook_outbox_migration_includes_lease_and_trace_columns(
     assert_eq!(claimed[0].id, "wh_trace_1");
 }
 
+mod ownership;
 mod tables;

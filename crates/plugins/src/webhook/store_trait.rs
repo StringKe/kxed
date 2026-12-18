@@ -19,6 +19,12 @@ pub trait WebhookTransport: Send + Sync {
 
 /// 持久化 Outbox 存储抽象（支持内存实现与 SeaORM SQL 实现）。
 pub trait WebhookOutboxStore: Send + Sync {
+    /// 为一次领取及其后续回写提供独立的存储句柄。默认直接使用原存储。
+    /// 调度器只在该句柄上调用一次 `claim_due`，再用同一句柄结算或归还该批记录。
+    fn delivery_batch(&self) -> Option<Box<dyn WebhookOutboxStore + '_>> {
+        None
+    }
+
     fn enqueue(&self, record: WebhookOutboxRecord)
         -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
 
@@ -59,6 +65,10 @@ pub trait WebhookOutboxStore: Send + Sync {
 }
 
 impl<T: WebhookOutboxStore + ?Sized> WebhookOutboxStore for std::sync::Arc<T> {
+    fn delivery_batch(&self) -> Option<Box<dyn WebhookOutboxStore + '_>> {
+        (**self).delivery_batch()
+    }
+
     fn enqueue(
         &self,
         record: WebhookOutboxRecord,

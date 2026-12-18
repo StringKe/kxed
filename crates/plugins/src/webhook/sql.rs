@@ -12,6 +12,7 @@ use crate::outbox::LeaseOwner;
 use crate::seaorm::sql::{placeholders, statement};
 use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Value};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 const DEFAULT_LEASE_DURATION_MS: i64 = 30_000;
@@ -25,6 +26,7 @@ const ORDER_BY: &str = "next_attempt_at_ms ASC, created_at_ms ASC";
 pub struct SqlWebhookOutboxStore {
     database: DatabaseConnection,
     lease_owner: LeaseOwner,
+    batch: Option<OnceLock<String>>,
     lease_duration_ms: i64,
     tables: WebhookTables,
 }
@@ -35,6 +37,7 @@ impl SqlWebhookOutboxStore {
         Self {
             database,
             lease_owner: LeaseOwner::generated("wh_outbox"),
+            batch: None,
             lease_duration_ms: DEFAULT_LEASE_DURATION_MS,
             tables: WebhookTables::default(),
         }
@@ -85,6 +88,13 @@ impl SqlWebhookOutboxStore {
 }
 
 impl WebhookOutboxStore for SqlWebhookOutboxStore {
+    fn delivery_batch(&self) -> Option<Box<dyn WebhookOutboxStore + '_>> {
+        Some(Box::new(Self {
+            batch: Some(OnceLock::new()),
+            ..self.clone()
+        }))
+    }
+
     fn enqueue(
         &self,
         record: WebhookOutboxRecord,
@@ -141,6 +151,11 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
             let table = &self.tables.outbox;
             let backend = self.database.get_database_backend();
             let claim_token = self.lease_owner.next_token();
+            if let Some(batch) = &self.batch {
+                batch.set(claim_token.clone()).map_err(|_| {
+                    WebhookOutboxError::Store("webhook batch already claimed".to_owned())
+                })?;
+            }
             let lease_until_ms = now_ms.saturating_add(self.lease_duration_ms);
             let pending = WebhookDeliveryStatus::Pending.as_str();
 
@@ -264,13 +279,14 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
             }
             let table = &self.tables.outbox;
             let backend = self.database.get_database_backend();
-            let sql = format!(
+            let mut sql = format!(
                 "UPDATE {table} SET lease_owner = NULL, lease_until_ms = NULL \
                  WHERE status = ? AND id IN ({})",
                 placeholders(ids.len())
             );
             let mut vals = vec![Value::from(WebhookDeliveryStatus::Pending.as_str())];
             vals.extend(ids.into_iter().map(Value::from));
+            self.guard_batch(&mut sql, &mut vals)?;
             self.database
                 .execute_raw(statement(backend, &sql, vals))
                 .await
@@ -281,6 +297,21 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
 }
 
 impl SqlWebhookOutboxStore {
+    fn guard_batch(
+        &self,
+        sql: &mut String,
+        values: &mut Vec<Value>,
+    ) -> Result<(), WebhookOutboxError> {
+        if let Some(batch) = &self.batch {
+            let owner = batch
+                .get()
+                .ok_or_else(|| WebhookOutboxError::Store("webhook batch not claimed".to_owned()))?;
+            sql.push_str(" AND lease_owner = ?");
+            values.push(owner.as_str().into());
+        }
+        Ok(())
+    }
+
     fn spawn_outcome(
         &self,
         id: &str,
@@ -313,26 +344,29 @@ impl SqlWebhookOutboxStore {
             attempt_history.push(attempt.clone());
             let history_json = serde_json::to_string(&attempt_history).map_err(store_err)?;
             let next_ms = next_attempt_at_ms.unwrap_or(current_next_ms);
-            let sql = format!(
+            let mut sql = format!(
                 "UPDATE {table} SET status = ?, attempts = ?, next_attempt_at_ms = ?, \
                  lease_owner = NULL, lease_until_ms = NULL, last_status_code = ?, last_error = ?, \
                  attempt_history = ?, updated_at_ms = ? WHERE id = ?"
             );
-            let stmt = statement(
-                backend,
-                &sql,
-                vec![
-                    status.as_str().into(),
-                    (attempt.attempt as i32).into(),
-                    next_ms.into(),
-                    attempt.status_code.map(i32::from).into(),
-                    attempt.error.into(),
-                    history_json.into(),
-                    attempt.attempted_at_ms.into(),
-                    Value::from(id),
-                ],
-            );
-            self.database.execute_raw(stmt).await.map_err(store_err)?;
+            let mut values = vec![
+                status.as_str().into(),
+                (attempt.attempt as i32).into(),
+                next_ms.into(),
+                attempt.status_code.map(i32::from).into(),
+                attempt.error.into(),
+                history_json.into(),
+                attempt.attempted_at_ms.into(),
+                Value::from(id),
+            ];
+            self.guard_batch(&mut sql, &mut values)?;
+            let stmt = statement(backend, &sql, values);
+            let result = self.database.execute_raw(stmt).await.map_err(store_err)?;
+            if self.batch.is_some() && result.rows_affected() != 1 {
+                return Err(WebhookOutboxError::Store(
+                    "webhook delivery no longer owns the lease".to_owned(),
+                ));
+            }
             Ok(())
         })
     }

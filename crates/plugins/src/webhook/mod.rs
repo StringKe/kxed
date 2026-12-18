@@ -201,9 +201,11 @@ where
 
     /// 以指定时间戳（毫秒）领取并投递一批到期记录，便于确定性测试指数退避与分道保序窗口。
     pub async fn drain_once_at(&self, now_ms: i64) -> Result<OutboxTickReport, WebhookOutboxError> {
-        let due = self.store.claim_due(now_ms, self.policy.batch_size).await?;
+        let batch = self.store.delivery_batch();
+        let store = batch.as_deref().unwrap_or(&self.store);
+        let due = store.claim_due(now_ms, self.policy.batch_size).await?;
         let engine = DeliveryEngine {
-            store: &self.store,
+            store,
             transport: &self.transport,
             signer: &self.signer,
             signer_resolver: self.signer_resolver.as_ref(),
