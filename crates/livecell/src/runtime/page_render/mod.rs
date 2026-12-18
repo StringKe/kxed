@@ -8,6 +8,7 @@ mod html;
 mod scan;
 #[cfg(test)]
 mod scan_tests;
+mod slots;
 #[cfg(test)]
 mod tests;
 

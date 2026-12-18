@@ -32,7 +32,7 @@ cargo xtask default-process-smoke
 | --- | --- | --- |
 | 1、2 | 同一字段同一文案的输出数取消息数和规则数的较大值。分别检查初始状态和每一步计数更新 | [错误响应往返](../../crates/core/tests/integration/app_err_response.rs) |
 | 3 | UTF-8 前缀字节数等于原长度，当且仅当字符数没有超限 | [截断边界](../../crates/utils/tests/time_and_text.rs) |
-| 4 | SSE 中相邻两个换行字节只有 CR 后接 LF 算一次换行。追加字节不改变已扫描位置的判断 | [分块解码](../../crates/runtime/src/procedure/transport/client/http.rs) |
+| 4 | SSE 中相邻两个换行字节只有 CR 后接 LF 算一次换行。追加字节不改变已扫描位置的判断 | [分块解码](../../crates/runtime/src/procedure/transport/client/http/tests.rs) |
 | 5 | 同前缀、同位数的已用工作表后缀不会因游标推进重新可用 | [工作簿读回](../../crates/spreadsheet/src/fly/tests.rs) |
 | 6 | 已选过的行不能再次进入同一份选择结果 | [树表选择](../../crates/livecell/src/sdui/table/tests/tree.rs) |
 | 7 | 排行榜首写计入榜名和成员，已有成员只改分数 | [容量与排名](../../crates/plugins/src/cache/tests/sorted.rs) |

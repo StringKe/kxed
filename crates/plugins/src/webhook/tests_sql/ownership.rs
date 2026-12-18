@@ -104,7 +104,7 @@ async fn a_blocked_partition_cannot_release_a_reclaimed_tail() {
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
-async fn shared_sql_webhook_outbox_respects_reassigned_leases() {
+async fn shared_database_webhook_outbox_respects_reassigned_leases() {
     let url = std::env::var("KXED_TEST_SEAORM_DATABASE_URL").unwrap();
     let db = Database::connect(url).await.unwrap();
     for same_owner in [false, true] {

@@ -1,10 +1,10 @@
 //! HTML 水合锚点扫描器：按浏览器 `KxedViewPatcher` 槽位语义顺序产出文本槽位、嵌套子树、`data-kx-s` 元素槽位与顶层块事件。
 
-use super::attrs::{canonical_slot, parse_data_kx_s_slots};
 use super::html::{
     find_matching_text_end, find_tag_end, raw_text_close_tag, read_tag_name, skip_raw_text_body,
     split_html_comment,
 };
+use super::slots::{canonical_slot, parse_data_kx_s_slots};
 
 #[derive(Default)]
 pub(super) struct ScanState {

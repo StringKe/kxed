@@ -3,6 +3,7 @@ use kxed_core::plugin::{
     LifecyclePhase, Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun,
     PluginStop,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugins::i18n::{I18n, I18nCapability, I18nPlugin, Locale};
 use std::sync::{Arc, Mutex};
@@ -202,7 +203,7 @@ async fn disk_reloads_keep_inline_keys_for_every_locale() {
     for (index, greeting) in [(0, "First"), (1, "第二次"), (0, "Third change")] {
         let file = fixture.dir().join(["en", "zh-CN"][index]).join("main.ftl");
         let mut source = format!("greeting = {greeting}");
-        tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::time::timeout(EVENT_LIMIT, async {
             loop {
                 source.push('\n');
                 std::fs::write(&file, &source).unwrap();
