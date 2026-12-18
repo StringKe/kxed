@@ -1,4 +1,23 @@
+function nestedListCases() {
+  const edgeCases = []
+  for (let depth = 1; depth <= 3; depth++) {
+    for (let count = 1; count <= 6; count++) {
+      const keys = Array.from({ length: count }, (_, i) => i + 1)
+      const rows = keys.map((key) => `<!--kx:k:${key}--><li><!--kx:t-->${key}<!--/kx:t--></li><!--/kx:k:${key}-->`).join('')
+      const before = `<ul>${'<!--kx:b:0-->'.repeat(depth + 1)}${rows}${'<!--/kx:b:0-->'.repeat(depth + 1)}</ul>`
+      for (const target of keys) {
+        let ops = [{ KeyedList: { slot: 0, ops: [{ Patch: { key: { UInt: target }, ops: [{ SetText: { slot: 0, text: 'changed' } }] } }] } }]
+        for (let i = 0; i < depth; i++) ops = [{ PatchChild: { slot: 0, ops } }]
+        const expected = `<ul>${keys.map((key) => `<li>${key === target ? 'changed' : key}</li>`).join('')}</ul>`
+        edgeCases.push({ name: `nested-${depth}-${count}-${target}`, before, ops, expected })
+      }
+    }
+  }
+  return edgeCases
+}
+
 export const REPORT_EDGE_CASES = [
+  ...nestedListCases(),
   {
     name: 'list-in-if',
     before: '<ul><!--kx:b:0--><!--kx:b:0--><!--kx:k:1--><li><!--kx:t-->A<!--/kx:t--></li><!--/kx:k:1--><!--kx:k:2--><li><!--kx:t-->B<!--/kx:t--></li><!--/kx:k:2--><!--kx:k:3--><li><!--kx:t-->C<!--/kx:t--></li><!--/kx:k:3--><!--/kx:b:0--><!--/kx:b:0--></ul>',

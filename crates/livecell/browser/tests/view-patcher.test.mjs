@@ -482,21 +482,7 @@ test('real Chromium fixes all 4 silent-mispatch counterexamples, dynamic attr sl
 test('real Chromium passes all 12 report edge cases, nested atomic desync recovery, and extended boundary invariants', async () => {
   const opened = await openPage(browser, '<div id="boundary-host"></div>')
   try {
-    const edgeCases = []
-    for (let depth = 1; depth <= 3; depth++) {
-      for (let count = 1; count <= 6; count++) {
-        const keys = Array.from({ length: count }, (_, i) => i + 1)
-        const rows = keys.map((key) => `<!--kx:k:${key}--><li><!--kx:t-->${key}<!--/kx:t--></li><!--/kx:k:${key}-->`).join('')
-        const before = `<ul>${'<!--kx:b:0-->'.repeat(depth + 1)}${rows}${'<!--/kx:b:0-->'.repeat(depth + 1)}</ul>`
-        for (const target of keys) {
-          let ops = [{ KeyedList: { slot: 0, ops: [{ Patch: { key: { UInt: target }, ops: [{ SetText: { slot: 0, text: 'changed' } }] } }] } }]
-          for (let i = 0; i < depth; i++) ops = [{ PatchChild: { slot: 0, ops } }]
-          const expected = `<ul>${keys.map((key) => `<li>${key === target ? 'changed' : key}</li>`).join('')}</ul>`
-          edgeCases.push({ name: `nested-${depth}-${count}-${target}`, before, ops, expected })
-        }
-      }
-    }
-    const res = await opened.page.evaluate(evalReportBoundaries, { edgeCases: [...edgeCases, ...REPORT_EDGE_CASES], fullSyncCases: EMPTY_FULL_SYNC_CASES })
+    const res = await opened.page.evaluate(evalReportBoundaries, { edgeCases: REPORT_EDGE_CASES, fullSyncCases: EMPTY_FULL_SYNC_CASES })
     assertReportBoundaries(assert, res)
     assert.deepEqual(await opened.failures(), [])
   } finally {
