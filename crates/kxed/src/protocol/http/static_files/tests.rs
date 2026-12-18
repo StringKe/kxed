@@ -47,14 +47,20 @@ async fn send(
     )
 }
 
-/// P2-01：异常 Host 返回 400 Bad Request，不静默回落默认 SPA；正常 Host 按精确匹配与默认组路由。
+fn navigation(uri: &str, hosts: &[&str], accept: &str) -> Request<Body> {
+    let mut builder = Request::builder().uri(uri).header(ACCEPT, accept);
+    for host in hosts {
+        builder = builder.header(HOST, *host);
+    }
+    builder.body(Body::empty()).unwrap()
+}
+
 #[tokio::test]
 async fn spa_rejects_malformed_host_with_400_instead_of_falling_back_to_default_spa() {
     let default_dir = tempfile::tempdir().expect("default dir");
     let admin_dir = tempfile::tempdir().expect("admin dir");
     std::fs::write(default_dir.path().join("index.html"), "default-spa").unwrap();
     std::fs::write(admin_dir.path().join("index.html"), "admin-spa").unwrap();
-
     let mut router = spa::mount(
         AxumRouter::new(),
         &[
@@ -64,60 +70,36 @@ async fn spa_rejects_malformed_host_with_400_instead_of_falling_back_to_default_
     )
     .expect("mount spas");
 
-    // 畸形 Host（非法端口/空格）必须返 400，不得落入默认 SPA。
-    let malformed = Request::builder()
-        .uri("/dashboard")
-        .header(HOST, "bad host:abc")
-        .header(ACCEPT, "text/html")
-        .body(Body::empty())
-        .unwrap();
-    let (status, _, _) = send(&mut router, malformed).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-
-    // 多个 Host 头同样返 400。
-    let duplicate = Request::builder()
-        .uri("/dashboard")
-        .header(HOST, "a.example.com")
-        .header(HOST, "b.example.com")
-        .header(ACCEPT, "text/html")
-        .body(Body::empty())
-        .unwrap();
-    let (status, _, _) = send(&mut router, duplicate).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-
-    // 正常具名 Host 命中对应 SPA。
-    let admin = Request::builder()
-        .uri("/dashboard")
-        .header(HOST, "admin.example.com")
-        .header(ACCEPT, "text/html")
-        .body(Body::empty())
-        .unwrap();
-    let (status, body, _) = send(&mut router, admin).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "admin-spa");
-
-    // 正常其他 Host 与无 Host 命中默认 SPA。
-    for host in [Some("other.example.com"), None] {
-        let mut builder = Request::builder()
-            .uri("/dashboard")
-            .header(ACCEPT, "text/html");
-        if let Some(host) = host {
-            builder = builder.header(HOST, host);
+    for port in ["", ":80", ":443", ":8080", ":65535"] {
+        let admin = format!("admin.example.com{port}");
+        let other = format!("other.example.com{port}");
+        for (hosts, expected) in [
+            (vec![&*admin], Some("admin-spa")),
+            (vec![&*other], Some("default-spa")),
+            (vec![&*admin, &*other], None),
+            (vec![&*other, &*admin], None),
+            (vec!["a.example.com", "b.example.com"], None),
+            (vec!["bad host:abc"], None),
+            (vec![], Some("default-spa")),
+        ] {
+            let request = navigation("/dashboard", &hosts, "text/html");
+            let (status, body, _) = send(&mut router, request).await;
+            if let Some(page) = expected {
+                assert_eq!(status, StatusCode::OK, "{hosts:?}");
+                assert_eq!(body, page, "{hosts:?}");
+            } else {
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{hosts:?}");
+            }
         }
-        let (status, body, _) = send(&mut router, builder.body(Body::empty()).unwrap()).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, "default-spa");
     }
 }
 
-/// P2-09：SPA `accepts_html` 复用 `kxed_core::accepts_html`，拒绝子串误命中并保留正常 HTML 协商。
 #[tokio::test]
 async fn spa_accepts_html_matches_exact_media_type_and_rejects_substring_spoofs() {
     let root_dir = tempfile::tempdir().expect("root dir");
     let sub_dir = tempfile::tempdir().expect("sub dir");
     std::fs::write(root_dir.path().join("index.html"), "root-spa").unwrap();
     std::fs::write(sub_dir.path().join("index.html"), "sub-spa").unwrap();
-
     let mut router = spa::mount(
         AxumRouter::new(),
         &[
@@ -127,43 +109,27 @@ async fn spa_accepts_html_matches_exact_media_type_and_rejects_substring_spoofs(
     )
     .expect("mount spas");
 
-    // 反例：带子串 `text/html` 的非 HTML Accept 头不得触发 200 fallback 或 308 尾斜杠跳转。
-    for bad_accept in ["text/htmlx", r#"application/json; x="text/html""#] {
-        let missing = Request::builder()
-            .uri("/missing")
-            .header(ACCEPT, bad_accept)
-            .body(Body::empty())
-            .unwrap();
-        let (status, _, _) = send(&mut router, missing).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "fallback for {bad_accept}");
-
-        let sub = Request::builder()
-            .uri("/app")
-            .header(ACCEPT, bad_accept)
-            .body(Body::empty())
-            .unwrap();
-        let (status, _, _) = send(&mut router, sub).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "redirect for {bad_accept}");
+    for (media, html) in [
+        ("text/html", true),
+        ("text/html, application/xhtml+xml;q=0.9", true),
+        ("text/htmlx", false),
+        (r#"application/json; x="text/html""#, false),
+    ] {
+        for prefix in ["", "text/plain, ", "application/json, "] {
+            let accept = format!("{prefix}{media}");
+            let (status, body, _) = send(&mut router, navigation("/missing", &[], &accept)).await;
+            let (redirect, _, location) = send(&mut router, navigation("/app", &[], &accept)).await;
+            if html {
+                assert_eq!(status, StatusCode::OK, "{accept}");
+                assert_eq!(body, "root-spa", "{accept}");
+                assert_eq!(redirect, StatusCode::PERMANENT_REDIRECT, "{accept}");
+                assert_eq!(location.as_deref(), Some("/app/"), "{accept}");
+            } else {
+                assert_eq!(status, StatusCode::NOT_FOUND, "fallback for {accept}");
+                assert_eq!(redirect, StatusCode::NOT_FOUND, "redirect for {accept}");
+            }
+        }
     }
-
-    // 正常对照：标准 `text/html` 媒体类型命中 fallback 与 308 补尾斜杠。
-    let html_missing = Request::builder()
-        .uri("/missing")
-        .header(ACCEPT, "text/html, application/xhtml+xml;q=0.9")
-        .body(Body::empty())
-        .unwrap();
-    let (status, body, _) = send(&mut router, html_missing).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "root-spa");
-
-    let html_sub = Request::builder()
-        .uri("/app")
-        .header(ACCEPT, "text/html")
-        .body(Body::empty())
-        .unwrap();
-    let (status, _, location) = send(&mut router, html_sub).await;
-    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
-    assert_eq!(location.as_deref(), Some("/app/"));
 }
 
 #[test]

@@ -89,21 +89,55 @@ async fn a_keyed_durable_event_is_delivered_once_with_a_stable_delivery_key() {
     running.shutdown().await.expect("shutdown");
 }
 
+#[derive(Command)]
+#[command(name = "receipts inspect")]
+struct InspectReceipts {}
+
+impl Command for InspectReceipts {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        ctx.require_state::<kxed_runtime::fabric::FabricHandle>()?;
+        Ok(Output::text("ready"))
+    }
+}
+
 #[tokio::test]
 async fn in_memory_sqlite_is_rejected_by_preflight_and_start() {
-    let report = App::new()
-        .config(base_config("sqlite::memory:"))
-        .check_config();
-    assert!(!report.is_ok(), "check_config must reject sqlite::memory:");
-    let text = report.to_string();
-    assert!(text.contains("#[on(E, durable)]"), "{text}");
-    assert!(text.contains("sqlite::memory:"), "{text}");
+    for (database, shared) in [
+        (":memory:", "?cache=shared"),
+        ("events?mode=memory", "&cache=shared"),
+        ("//events?mode=memory", "&cache=shared"),
+    ] {
+        for suffix in ["", shared] {
+            let url = format!("sqlite:{database}{suffix}");
+            let app = || App::new().without_logging().config(base_config(&url));
+            let report = app().check_config();
+            assert!(!report.is_ok(), "check_config must reject {url}");
+            let text = report.to_string();
+            assert!(text.contains("#[on(E, durable)]"), "{url}: {text}");
+            assert!(text.contains("sqlite::memory:"), "{url}: {text}");
 
-    let err = App::new()
-        .config(base_config("sqlite::memory:"))
-        .start()
-        .await
-        .err()
-        .expect("App::start must reject sqlite::memory:");
-    assert!(err.to_string().contains("#[on(E, durable)]"), "{err}");
+            let err = app()
+                .start()
+                .await
+                .err()
+                .expect("App::start must reject in-memory SQLite");
+            assert!(
+                err.to_string().contains("#[on(E, durable)]"),
+                "{url}: {err}"
+            );
+        }
+    }
+    for (base, shared) in [("", "?cache=shared"), ("?mode=memory", "&cache=shared")] {
+        for suffix in ["", shared] {
+            let url = format!("sqlite::memory:{base}{suffix}");
+            let app = || App::new().without_logging().config(base_config(&url));
+            let inspect = app().call(["receipts", "inspect"]).await;
+            assert_eq!(inspect.code, 0, "{url}: {}", inspect.stderr);
+            assert_eq!(inspect.stdout.trim(), "ready");
+            let list = app().call(["task", "list", "--json"]).await;
+            assert_eq!(list.code, 69, "{url}: {}", list.stderr);
+            let json: serde_json::Value = serde_json::from_str(&list.stderr).unwrap();
+            assert_eq!(json["error"]["code"], "task_shared_storage_required");
+        }
+    }
 }

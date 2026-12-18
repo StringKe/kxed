@@ -101,18 +101,21 @@ mod tests {
             .into_iter()
             .find(|check| check.namespace == "webhooks")
             .expect("webhooks section check registered");
+        for source in std::iter::once("stripe".to_owned()).chain((1..=32).map(|n| "a".repeat(n))) {
+            for (field, expected) in [
+                ("secret", true),
+                ("previous_secrets", true),
+                ("endpoint", false),
+                ("secret_label", false),
+            ] {
+                let path = format!("{source}.{field}");
+                let registered = check
+                    .secret_keys
+                    .iter()
+                    .any(|key| SectionCheck::matches_key(key, &path));
+                assert_eq!(registered, expected, "{path}");
+            }
+        }
         assert_eq!(check.secret_keys, ["*.secret", "*.previous_secrets"]);
-        assert!(check
-            .secret_keys
-            .iter()
-            .any(|pattern| SectionCheck::matches_key(pattern, "stripe.secret")));
-        assert!(check
-            .secret_keys
-            .iter()
-            .any(|pattern| SectionCheck::matches_key(pattern, "stripe.previous_secrets")));
-        assert!(!check
-            .secret_keys
-            .iter()
-            .any(|pattern| SectionCheck::matches_key(pattern, "stripe.endpoint")));
     }
 }

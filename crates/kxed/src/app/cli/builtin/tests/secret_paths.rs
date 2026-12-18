@@ -67,60 +67,76 @@ async fn session_cookie_protection_keys_are_redacted_by_their_paths() {
 /// `webhooks` 通配 `secret_keys`、`server.tls.acme.dns.api_token` 与 `security.trusted_proxy.origin_secret` 在 `config show` 均显示 `<redacted>`。
 #[tokio::test]
 async fn webhooks_server_acme_and_security_origin_secrets_are_redacted_in_config_show() {
-    let wh_secret = "whsec_sentinel_current_value";
-    let wh_prev = "whsec_sentinel_previous_value";
-    let acme_token = "cf_sentinel_acme_dns_token";
     let overrides = [
-        ("webhooks.stripe.secret", json!(wh_secret)),
-        ("webhooks.stripe.previous_secrets", json!([wh_prev])),
-        ("server.tls.acme.dns.api_token", json!(acme_token)),
+        (
+            "webhooks.stripe.secret",
+            json!("whsec_sentinel_current_value"),
+        ),
+        (
+            "webhooks.stripe.previous_secrets",
+            json!(["whsec_sentinel_previous_value"]),
+        ),
+        (
+            "server.tls.acme.dns.api_token",
+            json!("cf_sentinel_acme_dns_token"),
+        ),
+        #[cfg(feature = "security")]
+        (
+            "security.trusted_proxy.origin_secret",
+            json!("origin_sentinel_shared_secret"),
+        ),
+        #[cfg(feature = "security")]
+        (
+            "security.trusted_proxy.origin_secrets",
+            json!(["origin_sentinel_rotated_secret"]),
+        ),
     ];
-    let rows = super::show::shown(&overrides, Some("webhooks")).await;
-    let text = rows.to_string();
-    assert!(!text.contains(wh_secret), "{text}");
-    assert!(!text.contains(wh_prev), "{text}");
-    assert_eq!(
-        super::show::the_row(&rows, "webhooks.stripe.secret")["value"],
-        "<redacted>"
-    );
-    assert_eq!(
-        super::show::the_row(&rows, "webhooks.stripe.previous_secrets[0]")["value"],
-        "<redacted>"
-    );
+    for namespace in [
+        "webhooks",
+        "server",
+        #[cfg(feature = "security")]
+        "security",
+    ] {
+        let rows = super::show::shown(&overrides, Some(namespace)).await;
+        let text = rows.to_string();
+        for (path, value) in &overrides {
+            if !path.starts_with(namespace) {
+                continue;
+            }
+            let (key, raw) = if value.is_array() {
+                (format!("{path}[0]"), &value[0])
+            } else {
+                ((*path).to_owned(), value)
+            };
+            assert!(!text.contains(raw.as_str().unwrap()), "{text}");
+            assert_eq!(
+                super::show::the_row(&rows, &key)["value"],
+                "<redacted>",
+                "{key}"
+            );
+        }
+    }
+}
 
-    let server_rows = super::show::shown(&overrides, Some("server")).await;
-    let server_text = server_rows.to_string();
-    assert!(!server_text.contains(acme_token), "{server_text}");
-    assert_eq!(
-        super::show::the_row(&server_rows, "server.tls.acme.dns.api_token")["value"],
-        "<redacted>"
-    );
-
-    #[cfg(feature = "security")]
-    {
-        let origin_secret = "origin_sentinel_shared_secret";
-        let origin_secret_next = "origin_sentinel_rotated_secret";
-        let sec_rows = super::show::shown(
-            &[
-                ("security.trusted_proxy.origin_secret", json!(origin_secret)),
-                (
-                    "security.trusted_proxy.origin_secrets",
-                    json!([origin_secret_next]),
-                ),
-            ],
-            Some("security"),
-        )
-        .await;
-        let sec_text = sec_rows.to_string();
-        assert!(!sec_text.contains(origin_secret), "{sec_text}");
-        assert!(!sec_text.contains(origin_secret_next), "{sec_text}");
-        assert_eq!(
-            super::show::the_row(&sec_rows, "security.trusted_proxy.origin_secret")["value"],
-            "<redacted>"
-        );
-        assert_eq!(
-            super::show::the_row(&sec_rows, "security.trusted_proxy.origin_secrets[0]")["value"],
-            "<redacted>"
-        );
+#[tokio::test]
+async fn config_show_sorts_webhook_sources_independently_of_insertion_order() {
+    for count in 2..=8 {
+        let mut config = json!({});
+        let mut expected = vec![];
+        for index in (0..count).rev() {
+            let name = format!("store_{index}");
+            config[&name] = json!({"secret": "current", "previous_secrets": ["first", "second"]});
+            for field in ["secret", "previous_secrets[0]", "previous_secrets[1]"] {
+                expected.push(format!("webhooks.{name}.{field}"));
+            }
+        }
+        expected.sort();
+        let rows = super::show::shown(&[("webhooks", config)], Some("webhooks")).await;
+        let rows = rows.as_array().unwrap();
+        assert_eq!(rows.len(), expected.len());
+        for (row, key) in rows.iter().zip(expected) {
+            assert_eq!(row["key"], key);
+            assert_eq!(row["value"], "<redacted>", "{key}");
+        }
     }
 }

@@ -28,43 +28,26 @@ async fn extracts_https_proxy_direct_http_and_ipv6_origins() {
         }),
     );
 
-    let mut req = Request::builder()
-        .uri("/check")
-        .header(HOST, "App.Example.COM.:443")
-        .body(Body::empty())
-        .unwrap();
-    req.extensions_mut().insert(RequestScheme::Https);
-    let resp = router.clone().oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(
-        read_text(resp).await,
-        "https|app.example.com:443|app.example.com|Some(443)|https://app.example.com|https://app.example.com/auth/callback"
-    );
-
-    let req = Request::builder()
-        .uri("/check")
-        .header(HOST, "localhost:8080")
-        .body(Body::empty())
-        .unwrap();
-    let resp = router.clone().oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(
-        read_text(resp).await,
-        "http|localhost:8080|localhost|Some(8080)|http://localhost:8080|http://localhost:8080/auth/callback"
-    );
-
-    let mut req = Request::builder()
-        .uri("/check")
-        .header(HOST, "[2001:DB8::1]:8443")
-        .body(Body::empty())
-        .unwrap();
-    req.extensions_mut().insert(Scheme::HTTPS);
-    let resp = router.clone().oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(
-        read_text(resp).await,
-        "https|[2001:db8::1]:8443|[2001:db8::1]|Some(8443)|https://[2001:db8::1]:8443|https://[2001:db8::1]:8443/auth/callback"
-    );
+    let request = |host: &str| {
+        Request::builder()
+            .uri("/check")
+            .header(HOST, host)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let mut app = request("App.Example.COM.:443");
+    app.extensions_mut().insert(RequestScheme::Https);
+    let mut v6 = request("[2001:DB8::1]:8443");
+    v6.extensions_mut().insert(Scheme::HTTPS);
+    for (req, expected) in [
+        (app, "https|app.example.com:443|app.example.com|Some(443)|https://app.example.com|https://app.example.com/auth/callback"),
+        (request("localhost:8080"), "http|localhost:8080|localhost|Some(8080)|http://localhost:8080|http://localhost:8080/auth/callback"),
+        (v6, "https|[2001:db8::1]:8443|[2001:db8::1]|Some(8443)|https://[2001:db8::1]:8443|https://[2001:db8::1]:8443/auth/callback"),
+    ] {
+        let resp = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(read_text(resp).await, expected);
+    }
 }
 
 #[tokio::test]
@@ -136,36 +119,40 @@ async fn rejects_invalid_missing_and_duplicate_host_headers_with_400() {
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
 
+fn request_origin(
+    scheme: RequestScheme,
+    authority: &str,
+    host: &str,
+    path: &str,
+) -> Result<RequestOrigin, AppErr> {
+    let request = Request::builder()
+        .uri(format!("{scheme}://{authority}{path}"))
+        .header(HOST, host)
+        .extension(scheme)
+        .body(())
+        .unwrap();
+    RequestOrigin::from_parts(&request.into_parts().0)
+}
+
 #[test]
 fn normalizes_default_port_when_comparing_host_header_and_uri_authority() {
-    let mut https_req = Request::builder()
-        .uri("https://example.com/callback")
-        .header(HOST, "EXAMPLE.COM:443")
-        .body(())
-        .unwrap();
-    https_req.extensions_mut().insert(RequestScheme::Https);
-    let origin = RequestOrigin::from_parts(&https_req.into_parts().0).unwrap();
-    assert_eq!(origin.origin(), "https://example.com");
-
-    let mut https_implicit_header = Request::builder()
-        .uri("https://example.com:443/callback")
-        .header(HOST, "example.com")
-        .body(())
-        .unwrap();
-    https_implicit_header
-        .extensions_mut()
-        .insert(RequestScheme::Https);
-    let origin = RequestOrigin::from_parts(&https_implicit_header.into_parts().0).unwrap();
-    assert_eq!(origin.origin(), "https://example.com");
-
-    let mut https_mismatch = Request::builder()
-        .uri("https://example.com/callback")
-        .header(HOST, "example.com:80")
-        .body(())
-        .unwrap();
-    https_mismatch.extensions_mut().insert(RequestScheme::Https);
-    assert!(RequestOrigin::from_parts(&https_mismatch.into_parts().0).is_err());
-
+    for (scheme, port, other) in [
+        (RequestScheme::Http, 80, 443),
+        (RequestScheme::Https, 443, 80),
+    ] {
+        for host in ["example.com", "127.0.0.1", "[::1]"] {
+            let bare = format!("{scheme}://{host}");
+            let with_port = format!("{host}:{port}");
+            let upper = with_port.to_ascii_uppercase();
+            for (uri, header) in [(host, upper.as_str()), (with_port.as_str(), host)] {
+                let origin = request_origin(scheme, uri, header, "/callback").unwrap();
+                assert_eq!(origin.origin(), bare);
+            }
+            let mismatch = format!("{host}:{other}");
+            assert!(request_origin(scheme, host, &mismatch, "/callback").is_err());
+            assert!(request_origin(scheme, &mismatch, host, "/callback").is_err());
+        }
+    }
     assert!(parse_authority("example.com:0").is_err());
     assert!(parse_authority("[::1]:0").is_err());
 }
@@ -216,26 +203,15 @@ mod property {
             } else {
                 (host.clone(), format!("{host}:{default_port}"))
             };
-            let mut req = Request::builder()
-                .uri(format!("{}://{uri_auth}/path", scheme.as_str()))
-                .header(HOST, header_val)
-                .body(())
-                .unwrap();
-            req.extensions_mut().insert(scheme);
-            let origin = RequestOrigin::from_parts(&req.into_parts().0).unwrap();
+            let origin = request_origin(scheme, &uri_auth, &header_val, "/path").unwrap();
             prop_assert_eq!(origin.scheme(), scheme);
             prop_assert_eq!(
                 origin.origin(),
                 format!("{}://{}", scheme.as_str(), host.to_ascii_lowercase())
             );
 
-            let mut mismatch = Request::builder()
-                .uri(format!("{}://{host}/path", scheme.as_str()))
-                .header(HOST, format!("{host}:{non_default_port}"))
-                .body(())
-                .unwrap();
-            mismatch.extensions_mut().insert(scheme);
-            prop_assert!(RequestOrigin::from_parts(&mismatch.into_parts().0).is_err());
+            let mismatch = format!("{host}:{non_default_port}");
+            prop_assert!(request_origin(scheme, &host, &mismatch, "/path").is_err());
         }
 
         #[test]
@@ -332,7 +308,6 @@ fn trusted_forwarded_host_parses_single_valid_value_and_rejects_duplicate_or_mal
 #[test]
 fn request_origin_ignores_raw_forwarded_host_without_trusted_extension() {
     use super::TrustedForwardedHost;
-    use axum::http::{HeaderMap, HeaderValue};
 
     let req = Request::builder()
         .uri("/cb")
@@ -340,21 +315,10 @@ fn request_origin_ignores_raw_forwarded_host_without_trusted_extension() {
         .header("x-forwarded-host", "public.example.com")
         .body(())
         .unwrap();
+    let mut trusted_req = req.clone();
     let origin = RequestOrigin::from_parts(&req.into_parts().0).unwrap();
     assert_eq!(origin.origin(), "http://internal.local:8080");
-
-    let mut trusted_req = Request::builder()
-        .uri("/cb")
-        .header(HOST, "internal.local:8080")
-        .header("x-forwarded-host", "public.example.com")
-        .body(())
-        .unwrap();
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        "x-forwarded-host",
-        HeaderValue::from_static("public.example.com"),
-    );
-    let trusted = TrustedForwardedHost::from_headers(&headers)
+    let trusted = TrustedForwardedHost::from_headers(trusted_req.headers())
         .unwrap()
         .unwrap();
     trusted_req.extensions_mut().insert(RequestScheme::Https);

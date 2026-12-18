@@ -112,39 +112,42 @@ async fn probe_ready_exits_unavailable_on_503_and_wait_recovers() {
 
 #[tokio::test]
 async fn probe_requires_exact_http_200_and_reports_structured_failure_on_204_and_503() {
-    let cases = [
-        (StatusCode::OK, "ready", 0, true, 200),
-        (StatusCode::NO_CONTENT, "", UNAVAILABLE, false, 204),
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "not ready\nreason: dependency down\n",
-            UNAVAILABLE,
-            false,
-            503,
-        ),
-    ];
-    for (status, body, expected_code, expected_ready, expected_status) in cases {
-        let router = Router::new().route("/readyz", get(move || async move { (status, body) }));
+    for code in (200..=299).chain([301, 404, 503]) {
+        let status = StatusCode::from_u16(code).unwrap();
+        let body = match code {
+            200 => "ready",
+            503 => "not ready\nreason: dependency down\n",
+            _ => "",
+        };
+        let reply = get(move || async move { (status, body) });
+        let router = Router::new()
+            .route("/readyz", reply.clone())
+            .route("/healthz", reply);
         let (addr, _server) = spawn_mock_ops(router).await;
-        let mut args = ParsedArgs::new();
-        args.push("addr", addr.to_string());
-        let outcome = call(&READY, App::new().config(ConfigLoader::testing()), args).await;
-        assert_eq!(outcome.code, expected_code, "status={status}");
-        let json = outcome.output.to_json();
-        assert_eq!(json["ready"], expected_ready, "{json}");
-        assert_eq!(json["status"], expected_status, "{json}");
-        if expected_status == 204 {
-            assert!(
-                json["reasons"][0]
-                    .as_str()
-                    .unwrap_or_default()
-                    .contains("204"),
-                "{json}"
+        for (probe, path) in [(&READY, "/readyz"), (&LIVE, "/healthz")] {
+            let mut args = ParsedArgs::new();
+            args.push("addr", addr.to_string());
+            let outcome = call(probe, App::new().config(ConfigLoader::testing()), args).await;
+            assert_eq!(
+                outcome.code,
+                if code == 200 { 0 } else { UNAVAILABLE },
+                "{path} {status}"
             );
-        } else if expected_status == 503 {
-            assert_eq!(json["reasons"], serde_json::json!(["dependency down"]));
-        } else {
-            assert_eq!(json["reasons"], serde_json::json!([]));
+            let json = outcome.output.to_json();
+            assert_eq!(json["path"], path, "{json}");
+            assert_eq!(json["ready"], code == 200, "{json}");
+            assert_eq!(json["status"], code, "{json}");
+            match code {
+                200 => assert_eq!(json["reasons"], serde_json::json!([])),
+                503 => assert_eq!(json["reasons"], serde_json::json!(["dependency down"])),
+                _ => assert!(
+                    json["reasons"][0]
+                        .as_str()
+                        .unwrap()
+                        .contains(&code.to_string()),
+                    "{json}"
+                ),
+            }
         }
     }
 }

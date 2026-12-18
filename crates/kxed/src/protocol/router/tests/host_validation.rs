@@ -63,6 +63,21 @@ async fn repeated_host_registrations_merge_cleanly_and_detect_conflicts() {
 }
 
 #[test]
+fn a_final_dot_changes_a_valid_static_host_into_a_startup_error() {
+    for len in 1..=63 {
+        let name = format!("{}.example.com", "A".repeat(len));
+        for suffix in ["", "."] {
+            let host = format!("{name}{suffix}");
+            let mut router = Router::new();
+            router.host(&host, |r| {
+                r.get("/sa", || async { "ok" });
+            });
+            assert_eq!(router.into_axum().is_ok(), suffix.is_empty(), "{host}");
+        }
+    }
+}
+
+#[test]
 fn invalid_host_bindings_and_config_keys_become_startup_errors() {
     for bad_host in [
         "",

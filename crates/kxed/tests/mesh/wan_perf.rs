@@ -1,13 +1,85 @@
-#[cfg(any(feature = "tls", feature = "tls-ring"))]
-use crate::support::app_config;
 use crate::support::{
-    mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP, PSK_PRIMARY,
+    app_config, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP,
+    PSK_PRIMARY,
 };
-use kxed::plugins::mesh::{AppCtxMesh, MeshPeerConfig, MeshPlugin};
-#[cfg(any(feature = "tls", feature = "tls-ring"))]
+use kxed::plugins::mesh::{
+    AppCtxMesh, MeshPeerConfig, MeshPlugin, DEFAULT_MESH_PATH, MESH_SUBPROTOCOL,
+};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Instant;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+async fn local_round_trip(app: App, path: &str, cidr: &str) {
+    let mut config = mesh_config(PSK_PRIMARY, &[], &[], "local-srv", vec![]);
+    config.path = path.to_owned();
+    config.allow_ips = vec![cidr.to_owned()];
+    let plugin = MeshPlugin::new().with_config(config).with_call_handler(
+        "local.echo",
+        |_peer, value: String| async move { Ok(value) },
+    );
+    let server = app
+        .without_logging()
+        .config(app_config("local_srv", None))
+        .plugin(plugin)
+        .start()
+        .await
+        .unwrap();
+    let url = format!("ws://{}{path}", server.http_addr());
+    let mut request = url.as_str().into_client_request().unwrap();
+    request
+        .headers_mut()
+        .insert("Sec-WebSocket-Protocol", MESH_SUBPROTOCOL.parse().unwrap());
+    let (mut socket, response) = tokio_tungstenite::connect_async(request)
+        .await
+        .unwrap_or_else(|err| panic!("{path} {cidr}: {err}"));
+    assert_eq!(
+        response.headers()["Sec-WebSocket-Protocol"],
+        MESH_SUBPROTOCOL
+    );
+    socket.close(None).await.unwrap();
+
+    let peer = mesh_config(
+        PSK_PRIMARY,
+        &[],
+        &[],
+        "local-cli",
+        vec![("local_srv", vec![url])],
+    );
+    let client = start_peer("local_cli", MeshPlugin::new().with_config(peer)).await;
+    wait_for_peers(client.app(), "local_srv", 1).await;
+    let value = format!("{path} {cidr}");
+    let reply: String = client
+        .app()
+        .mesh()
+        .peer("local_srv")
+        .call("local.echo", &value)
+        .await
+        .unwrap();
+    assert_eq!(reply, value);
+    client.shutdown().await;
+    server.shutdown().await.unwrap();
+}
+
+#[cfg(feature = "security")]
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn local_mesh_round_trips_on_each_configured_websocket_path() {
+    for version in 1..=4 {
+        let app = App::new().plugin(kxed::plugins::security::SecurityPlugin::new());
+        local_round_trip(app, &format!("/_mesh/v{version}"), "127.0.0.1/32").await;
+    }
+}
+
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn local_mesh_round_trips_with_equivalent_loopback_networks() {
+    for bits in [8, 24, 31, 32] {
+        let v4 = format!("127.0.0.1/{bits}");
+        let mapped = format!("::ffff:127.0.0.1/{}", bits + 96);
+        for cidr in [v4, mapped] {
+            local_round_trip(App::new(), DEFAULT_MESH_PATH, &cidr).await;
+        }
+    }
+}
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn multi_connection_pool_and_heartbeat_rtt_round_trips() {

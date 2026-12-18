@@ -115,41 +115,55 @@ mod tests {
 
     #[test]
     fn dispatch_expected_nodes_tracks_starts_clustered_across_discovery_modes() {
-        let standalone = ConfigLoader::testing()
-            .with_override("fabric.placement.expected_nodes", 1)
-            .unwrap()
-            .load()
-            .unwrap();
-        let parts = RuntimeConfig::from_repository(standalone)
-            .unwrap()
-            .into_parts();
-        assert_eq!(parts.server.limits.dispatch_expected_nodes, 0);
-
-        for mode in ["multicast", "storage"] {
-            let repo = ConfigLoader::testing()
-                .with_override("fabric.discovery.mode", mode)
-                .unwrap()
-                .with_override("fabric.placement.expected_nodes", 3)
-                .unwrap()
-                .load()
-                .unwrap();
-            let parts = RuntimeConfig::from_repository(repo).unwrap().into_parts();
-            assert_eq!(
-                parts.server.limits.dispatch_expected_nodes, 3,
-                "mode={mode}"
-            );
+        for mode in [
+            None,
+            Some("none"),
+            Some("multicast"),
+            Some("storage"),
+            Some("seeds"),
+        ] {
+            let clustered = !matches!(mode, None | Some("none"));
+            let mut loader = ConfigLoader::testing();
+            if let Some(mode) = mode {
+                loader = loader.with_override("fabric.discovery.mode", mode).unwrap();
+            }
+            if mode == Some("seeds") {
+                loader = loader
+                    .with_override("fabric.seeds", ["127.0.0.1:7911"])
+                    .unwrap();
+            }
+            let sizes = if clustered {
+                1..=kxed_runtime::fabric::MAX_NODES + 1
+            } else {
+                1..=1
+            };
+            for nodes in sizes {
+                let repo = loader
+                    .clone()
+                    .with_override("fabric.placement.expected_nodes", nodes)
+                    .unwrap()
+                    .load()
+                    .unwrap();
+                let config = RuntimeConfig::from_repository(repo);
+                if clustered && nodes == 1 {
+                    let err = config.err().expect("cluster quorum").to_string();
+                    assert!(err.contains("quorum"), "{mode:?}: {err}");
+                } else if nodes > kxed_runtime::fabric::MAX_NODES {
+                    let err = config.err().expect("cluster capacity").to_string();
+                    assert!(err.contains("expected_nodes"), "{mode:?}: {err}");
+                } else {
+                    assert_eq!(
+                        config
+                            .unwrap()
+                            .into_parts()
+                            .server
+                            .limits
+                            .dispatch_expected_nodes,
+                        if clustered { nodes } else { 0 },
+                        "mode={mode:?}, nodes={nodes}"
+                    );
+                }
+            }
         }
-
-        let seeds = ConfigLoader::testing()
-            .with_override("fabric.discovery.mode", "seeds")
-            .unwrap()
-            .with_override("fabric.seeds", ["127.0.0.1:7911"])
-            .unwrap()
-            .with_override("fabric.placement.expected_nodes", 4)
-            .unwrap()
-            .load()
-            .unwrap();
-        let parts = RuntimeConfig::from_repository(seeds).unwrap().into_parts();
-        assert_eq!(parts.server.limits.dispatch_expected_nodes, 4);
     }
 }
