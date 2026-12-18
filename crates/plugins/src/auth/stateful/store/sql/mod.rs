@@ -128,6 +128,37 @@ impl SqlAuthStore {
             .add(Expr::col("account").eq(crate::auth::stateful::token::digest(subject)))
     }
 
+    /// 账户行已锁定。MySQL 按已有会话主键写，避免对不同新账户持有同一段间隙锁。
+    async fn login_targets(
+        &self,
+        transaction: &sea_orm::DatabaseTransaction,
+        subject: &str,
+    ) -> Result<Option<Cond>, AuthError> {
+        let account = self.account(subject);
+        if self.dialect != SqlDialect::MySql {
+            return Ok(Some(account));
+        }
+        let query = Query::select()
+            .from(self.tables.records_iden())
+            .column("id")
+            .cond_where(account)
+            .and_where(Expr::col("deleted_at").is_null())
+            .limit(1_025)
+            .to_owned();
+        let rows = transaction.query_all(&query).await.map_err(unavailable)?;
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        if rows.len() > 1_024 {
+            return Ok(Some(self.account(subject)));
+        }
+        let ids = rows
+            .into_iter()
+            .map(|row| row.try_get::<String>("", "id").map_err(unavailable))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(self.scope().add(Expr::col("id").is_in(ids))))
+    }
+
     fn select(&self) -> SelectStatement {
         Query::select()
             .from(self.tables.records_iden())

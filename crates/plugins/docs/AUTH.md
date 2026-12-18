@@ -32,6 +32,8 @@
 
 同一 guard、同一主体下，Cookie 和 token 一起计数，跨租户共享限额。按业务要求指定 `LoginOptions.policy`。
 
+SQL 存储按账户串行处理并发登录。MySQL 在取得账户锁后按会话主键清理和替换记录，新账户直接写入第一条会话。存量记录超出 1024 条时仍按账户处理全部记录。
+
 | `LoginPolicy` | 已有凭据的处理 |
 | --- | --- |
 | `Concurrent`（默认） | 保留现有活跃记录。达到 `max_sessions_per_subject` 后拒绝新签发 |

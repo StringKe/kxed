@@ -62,9 +62,13 @@ impl SqlAuthStore {
         let device = crate::auth::stateful::token::digest(&session.info.device);
         let row = self.row(session, audit)?;
         let transaction = self.lock_account(&subject, audit).await?;
+        let Some(targets) = self.login_targets(&transaction, &subject).await? else {
+            transaction.execute(&row).await.map_err(unavailable)?;
+            return transaction.commit().await.map_err(unavailable);
+        };
         let query = Query::delete()
             .from_table(self.tables.records_iden())
-            .cond_where(self.account(&subject))
+            .cond_where(targets.clone())
             .and_where(Expr::col("deleted_at").is_null())
             .cond_where(live(now).not())
             .to_owned();
@@ -75,14 +79,14 @@ impl SqlAuthStore {
             LoginPolicy::ReplaceAll => Some(Cond::all()),
         };
         if let Some(replaced) = replaced {
-            let condition = self.account(&subject).add(replaced);
+            let condition = targets.clone().add(replaced);
             self.retire(&transaction, condition, audit).await?;
         }
         if policy.is_evict_oldest() {
             let mut query = Query::select()
                 .from(self.tables.records_iden())
                 .columns(["id", "body"])
-                .cond_where(self.account(&subject))
+                .cond_where(targets)
                 .cond_where(active(now))
                 .to_owned();
             if matches!(self.dialect, SqlDialect::MySql | SqlDialect::TiDb) {
@@ -105,7 +109,7 @@ impl SqlAuthStore {
             let mut query = Query::select()
                 .from(self.tables.records_iden())
                 .expr_as(Expr::col("id").count(), "count")
-                .cond_where(self.account(&subject))
+                .cond_where(targets)
                 .cond_where(active(now))
                 .to_owned();
             if matches!(self.dialect, SqlDialect::MySql | SqlDialect::TiDb) {

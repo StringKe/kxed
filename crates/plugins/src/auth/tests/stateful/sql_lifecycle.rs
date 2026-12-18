@@ -172,3 +172,70 @@ async fn shared_database_subject_capacity_and_replacement_hold_across_connection
     one.close().await.unwrap();
     two.close().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
+async fn independent_accounts_keep_their_sessions_across_parallel_login_policies() {
+    let (one, two) = (connect().await, connect().await);
+    let namespace = namespace("parallel");
+    let config = StatefulAuthConfig::default();
+    let first = sessions(&one, &namespace, config).await;
+    let second = sessions(&two, &namespace, config).await;
+    let mut expected = vec![Vec::<String>::new(); 16];
+    for (step, (policy, device)) in [
+        (LoginPolicy::Concurrent, "a"),
+        (LoginPolicy::Concurrent, "b"),
+        (LoginPolicy::ReplaceDevice, "a"),
+        (LoginPolicy::evict_oldest_at(1), "c"),
+        (LoginPolicy::ReplaceAll, "b"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let ready = Arc::new(tokio::sync::Barrier::new(expected.len()));
+        let mut writers = tokio::task::JoinSet::new();
+        for index in 0..expected.len() {
+            let ready = ready.clone();
+            let sessions = if (step + index) % 2 == 0 {
+                first.clone()
+            } else {
+                second.clone()
+            };
+            writers.spawn(async move {
+                let options = LoginOptions {
+                    policy,
+                    device: device.to_owned(),
+                    ..LoginOptions::default()
+                };
+                ready.wait().await;
+                let issued = sessions
+                    .issue_token(AuthPrincipal::new(format!("actor-{index}")), options)
+                    .await
+                    .unwrap();
+                (index, issued.session.id)
+            });
+        }
+        while let Some(result) = writers.join_next().await {
+            let (index, id) = result.unwrap();
+            let ids = &mut expected[index];
+            match policy {
+                LoginPolicy::Concurrent => ids.push(id),
+                LoginPolicy::ReplaceDevice => ids[0] = id,
+                LoginPolicy::ReplaceAll | LoginPolicy::EvictOldest { .. } => *ids = vec![id],
+            }
+        }
+        for (index, ids) in expected.iter().enumerate() {
+            let reader = if (step + index) % 2 == 0 {
+                &second
+            } else {
+                &first
+            };
+            let live = reader.sessions(&format!("actor-{index}")).await.unwrap();
+            assert_eq!(live.len(), ids.len());
+            assert!(ids.iter().all(|id| live.iter().any(|s| s.id == *id)));
+        }
+    }
+    cleanup(&one, &namespace).await;
+    one.close().await.unwrap();
+    two.close().await.unwrap();
+}
