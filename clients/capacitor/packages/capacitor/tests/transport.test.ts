@@ -117,6 +117,30 @@ describe('capacitorTransport', () => {
     expect(onUpgradeRequired).toHaveBeenCalledTimes(1)
   })
 
+  it('parses a JSON error message from the native plugin', async () => {
+    const { plugin } = createMockRpcPlugin()
+    vi.mocked(plugin.call).mockRejectedValueOnce(
+      new Error(JSON.stringify({ status: 403, error: 'forbidden', message: 'no access' })),
+    )
+    const transport = capacitorTransport({ plugin })
+    await expect(transport.call('session.current', null, {})).rejects.toMatchObject({
+      status: 403,
+      code: 'forbidden',
+      message: 'no access',
+    })
+  })
+
+  it('maps an unrecognized native error to status 0 rpc_failed, not rpc_disconnected', async () => {
+    const { plugin } = createMockRpcPlugin()
+    vi.mocked(plugin.call).mockRejectedValueOnce(new Error('boom'))
+    const transport = capacitorTransport({ plugin })
+    await expect(transport.call('session.current', null, {})).rejects.toMatchObject({
+      status: 0,
+      code: 'rpc_failed',
+      message: 'boom',
+    })
+  })
+
   it('supports SSE/WS streaming, sends 32-frame backpressure acks, and cancels on AbortSignal', async () => {
     const { plugin, emitFrame } = createMockRpcPlugin()
     const transport = capacitorTransport({ plugin, transportMode: 'ws' })

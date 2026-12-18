@@ -355,4 +355,12 @@ describe('createGameI18n', () => {
     expect(calls.filter((t) => t === 'en')).toHaveLength(1)
     i18n.dispose()
   })
+
+  it('带脚本子标签时按脚本判断方向和字体', () => {
+    expect(resolveTextDirection('pa-Arab')).toBe('rtl')
+    expect(getSystemFontProfile('pa-Arab').fontFamily).toContain('Geeza Pro')
+    expect(resolveTextDirection('ur-Latn')).toBe('ltr')
+    expect(getSystemFontProfile('ur-Latn').dir).toBe('ltr')
+    expect(resolveTextDirection('pa-IN')).toBe('ltr')
+  })
 })

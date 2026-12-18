@@ -46,7 +46,7 @@ export function mountAudio(backend: AudioBackendAdapter) {
 
 - `AudioBackendAdapter` 必须实现 `setMasterGain` 和 `setTrackGain`。`play` 请求里的 `volume` 只是调用方给的单声部音量，主音量、静音和分轨增益经这两个方法推送，由后端相乘。
 - `play(id, options)` 默认使用 `sfx`。`bgm` 默认循环，`voice` 和 `sfx` 默认不循环。主音量和分轨音量限制在 0 到 1。`setHostMuted(true)`、主静音或切到后台都能把有效音量设为零，保留原有分轨设置。
-- `bindGestureUnlock` 默认监听窗口。鼠标按下触发，触摸和笔抬起触发。`gestureUnlock.pointerTriggers` 可针对各设备选 `down`、`up`、`both` 或 `none`。`click` 和 `keydown` 单独监听，键盘长按的 `repeat` 事件会被忽略。`capture` 和 `requireTrusted` 默认关闭。
+- `bindGestureUnlock` 默认监听窗口。鼠标按下触发，触摸和笔抬起触发。`gestureUnlock.pointerTriggers` 可针对各设备选 `down`、`up`、`both` 或 `none`。`click` 和 `keydown` 单独监听，键盘长按的 `repeat` 事件会被忽略。`capture` 默认开启，监听挂在捕获阶段，内层调用 `stopPropagation()` 也能收到；`requireTrusted` 默认关闭。聚焦按钮上按 Enter 或空格时，`keydown` 与随后合成的 `click` 算同一次手势。
 - 仅调用 `unlock()` 会复用在途尝试。后端仍未就绪时，托管监听收到新手势会重新解锁。主动调用要传 `restartIfPending: true`。同一手势请传相同原生事件、`nativeEvent` 包装事件、`changedTouches` 中的 `Touch` 或同一个自定义标识。默认伴随事件去重窗口为 500 毫秒。
 - `unlock()` 被新手势、重新上锁或 `dispose()` 取代时返回 `false`。
 - 成功后临时移除托管监听。平台中断通过 `subscribeInterruption` 或 `notifyInterrupted()` 通知控制器。回到前台恢复失败时重新进入 `locked` 并挂回监听。过期的尝试不会覆盖新结果。

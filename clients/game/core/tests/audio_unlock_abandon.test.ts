@@ -46,4 +46,36 @@ describe('AudioController 被取代的解锁尝试', () => {
     audio.dispose()
     await expect(pending).resolves.toBe(false)
   })
+
+  it('被中断后回到前台，resume 成功时状态回到 unlocked，失败时保持 locked', async () => {
+    let resumeResult = true
+    const backend: AudioBackendAdapter = {
+      play() {},
+      setMasterGain() {},
+      setTrackGain() {},
+      isUnlocked: () => resumeResult,
+      unlock: async () => true,
+      resume: async () => resumeResult,
+    }
+
+    const audio = createAudioController({ backend, autoSuspendOnHidden: false })
+    await audio.unlock()
+    audio.notifyInterrupted()
+    expect(audio.state.unlockState).toBe('locked')
+
+    audio.handleVisibilityChange(true)
+    audio.handleVisibilityChange(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(audio.state.unlockState).toBe('unlocked')
+
+    resumeResult = false
+    audio.notifyInterrupted()
+    audio.handleVisibilityChange(true)
+    audio.handleVisibilityChange(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(audio.state.unlockState).toBe('locked')
+    audio.dispose()
+  })
 })

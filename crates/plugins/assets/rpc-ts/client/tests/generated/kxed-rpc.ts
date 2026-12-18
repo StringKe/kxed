@@ -1637,15 +1637,19 @@ export function abortReason(signal: AbortSignal): unknown {
   return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
 }
 
+function wsError(code: string, message: string, failure?: ErrorBody['failure']): RpcError {
+  return new RpcError(0, { error: code, code, message, failure })
+}
+
 export function disposedError(reason?: string): RpcError {
-  return new RpcError(0, { error: DISPOSED, code: DISPOSED, message: reason ? `the WebSocket transport was disposed: ${reason}` : 'the WebSocket transport was disposed' })
+  return wsError(DISPOSED, reason ? `the WebSocket transport was disposed: ${reason}` : 'the WebSocket transport was disposed')
 }
 
 /** 建连阶段的失败一定发生在任何调用帧发出之前，标成 `not_executed`；`autoTransport` 只对这类失败回落 HTTP。 */
 const NOT_SENT = { class: 'not_executed', executed: false } as const
 
 export function connectTimeoutError(ms: number): RpcError {
-  return new RpcError(0, { error: WS_CONNECT_TIMEOUT, code: WS_CONNECT_TIMEOUT, message: `the WebSocket handshake timed out after ${ms}ms`, failure: NOT_SENT })
+  return wsError(WS_CONNECT_TIMEOUT, `the WebSocket handshake timed out after ${ms}ms`, NOT_SENT)
 }
 
 export function connectFailedError(message: string): RpcError {
@@ -1658,15 +1662,15 @@ export function isConnectFailure(error: unknown): boolean {
 }
 
 export function firstFrameTimeoutError(name: string, ms: number): RpcError {
-  return new RpcError(0, { error: WS_FIRST_FRAME_TIMEOUT, code: WS_FIRST_FRAME_TIMEOUT, message: `${name}: stream first frame timed out after ${ms}ms` })
+  return wsError(WS_FIRST_FRAME_TIMEOUT, `${name}: stream first frame timed out after ${ms}ms`)
 }
 
 export function firstItemTimeoutError(name: string, ms: number): RpcError {
-  return new RpcError(0, { error: WS_FIRST_ITEM_TIMEOUT, code: WS_FIRST_ITEM_TIMEOUT, message: `${name}: stream first item budget timed out after ${ms}ms` })
+  return wsError(WS_FIRST_ITEM_TIMEOUT, `${name}: stream first item budget timed out after ${ms}ms`)
 }
 
 export function streamClosedError(name: string): RpcError {
-  return new RpcError(0, { error: WS_STREAM_CLOSED, code: WS_STREAM_CLOSED, message: `${name}: unsequenced stream closed with done` })
+  return wsError(WS_STREAM_CLOSED, `${name}: unsequenced stream closed with done`)
 }
 
 export function isWsStreamTimeoutError(error: unknown): boolean {

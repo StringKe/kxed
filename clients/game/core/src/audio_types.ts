@@ -18,7 +18,7 @@ export interface GesturePointerTriggers {
 export interface GestureUnlockOptions {
   /** 指针触发时机配置；默认鼠标按下（`'down'`）、触摸与笔抬起（`'up'`）。 */
   pointerTriggers?: GesturePointerTriggers
-  /** 是否在捕获阶段注册手势监听，默认 `false`。 */
+  /** 是否在捕获阶段注册手势监听，默认 `true`。 */
   capture?: boolean
   /** 仅接受 `event.isTrusted === true` 的浏览器可信手势，默认 `false`。 */
   requireTrusted?: boolean
@@ -96,6 +96,7 @@ export interface GestureUnlockEvent {
   readonly pointerType?: string
   readonly isTrusted?: boolean
   readonly repeat?: boolean
+  readonly key?: string
   readonly changedTouches?: ArrayLike<object>
   readonly nativeEvent?: object
 }
@@ -149,21 +150,15 @@ export function createInitialAudioState(
     hostMuted: false,
     suspendedByVisibility,
     unlockState: 'locked',
-    tracks: {
-      bgm: {
-        volume: clampVolume(options.initialTracks?.bgm?.volume ?? 1),
-        muted: options.initialTracks?.bgm?.muted ?? false,
-      },
-      sfx: {
-        volume: clampVolume(options.initialTracks?.sfx?.volume ?? 1),
-        muted: options.initialTracks?.sfx?.muted ?? false,
-      },
-      voice: {
-        volume: clampVolume(options.initialTracks?.voice?.volume ?? 1),
-        muted: options.initialTracks?.voice?.muted ?? false,
-      },
-    },
+    tracks: mapTracks((track) => ({
+      volume: clampVolume(options.initialTracks?.[track]?.volume ?? 1),
+      muted: options.initialTracks?.[track]?.muted ?? false,
+    })),
   }
+}
+
+function mapTracks<T>(build: (track: AudioTrack) => T): Record<AudioTrack, T> {
+  return Object.fromEntries(ALL_TRACKS.map((track) => [track, build(track)])) as Record<AudioTrack, T>
 }
 
 function createTrackedTrackState(
@@ -187,11 +182,9 @@ export function createTrackedAudioState(
   storeState: AudioStoreState,
   snapshot: AudioStoreState,
 ): AudioStoreState {
-  const trackedTracks: Record<AudioTrack, TrackState> = {
-    bgm: createTrackedTrackState(() => storeState.tracks.bgm, () => snapshot.tracks.bgm),
-    sfx: createTrackedTrackState(() => storeState.tracks.sfx, () => snapshot.tracks.sfx),
-    voice: createTrackedTrackState(() => storeState.tracks.voice, () => snapshot.tracks.voice),
-  }
+  const trackedTracks = mapTracks((track) =>
+    createTrackedTrackState(() => storeState.tracks[track], () => snapshot.tracks[track]),
+  )
 
   return {
     get masterVolume() {

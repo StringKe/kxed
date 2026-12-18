@@ -1,6 +1,5 @@
 import {
   cancelledError,
-  disconnected,
   offlineError,
   RpcError,
   type CallOptions,
@@ -113,40 +112,32 @@ export function buildRpcCallHeaders(
 
 export function toRpcError(error: unknown): RpcError {
   if (error instanceof RpcError) return error
-  if (typeof error === 'object' && error !== null) {
-    const record = error as Record<string, unknown>
-    const status = typeof record.status === 'number' ? record.status : 0
-    const body: ErrorBody = {
-      status,
-      error: typeof record.error === 'string' ? record.error : typeof record.code === 'string' ? record.code : undefined,
-      code: typeof record.code === 'string' ? record.code : typeof record.error === 'string' ? record.error : undefined,
-      message: typeof record.message === 'string' ? record.message : String(error),
-      details:
-        typeof record.details === 'object' && record.details !== null
-          ? (record.details as Record<string, string>)
-          : undefined,
-      fields:
-        typeof record.fields === 'object' && record.fields !== null
-          ? (record.fields as Record<string, string[]>)
-          : undefined,
-      retry_after: typeof record.retry_after === 'number' ? record.retry_after : undefined,
-    }
-    if (typeof record.data === 'object' && record.data !== null) {
-      const data = record.data as ErrorBody
-      const resolvedStatus = data.status ?? status
-      return new RpcError(resolvedStatus, { ...body, ...data, status: resolvedStatus })
-    }
-    if (status === 503 && body.details?.reason === 'offline') {
-      return offlineError(body.message)
-    }
-    if (status === 499 || body.code === 'rpc_cancelled') {
-      return cancelledError(body.message)
-    }
-    if (status > 0 || body.error || body.code) {
-      return new RpcError(status, body)
+  // 与 rpc-ts client 的 toRpcError 保持同一映射；两包没有依赖关系，改任一份须同步另一份。
+  if (error instanceof Error && error.message.trimStart().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(error.message) as ErrorBody
+      if (parsed && typeof parsed === 'object' && (parsed.status !== undefined || parsed.error || parsed.code)) {
+        return toRpcError(parsed)
+      }
+    } catch {
+      // 非 JSON 错误正文按普通异常继续映射。
     }
   }
-  return disconnected(error)
+  if (typeof error === 'object' && error !== null) {
+    const record = error as Record<string, unknown>
+    if (typeof record.data === 'object' && record.data !== null) {
+      const data = record.data as ErrorBody
+      const status = data.status ?? (typeof record.status === 'number' ? record.status : 0)
+      return new RpcError(status, { ...data, status })
+    }
+    const status = typeof record.status === 'number' ? record.status : 0
+    const body = record as ErrorBody
+    if (status === 503 && body.details?.reason === 'offline') return offlineError(body.message)
+    if (status === 499 || body.code === 'rpc_cancelled' || body.error === 'rpc_cancelled') return cancelledError(body.message)
+    if (status > 0 || body.error || body.code || body.fields || body.violations) return new RpcError(status, body)
+    return new RpcError(0, { message: error instanceof Error ? error.message : JSON.stringify(error) })
+  }
+  return new RpcError(0, { message: String(error) })
 }
 
 export function isUpgradeRequired(error: RpcError): boolean {

@@ -45,7 +45,7 @@ export function normalizeGestureUnlockConfig(
   const rawWindow = override?.dedupeWindowMs ?? base?.dedupeWindowMs ?? DEFAULT_GESTURE_DEDUPE_WINDOW_MS
   return {
     pointerTriggers: normalizePointerTriggers(base?.pointerTriggers, override?.pointerTriggers),
-    capture: override?.capture ?? base?.capture ?? false,
+    capture: override?.capture ?? base?.capture ?? true,
     requireTrusted: override?.requireTrusted ?? base?.requireTrusted ?? false,
     dedupeWindowMs: Number.isFinite(rawWindow) ? Math.max(0, rawWindow) : DEFAULT_GESTURE_DEDUPE_WINDOW_MS,
     now: override?.now ?? base?.now ?? defaultNow,
@@ -179,7 +179,7 @@ export class GestureDeduplicator {
       this.addAllObjects(this.handledEvents, objects)
       this.addAllObjects(this.unlockedObjects, objects)
       if (!this.companion && shouldTriggerEvent(eventType, event, config.pointerTriggers)) {
-        this.recordTriggeredGesture(eventType, pointerType, now)
+        this.recordTriggeredGesture(eventType, pointerType, now, event?.key)
       }
       return 'duplicate'
     }
@@ -201,7 +201,7 @@ export class GestureDeduplicator {
     }
 
     this.addAllObjects(this.handledEvents, objects)
-    this.recordTriggeredGesture(eventType, pointerType, now)
+    this.recordTriggeredGesture(eventType, pointerType, now, event?.key)
     return 'trigger'
   }
 
@@ -319,8 +319,12 @@ export class GestureDeduplicator {
     eventType: string,
     pointerType: string | undefined,
     now: number,
+    key?: string,
   ): void {
-    if (eventType === 'touchend') {
+    if (eventType === 'keydown' && (key === 'Enter' || key === ' ')) {
+      // 聚焦按钮上按 Enter 或空格会合成一次 click，登记后与 keydown 视为同一手势。
+      this.companion = { at: now, pendingClick: true, awaitingMouseUp: false }
+    } else if (eventType === 'touchend') {
       this.companion = { at: now, touchCompanion: 'pointerup', pendingClick: true, awaitingMouseUp: false }
     } else if (eventType === 'pointerup' && pointerType === 'touch') {
       this.companion = { at: now, touchCompanion: 'touchend', pendingClick: true, awaitingMouseUp: false }

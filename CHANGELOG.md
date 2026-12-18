@@ -1220,7 +1220,8 @@
 - **`@kxed/game-core` 与 `@kxed/game-pixi` 的生命周期修复**。
   - 帧时钟的监听器抛错后仍排下一帧，画质采样使用钳制后的帧间隔。游戏桥切换账号后，在途的会话票据请求返回时不写入新账号的缓存。`loadingFinished` 不再等待加载进度上报。
   - 存档云端写入失败的键记入待同步，下次读写同一个键时以本地值为准补推，删除和清空同理，不在后台自动重试。音频 `unlock()` 被新手势、重新上锁或 `dispose()` 取代时返回 `false`。
-  - 语言包回落链逐段去掉子标签，同一语言包的并发请求合并，初始加载失败时 `ready()` 为 `true`，插值只取自有属性。
+  - 语言包回落链逐段去掉子标签，同一语言包的并发请求合并，初始加载失败时 `ready()` 为 `true`，插值只取自有属性。带四位脚本子标签的语言按脚本判断方向和字体，`pa-Arab` 为从右到左并用阿拉伯文字体，`ur-Latn` 为从左到右。
+  - 被中断后回到前台，`resume()` 成功时音频状态回到 `unlocked` 并摘掉手势监听。聚焦按钮上按 Enter 或空格，`keydown` 与随后合成的 `click` 视为同一手势。手势监听默认在捕获阶段，`GestureUnlockOptions.capture` 默认值改为 `true`，内层 `stopPropagation()` 不再挡住解锁。`GestureUnlockEvent` 新增可选的 `key`。
   - `stage.destroy()` 中途抛错时仍销毁自有纹理并释放 Solid root。资源包加载失败且没有持有者时，回收已进入后端缓存的资产。同一作用域重叠的 `loadBundles` 部分失败时，不取消另一次在途调用共用的包。后台回收的卸载失败用 `reportError` 上报，同批卸载后的回调失败不让其余资源包跳过 `releasePack`。
 
 - **`@kxed/capacitor` 的更新与子应用修复（`clients/capacitor`）**。写入 CAS 和槽位之前拒绝不安全的条目路径（`unsafe_asset_path`）和含 `sw.js` 的整包。`compareSemver` 按 SemVer 2.0 比较预发布段。`$kxedSubApp.call` 默认 30 秒超时（`callTimeoutMs`），等待期间响应 `signal`，`openFromPack` 打开失败时移除 RPC 监听。`buildSubAppBootstrapScript` 与 Android、iOS 原生端注入的脚本行为一致，`openFromPack` 接受 `callTimeoutMs`。
@@ -1389,6 +1390,10 @@
 - **日期展示**。同时启用 Fly 和 SDUI 时，面板外的 `viewer_time_zone()` 继续采用浏览器时区，面板内显式设置的 UTC 仍然生效。
 
 #### 页面、组件与重连
+
+- **Capacitor 传输与 rpc-ts client 把同一个错误映射成不同的 `RpcError`（`@kxed/capacitor`）**。
+  - 原生插件抛出的错误，Capacitor 不解析 `message` 里的 JSON，认不出时一律报成断连错误，rpc-ts 则报 status 0 的 `rpc_failed`。
+  - 现在 `toRpcError` 与 rpc-ts 一致：认不出的错误返回 status 0 的 `rpc_failed`，不再冒充断连。靠断连错误码判断原生错误的调用方要改查 `status === 0`。
 
 - **固定列数的仪表盘里卡片跨度失效（`kxed-livecell`：`sdui::Dashboard`、`DashboardContract::columns`）**。
   - 声明了列数后栅格换成普通 `kxed-grid`，卡片的 `span(..)` 被忽略，跨满整行的表格卡只占一列被截断。

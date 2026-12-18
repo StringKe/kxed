@@ -280,4 +280,16 @@ describe('AudioController 键盘长按 repeat 过滤与托管/主动共享手势
     expect(gated.attempts).toBe(1)
     gatedAudio.dispose()
   })
+
+  it('Enter 的 keydown 与随后合成的 click 只触发一次', () => {
+    const mock = createPendingBackend()
+    const audio = createAudioController({ backend: mock.backend, autoSuspendOnHidden: false })
+    const canvas = createEventTargetHost()
+    audio.bindGestureUnlock(canvas)
+
+    canvas.dispatchEvent(makeEvent('keydown', { key: 'Enter', repeat: false }))
+    canvas.dispatchEvent(makeEvent('click'))
+    expect(mock.attempts).toBe(1)
+    audio.dispose()
+  })
 })

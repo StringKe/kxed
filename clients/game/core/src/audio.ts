@@ -290,27 +290,27 @@ export class AudioController {
     try {
       raw = this.backend.resume()
     } catch {
-      this.handleForegroundResumeFailure(epoch)
-      return
+      return this.handleForegroundResumeFailure(epoch)
     }
 
     if (isPromiseLike<void | boolean>(raw)) {
-      void raw.then(
-        (result) => {
-          if (!this.resolveUnlockResult(result)) {
-            this.handleForegroundResumeFailure(epoch)
-          }
-        },
-        () => {
-          this.handleForegroundResumeFailure(epoch)
-        },
+      return void raw.then(
+        (result) => this.settleForegroundResume(result, epoch),
+        () => this.handleForegroundResumeFailure(epoch),
       )
-      return
     }
 
-    if (!this.resolveUnlockResult(raw)) {
-      this.handleForegroundResumeFailure(epoch)
-    }
+    this.settleForegroundResume(raw, epoch)
+  }
+
+  private settleForegroundResume(result: void | boolean, epoch: number): void {
+    if (!this.resolveUnlockResult(result)) return this.handleForegroundResumeFailure(epoch)
+    // 被中断后回到前台，resume 成功时状态仍是 locked；只认明确的已解锁信号，避免从未解锁的控制器被误提升。
+    const confirmed = result === true || this.backend?.isUnlocked?.() === true
+    if (!confirmed || this.disposed || this.resumeEpoch !== epoch || this.snapshot.unlockState !== 'locked') return
+    this.setUnlockState('unlocked')
+    this.gestureRegistry.detachAll()
+    this.gestureRegistry.resetDeduplication()
   }
 
   private handleForegroundResumeFailure(epoch: number): void {
