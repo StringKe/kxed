@@ -55,7 +55,7 @@ pub(super) fn build_table(state: &TableState, extra_columns: &[AuditLogExtraColu
     for extra in extra_columns {
         table = append_extra_column(table, extra);
     }
-    // 类型、动作与记录时间留在工具条；对象、记录标识、操作者与请求编号收进高级筛选，URL 参数同样有效。
+    // 类型与记录时间留在工具条；动作、对象、记录标识、操作者与请求编号收进高级筛选，URL 参数同样有效。
     table
         .column(tenant)
         .filter(kind_filter())
@@ -112,6 +112,7 @@ fn action_filter() -> SelectFilter {
     SelectFilter::make("action")
         .label(msg("fly-audit-log-action"))
         .multiple()
+        .advanced()
         .options(
             ACTIONS
                 .iter()

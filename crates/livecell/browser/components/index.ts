@@ -8,6 +8,7 @@ import { formEffect } from './form-effect'
 import { navGroup, scrollShadow, sidebar, spoiler, type SpoilerOptions } from './layout'
 import { menu, submenu, type MenuOptions } from './menu'
 import { tabsBar } from './tabs-bar'
+import { toolbarWrap } from './toolbar-wrap'
 import { topnav } from './topnav'
 import { countdown, hover, notification, type HoverOptions, type NotificationOptions } from './timers'
 
@@ -27,6 +28,7 @@ export const registerComponents: KxedComponentRegistrar = (alpine, kxed, stack) 
   alpine.data('kxedNavGroup', () => navGroup())
   alpine.data('kxedTabsBar', () => tabsBar(kxed))
   alpine.data('kxedTopnav', () => topnav(kxed))
+  alpine.data('kxedToolbarWrap', () => toolbarWrap(kxed))
   alpine.data('kxedSearch', (options?: SearchOptions) => search(options))
   alpine.data('kxedUploadStatus', (options: UploadStatusOptions) => uploadStatus(options))
   alpine.data('kxedMarkdown', () => markdown())

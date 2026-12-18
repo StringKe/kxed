@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { launch } from './support.mjs'
+
+// 订单列表用顶部筛选栏（FiltersLayout::Bar）：一行放得下时搜索框、筛选、「重置 / 查询」和右侧按钮同一行；
+// 放不下时只退成两行，第一行搜索框和右侧按钮，第二行筛选栏铺满工具条，按钮紧跟最后一个字段。
+const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
+const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
+let browser
+
+async function ordersAt(width) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'en' })
+  const page = await context.newPage()
+  await page.goto(`${BASE}/account/login`)
+  await page.locator('input[name="username"]').fill('alice')
+  await page.locator('input[name="password"]').fill(PASSWORD)
+  await Promise.all([page.waitForURL('**/t/acme/**'), page.locator('form button[type="submit"]').click()])
+  await page.goto(`${BASE}/t/acme/orders`)
+  await page.locator('.kxed-table-toolbar .kxed-bar-filter').waitFor()
+  return { page, close: () => context.close() }
+}
+
+// 工具条各块的位置：搜索框、筛选栏、第一个与最后一个字段、按钮组、右侧按钮区。
+function toolbarBoxes(page) {
+  return page.locator('.kxed-table-toolbar').evaluate((toolbar) => {
+    const box = (el) => {
+      const rect = el.getBoundingClientRect()
+      return { top: Math.round(rect.top), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) }
+    }
+    const fields = toolbar.querySelectorAll('.kxed-bar-filter-fields > .kxed-field')
+    return {
+      mode: toolbar.getAttribute('data-kxed-toolbar'),
+      toolbar: box(toolbar),
+      search: box(toolbar.querySelector('.kxed-table-search')),
+      bar: box(toolbar.querySelector('.kxed-bar-filter')),
+      firstField: box(fields[0]),
+      lastField: box(fields[fields.length - 1]),
+      actions: box(toolbar.querySelector('.kxed-bar-filter-actions')),
+      options: box(toolbar.querySelector('.kxed-table-toolbar-options')),
+    }
+  })
+}
+
+describe('fly-tenant list toolbar with a bar filter', () => {
+  beforeAll(async () => {
+    if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
+    browser = await launch()
+  })
+
+  afterAll(async () => {
+    await browser?.close()
+  })
+
+  test('a toolbar that fits stays on one line in source order', async () => {
+    const { page, close } = await ordersAt(1440)
+    try {
+      const boxes = await toolbarBoxes(page)
+      assert.equal(boxes.mode, null, JSON.stringify(boxes))
+      for (const name of ['firstField', 'actions', 'options']) assert.equal(boxes[name].top, boxes.search.top, `${name} shares the search row: ${JSON.stringify(boxes)}`)
+      assert.ok(boxes.search.right <= boxes.firstField.left, JSON.stringify(boxes))
+      assert.ok(boxes.lastField.right <= boxes.actions.left, JSON.stringify(boxes))
+      assert.ok(boxes.actions.right <= boxes.options.left, JSON.stringify(boxes))
+    } finally {
+      await close()
+    }
+  })
+
+  test('a toolbar that does not fit wraps into two rows with the filter bar spanning the toolbar', async () => {
+    const { page, close } = await ordersAt(640)
+    try {
+      const boxes = await toolbarBoxes(page)
+      assert.equal(boxes.mode, 'stack', JSON.stringify(boxes))
+      assert.equal(boxes.options.top, boxes.search.top, `the right side stays beside the search box: ${JSON.stringify(boxes)}`)
+      assert.ok(boxes.bar.top > boxes.search.top, JSON.stringify(boxes))
+      assert.equal(boxes.bar.left, boxes.toolbar.left, JSON.stringify(boxes))
+      assert.equal(boxes.bar.width, boxes.toolbar.width, JSON.stringify(boxes))
+      assert.equal(boxes.actions.top, boxes.lastField.top, `the buttons follow the last field: ${JSON.stringify(boxes)}`)
+
+      // 拉宽到放得下时回到一行。
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.waitForFunction(() => !document.querySelector('.kxed-table-toolbar')?.hasAttribute('data-kxed-toolbar'))
+      const wide = await toolbarBoxes(page)
+      assert.equal(wide.options.top, wide.firstField.top, JSON.stringify(wide))
+    } finally {
+      await close()
+    }
+  })
+})

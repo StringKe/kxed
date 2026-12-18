@@ -30,8 +30,20 @@
 :is(.kxed-bar-filter, .kxed-bar-filter-backdrop, .kxed-bar-filter-drawer, .kxed-filter-modal-backdrop, .kxed-filter-modal)[hidden],
 :is(.kxed-bar-filter, .kxed-bar-filter-fields, .kxed-bar-filter-actions) > [hidden] { display: none; }
 
-.kxed-bar-filter-fields { display: flex; flex-wrap: wrap; align-items: center; flex: 0 1 auto; gap: var(--kxed-space-2); min-width: 0; }
+/* 字段和「重置 / 查询 / 高级搜索」同在筛选栏这一层换行，按钮紧跟最后一个字段，同一行有位置就不单独掉行。 */
+.kxed-bar-filter-fields { display: contents; }
 .kxed-bar-filter-fields > .kxed-field { flex: 0 1 auto; min-width: 10rem; max-width: 100%; }
+
+/* 工具条排不下一行时（kxedToolbarWrap 写 stack）：第一行留搜索框和右侧按钮，筛选栏挪到右侧按钮之后另起一行铺满工具条。 */
+@media (width >= 36rem) {
+  .kxed-table-toolbar[data-kxed-toolbar="stack"] > .kxed-table-toolbar-search { display: contents; }
+  .kxed-table-toolbar[data-kxed-toolbar="stack"] .kxed-bar-filter { order: 1; flex: 1 1 100%; }
+}
+
+/* kxedToolbarWrap 量宽度时的临时状态：各层不换行、不收缩，工具条横向溢出就是一行放不下。 */
+.kxed-table-toolbar[data-kxed-toolbar="measure"],
+.kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter) { flex-wrap: nowrap; }
+.kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter, .kxed-bar-filter-fields > .kxed-field) { flex: none; }
 
 .kxed-bar-filter-actions { display: flex; flex-wrap: wrap; align-items: center; flex: none; gap: var(--kxed-space-2); }
 .kxed-bar-filter-advanced-trigger,

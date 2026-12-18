@@ -116,7 +116,7 @@ impl ResourceContract for Orders {
         Table::make(state)
             .searchable()
             .search_placeholder(MESSAGES.label("order-search-placeholder"))
-            .filters_layout(FiltersLayout::Light)
+            .filters_layout(FiltersLayout::Bar)
             .filter(
                 TernaryFilter::make("shipped")
                     .label(MESSAGES.label("order-shipping"))

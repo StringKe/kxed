@@ -18,6 +18,7 @@ pub(super) use controls::per_page_select;
 
 pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let table = frame.table;
+    let mut bar_filter = false;
     let (search_html, search_assets) = render_with_assets(|s| {
         hooks::render(frame, TableHook::ToolbarStart, s);
         if table.toolbar.searchable && table.toolbar.filters_layout != FiltersLayout::Query {
@@ -25,7 +26,7 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             search(frame, s);
             hooks::render(frame, TableHook::ToolbarSearchAfter, s);
         }
-        filters::panel(frame, s);
+        bar_filter = filters::panel(frame, s) && table.toolbar.filters_layout == FiltersLayout::Bar;
     });
     let (options_html, options_assets) = render_with_assets(|s| {
         if let Some(source) = &table.toolbar.extra {
@@ -49,6 +50,10 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let mut bar_attrs = AttrBag::new().class(ElementKind::TABLE_TOOLBAR.default_classes());
     if let Some(size) = table.toolbar.size.data_value() {
         bar_attrs = bar_attrs.data(Size::DATA, size);
+    }
+    // 顶部筛选栏放不进一行时由浏览器量宽度，把筛选栏挪到右侧按钮之后另起一行。
+    if bar_filter {
+        bar_attrs = bar_attrs.attr("x-data", "kxedToolbarWrap()");
     }
     let search_raw = (!search_html.is_empty()).then_some(crate::PreEscaped(search_html.as_str()));
     let options_raw =
