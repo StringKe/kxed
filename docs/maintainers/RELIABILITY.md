@@ -2,11 +2,19 @@
 
 在隔离的测试环境里按故障选择命令。检查流量是否恢复、已接受的写入是否保留、退出状态是否符合预期。Fabric 与 Resident 的容量测试见[性能验收](../../benchmark/docs/BENCH.md)。
 
+## 先确定恢复条件
+
+给每次演练留一份注入前的记录，包含提交、节点数、存储后端、租约时长、探针状态和已返回成功的业务标识。注入故障后记录最后一次正常响应、第一次拒绝或超时、接管时刻和首次恢复。恢复后按同一批标识回查数据库、任务结果与外部账本。
+
+- 写入返回未知结果时，先查原请求的幂等键和持久记录，再决定能否重试。只看到新节点就绪，无法证明旧节点的写入已经结清。
+- 验证跨版本升级时，保留旧格式的任务和事件，核对新节点能否取出、处理和确认。接管失败或重复扣款都要停止替换，按[恢复手册](../../deploy/RECOVERY.md)处理。
+- 缺少隔离环境、故障注入权限或恢复后的持久证据时，对应项记为 `UNKNOWN`。把尚未验证的范围和已经观察到的结果分开记录。
+
 ## 场景索引
 
 | 故障场景 | 注入动作与核心验收目标 | 复现命令 |
 |---|---|---|
-| 带流量优雅停机（SIGTERM） | 单节点在持续处理 HTTP、WebSocket、持久任务与长轮询期间收到 SIGTERM：30s 内以 0 退出，在途请求与持久任务零丢失 | `cargo xtask shutdown-load` |
+| 带流量优雅停机（SIGTERM） | 单节点持续接流时发送 SIGTERM，30 秒内正常退出。核对 HTTP 结果分类、WebSocket 关闭、长轮询正文和重启后的任务状态 | `cargo xtask shutdown-load` |
 | 本机 3 节点滚动重启 | 3 副本（多数派 quorum=2）逐台摘流、发 SIGTERM 并原端口拉起新进程：全程 HTTP 仅见 200（最大停顿 <= 2s），任务全部成功，旧 WS 断连后推送收敛为 404 `no_route` | `cargo xtask shutdown-load` |
 | 新旧版本进程混跑 | 上一版与当前 HEAD 镜像共用 SQLite 组网：协议版本一致时逐台平滑滚动；`HELLO_VERSION` 变更时自动拒连并走整批替换，见[停机、滚动发布与新旧版本混跑](#停机滚动发布与新旧版本混跑) | `cargo xtask upgrade-mix run --base <rev>` |
 | Kubernetes 真实滚动发布 | 单节点 kind 部署 3 副本 + PostgreSQL/Redis，压测流量下执行 `rollout restart`：请求与任务提交全 200，旧 Pod 遵守 `drain_delay` 零报错退出 | `cargo xtask k8s-rolling` |
@@ -108,8 +116,15 @@
 
 ## 停机、滚动发布与新旧版本混跑
 
-生产发版与节点替换的平滑性通过三层递进测试保障：
+[单节点测试](../../tools/xtask/src/shutdown_load/single.rs)直接向仍在接收流量的进程发 SIGTERM。[滚动测试](../../tools/xtask/src/shutdown_load/rolling.rs)先把待停端口从请求目标中移除。两者都从发送信号起计时，要求 30 秒内以 0 退出。这个窗口是[测试判据](../../tools/xtask/src/shutdown_load/mod.rs)。部署时还要按[生命周期预算](../reference/LIMITS.md#2-生命周期预算)实测清理耗时。
 
-1. **进程级摘流排空（`shutdown-load`）**：验证先让探针摘流、再发 SIGTERM 时，单机与多机在途请求和后台任务零报错排空退出。
-2. **Kubernetes 控制器滚动（`k8s-rolling`）**：在真实 K8s 环境验证 Deployment 滚动替换、EndpointSlice 异步传播、`server.shutdown.drain_delay` 缓冲掩护以及新 Pod 自动组网恢复 quorum 的完整流程。
-3. **跨版本新旧节点混跑（`upgrade-mix`）**：将上一版镜像与当前 HEAD 镜像混跑组网，逐阶段核对持久任务、504 幂等重提、Cron、持久事件与房间结算零异常；当 `HELLO_VERSION` 保持兼容而前端协议 `LC_VERSION` 递增时，验证跨版本页面转发与通知帧被双向安全拦截，待全部节点升级完毕后旧页面自动重挂恢复且用户登录态不掉线。
+| 场景 | 应观察到的结果 |
+| --- | --- |
+| 单节点普通请求 | 按请求发起时间划分。信号前允许 200 或 503，至少 10 次返回 200。信号后还允许连接失败或未收到响应字节。两个阶段都不能截断已开始的响应 |
+| 单节点在途操作 | WebSocket 完成往返，随后由服务端关闭。长轮询返回 200，正文中结果成功且值匹配。重启进程后两项持久任务均成功 |
+| 三副本逐台替换 | 请求全部返回 200，两次成功之间最长间隔不超过 2 秒。旧连接的推送最终返回 404，重启汇合后再把该端口加回流量池 |
+
+另用两项测试核对部署环境和版本兼容性。
+
+1. **Kubernetes 控制器滚动**。在 kind 集群执行 `cargo xtask k8s-rolling`，检查 Deployment 滚动替换、EndpointSlice 传播、`server.shutdown.drain_delay` 摘流等待以及新 Pod 加入后恢复多数派的过程。
+2. **跨版本混跑**。执行 `cargo xtask upgrade-mix run --base <rev>`，将上一版镜像与当前 HEAD 镜像混跑组网，逐阶段核对持久任务、504 幂等重提、Cron、持久事件与房间结算零异常；当 `HELLO_VERSION` 保持兼容而前端协议 `LC_VERSION` 递增时，验证跨版本页面转发与通知帧被双向安全拦截，待全部节点升级完毕后旧页面自动重挂恢复且用户登录态不掉线。

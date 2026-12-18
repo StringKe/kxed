@@ -4,18 +4,28 @@
 
 ## 接入
 
-1. 给 `kxed` 启用 `task-redis`。使用 `rediss://` 或 `valkeys://` 时启用 `task-redis-tls`。
-2. 连接单个主端点并设置 `maxmemory-policy noeviction`。不支持 Cluster 分片、Sentinel 和读副本。
-3. 在应用配置中写入 `[tasks.storage]`。已有 `redis.url` 时可省略这里的 `url`。
+给 `kxed` 启用 `task-redis`，连接单个主端点并设置 `maxmemory-policy noeviction`。Task 存储不支持 Cluster 分片、Sentinel 和读副本。`redis://` 和 `valkey://` 使用明文连接。使用 `rediss://` 或 `valkeys://` 时启用 `task-redis-tls`。
+
+直接连接本机 Valkey 时，在应用的 `config` 目录中创建 `tasks.toml`，写入以下内容。文件名已提供 `tasks` 这一层。
 
 ```toml
-[tasks.storage]
+[storage]
 backend = "redis"
 url = "valkey://127.0.0.1:6379/0"
-namespace = "backend"
+namespace = "orders"
 ```
 
-`redis://` 和 `valkey://` 都使用明文连接。[任务配置](../../../docs/reference/CONFIGURATION.md)列出连接池、超时和租约参数。
+如果应用已通过 [RedisPlugin](../../plugins/docs/REDIS.md) 配置单主地址 `redis.url`，可在同一个 `tasks.toml` 里改用下面的写法。
+
+```toml
+[storage]
+backend = "redis"
+namespace = "orders"
+```
+
+也可将 `backend` 写成 `"valkey"`。非空的 `tasks.storage.url` 优先于 `redis.url`。两个地址都缺失时配置报错。若省略 `backend`，单独设置 `redis.url` 不会让任务改用 Redis。复用地址时，[任务存储](../src/task/storage/redis/connection.rs)仍创建自己的连接池。连接数、超时和租约见[任务配置](../../../docs/reference/CONFIGURATION.md)。
+
+在服务的工作目录运行 `./app about`，核对 `task_storage` 与实际 URL 的协议一致。随后按[后端检查步骤](STORAGE.md#检查实际后端和恢复任务)核对队列。同一应用的各进程要使用同一个数据库编号和命名空间。上例的键前缀为 `kxed:task:{orders}`。
 
 | 问题 | 处理 |
 | --- | --- |
@@ -38,6 +48,8 @@ Lua 脚本在主端点原子地更新状态，用服务端 `TIME` 计算[租约�
 | Cron 计划与目录 | `:cron-ready:<摘要>`、`:cron-index:<摘要>`、`:cron-catalog` | 双 ZSET 同步推进与字典序分页；`:cron-catalog` 跨声明收录活跃计划，旧库经 `:cron-backfill` 每轮增量补齐 512 项 |
 
 一次 Lua 调用最多扫描 128 条记录。客户端最多续领 8 批，满 250ms 就返回已得租约。
+
+队列暂停、并发调整、维护、节点发现和单个 Cron 计划的暂停都走[共享控制行](STORAGE.md#队列控制与互斥键)。暂停计划后仍能在 `:cron-catalog` 找到它。通过 `cron_schedule_page` 查 `paused`，调用 `resume_cron` 恢复，保留计划原有的游标和错过触发策略。
 
 元数据缺失、类型错误或解码失败时，脚本把该记录移入 `:quarantine`，记录带 `task_id` 的错误日志，继续处理其余任务。累计 5 次无法解释则标记 `Failed`。
 

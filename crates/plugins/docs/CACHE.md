@@ -9,13 +9,15 @@
 kxed = { version = "0.0.19-alpha", features = ["cache", "cache-redis"] }
 ```
 
-在应用配置文件中选择缓存后端（单机默认 `memory`，集群配 `redis`）：
+单机默认使用内存。多个进程共享 Redis 时，在 `config` 目录下分别配置连接和缓存后端。
 
 ```toml
-[redis]
+# config/redis.toml
 url = "redis://127.0.0.1:6379"
+```
 
-[cache]
+```toml
+# config/cache.toml
 backend = "redis"
 time_to_live = "5m"
 ```
@@ -29,8 +31,15 @@ use kxed::plugins::redis::RedisPlugin;
 use kxed::prelude::*;
 use std::time::Duration;
 
+#[derive(Serialize, Deserialize, Validate, ToSchema)]
+pub struct GreetingInput {
+    #[garde(length(min = 1))]
+    pub user: String,
+}
+
 #[query(name = "users.greeting", get = "/api/greeting/{user}")]
-pub async fn greeting(ctx: &AppCtx, user: String) -> Result<String, AppErr> {
+pub async fn greeting(ctx: &AppCtx, input: GreetingInput) -> Result<String, AppErr> {
+    let user = input.user;
     let key = format!("greeting:{user}");
     ctx.cache()?
         .get_or_compute_json(key, Duration::from_secs(60), || async {
@@ -106,7 +115,11 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 }
 ```
 
-互斥锁使用边界：缓存锁独立于普通缓存条目（不受容量淘汰与 `invalidate_all` 影响），但不携带 fencing token，适用于定时任务、运维命令单实例与后台防并发刷新；涉及资金扣款或库存扣减等强一致互斥场景，请使用 Resident 单实例串行或数据库事务行锁。
+缓存锁独立于普通缓存项，容量淘汰和 `invalidate_all` 都不会释放它。持有者用 `renew(ttl)` 延长租约或用 `release()` 提前释放。返回 `false` 表示锁已过期或已被接管，停止依赖该锁的后续写入。
+
+任务可能超过租期时，保留 `lock.spawn_renewal(ttl)` 返回的续租守卫。它每隔约三分之一租期续租一次，间隔至少 1 毫秒。用 `is_lost()` 或 `lost().await` 观察失锁，丢弃守卫即停止续租。锁本身没有递增的持有者编号。需要拒绝旧持有者迟到写入时，结合[数据库条件写入](SEAORM.md#接管后的条件写入)或行锁。
+
+仅想在一段时间内抑制重复触发时，用 `cache.try_cooldown(key, duration)`。首次取得返回 `true`，冷却期内再次调用返回 `false`。用 `cooldown_remaining` 查看剩余时间，`clear_cooldown` 提前解除。需要分开管理多个业务空间时，使用 `cache.cooldown().with_namespace(...)`。
 
 ### 有序集合
 
@@ -114,13 +127,38 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 - **支持方法**：`add`、`incr`、`top`、`rank`、`score`、`remove`、`expire` 与 `clear`（排行榜键不带代次号，不受 `Cache::invalidate_all` 清理影响，清空榜单请显式调用 `SortedSet::clear`）。
 
+### 缓存匿名 HTTP 响应
+
+开启 `cache-http`。读路由挂 `response_cache(cache, config)`。需要主动失效时，先构造 `ResponseCache::new(cache, config)`，挂载它的 `layer()` 后保留控制句柄。
+
+| 判定 | 默认行为 |
+| --- | --- |
+| 请求 | GET 与 HEAD 共用正文，HEAD 命中时只回响应头。携带 Authorization 或未声明可忽略的 Cookie 时绕过 |
+| 缓存键 | 包含路径、查询条件和配置的请求头，默认区分 `Accept-Language`、`Accept-Encoding`。出现未知查询参数时绕过 |
+| 响应 | 只缓存 200，正文上限 2 MiB，默认有效期 60 秒。含 `Set-Cookie`、私有或禁存指令、`Vary: *`、事件流时不存储 |
+| 命中 | `X-Cache` 区分 `HIT`、`MISS`、`BYPASS` 和 `STALE`。已缓存内容支持 `ETag` 与 `If-None-Match` |
+
+用 `allow_query_params` 把影响内容的参数纳入缓存键。仅对不影响内容的追踪参数使用 `ignore_query_params`。`ignore_cookies` 也只适合不参与身份、语言或页面个性化的 Cookie。其他影响内容的请求头通过 `vary_headers` 显式列出。
+
+`ResponseCacheConfig::tags` 为一组页面关联标签，更新业务数据后用 `invalidate_tag` 使该组失效，或用句柄的 `invalidate_all` 清除整个响应命名空间。`stale_if_error` 允许上游失败时在指定时间窗口内使用旧内容。可对照[请求与响应边界测试](../src/cache/http/tests/mod.rs)。
+
 ### HTTP 路由级幂等中间件（`cache-http`）
 
-开启 `cache-http` 特性后，可通过 `IdempotencyLayer`（或便捷函数 `idempotency(cache, config)`）为写路由挂载基于 `Cache` 单键 CAS 状态机的声明式幂等保护（默认覆盖 `POST`/`PUT`/`PATCH`/`DELETE`，默认 fail-closed，存储故障返回 `503`）：
+写路由使用 `IdempotencyLayer` 或 `idempotency(cache, config)`。默认保护 POST、PUT、PATCH 和 DELETE。未带 `Idempotency-Key` 时默认继续执行，需要强制提供时开启 `with_require_key(true)`。键最长 256 字节。
 
-- **透传 `IdempotencyKey`**：校验通过后中间件将 `IdempotencyKey` 写入请求扩展；下游 handler 可直接提取 `IdempotencyKey`、`Option<IdempotencyKey>` 或 `Extension<IdempotencyKey>`，读取原始键 `raw()`/`as_str()`、调用方作用域键 `scoped()` 与本次执行的 64 位时间有序 `operation_id()`。
-- **自定义业务指纹（`with_fingerprinter`）**：默认按 `method + path_and_query + body` 计算 BLAKE3 摘要；可通过 `IdempotencyConfig::with_fingerprinter(|req: &Request<Bytes>| ...)` 提取业务字段与关键头生成稳定指纹，同键不同指纹返回 `409 idempotency_conflict`。
-- **操作编号（`operation_id`）与冲突语义**：首次执行与命中重放均附带 `Idempotency-Operation-Id` 响应头（以及 `Idempotency-Replayed: false|true`）；并发在途冲突返回 `409 cache_idempotency_in_flight_conflict`、`Retry-After: 1`、响应头 `Idempotency-Operation-Id` 及响应体 `details.operation_id`；滚动升级期间兼容只读解码 `in_flight:v1:` / `done:v1:` 旧缓存条目（无 `operation_id` 时省略该头）。
+| 判定 | 处理方式 |
+| --- | --- |
+| 首次执行 | 写入默认 60 秒的在途标记，执行处理器，默认保留已完成响应 24 小时 |
+| 同键、同指纹、已完成 | 返回已缓存的响应，`Idempotency-Replayed: true` |
+| 同键、同指纹、仍在执行 | 409 `cache_idempotency_in_flight_conflict`，默认返回 `Retry-After: 1` 与可用的操作编号 |
+| 同键、不同指纹 | 409 `idempotency_conflict`。改动业务内容后要使用新的键 |
+| 无法领取在途标记 | 存储错误默认返回 503。允许未去重执行时才考虑 `with_fail_open(true)` |
+
+处理器可提取 `IdempotencyKey`、`Option<IdempotencyKey>` 或 `Extension<IdempotencyKey>`。用 `raw()` 读取原键，`scoped()` 读取隔离后的键，`operation_id()` 关联执行记录。首次执行和已完成重放会附带 `Idempotency-Operation-Id`。读到缺少编号的旧版记录时省略该头。
+
+- 默认使用请求上下文中的身份隔离键。`with_key_scope_extractor` 可从可信的请求扩展中提取业务范围，返回 `None` 时回退到默认规则。自定义范围最长 512 字节，不允许纯空白或控制字符。
+- 默认按请求方法、路径及查询串、完整正文计算 BLAKE3 指纹。用 `with_fingerprinter` 自定义时，应覆盖所有会改变业务结果的字段。仅比较正文长度无法区分不同金额的同长度请求。
+- `with_conflict_formatter` 接收 `IdempotencyConflict::InFlight` 或 `PayloadMismatch`。可以按业务协议渲染错误，或调用 `default_response()` 保留默认响应。详见[自定义范围与冲突响应测试](../src/cache/idempotency/tests_custom.rs)。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -130,26 +168,26 @@ use kxed_plugins::cache::{idempotency, Cache, IdempotencyConfig, IdempotencyKey}
 fn routes(cache: Cache) -> Router {
     let config = IdempotencyConfig::new()
         .with_namespace("payments")
-        .with_require_key(true)
-        .with_fingerprinter(|req| {
-            let tenant = req.headers().get("x-tenant").and_then(|v| v.to_str().ok()).unwrap_or("");
-            format!("{}:{tenant}:{}", req.uri().path(), req.body().len())
-        });
+        .with_require_key(true);
 
     Router::new()
         .route(
             "/payments",
             post(|key: IdempotencyKey| async move {
-                format!("key={} op={}", key.raw(), key.operation_id())
+                format!("operation={}", key.operation_id())
             }),
         )
         .layer(idempotency(cache, config))
 }
 ```
 
+默认请求和响应缓冲各为 1 MiB。请求超限在进入业务处理器前返回 `cache_idempotency_body_too_large`。响应超限会释放在途标记并返回 500 `cache_idempotency_response_too_large`，此时业务可能已完成。默认 5xx 也不保存重放结果。先核对业务记录再重试。
+
+将 `with_in_flight_ttl` 设得足以覆盖最慢的正常请求。多实例要使用共享存储。涉及扣款或发货时，仍需在业务表中按操作编号或业务唯一键检查重复。
+
 ## 配置
 
-| key | default | contract |
+| 配置键 | 默认值 | 约束 |
 |---|---:|---|
 | `cache.backend` | `memory` | `memory`（进程内 Moka）、`database` / `sql`（需开启 `cache-sql` 并注册 `SeaOrmPlugin`）或 `redis` / `valkey`（需开启 `cache-redis` 并注册配置了 `redis.url` 的 `RedisPlugin`） |
 | `cache.max_capacity_bytes` | `67108864` | 内存后端总字节权重上限（默认 64 MiB），范围 `1..=1073741824` |

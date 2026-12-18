@@ -10,9 +10,11 @@
 
 ## 快速接入
 
+下例使用[当前源码和本地补丁](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。仅开启 `rpc-mcp` 时，治理和受限查询模块会因找不到 `futures_util` 而编译失败。这里加上 `outbox`，让 `kxed-plugins` 同时启用该依赖。示例只注册 MCP 服务，无需配置投递队列。
+
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["rpc-mcp"] }
+kxed = { path = "../kxed/crates/kxed", features = ["rpc-mcp", "outbox"] }
 ```
 
 函数注释用作工具说明，输入类型生成 `inputSchema`。下例公开 `orders.status`，要求 `order_id` 至少为 1。
@@ -57,7 +59,18 @@ claude mcp add --transport http kxed https://example.com/mcp
 
 ## 协议方法与安全授权
 
-请求使用 `application/json`，正文最多 256 KiB。默认模式下，`initialize`、`ping`、`tools/list` 和 `public` 工具允许匿名访问。`internal`、流式过程和订阅不在默认列表内。
+请求使用 `application/json`，正文最多 256 KiB。当前 [MCP 路由](../src/rpc/mcp/protocol.rs) 返回协议版本 `2025-06-18`。默认模式下，`initialize`、`ping`、`tools/list` 和 `public` 工具允许匿名访问。`internal`、流式过程和订阅不在默认列表内。列表里能看到受保护工具，不代表可以匿名执行。
+
+下面给出完整的 JSON-RPC 请求。希望检查结果时需携带 `id`。省略 `id` 的通知通常只收到 HTTP 202，不能据此判定业务调用是否成功。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": { "name": "orders.status", "arguments": { "order_id": 7 } }
+}
+```
 
 | 请求或结果 | 处理方式 |
 | --- | --- |
@@ -70,12 +83,19 @@ claude mcp add --transport http kxed https://example.com/mcp
 
 ## 后台治理模式
 
-需要按分组搜索、控制批量大小或预演写操作时，使用以下配置。示例演示如何读取预演标记和版本号，实际退款仍需业务代码校验并写库。
+要按分组搜索、限制批量大小或预演写操作时，启用治理模式。下面的独立示例只在内存中登记 7 号测试订单的退款金额，初始可退 1000 分，版本为 3。重启后数据重置，不会向支付渠道发起请求。调用者须通过[认证](AUTH.md)并具备 `admin` 角色。
 
 <!-- 不编译：应用侧启用 MCP 后台治理模式与声明治理属性示例 -->
 ```rust,ignore
 use kxed::plugins::rpc::mcp::{McpGovernanceConfig, McpPlugin};
 use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use std::sync::Mutex;
+
+struct TestOrder {
+    remaining_cents: i64,
+    version: i64,
+}
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
 pub struct RefundInput {
@@ -85,19 +105,35 @@ pub struct RefundInput {
     pub amount_cents: i64,
 }
 
-/// 发起订单退款（支持 dry_run 演练与乐观锁版本校验）。
-#[mutation(name = "orders.refund", group = "billing", risk = "high", dry_run)]
-pub async fn refund_order(ctx: &AppCtx, input: RefundInput) -> Result<serde_json::Value, AppErr> {
-    let expected = ctx.expected_version();
-    if ctx.is_dry_run() {
-        return Ok(serde_json::json!({
-            "preview": true,
-            "order_id": input.order_id,
-            "expected_version": expected,
-        }));
+/// 预演或登记测试订单退款。
+#[mutation(name = "orders.refund", role = "admin", group = "billing", risk = "high", dry_run)]
+pub async fn refund_order(ctx: &AppCtx, input: RefundInput) -> Result<Value, AppErr> {
+    if input.order_id != 7 {
+        return Err(AppErr::not_found());
     }
-    // 使用 expected 校验数据库乐观锁版本并落库...
-    Ok(serde_json::json!({ "refunded": true, "order_id": input.order_id }))
+    let expected = ctx.expected_version().ok_or_else(|| {
+        AppErr::new(StatusCode::PRECONDITION_REQUIRED, "缺少 expected_version")
+    })?;
+    let state = ctx.require_state::<Mutex<TestOrder>>()?;
+    let mut order = state.lock().map_err(|_| AppErr::internal("订单状态不可用"))?;
+    if expected != order.version {
+        return Err(AppErr::new(StatusCode::CONFLICT, "订单已更新")
+            .with_code("order_version_conflict"));
+    }
+    if input.amount_cents > order.remaining_cents {
+        return Err(AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "超过可退金额"));
+    }
+    let remaining = order.remaining_cents - input.amount_cents;
+    if !ctx.is_dry_run() {
+        order.remaining_cents = remaining;
+        order.version += 1;
+    }
+    Ok(json!({
+        "preview": ctx.is_dry_run(),
+        "order_id": input.order_id,
+        "remaining_after_cents": remaining,
+        "current_version": order.version,
+    }))
 }
 
 #[kxed::main]
@@ -108,6 +144,7 @@ async fn main() -> kxed::Result<()> {
         .with_max_execute_calls(16)
         .with_advise_dry_run_on_high_risk(true);
     App::new()
+        .provide(Mutex::new(TestOrder { remaining_cents: 1000, version: 3 }))
         .plugin(McpPlugin::new().with_governance_config(gov))
         .run()
         .await
@@ -127,16 +164,18 @@ async fn main() -> kxed::Result<()> {
 
 ### 预演与执行
 
-`execute_tools` 接受单条调用或 `{"calls":[...]}`。禁止嵌套调用这两个管理工具。治理模式下不能绕过 `execute_tools` 直接调用业务名。
+`execute_tools` 接受单条调用或 `{"calls":[...]}`。治理模式下客户端把 `params.name` 设为 `execute_tools`，下面这段 JSON 放在 `params.arguments` 中。不能绕过管理工具直接调用业务名，也不能在批次内嵌套调用两个管理工具。
 
 ```json
 {"name":"orders.refund","arguments":{"order_id":7,"amount_cents":800},"dry_run":true,"expected_version":3}
 ```
 
+预演返回 `remaining_after_cents = 200`、`current_version = 3`。将 `dry_run` 改为 `false` 再执行，版本升到 4。此时重发版本 3 会收到 `order_version_conflict`。接入真实订单服务时，应用须检查订单归属，在数据库事务内校验版本、记录幂等键和更新金额。
+
 - `group` 必须非空，`risk` 默认 `low`。`dry_run` 或 `supports_dry_run` 声明支持预演，订阅不能声明此属性。
 - 预演时用 `ctx.is_dry_run()` 跳过写入，嵌套的 `ctx.call` 继承该标记。变更不支持预演时返回 `rpc_dry_run_unsupported`。
 - `ctx.expected_version()` 返回 `Option<i64>`。写入时由应用校验版本，避免覆盖并发修改。
-- 批量结果包含 `succeeded`、`failed` 和逐项的 `results`。任何一项失败都会置 `isError: true`，先检查各项 `ok` 再决定重试范围。
+- [批量执行器](../src/rpc/mcp/governance/execute.rs)按输入顺序逐项调用，不会因某一项失败回滚整个批次。结果包含 `succeeded`、`failed` 和逐项的 `results`。任何一项失败都会置 `isError: true`，先检查各项 `ok` 再决定是否重试。
 
 ### 幂等与冲突恢复
 
@@ -148,7 +187,7 @@ async fn main() -> kxed::Result<()> {
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["auth", "rpc-mcp"] }
+kxed = { path = "../kxed/crates/kxed", features = ["auth", "rpc-mcp", "outbox"] }
 ```
 
 此模式与治理模式互斥。`initialize` 和 `ping` 仅用于握手，`tools/list` 与 `tools/call` 必须携带 Bearer PAT。Cookie 不参与认证。
@@ -160,7 +199,7 @@ kxed = { version = "0.0.19-alpha", features = ["auth", "rpc-mcp"] }
 
 ### 接入示例
 
-[可运行示例](../../../examples/mcp/README.md#受限只读模式pat--scope--cedar)中的 `PatAuthenticator`、订单类型和 Cedar 策略见[实现](../../../examples/mcp/src/restricted.rs)。它使用独立的 `OrderLookup`，输入字段为 `order`。
+沿用[可运行示例](../../../examples/mcp/README.md#受限只读模式pat--scope--cedar)的 [`PatAuthenticator` 与 `build_authorizer`](../../../examples/mcp/src/restricted.rs)，以及[订单模块](../../../examples/mcp/src/orders.rs)的 `Orders`、`Order` 和 `OrderLookup`。这里的查询输入字段为 `order`。把查询定义放在模块内，应用构建代码放进可返回错误的函数。
 
 <!-- 不编译：应用侧启用受限只读 MCP（PAT + Scope + Cedar + 行级隔离）示例 -->
 ```rust,ignore
@@ -175,8 +214,11 @@ pub async fn restricted_order_status(ctx: &AppCtx, input: OrderLookup) -> Result
     ctx.require_state::<Orders>()?.find(caller.subject(), input.order)
 }
 
-let guard = AuthGuard::personal_access_token("pat")?;
+let guard = AuthGuard::personal_access_token("pat")
+    .map_err(|err| AppErr::internal(err.to_string()))?;
+let cedar_authorizer = build_authorizer()?;
 let app = App::new()
+    .provide(Orders::demo())
     .plugin(AuthPlugin::new().guard(guard).with_authorizer(cedar_authorizer))
     .plugin(
         McpPlugin::restricted(PatAuthenticator)
@@ -186,4 +228,13 @@ let app = App::new()
     );
 ```
 
-默认单次超时 4 秒，响应最多 64 KiB。超时时检查认证和查询耗时。结果过大时缩小查询范围或分页。
+### 受限查询的超时与返回大小
+
+`with_timeout` 和 `with_max_response_bytes` 只用于受限模式。单次请求默认共享 4 秒预算，涵盖认证、授权和查询。成功响应默认最多 64 KiB，计算时包含序列化后的 JSON-RPC 外层对象。见[受限请求分派](../src/rpc/mcp/restricted/protocol.rs)和[超时测试](../src/rpc/mcp/restricted/tests/budget.rs)。
+
+| 结果 | 如何恢复 |
+| --- | --- |
+| 401 或 503 | 检查 PAT 是否过期、被撤销，或令牌存储是否可用 |
+| `tools/list` 返回空列表 | 核对注册查询、PAT 精确范围和 Cedar 动作。更换主体后重新发现工具 |
+| 超过时间预算 | 带 `id` 的 `tools/call` 检查工具错误「rpc_timeout」，其他请求检查 HTTP 504。分别记录认证、授权和查询耗时 |
+| 成功结果过大 | `tools/call` 检查工具错误「rpc_too_large」，其他请求检查 HTTP 413。缩小返回字段范围或分页 |

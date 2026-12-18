@@ -28,6 +28,18 @@ ok
 ready
 ```
 
+`/` 由示例的 `get` 路由返回文本。`/healthz` 检查进程存活，`/readyz` 检查是否可以接收流量。按 Ctrl+C 停止服务。8080 已占用时可以只改当前进程的绑定地址。
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:18080 cargo run --locked -p kxed-example-hello
+```
+
+把验证命令中的端口一并改成 18080。若收到其他服务的首页，先核对启动日志和请求端口，避免把旧进程的探针响应当成本次结果。
+
+## 下一步
+
+继续尝试 [HTTP 请求、上传与 SSE](../http-features/README.md)，或用 [RPC 客户端](../rpc-clients/README.md)对照多种接口。所有示例见[示例索引](../README.md)。
+
 ## 源码
 
 [Cargo.toml](Cargo.toml) · [src/main.rs](src/main.rs)

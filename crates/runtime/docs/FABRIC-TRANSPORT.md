@@ -2,6 +2,14 @@
 
 Fabric 只承载同一集群的内部通信。`FabricKernel` 在插件 `build` 前启动，等所有插件停机后再关闭。业务调用由 [Task](TASK.md)、[Resident](RESIDENT.md) 等模块发起。
 
+| 现象 | 先检查什么 |
+| --- | --- |
+| 成员视图里没有对端 | 核对[发现模式](FABRIC.md#2-成员和-mesh)、集群标识、UDP 宣告地址和 gossip 认证拒绝计数 |
+| 对端存活但未建会话 | 核对 TCP 地址、握手版本、密钥和双方准入，见[握手与拨号](#传输结论) |
+| 会话已建立，调用返回 `Busy` | 检查[节点能力与排空状态](#能力校验)，再看连接信用、字节预算与[入站队列](FABRIC.md#33-ask-和-ackbatch) |
+| 会话正常但无法取得实体归属 | 核对[放置视图](#成员面与放置视图)和各节点的确认，建立连接不代表取得多数派同意 |
+| 请求已发出后掉线 | 按[投递结局](#投递结局的三分类)处理，结果未明时先查业务记录 |
+
 ## 产品定位
 
 - 本机消息走[内存队列](FABRIC.md)。远端节点通过 `fabric.discovery.mode` 指定的 `multicast`、`storage` 或 `seeds` 相互发现。
@@ -51,7 +59,7 @@ flowchart LR
 
 ### 依赖边界
 
-普通应用只依赖 `kxed`，`kxed::prelude` 与根路径均不暴露 `FabricHandle`、`NodeId`、`tell` 或 `ask`；`kxed-runtime` 仅面向完全自建生命周期与 `benchmark/` 开放。
+普通应用通过 `kxed` 使用业务 API。自行管理连接池时可单独开启 `kxed-runtime` 的 `cluster-transport` 特性。需要 `FabricHandle`、节点成员和消息路由时启用 `fabric`，它会一并开启 `cluster-transport`。见[特性表](../README.md)。
 
 ## 哪些流量跨执行面
 
@@ -229,7 +237,7 @@ TCP 会话具备临时 X25519 前向保密且不绑定 IP（兼容容器 NAT）�
 
 ### 密钥轮换
 
-通过只收不发的过渡密钥 `fabric.psk_accept`（`KXED__FABRIC__PSK_ACCEPT`）按三阶段滚动重启完成零中断换钥：
+线协议版本相同时，通过只收不发的过渡密钥 `fabric.psk_accept`（`KXED__FABRIC__PSK_ACCEPT`）分三阶段滚动重启。每阶段覆盖全部实例后再进入下一阶段。若 `HELLO_VERSION` 不兼容，按[整批升级](../../../deploy/k8s/README.md)处理。
 
 | 阶段 | 全集群配置 | 混布互通与推进条件 |
 |---|---|---|
@@ -248,7 +256,9 @@ TCP 会话具备临时 X25519 前向保密且不绑定 IP（兼容容器 NAT）�
 | `kxed_fabric_inbound_drop_total{reason}` / `ask_reject_total{reason}` | 入站丢帧（`busy`、`drop_oldest`、`no_route`、`rejected`、`panic`、`session_closed`）与出站 ask 被拒计数 |
 | `kxed_fabric_auth_reject_total` / `gossip_auth_reject_total` | TCP 握手或 UDP gossip 密钥不匹配拒绝计数 |
 | `kxed_fabric_psk_accept_total{key}` / `gossip_accept_total{key}` / `psk_accept_configured` | 主备密钥命中统计与轮换配置状态标志 |
-| `kxed_fabric_wire_shape_mismatch_peers` / `cluster_consistent_mismatch_total` | 存在载荷形状差异的活跃会话数 / 集群一致键摘要不符累计人次 |
+| `kxed_fabric_wire_shape_mismatch_peers` / `kxed_fabric_cluster_consistent_mismatch_total` | 存在载荷形状差异的活跃会话数 / 每次成员刷新时累计摘要不一致的节点数 |
+
+排查配置分歧时看计数增量。只有双方都发布摘要且值不同才计数。同一节点持续不一致时会重复计数，修复后计数停止增长。见[摘要比对测试](../src/fabric/handle/tests/cluster_consistent.rs)。
 
 ## 产品验证
 

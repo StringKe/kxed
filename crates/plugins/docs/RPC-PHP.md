@@ -23,7 +23,7 @@ CI 中先导出最新 `server.json`，再执行 `--check`。若文件不同，�
 
 ## 调用和处理错误
 
-下面使用 Guzzle。示例中的数据类来自订单接口，需按项目命名空间导入。
+下面使用 Guzzle。示例中的数据类来自订单接口，需按项目命名空间导入。构造函数接收服务根地址，客户端会附加 `/_rpc/<过程名>`。最后一个参数为令牌闭包，每次请求时执行。闭包返回 `null` 时省略 Bearer 头。
 
 ```php
 $http = new GuzzleHttp\Client(['stream' => true]);
@@ -49,7 +49,16 @@ foreach ($rpc->ordersFeed(new Feed(shopId: 7)) as $change) {
 | 提前结束读取 | 退出循环并释放生成器引用，让底层连接关闭 |
 | 设置单次请求头 | 方法末尾传 `array $headers = []`，可放 `Idempotency-Key` 或 `X-Password-Confirmation`。客户端自动发送 `X-Kxed-Api` |
 
-`KxedRpc::PROCEDURES` 保留每个方法的 `idempotent` 标记。网络中断后先核对方法和调用结果，再决定是否重试。
+### 单次请求与断线恢复
+
+```php
+$headers = ['Idempotency-Key' => $requestId];
+$rpc->ordersCancel(new OrdersCancelInput(id: $order->id), $headers);
+```
+
+- 同一业务操作重试时复用原来的 `$requestId`。用 `KxedRpc::PROCEDURES` 核对方法的 `idempotent` 标记。传入的头可覆盖默认值，不要直接转发未经筛选的入站请求头。
+- PSR-18 客户端抛出传输异常时，`RpcException` 的 `status` 为 0，`errorCode` 为「rpc_disconnected」。另检查 `failureClass`、`retryAfter` 和 `details`。写入结果不明确时先核对业务状态。
+- 流式方法在迭代时才开始执行。把 `foreach` 放在异常处理范围内，连接在 `done` 帧之前结束会报断线。重订时避免重复处理已经消费的项目。见 [PHP 运行时](../src/rpc/codegen/php/runtime.php)。
 
 ## 类型映射与流式注意事项
 

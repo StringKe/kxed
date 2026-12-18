@@ -4,18 +4,20 @@
 
 ## 快速接入
 
+`auth-otp` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
+
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { path = "../kxed/crates/kxed", features = [
     "auth-otp",
     "cache-redis",
 ] }
 ```
 
-在应用配置文件中配置 `[otp]`（均可省略以使用默认值；多实例部署需同时配置 `[cache] backend = "redis"` 与 `[redis]`）：
+下列字段均为默认值，按需在 `otp.toml` 中覆盖。多实例部署时按[缓存手册](CACHE.md#快速接入)配置共享 Redis。
 
 ```toml
-[otp]
+# config/otp.toml
 key_prefix = "kxed:otp"
 default_lifetime = "5m"
 default_cooldown = "60s"
@@ -23,7 +25,7 @@ default_max_attempts = 5
 default_code_len = 6
 ```
 
-在应用中注册 `CachePlugin` 与 `OtpPlugin`（无需安装 `AuthPlugin`），并在业务 Procedure 中通过 `ctx.otp()?` 签发与校验：
+注册 `CachePlugin` 与 `OtpPlugin` 后，在 Procedure 中通过 `ctx.otp()?` 签发和校验。验证码插件本身不要求 `AuthPlugin`。下面只展示验证码操作，受保护的提现接口还需要应用认证、手机号归属检查与真实短信投递。把验证码作为字符串传入，避免丢失开头的零。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -31,11 +33,18 @@ use kxed::plugins::cache::CachePlugin;
 use kxed::plugins::auth::otp::{AppCtxOtp, OtpFormat, OtpIssueOptions, OtpPlugin};
 use kxed::plugins::redis::RedisPlugin;
 use kxed::prelude::*;
-use serde_json::json;
+use kxed::serde_json::json;
 use std::time::Duration;
 
+#[derive(Serialize, Deserialize, Validate, ToSchema)]
+pub struct SendWithdrawalCode {
+    #[garde(length(min = 1))]
+    pub phone: String,
+}
+
 #[mutation(name = "withdraw.send_code", post = "/api/withdraw/send-code")]
-pub async fn send_withdraw_code(ctx: &AppCtx, phone: String) -> Result<(), AppErr> {
+pub async fn send_withdraw_code(ctx: &AppCtx, input: SendWithdrawalCode) -> Result<(), AppErr> {
+    let phone = input.phone;
     let issued = ctx
         .otp()?
         .issue(
@@ -53,9 +62,17 @@ pub async fn send_withdraw_code(ctx: &AppCtx, phone: String) -> Result<(), AppEr
     Ok(())
 }
 
+#[derive(Serialize, Deserialize, Validate, ToSchema)]
+pub struct ConfirmWithdrawal {
+    #[garde(length(min = 1))]
+    pub phone: String,
+    #[garde(length(min = 6, max = 6))]
+    pub code: String,
+}
+
 #[mutation(name = "withdraw.confirm", post = "/api/withdraw/confirm")]
-pub async fn confirm_withdraw(ctx: &AppCtx, phone: String, code: String) -> Result<(), AppErr> {
-    let verified = ctx.otp()?.verify("withdraw", &phone, &code).await?;
+pub async fn confirm_withdraw(ctx: &AppCtx, input: ConfirmWithdrawal) -> Result<(), AppErr> {
+    let verified = ctx.otp()?.verify("withdraw", &input.phone, &input.code).await?;
     let _metadata = verified.metadata;
     Ok(())
 }
@@ -108,15 +125,29 @@ fn invite_options() -> OtpIssueOptions {
 | 方法 | 行为说明 |
 | --- | --- |
 | `issue(purpose, target, options)` | 在指定 `purpose` 与 `target` 域下签发验证码；冷却期内返回 `OtpError::Cooldown { retry_after }`；冷却后重发覆盖旧记录并重置失败次数（旧码立即作废） |
-| `verify(purpose, target, code)` | 持锁原子校验并消费验证码；成功立即删除并返回 `OtpVerification`（防并发双花）；错误累加计数，达到 `max_attempts` 立即删除并返回 `OtpError::Locked` |
+| `verify(purpose, target, code)` | 成功返回 `OtpVerification` 并消费验证码。失败会累计次数，达到 `max_attempts` 后本次返回 `OtpError::Locked`，旧码随即失效 |
 | `revoke(purpose, target)` | 幂等吊销当前有效验证码 |
 | `inspect(purpose, target)` | 查询剩余有效期、已试次数、剩余尝试与剩余冷却（`OtpStatus`），绝不返回明文与哈希 |
 
+### 验证失败和重新发送
+
+`purpose` 需要 1 到 64 个可见 ASCII 字符。`target` 长度为 1 到 256 字节，不能包含控制字符或首尾空白。先在应用中统一手机号或邮箱的表示，再对签发、核验与撤销使用相同的值。验证码关联的元数据上限为 4096 字节。
+
+| 情况 | 处理方式 |
+| --- | --- |
+| 目的或接收方不合法 | 在读写验证码记录前返回 `InvalidInput` |
+| 已有有效记录，输入空码、超过 256 字节、含控制字符或内容错误 | 消耗一次尝试。用户清空输入框时，避免无意发起核验 |
+| 已达到最大尝试次数 | 当次返回 `Locked`，后续提交即使正确也返回 `NotFound`。尚在冷却期的记录会保留冷却信息 |
+| 有效期已过，重发冷却仍在继续 | 验证返回 `Expired`，重发仍需等待。记录被清除后验证返回 `NotFound` |
+| 核验成功 | 本次消费记录。重复核验不能再次成功 |
+
+`inspect` 可能返回剩余有效期为零、冷却仍未结束的状态。界面应分别显示剩余尝试和可重发时间。失败次数写回只使用原有剩余时间。可对照[状态转换实现](../src/auth/otp/decision.rs)与[并发性质测试](../src/auth/otp/tests/property.rs)。
+
 ## 安全保证
 
-- **不存明文**：仅持久化 `SHA-256("kxed-otp-v1\0" || purpose || "\0" || target || "\0" || salt || "\0" || normalized_code)`，每次签发生成独立 16 字节随机盐，比对使用 `subtle::ConstantTimeEq` 常量时间比较。
+- 验证码只保存带独立 16 字节随机盐的摘要。摘要绑定用途与接收方，核验采用常量时间比较。存储记录仍包含接收方和业务元数据，限制读取权限并避免直接记录。
 - **域严格隔离**：同一 `target` 下不同 `purpose`（如 `"login"` 与 `"withdraw"`）键空间与摘要域完全独立，严禁跨场景串用。
-- **防键注入与 PII 泄露**：缓存键名经 `SHA-256("kxed-otp-key-v1\0" || purpose || "\0" || target)` 映射为定长十六进制摘要，手机号、邮箱等原始目标标识绝不出现在 Redis 键名中；`IssuedOtp` 与 `OtpRecord` 的 `Debug` 输出自动隐藏明文与摘要。
+- 缓存键使用用途和接收方的 SHA-256 摘要，键名不会直接包含手机号或邮箱。`IssuedOtp` 与 `OtpRecord` 的调试输出隐藏验证码和摘要。
 - **并发防双花**：默认 `CacheOtpStore` 通过进程内分片互斥、`CacheLock` 分布式锁与乐观原子提交（`Cache::compare_and_swap` / `Cache::remove_if_equal`）三重保护 `transact` 临界区；即便读写之间越过锁租约期限，旧持有者提交时也会因原值不匹配被拒绝（返回 `OtpError::Busy`），彻底杜绝并发验证双花与旧记录覆写。
 - **自定义存储原子性要求**：`OtpStore::transact` 为必需实现的 trait 方法（不提供非原子默认实现），业务注入自定义 `OtpStore` 时必须通过数据库行锁、CAS、Lua 脚本或进程内互斥锁等原语显式提供原子读-改-写保证，并发冲突时返回 `OtpError::Busy`。
 - **防延长生命周期**：校验失败写回 `attempts` 时严格按剩余时长写入，不会延长原验证码有效期。

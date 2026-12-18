@@ -4,7 +4,16 @@
 
 ## 快速上手
 
-日常应用启用主包 `kxed = { version = "0.0.19-alpha", features = ["livecell-sdui"] }` 即可（见[仓库 README 快速开始](../../../README.md#快速开始)）。脱离 `kxed` 主包单独组装 `kxed-core` 宿主时，在 `Cargo.toml` 中声明：
+先决定宿主需要哪些路由。用 `kxed` 主包时，页面引擎启用 `livecell`，现成表格与表单用 `livecell-sdui`，管理后台用 `livecell-fly`。从[最小应用](../../../README.md#快速开始)开始，在主包的 `features` 中添加对应项。
+
+下方计数器使用主包，在 `Cargo.toml` 中启用 `livecell` 即可。
+
+```toml
+[dependencies]
+kxed = { version = "0.0.19-alpha", features = ["livecell"] }
+```
+
+如果项目自行装配 `kxed-core` 宿主并需要 SDUI，改用以下依赖，导入路径分别从 `kxed_core` 和 `kxed_plugins` 开始。
 
 ```toml
 [dependencies]
@@ -71,12 +80,22 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | `LivecellPlugin` | `livecell.content_security_policy`、`livecell.assets.*`、`livecell.session_cookie.secure`、`livecell.recovery.*`、`livecell.forward.*` | 页面路由、CSP 下发与校验、资产交付、跨节点单跳代理与断线重挂 |
 | `ObjectStoreUploads` | `livecell.uploads.*`、`object_store.s3.*` | 全集群共享对象存储上传、租户绑定 MAC 令牌与浏览器直传授权 |
-| `FlyAccountPlugin`、`FlyAccounts` | `fly.accounts.*` | 后台登录、TOTP 两步验证、会话绑定、模拟登录与 15 条 `fly` CLI 运维命令 |
+| `FlyAccountPlugin`、`FlyAccounts` | `fly.accounts.*` | 登录、两步验证、通行密钥、模拟登录、单点登录与[账户命令](../../livecell/docs/FLY.md#账户运维命令) |
 | `LiveProcedures`、`LivecellAppCtx` | 无 | 在组件回调中类型化调用 procedure（`ctx.call`）以及 Task、Event、Resident 能力 |
 
 详细协议见 [Livecell 合同](../../livecell/docs/LIVECELL.md)、[SDUI 组件合同](../../livecell/docs/SDUI.md) 与 [Fly 合同](../../livecell/docs/FLY.md)，配置键默认值见 [配置参考](../../../docs/reference/CONFIGURATION.md)，多节点示例见 [livecell-cluster](../../../examples/livecell-cluster/README.md)。
 
 ## 宿主接线要点
+
+### 同一进程区分官网与后台
+
+在 `LivecellPlugin` 上用 `with_host("admin.example.com")` 或 `with_hosts` 指定后台域名。写主机名或 IP，不带协议、端口和路径。匹配时去掉请求端口。未配置时全局挂载，非法主机名在启动时报错。
+
+域名命中时优先处理 Livecell 页面，未命中的路径仍可回到主路由。用同一路径分别请求官网和后台，再从后台域名访问一条普通 API，确认页面隔离和主路由都生效。见[域名与路由测试](../src/livecell/http/host_tests.rs)。
+
+与 `AuthPlugin` 一起使用时，插件会把端点根路径及其 `/stream` 的 GET 请求登记为匿名，用于 WebSocket 握手、能力发现与 SSE 探测。POST 命令和上传路径仍需按身份规则校验。内置静态资源与语言切换路径另行登记。相同的系统路径不能再列入 `auth.required_paths`，见[匿名路径和预检](../src/livecell/public_paths.rs)。
+
+### 身份、转发和资源
 
 使用 Cedar 时，同一条 WebSocket 导航命令中的多次授权检查可以复用同一份实体闭包。下一条命令会重新读取实体，缓存范围与单次 HTTP 请求一致。
 
@@ -100,7 +119,9 @@ async fn main() -> kxed::Result<()> {
 
 ## 对象存储上传边界
 
-多实例（`N>1`）部署下，`UploadHandler` 必须写入全集群共享存储并声明 `.locality(UploadLocality::Shared)`（声明 `ProcessLocal` 在集群启动时直接报错，运行期入网则置 `kxed_livecell_upload_store_degraded = 1`）。启用 `object-store` feature 后，`LivecellPlugin::with_object_store_uploads()` 复用 [`ObjectStorePlugin`](OBJECT-STORE.md) 的 S3 连接：
+多实例部署时，`UploadHandler` 必须写入共享存储，并声明 `.locality(UploadLocality::Shared)`。声明进程内存储会让集群启动失败。运行期间加入集群时，检查 `kxed_livecell_upload_store_degraded` 是否为 1。
+
+主包启用 `livecell-object-store` 并注册 [ObjectStorePlugin](OBJECT-STORE.md)，再调用 `LivecellPlugin::with_object_store_uploads()`。仅开启 `object-store` 不会导出上传适配器。
 
 - **对象路径与令牌密钥**：文件以 `PutMode::Create` 写入 `<prefix>/<page>/<snowflake-id>-<清洗后文件名>`；返回的令牌格式为 `<对象 key>/<MAC>`，密钥默认从 `app.key` 派生（可用 `livecell.uploads.token_key` 与 `previous_token_keys` 独立管理）并绑定上传者租户。
 - **超时清理与镜像回滚**：存储超时或 5xx 返回带 `Retry-After` 的 503，并由托管任务 `livecell-upload-late-write` 回收迟到落盘的对象（见 [部署硬约束](../../livecell/docs/LIVECELL.md#84-部署硬约束)）；启用 `mirror_to` 且镜像写入失败时立即删除主存储对象并返回 500。
@@ -114,6 +135,49 @@ async fn main() -> kxed::Result<()> {
 
 - `base` 指定账户路由前缀。`home` 是登录后的站内地址，可包含 `{tenant}`。只公开确需匿名访问的账户路由。
 - 租户、账户、成员和两步验证见 [Fly 账户命令](../../livecell/docs/FLY.md#账户运维命令)。
+
+### 登录页面和账号操作
+
+| 需求 | 账户插件入口 |
+| --- | --- |
+| 修改登录字段、说明与品牌 | `with_login_field`、`with_login_subheading`、`with_account_brand`。未覆盖品牌时继承所属面板的品牌及样式 |
+| 插入局部内容或替换页面 | `with_render_hook`、`with_render_hook_weighted`、`with_sync_render_hook`、`with_page_override` |
+| 开放注册、通行密钥或 API 令牌 | `with_registration`、`with_passkeys`、`with_api_tokens`。临时暂停签发用 `with_token_issuance_paused` 并提供原因 |
+| 指定外部登录页 | `with_external_login`。多个应用共享登录态时按下节配置单点登录 |
+
+### 多个后台共享登录
+
+总台负责登录，子站按业务要求选择共享会话或无状态票据。设置 `fly.toml` 中 `[accounts.sso]` 的 `enabled = true`。统一 `cookie_name`，跨子域共享时设置 `cookie_domain`。使用同域反向代理时可留空，让浏览器只向当前主机发送 Cookie。
+
+| 部署方式 | 如何接入 | 验证信号 |
+| --- | --- | --- |
+| 共用会话 | 统一 `session_namespace` 及实际 SQL 或 Redis 存储。各应用用独立业务库时可用 `with_redis_sessions()` 配置共享 Redis 或 Valkey | 总台登录后能访问子站，撤销后子站不再接受原会话 |
+| 独立业务库 | 开启 `stateless = true`，双方通过 `shared_key` 注入相同的标准 Base64 密钥，解码后至少 64 字节 | 子站无需访问总台业务库，可从票据恢复身份和租户 |
+| 子站没有本地账号表 | 用 `FlyAccountPlugin::stateless_spoke(base, home)`，设置总台 `login_url`，按需传入 `principal_type` 和 `with_auth` | 登录与账号修改回到总台，子站继续执行本地资源鉴权 |
+
+`login_url` 可以用 `{host}` 与 `{scheme}`。在 `allowed_redirect_hosts` 登记允许的主机。使用仅限当前主机的 Cookie 时，跨主机回跳会尝试改写到相同主机，无法安全改写则返回总台首页。见[多域名跳转测试](../src/livecell/fly/tests/sso_multihost.rs)与[不同数据库的登录测试](../src/livecell/fly/tests/sso_multi_db.rs)。
+
+### 无状态会话续期与撤销
+
+`stateless_idle_ttl_secs` 默认 604800 秒，`stateless_max_lifetime_secs` 默认至少 2592000 秒。空闲时间必须为正且不超过绝对期限。只指定 `stateless_ttl_secs` 时两者取同一固定值。设置滑动窗口后，省略绝对期限时取 30 天和空闲窗口中的较大值。
+
+通过校验的票据剩余时间不超过空闲窗口的一半且仍能延长时，响应才刷新 Cookie。到期时间取「当前时间加空闲窗口」和绝对期限中较早的值。首次签发时间保持不变，续期不能绕过全端撤销时间。见[半程续期与登录回跳测试](../src/livecell/fly/tests/sso_sliding_expiry.rs)。
+
+| `fly.toml` 的 `[accounts.sso.revocation]` 字段 | 默认值与处理 |
+| --- | --- |
+| `mode` | `auto` 在可用时接入 Mesh。要求跨应用撤销时选 `mesh`，缺少必要条件时启动失败。`off` 关闭此检查 |
+| `hub_peer` | 优先使用本项，其次 `auth.sync.hub_peer`，最后为 `hub` |
+| `cache_ttl_secs`、`timeout_ms` | 活跃状态缓存默认 15 秒，单次请求默认 1500 毫秒。推送撤销会提前失效 |
+| `on_hub_unavailable` | 默认 `fail_closed`。缓存过期且无法核实时拒绝请求。选择 `fail_open` 会延后失联期间的撤销生效 |
+
+`notify_sso_session_revoked` 只撤销一个设备会话，`notify_sso_user_revoked` 按时间撤销用户票据。`with_session_revoked_hook` 可把单会话退出关联到 [OIDC 登出投递](OAUTH-PROVIDER.md#登出与撤销)。同一用户的并发核验会合并，发起请求被取消后后续请求可以重新检查。见[撤销与取消恢复测试](../src/livecell/fly/tests/sso_mesh_revocation.rs)。
+
+### 应用切换器和启动器
+
+1. 用 `with_accessible_apps` 登记 `AppLink` 候选项。运行中用 `set_registered_apps` 替换整组，或 `register_app` 追加一项。渲染时按 `Fly::App.Access` 检查当前用户的可见范围，目标应用仍需独立鉴权。
+2. 要提供独立启动器，用 `FlyAccounts::app_launcher_router` 挂载页面，再用 `with_app_launcher` 设置切换器中的入口地址。`AppLauncherConfig` 的路径默认是根路径，和已有首页冲突时通过 `with_path` 指定其他地址。启用 `strict_production_urls` 后只接受非回环的 HTTPS 目标。
+3. 多应用同步需同时开启 `livecell-fly` 与 `mesh`。用 `FlySwitcherHub` 和 `FlySwitcherSpoke` 分别调用 `register_on_app_state`，检查结果。总台可用 `with_allowed_peers` 限定可拉取和接收推送的子站。
+4. 总台调用 `publish_entries`，子站用 `pull_once` 主动拉取，或 `spawn_sync_task` 周期核对。切换器使用 「fly.switcher.apps」 与 「fly.switcher.updated」，和[授权清单](AUTH-SYNC.md)分开同步。见[入口过滤与权限测试](../src/livecell/fly/tests/switcher_sync.rs)。
 
 ## 跨进程 Mesh SPI
 

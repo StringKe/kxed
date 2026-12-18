@@ -7,7 +7,8 @@
 | 建立插件并测试 | [最小示例](#1-五分钟跑通一个-plugin)、[测试清单](#11-用-pluginharness-测试) |
 | 提供状态、声明依赖 | [生命周期钩子](#3-plugin-trait-的完整表面)、[依赖声明](#7-声明依赖)、[配置](#8-typed-configsection) |
 | 接受请求 | [HTTP](#5-注册-http-路由)、[WebSocket](#6-注册-websocket-handler) |
-| 管理后台工作 | [任务取消](#9-managed-task)、[就绪检查](#10-health-与-readiness)、[失败回滚](#4-lifecycle-与-rollback) |
+| 管理后台工作 | [选择任务和角色](#9-managed-task)、[批次暂停和恢复](#按批领取工作)、[周期心跳](#记录健康心跳) |
+| 判断能否服务与排查失败 | [就绪检查](#10-health-与-readiness)、[失败回滚](#4-lifecycle-与-rollback)、[调试记录](#为调试请求提供记录) |
 | 集成到宿主 | [应用入口](#12-挂进应用)、[运维命令](#13-贡献运维命令)、[存储后端](#15-插件存储后端) |
 
 ## 1. 五分钟跑通一个 Plugin
@@ -66,7 +67,7 @@ async fn greeting(ctx: AppCtx) -> Result<String, AppErr> {
 }
 ```
 
-把测试加到同一个文件末尾。它在内存中请求 `GET /greeting`，检查 HTTP 200，再关闭插件。
+把测试加到同一个文件末尾。它在内存中请求 `GET /greeting`，核对状态和插件提供的问候语，再关闭插件。
 
 <!-- 不编译：测试模块接在上一块 src/lib.rs 末尾，引用 super::GreetingPlugin -->
 ```rust,ignore
@@ -93,6 +94,8 @@ mod tests {
             .unwrap();
         let response = running.http().unwrap().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(&bytes[..], b"hello\n");
 
         running.shutdown().await.unwrap();
     }
@@ -127,7 +130,9 @@ mod tests {
 
 | 上下文方法 | `PluginBuild` | `PluginRun` (`start`) | `PluginRun` (`ready`) | `PluginStop` |
 |---|:---:|:---:|:---:|:---:|
-| `provide::<T>(value)`、`register_http_listener(name, service)` | 可用（仅 `provide`） | 可用 | 返回 `WrongPhase` | 无 |
+| `provide::<T>(value)` | 可用 | 可用 | 返回 `WrongPhase` | 无 |
+| `register_http_listener(name, service)` | 无 | 可用 | 返回 `WrongPhase` | 无 |
+| `register_trace_contributor(..)` | 可用 | 可用 | 可用 | 无 |
 | `require_state::<T>()`、`app_state()` | 可用 | 可用 | 可用 | 可用 |
 | `config::<T>()`、`config_repository()` | 可用 | 可用 | 可用 | 可用 |
 | `health()`、`activation()`、`tasks()`、`spawn(..)`、`spawn_worker(..)`、`spawn_batch_worker(..)`、`http_transform(..)` | 无 | 可用 | 可用 | 无 |
@@ -140,7 +145,7 @@ mod tests {
 - `process_local_surfaces` 报告使用的进程内后端。多实例未明确允许时拒绝启动，详见[扩容指南](../../../docs/how-to/SCALING.md)。
 - `check_config` 和 `check_type_config` 负责离线预检。`start` 内的配置错误用 `PluginError::config` 或 `PluginError::into_config` 标记，避免被当作连接故障。
 - 组合插件用 `embedded_plugins()` 声明内嵌插件，并转发每个钩子。参考 [FlyDatabaseAccountPlugin](../../plugins/src/livecell/fly/database_plugin.rs)。
-- `PluginRun` 只在当前钩子内有效。后台任务保存 `ctx.tasks()?`。遇到 `DuplicateState` 检查同类型状态是否重复注册。
+- 需要在后台运行的代码，提前保存 `ctx.tasks()?`、`stop_token()` 或 `background_drain()`。钩子返回后不能再用这个 `PluginRun` 注册任务和路由。遇到 `DuplicateState` 时检查同类型状态是否重复注册。
 
 ## 4. lifecycle 与 rollback
 
@@ -176,7 +181,7 @@ async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
 
 ## 5. 注册 HTTP 路由
 
-在 `start` 中调用 `ctx.http_transform` 将路由或中间件挂入固定阶段的公网请求流水线：
+主端口的路由或中间件在 `start` 中用 `ctx.http_transform` 注册。需要不同端口、请求体上限或启用角色时，用 `ctx.register_http_listener(name, service)` 注册[独立 HTTP 监听](../../../docs/reference/HTTP.md#独立-http-监听)。只在内网管理端口提供的接口使用 `ManagementRoutes`。
 
 ```rust
 use axum::routing::{get, post};
@@ -219,7 +224,7 @@ async fn mail_send(ctx: AppCtx) -> Result<String, AppErr> {
 | `Authorization` | 路径与角色权限裁决 | 单例 |
 | `ApplicationHooks` | 业务路由与业务中间件（被依赖方处于外层，需包裹其他插件路由时由路由方声明 `require`/`after`） | 每插件 1 次（重复返 `DuplicateHttpRegistration`） |
 
-路由保留路径与离线展示规则：
+### 保留路径与离线展示
 
 - **保留路径拦截**：`/healthz`、`/readyz` 与 `/metrics` 为框架独占路径（可用 `kxed_core::is_reserved_http_path` 预检），transform 占用它们会在启动期失败，错误文本是 `a plugin transform claimed a reserved path`。
 - **离线路由导出**：覆写 `Plugin::routes` 返回 `RouteInfo`（`http`、`ws`、`mount`、`grpc`、`management`），即可让不启动插件的 `./app routes` 列出本插件挂载的路径：
@@ -233,6 +238,8 @@ fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
     ])
 }
 ```
+
+`RouteInfo::ws` 自动标记长连接，SSE 等 HTTP 流式入口可用 `RouteInfo::http(..).long_lived()` 标记。运行 `./app routes --json` 后从 `long_lived_routes` 查反向代理应配置长超时的路径。还要核对未列出的插件和未展开的挂载点。
 
 ## 6. 注册 WebSocket handler
 
@@ -420,7 +427,17 @@ flowchart LR
 
 ## 9. managed task
 
-严禁在插件内裸调 `tokio::spawn`（退出时无人等待回收），所有后台任务必须登记进受管作用域（每插件上限 1024 个、名称最长 256 字节）：
+插件通过受管任务启动后台工作。管理器负责停止、等待与记录失败。每个插件同时最多 1024 个任务，每个任务名最多 256 字节。
+
+| 需要运行的工作 | 入口 | 角色与退出时机 |
+| --- | --- | --- |
+| 所有角色都要运行的常驻服务 | `PluginRun::spawn` | 在 `start` 或 `ready` 注册。进入插件 `drain` 前返回 `Ok(())` 会被判为提前退出 |
+| 仅后台角色需要的服务 | `PluginRun::spawn_worker` | `has_background_workers()` 为假时返回成功并跳过。包括 `web` 角色，以及任务执行和调度都关闭的进程 |
+| 反复领取一批工作 | `PluginRun::spawn_batch_worker` | 同样按后台角色筛选，自动等待全图激活，并接入预排空和停机 |
+| 按需启动的一次性工作 | `PluginTasks::spawn` | 活跃期和 `begin_drain` 期间可提交，进入本插件 `drain` 后不再接收 |
+| 短时同步操作 | `PluginTasks::spawn_blocking` | 在进程级有界池执行，返回 `PluginBlockingTask<T>`。开始后无法强制中断，丢弃句柄也不会取消。把限流许可移入闭包 |
+
+例如所有角色都要维护的连接管理循环，可以自行监听 `stop_token()`。不要在 `start` 等整个应用激活，这会阻止其他插件进入 `ready`。
 
 <!-- 不编译：impl Plugin 里的一个方法 -->
 ```rust,ignore
@@ -440,13 +457,59 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 }
 ```
 
-| 登记入口 | 任务类别 | 生命周期与异常行为 |
-|---|---|---|
-| `PluginRun::spawn`（`start`/`ready`） | 常驻 service | 启动期做首次 `poll`；必须监听 `stop_token()`，在 `drain` 前返回 `Ok(())` 视为异常退出 `exited before plugin drain`；超时未退被 abort 并记 `TaskTimeout` |
-| `PluginTasks::spawn` | 动态异步 work | 活跃期及 `begin_drain` 期间可提交一次性异步作业，进入本插件 `drain` 后关闭接纳 |
-| `PluginTasks::spawn_blocking` | 短时同步 work | 在进程级有界池执行同步闭包，返回 `PluginBlockingTask<T>`；开始后不可抢占，丢弃句柄不取消执行（限流 permit 须移入闭包内） |
+若本插件 `shutdown` 或下游插件还需时间，可在 `drain` 前用 `PluginTasks::reserve_after_drain(fraction, floor)` 预留至多一半剩余窗口。受管任务报错或 panic 会影响健康度，`kxed::plugin` 日志记录脱敏后的源码位置。排空超时的异步任务会被中止，记录 `TaskTimeout`。各阶段的时间限制见[生命周期预算](../../../docs/reference/LIMITS.md#2-生命周期预算)。
 
-若本插件 `shutdown` 或下游插件还需退出预算，可在 `drain` 前调 `PluginTasks::reserve_after_drain(fraction, floor)` 预留至多一半剩余窗口。受管任务报错或 panic 会拉低健康度并以 `kxed::plugin` 写出脱敏源码位置日志。
+### 按批领取工作
+
+例如轮询待处理邮件，每批只读一页。处理完仍有积压时立即领取下一批，空闲时等 5 秒。每条邮件之间先检查是否需要让出。已经领取的记录须在返回前完成确认或释放租约。
+
+<!-- 不编译：放在 Plugin::start 内，send_one_page 由应用实现并返回是否仍有积压 -->
+```rust,ignore
+use kxed_core::plugin::{BatchLoopControl, BatchLoopOptions};
+use std::time::Duration;
+
+let options = BatchLoopOptions::fixed_delay(Duration::from_secs(5));
+ctx.spawn_batch_worker("mail-dispatch", options, |batch| async move {
+    if batch.should_yield() {
+        return BatchLoopControl::Continue;
+    }
+    if send_one_page(&batch).await {
+        BatchLoopControl::Immediate
+    } else {
+        BatchLoopControl::Continue
+    }
+})?;
+```
+
+| 调度选项 | 行为 |
+| --- | --- |
+| `fixed_delay(delay)` | 每轮结束后再等指定时长 |
+| `fixed_rate_skip(period)` | 按固定周期推进，单轮过长时跳过错过的节拍，避免连续补跑 |
+| `with_initial_delay(delay)` | 全图激活后等待再执行首轮，默认立即执行。关闭 `with_wait_for_activation` 会允许提前执行，启动回滚时不能撤回外部副作用 |
+| `with_wake(Arc<Notify>)` | 可提前唤醒首轮或轮间等待。唤醒不会绕过排空与停机检查 |
+
+回调返回 `()` 或 `Continue` 表示按计划等待。`Immediate` 让出执行权后立即尝试下一批，`Stop` 永久结束这个循环。`spawn_batch_worker` 的外层受管任务会等到插件停止信号，避免误报提前退出。
+
+### 暂停、恢复和停机
+
+管理端口的 `POST /drain/tasks` 暂停领取新批次。`GET /drain/tasks` 里 `in_flight` 合计任务和持有 `BackgroundBatchGuard` 的后台批次。启动等待、批次间隔和暂停都不占批次计数。`DELETE /drain/tasks` 或 `POST /drain/tasks/resume` 可以解除预排空。进入正式停机后无法恢复。
+
+长批次可在记录之间检查 `BatchLoopCtx::should_yield()`，等待用 `wait_for(duration)`，提前返回 `false` 时结束本批。区分暂停与停机用 `is_draining()` 和 `is_stopping()`。回调的任意异步操作不会因预排空自动中断，仍要限制本批耗时。
+
+自定义循环先取 `BackgroundDrain`。每批用 `try_enter_batch()` 同时检查并登记，返回 `None` 时等待 `wait_resumed()` 或停机信号。完成后释放守卫。`enter_batch()` 只增加计数，不检查暂停。恢复后重新取得 `token()`，旧令牌仍然是已取消状态。见[批次运行与恢复测试](../../kxed/tests/batch_worker_loop.rs)。
+
+### 记录健康心跳
+
+一次性记录可以用 `emit_heartbeat(service, heartbeat)`，或用 `emit_app_heartbeat(ctx, heartbeat)` 选择应用标识。`HeartbeatLoop::for_app` 从 `app.slug`、由 `app.name` 推导的标识、`kxed` 依次取值。也可用 `HeartbeatLoop::new` 指定服务名。
+
+在受管任务中执行 `run(stop, drain, tick)`。每轮返回 `HeartbeatOutcome::Healthy` 才发出 `kxed::heartbeat` 的 INFO 记录。部分降级时返回 `Suppress`，避免错误表示本轮健康。每次完成后等待一个间隔，预排空时暂停领取新一轮。需要和计划任务绑定时用 [Cron 心跳](../../runtime/docs/TASK.md#暂停和恢复计划)。
+
+### 为调试请求提供记录
+
+1. 实现 `kxed_core::debug_trace::TraceContributor`，在 `panels` 声明面板。默认 `summarize` 统计次数、累计耗时、最高严重级别和重复分组。
+2. 在 `build`、`start` 或 `ready` 之一调用 `register_trace_contributor`。只注册一次。注册表随 `AppState` 隔离，无需依赖调试条插件实现。
+3. 对可能昂贵的事件用 `record_with` 延迟构造 `TraceEntry`。按需用 `record_span`、`record_log`。把敏感字段、SQL 参数、Cookie 和 URL 先交给 `debug_trace::redact` 的对应函数处理。
+4. 用开启记录和关闭记录的两种请求核对。前者应显示预期分组，后者不应执行 `record_with` 的构造闭包。还要检查快照里没有原始令牌。
 
 ## 10. health 与 readiness
 

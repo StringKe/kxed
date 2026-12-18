@@ -4,22 +4,26 @@
 
 ## 快速接入
 
+`session-lease` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
+
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { path = "../kxed/crates/kxed", features = [
     "auth",
     "session-lease",
     "cache-redis",
 ] }
 ```
 
-在应用配置文件中将缓存设为共享 Redis（单进程测试可用默认 `memory`）：
+单进程测试可用默认内存缓存。多个实例需要共享租约时，分别配置 Redis 连接和缓存后端。
 
 ```toml
-[redis]
+# config/redis.toml
 url = "redis://127.0.0.1:6379"
+```
 
-[cache]
+```toml
+# config/cache.toml
 backend = "redis"
 ```
 
@@ -62,7 +66,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 申请、续期和接管
 
-通过 `ctx.device_lease()?` 获取 `DeviceLease` 句柄（`device` 字符串为应用自定义的设备标识）：
+通过 `ctx.device_lease()?` 获取 `DeviceLease`。设备标识由应用定义，应从已验证的会话中取得，并能区分同一用户的不同设备。若两个客户端共用同一个标识，它们会被视为同一持有者。
 
 | 方法 | 行为说明 |
 | --- | --- |
@@ -84,7 +88,10 @@ async fn main() -> kxed::Result<()> {
 | `Conflict` | 409 `device_lease_conflict` | 两台新设备在同一瞬间并发 `takeover` 触发 CAS 冲突；重读后重试即可 |
 | 缓存后端错误 | 沿用 `CacheError`（503/504 等） | 底层 Redis 超时或不可用 |
 
-部署与容灾说明：
+### 断线后如何恢复
 
-- **失联自动释放**：持有设备断网或客户端闪退后，最多等待一个 `ttl` 自然过期，其他设备即可无阻碍 `acquire`。
-- **多实例共享要求**：多实例部署必须将 `cache.backend` 设为 `"redis"`，使租约与跨节点 WebSocket 踢线（经 Presence `SharedConnectionControl`）全集群一致生效。租约键前缀为 `device-lease:<uid_hex>`。
+设备停止续期后，租约在最后一次成功写入的 `ttl` 到期时释放。其他设备仍需重新调用 `acquire`，因为这段时间可能已有新持有者。接管竞争返回 `Conflict` 时，重新查询 `holder`，让用户核对当前设备后再决定是否接管。
+
+多实例必须共享同一[缓存后端](CACHE.md#配置)和命名空间。Redis 是一种选择。租约更新依赖缓存的原子比较并交换，键前缀为 `device-lease:<uid_hex>`。跨节点断开连接另依赖 `SharedConnectionControl`，通知失败不会撤销已经写入的租约。
+
+验证时可用同一账号在两台设备申请租约。第二台先得到 `Taken`，接管后第一台用旧凭证续期应得到 `Lost`。再等待新租约过期，检查能否重新申请。写入关键数据前仍需核对操作权，避免旧请求在接管后完成。参见[设备租约实现](../src/session/lease.rs)。

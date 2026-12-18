@@ -30,7 +30,7 @@ SqlDomainEventStore::migrate(&db).await?;
 ## 配置项（`[domain_events]`）
 
 ```toml
-[domain_events]
+# config/domain_events.toml
 enabled = true
 poll_interval = "1s"
 lease_duration = "30s"
@@ -40,7 +40,7 @@ base_backoff = "500ms"
 max_backoff = "60s"
 default_replay_limit = 500
 
-[[domain_events.routes."orders.created"]]
+[[routes."orders.created"]]
 consumer_group = "analytics-orders"
 target_peer = "gw-analytics"
 ```
@@ -105,6 +105,10 @@ let plugin = DomainEventsPlugin::new("gw-analytics")
     });
 ```
 
+启用 `domain-events-sql` 后，如果消费动作也要写同一个库，用 `with_subscribe_in_tx` 或 `with_subscribe_versioned_in_tx`。处理函数接收 `&DatabaseTransaction`、事件和 `DomainEventEnvelope`，用 `Box::pin(async move { … })` 返回异步结果。需要请求上下文时改用带 `_ctx` 后缀的版本。
+
+业务 SQL 要用回调传入的事务执行，才能和 Inbox 去重记录、版本进度一起提交或回滚。另开的连接或外部 HTTP 请求不在这个事务内。参见 [订阅签名](../src/domain_events/plugin/subscribe.rs) 和 [重放测试](../src/domain_events/tests/inbox_replay.rs)。
+
 ### 3. 死信重投与历史重放
 
 <!-- 不编译：需在注册了 DomainEventsPlugin 与 MeshPlugin 的运行时上下文中执行 -->
@@ -113,10 +117,11 @@ use kxed_plugins::domain_events::ReplayRequest;
 
 // 死信查看与重投
 let dead = ctx.domain_events().list_dead_letters(100).await?;
-ctx.domain_events().retry_dead_letter(&dead[0].event_id).await?;
-ctx.domain_events().retry_all_dead_letters().await?;
+if let Some(record) = dead.first() {
+    ctx.domain_events().retry_dead_letter(&record.event_id).await?;
+}
 
-// 本地重放或跨 Mesh 请求源服务重放
+// 跨 Mesh 请求源服务重放
 let report = ctx
     .domain_events()
     .request_remote_replay(
@@ -134,6 +139,37 @@ let report = ctx
 
 ## 重试与重放
 
-- 多实例按租约领取待发事件。接收方离线或处理失败时退避重试，租约过期可重新领取。可通过 `DomainEventsPlugin::with_max_attempts` / `with_backoff` / `with_max_backoff` / `with_retry_policy` 单独覆写重试策略而不覆盖配置文件中的路由等字段。超过尝试次数后查死信。
-- 消费端按 `(consumer_group, source_service, event_id)` 去重，按 `(consumer_group, entity_key)` 比较版本和更新时间，避免旧事件覆盖新状态。
-- 按事件名、时间范围和消费组重放已发送事件（跨服务用 Mesh 的 `_kxed.domain_event.replay.v1`）；下游对账补漏可直接调用只读游标接口 `ctx.domain_events().query_history(OutboxHistoryQuery { .. })`，配套在线索引迁移 `m20261216_000001_*_history_index` 在 TiDB 上异步加索引不锁表。
+多实例按 [Outbox 租约](OUTBOX.md) 分担投递。接收方离线或处理失败时退避重试，租约过期后其他实例可重新领取。用 `DomainEventsPlugin` 的 `with_max_attempts`、`with_backoff`、`with_max_backoff` 或 `with_retry_policy` 调整重试策略，保留配置中的路由。
+
+| 目的 | 入口 | 对现有记录的影响 |
+| --- | --- | --- |
+| 修复失败后补发 | `list_dead_letters` 查明范围，`retry_dead_letter` 指定事件，`retry_all_dead_letters` 处理全部死信 | 重新进入投递流程 |
+| 重建下游数据 | 源服务用 `replay`，跨服务用 `request_remote_replay` 请求 Mesh 方法 `_kxed.domain_event.replay.v1` | 将已发送的事件定向交给指定消费组 |
+| 核对缺口 | `query_history` | 只读，不触发投递 |
+
+消费端按 `(consumer_group, source_service, event_id)` 去重。版本化订阅还按 `(consumer_group, entity_key)` 比较版本和更新时间。若要从头构建独立的数据副本，先注册新的消费组并指向独立目标，避免既有去重记录跳过历史事件。
+
+### 分页核对历史记录
+
+<!-- 不编译：在已经取得 AppCtx 的异步处理函数中查询 -->
+```rust,ignore
+use kxed_plugins::domain_events::OutboxHistoryQuery;
+
+let mut query = OutboxHistoryQuery {
+    event_name: "orders.created".to_owned(),
+    entity_key_prefixes: vec!["order:".to_owned()],
+    limit: Some(100),
+    ..Default::default()
+};
+let page = ctx.domain_events().query_history(query.clone()).await?;
+if page.has_more {
+    query.cursor = page.next_cursor;
+    let next = ctx.domain_events().query_history(query).await?;
+}
+```
+
+- 必填 `event_name`。默认只看 `Sent`，需要死信时设 `include_dead_letter = true`，也可以在 `statuses` 明确列出状态。
+- 时间按毫秒计算，包含 `from_occurred_at_ms`，不含 `to_occurred_at_ms`。同时指定时起点必须小于终点。实体键匹配任一非空前缀即可，不筛选时传空列表。
+- 配置默认每页 500 条，传 0 报错，超过 1000 按 1000 处理。结果按 `(occurred_at_ms, id)` 升序排列，翻页时保持筛选条件不变并传回完整游标，避免漏掉同一毫秒内的其他事件。
+
+查询规则见 [历史查询实现](../src/domain_events/history.rs) 和 [分页测试](../src/domain_events/tests/history_query.rs)。

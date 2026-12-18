@@ -12,6 +12,19 @@
 | `task.sh` | `run.sh` 的 `task` 与 `batch` 子命令实现 |
 | `task_table.jq` | `report.sh task` 使用的 jq 汇总脚本 |
 
+## 只复核一轮已有结果
+
+把控制机上的同一轮日志保存在独立目录，核对提交、主机和负载名。以下命令在 `benchmark/aws/` 目录下执行。将 `logs` 指向本机保存的那一轮，示例文件名与下文的 `single-cur` 和 `mysql-cur` 一致。
+
+```bash
+logs="$PWD/kxed-runlogs"
+./report.sh single "$logs/single-cur"
+./report.sh task "$logs/mysql-cur.log"
+KXED_BENCH_AWS_LOG_DIR="$logs" ./report.sh mysql mysql-cur
+```
+
+`task` 接收日志文件路径，`mysql` 按标签从日志目录找慢查询和锁等待记录。汇总表要与原始日志末尾的成功标记一起核对。缺少节点或阶段时，列出缺项，不能用另外一轮的样本补齐。
+
 ## 变量
 
 所有变量均提供与参考环境一致的默认值，支持同名环境变量覆盖。benchmark 二进制直接读取的变量如下（完整语义见 [实例放置](../README.md#实例放置)）：
@@ -180,6 +193,8 @@ for r in $(seq 1 20); do ./run.sh task pg pg-rep-$r; done
 | `db-<kind>-<时间>.log` | `db down` 时归档的完整容器日志 |
 
 ## 清理
+
+`teardown` 只负责测试机和控制机上的软件及文件清理。实例、卷和网络资源由创建它们的环境管理。结束后单独核对仍在计费的资源。
 
 先将需保留的日志拉回本机（`scp -r ec2-user@<控制机公网 IP>:/data/kxed-runlogs ./`），再在控制机运行 `./run.sh teardown` 依次完成清理：
 

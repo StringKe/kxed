@@ -1,8 +1,8 @@
 # 模糊测试
 
-选择与输入格式对应的 libFuzzer 目标。运行方式见[命令](#命令)，发现异常后按[崩溃处理](#崩溃处理)保留最小样本。
+这里是独立的 Rust 工作区。所有 `cargo xtask` 命令从仓库根目录执行。日常门禁用 `cargo xtask fuzz check` 检查编译。要确认已修复的问题没有重现，再用 `cargo xtask fuzz replay` 回放[历史样本](regressions/)。
 
-工具链由本目录的 `rust-toolchain.toml` 固定。根锁文件变化后，运行 `cargo xtask fuzz lock` 更新本目录的锁文件。
+工具链由 [rust-toolchain.toml](rust-toolchain.toml) 固定。根锁文件变化后，运行 `cargo xtask fuzz lock` 派生本目录的锁文件，核对差异后同步提交。共享依赖要保持版本和来源一致，两个工作区可以各自保留专用依赖。
 
 | 安全域 | 覆盖的 fuzz target |
 | --- | --- |
@@ -16,20 +16,22 @@
 
 | 命令 | 作用 |
 | --- | --- |
-| `cargo xtask fuzz list` | 列出全部已登记的 fuzz target |
-| `cargo xtask fuzz check` | 核对锁文件与根锁一致、代码格式合规，并在 nightly 下编译检查全部 target 与测试 |
-| `cargo xtask fuzz run --seconds 60` | 校验写出初始种子、回放回归样本后并发运行全部 target（可用 `--target <name>` 指定单个） |
-| `cargo xtask fuzz replay` | 逐个回放 `regressions/<target>/` 下归档的历史崩溃与边界样本 |
-| `cargo xtask fuzz cmin --target <name>` | 最小化指定 target 的语料库 |
+| `cargo xtask fuzz list` | 从 [Cargo 清单](Cargo.toml) 的二进制目标列出名称 |
+| `cargo xtask fuzz check` | 检查共享依赖、格式和本机依赖图中的 `cdylib`，再用 nightly 检查全部目标和测试的编译。此步骤不链接或执行目标 |
+| `cargo xtask fuzz replay` | 按目标回放 `regressions/<target>/` 下的历史崩溃与边界样本，不做变异。此命令没有 `--target` 过滤参数 |
+| `cargo xtask fuzz run --seconds 60` | 先执行种子与回归测试，再运行已登记的目标。`--seconds` 是每个目标的时长，默认 60 秒。可重复指定 `--target <name>`，`--jobs <k>` 限制并行目标数，默认取可用并行度的一半且至少为 1 |
+| `cargo xtask fuzz cmin --target <name>` | 精简选定目标的工作语料库，不会修改已归档的回归样本 |
 | `cargo xtask fuzz lock` | 修改 `Cargo.toml` 或根锁后重新从根锁派生 `fuzz/Cargo.lock` |
 
-运行 `run`、`replay` 与 `cmin` 需预先执行 `cargo install cargo-fuzz --version 0.13.2 --locked`；运行期产生的 `corpus/`、`artifacts/` 与 `logs/` 不纳入版本控制。
+用 `cargo xtask doctor --for fuzz` 检查工具。`run`、`replay` 与 `cmin` 需要 `cargo-fuzz`，缺失时按仓库提示执行 `cargo install cargo-fuzz --version 0.13.2 --locked`。运行生成的 `corpus/`、`artifacts/` 与 `logs/` 不纳入版本控制。
+
+核对结果时写明平台和已执行的目标。[运行器](../tools/xtask/src/fuzz/run.rs)在 macOS 关闭 sanitizer，Linux 使用 AddressSanitizer。若输出 `fuzz/regressions holds no inputs`，本次未验证任何回归样本。
 
 ## 结构
 
-- 目标注册：`src/lib.rs` 的 `TARGETS` 统一登记全部目标，`fuzz_targets/<name>.rs` 为对应的 libFuzzer 入口。
+- 目标注册。核对 [`TARGETS`](src/lib.rs)、[二进制入口](fuzz_targets/)和清单中的名称。命令清单与回归测试通过不同入口读取目标。
 - 长度与字典：单输入最大长度在 `Cargo.toml` 的 `[package.metadata.kxed-fuzz.max-len]` 配置（默认 4096），同名字典放在 `dict/<target>.dict`。
-- 桥接与种子校验：私有解码器通过各 crate 的 `fuzz` 特性暴露 `fuzz_entry`；`tests/seeds.rs` 强制校验每个 target 至少包含一个可成功解码的初始种子。
+- 桥接与种子校验。私有解码器通过各 crate 的 `fuzz` 特性暴露 `fuzz_entry`。[种子测试](tests/seeds.rs)要求每个目标至少有一个输入可以成功解码。[回归测试](tests/regressions.rs)会拒绝未登记的目标目录。
 
 ## 不变式
 
@@ -66,4 +68,4 @@
 ## 崩溃处理
 
 1. 取 `artifacts/<target>/` 下的触发样本，在对应业务 crate 内编写常规单元测试复现并修复缺陷。
-2. 用 `cargo xtask fuzz cmin` 或手工最小化样本后存入 `regressions/<target>/`，运行 `cargo xtask fuzz replay` 确认回归通过。
+2. 把不含敏感信息、能稳定复现原问题的最小样本放入 `regressions/<target>/`。运行对应业务单测和 `cargo xtask fuzz replay`，分别核对业务结果与历史样本回放。`cmin` 处理工作语料库，不能代替这两项验证。

@@ -1,8 +1,8 @@
 # 有状态房间
 
-让同一房间的消息排队处理，每 5 秒保存一次计数。示例用进程内存模拟存储，重启会清空数据。
+让同一房间的发言与查询按顺序处理，观察消息计数何时保存。房间和模拟存储都在进程内，重启后计数清零。
 
-## 写代码
+## 创建房间和计数器
 
 新建 `Cargo.toml`。
 
@@ -37,7 +37,11 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-新建 `src/rooms.rs`。同一个房间的消息串行处理。`activate` 读取状态，`tick` 定期保存，`deactivate` 退出前再保存一次。发现更高的 `fence` 后让出房间。
+第一次访问房间时，`activate` 读取已有状态。每次处理 `Say` 都更新计数和最后一句话，`Snapshot` 排在同一条队列里，读到排在它前面的消息处理完后的状态。
+
+`tick` 每 5 秒尝试保存累积变化，`deactivate` 在停用时再尝试一次。每次激活都有一个写入令牌 `fence`。保存时若发现存储里已有更大的令牌，就拒绝旧房间迟到的写入。
+
+新建 `src/rooms.rs`。
 
 ```rust
 use kxed::prelude::*;
@@ -183,11 +187,9 @@ pub(crate) async fn snapshot(
 }
 ```
 
-生产环境要把示例中的进程内表换成共享存储。接管和增量写入都要校验 `fence`，见 [SQL 计数器](../../examples/resident-sql/README.md)。
-
 ## 验证
 
-运行 `cargo run`，另开终端发一条消息，等 6 秒跨过一次 5 秒 `tick` 后读取房间状态和指标：
+运行 `cargo run`，另开终端向 `lobby` 发一条消息。等 6 秒，让房间有机会执行一次 `tick`，再读取房间状态和指标。
 
 ```bash exec
 curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
@@ -196,7 +198,7 @@ curl --fail http://127.0.0.1:8080/rooms/lobby; echo
 curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total|^kxed_placement_primed' | sort
 ```
 
-预期输出（`<n>` 至少为 `1`）：
+首次发言应返回 1，查询时最后一句话是 `hello`。`<n>` 是进程内执行过的 `tick` 次数，应至少为 1。
 
 ```text output
 {"posts":1}
@@ -205,7 +207,9 @@ kxed_placement_primed 1
 kxed_resident_tick_total <n>
 ```
 
-`posts` 从 1 开始，保存后 `unsaved` 应归零。
+写入接口在更新房间内存后就返回了。若立刻查询，`unsaved` 可能还是 1。保存后再看应归零。`kxed_placement_primed 1` 表示进程已算出首次放置结果，不能用它判断消息是否已保存。
+
+再向 `lobby` 发一条不同的消息，`posts` 应为 2，`last` 应变成新文本。把查询路径改成 `/rooms/other`，新房间应返回 0 条消息和空的 `last`。若两个房间互相影响，检查读写两处传入 `ctx.resident` 的房间 ID。
 
 ## 声明参数
 
@@ -220,7 +224,7 @@ kxed_resident_tick_total <n>
 
 ## 调用与错误
 
-在 HTTP、WebSocket、Task 或另一个 Resident 里，都用 `ctx.resident::<ChatRoom>(room)` 获取句柄：
+在 HTTP、WebSocket、Task 或另一个 Resident 中，用 `ctx.resident::<ChatRoom>(room)` 获取句柄。需要把最新计数返回给客户端时，选择能取得回复的 `call`。
 
 | 方法 | 作用 |
 |---|---|
@@ -228,8 +232,19 @@ kxed_resident_tick_total <n>
 | `.call_until(msg, duration).await` | 按单次指定的超时时长等待 `Reply` |
 | `.notify(msg).await` | 只把消息投进房间队列，不等处理结果 |
 
-非法 ID 与不可用的区别见[房间参考](../../crates/runtime/docs/RESIDENT.md)。
-集群失去多数派后会拒绝调用，可用[双实例教程](16-cluster.md)复现。
+遇到确认未送达的 `Unavailable` 或 `Busy`，框架会在截止时间内退避重试。`residents.call_retry.max_attempts` 默认是 3，含第一次调用，最多再试两次。
+
+收到 504 `resident_timeout` 时，房间可能已经处理过消息。`Say` 每执行一次就增加计数，直接重发会有重复计数的风险。需要可靠重试时，为每条发言分配稳定的消息 ID，连同处理结果一起保存。只读的 `Snapshot` 可重试。
+
+## 让新实例接手房间
+
+示例中的 `STORE` 只在同一进程内有效。空闲停用后再次访问，可以读回已保存的计数。进程退出则连同这张表一起丢失。需要跨实例接管时，按 [SQL 计数器](../../examples/resident-sql/README.md)改用共享存储。
+
+1. 激活时，在同一事务内校验并更新 `fence`，再读回状态。发现更大的令牌就调用 `ctx.supersede()`，停止用旧状态处理消息。
+2. 每次写回都检查数据库里的 `fence` 是否小于或等于本次激活的令牌。若条件不成立，说明新实例已接管，放弃旧写入。
+3. 真实业务要区分停用原因。`DeactivateReason::Interrupted` 可能发生在处理函数只更新了一部分字段时，只释放资源，跳过示例中的最后一次保存。必须在响应前持久化的消息也不能等到下一次 `tick` 才写库。
+
+集群失去多数派后会拒绝调用，可用[双实例教程](16-cluster.md)复现。错误分类见[房间参考](../../crates/runtime/docs/RESIDENT.md)。
 
 ## 常见排错
 
@@ -237,7 +252,7 @@ kxed_resident_tick_total <n>
 | --- | --- | --- |
 | 编译提示 `is missing #[kxed::handles]` | 在 `impl Handles<Msg>` 上漏标了登记宏 | 在每个 `impl Handles<Msg> for Room` 上补写 `#[handles]` |
 | 编译提示 `handle returns .., the Resident requires ..` | 某个 `handle` 返回的错误类型与 `activate` 声明的错误类型不一致 | 统一使用同一个错误类型（如 `Result<Reply, AppErr>`） |
-| 调用返回 `400` `resident_invalid_id` | 传入的房间 ID 为空串、超长或含非法控制字符 | 校验客户端入参，使用非空规范业务主键作为房间 ID |
+| 调用返回 `400` `resident_invalid_id` | 传入的房间 ID 为空串或超过 256 字节 | 按 UTF-8 字节数校验，改用符合长度限制的业务主键 |
 | 多实例停掉一台后调用返回 `503` `resident_unavailable` | 在线实例数低于 `expected_nodes` 的多数派（如 2 台剩 1 台），防脑裂主动停服 | 恢复失联实例；生产需要容忍单机故障请部署至少 3 个实例（多数派为 2） |
 
 继续阅读 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)、[`examples/resident-sql`](../../examples/resident-sql/README.md)、[full-backend 的游戏房间](../../examples/full-backend/README.md#游戏房间resident-tick-与放置亲和)、[事件](12-events.md)。

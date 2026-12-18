@@ -5,7 +5,9 @@
 ## 哪些包随框架发布
 
 - chitchat、fred、sea-orm 和 sea-orm-migration 使用 `kxed-` 包名前缀，保留上游库名。四个包随框架发布为 `0.0.19-alpha`。根清单通过 `[workspace.dependencies]` 引用，原名记录在 `[package.metadata.kxed]` 的 `upstream` 字段。
-- sqlx-core、sqlx-sqlite 和 object_store 通过根清单的 `[patch.crates-io]` 替换，只影响本仓库构建和测试。
+- sqlx-core、sqlx-sqlite、object_store 和 rquickjs-sys 由[根清单](../Cargo.toml)的 `[patch.crates-io]` 替换。库使用者的工作区不会继承这些替换。独立的[客户端工作区](../clients/Cargo.toml)只声明了两个 sqlx 补丁。
+
+排查仓库内外表现不一致时，先比较调用方和仓库的 `cargo tree --locked` 输出。检查包名、版本和来源，再对照下表确认补丁影响。按[发布流程](../docs/maintainers/RELEASING.md)分别试用仓库源码与已发布的包。
 
 从上游发布包复制时，删去打包元数据 `.cargo_vcs_info.json`、`Cargo.toml.orig` 和 `Cargo.lock`。其余修改标明 `kxed patch`。`cargo xtask code-shape` 跳过此目录。
 
@@ -17,6 +19,8 @@
 | `#![forbid(unsafe_code)]` | 只在 fred 与 chitchat 副本中；sqlx-core 0.9.0 发布包的 `src/lib.rs` 原本就有这一行，不是补丁。副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
 
 ## 校验来源
+
+子目录内的 README、变更记录和许可证随上游版本保留。项目补丁的用途、差异和删除条件统一记录在本页，每次升级对照发布包检查。
 
 1. 下载表中同版本的 `.crate` 发布包，运行 `shasum -a 256` 核对摘要。
 2. 解包后与仓库副本比较。除打包元数据、标有 `kxed patch` 的改动和下述许可证外，内容应一致。

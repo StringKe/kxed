@@ -7,10 +7,10 @@ paths:
   - "crates/kxed/tests/integration/livecell*"
 description: kxed-livecell 渲染时机、授权边界、多进程一致与样式约束
 ---
-分层与运行时合同见 `crates/livecell/docs/LIVECELL.md`、`SDUI.md`、`FLY.md` 与 `crates/livecell/README.md`。
+按[界面参考](../references/livecell.md)选择组件、表格、后台和传输手册。生命周期见 [Livecell](../../crates/livecell/docs/LIVECELL.md)，构建方法见[包说明](../../crates/livecell/README.md)。
 
 - `render` 保持同步，异步取数放在 `mount`/`event`/`info`/只读 `query`；一次性副作用只在 `MountReason::Initial` 执行。
-- Resource 为显式契约；写操作经 service 执行并基于可信 `Viewer` 强制租户与行级授权（隐藏控件不替代授权）。认证仅支持用户名/密码与可选 TOTP，不实现邮件自助重置或邮件 MFA。
-- N>1 缺 `InstalledLivecellMesh` 时 `LivecellPlugin::build` 须 fail-closed；`UploadHandler` 与 `livecell.assets.local_dir` 须全集群共享或一致。
+- Resource 为显式契约；写操作经 service 执行并基于可信 `Viewer` 强制租户与行级授权（隐藏控件不替代授权）。Fly 内置账户登录使用用户名、密码与可选 TOTP，不实现邮件自助重置或邮件 MFA。
+- N>1 缺 `InstalledLivecellMesh` 时 `LivecellPlugin::build` 须 fail-closed；`UploadHandler` 与 `livecell.assets.local_dir` 须全集群共享或一致。处理[跨节点上传](../../crates/livecell/docs/LIVECELL.md#读取上传上下文)时要考虑本机没有页面上下文的情况。
 - 仅用普通 CSS、语义 class 或 `style!`，禁止原子类 CSS 框架与 PostCSS；SDUI 保持产品无关，Fly 遵循 `crates/livecell/docs/FLY-DESIGN.md`（区分加载/空态/错误/拒权，不填虚构数据）。
 - browser runtime 保持单入口单 bundle，模板表达式限于 Alpine CSP 子集；构建与验证在 `crates/livecell` 下运行 `vp run bundle`、`vp check`、`vp test`。

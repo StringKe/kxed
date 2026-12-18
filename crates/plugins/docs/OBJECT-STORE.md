@@ -12,10 +12,11 @@ kxed = { version = "0.0.19-alpha", features = [
 ] }
 ```
 
-本地开发设 `object_store.local.root`。改用 S3 时，移除 `[object_store.local]`，填写 [S3 配置](#配置)。
+本地开发时在 `object_store.toml` 的 `[local]` 表设置根目录。改用 S3 时，移除 `[local]`，填写 [S3 配置](#配置)。
 
 ```toml
-[object_store.local]
+# config/object_store.toml
+[local]
 root = "storage/app"
 ```
 
@@ -112,6 +113,12 @@ async fn report_keys(stores: &ObjectStoreClient) -> Result<Vec<String>, ObjectSt
 
 不足 8 MiB 时只发一次 PUT。达到 8 MiB 后按 8 MiB 并发分片，单次上传驻留最多 40 MiB。中断时后台清理分片。S3 桶还要设 `AbortIncompleteMultipartUpload` 生命周期规则，回收进程崩溃后的残片。
 
+### 核对文件内容
+
+先对文件头调用 `sniff_media(head)`，建议取前 8 KiB。结果 `MediaProbe` 包含 `mime`、`kind` 与可选的 `dimensions`。无法识别时 MIME 为 `application/octet-stream`。只需按 MIME 分组时用 `classify_media_kind`，只读图片宽高时用 `probe_image_dimensions`。
+
+文件头检查不能保证整份文件可以解码。将探测结果与允许的类型、尺寸和大小一起校验。文件头过短时可能缺少尺寸，避免把缺失当作零。参见[媒体探测实现](../src/object_store/store/sniff.rs)。
+
 ### 下载与内联显示
 
 下载用 `download(path, filename, &headers)`，预览用 `inline(path, content_type, &headers)`。两者按 8 MiB 分段，支持 ETag 和单段 `Range`。范围有效返回 206，越界返回 416。
@@ -151,7 +158,13 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 ### 图片变体
 
-用 `variant(path, &spec)` 缩小 PNG、JPEG、GIF 首帧或 WebP。图片按 EXIF 转正、等比缩小，不放大。命中 `<path>.variants/<spec>` 缓存时直接返回键。
+用 `variant(path, &spec)` 为 PNG、JPEG、GIF 首帧或 WebP 生成缩略图。解码按 EXIF 转正。目标宽高分别限制到 1 至 4096 像素。规格决定输出键 `<path>.variants/<spec>`。同一客户端并发生成同一个键时会合并工作，命中已有文件直接返回。
+
+| 需求 | 设置 |
+| --- | --- |
+| 保留完整图片 | 默认 `VariantFit::Contain` 在目标框内等比缩小，不放大也不裁切 |
+| 得到精确的头像尺寸 | `VariantSpec::webp(200, 200).with_fit(VariantFit::Cover)` 等比铺满并居中裁切 |
+| 设置 JPEG 编码质量 | `with_quality(n)` 限制在 1 到 100。WebP 也会把质量写入缓存键，编码方式由当前 WebP 编码器决定 |
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -167,7 +180,9 @@ async fn avatar_thumbnail(ctx: AppCtx, headers: HeaderMap) -> Result<axum::respo
 }
 ```
 
-解码前检查图片大小（最多 32 MiB）、单边长度（最多 16,384 像素）和总像素（最多 4,000 万）。解码受进程读缓冲预算限制。超限或文件损坏返回 422 `object_store_invalid_image`。删除原图时一并清理 `.variants`。
+解码前检查文件大小、边长与总像素，分别限制在 32 MiB、16384 像素和 4000 万像素。解码受进程读缓冲预算限制。超限或文件损坏返回 422 `object_store_invalid_image`。
+
+变体键包含原图路径与规格，不包含原图内容摘要。覆盖同一路径后可能读到旧图。应用应为新内容分配新路径，或在覆盖和删除原图时主动清理对应的 `.variants` 文件。
 
 ### 分段读写
 
@@ -203,14 +218,15 @@ async fn archive(stores: &ObjectStoreClient, from: &ObjectPath, to: &ObjectPath)
 在 `object_store.disks.<name>` 声明每个盘，用 `default` 指定默认盘。下面用 `ctx.object_store_of("archive")?` 访问归档盘。
 
 ```toml
-[object_store.s3]
+# config/object_store.toml
+[s3]
 bucket = "media"
 
-[object_store.disks.archive]
+[disks.archive]
 prefix = "archive"
 read_only = true
 
-[object_store.disks.archive.s3]
+[disks.archive.s3]
 bucket = "media"
 ```
 
@@ -225,19 +241,34 @@ async fn archived(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 }
 ```
 
+### 按租户复用 S3 客户端
+
+少量固定桶用具名存储。运行时才知道桶和凭据时，共享一个 `S3ClientPool`，按需调用 `get_or_open(&config)`。连接池按端点、桶、访问方式、凭据指纹等复用客户端。默认最多缓存 128 个，`S3ClientPool::new(max_entries)` 可调整容量，超出时淘汰最久未使用的条目。
+
+轮换凭据后调用 `invalidate_bucket(bucket)` 使该桶的已缓存客户端失效，再按新配置获取。需要整体更新时用 `clear()`。已发给其他调用方的客户端仍需由应用替换。
+
+### 读取和删除指定版本
+
+`head_version(path, version_id)` 和 `get_version(path, version_id)` 将版本号传给后端，分别返回元数据和完整内容。先确认后端支持版本读取，并核对返回的版本字段。
+
+`delete_version` 先读取**当前对象**的元数据。后端返回版本号且不匹配时，函数返回 `NotFound`。版本相同或元数据缺少版本号时，随后执行普通路径删除。查询与删除之间可能发生并发覆盖。
+
+若要求保留同一路径下的其他版本，请使用后端原生的指定版本操作。现有 `delete_version` 无法保证只删除某个历史版本。具体调用顺序见[版本实现](../src/object_store/store/version.rs)。
+
 ### 镜像
 
 在主盘指定 `mirror_to`。`put`、`delete`、`copy`、`rename`、`writer`、`FilePart::store` 和 `variant` 先改主盘，再同步镜像。读取只走主盘。
 
 ```toml
-[object_store.disks.media]
+# config/object_store.toml
+[disks.media]
 mirror_to = "media_backup"
 mirror_policy = "fail"
 
-[object_store.disks.media.s3]
+[disks.media.s3]
 bucket = "media"
 
-[object_store.disks.media_backup.s3]
+[disks.media_backup.s3]
 bucket = "media-backup"
 ```
 
@@ -255,7 +286,17 @@ bucket = "media-backup"
 3. 在 `TusHooks` 鉴权、计算对象键，完成后写业务记录。小文件一次 `put`，大文件由 `multipart_store()` 跨请求组装。
 4. 定期调用 `TusService::sweep_expired` 清理过期分片，检查 `TusSweepReport`。
 
-支持 `OPTIONS`、`POST`、`HEAD`、`PATCH`、`DELETE` 及 `creation`、`termination`、`checksum` 扩展。
+支持 `OPTIONS`、`POST`、`HEAD`、`PATCH`、`DELETE` 及 `creation`、`termination`、`checksum` 扩展。默认单文件上限 5 GiB，每次 PATCH 最多 64 MiB，分片默认 8 MiB。会话默认保留 24 小时，暂存前缀为 `.tus-staging`，锁租期 60 秒，最长等待 5 秒。
+
+| 上传时看到的结果 | 如何恢复 |
+| --- | --- |
+| 网络中断或 409 偏移冲突 | 对原会话发 HEAD，读取服务端 `Upload-Offset`，从这个位置恢复 |
+| 412 版本不支持或 415 媒体类型不符 | 用 OPTIONS 核对协议版本。PATCH 采用 `application/offset+octet-stream` |
+| 413 数据过大 | 区分单次请求与整份文件超限，核对应用 HTTP 上限和 TUS 配置 |
+| 460 校验和不符 | 重新读取偏移，按实际发送的字节计算校验和后再传 |
+| 404 会话不存在 | 先查完成记录。确认未完成且会话已失效后重新创建 |
+
+零长度上传可在创建时完成。使用多实例时同时共享会话存储和可访问的分片存储。参见[协议失败测试](../src/object_store/tus/tests/protocol.rs)和[并发上传测试](../src/object_store/tus/tests/concurrency.rs)。
 
 ### 本机目录与内存存储
 

@@ -12,36 +12,102 @@ kxed = { version = "0.0.19-alpha", features = [
 ] }
 ```
 
-本例用 SQLite。`database` 引擎直接查询业务表，无需同步。
+本例用 SQLite。`database` 引擎直接查询业务表，无需同步。采用外部索引时也要保留业务数据库，`Search::search` 会按命中主键读取当前模型。
+
+| 查询或写入目标 | 追加特性 | 配置入口 |
+| --- | --- | --- |
+| 关系库或单进程测试 | 自带于 `search`，配合业务库的 `seaorm-*` 驱动 | `search.engine` 取 `database` 或 `memory` |
+| Elasticsearch、OpenSearch | `search-elasticsearch` 或 `search-opensearch` | `elasticsearch` 或 `opensearch`，填写对应连接配置 |
+| Meilisearch、Typesense | `search-meilisearch` 或 `search-typesense` | `meilisearch` 或 `typesense`，填写 URL 和 API 密钥 |
+| ClickHouse | `analytics-clickhouse` | `clickhouse`，填写服务地址和数据库 |
+| TiDB Cloud Lake | `analytics-lake` | 单独配置 `search.lake.url`，取[附加的只读句柄](ANALYTICS.md#从同一进程查询-lake) |
+
+在应用的 `config` 目录下新建 `database.toml`，指向本地文件。
 
 ```toml
-[database]
-url = "sqlite://data/app.db?mode=rwc"
+url = "sqlite://articles.sqlite?mode=rwc"
+```
 
-[search]
+在同一目录的 `search.toml` 中选择数据库引擎。
+
+```toml
 engine = "database"
 default_limit = 20
 ```
 
-为 `article::Entity` 实现 `Searchable`，在查询处理函数中调用 `find_articles`，将可公开字段映射到响应。
+插件不会创建业务表。可在空的 `articles.sqlite` 中执行下列 SQL，再将 `alpha` 和 `beta` 换成应用测试账号对应的租户 ID。
 
-<!-- 不编译：应用侧经 kxed 主包接入示例，article 实体由应用定义 -->
+```sql
+CREATE TABLE articles (id INTEGER PRIMARY KEY, tenant_id TEXT NOT NULL, title TEXT NOT NULL);
+INSERT INTO articles (tenant_id, title) VALUES ('alpha', 'Rust 入门'), ('beta', 'Rust 进阶');
+```
+
+在应用入口定义实体、可检索字段和查询接口。`ctx.tenant_id()` 取自已认证身份，需在应用中接入[认证](AUTH.md)并提供租户。响应只返回标题。
+
+<!-- 不编译：主包应用入口，执行查询需要业务表和带租户的登录身份 -->
 ```rust,ignore
+use kxed::plugins::search::{IndexSchema, Scope, SearchPlugin, SearchRequest, Searchable};
+use kxed::plugins::seaorm::sea_orm::{EntityTrait, Select};
 use kxed::plugins::seaorm::SeaOrmPlugin;
-use kxed::plugins::search::{Scope, SearchPage, SearchPlugin, SearchRequest};
 use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use kxed::tenant::TenantSource;
 
-pub async fn find_articles(
-    ctx: &AppCtx,
-    tenant: CurrentTenant,
-    q: String,
-) -> Result<SearchPage<article::Entity>, AppErr> {
+mod article {
+    use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "articles")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub tenant_id: String,
+        pub title: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+impl Searchable for article::Entity {
+    const INDEX: &'static str = "articles";
+    type Doc = Value;
+
+    fn key(model: &article::Model) -> String {
+        model.id.to_string()
+    }
+
+    fn document(model: &article::Model) -> Option<Value> {
+        Some(json!({"id": model.id, "tenant_id": model.tenant_id, "title": model.title}))
+    }
+
+    fn schema() -> IndexSchema {
+        IndexSchema::of::<Self>(Self::INDEX)
+            .searchable(["title"])
+            .filterable(["tenant_id"])
+    }
+
+    fn visible() -> Select<Self> {
+        Self::find()
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
+pub struct ArticleSearch {
+    #[garde(length(min = 1, max = 120))]
+    pub q: String,
+}
+
+#[query(name = "articles.find", get = "/api/articles")]
+pub async fn find_articles(ctx: &AppCtx, input: ArticleSearch) -> Result<Vec<String>, AppErr> {
+    let tenant = ctx.tenant_id()?;
     let scope = Scope::tenant("tenant_id", tenant.as_str());
     let page = ctx
         .search()?
-        .search::<article::Entity>(SearchRequest::new(scope).text(&q))
+        .search::<article::Entity>(SearchRequest::new(scope).text(input.q))
         .await?;
-    Ok(page)
+    Ok(page.models.into_iter().map(|model| model.title).collect())
 }
 
 #[kxed::main]
@@ -54,6 +120,8 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
+两个租户分别请求 `GET /api/articles?q=Rust`。`alpha` 应只看到「Rust 入门」，`beta` 应只看到「Rust 进阶」。若两次结果相同，检查身份中的租户和 `Scope::tenant` 使用的列。
+
 ## 执行检索与聚合
 
 ### 接入
@@ -62,7 +130,9 @@ async fn main() -> kxed::Result<()> {
 2. 从 `CurrentTenant` 等已认证身份构造 `Scope::tenant` 或 `Scope::filters`。仅全局表用 `Scope::global()`。[租户 ID 不能直接取自查询参数](../../../SECURITY.md#对象级授权与租户作用域)。
 3. 用两个租户搜索同一个词，检查每页只包含当前租户可见的模型。`search` 按命中顺序回表，复查 `visible()` 与 `scope`。`keys` 不做回表复查。
 
-命中数大于返回条数时，先看 `SearchPage::stale` 和 `kxed_search_stale_keys_total{index}`。它们统计主表中已删除或不可见的命中记录。
+用 `SearchRequest::page(offset, limit)` 按偏移量分页，第一页从 0 开始。`filter` 缩小结果范围，`sort` 按已声明的可排序字段排序。过滤条件不能替代可信的租户作用域。
+
+某一页返回的模型少于该页索引命中数时，查看 `SearchPage::stale` 和 `kxed_search_stale_keys_total{index}`。它们统计主表中已经删除或不可见的记录。分页仍按索引命中的位置推进，若持续出现旧主键，检查[同步队列与死信](SEARCH-SYNC.md#死信重放与可观测指标)。
 
 ### 能力
 
@@ -87,13 +157,13 @@ async fn main() -> kxed::Result<()> {
 | `search outbox list` | 查看各索引队列 |
 | `search outbox purge <index>` | 清理已下线索引的残留队列 |
 
-全量导入用 [Search::import](SEARCH-SYNC.md#启动建索引)。在线重建与切换见[改字段类型](SEARCH-SYNC.md#改字段类型)。
+首次导入和在线切换见 [Search::import 与 SyncRelay::reindex](SEARCH-SYNC.md#全量导入与零停机重建)。已有字段类型变化时按[升级索引名](SEARCH-SYNC.md#改字段类型)处理。
 
 ### 原生只读 SQL
 
 `Search::raw(RawQuery)` 不会补租户条件。只提交单条 `SELECT` 或 `WITH`，用 `RawQuery::bind` 绑定可信租户 ID。PostgreSQL 用 `$1`，其余用 `?`。
 
-- 为 `search.analytics.url` 配置只读账号。各引擎的只读检查见[引擎](#引擎)。数据库只读事务拒绝写入时返回 `InvalidRequest`。
+- `search.analytics.url` 仅供 `database` 引擎使用。为分析库配置只读账号。PostgreSQL、MySQL 另外使用只读事务，TiDB、SQLite 依靠[词法检查](../src/analytics/guard.rs)筛除明显写操作。只运行应用维护的 SQL，不接受终端用户直接提交的整段语句。
 - 检查 `truncated` 判断结果是否截断。引擎用 `limit + 1` 判断是否有下一行。PostgreSQL 用游标 `FETCH`，ClickHouse 设 `max_result_rows`，ES 和 OpenSearch 按页拉取。
 
 ## Config

@@ -20,11 +20,44 @@
 
 目录用 `README.md` 导航，独立文档用大写短横线文件名。每次新增页面，在所属索引加链接。删除标题时同步修改指向它的链接。
 
+## 哪些改动要一起写
+
+先列出本次改动会改变的操作和结果。读者可能只看到一份教程，或只在排错页搜索错误码。表中的每个入口都要核对，详细规则只在一个地方解释。
+
+| 改动 | 需要核对的入口 | 验证信号 |
+| --- | --- | --- |
+| 新增特性或公开类型 | [主包特性](../../crates/kxed/Cargo.toml)、[能力表](../reference/CAPABILITIES.md)、[公开导出](../reference/SPEC.md#公开名字与-prelude)、[术语](../reference/GLOSSARY.md) | 使用主包提供的最小特性组合能导入类型 |
+| 移除、合并或拆分特性 | 对比上个发布标签与当前主包清单，更新[升级指南](../how-to/UPGRADING.md#旧特性如何迁移)、[能力表](../reference/CAPABILITIES.md)和[变更记录](../../CHANGELOG.md) | 对照旧特性连带开启的依赖，在独立工程验证新组合能导入原来需要的类型。缺少其中一项时也要核对报错 |
+| 新增插件、配置或命令 | [插件索引](../../crates/plugins/docs/README.md)、对应插件页、[配置参考](../reference/CONFIGURATION.md)、[命令表](../guide/04-commands.md#内建命令) | 说清编译、注册和配置三步。用应用帮助、预检和实际启动核对 |
+| 修复超时、权限、去重或重连 | 受影响的教程、参考、[排错](../guide/troubleshooting.md)与[变更记录](../../CHANGELOG.md) | 用曾错误放行或错误重试的输入，核对返回值和最终数据 |
+| 修改客户端接口、宿主命令或发布方式 | [客户端](../../clients/README.md)、[npm 接入](../how-to/NPM-PACKAGES.md)、相应 SDK 与示例 | 同时检查请求方、处理方和取消时的行为。对照包清单和实际工作流 |
+| 修改部署默认值或进程角色 | [上线](../how-to/OPERATIONS.md)、[部署目录](../../deploy/README.md)、[恢复](../../deploy/RECOVERY.md) | 在实际角色下确认端口、就绪、任务领取、停机和恢复结果 |
+
+### 检查主包特性是否都有入口
+
+在仓库根目录用 Bash 或 Zsh 运行。命令只取[能力表](../reference/CAPABILITIES.md)的特性列，与 Cargo 元数据逐行比较。每个名称在特性列中只出现一次。即使正文提到同一个名字，也要在特性列登记。
+
+```bash
+(
+  set -euo pipefail
+  export LC_ALL=C
+  declared=$(cargo metadata --locked --no-deps --format-version 1 |
+    jq -er '.packages[] | select(.name=="kxed") | .features | keys[]' | sort)
+  listed=$(awk -F '|' '/^\|/ && $3 ~ /^ *`/ { print $3 }' docs/reference/CAPABILITIES.md |
+    rg -o '`[a-z0-9-]+`' | tr -d '`' | sort)
+  diff -u <(printf '%s\n' "$declared") <(printf '%s\n' "$listed")
+)
+```
+
+退出码为零且没有差异表示名称一致。减号开头的条目需要补入口，加号开头的条目需要检查拼写、重复或已删除的开关。组合开关的含义仍要对照主包清单。教程校验使用仓库源码，发布包是否能运行要另做[外部项目验证](../../CONTRIBUTING.md#readme-consumer)。
+
 ## 代码和输出
 
 1. 教程按 `01-start.md` 的格式标出文件名，首段不超过两句、120 字，先给完整工程。每篇只设一个「验证」小节，包含可执行命令。接近 400 行时按任务拆篇。
 2. 参考手册的 Rust 示例接入对应 crate 的 doctest。片段无法独立编译时，用 `rust,ignore`，紧邻上一行写 `<!-- 不编译：理由 -->`。示例不能用 rustdoc 隐藏行。
 3. 行为有变化时同步更新参考、教程、示例和 [变更记录](../../CHANGELOG.md)。术语表补定义，完整规则只放在所属页面。
+
+教程里的 Rust 和 TOML 代码块会读取上一行非空文字。要创建源文件，把「新建 `src/main.rs`」放在代码块前的最后一行正文。标记与代码之间可以有空行和 HTML 注释，插入新的说明段落会让运行器漏掉文件。只展示函数片段时，把 `request.text` 这类带点的字段名放进代码块，或在代码块前单独说明用途。解析器会把反引号中带字母扩展名的内容识别为文件路径。命令即使只选一章，也会先解析整套教程。
 
 | 教程代码块标记 | `guide-check` 动作 |
 |---|---|
@@ -42,6 +75,8 @@ cargo xtask guide-check
 
 第一条检查相对路径、标题、配置、术语、重复段落等。第二条重建教程工程并比对输出。修改首页还要跑 [README consumer](../../CONTRIBUTING.md#readme-consumer)。
 
+插件手册给出 `[dependencies]` 时，在[独立工程](../how-to/UPGRADING.md#在独立项目试用当前源码)里只启用示例列出的特性。首次解析后保留锁文件，逐例运行 `cargo check --locked`。多个示例一起构建或改用 `--all-features` 都可能让其他依赖补齐漏写的特性。只有局部代码时，写明调用位置、所需导入和要由应用实现的类型，验证结果里区分「依赖可解析」和「完整示例可编译」。
+
 ## 细节归属
 
 框架默认值查[配置参考](../reference/CONFIGURATION.md)，插件默认值查[对应插件](../../crates/plugins/docs/README.md)。接口和错误查[产品规格](../reference/SPEC.md)，设计理由查[框架设计](../concepts/DESIGN.md)。实测值与验收标准分别放在[性能数据](PERFORMANCE.md)和[基准规范](../../benchmark/docs/BENCH.md)。
@@ -52,7 +87,7 @@ cargo xtask guide-check
 | --- | --- | --- |
 | 跨进程名字的缺省值 | `缺省取类型名或函数名`、`不带 crate 前缀` | `../reference/SPEC.md#712-跨进程名字与改名` |
 | 配置预检的开启取值与退出码 | `EX_CONFIG`、`否则退出 78`、`以 78 退出`、`退出码 78` | `../reference/CONFIGURATION.md#配置预检` |
-| Task 输入与结果上限 | `63,000`、`64,504` | `../../crates/runtime/docs/TASK.md#1-封闭类型和声明` |
+| Task 输入与结果上限 | `62,837`、`64,504` | `../../crates/runtime/docs/TASK.md#1-封闭类型和声明` |
 | Resident 托管依赖 Task 执行面 | `residents.hosting.enabled requires tasks.execution.enabled` | `../reference/CONFIGURATION.md#推导默认值与键间约束` |
 | Resident 单帧上限 | `65024` | `../../crates/runtime/docs/RESIDENT.md#2-声明` |
 | 停机期限之和与部署退出窗口余量 | `共 22`、`仍留 8 秒`、`3 秒 Fabric` | `../reference/SPEC.md#13-生命周期` |

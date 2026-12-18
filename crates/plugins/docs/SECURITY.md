@@ -12,17 +12,17 @@ kxed = { version = "0.0.19-alpha", features = ["security"] }
 示例按直连部署，允许 `https://app.example.com` 跨域访问。登录路径每个来源每分钟最多 10 次。使用反向代理时先[配置可信代理](#来源-key-与限流)。
 
 ```toml
-[security]
+# config/security.toml
 trusted_hosts = ["api.example.com"]
 
-[security.trusted_proxy]
+[trusted_proxy]
 policy = "peer"
 
-[security.cors]
+[cors]
 allow_origins = ["https://app.example.com"]
 allow_credentials = true
 
-[[security.rate_limit.routes]]
+[[rate_limit.routes]]
 path_prefix = "/api/auth/login"
 requests_per_minute = 10
 burst = 10
@@ -98,6 +98,32 @@ async fn login(ctx: AppCtx, client: ClientIp, Form(form): Form<LoginForm>) -> Re
 
 用表单用户名等未认证输入作为键时，同时设置 `security.rate_limit.routes` 限制来源。进程内业务计数表最多容纳 65,536 个键，满表后新键返回 503 `rate_limit_unavailable`。
 
+### 按用户套餐动态限流
+
+所有请求使用相同配额时，复用 `RateQuota`。用户或租户的套餐可以在线修改时，按次构造 `RateBudget`，给同一业务保留固定的 `scope`，主体编号放入 `key`。不要把每种套餐数值拼进静态配额名称。
+
+<!-- 不编译：请求上下文、套餐和租户编号由应用提供。 -->
+```rust,ignore
+use kxed::plugins::security::{AppCtxRateLimiter, RateBudget};
+
+let limiter = ctx.rate_limiter()?;
+let budget = RateBudget::try_per_minute(requests_per_minute, burst)
+    .map_err(|_| kxed::AppErr::bad_request("invalid rate budget"))?;
+let status = limiter.hit_dynamic("reports", &tenant_id, budget, 3).await?;
+let remaining = status.remaining();
+```
+
+`scope` 长度为 1 到 128 字节，不能含 ASCII 空格或控制字符。无效名称返回 `RateLimitError::Unavailable`。同一范围可以使用多种动态配额，运行时下调限额也要沿用同一主体键。
+
+| 操作 | 入口 |
+| --- | --- |
+| 每次扣 1 | `check_dynamic(scope, key, budget)` |
+| 整笔扣减 | `hit_dynamic(scope, key, budget, cost)`，不足时整笔拒绝。费用为 0 时只查询 |
+| 只查、退还、清除 | `peek_dynamic`、`refund_dynamic`、`clear_dynamic` |
+| 按来源地址限流 | 静态配额用 `check_ip`、`hit_ip`、`peek_ip`、`refund_ip` 或 `clear_ip`。动态配额用 `check_dynamic_ip` |
+
+地址方法统一调用 `RateLimiter::ip_key`。IPv4 保留原地址，IPv4 映射的 IPv6 转回 IPv4，其他 IPv6 按 `/64` 聚合。多级代理部署先核对可信代理配置，再把恢复后的客户端地址传给限流器。参见[动态配额和地址测试](../src/security/rate_limiter/tests_dynamic.rs)。
+
 ### Host 白名单
 
 在 `security.trusted_hosts` 中写域名、IP 或 `*.example.com`，不带协议、端口和路径。通配符匹配各级子域名，放行根域名需另列 `example.com`。国际化域名写 punycode。
@@ -115,7 +141,7 @@ async fn login(ctx: AppCtx, client: ClientIp, Form(form): Form<LoginForm>) -> Re
 
 ### 静态资源与 CORS
 
-配置 `security.cors.allow_origins` 后，CORS 层添加 `Vary: Origin`，CDN 与 PWA 离线缓存可能按来源分裂或失效。若[静态目录](NSH.md#静态托管与开发代理)无需跨源读取，可在 `[security.cors]` 中加入 `exempt_path_prefixes = ["/assets"]` 与精确单文件 `exempt_paths = ["/sw.js", "/manifest.webmanifest"]`。同进程注册 `WebSsrPlugin` 时，其挂载点下的静态目录（如 `/assets` 及 `web/` 一级静态子目录）与 `/sw.js`、`/manifest.webmanifest` 等根静态文件自动豁免，无需重复手写。
+配置 `security.cors.allow_origins` 后，CORS 层添加 `Vary: Origin`，CDN 与 PWA 离线缓存可能按来源分裂或失效。若[静态目录](NSH.md#静态托管与开发代理)无需跨源读取，可在 `security.toml` 的 `[cors]` 表中加入 `exempt_path_prefixes = ["/assets"]` 与精确单文件 `exempt_paths = ["/sw.js", "/manifest.webmanifest"]`。同进程注册 `WebSsrPlugin` 时，其挂载点下的静态目录（如 `/assets` 及 `web/` 一级静态子目录）与 `/sw.js`、`/manifest.webmanifest` 等根静态文件自动豁免，无需重复手写。
 
 | 请求 | 处理 |
 | --- | --- |
@@ -157,7 +183,8 @@ async fn login(ctx: AppCtx, client: ClientIp, Form(form): Form<LoginForm>) -> Re
 可信代理未提供有效客户端地址时返回 503。回环直连且完全没有转发头时使用回环地址。
 
 ```toml
-[security.trusted_proxy]
+# config/security.toml
+[trusted_proxy]
 policy = "forwarded_headers"
 cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
@@ -183,7 +210,8 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 让代理覆盖客户端提交的转发头。按[回源约定](../../../deploy/CDN-REVERSE-PROXY-CONTRACT.md)替换示例网段和头名。回源密钥用环境变量或密钥管理服务注入，不要提交明文。
 
 ```toml
-[security.trusted_proxy]
+# config/security.toml
+[trusted_proxy]
 policy = "forwarded_headers"
 cidrs = ["173.245.48.0/20", "103.21.244.0/22"]
 client_ip_header = "CF-Connecting-IP"

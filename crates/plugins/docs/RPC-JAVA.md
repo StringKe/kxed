@@ -28,7 +28,7 @@ cargo run -- rpc java --check --package com.example.rpc server.json src/main/jav
 ```java
 KxedRpc rpc = new KxedRpc(KxedRpc.jdk(URI.create("https://api.example.com"), session::token));
 
-KxedRpc.orders_Order order = rpc.ordersCreate(new KxedRpc.CreateOrder(2, "A-1", null));
+var order = rpc.ordersCreate(new KxedRpc.CreateOrder(2, "A-1", null));
 try {
     rpc.ordersCancel(new KxedRpc.OrdersCancelInput(order.id()));
 } catch (KxedRpc.RpcException e) {
@@ -55,6 +55,19 @@ rpc.ordersFeed(new KxedRpc.Feed(7L)).subscribe(subscriber);
 | `#[serde(tag = "..")]` 联合 | 带 `@JsonTypeInfo` 的 `sealed interface`，每个分支对应一个 `record` |
 | `Found<E>` 与其他输入 | 合并为含 `id` 的 `record`。无法合并的动态联合使用 `JsonNode` |
 
-`KxedRpc.jdk(baseUrl, tokenSupplier)` 使用 JDK `HttpClient`。替换成 OkHttp 或 Apache HttpClient 时，实现 `HttpTransport.post(name, body, headers)`。
+`KxedRpc.jdk(baseUrl, tokenSupplier)` 使用 JDK `HttpClient`。传入服务根地址，运行时会拼接 `/_rpc/<过程名>`。令牌提供器在每次请求时读取当前值，返回 `null` 时不附带 Bearer 头。替换成其他 HTTP 客户端时，实现 `HttpTransport.post(name, body, headers)`，保留响应状态、内容类型和可流式读取的响应体。
 
-每个方法都有接收 `KxedRpc.CallOptions` 的重载。用 `withIdempotencyKey` 或 `withPasswordConfirmation` 传入单次请求头。可从 `KxedRpc.PROCEDURES` 查询 `idempotent` 标记。
+### 单次选项和失败恢复
+
+每个方法都有接收 `KxedRpc.CallOptions` 的重载。下面的 `requestId` 由调用方为一次业务操作生成并保存，重试同一操作时复用。只有服务端要求二次确认时才附带确认凭据。
+
+```java
+var options = KxedRpc.CallOptions.EMPTY
+    .withIdempotencyKey(requestId)
+    .withPasswordConfirmation(confirmationToken);
+rpc.ordersCancel(new KxedRpc.OrdersCancelInput(order.id()), options);
+```
+
+- `KxedRpc.PROCEDURES` 提供每个方法的 `kind`、`stream`、`idempotent`。异常可通过 `failureClass()`、`retryAfter()` 和 `details()` 补充判断。写入结果不明确时先查询业务状态。
+- 流式请求在订阅者第一次调用 `request(n)` 后启动，`n` 必须大于零。不再消费时调用 `cancel()`。收到 `done` 才正常结束，连接提前关闭会通知 `onError`。
+- 见[生成的 Java 运行时代码](../src/rpc/codegen/java/runtime.java)。

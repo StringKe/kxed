@@ -1,12 +1,18 @@
 # HTTP 路由
 
-使用 `App::routes` 接收原始请求体、上传文件、返回 HTML 或接入 Axum 中间件。普通 JSON 接口可直接用 [Procedure](PROCEDURE.md)。
+先选请求入口。多个入口可以放进同一个 `App`，但各自的中间件和访问范围不同。
 
-[路由和错误](#路由与错误写法) · [中间件](#路由分组与局部中间件) · [上下文](#上下文的方法) · [幂等键](#幂等键请求头) · [测试](#testapp-方法)
+| 要做什么 | 入口 | 还要检查什么 |
+| --- | --- | --- |
+| 让同一函数接受 REST 和 RPC | [Procedure](PROCEDURE.md) | 登录要求、输入校验、是否能重试 |
+| 接收原始请求、流式上传、返回 HTML | [`App::routes`](#路由与错误写法) | [中间件范围](#路由分组与局部中间件)、[上下文](#上下文的方法)、[幂等键](#幂等键请求头) |
+| 多域名共用主端口 | [隔离路由或只切换站点策略](#域名隔离路由routerhost-与-routerhost_from_config) | 用不同 Host 请求同一路径，确认登录、Cookie 和 404 行为 |
+| 给内部服务单开端口 | [`App::http_listener`](#独立-http-监听) | 绑定地址、身份验证、请求体限制与进程角色 |
+| 提供静态站点 | [SPA 回退](#spa-的静态文件与回退) · [资源指纹和 PWA](#静态资源指纹与轻量-pwa-辅助) | 导航、缺失资源、缓存更新和 [TestApp 断言](#testapp-方法) |
 
 ## 路由与错误写法
 
-`App::routes` 将 `&mut kxed::http::Router` 传给闭包配置路由与中间件：
+`App::routes` 把 `&mut kxed::http::Router` 交给闭包。下面的 `no_store` 同时作用于 `/` 和 `/admin/stats`。
 
 <!-- 不编译：示意顶层中间件、普通路由与 /admin 路由分组组合，index 与 stats 由应用定义 -->
 ```rust,ignore
@@ -33,11 +39,12 @@ App::new().routes(|router| {
 });
 ```
 
-`kxed::http::Router` 常用挂载方法速查：
+### 选择注册方式
 
 | 场景需求 | `Router` 写法 | 说明 |
 | --- | --- | --- |
 | 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转原生写 `.into_axum()` |
+| 批量注册资源路由 | `resource("posts", ResourceRoutes::new().index(list).show(detail))` | 只挂已传的动作。该例生成 `GET /posts` 和 `GET /posts/{id}`，名称分别为 `posts.index` 和 `posts.show`。还可传 `create`、`store`、`edit`、`update`（PUT 与 PATCH）、`destroy` |
 | 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](../guide/22-openapi-http-client.md#openapi-文档) |
 | 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
 | 接入现成 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))` | 直接传 `MethodRouter` 会编译报错并提示该转换写法 |
@@ -45,15 +52,19 @@ App::new().routes(|router| {
 | 按域名隔离的路由子树 | `host("ingest.example.com", \|h\| ..)` / `host_from_config("routing.ingest_host", \|h\| ..)` | 按规范化请求 `Host` 分发独立 HTTP/WS 路由与中间件，命中域名后未匹配路由直接返 `404`，绝不回退默认路由树 |
 | 挂载或合并现成 `axum::Router` | `nest_axum(prefix, r)` / `merge_axum(r)` / `map_axum(\|r\| ..)` | `App::axum_router(r)` 会丢弃传入 Router 自带的 fallback（如 tonic 的 `UNIMPLEMENTED`），`merge_axum` 则保留它作为全局兜底 |
 | 注册 WebSocket 或未匹配兜底 | `ws(path, handler)` / `fallback(handler)` | `ws` 等价于 `App::ws`；`fallback` 处理未命中任何路由的请求 |
+| 规范化尾斜杠 | `trailing_slash(TrailingSlashPolicy::Trim)` | 默认 `Strict` 区分 `/a` 与 `/a/`。`Trim` 在主端口路由匹配前内部去尾斜杠，`Redirect308` 让客户端带原查询串重定向。根路径保持不变 |
+| 挂载多语言页面 | `localized_routes(&["zh-CN", "en"], "en", build)` | 为每个语言标签建立前缀和单语言策略。用 `localized_root_redirect` 从组根路径跳转。标签重复、非法或缺默认语言会阻止启动 |
 
 > [!IMPORTANT]
 > 重复挂载相同 `(path, method)` 或同位置路径参数名不一致（如 `/notes/{id}` 与 `/notes/{note}`）会在启动与 `config check` 时报 `conflicting HTTP route <path>: ..`；原生路由合并冲突报 `conflicting axum router: ..`。所有 handler 与 Fabric 内部通信共享 Tokio 工作线程，同步 I/O、重计算或长耗时阻塞锁必须放入 `tokio::task::spawn_blocking`（或 `PluginTasks::spawn_blocking`），否则会卡死同线程心跳与其他连接。
 
-进阶扩展见 [HTTP 进阶](../guide/19-http-advanced.md)、[文件上传与对象存储](../guide/20-files-storage.md)、[多语言、模板与 SSE](../guide/21-i18n-templates.md) 及 [TLS 与 gRPC](../guide/25-tls-grpc.md)。
+要检查路由是否都声明了授权意图，在顶层调用 `require_route_auth_decls()`。在注册 HTTP 路由后紧接 `.action(action)`、`.action_id("posts.read")` 或 `.public("公开文章列表")`。`validate_route_auth_decls()` 会报告遗漏、空动作或空理由。声明供检查与导出使用，实际访问仍由认证插件和[业务授权](../../crates/plugins/docs/AUTHZ.md)控制。
+
+进阶用法见 [HTTP 进阶](../guide/19-http-advanced.md)、[文件上传与对象存储](../guide/20-files-storage.md)、[多语言、模板与 SSE](../guide/21-i18n-templates.md) 和 [TLS 与 gRPC](../guide/25-tls-grpc.md)。
 
 ### 返回错误
 
-handler 统一返回 `Result<T, AppErr>`，框架自动序列化为标准 JSON `ErrorBody`；Task、Resident、Event、`CacheError`、`AuthError`、`ObjectStoreError`、`SessionError` 与 SeaORM `DbErr` 均可直接用 `?` 传播（映射规则见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) 与 [第 12 节](SPEC.md#12-有界接纳和错误语义)）。
+处理器返回 `Result<T, AppErr>` 时，默认错误体是 JSON `ErrorBody`。对明确优先接收 HTML 的浏览器导航，框架可将 4xx、5xx 转成错误页。Task、Resident、Event 及常用插件错误可以用 `?` 转换，见[插件错误映射](SPEC.md#插件错误)和[调用结果分类](SPEC.md#12-有界接纳和错误语义)。
 
 | 错误构造或输入异常 | HTTP 状态码与错误码 | 响应与重试语义 |
 | --- | --- | --- |
@@ -69,7 +80,7 @@ handler 统一返回 `Result<T, AppErr>`，框架自动序列化为标准 JSON `
 动态查库字段校验（如邮箱已注册）在 handler 内构造 `FieldViolation` 传给 `ValidationRejection::new_localized`（配合 `HeaderMap` 与 `i18n` 插件自动按语言翻译 `validation-<rule>`，见 [i18n 校验文案](../../crates/plugins/docs/I18N.md#校验文案)）；SSR 表单失败回显见 [模板重渲染](../../crates/plugins/docs/TEMPLATES.md#表单校验失败后重渲染) 与 [Session 闪存](../../crates/plugins/docs/SESSION.md#闪存与表单回显)。
 
 > [!WARNING]
-> **产生数据库写入等副作用后，切勿直接用 `?` 传播可能返回 503 的调用**（如 `ctx.emit` 队列满返回 `Reject::Busy`）：HTTP 503 代表「请求确定未执行」，网关或客户端自动重发会导致重复下单。请把可能过载的调用移到落库前，或在落库后改写 `.after_side_effect()?` 将 503 转为 500：
+> **写入后再调用其他服务时，避免让上游重复执行整笔业务。** 后续操作因队列已满等原因返回 503 时，客户端可能直接重发。若顺序允许，先做接纳检查。副作用已发生时，在后续调用上用 `.after_side_effect()?`，把 `NotExecuted` 改为 500 `Indeterminate`。仅凭 503 不能判断整笔业务是否执行，收到 `ledger_commit_indeterminate` 时先[查原单](ERRORS.md#写请求收到-503-或-504)。
 
 <!-- 不编译：示意落库后通过 after_side_effect 防止 503 触发客户端重复下单 -->
 ```rust,ignore
@@ -130,7 +141,7 @@ App::new().routes(|router| {
 
 ### 域名隔离路由（`Router::host` 与 `Router::host_from_config`）
 
-当单个二进制需要按不同域名提供隔离入口（如采集域名 `ingest.example.com` 与主站域名隔离）时，使用 `Router::host` 或从配置读取域名的 `Router::host_from_config`：
+将采集服务放到 `ingest.example.com`，并从配置读取实时流的域名。两个入口各有自己的路由表。
 
 <!-- 不编译：示意静态域名路由与配置键动态绑定域名路由子树，ingest 与 metrics_ws 由应用定义 -->
 ```rust,ignore
@@ -148,20 +159,83 @@ App::new().routes(|router| {
 });
 ```
 
-域名路由遵循四条隔离不变量与预检规则：
+| 需求 | 方法 | 如何匹配 |
+| --- | --- | --- |
+| 只有这个域名能访问一组路径 | `host`、`hosts`、`host_from_config` | 命中独立路由树后，缺少路径返回 404。顶层 `layer` 不作用于这棵树，在域名组内单独挂中间件 |
+| 不同租户分别使用子域名 | `host_pattern("{slug}.edge.example.com", build)` | 先匹配精确域名。模式中的参数必须占完整的一段、名称唯一，并保留固定后缀。用 `kxed::http::extract::HostCaptures` 读 `slug` |
+| 同一路由按域名要求登录或选择模板 | `host_site_policy`、`hosts_site_policy` | 只登记精确域名策略，继续用主路由、Livecell 与 Fly 页面。同一 Host 还有独立路由树时合并策略，路由仍隔离 |
+| 统一域名 | `host_redirect(from, to, status)` | 源与目标必须不同，仅接受 301、302、307、308 |
 
-- **主机名规范化与请求校验**：绑定域名不区分大小写，IPv6 统一规范化为 `[addr]`，拒绝空串、空白、端口、协议头、路径与 `*` 通配符；入站请求同时解析 HTTP/1.1 `Host` 头与 HTTP/2 `:authority`，自动剥离合法 `:port` 与尾点，遇多个 `Host` 头、畸形值或 `Host` 与 `:authority` 不一致统一返 `400 Bad Request`。
-- **强隔离不回退**：命中已注册域名的请求只在该域名路由树内匹配，未命中直接返回 `404`，绝不回退默认路由树或插件默认路由；顶层 `router.layer(..)` 不作用于域名子树，需在闭包内对 `RouteGroup` 单独调用 `layer(..)`。
-- **配置键动态开关与冲突拦截**：`host_from_config` 启动前自动认领该精确键路径（不触发 `config.strict` 未认领报错），配置值为 `""` 或 `null` 时禁用该组，缺键、非字符串或非法域名在 `config check`、`routes` 与启动期统一报配置错误；重复绑定同一域名会自动合并路由（冲突路径、重复 WS 或抢占 `/healthz`、`/readyz`、`/metrics` 直接报错），`Router::into_axum` 仅支持静态 `Router::host`。
-- **`./app routes` 输出 `host` 列**：存在至少一条生效的域名路由时，`./app routes` 表格自动追加 `host` 列（`--json` 条目同步附带 `host` 字段），默认路由树上的条目该列为空。
+例如在默认路由树注册 `/account/login`，给 `admin.example.com` 调用 `host_site_policy`，再给 `short.example.com` 调用 `host`。前者能访问登录页，后者只匹配短链组。可参照[多域名后台的请求与断言](../../crates/kxed/tests/multihost_root_panel.rs)。
+
+绑定值只写主机名。域名忽略大小写，IPv6 写成 `[addr]`。端口、协议头、空白、路径和 `*` 会被拒绝。入站请求会去掉合法端口和尾点。多个 `Host`、畸形头或 `Host` 与 `:authority` 不一致返回 400。
+
+`host_from_config` 自动认领指定键。空字符串或 `null` 停用该组，缺键、非字符串或域名非法会使 `config check`、`routes` 和启动失败。重复域名会合并路由，同一方法路径冲突、重复 WebSocket 或抢占探针路径则失败。`Router::into_axum` 无法读取动态配置键。
+
+用 `./app routes` 的 `host` 列核对已生效的域名。默认树的这一列为空。再核对 `--json` 输出中的 `unlisted_plugins` 和 `unexpanded_mounts`，动态构造的插件和挂载点下的子路由可能未列出。
 
 #### 多 Host `SitePolicy` 的模板、品牌错误页与词库域
 
-在 `Router::host`、`Router::hosts`、`Router::host_pattern` 或路径分组上调用 `.site_policy(SitePolicy::new()...)` 时，可一并声明该站点的模板命名空间、品牌错误页目录与 i18n 词库域，由前置阶段按「Host 策略 -> 路径前缀策略」顺序叠加（`merge_overlay`）后写入请求扩展：
+在顶层、域名组或路径组调用 `.with_site_policy(SitePolicy::new()...)`。框架先选择精确域名、域名模式或默认站点，再叠加该站点内最长匹配路径前缀的策略。
+
+`with_auth(SiteAuthPolicy::Required)` 要求登录，保留框架登记的登录页和匿名资源。`Anonymous` 接受可选凭据。`Passthrough` 跳过认证插件的凭据解析并原样保留 `Authorization`，适合自行验签的端点。若该入口不使用会话，再配 `with_stateless_session()`。认证和会话分别由对应插件执行。
 
 - **模板命名空间与品牌错误页（`SiteTemplatePolicy`）**：`with_template_namespace("brand-a")` 绑定 `[templates.sites.brand-a]` 或 `TemplatesPlugin::with_site_dir` / `with_site_embedded` 注册的独立模板环境；`with_error_pages_dir("brand-a/errors")` 覆写该站点错误页目录。`HttpStage::ErrorPages` 按「`SitePolicy.template.error_pages` -> 站点配置 `error_pages` -> 站点命名空间 + 全局 `error_pages` -> 基础默认错误页」逐级查找并回退。
 - **词库域与语言边界（`SiteLocalePolicy`）**：`with_locale("zh-CN", ["zh-CN", "en"])` 约束站点可协商语言，`.with_locale_catalog("brand-a")` 绑定 `[i18n.sites.brand-a]` 或 `I18nPlugin::with_site_dir` / `with_site_catalog` 词库域。`RequestLanguage`、模板内建 `t()` 与 `ctx.site_i18n()` 均按「站点词库优先，未命中沿 `[locale, fallback, en]` 交错回退全局词库」查找。
-- **上下文读取与中间件位置**：handler 可通过 `ctx.site_policy()` 读取当前请求生效的 `Option<&SitePolicy>`；`TemplatesPlugin` 请求上下文中间件挂接在 `Authorization` 之后、`HostDispatch` 之前，保证全部域名子树均可读取完整 `kxed` 上下文与站点分层 `t()`。
+- `TemplatesPlugin` 的请求上下文中间件位于 `Authorization` 之后、`HostDispatch` 之前，域名子树均可读取站点文案和模板配置。
+
+按调用位置选择读取方式。`kxed::prelude::*` 已引入 `AppCtxSite` 扩展方法。
+
+| 读取位置 | 返回类型 | 没有挂载策略时 |
+| --- | --- | --- |
+| `AppCtx` 上的 `ctx.site_policy()` | `Option<Arc<SitePolicy>>` | `None` |
+| 中间件的 `SitePolicy::from_extensions(request.extensions())` | `Option<&Arc<SitePolicy>>` | `None` |
+| HTTP 处理函数参数 `policy: SitePolicy` | 克隆后的 `SitePolicy` 值 | `SitePolicy::default()` |
+
+## 独立 HTTP 监听
+
+同一进程需要两个独立端口时，把 Axum 路由交给 `kxed::http::HttpListenerService`。例如为内部查询开一个回环端口，主站继续使用自己的请求体上限。
+
+<!-- 不编译：在应用的 App 构造链中插入，监听地址从下方配置读取 -->
+```rust,ignore
+use kxed::axum::{routing::get, Router};
+use kxed::http::HttpListenerService;
+use kxed::App;
+
+let internal = Router::new().route("/ping", get(|| async { "pong" }));
+let app = App::new().http_listener(
+    "internal",
+    HttpListenerService::new(internal).with_loopback_only(true),
+);
+```
+
+把两个端口的上限写入 `config/server.toml`。已有 `[http]` 表时在原表内设置 `max_body_bytes`。
+
+```toml
+# config/server.toml
+[http]
+max_body_bytes = 524288
+
+[http.listeners.internal]
+bind = "127.0.0.1:9081"
+max_body_bytes = 2097152
+```
+
+插件可在 `Plugin::start` 通过 `register_http_listener` 注册。应用和插件共享名称，不能重名。只写配置不会创建服务。启用公网连接时，找不到注册项的配置会阻止启动。`config check` 可以校验应用声明的地址，插件在启动时才登记，需实际启动核对。
+
+| 监听策略 | 何时绑定 | 额外约束 |
+| --- | --- | --- |
+| 默认 `HttpListenerBindPolicy::PublicEnabled` | `all` 或 `web`，且 `server.public.enabled` 为真 | 仅加 `with_loopback_only(true)` 只限制地址，不改变启用条件 |
+| `with_allow_when_public_disabled(true)` | 三种角色都绑定，即使关闭公网连接 | 同时设置 `with_loopback_only(true)`，最终地址必须是回环 |
+| `with_worker_only()` | 仅 `server.role = "worker"` | 自动要求回环。直接用 `with_bind_policy(WorkerOnly)` 时仍需显式开启回环限制 |
+
+`with_bind_addr` 和 `with_max_body_bytes` 分别覆盖同名配置。启用的监听必须有地址。普通 HTTP 请求的单次上限未指定时沿用 `server.http.max_body_bytes`。gRPC 按消息大小单独约束。
+
+各端口共享进程并发与在途请求体预算。仅在代码里提高单次上限时，要确认 `server.http.max_in_flight_body_bytes` 足够，否则启动失败。示例中读取完整请求体的处理器在独立端口可接收 2 MiB，主口仍限 512 KiB。超出各自上限 1 字节返回 413。见[边界用例](../../crates/kxed/tests/dedicated_jsonrpc_listener/body_limits.rs)与[容量限制](LIMITS.md)。
+
+独立端口提供请求上下文、准入、计时和排空，使用独立的明文 HTTP 路由。主站的 TLS、认证插件和路由中间件不会自动挂到这里。内部服务建议限制回环并自行验证调用者。需要 JSON-RPC 时见[可运行工程](../guide/32-jsonrpc-listener.md)与[协议选项](../../crates/plugins/docs/RPC-JSONRPC.md)。
+
+启动后访问 `http://127.0.0.1:9081/ping` 应得到 `pong`。独立端口的 `/healthz`、`/readyz`、`/metrics` 始终返回 404，也不能在路由中占用。端口填 0 时，用 `Running::http_listener_addr("internal")` 或 `server.addr_file` 写出的 `http_listeners` 查实际地址。未绑定的名字查不到地址。
 
 ## 上下文的方法
 
@@ -173,7 +247,7 @@ App::new().routes(|router| {
 | `config::<T>()` / `environment()` | `Result<Arc<T>, ConfigError>` / `Result<String, ConfigError>` | 读取按类型缓存的 `ConfigSection` 配置段与当前 `KXED_ENV` 环境名 |
 | `app()` | `&AppCtx` | 转为 `&AppCtx` 引用，便于编写跨 HTTP / Task / WS 通用的业务辅助函数 |
 | `client_ip()` | `Option<IpAddr>` | 按 `security.trusted_proxy` 还原后的真实客户端 IP（HTTP handler 也可直接提取 `ClientIp`，切勿手读 `X-Forwarded-For`；TCP/UDP/Task/Resident 中为 `None`） |
-| `site_policy()` | `Option<&SitePolicy>` | 读取当前 HTTP 请求按 Host 与路径前缀叠加后的前置站点策略（包含会话、安全、语言与模板覆写；非 HTTP 场景为 `None`） |
+| `site_policy()` | `Option<Arc<SitePolicy>>` | 读取当前 HTTP 请求按 Host 与路径前缀叠加的策略，未挂载时返回 `None` |
 | `require_identity().await` | `Result<Arc<Identity>, AppErr>` | 未登录返回 401，认证存储暂不可用返回 503 |
 | `auth().authorize(action, &record).await` | `Result<AuthzDecision, AppErr>` | 检查当前用户能否操作该记录。详见[对象级授权](../guide/07-auth.md#对象级授权) |
 | `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 基于 `app.key` 加解密数据、签发防篡改 URL 与令牌（见 [加密与签名](../guide/23-signing-webhooks.md#加密与签名)） |
@@ -251,11 +325,18 @@ App::new()
         router
             .route("/robots.txt", get(move || async move { robots.clone() }))
             .route("/llms.txt", get(move |headers: HeaderMap| async move { llms_response(&headers, llms.clone()) }))
-            .group("/preview", |g| g.layer(XRobotsTag::noindex().layer()));
+            .group("/preview", |g| {
+                g.layer(XRobotsTag::noindex().layer())
+                    .get("/draft", || async { "draft" });
+            });
     });
 ```
 
 ## 静态资源指纹与轻量 PWA 辅助
+
+只有少量静态文件时，用 `router.embedded_asset("/robots.txt", EmbeddedAsset::from_path("robots.txt", include_bytes!("robots.txt")))` 把内容编进程序。支持 GET、HEAD、强 ETag 和 304。默认缓存一小时，`immutable()` 适用于文件名包含内容指纹的资源。
+
+多个文件用 `EmbeddedAssets::new().file(..)` 和 `router.embedded_assets("/assets", assets)`。前缀必须带前导斜杠且不能为根。`with_index_fallback("index.html")` 也会为缺失的资源路径返回首页，依赖浏览器导航条件时用[目录式 SPA](#spa-的静态文件与回退)。
 
 - **静态资源 `blake3` 内容指纹（`kxed::http::AssetManifest`）**：启用 `static-files` 并配置 `static_files.mounts` 后，启动时自动递归扫描静态目录计算 8 位小写十六进制 `blake3` 指纹并注册 `AssetManifest` 至 `AppState`。模板内调用 `asset_url("/static/app.css")` 自动输出 `/static/app.css?h=<8hex>`；静态文件服务层收到与当前文件指纹匹配的 `?h=<hash>` 请求时，自动下发 `Cache-Control: public, max-age=31536000, immutable`（未带指纹或指纹不匹配时回退该挂载点的默认 `cache_control`）。
 - **轻量 PWA 辅助（`kxed::http::pwa`）**：提供 `WebManifest`（含 `ManifestIcon`、`ManifestShortcut`、`ManifestScreenshot`、`ManifestRelatedApplication` 链式构建器，支持 `id`/`description`/`orientation`/`categories`/`shortcuts`/`screenshots`/`prefer_related_applications`/`related_applications`，实现 `IntoResponse` 返回 `application/manifest+json; charset=utf-8`、`Cache-Control: no-cache`、弱 `ETag` 与 `If-None-Match` 304 协商）与 `service_worker_response(js_body, scope)`（返回 `application/javascript; charset=utf-8`、`Cache-Control: no-cache` 及可选 `Service-Worker-Allowed` 头）。
@@ -282,7 +363,7 @@ App::new().routes(move |router| {
 
 ## TestApp 方法
 
-启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认使用内存 SQLite 且隔离外部环境变量，详见 [testing 说明](../../crates/kxed/src/testing/README.md) 与 [快照测试教程](../guide/29-snapshot-tests.md)）：
+启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认隔离外部环境变量。启用 `task-sqlite` 后，测试任务库默认使用内存 SQLite。详见 [testing 说明](../../crates/kxed/src/testing/README.md) 与 [快照测试教程](../guide/29-snapshot-tests.md)）：
 
 | 类别 | 常用方法 | 说明 |
 | --- | --- | --- |

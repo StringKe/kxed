@@ -26,7 +26,7 @@ supported = ["en", "zh-CN"]
 
 ## 编写模板渲染、缓存与原生 SSE 接口
 
-新建 `src/web.rs`，结合 `RequestLanguage` 与 `TemplatesPlugin` 渲染带自动 XSS 转义的问候页，并用 `CachePlugin` 实现读穿缓存与主动失效。
+新建 `src/web.rs`。`RequestLanguage` 选择翻译，`greeting.html` 在输出文本时转义 HTML。统计接口把每次重新计算得到的序号写入缓存。
 
 ```rust
 use kxed::plugins::i18n::{MessageArg, RequestLanguage};
@@ -141,7 +141,7 @@ printf '<p lang="{{ locale }}">{{ text }}</p>\n' > templates/greeting.html
 cargo run
 ```
 
-测试按 `Accept-Language` 与 `kxed_locale` cookie 协商语言并渲染转义 HTML、缓存命中与失效重算，以及原生 SSE 事件流：
+另开终端连续执行以下命令。使用新进程，在 60 秒的缓存有效期内完成统计请求，期间不要访问其他统计键。
 
 ```bash exec
 curl --fail --silent -H 'accept-language: en;q=0.5, zh-CN' http://127.0.0.1:8080/greeting/Ada; echo
@@ -168,7 +168,23 @@ event: notice
 data: maintenance at noon
 ```
 
-`kxed_locale` 优先于 `Accept-Language`。连续两次查询应命中同一缓存，清除后重新计算。最后两条通知通过 SSE 送达。
+## 判断是哪一层出了错
+
+### 语言和页面转义
+
+第一次请求把英文权重降到 0.5，未指定权重的中文优先。第二次请求仍声明中文，但带上了英文 Cookie，结果应为 `lang="en"`。若看到中文，检查 Cookie 是否随请求送达。本例没有设置应用标识，使用默认的 `kxed_locale`。
+
+第二次传入的姓名解码后是 `<b>Ada</b>`。响应源文中应出现 `&lt;b&gt;`，浏览器把它当作文本显示。若姓名变成粗体，检查模板是否仍使用 `.html` 扩展名，以及是否手动跳过了转义。
+
+### 缓存失效
+
+`computed` 记录本进程执行计算闭包的总次数。第一次读 `home` 得到 1，第二次读仍为 1，说明直接复用了缓存。删除请求返回 204 后，下一次应从 1 变为 2，随后再查仍为 2。若失效前就变了，检查有效期、其他键的请求和两次请求是否落到同一实例。
+
+示例缓存的是统计结果，没有缓存问候页。实际缓存页面时，键要包含语言、租户和用户可见范围。主动失效接口也要限制访问权限。
+
+### SSE 事件
+
+`/events` 为每次请求创建只含两条通知的流。收到 `ready` 和 `maintenance at noon` 后连接正常结束。再次请求会从第一条重新发送。若业务需要断线期间的补发，参阅[带游标的订阅](../../crates/plugins/docs/RELIABLE-PUSH.md)。
 
 ## 常见排错
 
@@ -176,6 +192,6 @@ data: maintenance at noon
 | --- | --- | --- |
 | 写了 `config/i18n.toml` 或 `templates/` 缺失导致启动被拒 | 漏挂消费插件，或模板目录在当前工作目录下不存在 | 在 `App::new()` 注册 `I18nPlugin::new()` / `TemplatesPlugin::new()`，启动前建好 `locales/` 与 `templates/` |
 | 多实例集群启动拦截 `cache` 后端 | 集群模式下默认 `cache.backend = "memory"` 各实例缓存互不相通 | 开启 `cluster-backends` 注册 `RedisPlugin`，配置 `redis.url` 与 `cache.backend = "redis"` |
-| 带 `Precognition: true` 的请求仍执行了写库 | handler 入参外层包了 `Result<Valid<..>, _>` 阻碍框架提前拦截 | 直接写 `Valid(Json(input)): Valid<Json<Input>>`（或使用 Procedure） |
+| 网页只能看到最后一起出现的通知 | 示例是立即发完的有限流，命令还经过了 `grep` | 测试有延迟的事件时用 `curl -N` 直接看原始帧，再检查代理是否缓冲响应 |
 
 继续阅读 [i18n README](../../crates/plugins/docs/I18N.md)、[templates README](../../crates/plugins/docs/TEMPLATES.md)、[cache README](../../crates/plugins/docs/CACHE.md)、[文件上传、静态资源与对象存储](20-files-storage.md)。

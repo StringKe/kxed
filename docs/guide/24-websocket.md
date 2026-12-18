@@ -116,7 +116,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`App::ws` 与 HTTP 共享监听端口。
+`App::ws` 与首页共享监听端口。网页从当前地址选择 `ws` 或 `wss`。发送时只提交正文，服务端从连接身份读取发言人。示例没有登录逻辑，所有连接都显示为 `guest`。
 
 ## 验证
 
@@ -144,31 +144,43 @@ curl --silent --output /dev/null \
 426
 ```
 
-在浏览器打开两个[聊天室](http://127.0.0.1:8080/)标签页。等两边的「发送」按钮可用，在任意一页发送 `hello`。两边都应显示 `guest: hello`。
+普通 HTTP 请求拿到 426 表示该路径需要协议升级。要验证广播，在浏览器打开两个[聊天室](http://127.0.0.1:8080/)标签页。等两边的「发送」按钮可用，第一页发送 `hello`，第二页回复 `ok`。两页都应依次显示 `guest: hello` 和 `guest: ok`。
+
+输入框清空只说明页面调用了 `socket.send`。页面收到服务端的 `Said` 事件才会追加文字。检查收发双方的聊天记录，才能确认消息确实经过广播回到浏览器。
 
 ### 用 websocat 发帧
 
-也可以用 `websocat` 连接房间。
+要检查完整帧，在另一个终端用 `websocat` 加入同一房间。
 
 ```bash exec
 websocat ws://127.0.0.1:8080/ws
 ```
 
-连接建立后输入一行 JSON：
+连接建立后输入一行 JSON。
 
 ```text input
 {"text":"hello"}
 ```
 
-预期收到的广播事件帧：
+预期收到下面的广播事件帧。
 
 ```text output
 {"kind":"Said","body":{"from":"guest","text":"hello"},"topic":"rooms.lobby"}
 ```
 
+再用交互式 `websocat` 发一行 `{}`，它缺少必需的 `text`。这条连接应收到 `{"error":"bad_frame"}`，其他标签页没有新消息。接着在同一连接发送合法发言，广播应恢复。页面只显示 `Said`，因此需要从终端观察错误帧。
+
+### 验证断线后的行为
+
+关闭其中一个标签页，从另一页发送一条消息，再重新打开聊天室。新连接会重新加入 `rooms.lobby`。示例没有保存聊天记录，也没有为广播帧分配 `seq`，所以重新加入后只能看到后续广播。
+
+需要断线补发时，可改用[支持游标的可靠订阅](../../crates/plugins/docs/RELIABLE-PUSH.md)。重连时分别检查是否重新加入房间、能否补齐缺失的事件，以及重复事件是否只展示一次。
+
 ## 房间管理、定向推送与在线成员
 
-`join` 加入频道，`leave` 退出。向指定用户推送时，连接要先绑定相同的 `Uid`。查看[在线成员](../../crates/runtime/docs/PRESENCE.md)与[连接管理](../reference/WEBSOCKET.md)。
+本例的 `join` 只让连接接收房间广播，离开房间用 `leave`。需要显示在线名单时，先绑定登录用户的 `Uid`，再用 `join_with` 登记成员信息。向指定用户推送也依赖 `Uid`，不能用页面上的 `guest` 区分两个用户。
+
+上线前要检查用户是否可以加入目标房间，并对发言内容和频率设限。服务端广播返回成功只表示有发送队列接纳。需要确认每个用户已经收到时，应另设业务回执。详见[在线成员](../../crates/runtime/docs/PRESENCE.md)与[连接管理](../reference/WEBSOCKET.md)。
 
 ## 自动化测试
 
@@ -229,7 +241,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-运行 `cargo test`，两端都应收到同一条消息。
+执行 `cargo test`，确认 `a_message_reaches_every_connection_in_the_room` 通过。测试会从两条连接分别读回 `Said`，核对发言人和正文。它只测试服务端路由。网页的发送按钮、断线提示和显示顺序仍需在浏览器中核对。
 
 ## 常见排错
 

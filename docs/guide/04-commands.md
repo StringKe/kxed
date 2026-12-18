@@ -4,7 +4,7 @@
 
 ## 创建服务与自定义命令
 
-准备两个终端，在同一个工程目录用同一套环境变量运行，以便共享 SQLite 任务文件。
+常驻服务负责执行任务，命令进程只提交任务。两者要读写同一个 SQLite 文件。用一个新目录练习，两个终端都进入这个目录并使用同一套环境变量。这样既能共用相对路径，又不会把旧任务混入结果。
 
 新建 `Cargo.toml`。
 
@@ -110,7 +110,11 @@ cargo run -- orders charge create 7
 order  7
 ```
 
-`order  7` 表示已提交。等服务处理完，再执行 `cargo run -- task dead list`，应看到 `ChargeCard` 的失败记录。如果列表一直为空，检查终端一是否仍在运行。
+`order  7` 表示任务已接纳。执行时，`ChargeCard::run` 固定返回冲突错误，示例不会向任何支付服务扣款。
+
+服务处理完成后，再执行 `cargo run -- task dead list`。列表中应有 `ChargeCard` 的失败记录。若仍为空，用 `cargo run -- task list` 确认任务是否还在等待。检查两端的工作目录、环境和 `cargo run -- about --json` 中的 `task_storage`。两边都显示 `sqlite` 也要核对实际文件路径。
+
+接入真实支付时，用订单号关联支付渠道记录。重放前先对账，避免把已成功的扣款再执行一遍。
 
 ## AI 辅助开发：ai describe 与 ai create
 
@@ -183,6 +187,16 @@ impl Command for CancelCharges {
 ```bash exec
 cargo run -- orders backlog
 ```
+
+## 选择目标进程与配置
+
+先用 `./app --config-dir ./config --env-file ./app.env --env production config check` 验证服务读取的目录和环境文件。示例路径要换成实际路径。`setup`、`install`、`service` 自带的 `--env-file` 用于生成服务配置，详见[参数位置](../reference/CONFIGURATION.md#来源与优先级)。
+
+| 问题 | 先做的检查 |
+| --- | --- |
+| 命令能看到任务，服务却不领取 | 比较两边的数据库和队列，核对[进程角色](../reference/SPEC.md#103-配置派生能力)和暂停状态 |
+| 路由表里有名称，端口却无法访问 | `./app routes --json` 列出声明。检查监听、Host、动态挂载项与插件，向真实地址请求一次 |
+| 预排空后取消发布 | 在原进程尚未停机时执行 `./app drain --resume`，再用 `--status` 确认恢复。见[排空与恢复](../how-to/OPERATIONS.md#任务排空与恢复) |
 
 ## 命令进程里各能力的结局
 

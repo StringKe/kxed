@@ -2,6 +2,8 @@
 
 在 HTTP 路由中逐块读取 `multipart/form-data`。启用 `multipart`，导入 `kxed::http::extract::{FileRule, FormPart, Multipart}`。
 
+先确认[当前端口的请求体上限](../../../../../docs/reference/HTTP.md#独立-http-监听)能容纳整个表单，包括文本字段和分隔符。`FileRule` 只约束各字段，无法提高请求总上限。并行上传还会占用[进程内的请求体预算](../../../../../docs/reference/LIMITS.md#12-http长连接与网络传输)。
+
 ## 快速上手
 
 ```rust
@@ -22,6 +24,8 @@ while let Some(part) = form.next_part(&rule).await? {
 }
 ```
 
+外层规则使未单列的字段最多占 64 KiB，整个表单最多四项。`avatar` 最多 2 MiB，`resume` 最多 10 MiB。字段配置会替换该字段的大小和类型规则，重复配置同名字段时以最后一次为准。未单列的字段仍可出现，需要固定字段集合时在业务层按名称校验。
+
 ## 校验规则速查表
 
 | `FileRule` 方法 | 未设置时的默认行为 | 超限或违规时的错误响应 |
@@ -35,4 +39,6 @@ while let Some(part) = form.next_part(&rule).await? {
 
 - 有 `filename` 的字段解析为文件。其余字段按 UTF-8 读取，解码失败返回 400 `invalid_multipart`。
 - `mime` 检查文件前 8 KiB 的内容。客户端声明的类型只供参考。HTML、XML 和没有声明的 SVG 不会匹配 `image/*`。
-- 另开 `object-store` 后，用 [file.store](../../../../plugins/docs/OBJECT-STORE.md#保存上传的文件) 流式上传。断连时自动清理未完成的分片。手动读取 `chunk()` 遇到断连返回 400 `invalid_body`。
+- `file.name()` 是表单字段名，`file.file_name()` 是客户端提供的文件名。存储键由服务端生成。`file.mime()` 给出检测结果，`declared_content_type()` 只反映请求声明。
+- `chunk().await?` 会先返回预读的内容，然后继续读取后续分块，直到返回 `None`。`bytes().await?` 会把文件放进内存，适合已限制大小的小文件。若刚开始读取就遇到 `None`，业务仍需判断是否允许空文件。
+- 另开 `object-store` 后，用 [file.store](../../../../plugins/docs/OBJECT-STORE.md#保存上传的文件) 流式上传。断连时自动清理未完成的分片。手动读取 `chunk()` 遇到断连返回 400 `invalid_body`。此时停止读取并清理已经写出的临时数据，避免把半个文件登记为上传成功。

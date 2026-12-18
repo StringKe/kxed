@@ -27,7 +27,32 @@
 
 - 密码和两步验证通过后，调用 `issue_token(principal, options)`。服务端只存密钥的 SHA-256 摘要，原文仅通过 `IssuedToken::token` 返回一次。
 - Cookie 登录先启用 `with_sessions()`，调用 `login(session, principal, options)`。框架轮换 Cookie ID，清除匿名数据，保留本 guard 的 `return_to`。仅换 ID 时用 `AuthSessions::cycle_session` 保留其他 guard 的登录。
-- `LoginPolicy::Concurrent` 保留旧会话，直到达到数量上限。`ReplaceDevice` 撤销同设备记录，`ReplaceAll` 撤销账户全部旧凭据。
+
+### 同时登录的设备和令牌
+
+同一 guard、同一主体下，Cookie 和 token 一起计数，跨租户共享限额。按业务要求指定 `LoginOptions.policy`。
+
+| `LoginPolicy` | 已有凭据的处理 |
+| --- | --- |
+| `Concurrent`（默认） | 保留现有活跃记录。达到 `max_sessions_per_subject` 后拒绝新签发 |
+| `ReplaceDevice` | 撤销 `device` 标签相同的旧记录。需要区分设备时，登录前提供稳定的设备名 |
+| `ReplaceAll` | 撤销该主体全部旧凭据，再签发新记录 |
+| `evict_oldest()` | 达到 guard 上限时，在写入新记录的同时淘汰最旧的活跃记录 |
+| `evict_oldest_at(n)` | 本次使用指定上限 `1..=1024`。例如已有 4 条活跃记录，传 3 会淘汰 2 条后再加入新记录 |
+
+淘汰顺序按 `created_at_ms` 从早到晚，同毫秒再按记录 ID 升序，缺少毫秒值时回退到秒级时间。查看会话列表时按最新创建时间排序。见[策略定义](../src/auth/stateful/login_options.rs)与[存储规则](../src/auth/stateful/store/mod.rs)。
+
+`LoginOptions.amr` 记录本次实际完成的认证方式，例如 `["pwd", "otp"]`。每项去掉首尾空白后为 1 到 32 字节，不能含 ASCII 空白或控制字符，去重后最多 16 项。签发前检查 `device` 不超过 128 字节，`idle_secs` 不超过 `lifetime_secs`。规则见[签发前校验](../src/auth/stateful/prepare.rs)。
+
+### 个人访问令牌
+
+用 `AuthPlugin::with_pat_guard` 注册独立的 Bearer guard。不要同时启用 Cookie。独立服务账号可以使用 `AlwaysValidSession`，它不会核对业务账户的停用或安全戳。与员工账号关联时提供真实校验器。
+
+1. `ctx.pat(guard)?` 返回 `PersonalAccessTokens`。用 `issue(subject, name, abilities, ttl)` 签发，绑定租户则用 `issue_for_tenant`。名称不能为空，指定的 TTL 不能为零。签发时只返回一次原文。
+2. `list(subject)` 仅列出活跃 token。权限列表最多 64 项，不能重复。空列表不授予权限，`"*"` 继承账户权限。单项为 1 到 128 字节，不能含 ASCII 空白或控制字符。
+3. 按记录 ID 用 `revoke`，按同名设备用 `revoke_by_name`，全部下线用 `revoke_all`。撤销复用当前 guard 的会话范围，因此请将个人访问令牌与浏览器登录分开。
+
+远程校验与权限映射见[向总台核验令牌](AUTH-SYNC.md#向总台核验个人访问令牌)。
 
 ### Cookie 轮换失败
 
@@ -146,7 +171,7 @@ let plugin = AuthPlugin::new()
 
 ## 配置
 
-`[auth]` 管理所有 guard。密码和 JWT 见[验签参数](AUTH-README.md#config)。
+`auth.toml` 管理所有 guard。密码和 JWT 见[验签参数](AUTH-README.md#config)。
 
 | 键 | 默认值 | 用途 |
 | --- | --- | --- |
@@ -163,7 +188,7 @@ let plugin = AuthPlugin::new()
 | `auth.principal_type` | 无 | Cedar 主体类型，默认使用 guard 名 |
 | `auth.policies_dir` | 无 | 加载 Cedar 策略文件的目录 |
 | `auth.audit_decisions` | `true` | 记录授权决策 |
-| `auth.sync` | 单机 | [跨应用同步设置](MESH.md#跨应用统一授权同步auth-sync) |
+| `auth.sync` | 单机 | [跨应用同步设置](AUTH-SYNC.md#设置总台和子站) |
 
 `auth.stateful` 子表控制有状态凭据寿命、容量与健康检查（环境变量形如 `KXED__AUTH__STATEFUL__TOKEN_LIFETIME=30d`，时长须为整秒）：
 
@@ -209,8 +234,8 @@ let plugin = AuthPlugin::new()
 - 用 `ctx.auth_rate_limiter()?` 限制登录尝试。账户不存在时也要[执行密码计算](AUTH-README.md#登录时升级哈希)。
 - 改密或修改 TOTP 前先[确认密码](AUTH-README.md#确认密码)，在同一事务内更换安全戳。
 
-## 不提供的能力
+## 账户恢复与外部登录
 
 账户恢复流程由应用定义。邮件重置密码可组合[一次性令牌](OTP.md)与[邮件](MAIL.md)。更新密码哈希和安全戳后，用 `RevokeScope::All` 撤销存量凭据。后台账户操作见 [Fly 账户命令](../../livecell/docs/FLY.md#账户运维命令)。
 
-需要作为 OAuth 2.1 授权服务器、OIDC 身份提供方或 RFC 8628 设备码服务端对外签发令牌时，启用可选 `auth-oauth-provider` 特性并注册 `OAuthProviderPlugin`，详见 [OAuth 2.1 / OIDC 服务端设计](../../../docs/concepts/OAUTH-PROVIDER.md)。
+登录外部身份提供方、绑定和解绑账号见[第三方登录](OAUTH.md)。向客户端签发授权码、设备码和 OIDC 令牌见[授权服务器](OAUTH-PROVIDER.md)。

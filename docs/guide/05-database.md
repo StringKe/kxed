@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "auth"] }
 ```
 
-`mode=rwc` 会自动创建数据库。把 `notes.sqlite` 及对应的 `-wal`、`-shm` 文件加入 `.gitignore`。
+常驻服务首次启动时，`mode=rwc` 会创建数据库。若[在命令行执行迁移](06-migrations.md#常见排错)，指向相对路径的 SQLite 文件需已存在。把 `notes.sqlite` 及对应的 `-wal`、`-shm` 文件加入 `.gitignore`。
 
 新建 `config/database.toml`。
 
@@ -260,7 +260,7 @@ curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: applica
 curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Ship","body":"Ship the release."}' http://127.0.0.1:8080/admin/notes; echo
 ```
 
-前三次请求依次被身份、写权限和标题校验拦下。
+前三次请求依次被身份、写权限和标题校验拦下。在全新数据库中，第一个有效请求得到 ID `1`，随后列表总数应为 `3`。如果得到更大的 ID，先确认是否沿用了上次练习的数据库文件。
 
 ```text output
 401
@@ -308,6 +308,16 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 404
 ```
 
+重新读取未删除的第 3 条笔记。正文应仍为修改后的 `Ship on Friday.`。这一步还能确认删除第 1 条时没有影响其他记录。
+
+```bash exec
+curl --fail --silent http://127.0.0.1:8080/notes/3; echo
+```
+
+```text output
+{"id":3,"title":"Ship","body":"Ship on Friday."}
+```
+
 ## 按租户隔离数据
 
 `#[kxed::tenant]` 默认按 `tenant_id` 隔离。路径带 `{tenant}` 时，在路由组加 `tenant_route("tenant")`。查询和写入必须传租户上下文，见[多租户作用域](../../crates/plugins/docs/SEAORM.md#多租户作用域)。
@@ -320,8 +330,9 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 
 | 场景需求 | 推荐写法 | 关键行为 |
 | --- | --- | --- |
-| 冲突自动重试事务 | `ctx.transaction(3, \|txn\| async move { .. })` | 死锁、序列化冲突或 SQLite 写锁繁忙（`503` `database_busy`）自动回滚重跑最多 3 次，外部调用放事务外（见 [事务与冲突重试](../../crates/plugins/docs/SEAORM.md#事务与冲突重试)） |
-| 单次带超时可取消事务 | `ctx.transaction_for(Duration::from_millis(20), \|txn\| async move { .. })` | 超时立即返回并后台发 `KILL [TIDB] QUERY` / `pg_cancel_backend`、等待回滚确认，失败则隔离丢弃连接不回池（见 [带超时的事务取消与回滚确认](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)） |
+| 冲突自动重试事务 | `ctx.transaction(3, \|txn\| async move { .. })` | 死锁、序列化冲突或 SQLite 写锁繁忙（`503` `database_busy`）自动回滚，最多尝试 3 次（含首次，最多重跑 2 次），外部调用放事务外（见 [事务与冲突重试](../../crates/plugins/docs/SEAORM.md#事务与冲突重试)） |
+| 整笔事务限制时间 | `ctx.transaction_for(budget, work)` | 先判断超时阶段，再等待回滚句柄。提交时超时需按业务键核实结果。见[回滚实测](33-transaction-timeout.md) |
+| 自管事务只限制其中一步 | `CancellableTransaction::begin_on(&db)` | 在执行语句前登记会话。超时后用 `cancel_and_rollback` 消耗事务，按[数据库实际确认结果](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)处理 |
 | 第二个库与读写分离 | `ctx.db_of("analytics")?`、`ctx.read_db()?` | 配 `database.connections.analytics` 后按名取连接（漏配返 `500` `database_connection_missing`），只读查询调 `read_db`（见 [具名连接](../../crates/plugins/docs/SEAORM.md#具名连接)、[读写分离](../../crates/plugins/docs/SEAORM.md#读写分离)、[第二个数据库的迁移](06-migrations.md#第二个数据库)） |
 | 乐观锁防并发覆盖 | `#[kxed::lock_version]` + `model.update_checked(&db)` | 版本号落后时返回 `409` `database_version_conflict`（多租户实体传 `(&ctx, &db)`，见 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)） |
 

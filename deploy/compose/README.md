@@ -2,7 +2,7 @@
 
 在仓库根目录用 Bash 运行以下命令。需要 Docker Engine、Compose v2、`openssl` 和 `curl`。签发测试 JWT 或运行全协议测试还需要 Rust 工具链。
 
-初次运行选 [n1](#启动)。要验证后台任务分工选 [split](#capability-配置)，要连 PostgreSQL 和 Redis 选 [full-stack](#full-stack)。
+初次运行选 [n1](#启动)。要验证后台任务分工选 [split](#能力开关与实际端口)，要连 PostgreSQL 和 Redis 选 [full-stack](#full-stack)。
 
 ## 拓扑
 
@@ -79,7 +79,18 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 
 NGINX 的流式转发使用 `so_keepalive=30s:10s:3`、`proxy_timeout 3600s`、`proxy_request_buffering off` 和 `proxy_max_temp_file_size 0`。Caddy 仅代理 HTTP 与 WebSocket。
 
-## Capability 配置
+## 能力开关与实际端口
+
+`split` 只把 `public` 容器的管理端口映射到宿主机回环。访问宿主机的 `9090` 不能判断 `background` 是否还在领取任务。要检查后台实例，在容器内查询它自己的管理端口。
+
+```bash
+docker compose -f deploy/compose/split/compose.yaml exec -T background \
+  /usr/local/bin/kxed-example-full-backend drain --status --addr 127.0.0.1:9090
+```
+
+需要额外的内部 HTTP 服务时，先按[进程角色](../README.md#角色与实际监听)决定谁绑定。仅在后台容器内调用的服务可以使用回环地址，无需新增宿主机端口。
+
+### 分项配置
 
 `split` 使用同一镜像，按下表分配连接、执行与调度。
 
@@ -154,9 +165,11 @@ PostgreSQL 使用命名卷保留数据，Redis 使用 tmpfs（容器重建清空
 - **HTTP 在途请求体**：调大 `server.http.max_body_bytes` 时，按「并发上传数 × `max_body_bytes`」同步设置 `server.http.max_in_flight_body_bytes`（默认 64MiB）并上调应用 `mem_limit`。
 - **Redis 不淘汰策略**：`redis` 固定 `--maxmemory 256mb --maxmemory-policy noeviction`，写满时让请求明确返回带 `Retry-After: 1` 的 `503`（累加 `kxed_session_backend_error_total`）而非静默踢掉已登录用户；扩容 `maxmemory` 时保持 `mem_limit` 至少高出 25% 加 tmpfs。
 
-## Security 和退出
+## 容器权限与停机
 
 所有容器默认启用非 root 运行、只读根文件系统、`cap_drop: ALL`（官方 Caddy 因二进制 file capability 仅保留 `NET_BIND_SERVICE`）、`no-new-privileges`、有界 tmpfs 与 `30s` 停机宽限期（构成见 [SPEC 第 13 节](../../docs/reference/SPEC.md#13-生命周期)）。
+
+若要保留在途任务，先确认其他执行节点就绪，并在待退实例完成[任务排空](../../docs/how-to/OPERATIONS.md#任务排空与恢复)。`split` 示例默认只有一个后台容器，停止它期间不会有同组容器接手。
 
 有序停机时先停反向代理（`worker_shutdown_timeout=15s` / `grace_period 15s`），再停应用容器排空连接与插件：
 

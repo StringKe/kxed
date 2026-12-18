@@ -140,7 +140,7 @@ sudo systemctl reload-or-restart nginx
 
 标准 Caddy 原生代理 HTTP 与 WebSocket（见 [Caddy reverse_proxy 文档](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)），不含四层模块：业务 TCP `9443/tcp` 与 UDP `9444/udp` 由应用直接监听实例网卡并挂载至 AWS NLB target group（UDP target group 健康检查须配 Caddy 端口 `/readyz` 或 TCP `9443`，见 [AWS NLB Target Groups 文档](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html)）。
 
-生产环境将 `/etc/caddy/kxed.env` 中的 `CADDY_SITE_ADDRESS` 从默认 `http://localhost` 改为真实域名即可自动签发续期 HTTPS 证书；drop-in 同样固定 `LimitNOFILE=65536` 与 `TimeoutStopSec=30s`（对齐 `grace_period 15s`，见 [Security 和退出](../compose/README.md#security-和退出)），且与 NGINX 一样不对本机唯一 upstream 做主动或被动摘除。安装命令如下：
+生产环境将 `/etc/caddy/kxed.env` 中的 `CADDY_SITE_ADDRESS` 从默认 `http://localhost` 改为真实域名即可自动签发续期 HTTPS 证书；drop-in 同样固定 `LimitNOFILE=65536` 与 `TimeoutStopSec=30s`（对齐 `grace_period 15s`，见 [Security 和退出](../compose/README.md#容器权限与停机)），且与 NGINX 一样不对本机唯一 upstream 做主动或被动摘除。安装命令如下：
 
 ```bash
 sudo install -o root -g caddy -m 0640 deploy/ec2/caddy/caddy.env /etc/caddy/kxed.env
@@ -227,7 +227,16 @@ sudo /opt/kxed/bin/kxed-command.sh stat --remote
 
 ## 发布和退出
 
-滚动替换 `app` 或 `public` 实例前，先从所有负载均衡 target group 注销该实例并等待 draining 结束（NGINX 需保 UDP 回包映射时至少等满 60s），再停止服务等待 30s 优雅排空（构成见 [SPEC 第 13 节](../../docs/reference/SPEC.md#13-生命周期)）：
+滚动替换 `app` 或 `public` 实例前，先从所有负载均衡目标组注销该实例并等待摘流结束。NGINX 若要保留 UDP 回包映射，至少等满 60 秒。后台机的探针走 `127.0.0.1:9090`，主 HTTP 端口可以没有进程监听。
+
+对于执行任务的 `app` 或 `background` 实例，先确认其他节点可以接手，再在待退主机上运行以下命令。
+
+```bash
+sudo /opt/kxed/bin/kxed-command.sh drain --wait --timeout 30s
+sudo /opt/kxed/bin/kxed-command.sh drain --status
+```
+
+确认 `draining=true` 且 `in_flight=0` 后再停止服务。若发布取消且尚未停机，运行 `sudo /opt/kxed/bin/kxed-command.sh drain --resume` 并重新查状态。`TimeoutStopSec=30s` 从 systemd 停止服务时生效，预排空可提前完成。见[生命周期](../../docs/reference/SPEC.md#13-生命周期)。
 
 ```bash
 sudo systemctl stop kxed

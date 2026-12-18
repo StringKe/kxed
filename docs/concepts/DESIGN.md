@@ -161,7 +161,7 @@ flowchart LR
 ### 4.4 `#[derive(Command)]` 与命令层
 
 通过 `#[kxed::main]` 在同一个应用二进制内直接内置运维 CLI，省去维护独立管理二进制的成本。
-- **机制要点**：`kxed-core` 仅保存纯静态 `CommandRegistration`，将 clap 依赖隔离在 `kxed` facade 内，并按 `#[command(owners = [P])]` 随已注册插件裁剪可见命令。只读命令走不启插件的离线档；读写存储的命令以剥离了公开端口与集群密钥的隔离命令进程运行。
+- **机制要点**：`kxed-core` 仅保存纯静态 `CommandRegistration`，将 clap 依赖隔离在 `kxed` facade 内，并按 `#[command(owners = [P])]` 随已注册插件裁剪可见命令。离线档不启动应用插件，有的命令仍会联网，例如 `stat --remote` 查询管理端点。普通 `stat` 需要读取任务存储，和其他启动档命令一样在隔离的命令进程里执行。
 
 ### 4.5 Procedure 流水线与 REST 投影
 
@@ -226,7 +226,7 @@ flowchart LR
 
 | 来源绑定状态 | 回复字节限制 | 超限处置与指标 |
 |---|---|---|
-| 尚未调用 `bind(uid)` | 同一入站数据报触发的累计回复不超过入站长度的 3 倍 | 拒绝发送并返回 `Reject::TooLarge`，累加 `kxed_udp_reply_reject_total{reason="amplification"}` |
+| 尚未调用 `bind(uid)` | 普通处理器的累计回复预算为入站长度的 3 倍。已识别的公开契约可获得[结构化错误的回复额度](../reference/SPEC.md#62-业务-udp) | 拒绝发送并返回 `Reject::TooLarge`，累加 `kxed_udp_reply_reject_total{reason="amplification"}` |
 | 已完成业务认证并 `bind(uid)` | 解除 3 倍放大限制，受单包 65507B 与每地址 1MiB 驻留预算约束 | 正常入队发送 |
 
 ## 9. 连接、Presence 和 topic
@@ -295,7 +295,9 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 ## 16. Process capability 组合
 
-三个顶层布尔配置在内部转换为进程能力位掩码，裁剪同一二进制的运行角色而不改变插件依赖图；对端能力位在会话 `Hello` 阶段固化，向无对应能力的节点发帧会在本机入队前同步返回 `Busy`：
+应用在每个进程加载相同的插件图。`server.role` 和单项开关共同决定哪些工作可以在本进程执行。对端能力位在会话 `Hello` 阶段确定。调用方在入队前排除不具备相应能力的节点，减少无效转发。
+
+下表说明每个开关控制哪一部分。实际取值还要应用[角色限制](../reference/SPEC.md#103-配置派生能力)。例如 `web` 进程即使保留默认的执行和调度开关，也不会领取任务。
 
 | 运行组件 | `server.public.enabled` | `tasks.execution.enabled` | `tasks.scheduling.enabled` |
 |---|---|---|---|
@@ -304,7 +306,7 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 | `TaskPlugin` | 始终运行（保留提交与查询） | 控制 Normal 与子任务领取 | 控制 Cron 扫描与子图协调 |
 | `ResidentPlugin` | 始终运行 | `residents.hosting.enabled` 的前置条件 | 不影响 |
 | `EventPlugin` / `PresencePlugin` / `FabricKernel` | 始终运行 | 始终运行 | 始终运行 |
-| `TransportPlugin` | 公开加运维监听，或仅运维监听 | 不影响 | 不影响 |
+| `TransportPlugin` | 决定是否接收业务连接。运维和[独立监听](../reference/HTTP.md#独立-http-监听)另有绑定条件 | 不影响 | 不影响 |
 
 ## 17. 配置和地址
 
@@ -364,7 +366,7 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 ## 19. 退出设计
 
-收到停机信号（SIGTERM 先撤回 `/readyz` 等待 `server.shutdown.drain_delay` 让负载均衡摘流）或调用 `Running::shutdown()` 后，插件图在共享 12 秒预算内完成两轮排空与关闭，随后 `FabricKernel` 在独立预算内收尾（总预算构成见 [SPEC 第 13 节](../reference/SPEC.md#13-生命周期)）。
+SIGTERM 先撤回就绪状态，等待负载均衡器摘流。`Running::shutdown()` 直接进入排空。插件先停止接收新工作，再等在途工作结束，最后释放连接和外部资源。若连接池已经关闭，前面尚未结束的请求就无法提交结果，因此关闭顺序和保留清理时间同样重要。
 
 ### 19.1 Drain 阶段等待点
 
@@ -382,6 +384,8 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 | Event / Presence | 在途 `#[on]` 订阅与 Presence 退场 `Empty` 快照确认 | Event 取 10%（≥100ms）；Presence 取 `min(剩余, 1s)` | 丢弃未完订阅；对无响应死节点放弃重试并记 warn |
 
 ### 19.2 Shutdown 与底座等待点
+
+`shutdown` 开始时会检查剩余时间。前序排空耗时过长时，框架仍给关闭阶段和每个插件保留清理机会。核心屏障还要等被取消的任务真正退出。部署时应测量完整停机时间，见[预算计算](../reference/SPEC.md#13-生命周期)与[清理实现](../../crates/core/src/plugin/lifecycle/cleanup/mod.rs)。
 
 | 阶段顺序 | 等待点 | 预算约束 | 超时动作 |
 | --- | --- | --- | --- |

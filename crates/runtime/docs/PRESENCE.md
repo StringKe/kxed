@@ -1,13 +1,13 @@
 # Presence 连接路由与推送
 
-`ctx.push(uid, event)` 发给用户，`ctx.broadcast(topic, event)` 发给房间。Presence 维护实时连接，不保存离线消息。[在线查询](PRESENCE-GUIDE.md#在线查询)读取本机副本，跨节点变更有延迟。
+`ctx.push(uid, event).await` 发给用户，`ctx.broadcast(topic, event).await` 发给房间。Presence 维护实时连接，不保存离线消息。[在线查询](PRESENCE-GUIDE.md#在线查询)读取本机副本，跨节点变更有延迟。
 
 `push` 返回 `Ok(true)` 表示发送队列已接纳。遇到 `Unconfirmed` 时帧可能已送达，先做业务去重再重发。见[完整结果表](#单播-push-与收敛期扇出)。
 
 ```mermaid
 flowchart TD
     bind["连接调用 bind(uid) / join(topic)"] --> local["写入本机 ConnMap 与 TopicState"]
-    local --> sync["增量广播 PresencePut / PresenceEvict，5s 快照兜底"]
+    local --> sync["增量广播 Put / Evict，5s 快照兜底"]
     sync --> table["各进程 Presence 表副本（每 uid 单一 canonical owner，LWW）"]
     table --> query["在线查询：is_online / online_count 读本机副本"]
     table --> push["ctx.push(uid, event)：已知 owner 单跳直投，未知时收敛期扇出"]
@@ -43,8 +43,10 @@ flowchart LR
 
 `seq` 是[混合逻辑时钟](../../../docs/concepts/DESIGN.md#92-single-owner-lww-presence)。新节点观察到旧路由后即可递增抢占，无须严格同步各机时钟。
 
-- `PresencePut { uid, node, seq }` 采用全局 LWW。`seq` 较大者胜出，相同时取较小的 `NodeId`。
-- `PresenceEvict` 仅在 `node` 是当前 canonical owner 且 `seq` 不小于当前值时生效。迟到的旧 Evict 和旧节点死亡清理都不会误删新 owner。
+增量帧 `Put` 和 `Evict` 都带有 `uid`、`node`、`generation` 与 `seq`。接收端先校验来源、进程代和序号。已下线的进程代或同一代中已处理的旧序号都不会覆盖当前路由。
+
+- `Put` 按最后写入生效（LWW）。`seq` 较大者胜出，相同时取较小的 `NodeId`。
+- `Evict` 仅在 `node` 仍持有该用户路由且 `seq` 不小于路由当前值时生效。旧节点迟到的驱逐消息不会删除新节点的路由。
 - **异常时钟与坏帧拦截**：防止单个时钟前跳节点污染全局序号，接收端与本机 reconcile 按下表自愈：
 
 | 异常情形 | 框架处置行为 | 观测指标 |
@@ -66,7 +68,7 @@ flowchart LR
 
 | 返回结局 | 含义 | 调用方处理方式 |
 |---|---|---|
-| `Ok(true)` | 本机或某个候选 owner 的有界发送队列已接纳该帧 | 已接纳，不要重发 |
+| `Ok(true)` | 已知路由时只确认本机投递或发往远端的队列接纳。未知路由时至少一个候选确认接纳 | 不要仅凭返回值把客户端标为已读 |
 | `Ok(false)` | 该 uid 当前无在线连接（全部候选确认无此路由，或单实例无本地连接） | 普通通知直接忽略；要求对方在线的接口按需返回 404 |
 | `PushError::Rejected(Reject)` | 确定未送达：`Busy` 为容量满、断连或无可用候选；`TooLarge` / `Encode` 为载荷问题；`Closed` 为本机投递面已关 | `Busy` 可退避重发，其余按 `Reject` 分类处理 |
 | `PushError::Unconfirmed` | 收敛期等待候选确认超时或断连，帧可能已送达（504 `push_unconfirmed`，`Indeterminate`） | 不可无幂等原样重发，否则用户可能收到重复消息 |
@@ -107,7 +109,7 @@ flowchart LR
 
 ### Topic 订阅与 broadcast
 
-房间广播在各进程内按本地连接表投递。`join(topic)` 仅写本机内存，重复调用幂等。订阅关系不跨节点同步。
+房间广播在各进程内按本地连接表投递。`join(topic)` 仅写本机内存，重复调用幂等。订阅关系不跨节点同步。查询时区分[本地连接数、已绑定用户与已登记成员](PRESENCE-GUIDE.md)。
 
 | 范围 | 上限 | 超限行为 |
 | --- | --- | --- |
@@ -129,7 +131,8 @@ flowchart LR
 
 - JSON 编码失败在投递前返回 `Encode`。
 - 单条 WebSocket JSON 超过 65536 字节时，跳过该连接并返回 `TooLarge`。记录 `kxed_connection_wire_drop_total` 或 `kxed_topic_wire_drop_total`。
-- `push` 与 `broadcast` 都不保序，无 fence 和重传。需要严格保序或去重时，在载荷中携带单调序号。
+- `push` 与 `broadcast` 都不保序，无 fence 和重传。需要严格保序或去重时，在载荷中携带单调序号。业务状态以存储为准，断线后可按[订阅恢复流程](../../../docs/reference/WEBSOCKET.md#订阅中断后如何恢复)补齐缺失更新。
+- 服务端可用 `ctx.subscribe_topic(topic)?` 接收广播。缓冲满后需按[落后重订规则](../../../docs/reference/WEBSOCKET.md#服务端订阅-topic)恢复。运维命令进程没有投递服务，推送、广播和服务端订阅均返回关闭错误。
 
 ### 主动断连与房间成员跟踪
 
@@ -151,4 +154,4 @@ flowchart LR
 - **节点崩溃或移出成员视图**。其余节点在下一个 250ms reconcile 周期清理其成员并触发离开事件。
 - **监听变更**。每次变更在每个 topic 合成一帧 `presence_diff`，先 `leaves` 后 `joins`，串行送交 `TopicPresenceListener`。积压超过 16384 条时丢弃增量，通过 `presence_resync` 全量同步。
 
-默认不注册 listener。应用可通过 `ctx.topic_presence` 查询[成员快照](../../../docs/reference/WEBSOCKET.md#presence-成员表)。
+默认不注册监听器。宿主安装 `TopicPresenceListener` 后，回调只做非阻塞入队。收到 `presence_resync` 时重读[成员快照](../../../docs/reference/WEBSOCKET.md#presence-成员表)，后续增量可能与快照重叠，按 uid 合并。参见[节点退出后的成员清理测试](../../kxed/tests/integration/presence_crash/)。

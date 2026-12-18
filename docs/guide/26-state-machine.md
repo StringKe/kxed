@@ -1,6 +1,6 @@
 # 持久化状态机
 
-让订单从 `draft` 进入 `paid`。分别用相同和不同的幂等键重复付款，比较响应。
+在内存中把订单从 `draft` 改为 `paid`，用三次请求区分首次支付、重试和重复支付。需要跨进程保留订单状态时再换用共享存储。
 
 ## 编写状态机接口
 
@@ -99,11 +99,13 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-默认状态保存在内存中。重新启动会清空演示数据。
+这里的「支付」只改变订单状态，示例没有调用支付渠道。`order` 是状态机名，`ord-1` 是订单号，`k1` 用于标识一次付款。`create_if_absent` 只在第一次遇到该订单时写入 `draft`。后续请求从已有状态继续。
+
+状态和事件按 `as_str` 返回的名称保存。切换持久化存储后，修改 Rust 枚举时仍要让 `from_str` 能读懂存量记录。
 
 ## 验证
 
-启动服务：
+用新进程启动服务，内存里还没有订单。
 
 ```bash run
 cargo run
@@ -125,16 +127,35 @@ paid replayed=true
 409
 ```
 
+| 请求 | 状态机做了什么 | 如何判断 |
+| --- | --- | --- |
+| 第一次用 `k1` | 在 `draft` 上执行 `Pay`，进入 `paid` | `replayed=false` 表示发生了一次新转移 |
+| 再次用 `k1` | 找到同一订单、同一事件的处理记录，返回当时的结果 | `replayed=true`，未再支付一次 |
+| 改用 `k2` | 按新操作检查当前状态，`paid` 没有通往下一步的 `Pay` 转移 | 返回 409，订单仍为 `paid` |
+
+最后一条命令丢弃响应体，只显示状态码。需要区分冲突时，去掉 `--output` 和 `--write-out` 查看错误详情。这里触发的是 `InvalidTransition`。在更复杂的定义中，同一键指向不同事件或提交了过期版本也会返回 409，处理方式见[并发与幂等](../../crates/plugins/docs/STATE-MACHINE.md#事件并发与幂等)。
+
+如果第一行就显示 `replayed=true`，说明当前进程已处理过这笔付款。换一个未用过的订单号重新跑三次，或重启默认内存后端。
+
 ## 切换持久化后端与多实例部署
 
-多实例需要共享状态。使用数据库时先注册 `SeaOrmPlugin`，使用 Redis 时先注册 `RedisPlugin`，再按[状态机配置](../../crates/plugins/docs/STATE-MACHINE.md)选择后端。
+内存后端随进程退出丢失状态和幂等记录。切换到共享存储时，先为应用注册存储插件，再注册 `StateMachinePlugin`。
+
+| 存储 | 主包特性与插件 | 连接和状态配置 |
+| --- | --- | --- |
+| 数据库 | 保留 `state-machine`，再启用对应的 `seaorm-*` 驱动并注册 `SeaOrmPlugin` | 在 `database.toml` 中填写 `url`，在 `state_machine.toml` 中设置 `backend = "database"` |
+| Redis | 启用 `state-machine-redis` 并注册 `RedisPlugin` | 在 `redis.toml` 中填写 `url`，在 `state_machine.toml` 中设置 `backend = "redis"` |
+
+验证共享存储时，让一个实例处理第一次 `k1`，另一个实例接收第二次 `k1`。后者应返回 `replayed=true`。若再次发生新转移，先确认两个实例使用相同的状态机名、存储位置和键前缀。
+
+真实付款要把键绑定到同一笔渠道交易，重试复用原键。状态机只能判断本地转移是否已处理。渠道超时时，先核对渠道交易结果，再决定如何更新订单。业务表与状态机需要一起提交时，可用 [`fire_in_tx`](../../crates/plugins/docs/STATE-MACHINE.md)。
 
 ## 常见排错
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
 | 多实例集群启动拦截提示 `state_machine` 为本地存储 | 开启组网后 `state_machine.backend` 仍为默认的 `"memory"` | 切为 `"database"` 并注册 `SeaOrmPlugin`，或开启 `cluster-backends` 配好 `redis.url` 与 `"redis"` 后端 |
-| 重复调用 `fire` 返回 `409` 而不是幂等重放 | 两次调用传入了不同的幂等键，或当前状态没有对应事件的合法转移边 | 客户端重试同一动作须复用相同 `with_key(key)`；确认当前状态允许该事件 |
-| 设了 `backend = "redis"` 但启动报错缺插件 | 未启用 `state-machine-redis` / `cluster-backends` 或未注册 `RedisPlugin` | 在 `Cargo.toml` 启用 `cluster-backends`，注册 `RedisPlugin::new()` 并配置 `redis.url` |
+| 多个请求同时操作一个订单，发生版本冲突 | 提交时订单已被另一请求更新 | 重新读取状态和版本，再决定是否仍应发起该事件 |
+| 重试时返回原来的目标状态，但订单后来又变化了 | 重放返回当次转移的结果 | 用 `load` 查询订单当前状态，结合 `history` 核对后续事件 |
 
 继续阅读 [持久化状态机插件参考](../../crates/plugins/docs/STATE-MACHINE.md)、[关系数据库](05-database.md)、[多实例集群](16-cluster.md)。

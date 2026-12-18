@@ -20,12 +20,20 @@ flowchart LR
 |---|---|---|
 | `Resident` trait | 业务实现 | 定义 `activate`、`tick`、`deactivate` 生命周期回调与声明常量 |
 | `ResidentCtx` | 框架传入 | 提供 `id()`、`name()`、`fence()`、`ownership()`、`stop()`、`supersede()`、`is_stopping()`，以及与其他上下文同形的 `state`、`require_state`、`config` 与 `app()`（不带请求身份的 `&AppCtx`） |
-| `ResidentRef<R>` | 业务持有 | 经 `ctx.resident::<R>(id)`（`AppCtxResidents`）零失败获取，提供 `call`、`call_until`、`notify`、`stop`，可 clone 与跨 `.await` 持有（位于 `kxed::resident` 模块） |
+| `ResidentRef<R>` | 业务持有 | 用 `ctx.resident::<R>(id)` 获取。句柄可克隆、跨 `.await` 持有，也可以在同一实体迁移后继续使用 |
 | `ResidentId` | 框架构造 | 非空，上限 `MAX_RESIDENT_ID_BYTES`（256 字节）；非法 id 推迟到调用时返回 400 `ResidentCallError::InvalidId`（code `resident_invalid_id`） |
 | `ResidentPlugin` / `ResidentSettings` | 运行时组装 | facade 默认自动接入；底层组装显式注册 |
 | `ResidentCallError<E>` / `ResidentError` | 框架返回 | 调用期与服务期错误枚举，映射见[第 4 节](#4-调用语义) |
 
-获取句柄不校验服务状态。未装服务或服务已关闭时调用返回 `Closed`，启动尚未完成时返回 `Unavailable`。匹配 `#[non_exhaustive]` 错误枚举时保留兜底分支。
+获取句柄不校验服务状态。`id()` 可先检查标识，输入无效时返回 `None`。未装服务、在运维命令进程中或服务已关闭时调用返回 `Closed`，启动尚未完成时返回 `Unavailable`。匹配 `#[non_exhaustive]` 错误枚举时保留兜底分支。
+
+| 要做的事 | 句柄方法 | 如何判断结果 |
+| --- | --- | --- |
+| 等待业务处理完成 | `call(message).await` 或 `call_until(message, duration).await` | 返回消息定义的应答。超时或断连时可能已经写入，先按业务请求号核对，再决定是否重发 |
+| 通知一次，允许丢失 | `notify(message).await` | 本机入队或远端传输确认后就能成功，无法据此推断处理结果 |
+| 查询本机是否负责 | `is_owned_local()` | 只读放置视图，未就绪或降级返回 `Unavailable`。归属本机也可能尚未激活 |
+| 本机预热 | `ensure_active().await` | 本机已激活或刚激活成功返回 `true`，归属远端返回 `false`，不发送业务消息 |
+| 停用本机实例 | `stop().await` | 排在已入队的请求之后，最多等待 `residents.call_timeout`。本机未激活时返回 `false`，不跨节点转发 |
 
 实体内可用 `ctx` 提交任务、发事件或推送消息。业务上下文 `require_state` 找不到依赖时返回 500 `state_not_registered`，插件构建阶段缺依赖则启动失败。
 
@@ -342,8 +350,10 @@ sequenceDiagram
 
 默认按需冷激活；需要在接管归属后立即主动拉起实体（如恢复倒计时）的场景有两种接入方式：
 
-- **声明托管清单**：调用 `App::resident_roster::<R>(|ctx| async { keys })`，框架在启动与每次视图切换后自动对归属本机的 key 执行 `ensure_active()`。
-- **自订放置监听**：通过 `ctx.residents()?.subscribe_placement()` 获取 `PlacementWatch`，视图变更唤醒后筛选 `ResidentRef::is_owned_local()` 为真的 key 调 `ensure_active()`，并对门控未放行项定时补试。
+- **声明托管清单**。例如 `App::new().resident_roster::<Room, _, _>(|_| async { vec!["lobby".to_owned()] })`。[回调](../../kxed/src/app/roster.rs)接收 `&AppCtx`，返回的 Future 产出 `Vec<String>`。若需异步查库，先把依赖克隆到回调返回的 Future 中。
+- **自订放置监听**。通过 `ctx.residents()?.subscribe_placement()` 获取 `PlacementWatch`，视图变更唤醒后筛选 `ResidentRef::is_owned_local()` 为真的 key 调 `ensure_active()`，并对门控未放行项定时补试。
+
+[清单扫描](../../kxed/src/server/roster.rs)在启动及收到放置变更通知时执行。单个 key 激活失败只记警告，继续下一个。仅业务表增加一行不会触发放置变更。需要立即启动该实体时可发起业务调用，或在负责进程上主动预热。
 
 ## 6. 接管门控
 
@@ -494,7 +504,7 @@ sequenceDiagram
 | 单帧 wire 载荷 | `kxed_runtime::fabric::MAX_PAYLOAD` |
 | `ResidentId` 字节长度 | `MAX_RESIDENT_ID_BYTES`（256 字节） |
 
-按待验证的行为选择测试。
+验证迁移时先确认新实例从存储恢复了最后一次已提交的状态，再检查旧实例的条件更新被拒绝。对自建长连接，还要确认旧实例在 `deactivate` 执行前就能收到归属失效信号。见[归属测试](../tests/resident/integration/ownership.rs)、[通知测试](../tests/resident/notify.rs)和[主包停用测试](../../kxed/tests/residents/resident_plugin.rs)。
 
 - **`crates/runtime/src/fabric`**：覆盖 quorum 判定、投影指纹忽略动态负载、双节点收敛与 `AskError::Interrupted` 拆分。
 - **`crates/runtime/src/resident`**：覆盖 `fence` 单调与高水位吸收、门控纳秒边界、免握手交叉校验、休眠墙钟失效、激活/tick 取消、停机预算耗尽 abort+join，以及真实 gossip 上的握手与差分清扫。

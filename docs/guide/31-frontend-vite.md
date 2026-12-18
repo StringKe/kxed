@@ -60,7 +60,9 @@ async fn main() -> kxed::Result<()> {
 
 ## 在已有 Vite 工程接入后端
 
-假定前端位于 `web/`。从 Rust 工程根目录导出插件。只测试后端托管时可直接跳到[验证](#验证)。
+已有前端放在 `web/` 时，从 Rust 工程根目录执行导出命令。只想验证 Rust 端的生成和托管，可以直接跳到[验证](#验证)，使用独立的练习目录。
+
+如果开发阶段只有 Vite 服务，还没有构建好的 `dist/index.html`，先移除本章的 `[spa]` 配置。否则后端启动时会检查静态产物。准备测试同源部署时再恢复该配置。
 
 ```bash
 cargo run -- vite plugin web/kxed-vite.ts
@@ -68,7 +70,7 @@ cargo run -- vite plugin --check web/kxed-vite.ts
 cargo run -- vite plugin --rev
 ```
 
-每次升级后重新导出，`--check` 可检查文件版本是否匹配。
+`--rev` 只打印插件版本。`--check` 逐字节比较文件，缺失或不同都会失败。升级后先用不带 `--check` 的命令重新导出，再检查差异。业务选项写在 `vite.config.ts`，避免直接修改生成的插件。
 
 在 `web/vite.config.ts` 注册插件。
 
@@ -83,15 +85,15 @@ export default defineConfig({
 
 子目录部署时，`base` 使用同源绝对路径。`/_rpc` 和 `/_rpc/ws` 仍从根路径转发，代理保留原始 `Host` 和 `Origin`。
 
-插件支持三种后端模式（`backend.mode`）：
+选择 `backend.mode` 时，先确定谁负责启动和停止 Rust 进程。
 
 | 模式 | 适用场景 | 行为说明 |
 | --- | --- | --- |
 | `spawn`（默认） | POSIX 本地联调 | 插件分配会话内固定回环端口，后台执行 `cargo build` 并托管后端，通过 `server.addr_file` 与 `/readyz` 判就绪；编译失败时旧进程继续服务并推送 Vite overlay |
 | `attach` | 外部工具管理进程、Windows 开发或联调集群 | 不启动后端，读取 `backend.addrFile`（默认 `<cacheDir>/kxed/addr.json`）或 `backend.target` 代理到既有服务；`vite preview` 同样走该模式 |
-| `off` | Tauri 桌面端联调 | 不代理也不启动后端，仅同步类型（配合 `types.target: 'desktop'` 与 Vite `strictPort: true`） |
+| `off` | 由桌面或移动宿主提供后端 | 不代理也不启动后端，只同步类型。Tauri 应用选择 `types.target: 'tauri'` |
 
-Vite 插件用 `rpc describe` 和 `rpc ts` 同步客户端。新建 `web/src/rpc.ts`。
+Vite 插件通过 `rpc describe` 读取接口定义，再用 `rpc ts` 生成 TypeScript 客户端。新建 `web/src/rpc.ts`，让 WebSocket 和 HTTP 都走浏览器当前访问的地址。
 
 ```ts
 import { autoTransport, createRpc, fetchTransport, wsTransport } from './kxed-rpc'
@@ -103,7 +105,9 @@ export const rpc = createRpc({
 
 ## 同源部署
 
-把 `vite build` 生成的目录交给 `static_files.spa`。多实例需分发相同的资源，滚动升级时保留上一版的哈希文件。完整配置见[部署指南](../../deploy/PACKAGING.md#同源托管-vite-spa-产物)。
+核对 `vite build` 的实际输出和后端工作目录。若前端在 `web/` 中生成 `dist/`，而 Rust 服务从项目根目录启动，就要把产物复制到根目录的 `dist/`，或在 `static_files.toml` 的 `[spa]` 下设置 `dir = "web/dist"`。
+
+多实例分发相同的资源。滚动升级时保留上一版的带哈希文件，避免尚未刷新的页面加载旧模块时收到 404。完整配置见[部署指南](../../deploy/PACKAGING.md#同源托管-vite-spa-产物)。
 
 ## 验证
 
@@ -130,7 +134,9 @@ wrote web/src/kxed-rpc.ts
 web/src/kxed-rpc.ts is up to date
 ```
 
-启动服务：
+这里有两项独立检查。第一项检查导出的 Vite 插件，第二项检查由当前 Procedure 契约生成的客户端。若只有客户端过期，先检查接口的输入输出是否改变，再重新运行不带 `--check` 的客户端生成命令。
+
+启动后端服务。示例使用进程内计数，启动后第一次调用 `visits.bump` 应得到 1。
 
 ```bash run
 cargo run
@@ -158,6 +164,16 @@ cache-control: public, max-age=31536000, immutable
 404
 404
 ```
+
+## 区分前端路由和接口
+
+带 `Accept: text/html` 刷新 `/dashboard/overview`，正文应该是 `spa-ok` 所在的入口 HTML。`Vary: Accept` 让缓存区分页面请求和其他请求，`no-cache` 要求复用入口前重新验证。缺失的 RPC 路径和静态文件必须各自返回 404。代理若把它们都改写成首页，前端会在解析 JSON 或加载模块时收到 HTML。
+
+`assets/app.js` 使用一年期的 `immutable` 缓存，因为它匹配[默认资源路径规则](../../crates/kxed/src/server/config/static_files/mod.rs)。示例文件名没有内容哈希，线上不要在同一路径反复覆盖它。使用带内容哈希的文件名，或调整 `static_files.spa.immutable` 的匹配范围。
+
+本节用两份手写文件验证静态托管，未启动 Vite 开发服务器。要验证代理和真实客户端，按[任务板示例](../../examples/web-spa/README.md)从 Vite 地址打开页面，登录后新建任务。对照另一页的事件流，再刷新页面，检查能否重新读到相同的任务 ID 和状态。
+
+需要首屏在服务端执行前端代码时，接着看 [Web SSR](../../crates/plugins/docs/WEB-SSR.md)。使用 npm 包接入或把网页装进宿主时，分别查 [npm 包指南](../how-to/NPM-PACKAGES.md) 和[客户端选型](../../clients/README.md)。
 
 ## 常见排错
 

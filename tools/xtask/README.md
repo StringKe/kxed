@@ -1,10 +1,26 @@
 # xtask 命令
 
-在仓库根目录执行 `cargo xtask <子命令>`。先用 `doctor` 检查环境，用 `gate --list` 或 `release --list` 查看步骤。
+在仓库根目录执行 `cargo xtask <子命令>`。新环境先运行 `cargo xtask doctor`。按目标选择[推送前快检](#推送前快检)、[完整门禁](#1-日常门禁静态审计与发布检查)、[真实服务](#2-本地测试服务fuzz基准与虚拟机)或[部署验证](#3-集群冒烟故障注入与部署验证)。
 
 ```bash
 cargo xtask help
+cargo xtask ci-fast --list
+cargo xtask gate --list
+cargo xtask release --list
 ```
+
+## 推送前快检
+
+推送 `main` 前运行 `cargo xtask ci-fast`，另跑[受影响的行为测试](../../tests/README.md#选择定向测试)。本地与 [CI Fast](../../.github/workflows/ci-fast.yml) 使用[相同的检查定义](src/ci_fast/mod.rs)。全量测试由远端 CI 分组运行。
+
+| 范围 | 命令 | 依次执行 |
+| --- | --- | --- |
+| 快速检查 | `cargo xtask ci-fast --group gates` | `fmt`、`xtask-test`、`code-shape`、`manifest-check`、`docs-check`、`procedure-integration` |
+| Clippy | `cargo xtask ci-fast --group lint` | `clippy` 全特性、`clippy-default` 默认特性、`clippy-backends` 四个包的 [30 种单后端组合](src/gate/backend_clippy.rs) |
+
+`ci-fast`、`gate` 和 `release` 都支持 `--list`、`--only <step>` 与 `--from <step>`。失败后沿用原命令和步骤名。例如 `cargo xtask ci-fast --from docs-check`。只定位一项用 `--only`。`gate --list` 缩进显示并行组内的子步骤。指定子步骤时，`--only` 只跑该项，`--from` 则从所在组开头续跑。
+
+`cargo xtask hooks status` 查看 `core.hooksPath` 是否指向 `.githooks`。`cargo xtask hooks install` 会写入仓库 Git 配置，同一仓库的多个 worktree 共用。提交时检查暂存的 Rust 文件，推送 `main` 时跑快检，推送其他分支时检查工作区格式。
 
 ## 命令
 
@@ -16,15 +32,22 @@ cargo xtask help
 | `release [--from <step> \| --only <step> \| --list]` | 发布前检查：打包消费者、许可证、rustdoc、Compose/部署静态校验、模板构建、kind 运行时与 `perf-smoke` |
 | `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 全量收尾与定时验证入口，顺序跑完九大阶段并输出报告至 `docs/verification/` |
 | `doctor [--for gate\|release\|fuzz\|services]...` | 检查本机前置工具与冒烟端口占用，给出缺失项安装命令 |
-| `code-shape` | 审计代码物理行数（≤350 行）、注释块（≤3 行）、模块布局、测试期限、重名声明与 CSS token |
-| `manifest-check` | 核对工作区依赖继承、Cargo 依赖方向、`host` 特权特性与默认无补丁依赖树 |
-| `docs-check` | 核对链接锚点、目录树、代码示例、配置键、指标、错误码、命名、去重与段落长度（见 [贡献指南](../../CONTRIBUTING.md#文档维护)） |
+| `code-shape` | 核对[文件和注释上限](../../tests/repo/README.md)、模块布局、测试期限、请求上下文、SQL 隔离、CSS token 与 SolidJS v2 约束 |
+| `manifest-check` | 核对工作区依赖继承、Cargo 依赖方向、`procedure-host` 使用范围、主包导出、配置段和插件迁移 |
+| `docs-check [--strict-prose]` | 核对链接锚点、目录、示例、配置键、指标、错误码和命名。附加 `--strict-prose` 才检查重复内容与段落长度，见[文档维护](../../CONTRIBUTING.md#文档维护) |
 | `config-check <package> [--env <environment>]` | 构建目标包并在其目录执行离线 `config check` 预检，透传退出码 |
 | `guide-check [--only <guide path>]...` | 将全部编号教程与两篇组件教程重建为独立工程编译，并启动进程核对验证块输出 |
-| `package` | 打包所有可发布 crate 并在仓库外独立编译运行 `tests/repo/fixtures/` 消费者夹具 |
+| `package` | 打包所有可发布 crate，在独立工作区编译并运行[外部消费者](../../tests/repo/README.md) |
 | `publish-plan` | 输出可发布包及依赖顺序，校验版本号与发布阶段 |
-| `publish <--alpha\|--beta\|--stable\|--stage <stage>> [--dry-run] [--from-layer <0..=7>] [--only <crate>] [--tag <v0.0.x...>]` | 按拓扑顺序执行 `.crate` 打包预检或幂等发布到 crates.io（默认 `KXED_RELEASE_STAGE_GATE=alpha` 仅放行 `0.0.x-alpha`） |
+| `bump-version <版本或 --next-alpha> [--dry-run] [--no-lock]` | 修改 `0.0.N-alpha` 版本及相关文件，默认同步锁文件并检查清单。`--dry-run` 只列出拟改动的路径，`--no-lock` 跳过锁文件同步和后续清单检查 |
+| `publish <--alpha\|--beta\|--stable\|--stage <stage>> [--dry-run] [--from-layer <n>] [--only <crate>] [--tag <tag>]` | 显式选择阶段，须与版本和 `KXED_RELEASE_STAGE_GATE` 一致。省略 `--dry-run` 会执行实际发布，见[发布检查范围](#发布检查范围) |
 | `readme-consumer --out <dir> [--crates-io] [--edition <year>]` | 提取根 README 快速开始生成外部独立工程，验证零补丁下的离线打包或线上 crates.io 安装与启动 |
+
+验证单篇教程可用 `cargo xtask guide-check --only docs/guide/12-events.md`。可重复传 `--only`。它会按章节还原工程，离线编译中间状态，遇到验证块时运行命令并比较输出，含测试时另跑测试。缺依赖缓存时先补齐构建环境，不能用链接检查替代编译。
+
+`verify-all` 的[九个阶段](src/verify_all/mod.rs)依次为 `gate`、`release`、`bench`、`deploy`、`services-up`、`rounds`、`fuzz`、`reliability` 和 `readme-consumer`。`--only` 与 `--skip` 互斥。`--sql` 和 `--kv` 可用逗号分隔多个后端。默认要求工作区干净，`--allow-dirty` 会在记录中注明未提交改动。
+
+执行中查看 `target/verify-all/`。完成后报告保存在本机的 `docs/verification/`，有 `FAIL` 或 `UNKNOWN` 时命令以非零状态退出。仅选 `rounds` 不会自动执行 `services-up`。
 
 ### 2. 本地测试服务、Fuzz、基准与虚拟机
 
@@ -33,26 +56,35 @@ cargo xtask help
 | `services env [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--bench ..]` | 从根 `.env` 生成连接本地 `compose.yaml` 测试服务的环境变量 `export` 语句 |
 | `services rounds [--sql ..] [--kv ..] [--s3 ..] [--only <round> \| --affected <rev>] [--list]` | 真实数据库、KV、检索引擎与对象存储集成测试轮次的统一运行入口 |
 | `services floor --backend <backend> --version <tag> [--only <round>]` | 在独立 `kxed-floor` Compose 项目中拉起指定基线版本镜像，实测最低支持版本下限 |
-| `fuzz <list\|lock\|check\|run\|replay\|cmin>` | 管理 nightly `fuzz/` 工作区的锁派生、锁与格式检查、并发模糊测试与回归样本回放 |
+| `fuzz <list\|lock\|check\|run\|replay\|cmin>` | 管理独立 nightly 工作区的锁文件、目标编译与[回归样本回放](../../fuzz/README.md#命令) |
 | `perf-smoke [--one-vcpu \| --icount ...]` | 运行本机同轮比值冒烟、单核 Linux 容器冒烟或 Cachegrind 每请求指令计数守卫 |
 | `bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]` | 离线比对两份基准测试 JSON 记录并判定回退 |
 | `vm <up\|provision\|down\|destroy\|status\|clock\|build\|push\|run ...\|ssh ...\|qmp ...>` | 在 Apple Silicon 上管理四台 HVF QEMU Debian 虚拟机，提供多内核 SSH 放置、网络分区与 QMP 整机暂停环境 |
+
+`services rounds --list` 列出所有轮次与适用后端，标有 `(--only)` 的轮次不随普通后端选择自动运行。`--affected <rev>` 比较该版本与当前工作区，包含未提交和未忽略的新文件。`--affected` 和 `--only` 互斥。两者未指定后端时都只选每轮的首个后端。多种后端的验证须分别覆盖。
+
+```bash
+cargo xtask services rounds --affected HEAD --list
+cargo xtask services rounds --sql pg --only task-sql
+```
+
+第二条命令需要已启动的[本地测试服务](../../CONTRIBUTING.md#本地测试服务)。`services env` 会打印包含凭据的导出语句，调试时只在专用子 shell 里使用，不把输出附在验证报告里。
 
 ### 3. 集群冒烟、故障注入与部署验证
 
 | 子命令 | 作用 |
 | --- | --- |
 | `reliability [--only <step>] [--list]` | 聚合运行全套多进程与内核级故障注入场景，输出 `PASS`、`FAIL` 或 `UNKNOWN` 汇总 |
-| `protocol-smoke [options]` / `full-backend-token [...]` | 连接已运行的 `full-backend` 执行全协议与鉴权往返；签发测试用 operator 或普通用户 JWT |
+| `protocol-smoke [options]` / `full-backend-token [--jwt-key-file <path>] [--user <subject>]` | 连接已运行的 `full-backend` 检查协议与鉴权。前者必传 `--jwt-key-file`、`--http-port`、`--tcp-port` 和 `--udp-port`，其余参数见 `cargo xtask protocol-smoke --help`。后者供本地示例签发测试 JWT |
 | `default-process-smoke` / `fabric-failure-smoke` | 验证零环境单进程启停与预检；验证注入 Fabric 内部任务故障后进程自动停机并以非零码退出 |
 | `livecell-cluster-smoke` / `task-cluster-smoke` | 双进程验证 Livecell 跨节点代理与 SIGKILL 重挂；验证共享库 Task 控制、亲和转发、接管与 Cron 延续 |
 | `shutdown-load` / `rooms-cluster` / `mixed-cluster` / `fly-cluster` | 分别驱动带负载停机与本地滚动、C2 游戏房间、C6 全能力混合故障与 C3 Fly 多租户后台故障场景 |
-| `db-outage [...]` / `disk-full [...]` / `slow-disk` / `ws-blackhole` | 分别驱动 C4 数据源断连黑洞、C5b 磁盘写满、C5 `fsfreeze` 慢盘与容器 WebSocket 双向丢包超时回收 |
+| `db-outage [后端]...` / `disk-full [后端]...` / `slow-disk [后端]...` / `ws-blackhole` | 前三项支持 `pg`、`mysql`、`tidb`、`redis` 和 `valkey`。磁盘两项另支持 `sqlite`，`disk-full` 还支持 `mysql-binlog`。`ws-blackhole` 检查超时回收 |
 | `upgrade-mix <build <rev> \| run --base <rev> \| build-notify \| notify-history ...>` | 构建历史基线镜像，验证与 HEAD 共享存储混跑滚动升级及历史通知格式迁移 |
 | `compose-contract` | 校验 `deploy/compose` 五种拓扑契约 |
 | `ec2-env-contract` / `kustomize-parse <path>...` | 校验 EC2 环境预设契约；提供统一 YAML 语法解析供部署脚本复用 |
-| `kustomize-contract <overlay>` / `kustomize-prepare <context>` | 静态校验 K8s overlay（含 quorum 滚动不变量）；在目标集群准备依赖资源 |
-| `k8s-rolling` / `k8s-runtime [gateway\|ingress\|all]` | 在独占 kind 集群实测持续负载下的滚动重启零断流，以及 Envoy Gateway 与 Traefik 全协议端到端互通 |
+| `kustomize-contract <overlay>` / `kustomize-prepare <context>` | 前者从标准输入读取渲染后的清单，核对滚动时的 quorum 等约束。后者会在指定测试集群准备依赖资源 |
+| `k8s-rolling` / `k8s-runtime [gateway\|ingress\|all]` | 在独占 kind 集群验证负载下的滚动重启与控制器互通。会重建同名集群，先核对[占用的集群名](../../tests/deploy/README.md#2-kubernetes-schema-与真实控制器验证) |
 
 故障场景详细判据见 [故障与恢复场景](../../docs/maintainers/RELIABILITY.md#场景索引)，代码形状细则见 `.claude/rules/code-shape.md`。
 
@@ -72,6 +104,23 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 | `fly-cluster partition` | 三个独立网络命名空间 Linux 容器，验证 Fabric 断网重挂下的单行写幂等 |
 | `fly-cluster notify-relay` | 同上三容器环境，验证跨 `LC_VERSION` 通知帧双向安全丢弃 |
 | `upgrade-mix notify-history [batch\|rolling]` | 配合 `build-notify` 构建 `HELLO_VERSION = 15` 历史镜像：验证无 guard 前缀的裸 `subject` 收件人进死信后经 `notify recipient update` + `notify dead retry` 精确补推一次，以及同协议版本滚动升级期间站内信零丢失 |
+
+## 工作区和构建缓存
+
+| 命令 | 修改范围与限制 |
+| --- | --- |
+| `clients lock` / `clients check` | 前者从根锁派生客户端锁。后者核对共享依赖、格式、Clippy、测试与许可证，见[客户端工作区](../../clients/README.md) |
+| `clients preflight <路径>` | 离线检查发布 JSON 或原生资源目录 |
+| `clients tauri <package\|sign> [--dry-run]` / `clients webview <package\|sign> [--dry-run]` | 查看或运行[构建和签名计划](src/clients/package.rs)。已有 Web 产物时先预检，`--dry-run` 也会检查。宿主工程还需完成应用打包与设备验证 |
+| `target-gc [--dry-run] [--keep <n>] [--keep-bins <n>]` | 清理旧构建产物和增量缓存。普通产物默认保留 2 代，可执行产物 1 代。保留数可为 0 |
+
+先用 `cargo xtask target-gc --dry-run` 查看涉及的目录、条目数与预计释放空间。它会扫描主构建目录、loom、教程、外部消费者及 `fuzz/target`。主工作区已有调试依赖时，预览也会尝试运行 `cargo check` 识别仍在使用的产物。省略 `--dry-run` 会删除文件，避免与其他构建并行。
+
+## 发布检查范围
+
+先运行 `cargo xtask publish-plan` 查看当前版本和依赖分层。分层随包间依赖计算，恢复发布时用实际计划中的层号。默认发布阶段是 `alpha`，预演用 `cargo xtask publish --alpha --dry-run`。预演会打包所有可发布包并逐个检查 10 MiB 归档上限，即使选择了 `--only` 或 `--from-layer` 也检查全部包。
+
+实际上传时 `--only` 只选一个包，否则从 `--from-layer` 起按依赖关系发布。`--max-runtime-minutes` 和 `--max-new-crates` 限制单次任务，`--start-after-epoch` 与 `--github-output` 供工作流安排续跑。阶段、标签和参数见[发布实现](src/publish/mod.rs)。
 
 ## 在门禁里的位置
 

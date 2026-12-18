@@ -5,7 +5,7 @@
 ```mermaid
 flowchart TD
     subgraph tx["1. 业务事务同提交 Outbox"]
-        write["修改业务表记录（持有行锁）"] --> outbox["调用 Search::record_change 写入 kxed_search_outbox（分配单调 seq）"]
+        write["修改业务表记录（持有行锁）"] --> outbox["调用 Search::record_change 写入 kxed_search_outbox，分配版本号"]
         outbox --> commit["同一数据库事务原子提交"]
     end
     subgraph relay_flow["2. SyncRelay 租约合批投递"]
@@ -18,7 +18,7 @@ flowchart TD
         prep["创建新物理索引 index__ts 并全量分页导入（记录 started_seq 栅栏）"] --> dual
         dual --> catchup["分配 horizon 等待此前积压追平"]
         catchup --> swap["调用 IndexWriter::swap_alias 原子切换别名并标记 done"]
-        swap --> drop_old["自动清理旧物理索引（全程读写不中断）"]
+        swap --> drop_old["按 keep_previous 决定是否保留被切换的索引"]
     end
 ```
 
@@ -26,22 +26,27 @@ flowchart TD
 
 ### 三张同步状态表
 
-开启 `search.sync.enabled = true` 后，`SearchPlugin` 启动期自动调用幂等的 `sync::migrate(&db)` 建表（表与索引齐全时只读目录不拿表锁；缺表时 PostgreSQL 在 5s `lock_timeout` + advisory lock 下串行建表）：
+在 [SearchPlugin](SEARCH.md#异步-outbox-同步与运维命令) 上调用 `with_sync(registry)` 注册实体，并开启 `search.sync.enabled = true`。缺少注册表时启动预检失败。插件启动时调用所选存储的 `migrate()`，默认 SQL 实现管理以下三张表。
 
 | 表名 | 核心字段 | 用途 |
 |---|---|---|
-| `kxed_search_outbox` | 自增 `id`（即单调版本号 `seq`）、`index_name`、`item_key`、`lease_owner`、`lease_until`、`attempts`、`last_error` | 待投递变更队列（TiDB 自动设 `AUTO_ID_CACHE=1` 保跨节点单调性） |
+| `kxed_search_outbox` | `id`、`index_name`、`item_key`、`lease_owner`、`lease_until`、`attempts`、`last_error` | 待投递的业务主键，`id` 作为文档版本号 `seq` |
 | `kxed_search_dead_letter` | `id`、`index_name`、`item_key`、`seq`、`reason`、`attempts`、`failed_at` | 超出最大重试次数或文档序列化失败的死信记录 |
 | `kxed_search_import_progress` | `target_index`、`index_name`、`last_key`、`started_seq`、`rows_done`、`state`、`previous_index` | 全量导入与在线重建的断点及原别名指向 |
 
-为什么独立建表而不复用 `kxed-runtime`：Outbox 记录需要按 `(index, key)` 合并去重并利用外部引擎的 Bulk API 成批写入（单批数千条），若逐条拆成独立持久 Task 会导致双份存储开销并丧失批量吞吐优势。
+同一索引同一主键的多次变更可以合并。投递端再把多个主键合成一批，减少发往外部引擎的请求。
+
+**自定义存储要同时修改写入端。** `with_sync_store` 可以把自定义 `SearchSyncStore` 交给后台投递器，`with_sync_table_prefix` 和 `with_sync_tables` 可以调整其 SQL 表名。业务事务中使用同一个存储的 `record_changes_in_tx`。
+
+[Search 句柄的便捷方法](../src/search/sync/handle.rs)仍直接用默认表，包括 `record`、`record_change`、`record_changes`、`sync_status`、死信接口和 `import`。如果只替换投递器的表名，可能出现找不到表或写入成功却没有投递。自定义接入要分别核对事务写入、领取和查询使用的表名。
 
 ### 业务事务内写入规则
 
-在业务修改事务中调用 `Search::record::<Entity>(&txn, &model)`（或 `record_change(&txn, index, key)`）：
+1. 先在事务中更新或删除业务行。使用默认存储时，随后调用 `Search::record::<Entity>(&txn, &model)`，或直接传入索引和主键调用 `record_change(&txn, index, key)`。批量登记用 `record_changes`。
+2. 写入失败时回滚业务事务。业务修改和变更记录一起提交后，投递器才能看见新状态。
+3. Outbox 只记录 1 到 255 字节的单列主键字符串。投递器回读业务表，行不存在或 `Searchable::document()` 返回 `None` 时向引擎发送删除指令。
 
-- **先改业务行、后写 Outbox**：必须在更新或删除业务行之后再调用 `record_change`，借助业务行排他锁保证同一主键并发事务拿到的 Outbox 自增序号严格符合提交先后顺序。
-- **只存主键、回读定终态**：Outbox 只记录单列主键字符串（`1..=255` 字节），不冗余存大段 JSON；Relay 投递时回读主表最新状态，行不存在或 `Searchable::document()` 返回 `None` 时自动向引擎发送删除指令。
+[SQL 入队实现](../src/search/sync/outbox.rs)调用 `next_id_i64()` 生成雪花 ID，[建表语句](../src/search/sync/schema.rs)使用普通主键。不要依赖数据库自增序列推算跨节点的事务提交顺序。
 
 ## relay
 
@@ -82,7 +87,7 @@ flowchart TD
 
 ## 版本与乱序
 
-Outbox 的自增主键 `id` 是文档版本号。每轮投递的截止时间为租约时长的 3/4。
+投递器以 Outbox 的 `id` 作为文档版本号，每轮投递的截止时间为租约时长的 3/4。
 
 | 引擎 | 同一主键的多个版本如何处理 |
 | --- | --- |
@@ -97,10 +102,10 @@ Outbox 的自增主键 `id` 是文档版本号。每轮投递的截止时间为�
 `SyncRelay::reindex::<M>` 按下列顺序重建索引。
 
 1. 新建 `{index}__{timestamp}`，向新旧索引双写，同时全量导入。
-2. 分配 `horizon`，等待此前的积压记录处理完毕。
-3. 用 `swap_alias` 切换线上索引，再清理旧索引。各引擎的切换方式见[搜索引擎对照](SEARCH.md)。
+2. 分配 `horizon`，等待此前的积压记录处理完毕。默认等待 60 秒，可调 `ReindexOptions::catch_up_timeout`。**等待超时仍会切换**，剩余变更随后由投递器继续写入。
+3. 调用 `swap_alias` 切换线上索引，检查 `ReindexReport` 的 `failed`、`caught_up` 和 `previous`。要保留旧索引供回退时，提前设 `keep_previous = true`。默认尝试清理已替换且不再使用的物理索引。
 
-新索引持续报错时，重建会标记为 `failed`。也可以调用 `abandon_rebuild` 手动中止。
+中断后进度仍是 `running` 或 `switching` 时，重新调用 `reindex` 续传。新索引持续报错时检查是否已标记 `failed`。手动调用 `abandon_rebuild` 会停止双写，并可能清理未切换的物理索引。先检查[重建实现](../src/search/sync/reindex.rs)和当前别名指向。
 
 ## 启动建索引
 
@@ -120,7 +125,9 @@ Outbox 的自增主键 `id` 是文档版本号。每轮投递的截止时间为�
 
 ## 死信重放与可观测指标
 
-除了 CLI 命令 `search dead list` / `search dead retry` 外，代码中也可调用 `Search::dead_letters` 分页查询死信，或调用 `Search::replay_dead_letters` / `replay_dead_letters_by_id` 将死信按新序号放回 Outbox（重放时自动回读业务表最新数据）。
+用 `search dead list <index>` 确认失败范围。修好映射或数据后，用 `search dead retry <index> <id>...` 重新入队。变更命令 `search dead retry`、`search relay run` 和 `search outbox purge` 支持 `--dry-run` 只读预览，见[命令测试](../src/search/commands/dry_run.rs)。
+
+在默认表上调用 `Search::dead_letters` 时，用上一页末条 ID 作为下一页的 `after`。`replay_dead_letters` 会以新序号重新入队，投递时读取当前业务行。逐页检查返回的 `error` 和 `next`，中途失败前已经入队的记录仍然有效。只重放指定记录时用 `replay_dead_letters_by_id`，不存在或属于其他索引的 ID 会被跳过。
 
 同步运行期导出以下 Prometheus 指标（配套 `KxedSearchSyncLagHigh`、`KxedSearchSyncRelayStalled` 等预置告警）：
 

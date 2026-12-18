@@ -1,142 +1,94 @@
-# Changelog
+# 变更记录
 
-升级前先查看目标版本的「变更」和「修复」。未发布的内容单列在顶部。记录格式沿用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号和发布步骤见[发布流程](docs/maintainers/RELEASING.md)。
+先核对应用实际使用的版本，再查变更和修复。`Unreleased` 收录工作区已实现、尚未随 Rust 框架打标签的内容。npm 包单独标版本。记录格式沿用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号和发布步骤见[发布流程](docs/maintainers/RELEASING.md)。
 
 ## [Unreleased]
 
+### 升级前先检查
+
+| 使用场景 | 需要确认的行为 | 验证入口 |
+| --- | --- | --- |
+| 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
+| 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
+| 数据库超时后要重试写入 | 区分调用方已超时、服务端已回滚、连接已隔离。TiDB 会话退出后仍可能有残余锁，先按业务键回查 | [回滚验证](docs/guide/33-transaction-timeout.md)与[事务说明](crates/plugins/docs/SEAORM.md#事务与冲突重试) |
+| 总台换库、切换站点或调整角色 | 先核对两端是否都支持流式快照。仅支持单次调用时要同步升级。另查授权来源、清单注册、撤权与首位成员的初始角色 | [授权同步](crates/plugins/docs/AUTH-SYNC.md)与[后台权限](crates/livecell/docs/FLY.md) |
+| 收发邮件 | 统一注册 `MailPlugin`，拆分发信和收信配置段，更新凭据变量名 | [邮件迁移说明](crates/plugins/docs/MAIL.md#配置) |
+| 后台自定义表单、分页和动作 | 重测可写字段、拒权后页面、默认排序、游标和简单分页。自定义表单要排除服务端字段 | [表单教程](docs/guide/34-fly-records.md)和[表格手册](crates/livecell/docs/SDUI-TABLES.md) |
+| WebSocket 流重连 | 分开设置握手、首帧与首条数据的等待时间。无序号的流要选定重连策略 | [订阅与重连](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
+| 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
+| 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
+
+下文按[新增](#新增)、[变更](#变更)和[修复](#修复)分类。每类按模块整理，同一功能先列接入方式，再列使用限制。
+
 ### 新增
 
-- **SeaORM 收严 `RollbackConfirmation::Confirmed` 语义、修复 TiDB 多键跨 Region 取消谎报 `Confirmed` 并确认会话退出（`kxed-plugins`、`kxed`：`seaorm`）**。
-  - 仅在能证明本事务在服务端不再持有也不会再获得任何锁时返回 `RollbackConfirmation::Confirmed`：TiDB 上因 `KILL TIDB QUERY` 取消上下文会令 `KVTxn.lockKeys` 的异步 `asyncPessimisticRollback` 因上下文取消而失败（即使关闭 `tidb_pessimistic_txn_fair_locking`，跨 Region 多键悲观写中已先加锁的兄弟唯一键仍可能在 TiKV 残留约 20s `ManagedLockTTL`），因此 TiDB 在途语句取消的 `can_confirm_after_cancel()` 恒为 `false`，先显式 `ROLLBACK` 释放前置锁、隔离丢弃客户端连接，再发 `KILL TIDB <session_id>` 并轮询 `CLUSTER_PROCESSLIST`（受限时回退 `PROCESSLIST`）确认服务端会话退出后返回 `RollbackConfirmation::Isolated { session_terminated: true, .. }`；TiDB 未发 `KILL` 的普通错误回滚（如业务错误、`3572 NOWAIT`、`1205` 局部锁等待超时）以及非 TiDB MySQL / PostgreSQL 仍按确认语义返回 `Confirmed`。
-  - 保留 TiDB 本会话临时关闭并在正常结束前恢复 `tidb_pessimistic_txn_fair_locking` 以避免被阻塞键触发 TiKV `WakeUpModeForceLock` 孤儿锁；PostgreSQL 终止会话同步增加 `pg_stat_activity` 退出确认。
-- **SeaORM 新增自管事务单条语句超时取消守卫 `CancellableTransaction`、TiDB 悲观锁取消防残余锁保护与事务局部锁等待上限（`kxed-plugins`、`kxed`：`seaorm`）**。
-  - 新增 `CancellableTransaction`（`register(&db, txn)`、`begin_on(&db)`、`begin_with_options(&db, options)`、`set_lock_wait_timeout`、`with_cleanup`、`commit`、`rollback`、`cancel_and_rollback`、`cancel_and_rollback_within`、`transaction`、`supports_cancel`、`can_confirm_after_cancel`、`cleanup_timeout`），实现 `Deref<Target = DatabaseTransaction>`、`AsRef<DatabaseTransaction>`、`ConnectionTrait`、`AsConnection`（开启 `seaorm-stream` 时含 `StreamTrait`），独占封装事务与私有会话标识防止错配，正常 `commit`/`rollback` 保持兼容。
-  - 修复 TiDB 默认 `tidb_pessimistic_txn_fair_locking = ON`（TiKV `WakeUpModeForceLock`）下取消在途悲观锁等待后阻塞解除仍可能给已取消事务写上孤儿锁的问题：`transaction_for` 与 `CancellableTransaction` 在 TiDB 上尽力对本会话临时关闭 `tidb_pessimistic_txn_fair_locking` 并在事务结束前自动恢复原值（未恢复则由 RAII 守卫隔离连接不回池）；若目标库拒绝关闭该变量，发生语句超时取消时先释放已持锁再直接隔离连接并终止会话，绝不回报 `Confirmed` 而返回 `Isolated`。
-  - 新增事务局部锁等待上限 `TransactionTimeoutOptions::with_lock_wait_timeout` 与 `CancellableTransaction::set_lock_wait_timeout`（MySQL/TiDB 使用会话级 `innodb_lock_wait_timeout` 整秒并在事务结束前恢复原值，PostgreSQL 使用 `SET LOCAL lock_timeout`，不修改全局配置）。
-- **SeaORM 新增带超时的事务取消、可等待回滚确认与失败连接隔离（`kxed-plugins`、`kxed`：`seaorm`）**。
-  - 新增 `transaction_for`（及 `AppCtxDatabase::{transaction_for, timed_transaction_of}`）、`TransactionTimeoutOptions`、`DEFAULT_TRANSACTION_CLEANUP_TIMEOUT`、`TimeoutPhase`、`RollbackHandle`、`RollbackConfirmation`（`Confirmed` / `TimedOut` / `Isolated`）与 `TimedTransactionError`（不改动全局 `statement_timeout` 等默认超时配置）。
-  - 事务超时后立即返回以守住调用方预算，同时在后台任务通过独立控制连接（池满或 `max_connections = 1` 时按连接选项直连）向 TiDB/MySQL 发送 `KILL [TIDB] QUERY <session_id>`、向 PostgreSQL 发送 `pg_cancel_backend(pid)`，排空回包并校验协议流同步后确认 `ROLLBACK` 再归还连接；取消/校验/回滚失败、清理超时或句柄泄露时登记隔离票据使归还钩子立即硬关闭该连接（`kxed_database_release_close_total{reason="quarantined"}`）绝不回池，并尽力终止服务端会话释放行锁。
-- **独立 HTTP 监听支持单独请求体上限与无公网/仅 Worker 回环绑定策略（`kxed-core`、`kxed-plugins`、`kxed`）**。
-  - `HttpListenerService` 新增 `with_max_body_bytes` / `max_body_bytes`，配置层新增 `server.http.listeners.<name>.max_body_bytes`（代码优先，未指定时沿用 `server.http.max_body_bytes`），允许独立监听与主端口分别设定单请求体字节上限（如主口保持 512 KiB、内部回环 `/rpc` 允许 2 MiB 且超 1 字节返回 413）；`JsonRpcRouter::into_listener_service` 与 `JsonRpcPlugin` 显式调用 `with_max_body_bytes` 时自动同步到独立监听的准入上限。
-  - 新增 `HttpListenerBindPolicy`（`PublicEnabled` / `AllowWhenPublicDisabled` / `WorkerOnly`）及 `HttpListenerService` / `JsonRpcPlugin` 的 `with_bind_policy`、`with_allow_when_public_disabled` 与 `with_worker_only`：支持在 `server.public.enabled = false` 或仅 `server.role = worker` 角色下不开公网主口地绑定内部回环监听，强制校验 `loopback_only` 与回环地址并纳入 `TransportPlugin` 端口冲突预检与顺序停机排空；未显式开启的独立监听在 `public_enabled = false` 时仍跳过。
+#### 数据库、事务和迁移
+
+- **事务调用方可以等待回滚结果**。使用 `transaction_for`、`AppCtxDatabase::transaction_for` 或 `timed_transaction_of` 给操作设置时限。`TransactionTimeoutOptions` 和 `DEFAULT_TRANSACTION_CLEANUP_TIMEOUT` 分别控制选项与默认清理时间。
+  - 超时错误 `TimedTransactionError` 通过 `TimeoutPhase` 区分阶段。若返回 `RollbackHandle`，等待后台清理后再按 `RollbackConfirmation` 的 `Confirmed`、`Isolated` 或 `TimedOut` 处理。见[独立读回验证](docs/guide/33-transaction-timeout.md)。
+  - MySQL、TiDB 与 PostgreSQL 使用独立控制连接尝试取消查询，池满时可按连接选项直连。回滚和协议同步检查完成后才允许复用连接。清理失败、超时或句柄泄露时隔离连接，监控 `kxed_database_release_close_total{reason="quarantined"}`。
+
+- **自管事务支持取消单条在途语句**。用 `CancellableTransaction::register(&db, txn)` 包装已有事务，也可用 `begin_on` 或 `begin_with_options` 开启。守卫将事务和会话标识保存在一起。
+  - 常规路径仍调用 `commit` 或 `rollback`。取消时用 `cancel_and_rollback` 或 `cancel_and_rollback_within`。通过 `supports_cancel`、`can_confirm_after_cancel`、`cleanup_timeout` 查询能力与预算，`with_cleanup` 修改清理选项。
+  - 通过 `transaction`、`Deref` 或 `AsRef` 访问底层事务。守卫实现 `ConnectionTrait` 和 `AsConnection`，给 `kxed-plugins` 启用 `seaorm-stream` 时还实现 `StreamTrait`。
+  - `TransactionTimeoutOptions::with_lock_wait_timeout` 和 `CancellableTransaction::set_lock_wait_timeout` 设置局部锁等待时间。MySQL 与 TiDB 使用会话级 `innodb_lock_wait_timeout`，按整秒设置并在结束前恢复。PostgreSQL 使用 `SET LOCAL lock_timeout`。
+  - TiDB 尽量在当前会话临时关闭 `tidb_pessimistic_txn_fair_locking`，降低取消后再次获锁的风险。无法恢复会话原值时隔离连接。
+
+- **已识别的 TiDB 连接池减少一次事务登记查询**。`CancellableTransaction` 和 `transaction_for` 复用建连、插件启动或首次登记时识别的方言，一次读取连接 ID、版本和公平锁设置。应用调用方式不变。
+  - 仍按当前连接的 `@@version` 判定取消语义。合并查询遇到未知系统变量错误 `1193` 时，在同一事务内回退到基础查询，并缓存该池不支持此变量的结果。其他查询错误直接返回。见[登记与回退](crates/plugins/docs/SEAORM.md#tidb-如何读取事务会话信息)。
+
+- **TiDB 在途取消的确认条件更严格**。`RollbackConfirmation::Confirmed` 只用于能确认事务已释放锁且不会再取得锁的情况。
+  - TiDB 的 `KILL TIDB QUERY` 可能中断跨 Region 悲观锁的清理。先前已取得的同批唯一键锁可能在 TiKV 保留到锁租约到期。即使临时关闭公平锁，`can_confirm_after_cancel()` 在 TiDB 上仍返回 `false`。
+  - 取消时先显式回滚、隔离客户端连接，再尝试结束服务端会话。通过 `CLUSTER_PROCESSLIST` 检查，权限受限时回退到 `PROCESSLIST`。确认退出只会把 `Isolated` 中的 `session_terminated` 标为 `true`。
+  - 未取消在途语句的 TiDB 普通错误，如业务错误、`3572 NOWAIT` 或 `1205` 锁等待超时，仍可在回滚成功后得到 `Confirmed`。MySQL 和 PostgreSQL 按各自的确认结果返回，PostgreSQL 还通过 `pg_stat_activity` 核对会话退出。
+
+- **`seaorm::audit` 补充 `DateTimeUtc` 微秒截断与 RFC 3339 / Unix 互转（`kxed-plugins` 的 `seaorm`，主包按数据库选择[对应驱动](docs/reference/CAPABILITIES.md#存储和计算)）**。
+  - `kxed::audit`（`kxed_plugins::seaorm::audit`）新增 `truncate_micros`、`from_unix_secs`、`from_unix_micros`、`to_unix_secs`、`to_unix_micros`、`from_system_time`、`to_system_time`、`parse_rfc3339`、`parse_rfc3339_lenient` 与 `format_rfc3339_utc`，底层复用 `kxed::utils::time` 原语，统一 `DATETIME(6)` 精度与 UTC `Z` 格式化。
+
+- **TiDB/MySQL 存量库安全 DDL 守卫、`audit::columns` 列注释回调与 SeaORM 分批/限速清理/慢批熔断原语（`kxed-plugins` 的 `seaorm`，主包按数据库选择[对应驱动](docs/reference/CAPABILITIES.md#存储和计算)）**。
+  - **存量库安全 DDL 守卫（`seaorm::tidb`）**：新增跨方言 `index_exists`、`drop_index_if_exists`、`reject_duplicates`（建唯一键前查非空重复组并返回冲突样例）、`ensure_index`、`ensure_index_with_comment`（按 `information_schema.statistics` 核验列顺序与唯一性、建唯一键前先查重、支持单引号转义的 MySQL/TiDB 索引 `COMMENT` 并建后回查）与 `build_mysql_add_index_ddl`。
+  - **审计列注释回调（`seaorm::audit`）**：新增 `columns_with_comments`、`columns_with_default_comments` 与 `default_audit_column_comment`（MySQL/TiDB 自动附加列注释，SQLite/PostgreSQL 安全忽略）。
+  - **分批读写与慢批熔断守护（`seaorm::batch`）**：新增面向共用 TiDB 保守默认值的 `insert_many_chunked`（默认 200 行）、`query_in_chunks`（默认 500 键）、`prune_in_batches`（`PruneOptions` / `PruneReport`，默认每批 500 行、批间停顿 50ms 并自带守护）与 `BackfillGuard` / `SharedBackfillGuard`（`BackfillGuardConfig` / `BackfillGuardDecision` / `BackfillGuardMetrics`，默认单批 3s 硬熔断、800ms 慢批、60s 窗口 3 批熔断、250ms 软退避）。
+
+- **TiDB Cloud 与列存副本**。用 [SeaORM 的建表与迁移接口](crates/plugins/docs/SEAORM.md)选择方言。`ensure_tiflash_replica` 区分已应用、不支持该方言和缺少 TiFlash 节点。只对确认的节点不足错误返回跳过，其他执行或回读错误继续上报。
+
+- **`SeaOrmStore` 自定义筛选、分页批量富化与 SQL `LIKE` 转义辅助（`kxed-livecell`：`fly-seaorm`、`sdui`）**。
+  - `SeaOrmStore` 新增 `with_custom_filter` / `with_custom_filter_for` 将虚拟或计算态筛选键映射为任意 `sea_orm::Condition`（支持与 `with_strict_indexed_filters` 组合），新增 `with_page_enricher` 与 `paginate_query_async` 支持分页后按当前页批量异步关联富化（空页自动跳过并保留分页元数据）。
+  - `Record` 新增 `value_mut`，`RecordPage` 新增 `map_records` 与 `try_map_records_async`（自动保留 `total`/`has_more`/`summaries`/`groups`/`cursors`）。
+  - `fly::seaorm` 公开导出 `escape_like`、`like_prefix_pattern` 与 `like_contains_pattern`。
+
+- **SQL 存储支持替换实现和设置表名**。使用插件提供的 Store 和表名选项，迁移、写入和消费都要指向同一组表。切换前检查存量表结构和积压。例如[检索同步](crates/plugins/docs/SEARCH-SYNC.md)的自定义后台表不会改变默认写入句柄，业务事务需要用同一个 Store 的 `record_changes_in_tx`。
+
+- **TiDB 和 MySQL 索引注释**。`render_create_index` 可为独立索引添加注释。MySQL 与 TiDB 会转义单引号、拒绝 NUL。SQLite 和 PostgreSQL 忽略注释。
+
+#### HTTP、TCP、JSON-RPC 与客户端订阅
+
 - **独立 HTTP 监听的严格 JSON-RPC Router 与统一协作批次循环（`kxed-core`、`kxed-plugins`、`kxed`）**。
   - 新增框架级独立 HTTP 监听原语 `HttpListenerService`（支持 `with_bind_addr` 与 `with_loopback_only` 强制回环约束）、`ExtraHttpListeners`、`App::http_listener`、`PluginRun::register_http_listener`、`Running::http_listener_addr` 及 `server.http.listeners.<name>.bind` 配置键，独立端口不挂主路由且隔离 `/healthz`/`/readyz`/`/metrics`，由 `TransportPlugin` 统一绑定、冲突预检、就绪探针联动与顺序优雅关闭。
   - `kxed::plugins::rpc::jsonrpc` 新增 `JsonRpcRouter`（默认关闭全局 Procedure 回退，提供 `into_router` / `into_listener_service` 供独立监听挂载，并与主端口 `JsonRpcPlugin` 共存）及 `JsonRpcPlugin::{from_router, with_procedure_fallback, with_dedicated_listener, with_loopback_listener, with_loopback_only}`，完整复用先鉴权后解析、严格单请求解码与自定义协议错误格式。
   - `kxed_core::plugin` / `kxed::plugin` 新增统一协作批次循环 `BatchLoop`、`BatchLoopOptions`、`BatchLoopSchedule`（`FixedDelay` / `FixedRateSkip`）、`BatchLoopControl`、`BatchLoopCtx`（提供 `should_yield`、`yielded`、`wait_for`）、`BackgroundDrain::shutdown` 与 `PluginRun::spawn_batch_worker`（基于 `spawn_worker` 自动按角色裁剪）：等待（未激活、启动延迟、暂停、轮间延时）时不计 `in_flight`，预排空期间不领新批次，停机后完成当前批次即退出。
-- **大规模多站点授权清单底座与 Cedar 策略模板作用域解耦（`kxed-plugins`、`kxed`：`auth::engine`、`auth::sync`、`auth::plugin`）**。
-  - **流式清单注册、独立清单存储与确认闭环**：`MESH_METHOD_REGISTER_MANIFEST` 改为基于 `MeshStream` 的分块流式协议（`RegisterManifestOpen` + `wire.rs` 分片，上限 `MAX_MANIFEST_BYTES = 8 MiB`，解除 64 KiB 单帧限制），并在同一方法名上保留旧版单帧 `call` 兼容处理器（新 Hub 可无损接收旧 Spoke 5 字段角色模板并返回旧版回执，新 Spoke 遇旧 Hub 返回 `mesh_method_not_found` 时自动回落单帧兼容 RPC，支持生产逐服务滚动发布零中断）；Hub 将 `AppAuthzManifest` 从 `kxed_auth_entities` 拆出独立存储于 `StoredManifest`（SQL 表 `kxed_auth_manifests` 在 MySQL / TiDB 使用 `MEDIUMTEXT`，Redis 独立 Hash，内存独立映射），不再混入 `export_delta` 快照广播；`AppAuthzManifest::digest()` 计算 SHA-256 摘要，Hub 在 `RegisterManifestAck.manifest_digest` 回执确认并提供 `MESH_METHOD_MANIFEST_STATUS` 查询（`ManifestStatusRequest` / `ManifestStatusResponse`）；Spoke 新增 `manifest_status()`（`SpokeManifestStatus`）、`query_hub_manifest_status_via_mesh()`、连续失败 `warn` 升级与可选 `[auth.sync] require_manifest_registered` 就绪门控（默认 `false`，显式开启后清单未注册完成前保持插件 `not_ready`）。
-  - **职责模板与站点作用域解耦（Cedar Policy Template + Template-Linked Policies）**：`RoleTemplateManifest` 新增可选 `scope_type` 与 `policy_template`；`EntityStore`、`StoreDelta` 与 `AuthzDeltaSnapshot` 在 Memory / SQL（`kxed_auth_policy_templates`、`kxed_auth_template_links`） / Redis 三大后端原生支持 `StoredPolicyTemplate`（含按 `app_slug` 多应用隔离）与 `StoredTemplateLink` 的增删、级联撤销与全量/增量同步；`AppRoleManifestMaterializer` 自动物化声明的 Cedar 策略模板并记录角色作用域元数据；`CedarAuthorizer` 新增模板与链接严格校验编译（`ValidationMode::Strict`）与 `reload_from_store()`，支持 TPE `plan_filter` 与内存目录批量授权自动折叠单主体多站点链接，撤单站链接走增量同步毫秒级生效。
-- **`rpc-ts` 的 `wsTransport` 订阅新增首条数据总预算与无 `seq` 流显式策略（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。新增单次从开始连接（握手前）到收到首条 `item` 数据的总预算（`WsOptions.streamFirstItemBudgetMs` 与 `CallOptions.firstItemBudgetMs`，超时码 `WS_FIRST_ITEM_TIMEOUT`），可与 `connectTimeoutMs` / `streamFirstFrameTimeoutMs` 同时生效；新增无 `seq` 流显式策略 `WsUnsequencedStreamPolicy`（`WsOptions.unsequencedStream` 与 `CallOptions.unsequenced`，覆盖 `onTimeout`、`onDone`、`onRecoverableError`、`isRecoverableError`、`resubscribeDelayMs` 与 `maxResubscribeAttempts`，新增 `WS_STREAM_CLOSED`），单条订阅超时仅取消自身且绝不关闭共享连接或重发 mutation。同步重打包 `crates/runtime/assets/procedure/client.js` 并刷新 `rpc-ts` Golden 与 `examples/web-spa/web/src/kxed-rpc.ts`。
-- **出站 HTTP 客户端与 `JsonRpcClient` 支持可选关闭底层 `reqwest` 协议级重试（`kxed-runtime`、`kxed-plugins`、`kxed`：`http-client`、`rpc-jsonrpc`）**。`kxed_runtime::http_client` 新增 `ProtocolRetryPolicy`（`Default` / `Never`）与 `OutboundHttpOptions::with_protocol_retry`，`Never` 下调用 `reqwest::retry::never()` 彻底关闭 HTTP/2 `REFUSED_STREAM` / `GOAWAY` 等协议级自动重发；`HttpClient` 将 `protocol_retry` 纳入 `ClientPoolKey` 独立缓存连接池并提供 `HttpRequest::protocol_retry`；`JsonRpcClient` 新增 `with_protocol_retry`，且 `with_direct_internal_transport()` 默认启用 `ProtocolRetryPolicy::Never`，其余默认调用方行为保持不变。
-- **Fly 内页事件拒权清空视图选项（`kxed-livecell`：`LiveComponent`、`fly::panel`）**。新增页面级 `Panel::clear_on_forbidden_event()`、`Cluster::clear_on_forbidden_event()` 与组件级 `LiveComponent::should_clear_on_forbidden_event(&self) -> bool`（默认 `false`）。开启后，内页事件返回 `LiveError::forbidden` 时自动释放内层组件并将内页区改渲染为 `ResultView::forbidden`（带拒绝文案与 `data-status="403"`），同时保留原有命令拒绝回执、拒绝提示、审计与外层侧栏导航；未开启页面行为不变。
-- **内存目录批量授权与 `FilterPlan` 原生内存求值（`kxed-core`：`auth`；`kxed-plugins`：`auth::engine`；`kxed-livecell`：`Viewer`）**。`FilterPlan` 新增 `compile()`（`CompiledFilter`）、`matches_with`、`matches_attrs`、`matches_resource`、`filter_resources`、`filter_resource_refs` 与 `eval_batch`，将 `In` 及连续同列 `Or(Eq)` 自动归并为 `HashSet` 实现 $O(N)$ 内存过滤，缺失未受 `has` 保护的属性按 Cedar 语义 fail-closed 判拒。`Authorizer` 新增 `authorize_batch(&BatchAuthzRequest)`，`CedarAuthorizer` 覆写为单次加载主体闭包 + 自动从 Schema 推导内存属性映射 + 单次 TPE `FilterPlan` 内存求值（仅在资源侧含实体层级等 TPE 不可翻译残差时回退共享闭包的批量求值）。`AuthHandle`（`ctx.auth()`）新增 `filter_resources`、`filter_resource_refs`、`authorize_batch`；`Viewer` 新增 `authorize_batch`、`authorize_batch_with_mappings`、`filter_items`、`filter_resources` 与 `filter_resource_refs`。
-- **Hub 换实例后 Spoke 清单自动幂等重注册（`kxed-plugins`：`auth::sync`、`auth::plugin`）**。`RegisterManifestAck` 补充 `authority_id` 字段，`AuthSyncSpoke` 改为按 Hub 权威实例标识跟踪清单注册状态（新增 `is_manifest_registered`、`registered_authority_id`、`mark_manifest_registered`、`ensure_manifest_registered_via_mesh`），移除 `spawn_sync_reconcile` 中常驻 `true` 的 `registered` 局部变量。检测到 Hub `authority_id` 切换时自动使旧注册失效并并发幂等地向新 Hub 重注册清单、拉回新物化增量（周期对账、失效广播与业务侧 `sync_once_via_mesh` 均可触发恢复），解决换空 Hub 库不重启 Spoke 时 Hub 丢失角色与资源清单的问题。
-- **`JsonRpcClient` 新增严格响应校验与内部直连传输配置，`JsonRpcPlugin` 开启 `auth_before_parse` 时将鉴权提前到 `Content-Type` 检查之前（`kxed-plugins`、`kxed`：`rpc-jsonrpc`、`http-client`）**。新增 `JsonRpcStrictResponseOptions`、`JsonRpcClient::with_strict_response`（成功只认 HTTP 200，拒绝未知字段、任意层级重复字段与 `result`/`error` 并存，非 2xx JSON-RPC 错误亦严格校验 `id` 与 envelope，非 JSON-RPC 结构化错误体仍透传原状态码与 `platform_code`）、`HttpRequest::no_proxy` 与 `JsonRpcClient::with_no_proxy` / `with_redirect` / `with_direct_internal_transport`（跳过系统代理且禁止重定向，叠加底层默认单次尝试不重试与既有安全检查）；服务端开启 `with_auth_before_parse(true)` 时先执行身份校验再校验 `Content-Type`，无凭据且无媒体类型的请求返回 401 而非 415。
-- **游戏端 i18n 分段加载与资源包生命周期安全管理（`@kxed/game-core`、`@kxed/game-pixi`）**。
-  - `@kxed/game-core` 的 `createGameI18n` 支持同语种启动词条首帧立即可用且不再阻断 `loader` 加载完整词典（改按已完整加载集合而非 `catalog.has(tag)` 判断）；新增 `prepare(locale, dir?)`（返回 `PreparedLocale`，提供 `commit()`、`isStale()` 与预加载词典快照）、`commit(prepared)`、`isLocaleLoaded(locale)` 与 `autoLoadInitial` 选项，可将词典预加载与 Pixi 语言图集并行完成后原子提交；异步加载失败保留旧词典与文档属性，并发连切按请求序号丢弃过期结果。
-  - `@kxed/game-pixi` 的 `AssetBundleManager` 新增场景作用域 `createScope(label?)`（`AssetBundleScope`：`loadBundle`/`loadBundles`/`loadDeliveryPack`/`backgroundLoad`/`releaseBundle`/`releaseBundles`/`releaseAll`/`getHeldBundles`/`dispose`）、`AssetBundleCancelledError` / `isAssetBundleCancelledError`、`getRefCount`、`isLoading`、`getPendingBundles` 与 `whenIdle`；按场景持有引用计数避免误卸共用资源，场景退出或 `unloadAll` 立即取消在途请求并在底层加载完成后确定性卸载回收（含 `AssetCasPool.releasePack`），加载失败与 `loadBundles` 部分失败自动回滚不泄漏，并保留前台/后台加载优先级与多调用方进度回报。
-- **`rpc-ts` 的 `wsTransport` 新增握手超时、流首帧超时、订阅重连状态与 `dispose()` 零发送守卫（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。`WsOptions` 新增 `connectTimeoutMs`、`streamFirstFrameTimeoutMs` 与 `onSubscriptionState`（沿用既有 `onClose` 不重复加断连回调），导出 `WS_CONNECT_TIMEOUT`、`WS_FIRST_FRAME_TIMEOUT`、`WsSubscriptionState` 与 `WsSubscriptionStateEvent`；单个订阅首帧超时仅取消该路 `corr`、不关闭其他订阅共用的底层连接，所有上行帧统一经 `sendFrame` 守卫保证 `dispose()` 后发送计数为 0，`autoTransport` 在握手超时时亦可回落 HTTP。同步重打包 `crates/runtime/assets/procedure/client.js` 并刷新 `rpc-ts` Golden 与 `examples/web-spa/web/src/kxed-rpc.ts`。
-- **`JsonRpcPlugin` 新增严格单请求选项、先鉴权后解析与可配置协议错误格式（`kxed-plugins`、`kxed`：`rpc-jsonrpc`）**。新增 `JsonRpcStrictSingleOptions`（默认 `DEFAULT_STRICT_MAX_ID_BYTES = 128`，支持限定非空字符串 `id`、设置 `id` 字节上限、拒绝顶层未知字段、递归拒绝任意层级重复 JSON 字段及 `with_auth_before_parse`）、`JsonRpcPlugin::with_strict_single`、`with_auth_before_parse`、`with_protocol_error_formatter` 以及 `JsonRpcProtocolErrorKind` / `JsonRpcProtocolErrorCtx` / `JsonRpcProtocolErrorFormatter`。默认配置下既有协议行为保持不变。
-- **`JsonRpcClient` 支持显式 `JsonRpcId` 调用与非 2xx 结构化错误透传（`kxed-plugins`、`kxed`：`rpc-jsonrpc`、`http-client`）**。新增 `JsonRpcClient::call_with_id`、`call_raw_with_id`（支持字符串幂等号与数值 id，响应 id 仍严格核对）及 `JsonRpcClientError::HttpStatus { status, remote, body, transport }` 与访问器 `http_status()`、`error_body()`、`platform_code()`、`retry_after()`；上游返回 408/429/503 等非 2xx 并附带 JSON-RPC 错误信封或结构化 JSON 错误体时，调用方可同时获取 HTTP 状态码、`platform_code`、`Retry-After` 与底层传输错误，转 `AppErr` 仍沿用 `HttpClientError` 状态映射。
-- **普通 `FormState` 新增服务端字段值变化回调（`kxed-livecell`：`sdui`、`store`、`runtime`）**。`FormState` 新增 `on_change`、`on_any_change`、`watch`、`watch_any`、`clear_watchers`、`handle_event`、`apply_with`、`clear_field`、`set_field` 及 `FieldChange`/`FormChangeCtx`（提供与 `FormEffect` 对齐的 `clear`/`clear_fields`/`set`/`get`/`current`）。runtime 在写入 `field_store` 前采样目标路径旧展示值，原生 `Select::live` 等改值调用提升为 `field:<path>` 更新后仅在值真正变化时按顺序触发回调；回调写回的依赖字段在当前操作结束后立即落入 `field_store` 供同消息后续操作读取，断线重连（remount）保留最新值且不重放旧变化，页面卸载、换表单或 `clear_watchers()` 立即释放旧回调。用法示例：构造时 `.on_change("game", |_, form| { form.clear("match_id"); })` 或在 `event()` 中 `self.form.apply_with(&event, ctx, |change, form| { if change.field() == "game" { form.clear("match_id"); self.results.clear(); } })`。
-- **`Layout::narrow_forms()`（`kxed-livecell`：`fly::panel`；sdui `PanelLayout` / `AppLayout` / `PageLayout` 同名）**。`ContentWidth::Full` 下表单页缺省铺满内容区；开了它内容区写 `data-kxed-form-width="narrow"`，新建、编辑等表单页回到居中窄列，其余页面照样铺满。
-- **列级 `record_title()`（`kxed-livecell`：`sdui::Table` 各列）**。标了它的列承接整行点击（`record_url` / `record_action`）并做窄屏卡片标题；没有列标它时仍取第一个未被 `hidden_on_narrow` 收起的列。首列是徽标、状态这类辅助列、主标识在后面时使用。
-- **`Alert::message(kind, text)`（`kxed-livecell`：`sdui::feedback`）**。只有一段说明、没有标题的提示：不出标题行，文字常规字重、正文色，对应 Mantine 只写 children 的 Alert。`Alert::info(..)` 等写法不变，文字仍是加粗、语义色的标题。
-- **`DashboardContract::columns()`（`kxed-livecell`：`fly::dashboard`）**。缺省 `None`，卡片栅格仍按最小宽度自动排布；返回列数时宽屏（64rem 起）固定为该列数，平板 2 列、手机 1 列。
-- **`Table::without_column_settings()`；内嵌关联子表显示说明文字（`kxed-livecell`：`sdui::table`、`fly`）**。`without_column_settings()` 让工具条不放列设置面板。`EmbeddedRelation` 子表页头原本只在有动作时出现，现在 `ListPage::subheading(..)` 设了说明也会出页头，说明在左、主操作在右，仍不出标题。
-- **`Panel::without_collapsible_groups()`（`kxed-livecell`：`fly`）**。侧栏导航分组默认仍可折叠；调用后分组一直展开，标题不带折叠箭头。
-- **内置用户、成员与租户列表改用页码分页（`kxed-livecell`：`fly::account`）**。三张表的默认查询由游标分页改为页码分页，分页条显示「第 a-b 条，共 n 条」与页码窗口。`AccountAdmin` 新增必需方法 `list_users_page(prefix, sort, offset, limit)`、`list_members_in_tenant_page(tenant, sort, offset, limit)` 与 `list_tenants_page(sort, offset, limit)`，返回 `(本页记录, 总数)`；`FlyAdmin` / `AccountAdminRef` 同名转发，`SeaOrmAccountService` 与游标列表共用同一组筛选与排序，另数一次总数。自定义 `AccountAdmin` 实现须补这三个方法。面板强制游标分页时，这三张表仍走原有游标方法。
-- **游标分页显示当前页码与条数范围（`kxed-livecell`：`sdui::table`）**。游标模式的分页条在上一页、下一页之间显示当前页序号，左侧写「第 a-b 条」（新文案键 `sdui-pagination-range`），仍不数总数。序号由翻页链接逐页累计，写进 `<表>_page`，经 `TableQuery::cursor_page()` 读取，只用于显示，翻页间有记录增删时是近似值。
-- **新增 Lucide 图标 `network` 与 `send`（`kxed-livecell`：`sdui::icons`）**。`icons::network()`（组织树）与 `icons::send()`（纸飞机），也可按名称 `"network"`、`"send"` 取用。
-- **`TextEntry` 可用等宽字体（`kxed-livecell`：`sdui::infolist`）**。新增 `TextEntry::monospace()`，值走 `--kxed-font-mono` token，与 `TextColumn::monospace()` 一致，适合 ID、标识与哈希。
-- **行操作可指定始终收进「更多」（`kxed-livecell`：`fly::resource`）**。新增 `ResourceAction::in_more_menu()`：列表行内该动作不平铺，总在「More」菜单里，排在按个数溢出的动作之后；「More」触发键占一个平铺名额，删除的折叠阈值按全部动作计数。详情与编辑页头同样生效：标记的动作总在页头「More」里，其余按名额平铺。
-- **仪表盘卡片外壳可去框（`kxed-livecell`：`sdui::widgets`、`fly::dashboard`）**。`WidgetChrome::bare()`（各内置 widget 与 `widget_chrome_builders!` 同名方法、Fly `TableWidget::bare()`）不画卡片边框、背景与内边距，标题与描述作为 body 上方的普通区块标题、不加分隔线，body 里的表格保留自己的边框；外壳带 `data-kxed-bare`。
-- **详情页页头可按记录显示状态徽标与副标题（`kxed-livecell`：`fly::resource`）**。`ResourceContract` 新增 `record_heading(record, page) -> RecordHeading`，缺省两者都没有。`RecordHeading::new().status(Badge).subheading(text)` 的徽标排在标题右侧、复制标题键之前，副标题空串当作没有；`ViewPage::subheading` 声明的静态副标题优先。
-- **审计日志详情页的变更明细可按键名格式化值（`kxed-livecell`：`fly::ops`）**。`AuditLogPresenter` 新增 `change_value_format(key, f)` 与 `change_instant_keys([..])`：前者按原始键名登记 `Fn(&Value) -> Option<String>` 回调，任意层级同名键都生效，返回 `None` 时值照原样显示，同一个键再次登记覆盖旧回调；后者声明这些键的值是时刻，按查看者的展示时区显示成 `YYYY-MM-DD HH:mm:ss`，接受 RFC 3339 字符串与 Unix 秒、毫秒整数，解析不了的值照原样显示。键名换展示名与值格式化在 `relabel_changes` 的同一次遍历里完成，原始 `changes` 不变。
-- **横向滚动的表格也能随页面滚动吸顶表头（`kxed-livecell`：`sdui::table`）**。`Table::sticky_header()` 现在对 `scroll_x`、`min_width`、固定列与窄屏溢出的表格同样生效：表头整体贴在页面顶部，Panel 内缺省停在顶栏下沿（`--kxed-topbar-height`），`sticky_header_offset(css)` 可改写；横向滚动时表头与表体逐列对齐，固定列表头格压在交汇处，窄屏固定列退回正常流时表头照样吸顶。Panel 外默认关闭，Panel 内 48rem 以上默认开启，`max_height` 表格仍在自己的滚动区里吸顶，`stacked_on_narrow()` 转成卡片后不吸顶。页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`），不支持的浏览器里表头随页面滚走；Panel 默认吸顶也收进同一条件，不再在这类浏览器里把表头按顶栏高度下推、压住首行。
-- **Page 范围的资源动作可放进表格工具条（`kxed-livecell`：`fly::resource`）**。新增 `ResourceAction::in_toolbar()`，例如 `ExportAction::make().in_toolbar()`：列表页上该动作不再出现在页头，改放表格工具条右侧选项区，与列设置、刷新同排，没写尺寸时随 `toolbar_size` 取档；可见与执行照常经 `authorize_action`，导出跳转照旧带当前筛选、排序、搜索与 `with_format` 的 `format`，多个动作超过上限时同样收进「More」菜单。`Table::toolbar(schema)` 的自定义控件保留并排在前面。详情与编辑页没有表格，这类自定义 Page 动作仍在页头；对 `Record`、`Bulk` 动作调用会 panic。`examples/fly-tenant` 的订单导出改放工具条。
-- **`Popconfirm` 可指定面板宽度（`kxed-livecell`：`sdui::overlay`）**。新增 `Popconfirm::width("20rem")`，只放行数字加单位的 CSS 长度，设置后不再受默认最小宽度约束。
-- **`Group` 可带悬停说明与最大宽度（`kxed-livecell`：`sdui::layouts`）**。新增 `Group::title(text)` 输出 `title` 属性，`Group::max_width("24rem")` 写入 `max-width`，只放行数字加单位的 CSS 长度。
-- **`Image` 放行 `data:image/` 地址（`kxed-livecell`：`sdui::media`、`url`）**。新增 `url::is_safe_img_src`，`Image` 的 `src` 在 `is_safe_href` 之外放行 `data:image/`（含 SVG），其他 `data:` 仍拒绝；应用 CSP 须允许 `img-src data:`。
-- **`Card` 可整张作为链接（`kxed-livecell`：`sdui::card`）**。新增 `Card::href(url)`，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片；卡片内不要再放链接或按钮。
-- **`TextColumn` 可用等宽字体（`kxed-livecell`：`sdui::table`）**。新增 `TextColumn::monospace()`，单元格走 `--kxed-font-mono` token，适合 ID、哈希与代码。
-- **`MoneyValue` 可直接显示十进制字符串金额（`kxed-livecell`：`sdui::display`）**。新增 `MoneyValue::decimal(amount, code)`，`amount` 是已格式化的十进制字符串，`code` 是币种代码字符串；代码无法识别时不报错，按两位小数输出数字并在后面带上转义后的原代码。`colored()` 沿用盈为正色、亏为负色、零为中性色的 `kxed-money-*` 标记。
-- **`TextFilter` 可挂校验规则（`kxed-livecell`：`sdui::table`）**。新增 `TextFilter::rule(Rule)` 与 `rules(..)`，规则经 `data-livecell-rules` 下发，筛选面板没有 form 外壳也会在输入框下显示错误。仅浏览器提示：筛选值照常回传，服务端 `TableQuery` 的筛选值不走 `Rule`，不做服务端校验。
-- **`Alert::visible_when(Condition)` 按字段值显示提示，`Condition` 新增数值比较 `gt`、`ge`、`lt`、`le`（`kxed-livecell`：`sdui::feedback`、`sdui::schema`）**。例如 `Alert::warning("权重过高").visible_when(Condition::field("weight").gt(100.0))`。服务端与浏览器同一判定：只认数值与十进制数字字符串，空串、纯空白、缺席与非数字一律不成立；服务端为假时首屏即隐藏，与 `closable()` 同用时合并为 `shown && (条件)`。
-- **`Section::without_heading()` 可隐藏分节标题（`kxed-livecell`：`sdui::layouts`）**。页签内容区里与页签同名的分节不再重复标题；不渲染标题且 `description` 为空时整个 header 省掉。折叠分节的 `<summary>` 是点击目标，`collapsible()` 或 `collapsed()` 时该设置被忽略，折叠状态键仍按标题生成。
-- **可搜索的单选 `SelectFilter` 有值时显示清除键，可以回到「全部」（`kxed-livecell`：`sdui::table`）**。此前 `searchable()` 单选选项里没有空项，选中后无法取消；现在非 `without_empty()` 的可搜索单选会带清除键，非草稿与草稿模式都按各自的筛选路径回写空值。
-- **账户页 hook 可渲染与内置卡片同标记的表单卡片（`kxed-livecell`：`sdui::AccountForm`）**。新增 `AccountForm::render_card_to(key, hook, sink)`，在 `AccountHook` 槽位的渲染闭包里输出 `section.kxed-account-card`，内含原生 POST 表单、字段 label、required 标记与 CSRF，应用不用再手抄 `kxed-account-card`、`kxed-field` 等 class。`key` 在页面内须唯一；非 `AccountHook` 槽位调用会 panic。
-- **Select 选项可带色点或图标，Repeater 条目间互斥与动态上限，行操作折叠阈值可配置（`kxed-livecell`：`sdui::fields`、`fly::resource`）**。新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀；新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰；`Repeater::max_items` 改为接受常量或闭包；新增 `ListPage::row_action_layout(RowActionLayout)` 调整行内平铺上限与删除折叠阈值，默认 `3` 与 `2` 不变。Repeater、Builder、KeyValue 与上传列表的图标按钮补上 tooltip。
-- **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。新增公开 `TextBlock` 与 `TextWeight`（`size`、`weight`、`dimmed`、`span`、`truncate`，字号与字重走 token），并把 `CopyButton::copied()` 改名为公开的 `copied_label()`，不保留旧名。
 
-- **`ClosureCtx` 也能 `ctx.render(组件)`（`kxed-livecell`：`sdui`）**。`SchemaRender` 新增对 `&ClosureCtx` 的实现，概览 widget 的 `Widget::body` 等拿到 `ClosureCtx` 的位置可以在 `view!` 里直接写 `{ctx.render(组件)}`，与 `LiveComponent::render` 的 `RenderCtx` 写法一致，不必先拼进 `Group` 再 `render_schema`。
-- **Livecell 自定义页面可直接渲染复制键、金额、空值占位与静态表（`kxed-livecell`）**。新增公开 `CopyButton`、`MoneyValue`、`EmptyValue` 与 `Table::static_rows`，`ctx.render(..)` 即可得到与表格、Infolist 一致的标记与样式，不再手写 `kxed-*` class；表格内的复制键与空值占位改为复用同一实现。
-- **Cron 运维页显示可读周期、功能开关页可隐藏键名、内置文案覆盖有测试守着（`kxed-livecell`、`kxed-plugins`：`fly`、`cron_ops`、`settings`）**。Cron 运维页的 Cron 列下方与详情页新增「执行周期」说明，识别每分钟、每小时第 N 分、每天 HH:MM、每周几 HH:MM 四种 5 段形态（中英印地三语，key 为 `fly-cron-every-minute` 等），其余表达式只显示原文；详情页「下次执行」由秒级时间戳改为按查看者时区格式化的日期，与列表一致。任务显示名与说明沿用 `register_crons` 给的 label、description。`FeatureMeta` 新增 `hide_key` 字段与 `with_hidden_key()`，有业务名称时功能开关页不再显示原始键，键放在名称的悬停提示里（破坏性：`FeatureMeta` 增加了公开字段，直接用结构体字面量构造的代码需补 `hide_key`）。应用经 `LivecellPlugin::with_messages` 注册同名 ftl key 即可改 `fly-create-heading`、`fly-api-tokens-abilities-optional-hint`、`fly-account-back-to-panel`、`fly-users-reset-password`、`fly-operation-denied`，已加测试。
-- **多域名同进程根路径后台支持：按 Host 认证策略隔离、未登录/无权限分流、Livecell 多 Host 回退与登录页静态路径自动匿名登记（`kxed-web-site`、`kxed-plugins`、`kxed`）**。
-  - 新增 `SiteAuthPolicy::{Default, Required, Anonymous, Passthrough}`、`SitePolicy::with_auth` 与 `Router::host_site_policy` / `hosts_site_policy`：`AuthLayer` 按前置 `SitePolicy::auth` 决定各域名与路径组的认证策略，支持公开域匿名或凭据透传、后台域强制要求登录并隔绝其他域名 `.public()` 路由（如 `GET /{code}`）的串扰，单站点默认行为保持不变。
-  - `FlyAccountPlugin` 重定向中间件区分未登录与已登录无权限：浏览器 HTML GET 未携带登录态时 303 重定向至 `/account/login?return_to=...`（不附多余清 Cookie 头），已登录且会话有效但无权限仍返回 `403 Forbidden`，`SiteAuthPolicy::Passthrough` 站点与 AJAX/JSON/API 请求不被劫持；`sign_in_again` 在失效 Cookie 或未登录跳转时仅接受当前站点的同 Host 相对路径（跨站 SSO 下按受信任 `Host` 与 `RequestScheme` 展开，跨站绝对 URL 或不可信 Host 一律回落到 `/`）。
-  - `LivecellPlugin` 新增 `with_hosts(...)` 并支持重复调用 `with_host(...)` 绑定多个后台域名（如生产域与 `127.0.0.1`/`localhost`）；命中后台域名时未匹配 Livecell 的路径（`/admin*` 301、`/api/*` 与应用自有路由）回退主路由，并保留 `GET {endpoint}` 的 WebSocket/能力发现路由；非后台域名仍与 Livecell 隔离。
-  - `LivecellPlugin::build` 自动向 `AnonymousPaths` 登记 `{endpoint}/assets`、`{endpoint}/style.css`、`{endpoint}/runtime.js`、`{endpoint}/favicon.svg`、`{endpoint}/locale` 以及方法限定的 `GET {endpoint}`（WS 升级与能力发现）和 `GET {endpoint}/stream`（SSE 探针与流，经 `AnonymousPaths::register_method_exact` 登记，与 `check_config` 一致），保证 `default_policy = required` 且无手写匿名规则时登录页与 `ingress doctor` 均可通过；`POST {endpoint}`、`POST {endpoint}/stream/rebind` 与 `POST {endpoint}/upload` 仍要求认证。
+- **独立 HTTP 监听支持单独请求体上限与无公网/仅 Worker 回环绑定策略（`kxed-core`、`kxed-plugins`、`kxed`）**。
+  - `HttpListenerService` 新增 `with_max_body_bytes` / `max_body_bytes`，配置层新增 `server.http.listeners.<name>.max_body_bytes`（代码优先，未指定时沿用 `server.http.max_body_bytes`），允许独立监听与主端口分别设定单请求体字节上限（如主口保持 512 KiB、内部回环 `/rpc` 允许 2 MiB 且超 1 字节返回 413）。
+  - `JsonRpcRouter::into_listener_service` 与 `JsonRpcPlugin` 显式调用 `with_max_body_bytes` 时自动同步到独立监听的准入上限。
+  - 新增 `HttpListenerBindPolicy`（`PublicEnabled` / `AllowWhenPublicDisabled` / `WorkerOnly`）及 `HttpListenerService` / `JsonRpcPlugin` 的 `with_bind_policy`、`with_allow_when_public_disabled` 与 `with_worker_only`：支持在 `server.public.enabled = false` 或仅 `server.role = worker` 角色下不开公网主口地绑定内部回环监听，强制校验 `loopback_only` 与回环地址并纳入 `TransportPlugin` 端口冲突预检与顺序停机排空。
+  - 未显式开启的独立监听在 `public_enabled = false` 时仍跳过。
 
-- **OAuth 2.1 授权服务器、OIDC 1.0 身份提供方、RFC 8628 Device Code 与受保护资源端验证（`kxed-plugins`、`kxed`：`auth-oauth-provider`）**。
-  - 新增 `kxed::plugins::auth::provider` 子模块与 `OAuthProviderPlugin`（默认 `[oauth_provider].enabled = false` 零开销），提供授权码 + 强制 PKCE S256、Refresh Token 轮换与重放家族吊销、`client_credentials`、JWT（RFC 9068）与 Opaque 双格式令牌、RFC 7009 撤销、RFC 7662 内省、RFC 8414/9728 元数据及 RFC 7591 动态注册。
-  - 提供 OIDC 1.0 Discovery、JWKS 双 `kid` 密钥轮换（RS256/ES256，支持 `SigningKeyConfig.private_key_pem` 原文 / `_FILE` / 单行转义 `\n` 与 `private_key_pem_b64` Base64 编码完整 PEM，二者互斥且报错脱敏）、ID Token（`at_hash`/`nonce`/`sid`/`acr`/`amr`/`tid`）、`/oauth2/userinfo`、RP-Initiated Logout（校验 `id_token_hint` 签名、`iss` 及当前会话主体一致性，外站无有效匹配 hint 时仅展示带会话绑定 CSRF 确认页不直接登出；Livecell `remount` 同步保留会话 CSRF 供顶栏一键 POST 退出）与持久化重试的 Back-Channel Logout 1.0（含 `broadcast_backchannel_logout` 全量广播、`StaticClientConfig.client_secret_env` 独立环境变量密钥注入、`authenticate_client` 公开复用，以及 `FlySsoConfig::with_session_revoked_hook` 单会话登出联动），以及 RFC 8628 设备码完整状态机。
-  - 提供 `OAuthResourceLayer`、`OAuthResourceVerifier` 与 `OAuthBearer` 资源服务器中间件，内置 `MemoryOAuthProviderStore`、`SqlOAuthProviderStore`（6 张标准审计列物理表、幂等增量列/索引演进与 SeaORM 迁移）与 `RedisOAuthProviderStore`（Cluster hash tag + CAS Lua 脚本），并附带最小可运行示例 `examples/oauth-provider`。
-  - 补齐动态客户端控制台管理能力：新增 `OAuthClientType::{Confidential, Public, Device}`、`StoredClientSecret` 多密钥宽限期轮换与提前吊销（仅存 SHA-256 哈希与脱敏前缀，并记录 `last_used_at`）、`CreateClientInput` / `UpdateClientInput` / `OAuthProviderService::{create_client, update_client, set_client_active, delete_client, rotate_client_secret, revoke_client_secret, revoke_client_subject_grants, revoke_all_client_grants, reload_client, active_redirect_origins}` 按客户端热缓存与即时失效、停用客户端时全路径（`/authorize`、`/consent`、`/token`、`/userinfo`、`/introspect`、`OAuthResourceVerifier`）立即失效及可插拔页面渲染器 `OAuthPageRenderer`。
-  - 补齐 OIDC 真实认证上下文与 Back-Channel 可靠性原语：`AuthSessionInfo` 与 `LoginOptions` 记录真实认证方式 `amr`（密码 `["pwd"]`、两步验证 `["pwd", "otp"]`、Passkey `["hwk", "passkey"]`，并新增 `FlyAccounts::login_principal_with_amr` 供外部登录如实传入）；`FlyAccountPlugin` 登录页与 `OAuthProviderService` 闭合 `prompt=login` 与 `max_age` 重新认证（通过一次性重认证完成标记 `AuthenticatedSubject::reauthenticated` 避免死循环）；Back-Channel Logout 重试耗尽标记 `Failed` 时输出结构化 `ERROR` 日志并回调 `OAuthBackchannelFailureHook`，新增单客户端定向派发 `dispatch_backchannel_logout_to_client`；内置 `POST {path_prefix}/revocation-status`（及 `OAuthProviderPlugin::with_revocation_status_path` 可选兼容路径）兜底状态端点并经 `OAuthSubjectSource::load_revocation_statuses` 委托宿主返回主体状态与可选客户端角色。
+- **`JsonRpcPlugin` 新增严格单请求选项、先鉴权后解析与可配置协议错误格式（`kxed-plugins`、`kxed`：`rpc-jsonrpc`）**。
+  - 新增 `JsonRpcStrictSingleOptions`（默认 `DEFAULT_STRICT_MAX_ID_BYTES = 128`，支持限定非空字符串 `id`、设置 `id` 字节上限、拒绝顶层未知字段、递归拒绝任意层级重复 JSON 字段及 `with_auth_before_parse`）、`JsonRpcPlugin::with_strict_single`、`with_auth_before_parse`、`with_protocol_error_formatter` 以及 `JsonRpcProtocolErrorKind` / `JsonRpcProtocolErrorCtx` / `JsonRpcProtocolErrorFormatter`。默认配置下既有协议行为保持不变。
 
-- **`Notify::Sms` 协议无关多通道路由、故障切换与可选回执解析（`kxed-plugins`、`kxed`：`notify`）**。
-  - 新增 `SmsRouter`、`SmsAttemptTrace` 与 `SmsDispatchResult`：按 `(region, scene)` -> `(region, "*")` -> `("*", scene)` -> `default_route` 四级优先级选路，支持 `send_routed`/`send_via` 自动故障切换与尝试轨迹记录；仅在 `Rejected` 或通道未注册时切备，遇 `Accepted` 与 `Uncertain` 立即短路止损；同时为 `SmsRouter` 实现 `SmsProvider`，可直接接入 `SmsChannel::new(router)` Outbox 投递。
-  - 新增可选回执扩展契约 `SmsReceiptResolver`、`SmsCapabilities`、`SmsDeliveryStatus`、`SmsReportOutcome`、`SmsDeliveryReport`、`SmsDeliveryReceipt` 与 `SmsReportFuture`，支持通过 `SmsRouter` 统一查询通道能力、主动查单（`query_report`）与解析推送回执（`parse_receipts`）。
+- **`JsonRpcClient` 支持显式 `JsonRpcId` 调用与非 2xx 结构化错误透传（`kxed-plugins`、`kxed`：`rpc-jsonrpc`、`http-client`）**。
+  - 新增 `JsonRpcClient::call_with_id`、`call_raw_with_id`（支持字符串幂等号与数值 id，响应 id 仍严格核对）及 `JsonRpcClientError::HttpStatus { status, remote, body, transport }` 与访问器 `http_status()`、`error_body()`、`platform_code()`、`retry_after()`。
+  - 上游返回 408/429/503 等非 2xx 并附带 JSON-RPC 错误信封或结构化 JSON 错误体时，调用方可同时获取 HTTP 状态码、`platform_code`、`Retry-After` 与底层传输错误，转 `AppErr` 仍沿用 `HttpClientError` 状态映射。
 
-- **`i18n` 路由前缀级独立多语言策略与路径语言辅助原语（`kxed-plugins`、`kxed`：`i18n`）**。
-  - 新增 `RouteLocaleRule`、`I18nPlugin::with_route_locale_policy` / `with_route_locale_rule` 与 `LanguageSetup::with_route_locale_rules` / `match_route_locale`，按最长路径前缀为前后台等路由组独立配置 `SiteLocalePolicy`、协商模式、Cookie 名与 `/{locale}/...` 路径语言提取，并与请求级 `SitePolicy` 覆盖层合并。
-  - 新增 `extract_path_locale` 与 `build_locale_prefix_redirect`，支持从路径首段提取受支持语言并构造附带 `Vary: Accept-Language, Cookie` 的 `302 Found` 语言前缀跳转响应。
+- **`JsonRpcClient` 新增严格响应校验与内部直连传输配置，`JsonRpcPlugin` 开启 `auth_before_parse` 时将鉴权提前到 `Content-Type` 检查之前（`kxed-plugins`、`kxed`：`rpc-jsonrpc`、`http-client`）**。
+  - 新增 `JsonRpcStrictResponseOptions`、`JsonRpcClient::with_strict_response`（成功只认 HTTP 200，拒绝未知字段、任意层级重复字段与 `result`/`error` 并存，非 2xx JSON-RPC 错误亦严格校验 `id` 与 envelope，非 JSON-RPC 结构化错误体仍透传原状态码与 `platform_code`）、`HttpRequest::no_proxy` 与 `JsonRpcClient::with_no_proxy` / `with_redirect` / `with_direct_internal_transport`（跳过系统代理且禁止重定向，叠加底层默认单次尝试不重试与既有安全检查）。
+  - 服务端开启 `with_auth_before_parse(true)` 时先执行身份校验再校验 `Content-Type`，无凭据且无媒体类型的请求返回 401 而非 415。
 
-- **`web_ssr` Debug 栈自适应执行与匿名页 `Cache-Control` 配置化（`kxed-plugins`、`kxed`：`web-ssr`）**。
-  - 新增 `DEFAULT_DEBUG_STACK_LIMIT_BYTES`（1.5 MiB）与内部 8 MiB 专用栈线程单线程 Tokio 运行时：在 debug 构建（未显式覆盖 `max_stack_bytes`）或栈上限大于 1 MiB 时，自动提升栈限额并将 QuickJS 建池、编译、渲染与回收全部投递到大栈线程执行，同时保持 `WebSsrConfig::defaults()` 的 `max_stack_bytes` 为 512 KiB。
-  - 新增 `WebSsrConfig::anonymous_cache_control` / `with_anonymous_cache_control`、`WebSsrPlugin::with_anonymous_cache_control` 与 `apply_cache_and_vary_headers_with_default`，在未鉴权、未写 `Set-Cookie` 且页面未显式设置 `Cache-Control` 时写入配置的匿名页默认缓存头；已鉴权、下发 Cookie 与重定向响应仍强制 `private, no-store`。
-
-- **入站 Webhook 验签/去重原语与 `JsonRpcPlugin` 灵活模式（`kxed-plugins`、`kxed`：`webhook`、`rpc-jsonrpc`）**。
-  - `webhook::inbound` 新增入站验签与幂等去重原语：`InboundAuthMode::{SecretHeader, Hmac}`、`InboundWebhookCredential`（支持 `allowed_hosts` 白名单与 `Debug` 脱敏）、`InboundWebhookSecretResolver`、`InboundWebhookVerifier`、`verify_inbound_webhook` / `verify_inbound_webhook_at`、`is_constant_time_eq`、`InboundWebhookError`、`InboundDedupeStore`、`MemoryInboundDedupeStore`，以及 `webhook-sql` 下的 `SqlInboundDedupeStore`、`claim_inbound_dedupe_in_tx` 与 `inbound_dedupe_migrations`。
-  - `JsonRpcPlugin` 新增灵活模式开关与钩子：`with_batch_enabled`、`with_notifications_enabled`、`with_require_object_params`、`with_authenticator`（`JsonRpcAuthenticator` / `JsonRpcCaller` / `JsonRpcAuthFailure::{HttpResponse, RpcError}`）、`with_dispatcher`（`JsonRpcDispatcher` / `JsonRpcCallCtx` / `JsonRpcDispatchResult`）与 `with_method_handler`，默认行为保持不变。
-
-- **`kxed::logging` 新增可选后台符号化 `panic_hook` 与 Prometheus textfile 原子导出（`kxed`）**。
-  - 新增 `PanicReport`、`PanicHookOptions`、`PanicHookGuard`、`install_panic_hook` 与 `install_tracing_panic_hook`：业务线程 panic 时仅捕获 `Backtrace` 快速入有界队列，专用后台线程符号化并按 UTF-8 边界截断后回调上报，主线程 panic 时同步等待刷盘并默认链式调用原 hook。
-  - 新增 `PrometheusMetricKind`、`PrometheusMetric`、`PrometheusSample`、`render_prometheus_text` 与 `PrometheusTextfile`：支持同名指标连续聚合渲染与同目录暂存写入、Unix 默认 `0o644` 权限设置及原子 `rename` 导出（异步与同步双接口）。
-
-- **`client_meta` 新增 CDN 边缘地理头优先回退与 `DeviceTrafficClass` 流量细分（`kxed-plugins`、`kxed`：`client-meta`）**。
-  - `client-meta-ip` 新增 `EdgeGeoOrigin::{Cloudflare, CloudFront}`、`parse_edge_geo_headers`、`resolve_ip_info_with_edge_headers`、`IpInfo::merge_fallback` 与 `AppCtxIp::ip_info_with_edge_headers`，优先采信受信任 Cloudflare/CloudFront 边缘头并按缺失字段自动回退 MMDB（自动忽略 `XX`/`T1` 占位符，默认 `IpInfo` 提取器零破坏）。
-  - `client-meta-device` 新增 `DeviceTrafficClass::{Human, AdCrawler, Preview, Prefetch, Bot}`、`classify_traffic` 与 `classify_traffic_headers`，统一识别广告审核爬虫、社媒链接预览与浏览器预取流量。
-
-- **`object_store` 新增运行时多桶 S3 客户端池、`version_id` 读写删、图片 `VariantFit::Cover`/质量/Singleflight 与轻量魔数嗅探（`kxed-plugins`、`kxed`：`object-store`）**。
-  - 新增 `S3ClientPool`（`object-store-s3`），按端点、桶名、样式与凭据指纹提供有界 LRU 缓存及按桶失效能力。
-  - `ObjectStoreClient` 新增 `head_version`、`get_version` 与 `delete_version`（版本不匹配拒绝误删并返回 `NotFound`）。
-  - 图片变体新增 `VariantFit::{Contain, Cover}`、`VariantSpec::with_fit`、`VariantSpec::with_quality` 与同键并发 Singleflight 合并生成（默认 `Contain` 保持既有变体路径不变）。
-  - 新增零全图解码魔数与图片宽高探测原语 `sniff_media`、`probe_image_dimensions`、`classify_media_kind`、`MediaProbe` 与 `MediaKind`。
-
-- **`delivery` 新增 Sparkle `appcast-mac.xml` 投影与确定性百分比灰度分桶（`kxed-plugins`、`kxed`：`delivery`）**。
-  - 新增 `SparkleAppcastOptions`、`DeliveryManifest::to_sparkle_appcast_xml`、`DeliveryHandle::build_sparkle_appcast_xml` 与 `GET /_delivery/updates/{app_id}/{channel}/appcast-mac.xml`（带 `ETag`/304 协商与 XML 转义）。
-  - 新增 `DeliveryRollout` 与 `rollout_bucket`，基于 SHA-256 `(salt, subject)` 确定性分桶支持 0-100% 渐进放量。
-
-- **`Outbox` 跨进程唤醒与受管 Worker 模板、`Webhook` 分道保序/动态密钥/实时授权与通用 `Uncertain` 终态（`kxed-plugins`、`kxed`：`outbox`、`webhook`、`notify`）**。
-  - `outbox` 新增跨进程 Redis Pub/Sub 唤醒器 `RedisWakeupBus` / `RedisWakeupSubscriber`（`redis` feature，独立克隆连接、断线自动重订阅补扫、故障自动降级轮询）与受管周期/唤醒循环模板 `run_managed_worker_loop` / `ManagedWorkerConfig`（自动接入 `PluginStopToken` 与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 追踪）。
-  - 将不可盲目重试的 `Uncertain` 终态上提为通用原语：`outbox` 新增 `DeliveryDisposition` 与 `format_uncertain_reason`，`notify::ChannelOutcome` 新增 `Uncertain`，`webhook::WebhookTransportError` 新增 `uncertain(...)`；三者遇 `Uncertain` 一律严禁自动重试、直接转人工核对死信。
-  - `webhook` 支持按 `partition_key` 分道保序并发（前驱重试/暂缓时阻塞本道后续并经 `WebhookOutboxStore::release_claimed` 归还租约，异道照常并发；SQL 自动兼容补列 `partition_key`）、动态签名解析 `WebhookSignerResolver` 与投递前实时授权检查 `WebhookDeliveryAuthorizer`（`WebhookAuthDecision::{Allow, Revoked, Defer}`）。
-
-- **`BatchIngest` 本地 `DiskSpool` 后端、`BatchOutcome::Partial` 按条回执与 Live/Backfill 双速切换（`kxed-plugins`、`kxed`：`batch-ingest`）**。
-  - 新增 `BatchOutcome::{AllAccepted, Partial}` 与 `BatchItemOutcome::{Accepted, Retryable, Rejected}`，并在 `BatchSink` 新增默认方法 `flush_with_outcome`（不破坏既有 `BatchSink::flush` 实现）；`FlushEngine` 支持按条确认已成功条目、仅重试可重试条目并将拒收条目送入死信。
-  - 新增 `BatchIngestBackendKind::DiskSpool`、`DiskSpoolPipeline`、`DiskSpoolOptions`、`DiskSpoolMode::{Jsonl, Sqlite}`、`DiskSpoolRecord`、`DiskSpoolMetricsSnapshot`、`BatchDeliveryMode::{Live, Backfill}`、`JsonlDiskSpool`、`JsonlRecoveryReport` 与（`seaorm-sqlite` 下）`SqliteDiskSpool`，支持 5ms group-commit fsync、段文件轮换与销账清理、重启恢复跳过损坏行及按积压水位自动切换 Live/Backfill 投递速率。
-
-- **分布式固定槽位公平分片租约池（`kxed-plugins`、`kxed`：`redis`）**。
-  - 在 `kxed::plugins::redis` 新增 `SlotLeasePool`、`SlotLeaseOptions`、`SlotLease`、`SlotLeaseReleaseReason`、`SlotPoolHeartbeat`、`SlotLeaseError`、`SlotLeaseStore`、`SlotLeaseFuture`、`MemorySlotLeaseStore` 与 `RedisSlotLeaseStore`。
-  - 支持固定 `0..slot_count` 槽位 `ceil(N / alive)` 公平上限、单调递增 `epoch` 护栏、本地 `local_deadline < lease_duration` 提前主动断连防双活、超额仅让出最高槽位重平衡及死节点互斥接管。
-
-- **审计日志闭环与 `Viewer` 岗位元信息（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
-  - `seaorm::audit` 新增 `record_with_subject` / `record_with_subject_to` 写入 `subject_id`（保留 `record` / `record_with` 兼容）；`AuditLogQuery` 新增 `exclude_subjects`、`request_id` 与跨方言（SQLite/MySQL/TiDB/PostgreSQL）JSON 下推过滤 `payload_filters`（`AuditPayloadFilter`）。
-  - `AuditLogPresenter` 新增 `with_actor_resolver`（支持 `stateless_spoke` 模式按页批量解析操作者姓名并保留原始 tooltip）、`action_label_for` / `action_labels_for` / `with_action_label_resolver` / `action_display_for`（按 `(entity, action)` 解析动作文案），以及 `with_extra_column`（`AuditLogExtraColumn` / `AuditExtraColumnKind` 从 `changes` 抽文本或徽章列）；`AuditLogResource` 新增 `with_presenter` 与 `request_id` 筛选（补 `zh-CN`/`en`/`hi` 三语文案）。
-  - `Viewer` 新增 `app_roles` / `with_app_roles` 与 `groups` / `with_groups`，Livecell 全部异步请求入口自动从 `EntityStore` 展开 `AppRole`/`Role` 与经 `Group` 继承的岗位（过滤过期边），无 `EntityStore` 时回退解析 `claims.roles` 中的 `AppRole`。
-  - 新增执行闸门提交拒绝钩子 `SubmitRejection`、`SubmitRejectionKind`（`Denied` / `Validation` / `VersionConflict`）、`SubmitRejectionHook`、`ResourceContract::on_submit_rejected` 与 `register_submit_rejection_hook`，覆盖权限闸门、表单声明式校验拦截与编辑页版本冲突，渲染期权限预检绝不触发。
+- **出站 HTTP 客户端与 `JsonRpcClient` 支持可选关闭底层 `reqwest` 协议级重试（`kxed-runtime`、`kxed-plugins`、`kxed`：`http-client`、`rpc-jsonrpc`）**。
+  - `kxed_runtime::http_client` 新增 `ProtocolRetryPolicy`（`Default` / `Never`）与 `OutboundHttpOptions::with_protocol_retry`，`Never` 下调用 `reqwest::retry::never()` 彻底关闭 HTTP/2 `REFUSED_STREAM` / `GOAWAY` 等协议级自动重发。
+  - `HttpClient` 将 `protocol_retry` 纳入 `ClientPoolKey` 独立缓存连接池并提供 `HttpRequest::protocol_retry`。
+  - `JsonRpcClient` 新增 `with_protocol_retry`，且 `with_direct_internal_transport()` 默认启用 `ProtocolRetryPolicy::Never`，其余默认调用方行为保持不变。
 
 - **`HttpClient` 请求级定制、Multipart 上传、多维出站节流门控与目标级熔断器（`kxed-plugins`、`kxed`：`http-client`）**。
   - `HttpRequest` 新增 `redirect(RedirectPolicy)`（支持 `SameOrigin`/`None`/`Limited(usize)`，默认不变）、`proxy(url)` 与 `connect_timeout(Duration)`（按 `(proxy_url, connect_timeout, redirect, public_only)` 缓存连接池，非法 URL 或与 `only_public_targets` 组合一律 fail-closed 拒绝）、可重放内存 `multipart(MultipartForm)`（`MultipartPart`）以及 `with_circuit_breaker(Arc<TargetCircuitBreaker>, target_key)`。
@@ -147,122 +99,241 @@
   - 新增 `TcpClient`、`TcpClientSession`、`TcpSessionWriter`、`TcpClientOptions`、`TcpReconnectPolicy`、`TcpFrameCorrelator`、`TcpSubmitOutcome`、`TcpLateResponse` 与 `TcpClientError`，支持自定义 `tokio_util::codec`、滑动窗口并发限流、响应超时后 `TcpLateResponse` 宽限回包、`NotSent` / `Unknown` 精确区分、指数退避重连及建连初始化/优雅退登钩子。
   - 新增 `UdpRpcClient`、`UdpRpcCodec`、`UdpRpcOptions` 与 `UdpRpcError`，提供按关联 ID 配对的多路复用收发、可配重发策略、单次发送模式及取消/超时 RAII 等待槽自动清理。
 
-- **Fly/SDUI 交互表单增强：`Repeater` 异步选项、级联 `SelectFilter`、零占位 `FormEffect` 与 `UploadCtx`（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
-  - 修复 `Repeater`（`Stacked` / `Table` / `Simple`）行内 `Select::options_async` 失效问题：空表单收集阶段自动展开 Repeater 模板行并按通配路径（如 `items.*.game_id`）缓存，行内渲染从表单根 `$async_options` 命中。
-  - `TableQuery` 新增保留当前分页/游标的 `take_filter` 与 `without_filter`（`clear_filter` 保持重置页码不变）；`SelectFilter` 新增 `without_empty` / `without_empty_if` 控制空值清空项，并与 `FilterField` 共同新增 `options_async_with_query` 传入当前 `TableQuery`（列表筛选变化时自动级联刷新）。
-  - 新增零视觉占位、严格满足 Alpine CSP 的声明式表单联动组件 `FormEffect`（`watch` / `clear` / `clear_fields` / `set` / `map_field` / `map_field_with` / `fill_fields` / `fill_fields_with` / `run_on_init` / `visible` / `hidden` / `hidden_if`），默认编辑页初载不覆盖已有值。
-  - 新增服务端可信上传上下文 `UploadCtx`、`current_upload_ctx()`、`UploadHandler::new_with_ctx` 及 `FileUpload::upload_context` / `ImageUpload::upload_context`；Fly 新建/编辑页自动注入 `resource` 与 `record_id`。
+- **多端 RPC 与 Vite 插件扩展（`kxed`：`rpc-ts`、`vite`）**。`rpc-ts` 新增多目标传输、本地与混合路由及子应用受限通道；`vite-plugin` 新增多端配置、SSR Watch 与离线校验、热更包构建及发布前安全检查。
 
-- **`seaorm::audit` 补充 `DateTimeUtc` 微秒截断与 RFC 3339 / Unix 互转（`kxed-plugins`、`kxed`：`seaorm`）**。`kxed::audit`（`kxed_plugins::seaorm::audit`）新增 `truncate_micros`、`from_unix_secs`、`from_unix_micros`、`to_unix_secs`、`to_unix_micros`、`from_system_time`、`to_system_time`、`parse_rfc3339`、`parse_rfc3339_lenient` 与 `format_rfc3339_utc`，底层复用 `kxed::utils::time` 原语，统一 `DATETIME(6)` 精度与 UTC `Z` 格式化。
+- **`rpc-ts` 的 `wsTransport` 新增握手超时、流首帧超时、订阅重连状态与 `dispose()` 零发送守卫（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。
+  - `WsOptions` 新增 `connectTimeoutMs`、`streamFirstFrameTimeoutMs` 与 `onSubscriptionState`（沿用既有 `onClose` 不重复加断连回调），导出 `WS_CONNECT_TIMEOUT`、`WS_FIRST_FRAME_TIMEOUT`、`WsSubscriptionState` 与 `WsSubscriptionStateEvent`。
+  - 单个订阅首帧超时仅取消该路 `corr`、不关闭其他订阅共用的底层连接，所有上行帧统一经 `sendFrame` 守卫保证 `dispose()` 后发送计数为 0，`autoTransport` 在握手超时时亦可回落 HTTP。
+  - 同步重打包 `crates/runtime/assets/procedure/client.js` 并刷新 `rpc-ts` Golden 与 `examples/web-spa/web/src/kxed-rpc.ts`。
 
-- **Cron `.heartbeat()` 完整化与受管结构化周期心跳（`kxed-core`、`kxed-runtime`、`kxed`）**。
-  - Cron `.heartbeat(slug)` 成功终态日志自动附带 `service` 字段（取 `AppConfig::effective_slug`，未配置时回退 `"kxed"`）；`TaskCtx` 新增 `suppress_heartbeat()` / `is_heartbeat_suppressed()`，允许批处理任务在部分失败但返回 `Ok` 时抑制本次心跳输出（每次重试 attempt 自动重置）。
-  - `kxed::plugin`（`kxed_core::plugin`）新增结构化心跳原语 `emit_heartbeat`、`emit_app_heartbeat`、`resolve_heartbeat_service`、`HEARTBEAT_LOG_TARGET` 与受管周期循环 `HeartbeatLoop` / `HeartbeatOutcome::{Healthy, Suppress}`，自动绑定 `PluginStopToken` 停机与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 计数。
+- **`rpc-ts` 的 `wsTransport` 订阅新增首条数据总预算与无 `seq` 流显式策略（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。
+  - 新增单次从开始连接（握手前）到收到首条 `item` 数据的总预算（`WsOptions.streamFirstItemBudgetMs` 与 `CallOptions.firstItemBudgetMs`，超时码 `WS_FIRST_ITEM_TIMEOUT`），可与 `connectTimeoutMs` / `streamFirstFrameTimeoutMs` 同时生效。
+  - 新增无 `seq` 流显式策略 `WsUnsequencedStreamPolicy`（`WsOptions.unsequencedStream` 与 `CallOptions.unsequenced`，覆盖 `onTimeout`、`onDone`、`onRecoverableError`、`isRecoverableError`、`resubscribeDelayMs` 与 `maxResubscribeAttempts`，新增 `WS_STREAM_CLOSED`），单条订阅超时仅取消自身且绝不关闭共享连接或重发 mutation。
+  - 同步重打包 `crates/runtime/assets/procedure/client.js` 并刷新 `rpc-ts` Golden 与 `examples/web-spa/web/src/kxed-rpc.ts`。
 
-- **全框架插件自报 trace SPI 与嵌入式页面调试条（`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`、`kxed`：`debug-bar`）**。
-  - 在 `kxed-core::debug_trace`（重导出为 `kxed::debug_trace`）新增插件自报采集接口 `TraceContributor`、`TraceRegistry`、`TracePanelDescriptor`、`TraceEntry`、`DebugTraceSession` 与统一脱敏管线 `redact`，并通过 `PluginBuild::register_trace_contributor` / `PluginRun::register_trace_contributor` 解耦各插件面板声明与上报，关闭态经原子快速路径零分配跳过。
-  - 新增 `DebugBarPlugin`（`[debug_bar]` 配置节、`DebugTracingLayer`、按查看者隔离的内存环形缓冲 `DebugStore`、fail-closed 权限与签名 `HttpOnly` Cookie 激活、`/_debug/*` 端点、Shadow DOM 零内联脚本前端与 `en`/`hi`/`zh-CN` 三语文案），前端支持声明式积木渲染与 `window.KxedDebug.registerPanel` 插件自定义渲染器扩展。
-  - `SeaOrmPlugin` 与 `LivecellPlugin` 率先接入自报面板：SQL 面板支持模板归一化、dev 脱敏参数、慢查询与 N+1 重复聚合预警；Livecell 面板覆盖 `mount`/`event`/`render`/`diff`/`push`/`resource`，通过 `DocumentHook::BodyEnd` 按需注入调试条，并在 `runtime.js`（+143 B）与 WS/SSE 响应中联动 `X-Kxed-Debug-Id` / `debug_trace_id`。
-  - `CachePlugin`、`RedisPlugin`、`SessionPlugin` 与 `AuthPlugin`（Cedar）接入各自自报面板：`cache` 统计命中率与操作耗时；`redis` 覆盖命令与 Lua 脚本执行；`session` 脱敏展示入站 Cookie 名称与长度、出站 `Set-Cookie` 属性、会话存储读写与当前认证 Guard；`cedar` 记录 `inspect` 与 `plan_filter` 裁决、策略命中及同三元组重复裁决预警。
-  - `ProcedurePlugin`、`TaskPlugin`、`MeshPlugin`、`HttpClientPlugin`、`NotifyPlugin`、`DomainEventsPlugin`、`I18nPlugin` 与 `WebSsrPlugin` 接入各自自报面板：`business` 覆盖 Procedure / Task / Mesh 业务调用链路；`http_client` 记录脱敏出站目标、状态码、重试次数与耗时；`outbox` 覆盖通知写入与领域事件入队；`i18n` 记录语言协商来源并预警缺失翻译键；`web_ssr` 记录 SSR 渲染耗时、HTML 体积与降级预警，并经 `SsrDocumentHook::BodyEnd` 携带 `csp_nonce` 自动注入调试条。
+- **CORS 按路径前缀跳过（`kxed`：`security`）**。
+  - `security.cors.exempt_path_prefixes`（默认 `[]`，最多 64 项，按段边界匹配）命中的请求不经过 CORS 层，响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，带内容哈希的静态目录不再被 CDN 按 `Origin` 分裂缓存。
 
-- **TiDB/MySQL 存量库安全 DDL 守卫、`audit::columns` 列注释回调与 SeaORM 分批/限速清理/慢批熔断原语（`kxed-plugins`、`kxed`：`seaorm`）**。
-  - **存量库安全 DDL 守卫（`seaorm::tidb`）**：新增跨方言 `index_exists`、`drop_index_if_exists`、`reject_duplicates`（建唯一键前查非空重复组并返回冲突样例）、`ensure_index`、`ensure_index_with_comment`（按 `information_schema.statistics` 核验列顺序与唯一性、建唯一键前先查重、支持单引号转义的 MySQL/TiDB 索引 `COMMENT` 并建后回查）与 `build_mysql_add_index_ddl`。
-  - **审计列注释回调（`seaorm::audit`）**：新增 `columns_with_comments`、`columns_with_default_comments` 与 `default_audit_column_comment`（MySQL/TiDB 自动附加列注释，SQLite/PostgreSQL 安全忽略）。
-  - **分批读写与慢批熔断守护（`seaorm::batch`）**：新增面向共用 TiDB 保守默认值的 `insert_many_chunked`（默认 200 行）、`query_in_chunks`（默认 500 键）、`prune_in_batches`（`PruneOptions` / `PruneReport`，默认每批 500 行、批间停顿 50ms 并自带守护）与 `BackfillGuard` / `SharedBackfillGuard`（`BackfillGuardConfig` / `BackfillGuardDecision` / `BackfillGuardMetrics`，默认单批 3s 硬熔断、800ms 慢批、60s 窗口 3 批熔断、250ms 软退避）。
+#### 身份、清单、授权和审计
 
-- **CLI 运维协议增强、`ServiceUnitExtras` 模板扩展与长连接路由导出（`kxed-core`、`kxed-cli-ops`、`kxed-plugins`、`kxed`）**。
-  - `drain --resume` 新增可选 `--allow-shutting-down` 标志（默认不传时 HTTP 409 仍以退出码 69 失败以保持兼容；传 `--allow-shutting-down` 时 HTTP 409 返回退出码 0 并在输出记录中标注 `shutting_down = true`、`resumed = false`）。
-  - CLI 新增全局 `--config-dir <DIR>` 与 `--env-file <PATH>` 选项（及 `ConfigLoader::env_file` 与引导环境变量 `KXED_ENV_FILE`，文件不存在时 fail-closed 报错；`setup`/`install`/`service` 保留自身写入 unit 的 `--env-file` 语义不冲突）。
-  - `kxed_cli_ops::unit` 新增 `ServiceUnitExtras`（支持多 `EnvironmentFile`、`LoadCredentialEncrypted`、`ConditionPathExists`、`After`/`Wants`、`Environment`、`ExecStart` 覆写、`StandardOutput`/`StandardError`/`SyslogIdentifier`、`LimitCORE` 等）、`ServiceUnit::render_with_extras` 与 `is_plain_template_path`（允许 `%i` 与可选 `-` 前缀），保持 `ServiceUnit::render` 默认输出不变。
-  - `RouteInfo` 新增 `long_lived` 标记与 `.long_lived()` 构造器（`RouteInfo::ws` 默认 `true`），`MeshPlugin` 实现 `Plugin::routes` 暴露 `/_mesh/v1`，`LivecellPlugin` 将 `{endpoint}/stream` 标为 `long_lived`，`routes --json` 新增 `long_lived_routes` 供反代自动生成长连接配置。
+- **大规模多站点授权清单底座与 Cedar 策略模板作用域解耦（`kxed-plugins`、`kxed`：`auth::engine`、`auth::sync`、`auth::plugin`）**。
+  - **流式清单注册、独立清单存储与确认闭环**：`MESH_METHOD_REGISTER_MANIFEST` 改为基于 `MeshStream` 的分块流式协议（`RegisterManifestOpen` + `wire.rs` 分片，上限 `MAX_MANIFEST_BYTES = 8 MiB`，解除 64 KiB 单帧限制），并在同一方法名上保留旧版单帧 `call` 兼容处理器（新 Hub 可无损接收旧 Spoke 5 字段角色模板并返回旧版回执，新 Spoke 遇旧 Hub 返回 `mesh_method_not_found` 时自动回落单帧兼容 RPC，回退仅覆盖清单注册。两端都支持流式 `pull_delta` 时才可分批切换清单协议）。
+  - Hub 将 `AppAuthzManifest` 从 `kxed_auth_entities` 拆出独立存储于 `StoredManifest`（SQL 表 `kxed_auth_manifests` 在 MySQL / TiDB 使用 `MEDIUMTEXT`，Redis 独立 Hash，内存独立映射），不再混入 `export_delta` 快照广播。
+  - `AppAuthzManifest::digest()` 计算 SHA-256 摘要，Hub 在 `RegisterManifestAck.manifest_digest` 回执确认并提供 `MESH_METHOD_MANIFEST_STATUS` 查询（`ManifestStatusRequest` / `ManifestStatusResponse`）。
+  - Spoke 新增 `manifest_status()`（`SpokeManifestStatus`）、`query_hub_manifest_status_via_mesh()`、连续失败 `warn` 升级与可选 `[auth.sync] require_manifest_registered` 就绪门控（默认 `false`，显式开启后清单未注册完成前保持插件 `not_ready`）。
+  - **职责模板与站点作用域解耦（Cedar Policy Template + Template-Linked Policies）**：`RoleTemplateManifest` 新增可选 `scope_type` 与 `policy_template`。
+  - `EntityStore`、`StoreDelta` 与 `AuthzDeltaSnapshot` 在 Memory / SQL（`kxed_auth_policy_templates`、`kxed_auth_template_links`） / Redis 三大后端原生支持 `StoredPolicyTemplate`（含按 `app_slug` 多应用隔离）与 `StoredTemplateLink` 的增删、级联撤销与全量/增量同步。
+  - `AppRoleManifestMaterializer` 自动物化声明的 Cedar 策略模板并记录角色作用域元数据。
+  - `CedarAuthorizer` 新增模板与链接严格校验编译（`ValidationMode::Strict`）与 `reload_from_store()`，支持 TPE `plan_filter` 与内存目录批量授权自动折叠单主体多站点链接，撤单站链接走增量同步毫秒级生效。
+
+- **内存目录批量授权与 `FilterPlan` 原生内存求值（`kxed-core`：`auth`；`kxed-plugins`：`auth::engine`；`kxed-livecell`：`Viewer`）**。
+  - `FilterPlan` 新增 `compile()`（`CompiledFilter`）、`matches_with`、`matches_attrs`、`matches_resource`、`filter_resources`、`filter_resource_refs` 与 `eval_batch`，将 `In` 及连续同列 `Or(Eq)` 自动归并为 `HashSet` 实现 $O(N)$ 内存过滤，缺失未受 `has` 保护的属性按 Cedar 语义 fail-closed 判拒。
+  - `Authorizer` 新增 `authorize_batch(&BatchAuthzRequest)`，`CedarAuthorizer` 覆写为单次加载主体闭包 + 自动从 Schema 推导内存属性映射 + 单次 TPE `FilterPlan` 内存求值（仅在资源侧含实体层级等 TPE 不可翻译残差时回退共享闭包的批量求值）。
+  - `AuthHandle`（`ctx.auth()`）新增 `filter_resources`、`filter_resource_refs`、`authorize_batch`。
+  - `Viewer` 新增 `authorize_batch`、`authorize_batch_with_mappings`、`filter_items`、`filter_resources` 与 `filter_resource_refs`。
+
+- **Hub 换实例后 Spoke 清单自动幂等重注册（`kxed-plugins`：`auth::sync`、`auth::plugin`）**。
+  - `RegisterManifestAck` 补充 `authority_id` 字段，`AuthSyncSpoke` 改为按 Hub 权威实例标识跟踪清单注册状态（新增 `is_manifest_registered`、`registered_authority_id`、`mark_manifest_registered`、`ensure_manifest_registered_via_mesh`），移除 `spawn_sync_reconcile` 中常驻 `true` 的 `registered` 局部变量。
+  - 检测到 Hub `authority_id` 切换时自动使旧注册失效并并发幂等地向新 Hub 重注册清单、拉回新物化增量（周期对账、失效广播与业务侧 `sync_once_via_mesh` 均可触发恢复），解决换空 Hub 库不重启 Spoke 时 Hub 丢失角色与资源清单的问题。
+
+- **OAuth 2.1 授权服务器、OIDC 身份提供方与受保护资源**（`auth-oauth-provider`）。注册 `OAuthProviderPlugin` 后通过 `oauth_provider.enabled` 启用。配置、协议端点与验证方法见[服务端手册](crates/plugins/docs/OAUTH-PROVIDER.md)。
+  - 授权码流程要求 PKCE S256。支持刷新令牌轮换、重放检测、RFC 8628 设备码、用户信息、内省与撤销。资源端由 `OAuthResourceLayer`、`OAuthResourceVerifier` 和 `OAuthBearer` 验证访问令牌。
+  - OIDC Discovery 和 JWKS 支持 RS256、ES256 和双 `kid` 轮换。`SigningKeyConfig` 可读取 PEM、秘密文件或 `private_key_pem_b64`。ID Token 包含适用的 `at_hash`、`nonce`、`sid`、`acr`、`amr`、`tid`。`AuthSessionInfo` 与 `LoginOptions` 记录实际认证方式。
+  - 静态客户端可从 `StaticClientConfig.client_secret_env` 读取密钥。动态客户端支持 `Confidential`、`Public`、`Device`，用 `CreateClientInput`、`UpdateClientInput` 登记信息。`StoredClientSecret` 仅持久化密钥摘要，支持轮换宽限、提前吊销与 `last_used_at`。
+  - `OAuthProviderService` 支持创建、修改、停用、删除和重载客户端，轮换或吊销单个密钥，撤销指定主体或全体的授权。停用会影响授权、同意、换码、用户信息、内省和资源端验签。界面可通过 `OAuthPageRenderer` 定制。
+  - `FlySsoConfig::with_session_revoked_hook` 可联动单会话退出。参照[登出与撤销](crates/plugins/docs/OAUTH-PROVIDER.md#登出与撤销)区分本地退出、后端通知和跨节点重试。
+  - 内置 `MemoryOAuthProviderStore`、`SqlOAuthProviderStore`（6 张标准审计列物理表、幂等增量列/索引演进与 SeaORM 迁移）与 `RedisOAuthProviderStore`（Cluster hash tag + CAS Lua 脚本），并附带最小可运行示例 `examples/oauth-provider`。
+
+- **OAuth 身份存储多域 `scope`、外部事务协作与 `AppCtxAuth::oauth_store()`（`kxed-plugins`：`auth-oauth`）**。
+  - `OAuthIdentityStore` 新增带默认实现的 `find_by_external_in_scope` / `list_by_subject_in_scope` / `link_in_scope` / `unlink_in_scope`，`SqlOAuthIdentityStore` 与 `MemoryOAuthIdentityStore` 支持 `.with_scope(...)` / `.scoped(...)`（默认 `""` 保持单域兼容）。
+  - SQL 表新增 `scope VARCHAR(128) NOT NULL DEFAULT ''` 列与唯一索引 `(scope, provider, external_sub)`、索引 `(scope, subject)`，支持存量旧表自动升级与幂等 SeaORM 迁移。
+  - `SqlOAuthIdentityStore` 新增接受外部 `&impl ConnectionTrait` 的 `link_in_tx` / `unlink_in_tx`（及 `*_with_scope` 与事务内只读查询）。
+  - `AppCtxAuth` 新增 `oauth_store()` 便捷入口。
+
+- **OAuth 补全 Apple / Facebook 预设与 Telegram Mini App `initData` 验签（`kxed-plugins`：`auth-oauth`）**。
+  - 新增 `OAuthProviderConfig::apple` 与 `AppleClientSecretConfig`（支持从 `.p8` P-256 私钥自动签发 ES256 `client_secret` JWT，兼容省略公钥的 Apple PKCS#8 v1）、`generate_apple_client_secret` / `parse_apple_form_post_user`。
+  - `OidcClaims` 兼容字符串 `"true"` 形式的 `email_verified` 并新增 `is_private_email()`。
+  - 新增 `OAuthProviderConfig::facebook`（兼容 Graph API `/me` 嵌套 `picture.data.url` 与 Facebook Limited Login OIDC）。
+  - 新增 Telegram Mini App `initData`（`HMAC-SHA256("WebAppData", bot_token)`）验签函数 `verify_telegram_mini_app_init_data` 与 `verify_telegram_mini_app_data`。
+
+- **OAuth 按次回调校验与内置防重放状态存储（`kxed-plugins`：`auth-oauth`）**。
+  - `OAuthAuthorizationOptions` 新增 `redirect_uri`（`.with_redirect_uri(...)`），`OAuthProviderConfig` 新增 `allowed_redirect_origins` / `allowed_redirect_paths` 白名单，回调 URI 严格拒绝 `userinfo`、`query`、`fragment` 与路径遍历。
+  - `OAuthClient` 新增 `validate_redirect_uri` 与 `exchange_code_with_redirect_uri`（保留 4 参数 `exchange_code` 兼容）。
+  - 新增基于 `Cache` 的 `CacheOAuthStateStore`（`OAuthStateStore` / `OAuthStoredState`），以 `insert_with_ttl` + 原子 `compare_and_swap` 置 `USED` 墓碑防并发重放并透传可选 JSON 业务上下文。
+
+- **无状态 SSO 测试**。
+  - 启用 `testing` 和 `livecell-fly` 后，`TestApp::acting_as_sso(&claims)` 可按用户、租户和成员角色签发测试 Cookie。
+  - 应用照常验签并检查吊销状态。启用 Mesh 且没有 Hub 时，测试环境须把 `fly.accounts.sso.revocation.mode` 设为 `off`。
+
+- **SSO 租户成员角色**。新增 `Viewer::roles()` 和 `Viewer::with_roles`。无状态子站的页面、POST、上传、导出和 `RequestViewer` 可读取总台签发的当前租户成员角色（最多一个）。应用岗位需另查授权数据。有状态会话的 `roles()` 返回 `None`。
+
+- **审计日志闭环与 `Viewer` 岗位元信息（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
+  - `seaorm::audit` 新增 `record_with_subject` / `record_with_subject_to` 写入 `subject_id`（保留 `record` / `record_with` 兼容）。
+  - `AuditLogQuery` 新增 `exclude_subjects`、`request_id` 与跨方言（SQLite/MySQL/TiDB/PostgreSQL）JSON 下推过滤 `payload_filters`（`AuditPayloadFilter`）。
+  - `AuditLogPresenter` 新增 `with_actor_resolver`（支持 `stateless_spoke` 模式按页批量解析操作者姓名并保留原始 tooltip）、`action_label_for` / `action_labels_for` / `with_action_label_resolver` / `action_display_for`（按 `(entity, action)` 解析动作文案），以及 `with_extra_column`（`AuditLogExtraColumn` / `AuditExtraColumnKind` 从 `changes` 抽文本或徽章列）。
+  - `AuditLogResource` 新增 `with_presenter` 与 `request_id` 筛选（补 `zh-CN`/`en`/`hi` 三语文案）。
+  - `Viewer` 新增 `app_roles` / `with_app_roles` 与 `groups` / `with_groups`，Livecell 全部异步请求入口自动从 `EntityStore` 展开 `AppRole`/`Role` 与经 `Group` 继承的岗位（过滤过期边），无 `EntityStore` 时回退解析 `claims.roles` 中的 `AppRole`。
+  - 新增执行闸门提交拒绝钩子 `SubmitRejection`、`SubmitRejectionKind`（`Denied` / `Validation` / `VersionConflict`）、`SubmitRejectionHook`、`ResourceContract::on_submit_rejected` 与 `register_submit_rejection_hook`，覆盖权限闸门、表单声明式校验拦截与编辑页版本冲突，渲染期权限预检绝不触发。
+
+- **Fly 审计操作者类型配置与按页批量鉴权（`kxed-livecell`、`kxed-plugins`：`livecell-fly`）**。
+  - `FlyRecordAudit` 新增 `with_actor_type`、`with_actor_type_resolver`、`actor_type` 与 `actor`（默认仍沿用 `viewer.guard()`）。
+  - `FlyAccountPlugin`、`FlyDatabaseAccountPlugin`、`FlyStatelessSpokePlugin` 与 `FlyAccounts` 新增 `with_audit_actor_type`（及 `FlyAccounts::audit_actor_type` / `record_audit`），同步驱动 `LivecellPlugin` 注入的 `FlyRecordAudit` 与内置 `kind = "denied"` 越权拒绝审计行使用统一操作者类型。
+  - `ResourceContract` 新增带默认实现的 `authorize_batch(&self, viewer, ids)`，导出管线与列表页翻页均按页调用 `authorize_batch` 并执行返回长度 fail-closed 校验，消除导出万行数据的逐行 N+1 鉴权查询。
+
+- **Fly 越权提交写入操作日志（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly-seaorm`）**。
+  - 资源的删除、保存、新建、行内编辑、恢复、转移和自定义动作在提交时被授权拒绝，或直接打开无权查看的记录页时，写一行 `kind = denied`，记下资源、操作、记录标识、租户和真实操作者。
+  - 渲染时的权限探测、表单校验失败和版本冲突不记。同一操作者对同一资源同一操作 60 秒内只写一行，其余次数记在下一行的 `suppressed`。
+  - 操作审计日志页新增该类型。详见 [越权提交留痕](crates/livecell/docs/FLY.md#越权提交留痕)。
+
+- **审计日志筛选**。Fly 支持按 `subject_id` 精确匹配和按 `created_at` 日期范围过滤。日期按查看者时区换算为 UTC 半开区间。
+  - `AuditLogFilter` 增加 `subject_id`、`created_from`、`created_to`。时间字段为 RFC 3339 UTC 字符串。`AuditLogQuery` 增加后两个字段，类型为 `Option<DateTimeUtc>`。
+  - 初始化时补齐新字段或使用 `..Default::default()`。自定义 `AuditLogSource` 和 `AuditLogStore` 需要应用新筛选条件。
+
+#### 事件、投递与后台调度
 
 - **DomainEvents 只读历史对账查询 API、在线历史索引迁移与重试退避覆写（`kxed-plugins`、`kxed`：`domain-events`）**。
   - 新增 `HistoryCursor`、`OutboxHistoryQuery`、`OutboxHistoryPage`、`MAX_HISTORY_QUERY_LIMIT` 与 `DomainEvents::query_history` / `DomainEventStore::query_outbox_history`，支持按 `event_name`、状态集合、`include_dead_letter`、`[from_occurred_at_ms, to_occurred_at_ms)` 半开时间窗口、`entity_key_prefixes`（自动转义通配符防误匹配）及 `(occurred_at_ms, id)` 游标只读分页拉取历史事件。
   - 新增在线增量索引迁移 `m20261216_000001_kxed_domain_events_history_index`（自定义表名为 `m20261216_000001_<outbox>_history_index`），为存量 Outbox 表幂等补齐 `(status, event_name, occurred_at_ms, id)` 与 `(event_name, occurred_at_ms, id)` 索引（TiDB 原生在线加索引不锁表）。
-  - `DomainEventsPlugin` 新增 `with_max_attempts`、`with_backoff`、`with_max_backoff`、`with_retry_policy`（仅覆写重试参数不覆盖 TOML 其他配置）；`DomainEvents` 新增 `max_attempts()` 与 `config()` 只读读取，并补充 `max_backoff > 0` 与 `base_backoff <= max_backoff` 配置校验。
-
-- **时间工具增强：IANA 业务日切分、RFC 9110 HTTP-date 与微秒级 RFC 3339 互转（`kxed-utils`）**。`kxed::utils::time` 新增 `BusinessDay`（基于 IANA 时区的日期串/紧凑日期码/夏令时安全起止区间/同日判定，非法时区返回 `TimeError::InvalidTimeZone`）、`format_http_date` / `format_http_date_unix_secs` / `parse_http_date`（复用 `httpdate`），以及 `now_unix_micros_i64`、`truncate_micros`、`system_time_{to,from}_unix_{secs,micros}`、严格 `parse_rfc3339`、`format_rfc3339_utc` 与 `format_rfc3339_utc_secs`。
-
-- **`SeaOrmStore` 自定义筛选、分页批量富化与 SQL `LIKE` 转义辅助（`kxed-livecell`：`fly-seaorm`、`sdui`）**。
-  - `SeaOrmStore` 新增 `with_custom_filter` / `with_custom_filter_for` 将虚拟或计算态筛选键映射为任意 `sea_orm::Condition`（支持与 `with_strict_indexed_filters` 组合），新增 `with_page_enricher` 与 `paginate_query_async` 支持分页后按当前页批量异步关联富化（空页自动跳过并保留分页元数据）。
-  - `Record` 新增 `value_mut`，`RecordPage` 新增 `map_records` 与 `try_map_records_async`（自动保留 `total`/`has_more`/`summaries`/`groups`/`cursors`）；`fly::seaorm` 公开导出 `escape_like`、`like_prefix_pattern` 与 `like_contains_pattern`。
+  - `DomainEventsPlugin` 新增 `with_max_attempts`、`with_backoff`、`with_max_backoff`、`with_retry_policy`（仅覆写重试参数不覆盖 TOML 其他配置）。
+  - `DomainEvents` 新增 `max_attempts()` 与 `config()` 只读读取，并补充 `max_backoff > 0` 与 `base_backoff <= max_backoff` 配置校验。
 
 - **DomainEvents 订阅回调支持 `AppCtx` 注入与 SeaORM 迁移诊断/共用元表过滤（`kxed-plugins`、`kxed`：`domain-events`、`seaorm-migration`）**。
   - **DomainEvents `AppCtx` 注入**：`DomainEventsPlugin` 与 `SubscriptionRegistry` 新增 `with_subscribe_ctx` / `with_subscribe_versioned_ctx`（及 `domain-events-sql` 下的 `with_subscribe_in_tx_ctx` / `with_subscribe_versioned_in_tx_ctx`），`DomainEventDispatcher` 新增 `.with_app_ctx(AppCtx)` 并由插件启动时自动绑定，业务订阅回调可直接从 `AppCtx` 读取数据库连接或其他插件状态，无需手写 `OnceLock` 桥接。
-  - **SeaORM 迁移错误诊断与共用元表插件过滤**：迁移失败日志（`CombinedMigrator`、`SerializedMigration::apply`、`migrate` 命令与启动迁移）保留具体迁移名、方向与脱敏后的 `SqlxError::Database` 原始错误码与消息（避免 TiDB 仅显示 `HY000` 并脱敏 URL 凭据）；`SeaOrmPlugin` 托管已注册插件迁移名集合并新增 `SeaOrmMigrations::{plugin_migration_names, pending, app_status}` 及 `load_app_migration_models`、`app_pending_migrations`、`registered_plugin_migrations`、`is_registered_plugin_migration`，使共用迁移元表的业务 `Migrator` 与 `without_plugin_migrations()` 自动忽略带自定义前缀的官方插件迁移。
+  - **SeaORM 迁移错误诊断与共用元表插件过滤**：迁移失败日志（`CombinedMigrator`、`SerializedMigration::apply`、`migrate` 命令与启动迁移）保留具体迁移名、方向与脱敏后的 `SqlxError::Database` 原始错误码与消息（避免 TiDB 仅显示 `HY000` 并脱敏 URL 凭据）。
+  - `SeaOrmPlugin` 托管已注册插件迁移名集合并新增 `SeaOrmMigrations::{plugin_migration_names, pending, app_status}` 及 `load_app_migration_models`、`app_pending_migrations`、`registered_plugin_migrations`、`is_registered_plugin_migration`，使共用迁移元表的业务 `Migrator` 与 `without_plugin_migrations()` 自动忽略带自定义前缀的官方插件迁移。
 
-- **`utils-crypto` 主包透出、流式 SHA-256、有界流式解压与 `AppKeyRing` 一体化轮换加解密（`kxed-utils`、`kxed-core`、`kxed`）**。
-  - `kxed` 主包新增 `utils-crypto` feature（透出 `kxed::utils::crypto`）；`kxed_utils::crypto` 新增流式 `Sha256Hasher`（支持分块 `update`、`io::Write`、`finalize` / `finalize_hex` / `finalize_reset`）。
-  - `kxed_utils::codec` 新增基于 `flate2` 的防 zip-bomb 有界流式解压 `gunzip_bounded` 与 `inflate_bounded`（错误类型 `CompressionError`，拒绝超限、损坏与尾部多余字节）。
-  - `AppKeyRing` 新增 `encrypt_secret` / `encrypt_secret_with_aad`、`encrypt_secret_once` / `encrypt_secret_once_with_aad`（拒绝已带 `kxed:v1:` 前缀的输入防二次加密）、`decrypt_secret` / `decrypt_secret_with_aad`（自动遍历主备密钥轮换）与 `decrypt_secret_or_plaintext` / `decrypt_secret_or_plaintext_with_aad`（兼容历史明文），并公开 `is_encrypted_secret`。
+- **`Outbox` 跨进程唤醒与受管 Worker 模板、`Webhook` 分道保序/动态密钥/实时授权与通用 `Uncertain` 终态（`kxed-plugins`、`kxed`：`outbox`、`webhook`、`notify`）**。
+  - `outbox` 新增跨进程 Redis Pub/Sub 唤醒器 `RedisWakeupBus` / `RedisWakeupSubscriber`（`redis` feature，独立克隆连接、断线自动重订阅补扫、故障自动降级轮询）与受管周期/唤醒循环模板 `run_managed_worker_loop` / `ManagedWorkerConfig`（自动接入 `PluginStopToken` 与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 追踪）。
+  - 将不可盲目重试的 `Uncertain` 终态上提为通用原语：`outbox` 新增 `DeliveryDisposition` 与 `format_uncertain_reason`，`notify::ChannelOutcome` 新增 `Uncertain`，`webhook::WebhookTransportError` 新增 `uncertain(...)`。
+  - 三者遇 `Uncertain` 一律严禁自动重试、直接转人工核对死信。
+  - `webhook` 支持按 `partition_key` 分道保序并发（前驱重试/暂缓时阻塞本道后续并经 `WebhookOutboxStore::release_claimed` 归还租约，异道照常并发；SQL 自动兼容补列 `partition_key`）、动态签名解析 `WebhookSignerResolver` 与投递前实时授权检查 `WebhookDeliveryAuthorizer`（`WebhookAuthDecision::{Allow, Revoked, Defer}`）。
 
-- **Fly 审计操作者类型配置与按页批量鉴权（`kxed-livecell`、`kxed-plugins`：`livecell-fly`）**。
-  - `FlyRecordAudit` 新增 `with_actor_type`、`with_actor_type_resolver`、`actor_type` 与 `actor`（默认仍沿用 `viewer.guard()`）；`FlyAccountPlugin`、`FlyDatabaseAccountPlugin`、`FlyStatelessSpokePlugin` 与 `FlyAccounts` 新增 `with_audit_actor_type`（及 `FlyAccounts::audit_actor_type` / `record_audit`），同步驱动 `LivecellPlugin` 注入的 `FlyRecordAudit` 与内置 `kind = "denied"` 越权拒绝审计行使用统一操作者类型。
-  - `ResourceContract` 新增带默认实现的 `authorize_batch(&self, viewer, ids)`，导出管线与列表页翻页均按页调用 `authorize_batch` 并执行返回长度 fail-closed 校验，消除导出万行数据的逐行 N+1 鉴权查询。
+- **入站 Webhook 验签/去重原语与 `JsonRpcPlugin` 灵活模式（`kxed-plugins`、`kxed`：`webhook`、`rpc-jsonrpc`）**。
+  - `webhook::inbound` 新增入站验签与幂等去重原语：`InboundAuthMode::{SecretHeader, Hmac}`、`InboundWebhookCredential`（支持 `allowed_hosts` 白名单与 `Debug` 脱敏）、`InboundWebhookSecretResolver`、`InboundWebhookVerifier`、`verify_inbound_webhook` / `verify_inbound_webhook_at`、`is_constant_time_eq`、`InboundWebhookError`、`InboundDedupeStore`、`MemoryInboundDedupeStore`，以及 `webhook-sql` 下的 `SqlInboundDedupeStore`、`claim_inbound_dedupe_in_tx` 与 `inbound_dedupe_migrations`。
+  - `JsonRpcPlugin` 新增灵活模式开关与钩子：`with_batch_enabled`、`with_notifications_enabled`、`with_require_object_params`、`with_authenticator`（`JsonRpcAuthenticator` / `JsonRpcCaller` / `JsonRpcAuthFailure::{HttpResponse, RpcError}`）、`with_dispatcher`（`JsonRpcDispatcher` / `JsonRpcCallCtx` / `JsonRpcDispatchResult`）与 `with_method_handler`，默认行为保持不变。
 
-- **通用厂商无关 SMS 底座与 Outbox 桥接（`kxed-plugins`、`kxed`：`notify`）**。新增 `SmsProvider` trait（`SmsSendFuture`、`SmsMessage`、三态 `SmsOutcome::{Accepted, Rejected, Uncertain}`、`SmsReceipt` 与 `SmsError`）与 `SmsChannel<P>` 桥接层：同步 OTP 场景直调 `SmsProvider::send` / `SmsChannel::send`，异步通知经 `SmsChannel<P>` 接入 `NotifyPlugin` Outbox（自动注入 `notify-<outbox_id>` 幂等键）；`SmsOutcome::Uncertain` 与 `SmsError::Uncertain` 固定按 `FailureClass::Settled` 移入死信并支持 `on_uncertain` 回调，严禁触发 Retry 导致重复发短信。
+- **`BatchIngest` 本地 `DiskSpool` 后端、`BatchOutcome::Partial` 按条回执与 Live/Backfill 双速切换（`kxed-plugins`、`kxed`：`batch-ingest`）**。
+  - 新增 `BatchOutcome::{AllAccepted, Partial}` 与 `BatchItemOutcome::{Accepted, Retryable, Rejected}`，并在 `BatchSink` 新增默认方法 `flush_with_outcome`（不破坏既有 `BatchSink::flush` 实现）。
+  - `FlushEngine` 支持按条确认已成功条目、仅重试可重试条目并将拒收条目送入死信。
+  - 新增 `BatchIngestBackendKind::DiskSpool`、`DiskSpoolPipeline`、`DiskSpoolOptions`、`DiskSpoolMode::{Jsonl, Sqlite}`、`DiskSpoolRecord`、`DiskSpoolMetricsSnapshot`、`BatchDeliveryMode::{Live, Backfill}`、`JsonlDiskSpool`、`JsonlRecoveryReport` 与（`seaorm-sqlite` 下）`SqliteDiskSpool`，支持 5ms group-commit fsync、段文件轮换与销账清理、重启恢复跳过损坏行及按积压水位自动切换 Live/Backfill 投递速率。
+
+- **磁盘缓冲支持 JSONL 和 SQLite WAL**。按[批量写入说明](crates/plugins/docs/BATCH-INGEST.md)给管道提供持久目录与编解码器。磁盘追加不受内存水位或请求截止时间约束，重试时下游仍要去重。
+
+- **分布式固定槽位公平分片租约池（`kxed-plugins`、`kxed`：`redis`）**。
+  - 在 `kxed::plugins::redis` 新增 `SlotLeasePool`、`SlotLeaseOptions`、`SlotLease`、`SlotLeaseReleaseReason`、`SlotPoolHeartbeat`、`SlotLeaseError`、`SlotLeaseStore`、`SlotLeaseFuture`、`MemorySlotLeaseStore` 与 `RedisSlotLeaseStore`。
+  - 支持固定 `0..slot_count` 槽位 `ceil(N / alive)` 公平上限、单调递增 `epoch` 护栏、本地 `local_deadline < lease_duration` 提前主动断连防双活、超额仅让出最高槽位重平衡及死节点互斥接管。
+
+- **缓存提供互斥与冷却去重**。用 [`Cache::try_lock` 和 `run_exclusive`](crates/plugins/docs/CACHE.md)在锁有效期内限制并发。若只需暂时抑制重复触发，用 `CooldownDeduper` 或 `Cache::try_cooldown`。作用范围取决于 Local、Redis 或 SQL 后端。
+
+- **Cron `.heartbeat()` 完整化与受管结构化周期心跳（`kxed-core`、`kxed-runtime`、`kxed`）**。
+  - Cron `.heartbeat(slug)` 成功终态日志自动附带 `service` 字段（取 `AppConfig::effective_slug`，未配置时回退 `"kxed"`）。
+  - `TaskCtx` 新增 `suppress_heartbeat()` / `is_heartbeat_suppressed()`，允许批处理任务在部分失败但返回 `Ok` 时抑制本次心跳输出（每次重试 attempt 自动重置）。
+  - `kxed::plugin`（`kxed_core::plugin`）新增结构化心跳原语 `emit_heartbeat`、`emit_app_heartbeat`、`resolve_heartbeat_service`、`HEARTBEAT_LOG_TARGET` 与受管周期循环 `HeartbeatLoop` / `HeartbeatOutcome::{Healthy, Suppress}`，自动绑定 `PluginStopToken` 停机与 `BackgroundDrain` 预排空暂停/恢复及 `in_flight` 计数。
+
+- **`Notify::Sms` 协议无关多通道路由、故障切换与可选回执解析（`kxed-plugins`、`kxed`：`notify`）**。
+  - 新增 `SmsRouter`、`SmsAttemptTrace` 与 `SmsDispatchResult`：按 `(region, scene)` -> `(region, "*")` -> `("*", scene)` -> `default_route` 四级优先级选路，支持 `send_routed`/`send_via` 自动故障切换与尝试轨迹记录。
+  - 仅在 `Rejected` 或通道未注册时切备，遇 `Accepted` 与 `Uncertain` 立即短路止损。
+  - 同时为 `SmsRouter` 实现 `SmsProvider`，可直接接入 `SmsChannel::new(router)` Outbox 投递。
+  - 新增可选回执扩展契约 `SmsReceiptResolver`、`SmsCapabilities`、`SmsDeliveryStatus`、`SmsReportOutcome`、`SmsDeliveryReport`、`SmsDeliveryReceipt` 与 `SmsReportFuture`，支持通过 `SmsRouter` 统一查询通道能力、主动查单（`query_report`）与解析推送回执（`parse_receipts`）。
+
+- **通用厂商无关 SMS 底座与 Outbox 桥接（`kxed-plugins`、`kxed`：`notify`）**。
+  - 新增 `SmsProvider` trait（`SmsSendFuture`、`SmsMessage`、三态 `SmsOutcome::{Accepted, Rejected, Uncertain}`、`SmsReceipt` 与 `SmsError`）与 `SmsChannel<P>` 桥接层：同步 OTP 场景直调 `SmsProvider::send` / `SmsChannel::send`，异步通知经 `SmsChannel<P>` 接入 `NotifyPlugin` Outbox（自动注入 `notify-<outbox_id>` 幂等键）。
+  - `SmsOutcome::Uncertain` 与 `SmsError::Uncertain` 固定按 `FailureClass::Settled` 移入死信并支持 `on_uncertain` 回调，严禁触发 Retry 导致重复发短信。
 
 - **通知延迟投递、批量写入、退避抖动、可靠性修复与 Fly 通知运维面板（`kxed-plugins`、`kxed-livecell`、`kxed`：`notify`、`outbox`、`livecell-fly`）**。
-  - **延迟与批量投递**：`Notify` 新增 `.deliver_at(DateTimeUtc)` / `.delay(Duration)`（零 schema 变更直接写入 outbox `lease_until`）；新增 `AppCtxNotify::notify_many` / `NotifyStore::notify_many`（`NotifyMany`）支持分块 multi-row INSERT 原子批量落库。
-  - **可靠性与上下文修复**：`BackoffSchedule` 新增 `.with_jitter(JitterMode)` 与确定性采样方法；修复 `Settle` 按 `(退避分组, 错误原因)` 分组写入，不再覆盖同组其他行的 `last_error`；`WebPushChannel` 与 `FcmChannel` 新增 `on_invalid_subscription_with_delivery` / `on_invalid_token_with_delivery` 传入 `ChannelDelivery`（保留旧回调兼容）；`NotifyStore::migrations_for(tables)` 对非默认表前缀派生唯一迁移名避免同库冲突；清理已不存在的 `notify recipient update` 文案。
+  - **延迟与批量投递**：`Notify` 新增 `.deliver_at(DateTimeUtc)` / `.delay(Duration)`（零 schema 变更直接写入 outbox `lease_until`）。
+  - 新增 `AppCtxNotify::notify_many` / `NotifyStore::notify_many`（`NotifyMany`）支持分块 multi-row INSERT 原子批量落库。
+  - **可靠性与上下文修复**：`BackoffSchedule` 新增 `.with_jitter(JitterMode)` 与确定性采样方法。
+  - 修复 `Settle` 按 `(退避分组, 错误原因)` 分组写入，不再覆盖同组其他行的 `last_error`。
+  - `WebPushChannel` 与 `FcmChannel` 新增 `on_invalid_subscription_with_delivery` / `on_invalid_token_with_delivery` 传入 `ChannelDelivery`（保留旧回调兼容）。
+  - `NotifyStore::migrations_for(tables)` 对非默认表前缀派生唯一迁移名避免同库冲突。
+  - 清理已不存在的 `notify recipient update` 文案。
   - **Fly 通知运维面板**：新增 `NotifyAdmin`、`StoreNotifyAdmin`、`NotifyChannelsResource`、`NotifyDeadLettersResource` 与自动装配的 `FlyNotifyAdminPlugin`，补齐 `zh-CN`/`en`/`hi` 三语 `fly-notify-*` 文案，支持积压统计、死信分页筛选、单条/按通道/批量重放与清理。
 
-- **OAuth 身份存储多域 `scope`、外部事务协作与 `AppCtxAuth::oauth_store()`（`kxed-plugins`：`auth-oauth`）**。`OAuthIdentityStore` 新增带默认实现的 `find_by_external_in_scope` / `list_by_subject_in_scope` / `link_in_scope` / `unlink_in_scope`，`SqlOAuthIdentityStore` 与 `MemoryOAuthIdentityStore` 支持 `.with_scope(...)` / `.scoped(...)`（默认 `""` 保持单域兼容）；SQL 表新增 `scope VARCHAR(128) NOT NULL DEFAULT ''` 列与唯一索引 `(scope, provider, external_sub)`、索引 `(scope, subject)`，支持存量旧表自动升级与幂等 SeaORM 迁移；`SqlOAuthIdentityStore` 新增接受外部 `&impl ConnectionTrait` 的 `link_in_tx` / `unlink_in_tx`（及 `*_with_scope` 与事务内只读查询）；`AppCtxAuth` 新增 `oauth_store()` 便捷入口。
-
-- **`@kxed/vite-plugin` 构建期 PWA 预缓存清单生成与 SW 注入（`kxed-plugins`：`vite`）**。Web 生产构建启用 `pwa.enabled` 时默认扫描构建产物生成 `precache-manifest.json`（含内容哈希 `version` 与 `entries`），并向自定义 `sw.js` 替换占位符或幂等前置注入 `self.__KXED_PRECACHE_MANIFEST`；支持通过 `pwa.precache` 定制 `manifestFile`、`injectSw`、`injectionPoint` 与 `exclude`，原生壳目标自动跳过。
-
-- **PWA Manifest 完整字段与 `@kxed/solid` PWA 三件套 Hook（`kxed-web-site`、`@kxed/solid`）**。
-  - `WebManifest` 补齐 `id`、`description`、`orientation`、`categories`、`shortcuts`（`ManifestShortcut`）、`screenshots`（`ManifestScreenshot`）、`prefer_related_applications`、`related_applications`（`ManifestRelatedApplication`），并默认下发 `Cache-Control: no-cache`。
-  - `@kxed/solid`：`useAppUpdate` 自动监听 Service Worker 的 `updatefound` 与 `installing.statechange`（进入 `installed` 且存在 `controller` 时自动置 `sw-waiting`）并支持切前台与定时触发 `reg.update()`；`UpdateBanner` 补齐 `downloading`、`error`、`storeUrl` 与 `messages` i18n 文案注入；`PlatformInfo` 与 `PlatformAdapter` 补齐 `os`、`displayMode`（含 `minimal-ui`、`window-controls-overlay`、TWA）及动态 `matchMedia` 监听；新增 `usePwaInstall()` 与 `useWebPush(vapidPublicKey)`（输出扁平 `{ endpoint, p256dh, auth }` 对齐后端 `WebPushSubscription`）。
-
-- **OAuth 补全 Apple / Facebook 预设与 Telegram Mini App `initData` 验签（`kxed-plugins`：`auth-oauth`）**。新增 `OAuthProviderConfig::apple` 与 `AppleClientSecretConfig`（支持从 `.p8` P-256 私钥自动签发 ES256 `client_secret` JWT，兼容省略公钥的 Apple PKCS#8 v1）、`generate_apple_client_secret` / `parse_apple_form_post_user`；`OidcClaims` 兼容字符串 `"true"` 形式的 `email_verified` 并新增 `is_private_email()`；新增 `OAuthProviderConfig::facebook`（兼容 Graph API `/me` 嵌套 `picture.data.url` 与 Facebook Limited Login OIDC）；新增 Telegram Mini App `initData`（`HMAC-SHA256("WebAppData", bot_token)`）验签函数 `verify_telegram_mini_app_init_data` 与 `verify_telegram_mini_app_data`。
-
-- **PWA 静态资产 CORS 豁免、`ETag`/304、动态 `RequestOrigin`、未渲染路由钩子与自动 CSP Nonce（`kxed-plugins`：`security`、`web-ssr`）**。
-  - `security.cors.exempt_paths` 支持精确单文件绕过 CORS（不注入 `Vary: Origin`）；注册 `WebSsrPlugin` 时自动向 `SecurityPlugin` 声明静态子目录与 `/sw.js`、`/manifest.webmanifest` 等根静态文件豁免，根治 PWA 断网冷启动因 `Vary: Origin` 导致的缓存失效。
-  - `web_ssr` 静态文件服务补齐强 `ETag` 与 `If-None-Match` 304 协商，并收紧内容哈希识别规则，避免将 `/assets/icon-192.png` 等普通连字符资源误标为 `immutable`。
-  - `WebSsrPlugin` 优先从请求 `RequestOrigin` 解析动态 origin（保留配置 `origin` 作兜底），同步用于渲染上下文与同源重定向校验；新增 `SsrDocumentHook::apply_to_unrendered` 与 `WebSsrPlugin::with_unrendered_document_hook` 支持在 `unrendered_routes` 及降级壳页执行钩子；新增 `web_ssr.csp_nonce_header` / `web_ssr.csp_policy`（及 `.with_csp_nonce_header` / `.with_csp_policy`）自动将每请求 `csp_nonce` 注入 HTTP `Content-Security-Policy` 响应头并自动继承 `SecurityPlugin` 生效策略。
-
 - **通知推送底座增强：Declarative Web Push（8030）、FCM 多目标与动态凭据路由（`kxed-plugins`、`kxed`：`notify-webpush`、`notify-fcm`）**。
-  - **Web Push**：`WebPushMessage` 新增可选 `content_type`（默认 `application/octet-stream`）、`credential_key` 与 `.declarative(DeclarativeWebPushNotification)` 构造器（自动设置 `Content-Type: application/notification+json` 并输出 `{"web_push": 8030, "notification": ...}`）；新增面向 Service Worker 的 `WebPushNotification` / `WebPushNotificationAction` 构建器。
+  - **Web Push**：`WebPushMessage` 新增可选 `content_type`（默认 `application/octet-stream`）、`credential_key` 与 `.declarative(DeclarativeWebPushNotification)` 构造器（自动设置 `Content-Type: application/notification+json` 并输出 `{"web_push": 8030, "notification": ...}`）。
+  - 新增面向 Service Worker 的 `WebPushNotification` / `WebPushNotificationAction` 构建器。
   - **FCM**：目标抽象为 `FcmTarget::{Token, Topic, Condition}`（保持既有 `{"token": "..."}` JSON 扁平反序列化兼容），`FcmMessage` 新增 `to_topic`/`to_condition`/`with_target`、`image`、`fcm_options`/`analytics_label`、`validate_only` 与 `credential_key`。
   - **同步发送与动态凭据**：`WebPushChannel` 与 `FcmChannel` 公开 `send(&ctx, message)` 同步单发原语，并新增 `WebPushCredentialResolver` / `FcmCredentialResolver` 与按 key 缓存且支持密钥热轮换的凭据/OAuth2 令牌池（缺省沿用静态默认凭据）。
 
-- **OAuth 按次回调校验与内置防重放状态存储（`kxed-plugins`：`auth-oauth`）**。`OAuthAuthorizationOptions` 新增 `redirect_uri`（`.with_redirect_uri(...)`），`OAuthProviderConfig` 新增 `allowed_redirect_origins` / `allowed_redirect_paths` 白名单，回调 URI 严格拒绝 `userinfo`、`query`、`fragment` 与路径遍历；`OAuthClient` 新增 `validate_redirect_uri` 与 `exchange_code_with_redirect_uri`（保留 4 参数 `exchange_code` 兼容）；新增基于 `Cache` 的 `CacheOAuthStateStore`（`OAuthStateStore` / `OAuthStoredState`），以 `insert_with_ttl` + 原子 `compare_and_swap` 置 `USED` 墓碑防并发重放并透传可选 JSON 业务上下文。
+#### 站点、渲染与离线访问
 
-- **`web-ssr check` 可带首屏数据与栈上限（`kxed-plugins`：`web-ssr`）**。`--request <json>` 读入 JSON 文件里的 `url` 与 `context.plugins`，替换冒烟请求的默认 url 和空 plugins，依赖首屏数据的真实产物也能自检；`--stack-limit <bytes>` 覆盖冒烟栈上限（debug 构建默认 1 MiB），对应 serve 的 `with_runtime_bounds`。两个都不传时行为不变。`smoke_check_ssr_bundle` 与 `verify_ssr_bundle_file` 新增 `SmokeOptions` 参数，原调用改为传 `SmokeOptions::default()`。
+- **多域名同进程根路径后台支持：按 Host 认证策略隔离、未登录/无权限分流、Livecell 多 Host 回退与登录页静态路径自动匿名登记（`kxed-web-site`、`kxed-plugins`、`kxed`）**。
+  - 新增 `SiteAuthPolicy::{Default, Required, Anonymous, Passthrough}`、`SitePolicy::with_auth` 与 `Router::host_site_policy` / `hosts_site_policy`：`AuthLayer` 按前置 `SitePolicy::auth` 决定各域名与路径组的认证策略，支持公开域匿名或凭据透传、后台域强制要求登录并隔绝其他域名 `.public()` 路由（如 `GET /{code}`）的串扰，单站点默认行为保持不变。
+  - `FlyAccountPlugin` 重定向中间件区分未登录与已登录无权限：浏览器 HTML GET 未携带登录态时 303 重定向至 `/account/login?return_to=...`（不附多余清 Cookie 头），已登录且会话有效但无权限仍返回 `403 Forbidden`，`SiteAuthPolicy::Passthrough` 站点与 AJAX/JSON/API 请求不被劫持。
+  - `sign_in_again` 在失效 Cookie 或未登录跳转时仅接受当前站点的同 Host 相对路径（跨站 SSO 下按受信任 `Host` 与 `RequestScheme` 展开，跨站绝对 URL 或不可信 Host 一律回落到 `/`）。
+  - `LivecellPlugin` 新增 `with_hosts(...)` 并支持重复调用 `with_host(...)` 绑定多个后台域名（如生产域与 `127.0.0.1`/`localhost`）。
+  - 命中后台域名时未匹配 Livecell 的路径（`/admin*` 301、`/api/*` 与应用自有路由）回退主路由，并保留 `GET {endpoint}` 的 WebSocket/能力发现路由；非后台域名仍与 Livecell 隔离。
+  - `LivecellPlugin::build` 自动向 `AnonymousPaths` 登记 `{endpoint}/assets`、`{endpoint}/style.css`、`{endpoint}/runtime.js`、`{endpoint}/favicon.svg`、`{endpoint}/locale` 以及方法限定的 `GET {endpoint}`（WS 升级与能力发现）和 `GET {endpoint}/stream`（SSE 探针与流，经 `AnonymousPaths::register_method_exact` 登记，与 `check_config` 一致），保证 `default_policy = required` 且无手写匿名规则时登录页与 `ingress doctor` 均可通过。
+  - `POST {endpoint}`、`POST {endpoint}/stream/rebind` 与 `POST {endpoint}/upload` 仍要求认证。
+
+- **`i18n` 路由前缀级独立多语言策略与路径语言辅助原语（`kxed-plugins`、`kxed`：`i18n`）**。
+  - 新增 `RouteLocaleRule`、`I18nPlugin::with_route_locale_policy` / `with_route_locale_rule` 与 `LanguageSetup::with_route_locale_rules` / `match_route_locale`，按最长路径前缀为前后台等路由组独立配置 `SiteLocalePolicy`、协商模式、Cookie 名与 `/{locale}/...` 路径语言提取，并与请求级 `SitePolicy` 覆盖层合并。
+  - 新增 `extract_path_locale` 与 `build_locale_prefix_redirect`，支持从路径首段提取受支持语言并构造附带 `Vary: Accept-Language, Cookie` 的 `302 Found` 语言前缀跳转响应。
+
+- **`web_ssr` Debug 栈自适应执行与匿名页 `Cache-Control` 配置化（`kxed-plugins`、`kxed`：`web-ssr`）**。
+  - 新增 `DEFAULT_DEBUG_STACK_LIMIT_BYTES`（1.5 MiB）与内部 8 MiB 专用栈线程单线程 Tokio 运行时：在 debug 构建（未显式覆盖 `max_stack_bytes`）或栈上限大于 1 MiB 时，自动提升栈限额并将 QuickJS 建池、编译、渲染与回收全部投递到大栈线程执行，同时保持 `WebSsrConfig::defaults()` 的 `max_stack_bytes` 为 512 KiB。
+  - 新增 `WebSsrConfig::anonymous_cache_control` / `with_anonymous_cache_control`、`WebSsrPlugin::with_anonymous_cache_control` 与 `apply_cache_and_vary_headers_with_default`，在未鉴权、未写 `Set-Cookie` 且页面未显式设置 `Cache-Control` 时写入配置的匿名页默认缓存头。
+  - 已鉴权、下发 Cookie 与重定向响应仍强制 `private, no-store`。
+
+- **`client_meta` 新增 CDN 边缘地理头优先回退与 `DeviceTrafficClass` 流量细分（`kxed-plugins`、`kxed`：`client-meta`）**。
+  - `client-meta-ip` 新增 `EdgeGeoOrigin::{Cloudflare, CloudFront}`、`parse_edge_geo_headers`、`resolve_ip_info_with_edge_headers`、`IpInfo::merge_fallback` 与 `AppCtxIp::ip_info_with_edge_headers`，优先采信受信任 Cloudflare/CloudFront 边缘头并按缺失字段自动回退 MMDB（自动忽略 `XX`/`T1` 占位符，默认 `IpInfo` 提取器零破坏）。
+  - `client-meta-device` 新增 `DeviceTrafficClass::{Human, AdCrawler, Preview, Prefetch, Bot}`、`classify_traffic` 与 `classify_traffic_headers`，统一识别广告审核爬虫、社媒链接预览与浏览器预取流量。
+
+- **内嵌 Web 服务端渲染（`kxed`：`web-ssr`）**。
+  - 新增 `WebSsrPlugin`、`SsrContributor`、`SsrDocumentHook`、`SsrCookiePolicy` 与 `web-ssr check` 离线冒烟校验，在进程内提供白名单模块沙箱与并发、超时及内存限流。
+  - 并通过 `third_party/rquickjs-sys` 符号前缀隔离与 `nsh-ssr` 共存。
+
+- **`web-ssr check` 可带首屏数据与栈上限（`kxed-plugins`：`web-ssr`）**。
+  - `--request <json>` 读入 JSON 文件里的 `url` 与 `context.plugins`，替换冒烟请求的默认 url 和空 plugins，依赖首屏数据的真实产物也能自检。
+  - `--stack-limit <bytes>` 覆盖冒烟栈上限（debug 构建默认 1 MiB），对应 serve 的 `with_runtime_bounds`。
+  - 两个都不传时行为不变。`smoke_check_ssr_bundle` 与 `verify_ssr_bundle_file` 新增 `SmokeOptions` 参数，原调用改为传 `SmokeOptions::default()`。
 
 - **Web SSR 记录无人处理的 Promise rejection（`kxed-plugins`：`web-ssr`）**。渲染结束时仍没人处理的 rejection 写一条 `warn`（target `kxed::web_ssr`，带 `request_id`、`error`、`stack`），渲染结果不变；先被拒、之后才挂上处理器的不记。
 
-- **SDUI & Fly 列表快捷操作与行内能力体系（`kxed-livecell`：`sdui`、`fly`）**。
-  - **动作驱动列与解耦桥接**：新增 `ActionToggleColumn`、`ActionSelectColumn` 与 `BoundRowAction` / `RowActionBindings` / `Table::with_row_action_bindings` / `Table::claimed_action_names`；支持直接触发、`Popconfirm` 与 `ModalTrigger`，过滤当前值与无权项并在无可用项时降级为只读彩色徽章。
-  - **行内可编辑列与表格快捷交互**：新增 `NumberInputColumn`、`CheckboxColumn`、`TextInputColumn::commit_on_change`，增强 `ToggleColumn`（状态文案与方向性 Popconfirm）与 `SelectColumn`（`options_with` 与语义色），补齐 `Table::{row_editable_if, column_editable_if, refreshable}` 及单元格 `.quick_filter()` / `.filter_link()` / `.action()` 交互优先级。
-  - **表单与动作组合**：新增 `ToggleAction`（`enable_disable` / `publish_unpublish` / `pin_unpin` 预置、方向性确认与服务端按 `snapshot` 重算 `next_value`）、`ActionRecords`（支持 `TableState` 与 `ListState`）、`Modal::fill_from_record()` 与 `Repeater::item_actions(...)`。
-  - **Fly 资源动作、行内通路与内嵌隔离**：`ResourceAction` 新增 `.popconfirm*`、`.toggle` / `.from_toggle` / `.configure_toggle` / `.value_field`、`.quick_edit`、`.bulk_set`、`.column_only` / `.also_in_row_actions`、`.success_notification_with` 与前后端双重校验 `.visible_if` / `.hidden_if` / `.when_field_eq` / `.when_field_in`；`ActionState::table` 自动桥接列认领动作并释放行尾 `RowActions`；新增 `ResourceProcedures::{patch, reorder, inline_action}`、`ResourceContract::{inline_edit, reorder}` 与 `ListPage::with_embedded_namespace`（隔离 `fly_action:<slug>:<action>` / `fly_delete:<slug>` 并保留 `?relation=<slug>`）。
-  - **内置 Fly 资源交互与 Cron 运行期控制升级（`kxed-livecell`、`kxed-runtime`、`kxed-plugins`、`kxed`）**：`QueuesResource`、`UsersResource` 与 `MembersWithRoles` 分别接入 `ActionToggleColumn` / `ActionSelectColumn` 行内切换；`QueuesResource`、`DeadLettersResource` 与 `MembersWithRoles` 的行级危险/常规确认动作改用就地 `Popconfirm`；`QueuesResource`、`DeadLettersResource`、`RequestsResource` 与 `AuditLogResource` 均启用 `.refreshable()`（`AuditLogResource` 同步为 `kind` / `entity` 列开放 `.quick_filter()`）；新增 `TaskService::{pause_cron, resume_cron}`、`CronScheduleInfo::paused`、`CronAdmin::{pause, resume}` 与 `CronSchedulesResource` 运行期暂停/恢复（含 `ActionToggleColumn`、`Popconfirm`、`.refreshable()`、详情状态徽章、按 `paused` 排序与 `zh-CN`/`en`/`hi` 三语 `fly-cron-*` 文案）。
+- **`@kxed/vite-plugin` 构建期 PWA 预缓存清单生成与 SW 注入（`kxed-plugins`：`vite`）**。
+  - Web 生产构建启用 `pwa.enabled` 时默认扫描构建产物生成 `precache-manifest.json`（含内容哈希 `version` 与 `entries`），并向自定义 `sw.js` 替换占位符或幂等前置注入 `self.__KXED_PRECACHE_MANIFEST`。
+  - 支持通过 `pwa.precache` 定制 `manifestFile`、`injectSw`、`injectionPoint` 与 `exclude`，原生壳目标自动跳过。
 
-- **SDUI & Fly 表格顶部过滤器体系、普通/高级筛选模式与索引安全 SQL 下推（`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`）**。
-  - **顶部筛选器、`QueryFilter` 重构与次级高级弹窗**：新增 `TextFilter`（`Exact`/`Prefix`/`Contains`）、`NumberRangeFilter`（单行双端 `<键>_min`/`_max`，支持 `.unit()` 单位后缀）、`CompositeFilter`（单格左选维度右填值并自动清兄弟草稿）、`DateRangeFilter`（单行 `[开始] 至 [结束]` 与弹层左侧快捷预设）、`SelectFilter::searchable()`、基础/高级分层 `FilterTier`（`.advanced()`）、`FilterBar` 组合构建器与 `FiltersLayout::Bar`（顶栏常显 + 右侧高级抽屉 + 下方 Active Chips）；重构 `FiltersLayout::Query` 为 3 列左标签栅格查询卡片，合并 `Table::searchable()` 至首格（`Table::search_label`），右侧固定「查询」「重置」，底部居中原地「展开 / 收起」，992px 以下自适应 2 列、640px 以下收为抽屉；移除顶部「普通 / 高级」模式切换条及 `FilterMode`，将 `FilterBuilder` / `FilterField`（新增 `FilterField::options_async` 与 `SelectFilter` 共享 `$async_filter_options` 缓存）降级为显式 opt-in 的 `FilterBar::advanced_modal` / `Table::advanced_filter_modal` 次级居中弹窗，继续通过 URL `<表>_fc` / `<表>_fm` 往返恢复；旧 `Table::filter(..)` 与 `filters_layout(..)` 保持兼容；新增 `PanelDefaults::filters_layout` 全局设定面板列表默认筛选布局。
-  - **大表索引保护与 SQL 下推**：`kxed_core::FilterOp` 与 `FilterMatch` 及 `kxed_runtime::procedure::{FilterRule, FilterValue, MAX_FILTER_RULES, MAX_FILTER_IN_VALUES}` 随 `ListInput::{filter_rules, filter_match}`（带 `serde(default, skip_serializing_if)`）进入服务端筛选链路，并由 `SeaOrmStore`、`HasMany`、`ManyToMany`、`ListSpec` 与 `MemoryRecords` 完整下推执行；`DateRange` 与单日日期按半开区间 `[start, end)` 下推而不对索引列套函数。`ListSpec` 新增 `search_prefix`、`filter_specs`（`FilterColumnSpec`）、`strict_index`、`assert_indexed`（编译期校验）、`allow_filter_or` 与 `with_max_filter_rules`；`ColumnRule` 与 `SeaOrmStore` 新增 `indexed`、`filterable_{exact,range,prefix,contains}`、`filter_ops`、`searchable_{prefix,exact}`、`with_strict_indexed_filters`、`with_allow_filter_or` 与 `with_max_filter_conditions`，可在声明期直接拦截未建索引列、前导通配 `%...%` 与索引穿透 `OR`。
+- **PWA Manifest 完整字段与 `@kxed/solid` PWA 三件套 Hook（`kxed-web-site`、`@kxed/solid`）**。
+  - `WebManifest` 补齐 `id`、`description`、`orientation`、`categories`、`shortcuts`（`ManifestShortcut`）、`screenshots`（`ManifestScreenshot`）、`prefer_related_applications`、`related_applications`（`ManifestRelatedApplication`），并默认下发 `Cache-Control: no-cache`。
+  - `@kxed/solid`：`useAppUpdate` 自动监听 Service Worker 的 `updatefound` 与 `installing.statechange`（进入 `installed` 且存在 `controller` 时自动置 `sw-waiting`）并支持切前台与定时触发 `reg.update()`。
+  - `UpdateBanner` 补齐 `downloading`、`error`、`storeUrl` 与 `messages` i18n 文案注入。
+  - `PlatformInfo` 与 `PlatformAdapter` 补齐 `os`、`displayMode`（含 `minimal-ui`、`window-controls-overlay`、TWA）及动态 `matchMedia` 监听。
+  - 新增 `usePwaInstall()` 与 `useWebPush(vapidPublicKey)`（输出扁平 `{ endpoint, p256dh, auth }` 对齐后端 `WebPushSubscription`）。
 
-- **通用客户端分发与 NSH 重构（`kxed`：`delivery`、`delivery-sql`、`nsh`）**。新增 `DeliveryPlugin`、`DeliveryHandle` 与 `/_delivery` 分发路由，统一热更清单、基座版本、扩展资源包与吊销列表；`NshPlugin` 底层委托至 `DeliveryHandle` 并移除旧 `nsh/rpc.rs` 与 `nsh/crypto.rs`。
+- **PWA 静态资产 CORS 豁免、`ETag`/304、动态 `RequestOrigin`、未渲染路由钩子与自动 CSP Nonce（`kxed-plugins`：`security`、`web-ssr`）**。
+  - `security.cors.exempt_paths` 支持精确单文件绕过 CORS（不注入 `Vary: Origin`）。
+  - 注册 `WebSsrPlugin` 时自动向 `SecurityPlugin` 声明静态子目录与 `/sw.js`、`/manifest.webmanifest` 等根静态文件豁免，根治 PWA 断网冷启动因 `Vary: Origin` 导致的缓存失效。
+  - `web_ssr` 静态文件服务补齐强 `ETag` 与 `If-None-Match` 304 协商，并收紧内容哈希识别规则，避免将 `/assets/icon-192.png` 等普通连字符资源误标为 `immutable`。
+  - `WebSsrPlugin` 优先从请求 `RequestOrigin` 解析动态 origin（保留配置 `origin` 作兜底），同步用于渲染上下文与同源重定向校验。
+  - 新增 `SsrDocumentHook::apply_to_unrendered` 与 `WebSsrPlugin::with_unrendered_document_hook` 支持在 `unrendered_routes` 及降级壳页执行钩子。
+  - 新增 `web_ssr.csp_nonce_header` / `web_ssr.csp_policy`（及 `.with_csp_nonce_header` / `.with_csp_policy`）自动将每请求 `csp_nonce` 注入 HTTP `Content-Security-Policy` 响应头并自动继承 `SecurityPlugin` 生效策略。
 
-- **内嵌 Web 服务端渲染（`kxed`：`web-ssr`）**。新增 `WebSsrPlugin`、`SsrContributor`、`SsrDocumentHook`、`SsrCookiePolicy` 与 `web-ssr check` 离线冒烟校验，在进程内提供白名单模块沙箱与并发、超时及内存限流；并通过 `third_party/rquickjs-sys` 符号前缀隔离与 `nsh-ssr` 共存。
+- **SPA 导航**。
+  - 开启 `static_files.spa.navigation_accept_any` 或 `spas[].navigation_accept_any` 后，站点根和无扩展名路径的 GET、HEAD 请求可在缺少 `Accept` 或含 `*/*` 时回退到首页。
+  - 默认关闭。带扩展名的路径仍要求 `text/html`，`api_prefixes` 下仍返回 404。
 
-- **多端 RPC 与 Vite 插件扩展（`kxed`：`rpc-ts`、`vite`）**。`rpc-ts` 新增多目标传输、本地与混合路由及子应用受限通道；`vite-plugin` 新增多端配置、SSR Watch 与离线校验、热更包构建及发布前安全检查。
+#### 原生宿主、资源分发和小游戏
 
-- **跨端客户端底座与前端运行时（`clients/`）**。新增 `clients/core`、`clients/tauri`、`clients/webview`（含 Android `KxedSubAppOrigin` 与 iOS `WKURLSchemeHandler` 跨 Origin 隔离）、`clients/capacitor`、`clients/solid`（`@kxed/solid`）、`clients/game`（含 `RendererBackendKind` 三级渲染降级）与 `cargo xtask clients check` 门禁。
+- **跨端客户端底座与前端运行时（`clients/`）**。
+  - 新增 `clients/core`、`clients/tauri`、`clients/webview`（含 Android `KxedSubAppOrigin` 与 iOS `WKURLSchemeHandler` 跨 Origin 隔离）、`clients/capacitor`、`clients/solid`（`@kxed/solid`）、`clients/game`（含 `RendererBackendKind` 三级渲染降级）与 `cargo xtask clients check` 门禁。
 
-- **Record 动作弹窗读取所属记录（`kxed-livecell`：`fly`）**。新增 `ClosureCtx::record()`。列表行、详情页和编辑页页头的 `Record` 动作及其弹窗字段可以读到这条记录的投影，用来按记录算下拉选项或文案。以前弹窗字段只能读弹窗自己的输入，按记录算的下拉在详情页上是空的。弹窗字段的 `ctx.get` 行为不变。详见 [弹窗读取所属记录](crates/livecell/docs/FLY.md#弹窗读取所属记录)。
+- **客户端按宿主分别接入**。[共享内核](clients/core/README.md)负责凭据、资源和更新状态。[Tauri](clients/tauri/README.md)、[WebView](clients/webview/README.md)和 [Capacitor](clients/capacitor/README.md)分别处理平台调用。Solid 的默认更新命令与 Tauri 当前命令名不同，使用 [`NativeUpdaterBridge`](clients/solid/README.md)显式接入。
 
-- **Fly 越权提交写入操作日志（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly-seaorm`）**。资源的删除、保存、新建、行内编辑、恢复、转移和自定义动作在提交时被授权拒绝，或直接打开无权查看的记录页时，写一行 `kind = denied`，记下资源、操作、记录标识、租户和真实操作者。渲染时的权限探测、表单校验失败和版本冲突不记。同一操作者对同一资源同一操作 60 秒内只写一行，其余次数记在下一行的 `suppressed`。操作审计日志页新增该类型。详见 [越权提交留痕](crates/livecell/docs/FLY.md#越权提交留痕)。
+- **通用客户端分发与 NSH 重构（`kxed`：`delivery`、`delivery-sql`、`nsh`）**。
+  - 新增 `DeliveryPlugin`、`DeliveryHandle` 与 `/_delivery` 分发路由，统一热更清单、基座版本、扩展资源包与吊销列表。
+  - `NshPlugin` 底层委托至 `DeliveryHandle` 并移除旧 `nsh/rpc.rs` 与 `nsh/crypto.rs`。
 
-- **URL 友好 ID 编解码、反枚举混淆与规则短码（`kxed-utils`：`id`）**。在 `kxed::id` / `kxed_utils::id` 中新增对外短 ID 与混淆能力，替代暴露递增主键或原始长整数：
-  - `SnowflakeId` 新增 `to_base36`/`to_base62`/`to_crockford32`/`to_base58`、`to_obfuscated_*`、`to_sqid` 与 `to_prefixed` 及对应解析方法。
-  - 新增 `IdObfuscator`（2–64 位可配置 6 轮 Feistel 置换，按 key 与 namespace 隔离，消除同毫秒前导公共前缀并防顺序枚举）、`RadixCodec`（配合 `IdAlphabet` 支持 Base36、Base62、Crockford Base32 `I/L/O/-` 规范化、Base58、无易混淆字符集及定长短链码）与 `SqidCodec`/`SqidOptions`（多整数编码、keyed alphabet、最小长度、blocklist 与规范重编码校验）。
-  - 新增 `PrefixedId` / `PrefixedIdCodec` / `IdFormat`（`<prefix>_<encoded>` 类型前缀标识，支持 `Display`/`FromStr`/`Serialize`/`Deserialize`）、`ShortCodeGenerator`/`ShortCodeOptions`/`random_short_code`（CSPRNG 拒绝采样生成 6–32 位无易混淆字符短码），以及 `serde_{base36,base62,crockford32,obfuscated_base36,obfuscated_base62,sqid}` 与 `serde_opt_*` 模块。
+- **`delivery` 新增 Sparkle `appcast-mac.xml` 投影与确定性百分比灰度分桶（`kxed-plugins`、`kxed`：`delivery`）**。
+  - 新增 `SparkleAppcastOptions`、`DeliveryManifest::to_sparkle_appcast_xml`、`DeliveryHandle::build_sparkle_appcast_xml` 与 `GET /_delivery/updates/{app_id}/{channel}/appcast-mac.xml`（带 `ETag`/304 协商与 XML 转义）。
+  - 新增 `DeliveryRollout` 与 `rollout_bucket`，基于 SHA-256 `(salt, subject)` 确定性分桶支持 0-100% 渐进放量。
 
-- **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。加载器返回的 `NshPage` 可用 `.status()` 以 404 或 410 渲染页面；请求先占渲染名额再运行加载器，`with_limits` 的预算覆盖加载器和渲染。
+- **Native Shell 服务端渲染与水合**。
+  - 启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。
+  - 浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。
+  - 加载器返回的 `NshPage` 可用 `.status()` 以 404 或 410 渲染页面。
+  - 请求先占渲染名额再运行加载器，`with_limits` 的预算覆盖加载器和渲染。
 
 - **NSH 按路由跳过服务端渲染（`kxed`：`nsh-ssr`）**。`NshSsr::with_unrendered_routes(routes)` 列出的路由按路径段匹配，命中时直接返回未渲染的 `index.html`，不占渲染名额也不运行加载器，适合个人页和登录页。根路径 `/` 会命中全部页面，传入时返回错误。不调用时所有页面照旧渲染。
 
@@ -272,68 +343,396 @@
 
 - **NSH 服务端渲染提供 `crypto` 随机数（`kxed`：`nsh-ssr`）**。服务端 QuickJS 里可以调用 `crypto.getRandomValues` 和 `crypto.randomUUID`，字节来自宿主 CSPRNG，每次渲染取 4096 字节，用完即抛错。不提供 `crypto.subtle`。不调用它们的应用输出不变。
 
-- **SPA 导航**。开启 `static_files.spa.navigation_accept_any` 或 `spas[].navigation_accept_any` 后，站点根和无扩展名路径的 GET、HEAD 请求可在缺少 `Accept` 或含 `*/*` 时回退到首页。默认关闭。带扩展名的路径仍要求 `text/html`，`api_prefixes` 下仍返回 404。
+- **游戏端 i18n 分段加载与资源包生命周期安全管理（`@kxed/game-core`、`@kxed/game-pixi`）**。
+  - `@kxed/game-core` 的 `createGameI18n` 支持同语种启动词条首帧立即可用且不再阻断 `loader` 加载完整词典（改按已完整加载集合而非 `catalog.has(tag)` 判断）。
+  - 新增 `prepare(locale, dir?)`（返回 `PreparedLocale`，提供 `commit()`、`isStale()` 与预加载词典快照）、`commit(prepared)`、`isLocaleLoaded(locale)` 与 `autoLoadInitial` 选项，可将词典预加载与 Pixi 语言图集并行完成后原子提交。
+  - 异步加载失败保留旧词典与文档属性，并发连切按请求序号丢弃过期结果。
+  - `@kxed/game-pixi` 的 `AssetBundleManager` 新增场景作用域 `createScope(label?)`（`AssetBundleScope`：`loadBundle`/`loadBundles`/`loadDeliveryPack`/`backgroundLoad`/`releaseBundle`/`releaseBundles`/`releaseAll`/`getHeldBundles`/`dispose`）、`AssetBundleCancelledError` / `isAssetBundleCancelledError`、`getRefCount`、`isLoading`、`getPendingBundles` 与 `whenIdle`。
+  - 按场景持有引用计数避免误卸共用资源，场景退出或 `unloadAll` 立即取消在途请求并在底层加载完成后确定性卸载回收（含 `AssetCasPool.releasePack`），加载失败与 `loadBundles` 部分失败自动回滚不泄漏，并保留前台/后台加载优先级与多调用方进度回报。
 
-- **TiDB 和 MySQL 索引注释**。`render_create_index` 可为独立索引添加注释。MySQL 与 TiDB 会转义单引号、拒绝 NUL。SQLite 和 PostgreSQL 忽略注释。
+#### 后台页面与表单
 
-- **无状态 SSO 测试**。启用 `testing` 和 `livecell-fly` 后，`TestApp::acting_as_sso(&claims)` 可按用户、租户和成员角色签发测试 Cookie。应用照常验签并检查吊销状态。启用 Mesh 且没有 Hub 时，测试环境须把 `fly.accounts.sso.revocation.mode` 设为 `off`。
+- **Fly 内页事件拒权清空视图选项（`kxed-livecell`：`LiveComponent`、`fly::panel`）**。
+  - 新增页面级 `Panel::clear_on_forbidden_event()`、`Cluster::clear_on_forbidden_event()` 与组件级 `LiveComponent::should_clear_on_forbidden_event(&self) -> bool`（默认 `false`）。
+  - 开启后，内页事件返回 `LiveError::forbidden` 时自动释放内层组件并将内页区改渲染为 `ResultView::forbidden`（带拒绝文案与 `data-status="403"`），同时保留原有命令拒绝回执、拒绝提示、审计与外层侧栏导航；未开启页面行为不变。
 
-- **SSO 租户成员角色**。新增 `Viewer::roles()` 和 `Viewer::with_roles`。无状态子站的页面、POST、上传、导出和 `RequestViewer` 可读取总台签发的当前租户成员角色（最多一个）。应用岗位需另查授权数据。有状态会话的 `roles()` 返回 `None`。
+- **普通 `FormState` 新增服务端字段值变化回调（`kxed-livecell`：`sdui`、`store`、`runtime`）**。
+  - `FormState` 新增 `on_change`、`on_any_change`、`watch`、`watch_any`、`clear_watchers`、`handle_event`、`apply_with`、`clear_field`、`set_field` 及 `FieldChange`/`FormChangeCtx`（提供与 `FormEffect` 对齐的 `clear`/`clear_fields`/`set`/`get`/`current`）。
+  - runtime 在写入 `field_store` 前采样目标路径旧展示值，原生 `Select::live` 等改值调用提升为 `field:<path>` 更新后仅在值真正变化时按顺序触发回调。
+  - 回调写回的依赖字段在当前操作结束后立即落入 `field_store` 供同消息后续操作读取，断线重连（remount）保留最新值且不重放旧变化，页面卸载、换表单或 `clear_watchers()` 立即释放旧回调。
+  - 用法示例：构造时 `.on_change("game", |_, form| { form.clear("match_id"); })` 或在 `event()` 中 `self.form.apply_with(&event, ctx, |change, form| { if change.field() == "game" { form.clear("match_id"); self.results.clear(); } })`。
 
-- **CORS 按路径前缀跳过（`kxed`：`security`）**。`security.cors.exempt_path_prefixes`（默认 `[]`，最多 64 项，按段边界匹配）命中的请求不经过 CORS 层，响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，带内容哈希的静态目录不再被 CDN 按 `Origin` 分裂缓存。
+- **`Layout::narrow_forms()`（`kxed-livecell`：`fly::panel`；sdui `PanelLayout` / `AppLayout` / `PageLayout` 同名）**。
+  - `ContentWidth::Full` 下表单页缺省铺满内容区；开了它内容区写 `data-kxed-form-width="narrow"`，新建、编辑等表单页回到居中窄列，其余页面照样铺满。
+
+- **`Alert::message(kind, text)`（`kxed-livecell`：`sdui::feedback`）**。只有一段说明、没有标题的提示：不出标题行，文字常规字重、正文色，对应 Mantine 只写 children 的 Alert。`Alert::info(..)` 等写法不变，文字仍是加粗、语义色的标题。
+
+- **`DashboardContract::columns()`（`kxed-livecell`：`fly::dashboard`）**。缺省 `None`，卡片栅格仍按最小宽度自动排布；返回列数时宽屏（64rem 起）固定为该列数，平板 2 列、手机 1 列。
+
+- **`Panel::without_collapsible_groups()`（`kxed-livecell`：`fly`）**。侧栏导航分组默认仍可折叠；调用后分组一直展开，标题不带折叠箭头。
+
+- **内置用户、成员与租户列表改用页码分页（`kxed-livecell`：`fly::account`）**。
+  - 三张表的默认查询由游标分页改为页码分页，分页条显示「第 a-b 条，共 n 条」与页码窗口。`AccountAdmin` 新增必需方法 `list_users_page(prefix, sort, offset, limit)`、`list_members_in_tenant_page(tenant, sort, offset, limit)` 与 `list_tenants_page(sort, offset, limit)`，返回 `(本页记录, 总数)`。
+  - `FlyAdmin` / `AccountAdminRef` 同名转发，`SeaOrmAccountService` 与游标列表共用同一组筛选与排序，另数一次总数。
+  - 自定义 `AccountAdmin` 实现须补这三个方法。面板强制游标分页时，这三张表仍走原有游标方法。
+
+- **新增 Lucide 图标 `network` 与 `send`（`kxed-livecell`：`sdui::icons`）**。`icons::network()`（组织树）与 `icons::send()`（纸飞机），也可按名称 `"network"`、`"send"` 取用。
+
+- **`TextEntry` 可用等宽字体（`kxed-livecell`：`sdui::infolist`）**。新增 `TextEntry::monospace()`，值走 `--kxed-font-mono` token，与 `TextColumn::monospace()` 一致，适合 ID、标识与哈希。
+
+- **仪表盘卡片外壳可去框（`kxed-livecell`：`sdui::widgets`、`fly::dashboard`）**。
+  - `WidgetChrome::bare()`（各内置 widget 与 `widget_chrome_builders!` 同名方法、Fly `TableWidget::bare()`）不画卡片边框、背景与内边距，标题与描述作为 body 上方的普通区块标题、不加分隔线，body 里的表格保留自己的边框。
+  - 外壳带 `data-kxed-bare`。
+
+- **详情页页头可按记录显示状态徽标与副标题（`kxed-livecell`：`fly::resource`）**。
+  - `ResourceContract` 新增 `record_heading(record, page) -> RecordHeading`，缺省两者都没有。
+  - `RecordHeading::new().status(Badge).subheading(text)` 的徽标排在标题右侧、复制标题键之前，副标题空串当作没有。
+  - `ViewPage::subheading` 声明的静态副标题优先。
+
+- **审计日志详情页的变更明细可按键名格式化值（`kxed-livecell`：`fly::ops`）**。
+  - `AuditLogPresenter` 新增 `change_value_format(key, f)` 与 `change_instant_keys([..])`：前者按原始键名登记 `Fn(&Value) -> Option<String>` 回调，任意层级同名键都生效，返回 `None` 时值照原样显示，同一个键再次登记覆盖旧回调。
+  - 后者声明这些键的值是时刻，按查看者的展示时区显示成 `YYYY-MM-DD HH:mm:ss`，接受 RFC 3339 字符串与 Unix 秒、毫秒整数，解析不了的值照原样显示。
+  - 键名换展示名与值格式化在 `relabel_changes` 的同一次遍历里完成，原始 `changes` 不变。
+
+- **Page 范围的资源动作可放进表格工具条（`kxed-livecell`：`fly::resource`）**。
+  - 新增 `ResourceAction::in_toolbar()`，例如 `ExportAction::make().in_toolbar()`：列表页上该动作不再出现在页头，改放表格工具条右侧选项区，与列设置、刷新同排，没写尺寸时随 `toolbar_size` 取档。
+  - 可见与执行照常经 `authorize_action`，导出跳转照旧带当前筛选、排序、搜索与 `with_format` 的 `format`，多个动作超过上限时同样收进「More」菜单。
+  - `Table::toolbar(schema)` 的自定义控件保留并排在前面。详情与编辑页没有表格，这类自定义 Page 动作仍在页头。
+  - 对 `Record`、`Bulk` 动作调用会 panic。`examples/fly-tenant` 的订单导出改放工具条。
+
+- **`Popconfirm` 可指定面板宽度（`kxed-livecell`：`sdui::overlay`）**。新增 `Popconfirm::width("20rem")`，只放行数字加单位的 CSS 长度，设置后不再受默认最小宽度约束。
+
+- **`Group` 可带悬停说明与最大宽度（`kxed-livecell`：`sdui::layouts`）**。新增 `Group::title(text)` 输出 `title` 属性，`Group::max_width("24rem")` 写入 `max-width`，只放行数字加单位的 CSS 长度。
+
+- **`Image` 放行 `data:image/` 地址（`kxed-livecell`：`sdui::media`、`url`）**。
+  - 新增 `url::is_safe_img_src`，`Image` 的 `src` 在 `is_safe_href` 之外放行 `data:image/`（含 SVG），其他 `data:` 仍拒绝。
+  - 应用 CSP 须允许 `img-src data:`。
+
+- **`Card` 可整张作为链接（`kxed-livecell`：`sdui::card`）**。新增 `Card::href(url)`，外层标签改为 `<a href>`，href 经 `is_safe_href` 校验，被拒时退回普通卡片；卡片内不要再放链接或按钮。
+
+- **`MoneyValue` 可直接显示十进制字符串金额（`kxed-livecell`：`sdui::display`）**。
+  - 新增 `MoneyValue::decimal(amount, code)`，`amount` 是已格式化的十进制字符串，`code` 是币种代码字符串。
+  - 代码无法识别时不报错，按两位小数输出数字并在后面带上转义后的原代码。`colored()` 沿用盈为正色、亏为负色、零为中性色的 `kxed-money-*` 标记。
+
+- **`Alert::visible_when(Condition)` 按字段值显示提示，`Condition` 新增数值比较 `gt`、`ge`、`lt`、`le`（`kxed-livecell`：`sdui::feedback`、`sdui::schema`）**。
+  - 例如 `Alert::warning("权重过高").visible_when(Condition::field("weight").gt(100.0))`。
+  - 服务端与浏览器同一判定：只认数值与十进制数字字符串，空串、纯空白、缺席与非数字一律不成立；服务端为假时首屏即隐藏，与 `closable()` 同用时合并为 `shown && (条件)`。
+
+- **`Section::without_heading()` 可隐藏分节标题（`kxed-livecell`：`sdui::layouts`）**。
+  - 页签内容区里与页签同名的分节不再重复标题；不渲染标题且 `description` 为空时整个 header 省掉。
+  - 折叠分节的 `<summary>` 是点击目标，`collapsible()` 或 `collapsed()` 时该设置被忽略，折叠状态键仍按标题生成。
+
+- **可搜索的单选 `SelectFilter` 有值时显示清除键，可以回到「全部」（`kxed-livecell`：`sdui::table`）**。此前 `searchable()` 单选选项里没有空项，选中后无法取消；现在非 `without_empty()` 的可搜索单选会带清除键，非草稿与草稿模式都按各自的筛选路径回写空值。
+
+- **账户页 hook 可渲染与内置卡片同标记的表单卡片（`kxed-livecell`：`sdui::AccountForm`）**。
+  - 新增 `AccountForm::render_card_to(key, hook, sink)`，在 `AccountHook` 槽位的渲染闭包里输出 `section.kxed-account-card`，内含原生 POST 表单、字段 label、required 标记与 CSRF，应用不用再手抄 `kxed-account-card`、`kxed-field` 等 class。
+  - `key` 在页面内须唯一；非 `AccountHook` 槽位调用会 panic。
+
+- **Select 选项可带色点或图标，Repeater 条目间互斥与动态上限，行操作折叠阈值可配置（`kxed-livecell`：`sdui::fields`、`fly::resource`）**。
+  - 新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀。
+  - 新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰。
+  - `Repeater::max_items` 改为接受常量或闭包；新增 `ListPage::row_action_layout(RowActionLayout)` 调整行内平铺上限与删除折叠阈值，默认 `3` 与 `2` 不变。
+  - Repeater、Builder、KeyValue 与上传列表的图标按钮补上 tooltip。
+
+- **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。
+  - 新增公开 `TextBlock` 与 `TextWeight`（`size`、`weight`、`dimmed`、`span`、`truncate`，字号与字重走 token），并把 `CopyButton::copied()` 改名为公开的 `copied_label()`，不保留旧名。
+
+- **`ClosureCtx` 也能 `ctx.render(组件)`（`kxed-livecell`：`sdui`）**。
+  - `SchemaRender` 新增对 `&ClosureCtx` 的实现，概览 widget 的 `Widget::body` 等拿到 `ClosureCtx` 的位置可以在 `view!` 里直接写 `{ctx.render(组件)}`，与 `LiveComponent::render` 的 `RenderCtx` 写法一致，不必先拼进 `Group` 再 `render_schema`。
+
+- **Livecell 自定义页面可直接渲染复制键、金额、空值占位与静态表（`kxed-livecell`）**。
+  - 新增公开 `CopyButton`、`MoneyValue`、`EmptyValue` 与 `Table::static_rows`，`ctx.render(..)` 即可得到与表格、Infolist 一致的标记与样式，不再手写 `kxed-*` class。
+  - 表格内的复制键与空值占位改为复用同一实现。
+
+- **Cron 运维页显示可读周期、功能开关页可隐藏键名、内置文案覆盖有测试守着（`kxed-livecell`、`kxed-plugins`：`fly`、`cron_ops`、`settings`）**。
+  - Cron 运维页的 Cron 列下方与详情页新增「执行周期」说明，识别每分钟、每小时第 N 分、每天 HH:MM、每周几 HH:MM 四种 5 段形态（中英印地三语，key 为 `fly-cron-every-minute` 等），其余表达式只显示原文。
+  - 详情页「下次执行」由秒级时间戳改为按查看者时区格式化的日期，与列表一致。任务显示名与说明沿用 `register_crons` 给的 label、description。
+  - `FeatureMeta` 新增 `hide_key` 字段与 `with_hidden_key()`，有业务名称时功能开关页不再显示原始键，键放在名称的悬停提示里（破坏性：`FeatureMeta` 增加了公开字段，直接用结构体字面量构造的代码需补 `hide_key`）。
+  - 应用经 `LivecellPlugin::with_messages` 注册同名 ftl key 即可改 `fly-create-heading`、`fly-api-tokens-abilities-optional-hint`、`fly-account-back-to-panel`、`fly-users-reset-password`、`fly-operation-denied`，已加测试。
+
+- **Fly/SDUI 交互表单增强：`Repeater` 异步选项、级联 `SelectFilter`、零占位 `FormEffect` 与 `UploadCtx`（`kxed-livecell`、`kxed-plugins`、`kxed`）**。
+  - 修复 `Repeater`（`Stacked` / `Table` / `Simple`）行内 `Select::options_async` 失效问题：空表单收集阶段自动展开 Repeater 模板行并按通配路径（如 `items.*.game_id`）缓存，行内渲染从表单根 `$async_options` 命中。
+  - `TableQuery` 新增保留当前分页/游标的 `take_filter` 与 `without_filter`（`clear_filter` 保持重置页码不变）。
+  - `SelectFilter` 新增 `without_empty` / `without_empty_if` 控制空值清空项，并与 `FilterField` 共同新增 `options_async_with_query` 传入当前 `TableQuery`（列表筛选变化时自动级联刷新）。
+  - 新增零视觉占位、严格满足 Alpine CSP 的声明式表单联动组件 `FormEffect`（`watch` / `clear` / `clear_fields` / `set` / `map_field` / `map_field_with` / `fill_fields` / `fill_fields_with` / `run_on_init` / `visible` / `hidden` / `hidden_if`），默认编辑页初载不覆盖已有值。
+  - 新增服务端可信上传上下文 `UploadCtx`、`current_upload_ctx()`、`UploadHandler::new_with_ctx` 及 `FileUpload::upload_context` / `ImageUpload::upload_context`。
+  - Fly 新建/编辑页自动注入 `resource` 与 `record_id`。
+
+- **Record 动作弹窗读取所属记录（`kxed-livecell`：`fly`）**。
+  - 新增 `ClosureCtx::record()`。列表行、详情页和编辑页页头的 `Record` 动作及其弹窗字段可以读到这条记录的投影，用来按记录算下拉选项或文案。
+  - 以前弹窗字段只能读弹窗自己的输入，按记录算的下拉在详情页上是空的。弹窗字段的 `ctx.get` 行为不变。
+  - 详见 [弹窗读取所属记录](crates/livecell/docs/FLY.md#弹窗读取所属记录)。
+
+#### 列表、筛选和分页
+
+- **列级 `record_title()`（`kxed-livecell`：`sdui::Table` 各列）**。标了它的列承接整行点击（`record_url` / `record_action`）并做窄屏卡片标题；没有列标它时仍取第一个未被 `hidden_on_narrow` 收起的列。首列是徽标、状态这类辅助列、主标识在后面时使用。
+
+- **`Table::without_column_settings()`；内嵌关联子表显示说明文字（`kxed-livecell`：`sdui::table`、`fly`）**。
+  - `without_column_settings()` 让工具条不放列设置面板。`EmbeddedRelation` 子表页头原本只在有动作时出现，现在 `ListPage::subheading(..)` 设了说明也会出页头，说明在左、主操作在右，仍不出标题。
+
+- **游标分页显示当前页码与条数范围（`kxed-livecell`：`sdui::table`）**。
+  - 游标模式的分页条在上一页、下一页之间显示当前页序号，左侧写「第 a-b 条」（新文案键 `sdui-pagination-range`），仍不数总数。
+  - 序号由翻页链接逐页累计，写进 `<表>_page`，经 `TableQuery::cursor_page()` 读取，只用于显示，翻页间有记录增删时是近似值。
+
+- **行操作可指定始终收进「更多」（`kxed-livecell`：`fly::resource`）**。
+  - 新增 `ResourceAction::in_more_menu()`：列表行内该动作不平铺，总在「More」菜单里，排在按个数溢出的动作之后。
+  - 「More」触发键占一个平铺名额，删除的折叠阈值按全部动作计数。详情与编辑页头同样生效：标记的动作总在页头「More」里，其余按名额平铺。
+
+- **横向滚动的表格也能随页面滚动吸顶表头（`kxed-livecell`：`sdui::table`）**。
+  - `Table::sticky_header()` 现在对 `scroll_x`、`min_width`、固定列与窄屏溢出的表格同样生效：表头整体贴在页面顶部，Panel 内缺省停在顶栏下沿（`--kxed-topbar-height`），`sticky_header_offset(css)` 可改写。
+  - 横向滚动时表头与表体逐列对齐，固定列表头格压在交汇处，窄屏固定列退回正常流时表头照样吸顶。Panel 外默认关闭，Panel 内 48rem 以上默认开启，`max_height` 表格仍在自己的滚动区里吸顶，`stacked_on_narrow()` 转成卡片后不吸顶。
+  - 页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`），不支持的浏览器里表头随页面滚走。
+  - Panel 默认吸顶也收进同一条件，不再在这类浏览器里把表头按顶栏高度下推、压住首行。
+
+- **`TextColumn` 可用等宽字体（`kxed-livecell`：`sdui::table`）**。新增 `TextColumn::monospace()`，单元格走 `--kxed-font-mono` token，适合 ID、哈希与代码。
+
+- **`TextFilter` 可挂校验规则（`kxed-livecell`：`sdui::table`）**。
+  - 新增 `TextFilter::rule(Rule)` 与 `rules(..)`，规则经 `data-livecell-rules` 下发，筛选面板没有 form 外壳也会在输入框下显示错误。
+  - 仅浏览器提示：筛选值照常回传，服务端 `TableQuery` 的筛选值不走 `Rule`，不做服务端校验。
+
+- **SDUI & Fly 列表快捷操作与行内能力体系（`kxed-livecell`：`sdui`、`fly`）**。
+  - **动作驱动列与解耦桥接**：新增 `ActionToggleColumn`、`ActionSelectColumn` 与 `BoundRowAction` / `RowActionBindings` / `Table::with_row_action_bindings` / `Table::claimed_action_names`。
+  - 支持直接触发、`Popconfirm` 与 `ModalTrigger`，过滤当前值与无权项并在无可用项时降级为只读彩色徽章。
+  - **行内可编辑列与表格快捷交互**：新增 `NumberInputColumn`、`CheckboxColumn`、`TextInputColumn::commit_on_change`，增强 `ToggleColumn`（状态文案与方向性 Popconfirm）与 `SelectColumn`（`options_with` 与语义色），补齐 `Table::{row_editable_if, column_editable_if, refreshable}` 及单元格 `.quick_filter()` / `.filter_link()` / `.action()` 交互优先级。
+  - **表单与动作组合**：新增 `ToggleAction`（`enable_disable` / `publish_unpublish` / `pin_unpin` 预置、方向性确认与服务端按 `snapshot` 重算 `next_value`）、`ActionRecords`（支持 `TableState` 与 `ListState`）、`Modal::fill_from_record()` 与 `Repeater::item_actions(...)`。
+  - **Fly 资源动作、行内通路与内嵌隔离**：`ResourceAction` 新增 `.popconfirm*`、`.toggle` / `.from_toggle` / `.configure_toggle` / `.value_field`、`.quick_edit`、`.bulk_set`、`.column_only` / `.also_in_row_actions`、`.success_notification_with` 与前后端双重校验 `.visible_if` / `.hidden_if` / `.when_field_eq` / `.when_field_in`。
+  - `ActionState::table` 自动桥接列认领动作并释放行尾 `RowActions`。
+  - 新增 `ResourceProcedures::{patch, reorder, inline_action}`、`ResourceContract::{inline_edit, reorder}` 与 `ListPage::with_embedded_namespace`（隔离 `fly_action:<slug>:<action>` / `fly_delete:<slug>` 并保留 `?relation=<slug>`）。
+  - **内置 Fly 资源交互与 Cron 运行期控制升级（`kxed-livecell`、`kxed-runtime`、`kxed-plugins`、`kxed`）**：`QueuesResource`、`UsersResource` 与 `MembersWithRoles` 分别接入 `ActionToggleColumn` / `ActionSelectColumn` 行内切换。
+  - `QueuesResource`、`DeadLettersResource` 与 `MembersWithRoles` 的行级危险/常规确认动作改用就地 `Popconfirm`。
+  - `QueuesResource`、`DeadLettersResource`、`RequestsResource` 与 `AuditLogResource` 均启用 `.refreshable()`（`AuditLogResource` 同步为 `kind` / `entity` 列开放 `.quick_filter()`）。
+  - 新增 `TaskService::{pause_cron, resume_cron}`、`CronScheduleInfo::paused`、`CronAdmin::{pause, resume}` 与 `CronSchedulesResource` 运行期暂停/恢复（含 `ActionToggleColumn`、`Popconfirm`、`.refreshable()`、详情状态徽章、按 `paused` 排序与 `zh-CN`/`en`/`hi` 三语 `fly-cron-*` 文案）。
+
+- **SDUI & Fly 表格顶部过滤器体系、普通/高级筛选模式与索引安全 SQL 下推（`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`）**。
+  - **顶部筛选器、`QueryFilter` 重构与次级高级弹窗**：新增 `TextFilter`（`Exact`/`Prefix`/`Contains`）、`NumberRangeFilter`（单行双端 `<键>_min`/`_max`，支持 `.unit()` 单位后缀）、`CompositeFilter`（单格左选维度右填值并自动清兄弟草稿）、`DateRangeFilter`（单行 `[开始] 至 [结束]` 与弹层左侧快捷预设）、`SelectFilter::searchable()`、基础/高级分层 `FilterTier`（`.advanced()`）、`FilterBar` 组合构建器与 `FiltersLayout::Bar`（顶栏常显 + 右侧高级抽屉 + 下方 Active Chips）。
+  - 重构 `FiltersLayout::Query` 为 3 列左标签栅格查询卡片，合并 `Table::searchable()` 至首格（`Table::search_label`），右侧固定「查询」「重置」，底部居中原地「展开 / 收起」，992px 以下自适应 2 列、640px 以下收为抽屉。
+  - 移除顶部「普通 / 高级」模式切换条及 `FilterMode`，将 `FilterBuilder` / `FilterField`（新增 `FilterField::options_async` 与 `SelectFilter` 共享 `$async_filter_options` 缓存）降级为显式 opt-in 的 `FilterBar::advanced_modal` / `Table::advanced_filter_modal` 次级居中弹窗，继续通过 URL `<表>_fc` / `<表>_fm` 往返恢复。
+  - 旧 `Table::filter(..)` 与 `filters_layout(..)` 保持兼容。
+  - 新增 `PanelDefaults::filters_layout` 全局设定面板列表默认筛选布局。
+  - **大表索引保护与 SQL 下推**：`kxed_core::FilterOp` 与 `FilterMatch` 及 `kxed_runtime::procedure::{FilterRule, FilterValue, MAX_FILTER_RULES, MAX_FILTER_IN_VALUES}` 随 `ListInput::{filter_rules, filter_match}`（带 `serde(default, skip_serializing_if)`）进入服务端筛选链路，并由 `SeaOrmStore`、`HasMany`、`ManyToMany`、`ListSpec` 与 `MemoryRecords` 完整下推执行。
+  - `DateRange` 与单日日期按半开区间 `[start, end)` 下推而不对索引列套函数。
+  - `ListSpec` 新增 `search_prefix`、`filter_specs`（`FilterColumnSpec`）、`strict_index`、`assert_indexed`（编译期校验）、`allow_filter_or` 与 `with_max_filter_rules`。
+  - `ColumnRule` 与 `SeaOrmStore` 新增 `indexed`、`filterable_{exact,range,prefix,contains}`、`filter_ops`、`searchable_{prefix,exact}`、`with_strict_indexed_filters`、`with_allow_filter_or` 与 `with_max_filter_conditions`，可在声明期直接拦截未建索引列、前导通配 `%...%` 与索引穿透 `OR`。
 
 - **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
 
 - **Fly 8 个内置后台资源补齐表头排序与默认排序（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly`、`livecell-fly-seaorm`、`seaorm`）**。
-  - **操作审计与运维页**：`AuditLogResource` 默认按 `created_at DESC` 排序并开放 `created_at` 表头排序，`AuditLogSource` 新增带默认实现的 `entries_sorted`，`SeaOrmAuditLog` 与 `AuditLogQuery`（新增 `AuditLogOrder` / `AuditLogCursor`）使用 `(created_at, id)` 行值比较命中既有联合索引；`DeadLettersResource` 默认按 `failed_at DESC` 排序（支持 `failed_at`、`name`）；`RequestsResource` 默认按 `started_at DESC` 排序（支持 `started_at`、`elapsed_ms`、`statement_count`、`statement_elapsed_ms`）；`QueuesResource` 默认按 `name ASC` 排序（支持 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished`）；`CronSchedulesResource` 补齐 `table_defaults()`，默认按 `next_fire_at ASC`（`None` 排末尾）并支持按 `name`、`task`、`declared`、`next_fire_at` 多列稳定排序。
-  - **账户管理页**：`UsersResource`（默认 `id DESC`，支持 `id`/`username`）、`TenantsResource`（默认 `id ASC`，支持 `id`/`name`）与 `MembersResource`（默认 `id DESC`，支持 `id`/`username`/`role`）均走既有索引实现双向游标排序；`AccountAdmin` 新增带默认实现的 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted`、`list_members_in_tenant_sorted`，自定义实现零破坏兼容。
+  - **操作审计与运维页**：`AuditLogResource` 默认按 `created_at DESC` 排序并开放 `created_at` 表头排序，`AuditLogSource` 新增带默认实现的 `entries_sorted`，`SeaOrmAuditLog` 与 `AuditLogQuery`（新增 `AuditLogOrder` / `AuditLogCursor`）使用 `(created_at, id)` 行值比较命中既有联合索引。
+  - `DeadLettersResource` 默认按 `failed_at DESC` 排序（支持 `failed_at`、`name`）。
+  - `RequestsResource` 默认按 `started_at DESC` 排序（支持 `started_at`、`elapsed_ms`、`statement_count`、`statement_elapsed_ms`）。
+  - `QueuesResource` 默认按 `name ASC` 排序（支持 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished`）。
+  - `CronSchedulesResource` 补齐 `table_defaults()`，默认按 `next_fire_at ASC`（`None` 排末尾）并支持按 `name`、`task`、`declared`、`next_fire_at` 多列稳定排序。
+  - **账户管理页**：`UsersResource`（默认 `id DESC`，支持 `id`/`username`）、`TenantsResource`（默认 `id ASC`，支持 `id`/`name`）与 `MembersResource`（默认 `id DESC`，支持 `id`/`username`/`role`）均走既有索引实现双向游标排序。
+  - `AccountAdmin` 新增带默认实现的 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted`、`list_members_in_tenant_sorted`，自定义实现零破坏兼容。
 
 - **Fly 后台列表默认按创建时间倒序与多列排序完善（`kxed-livecell`、`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。
-  - `PanelDefaults::new()` 缺省启用 `created_at` 倒序，按表格 `TableCapabilities::allows_sort` 门控自动生效（未声明可排序 `created_at` 的资源安全跳过），列表导出同步继承该默认排序；新增 `PanelDefaults::without_default_sort`、`ListPage::{default_sort_asc,default_sort_desc,without_default_sort}`、`TableState::{default_sort_asc,default_sort_desc,default_sorts,without_default_sort,set_defaults}`、`TableQuery::without_default_sort`、`SeaOrmStore::{with_default_sort,with_default_sort_asc,with_default_sort_desc}` 与 `ListSpec::{default_sort,default_sort_asc,default_sort_desc,after_desc}`。
-  - 默认排序感知的列头切换：点击默认排序列在正反方向间切换，点击他列循环后回到默认排序并保持干净 URL；游标分页首页不再附带多余 `<表>_cursor=`；`ProcedureRecords`、`SeaOrmStore`、`HasMany` 与 `ManyToMany` 完整传递并执行多列排序（`ListInput` 新增排序上限与去重校验，`ListSpec` 补齐主键 tie-breaker）。
+  - `PanelDefaults::new()` 缺省启用 `created_at` 倒序，按表格 `TableCapabilities::allows_sort` 门控自动生效（未声明可排序 `created_at` 的资源安全跳过），列表导出同步继承该默认排序。
+  - 新增 `PanelDefaults::without_default_sort`、`ListPage::{default_sort_asc,default_sort_desc,without_default_sort}`、`TableState::{default_sort_asc,default_sort_desc,default_sorts,without_default_sort,set_defaults}`、`TableQuery::without_default_sort`、`SeaOrmStore::{with_default_sort,with_default_sort_asc,with_default_sort_desc}` 与 `ListSpec::{default_sort,default_sort_asc,default_sort_desc,after_desc}`。
+  - 默认排序感知的列头切换：点击默认排序列在正反方向间切换，点击他列循环后回到默认排序并保持干净 URL。
+  - 游标分页首页不再附带多余 `<表>_cursor=`；`ProcedureRecords`、`SeaOrmStore`、`HasMany` 与 `ManyToMany` 完整传递并执行多列排序（`ListInput` 新增排序上限与去重校验，`ListSpec` 补齐主键 tie-breaker）。
   - 前端支持键盘 `Shift+Enter` 与 detached 首屏 `Shift+点击` 多列排序，并在存在未保存表单时保持离开确认拦截。
-  - 排序与分页性能优化：`SeaOrmStore`/`ManyToMany` 主键 tie-breaker 方向自动跟随最后排序键，非空列游标去除 `IS NULL` 表达式排序并启用行值元组比较，`PaginationMode::Simple` 在 `SeaOrmStore`、`ManyToMany` 与 `paginate_query` 全面跳过 `COUNT(*)`，标准分页改用扁平 `SELECT COUNT(*)`；`MemoryRecords` 采用 Schwartzian 预提取、零分配大小写无关比较、精确整数/RFC 3339 时间比较与 Top-K 局部排序；表头排序链接预计算基础 URL 消除重复克隆与解析；前端 `morph.updated` 缓存列宽并按帧合并固定列测量以消除强制回流。
+  - 排序与分页性能优化：`SeaOrmStore`/`ManyToMany` 主键 tie-breaker 方向自动跟随最后排序键，非空列游标去除 `IS NULL` 表达式排序并启用行值元组比较，`PaginationMode::Simple` 在 `SeaOrmStore`、`ManyToMany` 与 `paginate_query` 全面跳过 `COUNT(*)`，标准分页改用扁平 `SELECT COUNT(*)`。
+  - `MemoryRecords` 采用 Schwartzian 预提取、零分配大小写无关比较、精确整数/RFC 3339 时间比较与 Top-K 局部排序。
+  - 表头排序链接预计算基础 URL 消除重复克隆与解析；前端 `morph.updated` 缓存列宽并按帧合并固定列测量以消除强制回流。
 
-- **审计日志筛选**。Fly 支持按 `subject_id` 精确匹配和按 `created_at` 日期范围过滤。日期按查看者时区换算为 UTC 半开区间。
-  - `AuditLogFilter` 增加 `subject_id`、`created_from`、`created_to`。时间字段为 RFC 3339 UTC 字符串。`AuditLogQuery` 增加后两个字段，类型为 `Option<DateTimeUtc>`。
-  - 初始化时补齐新字段或使用 `..Default::default()`。自定义 `AuditLogSource` 和 `AuditLogStore` 需要应用新筛选条件。
+#### 配置、运维和通用工具
+
+- **`kxed::logging` 新增可选后台符号化 `panic_hook` 与 Prometheus textfile 原子导出（`kxed`）**。
+  - 新增 `PanicReport`、`PanicHookOptions`、`PanicHookGuard`、`install_panic_hook` 与 `install_tracing_panic_hook`：业务线程 panic 时仅捕获 `Backtrace` 快速入有界队列，专用后台线程符号化并按 UTF-8 边界截断后回调上报，主线程 panic 时同步等待刷盘并默认链式调用原 hook。
+  - 新增 `PrometheusMetricKind`、`PrometheusMetric`、`PrometheusSample`、`render_prometheus_text` 与 `PrometheusTextfile`：支持同名指标连续聚合渲染与同目录暂存写入、Unix 默认 `0o644` 权限设置及原子 `rename` 导出（异步与同步双接口）。
+
+- **`object_store` 新增运行时多桶 S3 客户端池、`version_id` 读写删、图片 `VariantFit::Cover`/质量/Singleflight 与轻量魔数嗅探（`kxed-plugins`、`kxed`：`object-store`）**。
+  - 新增 `S3ClientPool`（`object-store-s3`），按端点、桶名、样式与凭据指纹提供有界 LRU 缓存及按桶失效能力。
+  - `ObjectStoreClient` 新增 `head_version`、`get_version` 与 `delete_version`（版本不匹配拒绝误删并返回 `NotFound`）。
+  - 图片变体新增 `VariantFit::{Contain, Cover}`、`VariantSpec::with_fit`、`VariantSpec::with_quality` 与同键并发 Singleflight 合并生成（默认 `Contain` 保持既有变体路径不变）。
+  - 新增零全图解码魔数与图片宽高探测原语 `sniff_media`、`probe_image_dimensions`、`classify_media_kind`、`MediaProbe` 与 `MediaKind`。
+
+- **全框架插件自报 trace SPI 与嵌入式页面调试条（`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`、`kxed`：`debug-bar`）**。
+  - 在 `kxed-core::debug_trace`（重导出为 `kxed::debug_trace`）新增插件自报采集接口 `TraceContributor`、`TraceRegistry`、`TracePanelDescriptor`、`TraceEntry`、`DebugTraceSession` 与统一脱敏管线 `redact`，并通过 `PluginBuild::register_trace_contributor` / `PluginRun::register_trace_contributor` 解耦各插件面板声明与上报，关闭态经原子快速路径零分配跳过。
+  - 新增 `DebugBarPlugin`（`[debug_bar]` 配置节、`DebugTracingLayer`、按查看者隔离的内存环形缓冲 `DebugStore`、fail-closed 权限与签名 `HttpOnly` Cookie 激活、`/_debug/*` 端点、Shadow DOM 零内联脚本前端与 `en`/`hi`/`zh-CN` 三语文案），前端支持声明式积木渲染与 `window.KxedDebug.registerPanel` 插件自定义渲染器扩展。
+  - `SeaOrmPlugin` 与 `LivecellPlugin` 率先接入自报面板：SQL 面板支持模板归一化、dev 脱敏参数、慢查询与 N+1 重复聚合预警。
+  - Livecell 面板覆盖 `mount`/`event`/`render`/`diff`/`push`/`resource`，通过 `DocumentHook::BodyEnd` 按需注入调试条，并在 `runtime.js`（+143 B）与 WS/SSE 响应中联动 `X-Kxed-Debug-Id` / `debug_trace_id`。
+  - `CachePlugin`、`RedisPlugin`、`SessionPlugin` 与 `AuthPlugin`（Cedar）接入各自自报面板：`cache` 统计命中率与操作耗时。
+  - `redis` 覆盖命令与 Lua 脚本执行；`session` 脱敏展示入站 Cookie 名称与长度、出站 `Set-Cookie` 属性、会话存储读写与当前认证 Guard。
+  - `cedar` 记录 `inspect` 与 `plan_filter` 裁决、策略命中及同三元组重复裁决预警。
+  - `ProcedurePlugin`、`TaskPlugin`、`MeshPlugin`、`HttpClientPlugin`、`NotifyPlugin`、`DomainEventsPlugin`、`I18nPlugin` 与 `WebSsrPlugin` 接入各自自报面板：`business` 覆盖 Procedure / Task / Mesh 业务调用链路。
+  - `http_client` 记录脱敏出站目标、状态码、重试次数与耗时；`outbox` 覆盖通知写入与领域事件入队。
+  - `i18n` 记录语言协商来源并预警缺失翻译键；`web_ssr` 记录 SSR 渲染耗时、HTML 体积与降级预警，并经 `SsrDocumentHook::BodyEnd` 携带 `csp_nonce` 自动注入调试条。
+
+- **调试条单独校验查看权限**。在非开发环境必须注册授权器或 `DebugBarPlugin::with_access_check`，打开 `allow_anonymous_in_dev` 会拒绝启动。激活、会话切换和撤权后的检查见[调试条](crates/plugins/docs/DEBUG-BAR.md)。
+
+- **CLI 运维协议增强、`ServiceUnitExtras` 模板扩展与长连接路由导出（`kxed-core`、`kxed-cli-ops`、`kxed-plugins`、`kxed`）**。
+  - `drain --resume` 新增可选 `--allow-shutting-down` 标志（默认不传时 HTTP 409 仍以退出码 69 失败以保持兼容；传 `--allow-shutting-down` 时 HTTP 409 返回退出码 0 并在输出记录中标注 `shutting_down = true`、`resumed = false`）。
+  - CLI 新增全局 `--config-dir <DIR>` 与 `--env-file <PATH>` 选项（及 `ConfigLoader::env_file` 与引导环境变量 `KXED_ENV_FILE`，文件不存在时 fail-closed 报错；`setup`/`install`/`service` 保留自身写入 unit 的 `--env-file` 语义不冲突）。
+  - `kxed_cli_ops::unit` 新增 `ServiceUnitExtras`（支持多 `EnvironmentFile`、`LoadCredentialEncrypted`、`ConditionPathExists`、`After`/`Wants`、`Environment`、`ExecStart` 覆写、`StandardOutput`/`StandardError`/`SyslogIdentifier`、`LimitCORE` 等）、`ServiceUnit::render_with_extras` 与 `is_plain_template_path`（允许 `%i` 与可选 `-` 前缀），保持 `ServiceUnit::render` 默认输出不变。
+  - `RouteInfo` 新增 `long_lived` 标记与 `.long_lived()` 构造器（`RouteInfo::ws` 默认 `true`），`MeshPlugin` 实现 `Plugin::routes` 暴露 `/_mesh/v1`，`LivecellPlugin` 将 `{endpoint}/stream` 标为 `long_lived`，`routes --json` 新增 `long_lived_routes` 供反代自动生成长连接配置。
+
+- **时间工具增强：IANA 业务日切分、RFC 9110 HTTP-date 与微秒级 RFC 3339 互转（`kxed-utils`）**。
+  - `kxed::utils::time` 新增 `BusinessDay`（基于 IANA 时区的日期串/紧凑日期码/夏令时安全起止区间/同日判定，非法时区返回 `TimeError::InvalidTimeZone`）、`format_http_date` / `format_http_date_unix_secs` / `parse_http_date`（复用 `httpdate`），以及 `now_unix_micros_i64`、`truncate_micros`、`system_time_{to,from}_unix_{secs,micros}`、严格 `parse_rfc3339`、`format_rfc3339_utc` 与 `format_rfc3339_utc_secs`。
+
+- **`utils-crypto` 主包透出、流式 SHA-256、有界流式解压与 `AppKeyRing` 一体化轮换加解密（`kxed-utils`、`kxed-core`、`kxed`）**。
+  - `kxed` 主包新增 `utils-crypto` feature（透出 `kxed::utils::crypto`）；`kxed_utils::crypto` 新增流式 `Sha256Hasher`（支持分块 `update`、`io::Write`、`finalize` / `finalize_hex` / `finalize_reset`）。
+  - `kxed_utils::codec` 新增基于 `flate2` 的防 zip-bomb 有界流式解压 `gunzip_bounded` 与 `inflate_bounded`（错误类型 `CompressionError`，拒绝超限、损坏与尾部多余字节）。
+  - `AppKeyRing` 新增 `encrypt_secret` / `encrypt_secret_with_aad`、`encrypt_secret_once` / `encrypt_secret_once_with_aad`（拒绝已带 `kxed:v1:` 前缀的输入防二次加密）、`decrypt_secret` / `decrypt_secret_with_aad`（自动遍历主备密钥轮换）与 `decrypt_secret_or_plaintext` / `decrypt_secret_or_plaintext_with_aad`（兼容历史明文），并公开 `is_encrypted_secret`。
+
+- **URL 友好 ID 编解码、反枚举混淆与规则短码（`kxed-utils`：`id`）**。在 `kxed::id` / `kxed_utils::id` 中新增对外短 ID 与混淆能力，替代暴露递增主键或原始长整数：
+  - `SnowflakeId` 新增 `to_base36`/`to_base62`/`to_crockford32`/`to_base58`、`to_obfuscated_*`、`to_sqid` 与 `to_prefixed` 及对应解析方法。
+  - 新增 `IdObfuscator`（2–64 位可配置 6 轮 Feistel 置换，按 key 与 namespace 隔离，消除同毫秒前导公共前缀并防顺序枚举）、`RadixCodec`（配合 `IdAlphabet` 支持 Base36、Base62、Crockford Base32 `I/L/O/-` 规范化、Base58、无易混淆字符集及定长短链码）与 `SqidCodec`/`SqidOptions`（多整数编码、keyed alphabet、最小长度、blocklist 与规范重编码校验）。
+  - 新增 `PrefixedId` / `PrefixedIdCodec` / `IdFormat`（`<prefix>_<encoded>` 类型前缀标识，支持 `Display`/`FromStr`/`Serialize`/`Deserialize`）、`ShortCodeGenerator`/`ShortCodeOptions`/`random_short_code`（CSPRNG 拒绝采样生成 6–32 位无易混淆字符短码），以及 `serde_{base36,base62,crockford32,obfuscated_base36,obfuscated_base62,sqid}` 与 `serde_opt_*` 模块。
 
 ### 变更
 
-- **SeaORM `CancellableTransaction` 与 `transaction_for` 在已识别为 TiDB 的连接池上合并登记会话读取（`kxed-plugins`、`kxed`：`seaorm`）**。
-  - 复用 `DatabaseConfig::connect` 建连探测、`SeaOrmPlugin` 启动探测与首次事务识别的池级弱引用方言缓存，在已识别为 TiDB 的连接池上把登记时的 `CONNECTION_ID()`/`@@version` 读取与 `@@SESSION.tidb_pessimistic_txn_fair_locking` 读取合并为单次 `SELECT` 往返，无需调用方改动接口。
-  - 每次登记仍按当前连接实际返回的 `@@version` 复核取消与隔离语义（TiDB `can_confirm_after_cancel()` 恒为 `false`）；保留 `fair_locking` 临时关闭、结束恢复与未恢复隔离行为；遇 MySQL `1193` 未知系统变量时在同事务内自动回退基础查询并降级池缓存，其余数据库错误直接上抛；MySQL、PostgreSQL 与 SQLite 行为保持不变。
+#### 服务角色、授权和停机
 
-- **`PixiStageManager.destroy` 默认改为仅销毁本舞台拥有的动态纹理，不再误销毁跨场景共用的资源包纹理（`@kxed/game-pixi`：`0.0.19-alpha.6`）**。此前 `destroy()` 无条件向 PixiJS `app.destroy` 传递 `{ children: true, texture: true, textureSource: true }`，会破坏其他舞台经同一 `AssetBundleManager` 作用域仍持有的共享纹理与图集底图。现在 `AssetBundleManager` 在资源包加载完成时登记托管纹理与纹理源、引用计数归零卸载时解除登记；`PixiStageManager.destroy(options?)` 默认按 `texturePolicy: 'owned'` 安全策略仅销毁本舞台拥有的动态纹理（含显示树上的独占动态纹理、同底图动态子纹理本体与 `ownTexture()` 绑定的离屏动态纹理），保留经 `AssetBundleManager`、Pixi 全局 `Cache`、内置单例（`Texture.EMPTY` / `Texture.WHITE`）与 `preserveTextures` 保护的外部共享纹理；新增 `PixiStageDestroyOptions`、`StageTextureDestroyPolicy`（`'owned' | 'all' | 'none'`）、`PixiStageManagerOptions.textureDestroyPolicy` 与 `PixiStageManager.ownTexture()`，调用方可传 `stage.destroy({ texturePolicy: 'all' })` 或构造期 `textureDestroyPolicy: 'all'` 显式沿用全部销毁的旧行为，异步 `init()` 未完成前触发的竞态销毁同样遵循所选策略。
-- **简单分页显示「第 a-b 条」（`kxed-livecell`：`sdui::table`）**。`PaginationMode::Simple` 的分页条在上一页、当前页、下一页左侧写本页范围，与游标分页同一文案键 `sdui-pagination-range`，仍不数总数。
-- **详情页头按钮改描边，内置删除总在「More」里（`kxed-livecell`：`fly`、`sdui::menu`）**。详情页的「编辑」从实心主色改为描边（`Variant::Default`）。内置删除不再平铺在页头，固定收进「More」菜单的分隔线之后，页头没有其他动作时也如此，与行内 `fold_delete` 一致。菜单里 `Color::Warning` 的项（如暂停、停用）显示橙色，此前只有 `Color::Danger` 上色。
+- **后台批次加入任务预排空**。通过 `PluginRun::background_drain()` 或 `AppCtxAccess::background_drain()` 获取 `BackgroundDrain`。每批调用 `try_enter_batch()` 并持有 `BackgroundBatchGuard`，暂停时等待 `wait_resumed()`。领域事件的 outbox 转发已接入。
+  - `POST /drain/tasks` 暂停接新批次，`GET /drain/tasks` 的 `in_flight` 包含持有守卫的批次。
+  - 取消发布时使用 `DELETE /drain/tasks` 或 `POST /drain/tasks/resume`。恢复后取得新令牌，进程已进入停机阶段时返回 409。见[排空与恢复](docs/how-to/OPERATIONS.md#任务排空与恢复)。
+
+- **`role = "web"` 接收 Mesh 领域事件（`kxed-plugins`：`domain-events-mesh`）**。`DomainEventsPlugin` 在非命令进程都安装 Mesh 入站处理，web 角色可收 `MESH_TOPIC_EVENT` 与重放请求，outbox relay 仍只在有后台 worker 的角色运行。
+
+- **授权同步快照改走 Mesh 流（`kxed-plugins`：`auth-sync`；`kxed`：`auth-sync`）**。
+  - `auth.sync.pull_delta` 从单次调用改为流方法，若一端仍用单次调用，Hub 与所有 Spoke 必须一起升级。
+  - 新 Spoke 连旧 Hub 会报 `mesh_method_not_found`，旧 Spoke 连新 Hub 拉不到快照。
+  - 升级前后用 Hub 与 Spoke 的 revision 核对是否同步完成。
+
+- **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
+
+- **操作日志按表格上的写法筛选（`kxed-livecell`：`fly`；主包启用 `livecell-fly` 并按需选择数据库驱动）**。
+  - 对象筛选可以填列表里显示的对象名，按内置文案和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略大小写。
+  - 操作者筛选可以填表格显示的 `类型:id`，同时约束类型与 id，裸 id 照旧可用。`AuditLogFilter::entity`、`actor_id` 换成 `entities: Vec<String>`、`actors: Vec<AuditActorMatch>`，`AuditLogQuery::subject`、`actor_id` 换成 `subjects: Vec<String>`、`actors: Vec<AuditLogActor>`，都按「命中任一」、空表示不限。
+  - 自己实现 `AuditLogSource` 或构造这两个结构的代码需要跟着改。
+
+#### 站点、缓存与前端依赖
+
+- **SPA 缓存**。将单站点和多站点的 `assets_prefix` 改为 `immutable = ["<prefix>/**"]`。默认值为 `["assets/**"]`。匹配的文件缓存一年。规则命中首页时，配置预检和启动都会失败。
+
+- **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。
+  - 浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染。
+  - 状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。
+  - `fetch` 和探活等非导航请求照旧拿到错误信封。
+
+- **Web SSR 名额满时排队（`kxed-plugins`：`web-ssr`）**。
+  - 并发名额满后不再立即 `503`，而是在本次渲染预算内排队，排到预算耗尽回 `504`；排队人数超过新配置 `max_queued`（默认 `max_concurrency` 的 4 倍，builder 为 `with_max_queued`）才回 `503`。
+  - 要恢复满额立即 `503`，把 `max_queued` 设为 `0`。
+
+- **前端跨端底座与示例全面升级并强制使用 SolidJS v2（`clients/solid`、`clients/game`、`web-ssr-solid`、`xtask`）**。
+  - `@kxed/solid`、`clients/solid/templates/solid-app`、`@kxed/game-{core,pixi,web}` 与 `crates/kxed/examples/web-ssr-solid/web` 全部升级至 `solid-js@^2.0.5`、`@solidjs/web@^2.0.5`、`@solidjs/vite-plugin@^3.0.1`、`vite@^8.4.4` 与 `vitest@^5.1.2`，移除所有 Solid 1.x 子路径与兼容垫片。
+  - `createRpcQuery` 改为 Solid 2.0 异步衍生信号并移除 `loading()`/`error()`，调用方统一改用 `<Loading>`、`<Errored>` 与 `isPending`。
+  - SSR 入口改用 `await renderToStream(..., { nonce })`、`generateHydrationScript({ nonce })` 与新增的 `createSsrHostTransport`，单次缓存 `canonicalJson` 并去除 `WebSsrPlugin` 场景下重复的 JS 脱水序列化。
+  - `@kxed/solid` 聚焦收拢为 kxed 框架核心能力（移除与框架无关的通用 `Money`/`StateMachine`/`VirtualList`/`OverlayModal`/`createI18n`）并采用 `es-toolkit` 与 `safe-stable-stringify` 替代手写工具。
+  - `cargo xtask code-shape` 新增 `solid_v2` 规则强制校验全仓库仅使用 SolidJS v2。
+
+- **`@kxed/game-pixi` 的 `PixiStageManager.destroy()` 默认只销毁当前舞台拥有的动态纹理**（`0.0.19-alpha.6`）。切换场景后，其他舞台还在使用的资源包纹理、图集底图和 Pixi 缓存保持可用。异步初始化期间销毁也遵循同一策略。
+  - `AssetBundleManager` 在包加载后登记纹理与来源，引用归零卸载时解除登记。`Texture.EMPTY`、`Texture.WHITE` 和 `preserveTextures` 指定的纹理受保护。用 `ownTexture()` 登记离屏动态纹理。
+  - 可在 `PixiStageManagerOptions.textureDestroyPolicy` 或单次 `PixiStageDestroyOptions.texturePolicy` 选择 `'owned'`、`'all'` 或 `'none'`。需要旧行为时显式调用 `stage.destroy({ texturePolicy: 'all' })`。
+
+#### 后台页面、操作和导航
+
+- **Livecell 页面直接返回视图**。
+  - `LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。
+  - `ctx.render`、`ctx.render_ref`、`ResourcePage::render`、`render_form` 和 `render_json` 返回可渲染值。
+  - `ActionChrome::content(ctx)` 也可以直接嵌入父模板。原有接收 `sink` 的页面写法和组件的 `render(sink)` 已移除。
+  - 动态扩展点继续共享输出缓冲区和资源清单。`RenderSink::capture` 可在保留资源和事件路径时临时收集子树 HTML。
+
+- **Fly 列表标签**。将覆写的 `ResourceContract::filter_tabs` 改成 `async fn`，用 `Ok(..)` 返回 `FilterTabs`。授权后可以按用户查库生成标签。首次读取失败显示整页错误，写入后刷新失败保留旧标签并通知。无效的标签键回退到默认标签。
+
+- **详情页头按钮改描边，内置删除总在「More」里（`kxed-livecell`：`fly`、`sdui::menu`）**。
+  - 详情页的「编辑」从实心主色改为描边（`Variant::Default`）。内置删除不再平铺在页头，固定收进「More」菜单的分隔线之后，页头没有其他动作时也如此，与行内 `fold_delete` 一致。
+  - 菜单里 `Color::Warning` 的项（如暂停、停用）显示橙色，此前只有 `Color::Danger` 上色。
+
 - **Fly 审计日志列表与详情重排（`kxed-livecell`：`fly::ops`；`kxed-plugins`：审计存储）**。
   - 列表默认列改为：记录时间（精确到秒）、类型徽章、对象 / 记录标识（上行记录显示名，下行对象类型）、动作徽章、操作者与「查看」；租户列默认收起，可在列设置里勾选。
   - 工具条新增搜索框，「类型」单选（默认「实际操作」，排除 `authz_decision`）、「动作」多选与「记录时间」区间。搜索按表名包含或记录标识完全相等匹配，`%`、`_` 按字面处理。对象、记录标识、操作者与请求编号筛选收进高级筛选，URL 参数照常有效。
   - 详情标题为「对象 · 动作」加类型徽章，副标题「日志 ID」；「审计日志」卡片三列横排，请求编号等宽可复制；「变更明细」卡片可折叠，列出已脱敏字段与 `changes` JSON。类型与动作徽章在列表与详情同一套颜色。
   - `AuditLogFilter` 与 `AuditLogQuery` 新增 `search`、`actions` 字段，不带 `..Default::default()` 的结构体字面量须补字段；自定义存储忽略这两个字段时搜索与动作筛选不生效。删除 `AuditLogResource::with_multi_tenant`。
-- **功能开关页改为分组卡片（`kxed-plugins`：`settings`）**。`FeatureMeta` 新增 `category` 字段与 `with_category(..)`，`FeatureSummary` 同步带出 `category`；同一分类的开关归入一张卡片，没设分类的归入末尾「其他」组。每个开关左侧是开关控件（点击即全局强制开启或关闭），取代原来的「全局开启 / 全局关闭」按钮；下方「放量与生效态」行显示状态徽章（默认全量开启绿、全量关闭灰、按比例放量蓝、强制开启蓝、强制关闭橙）与说明，「恢复默认放量」在跟随默认时禁用，可用时先弹确认。范围覆写入口保留在这一行。删除文案键 `features-enable-global`、`features-disable-global` 与 `features-col-*`。
-- **表格工具条与表头外观对齐设计（`kxed-livecell`：`sdui::table`）**。工具条与查询卡（`FiltersLayout::Query`）的搜索框左侧加放大镜图标；浮层筛选（`FiltersLayout::Light`）的触发键改为常规字重，下拉箭头换成 Lucide `chevron-down`；可排序列未排序时双箭头只在悬停或键盘聚焦时出现（触屏仍常显），右对齐列的排序箭头改放在标签右侧；行操作列的表头文字（`row_actions_label`）只对读屏可见。
-- **默认空值占位从「-」改为「—」（`kxed-livecell`：`sdui`、`fly::ops`）**。表格空单元格、详情条目、`EmptyValue`、`KeyValues` 空值、`NumberFormatter` 与 `format_number` 的非有限数、审计日志列表与详情的空值都改用破折号「—」，与负号区分开。显式 `.placeholder(..)` 的不受影响。
-- **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。`FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。
+
+- **功能开关页改为分组卡片（`kxed-plugins`：`settings`）**。
+  - `FeatureMeta` 新增 `category` 字段与 `with_category(..)`，`FeatureSummary` 同步带出 `category`。
+  - 同一分类的开关归入一张卡片，没设分类的归入末尾「其他」组。每个开关左侧是开关控件（点击即全局强制开启或关闭），取代原来的「全局开启 / 全局关闭」按钮。
+  - 下方「放量与生效态」行显示状态徽章（默认全量开启绿、全量关闭灰、按比例放量蓝、强制开启蓝、强制关闭橙）与说明，「恢复默认放量」在跟随默认时禁用，可用时先弹确认。
+  - 范围覆写入口保留在这一行。删除文案键 `features-enable-global`、`features-disable-global` 与 `features-col-*`。
+
 - **统计卡组均分整行（`kxed-livecell`：`sdui::widgets`）**。`.kxed-stat-grid` 由 `auto-fill` 改为 `auto-fit`：卡片数少于可放列数时拉宽填满，宽内容区的 4 张 KPI 卡不再只占左半边。
+
 - **应用启动器入口改用宫格图标，侧栏应用切换器改用上下箭头（`kxed-livecell`：`sdui::panel`、`fly::panel`）**。顶栏、窄屏抽屉与切换器面板里去应用启动器的入口从主页图标换成 `grid`；切换器触发键末尾的 CSS 画的下箭头换成 Lucide `chevrons-up-down`，展开时不再旋转。
+
 - **内置用户详情：状态与两步验证按值上色，ID 等宽，风险动作改描边（`kxed-livecell`：`fly::account`）**。详情正文的状态条目「正常」绿、「已停用」红（成员页同一条目同步），两步验证开启为绿；字段顺序为用户名、显示名、ID，ID 等宽并可复制；停用、启用、撤销会话、重置两步验证与删除从实心改为同色描边按钮，颜色仍按风险等级。
-- **内置用户管理三页按记录呈现状态，行内链接改灰色按钮（`kxed-livecell`：`fly::account`、`fly::resource`）**。用户列表把显示名放到用户名下方作灰色副行，表头写「用户名 / 显示名」；状态列从 `ActionToggleColumn` 开关改成只读徽标（正常绿、已停用红），启用与停用回到行内「更多」和详情页头；详情页标题旁显示状态徽标、标题下显示显示名，正文是「用户概览」一张卡，条目横排、宽屏三列；新建表单的用户名与显示名带「例如：」占位文字。`ResourceContract::row_links()` 的链接在行内与「查看」同为灰色 subtle 按钮，不再是蓝色文字链接，「以此用户身份」随之变化。
+
+- **内置用户管理三页按记录呈现状态，行内链接改灰色按钮（`kxed-livecell`：`fly::account`、`fly::resource`）**。
+  - 用户列表把显示名放到用户名下方作灰色副行，表头写「用户名 / 显示名」；状态列从 `ActionToggleColumn` 开关改成只读徽标（正常绿、已停用红），启用与停用回到行内「更多」和详情页头。
+  - 详情页标题旁显示状态徽标、标题下显示显示名，正文是「用户概览」一张卡，条目横排、宽屏三列；新建表单的用户名与显示名带「例如：」占位文字。
+  - `ResourceContract::row_links()` 的链接在行内与「查看」同为灰色 subtle 按钮，不再是蓝色文字链接，「以此用户身份」随之变化。
+
 - **Fly「更多」下拉触发键带向下箭头（`kxed-livecell`：`fly`）**。资源页页头与表格行内的「更多」按钮在文字后显示 chevron，表明点开是下拉菜单；菜单项与行为不变。
-- **Livecell 浮层定位改用 `@floating-ui/dom`（`kxed-livecell`：浏览器运行时）**。Tooltip、Select 与日期等选择器、Menu、子菜单、Disclosure、表格列设置与筛选面板、提及、应用切换器共用的 JS 定位从自写计算换成 Floating UI 1.8.0 的 `computePosition` 与 `autoUpdate`（`offset`、`flip`、`shift`、`size`、`arrow`），方向、对齐、贴边留白 8px、朝上不压住 sticky 顶栏、与触发器等宽、放不下时限高出滚动条等行为不变。带箭头的说明面板改为渲染真实的 `<span class="kxed-tooltip-arrow">` 子元素，由 `arrow` 中间件定位（离面板边至少 5px），不再写 `data-kxed-arrow` 属性与 `--kxed-arrow-x` 变量。`kxed-form-widgets.js`、`kxed-sdui-components.js`、`kxed-ui-extras.js` 各增加约 12 KB 未压缩字节，S22 运行时脚本预算随之从 226,000 B 调到 239,000 B。`computeFloatingPosition` 与 `FloatingLayoutInput`、`FloatingLayoutResult`、`FloatingRect` 类型删除；`positionFloating` 改为返回 `Promise<boolean>`。`overlay.css`、`menu.css`、`panel-topnav.css`、`panel-navigation.css`、`table-view.css` 里的 CSS anchor positioning（`anchor-name`、`position-area`、`position-try-fallbacks`、`position-visibility`）与不支持时的窄屏贴底退路一并删除，浮层打开后一律由 Floating UI 定位；顶栏入口列表无论浏览器都按 `overflow-x: clip` 裁掉 runtime 量宽前的溢出，不再折行。
-- **字段问号提示改为上方居中并带箭头（`kxed-livecell`：`sdui`）**。`.tooltip()` 的问号说明照 Mantine Tooltip 的 `position="top"`、`withArrow`、`arrowSize={8}`、`arrowRadius={3}`：面板在问号上方居中，与问号相隔 9px；贴视口左右边时面板水平平移，箭头仍对准问号；上方放不下时翻到下方，箭头随之换到上沿。箭头尺寸来自新 token `--kxed-tooltip-arrow-size`、`--kxed-tooltip-arrow-radius`。其他 Tooltip 的默认值不变（上方、无箭头）。
-- **表单必填星号移到 label 左侧（`kxed-livecell`：`sdui`、`fly`）**。字段 label、Repeater 表格表头、账户原生表单与 Fly API Token 表单的必填星号统一显示成「* 组织名称」。与 Mantine 默认的右侧星号不同，全局生效，不提供配置项。
-- **Livecell 静态面统一去阴影，只靠边框区分（`kxed-livecell`：样式）**。Card 与 `data-kxed-surface` 外框、Widget、仪表盘筛选栏、查询筛选区、列表卡片、Fly 列表页表格外框、分步表单纸面、账号页的工作区卡片与表单卡片、登录页面板不再画阴影，它们本来就有 1px 边框，外观上只是少了一层投影；`Card::hoverable()` 的悬停反馈由抬升阴影改为边框加深。菜单、下拉、弹窗、抽屉、通知、提示、全局搜索与移动端滑出层等浮在内容上方的层，以及滑块圆钮、分段选中块、表格固定列边缘阴影和聚焦环不变。
-- **Livecell 全局样式基线（`kxed-livecell`：资源 `livecell.css`）**。所有元素与伪元素统一 `box-sizing: border-box`；`input`、`button`、`textarea`、`select` 跟随页面字体（`font: inherit`），`button` 与 `select` 不做大小写变换；窄屏下阻止浏览器自行放大字号。`raw_html` 里没写 class 的元素同样按这套基线排版。
-- **advisory 门禁只拦漏洞、unsound 与 yanked**。unmaintained 公告照常打印但不再让 `cargo xtask gate` 失败：chrono 与 pin-utils 经 cedar-policy-core、async-imap 等必选依赖进入锁文件，上游没有替代版本；审计仍不带任何 ignore。
+
 - **Fly 登录页不再显示本地开发提示条（`kxed-plugins`：`livecell::fly`）**。启用 `fly.accounts.dev_login` 时登录页照旧预填用户名与密码，表单上方不再出现警告提示；i18n 键 `fly-account-dev-login-banner` 已删除。
+
 - **登录表单的「记住我」靠行尾对齐（`kxed-livecell`：`sdui::account`）**。原生账户表单里 `name="remember"` 的勾选项排到表单行尾，RTL 下自动镜像到行首；勾选框与文字的顺序、点击区域、键盘与读屏行为不变，其他勾选项仍靠行首。用到 Fly 登录页的下游不需要改写法。
-- **Panel 里的表格默认吸顶表头，`max_height` 表格的固定列表头格不再被盖住（`kxed-livecell`：`sdui::table`）**。Panel 内所有表格在 48rem 以上默认把表头吸在顶栏下沿，横向滚动与带固定操作列的表格不再需要显式调用 `sticky_header()`；Panel 外与窄屏仍按 `sticky_header()` 开启，`max_height` 表格仍在自己的滚动区里吸顶。设了 `max_height` 的表格横向滚动时，起始侧固定列的表头格会被滑过的普通表头格盖住，现在固定列表头格恢复在普通表头格之上。
-- **Livecell 二次确认按风险等级选用组件，内置删除与清除改用 Modal 确认（`kxed-livecell`：`fly`）**。可轻易撤销的低风险操作用 `Popconfirm`，破坏性、不可撤销或需要填内容的操作用 Modal 确认，规则写在 SDUI-LAYOUT.md「二次确认的选用」。列表行、详情与编辑页头的删除，以及死信「清除」的行内确认由气泡改为 Modal，确认键仍是危险色；`PageHeader::delete` 的类型随之由 `Popconfirm` 改为 `Action`。重放、暂停与恢复、移出成员保持气泡。
-- **Fly 顶栏「应用启动器」改名「工作台」（`kxed-livecell`：`fly`、`sdui`）**。这个入口只链到 Hub 根地址，不是应用列表；顶栏按钮、窄屏抽屉底部入口与应用切换器底部链接的图标由 9 点网格改为主页图标，文案由「应用启动器」改为「工作台」（en `Workspace`）。i18n 键 `fly-app-launcher`、`fly-app-launcher-open` 改名为 `fly-workspace`、`fly-workspace-open`，覆盖了旧键的应用改用新键。`Layout::app_launcher(url, label)` 传入的 `label` 照旧优先。表格筛选文档新增布局选用规则：筛选条件超过 3 个或查询大表用 `FiltersLayout::Query`，其余用 `FiltersLayout::Panel`。
-- **Livecell 内置动作按风险定按钮颜色（`kxed-livecell`、`kxed-plugins`：`fly`、`cron_ops`、`notify_ops`）**。不可恢复用 `Color::Danger`，可恢复的状态切换或立即触发外部动作用 `Color::Warning`，普通确认用主色，查看类用中性色，不用成功绿表示动作。内置动作改为 Warning 的有：死信与通知死信的「重放」（行内与批量，此前中性或默认）、队列与 Cron 的「恢复」、Cron 的「立即执行」、用户管理的「启用」、成员的「移出」（此前 Danger）、回收站的「恢复」（行内与批量，此前中性）。规则与确认组件合并在 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」。
-- **Livecell 二次确认按风险等级选用组件，内置删除与清除改用 Modal 确认（`kxed-livecell`：`fly`）**。可轻易撤销的低风险操作用 `Popconfirm`，破坏性、不可撤销或需要填内容的操作用 Modal 确认，规则写在 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」。列表行、详情与编辑页头的删除，以及死信「清除」的行内确认由气泡改为 Modal，确认键仍是危险色；`PageHeader::delete` 的类型随之由 `Popconfirm` 改为 `Action`。重放、暂停与恢复、移出成员保持气泡。
+
+- **Fly 顶栏「应用启动器」改名「工作台」（`kxed-livecell`：`fly`、`sdui`）**。
+  - 这个入口只链到 Hub 根地址，不是应用列表；顶栏按钮、窄屏抽屉底部入口与应用切换器底部链接的图标由 9 点网格改为主页图标，文案由「应用启动器」改为「工作台」（en `Workspace`）。
+  - i18n 键 `fly-app-launcher`、`fly-app-launcher-open` 改名为 `fly-workspace`、`fly-workspace-open`，覆盖了旧键的应用改用新键。
+  - `Layout::app_launcher(url, label)` 传入的 `label` 照旧优先。
+  - 表格筛选文档新增布局选用规则：筛选条件超过 3 个或查询大表用 `FiltersLayout::Query`，其余用 `FiltersLayout::Panel`。
+
+- **`Action` 的 Modal 关着时不再预渲染面板（`kxed-livecell`：`sdui::actions`、`store`）**。
+  - 弹窗只渲染开合隐藏 input 与遮罩外壳；打开时把 `$ui:modal:<action key>` 记为打开并立即回传，服务端整页重绘只给这一个弹窗渲染面板，关闭后面板随下一次重绘卸下。
+  - 表格每行的行内动作弹窗因此不再各带一整套面板：foundation `/shipments` 表格区域由 502 个节点、73682 字节降到 425 个节点、66863 字节。
+  - 新增 store 保留前缀 `$ui:`：这类写入只落地并重绘，不作为字段更新交给组件 `event`。
+  - 面板取回前显示加载圈，遮罩照常拦截。面板不再带 `x-ref="kxedModalPanel"`，`kxedDisclosure` 新增 `path` 选项。
+  - `slide_over()` 形态与页面帮助弹窗仍预渲染。
+
+- **Livecell 层 2 收尾：页头帮助与行内开关的 Modal 打开后焦点落首个输入、下拉空态与搜索词、高级筛选按钮间距（`kxed-livecell`：`sdui`）**。
+  - `PanelLayout` 页头帮助弹窗与表格行内开关的确认弹窗点击表达式由 `show('panel')` 改为 `show('entry')`，与 `Action` 的 Modal 一致。
+  - 没有任何选项的 `Select` 展开后显示「暂无选项」而不是空面板（本地搜索的 `Select` 仍显示「无匹配选项」）。
+  - 本地过滤的 `Select` 收起时清掉搜索词，重开从全部选项开始（远程搜索的词由服务端保管，不动）。
+  - 高级筛选的「添加条件」与「清空条件」之间留 `--kxed-space-2` 间距。
+
+#### 表格、弹窗和表单默认行为
+
+- **简单分页显示「第 a-b 条」（`kxed-livecell`：`sdui::table`）**。`PaginationMode::Simple` 的分页条在上一页、当前页、下一页左侧写本页范围，与游标分页同一文案键 `sdui-pagination-range`，仍不数总数。
+
+- **表格工具条与表头外观对齐设计（`kxed-livecell`：`sdui::table`）**。
+  - 工具条与查询卡（`FiltersLayout::Query`）的搜索框左侧加放大镜图标；浮层筛选（`FiltersLayout::Light`）的触发键改为常规字重，下拉箭头换成 Lucide `chevron-down`。
+  - 可排序列未排序时双箭头只在悬停或键盘聚焦时出现（触屏仍常显），右对齐列的排序箭头改放在标签右侧；行操作列的表头文字（`row_actions_label`）只对读屏可见。
+
+- **默认空值占位从「-」改为「—」（`kxed-livecell`：`sdui`、`fly::ops`）**。
+  - 表格空单元格、详情条目、`EmptyValue`、`KeyValues` 空值、`NumberFormatter` 与 `format_number` 的非有限数、审计日志列表与详情的空值都改用破折号「—」，与负号区分开。
+  - 显式 `.placeholder(..)` 的不受影响。
+
+- **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。
+  - `FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。
+
+- **Livecell 浮层定位改用 `@floating-ui/dom`（`kxed-livecell`：浏览器运行时）**。
+  - Tooltip、Select 与日期等选择器、Menu、子菜单、Disclosure、表格列设置与筛选面板、提及、应用切换器共用的 JS 定位从自写计算换成 Floating UI 1.8.0 的 `computePosition` 与 `autoUpdate`（`offset`、`flip`、`shift`、`size`、`arrow`），方向、对齐、贴边留白 8px、朝上不压住 sticky 顶栏、与触发器等宽、放不下时限高出滚动条等行为不变。
+  - 带箭头的说明面板改为渲染真实的 `<span class="kxed-tooltip-arrow">` 子元素，由 `arrow` 中间件定位（离面板边至少 5px），不再写 `data-kxed-arrow` 属性与 `--kxed-arrow-x` 变量。
+  - `kxed-form-widgets.js`、`kxed-sdui-components.js`、`kxed-ui-extras.js` 各增加约 12 KB 未压缩字节，S22 运行时脚本预算随之从 226,000 B 调到 239,000 B。
+  - `computeFloatingPosition` 与 `FloatingLayoutInput`、`FloatingLayoutResult`、`FloatingRect` 类型删除。
+  - `positionFloating` 改为返回 `Promise<boolean>`。`overlay.css`、`menu.css`、`panel-topnav.css`、`panel-navigation.css`、`table-view.css` 里的 CSS anchor positioning（`anchor-name`、`position-area`、`position-try-fallbacks`、`position-visibility`）与不支持时的窄屏贴底退路一并删除，浮层打开后一律由 Floating UI 定位。
+  - 顶栏入口列表无论浏览器都按 `overflow-x: clip` 裁掉 runtime 量宽前的溢出，不再折行。
+
+- **字段问号提示改为上方居中并带箭头（`kxed-livecell`：`sdui`）**。
+  - `.tooltip()` 的问号说明照 Mantine Tooltip 的 `position="top"`、`withArrow`、`arrowSize={8}`、`arrowRadius={3}`：面板在问号上方居中，与问号相隔 9px。
+  - 贴视口左右边时面板水平平移，箭头仍对准问号；上方放不下时翻到下方，箭头随之换到上沿。箭头尺寸来自新 token `--kxed-tooltip-arrow-size`、`--kxed-tooltip-arrow-radius`。
+  - 其他 Tooltip 的默认值不变（上方、无箭头）。
+
+- **表单必填星号移到 label 左侧（`kxed-livecell`：`sdui`、`fly`）**。字段 label、Repeater 表格表头、账户原生表单与 Fly API Token 表单的必填星号统一显示成「* 组织名称」。与 Mantine 默认的右侧星号不同，全局生效，不提供配置项。
+
+- **Panel 里的表格默认吸顶表头，`max_height` 表格的固定列表头格不再被盖住（`kxed-livecell`：`sdui::table`）**。
+  - Panel 内所有表格在 48rem 以上默认把表头吸在顶栏下沿，横向滚动与带固定操作列的表格不再需要显式调用 `sticky_header()`。
+  - Panel 外与窄屏仍按 `sticky_header()` 开启，`max_height` 表格仍在自己的滚动区里吸顶。
+  - 设了 `max_height` 的表格横向滚动时，起始侧固定列的表头格会被滑过的普通表头格盖住，现在固定列表头格恢复在普通表头格之上。
+
+- **Livecell 二次确认按风险等级选用组件，内置删除与清除改用 Modal 确认（`kxed-livecell`：`fly`）**。
+  - 可轻易撤销的低风险操作用 `Popconfirm`，破坏性、不可撤销或需要填内容的操作用 Modal 确认，规则写在 SDUI-LAYOUT.md「二次确认的选用」。
+  - 列表行、详情与编辑页头的删除，以及死信「清除」的行内确认由气泡改为 Modal，确认键仍是危险色。
+  - `PageHeader::delete` 的类型随之由 `Popconfirm` 改为 `Action`。重放、暂停与恢复、移出成员保持气泡。
+
+- **Livecell 二次确认按风险等级选用组件，内置删除与清除改用 Modal 确认（`kxed-livecell`：`fly`）**。
+  - 可轻易撤销的低风险操作用 `Popconfirm`，破坏性、不可撤销或需要填内容的操作用 Modal 确认，规则写在 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」。
+  - 列表行、详情与编辑页头的删除，以及死信「清除」的行内确认由气泡改为 Modal，确认键仍是危险色。
+  - `PageHeader::delete` 的类型随之由 `Popconfirm` 改为 `Action`。重放、暂停与恢复、移出成员保持气泡。
+
 - **表格列设置默认列出全部数据列，`toggleable()` 删除，`toggleable_hidden()` 改名（`kxed-livecell`：`sdui::table`）**。选择列与操作列不在列设置里。`<表>_cols` 存在时是完整的可见集合，未列入的非常显列收起；只带部分列的旧链接会让其余列随之收起，重新勾选后生效。
 
   | | 旧用法 | 新用法 |
@@ -342,14 +741,42 @@
   | 默认收起 | `.toggleable_hidden()` | `.hidden_by_default()` |
   | 必须常显、不可取消 | 不标 `toggleable` | `.always_visible()` |
 
-- **`Action` 的 Modal 关着时不再预渲染面板（`kxed-livecell`：`sdui::actions`、`store`）**。弹窗只渲染开合隐藏 input 与遮罩外壳；打开时把 `$ui:modal:<action key>` 记为打开并立即回传，服务端整页重绘只给这一个弹窗渲染面板，关闭后面板随下一次重绘卸下。表格每行的行内动作弹窗因此不再各带一整套面板：foundation `/shipments` 表格区域由 502 个节点、73682 字节降到 425 个节点、66863 字节。新增 store 保留前缀 `$ui:`：这类写入只落地并重绘，不作为字段更新交给组件 `event`。面板取回前显示加载圈，遮罩照常拦截。面板不再带 `x-ref="kxedModalPanel"`，`kxedDisclosure` 新增 `path` 选项。`slide_over()` 形态与页面帮助弹窗仍预渲染。
-- **Livecell 菜单、弹窗、确认气泡与通知的交互与外观调整（`kxed-livecell`、`kxed-plugins`：`sdui`、`fly`）**。点击打开菜单时焦点落在面板、不预选首项，键盘打开落在当前项，悬停与焦点只在 `:focus-visible` 时有底色；菜单项打开弹窗时菜单立即收起、弹窗关闭后焦点回菜单按钮，打开确认气泡时菜单面板隐藏、气泡固定在该项正下方并随气泡一起收起（Esc 一次）；`Action` 的 Modal 打开时焦点落在第一个输入或按钮，点遮罩默认关闭（含表单，已改动时拦截）；`Popconfirm` 按钮与 Modal 页脚同档并设最小宽度；通知栈由右上角改到右下角；用户管理页停用、撤销会话与重置两步验证改用警示色，新增 `AccountForm::warning()`，「以此用户身份」确认页用它；`show('panel')` 改为 `show('entry')`、`Popconfirm::placement` 在菜单项里不再生效。
-- **Livecell 层 2 收尾：页头帮助与行内开关的 Modal 打开后焦点落首个输入、下拉空态与搜索词、高级筛选按钮间距（`kxed-livecell`：`sdui`）**。`PanelLayout` 页头帮助弹窗与表格行内开关的确认弹窗点击表达式由 `show('panel')` 改为 `show('entry')`，与 `Action` 的 Modal 一致；没有任何选项的 `Select` 展开后显示「暂无选项」而不是空面板（本地搜索的 `Select` 仍显示「无匹配选项」）；本地过滤的 `Select` 收起时清掉搜索词，重开从全部选项开始（远程搜索的词由服务端保管，不动）；高级筛选的「添加条件」与「清空条件」之间留 `--kxed-space-2` 间距。
-- **Livecell Checkbox、Radio、Switch 补齐五档并改 token 命名（`kxed-livecell`：`sdui`、`table`）**。方框 xs 到 xl 为 16/20/24/30/36px，圆角固定 4px，Radio 圆点 6/8/10/14/16px；Switch 轨道 32×16、38×20、46×24、56×30、72×36，拇指 12/14/18/22/28px、边距 2/2.5/3/3/3.5px，关闭轨道改 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），表格行内开关禁用态同此。选项文字与 label 行高随档（等于方框边长）。`CheckboxList` 的「全选」改为 subtle、xs 档 Button。表格行内开关固定 38×20 不变。token 改名：`--kxed-check-size-sm/md/lg`（16/20/24px）-> `--kxed-check-size-xs/sm/md`，`--kxed-switch-width-sm/md/lg`（32/38/46px）-> `--kxed-switch-width-xs/sm/md`，另增 `-lg`、`-xl`、`--kxed-radio-dot-*`、`--kxed-switch-thumb-*`、`--kxed-switch-pad-*`。
-- **Livecell Select、MultiSelect、TagsInput 与 ColorPicker 的几何按五档调整（`kxed-livecell`：`sdui`）**。下拉右侧箭头列宽改为控件高减 2px，占位文字取 `--kxed-placeholder`；多选 `Select` 与 `TagsInput` 的上下内边距取多行档、标签与输入框间距按档 6/8/10/12px，最小高等于档位高，换行后随内容增高。`ColorPicker` 的色块改为圆形、边长按档 16/18/22/28/36px，文本框改用正文字体。只读 `Select` 可聚焦、带 `aria-readonly`，不展开浮层。
-- **Livecell NumberInput、PinInput 与 CodeEditor 的几何按五档调整（`kxed-livecell`：`sdui`）**。`NumberInput` 步进列宽 xs 到 xl 为 17/24/27/31/34px，箭头 10/14/16/18/20px，去掉两键间的分隔线，`suffix` 移到步进列左侧。`PinInput` 格间距由 8px 改 12px，空格默认显示 `○`，聚焦格隐藏占位符。`CodeEditor` 字号取输入字号减 2px，行高 1.55，内边距随档。
-- **Livecell 日期一族的输入框改为按钮（`kxed-livecell`：`sdui`、`table`）**。`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与表格的 `DateRangeFilter` 整个输入框是 `<button class="kxed-date-input">`，点击、Enter 或 Space 打开浮层，不能键入；按钮里显示格式化文字，真实值在隐藏载体 `{name}-value` 里提交。右侧图标区画日历或时钟图标，宽 `calc(var(--kxed-input-height) - 2px)`、取 `--kxed-muted`、不接指针。`DateTimePicker` 的显示文字按服务端时间显示规则写成 `2026-09-05 14:30`。月历的日、月、年格子、区间月历与时间面板每一列只有一个 `tabindex="0"` 停靠格（已选、今天、第一个可用），方向键移动停靠格，Esc 关闭后焦点回到按钮。只读的按钮外观不变、打不开浮层；禁用沿用字段外壳的禁用外观。
-- **Livecell 下拉与日历浮层（`kxed-livecell`：`sdui`、`table`、`browser`）**。`Select` 新增 `clearable()`，有值且可编辑时才显示清除键；没有 `clearable()` 就没有清空入口，选项列表里不再有「未选择」空项（破坏性：原来的空值选项与「可选、可搜索单选与多选自带清除键」的行为取消，要清空须显式 `clearable()`）。筛选栏、分页等轻量下拉的触发键由 `<button>` 改为与表单 `Select` 相同的 `div role="combobox" tabindex="0"`，带 `aria-label`。表格 `ActionSelectColumn` 的可编辑触发键由 light 改为 subtle，带「列名: 当前值」的 `aria-label`，只读徽章仍是 light；`Menu` 新增 `aria_label()`。日、区间月历的今天（UTC 日历日）带 `data-today="true"`，画 1px 边框。高级筛选弹窗用 `inset` 加 auto 外边距居中、不再常驻 `transform`，里面的下拉与日历不再被弹窗下沿裁切；朝上展开的浮层按顶栏下沿限高，不盖住顶栏。
+- **Livecell 菜单、弹窗、确认气泡与通知的交互与外观调整（`kxed-livecell`、`kxed-plugins`：`sdui`、`fly`）**。
+  - 点击打开菜单时焦点落在面板、不预选首项，键盘打开落在当前项，悬停与焦点只在 `:focus-visible` 时有底色。
+  - 菜单项打开弹窗时菜单立即收起、弹窗关闭后焦点回菜单按钮，打开确认气泡时菜单面板隐藏、气泡固定在该项正下方并随气泡一起收起（Esc 一次）。
+  - `Action` 的 Modal 打开时焦点落在第一个输入或按钮，点遮罩默认关闭（含表单，已改动时拦截）。
+  - `Popconfirm` 按钮与 Modal 页脚同档并设最小宽度；通知栈由右上角改到右下角；用户管理页停用、撤销会话与重置两步验证改用警示色，新增 `AccountForm::warning()`，「以此用户身份」确认页用它。
+  - `show('panel')` 改为 `show('entry')`、`Popconfirm::placement` 在菜单项里不再生效。
+
+- **Livecell Checkbox、Radio、Switch 补齐五档并改 token 命名（`kxed-livecell`：`sdui`、`table`）**。
+  - 方框 xs 到 xl 为 16/20/24/30/36px，圆角固定 4px，Radio 圆点 6/8/10/14/16px。
+  - Switch 轨道 32×16、38×20、46×24、56×30、72×36，拇指 12/14/18/22/28px、边距 2/2.5/3/3/3.5px，关闭轨道改 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），表格行内开关禁用态同此。
+  - 选项文字与 label 行高随档（等于方框边长）。`CheckboxList` 的「全选」改为 subtle、xs 档 Button。
+  - 表格行内开关固定 38×20 不变。token 改名：`--kxed-check-size-sm/md/lg`（16/20/24px）-> `--kxed-check-size-xs/sm/md`，`--kxed-switch-width-sm/md/lg`（32/38/46px）-> `--kxed-switch-width-xs/sm/md`，另增 `-lg`、`-xl`、`--kxed-radio-dot-*`、`--kxed-switch-thumb-*`、`--kxed-switch-pad-*`。
+
+- **Livecell Select、MultiSelect、TagsInput 与 ColorPicker 的几何按五档调整（`kxed-livecell`：`sdui`）**。
+  - 下拉右侧箭头列宽改为控件高减 2px，占位文字取 `--kxed-placeholder`；多选 `Select` 与 `TagsInput` 的上下内边距取多行档、标签与输入框间距按档 6/8/10/12px，最小高等于档位高，换行后随内容增高。
+  - `ColorPicker` 的色块改为圆形、边长按档 16/18/22/28/36px，文本框改用正文字体。
+  - 只读 `Select` 可聚焦、带 `aria-readonly`，不展开浮层。
+
+- **Livecell NumberInput、PinInput 与 CodeEditor 的几何按五档调整（`kxed-livecell`：`sdui`）**。
+  - `NumberInput` 步进列宽 xs 到 xl 为 17/24/27/31/34px，箭头 10/14/16/18/20px，去掉两键间的分隔线，`suffix` 移到步进列左侧。
+  - `PinInput` 格间距由 8px 改 12px，空格默认显示 `○`，聚焦格隐藏占位符。`CodeEditor` 字号取输入字号减 2px，行高 1.55，内边距随档。
+
+- **Livecell 日期一族的输入框改为按钮（`kxed-livecell`：`sdui`、`table`）**。
+  - `DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与表格的 `DateRangeFilter` 整个输入框是 `<button class="kxed-date-input">`，点击、Enter 或 Space 打开浮层，不能键入。
+  - 按钮里显示格式化文字，真实值在隐藏载体 `{name}-value` 里提交。右侧图标区画日历或时钟图标，宽 `calc(var(--kxed-input-height) - 2px)`、取 `--kxed-muted`、不接指针。
+  - `DateTimePicker` 的显示文字按服务端时间显示规则写成 `2026-09-05 14:30`。
+  - 月历的日、月、年格子、区间月历与时间面板每一列只有一个 `tabindex="0"` 停靠格（已选、今天、第一个可用），方向键移动停靠格，Esc 关闭后焦点回到按钮。
+  - 只读的按钮外观不变、打不开浮层；禁用沿用字段外壳的禁用外观。
+
+- **Livecell 下拉与日历浮层（`kxed-livecell`：`sdui`、`table`、`browser`）**。
+  - `Select` 新增 `clearable()`，有值且可编辑时才显示清除键；没有 `clearable()` 就没有清空入口，选项列表里不再有「未选择」空项（破坏性：原来的空值选项与「可选、可搜索单选与多选自带清除键」的行为取消，要清空须显式 `clearable()`）。
+  - 筛选栏、分页等轻量下拉的触发键由 `<button>` 改为与表单 `Select` 相同的 `div role="combobox" tabindex="0"`，带 `aria-label`。
+  - 表格 `ActionSelectColumn` 的可编辑触发键由 light 改为 subtle，带「列名: 当前值」的 `aria-label`，只读徽章仍是 light。
+  - `Menu` 新增 `aria_label()`。日、区间月历的今天（UTC 日历日）带 `data-today="true"`，画 1px 边框。
+  - 高级筛选弹窗用 `inset` 加 auto 外边距居中、不再常驻 `transform`，里面的下拉与日历不再被弹窗下沿裁切。
+  - 朝上展开的浮层按顶栏下沿限高，不盖住顶栏。
 
   | 旧用法或旧外观 | 新 | 保留旧行为 |
   | --- | --- | --- |
@@ -360,9 +787,71 @@
   | `DateTimePicker` 显示 `2026-09-05T14:30` | 显示 `2026-09-05 14:30`，提交值不变 | 无 |
   | 按 `input.kxed-input`、`input[data-kxed-range-part]` 的 `id` 找日期控件 | 按钮 `id` 取字段名，值在 `#{name}-value`（`data-kxed-carrier`）里；区间两端的 `data-kxed-range-part` 成为隐藏状态框 | 改选择器 |
 
-- **Livecell 密码显示键统一为一个部件（`kxed-livecell`：`sdui`）**。SDUI 的 `revealable` 与账户页 `AccountInput` 共用同一个 subtle gray 正方形 ActionIcon，边长按字段档位 xs 到 xl 为 22/26/28/32/40px，图标 16/20/22/24/28px，放在输入框外框以内的 section 里居中，无底色。显示键默认可聚焦，不再写 `tabindex="-1"`，这是 kxed 的选择，对应 Mantine 的 `visibilityToggleFocusable=true`（Mantine 自己默认 `-1`）；鼠标点击后焦点留在输入框。输入框禁用时不再渲染显示键。删除 `ElementKind::PASSWORD_REVEAL`、`.kxed-password-reveal`、`.kxed-password-toggle` 与 `.kxed-affix > .kxed-button` 规则。
+- **Livecell 密码显示键统一为一个部件（`kxed-livecell`：`sdui`）**。
+  - SDUI 的 `revealable` 与账户页 `AccountInput` 共用同一个 subtle gray 正方形 ActionIcon，边长按字段档位 xs 到 xl 为 22/26/28/32/40px，图标 16/20/22/24/28px，放在输入框外框以内的 section 里居中，无底色。
+  - 显示键默认可聚焦，不再写 `tabindex="-1"`，这是 kxed 的选择，对应 Mantine 的 `visibilityToggleFocusable=true`（Mantine 自己默认 `-1`）。
+  - 鼠标点击后焦点留在输入框。输入框禁用时不再渲染显示键。删除 `ElementKind::PASSWORD_REVEAL`、`.kxed-password-reveal`、`.kxed-password-toggle` 与 `.kxed-affix > .kxed-button` 规则。
 
-- **Livecell 按钮的变体与颜色改为 Mantine Button 的写法（`kxed-livecell`：`sdui`、`fly`）**。`Variant` 改为 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`，以及画成按钮的 `Link`）什么都不写时是主色实心按钮。新增变体简写 `.variant_default()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。类名统一为 `kxed-button-<variant>`，按钮按下不再加深底色，禁用态边框透明。确认弹窗与 Popconfirm 的确认按钮不再在触发按钮为中性时改用主色，直接继承触发按钮的颜色（默认即主色）。框架生成的界面在需要中性外观的位置显式指定变体：取消、返回、重试、刷新、筛选与回收站切换用 `Default`，行内删除、工具栏图标键与「更多」菜单用灰色 `Subtle`，新建与编辑入口用 `Filled`。调用方显式写的变体与尺寸总是照画，框架不再改写：页头「至多一个实心主按钮」的自动降级已删除，带确认的页头动作也不再按颜色改成描边。没写变体或尺寸的按钮类控件按所在位置取默认，对应 Mantine 用 theme 或 context 换组件 defaultProps 的做法：解析顺序是调用方显式值、位置默认、`Filled` / `Md`。位置有两个，不分控件类型，也不分 SDUI 与 Fly：页头动作区（`PageHeader`、`PageLayout` 页头、`ResourcePage`）默认 `Default`；表格行内（`Table::row_actions`、`ActionSet::row`、Fly 资源行内操作）默认小号 `Subtle`（颜色照调用方，没写是主色）。位置由渲染它的容器写进 `ClosureCtx`（新增 `PositionDefault::TABLE_ROW` / `PAGE_HEADER` 与 `ClosureCtx::at_position`、`without_position`、`position`）；Popconfirm、Modal、Drawer、Popover 面板与下拉菜单面板不继承触发按钮所在的位置。下拉菜单项不是按钮，不再带 `kxed-button-<variant>` 类与尺寸属性（`ActionChrome::menu_item`）。`ActionChrome` 的 `variant` 与 `size` 因此改为 `Option`。`Default` 变体不显示颜色，所以只写了 `.color(Color::Danger)` 的资源动作在页头是中性按钮、在行内是红色 subtle；要在页头显示颜色就显式写变体，例如 `.variant(Variant::Filled).color(Color::Danger)`。
+- **Livecell 批量操作条取页头的位置默认，危险色动作在 default 位置改取 outline（`kxed-livecell`：`sdui`、`fly`）**。
+  - `ActionBar` 里没写变体与尺寸的批量动作（含 Fly 资源批量动作）从 filled 改为 default 变体 sm 36px，只有图标的为 input-sm ActionIcon。
+  - 页头与批量操作条这类默认 `Default` 的位置上，写了 `Color::Danger` 却没写变体的动作改画 red outline，以前是不带颜色的中性按钮。
+  - 危险动作只认 `Color::Danger`，框架不按动作名推断。
+
+  | 旧外观 | 新外观 | 要保持旧外观 |
+  | --- | --- | --- |
+  | 页头、`ActionBar` 里只写 `.color(Color::Danger)` 的动作：灰色 default | red outline | 显式写 `.variant_default()` |
+  | `ActionBar` 里不写变体的批量动作：filled 36px | default 36px，危险色为 red outline | 显式写 `.variant(Variant::Filled)` |
+
+- **Livecell 字段外壳照 Mantine Input.Wrapper（`kxed-livecell`：`sdui`、`fly`）**。
+  - 字段的说明文字（`helper_text`）从输入框下方挪到 label 与输入框之间，顺序为 label、说明、输入框、错误。
+  - 勾选类字段的说明仍跟在 label 后。表单 label 字号随字段档位（xs 到 xl 为 12/14/16/18/20px），行高 1.55。
+  - 说明与错误比档位字号小 2px，行高 1.2，分别与输入框隔 5px，label 紧贴输入框。表格工具条、筛选栏与空态里的 `.kxed-label` 不变。
+  - 必填星号与错误文字在暗色下改用 red-8。错误态的输入文字、placeholder 与前后缀也换成错误色。
+  - 前后缀（`prefix`、`suffix`）不再是带浅灰底的附加块，改画在外框以内：无底色、dimmed 色、内容居中，最小宽为控件高度减 2px，长文本按内容撑宽、不截断，相邻一侧的输入内边距归零。
+  - 输入框类禁用时边框不再变色，改为 opacity 0.6。删去与默认边框同值的悬停边框规则。
+
+  | 旧外观 | 新外观 | 要保持旧外观 |
+  | --- | --- | --- |
+  | 只读的输入框、TagsInput、PinInput、KeyValue 行、代码与 Markdown 编辑器、富文本、选择器触发器：gray-1 底色 | 与可编辑相同，只隐藏插入光标 | 锁定字段需要看得出来时改用 `disabled` |
+
+- **Livecell `Textarea::autosize()` 随内容增高，新增 `min_rows` 与 `max_rows`（`kxed-livecell`：`sdui`）**。
+  - `autosize()` 以前只输出属性、高度不变；现在用 CSS `field-sizing: content` 随内容增高，不跑测量脚本，`min_rows`、`max_rows` 限定上下限，超过上限出现滚动条，开了 autosize 时 `rows` 不生效。
+  - Textarea 的上下内边距按档位 xs 到 xl 为 4.5/5.5/7/9.5/13px，行高 1.55，不再能拖拽改大小。
+
+- **Livecell 失焦校验不再要求字段输入过（`kxed-livecell`：`browser`）**。字段聚焦过再失焦就按 `data-livecell-rules` 判，Tab 扫过空的必填字段会立即报错；以前只有输入过的字段才在失焦时判，新建页跳过空字段不报错、编辑页清空已有值才报错，两页表现不一致。
+
+#### 主题、按钮与组件外观
+
+- **Livecell 静态面统一去阴影，只靠边框区分（`kxed-livecell`：样式）**。
+  - Card 与 `data-kxed-surface` 外框、Widget、仪表盘筛选栏、查询筛选区、列表卡片、Fly 列表页表格外框、分步表单纸面、账号页的工作区卡片与表单卡片、登录页面板不再画阴影，它们本来就有 1px 边框，外观上只是少了一层投影。
+  - `Card::hoverable()` 的悬停反馈由抬升阴影改为边框加深。菜单、下拉、弹窗、抽屉、通知、提示、全局搜索与移动端滑出层等浮在内容上方的层，以及滑块圆钮、分段选中块、表格固定列边缘阴影和聚焦环不变。
+
+- **Livecell 全局样式基线（`kxed-livecell`：资源 `livecell.css`）**。
+  - 所有元素与伪元素统一 `box-sizing: border-box`；`input`、`button`、`textarea`、`select` 跟随页面字体（`font: inherit`），`button` 与 `select` 不做大小写变换。
+  - 窄屏下阻止浏览器自行放大字号。`raw_html` 里没写 class 的元素同样按这套基线排版。
+
+- **Livecell 内置动作按风险定按钮颜色（`kxed-livecell`、`kxed-plugins`：`fly`、`cron_ops`、`notify_ops`）**。
+  - 不可恢复用 `Color::Danger`，可恢复的状态切换或立即触发外部动作用 `Color::Warning`，普通确认用主色，查看类用中性色，不用成功绿表示动作。
+  - 内置动作改为 Warning 的有：死信与通知死信的「重放」（行内与批量，此前中性或默认）、队列与 Cron 的「恢复」、Cron 的「立即执行」、用户管理的「启用」、成员的「移出」（此前 Danger）、回收站的「恢复」（行内与批量，此前中性）。
+  - 规则与确认组件合并在 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」。
+
+- **Livecell 按钮的变体与颜色改为 Mantine Button 的写法（`kxed-livecell`：`sdui`、`fly`）**。
+  - `Variant` 改为 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`。
+  - `Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`，以及画成按钮的 `Link`）什么都不写时是主色实心按钮。
+  - 新增变体简写 `.variant_default()`、`.transparent()`、`.white()`。
+  - `.primary()`、`.danger()`、`.warning()` 只设颜色。类名统一为 `kxed-button-<variant>`，按钮按下不再加深底色，禁用态边框透明。
+  - 确认弹窗与 Popconfirm 的确认按钮不再在触发按钮为中性时改用主色，直接继承触发按钮的颜色（默认即主色）。
+  - 框架生成的界面在需要中性外观的位置显式指定变体：取消、返回、重试、刷新、筛选与回收站切换用 `Default`，行内删除、工具栏图标键与「更多」菜单用灰色 `Subtle`，新建与编辑入口用 `Filled`。
+  - 调用方显式写的变体与尺寸总是照画，框架不再改写：页头「至多一个实心主按钮」的自动降级已删除，带确认的页头动作也不再按颜色改成描边。
+  - 没写变体或尺寸的按钮类控件按所在位置取默认，对应 Mantine 用 theme 或 context 换组件 defaultProps 的做法：解析顺序是调用方显式值、位置默认、`Filled` / `Md`。
+  - 位置有两个，不分控件类型，也不分 SDUI 与 Fly：页头动作区（`PageHeader`、`PageLayout` 页头、`ResourcePage`）默认 `Default`。
+  - 表格行内（`Table::row_actions`、`ActionSet::row`、Fly 资源行内操作）默认小号 `Subtle`（颜色照调用方，没写是主色）。
+  - 位置由渲染它的容器写进 `ClosureCtx`（新增 `PositionDefault::TABLE_ROW` / `PAGE_HEADER` 与 `ClosureCtx::at_position`、`without_position`、`position`）。
+  - Popconfirm、Modal、Drawer、Popover 面板与下拉菜单面板不继承触发按钮所在的位置。
+  - 下拉菜单项不是按钮，不再带 `kxed-button-<variant>` 类与尺寸属性（`ActionChrome::menu_item`）。
+  - `ActionChrome` 的 `variant` 与 `size` 因此改为 `Option`。
+  - `Default` 变体不显示颜色，所以只写了 `.color(Color::Danger)` 的资源动作在页头是中性按钮、在行内是红色 subtle。
+  - 要在页头显示颜色就显式写变体，例如 `.variant(Variant::Filled).color(Color::Danger)`。
 
   | 旧写法 | 新写法 |
   | --- | --- |
@@ -376,7 +865,14 @@
   | 不带变体与颜色 class 的手写 `kxed-button` | 现在按主色实心画；要中性外观加 `kxed-button-default` |
   | `ResourceAction` 的 `configure(|a| a.color(Color::Danger))`，要在页头显示红色 | `configure(|a| a.variant(Variant::Filled).color(Color::Danger))`；不写变体时页头中性、行内红色 subtle |
   | 直接赋值 `chrome.variant = Closure::value(v)` / `chrome.size = Closure::value(s)` | `Closure::value(Some(v))` / `Closure::value(Some(s))`；读实际值用 `chrome.resolved_variant(ctx)` / `resolved_size(ctx)` |
-- **Livecell 主题取值改为 Mantine 9.9.1 默认主题（`kxed-livecell`：`sdui`）**。`tokens.css` 的色板、语义色、表面色、圆角、字号、行高、标题和阴影改取 Mantine 的值，亮暗两套都按 Mantine 的变体规则取档：实心亮 6 暗 8、悬停亮 7 暗 9、浅底亮 1/2 暗 9 档混黑、浅底文字亮 9 暗 0、文字与描边亮 6 暗 4。默认圆角从 6px 改为 8px（`--kxed-radius` 指向 `md`），圆角档改为 2/4/8/16/32px 并恢复 `--kxed-radius-lg`，`Radius::Lg` 改指它。字号 `lg`/`xl` 改为 18/20px，标题改为 `--kxed-font-size-h1` 到 `h6`（34 到 14px）。新增 `--kxed-font-weight-bold`、`--kxed-spacing-xs` 到 `xl`、正文基础字号 `--kxed-font-size-body` 与 `--kxed-line-height-body`（16px / 1.55）；表格、导航、标签页、菜单项与输入类控件各自取 14px，不随正文变大。实心按钮在所有颜色上都配白字，黄绿与黄不再用深色字。字体栈去掉开头的 Inter，只用系统字体。`PanelTheme::primary` 按同一套规则派生，自定义颜色按 Mantine 对非主题色的处理。
+
+- **Livecell 主题取值改为 Mantine 9.9.1 默认主题（`kxed-livecell`：`sdui`）**。
+  - `tokens.css` 的色板、语义色、表面色、圆角、字号、行高、标题和阴影改取 Mantine 的值，亮暗两套都按 Mantine 的变体规则取档：实心亮 6 暗 8、悬停亮 7 暗 9、浅底亮 1/2 暗 9 档混黑、浅底文字亮 9 暗 0、文字与描边亮 6 暗 4。
+  - 默认圆角从 6px 改为 8px（`--kxed-radius` 指向 `md`），圆角档改为 2/4/8/16/32px 并恢复 `--kxed-radius-lg`，`Radius::Lg` 改指它。
+  - 字号 `lg`/`xl` 改为 18/20px，标题改为 `--kxed-font-size-h1` 到 `h6`（34 到 14px）。
+  - 新增 `--kxed-font-weight-bold`、`--kxed-spacing-xs` 到 `xl`、正文基础字号 `--kxed-font-size-body` 与 `--kxed-line-height-body`（16px / 1.55）。
+  - 表格、导航、标签页、菜单项与输入类控件各自取 14px，不随正文变大。实心按钮在所有颜色上都配白字，黄绿与黄不再用深色字。
+  - 字体栈去掉开头的 Inter，只用系统字体。`PanelTheme::primary` 按同一套规则派生，自定义颜色按 Mantine 对非主题色的处理。
   - 删除：`--kxed-focus-ring-shadow`、`--kxed-danger-ring-shadow`（输入聚焦只换边框色，不再有光晕）、`--kxed-elevated-highlight`（暗色浮层不再有顶部高光）、`--kxed-role-active`，以及命名色的 `--kxed-tone-text`、`--kxed-tone-fill*`。
   - 不再设对比度下限，配色以默认主题取值为准：次要文字、占位符、禁用文字与状态色的实心、浅底、描边不保证 4.5:1；浏览器门禁的 axe 不再检查 color-contrast。
   - 字重改为三档 `--kxed-font-weight-regular` 400、`medium` 600、`bold` 700：`medium` 从 500 改为 600，删除 `--kxed-font-weight-semibold`。按钮、label、名称列、选中页签等读 `medium` 的地方随之从 500 变为 600。
@@ -386,7 +882,10 @@
   | `var(--kxed-font-weight-semibold)` | `var(--kxed-font-weight-medium)`（同为 600） |
   | `var(--kxed-font-weight-medium)` 要保持 500 | 没有 500 档；要细一档写 `var(--kxed-font-weight-regular)` |
 
-- **Livecell `Size` 档名改为 Mantine 的 xs 到 xl，默认档改为 `Sm`（`kxed-livecell`：`sdui`、`fly`）**。档名整体下移一档，同名档的几何因此变了；按钮与输入类高度为 30/36/42/50/60px，新增 `Lg`、`Xl` 与按钮专用的 `CompactXs` 到 `CompactXl`（高 22/26/30/34/40px）。按钮左右内边距改为 14/18/22/26/32px，输入框左右内边距改为高度的 1/3。`Lg`、`Xl` 暂时只有按钮、输入类、SegmentedControl 与 Skeleton 有专属几何，其余组件回落到 `Md`。表格行内动作的位置默认改为 `CompactXs`。
+- **Livecell `Size` 档名改为 Mantine 的 xs 到 xl，默认档改为 `Sm`（`kxed-livecell`：`sdui`、`fly`）**。
+  - 档名整体下移一档，同名档的几何因此变了；按钮与输入类高度为 30/36/42/50/60px，新增 `Lg`、`Xl` 与按钮专用的 `CompactXs` 到 `CompactXl`（高 22/26/30/34/40px）。
+  - 按钮左右内边距改为 14/18/22/26/32px，输入框左右内边距改为高度的 1/3。`Lg`、`Xl` 暂时只有按钮、输入类、SegmentedControl 与 Skeleton 有专属几何，其余组件回落到 `Md`。
+  - 表格行内动作的位置默认改为 `CompactXs`。
 
   | 旧写法 | 新写法（外观不变） |
   | --- | --- |
@@ -398,7 +897,12 @@
   | `--kxed-control-height-sm/md/lg` | `--kxed-control-height-xs/sm/md`；`--kxed-control-height-compact` 改 `-compact-xs`，旧 `-xs`（24px）改 `--kxed-hit-min` |
   | `--kxed-button-px-*`、`--kxed-input-px-*` | 同样下移一档 |
 
-- **Livecell 关闭键统一为 `sdui::close_button`，外观照 Mantine CloseButton（`kxed-livecell`：`sdui`、`browser`）**。新增 `close_button(label, Size, CloseVariant, extra)` 与 `CloseVariant::{Subtle, Transparent}`。Modal、Drawer、通知、Alert、页签、Transfer、表格筛选、输入框清除键、已选项移除键与 runtime 自建通知都改用它，TS 侧共用 `dom/close-button.ts`。尺寸 xs 到 xl 为 18/22/28/34/44px，默认 md；叉号占按钮 70%；文字色亮 gray-7 暗 dark-1，`Subtle` 悬停底亮 gray-0 暗 dark-6，`Transparent` 无悬停底；禁用时不透明度 0.6。输入框清除键随字段档位，圆角改为默认圆角。runtime 自建通知（命令失败、复制、回滚、草稿恢复、重连）的关闭键原来没画出叉号，现已修复。新增 `--kxed-icon-button-lg`、`-xl`。
+- **Livecell 关闭键统一为 `sdui::close_button`，外观照 Mantine CloseButton（`kxed-livecell`：`sdui`、`browser`）**。
+  - 新增 `close_button(label, Size, CloseVariant, extra)` 与 `CloseVariant::{Subtle, Transparent}`。
+  - Modal、Drawer、通知、Alert、页签、Transfer、表格筛选、输入框清除键、已选项移除键与 runtime 自建通知都改用它，TS 侧共用 `dom/close-button.ts`。
+  - 尺寸 xs 到 xl 为 18/22/28/34/44px，默认 md；叉号占按钮 70%；文字色亮 gray-7 暗 dark-1，`Subtle` 悬停底亮 gray-0 暗 dark-6，`Transparent` 无悬停底。
+  - 禁用时不透明度 0.6。输入框清除键随字段档位，圆角改为默认圆角。runtime 自建通知（命令失败、复制、回滚、草稿恢复、重连）的关闭键原来没画出叉号，现已修复。
+  - 新增 `--kxed-icon-button-lg`、`-xl`。
 
   | 旧写法 | 新写法 |
   | --- | --- |
@@ -407,24 +911,43 @@
   | 输入框内已选项的 `.kxed-tag-close` 可 Tab 聚焦 | `tabindex="-1"` 加 `aria-hidden`，键盘用 Backspace 删除；独立 `Tag` 的移除键仍可聚焦 |
   | `*-close`、`*-clear`、`*-remove` 各自的尺寸与配色 | 只保留定位，外观由 `.kxed-close-button` 给出 |
 
-- **Livecell Rating 尺寸与状态照 Mantine（`kxed-livecell`：`sdui`）**。星的边长 xs 到 xl 为 14/18/20/28/32px，默认 sm；星间距为 0；悬停的那颗放大 1.1 倍；禁用只禁交互，不换颜色。星与清除键改为内联 SVG（新增 `icons::star()`），不再用 CSS mask。清除键仍需 `.allow_clear()` 开启。`allow_half()` 的半星不再是一颗缩小的星，改照 Mantine 的 fractions 把同一颗星裁成两半：起始一半取 n - 0.5，结束一半取 n；只读态的半颗星同样按一半裁切。
+- **Livecell Rating 尺寸与状态照 Mantine（`kxed-livecell`：`sdui`）**。
+  - 星的边长 xs 到 xl 为 14/18/20/28/32px，默认 sm；星间距为 0；悬停的那颗放大 1.1 倍。
+  - 禁用只禁交互，不换颜色。星与清除键改为内联 SVG（新增 `icons::star()`），不再用 CSS mask。
+  - 清除键仍需 `.allow_clear()` 开启。`allow_half()` 的半星不再是一颗缩小的星，改照 Mantine 的 fractions 把同一颗星裁成两半：起始一半取 n - 0.5，结束一半取 n；只读态的半颗星同样按一半裁切。
 
   | 旧写法 | 新写法 |
   | --- | --- |
   | `--kxed-rating-size-md`、`--kxed-rating-size-lg` | `--kxed-rating-size-xs` 到 `--kxed-rating-size-xl` |
   | 禁用时星换 disabled 色 | 颜色不变，整体 `pointer-events: none` |
 
-- **新增 Livecell `Burger`，Panel 顶栏折叠键改用它（`kxed-livecell`：`sdui`）**。`Burger::make(aria_label)` 是三线菜单键，`opened()` / `opened_if(..)` 时中线消失、上下两线转成 X，线宽 xs 到 xl 为 12/18/24/34/42px，默认 md，点击区是线宽加 10px，无底色与悬停底，线色亮色为黑、暗色为白，开合过渡 300ms ease。Panel 顶栏的侧栏折叠键改为 Burger sm 档（28px），X 形与 `aria-expanded` 绑同一个状态；`ElementKind::PANEL_TOGGLE_ICON` 已删除。
+- **新增 Livecell `Burger`，Panel 顶栏折叠键改用它（`kxed-livecell`：`sdui`）**。
+  - `Burger::make(aria_label)` 是三线菜单键，`opened()` / `opened_if(..)` 时中线消失、上下两线转成 X，线宽 xs 到 xl 为 12/18/24/34/42px，默认 md，点击区是线宽加 10px，无底色与悬停底，线色亮色为黑、暗色为白，开合过渡 300ms ease。
+  - Panel 顶栏的侧栏折叠键改为 Burger sm 档（28px），X 形与 `aria-expanded` 绑同一个状态。
+  - `ElementKind::PANEL_TOGGLE_ICON` 已删除。
 
-- **Livecell 下拉触发器右侧改为上下箭头图标（`kxed-livecell`：`sdui`）**。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉不再用 CSS 画实心三角，改在右侧渲染 `.kxed-combobox-chevron`（新增 `icons::chevrons_up_down()`），边长 xs 到 xl 为 14/18/20/24/28px，灰色，字段出错时变为 danger 色；右侧留出一个控件高的位置，可清空且已有值时清除键取代箭头。key-value 的原生 `<select>` 外面多了一层 `.kxed-native-select`。
+- **Livecell 下拉触发器右侧改为上下箭头图标（`kxed-livecell`：`sdui`）**。
+  - `Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉不再用 CSS 画实心三角，改在右侧渲染 `.kxed-combobox-chevron`（新增 `icons::chevrons_up_down()`），边长 xs 到 xl 为 14/18/20/24/28px，灰色，字段出错时变为 danger 色。
+  - 右侧留出一个控件高的位置，可清空且已有值时清除键取代箭头。key-value 的原生 `<select>` 外面多了一层 `.kxed-native-select`。
 
-- **Livecell `Group` 改为 Mantine Group，新增 `Stack`（`kxed-livecell`：`sdui`）**。`Group` 现在把子组件横排：默认换行、竖向居中、间距 16px，可用 `gap(Size)`、`justify(FlexJustify)`、`align(FlexAlign)`、`nowrap()`、`grow()` 调整。原来竖排、字段间距 16px 的 `Group` 改用 `Stack::make()`，外观不变；`Stack` 同样支持 `gap`、`justify`、`align`。间距档照 Mantine `theme.spacing`：xs 10、sm 12、md 16、lg 20、xl 32px。
+- **Livecell `Group` 改为 Mantine Group，新增 `Stack`（`kxed-livecell`：`sdui`）**。
+  - `Group` 现在把子组件横排：默认换行、竖向居中、间距 16px，可用 `gap(Size)`、`justify(FlexJustify)`、`align(FlexAlign)`、`nowrap()`、`grow()` 调整。
+  - 原来竖排、字段间距 16px 的 `Group` 改用 `Stack::make()`，外观不变。
+  - `Stack` 同样支持 `gap`、`justify`、`align`。间距档照 Mantine `theme.spacing`：xs 10、sm 12、md 16、lg 20、xl 32px。
 
   | 旧写法 | 新写法 |
   | --- | --- |
   | `Group::make().schema(..)`（竖排字段） | `Stack::make().schema(..)` |
 
-- **新增 Livecell `ActionIcon`，图标触发器画成它（`kxed-livecell`：`sdui`、`fly`）**。`ActionIcon::make(label, icon)` 照 Mantine ActionIcon：默认 `Filled`、主色、md 档，边长 xs 到 xl 为 18/22/28/34/44px；`label` 只写进 `aria-label`。产物是画成 ActionIcon 的 `Button`，变体、颜色、禁用、忙碌、tooltip、badge 都与按钮同一套，按下下移 1px。菜单项虽借用按钮 class，但不再吃按钮的悬停色与按下位移，悬停底色为亮色 gray-1、暗色 dark-4（新增 `--kxed-menu-item-hover`，账户菜单同用）。`Action`、`Menu`、`Popconfirm`、`Popover`、`ToggleAction`、`ActionGroup`、`Link` 等触发器写 `hidden_label()` 时画成同一个 ActionIcon。新增 `Size::InputXs` 到 `InputXl`（30/36/42/50/60px，只有 ActionIcon 认，其余组件当默认档，关闭键取同名常规档）与 `Size::regular()`；`PositionDefault` 新增 `icon_size`，表格行内为 `Sm`、页头为 `InputSm`。图标边长 xs、sm 为 14px，md、input-xs、input-sm 为 16px，其余为 20px。Fly 顶栏通知铃取 `InputSm`，外观不变。顶栏图标按钮的方形特例已删除。
+- **新增 Livecell `ActionIcon`，图标触发器画成它（`kxed-livecell`：`sdui`、`fly`）**。
+  - `ActionIcon::make(label, icon)` 照 Mantine ActionIcon：默认 `Filled`、主色、md 档，边长 xs 到 xl 为 18/22/28/34/44px。
+  - `label` 只写进 `aria-label`。产物是画成 ActionIcon 的 `Button`，变体、颜色、禁用、忙碌、tooltip、badge 都与按钮同一套，按下下移 1px。
+  - 菜单项虽借用按钮 class，但不再吃按钮的悬停色与按下位移，悬停底色为亮色 gray-1、暗色 dark-4（新增 `--kxed-menu-item-hover`，账户菜单同用）。
+  - `Action`、`Menu`、`Popconfirm`、`Popover`、`ToggleAction`、`ActionGroup`、`Link` 等触发器写 `hidden_label()` 时画成同一个 ActionIcon。
+  - 新增 `Size::InputXs` 到 `InputXl`（30/36/42/50/60px，只有 ActionIcon 认，其余组件当默认档，关闭键取同名常规档）与 `Size::regular()`。
+  - `PositionDefault` 新增 `icon_size`，表格行内为 `Sm`、页头为 `InputSm`。
+  - 图标边长 xs、sm 为 14px，md、input-xs、input-sm 为 16px，其余为 20px。
+  - Fly 顶栏通知铃取 `InputSm`，外观不变。顶栏图标按钮的方形特例已删除。
 
   | 旧写法 | 新写法 |
   | --- | --- |
@@ -434,27 +957,25 @@
   | `ElementKind::ACTION_ICON`、`.kxed-action-icon`（按钮里包图标的 span） | `ElementKind::BUTTON_SECTION`、`.kxed-button-section`；`ACTION_ICON` 与 `.kxed-action-icon` 改指 ActionIcon 根元素 |
   | 自定义 action 的 `hidden_label()` 来自 `action_chrome_builders!` | 另写 `action_hidden_label_builders!(Type)`；`action_builders!` 已包含 |
 
-- **Livecell 按钮加载态、图标 section 与行内档位照 Mantine Button（`kxed-livecell`：`sdui`）**。忙碌超过 `--kxed-delay-busy` 后，按钮的文字与图标变透明、宽度不变，正中叠一个加载圈：Button 边长为按钮高度的 1/1.8，ActionIcon 为方块边长的 0.55，环宽为边长的 1/8，颜色取按钮文字色，转一圈 1.2s（减少动态效果时 2.4s）；按钮上另加一层亮色白、暗色黑的 15% 遮罩（新增 `--kxed-loading-overlay`、`--kxed-loop-loader`）。加载圈不再挤在文字前面。带图标的一侧内边距收到 2/3，图标与文字间距为 `--kxed-spacing-xs`（10px）；图标 span 带 `data-position="start"` 或 `"end"`。表格行内按钮与 SDUI 自带的行内控件（上移、下移等）不再由 `tables.css` 改写高度、内边距与字号，统一取位置默认的 compact-xs 档（22px），行内控件写出 `data-kxed-size="compact-xs"`。Fly 列表行内的删除键改为 subtle 红色，确认气泡里的确认键仍为实心红。
+- **Livecell 按钮加载态、图标 section 与行内档位照 Mantine Button（`kxed-livecell`：`sdui`）**。
+  - 忙碌超过 `--kxed-delay-busy` 后，按钮的文字与图标变透明、宽度不变，正中叠一个加载圈：Button 边长为按钮高度的 1/1.8，ActionIcon 为方块边长的 0.55，环宽为边长的 1/8，颜色取按钮文字色，转一圈 1.2s（减少动态效果时 2.4s）。
+  - 按钮上另加一层亮色白、暗色黑的 15% 遮罩（新增 `--kxed-loading-overlay`、`--kxed-loop-loader`）。
+  - 加载圈不再挤在文字前面。带图标的一侧内边距收到 2/3，图标与文字间距为 `--kxed-spacing-xs`（10px）。
+  - 图标 span 带 `data-position="start"` 或 `"end"`。表格行内按钮与 SDUI 自带的行内控件（上移、下移等）不再由 `tables.css` 改写高度、内边距与字号，统一取位置默认的 compact-xs 档（22px），行内控件写出 `data-kxed-size="compact-xs"`。
+  - Fly 列表行内的删除键改为 subtle 红色，确认气泡里的确认键仍为实心红。
 
-- **Livecell 批量操作条取页头的位置默认，危险色动作在 default 位置改取 outline（`kxed-livecell`：`sdui`、`fly`）**。`ActionBar` 里没写变体与尺寸的批量动作（含 Fly 资源批量动作）从 filled 改为 default 变体 sm 36px，只有图标的为 input-sm ActionIcon。页头与批量操作条这类默认 `Default` 的位置上，写了 `Color::Danger` 却没写变体的动作改画 red outline，以前是不带颜色的中性按钮。危险动作只认 `Color::Danger`，框架不按动作名推断。
+- **Livecell 复制键的可访问名带上复制对象，行内开关改为 sm 档，金额输入改为左对齐（`kxed-livecell`：`sdui`）**。
+  - 表单字段、Infolist entry 与表格复制列的复制键 `aria-label` 从「Copy」改为「Copy: 字段名」（列表里是列名），同页多个复制键读屏能分清。
+  - 悬停说明仍是 `copy_label`。带输入外框的字段，复制键从输入框外面挪进外框以内的右侧 section（排在 `suffix` 之后），边长随字段档位，与密码显示键共用 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`（原 `--kxed-reveal-size-*`、`--kxed-reveal-glyph-*`）。
+  - `ActionToggleColumn` 的开关从 32×16 改为 38×20，与表单里的 Switch 同档。
+  - `MoneyInput` 的输入文字改为左对齐，与 `NumberInput` 一致，仍用等宽数字。
+  - 表格里的金额列照旧右对齐。`NumberInput::integer()` 输出 `inputmode="numeric"`，手机上弹纯数字键盘。
 
-  | 旧外观 | 新外观 | 要保持旧外观 |
-  | --- | --- | --- |
-  | 页头、`ActionBar` 里只写 `.color(Color::Danger)` 的动作：灰色 default | red outline | 显式写 `.variant_default()` |
-  | `ActionBar` 里不写变体的批量动作：filled 36px | default 36px，危险色为 red outline | 显式写 `.variant(Variant::Filled)` |
-
-- **Livecell 字段外壳照 Mantine Input.Wrapper（`kxed-livecell`：`sdui`、`fly`）**。字段的说明文字（`helper_text`）从输入框下方挪到 label 与输入框之间，顺序为 label、说明、输入框、错误；勾选类字段的说明仍跟在 label 后。表单 label 字号随字段档位（xs 到 xl 为 12/14/16/18/20px），行高 1.55；说明与错误比档位字号小 2px，行高 1.2，分别与输入框隔 5px，label 紧贴输入框。表格工具条、筛选栏与空态里的 `.kxed-label` 不变。必填星号与错误文字在暗色下改用 red-8。错误态的输入文字、placeholder 与前后缀也换成错误色。前后缀（`prefix`、`suffix`）不再是带浅灰底的附加块，改画在外框以内：无底色、dimmed 色、内容居中，最小宽为控件高度减 2px，长文本按内容撑宽、不截断，相邻一侧的输入内边距归零。输入框类禁用时边框不再变色，改为 opacity 0.6。删去与默认边框同值的悬停边框规则。
-
-  | 旧外观 | 新外观 | 要保持旧外观 |
-  | --- | --- | --- |
-  | 只读的输入框、TagsInput、PinInput、KeyValue 行、代码与 Markdown 编辑器、富文本、选择器触发器：gray-1 底色 | 与可编辑相同，只隐藏插入光标 | 锁定字段需要看得出来时改用 `disabled` |
-
-- **Livecell `Textarea::autosize()` 随内容增高，新增 `min_rows` 与 `max_rows`（`kxed-livecell`：`sdui`）**。`autosize()` 以前只输出属性、高度不变；现在用 CSS `field-sizing: content` 随内容增高，不跑测量脚本，`min_rows`、`max_rows` 限定上下限，超过上限出现滚动条，开了 autosize 时 `rows` 不生效。Textarea 的上下内边距按档位 xs 到 xl 为 4.5/5.5/7/9.5/13px，行高 1.55，不再能拖拽改大小。
-- **Livecell 复制键的可访问名带上复制对象，行内开关改为 sm 档，金额输入改为左对齐（`kxed-livecell`：`sdui`）**。表单字段、Infolist entry 与表格复制列的复制键 `aria-label` 从「Copy」改为「Copy: 字段名」（列表里是列名），同页多个复制键读屏能分清；悬停说明仍是 `copy_label`。带输入外框的字段，复制键从输入框外面挪进外框以内的右侧 section（排在 `suffix` 之后），边长随字段档位，与密码显示键共用 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`（原 `--kxed-reveal-size-*`、`--kxed-reveal-glyph-*`）。`ActionToggleColumn` 的开关从 32×16 改为 38×20，与表单里的 Switch 同档。`MoneyInput` 的输入文字改为左对齐，与 `NumberInput` 一致，仍用等宽数字；表格里的金额列照旧右对齐。`NumberInput::integer()` 输出 `inputmode="numeric"`，手机上弹纯数字键盘。
-
-- **Livecell 失焦校验不再要求字段输入过（`kxed-livecell`：`browser`）**。字段聚焦过再失焦就按 `data-livecell-rules` 判，Tab 扫过空的必填字段会立即报错；以前只有输入过的字段才在失焦时判，新建页跳过空字段不报错、编辑页清空已有值才报错，两页表现不一致。
-
-- **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。`Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明；表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。`copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。新增 i18n key `sdui-copied`。
+- **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。
+  - `Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明。
+  - 表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。
+  - `copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。
+  - 新增 i18n key `sdui-copied`。
 
   | 旧写法 | 新写法 |
   | --- | --- |
@@ -462,7 +983,13 @@
   | `.kxed-copy-button`、`.kxed-field-copy`、`.kxed-infolist-copy` | `[data-kxed-copy-button]` |
   | Fly 详情页复制键的 `data-kxed-copy` | 已删除，只保留 `data-livecell-copy` |
 
-- **Livecell 条目按钮与表格工具条入口改用 Button 和 ActionIcon（`kxed-livecell`：`sdui`）**。Repeater、Builder、KeyValue、FileUpload 的上移、下移、复制、折叠改为 subtle 灰色 ActionIcon，删除改为 subtle 红色 ActionIcon，上传条目的下载改为 subtle 灰色图标键，原来的文字只留作可访问名；这些图标键比所在字段高一档（字段默认 sm 时为 md 28px，md 字段为 lg 34px）；「添加条目」「添加块类型」改为 default 变体 Button，档位随所在字段（字段 `.size(Size::Md)` 时添加键也是 md 档），宽度随文字，不再撑满整行。同一条目的操作键、Builder 的类型键、表格列设置里的左移右移与固定方式键各自合成一组（`.kxed-button-group`）：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px。Builder 类型键放不下时在类型行内横向滚动，不撑破所在容器与页面。列设置的左移、右移、固定左、固定右、取消固定改为只有图标的 subtle 灰色 ActionIcon（文字进可访问名与悬停说明）；生效的固定方式画成 light 主色，列未固定时「取消固定」禁用。表格工具条的「筛选」与「列设置」入口画成 default 变体 Button，仍是 `<details>/<summary>`，键盘行为不变。
+- **Livecell 条目按钮与表格工具条入口改用 Button 和 ActionIcon（`kxed-livecell`：`sdui`）**。
+  - Repeater、Builder、KeyValue、FileUpload 的上移、下移、复制、折叠改为 subtle 灰色 ActionIcon，删除改为 subtle 红色 ActionIcon，上传条目的下载改为 subtle 灰色图标键，原来的文字只留作可访问名。
+  - 这些图标键比所在字段高一档（字段默认 sm 时为 md 28px，md 字段为 lg 34px）。
+  - 「添加条目」「添加块类型」改为 default 变体 Button，档位随所在字段（字段 `.size(Size::Md)` 时添加键也是 md 档），宽度随文字，不再撑满整行。
+  - 同一条目的操作键、Builder 的类型键、表格列设置里的左移右移与固定方式键各自合成一组（`.kxed-button-group`）：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px。
+  - Builder 类型键放不下时在类型行内横向滚动，不撑破所在容器与页面。列设置的左移、右移、固定左、固定右、取消固定改为只有图标的 subtle 灰色 ActionIcon（文字进可访问名与悬停说明）。
+  - 生效的固定方式画成 light 主色，列未固定时「取消固定」禁用。表格工具条的「筛选」与「列设置」入口画成 default 变体 Button，仍是 `<details>/<summary>`，键盘行为不变。
 
   | 旧写法 | 新写法 |
   | --- | --- |
@@ -470,176 +997,381 @@
   | `.kxed-key-value-reorder`、`-add`、`-delete`，`.kxed-file-action`、`.kxed-file-delete` | `.kxed-button` 或 `.kxed-action-icon` |
   | `ElementKind::REPEATER_ADD`、`REPEATER_REMOVE`、`REPEATER_TOGGLE`、`BUILDER_TOGGLE`、`KEY_VALUE_REORDER`、`KEY_VALUE_ADD`、`KEY_VALUE_DELETE`、`FILE_ACTION` | 已删除 |
 
-- **Livecell 按下反馈照 Mantine 的全局 active 类（`kxed-livecell`：`sdui`）**。只有按钮、关闭键、图标键与分页控件按下时下移 1px，分页的当前页也下移；按下不再换底色，保持 hover 色。页签、分段、Chip、ToggleButtons、日历格与导航、日期与 LightFilter 触发器、用户菜单与租户切换触发器、表头排序、Spoiler 不再下移；菜单项、选项、树行、导航项、Transfer 行、折叠面板标题与数字输入步进键不再叠底色。`--kxed-press-tint` 已删除。
+- **Livecell 按下反馈照 Mantine 的全局 active 类（`kxed-livecell`：`sdui`）**。
+  - 只有按钮、关闭键、图标键与分页控件按下时下移 1px，分页的当前页也下移；按下不再换底色，保持 hover 色。
+  - 页签、分段、Chip、ToggleButtons、日历格与导航、日期与 LightFilter 触发器、用户菜单与租户切换触发器、表头排序、Spoiler 不再下移。
+  - 菜单项、选项、树行、导航项、Transfer 行、折叠面板标题与数字输入步进键不再叠底色。`--kxed-press-tint` 已删除。
 
-- **Web SSR 渲染失败时浏览器拿到 SPA 壳（`kxed-plugins`：`web-ssr`）**。浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体由 JSON 错误信封改为未渲染的 `index.html`，由客户端接手渲染；状态码仍是原来的 `500` / `503` / `504`，带 `Cache-Control: no-store`，并写一条 `warn`。`fetch` 和探活等非导航请求照旧拿到错误信封。
+#### 维护和检查方式
 
-- **Web SSR 名额满时排队（`kxed-plugins`：`web-ssr`）**。并发名额满后不再立即 `503`，而是在本次渲染预算内排队，排到预算耗尽回 `504`；排队人数超过新配置 `max_queued`（默认 `max_concurrency` 的 4 倍，builder 为 `with_max_queued`）才回 `503`。要恢复满额立即 `503`，把 `max_queued` 设为 `0`。
+- **advisory 门禁只拦漏洞、unsound 与 yanked**。unmaintained 公告照常打印但不再让 `cargo xtask gate` 失败：chrono 与 pin-utils 经 cedar-policy-core、async-imap 等必选依赖进入锁文件，上游没有替代版本；审计仍不带任何 ignore。
 
-- **前端跨端底座与示例全面升级并强制使用 SolidJS v2（`clients/solid`、`clients/game`、`web-ssr-solid`、`xtask`）**。`@kxed/solid`、`clients/solid/templates/solid-app`、`@kxed/game-{core,pixi,web}` 与 `crates/kxed/examples/web-ssr-solid/web` 全部升级至 `solid-js@^2.0.5`、`@solidjs/web@^2.0.5`、`@solidjs/vite-plugin@^3.0.1`、`vite@^8.4.4` 与 `vitest@^5.1.2`，移除所有 Solid 1.x 子路径与兼容垫片。`createRpcQuery` 改为 Solid 2.0 异步衍生信号并移除 `loading()`/`error()`，调用方统一改用 `<Loading>`、`<Errored>` 与 `isPending`；SSR 入口改用 `await renderToStream(..., { nonce })`、`generateHydrationScript({ nonce })` 与新增的 `createSsrHostTransport`，单次缓存 `canonicalJson` 并去除 `WebSsrPlugin` 场景下重复的 JS 脱水序列化；`@kxed/solid` 聚焦收拢为 kxed 框架核心能力（移除与框架无关的通用 `Money`/`StateMachine`/`VirtualList`/`OverlayModal`/`createI18n`）并采用 `es-toolkit` 与 `safe-stable-stringify` 替代手写工具；`cargo xtask code-shape` 新增 `solid_v2` 规则强制校验全仓库仅使用 SolidJS v2。
+- **配置目录支持从可执行文件旁加载**。默认先读工作目录的 `config/`，找不到再查可执行文件旁的同名目录。显式指定 `--config-dir` 或 `KXED_CONFIG_DIR` 后，目录缺失会报错。部署前按[配置参考](docs/reference/CONFIGURATION.md)用启动时的同一组参数预检。
 
-- **后台任务纳入 `/drain/tasks` 排空（`kxed-core`、`kxed`）**。新增 `BackgroundDrain` 与 `BackgroundBatchGuard`，经 `PluginRun::background_drain()` 或 `AppCtxAccess::background_drain()` 取得。`spawn_worker` 循环每批先 `try_enter_batch()`，排空或停机时拿不到守卫就等 `wait_resumed()`。`POST /drain/tasks` 同时暂停这些批次，`GET /drain/tasks` 的 `in_flight` 计入持有守卫的批次，恢复后换新令牌，停机后恢复返回 409。领域事件 outbox relay 已接入。详见 [运维端口](docs/reference/SPEC.md)。
+- **邮件按协议划分配置**。升级时将旧 `mail` 发信字段移到 `mail.smtp`，`mail_imap` 与 `mail_pop3` 改为 `mail.imap` 和 `mail.pop3`。三个协议统一注册 `MailPlugin`，更新环境变量中的段名。示例见[邮件接入](crates/plugins/docs/MAIL.md#配置)。
 
-- **`role = "web"` 接收 Mesh 领域事件（`kxed-plugins`：`domain-events-mesh`）**。`DomainEventsPlugin` 在非命令进程都安装 Mesh 入站处理，web 角色可收 `MESH_TOPIC_EVENT` 与重放请求，outbox relay 仍只在有后台 worker 的角色运行。
-
-- **文档目录**。教程保留在 `docs/guide/`。原顶层手册按操作、参考、原理和维护分类，旧书签可从[文档首页](docs/README.md)重新定位。
-
-- **Livecell 页面直接返回视图**。`LiveComponent::render` 返回 `impl RenderSsr`。普通组件可以返回 `impl View`，在父模板中组合。`ctx.render`、`ctx.render_ref`、`ResourcePage::render`、`render_form` 和 `render_json` 返回可渲染值。`ActionChrome::content(ctx)` 也可以直接嵌入父模板。原有接收 `sink` 的页面写法和组件的 `render(sink)` 已移除。动态扩展点继续共享输出缓冲区和资源清单。`RenderSink::capture` 可在保留资源和事件路径时临时收集子树 HTML。
-
-- **Fly 列表标签**。将覆写的 `ResourceContract::filter_tabs` 改成 `async fn`，用 `Ok(..)` 返回 `FilterTabs`。授权后可以按用户查库生成标签。首次读取失败显示整页错误，写入后刷新失败保留旧标签并通知。无效的标签键回退到默认标签。
-
-- **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
-
-- **操作日志按表格上的写法筛选（`kxed-livecell`：`fly`；`kxed`：`livecell-fly`、`seaorm`）**。对象筛选可以填列表里显示的对象名，按内置文案和 `AuditLogPresenter` 登记的展示名反查成原始名，忽略大小写；操作者筛选可以填表格显示的 `类型:id`，同时约束类型与 id，裸 id 照旧可用。`AuditLogFilter::entity`、`actor_id` 换成 `entities: Vec<String>`、`actors: Vec<AuditActorMatch>`，`AuditLogQuery::subject`、`actor_id` 换成 `subjects: Vec<String>`、`actors: Vec<AuditLogActor>`，都按「命中任一」、空表示不限；自己实现 `AuditLogSource` 或构造这两个结构的代码需要跟着改。
-
-- **授权同步快照改走 Mesh 流（`kxed-plugins`：`auth-sync`；`kxed`：`auth-sync`）**。`auth.sync.pull_delta` 从单次调用改为流方法，Hub 与所有 Spoke 必须一起升级：新 Spoke 连旧 Hub 会报 `mesh_method_not_found`，旧 Spoke 连新 Hub 拉不到快照。升级前后用 Hub 与 Spoke 的 revision 核对是否同步完成。
-
-- **SPA 缓存**。将单站点和多站点的 `assets_prefix` 改为 `immutable = ["<prefix>/**"]`。默认值为 `["assets/**"]`。匹配的文件缓存一年。规则命中首页时，配置预检和启动都会失败。
+- **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
 
-- **`@kxed/game-core` 的 `AudioController` 托管 `keydown` 忽略长按 `repeat` 并支持托管与主动 `unlock` 共享手势去重（`clients/game/core`：`0.0.19-alpha.5`）**。此前托管 `keydown` 未过滤 `repeat === true`，长按按键会持续重启挂起中的解锁尝试；且同一次点击同时经过画布托管手势监听与按钮主动调用 `unlock({ restartIfPending: true })` 时，无论先后顺序都会重复调用 `backend.unlock()`。现在托管 `keydown` 自动忽略 `event.repeat === true`；`AudioUnlockOptions` 新增可选 `gesture?: AudioUnlockGesture`，支持传入原生 DOM 事件（`PointerEvent`/`KeyboardEvent`/`TouchEvent`）、旧触屏下 `TouchEvent.changedTouches[i]` 对应的同一个 `Touch` 对象、带 `nativeEvent` 的包装事件（如 Pixi 8 `FederatedPointerEvent`）或自定义 `string`/`symbol` 标识，与托管监听按对象与伴生手势双向去重（托管先、主动后与主动先、托管后均只触发一次，下一次独立手势仍立即重启；不传 `gesture` 的既有调用行为保持不变）。
-- **`@kxed/game-core` 的 `AudioController` 支持首次解锁悬挂时由新手势重启解锁，并支持可配置的指针触发时机与同手势去重（`clients/game/core`：`0.0.19-alpha.4`）**。此前首个 `AudioContext.resume()` 长期不决时，后续有效手势会直接复用挂起中的 `unlockPromise`，导致后端即便已具备恢复条件仍卡死在 `unlocking`；同时手势监听固定包含 `touchstart`，未按鼠标按下与触摸/笔抬起区分触发时机。现在 `AudioController.unlock(options?)` 新增 `AudioUnlockOptions.restartIfPending`，`bindGestureUnlock(target?, options?)` 与 `AudioControllerOptions.gestureUnlock` 新增 `GestureUnlockOptions`（`pointerTriggers` 默认 `DEFAULT_POINTER_TRIGGERS = { mouse: 'down', touch: 'up', pen: 'up' }`，并支持 `capture`、`requireTrusted`、`dedupeWindowMs`、`now`）；当 `unlockState === 'unlocking'` 且后端仍未 running（`isUnlocked() !== true`）时，新的有效手势会递增尝试代号放弃挂起旧尝试并重新发起解锁，而同一次物理手势的跨目标冒泡与浏览器兼容伴生事件（`touchend`/`pointerup(touch)`、`touchstart`/`pointerdown(touch)` 与指针/触摸后的合成 `click`）自动去重；旧尝试晚到成功或失败均按代号过滤且不影响静音状态，`dispose()` 后旧尝试晚到不得改状态或重挂监听。
-- **`@kxed/game-core` 的 `AudioController` 支持 iOS 音频中断与切后台恢复失败后重新手势解锁，并托管释放全部监听器（`clients/game/core`：`0.0.19-alpha.3`）**。此前首次解锁成功后手势监听器被永久卸载且 `unlockState` 单向锁死，iOS 切后台回前台 `resume()` 失败或系统音频中断后无法在下一次真实用户手势时重新解锁，且 `bindGestureUnlock()` 监听器未纳入 `dispose()` 生命周期管理。现在 `AudioBackendAdapter` 向后兼容扩展可选的 `resume(): void | boolean | Promise<void | boolean>`、`isUnlocked()` 与 `subscribeInterruption(onInterrupted)`，`AudioController` 新增 `notifyInterrupted()` 并将手势监听按目标去重托管（同一目标多次绑定只挂一份监听、按句柄计数解绑，切回前台 `resume()` 拒绝/返回 `false`/`isUnlocked() === false` 或收到中断通知时自动回退 `locked` 并重挂监听，通过单调代次防异步竞态），`dispose()` 统一释放全部手势、中断与可见性订阅并补齐全部入口 `disposed` 守卫，同时维护影子状态确保 Bun 默认条件与浏览器条件一致。
-- **`@kxed/game-pixi` 的 `ViewportAdapter` 在非浏览器条件（如 Bun 默认条件与 SSR 运行时）下 `resize` 后坐标映射不一致（`clients/game/pixi`：`0.0.19-alpha.4`）**。此前 `ViewportAdapter` 仅依赖 `solid-js` `createSignal`/`createEffect` 保存与同步布局，在非浏览器条件下命中 `solid-js` 服务端空实现，导致 `resize` 返回新尺寸但 `layout()`、`applyTo()` 与 `bindContainer()` 仍停留初始尺寸。现在实例维护权威 `currentLayout` 并在 `layout()` 内保留 signal 依赖读取，同时直接同步绑定容器，保证 Bun 默认条件与 `browser` 条件下 `layout`、`applyTo`、`bindContainer` 与屏幕反投影完全一致。
-- **授权同步按 Hub 权威实例标识识别换库重建，防止同 revision 或低 revision 误用旧镜像（`kxed-plugins`：`auth`、`auth-sync`）**。此前 Spoke 仅按单调 `revision` 判断是否拉取更新，当 Hub 更换实例、重建数据库或切换沙箱且修订号相同或更低时，Spoke 会跳过同步导致新员工 403 且旧授权驻留。现在 Hub 首次启动时在 `EntityStore`（Memory / SQL / Redis，SQL 自动对存量 `kxed_auth_sync_state` 补齐 `authority_id` 列）生成并持久化稳定的 `authority_id` 随快照与失效事件下发；Spoke 镜像记录 `(authority_id, revision)`，实例标识变化时先完整拉取新全量快照再原子清空重建（无半空窗口），同实例低版本拒绝回退，存量无标识镜像首次见到即记录且不误清。
-- **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
-- **详情、编辑页头按记录字段可见的动作被藏起（`kxed-livecell`：`fly::resource` 页头）**。页头先用记录裁决 `visible`，渲染时又在页面上下文里重算一次，`ctx.get(..)` 读不到记录字段，已放行的动作被藏起；`in_more_menu` 的动作全被藏起且资源不支持删除时整个「More」都不出。现在页头控件沿用按记录裁决的结果。
-- **功能开关页的开关画成 36×36 圆形按钮（`kxed-plugins`：`settings` Fly 页）**。开关由按钮承载，按钮自带的 `min-height` 把轨道撑成正方形；开关样式现在清掉最小高度，恢复 36×20 的胶囊开关。
-- **Light 筛选布局没有 `advanced_filter_modal` 的入口（`kxed-livecell`：`FiltersLayout::Light`、`LightFilter`）**。规则构造器的弹窗入口此前只在查询卡里渲染，Light 下挂了也用不到；现在排在筛选标签之后，与查询卡同一个弹窗。
-- **列表行「更多」菜单的分隔线插在带确认的橙色项前（`kxed-livecell`：`sdui::Menu`）**。菜单此前把确认键为红色（`Popconfirm` 缺省）的项都当成危险项，带确认的普通或橙色操作前也会插分隔线。现在只看菜单项自己的颜色，与页头「更多」一致：普通、橙色、分隔线、红色。只设了 `confirm_color(Color::Danger)` 而项本身没标红的 `Popconfirm` 不再自动带分隔线。
-- **表格比内容宽时操作列落在中段（`kxed-livecell`：`sdui::Table`）**。多出的宽度此前也按比例分给操作列，按钮从操作列左缘排起；没声明宽度或按内容定宽（`fixed_actions("max-content")`，Fly 资源列表的缺省）的操作列现在收到按钮所需宽度，操作贴着表格右缘；`fixed_actions` 的关键字不再写成单元格内联 `width`。
-- **Light 筛选布局忽略高级筛选与默认范围（`kxed-livecell`：`FiltersLayout::Light`、`LightFilter`）**。`.advanced()` 的筛选此前全部平铺成一行，现在收进行末「展开」键（与查询卡共用开合状态），已生效的照常露出；去掉空项的 `SelectFilter` 不选时，标签上用弱化色显示占位写明的默认范围，例如审计日志的「类型：实际操作」。新增 `TableFilter::idle_summary` 缺省方法。审计日志搜索占位改为「搜索表名或完整记录标识」，不再写搜不到的对象名。
-- **固定列数的仪表盘里卡片跨度失效（`kxed-livecell`：`sdui::Dashboard`、`DashboardContract::columns`）**。声明了列数后栅格换成普通 `kxed-grid`，卡片的 `span(..)` 被忽略，跨满整行的表格卡只占一列被截断。现在仍是卡片栅格，跨度按当前断点的列数封顶，`span(12)` 的表格卡占满一行。
-- **详情里空值的徽章条目画成空灰药丸（`kxed-livecell`：`sdui::infolist`）**。`TextEntry::badge()` 等条目取值为空时只显示占位「—」，不再套药丸；占位设成空串时 `<dd>` 留空。与表格列的空值规则一致。
-- **被拒的提交写审计日志时报审计表不存在（`kxed-plugins`：`FlyDatabaseAccountPlugin`）**。越权提交总会写一行 `kind = denied`，但 `kxed_audit_log` 表此前只在开了 `with_audit_log()` 或 `with_export_audit()` 时才由插件迁移建出；应用接了自己的 `Authorizer`（如 `examples/fly-tenant`）又没手动加 `audit::history_migrations()` 时，表不存在，每次拒绝只留一条 warn、审计行丢失。现在默认 SQL 审计存储无条件发布审计表迁移（沿用 `with_audit_tables` 的表名），已有应用的迁移按名去重，不会重复建表；用 `with_audit_log_store` 注入自定义存储且没开认证与导出审计时不建。`migrate list` 会多出三条审计迁移。
-- **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。浏览器回归新增 `native-input-sweep`，扫描 foundation 全部页面，逐个比对带 `kxed-` class 的 search、password 输入框行尾与 `type="text"` 一致，并拦截不带 class 的新增裸 `<input>`。
-- **可复制代码块内容短时复制键盖住末尾（`kxed-livecell`：`sdui::display`）**。`Code::block(..).copyable()` 收缩到内容宽时，浮在行尾的复制键压在最后几个字符上；代码块现在给复制键留出行尾内边距，复制键也随书写方向放在行尾。
-- **Windows 目标编译失败（`kxed`：`assembly::transport::systemd`）**。非 unix 分支的 `LISTEN_FDS` 起始描述符缺少整数类型，`x86_64-pc-windows-msvc` 下 `kxed` 编译报 E0689；现在与 unix 分支同为 `i32`。
-- **`kxed_loom` 构建失败（`kxed-core`：`debug_trace`）**。调试会话计数器是进程级 static，loom 原子没有 const 构造；计数器改用 std 原子，loom 模型照常编译运行。
-- **curve25519-dalek 升到 5.1.0**，修复 RUSTSEC-2026-0620（AVX-512 后端标量乘法错误），经 `ed25519-dalek` 进入客户端 OTA 签名校验。
-- **侧栏页尾传裸文本时桌面宽度整块不显示（`kxed-livecell`：`sdui::panel`）**。`sidebar_footer(SchemaNode::view("..."))` 渲染出的裸文本不算元素，CSS 判断「页尾只有启动器链接」时把它连同页尾一起藏掉。下游页尾内容现在包在 `.kxed-panel-sidebar-footer-content` 里，桌面宽度与窄屏抽屉都显示，启动器链接位置不变。
-- **点菜单项时被点项闪一下禁用灰与禁止光标，菜单不淡出直接消失（`kxed-livecell`：`assets`、`browser`）**。点击后 runtime 立即给菜单项写的忙碌 `aria-disabled` 不再套用菜单禁用样式，往返超过忙碌延时才显示加载态，与按钮一致；服务端重绘时 morph 保留 Alpine 进出场正在挂着的 `x-transition` class，菜单照常淡出收起。
-- **点菜单项后菜单面板在收起前跳到页面下方（`kxed-livecell`：`browser`）**。点菜单项触发的服务端重绘会删掉 runtime 写入的浮层定位属性（`data-kxed-floating` 等），却留着内联坐标，面板退回 CSS 锚点定位后把坐标叠在锚点区域上，收起动画里闪到触发键下方几百像素处。morph 现在保留这组只由 runtime 写入的定位属性，面板留在原位收起。
-- **Livecell 侧栏导航区被压矮时自己滚动，当前项滚进导航区可视范围（`kxed-livecell`：`assets`、`browser`）**。视口很矮时（如高 130px），侧栏导航区 `.kxed-panel-sidebar-body` 被压到比内容矮，内容溢出到导航区之外，由整个侧栏一起滚动：当前项虽在屏内，却落在导航区自己的范围之外，有页尾时还会压在页尾上。现在导航区自己滚动，页头页尾留在原位；加载、窗口缩矮与站内导航后只滚导航区把当前项滚进可视范围，整页不滚。
-- **表格可复制单元格的文字与复制键对齐（`kxed-livecell`：`assets`）**。`TextColumn::copyable()` 的单元格里，复制键原先按基线对齐，落在键底边，邮箱等文字因此与同行其他单元格错开约 1px，复制键也偏离文字中线。现在复制键与文字共用同一中线，文字与同行对齐，行高不变。
-- **Livecell 顶层列表的 403 页出口写「返回首页」（`kxed-livecell`：`fly`）**。顶层列表无权时，结果页与表格内的出口原先写「返回上一级」，实际跳转目标是面板首页，文案与去向不符；现在改为「返回首页」，目标不变。关联页列表与内嵌列表的上一级是父记录页，仍显示「返回上一级」。
-- **Livecell 侧栏当前项在窗口缩矮或站内导航后也会滚进可视区（`kxed-livecell`：`browser`）**。侧栏只在初始化时把当前项滚进可视区。页面加载后窗口变矮、或站内导航换了当前项，当前项就停在侧栏可视区之外。现在侧栏高度变化与 `aria-current` 变化时都会重新对齐。
+#### 授权、身份与集群恢复
 
-- **Livecell 表格多选筛选的触发键与其他下拉语义一致（`kxed-livecell`：`sdui`）**。`SelectFilter::multiple()` 的触发键原是只有 `aria-label` 的 `<button>`，现在和 Select 字段一样是 `div[role=combobox]`，带 `aria-haspopup="listbox"`、`aria-expanded`、`aria-controls`（指向弹层），并支持 Enter、Space、向下键展开。
-- **站点根 404 与首屏 403 等结果页补上请求编号与复制键（`kxed-plugins`：Livecell 结果页）**。此前只有 Fly 面板内的 404 显示编号，根 404、首屏拒权与其他首屏失败页的响应头虽有 `x-request-id`，页面上却没有。现在结果页在请求有编号时显示它和复制键，编号与响应头一致；没有编号的路径照常不显示。
+- **总台换库重建后，子站重新识别授权来源**。Hub 将 `authority_id` 持久化到内存、SQL 或 Redis 存储，SQL 为存量 `kxed_auth_sync_state` 补列。Spoke 同时比较来源和 `revision`。换来源时即使修订号相同或更低也会先取全量快照再原子替换。同一来源拒绝倒退。旧镜像首次收到来源标识时先记录，保留现有数据。
 
-- **新建页无权时的提示不再写「查看或修改」（`kxed-livecell`：`fly::resource`）**。新建页的 403 改用新的内置文案 `fly-operation-denied-create`（中英印地三语），应用经 `with_messages` 注册同名 key 即可改写。
-- **仪表盘全局筛选的 `Select::options_async` 选项一直为空（`kxed-livecell`：`fly::dashboard`）**。`DashboardContract::filters_schema` 里的异步选项原先只有资源表单页会加载，仪表盘现在在 mount 时也按当前 viewer 预取并注入筛选栏，加载失败时页面按错误挂载。
-- **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
+- **SSO 吊销校验的发起请求被取消后，该用户持续 503 直到重启（`kxed-plugins`：Fly 无状态 SSO）**。
+  - Spoke 合并同一票据并发校验时，发起请求要等 Hub 返回后才清理进行中条目。客户端断开取消了发起请求后，条目残留，此后同一票据的校验立即拿到兜底结论，`fail_closed` 下就是持续的 `authentication_unavailable` 503。
+  - 现在发起方被取消时也会清理条目，正在等待的请求接手重新向 Hub 校验。
 
-- **Livecell 表格列宽拖动柄、用户菜单与语言切换触发键通过 axe 检查（`kxed-livecell`：`sdui`、`browser`）**。可聚焦的列宽拖动柄挂载时按实际列宽补上 `aria-valuenow`；用户菜单触发键在显示名可见时不再另设 `aria-label`，可访问名由显示名给出；语言切换触发键的可访问名以可见的语言代码开头（如 `EN Language: English`）。
-- **Livecell 表格搜索框输入后换页不再丢焦点（`kxed-livecell`：`browser`）**。搜索触发换页、整根 DOM 被替换时，浏览器按 `data-livecell-model` 路径把焦点和光标还给新页里的同名输入框，继续按 Tab 不再从页面顶部重新开始。
-- **Livecell 账户页只读分组（登录标识、恢复码）标题与内容之间留出间距（`kxed-livecell`：`assets`）**。`.kxed-account-group` 与表单分组同样按网格排，标题与内容间距、标题字号与表单分组一致。
-- **Livecell 页面重挂时打开的弹窗里未提交的输入不再丢失（`kxed-livecell`：`browser`）**。重挂（重连、后退恢复）抓取表单状态时，除 page 根外也扫描被移进 body 末端 Portal 的打开态 Modal 与 Drawer，弹窗里的脏值与页面字段一起回放。
-- **Livecell 错误结果页显示请求编号并带复制键、根 404 的编号一键全选（`kxed-livecell`：`fly`、`sdui`；`kxed-plugins`：`livecell`；`kxed`：`http`）**。`Viewer` 新增 `request_id()`，由 `kxed-plugins` 的 Livecell 在构造 `Viewer` 时写入当次请求的 `x-request-id`：首屏是 HTTP 请求的编号，HTTP 命令是该命令请求的编号，WebSocket 是握手请求的编号，都能在请求日志里查到；`ResultView` 新增 `request_id()`，Fly 面板内的 404、403 与资源页读取失败结果页在副文本下显示「请求编号：xxx」与复制键，文案走 `sdui-result-request-id`（en、zh-CN、hi）。根路径默认错误页的编号保持纯 HTML 无脚本（严格 CSP 下内联脚本会被拦），改为长编号自动换行、点击即全选。
-- **Livecell Panel 外壳的一批细节（`kxed-livecell`：`runtime`、`browser`、`sdui`、`assets`）**。事件重渲染改用挂载时 `Viewer` 里的请求主机、协议与 CSRF 令牌补齐命令请求里缺的部分，页面原地更新后顶栏的应用启动器、分隔线与退出表单不再消失（应用启动器地址含 `{host}` 时原先展开失败）。加载后侧栏当前项在可视区外时只滚动侧栏自己使其可见；应用切换器打开时把当前应用滚进面板滚动区。`FiltersLayout::Query` 的表格带 `.refreshable()` 时，刷新键并入查询表单的操作行，不再单占工具条一行。查询区文本输入的高度不再超出外框内沿，与日期区间触发键等高。未保存确认弹窗新增右上角关闭键，行为同 Esc。搜索提交后 store 里写回的 `null` 草稿在后退重挂回放时不再把搜索框清空，URL 里已生效的搜索词保持显示。
-- **Livecell 弹窗里的 Select 在服务端回写后不再显示为空（`kxed-livecell`：`browser`）**。打开的 Modal 与 Drawer 会移进 body 末端的 Portal，field store 原先只在 page 根里找控件。服务端回写弹窗的其他部分后（如选「自定义」后多出一个天数输入框），弹窗字段的 `$get` 读成 `undefined`，同一弹窗里所有 Select 的触发键被清成占位文字或空白，hidden input 里的值其实还在。现在 field store 同时扫描 Portal 里的控件。
-- **Livecell 表单弹窗回写后仍拦遮罩、morph 换 Alpine 组件时整节点替换（`kxed-livecell`：`browser`）**。弹窗与抽屉每次打开时记下表单快照，点遮罩改为与快照比较；服务端确认改值后 morph 清掉脏标记、把 `defaultValue` 同步成新值，也不再放行误触关闭。提交成功或取消后下次打开重新取快照。morph 在同一位置遇到 `x-data` 组件名不同（如高级筛选切字段，值控件在 `kxedPicker()` 与文本框 `{}` 之间互换）时整节点替换，不再复用旧组件的元素，旧组件的 `$watch` 不会在新作用域里求值报错。
-- **Livecell 表头空白处可排序、窄屏详情单列、列设置未展开时 Esc 不抢焦点、状态点徽标暗色底、紧凑表字号（`kxed-livecell`：`sdui`、`browser`）**。可排序表头的整个格子都是排序热区，键盘仍只停在链接上。`column_span(2)` 的条目在 40rem 以下不再撑出第二列。列设置与筛选面板的 Esc 处理漏了 `[open]` 过滤，没展开时按 Esc 也会把焦点拉到摘要，现在只在展开时生效。带复制键的单行代码块不再比复制键矮。状态点徽标在暗色下的底色与描边改为 `--kxed-dark-5`，亮色描边取 `--kxed-gray-4`。`data-density="compact"` 只收紧行距，字号不再降到 xs，与同页信息列表同为 sm。
-- **Livecell Fly 页头开关动作、错误页标题与文案、窄屏面包屑、审计详情徽标色、令牌页「全选」（`kxed-livecell`：`fly`、`sdui`）**。声明 `.column_only()` 的开关动作不再进详情与编辑页头（弹窗与确认动作仍保留）；面板内 404 与 403 结论页标题改为 `h1`；资源页读取失败的结果页只显示固定文案，后端原文改记 `kxed::livecell` 的 warn 日志（旧：显示后端报错原文）；390 宽面包屑保留直接上级与当前项并隐藏中间层级，当前项按 `--kxed-breadcrumb-current-max` 限宽并显示省略号；审计日志详情的类型与动作徽标与列表共用同一份颜色映射；令牌页「全选」改为 subtle、compact-xs 档的按钮；`sdui-offline` 可被应用 ftl 覆盖并加了测试。
-- **Livecell 折叠分区箭头、统计卡热区、语言页签方向、后退确认、搜索清除键与布尔默认色（`kxed-livecell`：`sdui`、`browser`）**。可折叠 `Section` 的标题行改为 border-box，不再超出分区，箭头右缘与正文右缘对齐；带 `url` 的 `Stat` 整卡可点（链接的 `::after` 只做热区，「›」箭头改为标签后的 Lucide chevron-right），390 宽下与不带链接的统计卡等高，旧的窄屏 `min-height` 撑高规则删除；`LocalizedTabs` 的每个语言面板按语言代码写 `dir`（乌尔都语、阿拉伯语为 `rtl`，非法 BCP 47 代码不写）；带 `data-livecell-confirm-leave` 的表单有未保存修改时，浏览器后退或前进先弹同一个离开确认，取消后历史恢复；Query 布局搜索格在已生效搜索词非空时显示清除键（只去掉搜索词、保留其他条件）；未设 `label` 的表格筛选器可访问名由原始 key 改为首字母大写的可读名（`entity_type` -> `Entity type`）。破坏性：`BooleanEntry` 的 `false_color` 默认值由 `Color::Danger` 改为 `Color::Gray`，与 `BooleanColumn` 一致，需要红色的调用方显式 `.false_color(Color::Danger)`。
-- **Livecell 表格数值列表头对齐、列设置面板勾选后保持展开、详情复制键紧跟值、页面滚动吸顶表头（`kxed-livecell`：`sdui`、`browser`）**。带列宽拖拽柄的表头右侧多留了 6px 内边距，右对齐的数值列表头文字比数字右缘偏左 6px，现在表头与单元格内边距一致；表格工具条的列设置与筛选面板在勾选后重绘时不再被收起；Infolist 带复制键的长值在自己这一列内折行，复制键不再掉到下一行。新增 `Table::sticky_header()` 与 `sticky_header_offset(css)`，表格不在自己的滚动区里时表头随页面滚动吸顶，偏移对应 Mantine 的 `stickyHeaderOffset`。
-- **Livecell 筛选抽屉、高级筛选弹窗、主导航侧栏与顶栏下拉的焦点与 Esc（`kxed-livecell`：`sdui`、`browser`）**。窄屏 `kxed-query-filter` 抽屉以前按 Esc 关不掉（面板是 `role="search"`，不被当作对话框），打开时焦点落在容器上；窄屏主导航侧栏在焦点留在 `body` 时 Esc 与 Tab 都不响应，打开瞬间侧栏仍是 `visibility: hidden` 时焦点还会丢给隐藏元素。高级筛选弹窗点「移除条件」后焦点掉到 `body`，Esc 失效，Tab 还能跑到遮罩下的页面。现在这些浮层的 Esc 与 Tab 监听挂在 `window` 上，焦点在 `body` 时 Esc 照常关闭、Tab 拉回浮层；移除条件后焦点落到同位置的移除键或「添加条件」键；`kxedDrawer` 打开时焦点进入第一个可见的可聚焦元素（标题栏关闭键除外，`[data-autofocus]` 优先），不再落在面板容器上（破坏性：`Drawer` 打开后的初始焦点由面板容器改为第一个控件）。应用切换器与 `kxedMenu` 共用同一份「同时只开一个」登记，顶栏四个面板互切时被顶掉的面板立即隐藏，不再与新面板叠着播约 100ms 的离场过渡。
-- **Fly 操作审计日志不再露出原始机器值（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly`）**。列表的类型、对象与动作列去掉显示原始键的悬停提示，已登记的展示名不再被 `entity`、`authz_change` 这类键盖住；「记录标识」为空时显示空值占位。类型筛选去掉表示「全部」的空项，不选时占位显示「实际操作（默认）」，与服务端的默认范围一致。`AuditLogPresenter` 新增 `change_key_labels`，详情页「变更明细」里登记过的键名（任意层级）改用展示名，值和原始 `changes` 不变。
-- **Livecell 表单开关与同排输入框对齐、混合表单裸字段缩进、编辑页面包屑取记录名（`kxed-livecell`：`sdui`、`fly`）**。多列 `Grid` 里的 `Toggle`、`Checkbox` 沉到格底并撑到输入框高度，控件行与输入框垂直居中，不再错位 7px；Section 外的裸字段在混合表单里按 Section 内边距缩进，左右缘与分节内字段对齐；从详情进入的编辑页，面包屑详情一段改显示记录名，记录取不回时仍是「{资源} 详情」。`LiveComponent` 新增带默认实现的 `parent_label`，既有实现无需改动。
-- **Livecell 日历的「今天」按展示时区算（`kxed-livecell`：`sdui`、`browser`）**。日期与区间选择器原先按 UTC 日历日标「今天」，在 UTC 以东的时区，当地已过零点时会标成前一天。现在面板里设了查看者时区就按它算，服务端在日历面板上写 `data-kxed-today-zone`；面板之外没有查看者时区，浏览器在首屏和每次 morph 后按本地时区改标，与页面上其他时间的换算一致。没有已选日期时，Tab 停靠点随之落在今天。每个日格新增 `data-kxed-day="YYYY-MM-DD"`。
-- **Fly 中文标题与提示在英文名前补空格（`kxed-livecell`：`fly`）**。内置中文文案把资源名、记录名或搜索范围直接拼在汉字后面，名字以拉丁字母或数字开头时会挤在一起，例如「新建API 令牌」。现在这种名字前留一个空格，例如「新建 API 令牌」「编辑 2026 年报」；中文名照旧紧贴，例如「新建订单」。涉及新建、编辑、导入、删除确认、回收站、返回、搜索占位与增删改通知。每个文本参数 `<名>` 附带一个 `<名>_gap` 参数，值是一个空格或空串；应用覆盖这些 key 时可以在模板里引用它，例如 `新建{ $resource_gap }{ $resource }`。
-- **Livecell 表格、分页、页签与仪表盘表的显示修正（`kxed-livecell`：`sdui`、`fly`、`browser`）**。表格行高一致（首行不再矮 1px），默认 `middle` 密度的行距改为纵 7px、横 10px；行悬停用 `--kxed-default-hover` 满色；点击高亮行改为中性灰底，不再像批量选中；无记录时表格收回容器宽度，空态居中且没有横向滚动条，筛选无结果时筛选条上的「清除筛选」隐藏，只留空态里那一个；简单分页显示当前页码，游标分页翻到第 2 页以后「上一页」可用（数据源不给上一页游标时回到首页）；页签链接去掉下划线、文字与计数间留 8px，页签条用细滚动条且页签不再收缩；窄屏卡片里的长文本与徽标折行，表头收成一排排序链接；快捷筛选链接平时与正文同色、不再有虚线下划线，且不占每行的 Tab 停靠点；悬停提示的外层改块级，单元格省略号恢复；列宽拖动柄成为带名称、可聚焦的 separator，左右方向键调宽（Shift 加大步长）；行内开关与可编辑控件的可访问名改为「列名: 行标题」；空值占位只是淡色文本，不再包进链接与复制键；仪表盘 `TableWidget` 表头与单元格同向对齐、窄屏堆叠成卡片、保留 `extra` 与 `footer`，列新增 `TableWidgetColumn::copyable()`；`RepeatableEntry::table()` 的表格路径渲染复制键。破坏性：空值占位统一为 ASCII `-`（`EmptyValue`、`display::render_empty`、布尔列、分组标题、键值条目与审计页原为 `—`，文本列空值原为纯文本 `-`、现在是 `kxed-cell-empty` 淡色 span）；快捷筛选链接的虚线下划线样式移除；`WidgetChrome` 实现 `Clone`。
-- **Livecell Panel 外壳与查询筛选卡片的层 4 缺陷（`kxed-livecell`：`sdui`、`browser`、`assets`）**。
-  - 查询筛选卡片：筛选项标签不再被 4rem 固定宽度截断（最窄 4rem、最宽 7rem，超出换行）；展开前后「查询」「重置」保持同一行、同一尺寸，卡片内边距不再跳变；筛选项不足三个时按钮紧跟最后一格；搜索框占位较长时该格占两列；挂了 `FilterBuilder` 就自动渲染「高级筛选」入口，不再要求同时调用 `advanced_modal`（`.builder()` 不再被静默忽略）；`NumberRangeFilter` 输入改为 `type="number"`，步长默认整数，起止值颠倒时两个输入写 `aria-invalid="true"`（破坏性：输入框由 `type="text"` 改为 `type="number"`）；「展开 / 收起」改成卡片下方的无边框按钮，不再骑在边框上；「重置」同时把排序恢复成默认排序（破坏性：`TableState::reset_filters` 以前保留 `sort`）。
-  - 应用切换器：焦点移出面板时自动收起；多列网格里上下键落到上下相邻的卡片，左右键按顺序移动；搜索框占位文字与放大镜的间距收紧。
-  - 顶栏：面包屑为空且品牌位在桌面隐藏时不再留一条空分隔线；应用启动器键在所有宽度统一为 `--kxed-control-height-sm`（以前窄屏或粗指针设备为 `--kxed-touch-target`）。
-  - 用户菜单：触发键写 `aria-label`；「退出登录」与其余项一样左对齐。
-  - 时区与主题菜单：选项改为 `role="menuitemradio"` 并写 `aria-checked`，当前项带对勾（破坏性：选项的 `role` 由 `menuitem` 改为 `menuitemradio`，当前项标记由 `aria-current` 改为 `aria-checked`；Menu 的键盘漫游与点击收起同步识别 `menuitemradio`）；内置默认时区标签统一不带 UTC 偏移（破坏性：`Asia/Shanghai (UTC+8)` 改为 `Asia/Shanghai`）。
-  - 其他：应用启动器与侧栏入口里写死的 `→` 改用 `arrow_right` 图标；`.kxed-stat-grid` 由 `auto-fit` 改为 `auto-fill`，卡片少时不再被拉宽；资源编辑页与详情页在 403 等错误态下，页签标题改用错误状态标题（如「无权访问」）。
-
-- **Livecell 详情、编辑页头与错误页（`kxed-livecell`：`sdui`、`fly`）**。中文编辑页标题在「编辑」与记录名之间补空格；页签里的关联列表不再带自己的同名 H1，页头只留动作（新增 `ResourcePage::embedded()`）；详情信息列表的代码块条目横跨两列并可用键盘聚焦滚动，图片限高并按比例收进盒内（无固有尺寸的 SVG 同样不溢出），行内带复制键或徽标的条目与纯文字条目等高；页头标题区与动作按钮同高，没有主按钮的页面标题和分隔线不再上移，CJK 标题只在空格与标点处折行；资源表单的提交区吸在视口底边；403、404 与记录无效结果页的唯一出口统一为主按钮，页内结果块不再用整页高度撑出纵向滚动条。
-
-- **Livecell 表格滚动区与空列表（`kxed-livecell`：`sdui`、`fly`）**。横向滚动条改为细条并随主题换色，原先是 15 至 17px 的亮色系统粗条。Tab 键聚焦到被末端固定列盖住的控件时，滚动区会自动滚开，焦点不再停在固定列下面。Fly 资源列表没有任何记录时不再整页换成空态：页签、搜索与筛选、表头和页头「新建」照常渲染，表体显示「还没有记录」，筛选为空仍显示「无匹配」并给清除筛选；表中不再放第二个新建按钮（破坏性：原先首次使用空态里的新建按钮去掉）。结果为空时表头保留操作列，列集合与有数据时一致。
-
-- **Livecell 只有固定条目的 Repeater 点「添加条目」加出空条目（`kxed-livecell`：`sdui`）**。只用 `items` 或 `items_with` 声明条目、没有条目模板的 `Repeater` 以前仍显示「添加条目」，点了加出一条没有字段的空条目。现在没有 `schema`、`table`、`simple` 模板也没有 `add_action` 时不渲染添加键。
-
-- **Livecell 折叠分区展开后正文宽 0（`kxed-livecell`：`sdui`）**。`Section::collapsible()` 的标题 `<summary>` 带着分组标题的浮动样式，展开后正文被挤到浮动旁边、宽度变成 0，字段挤出卡片右缘、标签逐字竖排。现在标题不再浮动，正文占满分区宽度。
-
-- **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。`stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
-
-- **表单「未保存」标记漏报与误报（`kxed-livecell`：`sdui`、`store`、`browser`）**。Select、多选、日期、Repeater、KeyValue、TagsInput、Builder 与 FileUpload 这些走 `$field.*` 的改值动作以前不通知组件，表单改了也不标未保存，离开时不提示；现在它们落地后以 `field:<path>` 更新转发给组件，`apply_field_operation` 对这类调用返回 `Written`。另一方面，标记以前一旦置上就不撤销，把值改回原样仍提示未保存；现在按值判定，触碰过的字段全部回到装载值时标记撤销，浏览器端的离开守卫同样按控件的初始值判定。`FormState::apply` 改为 `apply(&event, ctx.fields())`，调用方补上第二个参数。翻页、`$field.next`、`$field.prev` 与向导步骤只移动视图位置，不计入未保存。
-- **登录页、错误页与账户页继承 Panel `Brand` 时丢失品牌样式（`kxed-plugins`：`livecell-fly`）**。没调 `with_account_brand` 的应用，品牌位是先渲染成字符串再塞进页面，`Brand` 登记的 `panel-brand.css` 随之丢掉：SVG logo 写 `width="100%"` 会撑满整张卡片，品牌名显示成浏览器默认的蓝色下划线链接。现在品牌位连同它登记的样式一起预渲染，页面渲染时一并带上；显式 `with_account_brand` 的组件同样保留样式。应用切换器图标 `.kxed-fly-app-icon` 补上对内部 `img`、`svg` 的 `max-width` 与 `max-height` 约束。
-
-- **`PixiStageManager` 切换画质分辨率时高分屏画布缩小（`clients/game/pixi`）**。PixiJS 8 的 `renderer.width` 与 `renderer.height` 已是逻辑 CSS 尺寸，`applyResolution` 之前又除以 `renderer.resolution` 再调用 `renderer.resize`，在 DPR=2 设备触发画质降级或 `low_memory` 时会把画布缩为原面积的 1/4。现在直接以 `renderer.width` 与 `renderer.height` 调用 `renderer.resize`。
-
-- **Web SSR 给匿名访客下发会话 Cookie 并禁止缓存（`kxed-plugins`：`web-ssr`）**。直出时每次都取 CSRF 令牌，会话里没有令牌就新建并写入会话，匿名访客每个直出页都拿到会话 `Set-Cookie`，页面被强制成 `private, no-store`。现在只读会话里已有的令牌，只有站点 CSRF 策略为 `SynchronizerToken` 时才新建；默认按 Origin 与 Fetch Metadata 判定 CSRF 的站点，匿名直出页不再下发 Cookie。
-
-- **Livecell 切换亮暗主题时闪出中间色（`kxed-livecell`：`browser`）**。按钮、导航项为悬停声明的颜色过渡会在切换配色时跟着跑 100 多毫秒，和瞬间切换的底色不同步。现在手动切换、`$theme.toggle` 与跟随系统配色变化时，照 Mantine 的 `disableTransition` 临时注入 `transition: none`，10ms 后移除，切换一帧到位，悬停过渡不受影响。页面若输出 `<meta name="csp-nonce">`，注入的样式带上该 nonce。
-
-- **`ClientOnly` 把子组件创建两遍（`clients/solid`）**。`ClientOnly` 读了两次 `props.children`，Solid 2 下每读一次就重新创建一遍子组件，Google 登录回跳页这类挂载即执行副作用的子组件会跑两次（授权码处理两次、提示条弹两条）。现在只读一次。
-
-- **Web SSR 里 `clearTimeout(undefined)` 抛错导致渲染卡死（`kxed-plugins`：`web-ssr`）**。`clearTimeout`、`clearInterval`、`clearImmediate` 显式收到 `undefined` 或 `null` 时会抛类型转换错误。`onCleanup(() => clearInterval(ticker))` 这类写法在 ticker 没启动时抛错，错误落在框架内部的 promise 回调里没人接，`render` 永不返回，请求等到预算耗尽回 `504` 且没有日志。现在三个函数与浏览器一致，非法 id 一律空操作。
-
-- **Spoke 重启后持旧 SSO Cookie 的员工被拒 403（`kxed-plugins`：`auth-sync`、`livecell-fly`）**。Spoke 启动后先用旧 Cookie 访问时，无状态 SSO 会在本地写入票据角色边；随后落地的 Hub 全量快照整表替换本地边，把它一起删掉，同一张 Cookie 又命中去重缓存不再重写，员工要重新登录才恢复。现在全量快照应用后，Spoke 按进程内缓存把未过期的 SSO 角色边重写回去。
-
-- **`SeaOrmStore` 筛选与精确搜索补齐布尔及数字字符串回退转换并固化 `LIKE` 转义测试（`kxed-livecell`：`fly`）**。`SeaOrmStore::typed_filter_value` 在 `ActiveModel::from_json` 失败且输入为字符串时，将 `"true"`/`"false"`（不区分大小写）回退为 `Value::Bool`、数字串回退为 `Value::Number`，并统一接管平铺筛选、结构化 `FilterCondition`（`Eq`/`Ne`/`In`/`NotIn`/比较/`Between`）与 `SearchMatchMode::Exact` 搜索，保留字符串列原始文本与可空列 `null` 语义；修复 `TernaryFilter` 与 `SelectFilter` 对 `bool` 及数值列筛选报 `fly-error-field-type` 的问题，并补齐多后端 `LIKE ... ESCAPE '\\'` SQL 与 SQLite 通配符字面量回归测试。
+- **Spoke 重启后持旧 SSO Cookie 的员工被拒 403（`kxed-plugins`：`auth-sync`、`livecell-fly`）**。
+  - Spoke 启动后先用旧 Cookie 访问时，无状态 SSO 会在本地写入票据角色边；随后落地的 Hub 全量快照整表替换本地边，把它一起删掉，同一张 Cookie 又命中去重缓存不再重写，员工要重新登录才恢复。
+  - 现在全量快照应用后，Spoke 按进程内缓存把未过期的 SSO 角色边重写回去。
 
 - **`stateless_spoke` 操作审计日志页报未注册及中文后台表格兜底错误显示英文（`kxed-plugins`：`livecell-fly-seaorm`，`kxed-livecell`：`sdui`）**。
-  - `FlyAccountPlugin::stateless_spoke` 挂载 `SeaOrmPlugin` 时，启动顺序不再漏排 `SeaOrmPlugin` 且自动安装默认 `SeaOrmAuditLog` 与 `AuditLogStore`（无 `SeaOrmPlugin` 的纯零库 Spoke 保持零 `ProcessLocalSurface`）；`ops.audit_log.*` 与 `FlyPanels::audit_log()` 对齐，在未显式注入 `AuditLogSource` 时依次回退 `AuditLogStore` 与 `DatabaseConnection`（配合可选 `AuditTables`）。
+  - `FlyAccountPlugin::stateless_spoke` 挂载 `SeaOrmPlugin` 时，启动顺序不再漏排 `SeaOrmPlugin` 且自动安装默认 `SeaOrmAuditLog` 与 `AuditLogStore`（无 `SeaOrmPlugin` 的纯零库 Spoke 保持零 `ProcessLocalSurface`）。
+  - `ops.audit_log.*` 与 `FlyPanels::audit_log()` 对齐，在未显式注入 `AuditLogSource` 时依次回退 `AuditLogStore` 与 `DatabaseConnection`（配合可选 `AuditTables`）。
   - `record_failure` 对框架默认文案或空串的 `Unconfirmed`、`Unavailable` 与 `Forbidden` 绑定内置多语言键 `sdui-record-error-unconfirmed`、`sdui-record-error-unavailable` 与 `sdui-record-error-forbidden`（支持 `zh-CN`、`en`、`hi` 及应用 `.ftl` 覆写，保留业务自定义文案），不再在中文后台直接输出硬编码英文文案。
 
-- **授权快照超过 64 KiB 时 Spoke 一直拿不到权限（`kxed-plugins`：`auth-sync`）**。Hub 的快照原先装在一个 Mesh 回复帧里，员工、组织和岗位多了以后超过 `max_frame_bytes`，回复被写端丢弃，Spoke 每轮都等到超时，非超管员工在 Spoke 应用里一直 403，日志只有 `debug`。现在快照按单帧上限切块经 Mesh 流发送，Spoke 核对总字节数后整体应用，中途断流不会应用半份快照。定期核对连续失败两次写 `warn`，恢复后写 `info`。
+- **授权快照超过 64 KiB 时 Spoke 一直拿不到权限（`kxed-plugins`：`auth-sync`）**。
+  - Hub 的快照原先装在一个 Mesh 回复帧里，员工、组织和岗位多了以后超过 `max_frame_bytes`，回复被写端丢弃，Spoke 每轮都等到超时，非超管员工在 Spoke 应用里一直 403，日志只有 `debug`。
+  - 现在快照按单帧上限切块经 Mesh 流发送，Spoke 核对总字节数后整体应用，中途断流不会应用半份快照。
+  - 定期核对连续失败两次写 `warn`，恢复后写 `info`。
 
-- **Mesh 回复超过单帧上限时调用方干等到超时（`kxed-plugins`：`mesh`）**。发送方原先只检查压缩后的线缆大小，接收方按解压后大小拒收；回复则完全不检查，超限后被写端静默丢弃。现在收发双方按同一规则判断：压缩前序列化大小加 18 字节封套预留不超过 `max_frame_bytes`。超限的调用、通知和流条目在本端直接返回 `FrameTooLarge`；超限的回复改为 `Remote { code: "mesh_reply_too_large", status: 413 }` 并写 `warn`，连接保持可用。新增 `MeshStream::max_item_bytes` 和 `MeshStreamSender::max_item_bytes`，返回单个流条目可用的最大字节数。
+- **Mesh 回复超过单帧上限时调用方干等到超时（`kxed-plugins`：`mesh`）**。
+  - 发送方原先只检查压缩后的线缆大小，接收方按解压后大小拒收；回复则完全不检查，超限后被写端静默丢弃。
+  - 现在收发双方按同一规则判断：压缩前序列化大小加 18 字节封套预留不超过 `max_frame_bytes`。
+  - 超限的调用、通知和流条目在本端直接返回 `FrameTooLarge`；超限的回复改为 `Remote { code: "mesh_reply_too_large", status: 413 }` 并写 `warn`，连接保持可用。
+  - 新增 `MeshStream::max_item_bytes` 和 `MeshStreamSender::max_item_bytes`，返回单个流条目可用的最大字节数。
 
-- **发布停机窗口里的 ERROR 日志（`kxed`、`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。`shutdown` 阶段每个插件保底 500ms，前序插件耗尽期限时 `RedisPlugin` 不再以 `0ns` 超时；`TransportPlugin` 为连接收尾预留余量，不再误报 `HTTP connection drain slice elapsed`；Task 的 drain 与 shutdown 超时、Mailbox 入站排空超时、Task 存储与 Search 分析连接关池超时，在完成取消与租约释放后记 WARN 并继续停机，非超时错误照旧返回失败。
+- **停机收尾为后续插件保留清理时间**。进入关闭阶段的保底预算为 `min(总预算, 3s)`，轮到每个插件时至少留 `min(总预算, 500ms)`。前序插件超时后，Redis 仍有清理机会。Transport 会为连接收尾预留时间。
+  - Task、Mailbox 及相关存储在完成取消或释放租约后，对规定的超时记录 WARN 并继续停机。其他错误仍可导致停机失败。用[带流量的停机演练](docs/maintainers/RELIABILITY.md#停机滚动发布与新旧版本混跑)检查实际退出时间和重启后的持久记录。
 
-- **表格标签栏没有样式（`kxed-livecell`）**。`fly-enhancements.css` 里的标签栏样式写的是 `.kxed-filter-tab*`，表格实际输出 `.kxed-table-tab*`，所以标签显示成连在一起的裸链接。现在选择器改为 `.kxed-table-tab*`：标签之间有间距，当前标签带下划线（只认 `aria-selected`），角标显示为徽标，悬停和键盘焦点可见，窄屏横向滚动。
+- **集群测试冻结节点（`kxed`：`testing`）**。
+  - 在 Linux 上，`TestCluster::stop` 和 xtask 可靠性场景冻结节点前改用 `F_GETLK` 检查节点是否持有共享 SQLite 的写锁，不再读 `/proc/locks`。
+  - 并行测试频繁加锁、放锁时，`/proc/locks` 会漏掉条目，偶尔会冻住正持写锁的节点，让其余节点的写入一直卡住。
 
-- **筛选与列设置面板开合时被表格盖住（`kxed-livecell`）**。淡入淡出原先加在 `::details-content` 上，透明度小于 1 时面板的 `z-index` 不生效，动画期间面板压在表格下面，结束才跳到上面。现在淡入淡出移到面板自身，整个动画期间面板都在表格上面。
-
-- **上传撞上 revision 冲突要手动重传（`kxed-livecell`；`kxed`：`livecell`）**。上传期间有命令推进了页面 revision 时，上传以前回 409 失败，用户只能再选一次文件。现在服务端对这种冲突回 409 `revision_conflict`。浏览器等页面 revision 更新后，对该文件自动重传一次；直传时只重做冲突的那一步。`UploadRaced` 等其他 409 仍不重传。HTTP 命令与转发路径的 revision 409 响应体也带上这个 `error` code。
-
-- **Livecell 状态恢复文档（`kxed-livecell`）**。补充说明：`livecell.recovery.enabled` 的默认值 `auto` 只在集群下开启，单进程部署重启后页面会整页重载一次，表单草稿会暂存。要在重启后无刷新恢复页面，需设 `true`。行为不变。
-
-- **日期区间筛选的预设链接挤成一串（`kxed-livecell`：`sdui`）**。`DateRangeFilter` 上方的「今日」「昨日」「近 7 天」等预设以前没有样式，彼此没有间距。现在按胶囊排开、窄屏换行，当前生效的预设高亮。
-
-- **表格面板筛选里的文本框与日期区间不生效（`kxed-livecell`：`sdui`；`kxed`：`livecell-fly`）**。`Panel` 排布没有提交按钮，操作日志页的对象、记录标识、操作者筛选和 `DateRangeFilter` 的起止日期以前改了也不回传，表格不刷新。现在它们按 change（回车或失焦）回传；三个文本框回显已生效的值，包括直接打开带筛选参数的地址，删空后回车即去掉该筛选；即时回传的日期字段在月历上选日改走 `field:` 更新，表格能收到。自己用 `CustomFilter::bound` 写的面板筛选需在 `is_drafting()` 为假时给字段加 `live_with(LiveBinding::new().on_change())`。
+- **授权同步保留子站本地策略（`kxed`：`auth-sync`）**。子站收到总台的全量快照后，`[auth]` 段 `policies_dir` 目录与 `with_policies` 写的本地策略继续生效，总台策略叠加在上面，不再只剩总台策略。两边 `@id` 重复时这次同步编译失败，保持旧快照。
 
 - **无状态 SSO 退出与总台失联**。
   - 子站通过 `kxed.sso.end_session` 结束票据所属的总台会话。没有 Mesh、总台失联或票据缺少会话 ID 时，只清除子站会话和 Cookie，显示提示及总台链接（`fly-account-hub-session-still-active`、`fly-account-go-to-hub`）。
   - `fail_closed` 下无法确认吊销状态时，要求登录的页面返回 503 `authentication_unavailable`，保留 Cookie，避免重复跳转。
   - `login_url` 使用 `{host}` 或 `{scheme}` 时，子站 CSP 的 `form-action` 按当前请求展开总台来源。
 
-- **Livecell 菜单**。用鼠标或键盘切换同级菜单时，前一个菜单立即收起。
+#### 浏览器、游戏与渲染
 
-- **Livecell 表单**。输入框、选择器和编辑器共用边框色。下拉框展开后，即使焦点移到搜索框，外框仍显示聚焦或校验失败状态。
+- **iOS 中断音频后可重新解锁**（`@kxed/game-core@0.0.19-alpha.3`）。`AudioBackendAdapter` 可提供 `resume`、`isUnlocked` 和 `subscribeInterruption`。`AudioController` 收到 `notifyInterrupted()` 或恢复失败时回到 `locked`，重新等待有效手势。`dispose()` 清除手势、中断和可见性订阅，迟到的结果不会重新挂载监听器。
+
+- **首次音频解锁悬挂时可以用新手势重新尝试**（`@kxed/game-core@0.0.19-alpha.4`）。`unlock({ restartIfPending: true })` 忽略旧尝试的迟到结果。`bindGestureUnlock` 和 `gestureUnlock` 支持配置 `pointerTriggers`、`capture`、`requireTrusted`、`dedupeWindowMs` 和 `now`。默认鼠标按下时触发，触屏和笔抬起时触发。同一次冒泡或兼容事件只处理一次。
+
+- **同一手势只触发一次解锁**（`@kxed/game-core@0.0.19-alpha.5`）。托管的 `keydown` 忽略长按重复事件。主动解锁时把原生事件、同一 `Touch`、含 `nativeEvent` 的包装事件或自定义字符串、符号标识传给 `AudioUnlockOptions.gesture`。主动与托管处理顺序不同也能去重，下一次独立手势仍可重试。
+
+- **`ViewportAdapter.resize` 后的尺寸和坐标映射一致**（`@kxed/game-pixi@0.0.19-alpha.4`）。Bun 默认条件和 SSR 环境中也会更新布局并同步绑定容器。`layout()`、`applyTo()`、`bindContainer()` 和屏幕反投影使用同一组新尺寸。
+
+- **`@kxed/game-pixi` 在严格 CSP（无 `unsafe-eval`）下自动引入 `pixi.js/unsafe-eval`（`clients/game/pixi`）**。
+  - `stage.ts` 入口自动引入 `pixi.js/unsafe-eval` 并将 `package.json` 的 `sideEffects` 收紧为 `["./dist/stage.js"]`，避免打包器 tree-shake 丢弃该补丁，同时保持其余模块可 tree-shake，防止无 `unsafe-eval` 宿主中 PixiJS 8 渲染白屏。
+
+- **`PixiStageManager` 切换画质分辨率时高分屏画布缩小（`clients/game/pixi`）**。
+  - PixiJS 8 的 `renderer.width` 与 `renderer.height` 已是逻辑 CSS 尺寸，`applyResolution` 之前又除以 `renderer.resolution` 再调用 `renderer.resize`，在 DPR=2 设备触发画质降级或 `low_memory` 时会把画布缩为原面积的 1/4。
+  - 现在直接以 `renderer.width` 与 `renderer.height` 调用 `renderer.resize`。
+
+- **站点根 404 与首屏 403 等结果页补上请求编号与复制键（`kxed-plugins`：Livecell 结果页）**。此前只有 Fly 面板内的 404 显示编号，根 404、首屏拒权与其他首屏失败页的响应头虽有 `x-request-id`，页面上却没有。现在结果页在请求有编号时显示它和复制键，编号与响应头一致；没有编号的路径照常不显示。
+
+- **Web SSR 给匿名访客下发会话 Cookie 并禁止缓存（`kxed-plugins`：`web-ssr`）**。
+  - 直出时每次都取 CSRF 令牌，会话里没有令牌就新建并写入会话，匿名访客每个直出页都拿到会话 `Set-Cookie`，页面被强制成 `private, no-store`。
+  - 现在只读会话里已有的令牌，只有站点 CSRF 策略为 `SynchronizerToken` 时才新建。
+  - 默认按 Origin 与 Fetch Metadata 判定 CSRF 的站点，匿名直出页不再下发 Cookie。
+
+- **`ClientOnly` 把子组件创建两遍（`clients/solid`）**。`ClientOnly` 读了两次 `props.children`，Solid 2 下每读一次就重新创建一遍子组件，Google 登录回跳页这类挂载即执行副作用的子组件会跑两次（授权码处理两次、提示条弹两条）。现在只读一次。
+
+- **Web SSR 里 `clearTimeout(undefined)` 抛错导致渲染卡死（`kxed-plugins`：`web-ssr`）**。
+  - `clearTimeout`、`clearInterval`、`clearImmediate` 显式收到 `undefined` 或 `null` 时会抛类型转换错误。
+  - `onCleanup(() => clearInterval(ticker))` 这类写法在 ticker 没启动时抛错，错误落在框架内部的 promise 回调里没人接，`render` 永不返回，请求等到预算耗尽回 `504` 且没有日志。
+  - 现在三个函数与浏览器一致，非法 id 一律空操作。
+
+- **NSH Web 静态托管的缓存头（`kxed`：`nsh`）**。
+  - 只有文件名或目录名带内容哈希的产物（如 `nsh.3ba3676485.wasm`、`browser.51da39d2f0/`）返回一年 `immutable`，`sw.js`、`manifest.webmanifest` 等固定名改为 `no-cache`，发版后浏览器不再一直用旧的 Service Worker。
+
+#### 列表、排序与分页
+
+- **Light 筛选布局没有 `advanced_filter_modal` 的入口（`kxed-livecell`：`FiltersLayout::Light`、`LightFilter`）**。规则构造器的弹窗入口此前只在查询卡里渲染，Light 下挂了也用不到；现在排在筛选标签之后，与查询卡同一个弹窗。
+
+- **列表行「更多」菜单的分隔线插在带确认的橙色项前（`kxed-livecell`：`sdui::Menu`）**。
+  - 菜单此前把确认键为红色（`Popconfirm` 缺省）的项都当成危险项，带确认的普通或橙色操作前也会插分隔线。
+  - 现在只看菜单项自己的颜色，与页头「更多」一致：普通、橙色、分隔线、红色。只设了 `confirm_color(Color::Danger)` 而项本身没标红的 `Popconfirm` 不再自动带分隔线。
+
+- **表格比内容宽时操作列落在中段（`kxed-livecell`：`sdui::Table`）**。
+  - 多出的宽度此前也按比例分给操作列，按钮从操作列左缘排起；没声明宽度或按内容定宽（`fixed_actions("max-content")`，Fly 资源列表的缺省）的操作列现在收到按钮所需宽度，操作贴着表格右缘。
+  - `fixed_actions` 的关键字不再写成单元格内联 `width`。
+
+- **Light 筛选布局忽略高级筛选与默认范围（`kxed-livecell`：`FiltersLayout::Light`、`LightFilter`）**。
+  - `.advanced()` 的筛选此前全部平铺成一行，现在收进行末「展开」键（与查询卡共用开合状态），已生效的照常露出。
+  - 去掉空项的 `SelectFilter` 不选时，标签上用弱化色显示占位写明的默认范围，例如审计日志的「类型：实际操作」。
+  - 新增 `TableFilter::idle_summary` 缺省方法。审计日志搜索占位改为「搜索表名或完整记录标识」，不再写搜不到的对象名。
+
+- **表格可复制单元格的文字与复制键对齐（`kxed-livecell`：`assets`）**。`TextColumn::copyable()` 的单元格里，复制键原先按基线对齐，落在键底边，邮箱等文字因此与同行其他单元格错开约 1px，复制键也偏离文字中线。现在复制键与文字共用同一中线，文字与同行对齐，行高不变。
+
+- **Livecell 顶层列表的 403 页出口写「返回首页」（`kxed-livecell`：`fly`）**。顶层列表无权时，结果页与表格内的出口原先写「返回上一级」，实际跳转目标是面板首页，文案与去向不符；现在改为「返回首页」，目标不变。关联页列表与内嵌列表的上一级是父记录页，仍显示「返回上一级」。
+
+- **Livecell 表格多选筛选的触发键与其他下拉语义一致（`kxed-livecell`：`sdui`）**。
+  - `SelectFilter::multiple()` 的触发键原是只有 `aria-label` 的 `<button>`，现在和 Select 字段一样是 `div[role=combobox]`，带 `aria-haspopup="listbox"`、`aria-expanded`、`aria-controls`（指向弹层），并支持 Enter、Space、向下键展开。
+
+- **Livecell 表格列宽拖动柄、用户菜单与语言切换触发键通过 axe 检查（`kxed-livecell`：`sdui`、`browser`）**。
+  - 可聚焦的列宽拖动柄挂载时按实际列宽补上 `aria-valuenow`；用户菜单触发键在显示名可见时不再另设 `aria-label`，可访问名由显示名给出。
+  - 语言切换触发键的可访问名以可见的语言代码开头（如 `EN Language: English`）。
+
+- **Livecell 表格搜索框输入后换页不再丢焦点（`kxed-livecell`：`browser`）**。搜索触发换页、整根 DOM 被替换时，浏览器按 `data-livecell-model` 路径把焦点和光标还给新页里的同名输入框，继续按 Tab 不再从页面顶部重新开始。
+
+- **Livecell 表头空白处可排序、窄屏详情单列、列设置未展开时 Esc 不抢焦点、状态点徽标暗色底、紧凑表字号（`kxed-livecell`：`sdui`、`browser`）**。
+  - 可排序表头的整个格子都是排序热区，键盘仍只停在链接上。`column_span(2)` 的条目在 40rem 以下不再撑出第二列。
+  - 列设置与筛选面板的 Esc 处理漏了 `[open]` 过滤，没展开时按 Esc 也会把焦点拉到摘要，现在只在展开时生效。
+  - 带复制键的单行代码块不再比复制键矮。状态点徽标在暗色下的底色与描边改为 `--kxed-dark-5`，亮色描边取 `--kxed-gray-4`。
+  - `data-density="compact"` 只收紧行距，字号不再降到 xs，与同页信息列表同为 sm。
+
+- **Livecell 表格数值列表头对齐、列设置面板勾选后保持展开、详情复制键紧跟值、页面滚动吸顶表头（`kxed-livecell`：`sdui`、`browser`）**。
+  - 带列宽拖拽柄的表头右侧多留了 6px 内边距，右对齐的数值列表头文字比数字右缘偏左 6px，现在表头与单元格内边距一致。
+  - 表格工具条的列设置与筛选面板在勾选后重绘时不再被收起；Infolist 带复制键的长值在自己这一列内折行，复制键不再掉到下一行。
+  - 新增 `Table::sticky_header()` 与 `sticky_header_offset(css)`，表格不在自己的滚动区里时表头随页面滚动吸顶，偏移对应 Mantine 的 `stickyHeaderOffset`。
+
+- **Livecell 筛选抽屉、高级筛选弹窗、主导航侧栏与顶栏下拉的焦点与 Esc（`kxed-livecell`：`sdui`、`browser`）**。
+  - 窄屏 `kxed-query-filter` 抽屉以前按 Esc 关不掉（面板是 `role="search"`，不被当作对话框），打开时焦点落在容器上。
+  - 窄屏主导航侧栏在焦点留在 `body` 时 Esc 与 Tab 都不响应，打开瞬间侧栏仍是 `visibility: hidden` 时焦点还会丢给隐藏元素。
+  - 高级筛选弹窗点「移除条件」后焦点掉到 `body`，Esc 失效，Tab 还能跑到遮罩下的页面。现在这些浮层的 Esc 与 Tab 监听挂在 `window` 上，焦点在 `body` 时 Esc 照常关闭、Tab 拉回浮层。
+  - 移除条件后焦点落到同位置的移除键或「添加条件」键；`kxedDrawer` 打开时焦点进入第一个可见的可聚焦元素（标题栏关闭键除外，`[data-autofocus]` 优先），不再落在面板容器上（破坏性：`Drawer` 打开后的初始焦点由面板容器改为第一个控件）。
+  - 应用切换器与 `kxedMenu` 共用同一份「同时只开一个」登记，顶栏四个面板互切时被顶掉的面板立即隐藏，不再与新面板叠着播约 100ms 的离场过渡。
+
+- **Livecell 表格、分页、页签与仪表盘表的显示修正（`kxed-livecell`：`sdui`、`fly`、`browser`）**。
+  - 表格行高一致（首行不再矮 1px），默认 `middle` 密度的行距改为纵 7px、横 10px。
+  - 行悬停用 `--kxed-default-hover` 满色；点击高亮行改为中性灰底，不再像批量选中。
+  - 无记录时表格收回容器宽度，空态居中且没有横向滚动条，筛选无结果时筛选条上的「清除筛选」隐藏，只留空态里那一个。
+  - 简单分页显示当前页码，游标分页翻到第 2 页以后「上一页」可用（数据源不给上一页游标时回到首页）。
+  - 页签链接去掉下划线、文字与计数间留 8px，页签条用细滚动条且页签不再收缩；窄屏卡片里的长文本与徽标折行，表头收成一排排序链接。
+  - 快捷筛选链接平时与正文同色、不再有虚线下划线，且不占每行的 Tab 停靠点；悬停提示的外层改块级，单元格省略号恢复。
+  - 列宽拖动柄成为带名称、可聚焦的 separator，左右方向键调宽（Shift 加大步长）；行内开关与可编辑控件的可访问名改为「列名: 行标题」。
+  - 空值占位只是淡色文本，不再包进链接与复制键；仪表盘 `TableWidget` 表头与单元格同向对齐、窄屏堆叠成卡片、保留 `extra` 与 `footer`，列新增 `TableWidgetColumn::copyable()`。
+  - `RepeatableEntry::table()` 的表格路径渲染复制键。破坏性：空值占位统一为 ASCII `-`（`EmptyValue`、`display::render_empty`、布尔列、分组标题、键值条目与审计页原为 `—`，文本列空值原为纯文本 `-`、现在是 `kxed-cell-empty` 淡色 span）。
+  - 快捷筛选链接的虚线下划线样式移除；`WidgetChrome` 实现 `Clone`。
+
+- **Livecell Panel 外壳与查询筛选卡片的层 4 缺陷（`kxed-livecell`：`sdui`、`browser`、`assets`）**。
+  - 查询筛选卡片：筛选项标签不再被 4rem 固定宽度截断（最窄 4rem、最宽 7rem，超出换行）。
+  - 展开前后「查询」「重置」保持同一行、同一尺寸，卡片内边距不再跳变；筛选项不足三个时按钮紧跟最后一格。
+  - 搜索框占位较长时该格占两列；挂了 `FilterBuilder` 就自动渲染「高级筛选」入口，不再要求同时调用 `advanced_modal`（`.builder()` 不再被静默忽略）。
+  - `NumberRangeFilter` 输入改为 `type="number"`，步长默认整数，起止值颠倒时两个输入写 `aria-invalid="true"`（破坏性：输入框由 `type="text"` 改为 `type="number"`）。
+  - 「展开 / 收起」改成卡片下方的无边框按钮，不再骑在边框上；「重置」同时把排序恢复成默认排序（破坏性：`TableState::reset_filters` 以前保留 `sort`）。
+  - 应用切换器：焦点移出面板时自动收起；多列网格里上下键落到上下相邻的卡片，左右键按顺序移动；搜索框占位文字与放大镜的间距收紧。
+  - 顶栏：面包屑为空且品牌位在桌面隐藏时不再留一条空分隔线；应用启动器键在所有宽度统一为 `--kxed-control-height-sm`（以前窄屏或粗指针设备为 `--kxed-touch-target`）。
+  - 用户菜单：触发键写 `aria-label`；「退出登录」与其余项一样左对齐。
+  - 时区与主题菜单：选项改为 `role="menuitemradio"` 并写 `aria-checked`，当前项带对勾（破坏性：选项的 `role` 由 `menuitem` 改为 `menuitemradio`，当前项标记由 `aria-current` 改为 `aria-checked`；Menu 的键盘漫游与点击收起同步识别 `menuitemradio`）。
+  - 内置默认时区标签统一不带 UTC 偏移（破坏性：`Asia/Shanghai (UTC+8)` 改为 `Asia/Shanghai`）。
+  - 其他：应用启动器与侧栏入口里写死的 `→` 改用 `arrow_right` 图标；`.kxed-stat-grid` 由 `auto-fit` 改为 `auto-fill`，卡片少时不再被拉宽；资源编辑页与详情页在 403 等错误态下，页签标题改用错误状态标题（如「无权访问」）。
+
+- **Livecell 表格滚动区与空列表（`kxed-livecell`：`sdui`、`fly`）**。
+  - 横向滚动条改为细条并随主题换色，原先是 15 至 17px 的亮色系统粗条。Tab 键聚焦到被末端固定列盖住的控件时，滚动区会自动滚开，焦点不再停在固定列下面。
+  - Fly 资源列表没有任何记录时不再整页换成空态：页签、搜索与筛选、表头和页头「新建」照常渲染，表体显示「还没有记录」，筛选为空仍显示「无匹配」并给清除筛选。
+  - 表中不再放第二个新建按钮（破坏性：原先首次使用空态里的新建按钮去掉）。结果为空时表头保留操作列，列集合与有数据时一致。
+
+- **Livecell 只有固定条目的 Repeater 点「添加条目」加出空条目（`kxed-livecell`：`sdui`）**。
+  - 只用 `items` 或 `items_with` 声明条目、没有条目模板的 `Repeater` 以前仍显示「添加条目」，点了加出一条没有字段的空条目。
+  - 现在没有 `schema`、`table`、`simple` 模板也没有 `add_action` 时不渲染添加键。
+
+- **`SeaOrmStore` 筛选与精确搜索补齐布尔及数字字符串回退转换并固化 `LIKE` 转义测试（`kxed-livecell`：`fly`）**。
+  - `SeaOrmStore::typed_filter_value` 在 `ActiveModel::from_json` 失败且输入为字符串时，将 `"true"`/`"false"`（不区分大小写）回退为 `Value::Bool`、数字串回退为 `Value::Number`，并统一接管平铺筛选、结构化 `FilterCondition`（`Eq`/`Ne`/`In`/`NotIn`/比较/`Between`）与 `SearchMatchMode::Exact` 搜索，保留字符串列原始文本与可空列 `null` 语义。
+  - 修复 `TernaryFilter` 与 `SelectFilter` 对 `bool` 及数值列筛选报 `fly-error-field-type` 的问题，并补齐多后端 `LIKE ... ESCAPE '\\'` SQL 与 SQLite 通配符字面量回归测试。
+
+- **表格标签栏没有样式（`kxed-livecell`）**。
+  - `fly-enhancements.css` 里的标签栏样式写的是 `.kxed-filter-tab*`，表格实际输出 `.kxed-table-tab*`，所以标签显示成连在一起的裸链接。
+  - 现在选择器改为 `.kxed-table-tab*`：标签之间有间距，当前标签带下划线（只认 `aria-selected`），角标显示为徽标，悬停和键盘焦点可见，窄屏横向滚动。
+
+- **筛选与列设置面板开合时被表格盖住（`kxed-livecell`）**。淡入淡出原先加在 `::details-content` 上，透明度小于 1 时面板的 `z-index` 不生效，动画期间面板压在表格下面，结束才跳到上面。现在淡入淡出移到面板自身，整个动画期间面板都在表格上面。
+
+- **日期区间筛选的预设链接挤成一串（`kxed-livecell`：`sdui`）**。`DateRangeFilter` 上方的「今日」「昨日」「近 7 天」等预设以前没有样式，彼此没有间距。现在按胶囊排开、窄屏换行，当前生效的预设高亮。
+
+- **表格面板筛选里的文本框与日期区间不生效（`kxed-livecell`：`sdui`；`kxed`：`livecell-fly`）**。
+  - `Panel` 排布没有提交按钮，操作日志页的对象、记录标识、操作者筛选和 `DateRangeFilter` 的起止日期以前改了也不回传，表格不刷新。
+  - 现在它们按 change（回车或失焦）回传；三个文本框回显已生效的值，包括直接打开带筛选参数的地址，删空后回车即去掉该筛选。
+  - 即时回传的日期字段在月历上选日改走 `field:` 更新，表格能收到。自己用 `CustomFilter::bound` 写的面板筛选需在 `is_drafting()` 为假时给字段加 `live_with(LiveBinding::new().on_change())`。
 
 - **Livecell 表格与列表**。基础表格按密度设置表头和单元格间距。搜索框与筛选入口、全选框与行复选框分别同色。空状态、读取失败和无权限提示在窄屏上也占满一行。列宽拖拽区不再撑出横向滚动条。`Descriptions` 的紧凑和中等间距设置生效，`List` 和 `Descriptions` 无需额外加载表格视图样式。
 
-- **集群测试冻结节点（`kxed`：`testing`）**。在 Linux 上，`TestCluster::stop` 和 xtask 可靠性场景冻结节点前改用 `F_GETLK` 检查节点是否持有共享 SQLite 的写锁，不再读 `/proc/locks`。并行测试频繁加锁、放锁时，`/proc/locks` 会漏掉条目，偶尔会冻住正持写锁的节点，让其余节点的写入一直卡住。
+- **示例后台翻页**。`full-admin` 的客户、商品和盘点列表在处理筛选后保留请求的页码，第二页能显示下一批记录。
 
-- **授权同步保留子站本地策略（`kxed`：`auth-sync`）**。子站收到总台的全量快照后，`[auth]` 段 `policies_dir` 目录与 `with_policies` 写的本地策略继续生效，总台策略叠加在上面，不再只剩总台策略。两边 `@id` 重复时这次同步编译失败，保持旧快照。
+- **Fly 导出与页头统计跟随列表标签（`kxed-livecell`：`fly`）**。
+  - 导出先按 viewer 调 `filter_tabs` 解出地址里的标签，再按当前标签的附加筛选取数，停在某个标签上导出不再导出全部范围。
+  - 取不到标签时导出失败。`header_summary` 与 `header_widgets` 收到的查询也并入标签的附加筛选。
+  - 新增公开的 `TableState::source_query`。
+
+#### 表单、校验和上传
+
+- **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。
+  - 浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
+  - 浏览器回归新增 `native-input-sweep`，扫描 foundation 全部页面，逐个比对带 `kxed-` class 的 search、password 输入框行尾与 `type="text"` 一致，并拦截不带 class 的新增裸 `<input>`。
+
+- **仪表盘全局筛选的 `Select::options_async` 选项一直为空（`kxed-livecell`：`fly::dashboard`）**。
+  - `DashboardContract::filters_schema` 里的异步选项原先只有资源表单页会加载，仪表盘现在在 mount 时也按当前 viewer 预取并注入筛选栏，加载失败时页面按错误挂载。
+
+- **Livecell 账户页只读分组（登录标识、恢复码）标题与内容之间留出间距（`kxed-livecell`：`assets`）**。`.kxed-account-group` 与表单分组同样按网格排，标题与内容间距、标题字号与表单分组一致。
+
+- **Livecell 弹窗里的 Select 在服务端回写后不再显示为空（`kxed-livecell`：`browser`）**。
+  - 打开的 Modal 与 Drawer 会移进 body 末端的 Portal，field store 原先只在 page 根里找控件。
+  - 服务端回写弹窗的其他部分后（如选「自定义」后多出一个天数输入框），弹窗字段的 `$get` 读成 `undefined`，同一弹窗里所有 Select 的触发键被清成占位文字或空白，hidden input 里的值其实还在。
+  - 现在 field store 同时扫描 Portal 里的控件。
+
+- **Livecell 表单弹窗回写后仍拦遮罩、morph 换 Alpine 组件时整节点替换（`kxed-livecell`：`browser`）**。
+  - 弹窗与抽屉每次打开时记下表单快照，点遮罩改为与快照比较；服务端确认改值后 morph 清掉脏标记、把 `defaultValue` 同步成新值，也不再放行误触关闭。
+  - 提交成功或取消后下次打开重新取快照。morph 在同一位置遇到 `x-data` 组件名不同（如高级筛选切字段，值控件在 `kxedPicker()` 与文本框 `{}` 之间互换）时整节点替换，不再复用旧组件的元素，旧组件的 `$watch` 不会在新作用域里求值报错。
+
+- **Livecell 表单开关与同排输入框对齐、混合表单裸字段缩进、编辑页面包屑取记录名（`kxed-livecell`：`sdui`、`fly`）**。
+  - 多列 `Grid` 里的 `Toggle`、`Checkbox` 沉到格底并撑到输入框高度，控件行与输入框垂直居中，不再错位 7px。
+  - Section 外的裸字段在混合表单里按 Section 内边距缩进，左右缘与分节内字段对齐；从详情进入的编辑页，面包屑详情一段改显示记录名，记录取不回时仍是「{资源} 详情」。
+  - `LiveComponent` 新增带默认实现的 `parent_label`，既有实现无需改动。
+
+- **Livecell 日历的「今天」按展示时区算（`kxed-livecell`：`sdui`、`browser`）**。
+  - 日期与区间选择器原先按 UTC 日历日标「今天」，在 UTC 以东的时区，当地已过零点时会标成前一天。
+  - 现在面板里设了查看者时区就按它算，服务端在日历面板上写 `data-kxed-today-zone`。
+  - 面板之外没有查看者时区，浏览器在首屏和每次 morph 后按本地时区改标，与页面上其他时间的换算一致。
+  - 没有已选日期时，Tab 停靠点随之落在今天。每个日格新增 `data-kxed-day="YYYY-MM-DD"`。
+
+- **表单「未保存」标记漏报与误报（`kxed-livecell`：`sdui`、`store`、`browser`）**。
+  - Select、多选、日期、Repeater、KeyValue、TagsInput、Builder 与 FileUpload 这些走 `$field.*` 的改值动作以前不通知组件，表单改了也不标未保存，离开时不提示。
+  - 现在它们落地后以 `field:<path>` 更新转发给组件，`apply_field_operation` 对这类调用返回 `Written`。
+  - 另一方面，标记以前一旦置上就不撤销，把值改回原样仍提示未保存；现在按值判定，触碰过的字段全部回到装载值时标记撤销，浏览器端的离开守卫同样按控件的初始值判定。
+  - `FormState::apply` 改为 `apply(&event, ctx.fields())`，调用方补上第二个参数。
+  - 翻页、`$field.next`、`$field.prev` 与向导步骤只移动视图位置，不计入未保存。
+
+- **上传撞上 revision 冲突要手动重传（`kxed-livecell`；`kxed`：`livecell`）**。
+  - 上传期间有命令推进了页面 revision 时，上传以前回 409 失败，用户只能再选一次文件。现在服务端对这种冲突回 409 `revision_conflict`。
+  - 浏览器等页面 revision 更新后，对该文件自动重传一次；直传时只重做冲突的那一步。`UploadRaced` 等其他 409 仍不重传。
+  - HTTP 命令与转发路径的 revision 409 响应体也带上这个 `error` code。
+
+- **Livecell 表单**。输入框、选择器和编辑器共用边框色。下拉框展开后，即使焦点移到搜索框，外框仍显示聚焦或校验失败状态。
 
 - **Livecell 表单保留单选值**。带独立键的单选项在其他字段更新时保留当前选择。
 
-- **NSH Web 静态托管的缓存头（`kxed`：`nsh`）**。只有文件名或目录名带内容哈希的产物（如 `nsh.3ba3676485.wasm`、`browser.51da39d2f0/`）返回一年 `immutable`，`sw.js`、`manifest.webmanifest` 等固定名改为 `no-cache`，发版后浏览器不再一直用旧的 Service Worker。
-
-- **示例后台翻页**。`full-admin` 的客户、商品和盘点列表在处理筛选后保留请求的页码，第二页能显示下一批记录。
-
 - **上传被拒的原因**。上传处理器用 `LiveError::invalid` 拒绝文件（422）时，上传控件显示处理器给出的文案，不再只显示「上传失败」。其余失败仍显示通用文案。
+
+- **表单控件**。手机上半星评分不再撑宽页面。深色主题下，只读分段控件的底色与可编辑状态区分开来。
+
+- **日期展示**。同时启用 Fly 和 SDUI 时，面板外的 `viewer_time_zone()` 继续采用浏览器时区，面板内显式设置的 UTC 仍然生效。
+
+#### 页面、组件与重连
+
+- **固定列数的仪表盘里卡片跨度失效（`kxed-livecell`：`sdui::Dashboard`、`DashboardContract::columns`）**。
+  - 声明了列数后栅格换成普通 `kxed-grid`，卡片的 `span(..)` 被忽略，跨满整行的表格卡只占一列被截断。
+  - 现在仍是卡片栅格，跨度按当前断点的列数封顶，`span(12)` 的表格卡占满一行。
+
+- **详情里空值的徽章条目画成空灰药丸（`kxed-livecell`：`sdui::infolist`）**。`TextEntry::badge()` 等条目取值为空时只显示占位「—」，不再套药丸；占位设成空串时 `<dd>` 留空。与表格列的空值规则一致。
+
+- **可复制代码块内容短时复制键盖住末尾（`kxed-livecell`：`sdui::display`）**。`Code::block(..).copyable()` 收缩到内容宽时，浮在行尾的复制键压在最后几个字符上；代码块现在给复制键留出行尾内边距，复制键也随书写方向放在行尾。
+
+- **侧栏页尾传裸文本时桌面宽度整块不显示（`kxed-livecell`：`sdui::panel`）**。
+  - `sidebar_footer(SchemaNode::view("..."))` 渲染出的裸文本不算元素，CSS 判断「页尾只有启动器链接」时把它连同页尾一起藏掉。
+  - 下游页尾内容现在包在 `.kxed-panel-sidebar-footer-content` 里，桌面宽度与窄屏抽屉都显示，启动器链接位置不变。
+
+- **点菜单项时被点项闪一下禁用灰与禁止光标，菜单不淡出直接消失（`kxed-livecell`：`assets`、`browser`）**。
+  - 点击后 runtime 立即给菜单项写的忙碌 `aria-disabled` 不再套用菜单禁用样式，往返超过忙碌延时才显示加载态，与按钮一致。
+  - 服务端重绘时 morph 保留 Alpine 进出场正在挂着的 `x-transition` class，菜单照常淡出收起。
+
+- **点菜单项后菜单面板在收起前跳到页面下方（`kxed-livecell`：`browser`）**。
+  - 点菜单项触发的服务端重绘会删掉 runtime 写入的浮层定位属性（`data-kxed-floating` 等），却留着内联坐标，面板退回 CSS 锚点定位后把坐标叠在锚点区域上，收起动画里闪到触发键下方几百像素处。
+  - morph 现在保留这组只由 runtime 写入的定位属性，面板留在原位收起。
+
+- **Livecell 侧栏导航区被压矮时自己滚动，当前项滚进导航区可视范围（`kxed-livecell`：`assets`、`browser`）**。
+  - 视口很矮时（如高 130px），侧栏导航区 `.kxed-panel-sidebar-body` 被压到比内容矮，内容溢出到导航区之外，由整个侧栏一起滚动：当前项虽在屏内，却落在导航区自己的范围之外，有页尾时还会压在页尾上。
+  - 现在导航区自己滚动，页头页尾留在原位；加载、窗口缩矮与站内导航后只滚导航区把当前项滚进可视范围，整页不滚。
+
+- **Livecell 侧栏当前项在窗口缩矮或站内导航后也会滚进可视区（`kxed-livecell`：`browser`）**。侧栏只在初始化时把当前项滚进可视区。页面加载后窗口变矮、或站内导航换了当前项，当前项就停在侧栏可视区之外。现在侧栏高度变化与 `aria-current` 变化时都会重新对齐。
+
+- **Livecell 页面重挂时打开的弹窗里未提交的输入不再丢失（`kxed-livecell`：`browser`）**。重挂（重连、后退恢复）抓取表单状态时，除 page 根外也扫描被移进 body 末端 Portal 的打开态 Modal 与 Drawer，弹窗里的脏值与页面字段一起回放。
+
+- **Livecell 错误结果页显示请求编号并带复制键、根 404 的编号一键全选（`kxed-livecell`：`fly`、`sdui`；`kxed-plugins`：`livecell`；主包内置 HTTP）**。
+  - `Viewer` 新增 `request_id()`，由 `kxed-plugins` 的 Livecell 在构造 `Viewer` 时写入当次请求的 `x-request-id`：首屏是 HTTP 请求的编号，HTTP 命令是该命令请求的编号，WebSocket 是握手请求的编号，都能在请求日志里查到。
+  - `ResultView` 新增 `request_id()`，Fly 面板内的 404、403 与资源页读取失败结果页在副文本下显示「请求编号：xxx」与复制键，文案走 `sdui-result-request-id`（en、zh-CN、hi）。
+  - 根路径默认错误页的编号保持纯 HTML 无脚本（严格 CSP 下内联脚本会被拦），改为长编号自动换行、点击即全选。
+
+- **Livecell Panel 外壳的一批细节（`kxed-livecell`：`runtime`、`browser`、`sdui`、`assets`）**。
+  - 事件重渲染改用挂载时 `Viewer` 里的请求主机、协议与 CSRF 令牌补齐命令请求里缺的部分，页面原地更新后顶栏的应用启动器、分隔线与退出表单不再消失（应用启动器地址含 `{host}` 时原先展开失败）。
+  - 加载后侧栏当前项在可视区外时只滚动侧栏自己使其可见；应用切换器打开时把当前应用滚进面板滚动区。`FiltersLayout::Query` 的表格带 `.refreshable()` 时，刷新键并入查询表单的操作行，不再单占工具条一行。
+  - 查询区文本输入的高度不再超出外框内沿，与日期区间触发键等高。未保存确认弹窗新增右上角关闭键，行为同 Esc。
+  - 搜索提交后 store 里写回的 `null` 草稿在后退重挂回放时不再把搜索框清空，URL 里已生效的搜索词保持显示。
+
+- **Livecell 折叠分区箭头、统计卡热区、语言页签方向、后退确认、搜索清除键与布尔默认色（`kxed-livecell`：`sdui`、`browser`）**。
+  - 可折叠 `Section` 的标题行改为 border-box，不再超出分区，箭头右缘与正文右缘对齐。
+  - 带 `url` 的 `Stat` 整卡可点（链接的 `::after` 只做热区，「›」箭头改为标签后的 Lucide chevron-right），390 宽下与不带链接的统计卡等高，旧的窄屏 `min-height` 撑高规则删除。
+  - `LocalizedTabs` 的每个语言面板按语言代码写 `dir`（乌尔都语、阿拉伯语为 `rtl`，非法 BCP 47 代码不写）。
+  - 带 `data-livecell-confirm-leave` 的表单有未保存修改时，浏览器后退或前进先弹同一个离开确认，取消后历史恢复。
+  - Query 布局搜索格在已生效搜索词非空时显示清除键（只去掉搜索词、保留其他条件）；未设 `label` 的表格筛选器可访问名由原始 key 改为首字母大写的可读名（`entity_type` -> `Entity type`）。
+  - 破坏性：`BooleanEntry` 的 `false_color` 默认值由 `Color::Danger` 改为 `Color::Gray`，与 `BooleanColumn` 一致，需要红色的调用方显式 `.false_color(Color::Danger)`。
+
+- **Livecell 折叠分区展开后正文宽 0（`kxed-livecell`：`sdui`）**。`Section::collapsible()` 的标题 `<summary>` 带着分组标题的浮动样式，展开后正文被挤到浮动旁边、宽度变成 0，字段挤出卡片右缘、标签逐字竖排。现在标题不再浮动，正文占满分区宽度。
+
+- **Livecell 切换亮暗主题时闪出中间色（`kxed-livecell`：`browser`）**。
+  - 按钮、导航项为悬停声明的颜色过渡会在切换配色时跟着跑 100 多毫秒，和瞬间切换的底色不同步。现在手动切换、`$theme.toggle` 与跟随系统配色变化时，照 Mantine 的 `disableTransition` 临时注入 `transition: none`，10ms 后移除，切换一帧到位，悬停过渡不受影响。
+  - 页面若输出 `<meta name="csp-nonce">`，注入的样式带上该 nonce。
+
+- **Livecell 状态恢复文档（`kxed-livecell`）**。补充说明：`livecell.recovery.enabled` 的默认值 `auto` 只在集群下开启，单进程部署重启后页面会整页重载一次，表单草稿会暂存。要在重启后无刷新恢复页面，需设 `true`。行为不变。
+
+- **Livecell 菜单**。用鼠标或键盘切换同级菜单时，前一个菜单立即收起。
+
+- **Livecell 组件加载与表单提交**。直接打开表单和站内切页都会加载可见控件需要的脚本。掩码、PIN 和日期范围的同步脚本未就绪时，页面保留输入并阻止提交，脚本恢复后可原地重试。通知、跨节点推送和补丁回放也携带相应的资源。
+
+- **Livecell 浏览器接口**。公开上传接口可在没有上传控件的页面按需加载。切页时重新读取推送模式，独立登录页可以启动通行密钥认证。复制请求编号失败时保留可选中的编号。
+
+- **Livecell 脚本体积**。级联选择、自动完成与标签输入可单独使用基础表单脚本。构建时复用高频字符串，保留浏览器和插件接口的属性名。S22 按表单实际加载的框架脚本总量验收。
+
+- **WebSocket 导航**。每个连接只在建立时将会话任务放到堆上，避免调试构建中连续授权因线程栈不足而失败。相邻导航命令仍分别加载授权实体。
+
+- **Livecell 重挂**。原页面渲染区丢失 ID 时可以找回唯一目标并保留草稿。缺少页面替换、目标冲突或页面已切换时，浏览器拒绝采纳新凭据。
+
+- **组件缓存**。并发更新或重置依赖时，`ComponentCache` 会检查已记录的依赖版本，避免返回早于调用方已读版本的结果。
+
+- **行事件派发**。短整数行的事件编号不再受登记顺序影响。进程内已发现的指纹碰撞返回 `Ambiguous`。跨进程派发须由宿主核对事件所属的页面代次，并恢复可信的原页 `EventRegistry`。
+
+#### 后台操作、账户和审计
+
+- **详情、编辑页头按记录字段可见的动作被藏起（`kxed-livecell`：`fly::resource` 页头）**。
+  - 页头先用记录裁决 `visible`，渲染时又在页面上下文里重算一次，`ctx.get(..)` 读不到记录字段，已放行的动作被藏起。
+  - `in_more_menu` 的动作全被藏起且资源不支持删除时整个「More」都不出。现在页头控件沿用按记录裁决的结果。
+
+- **功能开关页的开关画成 36×36 圆形按钮（`kxed-plugins`：`settings` Fly 页）**。开关由按钮承载，按钮自带的 `min-height` 把轨道撑成正方形；开关样式现在清掉最小高度，恢复 36×20 的胶囊开关。
+
+- **被拒的提交写审计日志时报审计表不存在（`kxed-plugins`：`FlyDatabaseAccountPlugin`）**。
+  - 越权提交总会写一行 `kind = denied`，但 `kxed_audit_log` 表此前只在开了 `with_audit_log()` 或 `with_export_audit()` 时才由插件迁移建出。
+  - 应用接了自己的 `Authorizer`（如 `examples/fly-tenant`）又没手动加 `audit::history_migrations()` 时，表不存在，每次拒绝只留一条 warn、审计行丢失。
+  - 现在默认 SQL 审计存储无条件发布审计表迁移（沿用 `with_audit_tables` 的表名），已有应用的迁移按名去重，不会重复建表。
+  - 用 `with_audit_log_store` 注入自定义存储且没开认证与导出审计时不建。`migrate list` 会多出三条审计迁移。
+
+- **新建页无权时的提示不再写「查看或修改」（`kxed-livecell`：`fly::resource`）**。新建页的 403 改用新的内置文案 `fly-operation-denied-create`（中英印地三语），应用经 `with_messages` 注册同名 key 即可改写。
+
+- **Livecell Fly 页头开关动作、错误页标题与文案、窄屏面包屑、审计详情徽标色、令牌页「全选」（`kxed-livecell`：`fly`、`sdui`）**。
+  - 声明 `.column_only()` 的开关动作不再进详情与编辑页头（弹窗与确认动作仍保留）；面板内 404 与 403 结论页标题改为 `h1`。
+  - 资源页读取失败的结果页只显示固定文案，后端原文改记 `kxed::livecell` 的 warn 日志（旧：显示后端报错原文）。
+  - 390 宽面包屑保留直接上级与当前项并隐藏中间层级，当前项按 `--kxed-breadcrumb-current-max` 限宽并显示省略号。
+  - 审计日志详情的类型与动作徽标与列表共用同一份颜色映射；令牌页「全选」改为 subtle、compact-xs 档的按钮。
+  - `sdui-offline` 可被应用 ftl 覆盖并加了测试。
+
+- **Fly 操作审计日志不再露出原始机器值（`kxed-livecell`：`fly`，`kxed-plugins`：`livecell-fly`）**。
+  - 列表的类型、对象与动作列去掉显示原始键的悬停提示，已登记的展示名不再被 `entity`、`authz_change` 这类键盖住。
+  - 「记录标识」为空时显示空值占位。类型筛选去掉表示「全部」的空项，不选时占位显示「实际操作（默认）」，与服务端的默认范围一致。
+  - `AuditLogPresenter` 新增 `change_key_labels`，详情页「变更明细」里登记过的键名（任意层级）改用展示名，值和原始 `changes` 不变。
+
+- **Fly 中文标题与提示在英文名前补空格（`kxed-livecell`：`fly`）**。
+  - 内置中文文案把资源名、记录名或搜索范围直接拼在汉字后面，名字以拉丁字母或数字开头时会挤在一起，例如「新建API 令牌」。
+  - 现在这种名字前留一个空格，例如「新建 API 令牌」「编辑 2026 年报」；中文名照旧紧贴，例如「新建订单」。
+  - 涉及新建、编辑、导入、删除确认、回收站、返回、搜索占位与增删改通知。每个文本参数 `<名>` 附带一个 `<名>_gap` 参数，值是一个空格或空串。
+  - 应用覆盖这些 key 时可以在模板里引用它，例如 `新建{ $resource_gap }{ $resource }`。
+
+- **Livecell 详情、编辑页头与错误页（`kxed-livecell`：`sdui`、`fly`）**。
+  - 中文编辑页标题在「编辑」与记录名之间补空格；页签里的关联列表不再带自己的同名 H1，页头只留动作（新增 `ResourcePage::embedded()`）。
+  - 详情信息列表的代码块条目横跨两列并可用键盘聚焦滚动，图片限高并按比例收进盒内（无固有尺寸的 SVG 同样不溢出），行内带复制键或徽标的条目与纯文字条目等高。
+  - 页头标题区与动作按钮同高，没有主按钮的页面标题和分隔线不再上移，CJK 标题只在空格与标点处折行。
+  - 资源表单的提交区吸在视口底边；403、404 与记录无效结果页的唯一出口统一为主按钮，页内结果块不再用整页高度撑出纵向滚动条。
+
+- **登录页、错误页与账户页继承 Panel `Brand` 时丢失品牌样式（`kxed-plugins`：`livecell-fly`）**。
+  - 没调 `with_account_brand` 的应用，品牌位是先渲染成字符串再塞进页面，`Brand` 登记的 `panel-brand.css` 随之丢掉：SVG logo 写 `width="100%"` 会撑满整张卡片，品牌名显示成浏览器默认的蓝色下划线链接。
+  - 现在品牌位连同它登记的样式一起预渲染，页面渲染时一并带上；显式 `with_account_brand` 的组件同样保留样式。
+  - 应用切换器图标 `.kxed-fly-app-icon` 补上对内部 `img`、`svg` 的 `max-width` 与 `max-height` 约束。
 
 - **Fly 动作失败只提示一次**。带弹窗的单条或页面动作失败时，错误只显示在弹窗里，不再同时弹出内容相同的通知。没有弹窗、错误字段不在弹窗里或批量动作失败时仍弹通知。
 
-- **Fly 导出与页头统计跟随列表标签（`kxed-livecell`：`fly`）**。导出先按 viewer 调 `filter_tabs` 解出地址里的标签，再按当前标签的附加筛选取数，停在某个标签上导出不再导出全部范围；取不到标签时导出失败。`header_summary` 与 `header_widgets` 收到的查询也并入标签的附加筛选。新增公开的 `TableState::source_query`。
-
 - **无状态子应用的操作日志**。账户服务没有管理面时，操作日志页直接显示操作者 ID，不再每次刷新都记一条接线错误日志。
-
-- **Livecell 组件加载与表单提交**。直接打开表单和站内切页都会加载可见控件需要的脚本。掩码、PIN 和日期范围的同步脚本未就绪时，页面保留输入并阻止提交，脚本恢复后可原地重试。通知、跨节点推送和补丁回放也携带相应的资源。
-- **Livecell 浏览器接口**。公开上传接口可在没有上传控件的页面按需加载。切页时重新读取推送模式，独立登录页可以启动通行密钥认证。复制请求编号失败时保留可选中的编号。
-- **Livecell 脚本体积**。级联选择、自动完成与标签输入可单独使用基础表单脚本。构建时复用高频字符串，保留浏览器和插件接口的属性名。S22 按表单实际加载的框架脚本总量验收。
 
 - **租户示例邀请接口**。邀请成员与成员页共用示例应用的授权规则。运维租户的同名角色不能通过业务邀请接口添加成员。
 
@@ -653,23 +1385,21 @@
 
 - **账户列表**。成员页和用户页允许长用户名换行，手机上仍能看清本人标记。
 
-- **WebSocket 导航**。每个连接只在建立时将会话任务放到堆上，避免调试构建中连续授权因线程栈不足而失败。相邻导航命令仍分别加载授权实体。
-
 - **Fly 成员管理**。`MembersResource::with_role_options` 让新增与修改共用角色选项和服务端校验。示例按当前租户和实际成员关系恢复管理页，模拟登录排除本人和运维租户成员。
 
 - **Fly 账户与通知**。模拟登录后仍可选中唯一租户。通知抽屉移到浮层后保留排版，点「全部已读」仍能用 Escape 关闭。
 
 - **Fly 示例登录页**。未登录用户可以加载主题脚本和样式。命令接口继续要求登录，未注册的静态文件返回 404。
 
-- **表单控件**。手机上半星评分不再撑宽页面。深色主题下，只读分段控件的底色与可编辑状态区分开来。
+#### 平台构建和依赖
 
-- **日期展示**。同时启用 Fly 和 SDUI 时，面板外的 `viewer_time_zone()` 继续采用浏览器时区，面板内显式设置的 UTC 仍然生效。
+- **Windows 目标编译失败（`kxed`：`assembly::transport::systemd`）**。非 unix 分支的 `LISTEN_FDS` 起始描述符缺少整数类型，`x86_64-pc-windows-msvc` 下 `kxed` 编译报 E0689；现在与 unix 分支同为 `i32`。
 
-- **Livecell 重挂**。原页面渲染区丢失 ID 时可以找回唯一目标并保留草稿。缺少页面替换、目标冲突或页面已切换时，浏览器拒绝采纳新凭据。
+- **业务库和任务库可分别选择 SQLite**。`seaorm-sqlite` 提供业务数据访问，持久任务使用 SQLite 时另选 `task-sqlite`。只启用任务 Redis 后端的项目也能独立编译。依赖清单见[存储和计算](docs/reference/CAPABILITIES.md#存储和计算)。
 
-- **组件缓存**。并发更新或重置依赖时，`ComponentCache` 会检查已记录的依赖版本，避免返回早于调用方已读版本的结果。
+- **`kxed_loom` 构建失败（`kxed-core`：`debug_trace`）**。调试会话计数器是进程级 static，loom 原子没有 const 构造；计数器改用 std 原子，loom 模型照常编译运行。
 
-- **行事件派发**。短整数行的事件编号不再受登记顺序影响。进程内已发现的指纹碰撞返回 `Ambiguous`。跨进程派发须由宿主核对事件所属的页面代次，并恢复可信的原页 `EventRegistry`。
+- **curve25519-dalek 升到 5.1.0**，修复 RUSTSEC-2026-0620（AVX-512 后端标量乘法错误），经 `ed25519-dalek` 进入客户端 OTA 签名校验。
 
 - **依赖安全通告升级（`kxed-plugins`、全仓）**：
   - 升级 `lettre` 至 `0.11.26`（修复 `RUSTSEC-2026-0665` 至 `RUSTSEC-2026-0669`）、`serde_json` 至 `1.0.157`（修复 `RUSTSEC-2026-0649`、`RUSTSEC-2026-0650`、`RUSTSEC-2026-0659`）及 `serde` 至 `1.0.230`（替换已撤回版本），同步更新根与 `fuzz/` 锁文件。

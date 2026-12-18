@@ -2,6 +2,9 @@
 
 光标位置或输入状态可以通过 `Socket::relay` 转发。消息需要写库或执行业务校验时，使用 [Procedure](../../../../../../docs/reference/PROCEDURE.md)。
 
+在 `App::socket("/ws", Socket::new().relay::<Typing>("room.{id}"))` 中，`Typing` 是可以反序列化的事件。`App::socket` 会在应用启动时报告非法模式等登记错误。直接用 `Socket::into_handler` 转换时，登记错误会触发 panic。
+
+主题模式限制的是事件可以往哪里发。订阅检查主题名和容量，不能用透传模式判断成员是否有权查看房间数据。只向这些主题广播允许订阅者看到的内容。私有业务数据通过有授权检查的订阅或自定义 [`Ws`](../../../../../../docs/reference/WEBSOCKET.md#原始-ws) 发送。
 
 ## 内部模块职责
 
@@ -22,5 +25,22 @@
 
 ## 帧与应答
 
-- **上下行帧格式**：上行订阅为 `{"type":"subscribe","topic":..,"ref":..}`，退订为 `{"type":"unsubscribe","topic":..}`，事件为 `{"kind":"<事件名>","body":{..},"topic":"room.7"}`（`kind` 上限 256 字节，`ref` 上限 32 字节）。
-- **应答与身份复查**：携带 `ref` 的帧必回且仅回一条 `reply`；不带 `ref` 的帧成功静默、失败回脱敏 `{"type":"error",..}`。连接按 `REVALIDATE_INTERVAL` 周期复查登录凭据，会话撤销或过期后在下一个复查周期内主动关闭连接。
+以下假设 `Typing::NAME` 为 `"typing"`，每行是一条独立的 JSON 消息。两个客户端分别订阅同一个主题，再由其中一端发事件。另一端应收到事件，发送端只收对应的 `reply`。
+
+```json
+{"type":"subscribe","topic":"room.7","ref":"1"}
+```
+
+```json
+{"kind":"typing","topic":"room.7","body":{"active":true},"ref":"2"}
+```
+
+```json
+{"type":"unsubscribe","topic":"room.7","ref":"3"}
+```
+
+`kind` 最长 256 字节，`ref` 最长 32 字节。每条连接最多订阅 256 个主题。超额返回 `429 topic_limit_exceeded`，先退订不再使用的主题，再重试。空主题、含控制字符的主题都会被拒绝。
+
+订阅和退订都会返回 `reply`。事件带合法 `ref` 时按 `ref` 应答，不带时成功静默、失败返回 `type: "error"`。检查 `ok`、`status` 和 `error`，把失败记录关联到原请求。连接断开后登记会被清除，收到应答只表示服务端处理了这一帧。
+
+重连时发送 `{"type":"subscribe","topic":"room.7","ref":"4","resume":true}`。成功回复包含 `"lagged":true`。服务端不会按 `payload.since` 回放透传事件，客户端应重新获取当前状态。已登录的连接空闲时也会复查凭据，撤销或过期后需要重新认证。具体恢复方式见[订阅中断](../../../../../../docs/reference/WEBSOCKET.md#订阅中断后如何恢复)。

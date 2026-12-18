@@ -10,6 +10,15 @@
   </picture>
 </p>
 
+## 按使用位置选择文件
+
+| 使用位置 | 首选文件 | 发布前检查 |
+| --- | --- | --- |
+| 文档、仓库首页 | [浅底横幅](banner-light.svg)和[深底横幅](banner-dark.svg) | 切换明暗模式，检查图形、字标和替代文字 |
+| 后台和登录页 | [横排标志](logo-horizontal-light.svg)或[方形标志](logo-mark.svg) | 在侧栏展开、折叠和移动端抽屉中检查占用空间，见[布局画板](../design/README.md#布局画板目录) |
+| 页面分享 | [网页预览](og-image.png)与[仓库预览](social-preview.png) | 按平台选比例，更新 SVG 后核对同名 PNG |
+| 安装到主屏幕 | [站点清单](site.webmanifest)与清单引用的三张图标 | 当前清单从根路径读取图标。在子路径部署时同步核对 `start_url` 和图标地址 |
+
 ## 图形与色彩规范
 
 图标按 `64×64` 网格绘制，斜边为 `45°`。字标使用路径，显示时无需安装字体。
@@ -34,7 +43,7 @@
 | --- | --- |
 | [logo-mark.svg](logo-mark.svg) | 圆角蓝底主标志，用于应用图标、组织头像与顶栏品牌位 |
 | [logo-mark-glyph.svg](logo-mark-glyph.svg) / [logo-mark-glyph-dark.svg](logo-mark-glyph-dark.svg) | 无底框独立图形标志（分浅色背景版与深色背景版） |
-| [logo-mark-mono.svg](logo-mark-mono.svg) | 单色 `currentColor` 图形标志，自动跟随文本颜色 |
+| [logo-mark-mono.svg](logo-mark-mono.svg) | 单色 `currentColor` 图形标志，作为内联 SVG 使用时可跟随文本颜色 |
 | [logo-horizontal-light.svg](logo-horizontal-light.svg) / [logo-horizontal-dark.svg](logo-horizontal-dark.svg) | 图形 + `kxed` 字标横排组合（浅底 / 深底） |
 | [logo-stacked-light.svg](logo-stacked-light.svg) / [logo-stacked-dark.svg](logo-stacked-dark.svg) | 图形 + `kxed` 字标竖排居中组合（浅底 / 深底） |
 

@@ -6,13 +6,13 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["mail", "templates", "object-store"] }
+kxed = { version = "0.0.19-alpha", features = ["mail"] }
 ```
 
-在配置文件声明 SMTP 服务器与默认发件人（`mail.password` 属于 `SecretString`，建议经环境变量 `KXED__MAIL__PASSWORD` 或加密配置文件注入）：
+在项目的 `config` 目录下新建 `mail.toml`。文件名已经提供 `mail` 前缀，表名只写 `[smtp]`。启动前用 `KXED__MAIL__SMTP__PASSWORD` 或加密配置提供与用户名配套的密码。默认关闭连接探测，`config check` 只检查本地配置。
 
 ```toml
-[mail]
+[smtp]
 smtp_host = "smtp.example.com"
 smtp_port = 587
 username = "mailer@example.com"
@@ -25,22 +25,21 @@ tls_mode = "starttls"
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::plugins::mail::{MailAttachment, MailMessage, MailPlugin};
+use kxed::plugins::mail::{MailMessage, MailPlugin};
 use kxed::prelude::*;
 
+#[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
+pub struct ReportRecipient {
+    #[garde(length(min = 1, max = 254))]
+    pub to: String,
+}
+
 #[mutation(name = "reports.email", post = "/api/reports/email")]
-pub async fn send_report_email(ctx: &AppCtx, to: String) -> Result<usize, AppErr> {
+pub async fn send_report_email(ctx: &AppCtx, input: ReportRecipient) -> Result<usize, AppErr> {
     let message = MailMessage::new()
-        .to(to)
-        .subject("月度对账单")
-        .text("请查收附件中的月度对账单。")
-        .html_template("mail/monthly_report.html", serde_json::json!({ "month": "2026-11" }))
-        .attachment(MailAttachment::from_object_store(
-            None,
-            "reports/2026-11.pdf",
-            "monthly-report.pdf",
-            "application/pdf",
-        ));
+        .to(input.to)
+        .subject("对账单已生成")
+        .text("请登录后台查看对账单。");
     let receipt = ctx.mailer()?.send(message).await?;
     Ok(receipt.recipient_count())
 }
@@ -54,13 +53,15 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
+上例只发送纯文本。实际调用前先校验发件权限与收件人范围。测试时按[测试替身](#测试替身-mailfake)替换邮件传输。需要 HTML 模板时再启用 `templates` 并注册 `TemplatesPlugin`，从对象存储附加文件还要启用 `object-store`、注册 `ObjectStorePlugin` 并准备真实对象。
+
 ## 发送、接收与解析邮件
 
 ### 构造邮件与安全校验
 
 `MailMessage` 采用声明式链式构造，发送前及调用 `message.validate()` 时均会强制执行邮箱格式、CRLF/控制字符注入拦截、收件人总数与附件体积上限检查：
 
-- **地址与展示名**：支持 `.from(...)` / `.named_from(name, addr)`、`.to(...)` / `.extend_to(...)`、`.cc(...)`、`.bcc(...)`、`.reply_to(...)`；也可用 `MailAddress::parse("Name <user@example.com>")` 预先校验。未显式设置发件人时自动回落到 `mail.from_address` 或 `MailPlugin::with_default_from(...)`。
+- **地址与展示名**：支持 `.from(...)` / `.named_from(name, addr)`、`.to(...)` / `.extend_to(...)`、`.cc(...)`、`.bcc(...)`、`.reply_to(...)`；也可用 `MailAddress::parse("Name <user@example.com>")` 预先校验。未显式设置发件人时自动回落到 `mail.smtp.from_address` 或 `MailPlugin::with_default_from(...)`。
 - **正文与模板**：可设置 `.text(...)`、`.html(...)` 或（开启 `templates` 且注册 `TemplatesPlugin` 时）`.html_template(name, context)`；同时提供纯文本与 HTML 时自动编码为 `multipart/alternative`。
 - **幂等键与扩展头**：`.message_id("<id@example.com>")` 便于至少一次投递重发时由收件端去重；`.header(name, value)` 添加自定义扩展头（如 `X-Correlation-Id`），禁止覆写 `From`、`To`、`Subject`、`MIME-Version` 等保留头。
 
@@ -69,17 +70,18 @@ async fn main() -> kxed::Result<()> {
 | 构造方式 | 适用场景与行为 |
 | --- | --- |
 | `MailAttachment::bytes(filename, content_type, data)` | 内存中的小型附件；校验文件名不含路径分隔符与双引号 |
-| `MailAttachment::from_object_store(disk, key, filename, content_type)` | 开启 `object-store` 且注册 `ObjectStorePlugin` 后可用；发送时分块流式拉取并实时检查累计体积不超过 `mail.max_attachment_bytes` |
+| `MailAttachment::from_object_store(disk, key, filename, content_type)` | 开启 `object-store` 且注册 `ObjectStorePlugin` 后可用；发送时分块流式拉取并实时检查累计体积不超过 `mail.smtp.max_attachment_bytes` |
 | `.inline_cid(cid)` | 标记为内联资源，供 HTML 正文通过 `<img src="cid:logo@example.com">` 引用 |
 
 ### 传输安全与截止时刻控制
 
-- **防明文降级护栏（fail-closed）**：`mail.tls_mode` 默认为 `starttls`（强制升级 STARTTLS，拒绝降级）；`implicit` 用于 465 端口 SMTPS；设为 `none` 仅允许回环地址（`127.0.0.1`、`::1`、`localhost`），向非回环地址使用明文必须显式设置 `mail.allow_insecure_plaintext = true`，否则启动配置检查直接失败。
-- **期限继承与启动探测**：`ctx.mailer()?` 返回的句柄自动继承 `AppCtx::deadline()`，与 `mail.send_timeout`（或 `send_for(msg, timeout)`）取更短者作为总预算，防止慢 SMTP 拖垮请求线程；开启 `mail.verify_on_startup = true` 或调用 `MailPlugin::with_verify_on_startup(true)` 时，服务 `ready` 阶段会向 SMTP 服务端发起一次 `NOOP` 连通性检查，优雅退出时自动关闭连接池。
+默认 `mail.smtp.tls_mode = "starttls"` 要求服务器支持 STARTTLS。端口 465 的 SMTPS 通常选 `implicit`。选 `none` 时仅接受回环地址 `127.0.0.1`、`::1` 和 `localhost`。其他地址还需显式允许 `mail.smtp.allow_insecure_plaintext = true`，否则启动检查拒绝配置。
+
+`ctx.mailer()?` 继承请求截止时刻，发送预算取当前剩余时间和 `mail.smtp.send_timeout` 的较小值。`send_for(msg, timeout)` 可指定单次预算。开启 `mail.smtp.verify_on_startup` 或调用 `MailPlugin::with_verify_on_startup(true)` 后，插件在 ready 阶段用 SMTP `NOOP` 检查连通性，在退出时关闭连接池。
 
 ### 动态多账号与 XOAUTH2 认证
 
-除应用级 `[mail]` 单默认账号外，可在运行时使用 `MailAccountConfig` 与 `MailAuth`（`None` / `Password` / `OAuth2`）按租户或用户动态创建独立的 `Mailer` 连接池：
+除 `mail.smtp` 里的默认账号外，可在运行时使用 `MailAccountConfig` 与 `MailAuth`（`None` / `Password` / `OAuth2`）按租户或用户动态创建独立的 `Mailer` 连接池：
 
 <!-- 不编译：动态多账号与 XOAUTH2 发信示例 -->
 ```rust,ignore
@@ -91,13 +93,15 @@ async fn send_as_tenant(token: SecretString) -> Result<(), kxed::plugins::mail::
         .with_auth(MailAuth::oauth2("tenant@example.com", token))
         .with_from(MailAddress::new("tenant@example.com")?);
     let mailer = Mailer::connect(&account)?;
-    mailer
+    let result = mailer
         .send(MailMessage::new().to("user@example.com").subject("通知").text("你好"))
-        .await?;
+        .await;
     mailer.shutdown().await;
-    Ok(())
+    result.map(|_| ())
 }
 ```
+
+这里的令牌由调用方提供。应用负责刷新访问令牌，用新凭据建立连接池并关闭旧池。自己创建的池要在发送失败后也执行 `shutdown`。
 
 ### IMAP 与 POP3 收信（`mail-imap` / `mail-pop3`）
 
@@ -108,78 +112,74 @@ async fn send_as_tenant(token: SecretString) -> Result<(), kxed::plugins::mail::
 kxed = { version = "0.0.19-alpha", features = ["mail", "mail-imap", "mail-pop3"] }
 ```
 
-- **IMAP**。注册 `MailPlugin::new()` 后用 `ctx.imap()?` 取句柄，多账号用 `ImapClient::connect(&ImapAccountConfig)`。模块为 `kxed::plugins::mail::imap`。
-  - `list_mailboxes` 与 `select_mailbox` 管理邮箱。`search`、`fetch_uid` 和 `fetch_since_uid` 查询邮件，后者会标记 `UIDVALIDITY` 变更。
-  - 用 `set_seen`、`add_flags`、`remove_flags`、`move_uid` 和 `delete_uid` 修改邮件。用 `ImapIdleCancel` 结束 `idle` 并发出 `DONE`。
-  - 测试时用 `MailPlugin::new().with_imap_fake(ImapFake::new())`。
-- **POP3（`kxed::plugins::mail::pop3`）**：注册统一 `MailPlugin::new()` 后通过 `ctx.pop3()?` 获取句柄，或用 `Pop3Client::connect(&Pop3AccountConfig)` 动态建连多账号。支持 `stat`、`list`、`uidl`、`top`、`retrieve`、`fetch_new_since`、`delete`、`reset` 与 `noop`；测试中使用 `MailPlugin::new().with_pop3_fake(Pop3Fake::new())`。
+注册 `MailPlugin::new()` 后，从 `ctx.imap()?` 或 `ctx.pop3()?` 取得默认账号的句柄。按租户单独建连时，使用 `kxed::plugins::mail` 下的 `imap` 和 `pop3` 模块。
+
+| 操作 | IMAP | POP3 |
+| --- | --- | --- |
+| 多账号 | `ImapClient::connect(&ImapAccountConfig)` | `Pop3Client::connect(&Pop3AccountConfig)` 立即连接，`from_account` 延后建连 |
+| 浏览 | `list_mailboxes` 列出邮箱，`select_mailbox` 选中，`examine_mailbox` 只读打开 | `stat`、`list`、`uidl` 列出状态、大小和标识 |
+| 读取 | `search`、`fetch_uid`、`fetch_since_uid` | `top`、`retrieve`、`fetch_new_since` |
+| 改动 | `set_seen`、`add_flags`、`remove_flags`、`move_uid`、`delete_uid` | `delete` 标记删除，`reset` 撤回当前会话的删除标记，`quit` 提交并关闭连接 |
+| 会话 | 用 `ImapIdleCancel` 结束 `idle`，发出 `DONE` | `noop` 检查连接 |
+| 替身 | `MailPlugin::new().with_imap_fake(ImapFake::new())` | `MailPlugin::new().with_pop3_fake(Pop3Fake::new())` |
+
+**IMAP 增量同步**要把邮箱、`UIDVALIDITY` 和上次处理成功的 UID 一起保存。若 `fetch_since_uid` 报告 `UIDVALIDITY` 变更，重新建立该邮箱的进度，旧 UID 已不能标识原来的邮件。参见 [IMAP 操作](../src/mail/imap/client/ops.rs)。
+
+**POP3 增量同步**要保存处理成功的 UIDL 集合。`fetch_new_since(&seen_uids)` 先过滤已处理邮件，再用 `LIST` 检查 `max_message_bytes`。不要把当前连接的消息序号当成跨会话标识。参见 [POP3 客户端](../src/mail/pop3/client.rs)。
 
 ### 与 NotifyPlugin 协同投递
 
-需要业务写库与发邮件保持事务原子性、支持崩溃恢复、指数退避重试与死信重放时，不要在 HTTP 请求内同步等待 SMTP，而是将内置的 `SmtpChannel` 注册到 `NotifyPlugin`，详细用法见 [通知插件的邮件通道](NOTIFY.md#邮件通道与大附件)。
+业务写库与通知入队可放在同一个事务中。提交后由 [Notify 的邮件通道](NOTIFY.md#邮件通道与大附件) 调用 SMTP，负责退避、重试和死信重放。数据库回滚无法撤回已交给 SMTP 的邮件，避免在事务中直接发送。
 
 ### 测试替身 MailFake
 
-单元测试与集成测试中通过 `MailPlugin::fake(fake.clone())` 或 `Mailer::fake(&fake)` 拦截全部出站邮件，无需启动真实 SMTP 服务器；即使在 Fake 模式下，引擎仍会执行完整的 MIME 编码、地址格式与附件大小校验，保证测试不漏掉非法报文：
+`Mailer::fake(&fake)` 可在测试中拦截出站邮件，仍会检查地址、附件大小和 MIME 编码。下面先发送带附件的欢迎邮件，再让下一次发送返回临时错误。集成测试可把同一个 `MailFake` 传给 `MailPlugin::fake(fake.clone())`。
 
 <!-- 不编译：应用侧集成测试使用 MailFake 示例 -->
 ```rust,ignore
-use kxed::plugins::mail::{MailError, MailFake, MailPlugin};
-use kxed::prelude::*;
+use kxed::plugins::mail::{MailAttachment, MailError, MailFake, MailMessage, Mailer};
 
-async fn test_welcome_email() -> kxed::Result<()> {
+fn welcome() -> MailMessage {
+    MailMessage::new()
+        .from("noreply@example.com")
+        .to("alice@example.com")
+        .subject("欢迎加入")
+        .text("请查阅附件。")
+        .attachment(MailAttachment::bytes("guide.txt", "text/plain", b"guide".to_vec()))
+}
+
+async fn test_welcome_email() {
     let fake = MailFake::new();
-    let app = App::new()
-        .plugin(MailPlugin::fake(fake.clone()).with_default_from("noreply@example.com"))
-        .test()
-        .await?;
-
-    // 触发业务发信后直接断言捕获结果
+    let mailer = Mailer::fake(&fake);
+    mailer.send(welcome()).await.expect("欢迎邮件应发送成功");
     fake.assert_sent_count(1);
     fake.assert_sent_to("alice@example.com");
     fake.assert_sent(|mail| mail.subject().contains("欢迎") && mail.attachments().len() == 1);
 
-    // 注入下一次投递失败，验证重试或错误分类
     fake.fail_next(MailError::Transient {
         status: Some(421),
         reason: "try again later".into(),
     });
-    Ok(())
+    assert!(matches!(
+        mailer.send(welcome()).await,
+        Err(MailError::Transient { status: Some(421), .. })
+    ));
 }
 ```
 
 ## 配置
 
-| 键 | 缺省 | 范围与含义 |
-| --- | ---: | --- |
-| `mail.smtp_host` | `127.0.0.1` | SMTP 主机名或 IP，1..=255 可见 ASCII 字符 |
-| `mail.smtp_port` | `587` | SMTP 端口，范围 `1..=65535` |
-| `mail.username` | 空 | 可选 SMTP 认证用户名；配置时须与 `mail.password` 或 `mail.oauth2_access_token` 成对出现 |
-| `mail.password` | 空 | 可选 SMTP 认证密码（`SecretString`，日志与 `config show` 脱敏）；`auth_mechanism = "password"` 时使用 |
-| `mail.auth_mechanism` | `password` | SMTP 认证机制：`password`（PLAIN/LOGIN）或 `xoauth2` |
-| `mail.oauth2_access_token` | 空 | 可选 SMTP XOAUTH2 Bearer 访问令牌（`SecretString`）；`auth_mechanism = "xoauth2"` 时必填 |
-| `mail.from_address` | 空 | 可选默认发件人邮箱地址；未配置时每封邮件须显式指定 |
-| `mail.from_name` | 空 | 可选默认发件人展示名；仅在同时配置 `mail.from_address` 时生效 |
-| `mail.tls_mode` | `starttls` | TLS 模式：`starttls`（强制升级）、`implicit`（SMTPS）或 `none`（仅限回环） |
-| `mail.allow_insecure_plaintext` | `false` | 是否显式放行向非回环地址使用 `tls_mode = "none"` |
-| `mail.connect_timeout` | `5s` | 建立 TCP/TLS 连接及启动 `NOOP` 探测超时，范围 `100ms..=5m` |
-| `mail.send_timeout` | `30s` | 单封邮件发送总超时，范围 `connect_timeout..=10m` |
-| `mail.max_recipients` | `50` | 单封邮件 `to + cc + bcc` 总收件人数上限，范围 `1..=1000` |
-| `mail.max_attachment_bytes` | `20971520`（20 MiB） | 单封邮件附件总字节上限，范围 `0..=100 MiB`（`0` 表示禁止附件） |
-| `mail.pool_max_connections` | `10` | SMTP 连接池最大并发连接数，范围 `1..=256` |
-| `mail.pool_min_idle_connections` | `0` | SMTP 连接池最小空闲连接数，不大于 `pool_max_connections` |
-| `mail.pool_idle_timeout` | `60s` | 空闲连接回收前的最长闲置时间，范围 `1s..=1h` |
-| `mail.verify_on_startup` | `false` | 是否在服务 `ready` 阶段向 SMTP 服务端发起 `NOOP` 连通性检查 |
-| `mail.helo_domain` | 空 | 可选自定义 EHLO/HELO 域名，1..=255 非空白字符 |
+同一 `MailPlugin` 管理启用的协议。下表以 `config` 目录下的 `mail.toml` 为例。主机与端口的字段在发信和收信时不同。
 
-| 配置段 | Feature | 默认端口 | 单封上限 | 空闲等待 |
-| --- | --- | --- | --- | --- |
-| `[mail.imap]` | `mail-imap` | 993 | 25 MiB | `idle_timeout = "29m"` |
-| `[mail.pop3]` | `mail-pop3` | 995 | 20 MiB | 无 |
+| 协议 | 文件中的表和字段 | 覆盖主机的环境变量 | 认证方式 |
+| --- | --- | --- | --- |
+| [SMTP](../../../docs/reference/CONFIGURATION.md#smtp-邮件发送) | `[smtp]` 下写 `smtp_host`、`smtp_port`，默认 587 | `KXED__MAIL__SMTP__SMTP_HOST` | 密码模式下用户名与密码成对设置或同时省略。设 `auth_mechanism = "xoauth2"` 后改用用户名和 `oauth2_access_token` |
+| [IMAP](../../../docs/reference/CONFIGURATION.md#imap-邮件接收) | `[imap]` 下写 `host`、`port`，默认 993 | `KXED__MAIL__IMAP__HOST` | `username` 配 `password` 或 `oauth2_token`，两种凭据互斥 |
+| [POP3](../../../docs/reference/CONFIGURATION.md#pop3-邮件接收) | `[pop3]` 下写 `host`、`port`，默认 995 | `KXED__MAIL__POP3__HOST` | 同 IMAP，另保存已处理的 UIDL |
 
-两者默认使用 `tls_mode = "implicit"`，`allow_insecure_plaintext` 和 `verify_on_startup` 均为 `false`。用户名和密码组合与 `oauth2_token` 互斥。
+从 `0.0.19-alpha` 标签升级到当前源码时，把旧的顶层 `mail` 发信字段移入 `mail.smtp`，把 `mail_imap`、`mail_pop3` 移入 `mail.imap`、`mail.pop3`。将原先分开的收信插件换成 `MailPlugin`，检查部署环境中相应的密钥路径。旧配置文件也要移走，避免同时加载两套段名。
 
-默认 `connect_timeout` 为 5s，`operation_timeout` 为 30s，`max_fetch_batch` 为 50。见[配置参考](../../../docs/reference/CONFIGURATION.md)。
+IMAP 和 POP3 默认以隐式 TLS 建连。单次命令默认限时 30 秒，连接默认限时 5 秒。单批最多拉取 50 封，单封默认上限分别为 25 MiB 和 20 MiB。IMAP 的 `IDLE` 默认等待 29 分钟。需要在启动时验证连通性时，再对相应协议设置 `verify_on_startup = true`。
 
 ## 错误分类与 Prometheus 指标
 

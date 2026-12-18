@@ -1,10 +1,20 @@
-# 按错误码排查
+# 按现象和错误码排查
 
 搜索日志里的英文报错或 HTTP 响应的 `error` 字段。定位不到时，用 `RUST_LOG=debug cargo run` 重现，对照请求 ID 查看同一次调用的日志。
 
+| 现象 | 先看哪里 |
+| --- | --- |
+| 命令和运行中的服务读到不同的值 | [配置来源](#启动失败与配置) · [运维命令](../how-to/OPERATIONS.md) |
+| 主站正常，内部方法、后台任务或计划没有执行 | [监听地址](#监听插件与集群校验) · [角色与排空](#task事件与队列) |
+| 客户端超时，数据库里可能还在执行 | [事务和回滚确认](#数据库与事务) |
+| 接口可用，页面打不开或数据没有更新 | [页面、授权与宿主](#页面授权与宿主) · [调试记录](../design/KXED-DEBUG.md) |
+| 回调验签通过，业务重复或一直没有发送 | [Webhook](#签名与-webhook) |
+
 ## 启动失败与配置
 
-先运行 `cargo run -- config check`。若[预检](../reference/CONFIGURATION.md#配置预检)通过，运行 `cargo run -- config show --all` 核对最终生效值。
+先在服务进程使用的工作目录运行 `cargo run -- config check`。若[预检](../reference/CONFIGURATION.md#配置预检)通过，再运行 `cargo run -- config show --all` 核对最终生效值。排查生产实例时使用已部署的二进制，并沿用原来的环境和配置来源。
+
+如果启动脚本指定了 `--config-dir` 或 `--env-file`，把它们放在 `config` 前面。仅复现环境名无法排除文件路径差异。见[配置对照实验](03-config.md)。
 
 | 现象 / 终端报错 | 可能原因 | 处理 |
 |---|---|---|
@@ -39,6 +49,8 @@
 | 错误含 `read by plugins this App does not register` | 配置文件写了某个插件的配置，但 `App` 没注册该插件 | 在 `App::new()` 上补 `.plugin(..)`，或删掉多余配置 |
 | 集群启动拒绝进程内存储 | 配置了 `fabric.discovery.mode` 或 `fabric.seeds` 组集群，但任务、会话、缓存或限流仍用单机内存或相对路径文件 | 切换为共享数据库或 Redis |
 
+独立 JSON-RPC 接口在主端口返回 `404` 时，先从 `server.addr_file` 里的 `http_listeners` 找出实际地址，再检查角色、公开入口开关和请求大小。内部端口可达且主口没有同一路由，可能正是预期的隔离效果。用[双端口示例](32-jsonrpc-listener.md)复查。
+
 ## 编译失败
 
 先修第一条编译报错，再运行 `cargo check`，排除后续的连带报错。
@@ -64,6 +76,12 @@
 | 局部变量与 Procedure 同名 | 函数内 `let` 变量名与 `#[query]` / `#[mutation]` 函数同名报 E0308/E0530 | 把函数内的局部变量换个名字 |
 
 ## Task、事件与队列
+
+队列有记录但未执行时，依次检查以下三项。
+
+1. 确认实例的 `server.role`。`web` 不领取任务，也不负责调度 Cron。确认集群有能领取目标队列的进程。
+2. 对目标实例运行 `./app drain --status`。若已排空但取消了发布，按[恢复步骤](../how-to/OPERATIONS.md#任务排空与恢复)恢复领取。处于停机阶段的实例需要替补。
+3. 只有某个计划没有自动触发时，再查[暂停状态](../../crates/runtime/docs/TASK.md#暂停和恢复计划)。手动触发成功不能证明自动调度已恢复。
 
 | HTTP 状态码与错误码 | 可能原因 | 处理 |
 |---|---|---|
@@ -112,6 +130,8 @@
 | Webhook 500 `webhook_invalid_secret` | 第三方 `SCHEME` 漏配 `webhooks.<name>.secret` 或格式非法 | 配置 `KXED__WEBHOOKS__<NAME>__SECRET`，并在 `App` 挂 `.webhook::<S>()` 提前预检 |
 | 启动报 `App::webhook at <location> failed` | 注册的 Webhook 来源缺少密钥或 base64 解码失败 | 按报错指出的 `<name>` 补齐合法的 `webhooks.<name>.secret` |
 
+回调到达两次时，先核对经验证的事件 ID。验签能排除篡改，不能保证只处理一次。需要持久去重时，把去重键和业务变更放在同一事务中。发件记录一直待处理时，检查投递循环是否启动、是否连接到同一个存储。见 [Webhook 手册](../../crates/plugins/docs/WEBHOOK.md)。
+
 ## 数据库与事务
 
 | 状态码 / 启动报错 | 可能原因 | 处理 |
@@ -123,7 +143,27 @@
 | `from_connection` 启动失败 | 外部传入的连接池与 `database.url` 指向不同实例，或缺少系统函数权限 | 确保两边直连同一台主库，PostgreSQL 补授 `pg_control_system()` 权限 |
 | PostgreSQL 缺 `pg_control_system` 权限 | 数据库收回了函数执行权限 | 请数据库管理员核对应用账号权限 |
 
+### 超时后是否可以重试
+
+先记录超时发生在开启事务、执行语句还是提交阶段。收到错误后，若有回滚句柄，应等它给出结果。`Confirmed` 表示数据库已确认回滚。`TimedOut` 或 `Isolated` 仍需核对数据库会话和锁。若提交结果不明，先用业务幂等键查最终状态，再决定是否重试。
+
+用 [SQLite 实验](33-transaction-timeout.md)验证事务体超时后的可见数据。其他数据库的取消和清理差异见[超时与回滚](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)。
+
+## 页面、授权与宿主
+
+| 现象 | 检查方法 |
+| --- | --- |
+| OAuth 登录能跳转，回调后仍无本地身份 | 先区分[登录外部平台](../../crates/plugins/docs/OAUTH.md)与[自行签发令牌](../../crates/plugins/docs/OAUTH-PROVIDER.md)。核对回调地址、会话连续性和账号绑定结果 |
+| 子站注册成功，角色或权限范围缺失 | 检查总台支持的清单版本与同步结果。旧格式无法完整表达作用域与策略模板，见[多站清单](../concepts/AUTHZ-MULTI-SITE-MANIFEST.md) |
+| Fly 取消权限后仍看见应用入口 | 核对动态清单和 `Panel::with_apps` 的静态回退。用同一身份直接访问受限页面再验证拒绝结果，见 [Fly](../../crates/livecell/docs/FLY.md) |
+| 调试条能打开，查询记录返回 `404` | 核对当前查看者、请求所在实例、记录保留时间和容量。见[调试记录的归属](../design/KXED-DEBUG.md) |
+| 导航有页面内容，探针却得到 `503` 或 `504` | [Web SSR](../../crates/plugins/docs/WEB-SSR.md)失败时可以给浏览器返回页面外壳。查原始响应码、排队长度和剩余渲染预算 |
+| 宿主升级后再次启动回到旧版 | 检查首屏能否交互、更新命令名和待确认槽。见[客户端恢复步骤](../design/KXED-CLIENTS.md#rust-宿主切换资源槽) |
+
 ## WebSocket、HTTP 客户端、维护模式与运维命令
+
+连接已经建立但一直没收到第一条业务数据时，分别记录握手、订阅和首条消息的时间。检查[生成客户端](../../crates/plugins/docs/RPC-TS.md)的首条数据预算与重连策略。无序号流不能靠最后一个序号补齐历史。
+
 
 | 领域 | 现象 / 错误码 | 原因与一步解决 |
 |---|---|---|

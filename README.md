@@ -1,18 +1,25 @@
 # kxed
 
-用 Rust 写一个后端服务，编译成一个可执行文件。同一个函数可以处理 REST 和 RPC 请求。需要后台任务、定时调度或实时推送时，直接在应用里注册。
+kxed 是 Rust 后端框架。用一个函数提供 REST 和 RPC，用同一个可执行文件运行 HTTP、WebSocket、TCP、UDP、后台任务和定时计划。部署多个副本时，可以按业务键安排房间、连接和任务。
 
-[文档](docs/README.md) · [教程](docs/guide/README.md) · [示例](examples/README.md) · [插件](crates/plugins/docs/README.md) · [crates.io](https://crates.io/crates/kxed)
+[如何选能力](docs/reference/CAPABILITIES.md) · [教程](docs/guide/README.md) · [示例](examples/README.md) · [文档首页](docs/README.md) · [crates.io](https://crates.io/crates/kxed)
 
 ## 快速开始
 
-准备 Rust 1.98.1。只想运行现成服务，可以在仓库根目录执行 `cargo run --locked -p kxed-example-hello`，再按 [hello 示例](examples/hello/README.md) 验证。
+准备 Rust 1.98.1 和 `curl`。要直接运行仓库里的项目，在根目录执行 `cargo run --locked -p kxed-example-hello`，再按 [hello 示例](examples/hello/README.md) 验证。
 
 下面从空项目写一个查询，分别用 REST 和 RPC 读取便签数量。只需本机的 8080 端口，无需数据库。
 
 ### 1. 创建项目
 
-在仓库外执行 `cargo new my-backend`，进入 `my-backend`，替换 `Cargo.toml`。
+在仓库外创建项目。
+
+```bash
+cargo new my-backend
+cd my-backend
+```
+
+替换 `Cargo.toml`。
 
 ```toml
 [package]
@@ -52,18 +59,22 @@ curl -fsS -w '\n' http://127.0.0.1:8080/
 curl -fsS -w '\n' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/_rpc/notes.count
 ```
 
+`GET /` 走 REST，`POST /_rpc/notes.count` 按查询名调用同一个函数。如果两次结果不同，检查端口上的服务和[路由清单](docs/guide/04-commands.md#内建命令)。
+
 按 Ctrl+C 停止服务。接着可以[添加写接口和输入校验](docs/guide/02-procedures.md)，或[接入数据库](docs/guide/05-database.md)。
 
 ## 按任务查文档
 
-| 要做什么 | 从哪里开始 |
-| --- | --- |
-| 选择请求、任务、事件或常驻对象 | [运行模型](docs/concepts/README.md) |
-| 接入登录、缓存或搜索 | [插件清单](crates/plugins/docs/README.md) |
-| 开发管理后台 | [Fly 教程](crates/livecell/docs/FLY-GUIDE.md) |
-| 查配置、接口和错误 | [参考手册](docs/reference/README.md) · [常见问题](docs/guide/troubleshooting.md) |
-| 部署或增加实例 | [部署](deploy/README.md) · [扩容](docs/how-to/SCALING.md) · [安全](SECURITY.md) |
+| 目标 | 上手 | 查规则 |
+| --- | --- | --- |
+| 接口和跨端调用 | [请求与订阅](docs/guide/17-procedure-streams.md) · [客户端生成](examples/rpc-clients/README.md) | [协议](docs/reference/README.md) · [独立端口](docs/guide/32-jsonrpc-listener.md) |
+| 登录、授权和数据 | [账号](docs/guide/08-accounts.md) · [OAuth 服务端](examples/oauth-provider/README.md) | [插件与存储](crates/plugins/docs/README.md) |
+| 异步任务与多实例 | [任务队列](docs/guide/10-tasks.md) · [多实例](docs/guide/16-cluster.md) | [运行模型](docs/concepts/README.md) · [失败与重试](docs/reference/SPEC.md#121-跨能力调用一览) |
+| 管理后台和客户端 | [Fly 后台](crates/livecell/docs/FLY-GUIDE.md) · [前端工程](examples/web-spa/README.md) | [界面组件](crates/livecell/docs/SDUI.md) · [客户端与宿主](clients/README.md) |
+| 上线和排错 | [部署](docs/how-to/OPERATIONS.md) · [常见问题](docs/guide/troubleshooting.md) | [配置键](docs/reference/CONFIGURATION.md#配置键) · [容量](docs/reference/LIMITS.md) · [安全](SECURITY.md) |
 
-当前处于 Alpha 阶段，升级前请查[变更记录](CHANGELOG.md)。公开接口、配置和集群协议可能变化。
+## 选择文档版本
+
+当前处于 Alpha 阶段。仓库文档描述当前源码，[未发布记录](CHANGELOG.md#unreleased)中的接口可能还没有进入同版本号的发布包。使用 crates.io 时，按 `Cargo.lock` 中的版本选择对应 Git 标签。试用源码时按[升级指南](docs/how-to/UPGRADING.md)设置本地依赖，也可以直接[运行教程](docs/guide/README.md#怎么读)。
 
 [参与开发](CONTRIBUTING.md) · [报告漏洞](SECURITY.md#报告漏洞) · [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE)

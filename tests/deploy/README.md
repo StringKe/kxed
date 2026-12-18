@@ -4,14 +4,17 @@
 
 ## 1. 静态契约门禁（`static.sh`）
 
-在仓库根目录选择一种方式。两种方式都不需要云账号。
+在仓库根目录选择一种方式。都需要 Bash、`kubectl`、Cargo 和 `rg`，无需云账号。脚本逐项输出 `PASS`、`FAIL` 或 `SKIP`，退出码 0 时仍要确认是否跳过了要验的项目。
 
 | 条件 | 命令 |
 | --- | --- |
-| 已安装 `promtool`、`kubeconform`、`systemd-analyze`、Caddy 和 NGINX | `tests/deploy/static.sh` |
-| 部分工具缺失，已启动 Docker | `KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh` |
+| 仅用本机工具，跳过容器专用检查 | `tests/deploy/static.sh` |
+| 启用容器检查和缺失工具的替代镜像 | `KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh` |
+| 只执行发布门禁中的部署静态步骤 | `cargo xtask release --only deploy-static` |
 
-容器按固定 digest 运行。需要镜像前缀时，在 `.env` 设置 `KXED_SERVICES_REGISTRY`。
+`promtool`、`kubeconform`、`systemd-analyze` 和 Caddy 优先用本机工具。`nginx -t` 只在启用 Docker 时运行。`shellcheck` 与 `yamllint` 需要本机安装，缺失时仍会跳过。若要验证 Caddy 格式，还需本机的 `caddy fmt`。
+
+容器使用固定镜像摘要。直接运行脚本时，用环境变量 `KXED_SERVICES_REGISTRY` 指定 Docker Hub 镜像前缀。[发布门禁](../../tools/xtask/src/gate/deploy_static.rs)会开启 Docker，并转交镜像源配置。
 
 | 检查模块 | 核心核对项 |
 | --- | --- |
@@ -22,11 +25,15 @@
 | `static-observability.sh` | 调用 `promtool` 校验 `prometheus-*.yaml` 告警规则与单测，校验 Grafana 看板 JSON，并用失配指标反向验证私网指标断言必定输出 `FAIL` |
 | `static-manifests.sh` | 核对镜像 digest 与 Compose 一致、Dockerfile 工具链对齐 `rust-toolchain.toml` 且带 `--locked`、不暴露 `9090`、通用模板零硬编码安全配置且 `.dockerignore` 排除本地配置与库文件 |
 
-Compose 拓扑契约另由 `deploy/compose/validate.sh` 独立校验。
+Compose 拓扑单独跑 `cargo xtask compose-contract`。运行[Compose 校验脚本](../../deploy/compose/validate.sh)可一并检查 Compose 渲染结果。若某个 Kustomize 变体失败，可单独渲染并将内容传给相同的约束检查。
+
+```bash
+kubectl kustomize deploy/k8s/split | cargo xtask kustomize-contract deploy/k8s/split
+```
 
 ## 2. Kubernetes Schema 与真实控制器验证
 
-内置 K8s 资源由 `kubeconform` 校验；Gateway API 与 Envoy Gateway 第三方 CRD 可在临时 kind 集群执行服务端 dry-run：
+内置 Kubernetes 资源由 `kubeconform` 校验。Gateway API 与 Envoy Gateway 的 CRD 需要在临时 kind 集群安装，然后执行服务端 dry-run。脚本只接受 `kind-kxed-schema` 上下文。先确认 `kind get clusters` 中没有同名集群，并只清理本次创建的集群。
 
 ```bash
 kind create cluster --name kxed-schema
@@ -36,7 +43,16 @@ KXED_TEST_DEPLOY_SCHEMA_CONTEXT=kind-kxed-schema tests/deploy/gateway-api-server
 kind delete cluster --name kxed-schema
 ```
 
-端到端控制器运行验证由 `cargo xtask k8s-runtime [gateway|ingress|all]`（已纳入 `cargo xtask release`）自动编排，分别建立独占 kind 集群安装固定版本 Envoy Gateway（`v1.9.0`）与 Traefik（chart `42.4.2`）：
+[控制器测试](../../tools/xtask/src/k8s_runtime/cluster.rs)会先删除同名 kind 集群，再建立测试集群。使用独占的本机 Docker 环境，确认集群名未被其他工作占用。测试使用临时 kubeconfig，失败时先输出诊断，结束时尝试清理。中断后用 `kind get clusters` 核对是否有残留。
+
+| 命令 | 占用的 kind 集群名 | 覆盖范围 |
+| --- | --- | --- |
+| `cargo xtask k8s-runtime gateway` | `kxed-runtime` | Gateway API v1.6.1 与 Envoy Gateway v1.9.0 |
+| `cargo xtask k8s-runtime ingress` | `kxed-ingress-runtime` | Traefik chart 42.4.2 |
+| `cargo xtask k8s-runtime` 或追加 `all` | 依次使用上述两个集群名 | 同发布门禁的 `k8s-runtime` 步骤 |
+| `cargo xtask k8s-rolling` | `kxed-rolling`，也会先删除同名集群 | [带负载的滚动重启](../../tools/xtask/src/k8s_rolling/mod.rs)，单独运行 |
+
+`k8s-runtime` 检查以下行为。
 
 | 验证维度 | 覆盖合同与断言 |
 | --- | --- |
@@ -47,7 +63,7 @@ kind delete cluster --name kxed-schema
 
 ## 3. 容器与 EC2 代理运行冒烟
 
-构建本地 `kxed-full-backend:local` 镜像后，可直接在宿主机运行容器安全基线与反向代理冒烟：
+在支持 Docker 的宿主机上构建本地 `kxed-full-backend:local` 镜像。下面的版本提取还需要 `jq`。两个脚本分别验证容器与反向代理行为，不会连接云端 EC2 实例。
 
 ```bash
 docker build -f examples/full-backend/Dockerfile \

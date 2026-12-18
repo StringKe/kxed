@@ -4,9 +4,13 @@
 | --- | --- |
 | 单机或多实例需要哪些键 | [最少配置](#最少配置) · [进程默认行为](#进程缺省行为) |
 | 哪个文件或环境变量生效 | [来源与优先级](#来源与优先级) · [取值写法](#取值写法) |
+| Web 进程不领任务或 Worker 没开业务端口 | [进程角色与监听](#进程角色与监听) · [独立端口](HTTP.md#独立-http-监听) |
 | 为什么启动失败 | [配置预检](#配置预检) · [键间约束](#推导默认值与键间约束) |
 | 哪些键要在各节点保持一致 | [集群一致键](#集群一致键) |
 | 如何管理凭据 | [加密配置文件](#加密配置文件) |
+| OAuth 端点、签名密钥与令牌有效期 | [授权服务器](#oauth-授权服务器) · [子站对账](#子站对账周期) |
+| 服务端渲染、资源更新与页面排错 | [Web SSR](#web-服务端渲染) · [客户端分发](#客户端分发与-native-shell) · [调试条](#页面调试条) |
+| 连接池耗尽、查询慢或跨应用调用超时 | [数据库与 Redis](#数据库与-redis-连接) · [检索与分析](#检索与分析) · [Mesh](#应用间通信) |
 | 查询默认值与范围 | [配置键](#配置键) · [可选功能](#可选-feature-的配置) · [插件](#官方插件) |
 
 配置文件按段放在 `config/` 下。以 HTTP 监听地址为例，文件是 `config/server.toml`，环境变量是 `KXED__SERVER__HTTP__BIND`。完整工程见[配置教程](../guide/03-config.md)。
@@ -15,7 +19,7 @@
 
 本地开发无需配置文件。HTTP 默认监听 `127.0.0.1:8080`，Fabric 使用回环地址和随机端口。
 
-没有指定任务存储时，优先复用非内存 SQL 业务库。没有可复用的库时，开启 `task-sqlite` 才会写入 `kxed-tasks.sqlite`。否则使用内存，重启后数据丢失。详见[存储选择](../../crates/runtime/docs/STORAGE.md#facade-配置)。
+任务存储由 `tasks.storage.backend`、连接地址和已编译的驱动共同决定。只启用 SeaORM 不能保证任务持久化。先看[任务存储的选择顺序](#任务存储的选择顺序)，再用 `about --json` 核对当前配置会选择的后端。
 
 多实例部署先选择节点发现方式。
 
@@ -34,9 +38,22 @@
 | 多实例，跨机器 / 云 VPC 部署 | 同一份配置文件设 `fabric.psk`（至少 32 字节）、`fabric.cluster.bind = "0.0.0.0:7900"`、`fabric.advertise_cidr`（如 `"private"` 或 `"10.0.0.0/8"` 自动选取本机私网网卡单播 IP），搭配 `fabric.discovery.mode = "storage"` 或 `"seeds"` + `fabric.seeds` | 跨机通信强制全程加密；网卡网段推导与共享存储发现消除逐台机器注入 `POD_IP` 与 `SEEDS` 环境变量 |
 | 多实例且启用了内存默认后端的插件 | 开启 `cluster-backends` feature，注册 `RedisPlugin` 并设 `redis.url`，把用到的 `session`、`cache`、`security.rate_limit`、`reliable_push`、`state_machine` 等 `backend` 设为 `redis`（或按需走 SQL / S3，或显式写入 `fabric.allow_process_local`） | 进程内数据面在多实例下互不相通，未切换共享后端或未显式放行时拒绝启动 |
 
-不使用 Cookie 的服务需要跳过安全插件检查时，先核对[安全边界](../../SECURITY.md#公网暴露检查与运维端口隔离)。release 构建即使只监听回环，也要显式指定环境。
+不使用 Cookie 的服务需要跳过安全插件检查时，先核对[安全边界](../../SECURITY.md#公网暴露检查与运维端口隔离)。生产部署时显式指定环境。启用公开连接的 release 构建如果隐式读取了默认环境的覆盖层，即使绑定回环也会被拒绝。
 
 `cluster-backends` 一次启用 Redis 和相关存储驱动，也可以只开启所需的驱动。多实例的后端选择见[扩容步骤](../how-to/SCALING.md#扩容步骤)。
+
+## 进程角色与监听
+
+在 `config/server.toml` 的顶层写 `role = "web"`、`role = "worker"` 或 `role = "all"`。放到 `[http]` 以下会变成错误的字段。角色和单项开关的组合见[进程能力表](SPEC.md#103-配置派生能力)。
+
+| 需要的行为 | 配置和验证 |
+| --- | --- |
+| 接收请求，把任务交给其他进程 | 选 `web` 并使用共享任务存储。把同一队列的执行端设为 `worker` 或启用了任务执行的 `all`，确认任务状态发生变化 |
+| 关闭业务入口，保留探针 | 选 `worker` 或关闭 `server.public.enabled`。没有专门的管理监听时，HTTP 主地址仍提供探针。配置独立管理监听且未继承 HTTP 套接字时，进程跳过主地址绑定 |
+| 只在 Worker 进程开放内部方法 | 给独立服务调用 `with_worker_only()`，地址选回环。仅将 `all` 的公开开关关闭不会触发这项策略 |
+| 主端口和内部端口接受不同大小的请求 | 对独立服务设置 `with_max_body_bytes` 或写入命名监听配置。代码优先。用[两个边界请求](../guide/32-jsonrpc-listener.md#验证)确认生效值，另查全进程在途预算 |
+
+先用 `./app routes --json` 看可列出的路由，再对实际端口发请求。动态挂载项和独立应用路由需要单独核对。`./app drain` 需要管理监听上的任务控制接口，只有探针时不能使用。
 
 ## 配置预检
 
@@ -252,7 +269,15 @@
 
 ## 来源与优先级
 
-配置按以下 9 层顺序从低到高叠加，下方高优先级来源会覆盖上方低优先级来源的同名键：
+用同一组参数执行预检、查看和启动，避免命令进程与服务读取不同目录。`--config-dir` 指定配置目录，`--env` 选择环境，`--env-file` 替换基础 `.env` 文件。
+
+```bash
+./app --config-dir ./config --env-file ./app.env --env production config check
+```
+
+命令假设这些文件和环境已准备好。`ConfigLoader::env_file` 显式路径优先于 `KXED_ENV_FILE`，相对路径从加载器根目录解析，指定的文件缺失会报错。环境专属的 `.env.<环境名>` 仍从原工作目录读取。`setup`、`install` 和 `service` 中声明的同名选项用于生成服务定义，选择本次加载的文件时把选项放在子命令前。
+
+下面从低到高排列各层。同名字段由更高层覆盖。
 
 ```mermaid
 flowchart TD
@@ -260,10 +285,11 @@ flowchart TD
     s1 --> s2["3. 基础配置目录 config/**/*.toml"]
     s2 --> s3["4. 环境配置目录 config/environments/<KXED_ENV>/**/*.toml"]
     s3 --> s4["5. 加密凭据文件 config/credentials/<KXED_ENV>.toml.enc"]
-    s4 --> s5["6. 工作目录 .env"]
+    s4 --> s5["6. 基础环境文件（默认 .env）"]
     s5 --> s6["7. 工作目录环境文件 .env.<KXED_ENV>"]
-    s6 --> s7["8. 进程环境变量 KXED__*"]
-    s7 --> s8["9. 代码强制覆盖 ConfigLoader::with_override"]
+    s6 --> s7["8. 凭据目录 CREDENTIALS_DIRECTORY"]
+    s7 --> s8["9. 进程环境 KXED__* 与文件指针 KXED__*_FILE"]
+    s8 --> s9["10. 代码强制覆盖 ConfigLoader::with_override"]
 ```
 
 合并与环境选择规则：
@@ -279,7 +305,7 @@ flowchart TD
 
 | 场景 | 框架行为 |
 |---|---|
-| 默认 `config/` 目录不存在 | 正常启动，全部使用默认值或环境变量 |
+| 默认候选目录都不存在 | 跳过目录内的 TOML 层，仍加载环境文件、凭据目录、进程环境与代码覆盖 |
 | 显式指定了 `KXED_CONFIG_DIR`（或 `config_dir`），但目录不存在 | 报 `ConfigError::MissingConfigDir` 拒绝启动 |
 | 显式指定了 `KXED_ENV`（如 `production`），`config/` 存在，但对应的 `environments/<env>`、`credentials/<env>.toml.enc` 与 `.env.<env>` 全都不存在 | 报 `ConfigError::MissingEnvironment`（`config environment "<env>" selected but <path> does not exist`），防止环境名拼错静默回退 |
 | 未指定环境（默认 `local`）或测试模式（`test`）缺少对应环境目录 | 正常启动，不强制要求存在环境子目录 |
@@ -287,9 +313,29 @@ flowchart TD
 
 例如把 `SERVER` 写成 `SERVR`，默认的 `config.strict = true` 会触发 `ConfigError::UnclaimedNamespaces`。请修正拼写或为新配置声明 `ConfigSection`。段内未知字段始终报错。
 
+### 从文件注入单个配置值
+
+[加载器](../../crates/core/src/config/loader.rs)先合并两份环境文件，再读取凭据目录、进程环境和代码强制覆盖。选择文件来源时注意下面的区别。
+
+| 来源 | 写法和读取规则 |
+| --- | --- |
+| 凭据目录 | `ConfigLoader::credentials_dir` 优先于进程变量 `CREDENTIALS_DIRECTORY`。仅读取目录顶层以 `KXED__` 开头的常规文件，文件名是环境变量名，内容是值 |
+| 进程文件指针 | 设置 `KXED__MAIL__SMTP__PASSWORD_FILE` 为文件路径，读取的值写入 `mail.smtp.password`。同名直接变量非空时会报 `ConfigError::EnvFileConflict`。直接变量为空时可使用文件 |
+| 路径型配置 | `KXED__SERVER__ADDR_FILE` 是输出监听地址的路径，加载器不会把它指向的文件当成凭据来读 |
+| 加密配置主密钥 | 主密钥另有查找顺序，见[加密配置文件](#加密配置文件)。`KXED_CREDENTIALS_KEY_FILE` 只用一个下划线分隔前缀 |
+
+[凭据文件](../../crates/core/src/config/secret_files.rs)须为 UTF-8，单个最多 64 KiB。读取时只去掉末尾的一次换行，包括 CRLF。文件指针为空、目标缺失、内容超限或编码错误都会导致加载失败。文件注入的配置键会脱敏。用 `./app config check` 核对配置是否通过，用 `./app config show` 确认来源生效时不要打印原始文件内容。
+
 ## 加密配置文件
 
-你可以把数据库密码、第三方 API 密钥等敏感配置加密存放在 `<config-dir>/credentials/<environment>.toml.enc` 并提交到 Git 仓库，部署时只需向容器或主机注入一把主密钥 `KXED_CREDENTIALS_KEY`。
+将数据库密码、第三方 API 密钥等加密存放在 `<config-dir>/credentials/<environment>.toml.enc`。部署时把主密钥与密文分开管理。加载器按以下顺序查找主密钥。
+
+1. 代码显式调用 `ConfigLoader::credentials_key`。
+2. 进程环境中的 `KXED_CREDENTIALS_KEY`。
+3. 进程环境中的 `KXED_CREDENTIALS_KEY_FILE` 指向的文件。
+4. 凭据目录中名为 `KXED_CREDENTIALS_KEY` 的文件。
+
+普通配置的文件指针冲突规则不适用于主密钥。若同时提供直接主密钥和主密钥文件，先使用直接值。指定了文件却读取失败时会报错。
 
 解密后的明文是一份完整的 TOML 配置文件，顶层表名直接对应各个配置段：
 
@@ -310,7 +356,7 @@ url = "postgres://app:secret@db/app"
 | 异常情况 | 启动与预检行为 |
 |---|---|
 | 加密文件不存在 | 正常跳过，无需提供 `KXED_CREDENTIALS_KEY` |
-| 加密文件存在，但未设置 `KXED_CREDENTIALS_KEY` | 报 `ConfigError::Credentials`（`KXED_CREDENTIALS_KEY is not set`），拒绝启动 |
+| 加密文件存在，所有来源都没有提供主密钥 | 报 `ConfigError::Credentials`（`KXED_CREDENTIALS_KEY is not set`），拒绝启动 |
 | 密钥不是合法标准 base64 或解码后不足 64 字节 | 报 `ConfigError::Credentials`，错误消息不回显密钥内容 |
 | 密文被篡改、密钥不匹配或文件名环境被偷换 | 统一报 `ConfigError::Credentials`（`cannot be decrypted`），不区分具体原因 |
 | 解密出的文本不是合法 UTF-8 或 TOML 语法错误 | 报 `ConfigError::Credentials`，只提示行列号，不打印明文 |
@@ -380,7 +426,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | 数据类型 | 正确写法 |
 |---|---|
 | 字节大小 | 必须写纯整数字节数（如 `67108864`），不支持 `"64MiB"` 这类带单位的字符串 |
-| 时间长度 | 写带单位的字符串，如 `"500ms"`、`"5s"`、`"5m"`、`"30d"`（配置键名本身不带 `_ms` 或 `_secs` 后缀） |
+| 时间长度 | 写带单位的字符串，如 `"500ms"`、`"5s"`、`"5m"`、`"30d"`。旧键若明确注明整数单位，按该节的类型写入 |
 | 普通数组 | TOML 里写 `["a", "b"]`；环境变量里用英文逗号分隔，如 `10.0.0.0/8,127.0.0.0/8` |
 | 对象数组 | TOML 里写 `[[mounts]]` 数组表；环境变量里用从 `0` 连续递增的下标，如 `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin` |
 
@@ -412,7 +458,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。设为 `false` 时作为纯后台 worker 运行：`server.http.bind` 仅暴露 `/healthz`、`/readyz`、`/metrics`，不挂载业务路由、WebSocket、业务 TCP/UDP 与 TLS |
+| `server.role` | `KXED__SERVER__ROLE` | 默认 `"all"`。`"web"` 禁用任务执行与调度，`"worker"` 关闭业务入口。见[进程角色与监听](#进程角色与监听) |
+| `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。关闭后不接收主端口业务请求、WebSocket、业务 TCP 或 UDP。内部监听另按[绑定策略](HTTP.md#独立-http-监听)判断 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 `1..=65536`；单实例并发处理的 HTTP 请求上限（handler 等数据库或任务入队期间一直占用名额） |
 | `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 `1..=1073741824`；HTTP 请求体上限，超限回 413；与 `security.max_body_bytes` 取较小值，且不得小于 Livecell 上传上限 |
@@ -455,6 +502,19 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；设为 `true` 时同一用户新连接上线会自动踢掉旧连接（WebSocket 关闭码 4002 `session_replaced`），集群内必须一致 |
 | `presence.max_owner_routes` | `KXED__PRESENCE__MAX_OWNER_ROUTES` | `8192`，范围 `1..=262144`；单节点持有的不同在线用户路由上限，集群内必须一致 |
 
+### 任务存储的选择顺序
+
+如果应用注入 `App::task_store`，`about --json` 的 `task_storage` 显示 `custom`。使用内置后端时按下表选择。`not opened` 表示当前配置和声明不会打开任务队列。该命令只解析配置和注册信息，不检查数据库连通性。
+
+| `tasks.storage.backend` | 选择顺序与失败条件 |
+| --- | --- |
+| `memory` | 始终使用本进程内存，即使还写了 `tasks.storage.url`。重启后记录丢失 |
+| `redis` 或 `valkey` | 先用 `tasks.storage.url`，未写时取 `redis.url`。需要 `task-redis` 和有效的 [Redis 或 Valkey 地址](../../crates/runtime/docs/REDIS.md) |
+| `sql` 或 `database` | 依次检查显式任务 URL、可复用的业务库、`task-sqlite` 提供的默认文件。没有可用的 SQL 地址时启动失败 |
+| 未设置 | 显式任务 URL 决定后端。未设置 URL 时先尝试复用业务库，再选 `task-sqlite` 提供的 `sqlite://kxed-tasks.sqlite?mode=rwc`。两者都不具备时使用进程内存 |
+
+要复用 `database.url`，须同时编入匹配的 SeaORM 和任务 SQL 驱动，例如 `seaorm-postgres` 与 `task-postgres`。内存 SQLite 的不同连接池无法共用同一个库。复用业务库时，如果程序未声明 `#[task]` 或 `#[on(E, durable)]`，框架只使用共享维护表，不会因此打开任务队列。需要显式打开时，设置 `tasks.storage.url`。详见[任务存储接入](../../crates/runtime/docs/STORAGE.md#facade-配置)。
+
 ### `tasks.*`
 
 | Config key | Environment key | 默认值或合同 |
@@ -490,8 +550,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | 未设置时取 min(`1s`, `lease_duration` / 3)；后台续租、领取、结算与跨节点查询的单次超时（见 [Task 存储合同](../../crates/runtime/docs/STORAGE.md)） |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，最大 `24h`（`MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`）；无显式 deadline 的任务转发到远端节点执行的默认时限 |
 | `tasks.slow_threshold` | `KXED__TASKS__SLOW_THRESHOLD` | `0s`（关闭），范围 `1ms..=24h`；单次任务执行超过该时长打印 WARN 慢任务日志（可用 `#[task(slow = "5s")]` 按任务覆盖） |
-| `tasks.storage.backend` | `KXED__TASKS__STORAGE__BACKEND` | `null`（自动按 `tasks.storage.url`、`database.url` 与 `task-sqlite` 推导）；可选 `"redis"`（别名 `"valkey"`，需 `task-redis`，未显式设 `tasks.storage.url` 时自动复用 `redis.url`）、`"sql"`（别名 `"database"`）或 `"memory"` |
-| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 未写时按 `tasks.storage.backend` 解析：`backend = "redis"` 时自动复用 `redis.url`；未设 `backend` 时优先复用非内存 SQL 的 `database.url`，其次在开启 `task-sqlite` 时用 `sqlite://kxed-tasks.sqlite?mode=rwc`，否则退回进程内存并打印 warn；显式设置始终优先，支持 SQL 与 Redis/Valkey（见 [存储运行要求](../../crates/runtime/docs/REDIS.md)） |
+| `tasks.storage.backend` | `KXED__TASKS__STORAGE__BACKEND` | 默认自动选择。可选 `memory`、`sql`、`redis` 及其[别名](#任务存储的选择顺序) |
+| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | SQL 或 Redis/Valkey 地址。显式后端要求协议匹配，`memory` 忽略此值。留空时按[存储选择顺序](#任务存储的选择顺序)处理 |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>`；1..=128 个字母、数字或 `._-`）；多应用共用任务库时必须隔离；集群内必须一致 |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 `1..=256`；任务存储独立连接池上限 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，范围 `> 0` 且 `<= 300s`；启动时任务存储建连、健康检查与声明名称扫描的总时限 |
@@ -547,7 +607,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `residents.placement.release_timeout` | `KXED__RESIDENTS__PLACEMENT__RELEASE_TIMEOUT` | `1s`，上限 `60s` 且小于 `call_timeout` 与接管跨度；集群内必须一致 |
 | `residents.placement.max_redirects` | `KXED__RESIDENTS__PLACEMENT__MAX_REDIRECTS` | `3`，范围 `0..=8`；跨节点调用遇到归属迁移时的最大转发跳数，集群内必须一致 |
 | `residents.placement.claim_concurrency` | `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY` | `4`，范围 `1..=64`；冷接管向对端发起释放探测的并发上限，集群内必须一致 |
-| `residents.call_retry.max_attempts` | `KXED__RESIDENTS__CALL_RETRY__MAX_ATTEMPTS` | `3`，范围 `1..=16`（`1` 表示不重试）；遇到节点切换暂不可用时的框架自动重试次数 |
+| `residents.call_retry.max_attempts` | `KXED__RESIDENTS__CALL_RETRY__MAX_ATTEMPTS` | 节点切换等短时不可用时的总尝试次数，范围 `1..=16`。默认 `3` 包含首次调用，最多再试 2 次。`1` 表示不重试 |
 | `residents.call_retry.initial_backoff` | `KXED__RESIDENTS__CALL_RETRY__INITIAL_BACKOFF` | `50ms`，范围 `1ms..=5s`；首次重试退避等待时间 |
 | `residents.call_retry.max_backoff` | `KXED__RESIDENTS__CALL_RETRY__MAX_BACKOFF` | `400ms`，范围 `1ms..=30s` 且不小于 `initial_backoff` |
 
@@ -555,12 +615,20 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
+| `auth.sync.mode` | `KXED__AUTH__SYNC__MODE` | 默认 `"standalone"`。启用 `auth-sync` 后可选 `"hub"` 或 `"spoke"`，见[授权同步](../../crates/plugins/docs/AUTH-SYNC.md) |
+| `auth.sync.hub_peer` | `KXED__AUTH__SYNC__HUB_PEER` | 未指定时子站使用 `"hub"` 作为 Mesh 对端名 |
+| `auth.sync.require_manifest_registered` | `KXED__AUTH__SYNC__REQUIRE_MANIFEST_REGISTERED` | 默认 `false`。开启后，子站在总台接受清单之前保持未就绪 |
 | `audit.actor_id_type` | `KXED__AUDIT__ACTOR_ID_TYPE` | `bigint`，可选 `uuid`、`varchar`；全应用 `#[audit]` 表的操作者 ID 列类型，须与用户表主键匹配（见 [审计字段](AUDIT.md)），集群内必须一致 |
 | `audit.actor_id_length` | `KXED__AUDIT__ACTOR_ID_LENGTH` | `64`，范围 `1..=255`；`actor_id_type = "varchar"` 时的列长度上限，集群内必须一致 |
+| `cache.max_capacity_bytes`、`cache.max_entries` | `KXED__CACHE__MAX_CAPACITY_BYTES`、`KXED__CACHE__MAX_ENTRIES` | 内存缓存默认容量 64 MiB，最多 65536 项 |
 | `cache.backend` | `KXED__CACHE__BACKEND` | `memory`，可选 `redis`（选 `redis` 需开启 `cache-redis` 或 `cluster-backends` 并配置 `redis.url`） |
 | `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>`；1..=64 个可打印 ASCII，不含空白与 `:`）；Redis 缓存键前缀，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`（1MiB），范围 `1..=16777216`；单条缓存值上限，超限返回 `ValueTooLarge` 并淘汰旧值 |
 | `cache.redis.generation_refresh_interval` | `KXED__CACHE__REDIS__GENERATION_REFRESH_INTERVAL` | `1s`，范围 `100ms..=60s`；跨节点同步全量清空代数（`invalidate_all`）的轮询间隔 |
+| `session.expiry.kind`、`session.expiry.duration` | `KXED__SESSION__EXPIRY__KIND`、`KXED__SESSION__EXPIRY__DURATION` | 默认 `on_inactivity` 和 `24h`。按不活动时长计算到期时间 |
+| `session.max_record_bytes`、`session.backend_timeout` | `KXED__SESSION__MAX_RECORD_BYTES`、`KXED__SESSION__BACKEND_TIMEOUT` | 默认 16384 字节、`5s`。Cookie 后端另有限制，见[会话](../../crates/plugins/docs/SESSION.md) |
+| `session.memory.max_entries`、`session.memory.max_anonymous_entries` | `KXED__SESSION__MEMORY__MAX_ENTRIES`、`KXED__SESSION__MEMORY__MAX_ANONYMOUS_ENTRIES` | 内存后端最多 12288 条，其中匿名会话最多 4096 条 |
+| `session.anonymous.ttl`、`session.always_save` | `KXED__SESSION__ANONYMOUS__TTL`、`KXED__SESSION__ALWAYS_SAVE` | 匿名记录默认保留 1 小时，默认不会强制每次保存 |
 | `session.backend` | `KXED__SESSION__BACKEND` | `memory`，可选 `redis`、`database`、`cookie`（AEAD 加密客户端会话：强制密钥、拒 `plaintext`/`signed`、`max_record_bytes` 默认 `2048` 上限 `2800`；见 [Session 配置](../../crates/plugins/docs/SESSION.md#config)） |
 | `session.cookie.partitioned` | `KXED__SESSION__COOKIE__PARTITIONED` | `false`；开启 CHIPS 分区 Cookie（要求同时配置 `session.cookie.same_site = "none"` 与 `session.cookie.secure = true`） |
 | `session.cookie.protection.mode` | `KXED__SESSION__COOKIE__PROTECTION__MODE` | `plaintext`，可选 `signed`（防篡改签名）、`private`（加密隐藏内容）；集群内必须一致 |
@@ -568,6 +636,12 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `session.cookie.protection.previous_keys` | `KXED__SESSION__COOKIE__PROTECTION__PREVIOUS_KEYS` | `[]`；显式配置 `protection.key` 时的轮换旧密钥列表（最多 8 把），集群内必须一致 |
 | `security.rate_limit.backend` | `KXED__SECURITY__RATE_LIMIT__BACKEND` | `memory`，可选 `redis`（需 `security-redis` 或 `cluster-backends`）；集群内必须一致 |
 | `redis.url` | `KXED__REDIS__URL` | 空串（不启用连接池）；当 Session、Cache 或限流选用 `redis` 后端时必填 |
+| `auth.backend`、`auth.redis_key_prefix` | `KXED__AUTH__BACKEND`、`KXED__AUTH__REDIS_KEY_PREFIX` | 状态默认保存在内存中。使用 Redis 时可指定独立键前缀 |
+| `auth.anonymous_paths`、`auth.required_paths` | `KXED__AUTH__ANONYMOUS_PATHS`、`KXED__AUTH__REQUIRED_PATHS` | 均为 `[]`。按最长前缀判定匿名或必须登录 |
+| `auth.passthrough_paths` | `KXED__AUTH__PASSTHROUGH_PATHS` | `[]`。匹配路径跳过凭据提取，由下游自行验证 |
+| `auth.max_bearer_bytes` | `KXED__AUTH__MAX_BEARER_BYTES` | `8192`。限制 Bearer 令牌大小 |
+| `auth.policies_dir`、`auth.principal_type` | `KXED__AUTH__POLICIES_DIR`、`KXED__AUTH__PRINCIPAL_TYPE` | 策略目录和主体类型均未指定。未覆盖主体类型时使用 guard 名 |
+| `auth.audit_decisions` | `KXED__AUTH__AUDIT_DECISIONS` | 默认 `true`，记录授权决策 |
 | `auth.default_guard` | `KXED__AUTH__DEFAULT_GUARD` | `user`；默认使用的用户认证体系名（见 [多用户体系](../../crates/plugins/docs/AUTH.md#多用户体系)） |
 | `auth.default_policy` | `KXED__AUTH__DEFAULT_POLICY` | `required`；未列入匿名白名单的路由默认要求登录（见 [认证配置](../../crates/plugins/docs/AUTH.md#配置)） |
 | `auth.guard_paths` | `KXED__AUTH__GUARD_PATHS__<i>__PREFIX`、`KXED__AUTH__GUARD_PATHS__<i>__GUARD` | `[]`；按路由前缀切换认证 guard 的映射列表 `{ prefix, guard }` |
@@ -578,6 +652,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `auth.password.hash_memory_kib`、`auth.password.hash_iterations`、`auth.password.hash_parallelism` | `KXED__AUTH__PASSWORD__HASH_MEMORY_KIB` 等 | `19456`、`2`、`1`；Argon2id 密码哈希计算参数，不得超过对应的 `auth.password.max_*` |
 | `fly.default_timezone` | `KXED__FLY__DEFAULT_TIMEZONE` | 可选（默认 `"UTC"`）；Fly 面板默认业务展示时区，启动时校验内置 IANA tzdb 并自动归一化旧别名（如 `PRC` -> `Asia/Shanghai`），经 `FlyAccountPlugin` 自动继承给 `Panel` |
 | `fly.pinned_timezones` | `KXED__FLY__PINNED_TIMEZONES` | `[]`；Fly 顶栏时区切换器置顶展示的 IANA 时区列表（逐项校验并自动归一化去重），配置后由 `TimezoneSwitcher::from_config` 与 `Panel` 自动继承 |
+| `fly.accounts.force_password_change_on_reset` | `KXED__FLY__ACCOUNTS__FORCE_PASSWORD_CHANGE_ON_RESET` | `false`。开启后重置密码要求用户改密 |
+| `fly.accounts.require_totp`、`fly.accounts.protected_usernames` | `KXED__FLY__ACCOUNTS__REQUIRE_TOTP`、`KXED__FLY__ACCOUNTS__PROTECTED_USERNAMES` | 默认不强制 TOTP，受保护用户名列表为空。见 [Fly 账户](../../crates/livecell/docs/FLY.md) |
 | `fly.accounts.totp_key` | `KXED__FLY__ACCOUNTS__TOTP_KEY` | 可选（64 位十六进制，即 32 字节）；`FlyAccountPlugin::seaorm` 加密两步验证密钥用，省略时从 `app.key` 自动派生 |
 | `fly.accounts.previous_totp_keys` | `KXED__FLY__ACCOUNTS__PREVIOUS_TOTP_KEYS` | `[]`；显式 `totp_key` 轮换前的旧密钥列表（详见 [Fly 账户运维命令](../../crates/livecell/docs/FLY.md#账户运维命令)） |
 | `fly.accounts.totp_issuer` | `KXED__FLY__ACCOUNTS__TOTP_ISSUER` | `kxed`；手机验证器 App 扫码后展示的服务名称 |
@@ -590,8 +666,6 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `fly.accounts.sso.login_url` | `KXED__FLY__ACCOUNTS__SSO__LOGIN_URL` | 可选；Spoke 未登录跳转总台登录地址，支持静态 URL 或 `{host}`、`{scheme}` 占位符（如 `http://{host}:18000/account/login`），展开前严格校验 `allowed_redirect_hosts`；`cookie_domain` 留空时 Hub 对异 Host `next` 优先同 Host 改写否则降级回本 Hub 默认落点 |
 | `fly.accounts.sso.allowed_redirect_hosts` | `KXED__FLY__ACCOUNTS__SSO__ALLOWED_REDIRECT_HOSTS` | `[]`；SSO 回跳与 `{host}` 展开白名单（支持域名、`*.example.com`、IPv4/IPv6）；在 `KXED_ENV=local` 下额外支持 `"private"`（`localhost`/`127.0.0.0/8`/`::1`/RFC 1918/Tailscale `100.64.0.0/10`）与 CIDR（如 `192.168.0.0/16`），非 `local` 环境硬拦截报错 |
 | `fly.accounts.sso.revocation.mode` | `KXED__FLY__ACCOUNTS__SSO__REVOCATION__MODE` | `"auto"`。启用 Mesh 时向 Hub 核对吊销，退出时请求结束 Hub 会话。未启用时只警告。`mesh` 要求 Mesh 可用，`off` 仅用于无 Hub 测试。Hub 失联且缓存过期时，`on_hub_unavailable` 默认 `fail_closed`，受保护页面返回 503，保留 Cookie 且不跳转。`fail_open` 则放行 |
-| `mesh.path` | `KXED__MESH__PATH` | `"/_mesh/v1"`；Mesh 双向 WebSocket 接入端点路径（启用 `MeshPlugin` 时 `SecurityPlugin` 自动精确豁免该路径的浏览器 Origin 校验，详见 [MESH.md](../../crates/plugins/docs/MESH.md)） |
-| `mesh.iam.admin_url` | `KXED__MESH__IAM__ADMIN_URL` | 可选；Mesh IAM 应用后台入口 URL，支持静态地址或 `{host}`、`{scheme}` 占位符（如 `http://{host}:18100/admin`），Hub 与 Spoke 渲染侧栏应用切换器时按当前请求 Host 动态展开 |
 | `livecell.command_transport` | `KXED__LIVECELL__COMMAND_TRANSPORT` | `"http"`。可选 `"websocket"`，连接尚未建立时仍使用 HTTP |
 | `livecell.push_transport` | `KXED__LIVECELL__PUSH_TRANSPORT` | `"sse"`。可选 `"websocket"`、`"webtransport"`，或用 `"none"` 关闭推送。见[传输方式](../../crates/livecell/docs/LIVECELL.md#4-transport-合同) |
 | `livecell.content_security_policy` | `KXED__LIVECELL__CONTENT_SECURITY_POLICY` | `REQUIRED_CSP`；Livecell 页面的默认安全头，禁止放开内联脚本或缺少 `base-uri` / `frame-ancestors` |
@@ -618,6 +692,42 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `livecell.uploads.token_key` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY` | 可选（base64，至少 32 字节），省略时从 `app.key` 派生；上传令牌签名密钥，集群内必须一致 |
 | `livecell.uploads.previous_token_keys` | `KXED__LIVECELL__UPLOADS__PREVIOUS_TOKEN_KEYS` | `[]`；显式 `token_key` 轮换前的旧密钥列表，仅用于验签旧令牌，集群内必须一致 |
 
+#### 子站对账周期
+
+[AuthSyncConfig](../../crates/plugins/src/auth/sync/mod.rs) 中的 `reconcile_interval_secs` 沿用以秒为单位的整数写法。子站默认每 30 秒对账，运行时至少间隔 1 秒。环境变量用 `KXED__AUTH__SYNC__RECONCILE_INTERVAL_SECS`，文件中按下例写入 `config/auth.toml`。
+
+```toml
+[sync]
+mode = "spoke"
+hub_peer = "hub"
+reconcile_interval_secs = 30
+require_manifest_registered = true
+```
+
+启用清单就绪检查前，确认总台已能接收子站的清单。应用入口地址随 `AppAuthzManifest` 登记。对端连接、超时和帧大小由 Mesh 管理。
+
+### 应用间通信
+
+[Mesh](../../crates/plugins/docs/MESH.md)在不同应用间建立双向连接。`fabric.*` 管理同一应用的实例，两者的密钥、对端和地址各自配置。下表的环境变量均以 `KXED__MESH__` 开头。
+
+| 配置键 | 默认值 | 用途与限制 |
+| --- | --- | --- |
+| `mesh.enabled` | `false` | 注册 `MeshPlugin` 后显式启用 |
+| `mesh.path` | `"/_mesh/v1"` | WebSocket 接入路径。与 `SecurityPlugin` 同用时精确豁免该路径的浏览器 Origin 校验 |
+| `mesh.psk`、`mesh.previous_psks` | 未设置、`[]` | 启用时提供至少 32 字节的共享密钥。旧密钥只用于接收旧签名 |
+| `mesh.allow_peers`、`mesh.allow_ips` | `[]` | 分别限制对端的 `app.slug` 与来源 IP 或网段。空列表不额外限制对应项，仍需通过握手校验 |
+| `mesh.require_tls`、`mesh.tls_ca_pem` | `false`、未设置 | 要求安全传输，按需为出站连接添加 PEM 根证书 |
+| `mesh.e2e_encryption` | `false` | 启用消息端到端加密 |
+| `mesh.dial_timeout`、`mesh.handshake_timeout` | 各 `5s` | 建立连接和握手的时间上限 |
+| `mesh.heartbeat_interval`、`mesh.reconnect_backoff` | `10s`、`500ms` | 心跳周期和重连等待 |
+| `mesh.default_call_timeout` | `10s` | 默认调用期限。批量同步超时还要检查分块和业务处理时间 |
+| `mesh.max_frame_bytes` | `65536` | 单帧允许 `1024..=65536` 字节。较大的权限清单应按协议分块 |
+| `mesh.max_in_flight`、`mesh.max_connections` | 各 `256` | 单连接在途请求上限、并发入站连接上限 |
+| `mesh.stream_initial_credits` | `32` | 新流初始可发送的帧数，必须大于零 |
+| `mesh.compression_threshold_bytes` | `1024` | 达到阈值且压缩后更小时才压缩，`0` 关闭压缩 |
+| `mesh.instance_id` | 未设置 | 本实例通告的标识，未指定时自动生成 |
+| `mesh.peers.<slug>.urls`、`mesh.peers.<slug>.connections` | `[]`、`1` | 轮询连接的 WebSocket 地址和并发连接数，连接数为 `1..=16` |
+
 ### 存储与集成（`object_store.*`、`http_client.*`、`notify.*`、`settings.*`、`client_meta.*`、`reliable_push.*`、`ledger.*`）
 
 | Config key | Environment key | 默认值或合同 |
@@ -625,8 +735,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `object_store.s3.bucket` | `KXED__OBJECT_STORE__S3__BUCKET` | 必填（使用默认 S3 存储时）；桶名称，集群内必须一致 |
 | `object_store.s3.region` | `KXED__OBJECT_STORE__S3__REGION` | `us-east-1`；S3 区域名，集群内必须一致 |
 | `object_store.s3.endpoint` | `KXED__OBJECT_STORE__S3__ENDPOINT` | 空串（默认 AWS S3）；连接 MinIO / R2 等兼容服务时填完整 URL（填 `http://` 需同时设 `allow_http = true`），集群内必须一致 |
-| `object_store.s3.access_key_id`、`secret_access_key` | `KXED__OBJECT_STORE__S3__ACCESS_KEY_ID`、`..__SECRET_ACCESS_KEY` | S3 访问密钥对（自动按 `SecretString` 脱敏） |
-| `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
+| `object_store.s3.access_key_id`、`object_store.s3.secret_access_key` | `KXED__OBJECT_STORE__S3__ACCESS_KEY_ID`、`..__SECRET_ACCESS_KEY` | S3 访问密钥对（自动按 `SecretString` 脱敏） |
+| `object_store.s3.allow_http`、`object_store.s3.virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s..=300s`；单次对象存储操作（含重试）的总时限 |
 | `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；填写本地目录路径后改用本地磁盘存储（不可与 `object_store.s3` 同设；多实例使用需挂载共享盘并列入 `fabric.allow_process_local`） |
 | `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | `KXED__OBJECT_STORE__DISKS__<NAME>__S3__BUCKET`、`..__LOCAL__ROOT` | 无；额外配置的具名存储盘（通过 `ctx.object_store_of("<name>")?` 取用），每个盘在 `s3` 与 `local` 中二选一 |
@@ -686,9 +796,142 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 ## 可选 feature 的配置
 
-以下配置段无论是否开启对应 feature 都会被框架识别（不会误报 `unclaimed`）；但如果在配置里打开了开关却未在 `Cargo.toml` 启用对应 feature，启动时会直接报错提示。
+先从[能力表](CAPABILITIES.md)确认需要编译的特性，再检查应用实际注册的插件。内置配置中的可选开关与插件独有配置段检查方式不同。看到未认领的配置段时，先核对[配置归属](#section-的归属)，再检查拼写。
 
-**TLS 加密监听（feature `tls` 或 `tls-ring`）：**
+- [TLS](#tls-加密监听) · [HTTP/2](#http2) · [响应压缩](#http-响应压缩) · [静态文件](#静态文件托管)
+- [OpenAPI](#openapi-接口文档) · [Procedure](#procedure-传输与跨端转发) · [遥测](#opentelemetry-遥测导出) · [调试记录](#近期请求调试记录)
+- [模板](#服务端-html-模板) · [多语言](#多语言文案协商) · [设备解析](#设备与浏览器解析)
+- [一次性验证码](#一次性验证码) · [业务状态机](#业务状态机) · [共识](#复制状态机与共识插件) · [预聚合](#增量预聚合引擎) · [批量写入](#高吞吐有界攒批写入) · [电子表格](#电子表格导入导出)
+- [SMTP](#smtp-邮件发送) · [IMAP](#imap-邮件接收) · [POP3](#pop3-邮件接收)
+
+### 一次性验证码
+
+启用 `auth-otp`，注册 [OtpPlugin](../../crates/plugins/docs/OTP.md)。默认存储依赖缓存。多实例要让签发和校验访问同一个存储并用相同前缀。在 `config/otp.toml` 直接写字段，例如 `default_lifetime = "5m"`。
+
+| 键 | 默认值 | 约束和用途 |
+| --- | --- | --- |
+| `otp.key_prefix` | `"kxed:otp"` | 1 至 128 字节可见 ASCII，不能含空白 |
+| `otp.default_lifetime` | `"5m"` | 默认有效期，1 秒至 24 小时 |
+| `otp.default_cooldown` | `"60s"` | 同一用途和目标的默认冷却时间，上限 24 小时。设为 `"0s"` 关闭默认冷却 |
+| `otp.default_max_attempts` | `5` | 单条验证码允许的失败次数，`1..=100` |
+| `otp.default_code_len` | `6` | 纯数字验证码位数，`4..=128` |
+
+### 业务状态机
+
+使用 [StateMachinePlugin](../../crates/plugins/docs/STATE-MACHINE.md) 在业务状态之间转换。`StateMachinePlugin::new()` 读取内置后端配置。使用 `StateMachinePlugin::adapter(custom)` 时，必须同时去掉配置文件和环境变量中的 `state_machine.backend`，即使写成默认值也会在预检时失败。
+
+| 键 | 默认值 | 约束和用途 |
+| --- | --- | --- |
+| `state_machine.backend` | `"memory"` | 单进程内存、`"database"`（别名 `"sql"`）、`"redis"`（别名 `"valkey"`）。按后端启用对应驱动和插件 |
+| `state_machine.backend_timeout` | `"5s"` | 一次存储操作的预算，`1ms..=5m` |
+| `state_machine.max_history_per_entity` | `256` | 内存和 Redis 为每个实体保留的历史条数，`1..=10000` |
+| `state_machine.redis_key_prefix` | `"kxed:sm"` | Redis 键前缀，1 至 128 字节，不能含空白 |
+
+### OAuth 授权服务器
+
+本节配置本应用签发的令牌。登录外部平台请看[第三方登录](../../crates/plugins/docs/OAUTH.md)。配置示例、客户端注册和令牌校验见[授权服务器](../../crates/plugins/docs/OAUTH-PROVIDER.md)。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `oauth_provider.enabled`、`oauth_provider.backend` | `false`、`memory` | 是否启用签发服务及其存储方式 |
+| `oauth_provider.redis_key_prefix` | 未设置 | 为 Redis 存储指定键前缀 |
+| `oauth_provider.issuer`、`oauth_provider.path_prefix` | 空字符串、`/oauth2` | 签发方标识和端点前缀。启用时填入客户端实际访问的签发方地址 |
+| `oauth_provider.revocation_status_path` | 未设置 | 可选的撤销状态查询路径 |
+| `oauth_provider.allow_insecure_http` | `false` | 控制是否允许非 HTTPS 地址，开发环境按需启用 |
+| `oauth_provider.access_token_format` | `jwt` | 可选择 `opaque`。单个客户端可覆盖 |
+| `oauth_provider.signing_key`、`oauth_provider.previous_signing_keys` | 未设置、`[]` | 当前签名密钥和轮换期间保留的旧密钥。核对 JWK 的 `kid` |
+| `oauth_provider.code_lifetime` | `60s` | 授权码有效期 |
+| `oauth_provider.access_token_lifetime`、`oauth_provider.id_token_lifetime` | 各 `5m` | 访问令牌和 ID 令牌分别计时 |
+| `oauth_provider.refresh_token_lifetime` | `7d` | 刷新令牌有效期 |
+| `oauth_provider.device_code_lifetime`、`oauth_provider.device_poll_interval` | `10m`、`5s` | 设备码有效期与轮询间隔 |
+| `oauth_provider.logout_token_lifetime`、`oauth_provider.clock_skew` | `2m`、`60s` | 登出令牌有效期和时钟偏差容忍度 |
+| `oauth_provider.scopes_supported` | `openid`、`profile`、`email`、`phone`、`offline_access` | 服务端支持的权限范围。还要核对客户端允许申请的范围 |
+| `oauth_provider.clients` | `[]` | 静态客户端配置。启动时写入存储，避免同时从配置和后台维护同一条记录 |
+| `oauth_provider.dynamic_registration.enabled` | `false` | 动态注册另配初始访问令牌、允许的范围和授权方式 |
+| `oauth_provider.protected_resource.enabled` | `false` | 启用后按资源地址与权限范围提供受保护资源元数据 |
+
+### 页面调试条
+
+开启 `debug-bar` 并注册 `DebugBarPlugin`。先确认环境和查看权限，再决定是否记录参数。权限、激活和查询见[调试条手册](../../crates/plugins/docs/DEBUG-BAR.md)。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `debug_bar.enabled`、`debug_bar.endpoint` | `false`、`/_debug` | 是否采集并挂载路由、调试 API 和资源前缀 |
+| `debug_bar.activation` | `cookie` | 通过签名 Cookie 激活，`always` 仍要求查看者获准 |
+| `debug_bar.allow_anonymous_in_dev` | `false` | 开发环境可选的匿名查看权限，多个匿名请求共用同一标识 |
+| `debug_bar.record_sql_params` | `false` | 是否请求记录 SQL 参数，另受环境与脱敏限制 |
+| `debug_bar.max_traces`、`debug_bar.ttl` | `200`、`10m` | 当前进程保留的记录数和存活时间 |
+| `debug_bar.max_bytes_per_trace` | `262144` | 单条记录的估算字节预算 |
+| `debug_bar.max_spans`、`debug_bar.max_entries_per_panel` | `512`、`256` | 单条记录的 span 数和每个面板的事件数上限 |
+| `debug_bar.slow_sql`、`debug_bar.duplicate_sql_threshold` | `50ms`、`3` | 标记慢查询和重复查询的阈值 |
+| `debug_bar.large_html_bytes` | `262144` | 标记大 HTML 页面的字节阈值 |
+
+### Web 服务端渲染
+
+[Web SSR](../../crates/plugins/docs/WEB-SSR.md) 使用前端构建产物。目录、来源和路由范围要与构建参数一致。运行预算还包含等待并发名额的时间。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `web_ssr.dir`、`web_ssr.origin`、`web_ssr.mount_path` | 目录和来源未指定，挂载在 `/` | 站点产物目录、站点对外来源和应用内路径，可通过构造器设置 |
+| `web_ssr.max_concurrency`、`web_ssr.max_queued` | `4`、并发数的 4 倍 | 同时渲染与等待中的请求分别计数。队列上限为 `0` 时，满载即拒绝 |
+| `web_ssr.render_timeout` | `2s` | 单次渲染预算。排队或执行耗尽预算返回 `504` |
+| `web_ssr.pool_size` | `0` | 自动选择 JS 运行时池大小，详见[运行时隔离与限额](../../crates/plugins/docs/WEB-SSR.md) |
+| `web_ssr.max_memory_bytes`、`web_ssr.max_stack_bytes` | `67108864`、`524288` | 单个运行时的内存和栈限制。调试构建未覆盖时提高栈限制 |
+| `web_ssr.max_calls_per_render` | `32` | 每个页面经宿主桥调用过程的次数上限 |
+| `web_ssr.dev_vite_client` | 未设置 | 开发期使用的 Vite 客户端 |
+| `web_ssr.csp_nonce_header`、`web_ssr.csp_policy` | `false`、未设置 | 是否附加含 nonce 的响应策略和策略模板 |
+| `web_ssr.anonymous_cache_control` | 未设置 | 设置匿名页缓存策略，已有身份、下发 Cookie 或页面自行设置时另行处理 |
+
+### 客户端分发与 Native Shell
+
+同一应用可以同时服务[通用资源分发](../../crates/plugins/docs/DELIVERY.md)与 [Native Shell](../../crates/plugins/docs/NSH.md)。要共享分发服务，在 NSH 的构造器上开启共享。独立模式各自配置签名密钥。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `delivery.prefix`、`delivery.public_base_url` | `/_delivery`、未设置 | 发布与吊销路由前缀，生成对外资源链接时的基础地址 |
+| `nsh.prefix` | `/_nsh` | NSH 兼容路由前缀 |
+| `nsh.web_mount_path` | 未设置 | 静态站点或开发代理的挂载位置 |
+| `nsh.web_dist_dir`、`nsh.web_dev_proxy_url` | 未设置 | 选择静态产物目录或本地开发服务器 |
+
+两个插件的签名配置沿用 `signing_key_base64` 字段。使用 `KXED__DELIVERY__SIGNING_KEY_BASE64` 或 `KXED__NSH__SIGNING_KEY_BASE64` 注入。核对清单时还要验证对应的分离签名与资源摘要，不能只检查下载请求的状态码。
+
+### 数据库与 Redis 连接
+
+优先区分建连、从池里取得连接、等待语句和归还连接。逐项放宽前核对连接数、上游期限与数据库负载。具名连接、读写分离和事务超时见 [SeaORM](../../crates/plugins/docs/SEAORM.md)。副本读取和断线重连见 [Redis](../../crates/plugins/docs/REDIS.md)。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `database.min_connections`、`database.max_connections` | `1`、`20` | 连接池的最小和最大连接数。多实例按每个池分别计算 |
+| `database.startup_timeout`、`database.acquire_timeout` | `10s`、`5s` | 启动建连与等待取得连接的期限 |
+| `database.idle_timeout`、`database.max_lifetime` | `10m`、`30m` | 空闲连接和存活过久的连接回收条件 |
+| `database.health_check_interval`、`database.health_check_timeout`、`database.health_check_failure_threshold` | `30s`、`2s`、`3` | 探测周期、单次期限和连续失败阈值 |
+| `database.release_ping_timeout` | 未设置 | 未指定时取健康检查与取得连接期限中的较大值 |
+| `database.require_writable` | `false` | 要求连接到可写节点时启用，防止写请求落到只读节点 |
+| `database.sqlx_logging` | `false` | 是否启用 SQLx 日志 |
+| `database.sqlite_journal_mode` | 未设置 | SQLite 日志模式。同机多进程共享数据库文件时核对 `wal` |
+| `redis.pool_size` | `8` | Redis 连接池大小 |
+| `redis.startup_timeout`、`redis.connect_timeout`、`redis.command_timeout` | `10s`、`5s`、`5s` | 启动、连接和命令的期限 |
+| `redis.health_check_interval`、`redis.health_check_timeout`、`redis.health_check_failure_threshold` | `30s`、`2s`、`3` | 检查周期、超时与失败阈值 |
+| `redis.max_command_buffer_len` | `10000` | 客户端命令缓冲区上限 |
+| `redis.reconnect_max_attempts` | `0` | 默认持续尝试重连。设置有限次数时要准备处理耗尽后的停机 |
+| `redis.reconnect_initial_backoff`、`redis.reconnect_max_backoff`、`redis.reconnect_backoff_base` | `100ms`、`30s`、`2` | 重连等待起点、上限和增长基数 |
+| `redis.replica.lazy_connections`、`redis.replica.primary_fallback`、`redis.replica.ignore_reconnection_errors` | 均为 `true` | 启用副本读取后，分别控制按需连接、回退主节点和副本重连错误处理 |
+
+### 检索与分析
+
+[检索](../../crates/plugins/docs/SEARCH.md)默认从数据库查询，外部搜索引擎需要相应的编译特性和连接配置。[分析查询](../../crates/plugins/docs/ANALYTICS.md)另有结果集和执行预算。
+
+| 配置键 | 用途 |
+| --- | --- |
+| `search.default_limit`、`search.max_limit` | 每次检索默认返回 20 条，配置的上限默认是 1000 条 |
+| `search.postgres_text_search_config` | PostgreSQL 文本检索配置，默认 `simple` |
+| `search.elasticsearch.*`、`search.opensearch.*` | 指定搜索集群、索引与认证参数 |
+| `search.meilisearch.*`、`search.typesense.*` | 按所选后端设置地址、凭据与索引或集合 |
+| `search.analytics.*`、`search.clickhouse.*`、`search.lake.*` | 分别配置分析连接、ClickHouse 和数据湖查询 |
+
+### TLS 加密监听
+
+启用 `tls` 或 `tls-ring`。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -716,7 +959,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.tls.key_exchange_policy` | `"hybrid_preferred"`，可选 `"hybrid_only"`、`"classic"`；`hybrid_preferred` 在 `tls`（aws-lc-rs）下优先协商 `X25519MLKEM768` 并保留经典 ECDHE 回退，`hybrid_only` 仅允许混合后量子密钥交换且要求同时开启 `tls` 与 `min_version = "1.3"`，`classic` 仅保留经典 ECDHE；开启 TLS 但未同时满足 `tls`、`min_version = "1.3"` 与非 `classic` 时，`config check` 输出非阻断后量子就绪提示 |
 | `server.tls.listeners.http`、`.websocket`、`.tcp` | 分别为 `true`、`true`、`false`（运维端口始终保持明文） |
 
-**HTTP/2（feature `http2`）：**
+### HTTP/2
+
+启用 `http2`。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -729,7 +974,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.http.h2.keep_alive_interval`、`keep_alive_timeout` | 均为 `20s`，范围 `1s..=1h` |
 | `server.http.h2.idle_timeout` | `60s`，范围 `1s..=24h`；连接上无活跃流持续此时长后发送 GOAWAY 关闭 |
 
-**HTTP 响应压缩（feature `compression`）：**
+### HTTP 响应压缩
+
+启用 `compression`。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -739,7 +986,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.http.compression.level` | `default`，可选 `fastest`、`best` |
 | `server.http.compression.content_types` | 默认压缩 `text/`、`application/json`、`application/javascript`、`application/xml`、`image/svg+xml`、`application/wasm` 前缀 |
 
-**静态文件托管（feature `static-files`，环境变量下标如 `KXED__STATIC_FILES__MOUNTS__0__ROUTE`）：**
+### 静态文件托管
+
+启用 `static-files`，环境变量下标如 `KXED__STATIC_FILES__MOUNTS__0__ROUTE`。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -769,7 +1018,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `static_files.spas[].fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（与 `static_files.spa.fallback_extensions` 校验规则一致） |
 | `static_files.spas[].navigation_accept_any` | `false`；与 `static_files.spa.navigation_accept_any` 行为一致，非根子 SPA 精确无尾斜杠路径的 308 补尾斜杠同样适用 |
 
-**OpenTelemetry 遥测导出（feature `otel`）：**
+### OpenTelemetry 遥测导出
+
+启用 `otel`。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -786,23 +1037,32 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `telemetry.logs.enabled` | `false`；是否通过 OTLP 导出业务日志（自动过滤底层传输库自身日志） |
 | `telemetry.logs.level` | `info`，可选 `trace`、`debug`、`info`、`warn`、`error` |
 
-**服务端 HTML 模板（feature `templates`）：**
+### 服务端 HTML 模板
+
+启用 `templates`。
 
 | Config key | 默认值或合同 |
 |---|---|
 | `templates.dir` | `templates`；模板根目录，不能为空且目录必须存在，集群内必须一致 |
+| `templates.sites` | 默认 `{}`。按站点覆盖模板配置，见[模板](../../crates/plugins/docs/TEMPLATES.md) |
 | `templates.autoreload` | `false`；开发期设为 `true` 需同时开启 `templates-autoreload` feature，每 250ms 扫描热更新模板 |
 
-**OpenAPI 接口文档（feature `openapi`，见 [`crates/plugins/docs/OPENAPI.md`](../../crates/plugins/docs/OPENAPI.md)）：**
+### OpenAPI 接口文档
+
+启用 `openapi`，见 [`crates/plugins/docs/OPENAPI.md`](../../crates/plugins/docs/OPENAPI.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
 | `openapi.path` | `/openapi.json`；OpenAPI JSON 描述文件的挂载路径 |
 | `openapi.docs_path` | 未设置（不挂网页）；设置路径（如 `"/docs"`）后自动挂载交互式 API 文档页 |
 | `openapi.title` | `API`；文档标题，不能为空 |
+| `openapi.lang` | 参考页的 HTML 语言标签，省略时使用 `en` |
+| `openapi.favicon` | 参考页图标地址，省略时不插入图标链接 |
 | `openapi.version` | `1.0.0`；接口文档版本号，不能为空 |
 
-**Procedure 传输与跨端转发（内置 `ProcedurePlugin`，见 [Procedure 参考](PROCEDURE.md)）：**
+### Procedure 传输与跨端转发
+
+内置 `ProcedurePlugin`，见 [Procedure 参考](PROCEDURE.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -810,23 +1070,32 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `rpc.remote` | 未设置（全部本机执行）；填入远端 `http://` 或 `https://` 地址并开启 `procedure-client` feature 后，非本地前缀的调用自动转发过去 |
 | `rpc.local` | `[]`；配置了 `rpc.remote` 时保留在本机执行的名称前缀列表（如 `["fs."]`），无匹配 procedure 时报 `rpc_placement_conflict` |
 
-**近期请求调试记录（feature `inspect`，见 [`crates/plugins/docs/INSPECT.md`](../../crates/plugins/docs/INSPECT.md)）：**
+### 近期请求调试记录
+
+启用 `inspect`，见 [`crates/plugins/docs/INSPECT.md`](../../crates/plugins/docs/INSPECT.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
 | `inspect.enabled` | 未设置时 debug 构建默认开启、release 构建默认关闭（release 需显式写 `true` 才在运维端口挂载 `/inspect/requests`） |
 | `inspect.max_entries` | `1000`，范围 `1..=10000`；内存环形缓冲区最多保留的最近请求条数 |
 
-**多语言文案协商（feature `i18n`，`livecell` 已自动包含，见 [`crates/plugins/docs/I18N.md`](../../crates/plugins/docs/I18N.md)）：**
+### 多语言文案协商
+
+启用 `i18n`，`livecell` 已自动包含，见 [`crates/plugins/docs/I18N.md`](../../crates/plugins/docs/I18N.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
 | `i18n.dir` | `locales`；存放 `<locale>/*.ftl` 翻译文件的根目录（仅注册 `I18nPlugin` 时生效；只用 `LivecellPlugin` 时请勿配置此项，改用 `with_messages`），集群内必须一致 |
 | `i18n.default_locale` | `en`；请求语言未命中支持列表时的回退默认语言，集群内必须一致 |
 | `i18n.supported` | `["en"]`；全应用统一支持的语言标签列表（必须包含 `default_locale`），集群内必须一致 |
+| `i18n.cookie_name`、`i18n.auto_reload` | 未设置 Cookie 名，文件自动重载默认关闭。语言协商与回退见[多语言](../../crates/plugins/docs/I18N.md) |
+| `i18n.db.refresh_interval` | 启用 `i18n-db` 后，数据库文案默认每 `60s` 刷新 |
+| `i18n.sites` | 默认 `{}`。按站点覆盖语言配置 |
 | `i18n.negotiation` | `"accept_language"`；语言协商策略：`accept_language`（默认，向后兼容）、`default_first`（忽略 `Accept-Language`，仅认路径/Query、Cookie 与用户偏好，否则回退 `default_locale`）或 `explicit_only`（仅认路径/Query 与显式 Cookie，否则严格使用 `default_locale`） |
 
-**复制状态机与共识插件（feature `consensus`，见 [`crates/plugins/docs/CONSENSUS.md`](../../crates/plugins/docs/CONSENSUS.md)）：**
+### 复制状态机与共识插件
+
+启用 `consensus`，见 [`crates/plugins/docs/CONSENSUS.md`](../../crates/plugins/docs/CONSENSUS.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -835,7 +1104,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `consensus.listen_addr` | `null`；共识节点间私网 TCP 监听地址，`cluster` 模式必填 |
 | `consensus.peers` | `[]`；对等节点列表 `[{ id, addr }]`，不可包含自身或重复 ID |
 | `consensus.data_dir` | `null`；顺序追加 WAL 与快照目录；`cluster` 模式未注入自定义 `LogStore` 时必填 |
-| `consensus.psk` | `null`；可选共识传输层预共享密钥（`SecretString`，`config show` 自动脱敏） |
+| `consensus.psk` | 默认 `null`。`cluster` 模式必须提供非空预共享密钥，单机模式可省略，显式提供时也不能为空。`config show` 脱敏显示 |
 | `consensus.heartbeat_interval` | `"100ms"`；Leader 心跳发送间隔（必须 `> 0`） |
 | `consensus.election_timeout_min` | `"300ms"`；最小随机选举超时（必须大于 `heartbeat_interval`） |
 | `consensus.election_timeout_max` | `"600ms"`；最大随机选举超时（必须 `>= election_timeout_min`） |
@@ -846,7 +1115,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `consensus.proposal_timeout` | `"5s"`；客户端写提案与 ReadIndex 线性一致读超时（必须 `> 0`） |
 | `consensus.dedup_capacity` | `10000`；客户端 `(client_id, request_seq)` 幂等去重表容量上限（最大 `1000000`） |
 
-**增量预聚合引擎（feature `rollups`，见 [`crates/plugins/docs/ROLLUPS.md`](../../crates/plugins/docs/ROLLUPS.md)）：**
+### 增量预聚合引擎
+
+启用 `rollups`，见 [`crates/plugins/docs/ROLLUPS.md`](../../crates/plugins/docs/ROLLUPS.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -866,7 +1137,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `rollups.tidb_as_of_enabled` | `true`；TiDB 后端是否启用 `AS OF TIMESTAMP` 历史快照读 |
 | `rollups.scheduler_enabled` | `true`；服务进程是否启动后台刻度与按天工作循环 |
 
-**电子表格导入导出（feature `spreadsheet`，见 [`crates/plugins/docs/SPREADSHEET.md`](../../crates/plugins/docs/SPREADSHEET.md)）：**
+### 电子表格导入导出
+
+启用 `spreadsheet`，见 [`crates/plugins/docs/SPREADSHEET.md`](../../crates/plugins/docs/SPREADSHEET.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -883,66 +1156,74 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `spreadsheet.sanitize_formulas` | `true`；文本单元格是否默认启用公式注入防护 |
 | `spreadsheet.download_url_lifetime` | `"1h"`；异步产物与错误回执签名下载链接有效期，范围 `1s..=7d` |
 
-**SMTP 邮件发送（feature `mail`，见 [`crates/plugins/docs/MAIL.md`](../../crates/plugins/docs/MAIL.md)）：**
+### SMTP 邮件发送
 
-| Config key | 默认值或合同 |
+启用 `mail` 并注册 [MailPlugin](../../crates/plugins/docs/MAIL.md)。三个协议共用 `config/mail.toml` 时，分别写在 `[smtp]`、`[imap]` 和 `[pop3]` 表中。若拆为 `config/mail/smtp.toml` 等文件，直接写字段。文件路径已提供配置段前缀。
+
+| 配置键 | 默认值与限制 |
 |---|---|
-| `mail.smtp_host` | `"127.0.0.1"`；SMTP 服务器主机名或 IP（1..=255 可见 ASCII） |
-| `mail.smtp_port` | `587`；SMTP 服务器端口，范围 `1..=65535` |
-| `mail.username` | 未设置；SMTP 认证用户名，须与 `mail.password` 或 `mail.oauth2_access_token` 配套 |
-| `mail.password` | 未设置；SMTP 认证密码（按 `SecretString` 脱敏，禁含 CR/LF/NUL） |
-| `mail.auth_mechanism` | `"password"`；SMTP 认证机制，可选 `"password"`（PLAIN/LOGIN）或 `"xoauth2"` |
-| `mail.oauth2_access_token` | 未设置；SMTP XOAUTH2 访问令牌（`SecretString`），`auth_mechanism = "xoauth2"` 时必填 |
-| `mail.from_address` | 未设置；默认发件人邮箱，未设时每封 `MailMessage` 须显式指定发件人 |
-| `mail.from_name` | 未设置；默认发件人展示名，仅在同时配置 `mail.from_address` 时有效 |
-| `mail.tls_mode` | `"starttls"`；SMTP TLS 加密模式，可选 `"starttls"`、`"implicit"`、`"none"` |
-| `mail.allow_insecure_plaintext` | `false`；设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
-| `mail.connect_timeout` | `"5s"`；建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
-| `mail.send_timeout` | `"30s"`；单封邮件发送总超时，范围 `connect_timeout..=10m` |
-| `mail.max_recipients` | `50`；单封邮件允许的最大收件人总数（`to + cc + bcc`），范围 `1..=1000` |
-| `mail.max_attachment_bytes` | `20971520`（20MiB）；单封邮件附件总字节上限，范围 `0..=104857600`（`0` 禁止附件） |
-| `mail.pool_max_connections` | `10`；SMTP 连接池最大并发连接数，范围 `1..=256` |
-| `mail.pool_min_idle_connections` | `0`；SMTP 连接池最小空闲连接数，须 `<= pool_max_connections` |
-| `mail.pool_idle_timeout` | `"60s"`；SMTP 空闲连接回收前的最长闲置时间，范围 `1s..=1h` |
-| `mail.verify_on_startup` | `false`；是否在插件 `ready` 阶段发起 SMTP NOOP 连通性校验 |
-| `mail.helo_domain` | 未设置；自定义 EHLO/HELO 域名（1..=255 非空白字符） |
+| `mail.smtp.smtp_host` | `"127.0.0.1"`。SMTP 服务器主机名或 IP（1..=255 可见 ASCII） |
+| `mail.smtp.smtp_port` | `587`。SMTP 服务器端口，范围 `1..=65535` |
+| `mail.smtp.username` | 未设置。SMTP 认证用户名，须与 `mail.smtp.password` 或 `mail.smtp.oauth2_access_token` 配套 |
+| `mail.smtp.password` | 未设置。SMTP 认证密码，环境变量为 `KXED__MAIL__SMTP__PASSWORD`。按 `SecretString` 脱敏，禁含 CR/LF/NUL |
+| `mail.smtp.auth_mechanism` | `"password"`。SMTP 认证机制，可选 `"password"`（PLAIN/LOGIN）或 `"xoauth2"` |
+| `mail.smtp.oauth2_access_token` | 未设置。SMTP XOAUTH2 访问令牌（`SecretString`），`auth_mechanism = "xoauth2"` 时必填 |
+| `mail.smtp.from_address` | 未设置。默认发件人邮箱，未设时每封 `MailMessage` 须显式指定发件人 |
+| `mail.smtp.from_name` | 未设置。默认发件人展示名，仅在同时配置 `mail.smtp.from_address` 时有效 |
+| `mail.smtp.tls_mode` | `"starttls"`。SMTP TLS 加密模式，可选 `"starttls"`、`"implicit"`、`"none"` |
+| `mail.smtp.allow_insecure_plaintext` | `false`。设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
+| `mail.smtp.connect_timeout` | `"5s"`。建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
+| `mail.smtp.send_timeout` | `"30s"`。单封邮件发送总超时，范围 `connect_timeout..=10m` |
+| `mail.smtp.max_recipients` | `50`。单封邮件允许的最大收件人总数（`to + cc + bcc`），范围 `1..=1000` |
+| `mail.smtp.max_attachment_bytes` | `20971520`（20MiB）。单封邮件附件总字节上限，范围 `0..=104857600`（`0` 禁止附件） |
+| `mail.smtp.pool_max_connections` | `10`。SMTP 连接池最大并发连接数，范围 `1..=256` |
+| `mail.smtp.pool_min_idle_connections` | `0`。SMTP 连接池最小空闲连接数，须 `<= pool_max_connections` |
+| `mail.smtp.pool_idle_timeout` | `"60s"`。SMTP 空闲连接回收前的最长闲置时间，范围 `1s..=1h` |
+| `mail.smtp.verify_on_startup` | `false`。是否在插件 `ready` 阶段发起 SMTP NOOP 连通性校验 |
+| `mail.smtp.helo_domain` | 未设置。自定义 EHLO/HELO 域名（1..=255 非空白字符） |
 
-**IMAP 邮件接收（feature `mail-imap`，见 [`crates/plugins/docs/MAIL.md`](../../crates/plugins/docs/MAIL.md)）：**
+### IMAP 邮件接收
 
-| Config key | 默认值或合同 |
+启用 `mail-imap`，用 `ctx.imap()?` 收取邮件。环境变量示例为 `KXED__MAIL__IMAP__HOST`。
+
+| 配置键 | 默认值与限制 |
 |---|---|
-| `mail_imap.host` | `"127.0.0.1"`；IMAP 服务器主机名或 IP（1..=255 可见 ASCII） |
-| `mail_imap.port` | `993`；IMAP 服务器端口，范围 `1..=65535` |
-| `mail_imap.username` | 未设置；IMAP 认证用户名，配置密码或 OAuth2 令牌时必填 |
-| `mail_imap.password` | 未设置；IMAP `LOGIN` 密码（`SecretString`，与 `oauth2_token` 互斥） |
-| `mail_imap.oauth2_token` | 未设置；IMAP `AUTHENTICATE XOAUTH2` 令牌（`SecretString`，与 `password` 互斥） |
-| `mail_imap.tls_mode` | `"implicit"`；TLS 加密模式，可选 `"implicit"`、`"starttls"`、`"none"`（仅回环） |
-| `mail_imap.allow_insecure_plaintext` | `false`；设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
-| `mail_imap.connect_timeout` | `"5s"`；建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
-| `mail_imap.operation_timeout` | `"30s"`；单次 IMAP 命令执行总超时，范围 `connect_timeout..=10m` |
-| `mail_imap.idle_timeout` | `"29m"`；单轮 `IDLE` 推送等待超时，范围 `1s..=29m` |
-| `mail_imap.max_message_bytes` | `26214400`（25MiB）；单封邮件最大原始字节数，范围 `1..=104857600` |
-| `mail_imap.max_fetch_batch` | `50`；`fetch_since_uid` 单批拉取邮件上限，范围 `1..=500` |
-| `mail_imap.verify_on_startup` | `false`；是否在插件 `ready` 阶段发起 IMAP `NOOP` 连通性校验 |
+| `mail.imap.host` | `"127.0.0.1"`。IMAP 服务器主机名或 IP（1..=255 可见 ASCII） |
+| `mail.imap.port` | `993`。IMAP 服务器端口，范围 `1..=65535` |
+| `mail.imap.username` | 未设置。IMAP 认证用户名，配置密码或 OAuth2 令牌时必填 |
+| `mail.imap.password` | 未设置。IMAP `LOGIN` 密码（`SecretString`，与 `oauth2_token` 互斥） |
+| `mail.imap.oauth2_token` | 未设置。IMAP `AUTHENTICATE XOAUTH2` 令牌（`SecretString`，与 `password` 互斥） |
+| `mail.imap.tls_mode` | `"implicit"`。TLS 加密模式，可选 `"implicit"`、`"starttls"`、`"none"`（默认只准回环地址） |
+| `mail.imap.allow_insecure_plaintext` | `false`。设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
+| `mail.imap.connect_timeout` | `"5s"`。建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
+| `mail.imap.operation_timeout` | `"30s"`。单次 IMAP 命令执行总超时，范围 `connect_timeout..=10m` |
+| `mail.imap.idle_timeout` | `"29m"`。单轮 `IDLE` 推送等待超时，范围 `1s..=29m` |
+| `mail.imap.max_message_bytes` | `26214400`（25MiB）。单封邮件最大原始字节数，范围 `1..=104857600` |
+| `mail.imap.max_fetch_batch` | `50`。`fetch_since_uid` 单批拉取邮件上限，范围 `1..=500` |
+| `mail.imap.verify_on_startup` | `false`。是否在插件 `ready` 阶段发起 IMAP `NOOP` 连通性校验 |
 
-**POP3 邮件接收（feature `mail-pop3`，见 [`crates/plugins/docs/MAIL.md`](../../crates/plugins/docs/MAIL.md)）：**
+### POP3 邮件接收
 
-| Config key | 默认值或合同 |
+启用 `mail-pop3`，用 `ctx.pop3()?` 收取邮件。环境变量示例为 `KXED__MAIL__POP3__HOST`。
+
+| 配置键 | 默认值与限制 |
 |---|---|
-| `mail_pop3.host` | `"127.0.0.1"`；POP3 服务器主机名或 IP（1..=255 可见 ASCII） |
-| `mail_pop3.port` | `995`；POP3 服务器端口，范围 `1..=65535` |
-| `mail_pop3.username` | 未设置；POP3 认证用户名，配置密码或 OAuth2 令牌时必填 |
-| `mail_pop3.password` | 未设置；POP3 `USER/PASS` 密码（`SecretString`，与 `oauth2_token` 互斥） |
-| `mail_pop3.oauth2_token` | 未设置；POP3 `AUTH XOAUTH2` 令牌（`SecretString`，与 `password` 互斥） |
-| `mail_pop3.tls_mode` | `"implicit"`；TLS 加密模式，可选 `"implicit"`、`"starttls"`（STLS）、`"none"`（仅回环） |
-| `mail_pop3.allow_insecure_plaintext` | `false`；设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
-| `mail_pop3.connect_timeout` | `"5s"`；建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
-| `mail_pop3.operation_timeout` | `"30s"`；单次 POP3 命令执行总超时，范围 `connect_timeout..=10m` |
-| `mail_pop3.max_message_bytes` | `20971520`（20MiB）；单封邮件最大原始字节数，超限在 `LIST` 阶段提前拒绝，范围 `1..=20971520` |
-| `mail_pop3.max_fetch_batch` | `50`；`fetch_new_since` 单批拉取邮件上限，范围 `1..=1000` |
-| `mail_pop3.verify_on_startup` | `false`；是否在插件 `ready` 阶段发起 POP3 `NOOP` 连通性校验 |
+| `mail.pop3.host` | `"127.0.0.1"`。POP3 服务器主机名或 IP（1..=255 可见 ASCII） |
+| `mail.pop3.port` | `995`。POP3 服务器端口，范围 `1..=65535` |
+| `mail.pop3.username` | 未设置。POP3 认证用户名，配置密码或 OAuth2 令牌时必填 |
+| `mail.pop3.password` | 未设置。POP3 `USER/PASS` 密码（`SecretString`，与 `oauth2_token` 互斥） |
+| `mail.pop3.oauth2_token` | 未设置。POP3 `AUTH XOAUTH2` 令牌（`SecretString`，与 `password` 互斥） |
+| `mail.pop3.tls_mode` | `"implicit"`。TLS 加密模式，可选 `"implicit"`、`"starttls"`（STLS）、`"none"`（默认只准回环地址） |
+| `mail.pop3.allow_insecure_plaintext` | `false`。设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
+| `mail.pop3.connect_timeout` | `"5s"`。建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
+| `mail.pop3.operation_timeout` | `"30s"`。单次 POP3 命令执行总超时，范围 `connect_timeout..=10m` |
+| `mail.pop3.max_message_bytes` | `20971520`（20MiB）。单封邮件最大原始字节数，超限在 `LIST` 阶段提前拒绝，范围 `1..=20971520` |
+| `mail.pop3.max_fetch_batch` | `50`。`fetch_new_since` 单批拉取邮件上限，范围 `1..=1000` |
+| `mail.pop3.verify_on_startup` | `false`。是否在插件 `ready` 阶段发起 POP3 `NOOP` 连通性校验 |
 
-**设备与浏览器解析（feature `client-meta-device` / `client-meta-update`，见 [`crates/plugins/docs/DEVICE.md`](../../crates/plugins/docs/DEVICE.md)）：**
+### 设备与浏览器解析
+
+启用 `client-meta-device` / `client-meta-update`，见 [`crates/plugins/docs/DEVICE.md`](../../crates/plugins/docs/DEVICE.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -956,7 +1237,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `client_meta.device.update.sha256` | 未设置；可选 64 位十六进制 SHA-256 校验值，不匹配的快照将被拒绝 |
 | `client_meta.device.update.max_rules_bytes` | `16777216`（16MiB）；远程规则快照允许的最大响应体字节数，范围 `1024..=67108864`（64MiB） |
 
-**高吞吐有界攒批写入（feature `batch-ingest` / `batch-ingest-redis`，见 [`crates/plugins/docs/BATCH-INGEST.md`](../../crates/plugins/docs/BATCH-INGEST.md)）：**
+### 高吞吐有界攒批写入
+
+启用 `batch-ingest` / `batch-ingest-redis`，见 [`crates/plugins/docs/BATCH-INGEST.md`](../../crates/plugins/docs/BATCH-INGEST.md)。
 
 | Config key | 默认值或合同 |
 |---|---|
@@ -964,8 +1247,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `batch_ingest.max_batch_items` | `500`；单批最大条目数触发阈值，范围 `1..=100000` |
 | `batch_ingest.max_batch_bytes` | `1048576`（1MiB）；单批最大估算字节触发阈值，范围 `64..=268435456` |
 | `batch_ingest.flush_interval` | `"500ms"`；最长等待刷批周期，范围 `1ms..=5m` |
-| `batch_ingest.max_buffered_items` | `10000`；单管道有界缓冲条目上限，范围 `max_batch_items..=10000000` |
-| `batch_ingest.max_buffered_bytes` | `33554432`（32MiB）；单管道有界缓冲字节上限，范围 `max_batch_bytes..=2147483648` |
+| `batch_ingest.max_buffered_items` | `10000`；内存管道缓冲条目上限，范围 `max_batch_items..=10000000` |
+| `batch_ingest.max_buffered_bytes` | `33554432`（32MiB）；内存管道缓冲字节上限，范围 `max_batch_bytes..=2147483648` |
 | `batch_ingest.backpressure` | `"reject"`；队列满载背压策略，可选 `"reject"`（立即拒绝）或 `"wait"`（限时等待） |
 | `batch_ingest.wait_timeout` | `"5s"`；`backpressure = "wait"` 时的最长等待时长，范围 `1ms..=5m` |
 | `batch_ingest.max_retries` | `3`；整批落盘瞬态失败最大重试次数，范围 `0..=20` |
@@ -979,6 +1262,10 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `batch_ingest.redis_consumer_group` | `"kxed-batch-ingest"`；Redis Streams 消费者组名称（1..=64 字节无空白） |
 | `batch_ingest.redis_claim_idle_timeout` | `"30s"`；消费者故障后 `XAUTOCLAIM` 接管挂起消息的闲置超时，范围 `100ms..=1h` |
 | `batch_ingest.redis_poll_interval` | `"100ms"`；Redis 消费者拉取轮询间隔，范围 `10ms..=30s` |
+
+选择 `disk_spool` 后，在每条管道的 [BatchPipelineOptions](../../crates/plugins/src/batch_ingest/config/options.rs) 里提供 `DiskSpoolOptions` 和持久目录，并为记录配置编解码器。默认采用 JSONL。使用 SQLite WAL 还要启用 `seaorm-sqlite` 并指定 `DiskSpoolMode::Sqlite`。
+
+磁盘追加会等到写入完成。内存水位、`wait_timeout` 和调用者的截止时间都不能限制磁盘用量或这次写入的等待时间。为目录单独设置容量告警，重启后先检查积压。下游按业务标识去重，详见[磁盘恢复与部分确认](../../crates/plugins/docs/BATCH-INGEST.md)。
 
 ## 资产与代理
 
@@ -1002,6 +1289,8 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 - 固定常量不设开关：Cron 每轮最多推进 32 次到期触发（`cron_catch_up_limit`），`fabric.node_id` 与 `fabric.generation` 必须成对配置或成对省略。
 
 ## 官方插件
+
+配置只覆盖插件声明的配置段。跨站应用的后台链接由 `AppAuthzManifest.admin_url` 随[授权清单](../../crates/plugins/docs/AUTH-SYNC.md)登记。要调整侧栏入口时，核对发布清单的应用和读取清单的总台。
 
 各官方插件的完整参数表维护在 [官方插件总表](../../crates/plugins/docs/README.md) 对应的插件文档中。下表汇总最常改动的跨站安全、可信代理与数据库读写分离配置：
 

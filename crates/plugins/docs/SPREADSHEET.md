@@ -14,12 +14,10 @@
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = [
     "spreadsheet-xlsx",
-    "seaorm-sqlite",
-    "object-store",
 ] }
 ```
 
-注册 `SpreadsheetPlugin`，从 `ctx.spreadsheet()?` 读取配置。将 `export_products` 接到下载路由，打开 XLSX 应看到一行商品 `SKU-1001`，单价为 99.50。
+注册 `SpreadsheetPlugin`，从 `ctx.spreadsheet()?` 读取配置。下面只做同步下载，无需数据库和对象存储。把 `export_products` 接到应用的下载路由，打开 XLSX 应看到一行商品 `SKU-1001`，单价为 99.50。需要写库或异步任务时再启用对应特性。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -105,6 +103,8 @@ async fn main() -> kxed::Result<()> {
 | 解压前 | `inspect_zip_bytes` 默认限制解压总量 64 MiB、压缩倍率 100 倍 |
 | 导出与错误回执 | 保持 `spreadsheet.sanitize_formulas = true`。`sanitize_spreadsheet_cell` 转义文本开头的 `=`、`+`、`-`、`@` 等公式触发符 |
 
+[格式判断](../../spreadsheet/src/format.rs)把 CSV 和 TSV 归为 `TabularFormat::Csv`，把 XLSX、XLS 和 ODS 归为 `TabularFormat::Xlsx`。读 TSV 时还要给 `ImportOptions` 或 `TabularReadOptions` 设 `.with_delimiter(b'\t')`，默认分隔符仍为逗号。导出格式只有 CSV 和 XLSX。
+
 ### 导入管线、双事务与错误回执
 
 把文件字节、`TabularSchema`、`ImportOptions`、`RowMapper<T>` 和写入回调 `apply_batch` 传给 `run_import`。**自定义回调负责数据库事务和回滚**。
@@ -114,16 +114,21 @@ async fn main() -> kxed::Result<()> {
 | `AllOrNothing` | 有错行则跳过写入，否则将有效行一次传入。校验或回调报告行错误时 `rolled_back = true` | 整份凭证同时生效 |
 | `PartialCommit`（默认） | 只传校验通过的行，每批最多 `batch_size` 行，合并各批错误 | 保留正确的商品资料 |
 
-检查 `ImportReport` 的总行数、成功数、失败数、忽略列和逐行错误。用 `report.render_error_receipt(TabularFormat::Xlsx)` 或 CSV 导出错行，保留原值并加上「行号」「错误原因」。英文列名用 `ReceiptColumns::english()`。
+检查 `ImportReport` 的总行数、成功数、失败数、`rolled_back`、忽略列和逐行错误。部分提交时成功行已写入，修正后只重传错行，或按稳定的业务键去重。整批模式下 `rolled_back` 表示导入器对本次处理的判断，自定义回调需要实际实现对应的事务语义。
+
+`report.render_error_receipt(TabularFormat::Xlsx)` 或 CSV 会保留原始值并加上「行号」「错误原因」。用 `render_error_receipt_with` 和 `ReceiptColumns::english()` 可换成英文列名。
+
+**错行回执可能包含敏感原值。** `ColumnSpec::sensitive()` 只标记列，[回执生成器](../../spreadsheet/src/import/receipt.rs)不会按这个标记自动遮盖 `raw_values`。分享回执前先处理不应外发的字段并限制下载权限。公式转义不能替代脱敏。
 
 ### SeaORM 强类型导入
 
-开启对应的 `seaorm-*` 特性。`SeaOrmImporter<Entity>` 负责事务，部分提交时若批次写入失败，会回滚该批并逐行重试。
+按数据库启用 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。下例的 `order::Entity`、`order_schema`、`order_mapper` 和 `order_binder` 由业务定义。`SeaOrmImporter<Entity>` 管理事务。选择部分提交后，批次写入失败会回滚该批并逐行重试。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
 use kxed::plugins::spreadsheet::{
-    ImportMode, ImportOptions, SeaOrmImportCtx, SeaOrmImportStrategy, SeaOrmImporter,
+    AppCtxSpreadsheet, ImportMode, ImportOptions, SeaOrmImportCtx, SeaOrmImportStrategy,
+    SeaOrmImporter,
 };
 use kxed::prelude::*;
 
@@ -149,11 +154,19 @@ async fn import_orders(
 
 ### 游标流式导出与异步大表编排
 
-先调用 `classify_transfer_size(bytes, estimated_rows, &config)`。默认文件不超过 2 MiB 且不超过 1,000 行时返回 `Sync`，否则返回 `Async`。调用方负责投递任务。同步导入超限返回 413。
+先调用 `classify_transfer_size(bytes, estimated_rows, &config)`。默认只要文件超过 2 MiB 或预计超过 1000 行就返回 `Async`。行数传 `None` 时只比较字节数，实际读入后仍可能触发同步上限。该函数只给出建议，任务由应用投递。
 
-- 同步导出用 `StreamingExport::response` 和 `CursorPage<T>` 分页。CSV 分块输出，XLSX 用 `constant_memory` 模式。用 `with_leading_sheet` 或 `with_trailing_sheet` 附加静态表。记录 `ExportAuditEvent` 区分完成和中断。
-- 异步处理需启用 `object-store`。用 `AsyncSpreadsheetRunner::stage_source_file` 暂存上传文件，在 `#[task]` 中调用 `execute_import` 或 `execute_export`，分别为失败回执或导出文件签发限时链接。
-- 启用 `notify` 后，用 `notify_job_completed` 发送 `SpreadsheetJobNotification` 站内信或邮件。
+**同步导出**用 `StreamingExport::response`。分页回调返回 `CursorPage<T>`，每页用唯一、稳定的排序键生成下一个游标，最后一页返回 `next_cursor: None`。CSV 分块输出，XLSX 使用 `constant_memory` 模式。用 `with_leading_sheet` 或 `with_trailing_sheet` 追加静态工作表。响应开始后仍可能中断，要从 `ExportAuditEvent` 确认最终行数和成功状态。
+
+**后台导入和导出**需要启用 `object-store`，注册[对象存储](OBJECT-STORE.md)，在应用任务中使用 `AsyncSpreadsheetRunner`。可参考[编排器](../../spreadsheet/src/async_job/mod.rs)和[异步导出测试](../../spreadsheet/tests/seaorm/async_streaming/export.rs)。
+
+| 阶段 | 应用需要做的事 |
+| --- | --- |
+| 暂存和提交 | 导入先调用 `stage_source_file` 取得对象键。投递 `AsyncImportRequest` 或 `AsyncExportRequest`，保留稳定的 `job_id`、租户和操作者。不要直接相信请求正文传来的身份 |
+| 执行导入 | 向 `execute_import` 传入校验和写入回调，按 `SpreadsheetJobProgress` 记录处理、成功和失败行数。实际提交模式取自 `ImportOptions`，与任务中约定的 `mode` 保持一致 |
+| 执行导出 | 向 `execute_export` 传入 `ExportOptions` 和分页回调。按已授权的租户过滤每一页，显式设置格式和 `max_rows`。异步导出同样检查行数上限 |
+| 检查结果 | 导入有错行才生成 `receipt_key`，导出返回 `output_key`、行数与字节数。签名下载地址是可选值，对象已写入但 URL 为空时先核对签名能力，根据对象键重新授权下载，避免重做业务导入 |
+| 通知用户 | 开启 `notify` 并注册 [NotifyPlugin](NOTIFY.md)，用 `SpreadsheetJobNotification::import_finished` 或 `export_ready` 构造通知，再调用 `notify_job_completed`。默认发站内信，额外通道需用 `with_channel` 指定并注册 |
 
 ### 与 Fly 管理后台集成
 

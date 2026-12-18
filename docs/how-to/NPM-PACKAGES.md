@@ -1,113 +1,96 @@
 # 前端与小游戏 npm 包接入与发布
 
-本指南说明如何在独立前端工程或小游戏工程中安装 kxed 官方前端包，以及维护者如何构建、核对并发布新版本。
+已有 SolidJS 2 项目可以只接入 RPC，也可以加上主时钟、PixiJS 舞台和页面外壳。需要原生宿主时先读[客户端选择](../../clients/README.md)。
 
-## 1. 发布包清单与依赖顺序
+## 选择包
 
-kxed 在 npmjs.org 的 `@kxed` 组织下公开发布 4 个纯前端 ESM 包（零 Rust 工具链依赖），按依赖从底到顶分为四层：
+| 包 | 用途 | 除 SolidJS 外需要的依赖 |
+| --- | --- | --- |
+| [@kxed/solid](../../clients/solid/README.md) | RPC 查询、服务端渲染、平台状态、PWA、子应用与更新 | `@solidjs/web` |
+| [@kxed/game-core](../../clients/game/core/README.md) | 时钟、声音、分段加载词典、宿主桥 | `@kxed/solid` |
+| [@kxed/game-pixi](../../clients/game/pixi/README.md) | 渲染后端、视口、场景资源、动画与纹理释放 | `@kxed/solid`、`@kxed/game-core`、`pixi.js` 和 `gsap`，Spine 可选 |
+| [@kxed/game-web](../../clients/game/web/README.md) | 挂载画布、显示加载与重连状态、倒计时 | `@kxed/solid`、`@solidjs/web`，游戏核心与 Pixi 包可选 |
 
-| 顺序 | 包名 | 仓库目录 | 核心能力 | 主要对等依赖 |
-| --- | --- | --- | --- | --- |
-| 1 | `@kxed/solid` | `clients/solid` | SolidJS 2.0 跨端底座：RPC、SSR 脱水、`PlatformAdapter`、`Connection`、热更新与 `SubApp` 桥接 | `solid-js@^2.0.5`、`@solidjs/web@^2.0.5` |
-| 2 | `@kxed/game-core` | `clients/game/core` | 2D 游戏主时钟 `MasterClock`（60/90/120fps 与 `QualityTier`）及三轨 `AudioController` | `@kxed/solid`、`solid-js@^2.0.5` |
-| 3 | `@kxed/game-pixi` | `clients/game/pixi` | PixiJS 8 舞台管理、6 层场景树、视口适配、资源包缓存、对象池、`SpinePool` 与 GSAP 时间轴 | `@kxed/solid`、`@kxed/game-core`、`pixi.js@^8.0.0`、`gsap@^3.12.0`、`solid-js@^2.0.5`（`@esotericsoftware/spine-pixi-v8@^4.2.0` 可选） |
-| 4 | `@kxed/game-web` | `clients/game/web` | `<PixiStage />`、`<GameShell />`、`<CountdownBar />` 与零内联样式 `styles.css` | `@kxed/solid`、`solid-js@^2.0.5`、`@solidjs/web@^2.0.5`（`@kxed/game-core`、`@kxed/game-pixi` 可选） |
+`clients/game` 只负责管理 npm 工作区。`@kxed/capacitor` 是私有的原生桥接包。接入这四个前端包不要求编译 Rust。
 
-`clients/game` 根目录仅作为仓库内 npm workspaces 聚合容器（`private: true`），不单独发布；`clients/capacitor` 与 `@kxed/vite-plugin` 不属于纯前端小游戏最小依赖集合。
+## 安装命令
 
-## 2. 外部工程安装与使用
-
-4 个包均发布在公开 npmjs.org 源（`https://registry.npmjs.org/`），安装时无需配置私有 `.npmrc` 或访问令牌。
-
-### 安装命令
-
-安装完整小游戏前端四件套（预发布阶段请指定 `alpha` 标签或显式版本号）：
+包清单要求 Node.js 20 或更高版本。仓库发布工作流使用 Node.js 22。先确认当前工程的 Vite 与 Node.js 版本相容。只做业务页面时，安装第一行的三个包即可。
 
 ```bash
-npm install \
-  @kxed/solid@alpha \
-  @kxed/game-core@alpha \
-  @kxed/game-pixi@alpha \
-  @kxed/game-web@alpha \
-  solid-js@^2.0.5 \
-  @solidjs/web@^2.0.5 \
-  pixi.js@^8.0.0 \
-  gsap@^3.12.0
+npm install @kxed/solid@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5
+npm install @kxed/game-core@alpha @kxed/game-pixi@alpha @kxed/game-web@alpha pixi.js@^8.0.0 gsap@^3.12.0
 ```
 
-若使用 pnpm 或 bun，将 `npm install` 替换为 `pnpm add` 或 `bun add`。若项目无需 Spine 4.2 骨骼动画，不必安装 `@esotericsoftware/spine-pixi-v8`；需要时额外安装即可：
+使用 Spine 动画时另装 `@esotericsoftware/spine-pixi-v8@^4.2.0`。`alpha` 会随发布移动。需要复现构建时保留锁文件，按各包实际版本固定依赖。可用 `npm ls @kxed/solid solid-js @solidjs/web` 检查宿主与游戏是否解析到同一套运行时。
 
-```bash
-npm install @esotericsoftware/spine-pixi-v8@^4.2.0
-```
+## 最小接入示例
 
-若外部工程仅使用逻辑时钟与音频（不接入 Solid Web 壳组件），只需安装 `@kxed/solid`、`@kxed/game-core` 与 `solid-js`。
-
-### 最小接入示例
-
-应用入口引入基础样式与组件，并配置 TypeScript 的 `jsxImportSource` 为 `@solidjs/web`：
+已配置 Solid 的 Vite 工程可以把下例放入浏览器入口 `src/main.tsx`。页面需要 `<div id="app"></div>`。TypeScript 使用 `"jsx": "preserve"` 和 `"jsxImportSource": "@solidjs/web"`。Vite 配置见[应用模板](../../clients/solid/templates/solid-app/vite.config.ts)。
 
 ```tsx
 import '@kxed/solid/styles.css'
 import '@kxed/game-web/styles.css'
-import { Application } from 'pixi.js'
 import { render } from '@solidjs/web'
+import { Application, Graphics } from 'pixi.js'
 import { createPlatformAdapter } from '@kxed/solid'
-import { createAudioController, createMasterClock } from '@kxed/game-core'
+import { createMasterClock } from '@kxed/game-core'
 import { createPixiStageManager } from '@kxed/game-pixi'
-import { GameShell, PixiStage } from '@kxed/game-web'
+import { GameShell, PixiStage, type PixiStageMountFn } from '@kxed/game-web'
 
 const platform = createPlatformAdapter()
-const clock = createMasterClock({ platform })
-const audio = createAudioController({ platform })
 
-function MiniGameApp() {
-  return (
-    <GameShell platform={platform} requiredOrientation="landscape">
-      <PixiStage
-        adapter={async (_container, size) => {
-          const app = new Application()
-          const stage = createPixiStageManager({ clock, app })
-          await stage.init({ width: size.width, height: size.height })
-          clock.start()
-          return {
-            canvas: app.canvas,
-            resize: (w, h, dpr) => app.renderer.resize(w, h, dpr),
-            destroy: () => {
-              clock.stop()
-              stage.destroy()
-              audio.dispose()
-            },
-          }
-        }}
-      />
-    </GameShell>
-  )
+const mount: PixiStageMountFn = async (_container, size) => {
+  const app = new Application()
+  const clock = createMasterClock({ platform })
+  const stage = createPixiStageManager({ clock, app, devicePixelRatio: size.dpr })
+  const destroy = () => {
+    clock.stop()
+    stage.destroy()
+    clock.dispose()
+  }
+
+  try {
+    await stage.init({ width: size.width, height: size.height, background: 0x142236 })
+    const dot = new Graphics().circle(0, 0, 14).fill(0xffbd4a)
+    app.stage.addChild(dot)
+    stage.addPreRenderHook((_, elapsed) => {
+      dot.x = app.screen.width * (0.5 + 0.3 * Math.sin(elapsed))
+      dot.y = app.screen.height / 2
+    })
+    clock.start()
+    return {
+      canvas: app.canvas,
+      resize(width, height, dpr) {
+        app.renderer.resize(width, height, Math.min(dpr, stage.resolution()))
+      },
+      destroy,
+    }
+  } catch (error) {
+    destroy()
+    throw error
+  }
 }
 
-render(() => <MiniGameApp />, document.getElementById('app')!)
+const unmount = render(() => (
+  <GameShell platform={platform}>
+    <PixiStage adapter={mount} onError={console.error} />
+  </GameShell>
+), document.getElementById('app')!)
+
+export function closeGame() {
+  unmount()
+  platform.dispose()
+}
 ```
 
-### UI、动效与多语言文字原则
+在开发服务器打开页面，应看到深蓝画布和水平移动的圆点。调整窗口尺寸，圆点沿新的水平中线移动。切到后台再返回，位置不会一次跨过整段暂停时间。宿主离开游戏页面时调用 `closeGame()`。
 
-小游戏内 UI、按钮交互、场景转场动效及多语言艺术字渲染（优先 PixiJS、收敛 SolidJS DOM、禁用 HTML+CSS 游戏动画、SVG 艺术字构建期烘焙与 GPU Shader 文字管线）见专项指南 [小游戏 UI、动效与多语言文字渲染指南](GAME-UI-MOTION-TEXT.md)。
+画布没有出现时先检查容器宽高和 `onError`。在服务端渲染的应用中，把访问 `document` 和创建舞台的操作留在浏览器入口。切换语言、释放资源和管理转场见[小游戏 UI、动效与多语言文字](GAME-UI-MOTION-TEXT.md)。
 
-### TypeScript 与 Vite 要求
+## 维护者本地检查
 
-1. Node.js 20 或以上；`solid-js` 与 `@solidjs/web` 需为 `2.0.5` 及以上版本。
-2. `tsconfig.json` 中设置 `"jsx": "preserve"` 与 `"jsxImportSource": "@solidjs/web"`。
-3. Vite 工程需启用 `@solidjs/vite-plugin`（3.x），无需把 `@kxed/*` 加入 `ssr.noExternal` 或源码二次编译白名单，直接使用预编译的 ESM 产物即可。
-
-## 3. 版本策略与同步规则
-
-- 4 个前端包与主仓库 `Cargo.toml` 共享同一套 `0.0.<N>-alpha` 版本号，四包锁步同版本发布。
-- 预发布版本在 npmjs.org 上使用 `--tag alpha`（后续 beta 阶段使用 `--tag beta`），避免未稳定版本覆盖默认 `latest` 标签。
-- 跨包对等依赖声明为 `^0.0.<N>-alpha`，在 npm semver 语义下仅匹配同一预发布元组，确保 `@kxed/solid` 在宿主与游戏包之间保持单一实例。
-- 用户可见变更统一记录在根目录 [CHANGELOG.md](../../CHANGELOG.md)。
-
-## 4. 维护者本地打包验证与发布
-
-### 本地预检与打包清单核对
+在仓库根目录按依赖顺序构建。游戏工作区通过本地覆盖使用刚构建的 Solid 包。
 
 ```bash
 (cd clients/solid && npm ci && npm run build && npm run typecheck && npm test && npm pack --dry-run)
@@ -117,12 +100,13 @@ render(() => <MiniGameApp />, document.getElementById('app')!)
 (cd clients/game/web && npm pack --dry-run)
 ```
 
-核对每份 tarball 清单仅包含 `dist/`、`README.md` 与 `package.json`，不包含 `src/`、测试文件、本地 `file:` 依赖或密钥。
+检查每份 tarball 的 `dist`、`README.md` 和 `package.json`。确认入口、类型声明和样式表能从 `exports` 解析。发布依赖中不能包含 `file:`、`workspace:` 或 `link:` 引用。不要把测试、源码目录或密钥装进包。
 
-### CI 发布工作流
+## 版本与发布
 
-仓库使用 [.github/workflows/publish-npm.yml](../../.github/workflows/publish-npm.yml) 发布这 4 个包：
+[Publish NPM Packages](../../.github/workflows/publish-npm.yml) 使用各包自己的 `package.json` 判断版本。四个包的基础版本 `X.Y.Z` 必须一致，预发布后缀可以不同。例如同一基础版本下，`game-core` 可发布 `alpha.5`，`game-pixi` 可发布 `alpha.6`。升级某个包时还要核对依赖方的 `peerDependencies` 下限。
 
-1. 在仓库 Secrets 中配置具有 `@kxed` 组织写权限的 npm Granular Access Token（密钥名 `NPM_TOKEN`）。
-2. 触发方式支持两类：手动执行 `Publish NPM Packages` 工作流（可先勾选 `dry_run` 做预检，再关闭 `dry_run` 正式发布），或推送 `npm-v0.0.<N>-alpha` / `v0.0.<N>-alpha` 标签自动触发。
-3. 工作流按 `@kxed/solid` -> `@kxed/game-core` -> `@kxed/game-pixi` -> `@kxed/game-web` 顺序发布，并自动跳过 npmjs.org 上已存在的同版本号，支持中断后安全重跑。
+1. 先在工作流选择目标 `ref`，手动勾选 `dry_run`，核对构建、测试与打包清单。关闭 `dry_run` 会尝试实际发布。
+2. 自动发布匹配 `npm-v0.0.*` 或 `v0.0.*` 的推送标签。去掉可选的 `npm-` 后，标签必须与至少一个包的 `v<完整版本>` 相同。
+3. `dist_tag=auto` 根据 `@kxed/solid` 的版本为本次所有包选择标签。`alpha` 和 `beta` 使用同名标签，`rc` 使用 `next`，其余使用 `latest`。手动发布可以显式选择 `alpha`、`beta` 或 `latest`。
+4. 发布步骤需要仓库密钥 `NPM_TOKEN`。顺序为 `solid`、`game-core`、`game-pixi`、`game-web`。已经存在的同名同版本包会跳过。中断后先核对各包版本和标签，再决定是否重跑。

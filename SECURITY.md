@@ -8,13 +8,16 @@
 
 安全修复只发布到最新的 `0.0.x-alpha` 系列（当前为 `0.0.19-alpha`）。旧版请升级，项目不回移补丁。
 
-## Framework 安全边界
+## 框架与应用的职责
 
 | 要保护的对象 | 接入点 | 应用要做的事 |
 | --- | --- | --- |
 | HTTP 与 WebSocket | [SecurityPlugin](crates/plugins/docs/SECURITY.md) | 设置可信代理、域名、来源和配额 |
 | 浏览器会话 | [SessionPlugin](crates/plugins/docs/SESSION.md) | 选择存储，配置 Cookie 保护，验证表单令牌 |
 | 身份 | [AuthPlugin](crates/plugins/docs/AUTH.md) | 配置认证方式，处理吊销与重新认证 |
+| 第三方登录与令牌签发 | [外部登录](crates/plugins/docs/OAUTH.md) · [授权服务器](crates/plugins/docs/OAUTH-PROVIDER.md) | 区分客户端与签发方。核对回调地址、会话、客户端类型、授权范围和撤销路径 |
+| 页面诊断 | [调试条](crates/plugins/docs/DEBUG-BAR.md) · [请求记录](crates/plugins/docs/INSPECT.md) | 控制谁可读取记录和保留多久，限制记录内容，隔离管理端口 |
+| 宿主和跨端更新 | [客户端核心](clients/core/README.md) · [资源分发](crates/plugins/docs/DELIVERY.md) | 校验窗口来源、清单、资源签名及摘要，验证吊销和回退 |
 | 操作与记录 | [Cedar 授权](crates/plugins/docs/AUTHZ.md) | 声明策略，检查具体记录，限制查询范围 |
 
 ### 公开 Procedure 路径与多路传输门禁
@@ -41,9 +44,17 @@
 业务端口监听非回环地址前检查以下四项。
 
 1. 注册 `SecurityPlugin`。仅当无 Cookie 且网关承担全部防护时，才考虑 `server.http.allow_without_security`。仓库示例网关没有 CSRF 和 Origin 检查。
-2. 显式设置 `security.trusted_proxy.policy`。
+2. 注册安全插件后显式设置 `security.trusted_proxy.policy`。
 3. 为 `server.management.bind` 选择独立内网地址。[运维端口](deploy/README.md#运维端口)的健康检查、指标和请求详情不要求登录，不能向公网开放。
-4. 生产环境设置 `KXED_ENV=production`。release 构建即使监听回环地址也要指定环境。
+4. 生产环境显式设置 `KXED_ENV=production`。选用默认环境并隐式加载了它的覆盖层时，非回环公开监听会被拒绝。启用公开连接的 release 构建在回环地址上也有这项检查。
+
+[独立 HTTP 监听](docs/reference/HTTP.md#独立-http-监听)需要单独核对绑定地址、应用授权和请求预算。内部接口只绑定使用它的网络。管理网络中的 `/drain/tasks` 可以改变任务领取状态，禁止通过业务代理转发。
+
+### 调试数据与查看者隔离
+
+启用 [DebugBarPlugin](crates/plugins/docs/DEBUG-BAR.md) 后，检查未授权用户无法打开查询端点，两名有权用户互相查不到对方的记录。自定义检查应返回能区分查看者的标识。匿名开发模式使用共享身份，仅用于隔离的本地环境。
+
+插件不要把原始凭据、请求正文或敏感值拼进事件摘要和日志消息。调试字段的脱敏规则不能代替源头筛选。详见[会话与采集边界](docs/design/KXED-DEBUG.md)。
 
 ### 应用密钥
 
@@ -62,6 +73,12 @@
 ### Fly 账户
 
 核对[后台登录流程](crates/livecell/docs/FLY.md)的登录限流、TOTP、恢复码与会话吊销。登录和切换租户后验证会话 ID 已轮换。改密或重置 TOTP 后，检查旧会话不能继续操作。
+
+### 多站点授权与凭据撤销
+
+子站接收角色与策略后，用允许和拒绝两种身份访问同一资源，再撤销其中一方的授权并重新发起请求。查看同步状态和服务端拒绝结果。菜单是否隐藏不能证明接口已限制访问。见[清单同步](crates/plugins/docs/AUTH-SYNC.md)。
+
+本地验签只能按密钥和令牌声明判断有效性。需要即刻知道令牌是否已撤销时，按[授权服务设计](docs/concepts/OAUTH-PROVIDER.md)选择能检查服务端状态的路径，并明确缓存期限。
 
 ## Fabric 与部署边界
 

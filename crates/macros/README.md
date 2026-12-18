@@ -1,13 +1,13 @@
 # kxed-macros
 
-业务应用从 `kxed::prelude` 引入常用宏。下表按声明对象列出可用属性。
-
+常用宏从 `kxed::prelude` 引入。Fly 和预聚合的派生宏从对应插件模块导入。应用先按[能力表](../../docs/reference/CAPABILITIES.md)启用主包特性，再按下表选择声明方式。
 
 ## 宏速查总表
 
 | 宏 | 用途 | 可选参数 |
 | --- | --- | --- |
 | `#[kxed::main]` | 应用唯一启动入口，接收 `async fn main() -> kxed::Result<()>`，分发服务与 CLI 子命令 | 无参数 |
+| `#[kxed::tokio::main]`、`#[kxed::tokio::test]` | 启动 Tokio 异步函数或测试。需要框架命令分发时用 `#[kxed::main]` | 使用 Tokio 对应宏的参数，框架代填 crate 路径 |
 | `#[query(...)]` | 声明只读 Procedure 契约，经 8 步流水线暴露 `/_rpc` 与可选 `get` REST / SSE 路由 | `name`、`public`、`internal`、`get`、`status`、`role`、`permission`、`can`、`rate_limit`、`recent_auth`、`errors`、`delivery`、`dispatch`、`resident(Type, key = "..")` |
 | `#[mutation(...)]` | 声明写操作 Procedure 契约，支持绑定写路由、幂等标记与转入持久 Task | 同 `query`（`get` 换为 `post`/`put`/`patch`/`delete`），另支持 `idempotent`、`task` / `task(..)` |
 | `#[subscription(...)]` | 声明实时事件流契约，返回 `Result<Streamed<T>, AppErr>`，支持首帧快照与断线续订 | `name`、`public`、`internal`、`get`、`role`、`permission`、`can`、`rate_limit`、`errors`、`delivery`、`topic`、`emits`、`snapshot` |
@@ -22,6 +22,8 @@
 | `#[derive(Command)]` | 将结构体注册为应用二进制的 CLI 运维子命令 | 结构体 `#[command(..)]` 与字段 `#[arg(..)]`，见下文 [`#[derive(Command)]`](#derivecommand) |
 | `#[derive(Serialize, Deserialize)]` | prelude 内置 serde 派生，自动注入 `crate = "kxed::serde"`（自定义泛型边界改用 `kxed::serde::Deserialize`，见 [第一个应用](../../docs/guide/01-start.md)） | 标准 `#[serde(..)]` |
 | `#[audit]`、`#[tenant]`、`#[lock_version]` | `seaorm` feature：SeaORM 实体审计列注入、租户作用域与乐观锁（可按任意顺序叠加） | `audit`：`id`、`behavior`、`history`、`param`、`#[audit(redact)]`；`tenant`：`column`、`param`；`lock_version`：`column` |
+| `#[derive(RollupKey)]`、`RollupSlice`、`RollupMeasures` | 绑定预聚合表的键、切片条件和计算结果 | `#[rollup(entity = ...)]` 及对应列映射，见[预聚合](#预聚合的键切片与指标) |
+| `#[derive(FlyRecord)]`、`FlyForm`、`FlyResource` | 生成后台记录、提交表单的解析方法或 SeaORM 资源实现 | 见 [Fly 表单、记录与资源](#fly-表单记录与资源) |
 | `#[derive(SettingsGroup)]` | `settings` feature：为运行期设置组生成持久化元数据与 Fly 设置页表单字段定义 | 结构体与字段 `#[settings(..)]`：`name`、`label`、`label_key`、`help`、`help_key`、`skip` |
 
 此外，`kxed::tokio::main` 与 `kxed::tokio::test` 自动注入 `crate = "kxed::tokio"` 供独立程序与测试使用。未知参数或不支持的参数名（如 `identity`、`namespace`、`message`、`version`、`once`）均在编译期拦截并提示正确写法。
@@ -175,6 +177,26 @@ impl Command for ChargeOrder {
 
 - **`seaorm`**：启用 `#[audit]`、`#[tenant]`、`#[lock_version]` 三个 SeaORM 实体属性宏，展开路径优先匹配 `kxed::plugins::seaorm`，直接依赖 `kxed-plugins` 时回退到 `kxed_plugins::seaorm`。三者可在 `#[derive(DeriveEntityModel)]` 上方按任意顺序叠加。
 - **`settings`**：启用 `#[derive(SettingsGroup)]` 派生宏，展开路径优先匹配 `kxed::plugins::settings`，直接依赖 `kxed-plugins` 时回退到 `kxed_plugins::settings`，支持 `name`、`label` / `label_key`、`help` / `help_key` 与 `skip` 属性。
+
+## 预聚合的键、切片与指标
+
+开启 `rollups`，从 `kxed::plugins::rollups` 导入派生宏。[预聚合教程](../../docs/guide/30-rollups.md)使用同一张汇总表展示三种结构如何配合。
+
+| 派生宏 | 声明内容 | 修改后怎么检查 |
+| --- | --- | --- |
+| `RollupKey` | 每行汇总结果的唯一键及其实体列 | 两个不同分组不能覆盖到同一行 |
+| `RollupSlice` | 一轮计算要替换的切片条件 | 重新计算一个时间段后，其他时间段保持原值 |
+| `RollupMeasures` | 指标列与默认值 | 迟到数据触发重算时，不应把上次结果重复累加 |
+
+`#[rollup(entity = path::Entity)]` 指向目标实体。`column` 对应列枚举的变体名。唯一约束、时间边界与发布水位仍需按[存储规则](../plugins/docs/ROLLUPS.md)配置。
+
+## Fly 表单、记录与资源
+
+开启 `livecell-fly` 后从 `kxed::plugins::livecell::fly` 导入宏。先用[表单与记录教程](../../docs/guide/34-fly-records.md)区分提交字段和展示字段，再接入 [Fly](../livecell/docs/FLY.md)。
+
+- `FlyForm` 从对象提取字段。`trim` 清理字符串边界，`rename` 绑定外部名字，`default` 在缺字段时使用默认值，`skip` 忽略提交值。`from_fly_payload_errors` 保留分字段的错误，输入不是对象时使用 `_form`。
+- `FlyRecord` 从显式 `#[fly(id)]` 或名为 `id` 的字段提取主键。生成字段常量、`fly_id`、`to_fly_map`、`from_fly_record` 和 `project_cells` 等方法。反向转换依赖反序列化实现，跳过和重命名的字段也要核对往返结果。
+- `FlyResource` 用于连接 `SeaOrmStore` 的资源类型，使用 `livecell-fly-seaorm`。`#[fly(entity = path::Entity)]` 指定实体。具名字段默认为 `store`，可用 `store = 字段名` 改写。`permission` 与 `custom_access` 互斥。检查访问规则时要覆盖看不见、只读、允许更新和提交后权限变更。
 
 ## E0277 编译诊断说明
 

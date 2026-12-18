@@ -1,10 +1,19 @@
 # 真实进程测试
 
-在仓库根运行 `cargo test --locked -p kxed-smoke`，检查进程启动、信号退出、配置错误和命令退出码。该包仅用于仓库内部测试。
+在仓库根目录运行 `cargo test --locked -p kxed-smoke`，检查进程启动、信号退出、配置错误和命令退出码。该包仅用于仓库内部测试。下表中的进程用例要求 Unix，其他平台可能显示零个用例。
+
+| 要复现的问题 | 选择的测试目标 | 核对点 |
+| --- | --- | --- |
+| 启动、端口冲突、信号与插件失败 | [`--test process`](tests/process.rs) | 进程真实退出、状态码、错误输出和耗时 |
+| 多实例成员和节点故障 | [`--test cluster`](tests/cluster.rs) | 节点互见，暂停期间不响应，恢复后探针可用，重启后 PID 更新 |
+| 跨节点 WebSocket 推送 | [`--test realtime`](tests/realtime.rs) | 排除发送连接时其他连接仍能收到广播。断开指定用户后各节点连接都关闭 |
+| 命令行输出和存储变化 | [`--test cli`](tests/cli/main.rs) | 同时检查退出码、结构化输出和再次查询后的状态 |
+
+只测处理函数或局部配置时用 [`TestApp`](../kxed/src/testing/README.md)。跨进程测试不能依赖主测试进程的虚拟时钟与事件捕获。
 
 ## 进程故障注入覆盖
 
-`tests/process.rs` 将主二进制作为独立操作系统子进程启动（全部监听绑定 `127.0.0.1:0` 并通过 `AddrFile` 核对 PID 与端口），除验证 `/readyz`、`/healthz`、`/hi` 200 与 SIGTERM 零码退出外，还通过环境变量注入生命周期故障：
+`tests/process.rs` 单独启动主二进制，通过 `AddrFile` 核对 PID 和实际地址。正常启动后验证 `/readyz`、`/healthz`、`/hi` 返回 200，发送 SIGTERM 后检查正常退出。端口冲突用例会预先占用端口，检查启动失败的原因。
 
 | 环境变量 / Feature | 注入行为与断言结果 |
 | --- | --- |
@@ -31,11 +40,16 @@
 
 ## 本地运行与关联门禁
 
+按问题选一条命令。存储断连用例使用测试端口模拟故障，不需要让已有数据库停机。
+
 ```bash
-cargo test --locked -p kxed-smoke
+cargo test --locked -p kxed-smoke --test process
+cargo test --locked -p kxed-smoke --test cluster --test realtime
+cargo test --locked -p kxed-smoke --test cli cron
 cargo test --locked -p kxed-smoke --features fabric-failure
 cargo test --locked -p kxed-smoke --features task-postgres,task-mysql,task-redis --test cli storage_outage
-cargo run --locked -p kxed-smoke
 ```
+
+排查定时计划时，`cron` 用例同时比较手动执行前后的计划游标。排查集群故障时，先记录各节点的 `log_path`、地址和 PID，重启后按新地址重试。进程清理会移除临时目录，需要保存的诊断信息在用例结束前取出。
 
 零配置默认端口冒烟由 `cargo xtask default-process-smoke` 执行，带压测流量的滚动停机由 `cargo xtask shutdown-load` 执行，HTTP 吞吐基线对照见 [`benchmark/`](../../benchmark/README.md) 与 [`BENCH.md`](../../benchmark/docs/BENCH.md)。

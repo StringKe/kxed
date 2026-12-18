@@ -2,11 +2,32 @@
 
 | 要做什么 | 接口 |
 | --- | --- |
-| 读写业务数据、订阅事件 | [Procedure](PROCEDURE.md) 的 `/_rpc/ws` |
+| 读写业务数据、订阅事件 | [Procedure 的 `/_rpc/ws`](#订阅中断后如何恢复) |
 | 处理自定义文本或二进制帧 | [App::ws](#原始-ws) |
 | 转发光标位置或输入状态 | [Socket::relay](#relay-通道) |
 | 按用户或主题发消息 | [推送与广播](#推送与广播) · [在线成员](#presence-成员表) |
-| 检查心跳和断线 | [连接存活](#连接存活) · [断开用户](#断开用户) |
+| 检查压缩、心跳和断线 | [升级与压缩](#升级与压缩) · [连接存活](#连接存活) · [断开用户](#断开用户) |
+
+## 升级与压缩
+
+未设 `server.websocket.bind` 时，WebSocket 复用主 HTTP 端口。设置后，客户端改连对应的独立端口。框架仍会检查升级请求、连接总量和来源配额。连接失败时先核对 URL、代理转发的升级头和[连接槽](LIMITS.md#12-http长连接与网络传输)。
+
+HTTP 升级请求携带兼容的 `permessage-deflate` 时，响应头 `Sec-WebSocket-Extensions` 会带上 `server_no_context_takeover` 和 `client_no_context_takeover`。两端逐条消息重置压缩上下文。客户端未请求压缩、要求更小的服务端窗口，或没有兼容参数组合时，连接仍可按未压缩方式升级。
+
+服务端只尝试压缩至少 128 字节的文本或二进制消息，压缩后更短才使用压缩帧。入站解压后的消息仍受 64 KiB 限制。核对方式见[升级和收发测试](../../crates/kxed/src/protocol/ws/deflate/tests.rs)。
+
+## 订阅中断后如何恢复
+
+| 入口 | 重连后的动作 |
+| --- | --- |
+| `/_rpc/ws` 普通订阅 | 重新认证、重新订阅。需要完整状态时用查询或 `snapshot` 取回当前数据 |
+| `/_rpc/ws` 可靠主题订阅 | 持久保存最后已处理的 `seq` 和服务端返回的 `epoch`。续订时传 `resume_from` 和 `resume_epoch` |
+| `Socket::relay` | 逐个重新订阅并带 `resume: true`。成功回复的 `lagged: true` 提醒客户端重新取状态，断线期间的广播没有回放 |
+| 原始 `Ws` | 重新建立业务会话，按自己的协议恢复订阅和进度 |
+
+可靠主题订阅需要 `delivery = "reliable"`、`reliable-push` 特性和 [ReliablePushPlugin](../../crates/plugins/docs/RELIABLE-PUSH.md)。服务端先接入实时流，再读取历史，按序号去重后先交付历史消息。一次最多补发 1024 条。若历史超出保留窗口或收到 `503 topic_lagged`，先重新获取快照，再用新进度订阅。详见[流式过程](../guide/17-procedure-streams.md)和 [TypeScript 传输](../../crates/plugins/docs/RPC-TS.md)。
+
+登录态与业务权限分别复查。内置 RPC 每秒复查凭据，流式查询和订阅每 15 个身份检查周期复查角色、权限和绑定记录的授权。撤销后重新登录或更新权限再订阅，避免用同一份失效凭据反复重连。
 
 ## 原始 Ws
 
@@ -26,15 +47,14 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 }
 ```
 
-- **单帧容错与断连边界**：handler 返回 `Err` 会立即关闭整条连接（错误仅写服务端日志）；若单条格式错误的客户端消息不应断开连接，请在循环内 `match` 处理错误而非用 `?` 抛出。
-- **原生 TCP / UDP 监听**：`App::tcp("game", TcpService::new(h))` 与 `App::udp("game", UdpService::new(h))` 分别处理 `kxed::net::{Tcp, Udp}`，它们不经过 HTTP 认证管线，由业务协议自行鉴别对端身份（见 [SPEC 第 6 节](SPEC.md#6-业务-tcp-和业务-udp)）。
+处理函数返回 `Err` 会关闭整条连接，错误只写服务端日志。希望个别格式错误的消息不影响后续消息时，在读取循环内处理该错误。需要自定义二进制分帧或数据报时，另见 [TCP 与 UDP](../../crates/kxed/src/protocol/README.md)。
 
 ## relay 通道
 
 「正在输入」或白板光标这类无需落库的瞬态事件，用 `App::socket(path, Socket::new().relay::<Typing>("room.{id}"))` 交由服务端在同 topic 连接间直接转发：
 
 - **配额与格式限制**：topic 模板以 `.` 分段（不匹配返 `403 relay_not_allowed`），发送方必须已订阅该 topic，单包 `body` 上限 4 KiB（超限返 413，超频返 429，见 [SPEC 订阅帧](SPEC.md#订阅帧)）。
-- **协议帧结构**：订阅与退订发送 `{"type":"subscribe","topic":"room.7","ref":"1"}` / `{"type":"unsubscribe","topic":"room.7"}`（带 `ref` 必收一次 `reply`）；上行直转帧为 `{"kind":"<事件名>","body":{..},"topic":"room.7"}`。
+- 订阅时发送 `{"type":"subscribe","topic":"room.7","ref":"1"}`。收到 `ok: true` 后再发事件。带 `ref` 的事件会收到对应回复，便于区分未订阅、主题不允许和发送过快。完整帧示例见 [Socket 透传通道](../../crates/kxed/src/protocol/ws/socket/README.md#帧与应答)。
 
 > [!WARNING]
 > `Socket::relay` 原样透传客户端发来的 `body`，不附加服务端可信发送者标识，客户端绝不可采信载荷内自称的用户身份；需要可信身份或持久化的业务动作请写成 [Procedure](PROCEDURE.md)。
@@ -46,8 +66,8 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 | 对比维度 | `ctx.push(uid, event)`（按用户单播） | `ctx.broadcast(topic, event)`（按主题广播） |
 | --- | --- | --- |
 | 目标定位 | 查全集群 Presence 表定位 `socket.bind(uid)` 的连接 | 本机扇出 + 向每个存活远程进程各发一帧（可用 `.except(ws.connection_id())` 排除本机发送者） |
-| 返回类型 | `Result<bool, PushError>`：`Ok(true)` 已入目标节点队列，`Ok(false)` 当前不在线（非错误） | `Result<(), BroadcastError>`：本机或任一远端接纳即返 `Ok(())`，不等远端确认 |
-| 拒绝与未知错误 | `Rejected` 确定未送达（`InvalidGuard` 返 500 `push_invalid_guard`，自定 uid 冒号前须为合规小写 guard 名）；`Unconfirmed` 可能已送达，不可盲目重发 | 仅当本机无订阅者且远端全部拒收时返 `Rejected`（空房间远端满载也会触发，查在线请用 `topic_members` 或 `is_online`） |
+| 返回类型 | `Result<bool, PushError>`。`Ok(true)` 表示队列接纳，已知远端路由时不等对端确认。`Ok(false)` 表示当前不在线 | `Result<(), BroadcastError>`。本机或任一远端发送队列接纳即返 `Ok(())`，不等远端确认 |
+| 拒绝与未知错误 | `Rejected` 确定未送达。`InvalidGuard` 返 500 `push_invalid_guard`，自定 uid 冒号前须为合规小写 guard 名。`Unconfirmed` 可能已送达，不可盲目重发 | 目标全部拒收时返回 `Rejected`。单机空房间也可返回成功，查在线请用 `topic_members` 或 `is_online` |
 | 重试与副作用边界 | 数据库写入后调 `push` 遇到过载须接 `.after_side_effect()?`（见 [HTTP 返回错误](HTTP.md#返回错误)） | 切勿套用 `CallRetry` 重试整次广播，否则已收到的连接会重复收到消息 |
 
 需要客户端必达确认时请结合回执或持久 `Task`；单元测试无需建真实连接，直接用 `TestApp` 的 `assert_pushed::<E>` 与 `assert_broadcast::<E>` 断言（见 [testing 说明](../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)）。
@@ -61,21 +81,22 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 
 ## presence 成员表
 
-按是否需要跨节点实时确认，选择以下两种在线成员查询方式（节点崩溃后的成员清理收敛窗口见 [Presence 成员跟踪](../../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）：
+本机订阅连接、已登记成员和实时查询到的用户是三种不同的计数。只调 `join(topic)` 的连接可以收到广播，只有调用 `join_with(topic, &meta)` 的连接会在[成员跟踪](../../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)中登记元数据。
 
 | 方法 | 网络开销 | 返回内容与适用场景 |
 | --- | --- | --- |
 | `ctx.has_topic_subscribers_local(topic)` | O(1) 零跨进程请求 | 判断本进程是否有至少 1 条连接或 `TopicSubscription` 订阅了该 `topic`（等价于 `topic_connection_count_local(topic) > 0`），适合本机事件短路 |
-| `ctx.has_topic_presence(topic)?` | O(1) 零跨进程请求（直读本机同步副本） | 判断全集群 `topic_presence` 副本中是否有已登记观众，适合多实例下「有人看才查库发广播」短路优化 |
+| `ctx.topic_connection_count_local(topic)` | 读取本机订阅表 | 同一用户开两个连接加入时计 2，服务端订阅也占一个位置 |
+| `ctx.has_topic_presence(topic)?` | O(1) 读取本机同步副本 | 是否有已登记成员。返回 `false` 时仍可能有只订阅广播的连接 |
 | `ctx.topic_presence_count(topic)?` | O(1) 零跨进程请求（直读本机同步副本） | 返回全集群 `topic_presence` 副本中该 `topic` 的在线去重成员数，适合房间/大屏在线人数展示，避免克隆整份成员列表 |
-| `ctx.topic_presence(topic, limit)?` | 零跨进程请求（直读本机同步副本） | 返回成员列表及 `App::presence_info` 登记的扩展元数据（未登记为 `null`），适合高频读取房间在线名单 |
-| `ctx.topic_members(topic, limit).await?` | 实时并发询问各存活实例（2 秒期限） | 返回在线 `uids` 与超时未答节点数 `unreachable`，适合需要当场核实存活状态的逻辑 |
+| `ctx.topic_presence(topic, limit)?` | 读取本机同步副本 | 返回 `Ws::join_with` 登记的成员及其 JSON 元数据，超出条数时 `truncated` 为真 |
+| `ctx.topic_members(topic, limit).await?` | 并发询问各存活实例，期限 2 秒 | 取订阅连接绑定的 `uids`，不要求登记元数据。检查 `is_complete()`，结果可能截断或有节点未答 |
 
 多实例部署下，每条 WebSocket 连接始终锚定在接入它的边缘实例（`ref` 应答在本地完成，不走 Fabric）；棋牌对局、协作文档等权威房间状态请放入 [Resident](../guide/14-residents.md)，通过 `ctx.resident::<Room>(id).call(..)` 串行读写。
 
 ## Ws 的方法
 
-未设 `server.websocket.bind` 时 WebSocket 复用 HTTP 端口升级；配置后则绑定到独立监听端口。`Ws` 上下文除支持 `state`、`submit`、`emit`、`resident`、`push`、`broadcast` 外（见 [SPEC 跨能力调用](SPEC.md#121-跨能力调用一览)），提供以下连接管理方法：
+`Ws` 上下文可以调用 `state`、`submit`、`emit`、`resident`、`push` 和 `broadcast`。跨能力调用见 [SPEC](SPEC.md#121-跨能力调用一览)。管理当前连接时使用下列方法。
 
 | `Ws` 方法 | 用途与边界说明 |
 | --- | --- |

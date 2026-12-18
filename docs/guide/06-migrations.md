@@ -135,7 +135,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-运行 `cargo run`，另开终端查看迁移状态。
+在工程根目录运行 `cargo run`，等服务就绪再在同一目录另开终端查看迁移状态。启动服务会创建相对路径下的 SQLite 文件并执行已注册的迁移。单独运行迁移命令时，即使用了 `mode=rwc`，也不会在缺少文件的相对路径上新建数据库。
 
 ```bash exec
 cargo run -- migrate status
@@ -161,6 +161,17 @@ MIGRATION
 m20261015_000001_create_notes
 ```
 
+用 `status` 复核记录。版本应变回 `pending`，表示可以重新执行。
+
+```bash exec
+cargo run -- migrate status
+```
+
+```text output
+MIGRATION                      STATUS
+m20261015_000001_create_notes  pending
+```
+
 重新建表。
 
 ```bash exec
@@ -174,7 +185,17 @@ MIGRATION
 m20261015_000001_create_notes
 ```
 
-写入两条笔记。
+先读取空表，确认建表迁移没有顺带写入演示数据。
+
+```bash exec
+curl --fail --silent http://127.0.0.1:8080/notes; echo
+```
+
+```text output
+[]
+```
+
+再用 `DemoSeeder` 写入两条笔记。
 
 ```bash exec
 cargo run -- db seed --force
@@ -187,7 +208,7 @@ SEEDER
 DemoSeeder
 ```
 
-读取数据。
+回到同一个服务地址读取数据。如果仍是空数组，核对命令和服务的工作目录、环境和连接名。
 
 ```bash exec
 curl --fail --silent http://127.0.0.1:8080/notes; echo
@@ -203,7 +224,8 @@ curl --fail --silent http://127.0.0.1:8080/notes; echo
 
 - 已执行的迁移只追加新版本，避免修改 `seaql_migrations` 中已记录的迁移。
 - 多实例共用同一个 `MigrationLock` 名称，确保一次只有一个实例[执行迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移)。
-- 单独运行命令不会自动迁移。空库先执行 `cargo run -- migrate up`。
+- 单独运行命令不会自动迁移。连接已经存在的空库时先执行 `cargo run -- migrate up`。失败时保存首条数据库错误，执行 `cargo run -- migrate status` 核对已完成的版本，再确认本次语句实际改变了哪些对象。
+- 使用 TiDB 的存量表时，按 [SeaORM 手册](../../crates/plugins/docs/SEAORM.md)核对 DDL 对已有数据的影响。大表回填和结构迁移分开运行，给每批设置停止条件。
 
 ## 第二个数据库
 
@@ -223,7 +245,8 @@ cargo run -- db seed --connection analytics --force
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
-| 空库直接跑 `db seed` 提示表不存在 | 单次运维子命令不会像常驻服务那样自动执行建表迁移 | 先跑一次 `cargo run -- migrate up`，或用 `cargo run -- migrate fresh --seed --force` |
+| 命令提示 `database file ... does not exist` | 相对路径下找不到数据库文件，可能与服务的工作目录不同 | 回到服务工作目录，复核数据库地址。本章首次运行要先启动示例服务 |
+| 空库直接跑 `db seed` 提示表不存在 | 单次运维子命令不会像常驻服务那样自动执行建表迁移 | 确认库已存在后执行 `cargo run -- migrate up`，再运行初始化脚本 |
 | 第二次运行 `db seed` 返回 `409` `username_taken` | `migrate fresh` 保留了 `kxed_users` 系统表，脚本重复注册同名管理员 | 在 `Seeder` 内先调 `accounts.find_by_username("admin")` 判存后再注册 |
-| 脚本执行 `migrate down` 或 `fresh` 以退出码 `64` 失败 | 会删表或回滚数据的破坏性命令在无交互终端要求显式确认 | 在命令后加上 `--force` |
+| 脚本执行 `migrate down` 或 `fresh` 以退出码 `64` 失败 | 会删表或回滚数据的破坏性命令在无交互终端要求显式确认 | 先确认连接指向可丢弃的示例库。确认允许删除后，才给本次命令加 `--force` |
 | 找不到 `migrate` 子命令 | `Cargo.toml` 只开了数据库驱动，漏开了迁移特性 | 在 `kxed` 的 `features` 中补上 `"seaorm-migration"` |

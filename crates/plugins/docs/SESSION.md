@@ -9,13 +9,15 @@
 kxed = { version = "0.0.19-alpha", features = ["session", "session-redis", "redis"] }
 ```
 
-在应用配置文件中选择存储后端（单机开发默认 `memory`，无需额外配置；多实例切换 `backend` 即可，业务代码零改动）：
+单机默认使用内存。需要多实例共享会话时，分别配置 Redis 连接和会话后端。
 
 ```toml
-[redis]
+# config/redis.toml
 url = "redis://127.0.0.1:6379"
+```
 
-[session]
+```toml
+# config/session.toml
 backend = "redis"
 ```
 
@@ -52,7 +54,7 @@ async fn main() -> kxed::Result<()> {
 |---|---|---|
 | `memory`（默认） | 进程内有界双池 `MemorySessionStore`（自动隔离已登录与匿名容量） | `session`（开箱即用，仅限单实例） |
 | `redis` | `RedisSessionStore`，复用 `RedisPlugin` 连接池（配 `app.name`/`app.slug` 时键前缀自动用 `<slug>:session:`） | `session-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并配 `redis.url` |
-| `database` | `SqlSessionStore`，复用 `SeaOrmPlugin` 连接池并在启动期自动建表 | `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` |
+| `database` | `SqlSessionStore`，复用 `SeaOrmPlugin` 连接池并在启动期自动建表 | `session` 加 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` 之一，注册 `SeaOrmPlugin` |
 | `cookie` | 无服务端存储，AES-256-GCM 加密客户端 Cookie 会话（受 4 KiB 限制） | `session`，须配置 `app.key` 或 `session.cookie.protection.key` |
 
 若连接不归 `SeaOrmPlugin` 管理或需接入自定义存储，可分别调用 `SessionPlugin::sql(store)` 或 `SessionPlugin::backend(custom)`（此时不得在配置文件中再写 `session.backend`）。
@@ -154,28 +156,38 @@ let router = axum::Router::<()>::new().route(
 
 ### 统一应用前缀
 
-同一主域部署多个 kxed 应用时，只需配置 `[app]` 的 `name` 或 `slug`（集群内须一致），框架自动派生确定性前缀并应用于 Cookie 与默认存储命名空间：
+同一主域部署多个 kxed 应用时，只需配置 `app.toml` 的 `name` 或 `slug`（集群内须一致），框架自动派生确定性前缀并应用于 Cookie 与默认存储命名空间：
 
 - **派生规则**：显式 `app.slug` 优先（`1..=32` 字节 `[a-z0-9_]`，首尾非 `_`）。仅配 `app.name` 时：纯 ASCII 转小写 `[a-z0-9_]` 并截断至 32 字节；中英混合截断 ASCII 片段至 23 字节再拼 `_<8位blake3>`；纯非 ASCII 派生 `app_<8位blake3>`，确保非英语应用名同域不碰撞。
 - **Cookie 与 Redis 前缀**：未显式配置 `session.cookie.name` 时，自动生成 `<slug>_session`（均未配置保持 `id`）；显式配置原样保留。通用 Cookie 工具 `format_cookie_name` 与 `Cookies::scoped()` 返回的 `ScopedCookies` 会始终把 `__Host-` / `__Secure-` 保持在最前。`backend = "redis"` 时同步使用 `<slug>:session:` 与 `<slug>:session_lease:`（未配置保持 `kxed:session:`）。
 
 ### Cookie 会话后端（`session.backend = "cookie"`）
 
-无需外部 Redis 或数据库即可在多实例间共享轻量会话状态：
+轻量会话也可以保存在加密 Cookie 中。所有实例使用相同的应用密钥。示例只展示配置位置，实际密钥从环境变量或凭据文件注入。
 
 ```toml
-[app]
+# config/app.toml
 name = "Acme Shop"
 key = "<base64-encoded-64-byte-key>"
+```
 
-[session]
+```toml
+# config/session.toml
 backend = "cookie"
 ```
 
-- **启动期强校验**：强制要求 `app.key` 或 `session.cookie.protection.key` 存在；显式设置 `protection.mode = "plaintext"` 或 `"signed"` 会在[配置预检](../../../docs/reference/CONFIGURATION.md#配置预检)与启动期拒绝启动。`max_record_bytes` 默认收窄为 `2048` 字节，显式配置上限为 `2800` 字节；集群拓扑下视为共享存储，无降级告警。
-- **AEAD 加密与轮换**：复用 `kxed_core::crypto::Crypto`（AES-256-GCM），使用域隔离前缀 `kxed cookie session v1:` 并将 Cookie 名绑定至 AAD（篡改或跨 Cookie 名重放均解封失败）。密文载荷 `{ v: 1, id, exp, created, data }` 强制核验 `exp`；配置 `app.previous_keys` 或 `cookie.protection.previous_keys` 时，旧密钥解封后自动以新密钥重加密写回。
-- **4 KiB 护栏与响应语义**：编码超 `max_record_bytes`、密文超 3800 字节或完整 `Set-Cookie` 超 4096 字节时拒绝写入，返回 `SessionError::RecordTooLarge`（500 `session_record_too_large`）并累加 `kxed_session_record_reject_total{operation="write"}`。未修改的 GET 请求不发 `Set-Cookie`，5xx 响应不写回以保留 Flash。
-- **安全边界与适用场景**：无服务端即时吊销（改密或封禁后，旧 Cookie 在 `exp` 到期或密钥轮换前仍可解密）；并发写遵循 Last-Write-Wins，且不支持服务端租约锁（挂载 `session_block` 会在启动期或运行期被拒，返回 `SessionError::Unsupported` / 500 `session_unsupported`）。适合 SSR Flash、表单回显与小型无状态会话；需即时吊销的登录态请改用 `redis`/`database` 或搭配 `AuthPlugin` 服务端会话表。
+配置 `app.key` 或 `session.cookie.protection.key`。Cookie 后端要求加密模式，显式选择 `plaintext` 或 `signed` 会在[配置预检](../../../docs/reference/CONFIGURATION.md#配置预检)或启动时报错。多实例需使用相同的密钥与 Cookie 名。
+
+| 场景 | 行为 |
+| --- | --- |
+| 解密和过期 | 使用 AES-256-GCM，Cookie 名绑定到附加认证数据。解密后核对版本和 `exp`，篡改或改名后无法正常恢复 |
+| 轮换密钥 | 配置 `app.previous_keys` 或 Cookie 保护的旧密钥列表后，旧 Cookie 仍可读取，并会用当前密钥重写 |
+| 超出容量 | `max_record_bytes` 默认收紧到 2048，最多 2800。密文超过 3800 字节或完整 `Set-Cookie` 超过 4096 字节也会拒绝写入 |
+| 写入失败 | 容量超限返回 500 `session_record_too_large`，增加 `kxed_session_record_reject_total{operation="write"}`。5xx 响应不保存变更，保留之前的 Flash |
+
+Cookie 后端适合小型表单回显和短期状态。并发响应中最后写入浏览器的 Cookie 生效。服务端无法逐条撤销已经签发的 Cookie。仅切换当前密钥但保留旧密钥，旧 Cookie 仍可解密。需要即时撤销、集中统计或会话锁时，选择服务端后端。
+
+`session_block` 依赖后端租约。Cookie 后端不支持该操作，运行时会得到 `SessionError::Unsupported`，映射为 500 `session_unsupported`。可对照[Cookie 后端操作测试](../src/session/tests/cookie_backend_ops.rs)。
 
 ## Config
 
@@ -215,7 +227,7 @@ backend = "cookie"
 
 `Session` 提取器的方法返回 `#[non_exhaustive]` 的 `SessionError`，用 `?` 转为 `AppErr` 时映射如下：存储后端故障返 503 `session_unavailable`；记录超限（`SessionError::RecordTooLarge`，`kind = record_too_large`）返 500 `session_record_too_large`；后端不支持的操作（`SessionError::Unsupported`，`kind = unsupported`）返 500 `session_unsupported`；其余编解码错误返 500 `session_invalid`。
 
-- **只存摘要与防复活**：所有后端均以 Cookie ID 的 64 位十六进制 SHA-256 摘要 `SessionKey` 为主键，数据库与 Redis 中不落明文 Cookie；`save` 只更新未过期现存键，登出删除后迟到的并发保存不会复活会话（SQL 后端每次新建前顺带清理至多 64 条过期记录）。
+- 服务端后端以 Cookie ID 的 SHA-256 摘要作为 `SessionKey`。SQL 与 Redis 不存原始 Cookie ID。`save` 只更新现有且未过期的记录，登出后到达的并发保存无法重新创建已删除的会话。SQL 后端在新建前还会清理至多 64 条过期记录。
 - **超限自愈与安全轮换**：写入超过 `session.max_record_bytes` 返 500 且不下发 Cookie；读取遇到超限或损坏 JSON 时自动删除脏记录并换发新会话，避免浏览器卡死在持续报错状态。底层提供 `cycle_id_keep_old` 供认证层先建新会话、迁移成功后再删旧会话，以及只读句柄 `ctx.session_reader()?` 供 WebSocket 长连接按摘要复查会话存活性。
 
 ### 多实例集群与运维命令
@@ -237,4 +249,4 @@ backend = "cookie"
 
 ### 资源与停机
 
-`SessionPlugin` 不派生的后台孤儿线程；Redis 与 SQL 连接池的健康探针、排空与关闭分别由 `RedisPlugin` 和 `SeaOrmPlugin` 按插件拓扑逆序统一托管。需要底层 Tower Sessions 原始接口时可调用 `session.inner()`。
+`SessionPlugin` 使用对应存储插件的连接池。Redis 和 SQL 的健康探针、排空和关闭分别由 `RedisPlugin` 与 `SeaOrmPlugin` 管理，停机顺序与插件依赖顺序相反。需要按账号限制活跃设备时，另接入[设备租约](DEVICE-LEASE.md)。 需要底层 Tower Sessions 接口时，调用 `session.inner()`。

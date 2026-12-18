@@ -1,6 +1,6 @@
 # 复式账本
 
-创建两个账户，转账 `500` 后检查借贷是否平衡。
+让两个账户完成一笔 `500` 的转账，再用相同流水号重试。分别检查借贷是否平衡、收款账户有没有多记一次。
 
 ## 编写记账与平衡查询接口
 
@@ -73,11 +73,13 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-金额用 `u128` 表示，`DEBITS_MUST_NOT_EXCEED_CREDITS` 用于限制透支。
+示例在 `wallet` 组的资产编号 `1` 下创建两个账户。金额使用整数 `u128`，小数位由业务约定。若约定以美分计，`500` 表示 5 美元。资产编号本身不决定小数位。
+
+转账从账户 1 记借方，向账户 2 记贷方。账户 1 未设置余额限制，因此即使初始余额为零也能发起本次转账。账户 2 的 `DEBITS_MUST_NOT_EXCEED_CREDITS` 限制的是它自己向外支付的金额。本例只给账户 2 入账，没有测试超支拦截。
 
 ## 验证
 
-启动服务：
+默认账本保存在进程内。用新进程开始，可避免上次练习写入的流水影响结果。
 
 ```bash run
 cargo run
@@ -89,6 +91,8 @@ cargo run
 curl --fail --silent -X POST http://127.0.0.1:8080/setup
 curl --fail --silent -X POST http://127.0.0.1:8080/transfers/10/500
 curl --fail --silent http://127.0.0.1:8080/balance
+curl --fail --silent -X POST http://127.0.0.1:8080/transfers/10/500 >/dev/null
+curl --fail --silent http://127.0.0.1:8080/balance
 ```
 
 预期输出如下。
@@ -97,11 +101,25 @@ curl --fail --silent http://127.0.0.1:8080/balance
 ready
 posted 500
 balanced=true credits=500
+balanced=true credits=500
 ```
+
+两次查账各看两个值。`balanced=true` 表示同一资产下，已入账的借贷总额相等，在途借贷总额也相等。即使把一笔平衡的转账重复记两次，两边仍可能相等。因此还要检查账户 2 的 `credits_posted` 仍为 `500`。这是累计贷方入账额，不能直接当作可用余额。
+
+第四条命令把响应体重定向到了 `/dev/null`。去掉重定向再调用一次，可以看到示例如何处理重复请求。它只为新入账返回 `posted`，其他结果都打印成 `rejected`，HTTP 状态仍可能是成功。
+
+| 请求 | 示例响应 | 业务上如何处理 |
+| --- | --- | --- |
+| 相同流水号 `10`、相同金额 `500` | `rejected Exists` | 原交易已存在，按幂等命中处理，保留原流水号 |
+| 相同流水号 `10`、改为金额 `600` | `rejected ExistsWithDifferentPayload` | 请求与原记录冲突，核对原单，不能自动改号重发 |
+
+用第二种请求测试冲突后，再查询 `/balance`，贷方累计仍应是 `500`。换成没用过的流水号会创建新交易，不能用来重试一笔结果未明的转账。见[引擎的重复请求测试](../../crates/ledger/src/core/tests/invariants.rs)。
 
 ## 存储后端、多实例约束与局内子账本
 
-单机可用 `wal` 持久化。多实例使用共享 SQL 或[共识账本](../../examples/consensus-ledger/README.md)。局内结算与存储配置见[账本参考](../../crates/ledger/docs/LEDGER.md)。
+单机跨重启保留流水时，在 `ledger.toml` 设置 `backend = "wal"` 并为 `wal_dir` 准备可持久化的目录。重启后复用相同目录，先查账户累计入账，再重试原流水号。多实例使用共享 SQL 或[共识账本](../../examples/consensus-ledger/README.md)。局内结算与存储配置见[账本参考](../../crates/ledger/docs/LEDGER.md)。
+
+示例公开了开户和转账接口。正式接入前应限制账户创建权限，按登录身份和业务单据判断谁能转账。开户和转账的批量调用都要逐条处理返回结果。本例的 `/setup` 没有逐条检查开户结果，不能仅凭 `ready` 判断所有账户都已创建。
 
 ## 常见排错
 
@@ -109,6 +127,6 @@ balanced=true credits=500
 | --- | --- | --- |
 | 多实例启动被拒并提示 `ledger` 为本地后端 | 集群模式下 `ledger.backend` 仍为 `"memory"` 或本地 `"wal"` | 开启 `ledger-sql` 切至共享 SQL 数据库；无外部数据库时改用 `ConsensusPlugin` 复制账本 |
 | 转账返回 `rejected` 且提示余额或账户错误 | 账户设置了 `DEBITS_MUST_NOT_EXCEED_CREDITS` 导致超支，或两账户所属 `ledger` 币种编号不一致 | 核对双方账户币种编号与可用余额，避免透支受保护账户 |
-| 重复提交相同 `tx_id` 未重复入账 | 账本按转账 ID 去重，防止网络重试导致双花 | 属于幂等保护；每笔新业务转账分配全局唯一 `u128` 流水号 |
+| 直接请求 `/balance` 失败 | 示例假定账户 2 已存在，查不到时 `expect` 会触发 panic | 先执行 `/setup`。实际接口应显式处理账户不存在的情况 |
 
 继续阅读 [复式账本插件参考](../../crates/ledger/docs/LEDGER.md)、[共识与复制状态机](28-consensus.md)。

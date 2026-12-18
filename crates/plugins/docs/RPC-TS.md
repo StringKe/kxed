@@ -1,6 +1,6 @@
 # 生成 TypeScript 客户端
 
-在 Rust 项目里运行 `rpc ts`，生成的 `kxed-rpc.ts` 零第三方依赖、体积紧凑。使用 Vite 时也能[随开发服务器同步](VITE.md)。
+用 `rpc describe` 导出服务端的过程描述，再用 `rpc ts` 生成 `kxed-rpc.ts`。客户端默认无需第三方运行时。使用 Vite 时也能[随开发服务器同步](VITE.md)。已有客户端可直接查[传输层选型](#传输层选型与混合路由)和[订阅超时与重连](#websocket-订阅超时与重连)。
 
 ## 生成并校验
 
@@ -26,7 +26,7 @@ cargo run -- rpc ts --check server.json web/src/kxed-rpc.ts
 
 ### 多端目标与本地描述合并
 
-`--target` 支持 `web`、`tauri`、`capacitor`、`webview`、`nsh`（保留 `desktop` 作为 `tauri` 的向后兼容别名）。除 `web` 外，其余目标均可可选传入第二份端侧本地描述 `local.json` 并默认绑定对应传输工厂：
+`--target` 支持 `web`、`tauri`、`capacitor`、`webview` 和 `nsh`。`desktop` 是 `tauri` 的兼容别名。除 `web` 外，各目标都可以再传一份端侧描述 `local.json`。生成的客户端默认使用对应目标的传输工厂。
 
 ```bash
 cargo run -- rpc describe | cargo run -- rpc ts - -
@@ -69,7 +69,7 @@ for await (const change of rpc.orders.feed({ id: 7 }, { signal: abort.signal }))
 | 传输方式 | 使用场景 |
 | --- | --- |
 | `fetchTransport(baseUrl, opts)` | 浏览器 HTTP 与 SSE。向 `/_rpc/{name}` 发送 POST，传 `token` 时用 Bearer，否则沿用同源 Cookie |
-| `wsTransport(wsUrl, opts)` | 多个调用共用 `/_rpc/ws` 连接，按 `corr` 多路复用并支持可靠订阅续传、可选握手超时（`connectTimeoutMs`）、单流首帧超时（`streamFirstFrameTimeoutMs`）、单次订阅首条数据总预算（`streamFirstItemBudgetMs` / `CallOptions.firstItemBudgetMs`）、无 `seq` 流显式策略（`unsequencedStream` / `CallOptions.unsequenced`）、订阅重连状态回调（`onSubscriptionState`）与 `dispose()` 零幽灵发送 |
+| `wsTransport(wsUrl, opts)` | 多个调用共用 `/_rpc/ws` 连接，按 `corr` 区分。支持[超时、续传与逐流取消](#websocket-订阅超时与重连) |
 | `autoTransport(ws, http)` | 首次 WS 握手失败时回落 HTTP；WS 一旦连通，后续固定使用它 |
 | `ssrTransport(opts?)` | Web SSR 期间对接 `__kxed_ssr_call(name, inputJson, metaJson)` 并读写规范键脱水缓存，水合期命中 `__KXED_DATA__.calls` 后回落 `fallback` |
 | `tauriTransport(core?)` | Tauri 2 通过 `invoke("kxed_rpc")` 调用，支持 `kxed_rpc_cancel` 与每 32 帧 `kxed_rpc_ack` 背压 |
@@ -98,9 +98,66 @@ await transport.verifyPlacement({
 const rpc = createRpc({ transport })
 ```
 
+## WebSocket 订阅超时与重连
+
+页面共用连接时，给单条订阅传 `AbortSignal`。只有准备关闭整个传输对象时才调用 `dispose()`。握手、首帧与第一条业务数据各有独立计时器，未配置或非正值不启动相应计时器。
+
+| 选项 | 从何时开始 | 超时结果 |
+| --- | --- | --- |
+| `connectTimeoutMs` | 创建 WebSocket 时 | 结束挂起的共享握手，报告 `rpc_ws_connect_timeout`。首次连接失败时 `autoTransport` 可回落到 HTTP |
+| `streamFirstFrameTimeoutMs` | 发出该流的请求后 | 只取消未收到首帧的流，报告 `rpc_ws_first_frame_timeout` |
+| `streamFirstItemBudgetMs` | 每次订阅尝试开始时，包含握手 | 第一条 `item` 超时报告 `rpc_ws_first_item_timeout`。握手仍可服务其他调用 |
+
+例如握手用时 700 毫秒、发送后 400 毫秒才收到首条数据。即使两段分别满足 800 毫秒和 500 毫秒的限制，1000 毫秒的首条数据总预算仍会超时。单次调用可通过 `firstItemBudgetMs` 覆盖默认预算。
+
+```ts
+import { createRpc, wsTransport } from './kxed-rpc'
+
+const transport = wsTransport('wss://api.example.com/_rpc/ws', {
+  connectTimeoutMs: 800,
+  streamFirstFrameTimeoutMs: 500,
+  streamFirstItemBudgetMs: 1000,
+  onSubscriptionState({ name, state, attempt, lastSeq }) {
+    console.info(name, state, attempt, lastSeq)
+  },
+})
+const rpc = createRpc({ transport })
+const abort = new AbortController()
+const feed = rpc.orders.feed({ id: 7 }, {
+  signal: abort.signal,
+  firstItemBudgetMs: 1500,
+  unsequenced: {
+    onDone: 'complete',
+    onTimeout: 'error',
+    onRecoverableError: 'resubscribe',
+    maxResubscribeAttempts: 3,
+    resubscribeDelayMs: 500,
+  },
+})
+for await (const change of feed) apply(change)
+```
+
+`onSubscriptionState` 依次报告订阅中 `subscribing`、收到数据 `active`、重连中 `reconnecting` 和关闭 `closed`。首次订阅的 `attempt` 是 0。共享连接关闭由 `onClose` 通知，可通过 `disposed` 区分主动释放。
+
+### 没有序号的流如何恢复
+
+已经收到 `seq` 的订阅在 `rpc_disconnected` 后使用最后一个序号作为 `resume_from`。没有序号时，重新订阅可能收到重复数据或错过断线期间的变化。需要连续记录时，应使用服务端支持补发的可靠订阅。
+
+对无序号流，`wsTransport` 的 `unsequencedStream` 提供默认策略，单次调用用 `unsequenced` 逐项覆盖。
+
+| 情况 | 可选策略 |
+| --- | --- |
+| 等待首帧或第一条数据超时 | `onTimeout` 默认 `error`。允许空结果时可设为 `complete` |
+| 收到 `done` | `onDone` 默认 `complete`。设为 `error` 抛出 `rpc_ws_stream_closed`，设为 `resubscribe` 重新订阅 |
+| 断线、握手超时或其他可恢复错误 | `onRecoverableError` 设为 `error` 停止自动重连，设为 `resubscribe` 按策略重订。省略时保留外层原有重连逻辑 |
+
+`isRecoverableError` 可调整错误判定。`maxResubscribeAttempts` 需要正数才有限制，`resubscribeDelayMs` 可传毫秒数或按次数计算的函数。主动取消、终局关闭和释放连接都会停止重订。调用 `dispose()` 后，在途调用结束，新调用返回「rpc_disposed」，需要重新创建传输对象。
+
+可对照[握手和首帧测试](../assets/rpc-ts/client/tests/ws_timeouts.test.ts)与[首条数据预算测试](../assets/rpc-ts/client/tests/ws_budget.test.ts)核对多订阅并存、断线恢复及关闭后的行为。
+
 ## 类型映射、错误与版本保护
 
-- 查询流和订阅遇到 `rpc_disconnected` 时退避重连。声明 `delivery = "reliable"` 的 WebSocket 订阅使用最后一个 `seq` 作为 `resume_from` 请求补发。
+- 未覆盖重连策略时，查询流和订阅遇到 `rpc_disconnected` 会退避重连。可靠订阅需在服务端声明 `delivery = "reliable"`。
 - 变更流断线后直接抛错；断网状态下调用归属 `remote` 的过程由 `hybridTransport` / 原生传输立即抛出 `503 unavailable`（`details.reason === "offline"`），禁止隐式队列重放。
 - 用 `isRpcError(e, code?)` 判断错误。`RpcError` 提供 `status`、`code`、`fields`、`violations`、`details` 与 `failure`。
 - 收到 `426 rpc_upgrade_required` 时，客户端发送的 `X-Kxed-Api` 低于 `rpc.min_api_version`，触发 `onUpgradeRequired` 回调引导更新。

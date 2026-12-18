@@ -14,7 +14,7 @@ kxed = { version = "0.0.19-alpha", features = ["openapi"] }
 2. 配置文档路径。需要交互式参考页时设置 `docs_path`。
 
 ```toml
-[openapi]
+# config/openapi.toml
 title = "Orders API"
 version = "1.0.0"
 path = "/openapi.json"
@@ -36,8 +36,8 @@ pub struct Note {
 
 /// 按主键查询单条笔记。
 #[query(name = "notes.get", public, get = "/api/notes/{id}")]
-pub async fn get_note(_ctx: &AppCtx, Id(id): Id<u64>) -> Result<Note, AppErr> {
-    Ok(Note { id, title: "hello".into() })
+pub async fn get_note(_ctx: &AppCtx, input: Id<u64>) -> Result<Note, AppErr> {
+    Ok(Note { id: input.0, title: "hello".into() })
 }
 
 #[kxed::main]
@@ -106,6 +106,14 @@ App::new()
 | `openapi.version` | `1.0.0` | 非空的 `info.version` |
 
 两条路径必须不同。以 `/` 开头，末尾不能有 `/`。只允许 ASCII 字母、数字、斜杠、点、下划线、波浪号和连字符。避免使用 `/healthz`、`/readyz` 等保留路径。
+
+在 `openapi.toml` 中还可指定 `lang` 和 `favicon`。未指定语言时参考页的 HTML 语言为 `en`。图标地址以 `.svg` 结尾时，输出 `image/svg+xml` 类型。默认页面标题为 `API Reference`，自定义标题会附加「· API Reference」。
+
+### 接口 JSON 能打开，参考页却是空白
+
+检查 `docs_path` 下的 `init.js` 和带版本参数的 `scalar.js`。两份资源由应用同源提供，页面不需要在运行时访问脚本 CDN。部署在路径前缀下时，确保反向代理把文档 JSON、参考页与两个脚本都转发到同一应用。
+
+初始化脚本关闭 Scalar 的默认字体和遥测。升级嵌入脚本后要一起更新版本参数，否则浏览器可能仍使用旧的长缓存文件。见[浏览器资源与校验值](../assets/openapi/vendor/README.md)和[页面集成测试](../tests/openapi/integration/http.rs)。
 
 ## 规范校验（Lint）
 

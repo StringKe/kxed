@@ -1,15 +1,16 @@
-# 配置阅读入口
+# 配置变更从哪里查
 
-以下路径均相对于仓库根目录。来源、覆盖优先级、键名、默认值和错误语义以 `docs/reference/CONFIGURATION.md` 为准。
+用[配置参考](../../docs/reference/CONFIGURATION.md)核对完整键名、默认值、来源和错误。改动前查对应的 `ConfigSection` 与加载实现，改完按同一份配置分别验证预检和启动。
 
-| 修改范围 | 相关合同 |
+| 修改范围 | 要读的实现与手册 |
 | --- | --- |
-| ConfigLoader、ConfigRepository、ConfigSection | `docs/reference/CONFIGURATION.md`、`crates/core/docs/PLUGIN.md` |
-| Task 数据源与恢复参数 | `crates/runtime/docs/STORAGE.md` |
-| Plugin 特有配置 | 对应 `plugins/<name>/README.md` |
-| 多实例 bind、advertise、seed 与 preset | `deploy/README.md` 和具体部署 README |
-| secret、可信代理与 PSK | `SECURITY.md` |
+| 配置加载、环境选择与文件凭据 | [加载器](../../crates/core/src/config/loader.rs)、[来源与优先级](../../docs/reference/CONFIGURATION.md#来源与优先级)、[文件凭据](../../crates/core/src/config/secret_files.rs) |
+| 配置段、类型与插件预检 | [插件扩展](../../crates/core/docs/PLUGIN.md)、[官方插件目录](../../crates/plugins/docs/README.md) |
+| 监听、角色、独立端口与请求大小 | [角色与监听](../../docs/reference/CONFIGURATION.md#进程角色与监听)、[独立端口示例](../../docs/guide/32-jsonrpc-listener.md) |
+| 任务数据源与故障恢复 | [存储协议](../../crates/runtime/docs/STORAGE.md)、[任务排空](../../docs/how-to/OPERATIONS.md#任务排空与恢复) |
+| 多实例 bind、advertise、seeds 和部署预设 | [扩容](../../docs/how-to/SCALING.md)、[部署](../../deploy/README.md)及相应环境的说明 |
+| 凭据、可信代理与预共享密钥 | [安全边界](../../SECURITY.md)、[加密配置](../../docs/reference/CONFIGURATION.md#加密配置文件) |
 
-一个 namespace 只有一个完整 schema owner，不建立平行环境变量入口。新增 typed 配置覆盖 source precedence、非法值、错误脱敏和 fail-closed。未认领的顶层 namespace 与已认领 section 内的 unknown field 是不同合同；带内部标签的枚举需要显式保证未知字段拒绝。
+一个配置命名空间只由一份完整结构定义，避免新增平行的环境变量入口。相对配置目录的文件路径已经提供段名前缀。写示例时明确给出文件位置，核对文件、环境变量和程序读取的键一致。
 
-修改默认值或校验范围时，同时更新配置参考、受影响的部署示例和相关行为测试。此 reference 不复制配置表。
+验证来源优先级、非法值拒绝、报错脱敏与安全默认值。未认领顶层段和已认领段中的未知字段分别检查。带内部标签的枚举要显式保证未知字段被拒绝。默认值或校验范围变化时，同步配置参考、受影响部署示例和行为测试。

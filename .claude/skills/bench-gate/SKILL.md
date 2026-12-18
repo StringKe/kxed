@@ -12,8 +12,10 @@ description: "运行 release 性能与 N>=10 多进程门禁，按 benchmark/doc
 
 ## 资产边界
 
-`benchmark/` 直接链接当前产品代码，属于根 workspace 并使用根 `Cargo.lock`。它不保存替代 runtime、传输原型或第二份 lockfile。N=1 与 N>1 使用同一应用源码和 API。bin 入口与用途见 `benchmark/README.md` 的入口表；Resident 多进程 harness 覆盖 R0-R12（3 个真实 `kxed-resident-node` 进程，R10 与 R11 只在 docker 或 ssh 放置的 netfilter 下运行，见 `benchmark/docs/BENCH.md` 第 3.5 节）；真实应用进程上的故障场景判据见 `docs/maintainers/RELIABILITY.md`。
+`benchmark/` 直接链接当前产品代码，使用根工作区与 `Cargo.lock`，不另建替代运行时、传输原型或锁文件。N=1 与多实例使用相同的应用源码和 API。二进制入口见[运行命令](../../../benchmark/README.md#运行)。
 
-## Done means
+[Resident 多进程验收](../../../benchmark/docs/BENCH.md#35-resident-多进程门禁)覆盖 R0 至 R15。常规测试启动三个 `kxed-resident-node` 进程。R10 与 R11 需要启用网络隔离的 Docker 或 SSH 放置环境。R12 至 R14 分别验证滚动重启、连续崩溃和自排空。R15 另需虚拟机暂停环境。真实应用进程的判据见[故障与恢复](../../../docs/maintainers/RELIABILITY.md)。
+
+## 完成条件
 
 `benchmark/docs/BENCH.md` 第 5 节清单中与本次改动相关的 binary 均运行完成，持久 Task 的 PostgreSQL、MySQL、Redis 与 Valkey 结果分别记录。输出逐项对照 `benchmark/docs/BENCH.md` 的阈值，汇报与原始输出一致，不向规范追加执行流水账。

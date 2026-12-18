@@ -2,6 +2,12 @@
 
 本地回归先跑 `cargo xtask perf-smoke`。吞吐量和扩容测试要记录主机、构建和存储配置，再按[验收标准](docs/BENCH.md)判定。多机运行见 [AWS 脚本](aws/README.md)。
 
+## 先选要回答的问题
+
+- 查某次改动会不会让同机请求变慢，先跑下表的 `perf-smoke`。查看失败指标对应的负载和对照值。
+- 查某条路径能否承受目标流量，按[运行命令](#运行)选对应二进制。分别记录预热、稳态、过载和恢复阶段，保留拒绝数和尾延迟。
+- 已有两次运行的 JSON 文件时，直接[比较基线](#基线记录与比较)。有原始多机日志时用[离线汇总脚本](aws/README.md)重建表格，无需连接云主机。
+
 ## 本机最短路径
 
 | 场景 | 执行命令 | 说明 |
@@ -141,7 +147,7 @@ KXED_BENCH_DOCKER_IMAGE=kxed-perf-image:local cargo xtask perf-smoke --icount --
 
 ## 基线记录与比较
 
-支持在运行期写出或比对 JSON 基线，也支持离线对比两份历史基线（格式见 [BENCH 第 5.1 节](docs/BENCH.md#51-基线记录与比较)）：
+先用相同的二进制入口、参数和机器记录基线，再切换到待测版本重新构建。第一条命令会写入指定文件。第二条读取该文件与新结果比较。若已经分别保存两份报告，只运行第三条，基线文件放在前面。
 
 ```bash
 KXED_BENCH_RECORD=/tmp/kxed-gates-baseline.json ./target/release/kxed-gates --single-process
@@ -155,6 +161,8 @@ cargo xtask bench-compare old.json new.json --tolerance 0.10
 | `KXED_BENCH_BASELINE` | 读取指定基线文件，回退超出容差时判 `FAIL` |
 | `KXED_BENCH_BASELINE_TOLERANCE` | 允许回退容差，默认 `0.10`（有效范围 `0.01..=0.50`） |
 | `KXED_BENCH_REVISION` | 覆盖写入基线 JSON 的 commit 标识 |
+
+[比较器](src/baseline/mod.rs)会拒绝工具名或测量范围不同的两份报告。越高越好的指标比较下界，越低越好的指标比较上界，正好落在容差边界可以通过。主机不同只判断标有 `host_independent` 的指标。缺测项只供参考，复测子集时另列出未覆盖的负载。详见[判定示例](docs/BENCH.md#51-基线记录与比较)。
 
 ## 编排与诊断
 

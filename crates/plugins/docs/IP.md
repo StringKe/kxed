@@ -4,15 +4,18 @@
 
 ## 快速接入
 
+`client-meta-ip` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
+
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["client-meta-ip", "security"] }
+kxed = { path = "../kxed/crates/kxed", features = ["client-meta-ip", "security"] }
 ```
 
-在应用配置文件中指定本地 `.mmdb` 库文件路径：
+在 `config` 目录的 `client_meta.toml` 中指定本地 `.mmdb` 文件路径。
 
 ```toml
-[client_meta.ip]
+# config/client_meta.toml
+[ip]
 database = "data/GeoLite2-City.mmdb"
 ```
 
@@ -98,6 +101,19 @@ fn routes() -> Router {
 
 - **方法与提取器差异**：`ctx.ip_info(ip)?` 在内网或未收录网段返回 `Ok(None)`（IPv4-mapped IPv6 自动按内嵌 IPv4 查询，记录损坏返 500 `ip_lookup_failed`）；handler 参数 `IpInfo` 自动读取 `ClientIp`（配合 `SecurityPlugin` 还原代理后真实客户端 IP），未收录时返回全 `None` 的 `IpInfo`，需区分是否收录时提取 `Option<IpInfo>`。
 - **国家门禁 `require_country(&["IN", "SG"])`**：忽略大小写比对两位 ASCII 国家码，不在白名单内或查不到国家统一返回 403 `ip_country_denied`。
+
+### 可信 CDN 已经提供国家与 ASN
+
+`IpInfo` 提取器和 `ctx.ip_info(ip)` 按客户端地址查询本地数据库。仅在入口只接受受信任反向代理的流量，并由代理覆盖客户端同名请求头时，再显式调用 `ctx.ip_info_with_edge_headers(&headers, Some(ip))`。该方法不会自行验证请求头来源。
+
+| 来源 | 国家 | 地区 | 自治系统 |
+| --- | --- | --- | --- |
+| Cloudflare | `CF-IPCountry` | 优先 `CF-Region-Code`，其次 `CF-Region` | `CF-ASN` |
+| CloudFront | `CloudFront-Viewer-Country` | `CloudFront-Viewer-Country-Region` | `CloudFront-Viewer-ASN` |
+
+`parse_edge_geo_headers` 返回地理字段和 `EdgeGeoOrigin`。只要有一个有效的 Cloudflare 字段就采用该组。没有时才看 CloudFront。占位国家码 `XX` 和 `T1` 不算有效国家。
+
+`resolve_ip_info_with_edge_headers(&headers, db, ip)` 可以从 MMDB 补全缺失字段。已有字段保持不变。缺少数据库或 IP 时，只返回请求头中有效的内容。两边都没有记录则返回 `None`。可对照[解析与合并用例](../src/client_meta/ip/edge_headers.rs)。
 
 ### 自动更新地址库
 

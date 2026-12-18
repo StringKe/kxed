@@ -62,6 +62,12 @@ docker exec my-app curl --retry 10 --retry-connrefused --retry-delay 1 \
 
 在 kxed 仓库用 `cargo xtask release --only deploy-template` 验证两种安全配置。构建缓存见 [Rust 容器构建](https://docs.docker.com/guides/rust/)和 [Docker 缓存](https://docs.docker.com/build/cache/optimize/)。
 
+### 用同一个镜像拆分进程
+
+对于同时包含 HTTP 与 Task 的应用，可以在部署清单中给不同实例传入 `KXED__SERVER__ROLE=web` 和 `KXED__SERVER__ROLE=worker`。先核对[角色与能力开关](README.md#角色与实际监听)，再为每种实例分别运行 `config check`。任务执行与调度均关闭时，还要核对 Resident 承载配置。
+
+构建阶段的预检看不到部署时挂载的文件。最终验收应在容器内确认 `KXED_ENV`、配置目录和运行用户，再从对应地址访问一个业务入口。对只有任务的 worker，提交一条可识别的测试任务，核对领取节点、最终状态和业务结果。
+
 ## 同源托管 Vite SPA 产物
 
 启用 `static-files`，保持 Vite 的 `base = "/"`。取消 [Dockerfile](template/Dockerfile) 中 Node 构建阶段的注释。

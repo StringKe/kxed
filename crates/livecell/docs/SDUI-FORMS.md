@@ -1,6 +1,15 @@
 # SDUI 表单与动作
 
-[组件索引](SDUI.md) · [字段事件](#字段事件) · [校验与提交](#校验与提交面) · [本地联动](#本地联动-visible_when) · [绑定 Procedure](#绑定-procedure-的表单)
+[组件索引](SDUI.md) · [字段事件](#字段事件) · [校验与提交](#校验与提交面) · [本地显隐](#本地联动-visible_when) · [本地回填](#用-formeffect-回填和清空字段) · [服务端联动](#服务端字段变化回调) · [确认弹窗](#确认弹窗) · [绑定 Procedure](#绑定-procedure-的表单)
+
+| 想做什么 | 选用的入口 |
+| --- | --- |
+| 切换时立即显示另一项 | 同页字段用 `visible_when`、`hidden_when`。服务端整组条件用 `Section::visible`，上游字段用 `.live()` |
+| 切换站点后按已知映射填入默认值 | `FormEffect::watch` 监听单个源字段，`map_field` 回填一个字段，`fill_fields` 回填多个字段 |
+| 清空依赖字段，重新查询 | `FormState::handle_event` 处理字段变化，`is_changed()` 为真时才重算 |
+| 弹窗改记录 | `Modal::fill_from_record` 预填，`FormState::scoped(modal_scope(key))` 隔离同名字段 |
+| 绑定选项、日期与集合 | 见[选择器](SDUI-FIELDS.md#选择器字段)、[日期](SDUI-FIELDS.md#日期字段)与[多行互斥](SDUI-FIELDS.md#为重复条目限制选项) |
+| 提交时拒绝无权或不合法的数据 | 服务端依次检查访问权限、校验可提交字段、生成写入对象。业务服务复核租户和记录范围 |
 
 ## Schema 与求值
 
@@ -131,7 +140,8 @@ impl LiveComponent for Removal {
 
 - **默认标题** `requires_confirmation()` 纯确认框默认取「执行这个操作？」（文案键 `sdui-modal-heading`）。带 `schema`（`modal_schema` 或 `Modal::schema`）的表单弹窗默认取触发按钮文字。显式指定 `modal_heading` 或 `Modal::make` 标题时以指定值为准。
 - **字段隔离** Modal 内的表单字段写入 `$modal:<action key>` 命名空间，同名字段互不串值，服务端通过 `modal_field(key, field)` 读取。
-- **懒渲染** 关着的弹窗只渲染开合隐藏 input 与遮罩外壳，不挂载面板与表单。打开时把 `$ui:modal:<action key>` 记为 `true`，经该 input 立即回传；store 以 `$ui:` 开头的界面状态只落地并整页重绘，不作为字段更新交给组件 `event`，组件跳过重绘也取得到面板。服务端只给记为打开的 key 渲染面板，表格里因此只有被点的那一行带面板，面板随 morph 挂进 `body > [data-kxed-portal]`。取回前遮罩已拦截点击，中间显示加载圈，Esc 与遮罩照常关闭；回传失败时遮罩与加载圈保留，可关闭，重挂时按回传的 store 重新渲染面板。关闭写回 `false`，下一次重绘卸下面板。开合随重挂回传，重挂后弹窗照原样打开，未提交输入照常恢复。`slide_over()` 形态仍预渲染。
+- **打开** 关闭的确认弹窗只渲染开合状态的隐藏输入和遮罩外壳。点击后写入 `$ui:modal:<action key> = true` 并立即回传。`$ui:` 只更新界面状态并触发整页重绘，不交给组件 `event`。表格只挂载被点那一行的面板和表单，位置在 `body > [data-kxed-portal]`。`slide_over()` 仍预渲染。
+- **等待和恢复** 加载时遮罩阻止重复点击，显示加载圈。回传失败时仍可按 Esc 或点遮罩关闭。重挂时按回传的状态恢复弹窗与允许恢复的未提交输入。关闭写回 `false`，下次重绘卸载面板。
 - **无障碍与焦点** 面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角关闭按钮与首尾焦点陷阱。按 Escape、点取消、关闭或遮罩后焦点归还触发按钮。
 - **记录预填与提交错误处理** `Modal::fill_from_record()` 打开普通弹窗或 `slide_over()` 时，尚未在 `$modal:<key>` store 中改写的字段自动回落到当前记录值（用户已修改字段以 store 为准）。服务端提交时同样以记录快照垫底未改字段并按弹窗 `Schema` 脱水（非 schema 字段不进提交面）；校验失败或服务端返回 `field_errors` 时写入 `modal_field(key, field)`，弹窗级错误写入 `modal_scope(key)`（渲染 `.kxed-modal-error`），弹窗保持打开并保留用户输入。
 - **关闭时机** 开合由 runtime 的 `kxedDisclosure` 管理，仅当收到目标匹配的 `message.completed` 钩子（同时派发 `kxed:message.completed` 窗口事件）且校验通过时才关闭弹窗，报错或校验失败时保持打开。第三方也可通过钩子、指令与 `view!` 自行实现浮层。
@@ -242,7 +252,7 @@ field_builders!(Rating);
 
 ## 字段事件
 
-`LiveBinding` 控制向服务端同步的时机。`on(DomEvent, EventAction)` 可绑定键盘或焦点事件。
+`LiveBinding` 控制浏览器何时向服务端同步字段值。同一字段可以同时监听获得焦点、失去焦点和按下回车。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -258,9 +268,7 @@ fn fields() {
     TextInput::make("title").live_with(LiveBinding::new().on_blur());
     TextInput::make("code").live_with(LiveBinding::new().on_enter());
     TextInput::make("lookup")
-        .on(DomEvent::Focus, EventAction::new("opened"))
-        .on(DomEvent::Blur, EventAction::new("validate").value())
-        .on(DomEvent::KeyDown, EventAction::new("search").key("Enter").value().prevent_default());
+        .live_with(LiveBinding::new().on_focus().on_blur().on_enter());
     TextInput::make("email")
         .label(|ctx: &ClosureCtx<'_>| format!("Email ({})", ctx.name()))
         .placeholder(|ctx: &ClosureCtx<'_>| format!("Enter {}", ctx.name()))
@@ -312,17 +320,19 @@ impl LiveComponent for LiveField {
 | `.live()` | 监听 `input` 事件，默认带 150 ms 防抖 |
 | `.live_with(LiveBinding)` | 自由组合 `input`、`on_change()`、`on_focus()`、`on_blur()` 与 `on_enter()`。不含 `input` 时默认立即发送 |
 | `.debounce(Duration)` / `.throttle(Duration)` | 写入 `data-livecell-debounce` 或 `data-livecell-throttle`（整数毫秒）。两者互斥，后设置者生效 |
-| `.on(DomEvent, EventAction)` | 绑定原生事件动作，支持与字段更新合并发送（见 [Livecell 的 Render 和 morph](LIVECELL.md#6-render-和-morph)），服务端仍须校验参数与权限 |
+| `.via(CommandTransport)` | 为这组字段更新选择命令传输方式 |
 
 - **节流策略** `throttle(interval)` 首次触发立即发送，间隔期内保留最后一次输入并在到期时发送，持续打字不会无限推迟更新。
 - **输入法与冒泡保护** 中文等输入法组合输入期间不发送中间 `input`，按下候选确认的 Enter 也不触发提交，组合结束后再发送最终文本。事件只读取绑定控件自身，忽略子控件冒泡的输入。
 - 防抖、节流、提示延时与通知有效期都使用 `std::time::Duration`。
 
+要在某个事件触发时调用独立动作，见 [Livecell 的原生事件绑定](LIVECELL.md#6-render-和-morph)。
+
 ## 校验与提交面
 
 `Rule` 声明输入限制。浏览器可提前提示错误，服务端负责最终判断。`Dehydrator` 根据 `Schema` 导出允许提交的字段。
 
-不填直接点「注册」立即在浏览器提示错误，填写合法邮箱与至少 8 位密码后提交到服务端。
+在空表单中点「注册」，浏览器会先提示错误。填入有效邮箱和至少 8 位密码后，服务端再次校验。示例只统计通过次数。`.password()` 把输入框标为敏感字段，默认不进入恢复快照。自定义的 `self.form` 仍要在每次校验后清掉密码。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -342,6 +352,7 @@ impl Signup {
 
     fn password() -> TextInput {
         TextInput::make("signup_password")
+            .password()
             .label("密码")
             .rule(Rule::required())
             .rule(Rule::min_length(8))
@@ -353,7 +364,7 @@ impl LiveComponent for Signup {
         if let Some(field) = event
             .target
             .strip_prefix("field:")
-            .filter(|field| field.starts_with("signup_"))
+            .filter(|field| matches!(*field, "signup_email" | "signup_password"))
         {
             self.form[field] = event.payload["value"].clone();
             return Ok(());
@@ -367,7 +378,9 @@ impl LiveComponent for Signup {
         let validator = Validator::new()
             .field(&Self::email())
             .field(&Self::password());
-        if validator.report(&self.form, ctx) {
+        let valid = validator.report(&self.form, ctx);
+        self.form["signup_password"] = Value::Null;
+        if valid {
             self.saved += 1;
             ctx.notify("success", format!("已注册 {} 次", self.saved));
         }
@@ -424,6 +437,10 @@ if !filters::validator().report(&self.form, ctx) {
 - **无障碍标签** 外壳输出 `<label id="{name}-label" for="{name}">`（自动推导时加 `kxed-sr-only`）。`Select` 面板与 `<trix-editor>` 挂 `aria-labelledby`，`CodeEditor` 高亮层挂 `aria-hidden="true"`。
 
 ### 服务端校验边界
+
+`FormState::submit` 在同一次提交中使用两份数据。`current(ctx.fields())` 取可写的普通字段。校验和生成业务值时，框架另外带上服务端保存的 `$` 元数据，例如 `$async_options`。依赖这些数据的可见性与校验条件能和渲染时保持一致。元数据本身不会写进业务对象。校验失败返回 `None`，错误按表单作用域写入 `EventCtx`。
+
+验证条件分组时，先隐藏含必填项的分组并提交，再切到显示状态并留空提交。后一次应显示字段错误。补齐后检查实际写入对象，确认不含 `$async_options`。见[资源表单用例](../src/fly/resource/pages/tests/form.rs)和[异步选项用例](../src/sdui/fields/tests/select.rs)。
 
 - **路径锁定** `disabled`/`disabled_if` 或 `readonly`/`readonly_if` 为真时登记路径锁定，浏览器对该路径及子路径的 `field:` 与 `$field.*` 写入按 `FieldApply::Dropped` 丢弃（组合字段同步隐藏增删改排按钮）。
 - **提交面排除** `disabled`、`readonly`（外观见[交互状态](SDUI.md#交互状态)）与 `visible`/`visible_when` 为假（见[本地联动](#本地联动-visible_when)）的字段默认不进提交面（`Field::dehydrated` 返回 `None`）。显式 `.saved(true)` 保留时业务层仍须复核原记录。
@@ -487,6 +504,44 @@ fn tax_id() -> TextInput {
 - **数值比较** 只认数值与十进制数字字符串，首尾空白忽略；缺席、空串、纯空白、布尔、数组与非数字一律不成立，`lt`、`le` 也一样，不会把空值当 0。`Alert::visible_when(Condition::field("weight").gt(100.0))` 在权重超过 100 时才显示提示，与 `closable()` 同用时两者须同时成立。
 - **双端求值** 浏览器挂 `$get('<路径>')` 拼成的 Alpine CSP `x-show`（依赖字段须同页渲染载体）。服务端同步求值控制首屏 `display:none` 并在为假时跳过校验与提交面（与 `visible`/`hidden_if` 同用时须同时满足）。
 
+### 用 FormEffect 回填和清空字段
+
+在同一个 `Schema` 中声明源字段、目标字段和 `FormEffect::watch`。它监听一个字段，值改变后在浏览器里按声明顺序执行动作，不额外占用表单布局。放进 `Repeater` 时用行内字段名，每一行独立联动。
+
+例如，编辑页已经保存了自定义语言、币种和时区。首次打开时保留这些值。用户切换站点后，先清空原来的邀请域名，再用新站点的默认值回填其余字段。
+
+<!-- 不编译：此片段追加到已有站点选择器和四个目标字段的 Schema 中。 -->
+```rust,ignore
+use kxed_livecell::sdui::FormEffect;
+use serde_json::json;
+use std::collections::BTreeMap;
+
+let schema = schema.component(
+    FormEffect::watch("site")
+        .clear("invite_domain")
+        .map_field("language", BTreeMap::from([
+            ("s1".into(), json!("en")),
+            ("s2".into(), json!("pt-BR")),
+        ]))
+        .fill_fields(BTreeMap::from([
+            ("s1".into(), BTreeMap::from([
+                ("currency".into(), json!("USD")),
+                ("timezone".into(), json!("America/New_York")),
+            ])),
+            ("s2".into(), BTreeMap::from([
+                ("currency".into(), json!("BRL")),
+                ("timezone".into(), json!("America/Sao_Paulo")),
+            ])),
+        ])),
+);
+```
+
+- 默认初始化只记录当前值。只有源值变化时才执行。需要新建页第一次显示就填入默认值时，在联动声明末尾加 `.run_on_init()`。这会连同 `clear` 一起执行，编辑页原有值也可能被覆盖。
+- `map_field` 按源值给一个目标赋值，`fill_fields` 按源值给多个目标赋值。未命中映射时跳过该动作。例如上例清空站点时，邀请域名仍会清空，其他三项会保留。如需一并清空，在映射之前加 `.clear_fields(["language", "currency", "timezone"])`。`clear` 写入空字符串，`set` 写入指定值。
+- `map_field_with` 和 `fill_fields_with` 在服务端渲染时根据 `ClosureCtx` 构造映射。映射随页面下发，只放当前用户可见的数据。需要查库或重新判断权限时，使用[服务端字段变化回调](#服务端字段变化回调)，提交时仍须校验字段组合。
+
+若本次渲染不需要联动，用 `visible`、`hidden` 或 `hidden_if` 控制是否输出联动组件。可对照[组件定义](../src/sdui/fields/form_effect.rs)、[浏览器执行顺序](../browser/components/form-effect.ts)和[初载保留旧值的测试](../browser/tests/components-form-effect.test.mjs)。
+
 ## 认证表单
 
 认证表单负责字段校验和页面渲染。密码、两步验证和会话由[账户服务](FLY.md#账户与会话)处理。
@@ -511,10 +566,19 @@ fn tax_id() -> TextInput {
 
 ### 服务端字段变化回调
 
-当普通表单（或 Modal 作用域表单）里的 `Select`、`Toggle`、`DateTimePicker`、集合控件或任意 `.live()` 字段改值时，runtime 在写入 `field_store` 前采样该路径的旧展示值，并将改值的 `$field.*` 调用统一提升为 `field:<path>` 更新送达组件。`FormState` 据此提供结构化的服务端变化回调（回调归当前 `FormState` 实例所有，随页面卸载、替换实例或 `clear_watchers()` 释放，重连恢复快照时不重放旧变化）：
+`FormState::watch` 在服务端处理已经收到的字段事件。若只需按已知映射在浏览器里同步改值，用 [FormEffect](#用-formeffect-回填和清空字段)。只有显隐变化时用 [visible_when](#本地联动-visible_when)。
 
-- **注册回调**：`FormState::on_change(field, |change, form| ..)`、`on_any_change(..)`、`watch(..)`、`watch_any(..)`。`FormChangeCtx` 提供与 `FormEffect` 同名的 `clear`、`clear_fields`、`set` 以及 `get`/`current`/`event`，写入在当前操作结束后立即落入 `field_store`，同消息里的后续操作与重渲染立即看到新值。
-- **事件派发**：`form.handle_event(&event, ctx) -> Option<FieldChange>` 认领字段更新、在 `change.is_changed()` 为真时按注册顺序执行已注册回调并返回变更快照（重复选同值不误触发），适合随后执行异步重算或 `form.clear_field`/`set_field`；不需要异步时可直接用 `form.apply_with(&event, ctx, |change, form| ..)` 就地清空依赖字段与组件查询结果。
+`Select`、`Toggle`、`DateTimePicker`、集合控件和 `.live()` 字段写入前，运行时保存该路径的旧展示值。改变字段值的 `$field.*` 调用也转换成 `field:<path>` 更新。普通表单与指定作用域的弹窗表单均可接收变化。
+
+| 处理步骤 | 接口和约定 |
+| --- | --- |
+| 注册 | 构造时用 `on_change(field, handler)`、`on_any_change(handler)`，已有实例用 `watch`、`watch_any` 追加。回调随实例释放，复用实例时可用 `clear_watchers()` 解绑 |
+| 分派 | 调用 `form.handle_event(&event, ctx)`，未认领返回 `None`。重复选同值也返回 `Some(change)`，但 `change.is_changed()` 为假，不触发回调。普通 `form.apply(&event, ctx.fields())` 只跟踪修改状态 |
+| 读取 | `FieldChange::field` 取路径，`previous` 与 `value` 取前后值，字符串可用 `previous_str` 与 `as_str` |
+| 修改 | 回调按注册顺序运行。`FormChangeCtx` 可用 `clear`、`clear_fields`、`set` 写入，用 `get`、`current` 查看结果，用 `event` 访问事件上下文。同一消息中的后续操作和渲染能读到新值 |
+| 后续工作 | 取得 `change` 后先检查 `is_changed()`，再异步查询并用 `clear_field` 或 `set_field` 改值。装载记录的 `fill` 和恢复快照都不重放旧变化 |
+
+只需要同步清理时，用 `apply_with` 同时处理表单字段和组件自身的状态。下例中，用户改选游戏才清空场次和搜索结果。
 
 <!-- 不编译：示意自定义 LiveComponent 中使用 FormState 响应 Select.live 变化并清空依赖字段与旧查询结果 -->
 ```rust,ignore

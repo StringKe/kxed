@@ -1,6 +1,6 @@
 # 后台任务
 
-用 `/digest` 提交分词任务，等后台返回词数。再用 `TestApp` 验证提交记录。
+给 `/digest` 一段文本，后台任务按空白字符分隔单词，接口等到任务完成再返回词数。用同一条请求分别检查计算结果和任务提交次数。
 
 ## 编写分词任务和接口
 
@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = "0.0.19-alpha"
 ```
 
-新建 `src/jobs.rs`，定义任务输入 `WordCount` 和提交它的 HTTP 接口。
+新建 `src/jobs.rs`。`WordCount` 保存任务要用的文本，运行时可以把它序列化后交给工作进程。`DigestRequest` 和 `DigestResponse` 则定义 HTTP 请求与响应，客户端无需了解队列中的任务格式。
 
 ```rust
 use kxed::prelude::*;
@@ -90,7 +90,9 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 {"words":3}
 ```
 
-`output()` 等待结果。若要立即响应，可以向调用方返回 `handle.id()`，再按 ID 查进度。
+把 `text` 换成 `"  one   two  "`，结果应为 2。只传空白字符时应为 0。连续空白不会增加词数，没有空格的中文短句会算作一个词。
+
+这个请求经过两次等待。`submit` 成功只说明队列收到了任务，`output()` 成功才有词数。接口迟迟没有返回时，先查工作进程是否在领取任务。反复请求 `/digest` 会继续提交新任务。
 
 ## 声明参数与改名
 
@@ -98,7 +100,11 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 提交与结果
 
-`ctx.submit(task).await?` 返回 `TaskHandle`。批量提交用 `ctx.submit_all(tasks)`。要轮询进度，先返回 `handle.id()`，再用 `ctx.lookup_task::<WordCount>(id).await?` 找回句柄。
+导出大型报表时，请求可能等不到任务结束。可以在 `ctx.submit(task).await?` 返回 `TaskHandle` 后，把 `handle.id()` 交给客户端。另设查询接口，先核对任务归属，再用 `ctx.lookup_task::<WordCount>(id).await?` 找回句柄。示例中的 `/digest` 没有提供这个查询接口。
+
+本例在进程内执行。需要重启后查询，或把接收请求和执行任务拆成两个进程时，改用[持久存储](../../crates/runtime/docs/STORAGE.md)。两端应连接同一后端，使用相同的命名空间，且至少一个工作进程可以领取对应队列的任务。
+
+同时提交同一类型的任务时，`ctx.submit_all(tasks).await?` 按输入顺序返回句柄，一次最多 1000 条。内置 SQL 和 Redis 存储分别用单个事务和单次脚本接纳整批任务。内存模式逐条接纳，中途失败不会撤回前面的任务。批量入队成功后，仍要分别检查每个任务的执行结果。
 
 | 调用 | 结果 |
 | --- | --- |
@@ -109,11 +115,15 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 重试与错误分类
 
-默认失败后停止。只有确认未执行的请求才适合直接重发。若希望在结果未知时也重试，先用 `ctx.delivery_key()` 去重，再声明 `#[task(retry = "at_least_once")]`。自定义错误需实现 [CallFailure](../reference/GLOSSARY.md#失败分类)。
+任务默认只尝试一次。统计词数可以重复计算，扣款则要先区分「请求没发出」和「请求已发出但没收到回执」。普通重试策略只重试 `NotExecuted`。自定义错误通过 [CallFailure](../reference/GLOSSARY.md#失败分类) 报告能否重试。
+
+若使用 `#[task(retry = "at_least_once")]`，结果未知的调用也可能再执行。让接收方用 `ctx.delivery_key()` 识别同一次投递，并把处理记录和业务变化一起保存。仅在提交端去重，无法防止工作进程重试时重复扣款。
 
 ## 断点续跑与滚动交还
 
 每批完成后调用 `ctx.checkpoint(&cursor).await?`。检测到 `ctx.is_draining()` 时用 `ctx.yield_for_handoff(&cursor).await` 交还任务。新实例通过 `ctx.last_checkpoint()` 读取进度。参见[重试与幂等](../../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)。
+
+部署前可按[任务排空与恢复](../how-to/OPERATIONS.md#任务排空与恢复)练习一次交接。先查在途数，再触发预排空。接手实例应从最后一次成功保存的位置继续，遇到已完成的业务键时跳过副作用。
 
 ## Task 中间件
 
@@ -123,23 +133,26 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 | 提交响应 | 客户端处理 |
 | --- | --- |
-| 503 和 `Retry-After` | 队列繁忙，按提示等待后重发 |
+| 503 和 `Retry-After` | 提交时队列繁忙或存储不可用，按提示等待后重发 |
 | 504 `task_commit_unknown` | 按响应中的 `task_id` 查询，避免重复提交 |
+| 409 `task_idempotency_conflict` | 同一键已用于不同提交内容。核对原请求，确认是另一笔业务后才换键 |
 | 400 | 根据错误码修正参数或键格式 |
 
-客户端断线重发时沿用[幂等键](../reference/HTTP.md#幂等键请求头)。服务端提取 `IdempotencyKeyHeader` 并传给 `.maybe_key(..)`。
+客户端断线重发时沿用[幂等键](../reference/HTTP.md#幂等键请求头)。要让该请求头生效，服务端还要提取 `IdempotencyKeyHeader` 并传给 `.maybe_key(..)`。查询已完成的持久任务遇到 410 `task_result_expired`，说明结果已过保留期。先核对业务记录，再决定是否重做。
 
 ## 失败钩子与任务链
 
-任务彻底失败后，用 `NormalTask::failed` 告警或补偿。用 `.then(next)` 和 `.catch(fallback)` 安排后续任务。任务链需要持久存储，见[失败钩子](../../crates/runtime/docs/TASK.md#后继与失败钩子的持久化)。
+任务彻底失败后，用 `NormalTask::failed` 告警或补偿。用 `.then(next)` 和 `.catch(fallback)` 安排后续任务。失败钩子和任务链都需要持久存储，见[后继与失败钩子](../../crates/runtime/docs/TASK.md#后继与失败钩子的持久化)。
 
 ## 去重与并发限制
 
-下列选项依赖[持久存储](../../crates/runtime/docs/STORAGE.md)。多个实例应共用存储和 `tasks.storage.namespace`。
+`.key(k)` 在纯内存模式也能去重。只要记录仍在保留期内，同一进程用相同键提交同一个任务、相同内容，就能拿到相同的任务 ID。换个进程或重启后，内存里的记录无法复用。
+
+要跨进程去重，或使用下面的 `unique`、`exclusive`、`rate` 和 `global_concurrency`，需配置[持久存储](../../crates/runtime/docs/STORAGE.md)。多个实例应共用后端和 `tasks.storage.namespace`。
 
 | 目标 | 写法 |
 | --- | --- |
-| 重复提交返回同一条任务 | 提交时加 `.key(k)` |
+| 同一请求重发时取回原任务 | 提交时加 `.key(k)`，保留期内复用 |
 | 同一订单只保留一个待处理任务 | `#[task(unique = "order:{order_id}")]` |
 | 同一账号的扣款串行执行 | `#[task(exclusive = "account:{account_id}")]` |
 | 整个集群每分钟最多启动 60 次，同时最多运行两条 | `#[task(rate = "60/1m", global_concurrency = 2)]` |
@@ -154,7 +167,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 测试
 
-开启 `testing` 特性后，`TestApp` 会记录本进程提交过的任务，方便在测试里直接断言。
+如果接口绕过队列直接算出了词数，前面的 HTTP 检查仍会通过。开启 `testing` 后，`TestApp` 可以检查这次请求是否恰好提交了一条 `WordCount`。
 
 在 `Cargo.toml` 末尾追加：
 
@@ -203,7 +216,7 @@ async fn main() -> kxed::Result<()> {
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
-| 提交任务返回 `500` `task_internal`（日志含 `NeedsStorage`） | 默认纯内存模式不支持唯一键、互斥键、任务链（`.then`/`.catch`）与死信 | 开启 `task-sqlite`（或 PostgreSQL / MySQL / Redis）持久化任务存储 |
+| 提交任务返回 `500` `task_internal`，错误详情提示 `need Task storage` | 在纯内存模式声明了唯一键、互斥键或任务链（`.then` / `.catch`） | 启用对应的任务存储特性，如 `task-sqlite`，并配置 `tasks.storage.url`。需要死信管理时也要使用持久化存储 |
 | `.within(&txn)` 返回 `500` `task_transaction_database_mismatch` | 业务事务连接与任务存储不在同一个 SQL 库（或单测用了 `sqlite::memory:`） | 删掉单独指向别处的 `tasks.storage.url`，单测改指临时 SQLite 文件 |
 | 提交返回 `400` `task_invalid_exclusive_key` | `exclusive` 或 `unique` 展开后的键值混入了空格、中文或空字符串 | 键内只拼数字或英文 ASCII ID，任意长文本先算哈希再拼入 |
 | `NormalTask::run` 编译提示错误类型不可序列化 | 返回类型误写成了只供 `main` 使用的 `kxed::Result` | 将 `run` 返回类型改为 `Result<Output, AppErr>` |

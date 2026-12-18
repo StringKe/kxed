@@ -9,10 +9,10 @@
 kxed = { version = "0.0.19-alpha", features = ["redis"] }
 ```
 
-在应用配置文件中填写连接地址（单实例、Sentinel 与 Cluster 均通过 URL 协议区分）：
+在 `config` 目录的 `redis.toml` 中填写连接地址。单实例、Sentinel 与 Cluster 通过 URL 协议区分。
 
 ```toml
-[redis]
+# config/redis.toml
 url = "redis://127.0.0.1:6379"
 pool_size = 8
 ```
@@ -71,6 +71,30 @@ async fn visits(ctx: AppCtx) -> Result<String, AppErr> {
 ### 分布式锁与冷却去重
 
 `kxed::plugins::redis` 专注提供有界 Fred 连接池与健康探测；跨 Local / Redis / SQL 三后端统一的分布式互斥锁（`Cache::try_lock`、`Cache::run_exclusive`、`CacheLock`）与冷却去重（`CooldownDeduper`、`Cache::try_cooldown`）已统一收口至 `kxed::plugins::cache`，请参见 [CACHE.md](./CACHE.md)。
+
+### 在多个实例间分配固定槽位
+
+需要让多个实例分担固定数量的连接或分片时，使用 `SlotLeasePool`。这里的槽位是应用定义的资源编号，范围为 0 到 `slot_count - 1`，与 Redis Cluster 的哈希槽无关。
+
+<!-- 不编译：应用提供跨实例唯一的节点标识和共享 RedisPool。 -->
+```rust,ignore
+use kxed::plugins::redis::{SlotLeaseOptions, SlotLeasePool};
+
+let slots = SlotLeasePool::redis(
+    "consumers", node_id, 16, redis_pool, SlotLeaseOptions::default(),
+)?;
+let heartbeat = slots.heartbeat_and_discover().await?;
+let lease = slots.try_acquire_any().await?;
+```
+
+1. 各节点共用池名、槽位总数和键前缀，每个运行实例使用独立的 `node_id`。定期调用 `heartbeat_and_discover`，读取在线节点数和失联列表。
+2. `fair_share()` 把槽位数除以在线节点数后向上取整，至少为 1。用 `try_acquire(slot)` 指定槽位，或用 `try_acquire_any()` 逐个查找。达到公平上限或无可用槽位时返回 `None`。
+3. 取得租约后，同时运行实际任务和 `maintain_until_lost(&lease, &mut cancel)`。收到 `LeaseLost`、`Rebalance` 或 `Closed` 时停止旧任务，再用 `release(&lease)` 归还。释放会核对持有者，避免删掉接管者的租约。
+4. 对失联节点调用 `hold_takeover(dead_node)`。只有成功取得接管权的实例执行收尾，完成后调用 `complete_takeover(dead_node)`。
+
+`SlotLeaseOptions` 默认租期 5 秒，续租间隔 1 秒，本地截止时间 3.5 秒。节点存活期 5 秒，接管租期 10 秒，重新分配后的建议暂停时间 5 秒。键前缀为 `kxed:slot_lease`。本地截止时间必须为正且短于租期，为续租失败时停止工作留出时间。
+
+释放租约不会撤回已经发出的写请求。持久化结果时同时校验 `SlotLease.epoch`，拒绝过期持有者写回。可用 `SlotLeasePool::memory` 验证本地流程，跨实例行为参见[槽位租约测试](../src/redis/slot_lease/tests.rs)。
 
 ### 拓扑、TLS 与细分 Feature
 

@@ -1,51 +1,48 @@
 # SDUI 字段与选择器
 
-[组件索引](SDUI.md) · [编辑器](#编辑器字段) · [选择器](#选择器字段) · [验证码](#pininput-与-maskinput) · [日期](#日期字段) · [标签](#tagsinput-与-pillsinput) · [树](#树与-treeselect)
+[组件索引](SDUI.md) · [编辑器](#编辑器字段) · [选择器](#选择器字段) · [多行互斥](#为重复条目限制选项) · [验证码](#pininput-与-maskinput) · [日期](#日期字段) · [标签](#tagsinput-与-pillsinput) · [树](#树与-treeselect)
 
 ## 编辑器字段
 
 三种编辑器提交的都是字符串。只有页面渲染相应字段时才加载脚本。
 
-Trix 编辑富文本，Prism 负责代码高亮，Markdown 编辑器支持服务端预览。
+主包启用 `livecell-sdui` 后，可以用一个 `Schema` 排列三种编辑器。下面的程序直接生成首屏 HTML。放进 `LiveComponent` 时，在 `render` 里调用 `ctx.render(editors())`，让控件读取页面的字段状态。Trix 编辑富文本，Prism 负责代码高亮，Markdown 编辑器支持服务端预览。
 
-<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+<!-- 不编译：此示例使用主包的 livecell-sdui 特性，需在引用 kxed 的工程中运行。 -->
 ```rust,ignore
-fn editors(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
-    ctx.render(
-        Schema::new()
-            .component(RichText::make("editors_body").label("正文").toolbar(&[
-                RichTextTool::Bold,
-                RichTextTool::Italic,
-                RichTextTool::Link,
-            ]))
-            .component(
-                CodeEditor::make("editors_snippet")
-                    .label("代码片段")
-                    .syntax(CodeSyntax::Rust)
-                    .with_line_numbers()
-                    .rows(5u16)
-                    .value("fn main() {\n    println!(\"kxed\");\n}"),
-            )
-            .component(
-                MarkdownEditor::make("editors_notes")
-                    .label("更新说明")
-                    .rows(5u16)
-                    .value("## 说明\n\n- 预览由服务端渲染"),
-            ),
-    )
+use kxed::plugins::livecell::sdui::{
+    ClosureCtx, CodeEditor, CodeSyntax, MarkdownEditor, RichText, RichTextTool, Schema,
+};
+
+fn editors() -> Schema {
+    Schema::new()
+        .component(RichText::make("editors_body").label("正文").toolbar(&[
+            RichTextTool::Bold,
+            RichTextTool::Italic,
+            RichTextTool::Link,
+        ]))
+        .component(
+            CodeEditor::make("editors_snippet")
+                .label("代码片段")
+                .syntax(CodeSyntax::Rust)
+                .with_line_numbers()
+                .rows(5u16)
+                .value("fn main() {\n    println!(\"kxed\");\n}"),
+        )
+        .component(
+            MarkdownEditor::make("editors_notes")
+                .label("更新说明")
+                .rows(5u16)
+                .value("## 说明\n\n- 预览由服务端渲染"),
+        )
+}
+
+fn main() {
+    println!("{}", editors().render_to_string(&ClosureCtx::empty()));
 }
 ```
 
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
-```rust,ignore
-use kxed_livecell::sdui::{CodeEditor, CodeSyntax, MarkdownEditor, RichText, RichTextTool};
-
-fn editors() {
-    RichText::make("body").label("Body").toolbar(&[RichTextTool::Bold, RichTextTool::Italic, RichTextTool::Link]);
-    CodeEditor::make("config").syntax(CodeSyntax::Toml).with_line_numbers().rows(20u16);
-    MarkdownEditor::make("readme").label("Readme").rows(16u16);
-}
-```
+页面应同时包含「正文」「代码片段」和「更新说明」。要改成编辑 TOML 配置，给 `CodeEditor` 设置 `.syntax(CodeSyntax::Toml).rows(20u16)`。Markdown 长文可用 `.rows(16u16)` 调整编辑区高度。
 
 | 字段 | 架构与常用配置 |
 | --- | --- |
@@ -61,6 +58,19 @@ fn editors() {
 - **代码纯文本隔离** 代码高亮始终写入 `textContent` 而非 `innerHTML`，并在 `kxed:morph.updated` 时重绘，杜绝脚本注入。
 
 ## 选择器字段
+
+先判断候选项何时可用。选项依赖用户或租户时，由服务端授权后返回。提交时按同一范围校验所选值。
+
+| 数据来源 | 方法 | 什么时候加载 |
+| --- | --- | --- |
+| 固定枚举 | `Select::options` | 构建字段时提供 `SelectOption` |
+| 页面已有的状态 | `options_with` | 渲染时同步求值。需要联动时先把上游字段值[同步到服务端](SDUI-FORMS.md#服务端字段变化回调) |
+| 进入页面时可以一次取全 | 启用 `fly`，调用 `Select::options_async` | Fly 新建、编辑和仪表盘筛选器挂载时，按 `Viewer` 并发加载并缓存在 `$async_options`。加载器返回 `Result<Vec<SelectOption>, ResourceError>`，出错会影响页面挂载 |
+| 搜索或分批加载 | `Select::remote` | 绑定查询并开启远程搜索。由 `FormState::options` 转交 `OptionsInput { search, page, values }`，结果是含 `value` 和 `label` 的 `Collection`，写入 `<name>:options` |
+
+**隐藏分组也会预取。** 挂载时即使 `Section`、`Group`、`Stack`、`FusedGroup` 或 `Collapse` 暂时不可见，内部的异步下拉仍会加载。空 `Repeater` 也会为之后新增的行预取候选项。这样首次显示时就能选择。不要把可见性当成数据权限。可对照[选择器测试](../src/sdui/fields/tests/select.rs)。
+
+`Select` 默认没有清空按钮，也不会追加「未选择」选项。对可选字段调用 `.clearable()`，有值且可以编辑时才显示清空按钮。条件清空用 `.clearable_if(...)`。
 
 `Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 在服务端完成候选求值与过滤，共用 `pickers.css` 与 `.kxed-picker-root` 外壳，浏览器（`combobox.ts`）仅处理浮层开合、键盘漫游与写回选中值。
 
@@ -102,8 +112,6 @@ fn pickers(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 原生下拉、可搜索下拉、多选框组与单选组。
 
 - **选项前缀** `SelectOption::dot(Color)` 在选项前加色点，`SelectOption::icon(Icon)` 加 Lucide 图标；单选选中后触发键沿用同一个前缀。多选的标签胶囊不带前缀，前缀只出现在面板选项里。
-- **条目间互斥** Repeater 里的 `Select::unique_across_items()` 把其他条目已选的值在本条面板里置灰，本条自己的值保持可选。只读页面 store 里已有的条目值，仅是声明值、还没进 store 的条目不参与；它不替代服务端校验。
-- **条数上限** `Repeater::max_items` 接受常量或随 schema state 变化的闭包。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -178,6 +186,29 @@ fn pickers() {
   - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
   - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。
 - **`Mentions` 与 `Autocomplete`** `Mentions` 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 解析候选。`Autocomplete` 将服务端候选渲染为支持键盘导航、加载与空状态（`role="status"`）的 `role="listbox"`。
+
+### 为重复条目限制选项
+
+给 `Repeater` 内的 `Select` 加 `.unique_across_items()`。如果第一行选了 A，第二行选了 B，第一行可继续选 A 或 C，B 置灰。只在声明里提供、还没进入字段存储的值不参与判断。提交时还要在服务端检查唯一性。
+
+`Repeater::max_items` 可以取固定值或按状态计算上限。以下片段沿用[重复项测试](../src/sdui/fields/repeater/tests/unique.rs)中的写法，`limit` 是页面状态里的非负整数。已有一行时，上限从 2 改成 1，「添加条目」应消失。
+
+<!-- 不编译：作为页面 Schema 的一部分，依赖外层的 limit 和 games 状态 -->
+```rust,ignore
+Repeater::make("games")
+    .max_items(|ctx: &ClosureCtx<'_>| {
+        ctx.get("limit").and_then(|v| v.as_u64()).unwrap_or(0) as usize
+    })
+    .schema(Schema::new().component(
+        Select::make("game")
+            .options([
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta"),
+                SelectOption::new("c", "Gamma"),
+            ])
+            .unique_across_items(),
+    ))
+```
 
 ### PinInput 与 MaskInput
 

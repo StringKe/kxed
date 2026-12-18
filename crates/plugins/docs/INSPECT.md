@@ -1,6 +1,6 @@
 # 排查慢请求
 
-用 `GET /inspect/requests` 查询当前进程的请求记录。先找慢请求，再看重复 SQL 和告警。记录保存在内存中，重启后清空。
+用 `GET /inspect/requests` 按请求编号、状态或路由查当前进程最近的请求、SQL 和告警。记录保存在内存中，重启后清空。要从业务页面查看本人的记录，使用[页面调试条](DEBUG-BAR.md)。
 
 ## 快速接入
 
@@ -9,13 +9,16 @@
 kxed = { version = "0.0.19-alpha", features = ["inspect"] }
 ```
 
-运维端口没有认证。只绑定回环或受限私网地址。调试构建默认采集，发布构建需在 `[inspect]` 下加 `enabled = true`。
+运维端口没有认证。只绑定回环或受限私网地址。调试构建默认采集，发布构建需在 `inspect.toml` 中加 `enabled = true`。监听地址写在 `server.toml` 的 `[management]` 中。
 
 ```toml
-[server.management]
+# config/server.toml
+[management]
 bind = "127.0.0.1:9090"
+```
 
-[inspect]
+```toml
+# config/inspect.toml
 max_entries = 1000
 ```
 
@@ -78,13 +81,25 @@ curl 'http://127.0.0.1:9090/inspect/requests?min_elapsed_ms=200'
 
 ### 开发态运行时 MCP 端点（`POST /inspect/mcp`）
 
-启用采集后，同一运维端口提供无状态 Streamable HTTP 接口，使用 JSON-RPC 2.0。
+采集开启后，同一运维端口提供无状态的 JSON-RPC 2.0 接口。开启采集的发布构建也会注册它。此接口独立于 [Procedure MCP](RPC-MCP.md)，访问范围由运维端口的网络边界决定。
+
+接口支持 `initialize`、`ping`、`tools/list` 和 `tools/call`。初始化响应声明协议版本 `2025-06-18`。请求体上限为 64 KiB，省略 `id` 的通知返回 202。工具查询的 `limit` 默认 20，允许 1 到 200，和 HTTP 列表默认的 50 条不同。
 
 | MCP 工具名 | 作用与可选参数 |
 | --- | --- |
 | `inspect_requests` | 参数同 `GET /inspect/requests` |
 | `inspect_errors` | 状态码至少 400，或存在 WARN、ERROR 日志。可按 `route` 和 `limit` 筛选 |
 | `inspect_slow_sql` | SQL 失败、同类语句次数达到 `min_repeats`（默认 3），或累计 SQL 耗时达到 `min_elapsed_ms`（默认 50） |
+
+以下调用查询最近 5 条包含错误或告警的记录。运维地址需与实际绑定一致。
+
+```bash
+curl -sS -H 'Content-Type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inspect_errors","arguments":{"limit":5}}}' \
+  'http://127.0.0.1:9090/inspect/mcp'
+```
+
+先检查顶层 `error`，再看 `result.isError`。成功时可直接读取 `result.structuredContent`。参数错误可能出现在工具的文本结果。参见[运维 MCP 测试](../tests/inspect/integration/mcp.rs)。
 
 ## 配置
 

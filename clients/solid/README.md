@@ -1,14 +1,76 @@
 # @kxed/solid
 
-面向 kxed 框架核心能力的 SolidJS 2.0（`solid-js >= 2.0.5`、`@solidjs/web >= 2.0.5`）跨端运行时基座，供 Web / PWA / iframe / Tauri / CapacitorJS / 自研 `kxed-webview` 共享。
+在 SolidJS 2 页面里调用 kxed 过程、复用服务端查询结果，并接入浏览器或原生宿主。包提供接口和状态管理。业务过程的名称、输入和传输来自[生成的 TypeScript 客户端](../../crates/plugins/docs/RPC-TS.md)。
 
-## 模块组成
+```bash
+npm install @kxed/solid@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5
+```
 
-- **RPC 与 SSR 脱水（Solid 2.0 Scheme B）**：
-  - `createRpcQuery`：基于 Solid 2.0 异步衍生信号，自然接入 `<Loading>`、`<Errored>` 与 `isPending(() => q.data())`（无 1.x `loading()`/`error()` 字段）；客户端水合同步命中 `<script id="__KXED_DATA__">` 脱水缓存，并按 `(tenant, viewer_id, build_id)` 严格隔离；`canonicalJson` 采用基本类型零分配快路径与 `safe-stable-stringify` 确定性序列化，并经 `CallOptions.serializedInput` 复用。
-  - `createSsrHostTransport`：面向 `WebSsrPlugin` `__kxed_ssr_call` 的零重复序列化传输层，优先复用 `options.serializedInput`，空输入/空请求头直接传空串 `''` 以跳过 Rust 侧多余 JSON 解析。
-  - `SsrContextProvider`（`store` 可选，省略时不额外分配冗余脱水缓存）、`ClientOnly`（基于 `onSettled`）、`createRpcMutation`、`createRpcStream`（双参 `createEffect` 清理自动中止底层流）。
-- **平台适配与连接恢复**：`PlatformAdapter` / `PlatformProvider` / `usePlatform()`（宿主识别、安全区、前后台可见性、网络与低内存告警）、`Connection`（`GameConnection` 别名、`serverNow()` 时钟校准、指数退避重连与 `ReconnectOverlay`）。
-- **热更新与启动健康**：`useAppUpdate()`（聚合原生 A/B 槽/底座升级、PWA SW `waiting` 激活、`426 rpc_upgrade_required` 与 `vite:preloadError` 软刷新恢复）、`UpdateBanner`、`notifyReady()`（统一向原生壳报告健康并注销原生壳残留 Service Worker）。
-- **子应用桥接 SDK**：`createSubAppBridge` / `subAppTransport` / `createSubAppHost`（兼容原生 `atDocumentStart` 冻结对象 `window.$kxedSubApp` 与沙箱 `iframe` `MessageChannel`，支持 `SUBAPP_PROTOCOL_VERSION` 双向版本协商、多环境 `expectedHostOrigins` fail-closed 白名单、`handshake_ack` 初始上下文与 `whenReady(timeoutMs)` 超时回落 `standalone`、`locale_change`/`audio_change`/`account_change` 生命周期同步，以及可配置 `highRiskCapabilities` 与 Capability ACL 校验）。
-- **样式与模板**：零内联样式 `styles.css`（仅包含基础 Token、`.kxed-button*`、`.kxed-reconnect-*` 与 `.kxed-update-banner*`）；`ReconnectOverlay` 默认采用英文兜底文案并支持 props 注入；`templates/solid-app/` 提供标准 SolidJS 2.0 客户端 + `WebSsrPlugin`（`await renderToStream`）服务端入口与 Vite 配置模板。
+按需引入 `@kxed/solid/styles.css`。用 [Solid 应用模板](templates/solid-app/) 查看 Vite、客户端和服务端入口。模板的浏览器备用传输只发普通请求，需要订阅时传入支持流的 `Transport`。
+
+## 在组件里读写数据
+
+把 `Transport` 传给应用根部的 `RpcProvider`，也可以像下例这样直接交给查询。`notes.count` 对应 [kxed 快速开始](../../README.md#快速开始) 的查询。
+
+```tsx
+import { createRpcQuery, type Transport } from '@kxed/solid'
+
+export function NoteCount(props: { transport: Transport }) {
+  const count = createRpcQuery<Record<string, never>, number>({
+    name: 'notes.count',
+    input: {},
+    transport: props.transport,
+  })
+  return <output>{count.data()}</output>
+}
+```
+
+| 任务 | 使用方法与失败处理 |
+| --- | --- |
+| 查询 | 在 `<Loading>`、`<Errored>` 边界内读 `data()`，用 `isPending(() => count.data())` 判断等待状态。`refetch()` 重新请求，`mutate(value)` 只修改本地结果 |
+| 写入 | `createRpcMutation` 的 `mutateAsync` 在失败时抛错。`mutate` 则返回 `undefined`，要读取 `error()`。可用 `abort` 中止，`reset` 清空状态 |
+| 订阅 | `createRpcStream` 暴露 `status()`、`latest()`、`items()` 和 `error()`。持续推送时设置 `maxItems` 限制保留条数。`stop` 停止，`restart` 重开，组件清理会中止底层流 |
+| 认证失效 | `401` 或认证过期会清除客户端脱水缓存并触发 `onAuthError`。收到 `426` 或 `rpc_upgrade_required` 时通过 `onUpgradeRequired` 通知更新逻辑 |
+
+## 让首屏复用服务端查询
+
+可运行的主包示例见 [Solid SSR 与 PWA](../../crates/kxed/examples/web-ssr-solid/README.md)。[服务端入口](../../crates/kxed/examples/web-ssr-solid/web/src/entry-server.tsx)负责生成首屏，[浏览器入口](../../crates/kxed/examples/web-ssr-solid/web/src/entry-client.tsx)接管。清单和脚本响应见 [Web 站点参考](../../crates/web-site/README.md#发布-web-manifest-和-service-worker)。
+
+1. 服务端每个请求单独创建 `createSsrDehydrationStore({ context })`，把 `store` 与同一份 `context` 传给 `SsrContextProvider`。`createSsrHostTransport` 经 [Web SSR](../../crates/plugins/docs/WEB-SSR.md) 的 `__kxed_ssr_call` 调用。省略 `store` 时，Provider 不会自动创建缓存。
+2. 用 `createSsrDehydrationScript(store, cspNonce)` 把可公开结果嵌入 HTML。它移除上下文的 `serverOnly`，不会替业务筛选查询结果。敏感数据不要放进页面。
+3. 浏览器用 `readSsrDehydration()` 读取 `__KXED_DATA__`。只有 `tenant`、`viewerId`、`buildId`、过程名和规范化输入一致才复用结果。切换身份时刷新上下文并调用 `clearClientDehydrationCache()`。
+4. 首屏重复请求时先检查作用域和输入。`canonicalJson` 规范化对象键的顺序，`CallOptions.serializedInput` 允许传输复用已序列化的输入。只在浏览器运行的组件放入 `ClientOnly`。
+
+## 连接、平台与更新
+
+- `createPlatformAdapter` 识别宿主、操作系统与显示模式。通过 `PlatformProvider` 和 `usePlatform` 读取安全区、可见性、网络与低内存事件。退出应用时释放手动创建的适配器。
+- `createConnection({ transport, syncClock })` 管理连接状态。`serverNow()` 基于时钟样本校准。断线后调用 `reconnect(probe)`，让探测函数在失败时抛错。默认最多 5 次，间隔从 300 毫秒起，指数退避至 5 秒。`onRecover` 可恢复业务订阅。写入是否重试由业务确定。
+- `usePwaInstall` 收集安装提示，用户点击后调用 `promptInstall()`。`useWebPush` 处理通知权限、VAPID 公钥、订阅与退订。订阅成功后仍需把序列化的结果提交给业务服务端。
+- `useAppUpdate` 区分原生资源包、运行时升级、等待激活的 Service Worker 和预加载错误。`UpdateBanner` 展示状态。在用户可以操作页面后调用 `notifyReady`。原生模式会尝试注销当前来源残留的 Service Worker。
+- 使用仓库的 [Tauri 宿主](../tauri/README.md)时显式提供 `NativeUpdaterBridge`。Solid 默认的 `kxed_updater_notify_ready`、`kxed_updater_check` 和 `kxed_updater_apply` 与该宿主的命令不同。
+
+下例将启动确认接到 Tauri 宿主。`invoke` 由应用注入。检查和应用更新需另接宿主的下载、验签与激活入口。
+
+```ts
+import { notifyReady } from '@kxed/solid'
+
+export async function confirmBoot(invoke: (name: string) => Promise<unknown>) {
+  return notifyReady({
+    bridge: {
+      async notifyReady() {
+        await invoke('kxed_ota_notify_ready')
+      },
+    },
+  })
+}
+```
+
+## 嵌入子应用
+
+宿主用 `createSubAppHost` 注册允许的过程和能力，提供受限的 `executeSubRpc`。子应用用 `createSubAppBridge` 连接原生的 `window.$kxedSubApp` 或 iframe 的 `MessageChannel`，用 `subAppTransport` 调用过程。
+
+iframe 要显式指定 `expectedHostOrigin` 或 `expectedHostOrigins`，例如 `https://app.example.com`。不接受星号和带路径的地址。`whenReady()` 默认等待 5 秒，超时回到 `standalone`，此时不能调用宿主。协议不兼容时处理 `subapp_protocol_unsupported`。握手完成后再读取语言、静音、用户和安全区，订阅后续变化。
+
+默认要求宿主确认的能力见 `DEFAULT_HIGH_RISK_CAPABILITIES`。传入 `highRiskCapabilities` 会替换整份列表。即使有确认回调也要先匹配权限。退出页面时释放桥和消息监听。
+
+在本目录运行 `npm ci && npm run build && npm run typecheck && npm test`。构建同时生成浏览器和服务端入口。

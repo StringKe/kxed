@@ -12,6 +12,9 @@
 | 导航、弹窗、提示与错误处理 | [导航与反馈](SDUI-LAYOUT.md) |
 | 调整语言、颜色与控件尺寸 | [语言](#界面语言) · [设计系统](#设计系统) · [样式与资产](#样式与资产) |
 | 编写自有控件 | [组件扩展指南](LIVECELL-COMPONENT.md) |
+| 联动多个输入框 | [本地显隐](SDUI-FORMS.md#本地联动-visible_when) · [服务端回调](SDUI-FORMS.md#服务端字段变化回调) · [校验范围](SDUI-FORMS.md#校验与提交面) |
+| 在列表里改状态 | [动作列与编辑列](SDUI-TABLES.md#动作驱动列与行内编辑) · [Fly 的动作位置](FLY.md#列表动作列自动桥接与折叠布局) |
+| 管理大列表 | [三种分页](SDUI-TABLES.md#数据源和分页) · [筛选器](SDUI-TABLES.md#筛选器) · [刷新失败与重试](SDUI-TABLES.md#加载和错误状态) |
 
 ## Schema 与求值
 
@@ -19,7 +22,7 @@
 
 ### 字段事件
 
-按输入、失焦或提交选择同步时机。输入法选词期间不发送中间值。[事件和节流](SDUI-FORMS.md#字段事件)
+按输入、失焦或提交选择同步时机。输入法选词期间不发送中间值。需要在服务端派生字段时，用 `FormState::on_change` 处理同步后的值。[事件和节流](SDUI-FORMS.md#字段事件)
 
 ### 校验与提交面
 
@@ -35,7 +38,7 @@
 
 ### 本地联动 visible_when
 
-根据同页字段值切换显隐，用 `visible_when` 或 `hidden_when`。依赖的字段须在本页渲染。[联动示例](SDUI-FORMS.md#本地联动-visible_when)
+根据同页字段值切换显隐，用 `visible_when` 或 `hidden_when`。依赖的字段须在本页渲染。需要由服务端控制整组内容时，用 `Section::visible`，并让依赖字段及时同步。需要保密的数据在服务端授权后再取。[联动示例](SDUI-FORMS.md#本地联动-visible_when)
 
 ### 绑定 procedure 的动作
 
@@ -157,60 +160,62 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### 尺寸体系
 
-全库控件共用 `Size` 五档枚举（`Xs`、`Sm` 默认、`Md`、`Lg`、`Xl`）、按钮专用的紧凑档 `CompactXs` 到 `CompactXl` 与 ActionIcon 专用的 `InputXs` 到 `InputXl`（各档谁认、别的组件怎么落见 `Size` 的 rustdoc），通过 `Size::apply` / `Size::data_value()` 写入 `data-kxed-size="xs|md|lg|xl|compact-xs|…"`（`Sm` 省略）。浮层面板宽度使用五档 `OverlaySize`（`Sm`、`Md`、`Lg`、`Xl`、`Full`）写入 `data-kxed-overlay-size`。
+常规控件用 `Size::Xs`、`Sm`、`Md`、`Lg`、`Xl`，默认 `Sm`。`Size::apply` 和 `Size::data_value()` 对应 `data-kxed-size`，`Sm` 省略该属性。按钮另有 `CompactXs` 至 `CompactXl`，`ActionIcon` 另有 `InputXs` 至 `InputXl`，与输入控件等高。浮层宽度单独用 `OverlaySize` 的 `Sm`、`Md`、`Lg`、`Xl`、`Full`，对应 `data-kxed-overlay-size`。
 
 - **继承与隔离** `data-kxed-size` 仅作用于控件自身或字段外壳、表格工具条、分页条等直接宿主，Modal/Drawer 宽度、Wizard 步骤条与 Card/Timeline 外壳档位不会污染内部正文控件。
-- **lg 与 xl** 只有按钮、输入类、关闭键、SegmentedControl、Checkbox、Radio、Switch 与 Skeleton 占位有 lg、xl 几何（见对应行说明），其余组件写 `Lg`、`Xl` 时回落到 md，五档不会倒挂。
+- **大尺寸** 并非每个组件都有五套尺寸。有大尺寸的组件见下表，其他组件通常沿用 `Md`。具体映射见 [Size](../src/sdui/schema/theme/sizing.rs)。
+
+表内尺寸按根字号 16px 折算。未单独指定时，控件圆角读 `--kxed-radius`，默认 `md`（8px）。字号和行高分别读同档 `--kxed-font-size-*` 和 `--kxed-line-height-*`，自定义主题会改变实际尺寸。
 
 | 控件 | xs | sm（默认） | md | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
-| Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | xs 12、sm 14、md 16、lg 18、xl 20，行高 1，字重 600 | lg 50、xl 60。左右内边距 xs 到 xl 为 14/18/22/26/32。紧凑档 compact-xs 到 compact-xl 高 22/26/30/34/40、内边距 7/8/10/12/14，字号同名档。高读 `--kxed-control-height-*`，内边距读 `--kxed-button-px-*`。筛选触发器读工具条 `--kxed-input-height` |
-| ActionIcon（`ActionIcon::make` 与 `hidden_label` 触发器） | 18 | 22 | 28 | 4 | 图标 xs、sm 14，md 16，lg、xl 20 | 默认 md；lg 34、xl 44，读 `--kxed-icon-button-*`。`Size::InputXs` 到 `InputXl` 为 30/36/42/50/60，与同名按钮、输入等高，图标 input-xs、input-sm 16，其余 20；紧凑档取同名常规档。位置默认：表格行内 subtle sm，页头与批量操作条 default input-sm |
-| TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput、搜索与账户输入 | 30 | 36 | 42 | 4 | xs 12/20、sm 14/22、md 16/24、lg 18、xl 20 | lg 50、xl 60。`box-sizing: border-box`，高度读 `--kxed-input-height`，左右内边距读 `--kxed-input-px`，为高度的 1/3 |
-| DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读字段外壳 `--kxed-input-height`。面板宽至少 17.5rem，不随触发框拉伸 |
-| SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | lg 50、xl 60。外壳内边距 4，选项高等于 control-height 减 8 |
-| 字段标题 label | - | - | - | - | 14/22，字重 600，各档不变 | 字段档位只改控件本身。hint、说明与错误固定 12/20 |
+| Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 8 | xs 12、sm 14、md 16、lg 18、xl 20，行高 1，字重 600 | lg 50、xl 60。左右内边距 xs 到 xl 为 14/18/22/26/32。紧凑档 compact-xs 到 compact-xl 高 22/26/30/34/40、内边距 7/8/10/12/14，字号同名档。高读 `--kxed-control-height-*`，内边距读 `--kxed-button-px-*`。筛选触发器读工具条 `--kxed-input-height` |
+| ActionIcon（`ActionIcon::make` 与 `hidden_label` 触发器） | 18 | 22 | 28 | md 8 | 图标 xs、sm 14，md 16，lg、xl 20 | 默认 md；lg 34、xl 44，读 `--kxed-icon-button-*`。`Size::InputXs` 到 `InputXl` 为 30/36/42/50/60，与同名按钮、输入等高，图标 input-xs、input-sm 16，其余 20；紧凑档取同名常规档。位置默认：表格行内 subtle sm，页头与批量操作条 default input-sm |
+| TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput、搜索与账户输入 | 30 | 36 | 42 | md 8 | xs 12、sm 14、md 16、lg 18、xl 20 | lg 50、xl 60。`box-sizing: border-box`，高度读 `--kxed-input-height`，左右内边距读 `--kxed-input-px`，为高度的 1/3 |
+| DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | md 8 | 14 | 最小高读字段外壳 `--kxed-input-height`。面板宽至少 17.5rem，不随触发框拉伸 |
+| SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 8 | 同输入 | lg 50、xl 60。外壳内边距 4，选项高等于 control-height 减 8 |
+| 字段标题 label | - | - | - | - | 14，字重 600，各档不变 | 字段档位只改控件本身。hint、说明与错误固定 12 |
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与旁侧 label 同输入档，label 行高等于方框边长 | lg 30、xl 36。边长读 `--kxed-check-size-*`（以 `input.kxed-checkbox` 为准）。Radio 圆点 xs 到 xl 为 6/8/10/14/16，读 `--kxed-radio-dot-*`。不在字段里取默认档，菜单内取 xs |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | label 同 Checkbox | lg 56×30、xl 72×36。宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指 12/14/18/22/28 读 `--kxed-switch-thumb-*`，拇指边距 2/2.5/3/3/3.5 读 `--kxed-switch-pad-*`，定义于 `tokens.css`。关闭轨道 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），不改透明度。表格行内开关固定 sm 档 38×20 |
 | Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（md 14），字重 600 | 左右内边距 6 / 8 / 12，读 `--kxed-pill-*`。已选项随字段外壳档位 |
 | Burger 根元素边长 | 22 | 28 | 34 | 无 | - | lg 44、xl 52。线条宽 12/18/24/34/42 加 `--kxed-spacing-xs` 10，线粗为线宽的 1/12，不读控件高度 |
-| Avatar | 26 | 38 | 56 | 50%（`square()` 4） | xs 12、sm 14、md 20 | `--kxed-avatar-size-*`。`UserMenu` 触发器头像取 xs |
+| Avatar | 26 | 38 | 56 | 50%（`square()` 8） | xs 12、sm 14、md 18 | `--kxed-avatar-size-*`。`UserMenu` 触发器头像取 xs |
 | Spin 加载环 | 22 | 36 | 44 | 50% | - | `--kxed-spin-size-*`，环宽是边长的 1/8 |
-| Progress 线型轨道 | 4 | 8 | 12 | 4 | - | 轨道高读 `--kxed-space-1/2/3` |
+| Progress 线型轨道 | md 8 | 8 | 12 | md 8 | - | 轨道高读 `--kxed-space-1/2/3` |
 | Progress 环形与仪表盘、RingProgress | 80 | 120 | 160 | - | 中心文字 20 | 外框宽读 `--kxed-ring-size-*` |
 | Descriptions 无边框条目间距（行/列） | 8/16 | 16/24 | 24/32 | - | - | 无格子时生效。`Surface::Card` 与 `Surface::Filled` 用 `density(TableDensity)` |
 | Chip | 30 | 36 | 42 | pill | 同输入 | 高度读 `--kxed-input-height`。药丸画在 label 上，校验失败时未选中药丸换危险色边框 |
 | Rating 星号 | 14 | 18 | 20 | - | 字号即星号边长 | lg 28、xl 32。`--kxed-rating-size` 取 `--kxed-rating-size-xs..xl`，星间距 0，悬停那颗星放大到 1.1 倍 |
-| Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | lg 50、xl 60。读 `--kxed-input-height`，与替代的控件同高 |
-| Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、条数下拉与跳页输入同档。表格底栏固定 xs |
-| 关闭、移除与清除键（`sdui::close_button`） | 18 | 22 | 28 | 4 | 叉号占按钮 70% | lg 34、xl 44，读 `--kxed-icon-button-xs..xl`。默认 md，`data-kxed-size` 各档都写；`CloseVariant::Subtle` 悬停出浅底，`Transparent` 不出底色；禁用时不透明度 0.6。Modal、Drawer、通知与侧栏关闭取 md，页签关闭与 Transfer 移除取 sm，输入框清除键随字段档位取 transparent。通知叉号 16、Alert 关闭键 20 且叉号 16。已选项移除键撑满标签高、宽至少 2em、只圆行末两角，在输入框里不进 Tab 序（键盘用 Backspace），独立 `Tag` 的移除键可聚焦。用法：`close_button(label, Size::Md, CloseVariant::Subtle, extra)`，`extra` 的 class 追加在 `kxed-close-button` 之后，其余属性原样合并 |
-| 页签新增键 | - | 28 | - | 4 | - | `--kxed-icon-button-md` |
-| 字段内小按钮（Repeater/KeyValue/Builder 条目键、文件行动作） | 22 | 28 | 34 | 4 | 同输入，字重 600 | 高为字段 `--kxed-input-height` 减 `--kxed-space-2` |
-| 输入框 section 里的图标键（密码显示键、字段复制键） | 22 | 26 | 28 | 4 | 图标 16/20/22 | lg 32、xl 40，图标 lg 24、xl 28，读 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`。正方形 subtle gray ActionIcon，在输入框外框以内的右侧 section 里居中，无底色。默认可用 Tab 聚焦，读屏用户能找到它。密码显示键由 `revealable` 与 `AccountInput` 共用，鼠标点击后焦点留在输入框，输入框禁用时不渲染；字段复制键在 `copyable()` 且有值时出现，排在 `suffix` 之后 |
-| Tabs 页签 | 30 | 36 | 42 | 顶部两角 4 | xs 12、sm 14、md 16，行高 1 | 高读 `--kxed-control-height-*`，横向内边距 xs 12、sm 16、md 24 |
-| 下拉菜单项 | 30 | 32 | 40 | 4 | xs 12/20、sm 14/22、md 16/24 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default`，横向内边距 12 |
-| Combobox 选项、Transfer 行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
-| 树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，横向内边距 8，缩进与展开键另算 |
+| Skeleton 按钮与输入占位 | 30 | 36 | 42 | md 8 | - | lg 50、xl 60。读 `--kxed-input-height`，与替代的控件同高 |
+| Pagination 页码 | 30 | 36 | 42 | md 8 | 14 | 页码、条数下拉与跳页输入同档。表格底栏固定 xs |
+| 关闭、移除与清除键（`sdui::close_button`） | 18 | 22 | 28 | md 8 | 叉号占按钮 70% | lg 34、xl 44，读 `--kxed-icon-button-xs..xl`。默认 md，`data-kxed-size` 各档都写；`CloseVariant::Subtle` 悬停出浅底，`Transparent` 不出底色；禁用时不透明度 0.6。Modal、Drawer、通知与侧栏关闭取 md，页签关闭与 Transfer 移除取 sm，输入框清除键随字段档位取 transparent。通知叉号 16、Alert 关闭键 20 且叉号 16。已选项移除键撑满标签高、宽至少 2em、只圆行末两角，在输入框里不进 Tab 序（键盘用 Backspace），独立 `Tag` 的移除键可聚焦。用法：`close_button(label, Size::Md, CloseVariant::Subtle, extra)`，`extra` 的 class 追加在 `kxed-close-button` 之后，其余属性原样合并 |
+| 页签新增键 | - | 28 | - | md 8 | - | `--kxed-icon-button-md` |
+| 字段内小按钮（Repeater/KeyValue/Builder 条目键、文件行动作） | 22 | 28 | 34 | md 8 | 同输入，字重 600 | 高为字段 `--kxed-input-height` 减 `--kxed-space-2` |
+| 输入框 section 里的图标键（密码显示键、字段复制键） | 22 | 26 | 28 | md 8 | 图标 16/20/22 | lg 32、xl 40，图标 lg 24、xl 28，读 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`。正方形 subtle gray ActionIcon，在输入框外框以内的右侧 section 里居中，无底色。默认可用 Tab 聚焦，读屏用户能找到它。密码显示键由 `revealable` 与 `AccountInput` 共用，鼠标点击后焦点留在输入框，输入框禁用时不渲染；字段复制键在 `copyable()` 且有值时出现，排在 `suffix` 之后 |
+| Tabs 页签 | 30 | 36 | 42 | 顶部两角 8 | xs 12、sm 14、md 16，行高 1 | 高读 `--kxed-control-height-*`，横向内边距 xs 12、sm 16、md 24 |
+| 下拉菜单项 | 30 | 32 | 40 | md 8 | xs 12、sm 14、md 16 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default`，横向内边距 12 |
+| Combobox 选项、Transfer 行 | - | 32 | - | md 8 | 14，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
+| 树行 | - | 32 | - | md 8 | 14，字重 400 | `--kxed-row-height-dense`，横向内边距 8，缩进与展开键另算 |
 | Slider | 16 | 20 | 24 | 拇指 50%、轨道 pill | - | 拇指读 `--kxed-check-size`，轨道高为拇指 3/10。RTL 下已选段从右起画 |
-| 侧边导航项 | - | 40 | - | 4 | 14/22 | `--kxed-row-height-default` |
-| 表格行内操作 | - | 22 | - | 4 | 12 | `Size::CompactXs` 的 subtle 按钮，没写变体与尺寸的行内动作取这个位置默认，删除与「更多」为灰色。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
+| 侧边导航项 | - | 40 | - | md 8 | 14 | `--kxed-row-height-default` |
+| 表格行内操作 | - | 22 | - | md 8 | 12 | `Size::CompactXs` 的 subtle 按钮，没写变体与尺寸的行内动作取这个位置默认，删除与「更多」为灰色。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | xs 12、sm 14、md 16 | `--kxed-step-icon` |
-| 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | xs 12/20、sm 14/22、md 16/24 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default` |
-| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 xs 14/22、sm 16/24、md 20/28 | 读 `--kxed-card-header-height-sm/md/lg`（extra 控件保持默认档），左右内边距 `--kxed-space-3/4/5` |
-| Timeline 圆点 | 16 | 20 | 24 | 50% | xs 12/20、sm 14/22、md 16/24 | 圆点读 `--kxed-timeline-bullet-size-sm/md/lg`，条目最小高读 dense/default/comfortable，间距 16/24/32 |
+| 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | xs 12、sm 14、md 16 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default` |
+| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 xs 取 sm、sm 取 md、md 取 lg | 读 `--kxed-card-header-height-sm/md/lg`（extra 控件保持默认档），左右内边距 `--kxed-space-3/4/5` |
+| Timeline 圆点 | 16 | 20 | 24 | 50% | xs 12、sm 14、md 16 | 圆点读 `--kxed-timeline-bullet-size-sm/md/lg`，条目最小高读 dense/default/comfortable，间距 16/24/32 |
 | Modal | - | - | - | md 8 | - | 宽度按 `OverlaySize`：Sm 380、Md 440（默认）、Lg 620、Xl 780。内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | - | - | - | 0 | - | 宽度同 Modal，另有 Full。头部最小高 60（`--kxed-drawer-header-height`），上下内边距 16px |
 
 - **按压反馈** 按钮、关闭键、图标键与分页控件（含当前页）按下下移 `--kxed-press-shift`（1px），底色保持 hover 色；禁用时不响应。页签、分段、Chip、ToggleButtons、日历、输入类触发器、菜单项、选项与导航项没有按下反馈。定义于 `buttons.css`。
 - **行内样式约束** 行内 `style` 同样禁止手写几何字面量（如圆形图片挂 `kxed-infolist-image-circle` 读 `--kxed-radius-pill`）。
 
-表格、列表与带格子的 Descriptions 行高由 `TableDensity`（输出 `data-density`）控制，与控件尺寸相互独立（嵌套紧凑表可显式调用 `toolbar_size(Size::Xs)` 收紧工具条控件）。
+表格、列表与带格子的 `Descriptions` 用 `TableDensity` 控制单元格内边距。内容换行、徽章和行操作都会影响实际行高。嵌套表可以用 `toolbar_size(Size::Xs)` 单独收紧工具栏。[tables.css](../assets/tables.css) 对普通表格的中等密度有专门规则。
 
-| `TableDensity` | `data-density` | cell 内边距（纵/横） | 行高（含 1px 分隔线） | 用途 |
-|---|---|---|---|---|
-| `Small` | `small` | 8/8 | 39 | 嵌套表、侧栏表 |
-| `Middle`（默认，`TableDensity::default()`） | `middle` | 7/10 | 37 | 后台列表，Fly 列表页；每行上沿 1px 分隔线，首行的线透明，行高一致 |
-| `Large` | `large` | 16/16 | 55 | 内容稀疏的独立表 |
+| `TableDensity` | `data-density` | 表格纵向 / 横向 | 列表、带格子的详情纵向 / 横向 |
+| --- | --- | --- | --- |
+| `Small` | `small` | 4 / 8 | 4 / 8 |
+| `Middle`（默认） | `middle` | 7 / 10 | 8 / 12 |
+| `Large` | `large` | 12 / 16 | 12 / 16 |
 
 ### 间距与字阶
 
@@ -224,22 +229,32 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 表单 Section、Fieldset、查询区、Modal、Drawer 内边距 | `--kxed-space-5`（24） |
 | 区块之间、页头与页体、桌面页边距 | `--kxed-space-5`，窄屏页边距 `--kxed-space-4` |
 
-字号限定五档：`--kxed-font-size-xs`（12，辅助与标签）、`sm`（14，正文、控件与表格）、`md`（16，区块标题）、`lg`（20，页面标题）、`xl`（24，指标数值）。字重三档：`--kxed-font-weight-regular` 400、`medium` 600（按钮、label、名称列、选中页签、表头、徽章）、`bold` 700，`1px` 仅用于描边。
+常用的 `xs`、`sm`、`md`、`lg`、`xl` 字号依次为 12、14、16、18、20px，行高倍数依次为 1.4、1.45、1.55、1.6、1.65。普通正文用 `--kxed-font-size-body` 和 `--kxed-line-height-body`，默认取 `md`。Fly 外壳取 `sm`。标题另有 `h1` 至 `h6` 变量。
+
+字重取 `--kxed-font-weight-regular`（400）、`medium`（600）或 `bold`（700）。按钮、标签、名称列、选中页签、表头、徽章通常用 `medium`。
 
 ### 颜色、圆角、阴影与焦点
 
 - **主次按钮与链接形态**
   - 按钮类控件（`Button`、`Action`、`Menu`、`Popconfirm`、`Popover`、`ActionGroup`、`ToggleAction`）的变体与颜色：`Variant` 取 `Default`、`Filled`、`Light`、`Outline`、`Subtle`、`Transparent`、`White`，默认 `Filled`；`Color` 默认 `Primary`；两者互相独立，`Default` 变体下颜色不参与。什么都不写是主色实心按钮，中性按钮写 `.variant_default()`，单区最多一个主按钮。
   - 变体简写 `.variant_default()`、`.light()`、`.outline()`、`.subtle()`、`.transparent()`、`.white()`；`.primary()`、`.danger()`、`.warning()` 只设颜色。
-  - 位置默认：没写变体或尺寸的按钮类控件按所在位置取默认，调用方显式写的总是照画，解析顺序是显式值、位置默认、`Filled` / `Sm`。表格行内（`Table::row_actions`、`ActionSet::row`、Fly 资源行内操作）默认 `CompactXs` 的 `Subtle`，颜色照调用方；页头动作区（`PageHeader`、`PageLayout` 页头、`ResourcePage`）与批量操作条的动作区（`ActionBar`，含 Fly 批量动作）默认 `Default`，页面主入口显式写 `Filled`。画成 ActionIcon 的控件另取位置的图标档：表格行内 `Sm`（22px），页头与批量操作条 `InputSm`（36px），都与同位置的按钮等高；不在位置上时默认 `Md`。默认跟位置走，不分控件类型，也不分 SDUI 与 Fly。
-  - 位置由渲染它的容器经 `ClosureCtx::at_position(PositionDefault::TABLE_ROW | PAGE_HEADER | ACTION_BAR)` 写入；Popconfirm、Modal、Drawer、Popover 面板与下拉菜单面板经 `without_position` 清掉，面板里的按钮按自身写法画。下拉菜单项不是按钮，不带 `kxed-button-<variant>` 类与尺寸属性。
-  - `Default` 不显示颜色。位置默认为 `Default` 时，写了 `Color::Danger` 的动作改取 `Outline`，红色留得住；其他颜色仍是中性按钮，要显示就显式写变体。
-  - 危险动作只认 `color == Color::Danger` 一条：按钮与菜单项的红色、Fly 页头把危险动作排到末尾、行内切换列的确认键配色都按它判断，框架不按动作名或方法名推断。删除、清空、吊销一类动作要写 `.danger()`。
-  - `Link` 默认是文字链（主色文字，悬停加下划线），调用 `.button()` 或任一变体方法后画成按钮，规则同上。
+  - `Link` 默认是文字链，悬停加下划线。调用 `.button()` 或变体方法后采用按钮规则。
+  - 颜色为 `Color::Danger` 时才按危险操作处理。删除、清空、吊销等动作显式写 `.danger()`。菜单项是否移到危险分组按各自颜色判断，`Warning` 用橙色并保持声明顺序。
+
+显式指定的变体和尺寸优先。没有指定时按容器选择默认值。`Default` 变体使用中性色，容器默认 `Default` 且动作颜色为 `Danger` 时改用红色 `Outline`。显式指定 `Default` 会保留中性色。
+
+| 位置 | 按钮默认值 | 图标按钮默认值 |
+| --- | --- | --- |
+| 常规页面 | `Filled`、`Sm` | `Md` |
+| 表格行内（`TABLE_ROW`） | `Subtle`、`CompactXs` | `Sm`，22px |
+| 页头与批量操作条（`PAGE_HEADER`、`ACTION_BAR`） | `Default`、`Sm`，主入口显式写 `Filled` | `InputSm`，36px |
+| 表格工具栏（`TABLE_TOOLBAR`） | `Default`，跟随 `toolbar_size` | `InputSm` |
+
+自定义容器通过 `ClosureCtx::at_position(PositionDefault::TABLE_ROW)` 等指定位置。`Popconfirm`、`Modal`、`Drawer`、`Popover` 和下拉面板通过 `without_position` 清除外层默认值。下拉菜单项不带按钮的变体类和尺寸属性。
 
 | 表面 | 圆角 | 阴影 |
 |---|---|---|
-| 控件、Popover、Menu、Combobox、Notification、Tooltip | 4 | 贴地无阴影。浮层 shadow-md。Notification shadow-lg |
+| 控件、Popover、Menu、Combobox、Notification、Tooltip | 默认 md 8 | 贴地无阴影。浮层 shadow-md。Notification shadow-lg |
 | Card、Widget、列表卡片、查询区、表单 Section、Fieldset、折叠面板、Fly 详情纸面、Stat 指标卡 | md 8 | 无，只靠边框区分 |
 | Modal、会话过期弹窗 | md 8 | shadow-xl |
 | Drawer | 0 | shadow-xl |

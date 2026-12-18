@@ -42,20 +42,24 @@ node_b=$!
 
 ## 验证
 
-两个节点就绪后，从 A 获取页面令牌，向 B 发事件。响应应带 `event_id=e1` 和更新后的 `revision`。
+### 验证跨节点转发
+
+两个节点发现彼此后，从 A 获取页面令牌，向 B 发事件。响应要返回本次的 `event_id=e1`，`revision` 从 0 增至 1，没有命令错误，也没有要求重挂的 `remount` 效果。仅凭 HTTP 200 无法判断转发成功。
 
 ```bash
-attr() { printf '%s' "$1" | grep -o "$2=\"[^\"]*\"" | head -1 | cut -d'"' -f2; }
+livecell_cluster_attr() { printf '%s' "$1" | grep -o "$2=\"[^\"]*\"" | head -1 | cut -d'"' -f2; }
 HTML="$(curl --fail --silent http://127.0.0.1:18181/)"
-PAGE="$(attr "$HTML" data-livecell-page)"
-CONNECTION="$(attr "$HTML" data-livecell-connection)"
-CSRF="$(attr "$HTML" data-livecell-csrf)"
-GUARD="$(attr "$HTML" data-livecell-guard)"
+PAGE="$(livecell_cluster_attr "$HTML" data-livecell-page)"
+CONNECTION="$(livecell_cluster_attr "$HTML" data-livecell-connection)"
+CSRF="$(livecell_cluster_attr "$HTML" data-livecell-csrf)"
+GUARD="$(livecell_cluster_attr "$HTML" data-livecell-guard)"
 curl --fail --silent -X POST http://127.0.0.1:18182/_livecell -H 'content-type: application/json' \
   -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"guard\":\"$GUARD\",\"revision\":0,\"event_id\":\"e1\",\"kind\":\"event\",\"target\":\"noop\",\"payload\":{},\"updates\":[],\"calls\":[{\"method\":\"noop\",\"params\":[],\"metadata\":{}}]}"; echo
 ```
 
-停止节点 A，等待 3 秒后在 B 发起 `remount`。检查页面令牌已变化，回显中仍有 `cluster-remount-note`。
+### 验证失去原节点后的重挂
+
+停止 A，先等 3 秒让集群更新节点状态。向 B 发送 `remount`，携带浏览器仍保留的 `field:note`。这次请求主动重放可恢复输入，不能据此推断原进程中的对象仍然存在。
 
 ```bash
 kill "$node_a"
@@ -64,7 +68,9 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell -H 'content-type: 
   -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"guard\":\"$GUARD\",\"revision\":0,\"event_id\":\"r2\",\"kind\":\"remount\",\"target\":\"/\",\"updates\":[{\"path\":\"field:note\",\"value\":\"cluster-remount-note\"}]}"; echo
 ```
 
-用 `kill "$node_b"` 停止节点 B。运行并发上传和双节点故障恢复测试。
+核对返回的 `event_id` 是 `r2`，页面令牌不同于 `$PAGE`，并且 `morph` 内容里有 `cluster-remount-note`。只有再次要求 `remount` 的响应说明尚未恢复。节点发现慢时，先核对组播、预期节点数和两端是否共用目录与密钥。上传文件也要验证两端都能访问。
+
+用 `kill "$node_b"` 停止节点 B。以下冒烟测试还会先向已失效的页面发送普通事件，验证回执保留触发事件 ID，再提交快照并检查新页面。详见[重挂断言](../../tools/xtask/src/livecell_cluster_smoke/remount.rs)与[恢复范围](../../crates/livecell/docs/LIVECELL.md#恢复范围)。
 
 ```bash
 cargo test --locked -p kxed-example-livecell-cluster

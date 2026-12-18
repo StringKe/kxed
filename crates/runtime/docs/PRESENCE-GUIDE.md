@@ -2,6 +2,15 @@
 
 `kxed` 主包默认装配 Presence。在 [WebSocket](../../../docs/guide/24-websocket.md) 连接上绑定用户并加入房间后，用 `ctx` 查询。单独依赖运行时见[独立组装](#快速上手与独立组装)。
 
+| 想知道什么 | 主包调用 | 统计范围 |
+| --- | --- | --- |
+| 本机是否有人订阅广播 | `ctx.has_topic_subscribers_local(topic)` | 包括服务端的 `TopicSubscription` |
+| 本机有多少订阅连接 | `ctx.topic_connection_count_local(topic)` | 同一个用户开两个连接计 2 |
+| 各节点有哪些已绑定的用户在房间里 | `ctx.topic_members(topic, 100).await?` | 逐节点查询当前订阅者，按 uid 去重 |
+| 已登记成员显示什么头像或昵称 | `ctx.topic_presence(topic, 100)?` | 从同步到本机的副本读取 uid 和元数据 |
+
+例如，同一用户打开两个窗口，分别调用 `join` 与 `join_with` 加入同一台服务器上的房间。此时有两条订阅连接、一个去重用户和一个已登记成员。关闭第二个窗口后，第一个仍能接收广播，但登记表不再显示该用户。参见[连接计数与成员查询测试](../../kxed/tests/integration/presence_queries.rs)。
+
 ## 在线查询
 
 `PresenceRuntime` 与 `PresenceService`（主包经 `AppCtxPresence` 暴露在 `ctx` 上）提供四个纯内存只读查询，不发起跨节点请求：
@@ -17,24 +26,28 @@
 
 ## topic 成员查询
 
-`topic_members(topic, limit)` 向所有存活节点并发发送 `KIND_PRESENCE_SYNC` 请求，合并本机与远端房间订阅连接后返回按字节序去重的 `TopicMembers`：
+`topic_members(topic, limit)` 向存活的远端节点并发发送 `KIND_PRESENCE_SYNC` 请求，合并本机与远端的订阅用户，按 uid 去重并按字节序排列。读取时按当前绑定取 uid，跳过匿名连接。各节点应答时刻可能不同，查询结果不能用来授权。
 
 | 参数 / 配额 | 默认值与上限 | 超限或异常行为 |
 | --- | --- | --- |
 | `limit` 与 `topic` 长度 | `limit` 取 `1..=1024`（`MAX_TOPIC_MEMBERS`），`topic` 取 `1..=1024` 字节（`MAX_TOPIC_NAME_BYTES`） | 越界返回 400 `presence_invalid_limit` 或 `presence_invalid_topic` |
 | 跨节点查询期限与并发配额 | 默认期限 2 秒（`TOPIC_MEMBERS_DEADLINE`）；全进程共享 64 个远端 ask 名额（`MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`） | 剩余名额不足 `min(对端数, 8)` 时不排队，立即回 503 `presence_topic_members_busy` |
-| 结果截断与失联计数 | 超出 `limit` 或单帧 64 KiB 上限时置 `truncated = true`，超时节点计入 `unreachable` | 两者均为零时 `is_complete()` 为 `true`；开销随节点数增长，适合进房初始化拉取 |
+| 结果截断与失联计数 | 超出 `limit` 或单帧 64 KiB 上限时置 `truncated = true`，未答或响应无效的节点计入 `unreachable` | `is_complete()` 为假时只展示已知成员。若有节点未答可稍后重查，截断时可在允许范围内提高上限 |
 
 ## 成员跟踪
 
-成员跟踪在各节点内存中维护全集群 `(topic, conn) -> (uid, meta)` 副本，支持毫秒级本地读取与进出房间增量推送：
+先用 `ws.bind(uid)?` 绑定用户，再用 `ws.join_with(topic, &meta)?` 订阅并登记元数据。未绑定返回 `NoRoute`。`meta` 序列化为 JSON 后最多 512 字节。换绑时会移除原用户登记，要为新用户重新调用 `join_with`。
+
+`join_with` 先加入本机主题，再登记成员。若登记失败，[连接实现](../../kxed/src/connection/mod.rs)会调用 `leave`，先前对同一主题的订阅也会移除。修正元数据或等待容量恢复后再加入。只需广播的连接直接用 `join`。
+
+单独组装的 `PresenceRuntime` 提供以下方法。
 
 | 方法 | 作用 |
 | --- | --- |
 | `track(topic, conn, uid, meta)` | 登记或更新连接的房间元数据（单条 `meta` 上限 512 字节，`uid` 上限 1024 字节，单实例上限 16384 条） |
 | `untrack(topic, conn)`、`untrack_connection(conn)` | 移除单个房间登记，或在连接关闭时移除该连接的全部登记 |
 | `topic_presence(topic, limit)` | 零网络开销读取本机副本，同一用户多连接时确定性选取最小 `(node, generation, 连接号)` 的 `meta` |
-| `has_topic_presence(topic)` | O(1) 零网络开销判断本机副本中该 `topic` 是否有已登记成员，适合「有人看才查库发广播」短路优化 |
+| `has_topic_presence(topic)` | O(1) 判断本机副本中该 `topic` 是否有已登记成员。不能据此推断普通订阅者是否在线 |
 | `topic_presence_count(topic)` | O(1) 零网络开销返回本机副本中该 `topic` 的去重在线成员数，避免克隆成员列表 |
 | `set_presence_listener(listener)` | 注册监听器串行接收 `PresenceDiff`（先处理 `leaves` 再处理 `joins`）与积压超 16384 条时的 `presence_resync` |
 
@@ -99,6 +112,6 @@ async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>
 | 连接无法承载报文，跳过投递 | `kxed_connection_wire_drop_total`，也可调用 `ConnMap::wire_drop_total()` |
 
 ```bash
-cargo test --locked -p kxed-runtime
-cargo doc --locked -p kxed-runtime --no-deps
+cargo test --locked -p kxed-runtime --features presence,testing --test presence_integration
+cargo doc --locked -p kxed-runtime --features presence --no-deps
 ```

@@ -6,7 +6,7 @@
 
 ### 1.1 Fabric 与跨节点会话
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | Fabric 单帧载荷 | 64KiB | 同步返回 `TooLarge`；`crates/runtime/src/fabric/types/mod.rs` |
 | 本机 Fabric 收件箱 | 4096 条，总计 16MiB | 满载返回 `Busy`；`crates/runtime/src/fabric/handle/lifecycle/mod.rs`、`crates/runtime/src/fabric/types/mod.rs` |
@@ -19,22 +19,36 @@
 
 ### 1.2 HTTP、长连接与网络传输
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+收到 413 时看当前入口允许的单个请求体大小。收到 408 时看读取时间。收到 503 `http_request_body_budget_exhausted` 时看进程中同时读取的请求体总量。可以先降低并行上传数，再按可用内存评估是否提高总预算。
+
+[独立 HTTP 监听](HTTP.md#独立-http-监听)可以单独放宽请求体大小。`server.http.max_in_flight_body_bytes` 缺省取以下各项中的最大值。
+
+- 64 MiB
+- `server.http.max_body_bytes`
+- 所有已配置的 `server.http.listeners.<name>.max_body_bytes`
+- `server.http.grpc.max_message_bytes`
+
+仅在代码中给独立监听设置的上限不参与缺省值计算。如果任一入口的单次上限超过总预算，应用启动失败。可显式提高总预算，或降低该入口上限。
+
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | WebSocket 与业务 TCP 连接槽 | 默认 4096 个（`server.connections.max`） | WS 升级回 503，TCP 直接关闭连接；`crates/kxed/src/server/admission.rs` |
 | SSE 与流式 gRPC 长响应 | 共用 `server.connections.max` 与 `max_per_source` | 单客户端超额时 SSE 回 429 `source_busy`，流式 gRPC 回 `RESOURCE_EXHAUSTED`；`crates/kxed/src/protocol/http/long_response.rs` |
 | HTTP 底层连接与探针槽 | 业务与独立 WS 各 `2 × max_in_flight`（默认 8192）；运维端口 128 | 业务端口兼供探针时额外预留 16 槽；运维端口并发上限 64（48 给抓取/状态查询，16 给探针）；HTTP/1 请求头超 16KiB 回 431；`crates/kxed/src/server/http_connections.rs` |
 | `/stat` 与 `stat --cluster` | 共用 48 槽抓取通道，单节点响应 1MiB | 集群状态汇总并发为 1、单节点超时 2s、成员快照缓存 1s，集群总响应上限 `MAX_NODES × 1MiB`；`crates/kxed/src/app/cli/stat/cluster.rs`、`crates/kxed/src/assembly/node_stat.rs` |
-| HTTP 在途请求体内存总预算 | 默认 `max(64MiB, max_body_bytes, server.http.grpc.max_message_bytes)` | `server.http.max_in_flight_body_bytes` 按 1KiB 计费直至 handler 结束，耗尽回 503（流式 gRPC 不计入）；`crates/kxed/src/protocol/http/body_budget.rs` |
+| HTTP 在途请求体内存总预算 | 主端口和独立监听共享，计算方法见上文 | 每个请求按已读字节向上取整到 1 KiB，占用到处理函数结束。余量不足直接返回 503。流式 gRPC 单独限流。见 [读取与计量](../../crates/kxed/src/protocol/http/deadline.rs) |
 | `ctx.after_response` 回调 | 单次请求最多 16 个 | 注册第 17 个回 500 `http_after_response_exceeded`；按序串行执行并受停机排空窗口约束；`crates/core/src/handler/context/after_response.rs` |
 | JSON 列表分页参数 | `per_page` 与 `limit` 最大 100，游标最长 2048B | 越界回 400 `invalid_page`；`crates/core/src/handler/pagination/mod.rs` |
+| [列表 Procedure](PROCEDURE.md#列表查询与远程选项) | 每页最多 100 条，排序和高级筛选各至多 16 项，单个候选数组最多 100 项 | 搜索词按字符计，最多 256 个。输入校验后还须按业务规格检查字段和操作符 |
+| 业务 TCP 与 UDP 入站 | TCP 解码后最多 64 KiB，UDP 数据报最多 65,507 字节 | TCP 帧长还要预留协议头。UDP 并发满会丢包。见[入站监听](../../crates/kxed/src/protocol/README.md#注册具名监听) |
+| 主动连接上游 | TCP 每会话默认 64 个等待名额，UDP 每客户端默认 1024 个 | 名额满时等待。响应超时不含排队时间。见 [TCP 提交结果](../../crates/kxed/src/protocol/README.md#如何处理提交结果)和 [UDP 重发](../../crates/kxed/src/protocol/README.md#出站-udp-请求) |
 | 单条 WS / 业务 TCP 出站队列 | 256 项，驻留内存 1MiB | 写满返回 `Busy`；`crates/runtime/src/presence/types.rs`、`crates/kxed/src/outbound/mod.rs` |
 | UDP 在线绑定与出站队列 | 绑定上限 4096（空闲默认 30s，最大 1h）；出站队列 256 项 | 直接回包与每个绑定各享 1MiB 内存预算；`crates/kxed/src/server/udp/bindings.rs`、`crates/kxed/src/outbound/datagram.rs` |
 | 全进程长连接出站总内存 | 64MiB | WS、业务 TCP 与 UDP 共享进程级出站字节配额；`crates/kxed/src/outbound/mod.rs` |
 
 ### 1.3 对象存储与出站 HTTP
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | 对象存储分片上传缓冲 | 单次上传峰值约 40MiB；全进程默认 256MiB | `object_store.write_buffer_bytes`（1MiB..=4GiB）等不到额度回 503 `object_store_busy`；`crates/plugins/src/object_store/store/budget.rs` |
 | 对象存储流式下载缓冲 | 单响应最多驻留 2 段（每段 8MiB）；全进程默认 256MiB | `object_store.read_buffer_bytes`（1MiB..=4GiB）首段拿不到额度回 503 `object_store_busy`；`crates/plugins/src/object_store/store/download.rs` |
@@ -44,7 +58,7 @@
 
 ### 1.4 Presence、Topic、Event 与流式 Procedure
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | 全集群在线用户路由表 | 262144 条，且用户 ID 总字节上限 64MiB | 满额拒绝新连接绑定用户 ID；`crates/runtime/src/fabric/session/presence/mod.rs` |
 | 单实例持有在线用户路由 | 默认 8192，范围 `1..=262144` | `presence.max_owner_routes`（集群一致键），同时限制单节点路由快照大小；`crates/runtime/src/presence/config.rs` |
@@ -57,7 +71,7 @@
 
 ### 1.5 Task、Cron 与持久调度
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | 内存任务待执行队列与并发 | 队列默认 1024 项、64MiB；执行并发默认 64（`1..=4096`） | 超限拒绝提交；`tasks.ready.*`、`tasks.concurrency` |
 | 内存延时任务队列 | 默认且最大 4096 项、128MiB；最远延时 365d | 入队等待 `tasks.admission_timeout` 默认 1s、最大 60s；`tasks.scheduled.*` |
@@ -77,18 +91,18 @@
 
 ### 1.6 Resident 与插件执行池
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | 单节点活跃 Resident 实例数 | 默认 16384，最大 262144 | `residents.capacity.instances`，满额拒绝激活新实例；`crates/runtime/src/resident/settings/mod.rs` |
 | Resident 归属变更巡检 | 每轮扫描 256 个槽位，整表复杂度 `O(n log n)` | 单轮快照上限等于 `instances`；`crates/runtime/src/resident/table/sweep.rs` |
-| Resident 接管探测与调用重试 | 单实体并发探测默认 4（最大 64）；调用自动重试默认 3 次（最大 16） | 重试退避默认 50ms 至 400ms；`crates/runtime/src/resident/placement/claim/mod.rs`、`crates/runtime/src/resident/settings/mod.rs` |
+| Resident 接管探测与调用重试 | 单实体并发探测默认 4（最大 64）；调用默认最多尝试 3 次，含首次和 2 次重试（总次数上限 16） | 重试退避默认 50ms 至 400ms；`crates/runtime/src/resident/placement/claim/mod.rs`、`crates/runtime/src/resident/settings/mod.rs` |
 | 插件受管异步后台任务 | 每个插件最多同时运行 1024 个，任务名最长 256B | 满额同步拒绝派生；`crates/core/src/plugin/task_group/mod.rs` |
 | 全进程受管同步阻塞线程池 | 1..=32 个工作线程，排队上限 1024 项 | `PluginTasks::spawn_blocking` 队列满时同步拒绝；`crates/core/src/plugin/task_group/blocking.rs` |
 | 错误上报后台队列 | 1024 条，单独立线程串行发送 | 队列满时丢弃新错误事件并累加 `kxed_error_report_drop_total`；`crates/core/src/report/pipeline.rs` |
 
 ### 1.7 安全、会话、认证与缓存
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | 入站签名令牌与加密密文长度 | 签名 token 与签名 URL 各 16KiB；密文最长 65536 字符（明文 49119B） | 解密验签前直接拦截：超长签名回 403 `signature_invalid`，超长密文回 400 `decrypt_failed`；`crates/core/src/crypto/` |
 | 安全插件请求体与限流桶 | 请求体最大 1GiB；代理转发头总长 2048B；内存限流桶 65536 个 | 请求体超限回 413，转发头超长或限流桶满回 503；`crates/plugins/src/security/config/mod.rs`、`crates/plugins/src/security/rate.rs` |
@@ -101,7 +115,7 @@
 
 ### 1.8 Livecell、Fly、模板与通知
 
-| 资源项 | 固定上限 | 超限行为与源码位置 |
+| 资源项 | 默认值或上限 | 超限行为与源码位置 |
 |---|---:|---|
 | Livecell 页面实例与回放缓冲 | 单实例最多 4096 页、单会话最多 32 页；每页字段存储 1MiB、命令回放 128 条 / 1MiB | 退役与重挂回放池各 4096 条 / 64MiB；单会话推送队列 128 条 / 16MiB（溢出推 `topic_lagged`）；WS 回推总通道 32MiB；`publish` 单条消息上限 32KiB；`crates/livecell/src/runtime` |
 | Fly 成员页与用户页短期读缓存 | 每实例最多 4096 条，缓存复用窗口 1s | 满表按写入顺序淘汰，执行修改操作前强制查主库最新行；`crates/livecell/src/fly/account/resources/recent.rs` |
@@ -112,19 +126,20 @@
 
 ## 2. 生命周期预算
 
-进程收到停机信号后，按固定时间预算依次排空在途工作并干净退出（顺序固定为 `PluginManager -> Fabric`）：
+应用先排空并关闭插件，再关闭 Fabric。插件共享停机预算。为保证连接池关闭、租约归还等清理有机会执行，`shutdown` 可以延长窗口。配置进程管理器的强制退出时间时，给这些阶段留出余量。
 
 | 停机阶段 | 时间预算 | 超时兜底行为 |
 |---|---:|---|
-| 插件排空与关闭总窗口（drain + shutdown） | 12s | 超时未结束的插件受管异步任务强制 abort；受管阻塞池取消未开始的排队项，不再等待已运行的阻塞闭包 |
-| 第一轮停止接新活（`begin_drain`） | 剩余预算的 25% 按本轮插件数均分 | 整轮全部返回后才进入 `drain`，防止单个插件卡住 `begin_drain` 吃光后续排空时间 |
-| Resident 停用屏障 | `min(call_timeout + deactivate_timeout + slice(0.1, 250ms), remaining())` | 到时打印 warn 并继续推进停机，绝不卡死退出流程 |
+| 插件共享窗口 | 默认 12s | 超时未结束的受管异步任务被取消。受管阻塞池取消尚未运行的排队项，已开始的同步计算需自行限制耗时 |
+| 停止接纳（`begin_drain`） | 剩余预算的 25% 按已启动插件数均分 | 全部插件完成这一轮或超时后才进入 `drain` |
+| 插件关闭（`shutdown`） | 进入本阶段时至少预留 `min(总预算, 3s)`，轮到每个插件时至少预留 `min(总预算, 500ms)` | 若原截止时间更晚，沿用原值。超时先发取消信号，宽限后仍未结束记录错误。见[生命周期实现](../../crates/core/src/plugin/lifecycle/cleanup/mod.rs) |
+| Resident 停用屏障 | `min(call_timeout + deactivate_timeout + slice(0.1, 250ms), remaining())` | 到期记录警告并继续停机 |
 | 在途任务与父子任务图（Map/MapReduce） | 单次最多 3s，受插件剩余时间和清理预留限制 | 超时后取消未完成的任务，释放持久租约。清理成功只记录警告 |
 | Presence 在线表排空与关闭 | 各取 `min(剩余预算, 1s)` | 对端节点繁忙时最多等 1s，不占满 12s 总窗口 |
 | 单条长连接发送队列排空 | 最多 1s（且不超过全局剩余期限） | 到期立即关闭底层连接并释放连接槽与出站内存配额 |
 | Fabric 节点网络最终关闭 | 插件全部关闭后独立享有 3s | 超时直接返回退出；若无异步运行时则走同步紧急关停 |
 
-`tasks.control_timeout`（默认 1s）限制单次存储请求。插件共享 12 秒排空和关闭时间。同步计算要自行限制输入和耗时。各阶段时间见[退出设计](../concepts/DESIGN.md#191-drain-阶段等待点)，完整窗口见 [SPEC 第 13 节](SPEC.md#13-生命周期)。
+`tasks.control_timeout`（默认 1s）限制单次控制操作的存储请求。滚动升级前可通过[管理端口](../../crates/runtime/docs/TASK.md#96-双-admission-gatedrain-和恢复)先停止领取任务和新批次。各阶段时间见[退出设计](../concepts/DESIGN.md#191-drain-阶段等待点)和 [SPEC 第 13 节](SPEC.md#13-生命周期)。
 
 ## 3. 平台边界
 

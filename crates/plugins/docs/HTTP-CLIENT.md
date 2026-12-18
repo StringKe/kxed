@@ -12,15 +12,17 @@ kxed = { version = "0.0.19-alpha", features = ["http-client"] }
 kxed = { version = "0.0.19-alpha", features = ["http-client", "testing"] }
 ```
 
-以下为默认超时。要覆盖默认值，将配置写入应用配置文件。
+以下为默认超时。要覆盖默认值，在 `config` 目录下的 `http_client.toml` 中设置相应字段。
 
 ```toml
-[http_client]
+# config/http_client.toml
 timeout = "10s"
 connect_timeout = "3s"
 ```
 
 注册 `HttpClientPlugin`，在 Procedure、任务或事件订阅中调用 `ctx.http()?`。示例假设上游按 `idempotency-key` 去重。域名和令牌为占位值，测试可用 [HttpFake](#单元测试替身httpfake)。
+
+示例直接转发请求中的金额，便于展示 JSON 请求体。实际扣款前要校验订单归属和状态，从服务端订单记录读取金额与币种。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -28,10 +30,12 @@ use kxed::plugins::http_client::HttpClientPlugin;
 use kxed::prelude::*;
 use std::time::Duration;
 
-#[derive(Serialize)]
-struct ChargeReq<'a> {
-    order_id: &'a str,
-    amount: u64,
+#[derive(Serialize, Deserialize, Validate, ToSchema)]
+pub struct ChargeReq {
+    #[garde(length(min = 1))]
+    pub order_id: String,
+    #[garde(range(min = 1))]
+    pub amount: u64,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -40,13 +44,13 @@ pub struct Receipt {
 }
 
 #[mutation(name = "payments.charge", post = "/api/payments/charge")]
-pub async fn create_charge(ctx: &AppCtx, order_id: String, amount: u64) -> Result<Receipt, AppErr> {
+pub async fn create_charge(ctx: &AppCtx, input: ChargeReq) -> Result<Receipt, AppErr> {
     ctx.http()?
         .post("https://pay.example.com/v1/charges")
         .with_token("sk_live_example")
-        .header("idempotency-key", &order_id)
+        .header("idempotency-key", &input.order_id)
         .idempotent()
-        .json(&ChargeReq { order_id: &order_id, amount })
+        .json(&input)
         .timeout(Duration::from_secs(5))
         .retry(3, Duration::from_millis(200))
         .receive_json()
@@ -76,15 +80,36 @@ async fn main() -> kxed::Result<()> {
 | 只接受 2xx | `receive_json::<T>()` 解码 JSON，`receive_text()` 返回字符串 |
 | 自行检查状态和响应头 | `send()` 返回 `HttpResponse`，包括未跟随的 3xx 和上游错误响应 |
 
-单次响应最多 16 MiB（`MAX_RESPONSE_BYTES`）。请求自动传递 `x-request-id` 和 `traceparent`。
+单次响应最多 16 MiB（`MAX_RESPONSE_BYTES`）。请求自动传递 `x-request-id` 和 `traceparent`，调用方显式传入的同名头优先。实例总读取预算另由 `http_client.max_in_flight_response_bytes` 控制。
 
-示例的 `retry(3, Duration::from_millis(200))` 包含首次发送，最多再试两次，依次等 200 ms 和 400 ms。默认只发一次。按[失败分类](#失败分类与状态码)决定能否重试。
+上传文件时可用 `MultipartForm::new().text("kind", "report").file("report", "rows.csv", Some("text/csv"), bytes)`，再把表单传给 `multipart(form)`。文件参数接收的是内容字节，编码会把整个表单放入内存。自定义文件名或类型可用 `MultipartPart`。
+
+示例的 `retry(3, Duration::from_millis(200))` 包含首次发送，最多再试两次，依次等 200 毫秒和 400 毫秒。默认框架只尝试一次。按[失败分类](#失败分类与状态码)决定能否重试。
 
 - `NotExecuted` 包括建连失败和上游 408、429、503，配置重试后可重发。
 - `Indeterminate` 包括超时、传输中断和其余 5xx，仅幂等请求重发。GET、HEAD、PUT、DELETE 默认幂等。POST、PATCH 需上游支持去重，自行传入幂等键后再调用 `idempotent()`，该方法不生成键。
 - `Settled` 不重试。
 
 每次尝试取 `timeout` 和 `ctx.deadline()` 剩余时间中的较小值。若 `Retry-After` 比退避更长，按它等待。超过单次超时或剩余时间不足时停止重试。
+
+### 限制协议重试与内部直连
+
+`retry` 控制应用层尝试次数。底层传输默认使用 `ProtocolRetryPolicy::Default`，遇到 HTTP/2 `REFUSED_STREAM` 等协议事件仍可能重发。若上游要求一次调用只发一次，保留单次尝试，同时关闭协议重试和重定向。
+
+<!-- 不编译：需要应用提供请求上下文、固定的内部地址和请求体。 -->
+```rust,ignore
+use kxed::plugins::http_client::{ProtocolRetryPolicy, RedirectPolicy};
+
+let response = ctx.http()?.post(endpoint)
+    .no_proxy()
+    .redirect(RedirectPolicy::None)
+    .protocol_retry(ProtocolRetryPolicy::Never)
+    .json(&payload)
+    .send()
+    .await?;
+```
+
+`no_proxy()` 只跳过系统代理。超时或断连后仍要按业务标识查询上游结果。JSON-RPC 客户端可直接用 [`with_direct_internal_transport()`](RPC-JSONRPC.md#对接严格单请求服务) 获得上述组合。
 
 ### 重定向与 SSRF
 
@@ -102,12 +127,24 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 
 解析结果中只要有一个非公网地址，请求就会失败。客户端用已检查的地址直连，忽略环境代理。显式调用被拒时返回 422，仅全局配置 `http_client.only_public_targets = true` 触发时返回 500。
 
-最多跟随 10 次同源重定向（默认 `RedirectPolicy::SameOrigin`）。例外是同一主机从默认端口的 HTTP 升级到默认端口的 HTTPS。需要自定义时可在单次请求上调用 `.redirect(RedirectPolicy::None)` 或 `.redirect(RedirectPolicy::Limited(n))`；经指定 HTTP(S) 代理发请求用 `.proxy(url)`（按 `(proxy_url, connect_timeout, redirect)` 复用连接池，非法 URL 或与 `only_public_targets` 组合均 fail-closed 拒绝）。
+| 选项 | 行为 |
+| --- | --- |
+| `RedirectPolicy::SameOrigin` | 默认最多跟随 10 跳。对照上一跳检查同源，另外允许同主机默认端口从 HTTP 升级为 HTTPS |
+| `RedirectPolicy::None` | 不跟随重定向，使用 `send()` 读取 3xx 与 `Location` |
+| `RedirectPolicy::Limited(n)` | 限制跳数，可跨源。处理不可信地址时保留公网目标检查 |
+| `proxy(url)` | 指定 HTTP 或 HTTPS 代理。非法地址、同时要求 `no_proxy()` 或仅限公网目标时直接拒绝 |
+
+客户端根据代理地址、是否跳过系统代理、建连超时、重定向、协议重试策略和公网限制复用连接池。切换到 `ProtocolRetryPolicy::Never` 后不会误用默认策略的连接池。参见[连接池选项](../src/http_client/client/pool.rs)和[重定向测试](../tests/http_client/integration/redirect.rs)。
 
 ### 出站节流门控与目标级熔断
 
-- `OutboundPacer` 提供进程内多维两阶段原子节流（`PacerConstraint::MinInterval`、`TokenBucket` 含前台预留比例、`SlidingWindow`），任一维度受阻时不扣减任何维度配额；内置 429 单调推进冷却（`record_cooldown` + `parse_retry_after`）、保守 AIMD 降速恢复（`AimdConfig`）与上游配额只收紧不抬高校准（`calibrate_quota`）。
-- `TargetCircuitBreaker`（`CircuitBreakerConfig` / `CircuitState`）提供保守默认阈值（连续 5 次失败熔断 30 秒、半开 1 路探测、连续 2 次成功恢复）的目标级熔断，可通过 `HttpRequest::with_circuit_breaker` 挂载，打开态直接返回 `HttpClientError::CircuitOpen`（503 `http_client_circuit_unavailable` 并透传 `Retry-After`）。
+`OutboundPacer` 在进程内协调多个限额。对同一请求同时检查账号、目标等维度时，用同一个实例调用 `try_acquire`。任一维度需要等待，所有维度都不扣配额。允许短时间排队时用 `wait_turn` 指定最长等待时间。
+
+1. 用 `PacerConstraint` 选择最小间隔、令牌桶或滑动窗口。令牌桶可为前台请求预留配额。
+2. 收到 429 时，用 `parse_retry_after` 解析等待时长，再调用 `record_cooldown` 延长冷却并降速。成功后调用 `record_success` 逐步恢复。`calibrate_quota` 只会收紧剩余额度。
+3. 一个目标的调用共享 `Arc<TargetCircuitBreaker>`，在请求上调用 `with_circuit_breaker(breaker.clone(), target_key)`。键用于分隔上游，避免把请求编号当作目标键。
+
+熔断器按每次尝试记录结果。5xx、429、建连失败、超时、传输中断和本地繁忙计入失败。默认连续失败 5 次打开 30 秒。半开时至多同时探测 1 次，连续成功 2 次恢复。打开或探测已满时返回 503 `http_client_circuit_unavailable`，并附带 `Retry-After`。可对照[节流与熔断测试](../tests/http_client/integration/pacer_and_custom.rs)。
 
 ### 单元测试替身（`HttpFake`）
 

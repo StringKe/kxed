@@ -1,10 +1,16 @@
 # 批量写入
 
-高频日志或埋点可先缓存，再调用 `BatchSink` 批量写入。条数、字节数或等待时间达到上限就提交。需要进程重启后继续处理时，选择 `batch-ingest-redis`。
+高频日志或埋点先提交给命名管道，再由后台调用 `BatchSink` 写入下游。`enqueue` 成功只说明缓冲区接收了记录。下游在确认前可能收到同一条记录多次，写库时用业务标识去重。
+
+| 需要 | 后端 | 前提与故障范围 |
+| --- | --- | --- |
+| 低延迟，允许重启时丢掉积压 | `memory`，默认 | 开启 `batch-ingest`。缓冲只在当前进程 |
+| 同一台机器重启后续写 | `disk_spool` | 给每条管道提供编解码器和独立持久目录。默认 JSONL，可用 SQLite WAL |
+| 进程故障后由其他实例接手 | `redis` | 开启 `batch-ingest-redis` 并注册 [RedisPlugin](REDIS.md)。恢复能力取决于 Redis 的可用性和持久化配置 |
 
 ```mermaid
 flowchart LR
-    req["HTTP / Procedure / Task 调用 ctx.batch_ingester::<T>(name)"] --> buf["有界缓冲区（Memory 或 Redis Streams）"]
+    req["ctx.batch_ingester::<T>(name)"] --> buf["内存、本地磁盘或 Redis Streams"]
     buf -->|"条数 / 字节 / 定时三触发"| flush["后台刷批引擎（指数退避重试）"]
     flush --> sink["BatchSink::flush(ctx, batch)"]
     flush -->|"Poisoned 毒丸错误"| bisect["二分拆条隔离坏记录"]
@@ -16,9 +22,13 @@ flowchart LR
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["batch-ingest", "batch-ingest-redis"] }
+async-trait = "0.1"
+tokio = { version = "1", features = ["fs"] }
 ```
 
-实现 `BatchSink<T>` 并在 `BatchIngestPlugin` 上注册具名管道，请求处理器经 `ctx.batch_ingester::<T>("events")?` 提交记录：
+当前源码的 JSONL 实现会随 `batch-ingest` 一同编译，使用了 `tokio::fs`。即使运行时只选内存或 Redis，也要保留上面的 `fs` 特性。用[本地源码](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)启动时，检查 `cargo tree --locked -e features -i tokio` 中能否找到它。
+
+下面注册 `audit` 管道。示例省略业务表定义，`AuditSink::flush` 只展示签名，接入时要在批量写入成功后再返回 `Ok(())`。只用内存或本地 JSONL 可以去掉 `batch-ingest-redis`。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
@@ -29,9 +39,11 @@ use kxed::plugins::batch_ingest::{
 use kxed::prelude::*;
 use std::time::Duration;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, Validate, ToSchema)]
 pub struct AuditEvent {
+    #[garde(length(min = 1))]
     pub actor: String,
+    #[garde(length(min = 1))]
     pub action: String,
 }
 
@@ -86,23 +98,64 @@ async fn main() -> kxed::Result<()> {
 
 记录类型含 `String`、`Vec` 或 `serde_json::Value` 等堆分配字段时，建议在 `BatchSink::estimate_bytes` 中返回接近实际占用的字节估算值，使 `max_batch_bytes` 与 `max_buffered_bytes` 水位精准生效。
 
+### 在本机重启后继续投递
+
+把快速接入中的 `spec` 换成下面的定义。`with_disk_spool` 同时选定后端和运行参数。只在配置文件中设 `batch_ingest.backend = "disk_spool"` 仍缺少目录，省略编解码器或 `DiskSpoolOptions` 会在启动时失败。
+
+<!-- 不编译：复用上文的 AuditSink 和 AuditEvent -->
+```rust,ignore
+use kxed::plugins::batch_ingest::DiskSpoolOptions;
+
+let spec = BatchPipelineSpec::new("audit", AuditSink)
+    .with_json_codec()
+    .with_options(
+        BatchPipelineOptions::new()
+            .with_disk_spool(DiskSpoolOptions::new("./data/audit")),
+    );
+```
+
+- JSONL 默认合并 5 ms 内的写入，最多 1000 条，文件轮换间隔 60 秒。重启时从同一目录恢复积压，跳过损坏行。文件内记录全部结清后才删除旧文件。不同进程和管道不要共用一个 JSONL 目录。
+- 改用 SQLite WAL 时另开 `seaorm-sqlite` 特性，并对 `DiskSpoolOptions` 调用 `with_mode(DiskSpoolMode::Sqlite)`。文件名为 `<管道名>.sqlite`。
+- 积压不超过 10,000 条时用 `Live`，默认每批最多 500 条、1 MiB，间隔 200 ms。超过时切换到 `Backfill`，默认每批最多 2000 条、4 MiB，间隔 20 ms。分别用 `with_live_pace`、`with_backfill_pace` 和 `with_backfill_threshold_items` 调整。
+- 现有[磁盘入队实现](../src/batch_ingest/disk_spool/pipeline.rs)会等待写入本地缓冲，未用请求截止时刻、取消信号或内存水位限制这次追加。监控磁盘余量并给目录设置容量预算。解码失败的记录会记日志、跳过并结清，变更编解码器前先处理旧积压。
+
 ### 入队、背压与手动冲刷
 
-`ctx.batch_ingester::<T>(name)?` 返回的 `BatchIngester<T>` 自动绑定当前请求的 `AppCtx::deadline()` 与取消信号：
+`ctx.batch_ingester::<T>(name)?` 返回的 `BatchIngester<T>` 带有当前请求的截止时刻和取消信号。内存和 Redis 在等待容量时使用这些限制。
 
 | 方法 | 行为说明 |
 | --- | --- |
-| `enqueue(item)` / `enqueue_many(iter)` | 提交单条或原子提交多条记录；`BackpressurePolicy::Reject` 满载立返 503 `batch_ingest_busy`，`Wait` 模式等待释放且受请求剩余期限与 `wait_timeout` 约束 |
+| `enqueue(item)` / `enqueue_many(iter)` | 异步提交一条或多条。内存和 Redis 满载时，`Reject` 立刻返回 503 `batch_ingest_busy`，`Wait` 等待至请求截止时刻或 `wait_timeout` |
 | `enqueue_for(item, dur)` / `enqueue_by(item, deadline)` | 为本次等待附加更严格的超时或绝对截止时刻 |
-| `try_enqueue(item)` / `try_enqueue_many(iter)` | 非阻塞入队，仅适用于 `memory` 后端（`redis` 后端须使用异步 `enqueue`） |
-| `flush()` | 立即触发一次刷批并等待此前已入队的记录完成落盘或转入死信 |
+| `try_enqueue(item)` / `try_enqueue_many(iter)` | 只有内存支持非阻塞入队，磁盘和 Redis 要用异步入口 |
+| `flush()` | 唤醒当前管道的后台任务，按下表所列的后端条件等待返回 |
 | `snapshot()` / `is_draining()` | 读取当前管道实时水位、累计入队/刷批/死信计数及停机排空状态 |
 
-单次提交的条数或字节数超过管道缓冲总上限（`max_buffered_items` / `max_buffered_bytes`）时直接返回 413 `batch_ingest_too_large`，不会阻塞等待。
+内存管道单次提交的条数或估算字节数超过 `max_buffered_items` 或 `max_buffered_bytes` 时，直接返回 413 `batch_ingest_too_large`。缩小提交批次后再试。
+
+### 如何判断刷批是否完成
+
+`BatchIngester::flush().await` 返回成功时，各后端等待的条件不同。调用方要确认某条业务记录已写入，仍要按业务标识查询下游。
+
+| 缓冲后端 | `flush()` 何时返回 | 仍需核对 |
+| --- | --- | --- |
+| [内存](../src/batch_ingest/memory_pipeline/worker.rs) | 记下调用时最后的入队序号，等后台任务处理到该序号 | 后台任务执行完本批就会推进序号，包括已进入失败处理的记录。检查下游结果和死信接收器 |
+| [本地磁盘](../src/batch_ingest/disk_spool/pipeline.rs) | 等待本地待处理计数归零，最长等 `drain_timeout`，到期返回 `DeadlineExceeded` | 排空还包括跳过损坏记录或交给死信处理的情况。持续入队也可能拖长等待时间 |
+| [Redis Streams](../src/batch_ingest/redis_worker.rs) | 触发一次消费循环，当前进程的待处理批次为空时通知等待者。每轮只读取本批容量以内的记录 | 流里可能还有未读消息。读失败、死信写入失败或 `XACK` 失败时，`flush()` 仍可能返回成功 |
+
+Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存储和下游实际写入结果。检查日志中的 `XREADGROUP`、`XACK` 和死信错误。待确认记录可能在租约空闲超时后被其他实例接管，补发时复用同一业务标识。
 
 ### 刷批错误分类、毒丸二分隔离与死信
 
-`BatchSink::flush` 通过返回 `BatchFlushError` 的三种变体精确控制后续处理，绝不静默丢弃数据：
+默认 `flush_with_outcome` 调用 `flush`，成功时返回 `BatchOutcome::AllAccepted`。下游按条返回结果时，实现 `flush_with_outcome` 并按输入顺序返回 `BatchOutcome::Partial`。
+
+| 每条记录的 `BatchItemOutcome` | 下一步 |
+| --- | --- |
+| `Accepted` | 本条结清，已去重的记录也可返回这个状态 |
+| `Retryable { message }` | 只重试尚未成功的记录。回执长度不足时，缺失的尾部也按可重试处理 |
+| `Rejected { message }` | 进入死信处理，不重发整批 |
+
+没有逐条回执时，用 `BatchFlushError` 描述整批失败。
 
 | `BatchFlushError` 变体 | 引擎处置策略 |
 | --- | --- |
@@ -110,10 +163,12 @@ async fn main() -> kxed::Result<()> {
 | `Poisoned { message }` | 开启 `isolate_poisoned = true`（默认）时自动二分拆批重试，放行所有正常记录，将定位到的坏记录交 `BatchDeadLetterSink`（`DeadLetterKind::Poisoned`） |
 | `Fatal { message }` | 永久错误（权限失效、表缺失），立即停止重试并整批交 `BatchDeadLetterSink`（`DeadLetterKind::Fatal`） |
 
+默认 `dead_letter_policy = "log_and_drop"`，没有死信接收器时会记错并丢弃。需要追查或重放时，注册 `BatchDeadLetterSink` 并设 `require_sink`。可参考[磁盘恢复、损坏行与部分成功测试](../src/batch_ingest/disk_spool/tests.rs)。
+
 ### 优雅停机排空与多实例 Redis Streams
 
-- **优雅停机排空**：进程收到停机信号进入 `begin_drain` 时，所有管道立即拒绝新入队（返回 503 `batch_ingest_draining`）并触发冲刷；`drain` 阶段在 `min(drain_timeout, ctx.remaining())` 预算内等待已入队内存数据落盘或转入死信。若超出排空截止时间仍未排空，内存管道会记录剩余条数与字节数、中止后台刷批 worker（`abort`）并返回 `BatchIngestError::DeadlineExceeded`，尚未落盘的内存数据可能丢失；对停机超时或强杀要求零丢数的生产场景请使用 `redis` 后端。
-- **多实例部署**。使用 `memory` 的管道在集群启动时告警，进程强制退出会丢失未写入的数据。需要崩溃接管时启用 `batch-ingest-redis` 或 `cluster-backends`，注册 `RedisPlugin`，设置 `batch_ingest.backend = "redis"`。
+- `begin_drain` 拒绝新入队，返回 503 `batch_ingest_draining`。`drain` 在 `drain_timeout` 和剩余停机时间内等待排空。内存管道超时时记录剩余条数和字节数，中止后台任务并返回 `BatchIngestError::DeadlineExceeded`，未写出的内存记录可能丢失。
+- 跨节点接管时启用 `batch-ingest-redis` 或 `cluster-backends`，注册 `RedisPlugin`，设置 `batch_ingest.backend = "redis"`，管道必须有编解码器。
   - Lua 脚本先检查 `XLEN + count <= redis_stream_max_len`，再用 `XADD` 批量写入 `<redis_key_prefix><pipeline>`。
   - 超限拒绝整批或按 `BackpressurePolicy::Wait` 等待，不裁剪未消费消息。
   - 消费组通过 `XREADGROUP` 取批，落盘后 `XACK`。其他实例在 `redis_claim_idle_timeout` 后用 `XAUTOCLAIM` 接管。

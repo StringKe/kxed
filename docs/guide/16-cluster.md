@@ -1,6 +1,6 @@
 # 多实例集群
 
-启动两个进程，从不同端口访问同一房间。停掉一个进程，再检查剩余实例如何处理写请求。
+从两个端口给同一房间的计数器加 1，确认两个进程把消息交给同一个房间实例。再停掉其中一个进程，检查失去多数派时写入是否被拒绝。
 
 ## 创建房间服务
 
@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = "0.0.19-alpha"
 ```
 
-新建 `src/main.rs`。`handled_by` 表示入口进程，`owner_pid` 表示处理房间消息的进程。
+新建 `src/main.rs`。`handled_by` 记录接收 HTTP 请求的进程，`owner_pid` 记录处理房间消息的进程。两个 PID 都在同一台机器上读取，所以能直接比较。`hits` 只保存在房间内存中，重新激活时会从 0 开始。
 
 ```rust
 use kxed::prelude::*;
@@ -80,7 +80,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-新建 `config/fabric.toml`，用本机组播发现节点。
+新建 `config/fabric.toml`。两个进程共用这份配置，通过组播互相发现。`expected_nodes = 2` 用于计算多数派，需要自行启动两个进程。这个规模便于观察拒绝写入的行为，不能容忍一个实例下线。
 
 ```toml
 [discovery]
@@ -92,7 +92,7 @@ expected_nodes = 2
 
 ## 验证
 
-分别在两个终端启动实例。
+在同一工程目录开两个终端。确认 8080 和 8081 端口空闲，避免请求打到其他教程的服务。
 
 启动实例 A（默认 HTTP `127.0.0.1:8080`）：
 
@@ -106,7 +106,7 @@ cargo run
 KXED__SERVER__HTTP__BIND=127.0.0.1:8081 cargo run
 ```
 
-等两个实例就绪，至少等待 7.5 秒。在第三个终端执行以下命令。入口 PID 应不同，房间 PID 应相同，计数应连续。
+两个实例启动后留出至少 7.5 秒，等待发现节点和接管保护期结束。在第三个终端执行以下命令。若 `/readyz` 尚未返回 `ready`，先单独检查两个端口的就绪响应，等它们都就绪再比较计数。
 
 ```bash exec
 curl --fail --silent http://127.0.0.1:8080/readyz; echo
@@ -124,7 +124,7 @@ test "$OA" = "$OB" && echo "same_owner=true"
 echo "hits=$HITS_A,$HITS_B"
 ```
 
-预期输出如下。
+首次访问 `lobby` 应得到以下结果。
 
 ```text output
 ready
@@ -133,6 +133,8 @@ different_entry=true
 same_owner=true
 hits=1,2
 ```
+
+`different_entry=true` 说明两个 HTTP 入口确实来自不同进程。`same_owner=true` 和 `hits=1,2` 合起来说明同一房间连续处理了两条消息。重复验证时用新的房间名，或检查两次计数是否相差 1。若结果不符，在第三个终端查看变量 `A` 和 `B` 的原始响应，确认请求成功后再比较三个字段。
 
 在实例 B 的终端按 `Ctrl-C`。再执行以下命令，等待成员状态更新后请求实例 A。
 
@@ -143,17 +145,25 @@ sleep 10
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST http://127.0.0.1:8080/rooms/lobby/hit
 ```
 
-预期输出如下。
+即使原先持有房间的正是 A，这次请求也应得到以下状态码。
 
 ```text output
 503
 ```
 
-两个节点只剩一个时无法形成多数派。返回 `503` 表示实例 A 拒绝继续写入。重启 B 并等两个实例就绪，再验证写入。
+两个节点只剩一个时无法形成多数派。此时 A 仍能接收 HTTP 请求，但会拒绝处理房间消息。去掉 `--output /dev/null` 查看响应体，核对 `resident_unavailable`，再查 A 的 `/readyz` 是否提示 `placement degraded`。
+
+按原命令重启 B。等两个端口重新就绪，再从 A 和 B 各写一次，确认它们重新使用同一持有进程，且计数连续。若房间重新激活，第一次计数可能重回 1。需要接管后保留历史数据时，参照[房间状态保存](14-residents.md#让新实例接手房间)。
+
+## 拆分接入和执行
+
+本篇两个进程都接收 HTTP 并参与房间放置。要让接入进程只处理请求，先准备共享存储和有执行资格的实例，再按[进程角色](../reference/CONFIGURATION.md#进程角色与监听)拆分。两个端口都能响应探针，仍需验证从接入侧提交的工作能在执行侧完成。
 
 ## 选择组网方式
 
-本机联调用 `multicast`，云内网可用共享存储发现 `storage`，固定节点或 Kubernetes 可用 `seeds`。上线前核对[共享状态与集群配置](../how-to/SCALING.md)。
+组播依赖网络能传递发现消息。若两个本机实例长时间都报告 `placement degraded`，先核对它们实际加载的发现方式和预期实例数。网络不支持组播时，已有共享存储的部署可用 `storage`，有固定节点地址的部署可用 `seeds`。
+
+跨机器时 PID 可能相同，应用要同时记录节点标识。上线前检查[共享状态与集群配置](../how-to/SCALING.md)，按实际部署规模设置 `fabric.placement.expected_nodes`。若需容忍一个实例下线，部署三个参与放置的实例，并把预期数量设为 3。
 
 ## 常见排错
 

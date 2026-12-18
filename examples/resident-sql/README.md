@@ -4,7 +4,7 @@
 
 ## 启动
 
-在仓库根目录运行。默认数据库是 `resident-sql.sqlite`。
+在仓库根目录运行。默认数据库是当前目录的 `resident-sql.sqlite`。[启动迁移](src/schema.rs)负责建表。若启动失败，先确认目录可写以及数据库账号有迁移权限。
 
 ```bash
 cargo run --locked -p kxed-example-resident-sql
@@ -18,21 +18,22 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked 
 
 ## 验证
 
-另开终端连续递增计数器并读取当前值。
+另开终端先读基线，再连续递增同一个计数器并复查。计数器 ID 最长 256 字节，超长返回 400。
 
 ```bash
+curl --fail http://127.0.0.1:8080/counters/visits; echo
 curl --fail -X POST http://127.0.0.1:8080/counters/visits; echo
 curl --fail -X POST http://127.0.0.1:8080/counters/visits; echo
 curl --fail http://127.0.0.1:8080/counters/visits; echo
 ```
 
-两次递增后，读取应返回第二次的值。重启后再请求 `GET /counters/visits`，数值应保持不变。
+全新数据库依次返回 0、1、2、2。复用旧库时，在没有其他写入的情况下，最后一次读取应比基线大 2。重启服务后，用原来的工作目录和数据库 URL 再请求 `GET /counters/visits`，数值应保持不变。
 
 ## 存储中断
 
 写入超时后，滞留的 SQL 仍可能到达数据库。处理超时或 panic 时，框架会以 `DeactivateReason::Interrupted` 终止当前激活。
 
-下次激活以更大的 `fence` 重新认领计数器并读库。旧 SQL 迟到时，条件不再匹配，影响 0 行。
+下次激活以更大的 `fence` 重新认领计数器并读库。旧 SQL 迟到时，条件不再匹配，影响 0 行。[写入逻辑](src/counter.rs)只在数据库提交成功后更新内存。提交报错或所有权发生变化时，当前实例调用 `supersede()` 让出计数器。
 
 | 故障与运行期情形 | HTTP 状态码与客户端处置建议 |
 | --- | --- |
@@ -41,7 +42,7 @@ curl --fail http://127.0.0.1:8080/counters/visits; echo
 | 数据库连接中断或调用在 `residents.call_timeout` 到期 | `504`（结果未知、可能已落库，非幂等增量切勿盲目重发） |
 | 激活期间中断或应答无法送回调用方 | `502`（结果未知、可能已落库） |
 
-运行三节点接管与外部数据库故障测试。先准备[本地测试服务](../../CONTRIBUTING.md#本地测试服务)。
+本地测试验证 SQLite 读写、旧实例写入被拒绝和集群接管。外部数据库中断与恢复另见[故障测试](src/tests/outage/mod.rs)。运行后三条命令前先准备[本地测试服务](../../CONTRIBUTING.md#本地测试服务)。
 
 ```bash
 cargo test --locked -p kxed-example-resident-sql

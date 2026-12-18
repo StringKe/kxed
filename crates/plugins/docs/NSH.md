@@ -1,6 +1,6 @@
 # Native Shell 更新与渲染
 
-启用 `nsh`，注册 `NshPlugin`，为 [Native Shell](https://nsh.dev/zh-CN/) 客户端提供更新、静态站点或服务端渲染。更新发布、签名、吊销列表与持久化存储已抽离至通用 [`delivery`](DELIVERY.md) 控制面，`NshPlugin` 作为薄门面保留 `/_nsh/...` 协议与 `.nshpkg` 兼容。
+用 `nsh` 和 `NshPlugin` 为 [Native Shell](https://nsh.dev/zh-CN/) 应用提供 `.nshpkg` 更新、静态托管和开发代理。需在进程内渲染 TSX 时再启用 `nsh-ssr`。分发与吊销复用[通用交付](DELIVERY.md)，默认保留 `/_nsh` 路径。
 
 | 目标 | 做法 |
 | --- | --- |
@@ -8,12 +8,21 @@
 | 吊销包或签名密钥 | 递增吊销清单的 `sequence`。更新清单会排除已吊销的包和密钥签发的包 |
 | 更新原生应用 | 按 `macos-aarch64`、`windows-x86_64`、`linux-x86_64`、`ios` 或 `android` 配置归档、商店链接或 zstd 差分补丁 |
 | 复用共享控制面 | 应用同时注册 `DeliveryPlugin` 时调用 `NshPlugin::new().with_shared_delivery()` 共享同一个 `DeliveryHandle` 与发版吊销表 |
-| 生成 TSX 客户端 | 使用统一全端生成器 `./app rpc ts --target nsh`（已取代原 `nsh/rpc` 简版生成器） |
+| 生成 TSX 客户端 | 用 [TypeScript 生成器](RPC-TS.md#多端目标与本地描述合并) 的 `--target nsh` 选项。需要响应式查询时加 `--nsh-signals` |
 | 在浏览器运行 | [托管静态产物](#静态托管与开发代理)，或[由 kxed 渲染首屏](#在-kxed-进程内渲染-tsx) |
 
 ## 静态托管与开发代理
 
-开发时用 `with_web_dev_proxy(mount_path, upstream_url)` 代理 `nsh dev`。发布时运行 `nsh package --target web`，用 `with_web_dir(mount_path, dist_dir)` 挂载产物目录。
+开发时用 `with_web_dev_proxy(mount_path, upstream_url)` 代理本地开发服务器。发布时用 `with_web_dir(mount_path, dist_dir)` 挂载打包产物。也可以在 `nsh.toml` 中设置 `web_mount_path`，再选择 `web_dist_dir` 或 `web_dev_proxy_url`。代理地址须以 HTTP 或 HTTPS 开头。
+
+```toml
+# config/nsh.toml
+prefix = "/_nsh"
+web_mount_path = "/app"
+web_dist_dir = "dist/web"
+```
+
+该配置把更新服务和页面分别挂在 `/_nsh` 与 `/app` 下。只配置页面挂载路径，没有产物目录或代理地址时，不会注册静态站点。
 
 | 请求 | 静态托管的响应 |
 | --- | --- |
@@ -37,7 +46,7 @@ let ssr = NshSsr::load("target/nsh-site", "https://notes.example.org", |request|
     if request.uri().path() != "/" {
         return Err(AppErr::not_found());
     }
-    Ok(NshPage::new("手记", serde_json::json!({ "title": "沿着潮线走" }))
+    Ok(NshPage::new("手记", kxed::serde_json::json!({ "title": "沿着潮线走" }))
         .description("步行路线")
         .viewport(390, 844))
 })?;
@@ -79,7 +88,9 @@ RPC 客户端用统一的 `createRpcQuery` / `rpc` 客户端复用首屏结果�
 
 渲染出的 HTML 默认返回 200，缓存策略为 `private, no-store`。
 
-首屏 `<Image>` 引用远程地址时，用 `with_network_hosts(["cdn.example.com"])` 列出可引用的主机。`*.example.com` 匹配子域，`*` 放行任意主机，非法模式返回错误。未列出的主机不输出 `src`，由浏览器接管后加载。这份名单只决定 HTML 里的图片地址：服务端没有 HTTP 栈，`fetch` 和套接字照旧发不出去。不调用时与之前一致，只允许站内和内联图片。浏览器是否加载这些图片还取决于页面的 CSP：开启 `security` 响应头时，`img-src` 要同时放行这些主机，否则 `<img>` 带了 `src` 也会被浏览器拦下。
+首屏 `<Image>` 默认仅允许站内和内联图片。远程图片用 `with_network_hosts(["cdn.example.com"])` 声明主机。`*.example.com` 匹配子域，`*` 放行任意主机，非法模式会返回错误。未命中的主机不输出 `src`，浏览器接管后再加载。
+
+该列表只控制服务端输出的图片地址。服务端脚本没有 HTTP 或套接字访问能力。检查页面安全策略时还要核对 `img-src`，否则已有 `src` 的图片仍可能被浏览器拦截。
 
 ### 布局与水合
 
@@ -106,7 +117,15 @@ RPC 客户端用统一的 `createRpcQuery` / `rpc` 客户端复用首屏结果�
 
 需要持久化时，启用 `nsh-sql`，注册 `SeaOrmPlugin`，调用 `with_sql_store()`。`SqlNshStore` 默认复用 `kxed_nsh_*` 表和雪花主键（底层委托 `SqlDeliveryStore`）。用 `NshTables::with_prefix(...)` 或 `NshTables::new(...)` 指定表名，再传给 `with_tables(...)`。
 
+### 共用发布记录
+
+将 `NshPlugin::new().with_shared_delivery()` 与注册好的 `DeliveryPlugin` 一起使用。两者前缀不同，客户端可从各自路径读取同一份版本和吊销记录。前缀相同，NSH 跳过重复挂载的更新路由。独立模式可以在 `nsh.toml` 中配置 `signing_key_base64`，共享模式则从交付句柄读取签名能力。
+
+发布用 `NshHandle::publish_package`，原生底座用 `publish_app_release`。排查更新时，先比较应用标识、渠道、构建号和最低运行时，再查看最新吊销列表。未配置签名密钥时，读取更新清单的独立签名会返回 404。
+
 ## 公开 HTTP 端点（默认前缀 `/_nsh`）
+
+下表列出 Native Shell 常用路径。底层[共用路由](../src/nsh/http.rs)也支持 Tauri、Sparkle、分包和吊销签名，完整路径见[交付手册](DELIVERY.md#公开-http-端点默认前缀-_delivery)。
 
 | GET 路径 | 返回内容 |
 | --- | --- |

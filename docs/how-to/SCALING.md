@@ -11,7 +11,7 @@
 | Fabric 组网方式与发现 | `fabric.discovery.mode = "none"`（默认），回环临时端口免配置 | 先按环境三选一：`fabric.discovery.mode = "multicast"`（本机/局域网加密组播）、`"storage"`（云 VPC 复用共享 SQL/Redis 控制表）或 `"seeds"` 搭配 `fabric.seeds`（K8s/固定种子）；跨机监听 `0.0.0.0` 时配 `fabric.advertise_cidr = "private"` 或 `fabric.pod_ip` |
 | 集群密钥与规模 | 回环免配 | 离开回环必填同一份 `fabric.psk`（>= 32 字节），设 `fabric.placement.expected_nodes` 为稳态实例数以计算多数派 quorum |
 | 应用主密钥与站点 URL | 单实例自洽即可 | 全实例必须统一 `app.key`、`app.previous_keys` 与 `app.url`（[集群一致键](../reference/CONFIGURATION.md#集群一致键)），确保跨实例验签与加解密互通 |
-| Task 存储与维护控制 | 默认复用非内存 SQL 业务库、`kxed-tasks.sqlite` 或内存 | 共用 PostgreSQL / MySQL / TiDB / Redis 及同一 `tasks.storage.namespace`（维护开关 `down`/`up` 与队列启停随之全集群同步） |
+| Task 存储与维护控制 | 依[选库规则](../../crates/runtime/docs/STORAGE.md#facade-配置)复用业务库、使用默认 SQLite 文件或进程内存 | 编入对应 Task 驱动，连接同一个 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 库，共用 `tasks.storage.namespace`，同步维护开关和队列启停 |
 | Auth、Session、Cache、限流、可靠推送、状态机 | 默认进程内内存实现 | 开启 `cluster-backends` feature（展开 `redis` 与各 `*-redis` 后端），注册 `RedisPlugin` 并设 `backend = "redis"`（别名 `"valkey"`）；Auth、Session、Cache 与状态机也可选 `backend = "database"`（别名 `"sql"`） |
 | 认证存储与复式账本 | 内存或单机文件 | `AuthPlugin::new().with_database(accounts)` 连共享 SQL；`LedgerPlugin` 开 `ledger-sql` 并设 `ledger.backend = "sql"` |
 | Notify / Features / Settings | 单实例 `database.url` | 共用同一 SQL 业务库（Notify 按租约分摊 outbox，Features 与 Settings 按 `refresh_interval` 轮询同步） |
@@ -19,6 +19,19 @@
 | 公网安全与运维端口 | 回环监听可省略 | 业务端口离开回环必须注册 `SecurityPlugin`、显式设 `security.trusted_proxy.policy` 并配置独立 `server.management.bind` |
 
 开启 `cluster-backends` 只会编入驱动。逐个修改插件的 `backend`，再用 `config show` 确认生效。若无持久 Task 存储或共享 SQL 业务库，多实例下的 `down` 和 `up` 会拒绝执行。
+
+## 入口、调度与执行如何分开
+
+扩容时按进程承担的职责估算容量。给 `web` 增加副本可以分担入口流量，但不会增加任务消费者。`worker` 跳过主业务入口，任务执行和调度仍分别受配置限制。任务和 Cron 都关闭时，依赖后台工作能力的插件也不会随入口扩容。
+
+| 观察到的瓶颈 | 调整对象 | 上线后核对 |
+| --- | --- | --- |
+| 入站并发、长连接或请求体占用 | 入口副本和对应监听的限额 | 代理连接数、请求耗时、拒绝状态和请求体预算 |
+| 持久队列增长 | 有执行权限且订阅目标队列的进程 | 存储中的待领任务下降，业务结果落库，重复副作用没有增加 |
+| 只有定时触发停滞 | 调度实例、计划暂停状态和存储 | 观察下一次自动触发。一次手动触发只能证明任务能执行 |
+| 后台独立接口不可达 | 目标实例角色、监听条件与端口 | 内部调用成功，公开入口没有意外开放同一路由 |
+
+部署清单中的 `public` 和 `background` 是服务名。它们通过分项开关实现分工，详见[角色与实际监听](../../deploy/README.md#角色与实际监听)。
 
 ## 代码要核对的两处
 
@@ -56,14 +69,14 @@
 
 ## 进程内数据的判定
 
-配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode`（`"multicast"` / `"storage"` / `"seeds"`）时，下表列出的 11 个数据面若仍停留在单机内存或本地目录实现，启动预检会直接报错拦截。部署方必须将其切换为共享后端，或在 `fabric.allow_process_local` 数组中显式写入对应名字承认按实例分裂：
+配置了 `fabric.seeds` 或选择 `"multicast"`、`"storage"`、`"seeds"` 发现方式时，启动预检会检查下表中的实现。命中时，切换为共享后端。确实允许各实例保有独立数据时，才在 `fabric.allow_process_local` 数组中写入对应名字。
 
 | 名字 | 进程内实现 | 按实例分裂的后果 | 生产共享方案 |
 | --- | --- | --- | --- |
 | `session` | `SessionPlugin::new()` 默认 Moka 存储 | 请求落到其他实例即丢失登录会话 | 开 `session-redis`（或 `cluster-backends`）配 `RedisPlugin` + `session.backend = "redis"`；或配 `SeaOrmPlugin` + `session.backend = "database"`（Fly 可直接用 `FlyAccountPlugin::seaorm`） |
 | `cache` | `CachePlugin::new()` 默认 Moka 缓存 | 缓存命中率按实例数稀释，单机失效不通知其他实例 | 开 `cache-redis`（或 `cluster-backends`）注册 `RedisPlugin` 设 `cache.backend = "redis"`（别名 `"valkey"`），或开 `cache-sql` 注册 `SeaOrmPlugin` 设 `cache.backend = "database"`（别名 `"sql"`） |
 | `rate_limit` | `SecurityPlugin` 内存令牌桶，以及未装 `SecurityPlugin` 时 `AuthPlugin` 的进程内登录/TOTP/密码确认失败计数（`SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`） | 攻击者轮询 N 个实例可获 N 倍请求与口令猜测配额 | 开 `security-redis`（或 `cluster-backends`），同时注册 `SecurityPlugin` 与 `RedisPlugin`，设 `security.rate_limit.backend = "redis"` |
-| `task_storage` | 进程内存或相对路径 SQLite 文件 | 任务、结果与 Cron 在实例间不可见且随进程销毁 | 将 `tasks.storage.url`（或默认复用的 `database.url`）指向共享 PostgreSQL / MySQL / TiDB / Redis |
+| `task_storage` | 内存 SQLite 或相对路径 SQLite 文件 | 内存 SQLite 随进程退出丢失。文件按各进程的工作目录解析，重启后可保留，但不同实例可能各有一份队列、结果和 Cron | 先[核对旧队列](../../crates/runtime/docs/STORAGE.md#检查实际后端和恢复任务)，再将所有实例切到同一持久库和命名空间 |
 | `search` | `MemoryEngine` 进程内存索引 | 索引写入仅在本实例可见 | 设 `search.engine = "database"` 或接入外部检索引擎 |
 | `auth` | `MemoryAuthStore` 或连内存 SQLite 的 `SqlAuthStore` | 跨实例不认已签发 Token，吊销仅在本机生效 | 开 `auth-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并用 `AuthPlugin::new().with_redis(validator)`（或 `with_backend(validator)` 配 `auth.backend = "redis"` / `"valkey"`）；或开 `auth` + `seaorm-postgres` / `seaorm-mysql`，用 `AuthPlugin::new().with_database(accounts)`（或 `FlyAccountPlugin::seaorm`）连接共享数据库 |
 | `object_store` | `ObjectStorePlugin::memory()` 或本机 `object_store.local.root` | 上传文件在其他实例读取 404，且无法签发 S3 `signed_url` | 使用 `ObjectStorePlugin::new()` 配置 `object_store.s3.*` 连接 S3 兼容对象存储（见 [对象存储](../../crates/plugins/docs/OBJECT-STORE.md)） |
@@ -73,6 +86,8 @@
 | `batch_ingest` | `BatchIngestPlugin::new()` 的 `memory` 内存攒批缓冲 | 未刷盘批次留在单进程内存，进程被 `kill -9` 时丢失且无法由其他实例接管 | 开 `batch-ingest-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `batch_ingest.backend = "redis"`（见 [攒批写入](../../crates/plugins/docs/BATCH-INGEST.md)） |
 
 独立进程在运行中加入集群时不会自动切换存储。检查告警和 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded`。作为种子的首个节点还要固定 `fabric.cluster.bind` 端口。
+
+`backend = "memory"` 下，普通 Task 依靠 Fabric 向所属进程查询或发送控制请求。该模式能通过 `task_storage` 预检，指标也为 0，进程退出后任务仍会丢失。绝对路径 SQLite 同样不触发这项检查，各主机的同名路径可能指向不同文件。持久事件订阅和 `fabric.discovery.mode = "storage"` 各有额外的存储要求，见[集群预检](../../crates/runtime/docs/STORAGE.md#集群预检)。
 
 即使允许进程内限流，`kxed_security_rate_limit_process_local_clustered` 仍会显示 `1`。每个实例都有一份配额，集群总量随实例数增加。
 
@@ -111,12 +126,12 @@
 
 若发布中断且旧实例还未停机，在旧实例上运行 `./app drain --resume`，再用 `./app drain --status` 确认 `draining` 已变为 `false`。如果恢复请求返回 409，旧实例已经开始停机，需要补充可用实例。
 
-任务迟迟没有交还时，检查任务是否响应排空信号，参见[超时、重试和幂等](../../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)。
+排空时间过长时，先检查任务是否响应信号，再核对参与排空的插件批次。命令等待超时不会自动恢复领取。见[任务排空与恢复](OPERATIONS.md#任务排空与恢复)和[超时、重试和幂等](../../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)。
 
 ## 扩容步骤
 
 1. 按[部署环境](../reference/CONFIGURATION.md#最少配置)选择节点发现方式，统一集群密钥、预期节点数、`app.key` 和 `app.url`。
-2. 让任务队列连接同一个 PostgreSQL、MySQL 或 Redis。MySQL 多主分流可能引发 `task_transaction_database_mismatch`，详见[库身份](../reference/GLOSSARY.md#db-identity)。
+2. 用 `./app about` 比对各节点的 `features` 和 `task_storage`。若要复用 PostgreSQL 业务库，需同时启用 `seaorm-postgres` 和 `task-postgres`。若显式设了 `tasks.storage.backend = "memory"`，只改 URL 不生效。核对同一库和命名空间后，在各节点用 `./app task show <TaskId>` 查询同一条未过期的已知任务。MySQL 多主分流可能引发 `task_transaction_database_mismatch`，详见[库身份](../reference/GLOSSARY.md#db-identity)。
 3. 根据[对照表](#扩容前后对照)切换共享存储。Livecell 还要检查[上传和静态资源](../../deploy/README.md#livecell-多进程)。
 4. 检查[每个进程都执行的订阅和跨节点重试](#代码要核对的两处)。
 5. 在各节点运行 `./app config check`。比对输出的 `cluster_consistent:` 行。指纹不一致时停止扩容，按[配置优先级](../reference/CONFIGURATION.md#来源与优先级)排查。动态创建的插件仍需在启动时验证。

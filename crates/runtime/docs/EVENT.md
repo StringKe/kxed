@@ -1,6 +1,6 @@
 # Event 订阅与投递
 
-用 `#[event]` 标记载荷，发布时写 `ctx.emit(event).await?`。返回成功只表示发布完成。需要等待处理结果时，先看 [Task、结果派发与 Event 的区别](../../../docs/reference/SPEC.md#7-taskresult-dispatch-和-event)。
+用 `#[event]` 标记载荷，发布时写 `ctx.emit(event).await?`。发布成功时订阅者可能还没有执行。需要等待处理结果时，先看 [Task、结果派发与 Event 的区别](../../../docs/reference/SPEC.md#7-taskresult-dispatch-和-event)。向客户端推送消息用 [Presence](PRESENCE.md)。
 
 ## 1. 发布与投递
 
@@ -12,7 +12,9 @@
 | `#[on(E, every_process)]` | 刷新各节点缓存 | `EveryProcess` 经 `KIND_EVENT` 发给每个在线实例，各至多一次 |
 | `#[on(E, durable)]` | 发送邮件、写外部系统 | `Durable` 为每个订阅写一条[持久任务](#2-持久订阅)，至少一次，重试耗尽进入死信 |
 
-前两种模式使用内存队列，离线或队列满时不补发。要把发布与业务写入一起提交，见[事务内发布](#事务内发布约定)。
+前两种模式使用内存队列，离线或队列满时不补发。持久订阅需要[持久 Task 存储](STORAGE.md#facade-配置)。主包检测到持久订阅但配置了内存模式或内存 SQLite 时，配置预检和启动都会失败。
+
+例如，订单付款后立即发送通知，可以用 `ctx.emit(paid).key("order-paid-71").await?`。若订阅者必须能读取刚写入的订单，把 `.within(&txn)` 放在 `.await` 前，并在同一业务事务中提交。见[事务内发布](#事务内发布约定)和[提交、回滚测试](../../kxed/tests/durable_event/durable_event/after_commit.rs)。
 
 ### 发布入口与订阅签名
 
@@ -89,7 +91,7 @@
 ```mermaid
 flowchart LR
     subgraph direct["直接 ctx.emit(event).await"]
-        e1["并发接纳各 durable 订阅者的持久 Task"] --> e2["接纳成功后再扇出本机与 every_process 队列"]
+        e1["整批接纳各 durable 订阅者的持久 Task"] --> e2["接纳成功后再扇出本机与 every_process 队列"]
     end
     subgraph tx["事务内 ctx.emit(event).within(&txn).await"]
         t1["同一数据库事务写入各 durable 记录 + after commit 记录"] --> t2["业务事务提交"]
@@ -103,9 +105,10 @@ flowchart LR
   - 未设 `.key` 时，每次发布随机生成 `event_id`。
   - 设置 `.key` 后，`event_id` 由 `E::NAME` 和调用方的键派生，上下文为 `kxed.event.durable.caller-key.v1`。
   - [保留期内](TASK.md#4-deadlineretry-和幂等)同键重发复用记录。内容不同则返回 `Submit(IdempotencyConflict)`。
-- **直接发布**。不传 `.within` 时先接纳 `durable` 记录，最多同时处理 8 条。SQLite 4 个订阅者的延迟见 [BENCH 第 3.9 节 S26](../../../benchmark/docs/BENCH.md#39-性能面)。
-  - 任一持久记录接纳失败，跳过普通与 `every_process` 订阅。
+- **直接发布**。不传 `.within` 时先接纳 `durable` 记录。内置 SQL 在一个事务内写入，Redis 用一次脚本写入。按[批量提交](TASK.md#批量提交)限制，一次直接发布最多接纳 1000 条持久记录。SQLite 4 个订阅者的延迟见 [BENCH 第 3.9 节 S26](../../../benchmark/docs/BENCH.md#39-性能面)。
+  - 整批明确拒绝时不写入任何新增记录，跳过普通与 `every_process` 订阅。若存储返回 `UnsupportedBackend`，改为逐条接纳，最多并发 8 条。首次失败后停止启动新请求，等待在途请求结束，保留已接纳的记录。见[整批拒绝和回退测试](../../kxed/tests/durable_event/durable_event/lossy_store/batch.rs)。
   - 全部接纳后才向内存队列派发。即使所有队列都满也返回 `Ok(())`，仅计 `kxed_event_drop_total{name}` 或写 debug 日志，避免无键重发导致重复执行。
+  - 命令进程不加入集群。直接发布混合订阅事件时，它接纳持久记录，跳过其余订阅并写警告。需要服务进程在提交后投递时用 `.within(&txn)`。
 - **事务提交后派发**。`.within(&txn)` 除写入 `durable` 订阅外，另写一条保留名为 `after commit` 的记录。`.key` 同样生效。
   - 提交后由领取记录的 worker 派发普通和 `every_process` 订阅。此时订阅者能读到已提交的业务行。
   - 无人接纳时返回 `event_committed_not_executed`（`NotExecuted`），退避重试。订阅方须处理重复投递。
@@ -115,17 +118,19 @@ flowchart LR
 
 | 阶段与条件 | 框架行为与返回结果 |
 |---|---|
-| handler 返回 `Err`，`class()` 为 `NotExecuted` 或 `Indeterminate` | 从 500ms 起指数退避重试，最多 10 次，耗尽后进入死信（固定使用 `RetryPolicy::at_least_once()`） |
+| handler 返回 `Err`，`class()` 为 `NotExecuted` 或 `Indeterminate` | 从 500ms 起指数退避，最多尝试 10 次（含首次，最多再试 9 次），耗尽后进入死信（固定使用 `RetryPolicy::at_least_once()`） |
 | handler 返回 `Err`，`class()` 为 `Settled` | 不重试，直接进入死信 |
 | handler panic | 按同一指数退避策略重试 |
 | 本 binary 未注册该订阅者（`HandlerMissing`）或订阅者改听其他事件（`EventMismatch`） | 归为 `Indeterminate` 退避重试，耗尽进死信；补上 `aliases` 后调 `TaskService::requeue_dead` 重放 |
 | 载荷解码失败（`Rejected`） | 归为 `Settled`，直接进入死信 |
-| 有 `durable` 订阅者但独立组装的 `TaskPlugin` 未配存储 | 返回 `EmitError::DurableStorageRequired`（`kxed::App` 自动打开存储不会触发） |
+| 有 `durable` 订阅者但独立组装的 `TaskPlugin` 使用内存模式 | 返回 `EmitError::DurableStorageRequired` |
 | `.within(..)` 遇到 Redis、显式内存模式或未打开存储的 `TaskPlugin` | 返回 `EmitError::TransactionUnsupported`；自建或 `App::task_store` 注入的 SQL 存储均可参事务 |
 | 单条记录（含 `after commit`）超出 `min(MAX_TASK_INPUT_BYTES, tasks.ready.bytes)` | 提交前拦截，返回 413 `EmitError::Encode(Reject::TooLarge)`，全部订阅者均不接纳 |
 | 编码失败或底层 Task 接纳拒绝 | 分别返回 `EmitError::Encode(Reject)`、`Submit(TaskSubmitError)` |
 | 存储提交确认丢失 | 返回 504 `EmitError::Submit(Storage(CommitUnknown(task_id)))`（`Indeterminate`）；带同一 `.key(k)` 重发幂等 |
-| 并发接纳部分订阅者成功、后续失败 | 返回 504 `EmitError::PartiallyAdmitted { admitted, error }`（`Indeterminate`）；带同一 `.key(k)` 重发只补投未接纳项 |
+| 存储不支持批量，逐条接纳时部分成功 | 返回 504 `EmitError::PartiallyAdmitted { admitted, error }`（`Indeterminate`）。`admitted` 按订阅顺序列出已接纳者 |
+
+遇到 `CommitUnknown` 或 `PartiallyAdmitted`，在幂等键保留期内用原键和相同载荷重发，已接纳的持久记录会复用。首次未指定键时，重发会产生新的事件 ID，应先核对已有记录。直接发布时，普通订阅不按键去重。消费端另用 `ctx.delivery_key()` 保护写库或外部调用。参见[同键重发测试](../../kxed/tests/durable_event/keyed_delivery.rs)。
 
 查询死信或失败记录时，用 code 区分失败原因。
 
@@ -141,7 +146,7 @@ flowchart LR
 编写持久订阅时，按错误是否可以重试选择返回值。
 
 - **下游去重键 `ctx.delivery_key()`**：首参写 `ctx: &TaskCtx` 时可取由 `event_id` 与订阅者名派生的稳定 `IdempotencyKey`（改订阅者名会换键），供写库幂等或作为外部请求幂等号（如邮件 Message-ID）。
-- **自动重试**。按[幂等重试策略](../../../docs/reference/SPEC.md#121-跨能力调用一览)，未分类的 `AppErr` 5xx 归为 `Indeterminate`，包括 `AppErr::internal`、`From<io::Error>` 和 `From<String>`。
+- **自动重试**。未显式分类的 `AppErr` 按状态码推导。503 为 `NotExecuted`，其余 5xx 为 `Indeterminate`。持久订阅处理函数返回的这两类错误都包装为 `event_durable_failed`，按 `Indeterminate` 处理。处理函数应能识别重复投递，见[重试分类](../../../docs/reference/SPEC.md#121-跨能力调用一览)。
 - **直接进死信**。不可恢复的校验失败返回 4xx、`Settled` 变体或 `AppErr::invariant`。普通 Task 可用 `#[task(dead_letter, retry = "at_least_once")]` 启用相同策略。
 - **死信长度**。事件名、订阅者名和 `Display` 文本各按字符边界截断至 1024 字节，总长最多 4 KiB。错误格式为 `durable subscriber <订阅者> of <Event> failed: <原因>`。
 - **找不到处理函数**。`HandlerMissing` 与 `EventMismatch` 共用每 10 秒一条的告警。启动时 `RuntimeView` 最多检查 16 页死信和 512 条未结束记录。

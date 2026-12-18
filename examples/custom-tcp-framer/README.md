@@ -18,14 +18,22 @@ cargo run --locked -p kxed-example-custom-tcp-framer
 printf 'hello\nworld\n' | nc 127.0.0.1 9443
 ```
 
-预期输出。
+换行符 `LF` 结束一帧，响应保留发送顺序。预期输出如下。
 
 ```console
 hello
 world
 ```
 
-测试半包、多帧和过长输入。
+向同一连接分两次写一帧。第一段还没有换行，解码器应等待后续字节。补齐后只回显一行 `hello`。
+
+```bash
+{ printf 'hel'; sleep 1; printf 'lo\n'; } | nc 127.0.0.1 9443
+```
+
+`NewlineCodec::decode` 保留未完成的帧，从已扫描位置继续查找 `LF`。只有 `LF` 会被移除，输入 `CRLF` 时 `CR` 仍属于内容。编码器拒绝内含换行或超过 `MAX_TCP_PAYLOAD` 的消息，传输层上限额外预留一个换行字节。要传含换行的正文，改用长度分帧或其他明确的协议。
+
+没有响应时先请求 `http://127.0.0.1:8080/`，应返回 `newline-framed TCP backend`，再核对 TCP 监听地址和行尾。下面的单元测试覆盖半包、一次多帧和分段扫描。
 
 ```bash
 cargo test --locked -p kxed-example-custom-tcp-framer

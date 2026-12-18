@@ -1,11 +1,28 @@
 # 示例
 
-首次运行从 [hello](hello/README.md) 开始。在仓库根目录执行各示例的命令，等服务就绪后另开终端验证。端口相同的示例请分开运行。
+从 [hello](hello/README.md) 验证本机工具链。其余示例按目标选一个运行即可。以下命令取得源码。已经有仓库时直接进入仓库根目录。
 
 ```bash
 git clone https://github.com/StringKe/kxed.git
 cd kxed
 ```
+
+## 选择入口
+
+| 想验证什么 | 建议顺序 |
+| --- | --- |
+| 第一个 API 与调用方 | [HTTP](hello/README.md) → [请求与上传](http-features/README.md) → [生成客户端](rpc-clients/README.md) |
+| 同一份数据怎样被多人处理 | [任务队列](task-queues/README.md) → [跨节点投递](procedure-cluster/README.md) → [完整后端](full-backend/README.md) |
+| 管理后台怎样与服务端交互 | [字段与列表](livecell-foundation/README.md) → [店铺后台](full-admin/README.md) → [多租户授权](fly-tenant/README.md) |
+| 前端如何接入 | [Vite 单页](web-spa/README.md) · [Solid SSR 与 PWA](../crates/kxed/examples/web-ssr-solid/README.md) · [小游戏沙箱](minigame-sandbox/README.md) · [客户端选型](../clients/README.md) |
+| 其他能力 | [协议](#api-与协议) · [多实例](#后台任务与多实例) · [搜索与账本](#搜索与领域数据) · [外部集成](#外部集成与插件开发) · [Web 与后台](#web-与管理后台) |
+
+## 运行与复验
+
+- **独立工程** 下表中 `examples/` 下的 Rust 工程通过 `cargo run --locked -p kxed-example-<目录名>` 选择。先看各自的启动步骤，部分工程还需创建数据库、设置密钥或启动第二个进程。`minigame-sandbox` 使用 npm。
+- **主包示例** [nsh-ssr](../crates/kxed/examples/nsh-ssr/README.md) 和 [web-ssr-solid](../crates/kxed/examples/web-ssr-solid/README.md) 在 `crates/kxed/examples/`。按各自说明先构建前端。手记使用 `cargo run --locked -p kxed --features nsh-ssr --example nsh-ssr`，Solid 使用 `cargo run --locked -p kxed --features web-ssr --example web-ssr-solid`。
+- **核对结果** 在仓库根目录执行命令。服务就绪后另开终端验证，命令依赖启动时的环境变量或进程号时按各页说明使用同一终端。除多节点示例外，占用同一端口的服务分开运行。结束后在启动终端按 Ctrl+C，后台进程按示例记录的 PID 停止。
+- **隔离数据** 为示例使用独立的数据库、缓存命名空间和测试账户。尤其注意 [full-admin](full-admin/README.md) 启动时会重建店铺数据。重试前先确认示例是保留数据、按需初始化还是每次重置。
 
 ## API 与协议
 
@@ -50,11 +67,12 @@ cd kxed
 | --- | --- | --- |
 | [web-spa](web-spa/README.md) | 开发和发布 Vite 单页应用 | 5173（开发）、8080（生产） |
 | [minigame-sandbox](minigame-sandbox/README.md) | 跨源联调 PixiJS 8 小游戏与宿主沙箱协议 | 4173（宿主）、4174（游戏） |
-| [livecell-foundation](livecell-foundation/README.md) | 验证 Livecell 的通知与页面切换 | 18082 |
+| [livecell-foundation](livecell-foundation/README.md) | 验证 Livecell 页面切换、弹窗联动、表格和上传 | 18082 |
 | [livecell-custom-field](livecell-custom-field/README.md) | 给表单增加星级评分 | 18081 |
 | [livecell-cluster](livecell-cluster/README.md) | 让 Livecell 页面跨节点恢复 | 18181、18182 |
 | [fly-tenant](fly-tenant/README.md) | 在 Fly 后台验证租户隔离 | 8080 |
 | [full-admin](full-admin/README.md) | 管理店铺商品与订单 | 18083 |
+| [web-ssr-solid](../crates/kxed/examples/web-ssr-solid/README.md) | 对照 SSR 首屏、浏览器接管、PWA 和纯客户端路由 | 8080 |
 | [nsh-ssr](../crates/kxed/examples/nsh-ssr/README.md) | 在浏览器接管前查看服务端渲染的手记 | 8080 |
 
 ## 完整后端

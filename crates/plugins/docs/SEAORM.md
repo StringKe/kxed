@@ -1,6 +1,8 @@
 # 连接关系数据库
 
-选择 `seaorm-sqlite`、`seaorm-postgres` 或 `seaorm-mysql`，注册 `SeaOrmPlugin`。初次接入见[数据库教程](../../../docs/guide/05-database.md)和[迁移教程](../../../docs/guide/06-migrations.md)。
+按数据库选驱动。SQLite 用 `seaorm-sqlite`，PostgreSQL 用 `seaorm-postgres`，MySQL 和 TiDB 用 `seaorm-mysql`。运行迁移时再加 `seaorm-migration`。在应用中注册 `SeaOrmPlugin`。
+
+初次接入见[数据库教程](../../../docs/guide/05-database.md)和[迁移教程](../../../docs/guide/06-migrations.md)。下文的 `kxed_plugins::seaorm` 也可从 `kxed::plugins::seaorm` 访问。
 
 ```toml
 [dependencies]
@@ -10,10 +12,10 @@ kxed = { version = "0.0.19-alpha", features = [
 ] }
 ```
 
-在应用配置文件中指定数据库地址和连接数。
+在 `config` 目录的 `database.toml` 中指定数据库地址和连接数。SQLite 的 `mode=rwc` 可创建数据库文件，父目录 `data` 需事先建好并允许写入。
 
 ```toml
-[database]
+# config/database.toml
 url = "sqlite://data/app.db?mode=rwc"
 max_connections = 20
 ```
@@ -23,7 +25,8 @@ max_connections = 20
 | 需求 | 入口 |
 | --- | --- |
 | 读取记录 | [连接句柄](#连接句柄) · [路由模型绑定](#路由模型绑定) · [分页](#分页) |
-| 安全写入 | [事务与重试](#事务与冲突重试) · [多租户](#多租户作用域) · [乐观锁](#乐观锁) |
+| 安全写入 | [事务与重试](#事务与冲突重试) · [超时与回滚](#带超时的事务取消与回滚确认) · [多租户](#多租户作用域) · [乐观锁](#乐观锁) |
+| 批量维护 | [分批读写与清理](#分批读写与清理) · [TiDB 建表与索引](#tidb-建表与索引) |
 | 定义表与字段 | [迁移](#业务表迁移) · [审计](#审计实体) · [加密列](#加密列) · [附件列](#附件列) |
 | 建立测试库 | [Seeder](#seeder) · [测试数据](#测试数据) |
 | 配置和排障 | [参数](#config) · [具名连接](#具名连接) · [读写分离](#读写分离) · [慢语句和指标](#慢语句与数据库指标) |
@@ -37,18 +40,47 @@ max_connections = 20
 
 ## 路由模型绑定
 
-`Found<Entity>` 自动按主键查询单行记录，在 Procedure 契约与原生 HTTP 路由中均可直接使用（普通实体写 `impl RouteBinding for Entity {}` 启用；标注了 `#[tenant]` 或 `#[audit]` 的实体由宏自动生成实现，自动过滤当前租户并排除软删除行）：
+`Found<Entity>` 按主键获取一条记录，支持 Procedure 和原生 HTTP 路由。普通实体实现 `RouteBinding` 即可启用。`#[tenant]` 和 `#[audit]` 分别为实体生成租户过滤和软删除过滤，不要重复实现 `RouteBinding`。
+
+下例假设数据库已有 `notes(id, title)`，仅向客户端返回标题。实际请求还需要登录身份和允许 `view` 的对象策略，见 [Authorizer 示例](../../../examples/fly-tenant/src/roles.rs)。
 
 <!-- 不编译：示意 Procedure Found 绑定与强制对象策略校验 -->
 ```rust,ignore
-use kxed::plugins::seaorm::Found;
+use kxed::plugins::seaorm::{Found, SeaOrmPlugin};
 use kxed::prelude::*;
 
+mod note {
+    use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "notes")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub title: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+    impl ActiveModelBehavior for ActiveModel {}
+    impl kxed::plugins::seaorm::RouteBinding for Entity {}
+}
+
 #[query(name = "notes.get", can = "view", get = "/api/notes/{id}")]
-pub async fn get_note(_ctx: &AppCtx, Found(note): Found<note::Entity>, _id: Id<i64>) -> Result<note::Model, AppErr> {
-    Ok(note)
+pub async fn get_note(_ctx: &AppCtx, found: Found<note::Entity>) -> Result<String, AppErr> {
+    Ok(found.0.title)
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(SeaOrmPlugin::new())
+        .run()
+        .await
 }
 ```
+
+只有 `Found<E>` 一个业务参数时，框架自动生成含 `id` 的输入。函数签名中直接接收 `found`，在函数体里用 `found.0` 取出模型。还需其他字段时，额外声明一个输入结构体，框架将其与 `id` 组合成 `WithId`。见[输入类型](../../runtime/src/procedure/input.rs)。
 
 使用 `Found<E>` 的 `#[query]` 和 `#[mutation]` 必须声明 `can`。取行后由 [`Authorizer`](../../runtime/src/procedure/bind.rs) 判定。每组动作至少允许一个，所有组都要通过。
 
@@ -123,14 +155,21 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<Entity>) -> R
 
 ## 分页
 
-提供声明式列表白名单与自定义查询收尾两套分页接口，统一返回 `Collection<Model>`（结构见 [分页响应说明](../../core/src/handler/pagination/README.md)）：
+两种入口都返回 [`Collection<Model>`](../../core/src/handler/pagination/README.md)。常规列表在 `#[query]` 中接收 `ListInput`，用 `ctx.list::<Entity>(&input, &SPEC)` 查询。复杂联表或手写条件可在 `Select<Entity>` 末尾调用 `PaginateJson` 的分页方法。
 
-- **`ListSpec` + `ctx.list`（日常列表首选）**：在 `#[query]` 中接收 `ListInput`，用 `const SPEC: ListSpec = ListSpec::new().sort(..).search(..).filter(..)` 声明允许客户端传入的排序、搜索、筛选与游标列（未列入白名单的字段返 422 `validation_failed`），自动套用实体的租户与软删除过滤；开启回收站 `with_trashed(slot)` 或父级展开 `parent(col, slot)` 时还会自动校验对应槽位的角色权限。
-  - **结构化高级筛选与大表索引限制**：`ListInput` 新增可选字段 `filter_rules: Vec<FilterRule>`（结构化 `{field, op, value, value_to}`）与 `filter_match: Option<FilterMatch>`（`all`/`any`），并支持扁平 `_from`/`_to`/`_min`/`_max`/`_prefix`/`_contains`/`_ne`/`_null` 后缀筛选。在大表场景中：
-    - 用 `ListSpec::search_prefix(&[..])` 替代通用 `.search(..)` 生成右侧通配 `LIKE 'prefix%'` 以命中 B-Tree 索引；
-    - 用 `ListSpec::filter_specs(&[FilterColumnSpec::exact("status").indexed(), FilterColumnSpec::date_range("created_at").indexed(), FilterColumnSpec::prefix("code").indexed()])` 为每列细粒度声明允许的语义种类（`exact` / `range` / `date_range` / `prefix` / `contains` / `custom`）及 `.allow_ne()` / `.allow_null()` / `.without_in()` / `.without_or()`；
-    - 调用 `ListSpec::strict_index()` 与编译期检查 `.assert_indexed()` 会在编译期/初始化期拦截未标记 `.indexed()` 的列、前导通配 `Contains`（`FilterSpecKind::Contains`）及普通 `search(...)`；默认关闭或用 `.allow_filter_or()` / `.with_max_filter_rules(n)` 控制 `OR` 组合与单次规则条数上限（默认不超过 `MAX_FILTER_RULES = 16`）。
-- **`PaginateJson`（复杂联表或手写条件查询）**：在自定义 `Select<Entity>` 链末尾调用：
+用 `ListSpec` 声明允许排序、搜索、筛选和翻页的列。未允许的字段返回 422 `validation_failed`。查询自动应用实体的租户和软删除条件。通过 `with_trashed(slot)` 或 `parent(col, slot)` 开放回收站或父级展开时，框架还会检查相应权限。
+
+结构化筛选把 `{field, op, value, value_to}` 放入 `filter_rules`，`filter_match` 选择 `all` 或 `any`。也可使用扁平后缀 `_from`、`_to`、`_min`、`_max`、`_prefix`、`_contains`、`_ne` 和 `_null`。单次最多 16 条规则，`with_max_filter_rules(n)` 可收紧上限。
+
+| 目标 | 声明方式 |
+| --- | --- |
+| 状态精确匹配、日期区间、编码前缀 | 在 `filter_specs` 中分别使用 `FilterColumnSpec::exact`、`date_range` 和 `prefix` |
+| 为单列调整操作 | `allow_ne()`、`allow_null()`、`without_in()` 或 `without_or()` |
+| 按任一条件匹配 | 默认不接受 OR。非严格模式需开启 `allow_filter_or()` 并允许相关列参加 OR |
+| 大表限制扫描 | `search_prefix` 生成右侧通配。为已建索引的列声明 `.indexed()` 并开启 `strict_index()` |
+| 在编译常量时检查声明 | `assert_indexed()` 开启严格模式并拒绝普通 `search`、`filter`、OR、未标索引的列及 `Contains` |
+
+`strict_index()` 在处理查询时限制操作。`indexed()` 只记录声明，表上是否存在可用索引仍需核对迁移和执行计划。手写查询的分页示例如下。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -168,6 +207,8 @@ async fn feed(query: CursorQuery, ctx: AppCtx) -> Result<Collection<Model>, AppE
 
 ## 事务与冲突重试
 
+要把业务写入和[通知入队](NOTIFY.md#快速接入)、[汇总打标](ROLLUPS.md#同事务打标与写入护栏)放进同一笔手动事务，先取 `let db = ctx.db()?;`，再用 `kxed::plugins::seaorm::begin_transaction(&db).await?`。成功后调用 `commit`，失败时回滚。该入口不接收隔离级别或读写模式，不额外发送 `SET TRANSACTION`，适合限制这类语句的 TiDB Cloud 连接。SQLite 用 `BEGIN IMMEDIATE`。见[开启事务的实现](../src/seaorm/connection/transaction/mod.rs)。
+
 `ctx.transaction(attempts, work)` 在主库上开启事务执行闭包（具名连接用 `ctx.transaction_of(name, attempts, work)`，仅持连接池用 `kxed_plugins::seaorm::transaction(&db, attempts, work)`）：
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
@@ -192,16 +233,23 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 ### 带超时的事务取消与回滚确认
 
-外层直接对 SeaORM `DatabaseTransaction` 套 `tokio::time::timeout` 后 `drop(tx)` 只会把 `ROLLBACK` 写入本地协议缓冲，并不会向数据库发送在途语句取消；若在途语句正阻塞在另一行锁上，该事务先前持有的行锁会一直保留到阻塞解除或归还检查超时。
+请求超时后，数据库可能还在等锁。直接丢弃 `DatabaseTransaction` 无法取消在途语句。按需要限制的时间选择入口。
 
-需要单次事务级预算（且不改动连接池全局 `statement_timeout`）时，使用 `kxed_plugins::seaorm::transaction_for(&db, options, work)`（或 `ctx.transaction_for(options, work)`、`ctx.timed_transaction_of(name, options, work)`）：
+| 目标 | 入口 | 预算范围 |
+| --- | --- | --- |
+| 整笔事务限时 | `ctx.transaction_for(options, work)` 或 `transaction_for(&db, options, work)` | 开启事务、准备会话、执行闭包及提交共用同一预算，闭包只执行一次 |
+| 具名库整笔限时 | `ctx.timed_transaction_of(name, options, work)` | 与默认库相同 |
+| 只限制等锁时间 | `options.with_lock_wait_timeout(duration)` | 由数据库终止超出等待上限的语句 |
+| 自管事务只限制某一步 | [`CancellableTransaction`](#自管事务的单步超时) | 为指定 SQL 设置独立计时器，超时后取消并回滚整笔事务 |
+
+`TransactionTimeoutOptions::new(budget)` 接受业务预算。清理另计，默认 2 秒，使用 `with_cleanup` 调整。下面的示例为支持 `ReadCommitted` 的数据库设置 20 毫秒的业务预算，并在返回错误前等待清理结果。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
 use kxed_core::AppErr;
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, IsolationLevel};
 use kxed_plugins::seaorm::{
-    transaction_for, RollbackConfirmation, TimedTransactionError, TransactionTimeoutOptions,
+    transaction_for, RollbackConfirmation, TransactionTimeoutOptions,
 };
 use std::time::Duration;
 
@@ -225,7 +273,7 @@ async fn update_within_budget(db: &kxed_plugins::seaorm::DatabaseConnection) -> 
                     RollbackConfirmation::Confirmed => {}
                     RollbackConfirmation::TimedOut { .. }
                     | RollbackConfirmation::Isolated { .. } => {
-                        tracing::warn!("transaction connection isolated after timeout");
+                        tracing::warn!("transaction rollback was not confirmed");
                     }
                 }
             }
@@ -235,21 +283,30 @@ async fn update_within_budget(db: &kxed_plugins::seaorm::DatabaseConnection) -> 
 }
 ```
 
-- **执行与清理流程**：`transaction_for` 超过 `options.budget()` 后立即返回 `TimedTransactionError::TimedOut { phase, rollback }` 以守住调用方延迟预算，并在后台任务中完成清理（即使丢弃 `RollbackHandle` 后台任务仍继续执行）：
-  1. 优先非阻塞借用池内空闲连接，池满或 `max_connections = 1` 时按连接池配置直连建立独立控制连接，向 MySQL 发送 `KILL QUERY <session_id>`、向 TiDB 发送 `KILL TIDB QUERY <session_id>`（语法受限时回退 `KILL QUERY`）、向 PostgreSQL 发送 `pg_cancel_backend(pid)`。
-  2. 排空被取消语句的回包并在 MySQL/TiDB 上用单调序号校验协议流同步，恢复本事务临时修改的会话变量并执行显式 `ROLLBACK` 等待服务端确认。
-  3. **严格的 `Confirmed` 语义**：只有能证明服务端已回滚且本事务不会再持有或获得任何锁时，才返回 `RollbackConfirmation::Confirmed` 并将干净连接放回池里（非 TiDB 的 MySQL 与 PostgreSQL 在 `KILL QUERY` / `pg_cancel_backend` + 排空校验 + `ROLLBACK` 全部成功时返回 `Confirmed`；TiDB 仅在**未触发在途取消**的普通错误回滚路径，如业务报错、`3572 NOWAIT` 或 `1205 innodb_lock_wait_timeout` 下返回 `Confirmed`）。
-  4. **TiDB 在途语句取消一律隔离并确认会话退出**：
-     - TiDB 7.0+ 默认开启 `tidb_pessimistic_txn_fair_locking = ON`（TiKV `WakeUpModeForceLock`），`transaction_for` 与 `CancellableTransaction` 仍在 TiDB 上尽力对本会话临时设为 `OFF` 并在正常结束前恢复（未恢复由 RAII 守卫隔离连接不回池），以防止被阻塞键在阻塞者回滚后被强行加锁；在已识别为 TiDB 的连接池上，登记时会将 `CONNECTION_ID()`、`@@version` 与 `@@SESSION.tidb_pessimistic_txn_fair_locking` 合并为单次 `SELECT` 往返，仍按本次连接实际返回的 `@@version` 判定取消语义，遇 `1193` 未知系统变量时自动回退基础查询并降级缓存（MySQL、PostgreSQL、SQLite 行为不变）。
-     - 但即便 `fair_locking = OFF`，当 TiDB 执行跨 Region 多键悲观写（如含多个唯一索引的 `INSERT`/`UPDATE`）并被 `KILL TIDB QUERY` 取消时，TiDB 客户端 `KVTxn.lockKeys` 会把已取消的 `ctx` 传给异步 `asyncPessimisticRollback`，导致同语句在其他 Region 已先拿到锁的兄弟键回滚失败（`[kv] pessimisticRollback failed: context canceled`）且未进入 `memBuf`，后续 `ROLLBACK` 与 `KILL TIDB <session_id>` 均无法立刻释放该孤儿悲观锁（须等 TiKV `ManagedLockTTL` 约 20s 过期后由锁解析器清理）。
-     - 因此 TiDB 只要发生**在途语句取消**，`can_confirm_after_cancel()` 恒为 `false`：先在连接上显式 `ROLLBACK` 立即释放前置已持锁，再登记隔离票据硬关闭客户端连接不回池，发送 `KILL TIDB <session_id>` 并轮询 `CLUSTER_PROCESSLIST`（受限时回退 `PROCESSLIST`）**确认服务端会话已退出**后，返回 `RollbackConfirmation::Isolated { session_terminated: true, .. }`（绝不回报 `Confirmed`）。
-  5. 取消失败、协议错位、会话恢复失败、回滚报错、超时或闭包泄露事务句柄时，登记隔离票据使归还钩子立即硬关闭该连接（计入 `kxed_database_release_close_total{reason="quarantined"}`，绝不回池），并发送终止会话指令（`KILL [TIDB] <session_id>` / `pg_terminate_backend`）确认会话退出。
-- **事务局部锁等待上限**：不改动全局配置，可通过 `TransactionTimeoutOptions::with_lock_wait_timeout(Duration)` 或 `CancellableTransaction::set_lock_wait_timeout(Duration)` 为单笔事务单独设锁等待上限：MySQL/TiDB 向上取整为 `1..=3600` 秒的 `SET SESSION innodb_lock_wait_timeout` 并在事务结束前自动恢复原值（最小粒度 1s；20ms 级短路请结合客户端 `timeout_at` + `cancel_and_rollback()` 或语句级 `FOR UPDATE NOWAIT`）；PostgreSQL 使用事务级 `SET LOCAL lock_timeout`（毫秒级）；SQLite 返回 `database_backend_unsupported`。生产使用托管库（如 TiDB Cloud Essential）前，须先在只读连接上用 `SHOW VARIABLES` 与一次 `SET SESSION` 核对 `tidb_pessimistic_txn_fair_locking` 与 `innodb_lock_wait_timeout` 是否放行。
-- **`AppErr` 映射**：`Begin`/`Body` 阶段超时转 `AppErr` 为 503 `database_transaction_timeout`（`FailureClass::NotExecuted`，`may_have_executed() == false`）；`Commit` 阶段超时为 504 `database_transaction_timeout`（`FailureClass::Indeterminate`，`may_have_executed() == true`）。
-- **自管事务的单条语句超时取消（`CancellableTransaction`）**：若整笔事务由业务自行持有（含排队、多阶段读写与提交，不能用同一短预算框死整笔事务），仅需为其中某一步设独立语句预算（如 20ms `tokio::time::timeout_at`），可用 `CancellableTransaction::register(&db, txn).await?` 在已开启的事务上提前登记会话（或用 `CancellableTransaction::begin_on(&db)` / `begin_with_options(&db, options)` 一步开启并登记）；不要在 `transaction_for` 闭包内自行 `timeout_at` 后直接 `return Err`，否则外层按普通业务错误走无取消回滚路径：
-  - **防错配**：`CancellableTransaction` 独占持有 `DatabaseTransaction` 与私有服务端会话标识，不暴露 `session_id`、不支持克隆或拆出裸事务；`register` 校验后端一致（须传入开启 `txn` 的同一连接池），取消只作用于登记时的同一条未归还连接。
-  - **兼容正常读写与提交**：实现 `Deref<Target = DatabaseTransaction>`、`AsRef<DatabaseTransaction>`、`ConnectionTrait` 与 `AsConnection`（开启 `seaorm-stream` 时含 `StreamTrait`），正常执行 `commit().await` / `rollback().await` 与 `DatabaseTransaction` 完全一致，并在结束前自动恢复临时修改的会话变量。
-  - **单条语句超时取消**：语句 `timeout_at` 超时后调用 `tx.cancel_and_rollback()`（或 `cancel_and_rollback_within(cleanup)`）消耗事务，同步立即返回 `RollbackHandle`，后台按与 `transaction_for` 相同的流程执行 `KILL [TIDB] QUERY` / `pg_cancel_backend`、排空校验、会话变量恢复、回滚确认与失败连接隔离。
+#### 如何判断能否重试
+
+`TimedTransactionError::split()` 取出 `AppErr` 和可选的 `RollbackHandle`。后台清理不依赖调用方继续等待。需要确认回滚时可以等待该句柄，也可以直接调用 `err.wait_rollback().await`。普通错误也可能附带清理句柄。
+
+| 超时阶段 | 错误码均为 `database_transaction_timeout` | 处理方式 |
+| --- | --- | --- |
+| `Begin` 或 `Body` | 503，`FailureClass::NotExecuted` | 没有发起提交。检查清理结果、剩余预算和闭包的外部副作用 |
+| `Commit` | 504，`FailureClass::Indeterminate` | 可能已提交。先按业务幂等键查结果，避免重复扣款、发货等操作 |
+
+| 清理结果 | 你能确认的事情 |
+| --- | --- |
+| `Confirmed` | 数据库已确认回滚，事务不会再持有或获得锁，连接可复用 |
+| `TimedOut { session_terminated }` | 清理未及时获得确认。开启事务时就超时也可能得到此结果 |
+| `Isolated { reason, session_terminated }` | 无法保证锁已释放或连接可复用。记录原因并排查服务端会话 |
+
+后两种结果都不能当作已回滚。即使 `session_terminated` 为真，也只表示确认会话退出。安装了归还检查的连接池会丢弃被隔离的连接。监控 `kxed_database_release_close_total{reason="quarantined"}` 可发现频繁隔离。
+
+#### 自管事务的单步超时
+
+用 `CancellableTransaction::begin_on(&db)` 或 `begin_with_options(&db, options)` 开始事务。已有事务可在执行限时语句前调用 `register(&db, txn)`。必须传入开启该事务的连接池，登记会检查后端类型。
+
+守卫实现 `ConnectionTrait` 和 `AsConnection`，可直接读写。语句正常返回时调用 `commit` 或 `rollback`。若计时器先到期，调用 `cancel_and_rollback()` 或 `cancel_and_rollback_within(cleanup)` 消耗守卫，取得清理句柄。
+
+在 `transaction_for` 闭包里自行设置更短的计时器并返回业务错误，只会触发普通回滚。需要取消仍在执行的语句时，使用下面的模式。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -273,25 +330,63 @@ async fn self_managed_step_timeout(
     tx.execute_unprepared("UPDATE accounts SET balance = balance - 10 WHERE id = 1").await?;
     let deadline = tokio::time::Instant::now() + Duration::from_millis(20);
     match tokio::time::timeout_at(deadline, tx.execute_raw(step_stmt)).await {
-        Ok(res) => {
-            res?;
+        Ok(Ok(_)) => {
             tx.commit().await?;
             Ok(())
         }
+        Ok(Err(err)) => {
+            tx.rollback().await?;
+            Err(err.into())
+        }
         Err(_) => {
-            let rollback = tx.cancel_and_rollback();
-            let _confirmation = rollback.await;
-            Err(AppErr::service_unavailable("admission step timed out"))
+            let confirmation = tx.cancel_and_rollback().await;
+            if !confirmation.is_confirmed() {
+                tracing::warn!(?confirmation, "rollback was not confirmed");
+            }
+            Err(AppErr::new(
+                kxed_core::StatusCode::SERVICE_UNAVAILABLE,
+                "admission step timed out",
+            ))
         }
     }
 }
 ```
-- **不支持的边界**：
-  - **SQLite**：`sqlx-sqlite` 不暴露跨连接 `sqlite3_interrupt`，无法取消已在 worker 线程上执行的阻塞语句；超时后仅做有界回滚与连接隔离，业务侧应避免在 SQLite 事务内执行长耗时操作。
-  - **`COMMIT` 阶段超时**：`COMMIT` 已发往网络后超时无法确认服务端是否已提交，返回 `TimeoutPhase::Commit` 与 `RollbackConfirmation::Isolated` 且永不回报 `Confirmed`；应用侧须用幂等键查结果后再决定重试。
-  - **TiDB 跨 Region 多键悲观写被 `KILL TIDB QUERY` 中断的 ~20s 锁 TTL 边界**：当单条语句锁定多个跨 Region 唯一键/行并在阻塞时被外部 `KILL` 取消，TiDB 内部 `asyncPessimisticRollback` 会因已取消的 `ctx` 失败，导致已先加锁的兄弟键在 TiKV 中残留约 20s（`ManagedLockTTL`），即使随后 `ROLLBACK` 或 `KILL TIDB <session_id>` 确认会话退出也无法提前消除。kxed 对 TiDB 在途取消一律返回 `Isolated` 而绝不谎报 `Confirmed`；应用侧若需彻底避免 20s 兄弟键残锁，应在 SQL 层对冲突热点改用 `SELECT ... FOR UPDATE NOWAIT` 预检短路，或改用事务局部 `with_lock_wait_timeout` / `set_lock_wait_timeout`（≥1s）由 TiKV 自身返回 `1205`（不取消 `ctx`，`asyncPessimisticRollback` 正常完成且零残锁）。
-  - **无取消权限或关闭全局 Kill 的多节点 TiDB**：账号缺少 `KILL` 权限，或多节点 TiDB 经代理访问且关闭 `enable-global-kill` 导致控制连接命中其他节点返回 `1094 Unknown thread id` 时，语句取消会失败并转入 `Isolated`（客户端仍硬关闭连接，不回池），但服务端原行锁仍须等到服务端锁等待超时或阻塞方提交/回滚才释放；应用侧应确保 TiDB 开启 `enable-global-kill` 并保持短事务与一致加锁顺序。
-  - **绕过 `DatabaseConfig`/`bound_release` 的裸连接池**：未安装归还检查钩子的裸 `sea_orm::Database::connect` 连接池无法在客户端侧消费隔离票据，失败时仅依赖服务端 `KILL` 会话断连触发丢弃；生产环境应通过 `DatabaseConfig` 或 `bound_release` 建池。
+
+#### 各数据库的取消与锁等待
+
+锁等待上限必须大于零。自管事务用 `tx.set_lock_wait_timeout(duration).await?`，需要可变守卫。用 `supports_cancel()` 查询是否支持跨连接取消，用 `can_confirm_after_cancel()` 查询取消后是否有可能确认无残锁。
+
+| 数据库 | 取消在途语句 | 事务局部锁等待上限 |
+| --- | --- | --- |
+| MySQL | `KILL QUERY` | `innodb_lock_wait_timeout` 向上取整，限制在 1 至 3600 秒 |
+| TiDB | 优先 `KILL TIDB QUERY`，语法受限时回退到 `KILL QUERY` | 同 MySQL，结束前恢复会话原值 |
+| PostgreSQL | `pg_cancel_backend` | `SET LOCAL lock_timeout`，单位毫秒 |
+| SQLite | 无法跨连接中断工作线程，只能限时回滚或隔离 | 返回 `database_backend_unsupported` |
+
+取消优先借用空闲连接。池已满或只有一个连接时，框架尝试按原连接配置另建控制连接。清理会排空响应，校验 MySQL 协议流，恢复会话变量并回滚。取消、恢复或回滚失败，以及闭包泄漏事务句柄时，框架尝试隔离连接并终止服务端会话。
+
+用 `DatabaseConfig` 或 `bound_release` 安装归还检查。直接用 `sea_orm::Database::connect` 创建的裸池无法消费隔离票据。部署时还要核对控制连接的配额、取消权限，以及多节点 TiDB 的 `enable-global-kill`。控制连接找不到目标会话时，原锁可能要等到服务端超时或阻塞方结束事务才释放。
+
+#### TiDB 如何读取事务会话信息
+
+`CancellableTransaction` 和 `transaction_for` 登记事务时需要取得当前会话信息。`DatabaseConfig::connect` 建连、`SeaOrmPlugin` 启动或首次登记都可以识别池的方言。缓存只决定采用哪条查询，取消与隔离仍以本次连接返回的 `@@version` 为准。
+
+| 连接池状态 | 登记时的读取方式 |
+| --- | --- |
+| 已识别为 TiDB 且未发现变量不受支持 | 一条 `SELECT` 同时读取 `CONNECTION_ID()`、`@@version` 和 `@@SESSION.tidb_pessimistic_txn_fair_locking`，省去一次查询往返 |
+| 尚未识别方言 | 先读连接 ID 和版本。确认为 TiDB 后再尝试读取公平锁设置，后续登记复用探测结果 |
+| 合并查询返回未知系统变量错误 `1193` | 在同一事务内改查连接 ID 和版本，记录该池不支持此变量，后续登记跳过该变量。合并查询的其他错误直接返回 |
+| 本次版本表明是 MySQL | 按 MySQL 处理并修正池缓存。PostgreSQL 和 SQLite 不走这条查询路径 |
+
+这里合并的是读取会话信息的查询。临时关闭和恢复公平锁仍可能需要额外语句。若无法恢复原值，框架会隔离该连接。各分支的验证见[会话登记用例](../src/seaorm/connection/transaction/session_tests.rs)。
+
+#### TiDB 取消后仍有锁怎么办
+
+TiDB 的多键悲观写可能在等待一个唯一键时已经锁住另一个键。取消语句后，其他键的异步回滚可能失败。即使显式回滚并确认会话已退出，也可能要等底层锁过期。框架尽量临时关闭 `tidb_pessimistic_txn_fair_locking` 并在正常结束前恢复，无法消除这种风险。
+
+TiDB 取消在途语句后不会报告 `Confirmed`。通常返回 `Isolated`，清理超时可返回 `TimedOut`。高争用写入可先通过 `FOR UPDATE NOWAIT` 判断能否立即加锁，或让数据库在局部锁等待上限内返回错误。未取消在途语句的普通回滚仍可得到 `Confirmed`。
+
+复查时可对照[跨键取消测试](../src/seaorm/tests/backend/tx_cancel_multikey.rs)、[局部锁等待测试](../src/seaorm/tests/backend/tx_cancel_local_wait.rs)和[自管语句测试](../src/seaorm/tests/backend/tx_cancel_stmt.rs)。
 
 ## 多租户作用域
 
@@ -405,6 +500,12 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 - **版本核验与 409 冲突**：`update_checked` 在 `WHERE` 中核对传入的当前版本号并在 `SET` 中自动 `+ 1`；若记录已被他人抢先修改或已删除，返回 409 `database_version_conflict`（未设置 `lock_version` 字段值调它会返 500）。
 - **与 `#[tenant]` 叠加**：同时标注两个宏时签名自动变为 `change.update_checked(&ctx, &db)`，同时核对租户与版本号（泛型入口为 `lock_version::update_checked` 与 `tenant::update_checked_in`）。
 
+### 接管后的条件写入
+
+多实例接管同一业务对象时，用 `seaorm::fence::FencedTable` 防止旧持有者迟到写入。表需有主键和 `BIGINT` 类型的 fence 列，调用方提供单调递增的持有者编号。
+
+`claim` 只在行不存在时写入默认值。同一编号可以重复领取，已有更大编号时返回 `None`。`commit` 仅在编号仍匹配时更新。若返回 `false`，停止旧持有者的后续写入。可对照[条件写入测试](../src/seaorm/fence/tests.rs)。
+
 ## 审计实体
 
 1. 在 `#[derive(DeriveEntityModel)]` 前加 `#[kxed::audit]`，注入创建、更新和软删除共[九个审计字段](../../../docs/reference/AUDIT.md)。
@@ -420,6 +521,12 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
   - `audit::restore::<E>(&db, cond)`：恢复已软删除记录。
   - `audit::force_delete::<E>(&db, cond)` 与 `audit::prune_deleted::<E>(&db, older_than, batch_size)`：物理删除或按批清理超期回收站数据（见 [审计字段文档](../../../docs/reference/AUDIT.md#定期清理软删除行)）。
   - 查询未删除数据使用 `ctx.list` 或 `audit::find_visible::<E>()`（回收站用 `audit::find_deleted::<E>()`）。
+
+### 时间精度
+
+从外部接收带时区的时间，用 `audit::parse_rfc3339`。导入日期或无时区的空格分隔时间时，`parse_rfc3339_lenient` 会按 UTC 解释，单独的日期取 UTC 零点。`format_rfc3339_utc` 统一输出带 `Z` 的文本。
+
+`audit::truncate_micros` 向下截断到微秒，与 `DATETIME(6)` 对齐。Unix 秒或微秒可分别用 `from_unix_secs`、`from_unix_micros` 及对应的 `to_*` 函数转换。与 `SystemTime` 互转用 `from_system_time` 和 `to_system_time`。范围错误返回 `TimeError`。
 
 ### 变更历史
 
@@ -439,7 +546,17 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 
 ## 业务表迁移
 
-开启 `seaorm-migration` 特性后，调用 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))` 登记迁移：
+SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件。单独执行 `migrate` 或 `db seed` 时，命令进程会拒绝在缺少目标文件的相对路径上创建新数据库。先核对工作目录和文件路径，见[回滚与重建示例](../../../docs/guide/06-migrations.md#验证)。
+
+启用数据库驱动和 `seaorm-migration` 后，用 `let lock = MigrationLock::new("app.migrations");` 创建迁移锁，按需要选择一种注册方式。
+
+| 场景 | 注册方式 | 执行内容 |
+| --- | --- | --- |
+| 只建插件表 | `SeaOrmPlugin::new().with_auto_migrate(lock)` | 已注册插件声明的迁移，无需手写空的 `Migrator` |
+| 插件表和业务表一起建 | `SeaOrmPlugin::new().migrate::<Migrator>(lock)` | 先跑插件迁移，再跑应用的迁移列表 |
+| 所有表由应用管理 | `SeaOrmPlugin::new().migrate::<Migrator>(lock).without_plugin_migrations()` | 只执行应用显式提供的迁移 |
+
+插件迁移先按优先级、再按插件名排序。同名迁移只保留第一次出现的实现，业务迁移取名时避开插件已有名称。仅注册 `SeaOrmPlugin::new()` 不会启用这套自动迁移。见[迁移计划](../src/seaorm/migration/plan.rs)与[注册入口](../src/seaorm/plugin/mod.rs)。
 
 - **服务进程自动串行迁移**：服务启动时在建池后、对外暴露连接前获取跨进程迁移锁（PostgreSQL 用事务级 advisory lock，MySQL/TiDB 用 `GET_LOCK`，SQLite 用 `IMMEDIATE` 写事务，默认最多等待 60s）自动执行待跑迁移，失败立即关池退出。
 - **CLI 运维命令手动控制**：运行 `./app <command>` 时不触发自动迁移，而是提供以下六条子命令（支持 `--connection <name>` 指定具名库，后四条破坏性命令在非交互终端需加 `--force`）：
@@ -454,6 +571,22 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 | `migrate fresh [--seed]` | 开发环境直接删掉所有非 `kxed_` 前缀业务表后重跑全部迁移（保留 `kxed_*` 框架表，业务表命名请勿以 `kxed_` 开头） |
 
 多副本滚动发布兼容建议：数据库表结构变更遵循「先加可空/默认列 -> 下一版停用旧列 -> 再下一版删旧列」的分步演进，大表数据回填放入后台 Task 分批执行，避免长耗时迁移阻塞新副本启动。不注册插件的独立脚本可直接调用 `migrate_serialized`、`down_serialized` 或 `SerializedMigration::begin`。
+
+## 分批读写与清理
+
+批量操作在 `kxed::plugins::seaorm::batch` 下。写入和查询都要传入非零批量大小，空输入不会发 SQL。以下数值是框架提供的起点，可根据每行参数数量、索引和锁等待时间调小。
+
+| 任务 | 调用 | 结果 |
+| --- | --- | --- |
+| 批量插入 | `insert_many_chunked(&*db, models, DEFAULT_INSERT_CHUNK_SIZE)` | 每批 200 个 ActiveModel，返回累计行数 |
+| 拆分大 `IN` 查询 | `query_in_chunks(&keys, DEFAULT_QUERY_IN_CHUNK_SIZE, fetch)` | 每批 500 个键，按批次拼接回调结果，不自动重排或去重 |
+| 定期清理 | `prune_in_batches(PruneOptions::default(), delete_batch)` | 每批向回调传入 500 行的上限，默认间隔 50 毫秒 |
+
+分批写入不会自动把所有批次放进一个事务。直接传连接池时，后续批次失败可能已有部分数据提交。可用业务唯一键或已处理游标恢复。必须原子提交时传同一事务，并确认总量适合单笔事务。
+
+清理回调要在 SQL 中执行行数限制并返回实际删除数。删除数不足整批时，循环自然结束。用 `with_max_batches(n)` 限制每轮工作量，查看 `PruneReport.stopped_by_limit` 和 `tripped_reason` 区分到达上限与因慢批停止。
+
+默认守护在每批完成后判断耗时。超过 800 毫秒退避 250 毫秒，单批超过 3 秒或 60 秒内累计 3 个慢批就停止。它无法中断仍在运行的 SQL。自定义回填可用 `BackfillGuard::record_batch`，多工作分片需要共用统计窗口时用 `SharedBackfillGuard`。参见[批处理测试](../src/seaorm/batch/tests.rs)。
 
 ## Seeder
 
@@ -482,13 +615,13 @@ fn plugin() -> SeaOrmPlugin {
 
 ## 具名连接
 
-除主库外，报表仓库或遗留系统数据库可配在 `database.connections.<name>` 下，代码中通过 `ctx.db_of("analytics")?` 访问（连接名未配置返 500 `database_connection_missing`）：
+在 `database.toml` 中为报表仓库或遗留系统添加具名连接。在代码里用 `ctx.db_of("analytics")?` 访问。未配置该连接名时，返回 500 `database_connection_missing`。
 
 ```toml
-[database]
+# config/database.toml
 url = "postgres://app@db/app"
 
-[database.connections.analytics]
+[connections.analytics]
 url = "postgres://report@warehouse/analytics"
 max_connections = 5
 ```
@@ -510,14 +643,14 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 ### 读写分离
 
-将只读副本配置为一个具名连接并设置 `database.read_connection = "replica"`，只读查询调用 `ctx.read_db()?`（未配置 `read_connection` 时自动回退主库，代码零改动）：
+只读副本也用具名连接。在 `database.toml` 中将 `read_connection` 设置为副本名，只读查询调用 `ctx.read_db()?`。未配置时回退到主库。
 
 ```toml
-[database]
+# config/database.toml
 url = "postgres://app@primary/app"
 read_connection = "replica"
 
-[database.connections.replica]
+[connections.replica]
 url = "postgres://app@replica/app"
 ```
 
@@ -689,6 +822,33 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 | `FOR UPDATE SKIP LOCKED` | 语法通过但不跳过已锁行，导致重复领取 | 改用普通 `FOR UPDATE`、`NOWAIT` 或条件更新租约 |
 | 只读事务 `AccessMode::ReadOnly` | 报错 1235 | 使用普通事务 |
 
+### TiDB 建表与索引
+
+`create_table_with_options` 按连接方言执行建表。`TiDbMigrationTarget` 支持数据库连接、事务，以及启用 `seaorm-migration` 后的 `SchemaManager`。`TiDbTableOptions` 可配置字符集、排序规则、非聚簇主键、行号分片、预分裂、TTL、范围分区与表注释。MySQL 仅保留支持的选项，SQLite 与 PostgreSQL 忽略专有后缀。
+
+设置列存副本用 `ensure_tiflash_replica(target, "orders", 1)`，传 0 关闭。检查 `TiFlashOutcome::Applied { replicas }` 中的实际副本数。非 TiDB 返回 `SkippedUnsupportedDialect`，识别到节点不足时返回 `SkippedNoTiFlashNodes`。其他执行或回读错误会向上传递。
+
+索引辅助函数要求表名、索引名、列名非空且只含英文字母、数字和下划线。下面按租户和订单号建立唯一索引。
+
+<!-- 不编译：需要现有的 orders 表和迁移管理器。 -->
+```rust,ignore
+use kxed::plugins::seaorm::ensure_index_with_comment;
+
+ensure_index_with_comment(
+    manager,
+    "orders",
+    "uq_orders_tenant_external",
+    &["tenant_id", "external_id"],
+    true,
+    Some("租户内订单号唯一"),
+).await?;
+```
+
+- `index_exists` 查询指定名称。`drop_index_if_exists` 返回是否实际删除。`build_mysql_add_index_ddl` 只生成 SQL。
+- `ensure_index` 与 `ensure_index_with_comment` 在创建唯一索引前调用 `reject_duplicates`。只检查所有键列均非空的记录。发现重复时返回冲突组数和样例，默认最多 5 组。先处理重复记录，再重跑迁移。
+- MySQL 和 TiDB 会核对列顺序与唯一性。满足要求时保留原索引，包括用已有唯一索引满足普通索引要求。只改注释不会重建。列顺序不符或需要升级为唯一索引时会先删后建，失败后应核对实际索引再恢复。
+- SQLite 和 PostgreSQL 只按名称判断是否已存在。变更同名索引的定义要在迁移中显式处理。具体分支见[索引实现](../src/seaorm/tidb/ddl_guard.rs)。
+
 ### 表与索引注释
 
 `kxed::plugins::seaorm` 按连接方言生成 SQL。建表时用 `render_create_table` 和 `TiDbTableOptions`，给列写注释用 `ColumnCommentExt::comment_for_dialect`。
@@ -724,7 +884,7 @@ async fn archive_expired(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 ### 指标
 
-开启任一 `seaorm-*` 主包特性后，自动向 `/metrics` 导出以下数据库运行指标（并配套 `deploy/observability/prometheus-overload.yaml` 预置告警规则）：
+启用 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`，注册 `SeaOrmPlugin` 并建立连接池后，`/metrics` 会导出以下数据库运行指标（并配套 `deploy/observability/prometheus-overload.yaml` 预置告警规则）：
 
 | 指标 | 类型 | 标签 | 含义 |
 |---|---|---|---|

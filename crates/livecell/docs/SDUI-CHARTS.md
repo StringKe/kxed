@@ -6,7 +6,9 @@
 
 `Infolist` 将单条记录渲染为 `<dl>` 只读详情列表，`Widgets` 将统计卡与图表排布为响应式仪表盘栅格。两者均为同步渲染的 `SchemaComponent`，数据由调用方在 `mount` 或 `event` 中预先加载。
 
-单条记录渲染为带嵌套路径、空值占位、复制按钮、数组截断与货币格式的 `Infolist`。
+详情先区分「没有值」「没有权限」和真实的零。缺值默认显示「—」，设置 `placeholder` 可说明原因，空值也不会画成空徽章。无权查看的字段由服务端移除。数字 0 应保留。
+
+下面把单条订单渲染为 `Infolist`。订单号用等宽字体并提供复制键，客户信息按嵌套路径读取。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -20,7 +22,7 @@ fn infolist(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
     });
     ctx.render(
         Infolist::make(record)
-            .entry(TextEntry::make("id").label("订单").copyable())
+            .entry(TextEntry::make("id").label("订单").monospace().copyable())
             .entry(TextEntry::make("customer.name").label("客户"))
             .entry(TextEntry::make("customer.email").label("邮箱").copyable())
             .entry(TextEntry::make("note").label("备注").placeholder("无备注"))
@@ -103,8 +105,9 @@ fn order(record: &serde_json::Value) -> Infolist {
 
 | Entry / 布局组件 | 用途与关键配置 |
 | --- | --- |
-| `TextEntry` | 文本展示。`limit` 按字符截断，`markdown()` 复用编辑器安全排版，`html()` 经 `sanitize_html` 白名单输出（不与 `limit`/`prefix`/`suffix` 混用） |
+| `TextEntry` | 文本展示。`monospace()` 适合 ID、编号和需要逐字比对的短文本。`limit` 按字符截断，`markdown()` 复用编辑器安全排版，`html()` 经 `sanitize_html` 白名单输出（不与 `limit`/`prefix`/`suffix` 混用） |
 | `NumberEntry` | 与 `NumberColumn` 共用 `precision`、`group_separator`、`decimal_separator` 及支持闭包的 `prefix`、`suffix`、`currency("¥")` |
+| `MoneyEntry` | 默认读最小单位整数，`major_units()` 改读主单位十进制字符串。`currency_field("currency")` 读取同一条记录的币种，`currency(...)` 提供固定币种或回退值。`with_code()` 显示币种代码，`pnl()` 同时开启符号和盈亏颜色。详见[金额单位](SDUI-DISPLAY.md#金额单位与空值) |
 | `BooleanEntry` / `IconEntry` | 布尔状态与图标。`IconEntry` 可用 `label_for(value, text)` 或 `boolean_labels(truthy, falsy)` 补齐可见文字与读屏名 |
 | `ColorEntry` / `ImageEntry` / `UrlEntry` | 颜色走 `css_color` 白名单，图片与链接走 `is_safe_href` 白名单，不合法值回退为纯文本或占位 |
 | `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。对象渲染为键值表 |
@@ -113,14 +116,18 @@ fn order(record: &serde_json::Value) -> Infolist {
 | `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（48rem 起分列，`no_wrap` 强制单行） |
 
 - **通用装饰** `Entry` 含 `tooltip`、`url`/`open_in_new_tab`、`align`、`hidden_label`、`default`、`placeholder`、`column_span*`、`copyable`、`text_size(Size)`、`weight`、`color`、`icon`、`badge`（`ToggleColumn` 用 `sdui-toggle-on`/`off`）。
-- **自定义 Entry** 结构体持有 `Entry::new(name, kind)` 并实现 `InfolistEntry`，调用 `entry_builders!` 或 `entry_common_builders!` 生成链式方法（`NumberInput` 设 `step("0.01")` 补零两位）。
+- **自定义 Entry** 结构体持有 `Entry::new(name, kind)` 并实现 `InfolistEntry`，调用 `entry_builders!` 或 `entry_common_builders!` 生成链式方法。
 - **描述外观**
   - `surface(Surface)` 见[容器外观](SDUI-LAYOUT.md#容器外观)。
   - 支持 `horizontal()`（`DescriptionsLayout::Horizontal`）、`label_width`、`size`、`density(TableDensity)` 与 `columns*`（写 `--kxed-cols*`、`--kxed-infolist-label-width`）。
 
 ### 统计卡片和图表
 
-用 `Widgets` 组织卡片，按容器宽度排列。通过 `column_span` 调整每张卡片占用的列数。
+用 `Widgets` 组织卡片，默认随容器宽度排列。`column_span` 调整单卡跨度。用 `bare()` 去掉外壳时，内嵌表格保留自身边框与圆角。并排的统计卡会均分可用空间。
+
+Fly 中覆写 `DashboardContract::columns()` 返回 `Some(3)`，即可在 64rem 起排成三列。平板收为两列，手机一列。卡片跨度不超过当前列数，跨三列的表格卡在手机上也只占一列。断点规则见 [widget.css](../assets/widget.css)。
+
+核对指标时给出时间范围、单位和筛选条件。空数据、过期与加载失败分开呈现，避免把加载失败画成零值。异步卡片的超时与重试见 [Fly 仪表盘](FLY.md#卡片状态映射与并发预算)。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore

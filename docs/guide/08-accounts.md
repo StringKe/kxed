@@ -149,7 +149,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "authorization: Bearer $TOKE
 curl -s -o /dev/null -w '%{http_code}\n' -H "authorization: Bearer $TOKEN" "$base/me"
 ```
 
-首次创建返回 `201`，同名再注册返回 `409`。短密码返回 `422`，错误密码返回 `401`。登录后能看到账号 ID，登出后原令牌失效。
+首次创建 `Alice` 后，`alice` 会命中同一条账号记录，因此第二次注册返回 `409`。短密码在注册时返回 `422`，错误密码在登录时返回 `401`。大写的 `ALICE` 可以登录原账户，读取到 ID `1`。登出后原令牌失效。
 
 ```text output
 201
@@ -161,8 +161,26 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "authorization: Bearer $TOKEN" "$bas
 401
 ```
 
+短密码被拒绝后，`bob` 这个名字仍应可用。在同一进程中提交满足长度要求的密码，预期能正常创建账号。
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"bob","password":"correct horse battery"}' http://127.0.0.1:8080/register
+```
+
+```text output
+201
+```
+
+连续重复请求遇到 `429` 时，等对应路径的限流额度恢复。注册和登录分别计数。演示中的同一组密码只用于本地练习。
+
 ## 接入业务账户
 
 - 若首行是 `409`，当前进程已创建该账号。重启示例后重试。
 - 需要持久保存账号时，改用[关系数据库](05-database.md)，为规范化用户名加唯一索引。会话存储见[认证](07-auth.md#账户与会话存储)。
 - 需要二次确认或动态口令时，见[确认密码与两步验证设置](07-auth.md#确认密码与两步验证设置)。
+
+
+## 接入其他登录方式
+
+- 用外部账号登录已有应用时，按[第三方登录](../../crates/plugins/docs/OAUTH.md)核对回调地址，消费一次性状态后再关联账号。不要仅凭同名邮箱合并用户。
+- 让其他应用使用这里的账号时，由[授权服务器](../../examples/oauth-provider/README.md)签发令牌。把本篇的内存用户换成实际账号源，并定义停用账号、撤销会话和重新认证的行为。

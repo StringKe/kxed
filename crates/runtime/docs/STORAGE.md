@@ -1,22 +1,62 @@
 # Task 存储协议
 
-多个进程要分担执行或调度，须连接同一个库并使用相同的 `namespace`。任务、Cron、MapReduce 子图和死信共用一个原子后端。提交与查询示例见 [Task](TASK.md)。
+任务、Cron、MapReduce 子图和死信共用一个存储后端。多个进程要共享持久队列、互相接管任务，须连接同一个库并使用相同的 `namespace`。[选择存储](#facade-配置) · [检查实际后端和恢复任务](#检查实际后端和恢复任务) · [提交与查询](TASK.md)
 
 ## facade 配置
 
-`App::new()` 遇到 Task 声明、`durable` 订阅或显式存储配置时解析 [`tasks.storage`](../../../docs/reference/CONFIGURATION.md)。
+在应用的 `config` 目录中创建 `tasks.toml`，把 `backend`、`url` 和 `namespace` 写在 `[storage]` 下。对应环境变量为 `KXED__TASKS__STORAGE__BACKEND`、`KXED__TASKS__STORAGE__URL` 和 `KXED__TASKS__STORAGE__NAMESPACE`。主包先看 `backend`，再按下表[解析连接地址](../../kxed/src/server/config/tasks/storage/resolve.rs)。
 
-| `backend` | 连接方式 | 编译要求 |
+| `backend` | 选库顺序 | 缺少地址时 |
 | --- | --- | --- |
-| `"sql"`，别名 `"database"` | 指定 `url` 或复用业务库 | SQLite 用 `task-sqlite`，PostgreSQL 用 `task-postgres`，MySQL 和 TiDB 用 `task-mysql` |
-| `"redis"`，别名 `"valkey"` | 指定 `url` 或复用 `redis.url` | [`task-redis` 或 `task-redis-tls`](REDIS.md) |
-| `"memory"` | 本进程内存，重启丢失 | 无需存储驱动 |
+| `"memory"` | 始终用进程内存，忽略存储 URL | 无需驱动，进程退出即丢失 |
+| `"sql"`，别名 `"database"` | 显式 SQL 地址，省略 `url` 才尝试复用业务库 | 编入 `task-sqlite` 时可用默认文件，否则报错 |
+| `"redis"`，别名 `"valkey"` | 非空的 `tasks.storage.url` 优先，省略或留空时读 `redis.url` | 两者都没有则报错。见 [Redis 和 Valkey](REDIS.md#接入) |
+| 省略 | 有 `tasks.storage.url` 时按协议选驱动。没有时尝试复用业务库，不会单凭 `redis.url` 选择 Redis | 编入 `task-sqlite` 时用默认文件，否则用进程内存 |
 
-省略 `backend` 时，优先按 `tasks.storage.url` 选驱动，再尝试非内存 SQL 的 `database.url`。两者都没有时，`task-sqlite` 使用 `sqlite://kxed-tasks.sqlite?mode=rwc`，否则使用进程内存并记录警告。
+SQLite 使用 `task-sqlite`，PostgreSQL 使用 `task-postgres`，MySQL 与 TiDB 使用 `task-mysql`。这三个特性都包含 `task-sql`。默认文件为工作目录下的 `sqlite://kxed-tasks.sqlite?mode=rwc`。已选定的后端缺驱动、地址协议不匹配或启动时连接失败会报错，不会改连其他库。
 
-- 指定的驱动缺失、连接失败或表结构不符会阻止启动。命令进程找不到相对路径的 SQLite 文件时以 69 退出，避免误建空库。
-- 集群启动时拒绝进程私有的 SQLite 存储。允许独立队列时显式设 `fabric.allow_process_local = ["task_storage"]`。运行中加入集群触发同类问题时检查 `kxed_task_storage_degraded = 1`。
-- 应用用 `App::task_store` 注入自定义存储。独立的 `TaskPlugin` 或 `TaskService::new` 未装存储时使用内存。
+### 复用业务库
+
+复用 `database.url` 需要同时编入 `task-sql` 和至少一种 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 特性，并为目标库启用对应的 Task 驱动。业务地址须指向文件型 SQLite 或受支持的 SQL 服务器。内存 SQLite 和默认的 `kxed-tasks.sqlite` 都不参与复用。要让框架选业务库，删除各来源中的 `tasks.storage.url` 键，不能用空串占位。
+
+例如，应用已经配置 PostgreSQL 业务库时，给 `kxed` 同时启用 `seaorm-postgres` 与 `task-postgres`，在 `tasks.toml` 写入以下内容。将 `orders` 换成同一应用所有实例共用的命名空间。
+
+```toml
+[storage]
+backend = "sql"
+namespace = "orders"
+```
+
+如果只启用 `seaorm-postgres`，上述配置会因缺少 Task SQL 支持而报错。这个构建若同时省略 `backend` 和 `url`，普通任务会落到进程内存。仅增加 `task-sqlite` 也无法连接 PostgreSQL。
+
+应用声明了 Task 或 `#[on(E, durable)]` 订阅者时才会在沿用的业务库里打开完整任务存储。两种声明都没有时，沿用的业务库只承载维护控制表。独立命令进程要查看已有队列，可显式指定非默认的持久 SQL 地址或 Redis 地址。需要[事务内接纳](#事务内接纳)时，业务写入和任务必须落到同一 SQL 库。
+
+应用也可以用 `App::task_store` 注入自定义存储。独立的 `TaskPlugin` 或 `TaskService::new` 未装存储时使用内存。见[主包组装逻辑](../../kxed/src/assembly/default.rs)。
+
+### 检查实际后端和恢复任务
+
+在服务使用的工作目录、配置和环境变量下运行同一个二进制文件。
+
+```bash
+./app config check
+./app config show tasks
+./app about
+```
+
+1. 核对 `about` 的 `features`、`config_files` 和 `task_storage`。`task_storage` 显示协议名、进程内存 `memory`、自定义存储 `custom` 或未打开存储 `not opened`。这些命令离线运行，不能证明连通性，也不能区分同一协议下的不同库。URL 会脱敏，需另外核对实际端点、库名、SQLite 路径和 `namespace`。
+2. 若普通任务意外落到内存，先检查 `backend = "memory"`、环境覆盖和缺失的 Task 驱动。启动日志中的 `Tasks run in memory and are lost on restart` 也会提示这一风险。`#[on(E, durable)]` 要求持久存储，内存模式和内存 SQLite 均无法通过该项预检。
+3. 已打开持久库时，用 `./app task list` 查看未完成任务，`./app cron list` 查看计划。跨节点核对同一个已知且未过期的任务，可在各节点执行 `./app task show <TaskId>`。命令进程看不到服务进程的内存队列或内存 SQLite，返回 `task_shared_storage_required` 并以 69 退出。相对路径 SQLite 文件不存在时，命令也会拒绝新建空库。先核对服务工作目录和挂载卷。
+4. 发现连错库时，先停止向旧队列提交新任务，核对未完成任务、计划和已产生的业务副作用。进程内存或内存 SQLite 中的任务要在旧进程退出前处理。文件型 SQLite 要保留原文件和一致备份。切换配置不会迁移旧记录。改正驱动、地址和命名空间后重启，用目标库中已知的任务核对各节点。确需补交时先按业务幂等键确认未完成，避免重复执行。
+
+### 集群预检
+
+| 实际存储 | `task_storage` 预检与恢复边界 |
+| --- | --- |
+| 进程内存 | Fabric 可把查询和控制请求路由到任务所属进程。允许普通任务随集群启动，`TaskStoreScope::is_degraded()` 为假。所属进程退出后，其他实例无法从内存接管 |
+| 内存 SQLite 或相对路径 SQLite | 集群启动时默认拒绝。运行中才加入集群时会告警，`kxed_task_storage_degraded` 变为 1。内存库随进程消失，相对路径按工作目录解析，磁盘文件可以保留，但不同实例可能读写不同文件 |
+| 绝对路径 SQLite | 这项预检只看路径。不同主机上的相同绝对路径仍可能指向不同文件，多机部署用共享 SQL 服务器或 Redis |
+
+只有明确允许各进程独立维护 SQLite 队列时，才设 `fabric.allow_process_local = ["task_storage"]`。这会放行预检并使上述指标保持 0，不会共享数据。选择 `fabric.discovery.mode = "storage"` 时还必须有共享控制存储。见[集群预检用例](../tests/task/storage_sql/storage_scope.rs)与[存储发现检查](../../kxed/src/assembly/peer_discovery.rs)。
 
 ### 结果过期与删除
 
@@ -156,6 +196,10 @@ MySQL 遇到锁等待超时后，按[锁回滚规则](https://dev.mysql.com/doc/
 
 ## 接纳与幂等
 
+[批量提交](TASK.md#批量提交)在 SQL 中共用一个事务，在 Redis 中共用一次脚本。唯一键命中时，返回的句柄可指向已存在的任务。同一批内依次应用冲突策略，含 `Replace` 的顺序会影响最终保留的任务。
+
+自定义存储的 `TaskStore::admit_all` 默认返回 `UnsupportedBackend`。实现时应在给定期限内整批写入，按输入顺序返回任务 ID。任一项冲突导致整批拒绝时，不留下该批的新增记录。若确认丢失，返回 `CommitUnknown` 并携带可核对的任务 ID，调用方先查记录再决定是否重试。见[跨后端批量接纳测试](../tests/task/storage_contract/submit_all.rs)。
+
 - **幂等键去重**：同声明、同键、同 32B 指纹在保留期内返回原 `TaskId`（异内容返 `IdempotencyConflict`；原记录进入 410 宽限期后重提将键改指新记录）。
 - **组提交与带期限接纳**：SQLite / MySQL 组提交按 `Finish > Checkpoint > Claim > Admit` 排序（接纳限占半数份额，未开始即超期返 `Overloaded`）；PostgreSQL / TiDB 发出前超期返 `Overloaded`、事务回滚返 `Unavailable`、提交失联返 `CommitUnknown(TaskId)`。
 
@@ -191,7 +235,17 @@ MySQL 遇到锁等待超时后，按[锁回滚规则](https://dev.mysql.com/doc/
 
 ## 队列控制与互斥键
 
-队列暂停（kind `1`）、并发覆盖（kind `2`）与维护模式（kind `3`）存为共享控制行（SQL `kxed_task_control` 表，Redis `:control` Hash）。互斥键 `exclusive` 保证同键至多单实例持租约运行：
+同一 namespace 的实例从 SQL `kxed_task_control` 表或 Redis `:control` Hash 同步共享控制行。`(kind, name)` 决定作用对象。控制行由对应接口管理，直接改存储会绕过参数检查和本机唤醒。
+
+| `ControlKind` | `kind` | `name` 和作用 |
+| --- | --- | --- |
+| `QueuePause` | `1` | 队列名，停止领取该队列的任务 |
+| `QueueConcurrency` | `2` | 队列名，`state` 覆盖队列并发配置 |
+| `Maintenance` | `3` | `app`，保存应用维护状态 |
+| `PeerSeed` | `8` | 集群和节点标识，记录[存储发现](FABRIC-TRANSPORT.md)使用的种子地址 |
+| `CronPause` | `9` | 计划 ID，[暂停该计划](TASK.md#暂停和恢复计划)的自动触发，恢复时删除 |
+
+`exclusive` 对同一业务键的执行加互斥租约。即使控制行暂停了后续领取，也要等在途执行结束或租约到期才能释放占用。
 
 | 存储后端 | 互斥落点 | 领取判定与释放 |
 | --- | --- | --- |

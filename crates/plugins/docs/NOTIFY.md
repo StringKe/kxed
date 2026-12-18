@@ -18,18 +18,25 @@ flowchart LR
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = [
     "notify",
-    "http-client",
     "seaorm-sqlite",
-    "task-sqlite",
     "seaorm-migration",
 ] }
 ```
 
-将 `NotifyStore::migrations()` 并入应用的数据库迁移，注册 `NotifyPlugin::new()`，即可在业务事务内原子发送通知并查询未读站内信：
+在应用配置中填写可写的 SQLite 数据库路径。下例使用 `with_auto_migrate` 执行插件声明的迁移。应用已有业务迁移时见[数据库表迁移](#数据库表迁移)。
+
+```toml
+# config/database.toml
+url = "sqlite://notifications.db?mode=rwc"
+```
+
+下例将站内信和待投递记录写入同一个事务。事务提交后，`NotifyRelay`才尝试推送。示例以当前登录用户为收件人，省略了应用认证、订单权限检查与状态更新。实际发货时应按订单查收件人，并在同一个事务中更新订单。
+
+`CursorQuery` 是原生路由的提取器，因此用 `get(unread_inbox)` 注册收件箱。可参考[完整后端示例](../../../examples/full-backend/src/notice.rs)接入在线推送。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, NotifyPlugin, NotifyStore, Recipient};
+use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, NotifyPlugin, Recipient};
 use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -50,18 +57,25 @@ impl Notification for OrderShipped {
     }
 }
 
+#[derive(Serialize, Deserialize, Validate, ToSchema)]
+pub struct ShipOrder {
+    #[garde(range(min = 1))]
+    pub order_id: i64,
+}
+
 #[mutation(name = "orders.ship", post = "/api/orders/{order_id}/ship")]
-pub async fn ship_order(ctx: &AppCtx, order_id: i64) -> Result<(), AppErr> {
+pub async fn ship_order(ctx: &AppCtx, input: ShipOrder) -> Result<(), AppErr> {
+    let order_id = input.order_id;
     let to = ctx.require_identity().await?.uid();
-    let txn = ctx.db()?.begin_write().await?;
+    let db = ctx.db()?;
+    let txn = kxed::plugins::seaorm::begin_transaction(&db).await?;
     // 在同一个 txn 中更新订单状态...
     ctx.notify(&to, OrderShipped { order_id }).within(&txn).await?;
     txn.commit().await?;
     Ok(())
 }
 
-#[query(name = "inbox.unread", get = "/api/inbox")]
-pub async fn unread_inbox(ctx: &AppCtx, query: CursorQuery) -> Result<Collection<DatabaseNotification>, AppErr> {
+async fn unread_inbox(ctx: AppCtx, query: CursorQuery) -> Result<Collection<DatabaseNotification>, AppErr> {
     let me = ctx.require_identity().await?.uid();
     Ok(ctx.notifications(&me).unread().page(&query).await?)
 }
@@ -69,8 +83,11 @@ pub async fn unread_inbox(ctx: &AppCtx, query: CursorQuery) -> Result<Collection
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations")))
+        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("app.migrations")))
         .plugin(NotifyPlugin::new())
+        .routes(|router| {
+            router.route("/api/inbox", get(unread_inbox));
+        })
         .run()
         .await
 }
@@ -208,11 +225,35 @@ fn notify_plugin() -> NotifyPlugin {
 
 ### Web Push 与 FCM 推送通道
 
-- **Web Push（`notify-webpush`）**：基于 `ring` 实现 RFC 8292 P-256 ES256 VAPID JWT 与 RFC 8291 `aes128gcm` 内容加密，按 `WebPushConfig` 或 `WebPushCredentialResolver` 构造 `WebPushChannel` 投递 `WebPushMessage`（含 `WebPushSubscription`、`WebPushUrgency`、面向 Service Worker 的 `WebPushNotification`、W3C / Safari 18.4+ Declarative Web Push 8030 的 `DeclarativeWebPushNotification` 及可选 `content_type` / `credential_key`），并公开 `WebPushChannel::send` 支持同步单发。默认开启公网目标校验防 SSRF，遇 410/404 失效订阅自动调用失效回调并返回 `ChannelOutcome::Dropped`，遇 429/503 携带 `Retry-After` 时返回 `ChannelOutcome::RetryAfter`。
-- **FCM HTTP v1（`notify-fcm`）**：基于 `ring` RS256 签发 Google Service Account JWT 并按 `credential_key` 维护 `ArcSwap` 单飞 OAuth2 令牌缓存池，按 `FcmConfig` 或 `FcmCredentialResolver` 构造 `FcmChannel` 投递 `FcmMessage`（支持 `FcmTarget::{Token, Topic, Condition}`、`image`、`fcm_options`/`analytics_label`、`validate_only` 与 `credential_key`，兼容旧版 `{"token": "..."}` 载荷），并公开 `FcmChannel::send` 支持同步单发。遇 401 自动强制重刷令牌并重试一次，单设备 token 遇 404/`UNREGISTERED` 自动触发失效回调并返回 `ChannelOutcome::Dropped`，遇 `QUOTA_EXCEEDED` 返回 `RetryAfter` 或可重试限流错误。
-- **通用 SMS 底座（`notify`）**：提供厂商无关的 `SmsProvider` trait（`SmsMessage`、三态 `SmsOutcome::{Accepted, Rejected, Uncertain}`、`SmsReceipt` 与 `SmsError`）和 `SmsChannel<P>` 桥接层。同步 OTP 场景直调 `SmsProvider::send` / `SmsChannel::send`，异步通知经 `SmsChannel<P>` 走 Outbox；`Uncertain` 归类为 `Settled` 直接移入死信并可触发 `on_uncertain` 告警，严禁返回 Retry 触发重复发短信。
-- **多通道 SMS 路由与故障切换（`SmsRouter`）**：按 `(region, scene)` -> `(region, "*")` -> `("*", scene)` -> `default_route` 四级优先级选路，调用 `send_routed` 或 `send_via` 返回携带 `SmsAttemptTrace` 的 `SmsDispatchResult`。仅在主通道返回 `Rejected` 或未注册时切备通道；遇 `Accepted` 或 `Uncertain` 立即短路返回，绝不切备以防重复发信。`SmsRouter` 实现了 `SmsProvider`（读取 `message.metadata["region"]` 与 `["scene"]`），可直接经 `SmsChannel::new(router)` 接入 Outbox。
-- **可选短信回执解析（`SmsReceiptResolver`）**：厂商适配器可另行实现 `SmsReceiptResolver` 并注册到 `SmsRouter::register_receipt_resolver`，通过 `SmsCapabilities` 声明查单与推送回执能力，统一调用 `query_report` 获取 `SmsDeliveryReport`（`SmsReportOutcome`、`SmsDeliveryStatus`）或 `parse_receipts` 解析标准化 `SmsDeliveryReceipt`。
+两个特性都启用 `http-client`。需要等待服务商响应时直接调用通道的 `send`。希望进程重启后继续投递时，把通道交给 `NotifyPlugin` 并通过通知接口入队。
+
+| 接入项 | Web Push | FCM HTTP v1 |
+| --- | --- | --- |
+| 特性和构造 | `notify-webpush`、`WebPushChannel::new(config)` | `notify-fcm`、`FcmChannel::new(config)` |
+| 凭据 | `WebPushConfig` 提供 P-256 VAPID 密钥，ES256 签名，正文用 `aes128gcm` 加密 | `FcmConfig` 提供 Google 服务账号，RS256 签名换取 OAuth2 令牌，按凭据合并并发刷新请求 |
+| 目标 | `WebPushMessage` 携带 `WebPushSubscription`，默认校验公网目标 | `FcmMessage` 的 `FcmTarget` 可选 `Token`、`Topic`、`Condition`，兼容旧的 `{"token":"..."}` |
+| 载荷 | Service Worker 使用 `WebPushNotification`，声明式推送使用 `DeclarativeWebPushNotification`。可设 `WebPushUrgency` 和 `content_type` | 可设 `image`、`fcm_options`、`analytics_label`，只校验消息时设 `validate_only` |
+| 失效处理 | 410 或 404 触发 `on_invalid_subscription` 或带投递信息的 `on_invalid_subscription_with_delivery` | 单设备目标返回 404 或 `UNREGISTERED` 时，触发 `on_invalid_token` 或 `on_invalid_token_with_delivery` |
+| 暂时失败 | 429 或 503 带有效 `Retry-After` 时返回 `ChannelOutcome::RetryAfter` | 401 强制刷新令牌后重试一次。遇到 `QUOTA_EXCEEDED` 返回 `RetryAfter` 或可重试的限流错误 |
+
+失效目标返回 `ChannelOutcome::Dropped`。应用在回调中移除对应订阅或设备令牌，否则后续消息仍会选中同一目标。
+
+多租户可以实现 `WebPushCredentialResolver` 或 `FcmCredentialResolver`。只用动态凭据时调用 `from_resolver`。已有默认配置时用 `with_credential_resolver` 增加按消息选用凭据的能力，未带 `credential_key` 的消息继续用默认配置。轮换密钥后调用 `invalidate_credential` 清掉对应缓存，或调用 `clear_credential_cache` 全部清除。参见 [FCM 目标与凭据测试](../src/notify/fcm/tests/targets_and_resolver.rs)。
+
+### 短信选路、回执与重复发送
+
+厂商适配器实现 `SmsProvider`。同步验证码可以直接调用 `SmsProvider::send` 或 `SmsChannel::send`。异步通知把 `SmsChannel::new(router)` 注册为通道。短信路由只需 `notify` 特性。
+
+`SmsRouter` 从 `SmsMessage` 的 `metadata` 读取 `region` 和 `scene`，依次查找精确组合、地区默认、场景默认、全局默认。用 `set_route`、`set_region_default`、`set_scene_default`、`set_default_route` 分别配置。直接调用 `send_routed` 或 `send_via` 时，可从 `SmsDispatchResult` 查看每次尝试的 `SmsAttemptTrace`。
+
+| 本次结果 | 后续操作 |
+| --- | --- |
+| 未注册该厂商或明确返回 `Rejected` | 有备用通道时继续尝试 |
+| `Accepted` | 停止切换，等待送达回执 |
+| `Uncertain` | 停止切换。异步通道将消息移入死信，可用 `on_uncertain` 告警。先向厂商查单再决定是否补发 |
+| 厂商直接返回 `Err(SmsError)` | 路由器向调用方返回错误，不自动切换到下一家 |
+
+需要查单或解析厂商回调时，用 `register_receipt_resolver` 注册 `SmsReceiptResolver`，先查看 `SmsCapabilities`。调用 `query_report` 取得 `SmsDeliveryReport`，或用 `parse_receipts` 解析为 `SmsDeliveryReceipt`。参见 [短信路由测试](../src/notify/sms/router_tests.rs)。
 
 ### 邮件通道与大附件
 
@@ -268,11 +309,18 @@ fn plugins() -> (MailPlugin, NotifyPlugin) {
 ```
 
 - **稳定幂等 `Message-ID` 与错误分级**：`SmtpChannel` 自动为每条 Outbox 记录生成 `<notify-{outbox_id}@{domain}>`（也可在 `SmtpChannelMessage::message_id(...)` 中覆写），并在多次重试时保持不变；SMTP 4xx、连接抖动与对象存储临时故障按 `NotExecuted`/`Indeterminate` 指数退避重试，5xx 拒收、非法邮箱与缺失附件按 `Settled` 直接转入死信队列。
-- **大附件走 `object-store` 最佳实践**：单条 Outbox 通道 JSON 上限为 16,384 字节，切勿把 Base64 编码的大文件直接塞入 Outbox 正文。业务侧应先将 PDF、报表或导出压缩包写入 `ObjectStorePlugin`，再通过 `SmtpChannelAttachment::object_store(disk, key, filename, content_type)` 在 Outbox 中仅存对象键引用（小段文本附件可用 `SmtpChannelAttachment::text(...)`），由 `NotifyRelay` 实际投递时再按 `mail.max_attachment_bytes` 预算分块流式拉取。
+- 通道 JSON 上限为 16,384 字节。较大的 PDF、报表和压缩包先存入[对象存储](OBJECT-STORE.md)，用 `SmtpChannelAttachment::object_store(disk, key, filename, content_type)` 在 Outbox 里登记引用。小段文本可用 `SmtpChannelAttachment::text(...)`。
+- 投递时 `NotifyRelay` 再读取附件。每封邮件的附件总量受 `mail.smtp.max_attachment_bytes` 限制，默认 20 MiB，设为 0 禁止附件。投递和重试完成前保留被引用的对象。
 
 ### 数据库表迁移
 
-在应用 `Migrator::migrations()` 最前面并入 `NotifyStore::migrations()`（自动建立 `kxed_notifications`、`kxed_notify_outbox` 与 `kxed_notify_dead_letter` 三张表；服务启动时自动校验表结构）：
+默认 SQL 存储使用 `kxed_notifications`、`kxed_notify_outbox` 和 `kxed_notify_dead_letter`。服务启动时校验表结构。若提示表缺失或过旧，确认迁移和运行进程连接同一数据库并已执行迁移。
+
+注册 `NotifyPlugin` 后，`with_auto_migrate` 和 `migrate::<Migrator>` 都能收集插件声明的迁移，见 [SeaORM 迁移](SEAORM.md#业务表迁移)。应用已有的迁移列表若显式包含 `NotifyStore::migrations()`，同名迁移只执行一次。
+
+改表名用 `with_table_prefix` 或 `with_tables`。手写迁移时用 `NotifyStore::migrations_for` 并传入与插件一致的 `NotifyTables`。如果已有自己的存储，实现 `NotifyStoreBackend` 并用 `with_store` 注入，此时插件不再声明 SQL 迁移。见[插件初始化](../src/notify/plugin/mod.rs)。
+
+下例演示只使用手写迁移列表。调用 `without_plugin_migrations()` 后，其他插件需要的迁移也由应用负责。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -291,7 +339,9 @@ impl MigratorTrait for Migrator {
 }
 
 fn database() -> SeaOrmPlugin {
-    SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))
+    SeaOrmPlugin::new()
+        .migrate::<Migrator>(MigrationLock::new("app.migrations"))
+        .without_plugin_migrations()
 }
 ```
 
@@ -315,7 +365,8 @@ fn database() -> SeaOrmPlugin {
 
 每个服务进程托管一个 `NotifyRelay`：
 
-- **在线推送尽力而为，外部通道至少一次**：在线推送（`push`）在收件人当前离线时直接结清（计 `offline`），因为持久事实已存入站内信；应用外部通道（短信/邮件等）则保证至少一次投递。
+- `push` 遇到离线收件人时记录 `offline` 并结清本次投递。需要用户重新上线后能查阅消息时，同时选择站内信通道。
+- 外部通道通过 [Outbox](OUTBOX.md) 重试，服务商接收后若本地确认失败，可能再次投递。能识别幂等键的服务商应复用同一个投递标识。
 - **滚动升级与数据库抖动免罚**：进程遇到尚不认识的新通道名（滚动发布过渡期）或遇到数据库临时故障时，自动退避或交还租约且不扣减 `attempts`；停机排空（`drain`）留出宽限期完成当前投递并主动交还剩余租约。
 
 ### N>1

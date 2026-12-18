@@ -4,9 +4,11 @@
 
 ## 快速接入
 
+`client-meta-device` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
+
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["client-meta-device"] }
+kxed = { path = "../kxed/crates/kxed", features = ["client-meta-device"] }
 ```
 
 注册 `ClientMetaPlugin::new()` 后，可直接在原生路由 handler 中提取 `DeviceInfo` / `ClientHints`，或在 Procedure 中调用 `ctx.detect_headers(&headers)` / `ctx.detect_user_agent(ua)`：
@@ -27,9 +29,16 @@ async fn device_profile(info: DeviceInfo, hints: ClientHints) -> String {
     )
 }
 
+#[derive(Serialize, Deserialize, Validate, ToSchema)]
+pub struct UserAgentInput {
+    #[garde(length(min = 1))]
+    pub ua: String,
+}
+
 #[query(name = "analytics.parse_ua", public)]
-pub async fn parse_ua(ctx: &AppCtx, ua: String) -> Result<DeviceInfo, AppErr> {
-    ctx.detect_user_agent(&ua)
+pub async fn parse_ua(ctx: &AppCtx, input: UserAgentInput) -> Result<String, AppErr> {
+    let info = ctx.detect_user_agent(&input.ua)?;
+    Ok(info.device_type.as_str().to_owned())
 }
 
 #[kxed::main]
@@ -67,6 +76,20 @@ async fn main() -> kxed::Result<()> {
 | `app_name` / `is_webview` | `Option<String>` / `bool` | 识别到的宿主 App（如 `WeChat`、`Alipay`、`Douyin`、`Xiaohongshu`、`Lark`）及内嵌 WebView 标记 |
 | `is_bot` / `bot_name` | `bool` / `Option<String>` | 是否为爬虫、监控探针或自动化脚本及其名称 |
 | `is_mobile` | `bool` | 是否为手机、平板或显式声明移动态的终端 |
+
+### 区分预取、链接预览与普通访问
+
+分析点击或归因时，`classify_traffic(ua, Some(&headers))` 返回 `DeviceTrafficClass`。已提取头值时可调用 `classify_traffic_headers(ua, purpose, sec_purpose)`。分类独立于设备型号识别，使用内置匹配规则。
+
+| 优先级 | 条件 | `as_str()` |
+| --- | --- | --- |
+| 1 | `Purpose`、缺少它时的 `X-Purpose`，或 `Sec-Purpose` 含 `prefetch`、`prerender` 或完整值为 `preview` | `prefetch` |
+| 2 | UA 命中广告抓取器规则 | `ad_crawler` |
+| 3 | UA 命中链接预览规则或独立的 preview 单词 | `preview` |
+| 4 | UA 命中其他机器人规则 | `bot` |
+| 5 | 其余情况，包括无预取头且 UA 为空 | `human` |
+
+使用 `is_automated()` 可把前四类从普通访问量中拆出。UA 和请求头都可由客户端提供，`is_human()` 只表示未识别为自动流量。权限、身份与转化结算仍应使用可核实的业务记录。参见[分类规则和用例](../src/client_meta/device/traffic.rs)。
 
 ### 外部规则快照与后台原子热更新
 

@@ -10,21 +10,41 @@
 cargo run --locked -p kxed-example-full-admin
 ```
 
-设置 `KXED_ENV=production` 时需另配数据库、密钥和可信代理。只在确实有受信任反向代理时使用下列策略。
+### 在部署配置下演练
+
+**启动时会清空演示店铺表，并创建或更新固定演示账户。** [ResetDemo](src/seed/mod.rs) 在启动时执行，切换环境不会关闭它。演练只用隔离测试库和本机监听地址。下列命令单独在演练终端中运行，避免变量影响其他示例。仅在有受信任反向代理且后端禁止外部直连时启用转发头策略。
 
 ```bash
+demo_dir="$(mktemp -d)"
+cp -R examples/full-admin/config "$demo_dir/config"
+export KXED_CONFIG_DIR="$demo_dir/config"
+mkdir -p "$KXED_CONFIG_DIR/environments/production"
+printf '[trusted_proxy]\npolicy = "peer"\n' > "$KXED_CONFIG_DIR/environments/production/security.toml"
 export KXED_ENV=production
-export KXED__SERVER__HTTP__BIND=0.0.0.0:8080
-export KXED__DATABASE__URL='sqlite:///data/full-admin.sqlite?mode=rwc'
+export KXED__SERVER__HTTP__BIND=127.0.0.1:8080
+export KXED__DATABASE__URL="sqlite://$demo_dir/full-admin.sqlite?mode=rwc"
 export KXED__APP__KEY="$(openssl rand -base64 64 | tr -d '\n')"
-export KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers
+# 仅在上述代理条件成立时启用
+# export KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers
+cargo run --locked -p kxed-example-full-admin
 ```
+
+示例只提供 `local` 环境。上面的命令在临时副本里创建 `production` 目录，避免显式选择不存在的环境导致加载失败。演练使用 `$demo_dir` 下的新数据库，监听端口改为 8080。停止服务后退出演练终端，再按默认配置验证登录。
 
 ## 验证
 
 打开[店铺后台](http://127.0.0.1:18083/)，用 `demo` 和本机演示密码 `kxed-demo-2026` 登录。切换布局，确认商品和订单数据保持一致。
 
-测试验证各布局的页面告警、商品增删改查和库存流水。
+| 入口 | 布局差异 |
+| --- | --- |
+| `/admin` | 左侧导航，默认工作区 |
+| `/top` | 横向导航，内容居中收窄 |
+| `/mix` | 顶栏分组加侧栏，带标签页 |
+| `/compact` | 侧栏默认收起，顶栏随页面滚动，内容铺满 |
+
+在 `/admin/products` 新增一个名称容易识别的商品。到 `/top/products` 搜索并修改价格，再从 `/mix/products` 打开同一记录核对新值。最后在 `/compact/products` 只删除刚创建的商品，确认后回到第一种布局搜索，结果应已消失。四个入口共用同一份业务数据，布局配置见[面板注册](src/admin/mod.rs)。
+
+还可检查低库存设置。保存默认阈值后，新建商品表单应带入该值。编辑已有商品时保留该记录自己的阈值。测试验证各布局的页面告警、商品增删改查和库存流水。
 
 ```bash
 cargo test --locked -p kxed-example-full-admin

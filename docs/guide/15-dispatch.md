@@ -1,6 +1,6 @@
 # 等待函数结果
 
-用 `#[dispatch]` 分发文本审核请求，检查正常结果、执行进程和业务错误。
+发帖前需要先拿到审核结论，用 `#[dispatch]` 把检查交给可用的执行进程，原请求等待结果。分别提交普通文本和命中拦截词的文本，观察两种响应。
 
 ## 编写审核接口
 
@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = "0.0.19-alpha"
 ```
 
-新建 `src/review.rs`，定义业务错误 `ReviewError` 和带 `#[dispatch]` 的审核函数 `review`。
+新建 `src/review.rs`。`check` 负责读写 HTTP 消息，`review` 只接收要检查的文本。`ReviewError` 保留命中的词，也能直接转交执行进程不可用、调用超时等分发错误，让调用方判断下一步。
 
 ```rust
 use kxed::prelude::*;
@@ -94,36 +94,48 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
   | sed 's/"request_id":"[^"]*"/"request_id":"..."/'; echo
 ```
 
-预期输出（`<n>` 为执行该函数的进程 PID）：
+第一条应返回 4 个词，`<n>` 是实际执行 `review` 的进程 PID。第二条应返回 422 和命中的词。
 
 ```text output
 {"words":4,"reviewed_by":<n>}
 {"error":"text_blocked","message":"text contains spam","status":422,"failure":{"class":"settled","executed":true},"request_id":"..."}
 ```
 
-第一条请求应返回 4 个词和工作进程 PID。第二条应返回 422 `text_blocked`。双进程验证见[报价示例](../../examples/result-dispatch/README.md)。
+`executed: true` 表示审核函数确实运行了。`class: "settled"` 表示已经有明确结论，原样重发仍会被拒绝。把 `spam` 换成 `tea` 再试，应该返回 3 个词。
+
+本例按空白分词，区分大小写。`Spam` 和 `spam!` 都不会命中，实际审核要另行确定大小写、标点和语言规则。这里只启动一个进程，看到相同 PID 属于预期。要确认请求和执行能落在不同进程，见[双进程报价示例](../../examples/result-dispatch/README.md)。
 
 ## 函数签名
 
-首个参数是 `ctx: &AppCtx`。其余参数、返回值和错误需可序列化。函数不继承请求登录态，需要的用户信息须显式传入。
+首个参数是 `ctx: &AppCtx`。其余参数、返回值和错误需要能序列化和反序列化，因为它们可能跨进程传输。分发函数不继承请求的登录身份。需要按用户或租户审核时，先在 HTTP 入口鉴权，再传入经过核实的标识。
 
 ## 错误与分类
 
-简单错误返回 `AppErr`。业务错误枚举派生 `CallFailure` 后，可以区分未执行、结果未知和确定失败，见[错误分类](../reference/SPEC.md#78-result-dispatch)。
+简单错误可返回 `AppErr`。本例给 `ReviewError` 派生 `CallFailure`，让 `Blocked` 返回业务错误码，同时用 `transparent` 保留 `DispatchError` 的原始分类。
+
+| 调用结果 | 处理方式 |
+| --- | --- |
+| 503 `dispatch_no_executor` | 本次没有执行。检查是否有常驻进程接收分发，恢复后重试 |
+| 504 `dispatch_timeout` | 没拿到结果，审核可能已执行。只读操作可重试，写操作先按业务键查结果 |
+| 422 `text_blocked` | 审核明确拒绝。提示用户修改文本 |
 
 ## 自动重发
 
-网络抖动或目标节点刚下线时，用 `CallRetry` 按错误分类自动重发：
+要让 `check` 在网络抖动时自动重试，保留原函数签名，把函数体换成下面这段。每次调用 `review` 都传入同一份文本。
 
 ```rust
 const REVIEW_RETRY: kxed::error::CallRetry = kxed::error::CallRetry::new(3)
     .backoff(std::time::Duration::from_millis(100))
     .idempotent();
 
+let text = request.text;
 let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
+Ok(Json(reviewed?))
 ```
 
-未执行可重发。结果未知时只重试幂等操作。确定的业务失败直接返回。
+`new(3)` 包含首次调用，最多补两次，分别等待 100 毫秒和 200 毫秒。默认只重试确认未执行的调用。这里的审核只读，所以用 `.idempotent()` 允许在结果未知时重试。这个声明不会替应用去重，`text_blocked` 仍会直接返回。
+
+分发调用没有供客户端事后查询的任务 ID。需要请求结束后继续查进度，或重启后从断点恢复时，改用[持久化任务](10-tasks.md#提交与结果)。
 
 ## 常见排错
 

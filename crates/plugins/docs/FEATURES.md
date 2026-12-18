@@ -13,22 +13,22 @@ kxed = { version = "0.0.19-alpha", features = [
 ] }
 ```
 
-将 `SettingsPlugin::migrations()` 并入应用迁移，注册开关及其默认放量比例，即可在业务 Procedure 中调用 `ctx.features()?.is_active(name, scope)` 判定分支：
+在应用的 `config` 目录下新建 `database.toml`，写入 `url = "sqlite://features.sqlite?mode=rwc"`。`with_auto_migrate` 在服务启动时创建插件表。示例按登录身份决定结账流程，应用须接入[认证](AUTH.md)才能用真实用户测试，匿名调用会被拒绝。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::plugins::settings::{FeatureRollout, SettingsPlugin};
 use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed::plugins::settings::{FeatureRollout, SettingsPlugin};
 use kxed::prelude::*;
 
 #[query(name = "checkout.flow", get = "/api/checkout/flow")]
-pub async fn checkout_flow(ctx: &AppCtx) -> Result<&'static str, AppErr> {
+pub async fn checkout_flow(ctx: &AppCtx) -> Result<String, AppErr> {
     let who = ctx.require_identity().await?;
     let scope = format!("{}:{}", who.guard(), who.subject());
     if ctx.features()?.is_active("checkout-v2", &scope).await? {
-        Ok("v2")
+        Ok("v2".to_owned())
     } else {
-        Ok("v1")
+        Ok("v1".to_owned())
     }
 }
 
@@ -39,20 +39,20 @@ async fn main() -> kxed::Result<()> {
         .with_feature("dark-theme", FeatureRollout::all());
 
     App::new()
-        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations")))
+        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("app.migrations")))
         .plugin(features)
         .run()
         .await
 }
 ```
 
-迁移写法见[运行时设置](SETTINGS.md)。
+有业务表时，按[运行时设置的迁移说明](SETTINGS.md#合入迁移)合并迁移。可用同一登录身份反复请求 `GET /api/checkout/flow`，调整该主体的覆盖记录后再比较 `v1` 与 `v2`。
 
 ## 计算开关状态
 
 ### 判定优先级与稳定哈希分桶
 
-调用 `ctx.features()?.is_active(name, scope).await?` 按以下三层优先级返回首个命中的结论（未声明的开关名返 500 `feature_not_registered`，空 `scope` 返 400 `feature_invalid_scope`）：
+调用 `ctx.features()?.is_active(name, scope).await?` 返回首个匹配的结论。应用要为同一主体提供稳定的 `scope`，例如 `user:42`。未声明的开关返回 500 `feature_not_registered`。范围键为 1 到 321 字节，超出范围返回 400 `feature_invalid_scope`。
 
 1. **特定主体覆盖**：数据库中针对该 `(feature, scope)` 写入的强制开启/关闭记录。
 2. **全局覆盖**：数据库中不带 `--scope` 写入的整站强制开启/关闭记录。
@@ -60,38 +60,69 @@ async fn main() -> kxed::Result<()> {
 
 ### 路由门禁中间件
 
-原生 HTTP 路由组可直接挂载 `require_feature("billing-v2")`：已登录请求自动以 `<guard>:<subject>` 作为 `scope` 判定（匿名请求只看全局覆盖与全开/全关），未命中时返回 404 `feature_denied`：
+在 `SettingsPlugin` 声明 `billing-v2` 后，可给原生 HTTP 路由挂载 `require_feature("billing-v2")`。已登录请求自动以 `<guard>:<subject>` 作为 `scope` 判定。匿名请求只看全局覆盖与全开或全关。未命中时返回 404 `feature_denied`。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::routing::get;
-use kxed_plugins::settings::require_feature;
+use kxed::axum::{routing::get, Router};
+use kxed::plugins::settings::require_feature;
 
-fn routes() -> axum::Router {
-    axum::Router::new().route("/billing/v2", get(|| async { "v2" }).layer(require_feature("billing-v2")))
+fn routes() -> Router {
+    Router::new().route("/billing/v2", get(|| async { "v2" }).layer(require_feature("billing-v2")))
 }
 ```
 
 ### 覆盖与命令
 
-无需改代码重新发版，直接通过内建 CLI 命令（或代码中的 `Features::enable`、`disable`、`reset`）为白名单客户定向开通或紧急熔断功能：
+用内建命令维护覆盖记录。代码入口为 `Features::enable`、`disable` 和 `reset`。全局关闭后，显式开启过的主体仍会命中更高优先级的覆盖。需要全部关闭时，先核对 `Features::list` 返回的主体覆盖。
 
 | CLI 命令 | 作用 |
 | --- | --- |
 | `./app feature enable <FEATURE> [--scope <SCOPE>]` | 强制打开某开关（指定 `--scope user:42` 仅对该主体生效，不带则全局打开） |
 | `./app feature disable <FEATURE> [--scope <SCOPE>]` | 强制关闭某开关（优先级高于代码灰度比例，用于线上紧急止损） |
-| `./app feature reset <FEATURE> [--scope <SCOPE>]` | 删除该条动态覆盖，恢复按代码声明比例判定（破坏性命令，非交互终端带 `--force`） |
+| `./app feature reset <FEATURE> [--scope <SCOPE>]` | 删除对应层级的覆盖。重置某主体后先看全局覆盖，再按代码放量。非交互执行确认操作时带 `--force` |
 
 容量上限与操作审计：覆盖表最多容纳 `MAX_OVERRIDES`（10,000）条记录（多实例通过 `kxed_features_write_lock` 串行校验容量，满表新增返 409 `feature_overrides_exhausted`）。链式调用 `SettingsPlugin::new().with_audit_log()` 可将每次启停与重置操作在同一事务内记入 `kxed_audit_log`（见 [审计变更历史](../../../docs/reference/AUDIT.md#变更历史)）。
 
 ### Fly 功能开关管理页
 
-启用 `settings-fly` 或同时启用 `settings` 和 `livecell-fly`，通过 `Panel::authorized_page` 挂载 `FeaturesPage`。
+`settings-fly` 导出 `FeaturesPage`。从主包使用下例的 `Panel` 时，同时启用 `settings` 和 `livecell-fly` 即可。
 
-- **运维门禁**：与 `SettingsPage` 共用 `Operators` 判定（校验当前租户与 `role_of` 角色），导航裁剪与页面写入均独立校验。
-- **分组卡片布局**：页面按 `FeatureMeta::with_category("统一登录")` 设置的分类分组，一组一张卡片；组按组内第一个开关的出现顺序排列，未设置分类的开关归入最后的「其他」组。每个开关左侧是开关控件（当前全量开启时为开），右侧是名称、原始键徽章与说明；点开关立即全局强制开启或关闭。
-- **放量与生效态**：每个开关下方一行显示状态徽章与说明。跟随默认放量时按默认值显示「默认：全量开启」（绿）、「默认：全量关闭」（灰）或「默认：按 N% 放量」（蓝）；被全局覆盖时显示「强制开启」（蓝）或「强制关闭」（橙），说明为「已全局强制覆盖」。「恢复默认放量」按钮在跟随默认时禁用，可用时点击先弹出确认，确认后立即生效。声明了范围覆写的开关在同一行另有「范围覆写」入口。
-- **在线管理与审计联动**：列出全部已声明开关及其默认放量（`Features::list`），支持按全局或指定 `scope` 强制开启、关闭与恢复默认；写入时自动将当前登录运维账号绑定为审计 `Actor`，配合 `SettingsPlugin::with_audit_log()` 在同一事务写入 `kxed_audit_log`。登记了业务名称的开关默认在名称旁显示次要色的原始键；`FeatureMeta::with_hidden_key()` 可隐藏键，键仍放在名称的悬停提示里。挂载示例见 [Fly 教程](../../livecell/docs/FLY-GUIDE.md#侧栏多应用切换器与运维管理页)。
+用 `with_feature_meta` 指定业务名称、用途、分类和可覆盖范围。下面的开关默认只向部分用户开放，运维人员可针对指定主体调整。
+
+<!-- 不编译：应用提供 Fly 面板和上下文，并把开关声明加入已有 SettingsPlugin -->
+```rust,ignore
+use kxed::plugins::livecell::fly::Panel;
+use kxed::plugins::settings::{FeatureMeta, FeatureRollout, FeaturesPage, SettingsPlugin};
+use kxed::prelude::*;
+
+fn billing_feature(settings: SettingsPlugin) -> SettingsPlugin {
+    settings.with_feature_meta(
+        "billing-v2",
+        FeatureRollout::percent(10),
+        FeatureMeta::new("新版账单", "使用新版账单详情页")
+            .with_category("计费")
+            .with_hidden_key()
+            .with_custom_scope_input(),
+    )
+}
+
+fn feature_panel(panel: Panel, app: AppCtx) -> Panel {
+    let page = FeaturesPage::new(app);
+    let gate = page.clone();
+    panel.authorized_page(
+        "/features",
+        "功能开关",
+        move || page.clone(),
+        move |viewer| gate.allows(viewer),
+    )
+}
+```
+
+- `with_category` 决定所属卡片。分类按首次出现顺序排列，空白或未配置分类的开关放在最后的「其他」组。页面传入的元数据可以覆盖开关本身的分类。
+- 有业务名称时，`with_hidden_key` 将原始键移入名称的悬停提示。隐藏键只改变显示，命令、分桶和已保存的覆盖仍使用原键。
+- 需要「范围覆写」入口时，用 `with_scope_options` 提供固定候选项，`with_scope_loader` 异步加载候选项，或 `with_custom_scope_input` 允许输入范围键。未声明时页面只提供全局管理。
+- 导航和保存都通过 `Authorizer` 检查 `Features::Action::"ManageFeatures"`。可在克隆页面前用 `with_action` 指定已有动作。确认切换后，本节点刷新结果。开启 `with_audit_log()` 时，当前运维账号作为审计主体写入同一事务。参见[挂载示例](../../livecell/docs/FLY-GUIDE.md#侧栏多应用切换器与运维管理页)。
 
 ## 配置
 

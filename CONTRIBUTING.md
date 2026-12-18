@@ -6,7 +6,8 @@
 
 | 改动 | 本地检查 |
 | --- | --- |
-| 文档和教程 | [写法与验证](docs/maintainers/WRITING.md) |
+| 文档和教程 | [严格检查、教程运行和首页消费者](#文档维护) |
+| 新增或修复能力 | [同步清单](docs/maintainers/WRITING.md#哪些改动要一起写)、受影响模块与曾失败的行为用例 |
 | 代码或可执行配置 | `cargo test --locked -p xtask`、`cargo xtask code-shape` 和受影响模块的行为测试 |
 | 存储适配器 | [本地测试服务](#本地测试服务)，选择真实后端 |
 | 部署或性能 | [部署和性能验证](#部署和性能验证) |
@@ -23,6 +24,20 @@
 ## 文档维护
 
 按[文档写法与检查](docs/maintainers/WRITING.md)选择页面。公开名字变更同步导出表、术语表与 `tools/xtask/src/docs_check/renames/`。预发布期间直接替换旧接口，跨版本过渡需单独确认。
+
+### 改动如何同步到手册
+
+先找用户可以观察到的变化。新编译开关从[能力表](docs/reference/CAPABILITIES.md)进入，插件从[注册入口](crates/plugins/docs/README.md)进入，运维参数从[内建命令](docs/guide/04-commands.md#内建命令)进入。修复失败路径时，把触发条件、处理结果和恢复方式写进对应手册，在[排错页](docs/guide/troubleshooting.md)补充可检索的现象。
+
+| 核对对象 | 本地命令 | 要看什么 |
+| --- | --- | --- |
+| 索引、链接、示例引用和字段名 | `cargo xtask docs-check --strict-prose` | 检查会读到尚未跟踪且未被忽略的文件。新页面要接入上层索引 |
+| 主包特性 | [按清单比对](docs/maintainers/WRITING.md#检查主包特性是否都有入口) | 每个开关在特性列出现一次，链接指向实际接入说明 |
+| 可运行教程 | `cargo xtask guide-check` | 生成工程、编译并核对标记为可执行的命令和预期输出 |
+| 由包引入的 Rust 文档样例 | `cargo xtask gate --only doctest` | 对照哪些代码块实际编译、哪些依赖应用上下文 |
+| 首页工程 | [README consumer](#readme-consumer) | 区分当前源码、本地打包与注册表上的发布版本 |
+
+变更后的用户操作还要按真实入口核实。比如修复独立监听的请求体限制，就要分别从主地址和独立地址调用，并在限制上下各取一个样例。
 
 ## 测试原则
 
@@ -86,7 +101,7 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugins --features seaorm --test 
 
 ### README consumer
 
-`cargo xtask readme-consumer --out <dir>` 从首页提取工程，用本地打包的 crate 构建，检查 `GET /` 和正常退出。使用空目录。发布后加 `--crates-io` 验证线上版本。
+`cargo xtask readme-consumer --out <dir>` 从首页提取工程，用本地打包的 crate 构建，检查 `GET /` 和正常退出。输出目录需要为空。发布后加 `--crates-io` 检查注册表中的版本。命令会验证首页请求，RPC 请求与未知路径的预期状态需按[首页](README.md)另行核实。
 
 ## 可靠性聚合
 

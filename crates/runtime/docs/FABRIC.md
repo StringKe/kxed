@@ -4,7 +4,7 @@ Fabric 在运行时内部传递消息。排查本机拥塞看 mailbox 和 Ask �
 
 ## 1. 本机路径
 
-发往本机的调用直接进入内存 mailbox，跳过 socket 和帧编解码。单实例仍会监听回环端口，复用多实例的 ask table、ack table 与 deadline wheel。
+发往本机的调用直接进入内存 mailbox，跳过 socket 和帧编解码。主包按默认配置启动单实例时仍会监听回环端口，复用多实例的 ask table、ack table 与 deadline wheel。单独组装运行时且无需网络时可以用 `FabricHandle::local_only`。
 
 本机 mailbox 采用容量 4096 的 `flume` 有界通道，并受全进程 16MiB 字节预算约束（Tell 持有至出队或丢弃，Ask 持有至 handler 结束或取消）：
 
@@ -39,25 +39,37 @@ flowchart TB
 | --- | --- | --- |
 | `"none"` | 单实例 | 不主动发现 |
 | `"multicast"` | 本机或局域网 | 设置 `fabric.discovery.mode = "multicast"`，接收同集群的 AEAD 组播信标 |
-| `"storage"` | 云 VPC | 宿主注入 `FabricHandle::discover_peers`，在共享 SQL 或 Redis 控制表读写心跳 |
+| `"storage"` | 共享任务存储、没有固定节点地址 | 主包通过共享 SQL 或 Redis 控制表交换 gossip 地址 |
 | `"seeds"` | 固定种子或 K8s | 读取 `fabric.seeds` |
 
 存活实例同步 `NodeId`、generation、能力位与放置指纹。`NodeId` 较小的一方发起连接，两端共用一条双向 TCP session。成员离开或换代时淘汰旧连接。
+
+自行接入服务发现时，可多次调用 `App::fabric_discovery` 叠加 `PeerDiscovery` 来源。替换整个成员后端用 `App::fabric_membership`，若还要传入监控后台终止的 Future，改用 `App::fabric_membership_with_termination`。后两个入口[共用一个位置](../../kxed/src/app/fabric.rs)，重复设置会导致启动失败。
+
+### 通过存储发现节点
+
+各实例使用相同的 `fabric.cluster.id` 和[任务存储命名空间](STORAGE.md#facade-配置)。主包接受 PostgreSQL、MySQL、Redis 或显式共享的 SQLite 文件。内存和默认本地文件不满足条件。自定义存储需要提供共享控制表，否则启动报错。
+
+[发现循环](../../kxed/src/assembly/peer_discovery.rs)把本机 `gossip_advertise` 写入有效期 30 秒的 `PeerSeed` 记录，读取同集群的对端地址并交给 `FabricHandle::discover_peers`。没有远端会话时每 500ms 同步一次，建连后每 5 秒一次。正常停机会尝试移除记录，异常退出靠记录过期。
+
+若库里已有对端记录但仍未建连，先从对端检查宣告的 UDP 和 TCP 地址是否可达。存储只提供发现地址，存活判断、放置与业务消息仍走节点间网络。可对照[无固定种子的多进程测试](../../kxed/tests/storage_peer_discovery.rs)。
 
 ### 2.1 成员面
 
 `kxed-chitchat` 基于 chitchat 0.14 的补丁副本，协议为 `ProtocolVersion::V0`。UDP 传输使用 AES-256-GCM，按发送方 salt 维护 1024 位防重放窗口。
 
-异集群消息直接丢弃，密钥不符计 `kxed_fabric_gossip_auth_reject_total`。见[安全与可观测性](FABRIC-TRANSPORT.md#安全与可观测性)。成员定期发布以下状态键。
+异集群消息直接丢弃，密钥不符计 `kxed_fabric_gossip_auth_reject_total`。见[安全与可观测性](FABRIC-TRANSPORT.md#安全与可观测性)。节点身份包含 `node_id`、generation 和 gossip 地址，成员另行发布以下[状态键](../src/fabric/membership/gossip_values.rs)。
 
 ```text
-node_id, generation, gossip_advertise
 fabric_addr
 capabilities
+accepting
 task_gates
 resident_hosting
+work_intake
 placement_view
 placement_silent
+cluster_consistent
 queue_depth
 conn_count
 ```
@@ -95,7 +107,9 @@ conn_count
 - 在途 ask/ack 绑定 `(NodeId, session route token)`。断连后 `is_closed` 立即生效，选路排除该连接。仅其在途请求转为 [`Interrupted`](FABRIC-TRANSPORT.md#投递结局的三分类)。
 - 读写或消费协程异常退出时，`FabricHandle::task_failure` 触发进程停机。
 - 存活节点上限 32 个，最多 31 条远端连接。超限时 `kxed_fabric_over_capacity = 1`，放置返回 `OverLimit`。普通协议与本机 Task 继续服务。
-- 仅对端发送 `Departing` 时自动下调 `kxed_fabric_peak_live_nodes`，避免对称分区后少数派误解除 `quorum_undersized`。崩溃缩容后需调 `reset_fabric_peak_live_nodes`。
+- 对端发送 `Departing` 时自动下调 `kxed_fabric_peak_live_nodes`。突然失联时保留高水位，避免分区期间错误发放归属。
+
+若出现 `QuorumUndersized`，先比对各节点存活视图和实际部署规模。临时断连应恢复网络或进程。只有确认永久缩容、排除网络分区，并核对新规模的 quorum 后，才在受影响进程调用 `Running::reset_fabric_peak_live_nodes()`。返回值是重置后的本机高水位。参见[分区与缩容测试](../src/fabric/handle/tests/quorum.rs)。
 
 ## 3. frame 和队列
 

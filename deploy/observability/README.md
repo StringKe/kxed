@@ -123,11 +123,18 @@ receivers:
 
 ### 任务存储、队列与 Cron
 
+定位积压时先区分进程内队列、共享存储与调度状态。仅观察入口实例会漏掉后台进程的积压。
+
+1. 按部署清单确认哪些进程启用了执行和调度。`web` 进程没有后台工作是预期行为。
+2. 在目标后台实例查询 `drain --status`。在途数包含参与排空的插件批次，不能据此推算队列总长度。对照[实例排空状态](../../docs/how-to/OPERATIONS.md#任务排空与恢复)和任务存储中的记录。
+3. 若只有一个 Cron 计划缺少新记录，先查该计划是否[暂停](../../crates/runtime/docs/TASK.md#暂停和恢复计划)。恢复后按它的错过触发策略检查下一次执行。
+
+
 | 告警 | 判断与处置 |
 | --- | --- |
 | `KxedTaskStorageFailing` | Task 存储报错或 `kxed_task_reject_total{reason="storage"}` 持续触发。查 warn 日志 `Task storage backend call failed` 与 `kxed_task_storage_error_total{operation}`，修复磁盘满、只读库或连接异常（重提未知任务前先核对原 `TaskId`）。 |
 | `KxedTaskStorageLatencyHigh` | `kxed_task_storage_operation_seconds_total` 单操作平均耗时连续 10m 超 0.5s，易压缩 `claim`/`renew` 租约余量引发重复执行。排查数据库慢查询、锁竞争与 IOPS，必要时扩容或同步调大租期与 `tasks.control_timeout`。 |
-| `KxedTaskStorageProcessLocal` | 多节点 mesh 中 `kxed_task_storage_degraded == 1`（误用内存或本地 SQLite）。立即将 `tasks.storage.url` 切向共享数据库或 Redis（确属预期才将 `task_storage` 写入 `fabric.allow_process_local`）。 |
+| `KxedTaskStorageProcessLocal` | `kxed_task_storage_degraded == 1` 持续 5 分钟。进程加入集群时使用了未获允许的内存 SQLite 或相对路径 SQLite。先保留旧进程和文件，按[存储排查步骤](../../crates/runtime/docs/STORAGE.md#检查实际后端和恢复任务)核对积压与计划，再切换到共享库。仅内存库随进程退出丢失，相对路径文件应按服务工作目录查找。显式 `memory`、绝对路径 SQLite 或已列入 `fabric.allow_process_local` 的 `task_storage` 不触发此告警，指标为 0 不能证明任务已持久化或各实例连的是同一库。 |
 | `KxedTaskUnexplainedSettled` | `kxed_task_unexplained_records_total{outcome="settled"}` 增长，任务因载荷与当前代码类型不匹配耗尽重试被判失败。查 error 日志核对版本变更并重新提交所需任务。 |
 | `KxedTaskStorageClockJumped` | `kxed_task_storage_clock_jump_total{direction}` 检测到存储时钟与本机单调时钟跳变超 1s。检查数据库主机 NTP 同步及主从切换机器间的时钟一致性。 |
 | `KxedTaskForeignFormatReleased` | `kxed_task_unexplained_records_total{outcome="foreign_format"}` 增长时核对版本。整批升级后仍报警，用 `./app task list --foreign-format` 检查，按[格式恢复步骤](../RECOVERY.md#不能滚动的升级)处理。 |

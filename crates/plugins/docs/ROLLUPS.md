@@ -19,25 +19,78 @@ flowchart LR
 kxed = { version = "0.0.19-alpha", features = [
     "rollups",
     "seaorm-sqlite",
-    "task-sqlite",
     "seaorm-migration",
-    "cache",
 ] }
 ```
 
-使用三个派生宏在编译期将唯一键、切片与指标列绑定到 SeaORM `Entity`，实现 `RollupSpec` 并在 `Migrator` 最前面并入 `RollupStore::migrations(DEFAULT_TABLE_PREFIX)`：
+本例按项目、UTC 日期和分组累计事件数与金额。启动服务会在 SQLite 中建好来源表、汇总表和账本表。要手动观察水位线，在应用的 `config` 目录中准备两个文件。
 
-<!-- 不编译：应用侧经 kxed 主包接入示例 -->
+| 文件 | 内容 |
+| --- | --- |
+| `database.toml` | `url = "sqlite://rollups.sqlite?mode=rwc"` |
+| `rollups.toml` | `scheduler_enabled = false` |
+
+把下面的代码放在应用入口。增量扫描只重算受影响的项目和分组，按天回填时用 `None` 选中整天，覆盖已删除来源行的旧汇总格。`rebuildable_from` 要按实际数据保留期设置。
+
+<!-- 不编译：主包应用入口，启动依赖本地 SQLite 配置和应用迁移 -->
 ```rust,ignore
-use kxed::plugins::cache::CachePlugin;
 use kxed::plugins::rollups::{
     RollupError, RollupKey, RollupMeasures, RollupSlice, RollupSource, RollupSourceSpec,
     RollupSpec, RollupStore, RollupsPlugin, SnapshotCtx, UtcDay, DEFAULT_TABLE_PREFIX,
 };
-use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed::plugins::seaorm::sea_orm::sea_query::Table;
+use kxed::plugins::seaorm::sea_orm::{
+    ColumnTrait, Condition, DbErr, EntityTrait, QueryFilter, Schema,
+};
+use kxed::plugins::seaorm::sea_orm_migration::{
+    MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
+};
+use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
 use kxed::prelude::*;
 use std::collections::BTreeMap;
-use std::time::Duration;
+
+pub mod raw_event {
+    use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "raw_events")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub project_id: i64,
+        pub day: String,
+        pub group_name: String,
+        pub amount: i64,
+        pub updated_at: DateTimeUtc,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod event_rollup {
+    use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "event_rollups")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub project_id: i64,
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub day: String,
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub group_name: String,
+        pub events: i64,
+        pub amount_sum: i64,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, RollupKey)]
 #[rollup(entity = event_rollup::Entity)]
@@ -54,7 +107,7 @@ pub struct EventRollupKey {
 #[rollup(entity = event_rollup::Entity)]
 pub struct EventRollupSlice {
     #[rollup(column = "ProjectId")]
-    pub project_id: i64,
+    pub project_id: Option<i64>,
     #[rollup(column = "Day", day)]
     pub day: String,
     #[rollup(column = "GroupName")]
@@ -70,16 +123,131 @@ pub struct EventRollupMeasures {
     pub amount_sum: i64,
 }
 
+struct EventRollupSpec;
+
+#[async_trait]
+impl RollupSpec for EventRollupSpec {
+    type Key = EventRollupKey;
+    type Slice = EventRollupSlice;
+    type Measures = EventRollupMeasures;
+    const NAME: &'static str = "event_rollups";
+    const SLICES_PER_CALL: usize = 150;
+
+    fn sources(&self) -> Vec<Box<dyn RollupSource<Self::Slice>>> {
+        use raw_event::Column as C;
+        let source = RollupSourceSpec::<raw_event::Entity, Self::Slice>::one(C::UpdatedAt, |row| {
+            Some(EventRollupSlice {
+                project_id: Some(row.project_id),
+                day: row.day.clone(),
+                group_name: Some(row.group_name.clone()),
+            })
+        })
+        .with_watched_columns(&[C::ProjectId, C::Day, C::GroupName]);
+        vec![Box::new(source)]
+    }
+
+    async fn recompute(
+        &self,
+        snapshot: &SnapshotCtx<'_>,
+        slices: &[Self::Slice],
+    ) -> Result<BTreeMap<Self::Key, Self::Measures>, RollupError> {
+        use raw_event::Column as C;
+        let mut results = BTreeMap::new();
+        if slices.is_empty() {
+            return Ok(results);
+        }
+        let mut scope = Condition::any();
+        for slice in slices {
+            let mut part = Condition::all().add(C::Day.eq(slice.day.clone()));
+            if let Some(project) = slice.project_id {
+                part = part.add(C::ProjectId.eq(project));
+            }
+            if let Some(group) = &slice.group_name {
+                part = part.add(C::GroupName.eq(group.clone()));
+            }
+            scope = scope.add(part);
+        }
+        let rows = raw_event::Entity::find()
+            .filter(scope)
+            .filter(C::UpdatedAt.lt(snapshot.moment()))
+            .all(snapshot.txn())
+            .await
+            .map_err(|err| RollupError::Storage(err.to_string()))?;
+        for row in rows {
+            let key = EventRollupKey {
+                project_id: row.project_id,
+                day: row.day,
+                group_name: row.group_name,
+            };
+            let cell = results.entry(key).or_insert_with(EventRollupMeasures::zero);
+            cell.events += 1;
+            cell.amount_sum += row.amount;
+        }
+        Ok(results)
+    }
+
+    async fn day_slices(
+        &self,
+        _snapshot: &SnapshotCtx<'_>,
+        day: UtcDay,
+    ) -> Result<Vec<Self::Slice>, RollupError> {
+        Ok(vec![EventRollupSlice {
+            project_id: None,
+            day: day.to_string(),
+            group_name: None,
+        }])
+    }
+
+    fn rebuildable_from(&self) -> UtcDay {
+        UtcDay::from_ymd(2026, 1, 1).expect("valid UTC day")
+    }
+}
+
+struct Migrator;
+struct CreateEventTables;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        let mut migrations = RollupStore::migrations(DEFAULT_TABLE_PREFIX);
+        migrations.push(Box::new(CreateEventTables));
+        migrations
+    }
+}
+
+impl MigrationName for CreateEventTables {
+    fn name(&self) -> &str {
+        "m20260101_000001_create_event_tables"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateEventTables {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let schema = Schema::new(manager.get_database_backend());
+        manager.create_table(schema.create_table_from_entity(raw_event::Entity)).await?;
+        manager.create_table(schema.create_table_from_entity(event_rollup::Entity)).await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(Table::drop().table(event_rollup::Entity).to_owned()).await?;
+        manager.drop_table(Table::drop().table(raw_event::Entity).to_owned()).await
+    }
+}
+
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations")))
-        .plugin(CachePlugin::new())
         .plugin(RollupsPlugin::new().with_rollup(EventRollupSpec))
         .run()
         .await
 }
 ```
+
+运行 `cargo run` 完成迁移后，在同一目录另开终端执行 `cargo run -- rollups run` 和 `cargo run -- rollups status`，检查 `event_rollups` 的版本与水位线。要对照写入和查询结果，跟随[报表教程](../../../docs/guide/30-rollups.md)运行带 HTTP 接口的示例。
+
+示例把命中的行读入内存。数据量大时按项目拆分整日切片，并在同一快照中用数据库分组求和。需要共享报表缓存时，启用 `cache-redis` 并在 `RollupsPlugin` 之前注册 `CachePlugin::new()`。
 
 ## 声明报表与更新数据
 
@@ -99,23 +267,49 @@ async fn main() -> kxed::Result<()> {
 
 ### 同事务打标与写入护栏
 
-当业务修改了影响分片归属的落桶列（例如调整事件日期、修改分组）或硬删除了来源行，单靠游标扫描无法发现旧切片已失效，须在同一数据库事务内调用 `ctx.rollup_mark::<R>(&txn, &slice).await?`：
+修改日期或分组后，游标扫描只能看到新切片。硬删除后，游标连来源行也看不到。用 `ctx.rollup_mark::<R>(&txn, &slice).await?` 在业务写入的同一事务内登记旧切片，写入失败时一起回滚。
 
-<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+下例沿用快速接入的实体和 `EventRollupSpec`。调用前由应用检查项目权限，`project_id` 取自授权结果。更新条件包含旧日期和分组，防止并发改组后仍按旧值登记。
+
+<!-- 不编译：复用快速接入的实体、汇总规范和项目授权结果 -->
 ```rust,ignore
-use kxed::plugins::rollups::{untracked, within_marked_tx};
+use kxed::plugins::rollups::{untracked, within_marked_tx, RollupClock, SystemRollupClock};
+use kxed::plugins::seaorm::sea_orm::sea_query::Expr;
+use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use kxed::prelude::*;
+use raw_event::Column as C;
 
 async fn move_event_group(
     ctx: &AppCtx,
+    project_id: i64,
     event_id: i64,
-    old_slice: EventRollupSlice,
     new_group: String,
 ) -> Result<(), AppErr> {
-    let txn = ctx.db()?.begin_write().await?;
+    let txn = ctx.begin_transaction().await?;
     within_marked_tx(async {
+        let old = raw_event::Entity::find_by_id(event_id)
+            .filter(C::ProjectId.eq(project_id))
+            .one(&txn)
+            .await?
+            .ok_or_else(AppErr::not_found)?;
+        let old_slice = EventRollupSlice {
+            project_id: Some(project_id),
+            day: old.day.clone(),
+            group_name: Some(old.group_name.clone()),
+        };
         ctx.rollup_mark::<EventRollupSpec>(&txn, &old_slice).await?;
-        // 在同一事务内更新 raw_events 的 group_name 与 updated_at...
+        let changed = raw_event::Entity::update_many()
+            .col_expr(C::GroupName, Expr::value(new_group))
+            .col_expr(C::UpdatedAt, Expr::value(SystemRollupClock.now()))
+            .filter(C::Id.eq(event_id))
+            .filter(C::ProjectId.eq(project_id))
+            .filter(C::Day.eq(old.day))
+            .filter(C::GroupName.eq(old.group_name))
+            .exec(&txn)
+            .await?;
+        if changed.rows_affected != 1 {
+            return Err(AppErr::conflict("事件已变更，请重新读取"));
+        }
         Ok::<_, AppErr>(())
     })
     .await?;
@@ -123,40 +317,62 @@ async fn move_event_group(
     Ok(())
 }
 
-async fn update_non_rollup_column(ctx: &AppCtx) -> Result<(), AppErr> {
-    untracked("refresh auxiliary note unrelated to rollups", async {
-        // 明确与汇总口径无关且有意不刷游标列的批量写
-        Ok(())
-    })
-    .await
+async fn update_non_rollup_column(
+    write: impl std::future::Future<Output = Result<(), AppErr>>,
+) -> Result<(), AppErr> {
+    untracked("仅更新与汇总无关的备注列", write).await
 }
 ```
 
-写入护栏（`WriteGuard`）可监督所有已登记来源表的 `UPDATE` / `DELETE`：
+### 确认写入检查是否生效
 
-- **三种运行模式**：`rollups.write_guard_mode` 支持 `off`、`warn`（默认，写告警日志不阻断）与 `enforce`（开发测试推荐，直接返回 409 `database_violation`），也可用 `RollupsPlugin::with_guard_mode(...)` 覆写。
-- **连接包装与豁免**：调用 `ctx.rollups()?.write_guard().guard_connection(db)` 得到 `GuardedConnection`；与汇总无关的常改列可在插件构造时通过 `.with_untracked_column("users", "remember_token")` 豁免，数据库迁移期间用 `within_migration(...)` 自动跳过打标和护栏检查。
+`within_marked_tx` 让当前异步任务记录已打标的汇总表。上例展示如何保存旧切片。要检查 SQL，还需通过 `WriteGuard` 包装的连接或事务执行写入。直接用原始连接执行的 SQL 不经过这层检查。
+
+1. 用 `ctx.rollups()?.write_guard().guard_connection(db)` 取得 `GuardedConnection`。调用它的 `begin` 得到 `GuardedTransaction`，需要访问原生事务时用 `txn()`。
+2. 通过包装对象的 `execute_raw` 或 `execute_unprepared` 写入，检查已登记来源表的更新或删除。开发环境可设 `rollups.write_guard_mode = "enforce"`，不符合规则时返回 409 `database_violation`。默认 `warn` 仅记日志，`off` 关闭检查。`RollupsPlugin::with_guard_mode` 可覆盖配置。
+3. 用 `with_untracked_column("users", "remember_token")` 排除与汇总无关的列。单次豁免用 `untracked` 说明原因。迁移使用 `within_migration`。具体检查范围见 [WriteGuard](../src/rollups/guard/mod.rs)。
 
 ### 报表水位线与缓存
 
-业务报表接口每次请求只调用一次 `ctx.report_cutoff().await?` 获取 `ReportCutoff`，统一对齐到同一发布水位线 `C`，避免多张卡片看到不同时刻的数据：
+每个请求只取一次 `ctx.report_cutoff().await?`，让所有卡片使用同一发布水位线 `C`。以下片段用于多租户应用，需由应用提供响应 `OverviewReply` 和读取报表的 `load_overview`。后者用租户 ID 限定可见项目，按 `[start, end)` 查询，返回 `Result<OverviewReply, RollupError>`。响应需派生 `Serialize`、`Deserialize` 和 `ToSchema`。
 
-<!-- 不编译：应用侧经 kxed 主包接入示例 -->
+<!-- 不编译：需应用的 OverviewReply 和按租户取数的 load_overview -->
 ```rust,ignore
+use kxed::plugins::seaorm::sea_orm::entity::prelude::DateTimeUtc;
 use kxed::prelude::*;
+use kxed::tenant::TenantSource;
 use std::time::Duration;
+
+#[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
+pub struct ReportRange {
+    #[garde(skip)]
+    #[schema(value_type = String, format = DateTime)]
+    pub start: DateTimeUtc,
+    #[garde(skip)]
+    #[schema(value_type = String, format = DateTime)]
+    pub end: DateTimeUtc,
+}
 
 #[query(name = "reports.overview", get = "/api/reports/overview")]
 pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply, AppErr> {
+    let tenant = ctx.tenant_id()?;
+    if input.start >= input.end {
+        return Err(AppErr::bad_request("开始时间必须早于结束时间"));
+    }
     let cutoff = ctx.report_cutoff().await?;
     let Some(end) = cutoff.clamp_end(input.end) else {
         return Err(kxed::plugins::rollups::RollupError::CutoffNotPublished.into());
     };
+    if input.start >= end {
+        return Err(AppErr::conflict("该时段的报表尚未发布"));
+    }
     let reply = cutoff
-        .remember("overview", &(input.start, end), Duration::from_secs(300), || async {
-            // 读取 event_rollups 汇总表组装报表...
-            Ok(OverviewReply::default())
-        })
+        .remember(
+            "overview",
+            &(tenant.as_str(), input.start, end),
+            Duration::from_secs(300),
+            || load_overview(ctx, tenant.as_str(), input.start, end),
+        )
         .await?;
     Ok(reply)
 }
@@ -170,7 +386,9 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 | `clamp_end(requested)` | 将查询终点截断至不超过 `C`，保证读汇总表与细表口径严格一致 |
 | `lag()` / `is_lagging()` | 返回当前水位线滞后时长，及是否落后超过 3 个 `tick_interval` |
 | `rebuilding::<R>()` | 查询某张汇总表口径升级或按天重算尚未到达的最近 UTC 日期 |
-| `remember(report, params, ttl, compute)` | 以 `(report, params, C)` 为键缓存报表结果；启用 `CachePlugin` 走共享缓存，否则自动退回进程内 512 容量 LRU 缓存；水位线推进后新旧版本自动隔离 |
+| `remember(report, params, ttl, compute)` | 按报表名、参数和已发布水位线缓存。已注册 `CachePlugin` 时使用其后端，否则使用进程内 512 项 LRU。未发布时直接执行计算 |
+
+[报表缓存](../src/rollups/cutoff.rs)只对传入的参数生成键。租户、访问范围、时区等会改变结果的条件都要放进 `params`，并在查询中应用相同限制。水位线推进后会使用新键。
 
 ### 跨服务增量事实流（FactFeed）
 
@@ -181,7 +399,10 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 
 ### 账本表迁移与测试辅助
 
-在应用 `Migrator::migrations()` 最前面并入 `RollupStore::migrations(DEFAULT_TABLE_PREFIX)`，自动建立 `<prefix>rollup_windows` 与 `<prefix>rollup_marks` 两张账本表（默认前缀 `kxed_`，仅允许小写字母、数字与 `_`，最长 32 字节）。表结构变更迁移后可调用 `ctx.rollups()?.record_schema_changed().await?` 写入 `schema_changed_at`，避免后续快照读取旧结构。
+默认在应用 `Migrator::migrations()` 前面并入 `RollupStore::migrations(DEFAULT_TABLE_PREFIX)`，建立 `kxed_rollup_windows` 和 `kxed_rollup_marks`。启动提示账本表缺失时，检查迁移是否已执行、连接和表名是否一致。
+
+- 改前缀时让 `rollups.table_prefix` 或 `with_table_prefix` 和迁移参数一致。自定两个表名时给 `with_tables` 和 `RollupStore::migrations_for` 同一份 `RollupTables`。也可以用 `with_store` 注入 `RollupLedgerStore`。
+- 变更业务表结构后可调用 `ctx.rollups()?.record_schema_changed().await?` 记录 `schema_changed_at`，避免后续快照使用旧结构。
 
 集成测试中无需等待真实定时调度，可经 `RollupsPlugin::with_clock(...)` 注入确定性物理时钟，或直接调用 `refresh_rollup_slices` / `refresh_rollup_day` / `rollups.run_tick_at(cutoff)` 同步完成单轮重算与发布。
 
@@ -209,10 +430,13 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 
 ### 多实例防脑裂与版本保护
 
-- **跨实例写锁与并发回填协调**：单实例使用进程内互斥锁；注册 `CachePlugin`（多实例启用后台调度时强制配置 `cache.backend = "redis"`，除非在 `fabric.allow_process_local` 豁免 `cache`）后自动叠加分布式租约锁 `rollups:<prefix>write_lock`（120 秒租约自动续租，节点崩溃后迅速释放）与 `DoneDays` 已完成日标记，防止多实例并发重算同一刻度或重复回填同一天。
+- 默认 SQL 存储使用本地互斥锁。启用缓存后还通过缓存后端申请 `rollups:<prefix>write_lock` 并续租，用 `DoneDays` 标记已处理日期。持锁进程崩溃后，其他实例需等待租约失效。
+- 多实例启用自动调度时，注册 [CachePlugin](CACHE.md) 并设 `cache.backend = "redis"`。将 `cache` 加入 `fabric.allow_process_local` 只会放宽检查，进程内缓存无法协调不同实例。
 - **滚动升级护栏**：每张汇总表在账本中记录 `version`。若旧版本实例读取到账本 `version` 大于自身 `R::VERSION`，本轮直接跳过且不覆盖新口径结果；新版本上线后自动排期按天重建并逐日追平。
 
 ### 运维命令
+
+先运行 `rollups status` 查看发布进度，再用 `rollups check` 核对具体范围。需要重算时，给 `run`、`worker run`、`refresh` 或 `crash reset` 增加 `--dry-run` 即可[预览参数和账本状态](../src/rollups/commands/dry_run.rs)，不会推进水位线。
 
 | CLI 命令 | 作用 |
 | --- | --- |

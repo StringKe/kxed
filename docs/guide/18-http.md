@@ -1,10 +1,10 @@
 # HTTP 路由
 
-用 `App::routes` 读取配置并回显文本，再验证正常请求和超长输入。
+用 `App::routes` 挂载两个 HTTP 路由，一个显示当前长度限制，一个回显文本和字节数。用英文、中文和超长输入核对这条限制在哪一步生效。
 
 ## 编写路由与配置
 
-工程环境准备见 [第一个应用](01-start.md)，业务契约写法见 [Procedure](02-procedures.md)。
+这里直接定义路径、请求体和响应，适合已有 HTTP 客户端的接口。若还要让同一个业务操作通过 RPC 调用或生成类型化客户端，见 [Procedure](02-procedures.md)。工程环境准备见[第一个应用](01-start.md)。
 
 新建 `Cargo.toml`。
 
@@ -19,7 +19,7 @@ rust-version = "1.98.1"
 kxed = "0.0.19-alpha"
 ```
 
-新建 `src/web.rs`，声明带范围预检的 `ChatConfig` 配置段，以及读取配置的 `show_config` 和校验文本长度的 `echo` 两个处理函数。
+新建 `src/web.rs`。`check_chat` 在启动时检查配置值，防止把无效上限带到线上。`echo` 在每个请求里检查文本占用的 UTF-8 字节数。两个检查分别处理配置错误和用户输入错误。
 
 ```rust
 use kxed::prelude::*;
@@ -104,40 +104,57 @@ async fn main() -> kxed::Result<()> {
 
 ## 请求提取与类型化配置
 
-读取请求参数时，把需要消费请求体的参数放在最后。
+`echo` 先拿到 `AppCtx`，再把请求体解析成 `EchoRequest`。通常一次只能消费一遍请求体，所以把读取正文的提取器放在最后。解析失败时不会调用 `echo`。
 
 | 参数类型 | 用途 | 参数位置要求 |
 | --- | --- | --- |
-| `AppCtx` | 读取全局共享状态、类型化配置、当前环境与数据库连接 | 任意位置 |
+| `AppCtx` | 读取共享状态、类型化配置和当前环境。注册数据库插件后还可读取连接 | 消费请求体的参数之前 |
 | `Path<T>` / `Query<T>` | 解析 URL 路径参数或查询字符串，失败返回 400 JSON | 消费请求体的参数之前 |
 | `ClientIp` / `RequestScheme` / `PeerAddr` | 提取真实客户端 IP、请求协议或直连对端地址（见 [客户端 IP](25-tls-grpc.md#客户端-ip)） | 消费请求体的参数之前 |
-| `Json<T>` / `Form<T>` | 读取并反序列化请求体，格式不合法返回 400 JSON | 必须放在参数列表最后 |
+| `Json<T>` / `Form<T>` | 读取并反序列化请求体，数据格式错误返回 400，媒体类型不匹配返回 415 | 必须放在参数列表最后 |
 
-`ChatConfig` 的默认值和范围检查见[配置](03-config.md)。
+不提供配置文件时，`ChatConfig` 的 `max_text_bytes` 默认为 256。`/config` 只返回示例需要的两个字段。实际服务应限制谁能查看配置，并逐个选择可公开的字段，避免泄露凭据。
 
 ## 验证
 
-运行 `cargo run`，另开终端分别请求配置、短文本和超长文本。
+运行 `cargo run`，另开终端依次读取配置，提交英文和中文短句，再故意超过长度限制。
 
 ```bash exec
 curl --fail http://127.0.0.1:8080/config; echo
 curl --fail -H 'content-type: application/json' -d '{"text":"one two"}' http://127.0.0.1:8080/echo; echo
+curl --fail -H 'content-type: application/json' -d '{"text":"你好"}' http://127.0.0.1:8080/echo; echo
 TEXT=$(head -c 300 /dev/zero | tr '\0' x)
 curl --silent --output /dev/null --write-out '%{http_code}\n' \
   -H 'content-type: application/json' -d "{\"text\":\"$TEXT\"}" http://127.0.0.1:8080/echo
 ```
 
-预期输出如下。
+使用默认配置时，应看到以下结果。
 
 ```text output
 {"environment":"local","max_text_bytes":256}
 {"text":"one two","bytes":7}
+{"text":"你好","bytes":6}
 400
 ```
 
+「你好」在 UTF-8 下占 6 字节。这里统计的是解码后的 `text`，不包含 JSON 的键名和引号。最后一个请求有 300 个单字节字符，能解析成 JSON，但超过了 256 字节的业务上限。把命令中的 300 分别改成 256 和 257，前者应返回 200，后者应返回 400。
+
+同样是请求失败，修正的位置取决于哪一步先拒绝了输入。
+
+| 看到的结果 | 下一步 |
+| --- | --- |
+| 415 `unsupported_media_type` | 发送 JSON 时加上 `Content-Type: application/json` |
+| 400 `invalid_json` | 检查 JSON 语法和字段类型，例如 `text` 必须是字符串 |
+| 400，正文提示 `text exceeds 256 bytes` | 缩短文本或按业务需要修改 `max_text_bytes` |
+| 413 | 先查[请求体上限](../reference/LIMITS.md)。监听端口限制的是整段请求体，只调大文本上限无法解决 |
+
+要核对配置预检，可在另一个终端执行 `KXED__CHAT__MAX_TEXT_BYTES=0 cargo run -- config check`，应提示范围为 1 到 4096。去掉临时变量后重新预检。再用 `KXED__CHAT__MAX_TEXT_BYTES=6 cargo run` 重启示例，先查 `/config`，再观察「你好」通过而 `one two` 超限。覆盖顺序见[配置](03-config.md)。
+
+要把内部接口从主端口分离，见[独立 HTTP 监听](../reference/HTTP.md#独立-http-监听)。用[独立 JSON-RPC 教程](32-jsonrpc-listener.md)可同时验证内部地址可用、主地址访问相同路径返回 404。
+
 ## 自动化测试
 
-用 `TestApp` 检查响应状态和内容。
+恢复默认上限后，用 `TestApp` 检查 `/echo` 的状态码和 `bytes` 字段。测试只挂载了回显路由，前面的 `/config` 和配置预检需要另行验证。
 
 在 `Cargo.toml` 末尾追加：
 

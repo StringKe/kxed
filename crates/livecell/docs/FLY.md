@@ -5,8 +5,8 @@
 | 任务 | 参考 |
 | --- | --- |
 | 挂载面板 | [注册页面](#panel) · [全局默认值](#全局默认值与默认排序) · [授权](#授权复核与超时收紧) · [全局搜索](#全局搜索) · [通知](#通知中心) · [仪表盘](#仪表盘) |
-| 管理账户 | [接入会话](#账户与会话) · [错误码](#accounterror-的出口) · [命令](#账户运维命令) · [成员管理](#内置成员页与用户管理页) · [模拟登录](#模拟登录) |
-| 定义业务页 | [资源](#resource-与页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [导入导出](#导出与导入) |
+| 管理账户 | [接入会话](#账户与会话) · [错误码](#accounterror-的出口) · [命令](#账户运维命令) · [成员管理](#内置成员页与用户管理页) · [模拟登录](#模拟登录) · [切换应用](#侧栏多应用切换器) |
+| 定义业务页 | [资源](#resource-与页面) · [绑定 Procedure](#数据方法交给-procedure) · [自定义动作](#自定义动作) · [行操作](#列表动作列自动桥接与折叠布局) · [导入导出](#导出与导入) |
 | 读写数据 | [SeaORM](#可选-seaorm-数据服务) · [批量写入](#批量写入) · [关联数据](#关联-crud-页面) · [租户隔离](#租户权限与数据条件) |
 | 处理线上问题 | [队列与死信](#队列页与死信页) · [请求记录](#请求记录页) · [审计日志](#操作审计日志页) |
 | 调整界面 | [语言](#界面语言) · [页面规范](FLY-DESIGN.md) · [组件参考](SDUI.md) |
@@ -27,7 +27,7 @@
 | `relation::<P>(pages)` | 在父资源 `P` 下挂载关联 CRUD 页面，侧栏保持高亮父资源条目（见[关联 CRUD 页面](#关联-crud-页面)） |
 | `group(label, \|panel\| ..)` | 将闭包内注册的页面归入同一导航分组。`side` / `top` 下渲染分组标题，`mix` 下作为顶栏一级入口 |
 | `skeleton(RouteSkeleton)` | 紧接自定义页面注册后调用，声明站内跳转时的骨架屏形状（`Dashboard`、`TabbedForm`、`Detail`。Resource 与 `dashboard` 自动声明） |
-| `clear_on_forbidden_event()` | 紧接页面、`resource`、`relation` 或 `cluster` 后调用（也可由组件覆写 `LiveComponent::should_clear_on_forbidden_event`）：内页事件返回 `LiveError::forbidden` 时清空内页并改渲染 `ResultView::forbidden`，同时保留拒绝回执与侧栏导航；默认关闭 |
+| `clear_on_forbidden_event()` | 内页事件被拒后清空原内容，保留外层导航。默认关闭，见[授权复核](#授权复核与超时收紧) |
 | `layout(Layout)` | 固定面板外壳布局：默认 `Layout::side()`，可选 `top()`、`mix()`，支持 `.collapsed_sidebar()`、`.without_fixed_header()`、`.tabs_bar()` 与 `.width(ContentWidth)`。`ContentWidth::Full` 下表单页缺省随内容区铺满，`.narrow_forms()` 让新建、编辑等表单页回到居中窄列（`--kxed-fly-form-width`），列表、详情与仪表盘照样铺满 |
 | `without_collapsible_groups()` | 侧栏导航分组一直展开，分组标题不带折叠箭头；默认可折叠 |
 | `tenant_parameter("tenant")` | 强制所有页面路径携带该租户参数，并在挂载与交互时与可信 `Viewer::tenant()` 比对 |
@@ -65,11 +65,15 @@
 | --- | --- |
 | 首次挂载被拒 | 返回 `LiveError::forbidden`（HTTP 403），不构造业务组件。整页打开时渲染无导航的 403 结果页（租户不匹配时引导去账户页切换租户，详见 [LIVECELL 组件错误](LIVECELL.md#组件错误)） |
 | 已挂载组件中途失权 | 立即清理业务组件。后续事件与只读查询全部拦截，不再调用业务处理器 |
-| 开启 `clear_on_forbidden_event` 的内页事件被拒 | 内页事件返回 `LiveError::forbidden` 时释放内层组件并改渲染 `ResultView::forbidden`，同时保留命令拒绝回执、审计与外层侧栏导航；未开启该选项的页面保持原组件渲染不变 |
+| 当前路径仍可访问，内页事件返回 `LiveError::forbidden` | 默认保留原页面和拒绝回执。开启 `clear_on_forbidden_event` 后还会释放内层组件、显示 `ResultView::forbidden`，保留侧栏、搜索和通知 |
 | 事件或查询时 `allows` 返回 `Err` | 当次操作报错中止，保留已挂载的业务组件，下次交互重新裁决 |
 | 挂载时 `allows_paths` 失败/超时，或列表可见性返回 `Failed` | 返回 `LiveError::unavailable`（带 `Retry-After` 的 HTTP 503），浏览器按暂时故障重试且不扣减重挂预算。单个 Resource 可见性超时或返回 `Denied` / `NotFound` / `Invalid` / `Conflict` 仅隐藏该导航项 |
 
-记录和动作分别由 `ResourceContract::access` 与 `authorize_action` 检查。可用 `LivecellAppCtx::record_access` 复用 Policy。错误转换保留 `field`，闭包返回的 `Err(String)` 按 `Unavailable` 处理。
+要在权限收回后隐藏已显示的数据，把 `.clear_on_forbidden_event()` 紧接在 `page`、`authorized_page`、`hidden_page`、`dashboard`、`page_schema`、`resource`、`relation` 或 `cluster` 后。它覆盖刚注册的整组页面。例如 `panel.resource(articles).clear_on_forbidden_event().resource(tags)` 只清空文章页。注册任何页面之前调用会记录警告并忽略该选项。单个组件也可让 `LiveComponent::should_clear_on_forbidden_event` 返回 `true`。
+
+验证时先打开详情，再仅撤销该记录的权限。用原页面发起操作，确认服务端返回拒绝回执，页面已看不到旧记录，仍可访问其他导航项。拒绝消息去掉首尾空白后会显示为副标题，只返回可公开的文案。校验失败和临时故障不触发清空。[回归用例](../src/fly/panel/tests/revocation.rs)分别覆盖默认行为、页面配置和组件配置。
+
+记录和动作分别由 `ResourceContract::access` 与 `authorize_action` 检查。可用 `LivecellAppCtx::record_access` 复用 Policy。内存中的候选项可用 [Viewer 批量授权](LIVECELL.md#批量检查与过滤候选项)。错误转换保留 `field`，闭包返回的 `Err(String)` 按 `Unavailable` 处理。
 
 | `ResourceErrorKind` | `LiveErrorKind` | HTTP 状态码 |
 | --- | --- | --- |
@@ -131,7 +135,7 @@ Fly 内置 `en`、`hi`、`zh-CN`。[示例](../../../examples/fly-tenant/README.
 
 ## 仪表盘
 
-`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。覆写 `refresh_label` 显示刷新按钮。卡片栅格缺省按卡片最小宽度自动排布；覆写 `columns()` 返回列数时宽屏固定为该列数，平板 2 列、手机 1 列，一卡一指标的统计页常设 3。`filters_schema` 里的 `Select::options_async` 在页面 mount 时按当前 viewer 预取，取数失败时页面按错误挂载。
+`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。默认显示本地化的刷新按钮。覆写 `refresh_label` 可改文案，返回 `None` 隐藏按钮。卡片栅格缺省按卡片最小宽度自动排布；覆写 `columns()` 返回列数时宽屏固定为该列数，平板 2 列、手机 1 列，一卡一指标的统计页可返回 `Some(3)`。卡片跨度以当前屏幕下的实际列数为上限，见[卡片和图表](SDUI-CHARTS.md#统计卡片和图表)。`filters_schema` 里的 `Select::options_async` 在页面 mount 时按当前 viewer 预取，取数失败时页面按错误挂载。
 
 `DashboardWidget::load` 异步返回 `WidgetData<Self::Data>`。`build` 同步生成卡片，参数为 `None` 时只渲染外壳。
 
@@ -434,7 +438,15 @@ Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 
 | `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户；列表的显示名是用户名下的副行，状态列是只读徽标，启停在行内「更多」与详情页头（本人行不提供）；详情页标题旁显示状态徽标、标题下显示显示名，正文为「用户概览」卡；停用、启用、重置密码、重置两步验证和删除均需要再次确认操作者本人的密码 |
 | `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户（默认 `id ASC`，支持按 `id`、`name` 排序） |
 
-内置账户列表的排序走既有主键、用户名与角色索引。三张表默认用页码分页，显示「第 a-b 条，共 n 条」与页码窗口。数据来自 `AccountAdmin` 的必需方法 `list_users_page`、`list_members_in_tenant_page`、`list_tenants_page`：按排序跳过 `offset` 个、至多取 `limit` 个，同时返回符合条件的总数。用户列表带搜索词时，传入 `prefix` 只列、只数用户名前缀匹配的账户；成员列表的取数和计数都带租户条件。面板强制游标分页时，这三张表仍走游标方法。覆写 `list_users_sorted`、`list_users_by_prefix_sorted`、`list_tenants_sorted` 或 `list_members_in_tenant_sorted` 后，游标分页也能响应表头排序。
+三张表默认用页码分页，显示记录范围、总数和页码窗口。自定义 `AccountAdmin` 时，取数和计数必须使用相同条件。按当前排序跳过 `offset` 条，最多取 `limit` 条，并返回筛选后的总数。
+
+| 列表 | 页码分页的必需方法 | 强制游标分页时可覆写的排序方法 |
+| --- | --- | --- |
+| 用户 | `list_users_page`，有 `prefix` 时仅匹配用户名前缀 | `list_users_sorted`、`list_users_by_prefix_sorted` |
+| 成员 | `list_members_in_tenant_page`，两次查询都要限定当前租户 | `list_members_in_tenant_sorted` |
+| 租户 | `list_tenants_page` | `list_tenants_sorted` |
+
+切换页码或表头排序后，检查相邻页是否漏行、重复，以及搜索后的总数是否同步变化。
 
 创建租户需在资源上指定 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看，直接提交也会被拒绝。
 
@@ -589,13 +601,46 @@ panel.register(&runtime)?;
 
 ## 侧栏多应用切换器
 
-把 `AppLink` 列表传给 `Panel::with_apps`。每项指定名称、URL，可附描述、图标和激活标记。
+用 `AppLink::new(name, url)` 创建入口。用 `slug` 指定稳定标识，`description`、`icon`、`category`、`parent` 和 `order` 指定描述、图标、分类、父目录与顺序，`active()` 标记当前应用。
 
-切换应用会整页跳转。非法 URL 不可点击，空列表不显示切换器。面板打开时当前应用自动滚进面板的滚动区；侧栏加载后当前导航项在可视区外时，侧栏自己滚动使其可见，整页不滚。
+| 来源 | 配置与可见性 |
+| --- | --- |
+| 所有人可见的固定入口 | `Panel::with_apps`。切换时整页跳转，非法地址不可点击 |
+| 按用户过滤的入口 | `FlyAccountPlugin::with_accessible_apps` 或 `FlyAccounts::with_accessible_apps` 设置候选清单。`PanelAccess::accessible_apps(viewer)` 按当前用户返回可见项 |
+| 自定义授权 | 实现 `PanelAccess::accessible_apps`，返回已授权入口。动态列表非空时替代固定入口，返回空列表时会回退到 `Panel::with_apps` |
+
+**受限入口只放在动态清单里。** 否则，当用户一个应用也无权访问时，面板会显示静态清单。最终列表至少有两个入口才显示切换器。打开切换器时，当前应用会滚到弹层可视区。侧栏加载时也只滚动自身，整页位置不变。
+
+`FlyAccounts` 校验会话，按 `Fly::App.Access` 和 `Resource::"app:<slug>"` 逐项检查，没写 `slug` 时使用应用名。缺少授权器、当前用户无法识别时返回空列表，单项拒绝或判断失败时隐藏该项。无本地数据库的 SSO 子站另用 `Fly::Panel.Access` 检查 `Resource::"<panel>:<path>"`。可用 `fly_access_schema_fragment()` 声明这两个动作。进入应用后仍要检查资源和记录权限。
+
+#### 选择切换器和工作台
+
+`Panel::app_switcher_mode` 可指定 `Menu`、`Panel` 或 `Launcher`。默认 `AppSwitcherMode::Auto` 按以下顺序选择。
+
+1. 入口不少于 10 个，或至少 8 个且有 3 类以上（含 3 类），用 `Launcher`。
+2. 剩余情况中，入口不少于 6 个、有二级目录或至少有 2 类，用 `Panel`。
+3. 其他情况用 `Menu`。
+
+独立工作台另用 `FlyAccounts::app_launcher_router(AppLauncherConfig::new().with_path("/apps"))` 挂载，默认路径 `/`，注意避开已有首页。路由要求登录，按用户过滤应用，响应不缓存。生产环境可用 `with_strict_production_urls(true)` 限制目标地址。用 `Panel::with_app_launcher` 设置顶栏「工作台」链接，未设置时读取 `PanelAccess::app_launcher_url()`。
+
+#### 通过 Mesh 同步应用入口
+
+启用 `mesh` 并装配 `MeshPlugin`。授权同步清单中的 `AppAuthzManifest.admin_url` 仅登记地址。应用需要从目录中选出要发布的条目，组成 `SwitcherAppEntry`。登录回跳由 [SSO 的 `login_url`](FLY-GUIDE.md#跨应用统一登录态sso) 控制。
+
+1. 总台用 `FlySwitcherHub::new(accounts, mesh, strict_production)` 创建发布器。`with_allowed_peers` 同时约束拉取和推送，传空清单会拒绝所有子站。子站用 `FlySwitcherSpoke::new(accounts, hub_peer, strict_production)` 指定唯一推送来源。
+2. 两端各自用 `Arc` 持有实例并调用 `register_on_app_state(state)`。返回 `false` 表示未找到 `MeshHandlerRegistrar`，先核对插件注册顺序。
+3. 总台调用 `publish_entries(entries).await`。空 `slug`、空名称和不安全的 `admin_url` 会被丢弃。严格模式要求 `https://`，排除 `localhost`、回环与未指定地址。清单按 `(order, slug)` 升序写入本地账户服务，再经主题 `MESH_TOPIC_SWITCHER_UPDATED`（`"fly.switcher.updated"`）推送。返回值是推送成功的对端数。
+4. 子站用 `pull_once(&mesh).await` 调用 `MESH_METHOD_SWITCHER_APPS`（`"fly.switcher.apps"`），返回本地过滤后的入口数。也可启动 `spawn_sync_task(mesh, stop, reconcile_interval)`，首次失败退避重试，成功后定期核对，最短间隔 5 秒。关闭时取消 `stop` 并等待任务退出。
+
+子站漏收推送时，先核对总台 `snapshot().entries` 是否包含目标地址，再主动拉取。清单正确但入口缺失时，分开检查用户的应用权限、实际可见项数量和目标路径权限。
 
 ## 操作审计日志页
 
-用 `panel.resource(AuditLogResource::new())` 挂载 `{panel}/audit-logs`。页面只读，授权器检查 `Ops::Action::"ManageOps"`。列表工具栏左侧是搜索框，随后是「类型」「动作」「记录时间」三个筛选，右侧是刷新与列设置。默认列依次为记录时间（精确到秒）、类型徽章、对象 / 记录标识（上行记录显示名，下行对象类型）、动作徽章、操作者，行尾是「查看」；租户列默认收起，在列设置里勾选。默认按 `created_at DESC` 游标分页（支持按 `created_at` 升降序与 `id` 排序，走 `(created_at, id)` 联合索引双向游标），`kind` 列支持点击快速筛选（`.quick_filter()`），默认每页 25 条，最多 100 条。
+用 `panel.resource(AuditLogResource::new())` 挂载只读的 `{panel}/audit-logs`。授权器检查 `Ops::Action::"ManageOps"`。
+
+- 列表依次显示记录时间（精确到秒）、类型、对象与记录、动作、操作者和「查看」。对象列上行是记录显示名，下行是对象类型。右侧列设置可打开默认收起的租户列。
+- 默认按 `created_at DESC` 排序，使用 `(created_at, id)` 联合索引双向翻页。可按 `created_at` 升降序或按 `id` 排序。默认每页 25 条，最多 100 条。
+- 工具栏可搜索、按类型、动作和记录时间筛选，也可刷新。点列表中的类型徽章可直接筛选该类型（`.quick_filter()`）。
 
 | 筛选项 | 如何填写 |
 | --- | --- |
@@ -610,11 +655,24 @@ panel.register(&runtime)?;
 
 高级筛选默认折叠在筛选区的「展开」里，也可直接用 URL 参数 `f_<名>`。
 
-详情页标题是「对象名 · 动作」，右侧是类型徽章，副标题是「日志 ID」。「审计日志」卡片三列横排展示日志 ID、记录时间（保留毫秒）、类型、对象、记录标识、动作、操作者、租户与请求编号；「变更明细」卡片可折叠、默认展开，列出已脱敏字段（`changes.redacted`）与 `changes` JSON。实体变更包含 `before` 和 `after`，脱敏字段只在 `redacted` 中列出名称。类型徽章：权限变更蓝、认证事件青、越权拒绝红，其余灰；动作徽章：创建与授予绿、更新青、撤销与删除红，其余灰，列表与详情同一套颜色。
+详情页用「对象名 · 动作」作标题，右侧显示类型，副标题显示日志 ID。「审计日志」卡片分三列显示日志 ID、记录时间（保留毫秒）、类型、对象、记录标识、动作、操作者、租户与请求编号。「变更明细」默认展开，可折叠。对比 `changes.before` 和 `changes.after` 时，脱敏字段只在 `changes.redacted` 中列出名称。
+
+列表与详情使用相同的徽章。权限变更为蓝色、认证事件为青色、越权拒绝为红色。创建与授予用绿色、更新用青色、撤销与删除用红色。其他类型或动作用灰色。类型、对象与动作列只显示展示名，悬停不显示原始机器值。
 
 `ops.audit_log.*` 通过 `ops::AuditLogSource` 读取 `kxed_audit_log`。启用 `livecell-fly-seaorm` 时，`FlyAccountPlugin::seaorm` 与挂载了 `SeaOrmPlugin` 的 `FlyAccountPlugin::stateless_spoke` 在启动阶段都会自动注册默认 `SeaOrmAuditLog` 与 `AuditLogStore`，也可以用 `FlyPanels::audit_log()` 获取数据源。
 
-`ops.audit_log.*` 缺省读取 `AuditLogSource`（经带默认实现的 `AuditLogSource::entries_sorted` 执行排序分页，自定义实现无需改动即可编译），未显式注册时按 `AuditLogStore`、`DatabaseConnection`（配合可选 `AuditTables`）依次回退构造 `SeaOrmAuditLog`。自定义实现把 `AuditLogFilter::entities`、`actions` 与 `actors` 当作「命中任一」，空列表表示不限；`AuditActorMatch::actor_type` 为 `None` 时只比 id。列表支持 `request_id` 精确筛选；通过 `AuditLogPresenter` 可配置 `with_actor_resolver`（适用于 `stateless_spoke` 批量解析操作者姓名）、`action_label_for` / `with_action_label_resolver`（按 `(entity, action)` 定制动作名）、`change_key_labels`（详情页「变更明细」里的键名，任意层级同名键都换）、`change_value_format(key, f)`、`change_instant_keys([..])` 及 `with_extra_column`（配合 `AuditLogResource::with_presenter` 从 `changes` 抽列）。`change_value_format` 按原始键名登记值的格式化回调，任意层级同名键都生效，回调返回 `None` 时值照原样显示，同一个键再次登记覆盖旧回调；`change_instant_keys` 声明这些键的值是时刻，按查看者的展示时区显示成 `YYYY-MM-DD HH:mm:ss`，与列表时间列同一口径，接受 RFC 3339 字符串与 Unix 秒、毫秒整数，解析不了的值照原样显示。列表扩展列不走这两个入口。列表的类型、对象与动作列只显示展示名，不再用悬停提示露出原始机器值；类型筛选不选时按「实际操作」过滤，占位写明这一默认范围。
+`AuditLogSource::entries_sorted` 提供默认排序分页实现。未显式注册源时，依次查找 `AuditLogStore`、`DatabaseConnection`（可配 `AuditTables`）构造 `SeaOrmAuditLog`。自定义源需按「命中任一」处理 `AuditLogFilter` 的 `entities`、`actions` 和 `actors`，空列表表示不限。`AuditActorMatch::actor_type` 为 `None` 时只比较 ID。
+
+通过 `AuditLogResource::with_presenter` 传入 `AuditLogPresenter`。
+
+| 目标 | 方法与约定 |
+| --- | --- |
+| 批量解析操作者姓名 | `with_actor_resolver`，适合无本地账户库的 `stateless_spoke` |
+| 自定义动作名 | `action_label_for` 或 `with_action_label_resolver` 按 `(entity, action)` 取名 |
+| 翻译详情中的键 | `change_key_labels`，各层级同名键都生效 |
+| 格式化详情中的值 | `change_value_format(key, f)` 按原始键名注册，重复注册以最后一次为准，返回 `None` 保留原值 |
+| 显示时刻 | `change_instant_keys` 接受 RFC 3339 字符串与 Unix 秒、毫秒整数，按查看者时区展示 `YYYY-MM-DD HH:mm:ss`，解析失败保留原值 |
+| 追加列表列 | `with_extra_column` 从 `changes` 取值，需自行格式化。详情的值和时刻格式化只作用于详情中任意层级的同名键 |
 
 <!-- 不编译：片段，结果交给 AuditLogResource::with_presenter -->
 ```rust,ignore
@@ -812,17 +870,23 @@ Select::make("role").options_with(|ctx| {
 
 ### 列表动作列自动桥接与折叠布局
 
-行操作和页头操作各最多平铺三个控件。
+先决定动作属于整页还是单条记录，再选入口。`authorize_action` 和动作自身的显示、禁用条件会影响最终可见的控件，执行时仍会复核。
 
-- **列表动作列自动桥接（`ActionState::table`）**
-  - `ActionState::table` 自动读取 `table.claimed_action_names()`；当表格包含 `ActionToggleColumn` 或 `ActionSelectColumn` 时，自动调用 `table.with_row_action_bindings(self.row_action_bindings())` 下发授权、条件显隐、禁用态与触发模式（Direct / Popconfirm / Modal）。
-  - 已被列认领且未标 `.also_in_row_actions()` 的 `Record` 动作，以及标记了 `.column_only()` 的 `Record` 动作，自动从列表行尾 `RowActions` 释放（不占用行尾平铺名额；若行尾无其他入口则隐藏操作列）。详情与编辑页头 `PageHeader` 仍显示其中的弹窗与确认动作，开关动作不显示。
-- **列表行尾（`Table::fixed_actions`）**
-  - 当整行点击默认去详情页（`RecordTarget::View`）时，依次排列「查看」->「编辑」-> `ResourceContract::row_links()` 导航链接（与「查看」同为灰色 subtle 按钮）-> 剩余已授权 `Record` 动作 -> 内置删除（Modal 确认）。
-  - 超出 3 个或除删除外已有 2 个以上操作时，多余项与删除自动收进 `More` 下拉菜单（窄屏卡片视图下删除始终收进 `More`。`Table::row_action` 自定义控件不计入名额。全表无任何可用行操作时自动隐藏操作列）。
-  - 标了 `ResourceAction::in_more_menu()` 的 `Record` 动作在行内始终收进 `More`，不占平铺名额（「More」触发键占一格）；详情与编辑页头同样把它收进 `More`，风险动作仍排在分隔线之后。
-  - 两个阈值用 `ListPage::row_action_layout(RowActionLayout { inline_limit, fold_delete_from })` 调整，默认 `3` 与 `2`。要整列布局一致时，把 `fold_delete_from` 设成 `usize::MAX` 让删除始终平铺，或设成 `0` 让它始终收进 `More`。
-- **页面头部** 依次排列主按钮（列表的新建是实心主色，详情的编辑是描边）-> 已授权 `Page` / `Record` 动作 -> 「More」。内置删除总在 `More` 菜单末尾的分隔线之后（`MenuItem::action`，Modal 确认），页头没有其他动作时也收进去；超出 3 个时多余动作同样收进 `More`（`ResourcePage::action` 追加的控件不计入名额）。`More` 菜单里 `Color::Warning` 的项显示橙色，位置按声明顺序，`Color::Danger` 的项为红色并排在分隔线之后。
+| 入口 | 写法和行为 |
+| --- | --- |
+| 页头 | `Page` 动作在列表页头，`Record` 动作按记录显示在详情和编辑页头。开关动作不在页头显示 |
+| 列表工具栏 | `ExportAction::make().in_toolbar()` 等 `Page` 动作移到工具栏。对其他作用域调用 `in_toolbar()` 会触发 panic |
+| 行内开关或选择器 | 用 `ActionToggleColumn` 或 `ActionSelectColumn` 绑定 `Record` 动作。`ActionState::table` 读取 `table.claimed_action_names()`，调用 `table.with_row_action_bindings(self.row_action_bindings())`，向列传递授权、显隐、禁用态及 `Direct`、`Popconfirm` 或 `Modal` 触发方式 |
+| 同时保留行尾入口 | 列已绑定的动作默认不占行尾名额。`.also_in_row_actions()` 保留两处入口，`.column_only()` 隐藏行尾入口。弹窗与确认动作仍可出现在详情和编辑页头 |
+| 始终放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作。菜单按钮占一个平铺名额 |
+
+**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「查看」「编辑」、`ResourceContract::row_links()` 的灰色导航链接、其余已授权动作和需要弹窗确认的删除。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。
+
+默认最多平铺 3 个控件。除删除外已有 2 项时，删除收进「更多」。窄屏卡片始终折叠删除。用 `ListPage::row_action_layout(RowActionLayout { inline_limit, fold_delete_from })` 调整阈值。桌面表格将 `fold_delete_from` 设为 `0` 总是折叠删除，设为 `usize::MAX` 则为删除保留平铺位置。
+
+**页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除始终放在菜单末尾分隔线后，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
+
+可对照[工具栏用例](../src/fly/resource/tests/toolbar_actions.rs)和[强制折叠用例](../src/fly/resource/tests/row_more_menu.rs)，再按[表格参考](SDUI-TABLES.md)配置窄屏展示。
 
 ### 授权与执行：手写 `run_action` 或绑定 procedure
 
@@ -881,7 +945,7 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 
 ## 关联 CRUD 页面
 
-当子资源隶属于某个父记录（如项目下的便签、订单下的明细行）时，使用 `RelationPages::new(routes, owner_param, factory)` 绑定父路径参数（如 `"/orders/{order}/lines"`，`owner_param` 为 `"order"`，不可与子记录 `id_param` 重名。也可用 `with_routes` 显式传入绑定路由），生成完整的关联列表、新建、详情与编辑页。
+用 `RelationPages::new(routes, owner_param, factory)` 给父记录挂载子资源的列表、新建、详情和编辑页。以[订单明细](../../../examples/fly-tenant/src/orders/lines/mod.rs)为例，第一个参数传 `OrderLines::routes()`，也可以直接传 `ResourceRoutes::new("/orders/{order}/lines")`。第二个参数 `"order"` 对应父订单 ID，不能与子记录的 `id_param` 重名。第三个参数是接收父订单 ID、返回子资源的闭包。
 
 - **挂载进后台面板（推荐）**
   - 调用 `Panel::relation::<P>(pages)`（`P` 为父 Resource 类型。路径缺父参数时 `Panel::register` 返回 `InvalidPath`）。

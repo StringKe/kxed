@@ -1,6 +1,6 @@
 # 生成 Vite 插件
 
-本地开发时，用 Vite 代理后端、同步 [TypeScript 客户端](RPC-TS.md)，并协调 Web SSR、PWA 开关、热更新打包与发布防呆预检。主包的 `vite` feature 包含 `rpc-ts`。命令离线运行，无需向 `App` 注册插件。
+主包的 `vite` 特性包含 `rpc-ts`。先用离线命令生成前端插件，再把它加入 Vite 配置。开发时可代理后端、同步 [TypeScript 客户端](RPC-TS.md)。构建时可选择 SSR 校验、PWA 预缓存和热更新打包。Rust 应用无需为生成命令注册插件。
 
 ## 生成插件
 
@@ -44,13 +44,46 @@ export default defineConfig({
 
 ### 多端目标、SSR、热更新打包与 PWA
 
-`kxed()` 支持以下扩展配置项（保留 `types.target: 'desktop'` 与 `types.desktop` 向后兼容别名）：
+以下参数传给前端的 `kxed()` 函数。SSR、交付打包和 PWA 默认都关闭。选项定义和默认值见 [Vite 配置源码](../assets/vite-plugin/src/options.ts)。
 
-- **`types.target` 与 `types.localDescribe`**：支持 `'web' | 'tauri' | 'capacitor' | 'webview' | 'nsh'`（以及兼容别名 `'desktop'`）；`localDescribe` 指定本地/宿主描述 JSON（保留 `desktop` 别名）。
-- **`ssr`**：不再在 `build.ssr` 时跳过插件。开发期启用 `ssr: { enabled: true }` 会拉起 `vite build --ssr --watch` 增量重建 `dist/server/ssr.js` 并刷新 `dist/server/build-id` 联动 `WebSsrPlugin` 热重载；构建期自动扫描禁止导入（`node:fs` / `node:net` / `node:child_process` 等），写入 `build-id`，并可调用 `backend.bin web-ssr check`（或 `ssr.checkCommand`）执行离线 QuickJS 冒烟校验。
-- **`delivery`**：客户端构建结束后生成 `dist/web/asset-manifest.json`，自动剔除 `sw.js` 并打包标准化归档 `dist/delivery/bundle.kxpkg.zip` 与 `bundle.json`，同时支持按 `delivery.packs` 生成 `dist/delivery/packs/<id>/pack.kxpkg.zip` 与 `pack.json`。
-- **`pwa`**：通过虚拟模块 `virtual:kxed-pwa` 导出 `swAllowed` 与 `registerServiceWorker()`；在 `vite dev` 以及 `tauri` / `capacitor` / `webview` / `desktop` 目标下自动禁用 SW 注册并在 dev 时返回自注销脚本，避免开发缓存或原生 A/B 槽热更新冲突。Web 生产构建期按 `pwa.precache`（默认随 `pwa.enabled` 开启）自动生成 `precache-manifest.json`，并向自定义 `sw.js` 替换或前置注入 `self.__KXED_PRECACHE_MANIFEST`。
-- **发布防呆预检（`safety`）**：release 构建禁止宿主配置出现 `devUrl`、`server.url`、`cleartext: true`、`dev_origin` 或 `csp: null`，并禁止原生壳产物携带 `sw.js` 或 `serviceWorker.register(...)`。
+| 目标 | 选择 |
+| --- | --- |
+| 客户端类型 | `types.target` 默认 `web`，还支持 `tauri`、`capacitor`、`webview`、`nsh`。本地描述文件用 `types.localDescribe`，兼容旧的 `desktop` 目标和同名字段 |
+| 获取过程描述 | `types.source` 默认 `cli`，也可选 `http`。CI 可打开 `types.check` 检查已生成文件 |
+| 调试服务端渲染 | 开启 `ssr.enabled`，增量重建 `dist/server/ssr.js`，刷新 `build-id`，由 [Web SSR](WEB-SSR.md) 加载 |
+| 核对 SSR 产物 | 构建时检查禁止导入的模块。需要完整校验时可配置 `ssr.checkCommand` 调用应用的 `web-ssr check` |
+
+#### 构建热更新包与分包
+
+以下示例在前端配置对象 `delivery` 的 `packs` 属性里列出分包。每项提供独立的 `id` 和源目录 `dir`。Rust 服务端的 `delivery.toml`负责提供[已发布内容的下载与签名](DELIVERY.md)。
+
+```ts
+import { defineConfig } from 'vite'
+import { kxed } from './kxed-vite'
+
+export default defineConfig({
+  build: { outDir: 'dist/web' },
+  plugins: [kxed({
+    delivery: {
+      enabled: true,
+      version: '1.2.0',
+      build: 12,
+      minRuntime: '1.0.0',
+      packs: [{ id: 'help', dir: 'packs/help', entry: 'index.html' }],
+    },
+  })],
+})
+```
+
+构建结束后先检查 `dist/web/asset-manifest.json`，再核对 `dist/delivery/bundle.kxpkg.zip` 和 `bundle.json`。默认打包时排除 `sw.js`。上例还会生成 `dist/delivery/packs/help/` 下的 `pack.kxpkg.zip` 与 `pack.json`。产物需要另行发布，构建不会写入服务端的发布记录。
+
+#### PWA 与发布检查
+
+从 `virtual:kxed-pwa` 导入 `swAllowed` 和 `registerServiceWorker()`。开发服务器不注册 Service Worker。原生壳目标 `tauri`、`capacitor`、`webview` 和 `desktop` 也会禁用注册，避免浏览器缓存与原生更新机制冲突。
+
+Web 构建开启 `pwa.enabled` 后，预缓存默认跟随开启。可用 `pwa.precache` 配置排除文件、输出文件名与注入点。默认生成 `precache-manifest.json`，向自定义 `sw.js` 注入 `self.__KXED_PRECACHE_MANIFEST`。
+
+检查发布配置时，清除宿主中的开发地址与不安全的开发选项，例如 `devUrl`、`server.url`、`cleartext: true`、`dev_origin` 和 `csp: null`。原生壳产物还会检查 `sw.js` 和直接注册 Service Worker 的代码。参见[构建与模式测试](../assets/vite-plugin/e2e/safety-and-modes.test.ts)。
 
 ### 子路径多 SPA 开发
 

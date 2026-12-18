@@ -1,6 +1,14 @@
 # 收发 JSON-RPC 2.0 请求
 
-`JsonRpcPlugin` 将对外的非流式 Procedure 挂在 `POST /jsonrpc`。只提供服务时启用 `rpc-jsonrpc` 即可。要[调用外部服务](#出站客户端jsonrpcclient)，再启用 `http-client`。
+启用 `rpc-jsonrpc` 后可以接收 JSON-RPC 2.0 调用。要[调用外部服务](#出站客户端jsonrpcclient)，再启用 `http-client`。
+
+| 使用场景 | 入口 | 未匹配自定义方法时 |
+| --- | --- | --- |
+| 从主端口公开已有非流式 Procedure | `JsonRpcPlugin::new()`，默认 `POST /jsonrpc` | 回退到全局 Procedure 注册表 |
+| 把同一插件移到独立端口 | `with_dedicated_listener` 或 `with_loopback_listener` | 保留原回退策略。仅开放指定方法时显式关闭回退 |
+| 单独暴露内部管理方法 | [`JsonRpcRouter::new()`](#独立监听的严格-json-rpc-router) | 默认关闭回退，不公开其他 Procedure |
+
+`JsonRpcPlugin::from_router(router)` 保留传入 Router 的配置。通过 Procedure 调用流式订阅会返回传输不支持的错误。
 
 ## 快速接入
 
@@ -18,6 +26,7 @@ use kxed::plugins::rpc::jsonrpc::{JsonRpcClient, JsonRpcPlugin};
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
+#[garde(allow_unvalidated)]
 pub struct AddInput {
     pub a: i64,
     pub b: i64,
@@ -28,13 +37,20 @@ pub async fn add(_ctx: &AppCtx, input: AddInput) -> Result<i64, AppErr> {
     Ok(input.a + input.b)
 }
 
+#[derive(Serialize, Deserialize, Validate, ToSchema)]
+pub struct BalanceInput {
+    #[garde(length(min = 1))]
+    pub account: String,
+}
+
 #[query(name = "partner.balance", get = "/api/partner/balance")]
-pub async fn partner_balance(ctx: &AppCtx, account: String) -> Result<i64, AppErr> {
+pub async fn partner_balance(ctx: &AppCtx, input: BalanceInput) -> Result<i64, AppErr> {
+    let account = input.account;
     let client = JsonRpcClient::new(ctx.http()?, "https://rpc.partner.example/jsonrpc")
         .with_bearer_token("secret-token")
         .only_public_targets();
     let balance: i64 = client
-        .call("ledger.balance", &serde_json::json!({ "account": account }))
+        .call("ledger.balance", &kxed::serde_json::json!({ "account": account }))
         .await?;
     Ok(balance)
 }
@@ -78,7 +94,7 @@ async fn main() -> kxed::Result<()> {
 | `with_prefix_mapping(ext, proc)` | 无 | 将 `v1.` 替换为 `math.` |
 | `with_batch_enabled(bool)` | `true` | 设为 `false` 时数组批量请求返回 `-32600` |
 | `with_notifications_enabled(bool)` | `true` | 设为 `false` 时无 `id` 通知返回 `-32600` |
-| `with_require_object_params(bool)` | `false` | 设为 `true` 时非对象 `params` 返回 `-32602` |
+| `with_require_object_params(bool)` | `false` | 开启后 `params` 必须存在且为对象。缺失、`null` 或数组都返回 `-32602` |
 | `with_strict_single(opts)` | 关闭 | 启用严格单请求模式（禁用批与通知，按 `JsonRpcStrictSingleOptions` 校验非空字符串 `id`、上限、未知/重复字段与鉴权顺序） |
 | `with_auth_before_parse(bool)` | `false` | 设为 `true` 时先鉴权再检查 `Content-Type` 并读取、解析请求体 JSON（无凭据且无类型返回 401 而非 415） |
 | `with_protocol_error_formatter(fmt)` | 无 | 按 `JsonRpcProtocolErrorCtx` 自定义协议错误的 HTTP 状态码与响应体 |
@@ -90,9 +106,11 @@ async fn main() -> kxed::Result<()> {
 
 ### 独立监听的严格 JSON-RPC Router
 
-需要将内部或管理写接口与业务主端口、探针端口完全隔离时，可直接用 `JsonRpcRouter` 构建独立 `HttpListenerService` 并挂到 `App::http_listener`（或在插件 `start` 调用 `ctx.register_http_listener`），复用同一套先鉴权后解析、严格单请求解码、协议错误格式化器与 `TransportPlugin` 生命周期（就绪探针联动、端口冲突检查与优雅关闭顺序），同时可与主端口的 `JsonRpcPlugin` 共存且方法面互不干扰：
+将 `JsonRpcRouter` 转为 `HttpListenerService` 后，可用 `App::http_listener` 注册。插件也可以在 `start` 中调用 `ctx.register_http_listener`。独立监听可与主端口的 `JsonRpcPlugin` 共存，由 `TransportPlugin` 检查端口冲突、处理就绪与优雅停机。
 
-需要单独放宽或收紧独立监听的请求体上限（例如主端口保持 `server.http.max_body_bytes = 524288`，内部回环 `/rpc` 允许 2 MiB）时，在 `JsonRpcRouter` / `JsonRpcPlugin` 上调用 `with_max_body_bytes(n)`（或在 `HttpListenerService` 上调用 `with_max_body_bytes(n)` / 配置 `server.http.listeners.<name>.max_body_bytes`）即可，不指定时沿用全局 `server.http.max_body_bytes`。需在 `server.role = worker` 或 `server.public.enabled = false`（关闭公网主口）时仅绑定内部回环监听，可链式调用 `with_worker_only()` 或 `with_allow_when_public_disabled(true)`（配合 `with_loopback_only(true)`），停机时仍由 `TransportPlugin` 按序排空：
+`JsonRpcStrictSingleOptions::new()` 禁用批量和通知。默认要求 `id` 为非空、非纯空白字符串，最长 128 字节。只接受 `jsonrpc`、`method`、`params` 和 `id` 四个顶层字段，嵌套对象也会检查重复键。传 `with_max_id_bytes(None)` 取消长度限制，`Some(0)` 会导致配置检查失败。
+
+严格模式默认保留原鉴权顺序。下面的配置先做来源检查，再用 `auth` 验证请求头，通过后才检查媒体类型、读取请求体并解析 JSON。`auth` 和 `handle_rtp_set` 由应用提供。该示例只在 `server.role = "worker"` 时绑定。
 
 <!-- 不编译：应用侧独立回环 JSON-RPC 监听接入示例 -->
 ```rust,ignore
@@ -117,12 +135,30 @@ App::new()
     .await?;
 ```
 
+#### 为什么端口没有监听
+
+默认 `PublicEnabled` 跟随公网主口启停。下面两种策略都要求回环地址。对 `JsonRpcPlugin` 设置策略时，先调用 `with_dedicated_listener` 或 `with_loopback_listener` 创建监听，再调用策略方法。
+
+| 需要运行的进程 | 绑定方式 |
+| --- | --- |
+| 仅 `worker` | `with_worker_only()` 自动开启回环检查。`all` 和 `web` 跳过此监听 |
+| 包括关闭公网主口的进程 | `with_loopback_only(true).with_allow_when_public_disabled(true)` |
+
+#### 为什么大请求仍被拒绝
+
+请求依次经过 HTTP 监听和 JSON-RPC 解码，两层都有限制。单独调整 HTTP 层不会更改 JSON-RPC 默认的 1 MiB 解码上限。
+
+1. HTTP 层优先采用 `HttpListenerService::with_max_body_bytes(n)`，其次是 `server.http.listeners.<name>.max_body_bytes`，最后回退到全局 `server.http.max_body_bytes`。
+2. 在 `JsonRpcRouter` 或 `JsonRpcPlugin` 上显式调用 `with_max_body_bytes(n)` 会设置解码上限，并把它同步给独立监听。主端口保持原来的 HTTP 上限。上限必须大于零。
+
+可用[请求体边界测试](../../kxed/tests/dedicated_jsonrpc_listener/body_limits.rs)核对主口 512 KiB、独立口 2 MiB 的组合。[角色绑定测试](../../kxed/tests/dedicated_jsonrpc_listener/worker_binding.rs)覆盖关闭公网主口、非法地址和停机顺序。
+
 ### 单次调用、批量与通知
 
 | 请求 | 响应 |
 | --- | --- |
 | 含 `id` 的单个对象 | 返回对应的 `result` 或 `error` |
-| 无入参方法 | 可省略 `params`，也可传 `null` 或 `[]` |
+| 默认模式的无入参 Procedure | 可省略 `params`，也可传 `null` 或 `[]`。要求对象参数时要另按方法签名适配 |
 | 缺少 `id` 的合法通知 | 返回 HTTP 204，无结果正文。不能据此判断业务是否成功 |
 | 混合批量 | 响应数组只含需要结果的调用。整批都是通知时返回 HTTP 204 |
 | 空数组或超出条数限制 | 整批返回一个 `-32600` 错误 |
@@ -156,7 +192,7 @@ App::new()
 ```rust,ignore
 use kxed::plugins::rpc::jsonrpc::{JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient};
 use kxed::prelude::*;
-use serde_json::json;
+use kxed::serde_json::json;
 use std::time::Duration;
 
 async fn sync_partner(ctx: &AppCtx) -> Result<(), AppErr> {
@@ -181,10 +217,28 @@ async fn sync_partner(ctx: &AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-- `call` / `call_raw` 自动分配递增数值 `id`；需要携带业务幂等号或显式数值 `id` 时使用 `call_with_id` / `call_raw_with_id`，响应 `id` 仍严格核对。`notify` 只检查 HTTP 2xx。
-- `with_strict_response(JsonRpcStrictResponseOptions::new())` 开启严格响应校验：成功只认 HTTP 200（拒绝 201/202/204 等），递归拒绝任意层级重复字段、顶层与 `error` 对象未知字段以及 `result`/`error` 并存，并在非 2xx JSON-RPC 错误信封下同样严格核对 `id` 与 envelope。
-- 内部服务直连调用可使用 `with_direct_internal_transport()`（等效于禁止重定向 `RedirectPolicy::None`、跳过系统代理 `no_proxy` 且启用 `ProtocolRetryPolicy::Never` 经 `reqwest::retry::never()` 彻底关闭 HTTP/2 `REFUSED_STREAM` 等底层协议级自动重发；该策略纳入 `HttpClient` 连接池键、与默认池隔离，同时保留既有超时、响应体预算与 `only_public_targets()` 等安全检查）；也可单独用 `with_redirect(...)`、`with_no_proxy(true)` 与 `with_protocol_retry(...)` 组合配置。
-- `batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`。批量请求成功时仍须逐项检查。
+### 对接严格单请求服务
+
+`call` 和 `call_raw` 自动分配递增数值 `id`。服务端启用默认严格单请求选项时，改用 `call_with_id` 或 `call_raw_with_id` 传字符串。响应必须回显同一个 `id`。该字段用于匹配响应，需要幂等时另按服务契约传 `Idempotency-Key`。
+
+<!-- 不编译：需要应用提供上下文、内部地址与凭据。 -->
+```rust,ignore
+use kxed::plugins::rpc::jsonrpc::{JsonRpcClient, JsonRpcStrictResponseOptions};
+
+let client = JsonRpcClient::new(ctx.http()?, endpoint)
+    .with_header("Authorization", format!("Bearer {token}"))
+    .with_direct_internal_transport()
+    .with_strict_response(JsonRpcStrictResponseOptions::new());
+let result: kxed::serde_json::Value = client
+    .call_with_id("request-42", "rtp.set", &kxed::serde_json::json!({"rate": 95}))
+    .await?;
+```
+
+对单次调用，默认严格响应选项只接受 HTTP 200 成功。顶层与 `error` 不允许未知字段，所有对象不允许重复字段，`result` 和 `error` 不能并存。非 2xx 的 JSON-RPC 错误也要匹配请求 `id` 和响应结构。网关返回的普通 JSON 可通过错误访问器读取。
+
+`with_direct_internal_transport()` 禁止重定向、跳过系统代理并禁用底层协议重试。超时、响应体预算和 `only_public_targets()` 仍然生效。需要分开控制时用 `with_redirect`、`with_no_proxy` 和 `with_protocol_retry`。参见[HTTP 客户端](HTTP-CLIENT.md)与[直连重发测试](../tests/rpc_jsonrpc/integration/direct_retry.rs)。
+
+`notify` 只检查 HTTP 2xx。`batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`，需逐项处理。两种调用都要确认服务端允许相应请求类型。
 
 ### 客户端错误分类
 

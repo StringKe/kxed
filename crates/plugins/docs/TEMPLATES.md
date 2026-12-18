@@ -9,20 +9,29 @@
 kxed = { version = "0.0.19-alpha", features = ["templates", "i18n"] }
 ```
 
-在应用配置文件中指定模板目录（默认即为 `"templates"`；使用单二进制嵌入时可省略磁盘目录）：
+默认从应用工作目录下的 `templates` 读取模板。第一个示例只用 `templates` 特性，后续翻译示例需要配合 [I18nPlugin](I18N.md)。要更改模板根目录，在应用配置中设置 `dir`。
 
 ```toml
-[templates]
+# config/templates.toml
 dir = "templates"
 ```
 
-在模板目录下新建 `home.html` 后，注册 `TemplatesPlugin::new()` 并在路由中调用 `ctx.render_template` 返回 HTML 响应：
+在模板目录下新建 `home.html`。
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+  <body><h1>欢迎，{{ user }}</h1></body>
+</html>
+```
+
+注册 `TemplatesPlugin::new()`，在路由中调用 `ctx.render_template`。访问 `GET /` 应看到「欢迎，Ada」。如果启动报目录不存在，先核对程序的工作目录，也可以把模板[编入可执行文件](#单二进制嵌入式模板)。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
 use kxed::plugins::templates::{Rendered, TemplatesPlugin};
 use kxed::prelude::*;
-use serde_json::json;
+use kxed::serde_json::json;
 
 async fn home(ctx: AppCtx) -> Result<Rendered, AppErr> {
     ctx.render_template("home.html", json!({ "user": "Ada" }))
@@ -42,7 +51,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 模板变量和内置函数
 
-`TemplatesPlugin` 将请求信息写入 `kxed`。显式传给 `render_template` 的同名变量优先。权限检查在[应用代码](AUTHZ.md)中执行。
+通过 `ctx.render_template` 或 `ctx.render_template_block` 渲染时，`TemplatesPlugin` 将请求信息写入 `kxed`。下表列出需要的特性。身份、会话、翻译和特性开关还要有相应的插件与请求上下文。模板根据身份决定显示哪些元素，处理提交的服务端接口仍需做[授权检查](AUTHZ.md)。
 
 | 能力类别 | 所需 feature | 注入键 / 内建函数与安全边界 |
 | --- | --- | --- |
@@ -55,9 +64,9 @@ async fn main() -> kxed::Result<()> {
 | 命名路由 | `templates` | `route(name, params?)`：桥接 `AppCtx::route_url` 生成命名路由相对路径，缺路由或参数时明确报错 |
 | 静态资源指纹 | `templates` | `asset_url(path)`：读取 `AppState` 中由 `static_files.mounts` 扫描生成的 `AssetManifest`（或通过 `TemplatesPlugin::with_asset_manifest` 传入的指纹表），返回 `/static/app.css?h=<8hex>`；未配置或未命中时原样返回 |
 
-动态配置插件 `settings` 属于异步强类型查询，为避免在同步模板函数里阻塞 Tokio 运行时，请通过 handler 或 `with_request_context` 显式传入非敏感视图，切勿在模板内同步阻塞查询。
+模板内置函数是同步的。`feature_enabled` 读取快照，其他[动态配置](SETTINGS.md)可在处理函数内异步读取后，只把页面需要的非敏感值传给模板。
 
-模板内可直接按 HTML 方向、语言切换器、鉴权与 CSRF 组织布局：
+下面的布局假设应用已经注册对应的命名路由、翻译和认证能力。使用 `safe` 的 `page_head` 应当来自可信的服务端 HTML 生成逻辑，不要直接放入用户输入。
 
 ```html
 <!doctype html>
@@ -71,11 +80,11 @@ async fn main() -> kxed::Result<()> {
   </nav>
   <h1>{{ t("greeting", { name: user }) }}</h1>
   {% if is_authenticated() and has_role("admin") %}
-    <a href="{{ route('admin.dashboard') }}">{{ t("nav.admin") }}</a>
+    <a href="{{ route('admin.dashboard') }}">{{ t("nav-admin") }}</a>
   {% endif %}
   <form method="post" action="{{ route('orders.create') }}">
     {{ csrf_field() }}
-    <button type="submit">{{ t("action.submit") }}</button>
+    <button type="submit">{{ t("action-submit") }}</button>
   </form>
 </body>
 </html>
@@ -83,16 +92,20 @@ async fn main() -> kxed::Result<()> {
 
 ### 自定义请求级上下文扩展点
 
-业务或第三方插件可通过 `TemplatesPlugin::with_request_context` 按 `&AppCtx` 为每次渲染追加只读上下文键值（同样遵循调用方显式传参优先）：
+用 `with_request_context` 在每次渲染时为 `kxed` 追加变量。下面的值在模板里通过 `{{ kxed.request_id }}` 读取，缺少请求上下文时不写入。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
 use kxed::plugins::templates::TemplatesPlugin;
 
 let plugin = TemplatesPlugin::new().with_request_context(|ctx, map| {
-    map.insert("app_env".into(), serde_json::json!(ctx.env()));
+    if let Some(request) = ctx.request_context() {
+        map.insert("request_id".into(), kxed::serde_json::json!(request.request_id()));
+    }
 });
 ```
+
+合并规则见[上下文实现](../src/templates/request_ctx/merge.rs)。建议传入对象或 `null`。当调用方传入 `kxed` 对象时，显式指定的字段优先，插件只补缺少的字段。如果顶层传数组或标量，或者把 `kxed` 设成字符串，自动字段无法按对象合并。
 
 ## 渲染页面、表单和错误页
 
@@ -132,13 +145,13 @@ use kxed::plugins::templates::{AppCtxTemplates, Rendered};
 use kxed::prelude::*;
 
 async fn list_rows(ctx: AppCtx) -> Result<Rendered, AppErr> {
-    ctx.render_template_block("orders/index.html", "rows", serde_json::json!({ "items": [] }))
+    ctx.render_template_block("orders/index.html", "rows", kxed::serde_json::json!({ "items": [] }))
 }
 ```
 
 ### 单二进制嵌入式模板
 
-生产部署希望单可执行文件零外部文件依赖时，可用 `with_embedded`、`with_embedded_map` 或 `with_embedded_templates(EmbeddedTemplates::from_static(..))` 将模板在编译期嵌入二进制：
+随程序一起发布的模板可以用 `with_embedded`、`with_embedded_map` 或 `with_embedded_templates` 注册。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -153,11 +166,11 @@ let plugin = TemplatesPlugin::new().with_embedded(EMBEDDED);
 let _custom = TemplatesPlugin::new().with_embedded_templates(EmbeddedTemplates::from_static(EMBEDDED));
 ```
 
-配置嵌入式模板后，`config check` 与启动预检不再强制要求磁盘 `templates.dir` 存在；当本地开发目录存在且开启 `templates-autoreload` 与 `templates.autoreload = true` 时，仍自动走磁盘热重载。
+配置内嵌模板后，启动预检允许 `templates.dir` 不存在。默认使用内嵌版本，即使本地也有同名文件。开发时同时开启 `templates-autoreload` 特性和 `templates.autoreload = true`，存在磁盘目录时优先读磁盘。缺少特性却打开配置会导致预检失败。见[插件测试](../src/templates/plugin_tests.rs)。
 
 ### 错误页
 
-传统服务端渲染站点调用 `TemplatesPlugin::new().with_error_pages("errors")` 后，当浏览器页面请求（`Accept` 首选 `text/html`）触发 4xx 或 5xx 错误时，自动在 `HttpStage::ErrorPages` 将默认 JSON 错误体替换为 `templates/errors/<status>.html`（不存在则回退渲染 `4xx.html` 或 `5xx.html`），API 与 `fetch` 请求仍原样返回 JSON：
+注册 `TemplatesPlugin::new().with_error_pages("errors")` 后，浏览器请求按 `Accept` 偏好选择响应。首选 HTML 且请求进入错误页处理阶段时，先在 `errors` 下查找对应状态码的模板，例如 `404.html`，再找 `4xx.html` 或 `5xx.html`。客户端需要 JSON 时显式发送 `Accept: application/json`。
 
 ```html
 <h1>{{ status }}</h1>
@@ -165,18 +178,19 @@ let _custom = TemplatesPlugin::new().with_embedded_templates(EmbeddedTemplates::
 <p>请求追踪号：{{ request_id }}</p>
 ```
 
-- **安全脱敏与响应头保留**：模板仅注入 `status`、`code` 与 `request_id` 三个变量（不注入内部 `message`，防止泄露 5xx 堆栈或内部信息），并完整保留原响应的状态码、`Set-Cookie`、`Retry-After`、`WWW-Authenticate` 及追加 `Vary: Accept`。建议保持 `errors/429.html` 简洁无复杂嵌套，降低限流拦截时的渲染开销。
-- **宿主底层直返豁免**：进程级 panic 500、请求超时 504/408、宿主级 `server.http.max_body_bytes` 413 与停机/维护模式 503 由底层准入层直接返回，不经过模板替换。
+错误页只接收 `status`、可用的 `code` 与 `request_id`，不注入内部错误消息。转换后保留原状态码、`Set-Cookie`、`Retry-After` 和 `WWW-Authenticate` 等响应头，追加 `Vary: Accept`。
+
+如果某个错误仍返回 JSON，先看请求的 `Accept`、目标模板是否存在、渲染是否成功。由请求准入层提前返回的错误也可能跳过错误页阶段，例如请求体超限或停机拒绝新请求。
 
 ### 多站点模板命名空间与品牌错误页
 
-同一进程承载多个品牌或子域名时，可通过 `[templates.sites.<namespace>]` 或代码链式方法为各站点绑定独立模板目录与嵌入式集合，并在路由上通过 `SitePolicy` 声明当前站点的模板命名空间与品牌错误页目录：
+同一进程承载多个品牌或子域名时，可通过 `templates.toml` 的 `[sites.<namespace>]` 或插件方法绑定站点模板，在路由的 `SitePolicy` 里选用对应命名空间和错误页目录。
 
 ```toml
-[templates]
+# config/templates.toml
 dir = "templates"
 
-[templates.sites.brand-a]
+[sites.brand-a]
 dir = "templates/brand-a"
 error_pages = "brand-a-errors"
 fallback_to_default = true
@@ -198,13 +212,18 @@ let policy = SitePolicy::new()
     .with_error_pages_dir("brand-a-errors");
 ```
 
-- **自动路由感知与显式渲染**：`ctx.render_template`、`Templates::render` 与 `Templates::render_block` 自动读取当前请求 `SitePolicy.template.namespace` 对应的站点环境，共享全局 `with_env` 过滤器、全局变量与内建函数；后台任务或跨站点渲染可调用 `Templates::render_for_site` 与 `render_block_for_site` 显式指定命名空间。
-- **回退与热重载**：`SiteTemplatesConfig.fallback_to_default` 默认为 `true`，站点目录未命中时自动回退基础模板目录；设为 `false` 则严格隔离。开启 `templates-autoreload` 时各站点目录均支持热重载，并在停机 `shutdown` 时统一停止全部 watch 线程。
-- **品牌错误页优先级**：命中站点策略的浏览器错误响应按「`SitePolicy.template.error_pages` -> `[templates.sites.<namespace>].error_pages` -> 站点命名空间下的全局 `error_pages` -> 基础默认错误页」顺序逐级探测。
+| 场景 | 查找规则 |
+| --- | --- |
+| HTTP 请求 | `ctx.render_template` 和 `ctx.render_template_block` 从当前站点策略读取命名空间。直接用 `Templates::render` 或 `render_block` 可以读取请求作用域里的站点名，但需要调用方自行提供模板变量 |
+| 后台任务 | 用 `Templates::render_for_site` 或 `render_block_for_site` 显式指定命名空间 |
+| 已登记站点缺少某个模板 | `fallback_to_default` 默认开启，回退基础模板。设为 `false` 可以禁止该站点缺失模板时的回退 |
+| 命名空间为空或没有登记 | [渲染器](../src/templates/render.rs)使用基础环境。依赖站点隔离时，先检查策略拼写和注册是否一致 |
+
+品牌错误页按[目标目录顺序](../src/templates/error_pages.rs)查找。路由指定错误目录时，先查站点内的该目录，再查基础环境下的同名目录。之后依次查站点配置的错误目录、站点内的全局错误目录和基础环境的全局错误目录。每个目录内先试精确状态码，再试类别。
 
 ### 表单校验失败后重渲染
 
-HTML 表单校验失败需回显字段错误与原输入时，使用 `TemplateFormErrors` 将 `garde::Report`、`AppErr` 或 `ValidationRejection` 聚合为按字段索引的映射（支持 `.first(field)`、`.has(field)`、`.get(field)`，也可搭配 `Session::flash_input` 走 PRG 重定向，见 [Session 闪存与表单回显](SESSION.md#闪存与表单回显)）：
+表单校验失败时，可用 `TemplateFormErrors` 将 `garde::Report`、`AppErr` 或 `ValidationRejection` 转成按字段索引的错误。用 `first(field)`、`has(field)`、`get(field)` 读取。下面只回显用户名，含密码、验证码的表单应先剔除敏感字段。需要重定向后再显示错误时，使用 [Session 闪存与表单回显](SESSION.md#闪存与表单回显)。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -231,8 +250,8 @@ async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppE
 
 ## 配置
 
-| key | default | contract |
+| 配置项 | 默认值 | 作用 |
 | --- | --- | --- |
 | `templates.dir` | `templates` | 模板根目录路径（未配置嵌入式模板且目录不存在时预检与启动直接报错；多实例集群内必须一致） |
 | `templates.autoreload` | `false` | 设为 `true` 时后台线程每 250ms 扫描目录变更并在下次渲染前自动重建模板环境（需开启 `templates-autoreload` 特性，仅限本地开发使用）；同时配置嵌入式模板与磁盘目录时，开启且目录存在则优先从磁盘热重载，否则走嵌入式模板 |
-| `templates.sites` | `{}` | 按站点命名空间映射的 `SiteTemplatesConfig` 集合（`[templates.sites.<namespace>]`），包含可选 `dir`、`error_pages` 与 `fallback_to_default`（默认 `true`） |
+| `templates.sites` | `{}` | 按站点命名空间映射的 `SiteTemplatesConfig` 集合（`templates.toml` 的 `[sites.<namespace>]`），包含可选 `dir`、`error_pages` 与 `fallback_to_default`（默认 `true`） |

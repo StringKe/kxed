@@ -198,7 +198,7 @@ kubectl label namespace traefik kxed.io/http-ingress=true
 | 启动 | `startupProbe` 每 2s 请求 `9090/healthz`，超时 2s，允许失败 30 次。调长数据库、Redis 或 Task 的 `startup_timeout` 时同步调整 `failureThreshold` |
 | 存活 | `livenessProbe` 检查 `/healthz`。只有 `/readyz` 失败时，先排查依赖与成员视图 |
 | 就绪 | `readinessProbe` 检查 `/readyz`。初次组网后默认再等 7.5s，期间返回 503 `resident takeover pending`。[放置](../../crates/runtime/docs/RESIDENT.md)持续降级超过 30s 也会摘流 |
-| 停机 | SIGTERM 后 `/readyz` 立即返回 503 `draining`。默认再接收请求 5s，然后排空。保留 `terminationGracePeriodSeconds: 30`，不要另加 `preStop`。见[生命周期](../../docs/reference/SPEC.md#13-生命周期) |
+| 停机 | 收到 SIGTERM 后就绪探针返回 503，默认再接收请求 5 秒。模板的 `terminationGracePeriodSeconds: 30` 包含摘流和实际退出时间。长任务先[预排空](#多实例长任务滚动发布)，额外的 `preStop` 也会消耗宽限期 |
 
 保留非 root 用户、只读根文件系统、禁止提权、清空 Linux capabilities 与不挂载 ServiceAccount token 的设置。
 
@@ -279,12 +279,16 @@ kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-example-ful
 
 发布中断时，在旧 Pod 收到停机信号前用 `DELETE /drain/tasks` 恢复领取任务。确认返回 200 且 `draining` 为 `false`。收到 409 时按[滚动发布恢复步骤](../../docs/how-to/SCALING.md#多实例长任务滚动发布)处理。
 
+先把 `old_pod` 设为待退的后台 Pod 名。下面使用 Pod 内的应用命令，指定同一 Pod 的回环地址，避免 Service 把查询转到其他副本。
+
 ```bash
-# 阶段 1：经内网 9090 端口触发旧 Pod 任务预排空
-kubectl -n kxed exec "$old_pod" -- curl --fail --silent -X POST http://127.0.0.1:9090/drain/tasks
-# 阶段 2：轮询确认在途长任务已交还归零（{"draining":true,"in_flight":0}）
-kubectl -n kxed exec "$old_pod" -- curl --fail --silent http://127.0.0.1:9090/drain/tasks
+app=/usr/local/bin/kxed-example-full-backend
+kubectl -n kxed exec "$old_pod" -- "$app" drain --status --addr 127.0.0.1:9090
+kubectl -n kxed exec "$old_pod" -- "$app" drain --wait --timeout 30s --addr 127.0.0.1:9090
+kubectl -n kxed exec "$old_pod" -- "$app" drain --status --addr 127.0.0.1:9090
 ```
+
+等待超时后不要直接删除 Pod。先核对任务检查点、在途插件批次和可接手的副本。`--resume --allow-shutting-down` 可使清理脚本容忍已停机中的实例，退出码为零仍须另行验收替补实例的就绪状态。
 
 ## 副本分散与成员身份
 
@@ -297,7 +301,7 @@ kubectl -n kxed exec "$old_pod" -- curl --fail --silent http://127.0.0.1:9090/dr
 ```mermaid
 flowchart LR
     term["旧 Pod 收到 SIGTERM"] --> ready503["/readyz 立即回 503 (draining) 触发 EndpointSlice 摘流"]
-    ready503 --> grace["等待 drain_delay (5s) 后在 30s 窗口内排空连接与插件"]
+    ready503 --> grace["等待 drain_delay (5s) 后排空连接与插件并观察宽限期"]
     s1["阶段 1: apply rollback/stage-app 拉起单副本 app Pod"] --> s2["等待新 app Pod ready (不影响现有 split 流量)"]
     s2 --> s3["阶段 2: apply 最终 rollback overlay 切换 Service selector"]
     s3 --> s4["核对 EndpointSlice 仅含新 app Pod 后删除 public 与 background"]

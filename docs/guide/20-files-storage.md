@@ -34,7 +34,7 @@ root = "storage/app"
 
 ## 编写流式上传与安全下载接口
 
-新建 `src/files.rs`。上传前检查大小和文件头，由服务端分配对象键。下载时分段读取并返回文件。
+新建 `src/files.rs`。上传时边读边检查大小，按内容识别文件类型。服务端生成对象键，下载时再按编号读取对象。
 
 ```rust
 use kxed::axum::http::HeaderMap;
@@ -121,7 +121,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-准备静态目录和存储目录，然后启动服务。
+在独立的练习目录里运行命令。下面会写入 `public/app.css` 和存储目录，使用新进程且未上传过文件时，第一个编号是 `1`。
 
 ```bash exec
 mkdir -p public storage/app
@@ -153,21 +153,33 @@ x-content-type-options: nosniff
 404
 ```
 
-应看到原文、`attachment` 和 `nosniff`。不存在的对象返回 `404`。
+同一段 CSS 出现两次。第一次直接来自静态目录，第二次从对象存储的 `uploads/1` 读出。上传响应里的 `file_name` 保留了客户端文件名，`mime` 则来自内容识别。这个样例是 20 字节的纯文本，最后一个换行也计入大小。
+
+下载端显式指定了 `file-1.txt`。用 `attachment` 和 `nosniff` 检查浏览器收到的下载方式。要验证断点续传，可给下载请求加 `-i -H 'Range: bytes=0-3'`，应返回 206，正文为 `body`。读一个不存在的对象才会得到最后一行的 404。
+
+若重复运行上传命令，沿用同一进程时编号会继续增加。下载路径要改用新响应中的 `id`，否则即使原文相同，也可能读到上一次上传的对象。
 
 ## 文件上传与对象存储生产要点
 
-- 用 `FileRule` 同时校验文件大小和类型。对象键由服务端生成，禁止直接拼接上传文件名。
+- `max_bytes(64 * 1024)` 限制每个字段，`max_fields(4)` 限制整张表单的字段数量，标题也计入。文件类型限制只作用于文件。见[上传规则](../../crates/core/src/handler/multipart/rule.rs)。
+- 示例遇到文件就写入，最后只返回最后一个文件的元数据。接口若只收一个文件，应检查字段名和数量，并处理后续字段校验失败时已经写入的对象。
+- 进程重启后计数器从头开始，本地目录里的文件仍在。实际应用应分配跨实例、跨重启不重复的对象键，保存对象归属，按用户权限检查下载请求。
 - 多实例使用共享存储，见 [S3 与多存储桶](../../crates/plugins/docs/OBJECT-STORE.md)。
 - 测试时用 `ObjectStorePlugin::memory()` 隔离文件读写。
+
+## 选择上传方式
+
+普通表单上传经过应用，可在写入前后做权限和内容检查。公开静态目录与上传对象目录分开，私有文件只从受保护的下载入口返回。
+
+网络容易中断时，可用 `object-store-tus` 挂载 `TusService`。先从服务端读取已接收的偏移量，再续传剩余字节。浏览器按 S3 预签名地址直传会绕开应用的文件校验和镜像逻辑，业务应在确认对象内容后再发布下载入口。
 
 ## 常见排错
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
-| 上传几兆文件直接返回 `413` | 超出全局 `server.http.max_body_bytes`（默认 2 MiB）或 `FileRule::max_bytes` | 同步调大 `server.http.max_body_bytes`（开启 `SecurityPlugin` 时含 `security.max_body_bytes`）与 `FileRule` |
+| 上传几兆文件直接返回 `413` | 超出全局 `server.http.max_body_bytes`（默认 2 MiB）或 `FileRule::max_bytes` | 先确认拒绝请求的层级。按业务允许的文件大小配置 `FileRule`，请求体预算还要容纳表单边界和其他字段 |
 | 启动提示 `static_files.mounts` 目录不存在 | 配置的静态目录相对当前工作目录不存在 | 启动前创建 `public/` 目录，或在与 `config/` 同级的工程根目录启动 |
 | 多实例集群启动拦截 `object_store` | 集群模式下仍配置了单机 `object_store.local.root` | 生产集群切换为 `object_store.s3.*`；确有共享网络盘时再写入 `fabric.allow_process_local` |
-| 本地测试对 `download` 或 `signed_url` 报错 | `local` / `memory` 存储不支持 `signed_url`（返 `500` `object_store_failed`） | 预签名链接仅在 S3 后端可用，本地开发改用服务端 `download` 代理或本地 MinIO |
+| 本地测试调用 `signed_url` 失败 | 本地盘和内存盘不支持预签名，返回 500 `object_store_failed` | 本地开发用 `download` 代理。要测试预签名链接，选用 S3 后端 |
 
 继续阅读 [object-store README](../../crates/plugins/docs/OBJECT-STORE.md)、[multipart README](../../crates/core/src/handler/multipart/README.md)、[多语言、模板与缓存](21-i18n-templates.md)。

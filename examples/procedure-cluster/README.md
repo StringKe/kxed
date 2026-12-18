@@ -16,7 +16,7 @@ export JOBS_LOG=$workdir/jobs.log
 export JOBS_RELEASE=$workdir/release
 ```
 
-在同一终端启动节点 A。两个节点通过 SQLite 发现对方。
+在同一终端启动节点 A。两个节点通过上面显式指定的 SQLite 文件发现对方并共享任务记录。普通内存库和各自的默认本地库无法共享这些记录。
 
 ```bash
 KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
@@ -38,7 +38,7 @@ node_b=$!
 
 ## 验证
 
-两个节点就绪后，创建 `ann` 和 `bob` 的令牌。由 `ann` 在 A 提交，从 B 查询。
+两个节点就绪后，创建 `ann` 和 `bob` 的令牌。令牌有效期 10 分钟，过期后用相同的密钥重新签发。由 `ann` 在 A 提交，从 B 查询。
 
 ```bash
 ann="$(./target/debug/kxed-example-procedure-cluster token issue ann)"
@@ -46,8 +46,14 @@ bob="$(./target/debug/kxed-example-procedure-cluster token issue bob)"
 
 ref="$(curl --fail --silent -X POST -H "authorization: Bearer $ann" -H 'content-type: application/json' \
   -d '{"name":"import"}' http://127.0.0.1:8080/jobs)"
+task="$(printf '%s' "$ref" | jq -er .task)"
+curl --fail -G -H "authorization: Bearer $ann" --data-urlencode "task=$task" http://127.0.0.1:8081/jobs/status; echo
+```
+
+等待 `$JOBS_LOG` 中出现 `start import` 和进程号。此时任务在等放行文件，先查状态可以看到它尚未完成。在原终端创建放行文件后再查一次。
+
+```bash
 touch "$JOBS_RELEASE"
-task="$(printf '%s' "$ref" | jq -r .task)"
 curl --fail -G -H "authorization: Bearer $ann" --data-urlencode "task=$task" http://127.0.0.1:8081/jobs/status; echo
 curl --fail -X POST -H "authorization: Bearer $ann" -H 'content-type: application/json' \
   -d '{}' http://127.0.0.1:8080/rooms/lobby/hit; echo
@@ -55,7 +61,11 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -G -H "authorizati
   --data-urlencode "task=$task" http://127.0.0.1:8081/jobs/status
 ```
 
-`ann` 应看到 `succeeded` 与执行进程 PID。如果仍在运行，稍后重查。`bob` 查询同一任务应返回 404。结束后运行 `kill "$node_a" "$node_b"`。下列测试会中止执行任务的节点，验证租约过期后另一节点接管。
+- `ann` 应看到 `status` 变成 `succeeded`，`output` 是执行进程 PID，与 `$JOBS_LOG` 的 `done import` 行一致。如果仍在运行，只重复状态查询。`bob` 查同一任务应返回 404。
+- `rooms.hit` 用房间名选择内存中的 Resident。首次命中 `lobby` 时应返回 1。若要在重启后保留计数，见 [SQL 计数器](../resident-sql/README.md)。
+- 放行文件会持续存在，后续任务不会再等待。需要从头演练时，先用 `kill "$node_a" "$node_b"` 停止两个后台进程，再换新的临时目录和共享文件。
+
+[集群测试](tests/cluster/main.rs)会中止正在执行任务的节点，检查租约过期后另一节点能否接管任务。它还会验证 Resident 在失去放置所需的多数节点后返回 `resident_unavailable`。
 
 ```bash
 cargo test --locked -p kxed-example-procedure-cluster

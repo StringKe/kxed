@@ -6,8 +6,10 @@
 | --- | --- |
 | 写第一个组件 | [挂载与渲染](#最小组件) · [局部刷新](#局部刷新) · [运行示例](../../../examples/livecell-foundation/README.md) |
 | 接入表单 | [状态合并](#71-field-store-与集合引用) · [字段读写](#72-字段值读写合同) · [客户端校验](#74-客户端校验) |
+| 上传文件 | [接收描述符](#接收上传文件) · [读取上传上下文](#读取上传上下文) · [失败回收](#上传失败时的文件回收) · [直传](#直传对象存储) |
 | 接入浏览器 | [HTML](#3-html-与浏览器运行时) · [脚本限制](#alpine-csp-子集) · [语言](#界面语言) · [资源](#资产交付) |
 | 查请求和错误 | [端点](#4-transport-合同) · [消息格式](#5-wire-protocol) · [组件错误](#组件错误) · [安全检查](#9-安全合同) |
+| 检查访问权限 | [路径与导航](#站内导航授权) · [内存目录过滤](#批量检查与过滤候选项) · [Fly 失权处理](FLY.md#授权复核与超时收紧) |
 | 异步更新 | [订阅](#topic-订阅) · [异步加载](#mount-期异步加载) · [数据流](#组件的流) · [通知](#事件之外通知用户) |
 | 部署多实例 | [转发](#82-跨节点透明代理与集群扇出) · [恢复](#83-状态恢复) · [部署检查](#84-部署硬约束) |
 | 测试 | [组件测试](#组件测试驱动) · [浏览器测试](#浏览器测试驱动) |
@@ -247,6 +249,8 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 
 ### 接收上传文件
 
+上传处理器接收原始字节，组件事件读取写回字段的文件描述符。下面用 `max_size_bytes` 将单个文件限制为 1,000,000 字节。`max_size` 的参数按 KiB 计算。`unverified_tokens()` 仅用于单机演示，实际接入时配置令牌校验，见[上传失败时的文件回收](#上传失败时的文件回收)。
+
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
 #[derive(Default)]
@@ -279,13 +283,47 @@ impl LiveComponent for Probe {
         let upload = ctx.render(
             FileUpload::make("probe_file")
                 .label("不超过 1 MB 的文件")
-                .max_size(1_000_000)
+                .max_size_bytes(1_000_000)
                 .unverified_tokens(),
         );
         (upload, view! { <p>{summary}</p> })
     }
 }
 ```
+
+### 读取上传上下文
+
+同一个处理器服务多个上传控件时，可以在 `FileUpload` 或 `ImageUpload` 上用 `upload_context(key, value)` 登记用途、站点等字符串。服务端渲染可见且可交互的控件时，按上传目标保存这些值。处理器从最近一次页面渲染中取值。需要可信的站点标识时，应从服务端已授权的记录取值，避免直接使用表单里可修改的字段。
+
+以下处理器只接受已知站点的横幅。`save_authorized_banner` 由应用实现，负责检查 `request.viewer` 是否能修改目标记录、校验文件、写入存储并返回 `LiveResult<UploadedFile>`。通过 `LivecellPlugin::with_upload_handler` 注册处理器，直接使用运行时则调用 `LivecellRuntime::set_upload_handler`。
+
+<!-- 不编译：控件放在表单 Schema 内，保存函数由宿主按存储与权限规则实现。 -->
+```rust,ignore
+use kxed_livecell::{current_upload_ctx, LiveError, UploadHandler};
+use kxed_livecell::sdui::ImageUpload;
+
+let banner = ImageUpload::make("banner_image").upload_context("site_id", "42");
+let handler = UploadHandler::new_with_ctx(|request, context| async move {
+    let site = context.metadata.get("site_id")
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| LiveError::forbidden("缺少站点信息"))?;
+    debug_assert_eq!(current_upload_ctx().as_ref(), Some(&context));
+    save_authorized_banner(request, site, context.record_id.as_deref()).await
+});
+```
+
+`new_with_ctx` 的第二个参数是 `UploadCtx`。已有的 `UploadHandler::new` 或处理器调用的异步函数也可以在处理期间用 `current_upload_ctx()` 读取同一份上下文。它的作用域限于正在执行的处理器任务，离开作用域返回 `None`。如果另起任务，需要显式传入所需值。
+
+| 处理器所在节点可以读到什么 | 上下文内容 |
+| --- | --- |
+| 本机能找到页面 | `path` 为页面路径。`metadata` 只含该上传目标登记的键值，没有登记时为空 |
+| Fly 创建页 | `resource` 为资源路由键，尚无 `record_id` |
+| Fly 编辑页 | `resource` 为资源路由键，已加载记录的 ID 以字符串放在 `record_id` 中。普通组件未登记这些信息时两项均可为 `None` |
+| 本机找不到页面，例如页面由另一节点持有 | 默认上传流程传入 `UploadCtx::default()`。`path` 为空字符串，`resource` 和 `record_id` 为 `None`，`metadata` 为空。处理期间仍可能读到 `Some(UploadCtx::default())` |
+
+跨节点转发时，持有页面的节点负责授权和提交复核，[接入节点执行处理器](../../plugins/src/livecell/http/upload/handler.rs)。仅凭上传凭据有效，不能推断本机有页面上下文。若业务必须知道所属站点或记录，缺失时应停止保存，或通过可信的服务端数据重新确定归属并授权。自建转发适配器可通过 `upload_via_handler_with_context` 显式传入上下文，仍需完成授权和提交复核。
+
+可对照[控件登记](../src/sdui/fields/file_upload/render.rs)、[运行时查找与转发](../src/runtime/upload/mod.rs)、[处理器作用域](../src/upload.rs)和[上传上下文测试](../src/runtime/tests/upload.rs)。测试里的横幅编辑页能读到路径 `/admin/banners/99/edit`、资源 `banners`、记录 `99` 和站点 `42`。
 
 ### 站内导航授权
 
@@ -429,11 +467,18 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 
 ## 6. Render 和 morph
 
-事件交互支持 `.live()` 字段绑定（见 [SDUI 字段事件](SDUI.md#字段事件)）、`.on(DomEvent, EventAction)` 原生事件绑定与非 live 字段随表单提交，响应返回后按稳定 DOM key 执行增量 morph。
+要同步字段值，用 [SDUI 字段事件](SDUI-FORMS.md#字段事件)中的 `.live()` 或 `.live_with(...)`。要触发独立动作，在元素上设置 `data-livecell-on-<事件>`。响应返回后，浏览器按稳定的 DOM key 增量更新页面。
+
+下面的输入框只在按下回车时调用 `search`，并把当前值追加到参数列表。服务端仍要校验参数和权限。
+
+```html
+<input type="search"
+       data-livecell-on-keydown='{"method":"search","params":[],"metadata":{},"key":"Enter","value":true,"prevent":true}'>
+```
 
 | 机制 | 行为规则 |
 | --- | --- |
-| `.on(DomEvent, EventAction)` | 支持 9 种原生事件。可附带 `arguments`/`metadata`、追加当前值的 `value()`、按键过滤 `key("Enter")`、`self_only()` 与 `prevent_default()` |
+| 原生事件绑定 | 支持 `click`、`submit`、`input`、`change`、`focus`、`blur`、`keydown`、`keyup` 和 `dblclick`。属性中的 JSON 必须包含非空 `method`、数组 `params` 和对象 `metadata`。`self` 仅允许元素自身触发，`prevent` 阻止默认行为 |
 | 非 live 字段随动作提交 | 带 `data-livecell-bind="field:<路径>"`。动作触发时收集改过的控件值排在批次最前，单批 <= `128` 项且 <= `48 KiB`，超限前端弹 `lc-livecell-limit` |
 | Page Root 与 Region | `<main data-livecell-page>` 为不变根。内部 `id="lc-{page}"` 为 page region（换页换 id 重置 Alpine 态）。局部区带 `id="lc-{token}"` 与 `data-livecell-id` |
 | `EventCtx` 渲染控制 | 默认整页重绘。`morph(target, html)` 追加局部更新。`patch(target, html)` 仅做局部更新并关闭整页重绘。`skip_render()` 跳过页面重绘。`render_page()` 重新开启整页重绘 |
@@ -539,17 +584,40 @@ fn append_message(ctx: &mut EventCtx<'_>, id: u64, body: &str) {
 
 - **状态边界** 追加片段仅存在于浏览器 DOM 中，不写入组件状态或恢复快照。handler 结束前若未调用 `skip_render()` 或局部 `patch`，默认整页重绘会用组件最终状态覆盖目标区域。
 
+### 渲染钩子
+
+在固定位置增加内容时，用 `hooks::RenderHookRegistration` 指定插槽，`HookScope` 限定页面。`ShellHook` 面向页面外壳，`ResourceHook` 面向资源页。需要替换整页时，再用资源或账户页面覆写接口。
+
+例如只在登录表单下显示一条说明。启用 `livecell-fly` 后，把下面函数返回的账户插件交给应用注册。
+
+<!-- 不编译：应用组装时传入已配置的账户插件 -->
+```rust,ignore
+use kxed::plugins::livecell::{
+    hooks::HookScope, AccountHook, AccountPageKind, FlyAccountPlugin,
+};
+
+fn with_login_hint(plugin: FlyAccountPlugin) -> FlyAccountPlugin {
+    plugin.with_render_hook(
+        AccountHook::FormAfter,
+        HookScope::AccountPage(AccountPageKind::Login),
+        |_ctx| async { Some("请使用工作邮箱登录。") },
+    )
+}
+```
+
+打开登录页应能在表单后看到说明，切换到其他账户页面后说明消失。异步回调接收 `AccountPageCtx`，返回 `None` 时不插入内容。多个回调按权重、注册顺序依次渲染。同步回调用 `with_sync_render_hook`，要指定异步回调权重用 `with_render_hook_weighted`。
+
 ### 整页开发期检查
 
-按[后台页面规范](FLY-DESIGN.md#整页验收清单)检查以下问题。
+开发时打开页面，按[后台页面规范](FLY-DESIGN.md#整页验收清单)逐项核对渲染结果。
 
-| 规则名 | 触发条件 | 修复方式 |
+| 检查项 | 页面表现 | 修复方式 |
 | --- | --- | --- |
-| `NestedCard` | 显式 `card` 容器嵌套在 `card`、`filled` 或顶层 `auto` 容器内 | 内层改用 `Surface::Plain` / `Surface::Filled`，或移除外层多余卡片 |
-| `MultipleH1` | 页面主体（不含弹窗、抽屉与 `<template>`）出现多个 `h1` | 页面主标题保留唯一 `h1`，区块标题改用 `h2` |
-| `HeadingSkip` | 同一作用域内标题层级跳跃（如 `h1` 后直接接 `h3`） | 补齐中间层级或按顺序逐级递增 |
-| `UnlabeledControl` | 按钮/链接无可见文本或 `aria-label`/`title`，或输入控件未关联 `label` | 为纯图标按钮补充 `aria-label` 与 tooltip，为输入框绑定 `<label>` |
-| `EmptyTableWithoutState` | `kxed-table` 表体既无数据行也无 `kxed-empty` 空态节点 | 为 `Table` 配置空态说明文案或空态引导按钮 |
+| 卡片嵌套 | 显式 `card` 容器嵌套在 `card`、`filled` 或顶层 `auto` 容器内 | 内层改用 `Surface::Plain` / `Surface::Filled`，或移除外层多余卡片 |
+| 多个主标题 | 页面主体（不含弹窗、抽屉与 `<template>`）出现多个 `h1` | 页面主标题保留唯一 `h1`，区块标题改用 `h2` |
+| 标题跳级 | 同一作用域内标题层级跳跃（如 `h1` 后直接接 `h3`） | 补齐中间层级或按顺序逐级递增 |
+| 控件缺少名称 | 按钮/链接无可见文本或 `aria-label`/`title`，或输入控件未关联 `label` | 为纯图标按钮补充 `aria-label` 与 tooltip，为输入框绑定 `<label>` |
+| 表格缺少空态 | `kxed-table` 表体既无数据行也无 `kxed-empty` 空态节点 | 为 `Table` 配置空态说明文案或空态引导按钮 |
 
 ## 7. 页面和状态生命周期
 
@@ -925,9 +993,47 @@ flowchart LR
 - **上传与多租户隔离** 客户端申报的文件名、大小、MIME 与字段内 token 均不可信，服务端按前 8 KiB 字节嗅探真实类型并校验绑定租户的签名 token。框架负责路径级租户拦截，行级数据隔离由业务 service 强制过滤（见 [Fly 租户合同](FLY.md#租户与页面恢复)）。
 - **幂等重试与错误脱敏** 超时补偿重放必须复用原 `event_id`。客户端仅对明确未执行业务的 429、带 `Retry-After` 的 503 与 WS `busy` 做有界退避重试，其余 5xx/408 直接报错不重发。所有对外错误响应严禁泄露密钥、CSRF、session ID 或内部堆栈。
 
+### 批量检查与过滤候选项
+
+为菜单、内存目录或一组缓存记录选择可见项时，用本次请求的 `Viewer`。它带上当前主体和授权上下文。数据库列表要先在查询里限定租户与行权限，再计数、分页和导出。仅过滤已取出的一页会产生空页和错误的总数。
+
+| 需要什么 | `Viewer` 方法 |
+| --- | --- |
+| 每一项的判断结果 | `authorize_batch(action, resource_type, resources)` 返回与输入顺序一致的 `Vec<bool>` |
+| 策略列名和属性名不同 | `authorize_batch_with_mappings(action, resource_type, column_mappings, resources)` 显式传入 `Vec<ColumnMapping>` |
+| 从普通数据中选出可见项 | `filter_items(action, resource_type, items, to_resource)` 用闭包构造 `BatchResource`，按原顺序返回允许的项 |
+| 已实现 `AccessResource` 的类型 | `filter_resources(action, items)` 接收实现 `ActionSet` 的动作，返回拥有所有权的子集。`filter_resource_refs(action, &items)` 返回借用的子集 |
+
+以下例子直接依赖 `kxed-core` 与 `kxed-livecell`。策略按 `region` 判断，映射时必须提供该属性。
+
+<!-- 不编译：独立参考页未注册到 rustdoc，筛选行为由 live/viewer/tests.rs 中的 viewer_batch_filters_memory_catalog_items 覆盖 -->
+```rust,ignore
+use kxed_core::auth::{AuthzError, BatchResource, EntityUid};
+use kxed_livecell::Viewer;
+use std::collections::BTreeMap;
+
+async fn visible_sites<'a>(
+    viewer: &Viewer,
+    sites: Vec<(&'a str, &'a str)>,
+) -> Result<Vec<(&'a str, &'a str)>, AuthzError> {
+    viewer
+        .filter_items(r#"Site::Action::"View""#, "Site", sites, |(id, region)| {
+            let uid = EntityUid::new("Site", *id)?;
+            Ok(BatchResource::new(uid, BTreeMap::new()).with_attr("region", *region))
+        })
+        .await
+}
+```
+
+[目录过滤测试](../src/live/viewer/tests.rs)只允许 `apac`，输入依次为 `s1/apac`、`s2/eu`、`s3/apac`，应只返回 `s1` 和 `s3`。映射或授权失败时向上返回错误，不能把原清单当成可见结果。执行用户选中的动作时还需重新授权。
+
+空输入有两种行为。`filter_items`、`filter_resources` 和 `filter_resource_refs` 直接返回空列表。两个 `authorize_batch` 方法先检查身份和授权器，即使没有候选项，匿名访问仍返回 `AuthzError::Unauthenticated`，已登录但没装配授权器时返回 `AuthzError::AuthorizerNotRegistered`。
+
 ## 10. 通知和 realtime
 
 当前页提示用 `EventCtx::notify`。通知同一用户的所有在线会话用[用户通知](#事件之外通知用户)。后台数据变化用主题订阅或流。
+
+同一主题的订阅者可能看见不同的记录。遇到这种情况，用 `publish` 发送变更标识，在 `info` 中按页面当前身份重新取数和渲染。`realtime` 会把同一份视图送给所有订阅页面，只适合共享内容。
 
 | 推送方法 | 载荷与渲染方式 |
 | --- | --- |

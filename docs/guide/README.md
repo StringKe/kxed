@@ -1,6 +1,6 @@
 # kxed 教程
 
-每篇都是独立工程。准备 Rust 1.98.1 或更新的稳定版，以及 `curl`。想直接运行已有项目，见[示例](../../examples/README.md)。
+每篇都从独立工程开始，前一篇的文件不必复制过来。准备 Rust 1.98.1 和 `curl`，个别章节还需要 `jq` 或其他工具。已有检出目录可以直接运行[示例工程](../../examples/README.md)。
 
 ## 快速上手
 
@@ -9,7 +9,15 @@
 
 ## 怎么读
 
-按文中的相对路径创建文件。进入工程目录运行 `cargo run`，保留服务终端，另开终端执行「验证」中的命令。切换项目之前按 `Ctrl-C` 停止服务，释放端口。
+**按已发布版本学习**。在仓库外按相对路径创建文件，用已安装版本对应标签的教程。保留服务终端，另开终端执行「验证」中的命令。切换项目前按 `Ctrl-C` 停止服务，释放端口。
+
+**验证当前源码**。主分支可能已加入[未发布接口](../../CHANGELOG.md#unreleased)。仓库根目录执行下面的命令，替换为所需篇目。首次运行前应已按仓库锁文件取得依赖，可以运行 `cargo fetch --locked`。
+
+```bash
+cargo xtask guide-check --only docs/guide/02-procedures.md
+```
+
+命令在 `target/guide-check/` 重建独立工程，替换为仓库里的 `kxed`，继承根清单补丁并分配空闲端口。它会执行标记过的命令和测试，核对输出。手工运行生成的项目时，用文中的原端口。
 
 ## 按任务找教程
 
@@ -26,5 +34,8 @@
 | 处理订单、余额及统计 | [状态机](26-state-machine.md)、[复式账本](27-ledger.md)、[Raft 共识](28-consensus.md)、[增量预聚合](30-rollups.md) |
 | 检查接口是否变动 | [JSON 快照测试](29-snapshot-tests.md) |
 | 构建页面 | [多语言、模板与缓存](21-i18n-templates.md)、[Vite 与 SPA 托管](31-frontend-vite.md)、[Fly 后台](../../crates/livecell/docs/FLY-GUIDE.md) |
+| 把内部接口与主端口隔开 | [独立 JSON-RPC 监听](32-jsonrpc-listener.md) |
+| 验证超时后实际保存的数据 | [事务回滚](33-transaction-timeout.md) |
+| 从 Fly 提交数据中提取可写字段 | [表单与记录](34-fly-records.md) |
 
 遇到错误先查[常见问题](troubleshooting.md)。查配置键、接口规则或部署方式，返回[文档首页](../README.md)。

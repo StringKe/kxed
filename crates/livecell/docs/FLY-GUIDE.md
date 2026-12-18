@@ -490,8 +490,11 @@ Back to Articles
 在浏览器打开 `http://127.0.0.1:8080/`。
 
 1. 核对 `All articles` 为 3、`Published` 为 1。点 `Refresh` 更新计数。
-2. 打开 `Articles` 搜索和排序，刷新后应保留条件。
-3. 点 `New Article`，标题少于 3 个字符时应提示错误。修正并保存，打开记录编辑，删除时应出现确认框。
+2. 打开 `Articles`，搜索 `Ship the admin panel`。只应剩下匹配的文章。清空搜索，点标题列切换排序。刷新和打开详情再返回时，检查列表是否保留条件。
+3. 点 `New Article`，先填两字标题，提交后应在标题旁看到错误。改成合法标题并补全表单后保存，用新标题搜索并打开记录。
+4. 在编辑页打开「更多」，选择删除。先取消确认，核对文章还在。再次删除并确认，回到列表搜索同一标题，应看不到这篇文章。
+
+切到窄屏再看列表，行操作会随卡片布局折叠。需要把状态列改成可操作的开关或下拉框时，按[列动作与权限](FLY.md#列表动作列自动桥接与折叠布局)把控件绑定到已经授权的动作。
 
 ### 把界面切换成中文或多语言
 
@@ -533,13 +536,15 @@ Panel::new("newsroom", "/", access)
 
 表单外的接口也可以调用 `Validator`。写入时遇到唯一键冲突，用 `ResourceError::conflict(msg).on_field(name)` 将错误显示在对应字段。
 
-```rust
+<!-- 不编译：在资源方法中使用表单定义、待校验数据与当前用户 -->
+```rust,ignore
 ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?;
 ```
 
 请求已确定语言时，调用本地化版本。
 
-```rust
+<!-- 不编译：同一资源方法中的本地化校验，language 由应用提供 -->
+```rust,ignore
 ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, viewer, &language)?;
 ```
 
@@ -551,18 +556,47 @@ ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, v
 
 ### 服务端事件驱动页面自动刷新
 
-要在发货后自动刷新订单页，在 `mount` 中调用 `ctx.subscribe(format!("orders:{tenant}"))`。后端事件处理函数向同一[主题](LIVECELL.md#topic-订阅)发布通知。
+要在发货后自动刷新订单页，自定义 `LiveComponent` 需在 `mount` 中订阅当前租户的[主题](LIVECELL.md#topic-订阅)，并在 `info` 中重新查订单。[默认的 `info`](../src/live/component.rs) 会调用 `skip_render()`。只发布消息，Fly 的内置 `ListPage` 不会自动刷新。
 
-```rust
+下面的 `self.orders.list(viewer)` 由应用实现，异步返回 `LiveResult<Vec<Order>>`。每次查询都要校验当前用户的权限，只返回该租户下可见的订单。页面从组件的 `rows` 字段渲染列表。
+
+<!-- 不编译：自定义订单组件的两个方法，订单服务和 rows 字段由应用提供 -->
+```rust,ignore
+async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+    let tenant = ctx.viewer().tenant()
+        .ok_or_else(|| LiveError::forbidden("orders require a tenant"))?;
+    self.rows = self.orders.list(ctx.viewer()).await?;
+    ctx.subscribe(format!("orders:{tenant}"));
+    Ok(())
+}
+
+async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
+    let tenant = ctx.viewer().tenant()
+        .ok_or_else(|| LiveError::forbidden("orders require a tenant"))?;
+    if !message.is("order.shipped") || message.topic != format!("orders:{tenant}") {
+        ctx.skip_render();
+        return Ok(());
+    }
+    self.rows = self.orders.list(ctx.viewer()).await?;
+    Ok(())
+}
+```
+
+发货成功后，后端事件处理函数向同一主题发通知。页面只需要知道订单有变化，消息正文可以留空。
+
+<!-- 不编译：OrderShipped 是应用定义的发货事件，tenant 是订单所属租户 -->
+```rust,ignore
 #[on(OrderShipped)]
 async fn refresh_orders(ctx: &AppCtx, event: OrderShipped) -> Result<(), AppErr> {
     let topic = format!("orders:{}", event.tenant);
-    if let Err(error) = ctx.livecell()?.publish(&topic, "order.shipped", &event).await {
+    if let Err(error) = ctx.livecell()?.publish(&topic, "order.shipped", ()).await {
         kxed::tracing::warn!(%error, %topic, "order pages were not refreshed");
     }
     Ok(())
 }
 ```
+
+用两个租户分别打开订单页。给其中一个租户发货，只有对应的页面应更新。发布失败时检查日志，手动刷新可重新查询订单。
 
 ## 7. 登录、账户与租户
 
@@ -1092,8 +1126,14 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 
 - 单域反代省略 `cookie_domain`。仅在可信子域间共享 Cookie。`next` 只接受站内路径或 `allowed_redirect_hosts` 允许的 HTTP、HTTPS 地址，非法值返回 400。
 - 白名单可写精确主机、IPv6 或 `*.example.com`。仅 `KXED_ENV=local` 允许 CIDR 和 `private`（localhost、回环、RFC 1918 与 `100.64.0.0/10`），其他环境预检和启动都会拒绝。
-- 多入口可用 `{scheme}://{host}:18000/account/login`。子站按当前请求展开 `login_url`，跳转和 CSP 的 `form-action` 共用校验结果。未获允许的 Host 不会加入 CSP。`mesh.iam.admin_url` 与侧栏切换器也支持按当前主机展开。
+- 多入口可用 `{scheme}://{host}:18000/account/login`。子站按当前请求展开 `login_url`，跳转和 CSP 的 `form-action` 共用校验结果。未获允许的 Host 不会加入 CSP。
 - 仅限当前主机的 Cookie 无法跨域。若 `next` 指向其他主机，总台用当前主机替换目标主机，保留端口和路径。再次校验失败时记录 `WARN` 并回到总台默认页。
+
+#### 在侧栏显示其他应用
+
+`login_url` 指向登录页。若使用授权同步，通过 `AuthPlugin::with_sync_manifest` 提交的 `AppAuthzManifest.admin_url` 可登记应用后台地址。要在侧栏展示入口，还需要向 `FlyAccounts` 提供应用清单。
+
+启用 `mesh` 时，由总台将入口组装成 `SwitcherAppEntry`，用 `FlySwitcherHub::publish_entries` 发布，子站用 `FlySwitcherSpoke` 同步。生产环境填完整 HTTPS 地址。按[切换器与工作台](FLY.md#侧栏多应用切换器)核对清单、应用权限和面板权限。
 
 #### 区分租户成员角色与应用岗位
 
@@ -1118,8 +1158,9 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 
 ### 侧栏多应用切换器与运维管理页
 
-用 `Panel::with_apps` 添加应用切换菜单。设置、功能开关和审计页按各自权限注册。
+用 `Panel::with_apps` 添加应用切换菜单。下例还注册设置、功能开关和审计页。设置和功能开关需要在主包的 `livecell-fly` 特性之外启用 `settings` 并注册 `SettingsPlugin`。可对照[运维面板入口](../../../examples/fly-tenant/src/ops.rs)取得 `AppCtx`、账户和运行时。
 
+<!-- 不编译：应用需声明 Billing 设置组，并在插件启动时提供 app、accounts 和 runtime -->
 ```rust,ignore
 use kxed::plugins::livecell::fly::ops::AuditLogResource;
 use kxed::plugins::livecell::fly::{AppLink, Panel};
@@ -1180,6 +1221,8 @@ policy = "forwarded_headers"
 | 本地 `http://127.0.0.1` 登录成功后又跳回登录页 | Session Cookie 默认开启 `Secure` 仅在 HTTPS 下发送 | 在本地开发环境配置 `config/environments/local/session.toml` 设 `cookie.secure = false` |
 | 接入 `FlyAccountPlugin::seaorm` 后启动报插件冲突 | 同时手动注册了 `SessionPlugin` 或默认 guard 的 `AuthPlugin` | 删掉重复的 `SessionPlugin` 与 `AuthPlugin`（`FlyAccountPlugin::seaorm` 已自动配齐两者） |
 | 创建用户后访问 `/t/acme/articles` 显示无权限 | 仅执行了 `fly user create`，尚未将该账号加入 `acme` 租户 | 运行 `cargo run -- fly member add acme <user> --role admin` 绑定租户角色 |
+| 子站已登录，侧栏仍看不到应用切换器 | 当前用户可见的入口少于两个，或子站没收到清单 | 先核对总台 `snapshot()` 和子站 `pull_once` 的结果，再检查用户对各 `app:<slug>` 的访问权限 |
+| 已经打开的记录被收回权限，操作被拒后仍显示旧内容 | 面板仍允许访问，内页动作单独被拒 | 在需要清空内容的资源注册后调用 `.clear_on_forbidden_event()`，按[失权场景](FLY.md#授权复核与超时收紧)复测 |
 | 自定义 CSS 换了 `--kxed-primary` 但输入框焦点框还是蓝色 | 焦点环 `--kxed-ring` 在根节点已完成求值 | 在 `.kxed-fly` 规则块内一并声明 `--kxed-ring: var(--kxed-primary);` |
 
 ## 下一步

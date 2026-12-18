@@ -34,6 +34,9 @@ pub(crate) struct PageConfig {
 }
 
 fn check_page(config: &PageConfig) -> Result<(), String> {
+    if config.title.trim().is_empty() {
+        return Err("title must not be blank".to_owned());
+    }
     if (1..=100).contains(&config.size) {
         Ok(())
     } else {
@@ -57,7 +60,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-用文件把每页条数设为 `50`，显示完整配置。
+在工程根目录创建 `config` 目录。文件名 `page.toml` 已经对应 `page` 段，直接写 `size`。用 `--all` 同时查看默认值和覆盖值。
 
 ```bash exec
 mkdir -p config
@@ -65,7 +68,7 @@ printf 'size = 50\n' > config/page.toml
 cargo run -- config show page --all
 ```
 
-`title` 沿用默认值，`size` 采用文件中的值。
+`title` 沿用默认值 `kxed`，如果只填空白字符，预检会拒绝。`size` 默认是 `20`，现在采用文件里的 `50`。
 
 ```text output
 KEY         VALUE
@@ -86,7 +89,34 @@ KEY        VALUE
 page.size  30
 ```
 
-将 `KXED__PAGE__SIZE` 设为 `500` 再执行 `cargo run -- config check`。该值超过上限，预检应失败并指出键名。
+再指定配置目录与基础环境文件。环境文件里的 `40` 应覆盖 TOML 中的 `50`。这两项参数也适用于启动服务。
+
+```bash exec
+printf 'KXED__PAGE__SIZE=40\n' > page.env
+cargo run -- --config-dir ./config --env-file ./page.env config show page
+```
+
+```text output
+KEY        VALUE
+page.size  40
+```
+
+最后故意把每页条数设为 `500`。`check_page` 会拒绝超出 `1..=100` 的值，`config check` 以配置错误码 `78` 退出。第二次命令省略临时变量和 `--env-file`，应重新读到文件中的 `50` 并通过预检。
+
+```bash exec
+code=0
+KXED__PAGE__SIZE=500 cargo run -- config check >/dev/null || code=$?
+echo "$code"
+cargo run -- config check >/dev/null && cargo run -- config show page
+```
+
+```text output
+78
+KEY        VALUE
+page.size  50
+```
+
+如果两次都失败，去掉输出重定向，检查 `config section page` 后的错误说明。若在终端里用 `export` 设置过 `KXED__PAGE__SIZE`，先用 `unset KXED__PAGE__SIZE` 清除该覆盖再试。
 
 ## 配置来源与覆盖顺序
 

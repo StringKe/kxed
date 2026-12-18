@@ -1,17 +1,35 @@
 # 浏览器依赖
 
-升级时保留上游压缩文件、换行和版权声明，随包附上许可证。同步修改下列版本与校验值。升级 Alpine 时也要更新 [ALPINE_VERSION](../../src/page/mod.rs)。
+Livecell 将下表中的脚本随应用分发，页面从同源资源路径加载。表中链接用于核对上游版本。应用运行时无需从这些网址下载脚本。
+
+[默认资源](../../src/asset/mod.rs)先执行主题脚本，再加载运行时和声明为 `before_alpine` 的扩展，最后初始化 Alpine。页面差异更新由 [View Patcher](../../browser/dom/view-patcher.ts) 处理。自定义脚本的插入位置见[文档渲染](../../src/page/document.rs)。
 
 | 依赖 | 固定来源 | 加载方式 |
 | --- | --- | --- |
 | Alpine.js 3.17.5 | [CSP 构建](https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.5/dist/cdn.min.js) | 依次加载 Livecell 运行时、`before_alpine` 脚本和 Alpine。表达式遵循 [CSP 子集](../../docs/LIVECELL.md#alpine-csp-子集) |
-| Trix 2.1.19 | [dist](https://cdn.jsdelivr.net/npm/trix@2.1.19/dist/) | 用于富文本编辑，内含 DOMPurify |
-| Prism 1.30.0 | [npm 包](https://cdn.jsdelivr.net/npm/prismjs@1.30.0/) | 先加载 `prism.min.js`（内含 markup、CSS、clike 和 JavaScript），再加载其他语言 |
-| Apache ECharts 6.1.0 | [dist](https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/) | 仅图表页经 `/_livecell/assets/` 同源加载 |
+| Trix 2.1.19 | [UMD 构建](https://cdn.jsdelivr.net/npm/trix@2.1.19/dist/trix.umd.min.js) | [富文本编辑器](../../src/sdui/fields/rich_text/mod.rs)按需加载，内含 DOMPurify |
+| Prism 1.30.0 | [npm 包](https://cdn.jsdelivr.net/npm/prismjs@1.30.0/) | [代码编辑器](../../src/sdui/fields/code_editor/mod.rs)先加载 `prism.min.js`（内含 markup、CSS、clike 和 JavaScript），再按[语言映射](../../src/sdui/fields/code_editor/syntax.rs)加载扩展语法 |
+| Apache ECharts 6.1.0 | [压缩构建](https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js) | [图表渲染器](../../src/sdui/widgets/chart/render.rs)按需加载 ECharts、驱动和图表样式 |
+| Floating UI DOM 1.8.0 | [依赖清单](../../package.json)与[锁文件](../../package-lock.json) | [浮层定位](../../browser/extensions/floating.ts)通过构建工具打入组件脚本，无独立压缩文件 |
 
 ## 文件校验
 
-在本目录执行 `shasum -a 256 *.min.js`。表中按仓库文件原始字节计算，包含 Prism 语言文件末尾的换行。
+在本目录执行 `shasum -a 256 *.min.js` 查看摘要。要自动核对缺失文件、新增文件和字节变化，可直接运行下列命令。它按原始字节计算，包含 Prism 语言文件末尾的换行。
+
+```bash
+python3 - <<'PY'
+import hashlib, pathlib, re
+
+text = pathlib.Path("README.md").read_text(encoding="utf-8")
+expected = dict(re.findall(r"^\| `([^`]+\.min\.js)` \| `([0-9a-f]{64})` \|$", text, re.M))
+actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+          for p in pathlib.Path(".").glob("*.min.js")}
+changed = sorted(k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k))
+if not expected or changed:
+    raise SystemExit(f"校验失败，请检查文件和摘要表 {changed}")
+print(f"已核对 {len(expected)} 个脚本")
+PY
+```
 
 | 文件 | SHA-256 |
 | --- | --- |
@@ -26,6 +44,12 @@
 | `prism-yaml.min.js` | `cb2defba30e9305e8b27fb2315f4b41a82380cd8a4e53db48c7ac9ba2f02b7ee` |
 | `prism.min.js` | `ed5ea2ce218febaea989b0734596bf218694488a4e92b6f107c6536d5675e04b` |
 | `trix.umd.min.js` | `5dcaa7c434ae9f3cf1a53651ea74bfad10cd6423c72cb86a8694969aaff67e51` |
+
+## 升级后检查
+
+1. 保留上游压缩文件、换行、版权声明和许可证。对照来源与发行包核实差异后，再更新版本和 SHA-256。升级 Alpine 时还要同步 [ALPINE_VERSION](../../src/page/mod.rs)。
+2. 升级 Prism 时用[代码编辑器测试](../../src/sdui/fields/code_editor/tests.rs)核对核心脚本先于语言文件。升级 ECharts 时用[图表测试](../../src/sdui/widgets/tests/chart.rs)确认普通统计卡没有多加载图表资源。
+3. 升级 Floating UI 时同步更新依赖、锁文件和许可证。在 `crates/livecell` 执行 `npm ci` 和 `npm run build`，按照[构建入口](../../vite.config.ts)核对输出，并复查[浮层定位测试](../../browser/tests/floating-fly.test.mjs)。
 
 ## 许可证
 

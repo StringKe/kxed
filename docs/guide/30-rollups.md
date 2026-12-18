@@ -1,6 +1,6 @@
 # 增量预聚合（Rollups）
 
-在 SQLite 中按 5 分钟汇总事件，手动推进水位线，读取两次结账的汇总结果。
+把两条结账事件写入 SQLite，手动推进一次水位线，按日期和分组汇总。再运行一轮，检查原始事件没有被重复累计。
 
 ## 创建工程与强类型汇总表
 
@@ -17,20 +17,20 @@ rust-version = "1.98.1"
 kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "rollups"] }
 ```
 
-配置本地 SQLite 文件供常驻服务与运维命令共享，并关闭后台自动刻度以便手动观察每轮推进。新建 `config/database.toml`：
+新建 `config/database.toml`。服务和运维命令是两个进程，请从同一项目目录运行，让它们打开同一个 SQLite 文件。
 
 ```toml
 url = "sqlite://rollups.sqlite?mode=rwc"
 ```
 
-新建 `config/rollups.toml`。
+新建 `config/rollups.toml`。关闭自动调度，手动运行时仍按 5 分钟计算水位线。
 
 ```toml
 tick_interval = "5m"
 scheduler_enabled = false
 ```
 
-定义原始事件表 `raw_events`、汇总表 `event_rollups`、强类型键/切片/指标派生结构与 `EventRollupSpec` 规范，新建 `src/rollup.rs`：
+新建 `src/rollup.rs`。原始表 `raw_events` 每个事件占一行。汇总表 `event_rollups` 的主键是日期和分组，同一天的两笔 `checkout` 只占一行。5 分钟决定何时发布新数据，汇总粒度仍然是天。
 
 ```rust
 use kxed::plugins::rollups::{
@@ -248,7 +248,7 @@ impl MigrationTrait for CreateEventTables {
 
 ## 编写事件写入与水位线报表接口
 
-在入口中同时注册 `SeaOrmPlugin`（挂载账本与业务表迁移）和 `RollupsPlugin`（登记 `EventRollupSpec`），并提供写入事件与读取水位线报表两个接口。新建 `src/main.rs`：
+新建 `src/main.rs`，注册数据库迁移和 `EventRollupSpec`。写入接口将原始事件和待重算标记放在同一事务中，提交成功后才返回 `recorded`。此时还没有更新报表。
 
 ```rust
 mod rollup;
@@ -322,11 +322,13 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-示例把事件时间设在 10 分钟前，确保时间窗口已结束。报表只读已发布的区间。
+示例把事件时间设在 10 分钟前，以便第一轮就能纳入统计。默认情况下，[执行器](../../crates/plugins/src/rollups/engine/round.rs)先从数据库时间减去 15 秒，再向下取整到 5 分钟边界。`recompute` 只统计 `updated_at` 早于该边界的记录，刚好等于边界的记录要等下一轮。
+
+`published` 表示是否已有全局水位线。`remember` 按报表名、参数和水位线缓存结果，未发布时仍会执行查询。示例直接读取汇总表的所有行。需要按日期限制结果时，调用方要把截止时间写入查询条件。
 
 ## 验证
 
-启动服务，等待数据库迁移完成。
+以下输出以空库为前提。若目录里已有上次练习的 `rollups.sqlite`，可改用一个新文件并保留原库。启动服务，等迁移完成。
 
 ```bash run
 cargo run
@@ -353,12 +355,30 @@ event_rollups 1
 published=true checkout events=2 amount=200
 ```
 
+先看最后一行，核对两笔金额 `120 + 80 = 200`。然后对照中间三行判断这次计算做了什么。
+
+| 输出 | 含义 |
+| --- | --- |
+| `written_rows 1` | 写入了一行汇总数据，原始表仍然有两条事件 |
+| `recomputed_slices 1` | 两笔事件落在同一 UTC 日期和分组，去重后只需重算一个切片 |
+| `event_rollups 1` | `rollups status` 的前两列是汇总名称和代码版本。这里的 `1` 来自 `EventRollupSpec::VERSION` |
+
+要确认实际发布时间，单独执行 `cargo run -- rollups status`，保留 [`published_at` 列](../../crates/plugins/src/rollups/commands/mod.rs)。如果两个请求按回拨后的时间分属两个 UTC 日期，报表会出现两行同名分组。排查时核对 `day`，示例输出省略了这个字段。
+
+## 核对重复计算
+
+保留数据库，停写后再次运行 `cargo run -- rollups run`，再查 `/report`。同一切片仍应是 `events=2 amount=200`。两次运行可能处在同一刻度，重算行数可以变化。
+
+`recompute` 会重新读取受影响切片的原始事件，从零开始求和。若看到 `events=4 amount=400`，先检查 `raw_events` 是否多了两条记录。示例的写入接口每次都会插入新行，重复发送 HTTP 请求和重跑汇总命令的效果不同。
+
+实际接入时，写入端应按业务事件编号去重，去掉 10 分钟的演示回拨，并按原始数据保留期设置 `rebuildable_from`。如果允许改期、改组或删除事件，还要在同一事务中[标记原切片](../../crates/plugins/docs/ROLLUPS.md)，以便重算旧分组。
+
 ## 常见排错
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
 | 服务启动报错提示账本表缺失 | `Migrator::migrations()` 未加入 `RollupStore::migrations(prefix)`，或未执行迁移 | 把 `RollupStore::migrations(DEFAULT_TABLE_PREFIX)` 合并进 `Migrator`，或先跑 `migrate up` |
-| `rollups run` 退出码 `69` 拒绝执行 | `database.url` 指向内存 SQLite（`sqlite::memory:`），命令进程与服务进程无法共享 | 在 `config/database.toml` 改为本地文件 SQLite 或共享 PostgreSQL / MySQL / TiDB |
-| 新写入事件在当轮 `rollups run` 未出现 | 事件 `updated_at` 晚于当前向下取整的 5 分钟水位线 | 等待下一刻度或确认源表游标列采用统一 UTC 时钟 |
+| 命令查不到服务写入的数据或表 | 使用了内存 SQLite，或两个进程的工作目录不同 | 比对两个进程读取的 `config/database.toml` 和实际数据库路径，使用同一文件 |
+| 新写入事件在本轮没有出现 | `updated_at` 尚未早于本轮水位线 | 对照 `published_at` 检查时间。示例关闭了自动调度，跨过下一刻度后需再次手动运行 |
 
 继续阅读 [增量预聚合插件参考](../../crates/plugins/docs/ROLLUPS.md)、[迁移](06-migrations.md)、[运维命令](04-commands.md)。

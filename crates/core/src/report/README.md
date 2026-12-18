@@ -2,6 +2,8 @@
 
 `App::report_errors` 接收脱敏的 `ErrorEvent`。HTTP 5xx、panic、后台任务失败和事件订阅错误会自动上报。
 
+需要改变返回给调用方的错误内容时，使用[错误响应格式化](../../../../docs/reference/ERRORS.md)。需要保留业务操作历史时，使用[审计记录](../../../../docs/reference/AUDIT.md#记录业务操作)。这里的上报会采样，过载时也可能丢弃事件。
+
 ## 快速上手
 
 示例忽略 `conflict`，其余错误按 20% 采样。
@@ -37,6 +39,8 @@ match client.get(url).json::<Rates>().await {
 
 ## 定位漏报
 
-- 先查忽略列表和采样率。回调由 `kxed-error-report` 线程串行执行，1024 条缓冲用完后丢弃新事件，计入 `kxed_error_report_drop_total`。
-- 回调自身发生 panic 时只记录限频日志，不再递归上报。
-- 事件省略错误正文、panic 文本和请求载荷。用 `request_id` 和 `location` 查日志。启用 `otel` 且存在活动 span 时还会附带 `trace_id`。
+1. 确认发生的是自动上报范围内的错误，或者业务已调用 `ctx.report`。例如业务返回 400 时，不能仅凭 HTTP 状态期待自动事件。
+2. 检查 `dont_report` 是否命中错误码，再查 `report_sample`。默认全部上报，`0.0` 全部跳过。超出 `0.0..=1.0` 或传入非有限值时，预检和启动都会失败。
+3. 在同一进程启动多个应用时，最后启动的应用会替换进程级上报设置。新应用没有注册回调时会清除上一份设置。测试上报逻辑时避免多个应用同时安装不同回调。
+4. `kxed-error-report` 线程依次调用已注册的回调。1024 条缓冲用完后丢弃新事件，计入 `kxed_error_report_drop_total`。回调自身 panic 会记录限频日志，其他回调仍可继续处理。耗时的网络发送可转交有界队列。
+5. 事件省略错误正文、panic 文本和请求载荷。用 `request_id` 和 `location` 查日志。启用 `otel` 且存在活动 span 时还会附带 `trace_id`。显式指定状态码的 `AppErr::new` 等错误可能没有源码位置。

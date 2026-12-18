@@ -14,11 +14,23 @@
 | 采集指标或处理告警 | [Prometheus 与 Grafana](observability/README.md) |
 | 更换版本、恢复数据 | [升级、备份与恢复](RECOVERY.md) |
 
-## 阅读顺序
+## 从部署到恢复
 
 1. 上线前配好[密钥](#密钥生成)、[运维端口](#运维端口)与[来源地址](#来源地址与限流)。多实例另查[扩容条件](../docs/how-to/SCALING.md)。
 2. 按环境手册启动。就绪探针返回 200 后，检查一个真实业务接口。确认外部无法访问运维端口，再放行流量。
 3. 替换版本前检查[是否允许混跑](RECOVERY.md#不能滚动的升级)，保存数据快照和旧版本摘要。
+
+## 角色与实际监听
+
+启动前先确认进程要接收哪些流量，再核对它要执行的工作。`server.role` 限制进程可承担的职责，`server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 再决定是否启用各项能力。
+
+| 角色 | 主业务入口 | 领取任务与调度 Cron |
+| --- | --- | --- |
+| `all`（默认） | 按公开入口开关 | 两项分别按开关 |
+| `web` | 按公开入口开关 | 两项均关闭 |
+| `worker` | 关闭 | 两项分别按开关 |
+
+Compose、Kubernetes 和 EC2 的 `split` 预设靠分项开关区分 `public` 和 `background`，保留默认角色。若插件明确要求 `worker` 角色，例如仅在 worker 上绑定的 JSON-RPC 监听，还要为对应进程设置 `server.role`。先检查[独立监听](../docs/guide/32-jsonrpc-listener.md)是否在目标进程生效。
 
 ## 运维端口
 
@@ -41,7 +53,7 @@ flowchart LR
 
 业务端口上的 `/healthz`、`/readyz`、`/metrics`、`/stat` 返回 404。入口代理只允许将 `/readyz` 转给管理端口供负载均衡器摘流。不要转发其他运维路径。
 
-关闭 `KXED__SERVER__PUBLIC__ENABLED` 的后台进程免于上述门禁，示例将 HTTP 绑在 `127.0.0.1:8080`。见[安全说明](../SECURITY.md#http-与-websocket-默认防线)。
+后台进程关闭公开入口、配置独立管理地址且没有从 systemd 继承 HTTP 监听时，会跳过主 HTTP 端口。即使配置里有 `127.0.0.1:8080`，也不应依赖该地址探测存活。没有独立管理地址时，主地址仍可承载探针。[排空命令](../docs/how-to/OPERATIONS.md#任务排空与恢复)需要独立管理端口。
 
 ## 来源地址与限流
 
@@ -85,6 +97,12 @@ flowchart LR
 - 单机执行 `./my-app install`，Linux 用户级服务加 `--user`。重装保留 `.prev`，恢复该文件后用 `service restart` 重启。`uninstall` 保留数据目录。
 - 没有系统服务管理器时用 `service run`。systemd 可用 `systemctl status` 看 `Ready`、`Draining`、`Stopping` 和心跳，另用 [HTTP 探活](ec2/kxed-liveness.sh) 检查 `healthz`。
 - 自动化发布用 `probe ready --wait` 等待就绪，下线先摘流再用 `drain --wait` 等待后台任务排空。
+
+### 发布前如何判断可以停机
+
+1. 入口进程先从负载均衡器摘流。执行后台工作的实例先确认有可接手的节点。
+2. 在待退实例执行 `./app drain --wait`，再用 `./app drain --status` 核对排空状态和在途数量。超时后仍可能处于排空状态。取消发布时按[恢复步骤](../docs/how-to/OPERATIONS.md#任务排空与恢复)重新开放领取。
+3. 发出停机信号后观察进程退出、剩余实例的就绪状态与任务接管。模板的 30 秒是外部终止宽限期。连接排空、插件停机及超时资源清理都在消耗这段时间，详见[生命周期](../docs/reference/SPEC.md#13-生命周期)。
 
 ## 执行运维命令
 

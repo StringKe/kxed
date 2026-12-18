@@ -7,6 +7,8 @@
 | 查询状态、取结果或取消 | [句柄和状态](#2-taskidhandle状态和结果) |
 | 设置超时，避免重复执行副作用 | [重试与幂等](#4-deadlineretry-和幂等) |
 | 定时运行、修改或取消计划 | [Cron](#5-trigger-和-cron-occurrence) |
+| 暂停一个计划，核对成功执行记录 | [暂停和恢复](#暂停和恢复计划) · [Cron 心跳](#按执行结果报告心跳) |
+| 滚动升级时停止领取新任务 | [管理端口预排空](#96-双-admission-gatedrain-和恢复) |
 | 共享队列、重放死信 | [持久化](STORAGE.md) · [队列与死信](#8-死信优先级与队列分组) |
 
 ## 1. 封闭类型和声明
@@ -58,6 +60,7 @@ MapReduce 在 `seal` 后把修改过的 `self` 存为检查点，供 `reduce` �
 ### 提交与计划注册
 
 - **一次性提交**：`ctx.submit(task)` 返回 `Submit<'_, T>`，首次 `.await` 时编码接纳并返回 `Result<TaskHandle<T>, TaskSubmitError>`；丢弃 `TaskHandle` 不取消任务，仅 `cancel().await` 或 `.cancellation(token)` 传播取消。
+- **批量提交**。用 `ctx.submit_all(tasks).await?` 一次提交同类型的任务，返回与输入同序的 `Vec<TaskHandle<T>>`。见[批量提交](#批量提交)。
 - **周期计划注册**：`schedule_cron(schedule, task)` 按内容注册复用，`declare_cron(name, schedule, task)` 按名字对账替换（见第 5 节），每次触发才生成独立 `TaskId`。
 
 `Submit<'_, T>` 链式选项均在准入时冻结（违规返回 `TaskSubmitError::InvalidOptions(TaskOptionsError)`）：
@@ -75,13 +78,23 @@ MapReduce 在 `seal` 后把修改过的 `self` 存为检查点，供 `reduce` �
 | `.within(&txn)` | 在调用方 SeaORM 写事务内原子接纳（须用 `db.begin_write()` 开启，第 4 节） |
 | `.then(next)` / `.catch(fallback)` | 持久任务链：`Succeeded` 触发下一环，任一环 `Failed`（含死信）触发 `fallback`（内存模式返回 `ChainNeedsStorage`；支持作为 Map/MapReduce 整批完成回调） |
 
+### 批量提交
+
+例如，应用已经声明按订单生成回执的 `SendReceipt` 任务，可用 `ctx.submit_all([SendReceipt { order: 7 }, SendReceipt { order: 8 }]).await?` 同时接纳两条任务。每条独立执行，返回顺序与执行顺序无关。
+
+- 一批最多 1000 条。空批返回空列表，超出上限整批返回 `TaskSubmitError::TooLarge`。拆成多批时每批独立提交。
+- 任务立即入队，保留声明里的优先级、唯一键与互斥键等选项。需要给每条指定 `.key(..)`、延迟时间或加入业务事务时，改用单条 `submit`。
+- 内置 SQL 和 Redis 后端[整批原子接纳](STORAGE.md#接纳与幂等)。显式内存模式逐条处理，中途失败时已入队的项继续执行。切勿直接重发整批非幂等任务。
+
+核对[内存模式及数量上限](../tests/task/integration/submit_all.rs)和[SQL 批量提交与唯一键](../tests/task/storage_sql/submit_all.rs)。
+
 ### 输入与结果上限
 
-单机与多实例共用统一的编码上限常量（经 `kxed::limits` 导出，预留 1KiB wire 帧头；更大载荷应存入对象存储或数据库，Task 仅传引用）：
+单机和多实例都按编码后的字节数校验。`kxed::limits` 中的上限已经扣除帧头、请求上下文和租约等开销。大文件先写入对象存储或数据库，Task 只传引用。
 
 | 声明常量 | 上限 | 下限与用途 |
 |---|---|---|
-| `MAX_ENCODED_INPUT_BYTES` | `MAX_TASK_INPUT_BYTES`（63,000 bytes） | 1 byte |
+| `MAX_ENCODED_INPUT_BYTES` | `MAX_TASK_INPUT_BYTES`（62,837 bytes） | 1 byte |
 | `MAX_ENCODED_RESULT_BYTES` | `MAX_TASK_RESULT_BYTES`（64,504 bytes） | `MIN_ENCODED_RESULT_BYTES`（64 bytes，保证框架错误总能写入终态） |
 
 入站远端执行按接收端声明核对上限，不符返回 `RemoteRejection::SchemaMismatch`；kind `0` 专属于带租约帧，无租约使用 kind `0` 按 `Serialization` 拒收。
@@ -289,9 +302,29 @@ SQL 事务内提交 `.within(&txn)` 时，写入前[核对数据库](STORAGE.md#
 
 ### 计划句柄与命名计划
 
+- **单项注册**。`App::cron(schedule, task)` 默认以任务声明名命名，`App::cron_named(name, schedule, task)` 显式指定计划名。同一个任务类型可以安排不同计划，同名会在预检和启动时报错。
 - **声明**。`declare_cron` 和 `App::cron` 的计划名限 1..=256 字节，越界返回 `CronScheduleError::InvalidName`。
 - **持久模式**。ID 由 `(声明名, 计划名)` 派生。修改内容时调用 `replace_cron` 原子换代。旧句柄取消时返回 `Superseded`。低代次不能覆盖高代次。
 - **内存模式**。按 `(声明时刻, id)` 保留最新计划，并广播墓碑。
+
+### 批量声明计划
+
+`App::crons` 把一组计划交给 [`CronRegistrar`](../src/task/cron/dsl.rs)。例如已声明 `SyncBilling` 任务，可同时指定触发周期、展示名和心跳。
+
+<!-- 不编译：需要应用自行定义 SyncBilling 任务 -->
+```rust,ignore
+let app = App::new().crons(|cron| {
+    cron.every_minutes(5, SyncBilling)
+        .named("billing")
+        .label("账单同步")
+        .description("同步已确认的账单")
+        .heartbeat("billing-sync");
+});
+```
+
+`schedule(expression, task)` 接受表达式或 `CronSchedule`。`every_seconds(n, task)` 和 `every_minutes(n, task)` 的 `n` 为 1 到 59。整点内指定分钟用 `hourly_at`，每日定时用 `daily_at`，每周定时用 `weekly_on("MON", 9, 0, task)`。
+
+每条声明可以链式设置 `timezone`、`misfire` 和 `overlap`。`CronEntryBuilder` 在语句结束、值被释放时登记计划，沿用与单项声明相同的校验和对账规则。
 
 ### App::cron 的对账与代次
 
@@ -301,7 +334,25 @@ SQL 事务内提交 `.within(&txn)` 时，写入前[核对数据库](STORAGE.md#
 
 ### 列出计划
 
-`cron_schedules::<T>(after, limit)` 按 ID 升序分页返回活跃 `CronScheduleInfo`（`limit` 1..=256，越界回 `CronReadError::InvalidLimit`）。
+`cron_schedules::<T>(after, limit)` 按 ID 升序分页返回活跃 `CronScheduleInfo`。`limit` 取 1..=256，越界返回 `CronReadError::InvalidLimit`。暂停的计划仍在列表中。按声明查询看 `paused`，跨声明查询看 `rows[].info.paused`。
+
+### 暂停和恢复计划
+
+例如结算系统维护时，只暂停夜间对账，保持同一队列的其他工作运行。
+
+1. 从计划列表取 `CronScheduleId`，调用 `tasks.pause_cron(id).await?`。调度器停止自动触发该计划，已提交的实例继续执行。
+2. 重新查询计划，确认 `paused` 为 `true`。内存模式只影响本进程。持久模式按计划 ID 写入[共享控制行](STORAGE.md#队列控制与互斥键)，本机立即同步，其他进程轮询更新。暂停没有自动到期时间。
+3. 调用 `tasks.resume_cron(id).await?` 清除暂停并唤醒本机调度器。持久计划恢复后按[错过触发与防重叠策略](#持久-cron-的扫描错过触发与防重叠)处理积压。
+
+ID 无效返回 `CronLookupError::InvalidId`，不存在或已取消返回 `NotFound`。存储超时返回 `Storage(TaskStoreError::Unavailable)`，重新读取状态再决定是否重试。
+
+`trigger_cron(id)` 单独提交一次 `Now` 任务，即使计划暂停也可以手动执行。它不沿用计划模板的幂等键，重复调用可能产生多份任务。
+
+### 按执行结果报告心跳
+
+在 [`App::crons` 的计划条目](#批量声明计划)上调用 `.heartbeat("billing-sync")`。每次定时实例成功结算时，框架向 `kxed::cron::heartbeat` 写一条 INFO 日志，包含 `service`、`heartbeat`、`task`、`task_id` 和 `status="info"`。
+
+如果本次只做了降级处理，调用 `ctx.suppress_heartbeat()`，任务仍能成功返回。`ctx.is_heartbeat_suppressed()` 可检查本次执行的选择。失败、取消和手动提交的 `Now` 任务都不产生这条心跳。配置断档告警时要计入调度周期和任务耗时，计划暂停时也会停止上报。
 
 ### 不比对声明类型的运维方法
 
@@ -310,6 +361,7 @@ SQL 事务内提交 `.within(&txn)` 时，写入前[核对数据库](STORAGE.md#
 | `inspect_any(id)`、`cancel_any(id)` | 查看或取消任意声明的任务 |
 | `cron_schedules_by_name(name, after, limit)` | 按名称列出计划，名称未知返回 404 `task_not_found` |
 | `cron_schedule_page(task, after, limit)` | 跨声明分页查计划 |
+| `pause_cron(id)`、`resume_cron(id)` | 暂停或恢复指定计划的自动触发 |
 | `trigger_cron(id)` | 立即提交 `Now` 任务，内存模式返回 `ProcessLocal` |
 | `dead_census()` | 统计死信 |
 
@@ -391,9 +443,15 @@ Task 错误可按 HTTP 状态码和机器码定位。
 | `requeue_dead_letters(query)` | 整页逐条重投，返回 `DeadLetterReplay { replayed, failed, next, interrupted }` 支持断点续跑 |
 | `purge_dead(ids)` | 单次至多 256 个 ID，立即置过期交回收循环物理删除 |
 
-队列控制、互斥与限额按以下规则生效。
+### 查询积压与控制队列
 
-- **队列与动态控制**：至多 16 个队列（`#[task(queue = "..")]` 或 `tasks.routes.<task>` 配置改投）；`pause_queue[_for]`、`resume_queue`、`set_queue_concurrency` 与 `queue_states()` 读写共享控制行，各节点按 `poll_interval` 同步。
+用 `ctx.tasks()?.backlog().await?` 按任务声明统计共享存储中的未结束记录。`scheduled` 包含尚未到点的计划，`due` 是其中已经到点的部分。判断当前是否仍有待处理工作用 `TaskBacklog::has_active_work()`。内存模式返回空列表，查看当前进程的待执行与运行中任务总量用 `TaskService::queue_depth()`。
+
+SQL 后端做一次聚合查询。Redis 逐页读取状态，耗时随积压增长，不计被 Map 并发上限挡住且尚未入队的子任务。超过 `tasks.storage.startup_timeout` 时查询返回 `TaskControlError::Timeout`，请降低查询频率并检查存储负载。见[统计实现](../src/task/service/backlog.rs)。
+
+暂停队列会阻止新领取，已运行的任务继续执行。`pause_queue_for(name, duration)` 到期后按存储时钟自动恢复，`pause_queue(name)` 则等显式调用 `resume_queue(name)`。`set_queue_concurrency(name, Some(n))` 修改每个进程的并发量，传入 `None` 恢复配置值。
+
+- **队列与动态控制**。至多 16 个队列，用 `#[task(queue = "..")]` 或 `tasks.routes.<task>` 配置改投。各节点按 `poll_interval` 同步共享控制行，用 `queue_states()` 查询队列状态。
 - **存储要求**。以下选项依赖持久存储，缺失时 `storage_refusal` 在预检与启动时拒绝。
   - `exclusive`（1..=128B）保证同键至多一个实例持租约执行。
   - `unique`（1..=256B）在阻挡期内复用句柄，或用 `Replace` 替换尚未开始的旧项。禁止与 `.cancellation` 同用。
@@ -438,7 +496,7 @@ Normal worker 原地轮询业务 future 免逐任务 spawn；Map 分块接纳见
 
 ### 9.6 双 admission gate、drain 和恢复
 
-停机时，`begin_shutdown` 将 `work_intake` 设为 `false`，停止接收根任务。在途任务仍可提交子任务。插件在共享的 12 秒内完成清理，其中单次等待任务结束最多 3 秒。任务协程退出后才关闭存储连接池。
+停机时，`begin_shutdown` 将 `work_intake` 设为 `false`，停止接收根任务。在途任务仍可提交子任务。TaskPlugin 从[插件停机预算](../../../docs/reference/LIMITS.md)中预留归还租约和后续清理的时间，单次等待任务结束最多 3 秒。排空或关闭超时但取消、租约清理成功时只记警告，其他错误会报告给插件宿主。关闭连接池排在清理任务之后。
 
 内网管理端口提供两阶段任务排空，不在业务端口挂载。
 
@@ -448,4 +506,6 @@ Normal worker 原地轮询业务 future 免逐任务 spawn；Map 分块接纳见
 | `GET /drain/tasks` | `task_drain_status()` | 返回 `TaskDrainStatus { draining, in_flight }` |
 | `DELETE /drain/tasks` 或 `POST /drain/tasks/resume` | `resume_task_drain()` | 取消预排空，恢复领取任务和触发 Cron。已进入停机阶段时返回 409，`draining` 仍为 `true` |
 
-进程内还可分别调用 `is_task_draining()` 和 `in_flight_tasks()`。
+滚动升级时先发起预排空，再轮询到 `draining=true` 且 `in_flight=0`，最后发送停机信号。若取消升级，应在停机开始前恢复。预排空本身不取消已接纳的任务。
+
+管理端口把 `TaskService` 和插件的 [`BackgroundDrain`](../../core/docs/PLUGIN.md) 合并计数。批处理还在运行时，即使所有 Task 都已结束，`in_flight` 仍可能大于零。进程内的 `TaskService::is_task_draining()` 和 `in_flight_tasks()` 只反映 Task。两种服务都未安装时，管理端口返回 `{"draining":false,"in_flight":0}`。

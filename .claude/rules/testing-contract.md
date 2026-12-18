@@ -3,6 +3,8 @@ description: 测试合同、无效用例判定、loom 建模与时序因果约�
 ---
 测试只通过公开 API、编译结果、真实进程行为、协议 round-trip、状态、错误、metrics 或退出码证明合同；禁止读源码文本/注释断言实现，禁止用拼接 consumer source string 代替真实 package 验证。harness 使用 `kxed::testing::PluginHarness`。
 
+按[测试目录](../../tests/README.md)选择最接近使用入口的用例。文档里的可执行工程走[教程检查](../../docs/maintainers/WRITING.md#验证)和 [README 消费者](../../CONTRIBUTING.md#readme-consumer)。记录结果时注明使用的包来源、特性和后端，区分编译通过、接纳成功与最终写入。
+
 ## 覆盖要求
 
 - 新增配置进入 typed `ConfigSection`，覆盖 source precedence、错误脱敏与 fail-closed；实现 `check_config`/`check_type_config` 时证明 `config check` 与 `start` 结论一致。

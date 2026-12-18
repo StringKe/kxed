@@ -1,6 +1,12 @@
 # kxed 代理协作与验证约定
 
-架构约束、目录职责与按路径加载的细则见 [CLAUDE.md](CLAUDE.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
+先看[仓库约束](CLAUDE.md)和[贡献指南](CONTRIBUTING.md)。按任务可直接查以下入口。
+
+| 需要确认的内容 | 入口 |
+| --- | --- |
+| 哪个包负责实现，用户从哪里启用 | [仓库布局](docs/maintainers/LAYOUT.md)与[主包能力索引](docs/reference/CAPABILITIES.md) |
+| 功能新增或修复后哪些页面要同步 | [文档联动表](docs/maintainers/WRITING.md#哪些改动要一起写)、[教程目录](docs/guide/README.md)和[变更记录](CHANGELOG.md) |
+| 怎样验证改动和处理缺失的环境 | [测试目录](tests/README.md)、[工具说明](tools/xtask/README.md)和[验证规则](.claude/rules/verification-gates.md) |
 
 ## 推送 `main` 的两层验证规则
 

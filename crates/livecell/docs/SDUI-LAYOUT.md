@@ -6,6 +6,14 @@
 
 `PanelLayout` 组合侧栏、顶栏和内容区。注册后台路由与账户流程见 [Fly](FLY.md#panel)。
 
+| 需求 | 选择 |
+| --- | --- |
+| 在页面内横排控件或垂直堆叠 | `Group` 或 `Stack`。按钮和输入框需要共用内侧边框时选 `FusedGroup` |
+| 给字段分组并按条件显示 | `Section`，可配标题、说明、折叠状态和可见条件 |
+| 固定展示待处理的问题 | [Alert](#反馈)，只有一段说明时用 `Alert::message` |
+| 让用户确认或填写参数 | [Popconfirm、Modal 和 Drawer](#浮层)，按操作风险与输入量选择 |
+| 导航项多、表格宽 | 见[面板布局](FLY-DESIGN.md#panel-与导航)和[跨应用入口](FLY.md#侧栏多应用切换器) |
+
 ### 页面文案与 Document
 
 | 组件 / 类型 | 作用与核心配置 |
@@ -42,6 +50,8 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Plain` | 无边框分组 | 没有描边、底色、阴影与外围内边距，标题与内容之间保留分组间距，相邻分组之间用细分隔线区分 |
 | `Filled` | 浅底填充 | 没有描边，`--kxed-subtle` 浅底、md 圆角与内边距 |
 | `Auto`（默认） | 自动 | 最外层按 `Card` 渲染，嵌在 `card`、`filled` 或 `auto` 容器里按 `Plain` 渲染 |
+
+`Section`、`Group`、`Stack`、`FusedGroup` 可由 `visible(condition)`、`hidden()` 或 `hidden_if(condition)` 控制整组内容。可见条件在服务端求值，依赖字段变化时要让字段回传。普通渲染和校验会跳过隐藏组。挂载时的[异步选项](SDUI-FIELDS.md#选择器字段)仍会预取，授权检查放在加载器内。
 
 `Section::without_heading()` 不渲染 `<h2>`，页签内容区里与页签同名的分节用它去掉重复标题；`description` 也为空时整个 header 一并省掉。折叠的 `<summary>` 是点击目标，`collapsible()` 与 `collapsed()` 时忽略该设置。折叠状态键仍按标题生成。
 
@@ -124,6 +134,8 @@ fn feedback(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 ```
 
 ### 选择反馈组件
+
+一行说明用 `Alert::message(AlertKind::Info, "每小时自动部署一次。")`，只显示正文。需要标题和补充说明时用 `Alert::info("部署计划").description("每小时一次。")`。`closable()` 在浏览器保留已关闭状态，页面局部更新不会重新弹出。要跨会话记录「已读」时，用 `close_action` 回传并在服务端保存。
 
 - **操作前** 纯文本说明统一用 `Tooltip`（仅 `<option>` 与 SVG `<title>` 用原生。自定义调 `ActionChrome::wrap_tooltip`、`PreparedColumn::wrap_cell_tooltip`）。含操作用 `Popover`，二次确认按风险等级选 `Popconfirm` 或 Modal 确认（见下）。
 - **操作中** 命令在途用 `Spin` 或 `LoadingOverlay` 的 `while_loading(targets)`，首屏未就绪用 `Skeleton`，耗时超 2 秒的操作用 `Progress` 展示进度并提供取消入口。
@@ -277,6 +289,7 @@ fn order_overlays(id: u64) {
 | `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::html`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
 | `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd` |
 
+- **滚动与焦点** 把选择器放进有横向滚动条的表格，或放进带滚动区的弹窗后，滚到边缘再打开。验证菜单、气泡与提示箭头仍指向触发器，按 Esc 后焦点回到触发器。自定义外壳不要额外裁切浮层。
 - **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 用 Floating UI 定位成 `position: fixed`，越出 `overflow` 裁切，空间不够时翻转或沿视口边平移。
 - `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
 - 确认气泡 `Popconfirm` 的按钮与 Modal 页脚同一档，面板有统一最小宽度（`--kxed-popconfirm-min-width`）；`width("20rem")` 指定面板宽度（只放行数字加单位的 CSS 长度），设置后不再受最小宽度约束。

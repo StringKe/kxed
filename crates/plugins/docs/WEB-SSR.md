@@ -1,6 +1,6 @@
 # 嵌入式 Web 服务端渲染（web_ssr）
 
-启用 `web-ssr`，注册 `WebSsrPlugin`，在 `kxed` 进程内通过嵌入式 QuickJS-NG（`rquickjs`）与白名单 `llrt_*` Web 标准库运行任意前端框架（SolidJS、React、Vue、Svelte 等）的 ESM 产物（`server/` 下的 `ssr.js`），公开 API 不暴露任何 `rquickjs` 或 `llrt_*` 类型。
+需要首屏 HTML 并由浏览器继续接管交互时，启用 `web-ssr`，注册 `WebSsrPlugin`。插件在应用进程中用 QuickJS-NG 执行前端构建的 ESM 文件。前端要导出 `render(req)`，依赖的浏览器 API 和 Node.js 模块需符合[沙箱限制](#沙箱白名单与-4-宿主原语)。
 
 | 目标 | 做法 |
 | --- | --- |
@@ -11,11 +11,33 @@
 | 自动注入 CSP Nonce 响应头 | `.with_csp_nonce_header(true)` 或 `.with_csp_policy("...")`（缺省模板自动继承 `SecurityPlugin` 生效 CSP） |
 | 开发期热重载与 Vite 客户端 | `.with_dev_vite()`（监听 `server/` 与 `web/` 下的 `index.html` 并注入 `/@vite/client`） |
 | 构建期离线沙箱冒烟自检 | 调用 `smoke_check_ssr_bundle` / `verify_ssr_bundle_file`（带 `SmokeOptions`）或执行 `<app> web-ssr check <ssr.js> [--request <json>] [--stack-limit <bytes>]` |
-| 自检带上首屏所需数据与栈上限 | `--request` 指向 JSON 对象文件，只读 `url`（须是带协议头的绝对地址，如 `https://example.com/admin`，相对路径报 usage 错误）与 `context.plugins`，用来替换默认的 `http://127.0.0.1/` 与空 plugins；`--stack-limit` 为正整数字节数，覆盖冒烟栈上限（debug 构建默认 1.5 MiB，即 `DEFAULT_DEBUG_STACK_LIMIT_BYTES`），传 0 会报 usage 错误 |
+| 离线测试带业务数据的页面 | 给 `web-ssr check` 传 `--request`，见[产物校验](#产物校验离线自检与配置项) |
 
 完整可运行示例见 [SolidJS + PWA 示例](../../kxed/examples/web-ssr-solid/README.md)。
 
 ## 快速接入
+
+`with_dir` 指向构建产物的根目录。以 `web/dist` 为例，启动前检查以下文件。
+
+| 文件 | 服务如何使用 |
+| --- | --- |
+| `web/` 下的 `index.html` | 浏览器入口和渲染模板。可放 `<div id="app"></div>`、`<div id="root"></div>`、`<!--app-html-->` 或 `<!--ssr-outlet-->`。都没有时在 `</body>` 前插入 HTML |
+| `server/` 下的 `ssr.js` | 导出异步 `render` 函数。只在服务端加载 |
+| `server/` 下的 `build-id` | 用来核对构建清单或 SHA-256 摘要 |
+
+最小渲染入口如下。业务代码还可以读取 `req.url`、`method`、`headers`、`cookies` 和 `context`，完整定义见 [KxedSsrRequest 和 KxedSsrResult](../src/web_ssr/context.rs)。
+
+```js
+export async function render(req) {
+  return {
+    status: 200,
+    html: "<main>服务已就绪</main>",
+    htmlAttrs: { lang: req.context.locale }
+  }
+}
+```
+
+下面把 `/admin` 交给浏览器渲染。规则按完整路径段匹配，`/admin/orders` 同样跳过 SSR，`/administrator` 仍会渲染。
 
 <!-- 不编译：演示插件装配片段，完整可运行入口见 SolidJS + PWA 示例的 main.rs。 -->
 ```rust,ignore
@@ -36,23 +58,24 @@ App::new()
 
 ## 运行时隔离、并发与限额
 
-1. 启动期预热 `pool_size`（默认 `min(num_cpus, 4)`）个 `AsyncRuntime` Worker 并预编译校验 `server/` 下的 `ssr.js`。
-2. 每次请求新建完全隔离的 `AsyncContext`，执行 `render(req)` 后立即销毁，每 16 次请求或内存超 50% 上限触发 GC，并在插件关闭时排空 GC。
-3. 硬资源边界：单 Worker 默认内存上限 `64 MiB`、栈上限 `512 KiB`（debug 构建无显式覆盖时自动升至 `1.5 MiB` 即 `DEFAULT_DEBUG_STACK_LIMIT_BYTES`，且 debug 构建或栈上限超 `1 MiB` 时自动将 QuickJS 投递到专用 `8 MiB` 大栈线程执行）；并发由 `Semaphore`（默认 `4`）控制，满额时在本次预算内排队，排队人数超过 `max_queued`（默认并发数的 4 倍）才返回 `503`；单次请求受 Tokio 预算（默认 `2s`，排队时间也算在内）与 QuickJS `interrupt_handler` 双重保护，超时返回 `504`。
-4. 浏览器导航（`Accept` 含 `text/html`）渲染失败时，响应体退回未渲染的 `index.html`，由客户端接手渲染，状态码保持 `500` / `503` / `504`，`Cache-Control: no-store`，并写一条 `warn`（target = `kxed::web_ssr`）；`fetch`、探活等非导航请求照旧拿到错误信封。
+启动时预热 Worker 并预编译 `server/` 下的 `ssr.js`。每次请求创建独立的 `AsyncContext`，完成后销毁。每处理 16 次请求或内存用量超过上限一半时触发垃圾回收，关闭插件时再次清理。
+
+- 单个 Worker 默认内存 64 MiB、栈 512 KiB。调试构建未指定栈上限时提升为 1.5 MiB。调试构建或设置超过 1 MiB 的栈上限时，QuickJS 使用专用的 8 MiB 栈线程。
+- 默认最多 4 个并发请求，额外允许 16 个排队请求。默认总预算为 2 秒，包括排队和渲染。调高 `max_queued` 只会增加允许等待的请求数。
+- `Accept` 含 `text/html` 的请求若渲染失败并产生 5xx，响应正文改为供浏览器接管的 `index.html`。原状态码保留，附加 `Cache-Control: no-store`。其他请求仍得到错误响应。检查状态码和 `kxed::web_ssr` 日志，不能只看页面是否打开。见[降级测试](../src/web_ssr/tests/degrade.rs)。
 
 | 情形 | HTTP 状态 | 说明 |
 | --- | --- | --- |
 | 并发名额与排队都已满 | `503` | 不创建 `AsyncContext`；`max_queued = 0` 时满额即返回 |
 | 排队到预算耗尽仍未轮到 | `504` | 排队时间计入单次预算 |
 | CPU 死循环或 Promise 挂起超时 | `504` | `interrupt_handler` 立即打断并取消请求级定时器 |
-| 单页 `__kxed_ssr_call` 超 `32` 次 | `500` | 阻断 N+1 RPC 风暴 |
+| 单页调用次数超过 `max_calls_per_render` | 调用返回 429 `web_ssr_calls_exceeded` | 默认为 32 次，优先合并首屏查询。脚本未处理失败时还可能导致整页渲染失败 |
 | 非同源跳转或模板/脚本损坏 | `500` | `redirect` 仅允许相对路径或与 `origin` 同源的 URL |
 | JS 通过 `__kxed_ssr_response` 声明 | `200` / `302` / `404` / `410` | 仅接受上述状态码或同源重定向 |
 
 ## 沙箱白名单与 4 宿主原语
 
-运行时只挂载与网络、文件、进程无关的 Web 标准能力：`url`、`buffer`、`crypto`（`ring` 纯密码学随机与摘要）、`events`、`stream/web`、`util`（`TextEncoder`/`TextDecoder`）、`AbortController`、`Intl` 与随请求自动取消的 `setTimeout` / `setInterval` / `setImmediate` / `queueMicrotask`。与浏览器一致，`clearTimeout` / `clearInterval` / `clearImmediate` 收到 `undefined`、`null` 或其他非法 id 时什么也不做，不抛错。
+可用能力包括 `url`、`buffer`、`crypto`、`events`、`stream/web`、`util`、`AbortController` 和 `Intl`。`setTimeout`、`setInterval`、`setImmediate` 和 `queueMicrotask` 随请求清理。向 `clearTimeout`、`clearInterval`、`clearImmediate` 传入无效 ID 会被忽略。
 
 渲染结束时仍没人处理的 Promise rejection 写一条 `warn`（target = `kxed::web_ssr`，字段 `request_id`、`error`、`stack`），渲染结果不变。渲染卡到预算耗尽回 `504` 时，先查这条日志。先被拒、之后才挂上处理器的 promise 不记。
 
@@ -60,24 +83,57 @@ App::new()
 
 宿主向隔离上下文注入 4 类原语：
 
-1. `__kxed_ssr_call(name, inputJson, metaJson)`：在当前请求真实 `AppCtx` 上通过 `procedure::Session::open` 直调同进程 Procedure，严格沿用 Cookie/Bearer/租户身份，绝不提权为系统身份；成功调用按 `name + ":" + canonicalInputJson` 写入 `#__KXED_DATA__.calls` 并收集 Procedure 产生的 `Set-Cookie`。
+1. [`__kxed_ssr_call(name, inputJson, metaJson)`](../src/web_ssr/bridge.rs) 在当前请求身份下调用本进程 Procedure。流式过程返回 400 `rpc_stream_unsupported`。成功的单值调用按 `name + ":" + canonicalInputJson` 写入 `#__KXED_DATA__.calls`。只向首屏传可交给当前浏览器的参数与结果。
 2. `__kxed_ssr_response(metaJson)`：回传 `status`（`200` / `404` / `410`）、`redirect`（同源 `302`）、`head`、`headers`、`setCookies` 与 `htmlAttrs`。
 3. `console.{log,warn,error}`：结构化转发至 `tracing`（target = `kxed::web_ssr`），自动附带 `trace_id`。
 4. 误触浏览器全局诊断与静态黑名单导入拦截。
 
 ## Cookie、上下文与扩展钩子
 
-- **`SsrCookiePolicy`**：默认自动剔除框架 `HttpOnly` 认证会话 Cookie（如 `id`、`kxed_session` 及站点覆盖会话 Cookie），防止认证令牌进入 `#__KXED_DATA__` 脱水 JSON；支持 `.allow_cookies(...)`、`.deny_cookies(...)` 与 `.expose_all_cookies(true)`。
-- **响应头与三路 `Set-Cookie`**：自动合并 `render` / `__kxed_ssr_response`、`SsrContributor` 以及 `__kxed_ssr_call` 内 Procedure 调用 `push_response_cookie` 产生的全部 `Set-Cookie`。只要读取到非空 `req.cookies` 就至少附加 `Vary: Cookie`；若请求已鉴权或本次下发了 `Set-Cookie`，强制覆盖 `Cache-Control: private, no-store`。未鉴权且未下发 `Set-Cookie` 时，若配置了 `anonymous_cache_control`（或 `WebSsrPlugin::with_anonymous_cache_control`）且页面未显式设置 `Cache-Control`，自动写入该默认值（由 `apply_cache_and_vary_headers_with_default` 执行）。
-- **`KxedSsrContext`**：服务端可读取 `serverOnly.csrfToken` 与当次随机 `serverOnly.cspNonce`。`csrfToken` 只取会话里已有的令牌；仅当站点 CSRF 策略为 `SiteCsrfPolicy::SynchronizerToken` 时才在直出时新建，匿名访客因此不会仅因直出就被下发会话 Cookie、页面也不会被强制成 `private, no-store`；序列化到 `<script id="__KXED_DATA__" type="application/json" nonce="...">` 时强制剥离 `serverOnly`，仅保留 `locale`、`fallbackLocale`、`tenant`、`viewer`、`flags`、`traceId`、`buildId`、`apiVersion` 与标记 `hydrate = true` 的 `plugins[namespace]`，并对 `<`、`>`、`&`、`\u2028`、`\u2029` 执行 XSS 转义。
-- **`SsrContributor` 与 `SsrDocumentHook`**：支持按优先级向 `context.plugins[namespace]` 注入业务数据与响应头/Cookie；`SsrDocumentHook` 提供 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 5 个文档槽位并注入 `csp_nonce`。覆写 `SsrDocumentHook::apply_to_unrendered() -> true` 或使用 `WebSsrPlugin::with_unrendered_document_hook` 可让指定钩子在 `unrendered_routes` 及 SSR 失败降级壳页同样执行。
-- **动态请求源与自动 CSP Nonce**：渲染上下文 `req.url` 与同源重定向校验默认优先从请求 `RequestOrigin` 解析（复用 `SecurityPlugin` 授信的 `RequestScheme` 与 `TrustedForwardedHost`），请求缺失或非法 `Host` 时回退配置 `origin`。开启 `csp_nonce_header` 后，SSR 响应与未渲染壳页自动在 HTTP `Content-Security-Policy` 响应头注入当次请求 `'nonce-<nonce>'`（支持 `{nonce}` 占位符，未指定模板时自动继承 `SecurityPlugin` 生效 CSP）。
+### 控制浏览器能收到的数据
+
+- `SsrCookiePolicy` 按 Cookie 名称过滤。默认排除已知认证 Cookie 和站点覆盖的会话 Cookie。自定义敏感 Cookie 应显式排除，或用 `allow_cookies` 只选页面需要的值。`deny_cookies` 优先，`expose_all_cookies(true)` 会取消对认证 Cookie 的默认过滤。见 [Cookie 策略](../src/web_ssr/cookie.rs)。
+- `KxedSsrContext.serverOnly` 提供 `csrfToken` 和本次请求的 `cspNonce`。默认读取已有 CSRF 令牌，只有站点采用 `SiteCsrfPolicy::SynchronizerToken` 才会按需创建新令牌。参见 [CSRF 测试](../src/web_ssr/tests/csrf.rs)。
+- 发送给浏览器的 `__KXED_DATA__` 会剥离 `serverOnly`。上下文保留语言、租户、查看者、特性标志、追踪标识、构建和 API 版本，以及标记 `hydrate = true` 的插件数据。脚本标签中的 JSON 会转义 `<`、`>`、`&` 和两个 Unicode 行分隔符。避免把私密字段复制到渲染结果或公开插件数据。
+
+### 响应头和 Cookie 的合并顺序
+
+渲染结果、`__kxed_ssr_response`、`SsrContributor` 和 Procedure 的 `push_response_cookie` 均可追加 `Set-Cookie`。根据[响应处理](../src/web_ssr/http.rs)，排查缓存时按以下顺序检查。
+
+| 条件 | 处理 |
+| --- | --- |
+| 请求有身份、调用了非 `public` 的过程或响应写 Cookie | 强制 `Cache-Control: private, no-store` |
+| 过滤后的 `req.cookies` 非空 | 至少追加 `Vary: Cookie` |
+| 匿名响应已有明确缓存策略 | 保留页面设置 |
+| 匿名响应没有明确策略 | 配置 `anonymous_cache_control` 后使用它作为默认值 |
+
+### 扩展上下文和文档
+
+`SsrContributor` 按优先级向 `context.plugins[namespace]`、响应头和 Cookie 提供数据。`SsrDocumentHook` 支持 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 五个插入位置。要在跳过 SSR 或失败后的入口页也运行，覆写 `apply_to_unrendered` 返回 `true`，或使用 `with_unrendered_document_hook`。
+
+`req.url` 和同源重定向校验优先使用本次请求的 `RequestOrigin`，包括 [SecurityPlugin](SECURITY.md) 信任的协议和转发主机信息。无法取得有效 Host 时才使用 `origin`。设置 `with_csp_nonce_header(true)` 后，响应头会加入本次请求的 nonce。可用 `with_csp_policy` 设置带 `{nonce}` 的模板，未提供时继承站点的 CSP。
 
 ## 产物校验、离线自检与配置项
 
-启动期同时核验 `web/` 下的 `index.html` 与 `server/` 下的 `ssr.js`、`build-id`（支持 `kxed-vite` 生成的 JSON 清单或 64 位 SHA-256 摘要）。静态路由仅暴露 `web/`，统一返回强 `ETag` 并按 RFC 9110 弱比较响应 `If-None-Match` 304；仅明确内容哈希文件下发 `immutable`，普通连字符文件（如 `/assets/icon-192.png`、`/sw.js`、`/manifest.webmanifest`）下发 `no-cache`，且自动向 `SecurityPlugin` 声明静态目录与根静态文件 CORS 豁免，避免 `Vary: Origin` 破坏 PWA 离线缓存。任何对 `server/` 或路径穿越的 HTTP 访问均拒绝。
+启动时核对 `web/` 下的 `index.html`、`server/` 下的 `ssr.js` 和 `server/build-id`。使用 [Vite](VITE.md) 生成的 JSON 清单时，逐项核验脚本和清单中的文件。纯文本摘要接受 64 个十六进制字符，核验方式见[产物校验实现](../src/web_ssr/smoke.rs)。校验失败后应从同一次构建重新发布整套文件。
 
-`[web_ssr]` 配置项：
+构建阶段可以先单独执行渲染脚本，省去启动应用的等待。准备一个名为 `request.json` 的文件。
+
+```json
+{"url":"https://app.example.org/orders","context":{"plugins":{"theme":{"mode":"dark"}}}}
+```
+
+```bash
+./app web-ssr check web/dist/server/ssr.js --request request.json
+```
+
+`--request` 只读取绝对地址 `url` 和 `context.plugins`，默认地址为 `http://127.0.0.1/`。可用 `--stack-limit` 传入正整数字节数。还可直接调用 `smoke_check_ssr_bundle` 或 `verify_ssr_bundle_file` 并传入 `SmokeOptions`。离线检查使用模拟请求，需另行验证真实认证、站点和业务查询。
+
+只有 `web/` 下的静态文件可通过 HTTP 读取。响应携带强 `ETag`，匹配 `If-None-Match` 时返回 304。明确有内容哈希的文件使用一年缓存和 `immutable`，`/assets/icon-192.png`、`/sw.js`、`/manifest.webmanifest` 等普通文件使用 `no-cache`。与安全插件联用时，静态路径会登记 CORS 豁免。见[静态资源测试](../src/web_ssr/tests/static_assets.rs)。
+
+### 配置
+
+以下字段写在 `config` 目录的 `web_ssr.toml` 中。
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |

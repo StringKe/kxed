@@ -1,6 +1,16 @@
 # 接入认证
 
-浏览器用 Cookie 会话，API 客户端用可撤销的 Bearer token。外部签发的 JWT 只需要验签时，见 [JWT 配置](#config)。授权策略见 [Cedar](AUTHZ.md)。
+先确定谁签发凭据、哪里保存身份，以及失效后应该阻止哪类请求。认证通过后，仍要用 [Cedar](AUTHZ.md) 检查动作与资源。
+
+| 业务目标 | 主包 feature | 接入入口 |
+| --- | --- | --- |
+| 自有账号 API | `auth` | [可撤销令牌](AUTH.md#签发与使用)、[个人访问令牌](AUTH.md#个人访问令牌) |
+| 浏览器登录 | `auth-session` | [Cookie 会话](SESSION.md)、[未登录跳转](#服务端渲染页面的未登录跳转) |
+| 接受外部 JWT | `auth` | [签发方、公钥、受众与过期校验](#jwt-验签) |
+| 邮件验证码、动态口令或通行密钥 | `auth-otp`、`auth`、`auth-passkey` 分别启用 | [一次性验证码](OTP.md)、[TOTP](#json-两步登录)、[Passkey](#通行密钥) |
+| 用外部账号登录本地应用 | `auth-oauth` | [OAuth 客户端和账号绑定](OAUTH.md) |
+| 让其他客户端登录本系统 | `auth-oauth-provider` | [OAuth、OIDC 服务端与设备码](OAUTH-PROVIDER.md) |
+| 多个后台共享权限 | `auth-sync` | [应用清单、权限快照与远程验签](AUTH-SYNC.md) |
 
 ## 快速接入
 
@@ -40,7 +50,7 @@ fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
 
 - 用 `ctx.auth_sessions()?` 取得默认 guard 的会话管理器。其他 guard 用 `ctx.auth_sessions_of(name)?`。
 - 登录时传入 `LoginOptions`。可记录设备名、`ctx.client_ip()` 和 User-Agent。
-- Cookie 登录时，`remember = true` 使用 `auth.stateful.remember_lifetime`，免除闲置超时。Bearer token 使用此选项会返回 `AuthError::Invalid`。
+- Cookie 登录时，`remember = true` 使用 `auth.stateful.remember_lifetime`，默认免除闲置超时。Bearer token 使用此选项会返回 `AuthError::Invalid`。同时登录设备数和淘汰规则见[登录策略](AUTH.md#同时登录的设备和令牌)。
 
 ### JSON 两步登录
 
@@ -66,6 +76,17 @@ fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
 改密、解绑和销户前调用 `ctx.recent_auth()?.confirm(&identity, password, stored)`。客户端用 `x-password-confirmation` 传回确认令牌，表单应用可写入会话键 `RECENT_AUTH_SESSION_KEY`。
 
 Procedure 标记 `recent_auth = "15m"`，原生路由挂载 `require_recent_auth(Duration)`。确认令牌绑定当前记录，重新登录后需重新确认。密码错误返回 422，确认缺失或过期返回 403。
+
+### 通行密钥
+
+通行密钥用设备或密码管理器保存的密钥对完成 WebAuthn 验证。自建登录页面需要处理浏览器挑战和响应，`auth-passkey` 提供验证配置与凭据存储。Fly 账户可用 [`FlyAccounts::with_passkeys`](../src/livecell/fly/session/shell.rs) 接入内置页面。
+
+1. 用 `PasskeyConfig::new(rp_id, rp_origin)` 设置站点域名与来源，额外受信来源用 `with_allowed_origin` 声明。启动时调用 `build_webauthn` 检查配置。用 `user_uuid_for_subject` 为同一主体生成稳定的用户 ID。
+2. 注册挑战通过后，用 `PasskeyCredential::from_webauthn` 构造记录，调用 `PasskeyStore::save`。凭据 ID 必须唯一，重用返回 `DuplicateCredential`。名称去掉首尾空白后须为 1 到 64 个字符，不含控制字符。
+3. 验证时按 `find_by_credential_id` 找回凭据，转回 `to_webauthn_passkey`。验证成功后调用 `touch_used` 一起更新签名计数、序列化状态和使用时间。
+4. 按主体用 `list_by_subject` 查看记录，删除时同时传 ID 和主体。自建页面须自行检查剩余登录方式和数量上限，`MAX_PASSKEYS_PER_SUBJECT` 为 32。
+
+本机用 `MemoryPasskeyStore`，多实例或需要保留注册结果时，启用 SQL 驱动并配置 `SqlPasskeyStore` 或业务实现的共享存储。见[存储接口](../src/auth/passkey/mod.rs)。
 
 ### 服务端渲染页面的未登录跳转
 

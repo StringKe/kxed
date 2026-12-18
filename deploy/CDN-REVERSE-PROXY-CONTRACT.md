@@ -79,13 +79,13 @@ CDN 必须覆盖客户端自带的回源头。可以在 nginx 校验，也可让
 
 ## 4. `trusted_proxy` 与连接上限配置指南
 
-以下配置适用于 nginx 和应用同机运行，CDN 在上游覆盖客户端传入的地址与回源头。
+以下配置写在 `config/security.toml`。它假设 nginx 和应用同机运行，CDN 在上游覆盖客户端传入的地址与回源头。
 
 ```toml
-[security]
+# config/security.toml
 trusted_hosts = ["app.example.com"]
 
-[security.trusted_proxy]
+[trusted_proxy]
 policy = "forwarded_headers"
 # 同机 nginx 仅信任回环地址；若跨机代理，填代理内网 IP/CIDR（最多 64 项）
 cidrs = ["127.0.0.1/32", "::1/128"]
@@ -103,7 +103,7 @@ cidrs = ["127.0.0.1/32", "::1/128"]
 ### 连接与上传限制
 
 - **单客户端并发连接上限**：业务端口默认豁免 `127.0.0.0/8`（`server.connections.exempt_sources`），同机 nginx 转发时单客户端并发上限须由 nginx 的 `limit_conn` 执行；跨机 nginx 须将代理网段加入 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES`。
-- 上传返回 413 时，核对 `client_max_body_size`、`server.http.max_body_bytes`、`security.max_body_bytes` 和 `LivecellLimits::max_upload_bytes`。请求受最小值限制。
+- 上传返回 413 时，先查 nginx 的 `client_max_body_size`，再查[实际监听端口](../docs/reference/HTTP.md#独立-http-监听)的请求体上限和启用的 `security.max_body_bytes`。使用 Livecell 上传时，还要单独核对 `LivecellLimits::max_upload_bytes` 对文件大小的限制。
 
 ## 5. 健康检查、指标与管理端口
 
@@ -116,6 +116,12 @@ cidrs = ["127.0.0.1/32", "::1/128"]
 | 业务管理后台（如 Fly `/admin`） | `server.http.bind`（默认 `127.0.0.1:8080`） | 经 CDN + nginx 公网可达，受认证与 CSRF/Origin 守卫保护 | 依赖 `Host`/`Origin`/`X-Forwarded-Proto` 正确透传 |
 
 配置了 `server.management.bind` 时，业务端口对 `/healthz`、`/readyz`、`/metrics`、`/stat` 一律返回 `404`；公开监听非回环地址时必须显式设置 `server.management.bind`、`KXED_ENV` 与 `security.trusted_proxy.policy`，否则进程拒绝启动（详见 [`deploy/README.md`](README.md#运维端口)）。
+
+### 管理接口与独立监听
+
+代理只按需要转发就绪路径。`/drain/tasks` 支持改变进程的领取状态，必须留在管理网络。禁止将整个管理端口配置为业务请求失败后的备用上游。内部 JSON-RPC 属于独立业务监听，同样需要单独规划谁可以访问。
+
+上线时从入口地址、后端业务端口和管理地址分别检查。入口应拒绝读取内部指标和排空状态，后台节点可在管理地址读取探针。即使外层把未知路径改写为 HTML，也要核对响应类型和内容，避免把 SPA 首页误判为探针成功。
 
 ## 6. 参考 nginx 片段（CDN + TLS 终止）
 

@@ -1,6 +1,28 @@
 # 集成测试客户端
 
-启用 `testing` 后，用 `TestApp` 启动应用并发送请求。可直接[切换身份](#以用户身份发请求)、[执行 Task](#执行-task)或[测试 WebSocket](#websocket)。需要测试真实网络和跨进程故障时，见[进程测试](../../../../tests/runtime/README.md)。
+启用 `testing` 后，用 `TestApp::start(app).await?` 在测试进程中启动完整应用。HTTP、WebSocket、TCP 和 UDP 客户端会连接真实的本地端口。测试结束时调用 `app.shutdown().await?`，让测试同时检查停机错误。
+
+| 要验证的行为 | 入口 |
+| --- | --- |
+| 路由、中间件、Cookie、错误响应 | [HTTP 请求](#http-请求与断言) · [登录身份](#以用户身份发请求) |
+| 延迟工作、重试和事件 | [控制时间](#控制时间) · [执行 Task](#执行-task) · [推送断言](#eventbroadcast-与-push-断言) |
+| 过程内部校验或流式输出 | [直接调用](#直接调用-procedure) |
+| 握手、分帧和数据报 | [WebSocket](#websocket) · [TCP 与 UDP](#业务-tcpudp-与-cli-命令) |
+| 真正的命令进程、信号和节点重启 | [多进程](#并行与多进程) · [进程测试](../../../../tests/runtime/README.md) |
+
+## 选择测试配置
+
+未传 `App::config` 时，`TestApp::start` 使用 `kxed::testing::config()`，不读取配置文件和环境变量。Fabric、HTTP、TCP、UDP 均使用回环临时端口。显式传入 `App::config(loader)` 后，测试会原样使用这个加载器。需要读取测试配置目录又想保留临时端口时，先调用 `kxed::testing::ephemeral(loader)`。
+
+只有启用 `task-sqlite` 时，`config()` 和 `ephemeral(loader)` 才会把 Task 的默认文件地址改成 `sqlite::memory:`。这个[测试默认值](../server/public_config.rs)不会覆盖显式配置，也不会阻止[复用业务库](../../../runtime/docs/STORAGE.md#复用业务库)。若未启用 `task-sqlite`，未指定 Task 后端和地址，也没有可复用的业务库，普通任务就在进程内存中运行。
+
+| 测试目标 | 配置与判据 |
+| --- | --- |
+| 普通任务只在当前进程执行 | 用默认测试配置。若已配置业务库但仍要隔离 Task，可将 `tasks.storage.backend` 显式设为 `"memory"`，此时存储 URL 不生效 |
+| 事务内提交 | 让业务和 Task 使用同一测试库。以 PostgreSQL 为例，启用 `seaorm-postgres` 和 `task-postgres`，只指定 `database.url`。SQLite 用同一个临时文件，两个连接池即使都写 `sqlite::memory:` 也各有一份库。分别断言提交后可见、回滚后不可见，见[事务记录测试](record_tests.rs) |
+| 持久事件订阅或重启后恢复 | 给 `tasks.storage.url` 指定测试专用的持久库并启用对应驱动。不要保留 `backend = "memory"`。进程内存与内存 SQLite 都会被 `#[on(E, durable)]` 的预检拒绝 |
+
+测试连接了意料之外的库时，先检查传给 `App::config` 的加载器、编译特性和显式覆盖项。可对照[临时端口与存储默认值测试](../tests/config/task_storage.rs)。需要保留业务库、隔离任务库时，显式覆盖 `tasks.storage.url`，并使用不同的测试文件或命名空间。
 
 ## HTTP 请求与断言
 
@@ -28,7 +50,7 @@ app.post_json("/orders", &json!({ "name": "lamp" }))
 | `json::<T>()`、`json_path::<T>(pointer)`、`text()`、`bytes()`、`json_redacted(&[pointer])` | 解码完整载荷或指定 JSON Pointer 子节点，读取文本/字节，或将动态字段替换为 `"[redacted]"` 供快照测试使用 |
 | `diagnosis()` | 返回常见 4xx 拒绝（缺认证、CSRF/跨源、密码二次确认、422 违规字段、限流等待等）的可读归因说明 |
 
-SSE 流式响应可先调 `send().await` 逐块消费，也可交给 `TestResponse::read(response).await` 复用上表断言。断言失败时除打印响应状态码与截断正文外，会自动附加 `diagnosis:` 行。
+SSE 响应用 `send().await` 逐块消费，设置测试期限并在收到预期事件后关闭流。只有能正常结束的响应才适合交给 `TestResponse::read(response).await` 读取整个正文。断言失败时除响应状态码与截断正文外，还会附带 `diagnosis:` 行。
 
 ## 以用户身份发请求
 
@@ -108,7 +130,7 @@ let outcome = app.app().lookup_task::<Report>(id).await?.outcome().await?;
 
 ## 直接调用 procedure
 
-`app.call(name, input)` 与 `app.subscribe(name, input)` 以进程内 `Origin::Local`（不扣减外部限流配额）走完整 8 步安全流水线，返回 `serde_json::Value` 或 `WireItem { value, seq }` 流：
+`TestApp::call(name, input)` 调用单值过程，返回 `serde_json::Value`。`TestApp::subscribe(name, input)` 获取 `WireItem { value, seq, epoch }` 流。混用会返回 400。两者都使用 `Origin::Local`、HTTP 能力和无凭据会话，不扣减外部入口配额。`acting_as` 得到的客户端身份不会自动传给这两个调用。需要验证登录、限流或路径参数覆盖时，直接请求相应 HTTP 或 WebSocket 入口。
 
 <!-- 不编译：示例依赖测试里定义的 procedure 名与输入类型 -->
 ```rust,ignore
@@ -132,11 +154,18 @@ let mut stream = app.subscribe("orders.ticks", ()).await?;
 
 | 入口方法 | 返回类型 | 作用 |
 | --- | --- | --- |
-| `app.tcp(name).await` | `TestTcp` | 连接 `App::tcp(name, ..)` 监听端口，提供带 5 秒超时的字节流与帧读写 |
-| `app.udp(name).await` | `TestUdp` | 绑定本地临时端口并对准 `App::udp(name, ..)` 监听地址收发数据报 |
+| `app.tcp(name).await?` | `TestTcp` | 默认按 4 字节小端长度加正文分帧。`recv` 最多等 5 秒，对端关闭时返回 `None`。自定义协议用 `into_stream()` 取原始连接 |
+| `app.udp(name).await?` | `TestUdp` | 绑定本地临时端口并对准 `App::udp(name, ..)`。`recv` 最多等 5 秒，用 `socket()` 查看底层套接字 |
 | `app.wait_until(desc, \|app\| ..).await` | `()` | 轮询等待异步副作用（如 `.within(&txn)` 提交后的事件派发）满足条件，超时打印 `desc` |
 | `App::call(argv).await` | `CommandOutcome` | 不启动常驻端口直接执行 CLI 子命令，支持链式 `assert_success()`、`assert_code(code)`、`assert_stdout_contains(text)`、`assert_stderr_contains(text)` 与 `json::<T>()` |
 
 ## 并行与多进程
 
-单个进程同一时刻只运行一个 `App`：同一测试二进制内的多个 `TestApp` 自动排队串行运行，使用 `cargo nextest` 时每个用例独立进程并行无锁。上述提交、事件记录与 `TestClock` 仅作用于当前测试进程，不影响 `TestCluster` 拉起的外部子进程。
+同一进程中的 `TestApp` 会排队，前一个应用停机或被释放后才能启动下一个。验证多实例协作时，在 Unix 上用 `TestCluster::builder(binary)` 启动独立进程。进程内的提交记录、事件记录和 `TestClock` 不会传播给它们。
+
+1. 默认启动两个节点，`nodes(n)` 改变数量，`env(key, value)` 可覆盖传给各进程的监听、种子和存储配置。[测试集群](cluster.rs)默认用 `KXED__TASKS__STORAGE__URL` 给各节点指向同一个临时 SQLite 文件的绝对路径。目标程序须启用 `task-sqlite`，也可以改用已编入驱动的共享库。若程序显式选择 `memory`，只覆盖 URL 无法切换后端。
+2. 多节点启动时，第一个节点会在其他节点就绪后重启一次。`start().await?` 返回后再读取 `node(index)`，并在各节点调用 `wait_live_nodes(index, expected, timeout)`，确认成员已经互见。
+3. `stop` 暂停进程，`resume` 恢复。`kill` 后该节点的地址为 `None`。`restart` 重启后重新读 PID 和地址。按 `log_path(index)` 查本节点的合并日志，重启会追加到同一文件。
+4. 使用共享 SQLite 时，测试进程自身不要打开同一个库。暂停工具会避开持写锁的瞬间，若返回 `TimedOut` 或 `NotFound`，目标仍在运行。测试结束释放集群会清理子进程，若要检查优雅退出，应在释放前单独验证信号和退出码。
+
+见[冻结、恢复与重启用例](../../../smoke/tests/cluster.rs)和[独立进程测试说明](../../../smoke/README.md)。

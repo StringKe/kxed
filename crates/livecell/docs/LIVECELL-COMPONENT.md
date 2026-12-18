@@ -9,7 +9,7 @@
 | 扩展浏览器行为 | [样式](#9-样式) · [事件](#10-浏览器行为) · [JsIsland](#105-客户端岛屿-jsisland-与-registerisland) |
 | 验证组件 | [多实例](#12-多实例边界) · [测试](#13-测试) · [常见排错](#15-常见排错) |
 
-完整工程可参考[星级评分字段](../../../examples/livecell-custom-field/README.md)。
+完整工程可参考[星级评分字段](../../../examples/livecell-custom-field/README.md)。如果只想响应字段变化，用 [`FormState::on_change`](SDUI-FORMS.md#服务端字段变化回调)。已有动作只需放进行内时，先看[动作列](SDUI-TABLES.md#动作驱动列与行内编辑)。需要新控件标记、属性或交互时，再按下文实现组件。
 
 ## 1. 实现时长输入框
 
@@ -166,6 +166,8 @@ cargo run
 
 打开 `http://127.0.0.1:8080/`。输入 `1.5`，字段下应显示「只接受整数分钟」。改为 `15`，提示应消失，单位仍为 `min`。
 
+示例用 `.live()` 把当前值交给 `Booking::event`，以 `u32` 判断是否能解析。`inputmode="numeric"` 仅提示软键盘类型。这里演示字段反馈，没有保存操作。正式写入时用[服务端校验](SDUI-FORMS.md#服务端校验边界)再次验证必填、数值范围和操作权限。
+
 若 8080 已占用，通过 `KXED__SERVER__HTTP__BIND` 改监听地址。
 
 ## 2. 选择扩展接口
@@ -301,7 +303,7 @@ let valid = Validator::new().field(&duration).field(&title).report(&store, ctx);
 
 ### 3.6 提交面
 
-`Dehydrator` 根据字段声明过滤并转换提交值。
+`Dehydrator` 根据字段声明过滤并转换提交值。独立数据可以直接调用 `apply`。页面字段依赖 `Viewer`、表单元数据或当前语言时，用 `FormState::submit` 同时完成[校验和转换](SDUI-FORMS.md#服务端校验边界)，保留服务端的求值上下文。
 
 <!-- 不编译：handler 里的一句，duration、slug 与 store 来自所在 handler -->
 ```rust,ignore
@@ -317,7 +319,7 @@ let submitted = Dehydrator::new()
 | --- | --- |
 | `trim()` / `strip_characters(chars)` / `transform(...)` | 声明式文本预处理管线，先于自定义转换闭包执行 |
 | `dehydrate_state_using(closure)` | 自定义值转换（闭包内 `ctx.state()` 为预处理后文本，`ctx.get(path)` 为 store 原值），返回任意 `serde_json::Value` |
-| `saved(cond)` | 控制字段是否保留在提交结果中。默认跟随 `!disabled`（禁用字段在服务端剔除，需要保留时显式设 `.saved(true)`） |
+| `saved(cond)` | 控制字段是否保留在提交结果中。默认排除不可见、禁用和只读字段。`.saved(true)` 显式覆盖这三项，写入前仍须核对服务端记录 |
 
 - 局部改写：`Dehydrator::apply` 仅按声明字段原地改写或移除对应路径，表格筛选状态等非表单条目原样保留。
 
@@ -494,6 +496,10 @@ entry_builders!(RatioEntry);
 - 默认行为：`Entry::new(name, kind)` 的 `kind` 决定 `<dd>` 的 class，未显式设置 `label` 时按字段路径推导（如 `created_at` -> `Created at`）。
 
 ## 6. 自定义 Column
+
+自定义列先明确谁拥有点击事件。普通标题列可以承接 `record_url`，动作列、编辑列和快捷筛选列要避免重复跳转。需要在宽表与窄屏卡片保留同一条详情入口时，用 `.record_title()` 指定名称列。隐藏列仅影响显示，服务端按用户权限决定哪些值可以进入记录。
+
+复用内置按钮时，行内动作区传递 `ClosureCtx::at_position(PositionDefault::TABLE_ROW)`。菜单、弹窗内的子控件用 `without_position()` 清除外层默认尺寸。优先级见[位置和变体](SDUI.md#颜色圆角阴影与焦点)。
 
 实现 `TableColumn`，用 `PreparedColumn::decorated` 添加图标、链接与复制按钮。
 
@@ -1000,7 +1006,14 @@ async fn store_value_wins_over_the_authored_default() {
 
 ### 13.3 浏览器侧
 
-分别测试直达、站内切入和刷新。检查样式与脚本、提交值和错误提示。框架浏览器测试在 `crates/livecell` 下运行 `vp test`。
+分别测试直达、站内切入和刷新。框架浏览器测试在 `crates/livecell` 下运行 `npm test`，由本包调用 `vp test`。自定义字段可以先对照[评分字段测试](../../../examples/livecell-custom-field/src/tests.rs)，再走完整交互。
+
+| 操作 | 应看到的结果 |
+| --- | --- |
+| 输入非法值，修正后再提交 | 错误和控件关联，修正后清除，实际提交值与控件一致 |
+| 放入 `Repeater` 的两行，再放到弹窗里 | 同名字段值和错误互不覆盖，关闭重开后读到正确记录 |
+| 切成只读或隐藏，再修改其他字段 | 旧值不会进入写入对象。服务端明示保留时要单独检查该值来源 |
+| 打开同一页面再刷新，或在断线后重挂 | 资源只加载需要的部分，事件不会重复绑定，敏感值不从快照回填 |
 
 ## 14. 交付前检查
 

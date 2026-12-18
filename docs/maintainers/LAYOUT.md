@@ -12,7 +12,12 @@
 | 配置、上下文、错误和插件生命周期 | `crates/core/` |
 | 任务、事件、房间、在线状态和集群 | `crates/runtime/` |
 | 数据库、认证、搜索等可选插件 | `crates/plugins/` |
-| 页面、组件与后台 | `crates/livecell/` |
+| 页面、组件与后台 | [Livecell](../../crates/livecell/README.md) |
+| HTML 节点、模板宏与网站渲染 | [视图层](../../crates/view/README.md)、[网站](../../crates/web-site/README.md) |
+| 派生宏与编译时诊断 | [宏](../../crates/macros/README.md) |
+| 原生宿主、浏览器 SDK 与小游戏 | [客户端目录](../../clients/README.md)，其中三个 Rust 包属于独立工作区 |
+| 可启动的应用、单项 API 演示 | [应用示例](../../examples/README.md)、[主包 SSR 示例](../../crates/kxed/examples/README.md) |
+| 交互设计和界面图 | [设计资料](../design/README.md)，已实现的接口另见[能力索引](../reference/CAPABILITIES.md) |
 
 依赖方向由 `cargo xtask manifest-check` 检查。打包时还要考虑构建和开发依赖，见[发布顺序](RELEASING.md#打包依赖顺序)。
 
@@ -357,4 +362,10 @@ crates/kxed/src/
 
 ## 12. 教程的归属模块
 
-示例跟随对应功能维护。公开行为变更时，同步[教程](../guide/README.md)、[参考手册](../reference/README.md)和[示例](../../examples/README.md)。
+修改公开行为时，在[教程目录](../guide/README.md)找到相关章节，同步[参考手册](../reference/README.md)和[示例](../../examples/README.md)。一个示例跨多个包时，分别核对注册位置、调用者能观察到的结果和失败后的恢复步骤。
+
+| 涉及的实现 | 教程中要保留的验收条件 |
+| --- | --- |
+| 主包监听器、JSON-RPC 插件 | [独立监听](../guide/32-jsonrpc-listener.md)检查主端口不可访问该路由，并覆盖请求体恰好达到和超过上限两种情况 |
+| 数据库插件与事务回调 | [事务超时](../guide/33-transaction-timeout.md)在回滚完成后重新查库，确认超时写入没有保留 |
+| 派生宏、Fly 表单与资源 | [表单与记录](../guide/34-fly-records.md)检查重命名、类型校验和服务端字段保护 |

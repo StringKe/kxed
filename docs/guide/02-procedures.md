@@ -1,6 +1,6 @@
 # Procedure
 
-在同一份代码里提供 REST 和 RPC。用便签接口验证返回值与输入校验。
+把创建便签和读取数量各写一次，再分别通过 REST 和 RPC 调用。两个入口共用同一套输入校验，可以返回不同的 HTTP 成功状态码。
 
 ## 编写第一个读写接口
 
@@ -80,13 +80,29 @@ curl --silent -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/not
 422
 ```
 
-两次查询分别走 REST 和 RPC，结果都应是 `1`。空文本违反 `#[garde]` 长度限制，进入函数前就会收到 `422`。
+创建接口回显输入。两次读取分别走 REST 和 RPC，查询函数固定返回 `1`。空文本违反 `#[garde]` 长度限制，调用 `create` 前就会收到 `422`。
+
+先向 RPC 提交同一个空文本，再向两个入口提交有效文本。用状态码核对校验规则和 `status = 201` 的作用范围。
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"text":""}' http://127.0.0.1:8080/_rpc/notes.create
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"text":"重试"}' http://127.0.0.1:8080/notes
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"text":"重试"}' http://127.0.0.1:8080/_rpc/notes.create
+```
+
+```text output
+422
+201
+200
+```
+
+`status = 201` 只改变 REST 创建成功时的状态码。RPC 成功仍返回 `200`。重复创建后计数不变，因为这个示例没有保存数据。
 
 ## 列表、记录绑定与发货
 
 要存数据，先接入 [SQLite 与分页](05-database.md)。在 [流式订单](17-procedure-streams.md) 中，发货与订阅都要先确认身份，再按订单 ID 加载记录。对象权限的检查见[认证](07-auth.md#对象级授权)。
 
-在服务端调用另一个 Procedure 用 `ctx.call`。前端可按[订单客户端示例](../../examples/rpc-clients/README.md)生成 TypeScript、Java 或 PHP 客户端。
+在服务端调用另一个 Procedure 用 `ctx.call`。`/_rpc` 使用 kxed 的调用格式。需要 `jsonrpc`、`method`、`id` 字段的客户端请看[独立 JSON-RPC](32-jsonrpc-listener.md)。前端可按[订单客户端示例](../../examples/rpc-clients/README.md)生成 TypeScript、Java 或 PHP 客户端。
 
 ## 同名的局部变量与参数
 

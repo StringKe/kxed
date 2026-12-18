@@ -85,12 +85,16 @@ SDUI 与 Fly 组件接收 `IntoClosure<bool>` 的条件开关固定两种正负�
 
 ## 5. 配置键、环境变量与 feature
 
+给新配置命名时按下表选词。填写已有配置时以[配置参考](../reference/CONFIGURATION.md)中登记的原名、路径、类型和单位为准。例如 [子站对账间隔](../../crates/plugins/src/auth/sync/mod.rs)的字段名沿用 `reconcile_interval_secs`，接受整数秒。不要自行去掉单位后缀或填入 `"30s"`。
+
+[Cargo 特性](../reference/CAPABILITIES.md)决定包里编入哪些能力，`server.role` 决定进程承担哪些职责，部署清单里的服务名用于寻址。给容器取名 `worker` 时仍要显式指定 `server.role = "worker"` 才会选择后台角色。
+
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
 | 时长键值为带单位文本，键名不带单位后缀；操作超时写 `*_timeout`，周期写 `*_interval`，租约写 `lease_duration`，到期写 `ttl`，凭据寿命写 `*_lifetime`，终态保留写 `*_retention`，宽限写 `*_grace`，闲置写 `*idle_timeout` | `fabric.session.retire_timeout`、`residents.placement.lease_renew_interval`、`tasks.results.ttl` | `orders.retry_secs`、`orders.sync_tick`、`orders.token_ttl` | 每种时间概念固定唯一词尾 |
 | 字节上限写 `*_bytes`，条数写 `max_<名词>` 或 `max_entries`，批大小写 `batch_size`，窗口写 `*_window`；禁止缩写 `inflight` 或 `rps` | `server.http.max_body_bytes`、`max_in_flight`、`source_requests_per_second` | `orders.max_size`、`max_inflight`、`orders.rps` | 单位清晰且与指标名一致 |
 | 子表开关统一叫 `enabled`，放宽与收紧写 `allow_*`、`require_*`，禁写否定式；轮换旧密钥以 `previous_` 开头；同层禁止并存标量 `<x>_id` 与子表 `<x>` | `server.http.h2.enabled`、`fly.accounts.previous_totp_keys`、`fabric.cluster.id` | `disable_audit`、`signing_previous_keys` | 消除双重否定并固定密钥轮换规则 |
-| 配置键只经双下划线 `KXED__<NS>__<PATH>` 覆盖；单下划线 `KXED_*` 仅限加载器选择器（`KXED_ENV`、`KXED_CONFIG_DIR`）、引导项（`KXED_LOG_FORMAT`、`KXED_BUILD_REVISION`、`KXED_CREDENTIALS_KEY`）、镜像构建参数、`KXED_TEST_*`、`KXED_BENCH_*`、xtask 变量与带 `PORT`/`IP`/`SUBNET`/`IMAGE` 的宿主项 | `KXED__APP__KEY: ${KXED__APP__KEY:-}`、`KXED_TEST_SEAORM_DATABASE_URL`、`KXED_BENCH_TASK_NODES` | `KXED__ORDERS__TOKEN: ${KXED_ORDERS_TOKEN:-}`、`KXED_ORDERS_TEST_URL` | 防少写下划线被静默忽略，支持按前缀清测试环境 |
+| 配置键只经双下划线 `KXED__<NS>__<PATH>` 覆盖；单下划线 `KXED_*` 仅限加载器选择器（`KXED_ENV`、`KXED_CONFIG_DIR`、`KXED_ENV_FILE`）、引导项（`KXED_LOG_FORMAT`、`KXED_BUILD_REVISION`、`KXED_CREDENTIALS_KEY`）、镜像构建参数、`KXED_TEST_*`、`KXED_BENCH_*`、xtask 变量与带 `PORT`/`IP`/`SUBNET`/`IMAGE` 的宿主项 | `KXED__APP__KEY: ${KXED__APP__KEY:-}`、`KXED_TEST_SEAORM_DATABASE_URL`、`KXED_BENCH_TASK_NODES` | `KXED__ORDERS__TOKEN: ${KXED_ORDERS_TOKEN:-}`、`KXED_ORDERS_TEST_URL` | 防少写下划线被静默忽略，支持按前缀清测试环境 |
 | 用户自定义映射键（队列、具名连接、webhook、监听名）限制为 1..=64 位 `[a-z0-9_]`；CLI 后端简写用 `pg` 等，feature 与测试前缀用完整 `postgres` | `tasks.queues.reports`、`storage-postgres` | `Reports-v2` | 兼容环境变量导出与点分层级解析 |
 
 ## 6. 错误码

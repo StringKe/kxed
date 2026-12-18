@@ -4,16 +4,18 @@
 
 ## 快速接入
 
+`utils-draw` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
+
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["utils-draw"] }
+kxed = { path = "../kxed/crates/kxed", features = ["utils-draw"] }
 ```
 
-在业务 Procedure 中直接从候选池公平抽取中奖名单：
+下面的 Procedure 演示从一组字符串中抽取指定数量的结果。正式活动应从服务端读取已经确认的名单，先检查参与资格、人数和名额。抽取按位置去重，同一用户多次出现在名单中仍可能多次入选。
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::utils::draw::pick_without_replacement;
+use kxed::utils::draw::{pick_without_replacement, DrawError};
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
@@ -25,9 +27,15 @@ pub struct DrawInput {
 
 #[mutation(name = "lottery.draw", post = "/api/lottery/draw")]
 pub async fn draw_winners(_ctx: &AppCtx, input: DrawInput) -> Result<Vec<String>, AppErr> {
-    let winners = pick_without_replacement(&input.candidates, input.count)
-        .map_err(|err| AppErr::unprocessable(err.to_string()))?;
-    Ok(winners)
+    pick_without_replacement(&input.candidates, input.count).map_err(|err| match err {
+        DrawError::PoolTooSmall { .. } => AppErr::unprocessable("抽取数超过候选数"),
+        other => AppErr::internal(other),
+    })
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new().run().await
 }
 ```
 
@@ -85,11 +93,11 @@ fn draw_with_custom_source() -> Result<(), DrawError> {
 
 ### Commit-Reveal 公开核验见证
 
-为便于参与者复算结果，抽签前固定候选池和顺序。
+[Commitment::verify](../../utils/src/draw/commitment.rs) 按收到的结果长度重新抽取。承诺只绑定种子，应用还需提前公布候选名单、顺序和抽取数量。否则即使核验通过，也无法证明公布了全部名额。
 
-1. **开局前公布承诺**：生成秘密随机种子 `Seed::random()?`，调用 `Commitment::new(seed)` 得到公开承诺哈希 `commitment`（64 位十六进制字符串）下发给客户端，同时在服务端安全保存 `reveal`。
-2. **用揭示流执行抽取**：调用确定性的 `reveal.shuffle` 或 `reveal.pick_without_replacement` 产出结果。
-3. **结束后公开核验**：公开 `reveal.to_hex()`，任何第三方调用 `commitment.verify(&reveal, &pool, &result)` 即可复算核对：
+1. 抽取前固定本轮标识、名单、顺序与名额。用 `Seed::random()?` 生成种子，调用 `Commitment::new(seed)`，公布 64 个十六进制字符组成的承诺值，保管好 `reveal`。
+2. 用同一个揭示值调用 `reveal.shuffle` 或 `reveal.pick_without_replacement`，保存有序结果。
+3. 结束后公开 `reveal.to_hex()`。核验方先比较结果长度与约定名额，再用原始承诺和原始名单复算。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -108,7 +116,11 @@ fn round() -> Result<(), DrawError> {
 }
 ```
 
-安全与兼容保障：
+| 核验结果 | 如何处理 |
+| --- | --- |
+| `DrawError::InvalidHex` | 检查公开见证值的十六进制格式和长度 |
+| `DrawError::RevealMismatch` | 核对承诺和揭示值是否来自同一轮 |
+| `DrawError::ResultMismatch` | 逐项检查候选池顺序、结果顺序与名额 |
+| `Ok(())` | 所提供的结果与该种子在该名单上的抽取前缀一致。另行核对活动规则与名单完整性 |
 
-- `Seed` 与 `Reveal` 的 `Debug` 实现已脱敏，防止开局前意外打入日志泄露。
-- 承诺与随机流均采用带版本域分离的 `blake3` 派生函数，跨平台、跨后续框架升级保持逐位确定性可复算；篡改种子返回 `DrawError::RevealMismatch`，篡改候选池顺序或结果返回 `DrawError::ResultMismatch`。承诺与揭示字符串落在哪张业务表由应用自行决定。
+`Seed` 和 `Reveal` 的 `Debug` 输出会脱敏。`to_hex()` 返回可用于复算的完整揭示值，抽取结束前不能写入公开日志。

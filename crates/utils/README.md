@@ -28,6 +28,9 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 | --- | --- |
 | `codec` | Base64 / Base64Url、Hex、常量时间字节比对（`is_constant_time_eq`）、RFC 3986 URL 百分号编解码与严格解码（`decode_url_component_strict` / `is_well_formed_percent_encoded`）、`application/x-www-form-urlencoded` 解析（`parse_form_urlencoded` / `decode_form_component`）与防 zip-bomb 有界流式解压（`gunzip_bounded` / `inflate_bounded` / `CompressionError`） |
 | `col` | JSON 递归深度合并助手（`json_deep_merge`） |
+| `head` | 通过 `PageHead` 组合标题、canonical、备用语言、预加载、Open Graph、Twitter Card 和 JSON-LD，见[页面元数据](../../docs/reference/HTTP.md) |
+| `log_gate` | 用 `LogWindow` 限制同类日志频率，`KeyedLogWindow` 按键独立计数。放行时返回上个窗口中被抑制的条数 |
+| `sync` | 统一的同步原语和锁操作，供需要共享进程内状态的组件使用 |
 | `crypto` | （`crypto` / `utils-crypto` feature）最小对称密码学原语：安全随机、常量时间比对、单次与流式 SHA-256（`Sha256Hasher`）、HMAC-SHA256、HKDF-SHA256 与 AES-256-GCM |
 | `draw` | （`draw` / `utils-draw` feature）拒绝采样无偏随机、Fisher-Yates 洗牌、不放回抽取与 blake3 commit-reveal 公开验证见证 |
 | `fs` | 原子文件写入（`atomic_write`）：同目录唯一临时文件、`sync_all`、Unix 可选权限（如 `0o600`/`0o644`/`0o755`）、原子 `rename` 与失败自动清理 |
@@ -43,10 +46,32 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 
 ## 统一 64 位时间有序数字 ID（`SnowflakeId`）
 
-- **kxed 统一主键与业务 ID 方案**：新建数据库主键、业务单号、站内信、上传对象 key、节点/实例标识统一推荐使用 63 位非负时间有序数字 ID `SnowflakeId(i64)`（直接经 `kxed::id::*` 或 `kxed::utils::id::*` 使用，零额外依赖、默认可用），不再推荐新建业务使用 UUID（UUIDv4 随机写导致 B-Tree 页分裂、排序与时间范围扫描差）。
-- **位布局与性能**：`1 bit 符号位(0) | 41 bits 毫秒时间戳偏移（自 2025-01-01T00:00:00Z，可用 69.7 年）| 10 bits 节点 ID(0..=1023) | 12 bits 毫秒内序列号(0..=4095)`；单 `AtomicU64` 无锁 CAS 零 `Mutex` 争用，支持小幅时钟回拨（默认 <= 5ms）平滑推进逻辑时钟与大幅回拨安全兜底。
-- **时间范围直查与防 JS 精度丢失**：`SnowflakeId::min_for_timestamp_ms` / `max_for_timestamp_ms` 可直接构造 `WHERE id BETWEEN min AND max` 聚簇主键时间范围查询；对外 JSON 响应配合 `#[serde(with = "kxed::id::serde_string")]`（或 `serde_opt_string`、`serde_obfuscated_base36`、`serde_sqid` 等 `serde_*` / `serde_opt_*` 模块）输出字符串并避免 JavaScript `Number` 53 位精度丢失。
-- **URL 友好短 ID、反枚举混淆与规则短码**：`SnowflakeId` 内置 `to_base36`/`to_base62`/`to_crockford32`/`to_base58` 与 `to_obfuscated_*`、`to_sqid`、`to_prefixed`；`IdObfuscator` 以 6 轮 Feistel（支持 2–64 位，如 36 位 7 字符 Base36 短链码）消除同毫秒生成 ID 的公共前缀并防止相邻枚举；`RadixCodec`、`SqidCodec`（支持多整数编码、keyed alphabet 与 blocklist）及 `PrefixedId` / `PrefixedIdCodec`（如 `usr_<id>`）统一对外标识格式；`ShortCodeGenerator` / `random_short_code` 基于 CSPRNG 拒绝采样生成默认 6–32 位无易混淆字符（`NoLookalike`）规则短码。
-- **极少数底层协议边界**：仅底层强绑定 16 字节二进制线格式或加密随机性的内部句柄（如 `TaskId`、Mesh 握手加密 `nonce`、外部系统既有 UUID 审计列互操作）保留原格式。
+### 生成与部署
+
+`SnowflakeId` 用非负 `i64` 存储。符号位固定为 0，后面依次是 41 位毫秒偏移、10 位节点编号和 12 位毫秒内序列。默认起点为 `2025-01-01T00:00:00Z`。单个生成器可保持递增，跨进程需要单独分配节点编号。
+
+1. 在首次调用 `next_id()` 或 `next_id_i64()` 前，用 `init_node_id(node_id)` 为每个并行进程指定唯一的 `0..=1023` 编号。未指定时按主机名和进程 ID 推导，可能发生碰撞。重复指定相同编号会成功，改成其他编号返回 `NodeIdAlreadyInitialized`。
+2. 需要隔离配置或测试时钟时，用 `SnowflakeConfig::new` 和 `SnowflakeGenerator::new` 或 `with_clock`。`try_next_id` 在时钟回拨超过容忍值（默认 5 毫秒）时返回 `ClockMovedBackwards`。`next_id` 改用逻辑时钟继续推进，因此 ID 中的时间可能与系统时刻有偏差。
+3. 以 `min_for_timestamp_ms` 和 `max_for_timestamp_ms` 构造包含指定毫秒的主键范围。自定义起点时改用对应的 `*_with_epoch` 版本。需要严格按业务发生时间筛选时仍保留独立时间字段。
+
+### 对外标识与短码
+
+`SnowflakeId` 默认序列化为整数。浏览器使用 `Number` 可能损失精度。对外 JSON 字段可加 `#[serde(with = "kxed::id::serde_string")]`，可空字段用 `serde_opt_string`。独立依赖本包时把路径换成 `kxed_utils::id`。
+
+| 需求 | 入口和约束 |
+| --- | --- |
+| 单个整数换进制 | `RadixCodec` 支持 Base36、Base62、Crockford32、Base58 等字母表。也可直接用 `SnowflakeId::to_base36` 和 `from_base36` |
+| 一个短标识携带多个整数 | `SqidCodec::encode_many` 与 `decode_many` 成对使用。自定义字母表、最小长度和禁用词后，读写双方要保持相同配置 |
+| 区分用户和订单标识 | `PrefixedIdCodec::new("usr")` 配合 `encode`、`decode` 检查前缀。可选 `with_radix` 或 `with_sqid` |
+| 减少连续 ID 的相似前缀 | `IdObfuscator` 对 2 至 64 位整数做可逆变换，默认种子固定。混淆后仍需按当前用户验证访问权限 |
+| 临时随机短码 | `ShortCodeOptions` 默认 8 位，使用 `NoLookalike` 字母表。`random_short_code(length)` 的默认允许范围是 6 至 32 位。需要唯一时由业务存储检查冲突并重新生成 |
+
+已有协议规定的 `TaskId`、随机 nonce 和 UUID 审计列继续使用各自约定的类型。标识格式改变时要保留旧值的解析方法，避免历史链接失效。
+
+## 业务日与文件处理
+
+`BusinessDay::parse("Asia/Dubai")?` 选择 IANA 时区。`day_bounds_unix` 接收 Unix 秒，`date_bounds_unix` 接收 `YYYY-MM-DD`。两者返回左闭右开的 `[当日零点, 次日零点)` 范围。`end_of_date_unix` 是次日开始时间，查询时用 `< end`。在使用夏令时的地区，业务日可能只有 23 小时或长达 25 小时。
+
+解压前按业务可接受的输出大小设置 `max_bytes`。`gunzip_bounded` 只接受单成员 GZIP，`inflate_bounded` 接受原始 DEFLATE。超限返回 `CompressionError::LimitExceeded`，损坏数据或尾部多余字节返回 `InvalidData`。需要同时计算内容摘要时，开启 `crypto`，逐块调用 `Sha256Hasher::update`，最后用 `finalize_hex` 取结果。`finalize_hex_reset` 可继续处理下一个文件。
 
 [源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

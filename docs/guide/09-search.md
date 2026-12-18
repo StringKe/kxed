@@ -271,6 +271,22 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 {"total":1,"items":[{"id":1,"room":"lobby","author":"alice","text":"Rust async runtime"}]}
 ```
 
+把房间改为没有匹配消息的 `support`。成功返回空列表说明过滤条件生效。若接口返回错误，先查请求和后端状态。
+
+```bash exec
+curl --fail --silent 'http://127.0.0.1:8080/archive/search?q=rust&room=support'; echo
+```
+
+```text output
+{"total":0,"items":[]}
+```
+
+示例只在 `Total::Exact` 时填写 `total`。如果换用只提供下界或无法估算数量的搜索引擎，`total` 会是 `null`，页面仍应展示已返回的 `items`。
+
+## 区分数据写入和索引可见
+
+新消息能按主键查到，却暂时搜不到时，先确认搜索条件和房间限制。再用 `./app search status` 看同步进度，用 `./app search dead list` 看失败项。修复原始错误后按[索引同步](../../crates/plugins/docs/SEARCH-SYNC.md)重放，避免重复插入业务消息。
+
 ## 扩容多实例与切换外部搜索引擎
 
 多实例要使用共享数据库或外部引擎。内存引擎只支持单实例。

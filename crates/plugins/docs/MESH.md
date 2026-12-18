@@ -9,7 +9,7 @@
 | 适用范围 | 同一应用的多个实例（同一份二进制与 `app.slug`） | 多个不同 `kxed` 应用之间内网互联（各自独立进程与 `app.slug`） |
 | 典型场景 | Resident 路由、Task/Event 跨节点分发、Presence 广播 | 服务间同步 RPC、异步事件通知、全实例扇出、双向实时流 |
 | 建链拓扑 | 节点间全网状加密 TCP（上限 32 活实例） | 按需配置单向或双向 WebSocket 拨号，建链后双方完全对等 |
-| 鉴权机制 | `fabric.psk`（支持 `fabric.psk_accept` 轮换） | `[mesh]` 的 `psk` 与 `previous_psks`（`blake3` keyed-MAC）及 `allow_peers` 白名单 |
+| 鉴权机制 | `fabric.psk`（支持 `fabric.psk_accept` 轮换） | `mesh.toml` 的 `psk` 与 `previous_psks`（`blake3` keyed-MAC）及 `allow_peers` 白名单 |
 | 业务侵入 | 对业务透明，无需手写调用路由 | 业务显式调用 `ctx.mesh().peer("slug")` 并注册处理器 |
 
 ## 快速接入
@@ -25,7 +25,7 @@ kxed = { version = "0.0.19-alpha", features = ["mesh"] }
 ```rust,ignore
 use kxed::plugins::mesh::{AppCtxMesh, MeshCaller, MeshPlugin, MeshStream};
 use kxed::prelude::*;
-use serde::{Deserialize, Serialize};
+use kxed::tracing;
 
 #[derive(Serialize, Deserialize)]
 struct PriceReq {
@@ -121,16 +121,17 @@ async fn invoke(ctx: &AppCtx) -> Result<(), AppErr> {
 | `instance_id` | `null` | 本实例对外通告的稳定标识；省略或为空时启动期自动生成 UUIDv4 |
 | `peers` | `{}` | 主动拨号的对端服务表（`BTreeMap<String, MeshPeerConfig>`），每项包含 `urls: Vec<String>`（须以 `ws://` 或 `wss://` 开头）与 `connections: usize`（默认 `1`，范围 `1..=16`，支持跨云多连接池化） |
 
-典型 TOML 配置示例：
+下面由 `gateway` 主动连接 `billing`。在运行环境中用 `KXED__MESH__PSK` 注入双方相同的预共享密钥。对端的 `app.slug` 应为 `billing`，并允许 `gateway` 接入。
 
 ```toml
-[app]
+# config/app.toml
 slug = "gateway"
+```
 
-[mesh]
+```toml
+# config/mesh.toml
 enabled = true
 path = "/_mesh/v1"
-psk = "${MESH_PSK}"
 previous_psks = []
 allow_peers = ["billing", "inventory"]
 heartbeat_interval = "10s"
@@ -140,7 +141,7 @@ max_frame_bytes = 65536
 max_in_flight = 256
 stream_initial_credits = 32
 
-[mesh.peers.billing]
+[peers.billing]
 urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_mesh/v1"]
 ```
 
@@ -153,16 +154,18 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 3. 使用主 `psk` 与 `previous_psks` 依次计算 MAC 并执行常量时间比对，全部不匹配则回发 `HelloReject` 并返回 `MeshError::AuthFailed`。
 4. 若本地配置了非空 `allow_peers`，校验对端 `app_slug` 位于白名单内，否则返回 `MeshError::PeerNotAllowed`；出站拨号时同时校验对端回发的 `app_slug` 与本地 `peers.<slug>` 配置名严格一致。
 
-生产环境轮转 PSK 按三步执行，全程不断流：
+每一端都用自己的当前 `psk` 签名，用当前密钥与 `previous_psks` 验证对方的签名。只在切换主密钥时保留旧值，会让尚未更新的对端无法验证新签名。轮换要分三步。
 
-1. 在所有应用配置中将当前 `psk` 复制到 `previous_psks`，将新密钥写入 `psk`，滚动发布各应用。
-2. 新旧实例并存期间，新实例用新 `psk` 签名、可同时验签新旧密钥；旧实例用旧 `psk` 签名，握手全部通过。
-3. 全部实例完成上线后，清空 `previous_psks` 并再次滚动发布。
+1. 保持旧主密钥不变，先让每个对端都在 `previous_psks` 中接受新密钥。确认所有实例已更新。
+2. 逐个实例将主密钥改为新值，旧值放入 `previous_psks`。在两种主密钥并存时检查新建立的双向连接，观察握手结果。出现拒绝时先核对两端的验签集合。
+3. 确认所有主密钥已切换、双方都能用新密钥重连，再移除旧值。已有长连接不执行新握手，不能单凭在线数判定轮换成功。
+
+见[握手实现](../src/mesh/session/handshake.rs)和[加密连接轮换测试](../src/mesh/tests/wan.rs)。
 
 ### 与 `SecurityPlugin` 同端口及反向代理协同
 
 - **CSWSH `Origin` 自动精确豁免**：同应用同时注册 `SecurityPlugin`（默认 `security.cors.enforce_websocket_origin = true`）与已启用的 `MeshPlugin` 时，`SecurityPlugin` 自动对 `mesh.path`（默认 `/_mesh/v1`）执行精确路径豁免，使无 `Origin` 头的服务端 Mesh 拨号直接通过，同时 Livecell、`/admin` 与其他浏览器 WebSocket 继续受完整 CSWSH 保护，路径穿越（`/_mesh/v1/../ws`）、百分号伪装（`/%5fmesh/v1`）、尾斜杠与前缀混淆（`/_mesh/v1_evil`）仍被 403 拦截。
-- **反代后 `allow_ips` 与 `require_tls`**：位于 Nginx 等反向代理后方时，在 `[security.trusted_proxy]` 配置 `policy = "forwarded_headers"` 与代理 `cidrs`（如 `["127.0.0.1/32"]`）；`MeshPlugin` 的 `allow_ips` 与 `require_tls` 直接复用 `SecurityPlugin` 校验后注入的 `ClientIp` 与 `RequestScheme`，直连或来自非可信网段的伪造 `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` 绝不采信。
+- **反代后 `allow_ips` 与 `require_tls`**：位于 Nginx 等反向代理后方时，在 `security.toml` 的 `[trusted_proxy]` 表配置 `policy = "forwarded_headers"` 与代理 `cidrs`（如 `["127.0.0.1/32"]`）；`MeshPlugin` 的 `allow_ips` 与 `require_tls` 直接复用 `SecurityPlugin` 校验后注入的 `ClientIp` 与 `RequestScheme`，直连或来自非可信网段的伪造 `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` 绝不采信。
 
 ## 正向与反向双向调用
 
@@ -172,6 +175,16 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 - **负载均衡与定向路由**：`ctx.mesh().peer("slug")` 默认在目标服务的全部健康非排水连接中按轮询起点综合 `in_flight` 与心跳测得的 EWMA RTT（优先低在途，同等在途优先低延迟）选路；需要命中特定实例时，链式调用 `.instance("instance-id")`。
 - **上下文与链路透传**：每次调用自动附加 `x-caller-app`（本地 `app.slug`），并从当前 `AppCtx` 自动继承 `x-request-id` 与 W3C `traceparent`；对端在处理器参数 `MeshCaller` 中读取 `peer_slug`、`instance_id`、`request_id`、`traceparent`、`meta` 及 `caller.ctx()`（可在处理器内部继续反向调用其他服务）。
 - **在线视图查询**：调用 `ctx.mesh().peers()` 返回排序后的 `Vec<MeshPeerInfo>`（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`、`rtt_ms`），`ctx.mesh().local_instance_id()` 返回本实例标识。
+
+### 按方法限制调用方
+
+`mesh.allow_peers` 控制建链，空列表允许已通过握手验证的应用接入。方法级限制使用握手确认的 `peer_slug`，在执行处理器前检查。
+
+- `MeshPlugin::with_allowed_peers("pricing.quote", ["gateway"])` 只允许 `gateway` 调用该方法。RPC、通知和双向流均适用。
+- `with_allowed_peers_for(methods, peers)` 把相同限制应用到多个方法或主题。同名方法反复登记时取交集。显式空集合会拒绝全部对端，未登记的名称没有额外限制。
+- 需要在处理器内使用应用上下文时，可以用 `with_call_handler_ctx`、`with_notify_handler_ctx` 和 `with_stream_handler_ctx`。方法级权限和业务用户权限分别检查。
+
+见[对端权限测试](../src/mesh/tests/peer_acl.rs)。
 
 ## 同步 RPC、异步通知与双向实时流
 
@@ -206,21 +219,23 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 ## 机器错误码与失败分类
 
-`MeshError` 实现 `CallFailure` 与 `Into<AppErr>`，可在业务 handler 中直接 `?` 传播。错误严格区分为 `NotExecuted`（确定未执行，可安全退避重试）、`Indeterminate`（可能已执行，仅幂等操作可重试）与 `Settled`（确定失败，不重试）：
+业务处理函数用 `?` 把 `MeshError` 转为 `AppErr` 时，`call_failure_error_of` 会把所有 `NotExecuted` 映射到 503。表中列的是这次转换后的状态。连接握手或协议帧里的拒绝状态可能不同，例如对端白名单拒绝可发出 403，调用方的 `PeerNotAllowed` 转为 HTTP 错误后是 `503 mesh_peer_forbidden`。
+
+重试前先检查机器码。配置错误、白名单拒绝或帧过大应先修复原因。短暂过载可以退避重试，`Indeterminate` 只重试幂等操作，`Settled` 不自动重试。
 
 | `MeshError` 变体 | 机器错误码 | 失败分类 | HTTP 状态码 | 触发场景 |
 | --- | --- | --- | --- | --- |
-| `NotRegistered` | `mesh_not_registered` | `NotExecuted` | `500` | 未在 `App` 上注册 `MeshPlugin` 或 `mesh.enabled = false` |
+| `NotRegistered` | `mesh_not_registered` | `NotExecuted` | `503` | 未在 `App` 上注册 `MeshPlugin` 或 `mesh.enabled = false` |
 | `NotStarted` | `mesh_not_started` | `NotExecuted` | `503` | 插件尚未完成启动或已关闭 |
 | `PeerOffline` | `mesh_peer_unavailable` | `NotExecuted` | `503` | 目标服务或指定 `instance_id` 当前无在线连接 |
 | `PeerDraining` | `mesh_peer_draining` | `NotExecuted` | `503` | 目标服务全部在线实例均已进入排水状态 |
 | `Overloaded` | `mesh_busy` | `NotExecuted` | `503` | 本端或对端单连接在途数达到 `max_in_flight` 上限 |
-| `AuthFailed` | `mesh_auth_failed` | `NotExecuted` | `401` | 握手 PSK 验签、协议版本、时间戳或首帧校验失败 |
-| `PeerNotAllowed` | `mesh_peer_forbidden` | `NotExecuted` | `403` | 对端 `app_slug` 不在本地 `allow_peers` 白名单中 |
-| `FrameTooLarge` | `mesh_frame_too_large` | `NotExecuted` | `413` | 待发帧（压缩前的序列化大小加 18 字节封套预留）超过 `max_frame_bytes` 上限 |
-| `Config` | `mesh_config_rejected` | `NotExecuted` | `400` | Mesh 配置项缺失或非法 |
-| `Encode` | `mesh_encode_failed` | `NotExecuted` | `400` | 本地请求载荷序列化失败 |
-| `Timeout` | `mesh_timeout` | `Indeterminate` | `504` | 请求已发出但在超时窗口内未收到回复，结局未知 |
+| `AuthFailed` | `mesh_auth_failed` | `NotExecuted` | `503` | 握手 PSK 验签、协议版本、时间戳或首帧校验失败 |
+| `PeerNotAllowed` | `mesh_peer_forbidden` | `NotExecuted` | `503` | 对端标识未通过建链检查，或被方法级限制拦截 |
+| `FrameTooLarge` | `mesh_frame_too_large` | `NotExecuted` | `503` | 待发帧（压缩前的序列化大小加 18 字节封套预留）超过 `max_frame_bytes` 上限 |
+| `Config` | `mesh_config_rejected` | `NotExecuted` | `503` | Mesh 配置项缺失或非法 |
+| `Encode` | `mesh_encode_failed` | `NotExecuted` | `503` | 本地请求载荷序列化失败 |
+| `Timeout` | `mesh_timeout` | `Indeterminate` | `504` | 本地等待超时，或对端返回 `mesh_timeout`。操作可能已经执行 |
 | `ConnectionLost` | `mesh_connection_lost` | `Indeterminate` | `502` | 请求已发出后底层连接断开或心跳超时，结局未知 |
 | `Cancelled` | `mesh_cancelled` | `Indeterminate` | `504` | 调用被本地或对端取消，结局未知 |
 | `Remote` | `mesh_remote_failed` | `Settled` | 透传对端状态码（默认 `500`） | 对端处理器明确返回业务 `AppErr`；回复超过 `max_frame_bytes` 时对端改回 `code = "mesh_reply_too_large"`、`status = 413`，会话保持可用 |
@@ -245,19 +260,4 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 ## 跨应用统一授权同步（`auth-sync`）
 
-启用 `auth-sync` 并注册 `MeshPlugin` 和 `AuthPlugin`。Hub 保存[授权策略](AUTHZ.md)和应用清单。Spoke 通过 `with_sync_manifest` 声明应用，接收版本变更并拉取快照。
-
-| `[auth.sync]` 字段 | 取值 |
-| --- | --- |
-| `mode` | `standalone` 关闭同步，`hub` 提供快照，`spoke` 接收快照 |
-| `hub_peer` | Spoke 连接的 Hub 名称，默认 `hub` |
-| `reconcile_interval_secs` | 定期核对版本的间隔，默认 30 秒 |
-| `require_manifest_registered` | 清单尚未被 Hub 接受前是否保持插件 `not_ready`，默认 `false` |
-
-Spoke 合并策略时报 `@id` 冲突时，先核对总台与子站文件中的策略标识。消除重复后等待下一轮同步，再比较两端版本。详见[本地策略与总台快照](../../../docs/concepts/AUTHZ-CEDAR-REDESIGN.md#子站如何合并策略)。
-
-Spoke 清单注册（`MESH_METHOD_REGISTER_MANIFEST`）与快照拉取（`MESH_METHOD_PULL_DELTA`）均经 Mesh 流式分块传输：发送端先报总字节数再按单帧上限切块发送，接收端校验长度一致后才反序列化与应用，不再受 `max_frame_bytes`（64 KiB）单帧上限限制，单次操作受 `default_call_timeout` 约束。为支持生产滚动发布期新旧版本混跑，Hub 在同一方法名上同时保留旧版整帧 `call` 处理器（与流式处理器共用同一份 Peer ACL，按旧版 5 字段角色模板与 3 字段回执线缆格式互通），新 Spoke 遇到未升级流式处理器的旧 Hub（返回 `mesh_method_not_found`）会自动回落至单帧兼容 RPC（且回执同时兼容 2 字段与 3 字段旧 Hub）。Hub 将应用清单独立持久化在专用清单存储（SQL 后端为 `kxed_auth_manifests`，MySQL / TiDB 采用 `MEDIUMTEXT`；Redis 采用独立 Hash；内存后端采用独立映射），不混入 `kxed_auth_entities` 也不进入 `export_delta` 快照广播。注册回执包含清单 SHA-256 内容摘要 `manifest_digest`，Spoke 可通过 `manifest_status()` 与 `query_hub_manifest_status_via_mesh()`（`MESH_METHOD_MANIFEST_STATUS`）对账。多站点应用推荐在 `RoleTemplateManifest` 中声明 `scope_type` 与 `policy_template`（Cedar 策略模板），由 Hub 物化为 `StoredPolicyTemplate` 并按 `StoredTemplateLink` 绑定具体主体与站点作用域，增量同步仅下发本应用模板与单站链接变更。
-
-Hub 首次启动时在自身存储生成并持久化稳定的权威实例标识 `authority_id`（库重建即变），随每份快照、清单注册回执与失效通知下发；Spoke 镜像记录 `(authority_id, revision)` 并按 `authority_id` 绑定清单注册状态，当检测到实例标识变化时先拉回新实例的完整全量快照并在单个存储事务与 `CedarAuthorizer` 快照写锁内原子替换旧镜像（不出现半空窗口），同时使旧实例的清单注册状态失效并自动、幂等地向新 Hub 重新注册清单与同步物化增量（无论由周期对账、失效广播还是业务侧 `sync_once_via_mesh` 最先发现切换都能恢复，并发触发只注册一次）；同实例的低版本或同版本则拒绝回退；存量无 `authority_id` 镜像首次见到标识时仅补记不误清。全量快照（Spoke 每次启动后的第一次拉取或跨实例重建）会整表替换本地实体、边、策略与模板链接；无状态 SSO 按票据写入的角色边随后由 Spoke 按进程内缓存重写回去，持旧 Cookie 的用户不用重新登录。
-
-同步延迟或清单注册失败时先核对 peer、连接状态与 `manifest_status()`，再比较 Hub 与 Spoke 的 revision 与摘要。Spoke 定期核对或清单注册连续失败两次后写 `warn`（target `kxed::auth::sync`），恢复后写一条 `info`。见[同步配置与快照字段](../src/auth/sync/mod.rs)与[大规模多站点授权清单设计](../../../docs/concepts/AUTHZ-MULTI-SITE-MANIFEST.md)。
+要让多个应用共用权限数据，按[跨应用授权同步](AUTH-SYNC.md)登记总台和子站。该页说明[清单传输与滚动更新](AUTH-SYNC.md#大清单与滚动更新)、[总台换库](AUTH-SYNC.md#更换总台或重建数据库)和[远程令牌校验](AUTH-SYNC.md#向总台核验个人访问令牌)。

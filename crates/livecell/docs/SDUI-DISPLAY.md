@@ -1,10 +1,18 @@
 # SDUI 数据展示与分页
 
-[组件索引](SDUI.md) · [时间线](#时间线) · [列表](#列表) · [卡片](#card) · [图片](#avatar-与-image) · [分页](#分页) · [步骤](#折叠页签与步骤)
+[组件索引](SDUI.md) · [时间线](#时间线) · [金额](#金额单位与空值) · [列表](#列表) · [卡片](#card) · [图片](#avatar-与-image) · [分页](#分页) · [步骤](#折叠页签与步骤)
 
 ## 数据展示组件
 
-在 `mount`、`event` 或只读 `query` 中准备数据。`render` 只负责生成 HTML。
+在 `mount` 或 `event` 中准备需要保留的数据。只读 `query` 可以返回独立结果，`render` 同步生成 HTML。
+
+| 数据形态 | 组件 |
+| --- | --- |
+| 少量静态行 | `Table::static_rows`，按声明直接渲染 |
+| 有头像、摘要与操作的记录流 | [List](#列表)，复用 `RecordSource`，可分页或加载更多 |
+| 多列对照、筛选和行内修改 | [Table](SDUI-TABLES.md)，用 `TableState` 保存查询 |
+| 单条记录 | [Infolist](SDUI-CHARTS.md#详情项) 或[卡片](#card) |
+| 自己管理取数的页面 | [Pagination](#分页)，由页面把总数和当前页交还给分页器 |
 
 ### 时间线
 
@@ -90,6 +98,17 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `EmptyValue::make()` | 淡色「—」（破折号，全库统一的空值占位，与负号区分），表示这里没有值，与表格空单元格同一份标记 |
 | `Table::static_rows(name, rows)` | 只读静态表：行在渲染时一次给定（`serde_json::Value`），不必持有 `TableState`，无事件；排序、分页、筛选仍用 `Table::make` 加数据源 |
 | `NumberFormatter::make(value)` | 服务端数值格式化（底层同 `format_number`），支持 `precision`、`group_separator`、`decimal_separator`、`prefix`、`suffix` 与 `currency(symbol)`，非有限数显示空值占位「—」 |
+
+### 金额单位与空值
+
+先确认存储的单位。美元金额 1234.56 有两种输入方式。
+
+| 原始值 | 独立展示 | 表格和详情 |
+| --- | --- | --- |
+| 最小单位整数 `123456` | `MoneyValue::make(123456).currency(Currency::from_static("USD"))` | `MoneyColumn`、`MoneyEntry` 默认按最小单位解析 |
+| 主单位十进制字符串 `"1234.56"` | `MoneyValue::decimal("1234.56", "USD")` | 金额列和详情项加 `.major_units()` |
+
+两种输入都应显示同一金额。需要展示盈亏时，`signed()` 给正数加正号，`colored()` 用绿、红、中性色区分正、负、零。解析失败时显示空值占位。对 `decimal` 的未知币种，超过两位小数也显示占位。普通的 `NumberFormatter` 与 `NumberEntry::currency` 只做数字格式化，不能代替单位换算。见[独立金额组件](../src/sdui/display/money_value.rs)。
 
 ### Card
 
@@ -224,8 +243,11 @@ impl LiveComponent for Invoices {
 ```rust,ignore
 let mut pager = PaginationState::new("orders").with_per_page(20).per_page_options([10, 20, 50]).with_url();
 pager.read_location(ctx.path(), ctx.query());
-let page = service.orders(&viewer, pager.offset(), pager.per_page()).await?;
-pager.set_total(page.total);
+let mut page = service.orders(&viewer, pager.offset(), pager.per_page()).await?;
+if pager.set_total(page.total) {
+    page = service.orders(&viewer, pager.offset(), pager.per_page()).await?;
+}
+self.pager = pager;
 
 // event 里：
 if self.pager.handle(&event, ctx).is_changed() && !self.pager.uses_url() {
@@ -235,6 +257,8 @@ if self.pager.handle(&event, ctx).is_changed() && !self.pager.uses_url() {
 // render 里：
 ctx.render(Pagination::make(&self.pager).with_edges().with_total_count())
 ```
+
+`set_total` 返回 `true` 表示当前页已经越界，分页器退到了最后一页。按新的 `offset()` 重新取数并保存返回的记录。修改每页条数时尽量保留当前页，不在允许清单里的条数会被拒绝。开启 URL 同步后，`handle` 在值改变时导航到新地址，在新的 `mount` 里取数。关闭同步时由当前页主动刷新。可对照[分页事件测试](../src/sdui/pagination/tests/events.rs)。
 
 | 类别 | 方法与说明 |
 | --- | --- |
@@ -257,11 +281,11 @@ fn collapse(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
         Collapse::make("faq")
             .panel(
                 CollapsePanel::make("billing", "计费是怎么算的？")
-                    .content(SchemaNode::view(view! { "按席位、按月计费。" })),
+                    .schema(Schema::new().view(view! { "按席位、按月计费。" })),
             )
             .panel(
                 CollapsePanel::make("export", "可以导出数据吗？")
-                    .content(SchemaNode::view(view! { "可以，支持 CSV 或 JSON。" })),
+                    .schema(Schema::new().view(view! { "可以，支持 CSV 或 JSON。" })),
             )
             .open(vec!["billing".to_owned()])
             .accordion(),

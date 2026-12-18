@@ -1,0 +1,94 @@
+# 从 0.0.19-alpha 升级到当前源码
+
+先在应用的 `Cargo.lock` 核对 `kxed` 的来源。`v0.0.19-alpha` 标签与当前工作区沿用同一个版本号，发布包里没有标签之后添加的接口。只维护发布版的项目请配套阅读[该标签的文档](https://github.com/StringKe/kxed/tree/v0.0.19-alpha/docs)。
+
+## 在独立项目试用当前源码
+
+假设应用和仓库是同级目录，仓库目录名为 `kxed`。在应用的 `Cargo.toml` 中使用本地依赖。下面以验证码为例，改用其他能力时替换 `features`。路径相对于写下这段配置的清单。
+
+```toml
+[dependencies]
+kxed = { path = "../kxed/crates/kxed", features = ["auth-otp"] }
+```
+
+要与仓库测试使用同一套[本地补丁](../../third_party/README.md)，在应用工作区的根清单合并下面四项。应用自己的工作区不会自动继承依赖仓库的补丁。已有同名补丁时先核对来源和版本，避免误换整个依赖树。
+
+```toml
+[patch.crates-io]
+sqlx-core = { path = "../kxed/third_party/sqlx-core" }
+sqlx-sqlite = { path = "../kxed/third_party/sqlx-sqlite" }
+object_store = { path = "../kxed/third_party/object_store" }
+rquickjs-sys = { path = "../kxed/third_party/rquickjs-sys" }
+```
+
+在独立副本更新应用的锁文件并审阅差异，再运行以下命令。`manifest_path` 应指向本地检出的 `crates/kxed/Cargo.toml`，`source` 应为 `null`。若路径仍在注册表缓存中，检查应用里是否有另一个版本的 `kxed`。
+
+```bash
+cargo metadata --locked --format-version 1 |
+  jq '.packages[] | select(.name == "kxed") | {version, source, manifest_path}'
+cargo tree --locked -e features -i kxed
+cargo check --locked
+```
+
+## 独立编译失败时先查什么
+
+仓库同时编译多个包时，其他依赖可能已经打开了示例所需的特性。用上面的独立项目复现报错，先确认依赖来自当前源码，再按下表处理。
+
+| 现象 | 处理 |
+| --- | --- |
+| 只开 `batch-ingest` 就找不到 `tokio::fs` | 按[批量写入](../../crates/plugins/docs/BATCH-INGEST.md)为应用加上 `tokio = { version = "1", features = ["fs"] }`。即使只用内存管道，也会编译 JSONL 存储 |
+| 只开 `rpc-mcp` 时，`kxed-plugins` 找不到 `futures_util` | 按[MCP 示例](../../crates/plugins/docs/RPC-MCP.md)同时开启 `outbox`，让插件包引入该依赖。只用 MCP 的应用无需注册投递队列 |
+| 主工作区能编译，`clients/` 报锁文件需要更新 | 客户端使用独立的清单和锁文件。按[客户端检查步骤](../../clients/README.md#核对两个工作区的锁文件)在副本中重新解析并比较，保留原锁以便回退 |
+
+## 旧特性如何迁移
+
+对照 [0.0.19-alpha 清单](https://github.com/StringKe/kxed/blob/v0.0.19-alpha/crates/kxed/Cargo.toml)与[当前主包清单](../../crates/kxed/Cargo.toml)，先在应用里搜索下表第一列的旧名字。替换依赖后核对导入路径、注册代码和配置。有些能力已默认提供，有些改由其他插件实现。
+
+| 标签中的名字 | 当前入口 | 还要改什么 |
+| --- | --- | --- |
+| `authz` | `auth` | [AuthPlugin](../../crates/plugins/docs/AUTHZ.md) 同时接入身份和 Cedar 策略。重新验证允许、拒绝与行级筛选 |
+| `otp` | `auth-otp` | 通过 `kxed::plugins::auth::otp` 接入[验证码](../../crates/plugins/docs/OTP.md)，多实例确认缓存共享 |
+| `mesh-iam`、`mesh-iam-sql`、`mesh-iam-redis` | `auth-sync` 加选定的授权存储 | 按[授权同步](../../crates/plugins/docs/AUTH-SYNC.md)注册 Mesh 与 Auth，重建清单、角色模板和授权镜像。SQL 选对应的 `auth-*` 驱动，Redis 使用 `auth-redis` |
+| `device`、`ip` | `client-meta-device`、`client-meta-ip` 或 `client-meta` | 统一注册 `ClientMetaPlugin`，分别准备[设备规则](../../crates/plugins/docs/DEVICE.md)和 [IP 数据库](../../crates/plugins/docs/IP.md) |
+| `device-update` | `client-meta-device` 和 `client-meta-update` | 保留设备识别，按[设备手册](../../crates/plugins/docs/DEVICE.md)配置规则来源。设置更新地址时注册 `HttpClientPlugin` |
+| `ip-update` | `client-meta-ip` 和 `client-meta-update` | 保留 IP 识别，按 [IP 手册](../../crates/plugins/docs/IP.md)配置地址库。设置更新地址时注册 `HttpClientPlugin` |
+| `device-lease` | `session-lease` | 根据[设备租约](../../crates/plugins/docs/DEVICE-LEASE.md)检查缓存共享、持有者和接管条件 |
+| `features` | `settings`，后台另选 `settings-fly` | 用[功能开关](../../crates/plugins/docs/FEATURES.md)声明作用域和默认值，验证普通用户与覆盖范围内用户分别得到什么值 |
+| `search-clickhouse`、`search-lake` | `analytics-clickhouse`、`analytics-lake` | [聚合分析](../../crates/plugins/docs/ANALYTICS.md)与全文检索分别配置，检查报表实际使用的后端 |
+| `draw` | `utils-draw` | 从 [`kxed::utils::draw`](../../crates/plugins/docs/DRAW.md) 调用，移除原插件接线 |
+| `utils-id`、`utils-compression` | `kxed::id` 和 `kxed::utils::codec` 默认可用 | 移除旧特性声明。解压时按[工具包说明](../../crates/utils/README.md)指定输出大小上限。HTTP 响应压缩另选 `compression` |
+| `utils-all` | 按需选择 `utils-crypto`、`utils-draw` 和默认模块 | 对照[工具包清单](../../crates/utils/Cargo.toml)逐项核对原来的调用 |
+| `utils-algo-graph`、`utils-crypto-rsa`、`utils-crypto-pq` | 当前主包没有同名开关 | 先定位实际依赖的算法和类型，再决定应用侧替代实现。仅移除特性名无法迁移这些调用 |
+
+旧版的 `device-update` 与 `ip-update` 会连带开启对应的识别功能。只选 `client-meta-update` 时无法导入 `kxed::plugins::client_meta::ClientMetaPlugin`。同时更新设备规则和 IP 库时，把 `client-meta` 和 `client-meta-update` 一起写入应用清单。注册 `ClientMetaPlugin` 与 `HttpClientPlugin` 后，分别验证规则加载和下载失败时旧数据是否仍可用。
+
+```toml
+[dependencies]
+kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-update"] }
+```
+
+## 按业务检查新入口
+
+新接入下列能力时，按需选择对应的特性。同一行列出的特性可按用途分别启用。存储、驱动和服务的要求见各项手册。
+
+| 应用要做什么 | 当前特性 | 升级后先验证什么 |
+| --- | --- | --- |
+| 向第三方应用发放授权或支持通行密钥 | `auth-oauth-provider`、`auth-passkey` | [授权服务器](../../crates/plugins/docs/OAUTH-PROVIDER.md)校验回调地址和授权范围。[Passkey](../../crates/plugins/docs/AUTH.md)能完成登记与登录 |
+| 运行聚合报表 | `analytics` | 核对[分析查询](../../crates/plugins/docs/ANALYTICS.md)的数据源和结果。外部后端的迁移见上表 |
+| 记录领域事件并跨应用传递 | `domain-events`、`domain-events-sql`、`domain-events-mesh` | 按[领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md)区分本地历史、SQL 持久化和远端接收，重放时检查去重 |
+| 将业务写入与待投递记录一起提交 | `outbox`、`outbox-sql` | [Outbox](../../crates/plugins/docs/OUTBOX.md) 与业务写入使用同一事务，回滚后没有可投递记录 |
+| 接收或发出第三方回调 | `webhook`、`webhook-http`、`webhook-sql` | 用[Webhook](../../crates/plugins/docs/WEBHOOK.md)分别验证拒绝错误签名、出站 HTTP 和投递恢复 |
+| 生成 HTML 和首屏 | `view`、`web-ssr` | 核对[视图转义](../../crates/view/README.md)与 [Web SSR](../../crates/plugins/docs/WEB-SSR.md) 渲染失败后的页面响应 |
+| 发布、撤销客户端资源 | `delivery`、`delivery-sql` | 依照[分发手册](../../crates/plugins/docs/DELIVERY.md)核对发布版本与撤销序号，实际确认由宿主完成 |
+| 提供原生壳及首屏 | `nsh`、`nsh-sql`、`nsh-ssr` | 用 [Native Shell](../../crates/plugins/docs/NSH.md) 检查资源读取和首屏产物的版本是否一致 |
+| 自动签发证书 | `tls-acme`、`tls-acme-route53` | 依照[TLS 配置](../reference/CONFIGURATION.md#tls-加密监听)核对域名、验证方式和续期 |
+| 调试单次页面请求 | `debug-bar` | 按[调试条权限](../../crates/plugins/docs/DEBUG-BAR.md)核对查看者身份，换账号后不能读取其他用户的记录 |
+
+## 部署前如何判断能否继续
+
+1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。外部服务连通性另行测试。
+2. **验证旧数据能读写**。在隔离副本打开已有表，核对同一业务键能否读回。对旧任务和事件按标识核对处理结果。事务取消后先查[回滚状态](../guide/33-transaction-timeout.md)，再决定是否重试。
+3. **先判断协议能否混跑**。授权快照必须两端都支持流式 `pull_delta`。清单注册兼容旧单帧调用，不能据此推断快照兼容。另按[恢复手册](../../deploy/RECOVERY.md)判断集群是否需要整批替换。
+4. **恢复前检查写入**。尚未发停机信号时可[解除任务预排空](OPERATIONS.md#任务排空与恢复)。已经写过新格式数据时，先在副本验证旧程序能否读回，再选择回退程序或恢复数据。
+
+[全部特性](../reference/CAPABILITIES.md) · [未发布变更](../../CHANGELOG.md#unreleased) · [操作指南](README.md)

@@ -1,16 +1,44 @@
 # 按错误码排查
 
-先看 `status` 和 `error`。响应体有 `request_id` 或响应头有 `x-request-id` 时，用它查对应日志。`message` 可能已脱敏。重试写操作前，先判断上一次是否已经执行。
+先记录 HTTP 状态码和响应体里的 `error`。用 `request_id` 或响应头 `x-request-id` 查服务日志。对外 `message` 可能已脱敏。写操作超时后先按业务号查结果，再决定是否重试。
 
 | 问题 | 参考 |
 | --- | --- |
 | 请求为什么被拒绝 | [响应格式、认证和权限](SPEC.md#apperr-与错误响应) · [身份校验](#身份校验) · [外部登录](#oauth-与-oidc) |
-| 能否重试 | [失败分类](SPEC.md#12-有界接纳和错误语义) · [各类调用的结果](SPEC.md#121-跨能力调用一览) |
+| 相同错误在不同协议里长得不一样 | [错误格式与操作编号](#错误格式与操作编号) |
+| 主端口能访问，内部端口不通 | [独立监听与进程角色](HTTP.md#独立-http-监听) · [请求体限制](LIMITS.md#12-http长连接与网络传输) |
+| 长连接断开，调用结果未返回 | [TCP 与 UDP 调用结果](../../crates/kxed/src/protocol/README.md) |
+| 能否重试 | [写请求收到 503 或 504](#写请求收到-503-或-504) · [失败分类](SPEC.md#12-有界接纳和错误语义) · [各类调用的结果](SPEC.md#121-跨能力调用一览) |
 | 上游调用超时、断连 | [出站 HTTP](../../crates/plugins/docs/HTTP-CLIENT.md#失败分类与状态码) |
 | 读写失败 | [数据库](../../crates/plugins/docs/SEAORM.md#数据库错误) · [对象存储](../../crates/plugins/docs/OBJECT-STORE.md#多实例与错误码速查) · [缓存等插件](SPEC.md#插件错误) |
 | 验证码无效 | [独立 OTP](../../crates/plugins/docs/OTP.md#错误码与指标) · [两步登录](../../crates/plugins/docs/AUTH-README.md#json-两步登录) |
 | 聊天室查询失败 | [在线成员](#在线成员) · [WebSocket](WEBSOCKET.md#presence-成员表) |
 | 后台作业失败 | [任务](../../crates/runtime/docs/TASK.md) · [事件](../../crates/runtime/docs/EVENT.md) · [常驻对象](../../crates/runtime/docs/RESIDENT.md) |
+
+## 错误格式与操作编号
+
+默认 `AppErr` 返回[标准错误体](SPEC.md#apperr-与错误响应)。需要给外部调用方统一格式时，实现 `kxed::error::ErrorFormatter`。`format_error` 接收脱敏后的 `ErrorBody` 与 `ErrorFormatCtx`，返回 `None` 时保留默认响应。上下文有状态码、出口类型和可选的请求编号、操作编号。
+
+| 出口 | 在哪里注册 | 输出位置 |
+| --- | --- | --- |
+| HTTP | 在 `Router` 或 API 路由组调用 `.error_formatter(formatter)` | 处理范围内的非 HTML 4xx、5xx，包含 404、405。默认把结果放进 `error`，用 `format_http` 自定义顶层结构。保留状态码和 `Retry-After`，HEAD 仍是空体 |
+| JSON-RPC | `App::error_formatter` 供插件读取 | 业务错误放在 `error.data`，`jsonrpc_code` 可覆写数字错误码。协议格式见 [JSON-RPC](../../crates/plugins/docs/RPC-JSONRPC.md) |
+| MCP | `App::error_formatter` 供插件读取 | 工具错误放在 `structuredContent.error`，见 [MCP](../../crates/plugins/docs/RPC-MCP.md) |
+
+只在 `App` 注册不会自动替所有 HTTP 路由改写错误体。按 `/api` 路径组挂载时，组外响应与已有 HTML 错误页保持原样。更换结构时同步检查 OpenAPI 的 `with_error_schema`，并对照[格式化集成测试](../../crates/kxed/tests/integration/error_formatter.rs)核对字段错误和响应头。
+
+`request_id` 定位一次请求。`operation_id` 可关联同一操作的多次请求。HTTP 格式化器依次查找 `ErrorBody.details["operation_id"]`、请求扩展 `OperationId`、响应头 `idempotency-operation-id`，采用第一个非空值。
+
+## 写请求收到 503 或 504
+
+保留原请求的业务 ID、幂等键和请求内容。即使响应带有 `Retry-After`，也应先读 `error`，确认哪个阶段失败。仅从 HTTP 状态推导出的 `NotExecuted` 不能证明写入一定没发生。
+
+| 错误或阶段 | 如何确认 | 下一步 |
+| --- | --- | --- |
+| `503 ledger_commit_indeterminate` | 提交方没有收到确定答复。按原单号和 `group_id` 查[账本记录](../../crates/ledger/docs/LEDGER.md#存储和执行节点) | 若已经入账，返回原结果。确需重提时沿用相同 ID 和内容，不另建一笔 |
+| `503 database_transaction_timeout` | `transaction_for` 未发起提交。如果超时发生在 `Body`，闭包可能已经执行，检查清理句柄和闭包发出的外部请求 | [确认回滚](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)并核对外部结果后，按业务幂等条件决定能否重试 |
+| `504 database_transaction_timeout` | `Commit` 阶段超时，提交结果未知 | 先查业务记录或操作日志。发现已生效的结果就停止重放 |
+| `503 mesh_peer_forbidden` 等 Mesh 拒绝 | 查[机器码](../../crates/plugins/docs/MESH.md#机器错误码与失败分类)，确定是接入配置、对端身份还是容量问题 | 配置、白名单或参数问题先修正，短时不可用再按退避策略重试 |
 
 ## 身份校验
 

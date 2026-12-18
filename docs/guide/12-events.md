@@ -1,6 +1,6 @@
 # 事件
 
-下单后发布 `OrderPlaced`，分别向在线客户端广播，并更新每个实例的计数。
+下单后发布一次 `OrderPlaced`，让实时看板收到订单，再让每个实例更新自己的计数。用同一笔订单区分事件发布、订阅执行和客户端收件。
 
 ## 发布订单并订阅事件
 
@@ -99,11 +99,11 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-接口为本地验证开放匿名访问。上线前要核对下单身份，见[认证](07-auth.md)。
+这里的订单号来自进程内计数器，重启后会从头分配，多实例也可能产生相同号码。真实订单应由业务存储生成唯一标识。示例允许匿名下单，所有看板连接都能加入同一频道。上线前要[核对身份](07-auth.md)，并在加入频道前检查订单可见范围。
 
 ## 验证
 
-启动 `cargo run`，另开终端发送一笔下单请求并等待异步订阅函数更新 `/metrics` 指标：
+运行 `cargo run`，另开终端提交一笔订单。响应可能先于两个订阅函数返回，所以稍后再读取 `/metrics`。
 
 ```bash exec
 curl --fail --silent -H 'content-type: application/json' \
@@ -113,7 +113,7 @@ sleep 1
 curl --silent http://127.0.0.1:8080/metrics | grep '^order_events_' | sort
 ```
 
-预期输出如下。
+新启动的单实例首次收到有效订单时，应返回订单号 1，两个计数各加 1。
 
 ```text output
 {"order_id":1}
@@ -121,15 +121,17 @@ order_events_fanned_out_total 1
 order_events_seen_total 1
 ```
 
-如果提前在另一终端用 `websocat ws://127.0.0.1:8080/ws` 连上看板（用法见 [WebSocket](24-websocket.md#用-websocat-发帧)），下单同时还会收到推送帧：
+`order_events_fanned_out_total` 在调用 `broadcast` 之前增加，即使看板没有连接也能看到它。要确认客户端确实收到数据，先在另一终端用 `websocat ws://127.0.0.1:8080/ws` 连上看板，再提交订单。首笔订单的帧如下，后续请求要和各自返回的订单号核对。连接方法见 [WebSocket](24-websocket.md#用-websocat-发帧)。
 
 ```text
 {"kind":"OrderPlaced","body":{"order_id":1,"buyer":"guest","item":"tea","qty":2},"topic":"orders.feed"}
 ```
 
+把 `qty` 改为 0 再提交，应收到 422。输入校验发生在分配订单号之前，两个计数都应保持原值，看板也不应多出订单。恢复到 1 至 99 再试。
+
 ## 三种订阅
 
-同一个事件可以挂多个订阅函数，按执行范围与可靠性选择对应模式：
+同一个事件可以挂多个订阅函数。先判断要在哪些实例执行，再决定订阅失败后能否容忍遗漏。需要按历史变更对账或跨应用传递时，参见[领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md)。
 
 | 订阅写法 | 在哪里执行 | 适用场景 |
 | --- | --- | --- |
@@ -137,12 +139,11 @@ order_events_seen_total 1
 | `#[on(OrderPlaced, every_process)]` | 集群里每个在线实例各跑一次 | 清理各实例本地内存缓存、更新本机指标 |
 | `#[on(OrderPlaced, durable)]` | 先写入持久化任务队列，由工作实例至少执行一次 | 发邮件、调外部 Webhook 等不能丢的副作用 |
 
-发布要执行 `ctx.emit(event).await?`。订阅不继承请求身份，把所需用户 ID 显式放进事件字段。
+`ctx.emit(event).await?` 等到接纳结果。像本例这样没有持久订阅时，只要一个本机或远端订阅者接纳，发布就可能成功。订阅不继承请求身份，把需要的用户 ID 显式放进事件。
 
 ## 订阅里能做什么
 
-默认和 `durable` 订阅可继续提交任务或发布事件。
-`every_process` 只能刷新本地状态，提交任务或再次发事件会报 `task_origin_forbidden`。
+默认和 `durable` 订阅可继续提交任务或发布事件。在 `every_process` 中这样做会收到 `task_origin_forbidden`。直接写数据库或调用 `broadcast` 仍可执行，但每个收到事件的实例都会做一次。这就是看板广播使用默认订阅的原因。
 
 ## emit、push 与 broadcast
 
@@ -156,15 +157,21 @@ order_events_seen_total 1
 
 ## durable 订阅与业务事务同提交
 
-发回执等操作使用 `durable` 订阅。发布时传 `.key(..)`，投递时用 `ctx.delivery_key()` 去重。
+发回执等操作使用 `durable` 订阅。发布时传稳定的 `.key(..)`，投递时用 `ctx.delivery_key()` 去重。直接发布时，键只对持久订阅记录生效。重复发布同一事件仍可能再次更新计数或向看板广播。
+
+直接发布给多个持久订阅者时，内置 SQL 和 Redis 存储按批接纳各订阅记录。自定义存储如果不支持整批接纳，会改为逐条并发提交。收到 `PartiallyAdmitted` 时，已接纳的记录仍会执行。重发要沿用原来的键，接收方也应按业务标识去重。
 
 ### 与业务写入同提交
 
-在同一个 SQL 库中用 `begin_write` 开启事务，再用 `ctx.emit(event).within(&txn).await?` 写入事件。事务提交后才派发。可运行代码见[下单示例](../../examples/task-queues/src/orders.rs)。
+快速示例没有启用 SQL 事务发布。接入业务数据库时，先为主包选择匹配的驱动。例如 SQLite 同时开启 `seaorm-sqlite` 和 `task-sqlite`。内存 SQLite 的不同连接池各有自己的库，联调时用同一个临时文件。
+
+任务存储必须与业务事务使用同一个 SQL 库。本例只声明了两个普通订阅者，单独配置 `database.url` 不会打开完整任务存储。可以显式把 `tasks.storage.url` 指向同一个业务库。若另外声明了 Task 或 `#[on(E, durable)]`，也可按[存储选择规则](../../crates/runtime/docs/STORAGE.md)复用业务库。
+
+用 `begin_write` 开启事务，在事务中保存订单，再调用 `ctx.emit(event).within(&txn).await?`。只有提交后才会派发，回滚时订单与事件一起撤销。验证时各做一次提交和回滚，回滚那笔不应产生回执。可运行代码见[下单示例](../../examples/task-queues/src/orders.rs)。
 
 ## 测试
 
-开启 `testing` 特性后，`TestApp` 会记录成功发布的事件与广播，无需连接 WebSocket 即可断言。
+开启 `testing` 后，`TestApp` 能记录进程内发布的事件。下面的测试只断言一笔订单发布一次 `OrderPlaced`。它没有挂载 `/ws`，客户端收件仍要用前面的看板连接验证。
 
 在 `Cargo.toml` 末尾追加：
 
@@ -221,6 +228,9 @@ async fn main() -> kxed::Result<()> {
 | 调了 `ctx.emit(event)` 但订阅者没触发 | 忘了加 `.await?`，或写在了回滚逻辑之前 | 补上 `.await?`；需随写库同成同败时改用 `ctx.emit(e).within(&txn).await?` |
 | 订阅函数内返回 `500` `task_origin_forbidden` | 在 `#[on(E, every_process)]` 里调用了 `ctx.submit` 或 `ctx.emit` | 去掉 `every_process`（只在发布实例跑一次）或改用 `durable` 订阅 |
 | `#[on(..)]` 编译提示首参类型错误 | 把事件放到了 `ctx` 前面，或 `ctx` 漏写 `&` | 统一写成 `async fn handle(ctx: &AppCtx, event: E)`（`durable` 可用 `&TaskCtx`） |
-| `emit(..).within(&txn)` 报 `event_transaction_unsupported` | 任务存储是内存 / Redis，或与业务事务不在同一个 SQL 库 | 让 `tasks.storage.url` 共用主 SQL `database.url` |
+| 找不到 `.within(&txn)` 方法 | 编译时没有启用 SQL 任务存储 | 为所用数据库开启对应的任务驱动，例如 `task-sqlite` |
+| 直接发布时返回 `event_durable_storage_required` | 已声明持久订阅，但没有可用的持久任务存储 | 检查程序启用的任务驱动与生效的 `tasks.storage.url` |
+| `emit(..).within(&txn)` 报 `event_transaction_unsupported` | 运行中的任务存储不支持 SQL 事务，例如纯内存或 Redis | 选择支持业务事务的 SQL 任务存储 |
+| 返回 `task_transaction_database_mismatch` | 任务存储与业务事务连接到不同的数据库或 schema | 核对 `tasks.storage.url` 与 `database.url`。使用 SQLite 时确认两端指向同一个文件 |
 
 继续阅读 [EVENT 第 1 节](../../crates/runtime/docs/EVENT.md#1-发布与投递)、[mailer 示例](../../examples/mailer/README.md)、[多实例集群](16-cluster.md)。
