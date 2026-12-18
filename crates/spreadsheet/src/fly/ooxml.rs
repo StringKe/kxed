@@ -1,8 +1,6 @@
+use crate::sheet_names::SheetNames;
 use kxed_livecell::fly::resource::transfer::ExportSheetPayload;
 use kxed_utils::text::{escape_xml, sanitize_spreadsheet_cell};
-use std::collections::BTreeSet;
-
-const EXCEL_MAX_SHEET_NAME_CHARS: usize = 31;
 
 /// 无 `rust_xlsxwriter` feature 时的纯 Rust 零依赖 OOXML `.xlsx` 多 Sheet 编码器（ZIP Store + 标准 CRC32）。
 pub(crate) fn encode_xlsx_workbook(
@@ -12,13 +10,12 @@ pub(crate) fn encode_xlsx_workbook(
     if sheets.is_empty() {
         return Err("xlsx export requires at least one sheet".to_owned());
     }
-    let mut used_names = BTreeSet::new();
+    let mut names = SheetNames::default();
     let mut sheet_names = Vec::with_capacity(sheets.len());
     let mut sheet_xmls = Vec::with_capacity(sheets.len());
 
     for sheet in sheets {
-        let safe_name = unique_sheet_name(&sheet.name, &mut used_names);
-        sheet_names.push(safe_name);
+        sheet_names.push(names.reserve(&sheet.name));
         sheet_xmls.push(build_worksheet_xml(sheet, sanitize_formulas));
     }
 
@@ -147,34 +144,6 @@ fn column_letters(mut index: usize) -> String {
         index = index / 26 - 1;
     }
     letters.into_iter().rev().collect()
-}
-
-fn unique_sheet_name(raw: &str, used: &mut BTreeSet<String>) -> String {
-    let cleaned: String = raw
-        .chars()
-        .filter(|ch| !matches!(ch, '\\' | '/' | '?' | '*' | '[' | ']' | ':'))
-        .collect();
-    let trimmed = cleaned.trim().trim_matches('\'');
-    let base = if trimmed.is_empty() {
-        "Sheet".to_owned()
-    } else {
-        trimmed
-            .chars()
-            .take(EXCEL_MAX_SHEET_NAME_CHARS)
-            .collect::<String>()
-    };
-    if used.insert(base.to_lowercase()) {
-        return base;
-    }
-    for suffix in 2..=999 {
-        let tag = format!("_{suffix}");
-        let keep = EXCEL_MAX_SHEET_NAME_CHARS.saturating_sub(tag.len());
-        let candidate = format!("{}{tag}", base.chars().take(keep).collect::<String>());
-        if used.insert(candidate.to_lowercase()) {
-            return candidate;
-        }
-    }
-    format!("Sheet_{}", used.len() + 1)
 }
 
 fn pack_zip_store(entries: &[(String, Vec<u8>)]) -> Vec<u8> {

@@ -1,12 +1,11 @@
+use crate::sheet_names::SheetNames;
 use crate::xlsx::XlsxOptions;
 use crate::{CellValue, ColumnFormat, SpreadsheetError, TabularSchema};
 use kxed_utils::text::sanitize_spreadsheet_cell;
 use rust_xlsxwriter::{Color, Format, Workbook, Worksheet, XlsxError};
-use std::collections::BTreeSet;
 use std::io::{Seek, SeekFrom};
 use tempfile::NamedTempFile;
 
-const EXCEL_MAX_SHEET_NAME_CHARS: usize = 31;
 const MIN_COL_WIDTH: f64 = 12.0;
 const MAX_COL_WIDTH: f64 = 48.0;
 
@@ -20,7 +19,7 @@ struct ActiveSheet {
 pub struct XlsxWriter {
     workbook: Workbook,
     options: XlsxOptions,
-    used_names: BTreeSet<String>,
+    names: SheetNames,
     active: Option<ActiveSheet>,
 }
 
@@ -29,7 +28,7 @@ impl XlsxWriter {
         Self {
             workbook: Workbook::new(),
             options,
-            used_names: BTreeSet::new(),
+            names: SheetNames::default(),
             active: None,
         }
     }
@@ -59,6 +58,7 @@ impl XlsxWriter {
     }
 
     /// 按自定义表头与格式新建工作表，适合动态列或错误回执表。
+    /// 表名清洗后保留最多 31 个 UTF-16 单元，空名使用 `Sheet`，忽略大小写重名时从 `_2` 起追加可用后缀。
     pub fn begin_raw_sheet(
         &mut self,
         name: &str,
@@ -66,7 +66,7 @@ impl XlsxWriter {
         formats: &[ColumnFormat],
         widths: &[f64],
     ) -> Result<(), SpreadsheetError> {
-        let sheet_name = unique_sheet_name(name, &mut self.used_names);
+        let sheet_name = self.names.reserve(name);
         let worksheet = if self.options.constant_memory {
             self.workbook
                 .add_worksheet_with_constant_memory()
@@ -270,34 +270,6 @@ fn estimate_width(title: &str, example: Option<&str>) -> f64 {
     };
     let max_len = display_len(title).max(example.map_or(0, display_len));
     ((max_len as f64) + 4.0).clamp(MIN_COL_WIDTH, MAX_COL_WIDTH)
-}
-
-pub(crate) fn unique_sheet_name(raw: &str, used: &mut BTreeSet<String>) -> String {
-    let cleaned: String = raw
-        .chars()
-        .filter(|ch| !matches!(ch, '\\' | '/' | '?' | '*' | '[' | ']' | ':'))
-        .collect();
-    let trimmed = cleaned.trim().trim_matches('\'');
-    let base = if trimmed.is_empty() {
-        "Sheet".to_owned()
-    } else {
-        trimmed
-            .chars()
-            .take(EXCEL_MAX_SHEET_NAME_CHARS)
-            .collect::<String>()
-    };
-    if used.insert(base.to_lowercase()) {
-        return base;
-    }
-    for suffix in 2..=999 {
-        let tag = format!("_{suffix}");
-        let keep = EXCEL_MAX_SHEET_NAME_CHARS.saturating_sub(tag.len());
-        let candidate = format!("{}{tag}", base.chars().take(keep).collect::<String>());
-        if used.insert(candidate.to_lowercase()) {
-            return candidate;
-        }
-    }
-    format!("Sheet_{}", used.len() + 1)
 }
 
 fn write_error(error: XlsxError) -> SpreadsheetError {

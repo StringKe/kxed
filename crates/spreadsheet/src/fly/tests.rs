@@ -150,3 +150,72 @@ fn ooxml_encoder_produces_valid_empty_sheet_error() {
     assert!(err.contains("at least one sheet"));
     let _ = ExportSheetPayload::new("Solo", vec![], vec![]);
 }
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn sheet_names_survive_truncation_and_suffix_collisions() {
+    use crate::{XlsxOptions, XlsxReader};
+
+    let prefix = "账".repeat(30);
+    let mut export = MultiSheetExport::new()
+        .sheet_from_headers("📒".repeat(16), &["id"], vec![])
+        .sheet_from_headers(format!("{prefix}'明细"), &["id"], vec![])
+        .sheet_from_headers("Plan_2", &["id"], vec![])
+        .sheet_from_headers("pLan", &["id"], vec![])
+        .sheet_from_headers("Plan", &["id"], vec![]);
+    for i in [0, 14, 15, 16, 28, 29, 30, 31, 32] {
+        for ending in ["", "A", "a", "/*[]?:\\", "'收支'", "\0", "📒"] {
+            export =
+                export.sheet_from_headers(format!("{}{ending}", "账".repeat(i)), &["id"], vec![]);
+        }
+    }
+    for bytes in [
+        export.render_xlsx(&XlsxExportFormat::new()).unwrap(),
+        ooxml::encode_xlsx_workbook(export.sheets(), true).unwrap(),
+    ] {
+        let names = XlsxReader::from_bytes(&bytes, XlsxOptions::default())
+            .unwrap()
+            .sheet_names();
+        assert_eq!(names[0], "📒".repeat(15));
+        assert_eq!(&names[1..5], &[prefix.as_str(), "Plan_2", "pLan", "Plan_3"]);
+        assert_eq!(names.len(), export.sheets().len());
+        let mut used = std::collections::BTreeSet::new();
+        for name in names {
+            assert!((1..=31).contains(&name.encode_utf16().count()), "{name}");
+            assert!(!name.starts_with('\'') && !name.ends_with('\''), "{name}");
+            assert!(
+                !name.contains(['/', '\\', '?', '*', '[', ']', ':', '\0']),
+                "{name}"
+            );
+            assert!(used.insert(name.to_lowercase()), "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn sheet_names_are_unique_after_one_thousand_repeats() {
+    use crate::{XlsxOptions, XlsxReader, XlsxWriter};
+
+    let mut writer = XlsxWriter::new(XlsxOptions::default().with_constant_memory(false));
+    let mut export = MultiSheetExport::new();
+    for _ in 0..1001 {
+        writer
+            .begin_raw_sheet("Sheet", &["id".into()], &[], &[])
+            .unwrap();
+        export = export.sheet_from_headers("Sheet", &["id"], vec![]);
+    }
+    for bytes in [
+        writer.finish_bytes().unwrap(),
+        ooxml::encode_xlsx_workbook(export.sheets(), true).unwrap(),
+    ] {
+        let names = XlsxReader::from_bytes(&bytes, XlsxOptions::default())
+            .unwrap()
+            .sheet_names();
+        assert_eq!(names.len(), 1001);
+        assert_eq!(names[0], "Sheet");
+        for (suffix, name) in (2..).zip(&names[1..]) {
+            assert_eq!(name, &format!("Sheet_{suffix}"));
+        }
+    }
+}
