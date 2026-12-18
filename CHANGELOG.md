@@ -6,6 +6,9 @@
 
 ### 新增
 
+- **SeaORM 收严 `RollbackConfirmation::Confirmed` 语义、修复 TiDB 多键跨 Region 取消谎报 `Confirmed` 并确认会话退出（`kxed-plugins`、`kxed`：`seaorm`）**。
+  - 仅在能证明本事务在服务端不再持有也不会再获得任何锁时返回 `RollbackConfirmation::Confirmed`：TiDB 上因 `KILL TIDB QUERY` 取消上下文会令 `KVTxn.lockKeys` 的异步 `asyncPessimisticRollback` 因上下文取消而失败（即使关闭 `tidb_pessimistic_txn_fair_locking`，跨 Region 多键悲观写中已先加锁的兄弟唯一键仍可能在 TiKV 残留约 20s `ManagedLockTTL`），因此 TiDB 在途语句取消的 `can_confirm_after_cancel()` 恒为 `false`，先显式 `ROLLBACK` 释放前置锁、隔离丢弃客户端连接，再发 `KILL TIDB <session_id>` 并轮询 `CLUSTER_PROCESSLIST`（受限时回退 `PROCESSLIST`）确认服务端会话退出后返回 `RollbackConfirmation::Isolated { session_terminated: true, .. }`；TiDB 未发 `KILL` 的普通错误回滚（如业务错误、`3572 NOWAIT`、`1205` 局部锁等待超时）以及非 TiDB MySQL / PostgreSQL 仍按确认语义返回 `Confirmed`。
+  - 保留 TiDB 本会话临时关闭并在正常结束前恢复 `tidb_pessimistic_txn_fair_locking` 以避免被阻塞键触发 TiKV `WakeUpModeForceLock` 孤儿锁；PostgreSQL 终止会话同步增加 `pg_stat_activity` 退出确认。
 - **SeaORM 新增自管事务单条语句超时取消守卫 `CancellableTransaction`、TiDB 悲观锁取消防残余锁保护与事务局部锁等待上限（`kxed-plugins`、`kxed`：`seaorm`）**。
   - 新增 `CancellableTransaction`（`register(&db, txn)`、`begin_on(&db)`、`begin_with_options(&db, options)`、`set_lock_wait_timeout`、`with_cleanup`、`commit`、`rollback`、`cancel_and_rollback`、`cancel_and_rollback_within`、`transaction`、`supports_cancel`、`can_confirm_after_cancel`、`cleanup_timeout`），实现 `Deref<Target = DatabaseTransaction>`、`AsRef<DatabaseTransaction>`、`ConnectionTrait`、`AsConnection`（开启 `seaorm-stream` 时含 `StreamTrait`），独占封装事务与私有会话标识防止错配，正常 `commit`/`rollback` 保持兼容。
   - 修复 TiDB 默认 `tidb_pessimistic_txn_fair_locking = ON`（TiKV `WakeUpModeForceLock`）下取消在途悲观锁等待后阻塞解除仍可能给已取消事务写上孤儿锁的问题：`transaction_for` 与 `CancellableTransaction` 在 TiDB 上尽力对本会话临时关闭 `tidb_pessimistic_txn_fair_locking` 并在事务结束前自动恢复原值（未恢复则由 RAII 守卫隔离连接不回池）；若目标库拒绝关闭该变量，发生语句超时取消时先释放已持锁再直接隔离连接并终止会话，绝不回报 `Confirmed` 而返回 `Isolated`。

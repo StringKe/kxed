@@ -15,7 +15,6 @@ pub(super) enum SessionHandle {
     MySql {
         session_id: u64,
         is_tidb: bool,
-        safe_for_cancel_confirm: bool,
     },
     #[cfg(feature = "seaorm-postgres")]
     Postgres {
@@ -29,29 +28,15 @@ impl SessionHandle {
         !matches!(self, Self::Unsupported)
     }
 
-    /// 取消在途语句并确认 `ROLLBACK` 后，是否可确定服务端不会再在阻塞解除时替本事务加锁。
+    /// 取消在途语句并执行回滚后，是否可证明服务端不再持有也不会再为本事务加锁。
+    /// TiDB 下 `KILL TIDB QUERY` 取消上下文可令 `asyncPessimisticRollback` 失败并遗留孤儿悲观锁，恒为 `false`。
     pub(super) const fn can_confirm_after_cancel(self) -> bool {
         match self {
             #[cfg(feature = "seaorm-mysql")]
-            Self::MySql {
-                is_tidb,
-                safe_for_cancel_confirm,
-                ..
-            } => !is_tidb || safe_for_cancel_confirm,
+            Self::MySql { is_tidb, .. } => !is_tidb,
             #[cfg(feature = "seaorm-postgres")]
             Self::Postgres { .. } => true,
             Self::Unsupported => true,
-        }
-    }
-
-    #[cfg(all(test, feature = "seaorm-mysql"))]
-    pub(super) fn mark_fair_locking_unconfirmed(&mut self) {
-        if let Self::MySql {
-            safe_for_cancel_confirm,
-            ..
-        } = self
-        {
-            *safe_for_cancel_confirm = false;
         }
     }
 }
@@ -272,25 +257,22 @@ async fn prepare_mysql_session(
         kxed_core::audit::SqlDialect::from_mysql_version(&version),
         kxed_core::audit::SqlDialect::TiDb
     );
-    let safe_for_cancel_confirm = if is_tidb {
-        disable_tidb_fair_locking_best_effort(txn, restore).await
-    } else {
-        true
-    };
+    if is_tidb {
+        disable_tidb_fair_locking_best_effort(txn, restore).await;
+    }
     Ok(SessionHandle::MySql {
         session_id,
         is_tidb,
-        safe_for_cancel_confirm,
     })
 }
 
-/// 仅对本会话关闭 TiDB fair locking，避免 `KILL TIDB QUERY` 后 TiKV `WakeUpModeForceLock` 在阻塞解除时仍强行加孤儿锁。
-/// 若托管库拒绝设置该变量，不阻断正常事务，但返回 `false` 禁止在途取消后回报 `Confirmed`。
+/// 仅对本会话关闭 TiDB fair locking，避免 `KILL TIDB QUERY` 后 TiKV `WakeUpModeForceLock` 在阻塞解除时仍给被阻塞键加孤儿锁。
+/// 即使关闭成功，跨 Region 多键悲观写仍可能因 `asyncPessimisticRollback` 上下文取消留残锁，故 TiDB 在途取消仍一律隔离不报 `Confirmed`。
 #[cfg(feature = "seaorm-mysql")]
 async fn disable_tidb_fair_locking_best_effort(
     txn: &DatabaseTransaction,
     restore: &mut SessionRestore,
-) -> bool {
+) {
     let stmt = sea_orm::Statement::from_string(
         DbBackend::MySql,
         "SELECT CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking",
@@ -299,27 +281,19 @@ async fn disable_tidb_fair_locking_best_effort(
         Ok(Some(row)) => row.try_get::<i64>("", "fair_locking").ok(),
         Ok(None) | Err(_) => None,
     };
-    match current {
-        Some(0) => true,
-        Some(_) => {
-            match txn
-                .execute_unprepared("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")
-                .await
-            {
-                Ok(_) => {
-                    restore.record_tidb_fair_locking(true);
-                    true
-                }
-                Err(error) => {
-                    tracing::debug!(
-                        reason = %ErrorCause::of(&error).summary(),
-                        "could not disable session tidb_pessimistic_txn_fair_locking; in-flight cancel will isolate instead of confirming"
-                    );
-                    false
-                }
+    if matches!(current, Some(v) if v != 0) {
+        match txn
+            .execute_unprepared("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")
+            .await
+        {
+            Ok(_) => restore.record_tidb_fair_locking(true),
+            Err(error) => {
+                tracing::debug!(
+                    reason = %ErrorCause::of(&error).summary(),
+                    "could not disable session tidb_pessimistic_txn_fair_locking"
+                );
             }
         }
-        None => false,
     }
 }
 

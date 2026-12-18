@@ -69,6 +69,55 @@ pub(super) async fn lock_a_is_free(conn: &mut MySqlConnection, table: &str) -> b
     lock_row_is_free(conn, table, 1).await
 }
 
+pub(super) async fn is_tidb(conn: &mut MySqlConnection) -> bool {
+    let version: String = sqlx::query_scalar("SELECT CAST(@@version AS CHAR)")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    matches!(
+        kxed_core::audit::SqlDialect::from_mysql_version(&version),
+        kxed_core::audit::SqlDialect::TiDb
+    )
+}
+
+pub(super) async fn session_is_alive(conn: &mut MySqlConnection, session_id: i64) -> bool {
+    let sql =
+        format!("SELECT 1 FROM INFORMATION_SCHEMA.PROCESSLIST WHERE ID = {session_id} LIMIT 1");
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .fetch_optional(&mut *conn)
+        .await
+        .unwrap()
+        .is_some()
+}
+
+pub(super) async fn teardown_lock_test(
+    db: sea_orm::DatabaseConnection,
+    mut observer: MySqlConnection,
+    blocker_conn: MySqlConnection,
+    table: &str,
+) {
+    db.close().await.unwrap();
+    drop_lock_table(&mut observer, table).await;
+    blocker_conn.close().await.unwrap();
+    observer.close().await.unwrap();
+}
+
+async fn run_blocked_ab(
+    db: &sea_orm::DatabaseConnection,
+    table: &str,
+    options: TransactionTimeoutOptions,
+) -> TimedTransactionError {
+    let update_a = format!("UPDATE {table} SET v = 99 WHERE id = 1");
+    let update_b = format!("UPDATE {table} SET v = 99 WHERE id = 2");
+    transaction_for(db, options, |txn| async move {
+        txn.execute_raw(mysql_stmt(update_a)).await?;
+        txn.execute_raw(mysql_stmt(update_b)).await?;
+        Ok::<(), kxed_core::AppErr>(())
+    })
+    .await
+    .expect_err("blocked transaction must time out")
+}
+
 pub(super) async fn lock_row_b(blocker: &mut sqlx::Transaction<'_, sqlx::MySql>, table: &str) {
     let lock_b = format!("SELECT id FROM {table} WHERE id = 2 FOR UPDATE");
     sqlx::query(sqlx::AssertSqlSafe(lock_b))
@@ -124,15 +173,12 @@ async fn raw_dropped_timed_out_tx_keeps_earlier_lock_until_blocker_releases() {
     .await
     .expect("lock A must release after blocker rolls back");
 
-    db.close().await.unwrap();
-    drop_lock_table(&mut observer, &table).await;
-    blocker_conn.close().await.unwrap();
-    observer.close().await.unwrap();
+    teardown_lock_test(db, observer, blocker_conn, &table).await;
 }
 
 /// 修复验证：单连接池 + RC 隔离下，事务持锁 A 后写 B 阻塞并触发 20ms 超时；
-/// `transaction_for` 立即返回，`rollback.await` 经独立控制连接 `KILL [TIDB] QUERY` 并确认 `ROLLBACK`，
-/// 第三连接 NOWAIT 在阻塞未解除时即立刻拿到锁 A，且无脏写、连接干净复用。
+/// 立即释放锁 A 且阻塞者回滚后 B 自由；TiDB 返回 `Isolated { session_terminated: true }` 并确认会话退出，
+/// 非 TiDB MySQL 返回 `Confirmed` 并复用同会话。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB/MySQL test database"]
 async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lock_a() {
@@ -141,7 +187,10 @@ async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lo
     let mut blocker_conn = MySqlConnection::connect(&url).await.unwrap();
     let mut observer = MySqlConnection::connect(&url).await.unwrap();
     setup_lock_table(&mut observer, &table).await;
+    let tidb = is_tidb(&mut observer).await;
 
+    let counters = Counters::default();
+    let _metrics_guard = metrics::set_default_local_recorder(&counters);
     let db = config(&url, false).connect().await.unwrap();
     let initial_session = session(&db).await;
 
@@ -149,19 +198,11 @@ async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lo
     lock_row_b(&mut blocker, &table).await;
     assert!(lock_a_is_free(&mut observer, &table).await);
 
-    let update_a = format!("UPDATE {table} SET v = 99 WHERE id = 1");
-    let update_b = format!("UPDATE {table} SET v = 99 WHERE id = 2");
     let options = TransactionTimeoutOptions::new(TX_BUDGET)
         .with_isolation_level(IsolationLevel::ReadCommitted);
 
     let started = Instant::now();
-    let err = transaction_for(&db, options, |txn| async move {
-        txn.execute_raw(mysql_stmt(update_a)).await?;
-        txn.execute_raw(mysql_stmt(update_b)).await?;
-        Ok::<(), kxed_core::AppErr>(())
-    })
-    .await
-    .expect_err("blocked transaction must time out");
+    let err = run_blocked_ab(&db, &table, options).await;
     let returned_in = started.elapsed();
 
     let (phase, rollback) = match err {
@@ -177,7 +218,25 @@ async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lo
     let confirmation = tokio::time::timeout(EVENT_LIMIT, rollback)
         .await
         .expect("rollback confirmation must settle within EVENT_LIMIT");
-    assert_eq!(confirmation, RollbackConfirmation::Confirmed);
+    if tidb {
+        assert!(
+            matches!(
+                confirmation,
+                RollbackConfirmation::Isolated {
+                    session_terminated: true,
+                    ..
+                }
+            ),
+            "TiDB in-flight cancel must return Isolated with confirmed session termination, got {confirmation:?}"
+        );
+        assert!(confirmation.is_connection_discarded());
+        assert!(
+            !session_is_alive(&mut observer, initial_session).await,
+            "TiDB session must already be gone before Isolated is reported"
+        );
+    } else {
+        assert_eq!(confirmation, RollbackConfirmation::Confirmed);
+    }
 
     assert!(
         lock_a_is_free(&mut observer, &table).await,
@@ -186,11 +245,22 @@ async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lo
 
     let value_a = scalar(&db, format!("SELECT v FROM {table} WHERE id = 1")).await;
     assert_eq!(value_a, 0, "rolled-back write must not be visible");
-    assert_eq!(
-        session(&db).await,
-        initial_session,
-        "confirmed clean rollback must return the same session to pool"
-    );
+    let next_session = session(&db).await;
+    if tidb {
+        assert_ne!(
+            next_session, initial_session,
+            "isolated TiDB session must be replaced by a fresh connection"
+        );
+        assert!(
+            counters.value("kxed_database_release_close_total{reason=quarantined}") >= 1,
+            "quarantined close metric must be recorded on TiDB isolation"
+        );
+    } else {
+        assert_eq!(
+            next_session, initial_session,
+            "confirmed clean rollback must return the same session to pool"
+        );
+    }
 
     let commit_a = format!("UPDATE {table} SET v = 7 WHERE id = 1");
     transaction_for(&db, Duration::from_secs(2), |txn| async move {
@@ -198,7 +268,7 @@ async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lo
         Ok::<(), kxed_core::AppErr>(())
     })
     .await
-    .expect("fresh transaction on reused session must commit");
+    .expect("fresh transaction on pool must commit");
     assert_eq!(
         scalar(&db, format!("SELECT v FROM {table} WHERE id = 1")).await,
         7
@@ -209,19 +279,18 @@ async fn transaction_for_cancels_blocked_query_confirms_rollback_and_releases_lo
         lock_row_is_free(&mut observer, &table, 2).await,
         "after blocker rolls back, row B must be immediately free with no orphan lock from cancelled tx"
     );
-    assert_eq!(
-        scalar(
-            &db,
-            "SELECT CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED)"
-        )
-        .await,
-        1,
-        "pooled session fair locking variable must be restored after transaction"
-    );
-    db.close().await.unwrap();
-    drop_lock_table(&mut observer, &table).await;
-    blocker_conn.close().await.unwrap();
-    observer.close().await.unwrap();
+    if tidb {
+        assert_eq!(
+            scalar(
+                &db,
+                "SELECT CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED)"
+            )
+            .await,
+            1,
+            "replacement session fair locking variable must remain default"
+        );
+    }
+    teardown_lock_test(db, observer, blocker_conn, &table).await;
 }
 
 /// 回滚阶段超时（经真实 TCP 代理扣住 `ROLLBACK` 回包）：
@@ -244,19 +313,10 @@ async fn transaction_for_isolates_connection_when_rollback_times_out() {
     let mut blocker = blocker_conn.begin().await.unwrap();
     lock_row_b(&mut blocker, &table).await;
 
-    let update_a = format!("UPDATE {table} SET v = 99 WHERE id = 1");
-    let update_b = format!("UPDATE {table} SET v = 99 WHERE id = 2");
     let options = TransactionTimeoutOptions::new(TX_BUDGET)
         .with_cleanup(SHORT_CLEANUP)
         .with_isolation_level(IsolationLevel::ReadCommitted);
-
-    let err = transaction_for(&db, options, |txn| async move {
-        txn.execute_raw(mysql_stmt(update_a)).await?;
-        txn.execute_raw(mysql_stmt(update_b)).await?;
-        Ok::<(), kxed_core::AppErr>(())
-    })
-    .await
-    .expect_err("blocked transaction must time out");
+    let err = run_blocked_ab(&db, &table, options).await;
 
     let confirmation = tokio::time::timeout(EVENT_LIMIT, err.wait_rollback())
         .await
@@ -288,10 +348,7 @@ async fn transaction_for_isolates_connection_when_rollback_times_out() {
         0
     );
 
-    db.close().await.unwrap();
-    drop_lock_table(&mut observer, &table).await;
-    blocker_conn.close().await.unwrap();
-    observer.close().await.unwrap();
+    teardown_lock_test(db, observer, blocker_conn, &table).await;
 }
 
 /// 闭包把事务句柄泄露到外部时，超时清理无法直接回收句柄，但仍隔离连接并终止服务端会话释放锁 A，
@@ -374,10 +431,7 @@ async fn transaction_for_isolates_connection_and_releases_lock_when_handle_leaks
         1,
         "pooled session fair locking variable must be restored after transaction"
     );
-    db.close().await.unwrap();
-    drop_lock_table(&mut observer, &table).await;
-    blocker_conn.close().await.unwrap();
-    observer.close().await.unwrap();
+    teardown_lock_test(db, observer, blocker_conn, &table).await;
 }
 
 /// 代理在取消回滚阶段主动断开连接（模拟真实网络中断/会话异常终止导致回滚失败）：
@@ -400,18 +454,9 @@ async fn transaction_for_isolates_connection_when_rollback_fails_on_broken_sessi
     let mut blocker = blocker_conn.begin().await.unwrap();
     lock_row_b(&mut blocker, &table).await;
 
-    let update_a = format!("UPDATE {table} SET v = 99 WHERE id = 1");
-    let update_b = format!("UPDATE {table} SET v = 99 WHERE id = 2");
     let options = TransactionTimeoutOptions::new(TX_BUDGET)
         .with_isolation_level(IsolationLevel::ReadCommitted);
-
-    let err = transaction_for(&db, options, |txn| async move {
-        txn.execute_raw(mysql_stmt(update_a)).await?;
-        txn.execute_raw(mysql_stmt(update_b)).await?;
-        Ok::<(), kxed_core::AppErr>(())
-    })
-    .await
-    .expect_err("blocked transaction must time out");
+    let err = run_blocked_ab(&db, &table, options).await;
 
     tokio::time::timeout(EVENT_LIMIT, async {
         while !proxy.holds() {
@@ -445,8 +490,5 @@ async fn transaction_for_isolates_connection_when_rollback_fails_on_broken_sessi
         "quarantined close metric must be recorded"
     );
 
-    db.close().await.unwrap();
-    drop_lock_table(&mut observer, &table).await;
-    blocker_conn.close().await.unwrap();
-    observer.close().await.unwrap();
+    teardown_lock_test(db, observer, blocker_conn, &table).await;
 }

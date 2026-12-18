@@ -1,7 +1,9 @@
 mod cancel;
 mod cancellable;
 mod control;
+mod drain;
 mod session;
+mod terminate;
 mod timed;
 mod timeout;
 

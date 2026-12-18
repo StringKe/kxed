@@ -82,11 +82,11 @@ pub enum TimeoutPhase {
 /// 事务超时取消或失败后的回滚确认结论。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RollbackConfirmation {
-    /// 服务端已确认回滚完成，已持行锁释放，连接干净归还连接池。
+    /// 服务端已确认回滚完成，且可证明本事务不再持有也不会再获得任何锁，连接干净归还连接池。
     Confirmed,
     /// 清理期限内未收到回滚确认；连接已从池中隔离丢弃，不再回池。
     TimedOut { session_terminated: bool },
-    /// 取消语句、协议同步校验、回滚失败或句柄泄漏；连接已从池中隔离丢弃，不再回池。
+    /// 无法证明服务端无残余锁（如 TiDB 取消在途语句后）、取消/校验/回滚失败或句柄泄漏；连接已从池中隔离丢弃，不再回池，`session_terminated` 为 `true` 表示已确认服务端会话退出。
     Isolated {
         reason: String,
         session_terminated: bool,

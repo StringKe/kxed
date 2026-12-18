@@ -85,14 +85,9 @@ impl CancellableTransaction {
         self.session.supports_cancel()
     }
 
-    /// 取消在途语句并确认回滚后，是否可确定服务端不会再替本事务加锁（TiDB 需成功关闭会话级 fair locking）。
+    /// 取消在途语句并执行回滚后，是否可证明服务端不再持有也不会再为本事务加锁（MySQL/PostgreSQL 为 `true`，TiDB 恒为 `false`）。
     pub const fn can_confirm_after_cancel(&self) -> bool {
         self.session.can_confirm_after_cancel()
-    }
-
-    #[cfg(all(test, feature = "seaorm-mysql"))]
-    pub(crate) fn force_fair_locking_unconfirmed_for_test(&mut self) {
-        self.session.mark_fair_locking_unconfirmed();
     }
 
     /// 正常提交事务（先恢复本事务修改的会话变量）；与 [`DatabaseTransaction::commit`] 用法兼容。

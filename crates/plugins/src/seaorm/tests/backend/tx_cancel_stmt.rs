@@ -3,8 +3,8 @@
 
 use super::proxy::Proxy;
 use super::tx_cancel::{
-    drop_lock_table, lock_a_is_free, lock_row_b, lock_row_is_free, mysql_stmt, setup_lock_table,
-    PROMPT_RETURN_BOUND, SHORT_CLEANUP, TX_BUDGET,
+    drop_lock_table, is_tidb, lock_a_is_free, lock_row_b, lock_row_is_free, mysql_stmt,
+    session_is_alive, setup_lock_table, PROMPT_RETURN_BOUND, SHORT_CLEANUP, TX_BUDGET,
 };
 use super::{config, scalar, server_with, session, unique_table};
 use crate::seaorm::tests::metrics_support::Counters;
@@ -50,8 +50,9 @@ async fn teardown(
     observer.close().await.unwrap();
 }
 
-/// 已开始的自管事务提前登记会话：前置持锁超过 20ms 不受影响，闭包内单条语句 `timeout_at` 触发后发取消并确认回滚；
-/// 阻塞未解除时 A 立即释放，阻塞者 ROLLBACK 后 B 也立即自由（不被已取消事务拿走），会话变量恢复原值且复用同会话。
+/// 已开始的自管事务提前登记会话：前置持锁超过 20ms 不受影响，闭包内单条语句 `timeout_at` 触发后发取消；
+/// 阻塞未解除时 A 立即释放，阻塞者 ROLLBACK 后 B 也立即自由；TiDB 上绝不回报 `Confirmed`，
+/// 必须终止并确认会话退出后返回 `Isolated { session_terminated: true }`，连接隔离换新会话。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB/MySQL test database"]
 async fn cancellable_tx_closure_timeout_at_cancels_query_and_releases_both_locks() {
@@ -60,10 +61,17 @@ async fn cancellable_tx_closure_timeout_at_cancels_query_and_releases_both_locks
     let mut blocker_conn = MySqlConnection::connect(&url).await.unwrap();
     let mut observer = MySqlConnection::connect(&url).await.unwrap();
     setup_lock_table(&mut observer, &table).await;
+    let tidb = is_tidb(&mut observer).await;
 
+    let counters = Counters::default();
+    let _metrics_guard = metrics::set_default_local_recorder(&counters);
     let db = config(&url, false).connect().await.unwrap();
     let initial_session = session(&db).await;
-    let initial_fair = session_fair_locking(&db).await;
+    let initial_fair = if tidb {
+        Some(session_fair_locking(&db).await)
+    } else {
+        None
+    };
 
     let mut blocker = blocker_conn.begin().await.unwrap();
     lock_row_b(&mut blocker, &table).await;
@@ -71,7 +79,7 @@ async fn cancellable_tx_closure_timeout_at_cancels_query_and_releases_both_locks
 
     let tx = begin_rc_registered(&db).await;
     assert!(tx.supports_cancel());
-    assert!(tx.can_confirm_after_cancel());
+    assert_eq!(tx.can_confirm_after_cancel(), !tidb);
 
     let update_a = format!("UPDATE {table} SET v = 99 WHERE id = 1");
     let update_b = format!("UPDATE {table} SET v = 99 WHERE id = 2");
@@ -101,7 +109,25 @@ async fn cancellable_tx_closure_timeout_at_cancels_query_and_releases_both_locks
     let confirmation = tokio::time::timeout(EVENT_LIMIT, rollback)
         .await
         .expect("rollback confirmation must settle within EVENT_LIMIT");
-    assert_eq!(confirmation, RollbackConfirmation::Confirmed);
+    if tidb {
+        assert!(
+            matches!(
+                confirmation,
+                RollbackConfirmation::Isolated {
+                    session_terminated: true,
+                    ..
+                }
+            ),
+            "TiDB in-flight cancel must return Isolated with session_terminated=true, got {confirmation:?}"
+        );
+        assert!(confirmation.is_connection_discarded());
+        assert!(
+            !session_is_alive(&mut observer, initial_session).await,
+            "TiDB session must already be terminated before reporting Isolated"
+        );
+    } else {
+        assert_eq!(confirmation, RollbackConfirmation::Confirmed);
+    }
 
     assert!(
         lock_a_is_free(&mut observer, &table).await,
@@ -116,74 +142,15 @@ async fn cancellable_tx_closure_timeout_at_cancels_query_and_releases_both_locks
         scalar(&db, format!("SELECT v FROM {table} WHERE id = 1")).await,
         0
     );
-    assert_eq!(session(&db).await, initial_session);
-    assert_eq!(session_fair_locking(&db).await, initial_fair);
+    let next_session = session(&db).await;
+    if tidb {
+        assert_ne!(next_session, initial_session);
+        assert!(counters.value("kxed_database_release_close_total{reason=quarantined}") >= 1);
+        assert_eq!(Some(session_fair_locking(&db).await), initial_fair);
+    } else {
+        assert_eq!(next_session, initial_session);
+    }
 
-    teardown(db, observer, blocker_conn, &table).await;
-}
-
-/// 当 TiDB 未能确认关闭 fair locking 时，取消在途语句绝不谎报 `Confirmed`，而是先回滚释放 A、再隔离连接并终止会话。
-#[tokio::test]
-#[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB/MySQL test database"]
-async fn cancellable_tx_isolates_and_terminates_when_fair_locking_unconfirmed() {
-    let url = server_with("mysql");
-    let table = unique_table("kxed_tx_stmt_fl");
-    let mut blocker_conn = MySqlConnection::connect(&url).await.unwrap();
-    let mut observer = MySqlConnection::connect(&url).await.unwrap();
-    setup_lock_table(&mut observer, &table).await;
-
-    let counters = Counters::default();
-    let _metrics_guard = metrics::set_default_local_recorder(&counters);
-    let db = config(&url, false).connect().await.unwrap();
-    let initial_session = session(&db).await;
-
-    let mut blocker = blocker_conn.begin().await.unwrap();
-    lock_row_b(&mut blocker, &table).await;
-
-    let mut tx = begin_rc_registered(&db).await;
-    tx.force_fair_locking_unconfirmed_for_test();
-    assert!(!tx.can_confirm_after_cancel());
-
-    tx.execute_raw(mysql_stmt(format!(
-        "UPDATE {table} SET v = 99 WHERE id = 1"
-    )))
-    .await
-    .unwrap();
-    let timed = tokio::time::timeout_at(
-        tokio::time::Instant::now() + TX_BUDGET,
-        tx.execute_raw(mysql_stmt(format!(
-            "UPDATE {table} SET v = 99 WHERE id = 2"
-        ))),
-    )
-    .await;
-    assert!(timed.is_err());
-
-    let confirmation = tokio::time::timeout(EVENT_LIMIT, tx.cancel_and_rollback())
-        .await
-        .expect("rollback handle must settle");
-    assert!(
-        matches!(
-            confirmation,
-            RollbackConfirmation::Isolated {
-                session_terminated: true,
-                ..
-            }
-        ),
-        "unconfirmed fair locking cancel must return Isolated with session_terminated=true, got {confirmation:?}"
-    );
-    assert!(confirmation.is_connection_discarded());
-    assert!(
-        lock_a_is_free(&mut observer, &table).await,
-        "explicit rollback before isolation must release lock A immediately"
-    );
-
-    let next_session = tokio::time::timeout(EVENT_LIMIT, session(&db))
-        .await
-        .expect("pool must open replacement connection");
-    assert_ne!(next_session, initial_session);
-    assert!(counters.value("kxed_database_release_close_total{reason=quarantined}") >= 1);
-
-    blocker.rollback().await.unwrap();
     teardown(db, observer, blocker_conn, &table).await;
 }
 

@@ -1,14 +1,16 @@
 use super::session::SessionHandle;
 use sea_orm::DatabaseConnection;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
 use sea_orm::SqlxError;
+#[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
+use std::time::Duration;
 
 #[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
-const TERMINATE_GRACE: Duration = Duration::from_millis(200);
+pub(super) const TERMINATE_GRACE: Duration = Duration::from_millis(500);
 #[cfg(feature = "seaorm-mysql")]
-const MYSQL_SYNTAX_ERROR: u16 = 1064;
+pub(super) const MYSQL_SYNTAX_ERROR: u16 = 1064;
 
 pub(super) enum ControlConn {
     #[cfg(feature = "seaorm-mysql")]
@@ -51,7 +53,6 @@ pub(super) async fn cancel_in_flight(
         SessionHandle::MySql {
             session_id,
             is_tidb,
-            ..
         } => {
             let mut conn = acquire_mysql_control(db, deadline).await?;
             let rem = deadline.saturating_duration_since(Instant::now());
@@ -99,67 +100,21 @@ pub(super) async fn cancel_in_flight(
     }
 }
 
-#[cfg_attr(
-    not(any(feature = "seaorm-mysql", feature = "seaorm-postgres")),
-    allow(unused_variables)
-)]
-pub(super) async fn terminate_with_control(
-    control: Option<ControlConn>,
+#[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
+pub(super) async fn acquire_control_for_session(
     db: &DatabaseConnection,
     session: SessionHandle,
-    cleanup_timeout: Duration,
-) -> bool {
-    if !session.supports_cancel() || cleanup_timeout.is_zero() {
-        close_control(control).await;
-        return false;
-    }
-    #[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
-    {
-        let budget = cleanup_timeout.min(TERMINATE_GRACE);
-        let deadline = Instant::now() + budget;
-        let mut conn = match control {
-            Some(conn) => Some(conn),
-            None => match session {
-                #[cfg(feature = "seaorm-mysql")]
-                SessionHandle::MySql { .. } => acquire_mysql_control(db, deadline).await.ok(),
-                #[cfg(feature = "seaorm-postgres")]
-                SessionHandle::Postgres { .. } => acquire_pg_control(db, deadline).await.ok(),
-                SessionHandle::Unsupported => None,
-            },
-        };
-        let terminated = if let Some(ref mut conn) = conn {
-            let rem = deadline.saturating_duration_since(Instant::now());
-            if rem.is_zero() {
-                false
-            } else {
-                match session {
-                    #[cfg(feature = "seaorm-mysql")]
-                    SessionHandle::MySql {
-                        session_id,
-                        is_tidb,
-                        ..
-                    } => tokio::time::timeout(rem, mysql_kill_session(conn, session_id, is_tidb))
-                        .await
-                        .is_ok_and(|res| res.is_ok()),
-                    #[cfg(feature = "seaorm-postgres")]
-                    SessionHandle::Postgres { pid } => {
-                        tokio::time::timeout(rem, pg_terminate_backend(conn, pid))
-                            .await
-                            .is_ok_and(|res| res.is_ok())
-                    }
-                    SessionHandle::Unsupported => false,
-                }
-            }
-        } else {
-            false
-        };
-        close_control(conn).await;
-        terminated
-    }
-    #[cfg(not(any(feature = "seaorm-mysql", feature = "seaorm-postgres")))]
-    {
-        close_control(control).await;
-        false
+    deadline: Instant,
+) -> Result<ControlConn, CancelError> {
+    match session {
+        #[cfg(feature = "seaorm-mysql")]
+        SessionHandle::MySql { .. } => acquire_mysql_control(db, deadline).await,
+        #[cfg(feature = "seaorm-postgres")]
+        SessionHandle::Postgres { .. } => acquire_pg_control(db, deadline).await,
+        SessionHandle::Unsupported => Err(CancelError::Failed {
+            reason: "backend does not support out-of-band session termination".to_owned(),
+            conn: None,
+        }),
     }
 }
 
@@ -222,7 +177,7 @@ async fn mysql_kill_query(
         let tidb_sql = format!("KILL TIDB QUERY {session_id}");
         match exec_mysql_control(conn, &tidb_sql).await {
             Ok(()) => return Ok(()),
-            Err(ref error) if is_mysql_syntax_error(error) => {}
+            Err(ref error) if is_mysql_error(error, MYSQL_SYNTAX_ERROR) => {}
             Err(error) => return Err(error),
         }
     }
@@ -230,24 +185,7 @@ async fn mysql_kill_query(
 }
 
 #[cfg(feature = "seaorm-mysql")]
-async fn mysql_kill_session(
-    conn: &mut ControlConn,
-    session_id: u64,
-    is_tidb: bool,
-) -> Result<(), SqlxError> {
-    if is_tidb {
-        let tidb_sql = format!("KILL TIDB {session_id}");
-        match exec_mysql_control(conn, &tidb_sql).await {
-            Ok(()) => return Ok(()),
-            Err(ref error) if is_mysql_syntax_error(error) => {}
-            Err(error) => return Err(error),
-        }
-    }
-    exec_mysql_control(conn, &format!("KILL {session_id}")).await
-}
-
-#[cfg(feature = "seaorm-mysql")]
-async fn exec_mysql_control(conn: &mut ControlConn, sql: &str) -> Result<(), SqlxError> {
+pub(super) async fn exec_mysql_control(conn: &mut ControlConn, sql: &str) -> Result<(), SqlxError> {
     use sea_orm::sqlx::Executor;
     match conn {
         ControlConn::MysqlPooled(c) => c
@@ -264,11 +202,11 @@ async fn exec_mysql_control(conn: &mut ControlConn, sql: &str) -> Result<(), Sql
 }
 
 #[cfg(feature = "seaorm-mysql")]
-fn is_mysql_syntax_error(error: &SqlxError) -> bool {
+pub(super) fn is_mysql_error(error: &SqlxError, code: u16) -> bool {
     match error {
         SqlxError::Database(db) => db
             .try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>()
-            .is_some_and(|e| e.number() == MYSQL_SYNTAX_ERROR),
+            .is_some_and(|e| e.number() == code),
         _ => false,
     }
 }
@@ -300,21 +238,7 @@ async fn acquire_pg_control(
 
 #[cfg(feature = "seaorm-postgres")]
 async fn pg_cancel_backend(conn: &mut ControlConn, pid: i32) -> Result<(), SqlxError> {
-    exec_pg_control(conn, "SELECT pg_cancel_backend($1)", pid).await
-}
-
-#[cfg(feature = "seaorm-postgres")]
-async fn pg_terminate_backend(conn: &mut ControlConn, pid: i32) -> Result<(), SqlxError> {
-    exec_pg_control(conn, "SELECT pg_terminate_backend($1)", pid).await
-}
-
-#[cfg(feature = "seaorm-postgres")]
-async fn exec_pg_control(
-    conn: &mut ControlConn,
-    sql: &'static str,
-    pid: i32,
-) -> Result<(), SqlxError> {
-    let query = sea_orm::sqlx::query(sql).bind(pid);
+    let query = sea_orm::sqlx::query("SELECT pg_cancel_backend($1)").bind(pid);
     match conn {
         ControlConn::PgPooled(c) => query.execute(&mut **c).await.map(|_| ()),
         ControlConn::PgDirect(c) => query.execute(c).await.map(|_| ()),

@@ -1,7 +1,7 @@
-use super::control::{
-    cancel_in_flight, close_control, terminate_with_control, CancelError, ControlConn,
-};
+use super::control::{cancel_in_flight, close_control, CancelError, ControlConn};
+use super::drain::{drain_and_verify, DrainError};
 use super::session::{RestoreError, SessionHandle, SessionRestore};
+use super::terminate::terminate_with_control;
 use super::timeout::RollbackConfirmation;
 use crate::seaorm::connection::cause::ErrorCause;
 use crate::seaorm::pool::quarantine;
@@ -10,12 +10,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
-
-#[cfg(feature = "seaorm-mysql")]
-use std::sync::atomic::{AtomicI64, Ordering};
-
-#[cfg(feature = "seaorm-mysql")]
-static SYNC_SEQUENCE: AtomicI64 = AtomicI64::new(1);
 
 /// 字段按声明顺序 drop：超时取消 `future` 时先登记隔离票据，再 drop 内部 `DatabaseTransaction`，确保 `after_release` 必见票据。
 pub(super) struct GuardedTxnOp<T> {
@@ -90,79 +84,77 @@ pub(super) async fn cleanup_transaction(
             }
             Err(CancelError::Failed { reason, conn }) => {
                 isolate_txn(&mut restore, backend, txn);
-                close_control(conn).await;
+                let terminated = if conn.is_some() {
+                    terminate_with_control(conn, &db, session, cleanup_timeout, Some(deadline))
+                        .await
+                } else {
+                    false
+                };
                 return RollbackConfirmation::Isolated {
                     reason,
-                    session_terminated: false,
+                    session_terminated: terminated,
                 };
             }
         }
     }
+
+    let ctx = TerminateCtx {
+        db: &db,
+        backend,
+        session,
+        cleanup_timeout,
+        deadline,
+    };
 
     if in_flight_query {
         match drain_and_verify(&txn, session, deadline).await {
             Ok(()) => {}
             Err(DrainError::TimedOut) => {
-                isolate_txn(&mut restore, backend, txn);
-                let terminated =
-                    terminate_with_control(control, &db, session, cleanup_timeout).await;
-                return RollbackConfirmation::TimedOut {
-                    session_terminated: terminated,
-                };
+                return ctx.timed_out(control, &mut restore, txn).await;
             }
             Err(DrainError::Failed(reason)) => {
-                isolate_txn(&mut restore, backend, txn);
-                let terminated =
-                    terminate_with_control(control, &db, session, cleanup_timeout).await;
-                return RollbackConfirmation::Isolated {
-                    reason,
-                    session_terminated: terminated,
-                };
+                return ctx.isolated(control, &mut restore, txn, reason).await;
             }
         }
     }
 
-    // TiDB 仍开启 fair locking 时取消在途锁等待无法排除 TiKV 残余强加锁：先在 `&txn` 发 ROLLBACK 立即释放已持锁，
-    // 保留 `in_transaction` 标志后隔离丢弃连接不回池，并终止服务端会话，绝不回报 Confirmed。
+    // 无法证明取消在途语句后服务端无残余锁（如 TiDB）：先显式 ROLLBACK 释放已持前置锁，
+    // 再隔离连接并终止服务端会话、确认会话退出后回报 Isolated，绝不回报 Confirmed。
     if in_flight_query && !session.can_confirm_after_cancel() {
         let rem = deadline.saturating_duration_since(Instant::now());
-        if !rem.is_zero() {
-            let _ = tokio::time::timeout(rem, txn.execute_unprepared("ROLLBACK")).await;
+        if rem.is_zero() {
+            return ctx.timed_out(control, &mut restore, txn).await;
         }
-        isolate_txn(&mut restore, backend, txn);
-        let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
-        return RollbackConfirmation::Isolated {
-            reason: "tidb fair locking remained enabled during in-flight query cancel; residual lock wait cannot be ruled out".to_owned(),
-            session_terminated: terminated,
+        return match tokio::time::timeout(rem, txn.execute_unprepared("ROLLBACK")).await {
+            Ok(Ok(_)) => {
+                ctx.isolated(
+                    control,
+                    &mut restore,
+                    txn,
+                    "tidb in-flight query cancel cannot prove zero residual locks; session isolated and terminated"
+                        .to_owned(),
+                )
+                .await
+            }
+            Ok(Err(error)) => {
+                let reason = format!("rollback failed: {}", ErrorCause::of(&error).summary());
+                ctx.isolated(control, &mut restore, txn, reason).await
+            }
+            Err(_) => ctx.timed_out(control, &mut restore, txn).await,
         };
     }
 
     match restore.restore_before(&txn, deadline).await {
         Ok(()) => {}
-        Err(RestoreError::TimedOut) => {
-            isolate_txn(&mut restore, backend, txn);
-            let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
-            return RollbackConfirmation::TimedOut {
-                session_terminated: terminated,
-            };
-        }
+        Err(RestoreError::TimedOut) => return ctx.timed_out(control, &mut restore, txn).await,
         Err(RestoreError::Failed(reason)) => {
-            isolate_txn(&mut restore, backend, txn);
-            let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
-            return RollbackConfirmation::Isolated {
-                reason,
-                session_terminated: terminated,
-            };
+            return ctx.isolated(control, &mut restore, txn, reason).await;
         }
     }
 
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
-        isolate_txn(&mut restore, backend, txn);
-        let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
-        return RollbackConfirmation::TimedOut {
-            session_terminated: terminated,
-        };
+        return ctx.timed_out(control, &mut restore, txn).await;
     }
 
     match tokio::time::timeout(remaining, GuardedTxnOp::new(backend, txn.rollback(), true)).await {
@@ -172,17 +164,71 @@ pub(super) async fn cleanup_transaction(
         }
         Ok(Err(error)) => {
             let reason = format!("rollback failed: {}", ErrorCause::of(&error).summary());
-            let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
+            let terminated =
+                terminate_with_control(control, &db, session, cleanup_timeout, Some(deadline))
+                    .await;
             RollbackConfirmation::Isolated {
                 reason,
                 session_terminated: terminated,
             }
         }
         Err(_) => {
-            let terminated = terminate_with_control(control, &db, session, cleanup_timeout).await;
+            let terminated =
+                terminate_with_control(control, &db, session, cleanup_timeout, Some(deadline))
+                    .await;
             RollbackConfirmation::TimedOut {
                 session_terminated: terminated,
             }
+        }
+    }
+}
+
+struct TerminateCtx<'a> {
+    db: &'a DatabaseConnection,
+    backend: DbBackend,
+    session: SessionHandle,
+    cleanup_timeout: Duration,
+    deadline: Instant,
+}
+
+impl TerminateCtx<'_> {
+    async fn timed_out(
+        &self,
+        control: Option<ControlConn>,
+        restore: &mut SessionRestore,
+        txn: DatabaseTransaction,
+    ) -> RollbackConfirmation {
+        isolate_txn(restore, self.backend, txn);
+        let session_terminated = terminate_with_control(
+            control,
+            self.db,
+            self.session,
+            self.cleanup_timeout,
+            Some(self.deadline),
+        )
+        .await;
+        RollbackConfirmation::TimedOut { session_terminated }
+    }
+
+    async fn isolated(
+        &self,
+        control: Option<ControlConn>,
+        restore: &mut SessionRestore,
+        txn: DatabaseTransaction,
+        reason: String,
+    ) -> RollbackConfirmation {
+        isolate_txn(restore, self.backend, txn);
+        let session_terminated = terminate_with_control(
+            control,
+            self.db,
+            self.session,
+            self.cleanup_timeout,
+            Some(self.deadline),
+        )
+        .await;
+        RollbackConfirmation::Isolated {
+            reason,
+            session_terminated,
         }
     }
 }
@@ -203,7 +249,7 @@ pub(super) async fn cleanup_leaked_handle(
 ) -> RollbackConfirmation {
     restore.disarm();
     quarantine::mark_for_backend(backend);
-    let terminated = terminate_with_control(None, &db, session, cleanup_timeout).await;
+    let terminated = terminate_with_control(None, &db, session, cleanup_timeout, None).await;
     RollbackConfirmation::Isolated {
         reason: "transaction handle outlived the closure".to_owned(),
         session_terminated: terminated,
@@ -216,103 +262,9 @@ pub(super) async fn cleanup_uncertain_commit(
     session: SessionHandle,
     cleanup_timeout: Duration,
 ) -> RollbackConfirmation {
-    let terminated = terminate_with_control(None, &db, session, cleanup_timeout).await;
+    let terminated = terminate_with_control(None, &db, session, cleanup_timeout, None).await;
     RollbackConfirmation::Isolated {
         reason: "commit timed out; transaction outcome is indeterminate".to_owned(),
         session_terminated: terminated,
     }
-}
-
-enum DrainError {
-    #[cfg_attr(
-        not(any(feature = "seaorm-mysql", feature = "seaorm-postgres")),
-        allow(dead_code)
-    )]
-    TimedOut,
-    #[cfg_attr(
-        not(any(feature = "seaorm-mysql", feature = "seaorm-postgres")),
-        allow(dead_code)
-    )]
-    Failed(String),
-}
-
-/// 排空被取消语句遗留在 TCP 流上的错误包，并在 MySQL/TiDB 上用单调序号验证协议未错位后再执行 `ROLLBACK`。
-#[cfg_attr(
-    not(any(feature = "seaorm-mysql", feature = "seaorm-postgres")),
-    allow(unused_variables)
-)]
-async fn drain_and_verify(
-    txn: &DatabaseTransaction,
-    session: SessionHandle,
-    deadline: Instant,
-) -> Result<(), DrainError> {
-    match session {
-        #[cfg(feature = "seaorm-mysql")]
-        SessionHandle::MySql { .. } => {
-            let rem = remaining_or_timeout(deadline)?;
-            match tokio::time::timeout(rem, txn.execute_unprepared("DO 0")).await {
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) if is_server_database_error(&error) => {}
-                Ok(Err(error)) => {
-                    return Err(DrainError::Failed(format!(
-                        "drain after cancel failed: {}",
-                        ErrorCause::of(&error).summary()
-                    )));
-                }
-                Err(_) => return Err(DrainError::TimedOut),
-            }
-            let seq = SYNC_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-            let stmt = sea_orm::Statement::from_sql_and_values(
-                DbBackend::MySql,
-                "SELECT CAST(? AS SIGNED) AS sync_seq",
-                [seq.into()],
-            );
-            let rem = remaining_or_timeout(deadline)?;
-            match tokio::time::timeout(rem, txn.query_one_raw(stmt)).await {
-                Ok(Ok(Some(row))) if row.try_get::<i64>("", "sync_seq").ok() == Some(seq) => Ok(()),
-                Ok(Ok(_)) => Err(DrainError::Failed(
-                    "protocol stream desynchronized after query cancel".to_owned(),
-                )),
-                Ok(Err(error)) => Err(DrainError::Failed(format!(
-                    "sync verification failed: {}",
-                    ErrorCause::of(&error).summary()
-                ))),
-                Err(_) => Err(DrainError::TimedOut),
-            }
-        }
-        #[cfg(feature = "seaorm-postgres")]
-        SessionHandle::Postgres { .. } => {
-            let rem = remaining_or_timeout(deadline)?;
-            match tokio::time::timeout(rem, txn.execute_unprepared("SELECT 1")).await {
-                Ok(Ok(_)) => Ok(()),
-                Ok(Err(error)) if is_server_database_error(&error) => Ok(()),
-                Ok(Err(error)) => Err(DrainError::Failed(format!(
-                    "drain after cancel failed: {}",
-                    ErrorCause::of(&error).summary()
-                ))),
-                Err(_) => Err(DrainError::TimedOut),
-            }
-        }
-        SessionHandle::Unsupported => Ok(()),
-    }
-}
-
-#[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
-fn remaining_or_timeout(deadline: Instant) -> Result<Duration, DrainError> {
-    let rem = deadline.saturating_duration_since(Instant::now());
-    if rem.is_zero() {
-        Err(DrainError::TimedOut)
-    } else {
-        Ok(rem)
-    }
-}
-
-#[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
-fn is_server_database_error(error: &DbErr) -> bool {
-    matches!(
-        error,
-        DbErr::Exec(sea_orm::RuntimeErr::SqlxError(err))
-            | DbErr::Query(sea_orm::RuntimeErr::SqlxError(err))
-            if matches!(err.as_ref(), sea_orm::SqlxError::Database(_))
-    )
 }
