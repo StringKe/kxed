@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
 import { KxedRequests } from '../client/requests.ts'
+import { uploadStatus } from '../components/fields.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { UploadTransport } from '../transports/upload.ts'
 
@@ -319,4 +320,57 @@ test('an upload whose old page is gone after a navigation is not retried on the 
   assert.deepEqual(remounts, [])
   assert.equal(sent.length, 1)
   assert.deepEqual(dispatched, [])
+})
+
+test('版本推进的时机和错误类型共同决定上传是否重试，最多补发一次', async () => {
+  vi.useFakeTimers()
+  for (const delay of [0, 1, 49, 50, 51, 4999, 9999, 10000, 10001]) {
+    for (const code of ['revision_conflict', 'upload_raced']) {
+      for (const nested of [true, false]) {
+        const { sent, reply, root } = scriptedUploads()
+        const body = nested ? { error: { code, message: 'conflict' } } : { error: code, message: 'conflict' }
+        const state = outcome(new UploadTransport().upload('field:file', textFile(), undefined, () => {}))
+        reply(sent[0], 409, body)
+        await vi.advanceTimersByTimeAsync(delay)
+        assert.equal(sent.length, 1)
+        root.dataset.livecellRevision = '1'
+        await vi.advanceTimersByTimeAsync(50)
+        const retry = delay < 10000 && code === 'revision_conflict'
+        assert.equal(sent.length, retry ? 2 : 1, JSON.stringify({ delay, code, nested }))
+        if (retry) {
+          assert.equal(sent[1].headers['X-Kxed-Revision'], '1')
+          reply(sent[1], 409, body)
+          root.dataset.livecellRevision = '2'
+          await vi.advanceTimersByTimeAsync(50)
+          assert.equal(sent.length, 2)
+        }
+        assert.equal(state.error?.message, 'conflict')
+      }
+    }
+  }
+})
+
+test('只有中转上传的 422 拒绝消息进入控件，其他失败不写入字段', async () => {
+  globalThis.window = { Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) } }
+  const { sent, reply } = scriptedUploads()
+  const field = uploadStatus({ field: 'field:file', failedLabel: '上传失败' })
+  field.init()
+  const dispatch = vi.fn()
+  const requests = new KxedRequests({ capabilities: async () => ({}), dispatch }, { emit: (name, detail) => field.receive({ type: 'kxed:' + name, detail }) })
+  for (const status of [422, 413, 409, 500]) {
+    for (const direct of [false, true]) {
+      for (const message of ['文件格式不符', '', null, 17]) {
+        for (const nested of [true, false]) {
+          const pending = requests.upload('field:file', [textFile()], { direct })
+          const code = 'component_invalid'
+          reply(sent.at(-1), status, nested ? { error: { code, message } } : { error: code, message })
+          await assert.rejects(pending)
+          assert.equal(field.failed, true)
+          const show = status === 422 && !direct && typeof message === 'string' && message
+          assert.equal(field.errorMessage, show ? message : '上传失败', JSON.stringify({ status, direct, message, nested }))
+        }
+      }
+    }
+  }
+  assert.equal(dispatch.mock.calls.length, 0)
 })

@@ -6,6 +6,7 @@ use std::fs;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
+mod contracts;
 mod options;
 
 const APP: &str = r#"
@@ -49,6 +50,10 @@ fn load(dir: &TempDir) -> io::Result<NshSsr> {
         let message = match req.uri().path() {
             "/private" => return Err(AppErr::forbidden()),
             "/missing" => return Err(AppErr::not_found()),
+            "/unlisted" => {
+                return Ok(NshPage::new("未收录", json!({"message": "未收录"}))
+                    .status(StatusCode::NOT_FOUND))
+            }
             "/stuck" => std::future::pending().await,
             "/sold-out" => {
                 return Ok(
@@ -134,10 +139,20 @@ async fn http_errors_and_assets_do_not_render() {
 #[tokio::test]
 async fn a_page_can_render_with_404_or_410() {
     let dir = site(APP);
-    let response = get(&load(&dir).unwrap(), "/sold-out").await;
-    assert_eq!(response.status(), StatusCode::GONE);
-    let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    assert!(String::from_utf8_lossy(&body).contains("已下架"));
+    let ssr = load(&dir).unwrap();
+    for (path, status, message) in [
+        ("/unlisted", StatusCode::NOT_FOUND, "未收录"),
+        ("/sold-out", StatusCode::GONE, "已下架"),
+    ] {
+        let response = get(&ssr, path).await;
+        assert_eq!(response.status(), status);
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
+        let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        assert!(String::from_utf8_lossy(&body).contains(&format!(">{message}</span>")));
+    }
 }
 
 #[test]
