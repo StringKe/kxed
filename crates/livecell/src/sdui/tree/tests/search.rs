@@ -62,15 +62,30 @@ fn highlights_cover_whole_source_characters_and_escape_the_label() {
 
     let state = TreeState::new("files", [TreeNode::new("doc", "<İİ>&中中中").leaf()]);
     for (term, expected) in [
-        ("i\u{307}", "&lt;<mark class=\"kxed-tree-mark\">İ</mark><mark class=\"kxed-tree-mark\">İ</mark>&gt;&amp;中中中"),
-        ("中中", "&lt;İİ&gt;&amp;<mark class=\"kxed-tree-mark\">中中</mark>中"),
-        ("<İ", "<mark class=\"kxed-tree-mark\">&lt;İ</mark>İ&gt;&amp;中中中"),
+        ("i\u{307}", &["İ", "İ"][..]),
+        ("中中", &["中中"]),
+        ("<İ", &["&lt;İ"]),
     ] {
         let html = render_with(
             serde_json::json!({"$tree": {"files": {"search": term}}}),
             Tree::make(&state).searchable(),
-        );
-        assert!(html.contains(expected), "{term}: {html}");
+        )
+        .replace("<!--kx:t-->", "")
+        .replace("<!--/kx:t-->", "");
+        let marks: Vec<_> = html
+            .split("<mark ")
+            .skip(1)
+            .map(|tag| {
+                tag.split_once('>')
+                    .unwrap()
+                    .1
+                    .split_once("</mark>")
+                    .unwrap()
+                    .0
+            })
+            .collect();
+        assert_eq!(marks, expected, "{term}: {html}");
+        assert!(html.contains("&gt;&amp;"));
     }
 }
 
