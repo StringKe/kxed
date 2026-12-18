@@ -132,7 +132,7 @@ pub(super) fn render_error_receipt_xlsx(
         .map_err(|error| error.to_string())?;
     for row in rows {
         let mut cells = Vec::with_capacity(receipt_headers.len());
-        cells.push(CellValue::Integer(row.line as i64));
+        cells.push(CellValue::unsigned(row.line));
         cells.push(CellValue::Text(row.reason.clone()));
         for index in 0..headers.len() {
             let raw = row.cells.get(index).map_or("", String::as_str);

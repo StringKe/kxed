@@ -5,6 +5,47 @@ use kxed_livecell::fly::resource::transfer::{
 };
 
 #[test]
+fn receipt_keeps_every_digit_of_custom_row_numbers() {
+    use calamine::{Data, Reader, Xlsx};
+    use std::io::Cursor;
+
+    let lines = [
+        1,
+        100_000,
+        (1 << 53) - 1,
+        1 << 53,
+        (1 << 53) + 1,
+        (1 << 53) + 2,
+        i64::MAX as u64,
+        1 << 63,
+        u64::MAX,
+    ];
+    let rows = lines.map(|line| ImportErrorRow {
+        line,
+        reason: "必填".into(),
+        cells: vec!["原值".into()],
+    });
+    let bytes = XlsxExportFormat::new()
+        .render_error_receipt("Items", &["Name".to_owned()], &rows)
+        .unwrap();
+    let mut book = Xlsx::new(Cursor::new(bytes)).unwrap();
+    let range = book.worksheet_range_at(0).unwrap().unwrap();
+    for (offset, line) in lines.into_iter().enumerate() {
+        let cell = range.get((offset + 1, 0)).unwrap();
+        match cell {
+            Data::Float(n) => assert_eq!(*n as i128, i128::from(line)),
+            Data::Int(n) => assert_eq!(i128::from(*n), i128::from(line)),
+            Data::String(text) if line > 1 << 53 => assert_eq!(text, &line.to_string()),
+            other => panic!("{line}: {other:?}"),
+        }
+        assert_eq!(
+            range.get((offset + 1, 1)),
+            Some(&Data::String("必填".into()))
+        );
+    }
+}
+
+#[test]
 fn xlsx_export_format_writes_single_sheet_zip_archive() {
     let format = XlsxExportFormat::new();
     assert_eq!(format.id(), "xlsx");

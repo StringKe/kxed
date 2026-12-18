@@ -228,14 +228,9 @@ fn convert_cell(cell: &Data) -> CellValue {
         Data::Empty => CellValue::Empty,
         Data::String(text) => CellValue::Text(text.clone()),
         Data::Int(number) => CellValue::Integer(*number),
-        Data::Float(number) => {
-            if number.fract() == 0.0 && *number >= (i64::MIN as f64) && *number <= (i64::MAX as f64)
-            {
-                CellValue::Integer(*number as i64)
-            } else {
-                CellValue::Float(*number)
-            }
-        }
+        Data::Float(number) => crate::format::exact_integer(*number)
+            .map(CellValue::Integer)
+            .unwrap_or(CellValue::Float(*number)),
         Data::Bool(flag) => CellValue::Bool(*flag),
         Data::DateTime(dt) => format_excel_serial(dt.as_f64()),
         Data::DateTimeIso(text) => {

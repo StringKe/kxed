@@ -52,6 +52,12 @@ cargo xtask default-process-smoke
 
 模型假定输入是合法的 UTF-8、已分配的工作表名不会被删除。时间与计数使用数学整数，令牌发放和接收显式限制了取值范围。查询只证明表中假设下的模型性质。Rust 的实际行为由表中的用例另验。
 
+运行 `z3 tests/repo/xlsx-integers.smt2` 检查 [XLSX 整数读写](../../crates/spreadsheet/tests/xlsx/integers.rs)和[回执行号](../../crates/spreadsheet/src/fly/tests.rs)。三次查询都应返回 `unsat`。模型使用 IEEE 754 binary64 和二进制补码，分别检查下列性质。
+
+- 把 `i64` 转为 binary64 再用 `i128` 比对，仅当原数可精确表示时才写入数字单元格。
+- 无符号行号的最高位为 1 时，直接转为有符号整数会改变数值。
+- 将有限且没有小数部分的浮点数经 `i128` 转为 `i64`，成功的范围恰为 `[-2^63, 2^63)`，不会把上界读成最大整数。
+
 ## 2. 发布包外部消费者门禁（`package`）
 
 ```bash

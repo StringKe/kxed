@@ -183,47 +183,31 @@ fn write_cell(
     format: Option<&Format>,
     sanitize: bool,
 ) -> Result<(), SpreadsheetError> {
-    match cell {
-        CellValue::Empty => Ok(()),
-        CellValue::Integer(number) => match format {
-            Some(fmt) => worksheet
-                .write_number_with_format(row, col, *number as f64, fmt)
-                .map_err(write_error)
-                .map(|_| ()),
-            None => worksheet
-                .write_number(row, col, *number as f64)
-                .map_err(write_error)
-                .map(|_| ()),
-        },
-        CellValue::Float(number) if number.is_finite() => match format {
-            Some(fmt) => worksheet
-                .write_number_with_format(row, col, *number, fmt)
-                .map_err(write_error)
-                .map(|_| ()),
-            None => worksheet
-                .write_number(row, col, *number)
-                .map_err(write_error)
-                .map(|_| ()),
-        },
-        CellValue::Float(number) => {
-            let text = cell_text(&number.to_string(), sanitize);
-            write_text_cell(worksheet, row, col, &text, format)
+    let written = match (cell, format) {
+        (CellValue::Empty, _) => return Ok(()),
+        (CellValue::Integer(n), _) if (*n as f64) as i128 != i128::from(*n) => {
+            return write_text_cell(worksheet, row, col, &n.to_string(), format);
         }
-        CellValue::Bool(flag) => match format {
-            Some(fmt) => worksheet
-                .write_boolean_with_format(row, col, *flag, fmt)
-                .map_err(write_error)
-                .map(|_| ()),
-            None => worksheet
-                .write_boolean(row, col, *flag)
-                .map_err(write_error)
-                .map(|_| ()),
-        },
-        CellValue::Text(text) | CellValue::Date(text) | CellValue::DateTime(text) => {
+        (CellValue::Integer(n), Some(fmt)) => {
+            worksheet.write_number_with_format(row, col, *n as f64, fmt)
+        }
+        (CellValue::Integer(n), None) => worksheet.write_number(row, col, *n as f64),
+        (CellValue::Float(n), _) if !n.is_finite() => {
+            let text = cell_text(&n.to_string(), sanitize);
+            return write_text_cell(worksheet, row, col, &text, format);
+        }
+        (CellValue::Float(n), Some(fmt)) => worksheet.write_number_with_format(row, col, *n, fmt),
+        (CellValue::Float(n), None) => worksheet.write_number(row, col, *n),
+        (CellValue::Bool(flag), Some(fmt)) => {
+            worksheet.write_boolean_with_format(row, col, *flag, fmt)
+        }
+        (CellValue::Bool(flag), None) => worksheet.write_boolean(row, col, *flag),
+        (CellValue::Text(text) | CellValue::Date(text) | CellValue::DateTime(text), _) => {
             let safe = cell_text(text, sanitize);
-            write_text_cell(worksheet, row, col, &safe, format)
+            return write_text_cell(worksheet, row, col, &safe, format);
         }
-    }
+    };
+    written.map(|_| ()).map_err(write_error)
 }
 
 fn write_text_cell(

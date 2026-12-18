@@ -63,7 +63,9 @@ impl<'a> MappedRow<'a> {
         match self.get(key) {
             None | Some(CellValue::Empty) => Ok(None),
             Some(CellValue::Integer(value)) => Ok(Some(*value)),
-            Some(CellValue::Float(value)) if value.fract() == 0.0 => Ok(Some(*value as i64)),
+            Some(CellValue::Float(value)) => crate::format::exact_integer(*value)
+                .map(Some)
+                .ok_or_else(|| FieldIssue::field(key, format!("invalid integer `{value}`"))),
             Some(other) => {
                 let raw = other.to_plain_text();
                 let trimmed = raw.trim();

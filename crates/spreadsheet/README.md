@@ -24,6 +24,10 @@
 
 ## 导出与核对
 
+XLSX 以二进制浮点数存储数字。`CellValue::Integer` 中可以精确表示的值写成数字，其余写成完整的十进制文本。例如 9007199254740992 仍是数字，9007199254740993 会写成文本。JSON 无符号整数和自定义导入回执的行号超过 `i64::MAX` 时也保留为文本。需要保留前导零的编号请直接使用 `CellValue::Text`。
+
+导入整数列时，`MappedRow::parse_i64` 接受范围内的整数值和十进制整数字符串。浮点数含有小数部分或超出 `i64` 范围时返回字段错误。工作簿写入前已经舍入的数字无法还原。详见[整数往返测试](tests/xlsx/integers.rs)。
+
 大结果集通过 `StreamingExport` 和 `CursorPage` 分页读取，使用稳定排序列和唯一键确定下一页位置。列名、单元格类型、下载文件名和行数上限由表结构与 `ExportOptions` 决定。异步导出先确认任务成功，再发出下载通知。
 
 [CSV 导入与回执](tests/csv/main.rs) · [XLSX 流式响应](tests/xlsx/streaming_response.rs) · [SeaORM 大表处理](tests/seaorm/async_streaming/mod.rs) · [配置、错误和 Fly 集成](../plugins/docs/SPREADSHEET.md)

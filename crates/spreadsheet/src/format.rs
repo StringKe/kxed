@@ -110,14 +110,30 @@ pub enum CellValue {
     DateTime(String),
 }
 
+pub(crate) fn exact_integer(value: f64) -> Option<i64> {
+    if value.fract() != 0.0 {
+        return None;
+    }
+    i64::try_from(value as i128).ok()
+}
+
 impl CellValue {
-    /// 从 JSON 值转换为单元格值；对象与数组序列化为紧凑 JSON 文本。
+    pub(crate) fn unsigned(value: u64) -> Self {
+        match i64::try_from(value) {
+            Ok(number) => Self::Integer(number),
+            Err(_) => Self::Text(value.to_string()),
+        }
+    }
+
+    /// JSON 整数超过 i64 范围时保留十进制文本。对象与数组序列化为紧凑 JSON 文本。
     pub fn from_json(value: &Value) -> Self {
         match value {
             Value::Null => Self::Empty,
             Value::Bool(flag) => Self::Bool(*flag),
             Value::Number(number) => {
-                if let Some(int) = number.as_i64() {
+                if let Some(int) = number.as_u64() {
+                    Self::unsigned(int)
+                } else if let Some(int) = number.as_i64() {
                     Self::Integer(int)
                 } else if let Some(float) = number.as_f64().filter(|value| value.is_finite()) {
                     Self::Float(float)
