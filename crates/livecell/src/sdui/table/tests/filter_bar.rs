@@ -214,7 +214,7 @@ async fn bar_layout_renders_basic_bar_drawer_advanced_search_and_active_chips() 
         html.contains("kxed-query-filter-advanced-trigger"),
         "{html}"
     );
-    assert!(html.contains("class=\"kxed-filter-modal\""), "{html}");
+    assert!(html.contains("class=\"kxed-bar-filter-drawer\""), "{html}");
     assert!(html.contains("class=\"kxed-advanced-search\""), "{html}");
     assert!(html.contains("会员基本信息"), "{html}");
     assert!(html.contains("注册登录信息"), "{html}");
@@ -263,7 +263,7 @@ async fn light_and_query_layouts_and_standalone_advanced_search_panel_work() {
         html.contains("kxed-query-filter-advanced-trigger"),
         "{html}"
     );
-    assert!(html.contains("class=\"kxed-filter-modal\""), "{html}");
+    assert!(html.contains("class=\"kxed-bar-filter-drawer\""), "{html}");
 
     // 独立摆放的 AdvancedSearchPanel（内联模式）与 BarFilter 共享同一个 FilterState。
     let f_state = FilterState::new("members");

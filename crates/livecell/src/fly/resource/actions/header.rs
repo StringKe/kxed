@@ -4,8 +4,8 @@
 use super::header_control::{build_header_control, HeaderControl, WithRecord};
 use super::{ActionScope, ActionState};
 use crate::sdui::{
-    Action, Closure, ClosureCtx, Link, Menu, MenuItem, RenderOperation, ResourcePage, Schema,
-    SchemaNode, Viewer,
+    Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, RenderOperation, ResourcePage,
+    Schema, SchemaNode, Variant, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -126,6 +126,8 @@ impl ActionState {
         toolbar: bool,
     ) -> Vec<(bool, HeaderControl)> {
         let mut bound = Vec::new();
+        // 详情页头第一个平铺的主色动作画成实心，其余保持描边，主次一眼可辨。
+        let mut solid_free = record.is_some();
         for action in &self.actions {
             if action.in_toolbar != toolbar {
                 continue;
@@ -162,6 +164,15 @@ impl ActionState {
             // 可见性上面已按记录裁决过。页头渲染时 ctx 的 state 是页面而不是记录，`visible` 再求一次读不到记录字段，
             // 会把已放行的动作又藏起来，「More」里没有可见项时整个菜单都不出。
             control.chrome_mut().visible = Closure::value(true);
+            let chrome = control.chrome_mut();
+            if solid_free
+                && !action.in_more_menu
+                && chrome.variant.get(eval_ctx).is_none()
+                && chrome.color.get(eval_ctx) == Color::Primary
+            {
+                chrome.variant = Closure::value(Some(Variant::Filled));
+                solid_free = false;
+            }
             bound.push((action.in_more_menu, control));
         }
         bound

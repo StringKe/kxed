@@ -1,14 +1,14 @@
-//! 顶部单行筛选栏：基础筛选常显在主行，次高频筛选收进右侧/底部抽屉，可选挂载业务高级搜索弹窗，下方展示可逐条清除的生效胶囊。
+//! 顶部单行筛选栏：和搜索框、列设置同在工具条一行，基础筛选常显，次高频筛选与业务高级搜索共用一个右侧抽屉。
 
 use super::query_drawer::{scope_attrs, write_scope_state};
 use super::{
-    chips, filter_advanced_style, filter_layout_style, modal, write_action_button, write_field,
+    filter_advanced_style, filter_layout_style, modal, write_action_button, write_field,
     write_submit_button, FilterArea,
 };
 use crate::sdui::icons;
 use crate::sdui::overlay::drawer_field;
 use crate::sdui::schema::{ElementKind, Variant};
-use crate::sdui::table::filter::TableFilter;
+use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation, TableFilter};
 use crate::sdui::table::state::FILTER_RESET;
 use crate::sdui::value::boolean_state;
 use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
@@ -64,7 +64,12 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     } else {
         Vec::new()
     };
-    let has_drawer = !advanced_filters.is_empty();
+    // 同时有 `.advanced(..)` 筛选和业务高级搜索时并成一个入口、一个面板，筛选排在业务表单前面。
+    let merged = area
+        .advanced_search
+        .filter(|search| !search.is_empty())
+        .filter(|search| search.current_presentation() != AdvancedSearchPresentation::Inline);
+    let has_drawer = !advanced_filters.is_empty() && merged.is_none();
     let mut scope = AttrBag::new().class("kxed-bar-filter-scope");
     if has_drawer {
         scope = scope_attrs(area, scope);
@@ -73,11 +78,17 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
         if has_drawer {
             write_scope_state(area, s);
         }
-        write_bar(area, &basic_filters, &advanced_filters, has_drawer, s);
+        write_bar(
+            area,
+            &basic_filters,
+            &advanced_filters,
+            has_drawer,
+            merged,
+            s,
+        );
         if has_drawer {
             write_drawer(area, &advanced_filters, s);
         }
-        chips::render(area, true, s);
     });
     sink.render(crate::view! {
         <div ..&scope>{&body}</div>
@@ -90,6 +101,7 @@ fn write_bar(
     basic_filters: &[&dyn TableFilter],
     advanced_filters: &[&dyn TableFilter],
     has_drawer: bool,
+    merged: Option<&AdvancedSearch>,
     sink: &mut RenderSink<'_>,
 ) {
     let bar_id = area.id("bar-filter");
@@ -114,13 +126,19 @@ fn write_bar(
             write_field(&label, false, |inner| filter.control(&prepared, inner), s);
         }
     });
+    // 没有基础筛选时栏里只剩高级入口，「重置」「查询」在抽屉底部。
+    let has_fields = !basic_filters.is_empty();
     let actions_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
-        write_submit_button(area, &area.text(&area.texts.submit), s);
+        if has_fields {
+            write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
+            write_submit_button(area, &area.text(&area.texts.submit), s);
+        }
         if has_drawer {
             write_drawer_trigger(area, adv_active, s);
         }
-        if area.show_advanced_modal() {
+        if let Some(search) = merged {
+            modal::render_with(area, search, advanced_filters, s);
+        } else if area.show_advanced_modal() {
             if let Some(search) = area.advanced_search {
                 modal::render(area, search, s);
             }

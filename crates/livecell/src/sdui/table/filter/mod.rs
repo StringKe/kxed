@@ -34,7 +34,7 @@ pub use layout::{
     filter_advanced_style, filter_layout_style, FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS,
 };
 pub(crate) use layout::{
-    query_scope_attrs, render_bar, render_light, render_query, render_query_trigger,
+    query_scope_attrs, render_bar, render_chips, render_light, render_query, render_query_trigger,
     write_query_scope_state, FilterArea, QuerySearchMeta,
 };
 pub use number_range::NumberRangeFilter;

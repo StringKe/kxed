@@ -724,6 +724,10 @@
   - 行操作按「编辑、Record 动作、删除」排列，全部不超过 `row_inline_limit()` 个时都平铺，否则平铺前几个、其余进「更多」，「更多」里只剩一项可见时直接平铺；「更多」按普通、橙色、红色排序，删除在最后。移除 `ListPage::row_action_layout` 与 `RowActionLayout`。
   - `Section::description(..)` 默认画成标题后的问号 tooltip，与字段 `tooltip` 同一个图标和气泡；`.description_inline()` 保留标题下的说明文字。
   - 页签面板里有出错字段时，页签标题带红色计数；服务端校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。
+- **单行筛选栏并入工具条，高级搜索默认右侧抽屉，详情页头主动作实心（`kxed-livecell`：`sdui::table`、`fly::resource`）**。
+  - `FiltersLayout::Bar` 的筛选栏和搜索框、列设置排在工具条同一行，去掉卡片边框，字段标签只给读屏器；生效胶囊条移到工具条下方。没有基础筛选时栏里只放高级入口，不出「重置」「查询」。
+  - `AdvancedSearch` 默认呈现从居中弹窗改为右侧抽屉，要弹窗写 `.modal()`。`Bar` 下同时有 `.advanced(..)` 筛选和 `.advanced_search(..)` 时并成一个入口、一个面板，`.advanced(..)` 的字段排在业务表单前面。
+  - 详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心按钮，其余保持描边。
 - **资源动作气泡确认的确认键跟随动作颜色，开关动作不再吞掉 `.popconfirm`（`kxed-livecell`：`fly::resource`）**。
   - `ResourceAction::popconfirm` 不写 `.confirm_color(..)` 时，确认键从恒为红色改为跟随动作颜色：Warning、Success、Danger 照搬，其余用 Primary。
   - 同时写了 `.toggle(..)` 与 `.popconfirm(..)` 的动作，开关本身没写确认时，`ActionToggleColumn` 改为先弹这个气泡确认，不再直接提交。

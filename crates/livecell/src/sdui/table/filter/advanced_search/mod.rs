@@ -141,11 +141,11 @@ pub(super) enum SearchBlock {
     Tabs(SearchTabs),
 }
 
-/// 业务高级搜索表单的呈现载体：默认居中宽弹窗，也支持右侧抽屉或内联独立卡片。
+/// 业务高级搜索表单的呈现载体：默认右侧抽屉，边看列表边调整条件；也支持居中宽弹窗或内联独立卡片。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AdvancedSearchPresentation {
-    #[default]
     Modal,
+    #[default]
     Drawer,
     Inline,
 }
@@ -164,7 +164,7 @@ impl AdvancedSearch {
         Self {
             title: None,
             columns: 2,
-            presentation: AdvancedSearchPresentation::Modal,
+            presentation: AdvancedSearchPresentation::Drawer,
             blocks: Vec::new(),
         }
     }
@@ -178,12 +178,12 @@ impl AdvancedSearch {
         self
     }
 
-    /// 居中宽弹窗（默认），适合字段多、按业务分组或分页签的高级搜索。
+    /// 居中宽弹窗，适合字段多、按业务分组或分页签的高级搜索。
     pub fn modal(self) -> Self {
         self.presentation(AdvancedSearchPresentation::Modal)
     }
 
-    /// 右侧抽屉，适合边看列表结果边调整漏斗条件。
+    /// 右侧抽屉（默认），适合边看列表结果边调整漏斗条件。
     pub fn drawer(self) -> Self {
         self.presentation(AdvancedSearchPresentation::Drawer)
     }

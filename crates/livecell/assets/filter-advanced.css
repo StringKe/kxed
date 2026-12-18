@@ -3,25 +3,32 @@
 .kxed-bar-filter-scope,
 .kxed-filter-modal-scope { display: contents; }
 
+/* 筛选栏与搜索框、列设置同在工具条一行，不再单独画卡片；字段标签只给读屏器，控件靠占位文字表达。 */
 .kxed-bar-filter {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--kxed-space-3) var(--kxed-space-4);
+  align-items: center;
+  flex: 1 1 auto;
+  gap: var(--kxed-space-2);
   min-width: 0;
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius-md);
-  padding: var(--kxed-space-3) var(--kxed-space-4);
-  background: var(--kxed-surface);
+}
+
+.kxed-bar-filter-fields > .kxed-field > .kxed-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 :is(.kxed-bar-filter, .kxed-bar-filter-backdrop, .kxed-bar-filter-drawer, .kxed-filter-modal-backdrop, .kxed-filter-modal)[hidden],
 :is(.kxed-bar-filter, .kxed-bar-filter-fields, .kxed-bar-filter-actions) > [hidden] { display: none; }
 
-.kxed-bar-filter-fields { display: flex; flex-wrap: wrap; align-items: flex-end; flex: 1 1 auto; gap: var(--kxed-space-3); min-width: 0; }
+.kxed-bar-filter-fields { display: flex; flex-wrap: wrap; align-items: center; flex: 0 1 auto; gap: var(--kxed-space-2); min-width: 0; }
 .kxed-bar-filter-fields > .kxed-field { flex: 0 1 auto; min-width: 10rem; max-width: 100%; }
 
-.kxed-bar-filter-actions { display: flex; flex-wrap: wrap; align-items: center; flex: none; gap: var(--kxed-space-2); margin-inline-start: auto; }
+.kxed-bar-filter-actions { display: flex; flex-wrap: wrap; align-items: center; flex: none; gap: var(--kxed-space-2); }
 .kxed-bar-filter-advanced-trigger,
 .kxed-query-filter-advanced-trigger { display: inline-flex; align-items: center; gap: var(--kxed-space-2); flex: none; white-space: nowrap; }
 :is(.kxed-bar-filter-advanced-trigger, .kxed-query-filter-advanced-trigger)[data-kxed-active="true"] { border-color: var(--kxed-primary); background: var(--kxed-primary-light); color: var(--kxed-primary-light-color); }

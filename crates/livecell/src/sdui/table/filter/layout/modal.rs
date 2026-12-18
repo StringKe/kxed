@@ -1,9 +1,12 @@
 //! 业务高级搜索容器：按 `AdvancedSearchPresentation` 渲染为居中宽弹窗、右侧抽屉或内联独立卡片，底部固定「重置」「搜索」。
 
-use super::{filter_advanced_style, write_action_button, write_submit_button, FilterArea};
+use super::{
+    filter_advanced_style, write_action_button, write_field, write_submit_button, FilterArea,
+};
 use crate::sdui::icons;
 use crate::sdui::overlay::drawer_field;
 use crate::sdui::schema::{Color, ElementKind, Variant};
+use crate::sdui::table::filter::TableFilter;
 use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation};
 use crate::sdui::table::state::{FILTER_RESET, FILTER_SUBMIT};
 use crate::sdui::value::boolean_state;
@@ -41,6 +44,16 @@ fn modal_shown(attrs: AttrBag, open: bool) -> AttrBag {
 }
 
 pub(crate) fn render(area: &FilterArea<'_>, search: &AdvancedSearch, sink: &mut RenderSink<'_>) {
+    render_with(area, search, &[], sink);
+}
+
+/// `leading` 是 Bar 排布里 `.advanced(..)` 的筛选，排在业务表单前面，与它共用一个入口和一个面板。
+pub(crate) fn render_with(
+    area: &FilterArea<'_>,
+    search: &AdvancedSearch,
+    leading: &[&dyn TableFilter],
+    sink: &mut RenderSink<'_>,
+) {
     crate::sdui::bundles::push_sdui_components(sink);
     push_style(sink, filter_advanced_style());
     if search.current_presentation() == AdvancedSearchPresentation::Inline {
@@ -63,7 +76,11 @@ pub(crate) fn render(area: &FilterArea<'_>, search: &AdvancedSearch, sink: &mut 
         .data("livecell-model", format!("field:{path}"))
         .data("livecell-debounce", "0");
 
-    let active_count = area.advanced_active_count();
+    let active_count = area.advanced_active_count()
+        + leading
+            .iter()
+            .filter(|filter| filter.summary(&area.prepared(**filter)).is_some())
+            .count();
     let modal_id = area.id("advanced-filter-modal");
     let label = search.resolved_title(&area.ctx, &area.texts.advanced);
     let mut trigger_attrs = AttrBag::new()
@@ -156,6 +173,11 @@ pub(crate) fn render(area: &FilterArea<'_>, search: &AdvancedSearch, sink: &mut 
 
     let reset_label = area.text(&area.texts.reset);
     let body_view = Lazy::new(|s: &mut RenderSink<'_>| {
+        for filter in leading {
+            let prepared = area.prepared(*filter).drafting();
+            let label = filter.label(&area.ctx);
+            write_field(&label, false, |inner| filter.control(&prepared, inner), s);
+        }
         search.render(area, s);
     });
     let reset_view = Lazy::new(|s: &mut RenderSink<'_>| {

@@ -885,7 +885,7 @@ Select::make("role").options_with(|ctx| {
 
 每行最多平铺 `ResourceContract::row_inline_limit()` 个控件，缺省 2 个，「更多」按钮不计入。全部放得下时都平铺，例如只有「编辑」和删除；放不下时平铺前 2 个，其余收进「更多」。按这一行实际可见的项数算，「更多」里只剩一项时直接平铺，包括 `.in_more_menu()` 声明的项。「更多」里普通项在前、`Color::Warning` 项其次、`Color::Danger` 项排在分隔线后，删除始终在最后。窄屏卡片始终折叠删除。
 
-**页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除始终放在菜单末尾分隔线后，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
+**页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心，其余保持描边。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除始终放在菜单末尾分隔线后，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
 
 可对照[工具栏用例](../src/fly/resource/tests/toolbar_actions.rs)和[强制折叠用例](../src/fly/resource/tests/row_more_menu.rs)，再按[表格参考](SDUI-TABLES.md)配置窄屏展示。
 

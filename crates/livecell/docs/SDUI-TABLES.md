@@ -262,7 +262,7 @@ impl RecordSource for Users {
 
 ### 筛选器
 
-`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。
+`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。单行筛选栏（`Bar`）和搜索框、列设置排在工具条同一行，不画卡片，字段标签只给读屏器；没有基础筛选时只放高级入口，不出「重置」「查询」。
 
 筛选条件较多或每次查询成本较高时用 `FiltersLayout::Query`，先编辑草稿，点「查询」才提交。只有几个快捷条件时可用 `Light`。普通表格默认 `Panel`。传入没指定布局的 `FilterBar` 时独立表格取 `Bar`，Fly 可用 `PanelDefaults::filters_layout` 统一设置。显式调用 `.query()`、`.bar()`、`.light()`、`.panel()` 或 `Table::filters_layout` 的选择优先。
 
@@ -276,7 +276,7 @@ impl RecordSource for Users {
   - **基础/高级分层与首格搜索**：所有预设筛选器均可调用 `.advanced()` 或 `.tier(FilterTier::Advanced)` 归入折叠行（默认 `FilterTier::Basic` 留在首行）。`FilterBar` 可用 `.basic(..)`、`.advanced(..)` 与 `.with_visible_count(n)` 控制展开/收起；`Query` 下启用 `Table::searchable()` 时搜索框自动并入查询卡片第 0 格（可用 `Table::search_label(...)` 定制标签），工具条下方展示可单项清除的 Active Chips，输入框按回车即提交。
 - **业务高级搜索表单（`AdvancedSearch` 与 `AdvancedSearchPanel`）**
   - **选型原则**：多数常规列表只需顶部简单筛选（`FilterBar::basic` / `FilterBar::advanced` 与 `Table::searchable()`），不必为每个列表套一张高级搜索表单；只有会员、转化、存款、订单等确实需要多维组合、按业务域分组、分页签或批量查询的列表才声明 `AdvancedSearch`，控件按业务语义与排查习惯摆放，而不是照搬数据表列。
-  - **声明方式与三种载体**：用 `AdvancedSearch::new().section(标题, |s| ...).tabs(名, |t| ...)` 组织固定业务控件，挂到 `FilterBar::advanced_search(..)` 或 `Table::advanced_search(..)`。默认在操作区渲染「高级搜索」按钮并打开居中宽弹窗（`.modal()`），也可切为右侧抽屉（`.drawer()`）或表格上方内联卡片（`.inline()`）。表单内 `SearchTabs` 为纯客户端零往返页签，切换页签不丢未提交草稿。
+  - **声明方式与三种载体**：用 `AdvancedSearch::new().section(标题, |s| ...).tabs(名, |t| ...)` 组织固定业务控件，挂到 `FilterBar::advanced_search(..)` 或 `Table::advanced_search(..)`。默认在操作区渲染「高级搜索」按钮并打开右侧抽屉（`.drawer()`），也可切为居中宽弹窗（`.modal()`）或表格上方内联卡片（`.inline()`）。`FiltersLayout::Bar` 下同时声明了 `.advanced(..)` 筛选时，两者共用这一个入口和面板，`.advanced(..)` 的字段排在业务表单前面。表单内 `SearchTabs` 为纯客户端零往返页签，切换页签不丢未提交草稿。
   - **独立摆放（UI 解耦）**：若页面想把高级搜索表单放在表格弹窗之外（例如独立折叠区或侧栏），用 `AdvancedSearchPanel::make(&state, search)` 直接渲染并与 `Table`/`List` 共享同一个 `TableState`（或 `FilterState`），表单的草稿、URL 同步与 Active Chips 自动联动。
   - **类型化筛选键（防前后端键名漂移）**：可用 `const` 定义前后端共享的零开销 `Copy` 键，替代手写字符串键。
     - `FilterKey::new("status")`：单值、多选与单日筛选键，提供 `name()`、`keys()` 与读取方法 `str`、`text`、`bool`、`i64`、`u64`、`f64`、`strings`、`date`。

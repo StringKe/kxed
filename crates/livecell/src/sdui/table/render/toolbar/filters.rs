@@ -5,7 +5,7 @@ use super::super::Frame;
 use super::settings::summary_attrs;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{
-    query_scope_attrs, render_bar, render_light, render_query, render_query_trigger,
+    query_scope_attrs, render_bar, render_chips, render_light, render_query, render_query_trigger,
     write_query_scope_state, FilterArea, FiltersLayout, PreparedFilter, QuerySearchMeta,
 };
 use crate::sdui::{escape_text_into, render_with_assets, AttrBag, AttrBagExt, RenderSink};
@@ -72,16 +72,13 @@ pub(super) fn write_query_wrap_state(frame: &Frame<'_>, sink: &mut RenderSink<'_
     }
 }
 
-/// 工具条上方的查询表单或顶部筛选栏。只在 `FiltersLayout::Query` 与 `FiltersLayout::Bar` 下出现。
+/// 工具条上方的查询表单，只在 `FiltersLayout::Query` 下出现；顶部筛选栏排在工具条里。
 pub(super) fn query_form(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     match layout(frame) {
         FiltersLayout::Query => {
             render_query(&area(frame), sink);
         }
-        FiltersLayout::Bar => {
-            render_bar(&area(frame), sink);
-        }
-        FiltersLayout::Panel | FiltersLayout::Light => {}
+        FiltersLayout::Panel | FiltersLayout::Light | FiltersLayout::Bar => {}
     }
 }
 
@@ -97,7 +94,8 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
             render_query_trigger(&area(frame), sink);
             true
         }
-        FiltersLayout::Bar => false,
+        // 顶部筛选栏和搜索框、列设置排在同一行。
+        FiltersLayout::Bar => render_bar(&area(frame), sink),
     }
 }
 
@@ -158,6 +156,10 @@ fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
 
 /// 查询表单与浮层筛选自己显示当前值与清除入口，指示带只属于折叠面板排布。
 pub(super) fn indicators(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    if layout(frame) == FiltersLayout::Bar {
+        render_chips(&area(frame), true, sink);
+        return;
+    }
     if layout(frame) != FiltersLayout::Panel {
         return;
     }
