@@ -100,7 +100,6 @@ pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) ->
                 revoked_keys_json {text_col} NOT NULL, \
                 revoked_packages_json {text_col} NOT NULL, \
                 revoked_packs_json {text_col} NOT NULL, \
-                signature {text_col} NULL, \
                 updated_at_ms BIGINT NOT NULL\
             ){options}",
             tables.revocations

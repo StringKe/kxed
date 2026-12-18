@@ -1,7 +1,7 @@
 import { ensureBundle } from '../assets/builtin'
-import { SseClient, SseHttpError } from '../clients/sse-client'
 import type { HeaderMap, SseEvent } from '../clients/types'
 import type { WebTransportClient } from '../clients/webtransport-client'
+import { SseClient, SseHttpError } from './sse-client'
 import type { TransportReceiver } from './types'
 
 export type PushTransportMode = 'none' | 'sse' | 'websocket' | 'webtransport'
@@ -30,17 +30,51 @@ const SSE_CONNECT_EVENT_ID = 'sse-connect'
 // 服务端每 15 秒写一帧 `: ping` 注释且间隔不可配置：静默超过它的 3 倍就视为连接已死。
 const SSE_IDLE_TIMEOUT_MS = 45_000
 
+type Frame = Record<string, unknown>
+type FrameAction = 'unauthorized' | 'expired' | 'reconcile'
+
+// 连接确认帧可能带 revision_conflict；常规推送帧里它是命令冲突，仍交给 receive 处理。
+const CONNECT_ERROR_ACTIONS = new Map<string, FrameAction>([
+  ['unauthorized', 'unauthorized'],
+  ['page_gone', 'expired'],
+  ['revision_conflict', 'reconcile'],
+  ['topic_lagged', 'reconcile'],
+])
+const PUSH_ERROR_ACTIONS = new Map<string, FrameAction>([
+  ['unauthorized', 'unauthorized'],
+  ['page_gone', 'expired'],
+  ['topic_lagged', 'reconcile'],
+])
+
+// 健康判断先于转发，同一个事件对象只解析一次。
+const parsedEvents = new WeakMap<SseEvent, { frame: Frame } | { error: unknown }>()
+
+function parseFrame(raw: string): { frame: Frame | null } | { error: unknown } {
+  try {
+    const parsed = JSON.parse(raw)
+    return { frame: parsed && typeof parsed === 'object' ? (parsed as Frame) : null }
+  } catch (error) {
+    return { error }
+  }
+}
+
+function frameOfEvent(event: SseEvent): { frame: Frame | null } | { error: unknown } {
+  const cached = parsedEvents.get(event)
+  if (cached) return cached as { frame: Frame } | { error: unknown }
+  const result = parseFrame(event.data)
+  if ('frame' in result && result.frame) parsedEvents.set(event, { frame: result.frame })
+  else if ('error' in result) parsedEvents.set(event, result)
+  return result
+}
+
+function hasRemount(frame: Frame): boolean {
+  return Array.isArray(frame.effects) && frame.effects.some((effect: any) => effect?.kind === 'remount')
+}
+
 function isHealthySseFrame(event: SseEvent): boolean {
   if (event.event === UNAUTHORIZED_EVENT || !event.data) return false
-  try {
-    const parsed = JSON.parse(event.data) as Record<string, unknown> | null
-    if (!parsed || typeof parsed !== 'object') return false
-    if (parsed.error) return false
-    if (Array.isArray(parsed.effects) && parsed.effects.some((effect: any) => effect?.kind === 'remount')) return false
-    return true
-  } catch {
-    return false
-  }
+  const result = frameOfEvent(event)
+  return 'frame' in result && result.frame !== null && !result.frame.error && !hasRemount(result.frame)
 }
 
 export class SsePushTransport {
@@ -214,64 +248,42 @@ export class SsePushTransport {
       return
     }
     if (!event.data) return
-    this.forwardPayload(event.data)
+    this.dispatchResult(frameOfEvent(event))
   }
 
   private forwardPayload(raw: string): void {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch (error) {
-      this.lifecycle.malformed(error)
+    this.dispatchResult(parseFrame(raw))
+  }
+
+  private dispatchResult(result: { frame: Frame | null } | { error: unknown }): void {
+    if ('error' in result) {
+      this.lifecycle.malformed(result.error)
       return
     }
-    if (parsed && typeof parsed === 'object') {
-      const record = parsed as Record<string, unknown>
-      const err = record.error as { code?: string; message?: string } | null | undefined
-      const hasRemount = Array.isArray(record.effects) && record.effects.some((effect: any) => effect?.kind === 'remount')
-      if (hasRemount) {
-        this.stop()
-        this.lifecycle.reconcile()
+    if (result.frame) this.dispatchFrame(result.frame)
+  }
+
+  private dispatchFrame(record: Frame): void {
+    const err = record.error as { code?: string; message?: string } | null | undefined
+    if (hasRemount(record)) return this.act('reconcile')
+    const isConnect = record.event_id === SSE_CONNECT_EVENT_ID
+    const action = err?.code ? (isConnect ? CONNECT_ERROR_ACTIONS : PUSH_ERROR_ACTIONS).get(err.code) : undefined
+    if (action) return this.act(action)
+    if (isConnect) {
+      if (err) {
+        this.lifecycle.malformed(new Error(err.message || `Livecell SSE connect error: ${err.code || 'unknown'}`))
         return
       }
-      if (record.event_id === SSE_CONNECT_EVENT_ID) {
-        if (err) {
-          if (err.code === 'unauthorized') {
-            this.stop()
-            this.lifecycle.unauthorized()
-            return
-          }
-          if (err.code === 'page_gone') {
-            this.stop()
-            if (this.lifecycle.expired) this.lifecycle.expired()
-            else this.lifecycle.reconcile()
-            return
-          }
-          if (err.code === 'revision_conflict' || err.code === 'topic_lagged') {
-            this.stop()
-            this.lifecycle.reconcile()
-            return
-          }
-          this.lifecycle.malformed(new Error(err.message || `Livecell SSE connect error: ${err.code || 'unknown'}`))
-          return
-        }
-        delete record.event_id
-      } else if (err?.code === 'unauthorized') {
-        this.stop()
-        this.lifecycle.unauthorized()
-        return
-      } else if (err?.code === 'page_gone') {
-        this.stop()
-        if (this.lifecycle.expired) this.lifecycle.expired()
-        else this.lifecycle.reconcile()
-        return
-      } else if (err?.code === 'topic_lagged') {
-        this.stop()
-        this.lifecycle.reconcile()
-        return
-      }
-      void this.receive(record)
+      delete record.event_id
     }
+    void this.receive(record)
+  }
+
+  private act(action: FrameAction): void {
+    this.stop()
+    if (action === 'unauthorized') this.lifecycle.unauthorized()
+    else if (action === 'expired' && this.lifecycle.expired) this.lifecycle.expired()
+    else this.lifecycle.reconcile()
   }
 
   private buildHeaders(creds: PushPageCredentials): HeaderMap {

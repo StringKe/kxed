@@ -65,7 +65,29 @@ export function bytesFrom(arr) {
   return new Uint8Array(arr).buffer
 }
 
-export function createPasskeyEnv({ supported = true, conditionalAvailable = false, selectors = {}, fetchImpl } = {}) {
+export function b64url(arr) {
+  return Buffer.from(arr).toString('base64url')
+}
+
+const bin = (text) => new Uint8Array(Buffer.from(text, 'base64url')).buffer
+const bindAll = (list) => list?.map((item) => ({ ...item, id: bin(item.id) }))
+
+// 浏览器原生 parse*FromJSON 的最小替身：只解码 base64url 字段。
+export function parseCreationOptionsFromJSON(json) {
+  return { ...json, challenge: bin(json.challenge), user: { ...json.user, id: bin(json.user.id) }, excludeCredentials: bindAll(json.excludeCredentials) }
+}
+
+export function parseRequestOptionsFromJSON(json) {
+  return { ...json, challenge: bin(json.challenge), allowCredentials: bindAll(json.allowCredentials) }
+}
+
+// 原生 PublicKeyCredential.toJSON() 的替身：字段名与浏览器一致，服务端只看 JSON。
+export function fakeCredential(id, response = {}, extra = {}) {
+  const json = { id, rawId: b64url([1]), type: 'public-key', response, clientExtensionResults: {}, ...extra }
+  return { ...json, toJSON: () => json }
+}
+
+export function createPasskeyEnv({ supported = true, conditionalAvailable = false, nativeJson = true, selectors = {}, fetchImpl } = {}) {
   const listeners = new Map()
   const assignedUrls = []
   const reloaded = []
@@ -116,6 +138,10 @@ export function createPasskeyEnv({ supported = true, conditionalAvailable = fals
 
   if (supported) {
     class MockPublicKeyCredential {}
+    if (nativeJson) {
+      MockPublicKeyCredential.parseCreationOptionsFromJSON = parseCreationOptionsFromJSON
+      MockPublicKeyCredential.parseRequestOptionsFromJSON = parseRequestOptionsFromJSON
+    }
     MockPublicKeyCredential.isConditionalMediationAvailable = vi.fn().mockResolvedValue(conditionalAvailable)
     vi.stubGlobal('PublicKeyCredential', MockPublicKeyCredential)
     vi.stubGlobal('navigator', { credentials })

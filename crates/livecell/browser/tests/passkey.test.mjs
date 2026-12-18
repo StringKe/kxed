@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
-import { abortConditionalPasskey, decodeBase64Url, decodeCreationOptions, decodeRequestOptions, encodeAuthenticationCredential, encodeBase64Url, encodeRegistrationCredential, loginPasskey, registerPasskey } from '../extensions/passkey.ts'
-import { bytesFrom, createPasskeyEnv, FakeElement } from './passkey-harness.mjs'
+import { abortConditionalPasskey, decodeCreationOptions, decodeRequestOptions, isPasskeySupported, loginPasskey, registerPasskey } from '../extensions/passkey.ts'
+import { b64url, createPasskeyEnv, fakeCredential, FakeElement } from './passkey-harness.mjs'
 
 afterEach(() => {
   abortConditionalPasskey()
@@ -9,99 +9,35 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('base64url encode and decode round-trip binary bytes, subarrays, and large buffers without padding', () => {
-  assert.equal(encodeBase64Url(new ArrayBuffer(0)), '')
-  assert.equal(decodeBase64Url('').byteLength, 0)
-
-  const sample = new Uint8Array([0, 1, 2, 251, 252, 253, 254, 255])
-  const encoded = encodeBase64Url(sample)
-  assert.doesNotMatch(encoded, /[+/=]/)
-  assert.deepEqual(new Uint8Array(decodeBase64Url(encoded)), sample)
-
-  // Subarray with non-zero byteOffset
-  const slice = sample.subarray(2, 6)
-  assert.deepEqual(new Uint8Array(decodeBase64Url(encodeBase64Url(slice))), slice)
-
-  // Multi-chunk buffer (> 8192 bytes)
-  const big = new Uint8Array(20_000)
-  for (let i = 0; i < big.length; i += 1) big[i] = i & 0xff
-  assert.deepEqual(new Uint8Array(decodeBase64Url(encodeBase64Url(big))), big)
-})
-
-test('decodeCreationOptions and decodeRequestOptions decode webauthn-rs base64url fields', () => {
-  const challengeB64 = encodeBase64Url(new Uint8Array([10, 20, 30]))
-  const userIdB64 = encodeBase64Url(new Uint8Array([1, 2, 3, 4]))
-  const credIdB64 = encodeBase64Url(new Uint8Array([9, 8, 7]))
-
-  const creation = decodeCreationOptions({
-    publicKey: {
-      challenge: challengeB64,
-      rp: { name: 'kxed', id: 'example.test' },
-      user: { id: userIdB64, name: 'alice', displayName: 'Alice' },
-      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-      excludeCredentials: [{ type: 'public-key', id: credIdB64, transports: ['internal'] }],
-    },
-  })
+test('decodeCreationOptions and decodeRequestOptions hand the unwrapped publicKey JSON to the native parsers', () => {
+  createPasskeyEnv()
+  const creationJson = { challenge: b64url([10, 20, 30]), rp: { name: 'kxed', id: 'example.test' }, user: { id: b64url([1, 2, 3, 4]), name: 'alice', displayName: 'Alice' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] }
+  const creation = decodeCreationOptions({ publicKey: creationJson })
   assert.deepEqual(new Uint8Array(creation.challenge), new Uint8Array([10, 20, 30]))
   assert.deepEqual(new Uint8Array(creation.user.id), new Uint8Array([1, 2, 3, 4]))
-  assert.deepEqual(new Uint8Array(creation.excludeCredentials[0].id), new Uint8Array([9, 8, 7]))
+  assert.deepEqual(new Uint8Array(decodeCreationOptions(creationJson).challenge), new Uint8Array([10, 20, 30]))
 
-  const request = decodeRequestOptions({
-    publicKey: {
-      challenge: challengeB64,
-      rpId: 'example.test',
-      allowCredentials: [{ type: 'public-key', id: credIdB64 }],
-    },
-  })
+  const request = decodeRequestOptions({ publicKey: { challenge: b64url([10, 20, 30]), rpId: 'example.test', allowCredentials: [{ type: 'public-key', id: b64url([9, 8, 7]) }] } })
   assert.deepEqual(new Uint8Array(request.challenge), new Uint8Array([10, 20, 30]))
   assert.deepEqual(new Uint8Array(request.allowCredentials[0].id), new Uint8Array([9, 8, 7]))
-
-  assert.throws(() => decodeCreationOptions({}), /Invalid passkey registration options/)
-  assert.throws(() => decodeRequestOptions({}), /Invalid passkey authentication options/)
 })
 
-test('credential encoders serialize registration and authentication payloads for webauthn-rs', () => {
-  const reg = encodeRegistrationCredential({
-    id: 'cred-1',
-    rawId: bytesFrom([1, 2, 3]),
-    type: 'public-key',
-    authenticatorAttachment: 'platform',
-    response: {
-      attestationObject: bytesFrom([4, 5]),
-      clientDataJSON: bytesFrom([6, 7]),
-      getTransports: () => ['internal', 'hybrid'],
-    },
-    getClientExtensionResults: () => ({ credProps: { rk: true } }),
-  })
-  assert.equal(reg.id, 'cred-1')
-  assert.equal(reg.rawId, encodeBase64Url(bytesFrom([1, 2, 3])))
-  assert.equal(reg.type, 'public-key')
-  assert.equal(reg.authenticatorAttachment, 'platform')
-  assert.deepEqual(reg.response, {
-    attestationObject: encodeBase64Url(bytesFrom([4, 5])),
-    clientDataJSON: encodeBase64Url(bytesFrom([6, 7])),
-    transports: ['internal', 'hybrid'],
-  })
-  assert.deepEqual(reg.extensions, { credProps: { rk: true } })
+test('invalid server options show the invalid-options message instead of a network error', async () => {
+  const errorBox = new FakeElement('p')
+  const attrs = { 'data-kxed-passkey-start': '/start', 'data-kxed-passkey-finish': '/finish', 'data-kxed-passkey-error-target': '#err' }
+  const register = new FakeElement('button', { 'data-kxed-passkey-register': '', ...attrs })
+  const login = new FakeElement('button', { 'data-kxed-passkey-login': '', ...attrs })
+  createPasskeyEnv({ selectors: { '#err': errorBox }, fetchImpl: async () => ({ ok: true, status: 200, text: async () => '{}' }) })
 
-  const auth = encodeAuthenticationCredential({
-    id: 'cred-1',
-    rawId: bytesFrom([1, 2, 3]),
-    type: 'public-key',
-    response: {
-      authenticatorData: bytesFrom([10, 11]),
-      clientDataJSON: bytesFrom([12, 13]),
-      signature: bytesFrom([14, 15]),
-      userHandle: null,
-    },
-    getClientExtensionResults: () => ({}),
-  })
-  assert.deepEqual(auth.response, {
-    authenticatorData: encodeBase64Url(bytesFrom([10, 11])),
-    clientDataJSON: encodeBase64Url(bytesFrom([12, 13])),
-    signature: encodeBase64Url(bytesFrom([14, 15])),
-    userHandle: null,
-  })
+  assert.equal(await registerPasskey(register), false)
+  assert.equal(errorBox.textContent, 'Invalid passkey registration options')
+  assert.equal(await loginPasskey(login), false)
+  assert.equal(errorBox.textContent, 'Invalid passkey authentication options')
+})
+
+test('isPasskeySupported is false when the browser lacks the native JSON parsers', () => {
+  createPasskeyEnv({ nativeJson: false })
+  assert.equal(isPasskeySupported(), false)
 })
 
 test('registerPasskey runs start -> credentials.create -> finish with CSRF and device name', async () => {
@@ -128,9 +64,9 @@ test('registerPasskey runs start -> credentials.create -> finish with CSRF and d
           text: async () =>
             JSON.stringify({
               publicKey: {
-                challenge: encodeBase64Url(bytesFrom([11, 22, 33])),
+                challenge: b64url([11, 22, 33]),
                 rp: { name: 'kxed', id: 'example.test' },
-                user: { id: encodeBase64Url(bytesFrom([44, 55])), name: 'alice', displayName: 'Alice' },
+                user: { id: b64url([44, 55]), name: 'alice', displayName: 'Alice' },
                 pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
               },
             }),
@@ -144,17 +80,7 @@ test('registerPasskey runs start -> credentials.create -> finish with CSRF and d
     },
   })
 
-  env.credentials.create.mockResolvedValue({
-    id: 'cred-new',
-    rawId: bytesFrom([7, 8, 9]),
-    type: 'public-key',
-    response: {
-      attestationObject: bytesFrom([21, 22]),
-      clientDataJSON: bytesFrom([23, 24]),
-      getTransports: () => ['internal'],
-    },
-    getClientExtensionResults: () => ({}),
-  })
+  env.credentials.create.mockResolvedValue(fakeCredential('cred-new', { attestationObject: b64url([21, 22]), clientDataJSON: b64url([23, 24]), transports: ['internal'] }))
 
   const ok = await registerPasskey(button)
   assert.equal(ok, true)
@@ -171,7 +97,9 @@ test('registerPasskey runs start -> credentials.create -> finish with CSRF and d
   assert.equal(calls[1].url, '/account/passkeys/register/finish')
   assert.equal(calls[1].body.csrf, 'csrf-reg-1')
   assert.equal(calls[1].body.name, 'MacBook Pro 1Password')
+  assert.equal(calls[1].body.credential.id, 'cred-new')
   assert.deepEqual(calls[1].body.credential.response.transports, ['internal'])
+  assert.deepEqual(calls[1].body.credential.clientExtensionResults, {})
   assert.equal(env.reloaded.length, 1)
   assert.equal(button.disabled, false)
   assert.equal(button.hasAttribute('data-kxed-passkey-busy'), false)
@@ -187,16 +115,10 @@ test('loginPasskey refuses a javascript: redirect from the finish response', asy
     fetchImpl: async (url) => ({
       ok: true,
       status: 200,
-      text: async () => JSON.stringify(url.endsWith('/start') ? { publicKey: { challenge: encodeBase64Url(bytesFrom([1])) } } : { ok: true, redirect: 'java\tscript:alert(1)' }),
+      text: async () => JSON.stringify(url.endsWith('/start') ? { publicKey: { challenge: b64url([1]) } } : { ok: true, redirect: 'java\tscript:alert(1)' }),
     }),
   })
-  env.credentials.get.mockResolvedValue({
-    id: 'c',
-    rawId: bytesFrom([1]),
-    type: 'public-key',
-    response: { authenticatorData: bytesFrom([1]), clientDataJSON: bytesFrom([1]), signature: bytesFrom([1]), userHandle: null },
-    getClientExtensionResults: () => ({}),
-  })
+  env.credentials.get.mockResolvedValue(fakeCredential('c'))
   await loginPasskey(button)
   assert.deepEqual(env.assignedUrls, [])
 })
@@ -225,8 +147,8 @@ test('loginPasskey runs start -> credentials.get -> finish with username, rememb
           text: async () =>
             JSON.stringify({
               publicKey: {
-                challenge: encodeBase64Url(bytesFrom([91, 92])),
-                allowCredentials: [{ type: 'public-key', id: encodeBase64Url(bytesFrom([1, 2])) }],
+                challenge: b64url([91, 92]),
+                allowCredentials: [{ type: 'public-key', id: b64url([1, 2]) }],
               },
             }),
         }
@@ -239,24 +161,14 @@ test('loginPasskey runs start -> credentials.get -> finish with username, rememb
     },
   })
 
-  env.credentials.get.mockResolvedValue({
-    id: 'cred-1',
-    rawId: bytesFrom([1, 2]),
-    type: 'public-key',
-    response: {
-      authenticatorData: bytesFrom([31, 32]),
-      clientDataJSON: bytesFrom([33, 34]),
-      signature: bytesFrom([35, 36]),
-      userHandle: bytesFrom([37, 38]),
-    },
-    getClientExtensionResults: () => ({}),
-  })
+  env.credentials.get.mockResolvedValue(fakeCredential('cred-1', { authenticatorData: b64url([31, 32]), clientDataJSON: b64url([33, 34]), signature: b64url([35, 36]), userHandle: b64url([37, 38]) }))
 
   const ok = await loginPasskey(button)
   assert.equal(ok, true)
   assert.deepEqual(calls[0].body, { username: 'alice@example.test', csrf: 'csrf-login-1' })
+  assert.deepEqual(new Uint8Array(env.credentials.get.mock.calls[0][0].publicKey.allowCredentials[0].id), new Uint8Array([1, 2]))
   assert.equal(calls[1].body.remember, true)
-  assert.equal(calls[1].body.credential.response.userHandle, encodeBase64Url(bytesFrom([37, 38])))
+  assert.equal(calls[1].body.credential.response.userHandle, b64url([37, 38]))
   assert.deepEqual(env.assignedUrls, ['/admin'])
   assert.equal(button.disabled, false)
 })

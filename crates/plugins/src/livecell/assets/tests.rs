@@ -61,6 +61,7 @@ fn mounted_with(assets: Assets) -> MountedPage {
         csrf: "csrf".to_string(),
         session: "session".to_string(),
         guard: None,
+        viewer_scope: None,
         revision: 1,
         html: "<div>body</div>".to_string(),
         topics: Vec::new(),

@@ -1,7 +1,7 @@
 // procedure 的 WebSocket 传输：一条连接按 corr 多路复用调用，支持握手超时、单流首帧超时、首条数据总预算、无 seq 流显式策略与 dispose 零发送守卫。
 import { RpcError } from './errors'
 import { disconnected, RECONNECT } from './shared'
-import type { CallOptions, FrameStream, Transport } from './shared'
+import type { CallOptions, FrameStream, ProcedureKind, Transport } from './shared'
 import { runWsSubscription } from './ws_subscription'
 import { abortReason, connectFailedError, connectTimeoutError, createFirstItemBudget, disposedError, firstFrameTimeoutError, firstItemTimeoutError, Inbox, isConnectFailure, isWsStreamTimeoutError, normalizeErrorBody, raceConnect, resolveUnsequencedPolicy, terminalClose, wsMeta } from './ws_support'
 import type { WsCloseEvent, WsOptions, WsSubscriptionStateEvent, WsTransport } from './ws_support'
@@ -61,10 +61,15 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     }
   }
 
-  const dispatch = (message: { corr?: number; kind?: string; payload?: unknown; seq?: number; epoch?: unknown }) => {
+  const dispatch = (message: { corr?: number; kind?: string; payload?: unknown; seq?: number; epoch?: unknown; procedure_kind?: unknown }) => {
     if (typeof message.corr !== 'number') return
     const inbox = pending.get(message.corr)
     if (!inbox) return
+    if (message.kind === 'open') {
+      const kind = message.procedure_kind
+      if (kind === 'query' || kind === 'mutation' || kind === 'subscription') inbox.onKind?.(kind)
+      return
+    }
     if (message.kind === 'item') {
       inbox.push({ kind: 'item', payload: message.payload, seq: message.seq, ...(typeof message.epoch === 'string' ? { epoch: message.epoch } : {}) })
       return
@@ -153,7 +158,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     return open
   }
 
-  const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number, resumeEpoch?: string, firstFrameTimeoutMs?: number, firstItemBudgetMs?: number) => {
+  const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number, resumeEpoch?: string, firstFrameTimeoutMs?: number, firstItemBudgetMs?: number, onKind?: (kind: ProcedureKind) => void) => {
     const budget = createFirstItemBudget(name, firstItemBudgetMs)
     let ws: WebSocket
     try {
@@ -212,11 +217,13 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
         }
       },
     )
+    inbox.onKind = onKind
     budget?.bindInFlight(() => cancelInFlight(firstItemTimeoutError(name, firstItemBudgetMs!)))
     pending.set(id, inbox)
     call.signal?.addEventListener('abort', onAbort, { once: true })
     try {
       const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...wsMeta(call.headers) }
+      if (onKind) frame.ack_open = true
       if (input !== undefined) frame.input = input
       if (typeof resumeFrom === 'number') frame.resume_from = resumeFrom
       if (typeof resumeFrom === 'number' && resumeEpoch !== undefined) frame.resume_epoch = resumeEpoch
@@ -254,8 +261,11 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       const firstFrameMs = options.streamFirstFrameTimeoutMs
       const firstItemBudgetMs = call.firstItemBudgetMs ?? options.streamFirstItemBudgetMs
       const policy = resolveUnsequencedPolicy(options.unsequencedStream, call.unsequenced)
+      // WebSocket 帧不带调用类型：服务端在流开始推送前用 `open` 帧告知，没有过程描述的调用据它决定断线后能否重订。
+      let kind: ProcedureKind | undefined
+      const learnKind = (value: ProcedureKind) => void (kind ??= value)
       // 两个期限只管「订阅发出后多久见到数据」：交付过数据的订阅续传时不再计时，安静的订阅断线恢复后不会被判超时。
-      const openAttempt = (resumeFrom: number | undefined, resumeEpoch: string | undefined, delivered: boolean) => start(name, input, call, resumeFrom, resumeEpoch, delivered ? undefined : firstFrameMs, delivered ? undefined : firstItemBudgetMs)
+      const openAttempt = (resumeFrom: number | undefined, resumeEpoch: string | undefined, delivered: boolean) => start(name, input, call, resumeFrom, resumeEpoch, delivered ? undefined : firstFrameMs, delivered ? undefined : firstItemBudgetMs, learnKind)
       const id = ++subscriptionId
       notifySubState({ id, name, state: 'subscribing', attempt: 0 })
       let initial: { ok: true; inbox: InstanceType<typeof Inbox> } | { ok: false; error: unknown }
@@ -271,6 +281,9 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       }
       return {
         unshaped: true,
+        get kind() {
+          return kind
+        },
         noAutoReconnect: policy.explicitNoAutoReconnect || undefined,
         frames: runWsSubscription({
           id,

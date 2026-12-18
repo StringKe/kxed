@@ -1,4 +1,4 @@
-import { SseParser } from './sse-parser'
+import { SseParser } from '../transports/sse-parser'
 import { parseRetryAfterMs, resolveHeaders } from './types'
 import type { ClientState, CommandRequestOptions, CommandTransportClient, HeaderMap, HeadersProvider, SseEvent, Unsubscribe } from './types'
 

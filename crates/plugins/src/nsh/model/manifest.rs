@@ -3,7 +3,7 @@ use crate::delivery::{DeliveryManifest, RevocationList};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// 签名吊销列表（与 `nsh revoke` / `updateRevocations` 语义对齐，`sequence` 严格单调递增防重放）。
+/// 吊销列表（与 `nsh revoke` / `updateRevocations` 语义对齐，`sequence` 严格单调递增防重放）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NshRevocationList {
     pub app_id: String,
@@ -12,8 +12,6 @@ pub struct NshRevocationList {
     pub revoked_keys: Vec<String>,
     #[serde(default)]
     pub revoked_packages: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature: Option<String>,
     pub updated_at_ms: i64,
 }
 
@@ -48,7 +46,6 @@ impl From<NshRevocationList> for RevocationList {
             revoked_keys: r.revoked_keys,
             revoked_packages: r.revoked_packages,
             revoked_packs: Vec::new(),
-            signature: r.signature,
             updated_at_ms: r.updated_at_ms,
         }
     }
@@ -61,7 +58,6 @@ impl From<RevocationList> for NshRevocationList {
             sequence: r.sequence,
             revoked_keys: r.revoked_keys,
             revoked_packages: r.revoked_packages,
-            signature: r.signature,
             updated_at_ms: r.updated_at_ms,
         }
     }

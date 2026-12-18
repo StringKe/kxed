@@ -87,6 +87,9 @@ impl Layout {
         if let Some(guard) = &mounted.guard {
             main = main.attribute("data-livecell-guard", guard);
         }
+        if let Some(scope) = &mounted.viewer_scope {
+            main = main.attribute("data-livecell-viewer", scope);
+        }
         if mounted.detached {
             main = main.attribute("data-livecell-detached", "");
         }

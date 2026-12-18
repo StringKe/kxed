@@ -235,15 +235,20 @@ function clearWhenHidden(panel: HTMLElement) {
     clearFloating(panel)
     return
   }
+  // 结束信号只能是面板被隐藏：x-transition 同名关键帧时离场动画不会重启，getAnimations 看不到它；
+  // closed details 里的面板被 content-visibility 跳过渲染，ResizeObserver 也不会触发。所以逐帧查 getClientRects，动画事件只用来提前检查，超时兜底。
   let cancelled = false
   let timer: ReturnType<typeof setTimeout> | null = null
-  const finish = () => {
-    if (cancelled) return
+  const detach = () => {
     cancelled = true
     if (timer !== null) clearTimeout(timer)
     panel.removeEventListener('animationend', check)
     panel.removeEventListener('transitionend', check)
-    if (pendingCleanups.get(panel) === cancel) pendingCleanups.delete(panel)
+  }
+  const finish = () => {
+    if (cancelled) return
+    detach()
+    if (pendingCleanups.get(panel) === detach) pendingCleanups.delete(panel)
     clearFloating(panel)
   }
   const check = () => {
@@ -251,14 +256,7 @@ function clearWhenHidden(panel: HTMLElement) {
     if (!panel.isConnected || panel.getClientRects().length === 0) finish()
     else nextFrame(check)
   }
-  const cancel = () => {
-    if (cancelled) return
-    cancelled = true
-    if (timer !== null) clearTimeout(timer)
-    panel.removeEventListener('animationend', check)
-    panel.removeEventListener('transitionend', check)
-  }
-  pendingCleanups.set(panel, cancel)
+  pendingCleanups.set(panel, detach)
   panel.addEventListener('animationend', check)
   panel.addEventListener('transitionend', check)
   timer = setTimeout(finish, HIDE_TIMEOUT_MS)

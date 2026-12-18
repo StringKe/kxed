@@ -30,6 +30,7 @@ export async function loadVerifiedRevocations(
   remote: UpdaterRemoteFetcher,
   crypto: UpdaterCryptoAdapter,
   publicKeyBase64: string,
+  appId: string,
   lastSequence: number | undefined,
 ): Promise<RevocationOutcome> {
   const fetched = await remote.fetchRevocations()
@@ -41,6 +42,8 @@ export async function loadVerifiedRevocations(
     return { ok: false, reason: 'invalid_revocation_signature' }
   }
   const list = parseJsonBytes<RevocationList>(fetched.bytes)
+  // One release key may sign lists for several apps; another app's higher sequence must not lock this one out.
+  if (list.app_id !== appId) return { ok: false, reason: 'revocation_app_mismatch' }
   if (lastSequence !== undefined && list.sequence < lastSequence) {
     return { ok: false, reason: 'revocation_sequence_rollback' }
   }

@@ -110,6 +110,26 @@ async fn sql_delivery_store_prefix_and_legacy_nsh_upgrade_round_trip() {
         .unwrap();
     assert_eq!(legacy_bundle.build, 9);
     assert_eq!(legacy_bundle.bundle_format, BundleFormat::NshPackage);
+
+    // 存量表仍带可空 signature 列，吊销列表读写不依赖该列
+    compat_store
+        .put_revocation_list(RevocationList {
+            app_id: "com.legacy.app".to_owned(),
+            sequence: 1,
+            revoked_keys: vec!["legacy-key".to_owned()],
+            revoked_packages: Vec::new(),
+            revoked_packs: vec!["legacy-pack".to_owned()],
+            updated_at_ms: 1,
+        })
+        .await
+        .unwrap();
+    let legacy_rev = compat_store
+        .latest_revocation_list("com.legacy.app")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(legacy_rev.revoked_keys, vec!["legacy-key".to_owned()]);
+    assert_eq!(legacy_rev.revoked_packs, vec!["legacy-pack".to_owned()]);
 }
 
 #[cfg(feature = "seaorm-migration")]
@@ -179,7 +199,6 @@ async fn sql_delivery_migrations_and_concurrent_guards_enforce_monotonicity() {
         revoked_keys: vec!["k5".to_owned()],
         revoked_packages: Vec::new(),
         revoked_packs: Vec::new(),
-        signature: None,
         updated_at_ms: 5,
     };
     let rev4 = RevocationList {
@@ -188,7 +207,6 @@ async fn sql_delivery_migrations_and_concurrent_guards_enforce_monotonicity() {
         revoked_keys: vec!["k4".to_owned()],
         revoked_packages: Vec::new(),
         revoked_packs: Vec::new(),
-        signature: None,
         updated_at_ms: 4,
     };
     store.put_revocation_list(rev5).await.unwrap();

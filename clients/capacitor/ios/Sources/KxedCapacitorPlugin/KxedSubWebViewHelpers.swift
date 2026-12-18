@@ -25,23 +25,29 @@ enum KxedSubWebViewHelpers {
     }
     #endif
 
+    static let defaultCallTimeoutMs = 30_000.0
+
+    /// Same script as `buildSubAppBootstrapScript` in `@kxed/capacitor`; keep the three copies in step.
     static func buildBootstrapScript(
         appId: String,
         permissions: [String],
         safeArea: [String: Any]?,
-        volume: Double
+        volume: Double,
+        callTimeoutMs: Double? = nil
     ) -> String {
         let top = (safeArea?["top"] as? NSNumber)?.doubleValue ?? 0
         let right = (safeArea?["right"] as? NSNumber)?.doubleValue ?? 0
         let bottom = (safeArea?["bottom"] as? NSNumber)?.doubleValue ?? 0
         let left = (safeArea?["left"] as? NSNumber)?.doubleValue ?? 0
         let clampedVol = min(1.0, max(0.0, volume))
+        let timeoutMs = callTimeoutMs.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? defaultCallTimeoutMs
         let configObj: [String: Any] = [
             "appId": appId,
             "version": "1.0.0",
             "permissions": permissions,
             "safeArea": ["top": top, "right": right, "bottom": bottom, "left": left],
             "volume": clampedVol,
+            "callTimeoutMs": timeoutMs,
         ]
         let cfgJson = (try? JSONSerialization.data(withJSONObject: configObj))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
@@ -62,7 +68,17 @@ enum KxedSubWebViewHelpers {
             if (msg.ok) entry.resolve(msg.result);
             else entry.reject(Object.assign(new Error(msg.error?.message || 'sub_rpc_failed'), msg.error || {}));
           };
-          const applyVars = () => {
+          const dispatchNative = (req) => {
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kxed_sub_rpc) {
+              return window.webkit.messageHandlers.kxed_sub_rpc.postMessage(req);
+            }
+            if (window.kxedSubBridge && typeof window.kxedSubBridge.postMessage === 'function') {
+              window.kxedSubBridge.postMessage(JSON.stringify(req));
+              return undefined;
+            }
+            return Promise.reject(new Error('kxed_sub_rpc native bridge unavailable'));
+          };
+          const applyViewportVars = () => {
             const root = document.documentElement;
             if (!root) return;
             root.style.setProperty('--kxed-safe-area-top', cfg.safeArea.top + 'px');
@@ -71,27 +87,46 @@ enum KxedSubWebViewHelpers {
             root.style.setProperty('--kxed-safe-area-left', cfg.safeArea.left + 'px');
           };
           if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', applyVars, { once: true });
+            document.addEventListener('DOMContentLoaded', applyViewportVars, { once: true });
           } else {
-            applyVars();
+            applyViewportVars();
           }
           const caps = Object.freeze([...cfg.permissions]);
-          const callSub = (method, params) => {
+          const callSub = (method, params, options) => {
             if (typeof method !== 'string' || !method) {
-              return Promise.reject(new Error('kxed_sub_rpc: invalid method'));
+              return Promise.reject(new Error('kxed_sub_rpc: method must be a non-empty string'));
             }
             if (!cfg.permissions.includes(method)) {
               return Promise.reject(Object.assign(new Error('capability denied: ' + method), { status: 403, code: 'sub_capability_denied' }));
             }
+            const signal = options && options.signal;
+            const cancelled = () => Object.assign(new Error('rpc call cancelled'), { status: 499, code: 'rpc_cancelled' });
+            if (signal && signal.aborted) return Promise.reject(cancelled());
             const requestId = cfg.appId + '-' + (++seq);
             return new Promise((resolve, reject) => {
-              pending.set(requestId, { resolve, reject });
-              window.webkit.messageHandlers.kxed_sub_rpc.postMessage({
-                appId: cfg.appId,
-                requestId,
-                method,
-                params: params ?? null
-              });
+              let done = false;
+              let timer;
+              const onAbort = () => settle(reject, cancelled());
+              // A lost host reply (e.g. the WebView was reclaimed) must not leave the caller or the pending entry forever.
+              const settle = (fn, value) => {
+                if (done) return;
+                done = true;
+                pending.delete(requestId);
+                clearTimeout(timer);
+                if (signal) signal.removeEventListener('abort', onAbort);
+                fn(value);
+              };
+              timer = setTimeout(() => settle(reject, Object.assign(
+                new Error('kxed_sub_rpc timed out after ' + cfg.callTimeoutMs + 'ms: ' + method),
+                { status: 504, code: 'sub_rpc_timeout' },
+              )), cfg.callTimeoutMs);
+              if (signal) signal.addEventListener('abort', onAbort, { once: true });
+              pending.set(requestId, { resolve: (v) => settle(resolve, v), reject: (e) => settle(reject, e) });
+              Promise.resolve(dispatchNative({ appId: cfg.appId, requestId, method, params: params ?? null }))
+                .then((direct) => {
+                  if (direct !== undefined) settle(resolve, direct);
+                })
+                .catch((err) => settle(reject, err));
             });
           };
           const api = Object.freeze({
@@ -102,11 +137,18 @@ enum KxedSubWebViewHelpers {
             safeArea: Object.freeze({ ...cfg.safeArea }),
             volume: cfg.volume,
             call: callSub,
-            requestPayment(order) { return callSub('payment.request', order ?? null); },
+            requestPayment(order) {
+              return callSub('payment.request', order ?? null);
+            },
             onLifecycle(cb) {
               if (typeof cb !== 'function') return () => {};
               lifecycleListeners.add(cb);
               return () => lifecycleListeners.delete(cb);
+            },
+            __emitLifecycle(event) {
+              for (const cb of lifecycleListeners) {
+                try { cb(event); } catch {}
+              }
             },
             __resolveHostResponse: resolveFromHost
           });

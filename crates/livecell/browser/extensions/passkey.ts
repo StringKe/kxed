@@ -1,8 +1,8 @@
 import { reportError } from '../client/errors'
 import type { KxedBrowser, KxedPlugin } from './hooks'
-import { decodeBase64Url, decodeCreationOptions, decodeRequestOptions, encodeAuthenticationCredential, encodeBase64Url, encodeRegistrationCredential, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, PASSKEY_ATTR as ATTR, PasskeyHttpError } from './passkey-codec'
+import { decodeCreationOptions, decodeRequestOptions, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, PASSKEY_ATTR as ATTR, PasskeyHttpError } from './passkey-codec'
 
-export { decodeBase64Url, decodeCreationOptions, decodeRequestOptions, encodeAuthenticationCredential, encodeBase64Url, encodeRegistrationCredential, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError }
+export { decodeCreationOptions, decodeRequestOptions, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError }
 
 type PasskeyFinishResult = { ok?: boolean; id?: string; name?: string; redirect?: string; reload?: boolean; message?: string }
 
@@ -181,7 +181,7 @@ async function runTriggerAction(trigger: HTMLElement, work: (urls: { startUrl: s
 
 async function finishAuth(trigger: Element, finishUrl: string, csrf: string, credential: PublicKeyCredential): Promise<boolean> {
   const remember = resolveRemember(trigger)
-  const body: Record<string, unknown> = { credential: encodeAuthenticationCredential(credential) }
+  const body: Record<string, unknown> = { credential: credential.toJSON() }
   if (remember !== undefined) body.remember = remember
   navigateAfterSuccess(trigger, await postJson<PasskeyFinishResult>(finishUrl, body, csrf), 'root')
   return true
@@ -193,7 +193,7 @@ export function registerPasskey(trigger: HTMLElement): Promise<boolean> {
     const credential = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null
     if (!credential) return false
     const name = queryInput(trigger, ATTR.nameInput, ['input[name="name"]'])?.value.trim() || ''
-    const body: Record<string, unknown> = { credential: encodeRegistrationCredential(credential) }
+    const body: Record<string, unknown> = { credential: credential.toJSON() }
     if (name) body.name = name
     navigateAfterSuccess(trigger, await postJson<PasskeyFinishResult>(finishUrl, body, csrf), 'reload')
     return true

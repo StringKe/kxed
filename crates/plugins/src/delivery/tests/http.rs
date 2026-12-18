@@ -247,6 +247,7 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
     let manifest_json: serde_json::Value = serde_json::from_slice(&manifest_bytes).unwrap();
     assert_eq!(manifest_json["package"]["format"], "web_bundle");
     assert_eq!(manifest_json["package"]["build"], 11);
+    assert_eq!(manifest_json["package"]["releaseKeyId"], "key-2");
     assert_eq!(manifest_json["packs"]["mini-game"]["minShellBuild"], 10);
     assert_eq!(manifest_json["packs"]["mini-game"]["entry"], "index.html");
     assert_eq!(
@@ -346,10 +347,9 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         .publish_revocation_list(RevocationList {
             app_id: "com.example.app".to_owned(),
             sequence: 1,
-            revoked_keys: Vec::new(),
+            revoked_keys: vec!["retired-key".to_owned()],
             revoked_packages: vec![bundle2.sha256.clone()],
             revoked_packs: vec!["mini-game".to_owned()],
-            signature: None,
             updated_at_ms: 1_770_000_000_000,
         })
         .await
@@ -363,7 +363,6 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
             revoked_keys: Vec::new(),
             revoked_packages: Vec::new(),
             revoked_packs: Vec::new(),
-            signature: None,
             updated_at_ms: 1_770_000_000_001,
         })
         .await
@@ -380,6 +379,8 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         .unwrap()
         .unwrap();
     assert_eq!(after_rev.manifest.package.as_ref().unwrap().build, 10);
+    let after_rev_json: serde_json::Value = serde_json::from_slice(&after_rev.json_bytes).unwrap();
+    assert_eq!(after_rev_json["package"]["releaseKeyId"], "key-1");
     assert!(!after_rev.manifest.packs.contains_key("mini-game"));
     assert!(after_rev.manifest.packs.contains_key("fonts-cjk"));
 
@@ -394,7 +395,7 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         .unwrap();
     assert_eq!(revoked_pack_resp.status(), StatusCode::NOT_FOUND);
 
-    // revocations.json 与 revocations.json.sig 均可用
+    // revocations.json.sig 必须是对 revocations.json 响应体原始字节的签名，客户端先验签再解析
     let rev_resp = app
         .clone()
         .oneshot(
@@ -427,4 +428,9 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         std::str::from_utf8(&rev_sig_bytes).unwrap(),
     )
     .unwrap();
+    let rev_json: serde_json::Value = serde_json::from_slice(&rev_bytes).unwrap();
+    assert_eq!(rev_json["sequence"], 1);
+    assert_eq!(rev_json["revoked_keys"][0], "retired-key");
+    assert_eq!(rev_json["revoked_packages"][0], bundle2.sha256);
+    assert_eq!(rev_json["revoked_packs"][0], "mini-game");
 }

@@ -22,12 +22,12 @@
 | 时机 | 调用与结果 |
 | --- | --- |
 | 冷启动 | 先调用 `on_startup`。上次已切换却未确认的版本回退到健康槽或内置资源 |
-| 检查更新 | `check_and_stage` 用 Ed25519 核验清单原文，再处理吊销、`min_runtime` 和包摘要。吊销序号低于已记录值会被拒绝，带签名的吊销表还会验签 |
-| 准备资源 | 全量包校验 ZIP 的 SHA-256。增量入口 `stage_incremental` 复用已缓存内容，调用方提供可信清单。`RuntimeUpdateRequired` 表示先升级原生运行时 |
+| 检查更新 | `check_and_stage` 用 Ed25519 核验清单原文，再处理吊销、`min_runtime` 和包摘要。吊销表以 `SignedRevocations`（`revocations.json` 响应体原始字节加 `revocations.json.sig` 内容）传入，服务端返回 404 时传 `None`。签名不符、`app_id` 不是本应用、序号低于已记录值都会拒绝，且不改动已记录的序号。验签通过过一次之后再传 `None`，以 `RevocationListMissing` 拒绝 |
+| 准备资源 | 全量包校验 ZIP 的 SHA-256。增量入口 `stage_incremental` 复用已缓存内容，调用方提供可信清单，吊销表传法同上。`RuntimeUpdateRequired` 表示先升级原生运行时 |
 | 激活 | `activate_staged` 切换到待确认槽。若传了 `OriginCacheClearer`，清理范围限当前来源的 HTTP 缓存 |
 | 确认或回退 | 新页面可以响应后调用 `notify_ready`。宿主定时调用 `check_confirm_timeout`，超过确认期限（默认 10 秒）会回退并记录失败的构建号和摘要 |
 
-分包走 `install_pack_zip`、`resolve_pack_asset` 和 `unload_pack`。默认配额为 256 MiB。`gc_packs_to_quota` 优先移除长期未用且未固定的包。原生资源不得包含 `sw.js`。
+分包走 `install_pack_zip`、`resolve_pack_asset` 和 `unload_pack`。`install_pack_zip` 接收 `pack.json` 响应体原始字节、`pack.json.sig` 内容、整包 ZIP 和吊销表，验签后只从这份字节解析清单，再核对摘要、`minShellBuild` 和吊销。默认配额为 256 MiB。`gc_packs_to_quota` 优先移除长期未用且未固定的包。原生资源不得包含 `sw.js`。
 
 ## 隔离子应用
 

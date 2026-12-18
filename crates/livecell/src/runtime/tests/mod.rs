@@ -53,4 +53,5 @@ mod upload;
 mod upload_budget;
 mod upload_cleanup;
 mod upload_tickets;
+mod viewer_scope;
 mod warnings;

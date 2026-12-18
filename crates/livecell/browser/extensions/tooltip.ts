@@ -180,21 +180,7 @@ export const tooltipPlugin: KxedPlugin = {
         })
         return
       }
-      entry.open = false
-      active.delete(anchor)
-      anchor.removeAttribute(OPEN_ATTR)
-      entry.floating?.stop(true)
-      entry.floating = null
-      if (inline) {
-        restoreDescribedBy(anchor, savedDescribedBy)
-        if (singletonOwner === anchor) {
-          singletonOwner = null
-          if (singletonPanel) singletonPanel.hidden = true
-        }
-      } else {
-        const panel = resolveInlinePanel(anchor)
-        if (panel) panel.hidden = true
-      }
+      cleanupAnchor(anchor)
     }
 
     const schedule = (anchor: HTMLElement, next: boolean, delay: number) => {

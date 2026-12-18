@@ -315,6 +315,8 @@
   - 开启 `static_files.spa.navigation_accept_any` 或 `spas[].navigation_accept_any` 后，站点根和无扩展名路径的 GET、HEAD 请求可在缺少 `Accept` 或含 `*/*` 时回退到首页。
   - 默认关闭。带扩展名的路径仍要求 `text/html`，`api_prefixes` 下仍返回 404。
 
+- **Livecell 手册补充浏览器扩展点（`kxed-livecell`）**。[LIVECELL](crates/livecell/docs/LIVECELL.md#浏览器扩展点多协议客户端与视图补丁连接) 说明 `window.Kxed.clients`（HTTP、SSE、WebSocket、WebTransport 客户端与组合入口）和 `window.Kxed.viewPatcher` 的用法与限制。
+
 #### 原生宿主、资源分发和小游戏
 
 - **跨端客户端底座与前端运行时（`clients/`）**。
@@ -650,6 +652,10 @@
   - `@kxed/solid` 的子应用宿主只把子应用传来的 `idempotency-key` 请求头交给 `executeSubRpc` 和 `streamSubRpc`，其他请求头丢弃。
   - `rpc-ts` 客户端删除 `WsUnsequencedStreamPolicy.resubscribeDelayMs`，重订间隔改由 `WsOptions.reconnect` 设置。`WsSubscriptionStateEvent` 新增必填 `id`。`ssrTransport` 的 `consumeOnce` 默认为 `true`。
   - `@kxed/capacitor` 的 OTA 更新只从验过签的 `latest.json` 原始字节解析清单，`fetchLatestJson` 返回 `Uint8Array`。`fetchAssetManifest` 换成 `fetchBundle`，整包 SHA-256 与 `package.sha256` 不符时以 `bundle_sha256_mismatch` 拒绝。`UpdaterEngineOptions` 新增必填 `unpackBundle`，删除 `AssetManifest` 类型。
+  - `@kxed/capacitor` 与原生端（`clients/core`、Android、iOS）的 OTA 吊销表只在 `revocations.json` 对原始字节验签通过后使用。`app_id` 不符或序号回退都拒绝且不推进已记录的序号，验签通过过一次之后吊销表缺失才拒绝。`OtaUpdaterStateMachine` 的 `appId` 必填，别的应用的吊销表以 `revocation_app_mismatch` 拒绝。`DeliveryPlatformAsset` 和 `DeliveryPatchAsset` 的 `sizeBytes` 改名为 `size_bytes`。
+  - 原生端 `installPack` 只接收 `packId`，由原生端下载 `pack.json`、验签、查吊销后按签名里的 `url`、`size` 和 `sha256` 下载整包。Rust `install_pack_zip` 改为接收 `pack.json` 原始字节和签名。`check_and_stage`、`stage_incremental`、`apply_revocations` 改为接收 `Option<SignedRevocations>`，`apply_revocations` 返回 `AppliedRevocations`。Rust `PackManifest` 按 camelCase 序列化，新增 `release_key_id`。
+  - Livecell 的 `MountedPage` 新增公开字段 `viewer_scope`，手写结构体字面量的调用方要补字段。
+  - 服务端 `RevocationList` 和 `NshRevocationList` 删除 `signature` 字段，SQL 建表不再含 `signature` 列，已有数据库里残留的列会被忽略。`revocations.json.sig` 一律由服务端签名密钥对响应体字节签名，未配置密钥时返回 404。
   - `@kxed/capacitor` 用 `revocations.json.sig` 验证吊销表后才使用。`fetchRevocations` 返回 `{ bytes, signature } | null`，签名不符以 `invalid_revocation_signature` 拒绝，见过吊销表后缺失以 `revocation_list_missing` 拒绝。`RevocationList` 改用服务端的 snake_case 字段，`assertPackNotRevoked` 增加按 `revoked_packs` 吊销。
 
 #### 后台页面、操作和导航
@@ -1178,7 +1184,7 @@
   - 可靠订阅续传带主题 `epoch`：WebSocket 发 `resume_epoch`，HTTP 的 `Last-Event-ID` 为 `<epoch>:<seq>`。`maxResubscribeAttempts` 按累计次数计，收到数据不清零。
   - 首帧超时与首条数据预算只作用于还没交付过数据的订阅。WebSocket 订阅首次建连失败一律抛出。调用方提前结束订阅时发送取消帧。重订等待期间传输被释放或终局关闭时，订阅抛出该错误。
   - mutation 和没有过程描述的调用不按无序号策略重订，超时不当作正常结束。
-  - 页面脚本 `$kxed.rpc` 经 WebSocket 的 `await` 调用能拿到一元调用的值。无序号订阅经 WebSocket 断线后仍不自动重连。
+  - 页面脚本 `$kxed.rpc` 经 WebSocket 的 `await` 调用能拿到一元调用的值。`/_rpc/ws` 的调用帧可带 `ack_open: true`，服务端在流开始推送前回一帧 `open`，页面脚本据此让无序号订阅断线后按退避自动重订。mutation 和一元调用不重发，调用帧已发出而 `open` 帧还没到时断线，不重订。不带 `ack_open` 的客户端行为不变。协议见 [SPEC](docs/reference/SPEC.md)。
   - `fetchTransport` 和 `nshTransport` 把过程名编码成单个路径段。SSE 解析支持 CRLF 行尾。`./app rpc ts` 只把运行时的类型名作为保留名。
 
 - **`@kxed/solid` 的子应用宿主与查询修复（`clients/solid`）**。
@@ -1192,7 +1198,11 @@
 - **Livecell 浏览器 runtime 的重挂、重连与控件修复（`kxed-livecell`：`browser`）**。
   - 有命令经 HTTP 在途时，SSE 重连遇到 revision 冲突只停推送，POST 结算后按当时的 revision 重开推送。WebTransport 从未连上时回落到 SSE。SSE 连接 45 秒没有任何数据（含心跳）就中止并重连。
   - 重挂期间，在途命令提示操作结果未确认，排队命令提示操作未发出（新增 `command-unsent` 提示，字段 `title`、`message`），都不自动重放。迟到的重挂信号不再把进行中的重挂命令判为失败。命令期限改用单调时钟。
-  - 表单草稿只保存用户改过的字段，用 hidden 控件存值的组件（如自定义 Select）仍全部保存。
+  - 表单草稿只保存用户改过的字段，用 hidden 控件存值的组件（如自定义 Select）仍全部保存。验证码（`autocomplete="one-time-code"`）和银行卡（`cc-*`）字段不保存。
+  - 已登录页面的根节点新增 `data-livecell-viewer`，是访问者身份的带密钥哈希，密钥由 `app.key` 派生，匿名访问和可缓存首屏不输出。会话过期时暂存的草稿只回填给同一登录身份，换账号后丢弃。多标签栏的本地记录按登录身份分开保存，读回地址时只接受同源的站内路径。集群各节点的 `app.key` 要一致，轮换后已有的草稿和标签栏记录对不上。
+  - 上传途中页面变了（导航或重挂）时，已传完的文件不写进新页面的字段，剩下的文件不再发送，旧页面回 Gone 时不在新页面重试，`upload.failed` 照常触发。中止的上传可能留下无人引用的对象，等存储回收。
+  - passkey 编解码改用浏览器原生 `parseCreationOptionsFromJSON`、`parseRequestOptionsFromJSON` 和 `toJSON()`，要求 Chrome 129、Firefox 119、Safari 18.4。更低版本隐藏 passkey 入口，应用要保留其他登录方式。
+  - `KxedViewPatcher` 不再按实例追踪输入法组合态，根节点不在 `document` 内时组合态不受保护。
   - morph 不清除也不覆盖日期范围的选择阶段、当前显示月份和单元格焦点标记。服务端改了初始月份时，已挂载的选择器不跟随。combobox 面板关闭后不恢复高亮项。
   - 表格单元格键盘处理只在焦点位于该表格内时生效。选中统计内容不变时不重写 aria-live 区域。标签栏在标签数据不变时不重建。
   - `<object data>` 与 SVG 动画元素的 `values`、`to`、`from` 按 URL 规则校验。passkey 成功跳转只允许 http、https 和相对路径。`HttpClient` 的 CSRF 头只发给同源地址。
@@ -1205,7 +1215,9 @@
   - 语言包回落链逐段去掉子标签，同一语言包的并发请求合并，初始加载失败时 `ready()` 为 `true`，插值只取自有属性。
   - `stage.destroy()` 中途抛错时仍销毁自有纹理并释放 Solid root。资源包加载失败且没有持有者时，回收已进入后端缓存的资产。同一作用域重叠的 `loadBundles` 部分失败时，不取消另一次在途调用共用的包。后台回收的卸载失败用 `reportError` 上报，同批卸载后的回调失败不让其余资源包跳过 `releasePack`。
 
-- **`@kxed/capacitor` 的更新与子应用修复（`clients/capacitor`）**。写入 CAS 和槽位之前拒绝不安全的条目路径（`unsafe_asset_path`）和含 `sw.js` 的整包。`compareSemver` 按 SemVer 2.0 比较预发布段。`buildSubAppBootstrapScript` 注入的 `$kxedSubApp.call` 默认 30 秒超时（`callTimeoutMs`），等待期间响应 `signal`，`openFromPack` 打开失败时移除 RPC 监听。Android 和 iOS 原生端内置的引导脚本没有这个超时。
+- **`@kxed/capacitor` 的更新与子应用修复（`clients/capacitor`）**。写入 CAS 和槽位之前拒绝不安全的条目路径（`unsafe_asset_path`）和含 `sw.js` 的整包。`compareSemver` 按 SemVer 2.0 比较预发布段。`$kxedSubApp.call` 默认 30 秒超时（`callTimeoutMs`），等待期间响应 `signal`，`openFromPack` 打开失败时移除 RPC 监听。`buildSubAppBootstrapScript` 与 Android、iOS 原生端注入的脚本行为一致，`openFromPack` 接受 `callTimeoutMs`。
+  - 原生更新插件的 `baseUrl` 必须是 https（回环地址除外），下载有大小上限，状态写盘失败直接报错。`asset-manifest.json` 列出却不在整包里的文件直接报错。iOS 下载整包的 URL 不再丢失 channel 路径段。按分包 id 和按签发密钥的吊销在原生端生效。
+  - 主清单 `latest.json` 的 `package` 新增 `releaseKeyId`，取自发布时的 `release_key_id`。吊销表的客户端校验步骤见 [Delivery](crates/plugins/docs/DELIVERY.md#客户端如何校验吊销表)。
 
 #### 列表、排序与分页
 

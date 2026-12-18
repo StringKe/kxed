@@ -57,6 +57,18 @@ async fn upload_authenticates_page_and_delegates_storage() {
             actual: 1
         })
     );
+
+    // 页面 A 的连接与 CSRF 凭据换上页面 B 的 token，不能把字节写到 B 名下。
+    let other = runtime
+        .mount("/upload", None, viewer.clone())
+        .await
+        .unwrap();
+    let mut crossed = credentials(&mounted);
+    crossed.page = other.page.clone();
+    assert_eq!(
+        runtime.upload(crossed, b"png".to_vec(), &viewer).await,
+        Err(RuntimeError::Unauthorized)
+    );
 }
 
 #[tokio::test]

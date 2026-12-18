@@ -48,6 +48,7 @@ describe('OtaUpdaterStateMachine (A/B slots, CAS pool, Ed25519, revocations, rol
     }
 
     const updater = new OtaUpdaterStateMachine({
+      appId: 'dev.kxed.app',
       platform: 'ios',
       runtimeVersion: '1.0.0',
       publicKeyBase64: kp.publicKeyBase64,
@@ -118,6 +119,7 @@ describe('OtaUpdaterStateMachine (A/B slots, CAS pool, Ed25519, revocations, rol
     }
 
     const updater = new OtaUpdaterStateMachine({
+      appId: 'dev.kxed.app',
       platform: 'ios',
       runtimeVersion: '1.4.0',
       publicKeyBase64: kp.publicKeyBase64,
@@ -175,6 +177,7 @@ describe('OtaUpdaterStateMachine (A/B slots, CAS pool, Ed25519, revocations, rol
     }
 
     const updater = new OtaUpdaterStateMachine({
+      appId: 'dev.kxed.app',
       platform: 'android',
       runtimeVersion: '1.0.0',
       publicKeyBase64: kp.publicKeyBase64,
@@ -252,6 +255,7 @@ describe('OtaUpdaterStateMachine (A/B slots, CAS pool, Ed25519, revocations, rol
     }
 
     const updater = new OtaUpdaterStateMachine({
+      appId: 'dev.kxed.app',
       platform: 'ios',
       runtimeVersion: '1.0.0',
       publicKeyBase64: kp.publicKeyBase64,
@@ -314,6 +318,7 @@ describe('compareSemver', () => {
     const { cas, slotAdapter } = createMemoryStorage()
     const release = signedRelease(kp, 2, [], '0.0.19')
     const updater = new OtaUpdaterStateMachine({
+      appId: 'dev.kxed.app',
       platform: 'android',
       runtimeVersion: '0.0.19-alpha.1',
       publicKeyBase64: kp.publicKeyBase64,

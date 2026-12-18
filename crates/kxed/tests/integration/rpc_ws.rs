@@ -234,6 +234,35 @@ async fn a_subscription_yields_each_item_then_done() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_ack_open_call_announces_the_kind_of_an_admitted_stream_only() {
+    let (running, addr, token) = started().await;
+    let mut client = Client::with_bearer(addr, &token).await;
+    let ask = |corr: u64, name: &str| json!({ "corr": corr, "kind": "call", "name": name, "ack_open": true });
+    // 一条还没有数据的订阅也先收到 open，客户端不必等第一条数据才知道断线后能否重订。
+    client.send(ask(10, "ws_it.forever")).await;
+    assert_eq!(
+        client.next_frame().await,
+        json!({ "corr": 10, "kind": "open", "procedure_kind": "subscription" })
+    );
+    client.send(ask(11, "ws_it.ping")).await;
+    let first = client.next_frame().await;
+    assert_eq!(first["corr"], 11, "{first}");
+    assert_eq!(
+        first["kind"], "item",
+        "a unary result never announces its kind: {first}"
+    );
+
+    let mut anonymous = Client::anonymous(addr).await;
+    anonymous.send(ask(12, "ws_it.ticks")).await;
+    let rejected = anonymous.next_frame().await;
+    assert_eq!(
+        rejected["kind"], "error",
+        "a rejected call reveals no kind: {rejected}"
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn concurrent_calls_are_matched_by_corr() {
     let (running, addr, token) = started().await;
     let mut client = Client::with_bearer(addr, &token).await;

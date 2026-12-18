@@ -160,7 +160,7 @@ for await (const change of feed) apply(change)
 ## 类型映射、错误与版本保护
 
 - 未覆盖重连策略时，查询流和订阅遇到 `rpc_disconnected`、`rpc_ws_connect_timeout` 和 503 `unavailable` 会退避重连，mutation 仍直接报错。可靠订阅需在服务端声明 `delivery = "reliable"`。
-- 页面脚本 `$kxed.rpc`（`/_rpc/_client.js`）经 WebSocket 的 `await` 调用能拿到一元调用的值。无序号订阅经 WebSocket 断线后不会自动重连。
+- 页面脚本 `$kxed.rpc`（`/_rpc/_client.js`）经 WebSocket 的 `await` 调用能拿到一元调用的值。它在调用帧上带 `ack_open: true`，服务端流开始推送前回 `open` 帧（见[协议帧](../../../docs/reference/SPEC.md)），无序号订阅据此在断线后按退避自动重订。mutation 和一元调用不重发。调用帧已发出、`open` 帧还没到时断线，不重订。
 - `./app rpc ts` 只把运行时的类型名当作保留名，命名类型与之同名时生成失败。
 - 变更流断线后直接抛错；断网状态下调用归属 `remote` 的过程由 `hybridTransport` / 原生传输立即抛出 `503 unavailable`（`details.reason === "offline"`），禁止隐式队列重放。
 - 用 `isRpcError(e, code?)` 判断错误。`RpcError` 提供 `status`、`code`、`fields`、`violations`、`details` 与 `failure`。

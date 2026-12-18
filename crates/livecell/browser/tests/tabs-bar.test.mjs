@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { closing, currentTab, homeTab, pin, remember } from '../components/tabs-bar.ts'
+import { closing, currentTab, homeTab, pin, readTabs, remember, tabsKey } from '../components/tabs-bar.ts'
 import { launchBrowser, nextFrame, openPage } from './support/real-browser.mjs'
 
 let browser
@@ -44,6 +44,20 @@ test('the home tab is pinned first and cannot be closed', () => {
   assert.deepEqual(closing([home, tab('/a')], '/', '/a', '/'), { tabs: [home, tab('/a')], go: null })
   assert.deepEqual(homeTab({ dataset: {} }), null)
   assert.deepEqual(homeTab({ dataset: { kxedTabHome: '/', kxedTabHomeTitle: 'Home' } }), home)
+})
+
+test('opened tabs are kept per signed-in viewer and only same-origin paths are read back', () => {
+  const previous = globalThis.window
+  const stored = [tab('/orders'), { path: '/a', href: '/\\evil.test/', title: 'Backslash' }, { path: '/b', href: '//evil.test/', title: 'Scheme relative' }, { path: '/c', href: 'https://evil.test/', title: 'Absolute' }]
+  const store = new Map([[tabsKey('kxed-tabs:admin', 'viewer-a'), JSON.stringify(stored)]])
+  globalThis.window = { localStorage: { getItem: (key) => store.get(key) ?? null }, location: { href: 'https://app.test/orders', origin: 'https://app.test' } }
+  try {
+    assert.deepEqual(readTabs(tabsKey('kxed-tabs:admin', 'viewer-a')), [tab('/orders')])
+    assert.deepEqual(readTabs(tabsKey('kxed-tabs:admin', 'viewer-b')), [], 'another account on the same device sees none of them')
+    assert.deepEqual(readTabs(tabsKey('kxed-tabs:admin', undefined)), [], 'a page without a viewer does not read signed-in tabs')
+  } finally {
+    globalThis.window = previous
+  }
 })
 
 const BAR = `

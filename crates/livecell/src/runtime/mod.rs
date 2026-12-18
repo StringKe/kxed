@@ -47,6 +47,7 @@ mod topics;
 mod trace;
 mod unwind;
 mod upload;
+mod viewer_scope;
 pub use authorize::{
     AuthorizeReason, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
 };
@@ -102,6 +103,7 @@ struct RuntimeInner {
     recovery: AtomicBool,
     #[cfg(feature = "fly")]
     recovery_keys: std::sync::OnceLock<Option<Arc<recovery::Keys>>>,
+    viewer_scope_key: std::sync::OnceLock<[u8; blake3::KEY_LEN]>,
     /// page 与 session token 的归址策略；默认 LocalAddressing，宿主在集群转发开启时注入。
     addressing: Mutex<Arc<dyn PageAddressing>>,
     /// 宿主集群扇出回调；未注入时 push/realtime/broadcast 只做本地投递。

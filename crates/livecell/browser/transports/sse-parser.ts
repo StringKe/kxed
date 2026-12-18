@@ -1,4 +1,4 @@
-import type { SseEvent } from './types'
+import type { SseEvent } from '../clients/types'
 
 export interface SseParserCallbacks {
   onEvent: (event: SseEvent) => void

@@ -75,12 +75,17 @@ public final class KxedSubWebViewPlugin: CAPPlugin, CAPBridgedPlugin {
         if let packData = try? Data(contentsOf: packRoot.appendingPathComponent("pack.json")),
            let manifest = try? JSONDecoder().decode(KxedPackManifest.self, from: packData)
         {
-            let manifestSet = Set(manifest.permissions)
-            effectivePermissions = permissions.isEmpty ? manifest.permissions : permissions.filter { manifestSet.contains($0) }
+            // The delivery server omits an empty `permissions` array, which grants nothing.
+            let granted = manifest.permissions ?? []
+            let manifestSet = Set(granted)
+            effectivePermissions = permissions.isEmpty ? granted : permissions.filter { manifestSet.contains($0) }
         }
 
         let instance = SubInstance(appId: appId, permissions: effectivePermissions, packRoot: packRoot)
-        let bootstrapJs = Self.buildBootstrapScript(appId: appId, permissions: effectivePermissions, safeArea: insets, volume: volume)
+        let bootstrapJs = Self.buildBootstrapScript(
+            appId: appId, permissions: effectivePermissions, safeArea: insets, volume: volume,
+            callTimeoutMs: call.getDouble("callTimeoutMs")
+        )
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -196,8 +201,8 @@ public final class KxedSubWebViewPlugin: CAPPlugin, CAPBridgedPlugin {
         return (true, "ok", "allowed")
     }
 
-    public static func buildBootstrapScript(appId: String, permissions: [String], safeArea: [String: Any]?, volume: Double) -> String {
-        KxedSubWebViewHelpers.buildBootstrapScript(appId: appId, permissions: permissions, safeArea: safeArea, volume: volume)
+    public static func buildBootstrapScript(appId: String, permissions: [String], safeArea: [String: Any]?, volume: Double, callTimeoutMs: Double? = nil) -> String {
+        KxedSubWebViewHelpers.buildBootstrapScript(appId: appId, permissions: permissions, safeArea: safeArea, volume: volume, callTimeoutMs: callTimeoutMs)
     }
 
     private func handleSubRpcMessage(appId: String, body: Any) {

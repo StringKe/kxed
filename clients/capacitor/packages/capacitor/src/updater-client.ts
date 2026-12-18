@@ -3,7 +3,6 @@ import type {
   DeliveryPlatformAsset,
   KxedUpdaterPlugin,
   LruCleanupResult,
-  PackManifest,
   SlotName,
   UpdateCheckResult,
   UpdaterConfigureOptions,
@@ -42,11 +41,9 @@ export class KxedUpdaterClient {
     return this.plugin.cleanupLru({ maxBytes })
   }
 
-  installPack(
-    pack: PackManifest,
-    bundleBytesBase64?: string,
-  ): Promise<{ installed: boolean; packId: string; reusedCasFiles: number }> {
-    return this.plugin.installPack({ pack, bundleBytesBase64 })
+  /** Installs `packs/<packId>` from the configured delivery channel after verifying `pack.json.sig` natively. */
+  installPack(packId: string): Promise<{ installed: boolean; packId: string; reusedCasFiles: number }> {
+    return this.plugin.installPack({ packId })
   }
 
   getState(): Promise<UpdaterStateSnapshot> {

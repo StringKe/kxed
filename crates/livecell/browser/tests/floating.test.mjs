@@ -61,6 +61,60 @@ async function placeBelow({ viewport, trigger, panel }) {
   return result
 }
 
+// 关闭后逐帧采样：面板还看得见时浮层定位必须保留，面板隐藏后才被清理。
+async function sampleClose(leave) {
+  const body = `
+    <div style="padding:80px 16px">
+      <div id="pick" class="kxed-select-panel kxed-picker-root" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+        <input type="hidden" data-kxed-select-input value="1">
+        <button id="pick-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="open = !open"><span data-kxed-select-label>a</span></button>
+        <div id="pick-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" ${leave ? 'x-transition:leave="kxed-motion-slide-leave"' : ''}>
+          <div class="kxed-picker-list" role="listbox"><button type="button" class="kxed-picker-option kxed-select-option" role="option" data-kxed-value="1" data-kxed-label="a">a</button></div>
+        </div>
+      </div>
+    </div>`
+  let samples
+  await within(body, async (page) => {
+    await page.click('#pick-trigger')
+    await reaches(page, '#pick-popup', true)
+    await page.waitForFunction(() => document.getElementById('pick-popup').getAttribute('data-kxed-floating') === 'true')
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getElementById('pick-popup')
+          .getAnimations()
+          .map((a) => a.finished),
+      ),
+    )
+    // 采样器要在按键之前开始逐帧记录，才能看到关闭过程中每一帧的状态。
+    await page.evaluate(() => {
+      const panel = document.getElementById('pick-popup')
+      const out = []
+      window.__closeSamples = out
+      const tick = () => {
+        out.push({ floating: panel.hasAttribute('data-kxed-floating'), hidden: panel.getClientRects().length === 0 })
+        if (panel.hasAttribute('data-kxed-floating')) requestAnimationFrame(tick)
+      }
+      tick()
+    })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => window.__closeSamples.at(-1).floating === false)
+    samples = await page.evaluate(() => window.__closeSamples)
+  })
+  return samples
+}
+
+for (const leave of [true, false]) {
+  test(`floating styles stay while the panel is visible and are cleared once it is hidden (leave transition: ${leave})`, async () => {
+    const samples = await sampleClose(leave)
+    assert.ok(
+      samples.every((s) => s.floating || s.hidden),
+      `cleared while still visible: ${JSON.stringify(samples)}`,
+    )
+    assert.deepEqual(samples.at(-1), { floating: false, hidden: true })
+  })
+}
+
 test('bottom panel flips upward with end alignment near the bottom-right corner, stays below with start alignment when it fits, and clamps height with a scrollbar', async () => {
   const flipped = await placeBelow({ viewport: { width: 800, height: 600 }, trigger: { left: 620, top: 540, width: 80, height: 32 }, panel: { width: 220, height: 180 } })
   assert.equal(flipped.placement, 'top')

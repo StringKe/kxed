@@ -183,7 +183,8 @@ pub struct NewPackRelease {
     pub bytes: Bytes,
 }
 
-/// 签名吊销列表（`sequence` 严格单调递增防重放，支持主包、分包与签名密钥吊销）。
+/// 吊销列表（`sequence` 严格单调递增防重放，支持主包、分包与签名密钥吊销）。
+/// 分离签名由服务端在下发时对序列化后的字节现签，不随列表存储。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevocationList {
     pub app_id: String,
@@ -195,8 +196,6 @@ pub struct RevocationList {
     /// 已吊销分包标识或 SHA-256（支持按 `<pack-id>` 或分包 `<sha256>` 吊销）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revoked_packs: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature: Option<String>,
     pub updated_at_ms: i64,
 }
 

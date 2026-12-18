@@ -69,7 +69,9 @@ class KxedSubWebViewPlugin : Plugin() {
         val safeArea = call.getObject("safeAreaInsets")
         val packRoot = call.getString("packDir")?.let { File(it) } ?: File(defaultPacksDir, safeAppId)
         val effectivePermissions = KxedSubWebViewHelpers.resolvePermissionsFromPack(packRoot, requestedPerms)
-        val bootstrapJs = KxedSubWebViewHelpers.buildBootstrapScript(safeAppId, effectivePermissions, safeArea, volume)
+        val bootstrapJs = KxedSubWebViewHelpers.buildBootstrapScript(
+            safeAppId, effectivePermissions, safeArea, volume, call.getDouble("callTimeoutMs")
+        )
         val origin = "https://$safeAppId.kxed-sub.local"
         val safeEntry = runCatching { KxedCryptoVerifier.validateSafeRelativePath(entry) }.getOrDefault("index.html")
 

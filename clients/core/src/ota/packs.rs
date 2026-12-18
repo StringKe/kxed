@@ -1,22 +1,35 @@
 //! 通用按需分包（`packs/<pack-id>`）加载、ACL 清单校验、`min_shell_build` 门控与 LRU 配额 GC。
 
-use super::crypto::{sha256_hex, validate_segment, OtaError};
-use super::manifest::{PackManifest, RevocationList};
+use super::crypto::{sha256_hex, validate_segment, verify_ed25519_signature, OtaError};
+use super::manifest::{PackManifest, SignedRevocations};
 use super::{
     content_type_for_path, now_ms, unpack_zip_entries, OtaManager, PackRecord, ResolvedAsset,
 };
 use std::collections::BTreeMap;
 
 impl OtaManager {
+    /// 安装按需分包。`pack_json` 是 `pack.json` 响应体原始字节，`pack_sig_base64` 是 `pack.json.sig` 的内容；
+    /// 摘要、`minShellBuild` 和权限都从验过签的字节解析，调用方传来的对象不参与决策。
     pub fn install_pack_zip(
         &self,
-        manifest: PackManifest,
+        pack_json: &[u8],
+        pack_sig_base64: &str,
         zip_bytes: &[u8],
-        revocations: &RevocationList,
+        revocations: Option<SignedRevocations<'_>>,
         pinned: bool,
     ) -> Result<(), OtaError> {
+        verify_ed25519_signature(&self.config.public_key_base64, pack_json, pack_sig_base64)?;
+        let manifest: PackManifest = serde_json::from_slice(pack_json)
+            .map_err(|err| OtaError::InvalidInput(format!("invalid pack.json: {err}")))?;
         validate_segment(&manifest.id, "pack_id", 128)?;
-        if revocations.is_pack_revoked(&manifest.id, &manifest.sha256) {
+        let applied = self.apply_revocations(revocations)?;
+        if applied.list.is_some_and(|list| {
+            list.is_pack_revoked(
+                &manifest.id,
+                &manifest.sha256,
+                manifest.release_key_id.as_deref(),
+            )
+        }) {
             return Err(OtaError::Revoked(manifest.id));
         }
         let actual_sha = sha256_hex(zip_bytes);

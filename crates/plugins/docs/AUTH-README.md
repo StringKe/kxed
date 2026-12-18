@@ -79,7 +79,7 @@ Procedure 标记 `recent_auth = "15m"`，原生路由挂载 `require_recent_auth
 
 ### 通行密钥
 
-通行密钥用设备或密码管理器保存的密钥对完成 WebAuthn 验证。自建登录页面需要处理浏览器挑战和响应，`auth-passkey` 提供验证配置与凭据存储。Fly 账户可用 [`FlyAccounts::with_passkeys`](../src/livecell/fly/session/shell.rs) 接入内置页面。
+通行密钥用设备或密码管理器保存的密钥对完成 WebAuthn 验证。Livecell 内置页面用浏览器原生的 WebAuthn JSON 接口编解码，要求 Chrome 129、Firefox 119 或 Safari 18.4 以上。更低版本隐藏 passkey 入口，应用要保留其他登录方式。自建登录页面需要处理浏览器挑战和响应，`auth-passkey` 提供验证配置与凭据存储。Fly 账户可用 [`FlyAccounts::with_passkeys`](../src/livecell/fly/session/shell.rs) 接入内置页面。
 
 1. 用 `PasskeyConfig::new(rp_id, rp_origin)` 设置站点域名与来源，额外受信来源用 `with_allowed_origin` 声明。启动时调用 `build_webauthn` 检查配置。用 `user_uuid_for_subject` 为同一主体生成稳定的用户 ID。
 2. 注册挑战通过后，用 `PasskeyCredential::from_webauthn` 构造记录，调用 `PasskeyStore::save`。凭据 ID 必须唯一，重用返回 `DuplicateCredential`。名称去掉首尾空白后须为 1 到 64 个字符，不含控制字符。

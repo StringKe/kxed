@@ -260,6 +260,80 @@ test('an undescribed call is never resubscribed or completed on timeout even whe
   assert.equal(opened[1].sent.filter((frame) => frame.kind === 'call').length, 1)
 })
 
+/** 没有过程描述的客户端经 WebSocket 读一条流：返回读到的值和读循环的结局。 */
+function readUndescribed(path: 'feed' | 'import' | 'get') {
+  const { opened, socket } = sockets()
+  // 退避在 1ms 到 2ms 之间，断线后等 20ms 足够看到重订。
+  const rpc = createRpcClient<any>({ transport: wsTransport(URL_WS, { socket }), reconnect: fast })
+  const seen: unknown[] = []
+  const reading = (async () => {
+    for await (const item of rpc.orders[path]({})) seen.push(item)
+  })()
+  return { opened, seen, reading }
+}
+
+test('an undescribed subscription resubscribes over WebSocket after a drop, even before its first item', async () => {
+  const { opened, seen, reading } = readUndescribed('feed')
+  await tick()
+  opened[0].open()
+  await tick()
+  const first = opened[0].sent[0]
+  assert.equal(first.ack_open, true)
+  opened[0].receive({ corr: first.corr, kind: 'open', procedure_kind: 'subscription' })
+  opened[0].close(1006, 'drop')
+  await tick(20)
+  assert.equal(opened.length, 2, 'the subscription reconnects with the backoff')
+  opened[1].open()
+  await tick()
+  const second = opened[1].sent[0]
+  assert.equal(second.kind, 'call')
+  assert.equal(second.name, 'orders.feed')
+  opened[1].receive({ corr: second.corr, kind: 'open', procedure_kind: 'subscription' })
+  opened[1].receive({ corr: second.corr, kind: 'item', payload: 'a' })
+  opened[1].receive({ corr: second.corr, kind: 'done' })
+  await reading
+  assert.deepEqual(seen, ['a'])
+})
+
+test('an undescribed stream the server announces as a mutation is not called again after a drop', async () => {
+  const { opened, seen, reading } = readUndescribed('import')
+  await tick()
+  opened[0].open()
+  await tick()
+  const corr = opened[0].sent[0].corr
+  opened[0].receive({ corr, kind: 'open', procedure_kind: 'mutation' })
+  opened[0].receive({ corr, kind: 'item', payload: 1 })
+  opened[0].close(1006, 'drop')
+  await assert.rejects(reading, (error: unknown) => isRpcError(error, 'rpc_disconnected'))
+  await tick(20)
+  assert.deepEqual(seen, [1])
+  assert.equal(opened.length, 1, 'the mutation is not sent again')
+})
+
+test('an undescribed unary query over WebSocket is not sent again after a drop', async () => {
+  const { opened, reading } = readUndescribed('get')
+  await tick()
+  opened[0].open()
+  await tick()
+  // 一元结果没有 open 帧：客户端不知道类型，断线后不重发。
+  opened[0].receive({ corr: opened[0].sent[0].corr, kind: 'item', payload: { id: 1 } })
+  opened[0].close(1006, 'drop')
+  await assert.rejects(reading, (error: unknown) => isRpcError(error, 'rpc_disconnected'))
+  await tick(20)
+  assert.equal(opened.length, 1)
+
+  const awaited = sockets()
+  const rpc = createRpcClient<any>({ transport: wsTransport(URL_WS, { socket: awaited.socket }), reconnect: fast })
+  const value = rpc.orders.get({ id: 1 })
+  await tick()
+  awaited.opened[0].open()
+  await tick()
+  awaited.opened[0].close(1006, 'drop')
+  await assert.rejects(value, (error: unknown) => isRpcError(error, 'rpc_disconnected'))
+  await tick(20)
+  assert.equal(awaited.opened.length, 1, 'an awaited call is not sent again')
+})
+
 test('subscription state events tell apart two subscriptions to the same procedure', async () => {
   const { opened, socket } = sockets()
   const states: WsSubscriptionStateEvent[] = []

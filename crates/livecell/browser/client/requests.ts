@@ -82,27 +82,34 @@ export class KxedRequests implements KxedRequestBrowser {
     this.refreshUploadDeadlines()
     const uploaded: KxedUploadedFile[] = []
     let committing = false
+    // 更新命令总是发往当前页面：站内导航换了页面后再提交，文件会写进新页面的同名字段，所以每一步都核对页面没换。
+    const page = this.host.currentPage()
+    const samePage = () => page === this.host.currentPage()
     try {
       if (!this.uploads && !window.Kxed?.createUploadTransport) {
-        const page = this.host.currentPage()
         const generation = this.generation
         await ensureBundle('upload')
-        if (generation !== this.generation || page !== this.host.currentPage()) throw new Error('Livecell upload aborted')
+        if (generation !== this.generation || !samePage()) throw new Error('Livecell upload aborted')
       }
       const endpoints = options.uploadUrl || options.presignUrl ? { uploadUrl: options.uploadUrl, presignUrl: options.presignUrl } : undefined
       const transport = this.uploadTransport()
-      for (const file of selected) uploaded.push(await transport.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))
+      for (const file of selected) {
+        if (!samePage()) throw new Error('Livecell upload aborted: the page changed')
+        uploaded.push(await transport.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))
+      }
+      if (!samePage()) throw new Error('Livecell upload aborted: the page changed')
       committing = true
       const result = await this.commitUploads(field, uploaded, options)
       this.hooks.emit('upload.completed', { field, files: uploaded, result })
       return result
     } catch (error) {
       // page_gone 或被进行中的重挂中止：等重挂恢复凭据后重试一次，第二次 Gone 直接失败，避免循环重挂。
-      if (allowRetry && !options.signal?.aborted && isUploadGoneError(error) && (await this.host.remount())) {
+      // 导航走后旧页面也回 Gone，这时页面已经换了，重试会把文件传进新页面，所以只在页面没换时重试。
+      if (allowRetry && !options.signal?.aborted && isUploadGoneError(error) && samePage() && (await this.host.remount())) {
         return this.uploadOnce(field, files, options, false)
       }
-      // 得到 200 的文件已在服务端提交、没有归还接口：写进字段才不会成为只能等存储回收的孤儿。
-      const partial = !committing && uploaded.length > 0 && !options.signal?.aborted && !isUploadGoneError(error)
+      // 得到 200 的文件已在服务端提交、没有归还接口：写进字段才不会成为只能等存储回收的孤儿。页面换了就不写，宁可留孤儿也不挂到别的记录上。
+      const partial = !committing && uploaded.length > 0 && !options.signal?.aborted && !isUploadGoneError(error) && samePage()
       const commitError: unknown = partial
         ? await this.commitUploads(field, uploaded, options).then(
             () => null,

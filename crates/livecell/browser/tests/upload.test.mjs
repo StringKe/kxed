@@ -150,6 +150,7 @@ test('append-mode uploads ask the server to append instead of writing a browser-
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['post'] }),
+      currentPage: () => 'p',
       dispatch: async (request) => (dispatched.push(request), { value: null, returns: [null], revision: 1 }),
     },
     new KxedHooks(),
@@ -205,6 +206,7 @@ test('an upload aborted by a remount is sent again to the remounted page', async
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['post'] }),
+      currentPage: () => dataset.livecellPage,
       dispatch: async (request) => (dispatched.push(request), { value: null, returns: [null], revision: 1 }),
       remount: async () => {
         remounts += 1
@@ -285,6 +287,7 @@ test('request.upload failure is visible on the matching FileUpload field', async
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] }),
+      currentPage: () => 'page-a',
       dispatch: async () => {
         throw new Error('upload failure must not dispatch a state update')
       },
@@ -347,6 +350,7 @@ test('a 422 upload rejection shows the handler message while other failures keep
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] }),
+      currentPage: () => 'page-a',
       dispatch: async () => {
         throw new Error('upload failure must not dispatch a state update')
       },

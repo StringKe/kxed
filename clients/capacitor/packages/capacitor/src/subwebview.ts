@@ -157,6 +157,7 @@ export class KxedSubWebViewClient {
         safeAreaInsets: options.safeAreaInsets,
         volume: options.volume,
         title: options.title,
+        callTimeoutMs: options.callTimeoutMs,
       })
     } catch (err) {
       // The caller never receives `dispose` on failure, so the listener would otherwise outlive the attempt.

@@ -95,6 +95,55 @@ fn browser() -> impl View {
 - 加载失败时，聚焦或点击控件可触发重试。`MaskInput`、`PinInput` 和 `RangePicker` 的显示值与提交值分开。同步脚本失败时保留输入，恢复后需重新提交。
 - 在 `crates/livecell` 运行 `vp run bundle`、`vp check`、`node_modules/.bin/tsc --noEmit` 和 `vp test run` 检查构建、格式、类型和交互。
 
+### 浏览器扩展点：多协议客户端与视图补丁连接
+
+这两组接口挂在 `window.Kxed` 上，供应用自写前端脚本使用。内置页面通信不依赖它们（内置推送通道只在 `push_transport = "webtransport"` 时按需加载 `kxed-clients.js`）。
+
+#### `window.Kxed.clients`
+
+`Layout::with_clients_sdk()` 附加 `kxed-clients.js`，脚本就绪后 `window.Kxed.clients` 可用。
+
+| 导出 | 用途 |
+| --- | --- |
+| `HttpClient` | 命令通道，`send`、`post`、`query`、`request`，另有 `stream` 读取 SSE 响应体 |
+| `SseClient` | 单向推送，自动重连并带 `Last-Event-ID`。`onMessage` 收 `{ event, data, id }` |
+| `WsClient` | 双向通道，`send` 在连接未开时返回 `false`。默认按 JSON 解析入站消息 |
+| `WebTransportClient` | 双向流与数据报，浏览器不支持时用 `WebTransportClient.isSupported()` 探测 |
+| `ClientRegistry` | 按 `protocol + url + scope` 共享客户端，`acquire` 返回带 `release()` 的句柄，空闲 5 秒后关闭 |
+| `ComposedClient` | 把 `command`、`push`、`realtime` 与自定义槽位组合成一个入口，`composeClient(options)` 创建 |
+
+另有同名的 `createHttpClient`、`createSseClient`、`createWsClient`、`createWebTransportClient` 工厂，以及共享默认注册表 `window.Kxed.clients.registry`。
+
+```js
+const { createHttpClient, createSseClient, composeClient } = window.Kxed.clients
+
+const composed = composeClient({
+  command: createHttpClient({ url: '/api/commands' }),
+  push: createSseClient({ url: '/api/events' }),
+})
+composed.onPush((event) => console.log(event.event, event.data))
+composed.push.connect()
+const reply = await composed.send({ op: 'ping' })
+composed.close()
+```
+
+`ComposedClient.close()` 关闭自己持有的客户端；经 `ClientRegistry` 取得的句柄只释放引用。
+
+#### `window.Kxed.viewPatcher`
+
+`window.Kxed.viewPatcher(root, options)` 返回 `KxedViewPatcher`，它在 `root` 内按差量帧更新 DOM，并保护用户正在输入或尚未提交的控件。`patcher.connect(url, 'ws' | 'sse')` 建立自己的连接，URL 自动追加 `last_applied_seq`，断线按指数退避重连。
+
+连接上的每条消息是 JSON，目前识别两种帧。
+
+| 帧 | 字段 |
+| --- | --- |
+| `{ "type": "full_sync" }` | `html`、可选 `seq`、可选 `templateId`，替换 `root` 内容 |
+| `{ "type": "patch" }` | `seq` 必须等于已应用序号加 1，`ops` 为 `SetText`、`SetAttr`、`RemoveAttr`、`SetBoolProp`、`InsertBefore`、`Remove`、`Move`、`ReplaceBlock`、`FullSync` 之一的数组 |
+
+序号不连续或操作失败时，补丁器置为 desynced，并通过 WebSocket 回送 `{ "type": "resync", "last_applied_seq": N }`。SSE 连接没有回送通道。
+
+Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 `applyFrame` 处理 `/_livecell` 的响应，因此这条独立连接路径需要应用自己提供符合上表的端点才能使用。组合态（IME）保护依赖 `document` 级监听，`root` 不在 `document` 内时组合中的控件不受保护。
+
 ### Alpine CSP 子集
 
 [Alpine CSP 构建](../assets/vendor/README.md)不对字符串求值。模板和 `.alpine(directive, expression)` 支持下列写法。复杂交互交给 `Alpine.data` 组件。
@@ -346,7 +395,7 @@ let handler = UploadHandler::new_with_ctx(|request, context| async move {
 | 错误与耗时指标 | `Unavailable` 回 503（计 `upload_handler_unavailable`）。其余计 `kxed_livecell_upload_handler_total`，耗时计 `kxed_livecell_upload_handler_seconds_total` |
 | 取消与放弃回收 | 请求断开或 commit 失败交 `on_discard` 清理（计 `kxed_livecell_upload_discard_total`。任务槽满回退普通 tokio task 并计 `kxed_livecell_upload_cleanup_fallback_total`） |
 | 集群存储作用域 | `UploadHandler::locality` 在集群下声明 `ProcessLocal` 会阻断启动或置 `kxed_livecell_upload_store_degraded = 1`（`Unspecified` 记 warn，`Shared` 正常） |
-| 客户端重试与超时 | 对 429 与 503 最多重试 3 次（单次 <= 10s，总计 <= 30s。504 不重试）。上传期间有命令推进了 revision 时，服务端回 409 `revision_conflict`，handler 已写入的字节交 `on_discard` 清理。浏览器等页面 revision 变化（<= 10s）后，对该文件或直传的这一步重传一次；第二次冲突或 revision 一直不变时失败。`UploadRaced` 等其他 409 不重传。多文件上传中途失败先提交已成功项再发 `upload.failed`。超时默认 40s / 330s |
+| 客户端重试与超时 | 对 429 与 503 最多重试 3 次（单次 <= 10s，总计 <= 30s。504 不重试）。上传期间有命令推进了 revision 时，服务端回 409 `revision_conflict`，handler 已写入的字节交 `on_discard` 清理。浏览器等页面 revision 变化（<= 10s）后，对该文件或直传的这一步重传一次；第二次冲突或 revision 一直不变时失败。`UploadRaced` 等其他 409 不重传。上传途中页面变了（导航或重挂）时，已传完的文件不写进新页面的字段，剩下的文件不再发送，旧页面回 Gone 时不在新页面重试，`upload.failed` 照常触发。中止的上传可能留下无人引用的对象，等存储回收。多文件上传中途失败先提交已成功项再发 `upload.failed`。超时默认 40s / 330s |
 | 进程上传预算 | 预留 `max_in_flight_upload_bytes`（最低 4096B）与 `max_in_flight_uploads`（<= 256），超限回 503（计 `kxed_livecell_upload_budget_reject_total` 与 `_in_flight_bytes`） |
 
 - **会话与首屏缓存** 首屏默认返回 `Cache-Control: no-store`（[可缓存的匿名首屏](#可缓存的匿名首屏)除外），并通过 `HttpOnly`、`SameSite=Lax`、默认 `Secure`（`livecell.session_cookie.secure`）的 cookie 在同一浏览器多标签页间共享 session 通知邮箱，token 不暴露给 DOM。
@@ -481,7 +530,7 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | --- | --- |
 | 原生事件绑定 | 支持 `click`、`submit`、`input`、`change`、`focus`、`blur`、`keydown`、`keyup` 和 `dblclick`。属性中的 JSON 必须包含非空 `method`、数组 `params` 和对象 `metadata`。`self` 仅允许元素自身触发，`prevent` 阻止默认行为 |
 | 非 live 字段随动作提交 | 带 `data-livecell-bind="field:<路径>"`。动作触发时收集改过的控件值排在批次最前，单批 <= `128` 项且 <= `48 KiB`，超限前端弹 `lc-livecell-limit` |
-| Page Root 与 Region | `<main data-livecell-page>` 为不变根。内部 `id="lc-{page}"` 为 page region（换页换 id 重置 Alpine 态）。局部区带 `id="lc-{token}"` 与 `data-livecell-id` |
+| Page Root 与 Region | `<main data-livecell-page>` 为不变根。内部 `id="lc-{page}"` 为 page region（换页换 id 重置 Alpine 态）。局部区带 `id="lc-{token}"` 与 `data-livecell-id`。已登录访问者的页面根还带 `data-livecell-viewer`，值是访问者身份的带密钥哈希，密钥由 `app.key` 派生。匿名访问和可缓存首屏不输出该属性。集群各节点的 `app.key` 必须一致，轮换后已有的草稿和标签栏记录对不上 |
 | `EventCtx` 渲染控制 | 默认整页重绘。`morph(target, html)` 追加局部更新。`patch(target, html)` 仅做局部更新并关闭整页重绘。`skip_render()` 跳过页面重绘。`render_page()` 重新开启整页重绘 |
 | 错误强制权威重绘 | 一旦 handler 返回错误、调用 `add_error` 或登记 `Effect::Validation`，服务端无条件丢弃局部 `patch` 及其专属动态资产，强制输出完整 page region 以呈现真实状态 |
 
@@ -943,7 +992,7 @@ flowchart LR
 
 原节点离线或重启时，开启 `livecell.recovery` 后可触发 `Effect::Remount`。浏览器合并 `data-livecell-store` 快照与尚未提交的输入，在存活节点重建页面。
 
-默认值 `auto` 只在集群下开启：启动配置声明了组网时立即开启，否则在运行期首次发现集群成员时开启。单进程部署要在重启后无刷新恢复页面，需设 `livecell.recovery.enabled = true`。不开启时，重启后旧页面一律返回 `page_gone`。页面上没有正在填写的表单时，浏览器整页重载；有的话，先暂存草稿并显示提示条。草稿只保存用户改过的字段。用 hidden 控件存值的组件（如自定义 Select）仍保存全部字段。开启后，首屏和每次命令响应都附带签名的 store 快照，单页体积受 `max_store_bytes` 限制。
+默认值 `auto` 只在集群下开启：启动配置声明了组网时立即开启，否则在运行期首次发现集群成员时开启。单进程部署要在重启后无刷新恢复页面，需设 `livecell.recovery.enabled = true`。不开启时，重启后旧页面一律返回 `page_gone`。页面上没有正在填写的表单时，浏览器整页重载；有的话，先暂存草稿并显示提示条。草稿只保存用户改过的字段。用 hidden 控件存值的组件（如自定义 Select）仍保存全部字段。验证码（`autocomplete="one-time-code"`）和银行卡（`cc-*`）字段不保存。草稿只回填给保存它的同一登录身份，换账号后打开同一路径，草稿被丢弃。身份标识见[渲染与 morph](#6-render-和-morph)。开启后，首屏和每次命令响应都附带签名的 store 快照，单页体积受 `max_store_bytes` 限制。
 
 - 响应需包含新凭据和指向原页面的 `Morph`。原 ID 缺失时，运行时通过 `data-livecell-id` 定位唯一外层渲染区。
 - 原页面已切换、候选不唯一、ID 被占用或缺少 `Morph` 时，保留旧凭据且不发出 `livecell:remounted`。

@@ -37,8 +37,10 @@ export interface RpcOptions {
 
 const dropLastEventId = (call: CallOptions): CallOptions => (call.headers ? { ...call, headers: Object.fromEntries(Object.entries(call.headers).filter(([k]) => k.toLowerCase() !== 'last-event-id')) } : call)
 
+const resumable = (kind: ProcedureKind | undefined) => kind === 'query' || kind === 'subscription'
+
 /** mutation 与不知道 kind 的调用（可能是 mutation）不许传输层按无 seq 策略重订、把超时当正常结束：重调会重复副作用，提前结束会掩盖执行了一半。 */
-const guardedCall = (call: CallOptions, kind: ProcedureKind | undefined): CallOptions => (kind === 'query' || kind === 'subscription' ? call : { ...call, unsequenced: { ...call.unsequenced, onDone: 'complete', onRecoverableError: 'error', onTimeout: 'error' } })
+const guardedCall = (call: CallOptions, kind: ProcedureKind | undefined): CallOptions => (resumable(kind) ? call : { ...call, unsequenced: { ...call.unsequenced, onDone: 'complete', onRecoverableError: 'error', onTimeout: 'error' } })
 
 /** query 流与 subscription 断线、超时或服务端 503 排空后按退避重新调用并继续产出；mutation 流报错，重调会重复副作用。 */
 async function* iterate(options: RpcOptions, name: string, input: unknown, call: CallOptions, known?: ProcedureKind, first?: Promise<FrameStream>): AsyncGenerator<unknown> {
@@ -50,6 +52,8 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
   const resetCursor = () => ((kind = 'subscription'), (cursor = ''))
   for (;;) {
     let opened: FrameStream | undefined
+    // 类型未知时这次打开带着 guardedCall 加的策略，传输因此报告的 noAutoReconnect 不是调用方的选择；能否重连按服务端随后告知的类型决定。
+    const guarded = !resumable(kind)
     try {
       const nextCall = cursor === undefined ? call : { ...call, headers: { ...dropLastEventId(call).headers, 'last-event-id': cursor } }
       const source = pending ?? options.transport.stream(name, input, guardedCall(nextCall, kind))
@@ -76,7 +80,9 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
       }
     } catch (error) {
       if (call.signal?.aborted) return
-      if (opened?.noAutoReconnect) throw error
+      // WebSocket 在流打开之后才由服务端告知类型，断线时再取一次。
+      kind ??= opened?.kind
+      if (opened?.noAutoReconnect && !guarded) throw error
       if (isRpcError(error, LAGGED) && (kind === 'subscription' || kind === undefined)) resetCursor()
       else if (!isReconnectable(error) || kind === 'mutation' || kind === undefined) throw error
     } finally {

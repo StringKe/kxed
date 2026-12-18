@@ -5,7 +5,7 @@ use base64::Engine;
 use http::StatusCode;
 use kxed_client_core::ota::{
     sha256_hex, BundleFetcher, BundleManifest, BundlePackage, OtaConfig, OtaError, OtaManager,
-    PackManifest, RevocationList,
+    PackManifest, SignedRevocations,
 };
 use kxed_client_core::subapp::{
     HostConfirmation, PackAcl, SafeAreaInsets, SubAppHandler, SubAppRouter,
@@ -255,17 +255,22 @@ async fn webview_cas_protocol_subapp_container_and_c_abi() {
     };
     let m_bytes = serde_json::to_vec(&manifest).unwrap();
     let m_sig = BASE64.encode(kp.sign(&m_bytes).as_ref());
-    let rev = RevocationList {
-        app_id: "dev.kxed.wv".to_owned(),
-        sequence: 1,
-        revoked_keys: Vec::new(),
-        revoked_packages: Vec::new(),
-        revoked_packs: Vec::new(),
-        signature: None,
-        updated_at_ms: 1,
+    // 与服务端 `revocations.json` 一致的 snake_case 响应体及其分离签名。
+    let rev_bytes = serde_json::to_vec(&json!({
+        "app_id": "dev.kxed.wv",
+        "sequence": 1,
+        "revoked_keys": [],
+        "revoked_packages": [],
+        "updated_at_ms": 1,
+    }))
+    .unwrap();
+    let rev_sig = BASE64.encode(kp.sign(&rev_bytes).as_ref());
+    let rev = SignedRevocations {
+        bytes: &rev_bytes,
+        signature_base64: &rev_sig,
     };
     let fetcher = StaticFetcher(HashMap::from([("https://cdn/wv.zip".to_owned(), z)]));
-    ota.check_and_stage(&m_bytes, &m_sig, &rev, &fetcher)
+    ota.check_and_stage(&m_bytes, &m_sig, Some(rev), &fetcher)
         .await
         .unwrap();
     let clearer = WebviewOriginCacheClearer::new();
@@ -285,13 +290,16 @@ async fn webview_cas_protocol_subapp_container_and_c_abi() {
         min_shell_build: 1,
         sha256: sha256_hex(&pack_zip),
         size_bytes: pack_zip.len() as u64,
+        release_key_id: None,
         entry: Some("index.html".to_owned()),
         permissions: vec!["auth.profile_readonly".to_owned()],
         connect_src: vec!["https://game.example.com".to_owned()],
         assets: Vec::new(),
     };
     let acl = PackAcl::from_manifest(&pack_manifest).unwrap();
-    ota.install_pack_zip(pack_manifest, &pack_zip, &rev, false)
+    let pack_json = serde_json::to_vec(&pack_manifest).unwrap();
+    let pack_sig = BASE64.encode(kp.sign(&pack_json).as_ref());
+    ota.install_pack_zip(&pack_json, &pack_sig, &pack_zip, Some(rev), false)
         .unwrap();
 
     let sub_resp = serve_webview_request(&ota, "kxed-app://subapp-game.wingo/index.html");
@@ -414,11 +422,10 @@ fn linux_webkitgtk_downgrade_probe_detects_wayland_and_nvidia() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn webview_subapp_protocol_isolation_and_ipc_throughput() {
     let dir = TempDir::new().unwrap();
-    let cfg = OtaConfig::new(
-        "dev.kxed.wv",
-        "1.0.0",
-        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    );
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+    let pub_b64 = BASE64.encode(kp.public_key().as_ref());
+    let cfg = OtaConfig::new("dev.kxed.wv", "1.0.0", &pub_b64);
     let ota = OtaManager::open(dir.path(), cfg).unwrap();
     let mut builtin = BTreeMap::new();
     builtin.insert("index.html".to_owned(), b"<html>host-shell</html>".to_vec());
@@ -431,21 +438,17 @@ async fn webview_subapp_protocol_isolation_and_ipc_throughput() {
         min_shell_build: 0,
         sha256: sha256_hex(&zip),
         size_bytes: zip.len() as u64,
+        release_key_id: None,
         entry: Some("index.html".to_owned()),
         permissions: vec![],
         connect_src: vec![],
         assets: vec![],
     };
-    let rev = RevocationList {
-        app_id: "dev.kxed.wv".to_owned(),
-        sequence: 1,
-        revoked_keys: Vec::new(),
-        revoked_packages: Vec::new(),
-        revoked_packs: Vec::new(),
-        signature: None,
-        updated_at_ms: 1,
-    };
-    ota.install_pack_zip(pack, &zip, &rev, false).unwrap();
+    let pack_json = serde_json::to_vec(&pack).unwrap();
+    let pack_sig = BASE64.encode(kp.sign(&pack_json).as_ref());
+    // 服务端尚未发布吊销表（404）。
+    ota.install_pack_zip(&pack_json, &pack_sig, &zip, None, false)
+        .unwrap();
 
     assert_eq!(
         serve_subapp_request(&ota, "game.a", "kxed-app://subapp-game.a/index.html").body(),

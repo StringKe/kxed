@@ -187,6 +187,8 @@ export interface SubWebViewOpenOptions {
   safeAreaInsets?: { top: number; right: number; bottom: number; left: number }
   volume?: number
   title?: string
+  /** Per-call deadline of the injected `$kxedSubApp.call`; defaults to 30 s. Raise it for capabilities that wait on the user. */
+  callTimeoutMs?: number
 }
 
 export interface SubWebViewRpcEvent {

@@ -22,6 +22,8 @@ export * from './updater-client.js'
 
 export interface UpdaterEngineOptions {
   platform: 'ios' | 'android'
+  /** Delivery app id; a revocation list whose `app_id` differs is rejected. */
+  appId: string
   runtimeVersion: string
   publicKeyBase64: string
   initialBuild: number
@@ -105,8 +107,8 @@ export class OtaUpdaterStateMachine {
     const manifest = parseJsonBytes<DeliveryManifest>(manifestBytes)
 
     this.lifecycle = 'revocation_check'
-    const { remote, crypto, publicKeyBase64 } = this.opts
-    const outcome = await loadVerifiedRevocations(remote, crypto, publicKeyBase64, this.revocationSequence)
+    const { remote, crypto, publicKeyBase64, appId } = this.opts
+    const outcome = await loadVerifiedRevocations(remote, crypto, publicKeyBase64, appId, this.revocationSequence)
     if (!outcome.ok) {
       this.lifecycle = 'idle'
       return { status: 'rejected', reason: outcome.reason }

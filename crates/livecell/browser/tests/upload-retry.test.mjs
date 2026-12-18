@@ -197,6 +197,7 @@ test('request.upload uses 40 s idle and 330 s response defaults while capabiliti
   const requests = new KxedRequests(
     {
       capabilities,
+      currentPage: () => 'p',
       dispatch: async (request) => dispatched.push(request),
     },
     { emit() {} },
@@ -248,6 +249,7 @@ test('files that were stored before a later file failed are written to the field
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['post'] }),
+      currentPage: () => 'p',
       dispatch: async (request) => (dispatched.push(request), { value: null, returns: [null], revision: 1 }),
       remount: async () => false,
     },
@@ -263,4 +265,58 @@ test('files that were stored before a later file failed are written to the field
   const failed = events.find((event) => event.type === 'kxed:upload.failed')
   assert.deepEqual(failed.detail.files, [stored('a.txt')])
   assert.equal(failed.detail.committed, true)
+})
+
+function navigatingRequests(root, dispatched, remounts) {
+  globalThis.CustomEvent = class {
+    constructor(type, options = {}) {
+      this.type = type
+      this.detail = options.detail
+    }
+  }
+  globalThis.window = { dispatchEvent: () => true, Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) } }
+  return new KxedRequests(
+    {
+      capabilities: async () => ({ protocol: 1, transport: ['post'] }),
+      currentPage: () => root.dataset.livecellPage,
+      dispatch: async (request) => (dispatched.push(request), { value: null, returns: [null], revision: 1 }),
+      remount: async () => (remounts.push(root.dataset.livecellPage), true),
+    },
+    new KxedHooks(),
+  )
+}
+
+test('a file stored after the user navigated to another page is not written into that page', async () => {
+  const { sent, reply, root } = scriptedUploads()
+  const dispatched = []
+  const remounts = []
+  const requests = navigatingRequests(root, dispatched, remounts)
+  const single = requests.upload('field:docs', [textFile('a.txt')])
+  root.dataset.livecellPage = 'q'
+  reply(sent[0], 200, stored('a.txt'))
+  await assert.rejects(single, /page changed/)
+
+  root.dataset.livecellPage = 'p'
+  const several = requests.upload('field:docs', [textFile('a.txt'), textFile('b.txt')], { multiple: true })
+  reply(sent[1], 200, stored('a.txt'))
+  root.dataset.livecellPage = 'q'
+  await assert.rejects(several, /page changed/)
+
+  assert.equal(sent.length, 2, 'the second file is not sent with the new page credentials')
+  assert.deepEqual(dispatched, [])
+})
+
+test('an upload whose old page is gone after a navigation is not retried on the new page', async () => {
+  const { sent, reply, root } = scriptedUploads()
+  const dispatched = []
+  const remounts = []
+  const requests = navigatingRequests(root, dispatched, remounts)
+  const pending = requests.upload('field:docs', [textFile('a.txt')])
+  root.dataset.livecellPage = 'q'
+  reply(sent[0], 404, { error: 'page_gone', message: 'the livecell page is no longer live on this process', status: 404 })
+  await assert.rejects(pending, (error) => error.name === 'LivecellUploadGoneError')
+
+  assert.deepEqual(remounts, [])
+  assert.equal(sent.length, 1)
+  assert.deepEqual(dispatched, [])
 })

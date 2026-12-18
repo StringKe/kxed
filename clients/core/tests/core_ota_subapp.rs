@@ -6,8 +6,7 @@ use base64::Engine;
 use kxed_client_core::credentials::Keychain;
 use kxed_client_core::ota::{
     sha256_hex, AssetEntry, AssetManifest, BundleFetcher, BundleManifest, BundlePackage,
-    OriginCacheClearer, OtaConfig, OtaError, OtaManager, PackManifest, RevocationList, Slot,
-    UpdateOutcome,
+    OriginCacheClearer, OtaConfig, OtaError, OtaManager, SignedRevocations, Slot, UpdateOutcome,
 };
 use kxed_client_core::subapp::{
     HostConfirmation, PackAcl, SafeAreaInsets, SubAppBridgeScript, SubAppHandler, SubAppRouter,
@@ -108,21 +107,44 @@ fn make_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
     buf
 }
 
-fn revocations(app_id: &str, seq: u64, keypair: Option<&TestKeypair>) -> RevocationList {
-    let mut rev = RevocationList {
-        app_id: app_id.to_owned(),
-        sequence: seq,
-        revoked_keys: Vec::new(),
-        revoked_packages: Vec::new(),
-        revoked_packs: Vec::new(),
-        signature: None,
-        updated_at_ms: 1000,
-    };
-    if let Some(kp) = keypair {
-        let payload = rev.signing_payload().unwrap();
-        rev.signature = Some(kp.sign_b64(&payload));
-    }
-    rev
+/// 服务端 `revocations.json` 响应体与 `revocations.json.sig` 的内容。
+fn revocations(app_id: &str, seq: u64, kp: &TestKeypair) -> (Vec<u8>, String) {
+    let bytes = serde_json::to_vec(&json!({
+        "app_id": app_id,
+        "sequence": seq,
+        "revoked_keys": [],
+        "revoked_packages": [],
+        "updated_at_ms": 1000,
+    }))
+    .unwrap();
+    let sig = kp.sign_b64(&bytes);
+    (bytes, sig)
+}
+
+fn signed(rev: &(Vec<u8>, String)) -> Option<SignedRevocations<'_>> {
+    Some(SignedRevocations {
+        bytes: &rev.0,
+        signature_base64: &rev.1,
+    })
+}
+
+/// 服务端 `pack.json`（camelCase）与 `pack.json.sig`。
+fn signed_pack(kp: &TestKeypair, id: &str, zip: &[u8]) -> (Vec<u8>, String) {
+    let bytes = serde_json::to_vec(&json!({
+        "id": id,
+        "version": "1.0.0",
+        "build": 1,
+        "minShellBuild": 0,
+        "url": format!("assets/{id}.zip"),
+        "sha256": sha256_hex(zip),
+        "size": zip.len(),
+        "entry": "entry.js",
+        "permissions": ["storage.scoped"],
+        "publishedAt": 1,
+    }))
+    .unwrap();
+    let sig = kp.sign_b64(&bytes);
+    (bytes, sig)
 }
 
 #[tokio::test]
@@ -165,9 +187,9 @@ async fn ota_ab_slots_incremental_cas_rollback_and_anti_replay() {
     let fetcher = MockFetcher::new();
     fetcher.insert("https://cdn/b1.zip", zip1);
 
-    let rev1 = revocations("dev.kxed.app", 10, Some(&kp));
+    let rev1 = revocations("dev.kxed.app", 10, &kp);
     assert_eq!(
-        mgr.check_and_stage(&m1_bytes, &m1_sig, &rev1, &fetcher)
+        mgr.check_and_stage(&m1_bytes, &m1_sig, signed(&rev1), &fetcher)
             .await
             .unwrap(),
         UpdateOutcome::Staged {
@@ -187,9 +209,9 @@ async fn ota_ab_slots_incremental_cas_rollback_and_anti_replay() {
     );
 
     // 防重放：sequence 回退直接拒绝
-    let replayed = revocations("dev.kxed.app", 9, Some(&kp));
+    let replayed = revocations("dev.kxed.app", 9, &kp);
     assert!(matches!(
-        mgr.apply_revocations(&replayed),
+        mgr.apply_revocations(signed(&replayed)),
         Err(OtaError::ReplayedRevocation {
             incoming: 9,
             current: 10
@@ -215,7 +237,7 @@ async fn ota_ab_slots_incremental_cas_rollback_and_anti_replay() {
     let m_new_bytes = serde_json::to_vec(&manifest_too_new).unwrap();
     let m_new_sig = kp.sign_b64(&m_new_bytes);
     assert!(matches!(
-        mgr.check_and_stage(&m_new_bytes, &m_new_sig, &rev1, &fetcher)
+        mgr.check_and_stage(&m_new_bytes, &m_new_sig, signed(&rev1), &fetcher)
             .await
             .unwrap(),
         UpdateOutcome::RuntimeUpdateRequired { required, .. } if required == "2.0.0"
@@ -253,7 +275,7 @@ async fn ota_ab_slots_incremental_cas_rollback_and_anti_replay() {
             &pkg2,
             "1.1.0",
             &asset_manifest,
-            &rev1,
+            signed(&rev1),
             &inc_fetcher,
             "https://cdn/assets"
         )
@@ -300,35 +322,17 @@ fn packs_lru_quota_gc_and_sw_js_rejection() {
         Err(OtaError::ForbiddenAsset(p)) if p == "sw.js"
     ));
 
-    let rev = revocations("dev.kxed.app", 1, None);
+    let rev = revocations("dev.kxed.app", 1, &kp);
     let p1_bytes = make_zip(&[("entry.js", &[1u8; 40])]);
-    let p1 = PackManifest {
-        id: "pack-old".to_owned(),
-        version: "1.0.0".to_owned(),
-        min_shell_build: 0,
-        sha256: sha256_hex(&p1_bytes),
-        size_bytes: p1_bytes.len() as u64,
-        entry: Some("entry.js".to_owned()),
-        permissions: vec!["storage.scoped".to_owned()],
-        connect_src: Vec::new(),
-        assets: Vec::new(),
-    };
-    mgr.install_pack_zip(p1, &p1_bytes, &rev, false).unwrap();
+    let (p1_json, p1_sig) = signed_pack(&kp, "pack-old", &p1_bytes);
+    mgr.install_pack_zip(&p1_json, &p1_sig, &p1_bytes, signed(&rev), false)
+        .unwrap();
     std::thread::sleep(Duration::from_millis(5));
 
     let p2_bytes = make_zip(&[("entry.js", &[2u8; 40])]);
-    let p2 = PackManifest {
-        id: "pack-new".to_owned(),
-        version: "1.0.0".to_owned(),
-        min_shell_build: 0,
-        sha256: sha256_hex(&p2_bytes),
-        size_bytes: p2_bytes.len() as u64,
-        entry: Some("entry.js".to_owned()),
-        permissions: vec!["storage.scoped".to_owned()],
-        connect_src: Vec::new(),
-        assets: Vec::new(),
-    };
-    mgr.install_pack_zip(p2, &p2_bytes, &rev, false).unwrap();
+    let (p2_json, p2_sig) = signed_pack(&kp, "pack-new", &p2_bytes);
+    mgr.install_pack_zip(&p2_json, &p2_sig, &p2_bytes, signed(&rev), false)
+        .unwrap();
 
     let state = mgr.state();
     assert!(!state.packs.contains_key("pack-old"), "LRU pack evicted");
@@ -364,11 +368,11 @@ async fn subapp_acl_blocks_host_rpc_and_generates_frozen_bridge() {
     let pack_json = br#"{
       "id": "game.wingo",
       "version": "1.0.0",
-      "min_shell_build": 1,
+      "minShellBuild": 1,
       "sha256": "abc",
       "entry": "index.html",
       "permissions": ["auth.profile_readonly", "payment.request"],
-      "connect_src": ["https://game.example.com"]
+      "connectSrc": ["https://game.example.com"]
     }"#;
     let acl = PackAcl::from_pack_json(pack_json).unwrap();
     let script = SubAppBridgeScript::generate(

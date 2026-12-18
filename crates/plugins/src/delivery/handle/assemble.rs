@@ -73,6 +73,7 @@ pub(super) fn assemble_manifest(
         size: p.size_bytes,
         build: p.build,
         min_runtime: p.min_runtime,
+        release_key_id: p.release_key_id,
     });
 
     let mut packs = BTreeMap::new();

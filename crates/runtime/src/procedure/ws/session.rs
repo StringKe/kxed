@@ -1,8 +1,10 @@
 //! 一条 `/_rpc/ws` 连接的读循环：解析上行帧、为每个 `corr` 开一个写协程、取消与重新认证。
 
 use super::frames::{self, ClientFrame, FrameInput};
+use crate::procedure::registry::find_raw;
 use crate::procedure::{
-    BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin, Session,
+    self as procedure, BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Frame,
+    Origin, Session, WireOutput,
 };
 use futures_util::StreamExt;
 use kxed_core::{AppErr, ConnectionSink, IdempotencyKeyHeader, StatusCode, Ws, WsFrame};
@@ -48,6 +50,7 @@ pub(crate) async fn serve(mut ws: Ws, capabilities: Capabilities) -> Result<(), 
                 confirmation,
                 resume_from,
                 resume_epoch,
+                ack_open,
             } => {
                 calls.retain(|_, task| !task.is_finished());
                 if calls.contains_key(&corr) {
@@ -98,7 +101,13 @@ pub(crate) async fn serve(mut ws: Ws, capabilities: Capabilities) -> Result<(), 
                     .with_meta(meta)
                     .resume_from(resume_from)
                     .resume_epoch(resume_epoch);
-                let task = tokio::spawn(run_call(Arc::clone(&sink), session, corr, request));
+                let task = tokio::spawn(run_call(
+                    Arc::clone(&sink),
+                    session,
+                    corr,
+                    request,
+                    ack_open,
+                ));
                 calls.insert(corr, task);
             }
             ClientFrame::Cancel { corr } => {
@@ -140,8 +149,27 @@ async fn run_call(
     session: Session,
     corr: u64,
     request: CallRequest,
+    ack_open: bool,
 ) {
-    let mut stream = session.frames(request).await;
+    let kind = find_raw(&request.name)
+        .filter(|_| ack_open)
+        .map(|registration| registration.descriptor.kind);
+    let mut stream = match session.call(request).await {
+        Ok(output) => {
+            // 只在准入通过且确实是流时告知类型，与 SSE 只给流响应带 `X-Kxed-Kind` 一致：一元结果没有可重订的东西。
+            if let (WireOutput::Stream(_), Some(kind)) = (&output, kind) {
+                if sink
+                    .send_text_wait(frames::encode_open(corr, kind).into())
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            procedure::frames(output).boxed()
+        }
+        Err(error) => futures_util::stream::iter([Frame::Error(Box::new(error))]).boxed(),
+    };
     while let Some(frame) = stream.next().await {
         if sink
             .send_text_wait(frames::encode(corr, &frame).into())

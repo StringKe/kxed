@@ -68,6 +68,7 @@ impl LivecellRuntime {
         let page = self.inner.mint_page_token()?;
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
+        let viewer_scope = self.inner.viewer_scope(&viewer)?;
         let component = unwind::guarded_sync(|| (matched.factory)())
             .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
         let pattern = kxed_core::debug_trace::is_recording().then(|| matched.pattern.clone());
@@ -296,6 +297,7 @@ impl LivecellRuntime {
             csrf,
             session,
             guard: viewer.guard().map(str::to_string),
+            viewer_scope,
             revision: 0,
             html: rendered.html,
             topics,

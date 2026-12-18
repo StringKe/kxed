@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.content.FileProvider
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -29,7 +30,10 @@ class KxedUpdaterPlugin : Plugin() {
         val runtimeVersion: String,
         val readyTimeoutMs: Long,
         val deliveryPrefix: String
-    )
+    ) {
+        val updatesBase get() = "$baseUrl/$deliveryPrefix/updates/$appId/$channel"
+        val revocationsUrl get() = "$baseUrl/$deliveryPrefix/revocations/$appId/revocations.json"
+    }
 
     private var config: Config? = null
     private var watchdogRunnable: Runnable? = null
@@ -40,7 +44,8 @@ class KxedUpdaterPlugin : Plugin() {
         storage.ensureDirs()
         stateJson = storage.loadState()
         if (stateJson.optBoolean("pendingConfirm", false)) {
-            performRollback("boot_crash_before_notify_ready")
+            runCatching { performRollback("boot_crash_before_notify_ready") }
+                .onFailure { Log.e(TAG, "Boot rollback could not be persisted; it is retried on the next launch", it) }
         } else {
             val activeSlot = stateJson.optString("activeSlot", "builtin")
             if (activeSlot == "slot-a" || activeSlot == "slot-b") {
@@ -52,7 +57,7 @@ class KxedUpdaterPlugin : Plugin() {
 
     @PluginMethod
     fun configure(call: PluginCall) {
-        val baseUrl = call.getString("baseUrl")?.trimEnd('/')
+        val baseUrl = call.getString("baseUrl")?.trimEnd('/')?.takeIf { KxedUpdaterTrust.isAllowedBaseUrl(it) }
         val appId = call.getString("appId")?.let { runCatching { KxedCryptoVerifier.validateSafeSegment(it) }.getOrNull() }
         val channel = call.getString("channel")?.let { runCatching { KxedCryptoVerifier.validateSafeSegment(it) }.getOrNull() }
         val publicKey = call.getString("publicKeyBase64")
@@ -60,7 +65,7 @@ class KxedUpdaterPlugin : Plugin() {
         if (baseUrl.isNullOrEmpty() || appId.isNullOrEmpty() || channel.isNullOrEmpty() ||
             publicKey.isNullOrEmpty() || runtimeVersion.isNullOrEmpty()
         ) {
-            call.reject("KxedUpdater.configure missing or unsafe fields", "invalid_config")
+            call.reject("KxedUpdater.configure missing or unsafe fields (baseUrl must be https)", "invalid_config")
             return
         }
         val timeoutMs = (call.getInt("readyTimeoutMs") ?: 10_000).toLong().coerceAtLeast(1_000L)
@@ -72,32 +77,28 @@ class KxedUpdaterPlugin : Plugin() {
     @PluginMethod
     fun checkForUpdate(call: PluginCall) {
         val cfg = config ?: run { call.reject("KxedUpdater is not configured", "updater_unconfigured"); return }
-        ioExecutor.execute {
-            try {
-                stateJson.put("lifecycle", "checking"); storage.saveState(stateJson)
-                call.resolve(runCheckForUpdate(cfg))
-            } catch (t: Throwable) {
-                stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
-                call.reject(t.message ?: "checkForUpdate failed", "updater_check_failed")
-            }
+        runIo(call, "updater_check_failed") {
+            stateJson.put("lifecycle", "checking")
+            call.resolve(runCheckForUpdate(cfg))
         }
     }
 
     @PluginMethod
     fun applyStaged(call: PluginCall) {
         val clearHttpCache = call.getBoolean("clearHttpCache") ?: true
-        ioExecutor.execute {
+        runIo(call, "updater_apply_failed") {
             val nextSlot = stateJson.optString("stagedSlot", "")
             val nextBuild = stateJson.optLong("stagedBuild", -1)
             if (nextSlot.isEmpty() || nextBuild < 0) {
                 call.resolve(JSObject().put("applied", false).put("activeSlot", stateJson.optString("activeSlot", "builtin")).put("build", stateJson.optLong("activeBuild", 0)))
-                return@execute
+                return@runIo
             }
             stateJson.put("activeSlot", nextSlot).put("activeBuild", nextBuild)
                 .put("activeSha256", stateJson.optString("stagedSha256", ""))
                 .put("activeKeyId", stateJson.optString("stagedKeyId", ""))
                 .put("pendingConfirm", true).put("lifecycle", "pending_confirm")
             stateJson.remove("stagedSlot"); stateJson.remove("stagedBuild"); stateJson.remove("stagedSha256"); stateJson.remove("stagedKeyId")
+            // The pending-confirm marker must be on disk before the switch, or a crash would skip the boot rollback.
             storage.saveState(stateJson)
 
             val path = storage.slotDir(nextSlot).absolutePath
@@ -109,7 +110,7 @@ class KxedUpdaterPlugin : Plugin() {
 
     @PluginMethod
     fun notifyReady(call: PluginCall) {
-        ioExecutor.execute {
+        runIo(call, "updater_state_write_failed") {
             disarmWatchdog()
             if (stateJson.optBoolean("pendingConfirm", false)) {
                 stateJson.put("pendingConfirm", false)
@@ -125,51 +126,41 @@ class KxedUpdaterPlugin : Plugin() {
     @PluginMethod
     fun cleanupLru(call: PluginCall) {
         val maxBytes = (call.getInt("maxBytes") ?: (64 * 1024 * 1024)).toLong().coerceAtLeast(0L)
-        ioExecutor.execute {
+        runIo(call, "updater_state_write_failed") {
             val (evicted, freedBytes, remainingBytes) = storage.cleanupCasLru(stateJson, maxBytes)
             storage.saveState(stateJson)
             call.resolve(JSObject().put("evictedHashes", evicted).put("freedBytes", freedBytes).put("remainingBytes", remainingBytes))
         }
     }
 
+    /** Fetches `packs/<packId>/pack.json` and its signature itself; JS only names the pack. */
     @PluginMethod
     fun installPack(call: PluginCall) {
-        val packObj = call.getObject("pack") ?: run { call.reject("Missing pack manifest", "invalid_pack"); return }
-        val packId = packObj.optString("id")
-        val minShellBuild = packObj.optLong("minShellBuild", 0)
-        val packSha = packObj.optString("sha256")
-        val bundleBase64 = call.getString("bundleBytesBase64")
-        ioExecutor.execute {
+        val cfg = config ?: run { call.reject("KxedUpdater is not configured", "updater_unconfigured"); return }
+        val packId = call.getString("packId")?.let { runCatching { KxedCryptoVerifier.validateSafeSegment(it) }.getOrNull() }
+            ?: run { call.reject("Missing or unsafe packId", "invalid_pack"); return }
+        runIo(call, "pack_install_failed") {
+            val packBase = "${cfg.updatesBase}/packs/$packId"
+            val packBytes = storage.fetchBytes("$packBase/pack.json", KxedUpdaterTrust.MAX_DOCUMENT_BYTES)
+            val packSig = storage.fetchBytes("$packBase/pack.json.sig", KxedUpdaterTrust.MAX_SIGNATURE_BYTES).toString(Charsets.UTF_8)
+            KxedCryptoVerifier.verifyEd25519(cfg.publicKeyBase64, packBytes, packSig)
+            val pack = JSONObject(packBytes.toString(Charsets.UTF_8))
+            if (pack.optString("id") != packId) { call.reject("pack.json describes another pack", "invalid_pack"); return@runIo }
+            val revocations = when (val check = loadRevocations(cfg)) {
+                is KxedUpdaterTrust.RevocationCheck.Rejected -> { call.reject(check.reason, check.reason); return@runIo }
+                is KxedUpdaterTrust.RevocationCheck.Accepted -> check.list
+            }
+            KxedUpdaterTrust.recordVerifiedRevocations(stateJson, revocations)
+            if (KxedUpdaterTrust.isPackRevoked(packId, pack.optString("sha256"), pack.optString("releaseKeyId"), revocations)) {
+                call.reject("Pack $packId is revoked", "pack_revoked"); return@runIo
+            }
+            val minShellBuild = pack.optLong("minShellBuild", 0)
             if (stateJson.optLong("activeBuild", 0) < minShellBuild) {
-                call.reject("Pack $packId requires shell build >= $minShellBuild", "pack_min_shell_mismatch")
-                return@execute
+                call.reject("Pack $packId requires shell build >= $minShellBuild", "pack_min_shell_mismatch"); return@runIo
             }
-            try {
-                val packDir = File(storage.packsDir, KxedCryptoVerifier.validateSafeSegment(packId))
-                packDir.deleteRecursively(); packDir.mkdirs()
-                var reused = 0
-                val nowMs = System.currentTimeMillis()
-                val casAccess = stateJson.optJSONObject("casLastAccessMs") ?: JSONObject()
-                if (!bundleBase64.isNullOrEmpty()) {
-                    val zipBytes = org.bouncycastle.util.encoders.Base64.decode(bundleBase64.trim())
-                    KxedCryptoVerifier.verifySha256(zipBytes, packSha)
-                    for ((path, bytes) in KxedCryptoVerifier.extractZipEntries(zipBytes)) {
-                        val hash = KxedCryptoVerifier.sha256Hex(bytes)
-                        val casFile = File(storage.casDir, hash)
-                        if (casFile.exists()) reused += 1 else casFile.writeBytes(bytes)
-                        casAccess.put(hash, nowMs)
-                        File(packDir, path).apply { parentFile?.mkdirs(); casFile.copyTo(this, overwrite = true) }
-                    }
-                }
-                File(packDir, "pack.json").writeText(packObj.toString(), Charsets.UTF_8)
-                val installedPacks = stateJson.optJSONObject("installedPacks") ?: JSONObject()
-                installedPacks.put(packId, JSONObject(packObj.toString()))
-                stateJson.put("installedPacks", installedPacks).put("casLastAccessMs", casAccess)
-                storage.saveState(stateJson)
-                call.resolve(JSObject().put("installed", true).put("packId", packId).put("reusedCasFiles", reused))
-            } catch (t: Throwable) {
-                call.reject(t.message ?: "Pack installation failed", "pack_install_failed")
-            }
+            val reused = storage.installVerifiedPack(stateJson, packBase, packBytes, pack)
+            storage.saveState(stateJson)
+            call.resolve(JSObject().put("installed", true).put("packId", packId).put("reusedCasFiles", reused))
         }
     }
 
@@ -185,7 +176,7 @@ class KxedUpdaterPlugin : Plugin() {
                 .put("lastHealthySlot", stateJson.optString("lastHealthySlot", "builtin"))
                 .put("lastHealthyBuild", stateJson.optLong("lastHealthyBuild", 0))
                 .put("pendingConfirm", stateJson.optBoolean("pendingConfirm", false))
-                .put("revocationSequence", stateJson.optLong("revocationSequence", 0))
+                .put("revocationSequence", KxedUpdaterTrust.verifiedRevocationSequence(stateJson) ?: 0L)
                 .put("blacklistedBuilds", stateJson.optJSONArray("blacklistedBuilds") ?: JSONArray())
                 .put("casFileCount", files.size)
                 .put("casTotalBytes", files.sumOf { it.length() })
@@ -207,10 +198,11 @@ class KxedUpdaterPlugin : Plugin() {
             call.resolve(JSObject().put("action", "store_opened"))
             return
         }
+        val maxBytes = asset.optLong("size_bytes", 0).takeIf { it > 0 } ?: KxedUpdaterTrust.MAX_APK_BYTES
         ioExecutor.execute {
             try {
                 storage.apkDir.mkdirs()
-                val apkBytes = storage.fetchBytes(url)
+                val apkBytes = storage.fetchBytes(url, maxBytes)
                 KxedCryptoVerifier.verifySha256(apkBytes, expectedSha256)
                 val apkFile = File(storage.apkDir, "kxed-runtime-update.apk").apply { writeBytes(apkBytes) }
                 val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.kxed.fileprovider", apkFile)
@@ -224,39 +216,60 @@ class KxedUpdaterPlugin : Plugin() {
         }
     }
 
+    /** Runs on the IO thread; on any failure the in-memory state is reloaded so it never drifts from disk. */
+    private fun runIo(call: PluginCall, code: String, block: () -> Unit) {
+        ioExecutor.execute {
+            try {
+                block()
+            } catch (t: Throwable) {
+                stateJson = storage.loadState()
+                call.reject(t.message ?: code, code)
+            }
+        }
+    }
+
+    private fun loadRevocations(cfg: Config): KxedUpdaterTrust.RevocationCheck {
+        val bytes = storage.fetchOptional(cfg.revocationsUrl, KxedUpdaterTrust.MAX_DOCUMENT_BYTES)
+        val sig = bytes?.let { storage.fetchOptional("${cfg.revocationsUrl}.sig", KxedUpdaterTrust.MAX_SIGNATURE_BYTES) }
+        val last = KxedUpdaterTrust.verifiedRevocationSequence(stateJson)
+        return KxedUpdaterTrust.verifyRevocations(cfg.publicKeyBase64, cfg.appId, bytes, sig?.toString(Charsets.UTF_8), last)
+    }
+
+    private fun idleResult(result: JSObject): JSObject {
+        stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
+        return result
+    }
+
     private fun runCheckForUpdate(cfg: Config): JSObject {
-        val updatesBase = "${cfg.baseUrl}/${cfg.deliveryPrefix}/updates/${cfg.appId}/${cfg.channel}"
-        val manifestBytes = storage.fetchBytes("$updatesBase/latest.json")
-        KxedCryptoVerifier.verifyEd25519(cfg.publicKeyBase64, manifestBytes, storage.fetchBytes("$updatesBase/latest.json.sig").toString(Charsets.UTF_8))
+        val updatesBase = cfg.updatesBase
+        val manifestBytes = storage.fetchBytes("$updatesBase/latest.json", KxedUpdaterTrust.MAX_DOCUMENT_BYTES)
+        val manifestSig = storage.fetchBytes("$updatesBase/latest.json.sig", KxedUpdaterTrust.MAX_SIGNATURE_BYTES)
+        KxedCryptoVerifier.verifyEd25519(cfg.publicKeyBase64, manifestBytes, manifestSig.toString(Charsets.UTF_8))
         val manifest = JSONObject(manifestBytes.toString(Charsets.UTF_8))
         stateJson.put("lifecycle", "revocation_check")
 
-        val revocations = JSONObject(storage.fetchBytes("${cfg.baseUrl}/${cfg.deliveryPrefix}/revocations/${cfg.appId}/revocations.json").toString(Charsets.UTF_8))
-        val revSeq = revocations.optLong("sequence", 0)
-        if (revSeq < stateJson.optLong("revocationSequence", 0)) {
-            stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
-            return JSObject().put("status", "rejected").put("reason", "revocation_sequence_rollback")
+        val revocations = when (val check = loadRevocations(cfg)) {
+            is KxedUpdaterTrust.RevocationCheck.Rejected -> return idleResult(JSObject().put("status", "rejected").put("reason", check.reason))
+            is KxedUpdaterTrust.RevocationCheck.Accepted -> check.list
         }
-        stateJson.put("revocationSequence", revSeq)
+        KxedUpdaterTrust.recordVerifiedRevocations(stateJson, revocations)
 
-        if (KxedUpdaterStorage.isRevoked(stateJson.optString("activeSha256", ""), stateJson.optString("activeKeyId", ""), revocations)) {
+        if (KxedUpdaterTrust.isRevoked(stateJson.optString("activeSha256", ""), stateJson.optString("activeKeyId", ""), revocations)) {
             performRollback("active_slot_revoked")
             return JSObject().put("status", "revoked_rollback").put("reason", "active_slot_revoked").put("build", stateJson.optInt("activeBuild", 0))
         }
         val installedPacks = stateJson.optJSONObject("installedPacks") ?: JSONObject()
         for (packId in installedPacks.keys().asSequence().toList()) {
             val pack = installedPacks.optJSONObject(packId) ?: continue
-            if (KxedUpdaterStorage.isRevoked(pack.optString("sha256", ""), "", revocations)) {
+            if (KxedUpdaterTrust.isPackRevoked(packId, pack.optString("sha256", ""), pack.optString("releaseKeyId", ""), revocations)) {
                 installedPacks.remove(packId)
                 runCatching { KxedCryptoVerifier.validateSafeSegment(packId) }.getOrNull()?.let { File(storage.packsDir, it).deleteRecursively() }
             }
         }
         stateJson.put("installedPacks", installedPacks)
 
-        val pkg = manifest.optJSONObject("package") ?: run {
-            stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
-            return JSObject().put("status", "up_to_date").put("build", stateJson.optInt("activeBuild", 0)).put("version", manifest.optString("version"))
-        }
+        val pkg = manifest.optJSONObject("package")
+            ?: return idleResult(JSObject().put("status", "up_to_date").put("build", stateJson.optInt("activeBuild", 0)).put("version", manifest.optString("version")))
         val minRuntime = pkg.optString("minRuntime", "0.0.0")
         if (KxedUpdaterStorage.compareSemver(cfg.runtimeVersion, minRuntime) < 0) {
             stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
@@ -267,25 +280,29 @@ class KxedUpdaterPlugin : Plugin() {
             return JSObject().put("status", "runtime_update_required").put("runtimeUpdate", info)
         }
         val pkgSha = pkg.optString("sha256"); val pkgBuild = pkg.optLong("build", 0); val pkgKeyId = pkg.optString("releaseKeyId", "")
-        if (KxedUpdaterStorage.isRevoked(pkgSha, pkgKeyId, revocations)) {
-            KxedUpdaterStorage.addBlacklistedBuild(stateJson, pkgBuild); stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
-            return JSObject().put("status", "rejected").put("reason", "candidate_package_revoked").put("build", pkgBuild)
+        if (KxedUpdaterTrust.isRevoked(pkgSha, pkgKeyId, revocations)) {
+            KxedUpdaterStorage.addBlacklistedBuild(stateJson, pkgBuild)
+            return idleResult(JSObject().put("status", "rejected").put("reason", "candidate_package_revoked").put("build", pkgBuild))
         }
         if (KxedUpdaterStorage.isBlacklisted(stateJson, pkgBuild)) {
-            stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
-            return JSObject().put("status", "rejected").put("reason", "build_blacklisted").put("build", pkgBuild)
+            return idleResult(JSObject().put("status", "rejected").put("reason", "build_blacklisted").put("build", pkgBuild))
         }
         val activeBuild = stateJson.optLong("activeBuild", 0)
         if (pkgBuild <= activeBuild) {
-            stateJson.put("lifecycle", "idle"); storage.saveState(stateJson)
-            return JSObject().put("status", "up_to_date").put("build", activeBuild).put("version", manifest.optString("version"))
+            return idleResult(JSObject().put("status", "up_to_date").put("build", activeBuild).put("version", manifest.optString("version")))
         }
         return storage.stageVerifiedBundle(stateJson, updatesBase, manifest, pkg, pkgSha, pkgBuild, pkgKeyId)
     }
 
     private fun armWatchdog() {
         disarmWatchdog()
-        val runnable = Runnable { ioExecutor.execute { if (stateJson.optBoolean("pendingConfirm", false)) performRollback("notify_ready_timeout") } }
+        val runnable = Runnable {
+            ioExecutor.execute {
+                if (!stateJson.optBoolean("pendingConfirm", false)) return@execute
+                runCatching { performRollback("notify_ready_timeout") }
+                    .onFailure { Log.e(TAG, "Watchdog rollback could not be persisted; the boot check retries it", it) }
+            }
+        }
         watchdogRunnable = runnable
         mainHandler.postDelayed(runnable, config?.readyTimeoutMs ?: 10_000L)
     }
@@ -314,5 +331,9 @@ class KxedUpdaterPlugin : Plugin() {
     private fun applyBridgeBasePath(path: String, clearHttpCache: Boolean) {
         if (clearHttpCache) bridge?.webView?.clearCache(true)
         if (path == "public") bridge?.setServerAssetPath("public") else bridge?.setServerBasePath(path)
+    }
+
+    private companion object {
+        const val TAG = "KxedUpdater"
     }
 }

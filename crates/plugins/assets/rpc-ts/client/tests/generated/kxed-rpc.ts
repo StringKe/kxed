@@ -1547,6 +1547,8 @@ export const Inbox = class implements AsyncIterator<Frame> {
   ended = false
   readonly onEnd?: () => void
   readonly onFrame?: (frame: Frame) => void
+  /** 服务端 `open` 帧告知的调用类型；不进帧队列，首帧超时与首条数据预算不因它停表。 */
+  onKind?: (kind: ProcedureKind) => void
 
   constructor(onEnd?: () => void, onFrame?: (frame: Frame) => void) {
     this.onEnd = onEnd
@@ -1933,10 +1935,15 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     }
   }
 
-  const dispatch = (message: { corr?: number; kind?: string; payload?: unknown; seq?: number; epoch?: unknown }) => {
+  const dispatch = (message: { corr?: number; kind?: string; payload?: unknown; seq?: number; epoch?: unknown; procedure_kind?: unknown }) => {
     if (typeof message.corr !== 'number') return
     const inbox = pending.get(message.corr)
     if (!inbox) return
+    if (message.kind === 'open') {
+      const kind = message.procedure_kind
+      if (kind === 'query' || kind === 'mutation' || kind === 'subscription') inbox.onKind?.(kind)
+      return
+    }
     if (message.kind === 'item') {
       inbox.push({ kind: 'item', payload: message.payload, seq: message.seq, ...(typeof message.epoch === 'string' ? { epoch: message.epoch } : {}) })
       return
@@ -2025,7 +2032,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
     return open
   }
 
-  const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number, resumeEpoch?: string, firstFrameTimeoutMs?: number, firstItemBudgetMs?: number) => {
+  const start = async (name: string, input: unknown, call: CallOptions, resumeFrom?: number, resumeEpoch?: string, firstFrameTimeoutMs?: number, firstItemBudgetMs?: number, onKind?: (kind: ProcedureKind) => void) => {
     const budget = createFirstItemBudget(name, firstItemBudgetMs)
     let ws: WebSocket
     try {
@@ -2084,11 +2091,13 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
         }
       },
     )
+    inbox.onKind = onKind
     budget?.bindInFlight(() => cancelInFlight(firstItemTimeoutError(name, firstItemBudgetMs!)))
     pending.set(id, inbox)
     call.signal?.addEventListener('abort', onAbort, { once: true })
     try {
       const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...wsMeta(call.headers) }
+      if (onKind) frame.ack_open = true
       if (input !== undefined) frame.input = input
       if (typeof resumeFrom === 'number') frame.resume_from = resumeFrom
       if (typeof resumeFrom === 'number' && resumeEpoch !== undefined) frame.resume_epoch = resumeEpoch
@@ -2126,8 +2135,11 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       const firstFrameMs = options.streamFirstFrameTimeoutMs
       const firstItemBudgetMs = call.firstItemBudgetMs ?? options.streamFirstItemBudgetMs
       const policy = resolveUnsequencedPolicy(options.unsequencedStream, call.unsequenced)
+      // WebSocket 帧不带调用类型：服务端在流开始推送前用 `open` 帧告知，没有过程描述的调用据它决定断线后能否重订。
+      let kind: ProcedureKind | undefined
+      const learnKind = (value: ProcedureKind) => void (kind ??= value)
       // 两个期限只管「订阅发出后多久见到数据」：交付过数据的订阅续传时不再计时，安静的订阅断线恢复后不会被判超时。
-      const openAttempt = (resumeFrom: number | undefined, resumeEpoch: string | undefined, delivered: boolean) => start(name, input, call, resumeFrom, resumeEpoch, delivered ? undefined : firstFrameMs, delivered ? undefined : firstItemBudgetMs)
+      const openAttempt = (resumeFrom: number | undefined, resumeEpoch: string | undefined, delivered: boolean) => start(name, input, call, resumeFrom, resumeEpoch, delivered ? undefined : firstFrameMs, delivered ? undefined : firstItemBudgetMs, learnKind)
       const id = ++subscriptionId
       notifySubState({ id, name, state: 'subscribing', attempt: 0 })
       let initial: { ok: true; inbox: InstanceType<typeof Inbox> } | { ok: false; error: unknown }
@@ -2143,6 +2155,9 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       }
       return {
         unshaped: true,
+        get kind() {
+          return kind
+        },
         noAutoReconnect: policy.explicitNoAutoReconnect || undefined,
         frames: runWsSubscription({
           id,
@@ -2218,8 +2233,10 @@ export interface RpcOptions {
 
 const dropLastEventId = (call: CallOptions): CallOptions => (call.headers ? { ...call, headers: Object.fromEntries(Object.entries(call.headers).filter(([k]) => k.toLowerCase() !== 'last-event-id')) } : call)
 
+const resumable = (kind: ProcedureKind | undefined) => kind === 'query' || kind === 'subscription'
+
 /** mutation 与不知道 kind 的调用（可能是 mutation）不许传输层按无 seq 策略重订、把超时当正常结束：重调会重复副作用，提前结束会掩盖执行了一半。 */
-const guardedCall = (call: CallOptions, kind: ProcedureKind | undefined): CallOptions => (kind === 'query' || kind === 'subscription' ? call : { ...call, unsequenced: { ...call.unsequenced, onDone: 'complete', onRecoverableError: 'error', onTimeout: 'error' } })
+const guardedCall = (call: CallOptions, kind: ProcedureKind | undefined): CallOptions => (resumable(kind) ? call : { ...call, unsequenced: { ...call.unsequenced, onDone: 'complete', onRecoverableError: 'error', onTimeout: 'error' } })
 
 /** query 流与 subscription 断线、超时或服务端 503 排空后按退避重新调用并继续产出；mutation 流报错，重调会重复副作用。 */
 async function* iterate(options: RpcOptions, name: string, input: unknown, call: CallOptions, known?: ProcedureKind, first?: Promise<FrameStream>): AsyncGenerator<unknown> {
@@ -2231,6 +2248,8 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
   const resetCursor = () => ((kind = 'subscription'), (cursor = ''))
   for (;;) {
     let opened: FrameStream | undefined
+    // 类型未知时这次打开带着 guardedCall 加的策略，传输因此报告的 noAutoReconnect 不是调用方的选择；能否重连按服务端随后告知的类型决定。
+    const guarded = !resumable(kind)
     try {
       const nextCall = cursor === undefined ? call : { ...call, headers: { ...dropLastEventId(call).headers, 'last-event-id': cursor } }
       const source = pending ?? options.transport.stream(name, input, guardedCall(nextCall, kind))
@@ -2257,7 +2276,9 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
       }
     } catch (error) {
       if (call.signal?.aborted) return
-      if (opened?.noAutoReconnect) throw error
+      // WebSocket 在流打开之后才由服务端告知类型，断线时再取一次。
+      kind ??= opened?.kind
+      if (opened?.noAutoReconnect && !guarded) throw error
       if (isRpcError(error, LAGGED) && (kind === 'subscription' || kind === undefined)) resetCursor()
       else if (!isReconnectable(error) || kind === 'mutation' || kind === undefined) throw error
     } finally {

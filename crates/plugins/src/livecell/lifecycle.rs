@@ -198,6 +198,12 @@ impl Plugin for LivecellPlugin {
             section.recovery().max_store_bytes,
             section.forward().max_pending_uploads,
         )?;
+        // 各节点从 app.key 派生同一把密钥：会话过期重载后落到别的节点或重启后，本人的草稿与标签栏记录仍对得上。
+        if let Some(key) = ctx.config::<kxed_core::crypto::AppConfig>()?.keys().next() {
+            let mut secret = [0; 32];
+            key.derive("Livecell viewer storage scope", &mut secret);
+            runtime.set_viewer_scope_key(secret)?;
+        }
         let tasks = ctx.tasks()?;
         tasks.reserve_after_drain(
             shutdown::DRAIN_RESERVE_FRACTION,

@@ -20,7 +20,7 @@ HTTP 升级请求携带兼容的 `permessage-deflate` 时，响应头 `Sec-WebSo
 
 | 入口 | 重连后的动作 |
 | --- | --- |
-| `/_rpc/ws` 普通订阅 | 重新认证、重新订阅。需要完整状态时用查询或 `snapshot` 取回当前数据 |
+| `/_rpc/ws` 普通订阅 | 重新认证、重新订阅。需要完整状态时用查询或 `snapshot` 取回当前数据。调用帧带 `ack_open: true` 时，服务端在流开始推送前回一帧 `open`，页面脚本 `$kxed.rpc` 借此对无序号订阅自动重订，见 [RPC-TS](../../crates/plugins/docs/RPC-TS.md#没有序号的流如何恢复) |
 | `/_rpc/ws` 可靠主题订阅 | 持久保存最后已处理的 `seq` 和服务端返回的 `epoch`。续订时传 `resume_from` 和 `resume_epoch` |
 | `Socket::relay` | 逐个重新订阅并带 `resume: true`。成功回复的 `lagged: true` 提醒客户端重新取状态，断线期间的广播没有回放 |
 | 原始 `Ws` | 重新建立业务会话，按自己的协议恢复订阅和进度 |

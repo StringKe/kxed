@@ -651,7 +651,7 @@ async fn notes(ctx: &AppCtx, input: ListInput) -> Result<Collection<note::Model>
 | `<METHOD> <path>`（REST 投影） | 声明了 HTTP 方法路径时同步挂载：`GET` / 无体 `DELETE` 解析查询串并与路径参数合并，其余方法合并 JSON 体与路径参数（路径参数优先） |
 | `GET /_rpc/_describe` | 登录可见的完整契约元数据（含规范化 schema、幂等性、限流额度、错误码字典与 `api_version`，隐藏内部 `role` / `permission` / `can` 策略名） |
 | `GET /_rpc/_client.js` | 同版本内嵌浏览器客户端脚本 `$kxed.rpc` |
-| `GET /_rpc/ws` | 单连接多路复用通道：按客户端 `corr` 并发承载 `call`、`cancel`、`auth` 上行帧与 `item`、`error`、`done` 下行帧（支持子协议或首帧 Bearer 认证） |
+| `GET /_rpc/ws` | 单连接多路复用通道：按客户端 `corr` 并发承载 `call`、`cancel`、`auth` 上行帧与 `item`、`error`、`done`、`open` 下行帧（支持子协议或首帧 Bearer 认证）。`call` 带 `ack_open: true` 时，流通过准入、开始推送前回 `{"corr":n,"kind":"open","procedure_kind":"query\|mutation\|subscription"}`，一元结果和被拒的调用不发，不带 `ack_open` 的客户端行为不变 |
 
 HTTP 流式响应使用 `text/event-stream` 并带 `X-Kxed-Kind` 头。建立流之前的错误返回普通 JSON。
 

@@ -48,6 +48,7 @@ impl LivecellRuntime {
                 recovery: AtomicBool::new(false),
                 #[cfg(feature = "fly")]
                 recovery_keys: Default::default(),
+                viewer_scope_key: Default::default(),
                 addressing: Mutex::new(Arc::new(LocalAddressing)),
                 cluster_relay: Mutex::new(None),
                 has_navigation_authorizer: AtomicBool::new(false),

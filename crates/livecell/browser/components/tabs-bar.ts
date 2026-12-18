@@ -58,12 +58,26 @@ export function closing(tabs: OpenedTab[], path: string, current: string, home: 
   return { tabs: next, go: (next[at] || next[at - 1]).href }
 }
 
+// 记录按面板与登录身份分开存：服务端在页面根节点上渲染不透明的身份标识，换账号后读不到上一个账号的标题与带筛选条件的地址。
+export function tabsKey(base: string, viewer: string | undefined): string {
+  return viewer ? `${base}:${viewer}` : base
+}
+
+// 本地记录可能被改写：浏览器把 `/\host` 解析成站外地址，只认解析后仍同源的站内路径。
+function isLocalHref(href: string): boolean {
+  try {
+    return href.startsWith('/') && new URL(href, window.location.href).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
 // 本地记录读不出、格式不对或存储不可用时从空列表开始；标签栏只是浏览便利，不影响页面本身。
 export function readTabs(key: string): OpenedTab[] {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(key) || '[]')
     if (!Array.isArray(parsed)) return []
-    return parsed.filter((tab): tab is OpenedTab => !!tab && typeof tab.path === 'string' && typeof tab.href === 'string' && typeof tab.title === 'string' && tab.href.startsWith('/') && !tab.href.startsWith('//'))
+    return parsed.filter((tab): tab is OpenedTab => !!tab && typeof tab.path === 'string' && typeof tab.href === 'string' && typeof tab.title === 'string' && isLocalHref(tab.href))
   } catch {
     return []
   }
@@ -85,7 +99,7 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
   let dispose: KxedDispose | null = null
   let edges: ScrollEdges | null = null
   let painted = ''
-  const key = () => root.dataset.kxedTabsKey || 'kxed-tabs'
+  const key = () => tabsKey(root.dataset.kxedTabsKey || 'kxed-tabs', document.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellViewer)
   const go = (href: string) => {
     if (document.querySelector('[data-livecell-page]')) void kxed.navigate(href).catch(() => {})
     else window.location.assign(href)

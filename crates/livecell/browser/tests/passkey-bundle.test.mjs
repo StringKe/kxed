@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
-import { bytesFrom, createPasskeyEnv, FakeElement } from './passkey-harness.mjs'
+import { createPasskeyEnv, fakeCredential, FakeElement } from './passkey-harness.mjs'
 
 afterEach(() => {
   vi.resetModules()
@@ -35,13 +35,7 @@ test('a static login page runs conditional and explicit passkey login once even 
   credentials.get
     .mockImplementationOnce(({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('cancel', 'AbortError')))))
     .mockRejectedValueOnce(new DOMException('cancel', 'NotAllowedError'))
-    .mockResolvedValueOnce({
-      id: 'cred',
-      rawId: bytesFrom([1]),
-      type: 'public-key',
-      response: { authenticatorData: bytesFrom([2]), clientDataJSON: bytesFrom([3]), signature: bytesFrom([4]), userHandle: null },
-      getClientExtensionResults: () => ({}),
-    })
+    .mockResolvedValueOnce(fakeCredential('cred'))
 
   await import('../bundles/passkey.ts')
   vi.resetModules()

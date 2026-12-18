@@ -19,7 +19,6 @@ export const PASSKEY_ATTR = {
   msgGeneric: 'data-kxed-passkey-msg-generic',
 } as const
 
-const CHUNK_SIZE = 0x2000
 const DOM_EXCEPTION_NAMES = new Set(['DataError', 'ConstraintError', 'InvalidCharacterError', 'TimeoutError', 'UnknownError', 'EncodingError', 'OperationError'])
 
 export class PasskeyHttpError extends Error {
@@ -77,30 +76,17 @@ export function formatPasskeyError(trigger: Element, error: unknown): string {
   return rawMessage || readMsgOverride(trigger, PASSKEY_ATTR.msgGeneric) || (zh ? '通行密钥操作未能完成，请重试。' : 'Passkey operation failed. Please try again.')
 }
 
-type RawDescriptor = { id: string; type: PublicKeyCredentialType; transports?: AuthenticatorTransport[] }
-type RawCreationPublicKey = Omit<PublicKeyCredentialCreationOptions, 'challenge' | 'user' | 'excludeCredentials'> & { challenge: string; user: Omit<PublicKeyCredentialUserEntity, 'id'> & { id: string }; excludeCredentials?: RawDescriptor[] }
-type RawRequestPublicKey = Omit<PublicKeyCredentialRequestOptions, 'challenge' | 'allowCredentials'> & { challenge: string; allowCredentials?: RawDescriptor[] }
-
-export function encodeBase64Url(input: ArrayBuffer | ArrayBufferView): string {
-  const bytes = input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
-  if (bytes.byteLength === 0) return ''
-  let binary = ''
-  for (let i = 0; i < bytes.byteLength; i += CHUNK_SIZE) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK_SIZE))
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-export function decodeBase64Url(input: string): ArrayBuffer {
-  const normalized = input.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/')
-  if (normalized.length === 0) return new ArrayBuffer(0)
-  const pad = normalized.length % 4
-  const binary = atob(pad === 0 ? normalized : normalized + '='.repeat(4 - pad))
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
-  return bytes.buffer
-}
-
+// parse*FromJSON 与 toJSON() 同版本上线（Chrome 129、Firefox 119、Safari 18.4），探测静态方法即可覆盖三者。
 export function isPasskeySupported(): boolean {
-  return typeof window !== 'undefined' && typeof PublicKeyCredential !== 'undefined' && typeof navigator !== 'undefined' && typeof navigator.credentials?.create === 'function' && typeof navigator.credentials?.get === 'function'
+  return (
+    typeof window !== 'undefined' &&
+    typeof PublicKeyCredential !== 'undefined' &&
+    typeof PublicKeyCredential.parseCreationOptionsFromJSON === 'function' &&
+    typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function' &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.credentials?.create === 'function' &&
+    typeof navigator.credentials?.get === 'function'
+  )
 }
 
 export async function isConditionalMediationAvailable(): Promise<boolean> {
@@ -120,46 +106,25 @@ export function isUserCancelledError(error: unknown): boolean {
   return name === 'AbortError' || name === 'NotAllowedError'
 }
 
-function decodeDescriptors(list?: RawDescriptor[]): PublicKeyCredentialDescriptor[] | undefined {
-  return Array.isArray(list) ? list.map((cred) => ({ ...cred, id: decodeBase64Url(cred.id) })) : undefined
+// 服务端按 `{ publicKey: {...} }` 或裸选项两种形状返回；原生解析只认裸选项，base64url 字段由浏览器解码。
+function unwrapPublicKey(raw: unknown): unknown {
+  const record = (raw && typeof raw === 'object' ? raw : {}) as { publicKey?: unknown }
+  return record.publicKey ?? record
 }
 
+// 原生 parser 对非法选项抛 TypeError，会被 formatPasskeyError 当成网络错误；这里转回普通 Error 以显示选项非法。
 export function decodeCreationOptions(raw: unknown): PublicKeyCredentialCreationOptions {
-  const record = (raw && typeof raw === 'object' ? raw : {}) as { publicKey?: RawCreationPublicKey } & Partial<RawCreationPublicKey>
-  const pk = (record.publicKey ?? record) as RawCreationPublicKey
-  if (!pk || typeof pk.challenge !== 'string' || !pk.user || typeof pk.user.id !== 'string') throw new Error('Invalid passkey registration options')
-  return { ...pk, challenge: decodeBase64Url(pk.challenge), user: { ...pk.user, id: decodeBase64Url(pk.user.id) }, excludeCredentials: decodeDescriptors(pk.excludeCredentials) }
+  try {
+    return PublicKeyCredential.parseCreationOptionsFromJSON(unwrapPublicKey(raw) as PublicKeyCredentialCreationOptionsJSON)
+  } catch (cause) {
+    throw new Error('Invalid passkey registration options', { cause })
+  }
 }
 
 export function decodeRequestOptions(raw: unknown): PublicKeyCredentialRequestOptions {
-  const record = (raw && typeof raw === 'object' ? raw : {}) as { publicKey?: RawRequestPublicKey } & Partial<RawRequestPublicKey>
-  const pk = (record.publicKey ?? record) as RawRequestPublicKey
-  if (!pk || typeof pk.challenge !== 'string') throw new Error('Invalid passkey authentication options')
-  return { ...pk, challenge: decodeBase64Url(pk.challenge), allowCredentials: decodeDescriptors(pk.allowCredentials) }
-}
-
-function wrapCredential(credential: PublicKeyCredential, response: Record<string, unknown>): Record<string, unknown> {
-  const extensions = typeof credential.getClientExtensionResults === 'function' ? credential.getClientExtensionResults() : {}
-  const payload: Record<string, unknown> = { id: credential.id, rawId: encodeBase64Url(credential.rawId), type: credential.type || 'public-key', response, extensions }
-  const attachment = (credential as PublicKeyCredential & { authenticatorAttachment?: string | null }).authenticatorAttachment
-  if (attachment) payload.authenticatorAttachment = attachment
-  return payload
-}
-
-export function encodeRegistrationCredential(credential: PublicKeyCredential): Record<string, unknown> {
-  const response = credential.response as AuthenticatorAttestationResponse
-  const transports = typeof response.getTransports === 'function' ? response.getTransports() : undefined
-  const encoded: Record<string, unknown> = { attestationObject: encodeBase64Url(response.attestationObject), clientDataJSON: encodeBase64Url(response.clientDataJSON) }
-  if (Array.isArray(transports) && transports.length > 0) encoded.transports = transports
-  return wrapCredential(credential, encoded)
-}
-
-export function encodeAuthenticationCredential(credential: PublicKeyCredential): Record<string, unknown> {
-  const response = credential.response as AuthenticatorAssertionResponse
-  return wrapCredential(credential, {
-    authenticatorData: encodeBase64Url(response.authenticatorData),
-    clientDataJSON: encodeBase64Url(response.clientDataJSON),
-    signature: encodeBase64Url(response.signature),
-    userHandle: response.userHandle ? encodeBase64Url(response.userHandle) : null,
-  })
+  try {
+    return PublicKeyCredential.parseRequestOptionsFromJSON(unwrapPublicKey(raw) as PublicKeyCredentialRequestOptionsJSON)
+  } catch (cause) {
+    throw new Error('Invalid passkey authentication options', { cause })
+  }
 }

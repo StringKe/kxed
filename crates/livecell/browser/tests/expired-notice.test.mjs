@@ -339,7 +339,7 @@ test('draft restored toast waits 8000ms and pauses countdown while hovered or fo
     assert.equal(TOAST_DURATION_MS, 8000)
 
     const bootWithDraft = () => {
-      store.set('kxed:form-draft:/form', JSON.stringify({ savedAt: Date.now(), entries: { 'name:title': { kind: 'value', value: 'Saved' } } }))
+      store.set('kxed:form-draft:/form', JSON.stringify({ savedAt: Date.now(), viewer: '', entries: { 'name:title': { kind: 'value', value: 'Saved' } } }))
       const env = bootDocument()
       globalThis.document.documentElement = { lang: 'zh-CN' }
       globalThis.window.location = { pathname: '/form', search: '', reload: () => {} }

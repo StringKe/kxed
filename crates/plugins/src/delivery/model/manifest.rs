@@ -13,6 +13,9 @@ pub struct DeliveryManifestBundle {
     pub size: u64,
     pub build: u64,
     pub min_runtime: String,
+    /// 签发该包的密钥标识，客户端据此对照吊销表的 `revoked_keys`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_key_id: Option<String>,
 }
 
 /// 清单内嵌的多语言发行说明索引（`notes.<locale>.md` 相对路径与 SHA-256）。

@@ -286,7 +286,6 @@ async fn notes_pack_aliases_asset_304_key_revocation_and_tauri_404_work() {
             revoked_keys: vec!["COMPROMISED-KEY".to_owned()],
             revoked_packages: Vec::new(),
             revoked_packs: Vec::new(),
-            signature: None,
             updated_at_ms: 1_770_000_000_000,
         })
         .await

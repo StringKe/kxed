@@ -8,6 +8,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 internal class KxedUpdaterStorage(context: Context) {
@@ -39,15 +40,26 @@ internal class KxedUpdaterStorage(context: Context) {
         return runCatching { JSONObject(stateFile.readText(Charsets.UTF_8)) }.getOrElse { JSONObject() }
     }
 
+    /** Throws on failure: callers must not act (switch slots, resolve calls) on state that never reached disk. */
     fun saveState(stateJson: JSONObject) {
-        runCatching { stateFile.writeText(stateJson.toString(), Charsets.UTF_8) }
+        // Write-then-rename so a crash mid-write cannot leave a truncated file that loads as an empty state.
+        val tmp = File(rootDir, "state.json.tmp")
+        tmp.writeText(stateJson.toString(), Charsets.UTF_8)
+        if (!tmp.renameTo(stateFile)) throw IOException("Failed to persist updater state to $stateFile")
     }
 
-    fun fetchBytes(url: String): ByteArray {
+    fun fetchBytes(url: String, maxBytes: Long): ByteArray =
+        fetchOptional(url, maxBytes) ?: throw IllegalStateException("HTTP 404 fetching $url")
+
+    /** Returns null on HTTP 404 and refuses bodies above `maxBytes` before buffering them. */
+    fun fetchOptional(url: String, maxBytes: Long): ByteArray? {
         val req = Request.Builder().url(url).get().build()
         httpClient.newCall(req).execute().use { resp ->
+            if (resp.code == 404) return null
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code} fetching $url")
-            return resp.body?.bytes() ?: ByteArray(0)
+            val source = resp.body?.source() ?: return ByteArray(0)
+            if (source.request(maxBytes + 1)) throw SecurityException("Response from $url exceeds $maxBytes bytes")
+            return source.readByteArray()
         }
     }
 
@@ -116,8 +128,9 @@ internal class KxedUpdaterStorage(context: Context) {
         pkgKeyId: String
     ): JSObject {
         stateJson.put("lifecycle", "downloading_bundle"); saveState(stateJson)
-        val pkgUrlRaw = pkg.optString("url")
-        val bundleBytes = fetchBytes(if (pkgUrlRaw.startsWith("http")) pkgUrlRaw else "$updatesBase/${pkgUrlRaw.trimStart('/')}")
+        // The signed `size` is the exact bundle length, so nothing larger is worth reading.
+        val pkgSize = pkg.optLong("size", 0)
+        val bundleBytes = fetchBytes(resolveUrl(updatesBase, pkg.optString("url")), pkgSize)
         KxedCryptoVerifier.verifySha256(bundleBytes, pkgSha)
         val entries = KxedCryptoVerifier.extractZipEntries(bundleBytes)
         if (entries.keys.any { it == "sw.js" || it.endsWith("/sw.js") }) {
@@ -139,7 +152,9 @@ internal class KxedUpdaterStorage(context: Context) {
                 val casFile = File(casDir, hash)
                 if (casFile.exists() && KxedCryptoVerifier.sha256Hex(casFile.readBytes()) == hash) reusedCasFiles += 1
                 else {
-                    val bytes = entries[safePath] ?: fetchBytes("$updatesBase/assets/$hash")
+                    // `package.sha256` covers the whole zip and the publisher packs every listed file into it;
+                    // the delivery server has no per-digest asset route, so a missing entry is a broken bundle.
+                    val bytes = entries[safePath] ?: throw IOException("Bundle is missing $safePath listed in asset-manifest.json")
                     KxedCryptoVerifier.verifySha256(bytes, hash); casFile.writeBytes(bytes); downloadedBytes += bytes.size
                 }
                 casAccess.put(hash, nowMs)
@@ -162,22 +177,38 @@ internal class KxedUpdaterStorage(context: Context) {
             .put("slot", targetSlot).put("downloadedBytes", downloadedBytes).put("reusedCasFiles", reusedCasFiles)
     }
 
-    companion object {
-        fun isRevoked(sha256: String, keyId: String, revocations: JSONObject): Boolean {
-            if (sha256.isNotEmpty()) {
-                val pkgs = revocations.optJSONArray("revokedPackages") ?: JSONArray()
-                for (i in 0 until pkgs.length()) {
-                    if (pkgs.optString(i).equals(sha256, ignoreCase = true)) return true
-                }
-            }
-            if (keyId.isNotEmpty()) {
-                val keys = revocations.optJSONArray("revokedKeys") ?: JSONArray()
-                for (i in 0 until keys.length()) {
-                    if (keys.optString(i).equals(keyId, ignoreCase = true)) return true
-                }
-            }
-            return false
+    // Installs a pack from its verified `pack.json`: the zip comes from the signed `url`, must match the signed
+    // `sha256` and `size`, and the verified bytes are what the sub WebView later reads permissions from.
+    fun installVerifiedPack(stateJson: JSONObject, packBase: String, packJsonBytes: ByteArray, pack: JSONObject): Int {
+        val packId = KxedCryptoVerifier.validateSafeSegment(pack.getString("id"))
+        val zipBytes = fetchBytes(resolveUrl(packBase, pack.getString("url")), pack.optLong("size", 0))
+        KxedCryptoVerifier.verifySha256(zipBytes, pack.getString("sha256"))
+        val entries = KxedCryptoVerifier.extractZipEntries(zipBytes)
+        val packDir = File(packsDir, packId).apply { deleteRecursively(); mkdirs() }
+        val nowMs = System.currentTimeMillis()
+        val casAccess = stateJson.optJSONObject("casLastAccessMs") ?: JSONObject()
+        val files = JSONArray()
+        var reused = 0
+        for ((path, bytes) in entries) {
+            val hash = KxedCryptoVerifier.sha256Hex(bytes)
+            val casFile = File(casDir, hash)
+            if (casFile.exists()) reused += 1 else casFile.writeBytes(bytes)
+            casAccess.put(hash, nowMs)
+            File(packDir, path).apply { parentFile?.mkdirs(); casFile.copyTo(this, overwrite = true) }
+            files.put(JSONObject().put("path", path).put("sha256", hash))
         }
+        File(packDir, "pack.json").writeBytes(packJsonBytes)
+        val installedPacks = stateJson.optJSONObject("installedPacks") ?: JSONObject()
+        // `files` keeps the pack's CAS entries out of `cleanupCasLru` while the pack stays installed.
+        installedPacks.put(packId, JSONObject(pack.toString()).put("files", files))
+        stateJson.put("installedPacks", installedPacks).put("casLastAccessMs", casAccess)
+        return reused
+    }
+
+    companion object {
+        /** Delivery URLs in manifests are relative to the document that names them. */
+        fun resolveUrl(base: String, raw: String): String =
+            if (raw.startsWith("https://") || raw.startsWith("http://")) raw else "$base/${raw.trimStart('/')}"
 
         fun addBlacklistedBuild(stateJson: JSONObject, build: Long) {
             val arr = stateJson.optJSONArray("blacklistedBuilds") ?: JSONArray()

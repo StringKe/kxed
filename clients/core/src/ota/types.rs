@@ -76,7 +76,10 @@ pub struct OtaState {
     pub slot_b: Option<SlotRecord>,
     pub bad_builds: BTreeSet<u64>,
     pub bad_shas: BTreeSet<String>,
-    pub last_revocation_seq: u64,
+    /// 最近一次验签通过的吊销表序号；`None`（含状态文件里没有这个字段）表示从未见过吊销表。
+    /// 见过之后吊销表再缺失即拒绝，防止剥离吊销表让已吊销的包复活。旧版本写入的 `last_revocation_seq`
+    /// 没有经过验签，换字段名让它被忽略，否则服务端未发布吊销表时更新会一直被拒绝。
+    pub verified_revocation_seq: Option<u64>,
     pub packs: BTreeMap<String, PackRecord>,
 }
 

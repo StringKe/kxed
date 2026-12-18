@@ -300,6 +300,12 @@ test('a static login form without Alpine or Livecell starts a conditional challe
         static isConditionalMediationAvailable() {
           return Promise.resolve(true)
         }
+        static parseCreationOptionsFromJSON(json) {
+          return json
+        }
+        static parseRequestOptionsFromJSON(json) {
+          return json
+        }
       }
       let attempt = 0
       Object.defineProperty(navigator, 'credentials', {
@@ -311,8 +317,7 @@ test('a static login form without Alpine or Livecell starts a conditional challe
               return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError'))))
             }
             if (++attempt === 1) throw new DOMException('cancelled', 'NotAllowedError')
-            const bytes = new Uint8Array([1]).buffer
-            return { id: 'cred', type: 'public-key', rawId: bytes, response: { authenticatorData: bytes, clientDataJSON: bytes, signature: bytes, userHandle: null }, getClientExtensionResults: () => ({}) }
+            return { toJSON: () => ({ id: 'cred', type: 'public-key', rawId: 'AQ', response: {}, clientExtensionResults: {} }) }
           },
         },
       })

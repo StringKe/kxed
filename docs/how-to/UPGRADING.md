@@ -97,6 +97,12 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 | `rpc-ts`：`WsUnsequencedStreamPolicy.resubscribeDelayMs`、`WsSubscriptionStateEvent` | 重订间隔由 `WsOptions.reconnect` 设置。事件新增必填 `id` | 删除 `resubscribeDelayMs`，改在 `wsTransport` 传 `reconnect`。自己构造事件的测试代码补上 `id`，见[订阅重连](../../crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
 | `rpc-ts`：`ssrTransport` | `consumeOnce` 默认为 `true` | 需要同一份脱水数据多次命中时显式传 `consumeOnce: false` |
 | `@kxed/capacitor`：`UpdaterRemoteFetcher` | `fetchLatestJson` 返回 `Uint8Array`。`fetchAssetManifest` 换成 `fetchBundle`。`fetchRevocations` 返回 `{ bytes, signature } \| null`。`UpdaterEngineOptions.unpackBundle` 必填，`AssetManifest` 类型已删除 | 按[更新流程](../../clients/capacitor/README.md#更新和子页面)的方法表改写 `remote`，并实现 `unpackBundle`。服务端须发布 `revocations.json.sig` |
+| `@kxed/capacitor`：`OtaUpdaterStateMachine` | `appId` 必填。别的应用的吊销表以 `revocation_app_mismatch` 拒绝。`DeliveryPlatformAsset` 和 `DeliveryPatchAsset` 的 `sizeBytes` 改名为 `size_bytes` | 构造时传入 `appId`，把自己读取这两个类型的 `sizeBytes` 改成 `size_bytes` |
+| 原生端 `installPack`（Android、iOS、Capacitor） | 只接收 `packId`。原生端自己下载 `pack.json`，验签、查吊销后按签名里的 `url`、`size` 和 `sha256` 下载整包 | 调用处只传 `packId`，不再传清单、地址或摘要 |
+| Rust `clients/core`：`install_pack_zip`、`check_and_stage`、`stage_incremental`、`apply_revocations` | `install_pack_zip` 接收 `pack.json` 原始字节和签名。其余三个接收 `Option<SignedRevocations>`，`apply_revocations` 返回 `AppliedRevocations`。`PackManifest` 按 camelCase 序列化，新增 `release_key_id` | 把响应体原始字节和 `.sig` 内容交给核心，服务端 404 时传 `None`，见 [Native 核心](../../clients/core/README.md) |
+| 旧的 `ota-state.json` 与吊销序号 | Rust 状态文件里已安装分包的清单从 snake_case 变成 camelCase，旧文件解析失败，不做兼容。三端旧状态里未经验签的吊销序号被忽略 | 删除状态文件后重新安装分包。首次验签通过后重新记录吊销序号 |
+| `kxed-plugins`：`RevocationList`、`NshRevocationList` | 删除 `signature` 字段，SQL 建表不再含 `signature` 列，已有数据库里的残留列被忽略。`revocations.json.sig` 由服务端签名密钥对响应体签名，未配置密钥时返回 404 | 删除对该字段的读写，客户端按[吊销表校验步骤](../../crates/plugins/docs/DELIVERY.md#客户端如何校验吊销表)验签 |
+| `kxed-livecell`：`MountedPage` | 新增公开字段 `viewer_scope` | 手写结构体字面量的代码补上该字段 |
 | `@kxed/capacitor`：`RevocationList` | 字段改为服务端的 snake_case，新增按 `revoked_packs` 吊销 | 自己构造或读取吊销表的代码改用 `revoked_keys`、`revoked_packages`、`revoked_packs` |
 
 ## 部署前如何判断能否继续

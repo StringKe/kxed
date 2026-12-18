@@ -16,6 +16,7 @@ fn sample_mounted() -> MountedPage {
         csrf: "csrf1".to_string(),
         session: "s1".to_string(),
         guard: None,
+        viewer_scope: None,
         revision: 1,
         html: "<div id=\"app\">ok</div>".to_string(),
         topics: Vec::new(),

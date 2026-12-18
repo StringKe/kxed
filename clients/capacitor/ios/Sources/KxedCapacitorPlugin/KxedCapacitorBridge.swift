@@ -86,10 +86,16 @@ public struct KxedManifestPackage: Codable {
     public let releaseKeyId: String?
 }
 
+/// The delivery server serializes runtime platform assets and patches with snake_case fields.
 public struct KxedPatchAsset: Codable {
     public let url: String
     public let sha256: String
     public let sizeBytes: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case url, sha256
+        case sizeBytes = "size_bytes"
+    }
 }
 
 public struct KxedPlatformAsset: Codable {
@@ -97,6 +103,11 @@ public struct KxedPlatformAsset: Codable {
     public let sha256: String?
     public let sizeBytes: UInt64?
     public let patches: [String: KxedPatchAsset]?
+
+    enum CodingKeys: String, CodingKey {
+        case url, sha256, patches
+        case sizeBytes = "size_bytes"
+    }
 }
 
 public struct KxedDeliveryManifest: Codable {
@@ -108,13 +119,23 @@ public struct KxedDeliveryManifest: Codable {
     public let publishedAt: Int64
 }
 
-public struct KxedRevocationList: Codable {
+/// Wire shape of the server's `revocations.json` (snake_case); decoded only from bytes whose signature verified.
+public struct KxedRevocationList: Codable, Equatable {
     public let appId: String
     public let sequence: UInt64
     public let revokedKeys: [String]
     public let revokedPackages: [String]
-    public let signature: String?
+    public let revokedPacks: [String]?
     public let updatedAtMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case sequence
+        case appId = "app_id"
+        case revokedKeys = "revoked_keys"
+        case revokedPackages = "revoked_packages"
+        case revokedPacks = "revoked_packs"
+        case updatedAtMs = "updated_at_ms"
+    }
 }
 
 public struct KxedAssetManifestEntry: Codable {
@@ -130,16 +151,19 @@ public struct KxedAssetManifest: Codable {
     public let files: [KxedAssetManifestEntry]
 }
 
+/// The server's `pack.json`; `permissions` is omitted when empty. `files` is recorded locally after install.
 public struct KxedPackManifest: Codable {
     public let id: String
     public let version: String
     public let minShellBuild: UInt64
     public let sha256: String
     public let url: String?
+    public let size: UInt64?
+    public let releaseKeyId: String?
     public let entry: String?
-    public let permissions: [String]
+    public let permissions: [String]?
     public let connectSrc: [String]?
-    public let files: [KxedAssetManifestEntry]?
+    public var files: [KxedAssetManifestEntry]?
 }
 
 public func kxedRejectError(

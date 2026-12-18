@@ -1,10 +1,14 @@
 //! `kxed-client-core` 核心热路径微基准与回滚/去重验证：CAS 读写、A/B 槽资产解析、分包热点解析、`SubAppRouter` ACL 与冻结脚本生成。
 
-use kxed_client_core::ota::{sha256_hex, OtaConfig, OtaManager, PackManifest, RevocationList};
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+use kxed_client_core::ota::{sha256_hex, OtaConfig, OtaManager, PackManifest};
 use kxed_client_core::subapp::{
     PackAcl, SafeAreaInsets, SubAppBridgeScript, SubAppHandler, SubAppRouter,
 };
 use kxed_core::AppErr;
+use ring::rand::SystemRandom;
+use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -43,10 +47,12 @@ fn make_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn core_hot_paths_microbenchmark() {
     let dir = TempDir::new().unwrap();
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let key = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
     let cfg = OtaConfig::new(
         "dev.kxed.bench",
         "1.0.0",
-        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        BASE64.encode(key.public_key().as_ref()),
     );
     let mgr = OtaManager::open(dir.path(), cfg).unwrap();
 
@@ -84,21 +90,15 @@ async fn core_hot_paths_microbenchmark() {
         min_shell_build: 0,
         sha256: sha256_hex(&zip),
         size_bytes: zip.len() as u64,
+        release_key_id: None,
         entry: Some("index.html".to_owned()),
         permissions: vec!["auth.profile_readonly".to_owned()],
         connect_src: Vec::new(),
         assets: Vec::new(),
     };
-    let rev = RevocationList {
-        app_id: "dev.kxed.bench".to_owned(),
-        sequence: 1,
-        revoked_keys: Vec::new(),
-        revoked_packages: Vec::new(),
-        revoked_packs: Vec::new(),
-        signature: None,
-        updated_at_ms: 1,
-    };
-    mgr.install_pack_zip(pack.clone(), &zip, &rev, false)
+    let pack_json = serde_json::to_vec(&pack).unwrap();
+    let pack_sig = BASE64.encode(key.sign(&pack_json).as_ref());
+    mgr.install_pack_zip(&pack_json, &pack_sig, &zip, None, false)
         .unwrap();
 
     let t_pack = Instant::now();

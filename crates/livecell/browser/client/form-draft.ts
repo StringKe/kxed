@@ -8,6 +8,8 @@ const DRAFT_PREFIX = 'kxed:form-draft:'
 const DRAFT_TTL_MS = 10 * 60 * 1000
 const SKIP_INPUT_TYPES = new Set(['password', 'file', 'button', 'submit', 'reset', 'image'])
 const SKIP_NAMES = new Set(['_token', 'csrf_token', '_method', '_csrf'])
+// 验证码与卡号和密码一样不落进 sessionStorage。
+const SKIP_AUTOCOMPLETE = /(^|\s)(one-time-code|cc-[a-z-]+)(\s|$)/
 const SEARCH_CONTROL = '.kxed-options-search, .kxed-table-search, [data-kxed-column-search]'
 const DIRTY_HOST = 'form, .kxed-modal, .kxed-drawer, [data-livecell-page]'
 const CUSTOM_HIDDEN_HOST = '.kxed-select-panel, .kxed-tree-select, .kxed-picker-root, [data-livecell-slider], [data-livecell-date-range]'
@@ -16,6 +18,7 @@ export type DraftEntry = { kind: 'value'; value: string } | { kind: 'hidden'; va
 
 interface DraftPayload {
   savedAt: number
+  viewer: string
   entries: Record<string, DraftEntry>
 }
 
@@ -56,6 +59,11 @@ export function clearFormDirty(root: Document = document) {
 function draftStorageKey(): string | null {
   if (typeof window === 'undefined' || !window.location) return null
   return `${DRAFT_PREFIX}${window.location.pathname ?? ''}${window.location.search ?? ''}`
+}
+
+// 服务端按登录身份渲染的不透明标识：同一标签页换人登录后标识不同，旧草稿整份丢弃，不回填进别人的表单。
+function viewerScope(root: Document): string {
+  return (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellViewer : undefined) || ''
 }
 
 function getStorage(): Storage | null {
@@ -108,7 +116,7 @@ export function saveFormDraft(root: Document = document): boolean {
     if (isSearchControl(control)) continue
     if (!isHidden(control) && !changedKeys.has(controlKey(control))) continue
     if (isInput(control)) {
-      if (control.disabled || control.readOnly || SKIP_INPUT_TYPES.has(control.type)) continue
+      if (control.disabled || control.readOnly || SKIP_INPUT_TYPES.has(control.type) || SKIP_AUTOCOMPLETE.test(control.autocomplete)) continue
       if (control.name && SKIP_NAMES.has(control.name)) continue
       const k = controlKey(control)
       if (!k) continue
@@ -162,7 +170,7 @@ export function saveFormDraft(root: Document = document): boolean {
 
   if (count === 0) return false
   try {
-    const payload: DraftPayload = { savedAt: Date.now(), entries }
+    const payload: DraftPayload = { savedAt: Date.now(), viewer: viewerScope(root), entries }
     storage.setItem(key, JSON.stringify(payload))
     return true
   } catch {
@@ -180,13 +188,13 @@ function isEditableValueControl(el: HTMLElement): el is HTMLInputElement | HTMLT
   return (isInput(el) && !el.disabled && !el.readOnly) || (isTextArea(el) && !el.disabled && !el.readOnly) || (isSelect(el) && !el.disabled)
 }
 
-function readDraftPayload(storage: Storage, key: string): DraftPayload | null {
+function readDraftPayload(storage: Storage, key: string, viewer: string): DraftPayload | null {
   try {
     const raw = storage.getItem(key)
     if (raw !== null) storage.removeItem(key)
     if (!raw) return null
     const payload = JSON.parse(raw) as DraftPayload
-    return payload && typeof payload.savedAt === 'number' && Date.now() - payload.savedAt <= DRAFT_TTL_MS && payload.entries ? payload : null
+    return payload && typeof payload.savedAt === 'number' && Date.now() - payload.savedAt <= DRAFT_TTL_MS && payload.viewer === viewer && payload.entries ? payload : null
   } catch {
     return null
   }
@@ -197,7 +205,7 @@ export function restoreFormDraft(root: Document = document): number {
   const storage = getStorage()
   const body = root.body
   if (!key || !storage || !body || typeof body.querySelectorAll !== 'function') return 0
-  const payload = readDraftPayload(storage, key)
+  const payload = readDraftPayload(storage, key, viewerScope(root))
   if (!payload) return 0
 
   const byKey = new Map<string, HTMLElement[]>()

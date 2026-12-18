@@ -204,7 +204,6 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
             sequence: 1,
             revoked_keys: Vec::new(),
             revoked_packages: vec![pkg2.sha256.clone()],
-            signature: Some("root-sig".to_owned()),
             updated_at_ms: 1_770_000_000_000,
         })
         .await
@@ -217,7 +216,6 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
             sequence: 1,
             revoked_keys: Vec::new(),
             revoked_packages: Vec::new(),
-            signature: None,
             updated_at_ms: 1_770_000_000_001,
         })
         .await

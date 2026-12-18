@@ -15,6 +15,10 @@ pub enum OtaError {
     InvalidInput(String),
     #[error("revocation sequence replay rejected: incoming {incoming} < current {current}")]
     ReplayedRevocation { incoming: u64, current: u64 },
+    #[error("revocation list is missing although one was recorded before")]
+    RevocationListMissing,
+    #[error("revocation list belongs to app {actual:?}, expected {expected:?}")]
+    RevocationAppMismatch { expected: String, actual: String },
     #[error("bundle or pack is revoked: {0}")]
     Revoked(String),
     #[error("runtime version {current} is below required min_runtime {required}")]

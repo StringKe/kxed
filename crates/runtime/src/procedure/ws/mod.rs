@@ -1,4 +1,4 @@
-//! procedure 的 WebSocket 适配器：`/_rpc/ws` 上一条连接复用多个 `corr`，上行是 `call`、`cancel` 与 `auth`，下行沿用 procedure 的 `item`、`error`、`done` 帧。授权、校验、限流、幂等与流复查都在 `execute` 流水线里。
+//! procedure 的 WebSocket 适配器：`/_rpc/ws` 上一条连接复用多个 `corr`，上行是 `call`、`cancel` 与 `auth`，下行沿用 procedure 的 `item`、`error`、`done` 帧，请求了 `ack_open` 的流另有一帧 `open`。授权、校验、限流、幂等与流复查都在 `execute` 流水线里。
 
 mod frames;
 mod session;

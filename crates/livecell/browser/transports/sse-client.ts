@@ -1,6 +1,6 @@
 import { SseParser } from './sse-parser'
-import { computeBackoffDelay, parseRetryAfterMs, resolveHeaders } from './types'
-import type { ClientState, HeaderMap, HeadersProvider, PushStreamClient, RetryPolicy, SseEvent, Unsubscribe } from './types'
+import { computeBackoffDelay, parseRetryAfterMs, resolveHeaders } from '../clients/types'
+import type { ClientState, HeaderMap, HeadersProvider, PushStreamClient, RetryPolicy, SseEvent, Unsubscribe } from '../clients/types'
 
 export class SseHttpError extends Error {
   constructor(

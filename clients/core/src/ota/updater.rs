@@ -1,7 +1,10 @@
 //! OTA 状态机：Ed25519 + SHA-256 校验、单调 `sequence` 防重放吊销、`min_runtime` 门控、A/B 切槽与超时回滚。
 
 use super::crypto::{compare_semver, sha256_hex, verify_ed25519_signature, OtaError};
-use super::manifest::{AssetManifest, BundleManifest, BundlePackage, RevocationList};
+use super::manifest::{
+    AppliedRevocations, AssetManifest, BundleManifest, BundlePackage, RevocationList,
+    SignedRevocations,
+};
 use super::{
     now_ms, unpack_zip_entries, BundleFetcher, OriginCacheClearer, OtaManager, OtaState, OtaStatus,
     Slot, SlotRecord, UpdateOutcome,
@@ -10,47 +13,70 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl OtaManager {
-    pub fn apply_revocations(&self, revocations: &RevocationList) -> Result<bool, OtaError> {
+    /// 验签并应用吊销表。`signed` 为 `None` 表示服务端返回 404（尚未发布）。
+    /// 签名、`app_id` 或序号任一不符都拒绝且不改动已记录的序号，伪造的大序号因此无法锁死后续更新。
+    pub fn apply_revocations(
+        &self,
+        signed: Option<SignedRevocations<'_>>,
+    ) -> Result<AppliedRevocations, OtaError> {
         let mut state = self
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if revocations.sequence < state.last_revocation_seq {
-            return Err(OtaError::ReplayedRevocation {
-                incoming: revocations.sequence,
-                current: state.last_revocation_seq,
+        let Some(signed) = signed else {
+            if state.verified_revocation_seq.is_some() {
+                return Err(OtaError::RevocationListMissing);
+            }
+            return Ok(AppliedRevocations::default());
+        };
+        let list = signed.verify(&self.config.public_key_base64)?;
+        if list.app_id != self.config.app_id {
+            return Err(OtaError::RevocationAppMismatch {
+                expected: self.config.app_id.clone(),
+                actual: list.app_id,
             });
         }
-        if let Some(sig) = &revocations.signature {
-            let payload = revocations.signing_payload()?;
-            verify_ed25519_signature(&self.config.public_key_base64, &payload, sig)?;
+        if let Some(current) = state.verified_revocation_seq {
+            if list.sequence < current {
+                return Err(OtaError::ReplayedRevocation {
+                    incoming: list.sequence,
+                    current,
+                });
+            }
         }
-        state.last_revocation_seq = revocations.sequence;
-        for sha in &revocations.revoked_packages {
+        state.verified_revocation_seq = Some(list.sequence);
+        for sha in &list.revoked_packages {
             state.bad_shas.insert(sha.to_ascii_lowercase());
         }
         let mut rolled_back = false;
         if let Some(active) = state.active_slot {
             if let Some(rec) = state.slot(active) {
-                if revocations.is_package_revoked(&rec.sha256, rec.key_id.as_deref()) {
+                if list.is_package_revoked(&rec.sha256, rec.key_id.as_deref()) {
                     Self::perform_rollback(&mut state, active);
                     rolled_back = true;
                 }
             }
         }
         // 同时清理被吊销的按需分包，防止子应用或资源继续打开。
-        state
-            .packs
-            .retain(|pack_id, rec| !revocations.is_pack_revoked(pack_id, &rec.manifest.sha256));
+        state.packs.retain(|pack_id, rec| {
+            !list.is_pack_revoked(
+                pack_id,
+                &rec.manifest.sha256,
+                rec.manifest.release_key_id.as_deref(),
+            )
+        });
         self.save_state(&state)?;
-        Ok(rolled_back)
+        Ok(AppliedRevocations {
+            list: Some(list),
+            rolled_back,
+        })
     }
 
     pub async fn check_and_stage(
         &self,
         manifest_bytes: &[u8],
         sig_base64: &str,
-        revocations: &RevocationList,
+        revocations: Option<SignedRevocations<'_>>,
         fetcher: &dyn BundleFetcher,
     ) -> Result<UpdateOutcome, OtaError> {
         self.set_status(OtaStatus::Checking);
@@ -59,7 +85,8 @@ impl OtaManager {
             .map_err(|err| OtaError::InvalidInput(format!("invalid latest.json: {err}")))?;
 
         self.set_status(OtaStatus::RevocationCheck);
-        if self.apply_revocations(revocations)? {
+        let applied = self.apply_revocations(revocations)?;
+        if applied.rolled_back {
             self.set_status(OtaStatus::Rollback);
             let fallback_slot = self.state().active_slot;
             self.set_status(OtaStatus::Idle);
@@ -77,7 +104,7 @@ impl OtaManager {
                 manifest,
             });
         }
-        if let Some(reject) = self.preflight_package(&pkg, revocations) {
+        if let Some(reject) = self.preflight_package(&pkg, applied.list.as_ref()) {
             self.set_status(OtaStatus::Idle);
             return Ok(reject);
         }
@@ -107,12 +134,13 @@ impl OtaManager {
         pkg: &BundlePackage,
         version: &str,
         asset_manifest: &AssetManifest,
-        revocations: &RevocationList,
+        revocations: Option<SignedRevocations<'_>>,
         fetcher: &dyn BundleFetcher,
         base_asset_url: &str,
     ) -> Result<UpdateOutcome, OtaError> {
         self.set_status(OtaStatus::RevocationCheck);
-        if self.apply_revocations(revocations)? {
+        let applied = self.apply_revocations(revocations)?;
+        if applied.rolled_back {
             let fallback_slot = self.state().active_slot;
             return Ok(UpdateOutcome::RolledBackRevoked { fallback_slot });
         }
@@ -123,7 +151,7 @@ impl OtaManager {
                 required: pkg.min_runtime.clone(),
             });
         }
-        if let Some(reject) = self.preflight_package(pkg, revocations) {
+        if let Some(reject) = self.preflight_package(pkg, applied.list.as_ref()) {
             return Ok(reject);
         }
 
@@ -156,9 +184,10 @@ impl OtaManager {
     fn preflight_package(
         &self,
         pkg: &BundlePackage,
-        revocations: &RevocationList,
+        revocations: Option<&RevocationList>,
     ) -> Option<UpdateOutcome> {
-        if revocations.is_package_revoked(&pkg.sha256, pkg.release_key_id.as_deref()) {
+        let key_id = pkg.release_key_id.as_deref();
+        if revocations.is_some_and(|list| list.is_package_revoked(&pkg.sha256, key_id)) {
             return Some(UpdateOutcome::Rejected {
                 reason: "revoked".to_owned(),
             });

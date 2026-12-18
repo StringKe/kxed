@@ -8,6 +8,8 @@ pub struct MountedPage {
     pub session: String,
     /// mount 时 viewer 的 guard，首屏写入 `data-livecell-guard` 供浏览器回显。
     pub guard: Option<String>,
+    /// mount 时 viewer 身份的带密钥哈希，首屏写入 `data-livecell-viewer`，浏览器按它分开存草稿与标签栏记录；匿名与可缓存首屏为空。
+    pub viewer_scope: Option<String>,
     pub revision: u64,
     pub html: String,
     pub topics: Vec<String>,

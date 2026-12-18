@@ -30,7 +30,7 @@ impl SqlDeliveryStore {
         let seq_val = i64::try_from(list.sequence).unwrap_or(i64::MAX);
         if backend == DbBackend::MySql {
             let upd = format!(
-                "UPDATE {} SET sequence = ?, revoked_keys_json = ?, revoked_packages_json = ?, revoked_packs_json = ?, signature = ?, updated_at_ms = ? \
+                "UPDATE {} SET sequence = ?, revoked_keys_json = ?, revoked_packages_json = ?, revoked_packs_json = ?, updated_at_ms = ? \
                  WHERE app_id = ? AND sequence < ?",
                 self.tables.revocations
             );
@@ -44,7 +44,6 @@ impl SqlDeliveryStore {
                         Value::from(keys_json.clone()),
                         Value::from(pkgs_json.clone()),
                         Value::from(packs_json.clone()),
-                        Value::from(list.signature.clone()),
                         Value::from(list.updated_at_ms),
                         Value::from(list.app_id.clone()),
                         Value::from(seq_val),
@@ -54,8 +53,8 @@ impl SqlDeliveryStore {
                 .map_err(store_err)?;
             if res.rows_affected() == 0 {
                 let ins = format!(
-                    "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, signature, updated_at_ms) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, updated_at_ms) \
+                     VALUES (?, ?, ?, ?, ?, ?)",
                     self.tables.revocations
                 );
                 if let Err(err) = self
@@ -69,7 +68,6 @@ impl SqlDeliveryStore {
                             Value::from(keys_json),
                             Value::from(pkgs_json),
                             Value::from(packs_json),
-                            Value::from(list.signature),
                             Value::from(list.updated_at_ms),
                         ],
                     ))
@@ -91,11 +89,11 @@ impl SqlDeliveryStore {
         }
 
         let sql = format!(
-            "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, signature, updated_at_ms) \
-             VALUES (?, ?, ?, ?, ?, ?, ?) \
+            "INSERT INTO {} (app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, updated_at_ms) \
+             VALUES (?, ?, ?, ?, ?, ?) \
              ON CONFLICT (app_id) DO UPDATE SET sequence = EXCLUDED.sequence, revoked_keys_json = EXCLUDED.revoked_keys_json, \
              revoked_packages_json = EXCLUDED.revoked_packages_json, revoked_packs_json = EXCLUDED.revoked_packs_json, \
-             signature = EXCLUDED.signature, updated_at_ms = EXCLUDED.updated_at_ms \
+             updated_at_ms = EXCLUDED.updated_at_ms \
              WHERE {}.sequence < EXCLUDED.sequence",
             self.tables.revocations, self.tables.revocations
         );
@@ -110,7 +108,6 @@ impl SqlDeliveryStore {
                     Value::from(keys_json),
                     Value::from(pkgs_json),
                     Value::from(packs_json),
-                    Value::from(list.signature),
                     Value::from(list.updated_at_ms),
                 ],
             ))
@@ -134,7 +131,7 @@ impl SqlDeliveryStore {
     ) -> Result<Option<RevocationList>, DeliveryError> {
         let backend = self.db.get_database_backend();
         let sql = format!(
-            "SELECT app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, signature, updated_at_ms \
+            "SELECT app_id, sequence, revoked_keys_json, revoked_packages_json, revoked_packs_json, updated_at_ms \
              FROM {} WHERE app_id = ?",
             self.tables.revocations
         );
@@ -168,8 +165,7 @@ impl SqlDeliveryStore {
             revoked_packages: serde_json::from_str(&pkgs_raw)
                 .map_err(|err| DeliveryError::Store(err.to_string()))?,
             revoked_packs,
-            signature: row.try_get_by_index(5).map_err(store_err)?,
-            updated_at_ms: row.try_get_by_index(6).map_err(store_err)?,
+            updated_at_ms: row.try_get_by_index(5).map_err(store_err)?,
         }))
     }
 

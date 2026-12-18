@@ -16,9 +16,10 @@ pub use calls::{Calls, WINDOW};
 pub use credentials::{Keychain, SecureCredentialSpi};
 pub use host::{ClientHost, ClientOptions, Source};
 pub use ota::{
-    AssetEntry, AssetManifest, BundleManifest, CasPool, OriginCacheClearer, OriginCachePolicy,
-    OtaConfig, OtaError, OtaManager, OtaState, OtaStatus, PackManifest, PatchAsset, PlatformAsset,
-    RevocationList, RuntimeUpdateProjection, Slot, UpdateOutcome,
+    AppliedRevocations, AssetEntry, AssetManifest, BundleManifest, CasPool, OriginCacheClearer,
+    OriginCachePolicy, OtaConfig, OtaError, OtaManager, OtaState, OtaStatus, PackManifest,
+    PatchAsset, PlatformAsset, RevocationList, RuntimeUpdateProjection, SignedRevocations, Slot,
+    UpdateOutcome,
 };
 pub use page::{PageSessions, PAGE_COOKIE};
 pub use snapshot::{Session, SnapshotPlugin, AUTHORIZATION_GUARD_NOT_REGISTERED};

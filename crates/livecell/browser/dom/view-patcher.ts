@@ -2,7 +2,7 @@ import type { WirePatchFrame, WirePatchOp } from '../protocol'
 import { patchDomTree, type DomPatchOptions } from './dom-tree-patch'
 import { captureUnconfirmedControls, ensureFormDirtyTracking, isControlUnconfirmed, restoreUnconfirmedControls } from './form-dirty'
 import { applyOpInScope, applyWireOpInScope, type KxedViewPatchOp, type PatchApplyHost } from './patch-apply'
-import { checkTemplateId, ensureGlobalImeTracking, isFormControl, isSafeAttrName, isSafeUrl, parseHtmlFragment } from './patch-guards'
+import { checkTemplateId, ensureGlobalImeTracking, isSafeAttrName, isSafeUrl, parseHtmlFragment } from './patch-guards'
 import { createSlotScope, hydrateScope, type BlockAnchor, type SlotScope } from './patch-hydrate'
 import { validateWireOpsInScope } from './patch-validate'
 
@@ -31,7 +31,6 @@ export class KxedViewPatcher {
   private readonly templateHosts = new WeakMap<DocumentFragment, HTMLTemplateElement>()
   readonly refs: Map<number | string, Node> = this.rootScope.refs
   readonly blocks: Map<string, BlockAnchor> = this.rootScope.blocks
-  private readonly composing = new WeakSet<Element>()
   private readonly host: PatchApplyHost
   private _templateId: number | string | null
   private _seq: number
@@ -43,8 +42,6 @@ export class KxedViewPatcher {
   private closed = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private attempt = 0
-  private readonly onCompStart: EventListener
-  private readonly onCompEnd: EventListener
 
   constructor(
     private readonly root: Element,
@@ -73,14 +70,6 @@ export class KxedViewPatcher {
       applyFullSyncWire: (html) => this.applyFullSyncHtml(html, this._seq),
     }
 
-    this.onCompStart = (event) => {
-      if (isFormControl(event.target as Node | null)) this.composing.add(event.target as Element)
-    }
-    this.onCompEnd = (event) => {
-      if (isFormControl(event.target as Node | null)) this.composing.delete(event.target as Element)
-    }
-    this.root.addEventListener('compositionstart', this.onCompStart, true)
-    this.root.addEventListener('compositionend', this.onCompEnd, true)
     this.hydrate()
   }
 
@@ -122,9 +111,10 @@ export class KxedViewPatcher {
     return { refsCount: this.rootScope.refs.size, blocksCount: this.rootScope.blocks.size }
   }
 
+  // IME 组合态由 document 级全局监听记录（isControlUnconfirmed 内部查询）。限制：根节点不在 document 里时收不到 composition 事件，组合中的控件不受保护。
   private isProtected(el: Element, force?: boolean): boolean {
     if (force) return false
-    return this.composing.has(el) || isControlUnconfirmed(el)
+    return isControlUnconfirmed(el)
   }
 
   applyOp(op: KxedViewPatchOp): boolean {
@@ -286,8 +276,6 @@ export class KxedViewPatcher {
 
   destroy() {
     this.disconnect()
-    this.root.removeEventListener('compositionstart', this.onCompStart, true)
-    this.root.removeEventListener('compositionend', this.onCompEnd, true)
     this.refs.clear()
     this.blocks.clear()
   }

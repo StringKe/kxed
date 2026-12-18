@@ -1,0 +1,2 @@
+# Livecell 打包产出的 source map：仅供本地调试，不进 diff 和语言统计。
+crates/livecell/assets/*.js.map -diff linguist-generated=true

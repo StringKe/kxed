@@ -7,16 +7,17 @@ export interface DeliveryManifestPackage {
   releaseKeyId?: string
 }
 
+/** The delivery server serializes runtime platform assets and patches with snake_case fields. */
 export interface DeliveryPatchAsset {
   url: string
   sha256: string
-  sizeBytes: number
+  size_bytes: number
 }
 
 export interface DeliveryPlatformAsset {
   url: string
   sha256?: string
-  sizeBytes?: number
+  size_bytes?: number
   patches?: Record<string, DeliveryPatchAsset>
 }
 
@@ -42,7 +43,6 @@ export interface RevocationList {
   revoked_keys: string[]
   revoked_packages: string[]
   revoked_packs?: string[]
-  signature?: string
   updated_at_ms: number
 }
 
@@ -136,7 +136,8 @@ export interface KxedUpdaterPlugin {
   applyStaged(options?: { clearHttpCache?: boolean }): Promise<{ applied: boolean; activeSlot: SlotName; build: number }>
   notifyReady(): Promise<{ confirmed: boolean; activeSlot: SlotName; build: number }>
   cleanupLru(options: { maxBytes: number }): Promise<LruCleanupResult>
-  installPack(options: { pack: PackManifest; bundleBytesBase64?: string }): Promise<{ installed: boolean; packId: string; reusedCasFiles: number }>
+  /** The native side fetches `pack.json` and `pack.json.sig` itself, so the manifest it trusts never comes from JS. */
+  installPack(options: { packId: string }): Promise<{ installed: boolean; packId: string; reusedCasFiles: number }>
   getState(): Promise<UpdaterStateSnapshot>
   openRuntimeUpdate(options: { platformAsset: DeliveryPlatformAsset; expectedRuntimeVersion?: string }): Promise<{ action: 'store_opened' | 'apk_installer_launched' }>
   addListener(

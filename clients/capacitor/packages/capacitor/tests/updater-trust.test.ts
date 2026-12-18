@@ -21,6 +21,7 @@ function setup(kp: TestKeypair, remote: Partial<UpdaterRemoteFetcher>, entries: 
   const release = signedRelease(kp, 2, entries)
   const unpackBundle = vi.fn(fakeUnpackBundle)
   const updater = new OtaUpdaterStateMachine({
+    appId: 'dev.kxed.app',
     platform: 'android',
     runtimeVersion: '1.0.0',
     publicKeyBase64: kp.publicKeyBase64,
@@ -111,6 +112,24 @@ describe('OtaUpdaterStateMachine trust boundary', () => {
     served = 'missing'
     expect(await updater.checkForUpdate()).toEqual({ status: 'rejected', reason: 'revocation_list_missing' })
     expect((await updater.getSnapshot()).stagedSlot).toBeUndefined()
+  })
+
+  it('rejects a list signed by the same key for another app without moving the sequence', async () => {
+    const kp = createEd25519Keypair()
+    let foreign = true
+    const { updater } = setup(kp, {
+      fetchRevocations: async () =>
+        foreign
+          ? signedRevocations(kp, { app_id: 'other.app', sequence: Number.MAX_SAFE_INTEGER })
+          : signedRevocations(kp, { sequence: 2 }),
+    })
+
+    expect(await updater.checkForUpdate()).toEqual({ status: 'rejected', reason: 'revocation_app_mismatch' })
+    expect((await updater.getSnapshot()).revocationSequence).toBe(0)
+
+    foreign = false
+    expect((await updater.checkForUpdate()).status).toBe('staged')
+    expect((await updater.getSnapshot()).revocationSequence).toBe(2)
   })
 
   it('accepts a missing revocation list before any list was published', async () => {

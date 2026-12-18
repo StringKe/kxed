@@ -3,7 +3,7 @@
 import { isRpcError, RpcError } from './errors'
 import type { ErrorBody } from './errors'
 import { DISCONNECTED, isReconnectable, WS_CONNECT_TIMEOUT } from './shared'
-import type { Frame, Reconnect, Transport, WsUnsequencedStreamPolicy } from './shared'
+import type { Frame, ProcedureKind, Reconnect, Transport, WsUnsequencedStreamPolicy } from './shared'
 
 export const DISPOSED = 'rpc_disposed'
 export const WS_FIRST_FRAME_TIMEOUT = 'rpc_ws_first_frame_timeout'
@@ -72,6 +72,8 @@ export const Inbox = class implements AsyncIterator<Frame> {
   ended = false
   readonly onEnd?: () => void
   readonly onFrame?: (frame: Frame) => void
+  /** 服务端 `open` 帧告知的调用类型；不进帧队列，首帧超时与首条数据预算不因它停表。 */
+  onKind?: (kind: ProcedureKind) => void
 
   constructor(onEnd?: () => void, onFrame?: (frame: Frame) => void) {
     this.onEnd = onEnd

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
 import { KxedHooks } from '../extensions/hooks.ts'
-import { abortConditionalPasskey, applyPasskeySupport, encodeBase64Url, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, loginPasskey, passkeyPlugin, registerPasskey, startConditionalPasskey } from '../extensions/passkey.ts'
-import { bytesFrom, createPasskeyEnv, FakeElement } from './passkey-harness.mjs'
+import { abortConditionalPasskey, applyPasskeySupport, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, loginPasskey, passkeyPlugin, registerPasskey, startConditionalPasskey } from '../extensions/passkey.ts'
+import { b64url, createPasskeyEnv, fakeCredential, FakeElement } from './passkey-harness.mjs'
 
 afterEach(() => {
   abortConditionalPasskey()
@@ -29,7 +29,7 @@ test('conditional UI starts with mediation: conditional and aborts cleanly when 
         return {
           ok: true,
           status: 200,
-          text: async () => JSON.stringify({ publicKey: { challenge: encodeBase64Url(bytesFrom([5, 6, 7])) } }),
+          text: async () => JSON.stringify({ publicKey: { challenge: b64url([5, 6, 7]) } }),
         }
       }
       return {
@@ -43,18 +43,7 @@ test('conditional UI starts with mediation: conditional and aborts cleanly when 
   env.credentials.get.mockImplementationOnce(async (opts) => {
     assert.equal(opts.mediation, 'conditional')
     assert.ok(opts.signal instanceof AbortSignal)
-    return {
-      id: 'cred-cond',
-      rawId: bytesFrom([8, 9]),
-      type: 'public-key',
-      response: {
-        authenticatorData: bytesFrom([1]),
-        clientDataJSON: bytesFrom([2]),
-        signature: bytesFrom([3]),
-        userHandle: bytesFrom([4]),
-      },
-      getClientExtensionResults: () => ({}),
-    }
+    return fakeCredential('cred-cond')
   })
 
   assert.equal(await isConditionalMediationAvailable(), true)
@@ -99,7 +88,7 @@ test('user cancellation (AbortError / NotAllowedError) silently restores button 
     fetchImpl: async () => ({
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ publicKey: { challenge: encodeBase64Url(bytesFrom([1, 2])) } }),
+      text: async () => JSON.stringify({ publicKey: { challenge: b64url([1, 2]) } }),
     }),
   })
 
@@ -206,8 +195,8 @@ test('passkey errors localize InvalidStateError, network failure, and non-JSON 5
       text: async () =>
         JSON.stringify({
           publicKey: {
-            challenge: encodeBase64Url(bytesFrom([1, 2])),
-            user: { id: encodeBase64Url(bytesFrom([3, 4])), name: 'alice', displayName: 'Alice' },
+            challenge: b64url([1, 2]),
+            user: { id: b64url([3, 4]), name: 'alice', displayName: 'Alice' },
           },
         }),
     }),

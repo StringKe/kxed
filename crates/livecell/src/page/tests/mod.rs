@@ -11,6 +11,7 @@ fn mounted() -> MountedPage {
         csrf: "csrf".to_string(),
         session: "session".to_string(),
         guard: Some("admin".to_string()),
+        viewer_scope: None,
         revision: 3,
         html: "<div>body</div>".to_string(),
         topics: Vec::new(),
@@ -111,7 +112,7 @@ fn the_page_root_carries_the_mounted_notice_copy() {
         assert!(root.contains(&format!("{attribute}=\"{text}\"")), "{root}");
         written += 1;
     }
-    assert_eq!(written, 19, "{root}");
+    assert_eq!(written, 21, "{root}");
     assert!(
         root.contains("data-livecell-leave-stay=\"留在此页\""),
         "{root}"

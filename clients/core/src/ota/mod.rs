@@ -13,8 +13,9 @@ pub use crypto::{
     compare_semver, normalize_rel_path, sha256_hex, verify_ed25519_signature, OtaError,
 };
 pub use manifest::{
-    AssetEntry, AssetManifest, BundleManifest, BundlePackage, PackManifest, PatchAsset,
-    PlatformAsset, RevocationList, RuntimeUpdateProjection, TauriPlatformProjection,
+    AppliedRevocations, AssetEntry, AssetManifest, BundleManifest, BundlePackage, PackManifest,
+    PatchAsset, PlatformAsset, RevocationList, RuntimeUpdateProjection, SignedRevocations,
+    TauriPlatformProjection,
 };
 pub use types::{
     BundleFetcher, OriginCacheClearer, OriginCachePolicy, OtaConfig, OtaState, OtaStatus,

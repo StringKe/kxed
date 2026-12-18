@@ -197,7 +197,6 @@ async fn nsh_facade_shares_delivery_handle_and_serves_nsh_prefix() {
         sequence: 1,
         revoked_keys: vec!["nsh-key-7".to_owned()],
         revoked_packages: Vec::new(),
-        signature: None,
         updated_at_ms: 1_770_000_000_000,
     })
     .await

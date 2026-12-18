@@ -5,7 +5,7 @@
 | 目标 | 做法 |
 | --- | --- |
 | 发布 `.nshpkg` | 指定 `min_runtime`，每次递增 `build`。清单含包的 SHA-256 摘要，另附 Ed25519 签名 |
-| 吊销包或签名密钥 | 递增吊销清单的 `sequence`。更新清单会排除已吊销的包和密钥签发的包 |
+| 吊销包或签名密钥 | 递增吊销清单的 `sequence`。更新清单会排除已吊销的包和密钥签发的包，`package.releaseKeyId` 标明签发密钥。`revocations.json.sig` 对响应体字节签名，客户端校验见[交付手册](DELIVERY.md#客户端如何校验吊销表) |
 | 更新原生应用 | 按 `macos-aarch64`、`windows-x86_64`、`linux-x86_64`、`ios` 或 `android` 配置归档、商店链接或 zstd 差分补丁 |
 | 复用共享控制面 | 应用同时注册 `DeliveryPlugin` 时调用 `NshPlugin::new().with_shared_delivery()` 共享同一个 `DeliveryHandle` 与发版吊销表 |
 | 生成 TSX 客户端 | 用 [TypeScript 生成器](RPC-TS.md#多端目标与本地描述合并) 的 `--target nsh` 选项。需要响应式查询时加 `--nsh-signals` |

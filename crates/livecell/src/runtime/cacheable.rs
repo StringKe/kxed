@@ -76,6 +76,8 @@ impl LivecellRuntime {
             csrf: DETACHED_PAGE.to_string(),
             session: String::new(),
             guard: guard.map(str::to_string),
+            // 可缓存首屏会被不同读者共用，不能带某个人的标识。
+            viewer_scope: None,
             revision: 0,
             html: rendered.html,
             topics: Vec::new(),

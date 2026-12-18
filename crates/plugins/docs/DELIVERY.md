@@ -74,7 +74,7 @@ async fn main() -> kxed::Result<()> {
 
 持久化时同时开启 `delivery-sql` 与[数据库驱动](SEAORM.md)，注册 `SeaOrmPlugin` 后让交付插件使用 `with_sql_store()`。`SqlDeliveryStore` 使用雪花主键。默认表为 `kxed_delivery_bundles`、`kxed_delivery_runtimes`、`kxed_delivery_packs`、`kxed_delivery_revocations` 和 `kxed_delivery_blobs`。
 
-用 `DeliveryTables::with_prefix(...)` 统一调整表名前缀，或用 `DeliveryTables::nsh_compat()` 复用已有的 Native Shell 表。更换表名不会迁移原数据，切换前要核对现有发布和吊销记录。
+用 `DeliveryTables::with_prefix(...)` 统一调整表名前缀，或用 `DeliveryTables::nsh_compat()` 复用已有的 Native Shell 表。更换表名不会迁移原数据，切换前要核对现有发布和吊销记录。`RevocationList` 和 `NshRevocationList` 没有 `signature` 字段，吊销表的建表语句不再含 `signature` 列，已有数据库里残留的列会被忽略。
 
 ## 公开 HTTP 端点（默认前缀 `/_delivery`）
 
@@ -90,3 +90,15 @@ async fn main() -> kxed::Result<()> {
 | `{prefix}/updates/{app_id}/{channel}/packs/{pack_id}/pack.json.sig` | 分包清单的 Ed25519 分离签名（支持 `latest.json.sig` 别名，`no-cache`） |
 | `{prefix}/updates/{app_id}/{channel}/packs/{pack_id}/assets/{file_name}` | 分包资产下载，附 `X-Content-SHA256`、`ETag` 与不可变长缓存头 |
 | `{prefix}/revocations/{app_id}/revocations.json` | 最新签名吊销清单（`no-cache` + `ETag`）；同目录 `revocations.json.sig` 提供分离签名 |
+
+主清单 `latest.json` 的 `package` 带 `releaseKeyId`，值取自发布时的 `release_key_id`。客户端据此对照吊销表的 `revoked_keys`，判断签发密钥是否已被吊销。
+
+## 客户端如何校验吊销表
+
+`revocations.json.sig` 一律由服务端签名密钥对 `revocations.json` 实际返回的字节签名。未配置签名密钥时返回 404。客户端按下面的顺序处理。
+
+1. 对响应体的原始字节验分离签名，不要先解析再重新序列化。签名不符时拒绝更新。
+2. `app_id` 与本应用不符，或 `sequence` 低于已记录的序号，也拒绝更新，且不改动已记录的序号。
+3. 验签通过过一次之后，吊销表再缺失（404）就拒绝更新，防止剥离吊销表让已吊销的包复活。服务端从未发布过吊销表时，客户端没有验过签，更新照常进行。
+
+各端的实现见 [Native 核心](../../../clients/core/README.md)和 [Capacitor](../../../clients/capacitor/README.md#更新和子页面)。

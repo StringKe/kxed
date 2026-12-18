@@ -226,9 +226,9 @@ async fn revocation_file(
         .ok_or_else(AppErr::not_found)?;
     let body = serde_json::to_vec(&list).map_err(|err| AppErr::internal(err.to_string()))?;
     if file == "revocations.json.sig" {
-        let sig = list
-            .signature
-            .or_else(|| handle.sign_payload_base64(&body))
+        // 客户端对 revocations.json 响应体原始字节验签，签名必须覆盖与之逐字节相同的序列化结果。
+        let sig = handle
+            .sign_payload_base64(&body)
             .ok_or_else(AppErr::not_found)?;
         return sig_response(sig);
     }

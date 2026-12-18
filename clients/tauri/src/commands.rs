@@ -112,7 +112,7 @@ pub fn kxed_ota_status<R: Runtime>(
         "status": ota.status(),
         "activeSlot": state.active_slot,
         "pendingSlot": state.pending_slot,
-        "lastRevocationSeq": state.last_revocation_seq,
+        "lastRevocationSeq": state.verified_revocation_seq,
     }))
 }
 

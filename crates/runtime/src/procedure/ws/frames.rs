@@ -1,6 +1,6 @@
-//! `/_rpc/ws` 的线格式：上行是 `call`、`cancel` 与 `auth`，下行沿用 procedure 的 `item`、`error`、`done` 帧并带上 `corr`。
+//! `/_rpc/ws` 的线格式：上行是 `call`、`cancel` 与 `auth`，下行沿用 procedure 的 `item`、`error`、`done` 帧并带上 `corr`；调用帧带 `ack_open` 时，流开始推送前另发一帧 `open`。
 
-use crate::procedure::Frame;
+use crate::procedure::{Frame, ProcedureKind};
 use kxed_core::AppErr;
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -40,6 +40,9 @@ pub enum ClientFrame {
         /// `delivery = reliable` 的订阅重连时，客户端持有的主题代际标识（可选）。
         #[serde(default)]
         resume_epoch: Option<String>,
+        /// 请服务端在流开始推送前回一帧 `open`：只有认识它的客户端才请求，不认识新帧的客户端不受影响。
+        #[serde(default)]
+        ack_open: bool,
     },
     Cancel {
         corr: u64,
@@ -70,6 +73,11 @@ pub fn encode_value(corr: u64, frame: &Frame) -> Value {
 /// 下行一帧：`corr` 让客户端把元素、错误与结束帧对回发出的调用；可靠订阅的 `seq` 与 `payload` 并列。
 pub fn encode(corr: u64, frame: &Frame) -> String {
     encode_value(corr, frame).to_string()
+}
+
+/// 流已通过准入、开始推送前的回执：与 SSE 的 `X-Kxed-Kind` 同一个信息，没有过程描述的客户端据它决定断线后能否重调。
+pub fn encode_open(corr: u64, kind: ProcedureKind) -> String {
+    serde_json::json!({ "corr": corr, "kind": "open", "procedure_kind": kind.as_str() }).to_string()
 }
 
 /// 帧解不出或协程超限时的回执：没有可对应的调用，`corr` 取客户端给出的值，给不出时用 0。
