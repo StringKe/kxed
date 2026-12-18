@@ -1,14 +1,12 @@
+use super::super::credentials::{hash_str, CredentialPool};
 use super::{WebPushConfig, WebPushError};
 use kxed_core::{AppCtx, ExposeSecret};
 use ring::digest::{Context, SHA256};
 use ring::signature::EcdsaKeyPair;
-use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::Duration;
-
-const MAX_CREDENTIAL_CACHE_ENTRIES: usize = 1_024;
 
 pub type WebPushCredentialFuture<'a> =
     Pin<Box<dyn Future<Output = Result<WebPushConfig, WebPushError>> + Send + 'a>>;
@@ -29,12 +27,10 @@ pub(super) struct ResolvedWebPushCredentials {
     pub(super) allow_insecure_http: bool,
     pub(super) key_pair: EcdsaKeyPair,
     pub(super) public_key_b64: String,
-    fingerprint: [u8; 32],
 }
 
 impl ResolvedWebPushCredentials {
     pub(super) fn from_config(config: WebPushConfig) -> Result<Self, WebPushError> {
-        let fingerprint = fingerprint_config(&config);
         let parsed = config.build_vapid_key()?;
         Ok(Self {
             subject: config.subject,
@@ -43,62 +39,14 @@ impl ResolvedWebPushCredentials {
             allow_insecure_http: config.allow_insecure_http,
             key_pair: parsed.key_pair,
             public_key_b64: parsed.public_key_b64,
-            fingerprint,
         })
     }
 }
 
-pub(super) struct WebPushCredentialPool {
-    default: Option<Arc<ResolvedWebPushCredentials>>,
-    resolver: Option<Arc<dyn WebPushCredentialResolver>>,
-    cache: RwLock<HashMap<String, Arc<ResolvedWebPushCredentials>>>,
-}
+pub(super) type WebPushCredentialPool =
+    CredentialPool<ResolvedWebPushCredentials, dyn WebPushCredentialResolver>;
 
 impl WebPushCredentialPool {
-    pub(super) fn from_static(credentials: ResolvedWebPushCredentials) -> Self {
-        Self {
-            default: Some(Arc::new(credentials)),
-            resolver: None,
-            cache: RwLock::new(HashMap::new()),
-        }
-    }
-
-    pub(super) fn from_resolver(resolver: Arc<dyn WebPushCredentialResolver>) -> Self {
-        Self {
-            default: None,
-            resolver: Some(resolver),
-            cache: RwLock::new(HashMap::new()),
-        }
-    }
-
-    pub(super) fn with_resolver(&self, resolver: Arc<dyn WebPushCredentialResolver>) -> Self {
-        Self {
-            default: self.default.clone(),
-            resolver: Some(resolver),
-            cache: RwLock::new(HashMap::new()),
-        }
-    }
-
-    pub(super) fn default_credentials(&self) -> Option<&Arc<ResolvedWebPushCredentials>> {
-        self.default.as_ref()
-    }
-
-    pub(super) fn has_resolver(&self) -> bool {
-        self.resolver.is_some()
-    }
-
-    pub(super) fn invalidate(&self, credential_key: &str) {
-        if let Ok(mut guard) = self.cache.write() {
-            guard.remove(credential_key);
-        }
-    }
-
-    pub(super) fn clear_cache(&self) {
-        if let Ok(mut guard) = self.cache.write() {
-            guard.clear();
-        }
-    }
-
     pub(super) async fn resolve(
         &self,
         ctx: &AppCtx,
@@ -106,7 +54,7 @@ impl WebPushCredentialPool {
     ) -> Result<Arc<ResolvedWebPushCredentials>, WebPushError> {
         let normalized = normalize_credential_key(credential_key)?;
         if normalized.is_none() {
-            if let Some(default) = &self.default {
+            if let Some(default) = self.default_credentials() {
                 return Ok(default.clone());
             }
         }
@@ -118,30 +66,9 @@ impl WebPushCredentialPool {
         };
 
         let config = resolver.resolve(ctx, normalized).await?;
-        let fingerprint = fingerprint_config(&config);
-        let cache_key = normalized.unwrap_or_default();
-
-        if let Ok(guard) = self.cache.read() {
-            if let Some(existing) = guard.get(cache_key) {
-                if existing.fingerprint == fingerprint {
-                    return Ok(existing.clone());
-                }
-            }
-        }
-
-        let built = Arc::new(ResolvedWebPushCredentials::from_config(config)?);
-        if let Ok(mut guard) = self.cache.write() {
-            if let Some(existing) = guard.get(cache_key) {
-                if existing.fingerprint == fingerprint {
-                    return Ok(existing.clone());
-                }
-            }
-            if guard.len() >= MAX_CREDENTIAL_CACHE_ENTRIES && !guard.contains_key(cache_key) {
-                guard.clear();
-            }
-            guard.insert(cache_key.to_owned(), built.clone());
-        }
-        Ok(built)
+        self.cached(normalized, fingerprint_config(&config), || {
+            ResolvedWebPushCredentials::from_config(config)
+        })
     }
 }
 
@@ -169,9 +96,4 @@ fn fingerprint_config(config: &WebPushConfig) -> [u8; 32] {
     let mut out = [0u8; 32];
     out.copy_from_slice(digest.as_ref());
     out
-}
-
-fn hash_str(hasher: &mut Context, value: &str) {
-    hasher.update(&(value.len() as u64).to_le_bytes());
-    hasher.update(value.as_bytes());
 }

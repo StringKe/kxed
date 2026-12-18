@@ -344,3 +344,24 @@ async fn fcm_invalid_token_with_delivery_receives_recipient_and_notification_id(
     assert_eq!(items[0].1, "notif-55");
     assert_eq!(items[0].2, to);
 }
+
+#[tokio::test]
+async fn invalidation_uses_the_same_key_as_resolution() {
+    let ctx = AppCtx::new(AppState::default());
+    let configs = ["one", "two"].map(|key| (key.to_owned(), fcm_config()));
+    let channel = FcmChannel::from_resolver(MapFcmResolver {
+        configs: Arc::new(Mutex::new(HashMap::from(configs))),
+        calls: Arc::new(AtomicUsize::new(0)),
+    });
+    let resolve = |key| channel.credentials.resolve(&ctx, Some(key));
+    let other = resolve("two").await.unwrap();
+    for key in ["one", " one ", "\tone\n", "\u{3000}one"] {
+        let cached = resolve(key).await.unwrap();
+        assert!(Arc::ptr_eq(&cached, &resolve("one").await.unwrap()));
+        channel.invalidate_credential(key);
+        assert!(!Arc::ptr_eq(&cached, &resolve("one").await.unwrap()));
+        assert!(Arc::ptr_eq(&other, &resolve("two").await.unwrap()));
+    }
+    channel.clear_credential_cache();
+    assert!(!Arc::ptr_eq(&other, &resolve("two").await.unwrap()));
+}

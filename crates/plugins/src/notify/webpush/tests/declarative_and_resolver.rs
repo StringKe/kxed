@@ -390,3 +390,25 @@ async fn webpush_invalid_subscription_with_delivery_receives_recipient_and_notif
     assert_eq!(items[0].1, "notif-77");
     assert_eq!(items[0].2, to);
 }
+
+#[tokio::test]
+async fn invalidation_uses_the_same_key_as_resolution() {
+    let ctx = AppCtx::new(AppState::default());
+    let configs =
+        ["one", "two"].map(|key| (key.to_owned(), generate_config("mailto:pool@example.com")));
+    let channel = WebPushChannel::from_resolver(MapResolver {
+        configs: Arc::new(Mutex::new(HashMap::from(configs))),
+        calls: Arc::new(AtomicUsize::new(0)),
+    });
+    let resolve = |key| channel.credentials.resolve(&ctx, Some(key));
+    let other = resolve("two").await.unwrap();
+    for key in ["one", " one ", "\tone\n", "\u{3000}one"] {
+        let cached = resolve(key).await.unwrap();
+        assert!(Arc::ptr_eq(&cached, &resolve("one").await.unwrap()));
+        channel.invalidate_credential(key);
+        assert!(!Arc::ptr_eq(&cached, &resolve("one").await.unwrap()));
+        assert!(Arc::ptr_eq(&other, &resolve("two").await.unwrap()));
+    }
+    channel.clear_credential_cache();
+    assert!(!Arc::ptr_eq(&other, &resolve("two").await.unwrap()));
+}

@@ -1600,6 +1600,8 @@
 
 #### 平台构建和依赖
 
+- **FCM 和 Web Push 按同一个键解析和清除凭据缓存**。键的首尾有空白时，`invalidate_credential` 也能清掉对应条目，其他租户的缓存保持不变。
+
 - **NSH 只启用 SQL 时也能编译**。`kxed-plugins` 仅启用 `nsh-sql` 且不指定数据库驱动时，SeaORM 和迁移模块现在使用一致的 SQL 类型。选择具体数据库的方式不变。
 
 - **批量写入可以独立编译**。`batch-ingest` 已启用本地积压文件需要的 `tokio/fs`，应用无需再补 Tokio 特性。见[批量写入](crates/plugins/docs/BATCH-INGEST.md)。

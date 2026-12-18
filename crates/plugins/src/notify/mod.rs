@@ -35,6 +35,8 @@ pub(crate) mod channel;
 mod channels;
 mod commands;
 mod config;
+#[cfg(any(feature = "notify-fcm", feature = "notify-webpush"))]
+mod credentials;
 mod ctx;
 mod error;
 #[cfg(feature = "notify-fcm")]

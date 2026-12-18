@@ -238,7 +238,7 @@ fn notify_plugin() -> NotifyPlugin {
 
 失效目标返回 `ChannelOutcome::Dropped`。应用在回调中移除对应订阅或设备令牌，否则后续消息仍会选中同一目标。
 
-多租户可以实现 `WebPushCredentialResolver` 或 `FcmCredentialResolver`。只用动态凭据时调用 `from_resolver`。已有默认配置时用 `with_credential_resolver` 增加按消息选用凭据的能力，未带 `credential_key` 的消息继续用默认配置。轮换密钥后调用 `invalidate_credential` 清掉对应缓存，或调用 `clear_credential_cache` 全部清除。参见 [FCM 目标与凭据测试](../src/notify/fcm/tests/targets_and_resolver.rs)。
+多租户可以实现 `WebPushCredentialResolver` 或 `FcmCredentialResolver`。只用动态凭据时调用 `from_resolver`。已有默认配置时用 `with_credential_resolver` 增加按消息选用凭据的能力，未带 `credential_key` 的消息继续用默认配置。解析和清除缓存时，通道都会去掉 `credential_key` 首尾的空白。显式传入的键不能全是空白。轮换密钥后调用 `invalidate_credential` 清掉对应缓存，或调用 `clear_credential_cache` 全部清除。参见 [FCM 目标与凭据测试](../src/notify/fcm/tests/targets_and_resolver.rs)。
 
 ### 短信选路、回执与重复发送
 
