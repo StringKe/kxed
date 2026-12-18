@@ -1,3 +1,5 @@
+mod pages;
+
 use super::*;
 use crate::fly::resource::{
     ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage, ResourceAccess,
@@ -187,6 +189,7 @@ struct ApiKeyRecord {
 struct ApiKeysResource {
     records: Arc<Mutex<Vec<ApiKeyRecord>>>,
     secrets: SecretRevealStore,
+    submitted: Option<Arc<tokio::sync::Barrier>>,
 }
 
 impl ApiKeysResource {
@@ -197,6 +200,7 @@ impl ApiKeysResource {
                 name: "Primary".to_owned(),
             }])),
             secrets: SecretRevealStore::new(),
+            submitted: None,
         }
     }
 }
@@ -261,14 +265,20 @@ impl ResourceContract for ApiKeysResource {
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
-        let mut records = self.records.lock().unwrap();
-        let id = records.len() as u64 + 1;
-        let name = data["name"].as_str().unwrap_or("unnamed").to_owned();
-        records.push(ApiKeyRecord { id, name });
+        let id = {
+            let mut records = self.records.lock().unwrap();
+            let id = records.len() as u64 + 1;
+            let name = data["name"].as_str().unwrap_or("unnamed").to_owned();
+            records.push(ApiKeyRecord { id, name });
+            id
+        };
         self.secrets.put(
             viewer,
             OneTimeSecret::new(format!("kx_created_secret_{id}")).label("API Key"),
         );
+        if let Some(barrier) = &self.submitted {
+            barrier.wait().await;
+        }
         Ok(id)
     }
 
@@ -299,6 +309,9 @@ impl ResourceContract for ApiKeysResource {
                     viewer,
                     OneTimeSecret::new(format!("kx_rotated_secret_{id}")).label("HMAC Secret"),
                 );
+                if let Some(barrier) = &self.submitted {
+                    barrier.wait().await;
+                }
             }
         }
         Ok(())
@@ -326,127 +339,4 @@ fn runtime_for(keys: &ApiKeysResource, after_create: AfterCreate) -> LivecellRun
         .page("/keys/{id}/edit", move || EditPage::make(edit.clone()))
         .expect("edit route");
     runtime
-}
-
-#[tokio::test]
-async fn create_page_secret_reveals_once_on_list_and_hides_from_other_sessions_and_reload() {
-    let keys = ApiKeysResource::new();
-    let runtime = runtime_for(&keys, AfterCreate::Index);
-    let alice = operator("alice", "sess-alice-1");
-    let alice_other_session = operator("alice", "sess-alice-2");
-    let readonly_viewer = Viewer::authenticated("readonly")
-        .with_guard("admin")
-        .with_tenant("acme")
-        .with_auth_session("sess-ro");
-
-    let mut create_page = runtime
-        .test("/keys/create", alice.clone())
-        .await
-        .expect("mount create");
-    create_page
-        .set("field:name", "Webhook")
-        .submit(ACTION_SAVE)
-        .await
-        .expect("save key");
-
-    // LiveTest 自动跟随 CreatePage -> ListPage 导航，原始操作者首次看到一次性密文与复制按钮。
-    create_page
-        .assert_see("kxed-secret-reveal")
-        .assert_see("kx_created_secret_2")
-        .assert_see("data-livecell-copy=\"kx_created_secret_2\"");
-
-    // 点击关闭动作后立即清除页面中的密文。
-    create_page
-        .call(ACTION_DISMISS_SECRET, [])
-        .await
-        .expect("dismiss secret");
-    create_page.assert_dont_see("kx_created_secret_2");
-
-    // 同一操作者刷新页面（重新 mount），不再返回明文。
-    let reloaded = runtime
-        .test("/keys", alice.clone())
-        .await
-        .expect("reload alice list");
-    reloaded.assert_dont_see("kx_created_secret_2");
-
-    // 签发尚未读取时，另一会话与只读 viewer 打开列表页绝对看不到明文，且不破坏原操作者待回显条目。
-    keys.secrets.put(
-        &alice,
-        OneTimeSecret::new("kx_pending_secret_3").label("API Key"),
-    );
-    let other_list = runtime
-        .test("/keys", alice_other_session)
-        .await
-        .expect("mount other session");
-    other_list.assert_dont_see("kx_pending_secret_3");
-
-    let ro_list = runtime
-        .test("/keys", readonly_viewer)
-        .await
-        .expect("mount readonly");
-    ro_list.assert_dont_see("kx_pending_secret_3");
-
-    let alice_list = runtime
-        .test("/keys", alice)
-        .await
-        .expect("mount alice list");
-    alice_list
-        .assert_see("kxed-secret-reveal")
-        .assert_see("kx_pending_secret_3");
-}
-
-#[tokio::test]
-async fn custom_action_secret_reveals_on_view_page_and_never_leaks_to_edit_schema_state() {
-    let keys = ApiKeysResource::new();
-    let runtime = runtime_for(&keys, AfterCreate::Edit);
-    let alice = operator("alice", "sess-alice-view");
-
-    // 1. ViewPage 上执行自定义 Action 后立即回显新密钥，刷新后消失。
-    let mut view_page = runtime
-        .test("/keys/1", alice.clone())
-        .await
-        .expect("mount view");
-    view_page.assert_dont_see("kx_rotated_secret_1");
-
-    let rotate_method = ApiKeysResource::actions()[0].method();
-    view_page
-        .call(&rotate_method, [json!("1")])
-        .await
-        .expect("rotate action");
-    view_page
-        .assert_see("kxed-secret-reveal")
-        .assert_see("kx_rotated_secret_1")
-        .assert_see("data-livecell-copy=\"kx_rotated_secret_1\"");
-
-    let reloaded_view = runtime
-        .test("/keys/1", alice.clone())
-        .await
-        .expect("reload view");
-    reloaded_view.assert_dont_see("kx_rotated_secret_1");
-
-    // 2. CreatePage 跳转 EditPage 时，EditPage 首次展示一次性密文，刷新后不再显示，且绝不进入表单字段值。
-    let mut create_page = runtime
-        .test("/keys/create", alice.clone())
-        .await
-        .expect("mount create");
-    create_page
-        .set("field:name", "Signing")
-        .submit(ACTION_SAVE)
-        .await
-        .expect("create key");
-
-    create_page
-        .assert_see("kxed-secret-reveal")
-        .assert_see("kx_created_secret_2")
-        .assert_see("data-livecell-copy=\"kx_created_secret_2\"");
-    assert!(
-        !create_page.html().contains("value=\"kx_created_secret_2\""),
-        "secret must not be bound into form field values"
-    );
-
-    let reloaded_edit = runtime
-        .test("/keys/2/edit", alice)
-        .await
-        .expect("reload edit");
-    reloaded_edit.assert_dont_see("kx_created_secret_2");
 }

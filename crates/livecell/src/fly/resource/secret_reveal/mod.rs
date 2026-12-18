@@ -31,6 +31,7 @@ struct SecretViewerKey {
     guard: Option<Arc<str>>,
     subject: Arc<str>,
     session: ViewerSession,
+    result: Option<Arc<str>>,
     tenant: Option<Arc<str>>,
     impersonator: Option<Arc<str>>,
 }
@@ -42,6 +43,7 @@ impl SecretViewerKey {
             guard: viewer.guard().map(Arc::from),
             subject: Arc::from(subject),
             session: viewer.reveal_session()?,
+            result: viewer.pending_result(),
             tenant: viewer.tenant().map(Arc::from),
             impersonator: viewer.impersonator().map(Arc::from),
         })
@@ -201,12 +203,12 @@ impl SecretRevealStore {
         SecretViewerKey::from_viewer(viewer).is_some()
     }
 
-    /// 按当前登录存入一次性密文。缺少主体、会话或密文时返回 `false`。
+    /// 按当前登录和当前命令存入一次性密文。未登录、缺少密文或无法分配结果编号时返回 `false`。
     pub fn put(&self, viewer: &Viewer, secret: OneTimeSecret) -> bool {
         self.put_at(viewer, secret, Instant::now())
     }
 
-    /// 原子取出并销毁当前操作者会话的一次性密文；过期、二次读取或会话不匹配均返回 `None`。
+    /// 原子取出并销毁本次操作的一次性密文。已过期、已读取或登录与操作不匹配时返回 `None`。
     pub fn take(&self, viewer: &Viewer) -> Option<OneTimeSecret> {
         self.take_at(viewer, Instant::now())
     }
@@ -229,7 +231,7 @@ impl SecretRevealStore {
     }
 
     pub(crate) fn put_at(&self, viewer: &Viewer, secret: OneTimeSecret, now: Instant) -> bool {
-        if secret.expose().is_empty() {
+        if secret.expose().is_empty() || !viewer.prepare_result() {
             return false;
         }
         let Some(key) = SecretViewerKey::from_viewer(viewer) else {

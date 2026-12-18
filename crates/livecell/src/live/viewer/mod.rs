@@ -22,6 +22,9 @@ pub struct Viewer {
     request_scheme: Option<Arc<str>>,
     /// 构造本 `Viewer` 的请求编号，不参与比对；错误结果页据此给出可在日志里追查的编号。
     request_id: Option<Arc<str>>,
+    /// 当前命令与后续页面共享的一次性结果编号。只在命令产生待展示结果时赋值，不参与身份比对。
+    #[cfg(feature = "fly")]
+    result: Option<Arc<std::sync::OnceLock<Arc<str>>>>,
     /// 当前会话的表单 CSRF 令牌（不参与比对、不进 Debug），供顶栏一键退出等原生 POST 表单使用。
     csrf_token: Option<Arc<str>>,
     /// 强类型主体标识（显式注入优先，缺省由 `(guard, subject)` 派生）。
@@ -239,6 +242,10 @@ impl Viewer {
         self.request_host = self.request_host.or_else(|| page.request_host.clone());
         self.request_scheme = self.request_scheme.or_else(|| page.request_scheme.clone());
         self.csrf_token = self.csrf_token.or_else(|| page.csrf_token.clone());
+        #[cfg(feature = "fly")]
+        {
+            self.result = Some(Arc::default());
+        }
         self
     }
 
@@ -325,6 +332,8 @@ impl Viewer {
 mod authz;
 mod debug;
 mod profile;
+#[cfg(feature = "fly")]
+mod result;
 mod session;
 #[cfg(test)]
 mod tests;

@@ -156,6 +156,8 @@ impl LivecellRuntime {
                 let old_page = message.page.clone();
                 let session = state.session.clone();
                 let page_viewer = state.viewer.clone();
+                #[cfg(feature = "fly")]
+                let page_viewer = page_viewer.with_result_from(viewer);
                 match self
                     .mount_navigation(
                         &navigation.url,
@@ -167,9 +169,12 @@ impl LivecellRuntime {
                     )
                     .await
                 {
-                    Ok(None) => effects.push(Effect::Redirect {
-                        url: navigation.url.clone(),
-                    }),
+                    Ok(None) => {
+                        let url = navigation.url.clone();
+                        #[cfg(feature = "fly")]
+                        let url = viewer.result_redirect(url);
+                        effects.push(Effect::Redirect { url });
+                    }
                     Ok(Some(mounted)) => {
                         let mut view_assets = crate::AssetCollector::new();
                         view_assets.extend_assets(&output.view_assets);

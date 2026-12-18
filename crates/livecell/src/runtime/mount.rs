@@ -68,6 +68,12 @@ impl LivecellRuntime {
         let page = self.inner.mint_page_token()?;
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
+        #[cfg(feature = "fly")]
+        let viewer = if turn.reason == MountReason::Initial {
+            viewer.with_redirect_result(query)
+        } else {
+            viewer
+        };
         let viewer_scope = self.inner.viewer_scope(&viewer)?;
         let component = unwind::guarded_sync(|| (matched.factory)())
             .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
