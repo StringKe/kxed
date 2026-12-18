@@ -3,7 +3,7 @@ use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError};
 use crate::task::storage::sql::transaction::{Cutoff, SqlTransaction};
 use crate::task::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, UpdateStatement};
-use sea_orm::{ConnectionTrait, DatabaseTransaction};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
 use std::collections::{HashMap, HashSet};
 
 impl SqlTaskStore {
@@ -62,7 +62,7 @@ impl SqlTaskStore {
     ) -> Result<Option<SqlTransaction>, TaskStoreError> {
         let transaction = self.begin_read().await?;
         if !self
-            .root_is_live(&transaction, self.live_lease(root)?)
+            .root_is_live(&transaction, self.live_lease(root)?, false)
             .await?
         {
             transaction
@@ -79,44 +79,42 @@ impl SqlTaskStore {
         transaction: &DatabaseTransaction,
         condition: Cond,
     ) -> Result<bool, TaskStoreError> {
-        if !self.driver.row_locks() {
+        let lock = self.driver.row_locks();
+        if !lock {
             // SQLite 先取得写锁，避免两个读事务同时升级。
-            let lock = Query::update()
+            let write = Query::update()
                 .table(self.records_table())
                 .value("lease_until", Expr::col("lease_until"))
                 .cond_where(condition.clone())
                 .to_owned();
             transaction
-                .execute(&lock)
+                .execute(&write)
                 .await
                 .map_err(|error| self.acquire_or_unavailable(error))?;
-        } else {
-            // 行锁不需要制造一份新行版本；图快照也不能为了互斥产生无效 UPDATE。
-            let lock = Query::select()
-                .column("id")
-                .from(self.records_table())
-                .cond_where(condition.clone())
-                .lock_exclusive()
-                .to_owned();
-            transaction
-                .query_one(&lock)
-                .await
-                .map_err(|error| self.acquire_or_unavailable(error))?;
+        } else if !self
+            .root_is_live(transaction, condition.clone(), lock)
+            .await?
+        {
+            return Ok(false);
         }
-        // 等待锁期间租约可能过期，必须在取得锁后重新检查数据库时钟与 fence。
-        self.root_is_live(transaction, condition).await
+        // 等锁期间租约可能过期。复核也用锁定读，避免从旧快照读到接管前的代次。
+        self.root_is_live(transaction, condition, lock).await
     }
 
     async fn root_is_live(
         &self,
         transaction: &DatabaseTransaction,
         condition: Cond,
+        lock: bool,
     ) -> Result<bool, TaskStoreError> {
-        let query = Query::select()
+        let mut query = Query::select()
             .column("id")
             .from(self.records_table())
             .cond_where(condition)
             .to_owned();
+        if lock {
+            query.lock_exclusive();
+        }
         Ok(transaction
             .query_one(&query)
             .await
@@ -236,12 +234,16 @@ impl SqlTaskStore {
         connection: &C,
         id: TaskId,
         incarnation: [u8; 16],
+        writing: bool,
     ) -> Result<Option<StoredGraph>, TaskStoreError> {
-        let query = Query::select()
+        let mut query = Query::select()
             .columns(record::COLUMNS)
             .from(self.graphs_table())
             .cond_where(self.graph_by_root(id, incarnation))
             .to_owned();
+        if writing && connection.get_database_backend() == DbBackend::MySql {
+            query.lock_exclusive();
+        }
         connection
             .query_one(&query)
             .await

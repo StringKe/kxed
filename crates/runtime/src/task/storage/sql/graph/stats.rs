@@ -13,10 +13,11 @@ impl SqlTaskStore {
         id: TaskId,
         incarnation: [u8; 16],
         emitted: u32,
+        writing: bool,
     ) -> Result<ChildStats, TaskStoreError> {
         let root = (id, incarnation);
         let summary = self
-            .child_summaries(connection, &[root])
+            .child_summaries(connection, &[root], writing)
             .await?
             .remove(&root)
             .unwrap_or_default();

@@ -73,6 +73,7 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         roots: &[GraphKey],
+        current: bool,
     ) -> Result<Vec<ChildLink>, TaskStoreError> {
         if roots.is_empty() {
             return Ok(Vec::new());
@@ -80,7 +81,7 @@ impl SqlTaskStore {
         self.read_links(
             connection,
             self.graph_keys(self.graph_children_table(), roots),
-            false,
+            current,
         )
         .await
     }

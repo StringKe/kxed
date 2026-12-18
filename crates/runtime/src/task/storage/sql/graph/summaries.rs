@@ -45,13 +45,15 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         roots: &[GraphKey],
+        writing: bool,
     ) -> Result<HashMap<GraphKey, ChildSummary>, TaskStoreError> {
         if roots.is_empty() {
             return Ok(HashMap::new());
         }
-        if !self.driver.aggregates_child_stats() {
-            let links = self.links_by_root(connection, roots).await?;
-            let tasks = self.child_tasks(connection, &links, false).await?;
+        let current = writing && connection.get_database_backend() == sea_orm::DbBackend::MySql;
+        if current || !self.driver.aggregates_child_stats() {
+            let links = self.links_by_root(connection, roots, current).await?;
+            let tasks = self.child_tasks(connection, &links, current).await?;
             return Ok(summarize(&links, &tasks));
         }
         self.aggregate_children(

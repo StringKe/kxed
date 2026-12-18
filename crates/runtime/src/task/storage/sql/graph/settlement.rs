@@ -17,12 +17,15 @@ impl SqlTaskStore {
         retention: Duration,
         by: UpdatedBy<'_>,
     ) -> Result<(), TaskStoreError> {
-        let Some(graph) = self.read_graph_record(transaction, id, incarnation).await? else {
+        let Some(graph) = self
+            .read_graph_record(transaction, id, incarnation, true)
+            .await?
+        else {
             return Ok(());
         };
         if status == TaskStatus::Succeeded {
             let stats = self
-                .graph_child_stats(transaction, id, incarnation, graph.emitted)
+                .graph_child_stats(transaction, id, incarnation, graph.emitted, true)
                 .await?;
             if graph.phase == GraphPhase::Mapping
                 || stats.terminal != graph.emitted
@@ -34,11 +37,14 @@ impl SqlTaskStore {
             return Ok(());
         }
         // 先按 root 主键读出 child 键，再按任务主键关闭：关联 EXISTS 会扫描整个 namespace 的活动行，MySQL 在可重复读下还会逐行加锁。
-        let query = Query::select()
+        let mut query = Query::select()
             .columns(["task_id", "task_incarnation"])
             .from(self.graph_children_table())
             .cond_where(self.graph_by_root(id, incarnation))
             .to_owned();
+        if transaction.get_database_backend() == sea_orm::DbBackend::MySql {
+            query.lock_exclusive();
+        }
         let children = transaction
             .query_all(&query)
             .await

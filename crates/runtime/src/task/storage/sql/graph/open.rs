@@ -71,7 +71,7 @@ impl SqlTaskStore {
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?;
         let graph = self
-            .read_graph_record(transaction, root.id, root.incarnation)
+            .read_graph_record(transaction, root.id, root.incarnation, true)
             .await?
             .ok_or(TaskStoreError::CorruptRecord)?;
         if graph.definition.mode != definition.mode

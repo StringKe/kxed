@@ -16,13 +16,19 @@ impl SqlTaskStore {
         };
         let result = async {
             let Some(graph) = self
-                .read_graph_record(&*transaction, root.id, root.incarnation)
+                .read_graph_record(&*transaction, root.id, root.incarnation, false)
                 .await?
             else {
                 return Ok(None);
             };
             let stats = self
-                .graph_child_stats(&*transaction, root.id, root.incarnation, graph.emitted)
+                .graph_child_stats(
+                    &*transaction,
+                    root.id,
+                    root.incarnation,
+                    graph.emitted,
+                    false,
+                )
                 .await?;
             Ok(Some(GraphProgress {
                 graph,
@@ -43,7 +49,7 @@ impl SqlTaskStore {
         };
         let result = async {
             let graph = self
-                .read_graph_record(&*transaction, query.root.id, query.root.incarnation)
+                .read_graph_record(&*transaction, query.root.id, query.root.incarnation, false)
                 .await?
                 .ok_or(TaskStoreError::CorruptRecord)?;
             let mut statement = Query::select()
@@ -149,7 +155,7 @@ impl SqlTaskStore {
         let incarnation: [u8; 16] =
             const_hex::decode_to_array(&incarnation).map_err(|_| TaskStoreError::CorruptRecord)?;
         let Some(graph) = self
-            .read_graph_record(&self.database, root, incarnation)
+            .read_graph_record(&self.database, root, incarnation, false)
             .await?
         else {
             return Ok(None);

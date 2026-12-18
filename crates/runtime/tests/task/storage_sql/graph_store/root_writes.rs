@@ -88,6 +88,30 @@ async fn root_checkpoint_and_renewal_do_not_wait_for_a_claimer_holding_the_graph
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn an_emit_waiting_for_the_root_lock_sees_a_takeover_committed_meanwhile() {
+    emit_across_change(RootChange::Generation, GraphAppendOutcome::Fenced).await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
+async fn a_waiting_emit_rechecks_the_lease_and_the_graph_after_locking() {
+    for (change, expected) in [
+        (RootChange::Unchanged, GraphAppendOutcome::Inserted),
+        (RootChange::Expired, GraphAppendOutcome::Fenced),
+        (RootChange::Sealed, GraphAppendOutcome::Sealed),
+    ] {
+        emit_across_change(change, expected).await;
+    }
+}
+
+#[derive(Debug)]
+enum RootChange {
+    Generation,
+    Expired,
+    Sealed,
+    Unchanged,
+}
+
+async fn emit_across_change(change: RootChange, expected: GraphAppendOutcome) {
     let fixture = crate::support::row_lock_fixture().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
     let by_root = || {
@@ -108,20 +132,36 @@ async fn an_emit_waiting_for_the_root_lock_sees_a_takeover_committed_meanwhile()
     let emit = tokio::spawn(async move { emitter.append_graph_child(child(root, 0, "0")).await });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!emit.is_finished(), "emit did not wait for the root lock");
-    let takeover = Query::update()
-        .table("kxed_task_records")
-        .value("generation", Expr::col("generation").add(1))
-        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
-        .and_where(Expr::col("id").eq(root.id.to_string()))
-        .to_owned();
-    assert_eq!(blocker.execute(&takeover).await.unwrap().rows_affected(), 1);
+    if !matches!(change, RootChange::Unchanged) {
+        let mut update = Query::update();
+        let (table, key) = match change {
+            RootChange::Generation => {
+                update.value("generation", Expr::col("generation").add(1));
+                ("kxed_task_records", "id")
+            }
+            RootChange::Expired => {
+                update.value("lease_until", 1_i64);
+                ("kxed_task_records", "id")
+            }
+            RootChange::Sealed => {
+                update.value("sealed", 1_i64);
+                ("kxed_task_graphs", "root_id")
+            }
+            RootChange::Unchanged => unreachable!(),
+        };
+        update
+            .table(table)
+            .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+            .and_where(Expr::col(key).eq(root.id.to_string()));
+        assert_eq!(blocker.execute(&update).await.unwrap().rows_affected(), 1);
+    }
     blocker.commit().await.unwrap();
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, emit)
         .await
         .expect("emit stayed blocked after the root lock was released")
         .unwrap()
         .unwrap();
-    assert_eq!(outcome, GraphAppendOutcome::Fenced);
+    assert_eq!(outcome, expected, "{change:?}");
     let linked = Query::select()
         .expr(Expr::col("root_id").count())
         .from("kxed_task_graph_children")
@@ -129,7 +169,11 @@ async fn an_emit_waiting_for_the_root_lock_sees_a_takeover_committed_meanwhile()
         .and_where(Expr::col("root_id").eq(root.id.to_string()))
         .to_owned();
     let row = fixture.database.query_one(&linked).await.unwrap().unwrap();
-    assert_eq!(row.try_get_by_index::<i64>(0).unwrap(), 0);
+    assert_eq!(
+        row.try_get_by_index::<i64>(0).unwrap(),
+        i64::from(expected == GraphAppendOutcome::Inserted),
+        "{change:?}"
+    );
 }
 
 /// emit 在 root 行锁上越过调用方期限：事务继续到提交，同一批的重试读到 `Existing`。

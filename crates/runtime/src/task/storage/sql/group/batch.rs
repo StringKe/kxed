@@ -196,7 +196,7 @@ impl SqlTaskStore {
                     Ok(true) => Some(Ok(true)),
                     Err(error) => Some(Err(error)),
                     Ok(false) => match self
-                        .read_graph_record(transaction, lease.id, lease.incarnation)
+                        .read_graph_record(transaction, lease.id, lease.incarnation, true)
                         .await
                     {
                         Ok(None) => Some(Ok(false)),

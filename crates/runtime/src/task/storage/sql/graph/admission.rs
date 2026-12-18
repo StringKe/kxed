@@ -42,7 +42,7 @@ impl SqlTaskStore {
         batch: &GraphChildBatch,
     ) -> Result<GraphAppendOutcome, TaskStoreError> {
         let graph = self
-            .read_graph_record(transaction, batch.root.id, batch.root.incarnation)
+            .read_graph_record(transaction, batch.root.id, batch.root.incarnation, true)
             .await?
             .ok_or(TaskStoreError::CorruptRecord)?;
         if batch
@@ -164,7 +164,7 @@ impl SqlTaskStore {
             .children
             .iter()
             .map(|child| child.key.as_str().as_bytes().to_vec());
-        let query = Query::select()
+        let mut query = Query::select()
             .columns([
                 "format_version",
                 "ordinal",
@@ -180,6 +180,9 @@ impl SqlTaskStore {
                     .add(Expr::col("child_key").is_in(keys)),
             )
             .to_owned();
+        if transaction.get_database_backend() == sea_orm::DbBackend::MySql {
+            query.lock_exclusive();
+        }
         let rows = transaction
             .query_all(&query)
             .await
