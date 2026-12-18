@@ -1,25 +1,15 @@
+use super::dialect::PoolDialectHandle;
 use crate::seaorm::config::is_postgres;
 use sea_orm::ConnectOptions;
 use std::time::Duration;
+
+#[cfg(feature = "seaorm-mysql")]
+use super::dialect::{classify_mysql_dialect, is_tidb_dialect, MYSQL_DIALECT_UNKNOWN};
 
 pub(crate) const MYSQL_SESSION_TIME_ZONE_SQL: &str = "SET SESSION time_zone = '+00:00'";
 pub(crate) const TIDB_RESET_SNAPSHOT_SQL: &str = "SET SESSION tidb_snapshot = ''";
 #[cfg(feature = "seaorm-mysql")]
 const MYSQL_DIALECT_PROBE_SQL: &str = "SELECT CAST(@@version AS CHAR)";
-#[cfg(feature = "seaorm-mysql")]
-const MYSQL_DIALECT_UNKNOWN: u8 = 0;
-#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
-pub(crate) const MYSQL_DIALECT_MYSQL: u8 = 1;
-#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
-pub(crate) const MYSQL_DIALECT_TIDB: u8 = 2;
-
-#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
-pub(crate) fn classify_mysql_dialect(version: &str) -> u8 {
-    match kxed_core::audit::SqlDialect::from_mysql_version(version) {
-        kxed_core::audit::SqlDialect::TiDb => MYSQL_DIALECT_TIDB,
-        _ => MYSQL_DIALECT_MYSQL,
-    }
-}
 
 /// 归还检查的结论；`Transaction`、`ReadOnly`、`DirtySession` 正常关闭连接，`Quarantined` 立即硬关闭连接不回池。
 #[cfg(any(
@@ -46,19 +36,20 @@ pub fn bound_release(
     limit: Duration,
     statement_timeout: Option<Duration>,
 ) {
-    install(options, limit, false, statement_timeout);
+    let _ = install_with_dialect(options, limit, false, statement_timeout);
 }
 
 #[cfg_attr(
     not(any(feature = "seaorm-postgres", feature = "seaorm-mysql")),
     allow(unused_variables)
 )]
-pub(crate) fn install(
+pub(crate) fn install_with_dialect(
     options: &mut ConnectOptions,
     limit: Duration,
     writable: bool,
     statement_timeout: Option<Duration>,
-) {
+) -> PoolDialectHandle {
+    let dialect_handle = PoolDialectHandle::new();
     if let Some(timeout) = statement_timeout.filter(|_| is_postgres(options.get_url())) {
         options.statement_timeout(timeout);
     }
@@ -79,14 +70,14 @@ pub(crate) fn install(
                 timeout.as_millis()
             ))
         });
-        let dialect = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(MYSQL_DIALECT_UNKNOWN));
+        let dialect = dialect_handle.state();
         options.map_sqlx_mysql_pool_opts(move |pool| {
             let release_dialect = dialect.clone();
             let connect_dialect = dialect.clone();
             let session = session.clone();
             pool.after_release(move |connection, meta| {
-                let is_tidb = release_dialect.load(std::sync::atomic::Ordering::Acquire)
-                    == MYSQL_DIALECT_TIDB;
+                let is_tidb =
+                    is_tidb_dialect(release_dialect.load(std::sync::atomic::Ordering::Acquire));
                 Box::pin(bounded_release(
                     limit,
                     super::mysql_release::release_mysql(
@@ -111,6 +102,7 @@ pub(crate) fn install(
             Box::pin(bounded_release(limit, release_sqlite(connection, meta.age)))
         })
     });
+    dialect_handle
 }
 
 /// SQLx 在 `after_release` 之后仍做一次无期限的归还 ping；这里先在期限内筛掉不应答的连接，超时返回错误让 SQLx 硬关闭，跳过它的 ping 与需要对端应答的正常关闭。被关闭的连接在服务端可能仍在执行被取消的语句，按原因计数。
@@ -220,7 +212,12 @@ async fn init_mysql_session(
             .fetch_one(&mut *connection)
             .await?;
         let version = row.try_get::<String, _>(0)?;
-        dialect.store(classify_mysql_dialect(&version), Ordering::Release);
+        let _ = dialect.compare_exchange(
+            MYSQL_DIALECT_UNKNOWN,
+            classify_mysql_dialect(&version),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
     }
     Ok(())
 }

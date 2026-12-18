@@ -2,7 +2,10 @@ mod cancel;
 mod cancellable;
 mod control;
 mod drain;
+mod mysql_session;
 mod session;
+#[cfg(all(test, feature = "seaorm-mysql"))]
+mod session_tests;
 mod terminate;
 mod timed;
 mod timeout;

@@ -53,7 +53,7 @@ where
     let mut restore = SessionRestore::clean(backend);
     let session = match run_before(
         deadline,
-        prepare_session(&txn, &mut restore, options.lock_wait_timeout()),
+        prepare_session(db, &txn, &mut restore, options.lock_wait_timeout()),
     )
     .await
     {

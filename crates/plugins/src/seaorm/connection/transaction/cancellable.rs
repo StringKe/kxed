@@ -35,7 +35,7 @@ impl CancellableTransaction {
             ));
         }
         let mut restore = SessionRestore::clean(txn.get_database_backend());
-        let session = prepare_session(&txn, &mut restore, None).await?;
+        let session = prepare_session(db, &txn, &mut restore, None).await?;
         Ok(Self {
             db: db.clone(),
             restore,

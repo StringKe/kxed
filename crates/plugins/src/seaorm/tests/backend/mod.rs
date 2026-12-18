@@ -28,6 +28,8 @@ mod tx_cancel_local_wait;
 #[cfg(feature = "seaorm-mysql")]
 mod tx_cancel_multikey;
 #[cfg(feature = "seaorm-mysql")]
+mod tx_cancel_register;
+#[cfg(feature = "seaorm-mysql")]
 mod tx_cancel_stmt;
 
 use crate::seaorm::pool::health::{probe, PoolState};

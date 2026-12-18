@@ -101,6 +101,8 @@ impl Plugin for SeaOrmPlugin {
                 return Err(self.abandon(&connection, rollback(), error).await);
             }
         };
+        #[cfg(feature = "seaorm-mysql")]
+        crate::seaorm::pool::dialect::record_sql_dialect(&connection, detected);
         #[cfg(feature = "seaorm-migration")]
         let resolved_migration = match &self.migration {
             Some(reg) => match ctx.process_local_probe() {

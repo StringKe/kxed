@@ -1,10 +1,10 @@
+use super::dialect::{classify_mysql_dialect, MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB};
 use super::mysql_release::{
     opened_before, plan_mysql_release, MysqlReleaseInput, MysqlReleasePlan, MysqlReleaseState,
 };
 use super::quarantine::ReleaseQuarantine;
 use super::release::{
-    bounded_release, classify_mysql_dialect, Released, MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB,
-    MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL,
+    bounded_release, Released, MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL,
 };
 use crate::seaorm::tests::metrics_support::Counters;
 use crate::seaorm::DatabaseConfig;

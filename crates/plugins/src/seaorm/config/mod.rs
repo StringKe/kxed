@@ -265,6 +265,15 @@ impl DatabaseConfig {
     }
 
     pub(crate) fn connect_options(&self) -> ConnectOptions {
+        self.connect_options_with_dialect().0
+    }
+
+    pub(crate) fn connect_options_with_dialect(
+        &self,
+    ) -> (
+        ConnectOptions,
+        crate::seaorm::pool::dialect::PoolDialectHandle,
+    ) {
         let mut options = ConnectOptions::new(self.url.expose_secret().to_owned());
         options
             .max_connections(self.max_connections)
@@ -277,13 +286,13 @@ impl DatabaseConfig {
         self.log_slow_statements(&mut options);
         #[cfg(feature = "seaorm-sqlite")]
         sqlite::apply(&mut options, self.sqlite_journal_mode, self.acquire_timeout);
-        crate::seaorm::pool::release::install(
+        let dialect = crate::seaorm::pool::release::install_with_dialect(
             &mut options,
             self.release_ping_timeout(),
             self.require_writable,
             self.statement_timeout,
         );
-        options
+        (options, dialect)
     }
 
     /// 只开慢语句时普通语句的级别设为 off，日志里只有超过阈值的语句；`sqlx_logging = true` 时普通语句按 info 打印。

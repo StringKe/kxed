@@ -1,13 +1,10 @@
+#[cfg(feature = "seaorm-mysql")]
+use super::mysql_session::{mysql_lock_wait_secs, prepare_mysql_session};
 use crate::seaorm::connection::cause::ErrorCause;
 use crate::seaorm::pool::quarantine;
 use kxed_core::AppErr;
-use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend, DbErr};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr};
 use std::time::{Duration, Instant};
-
-#[cfg(feature = "seaorm-mysql")]
-const MIN_INNODB_LOCK_WAIT_SECS: u64 = 1;
-#[cfg(feature = "seaorm-mysql")]
-const MAX_INNODB_LOCK_WAIT_SECS: u64 = 3600;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum SessionHandle {
@@ -73,7 +70,7 @@ impl SessionRestore {
     }
 
     #[cfg(feature = "seaorm-mysql")]
-    fn record_tidb_fair_locking(&mut self, original: bool) {
+    pub(super) fn record_tidb_fair_locking(&mut self, original: bool) {
         if self.tidb_fair_locking_original.is_none() {
             self.tidb_fair_locking_original = Some(original);
         }
@@ -159,13 +156,16 @@ pub(super) enum RestoreError {
 
 /// 采集服务端会话标识；在 TiDB 上尽力临时关闭本会话 `tidb_pessimistic_txn_fair_locking`，避免取消等待后 TiKV 仍强行加锁。
 pub(super) async fn prepare_session(
+    db: &DatabaseConnection,
     txn: &DatabaseTransaction,
     restore: &mut SessionRestore,
     lock_wait_timeout: Option<Duration>,
 ) -> Result<SessionHandle, AppErr> {
+    #[cfg(not(feature = "seaorm-mysql"))]
+    let _ = db;
     let session = match txn.get_database_backend() {
         #[cfg(feature = "seaorm-mysql")]
-        DbBackend::MySql => prepare_mysql_session(txn, restore).await?,
+        DbBackend::MySql => prepare_mysql_session(db, txn, restore).await?,
         #[cfg(feature = "seaorm-postgres")]
         DbBackend::Postgres => prepare_postgres_session(txn).await?,
         _ => SessionHandle::Unsupported,
@@ -224,75 +224,6 @@ pub(super) async fn apply_lock_wait_timeout(
                 ctx: "transaction-local lock_wait_timeout",
             }
             .into())
-        }
-    }
-}
-
-#[cfg(feature = "seaorm-mysql")]
-fn mysql_lock_wait_secs(timeout: Duration) -> u64 {
-    let rounded = timeout
-        .as_secs()
-        .saturating_add(u64::from(timeout.subsec_nanos() > 0));
-    rounded.clamp(MIN_INNODB_LOCK_WAIT_SECS, MAX_INNODB_LOCK_WAIT_SECS)
-}
-
-#[cfg(feature = "seaorm-mysql")]
-async fn prepare_mysql_session(
-    txn: &DatabaseTransaction,
-    restore: &mut SessionRestore,
-) -> Result<SessionHandle, DbErr> {
-    let stmt = sea_orm::Statement::from_string(
-        DbBackend::MySql,
-        "SELECT CAST(CONNECTION_ID() AS UNSIGNED) AS session_id, CAST(@@version AS CHAR) AS version",
-    );
-    let row = txn
-        .query_one_raw(stmt)
-        .await?
-        .ok_or_else(|| DbErr::Custom("missing CONNECTION_ID() row".to_owned()))?;
-    let session_id = row
-        .try_get::<u64>("", "session_id")
-        .or_else(|_| row.try_get::<i64>("", "session_id").map(|id| id as u64))?;
-    let version: String = row.try_get("", "version")?;
-    let is_tidb = matches!(
-        kxed_core::audit::SqlDialect::from_mysql_version(&version),
-        kxed_core::audit::SqlDialect::TiDb
-    );
-    if is_tidb {
-        disable_tidb_fair_locking_best_effort(txn, restore).await;
-    }
-    Ok(SessionHandle::MySql {
-        session_id,
-        is_tidb,
-    })
-}
-
-/// 仅对本会话关闭 TiDB fair locking，避免 `KILL TIDB QUERY` 后 TiKV `WakeUpModeForceLock` 在阻塞解除时仍给被阻塞键加孤儿锁。
-/// 即使关闭成功，跨 Region 多键悲观写仍可能因 `asyncPessimisticRollback` 上下文取消留残锁，故 TiDB 在途取消仍一律隔离不报 `Confirmed`。
-#[cfg(feature = "seaorm-mysql")]
-async fn disable_tidb_fair_locking_best_effort(
-    txn: &DatabaseTransaction,
-    restore: &mut SessionRestore,
-) {
-    let stmt = sea_orm::Statement::from_string(
-        DbBackend::MySql,
-        "SELECT CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking",
-    );
-    let current = match txn.query_one_raw(stmt).await {
-        Ok(Some(row)) => row.try_get::<i64>("", "fair_locking").ok(),
-        Ok(None) | Err(_) => None,
-    };
-    if matches!(current, Some(v) if v != 0) {
-        match txn
-            .execute_unprepared("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")
-            .await
-        {
-            Ok(_) => restore.record_tidb_fair_locking(true),
-            Err(error) => {
-                tracing::debug!(
-                    reason = %ErrorCause::of(&error).summary(),
-                    "could not disable session tidb_pessimistic_txn_fair_locking"
-                );
-            }
         }
     }
 }

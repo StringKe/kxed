@@ -1,3 +1,4 @@
+pub(crate) mod dialect;
 pub(crate) mod health;
 pub(crate) mod identity;
 pub(crate) mod memory;
@@ -29,11 +30,13 @@ impl DatabaseConfig {
         let deadline = Instant::now() + self.startup_timeout;
         let sqlite = self.url.expose_secret().starts_with("sqlite:");
         loop {
-            match Database::connect(self.connect_options()).await {
+            let (options, dialect) = self.connect_options_with_dialect();
+            match Database::connect(options).await {
                 Err(error) if sqlite && busy(&error) && Instant::now() + BUSY_RETRY < deadline => {
                     tokio::time::sleep(BUSY_RETRY).await;
                 }
                 Ok(mut connection) => {
+                    dialect.bind(&connection);
                     self::query_metrics::install(&mut connection);
                     return Ok(connection);
                 }
