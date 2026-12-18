@@ -9,8 +9,7 @@ mod navigation;
 
 pub use actions::*;
 pub use business::*;
-pub use editor::*;
-pub use icon::{Icon, IntoIcon};
+pub use icon::*;
 pub use navigation::*;
 
 use crate::PreEscaped;
@@ -31,18 +30,6 @@ pub(crate) fn render_filled(body: &str) -> PreEscaped<String> {
     PreEscaped(format!(
         "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\">{body}</svg>"
     ))
-}
-
-/// 按 kebab-case 名称查找内置图标（例如 `"users"`、`"eye-off"`、`"layout-dashboard"`）。
-pub fn by_name(name: &str) -> Option<PreEscaped<String>> {
-    if matches!(name, "app-launcher" | "launcher") {
-        return Some(navigation::app_launcher());
-    }
-    actions::lookup(name)
-        .or_else(|| navigation::lookup(name))
-        .or_else(|| business::lookup(name))
-        .or_else(|| editor::lookup(name))
-        .map(render)
 }
 
 #[cfg(test)]
