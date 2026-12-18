@@ -129,8 +129,18 @@ mod tests {
             "super_admin",
             "member",
             "read_only",
+            "custom",
+            "super-admin",
+            "superadmin",
+            "administrator",
+            "operator",
+            "editor",
+            "viewer",
+            "readonly",
         ] {
-            assert_eq!(accounts.role_label(key), None);
+            for input in [key.to_owned(), key.to_ascii_uppercase(), format!(" {key} ")] {
+                assert_eq!(accounts.role_label(&input), None, "{input:?}");
+            }
         }
         let first = FlyAccountPlugin::new(accounts.clone())
             .with_role_labels([("lead", Text::msg("team-lead"))])
