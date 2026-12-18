@@ -1,4 +1,4 @@
-//! SQLx 的 MySQL ping 与预处理在发出请求后等回包时被取消，不登记待读的回包：连接回池后每条语句读到的是上一条的回复，`BEGIN` 读到不带事务标志的 OK 报 `BeginFailed`（500 `database_failed`）。归还检查发现回包错位时关闭这条连接。
+//! MySQL 探测或预处理在等回包时被取消，原连接不能再次借出。
 
 use super::proxy::Proxy;
 use super::{config, idle, scalar, server_with};
@@ -10,7 +10,7 @@ use std::future::Future;
 use std::time::Duration;
 
 /// 回包被扣住时取消 `cancelled` 发出的请求，解冻后同一个池上的事务与查询都读到自己的回复。
-async fn cancel_then_reuse<F, T>(cancelled: impl FnOnce(DatabaseConnection) -> F)
+async fn cancel_then_reuse<F, T>(cancelled: impl Fn(DatabaseConnection) -> F)
 where
     F: Future<Output = T>,
 {
@@ -22,25 +22,33 @@ where
         .await
         .unwrap();
     assert_eq!(scalar(&pool, "SELECT CAST(1 AS SIGNED)").await, 1);
-    idle(&pool).await;
-    proxy.freeze();
-    let request = tokio::time::timeout(Duration::from_millis(300), cancelled(pool.clone())).await;
-    assert!(
-        request.is_err(),
-        "the request must still wait for its withheld reply"
-    );
-    proxy.thaw();
-    idle(&pool).await;
-    let transaction = pool.begin().await.expect("BEGIN reads its own reply");
-    transaction.rollback().await.unwrap();
-    assert_eq!(scalar(&pool, "SELECT CAST(42 AS SIGNED)").await, 42);
-    assert_eq!(scalar(&pool, "SELECT CAST(43 AS SIGNED)").await, 43);
-    let closed = "kxed_database_release_close_total{reason=error}";
-    assert_eq!(
-        counters.value(closed),
-        1,
-        "the out-of-sync connection is closed on release"
-    );
+    for round in 1..=3 {
+        let before = super::session(&pool).await;
+        idle(&pool).await;
+        proxy.freeze();
+        let request =
+            tokio::time::timeout(Duration::from_millis(300), cancelled(pool.clone())).await;
+        assert!(
+            request.is_err(),
+            "the request must still wait for its withheld reply"
+        );
+        proxy.thaw();
+        idle(&pool).await;
+        let transaction = pool.begin().await.expect("BEGIN reads its own reply");
+        transaction.rollback().await.unwrap();
+        assert_eq!(scalar(&pool, "SELECT CAST(42 AS SIGNED)").await, 42);
+        assert_eq!(scalar(&pool, "SELECT CAST(43 AS SIGNED)").await, 43);
+        let closed = "kxed_database_release_close_total{reason=error}";
+        assert_eq!(
+            counters.value(closed),
+            round,
+            "the out-of-sync connection is closed on release"
+        );
+        let after = super::session(&pool).await;
+        assert_ne!(before, after);
+        pool.ping().await.unwrap();
+        assert_eq!(super::session(&pool).await, after);
+    }
     pool.close().await.unwrap();
 }
 

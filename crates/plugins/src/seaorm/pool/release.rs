@@ -81,6 +81,7 @@ pub(crate) fn install_with_dialect(
         });
         let dialect = dialect_handle.state();
         let preset = dialect_handle.preset();
+        options.on_mysql_ping_discard(|| closed("error"));
         options.map_sqlx_mysql_pool_opts(move |pool| {
             let release_dialect = dialect.clone();
             let connect_dialect = dialect.clone();

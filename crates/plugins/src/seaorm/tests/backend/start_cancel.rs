@@ -18,10 +18,7 @@ const RELEASE_PING_TIMEOUT: Duration = Duration::from_secs(10);
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated MySQL or TiDB test database"]
 async fn a_start_cancelled_during_dialect_detection_closes_its_pool_on_shutdown() {
     let server = server_with("mysql");
-    // 代理按明文语句识别方言检测，TLS 会让它看不到。
-    let separator = if server.contains('?') { '&' } else { '?' };
-    let plaintext = format!("{server}{separator}ssl-mode=disabled");
-    let proxy = Proxy::holding(&plaintext, Some(MYSQL_VERSION_QUERY.as_bytes())).await;
+    let proxy = Proxy::holding(&server, Some(MYSQL_VERSION_QUERY.as_bytes())).await;
     let repository = ConfigLoader::testing()
         .with_override("database.url", proxy.url.as_str())
         .unwrap()

@@ -283,7 +283,11 @@ async fn cancellable_tx_normal_commit_and_rollback_stay_compatible() {
 
     let db = config(&url, false).connect().await.unwrap();
     let initial_session = session(&db).await;
-    let initial_fair = session_fair_locking(&db).await;
+    let initial_fair = if is_tidb(&mut observer).await {
+        Some(session_fair_locking(&db).await)
+    } else {
+        None
+    };
 
     let tx = begin_rc_registered(&db).await;
     tx.execute_raw(mysql_stmt(format!(
@@ -311,7 +315,9 @@ async fn cancellable_tx_normal_commit_and_rollback_stay_compatible() {
         22
     );
     assert_eq!(session(&db).await, initial_session);
-    assert_eq!(session_fair_locking(&db).await, initial_fair);
+    if let Some(expected) = initial_fair {
+        assert_eq!(session_fair_locking(&db).await, expected);
+    }
 
     let rb = CancellableTransaction::begin_on(&db).await.unwrap();
     rb.execute_raw(mysql_stmt(format!(
@@ -325,7 +331,9 @@ async fn cancellable_tx_normal_commit_and_rollback_stay_compatible() {
         11
     );
     assert_eq!(session(&db).await, initial_session);
-    assert_eq!(session_fair_locking(&db).await, initial_fair);
+    if let Some(expected) = initial_fair {
+        assert_eq!(session_fair_locking(&db).await, expected);
+    }
 
     db.close().await.unwrap();
     drop_lock_table(&mut observer, &table).await;

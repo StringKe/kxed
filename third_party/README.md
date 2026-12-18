@@ -244,6 +244,10 @@ MySQL 用例断言使用 TLS，并延长会话 `wait_timeout`，避免服务端�
 
 ## sea-orm 2.0.4
 
+**MySQL 探测中断**。SQLx 0.9.0 的 MySQL 驱动发出 `COM_PING` 后，`flush` 无法判断探测回复是否尚未读取。等待回复时取消探测，下一笔事务就可能把探测回包当成 `BEGIN` 的结果。[连接守卫](sea-orm/src/driver/sqlx_mysql.rs)只在收到成功回复后归还连接。取消和失败都丢弃该连接，并通过池上的回调计数。普通查询和成功探测不增加往返。
+
+当驱动能在取消后可靠隔离原连接时，可移除此守卫和 `ConnectOptions::on_mysql_ping_discard`。替换前用 MySQL、TiDB 跑 [SeaORM 探测](../crates/plugins/src/seaorm/tests/backend/desync.rs)和[任务池探测](../crates/runtime/tests/task/storage_sql/faults/reply_sync.rs)，核对新会话、事务返回值与丢弃计数。
+
 当应用同时启用 `sqlx-dep` 与 `schema-sync` 时，清单还会给 `sea-schema` 启用 `sqlx-dep`。否则仅启用 `nsh-sql` 等没有指定驱动的组合时，`sea-schema` 使用模拟错误类型和不要求 `Send` 的接口，与连接适配层的实现不符。这里使用可选依赖转发，不会引入额外驱动。上游能独立通过该组合的编译后可移除这一行。
 
 副本来自 crates.io 发布包 `sea-orm-2.0.4`，只改 manifest 与 arrow 集成相关的源码。`Cargo.toml` 删掉 `[dependencies.chrono]` 段，`default` 去掉 `with-chrono`（`with-chrono` feature 本身保留，只留 sea-query 的对应项），`with-json` 去掉 `chrono?/serde`；同时删掉 `[dependencies.sea-orm-arrow]` 段与 `with-arrow` feature，`docs.rs` 与 `tests-features` 两处 feature 列表一并去掉 `with-arrow`。

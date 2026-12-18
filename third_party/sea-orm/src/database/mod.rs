@@ -141,6 +141,9 @@ pub struct ConnectOptions {
     #[cfg(feature = "sqlx-mysql")]
     #[debug(skip)]
     pub(crate) mysql_pool_opts_fn: Option<MapMySqlPoolOptsFn>,
+    #[cfg(feature = "sqlx-mysql")]
+    #[debug(skip)]
+    pub(crate) mysql_ping_discard: Option<fn()>,
     #[cfg(feature = "sqlx-postgres")]
     #[debug(skip)]
     pub(crate) pg_pool_opts_fn: Option<MapPgPoolOptsFn>,
@@ -282,6 +285,8 @@ impl ConnectOptions {
             after_connect: None,
             #[cfg(feature = "sqlx-mysql")]
             mysql_pool_opts_fn: None,
+            #[cfg(feature = "sqlx-mysql")]
+            mysql_ping_discard: None,
             #[cfg(feature = "sqlx-postgres")]
             pg_pool_opts_fn: None,
             #[cfg(feature = "sqlx-sqlite")]
@@ -595,6 +600,14 @@ impl ConnectOptions {
             + 'static,
     {
         self.mysql_pool_opts_fn = Some(Arc::new(f));
+        self
+    }
+
+    /// MySQL 探测在取得连接后中断或失败时，丢弃该连接并通知监控。
+    #[cfg(feature = "sqlx-mysql")]
+    #[doc(hidden)]
+    pub fn on_mysql_ping_discard(&mut self, callback: fn()) -> &mut Self {
+        self.mysql_ping_discard = Some(callback);
         self
     }
 

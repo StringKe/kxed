@@ -31,7 +31,24 @@ pub struct SqlxMySqlConnector;
 pub struct SqlxMySqlPoolConnection {
     pub(crate) pool: MySqlPool,
     metric_callback: Option<crate::metric::Callback>,
+    ping_discard: Option<fn()>,
     pub(crate) record_stmt_in_spans: bool,
+}
+
+struct PendingPing {
+    connection: Option<PoolConnection<MySql>>,
+    on_discard: Option<fn()>,
+}
+
+impl Drop for PendingPing {
+    fn drop(&mut self) {
+        if let Some(connection) = self.connection.take() {
+            drop(connection.detach());
+            if let Some(notify) = self.on_discard {
+                notify();
+            }
+        }
+    }
 }
 
 impl std::fmt::Debug for SqlxMySqlPoolConnection {
@@ -45,6 +62,7 @@ impl From<MySqlPool> for SqlxMySqlPoolConnection {
         SqlxMySqlPoolConnection {
             pool,
             metric_callback: None,
+            ping_discard: None,
             record_stmt_in_spans: true,
         }
     }
@@ -91,6 +109,7 @@ impl SqlxMySqlConnector {
         let mysql_pool_opts_fn = options.mysql_pool_opts_fn.clone();
         let mysql_before_acquire = options.mysql_before_acquire_fn.clone();
         let ping_after_idle = options.test_before_acquire_if_idle_for;
+        let ping_discard = options.mysql_ping_discard;
         let mut pool_options = options.sqlx_pool_options();
         pool_options = crate::ConnectOptions::apply_before_acquire::<sqlx::MySql>(
             pool_options,
@@ -113,6 +132,7 @@ impl SqlxMySqlConnector {
             DatabaseConnectionType::SqlxMySqlPoolConnection(SqlxMySqlPoolConnection {
                 pool,
                 metric_callback: None,
+                ping_discard,
                 record_stmt_in_spans,
             })
             .into();
@@ -128,12 +148,7 @@ impl SqlxMySqlConnector {
 impl SqlxMySqlConnector {
     /// Instantiate a sqlx pool connection to a [DatabaseConnection]
     pub fn from_sqlx_mysql_pool(pool: MySqlPool) -> DatabaseConnection {
-        DatabaseConnectionType::SqlxMySqlPoolConnection(SqlxMySqlPoolConnection {
-            pool,
-            metric_callback: None,
-            record_stmt_in_spans: true,
-        })
-        .into()
+        DatabaseConnectionType::SqlxMySqlPoolConnection(pool.into()).into()
     }
 }
 
@@ -268,11 +283,15 @@ impl SqlxMySqlPoolConnection {
 
     /// Checks if a connection to the database is still valid.
     pub async fn ping(&self) -> Result<(), DbErr> {
-        let conn = &mut self.pool.acquire().await.map_err(sqlx_conn_acquire_err)?;
-        match conn.ping().await {
-            Ok(_) => Ok(()),
-            Err(err) => Err(sqlx_error_to_conn_err(err)),
-        }
+        let connection = self.pool.acquire().await.map_err(sqlx_conn_acquire_err)?;
+        let mut pending = PendingPing {
+            connection: Some(connection),
+            on_discard: self.ping_discard,
+        };
+        pending.connection.as_mut().expect("pending ping owns the connection")
+            .ping().await.map_err(sqlx_error_to_conn_err)?;
+        drop(pending.connection.take());
+        Ok(())
     }
 
     /// Explicitly close the MySQL connection.

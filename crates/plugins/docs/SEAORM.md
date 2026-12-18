@@ -902,7 +902,7 @@ async fn archive_expired(ctx: AppCtx) -> Result<&'static str, AppErr> {
 ```
 
 - **双通道健康探测防误摘流**：后台探测优先走业务池；若业务池被慢查询占满超时，自动切换单条独立探测连接复查，复查正常则保持实例 `/readyz` 可用，仅递增 `kxed_database_pool_exhaustion_total` 告警。
-- **归还回池防脏事务**：连接归还连接池前在 `release_ping_timeout` 内自动清理未提交残留事务并校验读写角色，异常或超时连接直接硬关闭（计入 `kxed_database_release_close_total{reason}`）。停机时按 `close_budget` 等待在途连接优雅归还后关池。
+- **归还回池防脏事务**。连接归还前在 `release_ping_timeout` 内清理未提交事务并校验读写角色，异常或超时连接直接关闭。MySQL 和 TiDB 的 `DatabaseConnection::ping` 取得连接后，如果任务取消或探测失败，连接池丢弃这条连接，避免下一笔事务读到剩余回包。安装了归还检查的池将这类丢弃计入 `kxed_database_release_close_total{reason="error"}`。停机时按 `close_budget` 等待在途连接归还。
 
 ## 慢语句与数据库指标
 

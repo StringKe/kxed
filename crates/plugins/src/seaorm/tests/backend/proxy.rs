@@ -30,6 +30,14 @@ impl Proxy {
     /// 某条连接发出含 `marker` 的请求后，扣住这条连接之后的全部回包，直到 `thaw`。
     pub(super) async fn holding(url: &str, marker: Option<&'static [u8]>) -> Self {
         let (prefix, upstream, suffix) = split(url);
+        let local = upstream
+            .parse::<std::net::SocketAddr>()
+            .is_ok_and(|addr| addr.ip().is_loopback());
+        let mut proxy_suffix = suffix;
+        if marker.is_some() && local && url.starts_with("mysql:") && !proxy_suffix.contains("ssl") {
+            proxy_suffix.push(if proxy_suffix.contains('?') { '&' } else { '?' });
+            proxy_suffix.push_str("ssl-mode=disabled");
+        }
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (hold, _) = watch::channel(Hold::default());
@@ -53,7 +61,7 @@ impl Proxy {
             }
         });
         Self {
-            url: format!("{prefix}127.0.0.1:{port}{suffix}"),
+            url: format!("{prefix}127.0.0.1:{port}{proxy_suffix}"),
             hold,
             severed,
             #[cfg(feature = "seaorm-mysql")]

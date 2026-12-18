@@ -1610,6 +1610,8 @@
 
 #### 平台构建和依赖
 
+- **MySQL 和 TiDB 探测中断后，下一笔事务能正常开始**。`DatabaseConnection::ping` 取得连接后被取消或失败时，连接池直接丢弃该连接。正常探测仍复用原连接。见[连接池说明](crates/plugins/docs/SEAORM.md)。
+
 - **TiFlash 副本数报文中的两项计数都要完整**。TiDB 返回 1105 且计数夹杂字母、小数点或空白时，`ensure_tiflash_replica` 将原错误交给调用方。
 
 - **任务库启动时会按实际表名补建缺失的索引**。PostgreSQL 用专用连接在线补建，启动超时后服务端继续执行。再次启动会重建失败留下的无效索引，保留正在进行的人工构建。表名前缀含大写字母时，PostgreSQL 的读写与补建沿用建表时的小写名称。MySQL 和 TiDB 也会补建已有表缺少的任务和计划索引。见[存储说明](crates/runtime/docs/STORAGE.md)。
