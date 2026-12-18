@@ -1,35 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createPlatformAdapter, type VisibilityListener } from '@kxed/solid'
-import { createMasterClock, type FrameCallback, type FrameScheduler } from '../src/index.js'
-
-class ManualScheduler implements FrameScheduler {
-  private nowMs = 0
-  private nextId = 1
-  private callbacks = new Map<number, FrameCallback>()
-
-  requestFrame(callback: FrameCallback): number {
-    const id = this.nextId++
-    this.callbacks.set(id, callback)
-    return id
-  }
-
-  cancelFrame(handle: number): void {
-    this.callbacks.delete(handle)
-  }
-
-  now(): number {
-    return this.nowMs
-  }
-
-  step(deltaMs: number): void {
-    this.nowMs += deltaMs
-    const pending = Array.from(this.callbacks.entries())
-    this.callbacks.clear()
-    for (const [, cb] of pending) {
-      cb(this.nowMs)
-    }
-  }
-}
+import { createMasterClock } from '../src/index.js'
+import { ManualScheduler } from '../../tests/frame_scheduler.js'
+import { createMockVisibility } from './visibility.js'
 
 describe('MasterClock', () => {
   it('按秒数 dt 保持 60fps 与 120fps 一致推进并限制 maxDt', () => {
@@ -130,66 +102,45 @@ describe('MasterClock', () => {
 
   it('订阅 @kxed/solid PlatformAdapter 实现切后台自动挂起及低内存降级', () => {
     const scheduler = new ManualScheduler()
-    let hidden = false
-    const listeners = new Set<VisibilityListener>()
-    const platform = createPlatformAdapter({
-      visibility: {
-        isHidden: () => hidden,
-        subscribe(fn) {
-          listeners.add(fn)
-          return () => listeners.delete(fn)
-        },
-      },
-    })
-
+    const { platform, setHidden } = createMockVisibility()
     const clock = createMasterClock({ scheduler, platform })
     clock.start()
     expect(clock.paused()).toBe(false)
-
-    hidden = true
-    for (const fn of listeners) fn(true)
+    setHidden(true)
     expect(clock.paused()).toBe(true)
-
-    hidden = false
-    for (const fn of listeners) fn(false)
+    setHidden(false)
     expect(clock.paused()).toBe(false)
 
     platform.emitLowMemory('native')
     expect(clock.qualityTier()).toBe('low')
-
     clock.dispose()
     platform.dispose()
   })
 
-  it('在页面已处于后台时调用 start() 会保持挂起，回到前台后自动恢复推进', () => {
-    const scheduler = new ManualScheduler()
-    let hidden = true
-    const listeners = new Set<VisibilityListener>()
-    const platform = createPlatformAdapter({
-      visibility: {
-        isHidden: () => hidden,
-        subscribe(fn) {
-          listeners.add(fn)
-          return () => listeners.delete(fn)
-        },
-      },
-    })
+  it('后台启动或重新启动时不计入隐藏帧，回到前台只累计新帧间隔', () => {
+    for (const dt of [16, 1000 / 60, 1000 / 90, 1000 / 120]) {
+      const scheduler = new ManualScheduler()
+      const { platform, setHidden } = createMockVisibility(true)
+      const clock = createMasterClock({ scheduler, platform })
+      let elapsed = 0
+      for (let frames = 1; frames <= 6; frames++) {
+        clock.start()
+        expect(clock.running()).toBe(true)
+        expect(clock.paused()).toBe(true)
+        for (let i = 0; i < frames; i++) scheduler.step(dt)
+        expect(clock.elapsed()).toBeCloseTo(elapsed, 6)
 
-    const clock = createMasterClock({ scheduler, platform })
-    clock.start()
-    expect(clock.running()).toBe(true)
-    expect(clock.paused()).toBe(true)
-    scheduler.step(16)
-    expect(clock.elapsed()).toBe(0)
-
-    hidden = false
-    for (const fn of listeners) fn(false)
-    expect(clock.paused()).toBe(false)
-    scheduler.step(0)
-    scheduler.step(16)
-    expect(clock.elapsed()).toBeCloseTo(0.016, 4)
-
-    clock.dispose()
-    platform.dispose()
+        setHidden(false)
+        expect(clock.paused()).toBe(false)
+        scheduler.step(0)
+        for (let i = 0; i < frames; i++) scheduler.step(dt)
+        elapsed += frames * dt / 1000
+        expect(clock.elapsed()).toBeCloseTo(elapsed, 6)
+        clock.stop()
+        setHidden(true)
+      }
+      clock.dispose()
+      platform.dispose()
+    }
   })
 })

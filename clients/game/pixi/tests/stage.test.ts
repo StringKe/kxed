@@ -1,114 +1,13 @@
-import { Container, type ApplicationOptions } from 'pixi.js'
 import { describe, expect, it } from 'vitest'
-import {
-  createMasterClock,
-  type FrameCallback,
-  type FrameScheduler,
-} from '@kxed/game-core'
+import { createMasterClock, type QualityTier } from '@kxed/game-core'
+import { ManualScheduler } from '../../tests/frame_scheduler.js'
 import {
   createPixiStageManager,
   probeRendererPreference,
   type GsapClockDriver,
-  type PixiApplicationLike,
   type SpineUpdatable,
 } from '../src/index.js'
-
-class ManualScheduler implements FrameScheduler {
-  private nowMs = 0
-  private nextId = 1
-  private callbacks = new Map<number, FrameCallback>()
-
-  requestFrame(callback: FrameCallback): number {
-    const id = this.nextId++
-    this.callbacks.set(id, callback)
-    return id
-  }
-
-  cancelFrame(handle: number): void {
-    this.callbacks.delete(handle)
-  }
-
-  now(): number {
-    return this.nowMs
-  }
-
-  step(deltaMs: number): void {
-    this.nowMs += deltaMs
-    const pending = Array.from(this.callbacks.entries())
-    this.callbacks.clear()
-    for (const [, cb] of pending) {
-      cb(this.nowMs)
-    }
-  }
-}
-
-interface MockAppContext {
-  app: PixiApplicationLike
-  initCalls: Array<Partial<ApplicationOptions> | undefined>
-  resizeCalls: Array<{ width: number; height: number; resolution?: number }>
-  renderCount: () => number
-  destroyed: () => boolean
-}
-
-function createMockApp(
-  events: string[],
-  failBackends: ReadonlySet<string> = new Set(),
-  initialSize: { width: number; height: number; resolution?: number } = {
-    width: 1080,
-    height: 1920,
-    resolution: 2,
-  },
-): MockAppContext {
-  const stage = new Container()
-  const initCalls: Array<Partial<ApplicationOptions> | undefined> = []
-  const resizeCalls: Array<{ width: number; height: number; resolution?: number }> = []
-  let renders = 0
-  let isDestroyed = false
-
-  const renderer = {
-    resolution: initialSize.resolution ?? 2,
-    width: initialSize.width,
-    height: initialSize.height,
-    resize(width: number, height: number, resolution?: number) {
-      resizeCalls.push({ width, height, resolution })
-      if (resolution !== undefined) {
-        renderer.resolution = resolution
-      }
-      renderer.width = width
-      renderer.height = height
-    },
-  }
-
-  const app: PixiApplicationLike = {
-    stage,
-    renderer,
-    async init(options) {
-      initCalls.push(options)
-      if (typeof options?.preference === 'string' && failBackends.has(options.preference)) {
-        throw new Error(`${options.preference} adapter unavailable`)
-      }
-      if (options?.resolution !== undefined) {
-        renderer.resolution = options.resolution
-      }
-    },
-    render() {
-      renders += 1
-      events.push('render')
-    },
-    destroy() {
-      isDestroyed = true
-      events.push('app.destroy')
-    },
-  }
-
-  return {
-    app,
-    initCalls,
-    resizeCalls,
-    renderCount: () => renders,
-    destroyed: () => isDestroyed,
-  }
-}
+import { createStageAppFixture, noopGsapDriver } from './stage_fixture.js'
 
 describe('probeRendererPreference', () => {
   it('默认 WebGPU 优先，并在 Linux WebKitGTK / 软件光栅下触发降级到 WebGL2', () => {
@@ -147,7 +46,7 @@ describe('PixiStageManager', () => {
     const events: string[] = []
     const scheduler = new ManualScheduler()
     const clock = createMasterClock({ scheduler, autoPauseOnHidden: false })
-    const mock = createMockApp(events)
+    const mock = createStageAppFixture({ events, size: { width: 1080, height: 1920, resolution: 2 } })
 
     const gsapDriver: GsapClockDriver = {
       detachTicker: () => events.push('gsap.detach'),
@@ -200,138 +99,104 @@ describe('PixiStageManager', () => {
     expect(stage.activeSpineCount).toBe(0)
 
     stage.destroy()
-    expect(mock.destroyed()).toBe(true)
+    expect(mock.stage.destroyed).toBe(true)
     clock.dispose()
   })
 
-  it('支持 WebGPU -> WebGL2 -> Canvas 三级自动降级并在异步销毁时清理上下文', async () => {
-    const scheduler = new ManualScheduler()
-    const clock = createMasterClock({ scheduler, autoPauseOnHidden: false })
-    const mock = createMockApp([], new Set(['webgpu', 'webgl']))
+  it('按可用性依次尝试 WebGPU、WebGL 和 Canvas，全部失败时报告最后一个错误', async () => {
+    const clock = createMasterClock({ scheduler: new ManualScheduler(), autoPauseOnHidden: false })
+    const backends = ['webgpu', 'webgl', 'canvas'] as const
+    for (const hasWebGpu of [true, false]) {
+      const candidates = hasWebGpu ? backends : backends.slice(1)
+      for (let mask = 0; mask < 1 << candidates.length; mask++) {
+        const failed = new Set(candidates.filter((_, i) => mask & (1 << i)))
+        const expected = candidates.find((name) => !failed.has(name))
+        const mock = createStageAppFixture({ failBackends: failed })
+        const stage = createPixiStageManager({
+          clock,
+          app: mock.app,
+          gsapDriver: noopGsapDriver,
+          probeOptions: { userAgent: 'Mozilla/5.0 (Macintosh)', hasWebGpu },
+        })
+        const failure = await stage.init().catch((error: Error) => error.message)
+        const attempts = expected ? candidates.slice(0, candidates.indexOf(expected) + 1) : candidates
+        expect(mock.initCalls.map((c) => c?.preference)).toEqual(attempts)
+        expect(stage.initialized()).toBe(Boolean(expected))
+        if (expected) {
+          expect(failure).toBeUndefined()
+          expect(stage.rendererBackend()).toBe(expected)
+          expect(stage.degraded()).toBe(expected !== candidates[0])
+        } else {
+          expect(failure).toBe('canvas adapter unavailable')
+        }
+        stage.destroy()
+        expect(mock.stage.destroyed).toBe(Boolean(expected))
+      }
+    }
+    clock.dispose()
+  })
 
-    const stage = createPixiStageManager({
-      clock,
-      app: mock.app,
-      gsapDriver: {
-        detachTicker: () => {},
-        attachTicker: () => {},
-        updateRoot: () => {},
-      },
-      probeOptions: { userAgent: 'Mozilla/5.0 (Macintosh)', hasWebGpu: true },
-    })
-
-    await stage.init()
-    expect(mock.initCalls.map((c) => c?.preference)).toEqual(['webgpu', 'webgl', 'canvas'])
-    expect(stage.rendererBackend()).toBe('canvas')
-    expect(stage.degraded()).toBe(true)
-
-    stage.destroy()
-    expect(mock.destroyed()).toBe(true)
-
-    // 验证异步 init 未完成前调用 destroy 仍释放已创建的上下文
-    let releaseInit!: () => void
-    const pendingEvents: string[] = []
-    const pendingMock = createMockApp(pendingEvents)
-    pendingMock.app.init = () =>
-      new Promise<void>((resolve) => {
-        releaseInit = resolve
+  it('异步初始化期间销毁舞台只回收一次上下文且不触碰 GSAP', async () => {
+    const clock = createMasterClock({ scheduler: new ManualScheduler(), autoPauseOnHidden: false })
+    for (const destroys of [1, 2, 5]) {
+      let releaseInit!: () => void
+      const events: string[] = []
+      const mock = createStageAppFixture({ events, size: { width: 1080, height: 1920, resolution: 2 } })
+      mock.app.init = () => new Promise<void>((resolve) => { releaseInit = resolve })
+      const stage = createPixiStageManager({
+        clock,
+        app: mock.app,
+        gsapDriver: {
+          detachTicker: () => events.push('detach'),
+          attachTicker: () => events.push('attach'),
+          updateRoot() {},
+        },
       })
-    const stage2 = createPixiStageManager({
-      clock,
-      app: pendingMock.app,
-      gsapDriver: {
-        detachTicker: () => pendingEvents.push('detach'),
-        attachTicker: () => pendingEvents.push('attach'),
-        updateRoot: () => {},
-      },
-    })
-    const initPromise = stage2.init()
-    stage2.destroy()
-    releaseInit()
-    await initPromise
-    expect(pendingMock.destroyed()).toBe(true)
-    // 初始化没完成就销毁：从没摘过 ticker，也不能恢复
-    expect(pendingEvents).not.toContain('detach')
-    expect(pendingEvents).not.toContain('attach')
-
+      const pending = stage.init()
+      for (let i = 0; i < destroys; i++) stage.destroy()
+      releaseInit()
+      await pending
+      expect(mock.stage.destroyed).toBe(true)
+      expect(events).toEqual(['app.destroy'])
+    }
     clock.dispose()
   })
 
-  it('resolution=2 时响应 MasterClock 的 QualityTier 切换并按逻辑尺寸 resize', async () => {
-    const events: string[] = []
-    const scheduler = new ManualScheduler()
-    const clock = createMasterClock({ scheduler, autoPauseOnHidden: false, initialTier: 'high' })
-    const mock = createMockApp(events, new Set(), { width: 1080, height: 1920, resolution: 2 })
-
-    const stage = createPixiStageManager({
-      clock,
-      app: mock.app,
-      gsapDriver: {
-        detachTicker: () => {},
-        attachTicker: () => {},
-        updateRoot: () => {},
-      },
-      devicePixelRatio: 3,
-      maxResolution: 2,
-      probeOptions: { hasWebGpu: true },
-    })
-
-    await stage.init()
-    expect(stage.resolution()).toBe(2)
-
-    clock.setQualityTier('medium')
-    expect(stage.resolution()).toBe(1.5)
-    expect(mock.resizeCalls.at(-1)).toEqual({ width: 1080, height: 1920, resolution: 1.5 })
-
-    clock.setQualityTier('low')
-    expect(stage.resolution()).toBe(1)
-    expect(mock.resizeCalls.at(-1)).toEqual({ width: 1080, height: 1920, resolution: 1 })
-
-    clock.setQualityTier('high')
-    expect(stage.resolution()).toBe(2)
-    expect(mock.resizeCalls.at(-1)).toEqual({ width: 1080, height: 1920, resolution: 2 })
-
-    stage.destroy()
-    clock.setQualityTier('low')
-    expect(mock.resizeCalls).toHaveLength(3)
-    clock.dispose()
-  })
-
-  it('resolution=1 时切换 QualityTier 同样向 resize 传入逻辑尺寸', async () => {
-    const scheduler = new ManualScheduler()
-    const clock = createMasterClock({ scheduler, autoPauseOnHidden: false, initialTier: 'high' })
-    const mock = createMockApp([], new Set(), { width: 720, height: 1280, resolution: 1 })
-
-    const stage = createPixiStageManager({
-      clock,
-      app: mock.app,
-      gsapDriver: {
-        detachTicker: () => {},
-        attachTicker: () => {},
-        updateRoot: () => {},
-      },
-      devicePixelRatio: 1,
-      maxResolution: 2,
-      qualityResolutionMap: { high: 1, medium: 0.75, low: 0.5 },
-      probeOptions: { hasWebGpu: true },
-    })
-
-    await stage.init()
-    expect(stage.resolution()).toBe(1)
-
-    clock.setQualityTier('medium')
-    expect(stage.resolution()).toBe(0.75)
-    expect(mock.resizeCalls.at(-1)).toEqual({ width: 720, height: 1280, resolution: 0.75 })
-
-    clock.setQualityTier('low')
-    expect(stage.resolution()).toBe(0.5)
-    expect(mock.resizeCalls.at(-1)).toEqual({ width: 720, height: 1280, resolution: 0.5 })
-
-    clock.setQualityTier('high')
-    expect(stage.resolution()).toBe(1)
-    expect(mock.resizeCalls.at(-1)).toEqual({ width: 720, height: 1280, resolution: 1 })
-
-    stage.destroy()
-    clock.dispose()
+  it('任意画质切换只改变分辨率，逻辑宽高不漂移，销毁后停止 resize', async () => {
+    const tiers = ['medium', 'low', 'high'] as const
+    const defaults = { high: 2, medium: 1.5, low: 1 }
+    const custom = { high: 1, medium: 0.75, low: 0.5 }
+    for (const [width, height, devicePixelRatio, qualityResolutionMap] of [
+      [1080, 1920, 3, undefined], [720, 1280, 1, custom],
+      [390, 844, 1.25, undefined], [1366, 768, 1.75, undefined], [375, 812, 1, undefined],
+    ] as const) {
+      const clock = createMasterClock({ scheduler: new ManualScheduler(), autoPauseOnHidden: false, initialTier: 'high' })
+      const expected = (tier: QualityTier) => Math.min(devicePixelRatio, (qualityResolutionMap ?? defaults)[tier])
+      let resolution = expected('high')
+      const mock = createStageAppFixture({ size: { width, height, resolution } })
+      const stage = createPixiStageManager({
+        clock, app: mock.app, gsapDriver: noopGsapDriver,
+        devicePixelRatio, maxResolution: 2, qualityResolutionMap, probeOptions: { hasWebGpu: true },
+      })
+      await stage.init()
+      expect(stage.resolution()).toBe(resolution)
+      let changes = 0
+      const sequence = [...tiers, ...tiers.flatMap(from => tiers.flatMap(to => [from, to])), ...tiers]
+      for (const tier of sequence) {
+        clock.setQualityTier(tier)
+        const next = expected(tier)
+        if (next !== resolution) {
+          changes++
+          expect(mock.resizeCalls.at(-1)).toEqual({ width, height, resolution: next })
+        }
+        expect(mock.resizeCalls).toHaveLength(changes)
+        expect(stage.resolution()).toBe(next)
+        resolution = next
+      }
+      stage.destroy()
+      clock.setQualityTier('low')
+      expect(mock.resizeCalls).toHaveLength(changes)
+      clock.dispose()
+    }
   })
 })

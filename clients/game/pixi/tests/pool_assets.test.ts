@@ -101,6 +101,29 @@ describe('ObjectPool', () => {
 })
 
 describe('SpinePool', () => {
+  it('归还或整池销毁时每个借出的实例恰好注销一次，包括尚未播放的实例', async () => {
+    for (let mask = 0; mask < 16; mask++) {
+      const deactivated: number[] = []
+      let seq = 0
+      const pool = createSpinePool({
+        create: () => createFakeSpine(++seq),
+        initialSize: 1,
+        onDeactivate: spine => deactivated.push(spine.id),
+      })
+      const instances = Array.from({ length: 4 }, () => pool.acquire())
+      const playing = instances.filter((_, i) => mask & (1 << i)).map(spine => pool.play(spine, 'attack'))
+      for (const spine of instances.slice(0, mask % 5)) {
+        expect(pool.release(spine)).toBe(true)
+        expect(pool.release(spine)).toBe(false)
+      }
+      pool.destroyAll()
+      pool.destroyAll()
+      expect(deactivated.sort()).toEqual([1, 2, 3, 4])
+      for (const spine of instances) expect(spine.destroyed).toBe(true)
+      for (const handle of playing) expect(await handle.promise).toEqual({ completed: false, interrupted: true })
+    }
+  })
+
   it('强制关闭 autoUpdate、回调主时钟注册并支持 Promise 播放与打断', async () => {
     let seq = 0
     const activeIds = new Set<number>()

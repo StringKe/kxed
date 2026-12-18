@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { Container } from 'pixi.js'
 import { describe, expect, it } from 'vitest'
 import {
@@ -12,6 +14,10 @@ import {
 } from '../src/index.js'
 
 describe('ViewportAdapter', () => {
+  it('纯 Node 中连续 resize 后布局、容器和屏幕反投影保持一致', () => {
+    execFileSync(process.execPath, [fileURLToPath(new URL('./viewport_node.mjs', import.meta.url))], { stdio: 'pipe' })
+  })
+
   it('自动识别竖屏与横屏设计分辨率并按安全区居中缩放', () => {
     const portrait = computeViewportLayout({
       screenWidth: 390,

@@ -1,91 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createEffect, createRoot } from 'solid-js'
-import { createPlatformAdapter, type VisibilityListener } from '@kxed/solid'
 import {
   createAudioController,
   type AudioBackendAdapter,
   type AudioPlayRequest,
   type AudioUnlockState,
-  type GestureUnlockTarget,
 } from '../src/index.js'
-
-const GESTURE_EVENT_COUNT = 5
-
-interface MockGestureTarget extends GestureUnlockTarget {
-  addCalls: number
-  removeCalls: number
-  activeCount(): number
-  listenerCount(type: string): number
-  dispatch(type: string): void
-}
-
-function createMockGestureTarget(): MockGestureTarget {
-  const listeners = new Map<string, Set<() => void>>()
-  let addCalls = 0
-  let removeCalls = 0
-  return {
-    get addCalls() {
-      return addCalls
-    },
-    get removeCalls() {
-      return removeCalls
-    },
-    addEventListener(type, fn) {
-      addCalls += 1
-      let set = listeners.get(type)
-      if (!set) {
-        set = new Set()
-        listeners.set(type, set)
-      }
-      set.add(fn)
-    },
-    removeEventListener(type, fn) {
-      removeCalls += 1
-      listeners.get(type)?.delete(fn)
-    },
-    activeCount() {
-      let total = 0
-      for (const set of listeners.values()) total += set.size
-      return total
-    },
-    listenerCount(type) {
-      return listeners.get(type)?.size ?? 0
-    },
-    dispatch(type) {
-      for (const fn of Array.from(listeners.get(type) ?? [])) {
-        fn()
-      }
-    },
-  }
-}
-
-function createMockVisibility(initialHidden = false) {
-  let hidden = initialHidden
-  const listeners = new Set<VisibilityListener>()
-  const platform = createPlatformAdapter({
-    visibility: {
-      isHidden: () => hidden,
-      subscribe(fn) {
-        listeners.add(fn)
-        return () => listeners.delete(fn)
-      },
-    },
-  })
-  return {
-    platform,
-    listeners,
-    setHidden(next: boolean) {
-      hidden = next
-      for (const fn of Array.from(listeners)) fn(next)
-    },
-  }
-}
-
-async function flushMicrotasks(rounds = 4): Promise<void> {
-  for (let i = 0; i < rounds; i += 1) {
-    await Promise.resolve()
-  }
-}
+import { createGestureTarget, flushMicrotasks, GESTURE_EVENT_COUNT, permutations } from './audio_fixture.js'
+import { createMockVisibility, createVisibilitySource } from './visibility.js'
 
 describe('AudioController', () => {
   it('管理 bgm/sfx/voice 三轨增益、首次手势解锁及 @kxed/solid 切后台静音恢复（兼容旧后端协议）', async () => {
@@ -127,7 +49,7 @@ describe('AudioController', () => {
       },
     })
 
-    const target = createMockGestureTarget()
+    const target = createGestureTarget()
     audio.bindGestureUnlock(target)
 
     target.dispatch('pointerdown')
@@ -163,74 +85,61 @@ describe('AudioController', () => {
     vis.platform.dispose()
   })
 
-  it('iOS 切后台回前台 resume 返回 false 或 reject 时回到 locked 并等下一次手势重新解锁', async () => {
-    const vis = createMockVisibility(false)
-    let unlockCalls = 0
-    let resumeMode: 'false' | 'reject' | 'void_locked' | 'ok' = 'false'
-    let ctxRunning = false
-
-    const backend: AudioBackendAdapter = {
-      async unlock() {
-        unlockCalls += 1
-        ctxRunning = true
-        return true
-      },
-      play() {},
-      setMasterGain() {},
-      setTrackGain() {},
-      suspend() {
-        ctxRunning = false
-      },
-      async resume() {
-        if (resumeMode === 'false') return false
-        if (resumeMode === 'reject') throw new Error('NotAllowedError')
-        if (resumeMode === 'void_locked') {
-          ctxRunning = false
-          return
-        }
-        ctxRunning = true
-        return true
-      },
-      isUnlocked: () => ctxRunning,
-    }
-
-    const audio = createAudioController({ backend, platform: vis.platform })
-    const target = createMockGestureTarget()
-    audio.bindGestureUnlock(target)
-
-    target.dispatch('touchend')
-    await flushMicrotasks()
-    expect(unlockCalls).toBe(1)
-    expect(audio.state.unlockState).toBe('unlocked')
-    expect(target.activeCount()).toBe(0)
-
-    for (const mode of ['false', 'reject', 'void_locked'] as const) {
-      resumeMode = mode
-      vis.setHidden(true)
-      vis.setHidden(false)
+  it('前台恢复成功则维持解锁，失败则重挂监听并等待下一次手势', async () => {
+    const modes = ['false', 'reject', 'void_locked', 'ok'] as const
+    for (const sequence of permutations(modes)) {
+      const vis = createMockVisibility()
+      let unlockCalls = 0
+      let running = false
+      const backend: AudioBackendAdapter = {
+        play() {},
+        setMasterGain() {},
+        setTrackGain() {},
+        async unlock() {
+          unlockCalls++
+          running = true
+          return true
+        },
+        suspend() { running = false },
+        isUnlocked: () => running,
+      }
+      const audio = createAudioController({ backend, platform: vis.platform })
+      const target = createGestureTarget()
+      audio.bindGestureUnlock(target)
+      target.dispatch('touchend')
       await flushMicrotasks()
-
-      expect(audio.state.unlockState).toBe('locked')
-      expect(target.activeCount()).toBe(GESTURE_EVENT_COUNT)
-
-      target.dispatch('pointerdown')
-      await flushMicrotasks()
+      let expected = 1
+      expect(unlockCalls).toBe(expected)
       expect(audio.state.unlockState).toBe('unlocked')
       expect(target.activeCount()).toBe(0)
+
+      for (const mode of sequence) {
+        backend.resume = async () => {
+          if (mode === 'false') return false
+          if (mode === 'reject') throw new Error('NotAllowedError')
+          if (mode === 'void_locked') return
+          running = true
+          return true
+        }
+        vis.setHidden(true)
+        vis.setHidden(false)
+        await flushMicrotasks()
+        if (mode !== 'ok') {
+          expect(audio.state.unlockState).toBe('locked')
+          expect(target.activeCount()).toBe(GESTURE_EVENT_COUNT)
+          target.dispatch('pointerdown')
+          expected++
+          await flushMicrotasks()
+        }
+        expect(audio.state.unlockState).toBe('unlocked')
+        expect(target.activeCount()).toBe(0)
+        expect(unlockCalls).toBe(expected)
+      }
+      expect(unlockCalls).toBe(4)
+      audio.dispose()
+      expect(target.addCalls).toBe(target.removeCalls)
+      vis.platform.dispose()
     }
-
-    expect(unlockCalls).toBe(4)
-
-    resumeMode = 'ok'
-    vis.setHidden(true)
-    vis.setHidden(false)
-    await flushMicrotasks()
-    expect(audio.state.unlockState).toBe('unlocked')
-    expect(target.activeCount()).toBe(0)
-    expect(unlockCalls).toBe(4)
-
-    audio.dispose()
-    vis.platform.dispose()
   })
 
   it('后端中断回调与 notifyInterrupted 触发后回到 locked 并通过下一次手势重新解锁', async () => {
@@ -256,7 +165,7 @@ describe('AudioController', () => {
     }
 
     const audio = createAudioController({ backend, autoSuspendOnHidden: false })
-    const target = createMockGestureTarget()
+    const target = createGestureTarget()
     audio.bindGestureUnlock(target)
 
     target.dispatch('click')
@@ -302,7 +211,7 @@ describe('AudioController', () => {
     }
 
     const audio = createAudioController({ backend, autoSuspendOnHidden: false })
-    const target = createMockGestureTarget()
+    const target = createGestureTarget()
 
     const unbind1 = audio.bindGestureUnlock(target)
     const unbind2 = audio.bindGestureUnlock(target)
@@ -321,7 +230,7 @@ describe('AudioController', () => {
     expect(audio.state.unlockState).toBe('unlocked')
     expect(target.activeCount()).toBe(0)
 
-    const lateTarget = createMockGestureTarget()
+    const lateTarget = createGestureTarget()
     const unbindLate = audio.bindGestureUnlock(lateTarget)
     expect(lateTarget.addCalls).toBe(0)
 
@@ -340,86 +249,56 @@ describe('AudioController', () => {
     audio.dispose()
   })
 
-  it('dispose 自动释放全部托管监听与订阅，且之后不再触发任何监听绑定或 backend.unlock 调用', async () => {
-    let hidden = false
-    const directVisibilityListeners = new Set<VisibilityListener>()
-    const visibility = {
-      isHidden: () => hidden,
-      subscribe(fn: VisibilityListener) {
-        directVisibilityListeners.add(fn)
-        return () => directVisibilityListeners.delete(fn)
-      },
+  it('dispose 自动释放全部托管监听与订阅，迟到事件不能唤醒音频', async () => {
+    for (let count = 1; count <= 6; count++) {
+      const { visibility, listeners, setHidden } = createVisibilitySource()
+      const unsubscribe = vi.fn()
+      let interrupt!: () => void
+      const backend = {
+        unlock: vi.fn(async () => true),
+        suspend: vi.fn(),
+        resume: vi.fn(async () => true),
+        play() {},
+        setMasterGain() {},
+        setTrackGain() {},
+        subscribeInterruption(cb: () => void) {
+          interrupt = cb
+          return unsubscribe
+        },
+      }
+      const audio = createAudioController({ backend, visibility })
+      const targets = Array.from({ length: count }, () => createGestureTarget())
+      for (const [i, target] of targets.entries()) {
+        for (let j = i; j < count; j++) audio.bindGestureUnlock(target)
+        expect(target.activeCount()).toBe(GESTURE_EVENT_COUNT)
+      }
+      expect(listeners.size).toBe(1)
+      audio.dispose()
+      audio.dispose()
+      for (const target of targets) {
+        expect(target.activeCount()).toBe(0)
+        expect(target.addCalls).toBe(target.removeCalls)
+      }
+      expect(unsubscribe).toHaveBeenCalledTimes(1)
+      expect(listeners.size).toBe(0)
+
+      const late = createGestureTarget()
+      audio.bindGestureUnlock(late)
+      expect(late.addCalls).toBe(0)
+      interrupt()
+      audio.notifyInterrupted()
+      for (const hidden of [true, false]) {
+        setHidden(hidden)
+        audio.handleVisibilityChange(hidden)
+      }
+      expect(await audio.unlock()).toBe(false)
+      for (const target of targets) target.dispatch('pointerdown')
+      await flushMicrotasks()
+      expect(backend.unlock).not.toHaveBeenCalled()
+      expect(backend.suspend).not.toHaveBeenCalled()
+      expect(backend.resume).not.toHaveBeenCalled()
+      for (const target of targets) expect(target.activeCount()).toBe(0)
     }
-    let unsubInterruptionCalls = 0
-    let unlockCalls = 0
-    let resumeCalls = 0
-    let suspendCalls = 0
-    const interruption = { trigger: null as (() => void) | null }
-
-    const backend: AudioBackendAdapter = {
-      async unlock() {
-        unlockCalls += 1
-        return true
-      },
-      suspend() {
-        suspendCalls += 1
-      },
-      async resume() {
-        resumeCalls += 1
-        return true
-      },
-      play() {},
-      setMasterGain() {},
-      setTrackGain() {},
-      subscribeInterruption(cb) {
-        interruption.trigger = cb
-        return () => {
-          unsubInterruptionCalls += 1
-        }
-      },
-    }
-
-    const audio = createAudioController({ backend, visibility })
-    const targetA = createMockGestureTarget()
-    const targetB = createMockGestureTarget()
-
-    audio.bindGestureUnlock(targetA)
-    audio.bindGestureUnlock(targetA)
-    audio.bindGestureUnlock(targetB)
-
-    expect(targetA.activeCount()).toBe(GESTURE_EVENT_COUNT)
-    expect(targetB.activeCount()).toBe(GESTURE_EVENT_COUNT)
-    expect(directVisibilityListeners.size).toBe(1)
-
-    audio.dispose()
-    audio.dispose()
-
-    expect(targetA.activeCount()).toBe(0)
-    expect(targetB.activeCount()).toBe(0)
-    expect(targetA.addCalls).toBe(targetA.removeCalls)
-    expect(targetB.addCalls).toBe(targetB.removeCalls)
-    expect(unsubInterruptionCalls).toBe(1)
-    expect(directVisibilityListeners.size).toBe(0)
-
-    const targetC = createMockGestureTarget()
-    audio.bindGestureUnlock(targetC)
-    expect(targetC.addCalls).toBe(0)
-
-    interruption.trigger?.()
-    audio.notifyInterrupted()
-    hidden = true
-    audio.handleVisibilityChange(true)
-    hidden = false
-    audio.handleVisibilityChange(false)
-    expect(await audio.unlock()).toBe(false)
-    targetA.dispatch('pointerdown')
-    await flushMicrotasks()
-
-    expect(unlockCalls).toBe(0)
-    expect(suspendCalls).toBe(0)
-    expect(resumeCalls).toBe(0)
-    expect(targetA.activeCount()).toBe(0)
-    expect(targetB.activeCount()).toBe(0)
   })
 
   it('防止异步 resume 竞态写脏状态，同步抛错不锁死后续解锁，并保留 Solid 响应式更新', async () => {

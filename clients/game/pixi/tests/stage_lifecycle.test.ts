@@ -1,193 +1,15 @@
-import {
-  AnimatedSprite,
-  BufferImageSource,
-  Cache,
-  Container,
-  Rectangle,
-  Sprite,
-  Texture,
-  type DestroyOptions,
-} from 'pixi.js'
+import { AnimatedSprite, Cache, Rectangle, Sprite, Texture } from 'pixi.js'
 import { describe, expect, it } from 'vitest'
+import { createMasterClock } from '@kxed/game-core'
+import { ManualScheduler } from '../../tests/frame_scheduler.js'
+import { createAssetBundleManager, createPixiStageManager } from '../src/index.js'
+import { createStageAppFixture, noopGsapDriver } from './stage_fixture.js'
 import {
-  createMasterClock,
-  type FrameCallback,
-  type FrameScheduler,
-} from '@kxed/game-core'
-import {
-  createAssetBundleManager,
-  createPixiStageManager,
-  type AssetsBackendLike,
-  type GsapClockDriver,
-  type PixiApplicationLike,
-} from '../src/index.js'
-
-class ManualScheduler implements FrameScheduler {
-  private nowMs = 0
-  private nextId = 1
-  private callbacks = new Map<number, FrameCallback>()
-
-  requestFrame(callback: FrameCallback): number {
-    const id = this.nextId++
-    this.callbacks.set(id, callback)
-    return id
-  }
-
-  cancelFrame(handle: number): void {
-    this.callbacks.delete(handle)
-  }
-
-  now(): number {
-    return this.nowMs
-  }
-
-  step(deltaMs: number): void {
-    this.nowMs += deltaMs
-    const pending = Array.from(this.callbacks.entries())
-    this.callbacks.clear()
-    for (const [, cb] of pending) cb(this.nowMs)
-  }
-}
-
-const noopGsapDriver: GsapClockDriver = {
-  detachTicker: () => {},
-  attachTicker: () => {},
-  updateRoot: () => {},
-}
-
-function createRealTexture(label: string, width = 16, height = 16): Texture {
-  const source = new BufferImageSource({
-    resource: new Uint8Array(width * height * 4).fill(255),
-    width,
-    height,
-    label: `${label}:source`,
-  })
-  return new Texture({ source, label })
-}
-
-interface DestroyCallRecord {
-  rendererDestroyOptions?: boolean | { removeView?: boolean }
-  options?: DestroyOptions
-}
-
-function createStageAppFixture(onRender?: (stage: Container) => void) {
-  const stage = new Container()
-  const destroyCalls: DestroyCallRecord[] = []
-  let renderCount = 0
-
-  const app: PixiApplicationLike = {
-    stage,
-    renderer: {
-      resolution: 2,
-      width: 720,
-      height: 1280,
-      resize(width, height, resolution) {
-        this.width = width
-        this.height = height
-        if (resolution !== undefined) this.resolution = resolution
-      },
-    },
-    async init() {},
-    render() {
-      renderCount += 1
-      onRender?.(stage)
-    },
-    destroy(rendererDestroyOptions, options) {
-      destroyCalls.push({ rendererDestroyOptions, options })
-      if (!stage.destroyed) {
-        stage.destroy(options)
-      }
-    },
-  }
-
-  return {
-    app,
-    stage,
-    destroyCalls,
-    getRenderCount: () => renderCount,
-  }
-}
-
-interface SharedPackAssets {
-  hero: Texture
-  sheet: {
-    textureSource: Texture['source']
-    textures: Record<string, Texture>
-    linkedSheets: unknown[]
-    destroy(destroyBase?: boolean): void
-  }
-}
-
-function createRealTextureBundleBackend() {
-  const loadedPacks = new Map<string, SharedPackAssets>()
-  const unloadedIds: string[] = []
-
-  const backend: AssetsBackendLike = {
-    async init() {},
-    addBundle() {},
-    async loadBundle<T>(bundleIds: string | string[]): Promise<T> {
-      const id = Array.isArray(bundleIds) ? bundleIds[0]! : bundleIds
-      let pack = loadedPacks.get(id)
-      if (!pack) {
-        const hero = createRealTexture(`${id}:hero`, 32, 32)
-        const atlasBase = createRealTexture(`${id}:atlas`, 64, 64)
-        const idle = new Texture({
-          source: atlasBase.source,
-          frame: new Rectangle(0, 0, 32, 32),
-          label: `${id}:atlas:idle`,
-        })
-        const attack = new Texture({
-          source: atlasBase.source,
-          frame: new Rectangle(32, 0, 32, 32),
-          label: `${id}:atlas:attack`,
-        })
-        pack = {
-          hero,
-          sheet: {
-            textureSource: atlasBase.source,
-            textures: { idle, attack },
-            linkedSheets: [],
-            destroy(destroyBase = false) {
-              if (!idle.destroyed) idle.destroy(false)
-              if (!attack.destroyed) attack.destroy(false)
-              if (!atlasBase.destroyed) atlasBase.destroy(false)
-              if (destroyBase && !atlasBase.source.destroyed) {
-                atlasBase.source.destroy()
-              }
-            },
-          },
-        }
-        loadedPacks.set(id, pack)
-      }
-      return pack as unknown as T
-    },
-    async backgroundLoadBundle() {},
-    async unloadBundle(bundleIds: string | string[]) {
-      const ids = Array.isArray(bundleIds) ? bundleIds : [bundleIds]
-      for (const id of ids) {
-        unloadedIds.push(id)
-        const pack = loadedPacks.get(id)
-        if (!pack) continue
-        loadedPacks.delete(id)
-        if (!pack.hero.destroyed) pack.hero.destroy(true)
-        pack.sheet.destroy(true)
-      }
-    },
-  }
-
-  return { backend, unloadedIds }
-}
-
-function assertSpriteRenderable(sprite: Sprite, expectedTexture: Texture): void {
-  expect(sprite.destroyed).toBe(false)
-  expect(sprite.texture).toBe(expectedTexture)
-  expect(sprite.texture.destroyed).toBe(false)
-  expect(sprite.texture.source).not.toBeNull()
-  expect(sprite.texture.source.destroyed).toBe(false)
-  expect(sprite.texture.source.resource).not.toBeNull()
-  expect(sprite.texture.width).toBeGreaterThan(0)
-  expect(sprite.texture.height).toBeGreaterThan(0)
-}
+  assertSpriteRenderable,
+  createRealTexture,
+  createRealTextureBundleBackend,
+  type SharedPackAssets,
+} from './texture_fixture.js'
 
 describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
   it('A/B 共用同一 AssetBundleManager 资源包：A 销毁后 B 仍正常渲染，A 独占动态纹理随 A 销毁，B 释放后才真正卸载', async () => {
@@ -207,11 +29,11 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
     let renderedValidTexturesInB = 0
     let spriteBHero!: Sprite
     let spriteBAtlas!: Sprite
-    const fixtureB = createStageAppFixture(() => {
+    const fixtureB = createStageAppFixture({ onRender: () => {
       assertSpriteRenderable(spriteBHero, packB.hero)
       assertSpriteRenderable(spriteBAtlas, packB.sheet.textures.idle!)
       renderedValidTexturesInB += 1
-    })
+    } })
 
     const stageA = createPixiStageManager({ clock, app: fixtureA.app, gsapDriver: noopGsapDriver })
     const stageB = createPixiStageManager({ clock, app: fixtureB.app, gsapDriver: noopGsapDriver })
@@ -309,40 +131,58 @@ describe('PixiStageManager 跨舞台纹理生命周期与安全销毁', () => {
     clock.dispose()
   })
 
-  it('先释放 scopeA 再销毁 stageA 时，只要 scopeB 仍持有引用，B 的共用纹理仍受保护', async () => {
-    const scheduler = new ManualScheduler()
-    const clock = createMasterClock({ scheduler, autoPauseOnHidden: false })
-    const { backend } = createRealTextureBundleBackend()
-    const assets = createAssetBundleManager({ backend })
-
-    const scopeA = assets.createScope('a-first')
-    const scopeB = assets.createScope('b-alive')
-    const packA = await scopeA.loadBundle<SharedPackAssets>('pack-reverse')
-    const packB = await scopeB.loadBundle<SharedPackAssets>('pack-reverse')
-
-    const fixtureA = createStageAppFixture()
-    const fixtureB = createStageAppFixture()
-    const stageA = createPixiStageManager({ clock, app: fixtureA.app, gsapDriver: noopGsapDriver })
-    const stageB = createPixiStageManager({ clock, app: fixtureB.app, gsapDriver: noopGsapDriver })
-    await Promise.all([stageA.init(), stageB.init()])
-
-    const dynamicA = createRealTexture('reverse-dyn-a')
-    stageA.ownTexture(dynamicA)
-    fixtureA.stage.addChild(new Sprite(packA.hero), new Sprite(dynamicA))
-    const spriteB = new Sprite(packB.hero)
-    fixtureB.stage.addChild(spriteB)
-
-    // 先 dispose scopeA，再 destroy stageA
-    await scopeA.dispose()
-    expect(assets.getRefCount('pack-reverse')).toBe(1)
-
-    stageA.destroy()
-    expect(dynamicA.destroyed).toBe(true)
-    assertSpriteRenderable(spriteB, packB.hero)
-
-    stageB.destroy()
-    await scopeB.dispose()
-    expect(packB.hero.destroyed).toBe(true)
+  it('先释放 scope 或先销毁舞台，仍持有资源包的每个舞台都能继续渲染', async () => {
+    const clock = createMasterClock({ scheduler: new ManualScheduler(), autoPauseOnHidden: false })
+    for (let count = 2; count <= 5; count++) {
+      for (let mask = 0; mask < 1 << (count - 1); mask++) {
+        const { backend, unloadedIds } = createRealTextureBundleBackend()
+        const assets = createAssetBundleManager({ backend })
+        const owners = await Promise.all(Array.from({ length: count }, async (_, i) => {
+          const scope = assets.createScope(i === 0 ? 'a-first' : `b-alive-${i}`)
+          const pack = await scope.loadBundle<SharedPackAssets>('pack-reverse')
+          const hero = new Sprite(pack.hero)
+          const frame = new Sprite(pack.sheet.textures.idle)
+          const dynamic = createRealTexture(`reverse-dyn-${i}`)
+          const fixture = createStageAppFixture({ onRender() {
+            assertSpriteRenderable(hero, pack.hero)
+            assertSpriteRenderable(frame, pack.sheet.textures.idle!)
+          } })
+          const stage = createPixiStageManager({ clock, app: fixture.app, gsapDriver: noopGsapDriver })
+          await stage.init()
+          stage.ownTexture(dynamic)
+          const borrowed = createRealTexture(`borrowed-${i}`)
+          stage.stage.addChild(hero, frame, new Sprite(dynamic), new Sprite(borrowed))
+          return { scope, pack, stage, fixture, dynamic, borrowed }
+        }))
+        const shared = owners[0]!.pack
+        expect(assets.getRefCount('pack-reverse')).toBe(count)
+        while (owners.length) {
+          const [owner] = owners.splice(mask % owners.length, 1)
+          const { scope, pack, stage, fixture, dynamic, borrowed } = owner!
+          expect(pack.hero).toBe(shared.hero)
+          const scopeFirst = owners.length > 0 && (mask & (1 << (owners.length - 1))) === 0
+          if (scopeFirst) await scope.dispose()
+          expect(assets.getRefCount('pack-reverse')).toBe(owners.length + (scopeFirst ? 0 : 1))
+          stage.destroy()
+          stage.destroy()
+          expect(fixture.destroyCalls).toHaveLength(1)
+          expect(dynamic.destroyed).toBe(true)
+          expect(borrowed.destroyed).toBe(false)
+          borrowed.destroy(true)
+          expect(shared.hero.destroyed).toBe(false)
+          expect(shared.sheet.textureSource.destroyed).toBe(false)
+          if (!scopeFirst) await scope.dispose()
+          expect(assets.getRefCount('pack-reverse')).toBe(owners.length)
+          expect(unloadedIds).toEqual(owners.length ? [] : ['pack-reverse'])
+          for (const survivor of owners) {
+            survivor.stage.renderNow()
+            expect(survivor.fixture.getRenderCount()).toBe(count - owners.length)
+          }
+        }
+        expect(shared.hero.destroyed).toBe(true)
+        expect(shared.sheet.textureSource.destroyed).toBe(true)
+      }
+    }
     clock.dispose()
   })
 

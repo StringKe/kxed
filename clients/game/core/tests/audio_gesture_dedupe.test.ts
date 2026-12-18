@@ -2,61 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   AudioController,
   createAudioController,
-  type AudioBackendAdapter,
   type AudioUnlockOptions,
   type GestureUnlockEvent,
   type GestureUnlockTarget,
 } from '../src/index.js'
-
-interface Deferred<T> {
-  promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (reason?: unknown) => void
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-async function flushMicrotasks(rounds = 6): Promise<void> {
-  for (let i = 0; i < rounds; i += 1) {
-    await Promise.resolve()
-  }
-}
-
-function createPendingBackend() {
-  const pending: Array<Deferred<boolean>> = []
-  let attempts = 0
-  let running = false
-  const backend: AudioBackendAdapter = {
-    play() {},
-    setMasterGain() {},
-    setTrackGain() {},
-    isUnlocked: () => running,
-    unlock() {
-      attempts += 1
-      const d = createDeferred<boolean>()
-      pending.push(d)
-      return d.promise
-    },
-  }
-  return {
-    backend,
-    pending,
-    get attempts() {
-      return attempts
-    },
-    setRunning(next: boolean) {
-      running = next
-    },
-  }
-}
+import { createPendingBackend, flushMicrotasks } from './audio_fixture.js'
 
 function createEventTargetHost(): EventTarget & GestureUnlockTarget {
   return new EventTarget() as EventTarget & GestureUnlockTarget
@@ -68,126 +18,69 @@ function makeEvent<T extends object>(type: string, props: T = {} as T): Event & 
 
 describe('AudioController 键盘长按 repeat 过滤与托管/主动共享手势去重', () => {
   it('托管 keydown 忽略 repeat=true，长按不触发也不重启挂起解锁，重新按键立即重启', async () => {
-    const mock = createPendingBackend()
-    const audio = createAudioController({ backend: mock.backend, autoSuspendOnHidden: false })
-    const canvas = createEventTargetHost()
-    audio.bindGestureUnlock(canvas, { capture: true })
-
-    canvas.dispatchEvent(makeEvent('keydown', { repeat: true }))
-    expect(mock.attempts).toBe(0)
-    expect(audio.state.unlockState).toBe('locked')
-
-    canvas.dispatchEvent(makeEvent('keydown', { repeat: false }))
-    expect(mock.attempts).toBe(1)
-    expect(audio.state.unlockState).toBe('unlocking')
-
-    canvas.dispatchEvent(makeEvent('keydown', { repeat: true }))
-    canvas.dispatchEvent(makeEvent('keydown', { repeat: true }))
-    expect(mock.attempts).toBe(1)
-
-    canvas.dispatchEvent(makeEvent('keydown', { repeat: false }))
-    expect(mock.attempts).toBe(2)
-
-    mock.setRunning(true)
-    mock.pending[1]?.resolve(true)
-    mock.pending[0]?.resolve(false)
-    await flushMicrotasks()
-    expect(audio.state.unlockState).toBe('unlocked')
-    audio.dispose()
-  })
-
-  it('同一次触摸抬起中，托管先主动后与主动先托管后都只调用一次 backend.unlock，下一次触摸立即重启', async () => {
-    for (const order of ['managed-first', 'active-first'] as const) {
-      let clockMs = 1_000
+    for (let mask = 0; mask < 32; mask++) {
       const mock = createPendingBackend()
-      const audio = createAudioController({
-        backend: mock.backend,
-        autoSuspendOnHidden: false,
-        gestureUnlock: { now: () => clockMs },
-      })
+      const audio = createAudioController({ backend: mock.backend, autoSuspendOnHidden: false })
       const canvas = createEventTargetHost()
       audio.bindGestureUnlock(canvas, { capture: true })
-
-      canvas.dispatchEvent(makeEvent('pointerdown', { pointerType: 'touch' }))
-      const up1 = makeEvent('pointerup', { pointerType: 'touch' })
-      if (order === 'managed-first') {
-        canvas.dispatchEvent(up1)
-        void audio.unlock({ restartIfPending: true, gesture: up1 })
-      } else {
-        void audio.unlock({ restartIfPending: true, gesture: up1 })
-        canvas.dispatchEvent(up1)
+      let presses = 0
+      for (let i = 0; i < 5; i++) {
+        const repeat = Boolean(mask & (1 << i))
+        canvas.dispatchEvent(makeEvent('keydown', { repeat }))
+        if (!repeat) presses++
+        expect(mock.attempts, `长按掩码 ${mask}，第 ${i + 1} 次按键`).toBe(presses)
+        expect(audio.state.unlockState).toBe(presses ? 'unlocking' : 'locked')
       }
-      clockMs += 5
-      canvas.dispatchEvent(makeEvent('touchend'))
-      clockMs += 5
-      canvas.dispatchEvent(makeEvent('click'))
-      expect(mock.attempts).toBe(1)
-
-      // 下一次真实触摸（含同手势主动调用）应立即重启且仍只多调一次。
-      clockMs += 10
-      canvas.dispatchEvent(makeEvent('pointerdown', { pointerType: 'touch' }))
-      const up2 = makeEvent('pointerup', { pointerType: 'touch' })
-      if (order === 'managed-first') {
-        canvas.dispatchEvent(up2)
-        void audio.unlock({ restartIfPending: true, gesture: up2 })
-      } else {
-        void audio.unlock({ restartIfPending: true, gesture: up2 })
-        canvas.dispatchEvent(up2)
-      }
-      canvas.dispatchEvent(makeEvent('touchend'))
-      expect(mock.attempts).toBe(2)
-
       mock.setRunning(true)
-      mock.pending[1]?.resolve(true)
+      for (let i = presses - 1; i >= 0; i--) mock.pending[i]!.resolve(i === presses - 1)
       await flushMicrotasks()
-      expect(audio.state.unlockState).toBe('unlocked')
+      expect(audio.state.unlockState).toBe(presses ? 'unlocked' : 'locked')
       audio.dispose()
     }
   })
 
-  it('旧触屏按 TouchEvent.changedTouches 里的同一个 Touch 对象与主动 unlock 双向去重，下一次触摸可重启', async () => {
-    for (const order of ['managed-first', 'active-first'] as const) {
-      let clockMs = 2_000
-      const mock = createPendingBackend()
-      const audio = createAudioController({
-        backend: mock.backend,
-        autoSuspendOnHidden: false,
-        gestureUnlock: { now: () => clockMs },
-      })
-      const canvas = createEventTargetHost()
-      audio.bindGestureUnlock(canvas, { capture: true })
-
-      const touch1 = { identifier: 1 }
-      const touchEnd1 = makeEvent('touchend', { changedTouches: [touch1] })
-      if (order === 'managed-first') {
-        canvas.dispatchEvent(touchEnd1)
-        void audio.unlock({ restartIfPending: true, gesture: touch1 })
-      } else {
-        void audio.unlock({ restartIfPending: true, gesture: touch1 })
-        canvas.dispatchEvent(touchEnd1)
+  it('触摸抬起时无论托管与主动解锁谁先触发，指针事件和旧触屏 Touch 都只解锁一次', async () => {
+    for (const pointer of [true, false]) {
+      for (const count of [2, 3, 4]) {
+        for (let order = 0; order < 1 << count; order++) {
+          let clockMs = pointer ? 1_000 : 2_000
+          const mock = createPendingBackend()
+          const audio = createAudioController({
+            backend: mock.backend,
+            autoSuspendOnHidden: false,
+            gestureUnlock: { now: () => clockMs },
+          })
+          const canvas = createEventTargetHost()
+          audio.bindGestureUnlock(canvas, { capture: true })
+          for (let i = 0; i < count; i++) {
+            const touch = { identifier: i + 1 }
+            if (pointer) canvas.dispatchEvent(makeEvent('pointerdown', { pointerType: 'touch' }))
+            const event = pointer
+              ? makeEvent('pointerup', { pointerType: 'touch' })
+              : makeEvent('touchend', { changedTouches: [touch] })
+            const active = () => audio.unlock({ restartIfPending: true, gesture: pointer ? event : touch })
+            const managedFirst = (order & (1 << i)) === 0
+            if (managedFirst) canvas.dispatchEvent(event)
+            void active()
+            if (!managedFirst) canvas.dispatchEvent(event)
+            if (pointer) {
+              if (i + 1 < count) clockMs += 5
+              canvas.dispatchEvent(makeEvent('touchend'))
+            }
+            if (i + 1 < count) {
+              clockMs += pointer ? 5 : 10
+              canvas.dispatchEvent(makeEvent('click'))
+              clockMs += pointer ? 10 : 20
+            }
+            expect(mock.attempts, `指针模式 ${pointer}，触发顺序 ${order}`).toBe(i + 1)
+          }
+          mock.setRunning(true)
+          mock.pending.at(-1)!.resolve(true)
+          await flushMicrotasks()
+          expect(audio.state.unlockState).toBe('unlocked')
+          audio.dispose()
+        }
       }
-      clockMs += 10
-      canvas.dispatchEvent(makeEvent('click'))
-      expect(mock.attempts).toBe(1)
-
-      // 下一次旧触屏抬起使用新 Touch 对象，必须立即重启且再次双向去重。
-      clockMs += 20
-      const touch2 = { identifier: 2 }
-      const touchEnd2 = makeEvent('touchend', { changedTouches: [touch2] })
-      if (order === 'managed-first') {
-        canvas.dispatchEvent(touchEnd2)
-        void audio.unlock({ restartIfPending: true, gesture: touch2 })
-      } else {
-        void audio.unlock({ restartIfPending: true, gesture: touch2 })
-        canvas.dispatchEvent(touchEnd2)
-      }
-      expect(mock.attempts).toBe(2)
-
-      mock.setRunning(true)
-      mock.pending[1]?.resolve(true)
-      await flushMicrotasks()
-      expect(audio.state.unlockState).toBe('unlocked')
-      audio.dispose()
     }
   })
 

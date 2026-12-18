@@ -3,243 +3,99 @@ import {
   createAudioController,
   DEFAULT_POINTER_TRIGGERS,
   type AudioBackendAdapter,
-  type GestureListenerOptions,
   type GestureUnlockEvent,
-  type GestureUnlockTarget,
 } from '../src/index.js'
-
-interface Deferred<T> {
-  promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (reason?: unknown) => void
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-async function flushMicrotasks(rounds = 6): Promise<void> {
-  for (let i = 0; i < rounds; i += 1) {
-    await Promise.resolve()
-  }
-}
-
-interface RichMockTarget extends GestureUnlockTarget {
-  addCalls: number
-  removeCalls: number
-  lastAddOptions?: GestureListenerOptions
-  lastRemoveOptions?: boolean | { capture?: boolean }
-  activeCount(): number
-  hasType(type: string): boolean
-  dispatch(type: string, event?: GestureUnlockEvent): void
-}
-
-function createRichMockTarget(): RichMockTarget {
-  const listeners = new Map<string, Set<(event?: GestureUnlockEvent) => void>>()
-  let addCalls = 0
-  let removeCalls = 0
-  let lastAddOptions: GestureListenerOptions | undefined
-  let lastRemoveOptions: boolean | { capture?: boolean } | undefined
-
-  return {
-    get addCalls() {
-      return addCalls
-    },
-    get removeCalls() {
-      return removeCalls
-    },
-    get lastAddOptions() {
-      return lastAddOptions
-    },
-    get lastRemoveOptions() {
-      return lastRemoveOptions
-    },
-    addEventListener(type, fn, opts) {
-      addCalls += 1
-      lastAddOptions = opts
-      let set = listeners.get(type)
-      if (!set) {
-        set = new Set()
-        listeners.set(type, set)
-      }
-      set.add(fn)
-    },
-    removeEventListener(type, fn, opts) {
-      removeCalls += 1
-      lastRemoveOptions = opts
-      listeners.get(type)?.delete(fn)
-    },
-    activeCount() {
-      let total = 0
-      for (const set of listeners.values()) total += set.size
-      return total
-    },
-    hasType(type) {
-      return (listeners.get(type)?.size ?? 0) > 0
-    },
-    dispatch(type, event) {
-      for (const fn of Array.from(listeners.get(type) ?? [])) {
-        fn(event)
-      }
-    },
-  }
-}
+import {
+  createDeferred, createGestureTarget, createPendingBackend, flushMicrotasks,
+  GESTURE_EVENT_COUNT, permutations,
+} from './audio_fixture.js'
 
 describe('AudioController 解锁悬挂重启、同手势去重与指针触发配置', () => {
-  it('首个 resume 悬挂时，新手势放弃旧尝试并重新发起，旧尝试晚到失败不得回退已解锁状态', async () => {
-    const first = createDeferred<boolean>()
-    const second = createDeferred<boolean>()
-    let running = false
-    let attempts = 0
-
-    const backend: AudioBackendAdapter = {
-      play() {},
-      setMasterGain() {},
-      setTrackGain() {},
-      isUnlocked: () => running,
-      unlock() {
-        attempts += 1
-        return attempts === 1 ? first.promise : second.promise
-      },
+  it('手势解锁悬挂后，任意完成顺序下只有最后一次尝试决定状态和监听', async () => {
+    const outcomes = ['success', 'refusal', 'error'] as const
+    for (const attempts of [[0, 1], [0, 1, 2]]) {
+      for (const order of permutations(attempts)) {
+        for (let n = 0; n < outcomes.length ** attempts.length; n++) {
+          const mock = createPendingBackend()
+          const audio = createAudioController({ backend: mock.backend, autoSuspendOnHidden: false })
+          const target = createGestureTarget()
+          audio.bindGestureUnlock(target)
+          for (const i of attempts) {
+            target.dispatch('touchend', { type: 'touchend', isTrusted: true })
+            if (i === 0) await flushMicrotasks()
+            expect(mock.attempts).toBe(i + 1)
+            expect(audio.state.unlockState).toBe('unlocking')
+            expect(target.activeCount()).toBe(GESTURE_EVENT_COUNT)
+          }
+          let expected = 'unlocking'
+          for (const i of order) {
+            const outcome = outcomes[Math.floor(n / outcomes.length ** i) % outcomes.length]
+            if (i === attempts.length - 1) {
+              mock.setRunning(outcome === 'success')
+              expected = outcome === 'success' ? 'unlocked' : 'locked'
+            }
+            if (outcome === 'error') mock.pending[i]!.reject(new Error('late refusal'))
+            else mock.pending[i]!.resolve(outcome === 'success')
+            await flushMicrotasks()
+            expect(audio.state.unlockState, `完成顺序 ${order}，组合 ${n}，回调 ${i}`).toBe(expected)
+            expect(target.activeCount()).toBe(expected === 'unlocked' ? 0 : GESTURE_EVENT_COUNT)
+            if (expected === 'unlocking') {
+              mock.setRunning(true)
+              target.dispatch('touchend', { type: 'touchend' })
+              expect(mock.attempts).toBe(attempts.length)
+              mock.setRunning(false)
+            }
+          }
+          audio.dispose()
+          expect(target.activeCount()).toBe(0)
+        }
+      }
     }
-
-    const audio = createAudioController({ backend, autoSuspendOnHidden: false })
-    const target = createRichMockTarget()
-    audio.bindGestureUnlock(target)
-
-    target.dispatch('touchend', { type: 'touchend', isTrusted: true })
-    await flushMicrotasks()
-    expect(attempts).toBe(1)
-    expect(audio.state.unlockState).toBe('unlocking')
-    expect(target.activeCount()).toBe(5)
-
-    // 后端尚未 running，第二次独立触摸抬起应放弃挂起的旧尝试并重新发起。
-    target.dispatch('touchend', { type: 'touchend', isTrusted: true })
-    expect(attempts).toBe(2)
-    expect(audio.state.unlockState).toBe('unlocking')
-
-    running = true
-    second.resolve(true)
-    await flushMicrotasks()
-    expect(audio.state.unlockState).toBe('unlocked')
-    expect(target.activeCount()).toBe(0)
-
-    // 旧尝试晚到拒绝不得覆盖已解锁状态或重挂监听。
-    first.reject(new Error('late refusal'))
-    await flushMicrotasks()
-    expect(audio.state.unlockState).toBe('unlocked')
-    expect(target.activeCount()).toBe(0)
-
-    audio.dispose()
   })
 
-  it('旧尝试晚到成功不得覆盖新尝试状态，且后端已 running 时新手势不重复重启', async () => {
-    const first = createDeferred<boolean>()
-    const second = createDeferred<boolean>()
-    let running = false
-    let attempts = 0
-
-    const backend: AudioBackendAdapter = {
-      play() {},
-      setMasterGain() {},
-      setTrackGain() {},
-      isUnlocked: () => running,
-      unlock() {
-        attempts += 1
-        return attempts === 1 ? first.promise : second.promise
-      },
+  it('直接并发解锁复用挂起请求，显式重启后旧结果不再生效', async () => {
+    for (const callers of [2, 3, 8]) {
+      for (const success of [false, true]) {
+        const mock = createPendingBackend()
+        const audio = createAudioController({ backend: mock.backend, autoSuspendOnHidden: false })
+        const shared = Array.from({ length: callers }, () => audio.unlock())
+        expect(mock.attempts).toBe(1)
+        const latest = audio.unlock({ restartIfPending: true })
+        expect(mock.attempts).toBe(2)
+        mock.pending[0]!.resolve(!success)
+        mock.pending[1]!.resolve(success)
+        expect(await Promise.all(shared)).toEqual(Array(callers).fill(false))
+        expect(await latest).toBe(success)
+        expect(audio.state.unlockState).toBe(success ? 'unlocked' : 'locked')
+        audio.dispose()
+      }
     }
+  })
 
-    const audio = createAudioController({ backend, autoSuspendOnHidden: false })
-    const target = createRichMockTarget()
-    audio.bindGestureUnlock(target)
-
-    target.dispatch('touchend', { type: 'touchend' })
-    expect(attempts).toBe(1)
-
-    // 新手势开启第 2 代尝试，随后第 1 代旧尝试晚到 resolve(true) 必须被代号过滤。
-    target.dispatch('touchend', { type: 'touchend' })
-    expect(attempts).toBe(2)
-
-    first.resolve(true)
-    await flushMicrotasks()
-    expect(audio.state.unlockState).toBe('unlocking')
-    expect(target.activeCount()).toBe(5)
-
-    // 若此时后端已转为 running，再次新手势不应放弃正在收尾的尝试 2。
-    running = true
-    target.dispatch('touchend', { type: 'touchend' })
-    expect(attempts).toBe(2)
-
-    // 尝试 2 最终失败回退 locked 后，确认状态由当前代决定而非过期代。
-    running = false
-    second.resolve(false)
-    await flushMicrotasks()
-    expect(audio.state.unlockState).toBe('locked')
-    expect(target.activeCount()).toBe(5)
-
-    // 默认直接并发调用 unlock() 仍幂等复用，传 restartIfPending 才重启。
-    const third = createDeferred<boolean>()
-    const fourth = createDeferred<boolean>()
-    let directCalls = 0
-    const backend2: AudioBackendAdapter = {
-      play() {},
-      setMasterGain() {},
-      setTrackGain() {},
-      isUnlocked: () => false,
-      unlock() {
-        directCalls += 1
-        return directCalls === 1 ? third.promise : fourth.promise
-      },
+  it('销毁后异步解锁回调不再写入音频状态', async () => {
+    for (const result of [true, false, new Error('late after dispose')]) {
+      const mock = createPendingBackend()
+      const audio = createAudioController({ backend: mock.backend, autoSuspendOnHidden: false })
+      const pending = audio.unlock()
+      expect(audio.state.unlockState).toBe('unlocking')
+      audio.dispose()
+      if (result instanceof Error) mock.pending[0]!.reject(result)
+      else mock.pending[0]!.resolve(result)
+      await pending
+      expect(audio.state.unlockState).toBe('unlocking')
     }
-    const audio2 = createAudioController({ backend: backend2, autoSuspendOnHidden: false })
-    const pA = audio2.unlock()
-    const pB = audio2.unlock()
-    expect(directCalls).toBe(1)
-    const pC = audio2.unlock({ restartIfPending: true })
-    expect(directCalls).toBe(2)
-    third.resolve(true)
-    fourth.resolve(false)
-    expect(await pA).toBe(false)
-    expect(await pB).toBe(false)
-    expect(await pC).toBe(false)
-    expect(audio2.state.unlockState).toBe('locked')
-
-    audio.dispose()
-    audio2.dispose()
   })
 
   it('同一次手势的伴生事件与跨目标冒泡去重，不误重启挂起尝试，独立新手势正常重启', async () => {
     let clockMs = 1_000
-    let attempts = 0
-    const pending: Array<Deferred<boolean>> = []
-
-    const backend: AudioBackendAdapter = {
-      play() {},
-      setMasterGain() {},
-      setTrackGain() {},
-      isUnlocked: () => false,
-      unlock() {
-        attempts += 1
-        const d = createDeferred<boolean>()
-        pending.push(d)
-        return d.promise
-      },
-    }
-
+    const mock = createPendingBackend()
     const audio = createAudioController({
-      backend,
+      backend: mock.backend,
       autoSuspendOnHidden: false,
       gestureUnlock: { now: () => clockMs },
     })
-    const canvas = createRichMockTarget()
-    const win = createRichMockTarget()
+    const canvas = createGestureTarget()
+    const win = createGestureTarget()
     audio.bindGestureUnlock(canvas)
     audio.bindGestureUnlock(win)
 
@@ -247,42 +103,42 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
     const sharedTouchEnd: GestureUnlockEvent = { type: 'touchend', isTrusted: true }
     canvas.dispatch('touchend', sharedTouchEnd)
     win.dispatch('touchend', sharedTouchEnd)
-    expect(attempts).toBe(1)
+    expect(mock.attempts).toBe(1)
 
     // 2. 同一次触摸抬起的伴生 pointerup(touch) 与 click：均去重，不重启挂起中的尝试 1。
     clockMs += 5
     canvas.dispatch('pointerup', { type: 'pointerup', pointerType: 'touch', isTrusted: true })
     clockMs += 10
     canvas.dispatch('click', { type: 'click', isTrusted: true })
-    expect(attempts).toBe(1)
+    expect(mock.attempts).toBe(1)
 
     // 3. 第二次触摸（新的 pointerdown(touch) + pointerup(touch) + touchend + click）：重启 1 次并去重其余伴生事件。
     clockMs += 20
     canvas.dispatch('pointerdown', { type: 'pointerdown', pointerType: 'touch', isTrusted: true })
-    expect(attempts).toBe(1)
+    expect(mock.attempts).toBe(1)
     canvas.dispatch('pointerup', { type: 'pointerup', pointerType: 'touch', isTrusted: true })
-    expect(attempts).toBe(2)
+    expect(mock.attempts).toBe(2)
     canvas.dispatch('touchend', { type: 'touchend', isTrusted: true })
     canvas.dispatch('click', { type: 'click', isTrusted: true })
-    expect(attempts).toBe(2)
+    expect(mock.attempts).toBe(2)
 
     // 4. 鼠标长按超过 500ms 后松手产生的 click 仍视为同一次点击，不重复重启。
     clockMs += 20
     canvas.dispatch('pointerdown', { type: 'pointerdown', pointerType: 'mouse', isTrusted: true })
-    expect(attempts).toBe(3)
+    expect(mock.attempts).toBe(3)
     clockMs += 2_000
     canvas.dispatch('pointerup', { type: 'pointerup', pointerType: 'mouse', isTrusted: true })
-    expect(attempts).toBe(3)
+    expect(mock.attempts).toBe(3)
     clockMs += 5
     canvas.dispatch('click', { type: 'click', isTrusted: true })
-    expect(attempts).toBe(3)
+    expect(mock.attempts).toBe(3)
 
     // 5. 超过伴生窗口后的独立 click 正常触发新手势重启。
     clockMs += 600
     canvas.dispatch('click', { type: 'click', isTrusted: true })
-    expect(attempts).toBe(4)
+    expect(mock.attempts).toBe(4)
 
-    pending.at(-1)?.resolve(true)
+    mock.pending.at(-1)!.resolve(true)
     await flushMicrotasks()
     expect(audio.state.unlockState).toBe('unlocked')
     audio.dispose()
@@ -304,7 +160,7 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
     }
 
     const audio = createAudioController({ backend, autoSuspendOnHidden: false })
-    const target = createRichMockTarget()
+    const target = createGestureTarget()
     const unbind = audio.bindGestureUnlock(target, { capture: true })
 
     expect(target.hasType('touchstart')).toBe(false)
@@ -360,7 +216,7 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
         requireTrusted: true,
       },
     })
-    const customTarget = createRichMockTarget()
+    const customTarget = createGestureTarget()
     customAudio.bindGestureUnlock(customTarget)
 
     expect(customTarget.hasType('touchstart')).toBe(true)
@@ -417,7 +273,7 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
     audio.setHostMuted(true)
     audio.setMasterMuted(true)
 
-    const target = createRichMockTarget()
+    const target = createGestureTarget()
     audio.bindGestureUnlock(target)
 
     target.dispatch('touchend', { type: 'touchend' })
@@ -450,7 +306,7 @@ describe('AudioController 解锁悬挂重启、同手势去重与指针触发配
         },
         autoSuspendOnHidden: false,
       })
-      const t = createRichMockTarget()
+      const t = createGestureTarget()
       ctrl.bindGestureUnlock(t)
 
       t.dispatch('touchend', { type: 'touchend' })
