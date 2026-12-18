@@ -2,11 +2,8 @@ use super::parse_opt_day;
 use super::windows::WindowRow;
 use crate::rollups::clock::micros_to_datetime;
 use crate::rollups::error::RollupError;
-use sea_orm::sea_query::{
-    Alias, DeleteStatement, InsertStatement, MysqlQueryBuilder, PostgresQueryBuilder,
-    SelectStatement, SqliteQueryBuilder,
-};
-use sea_orm::{DbBackend, QueryResult, Statement};
+use sea_orm::sea_query::Alias;
+use sea_orm::QueryResult;
 
 pub(super) fn window_columns() -> Vec<Alias> {
     [
@@ -62,34 +59,4 @@ pub(super) fn decode_window_row(row: &QueryResult) -> Result<WindowRow, RollupEr
         paused_until: paused_until.map(micros_to_datetime),
         updated_at: micros_to_datetime(updated_at),
     })
-}
-
-pub(super) fn build_select(backend: DbBackend, query: &SelectStatement) -> Statement {
-    let (sql, values) = match backend {
-        DbBackend::Postgres => query.build(PostgresQueryBuilder),
-        DbBackend::MySql => query.build(MysqlQueryBuilder),
-        DbBackend::Sqlite => query.build(SqliteQueryBuilder),
-        _ => query.build(SqliteQueryBuilder),
-    };
-    Statement::from_sql_and_values(backend, sql, values)
-}
-
-pub(super) fn build_insert(backend: DbBackend, query: &InsertStatement) -> Statement {
-    let (sql, values) = match backend {
-        DbBackend::Postgres => query.build(PostgresQueryBuilder),
-        DbBackend::MySql => query.build(MysqlQueryBuilder),
-        DbBackend::Sqlite => query.build(SqliteQueryBuilder),
-        _ => query.build(SqliteQueryBuilder),
-    };
-    Statement::from_sql_and_values(backend, sql, values)
-}
-
-pub(super) fn build_delete(backend: DbBackend, query: &DeleteStatement) -> Statement {
-    let (sql, values) = match backend {
-        DbBackend::Postgres => query.build(PostgresQueryBuilder),
-        DbBackend::MySql => query.build(MysqlQueryBuilder),
-        DbBackend::Sqlite => query.build(SqliteQueryBuilder),
-        _ => query.build(SqliteQueryBuilder),
-    };
-    Statement::from_sql_and_values(backend, sql, values)
 }

@@ -1,6 +1,6 @@
-use super::sql::{build_insert, build_select, decode_window_row, window_columns};
-use super::{RollupStore, APP_WINDOW_KEY};
-use crate::rollups::clock::{add_duration, datetime_to_micros, UtcDay};
+use super::sql::{decode_window_row, window_columns};
+use super::{RollupLedgerStore, RollupStore, APP_WINDOW_KEY};
+use crate::rollups::clock::{datetime_to_micros, UtcDay};
 use crate::rollups::error::RollupError;
 use sea_orm::prelude::DateTimeUtc;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, OnConflict, Order, Query};
@@ -77,7 +77,7 @@ impl RollupStore {
             .from(Alias::new(&self.tables.windows))
             .and_where(Expr::col(Alias::new("rollup")).eq(rollup))
             .to_owned();
-        let stmt = build_select(conn.get_database_backend(), &query);
+        let stmt = conn.get_database_backend().build(&query);
         let row = conn
             .query_one_raw(stmt)
             .await
@@ -100,7 +100,7 @@ impl RollupStore {
             .from(Alias::new(&self.tables.windows))
             .order_by(Alias::new("rollup"), Order::Asc)
             .to_owned();
-        let stmt = build_select(conn.get_database_backend(), &query);
+        let stmt = conn.get_database_backend().build(&query);
         let rows = conn
             .query_all_raw(stmt)
             .await
@@ -156,7 +156,7 @@ impl RollupStore {
                     .update_columns(update_cols)
                     .to_owned(),
             );
-        let stmt = build_insert(conn.get_database_backend(), &insert);
+        let stmt = conn.get_database_backend().build(&insert);
         conn.execute_raw(stmt)
             .await
             .map_err(|error| RollupError::database("upsert rollup window", &error))?;
@@ -165,13 +165,7 @@ impl RollupStore {
 
     /// 迁移完成后写入全局 `schema_changed_at`，让后续刻度与按天工作跳过早于该时刻的旧结构快照。
     pub async fn record_schema_changed_at(&self, at: DateTimeUtc) -> Result<(), RollupError> {
-        let mut app = self
-            .window_row(APP_WINDOW_KEY)
-            .await?
-            .unwrap_or_else(|| WindowRow::empty(APP_WINDOW_KEY, 1, at));
-        app.schema_changed_at = Some(at);
-        app.updated_at = at;
-        self.upsert_window_within(self.db(), &app).await
+        RollupLedgerStore::record_schema_changed_at(self, at).await
     }
 
     /// 排期某张汇总表的按天重算区间，与已排重算自动合并成单个覆盖区间，并设置 `rebuild_after`。
@@ -184,30 +178,16 @@ impl RollupStore {
         rebuild_after: DateTimeUtc,
         now: DateTimeUtc,
     ) -> Result<WindowRow, RollupError> {
-        if from > to {
-            return Err(RollupError::invalid(format!(
-                "rebuild range `{from}..={to}` is inverted"
-            )));
-        }
-        let mut row = self
-            .window_row(rollup)
-            .await?
-            .unwrap_or_else(|| WindowRow::empty(rollup, code_version, now));
-        row.rebuild_from = Some(match row.rebuild_from {
-            Some(existing) => existing.min(from),
-            None => from,
-        });
-        row.rebuild_next = Some(match row.rebuild_next {
-            Some(existing) => existing.max(to),
-            None => to,
-        });
-        row.rebuild_after = Some(match row.rebuild_after {
-            Some(existing) => Ord::max(existing, rebuild_after),
-            None => rebuild_after,
-        });
-        row.updated_at = now;
-        self.upsert_window_within(self.db(), &row).await?;
-        Ok(row)
+        RollupLedgerStore::schedule_rebuild(
+            self,
+            rollup,
+            code_version,
+            from,
+            to,
+            rebuild_after,
+            now,
+        )
+        .await
     }
 
     /// 记录指定表在某日的失败；同一日累计达到 `crash_limit` 时熔断暂停 `pause_duration`。
@@ -219,23 +199,8 @@ impl RollupStore {
         pause_duration: Duration,
         now: DateTimeUtc,
     ) -> Result<(u32, bool), RollupError> {
-        let mut row = self
-            .window_row(rollup)
-            .await?
-            .unwrap_or_else(|| WindowRow::empty(rollup, 1, now));
-        if row.crash_day == Some(day) {
-            row.crash_count = row.crash_count.saturating_add(1);
-        } else {
-            row.crash_day = Some(day);
-            row.crash_count = 1;
-        }
-        let paused = row.crash_count >= crash_limit;
-        if paused {
-            row.paused_until = Some(add_duration(now, pause_duration));
-        }
-        row.updated_at = now;
-        self.upsert_window_within(self.db(), &row).await?;
-        Ok((row.crash_count, paused))
+        RollupLedgerStore::record_day_crash(self, rollup, day, crash_limit, pause_duration, now)
+            .await
     }
 
     /// 人工或自动恢复指定表（及可选指定日）的崩溃计数与熔断暂停状态。
@@ -245,20 +210,6 @@ impl RollupStore {
         day: Option<UtcDay>,
         now: DateTimeUtc,
     ) -> Result<bool, RollupError> {
-        let Some(mut row) = self.window_row(rollup).await? else {
-            return Ok(false);
-        };
-        if let Some(target_day) = day {
-            if row.crash_day.is_some() && row.crash_day != Some(target_day) {
-                return Ok(false);
-            }
-        }
-        let changed = row.crash_count > 0 || row.paused_until.is_some() || row.crash_day.is_some();
-        row.crash_count = 0;
-        row.crash_day = None;
-        row.paused_until = None;
-        row.updated_at = now;
-        self.upsert_window_within(self.db(), &row).await?;
-        Ok(changed)
+        RollupLedgerStore::reset_crash(self, rollup, day, now).await
     }
 }

@@ -24,7 +24,6 @@ use sea_orm::prelude::DateTimeUtc;
 use sea_orm_migration::MigrationTrait;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// 全局水位线与元数据在 `rollup_windows` 表中的固定键名。
 pub const APP_WINDOW_KEY: &str = "*";
@@ -208,43 +207,6 @@ impl RollupLedgerStore for RollupStore {
         row: &WindowRow,
     ) -> Result<(), RollupError> {
         RollupStore::upsert_window_within(self, txn, row).await
-    }
-
-    async fn record_schema_changed_at(&self, at: DateTimeUtc) -> Result<(), RollupError> {
-        RollupStore::record_schema_changed_at(self, at).await
-    }
-
-    async fn schedule_rebuild(
-        &self,
-        rollup: &str,
-        code_version: i32,
-        from: UtcDay,
-        to: UtcDay,
-        rebuild_after: DateTimeUtc,
-        now: DateTimeUtc,
-    ) -> Result<WindowRow, RollupError> {
-        RollupStore::schedule_rebuild(self, rollup, code_version, from, to, rebuild_after, now)
-            .await
-    }
-
-    async fn record_day_crash(
-        &self,
-        rollup: &str,
-        day: UtcDay,
-        crash_limit: u32,
-        pause_duration: Duration,
-        now: DateTimeUtc,
-    ) -> Result<(u32, bool), RollupError> {
-        RollupStore::record_day_crash(self, rollup, day, crash_limit, pause_duration, now).await
-    }
-
-    async fn reset_crash(
-        &self,
-        rollup: &str,
-        day: Option<UtcDay>,
-        now: DateTimeUtc,
-    ) -> Result<bool, RollupError> {
-        RollupStore::reset_crash(self, rollup, day, now).await
     }
 
     async fn mark_within_tx(

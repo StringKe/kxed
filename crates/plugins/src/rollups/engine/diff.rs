@@ -3,9 +3,7 @@
 use crate::rollups::error::RollupError;
 use crate::rollups::model::{RollupKey, RollupMeasures, RollupSlice};
 use kxed_utils::algo::{chunk_by_count, diff_keyed_maps};
-use sea_orm::sea_query::{
-    MysqlQueryBuilder, OnConflict, PostgresQueryBuilder, Query, SimpleExpr, SqliteQueryBuilder,
-};
+use sea_orm::sea_query::{OnConflict, Query, SimpleExpr};
 use sea_orm::{
     ConnectionTrait, DbBackend, EntityName, EntityTrait, QueryFilter, QuerySelect, QueryTrait,
     Statement, Value,
@@ -223,11 +221,5 @@ pub fn build_insert_statement(
     backend: DbBackend,
     insert: &sea_orm::sea_query::InsertStatement,
 ) -> Statement {
-    let (sql, values) = match backend {
-        DbBackend::Postgres => insert.build(PostgresQueryBuilder),
-        DbBackend::MySql => insert.build(MysqlQueryBuilder),
-        DbBackend::Sqlite => insert.build(SqliteQueryBuilder),
-        _ => insert.build(SqliteQueryBuilder),
-    };
-    Statement::from_sql_and_values(backend, sql, values)
+    backend.build(insert)
 }

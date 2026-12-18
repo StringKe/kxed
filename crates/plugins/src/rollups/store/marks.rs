@@ -1,4 +1,3 @@
-use super::sql::{build_delete, build_insert, build_select};
 use super::RollupStore;
 use crate::rollups::clock::{datetime_to_micros, micros_to_datetime};
 use crate::rollups::error::RollupError;
@@ -39,7 +38,7 @@ impl RollupStore {
                 Value::from(slice_json.to_owned()).into(),
                 Value::from(datetime_to_micros(created_at)).into(),
             ]);
-        let stmt = build_insert(conn.get_database_backend(), &insert);
+        let stmt = conn.get_database_backend().build(&insert);
         conn.execute_raw(stmt)
             .await
             .map_err(|error| RollupError::database("insert rollup mark", &error))?;
@@ -69,7 +68,7 @@ impl RollupStore {
         if let Some(lower) = since {
             query.and_where(Expr::col(Alias::new("created_at")).gte(datetime_to_micros(lower)));
         }
-        let stmt = build_select(conn.get_database_backend(), &query);
+        let stmt = conn.get_database_backend().build(&query);
         let rows = conn
             .query_all_raw(stmt)
             .await
@@ -98,7 +97,7 @@ impl RollupStore {
         delete
             .from_table(Alias::new(&self.tables.marks))
             .and_where(Expr::col(Alias::new("created_at")).lt(datetime_to_micros(before)));
-        let stmt = build_delete(self.backend(), &delete);
+        let stmt = self.backend().build(&delete);
         let result = self
             .db()
             .execute_raw(stmt)
