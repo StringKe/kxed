@@ -4,7 +4,7 @@ use kxed::AppErr;
 use std::hint::black_box;
 use std::time::Instant;
 
-fn median(mut sample: impl FnMut() -> u128) -> u128 {
+pub(super) fn median(mut sample: impl FnMut() -> u128) -> u128 {
     sample();
     let mut times = [0; 9];
     times.fill_with(&mut sample);

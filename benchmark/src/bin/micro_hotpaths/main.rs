@@ -1,5 +1,6 @@
 //! 可复现的热路径微基准：测量本地有序集合、进程内全文检索、SDUI 树形与内存并发争用在 release 下的真实耗时。
 
+mod batch;
 mod messages;
 mod round2;
 mod view;
@@ -25,6 +26,10 @@ fn main() {
 }
 
 async fn run() {
+    if std::env::args().any(|arg| arg == "--batch") {
+        batch::run();
+        return;
+    }
     if std::env::args().any(|arg| arg == "--messages") {
         messages::run();
         return;
@@ -42,6 +47,7 @@ async fn run() {
         return;
     }
     messages::run();
+    batch::run();
     bench_sorted_set().await;
     bench_memory_search().await;
     view::run();

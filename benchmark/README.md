@@ -21,6 +21,7 @@
 运行 `cargo build --locked --release -p kxed-bench --bin kxed-micro-hotpaths`，然后执行以下命令。比较不同版本时使用同一份基准程序源码，交替执行两个版本。
 
 - `./target/release/kxed-micro-hotpaths --messages` 测 32 字符预览和同一字段的多条错误解码。先预热一次，再取九次中位数。输入构造和解码后的内容核对不计入耗时。
+- `./target/release/kxed-micro-hotpaths --batch` 测批量筛选，覆盖单值、短列表和一万项的文本与数组，分别核对首次出现顺序和去重后超限的首个计数。输入构造不计入耗时，预热后取九次中位数。
 - `./target/release/kxed-micro-hotpaths --sorted` 测 5,000 人的排行榜，分别统计写入、前十名、连续查名次、加分和加分后立即查名次。最后一项按每对操作计时。
 
 ### 流式授权与 RPC 入参
