@@ -47,15 +47,7 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
         return Vec::new();
     }
     let mut failures = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        let trimmed = line.trim_start();
-        if trimmed == "#[cfg(test)]" {
-            break;
-        }
-        if trimmed.starts_with("//") {
-            continue;
-        }
-        let line_number = index + 1;
+    for (line_number, line) in super::request_context::prod_code_lines(lines) {
         if check_svg && SVG_PATTERNS.iter().any(|pattern| line.contains(pattern)) {
             failures.push(format!(
                 "{}:{line_number}: hand-written SVG outside icon allowlist; use sdui::icons instead",

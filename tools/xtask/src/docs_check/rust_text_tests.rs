@@ -60,3 +60,29 @@ fn inline_test_prose_is_the_other_half() {
         3
     );
 }
+
+#[test]
+fn production_resumes_after_the_test_item() {
+    let same_line = "#[cfg(test)] mod tests { /* test_only */ }\n// production";
+    assert_eq!(comments_and_strings(same_line).trim(), "// production");
+    assert_eq!(
+        inline_test_comments_and_strings(same_line).trim(),
+        "test_only"
+    );
+    for guard in ["test", "all(test, unix)", "all(unix, test)"] {
+        let source = format!(
+            "#[cfg({guard})]\nmod tests {{\n    const S: &str = \"test_only {{\";\n}}\n// production\n"
+        );
+        let split = super::rust_text::split(&source);
+        assert!(split.test_prose.contains("test_only"));
+        assert!(split.prose.contains("production"));
+    }
+    for guard in [
+        "not(test)",
+        "any(unix, test)",
+        "all(unix, any(test, feature = \"fly\"))",
+    ] {
+        let source = format!("#[cfg({guard})]\nfn sample() {{ // production\n}}\n");
+        assert!(comments_and_strings(&source).contains("production"));
+    }
+}

@@ -33,6 +33,7 @@ mod publish_plan;
 mod readme_consumer;
 mod reliability;
 mod rooms_cluster;
+mod rust_lines;
 mod services;
 mod shutdown_load;
 #[cfg(unix)]

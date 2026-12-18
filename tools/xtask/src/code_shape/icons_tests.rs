@@ -120,16 +120,54 @@ fn ignores_svg_and_bare_symbols_in_line_comments_and_non_rust_files() {
         &["<svg viewBox=\"0 0 10 10\"></svg>"]
     )
     .is_empty());
-    let inline_test = [
-        "pub fn ok() -> &'static str { \"ok\" }",
-        "#[cfg(test)]",
-        "mod tests {",
-        "    const S: &str = \"<svg></svg>\";",
-        "}",
-    ];
-    assert!(icons::failures(
-        Path::new("crates/livecell/src/notification.rs"),
-        &inline_test
-    )
-    .is_empty());
+}
+
+#[test]
+fn skips_only_the_test_item_between_production_icons() {
+    let path = Path::new("crates/livecell/src/sdui/actions/button.rs");
+    for item in [
+        "use crate::fixture;",
+        "mod tests {}",
+        "mod tests {\n    const S: &str = \"<svg>\";\n}",
+        "#[allow(dead_code)]\nmod tests {\n    const S: &str = \"<svg>{\";\n}",
+        "fn sample() {\n    Html::text(\"+\");\n}",
+    ] {
+        let source = format!(
+            "const A: &str = \"<svg/>\";\n#[cfg(test)]\n{item}\nconst B: &str = \"<svg/>\";"
+        );
+        let lines: Vec<_> = source.lines().collect();
+        let failures = icons::failures(path, &lines);
+        assert_eq!(failures.len(), 2, "{item}: {failures:?}");
+        assert!(failures[0].contains(":1:"));
+        assert!(failures[1].contains(&format!(":{}:", lines.len())));
+    }
+}
+
+#[test]
+fn notification_illustration_is_allowed_only_in_its_own_file() {
+    let illustration = Path::new("crates/livecell/src/notification.rs");
+    let other = Path::new("crates/livecell/src/sdui/actions/button.rs");
+    for line in ["let image = \"<svg/>\";", "HtmlElement::new(\"svg\");"] {
+        assert!(icons::failures(illustration, &[line]).is_empty());
+        assert_eq!(icons::failures(other, &[line]).len(), 1);
+    }
+    assert_eq!(
+        icons::failures(illustration, &["Html::text(\"+\");"]).len(),
+        1
+    );
+}
+
+#[test]
+fn ignores_inline_test_svg_in_an_ordinary_file() {
+    for line in [
+        "const IMAGE: &str = \"<svg/>\";",
+        "fn icon() { HtmlElement::new(\"svg\"); }",
+    ] {
+        let lines = ["#[cfg(test)]", "mod tests {", line, "}"];
+        assert!(icons::failures(
+            Path::new("crates/livecell/src/sdui/actions/button.rs"),
+            &lines
+        )
+        .is_empty());
+    }
 }

@@ -55,53 +55,18 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
 
 /// 剥离行注释与内联 `#[cfg(test)]` 块，只保留生产代码行与 1-based 行号。
 pub(super) fn prod_code_lines<'a>(lines: &'a [&'a str]) -> Vec<(usize, &'a str)> {
+    let mut state = crate::rust_lines::RustLines::default();
+    let has_tests = lines
+        .iter()
+        .any(|line| line.contains("#[cfg(") && line.contains("test"));
     let mut kept = Vec::new();
-    let mut pending_cfg_test = false;
-    let mut skip_depth: usize = 0;
-    for (index, raw) in lines.iter().enumerate() {
-        let code = strip_line_comment(raw);
-        let trimmed = code.trim();
-        if skip_depth > 0 {
-            update_depth(trimmed, &mut skip_depth);
+    for (index, line) in lines.iter().enumerate() {
+        if has_tests && state.split(line).2 {
             continue;
         }
-        if is_cfg_test_attr(trimmed) {
-            pending_cfg_test = true;
-            continue;
-        }
-        if pending_cfg_test {
-            if trimmed.is_empty() || trimmed.starts_with("#[") {
-                continue;
-            }
-            pending_cfg_test = false;
-            if trimmed.contains('{') {
-                update_depth(trimmed, &mut skip_depth);
-                continue;
-            }
-            if trimmed.ends_with(';') {
-                continue;
-            }
-        }
-        kept.push((index + 1, code));
+        kept.push((index + 1, strip_line_comment(line)));
     }
     kept
-}
-
-fn is_cfg_test_attr(trimmed: &str) -> bool {
-    let Some(rest) = trimmed.strip_prefix("#[cfg(") else {
-        return false;
-    };
-    rest.starts_with("test)") || rest.contains("all(test,") || rest.contains(", test)")
-}
-
-fn update_depth(code: &str, depth: &mut usize) {
-    for ch in code.chars() {
-        if ch == '{' {
-            *depth += 1;
-        } else if ch == '}' {
-            *depth = depth.saturating_sub(1);
-        }
-    }
 }
 
 pub(super) fn strip_line_comment(line: &str) -> &str {
