@@ -34,9 +34,20 @@ pub(super) const PAGES: [&str; 5] = [
 /// 组件与上传 handler 各自记下运行时的审计操作者，被拒的请求不会留下记录。
 pub(super) type Seen = Arc<Mutex<Vec<Actor>>>;
 
-struct Probe(Seen);
+type FormContext = Arc<Mutex<Option<(bool, bool)>>>;
+
+struct Probe(Seen, FormContext);
 
 impl LiveComponent for Probe {
+    async fn mount(&mut self, ctx: &mut kxed_livecell::MountCtx<'_>) -> kxed_livecell::LiveResult {
+        let viewer = ctx.viewer();
+        *self.1.lock().unwrap() = Some((
+            viewer.is_authenticated(),
+            viewer.csrf_token().is_some_and(|value| !value.is_empty()),
+        ));
+        Ok(())
+    }
+
     async fn event(
         &mut self,
         event: ComponentEvent,
@@ -73,16 +84,21 @@ pub(super) struct Fixture {
     pub browser: Browser,
     pub seen: Seen,
     pub outage: Arc<Outage>,
+    pub form_context: FormContext,
 }
 
 impl Fixture {
     pub async fn boot(harness: PluginHarness) -> Self {
         let seen = Seen::default();
+        let form_context = FormContext::default();
         let livecell = LivecellPlugin::new();
         let runtime = livecell.runtime();
         for path in PAGES {
             let seen = seen.clone();
-            runtime.page(path, move || Probe(seen.clone())).unwrap();
+            let mounted = form_context.clone();
+            runtime
+                .page(path, move || Probe(seen.clone(), mounted.clone()))
+                .unwrap();
         }
         let uploads = seen.clone();
         runtime.set_upload_handler(UploadHandler::new(move |request| {
@@ -133,6 +149,7 @@ impl Fixture {
             browser,
             seen,
             outage,
+            form_context,
         }
     }
 

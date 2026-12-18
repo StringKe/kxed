@@ -297,3 +297,38 @@ async fn cookieless_remounts_are_rate_limited_per_source_without_forward() {
     assert_eq!(runtime.metrics_snapshot().pages, 2);
     running.shutdown().await.unwrap();
 }
+#[tokio::test]
+async fn remount_preserves_the_form_context_of_the_first_screen() {
+    let harness = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("livecell.recovery", json!("true"));
+    let mut fixture = super::support::Fixture::boot(harness).await;
+    for signed_in in [false, true] {
+        if signed_in {
+            fixture.browser.login("user", "7").await;
+        }
+        for path in ["/desk", "/desk/other"] {
+            let page = fixture.browser.open(path).await;
+            let initial = fixture
+                .form_context
+                .lock()
+                .unwrap()
+                .take()
+                .expect("initial mount");
+            assert_eq!(initial, (signed_in, signed_in), "{path}");
+            let (status, _) = fixture
+                .browser
+                .command(&page, Some(&page.guard), "remount", path, None)
+                .await;
+            assert_eq!(status, StatusCode::OK);
+            let restored = fixture
+                .form_context
+                .lock()
+                .unwrap()
+                .take()
+                .expect("remount");
+            assert_eq!(restored, initial, "{path}");
+        }
+    }
+    fixture.running.shutdown().await.unwrap();
+}
