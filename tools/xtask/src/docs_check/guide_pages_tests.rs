@@ -1,5 +1,4 @@
 use super::guide_pages::{index_order, index_titles, names_and_numbers, page_shape, run};
-use super::Tracked;
 
 const PAGE: &str = "# 后台任务\n\n本篇做一个后台任务。\n\n## 写代码\n\n新建 `Cargo.toml`：\n\n```toml\n[package]\nname = \"guide-tasks\"\n```\n\n## 验证\n\n```bash exec\ncurl http://127.0.0.1:8080/\n```\n\n## 参考\n\n见规格。\n";
 const PAGE_PATH: &str = "docs/guide/04-tasks.md";
@@ -193,12 +192,6 @@ fn numbered_index_links_read_the_page_title_and_troubleshooting_stays_unnumbered
 }
 
 fn repository(files: &[(&str, &str)]) -> Vec<String> {
-    let directory = tempfile::tempdir().unwrap();
-    for (path, content) in files {
-        let path = directory.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content).unwrap();
-    }
-    let tracked = Tracked::new(files.iter().map(|(path, _)| (*path).to_owned()));
+    let (directory, tracked) = super::tests::repository(files);
     run(directory.path(), &tracked).unwrap()
 }

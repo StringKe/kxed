@@ -9,6 +9,8 @@ mod compile_push;
 mod pre_commit;
 #[cfg(unix)]
 mod pre_push;
+#[cfg(unix)]
+mod repo;
 
 fn step_names(steps: &[Step]) -> Vec<&'static str> {
     steps.iter().map(|step| step.name).collect()
@@ -84,14 +86,19 @@ fn ci_fast_doctor_checks_nextest_only_when_procedure_integration_runs() {
         .iter()
         .find(|tool| tool.name == "cargo-nextest")
         .unwrap();
-    assert!(needed(
-        nextest,
-        Purpose::Gate,
-        Some(&["procedure-integration"])
-    ));
-    assert!(!needed(nextest, Purpose::Gate, Some(&["clippy"])));
-    assert!(!needed(nextest, Purpose::Gate, Some(&["clippy-default"])));
-    assert!(!needed(nextest, Purpose::Gate, Some(&["clippy-backends"])));
+    let names = step_names(&all());
+    for mask in 0..1 << names.len() {
+        let selected: Vec<_> = names
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &name)| (mask & 1 << index != 0).then_some(name))
+            .collect();
+        assert_eq!(
+            needed(nextest, Purpose::Gate, Some(&selected)),
+            selected.contains(&"procedure-integration"),
+            "{selected:?}"
+        );
+    }
 }
 
 #[test]

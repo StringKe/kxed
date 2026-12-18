@@ -7,7 +7,7 @@ mod naming;
 mod references;
 mod structure;
 
-fn repository(files: &[(&str, &str)]) -> (TempDir, Tracked) {
+pub(super) fn repository(files: &[(&str, &str)]) -> (TempDir, Tracked) {
     let directory = tempfile::tempdir().unwrap();
     for (path, content) in files {
         let path = directory.path().join(path);

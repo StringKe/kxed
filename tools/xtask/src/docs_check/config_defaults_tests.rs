@@ -1,5 +1,5 @@
 use super::config_defaults::{
-    check, check_code, coded_defaults, defaults, is_checked_document, Stated,
+    check, check_code, coded_defaults, defaults, is_checked_document, run, Stated,
 };
 
 const SECTION: &str = "impl ConfigSection for CacheConfig {\n    const NAMESPACE: &'static str = \"cache\";\n\n    fn defaults() -> Value {\n        json!({\n            \"backend\": \"auto\",\n            \"max_entries\": 65_536,\n            // 进程内后端的缺省；Redis 段另算。\n            \"time_to_idle\": null,\n            \"limit\": DEFAULT_LIMIT,\n            \"routes\": [],\n            \"redis\": { \"prefix\": \"default\", \"refresh\": duration_text(ONE), \"retry\": true }\n        })\n    }\n\n    fn validate(&self) -> Result<(), ConfigError> {\n        let _ = json!({ \"backend\": \"memory\" });\n        Ok(())\n    }\n}\n";
@@ -114,9 +114,27 @@ fn a_document_that_disagrees_with_the_code_default_fails() {
 
 #[test]
 fn standalone_example_readmes_are_not_checked_against_framework_defaults() {
-    assert!(is_checked_document("docs/reference/CONFIGURATION.md"));
-    assert!(is_checked_document("crates/plugins/docs/MAIL.md"));
-    assert!(is_checked_document("docs/guide/30-rollups.md"));
-    assert!(!is_checked_document("examples/mailer/README.md"));
-    assert!(!is_checked_document("CHANGELOG.md"));
+    let drift = README.replace("`auto` | 选择", "`memory` | 选择");
+    for (document, checked) in [
+        ("docs/reference/CONFIGURATION.md", true),
+        ("crates/plugins/docs/MAIL.md", true),
+        ("docs/guide/30-rollups.md", true),
+        ("examples/mailer/README.md", false),
+        ("examples/mailer/nested/README.md", false),
+        ("CHANGELOG.md", false),
+    ] {
+        assert_eq!(is_checked_document(document), checked, "{document}");
+        for (source, changed) in [(README, false), (drift.as_str(), true)] {
+            let (repo, tracked) = super::tests::repository(&[
+                ("crates/plugins/src/cache/config.rs", SECTION),
+                (document, source),
+            ]);
+            let failures = run(repo.path(), &tracked).unwrap();
+            assert_eq!(
+                failures.len(),
+                usize::from(checked && changed),
+                "{document}: {failures:?}"
+            );
+        }
+    }
 }

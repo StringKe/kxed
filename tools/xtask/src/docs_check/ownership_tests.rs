@@ -1,5 +1,4 @@
 use super::ownership::{entries, run};
-use super::Tracked;
 
 const README: &str = "# 文档\n\n## 细节归属\n\n| 细节 | 识别文本 | 主参考 |\n|---|---|---|\n| Task 上限 | `63,001`、`64,504` | `SPEC.md#71-封闭类型和声明` |\n| 单帧上限 | `65024` | `RESIDENT.md` |\n";
 const SPEC: &str =
@@ -7,13 +6,7 @@ const SPEC: &str =
 const RESIDENT: &str = "# Resident\n\n单帧上限 65024。\n";
 
 fn repository(files: &[(&str, &str)]) -> Vec<String> {
-    let directory = tempfile::tempdir().unwrap();
-    for (path, content) in files {
-        let path = directory.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content).unwrap();
-    }
-    let tracked = Tracked::new(files.iter().map(|(path, _)| (*path).to_owned()));
+    let (directory, tracked) = super::tests::repository(files);
     run(directory.path(), &tracked).unwrap()
 }
 

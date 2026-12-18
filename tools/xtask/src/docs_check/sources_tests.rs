@@ -209,18 +209,12 @@ fn a_wrong_count_an_untested_alert_or_an_unlisted_file_fails() {
 
 #[test]
 fn the_repository_check_reads_the_observability_directory() {
-    let directory = tempfile::tempdir().unwrap();
     let files = [
         ("deploy/observability/README.md", README),
         ("deploy/observability/prometheus-rules.yaml", RULES),
         ("deploy/observability/prometheus-rules.test.yaml", TEST),
     ];
-    for (path, content) in files {
-        let path = directory.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content).unwrap();
-    }
-    let tracked = Tracked::new(files.iter().map(|(path, _)| (*path).to_owned()));
+    let (directory, tracked) = super::tests::repository(&files);
     assert_eq!(
         check(directory.path(), &tracked, &BTreeSet::new()).unwrap(),
         Vec::<String>::new()

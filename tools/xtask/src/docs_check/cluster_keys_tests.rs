@@ -38,13 +38,23 @@ fn derived_sections_use_their_explicit_or_default_namespace() {
 fn the_key_table_and_consistent_rows_must_match_the_registrations() {
     let mut keys: BTreeSet<String> = registered("a.rs", SECTION).unwrap().into_iter().collect();
     keys.insert("fabric.cluster_id".to_owned());
-    assert_eq!(
-        check(DOCUMENT, &keys),
-        [
-            "docs/reference/CONFIGURATION.md:15: `dispatch.timeout` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
-            "docs/reference/CONFIGURATION.md:16: `residents.quorum` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
-        ]
-    );
+    let expected = [
+        "docs/reference/CONFIGURATION.md:15: `dispatch.timeout` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
+        "docs/reference/CONFIGURATION.md:16: `residents.quorum` is documented as cluster-wide consistent but no config_section! registers it, so the config check fingerprint misses drift",
+    ];
+    let phrases = [
+        "集群内必须一致",
+        "集群内各进程必须一致",
+        "集群内各实例必须一致",
+    ];
+    for first in phrases {
+        for second in phrases {
+            let source = DOCUMENT
+                .replace("集群内各实例必须一致", second)
+                .replace("所以集群内各进程必须一致", &format!("所以{first}"));
+            assert_eq!(check(&source, &keys), expected, "{first}, {second}");
+        }
+    }
     keys.insert("dispatch.timeout".to_owned());
     keys.insert("residents.quorum".to_owned());
     keys.remove("audit.actor_id_length");

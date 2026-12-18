@@ -1,5 +1,4 @@
 use super::paragraph_length::{applies, check, run, CELL_LIMIT, GLOSSARY_LIMIT, LIMIT};
-use super::Tracked;
 
 fn prose(length: usize) -> String {
     "字".repeat(length)
@@ -118,7 +117,6 @@ fn contract_documents_and_directory_readmes_are_checked() {
 
 #[test]
 fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
-    let directory = tempfile::tempdir().unwrap();
     let long = format!("{}\n", prose(LIMIT + 1));
     let files = [
         "README.md",
@@ -130,12 +128,7 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
         "third_party/README.md",
         "third_party/fred/README.md",
     ];
-    for path in files {
-        let path = directory.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, &long).unwrap();
-    }
-    let tracked = Tracked::new(files.iter().map(|path| (*path).to_owned()));
+    let (directory, tracked) = super::tests::repository(&files.map(|path| (path, long.as_str())));
     assert_eq!(
         run(directory.path(), &tracked).unwrap(),
         [
@@ -150,8 +143,7 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
 
 #[test]
 fn the_patch_readme_is_optional() {
-    let directory = tempfile::tempdir().unwrap();
-    let tracked = Tracked::new(Vec::new());
+    let (directory, tracked) = super::tests::repository(&[]);
     assert!(run(directory.path(), &tracked).unwrap().is_empty());
 }
 

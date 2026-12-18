@@ -60,9 +60,35 @@ fn unitless_tokens_are_derived_from_token_values() {
 
 #[test]
 fn a_new_unitless_token_is_checked_without_editing_the_rules() {
-    let unitless = css_calc::unitless_tokens("--kxed-opacity-disabled: 0.4;\n");
-    let mixed = css_calc::mixed_unitless_in("calc(var(--kxed-opacity-disabled) - 1px)", &unitless);
-    assert_eq!(mixed.as_deref(), Some("--kxed-opacity-disabled"));
+    let declarations = [
+        "--kxed-opacity-disabled: 0.4;",
+        "--gap: 0;",
+        "--ratio: calc(16 / 9);",
+        "--gap: 1rem;",
+        "--delay: 0s;",
+    ];
+    for mask in 0..1 << (declarations.len() - 1) {
+        let mut source = declarations[0].to_owned();
+        for (i, decl) in declarations[1..].iter().enumerate() {
+            source.push(if mask & 1 << i == 0 { ' ' } else { '\n' });
+            source.push_str(decl);
+        }
+        let unitless = css_calc::unitless_tokens(&source);
+        for (token, numeric) in [
+            ("--kxed-opacity-disabled", true),
+            ("--ratio", true),
+            ("--gap", false),
+            ("--delay", false),
+        ] {
+            let value = format!("calc(var({token}) - 1px)");
+            let mixed = css_calc::mixed_unitless_in(&value, &unitless);
+            assert_eq!(
+                mixed.as_deref(),
+                numeric.then_some(token),
+                "{source}: {value}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -1,109 +1,15 @@
+use super::repo::Repo;
 use crate::support;
-use std::env;
-use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use tempfile::TempDir;
 
 const DOCS: &str = "xtask docs-check --strict-prose";
 const CHECK: &str = "check --locked --all-features --manifest-path";
 const ALL: &str = "check --locked --all-features --all-targets --manifest-path";
 
-struct Repo(TempDir);
-
 impl Repo {
-    fn new() -> Self {
-        let repo = Self(tempfile::tempdir().unwrap());
-        fs::create_dir_all(repo.work().join("docs/design")).unwrap();
-        for (name, script) in [
-            (
-                "rustup",
-                r#"#!/bin/sh
-if [ "$1" = run ]; then
-  test -z "$CARGO_TARGET_DIR" || exit 94
-  echo "$*" >> "$HOME/calls"
-else
-  echo "$HOME/$2"
-fi
-"#,
-            ),
-            (
-                "rustfmt",
-                r#"#!/bin/sh
-for file in "$@"; do
-  case "$file" in *.rs) echo "fmt ${file#*/tree/}" >> "$HOME/calls" ;; esac
-done
-test ! -e "$HOME/fmt-fail"
-"#,
-            ),
-            (
-                "cargo",
-                r#"#!/bin/sh
-test -z "$GIT_DIR$GIT_INDEX_FILE$GIT_WORK_TREE$GIT_CONFIG_PARAMETERS" || exit 98
-echo "$*" >> "$HOME/calls"
-if [ "$1 $2" = "xtask docs-check" ]; then
-  test "$CARGO_TARGET_DIR" = "$HOME/cache/docs-check" || exit 97
-else
-  test "$CARGO_TARGET_DIR" = "$HOME/cache/push-check" || exit 96
-fi
-test ! -e "$HOME/fail"
-"#,
-            ),
-        ] {
-            let file = repo.0.path().join(name);
-            fs::write(&file, script).unwrap();
-            fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        repo.git(&["init", "--quiet", "-b", "main"]);
-        repo.git(&["config", "user.name", "xtask"]);
-        repo.git(&["config", "user.email", "xtask@example.invalid"]);
-        repo
-    }
-
-    fn work(&self) -> PathBuf {
-        self.0.path().join("work")
-    }
-
-    fn command(&self, program: impl AsRef<OsStr>) -> Command {
-        let home = self.0.path();
-        let path = env::var_os("PATH").unwrap();
-        let dirs = std::iter::once(home.to_path_buf()).chain(env::split_paths(&path));
-        let mut cmd = Command::new(program);
-        cmd.current_dir(self.work())
-            .env_clear()
-            .env("HOME", home)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("CARGO_TARGET_DIR", home.join("cache"))
-            .env("PATH", env::join_paths(dirs).unwrap());
-        cmd
-    }
-
-    fn git(&self, args: &[&str]) -> String {
-        let output = self.command("git").args(args).output().unwrap();
-        assert!(output.status.success(), "git {args:?}: {output:?}");
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
-    }
-
-    fn commit(&self, path: &str, content: &str) -> String {
-        fs::create_dir_all(self.work().join(path).parent().unwrap()).unwrap();
-        fs::write(self.work().join(path), content).unwrap();
-        self.git(&["add", "-A"]);
-        self.git(&["commit", "--quiet", "-m", "test"]);
-        self.git(&["rev-parse", "HEAD"])
-    }
-
-    fn assert_calls(&self, expected: &str) {
-        let calls = self.0.path().join("calls");
-        assert_eq!(
-            fs::read_to_string(&calls).unwrap_or_default().trim(),
-            expected
-        );
-        fs::write(calls, "").unwrap();
-    }
-
     fn check(&self, input: &str, expected: &str) {
         self.expect(input, true, expected);
     }
@@ -113,12 +19,22 @@ test ! -e "$HOME/fail"
     }
 
     fn expect_remote(&self, remote: &str, input: &str, success: bool, expected: &str) {
-        let mut hook = self
-            .command(support::workspace_root().join(".githooks/pre-push"))
-            .args([remote, "../origin.git"])
-            .env("GIT_DIR", ".git")
+        let mut hook = self.hook(remote);
+        hook.env("GIT_DIR", ".git")
             .env("GIT_WORK_TREE", ".")
-            .env("GIT_INDEX_FILE", ".git/index")
+            .env("GIT_INDEX_FILE", ".git/index");
+        self.expect_hook(hook, input, success, expected);
+    }
+
+    fn hook(&self, remote: &str) -> Command {
+        let mut cmd = self.command(support::workspace_root().join(".githooks/pre-push"));
+        cmd.args([remote, "../origin.git"])
+            .env("CARGO_TARGET_DIR", self.0.path().join("cache"));
+        cmd
+    }
+
+    fn expect_hook(&self, mut cmd: Command, input: &str, success: bool, expected: &str) {
+        let mut hook = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -140,8 +56,80 @@ fn update(branch: &str, old: &str, new: &str) -> String {
 }
 
 #[test]
+fn hook_prefers_the_active_toolchain_over_a_cargo_shim() {
+    let repo = Repo::for_pushes();
+    let base = repo.commit("README.md", "base");
+    let tip = repo.commit("README.md", "update");
+    repo.script("cargo", r#"echo shim >> "$HOME/calls""#);
+    for bin in ["stable", "path with spaces", "工具链/bin"] {
+        repo.script("rustup", &format!(r#"echo "$HOME/{bin}/$2""#));
+        repo.script(
+            &format!("{bin}/cargo"),
+            &format!(r#"echo "{bin}" >> "$HOME/calls""#),
+        );
+        repo.check(&update("main", &base, &tip), bin);
+    }
+}
+
+#[test]
+fn nested_git_reads_its_own_index_for_every_hook_location_subset() {
+    let repo = Repo::for_pushes();
+    let base = repo.commit("README.md", "base");
+    let tip = repo.commit("README.md", "update");
+    repo.git(&["init", "--quiet", "../nested"]);
+    fs::write(repo.0.path().join("nested/child"), "").unwrap();
+    repo.git(&["-C", "../nested", "add", "child"]);
+    repo.script(
+        "cargo",
+        r#"echo "$GIT_AUTHOR_NAME" >> "$HOME/calls"
+git -C "$HOME/nested" ls-files >> "$HOME/calls""#,
+    );
+    let vars = [
+        ("GIT_DIR", ".git"),
+        ("GIT_WORK_TREE", "."),
+        ("GIT_INDEX_FILE", ".git/index"),
+    ];
+    for mask in 0..1 << vars.len() {
+        let mut hook = repo.hook("origin");
+        hook.env("GIT_AUTHOR_NAME", "tester");
+        for (i, (key, path)) in vars.iter().enumerate() {
+            if mask & 1 << i != 0 {
+                hook.env(key, repo.work().join(path));
+            }
+        }
+        repo.expect_hook(hook, &update("main", &base, &tip), true, "tester\nchild");
+    }
+}
+
+#[test]
+fn docs_ranges_share_one_strict_check_across_ref_order_and_deletions() {
+    let repo = Repo::for_pushes();
+    repo.script("cargo", r#"echo "$*" >> "$HOME/calls""#);
+    let base = repo.commit("README.md", "base");
+    let middle = repo.commit("docs/a b\n三.md", "update");
+    let tip = repo.commit("docs/design/item.pen", "drawing");
+    let main = update("main", &base, &tip);
+    let topic = update("topic", &middle, &tip);
+    let delete = update("old", &middle, &"0".repeat(tip.len()));
+    for refs in [
+        &main,
+        &topic,
+        &format!("{main}{topic}"),
+        &format!("{topic}{main}"),
+    ] {
+        for input in [
+            refs.clone(),
+            format!("{delete}{refs}"),
+            format!("{refs}{delete}"),
+        ] {
+            repo.check(&input, DOCS);
+        }
+    }
+}
+
+#[test]
 fn docs_push_is_blocked_on_check_failure_and_can_be_retried() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     let base = repo.commit("README.md", "base");
     repo.git(&["clone", "--quiet", "--bare", ".", "../origin.git"]);
     repo.commit("docs/two words\n三.md", "text");
@@ -152,6 +140,7 @@ fn docs_push_is_blocked_on_check_failure_and_can_be_retried() {
     let push = |refs: &[&str], success: bool, check: &str, expected: &str| {
         let output = repo
             .command("git")
+            .env("CARGO_TARGET_DIR", repo.0.path().join("cache"))
             .arg("-c")
             .arg(format!("core.hooksPath={}", hooks.display()))
             .args(["push", "--quiet", "../origin.git"])
@@ -161,7 +150,8 @@ fn docs_push_is_blocked_on_check_failure_and_can_be_retried() {
         assert_eq!(output.status.success(), success, "{output:?}");
         repo.assert_calls(check);
         assert_eq!(
-            repo.git(&["--git-dir=../origin.git", "rev-parse", "refs/heads/main"]),
+            repo.git(&["--git-dir=../origin.git", "rev-parse", "refs/heads/main"])
+                .trim(),
             expected
         );
     };
@@ -171,7 +161,8 @@ fn docs_push_is_blocked_on_check_failure_and_can_be_retried() {
     push(&[topic], false, "", &base);
     push(&[main, topic], false, "", &base);
     assert_eq!(
-        repo.git(&["--git-dir=../origin.git", "rev-parse", "refs/heads/topic"]),
+        repo.git(&["--git-dir=../origin.git", "rev-parse", "refs/heads/topic"])
+            .trim(),
         base
     );
     let fail = repo.0.path().join("fail");
@@ -183,7 +174,7 @@ fn docs_push_is_blocked_on_check_failure_and_can_be_retried() {
 
 #[test]
 fn main_and_topic_check_only_changed_packages_and_stop_on_format_errors() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     repo.commit("crates/a/Cargo.toml", "[package]");
     repo.commit("crates/b/Cargo.toml", "[package]");
     let base = repo.commit("crates/b/src/lib.rs", "untouched");
@@ -205,7 +196,7 @@ fn main_and_topic_check_only_changed_packages_and_stop_on_format_errors() {
 
 #[test]
 fn moves_check_both_packages_while_deletions_and_assets_do_not_run_rustfmt() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     repo.commit("crates/a/Cargo.toml", "[package]");
     repo.commit("crates/a/tests/nested/Cargo.toml", "[package]");
     repo.commit("examples/b/Cargo.toml", "[package]");
@@ -226,7 +217,7 @@ fn moves_check_both_packages_while_deletions_and_assets_do_not_run_rustfmt() {
 
 #[test]
 fn new_topic_uses_remote_main_and_unknown_baseline_blocks_without_running_cargo() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     repo.commit("crates/a/Cargo.toml", "[package]");
     let base = repo.commit("crates/a/unrelated.rs", "untouched");
     repo.git(&["remote", "add", "origin", "../source.git"]);
@@ -248,7 +239,7 @@ fn new_topic_uses_remote_main_and_unknown_baseline_blocks_without_running_cargo(
 
 #[test]
 fn extra_targets_apply_only_to_the_package_with_test_or_example_changes() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     repo.commit("crates/a/Cargo.toml", "[package]");
     let base = repo.commit("examples/b/Cargo.toml", "[package]");
     repo.commit("crates/a/src/lib.rs", "lib");
@@ -267,7 +258,7 @@ fn extra_targets_apply_only_to_the_package_with_test_or_example_changes() {
 
 #[test]
 fn deleting_a_member_manifest_checks_its_workspace() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     repo.commit("crates/a/Cargo.toml", "[package]");
     let base = repo.commit("clients/core/Cargo.toml", "[package]");
     repo.git(&["rm", "crates/a/Cargo.toml", "clients/core/Cargo.toml"]);
@@ -280,7 +271,7 @@ fn deleting_a_member_manifest_checks_its_workspace() {
 
 #[test]
 fn workspace_files_and_independent_packages_have_separate_checks() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     let base = repo.commit("Cargo.toml", "[workspace]");
     let lock = repo.commit("Cargo.lock", "lock");
     repo.check(
@@ -308,7 +299,7 @@ fn workspace_files_and_independent_packages_have_separate_checks() {
 
 #[test]
 fn reverted_code_and_non_members_do_not_trigger_workspace_checks() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     let base = repo.commit("tools/xtask/Cargo.toml", "[package]");
     repo.commit("tools/xtask/src/lib.rs", "temporary");
     repo.git(&["rm", "tools/xtask/src/lib.rs"]);
@@ -324,7 +315,7 @@ fn reverted_code_and_non_members_do_not_trigger_workspace_checks() {
 
 #[test]
 fn links_executable_markdown_and_non_design_pen_are_not_documentation_only() {
-    let repo = Repo::new();
+    let repo = Repo::for_pushes();
     let base = repo.commit("crates/a/Cargo.toml", "[package]");
     symlink("Cargo.toml", repo.work().join("crates/a/link.md")).unwrap();
     let link = repo.commit("crates/a/README.md", "docs");

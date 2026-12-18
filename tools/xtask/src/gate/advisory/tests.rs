@@ -6,22 +6,18 @@ use std::path::Path;
 /// 三份锁共用同一组参数：任何一份漏掉 `--deny unsound --deny yanked`，这两类就只是告警。
 #[test]
 fn every_lockfile_is_audited_with_unsound_and_yanked_denied() {
-    for lock in [
-        "Cargo.lock",
-        "fuzz/Cargo.lock",
-        "/repo/target/advisory/third-party.lock",
-    ] {
-        let command = audit_command(Path::new("/repo"), lock);
-        let args: Vec<_> = command
-            .get_args()
-            .map(|arg| arg.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(command.get_program(), "cargo");
-        assert_eq!(
-            args,
-            ["audit", "--deny", "unsound", "--deny", "yanked", "--file", lock]
-        );
-        assert_eq!(command.get_current_dir(), Some(Path::new("/repo")));
+    for root in ["/repo", "/two words/项目", "/dir/--deny"] {
+        let patched = format!("{root}/target/advisory/third-party.lock");
+        for lock in ["Cargo.lock", "fuzz/Cargo.lock", &patched] {
+            let command = audit_command(Path::new(root), lock);
+            let args: Vec<_> = command.get_args().collect();
+            assert_eq!(command.get_program(), "cargo");
+            assert_eq!(
+                args,
+                ["audit", "--deny", "unsound", "--deny", "yanked", "--file", lock]
+            );
+            assert_eq!(command.get_current_dir(), Some(Path::new(root)));
+        }
     }
 }
 
