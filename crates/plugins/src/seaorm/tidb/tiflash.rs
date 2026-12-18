@@ -143,21 +143,15 @@ fn extract_tidb_error(error: &DbErr) -> Option<(u16, &str)> {
 fn is_tiflash_replica_count_exceeded_message(message: &str) -> bool {
     const PREFIX: &str = "the tiflash replica count: ";
     const MIDDLE: &str = " should be less than the total tiflash server count: ";
-    let Some(pos) = message.find(PREFIX) else {
+    let Some((requested, available)) = message
+        .split_once(PREFIX)
+        .and_then(|(_, counts)| counts.split_once(MIDDLE))
+    else {
         return false;
     };
-    let rest = &message[pos + PREFIX.len()..];
-    let Some(mid_pos) = rest.find(MIDDLE) else {
-        return false;
-    };
-    let requested = &rest[..mid_pos];
-    let available_tail = &rest[mid_pos + MIDDLE.len()..];
-    let available_len = available_tail
-        .bytes()
-        .take_while(|b| b.is_ascii_digit())
-        .count();
-    let available = &available_tail[..available_len];
-    !requested.is_empty() && requested.bytes().all(|b| b.is_ascii_digit()) && !available.is_empty()
+    [requested, available]
+        .into_iter()
+        .all(|count| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn mysql_error_number(error: &dyn DatabaseError) -> Option<u16> {

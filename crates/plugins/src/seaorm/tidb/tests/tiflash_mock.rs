@@ -289,7 +289,7 @@ async fn replica_readback_rejects_negative_counts_and_never_wraps() {
 #[tokio::test]
 async fn only_decimal_replica_counts_allow_a_missing_node_result() {
     let mut samples = vec![("12", "2", true)];
-    for invalid in ["", "-1", "+1", " 1", "三"] {
+    for invalid in ["", "-1", "+1", " 1", "三", "0x", "1.0", "12件", "0 1"] {
         samples.extend([(invalid, "2", false), ("12", invalid, false)]);
     }
     for (requested, available, valid) in samples {
