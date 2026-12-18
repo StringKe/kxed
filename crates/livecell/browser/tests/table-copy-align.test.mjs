@@ -23,26 +23,29 @@ test('可复制单元格的文字与同行其他单元格同一基线，复制�
   const body = `<div class="kxed-table-scroll"><table class="kxed-table" data-density="middle"><tbody class="kxed-table-body">${row('plain', 'user01@example.com')}${row('copy', `user01@example.com${copy}`)}</tbody></table></div>`
   const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 900, height: 400 } })
   try {
-    const m = await opened.page.evaluate(() => {
-      const textRect = (id) => {
-        const range = document.createRange()
-        range.selectNodeContents(document.getElementById(id).firstChild)
-        return range.getBoundingClientRect().toJSON()
-      }
-      const rowRect = (id) => document.getElementById(id).getBoundingClientRect().toJSON()
-      return {
-        plainRow: rowRect('plain'),
-        copyRow: rowRect('copy'),
-        name: textRect('copy-name'),
-        email: textRect('copy-email'),
-        button: document.querySelector('#copy-email [data-kxed-copy-button]').getBoundingClientRect().toJSON(),
-      }
-    })
-    assert.ok(Math.abs(m.email.top - m.name.top) <= 0.5, `邮箱文字 top ${m.email.top} 与同行姓名 ${m.name.top} 不齐`)
-    const textMid = m.email.top + m.email.height / 2
-    const buttonMid = m.button.top + m.button.height / 2
-    assert.ok(Math.abs(textMid - buttonMid) <= 1.5, `复制键中线 ${buttonMid} 偏离文字中线 ${textMid}`)
-    assert.ok(Math.abs(m.copyRow.height - m.plainRow.height) <= 0.5, `带复制键的行高 ${m.copyRow.height}，无复制键 ${m.plainRow.height}`)
+    for (const density of ['compact', 'small', 'middle', 'default']) {
+      const m = await opened.page.evaluate((density) => {
+        document.querySelector('table').dataset.density = density
+        const textRect = (id) => {
+          const range = document.createRange()
+          range.selectNodeContents(document.getElementById(id).firstChild)
+          return range.getBoundingClientRect().toJSON()
+        }
+        const rowRect = (id) => document.getElementById(id).getBoundingClientRect().toJSON()
+        return {
+          plainRow: rowRect('plain'),
+          copyRow: rowRect('copy'),
+          name: textRect('copy-name'),
+          email: textRect('copy-email'),
+          button: document.querySelector('#copy-email [data-kxed-copy-button]').getBoundingClientRect().toJSON(),
+        }
+      }, density)
+      assert.ok(Math.abs(m.email.top - m.name.top) <= 0.5, `邮箱文字 top ${m.email.top} 与同行姓名 ${m.name.top} 不齐`)
+      const textMid = m.email.top + m.email.height / 2
+      const buttonMid = m.button.top + m.button.height / 2
+      assert.ok(Math.abs(textMid - buttonMid) <= 1.5, `复制键中线 ${buttonMid} 偏离文字中线 ${textMid}`)
+      assert.ok(Math.abs(m.copyRow.height - m.plainRow.height) <= 0.5, `带复制键的行高 ${m.copyRow.height}，无复制键 ${m.plainRow.height}`)
+    }
   } finally {
     await opened.close()
   }

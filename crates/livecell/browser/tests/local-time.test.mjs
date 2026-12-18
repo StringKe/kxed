@@ -20,9 +20,12 @@ test('naive or malformed values keep the server text', () => {
 })
 
 test('invalid IANA time zone falls back to local time without throwing', () => {
-  const localExpected = localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US')
-  assert.equal(localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US', 'Not/A_Timezone'), localExpected)
-  assert.equal(localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US', '   '), localExpected)
+  for (const instant of ['2026-10-19T03:28:05Z', '2024-02-29T23:59:59Z', '2026-01-01T00:00:00Z']) {
+    for (const locale of ['en-US', 'zh-CN']) {
+      const localExpected = localTimeText(instant, 'datetime', locale)
+      for (const zone of ['Not/A_Timezone', '   ', '']) assert.equal(localTimeText(instant, 'datetime', locale, zone), localExpected)
+    }
+  }
 })
 
 test('localizeTimes respects per-element data-livecell-tz, syncs UTC±HH:MM title, and falls back on invalid zones', () => {

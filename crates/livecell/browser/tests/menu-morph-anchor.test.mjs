@@ -31,15 +31,20 @@ test('服务端重绘打开着的菜单时面板留在触发键下方', async ()
     await page.click('#pickup-trigger')
     await reaches(page, '#pickup-panel', true)
     await page.waitForFunction(() => document.getElementById('pickup-panel').getAnimations().length === 0)
-    const before = await page.locator('#pickup-panel').boundingBox()
-    const trigger = await page.locator('#pickup-trigger').boundingBox()
-    assert.ok(Math.abs(before.y - (trigger.y + trigger.height)) <= 12, `面板 top ${before.y} 不在触发键下沿 ${trigger.y + trigger.height} 附近`)
+    for (const scroll of [0, 80, 160]) {
+      await page.evaluate((y) => window.scrollTo(0, y), scroll)
+      await nextFrame(page)
+      await nextFrame(page)
+      const before = await page.locator('#pickup-panel').boundingBox()
+      const trigger = await page.locator('#pickup-trigger').boundingBox()
+      assert.ok(Math.abs(before.y - (trigger.y + trigger.height)) <= 12, `面板 top ${before.y} 不在触发键下沿 ${trigger.y + trigger.height} 附近`)
 
-    await page.evaluate((html) => window.Kxed.patchDomTree(document.getElementById('pickup'), html), menu('pickup'))
-    await nextFrame(page)
-    await nextFrame(page)
-    const after = await page.locator('#pickup-panel').boundingBox()
-    assert.ok(Math.abs(after.y - before.y) <= 0.5 && Math.abs(after.x - before.x) <= 0.5, `重绘后面板从 (${before.x}, ${before.y}) 跳到 (${after.x}, ${after.y})`)
+      await page.evaluate((html) => window.Kxed.patchDomTree(document.getElementById('pickup'), html), menu('pickup'))
+      await nextFrame(page)
+      await nextFrame(page)
+      const after = await page.locator('#pickup-panel').boundingBox()
+      assert.ok(Math.abs(after.y - before.y) <= 0.5 && Math.abs(after.x - before.x) <= 0.5, `重绘后面板从 (${before.x}, ${before.y}) 跳到 (${after.x}, ${after.y})`)
+    }
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
@@ -55,9 +60,15 @@ test('收起途中的服务端重绘不掐断菜单的淡出', async () => {
     await page.waitForFunction(() => document.getElementById('pickup-panel').getAnimations().length === 0)
     await page.click('#pickup-trigger')
     await page.waitForFunction(() => document.getElementById('pickup-panel').classList.contains('kxed-motion-slide-leave'))
-    await page.evaluate((html) => window.Kxed.patchDomTree(document.getElementById('pickup'), html), menu('pickup'))
-    const leaving = await page.evaluate(() => document.getElementById('pickup-panel').classList.contains('kxed-motion-slide-leave'))
-    assert.equal(leaving, true, '重绘删掉了淡出 class')
+    const leaving = await page.evaluate(
+      (html) =>
+        [1, 2, 3].map(() => {
+          window.Kxed.patchDomTree(document.getElementById('pickup'), html)
+          return document.getElementById('pickup-panel').classList.contains('kxed-motion-slide-leave')
+        }),
+      menu('pickup'),
+    )
+    assert.deepEqual(leaving, [true, true, true], '重绘删掉了淡出 class')
     await reaches(page, '#pickup-panel', false)
     assert.deepEqual(await opened.failures(), [])
   } finally {

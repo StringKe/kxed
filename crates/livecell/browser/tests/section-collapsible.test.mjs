@@ -44,15 +44,18 @@ test('an expanded collapsible section gives its body the full section width', as
     },
   })
   try {
-    const box = await opened.page.evaluate(() => {
-      const width = (id) => document.getElementById(id).getBoundingClientRect().width
-      const section = document.getElementById('advanced').getBoundingClientRect()
-      const input = document.getElementById('limit').getBoundingClientRect()
-      return { section: section.width, body: width('body'), input: input.width, inputRight: input.right, sectionRight: section.right }
-    })
-    assert.ok(box.body >= box.section - 1, `body ${box.body} should span the section ${box.section}`)
-    assert.ok(box.input > 200, `two-column inputs keep a usable width, got ${box.input}`)
-    assert.ok(box.inputRight <= box.sectionRight + 1, 'fields stay inside the section')
+    for (const size of [640, 520, 850]) {
+      const box = await opened.page.evaluate((size) => {
+        document.querySelector('form').style.width = size + 'px'
+        const width = (id) => document.getElementById(id).getBoundingClientRect().width
+        const section = document.getElementById('advanced').getBoundingClientRect()
+        const input = document.getElementById('limit').getBoundingClientRect()
+        return { section: section.width, body: width('body'), input: input.width, inputRight: input.right, sectionRight: section.right }
+      }, size)
+      assert.ok(box.body >= box.section - 1, `body ${box.body} should span the section ${box.section}`)
+      assert.ok(box.input > 200, `two-column inputs keep a usable width, got ${box.input}`)
+      assert.ok(box.inputRight <= box.sectionRight + 1, 'fields stay inside the section')
+    }
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()

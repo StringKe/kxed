@@ -273,6 +273,7 @@ test('external Alpine $set() updates custom Select trigger label and option aria
       <button id="set-admin" type="button" x-data x-on:click="$set('role', 'admin')">Set Admin</button>
       <button id="clear-role" type="button" x-data x-on:click="$set('role', '')">Clear Role</button>
       <button id="set-tags" type="button" x-data x-on:click="$set('tags', ['b', 'c'])">Set Tags</button>
+      <button id="set-all" type="button" x-data x-on:click="$set('tags', ['a', 'b', 'c'])">Set All</button>
       <button id="clear-tags" type="button" x-data x-on:click="$set('tags', [])">Clear Tags</button>
 
       <div id="single-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()">
@@ -311,16 +312,17 @@ test('external Alpine $set() updates custom Select trigger label and option aria
     assert.equal(await page.getAttribute('#role-admin', 'aria-selected'), 'false')
     assert.equal(await page.getAttribute('#role-empty', 'aria-selected'), 'true')
 
-    await page.click('#set-tags')
-    assert.equal(await page.textContent('#tags-label'), 'Beta, Charlie')
-    assert.equal(await page.getAttribute('#tag-a', 'aria-selected'), 'false')
-    assert.equal(await page.getAttribute('#tag-b', 'aria-selected'), 'true')
-    assert.equal(await page.getAttribute('#tag-c', 'aria-selected'), 'true')
-
-    await page.click('#clear-tags')
-    assert.equal(await page.textContent('#tags-label'), '')
-    assert.equal(await page.getAttribute('#tag-b', 'aria-selected'), 'false')
-    assert.equal(await page.getAttribute('#tag-c', 'aria-selected'), 'false')
+    const labels = { a: 'Alpha', b: 'Beta', c: 'Charlie' }
+    for (const [action, tags] of [
+      ['set-tags', ['b', 'c']],
+      ['clear-tags', []],
+      ['set-all', ['a', 'b', 'c']],
+      ['set-tags', ['b', 'c']],
+    ]) {
+      await page.click('#' + action)
+      assert.equal(await page.textContent('#tags-label'), tags.map((key) => labels[key]).join(', '))
+      for (const key of Object.keys(labels)) assert.equal(await page.getAttribute('#tag-' + key, 'aria-selected'), String(tags.includes(key)))
+    }
   })
 })
 

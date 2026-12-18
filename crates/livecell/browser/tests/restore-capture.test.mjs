@@ -128,15 +128,20 @@ test('capture merges store snapshot with dirty DOM values only', () => {
 })
 
 test('capture collects dirty inputs of an open modal portaled out of the page root', () => {
-  const inPage = new FakeInput({ dataset: { livecellRestore: 'field:title' }, value: 'T', defaultValue: '' })
-  const inModal = new FakeInput({ dataset: { livecellRestore: 'field:$modal:edit.note' }, value: 'draft', defaultValue: '' })
-  const portal = { querySelectorAll: (selector) => (selector === '[data-livecell-restore]' ? [inModal] : []) }
-  globalThis.document = { querySelectorAll: (selector) => (selector === 'body > [data-kxed-portal]' ? [portal] : []) }
+  const fields = ['field:title', 'field:$modal:edit.note', 'field:$modal:new.title', 'field:$modal:copy.query']
   try {
-    const capture = captureFormState(new FakeRoot({}, [inPage]), [], restoreLimits())
-    const values = Object.fromEntries(capture.updates.map((update) => [update.path, update.value]))
-    assert.equal(values['field:title'], 'T')
-    assert.equal(values['field:$modal:edit.note'], 'draft')
+    for (let mask = 0; mask < 1 << fields.length; mask++) {
+      const expected = []
+      const [inPage, ...portals] = fields.map((path, index) => {
+        const value = mask & (1 << index) ? `draft ${index}` : ''
+        if (value) expected.push({ path, value })
+        return new FakeRoot({}, [new FakeInput({ dataset: { livecellRestore: path }, value })])
+      })
+      globalThis.document = { querySelectorAll: (selector) => (selector === 'body > [data-kxed-portal]' ? portals : []) }
+      const capture = captureFormState(inPage, [], restoreLimits())
+      assert.deepEqual(new Set(capture.updates), new Set(expected), `mask=${mask}`)
+      assert.equal(capture.updates.length, expected.length)
+    }
   } finally {
     delete globalThis.document
   }

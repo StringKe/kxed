@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { afterEach, test, vi } from 'vite-plus/test'
 import { GetTransport } from '../transports/get.ts'
 import { HttpChannel } from '../transports/http.ts'
 import { PostTransport } from '../transports/post.ts'
 import { QueryTransport } from '../transports/query.ts'
+
+afterEach(() => vi.unstubAllGlobals())
 
 function message(eventId, target, kind = 'event') {
   return { version: 1, connection: 'connection', page: 'page', csrf: 'csrf', revision: 0, event_id: eventId, kind, target, payload: {}, updates: [], calls: [] }
@@ -13,8 +15,8 @@ test('GET, QUERY and POST adapters own their HTTP behavior', async () => {
   const requests = []
   let firstQuerySignal
   let rejectFirstQuery
-  globalThis.window = { setTimeout, clearTimeout }
-  globalThis.fetch = async (_url, init) => {
+  vi.stubGlobal('window', { setTimeout, clearTimeout })
+  vi.stubGlobal('fetch', async (_url, init) => {
     requests.push(init)
     if (init.method === 'GET') return { ok: true, json: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] }) }
     if (init.method === 'QUERY' && !firstQuerySignal) {
@@ -25,7 +27,7 @@ test('GET, QUERY and POST adapters own their HTTP behavior', async () => {
       })
     }
     return { ok: true, json: async () => ({ method: init.method }) }
-  }
+  })
 
   const channel = new HttpChannel(() => '/_livecell')
   const get = new GetTransport(channel)
@@ -48,20 +50,33 @@ test('GET, QUERY and POST adapters own their HTTP behavior', async () => {
 })
 
 test('HttpChannel attaches x-request-id from response header or error body to LivecellHttpError', async () => {
-  globalThis.fetch = async () => ({
-    ok: false,
-    status: 503,
-    headers: new Headers({ 'x-request-id': 'req-hdr-42', 'retry-after': '2' }),
-    json: async () => ({ error: 'unavailable', request_id: 'req-body-99' }),
-  })
   const channel = new HttpChannel(() => '/_livecell')
-  await assert.rejects(channel.get(), (error) => error.name === 'LivecellHttpError' && error.status === 503 && error.code === 'unavailable' && error.requestId === 'req-hdr-42')
+  for (const header of ['req-hdr-42', '   ', null]) {
+    for (const body of [' req-body-99 ', '', null]) {
+      for (const [status, code] of [
+        [503, 'unavailable'],
+        [500, 'app_error'],
+      ]) {
+        const headers = new Headers()
+        if (header !== null) headers.set('x-request-id', header)
+        if (status === 503) headers.set('retry-after', '2')
+        vi.stubGlobal('fetch', async () => ({ ok: false, status, headers, json: async () => ({ error: code, request_id: body }) }))
+        const requestId = header === 'req-hdr-42' ? header : body ? 'req-body-99' : ''
+        await assert.rejects(channel.get(), { name: 'LivecellHttpError', status, code, requestId, retryAfter: status === 503, retryAfterMs: status === 503 ? 2000 : 0 })
+      }
+    }
+  }
+})
 
-  globalThis.fetch = async () => ({
-    ok: false,
-    status: 500,
-    headers: new Headers(),
-    json: async () => ({ error: 'app_error', request_id: 'req-body-99' }),
-  })
-  await assert.rejects(channel.get(), (error) => error.name === 'LivecellHttpError' && error.requestId === 'req-body-99')
+test('响应缺少 headers 时，HTTP 错误仍保留状态码、业务码与请求编号', async () => {
+  const channel = new HttpChannel(() => '/_livecell')
+  for (const headers of [undefined, null]) {
+    for (const [status, code] of [
+      [404, 'page_missing'],
+      [503, 'unavailable'],
+    ]) {
+      vi.stubGlobal('fetch', async () => ({ ok: false, status, headers, json: async () => ({ error: code, request_id: 'req-body' }) }))
+      await assert.rejects(channel.get(), { name: 'LivecellHttpError', status, code, requestId: 'req-body', retryAfter: false, retryAfterMs: 0 })
+    }
+  }
 })

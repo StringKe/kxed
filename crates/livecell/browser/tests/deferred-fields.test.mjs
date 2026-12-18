@@ -310,16 +310,29 @@ test('a successful receipt stops resending a delivered hidden carrier unless it 
 test('a save click inside a portaled validate-scope modal carries changed non-live fields', () => {
   const { calls, fire } = setup()
   const page = new Node({ livecellPage: 'page-a' })
-  new Control({ livecellBind: 'field:outside' }, page, { value: '' }).value = 'ignored'
+  new Control({ livecellBind: 'field:outside' }, page).value = 'ignored'
   const portal = new Node({ kxedPortal: '' })
-  const modal = new Node({ livecellValidateScope: '' }, portal)
-  const title = new Control({ livecellBind: 'field:title' }, modal, { value: '' })
-  new Control({ livecellBind: 'field:note' }, modal, { value: 'initial' })
-  const submit = new Node({ livecellClick: 'save_modal' }, modal, 'button')
-
-  title.value = 'New Group'
-  fire('click', submit)
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0][0], 'save_modal')
-  assert.deepEqual(calls[0][4], [{ path: 'field:title', value: 'New Group' }])
+  const other = new Node({ livecellValidateScope: '' }, portal)
+  new Control({ livecellBind: 'field:title' }, other).value = 'unrelated'
+  const fields = ['field:title', 'field:note', 'field:code']
+  for (const depth of [0, 1, 3]) {
+    for (let mask = 0; mask < 1 << fields.length; mask++) {
+      const modal = new Node({ livecellValidateScope: '' }, portal)
+      const expected = []
+      for (const [i, path] of fields.entries()) {
+        const field = new Control({ livecellBind: path }, modal, { value: 'initial' })
+        if (mask & (1 << i)) {
+          field.value = i === 0 ? 'New Group' : 'changed'
+          expected.push({ path, value: field.value })
+        }
+      }
+      let footer = modal
+      for (let i = 0; i < depth; i++) footer = new Node({}, footer)
+      fire('click', new Node({ livecellClick: 'save_modal' }, footer, 'button'))
+      assert.equal(calls.length, 1)
+      const call = calls.pop()
+      assert.equal(call[0], 'save_modal')
+      assert.deepEqual(call[4], expected, `depth=${depth} mask=${mask}`)
+    }
+  }
 })

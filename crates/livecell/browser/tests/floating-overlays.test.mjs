@@ -150,24 +150,27 @@ test('table column toggle details panel floats with end alignment, flips upward 
   await within(
     body,
     async (page) => {
-      await page.click('#col-summary')
-      await page.waitForFunction(() => document.getElementById('col-panel').getAttribute('data-kxed-placement') === 'top')
-      await nextFrame(page)
+      for (const width of [800, 480]) {
+        await page.setViewportSize({ width, height: 560 })
+        await page.click('#col-summary')
+        await page.waitForFunction(() => document.getElementById('col-panel').getAttribute('data-kxed-placement') === 'top')
+        await nextFrame(page)
 
-      const metrics = await page.evaluate(() => ({
-        summary: document.getElementById('col-summary').getBoundingClientRect(),
-        panel: document.getElementById('col-panel').getBoundingClientRect(),
-        position: getComputedStyle(document.getElementById('col-panel')).position,
-        vw: window.innerWidth,
-      }))
+        const metrics = await page.evaluate(() => ({
+          summary: document.getElementById('col-summary').getBoundingClientRect(),
+          panel: document.getElementById('col-panel').getBoundingClientRect(),
+          position: getComputedStyle(document.getElementById('col-panel')).position,
+          vw: window.innerWidth,
+        }))
 
-      assert.equal(metrics.position, 'fixed')
-      assert.ok(metrics.panel.bottom <= metrics.summary.top + 2)
-      assert.ok(metrics.panel.top >= 0)
-      assert.ok(metrics.panel.right <= metrics.vw)
+        assert.equal(metrics.position, 'fixed')
+        assert.ok(metrics.panel.bottom <= metrics.summary.top + 2)
+        assert.ok(metrics.panel.top >= 0)
+        assert.ok(metrics.panel.right <= metrics.vw)
 
-      await page.click('#col-summary')
-      await page.waitForFunction(() => !document.getElementById('col-panel').hasAttribute('data-kxed-floating'))
+        await page.click('#col-summary')
+        await page.waitForFunction(() => !document.getElementById('col-panel').hasAttribute('data-kxed-floating'))
+      }
     },
     { viewport: { width: 800, height: 560 } },
   )
@@ -189,30 +192,29 @@ test('table filter panel floats without stretching summary or pushing content, a
   await within(
     body,
     async (page) => {
-      const before = await page.evaluate(() => ({
-        summaryWidth: document.getElementById('filter-summary').getBoundingClientRect().width,
-        tableTop: document.getElementById('below-table').getBoundingClientRect().top,
-      }))
-      await page.click('#filter-summary')
-      await page.waitForFunction(() => document.getElementById('filter-panel').hasAttribute('data-kxed-floating'))
-      await nextFrame(page)
+      for (const width of [900, 520]) {
+        await page.setViewportSize({ width, height: 600 })
+        const before = await page.evaluate(() => ({
+          summaryWidth: document.getElementById('filter-summary').getBoundingClientRect().width,
+          tableTop: document.getElementById('below-table').getBoundingClientRect().top,
+        }))
+        await page.click('#filter-summary')
+        await page.waitForFunction(() => document.getElementById('filter-panel').hasAttribute('data-kxed-floating'))
+        await nextFrame(page)
 
-      const opened = await page.evaluate(() => ({
-        summaryWidth: document.getElementById('filter-summary').getBoundingClientRect().width,
-        tableTop: document.getElementById('below-table').getBoundingClientRect().top,
-        position: getComputedStyle(document.getElementById('filter-panel')).position,
-      }))
-      assert.equal(opened.position, 'fixed')
-      assert.ok(Math.abs(opened.summaryWidth - before.summaryWidth) <= 2, 'summary must stay compact when opened')
-      assert.ok(Math.abs(opened.tableTop - before.tableTop) <= 2, 'table must not be pushed down')
+        const opened = await page.evaluate(() => ({
+          summaryWidth: document.getElementById('filter-summary').getBoundingClientRect().width,
+          tableTop: document.getElementById('below-table').getBoundingClientRect().top,
+          position: getComputedStyle(document.getElementById('filter-panel')).position,
+        }))
+        assert.equal(opened.position, 'fixed')
+        assert.ok(Math.abs(opened.summaryWidth - before.summaryWidth) <= 2, 'summary must stay compact when opened')
+        assert.ok(Math.abs(opened.tableTop - before.tableTop) <= 2, 'table must not be pushed down')
 
-      await page.click('#outside-btn')
-      await page.waitForFunction(() => !document.getElementById('filter-details').open)
-
-      await page.click('#filter-summary')
-      await page.waitForFunction(() => document.getElementById('filter-details').open)
-      await page.keyboard.press('Escape')
-      await page.waitForFunction(() => !document.getElementById('filter-details').open)
+        if (width === 900) await page.click('#outside-btn')
+        else await page.keyboard.press('Escape')
+        await page.waitForFunction(() => !document.getElementById('filter-details').open)
+      }
     },
     { viewport: { width: 900, height: 600 } },
   )
@@ -398,14 +400,13 @@ test('sticky fixed-end row menu paints above subsequent sticky action cells in m
         const panel = document.getElementById('menu-1')
         const rect = panel.getBoundingClientRect()
         const centerX = rect.left + rect.width / 2
-        const lowerY = rect.bottom - 12
-        const topEl = document.elementFromPoint(centerX, lowerY)
+        const hits = [rect.top + 12, rect.top + rect.height / 2, rect.bottom - 12].map((y) => document.elementFromPoint(centerX, y))
         const cell1Z = Number(getComputedStyle(document.getElementById('more-1').closest('td')).zIndex)
         const cell2Z = Number(getComputedStyle(document.getElementById('more-2').closest('td')).zIndex)
-        return { inPanel: panel.contains(topEl), topTag: topEl?.tagName, cell1Z, cell2Z }
+        return { inPanel: hits.every((el) => panel.contains(el)), topTag: hits.map((el) => el?.tagName), cell1Z, cell2Z }
       })
       assert.ok(hit.cell1Z > hit.cell2Z, `open sticky cell z-index (${hit.cell1Z}) must exceed next row (${hit.cell2Z})`)
-      assert.ok(hit.inPanel, `menu lower area covered by ${hit.topTag} instead of #menu-1`)
+      assert.ok(hit.inPanel, `menu covered by ${hit.topTag} instead of #menu-1`)
     },
     { viewport: { width: 800, height: 600 } },
   )

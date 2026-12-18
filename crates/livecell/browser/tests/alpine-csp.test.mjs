@@ -127,12 +127,20 @@ test('kxedCheckboxBulk toggles group values and updates label under Alpine CSP',
   await within(body, async (page) => {
     assert.equal(await text(page, '#bulk-a'), '全选')
     assert.equal(await text(page, '#bulk-b'), '取消全选')
-    await page.click('#bulk-a')
-    assert.equal(await text(page, '#bulk-a'), '取消全选')
-    assert.equal(await text(page, '#val'), 'users:read,orders:read,orders:write')
-    await page.click('#bulk-a')
-    assert.equal(await text(page, '#bulk-a'), '全选')
-    assert.equal(await text(page, '#val'), 'users:read')
+    const active = new Set(['b'])
+    const groups = { a: ['orders:read', 'orders:write'], b: ['users:read'] }
+    for (const id of ['a', 'a', 'b', 'a', 'b', 'a', 'b']) {
+      await page.click('#bulk-' + id)
+      if (active.has(id)) active.delete(id)
+      else active.add(id)
+      assert.equal(
+        await text(page, '#val'),
+        Array.from(active)
+          .flatMap((key) => groups[key])
+          .join(','),
+      )
+      for (const group of Object.keys(groups)) assert.equal(await text(page, '#bulk-' + group), active.has(group) ? '取消全选' : '全选')
+    }
   })
 })
 

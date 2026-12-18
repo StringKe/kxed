@@ -54,15 +54,47 @@ test('select triggers in a portaled modal keep their labels after the server re-
     assert.equal(await page.evaluate(() => document.getElementById('modal').parentElement.hasAttribute('data-kxed-portal')), true)
     assert.deepEqual(await labels(), ['Org A', 'Custom days'])
 
-    // 走真实回写路径：Portal 临时归位、morph、发 morph.updated、再移回 Portal。
-    await page.evaluate((html) => window.$kxed.hooks.morph('demo', document.getElementById('lc-demo'), html), region(true))
-    await reaches(page, '#days', true)
-    await nextFrame(page)
-    await nextFrame(page)
-    assert.deepEqual(await labels(), ['Org A', 'Custom days'])
-    assert.deepEqual(await page.evaluate(() => [window.$kxed.fields.get('$modal:transfer.from_group'), window.$kxed.fields.get('$modal:transfer.handover_mode')]), ['org-a', 'custom'])
+    for (const showDays of [true, false, true]) {
+      await page.evaluate((html) => window.$kxed.hooks.morph('demo', document.getElementById('lc-demo'), html), region(showDays))
+      assert.equal(await page.locator('#days').count(), Number(showDays))
+      if (showDays) await reaches(page, '#days', true)
+      await nextFrame(page)
+      await nextFrame(page)
+      assert.deepEqual(await labels(), ['Org A', 'Custom days'])
+      assert.deepEqual(await page.evaluate(() => [window.$kxed.fields.get('$modal:transfer.from_group'), window.$kxed.fields.get('$modal:transfer.handover_mode')]), ['org-a', 'custom'])
+    }
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
+  }
+})
+
+test('弹窗移到 Portal 后仍能读写原有作用域，关闭后页面恢复交互', async () => {
+  const body = `<main x-data="{count:0}"><span id="value" x-text="count"></span>
+    <div x-data="kxedDisclosure()">
+      <button id="show" x-ref="trigger" x-on:click="show('first')">Open</button>
+      <div class="kxed-modal" x-ref="panel" x-show="open">
+        <button id="increment" x-on:click="count++">Add</button>
+        <button id="cancel" x-on:click="dismiss()">Close</button>
+      </div>
+    </div></main>`
+  const { page, close, failures } = await openPage(browser, body)
+  try {
+    const main = page.locator('main')
+    await main.evaluate((root) => root.setAttribute('data-livecell-page', 'form'))
+    for (const value of ['1', '2']) {
+      await page.click('#show')
+      await reaches(page, '#increment', true)
+      assert.equal(await page.locator('body > [data-kxed-portal] #increment').count(), 1)
+      assert.equal(await main.evaluate((root) => root.inert), true)
+      await page.click('#increment')
+      assert.equal(await page.textContent('#value'), value)
+      await page.click('#cancel')
+      await reaches(page, '#increment', false)
+      assert.equal(await main.evaluate((root) => root.inert), false)
+    }
+    assert.deepEqual(await failures(), [])
+  } finally {
+    await close()
   }
 })

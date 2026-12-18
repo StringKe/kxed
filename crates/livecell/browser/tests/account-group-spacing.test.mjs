@@ -38,19 +38,22 @@ test('a read-only account group spaces its title from the list like a form group
     },
   })
   try {
-    const box = await opened.page.evaluate(() => {
-      const gap = (title, body) => document.getElementById(body).getBoundingClientRect().top - document.getElementById(title).getBoundingClientRect().bottom
-      const font = (id) => getComputedStyle(document.getElementById(id)).fontSize
-      return {
-        form: gap('form-title', 'form-body'),
-        group: gap('group-title', 'group-body'),
-        formFont: font('form-title'),
-        groupFont: font('group-title'),
-      }
-    })
-    assert.ok(box.group > 0, `title touches the list: ${box.group}`)
-    assert.ok(Math.abs(box.group - box.form) <= 1, `group gap ${box.group} vs form gap ${box.form}`)
-    assert.equal(box.groupFont, box.formFont)
+    for (const width of [480, 240, 140]) {
+      const box = await opened.page.evaluate((width) => {
+        for (const root of document.querySelectorAll('.kxed-account-form,.kxed-account-group')) root.style.width = width + 'px'
+        const gap = (title, body) => document.getElementById(body).getBoundingClientRect().top - document.getElementById(title).getBoundingClientRect().bottom
+        const font = (id) => getComputedStyle(document.getElementById(id)).fontSize
+        return {
+          form: gap('form-title', 'form-body'),
+          group: gap('group-title', 'group-body'),
+          formFont: font('form-title'),
+          groupFont: font('group-title'),
+        }
+      }, width)
+      assert.ok(box.group > 0, `title touches the list: ${box.group}`)
+      assert.ok(Math.abs(box.group - box.form) <= 1, `group gap ${box.group} vs form gap ${box.form}`)
+      assert.equal(box.groupFont, box.formFont)
+    }
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()

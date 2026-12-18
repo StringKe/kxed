@@ -3,6 +3,7 @@
 mod advanced;
 mod funnel;
 mod gauge;
+mod geometry;
 mod heatmap;
 mod pie;
 

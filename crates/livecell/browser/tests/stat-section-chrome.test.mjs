@@ -87,14 +87,17 @@ test('bare 外壳不画边框与背景；两种外壳的标题下都没有分隔
 test('折叠分区的箭头与标题起点到卡片边缘的留白对称', async () => {
   const body = `<details class="kxed-section kxed-section-collapsible" data-kxed-surface="card" style="width:600px"><summary class="kxed-section-header kxed-section-toggle"><h2 id="t">Title</h2></summary><div class="kxed-section-body">x</div></details>`
   await within(body, { width: 1200, height: 800 }, async (page) => {
-    const m = await page.evaluate(() => {
-      const toggle = document.querySelector('.kxed-section-toggle').getBoundingClientRect()
-      const card = document.querySelector('.kxed-section').getBoundingClientRect()
-      const bodyRight = document.querySelector('.kxed-section-body').getBoundingClientRect().right
-      const chevron = getComputedStyle(document.querySelector('.kxed-section-toggle'), '::after')
-      return { toggleOver: toggle.right - card.right, chevronGap: bodyRight - (toggle.right - parseFloat(chevron.right)) }
-    })
-    assert.ok(m.toggleOver <= 0, `summary 超出分区 ${m.toggleOver}px`)
-    assert.ok(Math.abs(m.chevronGap) <= 1, `箭头右缘与正文右缘相差 ${m.chevronGap}px`)
+    for (const width of [600, 360, 960]) {
+      const m = await page.evaluate((width) => {
+        document.querySelector('.kxed-section').style.width = width + 'px'
+        const toggle = document.querySelector('.kxed-section-toggle').getBoundingClientRect()
+        const card = document.querySelector('.kxed-section').getBoundingClientRect()
+        const bodyRight = document.querySelector('.kxed-section-body').getBoundingClientRect().right
+        const chevron = getComputedStyle(document.querySelector('.kxed-section-toggle'), '::after')
+        return { toggleOver: toggle.right - card.right, chevronGap: bodyRight - (toggle.right - parseFloat(chevron.right)) }
+      }, width)
+      assert.ok(m.toggleOver <= 0, `summary 超出分区 ${m.toggleOver}px`)
+      assert.ok(Math.abs(m.chevronGap) <= 1, `箭头右缘与正文右缘相差 ${m.chevronGap}px`)
+    }
   })
 })

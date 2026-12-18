@@ -62,8 +62,10 @@ test('a field is judged when it loses focus, edited or not, and cleared as soon 
     await page.focus('#name')
     await page.locator('#name').blur()
     assert.equal((await error(page, 'name')).text, 'Name required', 'tabbing past an empty required field reports it')
-    await page.fill('#name', 'ab')
-    assert.deepEqual(await error(page, 'name'), { text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' }, 'a shown error is re-judged while typing')
+    for (const value of ['a', 'ab']) {
+      await page.fill('#name', value)
+      assert.deepEqual(await error(page, 'name'), { text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' }, 'a shown error is re-judged while typing')
+    }
     assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint name-error')
     assert.equal(await page.evaluate(() => document.getElementById('name-field').classList.contains('kxed-field-invalid')), true, 'the field root carries the same class the server error uses')
     await page.fill('#name', 'abc')

@@ -473,23 +473,26 @@ test('offline scent appends inside .kxed-alert-body instead of flexing beside it
     querySelector(selector) {
       if (selector === '.kxed-alert-body') return this.alertBody ?? null
       if (selector === '.kxed-alert') return this.alert ?? null
-      if (selector === '.kxed-offline-scent') return this.alertBody?.children.find((c) => c.className === 'kxed-offline-scent') ?? null
+      if (selector === '.kxed-offline-scent') return (this.alertBody ?? this.alert ?? this).children.find((c) => c.className === 'kxed-offline-scent') ?? null
       return null
     }
   }
-  const docEl = new FakeElement()
-  const alert = new FakeElement('kxed-alert')
-  const alertBody = new FakeElement('kxed-alert-body')
-  const offline = new FakeElement('kxed-offline-notice')
-  offline.alert = alert
-  offline.alertBody = alertBody
   globalThis.Element = FakeElement
-  const { windowListeners, elapse } = installOfflineHarness(docEl, offline, () => new FakeElement())
-
-  windowListeners.get('livecell:disconnected')({ detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 } })
-  elapse()
-
-  assert.equal(alert.children.length, 0, 'scent must not be appended directly to horizontal flex .kxed-alert')
-  assert.equal(alertBody.children.length, 1, 'scent must be appended inside vertical grid .kxed-alert-body')
-  assert.equal(alertBody.children[0].className, 'kxed-offline-scent')
+  for (const host of ['alertBody', 'alert', 'root']) {
+    const offline = new FakeElement('kxed-offline-notice')
+    if (host !== 'root') offline.alert = new FakeElement('kxed-alert')
+    if (host === 'alertBody') offline.alertBody = new FakeElement('kxed-alert-body')
+    const { windowListeners, elapse } = installOfflineHarness(new FakeElement(), offline, () => new FakeElement())
+    for (const attempts of [0, 1, 3]) {
+      windowListeners.get('livecell:disconnected')({ detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts } })
+      elapse()
+      const target = offline[host] ?? offline
+      assert.deepEqual(
+        target.children.map((item) => item.className),
+        ['kxed-offline-scent'],
+        host,
+      )
+      if (offline.alertBody) assert.equal(offline.alert.children.length, 0)
+    }
+  }
 })

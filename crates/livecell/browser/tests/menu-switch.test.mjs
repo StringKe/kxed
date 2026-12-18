@@ -132,3 +132,27 @@ test('only the last menu in the same frame takes focus', async () => {
     assert.equal(await page.getAttribute('#theme', 'aria-expanded'), 'true')
   })
 })
+
+test('同级菜单切换时，前一个面板在本帧退出布局', async () => {
+  await within(async (page) => {
+    const ids = ['layout', 'account', 'theme']
+    for (const first of ids) {
+      for (const last of ids) {
+        if (first === last) continue
+        await page.evaluate((id) => document.getElementById(id).click(), first)
+        await reaches(page, '#' + first + '-panel', true)
+        const previous = await page.evaluate(
+          ([first, last]) => {
+            document.getElementById(last).click()
+            return document.getElementById(first + '-panel').getClientRects().length
+          },
+          [first, last],
+        )
+        assert.equal(previous, 0, `${first} → ${last}`)
+        await reaches(page, '#' + last + '-panel', true)
+        await page.evaluate((id) => document.getElementById(id).click(), last)
+        await reaches(page, '#' + last + '-panel', false)
+      }
+    }
+  })
+})

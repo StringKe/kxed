@@ -244,40 +244,43 @@ test('mobile drawer (390x844): app switcher overlays full drawer width without d
       await reaches(page, '#panel', true)
       await nextFrame(page)
 
-      const metrics = await page.evaluate(() => {
-        const sidebar = document.getElementById('kxed-panel-sidebar')
-        const header = document.getElementById('sidebar-header')
-        const close = document.getElementById('drawer-close')
-        const panel = document.getElementById('panel')
-        const body = document.getElementById('panel-body')
-        const panelStyle = getComputedStyle(panel)
-        return {
-          sidebarRect: sidebar.getBoundingClientRect().toJSON(),
-          sidebarClientWidth: sidebar.clientWidth,
-          headerRect: header.getBoundingClientRect().toJSON(),
-          closeRect: close.getBoundingClientRect().toJSON(),
-          panelRect: panel.getBoundingClientRect().toJSON(),
-          panelScrollOverflow: panel.scrollWidth - panel.clientWidth,
-          bodyScrollOverflow: body.scrollWidth - body.clientWidth,
-          boxShadow: panelStyle.boxShadow,
-          borderRadius: panelStyle.borderRadius,
-        }
-      })
+      for (const width of [390, 350, 372, 373, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await nextFrame(page)
+        const metrics = await page.evaluate(() => {
+          const sidebar = document.getElementById('kxed-panel-sidebar')
+          const header = document.getElementById('sidebar-header')
+          const close = document.getElementById('drawer-close')
+          const panel = document.getElementById('panel')
+          const body = document.getElementById('panel-body')
+          const panelStyle = getComputedStyle(panel)
+          return {
+            sidebarRect: sidebar.getBoundingClientRect().toJSON(),
+            sidebarClientWidth: sidebar.clientWidth,
+            headerRect: header.getBoundingClientRect().toJSON(),
+            closeRect: close.getBoundingClientRect().toJSON(),
+            panelRect: panel.getBoundingClientRect().toJSON(),
+            panelScrollOverflow: panel.scrollWidth - panel.clientWidth,
+            bodyScrollOverflow: body.scrollWidth - body.clientWidth,
+            boxShadow: panelStyle.boxShadow,
+            borderRadius: panelStyle.borderRadius,
+          }
+        })
 
-      // 抽屉宽度舒适且右侧留有遮罩点击区（390px 视口下 min(20rem, 86vw) = 320px）
-      assert.ok(metrics.sidebarRect.width >= 300 && metrics.sidebarRect.width <= 340, `unexpected drawer width: ${metrics.sidebarRect.width}`)
-      // 关闭按钮 × 稳稳留在顶部 header 内，不被切换器撑高错位
-      assert.ok(metrics.closeRect.top < 72, `close button drifted down: top=${metrics.closeRect.top}`)
-      assert.ok(metrics.headerRect.height < 72, `sidebar header stretched: height=${metrics.headerRect.height}`)
-      assert.ok(metrics.closeRect.bottom <= metrics.headerRect.bottom + 1, `close button outside header`)
-      // 切换器面板铺满整个抽屉宽度（不被 × 挤窄），从顶栏下方铺到底部且无套娃阴影与横向溢出
-      assert.ok(Math.abs(metrics.panelRect.width - metrics.sidebarClientWidth) <= 2, `panel width ${metrics.panelRect.width} != sidebar clientWidth ${metrics.sidebarClientWidth}`)
-      assert.ok(metrics.panelRect.top >= metrics.headerRect.bottom, `panel overlaps header: top=${metrics.panelRect.top}, headerBottom=${metrics.headerRect.bottom}`)
-      assert.ok(metrics.panelRect.bottom >= 840, `panel does not fill drawer height: bottom=${metrics.panelRect.bottom}`)
-      assert.equal(metrics.boxShadow, 'none')
-      assert.equal(metrics.borderRadius, '0px')
-      assert.ok(metrics.panelScrollOverflow <= 1, `panel horizontal overflow: ${metrics.panelScrollOverflow}`)
-      assert.ok(metrics.bodyScrollOverflow <= 1, `panel body horizontal overflow: ${metrics.bodyScrollOverflow}`)
+        assert.ok(Math.abs(metrics.sidebarRect.width - Math.min(320, width * 0.86)) <= 1, `${width}px viewport: unexpected drawer width ${metrics.sidebarRect.width}`)
+        // 关闭按钮 × 稳稳留在顶部 header 内，不被切换器撑高错位
+        assert.ok(metrics.closeRect.top < 72, `close button drifted down: top=${metrics.closeRect.top}`)
+        assert.ok(metrics.headerRect.height < 72, `sidebar header stretched: height=${metrics.headerRect.height}`)
+        assert.ok(metrics.closeRect.bottom <= metrics.headerRect.bottom + 1, `close button outside header`)
+        // 切换器面板铺满整个抽屉宽度（不被 × 挤窄），从顶栏下方铺到底部且无套娃阴影与横向溢出
+        assert.ok(Math.abs(metrics.panelRect.width - metrics.sidebarClientWidth) <= 2, `panel width ${metrics.panelRect.width} != sidebar clientWidth ${metrics.sidebarClientWidth}`)
+        assert.ok(metrics.panelRect.top >= metrics.headerRect.bottom, `panel overlaps header: top=${metrics.panelRect.top}, headerBottom=${metrics.headerRect.bottom}`)
+        assert.ok(metrics.panelRect.bottom >= 840, `panel does not fill drawer height: bottom=${metrics.panelRect.bottom}`)
+        assert.equal(metrics.boxShadow, 'none')
+        assert.equal(metrics.borderRadius, '0px')
+        assert.ok(metrics.panelScrollOverflow <= 1, `panel horizontal overflow: ${metrics.panelScrollOverflow}`)
+        assert.ok(metrics.bodyScrollOverflow <= 1, `panel body horizontal overflow: ${metrics.bodyScrollOverflow}`)
+      }
 
       // 搜索命中自动展开二级目录，清空恢复折叠，手动展开正常
       await page.fill('#search', 'shubh')

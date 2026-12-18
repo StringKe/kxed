@@ -69,6 +69,7 @@ test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scro
         <a id="tab-paid" href="#paid" class="kxed-table-tab" role="tab" aria-selected="false"><span class="kxed-table-tab-label">已支付</span></a>
       </div>
       <input id="money" class="kxed-input kxed-money-input" value="1280.50" />
+      <div class="kxed-input-wrap" data-livecell-number-input><input id="number" class="kxed-input" value="1280.50" /></div>
       <div class="kxed-table-scroll" data-overflow="auto">
         <table class="kxed-table">
           <thead class="kxed-table-head">
@@ -100,6 +101,17 @@ test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scro
     assert.equal(metrics.compactFontSize, '12px')
     assert.match(metrics.moneyAlign, /start|left/, 'amount inputs read left to right like NumberInput')
     assert.equal(metrics.moneyTabular, 'tabular-nums')
+    const alignments = await page.evaluate(() =>
+      ['ltr', 'rtl'].map((dir) => {
+        const read = (id) => {
+          const input = document.getElementById(id)
+          input.dir = dir
+          return getComputedStyle(input).textAlign
+        }
+        return [read('money'), read('number')]
+      }),
+    )
+    for (const [money, number] of alignments) assert.equal(money, number)
     assert.equal(metrics.cellTabular, 'tabular-nums')
     assert.equal(metrics.tabBorderBottom, '2px')
     assert.equal(metrics.grpAlign, 'center')

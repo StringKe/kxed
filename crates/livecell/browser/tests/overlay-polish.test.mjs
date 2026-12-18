@@ -39,13 +39,15 @@ test('searchable select forgets its local search text once the dropdown closes',
   await within(body, async (page) => {
     await page.click('#open')
     await page.waitForFunction(() => document.activeElement?.id === 'q')
-    await page.keyboard.type('zz')
-    assert.equal(await page.inputValue('#q'), 'zz')
-    await page.keyboard.press('Escape')
-    await page.waitForFunction(() => document.querySelector('.kxed-select-dropdown').getClientRects().length === 0)
-    await page.click('#open')
-    await page.waitForFunction(() => document.activeElement?.id === 'q')
-    assert.equal(await page.inputValue('#q'), '')
+    for (const query of ['zz', 'Alpha', '中文']) {
+      await page.keyboard.insertText(query)
+      assert.equal(await page.inputValue('#q'), query)
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => document.querySelector('.kxed-select-dropdown').getClientRects().length === 0)
+      await page.click('#open')
+      await page.waitForFunction(() => document.activeElement?.id === 'q')
+      assert.equal(await page.inputValue('#q'), '')
+    }
   })
 })
 

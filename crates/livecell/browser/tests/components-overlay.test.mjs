@@ -80,6 +80,25 @@ test('kxedDisclosure opens with focus inside, traps Tab, closes on Escape, outsi
   })
 })
 
+test('未指定触发键时，多次打开同一个面板后焦点回到本次入口', async () => {
+  const body = `<div x-data="kxedDisclosure()" x-on:keydown.escape="escape($event)">
+    <button id="first" x-on:click="show('first')">Open</button>
+    <button id="second" x-on:click="show('first')">Open again</button>
+    <div id="panel" x-ref="panel" x-show="open"><button id="cancel" x-on:click="dismiss()">Cancel</button></div>
+  </div>`
+  await within(body, async (page) => {
+    for (const trigger of ['first', 'second']) {
+      for (const key of ['Escape', 'Enter']) {
+        await page.click('#' + trigger)
+        await focused(page, 'cancel')
+        await page.keyboard.press(key)
+        await shown(page, '#panel', false)
+        assert.equal(await page.evaluate(() => document.activeElement.id), trigger)
+      }
+    }
+  })
+})
+
 test('kxedDisclosure release returns focus only when it was lost and nested scopes do not shadow the owner state', async () => {
   const body = `
     <div x-data="kxedDisclosure({trigger:'t', panel:'p'})" x-on:click.outside="release()">

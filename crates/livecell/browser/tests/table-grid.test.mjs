@@ -182,7 +182,10 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
       </div>
     </div>`
   const failures = await within(body, async (page) => {
-    const handleBox = await page.locator('#resize-code').boundingBox()
+    const handle = page.locator('#resize-code')
+    const checkWidth = async (width) => assert.equal(await handle.getAttribute('aria-valuenow'), String(width))
+    const handleBox = await handle.boundingBox()
+    await checkWidth(Math.round((await page.locator('#th-code').boundingBox()).width))
     assert.ok(handleBox)
     const startX = handleBox.x + handleBox.width / 2
     const startY = handleBox.y + handleBox.height / 2
@@ -193,6 +196,7 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
     await page.mouse.move(startX + 60, startY)
     await page.mouse.up()
     const widened = await page.evaluate(() => Number.parseInt(document.getElementById('th-code').style.width, 10))
+    await checkWidth(widened)
     assert.ok(widened >= 170, `expected widened >= 170, got ${widened}`)
 
     // 向左大幅拖动应钳制在最小宽度 72px
@@ -202,6 +206,7 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
     await page.mouse.move(0, box2.y + box2.height / 2)
     await page.mouse.up()
     const clamped = await page.evaluate(() => Number.parseInt(document.getElementById('th-code').style.width, 10))
+    await checkWidth(clamped)
     assert.equal(clamped, 72)
 
     // 双击自适应列宽，应展开容纳长编码文本并持久化到 localStorage
@@ -211,6 +216,7 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
       stored: JSON.parse(localStorage.getItem('kxed:table-col-widths:orders-grid') || '{}'),
     }))
     assert.ok(fitted.width > 160, `expected auto-fit width > 160, got ${fitted.width}`)
+    await checkWidth(fitted.width)
     assert.equal(fitted.stored.code, fitted.width)
 
     // 模拟 morph 重建表格后自动恢复已持久化列宽
@@ -220,6 +226,7 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
       window.$kxed.hooks.emit('morph.updated', { element: document.getElementById('host') })
     })
     const restored = await page.evaluate(() => Number.parseInt(document.getElementById('th-code').style.width, 10))
+    await checkWidth(restored)
     assert.equal(restored, fitted.width)
   })
   assert.deepEqual(failures, [])

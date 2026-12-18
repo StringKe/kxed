@@ -175,12 +175,18 @@ test('navigation interception leaves modified and external links to the browser'
 
   const shifted = clickEvent(link, { shiftKey: true })
   listeners.get('click')(shifted)
+  link.dataset.kxedMultiSortUrl = '/b?sort=first,second'
+  for (const modifiers of [{}, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { button: 1 }]) {
+    const event = clickEvent(link, { shiftKey: true, ...modifiers })
+    listeners.get('click')(event)
+    assert.equal(event.prevented, Object.keys(modifiers).length === 0 ? 1 : 0)
+  }
   link.href = 'https://outside.example/b'
   const external = clickEvent(link)
   listeners.get('click')(external)
   assert.equal(shifted.prevented, 0)
   assert.equal(external.prevented, 0)
-  assert.equal(navigations.length, 1)
+  assert.deepEqual(navigations, ['/b?tab=details', '/b?sort=first,second'])
   assert.equal(errors.length, 0)
 })
 

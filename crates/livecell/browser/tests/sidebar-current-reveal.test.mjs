@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 const ASSETS = fileURLToPath(new URL('../../assets/', import.meta.url))
@@ -36,6 +36,39 @@ async function openShort(height) {
     viewport: { width: 1280, height },
   })
 }
+
+test('多次缩放和切换入口后，当前项都完整落在视口内', async () => {
+  const { page, close } = await openShort(600)
+  try {
+    for (const [height, index] of [
+      [180, 5],
+      [130, 0],
+      [210, 4],
+      [145, 1],
+    ]) {
+      await page.setViewportSize({ width: 1280, height })
+      await page.evaluate((which) => {
+        const current = document.querySelector('[aria-current]')
+        const next = document.querySelectorAll('.kxed-nav-item')[which]
+        if (current === next) return
+        current.removeAttribute('aria-current')
+        next.setAttribute('aria-current', 'page')
+      }, index)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const { top, bottom } = document.querySelector('[aria-current]').getBoundingClientRect()
+              return Math.max(0, -top, bottom - window.innerHeight)
+            }),
+          { timeout: 2500 },
+        )
+        .toBe(0)
+    }
+  } finally {
+    await close()
+  }
+})
 
 test('加载后窗口才缩矮到侧栏要滚动时，当前项跟着滚进可见区', async () => {
   const opened = await openShort(600)

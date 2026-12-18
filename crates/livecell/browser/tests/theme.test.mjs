@@ -158,4 +158,8 @@ test('switching injects a transition guard and removes it afterwards', () => {
   assert.equal(browser.styles.length, 1)
   browser.flipSystem(false)
   assert.equal(browser.styles.length, 2)
+  for (const mode of ['dark', 'light', 'system', 'light', 'dark']) theme.set(mode)
+  browser.timers.at(-1)()
+  assert.equal(browser.styles.length, 0)
+  assert.equal(browser.attribute(), 'dark')
 })
