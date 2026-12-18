@@ -5,10 +5,10 @@ use crate::handler::FieldViolation;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use utoipa::ToSchema;
 
-/// `AppErr` 的线上形状，[`AppErr::body`] 与 [`AppErr::from_error_body`] 往返无损。
+/// `AppErr` 的线上形状。每个字段内的消息和 `violations` 各自保序，跨字段的添加顺序不编码。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = AppErr)]
 pub struct ErrorBody {
@@ -92,7 +92,7 @@ impl AppErr {
         }
     }
 
-    /// 从线上载荷还原。不合规的 code 与和状态码矛盾的分类丢弃，其余原样保留。
+    /// 从线上载荷还原。忽略请求级 `request_id`、不合规的 code 与和状态码矛盾的分类。
     pub fn from_error_body(body: ErrorBody) -> Self {
         let status = StatusCode::from_u16(body.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         let mut error = AppErr::new(status, body.message);
@@ -110,35 +110,21 @@ impl AppErr {
             executed: failure.executed,
         });
         error.failure = failure.filter(|failure| failure.fits(status));
-        let mut errors = FieldErrors::default();
-        let mut covered: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for violation in body.violations {
-            covered
-                .entry(violation.field.clone())
-                .or_default()
-                .push(violation.message.clone());
-            errors
-                .fields
-                .push((violation.field.clone(), violation.message.clone()));
-            errors.violations.push(FieldViolation::decoded(
-                violation.field,
-                violation.rule,
-                violation.params.into_iter().collect(),
-                violation.message,
-            ));
-        }
-        for (field, messages) in body.fields {
-            let mut seen = covered.remove(&field).unwrap_or_default();
-            for message in messages {
-                if let Some(at) = seen.iter().position(|existing| *existing == message) {
-                    seen.remove(at);
-                } else {
-                    errors.fields.push((field.clone(), message));
-                }
-            }
-        }
-        if !errors.fields.is_empty() {
-            error.fields = Some(Box::new(errors));
+        let fields = merge_fields(body.fields, &body.violations);
+        if !fields.is_empty() {
+            let violations = body
+                .violations
+                .into_iter()
+                .map(|v| {
+                    FieldViolation::decoded(
+                        v.field,
+                        v.rule,
+                        v.params.into_iter().collect(),
+                        v.message,
+                    )
+                })
+                .collect();
+            error.fields = Some(Box::new(FieldErrors { fields, violations }));
         }
         error
     }
@@ -156,4 +142,45 @@ impl AppErr {
             }
         }
     }
+}
+
+fn merge_fields(
+    mut fields: BTreeMap<String, Vec<String>>,
+    violations: &[ViolationBody],
+) -> Vec<(String, String)> {
+    let mut result = Vec::with_capacity(violations.len());
+    for messages in fields.values_mut() {
+        messages.reverse();
+    }
+    let mut covered = HashMap::<&str, HashMap<String, usize>>::new();
+    'rules: for v in violations {
+        if let Some(count) = covered
+            .get_mut(v.field.as_str())
+            .and_then(|seen| seen.get_mut(&v.message))
+        {
+            if *count > 0 {
+                *count -= 1;
+                continue;
+            }
+        }
+        if let Some(messages) = fields.get_mut(&v.field) {
+            while let Some(message) = messages.pop() {
+                if message == v.message {
+                    result.push((v.field.clone(), message));
+                    continue 'rules;
+                }
+                *covered
+                    .entry(&v.field)
+                    .or_default()
+                    .entry(message.clone())
+                    .or_default() += 1;
+                result.push((v.field.clone(), message));
+            }
+        }
+        result.push((v.field.clone(), v.message.clone()));
+    }
+    for (field, messages) in fields {
+        result.extend(messages.into_iter().rev().map(|m| (field.clone(), m)));
+    }
+    result
 }

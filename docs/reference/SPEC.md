@@ -740,6 +740,8 @@ HTTP 路由层基于 axum 构建，在保留完整组合灵活性的同时补齐
 | 未设 `with_retry_after` 且状态码为 `503` | 同上 | `Retry-After: 1` |
 | 状态码为 `401` | 同上 | `WWW-Authenticate: Bearer realm="kxed"` |
 
+`fields` 保留同一字段内的消息顺序，`violations` 单独保留规则顺序。还原同一字段的同一条消息时，出现次数取两者的较大值。按字段分组后无法恢复跨字段的添加顺序。
+
 - **内部详情脱敏**：`AppErr::internal(detail)` 以及由 `String`、`&str`、`io::Error`、`ConfigError` 经 `?` 转入的 500 错误，对外响应 message 固定为 `"internal error"`，真实原因仅以每调用点每 10 秒一条的限频写进服务端 `error` 日志。
 - **静态错误码登记 `error_code!`**：如 `error_code!(pub ORDER_PAID = "order_paid", 409, "order is already paid")`，可用 `ORDER_PAID.err(msg)` 构造 `AppErr` 并挂入 `#[mutation(errors = [ORDER_PAID])]` 生成强类型前端错误分支。
 

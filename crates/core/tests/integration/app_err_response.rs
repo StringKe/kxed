@@ -2,6 +2,7 @@ use axum::body::to_bytes;
 use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
 use axum::response::{IntoResponse, Response};
 use kxed_core::{AppErr, FieldViolation, StatusCode};
+use proptest::prelude::*;
 use std::time::Duration;
 
 async fn body(response: Response) -> Vec<u8> {
@@ -57,6 +58,7 @@ fn the_error_body_round_trips_every_field_including_the_failure_class() {
         .with_retry_after(Duration::from_secs(3))
         .with_detail("order_id", "o-1")
         .with_field_error("note", "too short")
+        .with_field_error("title", "plain")
         .with_violation(
             FieldViolation::new("title", "length_max", "too long").with_param("max", "9"),
         );
@@ -67,6 +69,49 @@ fn the_error_body_round_trips_every_field_including_the_failure_class() {
         kxed_core::CallFailure::class(&decoded),
         kxed_core::CallFailure::class(&error)
     );
+}
+
+proptest! {
+    #[test]
+    fn validation_messages_round_trip_in_field_order(
+        entries in prop::collection::vec((0..4u8, 0..4u8, any::<bool>()), 0..64),
+    ) {
+        let mut error = AppErr::unprocessable("invalid");
+        for (key, value, structured) in entries {
+            let (field, message) = (key.to_string(), format!("错{value}"));
+            error = if structured {
+                error.with_violation(FieldViolation::new(field, "required", message)
+                    .with_param("key", key.to_string()))
+            } else {
+                error.with_field_error(field, message)
+            };
+        }
+        let body = error.body();
+        let decoded = AppErr::from_error_body(body.clone());
+        prop_assert_eq!(decoded.body(), body);
+        prop_assert_eq!(decoded.violations(), error.violations());
+    }
+
+    #[test]
+    fn partial_error_bodies_keep_max_multiplicity_per_message(
+        plain in prop::collection::vec(0u8..4, 0..32),
+        rules in prop::collection::vec(0u8..4, 0..32),
+    ) {
+        let mut error = AppErr::unprocessable("invalid");
+        for value in &rules {
+            error = error.with_violation(FieldViolation::new("x", "rule", value.to_string()));
+        }
+        let mut body = error.body();
+        body.fields.insert("x".into(), plain.iter().map(u8::to_string).collect());
+        let decoded = AppErr::from_error_body(body);
+        prop_assert_eq!(decoded.violations(), error.violations());
+        for value in 0..4 {
+            let count = |items: &[u8]| items.iter().filter(|v| **v == value).count();
+            let message = value.to_string();
+            let actual = decoded.field_errors().iter().filter(|(_, m)| *m == message).count();
+            prop_assert_eq!(actual, count(&plain).max(count(&rules)));
+        }
+    }
 }
 
 #[test]

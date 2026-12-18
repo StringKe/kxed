@@ -1366,6 +1366,8 @@
 
 #### 表单、校验和上传
 
+- **还原字段错误时保留消息顺序**。同一字段混用普通消息和规则错误时，`AppErr::from_error_body` 按 `fields` 中的顺序还原消息，保留 `violations` 的规则顺序。两处都出现的相同消息按较多的一边计数。
+
 - **搜索框同时出现两个清除键（`kxed-livecell`：资源 `livecell.css`）**。
   - 浏览器给 `type="search"` 自画的清除键与 kxed 自带的清除键并存；kxed 输入框现在统一去掉浏览器自带的搜索清除键与装饰、数字框加减键（Firefox 同样改成纯文本外观），以及 Edge 密码框的显示密码键与清除键。
   - 浏览器回归新增 `native-input-sweep`，扫描 foundation 全部页面，逐个比对带 `kxed-` class 的 search、password 输入框行尾与 `type="text"` 一致，并拦截不带 class 的新增裸 `<input>`。
