@@ -297,3 +297,43 @@ async fn i18n_plugin_loads_negotiation_policy_from_config() {
     );
     app.shutdown().await.unwrap();
 }
+
+#[test]
+fn locale_selection_ignores_other_apps_across_cookie_headers() {
+    for name in ["acme_locale", "portal_locale"] {
+        for default in ["ar", "en", "zh-CN"] {
+            for own in [None, Some("en"), Some("zh-CN"), Some("ar")] {
+                for split in [false, true] {
+                    for reverse in [false, true] {
+                        let mut pairs =
+                            vec![format!("kxed_locale={default}"), format!("other_{name}=ar")];
+                        if let Some(value) = own {
+                            pairs.push(format!("{name}={value}"));
+                        }
+                        if reverse {
+                            pairs.reverse();
+                        }
+                        if !split {
+                            pairs = vec![pairs.join("; ")];
+                        }
+                        let mut headers = HeaderMap::new();
+                        for pair in pairs {
+                            headers.append(COOKIE, pair.parse().unwrap());
+                        }
+                        assert_eq!(super::configured_cookie(&headers, name), own);
+                        let language = RequestLanguage::negotiate_with_policy(
+                            setup(Some(name)),
+                            &headers,
+                            None,
+                        );
+                        assert_eq!(
+                            language.locale().as_str(),
+                            own.unwrap_or("en"),
+                            "{name} {headers:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

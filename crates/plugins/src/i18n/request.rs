@@ -3,15 +3,15 @@ use crate::i18n::route_policy::{extract_path_locale, merge_route_and_site_locale
 use crate::i18n::setup::LanguageSetup;
 use crate::i18n::sites::{lookup_layered_message, resolve_site_locale};
 use axum::extract::FromRequestParts;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
+use axum::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::uri::Scheme;
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponseParts, ResponseParts};
 use kxed_core::{AppCtx, AppErr, RequestScheme};
 use kxed_i18n::{
-    cookie_locale_named, locale_set_cookie_named, negotiate, Catalog, Language, Locale,
-    LocaleInputs, MessageArg, PageLanguage, TextDirection,
+    locale_set_cookie_named, negotiate, Catalog, Language, Locale, LocaleInputs, MessageArg,
+    PageLanguage, TextDirection,
 };
 use kxed_web_site::SitePolicy;
 use std::convert::Infallible;
@@ -231,12 +231,7 @@ pub(crate) fn negotiation_inputs(
     headers: &HeaderMap,
     cookie_name: &str,
 ) -> (Option<String>, Option<String>) {
-    let cookie = headers
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|header| cookie_locale_named(header, cookie_name))
-        .map(str::to_owned);
+    let cookie = super::configured_cookie(headers, cookie_name).map(str::to_owned);
     let accept_language = headers
         .get(ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())

@@ -1,8 +1,11 @@
 //! 请求侧的 locale 协商与切换 action：接入节点按 `kxed_locale` cookie 与 `Accept-Language` 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
 
-use crate::i18n::{resolve_cookie_name, I18nConfig, I18nPlugin, LanguageSetup, LocaleNegotiation};
+use crate::i18n::{
+    configured_cookie as cookie, resolve_cookie_name, I18nConfig, I18nPlugin, LanguageSetup,
+    LocaleNegotiation,
+};
 use axum::extract::State;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
+use axum::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -10,7 +13,7 @@ use axum::Router;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::Json;
-use kxed_livecell::i18n::{cookie_locale_named, locale_set_cookie_named, LOCALE_COOKIE};
+use kxed_livecell::i18n::{locale_set_cookie_named, LOCALE_COOKIE};
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -111,14 +114,6 @@ pub(crate) fn negotiate_public(runtime: &LivecellRuntime, headers: &HeaderMap) -
 pub(crate) fn from_wire(runtime: &LivecellRuntime, tag: Option<&str>) -> Locale {
     tag.and_then(|tag| Locale::parse(tag).ok())
         .unwrap_or_else(|| runtime.default_locale())
-}
-
-fn cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Option<&'a str> {
-    headers
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|raw| cookie_locale_named(raw, cookie_name))
 }
 
 #[derive(serde::Deserialize)]

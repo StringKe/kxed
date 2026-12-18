@@ -63,3 +63,14 @@ pub use sites::SiteI18n;
 
 #[cfg(doctest)]
 mod readme_examples {}
+
+pub(crate) fn configured_cookie<'a>(
+    headers: &'a axum::http::HeaderMap,
+    cookie_name: &str,
+) -> Option<&'a str> {
+    headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|raw| cookie_locale_named(raw, cookie_name))
+}
