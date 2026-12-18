@@ -1,10 +1,111 @@
-use super::super::affected::{affected, plan, SHARED, TRIGGERS};
+use super::super::affected::{affected, changed, plan, SHARED, TRIGGERS};
 use super::super::rounds::{Selection, Target, ROUNDS};
 use super::super::{Kv, Sql};
 use crate::support;
 
+const SESSION_ROUNDS: &[&str] = &[
+    "auth",
+    "session-sql",
+    "session",
+    "plugin-stack",
+    "redis-cluster",
+];
+
 fn names(paths: &[&str]) -> Vec<&'static str> {
     affected(paths).iter().map(|(spec, _)| spec.name).collect()
+}
+
+#[test]
+fn git_paths_select_the_same_rounds_before_and_after_staging_and_across_renames() {
+    use std::{fs, process::Command};
+
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let git = || {
+        let mut command = Command::new("git");
+        command
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", root)
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        command
+    };
+    let run = |args: &[&str]| {
+        let output = git().args(args).output().unwrap();
+        assert!(output.status.success(), "git {args:?}: {output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    run(&["init", "--quiet"]);
+    run(&["config", "core.quotePath", "true"]);
+    run(&["config", "diff.renames", "true"]);
+    let baseline = run(&["write-tree"]);
+    let files = [
+        "crates/plugins/src/session/two words.rs",
+        "crates/plugins/src/session/测试.rs",
+        #[cfg(unix)]
+        "crates/plugins/src/session/line\nbreak.rs",
+    ];
+    fs::create_dir_all(root.join("crates/plugins/src/session")).unwrap();
+    let verify = |rev: &str, expected: &[&str], rounds: &[&str]| {
+        let mut found = changed(root, rev).unwrap();
+        found.sort_unstable();
+        let mut expected = expected.to_vec();
+        expected.sort_unstable();
+        assert_eq!(found, expected);
+        assert_eq!(
+            names(&found.iter().map(String::as_str).collect::<Vec<_>>()),
+            rounds
+        );
+    };
+    for file in files {
+        fs::write(root.join(file), file).unwrap();
+    }
+    verify(&baseline, &files, SESSION_ROUNDS);
+    run(&["add", "."]);
+    verify(&baseline, &files, SESSION_ROUNDS);
+    let original = run(&["write-tree"]);
+    for file in files {
+        fs::write(root.join(file), format!("{file} changed")).unwrap();
+    }
+    verify(&original, &files, SESSION_ROUNDS);
+    run(&["add", "."]);
+    let staged = run(&["write-tree"]);
+    let renamed = "crates/plugins/src/notify/renamed.rs";
+    fs::create_dir_all(root.join("crates/plugins/src/notify")).unwrap();
+    run(&["mv", files[0], renamed]);
+    verify(
+        &staged,
+        &[files[0], renamed],
+        &[
+            "auth",
+            "session-sql",
+            "notify",
+            "session",
+            "plugin-stack",
+            "redis-cluster",
+        ],
+    );
+
+    #[cfg(unix)]
+    {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        let current = run(&["write-tree"]);
+        let blob = run(&["rev-parse", &format!(":{renamed}")]);
+        let output = git()
+            .args(["update-index", "--add", "--cacheinfo", "100644", &blob])
+            .arg(OsStr::from_bytes(b"crates/plugins/src/session/\xff.rs"))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let raw = run(&["write-tree"]);
+        run(&["read-tree", &current]);
+        verify(
+            &raw,
+            &["crates/plugins/src/session/\u{fffd}.rs"],
+            SESSION_ROUNDS,
+        );
+    }
 }
 
 #[test]
@@ -47,23 +148,24 @@ fn every_shared_and_trigger_prefix_exists_in_the_workspace() {
 
 #[test]
 fn a_session_backend_change_selects_both_session_rounds_and_the_stacks_using_it() {
-    assert_eq!(
-        names(&["crates/plugins/src/session/store/redis.rs"]),
-        [
-            "auth",
-            "session-sql",
-            "session",
-            "plugin-stack",
-            "redis-cluster"
-        ]
-    );
-    let found = affected(&[
-        "crates/plugins/docs/AUTH.md",
+    let sources = [
+        "crates/plugins/src/session/store/redis.rs",
         "crates/plugins/src/session/store/mod.rs",
-    ]);
-    assert!(found
-        .iter()
-        .all(|(_, path)| *path == "crates/plugins/src/session/store/mod.rs"));
+        "crates/plugins/tests/session/redis_blackhole.rs",
+    ];
+    for first in sources {
+        let check = |paths: &[&str]| {
+            let found = affected(paths);
+            let rounds: Vec<_> = found.iter().map(|(spec, _)| spec.name).collect();
+            assert_eq!(rounds, SESSION_ROUNDS, "{paths:?}");
+            assert!(found.iter().all(|(_, path)| *path == first), "{paths:?}");
+        };
+        check(&[first]);
+        check(&["crates/plugins/docs/AUTH.md", first]);
+        for second in sources {
+            check(&["crates/plugins/docs/AUTH.md", first, second]);
+        }
+    }
 }
 
 #[test]

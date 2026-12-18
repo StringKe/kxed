@@ -1,6 +1,7 @@
 use super::rounds::{run_plan, Selection, Spec, Target, ROUNDS};
 use crate::support;
 use anyhow::Result;
+use std::path::Path;
 use std::process::Command;
 
 const SQL: &[&str] = &["third_party/sqlx-core/", "third_party/sea-orm/"];
@@ -178,22 +179,21 @@ pub(super) fn plan(
 }
 
 /// 与 `<rev>` 相比改过的路径：已跟踪文件对比工作区（含未提交改动），再加未跟踪文件。
-fn changed(rev: &str) -> Result<Vec<String>> {
-    let root = support::workspace_root();
+pub(super) fn changed(root: &Path, rev: &str) -> Result<Vec<String>> {
     let mut paths = Vec::new();
     for args in [
-        vec!["diff", "--name-only", rev],
-        vec!["ls-files", "--others", "--exclude-standard"],
+        &["diff", "--no-renames", "--name-only", "-z", rev, "--"][..],
+        &["ls-files", "--others", "--exclude-standard", "-z"],
     ] {
-        let output = support::output(Command::new("git").current_dir(&root).args(args))?;
+        let output = support::output(Command::new("git").current_dir(root).args(args))?;
         let stdout = String::from_utf8_lossy(&output.stdout);
-        paths.extend(stdout.lines().map(str::to_owned));
+        paths.extend(stdout.split_terminator('\0').map(str::to_owned));
     }
     Ok(paths)
 }
 
 pub(super) fn run(selection: &Selection, rev: &str) -> Result<()> {
-    let changed = changed(rev)?;
+    let changed = changed(&support::workspace_root(), rev)?;
     let paths: Vec<&str> = changed.iter().map(String::as_str).collect();
     let affected = affected(&paths);
     let (plan, unselected) = plan(&affected, &selection.flagged);
@@ -204,7 +204,12 @@ pub(super) fn run(selection: &Selection, rev: &str) -> Result<()> {
             .filter(|(planned, _)| planned.name == spec.name)
             .map(|(_, target)| target.label())
             .collect();
-        println!("{} {} <- {path}", spec.name, labels.join(","));
+        println!(
+            "{} {} <- {}",
+            spec.name,
+            labels.join(","),
+            path.escape_debug()
+        );
     }
     for spec in &unselected {
         let labels: Vec<_> = spec.targets.iter().map(|target| target.label()).collect();

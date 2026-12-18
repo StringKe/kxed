@@ -91,7 +91,7 @@ Cargo 开启该包的全部特性，检查库和二进制目标，按需编译�
 | `bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]` | 离线比对两份基准测试 JSON 记录并判定回退 |
 | `vm <up\|provision\|down\|destroy\|status\|clock\|build\|push\|run ...\|ssh ...\|qmp ...>` | 在 Apple Silicon 上管理四台 HVF QEMU Debian 虚拟机，提供多内核 SSH 放置、网络分区与 QMP 整机暂停环境 |
 
-`services rounds --list` 列出所有轮次与适用后端，标有 `(--only)` 的轮次不随普通后端选择自动运行。`--affected <rev>` 比较该版本与当前工作区，包含未提交和未忽略的新文件。`--affected` 和 `--only` 互斥。两者未指定后端时都只选每轮的首个后端。多种后端的验证须分别覆盖。
+`services rounds --list` 列出所有轮次与适用后端，标有 `(--only)` 的轮次不随普通后端选择自动运行。`--affected <rev>` 比较该版本与当前工作区，包含未提交和未忽略的新文件。文件名含空格、中文或换行时仍按原路径选轮次。跨目录改名同时检查原路径和新路径。`--affected` 和 `--only` 互斥。两者未指定后端时都只选每轮的首个后端。多种后端的验证须分别覆盖。
 
 ```bash
 cargo xtask services rounds --affected HEAD --list
