@@ -309,7 +309,7 @@ async fn finalize_delivery(
     Ok(response)
 }
 
-fn single_csrf_header(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn single_csrf_header(headers: &HeaderMap) -> Option<String> {
     let mut values = headers.get_all(CSRF_HEADER).iter();
     let first = values.next()?;
     if values.next().is_some() {

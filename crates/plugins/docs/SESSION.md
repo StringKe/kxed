@@ -183,7 +183,7 @@ backend = "cookie"
 | 解密和过期 | 使用 AES-256-GCM，Cookie 名绑定到附加认证数据。解密后核对版本和 `exp`，篡改或改名后无法正常恢复 |
 | 轮换密钥 | 配置 `app.previous_keys` 或 Cookie 保护的旧密钥列表后，旧 Cookie 仍可读取，并会用当前密钥重写 |
 | 超出容量 | `max_record_bytes` 默认收紧到 2048，最多 2800。密文超过 3800 字节或完整 `Set-Cookie` 超过 4096 字节也会拒绝写入 |
-| 写入失败 | 容量超限返回 500 `session_record_too_large`，增加 `kxed_session_record_reject_total{operation="write"}`。5xx 响应不保存变更，保留之前的 Flash |
+| 写入失败 | 容量超限返回 500 `session_record_too_large`，增加 `kxed_session_record_reject_total{operation="write"}`。普通 5xx 不保存变更，保留之前的 Flash。登录已完成 ID 轮换时，5xx 或处理超时的 504 仍会下发轮换时已保存的 Cookie，避免其他 guard 掉线 |
 
 Cookie 后端适合小型表单回显和短期状态。并发响应中最后写入浏览器的 Cookie 生效。服务端无法逐条撤销已经签发的 Cookie。仅切换当前密钥但保留旧密钥，旧 Cookie 仍可解密。需要即时撤销、集中统计或会话锁时，选择服务端后端。
 

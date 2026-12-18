@@ -11,6 +11,8 @@ use axum::{
     routing::get,
     Router,
 };
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use kxed_core::{Authenticated, ExposeSecret, Guard, RequestContext};
 use serde_json::json;
 use std::sync::Arc;
@@ -268,10 +270,36 @@ async fn cycling_the_cookie_id_keeps_every_guard_signed_in_on_the_new_id_only() 
 /// 登录轮换删除原 Cookie ID 后，即使后续业务处理以 5xx 结束，新 ID 仍随响应送达以保持其他已登录 guard 在线。
 #[tokio::test]
 async fn a_failed_response_after_a_login_keeps_the_other_guard_signed_in() {
+    for backend in ["memory", "cookie"] {
+        check_rotation(backend, false).await;
+    }
+}
+
+#[tokio::test]
+async fn the_handler_deadline_delivers_only_the_committed_rotation() {
+    for backend in ["memory", "cookie"] {
+        check_rotation(backend, true).await;
+    }
+}
+
+async fn check_rotation(backend: &str, deadline: bool) {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let routes = routes().route(
+        "/login/admin/then-wait",
+        get(
+            move |context: RequestContext, session: Session| async move {
+                login(context.clone(), session, "admin", "root").await;
+                tx.send(context).unwrap();
+                std::future::pending::<StatusCode>().await
+            },
+        ),
+    );
     let mut running = super::harness()
+        .config_override("app.key", STANDARD.encode(crate::auth::tests::support::KEY))
+        .config_override("session.backend", backend)
         .plugin(SessionPlugin::new())
         .plugin(plugin())
-        .boot_http(routes(), None)
+        .boot_http(routes, None)
         .await
         .unwrap();
     let router = running.http().unwrap();
@@ -279,9 +307,27 @@ async fn a_failed_response_after_a_login_keeps_the_other_guard_signed_in() {
         .await
         .cookie
         .unwrap();
-    let failed = send(&router, "/login/admin/then-fail", Some(&user), None).await;
-    assert_eq!(failed.status, StatusCode::SERVICE_UNAVAILABLE);
-    let rotated = failed.cookie.expect("rotated id delivered");
+    let rotated = if deadline {
+        let context = tokio::select! {
+            _ = send(&router, "/login/admin/then-wait", Some(&user), None) => panic!("handler ended"),
+            value = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, rx.recv()) => value.unwrap().unwrap(),
+        };
+        let header = context
+            .take_deadline_set_cookie()
+            .expect("saved rotation on timeout");
+        assert!(context.take_deadline_set_cookie().is_none());
+        header
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    } else {
+        let failed = send(&router, "/login/admin/then-fail", Some(&user), None).await;
+        assert_eq!(failed.status, StatusCode::SERVICE_UNAVAILABLE);
+        failed.cookie.expect("rotated id delivered")
+    };
     assert_ne!(rotated, user);
     assert_eq!(
         send(&router, "/who", Some(&rotated), None).await.body,

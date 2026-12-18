@@ -95,6 +95,7 @@ pub(crate) fn build_cookie_transform(
 }
 
 pub(crate) struct RequestSlot {
+    initial_id: Option<Id>,
     spec: CookieSpec,
     cipher: Arc<CookieSessionCipher>,
     limits: RecordLimits,
@@ -135,6 +136,7 @@ impl RequestSlot {
             None => (None, None),
         };
         Arc::new(Self {
+            initial_id: loaded.as_ref().map(|record| record.id),
             spec,
             cipher,
             limits,
@@ -176,9 +178,18 @@ impl RequestSlot {
     pub(crate) fn take_sealed_header(
         &self,
         expiry: Option<Expiry>,
+        rotation_only: bool,
     ) -> Result<Option<HeaderValue>, StoreError> {
         let (token, effective_expiry) = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            if rotation_only
+                && !state.loaded.as_ref().is_some_and(|record| {
+                    Some(record.id) != self.initial_id
+                        && SessionClass::of(record) == SessionClass::Authenticated
+                })
+            {
+                return Ok(None);
+            }
             let Some(token) = state.sealed_token.take() else {
                 return Ok(None);
             };

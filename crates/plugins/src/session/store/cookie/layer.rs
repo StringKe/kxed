@@ -4,16 +4,15 @@ use super::cipher::{
 use super::{CookieSlotStore, RequestSlot};
 use crate::session::config::cookie::CookieSpec;
 use crate::session::layer::class::restore_persistence;
-use crate::session::layer::rotation::ResponseFuture;
+use crate::session::layer::rotation::{single_csrf_header, ResponseFuture};
 use crate::session::lock::Leases;
 use crate::session::store::RecordLimits;
-use crate::session::{verify_csrf, CsrfError, Session, SessionError, SessionMetrics, CSRF_HEADER};
+use crate::session::{verify_csrf, CsrfError, Session, SessionError, SessionMetrics};
 use axum::extract::Request;
 use axum::http::header::SET_COOKIE;
-use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::PublicHttpGraphs;
-use kxed_core::{is_safe, AppErr};
+use kxed_core::{is_safe, AppErr, RequestContext};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -140,14 +139,13 @@ where
         let unsealed = raw_cookie
             .as_deref()
             .and_then(|token| self.template.cipher.unseal(&spec.name, token, now));
-        let (initial, reissue, had_valid) = match unsealed {
-            Some(UnsealedPayload { payload, reissue }) => (Some(payload), reissue, true),
-            None => (None, false, false),
+        let (initial, reissue) = match unsealed {
+            Some(UnsealedPayload { payload, reissue }) => (Some(payload), reissue),
+            None => (None, false),
         };
-        let initial_id = initial.as_ref().map(|payload| payload.id);
         #[cfg(feature = "auth-session")]
         if let (Some(context), Some(payload)) = (
-            request.extensions().get::<kxed_core::RequestContext>(),
+            request.extensions().get::<RequestContext>(),
             initial.as_ref(),
         ) {
             context.attach(Arc::new(crate::session::VerifiedCookie {
@@ -156,7 +154,7 @@ where
             }));
         }
         let slot = RequestSlot::new(
-            spec.clone(),
+            spec,
             Arc::clone(&self.template.cipher),
             self.template.limits,
             self.template.expiry,
@@ -164,10 +162,19 @@ where
             initial,
         );
         let session = tower_sessions::Session::new(
-            initial_id,
+            slot.initial_id,
             Arc::new(CookieSlotStore(Arc::clone(&slot))),
             Some(self.template.expiry),
         );
+        if let Some(context) = request.extensions().get::<RequestContext>() {
+            let session = session.clone();
+            let slot = Arc::clone(&slot);
+            context.register_deadline_set_cookie(move || {
+                slot.take_sealed_header(session.expiry(), true)
+                    .ok()
+                    .flatten()
+            });
+        }
         request.extensions_mut().insert(session.clone());
         request
             .extensions_mut()
@@ -181,8 +188,7 @@ where
 
         let clone = self.inner.clone();
         let mut ready = std::mem::replace(&mut self.inner, clone);
-        let always_save = self.template.always_save;
-        let default_expiry = self.template.expiry;
+        let force_save = reissue || (self.template.always_save && slot.initial_id.is_some());
 
         Box::pin(async move {
             if let Some(submitted) = submitted_csrf {
@@ -196,46 +202,32 @@ where
             }
             let Ok(()) = poll_fn(|cx| ready.poll_ready(cx)).await;
             let Ok(response) = ready.call(request).await;
-            Ok(finalize_response(
-                response,
-                &session,
-                &slot,
-                &spec,
-                default_expiry,
-                always_save,
-                had_cookie,
-                had_valid,
-                reissue,
-            )
-            .await)
+            Ok(finalize_response(response, &session, &slot, force_save, had_cookie).await)
         })
     }
 }
 
-#[expect(clippy::too_many_arguments)]
 async fn finalize_response(
     mut response: Response,
     session: &tower_sessions::Session,
     slot: &RequestSlot,
-    spec: &CookieSpec,
-    default_expiry: Expiry,
-    always_save: bool,
+    force_save: bool,
     had_cookie: bool,
-    had_valid: bool,
-    reissue: bool,
 ) -> Response {
     if response.status().is_server_error() {
+        if let Ok(Some(header)) = slot.take_sealed_header(session.expiry(), true) {
+            response.headers_mut().append(SET_COOKIE, header);
+        }
         return response;
     }
     if slot.was_loaded() || session.is_modified() {
         crate::session::flash::age(session).await;
     }
-    let force_save = reissue || (always_save && had_valid);
     restore_persistence(session, force_save).await;
 
     if slot.is_deleted() && session.id().is_none() && session.is_empty().await {
         if had_cookie {
-            if let Some(clear) = build_clear_cookie(spec) {
+            if let Some(clear) = build_clear_cookie(&slot.spec) {
                 response.headers_mut().append(SET_COOKIE, clear);
             }
         }
@@ -248,7 +240,7 @@ async fn finalize_response(
         }
     } else if force_save {
         if let Some(mut record) = slot.loaded_record() {
-            record.expiry_date = match session.expiry().unwrap_or(default_expiry) {
+            record.expiry_date = match session.expiry().unwrap_or(slot.default_expiry) {
                 Expiry::OnInactivity(dur) => OffsetDateTime::now_utc().saturating_add(dur),
                 Expiry::AtDateTime(at) => at,
                 Expiry::OnSessionEnd => record.expiry_date,
@@ -262,7 +254,7 @@ async fn finalize_response(
         }
     }
 
-    match slot.take_sealed_header(session.expiry()) {
+    match slot.take_sealed_header(session.expiry(), false) {
         Ok(Some(header)) => {
             response.headers_mut().append(SET_COOKIE, header);
             response
@@ -273,13 +265,4 @@ async fn finalize_response(
         )))
         .into_response(),
     }
-}
-
-fn single_csrf_header(headers: &HeaderMap) -> Option<String> {
-    let mut values = headers.get_all(CSRF_HEADER).iter();
-    let first = values.next()?;
-    if values.next().is_some() {
-        return None;
-    }
-    first.to_str().ok().map(str::to_owned)
 }
