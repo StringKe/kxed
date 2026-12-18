@@ -14,9 +14,12 @@ use std::sync::{Arc, Mutex};
 const CLOSE: &str = "$resource.action.close";
 const SELECTED: &str = "field:$table.tickets.selected";
 
+/// 每次授权调用的 `(动作名, 行 id)`，批量栏逐行授权时 id 为对应行。
+type AuthorizationLog = Arc<Mutex<Vec<(String, Option<u64>)>>>;
+
 #[derive(Clone, Default)]
 struct Tickets {
-    authorized: Arc<Mutex<Vec<(String, Option<u64>)>>>,
+    authorized: AuthorizationLog,
     ran: Arc<Mutex<Vec<String>>>,
 }
 
