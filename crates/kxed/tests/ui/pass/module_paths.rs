@@ -103,7 +103,7 @@ mod paths {
 
     mod rest {
         use kxed::bytes::{Bytes, BytesMut};
-        use kxed::http::HttpListenerService;
+        use kxed::http::{HttpListenerBindPolicy, HttpListenerService};
         use kxed::limits::{
             DEFAULT_TASK_QUEUE, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES, MAX_CRON_NAME_BYTES,
             MAX_RESIDENT_ID_BYTES, MAX_TASK_INPUT_BYTES, MAX_TOPIC_MEMBERS,
@@ -112,7 +112,7 @@ mod paths {
         use kxed::plugin::{
             AppState, BackgroundBatchGuard, BackgroundDrain, BatchLoop, BatchLoopControl,
             BatchLoopCtx, BatchLoopOptions, BatchLoopSchedule, ExtraHttpListeners,
-            IntoBatchLoopControl, Plugin,
+            HttpListenerBindPolicy as PluginHttpListenerBindPolicy, IntoBatchLoopControl, Plugin,
         };
         use kxed::{audit, auth, plugins, tokio};
     }

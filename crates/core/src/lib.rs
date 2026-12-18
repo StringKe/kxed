@@ -120,9 +120,9 @@ pub use transport::{
 pub use transport::{
     catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ChannelParams,
     CloseReason, ConnectionControl, ConnectionId, ConnectionSink, ExtraHttpListeners,
-    HttpDrainSignal, HttpListenerService, ManagementRoutes, ReadPumpExit, RegisteredHttpListener,
-    SharedConnectionControl, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes,
-    RESERVED_HTTP_PATHS,
+    HttpDrainSignal, HttpListenerBindPolicy, HttpListenerService, ManagementRoutes, ReadPumpExit,
+    RegisteredHttpListener, SharedConnectionControl, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute,
+    WsRoutes, RESERVED_HTTP_PATHS,
 };
 /// utoipa 的 derive 展开写死 `utoipa::` 路径，prelude 引入它，`derive(ToSchema)` 在只 `use kxed::prelude::*` 时也能解析。
 pub use utoipa;

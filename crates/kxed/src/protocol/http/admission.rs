@@ -31,10 +31,20 @@ pub(crate) fn track_http_requests(
     grpc: GrpcDrain,
     listener: HttpListener,
 ) -> AxumRouter {
+    track_http_requests_with_body_limit(router, runtime, grpc, listener, None)
+}
+
+/// 独立 HTTP 监听可按监听单独覆写单请求体上限（`max_body_override`），未指定时沿用 `server.http.max_body_bytes`。
+pub(crate) fn track_http_requests_with_body_limit(
+    router: AxumRouter,
+    runtime: Arc<Runtime>,
+    grpc: GrpcDrain,
+    listener: HttpListener,
+    max_body_override: Option<usize>,
+) -> AxumRouter {
     // 准入层按请求类型逐个截断字节数，extractor 层的上限取两类请求的较大者，gRPC 消息才不被它先挡住。
-    let max_body = runtime
-        .limits
-        .http_max_body_bytes
+    let max_body = max_body_override
+        .unwrap_or(runtime.limits.http_max_body_bytes)
         .max(runtime.limits.grpc.max_message_bytes);
     let sources = Sources::new(&runtime.plugin_state);
     router
@@ -45,6 +55,7 @@ pub(crate) fn track_http_requests(
             grpc,
             isolate_operations: matches!(listener, HttpListener::Business),
             operations_listener: matches!(listener, HttpListener::Operations),
+            max_body_override,
             body_limit: DefaultBodyLimit::max(max_body),
         })))
 }
@@ -80,6 +91,8 @@ struct Admission {
     isolate_operations: bool,
     /// management 监听上的每个路径都是运维请求：不占业务 permit，drain 期间仍可回答。
     operations_listener: bool,
+    /// 独立 HTTP 监听单独指定的单请求体上限，未设置时沿用 `runtime.limits.http_max_body_bytes`。
+    max_body_override: Option<usize>,
     /// 单独一层 `DefaultBodyLimit` 每个请求要多装箱一次 route future；空请求体用不到这个上限，只给带 body 的请求写入。
     body_limit: DefaultBodyLimit,
 }
@@ -147,7 +160,7 @@ where
             labels.route(),
             request.headers(),
         );
-        let bounds = request_bounds(runtime, &request);
+        let bounds = request_bounds(runtime, &request, shared.max_body_override);
         let guard = HttpRequestGuard::new(
             runtime.clone(),
             admission,
@@ -269,12 +282,16 @@ fn bound_request_body(
 
 /// gRPC 请求的请求体上限取 `server.http.grpc.max_message_bytes`；流式开启且连接为 HTTP/2 时不限总时长与累计字节，只留空闲期限，并按帧头逐条检查消息长度。
 /// HTTP/1.1 请求不享有流式豁免，防止伪造 Content-Type 绕过全进程预算与超时。
-fn request_bounds(runtime: &Runtime, request: &Request) -> RequestBounds {
+fn request_bounds(
+    runtime: &Runtime,
+    request: &Request,
+    max_body_override: Option<usize>,
+) -> RequestBounds {
     let limits = &runtime.limits;
     let mut timeouts = limits.http_timeouts;
     if !crate::server::is_grpc(request.headers()) {
         return RequestBounds {
-            max_body: limits.http_max_body_bytes,
+            max_body: max_body_override.unwrap_or(limits.http_max_body_bytes),
             timeouts,
             message_limit: None,
         };

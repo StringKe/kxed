@@ -22,6 +22,7 @@ pub struct JsonRpcRouter {
     path: String,
     max_batch_size: usize,
     max_body_bytes: usize,
+    explicit_max_body_bytes: bool,
     batch_enabled: bool,
     notifications_enabled: bool,
     require_object_params: bool,
@@ -49,6 +50,7 @@ impl JsonRpcRouter {
             path: DEFAULT_PATH.to_owned(),
             max_batch_size: DEFAULT_MAX_BATCH_SIZE,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            explicit_max_body_bytes: false,
             batch_enabled: true,
             notifications_enabled: true,
             require_object_params: false,
@@ -84,10 +86,16 @@ impl JsonRpcRouter {
     }
 
     /// 设置单次 HTTP 请求体字节上限，默认 1 MiB；必须大于 0。
+    /// 经 [`Self::into_listener_service`] 挂到独立 HTTP 监听时，同步覆写该独立监听的请求体上限（不影响主端口）。
     #[must_use]
     pub fn with_max_body_bytes(mut self, max_body_bytes: usize) -> Self {
         self.max_body_bytes = max_body_bytes;
+        self.explicit_max_body_bytes = true;
         self
+    }
+
+    pub(crate) fn explicit_max_body_bytes(&self) -> Option<usize> {
+        self.explicit_max_body_bytes.then_some(self.max_body_bytes)
     }
 
     /// 开关批量数组请求支持（默认 `true`）；设为 `false` 时数组请求直接返回 `-32600 Invalid Request`。
@@ -280,8 +288,15 @@ impl JsonRpcRouter {
         self.build_axum_router(None)
     }
 
-    /// 构造独立 HTTP 监听服务 `HttpListenerService`，可直接链式追加 `with_bind_addr` 与 `with_loopback_only`。
+    /// 构造独立 HTTP 监听服务 `HttpListenerService`，可直接链式追加 `with_bind_addr`、`with_loopback_only`、`with_max_body_bytes` 与 `with_bind_policy`；
+    /// 若本构建器显式调用过 `with_max_body_bytes`，自动同步到返回的 `HttpListenerService`。
     pub fn into_listener_service(self) -> PluginResult<HttpListenerService> {
-        self.into_router().map(HttpListenerService::new)
+        let explicit_limit = self.explicit_max_body_bytes();
+        let router = self.into_router()?;
+        let service = HttpListenerService::new(router);
+        Ok(match explicit_limit {
+            Some(limit) => service.with_max_body_bytes(limit),
+            None => service,
+        })
     }
 }

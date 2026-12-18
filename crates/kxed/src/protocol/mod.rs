@@ -35,7 +35,7 @@ pub(crate) use accept::{render_listener_error_metrics, PEER_UNRESPONSIVE_TIMEOUT
 pub(crate) use connection::render_protocol_metrics;
 #[cfg(test)]
 pub(crate) use connection::{new_connection, new_ws_connection};
-pub(crate) use http::track_http_requests;
+pub(crate) use http::{track_http_requests, track_http_requests_with_body_limit};
 pub(crate) use linger::render_linger_metrics;
 #[cfg(test)]
 pub(crate) use linger::{cancelled_lingers, LINGER_TIME};

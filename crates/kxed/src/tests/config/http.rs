@@ -253,3 +253,64 @@ fn http_io_deadlines_outside_their_range_fail_closed() {
         assert!(!error.to_string().contains(value), "{error}");
     }
 }
+
+#[test]
+fn http_listener_max_body_bytes_layers_and_bounds() {
+    let repo = ConfigLoader::testing()
+        .with_override("server.http.max_body_bytes", 524_288_usize)
+        .unwrap()
+        .with_override("server.http.listeners.rtp_admin.bind", "127.0.0.1:18081")
+        .unwrap()
+        .with_override(
+            "server.http.listeners.rtp_admin.max_body_bytes",
+            2_097_152_usize,
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    let parts = RuntimeConfig::from_repository(repo).unwrap().into_parts();
+    assert_eq!(parts.server.limits.http_max_body_bytes, 524_288);
+    let listener = parts
+        .server
+        .http_listeners
+        .get("rtp_admin")
+        .expect("rtp_admin config");
+    assert_eq!(listener.bind, Some("127.0.0.1:18081".parse().unwrap()));
+    assert_eq!(listener.max_body_bytes, Some(2_097_152));
+
+    // 超范围与低于预算的配置均 fail-closed 且不回显值。
+    for value in [0, MAX_HTTP_BODY_LIMIT + 1] {
+        let bad = ConfigLoader::testing()
+            .with_override("server.http.listeners.rtp_admin.max_body_bytes", value)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = RuntimeConfig::from_repository(bad)
+            .err()
+            .expect("out-of-range listener max_body_bytes must fail")
+            .to_string();
+        assert!(error.contains("rtp_admin.max_body_bytes"), "{error}");
+        assert!(
+            !error.contains(&(MAX_HTTP_BODY_LIMIT + 1).to_string()),
+            "{error}"
+        );
+    }
+
+    let below_budget = ConfigLoader::testing()
+        .with_override("server.http.max_body_bytes", 524_288_usize)
+        .unwrap()
+        .with_override("server.http.max_in_flight_body_bytes", 1_048_576_usize)
+        .unwrap()
+        .with_override(
+            "server.http.listeners.rtp_admin.max_body_bytes",
+            2_097_152_usize,
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = RuntimeConfig::from_repository(below_budget)
+        .err()
+        .expect("in-flight budget below listener max_body_bytes must fail")
+        .to_string();
+    assert!(error.contains("max_in_flight_body_bytes"), "{error}");
+}

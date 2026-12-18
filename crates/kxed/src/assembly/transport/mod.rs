@@ -18,7 +18,9 @@ use crate::plugin::{PluginError, PluginId};
 use crate::protocol::http::grpc_stream::GrpcDrain;
 use crate::protocol::MAX_TCP_PAYLOAD;
 use crate::protocol::{Router, TcpService, UdpService};
-use crate::server::{HttpServeConfig, ListenerBinds, Runtime, RuntimeConfigParts, WsRoute};
+use crate::server::{
+    HttpListenerConfig, HttpServeConfig, ListenerBinds, Runtime, RuntimeConfigParts, WsRoute,
+};
 use crate::App;
 use bind::PendingTransport;
 pub(crate) use context::security_registered;
@@ -55,7 +57,7 @@ pub(crate) struct TransportPlugin {
     pub(super) tcp: Listeners<TcpService>,
     pub(super) udp: Listeners<UdpService>,
     http_addr: Option<SocketAddr>,
-    pub(super) http_listener_binds: BTreeMap<String, SocketAddr>,
+    pub(super) http_listener_binds: BTreeMap<String, HttpListenerConfig>,
     ws_addr: Option<SocketAddr>,
     tcp_binds: Option<ListenerBinds>,
     udp_binds: Option<ListenerBinds>,
@@ -214,8 +216,9 @@ impl Plugin for TransportPlugin {
             .extend(routes.into_iter().map(WsRoute::from));
         crate::protocol::http::grpc_stream::register_metrics();
         let extra_http = ctx.app_state().get::<kxed_core::ExtraHttpListeners>();
+        let role = ctx.process_role();
         let (addresses, pending, host_dispatch, asset_manifest) = self
-            .prepare_servers(runtime.clone(), &repository, extra_http.as_deref())
+            .prepare_servers(runtime.clone(), &repository, extra_http.as_deref(), role)
             .await?;
         if !asset_manifest.is_empty()
             && ctx

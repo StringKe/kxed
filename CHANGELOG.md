@@ -6,6 +6,9 @@
 
 ### 新增
 
+- **独立 HTTP 监听支持单独请求体上限与无公网/仅 Worker 回环绑定策略（`kxed-core`、`kxed-plugins`、`kxed`）**。
+  - `HttpListenerService` 新增 `with_max_body_bytes` / `max_body_bytes`，配置层新增 `server.http.listeners.<name>.max_body_bytes`（代码优先，未指定时沿用 `server.http.max_body_bytes`），允许独立监听与主端口分别设定单请求体字节上限（如主口保持 512 KiB、内部回环 `/rpc` 允许 2 MiB 且超 1 字节返回 413）；`JsonRpcRouter::into_listener_service` 与 `JsonRpcPlugin` 显式调用 `with_max_body_bytes` 时自动同步到独立监听的准入上限。
+  - 新增 `HttpListenerBindPolicy`（`PublicEnabled` / `AllowWhenPublicDisabled` / `WorkerOnly`）及 `HttpListenerService` / `JsonRpcPlugin` 的 `with_bind_policy`、`with_allow_when_public_disabled` 与 `with_worker_only`：支持在 `server.public.enabled = false` 或仅 `server.role = worker` 角色下不开公网主口地绑定内部回环监听，强制校验 `loopback_only` 与回环地址并纳入 `TransportPlugin` 端口冲突预检与顺序停机排空；未显式开启的独立监听在 `public_enabled = false` 时仍跳过。
 - **独立 HTTP 监听的严格 JSON-RPC Router 与统一协作批次循环（`kxed-core`、`kxed-plugins`、`kxed`）**。
   - 新增框架级独立 HTTP 监听原语 `HttpListenerService`（支持 `with_bind_addr` 与 `with_loopback_only` 强制回环约束）、`ExtraHttpListeners`、`App::http_listener`、`PluginRun::register_http_listener`、`Running::http_listener_addr` 及 `server.http.listeners.<name>.bind` 配置键，独立端口不挂主路由且隔离 `/healthz`/`/readyz`/`/metrics`，由 `TransportPlugin` 统一绑定、冲突预检、就绪探针联动与顺序优雅关闭。
   - `kxed::plugins::rpc::jsonrpc` 新增 `JsonRpcRouter`（默认关闭全局 Procedure 回退，提供 `into_router` / `into_listener_service` 供独立监听挂载，并与主端口 `JsonRpcPlugin` 共存）及 `JsonRpcPlugin::{from_router, with_procedure_fallback, with_dedicated_listener, with_loopback_listener, with_loopback_only}`，完整复用先鉴权后解析、严格单请求解码与自定义协议错误格式。

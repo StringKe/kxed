@@ -1,3 +1,4 @@
+use super::http_listeners::validate_service_constraints;
 use super::MAX_TCP_FRAME_LEN;
 use crate::app::Listeners;
 use crate::plugin::{PluginError, PluginResult};
@@ -40,6 +41,9 @@ pub(super) fn check_routes_and_listeners(
             .map_err(PluginError::config)?;
     }
     http_listeners.check("http_listener")?;
+    for listener in &http_listeners.entries {
+        validate_service_constraints(&listener.name, &listener.service, None)?;
+    }
     tcp.check("tcp")?;
     udp.check("udp")?;
     // 每连接的读缓冲与 codec scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；

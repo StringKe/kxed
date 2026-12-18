@@ -239,8 +239,9 @@
 | `fabric.placement.quorum` | 未组网时取 `1`，配置了 `seeds` 或开启 `discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`）时取 `expected_nodes / 2 + 1` | 必须是 `expected_nodes` 的严格多数派 |
 | `fabric.gossip.bind` | 与 `fabric.cluster.bind` 同 IP，端口号加 1 | 当 cluster 端口为 `65535` 时必须手动指定 |
 | `server.connections.max_per_source` | min(`256`, `server.connections.max`) | 不得超过 `server.connections.max` |
-| `server.http.max_in_flight_body_bytes` | max(`64MiB`, `server.http.max_body_bytes`, `server.http.grpc.max_message_bytes`) | 不得小于 `max_body_bytes` 与 `grpc.max_message_bytes` |
-| `server.http.listeners.<name>.bind` | 无（须在代码 `HttpListenerService::with_bind_addr` 或本键显式指定） | 名称限 `[a-z0-9_]`（1..=64 字符），必须有同名 `App::http_listener` 或插件 `register_http_listener` 注册；启用 `with_loopback_only(true)` 时须为回环地址 |
+| `server.http.max_in_flight_body_bytes` | max(`64MiB`, `server.http.max_body_bytes`, 各 `server.http.listeners.<name>.max_body_bytes`, `server.http.grpc.max_message_bytes`) | 不得小于 `max_body_bytes`、各具名监听 `max_body_bytes` 与 `grpc.max_message_bytes` |
+| `server.http.listeners.<name>.bind` | 无（须在代码 `HttpListenerService::with_bind_addr` 或本键显式指定） | 名称限 `[a-z0-9_]`（1..=64 字符），开启公网时必须有同名 `App::http_listener` 或插件 `register_http_listener` 注册；启用 `with_loopback_only(true)`、`with_allow_when_public_disabled(true)` 或 `with_worker_only()` 时须为回环地址 |
+| `server.http.listeners.<name>.max_body_bytes` | 沿用 `server.http.max_body_bytes` | 范围 `1..=1073741824`，且不得大于 `server.http.max_in_flight_body_bytes`；代码 `HttpListenerService::with_max_body_bytes` 优先 |
 | `server.tcp.listeners.<name>.bind` | 沿用 `server.tcp.bind` | 代码里必须有同名 `App::tcp` 注册（UDP 同理） |
 
 其他跨配置段的联动要求：
@@ -415,7 +416,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 `1..=65536`；单实例并发处理的 HTTP 请求上限（handler 等数据库或任务入队期间一直占用名额） |
 | `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 `1..=1073741824`；HTTP 请求体上限，超限回 413；与 `security.max_body_bytes` 取较小值，且不得小于 Livecell 上传上限 |
-| `server.http.max_in_flight_body_bytes` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES` | 未设置时取 max(`67108864`（64MiB）, `max_body_bytes`, `grpc.max_message_bytes`)，范围 `1..=68719476736`（64GiB）；全进程在途请求体内存总预算，耗尽回 503 `http_request_body_budget_exhausted` |
+| `server.http.max_in_flight_body_bytes` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES` | 未设置时取 max(`67108864`（64MiB）, `max_body_bytes`, 各 `listeners.<name>.max_body_bytes`, `grpc.max_message_bytes`)，范围 `1..=68719476736`（64GiB）；全进程在途请求体内存总预算，耗尽回 503 `http_request_body_budget_exhausted` |
 | `server.http.body_idle_timeout` | `KXED__SERVER__HTTP__BODY_IDLE_TIMEOUT` | `30s`，范围 `> 0` 且 `<= 1h`，不得大于 `body_timeout` |
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围 `> 0` 且 `<= 1h`；读取完整请求体的总时限 |
 | `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围 `> 0` 且 `<= 1h`；向客户端写响应的空闲超时 |
@@ -424,6 +425,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.http.slow_request_threshold` | `KXED__SERVER__HTTP__SLOW_REQUEST_THRESHOLD` | `0s`（关闭），范围 `1ms..=60s`；耗时超过此阈值的业务请求打印 WARN 慢请求日志（同一路由每 10 秒最多打一条） |
 | `server.http.allow_without_security` | `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY` | `false`；设为 `true` 允许绑定非回环地址时不注册 `SecurityPlugin`（启动仍会打印 warn，详见 [SECURITY.md](../../SECURITY.md)） |
 | `server.http.listeners.<name>.bind` | `KXED__SERVER__HTTP__LISTENERS__<NAME>__BIND` | 无默认回退；名称限 `[a-z0-9_]`（1..=64 字符），供 `App::http_listener` 或插件 `register_http_listener` 绑定独立 HTTP 端口，代码 `HttpListenerService::with_bind_addr` 优先 |
+| `server.http.listeners.<name>.max_body_bytes` | `KXED__SERVER__HTTP__LISTENERS__<NAME>__MAX_BODY_BYTES` | 默认沿用 `server.http.max_body_bytes`，范围 `1..=1073741824`；单独覆盖该独立 HTTP 监听的单次请求体字节上限，不影响主端口，代码 `HttpListenerService::with_max_body_bytes` 优先 |
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空（默认与 HTTP 共用端口升级连接） |
 | `server.websocket.read_idle_timeout` | `KXED__SERVER__WEBSOCKET__READ_IDLE_TIMEOUT` | `60s`，范围 `1s..=24h`；超时无入站帧关闭连接，服务端每 `min(15s, read_idle_timeout / 4)` 自动发 Ping 保活 |
 | `server.addr_file` | `KXED__SERVER__ADDR_FILE` | `null`；配置路径后，就绪时将各监听器实际绑定的端口与 PID 以 JSON 原子写入该文件（适合绑 `:0` 随机端口时由 `AddrFile::read` 读回） |

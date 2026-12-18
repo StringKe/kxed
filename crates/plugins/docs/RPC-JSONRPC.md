@@ -73,7 +73,7 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | `with_path(path)` | `/jsonrpc` | 以 `/` 开头，末尾不能有 `/` |
 | `with_max_batch_size(n)` | 32 | 批量请求的最大条目数，须大于 0 |
-| `with_max_body_bytes(n)` | 1 MiB | 整个 HTTP 请求的字节上限，须大于 0 |
+| `with_max_body_bytes(n)` | 1 MiB | 整个 HTTP 请求的字节上限，须大于 0；显式设置并挂到独立 HTTP 监听时同步覆写该独立监听的准入上限，不影响主端口 |
 | `with_method_alias(alias, proc)` | 无 | `addNumbers` 直接匹配 `math.add` |
 | `with_prefix_mapping(ext, proc)` | 无 | 将 `v1.` 替换为 `math.` |
 | `with_batch_enabled(bool)` | `true` | 设为 `false` 时数组批量请求返回 `-32600` |
@@ -86,10 +86,13 @@ async fn main() -> kxed::Result<()> {
 | `with_dispatcher(disp)` / `with_method_handler(name, f)` | 无 | 非 Procedure 自定义分发；`JsonRpcPlugin` 默认回退 Procedure 注册表，`JsonRpcRouter` 默认关闭回退 |
 | `with_procedure_fallback(bool)` | 插件 `true` / 独立 Router `false` | 控制自定义分发未命中时是否回退到全局 Procedure 注册表 |
 | `with_dedicated_listener(name, bind)` / `with_loopback_listener(name, bind)` | 主路由 | `JsonRpcPlugin` 改挂独立具名 HTTP 监听（不挂主路由，也不暴露探针端口）；`with_loopback_listener` 强制回环校验 |
+| `with_bind_policy(policy)` / `with_allow_when_public_disabled(bool)` / `with_worker_only()` | `PublicEnabled` | 控制独立监听在 `public_enabled = false` 与 `server.role = worker` 下是否绑定；`AllowWhenPublicDisabled` 与 `WorkerOnly` 须配合回环地址并在停机时照常排空 |
 
 ### 独立监听的严格 JSON-RPC Router
 
 需要将内部或管理写接口与业务主端口、探针端口完全隔离时，可直接用 `JsonRpcRouter` 构建独立 `HttpListenerService` 并挂到 `App::http_listener`（或在插件 `start` 调用 `ctx.register_http_listener`），复用同一套先鉴权后解析、严格单请求解码、协议错误格式化器与 `TransportPlugin` 生命周期（就绪探针联动、端口冲突检查与优雅关闭顺序），同时可与主端口的 `JsonRpcPlugin` 共存且方法面互不干扰：
+
+需要单独放宽或收紧独立监听的请求体上限（例如主端口保持 `server.http.max_body_bytes = 524288`，内部回环 `/rpc` 允许 2 MiB）时，在 `JsonRpcRouter` / `JsonRpcPlugin` 上调用 `with_max_body_bytes(n)`（或在 `HttpListenerService` 上调用 `with_max_body_bytes(n)` / 配置 `server.http.listeners.<name>.max_body_bytes`）即可，不指定时沿用全局 `server.http.max_body_bytes`。需在 `server.role = worker` 或 `server.public.enabled = false`（关闭公网主口）时仅绑定内部回环监听，可链式调用 `with_worker_only()` 或 `with_allow_when_public_disabled(true)`（配合 `with_loopback_only(true)`），停机时仍由 `TransportPlugin` 按序排空：
 
 <!-- 不编译：应用侧独立回环 JSON-RPC 监听接入示例 -->
 ```rust,ignore
@@ -99,13 +102,14 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 let rtp_listener = JsonRpcRouter::new()
     .with_path("/internal/rtp")
+    .with_max_body_bytes(2 * 1024 * 1024)
     .with_strict_single(JsonRpcStrictSingleOptions::new().with_auth_before_parse(true))
     .with_require_object_params(true)
     .with_authenticator(auth)
     .with_method_handler("rtp.set", handle_rtp_set)
     .into_listener_service()?
     .with_bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, 18081)))
-    .with_loopback_only(true);
+    .with_worker_only();
 
 App::new()
     .http_listener("rtp_admin", rtp_listener)

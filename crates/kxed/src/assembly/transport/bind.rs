@@ -1,13 +1,13 @@
 use super::conflicts::ListenerPlan;
 use super::http_listeners::{bind_http_listeners, plan_http_listeners};
-use super::sockets::{BoundSockets, BoundTcp, BoundUdp};
+use super::sockets::{bind_failed, listener_setting, BoundSockets, BoundTcp, BoundUdp};
 use super::{TransportPlugin, TransportState};
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::bind as http_bind;
 use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
 use crate::protocol::{HostDispatch, Router};
-use crate::server::{HttpServeConfig, ListenerBinds, Runtime};
+use crate::server::{HttpServeConfig, Runtime};
 use axum::Router as AxumRouter;
 use kxed_core::ConfigRepository;
 use std::net::SocketAddr;
@@ -36,6 +36,7 @@ impl TransportPlugin {
         runtime: Arc<Runtime>,
         repository: &ConfigRepository,
         extra_http: Option<&kxed_core::ExtraHttpListeners>,
+        role: kxed_core::ProcessRole,
     ) -> PluginResult<(
         TransportState,
         PendingTransport,
@@ -82,6 +83,8 @@ impl TransportPlugin {
             extra_http,
             &self.http_listener_binds,
             self.public_enabled,
+            role,
+            runtime.limits.http_max_in_flight_body_bytes,
         )?;
         let planned_http_addrs: Vec<(String, SocketAddr)> = planned_http
             .iter()
@@ -91,9 +94,9 @@ impl TransportPlugin {
         let worker_mgmt_only = !self.public_enabled
             && (self.management_addr.is_some() || inherited.management.is_some())
             && inherited.http.is_none();
-        if !worker_mgmt_only && inherited.http.is_none() && inherited.management.is_none() {
+        if inherited.http.is_none() && inherited.management.is_none() {
             self.listener_plan(
-                http_addr,
+                (!worker_mgmt_only).then_some(http_addr),
                 ws_addr.filter(|_| separate_ws),
                 http_redirect_addr,
                 planned_http_addrs,
@@ -199,7 +202,7 @@ impl TransportPlugin {
 
     fn listener_plan(
         &self,
-        http: SocketAddr,
+        http: Option<SocketAddr>,
         websocket: Option<SocketAddr>,
         http_redirect: Option<SocketAddr>,
         http_listeners: Vec<(String, SocketAddr)>,
@@ -307,43 +310,4 @@ pub(super) fn check_serve_files(
     )
     .map_err(PluginError::config)?;
     Ok(())
-}
-
-/// 绑定失败时指出地址来自哪一处：服务上的显式地址、具名配置或协议默认地址。
-pub(super) fn listener_setting(
-    protocol: &str,
-    name: &str,
-    explicit: bool,
-    binds: &ListenerBinds,
-) -> String {
-    if explicit {
-        format!("App::{protocol}(\"{name}\") explicit bind")
-    } else if binds.named.contains_key(name) {
-        format!("server.{protocol}.listeners.{name}.bind")
-    } else {
-        format!("server.{protocol}.bind for App::{protocol}(\"{name}\")")
-    }
-}
-
-/// 多个 listener 一起绑定，只有 os error 的消息分不出是哪个端口冲突；对常见绑定失败补充具体改法。
-pub(super) fn bind_failed(
-    setting: String,
-    addr: SocketAddr,
-) -> impl FnOnce(std::io::Error) -> String {
-    move |error| {
-        let hint = match error.kind() {
-            std::io::ErrorKind::AddrInUse => format!(
-                "; stop the process using port {}, or change {setting} to another port (use port 0 in tests)",
-                addr.port()
-            ),
-            std::io::ErrorKind::PermissionDenied if addr.port() < 1024 => {
-                "; ports below 1024 require elevated privileges (bind a port >= 1024 or grant CAP_NET_BIND_SERVICE)".to_owned()
-            }
-            std::io::ErrorKind::AddrNotAvailable => {
-                "; that IP is not assigned on this host (use 127.0.0.1 for local dev or 0.0.0.0 for all interfaces)".to_owned()
-            }
-            _ => String::new(),
-        };
-        format!("{setting} {addr} cannot be bound: {error}{hint}")
-    }
 }

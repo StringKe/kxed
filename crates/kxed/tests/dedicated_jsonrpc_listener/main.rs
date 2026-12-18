@@ -2,7 +2,9 @@
 
 //! 覆盖独立监听的严格 JSON-RPC Router：三面端口隔离、严格单请求解码与鉴权前置、回环限定与顺序优雅停机。
 
+mod body_limits;
 mod support;
+mod worker_binding;
 
 use kxed::http::HttpListenerService;
 use kxed::plugins::rpc::jsonrpc::{JsonRpcPlugin, JsonRpcRouter, JsonRpcStrictSingleOptions};

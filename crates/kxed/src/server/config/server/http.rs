@@ -8,10 +8,18 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
+pub(super) struct HttpNamedListenerSection {
+    #[serde(default)]
+    pub(super) bind: Option<String>,
+    #[serde(default)]
+    pub(super) max_body_bytes: Option<usize>,
+}
+
+#[derive(serde::Deserialize)]
 pub(super) struct HttpListenerSection {
     pub(super) bind: String,
     #[serde(default)]
-    pub(super) listeners: BTreeMap<String, super::listeners::NamedBindSection>,
+    pub(super) listeners: BTreeMap<String, HttpNamedListenerSection>,
     pub(super) max_in_flight: usize,
     pub(super) max_body_bytes: usize,
     max_in_flight_body_bytes: Option<usize>,
@@ -57,9 +65,12 @@ impl HttpListenerSection {
     pub(super) fn in_flight_body_bytes(
         &self,
         max_body_bytes: usize,
+        listener_max_body_bytes: usize,
         grpc_max_message_bytes: usize,
     ) -> Result<usize, ConfigError> {
-        let single = max_body_bytes.max(grpc_max_message_bytes);
+        let single = max_body_bytes
+            .max(listener_max_body_bytes)
+            .max(grpc_max_message_bytes);
         let Some(configured) = self.max_in_flight_body_bytes else {
             return Ok(DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES.max(single));
         };
@@ -71,7 +82,7 @@ impl HttpListenerSection {
         if budget < single {
             return Err(config_error(
                 ServerConfig::NAMESPACE,
-                "http.max_in_flight_body_bytes must not be below http.max_body_bytes or http.grpc.max_message_bytes",
+                "http.max_in_flight_body_bytes must not be below http.max_body_bytes, http.listeners.<name>.max_body_bytes, or http.grpc.max_message_bytes",
             ));
         }
         Ok(budget)

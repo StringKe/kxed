@@ -10,6 +10,7 @@ mod parse;
 mod plugin;
 mod protocol;
 mod router;
+mod state;
 mod strict;
 mod types;
 

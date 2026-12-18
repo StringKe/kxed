@@ -35,11 +35,17 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct HttpListenerConfig {
+    pub(crate) bind: Option<SocketAddr>,
+    pub(crate) max_body_bytes: Option<usize>,
+}
+
 #[derive(Clone)]
 pub(crate) struct ServerBindings {
     pub(crate) role: kxed_core::ProcessRole,
     pub(crate) http: SocketAddr,
-    pub(crate) http_listeners: BTreeMap<String, SocketAddr>,
+    pub(crate) http_listeners: BTreeMap<String, HttpListenerConfig>,
     pub(crate) websocket: Option<SocketAddr>,
     pub(crate) tcp: ListenerBinds,
     pub(crate) udp: ListenerBinds,
@@ -185,6 +191,36 @@ impl TryFrom<&ServerConfig> for ServerBindings {
             config.http.max_body_bytes,
             MAX_HTTP_BODY_LIMIT,
         )?;
+        let http_listeners = config
+            .http
+            .listeners
+            .iter()
+            .map(|(name, section)| {
+                let bind_path = format!("server.http.listeners.{name}.bind");
+                validate_listener_name(&bind_path, name)?;
+                let bind = optional_config_addr(&bind_path, section.bind.as_deref())?;
+                let max_body_bytes = match section.max_body_bytes {
+                    Some(limit) => Some(bounded_count(
+                        &format!("http.listeners.{name}.max_body_bytes"),
+                        limit,
+                        MAX_HTTP_BODY_LIMIT,
+                    )?),
+                    None => None,
+                };
+                Ok((
+                    name.clone(),
+                    HttpListenerConfig {
+                        bind,
+                        max_body_bytes,
+                    },
+                ))
+            })
+            .collect::<Result<BTreeMap<_, _>, ConfigError>>()?;
+        let listener_max_body_bytes = http_listeners
+            .values()
+            .filter_map(|cfg| cfg.max_body_bytes)
+            .max()
+            .unwrap_or(0);
         let grpc = config
             .http
             .grpc
@@ -193,9 +229,11 @@ impl TryFrom<&ServerConfig> for ServerBindings {
             http_max_in_flight,
             http_timeouts: config.http.timeouts()?,
             http_max_body_bytes,
-            http_max_in_flight_body_bytes: config
-                .http
-                .in_flight_body_bytes(http_max_body_bytes, grpc.max_message_bytes)?,
+            http_max_in_flight_body_bytes: config.http.in_flight_body_bytes(
+                http_max_body_bytes,
+                listener_max_body_bytes,
+                grpc.max_message_bytes,
+            )?,
             connections_max,
             connections_per_source: bounded_count(
                 "connections.max_per_source",
@@ -244,16 +282,6 @@ impl TryFrom<&ServerConfig> for ServerBindings {
             http_access_log: config.http.access_log.enabled,
             shutdown: config.shutdown.budget()?,
         };
-        let http_listeners = config
-            .http
-            .listeners
-            .iter()
-            .map(|(name, section)| {
-                let path = format!("server.http.listeners.{name}.bind");
-                validate_listener_name(&path, name)?;
-                Ok((name.clone(), config_addr(&path, &section.bind)?))
-            })
-            .collect::<Result<BTreeMap<_, _>, ConfigError>>()?;
         Ok(Self {
             role: config.role,
             http: config_addr("server.http.bind", &config.http.bind)?,

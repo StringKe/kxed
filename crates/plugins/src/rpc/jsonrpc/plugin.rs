@@ -2,6 +2,7 @@
 
 use super::flexible::{JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcDispatcher};
 use super::router::JsonRpcRouter;
+pub(crate) use super::state::JsonRpcState;
 use super::strict::{JsonRpcProtocolErrorFormatter, JsonRpcStrictSingleOptions};
 use super::types::JsonRpcError;
 use axum::http::Method;
@@ -9,11 +10,9 @@ use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
-use kxed_core::{ConfigRepository, HttpListenerService};
+use kxed_core::{ConfigRepository, HttpListenerBindPolicy, HttpListenerService};
 use kxed_runtime::procedure::ProcedureTransportEndpoint;
 use serde_json::Value;
-use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -23,6 +22,7 @@ struct DedicatedListener {
     name: String,
     bind: Option<SocketAddr>,
     loopback_only: bool,
+    bind_policy: HttpListenerBindPolicy,
 }
 
 /// `JsonRpcPlugin::new()` 默认挂主路由 `POST /jsonrpc`，将对外非流式 procedure 导出为标准 JSON-RPC 2.0 端点；
@@ -184,14 +184,16 @@ impl JsonRpcPlugin {
         name: impl Into<String>,
         bind: Option<SocketAddr>,
     ) -> Self {
-        let loopback_only = self
+        let (loopback_only, bind_policy) = self
             .dedicated
             .as_ref()
-            .is_some_and(|listener| listener.loopback_only);
+            .map(|listener| (listener.loopback_only, listener.bind_policy))
+            .unwrap_or((false, HttpListenerBindPolicy::PublicEnabled));
         self.dedicated = Some(DedicatedListener {
             name: name.into(),
             bind,
             loopback_only,
+            bind_policy,
         });
         self
     }
@@ -199,10 +201,16 @@ impl JsonRpcPlugin {
     /// 改为挂载到仅限回环地址的独立具名 HTTP 监听，非回环地址会在启动前被拒绝。
     #[must_use]
     pub fn with_loopback_listener(mut self, name: impl Into<String>, bind: SocketAddr) -> Self {
+        let bind_policy = self
+            .dedicated
+            .as_ref()
+            .map(|listener| listener.bind_policy)
+            .unwrap_or(HttpListenerBindPolicy::PublicEnabled);
         self.dedicated = Some(DedicatedListener {
             name: name.into(),
             bind: Some(bind),
             loopback_only: true,
+            bind_policy,
         });
         self
     }
@@ -216,9 +224,47 @@ impl JsonRpcPlugin {
         self
     }
 
+    /// 为已配置的独立监听设置绑定策略（控制 `public_enabled = false` 与 `server.role = worker` 下是否绑定）。
+    #[must_use]
+    pub fn with_bind_policy(mut self, policy: HttpListenerBindPolicy) -> Self {
+        if let Some(listener) = self.dedicated.as_mut() {
+            listener.bind_policy = policy;
+        }
+        self
+    }
+
+    /// 开关已配置的独立监听在 `public_enabled = false` 时是否仍绑定（须配合 `loopback_only = true` 与回环地址）。
+    #[must_use]
+    pub fn with_allow_when_public_disabled(mut self, allow: bool) -> Self {
+        if let Some(listener) = self.dedicated.as_mut() {
+            if allow {
+                listener.bind_policy = HttpListenerBindPolicy::AllowWhenPublicDisabled;
+            } else if listener.bind_policy == HttpListenerBindPolicy::AllowWhenPublicDisabled {
+                listener.bind_policy = HttpListenerBindPolicy::PublicEnabled;
+            }
+        }
+        self
+    }
+
+    /// 将已配置的独立监听限定为仅在 `server.role = worker` 角色下绑定的内部回环监听（自动开启 `loopback_only`）。
+    #[must_use]
+    pub fn with_worker_only(mut self) -> Self {
+        if let Some(listener) = self.dedicated.as_mut() {
+            listener.loopback_only = true;
+            listener.bind_policy = HttpListenerBindPolicy::WorkerOnly;
+        }
+        self
+    }
+
     fn validate(&self) -> PluginResult {
         self.router.validate()?;
         if let Some(listener) = &self.dedicated {
+            if listener.bind_policy.requires_loopback() && !listener.loopback_only {
+                return Err(PluginError::config(format!(
+                    "jsonrpc dedicated listener `{}` allows binding without public connections or as worker_only, so it must set with_loopback_only(true)",
+                    listener.name
+                )));
+            }
             if listener.loopback_only
                 && listener
                     .bind
@@ -231,40 +277,6 @@ impl JsonRpcPlugin {
             }
         }
         Ok(())
-    }
-}
-
-/// 挂入 Axum Router 的只读运行时状态。
-pub(crate) struct JsonRpcState {
-    pub(crate) max_batch_size: usize,
-    pub(crate) max_body_bytes: usize,
-    pub(crate) batch_enabled: bool,
-    pub(crate) notifications_enabled: bool,
-    pub(crate) require_object_params: bool,
-    pub(crate) auth_before_parse: bool,
-    pub(crate) strict_single: Option<JsonRpcStrictSingleOptions>,
-    pub(crate) protocol_error_formatter: Option<Arc<dyn JsonRpcProtocolErrorFormatter>>,
-    pub(crate) procedure_fallback: bool,
-    pub(crate) error_formatter: Option<kxed_core::SharedErrorFormatter>,
-    pub(crate) aliases: BTreeMap<String, String>,
-    pub(crate) prefix_mappings: Vec<(String, String)>,
-    pub(crate) authenticator: Option<Arc<dyn JsonRpcAuthenticator>>,
-    pub(crate) dispatcher: Option<Arc<dyn JsonRpcDispatcher>>,
-    pub(crate) method_handlers: BTreeMap<String, super::flexible::SharedMethodHandler>,
-}
-
-impl JsonRpcState {
-    /// 依次按精确别名、最长前缀映射解析目标 procedure 名，未命中则保持原名。
-    pub(crate) fn resolve_method<'a>(&'a self, method: &'a str) -> Cow<'a, str> {
-        if let Some(target) = self.aliases.get(method) {
-            return Cow::Borrowed(target.as_str());
-        }
-        for (external, target) in &self.prefix_mappings {
-            if let Some(rest) = method.strip_prefix(external.as_str()) {
-                return Cow::Owned(format!("{target}{rest}"));
-            }
-        }
-        Cow::Borrowed(method)
     }
 }
 
@@ -296,10 +308,14 @@ impl Plugin for JsonRpcPlugin {
             .map(|f| (*f).clone());
         let mounted = self.router.build_axum_router(error_formatter)?;
         if let Some(listener) = self.dedicated.clone() {
-            let mut service =
-                HttpListenerService::new(mounted).with_loopback_only(listener.loopback_only);
+            let mut service = HttpListenerService::new(mounted)
+                .with_loopback_only(listener.loopback_only)
+                .with_bind_policy(listener.bind_policy);
             if let Some(bind) = listener.bind {
                 service = service.with_bind_addr(bind);
+            }
+            if let Some(max_body_bytes) = self.router.explicit_max_body_bytes() {
+                service = service.with_max_body_bytes(max_body_bytes);
             }
             return ctx.register_http_listener(listener.name, service);
         }

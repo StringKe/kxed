@@ -2,5 +2,6 @@
 pub use kxed_core::command::{RouteInfo, RouteKind, StatSections};
 pub use kxed_core::plugin::*;
 pub use kxed_core::{
-    ExtraHttpListeners, HttpListenerService, ManagementRoutes, RegisteredHttpListener,
+    ExtraHttpListeners, HttpListenerBindPolicy, HttpListenerService, ManagementRoutes,
+    RegisteredHttpListener,
 };

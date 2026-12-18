@@ -5,7 +5,7 @@ use super::roster::ResidentRoster;
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
 use crate::protocol::http::MetricsRenderer;
 use crate::protocol::{Router, TcpService, UdpService, Ws};
-use crate::server::ListenerBinds;
+use crate::server::{HttpListenerConfig, ListenerBinds};
 use crate::AppErr;
 use kxed_core::ConfigLoader;
 use std::collections::BTreeMap;
@@ -40,7 +40,7 @@ pub struct App {
     pub(crate) tcp: Listeners<TcpService>,
     pub(crate) udp: Listeners<UdpService>,
     pub(crate) http_addr: Option<SocketAddr>,
-    pub(crate) http_listener_binds: BTreeMap<String, SocketAddr>,
+    pub(crate) http_listener_binds: BTreeMap<String, HttpListenerConfig>,
     pub(crate) ws_addr: Option<SocketAddr>,
     pub(crate) tcp_binds: Option<ListenerBinds>,
     pub(crate) udp_binds: Option<ListenerBinds>,

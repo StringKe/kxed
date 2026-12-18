@@ -35,7 +35,7 @@ pub mod seo {
     pub use kxed_web_site::seo::*;
 }
 
-pub(crate) use admission::track_http_requests;
+pub(crate) use admission::{track_http_requests, track_http_requests_with_body_limit};
 pub(crate) use body_budget::BodyBudget;
 pub use embedded::{EmbeddedAsset, EmbeddedAssets};
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
