@@ -16,4 +16,18 @@ fn main() {
         .unwrap();
     let report = App::new().config(loader).check_config();
     assert!(report.is_ok(), "{report}");
+
+    for backend in ["sql", "database"] {
+        let loader = ConfigLoader::testing()
+            .with_override("tasks.storage.backend", backend)
+            .unwrap();
+        let report = App::new().config(loader).check_config();
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|error| error.contains("requires the task-sql feature")),
+            "{backend}: {report}"
+        );
+    }
 }
