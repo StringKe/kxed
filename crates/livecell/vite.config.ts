@@ -1,5 +1,4 @@
 import { defineConfig } from 'vite-plus'
-import { internProperties } from './browser-build/intern.mjs'
 
 const BUNDLES = [
   ['browser/index.ts', 'runtime.js'],
@@ -38,7 +37,6 @@ export default defineConfig({
     sourcemap: true,
     // minify 是硬要求：code-shape 对 assets/*.js 同样限 350 行。
     minify: true,
-    plugins: [internProperties()],
     clean: false,
     hash: false,
     outDir: 'assets',

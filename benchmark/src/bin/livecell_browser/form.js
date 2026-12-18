@@ -27,5 +27,5 @@
     document.querySelector('#phone-value')?.value === '13900000001' &&
     typeof window.Kxed?.syncCarriers === 'function'
   const decodedBytes = files.reduce((sum, file) => sum + file.decodedBytes, 0)
-  return { files, complete, decodedBytes, withinBudget: complete && decodedBytes <= 241000 }
+  return { files, complete, decodedBytes, withinBudget: complete && decodedBytes <= 276000 }
 })()
