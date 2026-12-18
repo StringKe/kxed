@@ -49,7 +49,7 @@ function writeControl(element: BindableElement, value: unknown): boolean {
     return true
   }
   if (typeof HTMLSelectElement !== 'undefined' && element instanceof HTMLSelectElement) {
-    if (shape !== 'array') {
+    if (shape !== 'array' && !element.multiple) {
       element.value = asText(value)
       return true
     }

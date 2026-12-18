@@ -103,6 +103,7 @@ kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-u
 | 旧的 `ota-state.json` 与吊销序号 | Rust 状态文件里已安装分包的清单从 snake_case 变成 camelCase，旧文件解析失败，不做兼容。三端旧状态里未经验签的吊销序号被忽略 | 删除状态文件后重新安装分包。首次验签通过后重新记录吊销序号 |
 | `kxed-plugins`：`RevocationList`、`NshRevocationList` | 删除 `signature` 字段，SQL 建表不再含 `signature` 列，已有数据库里的残留列被忽略。`revocations.json.sig` 由服务端签名密钥对响应体签名，未配置密钥时返回 404 | 删除对该字段的读写，客户端按[吊销表校验步骤](../../crates/plugins/docs/DELIVERY.md#客户端如何校验吊销表)验签 |
 | `kxed-livecell`：`MountedPage` | 新增公开字段 `viewer_scope` | 手写结构体字面量的代码补上该字段 |
+| 原生 `<select multiple>`（没有 `data-livecell-value`） | 提交全部选中值的数组，没有选中时是空数组。以前只提交第一个选中值的字符串 | 手写原生多选框并按单个字符串接收的页面，把接收类型改成数组，例如 `Vec<String>` |
 | `@kxed/capacitor`：`RevocationList` | 字段改为服务端的 snake_case，新增按 `revoked_packs` 吊销 | 自己构造或读取吊销表的代码改用 `revoked_keys`、`revoked_packages`、`revoked_packs` |
 
 ## 部署前如何判断能否继续

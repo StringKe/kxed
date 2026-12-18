@@ -31,7 +31,7 @@ function matchesScopeControl(snapshot: DirtyFieldSnapshot, expected: unknown): b
     matched.push(el)
   }
   if (matched.length === 0) return true
-  return sameValue(controlGroupValue(matched as BindableElement[], true), expected)
+  return sameValue(controlGroupValue(matched as BindableElement[]), expected)
 }
 
 // 在命令入队收集值时捕获对应草稿版本；显式携带旧值与控件当前值不一致时不绑定更高版本。

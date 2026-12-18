@@ -9,8 +9,7 @@ function selectedValues(select: HTMLSelectElement): string[] {
 }
 
 // controls 是同一绑定下已分好组的控件（radio/checkbox 组含全部成员），取值约定只在这里维护。
-// multipleAsArray：无 data-livecell-value 的 <select multiple> 是否按数组读；fieldValue 历史上读成首个选中值的字符串。
-export function controlGroupValue(controls: readonly BindableElement[], multipleAsArray = false): unknown {
+export function controlGroupValue(controls: readonly BindableElement[]): unknown {
   const first = controls[0]
   if (first.dataset.livecellValue === 'tags') {
     const tags = splitValues(first.value, first.dataset.livecellSeparator || ',')
@@ -23,7 +22,7 @@ export function controlGroupValue(controls: readonly BindableElement[], multiple
     if (first instanceof HTMLInputElement && first.type === 'hidden') return splitValues(first.value, first.dataset.livecellSeparator || ',')
     return controls.filter((control) => (control as HTMLInputElement).checked).map((control) => control.value)
   }
-  if (multipleAsArray && first instanceof HTMLSelectElement && first.multiple) return selectedValues(first)
+  if (first instanceof HTMLSelectElement && first.multiple) return selectedValues(first)
   if (first instanceof HTMLInputElement && first.type === 'radio') return controls.find((control) => (control as HTMLInputElement).checked)?.value
   if (first instanceof HTMLInputElement && first.type === 'checkbox') return first.checked
   return first.value

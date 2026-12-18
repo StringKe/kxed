@@ -655,6 +655,7 @@
   - `@kxed/capacitor` 与原生端（`clients/core`、Android、iOS）的 OTA 吊销表只在 `revocations.json` 对原始字节验签通过后使用。`app_id` 不符或序号回退都拒绝且不推进已记录的序号，验签通过过一次之后吊销表缺失才拒绝。`OtaUpdaterStateMachine` 的 `appId` 必填，别的应用的吊销表以 `revocation_app_mismatch` 拒绝。`DeliveryPlatformAsset` 和 `DeliveryPatchAsset` 的 `sizeBytes` 改名为 `size_bytes`。
   - 原生端 `installPack` 只接收 `packId`，由原生端下载 `pack.json`、验签、查吊销后按签名里的 `url`、`size` 和 `sha256` 下载整包。Rust `install_pack_zip` 改为接收 `pack.json` 原始字节和签名。`check_and_stage`、`stage_incremental`、`apply_revocations` 改为接收 `Option<SignedRevocations>`，`apply_revocations` 返回 `AppliedRevocations`。Rust `PackManifest` 按 camelCase 序列化，新增 `release_key_id`。
   - Livecell 的 `MountedPage` 新增公开字段 `viewer_scope`，手写结构体字面量的调用方要补字段。
+  - 没有 `data-livecell-value` 的原生 `<select multiple>` 现在提交全部选中值的数组，没有选中时是空数组。以前只提交第一个选中值的字符串。
   - 服务端 `RevocationList` 和 `NshRevocationList` 删除 `signature` 字段，SQL 建表不再含 `signature` 列，已有数据库里残留的列会被忽略。`revocations.json.sig` 一律由服务端签名密钥对响应体字节签名，未配置密钥时返回 404。
   - `@kxed/capacitor` 用 `revocations.json.sig` 验证吊销表后才使用。`fetchRevocations` 返回 `{ bytes, signature } | null`，签名不符以 `invalid_revocation_signature` 拒绝，见过吊销表后缺失以 `revocation_list_missing` 拒绝。`RevocationList` 改用服务端的 snake_case 字段，`assertPackNotRevoked` 增加按 `revoked_packs` 吊销。
 
@@ -1196,6 +1197,7 @@
 - **Vite 插件的后端进程更稳（`crates/plugins/assets/vite-plugin`）**。后端二进制无法执行时给出错误提示，不再让开发服务器崩溃。停止或重启与进行中的启动竞态时不遗留后端进程。项目位于名为 `target` 的目录下时，文件监听不再忽略所有改动。
 
 - **Livecell 浏览器 runtime 的重挂、重连与控件修复（`kxed-livecell`：`browser`）**。
+  - 原生 `<select multiple>` 的取值在字段存储、事件负载和脏值比较里统一为全部选中值的数组，服务端回推数组时多项都会选中，取值约定只在 `dom/field-value.ts` 维护一份。
   - 有命令经 HTTP 在途时，SSE 重连遇到 revision 冲突只停推送，POST 结算后按当时的 revision 重开推送。WebTransport 从未连上时回落到 SSE。SSE 连接 45 秒没有任何数据（含心跳）就中止并重连。
   - 重挂期间，在途命令提示操作结果未确认，排队命令提示操作未发出（新增 `command-unsent` 提示，字段 `title`、`message`），都不自动重放。迟到的重挂信号不再把进行中的重挂命令判为失败。命令期限改用单调时钟。
   - 表单草稿只保存用户改过的字段，用 hidden 控件存值的组件（如自定义 Select）仍全部保存。验证码（`autocomplete="one-time-code"`）和银行卡（`cc-*`）字段不保存。

@@ -913,6 +913,7 @@ impl LiveComponent for Slugger {
 
 - **整组选项控件例外**
   - `CheckboxList`、`ToggleButtons` 多选、原生多选 `Select`、表格多选筛选/行勾选/列显隐（`data-livecell-value="array"`）及 `TagsInput` 文本框直接提交 DOM 收集的绝对值。
+  - 没有 `data-livecell-value` 的原生 `<select multiple>` 同样提交全部选中值的数组，没有选中时是空数组。服务端回推数组时多项都会选中。
   - 前三者经 `store::rendered::options` 登记可见选项，合并时保留未渲染成选项的已有引用值。
 - **非 store 动作** `TableState` 的全页勾选 `{"$page": true}`、行拖拽 `[from, to, key]` 与 Fly 批量动作均在服务端按执行时刻的真实状态求值，并通过 `EventCtx::write_field` 写回。
 
