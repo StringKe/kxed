@@ -10,7 +10,8 @@ pub const MAX_DENIED_IDS: usize = 100;
 pub const MAX_DENIED_ID_BYTES: usize = 128;
 
 /// 一次被拒的提交：`subject` 是资源的稳定名字，`operation` 是被拒的操作或动作名，`ids` 是浏览器提交的目标标识。
-/// 标识来自浏览器，伪造的、解析不了的同样在内，构造时按 [`MAX_DENIED_IDS`] 与 [`MAX_DENIED_ID_BYTES`] 截断，`truncated` 记下截掉的个数。
+/// 浏览器可能提交伪造或无法解析的标识。保留前 100 个，每个在 UTF-8 字符边界截到最多 128 字节。
+/// `truncated` 只统计超出数量上限的标识。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DeniedSubmit {

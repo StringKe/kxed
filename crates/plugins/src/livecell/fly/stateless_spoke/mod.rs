@@ -24,8 +24,8 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 impl FlyAccountPlugin {
     /// 构造无数据库 Spoke 专用的零状态 Fly 账户组合插件：内嵌客户端 AEAD Cookie 会话与无状态认证守卫，
-    /// 通过 `[fly.accounts.sso]`（`enabled = true`、`stateless = true`、`shared_key`、`login_url`）验签，
-    /// 注册 `MeshIamSpoke` 时自动联动跨应用 RBAC 裁决与动态侧栏。
+    /// 通过 `[fly.accounts.sso]`（`enabled = true`、`stateless = true`、`shared_key`、`login_url`）验签。
+    /// 面板访问权限和应用切换器中的可见应用由 Cedar 策略决定。
     pub fn stateless_spoke(base: &str, home: &str) -> Result<FlyStatelessSpokePlugin, PluginError> {
         let accounts =
             Arc::new(FlyAccounts::new(base, home, StatelessSpokeService)?.mark_stateless_spoke());

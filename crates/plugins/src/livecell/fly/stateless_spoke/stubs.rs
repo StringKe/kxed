@@ -44,7 +44,7 @@ impl AuthStore for StatelessAuthStore {
     }
 }
 
-/// 无库 Spoke 只读账户服务：本地登录与写操作全部拒绝，资料与权限由 `StatelessSsoClaims` + `MeshIamSpoke` 提供。
+/// 无库 Spoke 的只读账户服务从 `Viewer` 读取主体和租户，拒绝本地登录与写操作。
 #[derive(Clone, Copy)]
 pub(super) struct StatelessSpokeService;
 
