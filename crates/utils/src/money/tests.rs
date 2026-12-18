@@ -118,6 +118,22 @@ fn iso4217_global_currencies_and_three_decimal_minor_units_format_accurately() {
 }
 
 #[test]
+fn every_currency_accepts_surrounding_unicode_whitespace_only() {
+    for currency in Currency::builtin() {
+        let code = currency.code().to_ascii_lowercase();
+        for space in ["\t", "\r\n", "\u{a0}", "\u{2003}", "\u{3000}"] {
+            let padded = format!("{space}{code}{space}");
+            assert_eq!(Currency::from_code(&padded), Ok(currency));
+            assert_eq!(Currency::custom(&padded), Ok(currency));
+            let (initial, rest) = code.split_at(1);
+            let embedded = format!("{initial}{space}{rest}");
+            assert!(Currency::from_code(&embedded).is_err());
+            assert!(Currency::custom(&embedded).is_err());
+        }
+    }
+}
+
+#[test]
 fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
     let xyz = Currency::custom(" xyz ").unwrap();
     assert_eq!(xyz.code(), "XYZ");
