@@ -161,6 +161,8 @@ impl LiveComponent for ComponentsPage {
                 )}
                 <h2>"JSON view"</h2>
                 {render_json(&payload, &JsonView::make().label("Order payload"))}
+                <h2>"Image fit"</h2>
+                {super::image_samples::image_samples(ctx)}
                 {super::state_dump("component-state", &self.form)}
             </section>
         }

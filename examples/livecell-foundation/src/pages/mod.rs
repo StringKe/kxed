@@ -7,6 +7,7 @@ pub(super) mod detail;
 pub(super) mod editors;
 pub(super) mod events;
 mod form;
+mod image_samples;
 mod locked;
 pub(super) mod overlays;
 pub(super) mod panel;

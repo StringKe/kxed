@@ -340,3 +340,68 @@ test('json view copy keys stay visible without hover', async () => {
     assert.equal(await copy.isVisible(), true)
   })
 })
+
+// Image 固定尺寸框锁定轨道并按比例在窄容器内收缩：极高/极宽/正方图与 Cover 不撑破框，失败时隐藏 img 露出自定义 fallback。
+test('image contain and cover stay inside the sized frame and shrink proportionally in narrow containers', async () => {
+  await within(await open(browser, PATH, LIGHT), async (page) => {
+    await page.locator('#image-fit-samples').scrollIntoViewIfNeeded()
+    await page.waitForFunction(() => {
+      const broken = document.querySelector('[data-image-sample="fallback-alert"] img')
+      const loaded = [...document.querySelectorAll('#image-fit-samples img')].filter((img) => img !== broken)
+      return broken && broken.style.display === 'none' && loaded.every((img) => img.complete && img.naturalWidth > 0)
+    })
+    const measure = (name) =>
+      page.locator(`[data-image-sample="${name}"]`).evaluate((root) => {
+        const frame = root.querySelector('.kxed-image')
+        const img = root.querySelector('.kxed-image-img')
+        const fallback = root.querySelector('.kxed-image-fallback')
+        const alert = fallback?.querySelector('.kxed-alert')
+        const rect = (el) => {
+          const box = el.getBoundingClientRect()
+          return { width: Number(box.width.toFixed(2)), height: Number(box.height.toFixed(2)) }
+        }
+        return {
+          frame: rect(frame),
+          img: rect(img),
+          imgDisplay: getComputedStyle(img).display,
+          objectFit: getComputedStyle(img).objectFit,
+          natural: { width: img.naturalWidth, height: img.naturalHeight },
+          fallback: rect(fallback),
+          alert: alert ? rect(alert) : null,
+        }
+      })
+    const close = (actual, expected, label) => {
+      assert.ok(Math.abs(actual - expected) <= 1, `${label}: expected ${expected}, got ${actual}`)
+    }
+
+    for (const [name, fit] of [
+      ['contain-tall-png', 'contain'],
+      ['contain-tall-svg', 'contain'],
+      ['contain-wide', 'contain'],
+      ['contain-square', 'contain'],
+      ['cover-tall', 'cover'],
+    ]) {
+      const m = await measure(name)
+      assert.equal(m.objectFit, fit, name)
+      close(m.frame.width, 224, `${name} frame.width`)
+      close(m.frame.height, 168, `${name} frame.height`)
+      close(m.img.width, 224, `${name} img.width`)
+      close(m.img.height, 168, `${name} img.height`)
+    }
+
+    for (const name of ['narrow-contain-tall', 'narrow-contain-wide']) {
+      const m = await measure(name)
+      assert.equal(m.objectFit, 'contain', name)
+      close(m.frame.width, 160, `${name} frame.width`)
+      close(m.frame.height, 120, `${name} frame.height`)
+      close(m.img.width, 160, `${name} img.width`)
+      close(m.img.height, 120, `${name} img.height`)
+    }
+
+    const broken = await measure('fallback-alert')
+    assert.equal(broken.imgDisplay, 'none')
+    close(broken.frame.width, 224, 'fallback-alert frame.width')
+    close(broken.frame.height, 168, 'fallback-alert frame.height')
+    assert.ok(broken.alert && broken.alert.width > 100 && broken.alert.width <= 224, JSON.stringify(broken))
+  })
+})

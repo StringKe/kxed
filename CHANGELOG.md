@@ -1070,6 +1070,12 @@
 
 ### 修复
 
+#### 展示组件
+
+- **`Image` 设置 `dimensions` 与 `ImageFit::Contain` 时被原图固有尺寸撑破轨道并裁切（`kxed-livecell`：`sdui`）**。
+  - 原先 `.kxed-image` 作为 `inline-grid` 未锁定行列轨道且写入固定像素高度，极高图（如 `390×844`）或极宽图会将隐式轨道撑大，使 `img.kxed-image-img` 超出容器高度并被 `overflow: hidden` 裁切；同时自定义 `fallback`（如 `Alert::warning`）受 `max-width: 3rem` 挤压，且带定位的 fallback 可能在 `contain` 留白处露出。
+  - 现在 `dimensions(w, h)` 输出 `width`、`max-height`、`aspect-ratio` 与 `data-kxed-sized`，配合 `media.css` 将定尺寸框内的图片和占位锁在容器边界内：极高、极宽、正方图在 `ImageFit::Contain` 下完整居中缩放不裁切，窄容器内按比例等比收缩，图片可见时实底盖住占位，加载失败隐藏图片后自定义 `fallback` 正常居中显示；`Cover`、`Fill` 等其他 `ImageFit` 行为不变。
+
 #### 表格与后台筛选
 
 - **筛选校验失败（批量超限、非法数字、非法日期、区间倒置）按页面语言与筛选控件显示名本地化渲染（`kxed-livecell`：`sdui`、`fly`）**。

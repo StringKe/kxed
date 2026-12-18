@@ -103,11 +103,20 @@ impl Image {
 
     fn frame_style(&self) -> String {
         let mut style = format!("border-radius:{}", self.radius);
-        if let Some(width) = self.width {
-            style.push_str(&format!(";width:{width}px"));
-        }
-        if let Some(height) = self.height {
-            style.push_str(&format!(";height:{height}px"));
+        match (self.width, self.height) {
+            (Some(width), Some(height)) if width > 0 && height > 0 => {
+                style.push_str(&format!(
+                    ";width:{width}px;max-height:{height}px;aspect-ratio:{width}/{height}"
+                ));
+            }
+            _ => {
+                if let Some(width) = self.width {
+                    style.push_str(&format!(";width:{width}px"));
+                }
+                if let Some(height) = self.height {
+                    style.push_str(&format!(";height:{height}px"));
+                }
+            }
         }
         style
     }
@@ -121,6 +130,7 @@ impl Image {
         }
         let image_class = IMAGE.default_classes();
         let frame_style = self.frame_style();
+        let sized = (self.width.is_some() && self.height.is_some()).then_some("");
         let fallback_class = IMAGE_FALLBACK.default_classes();
         let img_class = IMAGE_IMG.default_classes();
         let img_style = format!("object-fit:{}", self.fit.css_value());
@@ -133,7 +143,7 @@ impl Image {
         let height_ref = height.as_deref();
 
         view! {
-            <span class={image_class} style={&frame_style} role="img" aria-label={&alt}>
+            <span class={image_class} style={&frame_style} data-kxed-sized={sized} role="img" aria-label={&alt}>
                 <span class={fallback_class} aria-hidden="true">
                     {Lazy::new(|s| match &self.fallback {
                         Some(fallback) => fallback.render(ctx, s),

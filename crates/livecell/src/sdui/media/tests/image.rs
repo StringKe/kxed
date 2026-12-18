@@ -1,3 +1,4 @@
+use crate::sdui::feedback::Alert;
 use crate::sdui::media::{Image, ImageFit};
 use crate::sdui::schema::SchemaNode;
 
@@ -5,6 +6,8 @@ use crate::sdui::schema::SchemaNode;
 fn image_renders_frame_and_img_with_required_alt() {
     let html = Image::make("https://example.com/cat.png", "A sleeping cat").render_to_string();
     assert!(html.starts_with("<span class=\"kxed-image\""), "{html}");
+    assert!(!html.contains("data-kxed-sized"), "{html}");
+    assert!(!html.contains("aspect-ratio:"), "{html}");
     assert!(html.contains("role=\"img\""), "{html}");
     assert!(html.contains("aria-label=\"A sleeping cat\""), "{html}");
     assert!(html.contains("class=\"kxed-image-img\""), "{html}");
@@ -27,12 +30,70 @@ fn image_fit_size_and_radius_are_written_into_style() {
         .radius("0.5rem")
         .render_to_string();
     assert!(
-        html.contains("style=\"border-radius:0.5rem;width:200px;height:100px\""),
+        html.contains(
+            "style=\"border-radius:0.5rem;width:200px;max-height:100px;aspect-ratio:200/100\""
+        ),
         "{html}"
     );
+    assert!(html.contains("data-kxed-sized"), "{html}");
     assert!(html.contains("style=\"object-fit:contain\""), "{html}");
     assert!(html.contains("width=\"200\""), "{html}");
     assert!(html.contains("height=\"100\""), "{html}");
+}
+
+#[test]
+fn image_zero_dimension_falls_back_to_explicit_px_without_invalid_aspect_ratio() {
+    let html = Image::make("https://example.com/cat.png", "Zero")
+        .dimensions(200, 0)
+        .render_to_string();
+    assert!(
+        html.contains("style=\"border-radius:0;width:200px;height:0px\""),
+        "{html}"
+    );
+    assert!(html.contains("data-kxed-sized"), "{html}");
+    assert!(!html.contains("aspect-ratio:"), "{html}");
+}
+
+#[test]
+fn image_all_fit_modes_emit_matching_object_fit() {
+    for (fit, expected) in [
+        (ImageFit::Cover, "object-fit:cover"),
+        (ImageFit::Contain, "object-fit:contain"),
+        (ImageFit::Fill, "object-fit:fill"),
+        (ImageFit::None, "object-fit:none"),
+        (ImageFit::ScaleDown, "object-fit:scale-down"),
+    ] {
+        let html = Image::make("https://example.com/cat.png", "Cat")
+            .dimensions(224, 168)
+            .fit(fit)
+            .render_to_string();
+        assert!(html.contains(&format!("style=\"{expected}\"")), "{html}");
+        assert!(html.contains("aspect-ratio:224/168"), "{html}");
+    }
+}
+
+#[test]
+fn image_contain_with_caption_and_alert_fallback_keeps_sized_frame() {
+    let html = crate::sdui::strip_kx_anchors(
+        &Image::make("https://example.com/tall.png", "Tall poster")
+            .dimensions(224, 168)
+            .fit(ImageFit::Contain)
+            .caption("Poster caption")
+            .fallback(Alert::warning("Failed to load"))
+            .render_to_string(),
+    );
+    assert!(
+        html.contains("<figure class=\"kxed-image-figure\">"),
+        "{html}"
+    );
+    assert!(html.contains("data-kxed-sized"), "{html}");
+    assert!(
+        html.contains("width:224px;max-height:168px;aspect-ratio:224/168"),
+        "{html}"
+    );
+    assert!(html.contains("style=\"object-fit:contain\""), "{html}");
+    assert!(html.contains("Failed to load"), "{html}");
+    assert!(html.contains("Poster caption"), "{html}");
 }
 
 #[test]

@@ -189,7 +189,7 @@ fn media(members: &[Member], product: &Product) {
 ```
 
 - **`Avatar` 与 `AvatarGroup`** `Avatar::make(name)` 提取首字母、`alt` 与哈希底色（`color` 覆盖），支持 `src`、`size`、`square()`。`AvatarGroup` 超 `max` 折为 `+k` 徽标，Tooltip 用 `sdui-avatar-more` 列出余项。
-- **`Image::make(src, alt)`** `alt` 必填，默认带 `loading="lazy"`。`src` 放行 `is_safe_href` 通过的地址与 `data:image/` 开头的地址（含 `data:image/svg+xml;base64,...`，`<img>` 里的 SVG 不执行脚本），其他 `data:` 仍拒绝；应用的 CSP 须允许 `img-src data:`。支持 `fit(ImageFit)`、`dimensions(width, height)`、带单位长度的 `radius(...)`、`rounded()`、`circle()`、包裹 `<figure>` 的 `caption(...)` 与失败占位 `fallback(...)`。
+- **`Image::make(src, alt)`** `alt` 必填，默认带 `loading="lazy"`。`src` 放行 `is_safe_href` 通过的地址与 `data:image/` 开头的地址（含 `data:image/svg+xml;base64,...`，`<img>` 里的 SVG 不执行脚本），其他 `data:` 仍拒绝；应用的 CSP 须允许 `img-src data:`。支持 `fit(ImageFit)`、`dimensions(width, height)`（宽容器内保持设定尺寸，父宽更窄时按比例等比收缩，图片本体与占位均锁在框内不溢出）、带单位长度的 `radius(...)`、`rounded()`、`circle()`、包裹 `<figure>` 的 `caption(...)` 与失败占位 `fallback(...)`。
 
 ### 分页
 
