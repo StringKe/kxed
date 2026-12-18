@@ -132,7 +132,7 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 .kxed-options-search:focus,
 .kxed-table-search:focus,
 .kxed-picker-root > .kxed-input:is(:focus-within, [aria-expanded="true"]):not(:where(:disabled, [aria-disabled="true"])),
-.kxed-fly .kxed-fly-app-switcher-search-input:focus,
+.kxed-fly-app-switcher-search-input:focus,
 .kxed-global-search > .kxed-global-search-input:focus,
 .kxed-key-value-row input:focus,
 .kxed-pin-input > .kxed-pin-cell:focus { border-color: var(--kxed-ring); }

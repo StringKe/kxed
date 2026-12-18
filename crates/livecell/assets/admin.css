@@ -87,7 +87,7 @@
 }
 
 /* 模拟登录横幅落在内容栅格与账户页内，配圆角与警告色细描边，与卡片纸面对齐。 */
-.kxed-fly .kxed-fly-impersonating { display: grid; gap: var(--kxed-space-4); min-width: 0; }
+.kxed-fly-impersonating { display: grid; gap: var(--kxed-space-4); min-width: 0; }
 .kxed-fly :is(.kxed-fly-impersonating, .kxed-account-intro, .kxed-simple-page-body) > .kxed-alert-banner {
   align-items: center;
   border-color: color-mix(in srgb, var(--kxed-warning) 35%, transparent);
@@ -228,12 +228,13 @@
   margin-top: 0;
 }
 
-.kxed-fly .kxed-fly-transfer {
+.kxed-fly-transfer {
   display: grid;
   gap: var(--kxed-space-4);
   inline-size: 100%;
 }
 
+/* 多一段 .kxed-fly 是为了压过 account-form.css 的 :first-of-type，两份按需文件先后不定。 */
 .kxed-fly .kxed-fly-transfer .kxed-account-form {
   display: grid;
   gap: var(--kxed-space-4);
@@ -244,7 +245,7 @@
   background: var(--kxed-surface);
 }
 
-.kxed-fly .kxed-fly-transfer .kxed-account-note {
+.kxed-fly-transfer .kxed-account-note {
   margin: 0;
   color: var(--kxed-muted);
 }

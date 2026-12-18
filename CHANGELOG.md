@@ -601,6 +601,7 @@
 
 ### 变更
 
+- **Fly 应用切换器的选择器不再带 `.kxed-fly` 前缀（`kxed-livecell`：`fly`）**。`app-switcher.css` 里的规则权重各降一级，外观不变。自定义样式用一个类就能改写切换器；原先靠同样的前缀压过框架规则的写法仍然生效。
 - **Livecell 组件层 token 搬到 `tokens-components.css`（`kxed-livecell`）**。名字和取值不变。自己拼样式清单的应用要把 `tokens-components.css` 加在 `tokens.css` 之后、`motion.css` 之前。
 - **Livecell 删掉没有读者的 token 和没有渲染方的 SVG 图表样式（`kxed-livecell`）**。删除 `--kxed-ease-in-back`、`--kxed-motion-from-scale-y`、`--kxed-gauge-ink`、`--kxed-gauge-axis`、`--kxed-gauge-linecap`、`--kxed-gauge-value-weight`、`--kxed-icon-size-xl`、`--kxed-role-border` 和 `--kxed-role-soft`。`widget.css` 里 `.kxed-chart-svg`、`.kxed-chart-grid`、`.kxed-chart-axis`、`.kxed-chart-series`、`.kxed-chart-legend*` 和 `data-series` 序列色规则一并删除，图表卡片的样式只读 `chart.css`。自定义颜色不再需要补 `--kxed-role-border`、`--kxed-role-soft`。
 
