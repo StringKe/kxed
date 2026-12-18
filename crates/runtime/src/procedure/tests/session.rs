@@ -129,3 +129,33 @@ fn in_process_code_does_not_open_a_transport_session() {
     let ctx = as_user(&state(), "ann");
     assert!(Session::open(ctx, Origin::InProcess, None, Capabilities::HTTP).is_err());
 }
+
+#[tokio::test]
+#[ignore = "手动运行 release 基准，测量调用入口对已解码参数的处理"]
+async fn bench_session_value_dispatch() {
+    let session = open(Capabilities::HTTP);
+    for size in [16, 4096, 65536, 1 << 20] {
+        let count = (16 * 1024 * 1024 / size).clamp(16, 2048);
+        let mut samples = [0; 9];
+        for sample in &mut samples {
+            let requests = (0..count)
+                .map(|_| CallRequest::new("test.opt_dynamic", Value::String("a".repeat(size))))
+                .collect::<Vec<_>>();
+            let start = std::time::Instant::now();
+            for request in requests {
+                let WireOutput::Value(Value::String(value)) = session.call(request).await.unwrap()
+                else {
+                    panic!("the query did not return a string")
+                };
+                assert_eq!(value.len(), size);
+                std::hint::black_box(value);
+            }
+            *sample = start.elapsed().as_nanos() / count as u128;
+        }
+        samples.sort_unstable();
+        println!(
+            "DISPATCH bytes={size} per_op_ns={}",
+            samples[samples.len() / 2]
+        );
+    }
+}

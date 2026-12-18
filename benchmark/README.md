@@ -23,6 +23,18 @@
 - `./target/release/kxed-micro-hotpaths --messages` 测 32 字符预览和同一字段的多条错误解码。先预热一次，再取九次中位数。输入构造和解码后的内容核对不计入耗时。
 - `./target/release/kxed-micro-hotpaths --sorted` 测 5,000 人的排行榜，分别统计写入、前十名、连续查名次、加分和加分后立即查名次。最后一项按每对操作计时。
 
+### 流式授权与 RPC 入参
+
+在同一台机器上，使用相同的测试代码交替运行待比较版本。两项都从进程内调用，不含网络耗时。
+
+```bash
+cargo test --locked --release -p kxed-runtime --features procedure-host,procedure-client,testing --lib bench_bound_subscription_rechecks -- --ignored --nocapture
+cargo test --locked --release -p kxed-runtime --features procedure-host,procedure-client,testing --lib bench_session_value_dispatch -- --ignored --nocapture
+```
+
+- 第一项用暂停的 Tokio 时钟推进一个 15 秒周期，从 16 到 65,536 条订阅各绑定一条不同记录。用系统单调时钟测一轮复查，核对读取次数，再取五轮每条耗时的中位数。
+- 第二项在请求已解码后调用 `Session::call`，传入 16 字节至 1 MiB 的字符串并检查返回长度。请求构造在计时外，每次调用的耗时取九轮中位数。
+
 ## 测试配置
 
 正式多机扩容与绝对吞吐验收使用以下 AWS 参考环境，每个被测实例独占一台 1 vCPU 物理隔离主机：

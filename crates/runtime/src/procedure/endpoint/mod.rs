@@ -140,7 +140,10 @@ impl Session {
             )
             .await;
         }
-        let events = request.input.clone();
+        let events = match &descriptor.event {
+            Some(_) => request.input.clone(),
+            None => Value::Null,
+        };
         match (registration.call)(self.ctx.clone(), caller, request.input).await? {
             WireOutput::Stream(stream) => {
                 let stream = events::merge(
