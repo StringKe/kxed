@@ -15,7 +15,7 @@ use kxed::serde_json::{json, Value};
 pub(super) fn state() -> Value {
     json!({
         "locked_files": [
-            {"token": "demo/contract.pdf", "name": "contract.pdf", "content_type": "application/pdf", "size": 2048},
+            {"token": "demo/contract.pdf", "name": "contract.pdf", "content_type": "application/pdf", "size": crate::SAMPLE_CONTRACT.len()},
         ],
         "audited_lines": [
             {"sku": "A-1", "note": ""},

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { buffer } from 'node:stream/consumers'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, computed, launch, open, tokenColor, within } from './support.mjs'
 
@@ -50,6 +52,10 @@ test('locked collections offer no collection buttons and large fields grow their
     assert.equal(await file.count(), 1, 'the locked upload lists its existing file')
     assert.equal(await file.locator('button').count(), 0, 'the existing file has no delete, reorder or upload button')
     assert.equal(await file.locator('a[download="contract.pdf"]').count(), 1, 'the existing file keeps its download link')
+    const [download] = await Promise.all([page.waitForEvent('download'), file.locator('a[download]').click()])
+    assert.equal(download.suggestedFilename(), 'contract.pdf')
+    const expected = readFileSync(new URL('../../../examples/livecell-foundation/assets/contract.pdf', import.meta.url))
+    assert.deepEqual(await buffer(await download.createReadStream()), expected)
     const emails = field('shipped_lines').locator('input[name$=".email"]')
     assert.equal(await emails.count(), 2)
     assert.equal(await emails.evaluateAll((inputs) => inputs.every((input) => input.disabled)), true, 'repeater children follow the disabled repeater')

@@ -10,7 +10,7 @@ mod upload;
 
 use kxed::axum::body::Bytes;
 use kxed::axum::extract::Path as RoutePath;
-use kxed::axum::http::HeaderMap;
+use kxed::axum::http::{header, HeaderMap};
 use kxed::plugins::livecell::{AssetSource, Layout, LivecellPlugin, Style};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -18,6 +18,8 @@ use pages::{
     components, detail, editors, events, overlays, panel, plan, sizes, theme, users, widgets,
     PageA, PageB, PagePrivate,
 };
+
+const SAMPLE_CONTRACT: &[u8] = include_bytes!("../assets/contract.pdf");
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
@@ -76,13 +78,12 @@ async fn main() -> kxed::Result<()> {
         .routes(move |router| {
             brand::routes(router);
             router.route(
+                "/files/demo/contract.pdf",
+                get(|| async { ([(header::CONTENT_TYPE, "application/pdf")], SAMPLE_CONTRACT) }),
+            );
+            router.route(
                 widgets::BROKEN_IMAGE,
-                get(|| async {
-                    (
-                        [(kxed::axum::http::header::CONTENT_TYPE, "image/png")],
-                        "not an image",
-                    )
-                }),
+                get(|| async { ([(header::CONTENT_TYPE, "image/png")], "not an image") }),
             );
             let bucket = bucket.clone();
             router.route(

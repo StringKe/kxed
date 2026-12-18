@@ -21,6 +21,8 @@ cargo run --locked -p kxed-example-livecell-foundation
 
 `Avatar` 经应用中转，`Attachment` 直传示例存储。前者只演示令牌结构，后者按租户验签。接入实际存储时按[上传流程](../../crates/livecell/docs/LIVECELL.md#直传对象存储)配置校验、清理和跨域请求。
 
+在[组件页](http://127.0.0.1:18082/components)找到「Locked attachments」。下载的 `contract.pdf` 应与[示例文件](assets/contract.pdf)一致。字段已禁用，不能上传、删除或调整顺序。
+
 ### 列表与布局
 
 | 页面 | 如何验证 |
