@@ -155,6 +155,32 @@ fn batch_values_keep_first_seen_order_and_stop_at_the_first_overflow() {
 }
 
 #[test]
+fn batch_values_keep_the_first_occurrence_across_small_and_large_lists() {
+    use crate::sdui::table::parse_batch_items;
+
+    for count in 1..=40 {
+        let expected: Vec<_> = (0..count).map(|i| i.to_string()).collect();
+        let mut values: Vec<_> = (0..count).map(|i| json!(i)).collect();
+        for i in (0..count).rev() {
+            values.push(json!(format!(" {i} ")));
+        }
+        let query = TableQuery::new().with_filter("list", json!(values));
+        let text = [expected.join(","), expected.join("，")].join("\n");
+        assert_eq!(query.filter_strings("list"), expected);
+        for limit in 0..=count {
+            let result = parse_batch_items(&text, limit);
+            let list = query.filter_batch("list", limit);
+            assert_eq!(list.as_ref().ok(), result.as_ref().ok());
+            if limit < count {
+                assert_eq!(result, Err(limit + 1));
+            } else {
+                assert_eq!(result.as_ref().unwrap(), &expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn scalar_filters_preserve_json_types_and_numeric_boundaries() {
     let mixed = json!(["a,b", " a,b ", 42, true, ["42", null, "c"], null, {"a":1}]);
     let query = TableQuery::new().with_filter("list", mixed);

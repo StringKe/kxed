@@ -128,21 +128,29 @@ fn distinct<'a>(
     batch: bool,
     limit: usize,
 ) -> Vec<String> {
-    let mut seen = HashSet::new();
+    const LINEAR_LIMIT: usize = 12;
     let mut items = Vec::new();
+    let mut seen = None;
     let mut accept = |piece: Cow<'a, str>| {
-        if !piece.is_empty() && seen.insert(piece.clone()) {
-            items.push(piece.into_owned());
+        if piece.is_empty() {
+            return true;
+        }
+        let fresh = if items.len() < LINEAR_LIMIT {
+            !items.contains(&piece)
+        } else {
+            seen.get_or_insert_with(|| items.iter().cloned().collect::<HashSet<_>>())
+                .insert(piece.clone())
+        };
+        if fresh {
+            items.push(piece);
         }
         items.len() <= limit
     };
-    let delimiters: &[char] = if batch {
-        &[',', '，', '\n', '\r']
-    } else {
-        &[]
-    };
+    let delimiters = [',', '，', '\n', '\r'];
     for value in values {
         let more = match value {
+            Cow::Borrowed(s) if !batch => accept(Cow::Borrowed(s.trim())),
+            Cow::Owned(s) if !batch => accept(Cow::Owned(s.trim().to_owned())),
             Cow::Borrowed(s) => s
                 .split(delimiters)
                 .map(str::trim)
@@ -157,7 +165,7 @@ fn distinct<'a>(
             break;
         }
     }
-    items
+    items.into_iter().map(Cow::into_owned).collect()
 }
 
 fn batch_items<'a>(
