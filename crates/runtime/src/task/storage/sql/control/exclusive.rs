@@ -6,7 +6,7 @@ use crate::task::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// 互斥占用行的 kind；公开的 `ControlKind` 都小于它，读控制行时据此排除。
@@ -18,6 +18,7 @@ pub(in crate::task::storage::sql) const SLOT: i64 = 6;
 type Rows = Vec<(i64, String)>;
 
 struct Hold {
+    lease: TaskLease,
     rows: Rows,
     generation: i64,
     /// 本地记录的失效时刻，只用来回收没有经 finish 或 release 结束的条目。
@@ -25,8 +26,8 @@ struct Hold {
 }
 
 /// 本进程当前持有的互斥键与并发名额本地索引，供续租与释放定位控制行；进程崩溃后占用按 `until_unix_ms` 到期自动释放。
-#[derive(Clone, Default)]
-pub(in crate::task::storage::sql) struct Held(Arc<Mutex<HashMap<TaskId, Hold>>>);
+#[derive(Default)]
+pub(in crate::task::storage::sql) struct Held(Mutex<HashMap<TaskId, Hold>>);
 
 impl Held {
     fn holds(&self) -> std::sync::MutexGuard<'_, HashMap<TaskId, Hold>> {
@@ -38,7 +39,7 @@ impl Held {
     fn remember(&self, lease: TaskLease, row: (i64, String), generation: i64, lease_for: Duration) {
         let stale = Instant::now() + lease_for * 2;
         let mut holds = self.holds();
-        match holds.get_mut(&lease.id).filter(|hold| owns(hold, lease)) {
+        match holds.get_mut(&lease.id).filter(|hold| hold.lease == lease) {
             Some(hold) => {
                 hold.rows.push(row);
                 hold.stale = stale;
@@ -49,6 +50,7 @@ impl Held {
                     lease.id,
                     Hold {
                         rows,
+                        lease,
                         generation,
                         stale,
                     },
@@ -59,14 +61,16 @@ impl Held {
 
     fn renewed(&self, lease: TaskLease, lease_for: Duration) -> Option<(Rows, i64)> {
         let mut holds = self.holds();
-        let hold = holds.get_mut(&lease.id).filter(|hold| owns(hold, lease))?;
+        let hold = holds
+            .get_mut(&lease.id)
+            .filter(|hold| hold.lease == lease)?;
         hold.stale = Instant::now() + lease_for * 2;
         Some((hold.rows.clone(), hold.generation))
     }
 
     fn forget(&self, lease: TaskLease) -> Option<(Rows, i64)> {
         let mut holds = self.holds();
-        if !holds.get(&lease.id).is_some_and(|hold| owns(hold, lease)) {
+        if !holds.get(&lease.id).is_some_and(|hold| hold.lease == lease) {
             return None;
         }
         holds
@@ -78,10 +82,6 @@ impl Held {
         let now = Instant::now();
         self.holds().retain(|_, hold| hold.stale > now);
     }
-}
-
-fn owns(hold: &Hold, lease: TaskLease) -> bool {
-    u64::try_from(hold.generation).is_ok_and(|generation| generation == lease.generation)
 }
 
 impl SqlTaskStore {
@@ -177,7 +177,8 @@ impl SqlTaskStore {
         {
             return Ok(false);
         }
-        self.exclusive
+        self.table_state
+            .exclusive
             .remember(lease, (kind, key.to_owned()), generation, lease_for);
         Ok(true)
     }
@@ -230,7 +231,7 @@ impl SqlTaskStore {
             self.release_exclusive(lease).await;
             return Ok(false);
         }
-        let Some((rows, generation)) = self.exclusive.renewed(lease, lease_for) else {
+        let Some((rows, generation)) = self.table_state.exclusive.renewed(lease, lease_for) else {
             return Ok(true);
         };
         let millis = lease_ms(lease_for)?;
@@ -270,7 +271,7 @@ impl SqlTaskStore {
 
     /// 结束或交还后删除自己这一代的占用行；删除失败时占用到期后同样让出，不影响调用方的结论。
     pub(in crate::task::storage::sql) async fn release_exclusive(&self, lease: TaskLease) {
-        let Some((rows, generation)) = self.exclusive.forget(lease) else {
+        let Some((rows, generation)) = self.table_state.exclusive.forget(lease) else {
             return;
         };
         for (kind, key) in rows {
@@ -285,7 +286,14 @@ impl SqlTaskStore {
     }
 
     fn held_row(&self, kind: i64, key: &str, lease: TaskLease, generation: i64) -> Cond {
+        let replaced = Query::select()
+            .expr(Expr::val(1_i64))
+            .from(self.records_table())
+            .cond_where(self.by_id(lease.id))
+            .and_where(Expr::col("incarnation").ne(const_hex::encode(lease.incarnation)))
+            .to_owned();
         self.control_row(kind, key)
+            .add(Expr::exists(replaced).not())
             .add(Expr::col("payload").eq(lease.id.to_string()))
             .add(Expr::col("state").eq(generation))
     }

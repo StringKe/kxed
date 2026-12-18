@@ -4,7 +4,7 @@ use super::{SqlTaskStore, TaskStoreError};
 use crate::task::storage::sql::FORMAT;
 use sea_orm::{ConnectionTrait, DbBackend};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 /// 一张图还没找到未结束 child 时每轮读取的链接数；找到后只再读到顺序窗口末尾。
 const PAGE: u32 = 128;
@@ -12,8 +12,8 @@ const PAGE: u32 = 128;
 const MAX_PREFIXES: usize = 4096;
 
 /// 各图已确认全部进入终态的连续 `ordinal` 前缀下界（子任务终态不可逆，各进程可独立缓存推进），作为后续领取扫描的起点。
-#[derive(Clone, Default)]
-pub(in crate::task::storage::sql) struct SettledPrefixes(Arc<Mutex<HashMap<GraphKey, u32>>>);
+#[derive(Default)]
+pub(in crate::task::storage::sql) struct SettledPrefixes(Mutex<HashMap<GraphKey, u32>>);
 
 impl SettledPrefixes {
     fn get(&self, root: &GraphKey) -> u32 {
@@ -154,7 +154,7 @@ impl SqlTaskStore {
         let mut scans = windows
             .iter()
             .map(|&(root, window)| {
-                let next = self.settled_prefixes.get(&root);
+                let next = self.table_state.settled_prefixes.get(&root);
                 let frontier = Frontier {
                     end: next,
                     ..Frontier::default()
@@ -196,7 +196,7 @@ impl SqlTaskStore {
                     continue;
                 }
                 if let Some(settled) = scan.settled() {
-                    self.settled_prefixes.advance(root, settled);
+                    self.table_state.settled_prefixes.advance(root, settled);
                 }
                 frontiers.insert(root, scan.frontier);
             }

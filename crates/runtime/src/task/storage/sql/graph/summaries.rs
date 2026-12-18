@@ -72,8 +72,8 @@ impl SqlTaskStore {
         let dialect = self.driver.dialect();
         let children_table = self.graph_children_table();
         let records = self.records_table();
-        let children_name = self.tables.graph_children.as_str();
-        let records_name = self.tables.records.as_str();
+        let children_name = self.table_state.tables.graph_children.as_str();
+        let records_name = self.table_state.tables.records.as_str();
         let child = |column: &str| format!("{children_name}.{column}");
         let task = |column: &str| format!("{records_name}.{column}");
         let valid = format!("{} = {FORMAT}", task("format_version"));

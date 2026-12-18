@@ -114,11 +114,13 @@ impl SqlTaskStore {
         connection: &C,
     ) -> Result<(), TaskStoreError> {
         let store = self.store_identity().await?;
-        let same = same_table(connection, &self.tables.records, store.as_deref())
-            .await
-            .map_err(|error| {
-                On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
-            })?;
+        let same = same_table(
+            connection,
+            &self.table_state.tables.records,
+            store.as_deref(),
+        )
+        .await
+        .map_err(|error| On::Caller.failed(error, |error| self.acquire_or_unavailable(error)))?;
         if !same {
             tracing::warn!(
                 "Task admission inside the caller's transaction was refused; the transaction is on another database or schema than the Task storage"
@@ -130,8 +132,9 @@ impl SqlTaskStore {
 
     /// 健康检查时就取好：`admit_within` 若在调用方事务占着同一个池的连接时才取，小连接池会等不到连接。
     pub(super) async fn store_identity(&self) -> Result<&Option<Arc<str>>, TaskStoreError> {
-        self.identity
-            .get_or_try_init(|| identity(&self.database, &self.tables.records))
+        self.table_state
+            .identity
+            .get_or_try_init(|| identity(&self.database, &self.table_state.tables.records))
             .await
             .map_err(|error| self.acquire_or_unavailable(error))
     }

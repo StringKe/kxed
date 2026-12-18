@@ -108,3 +108,32 @@
 (assert (or (and same (distinct result atInsert)) (and (not same) (distinct result (- 1)))))
 (check-sat)
 (pop)
+
+; 批首携带的表配置为 target。空前缀成立，按优先级取出的下一项只在配置相同时并入。
+(push)
+(declare-const queue (Array Int Int))
+(declare-const target Int)
+(declare-const k Int)
+(declare-const j Int)
+(assert (and (= target (select queue 0)) (>= k 0) (<= 0 j) (<= j k)))
+(assert (=> (< j k) (= (select queue j) target)))
+(assert (= (select queue k) target))
+(assert (distinct (select queue j) target))
+(check-sat)
+(pop)
+
+; 同一任务 ID 的本地记录绑定完整令牌。错误的请求不得修改或取走活跃占用。
+(push)
+(define-fun may-remove () Bool (= a (token r)))
+(assert (and (accepts r b t) (distinct a b) may-remove))
+(check-sat)
+(pop)
+
+; 进程保留了旧令牌 a 的本地索引，控制行仅含同一任务 ID 与领取序号。
+; 该 ID 已由实例 b 复用，主记录检查必须阻止旧令牌删除或延期新占用。
+(push)
+(define-fun same-record () Bool (= (instance (token r)) (instance a)))
+(assert (and (accepts r b t) (distinct (instance a) (instance b))
+             (= (generation a) (generation b)) same-record))
+(check-sat)
+(pop)

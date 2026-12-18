@@ -134,8 +134,8 @@ impl SqlTaskStore {
         use crate::task::storage::sql::FORMAT;
         let records = self.records_table();
         let children = self.graph_children_table();
-        let records_name = self.tables.records.as_str();
-        let children_name = self.tables.graph_children.as_str();
+        let records_name = self.table_state.tables.records.as_str();
+        let children_name = self.table_state.tables.graph_children.as_str();
         let corrupt = |_| TaskStoreError::CorruptRecord;
         let query = Query::select()
             .column("incarnation")

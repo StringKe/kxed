@@ -142,7 +142,7 @@ pub(in crate::task::storage::sql) fn decode_rows(
             Ok(candidate) => candidates.push(candidate),
             Err(TaskStoreError::CorruptRecord) => {
                 let key = key.map_err(|_| TaskStoreError::CorruptRecord)?;
-                store.quarantine.hold_task(key);
+                store.table_state.quarantine.hold_task(key);
             }
             Err(error) => return Err(error),
         }

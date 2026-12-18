@@ -277,11 +277,12 @@ impl SqlTaskStore {
                 return super::control::schema::ensure(
                     &store.database,
                     store.driver.as_ref(),
-                    &store.tables,
+                    &store.table_state.tables,
                 )
                 .await;
             }
-            Self::migrate_with_tables(&store.database, config.actor_id, &store.tables).await?;
+            Self::migrate_with_tables(&store.database, config.actor_id, &store.table_state.tables)
+                .await?;
             store.check_health().await
         })
         .await

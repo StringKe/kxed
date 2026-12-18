@@ -146,7 +146,7 @@ impl SqlTaskStore {
 
     /// 随终态记录回收一并删除已到期的控制行与互斥占用；仅在当轮终态清理无积压时按 `unique_page` 分页清理唯一键行。
     pub(super) async fn prune_control(&self, unique_page: Option<usize>) {
-        self.exclusive.forget_expired();
+        self.table_state.exclusive.forget_expired();
         let delete = Query::delete()
             .from_table(self.control_table())
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))

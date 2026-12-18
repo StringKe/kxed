@@ -4,7 +4,7 @@ use super::super::graph::links::{GraphKey, TaskKey};
 use super::super::SqlTaskStore;
 use sea_orm::sea_query::Cond;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -12,8 +12,8 @@ use tokio::time::Instant;
 const MAX_HELD: usize = 1024;
 
 /// 按行隔离领取时无法解码的任务行或受损图 root，在租期内从领取条件中排除，到期后自动恢复重试。
-#[derive(Clone, Default)]
-pub(in crate::task::storage::sql) struct Quarantine(Arc<Mutex<Held>>);
+#[derive(Default)]
+pub(in crate::task::storage::sql) struct Quarantine(Mutex<Held>);
 
 #[derive(Default)]
 struct Held {
@@ -64,7 +64,7 @@ impl Quarantine {
 impl SqlTaskStore {
     /// 将隔离期内的任务行及受损图 root 下的全部子任务从领取谓词中排除，使空轮询探测与窗口读取直接跳过它们。
     pub(super) fn without_quarantined(&self, declarations: Cond, hold: Duration) -> Cond {
-        let (tasks, roots) = self.quarantine.active(hold);
+        let (tasks, roots) = self.table_state.quarantine.active(hold);
         let mut condition = Cond::all().add(declarations);
         if !tasks.is_empty() {
             condition = condition.add(excluded_rows(tasks));

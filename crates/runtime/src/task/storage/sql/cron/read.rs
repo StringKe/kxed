@@ -89,8 +89,8 @@ impl SqlTaskStore {
         if self.driver.prefers_ordered_primary_key() {
             let hint = format!(
                 "SELECT /*+ USE_INDEX({}, {}) */",
-                self.tables.cron_schedules,
-                self.tables.cron_declared_index()
+                self.table_state.tables.cron_schedules,
+                self.table_state.tables.cron_declared_index()
             );
             statement.sql = statement.sql.replacen("SELECT", &hint, 1);
         }

@@ -209,7 +209,8 @@ impl TaskStore for SqlTaskStore {
     }
 
     fn set_due_skew_ms(&self, skew_ms: i64) {
-        self.due_skew_ms
+        self.table_state
+            .due_skew_ms
             .store(skew_ms, std::sync::atomic::Ordering::Relaxed);
     }
 

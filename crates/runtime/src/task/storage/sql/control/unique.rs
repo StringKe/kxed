@@ -8,7 +8,7 @@ use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Expr, ExprTrait, LockType, Order, Query};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 pub(in crate::task::storage::sql) const UNIQUE: i64 = 5;
@@ -172,7 +172,7 @@ impl SqlTaskStore {
     }
 
     async fn prune_unique_page(&self, limit: usize) -> Result<(), DbErr> {
-        let after = self.unique_cursor.get();
+        let after = self.table_state.unique_cursor.get();
         let mut page = Query::select()
             .column("name")
             .from(self.control_table())
@@ -190,7 +190,8 @@ impl SqlTaskStore {
             .into_iter()
             .filter_map(|row| row.try_get::<String>("", "name").ok())
             .collect();
-        self.unique_cursor
+        self.table_state
+            .unique_cursor
             .set(names.last().filter(|_| names.len() >= limit).cloned());
         if names.is_empty() {
             return Ok(());
@@ -218,8 +219,8 @@ impl SqlTaskStore {
 }
 
 /// 唯一键清理的翻页位置，clone 出的 store 共用同一个。
-#[derive(Clone, Default)]
-pub(in crate::task::storage::sql) struct PruneCursor(Arc<Mutex<Option<String>>>);
+#[derive(Default)]
+pub(in crate::task::storage::sql) struct PruneCursor(Mutex<Option<String>>);
 
 impl PruneCursor {
     fn get(&self) -> Option<String> {

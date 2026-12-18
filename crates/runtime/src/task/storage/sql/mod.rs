@@ -56,14 +56,10 @@ const FORMAT: i64 = 1;
 pub struct SqlTaskStore {
     database: DatabaseConnection,
     namespace: String,
-    tables: Arc<TaskTables>,
+    table_state: Arc<TableState>,
     configured_tables: Option<Arc<TaskTables>>,
     driver: Arc<dyn driver::Driver>,
     audit: audit::Audit,
-    settled_prefixes: graph::frontier::SettledPrefixes,
-    quarantine: claim::Quarantine,
-    exclusive: control::exclusive::Held,
-    unique_cursor: control::unique::PruneCursor,
     /// 连接池由 `connect` 创建并在建立连接时设置了会话上限；应用传入的连接池仍逐事务设置。
     sessions_limited: bool,
     /// 只有 `connect` 自建的网络连接池在回池时关闭超时或带着事务的连接，BEGIN 才能设期限。
@@ -75,10 +71,19 @@ pub struct SqlTaskStore {
     /// 带期限的接纳同时至多占 `max_connections - 1` 条连接，接纳洪峰下续租、领取与结算仍有连接。
     admission_gate: Option<Arc<tokio::sync::Semaphore>>,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
+}
+
+#[derive(Default)]
+struct TableState {
+    tables: TaskTables,
+    settled_prefixes: graph::frontier::SettledPrefixes,
+    quarantine: claim::Quarantine,
+    exclusive: control::exclusive::Held,
+    unique_cursor: control::unique::PruneCursor,
     /// 本 store 的 Task 表所在的库，健康检查或首次 `admit_within` 时取一次；`new` 可能早于建表，不在那里取。
-    identity: Arc<tokio::sync::OnceCell<Option<Arc<str>>>>,
+    identity: tokio::sync::OnceCell<Option<Arc<str>>>,
     /// `TestClock` 前移后只搬移 `due_unix_ms` 的判定；生产恒为 0，克隆出的实例共用。
-    due_skew_ms: Arc<std::sync::atomic::AtomicI64>,
+    due_skew_ms: std::sync::atomic::AtomicI64,
 }
 
 impl SqlTaskStore {
@@ -100,18 +105,12 @@ impl SqlTaskStore {
             kind: actor_id,
         };
         Ok(Self {
-            identity: Default::default(),
-            due_skew_ms: Default::default(),
             database,
             namespace,
-            tables: Arc::new(TaskTables::default()),
+            table_state: Default::default(),
             configured_tables: None,
             driver,
             audit,
-            settled_prefixes: Default::default(),
-            quarantine: Default::default(),
-            exclusive: Default::default(),
-            unique_cursor: Default::default(),
             sessions_limited: false,
             begin_limit: None,
             control_gate: None,
@@ -123,18 +122,31 @@ impl SqlTaskStore {
 
     /// 返回 6 张表的原始配置。PostgreSQL 按未加引号的建表语句将实际表名折为小写。
     pub fn tables(&self) -> &TaskTables {
-        self.configured_tables.as_deref().unwrap_or(&self.tables)
+        self.configured_tables
+            .as_deref()
+            .unwrap_or(&self.table_state.tables)
     }
 
     /// 逐表覆写 SQL 任务存储使用的 6 张表名。
     pub fn with_tables(mut self, tables: TaskTables) -> Result<Self, TaskStoreError> {
         tables.validate()?;
         let folded = tables.folded_names(self.database.get_database_backend());
-        (self.tables, self.configured_tables) = match folded {
-            Some(names) => (Arc::new(names), Some(Arc::new(tables))),
-            None => (Arc::new(tables), None),
+        let (names, configured) = match folded {
+            Some(names) => (names, Some(Arc::new(tables))),
+            None => (tables, None),
         };
-        self.identity = Default::default();
+        if self.table_state.tables != names {
+            self.table_state = Arc::new(TableState {
+                tables: names,
+                due_skew_ms: self
+                    .table_state
+                    .due_skew_ms
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                    .into(),
+                ..Default::default()
+            });
+        }
+        self.configured_tables = configured;
         Ok(self)
     }
 
@@ -166,27 +178,27 @@ impl SqlTaskStore {
     }
 
     pub(super) fn records_table(&self) -> Alias {
-        Alias::new(&self.tables.records)
+        Alias::new(&self.table_state.tables.records)
     }
 
     pub(super) fn cron_schedules_table(&self) -> Alias {
-        Alias::new(&self.tables.cron_schedules)
+        Alias::new(&self.table_state.tables.cron_schedules)
     }
 
     pub(super) fn cron_occurrences_table(&self) -> Alias {
-        Alias::new(&self.tables.cron_occurrences)
+        Alias::new(&self.table_state.tables.cron_occurrences)
     }
 
     pub(super) fn graphs_table(&self) -> Alias {
-        Alias::new(&self.tables.graphs)
+        Alias::new(&self.table_state.tables.graphs)
     }
 
     pub(super) fn graph_children_table(&self) -> Alias {
-        Alias::new(&self.tables.graph_children)
+        Alias::new(&self.table_state.tables.graph_children)
     }
 
     pub(super) fn control_table(&self) -> Alias {
-        Alias::new(&self.tables.control)
+        Alias::new(&self.table_state.tables.control)
     }
 
     fn scope(&self) -> Cond {
@@ -203,7 +215,10 @@ impl SqlTaskStore {
 
     /// 判定 `due_unix_ms` 是否到期的基准：存储时钟加测试偏移；租约、窗口与保留期不用它。
     fn due_horizon(&self) -> Expr {
-        let skew = self.due_skew_ms.load(std::sync::atomic::Ordering::Relaxed);
+        let skew = self
+            .table_state
+            .due_skew_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
         if skew == 0 {
             return self.now();
         }

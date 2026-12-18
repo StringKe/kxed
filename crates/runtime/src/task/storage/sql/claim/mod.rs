@@ -155,7 +155,7 @@ impl SqlTaskStore {
                 // 本次读取中被隔离的损坏行与被拒绝的候选一样让出名额，同页后面的键继续尝试。
                 let isolated = keys
                     .iter()
-                    .any(|key| self.quarantine.holds_task(&window_task(key)));
+                    .any(|key| self.table_state.quarantine.holds_task(&window_task(key)));
                 let admitted = self
                     .admit_candidates(transaction, candidates, &placements, &mut blocked)
                     .await?;
@@ -178,7 +178,7 @@ impl SqlTaskStore {
                 keys.retain(|key| {
                     let task = window_task(key);
                     !picked.contains(&task)
-                        && !self.quarantine.holds_task(&task)
+                        && !self.table_state.quarantine.holds_task(&task)
                         && placements.get(&task).is_none_or(|placement| {
                             !skipped.contains(&(placement.root, placement.incarnation))
                         })

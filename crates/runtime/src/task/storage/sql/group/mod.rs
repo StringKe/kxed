@@ -67,6 +67,7 @@ pub(in crate::task::storage::sql) struct GroupCommit {
 }
 
 struct Queued {
+    table_state: Arc<super::TableState>,
     write: Write,
     at: std::time::Instant,
 }
@@ -323,6 +324,7 @@ impl SqlTaskStore {
                 state.admit_bytes += weight;
             }
             state.queue.push(Queued {
+                table_state: self.table_state.clone(),
                 write,
                 at: std::time::Instant::now(),
             });

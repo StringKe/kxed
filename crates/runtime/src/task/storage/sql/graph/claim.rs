@@ -42,7 +42,7 @@ impl SqlTaskStore {
         if !unlocked.is_empty() {
             let present = self.present_graphs(transaction, &unlocked).await?;
             for root in unlocked.iter().filter(|root| !present.contains(root)) {
-                self.quarantine.hold_root(*root);
+                self.table_state.quarantine.hold_root(*root);
             }
             contended = !present.is_empty();
         }
@@ -63,7 +63,7 @@ impl SqlTaskStore {
                     .all(|(ordinal, _)| *ordinal < state.graph.emitted)
             });
             let Some(state) = state else {
-                self.quarantine.hold_root(key);
+                self.table_state.quarantine.hold_root(key);
                 skipped.push(key);
                 continue;
             };

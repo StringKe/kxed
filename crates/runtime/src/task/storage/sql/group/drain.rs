@@ -3,7 +3,7 @@ use crate::task::storage::sql::SqlTaskStore;
 use std::sync::{Arc, PoisonError};
 
 /// 批次在独立 task 中执行：队列排空时退出，写入入队时按通道数再拉起。
-pub(super) async fn drain(store: SqlTaskStore, group: Arc<GroupCommit>) {
+pub(super) async fn drain(mut store: SqlTaskStore, group: Arc<GroupCommit>) {
     let mut running = Running {
         group: group.clone(),
         armed: true,
@@ -31,16 +31,22 @@ pub(super) async fn drain(store: SqlTaskStore, group: Arc<GroupCommit>) {
             if state.queue.is_empty() {
                 continue;
             }
-            take(&group, &mut state)
+            take(&group, &mut state, &mut store)
         };
         store.commit_group(&group, batch).await;
     }
 }
 
-fn take(group: &GroupCommit, state: &mut State) -> Vec<Write> {
+fn take(group: &GroupCommit, state: &mut State, store: &mut SqlTaskStore) -> Vec<Write> {
     // 稳定排序：同优先级仍按入队顺序。
     state.queue.sort_by_key(|queued| queued.write.priority());
-    let take = state.queue.len().min(group.fair.batch_limit());
+    store.table_state = state.queue[0].table_state.clone();
+    let take = state
+        .queue
+        .iter()
+        .take(group.fair.batch_limit())
+        .take_while(|queued| Arc::ptr_eq(&queued.table_state, &store.table_state))
+        .count();
     let taken = state.queue.drain(..take).collect::<Vec<_>>();
     #[cfg(test)]
     {
