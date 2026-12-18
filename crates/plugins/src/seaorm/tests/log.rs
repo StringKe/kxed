@@ -296,3 +296,71 @@ async fn a_real_sqlite_busy_is_replayed_until_the_lock_is_released() {
     let row = holder.query_one_raw(count).await.unwrap().unwrap();
     assert_eq!(row.try_get::<i64>("", "n").unwrap(), 2);
 }
+
+#[cfg(feature = "seaorm-migration")]
+#[tokio::test]
+async fn traced_migration_failure_surfaces_on_failing_ddl() {
+    use kxed_core::testing::PluginHarness;
+    use sea_orm::DbErr;
+    use sea_orm_migration::async_trait::async_trait;
+    use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
+
+    struct FailingDdlMigration<const ID: u16>;
+    impl<const ID: u16> MigrationName for FailingDdlMigration<ID> {
+        fn name(&self) -> &str {
+            "m20261216_000099_alter_missing_table"
+        }
+    }
+    #[async_trait]
+    impl<const ID: u16> MigrationTrait for FailingDdlMigration<ID> {
+        async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+            manager
+                .get_connection()
+                .execute_unprepared(&format!("ALTER TABLE e3_missing_{ID} ADD COLUMN ghost INT"))
+                .await
+                .map(drop)
+        }
+    }
+
+    struct FailingMigrator<const ID: u16>;
+    #[async_trait]
+    impl<const ID: u16> MigratorTrait for FailingMigrator<ID> {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            vec![Box::new(FailingDdlMigration::<ID>)]
+        }
+    }
+
+    async fn check<const ID: u16>() {
+        let logs = Logs::default();
+        let _guard = tracing::subscriber::set_default(logs.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!(
+            "sqlite://{}?mode=rwc",
+            dir.path().join("fail.sqlite").display()
+        );
+        let err = match PluginHarness::new()
+            .config_override("database.url", url.as_str())
+            .plugin(
+                SeaOrmPlugin::new()
+                    .migrate::<FailingMigrator<ID>>(MigrationLock::new("kxed.e3.fail")),
+            )
+            .boot()
+            .await
+        {
+            Ok(_) => panic!("failing migration must fail boot"),
+            Err(err) => err,
+        };
+        let message = format!("no such table: e3_missing_{ID}");
+        assert!(err.to_string().contains(&message), "{err}");
+
+        let (level, fields) = logs.find("database migration step failed").unwrap();
+        assert_eq!(level, Level::ERROR);
+        assert_eq!(fields["migration"], FailingDdlMigration::<ID>.name());
+        assert_eq!(fields["direction"], "up");
+        assert!(fields["error"].contains(&message), "{fields:?}");
+    }
+    check::<0>().await;
+    check::<1>().await;
+    check::<123>().await;
+    check::<{ u16::MAX }>().await;
+}

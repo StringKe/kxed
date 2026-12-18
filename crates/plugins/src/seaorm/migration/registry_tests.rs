@@ -51,23 +51,6 @@ impl MigrationTrait for CustomPrefixPluginMigration {
     }
 }
 
-struct FailingDdlMigration;
-impl MigrationName for FailingDdlMigration {
-    fn name(&self) -> &str {
-        "m20261216_000099_alter_missing_table"
-    }
-}
-#[async_trait]
-impl MigrationTrait for FailingDdlMigration {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        manager
-            .get_connection()
-            .execute_unprepared("ALTER TABLE e3_missing_table ADD COLUMN ghost INT")
-            .await
-            .map(drop)
-    }
-}
-
 struct DummyPrefixedPlugin;
 impl Plugin for DummyPrefixedPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
@@ -242,37 +225,6 @@ async fn without_plugin_migrations_still_ignores_registered_plugin_rows_in_share
         .expect("SeaOrmMigrations");
     assert!(migrations.pending().await.unwrap().is_empty());
     second.shutdown().await.expect("second shutdown");
-}
-
-#[cfg(feature = "seaorm-sqlite")]
-#[tokio::test]
-async fn traced_migration_failure_surfaces_on_failing_ddl() {
-    struct FailingMigrator;
-    #[async_trait]
-    impl MigratorTrait for FailingMigrator {
-        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-            vec![Box::new(FailingDdlMigration)]
-        }
-    }
-
-    let dir = tempfile::tempdir().unwrap();
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        dir.path().join("fail.sqlite").display()
-    );
-    let err = match PluginHarness::new()
-        .config_override("database.url", url.as_str())
-        .plugin(SeaOrmPlugin::new().migrate::<FailingMigrator>(MigrationLock::new("kxed.e3.fail")))
-        .boot()
-        .await
-    {
-        Ok(_) => panic!("failing migration must fail boot"),
-        Err(err) => err,
-    };
-    assert!(
-        err.to_string().contains("no such table: e3_missing_table"),
-        "{err}"
-    );
 }
 
 #[cfg(feature = "seaorm-mysql")]
