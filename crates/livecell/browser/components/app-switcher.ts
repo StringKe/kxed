@@ -22,7 +22,7 @@ interface AppSwitcherState {
   focusLeave(event: FocusEvent): void
 }
 
-const NARROW_MEDIA = '(max-width: 48rem)'
+const NARROW_MEDIA = '(width < 48rem)'
 const PANEL_GAP = 4
 
 function isNarrow(): boolean {

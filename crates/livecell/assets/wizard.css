@@ -218,7 +218,7 @@ button.kxed-wizard-step:not([aria-current="step"]):hover .kxed-wizard-step-label
 }
 
 /* 窄屏改为竖排，保留每一步的序号、标题、描述与竖向连线；导航式窄屏只展示当前步标题，其余步名称作为按钮可访问名保留。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-list {
     flex-direction: column;
     align-items: stretch;
@@ -272,7 +272,7 @@ button.kxed-wizard-step:not([aria-current="step"]):hover .kxed-wizard-step-label
 }
 
 /* 竖排：步骤条居左、面板与动作占右列，连线改到序号下方竖着连到下一步；窄容器回到横排。 */
-@media (min-width: 48rem) {
+@media (width >= 48rem) {
   .kxed-wizard-vertical {
     grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
     align-items: start;

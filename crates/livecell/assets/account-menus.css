@@ -64,7 +64,7 @@
 }
 
 /* 纯 CSS 无法判断碰撞：窄屏按视口左右留白展开，top: auto 让面板仍落在触发器下方。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-user-menu-panel,
   .kxed-tenant-switcher-panel {
     position: fixed;

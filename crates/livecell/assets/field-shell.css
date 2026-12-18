@@ -45,7 +45,7 @@ label.kxed-label { font-size: var(--kxed-input-font-size); line-height: var(--kx
 }
 .kxed-field-tooltip::after { content: ""; position: absolute; inset: calc(-1 * (var(--kxed-space-1) + var(--kxed-space-half) / 2)); }
 
-@media (max-width: 40rem), (pointer: coarse) {
+@media (width < 36rem), (pointer: coarse) {
   .kxed-field-tooltip::after { inset: calc(-1 * (var(--kxed-space-4) - var(--kxed-space-half) / 2)); }
 }
 .kxed-hint {

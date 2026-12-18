@@ -4,19 +4,19 @@
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
 
-@media (min-width: 30rem) {
+@media (width >= 48rem) {
   .kxed-infolist.kxed-infolist-columns {
     grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
   }
 }
 
-@media (min-width: 48rem) {
+@media (width >= 62rem) {
   .kxed-infolist.kxed-infolist-columns {
     grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
   }
 }
 
-@media (min-width: 64rem) {
+@media (width >= 75rem) {
   .kxed-infolist.kxed-infolist-columns {
     grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
   }

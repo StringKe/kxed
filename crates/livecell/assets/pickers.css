@@ -313,7 +313,7 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-transfer {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -44,7 +44,7 @@
   z-index: var(--kxed-z-overlay);
 }
 
-@media (max-width: 30rem) {
+@media (width < 36rem) {
   .kxed-action-bar-actions {
     flex-basis: 100%;
     margin-inline-start: 0;

@@ -21,7 +21,7 @@
 }
 
 /* 触屏上每个选项按 sm 控件高度给出点按区域。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-select-option {
     min-height: var(--kxed-control-height-sm);
   }

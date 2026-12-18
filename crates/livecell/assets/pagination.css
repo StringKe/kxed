@@ -155,7 +155,7 @@
 }
 
 /* 触屏上 xs 档分页也不小于默认档控件高度，否则页码难以点准。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-pagination[data-kxed-size="xs"] {
     --kxed-pagination-size: var(--kxed-control-height-sm);
   }

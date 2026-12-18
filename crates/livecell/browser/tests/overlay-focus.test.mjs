@@ -34,7 +34,7 @@ const open = (page, path) => page.evaluate((name) => window.$kxed.fields.get(nam
 
 const SHEET = `
   <button id="before" type="button">before</button>
-  <div id="scope" class="kxed-query-filter-scope" x-data="kxedDrawer({path:'$drawer.qf', open:false, live:false, media:'(max-width: 40rem)'})" x-effect="kxedSync()">
+  <div id="scope" class="kxed-query-filter-scope" x-data="kxedDrawer({path:'$drawer.qf', open:false, live:false, media:'(width < 36rem)'})" x-effect="kxedSync()">
     <input type="hidden" value="false" x-ref="kxedDrawerState" data-livecell-restore="field:$drawer.qf">
     <button id="trigger" type="button" class="kxed-button kxed-query-filter-trigger" x-ref="kxedDrawerTrigger" x-on:click="kxedSet(true)" x-bind:aria-expanded="kxedOpen() ? 'true' : 'false'">filter</button>
     <div id="backdrop" class="kxed-query-filter-backdrop" x-show="kxedOpen()" x-cloak x-on:click="kxedSet(false)"></div>

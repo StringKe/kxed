@@ -263,7 +263,7 @@
   height: calc(var(--kxed-control-height-sm) * 4);
 }
 
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-sk-grid,
   .kxed-sk-terms {
     grid-template-columns: minmax(0, 1fr);

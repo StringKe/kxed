@@ -138,7 +138,7 @@
 }
 
 /* 窄屏交替布局放不下两栏，全部回到内容在结束侧的单栏形态。 */
-@media (max-width: 30rem) {
+@media (width < 36rem) {
   .kxed-timeline-alternate > .kxed-timeline-item {
     grid-template-areas: "label rail content";
     grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);

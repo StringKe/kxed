@@ -182,7 +182,7 @@
   cursor: pointer;
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-spoiler-toggle {
     min-height: var(--kxed-control-height-sm);
   }

@@ -126,7 +126,7 @@ interface SidebarState {
   trap(event: KeyboardEvent): void
 }
 
-const NARROW_QUERY = '(max-width: 48rem)'
+const NARROW_QUERY = '(width < 48rem)'
 const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 
 // 面板骨架的侧栏：宽屏的折叠偏好（desktop，写在 data-kxed-sidebar，读不到时用其服务端默认值）与窄屏的抽屉（sidebar，写在 data-kxed-drawer）分开，跨断点不互相当成折叠。

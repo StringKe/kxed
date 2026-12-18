@@ -47,7 +47,7 @@ pub trait DashboardContract: Send + Sync + 'static {
         None
     }
 
-    /// 宽屏（64rem 起）卡片栅格固定的列数；平板 2 列、手机 1 列。缺省 `None` 按卡片最小宽度自动排布，一卡一指标的统计页常设 3。
+    /// 宽屏（75rem 起）卡片栅格固定的列数；平板 2 列、手机 1 列。缺省 `None` 按卡片最小宽度自动排布，一卡一指标的统计页常设 3。
     fn columns() -> Option<u16> {
         None
     }

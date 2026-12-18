@@ -154,7 +154,7 @@
   padding: var(--kxed-space-3) var(--kxed-space-5);
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-drawer-header,
   .kxed-drawer-description,
   .kxed-drawer-body,

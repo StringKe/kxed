@@ -251,7 +251,7 @@
 .kxed-fly-pat-details > summary { cursor: pointer; list-style: none; white-space: nowrap; }
 .kxed-fly-pat-details > summary::-webkit-details-marker { display: none; }
 
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-fly-pat-card { padding: var(--kxed-space-4); }
   .kxed-fly-pat-inline-fields { grid-template-columns: minmax(0, 1fr); }
   .kxed-fly-pat-ability-grid { grid-template-columns: minmax(0, 1fr); }

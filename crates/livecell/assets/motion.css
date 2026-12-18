@@ -158,7 +158,7 @@ a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
 }
 
 /* 桌面折叠侧栏仅保留图标列，改以轻柔脉冲提示加载中，避免行尾指示环挤偏图标。 */
-@media (width > 48rem) {
+@media (width >= 48rem) {
   .kxed-panel[data-kxed-sidebar="collapsed"] .kxed-panel-sidebar a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
     display: none;
   }

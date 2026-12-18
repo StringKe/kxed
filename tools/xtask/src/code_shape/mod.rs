@@ -2,6 +2,7 @@ mod backend_kind;
 mod binaries;
 mod comments;
 mod css_calc;
+mod css_media;
 mod css_tokens;
 mod icons;
 mod layout;
@@ -82,7 +83,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(wire_names::stale_exemptions(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens and uses range media queries on the Mantine breakpoints, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
             files.len()
         );
         let near = near_limit(sizes);
@@ -204,6 +205,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(limits::failures(&shown, &lines));
     failures.extend(waits::failures(&shown, &lines));
     failures.extend(css_tokens::failures(&shown, &lines));
+    failures.extend(css_media::failures(&shown, &lines));
     failures.extend(icons::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
     failures.extend(naming::file_failures(&shown, &lines));
@@ -237,6 +239,8 @@ fn is_test_file(path: &Path) -> bool {
 mod backend_kind_tests;
 #[cfg(test)]
 mod css_calc_tests;
+#[cfg(test)]
+mod css_media_tests;
 #[cfg(test)]
 mod css_tokens_tests;
 #[cfg(test)]

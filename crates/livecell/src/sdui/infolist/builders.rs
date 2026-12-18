@@ -106,7 +106,7 @@ macro_rules! entry_common_builders {
             pub fn align_end(self) -> Self {
                 self.align($crate::sdui::infolist::EntryAlign::End)
             }
-            /// 基准跨列数，30rem 起生效；更窄的容器本来就只有一列，跨列只会挤出隐式列。
+            /// 基准跨列数，48rem 起生效；更窄的容器本来就只有一列，跨列只会挤出隐式列。
             pub fn column_span(mut self, span: impl $crate::sdui::IntoClosure<u16>) -> Self {
                 self.entry.column_span.base = Some(span.into_closure());
                 self

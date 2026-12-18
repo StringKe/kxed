@@ -52,7 +52,7 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-markdown-toolbar button:not(.kxed-button) {
     min-width: var(--kxed-control-height-sm);
     height: var(--kxed-control-height-sm);

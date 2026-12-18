@@ -9,7 +9,7 @@
 }
 
 /* 跨列写在 layout.css 的 span 链上，窄屏单列轨道里 span 2 会长出隐式第二列；条目一律只占这一列。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-infolist {
     grid-template-columns: minmax(0, 1fr);
   }

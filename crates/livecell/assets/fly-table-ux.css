@@ -137,7 +137,7 @@
 }
 
 /* 窄屏每行排成一张卡片，单元格带列名，数据不必在容器里横滚。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-table-widget[data-stack="narrow"] :is(thead, tbody) { display: block; }
   .kxed-table-widget[data-stack="narrow"] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .kxed-table-widget[data-stack="narrow"] tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kxed-space-1) var(--kxed-space-4); padding: var(--kxed-space-2) var(--kxed-space-3); border-bottom: 1px solid var(--kxed-divider); }

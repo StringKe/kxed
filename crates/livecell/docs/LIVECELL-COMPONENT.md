@@ -644,7 +644,7 @@ const ACME_SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 
 | CSS 变量 | 作用 | Rust 生成入口 |
 | --- | --- | --- |
-| `--kxed-cols`、`--kxed-cols-sm`、`--kxed-cols-md`、`--kxed-cols-lg` | 栅格容器在基础、`30rem`、`48rem`、`64rem` 四档断点下的列数 | `layout_columns_builders!(columns)` + `GridColumns::declarations(ctx)` |
+| `--kxed-cols`、`--kxed-cols-sm`、`--kxed-cols-md`、`--kxed-cols-lg` | 栅格容器在基础、`48rem`、`62rem`、`75rem` 四档断点下的列数 | `layout_columns_builders!(columns)` + `GridColumns::declarations(ctx)` |
 | `--kxed-span`、`--kxed-span-sm`、`--kxed-span-md`、`--kxed-span-lg` | 子项在对应断点下横跨的列数（未设档位自动沿断点链向上继承） | `column_span[_sm/_md/_lg]` 或 `layout_span_builders!(span)` + `ColumnSpan::style(ctx)` |
 
 - 组件沿用公共断点。需要按父容器宽度调整布局时，在容器上声明 `container-name: kxed` 和 `--kxed-query: inline-size`。

@@ -274,7 +274,7 @@
 .kxed-fly .kxed-fly-app-switcher [hidden] { display: none !important; }
 .kxed-fly .kxed-panel[data-kxed-sidebar="collapsed"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar .kxed-fly-app-switcher { display: none; }
 
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-fly .kxed-panel-sidebar-header > .kxed-fly-app-switcher { flex: 1 1 auto; min-width: 0; }
   .kxed-fly .kxed-fly-app-switcher-panel,
   .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel,

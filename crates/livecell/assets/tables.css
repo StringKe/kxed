@@ -21,7 +21,7 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-table-cell:not(.kxed-table-lead, .kxed-table-reorder-handle, :has(> input[type="checkbox"]), :has(> .kxed-table-tree-toggle)) {
     min-width: 8ch;
   }
@@ -147,7 +147,7 @@
   cursor: pointer;
 }
 
-@media (max-width: 40rem) { .kxed-table-sort { min-height: var(--kxed-control-height-sm); } }
+@media (width < 36rem) { .kxed-table-sort { min-height: var(--kxed-control-height-sm); } }
 
 /* 右对齐列的排序箭头放到文字前面：箭头隐藏时仍占位，放在右侧会让表头文字右缘与单元格数字右缘错开。 */
 .kxed-table-header-cell[style*="text-align:end"] .kxed-table-sort { flex-direction: row-reverse; }
@@ -274,7 +274,7 @@
 }
 
 /* 行内操作的尺寸与变体全由位置默认给出（compact-xs、subtle），这里不再改写几何。触屏上点击区用伪元素向上下外扩，可见几何不变。 */
-@media (max-width: 40rem), (pointer: coarse) {
+@media (width < 36rem), (pointer: coarse) {
   :is(.kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *), .kxed-button.kxed-table-inline-action)::after {
     content: "";
     position: absolute;

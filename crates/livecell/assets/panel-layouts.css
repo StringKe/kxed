@@ -77,7 +77,7 @@
 }
 
 /* 桌面上品牌位与工具区都不收缩，横排导航只拿它们之间剩下的宽度，放不下的入口进「更多」，不再压到 logo 上。 */
-@media (width > 48rem) {
+@media (width >= 48rem) {
   .kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar-start {
     flex: none;
   }
@@ -90,7 +90,7 @@
 }
 
 /* Top 的侧栏只是窄屏抽屉，桌面上不出现，折叠键随之隐藏。 */
-@media (width > 48rem) {
+@media (width >= 48rem) {
   .kxed-panel[data-kxed-layout='top'] > .kxed-panel-sidebar,
   .kxed-panel[data-kxed-layout='top'] .kxed-panel-toggle {
     display: none;
@@ -98,7 +98,7 @@
 }
 
 /* 窄屏：Top 的横排导航收进抽屉；Mix 的一级入口换到顶栏第二行，放不下时在行内横向滚动，侧栏照常是抽屉。 */
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-panel[data-kxed-layout='top'] .kxed-panel-topbar > .kxed-topnav {
     display: none;
   }

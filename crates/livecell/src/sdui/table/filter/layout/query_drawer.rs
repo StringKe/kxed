@@ -11,7 +11,7 @@ const TRIGGER_REF: &str = "kxedDrawerTrigger";
 const STATE_REF: &str = "kxedDrawerState";
 const OPEN_ATTRIBUTE: &str = "kxedOpen() ? 'true' : 'false'";
 /// 表单收成底部抽屉的视口宽度，与 filter-layout.css 里窄屏段的断点一致；只有这时 Escape 与 Tab 才按模态处理。
-const SHEET_MEDIA: &str = "(max-width: 40rem)";
+const SHEET_MEDIA: &str = "(width < 36rem)";
 
 /// 窄屏抽屉与遮罩的进出场：起止态与过渡写在 filter-layout.css。
 const TRANSITION: [(&str, &str); 4] = [

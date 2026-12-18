@@ -239,7 +239,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-bar-filter-fields > .kxed-field { flex: 1 1 100%; min-width: 0; }
   .kxed-bar-filter-actions { width: 100%; justify-content: flex-end; margin-inline-start: 0; }
   .kxed-bar-filter-drawer {

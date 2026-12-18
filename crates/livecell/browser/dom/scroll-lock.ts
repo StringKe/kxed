@@ -25,7 +25,7 @@ let mediaBound = false
 function bindScrollLockMedia() {
   if (mediaBound || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
   mediaBound = true
-  for (const query of ['(max-width: 40rem)', '(max-width: 48rem)']) {
+  for (const query of ['(width < 36rem)', '(width < 48rem)']) {
     window.matchMedia(query).addEventListener('change', () => scheduleScrollLock())
   }
 }
@@ -37,7 +37,7 @@ function hasVisible(selector: string): boolean {
 export function syncScrollLock() {
   if (typeof document === 'undefined' || !document.documentElement?.toggleAttribute) return
   bindScrollLockMedia()
-  const narrowFilter = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 40rem)').matches === true && hasVisible('.kxed-query-filter:not([x-cloak], .kxed-query-leave)')
+  const narrowFilter = typeof window !== 'undefined' && window.matchMedia?.('(width < 36rem)').matches === true && hasVisible('.kxed-query-filter:not([x-cloak], .kxed-query-leave)')
   document.documentElement.toggleAttribute('data-kxed-scroll-lock', narrowFilter || hasVisible(ACTIVE_MODALS))
 }
 

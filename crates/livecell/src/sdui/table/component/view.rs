@@ -192,7 +192,7 @@ impl Table {
         self
     }
 
-    /// 窄屏（40rem 以下）每行排成一张卡片：第一个未被 `hidden_on_narrow` 收起的列做标题，其余列写成「列名 值」，行操作排在卡片底部。
+    /// 窄屏（36rem 以下）每行排成一张卡片：第一个未被 `hidden_on_narrow` 收起的列做标题，其余列写成「列名 值」，行操作排在卡片底部。
     /// 手机上不必横向滚动就能读到每一列；表头在这个宽度下收起，排序在宽屏表头与列设置里操作。
     pub fn stacked_on_narrow(mut self) -> Self {
         self.view.stack_narrow = true;

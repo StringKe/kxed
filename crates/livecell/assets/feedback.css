@@ -294,7 +294,7 @@
 }
 
 /* 窄屏下正文占满图标右侧整行，动作换到正文下方并与正文左缘对齐，文字不被按钮挤成窄条。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-alert:has(> .kxed-alert-actions) {
     flex-wrap: wrap;
   }

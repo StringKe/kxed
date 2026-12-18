@@ -164,7 +164,7 @@
   gap: var(--kxed-space-2);
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-modal {
     padding: var(--kxed-space-3);
   }

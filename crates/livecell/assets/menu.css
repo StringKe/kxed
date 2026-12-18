@@ -218,6 +218,6 @@
   translate: 0 calc(var(--kxed-chevron-nudge) * -1);
 }
 
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-timezone-switch-lines { display: none; }
 }

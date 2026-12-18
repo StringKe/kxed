@@ -293,7 +293,7 @@ button.kxed-calendar-title:hover,
   margin-inline-end: calc(var(--kxed-input-height) - 2px);
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-range-calendar-split {
     flex-direction: column;
   }

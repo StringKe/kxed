@@ -101,7 +101,7 @@
   color: var(--kxed-text);
 }
 
-@media (max-width: 40rem), (pointer: coarse) {
+@media (width < 36rem), (pointer: coarse) {
   .kxed-rating-clear {
     min-width: var(--kxed-touch-target);
     min-height: var(--kxed-touch-target);

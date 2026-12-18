@@ -209,7 +209,7 @@ a.kxed-nav-item:hover {
 }
 
 /* 桌面折叠只留图标列：图标按 12px 内边距落在 64px 栏正中，展开与折叠同一列，收窄途中不跳动；文字先淡出再被侧栏裁掉，展开时等宽度到位才淡入，仍留在可访问树里提供链接名称。 */
-@media (width > 48rem) {
+@media (width >= 48rem) {
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-item {
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), padding-inline var(--kxed-duration-mid) var(--kxed-ease-out-quint);
   }

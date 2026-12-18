@@ -62,7 +62,7 @@
 }
 
 /* 窄屏收成与顶栏其他控件同形的图标按钮：聚焦后铺满顶栏一行，失焦收回。 */
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-panel-topbar .kxed-global-search {
     flex: none;
     width: var(--kxed-control-height-sm);

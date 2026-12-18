@@ -127,7 +127,7 @@ body.kxed-account-body {
   user-select: all;
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-simple-page-panel {
     padding: var(--kxed-space-5) var(--kxed-space-4);
   }

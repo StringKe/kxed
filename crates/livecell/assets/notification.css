@@ -138,7 +138,7 @@
 }
 
 /* 窄屏通知栈铺满底部，进场改为自下而上。translate 的过渡用于断线条与会话过期提示出现或收起时在合成层上下避让，见 offline-notice.css。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-notifications {
     bottom: var(--kxed-space-3);
     inset-inline-end: var(--kxed-space-3);

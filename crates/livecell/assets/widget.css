@@ -34,9 +34,9 @@
 
 /* 声明了列数的栅格：服务端写好四档列数，断点与 layout.css 同为 30rem / 48rem / 64rem；跨度按当前档列数封顶，跨满整行的表格卡占满一行，不生隐式列。 */
 .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols); grid-template-columns: repeat(var(--kxed-widgets-cols-now), minmax(0, 1fr)); }
-@media (min-width: 30rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-sm); } }
-@media (min-width: 48rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-md); } }
-@media (min-width: 64rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-lg); } }
+@media (width >= 48rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-sm); } }
+@media (width >= 62rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-md); } }
+@media (width >= 75rem) { .kxed-widgets[data-kxed-columns] { --kxed-widgets-cols-now: var(--kxed-widgets-cols-lg); } }
 .kxed-widgets[data-kxed-columns] > .kxed-widget { grid-column: span min(var(--kxed-widget-span, 1), var(--kxed-widgets-cols-now)); }
 .kxed-widget {
   display: grid;
@@ -136,7 +136,7 @@
 .kxed-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--kxed-space-4); }
 
 /* 6 张 KPI 卡片在桌面端均衡呈 3×2，避免 1440px 下出现 5+1 落单尾行。 */
-@media (min-width: 64rem) {
+@media (width >= 62rem) {
   .kxed-stat-grid:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .kxed-stat {

@@ -294,8 +294,8 @@ impl RecordSource for Users {
 | `FiltersLayout` | 展示位置与窄屏响应 | 生效方式 |
 | --- | --- | --- |
 | `Panel`（默认） | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
-| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载业务 `AdvancedSearch`（弹窗/抽屉/内联）与 Active Chips；992px 以下 2 列，640px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
-| `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载高级维度抽屉或 `AdvancedSearch`，下方同步渲染 Active Chips；40rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉或弹窗内按「搜索 / 应用」生效 |
+| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载业务 `AdvancedSearch`（弹窗/抽屉/内联）与 Active Chips；992px 以下 2 列，576px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
+| `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载高级维度抽屉或 `AdvancedSearch`，下方同步渲染 Active Chips；36rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉或弹窗内按「搜索 / 应用」生效 |
 | `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层。`.advanced()` 的筛选收进行末「展开」键，已生效的照常露出；`SelectFilter::without_empty()` 不选时标签上用弱化色显示占位（`TableFilter::idle_summary`），交代默认范围 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
 
 在 `Light` 布局区分两个入口。`FilterBar::advanced(filter)` 把不常用条件收进「展开」。`Table::advanced_search(search)` 或 `FilterBar::advanced_search(search)` 增加「高级搜索」入口，打开业务高级搜索表单。可用[筛选布局测试](../src/sdui/table/tests/filter_layout.rs)检查已生效条件和默认范围，用[高级搜索测试](../src/sdui/table/tests/filter_bar.rs)检查表单与 `<表>_fref` 句柄。
@@ -376,7 +376,7 @@ Table::make(state)
   - `reorderable_columns()` 增加移动按钮，顺序写入 `<表>_order`。`pinnable_columns()` 增加固定到两端或取消固定的按钮。用户的 `<表>_pin` 设置优先于列声明，生效后各组内沿用用户指定的顺序。见[固定、取消与重新打开链接的测试](../src/sdui/table/tests/grid.rs)。
   - `without_column_settings()` 隐藏列设置面板。要限制哪些列可见，还要在列声明中按权限设置 `visible`，并在数据源限制返回字段。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
-- **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 40rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 40rem 以下将每行转为堆叠卡片。
+- **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 36rem 以下将每行转为堆叠卡片。
 - **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../browser/extensions/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。分享地址不带列宽。
 - **单元格操作** 点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../browser/extensions/table-grid.ts)。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮（文案由 `Table::refresh_label` 定制；`FiltersLayout::Query` 且有查询控件时改排在表单操作行「查询」「重置」之后），点击发送 `TableState::reload_action()`（`$table.<表>.$reload`）。

@@ -222,7 +222,7 @@
   background: var(--kxed-default-hover);
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-select-check {
     min-height: var(--kxed-control-height-sm);
   }

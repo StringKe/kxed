@@ -102,7 +102,7 @@
 }
 
 /* 窄屏 Mix 的一级入口换到顶栏第二行，顶栏高度不定，标签栏改为随页面滚动。 */
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-panel:not([data-kxed-header='static']) .kxed-panel-tabs {
     position: static;
     padding-inline: var(--kxed-space-3);
@@ -110,7 +110,7 @@
 }
 
 /* 触屏上标签与「关闭其他」按 sm 控件高度给出点按区域，关闭键的点按区由 buttons.css 向外扩。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-panel-tab,
   .kxed-panel-tabs-close-others {
     min-height: var(--kxed-control-height-sm);

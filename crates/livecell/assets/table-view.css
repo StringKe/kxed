@@ -61,12 +61,12 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   }
   .kxed-panel .kxed-table[data-sticky-page]:not([data-sticky-head]) > .kxed-table-head { top: var(--kxed-table-sticky-top, var(--kxed-topbar-height)); }
   /* 窄屏堆叠成卡片时表头只剩一排排序链接，不是列头，不吸顶。 */
-  @media (max-width: 40rem) {
+  @media (width < 36rem) {
     .kxed-table[data-sticky-page][data-stack="narrow"] > .kxed-table-head { position: static; }
   }
 
   /* Panel 里的表格（含横向滚动与固定列）默认吸在顶栏下沿；窄屏不吸顶，留给 sticky_header() 显式开启。 */
-  @media (min-width: 48rem) {
+  @media (width >= 48rem) {
     .kxed-panel .kxed-table:not([data-sticky-head]) > .kxed-table-head {
       position: sticky;
       top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
@@ -173,13 +173,13 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 .kxed-table-cell:has(> .kxed-table-row-actions):not([style*="width:"]) { width: 1%; }
 
 /* 窄屏容器放不下固定列加相邻列：固定列回到正常流，不再盖住相邻列的表头与单元格、拦截点击。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-table :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) { position: static; }
   .kxed-table :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after { content: none; }
 }
 
 /* 窄屏横向滚动时固定列只留细阴影，不再叠一层宽阴影盖住相邻列的文字。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-table-fixed-start-edge::after,
   .kxed-table-fixed-end-edge::after { width: var(--kxed-space-1); }
   .kxed-table-fixed-start-edge::after { inset-inline-end: calc(-1 * var(--kxed-space-1)); }
@@ -238,6 +238,6 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 .kxed-table-wrap:has(.kxed-table-row[data-state="empty"]) .kxed-filter-chips-clear { display: none; }
 
 /* 窄屏收起次要列：表头、单元格与汇总格同时隐藏，手机上只留主列与操作，不必横向滚动才够得到操作。 */
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-table .kxed-col-narrow-hidden { display: none; }
 }

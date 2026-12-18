@@ -119,7 +119,7 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-@media (max-width: 40rem), (pointer: coarse) {
+@media (width < 36rem), (pointer: coarse) {
   .kxed-tree-toggle::after {
     content: "";
     position: absolute;

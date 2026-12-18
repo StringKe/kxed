@@ -132,7 +132,7 @@ describe('fly-tenant impersonation', () => {
         const summary = JSON.stringify({ viewport, boxes })
         assert.ok(boxes.next.top - boxes.alert.bottom >= 8, `the banner is spaced from the page: ${summary}`)
         assert.ok(boxes.title.width >= boxes.alert.width * 0.6, `the banner text is not squeezed: ${summary}`)
-        if (viewport.width < 640) assert.ok(boxes.actions.top >= boxes.title.bottom, `the action wraps below the text: ${summary}`)
+        if (viewport.width < 576) assert.ok(boxes.actions.top >= boxes.title.bottom, `the action wraps below the text: ${summary}`)
         assert.ok(boxes.alert.right <= viewport.width, summary)
         assert.equal(await horizontalOverflow(page), 0, summary)
       } finally {

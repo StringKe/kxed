@@ -5,13 +5,13 @@
 }
 
 /* 并进「更多」菜单的窄屏副本连同菜单行一起隐藏，宽屏菜单里不留空行；卡片里菜单行保持原有排版。 */
-@media not all and (max-width: 40rem) {
+@media (width >= 36rem) {
   .kxed-menu-row:has(> .kxed-popconfirm > .kxed-row-narrow-only) {
     display: none;
   }
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-table[data-stack="narrow"] .kxed-row-wide-only {
     display: none;
   }

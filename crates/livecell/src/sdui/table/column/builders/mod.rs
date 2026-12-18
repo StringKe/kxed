@@ -65,7 +65,7 @@ macro_rules! column_common_builders {
                 self.column.min_width = Some(width.into());
                 self
             }
-            /// 窄屏（40rem 以下）不显示本列。次要信息列用它，手机上只留主列与操作，不必横向滚动才能看到操作；宽度够时整列照常显示。
+            /// 窄屏（36rem 以下）不显示本列。次要信息列用它，手机上只留主列与操作，不必横向滚动才能看到操作；宽度够时整列照常显示。
             pub fn hidden_on_narrow(mut self) -> Self {
                 self.column.narrow_hidden = true;
                 self

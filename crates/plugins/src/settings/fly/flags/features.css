@@ -237,13 +237,13 @@
   gap: var(--kxed-space-2);
 }
 
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   .kxed-features-scope-form-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-features-group {
     padding: var(--kxed-space-4);
   }

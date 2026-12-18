@@ -147,6 +147,10 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 控件共用 [tokens.css](../assets/tokens.css)。Fly 后台另按[页面规范](FLY-DESIGN.md)确定信息层级。
 
+### 响应式断点
+
+断点只有 36rem、48rem、62rem、75rem、88rem 五档，单位统一写 `rem`。窄屏布局以 36rem 为界（表格堆叠成卡片、筛选抽屉、通知滑入方向），导航收进抽屉以 48rem 为界。栅格 `_sm`、`_md`、`_lg` 分别从 48rem、62rem、75rem 起生效。`@media` 与 `@container` 的宽度条件只写 `(width < N)` 和 `(width >= N)`，同一档上的两条规则不会同时命中。
+
 ### Token 分层
 
 组件样式仅允许引用语义层与组件层变量，禁止手写颜色、几何尺寸、字号、时长或层级字面量，也不得自建 `@keyframes`（门禁细则见 [CSS token 检查](#css-token-检查)）。
@@ -285,7 +289,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 侧栏可折叠导航分组 | mid 从分组头向下展开 | fast 收回 | 条目列表 `x-show` 加 `kxed-motion-slide-*` |
 | 窄屏侧栏 | 侧栏 mid 滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏用 `panel.css` `transform` 过渡。遮罩用 `kxed-motion-fade-enter/leave` |
 | Tooltip | fast 淡入加缩放，延时 `--kxed-delay-hover-open/close` | fast 淡出加缩放 | `kxed-motion-zoom-*`，进出均为 fast |
-| 通知 | mid ease-out 从右侧滑入（40rem 以下自下而上） | 反向 `kxed-fade` 淡出并收拢高度 | 进入用 `@starting-style`。morph 移除前写 `data-state="leaving"` 等 `animationend` |
+| 通知 | mid ease-out 从右侧滑入（36rem 以下自下而上） | 反向 `kxed-fade` 淡出并收拢高度 | 进入用 `@starting-style`。morph 移除前写 `data-state="leaving"` 等 `animationend` |
 | Alert 关闭 | - | mid ease-in 淡出并收拢高度 | `x-transition` 的 leave |
 | Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 间配合 `interpolate-size: allow-keywords` 过渡 |
 | Collapse、Section、JsonView、表格列设置与筛选面板 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` |
@@ -345,6 +349,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 - `font-size` 中除自定义属性外的任何非零数值（须读 `--kxed-font-size-*` 或 `--kxed-rating-half-size` 等 token）。
 - `transition`/`animation` 中的非零 `s`/`ms` 字面量、超出 `0..=9` 的数字 `z-index`，以及新增 `@keyframes`。
 - 在 `calc`/`min`/`max`/`clamp` 中将无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）与长度值直接加减（长度运算须改读 `--kxed-line-box-*`）。
+- `@media` 里的 `min-width`、`max-width`、`<=`、`>`，以及 `36rem`、`48rem`、`62rem`、`75rem`、`88rem` 之外的宽度取值（只写 `(width < 36rem)` 与 `(width >= 36rem)` 这两种形式，实现见 `css_media.rs`）。
 
 ## 样式与资产
 

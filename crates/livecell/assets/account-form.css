@@ -106,7 +106,7 @@ body.kxed-account-body {
   user-select: all;
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-account-page .kxed-simple-page-panel {
     padding: var(--kxed-space-5) var(--kxed-space-4);
   }
@@ -210,7 +210,7 @@ body.kxed-account-body {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 40rem) {
+@media (width < 36rem) {
   .kxed-account-identifiers {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-1);
@@ -225,7 +225,7 @@ body.kxed-account-body {
   }
 }
 
-@media (max-width: 52rem) {
+@media (width < 48rem) {
   .kxed-account-card {
     padding: var(--kxed-space-4);
   }

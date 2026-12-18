@@ -236,7 +236,7 @@ body {
   width: 16rem;
 }
 
-@media (max-width: 48rem) {
+@media (width < 48rem) {
   [data-livecell-page] > [data-livecell-id] > section:not(.kxed-panel) {
     padding: var(--kxed-space-4) var(--kxed-space-3) var(--kxed-space-7);
   }

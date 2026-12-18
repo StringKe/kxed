@@ -111,7 +111,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 | `BooleanEntry` / `IconEntry` | 布尔状态与图标。`IconEntry` 可用 `label_for(value, text)` 或 `boolean_labels(truthy, falsy)` 补齐可见文字与读屏名 |
 | `ColorEntry` / `ImageEntry` / `UrlEntry` | 颜色走 `css_color` 白名单，图片与链接走 `is_safe_href` 白名单，不合法值回退为纯文本或占位 |
 | `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。对象渲染为键值表 |
-| `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，40rem 以下每行自动堆叠为卡片 |
+| `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，36rem 以下每行自动堆叠为卡片 |
 | `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树，同一张 1px 描边圆角纸面。顶行左端是语言标签（`CodeEntry::syntax(..)` 的值，JSON 固定写 `JSON`），右端是整块复制键；复制键缺省开启，`copyable_if(false)` 关掉 |
 | `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（48rem 起分列，`no_wrap` 强制单行） |
 
@@ -125,7 +125,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 
 用 `Widgets` 组织卡片，默认随容器宽度排列。`column_span` 调整单卡跨度。用 `bare()` 去掉外壳时，内嵌表格保留自身边框与圆角。并排的统计卡会均分可用空间。
 
-Fly 中覆写 `DashboardContract::columns()` 返回 `Some(3)`，即可在 64rem 起排成三列。平板收为两列，手机一列。卡片跨度不超过当前列数，跨三列的表格卡在手机上也只占一列。断点规则见 [widget.css](../assets/widget.css)。
+Fly 中覆写 `DashboardContract::columns()` 返回 `Some(3)`，即可在 75rem 起排成三列。平板收为两列，手机一列。卡片跨度不超过当前列数，跨三列的表格卡在手机上也只占一列。断点规则见 [widget.css](../assets/widget.css)。
 
 核对指标时给出时间范围、单位和筛选条件。空数据、过期与加载失败分开呈现，避免把加载失败画成零值。异步卡片的超时与重试见 [Fly 仪表盘](FLY.md#卡片状态映射与并发预算)。
 

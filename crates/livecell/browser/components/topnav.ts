@@ -3,7 +3,7 @@ import type { Component } from './alpine'
 import { scrollEdges, type ScrollEdges } from './scroll-edges'
 
 // 与 panel-layouts.css 里窄屏断点同一个值：窄屏的入口行在行内滚动，不用「更多」。
-const NARROW = '(max-width: 48rem)'
+const NARROW = '(width < 48rem)'
 
 // 横排放不下时能留在行内的入口个数。「更多」占一个位置，放得下全部入口时不需要它。
 export function visibleCount(widths: readonly number[], gap: number, moreWidth: number, available: number): number {

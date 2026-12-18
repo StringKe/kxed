@@ -117,37 +117,37 @@
   padding-block-start: var(--kxed-space-3);
 }
 
-@media (min-width: 30rem) {
+@media (width >= 48rem) {
   .kxed-list-grid {
     grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
   }
 }
 
-@media (min-width: 48rem) {
+@media (width >= 62rem) {
   .kxed-list-grid {
     grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
   }
 }
 
-@media (min-width: 64rem) {
+@media (width >= 75rem) {
   .kxed-list-grid {
     grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
   }
 }
 
-@container kxed (min-width: 30rem) {
+@container kxed (width >= 48rem) {
   .kxed-list-grid {
     grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
   }
 }
 
-@container kxed (min-width: 48rem) {
+@container kxed (width >= 62rem) {
   .kxed-list-grid {
     grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
   }
 }
 
-@container kxed (min-width: 64rem) {
+@container kxed (width >= 75rem) {
   .kxed-list-grid {
     grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
   }
