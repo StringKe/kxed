@@ -97,11 +97,13 @@ impl RecordError {
         self
     }
 
+    #[cfg(feature = "fly")]
     pub(crate) fn with_localized(mut self, localized: Option<Box<LocalizedError>>) -> Self {
         self.localized = localized;
         self
     }
 
+    #[cfg(feature = "fly")]
     pub(crate) fn into_localized(self) -> Option<Box<LocalizedError>> {
         self.localized
     }

@@ -11,6 +11,7 @@ pub(crate) mod tree;
 
 pub(crate) use cursors::CursorToken;
 pub use cursors::PageCursors;
+#[cfg(feature = "fly")]
 pub(crate) use error::LocalizedError;
 pub use error::RecordError;
 pub use group::RecordGroup;
