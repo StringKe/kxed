@@ -3,6 +3,9 @@ use crate::doctor::{needed, Purpose, TOOLS};
 use crate::gate::{plan, steps::Step};
 use crate::support;
 
+#[cfg(unix)]
+mod pre_push;
+
 fn step_names(steps: &[Step]) -> Vec<&'static str> {
     steps.iter().map(|step| step.name).collect()
 }
@@ -88,7 +91,7 @@ fn ci_fast_doctor_checks_nextest_only_when_procedure_integration_runs() {
 }
 
 #[test]
-fn ci_workflows_and_hooks_delegate_to_ci_fast_single_source_of_truth() {
+fn ci_workflows_delegate_to_ci_fast_and_pre_commit_checks_rustfmt() {
     let root = support::workspace_root();
     let ci_fast = std::fs::read_to_string(root.join(".github/workflows/ci-fast.yml")).unwrap();
     for needle in [
@@ -115,16 +118,6 @@ fn ci_workflows_and_hooks_delegate_to_ci_fast_single_source_of_truth() {
     assert!(
         pre_commit.contains("rustfmt"),
         "pre-commit must check rustfmt"
-    );
-
-    let pre_push = std::fs::read_to_string(root.join(".githooks/pre-push")).unwrap();
-    assert!(
-        pre_push.contains("cargo xtask ci-fast"),
-        "pre-push must invoke cargo xtask ci-fast"
-    );
-    assert!(
-        pre_push.contains("git rev-parse --local-env-vars"),
-        "pre-push must scrub git local env vars before spawning xtask"
     );
 }
 

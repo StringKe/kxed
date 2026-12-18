@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 推送前快速门禁：推 main 时运行与 CI Fast 共用定义的 cargo xtask ci-fast。
 set -euo pipefail
 
 if command -v rustup >/dev/null 2>&1; then
   if toolchain_cargo="$(rustup which cargo 2>/dev/null)"; then
-    export PATH="$(dirname "${toolchain_cargo}"):${PATH}"
+    PATH="$(dirname "${toolchain_cargo}"):${PATH}"
+    export PATH
   fi
 fi
 
@@ -17,18 +17,57 @@ else
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX GIT_IMPLICIT_WORK_TREE GIT_SHALLOW_FILE GIT_GRAFT_FILE GIT_QUARANTINE_PATH GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 fi
 
-zero="0000000000000000000000000000000000000000"
+cd -- "$(git rev-parse --show-toplevel)"
+
+# 禁止重命名折叠，逐次检查旧、新文件类型和路径，避免遗漏改名或后续撤销的代码。
+only_documents() {
+  local record path seen=0
+  while IFS= read -r -d '' record; do
+    IFS= read -r -d '' path || return 1
+    case "$record" in
+      ':100644 100644 '*|':000000 100644 '*|':100644 000000 '*) ;;
+      *) return 1 ;;
+    esac
+    case "$path" in
+      *.md|docs/design/*.pen) seen=1 ;;
+      *) return 1 ;;
+    esac
+  done
+  [[ "$seen" == 1 ]]
+}
+
+documents_only_range() {
+  local before="$1" after="$2"
+  [[ -n "$before" && ! "$before" =~ ^0+$ ]] || return 1
+  git merge-base --is-ancestor "$before" "$after" 2>/dev/null || return 1
+  git log --format= --raw -z --no-color -m --full-history --no-renames \
+    --no-ext-diff --ignore-submodules=none "$before..$after" -- | only_documents
+}
+
 has_push=0
 pushes_main=0
+docs_only=1
+other_tip=0
+head="$(git rev-parse --verify --quiet HEAD)" || head=
 
-while read -r _local_ref local_sha remote_ref _remote_sha; do
+while read -r _local_ref local_sha remote_ref remote_sha; do
   [[ -z "${local_sha:-}" ]] && continue
-  if [[ "${local_sha}" == "${zero}" ]]; then
+  if [[ "$local_sha" =~ ^0+$ ]]; then
     continue
   fi
   has_push=1
   if [[ "${remote_ref}" == "refs/heads/main" ]]; then
     pushes_main=1
+    if [[ "$local_sha" != "$head" ]]; then
+      echo "pre-push: main 的待推提交与当前 HEAD 不同，请从检出该提交的工作区推送。" >&2
+      exit 1
+    fi
+  fi
+  if [[ "$local_sha" != "$head" ]]; then
+    other_tip=1
+  fi
+  if [[ "$docs_only" == 1 ]] && ! documents_only_range "$remote_sha" "$local_sha"; then
+    docs_only=0
   fi
 done
 
@@ -36,10 +75,20 @@ if [[ "${has_push}" -eq 0 ]]; then
   exit 0
 fi
 
+if [[ "$docs_only" == 1 ]]; then
+  if [[ "$other_tip" == 1 ]]; then
+    echo "pre-push: 文档检查只能验证当前 HEAD，请在各自的工作区分别推送不同提交。" >&2
+    exit 1
+  fi
+  echo "pre-push: 仅文档变更，执行 cargo xtask docs-check --strict-prose"
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/docs-check"
+  exec cargo xtask docs-check --strict-prose
+fi
+
 if [[ "${pushes_main}" -eq 1 ]]; then
   echo "pre-push: 检测到推送 main，执行 cargo xtask ci-fast..."
   exec cargo xtask ci-fast
 fi
 
-echo "pre-push: 推送非 main 分支，执行快速格式检查（推 main 前须通过 cargo xtask ci-fast）..."
+echo "pre-push: 非 main 推送，执行快速格式检查"
 exec cargo fmt --all -- --check

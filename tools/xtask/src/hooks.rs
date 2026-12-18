@@ -1,4 +1,4 @@
-//! 安装与检查仓库自带的 `.githooks`（提交前格式化、推 main 前 `cargo xtask ci-fast`）。
+//! 安装与检查仓库自带的 `.githooks`。
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -27,7 +27,10 @@ fn install() -> Result<()> {
     support::run(&mut cmd)?;
     println!("PASS git hooks installed (core.hooksPath = {HOOKS_DIR})");
     println!("  pre-commit: checks rustfmt on staged Rust files");
-    println!("  pre-push:   runs `cargo xtask ci-fast` before pushing to main");
+    println!("  pre-push:   documentation only: `cargo xtask docs-check --strict-prose`");
+    println!(
+        "              other updates: `cargo xtask ci-fast` for main, cargo fmt check otherwise"
+    );
     Ok(())
 }
 

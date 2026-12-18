@@ -14,12 +14,14 @@ kxed 将 HTTP、WebSocket、TCP、UDP、后台任务、定时调度、事件和�
 
 - 所有 `cargo` 命令带 `--locked`；改动根 `Cargo.lock` 后同步执行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`。
 - 完成声明须附当前运行证据；无法执行的检查标 `UNKNOWN`，静态阅读不能写 `PASS`。
-- 推送 `origin/main` 遵循 [AGENTS.md](AGENTS.md) 的两层验证约定：推前本地必须通过 `cargo xtask ci-fast` 与受影响模块定向测试；全量测试留给远端 CI 后台运行，不阻塞等待，报红由提交方当轮修绿。新检出仓库先跑 `cargo xtask hooks install` 启用提交前格式检查与推前快检钩子。
+- 新检出先运行 `cargo xtask hooks install`。按[推送规则](AGENTS.md)核对待推提交。纯文档只跑 `cargo xtask docs-check --strict-prose`，其他推往 `origin/main` 的更新须通过 `cargo xtask ci-fast` 和受影响模块测试。远端 CI 后台跑全量，报红由提交方当轮修复。
 - 行为变化同步更新合同、教程、示例与 `CHANGELOG.md`；文档仅维护简体中文版，不跨文档复制细节。
 - 预发布阶段禁止堆积向后兼容包袱：升级 API、配置或协议时直接替换并删除旧路径，不保留 `#[deprecated]` 别名、双轨字段或兼容垫片（除非明确经用户批准用于跨发版平滑切换）。
 - 依赖优先成熟通用库，按维护状态、传递依赖规模与锁文件复用度取舍。
 
 ## 完成前验证
+
+只改文档时按[写作手册](docs/maintainers/WRITING.md#验证)检查文档和可执行示例。改动代码或可执行配置时，除定向行为测试外至少运行以下两项。
 
 ```bash
 cargo test --locked -p xtask

@@ -1004,6 +1004,8 @@
 
 #### 维护和检查方式
 
+- **纯文档推送只做严格文档检查**。[推送钩子](tools/xtask/README.md#推送前快检)逐个检查待推提交。纯文档检查使用单独的构建缓存，推往 `main` 的代码或混合改动仍跑九项快检。多个工作区共用同一个 `xtask` 时，工具从调用目录定位仓库，避免误查其他检出。
+
 - **advisory 门禁只拦漏洞、unsound 与 yanked**。unmaintained 公告照常打印但不再让 `cargo xtask gate` 失败：chrono 与 pin-utils 经 cedar-policy-core、async-imap 等必选依赖进入锁文件，上游没有替代版本；审计仍不带任何 ignore。
 
 - **配置目录支持从可执行文件旁加载**。默认先读工作目录的 `config/`，找不到再查可执行文件旁的同名目录。显式指定 `--config-dir` 或 `KXED_CONFIG_DIR` 后，目录缺失会报错。部署前按[配置参考](docs/reference/CONFIGURATION.md)用启动时的同一组参数预检。

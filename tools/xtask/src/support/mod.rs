@@ -17,13 +17,27 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::OnceLock;
 
 pub fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(Path::parent)
-        .expect("xtask is located at tools/xtask")
-        .to_path_buf()
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    ROOT.get_or_init(|| {
+        let cwd = std::env::current_dir().expect("read xtask working directory");
+        for dir in cwd.ancestors() {
+            if dir.join("Cargo.toml").is_file() && dir.join("tools/xtask/Cargo.toml").is_file() {
+                return dir.to_path_buf();
+            }
+            if dir.join(".git").exists() {
+                break;
+            }
+        }
+        eprintln!(
+            "FAIL: 在 {} 所属的检出目录内找不到 kxed 工作区，请在仓库内运行 xtask。",
+            cwd.display()
+        );
+        std::process::exit(1)
+    })
+    .clone()
 }
 
 pub fn command_display(command: &Command) -> String {

@@ -11,7 +11,22 @@ cargo xtask release --list
 
 ## 推送前快检
 
-推送 `main` 前运行 `cargo xtask ci-fast`，另跑[受影响的行为测试](../../tests/README.md#选择定向测试)。本地与 [CI Fast](../../.github/workflows/ci-fast.yml) 使用[相同的检查定义](src/ci_fast/mod.rs)。全量测试由远端 CI 分组运行。
+首次检出运行 `cargo xtask hooks install`。用 `cargo xtask hooks status` 确认 `core.hooksPath` 指向 `.githooks`。同一仓库的多个 worktree 共用这项配置，各自运行检出目录中的钩子。提交时只检查暂存的 Rust 文件。
+
+[推送钩子](../../.githooks/pre-push)读取 Git 提供的每个远端引用及新旧提交。先确认是快进，再逐次检查提交里的文件类型和路径。一次推送只执行下表中的一项。
+
+| 待推内容 | 钩子执行的命令 |
+| --- | --- |
+| 所有更新都只改普通、不可执行的 Markdown 文件（`*.md`）或 `docs/design/` 下的 `*.pen` | `cargo xtask docs-check --strict-prose` |
+| 其他更新中包含 `refs/heads/main` | `cargo xtask ci-fast` |
+| 其余分支更新 | `cargo fmt --all -- --check` |
+| 只删除引用 | 无需检查 |
+
+首次推送、基线缺失、非快进、没有文件差异或包含可执行文件与符号链接时，按普通更新处理。把源码改名为 `.md`，或先改代码再撤销，也会触发代码检查。往 `main` 推送的提交必须是当前 `HEAD`。纯文档检查同样要求所有待推更新都指向当前 `HEAD`。若目标提交不同，请在各自的工作区分别推送。
+
+纯文档检查第一次运行会构建 `xtask` 和它的依赖。钩子在 `target/docs-check` 缓存这些产物，已设 `CARGO_TARGET_DIR` 时用该目录下的 `docs-check`，避开应用构建目录的锁。检查失败会中止推送。按报错修正文档并提交，再次推送即可。改了教程或示例时，按[写作手册](../../docs/maintainers/WRITING.md#验证)验证可执行内容。
+
+涉及代码的改动另跑[受影响的行为测试](../../tests/README.md#选择定向测试)。本地 `ci-fast` 与 [CI Fast](../../.github/workflows/ci-fast.yml) 使用[相同的检查定义](src/ci_fast/mod.rs)。远端 CI 仍分组运行全量测试。
 
 | 范围 | 命令 | 依次执行 |
 | --- | --- | --- |
@@ -19,8 +34,6 @@ cargo xtask release --list
 | Clippy | `cargo xtask ci-fast --group lint` | `clippy` 全特性、`clippy-default` 默认特性、`clippy-backends` 四个包的 [30 种单后端组合](src/gate/backend_clippy.rs) |
 
 `ci-fast`、`gate` 和 `release` 都支持 `--list`、`--only <step>` 与 `--from <step>`。失败后沿用原命令和步骤名。例如 `cargo xtask ci-fast --from docs-check`。只定位一项用 `--only`。`gate --list` 缩进显示并行组内的子步骤。指定子步骤时，`--only` 只跑该项，`--from` 则从所在组开头续跑。
-
-`cargo xtask hooks status` 查看 `core.hooksPath` 是否指向 `.githooks`。`cargo xtask hooks install` 会写入仓库 Git 配置，同一仓库的多个 worktree 共用。提交时检查暂存的 Rust 文件，推送 `main` 时跑快检，推送其他分支时检查工作区格式。
 
 ## 命令
 

@@ -18,7 +18,7 @@
 | --- | --- | --- |
 |  |  |  |
 
-下列项目按改动范围填写。推送 `main` 的快检与受影响用例按 `AGENTS.md` 单列，完整门禁保留各步骤的真实结果。
+按 `AGENTS.md` 填写实际运行的推送检查。纯文档列出严格文档检查的结果，其他推往 `main` 的更新列出快检和受影响用例。下列项目按改动范围填写。
 
 - 在最终提交上运行 `cargo xtask gate`。用 `--list` 查步骤，修复后用 `--from <step>` 继续。
 - 发布包或部署资产变更另跑 `KXED_DEPLOY_DOCKER=1 cargo xtask release`，确认 `deploy-static` 没有跳过检查。

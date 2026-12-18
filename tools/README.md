@@ -7,7 +7,7 @@
 | 熟悉工具与环境 | `cargo xtask help`、`cargo xtask doctor` | 查看[子命令与依赖](xtask/README.md) |
 | 核对本地 Git 钩子 | `cargo xtask hooks status` | 需要启用仓库钩子时执行 `cargo xtask hooks install` |
 | 修改文档 | `cargo xtask docs-check --strict-prose` | 教程另跑 `cargo xtask guide-check`，见[写作规范](../docs/maintainers/WRITING.md) |
-| 提交前自查 | `cargo xtask ci-fast --list` | 推送 `main` 前运行[完整快检](xtask/README.md#推送前快检)与受影响用例 |
+| 选择推送前检查 | `cargo xtask hooks status` | [推送钩子](xtask/README.md#推送前快检)对纯文档执行严格文档检查，其他推往 `main` 的更新执行完整快检，另跑受影响用例 |
 | 检查真实服务 | `cargo xtask services rounds --affected HEAD --list` | 按[测试服务](../CONTRIBUTING.md#本地测试服务)准备对应后端 |
 | 选择完整门禁或发布检查 | `cargo xtask gate --list`、`cargo xtask release --list` | 用 `--only` 单跑，失败修复后用 `--from` 续跑 |
 | 检查独立工作区 | `cargo xtask clients check`、`cargo xtask fuzz check` | 见[客户端](../clients/README.md)与[回归样本](../fuzz/README.md) |
