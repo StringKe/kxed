@@ -8,13 +8,18 @@
   "scripts": {
     "build": "vp run bundle",
     "check": "vp check",
+    "vendor": "node browser-build/copy-vendor.mjs",
     "test": "vp test"
   },
   "devDependencies": {
+    "@alpinejs/csp": "3.17.5",
     "@floating-ui/dom": "1.8.0",
     "axe-core": "4.14.0",
+    "echarts": "6.1.0",
     "playwright-core": "1.65.1",
+    "prismjs": "1.30.0",
     "rolldown": "1.2.19",
+    "trix": "2.1.19",
     "typescript": "7.0.2",
     "vite-plus": "1.6.0"
   },
