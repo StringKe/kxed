@@ -74,7 +74,7 @@ pub(in crate::task::storage::sql) struct MySql {
 }
 
 impl MySql {
-    /// TiDB 复用 MySQL 的方言与加锁写法，不带 group commit。
+    /// TiDB 复用 MySQL 的方言与加锁写法，交还租约时用自己的提交队列。
     pub(super) const PLAIN: MySql = MySql { group: None };
 
     /// 默认 `innodb_flush_log_at_trx_commit=1` 下每次提交一次 redo fsync，接纳、检查点与结算合批后每批只付一次。

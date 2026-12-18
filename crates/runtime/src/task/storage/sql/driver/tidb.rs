@@ -1,6 +1,7 @@
 use super::mysql::{lock_by_keys, MySql};
 use super::{Dialect, Driver, Index};
 use crate::task::storage::sql::claim::{ClaimCandidate, WindowKey};
+use crate::task::storage::sql::group::{GroupCommit, GroupMode};
 use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::TaskStoreError;
 use crate::task::TaskFuture;
@@ -10,6 +11,7 @@ use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, QueryResult,
     Statement,
 };
+use std::sync::Arc;
 
 /// `wait_timeout` 只断开事务外的空闲连接，事务内空闲由 `tidb_idle_transaction_timeout` 终止。
 pub(super) const SESSION_LIMITS: &str = "SET SESSION wait_timeout = 5, SESSION innodb_lock_wait_timeout = 5, SESSION tidb_idle_transaction_timeout = 5";
@@ -22,7 +24,17 @@ const DIALECT: Dialect = Dialect {
 };
 
 /// TiDB 的 `SKIP LOCKED` 不跳过被持有的行而是等待，领取改用 `NOWAIT`：整批加锁失败后逐行重试并跳过失败的行。
-pub(in crate::task::storage::sql) struct TiDb;
+pub(in crate::task::storage::sql) struct TiDb {
+    releases: Arc<GroupCommit>,
+}
+
+impl TiDb {
+    pub(super) fn new(max_connections: u32) -> Self {
+        Self {
+            releases: Arc::new(GroupCommit::new(GroupMode::server(max_connections))),
+        }
+    }
+}
 
 /// 乐观事务模式下 `FOR UPDATE` 不在读取时加锁，领取互斥不成立，连接时拒绝。
 pub(super) async fn check(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
@@ -63,6 +75,10 @@ fn nowait(base: &SelectStatement, condition: Cond) -> SelectStatement {
 }
 
 impl Driver for TiDb {
+    fn release_group(&self) -> Option<&Arc<GroupCommit>> {
+        Some(&self.releases)
+    }
+
     fn dialect(&self) -> &'static Dialect {
         &DIALECT
     }
@@ -163,9 +179,10 @@ mod tests {
     fn mysql_and_tidb_drivers_never_set_transaction_isolation_level() {
         assert_eq!(MySql::PLAIN.locked_read_isolation(), None);
         assert_eq!(MySql::PLAIN.snapshot_read_isolation(), None);
-        assert_eq!(super::TiDb.locked_read_isolation(), None);
-        assert_eq!(super::TiDb.snapshot_read_isolation(), None);
-        assert!(!super::TiDb.read_only_transactions());
+        let tidb = super::TiDb::new(4);
+        assert_eq!(tidb.locked_read_isolation(), None);
+        assert_eq!(tidb.snapshot_read_isolation(), None);
+        assert!(!tidb.read_only_transactions());
         assert_eq!(
             Postgres.snapshot_read_isolation(),
             Some(IsolationLevel::RepeatableRead)

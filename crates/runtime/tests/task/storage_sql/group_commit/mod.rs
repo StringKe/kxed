@@ -13,12 +13,13 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 mod abandoned;
+mod releases;
 
 const RETENTION: Duration = Duration::from_secs(60);
 /// 远低于 5s 的锁等待上限：分组提交的后端上，批次通道被行锁占住期间接纳必定到期。
 const ADMIT_DEADLINE: Duration = Duration::from_secs(1);
 
-/// 有行锁的后端都满足这些合同；MySQL 经 group commit 执行，PostgreSQL 与 TiDB 逐项提交。
+/// 有行锁的后端都满足这些合同。TiDB 只有交还租约时使用组提交。
 async fn store(fixture: &DatabaseFixture, max_connections: u32) -> SqlTaskStore {
     SqlTaskStore::connect(
         &SqlTaskStoreConfig::default()
@@ -122,7 +123,7 @@ async fn concurrent_releases_only_accept_each_current_lease_once() {
         assert_eq!(group[0], Ok(false));
         assert_ne!(group[1].as_ref().unwrap(), group[2].as_ref().unwrap());
     }
-    if grouped(&fixture).await {
+    if fixture.database.get_database_backend() == DbBackend::MySql {
         let after = counts();
         let writes = after.1 - before.1;
         assert_eq!(writes, results.len() as u64);

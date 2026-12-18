@@ -209,7 +209,8 @@ MySQL 遇到锁等待超时后，按[锁回滚规则](https://dev.mysql.com/doc/
 自定义存储的 `TaskStore::admit_all` 默认返回 `UnsupportedBackend`。实现时应在给定期限内整批写入，按输入顺序返回任务 ID。任一项冲突导致整批拒绝时，不留下该批的新增记录。若确认丢失，返回 `CommitUnknown` 并携带可核对的任务 ID，调用方先查记录再决定是否重试。见[跨后端批量接纳测试](../tests/task/storage_contract/submit_all.rs)。
 
 - **幂等键去重**：同声明、同键、同 32B 指纹在保留期内返回原 `TaskId`（异内容返 `IdempotencyConflict`；原记录进入 410 宽限期后重提将键改指新记录）。
-- **组提交**。SQLite 按 `Finish > Checkpoint > Claim > Admit` 排序。MySQL 的领取单独执行，交还租约与结算的优先级相同。每条交还请求独立核对租约，队列满时改为单条写入。两种后端都为已接纳的任务保留至少一半队列容量。
+- **组提交**。SQLite 按 `Finish > Checkpoint > Claim > Admit` 排序。MySQL 单独领取，交还租约与结算的优先级相同。两种后端都为已接纳的任务保留至少一半队列容量。TiDB 仅在交还租约时使用组提交，可通过 `kxed_task_group_commit_*` 查看批次和写入数。
+- **交还租约**。MySQL 与 TiDB 可以一次交还多个不同任务的租约。数据库按命名空间、任务 ID、记录代次、持有者和领取序号核对每条仍有效的租约。更新条数少于请求数时，先回滚，再逐条交还并分别返回结果。队列满时直接逐条写入。
 - **带期限接纳**。SQLite 和 MySQL 的接纳在开始执行前超期时返回 `Overloaded`。PostgreSQL 和 TiDB 在发出前超期时返回 `Overloaded`，事务回滚时返回 `Unavailable`，提交失联时返回 `CommitUnknown(TaskId)`。
 
 ## 租约与执行权

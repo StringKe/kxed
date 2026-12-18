@@ -54,6 +54,31 @@
 (check-sat)
 (pop)
 
+; 条件按完整的 (任务 ID, 记录代次, 持有者, 领取序号) 匹配，不能拼接不同请求的分量。
+(push)
+(declare-const i Int)
+(declare-const j Int)
+(declare-const id Int)
+(assert (distinct i j))
+(define-fun in-batch () Bool
+  (or (and (= id i) (= (token r) a)) (and (= id j) (= (token r) b))))
+(define-fun picked () Bool
+  (and (known r) (<= 0 (state r)) (< (state r) 6) (> (until r) t) in-batch))
+(assert (distinct picked
+  (or (and (= id i) (accepts r a t)) (and (= id j) (accepts r b t)))))
+(check-sat)
+(pop)
+
+; ID 不重复，任取一条请求，其余 n 条至多更新 n 行。总数等于 n+1 时该请求必定命中。
+(push)
+(declare-const n Int)
+(declare-const other Int)
+(assert (and (<= 0 other) (<= other n)))
+(assert (= (+ other (ite (accepts r a t) 1 0)) (+ n 1)))
+(assert (not (accepts r a t)))
+(check-sat)
+(pop)
+
 ; 幂等键无过期残留，或残留已清除。0 表示没有有效记录，-1 表示内容冲突。
 ; 快照可以任意过时。锁定复核若命中，有效记录保持到本次决策结束。
 (declare-const snapshot Int)

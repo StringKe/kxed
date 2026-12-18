@@ -5,15 +5,15 @@ use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::TaskStoreError;
 
 impl SqlTaskStore {
-    /// 批次因数据库错误（含死锁与锁等待超时）整体回滚后本批写入确定未生效：触发失败的项直接返回对应错误，其余未放弃项按原顺序独立开启事务重做。
+    /// 回滚后，已知失败项直接返回对应错误，其余未放弃项按原顺序独立重做。合批交还时没有单项结论，全部重做。
     pub(super) async fn redo(&self, batch: Vec<Write>, outcomes: Vec<Outcome>) {
-        let failed = outcomes.len() - 1;
+        let failed = outcomes.len().checked_sub(1);
         let error = Outcome::error(outcomes.last());
         let limit = self.server_item_limit();
         for (index, write) in batch.into_iter().enumerate() {
             match write {
                 Write::Admit(task, by, reply, ..) => {
-                    let result = if index == failed {
+                    let result = if Some(index) == failed {
                         Err(error)
                     } else if reply.is_closed() {
                         continue;
@@ -25,7 +25,7 @@ impl SqlTaskStore {
                 }
                 Write::AdmitAll(all, reply, _) => {
                     let witness = all.witness;
-                    let result = if index == failed {
+                    let result = if Some(index) == failed {
                         Err(error)
                     } else if reply.is_closed() {
                         continue;
@@ -36,7 +36,7 @@ impl SqlTaskStore {
                     let _ = reply.send(result);
                 }
                 Write::Release(lease, reply) => {
-                    let result = if index == failed {
+                    let result = if Some(index) == failed {
                         Err(error)
                     } else if reply.is_closed() {
                         continue;
@@ -48,7 +48,7 @@ impl SqlTaskStore {
                     let _ = reply.send(result);
                 }
                 Write::Checkpoint(lease, checkpoint, reply) => {
-                    let result = if index == failed {
+                    let result = if Some(index) == failed {
                         Err(error)
                     } else if reply.is_closed() {
                         continue;
@@ -64,7 +64,7 @@ impl SqlTaskStore {
                 }
                 Write::Finish(finish, reply) => {
                     let id = finish.lease.id;
-                    let result = if index == failed {
+                    let result = if Some(index) == failed {
                         Err(error)
                     } else if reply.is_closed() {
                         continue;

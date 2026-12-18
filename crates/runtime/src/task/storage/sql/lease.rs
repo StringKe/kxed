@@ -61,17 +61,22 @@ impl SqlTaskStore {
             .add(Expr::col("lease_until").lte(self.now()))
     }
 
+    fn live_leases(&self) -> Cond {
+        self.scope()
+            .add(Expr::col("format_version").eq(FORMAT))
+            .add(Expr::col("state").is_in(0_i64..6))
+            .add(Expr::col("lease_until").gt(self.now()))
+    }
+
     pub(super) fn live_lease(&self, lease: TaskLease) -> Result<Cond, TaskStoreError> {
         let generation =
             i64::try_from(lease.generation).map_err(|_| TaskStoreError::InvalidRecord)?;
         Ok(self
-            .by_id(lease.id)
+            .live_leases()
+            .add(Expr::col("id").eq(lease.id.to_string()))
             .add(Expr::col("incarnation").eq(const_hex::encode(lease.incarnation)))
-            .add(Expr::col("format_version").eq(FORMAT))
             .add(Expr::col("owner").eq(const_hex::encode(lease.owner)))
-            .add(Expr::col("generation").eq(generation))
-            .add(Expr::col("state").is_in(0_i64..6))
-            .add(Expr::col("lease_until").gt(self.now())))
+            .add(Expr::col("generation").eq(generation)))
     }
 
     pub(super) async fn renew_lease(
@@ -109,14 +114,38 @@ impl SqlTaskStore {
     }
 
     pub(super) async fn release_lease(&self, lease: TaskLease) -> Result<bool, TaskStoreError> {
-        self.release_on(lease, None).await
+        self.release_on(&[lease], None).await
     }
 
     pub(super) async fn release_on(
         &self,
-        lease: TaskLease,
+        leases: &[TaskLease],
         transaction: Option<&sea_orm::DatabaseTransaction>,
     ) -> Result<bool, TaskStoreError> {
+        let matches = if let [lease] = leases {
+            self.live_lease(*lease)?
+        } else {
+            let mut fences = Vec::with_capacity(leases.len());
+            for lease in leases {
+                fences.push((
+                    lease.id.to_string(),
+                    const_hex::encode(lease.incarnation),
+                    const_hex::encode(lease.owner),
+                    i64::try_from(lease.generation).map_err(|_| TaskStoreError::InvalidRecord)?,
+                ));
+            }
+            self.live_leases()
+                .add(Expr::col("id").is_in(leases.iter().map(|lease| lease.id.to_string())))
+                .add(
+                    Expr::tuple([
+                        Expr::col("id"),
+                        Expr::col("incarnation"),
+                        Expr::col("owner"),
+                        Expr::col("generation"),
+                    ])
+                    .in_tuples(fences),
+                )
+        };
         let scheduler = self.audit.stamp(&Actor::scheduler())?;
         let statement = Query::update()
             .table(self.records_table())
@@ -127,7 +156,7 @@ impl SqlTaskStore {
                 Expr::case(Expr::col("state").eq(0_i64), 0_i64).finally(1_i64),
             )
             .values(self.audit.updated(UpdatedBy::Actor(&scheduler)))
-            .cond_where(self.live_lease(lease)?)
+            .cond_where(matches)
             .to_owned();
         Ok(match transaction {
             Some(tx) => tx.execute(&statement).await,
@@ -135,6 +164,6 @@ impl SqlTaskStore {
         }
         .map_err(|error| self.acquire_or_unavailable(error))?
         .rows_affected()
-            == 1)
+            == leases.len() as u64)
     }
 }

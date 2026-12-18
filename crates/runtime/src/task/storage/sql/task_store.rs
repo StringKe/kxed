@@ -203,7 +203,9 @@ impl TaskStore for SqlTaskStore {
     fn group_commit_metrics(
         &self,
     ) -> Option<std::sync::Arc<crate::task::storage::GroupCommitMetrics>> {
-        self.driver.group().map(|group| group.metrics.clone())
+        self.driver
+            .release_group()
+            .map(|group| group.metrics.clone())
     }
 
     fn set_due_skew_ms(&self, skew_ms: i64) {

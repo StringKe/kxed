@@ -153,6 +153,10 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
         None
     }
 
+    fn release_group(&self) -> Option<&Arc<GroupCommit>> {
+        self.group()
+    }
+
     /// 对满足 `whole` 的候选行加 `FOR UPDATE` 并跳过其他事务持锁的行；`rows` 供不支持 `SKIP LOCKED` 的后端逐行尝试加锁。
     fn lock_skipping<'a>(
         &'a self,
@@ -253,7 +257,7 @@ pub(in crate::task::storage::sql) async fn detect(
     match SqlDialect::from_mysql_version(&version) {
         SqlDialect::TiDb => {
             tidb::check(database).await?;
-            Ok(Arc::new(tidb::TiDb))
+            Ok(Arc::new(tidb::TiDb::new(max_connections)))
         }
         _ => of(backend, max_connections),
     }

@@ -3,7 +3,7 @@ use super::{GroupCommit, GroupMode, Write};
 use crate::task::storage::sql::outbox::On;
 use crate::task::storage::sql::transaction::SqlTransaction;
 use crate::task::storage::sql::SqlTaskStore;
-use crate::task::storage::TaskStoreError;
+use crate::task::storage::{TaskLease, TaskStoreError};
 use crate::task::TaskId;
 use sea_orm::{
     DatabaseTransaction, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
@@ -58,7 +58,19 @@ impl SqlTaskStore {
         }
         let mut outcomes = Vec::with_capacity(batch.len());
         let applying = Instant::now();
-        for write in &batch {
+        // 批内 ID 唯一时，更新数等于请求数才能逐项确认。少一条就整批回滚，再分别核对。
+        if let Some(leases) = only_releases(&batch) {
+            let release = self.release_on(&leases, Some(open.transaction()));
+            match bounded(limit, release).await {
+                Some(Ok(true)) => outcomes.resize_with(batch.len(), || Outcome::Flag(Ok(true))),
+                Some(_) => {
+                    let _ = bounded(limit, open.end(false)).await;
+                    return self.redo(batch, outcomes).await;
+                }
+                None => return settle(batch, outcomes, Commit::RolledBack),
+            }
+        }
+        for write in batch.iter().skip(outcomes.len()) {
             let Some((outcome, closed)) =
                 bounded(limit, self.apply(open.transaction(), write)).await
             else {
@@ -182,7 +194,7 @@ impl SqlTaskStore {
                 (Outcome::Admitted(result), closed)
             }
             Write::Release(lease, _) => {
-                let (result, closed) = direct(self.release_on(*lease, Some(transaction)).await);
+                let (result, closed) = direct(self.release_on(&[*lease], Some(transaction)).await);
                 (Outcome::Flag(result), closed)
             }
             Write::Checkpoint(lease, checkpoint, _) => {
@@ -253,6 +265,23 @@ pub(super) async fn bounded<T>(
         None => Some(work.await),
         Some(limit) => tokio::time::timeout(limit, work).await.ok(),
     }
+}
+
+fn only_releases(batch: &[Write]) -> Option<Vec<TaskLease>> {
+    if batch.len() < 2 || !matches!(batch[0], Write::Release(..)) {
+        return None;
+    }
+    let mut leases: Vec<TaskLease> = Vec::with_capacity(batch.len());
+    for write in batch {
+        let Write::Release(lease, _) = write else {
+            return None;
+        };
+        if leases.last().is_some_and(|last| last.id == lease.id) {
+            return None;
+        }
+        leases.push(*lease);
+    }
+    Some(leases)
 }
 
 fn started(batch: Vec<Write>) -> Vec<Write> {

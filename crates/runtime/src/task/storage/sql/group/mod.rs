@@ -261,7 +261,7 @@ impl SqlTaskStore {
     pub(super) async fn release_record(&self, lease: TaskLease) -> Result<bool, TaskStoreError> {
         let Some(group) = self
             .driver
-            .group()
+            .release_group()
             .filter(|group| matches!(group.mode, GroupMode::Server { .. }))
         else {
             return self.release_lease(lease).await;
