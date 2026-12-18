@@ -54,6 +54,7 @@ fn modal_is_a_keyboard_reachable_dialog() {
     for entry in [
         "&quot;open&quot;:true",
         "&quot;path&quot;:&quot;$ui:modal:deleteUser&quot;",
+        "data-kxed-modal-path=\"$ui:modal:deleteUser\"",
         "&quot;trigger&quot;:&quot;kxedActionTrigger&quot;",
     ] {
         assert!(html.contains(entry), "{entry}: {html}");
@@ -79,8 +80,7 @@ fn modal_is_a_keyboard_reachable_dialog() {
     assert!(html.contains(
         "x-on:kxed:message-completed.dot.window=\"completed($event, &quot;deleteUser&quot;)\""
     ));
-    assert!(html.contains("kxed-modal-header"));
-    assert!(html.contains("kxed-modal-footer"));
+    assert!(html.contains("kxed-modal-header") && html.contains("kxed-modal-footer"));
 }
 
 /// 关着的弹窗只有开合 input 与遮罩外壳，面板与表单要等 store 记为打开后的那次重绘才出现。

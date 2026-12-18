@@ -57,7 +57,7 @@ async fn row_action_validates_its_modal_and_preserves_other_action_values() {
     assert!(rejected.effects.iter().any(|effect| matches!(effect, Effect::Validation { errors } if errors.get(rename_field("1").trim_start_matches("field:")).is_some())));
     assert_eq!(notes.titles(), ["First note", "Second note"]);
     let reply = page
-        .set(open_modal("rename:1"), true)
+        .set(open_modal("rename:1"), "true")
         .set(open_modal("rename:2"), true)
         .set(rename_field("1"), "  Updated  ")
         .set(rename_field("2"), "Kept input")
@@ -68,6 +68,14 @@ async fn row_action_validates_its_modal_and_preserves_other_action_values() {
     assert!(reply.error.is_none());
     assert_eq!(notes.titles(), ["Updated", "Second note"]);
     assert!(reply.effects.iter().any(|effect| matches!(effect, Effect::Morph { html, .. } if html.contains("value=\"Kept input\""))));
+    let name = rename_field("1");
+    page.assert_dont_see(&format!("name=\"{}\"", name.trim_start_matches("field:")));
+    page.set(open_modal("rename:1"), true)
+        .call("$resource.action.rename", [json!("1")])
+        .await
+        .unwrap();
+    page.assert_has_errors().assert_see("Kept input");
+    assert_eq!(notes.titles(), ["Updated", "Second note"]);
 }
 
 /// 返回 (弹框里登记了这条错误, 右上角通知里出现了这条错误)。
@@ -79,6 +87,7 @@ async fn failed_rename(error: ResourceError) -> (bool, bool) {
     let runtime = runtime_for(&notes);
     let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
     let reply = page
+        .set(open_modal("rename:1"), "true")
         .set(rename_field("1"), "Attempt")
         .call("$resource.action.rename", [json!("1")])
         .await
@@ -90,6 +99,7 @@ async fn failed_rename(error: ResourceError) -> (bool, bool) {
     let toasted = reply.effects.iter().any(|effect| {
         matches!(effect, Effect::Morph { target, html } if target == "livecell-notifications" && html.contains(&text))
     });
+    page.assert_see("Attempt");
     (in_modal, toasted)
 }
 

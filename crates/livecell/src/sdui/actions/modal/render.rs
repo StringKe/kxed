@@ -271,6 +271,7 @@ fn write_footer(
         .action(action.to_string())
         .arguments(arguments)
         .metadata(metadata)
+        .extra_attribute("data-kxed-modal-path", super::modal_open_field(key))
         .extra_attribute("data-livecell-validate", "true");
     let payload = HookPayload::Overlay {
         id: Some(key),

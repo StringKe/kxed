@@ -212,7 +212,7 @@ export class CommandPump {
     const result = { value: returns.length ? returns[0] : null, returns, revision: response.revision }
     ;(entry.waiters || []).forEach((waiter) => waiter.resolve(result))
     const valid = !response.effects.some((effect) => effect.kind === 'validation')
-    this.hooks.emit('message.completed', { eventId: id, target: entry.target, result, valid })
+    this.hooks.emit('message.completed', { eventId: id, target: entry.target, result, valid, modalPath: entry.modalPath })
     this.resumeConnect()
     this.pump()
   }

@@ -4,8 +4,9 @@ use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
+use crate::sdui::actions::modal_open_field;
 use crate::sdui::table::MAX_PER_PAGE;
-use crate::sdui::{modal_scope, ComponentEvent, ComponentOperation, EventCtx};
+use crate::sdui::{modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -50,6 +51,19 @@ impl ActionState {
         let outcome = match self.execute(resource, action, params, ctx, selection).await {
             Ok((ActionOutcome::Succeeded, message)) => {
                 let completed = message.unwrap_or_else(|| action.success_text(&ctx));
+                if action.effective_modal().is_some() {
+                    let record = params
+                        .first()
+                        .and_then(Value::as_str)
+                        .filter(|_| action.scope == ActionScope::Record);
+                    let key = self.action_key(&action.name, record);
+                    let scope = modal_scope(&key);
+                    if let Some(form) = self.forms.get_mut(&key) {
+                        *form = FormState::scoped(scope.clone());
+                    }
+                    ctx.write_field(modal_open_field(&key), Value::Bool(false));
+                    ctx.write_field(scope, Value::Null);
+                }
                 ctx.notify("success", completed);
                 ActionOutcome::Succeeded
             }

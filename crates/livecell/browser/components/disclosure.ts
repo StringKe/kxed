@@ -175,7 +175,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       trapTab(event, resolvePanel())
     },
     completed(event, target) {
-      if (self.open && completedFor(event, target)) self.dismiss()
+      if (self.open && completedFor(event, target, path)) self.dismiss()
     },
     // 懒渲染面板挂上时（x-init）把焦点送进面板；焦点已在面板里（重挂原地 morph）时不动。
     panelReady() {

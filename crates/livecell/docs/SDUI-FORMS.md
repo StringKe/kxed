@@ -144,7 +144,7 @@ impl LiveComponent for Removal {
 - **等待和恢复** 加载时遮罩阻止重复点击，显示加载圈。回传失败时仍可按 Esc 或点遮罩关闭。重挂时按回传的状态恢复弹窗与允许恢复的未提交输入。关闭写回 `false`，下次重绘卸载面板。
 - **无障碍与焦点** 面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角关闭按钮与首尾焦点陷阱。按 Escape、点取消、关闭或遮罩后焦点归还触发按钮。
 - **记录预填与提交错误处理** `Modal::fill_from_record()` 打开普通弹窗或 `slide_over()` 时，尚未在 `$modal:<key>` store 中改写的字段自动回落到当前记录值（用户已修改字段以 store 为准）。服务端提交时同样以记录快照垫底未改字段并按弹窗 `Schema` 脱水（非 schema 字段不进提交面）；校验失败或服务端返回 `field_errors` 时写入 `modal_field(key, field)`，弹窗级错误写入 `modal_scope(key)`（渲染 `.kxed-modal-error`），弹窗保持打开并保留用户输入。
-- **关闭时机** 开合由 runtime 的 `kxedDisclosure` 管理，仅当收到目标匹配的 `message.completed` 钩子（同时派发 `kxed:message.completed` 窗口事件）且校验通过时才关闭弹窗，报错或校验失败时保持打开。第三方也可通过钩子、指令与 `view!` 自行实现浮层。
+- **关闭时机** 提交按钮用 `data-kxed-modal-path` 标记弹窗的开合字段。浏览器收到 `message.completed` 时，`kxedDisclosure` 核对动作名、弹窗路径和校验结果。提交通过后只关闭本次提交的弹窗，同一动作在其他记录上的弹窗保留原来的输入。操作失败或校验不通过时保持打开。自行监听 `kxed:message.completed` 时，可从 `detail.modalPath` 读取提交时的路径。
 - **参数输入** `arguments(...)` 接受数组、`Vec<Value>` 或 `|ctx: &ClosureCtx| Vec<Value>` 闭包。`metadata(...)` 接受 `Value` 或闭包（仅非空 JSON 对象时输出）。
 - **参数读取** 按钮输出转义后的 `data-livecell-params` 与 `data-livecell-metadata`，服务端以 `ComponentOperation::Call { params, metadata }` 读取，并须将事件参数视为不可信输入校验。
 

@@ -139,11 +139,12 @@ export function openScope(element: Element): Element | Document {
 export interface CompletedDetail {
   target?: unknown
   valid?: unknown
+  modalPath?: unknown
 }
 
-export function completedFor(event: Event, target: string) {
+export function completedFor(event: Event, target: string, modalPath?: string) {
   const detail = (event as CustomEvent<CompletedDetail>).detail
-  return !!detail && detail.target === target && !!detail.valid
+  return !!detail && detail.target === target && !!detail.valid && (!modalPath || detail.modalPath === modalPath)
 }
 
 export function emitInput(element: Element | undefined) {

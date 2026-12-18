@@ -192,6 +192,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       payload: EMPTY,
       kind: 'event',
       loading,
+      modalPath: loading.dataset?.kxedModalPath,
       replace: false,
       operation: 'batch',
       dispatch: { kind: 'event', transport: 'auto', updates: updates.map((update) => ({ path: update.path, value: update.value })), calls: [{ method: target, params, metadata }] },

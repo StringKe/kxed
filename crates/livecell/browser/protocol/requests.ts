@@ -123,6 +123,7 @@ export interface Command {
   payload: Record<string, unknown>
   kind: CommandKind
   loading: HTMLElement | null
+  modalPath?: string
   replace: boolean
   operation: 'none' | 'update' | 'call' | 'batch'
   dispatch?: DispatchRequest
