@@ -35,6 +35,18 @@ impl SqlTaskStore {
                     };
                     let _ = reply.send(result);
                 }
+                Write::Release(lease, reply) => {
+                    let result = if index == failed {
+                        Err(error)
+                    } else if reply.is_closed() {
+                        continue;
+                    } else {
+                        bounded(limit, self.release_lease(lease))
+                            .await
+                            .unwrap_or(Err(TaskStoreError::CommitUnknown(lease.id)))
+                    };
+                    let _ = reply.send(result);
+                }
                 Write::Checkpoint(lease, checkpoint, reply) => {
                     let result = if index == failed {
                         Err(error)

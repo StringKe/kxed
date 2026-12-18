@@ -168,7 +168,7 @@ impl TaskStore for SqlTaskStore {
 
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
-            let released = self.release_lease(lease).await;
+            let released = self.release_record(lease).await;
             if released.is_ok() {
                 self.release_exclusive(lease).await;
             }

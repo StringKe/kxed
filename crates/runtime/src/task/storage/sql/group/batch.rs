@@ -181,6 +181,10 @@ impl SqlTaskStore {
                 let (result, closed) = close(savepoint, result).await;
                 (Outcome::Admitted(result), closed)
             }
+            Write::Release(lease, _) => {
+                let (result, closed) = direct(self.release_on(*lease, Some(transaction)).await);
+                (Outcome::Flag(result), closed)
+            }
             Write::Checkpoint(lease, checkpoint, _) => {
                 let (result, closed) =
                     direct(self.checkpoint_on(transaction, *lease, checkpoint).await);
@@ -272,7 +276,7 @@ pub(super) fn lock_order(write: &Write) -> (bool, Option<[u8; 32]>, TaskId) {
     match write {
         Write::Admit(task, ..) => (true, task.idempotency, task.id),
         Write::AdmitAll(all, ..) => (true, all.tasks[0].idempotency, all.tasks[0].id),
-        Write::Checkpoint(lease, ..) => (false, None, lease.id),
+        Write::Checkpoint(lease, ..) | Write::Release(lease, _) => (false, None, lease.id),
         Write::Finish(finish, _) => (false, None, finish.lease.id),
         Write::Claim(..) => (false, None, TaskId::from_bytes([0; 16])),
     }

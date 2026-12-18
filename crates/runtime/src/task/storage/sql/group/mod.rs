@@ -22,7 +22,7 @@ mod reply;
 #[cfg(all(test, feature = "task-sqlite"))]
 mod tests;
 
-/// 将接纳、检查点与终态结算合并为单次事务提交以摊薄 fsync 开销；单项逻辑错误仅拒绝该项，数据库错误才回滚整批。
+/// 每批共用一次事务提交。单项逻辑错误只拒绝该项，数据库错误才回滚整批。
 const GROUP_LIMIT: usize = 64;
 
 /// fsync 卡住时调用方超时只丢弃回复端，排队的写入与信封仍占内存；队列按条数与字节封顶，满了直接拒绝。
@@ -96,6 +96,7 @@ enum Write {
     AdmitAll(Box<Admissions>, Reply<Vec<TaskId>>, SyncArc<AdmitGate>),
     Checkpoint(TaskLease, TaskCheckpoint, Reply<bool>),
     Finish(Box<Finish>, Reply<bool>),
+    Release(TaskLease, Reply<bool>),
     Claim(PreparedClaim, Reply<Vec<StoredTask>>),
 }
 
@@ -122,14 +123,14 @@ impl Write {
                 Write::AdmitAll(all, ..) => all.tasks.iter().map(|task| task.input.len()).sum(),
                 Write::Checkpoint(_, checkpoint, _) => checkpoint.input.len(),
                 Write::Finish(finish, _) => finish.bytes,
-                Write::Claim(..) => 0,
+                Write::Claim(..) | Write::Release(..) => 0,
             }
     }
 
-    /// 出队优先级：结算释放执行槽与结果，检查点与领取推进已接纳的任务，接纳最后。
+    /// 结算与交还租约优先，其次是检查点和领取，接纳最后。
     fn priority(&self) -> u8 {
         match self {
-            Write::Finish(..) => 0,
+            Write::Finish(..) | Write::Release(..) => 0,
             Write::Checkpoint(..) => 1,
             Write::Claim(..) => 2,
             Write::Admit(..) | Write::AdmitAll(..) => 3,
@@ -141,7 +142,9 @@ impl Write {
         match self {
             Write::Admit(_, _, reply, gate, _) => !reply.is_closed() && gate.begin(),
             Write::AdmitAll(_, reply, gate) => !reply.is_closed() && gate.begin(),
-            Write::Checkpoint(_, _, reply) | Write::Finish(_, reply) => !reply.is_closed(),
+            Write::Checkpoint(_, _, reply) | Write::Finish(_, reply) | Write::Release(_, reply) => {
+                !reply.is_closed()
+            }
             Write::Claim(_, reply) => !reply.is_closed(),
         }
     }
@@ -250,6 +253,23 @@ impl SqlTaskStore {
     ) -> Result<bool, TaskStoreError> {
         let (reply, outcome) = oneshot::channel();
         self.enqueue(group, Write::Checkpoint(lease, checkpoint, reply))?;
+        outcome
+            .await
+            .unwrap_or(Err(TaskStoreError::CommitUnknown(lease.id)))
+    }
+
+    pub(super) async fn release_record(&self, lease: TaskLease) -> Result<bool, TaskStoreError> {
+        let Some(group) = self
+            .driver
+            .group()
+            .filter(|group| matches!(group.mode, GroupMode::Server { .. }))
+        else {
+            return self.release_lease(lease).await;
+        };
+        let (reply, outcome) = oneshot::channel();
+        if self.enqueue(group, Write::Release(lease, reply)).is_err() {
+            return self.release_lease(lease).await;
+        }
         outcome
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(lease.id)))

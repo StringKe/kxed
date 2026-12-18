@@ -30,7 +30,7 @@ async fn store(fixture: &DatabaseFixture, max_connections: u32) -> SqlTaskStore 
     .unwrap()
 }
 
-/// MySQL（不含 TiDB）的接纳、检查点与结算在 group commit 里合批。
+/// MySQL（不含 TiDB）的接纳、检查点、租约交还与结算在 group commit 里合批。
 async fn grouped(fixture: &DatabaseFixture) -> bool {
     if fixture.database.get_database_backend() != DbBackend::MySql {
         return false;
@@ -71,6 +71,72 @@ fn checkpoint() -> TaskCheckpoint {
         attempt: 1,
         sequence: 1,
     }
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
+async fn concurrent_releases_only_accept_each_current_lease_once() {
+    use super::service_support::Host;
+    use futures_util::future::join_all;
+    use std::sync::Arc;
+
+    let fixture = row_lock_fixture().await;
+    let store = store(&fixture, 4).await;
+    let host = Host::new(Arc::new(store.clone()), 1).await;
+    host.service.shutdown().await.unwrap();
+    let leases = leases(&store, 18).await;
+    let counts = || {
+        let metrics = host.service.render_metrics();
+        let read = |name| {
+            metrics
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix(name)?
+                        .strip_prefix(' ')?
+                        .parse::<u64>()
+                        .ok()
+                })
+                .unwrap_or_default()
+        };
+        (
+            read("kxed_task_group_commit_batch_total"),
+            read("kxed_task_group_commit_write_total"),
+        )
+    };
+    let before = counts();
+    let results = join_all(leases.iter().enumerate().flat_map(|(index, &lease)| {
+        let mut stale = lease;
+        match index % 3 {
+            0 => stale.owner[0] ^= 1,
+            1 => stale.incarnation[0] ^= 1,
+            _ => stale.generation += 1,
+        }
+        [
+            store.release(stale),
+            store.release(lease),
+            store.release(lease),
+        ]
+    }))
+    .await;
+    for group in results.chunks_exact(3) {
+        assert_eq!(group[0], Ok(false));
+        assert_ne!(group[1].as_ref().unwrap(), group[2].as_ref().unwrap());
+    }
+    if grouped(&fixture).await {
+        let after = counts();
+        let writes = after.1 - before.1;
+        assert_eq!(writes, results.len() as u64);
+        assert!((1..writes).contains(&(after.0 - before.0)));
+    }
+    let next = store.claim(claim(2)).await.unwrap();
+    assert_eq!(next.len(), leases.len());
+    for task in next {
+        let current = task.lease.unwrap();
+        let old = leases.iter().find(|lease| lease.id == current.id).unwrap();
+        assert!(!store.release(*old).await.unwrap());
+        assert!(store.release(current).await.unwrap());
+    }
+    store.close().await.unwrap();
 }
 
 fn spawn_checkpoint(

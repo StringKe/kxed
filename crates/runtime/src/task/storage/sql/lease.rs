@@ -109,6 +109,14 @@ impl SqlTaskStore {
     }
 
     pub(super) async fn release_lease(&self, lease: TaskLease) -> Result<bool, TaskStoreError> {
+        self.release_on(lease, None).await
+    }
+
+    pub(super) async fn release_on(
+        &self,
+        lease: TaskLease,
+        transaction: Option<&sea_orm::DatabaseTransaction>,
+    ) -> Result<bool, TaskStoreError> {
         let scheduler = self.audit.stamp(&Actor::scheduler())?;
         let statement = Query::update()
             .table(self.records_table())
@@ -121,11 +129,12 @@ impl SqlTaskStore {
             .values(self.audit.updated(UpdatedBy::Actor(&scheduler)))
             .cond_where(self.live_lease(lease)?)
             .to_owned();
-        Ok(self
-            .execute_write(&statement)
-            .await
-            .map_err(|error| self.acquire_or_unavailable(error))?
-            .rows_affected()
+        Ok(match transaction {
+            Some(tx) => tx.execute(&statement).await,
+            None => self.execute_write(&statement).await,
+        }
+        .map_err(|error| self.acquire_or_unavailable(error))?
+        .rows_affected()
             == 1)
     }
 }

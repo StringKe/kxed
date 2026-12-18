@@ -58,7 +58,7 @@ pub(super) fn settle(batch: Vec<Write>, outcomes: Vec<Outcome>, commit: Commit) 
                 let unknown = TaskStoreError::CommitUnknown(all.witness);
                 resolve(reply, result, unknown, commit);
             }
-            Write::Checkpoint(lease, _, reply) => {
+            Write::Checkpoint(lease, _, reply) | Write::Release(lease, reply) => {
                 let result = match outcome {
                     Some(Outcome::Flag(result)) => result,
                     other => Err(Outcome::error(other.as_ref())),
