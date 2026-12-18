@@ -5,7 +5,6 @@ mod crypto;
 mod error;
 mod message;
 mod notification;
-mod p256;
 mod resolver;
 #[cfg(test)]
 mod tests;

@@ -1,9 +1,9 @@
 use crate::notify::webpush::crypto::{derive_content_keys, encrypt_with_materials};
-use crate::notify::webpush::p256::{derive_public_key, scalar_mul_uncompressed};
 use crate::notify::webpush::{
     encrypt_web_push_payload, sign_vapid_jwt, WebPushConfig, WebPushError, WebPushMessage,
     WebPushSubscription, MAX_WEBPUSH_PAYLOAD_BYTES,
 };
+use crate::p256_key::derive_public_key;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use kxed_core::{CallFailure, FailureClass};
@@ -150,8 +150,11 @@ fn rfc_8291_appendix_a_test_vector_matches_byte_for_byte() {
 
     assert_eq!(derive_public_key(&ua_private).unwrap(), ua_public);
     assert_eq!(derive_public_key(&as_private).unwrap(), as_public);
-    let shared_point = scalar_mul_uncompressed(&as_private, &ua_public).unwrap();
-    let ecdh_secret = &shared_point[1..33];
+    use aws_lc_rs::agreement::{self, PrivateKey, ECDH_P256};
+    let private = PrivateKey::from_private_key(&ECDH_P256, &as_private).unwrap();
+    let peer = agreement::UnparsedPublicKey::new(&ECDH_P256, &ua_public);
+    let secret = agreement::agree(&private, peer, (), |bytes| Ok(bytes.to_vec())).unwrap();
+    let ecdh_secret = secret.as_slice();
     assert_eq!(
         URL_SAFE_NO_PAD.encode(ecdh_secret),
         "kyrL1jIIOHEzg3sM2ZWRHDRB62YACZhhSlknJ672kSs"
@@ -241,4 +244,16 @@ fn invalid_webpush_config_and_subscription_are_rejected() {
     let bad_topic = WebPushMessage::text(bad_sub, "hi").topic("invalid topic!");
     let err = bad_topic.validate_topic().unwrap_err();
     assert_eq!(err.code(), "notify_invalid_request");
+}
+
+#[test]
+fn webpush_rejects_out_of_range_private_scalars_before_signing() {
+    for byte in [0, u8::MAX] {
+        let config =
+            WebPushConfig::new("mailto:ops@example.com", URL_SAFE_NO_PAD.encode([byte; 32]));
+        assert!(matches!(
+            config.vapid_public_key_base64url(),
+            Err(WebPushError::InvalidConfig(reason)) if reason == "VAPID private key scalar must be in 1..n"
+        ));
+    }
 }

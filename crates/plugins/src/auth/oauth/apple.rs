@@ -1,4 +1,3 @@
-use super::apple_p256::derive_public_key;
 use super::pkce::now_unix_secs;
 use super::{OAuthError, OAuthIdentityProfile};
 use crate::auth::jwt::crypto::{install_crypto_provider, jsonwebtoken as jwt};
@@ -19,13 +18,6 @@ pub const DEFAULT_APPLE_CLIENT_SECRET_LIFETIME: Duration = Duration::from_secs(3
 pub const MAX_APPLE_CLIENT_SECRET_LIFETIME: Duration = Duration::from_secs(180 * 24 * 3600);
 
 const MAX_APPLE_USER_JSON_BYTES: usize = 8 * 1024;
-const P256_PKCS8_PREFIX: [u8; 36] = [
-    0x30, 0x81, 0x87, 0x02, 0x01, 0x00, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02,
-    0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x04, 0x6d, 0x30, 0x6b, 0x02,
-    0x01, 0x01, 0x04, 0x20,
-];
-const P256_PKCS8_PUBLIC_TAG: [u8; 5] = [0xa1, 0x44, 0x03, 0x42, 0x00];
-
 /// Apple Sign In 动态签发 ES256 `client_secret` JWT 所需的开发者私钥配置。
 #[non_exhaustive]
 #[derive(Clone, Debug)]
@@ -125,12 +117,9 @@ fn normalize_p256_pkcs8_pem(pem: &str) -> Result<Zeroizing<Vec<u8>>, OAuthError>
     }
     // 兼容 Apple Developer 下载的不含 `[1] publicKey` 的 PKCS#8 v1 与 SEC1 ECPrivateKey。
     let scalar = extract_raw_p256_scalar(&der)?;
-    let public_key = derive_public_key(&scalar)?;
-    let mut normalized = Zeroizing::new([0u8; 138]);
-    normalized[..36].copy_from_slice(&P256_PKCS8_PREFIX);
-    normalized[36..68].copy_from_slice(&*scalar);
-    normalized[68..73].copy_from_slice(&P256_PKCS8_PUBLIC_TAG);
-    normalized[73..138].copy_from_slice(&public_key);
+    let normalized = crate::p256_key::pkcs8(&scalar).ok_or_else(|| {
+        OAuthError::invalid_config("Apple P-256 private key scalar must be in 1..n")
+    })?;
     EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &*normalized, &rng)
         .map_err(|_| OAuthError::invalid_config("Apple P-256 private key rejected by ring"))?;
     Ok(Zeroizing::new(normalized.to_vec()))

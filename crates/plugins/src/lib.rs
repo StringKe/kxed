@@ -3,6 +3,8 @@
 
 #[cfg(any(feature = "auth", feature = "session"))]
 mod announce;
+#[cfg(any(feature = "auth-oauth", feature = "notify-webpush"))]
+mod p256_key;
 #[cfg(any(
     feature = "auth",
     feature = "cache",

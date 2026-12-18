@@ -268,3 +268,17 @@ async fn facebook_preset_parses_nested_picture_and_verifies_limited_login_oidc()
         Some("https://platform-lookaside.fbsbx.com/limited.jpg")
     );
 }
+
+#[test]
+fn apple_rejects_out_of_range_private_scalars_before_signing() {
+    for byte in [0, u8::MAX] {
+        let mut der = vec![0x30, 0x25, 0x02, 0x01, 0x01, 0x04, 0x20];
+        der.extend_from_slice(&[byte; 32]);
+        let pem = SecretString::from(build_pem("EC PRIVATE KEY", &der));
+        let config = AppleClientSecretConfig::new("TEAM123456", "KEY7890123", pem);
+        assert!(matches!(
+            generate_apple_client_secret_at("com.example.web", &config, now_unix()),
+            Err(OAuthError::InvalidConfig { reason }) if reason == "Apple P-256 private key scalar must be in 1..n"
+        ));
+    }
+}

@@ -4615,6 +4615,7 @@ dependencies = [
  "async-imap",
  "async-pop",
  "async-trait",
+ "aws-lc-rs",
  "axum",
  "base64 0.23.1",
  "blake3",

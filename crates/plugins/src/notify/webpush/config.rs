@@ -1,4 +1,4 @@
-use super::{p256, WebPushError};
+use super::WebPushError;
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_utils::codec::{
     decode_base64, decode_base64_flexible as decode_b64_flexible, encode_base64_url,
@@ -18,15 +18,6 @@ pub const MAX_VAPID_EXPIRATION: Duration = Duration::from_secs(24 * 3_600);
 pub const DEFAULT_WEBPUSH_TTL: u32 = 86_400;
 
 const MIN_VAPID_EXPIRATION: Duration = Duration::from_secs(60);
-
-/// RFC 5958 v1 + RFC 5915 P-256 PKCS#8 DER 前缀（紧接 32 字节原始私钥）。
-const P256_PKCS8_PREFIX: [u8; 36] = [
-    0x30, 0x81, 0x87, 0x02, 0x01, 0x00, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02,
-    0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x04, 0x6d, 0x30, 0x6b, 0x02,
-    0x01, 0x01, 0x04, 0x20,
-];
-/// 32 字节私钥之后的 `[1] BIT STRING publicKey` 头（紧接 65 字节未压缩公钥）。
-const P256_PKCS8_PUBLIC_TAG: [u8; 5] = [0xa1, 0x44, 0x03, 0x42, 0x00];
 
 /// Web Push 通道配置。`vapid_private_key` 支持 32 字节原始 P-256 Base64URL 私钥，也支持 PKCS#8 PEM/DER 与 SEC1 EC PEM。
 #[derive(Clone, Debug, Deserialize)]
@@ -191,20 +182,12 @@ fn key_pair_from_raw_scalar(
     scalar: &[u8; 32],
     rng: &SystemRandom,
 ) -> Result<EcdsaKeyPair, WebPushError> {
-    let public_key = p256::derive_public_key(scalar)?;
-    let pkcs8 = build_p256_pkcs8(scalar, &public_key);
+    let pkcs8 = crate::p256_key::pkcs8(scalar).ok_or_else(|| {
+        WebPushError::InvalidConfig("VAPID private key scalar must be in 1..n".to_owned())
+    })?;
     EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &*pkcs8, rng).map_err(|_| {
         WebPushError::InvalidConfig("VAPID P-256 private key rejected by ring".to_owned())
     })
-}
-
-fn build_p256_pkcs8(private_key: &[u8; 32], public_key: &[u8; 65]) -> Zeroizing<[u8; 138]> {
-    let mut doc = Zeroizing::new([0u8; 138]);
-    doc[..36].copy_from_slice(&P256_PKCS8_PREFIX);
-    doc[36..68].copy_from_slice(private_key);
-    doc[68..73].copy_from_slice(&P256_PKCS8_PUBLIC_TAG);
-    doc[73..138].copy_from_slice(public_key);
-    doc
 }
 
 fn decode_pem_body(pem: &str) -> Result<Zeroizing<Vec<u8>>, WebPushError> {

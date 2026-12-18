@@ -1,7 +1,6 @@
 //! OAuth2 / OIDC 授权码流（PKCE S256、防重放 `state` / `nonce`）、OIDC Discovery + `ArcSwap` JWKS 缓存验签、Telegram Login Widget 验签以及防接管与防自锁外部身份绑定存储。
 
 mod apple;
-mod apple_p256;
 mod client;
 mod config;
 mod error;
