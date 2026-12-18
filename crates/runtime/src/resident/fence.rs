@@ -36,15 +36,16 @@ impl FenceSource {
     }
 
     /// 发放下一个 fence，严格大于本进程已发放的任何值与经 [`Self::observe`] 吸收的前任高水位；墙钟回拨仅令秒内低位继续递增，不会使 fence 变小。
-    pub(crate) fn next(&self) -> u64 {
+    /// 时间无法编码或高水位已耗尽时返回 `None`，不再发放令牌。
+    pub(crate) fn next(&self) -> Option<u64> {
         self.next_at(unix_secs())
     }
 
-    pub(super) fn next_at(&self, now: u64) -> u64 {
-        let base = now << SECOND_SHIFT;
+    pub(super) fn next_at(&self, now: u64) -> Option<u64> {
+        let base = now.checked_mul(1 << SECOND_SHIFT)?;
         let mut observed = self.high_water.load(Ordering::Acquire);
         loop {
-            let candidate = base.max(observed.saturating_add(1));
+            let candidate = base.max(observed.checked_add(1)?);
             match self.high_water.compare_exchange_weak(
                 observed,
                 candidate,
@@ -53,7 +54,7 @@ impl FenceSource {
             ) {
                 Ok(_) => {
                     self.record_skew(candidate, now);
-                    return candidate;
+                    return Some(candidate);
                 }
                 Err(current) => observed = current,
             }
@@ -68,6 +69,9 @@ impl FenceSource {
     pub(super) fn observe_at(&self, fence: u64, now: u64) -> bool {
         self.record_skew(fence, now);
         // 校验后继值 `fence + 1` 不溢出且仍在领先上限内，避免接受边界值后本机下次发放立即自触发 runaway。
+        if now > u64::from(u32::MAX) {
+            return false;
+        }
         let Some(next) = fence.checked_add(1) else {
             tracing::warn!("rejected a predecessor resident fence at u64::MAX");
             return false;
@@ -183,10 +187,10 @@ mod tests {
     #[test]
     fn successive_fences_are_strictly_increasing_within_one_second() {
         let source = FenceSource::new();
-        let mut previous = source.next();
+        let mut previous = source.next().unwrap();
         assert_ne!(previous >> SECOND_SHIFT, 0, "高位必须是激活时刻的 unix 秒");
         for _ in 0..1_000 {
-            let next = source.next();
+            let next = source.next().unwrap();
             assert!(next > previous);
             previous = next;
         }
@@ -196,11 +200,11 @@ mod tests {
     #[test]
     fn a_larger_predecessor_fence_still_yields_a_larger_local_fence() {
         let source = FenceSource::new();
-        let issued = source.next();
+        let issued = source.next().unwrap();
         // 前任启动更早或在同一秒内高频发放时其 fence 大于本机当前值，接管方仍须产出更大的值。
         let predecessor = issued + 4_000_000_000;
         source.observe(predecessor);
-        let taken_over = source.next();
+        let taken_over = source.next().unwrap();
         assert!(taken_over > predecessor);
         assert!(taken_over > issued);
     }
@@ -209,7 +213,7 @@ mod tests {
     #[test]
     fn a_predecessor_fence_from_the_future_is_reported_as_clock_skew() {
         let source = FenceSource::new();
-        source.next();
+        source.next().unwrap();
         assert_eq!(source.skew(), FenceSkew::default());
 
         let ahead = (unix_secs() + 3_600) << SECOND_SHIFT;
@@ -219,21 +223,21 @@ mod tests {
         assert!(skew.max_secs >= 3_599, "{skew:?}");
 
         // 吸收之后本机发放的 fence 仍带着对方的秒基数，偏斜继续被计入。
-        assert!(source.next() > ahead);
+        assert!(source.next().unwrap() > ahead);
         assert_eq!(source.skew().total, 2);
     }
 
     #[test]
     fn a_predecessor_fence_beyond_the_lead_bound_is_not_absorbed() {
         let source = FenceSource::new();
-        let issued = source.next();
+        let issued = source.next().unwrap();
         assert!(!source.observe(u64::MAX));
         assert!(!source.observe((unix_secs() + MAX_FENCE_LEAD_SECS + 60) << SECOND_SHIFT));
         assert_eq!(source.high_water(), issued);
         assert_eq!(source.skew().total, 2, "拒收的值仍按时钟偏斜计数");
-        let next = source.next();
+        let next = source.next().unwrap();
         assert!(next > issued);
-        assert!(source.next() > next);
+        assert!(source.next().unwrap() > next);
     }
 
     /// 墙钟前跳期间发放的高水位在时钟修复后不回落：对端每次握手都拒收它。
@@ -244,9 +248,9 @@ mod tests {
             (unix_secs() + MAX_FENCE_LEAD_SECS + 3_600) << SECOND_SHIFT,
             Ordering::Release,
         );
-        let persisted = runaway.next();
+        let persisted = runaway.next().unwrap();
         let peer = FenceSource::new();
-        let issued = peer.next();
+        let issued = peer.next().unwrap();
         for _ in 0..3 {
             assert!(!peer.observe(runaway.high_water()));
             assert_eq!(
@@ -257,7 +261,7 @@ mod tests {
         }
         assert!(runaway.runaway_reported.load(Ordering::Relaxed));
         assert_eq!(peer.high_water(), issued);
-        assert!(runaway.next() > persisted);
+        assert!(runaway.next().unwrap() > persisted);
     }
 
     #[test]
@@ -267,11 +271,11 @@ mod tests {
             (unix_secs() + MAX_FENCE_LEAD_SECS + 3_600) << SECOND_SHIFT,
             Ordering::Release,
         );
-        let persisted = runaway.next();
+        let persisted = runaway.next().unwrap();
 
         let restarted = FenceSource::new();
         assert_eq!(restarted.high_water(), 0);
-        let replacement = restarted.next();
+        let replacement = restarted.next().unwrap();
         assert!(
             replacement < persisted,
             "重启只清除内存，不恢复外部 fence 单调性"
@@ -279,7 +283,7 @@ mod tests {
         assert!(!restarted.observe(persisted), "重启后仍拒收外部已知高水位");
         assert_eq!(restarted.high_water(), replacement);
         assert!(
-            restarted.next() < persisted,
+            restarted.next().unwrap() < persisted,
             "外部存储的 fence <= 新 fence 条件仍不满足"
         );
     }
@@ -287,7 +291,7 @@ mod tests {
     #[test]
     fn a_predecessor_fence_from_the_past_is_not_skew() {
         let source = FenceSource::new();
-        let issued = source.next();
+        let issued = source.next().unwrap();
         source.observe(issued.saturating_sub(1 << SECOND_SHIFT));
         assert_eq!(source.skew(), FenceSkew::default());
     }
@@ -295,11 +299,11 @@ mod tests {
     #[test]
     fn observing_a_smaller_predecessor_fence_never_moves_the_high_water_back() {
         let source = FenceSource::new();
-        let issued = source.next();
+        let issued = source.next().unwrap();
         source.observe(0);
         source.observe(issued - 1);
         assert_eq!(source.high_water(), issued);
-        assert!(source.next() > issued);
+        assert!(source.next().unwrap() > issued);
     }
 
     /// INV-03a 回归保护：恰好处于 MAX_FENCE_LEAD_SECS 边界且低 32 位全 1 的前任 fence 被拒收，防止本机下次发放自触发 runaway。
@@ -312,7 +316,7 @@ mod tests {
 
         let safe_boundary = boundary_fence - 1;
         assert!(source.observe_at(safe_boundary, now));
-        let next = source.next_at(now);
+        let next = source.next_at(now).unwrap();
         assert_eq!(next, boundary_fence);
         assert!(next > safe_boundary);
     }
@@ -323,8 +327,8 @@ mod tests {
         let now = u64::from(u32::MAX);
         let source = FenceSource::new();
         assert!(!source.observe_at(u64::MAX, now));
-        let first = source.next_at(now);
-        let second = source.next_at(now);
+        let first = source.next_at(now).unwrap();
+        let second = source.next_at(now).unwrap();
         assert!(second > first);
     }
 }

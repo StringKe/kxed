@@ -32,7 +32,7 @@ proptest! {
         prop_assert_eq!(accepted, expected_accept);
 
         if accepted {
-            let issued = source.next_at(now);
+            let issued = source.next_at(now).unwrap();
             prop_assert!(issued > fence, "issued={} must exceed accepted fence={}", issued, fence);
             prop_assert!(
                 (issued >> SECOND_SHIFT).saturating_sub(now) <= MAX_FENCE_LEAD_SECS,
@@ -66,7 +66,7 @@ proptest! {
                 let _ = source.observe_at(candidate, now);
             } else {
                 let clock = now.saturating_sub(raw % 10);
-                let issued = source.next_at(clock);
+                let issued = source.next_at(clock).unwrap();
                 if let Some(prev) = last_issued {
                     prop_assert!(issued > prev, "fence must be strictly increasing: {} <= {}", issued, prev);
                 }
@@ -83,12 +83,33 @@ proptest! {
         let accepted = source.observe_at(fence, now);
         if accepted {
             prop_assert!(fence < u64::MAX);
-            let first = source.next_at(now);
+            let first = source.next_at(now).unwrap();
             prop_assert!(first > fence);
-            if first < u64::MAX {
-                let second = source.next_at(now);
-                prop_assert!(second > first);
-            }
+            prop_assert_eq!(source.next_at(now), first.checked_add(1));
         }
     }
+}
+
+#[test]
+fn the_last_fence_is_issued_once_and_never_wraps_or_repeats() {
+    let now = u64::from(u32::MAX);
+    for remaining in 1..=32 {
+        let source = FenceSource::new();
+        assert!(source.observe_at(u64::MAX - remaining, now));
+        for offset in (0..remaining).rev() {
+            assert_eq!(source.next_at(now), Some(u64::MAX - offset));
+        }
+        for clock in [now, now - 1, now + 1] {
+            assert_eq!(source.next_at(clock), None);
+        }
+    }
+}
+
+#[test]
+fn a_wall_clock_outside_the_encoded_seconds_cannot_wrap_the_epoch() {
+    let source = FenceSource::new();
+    let now = u64::from(u32::MAX);
+    assert!(!source.observe_at(1, now + 1));
+    assert_eq!(source.next_at(now + 1), None);
+    assert_eq!(source.next_at(now), Some(now << SECOND_SHIFT));
 }

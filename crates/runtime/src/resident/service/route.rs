@@ -118,7 +118,14 @@ impl ResidentService {
             }
         };
         let claimed = self.admit_claim(&key, &digest, verified_epoch, now)?;
-        let fence = self.fence.next();
+        let Some(fence) = self.fence.next() else {
+            if claimed {
+                self.table.claim_finish(&key);
+            }
+            self.metrics
+                .record_activate_reject(ActivateRejectReason::Degraded);
+            return Err(ResidentError::Unavailable.into());
+        };
         let (inbox, receiver) = mpsc::channel(self.settings.capacity_mailbox);
         let shutdown = Arc::new(ShutdownSignal::default());
         let relocate = Arc::new(Notify::new());

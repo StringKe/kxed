@@ -179,6 +179,8 @@ impl Room {
   - 此时递增 `kxed_placement_fence_skew_total` 并记录 `claim_total{outcome="timeout"}`。
 - **免握手路径跨秒推进**：`lease_wait` 与稳定视图跳过握手时，门控等待窗口至少跨越 1 个整秒，保证新实例秒基数严格大于前任（前提是集群开启 NTP，时钟偏斜小于默认 4 秒的 takeover window）。单实例部署不等待，同秒内崩溃重启可能短暂遇到至多 1 秒的 CAS 拒绝。
 
+当 Unix 秒超出 32 位，或本进程已经发放 `u64::MAX` 时，冷激活返回 `Unavailable`，释放预留的邮箱、实例和接管名额。恢复可表示的时间后仍沿用原高水位。若高水位已经耗尽，回拨时钟也不能继续发号。已有实例的令牌不受影响。
+
 #### 异常墙钟的排查与恢复
 
 节点时钟大幅前跳并写入存储后，业务可能因 CAS 拒绝返回 503 或 409。检查 `kxed_placement_fence_skew_total`、`kxed_placement_fence_skew_max_seconds` 是否非零，以及 error 日志中的 `high_water` 和 `lead_secs`。

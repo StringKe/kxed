@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicUsize;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
     let fence = Arc::new(FenceSource::new());
-    let issued = fence.next();
+    let issued = fence.next().unwrap();
     let predecessor_fence = issued + (1 << 31);
     let handler = Arc::new(ScriptedRelease {
         calls: Arc::new(AtomicUsize::new(0)),
@@ -31,7 +31,7 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
     placement.publish(view);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
-    assert!(fence.next() < predecessor_fence);
+    assert!(fence.next().unwrap() < predecessor_fence);
     let stamp = stamp_of(&placement);
     let ttl = claim_span(&fast_settings());
     let round = match table.claim_begin(&key, stamp, Instant::now(), ttl) {
@@ -50,7 +50,7 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
     .await;
 
     // 前任启动更早或同秒内高频发放时其 fence 高于本机刚发放的值，接管方必须吸收该高水位以通过外部存储乐观锁校验。
-    assert!(fence.next() > predecessor_fence);
+    assert!(fence.next().unwrap() > predecessor_fence);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -75,7 +75,7 @@ async fn a_predecessor_fence_far_ahead_of_the_clock_is_rejected_and_not_cleared(
     );
     placement.publish(view);
     let fence = FenceSource::new();
-    let issued = fence.next();
+    let issued = fence.next().unwrap();
 
     let cleared = resolve_predecessor(
         &fabric,
@@ -91,9 +91,9 @@ async fn a_predecessor_fence_far_ahead_of_the_clock_is_rejected_and_not_cleared(
     assert!(!cleared, "吸收不了前任高水位时不能判前任已清除");
     assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
     assert_eq!(placement.metrics().snapshot().claim_released, 0);
-    let first = fence.next();
+    let first = fence.next().unwrap();
     assert!(first > issued && first < u64::MAX);
-    assert!(fence.next() > first, "fence 必须继续严格递增");
+    assert!(fence.next().unwrap() > first, "fence 必须继续严格递增");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
