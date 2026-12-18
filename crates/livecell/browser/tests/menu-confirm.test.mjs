@@ -137,6 +137,31 @@ test('a menu item that opens a confirm bubble hides the menu body, and Escape cl
   })
 })
 
+test('菜单还在进场时打开确认气泡，动画结束后确认按钮仍靠近所点的菜单项', async () => {
+  await within(async (page) => {
+    await page.evaluate(() => {
+      const panel = document.getElementById('panel')
+      panel.style.setProperty('--kxed-motion-slide-scale-from', '1')
+      panel.style.setProperty('--kxed-motion-slide-shift', '0px')
+      panel.style.animationDuration = '1s'
+    })
+    await page.click('#more')
+    await shown(page, '#panel')
+    await page.waitForFunction(() => document.getElementById('panel').getAnimations().length > 0)
+    await page.click('#delete', { force: true })
+    await shown(page, '#bubble')
+    await reaches(page, '', 'bcancel')
+    await page.waitForFunction(() => document.getElementById('panel').getAnimations({ subtree: true }).length === 0)
+    const item = await page.locator('#delete').boundingBox()
+    const bubble = await page.locator('#bubble').boundingBox()
+    assert.ok(bubble.x >= 0 && bubble.x + bubble.width <= page.viewportSize().width, JSON.stringify(bubble))
+    assert.ok(bubble.y >= 0 && bubble.y + bubble.height <= page.viewportSize().height, JSON.stringify(bubble))
+    assert.ok(bubble.x < item.x + item.width && bubble.x + bubble.width > item.x, JSON.stringify({ item, bubble }))
+    await page.click('#bcancel')
+    await hidden(page, '#panel')
+  })
+})
+
 test('cancelling the confirm bubble also closes the menu', async () => {
   await within(async (page) => {
     await page.click('#more')

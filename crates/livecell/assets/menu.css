@@ -107,7 +107,7 @@
 .kxed-menu-panel .kxed-menu-item.kxed-color-warning:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-warning-light-hover); }
 
 /* 菜单项打开确认气泡时面板自己隐藏，气泡留在原位，不与菜单叠成两层。 */
-.kxed-menu-panel[data-confirming] { visibility: hidden; pointer-events: none; }
+.kxed-menu-panel[data-confirming] { visibility: hidden; pointer-events: none; animation-name: none; }
 .kxed-menu-panel[data-confirming] .kxed-popconfirm-panel { visibility: visible; pointer-events: auto; }
 
 /* 禁用项排在危险色之后、特异度相同，危险色盖不住禁用态。点击后 runtime 立即写的忙碌 aria-disabled 不算禁用，否则每次点菜单项都闪一下禁用灰与禁止光标。 */

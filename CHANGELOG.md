@@ -1115,6 +1115,7 @@
 
 #### 表格与后台筛选
 
+- 修复菜单刚展开时点击操作，确认气泡可能跑到屏幕外的问题。
 - 修复 Fly 资源动作提交成功后旧弹窗再次打开、沿用上次输入的问题。成功时只重置当前弹窗，失败时保留输入。
 - **筛选校验失败（批量超限、非法数字、非法日期、区间倒置）按页面语言与筛选控件显示名本地化渲染（`kxed-livecell`：`sdui`、`fly`）**。
   - 原先 `FilterValueError` 转成 `ResourceError` / `RecordError` 时直接落为英文 `Display` 文本（如 `filter employee_nos has 501 items, exceeding limit 500`），中文后台表体直接显示英文原文。
