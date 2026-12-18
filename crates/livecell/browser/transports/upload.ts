@@ -40,6 +40,17 @@ export class LivecellUploadGoneError extends Error {
   }
 }
 
+class UploadTimeoutError extends Error {
+  constructor() {
+    super('Livecell upload timed out')
+  }
+}
+
+// 重挂中止（Gone）与空闲超时保留各自错误；其余来源（调用方取消）统一为 aborted。
+function abortFailure(reason: unknown): Error {
+  return reason instanceof LivecellUploadGoneError || reason instanceof UploadTimeoutError ? reason : new Error('Livecell upload aborted')
+}
+
 class UploadRefusal {
   constructor(
     readonly error: Error,
@@ -64,9 +75,8 @@ export interface UploadEndpoints {
 }
 
 export class UploadTransport {
-  private readonly active = new Set<XMLHttpRequest>()
-  private readonly replaced = new WeakSet<XMLHttpRequest>()
-  private readonly waiting = new Set<() => void>()
+  // stop() 中止它即取消全部在途请求与退避等待，随后换新的供后续上传使用。
+  private stopper = new AbortController()
 
   constructor(
     private readonly deadlines: () => UploadDeadlines = () => DEFAULT_UPLOAD_DEADLINES,
@@ -110,12 +120,9 @@ export class UploadTransport {
 
   // 重挂前中止全部在途上传与退避等待：重挂前 page 的 XHR 已无归属，放任完成只会在共享存储留下孤儿对象。
   stop() {
-    for (const request of this.active) {
-      this.replaced.add(request)
-      request.abort()
-    }
-    this.active.clear()
-    for (const cancel of this.waiting) cancel()
+    const stopped = this.stopper
+    this.stopper = new AbortController()
+    stopped.abort(new LivecellUploadGoneError())
   }
 
   private retryDelay(refusal: UploadRefusal, attempt: number, waited: number): number | null {
@@ -134,101 +141,102 @@ export class UploadTransport {
   }
 
   private wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
-    if (signal?.aborted) return Promise.reject(new Error('Livecell upload aborted'))
+    const cancelled = this.cancellation(signal)
+    if (cancelled.aborted) return Promise.reject(abortFailure(cancelled.reason))
     return new Promise((resolve, reject) => {
-      const finish = (error?: Error) => {
+      const aborted = () => {
         clearTimeout(timer)
-        this.waiting.delete(cancel)
-        signal?.removeEventListener('abort', aborted)
-        if (error) reject(error)
-        else resolve()
+        reject(abortFailure(cancelled.reason))
       }
-      const cancel = () => finish(new LivecellUploadGoneError())
-      const aborted = () => finish(new Error('Livecell upload aborted'))
-      const timer = setTimeout(() => finish(), ms)
-      this.waiting.add(cancel)
-      signal?.addEventListener('abort', aborted, { once: true })
+      const timer = setTimeout(() => {
+        cancelled.removeEventListener('abort', aborted)
+        resolve()
+      }, ms)
+      cancelled.addEventListener('abort', aborted, { once: true })
     })
   }
 
+  // 合并调用方取消与 stop()；reason 保留来源，由 abortFailure 映射成调用方依赖的错误。
+  private cancellation(signal: AbortSignal | undefined, ...extra: AbortSignal[]): AbortSignal {
+    return AbortSignal.any([this.stopper.signal, ...extra, ...(signal ? [signal] : [])])
+  }
+
   // 带 progress 时请求体是文件本身（或自定义 Multipart FormData）；直传的授权与回报没有请求体，只带凭据与 extra 头。
-  private attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void, multipart = false): Promise<string> {
+  private async attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void, multipart = false): Promise<string> {
+    const root = document.querySelector<HTMLElement>('[data-livecell-page]')
+    if (!root) throw new Error('Missing Livecell page root')
+    const endpoint = root.dataset.livecellEndpoint || ''
+    const page = root.dataset.livecellPage || ''
+    const connection = root.dataset.livecellConnection || ''
+    const csrf = root.dataset.livecellCsrf || ''
+    const revision = root.dataset.livecellRevision || '0'
+    const guard = root.dataset.livecellGuard || ''
+    if (!endpoint || !page || !connection || !csrf) throw new Error('Missing Livecell upload credentials')
+    const request = new XMLHttpRequest()
+    request.open('POST', path.startsWith('/upload') ? endpoint + path : path)
+    request.withCredentials = true
+    if (!multipart) request.setRequestHeader('Content-Type', 'application/octet-stream')
+    request.setRequestHeader('X-Kxed-Page', page)
+    request.setRequestHeader('X-Kxed-Connection', connection)
+    request.setRequestHeader('X-Kxed-Csrf', csrf)
+    request.setRequestHeader('X-Kxed-Revision', revision)
+    if (guard) request.setRequestHeader('X-Kxed-Guard', guard)
+    request.setRequestHeader('X-Kxed-Upload-Field', encodeURIComponent(field))
+    request.setRequestHeader('X-Kxed-Upload-Name', encodeURIComponent(file.name))
+    request.setRequestHeader('X-Kxed-Upload-Type', encodeURIComponent(file.type))
+    for (const [name, value] of Object.entries(extra)) request.setRequestHeader(name, value)
+    let body: FormData | File | null = progress ? file : null
+    if (multipart) {
+      body = new FormData()
+      body.append('field', field)
+      body.append('file', file, file.name)
+    }
+    const first = progress ? this.deadlines().idleMs : this.deadlines().responseMs
+    const track = progress && ((arm: (ms: number) => void) => this.track(request, field, file, progress, arm))
+    return this.send<string>(request, signal, first, body, 'Livecell upload failed', track, (resolve, reject) => {
+      if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
+      const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
+      if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
+      if (request.status < 200 || request.status >= 300) {
+        const error = responseError(request, progress !== undefined)
+        return reject(request.status === 409 && error.code === REVISION_CONFLICT ? new RevisionConflict(error, revision) : error)
+      }
+      resolve(request.responseText)
+    })
+  }
+
+  // 空闲期限、取消与监听清理的共用部分；调用方只提供请求、请求体和对 load 的解释。
+  private send<T>(request: XMLHttpRequest, signal: AbortSignal | undefined, firstMs: number, body: XMLHttpRequestBodyInit | null, failure: string, track: ((arm: (ms: number) => void) => void) | undefined, loaded: (resolve: (value: T) => void, reject: (error: unknown) => void) => void): Promise<T> {
     return new Promise((resolve, reject) => {
-      const root = document.querySelector<HTMLElement>('[data-livecell-page]')
-      if (!root) return reject(new Error('Missing Livecell page root'))
-      const endpoint = root.dataset.livecellEndpoint || ''
-      const page = root.dataset.livecellPage || ''
-      const connection = root.dataset.livecellConnection || ''
-      const csrf = root.dataset.livecellCsrf || ''
-      const revision = root.dataset.livecellRevision || '0'
-      const guard = root.dataset.livecellGuard || ''
-      if (!endpoint || !page || !connection || !csrf) return reject(new Error('Missing Livecell upload credentials'))
-      const targetUrl = path.startsWith('/upload') ? endpoint + path : path
-      const request = new XMLHttpRequest()
-      const abort = () => request.abort()
+      const timeout = new AbortController()
+      const cancelled = this.cancellation(signal, timeout.signal)
+      if (cancelled.aborted) return reject(abortFailure(cancelled.reason))
       let timer: ReturnType<typeof setTimeout> | undefined
-      let timedOut = false
       const arm = (ms: number) => {
         clearTimeout(timer)
-        timer = setTimeout(() => {
-          timedOut = true
-          request.abort()
-        }, ms)
+        timer = setTimeout(() => timeout.abort(new UploadTimeoutError()), ms)
       }
-      this.active.add(request)
-      request.open('POST', targetUrl)
-      request.withCredentials = true
-      if (!multipart) request.setRequestHeader('Content-Type', 'application/octet-stream')
-      request.setRequestHeader('X-Kxed-Page', page)
-      request.setRequestHeader('X-Kxed-Connection', connection)
-      request.setRequestHeader('X-Kxed-Csrf', csrf)
-      request.setRequestHeader('X-Kxed-Revision', revision)
-      if (guard) request.setRequestHeader('X-Kxed-Guard', guard)
-      request.setRequestHeader('X-Kxed-Upload-Field', encodeURIComponent(field))
-      request.setRequestHeader('X-Kxed-Upload-Name', encodeURIComponent(file.name))
-      request.setRequestHeader('X-Kxed-Upload-Type', encodeURIComponent(file.type))
-      for (const [name, value] of Object.entries(extra)) request.setRequestHeader(name, value)
-      if (progress) this.track(request, field, file, progress, arm)
+      const abort = () => request.abort()
+      const cleanup = () => {
+        clearTimeout(timer)
+        cancelled.removeEventListener('abort', abort)
+      }
+      track?.(arm)
       request.addEventListener('load', () => {
         cleanup()
-        if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
-        const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
-        if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
-        if (request.status < 200 || request.status >= 300) {
-          const error = responseError(request, progress !== undefined)
-          return reject(request.status === 409 && error.code === REVISION_CONFLICT ? new RevisionConflict(error, revision) : error)
-        }
-        resolve(request.responseText)
+        loaded(resolve, reject)
       })
       request.addEventListener('error', () => {
         cleanup()
-        reject(new Error('Livecell upload failed'))
+        reject(new Error(failure))
       })
       request.addEventListener('abort', () => {
         cleanup()
-        if (timedOut) return reject(new Error('Livecell upload timed out'))
-        // 重挂中止的上传与 Gone 同类：重挂前 page 已作废，调用方等重挂结束后对新 page 重传。
-        reject(this.replaced.has(request) ? new LivecellUploadGoneError() : new Error('Livecell upload aborted'))
+        reject(abortFailure(cancelled.reason))
       })
-      const cleanup = () => {
-        clearTimeout(timer)
-        this.active.delete(request)
-        signal?.removeEventListener('abort', abort)
-      }
-      if (signal?.aborted) {
-        this.active.delete(request)
-        return reject(new Error('Livecell upload aborted'))
-      }
-      signal?.addEventListener('abort', abort, { once: true })
-      arm(progress ? this.deadlines().idleMs : this.deadlines().responseMs)
-      if (multipart) {
-        const body = new FormData()
-        body.append('field', field)
-        body.append('file', file, file.name)
-        request.send(body)
-      } else {
-        request.send(progress ? file : null)
-      }
+      cancelled.addEventListener('abort', abort, { once: true })
+      arm(firstMs)
+      request.send(body)
     })
   }
 
@@ -244,46 +252,21 @@ export class UploadTransport {
 
   // 存储是另一个源：不带 cookie，Content-Type 必须与签进 URL 的一致；存储拒绝时不重试，授权只能用一次。
   private put(grant: DirectGrant, field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const request = new XMLHttpRequest()
-      const abort = () => request.abort()
-      let timer: ReturnType<typeof setTimeout> | undefined
-      let timedOut = false
-      const arm = (ms: number) => {
-        clearTimeout(timer)
-        timer = setTimeout(() => {
-          timedOut = true
-          request.abort()
-        }, ms)
-      }
-      const cleanup = () => {
-        clearTimeout(timer)
-        this.active.delete(request)
-        signal?.removeEventListener('abort', abort)
-      }
-      if (signal?.aborted) return reject(new Error('Livecell upload aborted'))
-      this.active.add(request)
-      request.open('PUT', grant.url)
-      request.setRequestHeader('Content-Type', grant.content_type)
-      this.track(request, field, file, progress, arm)
-      request.addEventListener('load', () => {
-        cleanup()
+    const request = new XMLHttpRequest()
+    request.open('PUT', grant.url)
+    request.setRequestHeader('Content-Type', grant.content_type)
+    return this.send<void>(
+      request,
+      signal,
+      this.deadlines().idleMs,
+      file,
+      'Livecell direct upload failed',
+      (arm) => this.track(request, field, file, progress, arm),
+      (resolve, reject) => {
         if (request.status < 200 || request.status >= 300) return reject(new Error('Livecell direct upload failed with HTTP ' + request.status))
         resolve()
-      })
-      request.addEventListener('error', () => {
-        cleanup()
-        reject(new Error('Livecell direct upload failed'))
-      })
-      request.addEventListener('abort', () => {
-        cleanup()
-        if (timedOut) return reject(new Error('Livecell upload timed out'))
-        reject(this.replaced.has(request) ? new LivecellUploadGoneError() : new Error('Livecell upload aborted'))
-      })
-      signal?.addEventListener('abort', abort, { once: true })
-      arm(this.deadlines().idleMs)
-      request.send(file)
-    })
+      },
+    )
   }
 }
 
