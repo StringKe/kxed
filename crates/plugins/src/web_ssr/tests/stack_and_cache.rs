@@ -63,18 +63,17 @@ async fn deep_recursive_js_renders_on_large_stack_thread_without_overflow() {
             return { status: 200, html: `<p data-depth="${total}">ok</p>` };
         }
     "#;
-    let smoke_probe = crate::web_ssr::smoke_check_ssr_bundle(
-        ssr_js,
-        crate::web_ssr::SmokeOptions {
-            url: Some("http://127.0.0.1/?depth=140".to_owned()),
-            ..crate::web_ssr::SmokeOptions::default()
-        },
-    )
-    .await;
-    assert!(
-        smoke_probe.is_ok(),
-        "smoke depth=140 failed: {smoke_probe:?}"
-    );
+    for depth in [5, 50, 90, 115, 130, 140] {
+        let smoke = crate::web_ssr::smoke_check_ssr_bundle(
+            ssr_js,
+            crate::web_ssr::SmokeOptions {
+                url: Some(format!("http://127.0.0.1/?depth={depth}")),
+                ..crate::web_ssr::SmokeOptions::default()
+            },
+        )
+        .await;
+        assert!(smoke.is_ok(), "smoke depth={depth} failed: {smoke:?}");
+    }
 
     let dir = make_ssr_dir(ssr_js);
     let (mut running, router) = boot_web_ssr(

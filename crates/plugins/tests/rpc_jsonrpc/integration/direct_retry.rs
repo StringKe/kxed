@@ -11,13 +11,15 @@ use tokio::net::TcpListener;
 const H2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
 /// 启动本地明文 HTTP/2 服务端：对首个流回复 `RST_STREAM(REFUSED_STREAM)`，后续流回复给定 JSON 200 OK。
-async fn spawn_h2_refused_first_stream_server(ok_body: &'static str) -> (String, Arc<AtomicUsize>) {
+async fn spawn_h2_refused_first_stream_server(ok_body: &str) -> (String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let hits = Arc::new(AtomicUsize::new(0));
+    let ok_body = Arc::<str>::from(ok_body);
     let hits_clone = Arc::clone(&hits);
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
+            let ok_body = Arc::clone(&ok_body);
             let hits = Arc::clone(&hits_clone);
             tokio::spawn(async move {
                 let mut preface = [0u8; 24];
@@ -101,25 +103,32 @@ async fn jsonrpc_direct_internal_transport_disables_h2_refused_stream_retry_whil
         .unwrap();
 
     // 1. 直连内部变体默认启用 ProtocolRetryPolicy::Never：首个流 REFUSED_STREAM 后绝不重发，服务端计数严格为 1
-    let (direct_url, direct_hits) = spawn_h2_refused_first_stream_server(
-        r#"{"jsonrpc":"2.0","id":"d-1","result":{"ok":true}}"#,
-    )
-    .await;
-    let direct_client = JsonRpcClient::new(http.clone(), format!("{direct_url}/jsonrpc"))
-        .with_direct_internal_transport()
-        .with_strict_response(JsonRpcStrictResponseOptions::new());
-    let direct_err = direct_client
-        .call_raw_with_id("d-1", "wallet.debit", json!({ "amount": 100 }))
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(
-            direct_err,
-            JsonRpcClientError::Transport(HttpClientError::Transfer { .. })
-        ),
-        "expected transport error on REFUSED_STREAM with never policy, got {direct_err:?}"
-    );
-    assert_eq!(direct_hits.load(Ordering::SeqCst), 1);
+    for (id, amount) in [
+        ("d-1", 100),
+        ("item0", 0),
+        ("item1", 1),
+        ("含引号\"", 2),
+        ("id\\3", 3),
+    ] {
+        let result = json!({"jsonrpc":"2.0","id":id,"result":{"ok":true}});
+        let (direct_url, direct_hits) =
+            spawn_h2_refused_first_stream_server(&result.to_string()).await;
+        let direct_client = JsonRpcClient::new(http.clone(), format!("{direct_url}/jsonrpc"))
+            .with_direct_internal_transport()
+            .with_strict_response(JsonRpcStrictResponseOptions::new());
+        let direct_err = direct_client
+            .call_raw_with_id(id, "wallet.debit", json!({ "amount": amount }))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                direct_err,
+                JsonRpcClientError::Transport(HttpClientError::Transfer { .. })
+            ),
+            "expected transport error on REFUSED_STREAM with never policy, got {direct_err:?}"
+        );
+        assert_eq!(direct_hits.load(Ordering::SeqCst), 1, "{id}");
+    }
 
     // 2. 共用同一个 HttpClient 实例，但默认策略走独立连接池键，保持 reqwest 既有 REFUSED_STREAM 自动重发行为
     let (default_url, default_hits) = spawn_h2_refused_first_stream_server(

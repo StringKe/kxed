@@ -201,3 +201,20 @@ fn topic_epoch_change_reports_lagged_even_when_new_stream_catches_up_cursor() {
         vec![3]
     );
 }
+
+#[test]
+fn replay_reports_lag_if_a_resume_cursor_outlives_the_log() {
+    for latest in 0_u64..=12 {
+        let push = MemoryPush::new(32, DEFAULT_TTL);
+        for seq in 1..=latest {
+            push.record("demo".to_owned(), "tick".to_owned(), serde_json::json!(seq));
+        }
+        for after in (0..=latest + 2).chain([u64::MAX - 1, u64::MAX]) {
+            let got = push.replay_sync("demo", after, None, 64);
+            let expected: Vec<_> = (1..=latest).filter(|s| *s > after).collect();
+            let actual: Vec<_> = got.events.iter().map(|e| e.seq).collect();
+            assert_eq!(actual, expected);
+            assert_eq!(got.lagged, after > latest, "latest={latest}, after={after}");
+        }
+    }
+}
