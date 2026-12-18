@@ -12,7 +12,6 @@ mod url;
 
 pub use config::RedisConfig;
 #[cfg(feature = "redis-replicas")]
-#[cfg_attr(docsrs, doc(cfg(feature = "redis-replicas")))]
 pub use config::RedisReplicaConfig;
 pub use ctx::AppCtxRedis;
 pub use error::{redis_error_of, RedisError};

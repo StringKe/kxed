@@ -143,7 +143,6 @@ impl Logging {
 
     /// 按给定配置的 `telemetry` 段决定是否导出 OTLP traces 与 HTTP 指标。
     #[cfg(feature = "otel")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "otel")))]
     pub fn telemetry(
         mut self,
         repository: &kxed_core::ConfigRepository,

@@ -16,14 +16,11 @@ pub use config::{
     MIN_MAX_RULES_BYTES, MIN_MAX_UA_BYTES,
 };
 #[cfg(feature = "client-meta-device")]
-#[cfg_attr(docsrs, doc(cfg(feature = "client-meta-device")))]
 pub use config::{DeviceConfig, DeviceUpdateConfig};
 #[cfg(feature = "client-meta-ip")]
-#[cfg_attr(docsrs, doc(cfg(feature = "client-meta-ip")))]
 pub use config::{IpConfig, IpUpdateConfig};
 
 #[cfg(feature = "client-meta-device")]
-#[cfg_attr(docsrs, doc(cfg(feature = "client-meta-device")))]
 pub use device::{
     classify_traffic, classify_traffic_headers, AppCtxDevice, AppRuleSpec, BotRuleSpec,
     BrandGroupSpec, BrandModelSpec, BrandVersion, BrowserRuleSpec, ClientHints, DeviceDetector,
@@ -31,7 +28,6 @@ pub use device::{
     RuleReloadSummary, RuleSnapshot, MAX_REGEX_PATTERN_BYTES, MAX_TOTAL_RULES,
 };
 #[cfg(feature = "client-meta-ip")]
-#[cfg_attr(docsrs, doc(cfg(feature = "client-meta-ip")))]
 pub use ip::{
     parse_edge_geo_headers, require_country, resolve_ip_info_with_edge_headers, AppCtxIp,
     EdgeGeoOrigin, IpDatabase, IpError, IpInfo, RequireCountry, RequireCountryService,

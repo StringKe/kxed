@@ -3,7 +3,6 @@
 mod backoff;
 mod disposition;
 #[cfg(feature = "http-client")]
-#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub mod http;
 mod lease;
 mod policy;
@@ -32,6 +31,5 @@ pub use relay::{
     StopBudget, StopGate,
 };
 #[cfg(feature = "redis")]
-#[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub use wakeup::{RedisWakeupBus, RedisWakeupSubscriber};
 pub use worker::{run_managed_worker_loop, ManagedWorkerConfig};

@@ -4,5 +4,4 @@ pub use kxed_plugins::outbox::{
     ManagedRoundOutcome, ManagedWorkerConfig, OutboxRelayPolicy, StopBudget, StopGate,
 };
 #[cfg(feature = "redis")]
-#[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub use kxed_plugins::outbox::{RedisWakeupBus, RedisWakeupSubscriber};

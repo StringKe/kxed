@@ -46,7 +46,6 @@ pub struct RedisConfig {
     pub reconnect_max_backoff: Duration,
     pub reconnect_backoff_base: u32,
     #[cfg(feature = "redis-replicas")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "redis-replicas")))]
     pub replica: RedisReplicaConfig,
 }
 

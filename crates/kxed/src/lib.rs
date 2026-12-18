@@ -13,7 +13,6 @@ mod ctx;
 #[doc(hidden)]
 pub mod fuzz_entry;
 #[cfg(feature = "grpc")]
-#[cfg_attr(docsrs, doc(cfg(feature = "grpc")))]
 pub mod grpc {
     //! tonic service 的接入：`GrpcRoutes` 挂进应用路由表，`ctx` 取 `AppCtx`，`status` 把 `AppErr` 与能力错误转成 `tonic::Status`。
     //! 底层实现与 `kxed-plugins::rpc::grpc` 统一共用。
@@ -61,7 +60,6 @@ pub use kxed_utils as utils;
 pub use kxed_utils::{id, money, url};
 /// 统一编译期 HTML 视图引擎（`view!`、`HtmlBuffer`、`RenderSink`、`RenderSsr`、`AssetCollector`、响应式信号与块级 Patch）。
 #[cfg(feature = "view")]
-#[cfg_attr(docsrs, doc(cfg(feature = "view")))]
 pub use kxed_view as view;
 
 pub use api::{AppErr, Result};
@@ -79,14 +77,6 @@ pub use kxed_core::{auth, crypto, debug_trace, report, trace, AppCtx, CallFailur
     feature = "seaorm-mysql",
     feature = "seaorm-sqlite"
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(
-        feature = "seaorm-postgres",
-        feature = "seaorm-mysql",
-        feature = "seaorm-sqlite"
-    )))
-)]
 pub use kxed_plugins::seaorm::{audit, lock_version, tenant};
 /// 可信租户：`CurrentTenant` extractor、`tenant_route` layer 与 `TenantId`。开启 `seaorm-*` 后 `kxed::tenant` 同时是属性宏与 SeaORM plugin 的超集模块：
 /// 这里的条目原样保留并指向同一个定义，另加 `TenantScoped` 与 `*_in` 写入函数；未开时这些附加条目不存在，不会指向别的定义。
@@ -151,7 +141,6 @@ pub mod http {
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
     pub mod extract {
         #[cfg(feature = "multipart")]
-        #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use axum::extract::multipart::MultipartError;
         pub use kxed_core::{validation_error, FieldViolation, Valid, ValidationRejection};
         pub use kxed_core::{
@@ -159,7 +148,6 @@ pub mod http {
             PeerAddr, Query, RawRequestUri, RequestOrigin, RequestScheme,
         };
         #[cfg(feature = "multipart")]
-        #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use kxed_core::{FilePart, FileRule, FormPart, Multipart};
         pub use kxed_web_site::HostCaptures;
     }
@@ -271,7 +259,6 @@ pub mod procedure {
         UPLOAD_INVALID, UPLOAD_VERIFIER_NOT_REGISTERED, VALIDATION_FAILED,
     };
     #[cfg(feature = "procedure-client")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "procedure-client")))]
     pub use kxed_runtime::procedure::{Placement, RpcRouter};
 }
 

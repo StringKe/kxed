@@ -17,7 +17,6 @@ mod address;
 mod asset;
 mod document;
 #[cfg(feature = "fly")]
-#[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub mod fly;
 pub mod hooks;
 pub mod i18n;

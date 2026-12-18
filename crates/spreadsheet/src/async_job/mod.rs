@@ -10,7 +10,6 @@ mod import_stream;
 mod notification;
 
 #[cfg(feature = "notify")]
-#[cfg_attr(docsrs, doc(cfg(feature = "notify")))]
 pub use notification::{notify_job_completed, SpreadsheetJobNotification};
 
 #[cfg(feature = "object-store")]
@@ -109,7 +108,6 @@ pub struct AsyncExportOutcome {
 
 /// 异步大表导入导出编排器：协同 `object-store` 流式读写、分块导入导出与限时下载链接签发。
 #[cfg(feature = "object-store")]
-#[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 #[derive(Clone)]
 pub struct AsyncSpreadsheetRunner {
     store: ObjectStoreClient,

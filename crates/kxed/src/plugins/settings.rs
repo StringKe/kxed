@@ -13,8 +13,4 @@ pub use kxed_plugins::settings::{
     MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES, MAX_SETTINGS_BYTES, SETTINGS_TABLE,
 };
 #[cfg(any(feature = "settings-fly", feature = "livecell-fly"))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(feature = "settings-fly", feature = "livecell-fly")))
-)]
 pub use kxed_plugins::settings::{FeaturesPage, SettingsPage};

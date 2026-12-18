@@ -1,5 +1,4 @@
 #[cfg(feature = "delivery-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "delivery-sql")))]
 pub use kxed_plugins::delivery::{
     delivery_migrations, delivery_migrations_with_tables, SqlDeliveryStore,
 };

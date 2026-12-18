@@ -1,20 +1,16 @@
 // facade-omit: into_resource_error
 /// `kxed-livecell::fly` 整体再导出；Resource service 用的 host 侧错误映射也放在这里，与 `ResourceError` 同一处导入。
 #[cfg(feature = "livecell-fly")]
-#[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub mod fly {
     pub use kxed_livecell::fly::*;
     pub use kxed_macros::{FlyForm, FlyRecord, FlyResource};
     pub use kxed_plugins::livecell::into_resource_error;
 }
 #[cfg(feature = "livecell-sdui")]
-#[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
 pub use kxed_plugins::livecell::sdui;
 #[cfg(feature = "testing")]
-#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use kxed_plugins::livecell::LiveBrowser;
 #[cfg(feature = "livecell-fly")]
-#[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugins::livecell::{
     app_launcher_router, apply_switcher_entries, filter_switcher_entries,
     fly_access_schema_fragment, into_resource_error, is_loopback_url, is_public_https_url,
@@ -61,24 +57,20 @@ pub use kxed_plugins::livecell::{
     RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
-#[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
 pub use kxed_plugins::livecell::{
     AccountTables, AccountTablesError, FlyDatabaseAccountPlugin, FlyPanels, SeaOrmAuditLog,
     TotpVault,
 };
 #[cfg(all(feature = "livecell-fly", feature = "mesh"))]
-#[cfg_attr(docsrs, doc(cfg(all(feature = "livecell-fly", feature = "mesh"))))]
 pub use kxed_plugins::livecell::{
     FlySwitcherHub, FlySwitcherSpoke, MESH_METHOD_SWITCHER_APPS, MESH_TOPIC_SWITCHER_UPDATED,
 };
 #[cfg(all(feature = "livecell-fly", feature = "notify"))]
-#[cfg_attr(docsrs, doc(cfg(all(feature = "livecell-fly", feature = "notify"))))]
 pub use kxed_plugins::livecell::{
     NotifyAdmin, NotifyChannelView, NotifyChannelsResource, NotifyDeadLetterPageView,
     NotifyDeadLetterView, NotifyDeadLettersResource, StoreNotifyAdmin, DEFAULT_NOTIFY_OPS_ACTION,
 };
 #[cfg(feature = "livecell-object-store")]
-#[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
 pub use kxed_plugins::livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};
 pub use kxed_view::{
     batch, diff_blocks, diff_keyed_list, effect, escape_attr_into, escape_text_into,

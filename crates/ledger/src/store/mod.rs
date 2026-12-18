@@ -3,7 +3,6 @@
 mod error;
 mod memory;
 #[cfg(feature = "storage-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub mod sql;
 mod state;
 #[cfg(test)]
@@ -19,7 +18,6 @@ use crate::core::{Account, CommittedBatch};
 pub use error::StoreError;
 pub use memory::MemoryLedgerStore;
 #[cfg(feature = "storage-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sql::SqlLedgerStore;
 pub use types::{ColdTransferLookup, CommitReceipt, GroupSnapshot, GroupState, LedgerCommitEvent};
 pub use wal::LocalWalStore;

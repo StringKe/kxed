@@ -14,37 +14,14 @@
         )
     )
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(
-        feature = "seaorm-migration",
-        any(
-            feature = "auth-sqlite",
-            feature = "auth-postgres",
-            feature = "auth-mysql",
-            all(
-                feature = "auth",
-                any(
-                    feature = "seaorm-sqlite",
-                    feature = "seaorm-postgres",
-                    feature = "seaorm-mysql"
-                )
-            )
-        )
-    )))
-)]
 pub use kxed_plugins::auth::authz_audit_migrations;
 #[cfg(feature = "mesh")]
-#[cfg_attr(docsrs, doc(cfg(feature = "mesh")))]
 pub use kxed_plugins::auth::map_mesh_pat_error;
 #[cfg(feature = "auth-otp")]
-#[cfg_attr(docsrs, doc(cfg(feature = "auth-otp")))]
 pub use kxed_plugins::auth::otp;
 #[cfg(feature = "auth-oauth-provider")]
-#[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth-provider")))]
 pub use kxed_plugins::auth::provider;
 #[cfg(feature = "auth-redis")]
-#[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
 pub use kxed_plugins::auth::RedisAuthStore;
 #[cfg(all(
     feature = "auth-oauth",
@@ -58,21 +35,6 @@ pub use kxed_plugins::auth::RedisAuthStore;
         feature = "seaorm-mysql"
     )
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(
-        feature = "auth-oauth",
-        any(
-            feature = "auth-sql",
-            feature = "auth-sqlite",
-            feature = "auth-postgres",
-            feature = "auth-mysql",
-            feature = "seaorm-sqlite",
-            feature = "seaorm-postgres",
-            feature = "seaorm-mysql"
-        )
-    )))
-)]
 pub use kxed_plugins::auth::SqlOAuthIdentityStore;
 #[cfg(all(
     feature = "auth-passkey",
@@ -86,21 +48,6 @@ pub use kxed_plugins::auth::SqlOAuthIdentityStore;
         feature = "seaorm-mysql"
     )
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(
-        feature = "auth-passkey",
-        any(
-            feature = "auth-sql",
-            feature = "auth-sqlite",
-            feature = "auth-postgres",
-            feature = "auth-mysql",
-            feature = "seaorm-sqlite",
-            feature = "seaorm-postgres",
-            feature = "seaorm-mysql"
-        )
-    )))
-)]
 pub use kxed_plugins::auth::SqlPasskeyStore;
 pub use kxed_plugins::auth::{
     argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, login_url,
@@ -128,7 +75,6 @@ pub use kxed_plugins::auth::{
     MAX_MANIFEST_BYTES, MESH_METHOD_MANIFEST_STATUS, MESH_METHOD_VERIFY_PAT,
 };
 #[cfg(feature = "auth-oauth")]
-#[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]
 pub use kxed_plugins::auth::{
     can_auto_link_by_email, generate_apple_client_secret, generate_apple_client_secret_at,
     parse_apple_form_post_user, pkce_s256_challenge, resolve_email_match, verify_telegram_login,
@@ -144,7 +90,6 @@ pub use kxed_plugins::auth::{
     MAX_APPLE_CLIENT_SECRET_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
 };
 #[cfg(feature = "auth-passkey")]
-#[cfg_attr(docsrs, doc(cfg(feature = "auth-passkey")))]
 pub use kxed_plugins::auth::{
     is_valid_passkey_name, user_uuid_for_subject, MemoryPasskeyStore, PasskeyConfig,
     PasskeyConfigError, PasskeyCredential, PasskeyStore, PasskeyStoreError, PasskeyTables,
@@ -163,22 +108,6 @@ pub use kxed_plugins::auth::{
         feature = "seaorm-mysql"
     )
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(
-        feature = "auth-oauth",
-        feature = "seaorm-migration",
-        any(
-            feature = "auth-sql",
-            feature = "auth-sqlite",
-            feature = "auth-postgres",
-            feature = "auth-mysql",
-            feature = "seaorm-sqlite",
-            feature = "seaorm-postgres",
-            feature = "seaorm-mysql"
-        )
-    )))
-)]
 pub use kxed_plugins::auth::{oauth_migrations, oauth_migrations_with_tables};
 pub use kxed_plugins::auth::{
     require_recent_auth, AuthEvent, AuthObserver, AuthRateLimiter, AuthRateQuotas, PasswordCheck,
@@ -196,18 +125,6 @@ pub use kxed_plugins::auth::{
     feature = "seaorm-postgres",
     feature = "seaorm-mysql"
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(
-        feature = "auth-sql",
-        feature = "auth-sqlite",
-        feature = "auth-postgres",
-        feature = "auth-mysql",
-        feature = "seaorm-sqlite",
-        feature = "seaorm-postgres",
-        feature = "seaorm-mysql"
-    )))
-)]
 pub use kxed_plugins::auth::{sea_orm, AuthTables, SqlAuthStore};
 #[cfg(any(
     feature = "auth-sqlite",
@@ -222,22 +139,6 @@ pub use kxed_plugins::auth::{sea_orm, AuthTables, SqlAuthStore};
         )
     )
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(
-        feature = "auth-sqlite",
-        feature = "auth-postgres",
-        feature = "auth-mysql",
-        all(
-            feature = "auth",
-            any(
-                feature = "seaorm-sqlite",
-                feature = "seaorm-postgres",
-                feature = "seaorm-mysql"
-            )
-        )
-    )))
-)]
 pub use kxed_plugins::auth::{
     AuthzAuditRow, AuthzTables, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE,
     AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_MANIFESTS_TABLE, AUTH_POLICIES_TABLE,

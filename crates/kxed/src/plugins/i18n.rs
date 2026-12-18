@@ -9,7 +9,6 @@ pub use kxed_plugins::i18n::{
     LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 #[cfg(feature = "i18n-db")]
-#[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
 pub use kxed_plugins::i18n::{
     translations_migrations, translations_migrations_for, DynamicTranslations, I18nDbConfig,
     I18nTables, SqlTranslationStore, TranslationEntry, TranslationStore, TranslationStoreFuture,

@@ -16,14 +16,12 @@ pub mod import;
 mod mapper;
 mod schema;
 #[cfg(feature = "seaorm")]
-#[cfg_attr(docsrs, doc(cfg(feature = "seaorm")))]
 pub mod seaorm;
 #[cfg(any(feature = "xlsx", feature = "fly"))]
 mod sheet_names;
 mod tabular;
 pub mod template;
 #[cfg(feature = "xlsx")]
-#[cfg_attr(docsrs, doc(cfg(feature = "xlsx")))]
 pub mod xlsx;
 
 #[cfg(feature = "object-store")]

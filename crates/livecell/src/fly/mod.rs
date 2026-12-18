@@ -12,7 +12,6 @@ pub mod parts;
 pub mod relation;
 pub mod resource;
 #[cfg(feature = "fly-seaorm")]
-#[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
 pub mod seaorm;
 
 pub use crate::sdui;

@@ -12,15 +12,12 @@ pub mod capped_bytes;
 pub(crate) use kxed_core::sync;
 
 #[cfg(feature = "http-client")]
-#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub mod http_client;
 
 #[cfg(feature = "redis-script")]
-#[cfg_attr(docsrs, doc(cfg(feature = "redis-script")))]
 pub mod redis_script;
 
 #[cfg(feature = "tls-client")]
-#[cfg_attr(docsrs, doc(cfg(feature = "tls-client")))]
 pub mod tls_client;
 
 #[cfg(feature = "cluster-transport")]
@@ -40,13 +37,10 @@ pub mod procedure;
 pub mod task;
 
 #[cfg(feature = "event")]
-#[cfg_attr(docsrs, doc(cfg(feature = "event")))]
 pub mod event;
 
 #[cfg(feature = "presence")]
-#[cfg_attr(docsrs, doc(cfg(feature = "presence")))]
 pub mod presence;
 
 #[cfg(feature = "resident")]
-#[cfg_attr(docsrs, doc(cfg(feature = "resident")))]
 pub mod resident;

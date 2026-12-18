@@ -63,7 +63,6 @@ impl LedgerPlugin {
 
     /// 为 SQL 账本存储设置统一表名前缀（如 `"app"` -> `app_ledger_groups` 等 5 张表）。
     #[cfg(feature = "storage-sql")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
     pub fn with_table_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.table_prefix = Some(prefix.into());
         self
@@ -71,7 +70,6 @@ impl LedgerPlugin {
 
     /// 逐表覆写 SQL 账本存储使用的 5 张核心表名（优先级高于 [`Self::with_table_prefix`]）。
     #[cfg(feature = "storage-sql")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
     pub fn with_tables(mut self, tables: crate::store::sql::LedgerTables) -> Self {
         self.tables = Some(tables);
         self

@@ -8,5 +8,4 @@ pub use table_name::{
 };
 
 #[cfg(feature = "sea-orm")]
-#[cfg_attr(docsrs, doc(cfg(feature = "sea-orm")))]
 pub use crate::handler::database::*;

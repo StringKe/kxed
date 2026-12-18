@@ -5,10 +5,8 @@ pub mod algo;
 pub mod codec;
 pub mod col;
 #[cfg(feature = "crypto")]
-#[cfg_attr(docsrs, doc(cfg(feature = "crypto")))]
 pub mod crypto;
 #[cfg(feature = "draw")]
-#[cfg_attr(docsrs, doc(cfg(feature = "draw")))]
 pub mod draw;
 #[cfg(unix)]
 #[doc(hidden)]

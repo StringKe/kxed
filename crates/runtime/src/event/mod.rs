@@ -5,7 +5,6 @@ mod config;
 mod contract;
 mod ctx;
 #[cfg(feature = "task")]
-#[cfg_attr(docsrs, doc(cfg(feature = "task")))]
 pub mod durable;
 mod fanout;
 mod handler;
@@ -14,7 +13,6 @@ mod plugin;
 mod registry;
 mod service;
 #[cfg(feature = "testing")]
-#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
 mod wire;
 
@@ -24,7 +22,6 @@ pub use config::EventConfig;
 pub use contract::{EncodedEvent, Event, EventJsonError};
 pub use ctx::AppCtxEventFanout;
 #[cfg(feature = "task")]
-#[cfg_attr(docsrs, doc(cfg(feature = "task")))]
 pub use durable::{AppCtxEvent, Emit, EmitError};
 #[doc(hidden)]
 pub use handler::{invoke_durable, is_in_event_handler};

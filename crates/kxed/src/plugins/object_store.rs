@@ -6,7 +6,6 @@ pub use kxed_plugins::object_store::{
     SignedUrlOptions, StoredFile, VariantFit, VariantSpec, MAX_LIST_PAGE,
 };
 #[cfg(feature = "object-store-tus")]
-#[cfg_attr(docsrs, doc(cfg(feature = "object-store-tus")))]
 pub use kxed_plugins::object_store::{
     CacheTusSessionStore, TusCompletedUpload, TusConfig, TusCreateRequest, TusError, TusHooks,
     TusService, TusSession, TusSessionLock, TusSessionStore, TusSweepReport, DEFAULT_LOCK_LEASE,

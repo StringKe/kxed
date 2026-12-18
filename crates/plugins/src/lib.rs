@@ -73,16 +73,10 @@ pub mod batch_ingest;
 #[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache;
 #[cfg(any(feature = "client-meta-ip", feature = "client-meta-device"))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(feature = "client-meta-ip", feature = "client-meta-device")))
-)]
 pub mod client_meta;
 #[cfg(feature = "consensus")]
-#[cfg_attr(docsrs, doc(cfg(feature = "consensus")))]
 pub mod consensus;
 #[cfg(feature = "debug-bar")]
-#[cfg_attr(docsrs, doc(cfg(feature = "debug-bar")))]
 pub mod debug_bar;
 #[cfg(feature = "delivery")]
 #[cfg_attr(docsrs, doc(cfg(feature = "delivery")))]
@@ -100,7 +94,6 @@ pub mod i18n;
 #[path = "cache/idempotency_key.rs"]
 mod idempotency_key;
 #[cfg(feature = "inspect")]
-#[cfg_attr(docsrs, doc(cfg(feature = "inspect")))]
 pub mod inspect;
 #[cfg(feature = "livecell")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell")))]
@@ -121,7 +114,6 @@ pub mod nsh;
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub mod object_store;
 #[cfg(feature = "openapi")]
-#[cfg_attr(docsrs, doc(cfg(feature = "openapi")))]
 pub mod openapi;
 #[cfg(any(
     feature = "outbox",
@@ -130,25 +122,12 @@ pub mod openapi;
     feature = "webhook",
     feature = "search"
 ))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(
-        feature = "outbox",
-        feature = "notify",
-        feature = "domain-events",
-        feature = "webhook",
-        feature = "search"
-    )))
-)]
 pub mod outbox;
 #[cfg(feature = "redis")]
-#[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub mod redis;
 #[cfg(feature = "reliable-push")]
-#[cfg_attr(docsrs, doc(cfg(feature = "reliable-push")))]
 pub mod reliable_push;
 #[cfg(feature = "rollups")]
-#[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
 pub mod rollups;
 #[cfg(any(
     feature = "grpc",
@@ -181,7 +160,6 @@ pub mod seaorm;
 #[cfg_attr(docsrs, doc(cfg(feature = "search")))]
 pub mod search;
 #[cfg(feature = "security")]
-#[cfg_attr(docsrs, doc(cfg(feature = "security")))]
 pub mod security;
 #[cfg(feature = "session")]
 #[cfg_attr(docsrs, doc(cfg(feature = "session")))]
@@ -193,10 +171,8 @@ pub mod settings;
 #[cfg_attr(docsrs, doc(cfg(feature = "state-machine")))]
 pub mod state_machine;
 #[cfg(feature = "templates")]
-#[cfg_attr(docsrs, doc(cfg(feature = "templates")))]
 pub mod templates;
 #[cfg(feature = "web-ssr")]
-#[cfg_attr(docsrs, doc(cfg(feature = "web-ssr")))]
 pub mod web_ssr;
 #[cfg(feature = "webhook")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook")))]

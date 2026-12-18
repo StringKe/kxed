@@ -23,7 +23,6 @@ pub use crate::runtime::{
     LedgerRuntimeConfig, LedgerService, LocalLedgerPlacement,
 };
 #[cfg(feature = "storage-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use crate::store::sql::{LedgerTables, LedgerTablesError};
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]

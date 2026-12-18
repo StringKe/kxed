@@ -10,5 +10,4 @@ pub use kxed_ledger::{
     Transfer, TransferFlags, TransferStatus, TrialBalance,
 };
 #[cfg(feature = "ledger-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "ledger-sql")))]
 pub use kxed_ledger::{LedgerTables, LedgerTablesError, SqlLedgerStore};

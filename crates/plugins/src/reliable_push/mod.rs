@@ -11,7 +11,6 @@ mod tables;
 
 pub use config::{ReliablePushBackendKind, ReliablePushConfig};
 #[cfg(feature = "reliable-push-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "reliable-push-sql")))]
 pub use sql::{reliable_push_migrations, reliable_push_migrations_with_tables, SqlPush};
 pub use tables::{
     ReliablePushTables, ReliablePushTablesError, DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE,

@@ -1,8 +1,6 @@
 #[cfg(feature = "http-client")]
-#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use kxed_plugins::notify::HttpChannel;
 #[cfg(feature = "notify-webpush")]
-#[cfg_attr(docsrs, doc(cfg(feature = "notify-webpush")))]
 pub use kxed_plugins::notify::{
     encrypt_web_push_payload, sign_vapid_jwt, DeclarativeWebPushNotification, WebPushChannel,
     WebPushConfig, WebPushCredentialFuture, WebPushCredentialResolver, WebPushError,
@@ -24,11 +22,9 @@ pub use kxed_plugins::notify::{
     MAX_RECIPIENT_KIND_BYTES, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
 #[cfg(feature = "notify-fcm")]
-#[cfg_attr(docsrs, doc(cfg(feature = "notify-fcm")))]
 pub use kxed_plugins::notify::{
     FcmChannel, FcmConfig, FcmCredentialFuture, FcmCredentialResolver, FcmError, FcmMessage,
     FcmTarget, DEFAULT_FCM_ENDPOINT_BASE, DEFAULT_FCM_TOKEN_URI,
 };
 #[cfg(feature = "mail")]
-#[cfg_attr(docsrs, doc(cfg(feature = "mail")))]
 pub use kxed_plugins::notify::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};

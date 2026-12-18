@@ -124,7 +124,6 @@ pub fn tokio_test(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// 置于 `#[derive(DeriveEntityModel)]` 之前，为 `Model` 注入九个审计字段、登记启动检查并实现 `RouteBinding`（`Found` 排除软删除行）。
 /// `id = i64 | Uuid | String` 选择 `*_by_id` 列类型，默认 `i64`；`behavior = false` 不生成 `ActiveModelBehavior`；`param = "post"` 指定主键参数名；`history` 写入 `kxed_audit_log`，`#[audit(redact)]` 与 `Encrypted` 列仅登记列名。
 #[cfg(feature = "seaorm")]
-#[cfg_attr(docsrs, doc(cfg(feature = "seaorm")))]
 #[proc_macro_attribute]
 pub fn audit(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::seaorm("audit", attr, item)

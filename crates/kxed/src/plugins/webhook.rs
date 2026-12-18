@@ -1,8 +1,6 @@
 #[cfg(feature = "http-client")]
-#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use kxed_plugins::webhook::HttpWebhookTransport;
 #[cfg(feature = "webhook-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use kxed_plugins::webhook::{
     claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, webhook_outbox_migrations,
     webhook_outbox_migrations_with_tables, SqlInboundDedupeStore, SqlWebhookOutboxStore,

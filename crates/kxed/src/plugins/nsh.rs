@@ -1,5 +1,4 @@
 #[cfg(feature = "nsh-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "nsh-sql")))]
 pub use kxed_plugins::nsh::{nsh_migrations, nsh_migrations_with_tables, SqlNshStore};
 pub use kxed_plugins::nsh::{
     sha256_hex, validate_app_id, validate_asset_file_name, validate_channel,
@@ -12,5 +11,4 @@ pub use kxed_plugins::nsh::{
     DEFAULT_NSH_REVOCATIONS_TABLE,
 };
 #[cfg(feature = "nsh-ssr")]
-#[cfg_attr(docsrs, doc(cfg(feature = "nsh-ssr")))]
 pub use kxed_plugins::nsh::{NshPage, NshSsr};
