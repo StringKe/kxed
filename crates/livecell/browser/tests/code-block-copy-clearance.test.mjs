@@ -24,7 +24,7 @@ for (const dir of ['ltr', 'rtl']) {
       runtime: false,
       head: '<link rel="stylesheet" href="/ux.css">',
       viewport: { width: 1440, height: 400 },
-      files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'buttons.css', 'data-display.css') } },
+      files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'buttons.css', 'data-display.css') } },
     })
     try {
       const { text, button } = await opened.page.evaluate(() => {

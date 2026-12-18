@@ -7,9 +7,6 @@ fn the_admin_theme_sets_the_gauge_and_semi_circle_variables_sdui_reads() {
     let css = assets.file("admin.css").expect("admin theme");
     for variable in [
         "--kxed-gauge-rail",
-        "--kxed-gauge-ink",
-        "--kxed-gauge-axis",
-        "--kxed-gauge-linecap",
         "--kxed-semi-circle-rail",
         "--kxed-semi-circle-label",
         "--kxed-semi-circle-linecap",

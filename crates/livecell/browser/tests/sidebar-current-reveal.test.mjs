@@ -32,7 +32,7 @@ const revealed = () => {
 async function openShort(height) {
   return openPage(browser, shortBody, {
     head: '<link rel="stylesheet" href="/ux.css">',
-    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'panel.css') } },
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'panel.css') } },
     viewport: { width: 1280, height },
   })
 }
@@ -70,7 +70,7 @@ test('站内导航换了当前项后，新的当前项滚进可见区', async ()
 test('侧栏当前项在视口外时加载后滚进可见区，整页不滚', async () => {
   const opened = await openPage(browser, body, {
     head: '<link rel="stylesheet" href="/ux.css">',
-    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'panel.css') } },
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'panel.css') } },
     viewport: { width: 1280, height: 600 },
   })
   try {

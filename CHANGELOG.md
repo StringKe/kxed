@@ -601,6 +601,9 @@
 
 ### 变更
 
+- **Livecell 组件层 token 搬到 `tokens-components.css`（`kxed-livecell`）**。名字和取值不变。自己拼样式清单的应用要把 `tokens-components.css` 加在 `tokens.css` 之后、`motion.css` 之前。
+- **Livecell 删掉没有读者的 token 和没有渲染方的 SVG 图表样式（`kxed-livecell`）**。删除 `--kxed-ease-in-back`、`--kxed-motion-from-scale-y`、`--kxed-gauge-ink`、`--kxed-gauge-axis`、`--kxed-gauge-linecap`、`--kxed-gauge-value-weight`、`--kxed-icon-size-xl`、`--kxed-role-border` 和 `--kxed-role-soft`。`widget.css` 里 `.kxed-chart-svg`、`.kxed-chart-grid`、`.kxed-chart-axis`、`.kxed-chart-series`、`.kxed-chart-legend*` 和 `data-series` 序列色规则一并删除，图表卡片的样式只读 `chart.css`。自定义颜色不再需要补 `--kxed-role-border`、`--kxed-role-soft`。
+
 #### 服务角色、授权和停机
 
 - **后台批次加入任务预排空**。通过 `PluginRun::background_drain()` 或 `AppCtxAccess::background_drain()` 获取 `BackgroundDrain`。每批调用 `try_enter_batch()` 并持有 `BackgroundBatchGuard`，暂停时等待 `wait_resumed()`。领域事件的 outbox 转发已接入。

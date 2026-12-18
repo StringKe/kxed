@@ -224,12 +224,14 @@ const MOBILE_DRAWER = `
 test('mobile drawer (390x844): app switcher overlays full drawer width without displacing close button', async () => {
   const files = {
     '/tokens.css': { type: 'text/css', body: assetCss('tokens.css') },
+    '/tokens-components.css': { type: 'text/css', body: assetCss('tokens-components.css') },
     '/livecell.css': { type: 'text/css', body: assetCss('livecell.css') },
     '/panel.css': { type: 'text/css', body: assetCss('panel.css') },
     '/panel-navigation.css': { type: 'text/css', body: assetCss('panel-navigation.css') },
     '/app-switcher.css': { type: 'text/css', body: assetCss('app-switcher.css') },
   }
-  const head = '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/livecell.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/panel-navigation.css"><link rel="stylesheet" href="/app-switcher.css"><style>body{margin:0}</style>'
+  const head =
+    '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/tokens-components.css"><link rel="stylesheet" href="/livecell.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/panel-navigation.css"><link rel="stylesheet" href="/app-switcher.css"><style>body{margin:0}</style>'
   await withPage(
     MOBILE_DRAWER,
     async (page) => {

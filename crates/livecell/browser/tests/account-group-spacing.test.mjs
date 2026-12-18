@@ -34,7 +34,7 @@ test('a read-only account group spaces its title from the list like a form group
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
     files: {
-      '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'components.css', 'infolist.css', 'account-form.css') },
+      '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'infolist.css', 'account-form.css') },
     },
   })
   try {

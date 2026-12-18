@@ -89,6 +89,7 @@ fn small_widths_and_custom_property_sizes_off_the_ladder_are_rejected() {
     ];
     assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4"]);
     assert!(flagged("crates/livecell/assets/tokens.css", &lines).is_empty());
+    assert!(flagged("crates/livecell/assets/tokens-components.css", &lines).is_empty());
 }
 
 #[test]
@@ -162,6 +163,7 @@ fn token_sources_vendor_files_and_other_trees_are_out_of_scope() {
     ];
     for path in [
         "crates/livecell/assets/tokens.css",
+        "crates/livecell/assets/tokens-components.css",
         "crates/livecell/assets/motion.css",
         "crates/livecell/assets/vendor/trix.css",
         "crates/livecell/tests/fixtures/plugin.css",

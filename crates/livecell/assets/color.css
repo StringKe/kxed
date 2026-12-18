@@ -16,29 +16,6 @@
 }
 
 /* 角色变量分档：role-bg/hover/fg 用于实心填充，role-light* 用于浅底，role-outline* 用于描边，role 用于前景色。 */
-.kxed-color-primary,
-.kxed-color-danger,
-.kxed-color-success,
-.kxed-color-warning,
-.kxed-color-info,
-.kxed-color-dark,
-.kxed-color-gray,
-.kxed-color-red,
-.kxed-color-pink,
-.kxed-color-grape,
-.kxed-color-violet,
-.kxed-color-indigo,
-.kxed-color-blue,
-.kxed-color-cyan,
-.kxed-color-teal,
-.kxed-color-green,
-.kxed-color-lime,
-.kxed-color-yellow,
-.kxed-color-orange {
-  --kxed-role-border: var(--kxed-role-outline);
-  --kxed-role-soft: var(--kxed-role-light);
-}
-
 .kxed-color-primary {
   --kxed-role: var(--kxed-primary-text);
   --kxed-role-bg: var(--kxed-primary);

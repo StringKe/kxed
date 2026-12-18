@@ -7,7 +7,7 @@ import { launchBrowser, openPage } from './support/real-browser.mjs'
 // 层 2 收尾：下拉搜索词随收起清掉，高级筛选的「添加条件」与「清空条件」之间留间距。
 const ASSETS = fileURLToPath(new URL('../../assets/', import.meta.url))
 const css = (...names) => `<style>[x-cloak]{display:none!important}${names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
-const HEAD = css('tokens.css', 'livecell.css', 'buttons.css', 'color.css', 'pickers.css', 'select-dropdown.css', 'filter-advanced.css')
+const HEAD = css('tokens.css', 'tokens-components.css', 'livecell.css', 'buttons.css', 'color.css', 'pickers.css', 'select-dropdown.css', 'filter-advanced.css')
 
 let browser
 beforeAll(async () => {

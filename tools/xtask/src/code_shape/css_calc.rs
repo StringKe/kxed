@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 const TOKENS: &str = include_str!("../../../../crates/livecell/assets/tokens.css");
+const COMPONENTS: &str = include_str!("../../../../crates/livecell/assets/tokens-components.css");
 const MOTION: &str = include_str!("../../../../crates/livecell/assets/motion.css");
 const MATH: &[&str] = &["calc", "min", "max", "clamp"];
 
@@ -73,7 +74,7 @@ fn is_plain_number(value: &str) -> bool {
 
 fn design_unitless() -> &'static BTreeSet<String> {
     static TOKEN_NAMES: OnceLock<BTreeSet<String>> = OnceLock::new();
-    TOKEN_NAMES.get_or_init(|| unitless_tokens(&format!("{TOKENS}\n{MOTION}")))
+    TOKEN_NAMES.get_or_init(|| unitless_tokens(&format!("{TOKENS}\n{COMPONENTS}\n{MOTION}")))
 }
 
 /// 无单位 token 构成的项与长度或未知类型的项在数学函数里相加减时，返回那个 token 名。

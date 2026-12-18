@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from './support/real-browser.mjs'
 
 const ASSETS = resolve(import.meta.dirname, '../../assets')
-const STYLE = ['tokens.css', 'motion.css', 'surface.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
+const STYLE = ['tokens.css', 'tokens-components.css', 'motion.css', 'surface.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
 
 let browser
 

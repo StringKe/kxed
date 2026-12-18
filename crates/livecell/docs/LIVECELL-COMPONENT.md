@@ -672,8 +672,6 @@ const BRAND: Color = Color::custom("acme-color-brand").with_var("var(--acme-bran
   --kxed-role: var(--acme-brand);
   --kxed-role-bg: var(--acme-brand);
   --kxed-role-fg: var(--acme-brand-fg);
-  --kxed-role-border: var(--acme-brand);
-  --kxed-role-soft: color-mix(in srgb, var(--acme-brand) 14%, transparent);
 }
 ```
 

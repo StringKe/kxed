@@ -28,7 +28,7 @@ for (const [name, footer, visible] of [
       runtime: false,
       head: '<link rel="stylesheet" href="/ux.css">',
       viewport: { width: 1440, height: 800 },
-      files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'panel.css') } },
+      files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'panel.css') } },
     })
     try {
       const shown = await opened.page.evaluate(() => getComputedStyle(document.getElementById('footer')).display !== 'none')

@@ -2,6 +2,7 @@
 
 pub const STYLE_CSS: &str = concat!(
     include_str!("../../assets/tokens.css"),
+    include_str!("../../assets/tokens-components.css"),
     include_str!("../../assets/motion.css"),
     include_str!("../../assets/route-skeleton.css"),
     include_str!("../../assets/livecell.css"),

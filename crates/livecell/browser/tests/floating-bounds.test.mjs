@@ -46,7 +46,7 @@ test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', asy
 })
 
 test('高级筛选弹窗不再是 fixed 后代的定位块，下拉能越过弹窗下沿', async () => {
-  const head = `<style>html,body{margin:0}${asset('../../assets/tokens.css')}${asset('../../assets/filter-advanced.css')}</style>`
+  const head = `<style>html,body{margin:0}${asset('../../assets/tokens.css')}${asset('../../assets/tokens-components.css')}${asset('../../assets/filter-advanced.css')}</style>`
   const body = `<div class="kxed-filter-modal" role="dialog" style="height:200px"><div style="height:400px"></div></div>`
   const opened = await openPage(browser, body, { head, viewport: { width: 800, height: 600 } })
   try {

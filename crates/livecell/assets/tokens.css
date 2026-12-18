@@ -1,4 +1,4 @@
-/* 设计系统唯一来源，分基础、语义、组件三层，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。取值以 Mantine 9.9.1 的默认主题为准（packages/@mantine/core/src/core/MantineProvider），变量对照见 docs/SDUI.md#mantine-变量对照；每条随配色变化的 token 只写一行 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
+/* 设计系统唯一来源，分基础、语义、组件三层：基础与语义两层在本文件，组件层在 tokens-components.css，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。取值以 Mantine 9.9.1 的默认主题为准（packages/@mantine/core/src/core/MantineProvider），变量对照见 docs/SDUI.md#mantine-变量对照；每条随配色变化的 token 只写一行 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
 :root {
   color-scheme: light dark;
 
@@ -160,7 +160,9 @@
   --kxed-z-expired: 2147483000;
 
   /* 阴影与 Mantine theme.shadows 相同，亮暗共用一套。 */
-  --kxed-shadow-c1: rgb(0 0 0 / 0.05); --kxed-shadow-c2: rgb(0 0 0 / 0.1); --kxed-shadow-c3: rgb(0 0 0 / 0.04);
+  --kxed-shadow-c1: rgb(0 0 0 / 0.05);
+  --kxed-shadow-c2: rgb(0 0 0 / 0.1);
+  --kxed-shadow-c3: rgb(0 0 0 / 0.04);
   --kxed-shadow-xs: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), 0 0.0625rem 0.125rem var(--kxed-shadow-c2);
   --kxed-shadow-sm: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 0.625rem 0.9375rem -0.3125rem, var(--kxed-shadow-c3) 0 0.4375rem 0.4375rem -0.3125rem;
   --kxed-shadow-md: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 1.25rem 1.5625rem -0.3125rem, var(--kxed-shadow-c3) 0 0.625rem 0.625rem -0.3125rem;
@@ -169,7 +171,11 @@
   --kxed-shadow: var(--kxed-shadow-xs);
 
   /* 圆角与 Mantine theme.radius 相同，默认档 --kxed-radius 对应 defaultRadius: md。 */
-  --kxed-radius-xs: 0.125rem; --kxed-radius-sm: 0.25rem; --kxed-radius-md: 0.5rem; --kxed-radius-lg: 1rem; --kxed-radius-xl: 2rem;
+  --kxed-radius-xs: 0.125rem;
+  --kxed-radius-sm: 0.25rem;
+  --kxed-radius-md: 0.5rem;
+  --kxed-radius-lg: 1rem;
+  --kxed-radius-xl: 2rem;
   --kxed-radius: var(--kxed-radius-md);
   --kxed-radius-pill: 999px;
   --kxed-radius-md-inner: calc(var(--kxed-radius-md) - 1px);
@@ -178,13 +184,34 @@
   --kxed-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* 字号、行高与标题取 Mantine theme.fontSizes、lineHeights、headings。2xs 是 Mantine 没有的一档，只给计数徽标这类挤在小空间里的数字。 */
-  --kxed-font-size-3xs: 0.625rem; --kxed-font-size-2xs: 0.6875rem; --kxed-font-size-xs: 0.75rem; --kxed-font-size-sm: 0.875rem; --kxed-font-size-md: 1rem; --kxed-font-size-lg: 1.125rem; --kxed-font-size-xl: 1.25rem;
-  --kxed-font-size-h1: 2.125rem; --kxed-font-size-h2: 1.625rem; --kxed-font-size-h3: 1.375rem; --kxed-font-size-h4: 1.125rem; --kxed-font-size-h5: 1rem; --kxed-font-size-h6: 0.875rem;
+  --kxed-font-size-3xs: 0.625rem;
+  --kxed-font-size-2xs: 0.6875rem;
+  --kxed-font-size-xs: 0.75rem;
+  --kxed-font-size-sm: 0.875rem;
+  --kxed-font-size-md: 1rem;
+  --kxed-font-size-lg: 1.125rem;
+  --kxed-font-size-xl: 1.25rem;
+  --kxed-font-size-h1: 2.125rem;
+  --kxed-font-size-h2: 1.625rem;
+  --kxed-font-size-h3: 1.375rem;
+  --kxed-font-size-h4: 1.125rem;
+  --kxed-font-size-h5: 1rem;
+  --kxed-font-size-h6: 0.875rem;
   /* 正文取 md：控件、表格、导航、标签页与菜单项各自写 sm，不靠继承正文字号。 */
   --kxed-font-size-body: var(--kxed-font-size-md);
   --kxed-tracking-tight: -0.02em;
-  --kxed-line-height-tight: 1.2; --kxed-line-height-xs: 1.4; --kxed-line-height-sm: 1.45; --kxed-line-height-md: 1.55; --kxed-line-height-lg: 1.6; --kxed-line-height-xl: 1.65;
-  --kxed-line-height-h1: 1.3; --kxed-line-height-h2: 1.35; --kxed-line-height-h3: 1.4; --kxed-line-height-h4: 1.45; --kxed-line-height-h5: 1.5; --kxed-line-height-h6: 1.5;
+  --kxed-line-height-tight: 1.2;
+  --kxed-line-height-xs: 1.4;
+  --kxed-line-height-sm: 1.45;
+  --kxed-line-height-md: 1.55;
+  --kxed-line-height-lg: 1.6;
+  --kxed-line-height-xl: 1.65;
+  --kxed-line-height-h1: 1.3;
+  --kxed-line-height-h2: 1.35;
+  --kxed-line-height-h3: 1.4;
+  --kxed-line-height-h4: 1.45;
+  --kxed-line-height-h5: 1.5;
+  --kxed-line-height-h6: 1.5;
   --kxed-line-height-body: var(--kxed-line-height-md);
   /* 行高是无单位数，calc 里与长度相加减会让整条声明失效；要与长度运算时读行盒高度。 */
   --kxed-line-box-xs: calc(var(--kxed-font-size-xs) * var(--kxed-line-height-xs));
@@ -195,7 +222,11 @@
   --kxed-font-weight-bold: 700;
 
   /* Mantine theme.spacing，给按 Mantine 源码移植的组件用；kxed 原有组件仍读下面的 4px 阶梯。 */
-  --kxed-spacing-xs: 0.625rem; --kxed-spacing-sm: 0.75rem; --kxed-spacing-md: 1rem; --kxed-spacing-lg: 1.25rem; --kxed-spacing-xl: 2rem;
+  --kxed-spacing-xs: 0.625rem;
+  --kxed-spacing-sm: 0.75rem;
+  --kxed-spacing-md: 1rem;
+  --kxed-spacing-lg: 1.25rem;
+  --kxed-spacing-xl: 2rem;
 
   --kxed-space-half: 0.125rem;
   --kxed-space-1: 0.25rem;
@@ -207,112 +238,51 @@
   --kxed-space-7: 3rem;
   --kxed-space-8: 4rem;
 
-  /* 控件尺寸 xs/sm/md/lg/xl，sm 是默认档，高度与按钮内边距取 Mantine Button/Input；同一行、同一工具条的控件取同一档。compact-* 只给按钮。 */
-  --kxed-control-height-xs: 1.875rem; --kxed-control-height-sm: 2.25rem; --kxed-control-height-md: 2.625rem; --kxed-control-height-lg: 3.125rem; --kxed-control-height-xl: 3.75rem;
-  --kxed-control-height-compact-xs: 1.375rem; --kxed-control-height-compact-sm: 1.625rem; --kxed-control-height-compact-md: 1.875rem; --kxed-control-height-compact-lg: 2.125rem; --kxed-control-height-compact-xl: 2.5rem; --kxed-table-pad-x-md: 0.625rem; --kxed-table-pad-y-md: 0.4375rem;
-  --kxed-button-px-xs: 0.875rem; --kxed-button-px-sm: 1.125rem; --kxed-button-px-md: 1.375rem; --kxed-button-px-lg: 1.625rem; --kxed-button-px-xl: 2rem;
-  --kxed-button-px-compact-xs: 0.4375rem; --kxed-button-px-compact-sm: 0.5rem; --kxed-button-px-compact-md: 0.625rem; --kxed-button-px-compact-lg: 0.75rem; --kxed-button-px-compact-xl: 0.875rem;
-  /* 输入框左右内边距是高度的三分之一，同 Mantine Input。 */
-  --kxed-textarea-py-xs: 0.28125rem; --kxed-textarea-py-sm: 0.34375rem; --kxed-textarea-py-md: 0.4375rem; --kxed-textarea-py-lg: 0.59375rem; --kxed-textarea-py-xl: 0.8125rem;
-  --kxed-input-px-xs: calc(var(--kxed-control-height-xs) / 3); --kxed-input-px-sm: calc(var(--kxed-control-height-sm) / 3); --kxed-input-px-md: calc(var(--kxed-control-height-md) / 3); --kxed-input-px-lg: calc(var(--kxed-control-height-lg) / 3); --kxed-input-px-xl: calc(var(--kxed-control-height-xl) / 3);
-  /* 小于控件档的点击区下限，用于星级、树节点开关这类小件，不跟 Size 换档。 */
-  --kxed-hit-min: 1.5rem;
-  --kxed-rating-size-xs: 0.875rem; --kxed-rating-size-sm: 1.125rem; --kxed-rating-size-md: 1.25rem; --kxed-rating-size-lg: 1.75rem; --kxed-rating-size-xl: 2rem;
-  --kxed-section-action-size-xs: 1.375rem; --kxed-section-action-size-sm: 1.625rem; --kxed-section-action-size-md: 1.75rem; --kxed-section-action-size-lg: 2rem; --kxed-section-action-size-xl: 2.5rem;
-  --kxed-section-action-glyph-xs: 1rem; --kxed-section-action-glyph-sm: 1.25rem; --kxed-section-action-glyph-md: 1.375rem; --kxed-section-action-glyph-lg: 1.5rem; --kxed-section-action-glyph-xl: 1.75rem;
-  --kxed-icon-button-xs: 1.125rem;
-  --kxed-icon-button-sm: 1.375rem;
-  --kxed-icon-button-md: 1.75rem;
-  --kxed-icon-button-lg: 2.125rem;
-  --kxed-icon-button-xl: 2.75rem;
-  /* 标签移除键取 Mantine Pill.module.css 的 .remove，Alert 关闭键取 Alert.module.css 的 .closeButton。 */
-  --kxed-pill-remove-min-width: 2em; --kxed-pill-remove-ps: 0.1em; --kxed-pill-remove-pe: 0.3em;
-  --kxed-alert-close-size: 1.25rem;
-  --kxed-pill-height-sm: 1.125rem;
-  --kxed-pill-height-md: 1.375rem;
-  --kxed-pill-height-lg: 1.625rem; --kxed-pill-group-gap-xs: 0.375rem; --kxed-pill-group-gap-sm: 0.5rem; --kxed-pill-group-gap-md: 0.625rem; --kxed-pill-group-gap-lg: 0.75rem;
-  /* Checkbox、Radio、Switch 五档，取 Mantine 的 --checkbox-size-*、--radio-size-*、--switch-*-*：check-size 兼作 Switch 轨道高与 label 行高。 */
-  --kxed-check-size-xs: 1rem; --kxed-check-size-sm: 1.25rem; --kxed-check-size-md: 1.5rem; --kxed-check-size-lg: 1.875rem; --kxed-check-size-xl: 2.25rem;
-  --kxed-radio-dot-xs: 0.375rem; --kxed-radio-dot-sm: 0.5rem; --kxed-radio-dot-md: 0.625rem; --kxed-radio-dot-lg: 0.875rem; --kxed-radio-dot-xl: 1rem;
-  --kxed-switch-width-xs: 2rem; --kxed-switch-width-sm: 2.375rem; --kxed-switch-width-md: 2.875rem; --kxed-switch-width-lg: 3.5rem; --kxed-switch-width-xl: 4.5rem;
-  --kxed-switch-thumb-xs: 0.75rem; --kxed-switch-thumb-sm: 0.875rem; --kxed-switch-thumb-md: 1.125rem; --kxed-switch-thumb-lg: 1.375rem; --kxed-switch-thumb-xl: 1.75rem;
-  --kxed-switch-pad-xs: 0.125rem; --kxed-switch-pad-sm: 0.15625rem; --kxed-switch-pad-md: 0.1875rem; --kxed-switch-pad-lg: 0.1875rem; --kxed-switch-pad-xl: 0.21875rem;
-  --kxed-icon-size-xs: 0.75rem; --kxed-icon-size-sm: 0.875rem; --kxed-icon-size-md: 1rem; --kxed-icon-size-lg: 1.25rem; --kxed-icon-size-xl: 3rem;
-  --kxed-combobox-chevron-size-xs: 0.875rem; --kxed-combobox-chevron-size-sm: 1.125rem; --kxed-combobox-chevron-size-md: 1.25rem; --kxed-combobox-chevron-size-lg: 1.5rem; --kxed-combobox-chevron-size-xl: 1.75rem;
-  /* 菜单项、选项与导航项的行高；表格行高由 tables.css 的 data-density 决定，不读这组。 */
-  --kxed-row-height-dense: 2rem;
-  --kxed-row-height-default: 2.5rem;
-  --kxed-row-height-comfortable: 3rem;
-  /* 折角、圆点、勾与叉号这类 CSS 画的小图形；同一种图形全仓一个边长，线条图形同一个粗细。 */
-  --kxed-chevron-size: 0.4375rem;
-  --kxed-icon-stroke: 1.5px;
-  /* 光学对齐的位移：旋转后的折角向开口方向回拉的量，行内色块相对文字基线的下沉量。 */
-  --kxed-chevron-nudge: 0.1rem;
-  --kxed-inline-icon-baseline: -0.15rem;
-  /* 边框画的实心三角：表头排序与树形表格展开取 caret，统计趋势取更大的 trend-arrow；half 是底边的一半。 */
-  --kxed-caret-half: 0.25rem;
-  --kxed-caret-height: 0.3rem;
-  --kxed-trend-arrow-half: 0.35rem;
-  --kxed-trend-arrow-height: 0.5rem;
-  --kxed-dot-size-sm: 0.375rem; --kxed-dot-size-md: 0.625rem; --kxed-dot-size-lg: 0.75rem;
-  --kxed-notification-bar-width: 0.375rem;
-  --kxed-avatar-size-sm: 1.625rem; --kxed-avatar-size-md: 2.375rem; --kxed-avatar-size-lg: 3.5rem;
-  --kxed-thumb-size-sm: 2.75rem; --kxed-thumb-size-md: 4.5rem; --kxed-thumb-size-lg: 6rem;
-  --kxed-qr-size: 11rem; --kxed-kbd-min-width: 1.125rem; --kxed-stripe-size: 1.25rem;
-  /* 组件的固定几何：面板顶栏、卡片与抽屉头部、加载环、环形进度、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
-  --kxed-topbar-height: 3.5rem; --kxed-touch-target: 2.75rem; --kxed-app-switcher-height: 2.125rem;
-  --kxed-expired-banner-block-size: 8.5rem;
-  --kxed-card-header-height-sm: 2.5rem; --kxed-card-header-height-md: 3rem; --kxed-card-header-height-lg: 3.5rem;
-  --kxed-drawer-header-height: 3.75rem;
-  --kxed-ring-size-sm: 5rem; --kxed-ring-size-md: 7.5rem; --kxed-ring-size-lg: 10rem;
-  --kxed-spin-size-sm: 1.375rem; --kxed-spin-size-md: 2.25rem; --kxed-spin-size-lg: 2.75rem;
-  --kxed-step-icon-sm: 1.5rem; --kxed-step-icon-md: 2rem; --kxed-step-icon-lg: 2.5rem;
-  --kxed-timeline-bullet-size-sm: 1rem; --kxed-timeline-bullet-size-md: 1.25rem; --kxed-timeline-bullet-size-lg: 1.5rem;
-  --kxed-empty-icon-sm: 2.5rem; --kxed-empty-icon-md: 4rem;
-  /* 可滚动区域的高度上限：下拉列表、浮层面板与多行编辑器。 */
-  --kxed-dropdown-max-height: 16rem; --kxed-breadcrumb-current-max: 24rem;
-  --kxed-panel-max-height: 24rem;
-  --kxed-editor-min-height: 10rem;
-  --kxed-editor-max-height: 32rem;
-  /* 跨页导航占位里指标卡与图表卡的最小高度，输入框与指标卡的最小宽度，表单占位的限宽（与 Fly 表单页同宽）。 */
-  --kxed-skeleton-stat-height: 5rem;
-  --kxed-skeleton-chart-height: 14rem;
-  --kxed-skeleton-min-width: 12rem;
-  --kxed-skeleton-form-width: 56rem;
-  /* 自定义取色器、时间面板、滑块与数字步进器的固定几何与色板渐变。 */
-  --kxed-color-hue-gradient: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
-  --kxed-color-sat-white: linear-gradient(to right, #fff, transparent);
-  --kxed-color-sat-black: linear-gradient(to bottom, transparent, #000);
-  --kxed-color-saturation-height: 9rem;
-  --kxed-color-hue-height: 0.75rem;
-  --kxed-color-thumb-size: 0.875rem;
-  --kxed-color-preview-size-xs: 1rem; --kxed-color-preview-size-sm: 1.125rem; --kxed-color-preview-size-md: 1.375rem; --kxed-color-preview-size-lg: 1.75rem; --kxed-color-preview-size-xl: 2.25rem;
-  --kxed-time-panel-height: 12rem;
-  --kxed-number-stepper-width-xs: 1.0625rem; --kxed-number-stepper-width-sm: 1.5rem; --kxed-number-stepper-width-md: 1.6875rem; --kxed-number-stepper-width-lg: 1.9375rem; --kxed-number-stepper-width-xl: 2.125rem; --kxed-number-chevron-xs: 0.625rem; --kxed-number-chevron-sm: 0.875rem; --kxed-number-chevron-md: 1rem; --kxed-number-chevron-lg: 1.125rem; --kxed-number-chevron-xl: 1.25rem; --kxed-popconfirm-min-width: 15rem;
-  --kxed-slider-mark-size: 0.375rem;
-
-  --kxed-duration-fast: 0.1s; --kxed-duration-mid: 0.2s; --kxed-duration-slow: 0.3s;
-  --kxed-delay-busy: 0.15s; --kxed-delay-progress: 0.15s; --kxed-duration-progress: 8s;
-  --kxed-delay-hover-open: 0.1s; --kxed-delay-hover-close: 0.1s;
+  --kxed-duration-fast: 0.1s;
+  --kxed-duration-mid: 0.2s;
+  --kxed-duration-slow: 0.3s;
+  --kxed-delay-busy: 0.15s;
+  --kxed-delay-progress: 0.15s;
+  --kxed-duration-progress: 8s;
+  --kxed-delay-hover-open: 0.1s;
+  --kxed-delay-hover-close: 0.1s;
   --kxed-ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
   --kxed-ease-in: cubic-bezier(0.55, 0.055, 0.675, 0.19);
   --kxed-ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
   --kxed-ease-out-circ: cubic-bezier(0.08, 0.82, 0.17, 1);
-  --kxed-ease-in-back: cubic-bezier(0.32, 0, 0.67, 0);
   --kxed-ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
   --kxed-ease-out-back: cubic-bezier(0.16, 1, 0.3, 1);
-  --kxed-motion-scale-from: 0.96; --kxed-motion-scale-y-from: 0.8; --kxed-motion-slide-scale-from: 0.98;
-  --kxed-motion-slide-shift: calc(-1 * var(--kxed-space-1)); --kxed-motion-shift: 0.5rem; --kxed-motion-shift-lg: 2rem;
-  --kxed-loop-spin: 0.8s; --kxed-loop-loader: 1.2s; --kxed-loop-pulse: 1.5s; --kxed-loop-shimmer: 1.4s; --kxed-loop-stripes: 1s;
+  --kxed-motion-scale-from: 0.96;
+  --kxed-motion-scale-y-from: 0.8;
+  --kxed-motion-slide-scale-from: 0.98;
+  --kxed-motion-slide-shift: calc(-1 * var(--kxed-space-1));
+  --kxed-motion-shift: 0.5rem;
+  --kxed-motion-shift-lg: 2rem;
+  --kxed-loop-spin: 0.8s;
+  --kxed-loop-loader: 1.2s;
+  --kxed-loop-pulse: 1.5s;
+  --kxed-loop-shimmer: 1.4s;
+  --kxed-loop-stripes: 1s;
 }
 
 /* 减少动态效果只靠 token 归零；旋转指示保留 1.6s 慢转，加载态仍可辨认。忙碌延时不归零，短往返照样不闪。 */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --kxed-duration-fast: 0s; --kxed-duration-mid: 0s; --kxed-duration-slow: 0s; --kxed-duration-progress: 0s;
-    --kxed-motion-scale-from: 1; --kxed-motion-scale-y-from: 1; --kxed-motion-slide-scale-from: 1;
-    --kxed-motion-slide-shift: 0px; --kxed-motion-shift: 0; --kxed-motion-shift-lg: 0;
-    --kxed-loop-pulse: 0s; --kxed-loop-shimmer: 0s; --kxed-loop-spin: 1.6s; --kxed-loop-loader: 2.4s; --kxed-loop-stripes: 0s;
+    --kxed-duration-fast: 0s;
+    --kxed-duration-mid: 0s;
+    --kxed-duration-slow: 0s;
+    --kxed-duration-progress: 0s;
+    --kxed-motion-scale-from: 1;
+    --kxed-motion-scale-y-from: 1;
+    --kxed-motion-slide-scale-from: 1;
+    --kxed-motion-slide-shift: 0px;
+    --kxed-motion-shift: 0;
+    --kxed-motion-shift-lg: 0;
+    --kxed-loop-pulse: 0s;
+    --kxed-loop-shimmer: 0s;
+    --kxed-loop-spin: 1.6s;
+    --kxed-loop-loader: 2.4s;
+    --kxed-loop-stripes: 0s;
   }
 }
 

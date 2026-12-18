@@ -47,7 +47,7 @@ const SHEET = `
     </div>
   </div>
   <button id="after" type="button">after</button>`
-const SHEET_CSS = css('tokens.css', 'motion.css', 'buttons.css', 'filter-layout.css')
+const SHEET_CSS = css('tokens.css', 'tokens-components.css', 'motion.css', 'buttons.css', 'filter-layout.css')
 
 test('the narrow filter sheet focuses its first input, keeps Tab inside, closes on Escape even when focus was lost and returns focus to the trigger', async () => {
   await within(
@@ -180,7 +180,7 @@ test('the narrow sidebar drawer focuses the first visible control, and Escape an
       await focused(page, 'toggle')
       assert.equal(await page.getAttribute('#layout', 'data-kxed-drawer'), 'closed')
     },
-    { head: css('tokens.css', 'panel.css'), viewport: { width: 375, height: 700 } },
+    { head: css('tokens.css', 'tokens-components.css', 'panel.css'), viewport: { width: 375, height: 700 } },
   )
 })
 
@@ -245,6 +245,6 @@ test('opening a topbar dropdown hides the app switcher and the user menu at once
       assert.deepEqual(leave[0], leave[1])
       assert.ok(leave[0].length > 0 && leave[0][0] > 0)
     },
-    { head: css('tokens.css', 'motion.css', 'menu.css', 'app-switcher.css') + slow },
+    { head: css('tokens.css', 'tokens-components.css', 'motion.css', 'menu.css', 'app-switcher.css') + slow },
   )
 })

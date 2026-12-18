@@ -28,7 +28,7 @@ async function within(style, run) {
   const opened = await openPage(browser, field(style), {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
-    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'field-shell.css', 'components.css') } },
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'field-shell.css', 'components.css') } },
   })
   try {
     await run(opened.page)

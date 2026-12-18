@@ -145,7 +145,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ## 设计系统
 
-控件共用 [tokens.css](../assets/tokens.css)。Fly 后台另按[页面规范](FLY-DESIGN.md)确定信息层级。
+控件共用 [tokens.css](../assets/tokens.css)（基础与语义层）和 [tokens-components.css](../assets/tokens-components.css)（组件层）。Fly 后台另按[页面规范](FLY-DESIGN.md)确定信息层级。
 
 ### 响应式断点
 
@@ -160,7 +160,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 基础 | `--kxed-<color>-0..9`、`--kxed-space-*`、`--kxed-font-size-*`、`--kxed-line-height-*`、`--kxed-radius-*`、`--kxed-shadow-*`、`--kxed-duration-*`、`--kxed-ease-*` | 只有语义层 |
 | 语义（状态色） | `--kxed-primary`、`-danger`、`-success`、`-warning`、`-info` 及其 `-hover`、`-light`、`-light-color`、`-text`、`-fg` | 组件只引用语义层 |
 | 语义（表面与控件） | `--kxed-body`、`-surface`、`-subtle`、`-border`、`-divider`、`-muted`、`-disabled*`、`--kxed-control-*`、`--kxed-z-*`、`--kxed-motion-*` | 组件只引用语义层 |
-| 组件 | `--kxed-button-height`、`--kxed-button-px`、`--kxed-check-size`、`--kxed-switch-width`、`--kxed-pill-height`、`--kxed-input-height`、`--kxed-table-cell-y/x` 等 | 只由 `data-kxed-size` 或 `data-density` 赋值 |
+| 组件（`tokens-components.css`；基础与语义层在 `tokens.css`） | `--kxed-button-height`、`--kxed-button-px`、`--kxed-check-size`、`--kxed-switch-width`、`--kxed-pill-height`、`--kxed-input-height`、`--kxed-table-cell-y/x` 等 | 只由 `data-kxed-size` 或 `data-density` 赋值 |
 
 ### 尺寸体系
 
@@ -180,7 +180,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 8 | 同输入 | lg 50、xl 60。外壳内边距 4，选项高等于 control-height 减 8 |
 | 字段标题 label | - | - | - | - | 14，字重 600，各档不变 | 字段档位只改控件本身。hint、说明与错误固定 12 |
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与旁侧 label 同输入档，label 行高等于方框边长 | lg 30、xl 36。边长读 `--kxed-check-size-*`（以 `input.kxed-checkbox` 为准）。Radio 圆点 xs 到 xl 为 6/8/10/14/16，读 `--kxed-radio-dot-*`。不在字段里取默认档，菜单内取 xs |
-| Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | label 同 Checkbox | lg 56×30、xl 72×36。宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指 12/14/18/22/28 读 `--kxed-switch-thumb-*`，拇指边距 2/2.5/3/3/3.5 读 `--kxed-switch-pad-*`，定义于 `tokens.css`。关闭轨道 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），不改透明度。表格行内开关固定 sm 档 38×20 |
+| Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | label 同 Checkbox | lg 56×30、xl 72×36。宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指 12/14/18/22/28 读 `--kxed-switch-thumb-*`，拇指边距 2/2.5/3/3/3.5 读 `--kxed-switch-pad-*`，定义于 `tokens-components.css`。关闭轨道 gray-3（暗色 dark-5），禁用态轨道取 disabled 底色、拇指 gray-0（暗色 dark-3），不改透明度。表格行内开关固定 sm 档 38×20 |
 | Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（md 14），字重 600 | 左右内边距 6 / 8 / 12，读 `--kxed-pill-*`。已选项随字段外壳档位 |
 | Burger 根元素边长 | 22 | 28 | 34 | 无 | - | lg 44、xl 52。线条宽 12/18/24/34/42 加 `--kxed-spacing-xs` 10，线粗为线宽的 1/12，不读控件高度 |
 | Avatar | 26 | 38 | 56 | 50%（`square()` 8） | xs 12、sm 14、md 18 | `--kxed-avatar-size-*`。`UserMenu` 触发器头像取 xs |
@@ -338,13 +338,13 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### CSS token 检查
 
-`cargo xtask code-shape` 会扫描 `crates/livecell/assets/`（不含 `tokens.css`、`motion.css` 与 `vendor/`）及示例目录中的全部 CSS，命中以下任一字面量写法即报错（实现见 `css_tokens.rs` 与 `css_calc.rs`）。
+`cargo xtask code-shape` 会扫描 `crates/livecell/assets/`（不含 `tokens.css`、`tokens-components.css`、`motion.css` 与 `vendor/`）及示例目录中的全部 CSS，命中以下任一字面量写法即报错（实现见 `css_tokens.rs` 与 `css_calc.rs`）。
 
 - 十六进制颜色字面量。
 - `height`、`min-height`、`max-height`、`block-size` 中的 `rem` 字面量。
 - `margin`、`padding`、`gap`、`inset` 与方位偏移中的非零 `rem` 字面量（须用 `var(--kxed-space-*)` 或 `calc(-1 * var(--kxed-space-*))`）。
 - 宽高属性中的非零 `em` 字面量（图标与键帽几何须读 `--kxed-icon-size-*` 或组件 token。`letter-spacing` 与 `text-underline-offset` 除外）。
-- 宽度属性或自定义属性中小于 `4rem` 且不在阶梯上的 `rem` 值（小尺寸控件几何须抽为 `tokens.css` 组件 token）。
+- 宽度属性或自定义属性中小于 `4rem` 且不在阶梯上的 `rem` 值（小尺寸控件几何须抽为 `tokens-components.css` 组件 token）。
 - `transform`、`translate`、`vertical-align` 中的非零 `rem`/`em`（须读 `--kxed-space-*`、`--kxed-chevron-nudge`、`--kxed-inline-icon-baseline` 等 token。百分比与 `1px` 按压位移除外）。
 - `font-size` 中除自定义属性外的任何非零数值（须读 `--kxed-font-size-*` 或 `--kxed-rating-half-size` 等 token）。
 - `transition`/`animation` 中的非零 `s`/`ms` 字面量、超出 `0..=9` 的数字 `z-index`，以及新增 `@keyframes`。

@@ -20,7 +20,7 @@ test('kxed 输入框不显示浏览器自带的清除键与加减键', async () 
   const opened = await openPage(browser, '<input id="search" class="kxed-input" type="search" value="abc"><input id="switcher" class="kxed-fly-app-switcher-search-input" type="search" value="abc"><input id="number" class="kxed-input" type="number" value="1">', {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
-    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css') } },
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css') } },
   })
   try {
     // 伪元素没有计算样式可读，按像素比：同一个框换成 type=text 后行尾应一模一样。

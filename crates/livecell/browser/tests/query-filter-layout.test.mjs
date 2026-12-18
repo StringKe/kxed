@@ -36,7 +36,7 @@ async function within(body, run) {
   const opened = await openPage(browser, body, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
-    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'components.css', 'filter-layout.css') } },
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'filter-layout.css') } },
     viewport: { width: 1280, height: 800 },
   })
   try {

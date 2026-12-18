@@ -6,7 +6,7 @@ import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 const ASSETS = fileURLToPath(new URL('../../assets/', import.meta.url))
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
-const STYLES = `<style>[x-cloak]{display:none!important}${css('tokens.css', 'motion.css', 'livecell.css', 'field-shell.css', 'components.css', 'buttons.css', 'filter-layout.css', 'filter-advanced.css', 'select-dropdown.css', 'datetime.css')}</style>`
+const STYLES = `<style>[x-cloak]{display:none!important}${css('tokens.css', 'tokens-components.css', 'motion.css', 'livecell.css', 'field-shell.css', 'components.css', 'buttons.css', 'filter-layout.css', 'filter-advanced.css', 'select-dropdown.css', 'datetime.css')}</style>`
 
 let browser
 

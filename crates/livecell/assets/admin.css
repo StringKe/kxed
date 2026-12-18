@@ -1,10 +1,6 @@
 /* Fly 后台页面结构层：定义页面模板布局、宽度、密度与字阶，颜色、阴影、圆角与明暗切换均读取 tokens.css。 */
 :where(.kxed-fly) {
   --kxed-gauge-rail: var(--kxed-track);
-  --kxed-gauge-ink: var(--kxed-text);
-  --kxed-gauge-axis: var(--kxed-muted);
-  --kxed-gauge-linecap: round;
-  --kxed-gauge-value-weight: var(--kxed-font-weight-medium);
   --kxed-semi-circle-rail: var(--kxed-gauge-rail);
   --kxed-semi-circle-label: var(--kxed-text);
   --kxed-semi-circle-linecap: round;

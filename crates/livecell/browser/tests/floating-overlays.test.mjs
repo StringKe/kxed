@@ -19,6 +19,7 @@ const STYLES = `<style>
   html,body{margin:0;padding:0;box-sizing:border-box}
   [x-cloak]{display:none!important}
   ${asset('../../assets/tokens.css')}
+  ${asset('../../assets/tokens-components.css')}
   ${asset('../../assets/motion.css')}
   ${asset('../../assets/actions.css')}
   ${asset('../../assets/panel.css')}

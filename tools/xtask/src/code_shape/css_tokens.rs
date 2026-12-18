@@ -6,6 +6,7 @@ const SCOPES: &[&str] = &["crates/livecell/assets/", "examples/fly-tenant/"];
 /// token 与关键帧的唯一来源，字面量只允许出现在这两份里。
 const SOURCES: &[&str] = &[
     "crates/livecell/assets/tokens.css",
+    "crates/livecell/assets/tokens-components.css",
     "crates/livecell/assets/motion.css",
 ];
 const VENDOR: &str = "/assets/vendor/";
@@ -42,7 +43,7 @@ const TIMING: &[&str] = &["transition", "animation"];
 const OFFSETS: &[&str] = &["transform", "translate", "vertical-align"];
 /// `--kxed-space-half` 到 `--kxed-space-8` 的取值，单位 rem。
 const SPACE_LADDER: &[f64] = &[0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
-/// 宽度与自定义属性里小于阶梯顶端（4rem）的 rem 是勾、轨道、图标这类控件几何，要读 tokens.css；
+/// 宽度与自定义属性里小于阶梯顶端（4rem）的 rem 是勾、轨道、图标这类控件几何，要读 tokens-components.css；
 /// 达到它的是面板、浮层与列的容器宽度，按版式直接写。
 const GEOMETRY_CEILING: f64 = 4.0;
 /// 组件内同一叠放上下文里的局部次序可以写 0 到 9；跨组件的层级只用 `--kxed-z-*`。
@@ -108,7 +109,7 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
             .iter()
             .any(|amount| *amount != 0.0 && amount.abs() < GEOMETRY_CEILING && !on_ladder(*amount))
     {
-        problems.push(format!("`{property}` uses a rem size below 4rem outside the --kxed-space-* ladder; add a component token to tokens.css"));
+        problems.push(format!("`{property}` uses a rem size below 4rem outside the --kxed-space-* ladder; add a component token to tokens-components.css"));
     }
     if property.starts_with("--") {
         return problems;
@@ -117,7 +118,7 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
         problems.push(format!("`{property}` uses a literal rem height; use --kxed-control-height-*, --kxed-row-height-* or another size token"));
     }
     if (HEIGHTS.contains(&property) || WIDTHS.contains(&property)) && has_em_literal(value) {
-        problems.push(format!("`{property}` uses an em size; use --kxed-icon-size-* or a component token in tokens.css"));
+        problems.push(format!("`{property}` uses an em size; use --kxed-icon-size-* or a component token in tokens-components.css"));
     }
     if is_spacing(property) && rem_literals(value).iter().any(|amount| *amount != 0.0) {
         problems.push(format!(
@@ -127,7 +128,7 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
     if OFFSETS.contains(&property)
         && (rem_literals(value).iter().any(|amount| *amount != 0.0) || has_em_literal(value))
     {
-        problems.push(format!("`{property}` uses a literal rem or em offset; read var(--kxed-space-*) or a component token in tokens.css"));
+        problems.push(format!("`{property}` uses a literal rem or em offset; read var(--kxed-space-*) or a component token in tokens-components.css"));
     }
     if property == "font-size" && has_size_literal(value) {
         problems.push(

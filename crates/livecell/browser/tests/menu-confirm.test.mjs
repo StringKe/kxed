@@ -7,7 +7,7 @@ import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
 // 菜单项打开弹窗或确认气泡：菜单收起、焦点回触发键、点遮罩关闭、危险项着色。标记照服务端渲染的属性写。
 const ASSETS = fileURLToPath(new URL('../../assets/', import.meta.url))
 const css = (...names) => `<style>[x-cloak]{display:none!important}${names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
-const HEAD = css('tokens.css', 'livecell.css', 'motion.css', 'buttons.css', 'color.css', 'components.css', 'menu.css', 'actions.css', 'overlay.css')
+const HEAD = css('tokens.css', 'tokens-components.css', 'livecell.css', 'motion.css', 'buttons.css', 'color.css', 'components.css', 'menu.css', 'actions.css', 'overlay.css')
 
 let browser
 beforeAll(async () => {

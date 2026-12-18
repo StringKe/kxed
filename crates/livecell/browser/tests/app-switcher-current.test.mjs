@@ -27,7 +27,7 @@ const body = `<div class="kxed-fly"><header class="kxed-panel-topbar"><div id="s
 test('窄屏应用切换器打开后，当前应用完整落在滚动区内，不被页脚遮住', async () => {
   const opened = await openPage(browser, body, {
     head: '<link rel="stylesheet" href="/ux.css">',
-    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'panel.css', 'app-switcher.css') } },
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'panel.css', 'app-switcher.css') } },
     viewport: { width: 390, height: 780 },
   })
   try {

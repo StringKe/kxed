@@ -39,7 +39,7 @@ test('a toggle beside a titled input shares its control row and keeps the field 
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'livecell.css', 'field-shell.css', 'components.css', 'layouts.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'field-shell.css', 'components.css', 'layouts.css'),
       },
     },
   })

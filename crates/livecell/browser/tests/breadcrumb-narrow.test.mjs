@@ -4,7 +4,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
-const sheets = ['tokens', 'motion', 'livecell', 'components', 'surface', 'panel', 'panel-page-nav']
+const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'surface', 'panel', 'panel-page-nav']
 const long = 'Audit entry with a very long identifier that keeps going '.repeat(4)
 const body = `<div class="kxed-panel-topbar"><div class="kxed-panel-topbar-start"><nav><ol class="kxed-breadcrumbs">
   <li class="kxed-breadcrumb-item" id="root"><a class="kxed-breadcrumb-link" href="/">Home</a><span class="kxed-breadcrumb-separator">/</span></li>

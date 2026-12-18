@@ -1,3 +1,4 @@
+/* 富通知排版：特指度高于 notification.css 的 data-level 规则，不依赖加载顺序。 */
 .kxed-notifications.kxed-notification-stack { gap: 0; }
 .kxed-notification-region { display: grid; gap: var(--kxed-space-3); }
 .kxed-notification-region + .kxed-notification-region:not(:empty) { margin-top: var(--kxed-space-3); }

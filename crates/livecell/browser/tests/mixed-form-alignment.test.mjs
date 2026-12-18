@@ -38,7 +38,7 @@ test('fields outside a Section line up with the fields inside it in a mixed form
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'livecell.css', 'field-shell.css', 'components.css', 'layouts.css', 'surface.css', 'resource.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'field-shell.css', 'components.css', 'layouts.css', 'surface.css', 'resource.css'),
       },
     },
   })

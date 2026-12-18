@@ -72,10 +72,11 @@ test('real Chromium renders ECharts 6.1 and HeatmapOverlay under strict CSP with
     init: () => {
       window.WebSocket = undefined
     },
-    head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/color.css"><link rel="stylesheet" href="/island.css"><link rel="stylesheet" href="/chart.css"><link rel="stylesheet" href="/heatmap-overlay.css">',
+    head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/tokens-components.css"><link rel="stylesheet" href="/color.css"><link rel="stylesheet" href="/island.css"><link rel="stylesheet" href="/chart.css"><link rel="stylesheet" href="/heatmap-overlay.css">',
     application: '<script defer src="/vendor/echarts.min.js"></script><script defer src="/echarts-driver.js"></script><script defer src="/heatmap-overlay.js"></script>',
     files: {
       '/tokens.css': { type: 'text/css', body: asset('tokens.css') },
+      '/tokens-components.css': { type: 'text/css', body: asset('tokens-components.css') },
       '/color.css': { type: 'text/css', body: asset('color.css') },
       '/island.css': { type: 'text/css', body: asset('island.css') },
       '/chart.css': { type: 'text/css', body: asset('chart.css') },
@@ -223,10 +224,11 @@ test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge
         for (const fn of window.__schemeListeners.slice()) fn({ matches: dark })
       }
     },
-    head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/color.css"><link rel="stylesheet" href="/island.css"><link rel="stylesheet" href="/chart.css"><link rel="stylesheet" href="/heatmap-overlay.css">',
+    head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/tokens-components.css"><link rel="stylesheet" href="/color.css"><link rel="stylesheet" href="/island.css"><link rel="stylesheet" href="/chart.css"><link rel="stylesheet" href="/heatmap-overlay.css">',
     application: '<script defer src="/vendor/echarts.min.js"></script><script defer src="/echarts-driver.js"></script><script defer src="/heatmap-overlay.js"></script>',
     files: {
       '/tokens.css': { type: 'text/css', body: asset('tokens.css') },
+      '/tokens-components.css': { type: 'text/css', body: asset('tokens-components.css') },
       '/color.css': { type: 'text/css', body: asset('color.css') },
       '/island.css': { type: 'text/css', body: asset('island.css') },
       '/chart.css': { type: 'text/css', body: asset('chart.css') },

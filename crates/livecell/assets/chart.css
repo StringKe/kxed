@@ -16,7 +16,9 @@
   align-items: center;
   justify-content: center;
   min-height: var(--kxed-skeleton-chart-height);
+  aspect-ratio: 640 / 240;
   margin: 0;
+  text-align: center;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);

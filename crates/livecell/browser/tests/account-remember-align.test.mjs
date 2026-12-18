@@ -42,7 +42,7 @@ for (const [dir, viewport] of [
       head: '<link rel="stylesheet" href="/ux.css">',
       viewport: { width: viewport, height: 600 },
       files: {
-        '/ux.css': { type: 'text/css', body: css('tokens.css', 'livecell.css', 'components.css', 'account-form.css') },
+        '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'account-form.css') },
       },
     })
     try {
