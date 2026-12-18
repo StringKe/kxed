@@ -1,25 +1,14 @@
 //! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、各方言的 upsert、按字节比较的 scope、两个服务进程收敛。
 //! `KXED_TEST_FEATURES_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建覆盖表。
 
-use crate::support::{audited, command_process, serving, until_async};
+use crate::support::{audited, reset, serving, until_async};
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
-use kxed_plugins::seaorm::SeaOrmMigrations;
 use kxed_plugins::settings::AppCtxFeatures;
 
 fn url() -> String {
     std::env::var("KXED_TEST_FEATURES_DATABASE_URL").expect(
         "set KXED_TEST_FEATURES_DATABASE_URL to a disposable PostgreSQL, MySQL or TiDB database",
     )
-}
-
-/// 回滚全部迁移再执行一次：证明 `down` 可用，并让每次运行从空表开始。
-async fn reset(url: &str) {
-    let mut running = command_process(url).await;
-    let migrations = running.require_state::<SeaOrmMigrations>().unwrap();
-    let all = migrations.status().await.unwrap().len();
-    assert_eq!(migrations.reset().await.unwrap().len(), all);
-    assert_eq!(migrations.up(None).await.unwrap().len(), all);
-    running.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

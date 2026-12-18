@@ -1,14 +1,9 @@
 //! `with_audit_log()`：覆盖的每次写入与删到行的 reset 在同一事务里写一条 `kxed_features` 业务记录；被拒的写入不留记录。
 
-use crate::support::{audited, declared, serving, sqlite};
-use kxed_core::testing::PluginHarness;
+use crate::support::{audited, serving, sqlite};
 use kxed_plugins::seaorm::audit;
-use kxed_plugins::seaorm::sea_orm::sea_query::{Alias, DynIden, IntoIden};
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
-use kxed_plugins::seaorm::sea_orm_migration::async_trait::async_trait;
-use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
-use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};
-use kxed_plugins::settings::{AppCtxFeatures, SettingsPlugin};
+use kxed_plugins::settings::AppCtxFeatures;
 use serde_json::{json, Value};
 
 pub async fn trail(connection: &DatabaseConnection) -> Vec<(String, Value)> {
@@ -53,35 +48,9 @@ async fn overrides_write_one_record_per_change() {
     running.shutdown().await.unwrap();
 }
 
-struct WithoutAuditLog;
-
-#[async_trait]
-impl MigratorTrait for WithoutAuditLog {
-    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        SettingsPlugin::migrations()
-    }
-
-    fn migration_table_name() -> DynIden {
-        Alias::new("kxed_features_bare_test_migrations").into_iden()
-    }
-}
-
 #[tokio::test]
 async fn a_missing_audit_table_fails_the_start() {
-    let db = sqlite();
-    let lock = MigrationLock::new("kxed-features-bare-tests");
-    let booted = PluginHarness::new()
-        .config_override("database.url", &db.url)
-        .plugin(
-            SeaOrmPlugin::new()
-                .migrate::<WithoutAuditLog>(lock)
-                .without_plugin_migrations(),
-        )
-        .plugin(declared().with_audit_log())
-        .boot()
-        .await;
-    let error = booted.err().expect("the start fails").to_string();
-    assert!(error.contains("audit::history_migrations()"), "{error}");
+    crate::support::assert_missing_audit_table().await;
 }
 
 #[tokio::test]
