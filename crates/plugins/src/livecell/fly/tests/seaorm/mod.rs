@@ -1,5 +1,7 @@
 //! `FlyAccountPlugin::seaorm` 的一站式合同：缺 `SeaOrmPlugin` 或 `fly.accounts.totp_key` 时预检与启动给出同一结论；start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `with_panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
 
+mod migration;
+
 use super::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
@@ -245,100 +247,4 @@ async fn a_failing_panels_callback_fails_start_and_rolls_the_accounts_back() {
         accounts.installed().is_err(),
         "rollback uninstalls the account routes"
     );
-}
-
-#[tokio::test]
-async fn auto_migrate_publishes_fly_account_and_audit_migrations_without_explicit_migrator() {
-    use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
-
-    let mut running = PluginHarness::new()
-        .config_override("database.url", "sqlite::memory:")
-        .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.auto_migrate")))
-        .plugin(plugin().with_audit_log())
-        .boot()
-        .await
-        .expect("FlyDatabaseAccountPlugin must auto-publish account and audit migrations");
-
-    let accounts = running.require_state::<FlyAccounts>().unwrap();
-    let admin = accounts.admin().unwrap();
-    admin.create_tenant("acme", "Acme").await.unwrap();
-    let user = admin
-        .create_user(NewAccount {
-            username: "auto-migrated",
-            display_name: "Auto",
-            password: PASSWORD,
-        })
-        .await
-        .unwrap();
-    admin
-        .add_member_in_tenant(user, "acme", "admin")
-        .await
-        .unwrap();
-
-    let db = running.require_state::<DatabaseConnection>().unwrap();
-    db.execute_unprepared("SELECT COUNT(*) FROM kxed_audit_log")
-        .await
-        .expect("with_audit_log must auto-publish kxed_audit_log migration");
-
-    running.shutdown().await.unwrap();
-}
-
-struct AllowEverything;
-
-impl kxed_core::auth::Authorizer for AllowEverything {
-    fn inspect<'a>(
-        &'a self,
-        _request: &'a kxed_core::auth::AuthzRequest,
-    ) -> kxed_core::auth::BoxFuture<
-        'a,
-        Result<kxed_core::auth::AuthzDecision, kxed_core::auth::AuthzError>,
-    > {
-        Box::pin(async { Ok(kxed_core::auth::AuthzDecision::allow(Vec::new(), 0)) })
-    }
-
-    fn plan_filter<'a>(
-        &'a self,
-        _request: &'a kxed_core::auth::FilterRequest,
-    ) -> kxed_core::auth::BoxFuture<
-        'a,
-        Result<kxed_core::auth::FilterPlan, kxed_core::auth::AuthzError>,
-    > {
-        Box::pin(async { Ok(kxed_core::auth::FilterPlan::AllowAll) })
-    }
-}
-
-/// Fly 提交被拒时框架总会往 `kxed_audit_log` 写一行 `denied`。应用接了自己的 `Authorizer`、又没开 `with_audit_log` 与 `with_export_audit` 时，也要有这张表。
-#[tokio::test]
-async fn denied_submit_rows_have_their_table_without_any_audit_opt_in() {
-    use crate::seaorm::audit::history::{AuditLogStore, LogLine};
-    use kxed_core::audit::Actor;
-
-    let mut running = PluginHarness::new()
-        .config_override("database.url", "sqlite::memory:")
-        .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.denied_table")))
-        .plugin(plugin().with_authorizer(Arc::new(AllowEverything)))
-        .boot()
-        .await
-        .expect("boot without any audit opt-in");
-
-    let store = running
-        .require_state::<Arc<dyn AuditLogStore>>()
-        .expect("the Fly database plugin installs the default audit store");
-    let actor = Actor::new("web", "1").unwrap();
-    store
-        .write(LogLine {
-            kind: "denied",
-            subject: "orders",
-            subject_id: "1",
-            tenant_id: "acme",
-            action: "export",
-            changes: serde_json::json!({}),
-            actor: &actor,
-        })
-        .await
-        .expect("the denied row must find kxed_audit_log");
-
-    running.shutdown().await.unwrap();
 }

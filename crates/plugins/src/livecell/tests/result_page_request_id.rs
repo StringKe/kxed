@@ -3,7 +3,6 @@
 use crate::livecell::LivecellPlugin;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
-use axum::middleware::{from_fn, Next};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_core::RequestContext;
@@ -36,38 +35,50 @@ async fn root_404_and_403_pages_show_the_request_id() {
         )
         .await
         .unwrap();
-    let app_state = running.app_state();
-    // 真实请求管线给每个请求建这份上下文，并用同一个编号写响应头 `x-request-id`。
-    let router =
-        running
-            .http()
-            .unwrap()
-            .layer(from_fn(move |mut request: Request<Body>, next: Next| {
-                let app_state = app_state.clone();
-                async move {
-                    let id = format!("req{}", request.uri().path().replace('/', "-"));
-                    request
-                        .extensions_mut()
-                        .insert(RequestContext::new(id, app_state));
-                    next.run(request).await
-                }
-            }));
-    for (path, expected, id) in [
-        ("/nope", StatusCode::NOT_FOUND, "req-nope"),
-        ("/denied", StatusCode::FORBIDDEN, "req-denied"),
+    let router = running.http().unwrap();
+    let marker = r#"class="kxed-result-request-id""#;
+    for (path, expected) in [
+        ("/nope", StatusCode::NOT_FOUND),
+        ("/denied", StatusCode::FORBIDDEN),
     ] {
-        let request = Request::get(path)
-            .header(header::ACCEPT, "text/html")
-            .body(Body::empty())
-            .unwrap();
-        let response = router.clone().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), expected, "{path}");
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = String::from_utf8_lossy(&body);
-        assert!(body.contains("kxed-result-request-id"), "{path}: {body}");
-        assert!(body.contains(id), "{path}: {id} not in {body}");
+        for (id, encoded) in [
+            ("req-nope", "req-nope"),
+            ("req-denied", "req-denied"),
+            ("请求-123", "请求-123"),
+            ("a&b", "a&amp;b"),
+        ] {
+            let request = Request::get(path)
+                .extension(RequestContext::new(id, running.app_state()))
+                .header(header::ACCEPT, "text/html")
+                .body(Body::empty())
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), expected, "{path}");
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let html = std::str::from_utf8(&bytes).unwrap();
+            assert_eq!(html.matches(marker).count(), 1, "{path} {id}");
+            let code = format!("<code><!--kx:t-->{encoded}<!--/kx:t--></code>");
+            assert_eq!(html.matches(&code).count(), 1, "{path} {id}");
+            let copy = format!(r#"data-livecell-copy="{encoded}""#);
+            assert_eq!(html.matches(&copy).count(), 1, "{path} {id}");
+        }
     }
+
+    let response = crate::livecell::not_found_page(
+        running.app().clone(),
+        axum::extract::OriginalUri("/nope".parse().unwrap()),
+        axum::http::HeaderMap::from_iter([(header::ACCEPT, "text/html".parse().unwrap())]),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let html = std::str::from_utf8(&bytes).unwrap();
+    assert!(html.contains("</html>"));
+    assert!(!html.contains(marker));
+    assert!(!html.contains("data-livecell-copy="));
     running.shutdown().await.unwrap();
 }

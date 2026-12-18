@@ -12,6 +12,13 @@ use std::sync::atomic::Ordering;
 
 #[tokio::test]
 async fn explicit_api_versions_apply_to_single_and_batched_calls() {
+    fn entries(value: &Value) -> &[Value] {
+        match value {
+            Value::Array(items) => items,
+            _ => std::slice::from_ref(value),
+        }
+    }
+
     let mut running = PluginHarness::new()
         .config_override("rpc.min_api_version", 2)
         .plugin(JsonRpcPlugin::new())
@@ -19,35 +26,46 @@ async fn explicit_api_versions_apply_to_single_and_batched_calls() {
         .await
         .unwrap();
     let http = with_test_context(running.http().unwrap(), running.app_state());
-    let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "jrpc.ping" });
-    let removed = json!({ "jsonrpc": "2.0", "id": 3, "method": "jrpc.removed" });
-    let batch = json!([
-        ping,
-        { "jsonrpc": "2.0", "id": 2, "method": "jrpc.add", "params": { "left": 3, "right": 4 } },
-        removed,
-    ]);
-    let (status, response) = post_json(&http, "/jsonrpc", &[("x-kxed-api", "1")], &batch).await;
-    assert_eq!(status, StatusCode::OK);
-    let response = response.unwrap();
-    assert_eq!(response.as_array().unwrap().len(), 3);
-    for reply in response.as_array().unwrap() {
-        assert_eq!(reply["error"]["code"], -32026, "{reply}");
-        assert_eq!(reply["error"]["data"]["code"], "rpc_upgrade_required");
-        assert_eq!(reply["error"]["data"]["status"], 426);
-    }
-
-    for (headers, expected) in [
-        (vec![("x-kxed-api", "invalid")], json!(-32026)),
-        (vec![("x-kxed-api", "2")], Value::Null),
-        (vec![], Value::Null),
+    let calls = [
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "jrpc.ping" }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "jrpc.add", "params": { "left": 3, "right": 4 } }),
+        json!({ "jsonrpc": "2.0", "id": 3, "method": "jrpc.removed" }),
+    ];
+    for (header, allowed) in [
+        (Some("1"), false),
+        (Some("invalid"), false),
+        (Some("4294967296"), false),
+        (Some("2"), true),
+        (Some("4294967295"), true),
+        (None, true),
     ] {
-        let (_, response) = post_json(&http, "/jsonrpc", &headers, &ping).await;
-        let response = response.unwrap();
-        assert_eq!(response["error"]["code"], expected, "{response}");
-        if expected.is_null() {
-            assert_eq!(response["result"], "pong");
-            let (_, missing) = post_json(&http, "/jsonrpc", &headers, &removed).await;
-            assert_eq!(missing.unwrap()["error"]["code"], METHOD_NOT_FOUND);
+        let headers: Vec<_> = header.map(|v| ("x-kxed-api", v)).into_iter().collect();
+        for request in calls.iter().chain([&json!(calls)]) {
+            let (status, response) = post_json(&http, "/jsonrpc", &headers, request).await;
+            assert_eq!(status, StatusCode::OK);
+            let response = response.unwrap();
+            assert_eq!(request.is_array(), response.is_array());
+            let replies = entries(&response);
+            let expected = entries(request);
+            assert_eq!(replies.len(), expected.len());
+            for call in expected {
+                let reply = replies.iter().find(|r| r["id"] == call["id"]).unwrap();
+                assert_eq!(reply["jsonrpc"], "2.0");
+                if !allowed {
+                    assert_eq!(reply["error"]["code"], -32026, "{header:?} {reply}");
+                    assert_eq!(reply["error"]["data"]["code"], "rpc_upgrade_required");
+                    assert_eq!(reply["error"]["data"]["status"], 426);
+                } else if call["method"] == "jrpc.removed" {
+                    assert_eq!(reply["error"]["code"], METHOD_NOT_FOUND);
+                } else {
+                    assert!(reply["error"].is_null());
+                    match call["method"].as_str() {
+                        Some("jrpc.ping") => assert_eq!(reply["result"], "pong"),
+                        Some("jrpc.add") => assert_eq!(reply["result"], 7),
+                        _ => unreachable!(),
+                    }
+                }
+            }
         }
     }
     running.shutdown().await.unwrap();
