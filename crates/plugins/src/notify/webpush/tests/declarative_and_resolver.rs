@@ -412,3 +412,42 @@ async fn invalidation_uses_the_same_key_as_resolution() {
     channel.clear_credential_cache();
     assert!(!Arc::ptr_eq(&other, &resolve("two").await.unwrap()));
 }
+
+#[test]
+fn declarative_conversion_preserves_options_and_replaces_navigation() {
+    for count in 0..=4 {
+        for quiet in [false, true] {
+            let buttons = (0..count)
+                .map(|i| {
+                    WebPushNotificationAction::new(i.to_string(), "详情")
+                        .navigate("/item")
+                        .icon("i")
+                })
+                .collect();
+            let notification = WebPushNotification::new("订单")
+                .navigate("/old")
+                .action(WebPushNotificationAction::new("old", "旧入口"))
+                .actions(buttons)
+                .silent(quiet)
+                .renotify(!quiet)
+                .app_badge(count)
+                .data(json!({"status":"paid"}));
+            let mut expected = notification.to_value();
+            assert_eq!(expected["navigate"], "/old");
+            assert_eq!(expected["silent"], quiet);
+            assert_eq!(expected["renotify"], !quiet);
+            assert_eq!(expected.get("actions").is_none(), count == 0);
+            for i in 0..count {
+                assert_eq!(
+                    expected["actions"][i as usize],
+                    json!({"action":i.to_string(),"title":"详情","navigate":"/item","icon":"i"})
+                );
+            }
+            expected["navigate"] = json!("/new");
+            assert_eq!(
+                notification.into_declarative("/new").to_value(),
+                json!({"web_push":8030,"notification":expected}),
+            );
+        }
+    }
+}

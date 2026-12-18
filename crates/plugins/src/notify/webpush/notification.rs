@@ -8,6 +8,60 @@ pub const DEFAULT_WEBPUSH_CONTENT_TYPE: &str = "application/octet-stream";
 /// Declarative Web Push 要求的 `Content-Type`。
 pub const DECLARATIVE_WEBPUSH_CONTENT_TYPE: &str = "application/notification+json";
 
+macro_rules! optional_text {
+    ($($field:ident),+) => {
+        $(
+            #[must_use]
+            pub fn $field(mut self, $field: impl Into<String>) -> Self {
+                self.$field = Some($field.into());
+                self
+            }
+        )+
+    };
+}
+
+macro_rules! notification_options {
+    () => {
+        optional_text!(body, icon, badge, image, tag);
+
+        #[must_use]
+        pub fn renotify(mut self, renotify: bool) -> Self {
+            self.renotify = Some(renotify);
+            self
+        }
+
+        #[must_use]
+        pub fn silent(mut self, silent: bool) -> Self {
+            self.silent = Some(silent);
+            self
+        }
+
+        #[must_use]
+        pub fn action(mut self, action: WebPushNotificationAction) -> Self {
+            self.actions.push(action);
+            self
+        }
+
+        #[must_use]
+        pub fn actions(mut self, actions: Vec<WebPushNotificationAction>) -> Self {
+            self.actions = actions;
+            self
+        }
+
+        #[must_use]
+        pub fn data(mut self, data: Value) -> Self {
+            self.data = Some(data);
+            self
+        }
+
+        #[must_use]
+        pub fn app_badge(mut self, count: u64) -> Self {
+            self.app_badge = Some(count);
+            self
+        }
+    };
+}
+
 /// Web Push 通知交互按钮描述。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,17 +84,7 @@ impl WebPushNotificationAction {
         }
     }
 
-    #[must_use]
-    pub fn navigate(mut self, navigate: impl Into<String>) -> Self {
-        self.navigate = Some(navigate.into());
-        self
-    }
-
-    #[must_use]
-    pub fn icon(mut self, icon: impl Into<String>) -> Self {
-        self.icon = Some(icon.into());
-        self
-    }
+    optional_text!(navigate, icon);
 }
 
 /// 面向 Service Worker 的结构化展示载荷，供 `WebPushMessage::notification` 序列化投递。
@@ -80,77 +124,8 @@ impl WebPushNotification {
         }
     }
 
-    #[must_use]
-    pub fn body(mut self, body: impl Into<String>) -> Self {
-        self.body = Some(body.into());
-        self
-    }
-
-    #[must_use]
-    pub fn navigate(mut self, navigate: impl Into<String>) -> Self {
-        self.navigate = Some(navigate.into());
-        self
-    }
-
-    #[must_use]
-    pub fn icon(mut self, icon: impl Into<String>) -> Self {
-        self.icon = Some(icon.into());
-        self
-    }
-
-    #[must_use]
-    pub fn badge(mut self, badge: impl Into<String>) -> Self {
-        self.badge = Some(badge.into());
-        self
-    }
-
-    #[must_use]
-    pub fn image(mut self, image: impl Into<String>) -> Self {
-        self.image = Some(image.into());
-        self
-    }
-
-    #[must_use]
-    pub fn tag(mut self, tag: impl Into<String>) -> Self {
-        self.tag = Some(tag.into());
-        self
-    }
-
-    #[must_use]
-    pub fn renotify(mut self, renotify: bool) -> Self {
-        self.renotify = Some(renotify);
-        self
-    }
-
-    #[must_use]
-    pub fn silent(mut self, silent: bool) -> Self {
-        self.silent = Some(silent);
-        self
-    }
-
-    #[must_use]
-    pub fn action(mut self, action: WebPushNotificationAction) -> Self {
-        self.actions.push(action);
-        self
-    }
-
-    #[must_use]
-    pub fn actions(mut self, actions: Vec<WebPushNotificationAction>) -> Self {
-        self.actions = actions;
-        self
-    }
-
-    #[must_use]
-    pub fn data(mut self, data: Value) -> Self {
-        self.data = Some(data);
-        self
-    }
-
-    #[must_use]
-    pub fn app_badge(mut self, count: u64) -> Self {
-        self.app_badge = Some(count);
-        self
-    }
+    optional_text!(navigate);
+    notification_options!();
 
     /// 转换为 Declarative Web Push 通知体，补充必填的 `navigate` 跳转地址。
     pub fn into_declarative(self, navigate: impl Into<String>) -> DeclarativeWebPushNotification {
@@ -213,71 +188,7 @@ impl DeclarativeWebPushNotification {
         }
     }
 
-    #[must_use]
-    pub fn body(mut self, body: impl Into<String>) -> Self {
-        self.body = Some(body.into());
-        self
-    }
-
-    #[must_use]
-    pub fn icon(mut self, icon: impl Into<String>) -> Self {
-        self.icon = Some(icon.into());
-        self
-    }
-
-    #[must_use]
-    pub fn badge(mut self, badge: impl Into<String>) -> Self {
-        self.badge = Some(badge.into());
-        self
-    }
-
-    #[must_use]
-    pub fn image(mut self, image: impl Into<String>) -> Self {
-        self.image = Some(image.into());
-        self
-    }
-
-    #[must_use]
-    pub fn tag(mut self, tag: impl Into<String>) -> Self {
-        self.tag = Some(tag.into());
-        self
-    }
-
-    #[must_use]
-    pub fn renotify(mut self, renotify: bool) -> Self {
-        self.renotify = Some(renotify);
-        self
-    }
-
-    #[must_use]
-    pub fn silent(mut self, silent: bool) -> Self {
-        self.silent = Some(silent);
-        self
-    }
-
-    #[must_use]
-    pub fn action(mut self, action: WebPushNotificationAction) -> Self {
-        self.actions.push(action);
-        self
-    }
-
-    #[must_use]
-    pub fn actions(mut self, actions: Vec<WebPushNotificationAction>) -> Self {
-        self.actions = actions;
-        self
-    }
-
-    #[must_use]
-    pub fn data(mut self, data: Value) -> Self {
-        self.data = Some(data);
-        self
-    }
-
-    #[must_use]
-    pub fn app_badge(mut self, count: u64) -> Self {
-        self.app_badge = Some(count);
-        self
-    }
+    notification_options!();
 
     /// 输出符合 W3C Declarative Web Push（8030）规范的顶层 JSON 载荷。
     pub fn to_value(&self) -> Value {
