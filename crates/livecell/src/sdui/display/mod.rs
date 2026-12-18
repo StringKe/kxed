@@ -9,6 +9,7 @@ mod indicator;
 mod money;
 mod money_value;
 mod number;
+mod state;
 mod tag;
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,7 @@ pub(crate) use number::{
     currency_text, number_format_builders, viewer_locale_text, NumberFormat, CURRENCY_PRECISION,
 };
 pub use number::{format_number, NumberFormatter};
+pub(crate) use state::{state_builders, StateDisplay};
 pub use tag::Tag;
 pub use text::{TextBlock, TextWeight};
 

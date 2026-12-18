@@ -3,6 +3,7 @@
 mod batch;
 mod messages;
 mod round2;
+mod states;
 mod view;
 
 use kxed::app::AppCtxAccess as _;
@@ -26,6 +27,10 @@ fn main() {
 }
 
 async fn run() {
+    if std::env::args().any(|arg| arg == "--states") {
+        states::run();
+        return;
+    }
     if std::env::args().any(|arg| arg == "--batch") {
         batch::run();
         return;

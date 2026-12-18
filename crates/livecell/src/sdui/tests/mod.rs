@@ -3,6 +3,7 @@ mod i18n;
 mod positions;
 mod procedures;
 mod remote_fields;
+mod state_display;
 mod surface;
 mod tooltips;
 mod ux_dx_polish;

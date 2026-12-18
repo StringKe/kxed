@@ -5,17 +5,17 @@ use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
-use crate::sdui::display::display_style;
+use crate::sdui::display::{display_style, state_builders, StateDisplay};
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
+use std::collections::HashMap;
 
 /// 药丸列。没有命中任何映射时药丸不带语义色 class，转而继承 `<td>` 上通用 `color` builder 写出的角色变量，因此「默认色加少数例外」只需要两行声明。
 pub struct BadgeColumn {
     column: Column,
     text: Option<Closure<String>>,
-    labels: Vec<(String, Closure<String>)>,
-    colors: Vec<(String, Color)>,
-    icons: Vec<(String, Closure<PreEscaped<String>>)>,
+    states: HashMap<String, StateDisplay>,
+    icons: HashMap<String, Closure<PreEscaped<String>>>,
 }
 
 impl BadgeColumn {
@@ -25,9 +25,8 @@ impl BadgeColumn {
         Self {
             column,
             text: None,
-            labels: Vec::new(),
-            colors: Vec::new(),
-            icons: Vec::new(),
+            states: HashMap::new(),
+            icons: HashMap::new(),
         }
     }
 
@@ -37,67 +36,7 @@ impl BadgeColumn {
         self
     }
 
-    /// 取值文本化后等于 `value` 时显示指定文案，免去手写 `format_state_using` 样板。
-    pub fn label_for(mut self, value: impl Into<String>, label: impl IntoClosure<String>) -> Self {
-        let value = value.into();
-        self.labels.retain(|(known, _)| known != &value);
-        self.labels.push((value, label.into_closure()));
-        self
-    }
-
-    /// 批量登记枚举值到展示文案的映射。
-    pub fn labels<S, L>(mut self, labels: impl IntoIterator<Item = (S, L)>) -> Self
-    where
-        S: Into<String>,
-        L: IntoClosure<String>,
-    {
-        for (value, label) in labels {
-            self = self.label_for(value, label);
-        }
-        self
-    }
-
-    /// 取值文本化后等于 `value` 时用这个语义色；重复登记时后者覆盖前者。
-    pub fn color_for(mut self, value: impl Into<String>, color: Color) -> Self {
-        let value = value.into();
-        self.colors.retain(|(known, _)| known != &value);
-        self.colors.push((value, color));
-        self
-    }
-
-    /// 批量登记取值到语义色的映射。
-    pub fn colors<S>(mut self, colors: impl IntoIterator<Item = (S, Color)>) -> Self
-    where
-        S: Into<String>,
-    {
-        for (value, color) in colors {
-            self = self.color_for(value, color);
-        }
-        self
-    }
-
-    /// 一站式登记状态值对应的展示文案与语义色。
-    pub fn state(
-        self,
-        value: impl Into<String>,
-        label: impl IntoClosure<String>,
-        color: Color,
-    ) -> Self {
-        let value = value.into();
-        self.label_for(value.clone(), label).color_for(value, color)
-    }
-
-    /// 批量登记状态值对应的展示文案与语义色。
-    pub fn states<S, L>(mut self, states: impl IntoIterator<Item = (S, L, Color)>) -> Self
-    where
-        S: Into<String>,
-        L: IntoClosure<String>,
-    {
-        for (value, label, color) in states {
-            self = self.state(value, label, color);
-        }
-        self
-    }
+    state_builders!();
 
     /// 取值文本化后等于 `value` 时在药丸里贴一个图标；重复登记时后者覆盖前者。
     pub fn icon_for(
@@ -105,9 +44,7 @@ impl BadgeColumn {
         value: impl Into<String>,
         icon: impl IntoClosure<PreEscaped<String>>,
     ) -> Self {
-        let value = value.into();
-        self.icons.retain(|(known, _)| known != &value);
-        self.icons.push((value, icon.into_closure()));
+        self.icons.insert(value.into(), icon.into_closure());
         self
     }
 }
@@ -119,10 +56,11 @@ impl TableColumn for BadgeColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let state = cell.state();
+        let display = self.states.get(&state);
         let text = match &self.text {
             Some(text) => cell.decorated_text(&text.get(cell.ctx())),
-            None => match self.labels.iter().find(|(value, _)| value == &state) {
-                Some((_, label)) => cell.decorated_text(&label.get(cell.ctx())),
+            None => match display.and_then(|item| item.label.as_ref()) {
+                Some(label) => cell.decorated_text(&label.get(cell.ctx())),
                 None => cell.display_text(),
             },
         };
@@ -135,14 +73,10 @@ impl TableColumn for BadgeColumn {
         cell.decorated(
             Lazy(|sink: &mut RenderSink<'_>| {
                 let mut attrs = AttrBag::new().class(BADGE).data("variant", "light");
-                if let Some((_, color)) = self.colors.iter().find(|(value, _)| value == &state) {
+                if let Some(color) = display.and_then(|item| item.color) {
                     attrs = attrs.class(color.class());
                 }
-                let icon_html = self
-                    .icons
-                    .iter()
-                    .find(|(value, _)| value == &state)
-                    .map(|(_, icon)| icon.get(cell.ctx()));
+                let icon_html = self.icons.get(&state).map(|icon| icon.get(cell.ctx()));
                 let icon_ref = icon_html.as_ref();
                 let icon_class = ElementKind::TABLE_CELL_ICON.default_classes();
                 sink.render(crate::view! {
