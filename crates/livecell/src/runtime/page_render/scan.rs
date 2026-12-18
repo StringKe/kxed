@@ -1,6 +1,6 @@
 //! HTML 水合锚点扫描器：按浏览器 `KxedViewPatcher` 槽位语义顺序产出文本槽位、嵌套子树、`data-kx-s` 元素槽位与顶层块事件。
 
-use super::attrs::parse_data_kx_s_slots;
+use super::attrs::{canonical_slot, parse_data_kx_s_slots};
 use super::html::{
     find_matching_text_end, find_tag_end, raw_text_close_tag, read_tag_name, skip_raw_text_body,
     split_html_comment,
@@ -183,7 +183,7 @@ pub(super) fn next_scan_event<'a>(
                         return ScanEvent::Abort;
                     };
                     let raw_id = &with_colon[..end_rel];
-                    let Ok(id) = raw_id.parse::<u32>() else {
+                    let Ok(Some(id)) = canonical_slot(raw_id) else {
                         return ScanEvent::Abort;
                     };
                     if !advance_auto_slot(&mut state.auto_slot, id) {
@@ -225,7 +225,9 @@ pub(super) fn next_scan_event<'a>(
                 return ScanEvent::Abort;
             };
             let raw_id = &after_block[..end_rel];
-            let block_id = raw_id.parse::<u32>().ok();
+            let Ok(block_id) = canonical_slot(raw_id) else {
+                return ScanEvent::Abort;
+            };
             if let Some(bid) = block_id {
                 if !advance_auto_slot(&mut state.auto_slot, bid) {
                     return ScanEvent::Abort;
@@ -296,10 +298,10 @@ pub(super) fn next_scan_event<'a>(
                     state.svg_depth = state.svg_depth.saturating_add(1);
                 }
             }
-            if tag_open.contains("data-kx-s=") {
-                let Some(slot_ids) = parse_data_kx_s_slots(tag_open) else {
-                    return ScanEvent::Abort;
-                };
+            let Some(slot_ids) = parse_data_kx_s_slots(tag_open) else {
+                return ScanEvent::Abort;
+            };
+            if !slot_ids.is_empty() {
                 for &id in &slot_ids {
                     if !advance_auto_slot(&mut state.auto_slot, id) {
                         return ScanEvent::Abort;
