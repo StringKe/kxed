@@ -237,3 +237,60 @@ async fn sso_form_action_is_applied_to_fly_account_and_panel_responses() {
     assert!(spoke_fa.contains("127.0.0.1:*"), "{spoke_fa}");
     spoke.shutdown().await.unwrap();
 }
+#[tokio::test]
+async fn account_page_form_action_matches_the_configured_sso_destinations() {
+    use std::collections::BTreeSet;
+
+    let cases = [
+        (FlySsoConfig::default(), None),
+        (FlySsoConfig::enabled(), None),
+        (
+            FlySsoConfig::enabled().with_login_url("/central/login"),
+            None,
+        ),
+        (
+            FlySsoConfig::enabled().with_allowed_redirect_hosts(["work.example.com"]),
+            Some("work.example.com:*"),
+        ),
+        (
+            FlySsoConfig::enabled().with_login_url("https://hub.example.com/login"),
+            Some("https://hub.example.com"),
+        ),
+        (
+            FlySsoConfig::enabled().with_login_url("https://login.example.com:8443/start?app=ui"),
+            Some("https://login.example.com:8443"),
+        ),
+    ];
+    for (index, (sso, destination)) in cases.into_iter().enumerate() {
+        let (mut app, router) = super::sso::boot_cookie_app(
+            "work",
+            1,
+            Arc::new(MemoryAuthStore::new(64).unwrap()),
+            Arc::new(Directory::default()),
+            sso,
+        )
+        .await;
+        let response = router
+            .oneshot(Request::get("/account/login").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        app.shutdown().await.unwrap();
+        assert!(matches!(
+            response.status(),
+            StatusCode::OK | StatusCode::SEE_OTHER
+        ));
+        let policy = response.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        let directive = form_action_directive(policy).expect("form-action");
+        let actual = directive
+            .split_ascii_whitespace()
+            .skip(1)
+            .collect::<BTreeSet<_>>();
+        let expected = ["'self'"]
+            .into_iter()
+            .chain(destination)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(actual, expected, "case={index}");
+    }
+}

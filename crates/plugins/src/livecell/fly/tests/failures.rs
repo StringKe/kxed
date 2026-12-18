@@ -92,22 +92,29 @@ async fn a_missing_totp_confirmation_code_is_reported_on_its_field() {
             &[("current_password", "correct-password")],
         )
         .await;
-    let rejected = fixture
-        .browser
-        .post("/account/totp-confirm", &setup.csrf(), &[("code", "")])
-        .await;
-    assert_eq!(rejected.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(
-        !rejected.html.contains("Invalid credentials"),
-        "{}",
-        rejected.html
-    );
-    let code = rejected
-        .html
-        .split("<label")
-        .find(|label| label.contains("name=\"code\""))
-        .expect("code field");
-    assert!(code.contains("aria-invalid=\"true\""), "{code}");
+    let material = [
+        "test-secret",
+        "otpauth://totp/test?secret=test-secret",
+        "recovery-code",
+    ];
+    let present = |html: &str| material.map(|item| html.contains(&format!(">{item}<")));
+    assert_eq!(present(&setup.html), [true; 3]);
+    let mut page = setup;
+    for retry in 1..=3 {
+        page = fixture
+            .browser
+            .post("/account/totp-confirm", &page.csrf(), &[("code", "")])
+            .await;
+        assert_eq!(page.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(present(&page.html), [true; 3], "retry={retry}");
+        assert!(!page.html.contains("Invalid credentials"));
+        let code = page
+            .html
+            .split("<label")
+            .find(|label| label.contains("name=\"code\""))
+            .expect("code field");
+        assert!(code.contains("aria-invalid=\"true\""), "{code}");
+    }
     fixture.running.shutdown().await.unwrap();
 }
 
