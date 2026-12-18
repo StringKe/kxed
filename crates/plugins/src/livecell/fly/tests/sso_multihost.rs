@@ -1,64 +1,10 @@
 use super::service::Directory;
-use super::sso::{b64_key, cookie_pair, csrf_of, send};
-use crate::auth::{AuthPlugin, MemoryAuthStore};
-use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
-use crate::session::SessionPlugin;
+use super::sso::{b64_key, boot_cookie_app, cookie_pair, csrf_of, login_form, send};
+use crate::auth::MemoryAuthStore;
+use crate::livecell::FlySsoConfig;
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::SecretString;
-use kxed_livecell::fly::Panel;
-use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use std::sync::Arc;
-
-struct WorkPage;
-
-impl LiveComponent for WorkPage {
-    fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
-        "multihost-workbench"
-    }
-}
-
-async fn boot_app(
-    slug: &str,
-    key_byte: u8,
-    store: Arc<MemoryAuthStore>,
-    directory: Arc<Directory>,
-    sso: FlySsoConfig,
-) -> (RunningPluginHarness, Router) {
-    let livecell = LivecellPlugin::new();
-    let accounts = Arc::new(FlyAccounts::new("/account", "/admin/work", directory).unwrap());
-    Panel::new("admin", "/admin", accounts.clone())
-        .page("work", "Workbench", || WorkPage)
-        .register(&livecell.runtime())
-        .unwrap();
-    let app_key = b64_key(key_byte);
-    let running = PluginHarness::new()
-        .config_override("app.slug", slug)
-        .config_override("app.key", app_key.as_str())
-        .config_override("audit.actor_id_type", "varchar")
-        .config_override("session.backend", "cookie")
-        .config_override("session.cookie.secure", false)
-        .plugin(SessionPlugin::new())
-        .plugin(
-            AuthPlugin::new()
-                .with_store(store, accounts.clone())
-                .with_sessions(),
-        )
-        .plugin(FlyAccountPlugin::new(accounts).with_sso(sso))
-        .plugin(livecell)
-        .boot_http(Router::new(), None)
-        .await
-        .unwrap();
-    let router = running.http().unwrap();
-    (running, router)
-}
-
-fn login_form(csrf: &str) -> String {
-    let encoded = utf8_percent_encode(csrf, NON_ALPHANUMERIC);
-    format!("csrf={encoded}&username=alice&password=correct-password")
-}
 
 #[test]
 fn placeholder_expansion_supports_ipv4_domain_ipv6_and_blocks_unauthorized_host() {
@@ -136,7 +82,7 @@ async fn spoke_login_url_placeholder_expands_per_host_and_rejects_unauthorized_h
         .with_allowed_redirect_hosts(["127.0.0.1", "192.168.22.206", "app.corp.local", "::1"])
         .with_shared_key(shared_key);
 
-    let (mut spoke_run, spoke) = boot_app("spoke", 2, store, directory, spoke_sso).await;
+    let (mut spoke_run, spoke) = boot_cookie_app("spoke", 2, store, directory, spoke_sso).await;
 
     for (req_host, expected_loc) in [
         (
@@ -217,7 +163,7 @@ async fn hub_host_only_cookie_rewrites_cross_host_next_or_falls_back_to_hub_home
         .with_allowed_redirect_hosts(["127.0.0.1", "192.168.22.206", "::1"])
         .with_shared_key(shared_key);
 
-    let (mut hub_run, hub) = boot_app("hub", 1, store, directory, hub_sso).await;
+    let (mut hub_run, hub) = boot_cookie_app("hub", 1, store, directory, hub_sso).await;
 
     // 1. 登录提交场景：next 指向 127.0.0.1:18100，Hub 请求 Host 为 192.168.22.206:18000（在白名单内）
     //    -> 改写为同 Host 目标 http://192.168.22.206:18100/admin/work?tab=2。

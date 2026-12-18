@@ -11,28 +11,32 @@ use std::time::Duration;
 
 use RevocationVerdict::{Active, Revoked, Unavailable};
 
-fn active_resp() -> SsoCheckRevocationResponse {
+pub(super) fn active_resp() -> SsoCheckRevocationResponse {
     SsoCheckRevocationResponse {
         revoked: false,
         session_revoked: false,
     }
 }
 
-fn revoked_ticket_resp() -> SsoCheckRevocationResponse {
+pub(super) fn revoked_ticket_resp() -> SsoCheckRevocationResponse {
     SsoCheckRevocationResponse {
         revoked: true,
         session_revoked: false,
     }
 }
 
-fn revoked_session_resp() -> SsoCheckRevocationResponse {
+pub(super) fn revoked_session_resp() -> SsoCheckRevocationResponse {
     SsoCheckRevocationResponse {
         revoked: true,
         session_revoked: true,
     }
 }
 
-fn sample_claims(user_id: &str, session_id: &str, iat_offset: i64) -> StatelessSsoClaims {
+pub(super) fn sample_claims(
+    user_id: &str,
+    session_id: &str,
+    iat_offset: i64,
+) -> StatelessSsoClaims {
     let now = now_unix().expect("unix clock");
     StatelessSsoClaims::new(user_id, now + iat_offset, now + 3600).with_session_id(session_id)
 }

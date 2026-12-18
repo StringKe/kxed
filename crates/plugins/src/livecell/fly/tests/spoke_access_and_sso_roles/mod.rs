@@ -152,7 +152,7 @@ fn biz_router() -> Router {
         .route("/api/view", get(biz_view))
 }
 
-fn test_spoke_sso(key_seed: u8) -> FlySsoConfig {
+pub(super) fn test_spoke_sso(key_seed: u8) -> FlySsoConfig {
     FlySsoConfig::enabled()
         .with_stateless(true)
         .with_cookie_name("kxed_sso")
@@ -162,7 +162,12 @@ fn test_spoke_sso(key_seed: u8) -> FlySsoConfig {
         .with_allowed_redirect_hosts(["spoke.example.com"])
 }
 
-fn seal_sso_cookie(sso: &FlySsoConfig, user_id: &str, tenant: &str, roles: &[&str]) -> String {
+pub(super) fn seal_sso_cookie(
+    sso: &FlySsoConfig,
+    user_id: &str,
+    tenant: &str,
+    roles: &[&str],
+) -> String {
     let rt = StatelessSsoRuntime::from_config(
         sso,
         GuardName::new("user").unwrap(),

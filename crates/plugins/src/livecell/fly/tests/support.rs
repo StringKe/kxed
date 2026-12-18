@@ -1,6 +1,6 @@
 use super::service::Directory;
 use crate::auth::{AuthObserver, AuthPlugin, AuthStore, MemoryAuthStore};
-use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Tenancy};
+use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, LivecellPlugin, Tenancy};
 use crate::session::{Session, SessionPlugin};
 use axum::{
     body::Body,
@@ -11,7 +11,7 @@ use axum::{
 };
 use kxed_core::{
     testing::{PluginHarness, RunningPluginHarness},
-    RequestContext,
+    AppCtx, RequestContext,
 };
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::i18n::Builtin;
@@ -186,6 +186,7 @@ impl Fixture {
             .boot_http(
                 Router::new()
                     .route("/who", get(who))
+                    .route("/take-reauth", get(take_reauth))
                     .route("/expire-challenge", get(expire_challenge)),
                 None,
             )
@@ -353,6 +354,17 @@ fn form_body(csrf: &str, fields: &[(&str, &str)]) -> String {
 
 fn encode(value: &str) -> String {
     percent_encoding::utf8_percent_encode(value, percent_encoding::NON_ALPHANUMERIC).to_string()
+}
+
+async fn take_reauth(ctx: AppCtx, session: Session) -> Json<bool> {
+    let viewer = ctx.viewer().unwrap();
+    let sid = viewer.auth_session().expect("signed-in session");
+    let completed = ctx
+        .fly_accounts()
+        .unwrap()
+        .take_reauth_completed(&session, sid)
+        .await;
+    Json(completed.as_deref() == Some(sid))
 }
 
 async fn who(Extension(ctx): Extension<RequestContext>) -> Json<serde_json::Value> {

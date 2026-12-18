@@ -5,7 +5,7 @@ use crate::livecell::LivecellPlugin;
 use axum::http::StatusCode;
 use kxed_livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr};
 
-async fn login_from(fixture: &mut Fixture, login_page: &str) -> Reply {
+pub(super) async fn login_from(fixture: &mut Fixture, login_page: &str) -> Reply {
     let page = fixture.browser.get(login_page).await;
     assert_eq!(page.status, StatusCode::OK, "{}", page.html);
     fixture

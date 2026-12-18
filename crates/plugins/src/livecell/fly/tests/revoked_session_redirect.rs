@@ -4,11 +4,12 @@
 use super::support::Fixture;
 use crate::auth::{AppCtxAuth, RevokeScope};
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{header, request::Builder, Request, StatusCode};
+use axum::response::Response;
+use axum::Router;
 use tower::ServiceExt;
 
-#[tokio::test]
-async fn revoked_session_html_get_clears_cookie_and_redirects_303_to_login() {
+async fn signed_in_to_alpha() -> Fixture {
     let mut fixture = Fixture::boot().await;
     fixture.browser.login().await;
     let profile = fixture.browser.get("/account/profile").await;
@@ -16,158 +17,109 @@ async fn revoked_session_html_get_clears_cookie_and_redirects_303_to_login() {
         .browser
         .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
         .await;
+    fixture
+}
 
-    let ok = fixture.browser.open("/t/alpha/work?tab=2").await;
+async fn send_get(router: &Router, request: Builder) -> Response {
+    router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+fn navigation(path: &str) -> Builder {
+    Request::get(path)
+        .header(header::ACCEPT, "text/html,application/xhtml+xml")
+        .header("sec-fetch-mode", "navigate")
+}
+
+fn api_requests(path: &str) -> [Builder; 2] {
+    [
+        Request::get(path).header(header::ACCEPT, "application/json"),
+        Request::get(path)
+            .header(header::ACCEPT, "text/html")
+            .header("x-requested-with", "XMLHttpRequest"),
+    ]
+}
+
+fn assert_redirect(response: &Response, target: &str) {
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(response.headers()[header::LOCATION], target);
+}
+
+fn assert_forbidden(response: &Response) {
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert!(response.headers().get(header::LOCATION).is_none());
+}
+
+fn clears_cookie(response: &Response) -> bool {
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .any(|value| {
+            value
+                .split(';')
+                .skip(1)
+                .any(|part| part.contains("Max-Age=0") || part.contains("1970"))
+        })
+}
+
+#[tokio::test]
+async fn revoked_session_html_get_clears_cookie_and_redirects_303_to_login() {
+    let mut fixture = signed_in_to_alpha().await;
+    let path = "/t/alpha/work?tab=2";
+    let ok = fixture.browser.open(path).await;
     assert_eq!(ok.status, StatusCode::OK, "{}", ok.html);
-
     let viewer = fixture.viewer().await;
-    let subject = viewer.subject().expect("subject").to_owned();
+    let subject = viewer.subject().expect("subject");
     let session_id = viewer.auth_session().expect("session id").to_owned();
-    let stale_cookie = fixture.browser.cookie.clone().expect("session cookie");
-
-    // 吊销当前登录会话（模拟在另一设备点击下线或强制登出）
+    let stale_cookie = fixture.browser.cookie.as_deref().expect("session cookie");
     let auth = fixture.running.app().auth_sessions().unwrap();
     let revoked = auth
-        .revoke(&subject, RevokeScope::Session(session_id))
+        .revoke(subject, RevokeScope::Session(session_id))
         .await
         .unwrap();
     assert_eq!(revoked, 1);
 
-    // 1) AJAX / JSON 请求仍保持 403，不跳转 HTML 登录页
-    let json_req = Request::builder()
-        .method("GET")
-        .uri("/t/alpha/work?tab=2")
-        .header(header::ACCEPT, "application/json")
-        .header(header::COOKIE, &stale_cookie)
-        .body(Body::empty())
-        .unwrap();
-    let json_resp = fixture
-        .browser
-        .router
-        .clone()
-        .oneshot(json_req)
-        .await
-        .unwrap();
-    assert_eq!(json_resp.status(), StatusCode::FORBIDDEN);
-
-    // 2) XHR / fetch(cors) 请求同样保持 403
-    let xhr_req = Request::builder()
-        .method("GET")
-        .uri("/t/alpha/work?tab=2")
-        .header(header::ACCEPT, "text/html")
-        .header("x-requested-with", "XMLHttpRequest")
-        .header(header::COOKIE, &stale_cookie)
-        .body(Body::empty())
-        .unwrap();
-    let xhr_resp = fixture
-        .browser
-        .router
-        .clone()
-        .oneshot(xhr_req)
-        .await
-        .unwrap();
-    assert_eq!(xhr_resp.status(), StatusCode::FORBIDDEN);
-
-    // 3) 浏览器 HTML GET 导航：必须返回 303 + Location=/account/login?return_to=... + 过期 Set-Cookie
-    let nav_req = Request::builder()
-        .method("GET")
-        .uri("/t/alpha/work?tab=2")
-        .header(header::ACCEPT, "text/html,application/xhtml+xml")
-        .header("sec-fetch-mode", "navigate")
-        .header(header::COOKIE, &stale_cookie)
-        .body(Body::empty())
-        .unwrap();
-    let nav_resp = fixture
-        .browser
-        .router
-        .clone()
-        .oneshot(nav_req)
-        .await
-        .unwrap();
-    assert_eq!(nav_resp.status(), StatusCode::SEE_OTHER);
-    assert_eq!(
-        nav_resp
-            .headers()
-            .get(header::LOCATION)
-            .and_then(|v| v.to_str().ok()),
-        Some("/account/login?return_to=%2Ft%2Falpha%2Fwork%3Ftab%3D2")
-    );
-    let set_cookies: Vec<&str> = nav_resp
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .collect();
-    assert!(
-        set_cookies
-            .iter()
-            .any(|c| c.contains("Max-Age=0") || c.contains("1970")),
-        "expected expired Set-Cookie to clear revoked session cookie, got: {set_cookies:?}"
-    );
-
-    // 4) 即使旧会话 Cookie 在存储中已被彻底删净，再次携带该旧 Cookie 访问仍下发过期 Set-Cookie 并 303 跳登录页
-    let repeat_req = Request::builder()
-        .method("GET")
-        .uri("/t/alpha/work")
-        .header(header::ACCEPT, "text/html")
-        .header(header::COOKIE, &stale_cookie)
-        .body(Body::empty())
-        .unwrap();
-    let repeat_resp = fixture
-        .browser
-        .router
-        .clone()
-        .oneshot(repeat_req)
-        .await
-        .unwrap();
-    assert_eq!(repeat_resp.status(), StatusCode::SEE_OTHER);
-    assert_eq!(
-        repeat_resp
-            .headers()
-            .get(header::LOCATION)
-            .and_then(|v| v.to_str().ok()),
-        Some("/account/login?return_to=%2Ft%2Falpha%2Fwork")
-    );
-    let repeat_cookies: Vec<&str> = repeat_resp
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .collect();
-    assert!(
-        repeat_cookies
-            .iter()
-            .any(|c| c.contains("Max-Age=0") || c.contains("1970")),
-        "expected explicit removal Set-Cookie when session is missing from store, got: {repeat_cookies:?}"
-    );
-
+    let router = &fixture.browser.router;
+    for request in api_requests(path) {
+        let response = send_get(router, request.header(header::COOKIE, stale_cookie)).await;
+        assert_forbidden(&response);
+    }
+    for (request, target) in [
+        (
+            navigation(path),
+            "/account/login?return_to=%2Ft%2Falpha%2Fwork%3Ftab%3D2",
+        ),
+        (
+            Request::get("/t/alpha/work").header(header::ACCEPT, "text/html"),
+            "/account/login?return_to=%2Ft%2Falpha%2Fwork",
+        ),
+    ] {
+        let response = send_get(router, request.header(header::COOKIE, stale_cookie)).await;
+        assert_redirect(&response, target);
+        assert!(
+            clears_cookie(&response),
+            "expected an expired Set-Cookie on redirect to {target}"
+        );
+    }
     fixture.running.shutdown().await.unwrap();
 }
 
 #[tokio::test]
 async fn valid_session_without_permission_still_returns_403_without_clearing_cookie() {
-    let mut fixture = Fixture::boot().await;
-    fixture.browser.login().await;
-    let profile = fixture.browser.get("/account/profile").await;
-    fixture
-        .browser
-        .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
-        .await;
-    let cookie = fixture.browser.cookie.clone().expect("session cookie");
-
-    // 已登录但无权访问 beta 租户：保留真实 403，不重定向也不清 Cookie
-    let req = Request::builder()
-        .method("GET")
-        .uri("/t/beta/work")
+    let mut fixture = signed_in_to_alpha().await;
+    let cookie = fixture.browser.cookie.as_deref().expect("session cookie");
+    let request = Request::get("/t/beta/work")
         .header(header::ACCEPT, "text/html")
         .header("sec-fetch-mode", "navigate")
-        .header(header::COOKIE, &cookie)
-        .body(Body::empty())
-        .unwrap();
-    let resp = fixture.browser.router.clone().oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
-    assert!(resp.headers().get(header::LOCATION).is_none());
-
+        .header(header::COOKIE, cookie);
+    let response = send_get(&fixture.browser.router, request).await;
+    assert_forbidden(&response);
+    assert!(!clears_cookie(&response));
     fixture.running.shutdown().await.unwrap();
 }
 
@@ -175,77 +127,27 @@ async fn valid_session_without_permission_still_returns_403_without_clearing_coo
 async fn unauthenticated_browser_html_get_redirects_without_cookie_while_api_and_passthrough_stay_403(
 ) {
     let mut fixture = Fixture::boot().await;
-
-    // 1) 无 Cookie 匿名浏览器 HTML GET 导航（如刚退出登录或首次访问）303 跳转登录页并保留 return_to，不下发多余清理 Cookie。
-    let nav = Request::builder()
-        .method("GET")
-        .uri("/t/alpha/work?tab=2")
-        .header(header::ACCEPT, "text/html,application/xhtml+xml")
-        .header("sec-fetch-mode", "navigate")
-        .body(Body::empty())
-        .unwrap();
-    let nav_resp = fixture.browser.router.clone().oneshot(nav).await.unwrap();
-    assert_eq!(nav_resp.status(), StatusCode::SEE_OTHER);
-    assert_eq!(
-        nav_resp
-            .headers()
-            .get(header::LOCATION)
-            .and_then(|v| v.to_str().ok()),
-        Some("/account/login?return_to=%2Ft%2Falpha%2Fwork%3Ftab%3D2")
+    let router = &fixture.browser.router;
+    let path = "/t/alpha/work?tab=2";
+    let response = send_get(router, navigation(path)).await;
+    assert_redirect(
+        &response,
+        "/account/login?return_to=%2Ft%2Falpha%2Fwork%3Ftab%3D2",
     );
-    assert!(
-        nav_resp.headers().get(header::SET_COOKIE).is_none(),
-        "anonymous browser redirect without cookie must not emit removal Set-Cookie"
-    );
+    assert!(response.headers().get(header::SET_COOKIE).is_none());
 
-    // 2) 无 Cookie 的 JSON / XHR / Bearer 请求保持 403，不重定向。
-    for req in [
-        Request::builder()
-            .method("GET")
-            .uri("/t/alpha/work?tab=2")
-            .header(header::ACCEPT, "application/json")
-            .body(Body::empty())
-            .unwrap(),
-        Request::builder()
-            .method("GET")
-            .uri("/t/alpha/work?tab=2")
-            .header(header::ACCEPT, "text/html")
-            .header("x-requested-with", "XMLHttpRequest")
-            .body(Body::empty())
-            .unwrap(),
-        Request::builder()
-            .method("GET")
-            .uri("/t/alpha/work?tab=2")
-            .header(header::ACCEPT, "text/html")
-            .header(header::AUTHORIZATION, "Basic dXNlcjpwYXNz")
-            .body(Body::empty())
-            .unwrap(),
-    ] {
-        let resp = fixture.browser.router.clone().oneshot(req).await.unwrap();
-        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
-        assert!(resp.headers().get(header::LOCATION).is_none());
-    }
-
-    // 3) 显式标记 SiteAuthPolicy::Passthrough 的站点不劫持 403 跳后台登录页。
-    let mut passthrough = Request::builder()
-        .method("GET")
-        .uri("/t/alpha/work")
+    let basic = Request::get(path)
         .header(header::ACCEPT, "text/html")
-        .body(Body::empty())
-        .unwrap();
-    passthrough.extensions_mut().insert(std::sync::Arc::new(
-        kxed_web_site::SitePolicy::new().with_auth(kxed_web_site::SiteAuthPolicy::Passthrough),
-    ));
-    let passthrough_resp = fixture
-        .browser
-        .router
-        .clone()
-        .oneshot(passthrough)
-        .await
-        .unwrap();
-    assert_eq!(passthrough_resp.status(), StatusCode::FORBIDDEN);
-    assert!(passthrough_resp.headers().get(header::LOCATION).is_none());
-
+        .header(header::AUTHORIZATION, "Basic dXNlcjpwYXNz");
+    for request in api_requests(path).into_iter().chain([basic]) {
+        assert_forbidden(&send_get(router, request).await);
+    }
+    let passthrough = Request::get("/t/alpha/work")
+        .header(header::ACCEPT, "text/html")
+        .extension(std::sync::Arc::new(
+            kxed_web_site::SitePolicy::new().with_auth(kxed_web_site::SiteAuthPolicy::Passthrough),
+        ));
+    assert_forbidden(&send_get(router, passthrough).await);
     fixture.running.shutdown().await.unwrap();
 }
 
@@ -259,14 +161,10 @@ async fn sessions_page_renders_all_timestamps_in_requested_timezone_with_offset_
         kxed_livecell::fly::panel::TIMEZONE_COOKIE
     );
 
-    let req = Request::builder()
-        .method("GET")
-        .uri("/account/sessions")
+    let req = Request::get("/account/sessions")
         .header(header::ACCEPT, "text/html")
-        .header(header::COOKIE, &cookie_with_tz)
-        .body(Body::empty())
-        .unwrap();
-    let resp = fixture.browser.router.clone().oneshot(req).await.unwrap();
+        .header(header::COOKIE, &cookie_with_tz);
+    let resp = send_get(&fixture.browser.router, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
         .await
@@ -326,7 +224,6 @@ async fn sign_in_again_restricts_next_to_same_host_relative_path_and_falls_back_
     use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
     use crate::session::SessionPlugin;
     use axum::routing::get;
-    use axum::Router;
     use kxed_core::testing::PluginHarness;
     use serde_json::json;
     use std::sync::Arc;
@@ -356,74 +253,32 @@ async fn sign_in_again_restricts_next_to_same_host_relative_path_and_falls_back_
         .unwrap();
     let router = running.http().unwrap();
 
-    // 1) Spoke 携带失效 Cookie 且 Host 合法：同 host 相对路径展开为同源绝对 URL，不裸传相对 next 给 Hub。
-    let valid_host_req = Request::builder()
-        .method("GET")
-        .uri("/operations?tab=1")
-        .header(header::HOST, "spoke.example.com")
-        .header(header::ACCEPT, "text/html")
-        .header("sec-fetch-mode", "navigate")
-        .header(header::COOKIE, "kxed_session=stale-session-id")
-        .body(Body::empty())
-        .unwrap();
-    let resp = router.clone().oneshot(valid_host_req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
-    assert_eq!(
-        resp.headers()
-            .get(header::LOCATION)
-            .and_then(|v| v.to_str().ok()),
-        Some("https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2Foperations%3Ftab%3D1")
-    );
-
-    // 2) Spoke 携带失效 Cookie 但 Host 未授权或缺失：拒绝展开到伪造 Host 且不跨站带出相对路径，一律回落 `/`。
-    for host in [Some("evil.example.com"), None] {
-        let mut builder = Request::builder()
-            .method("GET")
-            .uri("/operations?tab=1")
+    for (host, expected) in [
+        (Some("spoke.example.com"), "https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2Foperations%3Ftab%3D1"),
+        (Some("evil.example.com"), "https://hub.example.com/account/login?next=%2F"),
+        (None, "https://hub.example.com/account/login?next=%2F"),
+    ] {
+        let mut request = Request::get("/operations?tab=1")
             .header(header::ACCEPT, "text/html")
             .header("sec-fetch-mode", "navigate")
             .header(header::COOKIE, "kxed_session=stale-session-id");
-        if let Some(h) = host {
-            builder = builder.header(header::HOST, h);
+        if let Some(host) = host {
+            request = request.header(header::HOST, host);
         }
-        let resp = router
-            .clone()
-            .oneshot(builder.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::SEE_OTHER);
-        assert_eq!(
-            resp.headers()
-                .get(header::LOCATION)
-                .and_then(|v| v.to_str().ok()),
-            Some("https://hub.example.com/account/login?next=%2F"),
-            "host={host:?}"
-        );
+        assert_redirect(&send_get(&router, request).await, expected);
     }
-
-    // 3) 跨站绝对 URL、协议相对 URL 与伪造 return_to 访问 `/account/profile` 均被拦截并回落到同 host `/`。
     for bad in [
         "https%3A%2F%2Fevil.example%2Fphish",
         "%2F%2Fevil.example%2Fphish",
         "https%3A%2F%2Fhub.example.com%2Fadmin",
     ] {
-        let req = Request::builder()
-            .method("GET")
-            .uri(format!("/account/profile?return_to={bad}"))
+        let request = Request::get(format!("/account/profile?return_to={bad}"))
             .header(header::HOST, "spoke.example.com")
-            .header(header::ACCEPT, "text/html")
-            .body(Body::empty())
-            .unwrap();
-        let resp = router.clone().oneshot(req).await.unwrap();
-        assert_eq!(resp.status(), StatusCode::SEE_OTHER);
-        assert_eq!(
-            resp.headers()
-                .get(header::LOCATION)
-                .and_then(|v| v.to_str().ok()),
-            Some("https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2F"),
-            "bad return_to={bad}"
+            .header(header::ACCEPT, "text/html");
+        assert_redirect(
+            &send_get(&router, request).await,
+            "https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2F",
         );
     }
-
     running.shutdown().await.unwrap();
 }

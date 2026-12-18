@@ -89,6 +89,7 @@
 已登录且 `PanelAccess::account_links` 提供 `profile`、`logout`、`tenant` 地址时，顶栏显示 `UserMenu::from_profile`。
 
 - 每次挂载通过授权后读取一次 `profile`。失败时记录警告并使用空资料。组件用 `ctx.viewer_profile()` 读取同一份数据。
+- 子站从单点登录票据读取资料时，姓名取票据中的显示名，账号取非空邮箱。没有邮箱时，账号显示用户 ID。
 - `tenants_capped` 最多读 6 个租户，菜单最多显示 5 个。超过上限时显示「View all tenants」。
 - 账户页走 HTTP。组件中的链接要加 `.external()`，退出和切换租户通过带 CSRF 的确认页 POST 提交。
 - `find_member_tenant` 检查新旧租户的成员资格。`find_tenant` 只查询租户。回跳用 `local_return_path` 校验并排除账户路径。

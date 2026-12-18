@@ -34,7 +34,7 @@ impl LiveComponent for ProtectedHome {
     }
 }
 
-fn shared_key() -> SecretString {
+pub(super) fn shared_key() -> SecretString {
     let raw_key: Vec<u8> = (0u8..64u8)
         .map(|i| i.wrapping_mul(37).wrapping_add(13))
         .collect();

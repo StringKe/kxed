@@ -16,7 +16,7 @@ use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-struct MiniWork;
+pub(super) struct MiniWork;
 
 impl LiveComponent for MiniWork {
     fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
@@ -30,7 +30,7 @@ pub(super) fn b64_key(byte: u8) -> String {
     STANDARD.encode(bytes)
 }
 
-async fn boot_cookie_app(
+pub(super) async fn boot_cookie_app(
     slug: &str,
     key_byte: u8,
     store: Arc<MemoryAuthStore>,
@@ -131,7 +131,7 @@ pub(super) fn csrf_of(html: &str) -> String {
         .to_owned()
 }
 
-fn login_form(csrf: &str) -> String {
+pub(super) fn login_form(csrf: &str) -> String {
     let encoded = utf8_percent_encode(csrf, NON_ALPHANUMERIC);
     format!("csrf={encoded}&username=alice&password=correct-password")
 }

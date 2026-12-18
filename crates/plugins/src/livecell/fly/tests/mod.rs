@@ -42,6 +42,7 @@ mod i18n;
 mod impersonate;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod impersonate_landing;
+mod invariants;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod json_login;
 mod landing;

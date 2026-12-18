@@ -94,29 +94,31 @@ impl FlyAccounts {
         viewer: &Viewer,
     ) -> Result<AccountProfile, AccountError> {
         if self.stateless_spoke || viewer.auth_session().is_none() {
-            if let Some(claims) = self.stateless_claims(viewer) {
-                return Ok(AccountProfile::with_identifier(
-                    claims.display_name(),
-                    claims.email.as_deref().unwrap_or(claims.user_id.as_str()),
-                    false,
-                ));
+            if let Some(profile) = self.sso_account_profile(viewer) {
+                return Ok(profile);
             }
         }
         match self.service()?.profile(viewer).await {
             Ok(profile) => Ok(profile),
-            Err(AccountError::SignedOut | AccountError::NotFound) => {
-                if let Some(claims) = self.stateless_claims(viewer) {
-                    Ok(AccountProfile::with_identifier(
-                        claims.display_name(),
-                        claims.email.as_deref().unwrap_or(claims.user_id.as_str()),
-                        false,
-                    ))
-                } else {
-                    Err(AccountError::SignedOut)
-                }
-            }
+            Err(AccountError::SignedOut | AccountError::NotFound) => self
+                .sso_account_profile(viewer)
+                .ok_or(AccountError::SignedOut),
             Err(error) => Err(error),
         }
+    }
+
+    fn sso_account_profile(&self, viewer: &Viewer) -> Option<AccountProfile> {
+        let claims = self.stateless_claims(viewer)?;
+        let identifier = claims
+            .email
+            .as_deref()
+            .filter(|email| !email.is_empty())
+            .unwrap_or(&claims.user_id);
+        Some(AccountProfile::with_identifier(
+            identifier,
+            claims.display_name(),
+            false,
+        ))
     }
 
     pub(in crate::livecell::fly) fn register_panel_shells(&self, shells: Vec<PanelShellHandle>) {
