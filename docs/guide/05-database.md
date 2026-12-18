@@ -321,6 +321,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | 场景需求 | 推荐写法 | 关键行为 |
 | --- | --- | --- |
 | 冲突自动重试事务 | `ctx.transaction(3, \|txn\| async move { .. })` | 死锁、序列化冲突或 SQLite 写锁繁忙（`503` `database_busy`）自动回滚重跑最多 3 次，外部调用放事务外（见 [事务与冲突重试](../../crates/plugins/docs/SEAORM.md#事务与冲突重试)） |
+| 单次带超时可取消事务 | `ctx.transaction_for(Duration::from_millis(20), \|txn\| async move { .. })` | 超时立即返回并后台发 `KILL [TIDB] QUERY` / `pg_cancel_backend`、等待回滚确认，失败则隔离丢弃连接不回池（见 [带超时的事务取消与回滚确认](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)） |
 | 第二个库与读写分离 | `ctx.db_of("analytics")?`、`ctx.read_db()?` | 配 `database.connections.analytics` 后按名取连接（漏配返 `500` `database_connection_missing`），只读查询调 `read_db`（见 [具名连接](../../crates/plugins/docs/SEAORM.md#具名连接)、[读写分离](../../crates/plugins/docs/SEAORM.md#读写分离)、[第二个数据库的迁移](06-migrations.md#第二个数据库)） |
 | 乐观锁防并发覆盖 | `#[kxed::lock_version]` + `model.update_checked(&db)` | 版本号落后时返回 `409` `database_version_conflict`（多租户实体传 `(&ctx, &db)`，见 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)） |
 

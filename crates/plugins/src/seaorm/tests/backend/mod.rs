@@ -21,6 +21,8 @@ mod replay;
 #[cfg(feature = "seaorm-mysql")]
 mod start_cancel;
 mod timeout;
+#[cfg(feature = "seaorm-mysql")]
+mod tx_cancel;
 
 use crate::seaorm::pool::health::{probe, PoolState};
 use crate::seaorm::tests::metrics_support::Counters;

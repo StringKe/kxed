@@ -197,8 +197,14 @@ pub(crate) async fn release_mysql(
     use std::sync::atomic::AtomicI64;
     static SEQUENCE: AtomicI64 = AtomicI64::new(1);
 
+    let now = Instant::now();
     let in_transaction = connection.is_in_transaction();
     let had_pending_write = connection.should_flush();
+    if (in_transaction || had_pending_write)
+        && super::quarantine::mysql().take_if_predates(age, now)
+    {
+        return Ok(Released::Quarantined);
+    }
     let was_interrupted = flush_and_detect_interruption(connection).await?;
     let plan = plan_mysql_release(MysqlReleaseInput {
         is_tidb,

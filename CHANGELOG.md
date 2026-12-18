@@ -6,6 +6,9 @@
 
 ### 新增
 
+- **SeaORM 新增带超时的事务取消、可等待回滚确认与失败连接隔离（`kxed-plugins`、`kxed`：`seaorm`）**。
+  - 新增 `transaction_for`（及 `AppCtxDatabase::{transaction_for, timed_transaction_of}`）、`TransactionTimeoutOptions`、`DEFAULT_TRANSACTION_CLEANUP_TIMEOUT`、`TimeoutPhase`、`RollbackHandle`、`RollbackConfirmation`（`Confirmed` / `TimedOut` / `Isolated`）与 `TimedTransactionError`（不改动全局 `statement_timeout` 等默认超时配置）。
+  - 事务超时后立即返回以守住调用方预算，同时在后台任务通过独立控制连接（池满或 `max_connections = 1` 时按连接选项直连）向 TiDB/MySQL 发送 `KILL [TIDB] QUERY <session_id>`、向 PostgreSQL 发送 `pg_cancel_backend(pid)`，排空回包并校验协议流同步后确认 `ROLLBACK` 再归还连接；取消/校验/回滚失败、清理超时或句柄泄露时登记隔离票据使归还钩子立即硬关闭该连接（`kxed_database_release_close_total{reason="quarantined"}`）绝不回池，并尽力终止服务端会话释放行锁。
 - **独立 HTTP 监听支持单独请求体上限与无公网/仅 Worker 回环绑定策略（`kxed-core`、`kxed-plugins`、`kxed`）**。
   - `HttpListenerService` 新增 `with_max_body_bytes` / `max_body_bytes`，配置层新增 `server.http.listeners.<name>.max_body_bytes`（代码优先，未指定时沿用 `server.http.max_body_bytes`），允许独立监听与主端口分别设定单请求体字节上限（如主口保持 512 KiB、内部回环 `/rpc` 允许 2 MiB 且超 1 字节返回 413）；`JsonRpcRouter::into_listener_service` 与 `JsonRpcPlugin` 显式调用 `with_max_body_bytes` 时自动同步到独立监听的准入上限。
   - 新增 `HttpListenerBindPolicy`（`PublicEnabled` / `AllowWhenPublicDisabled` / `WorkerOnly`）及 `HttpListenerService` / `JsonRpcPlugin` 的 `with_bind_policy`、`with_allow_when_public_disabled` 与 `with_worker_only`：支持在 `server.public.enabled = false` 或仅 `server.role = worker` 角色下不开公网主口地绑定内部回环监听，强制校验 `loopback_only` 与回环地址并纳入 `TransportPlugin` 端口冲突预检与顺序停机排空；未显式开启的独立监听在 `public_enabled = false` 时仍跳过。

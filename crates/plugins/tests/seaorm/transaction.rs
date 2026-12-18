@@ -6,8 +6,12 @@ use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_plugins::seaorm::sea_orm::{
     ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
 };
-use kxed_plugins::seaorm::{transaction, AppCtxDatabase};
+use kxed_plugins::seaorm::{
+    transaction, transaction_for, AppCtxDatabase, RollbackConfirmation, TimedTransactionError,
+    TimeoutPhase, TransactionTimeoutOptions,
+};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 async fn database() -> DatabaseConnection {
     let db = Database::connect("sqlite::memory:").await.unwrap();
@@ -112,4 +116,66 @@ async fn ctx_transaction_stops_replaying_at_the_deadline() {
         .await;
     assert_eq!(late.unwrap_err().code(), Some("database_busy"));
     assert_eq!(runs.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn transaction_for_commits_and_confirms_rollback_on_error_and_timeout() {
+    let db = database().await;
+    let ok = transaction_for(&db, Duration::from_secs(2), |txn| async move {
+        txn.execute_unprepared("INSERT INTO notes (body) VALUES ('ok')")
+            .await?;
+        Ok(42_u32)
+    })
+    .await
+    .unwrap();
+    assert_eq!(ok, 42);
+    assert_eq!(rows(&db).await, 1);
+
+    let err = transaction_for(&db, Duration::from_secs(2), |txn| async move {
+        txn.execute_unprepared("INSERT INTO notes (body) VALUES ('rolled-back')")
+            .await?;
+        Err::<(), AppErr>(AppErr::conflict("business conflict"))
+    })
+    .await
+    .unwrap_err();
+    assert!(!err.is_timed_out());
+    assert_eq!(
+        err.wait_rollback().await,
+        Some(RollbackConfirmation::Confirmed)
+    );
+    assert_eq!(rows(&db).await, 1);
+
+    let timed = transaction_for(
+        &db,
+        TransactionTimeoutOptions::new(Duration::from_millis(20)),
+        |txn| async move {
+            txn.execute_unprepared("INSERT INTO notes (body) VALUES ('timed-out')")
+                .await?;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Ok::<(), AppErr>(())
+        },
+    )
+    .await
+    .unwrap_err();
+    let (phase, rollback) = match timed {
+        TimedTransactionError::TimedOut { phase, rollback } => (phase, rollback),
+        other => panic!("expected TimedOut, got {other:?}"),
+    };
+    assert_eq!(phase, TimeoutPhase::Body);
+    assert_eq!(rollback.await, RollbackConfirmation::Confirmed);
+    assert_eq!(rows(&db).await, 1);
+
+    let ctx = AppCtx::new(AppState::with_framework_state(db.clone()).unwrap());
+    let timed_err: AppErr = ctx
+        .transaction_for(Duration::from_millis(10), |_txn| async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Ok::<(), AppErr>(())
+        })
+        .await
+        .unwrap_err()
+        .into();
+    assert_eq!(timed_err.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(timed_err.code(), Some("database_transaction_timeout"));
+    assert_eq!(timed_err.class(), FailureClass::NotExecuted);
+    assert!(!timed_err.may_have_executed());
 }

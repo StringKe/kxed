@@ -144,7 +144,12 @@ async fn an_acquire_timeout_on_a_saturated_pool_is_rechecked_not_failed() {
 async fn a_release_check_past_its_limit_rejects_the_connection() {
     use sea_orm::sqlx::{Connection, SqliteConnection};
     let mut raw = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-    assert_eq!(release_sqlite(&mut raw).await.unwrap(), Released::Clean);
+    assert_eq!(
+        release_sqlite(&mut raw, Duration::from_secs(1))
+            .await
+            .unwrap(),
+        Released::Clean
+    );
     let hung = std::future::pending();
     let error = bounded_release(Duration::from_millis(50), hung)
         .await

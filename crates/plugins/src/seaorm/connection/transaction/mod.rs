@@ -1,7 +1,18 @@
+mod cancel;
+mod control;
+mod timed;
+mod timeout;
+
+pub use timed::transaction_for;
+pub use timeout::{
+    RollbackConfirmation, RollbackHandle, TimedTransactionError, TimeoutPhase,
+    TransactionTimeoutOptions, DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
+};
+
 use kxed_core::AppErr;
 use sea_orm::{
-    DatabaseConnection, DatabaseTransaction, SqliteTransactionMode, TransactionOptions,
-    TransactionTrait,
+    DatabaseConnection, DatabaseTransaction, IsolationLevel, SqliteTransactionMode,
+    TransactionOptions, TransactionTrait,
 };
 use std::collections::hash_map::RandomState;
 use std::future::Future;
@@ -15,7 +26,15 @@ const MAX_BACKOFF: Duration = Duration::from_millis(160);
 
 /// 开启单个数据库事务：不接受隔离级别与只读访问模式参数，永不发送 `SET TRANSACTION ...`（避免被 TiDB Cloud Essential 以 1227 拒绝），SQLite 下自动以 `BEGIN IMMEDIATE` 启动。
 pub async fn begin_transaction(db: &DatabaseConnection) -> Result<DatabaseTransaction, AppErr> {
+    begin_with_isolation(db, None).await
+}
+
+pub(super) async fn begin_with_isolation(
+    db: &DatabaseConnection,
+    isolation_level: Option<IsolationLevel>,
+) -> Result<DatabaseTransaction, AppErr> {
     let options = TransactionOptions {
+        isolation_level,
         sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
         ..TransactionOptions::default()
     };

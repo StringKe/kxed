@@ -2,6 +2,7 @@ pub(crate) mod health;
 pub(crate) mod identity;
 pub(crate) mod memory;
 pub(crate) mod mysql_release;
+pub(crate) mod quarantine;
 pub(crate) mod query_metrics;
 pub(crate) mod relative;
 pub(crate) mod release;

@@ -190,6 +190,62 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 - **遇锁冲突与死锁自动重放**：遇到 503 `database_busy`（死锁、序列化冲突、锁等待超时或 SQLite `BUSY`/`LOCKED`）时自动回滚并以 `10ms × 2^(n-1)`（上限 160ms）随机抖动退避重放，最多尝试 `attempts` 次（越过 `ctx.deadline()` 不再重放；SQLite 自动以 `BEGIN IMMEDIATE` 开启写事务）。
 - **外部副作用后置**：重放会从头再次运行闭包，调用第三方 HTTP 或发送通知应放在 `transaction` 成功返回之后；需与数据库事务原子同提交的后台任务请调用 `.within(&txn)`。闭包结束时不得在外部残留持有 `txn` 引用。
 
+### 带超时的事务取消与回滚确认
+
+外层直接对 SeaORM `DatabaseTransaction` 套 `tokio::time::timeout` 后 `drop(tx)` 只会把 `ROLLBACK` 写入本地协议缓冲，并不会向数据库发送在途语句取消；若在途语句正阻塞在另一行锁上，该事务先前持有的行锁会一直保留到阻塞解除或归还检查超时。
+
+需要单次事务级预算（且不改动连接池全局 `statement_timeout`）时，使用 `kxed_plugins::seaorm::transaction_for(&db, options, work)`（或 `ctx.transaction_for(options, work)`、`ctx.timed_transaction_of(name, options, work)`）：
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_core::AppErr;
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, IsolationLevel};
+use kxed_plugins::seaorm::{
+    transaction_for, RollbackConfirmation, TimedTransactionError, TransactionTimeoutOptions,
+};
+use std::time::Duration;
+
+async fn update_within_budget(db: &kxed_plugins::seaorm::DatabaseConnection) -> Result<(), AppErr> {
+    let options = TransactionTimeoutOptions::new(Duration::from_millis(20))
+        .with_cleanup(Duration::from_secs(2))
+        .with_isolation_level(IsolationLevel::ReadCommitted);
+
+    match transaction_for(db, options, |txn| async move {
+        txn.execute_unprepared("UPDATE accounts SET balance = balance - 10 WHERE id = 1").await?;
+        txn.execute_unprepared("UPDATE accounts SET balance = balance + 10 WHERE id = 2").await?;
+        Ok(())
+    })
+    .await
+    {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            let (app_err, rollback) = err.split();
+            if let Some(rollback) = rollback {
+                match rollback.await {
+                    RollbackConfirmation::Confirmed => {}
+                    RollbackConfirmation::TimedOut { .. }
+                    | RollbackConfirmation::Isolated { .. } => {
+                        tracing::warn!("transaction connection isolated after timeout");
+                    }
+                }
+            }
+            Err(app_err)
+        }
+    }
+}
+```
+
+- **执行与清理流程**：`transaction_for` 超过 `options.budget()` 后立即返回 `TimedTransactionError::TimedOut { phase, rollback }` 以守住调用方延迟预算，并在后台任务中完成清理（即使丢弃 `RollbackHandle` 后台任务仍继续执行）：
+  1. 优先非阻塞借用池内空闲连接，池满或 `max_connections = 1` 时按连接池配置直连建立独立控制连接，向 MySQL 发送 `KILL QUERY <session_id>`、向 TiDB 发送 `KILL TIDB QUERY <session_id>`（语法受限时回退 `KILL QUERY`）、向 PostgreSQL 发送 `pg_cancel_backend(pid)`。
+  2. 排空被取消语句的回包并在 MySQL/TiDB 上用单调序号校验协议流同步，确认未错位后执行显式 `ROLLBACK` 并等待服务端确认。
+  3. 仅当回滚确认完成（`RollbackConfirmation::Confirmed`）才把连接干净放回池里；取消失败、协议错位、回滚报错、超时或闭包泄露事务句柄时，登记隔离票据使归还钩子立即硬关闭该连接（计入 `kxed_database_release_close_total{reason="quarantined"}`，绝不回池），并尽力发送终止会话指令（`KILL [TIDB] <session_id>` / `pg_terminate_backend`）释放服务端锁。
+- **`AppErr` 映射**：`Begin`/`Body` 阶段超时转 `AppErr` 为 503 `database_transaction_timeout`（`FailureClass::NotExecuted`，`may_have_executed() == false`）；`Commit` 阶段超时为 504 `database_transaction_timeout`（`FailureClass::Indeterminate`，`may_have_executed() == true`）。
+- **不支持的边界**：
+  - **SQLite**：`sqlx-sqlite` 不暴露跨连接 `sqlite3_interrupt`，无法取消已在 worker 线程上执行的阻塞语句；超时后仅做有界回滚与连接隔离，业务侧应避免在 SQLite 事务内执行长耗时操作。
+  - **`COMMIT` 阶段超时**：`COMMIT` 已发往网络后超时无法确认服务端是否已提交，返回 `TimeoutPhase::Commit` 与 `RollbackConfirmation::Isolated` 且永不回报 `Confirmed`；应用侧须用幂等键查结果后再决定重试。
+  - **无取消权限或关闭全局 Kill 的多节点 TiDB**：账号缺少 `KILL` 权限，或多节点 TiDB 经代理访问且关闭 `enable-global-kill` 导致控制连接命中其他节点返回 `1094 Unknown thread id` 时，语句取消会失败并转入 `Isolated`（客户端仍硬关闭连接，不回池），但服务端原行锁仍须等到服务端锁等待超时或阻塞方提交/回滚才释放；应用侧应确保 TiDB 开启 `enable-global-kill` 并保持短事务与一致加锁顺序。
+  - **绕过 `DatabaseConfig`/`bound_release` 的裸连接池**：未安装归还检查钩子的裸 `sea_orm::Database::connect` 连接池无法在客户端侧消费隔离票据，失败时仅依赖服务端 `KILL` 会话断连触发丢弃；生产环境应通过 `DatabaseConfig` 或 `bound_release` 建池。
+
 ## 多租户作用域
 
 多租户共享同一张业务表时，在实体上标注 `#[kxed::tenant]`（默认列名 `tenant_id`，自定义列名写 `#[kxed::tenant(column = "team_id")]`，类型支持非空 `i64`、`Uuid` 或 `String`；MySQL/TiDB 字符串列须用 `utf8mb4_bin` 排序规则）。

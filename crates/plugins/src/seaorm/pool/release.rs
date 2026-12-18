@@ -21,7 +21,7 @@ pub(crate) fn classify_mysql_dialect(version: &str) -> u8 {
     }
 }
 
-/// 归还检查的结论；`Transaction`、`ReadOnly` 与 `DirtySession` 让 SQLx 关闭连接而不是放回池里。
+/// 归还检查的结论；`Transaction`、`ReadOnly`、`DirtySession` 正常关闭连接，`Quarantined` 立即硬关闭连接不回池。
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -35,6 +35,7 @@ pub(crate) enum Released {
     ReadOnly,
     #[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
     DirtySession,
+    Quarantined,
 }
 
 /// 给连接池装上限时的归还检查与语句期限：被取消的 `BEGIN` 在服务端开启的事务不随连接回池，超过 `limit` 不应答的连接直接硬关闭。
@@ -63,10 +64,10 @@ pub(crate) fn install(
     }
     #[cfg(feature = "seaorm-postgres")]
     options.map_sqlx_postgres_pool_opts(move |pool| {
-        pool.after_release(move |connection, _| {
+        pool.after_release(move |connection, meta| {
             Box::pin(bounded_release(
                 limit,
-                release_postgres(connection, writable),
+                release_postgres(connection, meta.age, writable),
             ))
         })
     });
@@ -106,8 +107,8 @@ pub(crate) fn install(
     }
     #[cfg(feature = "seaorm-sqlite")]
     options.map_sqlx_sqlite_pool_opts(move |pool| {
-        pool.after_release(move |connection, _| {
-            Box::pin(bounded_release(limit, release_sqlite(connection)))
+        pool.after_release(move |connection, meta| {
+            Box::pin(bounded_release(limit, release_sqlite(connection, meta.age)))
         })
     });
 }
@@ -146,6 +147,13 @@ pub(crate) async fn bounded_release(
             closed("dirty_session");
             Ok(false)
         }
+        Ok(Released::Quarantined) => {
+            closed("quarantined");
+            Err(sea_orm::SqlxError::Io(std::io::Error::new(
+                std::io::ErrorKind::ConnectionAborted,
+                "quarantined transaction connection discarded",
+            )))
+        }
         Err(error) => {
             closed("error");
             Err(error)
@@ -167,9 +175,16 @@ fn closed(reason: &'static str) {
 #[cfg(feature = "seaorm-postgres")]
 async fn release_postgres(
     connection: &mut sea_orm::sqlx::PgConnection,
+    age: Duration,
     writable: bool,
 ) -> Result<Released, sea_orm::SqlxError> {
-    use sea_orm::sqlx::Row;
+    use sea_orm::sqlx::{Connection, Row};
+    let now = std::time::Instant::now();
+    if (connection.is_in_transaction() || connection.should_flush())
+        && super::quarantine::postgres().take_if_predates(age, now)
+    {
+        return Ok(Released::Quarantined);
+    }
     let row = sea_orm::sqlx::raw_sql("SELECT now() = statement_timestamp(), pg_is_in_recovery()")
         .fetch_one(connection)
         .await?;
@@ -210,11 +225,16 @@ async fn init_mysql_session(
     Ok(())
 }
 
-/// sqlx-sqlite 的 worker 自己回滚未确认的 `BEGIN`，这里只需确认 worker 仍在应答。
+/// sqlx-sqlite 的 worker 自己回滚未确认的 `BEGIN`，这里只需确认 worker 仍在应答；被隔离的未结束事务直接硬关闭。
 #[cfg(feature = "seaorm-sqlite")]
 pub(crate) async fn release_sqlite(
     connection: &mut sea_orm::sqlx::SqliteConnection,
+    age: Duration,
 ) -> Result<Released, sea_orm::SqlxError> {
     use sea_orm::sqlx::Connection;
+    let now = std::time::Instant::now();
+    if connection.is_in_transaction() && super::quarantine::sqlite().take_if_predates(age, now) {
+        return Ok(Released::Quarantined);
+    }
     connection.ping().await.map(|()| Released::Clean)
 }

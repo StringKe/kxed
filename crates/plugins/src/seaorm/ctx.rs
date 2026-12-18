@@ -1,4 +1,7 @@
-use crate::seaorm::{DatabaseCapability, DatabaseConfig, NamedConnections, SqlDialect};
+use crate::seaorm::{
+    DatabaseCapability, DatabaseConfig, NamedConnections, SqlDialect, TimedTransactionError,
+    TransactionTimeoutOptions,
+};
 use kxed_core::{AppCtx, AppErr};
 use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::future::Future;
@@ -52,6 +55,29 @@ pub trait AppCtxDatabase {
     where
         T: Send,
         F: FnMut(Arc<DatabaseTransaction>) -> Fut + Send,
+        Fut: Future<Output = Result<T, AppErr>> + Send;
+
+    /// 在 `ctx.db()` 上执行 [`crate::seaorm::transaction_for`]：超过 `options.budget()` 时立即返回并后台取消在途语句、确认回滚或隔离连接。
+    fn transaction_for<T, F, Fut>(
+        &self,
+        options: impl Into<TransactionTimeoutOptions> + Send,
+        work: F,
+    ) -> impl Future<Output = Result<T, TimedTransactionError>> + Send
+    where
+        T: Send,
+        F: FnOnce(Arc<DatabaseTransaction>) -> Fut + Send,
+        Fut: Future<Output = Result<T, AppErr>> + Send;
+
+    /// 与 [`Self::transaction_for`] 相同，事务开在具名连接 `ctx.db_of(name)` 上；名字没有配置时返回 `Failed`。
+    fn timed_transaction_of<T, F, Fut>(
+        &self,
+        name: &str,
+        options: impl Into<TransactionTimeoutOptions> + Send,
+        work: F,
+    ) -> impl Future<Output = Result<T, TimedTransactionError>> + Send
+    where
+        T: Send,
+        F: FnOnce(Arc<DatabaseTransaction>) -> Fut + Send,
         Fut: Future<Output = Result<T, AppErr>> + Send;
 }
 
@@ -137,6 +163,49 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxDatabase for C {
         let deadline = self.as_ref().deadline();
         async move {
             crate::seaorm::connection::transaction::replay(&*db?, attempts, deadline, work).await
+        }
+    }
+
+    fn transaction_for<T, F, Fut>(
+        &self,
+        options: impl Into<TransactionTimeoutOptions> + Send,
+        work: F,
+    ) -> impl Future<Output = Result<T, TimedTransactionError>> + Send
+    where
+        T: Send,
+        F: FnOnce(Arc<DatabaseTransaction>) -> Fut + Send,
+        Fut: Future<Output = Result<T, AppErr>> + Send,
+    {
+        let db = self.db();
+        let options = options.into();
+        async move {
+            let db = db.map_err(|error| TimedTransactionError::Failed {
+                error,
+                rollback: None,
+            })?;
+            crate::seaorm::connection::transaction::transaction_for(&db, options, work).await
+        }
+    }
+
+    fn timed_transaction_of<T, F, Fut>(
+        &self,
+        name: &str,
+        options: impl Into<TransactionTimeoutOptions> + Send,
+        work: F,
+    ) -> impl Future<Output = Result<T, TimedTransactionError>> + Send
+    where
+        T: Send,
+        F: FnOnce(Arc<DatabaseTransaction>) -> Fut + Send,
+        Fut: Future<Output = Result<T, AppErr>> + Send,
+    {
+        let db = self.db_of(name);
+        let options = options.into();
+        async move {
+            let db = db.map_err(|error| TimedTransactionError::Failed {
+                error,
+                rollback: None,
+            })?;
+            crate::seaorm::connection::transaction::transaction_for(&db, options, work).await
         }
     }
 }

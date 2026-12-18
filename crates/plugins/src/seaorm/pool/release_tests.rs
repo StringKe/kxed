@@ -1,6 +1,7 @@
 use super::mysql_release::{
     opened_before, plan_mysql_release, MysqlReleaseInput, MysqlReleasePlan, MysqlReleaseState,
 };
+use super::quarantine::ReleaseQuarantine;
 use super::release::{
     bounded_release, classify_mysql_dialect, Released, MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB,
     MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL,
@@ -83,6 +84,9 @@ async fn closed_releases_are_counted_by_reason() {
         let kept = bounded_release(limit, async move { Ok(verdict) }).await;
         assert!(!kept.unwrap(), "{verdict:?} must not return to the pool");
     }
+    bounded_release(limit, async { Ok(Released::Quarantined) })
+        .await
+        .unwrap_err();
 
     for reason in [
         "timeout",
@@ -90,6 +94,7 @@ async fn closed_releases_are_counted_by_reason() {
         "transaction",
         "read_only",
         "dirty_session",
+        "quarantined",
     ] {
         let name = format!("kxed_database_release_close_total{{reason={reason}}}");
         assert_eq!(counters.value(&name), 1, "{reason}");
@@ -300,4 +305,24 @@ fn mysql_release_state_tracks_snapshot_guards_and_sync_checks() {
         10_000,
         Duration::from_millis(4_999)
     ));
+}
+
+#[test]
+fn release_quarantine_matches_only_older_dirty_connections_and_expires() {
+    let quarantine = ReleaseQuarantine::new();
+    let t0 = std::time::Instant::now();
+    assert!(!quarantine.take_if_predates(Duration::from_secs(1), t0));
+
+    quarantine.mark_at(t0);
+    let t1 = t0 + Duration::from_millis(20);
+    // 建连在 mark 之后（age = 5ms => created_at = t0 + 15ms > t0 + 2ms）不消费票据。
+    assert!(!quarantine.take_if_predates(Duration::from_millis(5), t1));
+    // 建连在 mark 之前（age = 30ms => created_at < t0）消费唯一票据。
+    assert!(quarantine.take_if_predates(Duration::from_millis(30), t1));
+    assert!(!quarantine.take_if_predates(Duration::from_millis(30), t1));
+
+    // 超过 TTL 后票据自动失效。
+    quarantine.mark_at(t0);
+    let expired = t0 + Duration::from_secs(11);
+    assert!(!quarantine.take_if_predates(Duration::from_secs(20), expired));
 }
