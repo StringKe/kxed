@@ -1,4 +1,4 @@
-use super::RedisEntityStore;
+use super::{redis_err, RedisEntityStore};
 use crate::auth::engine::store::{
     now_utc_us, validate_template_link_mutation, StoreDelta, StoredManifest, StoredPolicyTemplate,
     StoredTemplateLink,
@@ -7,22 +7,16 @@ use fred::prelude::{HashesInterface, KeysInterface};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 
-fn redis_err(op: &str, err: impl std::fmt::Display) -> AuthzError {
-    AuthzError::Unavailable(format!("redis {op} failed: {err}"))
-}
-
 impl RedisEntityStore {
     pub(super) async fn list_policy_templates_impl(
         &self,
     ) -> Result<Vec<StoredPolicyTemplate>, AuthzError> {
-        let entries: Vec<(String, String)> = self
-            .client
-            .hgetall(self.policy_templates_key())
-            .await
-            .map_err(|err| redis_err("hgetall policy_templates", err))?;
-        let mut out: Vec<StoredPolicyTemplate> = entries
-            .into_iter()
-            .filter_map(|(_, raw)| serde_json::from_str::<StoredPolicyTemplate>(&raw).ok())
+        let mut out: Vec<_> = self
+            .read_records::<StoredPolicyTemplate>(
+                self.policy_templates_key(),
+                "hgetall policy_templates",
+            )
+            .await?
             .filter(|tpl| tpl.enabled)
             .collect();
         out.sort_by(|a, b| a.id.cmp(&b.id));
@@ -40,19 +34,8 @@ impl RedisEntityStore {
                 "policy template id and reason must not be empty".to_owned(),
             ));
         }
-        let rev: i64 = self
-            .client
-            .incr(self.revision_key())
-            .await
-            .map_err(|err| redis_err("incr revision", err))?;
-        template.revision = rev.max(0) as u64;
-        let encoded = serde_json::to_string(&template)
-            .map_err(|err| AuthzError::Internal(format!("serialize policy template: {err}")))?;
-        let _: i64 = self
-            .client
-            .hset(self.policy_templates_key(), (template.id.clone(), encoded))
-            .await
-            .map_err(|err| redis_err("hset policy_template", err))?;
+        template.revision = self.bump_revision().await?;
+        self.write_template(&template).await?;
         if let Ok(target) = EntityUid::new("PolicyTemplate", template.id.clone()) {
             if let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason)
@@ -80,11 +63,7 @@ impl RedisEntityStore {
             .await
             .map_err(|err| redis_err("hdel policy_template", err))?;
         self.cascade_delete_links_for_template(template_id).await?;
-        let rev: i64 = self
-            .client
-            .incr(self.revision_key())
-            .await
-            .map_err(|err| redis_err("incr revision", err))?;
+        let rev = self.bump_revision().await?;
         if let Ok(target) = EntityUid::new("PolicyTemplate", template_id) {
             if let Ok(event) =
                 AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason)
@@ -92,7 +71,7 @@ impl RedisEntityStore {
                 self.audit.record_change(event);
             }
         }
-        Ok(rev.max(0) as u64)
+        Ok(rev)
     }
 
     async fn cascade_delete_links_for_template(&self, template_id: &str) -> Result<(), AuthzError> {
@@ -119,14 +98,9 @@ impl RedisEntityStore {
         &self,
         now_us: i64,
     ) -> Result<Vec<StoredTemplateLink>, AuthzError> {
-        let entries: Vec<(String, String)> =
-            self.client
-                .hgetall(self.template_links_key())
-                .await
-                .map_err(|err| redis_err("hgetall template_links", err))?;
-        let mut out: Vec<StoredTemplateLink> = entries
-            .into_iter()
-            .filter_map(|(_, raw)| serde_json::from_str::<StoredTemplateLink>(&raw).ok())
+        let mut out: Vec<_> = self
+            .read_records::<StoredTemplateLink>(self.template_links_key(), "hgetall template_links")
+            .await?
             .filter(|link| !link.is_expired(now_us))
             .collect();
         out.sort_by(|a, b| a.link_id.cmp(&b.link_id));
@@ -140,18 +114,8 @@ impl RedisEntityStore {
         reason: &str,
     ) -> Result<u64, AuthzError> {
         validate_template_link_mutation(&link, actor, reason)?;
-        let encoded = serde_json::to_string(&link)
-            .map_err(|err| AuthzError::Internal(format!("serialize template link: {err}")))?;
-        let _: i64 = self
-            .client
-            .hset(self.template_links_key(), (link.link_id.clone(), encoded))
-            .await
-            .map_err(|err| redis_err("hset template_link", err))?;
-        let rev: i64 = self
-            .client
-            .incr(self.revision_key())
-            .await
-            .map_err(|err| redis_err("incr revision", err))?;
+        self.write_template_link(&link).await?;
+        let rev = self.bump_revision().await?;
         let target = link
             .principal
             .clone()
@@ -164,7 +128,7 @@ impl RedisEntityStore {
                 self.audit.record_change(event);
             }
         }
-        Ok(rev.max(0) as u64)
+        Ok(rev)
     }
 
     pub(super) async fn unlink_template_impl(
@@ -201,11 +165,7 @@ impl RedisEntityStore {
             .hdel(self.template_links_key(), link_id)
             .await
             .map_err(|err| redis_err("hdel template_link", err))?;
-        let rev: i64 = self
-            .client
-            .incr(self.revision_key())
-            .await
-            .map_err(|err| redis_err("incr revision", err))?;
+        let rev = self.bump_revision().await?;
         let target = existing
             .as_ref()
             .and_then(|l| l.principal.clone().or_else(|| l.resource.clone()))
@@ -217,7 +177,7 @@ impl RedisEntityStore {
                 self.audit.record_change(event);
             }
         }
-        Ok(rev.max(0) as u64)
+        Ok(rev)
     }
 
     pub(super) async fn put_manifest_impl(
@@ -231,12 +191,7 @@ impl RedisEntityStore {
                 "manifest app_slug and reason must not be empty".to_owned(),
             ));
         }
-        let rev: i64 = self
-            .client
-            .incr(self.revision_key())
-            .await
-            .map_err(|err| redis_err("incr revision", err))?;
-        manifest.revision = rev.max(0) as u64;
+        manifest.revision = self.bump_revision().await?;
         if manifest.updated_at <= 0 {
             manifest.updated_at = now_utc_us();
         }
@@ -275,14 +230,9 @@ impl RedisEntityStore {
     }
 
     pub(super) async fn list_manifests_impl(&self) -> Result<Vec<StoredManifest>, AuthzError> {
-        let entries: Vec<(String, String)> = self
-            .client
-            .hgetall(self.manifests_key())
-            .await
-            .map_err(|err| redis_err("hgetall manifests", err))?;
-        let mut out: Vec<StoredManifest> = entries
-            .into_iter()
-            .filter_map(|(_, raw)| serde_json::from_str::<StoredManifest>(&raw).ok())
+        let mut out: Vec<_> = self
+            .read_records::<StoredManifest>(self.manifests_key(), "hgetall manifests")
+            .await?
             .collect();
         out.sort_by(|a, b| a.app_slug.cmp(&b.app_slug));
         Ok(out)
@@ -322,22 +272,10 @@ impl RedisEntityStore {
             }
         }
         for tpl in &delta.policy_templates {
-            let encoded = serde_json::to_string(tpl)
-                .map_err(|err| AuthzError::Internal(format!("serialize policy template: {err}")))?;
-            let _: i64 = self
-                .client
-                .hset(self.policy_templates_key(), (tpl.id.clone(), encoded))
-                .await
-                .map_err(|err| redis_err("hset policy_template", err))?;
+            self.write_template(tpl).await?;
         }
         for link in &delta.template_links {
-            let encoded = serde_json::to_string(link)
-                .map_err(|err| AuthzError::Internal(format!("serialize template link: {err}")))?;
-            let _: i64 = self
-                .client
-                .hset(self.template_links_key(), (link.link_id.clone(), encoded))
-                .await
-                .map_err(|err| redis_err("hset template_link", err))?;
+            self.write_template_link(link).await?;
         }
         Ok(())
     }

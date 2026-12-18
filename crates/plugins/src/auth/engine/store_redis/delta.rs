@@ -1,10 +1,10 @@
-use super::RedisEntityStore;
+use super::{redis_err, RedisEntityStore};
 use crate::auth::engine::store::{
     classify_delta_apply, normalize_authority_id, DeltaApplyAction, StoreDelta, StoredEdge,
     StoredEntity,
 };
-use fred::prelude::{HashesInterface, KeysInterface};
-use kxed_core::auth::{AuthzError, EntityUid};
+use fred::prelude::KeysInterface;
+use kxed_core::auth::AuthzError;
 
 impl RedisEntityStore {
     pub(super) async fn export_delta_impl(
@@ -29,36 +29,17 @@ impl RedisEntityStore {
                 ..StoreDelta::default()
             });
         }
-        let entity_entries: Vec<(String, String)> = self
-            .client
-            .hgetall(self.entities_key())
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis hgetall entities failed: {err}"))
-            })?;
-        let mut entities = Vec::new();
-        for (_, raw) in entity_entries {
-            if let Ok(entity) = serde_json::from_str::<StoredEntity>(&raw) {
-                entities.push(entity);
-            }
-        }
+        let mut entities: Vec<_> = self
+            .read_records::<StoredEntity>(self.entities_key(), "hgetall entities")
+            .await?
+            .collect();
         entities.sort_by(|a, b| a.uid.cmp(&b.uid));
 
-        let edge_entries: Vec<(String, String)> = self
-            .client
-            .hgetall(self.all_edges_key())
-            .await
-            .map_err(|err| {
-            AuthzError::Unavailable(format!("redis hgetall all_edges failed: {err}"))
-        })?;
-        let mut edges = Vec::new();
-        for (_, raw) in edge_entries {
-            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&raw) {
-                if !edge.is_expired(now_us) {
-                    edges.push(edge);
-                }
-            }
-        }
+        let mut edges: Vec<_> = self
+            .read_records::<StoredEdge>(self.all_edges_key(), "hgetall all_edges")
+            .await?
+            .filter(|edge| !edge.is_expired(now_us))
+            .collect();
         edges.sort_by(|a, b| (&a.child, &a.parent).cmp(&(&b.child, &b.parent)));
 
         let policies = self.list_policies_impl().await?;
@@ -102,126 +83,59 @@ impl RedisEntityStore {
         }
         let replace_full = delta.is_full || action == DeltaApplyAction::RebuildFull;
         if replace_full {
-            let existing_edges: Vec<(String, String)> = self
-                .client
-                .hgetall(self.all_edges_key())
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("redis hgetall all_edges failed: {err}"))
-                })?;
-            for (_, raw) in existing_edges {
-                if let Ok(edge) = serde_json::from_str::<StoredEdge>(&raw) {
-                    let _: i64 =
-                        self.client
-                            .del(self.edges_key(&edge.child))
-                            .await
-                            .map_err(|err| {
-                                AuthzError::Unavailable(format!("redis del edges failed: {err}"))
-                            })?;
-                    let _: i64 = self
-                        .client
-                        .del(self.parent_edges_key(&edge.parent))
-                        .await
-                        .map_err(|err| {
-                            AuthzError::Unavailable(format!("redis del parent_edges failed: {err}"))
-                        })?;
-                }
+            for edge in self
+                .read_records::<StoredEdge>(self.all_edges_key(), "hgetall all_edges")
+                .await?
+            {
+                let _: i64 = self
+                    .client
+                    .del(self.edges_key(&edge.child))
+                    .await
+                    .map_err(|err| redis_err("del edges", err))?;
+                let _: i64 = self
+                    .client
+                    .del(self.parent_edges_key(&edge.parent))
+                    .await
+                    .map_err(|err| redis_err("del parent_edges", err))?;
             }
-            let _: i64 = self.client.del(self.entities_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis del entities failed: {err}"))
-            })?;
-            let _: i64 = self.client.del(self.all_edges_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis del all_edges failed: {err}"))
-            })?;
-            let _: i64 = self.client.del(self.policies_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis del policies failed: {err}"))
-            })?;
+            let _: i64 = self
+                .client
+                .del(self.entities_key())
+                .await
+                .map_err(|err| redis_err("del entities", err))?;
+            let _: i64 = self
+                .client
+                .del(self.all_edges_key())
+                .await
+                .map_err(|err| redis_err("del all_edges", err))?;
+            let _: i64 = self
+                .client
+                .del(self.policies_key())
+                .await
+                .map_err(|err| redis_err("del policies", err))?;
         } else {
             for uid in &delta.deleted_entities {
-                self.cascade_delete_entity_in_delta(uid).await?;
+                self.cascade_delete_entity(uid).await?;
             }
             for (child, parent) in &delta.deleted_edges {
-                let _: i64 = self
-                    .client
-                    .hdel(self.edges_key(child), parent.to_string())
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel edge failed: {err}"))
-                    })?;
-                let _: i64 = self
-                    .client
-                    .hdel(self.parent_edges_key(parent), child.to_string())
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel parent edge failed: {err}"))
-                    })?;
-                let _: i64 = self
-                    .client
-                    .hdel(self.all_edges_key(), Self::edge_field(child, parent))
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
-                    })?;
+                self.delete_edge(child, parent).await?;
             }
         }
 
         for entity in &delta.entities {
-            let encoded = serde_json::to_string(entity)
-                .map_err(|err| AuthzError::Internal(format!("serialize entity: {err}")))?;
-            let _: i64 = self
-                .client
-                .hset(self.entities_key(), (entity.uid.to_string(), encoded))
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("redis hset entity failed: {err}"))
-                })?;
+            self.write_entity(entity).await?;
         }
         for edge in &delta.edges {
-            let encoded = serde_json::to_string(edge)
-                .map_err(|err| AuthzError::Internal(format!("serialize edge: {err}")))?;
-            let _: i64 = self
-                .client
-                .hset(
-                    self.edges_key(&edge.child),
-                    (edge.parent.to_string(), encoded.clone()),
-                )
-                .await
-                .map_err(|err| AuthzError::Unavailable(format!("redis hset edge failed: {err}")))?;
-            let _: i64 = self
-                .client
-                .hset(
-                    self.parent_edges_key(&edge.parent),
-                    (edge.child.to_string(), encoded.clone()),
-                )
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("redis hset parent edge failed: {err}"))
-                })?;
-            let _: i64 = self
-                .client
-                .hset(
-                    self.all_edges_key(),
-                    (Self::edge_field(&edge.child, &edge.parent), encoded),
-                )
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("redis hset all_edges failed: {err}"))
-                })?;
+            self.write_edge(edge).await?;
         }
         if !delta.policies.is_empty() {
-            let _: i64 = self.client.del(self.policies_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis del policies failed: {err}"))
-            })?;
+            let _: i64 = self
+                .client
+                .del(self.policies_key())
+                .await
+                .map_err(|err| redis_err("del policies", err))?;
             for policy in &delta.policies {
-                let encoded = serde_json::to_string(policy)
-                    .map_err(|err| AuthzError::Internal(format!("serialize policy: {err}")))?;
-                let _: i64 = self
-                    .client
-                    .hset(self.policies_key(), (policy.id.clone(), encoded))
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hset policy failed: {err}"))
-                    })?;
+                self.write_policy(policy).await?;
             }
         }
         self.apply_templates_delta_impl(delta, replace_full).await?;
@@ -238,9 +152,7 @@ impl RedisEntityStore {
                 false,
             )
             .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis set authoritative_revision failed: {err}"))
-            })?;
+            .map_err(|err| redis_err("set authoritative_revision", err))?;
         Ok(())
     }
 
@@ -255,80 +167,7 @@ impl RedisEntityStore {
                 false,
             )
             .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!(
-                    "redis set authoritative_authority_id failed: {err}"
-                ))
-            })?;
-        Ok(())
-    }
-
-    async fn cascade_delete_entity_in_delta(&self, uid: &EntityUid) -> Result<(), AuthzError> {
-        let child_edges: Vec<(String, String)> = self
-            .client
-            .hgetall(self.edges_key(uid))
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis hgetall edges failed: {err}")))?;
-        for (_, edge_json) in child_edges {
-            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
-                let _: i64 = self
-                    .client
-                    .hdel(self.parent_edges_key(&edge.parent), uid.to_string())
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel parent edge failed: {err}"))
-                    })?;
-                let _: i64 = self
-                    .client
-                    .hdel(self.all_edges_key(), Self::edge_field(uid, &edge.parent))
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
-                    })?;
-            }
-        }
-        let parent_edges: Vec<(String, String)> = self
-            .client
-            .hgetall(self.parent_edges_key(uid))
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis hgetall parent_edges failed: {err}"))
-            })?;
-        for (_, edge_json) in parent_edges {
-            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
-                let _: i64 = self
-                    .client
-                    .hdel(self.edges_key(&edge.child), uid.to_string())
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel child edge failed: {err}"))
-                    })?;
-                let _: i64 = self
-                    .client
-                    .hdel(self.all_edges_key(), Self::edge_field(&edge.child, uid))
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
-                    })?;
-            }
-        }
-        let _: i64 = self
-            .client
-            .hdel(self.entities_key(), uid.to_string())
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis hdel entity failed: {err}")))?;
-        let _: i64 = self
-            .client
-            .del(self.edges_key(uid))
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis del edges failed: {err}")))?;
-        let _: i64 = self
-            .client
-            .del(self.parent_edges_key(uid))
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis del parent_edges failed: {err}"))
-            })?;
+            .map_err(|err| redis_err("set authoritative_authority_id", err))?;
         Ok(())
     }
 }

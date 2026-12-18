@@ -1,6 +1,6 @@
-use super::RedisEntityStore;
+use super::{redis_err, validate_reason, RedisEntityStore};
 use crate::auth::engine::store::{validate_edge_mutation, StoredEdge, StoredEntity};
-use fred::prelude::{HashesInterface, KeysInterface};
+use fred::prelude::HashesInterface;
 use futures_util::future::try_join_all;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
@@ -29,28 +29,15 @@ impl RedisEntityStore {
                     self.client
                         .hmget::<Vec<Option<String>>, _, _>(&entities_key, fields)
                         .await
-                        .map_err(|err| {
-                            AuthzError::Unavailable(format!("redis hmget entities failed: {err}"))
-                        })
+                        .map_err(|err| redis_err("hmget entities", err))
                 },
                 try_join_all(frontier.iter().map(|uid| {
-                    let key = self.edges_key(uid);
-                    async move {
-                        self.client
-                            .hgetall::<Vec<(String, String)>, _>(key)
-                            .await
-                            .map_err(|err| {
-                                AuthzError::Unavailable(format!(
-                                    "redis hgetall edges failed: {err}"
-                                ))
-                            })
-                    }
+                    self.read_records::<StoredEdge>(self.edges_key(uid), "hgetall edges")
                 })),
             )?;
 
             let mut next_frontier = Vec::new();
-            for ((uid, raw), edges_raw) in frontier.into_iter().zip(raw_entities).zip(edges_per_uid)
-            {
+            for ((uid, raw), edges) in frontier.into_iter().zip(raw_entities).zip(edges_per_uid) {
                 let mut entity = match raw {
                     Some(json_str) => {
                         serde_json::from_str::<StoredEntity>(&json_str).map_err(|err| {
@@ -59,11 +46,9 @@ impl RedisEntityStore {
                     }
                     None => StoredEntity::new(uid),
                 };
-                for (_, edge_json) in edges_raw {
-                    if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
-                        if !edge.is_expired(now_us) {
-                            entity.parents.insert(edge.parent);
-                        }
+                for edge in edges {
+                    if !edge.is_expired(now_us) {
+                        entity.parents.insert(edge.parent);
                     }
                 }
                 for parent in &entity.parents {
@@ -84,22 +69,9 @@ impl RedisEntityStore {
         actor: &Actor,
         reason: &str,
     ) -> Result<(), AuthzError> {
-        if reason.trim().is_empty() {
-            return Err(AuthzError::Internal(
-                "authorization change requires a non-empty reason".to_owned(),
-            ));
-        }
-        let encoded = serde_json::to_string(&entity)
-            .map_err(|err| AuthzError::Internal(format!("serialize entity: {err}")))?;
-        let _: i64 = self
-            .client
-            .hset(self.entities_key(), (entity.uid.to_string(), encoded))
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis hset entity failed: {err}")))?;
-        let _: i64 =
-            self.client.incr(self.revision_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis incr revision failed: {err}"))
-            })?;
+        validate_reason(reason)?;
+        self.write_entity(&entity).await?;
+        self.bump_revision().await?;
 
         if let Ok(mut event) = AuthzChangeEvent::new(
             AuthzChangeKind::EntityUpdated,
@@ -121,80 +93,9 @@ impl RedisEntityStore {
         actor: &Actor,
         reason: &str,
     ) -> Result<(), AuthzError> {
-        if reason.trim().is_empty() {
-            return Err(AuthzError::Internal(
-                "authorization change requires a non-empty reason".to_owned(),
-            ));
-        }
-        let child_edges: Vec<(String, String)> = self
-            .client
-            .hgetall(self.edges_key(uid))
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis hgetall edges failed: {err}")))?;
-        for (_, edge_json) in child_edges {
-            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
-                let _: i64 = self
-                    .client
-                    .hdel(self.parent_edges_key(&edge.parent), uid.to_string())
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel parent edge failed: {err}"))
-                    })?;
-                let _: i64 = self
-                    .client
-                    .hdel(self.all_edges_key(), Self::edge_field(uid, &edge.parent))
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
-                    })?;
-            }
-        }
-        let parent_edges: Vec<(String, String)> = self
-            .client
-            .hgetall(self.parent_edges_key(uid))
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis hgetall parent_edges failed: {err}"))
-            })?;
-        for (_, edge_json) in parent_edges {
-            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
-                let _: i64 = self
-                    .client
-                    .hdel(self.edges_key(&edge.child), uid.to_string())
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel child edge failed: {err}"))
-                    })?;
-                let _: i64 = self
-                    .client
-                    .hdel(self.all_edges_key(), Self::edge_field(&edge.child, uid))
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
-                    })?;
-            }
-        }
-        let _: i64 = self
-            .client
-            .hdel(self.entities_key(), uid.to_string())
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis hdel entity failed: {err}")))?;
-        let _: i64 = self
-            .client
-            .del(self.edges_key(uid))
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis del edges failed: {err}")))?;
-        let _: i64 = self
-            .client
-            .del(self.parent_edges_key(uid))
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis del parent_edges failed: {err}"))
-            })?;
-        let _: i64 =
-            self.client.incr(self.revision_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis incr revision failed: {err}"))
-            })?;
+        validate_reason(reason)?;
+        self.cascade_delete_entity(uid).await?;
+        self.bump_revision().await?;
 
         if let Ok(event) =
             AuthzChangeEvent::new(AuthzChangeKind::EntityDeleted, actor, uid.clone(), reason)
@@ -211,40 +112,8 @@ impl RedisEntityStore {
         reason: &str,
     ) -> Result<(), AuthzError> {
         validate_edge_mutation(&edge.child, actor, reason)?;
-        let encoded = serde_json::to_string(&edge)
-            .map_err(|err| AuthzError::Internal(format!("serialize edge: {err}")))?;
-        let _: i64 = self
-            .client
-            .hset(
-                self.edges_key(&edge.child),
-                (edge.parent.to_string(), encoded.clone()),
-            )
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis hset edge failed: {err}")))?;
-        let _: i64 = self
-            .client
-            .hset(
-                self.parent_edges_key(&edge.parent),
-                (edge.child.to_string(), encoded.clone()),
-            )
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis hset parent edge failed: {err}"))
-            })?;
-        let _: i64 = self
-            .client
-            .hset(
-                self.all_edges_key(),
-                (Self::edge_field(&edge.child, &edge.parent), encoded),
-            )
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis hset all_edges failed: {err}"))
-            })?;
-        let _: i64 =
-            self.client.incr(self.revision_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis incr revision failed: {err}"))
-            })?;
+        self.write_edge(&edge).await?;
+        self.bump_revision().await?;
 
         if let Ok(mut event) = AuthzChangeEvent::new(
             AuthzChangeKind::EdgeGranted,
@@ -268,29 +137,8 @@ impl RedisEntityStore {
         reason: &str,
     ) -> Result<(), AuthzError> {
         validate_edge_mutation(child, actor, reason)?;
-        let _: i64 = self
-            .client
-            .hdel(self.edges_key(child), parent.to_string())
-            .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis hdel edge failed: {err}")))?;
-        let _: i64 = self
-            .client
-            .hdel(self.parent_edges_key(parent), child.to_string())
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis hdel parent edge failed: {err}"))
-            })?;
-        let _: i64 = self
-            .client
-            .hdel(self.all_edges_key(), Self::edge_field(child, parent))
-            .await
-            .map_err(|err| {
-                AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
-            })?;
-        let _: i64 =
-            self.client.incr(self.revision_key()).await.map_err(|err| {
-                AuthzError::Unavailable(format!("redis incr revision failed: {err}"))
-            })?;
+        self.delete_edge(child, parent).await?;
+        self.bump_revision().await?;
 
         if let Ok(event) =
             AuthzChangeEvent::new(AuthzChangeKind::EdgeRevoked, actor, child.clone(), reason)

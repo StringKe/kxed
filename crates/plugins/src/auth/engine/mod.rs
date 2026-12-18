@@ -15,6 +15,12 @@ pub mod filter;
 pub mod schema;
 pub(crate) mod schema_projection;
 pub mod store;
+#[cfg(test)]
+mod store_authority;
+#[cfg(test)]
+mod store_contract;
+#[cfg(any(feature = "auth-redis", feature = "seaorm"))]
+mod store_methods;
 #[cfg(feature = "auth-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
 pub mod store_redis;
