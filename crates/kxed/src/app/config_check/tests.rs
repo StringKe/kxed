@@ -144,3 +144,33 @@ fn config_check_emits_non_blocking_post_quantum_readiness_hints() {
         "{tls13_hybrid}"
     );
 }
+
+#[test]
+fn default_timeout_covers_claim_span_and_hint_changes_at_boundary() {
+    use super::resident_call_timeout_hint;
+    use kxed_runtime::resident::{claim_span, ResidentSettings};
+    use std::time::Duration;
+
+    let defaults = ResidentSettings::default();
+    let span = claim_span(&defaults);
+    assert!(defaults.call_timeout >= span);
+    assert!(resident_call_timeout_hint(&defaults).is_none());
+    for grace in [0, 1, 5, 9] {
+        for interval in [200, 500, 850] {
+            let mut settings = defaults.clone();
+            settings.placement_claim_grace = Duration::from_secs(grace);
+            settings.placement_lease_renew_interval = Duration::from_millis(interval);
+            let span = claim_span(&settings);
+            let tick = Duration::from_millis(1);
+            for (budget, expect_hint) in [(span - tick, true), (span, false), (span + tick, false)]
+            {
+                settings.call_timeout = budget;
+                let hinted = resident_call_timeout_hint(&settings).is_some();
+                assert_eq!(
+                    hinted, expect_hint,
+                    "grace={grace}, interval={interval}, budget={budget:?}"
+                );
+            }
+        }
+    }
+}

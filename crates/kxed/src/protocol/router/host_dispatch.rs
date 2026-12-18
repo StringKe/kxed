@@ -275,3 +275,33 @@ impl Future for HostDispatchFuture {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn router_port_domain_matches_the_nonzero_u16_range() {
+        for host in ["a.example", "localhost", "[::1]", "[2001:db8::3]"] {
+            let request = |authority: &str| {
+                axum::http::Request::builder()
+                    .header(HOST, authority)
+                    .body(())
+                    .unwrap()
+            };
+            assert_eq!(
+                extract_request_host(&request(host)).unwrap().as_deref(),
+                Some(host)
+            );
+            for text in ["", "0", "00", "00000", "1", "10", "8080", "65535", "65536"] {
+                let input = format!("{host}:{text}");
+                let result = extract_request_host(&request(&input));
+                if text.parse::<std::num::NonZeroU16>().is_ok() {
+                    assert_eq!(result.unwrap().as_deref(), Some(host), "{input}");
+                } else {
+                    assert!(result.is_err(), "{input}");
+                }
+            }
+        }
+    }
+}
