@@ -26,7 +26,7 @@ cargo xtask default-process-smoke
 
 ### 检查不变量模型
 
-在仓库根目录运行 `z3 tests/repo/invariants.smt2`，15 次查询都应返回 `unsat`。每次查询都在寻找违反下表条件的输入。
+在仓库根目录运行 `z3 tests/repo/invariants.smt2`，20 次查询都应返回 `unsat`。每次查询都在寻找违反下表条件的输入。
 
 | 查询 | 条件 | 实现的验证入口 |
 | --- | --- | --- |
@@ -44,6 +44,11 @@ cargo xtask default-process-smoke
 | 13 | 以 15 秒等间隔复查，迟读后下一次仍落在原相位。已完成的检查结果最多复用 1 秒，且不跨过下次到期点 | [迟读与续订](../../crates/runtime/src/procedure/tests/streams.rs) |
 | 14 | 5xx 响应中，已生成的认证 Cookie 只有在记录已保存且标识变更时才随响应返回，最多取一次 | [会话轮换](../../crates/plugins/src/auth/tests/stateful/guards/mod.rs) |
 | 15 | `auth_edges` 的复合主键和查询索引声明列最多占 3072 字节。原父索引在每字符 4 字节时占 3080 字节 | [生成的 MySQL DDL](../../crates/plugins/src/auth/engine/store_sql/tests/edge_indexes.rs) |
+| 16 | 同一状态的文案和颜色可独立更新，写入不影响其他键 | [状态显示](../../crates/livecell/src/sdui/tests/state_display.rs) |
+| 17 | 缺号对象从已有最大整数之后依次补号，达到 `u64::MAX` 后停止分配 | [集合操作](../../crates/livecell/src/store/tests/collection_calls.rs) |
+| 18 | 等待根锁期间发生接管、租约到期或封图时，持旧租约的请求不能追加新子任务 | [等锁后再写](../../crates/runtime/tests/task/storage_sql/graph_store/root_writes.rs) |
+| 19 | SSE 跨块的 CRLF 只计一次换行，空块保留前一块末尾的 CR 状态 | [逐字节切分](../../crates/plugins/assets/rpc-ts/client/tests/cursor.test.ts) |
+| 20 | WebSocket 帧有序号时连同代际一起更新，缺序号时两者都保留 | [续订游标](../../crates/plugins/assets/rpc-ts/client/tests/ws_cursor.test.ts) |
 
 模型假定输入是合法的 UTF-8、已分配的工作表名不会被删除。时间与计数使用数学整数，令牌发放和接收显式限制了取值范围。查询只证明表中假设下的模型性质。Rust 的实际行为由表中的用例另验。
 
