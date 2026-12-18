@@ -736,7 +736,7 @@ panel.register(&runtime)?;
 | --- | --- |
 | 批量解析操作者姓名 | `with_actor_resolver`，适合无本地账户库的 `stateless_spoke` |
 | 自定义动作名 | `action_label_for` 或 `with_action_label_resolver` 按 `(entity, action)` 取名 |
-| 翻译详情中的键 | `change_key_labels`，各层级同名键都生效 |
+| 翻译详情中的键 | `change_key_labels` 在各层级生效。同一对象里多个键翻译后重名时，涉及的键保留原名，其他翻译照常显示 |
 | 格式化详情中的值 | `change_value_format(key, f)` 按原始键名注册，重复注册以最后一次为准，返回 `None` 保留原值 |
 | 显示时刻 | `change_instant_keys` 接受 RFC 3339 字符串与 Unix 秒、毫秒整数，按查看者时区展示 `YYYY-MM-DD HH:mm:ss`，解析失败保留原值 |
 | 追加列表列 | `with_extra_column` 从 `changes` 取值，需自行格式化。详情的值和时刻格式化只作用于详情中任意层级的同名键 |

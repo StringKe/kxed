@@ -209,3 +209,77 @@ async fn audit_log_table_is_refreshable_and_supports_the_kind_quick_filter() {
     let _ = TableSort::descending("created_at");
     super::assert_csp_subset(&html);
 }
+
+#[test]
+fn audit_key_labels_follow_nested_values_and_leave_other_fields_alone() {
+    let presenter = AuditLogPresenter::new().change_key_labels([("kind", "类型")]);
+    for value in [
+        json!(null),
+        json!(false),
+        json!(3),
+        json!("kind"),
+        json!(["kind"]),
+    ] {
+        let mut raw = json!({"kind":value,"untouched":"kind"});
+        let mut shown = json!({"类型":value,"untouched":"kind"});
+        for depth in 0..6 {
+            assert_eq!(presenter.relabel_changes(&raw), shown, "{depth}: {raw}");
+            raw = json!({"items":[raw,{"kind":value}]});
+            shown = json!({"items":[shown,{"类型":value}]});
+        }
+    }
+}
+
+#[test]
+fn audit_colliding_labels_keep_original_keys_and_format_each_value_once() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let presenter = AuditLogPresenter::new()
+        .change_key_labels([("kind", "类型"), ("type", "类型"), ("note", "备注")])
+        .change_value_format("kind", move |value| {
+            count.fetch_add(1, Ordering::SeqCst);
+            Some(format!("kind-{value}"))
+        });
+    let raw = json!([
+        {"kind":1,"类型":2,"note":3},
+        {"kind":4,"type":5,"note":6},
+        {"kind":7,"nested":{"type":8}},
+        {"kind":9,"type":10,"类型":11,"nested":{"kind":12,"note":13}}
+    ]);
+    let shown = presenter.relabel_changes(&raw);
+    assert_eq!(
+        shown,
+        json!([
+            {"kind":"kind-1","类型":2,"备注":3},
+            {"kind":"kind-4","type":5,"备注":6},
+            {"类型":"kind-7","nested":{"类型":8}},
+            {"kind":"kind-9","type":10,"类型":11,"nested":{"类型":"kind-12","备注":13}}
+        ])
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
+}
+
+#[test]
+fn audit_label_chains_fall_back_to_their_keys_but_permutations_still_apply() {
+    for len in 2..=12 {
+        let mut changes = json!({"note":"other"});
+        let mut original = json!({"备注":"other"});
+        let mut rotated = original.clone();
+        let mut labels = vec![("note".to_owned(), "备注".to_owned())];
+        for i in 0..len {
+            let key = format!("k{i}");
+            let next = format!("k{}", (i + 1) % len);
+            changes[&key] = json!(i);
+            original[&key] = json!(i);
+            rotated[&next] = json!(i);
+            if i + 1 < len {
+                labels.push((key, next));
+            }
+        }
+        let chain = AuditLogPresenter::new().change_key_labels(labels);
+        assert_eq!(chain.relabel_changes(&changes), original, "chain {len}");
+        let cycle = chain.change_key_labels([(format!("k{}", len - 1), "k0")]);
+        assert_eq!(cycle.relabel_changes(&changes), rotated, "cycle {len}");
+    }
+}

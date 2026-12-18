@@ -95,7 +95,7 @@ impl AuditLogPresenter {
     }
 
     /// 批量登记详情页「变更明细」里的键名，例如 `("change_kind", "变更类型")`。
-    /// 任意层级同名的键都会改用登记的名称；没登记的键照原样显示。
+    /// 任意层级同名的键都会改用登记的名称。同一对象里展示名冲突的键保留原名，直到所有键各不相同。
     #[must_use]
     pub fn change_key_labels<K, V>(mut self, labels: impl IntoIterator<Item = (K, V)>) -> Self
     where
@@ -138,23 +138,46 @@ impl AuditLogPresenter {
     /// 把变更载荷里登记过的键名换成展示名、登记过格式的值换成格式化文本，供详情页的变更明细使用。
     pub fn relabel_changes(&self, changes: &serde_json::Value) -> serde_json::Value {
         use serde_json::Value;
+        if self.change_key_labels.is_empty() && self.change_value_formats.is_empty() {
+            return changes.clone();
+        }
         match changes {
-            Value::Object(map) => Value::Object(
-                map.iter()
-                    .map(|(key, value)| {
-                        let shown = self.change_key_labels.get(key).unwrap_or(key);
-                        let formatted = self
-                            .change_value_formats
-                            .get(key)
-                            .and_then(|format| format(value))
-                            .map(Value::String);
-                        (
-                            shown.clone(),
-                            formatted.unwrap_or_else(|| self.relabel_changes(value)),
-                        )
-                    })
-                    .collect(),
-            ),
+            Value::Object(map) => {
+                let mut owners = HashMap::with_capacity(map.len());
+                for key in map.keys() {
+                    let name = self.change_key_labels.get(key).unwrap_or(key);
+                    owners
+                        .entry(name)
+                        .and_modify(|owner| *owner = None)
+                        .or_insert(Some(key));
+                }
+                for key in map.keys() {
+                    let name = self.change_key_labels.get(key).unwrap_or(key);
+                    if owners[name].is_none() {
+                        let mut reserved = key;
+                        while let Some(other) = owners.get_mut(reserved).and_then(Option::take) {
+                            reserved = other;
+                        }
+                    }
+                }
+                Value::Object(
+                    map.iter()
+                        .map(|(key, value)| {
+                            let name = self.change_key_labels.get(key).unwrap_or(key);
+                            let shown = if owners[name].is_some() { name } else { key };
+                            let formatted = self
+                                .change_value_formats
+                                .get(key)
+                                .and_then(|format| format(value))
+                                .map(Value::String);
+                            (
+                                shown.clone(),
+                                formatted.unwrap_or_else(|| self.relabel_changes(value)),
+                            )
+                        })
+                        .collect(),
+                )
+            }
             Value::Array(items) => Value::Array(
                 items
                     .iter()
