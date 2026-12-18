@@ -13,7 +13,7 @@ pub enum TextWeight {
 }
 
 impl TextWeight {
-    const fn token(self) -> &'static str {
+    pub(super) const fn token(self) -> &'static str {
         match self {
             Self::Regular => "regular",
             Self::Medium => "medium",

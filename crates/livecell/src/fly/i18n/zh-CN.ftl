@@ -16,6 +16,7 @@ fly-page-not-found = 页面不存在
 fly-page-not-found-description = 链接可能已经失效，或者地址输入有误。
 fly-clear-filters = 清除筛选
 fly-create-heading = 新建{ $resource_gap }{ $resource }
+fly-create-breadcrumb = 新建
 fly-edit-title = 编辑{ $resource_gap }{ $resource }
 fly-edit-heading = 编辑{ $record_gap }{ $record }
 fly-view-heading = { $resource } 详情

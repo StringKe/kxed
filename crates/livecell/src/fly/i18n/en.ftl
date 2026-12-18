@@ -16,6 +16,7 @@ fly-page-not-found = Page not found
 fly-page-not-found-description = The link may be out of date, or the address was mistyped.
 fly-clear-filters = Clear filters
 fly-create-heading = New { $resource }
+fly-create-breadcrumb = New
 fly-edit-title = Edit { $resource }
 fly-edit-heading = Edit { $record }
 fly-view-heading = { $resource } details

@@ -196,7 +196,7 @@ fn cell(
             tree_toggle(frame, record, expanded, sink);
         }
         if let Some(text) = &chrome.description_above {
-            write_description(&text.get(ctx), sink);
+            write_description(&text.get(ctx), chrome.description_monospace, sink);
         }
         if chrome.tooltip.is_none() && chrome.limit.is_none() && chrome.words.is_none() {
             column.cell(&prepared, sink);
@@ -207,7 +207,7 @@ fn cell(
             );
         }
         if let Some(text) = &chrome.description_below {
-            write_description(&text.get(ctx), sink);
+            write_description(&text.get(ctx), chrome.description_monospace, sink);
         }
         sink.buf.push_static("</td>");
         return;
@@ -250,7 +250,7 @@ fn cell(
             tree_toggle(frame, record, expanded, s);
         }
         if let Some(text) = &chrome.description_above {
-            write_description(&text.get(ctx), s);
+            write_description(&text.get(ctx), chrome.description_monospace, s);
         }
         if let Some(html) = &buffered_content {
             s.buf.push_raw(html);
@@ -261,7 +261,7 @@ fn cell(
             );
         }
         if let Some(text) = &chrome.description_below {
-            write_description(&text.get(ctx), s);
+            write_description(&text.get(ctx), chrome.description_monospace, s);
         }
     });
     sink.render(crate::view! {
@@ -269,14 +269,18 @@ fn cell(
     });
 }
 
-fn write_description(text: &str, sink: &mut RenderSink<'_>) {
+fn write_description(text: &str, monospace: bool, sink: &mut RenderSink<'_>) {
     if text.is_empty() {
         return;
     }
     let buf = &mut sink.buf;
     buf.push_static("<div class=\"");
     buf.push_raw(ElementKind::TABLE_DESCRIPTION.default_classes());
-    buf.push_static("\">");
+    buf.push_static(if monospace {
+        "\" data-kxed-monospace>"
+    } else {
+        "\">"
+    });
     buf.push_escaped(text);
     buf.push_static("</div>");
 }

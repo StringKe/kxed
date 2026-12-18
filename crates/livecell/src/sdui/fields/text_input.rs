@@ -18,6 +18,7 @@ pub struct TextInput {
     maxlength: Option<Closure<usize>>,
     datalist: Vec<Closure<String>>,
     revealable: Closure<bool>,
+    monospace: bool,
 }
 
 impl TextInput {
@@ -35,7 +36,14 @@ impl TextInput {
             maxlength: None,
             datalist: Vec::new(),
             revealable: Closure::value(false),
+            monospace: false,
         }
+    }
+
+    /// 输入用等宽字（`--kxed-font-mono`），适合标识、编码、前缀与路径。
+    pub fn monospace(mut self) -> Self {
+        self.monospace = true;
+        self
     }
 
     pub fn value(mut self, value: impl IntoClosure<String>) -> Self {
@@ -165,6 +173,9 @@ impl TextInput {
         }
         if !self.datalist.is_empty() {
             input = input.attr("list", &list_id);
+        }
+        if self.monospace {
+            input = input.data("kxed-monospace", "");
         }
         let revealable = self.revealable.get(&ctx);
         let datalist = self

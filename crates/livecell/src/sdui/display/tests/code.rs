@@ -2,10 +2,20 @@ use crate::sdui::display::Code;
 
 #[test]
 fn inline_code_escapes_its_text() {
-    let html = Code::inline("<script>").render_to_string();
+    let html = crate::sdui::strip_kx_anchors(&Code::inline("<script>").render_to_string());
+    assert_eq!(html, "<code class=\"kxed-code\">&lt;script&gt;</code>");
+}
+
+#[test]
+fn inline_code_carries_its_weight() {
+    let html = crate::sdui::strip_kx_anchors(
+        &Code::inline("app.example.com")
+            .weight(crate::sdui::display::TextWeight::Bold)
+            .render_to_string(),
+    );
     assert_eq!(
         html,
-        "<code class=\"kxed-code\"><!--kx:t-->&lt;script&gt;<!--/kx:t--></code>"
+        "<code class=\"kxed-code\" data-kxed-weight=\"bold\">app.example.com</code>"
     );
 }
 

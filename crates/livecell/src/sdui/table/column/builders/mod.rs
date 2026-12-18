@@ -146,6 +146,11 @@ macro_rules! column_common_builders {
                 self.column.description_below = Some(description.into_closure());
                 self
             }
+            /// 单元格上下的说明文字用等宽字，适合 slug、编码一类副标识。
+            pub fn description_monospace(mut self) -> Self {
+                self.column.description_monospace = true;
+                self
+            }
             /// 自定义汇总文本。闭包的求值根是汇总值映射，按列名取值。
             pub fn summarize_with(mut self, text: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.column.summary = Some(text.into_closure());

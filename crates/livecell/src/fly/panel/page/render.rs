@@ -44,14 +44,15 @@ pub(in crate::fly::panel) async fn viewer_apps(shared: &Shared, viewer: &Viewer)
 }
 
 impl PanelPage {
-    /// 详情、编辑与新建页不在侧栏里，只借所属列表的条目激活。面包屑补上当前页标题，所属列表那一段因此成为可点的返回路径。
+    /// 详情、编辑与新建页不在侧栏里，只借所属列表的条目激活。面包屑补上当前页一段（`breadcrumb_label`，缺省是页头标题），所属列表那一段因此成为可点的返回路径。
     fn nested_heading(&self) -> Option<String> {
         let trail = self.navigation.active_trail();
         let owner = trail.last()?;
         if owner.url_path().trim_end_matches('/') == self.path.trim_end_matches('/') {
             return None;
         }
-        self.inner.as_ref().and_then(|inner| inner.heading())
+        let inner = self.inner.as_ref()?;
+        inner.breadcrumb_label().or_else(|| inner.heading())
     }
 
     /// 本页 `return_to` 记着的所属列表地址，面包屑的列表段据此带回列表原有的筛选、排序与分页。

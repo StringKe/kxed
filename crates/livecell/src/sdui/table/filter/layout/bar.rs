@@ -152,7 +152,7 @@ fn write_drawer_trigger(area: &FilterArea<'_>, adv_active: usize, sink: &mut Ren
         attrs = attrs.data("kxed-active", "true");
     }
     let label = area.text(&area.texts.advanced);
-    let icon = icons::sliders();
+    let icon = icons::filter();
     sink.render(crate::view! {
         <button ..&attrs>
             {&icon}

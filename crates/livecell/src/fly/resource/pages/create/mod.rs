@@ -1,14 +1,14 @@
 //! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，因此新建出来的记录在任何进程上都能被同一条地址打开。
 
+mod save;
+
 use super::form::{self, FormView};
 use super::{runner_of, AfterCreate};
 use crate::fly::i18n;
-use crate::fly::panel::PanelDefaults;
-use crate::fly::resource::feedback::{form_write_error, notify_error};
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    denied, hook_bridge, render_secret_reveal, OneTimeSecret, ResourceContract, ResourceError,
+    hook_bridge, render_secret_reveal, OneTimeSecret, ResourceContract, ResourceError,
     ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::hooks::HookResourcePageKind;
@@ -17,7 +17,7 @@ use crate::sdui::{
     LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSsr, Style,
     Text,
 };
-use crate::{SubmitRejectionKind, Viewer};
+use crate::Viewer;
 use serde_json::Value;
 
 pub struct CreatePage<R: ResourceContract> {
@@ -36,6 +36,8 @@ pub struct CreatePage<R: ResourceContract> {
     error: Option<ResourceError>,
     form_error: Option<String>,
     revealed_secret: Option<OneTimeSecret>,
+    /// 面包屑末段只写「新建」：上一段已是资源列表名，再写「新建订单」就重复了。
+    crumb: String,
 }
 
 impl<R: ResourceContract> CreatePage<R> {
@@ -61,6 +63,7 @@ impl<R: ResourceContract> CreatePage<R> {
             error: None,
             form_error: None,
             revealed_secret: None,
+            crumb: i18n::text(&Language::default(), "fly-create-breadcrumb", &[]),
         }
     }
 
@@ -145,50 +148,6 @@ impl<R: ResourceContract> CreatePage<R> {
             self.fail_page(error);
         }
     }
-
-    async fn save(&mut self, ctx: &mut EventCtx<'_>) {
-        self.form_error = None;
-        let validator = self.resource.create_validator();
-        let dehydrator = self.resource.create_dehydrator();
-        let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
-            let fields = ctx.error_fields();
-            denied::rejected_on(
-                &self.resource,
-                ctx.viewer(),
-                "create",
-                SubmitRejectionKind::Validation,
-                [],
-                fields,
-            )
-            .await;
-            return;
-        };
-        PanelDefaults::current().normalize_json_text(&mut data);
-        let outcome = self.resource.create(ctx.viewer(), &data).await;
-        match outcome {
-            Ok(id) => {
-                let resource = R::localized_label(&ctx).into();
-                let created = i18n::text(&ctx, "fly-created", &[("resource", resource)]);
-                ctx.notify("success", created);
-                let url = match self.after_create {
-                    AfterCreate::Index => self.list.clone(),
-                    AfterCreate::Edit => self
-                        .routes
-                        .append_return_to(self.routes.edit(&id.to_string()), &self.list),
-                };
-                ctx.navigate(url);
-            }
-            // 记录可能已经落库，留在表单上再点保存会多建一条。
-            Err(error) if error.is_unconfirmed() => {
-                notify_error(ctx, &error);
-                ctx.navigate(self.list.clone());
-            }
-            Err(error) => {
-                self.form_error = form_write_error(ctx, &error);
-                denied::report_on(&self.resource, ctx.viewer(), &error, "create", []).await;
-            }
-        }
-    }
 }
 
 impl<R: ResourceContract> LiveComponent for CreatePage<R> {
@@ -206,6 +165,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         Some(self.page.current_heading().to_string())
     }
 
+    fn breadcrumb_label(&self) -> Option<String> {
+        Some(self.crumb.clone())
+    }
+
     fn subheading(&self) -> Option<String> {
         self.page.current_subheading().map(str::to_string)
     }
@@ -214,6 +177,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         let reason = ctx.reason();
         self.list = self.routes.return_to(ctx.query());
+        self.crumb = i18n::text(&ctx, "fly-create-breadcrumb", &[]);
         if self.auto_heading {
             let heading = Self::default_heading(&ctx);
             self.page = self.page.clone().heading(heading.clone()).title(heading);

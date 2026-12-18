@@ -208,9 +208,9 @@
 .kxed-text[data-kxed-size="sm"] { font-size: var(--kxed-font-size-sm); line-height: var(--kxed-line-height-sm); }
 .kxed-text[data-kxed-size="lg"] { font-size: var(--kxed-font-size-lg); line-height: var(--kxed-line-height-lg); }
 .kxed-text[data-kxed-size="xl"] { font-size: var(--kxed-font-size-xl); line-height: var(--kxed-line-height-xl); }
-.kxed-text[data-kxed-weight="regular"] { font-weight: var(--kxed-font-weight-regular); }
-.kxed-text[data-kxed-weight="medium"] { font-weight: var(--kxed-font-weight-medium); }
-.kxed-text[data-kxed-weight="bold"] { font-weight: var(--kxed-font-weight-bold); }
+:is(.kxed-text, .kxed-code)[data-kxed-weight="regular"] { font-weight: var(--kxed-font-weight-regular); }
+:is(.kxed-text, .kxed-code)[data-kxed-weight="medium"] { font-weight: var(--kxed-font-weight-medium); }
+:is(.kxed-text, .kxed-code)[data-kxed-weight="bold"] { font-weight: var(--kxed-font-weight-bold); }
 .kxed-text[data-kxed-dimmed] { color: var(--kxed-muted); }
 
 .kxed-text[data-kxed-truncate] {

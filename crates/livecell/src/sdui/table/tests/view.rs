@@ -97,6 +97,24 @@ async fn cell_descriptions_wrap_the_value_above_and_below() {
 }
 
 #[tokio::test]
+async fn monospace_cell_descriptions_are_marked_for_the_mono_font() {
+    let html = render(|table| {
+        table.column(
+            TextColumn::make("name")
+                .description_below("game-slug")
+                .description_monospace(),
+        )
+    })
+    .await;
+    assert!(
+        html.contains(
+            "row 1<div class=\"kxed-table-description\" data-kxed-monospace>game-slug</div>"
+        ),
+        "{html}"
+    );
+}
+
+#[tokio::test]
 async fn a_record_url_wraps_display_cells_but_never_an_editable_control() {
     let html = render(|table| {
         table

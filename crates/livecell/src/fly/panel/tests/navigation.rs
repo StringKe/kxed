@@ -89,7 +89,8 @@ async fn record_pages_extend_the_breadcrumb_back_to_their_list() {
     for (path, current) in [
         ("/admin/notes/1", "First note"),
         ("/admin/notes/1/edit", "Edit First note"),
-        ("/admin/notes/create", "New Note"),
+        // 新建页末段只写动作，上一段已是资源列表名。
+        ("/admin/notes/create", "New</span>"),
     ] {
         let page = runtime.mount(path, None, alice.clone()).await.unwrap();
         let html = crate::fly::strip_kx_anchors(&page.html);

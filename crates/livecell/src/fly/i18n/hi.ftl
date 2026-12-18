@@ -16,6 +16,7 @@ fly-page-not-found = पेज नहीं मिला
 fly-page-not-found-description = लिंक पुराना हो सकता है, या पता गलत लिखा गया हो।
 fly-clear-filters = फ़िल्टर हटाएं
 fly-create-heading = नया { $resource }
+fly-create-breadcrumb = नया
 fly-edit-title = { $resource } संपादित करें
 fly-edit-heading = { $record } संपादित करें
 fly-view-heading = { $resource } का विवरण

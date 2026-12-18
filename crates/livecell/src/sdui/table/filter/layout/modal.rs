@@ -65,8 +65,7 @@ pub(super) fn render(
     let label = area.text(&area.texts.advanced);
     let mut trigger_attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Gray.class())
-        .class(Variant::Subtle.class())
+        .class(Variant::Default.class())
         .class("kxed-query-filter-advanced-trigger")
         .attr("type", "button")
         .aria("haspopup", "dialog")
@@ -107,7 +106,7 @@ pub(super) fn render(
         crate::sdui::CloseVariant::Subtle,
         AttrBag::new().attr("x-on:click", "kxedSet(false)"),
     );
-    let trigger_icon = icons::sliders();
+    let trigger_icon = icons::filter();
 
     let submit_label = area.text(&area.texts.submit);
     let submit_attrs = AttrBag::new()

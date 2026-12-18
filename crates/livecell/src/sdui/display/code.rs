@@ -11,6 +11,7 @@ pub struct Code {
     syntax: Option<Closure<String>>,
     copyable: bool,
     copy_label: Closure<String>,
+    weight: Option<super::TextWeight>,
 }
 
 impl Code {
@@ -29,7 +30,14 @@ impl Code {
             syntax: None,
             copyable: false,
             copy_label: crate::sdui::i18n::msg("sdui-copy"),
+            weight: None,
         }
+    }
+
+    /// 行内代码的字重，取 `TextBlock` 同一组字重档；块形态不生效。
+    pub fn weight(mut self, weight: super::TextWeight) -> Self {
+        self.weight = Some(weight);
+        self
     }
 
     /// 代码语法名写成 `data-language`（高亮器的通行属性），只在块形态生效，schema 层不自带高亮。
@@ -85,7 +93,11 @@ impl Code {
             });
             (None, Some(code))
         } else {
-            (Some(view! { <code class="kxed-code">{&text}</code> }), None)
+            let weight = self.weight.map(super::TextWeight::token);
+            (
+                Some(view! { <code class="kxed-code" data-kxed-weight={weight}>{&text}</code> }),
+                None,
+            )
         };
         (inline, code, stylesheet(display_style()))
     }

@@ -29,6 +29,20 @@ fn file_upload_uses_upload_directive_without_model_dispatch() {
 }
 
 #[test]
+fn monospace_text_input_marks_only_the_input() {
+    let html = TextInput::make("slug").monospace().render_to_string();
+    assert_eq!(html.matches("data-kxed-monospace").count(), 1, "{html}");
+    let input = &html[html.find("<input").expect("input")..];
+    assert!(
+        input[..input.find('>').unwrap()].contains("data-kxed-monospace"),
+        "{html}"
+    );
+    assert!(!TextInput::make("slug")
+        .render_to_string()
+        .contains("data-kxed-monospace"));
+}
+
+#[test]
 fn file_upload_failed_state_stays_visible() {
     let html = FileUpload::make("avatar").render_to_string();
     assert!(

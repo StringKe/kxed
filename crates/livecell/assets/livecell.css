@@ -189,6 +189,8 @@ input[class*="kxed-"]::-ms-clear { display: none; }
   outline: none;
 }
 :is(.kxed-input, .kxed-select, .kxed-textarea, .kxed-options-search):focus-visible { outline: none; }
+/* 标识、编码、路径一类输入用等宽字，逐字符对齐便于核对。 */
+.kxed-input[data-kxed-monospace] { font-family: var(--kxed-font-mono); }
 
 /* 多行输入的首行与单行输入的文字基线对齐：上下留白 = (控件高 - 两条边框 - 一行) / 2。 */
 /* 多行输入照 Mantine 的 multiline：上下内边距按档 4.5/5.5/7/9.5/13px，行高 1.55，至少一个控件高，默认不可拖拽。 */

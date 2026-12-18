@@ -356,6 +356,10 @@
   - `HeadTag` 新增 `HeadTag::meta_http_equiv`，输出 `<meta http-equiv="..." content="...">` 并支持属性转义与 `upsert` 去重。
   - `cross_origin_refresh_page` 改为经 `AccountPage` 与 `Layout::static_document` 渲染居中卡片（继承宿主品牌、`PanelTheme`、亮暗配色与响应式布局），包含成功状态图标（`sdui::icons::check_circle`）、主次文案、纯 CSS 旋转加载指示（复用 `kxed-spin`）与全宽主按钮，同时保持 0 秒 `<meta http-equiv="refresh">` 无 JS 自动跳转、`Cache-Control: no-store` 与 `Referrer-Policy: same-origin` 响应头，兼容严格 CSP。
   - Fly 内置三语词典（`en.ftl`、`zh-CN.ftl`、`hi.ftl`）新增 `fly-account-redirect-title`、`fly-account-redirect-heading`、`fly-account-redirect-detail`、`fly-account-redirect-progress` 与 `fly-account-redirect-action` 供 `Words` 与应用目录覆写，保留 `lang`/`dir`（含 RTL）支持；`tokens.css` 新增按 `:root:lang(...)` 切换的操作系统自带字体栈（不引入外部字体与 CDN）。
+- **后台补齐等宽、字重与面包屑写法（`kxed-livecell`：`sdui`、`fly`）**。
+  - `TextInput::monospace()` 让输入文字用等宽字；表格列 `description_monospace()` 让单元格上下的说明文字用等宽字；`Code::weight(TextWeight)` 给行内代码取字重档。
+  - 新建页面包屑末段只写「新建」（`fly-create-breadcrumb`），不再重复资源名；页面可覆写新增的 `LiveComponent::breadcrumb_label` 换末段文字。
+  - 仪表盘页头的刷新键带刷新图标；`Query` 与 `Light` 布局的「高级筛选」入口改为带边框按钮，`Query`、`Light` 与 `Bar` 布局的入口图标统一为筛选图标。
 
 - **Fly 内页事件拒权清空视图选项（`kxed-livecell`：`LiveComponent`、`fly::panel`）**。
   - 新增页面级 `Panel::clear_on_forbidden_event()`、`Cluster::clear_on_forbidden_event()` 与组件级 `LiveComponent::should_clear_on_forbidden_event(&self) -> bool`（默认 `false`）。

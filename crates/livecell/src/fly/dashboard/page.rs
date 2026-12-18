@@ -325,6 +325,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
             page = page.action(
                 Action::make(ACTION_REFRESH)
                     .variant_default()
+                    .icon(crate::sdui::icons::refresh())
                     .label(refresh),
             );
         }
