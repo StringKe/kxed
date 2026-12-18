@@ -32,116 +32,54 @@ pub struct BatchPipelineOptions {
     pub disk_spool: Option<DiskSpoolOptions>,
 }
 
+macro_rules! pipeline_overrides {
+    ($($method:ident($arg:ident: $ty:ty) => $field:ident),+ $(,)?) => {
+        $(
+            #[must_use]
+            pub fn $method(mut self, $arg: $ty) -> Self {
+                self.$field = Some($arg);
+                self
+            }
+        )+
+
+        fn apply_overrides(&self, merged: &mut BatchIngestConfig) {
+            $(
+                if let Some(value) = self.$field {
+                    merged.$field = value;
+                }
+            )+
+        }
+    };
+}
+
 impl BatchPipelineOptions {
     pub fn new() -> Self {
         Self::default()
     }
 
-    #[must_use]
-    pub fn with_backend(mut self, backend: BatchIngestBackendKind) -> Self {
-        self.backend = Some(backend);
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_batch_items(mut self, max_batch_items: usize) -> Self {
-        self.max_batch_items = Some(max_batch_items);
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_batch_bytes(mut self, max_batch_bytes: usize) -> Self {
-        self.max_batch_bytes = Some(max_batch_bytes);
-        self
-    }
-
-    #[must_use]
-    pub fn with_flush_interval(mut self, flush_interval: Duration) -> Self {
-        self.flush_interval = Some(flush_interval);
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_buffered_items(mut self, max_buffered_items: usize) -> Self {
-        self.max_buffered_items = Some(max_buffered_items);
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_buffered_bytes(mut self, max_buffered_bytes: usize) -> Self {
-        self.max_buffered_bytes = Some(max_buffered_bytes);
-        self
-    }
-
-    #[must_use]
-    pub fn with_backpressure(mut self, backpressure: BackpressurePolicy) -> Self {
-        self.backpressure = Some(backpressure);
-        self
-    }
-
-    #[must_use]
-    pub fn with_wait_timeout(mut self, wait_timeout: Duration) -> Self {
-        self.wait_timeout = Some(wait_timeout);
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_retries(mut self, max_retries: u32) -> Self {
-        self.max_retries = Some(max_retries);
-        self
-    }
-
-    #[must_use]
-    pub fn with_initial_backoff(mut self, initial_backoff: Duration) -> Self {
-        self.initial_backoff = Some(initial_backoff);
-        self
-    }
-
-    #[must_use]
-    pub fn with_max_backoff(mut self, max_backoff: Duration) -> Self {
-        self.max_backoff = Some(max_backoff);
-        self
-    }
-
-    #[must_use]
-    pub fn with_isolate_poisoned(mut self, isolate_poisoned: bool) -> Self {
-        self.isolate_poisoned = Some(isolate_poisoned);
-        self
-    }
-
-    #[must_use]
-    pub fn with_dead_letter_policy(mut self, dead_letter_policy: DeadLetterPolicy) -> Self {
-        self.dead_letter_policy = Some(dead_letter_policy);
-        self
-    }
-
-    #[must_use]
-    pub fn with_drain_timeout(mut self, drain_timeout: Duration) -> Self {
-        self.drain_timeout = Some(drain_timeout);
-        self
-    }
-
-    #[must_use]
-    pub fn with_redis_stream_max_len(mut self, max_len: usize) -> Self {
-        self.redis_stream_max_len = Some(max_len);
-        self
+    pipeline_overrides! {
+        with_backend(backend: BatchIngestBackendKind) => backend,
+        with_max_batch_items(max_batch_items: usize) => max_batch_items,
+        with_max_batch_bytes(max_batch_bytes: usize) => max_batch_bytes,
+        with_flush_interval(flush_interval: Duration) => flush_interval,
+        with_max_buffered_items(max_buffered_items: usize) => max_buffered_items,
+        with_max_buffered_bytes(max_buffered_bytes: usize) => max_buffered_bytes,
+        with_backpressure(backpressure: BackpressurePolicy) => backpressure,
+        with_wait_timeout(wait_timeout: Duration) => wait_timeout,
+        with_max_retries(max_retries: u32) => max_retries,
+        with_initial_backoff(initial_backoff: Duration) => initial_backoff,
+        with_max_backoff(max_backoff: Duration) => max_backoff,
+        with_isolate_poisoned(isolate_poisoned: bool) => isolate_poisoned,
+        with_dead_letter_policy(dead_letter_policy: DeadLetterPolicy) => dead_letter_policy,
+        with_drain_timeout(drain_timeout: Duration) => drain_timeout,
+        with_redis_stream_max_len(max_len: usize) => redis_stream_max_len,
+        with_redis_claim_idle_timeout(timeout: Duration) => redis_claim_idle_timeout,
+        with_redis_poll_interval(interval: Duration) => redis_poll_interval,
     }
 
     #[must_use]
     pub fn with_redis_consumer_group(mut self, group: impl Into<String>) -> Self {
         self.redis_consumer_group = Some(group.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_redis_claim_idle_timeout(mut self, timeout: Duration) -> Self {
-        self.redis_claim_idle_timeout = Some(timeout);
-        self
-    }
-
-    #[must_use]
-    pub fn with_redis_poll_interval(mut self, interval: Duration) -> Self {
-        self.redis_poll_interval = Some(interval);
         self
     }
 
@@ -156,59 +94,9 @@ impl BatchPipelineOptions {
     /// 合并全局配置与单管道覆写并执行合法性校验。
     pub(crate) fn resolve(&self, base: &BatchIngestConfig) -> Result<BatchIngestConfig, String> {
         let mut merged = base.clone();
-        if let Some(value) = self.backend {
-            merged.backend = value;
-        }
-        if let Some(value) = self.max_batch_items {
-            merged.max_batch_items = value;
-        }
-        if let Some(value) = self.max_batch_bytes {
-            merged.max_batch_bytes = value;
-        }
-        if let Some(value) = self.flush_interval {
-            merged.flush_interval = value;
-        }
-        if let Some(value) = self.max_buffered_items {
-            merged.max_buffered_items = value;
-        }
-        if let Some(value) = self.max_buffered_bytes {
-            merged.max_buffered_bytes = value;
-        }
-        if let Some(value) = self.backpressure {
-            merged.backpressure = value;
-        }
-        if let Some(value) = self.wait_timeout {
-            merged.wait_timeout = value;
-        }
-        if let Some(value) = self.max_retries {
-            merged.max_retries = value;
-        }
-        if let Some(value) = self.initial_backoff {
-            merged.initial_backoff = value;
-        }
-        if let Some(value) = self.max_backoff {
-            merged.max_backoff = value;
-        }
-        if let Some(value) = self.isolate_poisoned {
-            merged.isolate_poisoned = value;
-        }
-        if let Some(value) = self.dead_letter_policy {
-            merged.dead_letter_policy = value;
-        }
-        if let Some(value) = self.drain_timeout {
-            merged.drain_timeout = value;
-        }
-        if let Some(value) = self.redis_stream_max_len {
-            merged.redis_stream_max_len = value;
-        }
+        self.apply_overrides(&mut merged);
         if let Some(value) = &self.redis_consumer_group {
             merged.redis_consumer_group = value.clone();
-        }
-        if let Some(value) = self.redis_claim_idle_timeout {
-            merged.redis_claim_idle_timeout = value;
-        }
-        if let Some(value) = self.redis_poll_interval {
-            merged.redis_poll_interval = value;
         }
         check_batch_ingest_config(&merged)?;
         Ok(merged)
