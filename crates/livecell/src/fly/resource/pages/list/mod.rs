@@ -161,6 +161,8 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         self.sync_panel_defaults();
         let path = ctx.path().to_string();
         let query = ctx.query().map(str::to_string);
+        self.table
+            .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
         self.table.read_location(&path, query.as_deref());
         self.language = ctx.language();
         self.trash = trash::requested(query.as_deref());
@@ -255,6 +257,8 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             need_row_auth = false;
             Ok(())
         } else {
+            self.table
+                .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
             match self.table.handle(&event, ctx).await {
                 // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度不重新取数，但同样要进 URL。
                 TableEvent::Reload => {

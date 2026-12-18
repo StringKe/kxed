@@ -1,14 +1,13 @@
 //! 声明式顶部筛选栏 `FilterBar` 与层级包装器。
 
-pub use super::field::{FilterBuilder, FilterField, FilterFieldKind};
-
+use super::advanced_search::AdvancedSearch;
 use super::layout::{FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS};
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::table::query::TableCapabilities;
 use crate::sdui::RenderSink;
 
-/// 一站式筛选栏配置：组合基础/高级表单筛选器、布局与高级条件构建器。
+/// 一站式筛选栏配置：组合基础/折叠筛选器、排布与可选业务高级搜索表单。
 pub struct FilterBar {
     /// `None` 表示没显式选排布：表格取 `Bar`，宿主默认值可以改写。
     pub(crate) layout: Option<FiltersLayout>,
@@ -16,8 +15,7 @@ pub struct FilterBar {
     pub(crate) visible_count: usize,
     pub(crate) columns: Option<u8>,
     pub(crate) active_chips: bool,
-    pub(crate) builder: Option<FilterBuilder>,
-    pub(crate) advanced_modal: bool,
+    pub(crate) advanced_search: Option<AdvancedSearch>,
     pub(crate) texts: Option<FilterTexts>,
 }
 
@@ -35,8 +33,7 @@ impl FilterBar {
             visible_count: DEFAULT_VISIBLE_FILTERS,
             columns: None,
             active_chips: true,
-            builder: None,
-            advanced_modal: false,
+            advanced_search: None,
             texts: None,
         }
     }
@@ -101,15 +98,9 @@ impl FilterBar {
         self
     }
 
-    pub fn builder(mut self, builder: FilterBuilder) -> Self {
-        self.builder = Some(builder);
-        self
-    }
-
-    /// 挂接次级高级规则弹窗构造器（`FiltersLayout::Query` 下点击操作列「高级筛选」显式弹出）。
-    pub fn advanced_modal(mut self, builder: FilterBuilder) -> Self {
-        self.builder = Some(builder);
-        self.advanced_modal = true;
+    /// 挂接业务高级搜索表单（操作区渲染「高级搜索」入口，点击弹出居中宽表单弹窗）。
+    pub fn advanced_search(mut self, search: AdvancedSearch) -> Self {
+        self.advanced_search = Some(search);
         self
     }
 
@@ -122,12 +113,16 @@ impl FilterBar {
         let mut cap =
             TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()));
         for filter in &self.filters {
+            let off_url = filter.off_url_keys();
+            if !off_url.is_empty() {
+                cap = cap.off_url_filters(off_url);
+            }
             if let Some((group_id, option_keys)) = filter.composite_group() {
                 cap = cap.composite_group(group_id, option_keys);
             }
         }
-        match &self.builder {
-            Some(builder) => cap.merge(builder.capabilities()),
+        match &self.advanced_search {
+            Some(search) => cap.merge(search.capabilities()),
             None => cap,
         }
     }
@@ -148,6 +143,10 @@ pub(crate) fn wrap_tier(filter: impl TableFilter, tier: FilterTier) -> Box<dyn T
 impl TableFilter for TierOverride {
     fn keys(&self) -> Vec<String> {
         self.inner.keys()
+    }
+
+    fn off_url_keys(&self) -> Vec<String> {
+        self.inner.off_url_keys()
     }
 
     fn label(&self, ctx: &ClosureCtx<'_>) -> String {

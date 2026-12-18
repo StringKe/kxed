@@ -1,12 +1,15 @@
 //! 筛选器体系：每个筛选器是一个控件、一条「已生效」指示与一段值摘要，按面板、查询表单、顶部筛选栏或浮层标签排布。
 //! 筛选值仍然进 URL 的 `<表>_f_<键>` 命名空间，`TableQuery` 只负责携带，判定与取数由 `RecordSource` 实现。
 
+mod advanced_panel;
+mod advanced_search;
 mod bar;
+mod batch_text;
 mod composite;
 mod custom;
+mod date;
 mod date_preset;
 mod date_range;
-mod field;
 mod layout;
 mod number_range;
 mod select;
@@ -14,10 +17,17 @@ mod standalone;
 mod ternary;
 mod text;
 
+pub use advanced_panel::AdvancedSearchPanel;
+pub use advanced_search::{
+    AdvancedSearch, AdvancedSearchPresentation, FilterSection, SearchTab, SearchTabs,
+};
 pub(crate) use bar::wrap_tier;
-pub use bar::{FilterBar, FilterBuilder, FilterField, FilterFieldKind};
+pub use bar::FilterBar;
+pub use batch_text::BatchTextFilter;
 pub use composite::CompositeFilter;
 pub use custom::CustomFilter;
+pub use date::DateFilter;
+pub(crate) use date_preset::parse_ymd;
 pub use date_preset::{next_day_ymd, today_in_offset, DateRangeBounds, DateRangePreset};
 pub use date_range::DateRangeFilter;
 pub use layout::{
@@ -50,6 +60,11 @@ pub enum FilterTier {
 pub trait TableFilter: Send + Sync + 'static {
     /// 本筛选器占用的筛选键。多数筛选器只占一个键，日期区间与数值区间各占两个。
     fn keys(&self) -> Vec<String>;
+
+    /// 不直接编码进 GET URL、改由服务端短句柄 `<表>_fref` 跨翻页与导出传递的筛选键（如大批量账号/ID 文本框）。
+    fn off_url_keys(&self) -> Vec<String> {
+        Vec::new()
+    }
 
     /// 面板里这一格的标题。
     fn label(&self, ctx: &ClosureCtx<'_>) -> String;

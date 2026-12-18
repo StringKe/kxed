@@ -49,13 +49,13 @@ test('searchable select forgets its local search text once the dropdown closes',
   })
 })
 
-test('filter builder tools keep a gap between add and clear', async () => {
+test('advanced search card footer keeps a gap between reset and submit', async () => {
   const body = `
-    <div class="kxed-filter-builder-footer"><div class="kxed-filter-builder-tools">
-      <button id="add" type="button" class="kxed-button kxed-button-default">添加条件</button><button id="clear" type="button" class="kxed-button kxed-button-subtle">清空条件</button>
-    </div></div>`
+    <div class="kxed-advanced-search-card-footer">
+      <button id="reset" type="button" class="kxed-button kxed-button-default">重置</button><button id="submit" type="button" class="kxed-button kxed-color-primary">搜索</button>
+    </div>`
   await within(body, async (page) => {
-    const gap = await page.evaluate(() => document.getElementById('clear').getBoundingClientRect().left - document.getElementById('add').getBoundingClientRect().right)
+    const gap = await page.evaluate(() => document.getElementById('submit').getBoundingClientRect().left - document.getElementById('reset').getBoundingClientRect().right)
     assert.ok(gap >= 4, `gap ${gap}`)
   })
 })

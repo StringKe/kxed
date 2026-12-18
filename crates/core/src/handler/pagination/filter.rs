@@ -122,25 +122,6 @@ impl FilterOp {
     pub const fn requires_range(self) -> bool {
         matches!(self, Self::Between)
     }
-
-    /// 对应内置 i18n 文案键。
-    pub const fn i18n_key(self) -> &'static str {
-        match self {
-            Self::Eq => "sdui-filter-op-eq",
-            Self::Ne => "sdui-filter-op-ne",
-            Self::In => "sdui-filter-op-in",
-            Self::NotIn => "sdui-filter-op-not-in",
-            Self::Gt => "sdui-filter-op-gt",
-            Self::Gte => "sdui-filter-op-gte",
-            Self::Lt => "sdui-filter-op-lt",
-            Self::Lte => "sdui-filter-op-lte",
-            Self::Between => "sdui-filter-op-between",
-            Self::Prefix => "sdui-filter-op-prefix",
-            Self::Contains => "sdui-filter-op-contains",
-            Self::IsNull => "sdui-filter-op-is-null",
-            Self::IsNotNull => "sdui-filter-op-is-not-null",
-        }
-    }
 }
 
 /// 多条筛选规则之间的逻辑组合方式。

@@ -48,40 +48,10 @@ export function handleFilterFormKeydown(form: Element, event: KeyboardEvent): bo
   return true
 }
 
-const REMOVE_CONDITION = '.kxed-filter-builder-remove'
-
-// 移除条件后服务端 morph 会摘掉被点的移除键，焦点落回 body；改落到同位置（最后一行被删时是新的最后一行）的移除键，没有条件了就落到「添加条件」键，键盘用户留在弹窗里。
-function focusAfterRemove(builder: Element | null, index: number) {
-  const removes = builder ? Array.from(builder.querySelectorAll<HTMLElement>(REMOVE_CONDITION)) : []
-  const target = removes[Math.min(index, removes.length - 1)] ?? builder?.querySelector<HTMLElement>('.kxed-filter-builder-add:not([disabled])')
-  target?.focus()
-}
-
 // 筛选表单内的文本与数字输入框按 Enter 时触发提交按钮，保证 Livecell 防抖草稿在提交前自动刷出。
 export const filterFormPlugin: KxedPlugin = {
   name: 'kxed:filter-form',
   setup(kxed) {
-    let removed: { key: string; index: number } | null = null
-    const remember = (event: Event) => {
-      const key = event.target instanceof Element ? event.target.closest(REMOVE_CONDITION) : null
-      const builder = key?.closest('.kxed-filter-builder')
-      removed = key && builder ? { key: builder.getAttribute('data-livecell-key') ?? '', index: Array.from(builder.querySelectorAll(REMOVE_CONDITION)).indexOf(key) } : null
-    }
-    const disposeHook =
-      typeof kxed?.hook === 'function'
-        ? kxed.hook('morph.updated', () => {
-            const pending = removed
-            const active = document.activeElement
-            if (!pending) return
-            // 移除请求还在路上时，被点的键仍连着也仍有焦点，等真正移除它的那次 morph。
-            if (active && active !== document.body && active.isConnected) {
-              if (!active.matches(REMOVE_CONDITION)) removed = null
-              return
-            }
-            removed = null
-            focusAfterRemove(document.querySelector(`[data-livecell-key="${CSS.escape(pending.key)}"]`), pending.index)
-          })
-        : () => {}
     const disposeDirective =
       typeof kxed?.directive === 'function'
         ? kxed.directive('filter-form', ['keydown'], (element, event) => {
@@ -96,14 +66,11 @@ export const filterFormPlugin: KxedPlugin = {
     const canListen = typeof document !== 'undefined' && typeof document.addEventListener === 'function'
     if (canListen) {
       document.addEventListener('keydown', onKeydown)
-      document.addEventListener('click', remember, true)
     }
     return () => {
       disposeDirective()
-      disposeHook()
       if (canListen) {
         document.removeEventListener('keydown', onKeydown)
-        document.removeEventListener('click', remember, true)
       }
     }
   },

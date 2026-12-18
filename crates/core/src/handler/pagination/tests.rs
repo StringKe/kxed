@@ -257,7 +257,6 @@ fn filter_op_and_match_round_trip_and_report_properties() {
         let serialized = serde_json::to_value(op).unwrap();
         assert_eq!(serialized, json!(op.as_str()));
         assert_eq!(serde_json::from_value::<FilterOp>(serialized).unwrap(), op);
-        assert!(op.i18n_key().starts_with("sdui-filter-op-"));
     }
     assert_eq!(FilterOp::parse("unknown"), None);
     assert!(FilterOp::Prefix.is_fuzzy() && FilterOp::Contains.is_fuzzy());

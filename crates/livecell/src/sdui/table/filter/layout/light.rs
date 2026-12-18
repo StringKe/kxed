@@ -42,9 +42,11 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
         if folding {
             write_toggle(area, &bar_id, open, s);
         }
-        // `advanced_modal` 的规则构造器与查询卡同一个弹窗入口，排在筛选标签之后。
-        if let Some(builder) = area.builder {
-            modal::render(area, builder, s);
+        // 业务高级搜索弹窗入口排在浮层筛选标签之后。
+        if area.show_advanced_modal() {
+            if let Some(search) = area.advanced_search {
+                modal::render(area, search, s);
+            }
         }
         if active {
             let clear_attrs = AttrBag::new()

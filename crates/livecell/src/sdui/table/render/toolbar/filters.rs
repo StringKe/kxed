@@ -24,7 +24,7 @@ fn area<'a>(frame: &Frame<'a>) -> FilterArea<'a> {
         state: frame.state,
         ctx: frame.ctx,
         filters: &toolbar.filters,
-        builder: toolbar.filter_builder.as_ref(),
+        advanced_search: toolbar.advanced_search.as_ref(),
         texts: &toolbar.filter_texts,
         visible: toolbar.visible_filter_count,
         columns: toolbar.bar_columns,
@@ -48,7 +48,12 @@ fn layout(frame: &Frame<'_>) -> FiltersLayout {
 
 fn has_query_controls(frame: &Frame<'_>) -> bool {
     !frame.table.toolbar.filters.is_empty()
-        || frame.table.toolbar.filter_builder.is_some()
+        || frame
+            .table
+            .toolbar
+            .advanced_search
+            .as_ref()
+            .is_some_and(|search| !search.is_empty())
         || frame.table.toolbar.searchable
 }
 

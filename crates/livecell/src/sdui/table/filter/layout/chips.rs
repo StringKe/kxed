@@ -1,11 +1,8 @@
-//! 已生效筛选胶囊条：同时汇总普通筛选器与高级条件，提供单项导航清除与一键清空。
+//! 已生效筛选胶囊条：汇总基础/折叠筛选器与业务高级搜索表单中已生效的筛选，提供单项导航清除与一键清空。
 
 use super::{filter_advanced_style, FilterArea};
-use crate::sdui::table::filter::bar::FilterFieldKind;
-use crate::sdui::table::query::FilterCondition;
-use crate::sdui::value::cell_text;
 use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
-use serde_json::Value;
+use std::collections::BTreeSet;
 
 struct Chip {
     label: String,
@@ -14,7 +11,7 @@ struct Chip {
     clear_aria: String,
 }
 
-/// 渲染已生效筛选胶囊条。`always_when_active` 为假时（如 `Query` 排布）仅在存在折叠激活项、高级条件或显式构建器时展示，保持旧版查询表单精简。
+/// 渲染已生效筛选胶囊条。`always_when_active` 为假时仅在存在折叠激活项或业务高级搜索表单时展示。
 pub(crate) fn render(
     area: &FilterArea<'_>,
     always_when_active: bool,
@@ -27,6 +24,7 @@ pub(crate) fn render(
     let explicit_advanced = area.has_explicit_advanced();
     let mut has_folded_active = false;
     let mut chips = Vec::new();
+    let mut seen_keys: BTreeSet<Vec<String>> = BTreeSet::new();
     if let Some(search) = &area.search {
         let term = area.state.query().search().trim();
         if !term.is_empty() {
@@ -44,6 +42,7 @@ pub(crate) fn render(
         if entries.is_empty() {
             continue;
         }
+        seen_keys.insert(filter.keys());
         let folded = if explicit_advanced {
             filter.is_advanced()
         } else {
@@ -59,25 +58,32 @@ pub(crate) fn render(
             });
         }
     }
-    let conditions = area.state.query().conditions();
-    for (index, cond) in conditions.iter().enumerate() {
-        let label = area
-            .builder
-            .and_then(|b| b.find_field(&cond.field))
-            .map_or_else(|| cond.field.clone(), |f| f.field_label(&area.ctx));
-        let value = format_condition_summary(area, cond);
-        chips.push(Chip {
-            clear_aria: format!("{clear_word} {label}"),
-            label,
-            value,
-            clear_url: area.state.clear_condition_url(index),
-        });
+    let mut has_advanced_active = false;
+    if let Some(search) = area.advanced_search {
+        for filter in search.all_filters() {
+            if !seen_keys.insert(filter.keys()) {
+                continue;
+            }
+            let prepared = area.prepared(filter);
+            let entries = filter.active_chips(&prepared);
+            if entries.is_empty() {
+                continue;
+            }
+            has_advanced_active = true;
+            for (label, value, clear_url) in entries {
+                chips.push(Chip {
+                    clear_aria: format!("{clear_word} {label}"),
+                    label,
+                    value,
+                    clear_url,
+                });
+            }
+        }
     }
     if chips.is_empty() {
         return false;
     }
-    if !always_when_active && conditions.is_empty() && !has_folded_active && area.builder.is_none()
-    {
+    if !always_when_active && !has_folded_active && !has_advanced_active {
         return false;
     }
     push_style(sink, filter_advanced_style());
@@ -113,59 +119,5 @@ fn render_chip(chip: &Chip) -> impl crate::View + '_ {
             <span class="kxed-filter-chip-value">{&chip.value}</span>
             {clear}
         </span>
-    }
-}
-
-fn format_condition_summary(area: &FilterArea<'_>, cond: &FilterCondition) -> String {
-    let op_label = area.ctx.sdui(cond.op.i18n_key());
-    if !cond.op.requires_value() {
-        return op_label;
-    }
-    if cond.op.requires_range() {
-        let from = cell_text(cond.value.as_ref());
-        let to = cell_text(cond.value_to.as_ref());
-        return match (from.trim().is_empty(), to.trim().is_empty()) {
-            (false, false) => format!("{op_label} {} ~ {}", from.trim(), to.trim()),
-            (false, true) => format!(">= {}", from.trim()),
-            (true, false) => format!("<= {}", to.trim()),
-            (true, true) => op_label,
-        };
-    }
-    let val_text = format_condition_value(area, cond);
-    if val_text.is_empty() {
-        op_label
-    } else {
-        format!("{op_label} {val_text}")
-    }
-}
-
-fn format_condition_value(area: &FilterArea<'_>, cond: &FilterCondition) -> String {
-    let Some(field) = area.builder.and_then(|b| b.find_field(&cond.field)) else {
-        return cell_text(cond.value.as_ref());
-    };
-    match field.kind() {
-        FilterFieldKind::Boolean => match crate::sdui::value::boolean_state(cond.value.as_ref()) {
-            Some(true) => field.boolean_labels(&area.ctx).0,
-            Some(false) => field.boolean_labels(&area.ctx).1,
-            None => cell_text(cond.value.as_ref()),
-        },
-        FilterFieldKind::Select => {
-            let options = field.resolved_options(&area.ctx);
-            let resolve_one = |raw: &str| {
-                options
-                    .iter()
-                    .find(|(v, _)| v == raw)
-                    .map_or_else(|| raw.to_owned(), |(_, l)| l.clone())
-            };
-            match cond.value.as_ref() {
-                Some(Value::Array(items)) => items
-                    .iter()
-                    .map(|item| resolve_one(&cell_text(Some(item))))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                other => resolve_one(&cell_text(other)),
-            }
-        }
-        _ => cell_text(cond.value.as_ref()),
     }
 }

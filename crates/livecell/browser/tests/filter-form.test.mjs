@@ -229,18 +229,14 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
       <aside id="drawer" class="kxed-bar-filter-drawer" role="dialog">
         <div class="kxed-bar-filter-drawer-head"><h2 class="kxed-bar-filter-drawer-title">筛选条件</h2><button type="button" class="kxed-close-button">×</button></div>
         <div class="kxed-bar-filter-drawer-body">
-          <div class="kxed-filter-builder">
-            <div class="kxed-filter-builder-match">匹配：<span>全部</span></div>
-            <div class="kxed-filter-builder-rows">
-              <div id="row" class="kxed-filter-builder-row">
-                <select class="kxed-select"><option>金额</option></select>
-                <select class="kxed-select"><option>区间</option></select>
-                <div class="kxed-filter-builder-range"><div class="kxed-input-wrap"><input class="kxed-input"></div><span>~</span><div class="kxed-input-wrap"><input class="kxed-input"></div></div>
-                <button type="button" class="kxed-filter-builder-remove">×</button>
+          <div class="kxed-advanced-search">
+            <section class="kxed-advanced-search-section">
+              <div class="kxed-advanced-search-section-head"><h3 class="kxed-advanced-search-section-title">基本信息</h3></div>
+              <div id="grid" class="kxed-advanced-search-grid" style="--kxed-search-columns: 2">
+                <div class="kxed-advanced-search-item"><div class="kxed-input-wrap"><input class="kxed-input" value="Alice"></div></div>
+                <div class="kxed-advanced-search-item"><div class="kxed-input-wrap"><input class="kxed-input" value="VIP"></div></div>
               </div>
-            </div>
-            <p class="kxed-filter-builder-empty">暂无条件</p>
-            <div class="kxed-filter-builder-footer"><button type="button" class="kxed-button">添加条件</button></div>
+            </section>
           </div>
         </div>
         <div class="kxed-bar-filter-drawer-footer"><button type="button" class="kxed-button kxed-color-primary">应用</button></div>
@@ -252,7 +248,7 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
       const desktop = await page.evaluate(() => {
         const drawer = document.getElementById('drawer').getBoundingClientRect()
         const backdrop = getComputedStyle(document.getElementById('backdrop'))
-        const row = getComputedStyle(document.getElementById('row')).gridTemplateColumns.split(' ')
+        const grid = getComputedStyle(document.getElementById('grid')).gridTemplateColumns.split(' ')
         const qfFields = getComputedStyle(document.getElementById('qf-fields')).gridTemplateColumns.split(' ')
         const qfMain = document.querySelector('.kxed-query-filter-main').getBoundingClientRect()
         const bar = document.getElementById('bar')
@@ -261,7 +257,7 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
           drawerHeight: Math.round(drawer.height),
           drawerRight: Math.round(drawer.right),
           zIndex: backdrop.zIndex,
-          cols: row.length,
+          cols: grid.length,
           qfCols: qfFields.length,
           qfMainHeight: Math.round(qfMain.height),
           barOverflow: bar.scrollWidth > bar.clientWidth,
@@ -271,7 +267,7 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
       assert.equal(desktop.drawerHeight, 800)
       assert.equal(desktop.drawerRight, 1280)
       assert.equal(desktop.zIndex, '1000')
-      assert.equal(desktop.cols, 4)
+      assert.equal(desktop.cols, 2)
       assert.equal(desktop.qfCols, 3)
       assert.ok(desktop.qfMainHeight <= 72, `collapsed QueryFilter height ${desktop.qfMainHeight}`)
       assert.equal(desktop.barOverflow, false)
@@ -281,14 +277,14 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
         const drawerEl = document.getElementById('drawer')
         const drawer = drawerEl.getBoundingClientRect()
         const style = getComputedStyle(drawerEl)
-        const rowCols = getComputedStyle(document.getElementById('row')).gridTemplateColumns.split(' ')
+        const gridCols = getComputedStyle(document.getElementById('grid')).gridTemplateColumns.split(' ')
         const bar = document.getElementById('bar')
         return {
           drawerWidth: Math.round(drawer.width),
           drawerBottom: Math.round(drawer.bottom),
           maxHeight: style.maxHeight,
           topRadius: parseFloat(style.borderTopLeftRadius),
-          cols: rowCols.length,
+          cols: gridCols.length,
           barOverflow: bar.scrollWidth > bar.clientWidth,
           drawerOverflow: drawerEl.scrollWidth > drawerEl.clientWidth,
         }

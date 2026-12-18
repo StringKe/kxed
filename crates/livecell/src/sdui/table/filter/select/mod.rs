@@ -4,6 +4,7 @@ mod control;
 
 use super::{contains_option, FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::table::query::FilterKey;
 use crate::sdui::RenderSink;
 
 #[cfg(feature = "fly")]
@@ -105,15 +106,6 @@ impl FilterOption {
     pub(crate) fn label_text(&self, ctx: &ClosureCtx<'_>) -> String {
         self.label.get(ctx)
     }
-
-    pub(crate) fn label_text_or_value(&self, ctx: &ClosureCtx<'_>) -> String {
-        let text = self.label.get(ctx);
-        if text.is_empty() {
-            self.value.clone()
-        } else {
-            text
-        }
-    }
 }
 
 pub struct SelectFilter {
@@ -144,6 +136,11 @@ impl SelectFilter {
             placeholder: crate::sdui::i18n::msg("sdui-all"),
             tier: FilterTier::Basic,
         }
+    }
+
+    /// 使用共享类型化筛选键构造下拉筛选器，确保前后端键名一致。
+    pub fn for_key(key: FilterKey) -> Self {
+        Self::make(key.name())
     }
 
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {

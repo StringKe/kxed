@@ -1,11 +1,10 @@
-//! 内存数据源的扩展扁平筛选与结构化高级条件求值。
+//! 内存数据源的扁平筛选与固定后缀求值（`_from` / `_to` / `_min` / `_max` / `_prefix` / `_contains` / `_ne` / `_null`）。
 
 use super::filter_parse::{
     as_f64, compare_num, parse_f64_or_text, parse_naive_dt, parse_timestamp,
     parse_timestamp_or_utc_midnight,
 };
 use super::order::{filter_matches, scalar_text, value_at};
-use crate::sdui::table::query::{FilterCondition, FilterMatch, FilterOp};
 use jiff::civil::Date;
 use jiff::tz::Offset;
 use serde_json::Value;
@@ -43,68 +42,6 @@ pub(super) fn flat_filter_matches(row: &Value, name: &str, expected: &Value) -> 
     filter_matches(None, expected)
 }
 
-pub(super) fn conditions_match(
-    row: &Value,
-    conditions: &[&FilterCondition],
-    filter_match: FilterMatch,
-) -> bool {
-    if conditions.is_empty() {
-        return true;
-    }
-    match filter_match {
-        FilterMatch::All => conditions.iter().all(|cond| condition_matches(row, cond)),
-        FilterMatch::Any => conditions.iter().any(|cond| condition_matches(row, cond)),
-    }
-}
-
-pub(super) fn condition_matches(row: &Value, cond: &FilterCondition) -> bool {
-    let actual = value_at(row, &cond.field);
-    match cond.op {
-        FilterOp::Eq => cond
-            .value
-            .as_ref()
-            .is_some_and(|expected| values_eq(actual, expected)),
-        FilterOp::Ne => cond
-            .value
-            .as_ref()
-            .is_some_and(|expected| ne_matches(actual, expected)),
-        FilterOp::In => cond
-            .value
-            .as_ref()
-            .is_some_and(|expected| in_matches(actual, expected, false)),
-        FilterOp::NotIn => cond
-            .value
-            .as_ref()
-            .is_some_and(|expected| in_matches(actual, expected, true)),
-        FilterOp::Gt | FilterOp::Gte | FilterOp::Lt | FilterOp::Lte => cond
-            .value
-            .as_ref()
-            .is_some_and(|expected| order_matches(actual, cond.op, expected)),
-        FilterOp::Between => {
-            if cond.value.is_none() && cond.value_to.is_none() {
-                return false;
-            }
-            cond.value
-                .as_ref()
-                .is_none_or(|from| order_matches(actual, FilterOp::Gte, from))
-                && cond
-                    .value_to
-                    .as_ref()
-                    .is_none_or(|to| order_matches(actual, FilterOp::Lte, to))
-        }
-        FilterOp::Prefix => cond
-            .value
-            .as_ref()
-            .is_some_and(|expected| prefix_matches(actual, expected)),
-        FilterOp::Contains => cond
-            .value
-            .as_ref()
-            .is_some_and(|expected| contains_matches(actual, expected)),
-        FilterOp::IsNull => actual.is_none_or(Value::is_null),
-        FilterOp::IsNotNull => actual.is_some_and(|val| !val.is_null()),
-    }
-}
-
 fn values_eq(actual: Option<&Value>, expected: &Value) -> bool {
     if expected.is_null() {
         return actual.is_none_or(Value::is_null);
@@ -123,22 +60,6 @@ fn ne_matches(actual: Option<&Value>, expected: &Value) -> bool {
         return actual.is_some_and(|val| !val.is_null());
     }
     actual.is_some_and(|val| !val.is_null() && !values_eq(Some(val), expected))
-}
-
-fn in_matches(actual: Option<&Value>, expected: &Value, negated: bool) -> bool {
-    let options = match expected {
-        Value::Array(items) => items.as_slice(),
-        single => std::slice::from_ref(single),
-    };
-    if options.is_empty() {
-        return negated;
-    }
-    let matched = options.iter().any(|item| values_eq(actual, item));
-    if negated {
-        actual.is_some_and(|val| !val.is_null()) && !matched
-    } else {
-        matched
-    }
 }
 
 fn numeric_bound_matches(actual: Option<&Value>, expected: &Value, is_min: bool) -> bool {
@@ -209,56 +130,6 @@ fn date_bound_matches(actual: Option<&Value>, expected: &Value, is_from: bool) -
         };
     }
     false
-}
-
-fn order_matches(actual: Option<&Value>, op: FilterOp, expected: &Value) -> bool {
-    let Some(actual_val) = actual.filter(|v| !v.is_null()) else {
-        return false;
-    };
-    if let (Some(left), Some(right)) = (as_f64(actual_val), parse_f64_or_text(expected)) {
-        let ord = left.total_cmp(&right);
-        return match_ordering(ord, op);
-    }
-    if let (Some(actual_str), Some(expected_str)) = (actual_val.as_str(), expected.as_str()) {
-        let expected_trimmed = expected_str.trim();
-        if let Ok(date) = expected_trimmed.parse::<Date>() {
-            if let Some(ts) = parse_timestamp(actual_str) {
-                if let (Ok(start), Ok(end)) = (
-                    Offset::UTC.to_timestamp(date.at(0, 0, 0, 0)),
-                    date.tomorrow()
-                        .ok()
-                        .map(|next| Offset::UTC.to_timestamp(next.at(0, 0, 0, 0)))
-                        .transpose(),
-                ) {
-                    return match (op, end) {
-                        (FilterOp::Gte, _) => ts >= start,
-                        (FilterOp::Lt, _) => ts < start,
-                        (FilterOp::Gt, Some(end)) => ts >= end,
-                        (FilterOp::Lte, Some(end)) => ts < end,
-                        _ => false,
-                    };
-                }
-            }
-        }
-        if let (Some(left), Some(right)) = (
-            parse_timestamp_or_utc_midnight(actual_str),
-            parse_timestamp_or_utc_midnight(expected_trimmed),
-        ) {
-            return match_ordering(left.cmp(&right), op);
-        }
-        return match_ordering(actual_str.cmp(expected_trimmed), op);
-    }
-    false
-}
-
-fn match_ordering(ord: Ordering, op: FilterOp) -> bool {
-    match op {
-        FilterOp::Gt => ord == Ordering::Greater,
-        FilterOp::Gte => ord != Ordering::Less,
-        FilterOp::Lt => ord == Ordering::Less,
-        FilterOp::Lte => ord != Ordering::Greater,
-        _ => false,
-    }
 }
 
 fn prefix_matches(actual: Option<&Value>, expected: &Value) -> bool {

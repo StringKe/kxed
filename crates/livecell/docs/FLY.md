@@ -749,7 +749,7 @@ flowchart LR
   - 带查询条件的列表会经 `ResourceRoutes::append_return_to` 把列表地址传给子页（详情进编辑另带 `from=view`），取消、删除或 `AfterCreate::Index` 经 `ResourceRoutes::return_to(query)` 安全跳回原列表（限本资源路径、`<= 2048` 字节）。
 - **列表声明白名单、全局默认筛选布局与树形表格**
   - `PanelDefaults::new().filters_layout(FiltersLayout::Query | Bar)` 可为整套后台面板设定默认列表筛选布局；资源自身用 `Table::filters_layout` 或带排布（`.bar()`、`.query()`、`.light()`、`.panel()`）的 `FilterBar` 显式指定时优先生效，没写排布的 `FilterBar` 跟随面板默认值（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
-  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（自定义筛选用 `CustomFilter`）、`FilterBuilder` 高级条件字段/操作符白名单、`OR` 开关与条件上限及分组列；未声明参数或越权操作符一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。
+  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（含 `AdvancedSearch` 中的所有子筛选与 `off_url` 标记，自定义筛选用 `CustomFilter`）及分组列，并绑定 `viewer_scope` 以隔离 `<表>_fref` 非 URL 筛选快照；未声明参数一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。导出路由若检测到 `TableState::has_missing_filter_ref()`（`fref` 过期或跨用户），直接以 `fly-export-filter-expired` 拒绝，绝不退化为全表导出。
   - `table_defaults()` 中未登记筛选器的条件作为不可篡改的服务端固定范围。
   - 每次表格查询变化均写回 URL 并重新 `mount` 整页（参考吞吐见 [BENCH 第 3.9 节](../../../benchmark/docs/BENCH.md#39-性能面)）。
   - 覆写 `ResourceContract::tree_parent()` 后切换为 `TableQuery::with_tree(parent)` 树形表格（根节点标 `Record::with_lazy_children` 并实现 `RecordSource::children`，或小数据用 `tree_records`。内置 `SeaOrmStore` 不含 `children`，需自定义服务）。
@@ -964,11 +964,45 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 
 调用 `SeaOrmStore::<Entity>::new(connection, columns, scope_resolver, projection)` 构造存储服务。
 
-- **列级读写、筛选操作符白名单与索引保护（`ColumnRule`）**
+- **列级读写、索引保护与多表漏斗查询（`ColumnRule` / `filter_helpers`）**
   - 显式声明每列是否允许 `writable`、`create_only`、`update_only` 以及搜索、筛选、排序、分组（键名遵循 `Column::json_key()`，主键禁止修改，未授权字段自动丢弃）。
-  - 筛选控制提供精确到操作语义与索引感知的预设方法：`filterable()`（默认允许 `Eq`/`In`/比较/`Between`/`IsNull`/`IsNotNull`，不含前导模糊 `Contains`）、`filterable_exact()`、`filterable_range()`、`filterable_prefix()`（仅前缀索引安全列）、`filterable_contains()`（显式开启 `%...%`）及自定义 `filter_ops(..)`；全局搜索同步区分 `searchable()`、`searchable_prefix()` 与 `searchable_exact()`。
-  - 在高频或大表列上标记 `.indexed()` 后，可在 `SeaOrmStore` 构造链上调用 `.with_strict_indexed_filters()?`：启动/构造期即校验所有可筛选（与全局可搜索）列均已标记 `.indexed()`、禁止 `filterable_contains()` 全表模糊且强制关闭跨列 `OR`（`with_allow_filter_or(false)`）；需要时还可配合 `with_max_filter_conditions(n)` 限制单次条件数。自定义 SQL 条件可直接复用 `escape_like`、`like_prefix_pattern` 与 `like_contains_pattern`。
-  - 需要将虚拟或计算态筛选键映射为任意 `sea_orm::Condition`（如跨列组合或 `JSON_CONTAINS`）时，调用 `with_custom_filter` / `with_custom_filter_for`，优先于单列规则执行且无需维护多套 `SeaOrmStore`。
+  - 筛选控制提供精确到操作语义与索引感知的预设方法：`filterable()`（默认允许精确、`IN`、区间与空值判断，不含前导模糊 `Contains`）、`filterable_exact()`、`filterable_range()`、`filterable_prefix()`（仅前缀索引安全列）、`filterable_contains()`（显式开启 `%...%`）；全局搜索同步区分 `searchable()`、`searchable_prefix()` 与 `searchable_exact()`。
+  - 在高频或大表列上标记 `.indexed()` 后，可在 `SeaOrmStore` 构造链上调用 `.with_strict_indexed_filters()?`：启动/构造期即校验所有可筛选（与全局可搜索）列均已标记 `.indexed()` 并禁止 `filterable_contains()` 全表模糊。
+  - 需要将虚拟、跨列或跨表业务筛选键映射为安全 SQL 时（所有键入口均接受 `impl FilterKeySet`，传入 `DateRangeKey` / `NumberRangeKey` 自动展开后缀）：
+    - 单键自定义用 `with_custom_filter` / `with_custom_filter_for`；
+    - 多键同步组合用 `with_query_filter(keys, |viewer, query| -> StoreResult<Option<Condition>>)`；同库跨表优先用 `exists_subquery` / `not_exists_subquery` / `in_subquery` 直接下推，减少大主键集回传；
+    - 可跨列表复用的业务域漏斗单元用 `FilterStage::keys(keys).with_key(...).with_sync(...).with_async(|ctx: FunnelCtx, viewer, query| async ...)`，经 `SeaOrmStore::with_filter_stage(stage)` 挂载；单次异步阶段也可用 `with_async_query_filter(keys, |db, viewer, query| async -> StoreResult<FunnelOutcome>)`。
+    - 链式候选集收窄与防爆仓：异步阶段返回 `FunnelOutcome::narrow(col, values, max_ids, chunk_size)`（或一次性 `from_in_values_bounded`）时，框架保序去重；空集立即短路返回空页（`total = 0`）并跳过后续阶段与主表查询；超 `max_ids` 拒绝并返回 `fly-filter-funnel-too-broad` 提示缩小范围；连续多阶段针对同一主表列调用 `narrow` 时，自动与前序候选集取交集（交集为空即短路），下一阶段通过 `FunnelCtx::narrowed_ids` / `narrowed_i64` / `narrowed_strings` 拿到收窄后的 ID，最后统一分片 `IN` 下推。外层 `DataScope` 始终以 `AND` 强制合并。
+  - `fly::seaorm` 与 `fly::seaorm::filter_helpers` 同步导出 `FilterStage`、`FunnelCtx`、`FunnelOutcome`、`NarrowIds`、`QueryFunnel<E>`（手写 `Select<E>` 可通过 `stage_sync`、`stage_async`、`stage_with_context`、`apply_stage`、`into_select` 复用同一漏斗逻辑），以及 `escape_like`、`like_prefix_pattern`、`like_contains_pattern`、`eq_if_some`、`prefix_if_some`、`contains_if_some`、`in_values_chunked`（默认 `DEFAULT_IN_CHUNK_SIZE = 500`）、`exists_subquery`、`not_exists_subquery`、`in_subquery`、`date_range_utc`、`date_range_unix_secs`、`number_range`、`require_at_most_one_group`。
+  - 跨列表复用示意：商品域导出一次 `bought_product_stage(owner_user_id_col)`（消费共享的 `PRODUCT_SKU: FilterKey` 与 `BOUGHT_AT: DateRangeKey`），UI 控件可自由摆放在用户列表的高级搜索表单或独立 `AdvancedSearchPanel` 中；后端把同一个函数分别挂到用户表与工单表，无需重复写跨表子查询或漏斗逻辑。
+
+<!-- 不编译：示意跨列表复用 FilterStage，实际表实体与字段由应用定义 -->
+```rust,ignore
+use kxed::plugins::livecell::fly::seaorm::{FilterStage, FunnelCtx, FunnelOutcome, SeaOrmStore};
+use kxed::plugins::livecell::sdui::{DateRangeKey, FilterKey};
+use sea_orm::ColumnTrait;
+
+pub const PRODUCT_SKU: FilterKey = FilterKey::new("product_sku");
+pub const BOUGHT_AT: DateRangeKey = DateRangeKey::new("bought_at");
+
+pub fn bought_product_stage<C: ColumnTrait + Copy + Send + Sync + 'static>(
+    owner_user_id_col: C,
+) -> FilterStage {
+    FilterStage::keys((PRODUCT_SKU, BOUGHT_AT)).with_async(move |ctx: FunnelCtx, _viewer, query| async move {
+        let Some(sku) = PRODUCT_SKU.str(&query) else {
+            return Ok(FunnelOutcome::Pass);
+        };
+        let bought_range = BOUGHT_AT.read(&query)?;
+        let prior_users = ctx.narrowed_i64();
+        let matched_user_ids = query_buyers(ctx.db(), sku, bought_range, prior_users.as_deref()).await?;
+        FunnelOutcome::narrow(owner_user_id_col, matched_user_ids, 5_000, 500)
+    })
+}
+
+// 用户列表与工单列表各一行复用：
+// user_store.with_filter_stage(bought_product_stage(users::Column::Id));
+// ticket_store.with_filter_stage(bought_product_stage(tickets::Column::UserId));
+```
   - 调 `.lock_version()` 可将 `i64` 版本列设为乐观锁列（配合 Resource `version_field()` 自动校验并递增版本，冲突返回 `ResourceError::version_conflict()`）。
 - **每次重算的数据隔离（`DataScope`）**
   - 异步闭包 `scope_resolver(Viewer)` 在每次读写与取数时动态返回 `DataScope::tenant(column, trusted_value)`（可叠加 `.bind(..)` 固定列与 `.restrict(..)` 条件，无隔离表显式写 `DataScope::global()`）。

@@ -4,7 +4,7 @@
 use super::{Record, RecordError, RecordPage, RecordSource, SharedRecordSource};
 use crate::live::UNAVAILABLE_MESSAGE;
 use crate::sdui::i18n::builtin;
-use crate::sdui::table::query::{FilterMatch, TablePagination, TableQuery};
+use crate::sdui::table::query::{TablePagination, TableQuery};
 use crate::sdui::{
     EventCtx, Language, LiveError, LiveErrorKind, LiveResult, MountCtx, OwnedProcedures,
 };
@@ -37,12 +37,6 @@ pub fn list_input(query: &TableQuery) -> Map<String, Value> {
     }
     if !query.filters().is_empty() {
         input.insert("filters".into(), json!(query.filters()));
-    }
-    if !query.conditions().is_empty() {
-        input.insert("filter_rules".into(), json!(query.conditions()));
-    }
-    if query.filter_match() == FilterMatch::Any {
-        input.insert("filter_match".into(), "any".into());
     }
     if let Some(parent) = query.tree_parent() {
         input.insert("parent".into(), parent.into());

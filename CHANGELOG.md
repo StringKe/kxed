@@ -471,6 +471,13 @@
 
 #### 列表、筛选和分页
 
+- **业务高级搜索表单、类型化筛选键、非 URL 短句柄与可复用多表漏斗查询（`kxed-livecell`：`sdui::table`、`fly`、`fly-seaorm`）**。
+  - 新增 `AdvancedSearch`（支持 `.section(..)`、`FilterSection`、`.tabs(..)`、`SearchTabs`/`SearchTab` 及 `.modal()`/`.drawer()`/`.inline()` 三种载体）与独立摆放组件 `AdvancedSearchPanel`，通过 `FilterBar::advanced_search(..)`、`Table::advanced_search(..)` 或独立布局挂载固定业务搜索表单；多数常规列表仍使用顶部简单筛选（`FilterBar::basic`/`advanced`），仅需多维组合查询的业务列表使用 `AdvancedSearch`。
+  - 新增 `DateFilter`（单日选择）、`BatchTextFilter`（多行逗号/换行批量输入，默认 `off_url`）与 `CompositeFilter::radio()`（单选切换维度）。
+  - 新增前后端共享的 `const` 类型化筛选键 `FilterKey`、`DateRangeKey`（自动展开 `_from`/`_to`）、`NumberRangeKey`（自动展开 `_min`/`_max`）、`BatchKey` 与 `FilterKeySet` trait，七类内置筛选器同步提供 `for_key(...)` 构造入口，并补齐 `TableQuery` 直接读取辅助（`filter_str`、`filter_text`、`filter_bool`、`filter_i64`、`filter_u64`、`filter_f64`、`filter_strings`、`filter_batch`、`filter_date`、`filter_date_range(_in_tz)`、`filter_number_range_{i64,f64}`）。
+  - 非 URL 筛选条件（`BatchTextFilter` 或单值超过 2048 字节）在 URL、翻页、排序与导出链路中自动切换为按 `viewer_scope`（`tenant + subject`）隔离、30 分钟 TTL 的短句柄 `<表>_fref`；导出遇到过期或跨用户句柄执行 fail-closed 拒绝（`fly-export-filter-expired`）。
+  - 新增可跨列表复用的业务域漏斗单元 `FilterStage` 与链式收窄上下文 `FunnelCtx` / `NarrowIds`，支持 `SeaOrmStore::with_filter_stage`、`with_query_filter`、`with_async_query_filter`（均接受 `impl FilterKeySet` 自动展开区间后缀）；`FunnelOutcome::narrow` / `from_in_values_bounded` 提供保序去重、连续同列自动交集、空集短路与 `max_ids` 防爆仓（超限返三语错误键 `fly-filter-funnel-too-broad`），并公开 `fly::seaorm::filter_helpers`（`QueryFunnel`、`exists_subquery`、`not_exists_subquery`、`in_subquery`、`in_values_chunked`、`date_range_utc`、`date_range_unix_secs`、`number_range`、`eq_if_some`、`prefix_if_some`、`contains_if_some`、`require_at_most_one_group`），外层 `DataScope` 始终以 `AND` 合并。
+
 - **列级 `record_title()`（`kxed-livecell`：`sdui::Table` 各列）**。标了它的列承接整行点击（`record_url` / `record_action`）并做窄屏卡片标题；没有列标它时仍取第一个未被 `hidden_on_narrow` 收起的列。首列是徽标、状态这类辅助列、主标识在后面时使用。
 
 - **`Table::without_column_settings()`；内嵌关联子表显示说明文字（`kxed-livecell`：`sdui::table`、`fly`）**。
@@ -710,6 +717,10 @@
   - 高级筛选的「添加条件」与「清空条件」之间留 `--kxed-space-2` 间距。
 
 #### 表格、弹窗和表单默认行为
+
+- **删除后台列表通用条件构造器（`FilterBuilder`），改为应用按业务声明 `AdvancedSearch`（`kxed-livecell`、`kxed-core`）**。
+  - 删除 `FilterBuilder`、`FilterField`、`FilterFieldKind`、`FilterCondition`、`MAX_FILTER_RULES`、`FilterBar::{builder, advanced_modal}`、`Table::{filter_builder, advanced_filter_modal}`、`QueryFilter::{builder, advanced_modal}`、`BarFilter::builder`、`TableQuery::{conditions, filter_match, ...}`、`TableCapabilities` 旧构造器白名单方法、`SeaOrmStore::{with_allow_filter_or, with_max_filter_conditions}`、`ColumnRule::filter_ops`、`ColumnFilterOps` 及 `kxed_core::FilterOp::i18n_key`；从 `livecell::sdui` 移出 `FilterOp`/`FilterMatch` 重导出（`kxed_core::{FilterOp, FilterMatch}` 仍保留给 `procedure::ListInput`）。
+  - 旧书签中的 `<表>_fc` 与 `<表>_fm` URL 参数将被静默忽略并在下一次翻页、排序或查询时自动从地址栏清除；不保留兼容开关或别名。详情见 [ADVANCED-FILTER-REWORK.md](docs/design/ADVANCED-FILTER-REWORK.md) 与 [SDUI-TABLES.md](crates/livecell/docs/SDUI-TABLES.md)。
 
 - **简单分页显示「第 a-b 条」（`kxed-livecell`：`sdui::table`）**。`PaginationMode::Simple` 的分页条在上一页、当前页、下一页左侧写本页范围，与游标分页同一文案键 `sdui-pagination-range`，仍不数总数。
 

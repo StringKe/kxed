@@ -1,9 +1,10 @@
-//! 发货单列表的 Query 筛选区：状态、发货日期与运费区间在卡片里，高级筛选弹窗承载按字段与操作符组合的条件。
+//! 发货单列表的 Query 筛选区与业务高级搜索表单：
+//! 简单列表只需 `basic`/`advanced`；发货单列表在此演示按业务分组的固定 `AdvancedSearch` 弹窗表单。
 
 use super::seed::{CARRIERS, STATUSES};
 use kxed::plugins::livecell::sdui::{
-    DateRangeFilter, FilterBar, FilterBuilder, FilterField, FilterOption, NumberRangeFilter,
-    SelectFilter,
+    AdvancedSearch, DateRangeFilter, FilterBar, FilterOption, NumberRangeFilter, SelectFilter,
+    TextFilter,
 };
 
 fn statuses() -> impl Iterator<Item = FilterOption> {
@@ -13,26 +14,34 @@ fn statuses() -> impl Iterator<Item = FilterOption> {
 }
 
 pub(super) fn bar() -> FilterBar {
-    let builder = FilterBuilder::new()
-        .field(FilterField::text("reference").label("Reference"))
-        .field(
-            FilterField::text("customer")
-                .label("Customer")
-                .allow_contains(),
-        )
-        .field(
-            FilterField::select("carrier")
-                .label("Carrier")
-                .options(CARRIERS.iter().map(|name| FilterOption::new(*name, *name))),
-        )
-        .field(
-            FilterField::select("status")
-                .label("Status")
-                .options(statuses()),
-        )
-        .field(FilterField::number("weight_kg").label("Weight (kg)"))
-        .field(FilterField::date("shipped_on").label("Shipped on"))
-        .allow_or();
+    let advanced = AdvancedSearch::new()
+        .section("Shipment", |s| {
+            s.columns(2)
+                .filter(TextFilter::make("reference").label("Reference").prefix())
+                .filter(TextFilter::make("customer").label("Customer").contains())
+                .filter(
+                    SelectFilter::make("status")
+                        .label("Status")
+                        .options(statuses())
+                        .multiple(),
+                )
+        })
+        .section("Logistics", |s| {
+            s.columns(2)
+                .filter(
+                    SelectFilter::make("carrier")
+                        .label("Carrier")
+                        .options(CARRIERS.iter().map(|name| FilterOption::new(*name, *name))),
+                )
+                .filter(
+                    NumberRangeFilter::make("weight_kg")
+                        .label("Weight")
+                        .integer()
+                        .unit("kg"),
+                )
+                .filter(DateRangeFilter::make("shipped_on").label("Shipped on"))
+        });
+
     FilterBar::new()
         .query()
         .basic(
@@ -48,5 +57,5 @@ pub(super) fn bar() -> FilterBar {
                 .integer()
                 .unit("kg"),
         )
-        .advanced_modal(builder)
+        .advanced_search(advanced)
 }

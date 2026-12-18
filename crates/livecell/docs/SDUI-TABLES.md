@@ -239,7 +239,7 @@ impl RecordSource for Users {
 | `<表>_cursor` | 仅游标模式使用。当前游标与默认值相同时省略，通常首页没有这个参数。若默认游标非空，回到首页时用 `<表>_cursor=` 显式清空它 |
 | `<表>_per_page` | 每页条数，限制在 `1..=MAX_PER_PAGE` |
 | `<表>_f_<名>` | 单维筛选值，空串表示清除 |
-| `<表>_fc` / `<表>_fm` | 高级筛选条件的 JSON 数组和组合方式。服务端核对字段、操作符及条数上限。允许 OR 时才接受组合方式 `all` 或 `any` |
+| `<表>_fref` | 非 URL 筛选条件（如 `BatchTextFilter` 或单值超过 2048 字节的筛选项）的服务端快照短句柄（32 位十六进制，按 `viewer_scope` 隔离、30 分钟 TTL）。旧书签中的废弃 `<表>_fc` 与 `<表>_fm` 会被静默忽略，并在下一次翻页、排序或查询时自动清除 |
 | `<表>_tab` | 选中的筛选标签。读取旧链接时也接受 `tab`，有前缀的键优先 |
 | `<表>_s_<列>` | 单列搜索词 |
 | `<表>_group` / `<表>_group_dir` | 分组列名与方向（`asc` 或 `desc`） |
@@ -267,15 +267,26 @@ impl RecordSource for Users {
 筛选条件较多或每次查询成本较高时用 `FiltersLayout::Query`，先编辑草稿，点「查询」才提交。只有几个快捷条件时可用 `Light`。普通表格默认 `Panel`。传入没指定布局的 `FilterBar` 时独立表格取 `Bar`，Fly 可用 `PanelDefaults::filters_layout` 统一设置。显式调用 `.query()`、`.bar()`、`.light()`、`.panel()` 或 `Table::filters_layout` 的选择优先。
 
 - **预设筛选器**
-  - `SelectFilter` 默认单选，`multiple()` 启用多选，`searchable()` 在下拉内显示搜索框。可搜索单选有值时可清除并回到「全部」。用 `without_empty()` 或 `without_empty_if(...)` 隐藏空选项及清除键。Fly 异步选项和同字段名的 `FilterField::select` 共享 `$async_filter_options` 缓存。三态条件可用 `TernaryFilter`（是、否、全部）。
+  - `SelectFilter` 默认单选，`multiple()` 启用多选，`searchable()` 在下拉内显示搜索框。可搜索单选有值时可清除并回到「全部」。用 `without_empty()` 或 `without_empty_if(...)` 隐藏空选项及清除键。同字段名的 `SelectFilter`（含放在 `AdvancedSearch` 中的控件）共享 `$async_filter_options` 缓存。三态条件可用 `TernaryFilter`（是、否、全部）。
   - `TextFilter` 默认用 `exact()` 精确匹配。用 `prefix()` 匹配前缀可走前缀索引，`contains()` 匹配包含的文字。以成员表的姓名为例，三种模式分别写 URL 参数 `members_f_name`、`members_f_name_prefix`、`members_f_name_contains`。面板内按回车或触发 change 提交。`rule(Rule)`、`rules([..])` 在浏览器中提示错误。筛选值照常回传，服务端要自行校验。
-  - `DateRangeFilter` 用单个按钮式输入框显示 `开始 至 结束`，点击打开与 `RangePicker` 相同的[月历弹层](SDUI-FIELDS.md#日期字段)。URL 参数为 `<表>_f_<键>_from` 和 `<表>_f_<键>_to`，占位键为 `sdui-date-from-placeholder` 和 `sdui-date-to-placeholder`。左侧栏提供今日、昨日、近 7 天、近 30 天、本月和上月等快捷预设。
+  - `DateFilter` 为单日选择器（如会员生日、账期日），URL 参数为 `<表>_f_<键>`（`YYYY-MM-DD`）。`DateRangeFilter` 用单个按钮式输入框显示 `开始 至 结束`，点击打开与 `RangePicker` 相同的[月历弹层](SDUI-FIELDS.md#日期字段)。URL 参数为 `<表>_f_<键>_from` 和 `<表>_f_<键>_to`，占位键为 `sdui-date-from-placeholder` 和 `sdui-date-to-placeholder`。左侧栏提供今日、昨日、近 7 天、近 30 天、本月和上月等快捷预设。
   - `NumberRangeFilter`：单行双端数值输入（`<键>_min`/`_max`），支持 `integer()`、`step()`、`unit(...)`（或 `suffix(...)`）与 `prefix()`。
-  - `CompositeFilter`：单格左侧切换筛选维度（如「订单号 / 客户姓名」），右侧动态渲染对应子控件并隐藏外层静态标签，切换维度时服务端自动清理兄弟维度草稿。
+  - `BatchTextFilter`：多行文本框，用于逗号或换行分隔的批量账号、ID、手机号查询，支持 `.max_items(10_000)`、`.rows(n)` 与 `.placeholder(...)`。默认不将原始大文本写入 URL，改由服务端 `<表>_fref` 短句柄在翻页、排序、回退与导出间携带同一批条件（见下文「批量条件与 `<表>_fref` 句柄」）。
+  - `CompositeFilter`：单格切换多个互斥维度（如「订单号 / 客户姓名」或「账号 / 会员 ID / 手机号」）。默认下拉切换，调 `.radio()` 可改为上方单选行 + 下方全宽控件（常与 `BatchTextFilter` 组合）；切换维度时服务端自动清理兄弟维度草稿。
   - **基础/高级分层与首格搜索**：所有预设筛选器均可调用 `.advanced()` 或 `.tier(FilterTier::Advanced)` 归入折叠行（默认 `FilterTier::Basic` 留在首行）。`FilterBar` 可用 `.basic(..)`、`.advanced(..)` 与 `.with_visible_count(n)` 控制展开/收起；`Query` 下启用 `Table::searchable()` 时搜索框自动并入查询卡片第 0 格（可用 `Table::search_label(...)` 定制标签），工具条下方展示可单项清除的 Active Chips，输入框按回车即提交。
-- **次级高级条件弹窗（`FilterBuilder`）**
-  - 当业务需要动态「字段 + 操作符 + 值」及 `全部(AND)`/`任一(OR)` 组合时，通过 `FilterBuilder::new().field(FilterField::text/number/select/date/boolean(..))` 挂载到 `FilterBar::builder(..)` / `Table::filter_builder(..)`（`advanced_modal(..)` 与 `advanced_filter_modal(..)` 是同义写法）。`FiltersLayout::Query` 下只要挂了构建器，操作列就渲染「高级筛选」入口，不再渲染普通页面的顶部「普通 / 高级」切换条。
-  - `FilterField::text(..)` 默认开放 `Eq`/`Ne`/`Prefix`（`Contains` 需显式 `.allow_contains()`，`FilterBuilder` 默认禁用 `OR`，需显式 `.allow_or()`），防止大表前导通配与跨列 `OR` 穿透索引；`FilterField::select(..)` 支持 `.options_async(...)` 与 `SelectFilter` 共用缓存。
+- **业务高级搜索表单（`AdvancedSearch` 与 `AdvancedSearchPanel`）**
+  - **选型原则**：多数常规列表只需顶部简单筛选（`FilterBar::basic` / `FilterBar::advanced` 与 `Table::searchable()`），不必为每个列表套一张高级搜索表单；只有会员、转化、存款、订单等确实需要多维组合、按业务域分组、分页签或批量查询的列表才声明 `AdvancedSearch`，控件按业务语义与排查习惯摆放，而不是照搬数据表列。
+  - **声明方式与三种载体**：用 `AdvancedSearch::new().section(标题, |s| ...).tabs(名, |t| ...)` 组织固定业务控件，挂到 `FilterBar::advanced_search(..)` 或 `Table::advanced_search(..)`。默认在操作区渲染「高级搜索」按钮并打开居中宽弹窗（`.modal()`），也可切为右侧抽屉（`.drawer()`）或表格上方内联卡片（`.inline()`）。表单内 `SearchTabs` 为纯客户端零往返页签，切换页签不丢未提交草稿。
+  - **独立摆放（UI 解耦）**：若页面想把高级搜索表单放在表格弹窗之外（例如独立折叠区或侧栏），用 `AdvancedSearchPanel::make(&state, search)` 直接渲染并与 `Table`/`List` 共享同一个 `TableState`（或 `FilterState`），表单的草稿、URL 同步与 Active Chips 自动联动。
+  - **类型化筛选键（防前后端键名漂移）**：可用 `const` 定义前后端共享的零开销 `Copy` 键，替代手写字符串键。
+    - `FilterKey::new("status")`：单值、多选与单日筛选键，提供 `name()`、`keys()` 与读取方法 `str`、`text`、`bool`、`i64`、`u64`、`f64`、`strings`、`date`。
+    - `DateRangeKey::new("created_at")`：日期区间键，`from_key()` / `to_key()` / `keys()` 自动展开 `<base>_from` 与 `<base>_to`，提供 `read(query)` 与 `read_in_tz(query, iana_tz)`。
+    - `NumberRangeKey::new("amount")`：数值闭区间键，`min_key()` / `max_key()` / `keys()` 自动展开 `<base>_min` 与 `<base>_max`，提供 `read_i64(query)` 与 `read_f64(query)`。
+    - `BatchKey::new("user_ids", 10_000)`：批量输入键，携带 `max_items()` 上限，提供 `read(query)` 拆分去重。
+    - `FilterKeySet` trait（`expand_keys(&self) -> Vec<String>`）已为 `str`、`String`、四类类型化键、切片、定长数组、`Vec` 及 2~4 元组实现并自动保序去重；传给后端 `FilterStage` 或 `SeaOrmStore::with_query_filter` 时自动展开区间后缀，与 UI 控件生成的 `TableCapabilities` 一致。
+    - 各内置筛选器保留 `make(...)` 并新增 `for_key(...)`：`SelectFilter::for_key`、`TextFilter::for_key`、`TernaryFilter::for_key`、`DateFilter::for_key`、`DateRangeFilter::for_key`、`NumberRangeFilter::for_key` 与 `BatchTextFilter::for_key`（自动继承 `max_items`）。见[键定义实现](../src/sdui/table/query/keys.rs)。
+  - **直接按键名读取**：不建常量键时，`TableQuery` 也提供 `filter_str`、`filter_text`、`filter_bool`、`filter_i64`、`filter_u64`、`filter_f64`、`filter_strings`、`filter_batch(key, max_items)`、`filter_date`、`filter_date_range`（及 `filter_date_range_in_tz`）与 `filter_number_range_i64` / `filter_number_range_f64`，统一完成空白裁剪、边界校验和按 `ViewerTimezone` 换算 UTC 半开区间（见[值解析实现](../src/sdui/table/query/values.rs)）。
+  - **批量条件与 `<表>_fref` 句柄**：`BatchTextFilter`（或单值超过 2048 字节的普通筛选）不拼明文进 URL，框架在编码链接时自动把非 URL 条件写入服务端进程内快照仓（按 `viewer_scope` = `tenant + subject` 隔离、30 分钟 TTL、`blake3` 去重），地址栏、翻页、排序与导出链接只附带 `<表>_fref=<32位十六进制>`。Fly 导出遇到已过期或他人的 `fref` 会按 `fly-export-filter-expired` 拒绝（fail-closed），不会退化为全表导出；多副本部署需启用会话粘滞。旧书签中的废弃 `<表>_fc` / `<表>_fm` 会被静默忽略，并在下一次翻页或查询时自动从地址栏清除。
 - **自定义筛选器与兼容声明**
   - 既有 `Table::filter(..)`、`Table::filters(..)` 与 `Table::filters_layout(..)` 写法保持完全兼容；`Table::advanced_filter(..)` 可直接向旧式声明追加折叠层筛选器。
   - `CustomFilter::make` 接收用 `TableState::filter_path` 命名的即时生效 Schema；`CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。`Panel` 没有提交按钮，`PreparedFilter::is_drafting()` 为假时字段须自行即时回传（如 `live_with(LiveBinding::new().on_change())`），否则改动进不了查询；`TextFilter`、`NumberRangeFilter`、`DateRangeFilter` 与 `CompositeFilter` 已内置处理。
@@ -283,11 +294,11 @@ impl RecordSource for Users {
 | `FiltersLayout` | 展示位置与窄屏响应 | 生效方式 |
 | --- | --- | --- |
 | `Panel`（默认） | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
-| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载次级「高级筛选」弹窗与 Active Chips；992px 以下 2 列，640px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
-| `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载「高级筛选」抽屉（承载高级维度或 `FilterBuilder`），下方同步渲染 Active Chips；40rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉内按「应用」生效 |
+| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载业务 `AdvancedSearch`（弹窗/抽屉/内联）与 Active Chips；992px 以下 2 列，640px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
+| `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载高级维度抽屉或 `AdvancedSearch`，下方同步渲染 Active Chips；40rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉或弹窗内按「搜索 / 应用」生效 |
 | `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层。`.advanced()` 的筛选收进行末「展开」键，已生效的照常露出；`SelectFilter::without_empty()` 不选时标签上用弱化色显示占位（`TableFilter::idle_summary`），交代默认范围 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
 
-在 `Light` 布局区分两个入口。`FilterBar::advanced(filter)` 把不常用条件收进「展开」。`Table::advanced_filter_modal(builder)` 或 `FilterBar::advanced_modal(builder)` 增加「高级筛选」入口，打开规则构造弹窗。可用[筛选布局测试](../src/sdui/table/tests/filter_layout.rs)检查已生效条件和默认范围，用[高级筛选测试](../src/sdui/table/tests/filter_bar.rs)检查弹窗。
+在 `Light` 布局区分两个入口。`FilterBar::advanced(filter)` 把不常用条件收进「展开」。`Table::advanced_search(search)` 或 `FilterBar::advanced_search(search)` 增加「高级搜索」入口，打开业务高级搜索表单。可用[筛选布局测试](../src/sdui/table/tests/filter_layout.rs)检查已生效条件和默认范围，用[高级搜索测试](../src/sdui/table/tests/filter_bar.rs)检查表单与 `<表>_fref` 句柄。
 
 脱离表格单独筛选 `List` 等组件时，使用同名的 `FilterState` 搭配 `BarFilter`、`QueryFilter` 或 `LightFilter` 共享 URL 查询键（文案可通过 `filter_texts(FilterTexts)` 替换）。
 
@@ -346,7 +357,7 @@ Table::make(state)
 上例未选择站点时不提供渠道。先选择「站点一」，再切到「站点二」。当表格产生 `TableEvent::Reload` 时，Fly 只重载依赖查询的选项。`Query` 布局中先点「查询」提交草稿。重载后应只看到「站点二专属渠道」。[级联筛选测试](../src/fly/resource/pages/list/tests_async_options.rs)也覆盖了通过 URL 预选站点再切换的情况。
 
 - 加载器接收 `&Viewer` 与 `&TableQuery`。异步查库前先取出所需的自有值，按用户权限限制候选项。选项刷新不会替应用验证已经提交的站点和渠道组合，列表查询仍须检查二者的归属。
-- 高级筛选的 `FilterField::select` 也提供 `options_async_with_query`。同一轮加载按字段键去重，基础与高级筛选使用相同键时应共用相同的选项规则。重载失败时页面会提示错误并保留已有缓存，下一次查询重载时再试。见[列表事件](../src/fly/resource/pages/list/mod.rs)和[选项加载器](../src/sdui/table/component/mod.rs)。
+- `AdvancedSearch` 里的 `SelectFilter` 同样自动接入 `options_async` / `options_async_with_query`。同一轮加载按字段键去重，基础与高级搜索使用相同键时应共用相同的选项规则。重载失败时页面会提示错误并保留已有缓存，下一次查询重载时再试。见[列表事件](../src/fly/resource/pages/list/mod.rs)和[选项加载器](../src/sdui/table/component/mod.rs)。
 - 数据源已自行处理某个筛选键时，用 `query.without_filter("site")` 取得移除该键的查询副本。要同时取出原值，用可变查询的 `take_filter("site")`。二者都保留当前页码和游标，见[查询实现](../src/sdui/table/query/mod.rs)。
 
 ### 工具栏和列
@@ -472,7 +483,6 @@ Table::make(state)
 | `search`、`column_searches` | `search`、`col_search` |
 | `sorts`（`sort`） | `sort`（全部 `SortKey` 列表，支持多列排序） |
 | `group`、`filters`、`tree_parent` | `group`、`filters`、`parent` |
-| `conditions`、`filter_match` | 有规则时传 `filter_rules`，仅 `FilterMatch::Any` 额外传 `filter_match = "any"` |
 | `pagination`、`per_page` | 页码和简单分页传 `page`。游标分页在有游标时传 `after`。始终传 `per_page` |
 | `visible_columns`、`column_order`、`density`、`capabilities` | 不进 input：只影响展示，可排序、可筛选的列由服务端的 `ListSpec` 判定 |
 

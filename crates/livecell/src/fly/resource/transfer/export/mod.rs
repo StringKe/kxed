@@ -66,7 +66,14 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     let mut state = state.declare(capabilities);
     // 标签要先登记，`tab` 才能从地址解码；取不到标签时报错，不静默导出全部范围。
     state.declare_tabs(&resource.filter_tabs(&request.viewer).await?);
+    state.set_viewer_scope(crate::sdui::table::url::viewer_scope(&request.viewer));
     state.read_location(&routes.index(), request.query.as_deref());
+    if state.has_missing_filter_ref() {
+        return Err(ResourceError::builtin(
+            ResourceErrorKind::Invalid,
+            "fly-export-filter-expired",
+        ));
+    }
     // 列与列表页同一个判定：按这个 viewer 求值每列的 `visible`，URL 的列选择只能在可见列里挑。
     let table = resource.table_for(&state);
     let columns = Arc::new(table.visible_column_names(&request.viewer));

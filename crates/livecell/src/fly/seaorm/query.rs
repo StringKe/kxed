@@ -1,4 +1,6 @@
-use super::{paginate::count_rows, record_key, ColumnRule, EntityKey, SeaOrmStore, StoreResult};
+use super::{
+    paginate::count_rows, record_key, ColumnRule, EntityKey, QueryFunnel, SeaOrmStore, StoreResult,
+};
 use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::{Denied, Invalid};
 use crate::sdui::{cell_text, Record, RecordGroup, RecordPage, SortDirection, TableQuery, Viewer};
@@ -29,13 +31,16 @@ where
         condition: Condition,
         query: &TableQuery,
     ) -> StoreResult<RecordPage> {
+        let Some(base_select) = self.filter_select_for_async(viewer, query).await? else {
+            return Ok(empty_page_for(query));
+        };
         let (models, total, has_more, cursors) = if query.uses_cursor() {
             // 游标路径由 CursorPlan::apply 统一生成 ORDER BY，避免先拼一遍再 clear_order_by。
-            let select = self.filter_select_for(viewer, query)?.filter(condition);
+            let select = base_select.filter(condition);
             let page = self.cursor_rows(db, select, query).await?;
             (page.models, None, None, Some((page.previous, page.next)))
         } else if query.is_simple_pagination() {
-            let select = self.query_for(viewer, query)?.filter(condition);
+            let select = self.apply_orders(base_select, query)?.filter(condition);
             let limit = u64::from(query.per_page());
             let mut models = select
                 .offset(query.offset())
@@ -46,7 +51,7 @@ where
             models.truncate(limit as usize);
             (models, None, Some(more), None)
         } else {
-            let select = self.query_for(viewer, query)?.filter(condition);
+            let select = self.apply_orders(base_select, query)?.filter(condition);
             let total = count_rows(db, QueryTrait::as_query(&select).clone()).await?;
             // 页码来自 URL 且没有上限：越过总数的页必然为空，不再让数据库扫过一个巨大的 OFFSET。
             let models = if query.offset() >= total {
@@ -99,6 +104,24 @@ where
         Ok(Record::new(key, value))
     }
 
+    pub(super) async fn filter_select_for_async(
+        &self,
+        viewer: &Viewer,
+        query: &TableQuery,
+    ) -> StoreResult<Option<Select<E>>> {
+        let select = self.filter_select_for(viewer, query)?;
+        let mut funnel = QueryFunnel::new(select);
+        for stage in &self.filter_stages {
+            funnel = funnel
+                .apply_stage_async_only(&self.db, stage, viewer, query)
+                .await?;
+            if funnel.is_empty() {
+                return Ok(None);
+            }
+        }
+        Ok(funnel.into_select())
+    }
+
     pub(super) fn filter_select_for(
         &self,
         viewer: &Viewer,
@@ -114,13 +137,29 @@ where
         for (name, value) in query.column_searches() {
             select = select.filter(self.column_search(name, value)?);
         }
+        let mut handled = std::collections::BTreeSet::new();
+        for stage in &self.filter_stages {
+            if stage.is_triggered(query) {
+                for cond in stage.run_sync(viewer, query)? {
+                    select = select.filter(cond);
+                }
+            }
+            handled.extend(stage.handled_keys().iter().map(String::as_str));
+        }
         for (name, value) in query.filters() {
+            if handled.contains(name.as_str()) {
+                continue;
+            }
             if let Some(cond) = self.column_filter_for(viewer, name, value)? {
                 select = select.filter(cond);
             }
         }
-        if let Some(cond) = self.conditions_filter(query)? {
-            select = select.filter(cond);
+        Ok(select)
+    }
+
+    fn apply_orders(&self, mut select: Select<E>, query: &TableQuery) -> StoreResult<Select<E>> {
+        for (column, direction) in self.order_columns(query)? {
+            select = select.order_by(column, order(direction));
         }
         Ok(select)
     }
@@ -176,12 +215,10 @@ where
         self.query_for(&Viewer::anonymous(), query)
     }
 
+    #[cfg(any(test, feature = "fuzz"))]
     pub(super) fn query_for(&self, viewer: &Viewer, query: &TableQuery) -> StoreResult<Select<E>> {
-        let mut select = self.filter_select_for(viewer, query)?;
-        for (column, direction) in self.order_columns(query)? {
-            select = select.order_by(column, order(direction));
-        }
-        Ok(select)
+        let select = self.filter_select_for(viewer, query)?;
+        self.apply_orders(select, query)
     }
 
     pub(super) fn column(
@@ -256,6 +293,17 @@ pub(super) fn order(direction: SortDirection) -> Order {
     match direction {
         SortDirection::Ascending => Order::Asc,
         SortDirection::Descending => Order::Desc,
+    }
+}
+
+fn empty_page_for(query: &TableQuery) -> RecordPage {
+    let page = RecordPage::new(Vec::new());
+    if query.uses_cursor() {
+        page.with_cursors(None, None)
+    } else if query.is_simple_pagination() {
+        page.with_more(false)
+    } else {
+        page.with_total(0)
     }
 }
 

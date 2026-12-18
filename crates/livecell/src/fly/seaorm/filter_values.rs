@@ -1,11 +1,12 @@
-//! `SeaOrmStore` 筛选下推的值转换、日期区间与 LIKE/IN 辅助函数。
+//! `SeaOrmStore` 筛选下推的值转换、日期区间与 LIKE 辅助函数。
 
+use super::columns::FlatFilterOp;
 use super::{ColumnRule, EntityKey, SeaOrmStore, StoreResult};
 use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::{Denied, Invalid};
-use crate::sdui::{cell_text, FilterCondition, FilterOp};
+use crate::sdui::cell_text;
 use sea_orm::{
-    sea_query::{Expr, LikeExpr, SimpleExpr},
+    sea_query::{LikeExpr, SimpleExpr},
     ColumnTrait, Condition, EntityTrait, IntoActiveModel, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
@@ -62,16 +63,16 @@ where
     pub(super) fn range_expr(
         &self,
         column: E::Column,
-        op: FilterOp,
+        op: FlatFilterOp,
         value: &Value,
     ) -> StoreResult<SimpleExpr> {
         if !value.is_null() && !value.is_array() && !value.is_object() {
             if let Ok(typed) = self.typed_filter_value(column, value) {
                 return Ok(match op {
-                    FilterOp::Gt => column.gt(typed),
-                    FilterOp::Gte => column.gte(typed),
-                    FilterOp::Lt => column.lt(typed),
-                    FilterOp::Lte => column.lte(typed),
+                    FlatFilterOp::Gt => column.gt(typed),
+                    FlatFilterOp::Gte => column.gte(typed),
+                    FlatFilterOp::Lt => column.lt(typed),
+                    FlatFilterOp::Lte => column.lte(typed),
                     _ => unreachable!(),
                 });
             }
@@ -81,10 +82,10 @@ where
                 crate::fly::panel::ViewerTimezone::current().day_utc_range(text.trim())
             {
                 let (bound_iso, bound_secs, use_lt) = match op {
-                    FilterOp::Gte => (range.start_iso(), range.start_unix_secs(), false),
-                    FilterOp::Lt => (range.start_iso(), range.start_unix_secs(), true),
-                    FilterOp::Gt => (range.end_iso(), range.end_unix_secs(), false),
-                    FilterOp::Lte => (range.end_iso(), range.end_unix_secs(), true),
+                    FlatFilterOp::Gte => (range.start_iso(), range.start_unix_secs(), false),
+                    FlatFilterOp::Lt => (range.start_iso(), range.start_unix_secs(), true),
+                    FlatFilterOp::Gt => (range.end_iso(), range.end_unix_secs(), false),
+                    FlatFilterOp::Lte => (range.end_iso(), range.end_unix_secs(), true),
                     _ => unreachable!(),
                 };
                 if let Ok(typed) = self
@@ -100,54 +101,6 @@ where
             }
         }
         Err(invalid_filter_value().into())
-    }
-
-    pub(super) fn in_condition(
-        &self,
-        rule: &ColumnRule<E::Column>,
-        cond: &FilterCondition,
-    ) -> StoreResult<Condition> {
-        let items = match cond.value.as_ref() {
-            Some(Value::Array(items)) => items.as_slice(),
-            Some(single) => std::slice::from_ref(single),
-            None => return Err(invalid_filter_value().into()),
-        };
-        if items.len() > MAX_IN_VALUES {
-            return Err(invalid_filter_value().into());
-        }
-        let negated = cond.op == FilterOp::NotIn;
-        if items.is_empty() {
-            return Ok(Condition::all().add(Expr::val(negated)));
-        }
-        let mut non_nulls = Vec::with_capacity(items.len());
-        let mut has_null = false;
-        for item in items {
-            if item.is_null() {
-                has_null = true;
-            } else {
-                non_nulls.push(self.typed_filter_value(rule.column, item)?);
-            }
-        }
-        let mut group = if negated {
-            Condition::all()
-        } else {
-            Condition::any()
-        };
-        if has_null {
-            group = group.add(if negated {
-                rule.column.is_not_null()
-            } else {
-                rule.column.is_null()
-            });
-        }
-        if !non_nulls.is_empty() {
-            group = group.add(if negated {
-                rule.column.is_not_in(non_nulls)
-            } else {
-                rule.column.is_in(non_nulls)
-            });
-        }
-        Ok(group)
     }
 
     /// 先按原值反序列化（保留字符串列原始文本与可空列 `null`），失败时将 HTTP 查询串中的布尔/数字字符串回退为对应 JSON 标量。

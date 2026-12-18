@@ -3,6 +3,7 @@
 use super::layout::filter_advanced_style;
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::sdui::table::query::NumberRangeKey;
 use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
 pub struct NumberRangeFilter {
@@ -30,6 +31,11 @@ impl NumberRangeFilter {
             step: None,
             tier: FilterTier::Basic,
         }
+    }
+
+    /// 使用共享数值区间键构造数值区间筛选器，自动对应 `<base>_min` 与 `<base>_max`。
+    pub fn for_key(key: NumberRangeKey) -> Self {
+        Self::make(key.base())
     }
 
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {

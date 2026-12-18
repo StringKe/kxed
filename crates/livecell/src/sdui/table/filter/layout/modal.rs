@@ -1,13 +1,13 @@
-//! 次级高级筛选规则弹窗：常规页默认隐藏，显式配置或 URL 已有高级条件时在操作列渲染入口，点击居中弹出规则构造器。
+//! 业务高级搜索容器：按 `AdvancedSearchPresentation` 渲染为居中宽弹窗、右侧抽屉或内联独立卡片，底部固定「重置」「搜索」。
 
-use super::{builder, write_action_button, FilterArea};
+use super::{filter_advanced_style, write_action_button, write_submit_button, FilterArea};
 use crate::sdui::icons;
 use crate::sdui::overlay::drawer_field;
 use crate::sdui::schema::{Color, ElementKind, Variant};
-use crate::sdui::table::filter::bar::FilterBuilder;
+use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation};
 use crate::sdui::table::state::{FILTER_RESET, FILTER_SUBMIT};
 use crate::sdui::value::boolean_state;
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
@@ -40,11 +40,14 @@ fn modal_shown(attrs: AttrBag, open: bool) -> AttrBag {
         .fold(attrs, |attrs, (name, value)| attrs.attr(name, value))
 }
 
-pub(super) fn render(
-    area: &FilterArea<'_>,
-    filter_builder: &FilterBuilder,
-    sink: &mut RenderSink<'_>,
-) {
+pub(crate) fn render(area: &FilterArea<'_>, search: &AdvancedSearch, sink: &mut RenderSink<'_>) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    push_style(sink, filter_advanced_style());
+    if search.current_presentation() == AdvancedSearchPresentation::Inline {
+        render_inline_card(area, search, sink);
+        return;
+    }
+    let is_drawer = search.current_presentation() == AdvancedSearchPresentation::Drawer;
     let path = modal_path(area);
     let open = modal_open(area);
     let options = serde_json::json!({"path": path, "open": open, "live": true});
@@ -60,9 +63,9 @@ pub(super) fn render(
         .data("livecell-model", format!("field:{path}"))
         .data("livecell-debounce", "0");
 
-    let active_count = area.state.query().conditions().len();
+    let active_count = area.advanced_active_count();
     let modal_id = area.id("advanced-filter-modal");
-    let label = area.text(&area.texts.advanced);
+    let label = search.resolved_title(&area.ctx, &area.texts.advanced);
     let mut trigger_attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Variant::Default.class())
@@ -78,13 +81,43 @@ pub(super) fn render(
         trigger_attrs = trigger_attrs.data("kxed-active", "true");
     }
 
+    let backdrop_class = if is_drawer {
+        "kxed-bar-filter-backdrop"
+    } else {
+        "kxed-filter-modal-backdrop"
+    };
+    let panel_class = if is_drawer {
+        "kxed-bar-filter-drawer"
+    } else {
+        "kxed-filter-modal"
+    };
+    let head_class = if is_drawer {
+        "kxed-bar-filter-drawer-head"
+    } else {
+        "kxed-filter-modal-head"
+    };
+    let title_class = if is_drawer {
+        "kxed-bar-filter-drawer-title"
+    } else {
+        "kxed-filter-modal-title"
+    };
+    let body_class = if is_drawer {
+        "kxed-bar-filter-drawer-body"
+    } else {
+        "kxed-filter-modal-body"
+    };
+    let footer_class = if is_drawer {
+        "kxed-bar-filter-drawer-footer"
+    } else {
+        "kxed-filter-modal-footer"
+    };
     let backdrop_attrs = modal_shown(AttrBag::new(), open)
-        .class("kxed-filter-modal-backdrop")
+        .class(backdrop_class)
         .attr("x-on:click", "kxedSet(false)");
     let panel_attrs = modal_shown(
         AttrBag::new()
             .id(&modal_id)
-            .class("kxed-filter-modal")
+            .class(panel_class)
             .tabindex(-1)
             .role("dialog")
             .aria("modal", "true")
@@ -123,7 +156,7 @@ pub(super) fn render(
 
     let reset_label = area.text(&area.texts.reset);
     let body_view = Lazy::new(|s: &mut RenderSink<'_>| {
-        builder::render(area, filter_builder, false, s);
+        search.render(area, s);
     });
     let reset_view = Lazy::new(|s: &mut RenderSink<'_>| {
         write_action_button(area, &reset_label, FILTER_RESET, false, s);
@@ -141,16 +174,46 @@ pub(super) fn render(
             </button>
             <div ..&backdrop_attrs></div>
             <div ..&panel_attrs>
-                <div class="kxed-filter-modal-head">
-                    <span class="kxed-filter-modal-title">{&label}</span>
+                <div class={head_class}>
+                    <span class={title_class}>{&label}</span>
                     {&close}
                 </div>
-                <div class="kxed-filter-modal-body">{&body_view}</div>
-                <div class="kxed-filter-modal-footer">
+                <div class={body_class}>{&body_view}</div>
+                <div class={footer_class}>
                     {&reset_view}
                     <button ..&submit_attrs>{&submit_label}</button>
                 </div>
             </div>
+        </div>
+    });
+}
+
+fn render_inline_card(area: &FilterArea<'_>, search: &AdvancedSearch, sink: &mut RenderSink<'_>) {
+    let label = search.resolved_title(&area.ctx, &area.texts.advanced);
+    let card_attrs = AttrBag::new()
+        .id(area.id("advanced-search-card"))
+        .class("kxed-advanced-search-card")
+        .role("search")
+        .aria("label", &label)
+        .data("kxed-filter-form", "")
+        .data(
+            "livecell-key",
+            format!("advanced-search-card:{}", area.state.table()),
+        );
+    let body_view = Lazy::new(|s: &mut RenderSink<'_>| {
+        search.render(area, s);
+    });
+    let footer_view = Lazy::new(|s: &mut RenderSink<'_>| {
+        write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
+        write_submit_button(area, &area.text(&area.texts.submit), s);
+    });
+    sink.render(crate::view! {
+        <div ..&card_attrs>
+            <div class="kxed-advanced-search-card-head">
+                <h2 class="kxed-advanced-search-card-title">{&label}</h2>
+            </div>
+            {&body_view}
+            <div class="kxed-advanced-search-card-footer">{&footer_view}</div>
         </div>
     });
 }

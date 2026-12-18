@@ -3,6 +3,7 @@
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::fields::TextInput;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Rule, Schema};
+use crate::sdui::table::query::FilterKey;
 use crate::sdui::RenderSink;
 
 /// 文本筛选器的匹配模式，决定写入 URL 与查询的键后缀。
@@ -45,6 +46,11 @@ impl TextFilter {
             rules: Vec::new(),
             tier: FilterTier::Basic,
         }
+    }
+
+    /// 使用共享类型化筛选键构造文本筛选器，确保前后端键名一致。
+    pub fn for_key(key: FilterKey) -> Self {
+        Self::make(key.name())
     }
 
     /// 给输入框挂一条校验规则，只在浏览器里提示：非法值显示错误文案，筛选值本身仍照常回传。

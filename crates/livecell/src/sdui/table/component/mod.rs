@@ -188,12 +188,16 @@ impl Table {
             capabilities = capabilities.global_search();
         }
         for filter in &self.toolbar.filters {
+            let off_url = filter.off_url_keys();
+            if !off_url.is_empty() {
+                capabilities = capabilities.off_url_filters(off_url);
+            }
             if let Some((group_id, option_keys)) = filter.composite_group() {
                 capabilities = capabilities.composite_group(group_id, option_keys);
             }
         }
-        if let Some(builder) = &self.toolbar.filter_builder {
-            capabilities = capabilities.merge(builder.capabilities());
+        if let Some(search) = &self.toolbar.advanced_search {
+            capabilities = capabilities.merge(search.capabilities());
         }
         capabilities
     }
@@ -265,10 +269,10 @@ impl Table {
             .flat_map(|filter| filter.async_options_loaders())
             .chain(
                 self.toolbar
-                    .filter_builder
+                    .advanced_search
                     .iter()
-                    .flat_map(|b| b.declared_fields().iter())
-                    .filter_map(|field| field.async_options_loader()),
+                    .flat_map(|search| search.all_filters())
+                    .flat_map(|filter| filter.async_options_loaders()),
             )
         {
             if only_query_dependent && !loader.depends_on_query() {

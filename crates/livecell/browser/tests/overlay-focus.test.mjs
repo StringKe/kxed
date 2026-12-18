@@ -104,41 +104,44 @@ const MODAL = `
     <button id="trigger" type="button" x-ref="kxedDrawerTrigger" x-on:click="kxedSet(true)" x-bind:aria-expanded="kxedOpen() ? 'true' : 'false'">advanced</button>
     <div id="panel" role="dialog" aria-modal="true" tabindex="-1" x-show="kxedOpen()" x-cloak x-ref="kxedDrawerPanel" data-kxed-filter-form x-on:keydown.escape.window="kxedEscape($event)" x-on:keydown.tab.window="kxedTrap($event)">
       <button id="close" type="button" class="kxed-close-button" x-on:click="kxedSet(false)">x</button>
-      <div class="kxed-filter-builder" data-livecell-key="filter-builder:t">
-        <div class="kxed-filter-builder-rows">
-          <div class="kxed-filter-builder-row"><input id="v0"><button id="rm0" type="button" class="kxed-filter-builder-remove">-</button></div>
-          <div class="kxed-filter-builder-row"><input id="v1"><button id="rm1" type="button" class="kxed-filter-builder-remove">-</button></div>
+      <div class="kxed-advanced-search" data-livecell-key="advanced-search:t">
+        <div class="kxed-advanced-search-grid">
+          <div class="kxed-advanced-search-item"><input id="v0"></div>
+          <div class="kxed-advanced-search-item"><input id="v1"></div>
         </div>
-        <div class="kxed-filter-builder-tools"><button id="add" type="button" class="kxed-filter-builder-add">+</button></div>
+        <div class="kxed-tabs" data-livecell-tabs="" x-data="{active:0}">
+          <div role="tablist" class="kxed-tabs-list">
+            <button id="tab0" type="button" role="tab" x-bind:aria-selected="active === 0 ? 'true' : 'false'" x-on:click="active = 0">基本</button>
+            <button id="tab1" type="button" role="tab" x-bind:aria-selected="active === 1 ? 'true' : 'false'" x-on:click="active = 1">财务</button>
+          </div>
+          <div role="tabpanel" x-show="active === 0"><input id="tab-input-0"></div>
+          <div role="tabpanel" x-show="active === 1" x-cloak><input id="tab-input-1"></div>
+        </div>
+        <div class="kxed-filter-modal-footer"><button id="submit" type="button" data-kxed-filter-submit>搜索</button></div>
       </div>
     </div>
   </div>
   <button id="after" type="button">after</button>`
 
-// 服务端 morph 摘掉被点的移除键：测试里直接摘掉那一行再发 morph.updated。
-const removeRow = (page, id) =>
-  page.evaluate((key) => {
-    document.getElementById(key).closest('.kxed-filter-builder-row').remove()
-    window.$kxed.hooks.emit('morph.updated', { element: document.body })
-  }, id)
-
-test('removing a condition in the advanced filter modal keeps focus inside, and Escape and Tab still work from body', async () => {
+test('advanced search modal traps Tab, preserves draft across client tabs, and handles Escape from body', async () => {
   await within(MODAL, async (page) => {
     await page.click('#trigger')
     await focused(page, 'v0')
     await press(page, 'Shift+Tab')
     await focused(page, 'close')
     await press(page, 'Shift+Tab')
-    await focused(page, 'add')
+    await focused(page, 'submit')
     await press(page, 'Tab')
     await focused(page, 'close')
 
-    await page.click('#rm1')
-    await removeRow(page, 'rm1')
-    await focused(page, 'rm0')
-    await page.click('#rm0')
-    await removeRow(page, 'rm0')
-    await focused(page, 'add')
+    // 切换表单内页签时不丢失已有草稿输入。
+    await page.fill('#tab-input-0', 'alice')
+    await page.click('#tab1')
+    await page.fill('#tab-input-1', '500')
+    await page.click('#tab0')
+    assert.equal(await page.inputValue('#tab-input-0'), 'alice')
+    await page.click('#tab1')
+    assert.equal(await page.inputValue('#tab-input-1'), '500')
 
     await loseFocus(page)
     await press(page, 'Tab')

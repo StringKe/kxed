@@ -102,7 +102,6 @@ impl TableState {
             self.pending_writes
                 .push((self.draft_search_path(), Value::Null));
         }
-        self.submit_condition_drafts();
     }
 
     /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值（包含查询卡片首格搜索词），排序恢复默认，分页回到起点。
@@ -128,7 +127,6 @@ impl TableState {
         }
         self.query.set_sorts(self.defaults.sorts().to_vec());
         self.query.sync_default_sort_disabled(&self.defaults);
-        self.reset_condition_drafts();
     }
 
     /// 不取数的调用方（独立筛选区）自己把应用时解析出的写回交给 `EventCtx::write_field`。
@@ -147,9 +145,6 @@ impl TableState {
         if target != self.filters_action() {
             return false;
         }
-        if self.apply_filter_rules_call(params) {
-            return true;
-        }
         match params.first().and_then(Value::as_str) {
             Some(FILTER_SUBMIT) => self.submit_filters(),
             Some(FILTER_RESET) => self.reset_filters(),
@@ -160,9 +155,6 @@ impl TableState {
 
     /// `apply_key` 的草稿、复合维度与展开分支。返回 false 表示键不属于这几类。
     pub(super) fn apply_draft_key(&mut self, key: &str, value: &Value) -> bool {
-        if self.apply_filter_rule_key(key, value) {
-            return true;
-        }
         if key == DRAFT_SEARCH {
             if self.capabilities().allows_global_search() {
                 // 提交与重置写回的 null 表示草稿已清空；回放到重挂后的状态不能把它当成用户清空了搜索框。

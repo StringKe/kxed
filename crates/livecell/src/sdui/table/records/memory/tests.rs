@@ -1,7 +1,5 @@
 use super::MemoryRecords;
-use crate::sdui::table::query::{
-    FilterCondition, FilterMatch, FilterOp, TableCapabilities, TableQuery,
-};
+use crate::sdui::table::query::{FilterValueErrorKind, TableQuery};
 use crate::sdui::table::records::RecordSource;
 use serde_json::json;
 
@@ -100,51 +98,58 @@ async fn flat_suffixes_filter_dates_numbers_prefixes_contains_ne_and_null() {
     assert_eq!(ids(&not_null), ["1"]);
 }
 
-#[tokio::test]
-async fn advanced_conditions_respect_all_ops_match_mode_and_capabilities() {
-    let source = MemoryRecords::new(sample_rows());
+#[test]
+fn typed_filter_value_helpers_parse_and_validate_boundaries() {
+    let q = TableQuery::new()
+        .with_filter("name", json!("  Alice  "))
+        .with_filter("active", json!("true"))
+        .with_filter("vip", json!("3"))
+        .with_filter("amount_min", json!("100"))
+        .with_filter("amount_max", json!("500"))
+        .with_filter("accounts", json!("u1, u2，u3\nu2\n"))
+        .with_filter("birthday", json!("1995-05-01"))
+        .with_filter("reg_from", json!("2026-12-15"))
+        .with_filter("reg_to", json!("2026-12-15"));
 
-    let between = source
-        .load(
-            &TableQuery::new()
-                .with_condition(FilterCondition::between("score", json!(10), json!(30)))
-                .with_condition(FilterCondition::not_in_values("status", ["shipped"])),
-        )
-        .await
+    assert_eq!(q.filter_str("name"), Some("Alice"));
+    assert_eq!(q.filter_bool("active"), Some(true));
+    assert_eq!(q.filter_i64("vip").unwrap(), Some(3));
+    assert_eq!(
+        q.filter_batch("accounts", 10).unwrap(),
+        vec!["u1", "u2", "u3"]
+    );
+    assert_eq!(
+        q.filter_batch("accounts", 2).unwrap_err().kind,
+        FilterValueErrorKind::TooManyItems { actual: 3, max: 2 }
+    );
+    assert_eq!(
+        q.filter_date("birthday").unwrap().as_deref(),
+        Some("1995-05-01")
+    );
+
+    let range = q
+        .filter_date_range_in_tz("reg", Some("Asia/Dubai"))
+        .unwrap()
         .unwrap();
-    assert_eq!(ids(&between), ["1", "2"]);
+    // Asia/Dubai = UTC+4，2026-12-15 00:00:00+04 == 2026-12-14T20:00:00Z
+    assert_eq!(range.start_rfc3339.as_deref(), Some("2026-12-14T20:00:00Z"));
+    assert_eq!(
+        range.end_exclusive_rfc3339.as_deref(),
+        Some("2026-12-15T20:00:00Z")
+    );
 
-    let or_query = source
-        .load(
-            &TableQuery::new()
-                .with_filter_match(FilterMatch::Any)
-                .with_condition(FilterCondition::eq("status", json!("new")))
-                .with_condition(FilterCondition::gt("score", json!(40))),
-        )
-        .await
-        .unwrap();
-    assert_eq!(ids(&or_query), ["1", "3"]);
+    let nums = q.filter_number_range_i64("amount").unwrap().unwrap();
+    assert_eq!(nums.min, Some(100));
+    assert_eq!(nums.max, Some(500));
 
-    let null_checks = source
-        .load(&TableQuery::new().with_condition(FilterCondition::is_not_null("tag")))
-        .await
-        .unwrap();
-    assert_eq!(ids(&null_checks), ["1"]);
-
-    let caps = TableCapabilities::new()
-        .advanced_filter("status", [FilterOp::Eq])
-        .with_allow_filter_or(false)
-        .with_max_filter_conditions(1);
-
-    let guarded = source
-        .load(
-            &TableQuery::new()
-                .with_capabilities(caps)
-                .with_filter_match(FilterMatch::Any)
-                .with_condition(FilterCondition::eq("status", json!("new")))
-                .with_condition(FilterCondition::contains("name", json!("Beta"))),
-        )
-        .await
-        .unwrap();
-    assert_eq!(ids(&guarded), ["1"]);
+    let bad_range = TableQuery::new()
+        .with_filter("reg_from", json!("2026-12-20"))
+        .with_filter("reg_to", json!("2026-12-15"));
+    assert_eq!(
+        bad_range
+            .filter_date_range_in_tz("reg", None)
+            .unwrap_err()
+            .kind,
+        FilterValueErrorKind::InvalidRange
+    );
 }

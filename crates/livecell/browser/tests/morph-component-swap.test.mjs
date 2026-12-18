@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage, reaches } from './support/real-browser.mjs'
 
-// hub-M136：高级筛选切字段时，值控件在 SimpleSelect 与文本框之间互换；morph 不能把旧 Alpine 组件的元素挪给新组件复用。
+// 复合筛选维度切换时，值控件在 SimpleSelect 与文本框之间互换；morph 不能把旧 Alpine 组件的元素挪给新组件复用。
 let browser
 beforeAll(async () => {
   browser = await launchBrowser()
@@ -20,7 +20,7 @@ const TEXT = `<div class="kxed-field" x-data="{}">
     <div class="kxed-field-label">Value</div>
     <div id="wrap" class="kxed-input-wrap"><input id="text" class="kxed-input" type="text"></div>
   </div>`
-const row = (value) => `<div id="row" class="kxed-filter-builder-row">${value}</div>`
+const row = (value) => `<div id="row" class="kxed-filter-composite-control">${value}</div>`
 
 test('swapping the value control between SimpleSelect and text input remounts the Alpine component', async () => {
   const opened = await openPage(browser, row(SELECT))

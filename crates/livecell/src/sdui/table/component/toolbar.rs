@@ -3,7 +3,7 @@
 use super::Table;
 use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
 use crate::sdui::table::filter::{
-    wrap_tier, FilterBar, FilterBuilder, FilterTexts, FilterTier, FiltersLayout, TableFilter,
+    wrap_tier, AdvancedSearch, FilterBar, FilterTexts, FilterTier, FiltersLayout, TableFilter,
     DEFAULT_VISIBLE_FILTERS,
 };
 use crate::sdui::table::query::MAX_PER_PAGE;
@@ -30,8 +30,7 @@ pub(crate) struct TableToolbar {
     pub visible_filter_count: usize,
     pub bar_columns: Option<u8>,
     pub active_chips: bool,
-    pub filter_builder: Option<FilterBuilder>,
-    pub advanced_modal: bool,
+    pub advanced_search: Option<AdvancedSearch>,
     pub filter_texts: FilterTexts,
     pub columns_label: Closure<String>,
     pub per_page_options: Vec<u32>,
@@ -75,8 +74,7 @@ impl TableToolbar {
             visible_filter_count: DEFAULT_VISIBLE_FILTERS,
             bar_columns: None,
             active_chips: true,
-            filter_builder: None,
-            advanced_modal: false,
+            advanced_search: None,
             filter_texts: FilterTexts::default(),
             columns_label: COLUMNS.clone(),
             per_page_options: Vec::new(),
@@ -184,26 +182,18 @@ impl Table {
             self.toolbar.bar_columns = Some(columns);
         }
         self.toolbar.active_chips = bar.active_chips;
-        if let Some(builder) = bar.builder {
-            self.toolbar.filter_builder = Some(builder);
+        if let Some(search) = bar.advanced_search {
+            self.toolbar.advanced_search = Some(search);
         }
-        self.toolbar.advanced_modal |= bar.advanced_modal;
         if let Some(texts) = bar.texts {
             self.toolbar.filter_texts = texts;
         }
         self
     }
 
-    /// 挂接高级多条件构建器（声明能力白名单与 URL 解析，供 `FiltersLayout::Bar` 抽屉或次级弹窗复用）。
-    pub fn filter_builder(mut self, builder: FilterBuilder) -> Self {
-        self.toolbar.filter_builder = Some(builder);
-        self
-    }
-
-    /// 显式开启次级高级规则构造器弹窗入口（`FiltersLayout::Query`）。
-    pub fn advanced_filter_modal(mut self, builder: FilterBuilder) -> Self {
-        self.toolbar.filter_builder = Some(builder);
-        self.toolbar.advanced_modal = true;
+    /// 挂接业务高级搜索弹窗表单（按业务分组、页签与固定控件声明，提交后统一写入 `TableQuery::filters`）。
+    pub fn advanced_search(mut self, search: AdvancedSearch) -> Self {
+        self.toolbar.advanced_search = Some(search);
         self
     }
 

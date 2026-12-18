@@ -5,7 +5,10 @@ mod columns;
 mod crud;
 mod cursor;
 mod error;
+mod filter_funnel;
+pub mod filter_helpers;
 mod filter_pushdown;
+mod filter_stage;
 mod filter_values;
 mod foreign_keys;
 #[cfg(feature = "fuzz")]
@@ -24,8 +27,15 @@ mod trash;
 
 pub use account::{AccountTables, AccountTablesError, SeaOrmAccountService};
 pub use bulk::BulkWrite;
-pub use columns::{ColumnFilterOps, ColumnRule, SearchMatchMode};
+pub use columns::{ColumnRule, SearchMatchMode};
 pub use error::{StoreError, StoreResult};
+pub use filter_funnel::{FunnelCtx, FunnelOutcome, NarrowIds, QueryFunnel};
+pub use filter_helpers::{
+    contains_if_some, date_range_unix_secs, date_range_utc, eq_if_some, exists_subquery,
+    in_subquery, in_values_chunked, not_exists_subquery, number_range, prefix_if_some,
+    require_at_most_one_group, DEFAULT_IN_CHUNK_SIZE,
+};
+pub use filter_stage::FilterStage;
 pub use filter_values::{escape_like, like_contains_pattern, like_prefix_pattern};
 pub use has_many::HasMany;
 pub use key::{record_key, RecordKey};
@@ -36,7 +46,8 @@ pub use sea_orm;
 
 use crate::fly::ResourceError;
 use crate::sdui::{
-    record_loader, ComponentFuture, Record, SharedRecordSource, SortDirection, TableQuery, Viewer,
+    record_loader, ComponentFuture, FilterKeySet, Record, SharedRecordSource, SortDirection,
+    TableQuery, Viewer,
 };
 use audit::Audit;
 use sea_orm::{
@@ -69,6 +80,7 @@ pub struct SeaOrmStore<E: EntityTrait> {
     db: DatabaseConnection,
     columns: BTreeMap<String, ColumnRule<E::Column>>,
     custom_filters: BTreeMap<String, CustomFilter>,
+    filter_stages: Vec<FilterStage>,
     page_enricher: Option<PageEnricher<E>>,
     version: Option<E::Column>,
     scope: ScopeResolver<E>,
@@ -77,8 +89,6 @@ pub struct SeaOrmStore<E: EntityTrait> {
     default_sort: Option<(E::Column, SortDirection)>,
     audit: Audit<E>,
     tidb: Arc<OnceCell<bool>>,
-    allow_filter_or: bool,
-    max_filter_conditions: usize,
     strict_indexed_filters: bool,
 }
 
@@ -121,6 +131,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             version,
             columns: rules,
             custom_filters: BTreeMap::new(),
+            filter_stages: Vec::new(),
             page_enricher: None,
             scope: Arc::new(move |viewer| Box::pin(scope(viewer))),
             project: Arc::new(project),
@@ -128,8 +139,6 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             default_sort: None,
             audit: Audit::detect(),
             tidb: Arc::new(OnceCell::new()),
-            allow_filter_or: false,
-            max_filter_conditions: crate::sdui::MAX_FILTER_RULES,
             strict_indexed_filters: false,
         })
     }
@@ -171,14 +180,32 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         self.with_default_sort(column, SortDirection::Descending)
     }
 
-    pub fn with_allow_filter_or(mut self, allow: bool) -> Self {
-        self.allow_filter_or = allow;
+    /// 挂载可跨列表复用的业务域筛选漏斗单元：同步条件与异步收窄按注册顺序执行，外层始终与 `DataScope` 取 `AND`。
+    pub fn with_filter_stage(mut self, stage: FilterStage) -> Self {
+        self.filter_stages.push(stage);
         self
     }
 
-    pub fn with_max_filter_conditions(mut self, max: usize) -> Self {
-        self.max_filter_conditions = max;
-        self
+    /// 注册跨多个业务筛选键的联合 SQL 条件映射（支持 `FilterKeySet` 自动展开区间键）；
+    /// `keys` 声明由本回调接管的筛选键集合，其余未声明键仍按白名单 fail-closed 拒绝；返回 `Ok(None)` 时不附加条件。
+    pub fn with_query_filter<F>(self, keys: impl FilterKeySet, builder: F) -> Self
+    where
+        F: Fn(&Viewer, &TableQuery) -> StoreResult<Option<Condition>> + Send + Sync + 'static,
+    {
+        self.with_filter_stage(FilterStage::keys(keys).with_sync(builder))
+    }
+
+    /// 注册异步多表漏斗查询阶段（支持 `FilterKeySet` 自动展开区间键）：
+    /// 返回 `FunnelOutcome::Empty` 时立即短路返回空页，不执行后续阶段与主表 `COUNT(*)`；外层仍由权限 `DataScope` 兜底。
+    pub fn with_async_query_filter<F, Fut>(self, keys: impl FilterKeySet, builder: F) -> Self
+    where
+        F: Fn(DatabaseConnection, Viewer, TableQuery) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = StoreResult<FunnelOutcome>> + Send + 'static,
+    {
+        self.with_filter_stage(
+            FilterStage::keys(keys)
+                .with_async(move |ctx, viewer, query| builder(ctx.db().clone(), viewer, query)),
+        )
     }
 
     /// 注册复合或虚拟筛选键的自定义 SQL 条件映射（如多列计算态、`JSON_CONTAINS`），优先于单列规则执行；返回 `Ok(None)` 时忽略本次筛选。
@@ -215,20 +242,15 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         self
     }
 
-    /// 大表声明期门禁：要求所有可筛选/可搜索列均已标记 `.indexed()`，且禁止 `Contains` 与 `OR` 组合。
+    /// 大表声明期门禁：要求所有可筛选/可搜索列均已标记 `.indexed()`，且禁止 `Contains` 前导通配。
     pub fn with_strict_indexed_filters(mut self) -> Result<Self, ResourceError> {
-        if self.allow_filter_or {
-            return Err(ResourceError::failed(
-                "Strict indexed filters forbid OR filter combination",
-            ));
-        }
         for (name, rule) in &self.columns {
             if (rule.filter || rule.search) && !rule.indexed {
                 return Err(ResourceError::failed(format!(
                     "Column `{name}` enables filter or search without .indexed()"
                 )));
             }
-            if rule.filter && rule.filter_ops.allows_contains() {
+            if rule.filter && rule.filter_caps.allows_contains() {
                 return Err(ResourceError::failed(format!(
                     "Column `{name}` enables Contains filter under strict indexed filters"
                 )));

@@ -3,7 +3,6 @@
 mod drafts;
 mod events;
 mod expansion;
-mod filter_rules;
 mod links;
 mod pagination;
 mod pin;
@@ -17,17 +16,11 @@ pub use drafts::{
 };
 pub use events::{TableEvent, COLUMN_MOVE};
 pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
-pub use filter_rules::{
-    DRAFT_CONDITIONS_PREFIX, DRAFT_FILTER_MATCH, FILTER_ADD_CONDITION, FILTER_CLEAR_CONDITIONS,
-    FILTER_REMOVE_CONDITION,
-};
 pub use pin::{COLUMN_PIN, PIN_COLUMN_SEGMENT};
 pub use selection::RowCheckState;
 pub use status::LoadStatus;
 
-use super::query::{
-    FilterCondition, FilterMatch, SortDirection, TableCapabilities, TableGroup, TableQuery,
-};
+use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
 use super::records::{Record, RecordPage, SharedRecordSource};
 use super::url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
@@ -75,8 +68,7 @@ pub struct TableState {
     draft_search: Option<String>,
     composite_dims: BTreeMap<String, usize>,
     filters_open: bool,
-    draft_conditions: Option<Vec<FilterCondition>>,
-    draft_filter_match: Option<FilterMatch>,
+    missing_filter_ref: bool,
     tab_filters: BTreeMap<String, BTreeMap<String, Value>>,
     default_tab: Option<String>,
     tabs_reset_filters: bool,
@@ -104,8 +96,7 @@ impl TableState {
             draft_search: None,
             composite_dims: BTreeMap::new(),
             filters_open: false,
-            draft_conditions: None,
-            draft_filter_match: None,
+            missing_filter_ref: false,
             tab_filters: BTreeMap::new(),
             default_tab: None,
             tabs_reset_filters: false,
@@ -222,18 +213,36 @@ impl TableState {
         self.selection_stale = true;
     }
 
+    /// 绑定筛选快照句柄（`<表>_fref`）的身份隔离作用域，应在 `read_location` 之前调用。
+    pub fn with_viewer_scope(mut self, scope: impl Into<String>) -> Self {
+        self.set_viewer_scope(scope.into());
+        self
+    }
+
+    pub fn set_viewer_scope(&mut self, scope: impl Into<String>) {
+        self.url.set_viewer_scope(scope.into());
+    }
+
+    /// URL 中显式携带的 `<表>_fref` 是否因过期或跨用户未能还原。
+    pub const fn has_missing_filter_ref(&self) -> bool {
+        self.missing_filter_ref
+    }
+
     /// 从 URL query string 重建查询。首次 mount、Navigate 与 Remount 都走这条路径，表格状态因此不依赖任何进程内残留。
     pub fn read_query_string(&mut self, query: Option<&str>) {
         self.location_query = query
             .unwrap_or_default()
             .trim_start_matches('?')
             .to_string();
-        self.query = self.url.decode(&self.location_query, &self.defaults);
+        let (decoded, missing_ref) = self
+            .url
+            .decode_checked(&self.location_query, &self.defaults);
+        self.query = decoded;
+        self.missing_filter_ref = missing_ref;
         self.selection_stale = false;
         self.drafts.clear();
         self.draft_search = None;
         self.composite_dims.clear();
-        self.reset_condition_draft_state();
     }
 
     /// 同时记住当前路径，分页与排序链接据此拼出完整 href。

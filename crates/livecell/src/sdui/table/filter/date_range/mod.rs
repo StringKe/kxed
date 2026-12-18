@@ -7,7 +7,7 @@ use super::date_preset::{
 };
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::table::query::TableQuery;
+use crate::sdui::table::query::{DateRangeKey, TableQuery};
 use crate::sdui::RenderSink;
 use std::time::SystemTime;
 
@@ -34,6 +34,11 @@ impl DateRangeFilter {
             reference_date: None,
             tier: FilterTier::Basic,
         }
+    }
+
+    /// 使用共享日期区间键构造日期区间筛选器，自动对应 `<base>_from` 与 `<base>_to`。
+    pub fn for_key(key: DateRangeKey) -> Self {
+        Self::make(key.base())
     }
 
     pub fn tier(mut self, tier: FilterTier) -> Self {

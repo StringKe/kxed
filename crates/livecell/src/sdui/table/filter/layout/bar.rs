@@ -1,8 +1,8 @@
-//! 顶部单行筛选栏：基础筛选常显在主行，高级筛选与条件构建器收进右侧/底部抽屉，下方展示可逐条清除的生效胶囊。
+//! 顶部单行筛选栏：基础筛选常显在主行，次高频筛选收进右侧/底部抽屉，可选挂载业务高级搜索弹窗，下方展示可逐条清除的生效胶囊。
 
 use super::query_drawer::{scope_attrs, write_scope_state};
 use super::{
-    builder, chips, filter_advanced_style, filter_layout_style, write_action_button, write_field,
+    chips, filter_advanced_style, filter_layout_style, modal, write_action_button, write_field,
     write_submit_button, FilterArea,
 };
 use crate::sdui::icons;
@@ -41,10 +41,7 @@ fn drawer_open(area: &FilterArea<'_>) -> bool {
 }
 
 pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
-    if area.filters.is_empty()
-        && area.builder.is_none()
-        && area.state.query().conditions().is_empty()
-    {
+    if area.filters.is_empty() && !area.show_advanced_modal() {
         return false;
     }
     crate::sdui::bundles::push_sdui_components(sink);
@@ -67,7 +64,7 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     } else {
         Vec::new()
     };
-    let has_drawer = !advanced_filters.is_empty() || area.builder.is_some();
+    let has_drawer = !advanced_filters.is_empty();
     let mut scope = AttrBag::new().class("kxed-bar-filter-scope");
     if has_drawer {
         scope = scope_attrs(area, scope);
@@ -109,8 +106,7 @@ fn write_bar(
     let adv_active = advanced_filters
         .iter()
         .filter(|f| f.summary(&area.prepared(**f)).is_some())
-        .count()
-        + area.state.query().conditions().len();
+        .count();
     let fields_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         for filter in basic_filters {
             let prepared = area.prepared(*filter).drafting();
@@ -123,6 +119,11 @@ fn write_bar(
         write_submit_button(area, &area.text(&area.texts.submit), s);
         if has_drawer {
             write_drawer_trigger(area, adv_active, s);
+        }
+        if area.show_advanced_modal() {
+            if let Some(search) = area.advanced_search {
+                modal::render(area, search, s);
+            }
         }
     });
     sink.render(crate::view! {
@@ -204,9 +205,6 @@ fn write_drawer(
             let prepared = area.prepared(*filter).drafting();
             let label = filter.label(&area.ctx);
             write_field(&label, false, |inner| filter.control(&prepared, inner), s);
-        }
-        if let Some(b) = area.builder {
-            builder::render(area, b, false, s);
         }
     });
     let footer_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {

@@ -1,4 +1,3 @@
-use crate::sdui::FilterOp;
 use sea_orm::ColumnTrait;
 
 /// 全局与单列搜索在 SQL 层的匹配模式。
@@ -10,50 +9,58 @@ pub enum SearchMatchMode {
     Exact,
 }
 
-/// 单列允许的高级筛选操作符集合。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FlatFilterOp {
+    Eq,
+    Ne,
+    In,
+    Gt,
+    Gte,
+    Lt,
+    Lte,
+    Prefix,
+    Contains,
+    IsNull,
+    IsNotNull,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ColumnFilterOps {
+pub(super) struct ColumnFilterCaps {
     bits: u16,
 }
 
-impl ColumnFilterOps {
-    pub const fn empty() -> Self {
+impl ColumnFilterCaps {
+    pub(super) const fn empty() -> Self {
         Self { bits: 0 }
     }
 
-    pub const fn allows(self, op: FilterOp) -> bool {
+    pub(super) const fn allows(self, op: FlatFilterOp) -> bool {
         (self.bits & Self::bit(op)) != 0
     }
 
-    pub const fn allows_contains(self) -> bool {
-        self.allows(FilterOp::Contains)
+    pub(super) const fn allows_contains(self) -> bool {
+        self.allows(FlatFilterOp::Contains)
     }
 
-    pub fn enable(&mut self, op: FilterOp) {
-        self.bits |= Self::bit(op);
-    }
-
-    pub fn enable_all(&mut self, ops: &[FilterOp]) {
+    pub(super) fn enable_all(&mut self, ops: &[FlatFilterOp]) {
         for &op in ops {
-            self.enable(op);
+            self.bits |= Self::bit(op);
         }
     }
 
-    const fn bit(op: FilterOp) -> u16 {
+    const fn bit(op: FlatFilterOp) -> u16 {
         1 << match op {
-            FilterOp::Eq => 0,
-            FilterOp::Ne => 1,
-            FilterOp::In => 2,
-            FilterOp::NotIn => 3,
-            FilterOp::Gt => 4,
-            FilterOp::Gte => 5,
-            FilterOp::Lt => 6,
-            FilterOp::Lte => 7,
-            FilterOp::Between => 8,
-            FilterOp::Prefix => 9,
-            FilterOp::Contains => 10,
-            FilterOp::IsNull => 11,
-            FilterOp::IsNotNull => 12,
+            FlatFilterOp::Eq => 0,
+            FlatFilterOp::Ne => 1,
+            FlatFilterOp::In => 2,
+            FlatFilterOp::Gt => 3,
+            FlatFilterOp::Gte => 4,
+            FlatFilterOp::Lt => 5,
+            FlatFilterOp::Lte => 6,
+            FlatFilterOp::Prefix => 7,
+            FlatFilterOp::Contains => 8,
+            FlatFilterOp::IsNull => 9,
+            FlatFilterOp::IsNotNull => 10,
         }
     }
 }
@@ -66,7 +73,7 @@ pub struct ColumnRule<C> {
     pub(super) search: bool,
     pub(super) search_match: SearchMatchMode,
     pub(super) filter: bool,
-    pub(super) filter_ops: ColumnFilterOps,
+    pub(super) filter_caps: ColumnFilterCaps,
     pub(super) indexed: bool,
     pub(super) sort: bool,
     pub(super) group: bool,
@@ -82,7 +89,7 @@ impl<C: ColumnTrait> ColumnRule<C> {
             search: false,
             search_match: SearchMatchMode::Contains,
             filter: false,
-            filter_ops: ColumnFilterOps::empty(),
+            filter_caps: ColumnFilterCaps::empty(),
             indexed: false,
             sort: false,
             group: false,
@@ -138,69 +145,60 @@ impl<C: ColumnTrait> ColumnRule<C> {
         self
     }
 
-    /// 保持既有默认兼容：开启精确、列表、区间与空值筛选，不含前导通配 `Contains`。
+    /// 开启精确、列表、区间与空值筛选，不含前导通配 `Contains`。
     pub fn filterable(mut self) -> Self {
         self.filter = true;
-        self.filter_ops.enable_all(&[
-            FilterOp::Eq,
-            FilterOp::In,
-            FilterOp::Gt,
-            FilterOp::Gte,
-            FilterOp::Lt,
-            FilterOp::Lte,
-            FilterOp::Between,
-            FilterOp::IsNull,
-            FilterOp::IsNotNull,
+        self.filter_caps.enable_all(&[
+            FlatFilterOp::Eq,
+            FlatFilterOp::In,
+            FlatFilterOp::Gt,
+            FlatFilterOp::Gte,
+            FlatFilterOp::Lt,
+            FlatFilterOp::Lte,
+            FlatFilterOp::IsNull,
+            FlatFilterOp::IsNotNull,
         ]);
         self
     }
 
     pub fn filterable_exact(mut self) -> Self {
         self.filter = true;
-        self.filter_ops = ColumnFilterOps::empty();
-        self.filter_ops.enable_all(&[FilterOp::Eq, FilterOp::In]);
+        self.filter_caps = ColumnFilterCaps::empty();
+        self.filter_caps
+            .enable_all(&[FlatFilterOp::Eq, FlatFilterOp::In]);
         self
     }
 
     pub fn filterable_range(mut self) -> Self {
         self.filter = true;
-        self.filter_ops = ColumnFilterOps::empty();
-        self.filter_ops.enable_all(&[
-            FilterOp::Eq,
-            FilterOp::In,
-            FilterOp::Gt,
-            FilterOp::Gte,
-            FilterOp::Lt,
-            FilterOp::Lte,
-            FilterOp::Between,
+        self.filter_caps = ColumnFilterCaps::empty();
+        self.filter_caps.enable_all(&[
+            FlatFilterOp::Eq,
+            FlatFilterOp::In,
+            FlatFilterOp::Gt,
+            FlatFilterOp::Gte,
+            FlatFilterOp::Lt,
+            FlatFilterOp::Lte,
         ]);
         self
     }
 
     pub fn filterable_prefix(mut self) -> Self {
         self.filter = true;
-        self.filter_ops = ColumnFilterOps::empty();
-        self.filter_ops
-            .enable_all(&[FilterOp::Eq, FilterOp::In, FilterOp::Prefix]);
+        self.filter_caps = ColumnFilterCaps::empty();
+        self.filter_caps
+            .enable_all(&[FlatFilterOp::Eq, FlatFilterOp::In, FlatFilterOp::Prefix]);
         self
     }
 
     pub fn filterable_contains(mut self) -> Self {
         self.filter = true;
-        self.filter_ops.enable_all(&[
-            FilterOp::Eq,
-            FilterOp::In,
-            FilterOp::Prefix,
-            FilterOp::Contains,
+        self.filter_caps.enable_all(&[
+            FlatFilterOp::Eq,
+            FlatFilterOp::In,
+            FlatFilterOp::Prefix,
+            FlatFilterOp::Contains,
         ]);
-        self
-    }
-
-    pub fn filter_ops(mut self, ops: impl IntoIterator<Item = FilterOp>) -> Self {
-        self.filter = true;
-        for op in ops {
-            self.filter_ops.enable(op);
-        }
         self
     }
 
@@ -214,8 +212,8 @@ impl<C: ColumnTrait> ColumnRule<C> {
         self
     }
 
-    pub const fn allows_op(&self, op: FilterOp) -> bool {
-        self.filter && self.filter_ops.allows(op)
+    pub(super) const fn allows_op(&self, op: FlatFilterOp) -> bool {
+        self.filter && self.filter_caps.allows(op)
     }
 
     pub const fn is_indexed(&self) -> bool {

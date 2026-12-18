@@ -23,7 +23,7 @@ async fn list_has_the_advanced_filter_entry_and_wide_rows() {
         .await
         .unwrap();
     let html = page.html();
-    assert!(html.contains("Advanced filter"), "高级筛选入口");
+    assert!(html.contains("Advanced search"), "高级搜索入口");
     assert!(html.contains("SHP-2050"), "第 10 条种子可见");
     assert!(html.contains("Northwind Freight"));
 }

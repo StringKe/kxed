@@ -1,11 +1,11 @@
-//! `SeaOrmStore` 搜索与筛选条件的 SQL 下推：支持索引安全校验、扁平后缀与结构化 `conditions`。
+//! `SeaOrmStore` 搜索与扁平筛选条件的 SQL 下推：支持索引安全校验、单列扁平键与固定后缀（`_from`/`_to`/`_min`/`_max`/`_prefix`/`_contains`/`_ne`/`_null`）。
 
+use super::columns::FlatFilterOp;
 use super::filter_values::{
     column_denied, contains_pattern, invalid_filter_value, parse_null_flag, prefix_pattern,
     MAX_IN_VALUES,
 };
 use super::{ColumnRule, EntityKey, SeaOrmStore, SearchMatchMode, StoreResult};
-use crate::sdui::{FilterCondition, FilterMatch, FilterOp, TableQuery};
 use sea_orm::{
     sea_query::Expr, ColumnTrait, Condition, EntityTrait, IntoActiveModel, TryIntoModel,
 };
@@ -87,7 +87,7 @@ where
             return match value {
                 Value::Array(values) => self.flat_in_condition(rule, values),
                 scalar => {
-                    if !rule.allows_op(FilterOp::Eq) {
+                    if !rule.allows_op(FlatFilterOp::Eq) {
                         return Err(column_denied().into());
                     }
                     let typed = self.typed_filter_value(rule.column, scalar)?;
@@ -96,14 +96,14 @@ where
             };
         }
         for (suffix, op) in [
-            ("_from", FilterOp::Gte),
-            ("_to", FilterOp::Lt),
-            ("_min", FilterOp::Gte),
-            ("_max", FilterOp::Lte),
-            ("_prefix", FilterOp::Prefix),
-            ("_contains", FilterOp::Contains),
-            ("_ne", FilterOp::Ne),
-            ("_null", FilterOp::IsNull),
+            ("_from", FlatFilterOp::Gte),
+            ("_to", FlatFilterOp::Lt),
+            ("_min", FlatFilterOp::Gte),
+            ("_max", FlatFilterOp::Lte),
+            ("_prefix", FlatFilterOp::Prefix),
+            ("_contains", FlatFilterOp::Contains),
+            ("_ne", FlatFilterOp::Ne),
+            ("_null", FlatFilterOp::IsNull),
         ] {
             if let Some(base) = name.strip_suffix(suffix) {
                 if self.columns.contains_key(base) {
@@ -119,34 +119,48 @@ where
         rule: &ColumnRule<E::Column>,
         values: &[Value],
     ) -> StoreResult<Condition> {
-        if !rule.allows_op(FilterOp::In) {
+        if !rule.allows_op(FlatFilterOp::In) {
             return Err(column_denied().into());
         }
         if values.len() > MAX_IN_VALUES {
             return Err(invalid_filter_value().into());
         }
-        let mut condition = Condition::any();
-        for value in values {
-            let typed = self.typed_filter_value(rule.column, value)?;
-            condition = condition.add(rule.column.eq(typed));
+        if values.is_empty() {
+            return Ok(Condition::all().add(Expr::val(false)));
         }
-        Ok(condition)
+        let mut non_nulls = Vec::with_capacity(values.len());
+        let mut has_null = false;
+        for value in values {
+            if value.is_null() {
+                has_null = true;
+            } else {
+                non_nulls.push(self.typed_filter_value(rule.column, value)?);
+            }
+        }
+        let mut group = Condition::any();
+        if has_null {
+            group = group.add(rule.column.is_null());
+        }
+        if !non_nulls.is_empty() {
+            group = group.add(rule.column.is_in(non_nulls));
+        }
+        Ok(group)
     }
 
     fn flat_suffix_condition(
         &self,
         base: &str,
         suffix: &str,
-        op: FilterOp,
+        op: FlatFilterOp,
         value: &Value,
     ) -> StoreResult<Condition> {
         let rule = self.column(base, |rule| rule.filter)?;
         self.ensure_rule_indexed(rule)?;
-        if self.strict_indexed_filters && op == FilterOp::Contains {
+        if self.strict_indexed_filters && op == FlatFilterOp::Contains {
             return Err(column_denied().into());
         }
         if suffix == "_to" {
-            if !(rule.allows_op(FilterOp::Lt) || rule.allows_op(FilterOp::Lte)) {
+            if !(rule.allows_op(FlatFilterOp::Lt) || rule.allows_op(FlatFilterOp::Lte)) {
                 return Err(column_denied().into());
             }
         } else if suffix != "_null" && !rule.allows_op(op) {
@@ -156,9 +170,9 @@ where
             "_from" | "_to" => self.date_range_filter(rule, suffix == "_from", value),
             "_min" | "_max" => {
                 let op = if suffix == "_min" {
-                    FilterOp::Gte
+                    FlatFilterOp::Gte
                 } else {
-                    FilterOp::Lte
+                    FlatFilterOp::Lte
                 };
                 Ok(Condition::all().add(self.range_expr(rule.column, op, value)?))
             }
@@ -186,9 +200,9 @@ where
             "_null" => {
                 let is_null = parse_null_flag(value)?;
                 let needed = if is_null {
-                    FilterOp::IsNull
+                    FlatFilterOp::IsNull
                 } else {
-                    FilterOp::IsNotNull
+                    FlatFilterOp::IsNotNull
                 };
                 if !rule.allows_op(needed) {
                     return Err(column_denied().into());
@@ -200,102 +214,6 @@ where
                 }))
             }
             _ => unreachable!(),
-        }
-    }
-
-    pub(super) fn conditions_filter(&self, query: &TableQuery) -> StoreResult<Option<Condition>> {
-        let conditions = query.conditions();
-        if conditions.len() > self.max_filter_conditions {
-            return Err(invalid_filter_value().into());
-        }
-        if query.filter_match() == FilterMatch::Any
-            && (!self.allow_filter_or || self.strict_indexed_filters)
-        {
-            return Err(column_denied().into());
-        }
-        if conditions.is_empty() {
-            return Ok(None);
-        }
-        let mut combined = match query.filter_match() {
-            FilterMatch::All => Condition::all(),
-            FilterMatch::Any => Condition::any(),
-        };
-        for cond in conditions {
-            combined = combined.add(self.single_condition_of(&cond.field, cond)?);
-        }
-        Ok(Some(combined))
-    }
-
-    pub(super) fn single_condition_of(
-        &self,
-        name: &str,
-        cond: &FilterCondition,
-    ) -> StoreResult<Condition> {
-        let rule = self.column(name, |rule| rule.filter)?;
-        self.ensure_rule_indexed(rule)?;
-        if (self.strict_indexed_filters && cond.op == FilterOp::Contains)
-            || !rule.allows_op(cond.op)
-        {
-            return Err(column_denied().into());
-        }
-        match cond.op {
-            FilterOp::Eq | FilterOp::Ne => {
-                let val = cond.value.as_ref().ok_or_else(invalid_filter_value)?;
-                if val.is_null() {
-                    return Ok(Condition::all().add(if cond.op == FilterOp::Eq {
-                        rule.column.is_null()
-                    } else {
-                        rule.column.is_not_null()
-                    }));
-                }
-                let typed = self.typed_filter_value(rule.column, val)?;
-                Ok(Condition::all().add(if cond.op == FilterOp::Eq {
-                    rule.column.eq(typed)
-                } else {
-                    rule.column.ne(typed)
-                }))
-            }
-            FilterOp::In | FilterOp::NotIn => self.in_condition(rule, cond),
-            FilterOp::Gt | FilterOp::Gte | FilterOp::Lt | FilterOp::Lte => {
-                let val = cond.value.as_ref().ok_or_else(invalid_filter_value)?;
-                Ok(Condition::all().add(self.range_expr(rule.column, cond.op, val)?))
-            }
-            FilterOp::Between => {
-                if cond.value.is_none() && cond.value_to.is_none() {
-                    return Err(invalid_filter_value().into());
-                }
-                let mut group = Condition::all();
-                if let Some(from) = &cond.value {
-                    group = group.add(self.range_expr(rule.column, FilterOp::Gte, from)?);
-                }
-                if let Some(to) = &cond.value_to {
-                    group = group.add(self.range_expr(rule.column, FilterOp::Lte, to)?);
-                }
-                Ok(group)
-            }
-            FilterOp::Prefix | FilterOp::Contains => {
-                let text = cond
-                    .value
-                    .as_ref()
-                    .and_then(Value::as_str)
-                    .ok_or_else(invalid_filter_value)?;
-                let pat = if cond.op == FilterOp::Prefix {
-                    prefix_pattern(text)
-                } else {
-                    contains_pattern(text)
-                };
-                Ok(Condition::all().add(rule.column.like(pat)))
-            }
-            FilterOp::IsNull | FilterOp::IsNotNull => {
-                if cond.value.is_some() || cond.value_to.is_some() {
-                    return Err(invalid_filter_value().into());
-                }
-                Ok(Condition::all().add(if cond.op == FilterOp::IsNull {
-                    rule.column.is_null()
-                } else {
-                    rule.column.is_not_null()
-                }))
-            }
         }
     }
 

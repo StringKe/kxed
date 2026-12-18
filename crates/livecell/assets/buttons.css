@@ -255,9 +255,9 @@
 }
 
 /* 触屏上点击区用伪元素外扩到 --kxed-touch-target，可见几何不变。只扩浮层标题、通知、侧栏这类独立的 md 及以上 subtle 键；
-   pill 与输入框清除键（transparent）、页签与列表行（sm 及以下）、筛选条件行的删除键都紧挨着别的可点元素，外扩会盖住它们。 */
+   pill 与输入框清除键（transparent）、页签与列表行（sm 及以下）紧挨着别的可点元素，外扩会盖住它们。 */
 @media (max-width: 40rem), (pointer: coarse) {
-  .kxed-close-button:not([data-variant="transparent"], .kxed-filter-builder-remove):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"])::after {
+  .kxed-close-button:not([data-variant="transparent"]):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"])::after {
     content: "";
     position: absolute;
     inset: min(0px, calc((100% - var(--kxed-touch-target)) / 2));

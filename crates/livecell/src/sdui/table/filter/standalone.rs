@@ -1,7 +1,8 @@
 //! 脱离表格使用的查询表单、顶部筛选栏与浮层筛选，例如放在 List 或仪表盘上方。
 //! `FilterState` 只持有筛选、草稿与展开状态，不取数；它与数据组件同名时共用同一组 `<名>_f_<键>` URL 键，提交后导航到新地址，数据组件在 mount 里从同一个地址解出同一组筛选。
 
-use super::bar::{wrap_tier, FilterBar, FilterBuilder};
+use super::advanced_search::AdvancedSearch;
+use super::bar::{wrap_tier, FilterBar};
 use super::layout::{render_bar, render_light, render_query, FilterArea, DEFAULT_VISIBLE_FILTERS};
 use super::{FilterTexts, FilterTier, TableFilter};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
@@ -80,8 +81,7 @@ impl FilterState {
 struct FilterSet {
     state: FilterState,
     filters: Vec<Box<dyn TableFilter>>,
-    builder: Option<FilterBuilder>,
-    advanced_modal: bool,
+    advanced_search: Option<AdvancedSearch>,
     texts: FilterTexts,
     active_chips: bool,
     columns: Option<u8>,
@@ -92,8 +92,7 @@ impl FilterSet {
         Self {
             state: state.clone(),
             filters: Vec::new(),
-            builder: None,
-            advanced_modal: false,
+            advanced_search: None,
             texts: FilterTexts::default(),
             active_chips: true,
             columns: None,
@@ -104,12 +103,16 @@ impl FilterSet {
         let mut cap =
             TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()));
         for filter in &self.filters {
+            let off_url = filter.off_url_keys();
+            if !off_url.is_empty() {
+                cap = cap.off_url_filters(off_url);
+            }
             if let Some((group_id, option_keys)) = filter.composite_group() {
                 cap = cap.composite_group(group_id, option_keys);
             }
         }
-        match &self.builder {
-            Some(builder) => cap.merge(builder.capabilities()),
+        match &self.advanced_search {
+            Some(search) => cap.merge(search.capabilities()),
             None => cap,
         }
     }
@@ -119,7 +122,7 @@ impl FilterSet {
             state: &self.state.table,
             ctx: *ctx,
             filters: &self.filters,
-            builder: self.builder.as_ref(),
+            advanced_search: self.advanced_search.as_ref(),
             texts: &self.texts,
             visible,
             columns: self.columns,
@@ -192,14 +195,9 @@ impl QueryFilter {
         self
     }
 
-    pub fn builder(mut self, builder: FilterBuilder) -> Self {
-        self.set.builder = Some(builder);
-        self
-    }
-
-    pub fn advanced_modal(mut self, builder: FilterBuilder) -> Self {
-        self.set.builder = Some(builder);
-        self.set.advanced_modal = true;
+    /// 挂接业务高级搜索弹窗表单。
+    pub fn advanced_search(mut self, search: AdvancedSearch) -> Self {
+        self.set.advanced_search = Some(search);
         self
     }
 
@@ -232,8 +230,7 @@ impl BarFilter {
     pub fn from_bar(state: &FilterState, bar: FilterBar) -> Self {
         let mut set = FilterSet::new(state);
         set.filters = bar.filters;
-        set.builder = bar.builder;
-        set.advanced_modal = bar.advanced_modal;
+        set.advanced_search = bar.advanced_search;
         set.active_chips = bar.active_chips;
         set.columns = bar.columns;
         if let Some(texts) = bar.texts {
@@ -254,8 +251,8 @@ impl BarFilter {
         self
     }
 
-    pub fn builder(mut self, builder: FilterBuilder) -> Self {
-        self.set.builder = Some(builder);
+    pub fn advanced_search(mut self, search: AdvancedSearch) -> Self {
+        self.set.advanced_search = Some(search);
         self
     }
 
@@ -288,6 +285,11 @@ impl LightFilter {
         Self {
             set: FilterSet::new(state),
         }
+    }
+
+    pub fn advanced_search(mut self, search: AdvancedSearch) -> Self {
+        self.set.advanced_search = Some(search);
+        self
     }
 }
 

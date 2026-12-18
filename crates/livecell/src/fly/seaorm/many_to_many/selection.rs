@@ -1,8 +1,8 @@
 use super::ManyToMany;
 use crate::fly::seaorm::{query::order, EntityKey, StoreResult};
 use crate::fly::ResourceError;
-use crate::fly::ResourceErrorKind::{Denied, Invalid};
-use crate::sdui::{FilterMatch, SortDirection, TableQuery};
+use crate::fly::ResourceErrorKind::Denied;
+use crate::sdui::{SortDirection, TableQuery};
 use sea_orm::{
     ColumnTrait, Condition, EntityTrait, IdenStatic, IntoActiveModel, Iterable, PrimaryKeyToColumn,
     QueryFilter, QueryOrder, Select, TryIntoModel,
@@ -53,31 +53,6 @@ where
                 None => self.related.column_filter(field, value)?,
             };
             select = select.filter(condition);
-        }
-        let conditions = query.conditions();
-        if conditions.len() > self.related.max_filter_conditions {
-            return Err(ResourceError::builtin(Invalid, "fly-error-filter-value").into());
-        }
-        if query.filter_match() == FilterMatch::Any
-            && (!self.related.allow_filter_or
-                || self.related.strict_indexed_filters
-                || self.links.related.strict_indexed_filters)
-        {
-            return Err(ResourceError::builtin(Denied, "fly-error-column-unavailable").into());
-        }
-        if !conditions.is_empty() {
-            let mut combined = match query.filter_match() {
-                FilterMatch::All => Condition::all(),
-                FilterMatch::Any => Condition::any(),
-            };
-            for cond in conditions {
-                let condition = match self.pivot_column(&cond.field) {
-                    Some(column) => self.links.related.single_condition_of(column, cond)?,
-                    None => self.related.single_condition_of(&cond.field, cond)?,
-                };
-                combined = combined.add(condition);
-            }
-            select = select.filter(combined);
         }
         Ok(select)
     }

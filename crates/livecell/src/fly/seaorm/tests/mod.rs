@@ -7,6 +7,7 @@ mod cursor;
 mod enhancements;
 mod filter_scalar;
 mod filters;
+mod funnel;
 mod lock_waits;
 mod log_redaction;
 mod many_to_many;

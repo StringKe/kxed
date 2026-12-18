@@ -25,16 +25,18 @@ pub use column::{
 };
 pub use component::{ExpandRender, ExpandedRow, Table};
 pub use filter::{
-    filter_advanced_style, filter_layout_style, next_day_ymd, today_in_offset, BarFilter,
-    CompositeFilter, CustomFilter, DateRangeBounds, DateRangeFilter, DateRangePreset, FilterBar,
-    FilterBuilder, FilterField, FilterFieldKind, FilterOption, FilterState, FilterTexts,
-    FilterTier, FiltersLayout, LightFilter, NumberRangeFilter, PreparedFilter, QueryFilter,
-    SelectFilter, TableFilter, TernaryFilter, TextFilter, TextFilterMatch, DEFAULT_VISIBLE_FILTERS,
+    filter_advanced_style, filter_layout_style, next_day_ymd, today_in_offset, AdvancedSearch,
+    AdvancedSearchPanel, AdvancedSearchPresentation, BarFilter, BatchTextFilter, CompositeFilter,
+    CustomFilter, DateFilter, DateRangeBounds, DateRangeFilter, DateRangePreset, FilterBar,
+    FilterOption, FilterSection, FilterState, FilterTexts, FilterTier, FiltersLayout, LightFilter,
+    NumberRangeFilter, PreparedFilter, QueryFilter, SearchTab, SearchTabs, SelectFilter,
+    TableFilter, TernaryFilter, TextFilter, TextFilterMatch, DEFAULT_VISIBLE_FILTERS,
 };
 pub use query::{
-    FilterCondition, FilterMatch, FilterOp, PaginationMode, SortDirection, TableCapabilities,
-    TableDensity, TableGroup, TablePagination, TableQuery, TableSort, DEFAULT_PER_PAGE,
-    MAX_FILTER_RULES, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+    parse_batch_items, BatchKey, DateRangeKey, FilterKey, FilterKeySet, FilterValueError,
+    FilterValueErrorKind, NumberRange, NumberRangeKey, PaginationMode, SortDirection,
+    TableCapabilities, TableDensity, TableGroup, TablePagination, TableQuery, TableSort,
+    UtcDateRange, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
 };
 pub use records::{
     list_input, record_failure, record_loader, record_page, tree_records, MemoryRecords,
@@ -43,16 +45,15 @@ pub use records::{
 };
 pub use state::{
     LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, COLUMN_PIN, COMPOSITE_PREFIX,
-    DRAFT_CONDITIONS_PREFIX, DRAFT_FILTER_MATCH, DRAFT_PREFIX, DRAFT_SEARCH, FILTERS_SEGMENT,
-    FILTER_ADD_CONDITION, FILTER_CLEAR_CONDITIONS, FILTER_REMOVE_CONDITION, FILTER_RESET,
-    FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_SELECTED, PIN_COLUMN_SEGMENT,
-    REORDER_SEGMENT, SELECT_PAGE, SET_ALL, SET_TOGGLE, TABLE_FIELD_ROOT,
+    DRAFT_PREFIX, DRAFT_SEARCH, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_DETAILS,
+    KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_SELECTED, PIN_COLUMN_SEGMENT, REORDER_SEGMENT, SELECT_PAGE,
+    SET_ALL, SET_TOGGLE, TABLE_FIELD_ROOT,
 };
 pub use summary::{SummaryCell, SummaryCompute, SummaryRow};
 pub use tab::{FilterTabs, TableTab};
 pub use url::{
-    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_DIRECTION, KEY_FILTER_MATCH,
-    KEY_FILTER_RULES, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_PIN,
-    KEY_SEARCH, KEY_SORT, KEY_TAB, SEARCH_PREFIX,
+    viewer_scope, TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_DIRECTION, KEY_FILTER_REF,
+    KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_PIN, KEY_SEARCH,
+    KEY_SORT, KEY_TAB, MAX_URL_FILTER_VALUE_BYTES, SEARCH_PREFIX,
 };
 pub use wire::{selected_keys, TableEdit, TableReorder};

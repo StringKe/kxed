@@ -1,11 +1,11 @@
-//! ListPage `options_async` 在查询表单与次级高级规则弹窗间的缓存共享测试。
+//! ListPage `options_async` 在查询表单与业务高级搜索弹窗间的缓存共享测试。
 
 use super::ListPage;
 use crate::fly::resource::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
 use crate::sdui::schema::Schema;
 use crate::sdui::table::{
-    FilterBar, FilterBuilder, FilterCondition, FilterField, FilterOption, MemoryRecords,
-    RecordPage, RecordSource, SelectFilter, Table, TableQuery, TableState,
+    AdvancedSearch, FilterBar, FilterOption, MemoryRecords, RecordPage, RecordSource, SelectFilter,
+    Table, TableQuery, TableState,
 };
 use crate::sdui::{LivecellRuntime, TextColumn, Viewer};
 use serde_json::{json, Value};
@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 #[tokio::test]
-async fn options_async_shares_cached_options_between_query_filter_and_advanced_modal() {
+async fn options_async_shares_cached_options_between_query_filter_and_advanced_search() {
     #[derive(Clone)]
     struct AsyncRes(Arc<AtomicUsize>, Arc<AtomicUsize>);
     impl ResourceContract for AsyncRes {
@@ -24,11 +24,11 @@ async fn options_async_shares_cached_options_between_query_filter_and_advanced_m
         }
         fn table_for(&self, state: &TableState) -> Table {
             let (rl, tl) = (self.0.clone(), self.1.clone());
-            let builder = FilterBuilder::new()
-                .field(FilterField::select("region").label("区域"))
-                .field(
-                    FilterField::select("tag")
+            let advanced = AdvancedSearch::new().section("基本信息", |s| {
+                s.filter(SelectFilter::make("region").label("区域")).filter(
+                    SelectFilter::make("tag")
                         .label("标签")
+                        .multiple()
                         .options_async(move |_| {
                             let c = tl.clone();
                             async move {
@@ -36,7 +36,8 @@ async fn options_async_shares_cached_options_between_query_filter_and_advanced_m
                                 Ok(vec![FilterOption::new("vip", "VIP 客户")])
                             }
                         }),
-                );
+                )
+            });
             let region = SelectFilter::make("region")
                 .label("区域")
                 .options_async(move |_| {
@@ -52,7 +53,7 @@ async fn options_async_shares_cached_options_between_query_filter_and_advanced_m
                     FilterBar::new()
                         .query()
                         .basic(region)
-                        .advanced_modal(builder),
+                        .advanced_search(advanced),
                 )
         }
         fn form() -> Schema {
@@ -84,13 +85,11 @@ async fn options_async_shares_cached_options_between_query_filter_and_advanced_m
             ListPage::with_routes(cloned.clone(), ResourceRoutes::new("/items"))
         })
         .expect("reg");
-    let conds = serde_json::to_string(&vec![
-        FilterCondition::eq("region", "dubai"),
-        FilterCondition::in_values("tag", ["vip"]),
-    ])
-    .unwrap();
     let page = runtime
-        .test(&format!("/items?items_fc={conds}"), Viewer::anonymous())
+        .test(
+            "/items?items_f_region=dubai&items_f_tag=vip",
+            Viewer::anonymous(),
+        )
         .await
         .expect("mount");
     let html = crate::fly::strip_kx_anchors(page.html());

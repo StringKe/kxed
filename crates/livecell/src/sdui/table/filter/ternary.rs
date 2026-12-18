@@ -3,6 +3,7 @@
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::table::query::FilterKey;
 use crate::sdui::RenderSink;
 use serde_json::Value;
 
@@ -25,6 +26,11 @@ impl TernaryFilter {
             all: crate::sdui::i18n::msg("sdui-all"),
             tier: FilterTier::Basic,
         }
+    }
+
+    /// 使用共享类型化筛选键构造三态筛选器，确保前后端键名一致。
+    pub fn for_key(key: FilterKey) -> Self {
+        Self::make(key.name())
     }
 
     pub fn tier(mut self, tier: FilterTier) -> Self {

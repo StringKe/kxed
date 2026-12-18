@@ -1,8 +1,6 @@
-//! 筛选区排布与共享渲染上下文：折叠面板、栅格查询表单、顶部单行筛选栏、一行浮层标签、生效胶囊条与高级条件构建器。
+//! 筛选区排布与共享渲染上下文：折叠面板、栅格查询表单、顶部单行筛选栏、一行浮层标签、生效胶囊条与业务高级搜索弹窗。
 
 mod bar;
-mod builder;
-mod builder_value;
 mod chips;
 mod light;
 mod modal;
@@ -10,14 +8,16 @@ mod query;
 mod query_drawer;
 
 pub(crate) use bar::render as render_bar;
+pub(crate) use chips::render as render_chips;
 pub(crate) use light::render as render_light;
+pub(crate) use modal::render as render_advanced_search;
 pub(crate) use query::render as render_query;
 pub(crate) use query_drawer::{
     scope_attrs as query_scope_attrs, trigger as render_query_trigger,
     write_scope_state as write_query_scope_state,
 };
 
-use super::{FilterBuilder, PreparedFilter, TableFilter};
+use super::{AdvancedSearch, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, Variant};
 use crate::sdui::table::state::{TableState, FILTER_SUBMIT};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style};
@@ -32,7 +32,7 @@ pub enum FiltersLayout {
     Query,
     /// 工具条里一行紧凑的筛选标签，标签显示字段名与当前值，点开浮层编辑，「应用」提交。
     Light,
-    /// 工具条上方的单行筛选栏：基础筛选常显，高级筛选与条件构建器收进抽屉，已生效条件渲染为可逐条清除的胶囊。
+    /// 工具条上方的单行筛选栏：基础筛选常显，次高频筛选收进抽屉，可选业务高级搜索弹窗，已生效条件渲染为可逐条清除的胶囊。
     Bar,
 }
 
@@ -51,19 +51,9 @@ pub struct FilterTexts {
     pub apply: Closure<String>,
     pub expand: Closure<String>,
     pub collapse: Closure<String>,
-    /// 窄屏与高级筛选弹窗的关闭按钮名称。
+    /// 窄屏与高级搜索弹窗的关闭按钮名称。
     pub close: Closure<String>,
     pub advanced: Closure<String>,
-    pub match_all: Closure<String>,
-    pub match_any: Closure<String>,
-    pub add_condition: Closure<String>,
-    pub remove_condition: Closure<String>,
-    pub clear_conditions: Closure<String>,
-    pub empty_conditions: Closure<String>,
-    pub field: Closure<String>,
-    pub operator: Closure<String>,
-    pub value: Closure<String>,
-    pub value_to: Closure<String>,
 }
 
 impl Default for FilterTexts {
@@ -80,16 +70,6 @@ impl Default for FilterTexts {
             collapse: text("sdui-collapse"),
             close: text("sdui-close"),
             advanced: text("sdui-filters-advanced"),
-            match_all: text("sdui-filter-match-all"),
-            match_any: text("sdui-filter-match-any"),
-            add_condition: text("sdui-filter-add-condition"),
-            remove_condition: text("sdui-filter-remove-condition"),
-            clear_conditions: text("sdui-filter-clear-conditions"),
-            empty_conditions: text("sdui-filter-empty-conditions"),
-            field: text("sdui-filter-field"),
-            operator: text("sdui-filter-operator"),
-            value: text("sdui-filter-value"),
-            value_to: text("sdui-filter-value-to"),
         }
     }
 }
@@ -130,7 +110,7 @@ pub(crate) struct FilterArea<'a> {
     pub state: &'a TableState,
     pub ctx: ClosureCtx<'a>,
     pub filters: &'a [Box<dyn TableFilter>],
-    pub builder: Option<&'a FilterBuilder>,
+    pub advanced_search: Option<&'a AdvancedSearch>,
     pub texts: &'a FilterTexts,
     pub visible: usize,
     pub columns: Option<u8>,
@@ -143,7 +123,7 @@ pub(crate) struct FilterArea<'a> {
 }
 
 impl<'a> FilterArea<'a> {
-    pub(super) fn prepared(&self, filter: &dyn TableFilter) -> PreparedFilter<'a> {
+    pub(crate) fn prepared(&self, filter: &dyn TableFilter) -> PreparedFilter<'a> {
         PreparedFilter::new(self.state, self.ctx, filter.keys())
     }
 
@@ -161,23 +141,40 @@ impl<'a> FilterArea<'a> {
     }
 
     pub(super) fn show_advanced_modal(&self) -> bool {
-        self.builder.is_some()
+        self.advanced_search
+            .is_some_and(|search| !search.is_empty())
+    }
+
+    pub(super) fn advanced_active_count(&self) -> usize {
+        self.advanced_search.map_or(0, |search| {
+            search
+                .all_filters()
+                .into_iter()
+                .filter(|filter| filter.summary(&self.prepared(*filter)).is_some())
+                .count()
+        })
     }
 
     pub(super) fn active_count(&self) -> usize {
         let search_active =
             usize::from(self.search.is_some() && !self.state.query().search().trim().is_empty());
-        let simple = self
-            .filters
-            .iter()
-            .filter(|filter| filter.summary(&self.prepared(&***filter)).is_some())
-            .count();
-        search_active + simple + self.state.query().conditions().len()
+        let mut seen = std::collections::BTreeSet::new();
+        let mut count = search_active;
+        for filter in self.filters.iter().map(|f| &**f).chain(
+            self.advanced_search
+                .into_iter()
+                .flat_map(AdvancedSearch::all_filters),
+        ) {
+            if seen.insert(filter.keys()) && filter.summary(&self.prepared(filter)).is_some() {
+                count += 1;
+            }
+        }
+        count
     }
 }
 
 /// 一个筛选项：可见标题加控件，与折叠面板同一种结构。
-pub(super) fn write_field(
+pub(crate) fn write_field(
     label: &str,
     hidden: bool,
     write_control: impl Fn(&mut RenderSink<'_>),

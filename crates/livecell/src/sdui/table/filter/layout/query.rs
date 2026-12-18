@@ -17,11 +17,7 @@ use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
 const WIDE_PLACEHOLDER: usize = 24;
 
 pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
-    if area.filters.is_empty()
-        && area.builder.is_none()
-        && area.search.is_none()
-        && area.state.query().conditions().is_empty()
-    {
+    if area.filters.is_empty() && !area.show_advanced_modal() && area.search.is_none() {
         return false;
     }
     crate::sdui::bundles::push_sdui_components(sink);
@@ -156,8 +152,8 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
                 .render_with_context(&area.ctx, s);
         }
         if area.show_advanced_modal() {
-            if let Some(b) = area.builder {
-                modal::render(area, b, s);
+            if let Some(search) = area.advanced_search {
+                modal::render(area, search, s);
             }
         }
     });

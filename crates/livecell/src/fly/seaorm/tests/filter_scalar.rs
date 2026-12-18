@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::fly::ResourceErrorKind;
-use crate::sdui::{FilterCondition, FilterOp, TableQuery};
+use crate::sdui::TableQuery;
 use sea_orm::{entity::prelude::*, DatabaseBackend, QueryTrait, Schema};
 use serde::{Deserialize, Serialize};
 
@@ -46,21 +46,15 @@ async fn setup_store() -> (DatabaseConnection, SeaOrmStore<item::Entity>, Viewer
             ColumnRule::new(item::Column::IsEnabled)
                 .writable()
                 .searchable_exact()
-                .filterable()
-                .filter_ops([FilterOp::Ne, FilterOp::NotIn]),
+                .filterable(),
             ColumnRule::new(item::Column::OptionalFlag)
                 .writable()
-                .filterable()
-                .filter_ops([FilterOp::Ne, FilterOp::NotIn]),
+                .filterable(),
             ColumnRule::new(item::Column::Count)
                 .writable()
                 .searchable_exact()
-                .filterable()
-                .filter_ops([FilterOp::Ne, FilterOp::NotIn]),
-            ColumnRule::new(item::Column::Ratio)
-                .writable()
-                .filterable()
-                .filter_ops([FilterOp::Ne]),
+                .filterable(),
+            ColumnRule::new(item::Column::Ratio).writable().filterable(),
         ],
         |v| async move {
             Ok(DataScope::tenant(
@@ -183,11 +177,6 @@ async fn scalar_string_fallback_handles_bool_number_and_preserves_strings() {
             7,
         ),
         (
-            "bool_flat_ne",
-            TableQuery::new().with_filter("isEnabled_ne", json!("true")),
-            3,
-        ),
-        (
             "bool_global_search",
             TableQuery::new().with_search("true"),
             4,
@@ -196,30 +185,6 @@ async fn scalar_string_fallback_handles_bool_number_and_preserves_strings() {
             "bool_col_search",
             TableQuery::new().with_column_search("isEnabled", "false"),
             3,
-        ),
-        (
-            "bool_cond_eq",
-            TableQuery::new().with_condition(FilterCondition::eq("isEnabled", json!("false"))),
-            3,
-        ),
-        (
-            "bool_cond_ne",
-            TableQuery::new().with_condition(FilterCondition::ne("isEnabled", json!("false"))),
-            4,
-        ),
-        (
-            "bool_cond_in",
-            TableQuery::new()
-                .with_condition(FilterCondition::in_values("isEnabled", [json!("false")])),
-            3,
-        ),
-        (
-            "bool_cond_not_in",
-            TableQuery::new().with_condition(FilterCondition::not_in_values(
-                "isEnabled",
-                [json!("false")],
-            )),
-            4,
         ),
         (
             "int_str_eq",
@@ -242,11 +207,6 @@ async fn scalar_string_fallback_handles_bool_number_and_preserves_strings() {
             2,
         ),
         (
-            "int_str_ne",
-            TableQuery::new().with_filter("count_ne", json!("10")),
-            6,
-        ),
-        (
             "int_str_min_max",
             TableQuery::new()
                 .with_filter("count_min", json!("10"))
@@ -266,62 +226,12 @@ async fn scalar_string_fallback_handles_bool_number_and_preserves_strings() {
             TableQuery::new().with_column_search("count", "10"),
             1,
         ),
-        (
-            "int_cond_eq",
-            TableQuery::new().with_condition(FilterCondition::eq("count", json!("20"))),
-            1,
-        ),
-        (
-            "int_cond_ne",
-            TableQuery::new().with_condition(FilterCondition::ne("count", json!("20"))),
-            6,
-        ),
-        (
-            "int_cond_in",
-            TableQuery::new().with_condition(FilterCondition::in_values(
-                "count",
-                [json!("10"), json!("20")],
-            )),
-            2,
-        ),
-        (
-            "int_cond_not_in",
-            TableQuery::new().with_condition(FilterCondition::not_in_values(
-                "count",
-                [json!("10"), json!("20")],
-            )),
-            5,
-        ),
-        (
-            "int_cond_gt_lte",
-            TableQuery::new()
-                .with_condition(FilterCondition::gt("count", json!("20")))
-                .with_condition(FilterCondition::lte("count", json!("50"))),
-            3,
-        ),
-        (
-            "int_cond_gte_lt",
-            TableQuery::new()
-                .with_condition(FilterCondition::gte("count", json!("20")))
-                .with_condition(FilterCondition::lt("count", json!("40"))),
-            2,
-        ),
-        (
-            "int_cond_between",
-            TableQuery::new().with_condition(FilterCondition::between(
-                "count",
-                json!("10"),
-                json!("30"),
-            )),
-            3,
-        ),
     ];
     for (label, query, expected) in count_cases {
         let total = store.list(&v, &query).await.unwrap().total().unwrap();
         assert_eq!(total, expected, "case {label}");
     }
 
-    // 字符串列保留原始文本，不被回退转成布尔或数字
     assert_eq!(
         names_of(
             &store,
@@ -341,14 +251,12 @@ async fn scalar_string_fallback_handles_bool_number_and_preserves_strings() {
         vec!["42"]
     );
 
-    // 非法标量与非法范围值统一返回 Invalid
     for bad in [
         TableQuery::new().with_filter("isEnabled", json!("not_a_bool")),
         TableQuery::new().with_filter("isEnabled", json!("123")),
         TableQuery::new().with_filter("count", json!("eleven")),
         TableQuery::new().with_filter("count", json!("true")),
         TableQuery::new().with_filter("count", json!("1.5")),
-        TableQuery::new().with_condition(FilterCondition::gt("count", json!(null))),
         TableQuery::new().with_filter("count_min", json!([1])),
         TableQuery::new().with_filter("count_min", json!({})),
     ] {
@@ -364,8 +272,6 @@ async fn like_filters_emit_escape_clause_and_match_wildcards_literally() {
     let queries = [
         TableQuery::new().with_filter("name_prefix", json!("ab_")),
         TableQuery::new().with_filter("name_contains", json!("100%")),
-        TableQuery::new().with_condition(FilterCondition::prefix("name", json!("ab_"))),
-        TableQuery::new().with_condition(FilterCondition::contains("name", json!("100%"))),
     ];
     for query in &queries {
         let select = store.query(query).unwrap();
@@ -385,8 +291,6 @@ async fn like_filters_emit_escape_clause_and_match_wildcards_literally() {
 
     assert_eq!(names_of(&store, &v, &queries[0]).await, vec!["ab_1"]);
     assert_eq!(names_of(&store, &v, &queries[1]).await, vec!["100%"]);
-    assert_eq!(names_of(&store, &v, &queries[2]).await, vec!["ab_1"]);
-    assert_eq!(names_of(&store, &v, &queries[3]).await, vec!["100%"]);
     assert_eq!(
         names_of(
             &store,
