@@ -19,7 +19,7 @@
 
 :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-icon {
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
 }
 
 /* 无框指标块没有可着色的底面，可点的指标在悬停时只把标签换成链接色。 */

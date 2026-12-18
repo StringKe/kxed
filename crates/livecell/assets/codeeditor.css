@@ -85,10 +85,10 @@
   grid-column: 1;
   grid-row: 1;
   padding: var(--kxed-textarea-py) var(--kxed-space-2);
-  border-right: 1px solid var(--kxed-border);
+  border-inline-end: 1px solid var(--kxed-border);
   background: var(--kxed-subtle);
   color: var(--kxed-muted);
-  text-align: right;
+  text-align: end;
   white-space: pre;
   overflow: hidden;
   user-select: none;

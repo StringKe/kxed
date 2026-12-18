@@ -2,6 +2,7 @@ mod backend_kind;
 mod binaries;
 mod comments;
 mod css_calc;
+mod css_logical;
 mod css_media;
 mod css_tokens;
 mod icons;
@@ -83,12 +84,15 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(wire_names::stale_exemptions(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens and uses range media queries on the Mantine breakpoints, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, uses range media queries on the Mantine breakpoints and writes margins, paddings, text alignment, float and clear in logical directions, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
             files.len()
         );
         let near = near_limit(sizes);
         if !near.is_empty() {
-            println!("NOTE: {} code files have {NEAR_FILE_LINES} lines or more; split them by responsibility before they pass {MAX_FILE_LINES}:", near.len());
+            println!(
+                "NOTE: {} code files have {NEAR_FILE_LINES} lines or more; split them by responsibility before they pass {MAX_FILE_LINES}:",
+                near.len()
+            );
             for (path, lines) in near {
                 println!("  {}: {lines} lines", path.display());
             }
@@ -205,6 +209,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(limits::failures(&shown, &lines));
     failures.extend(waits::failures(&shown, &lines));
     failures.extend(css_tokens::failures(&shown, &lines));
+    failures.extend(css_logical::failures(&shown, &lines));
     failures.extend(css_media::failures(&shown, &lines));
     failures.extend(icons::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
@@ -239,6 +244,8 @@ fn is_test_file(path: &Path) -> bool {
 mod backend_kind_tests;
 #[cfg(test)]
 mod css_calc_tests;
+#[cfg(test)]
+mod css_logical_tests;
 #[cfg(test)]
 mod css_media_tests;
 #[cfg(test)]

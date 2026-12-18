@@ -129,10 +129,10 @@
   background-color: var(--kxed-surface);
 }
 .kxed-widget > .kxed-widget-body .kxed-table-scroll > .kxed-table { border-radius: var(--kxed-radius-md); }
-.kxed-widget > .kxed-widget-body :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child > :first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); }
-.kxed-widget > .kxed-widget-body :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child > :last-child { border-start-end-radius: calc(var(--kxed-radius-md) - 1px); }
-.kxed-widget > .kxed-widget-body :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child > :first-child { border-end-start-radius: calc(var(--kxed-radius-md) - 1px); }
-.kxed-widget > .kxed-widget-body :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child > :last-child { border-end-end-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child > :first-child { border-start-start-radius: var(--kxed-radius-md-inner); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child > :last-child { border-start-end-radius: var(--kxed-radius-md-inner); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child > :first-child { border-end-start-radius: var(--kxed-radius-md-inner); }
+.kxed-widget > .kxed-widget-body :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child > :last-child { border-end-end-radius: var(--kxed-radius-md-inner); }
 .kxed-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--kxed-space-4); }
 
 /* 6 张 KPI 卡片在桌面端均衡呈 3×2，避免 1440px 下出现 5+1 落单尾行。 */

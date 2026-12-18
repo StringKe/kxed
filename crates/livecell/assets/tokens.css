@@ -113,6 +113,7 @@
   --kxed-control-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-control-border-hover: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-divider: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-tab-rule: inset 0 -2px 0 var(--kxed-divider);
   --kxed-code-bg: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
   --kxed-track: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   --kxed-mark-bg: light-dark(var(--kxed-yellow-2), var(--kxed-yellow-5));
@@ -171,6 +172,7 @@
   --kxed-radius-xs: 0.125rem; --kxed-radius-sm: 0.25rem; --kxed-radius-md: 0.5rem; --kxed-radius-lg: 1rem; --kxed-radius-xl: 2rem;
   --kxed-radius: var(--kxed-radius-md);
   --kxed-radius-pill: 999px;
+  --kxed-radius-md-inner: calc(var(--kxed-radius-md) - 1px);
 
   --kxed-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --kxed-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;

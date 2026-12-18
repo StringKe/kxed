@@ -184,7 +184,7 @@
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  text-align: left;
+  text-align: start;
 }
 .kxed-timezone-switch-primary {
   display: inline-flex;

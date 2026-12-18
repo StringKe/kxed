@@ -89,28 +89,37 @@
   padding: 0;
 }
 
+/* 角标贴在 start 或 end 角，向外挪出的横向位移随书写方向取反。 */
+.kxed-indicator-badge {
+  --kxed-badge-x: 35%;
+}
+
+.kxed-indicator-badge:dir(rtl) {
+  --kxed-badge-x: -35%;
+}
+
 .kxed-indicator-badge[data-placement="top-end"] {
   top: 0;
-  right: 0;
-  transform: translate(35%, -35%);
+  inset-inline-end: 0;
+  transform: translate(var(--kxed-badge-x), -35%);
 }
 
 .kxed-indicator-badge[data-placement="top-start"] {
   top: 0;
-  left: 0;
-  transform: translate(-35%, -35%);
+  inset-inline-start: 0;
+  transform: translate(calc(-1 * var(--kxed-badge-x)), -35%);
 }
 
 .kxed-indicator-badge[data-placement="bottom-end"] {
   bottom: 0;
-  right: 0;
-  transform: translate(35%, 35%);
+  inset-inline-end: 0;
+  transform: translate(var(--kxed-badge-x), 35%);
 }
 
 .kxed-indicator-badge[data-placement="bottom-start"] {
   bottom: 0;
-  left: 0;
-  transform: translate(-35%, 35%);
+  inset-inline-start: 0;
+  transform: translate(calc(-1 * var(--kxed-badge-x)), 35%);
 }
 
 .kxed-divider {
