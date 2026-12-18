@@ -1,7 +1,7 @@
 //! `DateColumn` 与 `DateEntry` 共享的日期时间解析、Unix 时间戳识别与统一 `TimeDisplay` 委托。
 
+use crate::sdui::schema::{Closure, ClosureCtx};
 use crate::sdui::time::{format_utc_iso, TimeDisplay, TimeStyle};
-use crate::sdui::RenderSink;
 use jiff::Timestamp;
 use serde_json::Value;
 
@@ -71,53 +71,133 @@ pub(crate) fn split_date(state: &str) -> &str {
 }
 
 /// `<time>` 元素渲染参数，由 `DateColumn` 与 `DateEntry` 共同构造。
-pub(crate) struct TimeRenderSpec<'a> {
-    pub(crate) machine: &'a str,
-    pub(crate) custom_text: Option<&'a str>,
-    pub(crate) date_only: bool,
-    pub(crate) calendar_date: bool,
-    pub(crate) viewer_time_zone: bool,
-    pub(crate) relative: bool,
-    pub(crate) with_millis: bool,
-    pub(crate) utc_tooltip: Option<bool>,
+pub(super) struct DateFormat {
+    pub(super) datetime: Option<Closure<String>>,
+    pub(super) date_only: bool,
+    pub(super) calendar_date: bool,
+    pub(super) viewer_time_zone: bool,
+    pub(super) relative: bool,
+    pub(super) with_millis: bool,
+    pub(super) utc_tooltip: Option<bool>,
+    pub(super) timestamp_unit: TimestampUnit,
 }
 
-/// 委托统一 [`TimeDisplay`] 构造 `<time>` 元素，保证正文、悬停 `title` 与前端属性全仓一致。
-pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>, sink: &mut RenderSink<'_>) -> bool {
-    let mut display = TimeDisplay::iso(spec.machine);
-    if spec.calendar_date {
-        display = display.calendar_date();
-        if spec.viewer_time_zone {
-            display = display.with_business_tz_annotation();
+impl Default for DateFormat {
+    fn default() -> Self {
+        Self {
+            datetime: None,
+            date_only: false,
+            calendar_date: false,
+            viewer_time_zone: true,
+            relative: false,
+            with_millis: false,
+            utc_tooltip: None,
+            timestamp_unit: TimestampUnit::Auto,
         }
-        if let Some(text) = spec.custom_text {
+    }
+}
+
+impl DateFormat {
+    /// 委托统一 [`TimeDisplay`] 构造 `<time>` 元素，保证正文、悬停 `title` 与前端属性全仓一致。
+    pub(super) fn display(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        value: Option<&Value>,
+        state: &str,
+        custom_text: Option<String>,
+    ) -> TimeDisplay {
+        let machine = match &self.datetime {
+            Some(datetime) => datetime.get(ctx),
+            None if self.calendar_date => split_date(state).to_owned(),
+            None => normalize_temporal_value(value, state, self.timestamp_unit),
+        };
+        let mut display = TimeDisplay::iso(machine);
+        if let Some(text) = custom_text {
             display = display.custom_text(text);
         }
-        return display.render_with_localized(sink);
+        if self.calendar_date {
+            display = display.calendar_date();
+            if self.viewer_time_zone {
+                display = display.with_business_tz_annotation();
+            }
+            return display;
+        }
+        let style = if self.relative {
+            TimeStyle::Relative
+        } else if self.date_only {
+            TimeStyle::Date
+        } else if self.with_millis {
+            TimeStyle::DateTimeMillis
+        } else {
+            TimeStyle::DateTime
+        };
+        display = display.style(style);
+        if !self.viewer_time_zone && !self.relative {
+            display = display.utc();
+        }
+        match self.utc_tooltip {
+            Some(true) => display.with_tooltip(),
+            Some(false) => display.without_tooltip(),
+            None => display,
+        }
     }
-    let style = if spec.relative {
-        TimeStyle::Relative
-    } else if spec.date_only {
-        TimeStyle::Date
-    } else if spec.with_millis {
-        TimeStyle::DateTimeMillis
-    } else {
-        TimeStyle::DateTime
-    };
-    display = display.style(style);
-    if !spec.viewer_time_zone && !spec.relative {
-        display = display.utc();
-    }
-    match spec.utc_tooltip {
-        Some(true) => display = display.with_tooltip(),
-        Some(false) => display = display.without_tooltip(),
-        None => {}
-    }
-    if let Some(text) = spec.custom_text {
-        display = display.custom_text(text);
-    }
-    display.render_with_localized(sink)
 }
+
+macro_rules! date_format_builders {
+    () => {
+        /// 按查看者/业务时区显示（瞬时时刻默认开启）：正文按当前时区渲染且不带偏移，悬停 `title` 显示业务时间与时区偏移（如 `UTC+04:00`），浏览器 runtime 按 `data-livecell-tz` 或本地时区同步。
+        pub fn viewer_time_zone(mut self) -> Self {
+            self.format.viewer_time_zone = true;
+            self
+        }
+
+        /// 显式关闭查看者/业务时区换算，固定按 UTC 输出。
+        pub fn utc(self) -> Self {
+            self.without_viewer_time_zone()
+        }
+
+        /// 显式关闭查看者/业务时区换算，固定按 UTC 输出。
+        pub fn without_viewer_time_zone(mut self) -> Self {
+            self.format.viewer_time_zone = false;
+            self
+        }
+
+        /// 保留毫秒显示（`YYYY-MM-DD HH:mm:ss.SSS`），供审计日志等高频事件精确区分同一秒内的先后顺序。
+        pub fn with_millis(mut self) -> Self {
+            self.format.with_millis = true;
+            self
+        }
+
+        /// 显式在 `<time>` 上输出悬停 `title="YYYY-MM-DD HH:mm:ss UTC±HH:MM"`。
+        pub fn utc_tooltip(mut self) -> Self {
+            self.format.utc_tooltip = Some(true);
+            self
+        }
+
+        /// 关闭 `<time>` 上的 hover UTC `title` 提示。
+        pub fn without_utc_tooltip(mut self) -> Self {
+            self.format.utc_tooltip = Some(false);
+            self
+        }
+
+        /// 显式按 Unix 秒解析整数时间戳。
+        pub fn unix_secs(self) -> Self {
+            self.timestamp_unit(TimestampUnit::Seconds)
+        }
+
+        /// 显式按 Unix 毫秒解析整数时间戳。
+        pub fn unix_ms(self) -> Self {
+            self.timestamp_unit(TimestampUnit::Milliseconds)
+        }
+
+        /// 业务日历日模式（如账单日/日结单）：纯 `YYYY-MM-DD`，严禁输出 `data-livecell-tz` 触发前端换算；可与 `viewer_time_zone()` 联用仅作口径标注。
+        pub fn calendar_date(mut self) -> Self {
+            self.format.calendar_date = true;
+            self
+        }
+    };
+}
+pub(super) use date_format_builders;
 
 fn unix_to_utc_iso(n: i64, unit: TimestampUnit) -> Option<String> {
     let ts = match unit {

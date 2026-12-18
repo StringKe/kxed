@@ -2,7 +2,7 @@
 
 use super::tests::cell;
 use super::DateColumn;
-use crate::sdui::ClosureCtx;
+use crate::sdui::{ClosureCtx, DateEntry, Infolist};
 use serde_json::json;
 
 #[test]
@@ -37,6 +37,36 @@ fn date_cells_keep_the_machine_value_and_delegate_the_human_text() {
     );
     assert!(missing.contains(">--</td>"), "{missing}");
     assert!(!missing.contains("<time"), "{missing}");
+}
+
+#[test]
+fn empty_date_text_keeps_the_column_datetime_but_uses_the_entry_placeholder() {
+    let record = json!({"created_at": "2026-09-05T11:22:33Z"});
+    let machine = "2026-12-01T00:00:00Z";
+    let column = cell(
+        &DateColumn::make("created_at")
+            .datetime(machine)
+            .format_state_using("")
+            .placeholder("missing")
+            .prefix("[")
+            .suffix("]"),
+        record.clone(),
+    );
+    assert!(
+        column.contains(&format!("[<time datetime=\"{machine}\"></time>]")),
+        "{column}"
+    );
+
+    let details = Infolist::make(record)
+        .entry(
+            DateEntry::make("created_at")
+                .datetime(machine)
+                .format_state_using("")
+                .placeholder("missing"),
+        )
+        .render_to_string();
+    assert!(details.contains("missing"), "{details}");
+    assert!(!details.contains("<time"), "{details}");
 }
 
 #[test]

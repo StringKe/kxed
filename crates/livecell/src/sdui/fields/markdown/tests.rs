@@ -1,39 +1,5 @@
 use super::{MarkdownButton, MarkdownEditor};
-
-fn strip_kx_anchors(html: &str) -> String {
-    let mut no_comments = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(pos) = rest.find("<!--") {
-        no_comments.push_str(&rest[..pos]);
-        let after = &rest[pos + 4..];
-        if after.starts_with("kx:") || after.starts_with("/kx:") {
-            if let Some(end) = after.find("-->") {
-                rest = &after[end + 3..];
-                continue;
-            }
-        }
-        no_comments.push_str("<!--");
-        rest = after;
-    }
-    no_comments.push_str(rest);
-    let mut out = String::with_capacity(no_comments.len());
-    let mut rest = no_comments.as_str();
-    while let Some(pos) = rest.find(" data-kx-s=\"") {
-        out.push_str(&rest[..pos]);
-        let after = &rest[pos + " data-kx-s=\"".len()..];
-        if let Some(end) = after.find('"') {
-            let val = &after[..end];
-            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
-                rest = &after[end + 1..];
-                continue;
-            }
-        }
-        out.push_str(" data-kx-s=\"");
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
+use crate::sdui::strip_kx_anchors;
 
 /// 只保留 `.kxed-markdown-toolbar` 到它第一个 `</div>` 为止的片段，让工具栏断言不会被编辑器与预览里的内容干扰。
 fn toolbar_of(html: &str) -> &str {

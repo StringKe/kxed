@@ -1,43 +1,9 @@
 //! TreeSelect 的合同：取值来自 field store、三种回显策略、只读与禁用不输出动作、校验错误外壳，以及 `tree_select` 规则拒绝树里不存在的 id。
 
 use crate::sdui::schema::{field::AsField, ClosureCtx};
-
-fn strip_kx_anchors(html: &str) -> String {
-    let mut no_comments = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(pos) = rest.find("<!--") {
-        no_comments.push_str(&rest[..pos]);
-        let after = &rest[pos + 4..];
-        if after.starts_with("kx:") || after.starts_with("/kx:") {
-            if let Some(end) = after.find("-->") {
-                rest = &after[end + 3..];
-                continue;
-            }
-        }
-        no_comments.push_str("<!--");
-        rest = after;
-    }
-    no_comments.push_str(rest);
-    let mut out = String::with_capacity(no_comments.len());
-    let mut rest = no_comments.as_str();
-    while let Some(pos) = rest.find(" data-kx-s=\"") {
-        out.push_str(&rest[..pos]);
-        let after = &rest[pos + " data-kx-s=\"".len()..];
-        if let Some(end) = after.find('"') {
-            let val = &after[..end];
-            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
-                rest = &after[end + 1..];
-                continue;
-            }
-        }
-        out.push_str(" data-kx-s=\"");
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
 use crate::sdui::{
-    RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer,
+    strip_kx_anchors, RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect,
+    TreeState, Viewer,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
