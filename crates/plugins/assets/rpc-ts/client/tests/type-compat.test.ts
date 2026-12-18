@@ -9,9 +9,11 @@ import { test } from 'vite-plus/test'
 const clientDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tscBin = path.join(clientDir, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc')
 
-function runTsc(tsconfigPath: string): { status: number; output: string } {
+function runTsc(tsconfigPath: string, types?: string[]): { status: number; output: string } {
   try {
-    const stdout = execFileSync(tscBin, ['--noEmit', '-p', tsconfigPath], {
+    const args = ['--noEmit', '-p', tsconfigPath]
+    if (types) args.push('--types', types.join(','))
+    const stdout = execFileSync(tscBin, args, {
       cwd: clientDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -32,8 +34,15 @@ for (const [label, config] of [
   ['Bun + DOM mixed', 'tests/tsconfig.bun-dom.json'],
 ] as const) {
   test(`generated client passes tsc --noEmit under ${label} types`, () => {
-    const result = runTsc(path.join(clientDir, config))
-    assert.equal(result.status, 0, `${label} failed:\n${result.output}`)
+    const file = path.join(clientDir, config)
+    const { compilerOptions } = JSON.parse(readFileSync(file, 'utf8')) as { compilerOptions: { types: string[] } }
+    const { types } = compilerOptions
+    const variants = Array.from({ length: types.length + 1 }, (_, i) => [...types.slice(0, i), 'node', ...types.slice(i)])
+    const errors = [undefined, ...variants].flatMap((variant) => {
+      const result = runTsc(file, variant)
+      return result.status === 0 ? [] : [`${label} with ${variant?.join(',') ?? 'default'} types:\n${result.output}`]
+    })
+    assert.equal(errors.length, 0, errors.join('\n'))
   })
 }
 

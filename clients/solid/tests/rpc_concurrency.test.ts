@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { createRoot, resolve } from 'solid-js'
+import { createRoot, createSignal, resolve } from 'solid-js'
 import {
-  buildSsrCallKey, clearClientDehydrationCache, createConnection, createRpcQuery, readSsrDehydration,
+  buildSsrCallKey, clearClientDehydrationCache, createConnection, createRpcQuery, createSsrDehydrationStore, readSsrDehydration,
   type CallOptions, type RpcQueryOptions, type Transport,
 } from '../src/index.js'
 
@@ -89,3 +89,45 @@ it('多个查询仅首次消费 SSR 数据，身份、构建、过程或输入�
     }
   }
 })
+
+for (const refetchFirst of [false, true]) {
+  it(`同一查询切换输入后不会再次使用 SSR 快照（主动刷新=${refetchFirst}）`, async () => {
+    const name = 'feed.list'
+    for (let route = 0; route < 8; route++) {
+      const pages = refetchFirst ? [1, 2] : [0, 1, 2]
+      const initialCalls = Object.fromEntries(pages.map(page => [buildSsrCallKey(name, page), { page, from: 'ssr' }]))
+      const requests: number[] = []
+      const { query, change, dispose } = createRoot((dispose) => {
+        const [page, change] = createSignal(0)
+        const query = createRpcQuery({
+          name, input: page, dehydrationStore: createSsrDehydrationStore({ initialCalls }),
+          call: async (page: number) => {
+            requests.push(page)
+            return { page, from: 'network' }
+          },
+        })
+        return { query, change, dispose }
+      })
+      const read = (page: number) => vi.waitFor(() => {
+        const data = query.data()
+        expect(data?.page).toBe(page)
+        return data
+      }, { interval: 1 })
+      try {
+        expect(await read(0)).toEqual({ page: 0, from: refetchFirst ? 'network' : 'ssr' })
+        if (refetchFirst) expect(await query.refetch()).toEqual({ page: 0, from: 'network' })
+        const expected = refetchFirst ? [0, 0] : []
+        let page = 0
+        for (const bit of [1, 2, 4]) {
+          page = (page + (route & bit ? 2 : 1)) % 3
+          change(page)
+          expected.push(page)
+          expect(await read(page)).toEqual({ page, from: 'network' })
+          expect(requests).toEqual(expected)
+        }
+      } finally {
+        dispose()
+      }
+    }
+  })
+}

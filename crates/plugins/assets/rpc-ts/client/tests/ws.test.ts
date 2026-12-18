@@ -3,6 +3,7 @@ import { test } from 'vite-plus/test'
 import { createRpcClient, isRpcError, type Transport } from '../src/runtime.ts'
 import { autoTransport, DISPOSED, wsTransport, type WsCloseEvent } from '../src/ws.ts'
 
+import { jsonInputs } from './http.ts'
 import { sockets, tick } from './socket.ts'
 
 test('a call sends one frame with the header meta and resolves the item', async () => {
@@ -156,20 +157,22 @@ test('autoTransport falls back only when the first handshake fails', async () =>
 test('wsTransport omits input field for undefined and sends explicit null for null', async () => {
   const { opened, socket } = sockets()
   const transport = wsTransport('ws://test/_rpc/ws', { socket })
-  const omitted = transport.call('orders.list', undefined, {})
-  const explicitNull = transport.call('orders.list', null, {})
+  const pending = jsonInputs.map(([input]) => transport.call('orders.list', input, {}))
   await tick()
   opened[0].open()
   await tick()
-  assert.equal('input' in opened[0].sent[0], false)
-  assert.equal('input' in opened[0].sent[1], true)
-  assert.equal(opened[0].sent[1].input, null)
-  opened[0].receive({ corr: 1, kind: 'item', payload: 7 })
-  opened[0].receive({ corr: 1, kind: 'done' })
-  opened[0].receive({ corr: 2, kind: 'item', payload: null })
-  opened[0].receive({ corr: 2, kind: 'done' })
-  assert.equal(await omitted, 7)
-  assert.equal(await explicitNull, null)
+  assert.equal(opened[0].sent.length, jsonInputs.length)
+  for (const [index, [, expected]] of jsonInputs.entries()) {
+    const frame = opened[0].sent[index]
+    assert.equal('input' in frame, expected !== undefined)
+    assert.deepEqual(frame.input, expected)
+    opened[0].receive({ corr: frame.corr, kind: 'item', payload: expected === undefined ? 7 : expected })
+    opened[0].receive({ corr: frame.corr, kind: 'done' })
+  }
+  assert.deepEqual(
+    await Promise.all(pending),
+    jsonInputs.map(([, expected]) => (expected === undefined ? 7 : expected)),
+  )
 })
 
 for (const [code, expected, status] of [
@@ -177,6 +180,37 @@ for (const [code, expected, status] of [
   [4001, 'unauthorized', 401],
   [1008, 'policy_violation', 403],
 ] as const) {
+  test(`terminal close ${code} preserves completed calls and fails only outstanding ones`, async () => {
+    for (let completed = 0; completed < 8; completed++) {
+      const { opened, socket } = sockets()
+      const transport = wsTransport('ws://test/_rpc/ws', { socket })
+      const requests = [0, 1, 2]
+      const failure = (error: unknown) => (isRpcError(error) ? [error.code, error.status] : error)
+      const pending = Promise.all(requests.map((index) => transport.call('orders.read', index, {}).catch(failure)))
+      await tick()
+      const ws = opened[0]
+      ws.open()
+      await tick()
+      assert.equal(ws.sent.length, requests.length)
+      for (const index of requests) {
+        if (!(completed & (1 << index))) continue
+        const corr = ws.sent[index].corr
+        ws.receive({ corr, kind: 'item', payload: index })
+        ws.receive({ corr, kind: 'done' })
+      }
+      await tick()
+      ws.close(code)
+      assert.deepEqual(
+        await pending,
+        requests.map((index) => (completed & (1 << index) ? index : [expected, status])),
+        `completed=${completed}`,
+      )
+      const next = transport.call('orders.read', 3, {}).catch(failure)
+      assert.equal(opened.length, 1)
+      assert.deepEqual(await next, [expected, status])
+    }
+  })
+
   test(`terminal close ${code} rejects every call and never reconnects`, async () => {
     for (const count of [-1, 0, 1, 5]) {
       const { opened, socket } = sockets()
@@ -220,30 +254,51 @@ test('aborting a call while the WebSocket handshake is pending rejects with Abor
 })
 
 test('concurrent calls sharing a handshaking socket drop only aborted calls and send the rest', async () => {
-  const { opened, socket } = sockets()
-  const transport = wsTransport('ws://test/_rpc/ws', { socket })
-  const cancelB = new AbortController()
-  const callA = transport.call('orders.a', 1, {})
-  const callB = transport.call('orders.b', 2, { signal: cancelB.signal })
-  const callC = transport.call('orders.c', 3, {})
-  await tick()
-  assert.equal(opened.length, 1)
-  cancelB.abort()
-  await assert.rejects(callB, (error: unknown) => error instanceof DOMException && error.name === 'AbortError')
-  opened[0].open()
-  await tick()
-  assert.equal(opened.length, 1, 'concurrent calls share one socket')
-  assert.deepEqual(
-    opened[0].sent.map((frame) => frame.name),
-    ['orders.a', 'orders.c'],
-  )
-  const corrA = opened[0].sent[0].corr
-  const corrC = opened[0].sent[1].corr
-  opened[0].receive({ corr: corrC, kind: 'item', payload: 'res-c' })
-  opened[0].receive({ corr: corrC, kind: 'done' })
-  opened[0].receive({ corr: corrA, kind: 'item', payload: 'res-a' })
-  opened[0].receive({ corr: corrA, kind: 'done' })
-  assert.deepEqual(await Promise.all([callA, callC]), ['res-a', 'res-c'])
+  for (const openFirst of [false, true]) {
+    for (let mask = 0; mask < 16; mask++) {
+      const { opened, socket } = sockets()
+      const transport = wsTransport('ws://test/_rpc/ws', { socket })
+      const callers = Array.from({ length: 4 }, (_, i) => ({ i, controller: new AbortController(), cancelled: Boolean(mask & (1 << i)) }))
+      const rejected = new Set<number>()
+      const pending = Promise.all(
+        callers.map(({ i, controller, cancelled }) =>
+          transport.call('orders.read', i, cancelled || openFirst ? { signal: controller.signal } : {}).catch((error: unknown) => {
+            rejected.add(i)
+            return error instanceof DOMException ? error.name : error
+          }),
+        ),
+      )
+      await tick()
+      assert.equal(opened.length, 1)
+      const ws = opened[0]
+      if (openFirst) ws.open()
+      for (const caller of callers) if (caller.cancelled) caller.controller.abort()
+      if (!openFirst) await tick()
+      const beforeOpen = new Set(rejected)
+      if (!openFirst) ws.open()
+      const label = `openFirst=${openFirst}, mask=${mask}`
+      await tick()
+      assert.deepEqual(
+        ws.sent.map((frame) => frame.input),
+        callers.filter((c) => !c.cancelled).map((c) => c.i),
+        label,
+      )
+      if (!openFirst) {
+        const cancelled = callers.filter((c) => c.cancelled).map((c) => c.i)
+        assert.deepEqual(beforeOpen, new Set(cancelled), label)
+      }
+      for (const { corr, input } of [...ws.sent].reverse()) {
+        ws.receive({ corr, kind: 'item', payload: input })
+        ws.receive({ corr, kind: 'done' })
+      }
+      assert.deepEqual(
+        await pending,
+        callers.map((c) => (c.cancelled ? 'AbortError' : c.i)),
+        label,
+      )
+      assert.equal(opened.length, 1)
+    }
+  }
 })
 
 test('a call whose signal times out during a delayed handshake rejects immediately and sends no frame when open arrives later', async () => {

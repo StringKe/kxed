@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { createRpcClient, fetchTransport, isRpcError, procedureName, RpcError, tauriTransport, type Frame, type ProcedureInfo, type TauriCore } from '../src/runtime.ts'
 
-import { collect, fast, json, server, sse } from './http.ts'
+import { collect, fast, json, jsonInputs, server, sse } from './http.ts'
 
 test('camelCase paths map to snake_case procedure names', () => {
   assert.equal(procedureName(['orders', 'create']), 'orders.create')
@@ -21,19 +21,25 @@ test('a value call posts JSON with the api version and token and resolves the bo
 })
 
 test('an error response becomes an RpcError with code, fields and violations', async () => {
-  const body = { error: 'validation_failed', message: 'invalid', fields: { title: ['too long'] }, violations: [{ field: 'title' }] }
-  const { fetch } = server([() => json(body, 422)])
-  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) })
-  const error = await rpc.notes.rename({}).then(
-    () => assert.fail('expected a rejection'),
-    (error: unknown) => error,
-  )
-  assert.ok(isRpcError(error, 'validation_failed'))
-  assert.ok(isRpcError(error))
-  assert.ok(!isRpcError(error, 'other'))
-  assert.equal((error as RpcError).status, 422)
-  assert.deepEqual((error as RpcError).fields, { title: ['too long'] })
-  assert.equal((error as RpcError).violations.length, 1)
+  for (const status of [400, 409, 422, 503]) {
+    const code = status === 422 ? 'validation_failed' : `request_${status}`
+    for (const keys of [{ error: code }, { code }, { error: code, code: 'other' }]) {
+      const body = { ...keys, message: 'invalid', fields: { title: ['too long'] }, violations: [{ field: 'title' }] }
+      const { fetch } = server([() => json(body, status)])
+      const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) })
+      const error = await rpc.notes.rename({}).then(
+        () => assert.fail('expected a rejection'),
+        (error: unknown) => error,
+      )
+      assert.ok(isRpcError(error))
+      assert.equal(error.code, code)
+      assert.ok(isRpcError(error, code))
+      assert.equal(error.status, status)
+      assert.deepEqual(error.fields, body.fields)
+      assert.deepEqual(error.violations, body.violations)
+      assert.equal(isRpcError(error, 'other'), false)
+    }
+  }
 })
 
 test('a stream yields items until done and ignores the SSE event names', async () => {
@@ -80,13 +86,20 @@ test('a subscription calls again after topic_lagged and after a dropped connecti
 })
 
 test('fetchTransport sends empty body for undefined input and JSON null for explicit null', async () => {
-  const { sent, fetch } = server([() => json(7), () => json(null)])
+  const { sent, fetch } = server(
+    jsonInputs.map(
+      ([, expected]) =>
+        () =>
+          json(expected === undefined ? 7 : expected),
+    ),
+  )
   const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) }, { 'orders.list': { kind: 'query', stream: false } })
-  assert.equal(await rpc.orders.list(), 7)
-  assert.equal(sent[0].init.body, undefined)
-  assert.equal((sent[0].init.headers as Record<string, string>)['content-type'], 'application/json')
-  assert.equal(await rpc.orders.list(null), null)
-  assert.equal(sent[1].init.body, 'null')
+  for (const [index, [input, expected]] of jsonInputs.entries()) {
+    const value = input === undefined ? await rpc.orders.list() : await rpc.orders.list(input)
+    assert.deepEqual(value, expected === undefined ? 7 : expected)
+    assert.equal(sent[index].init.body, JSON.stringify(expected))
+    assert.equal((sent[index].init.headers as Record<string, string>)['content-type'], 'application/json')
+  }
 })
 
 test('a query stream calls again after a dropped connection, a mutation stream reports it', async () => {

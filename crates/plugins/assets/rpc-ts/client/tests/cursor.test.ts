@@ -10,23 +10,25 @@ function ids(headers: HeadersInit | undefined) {
 }
 
 for (const described of [false, true]) {
-  test(`topic_lagged clears all cursor spellings before a fresh subscription (described=${described})`, async () => {
-    for (const channel of ['http', 'sse']) {
-      for (const name of ['Last-Event-ID', 'last-event-id', 'LAST-EVENT-ID', 'LaSt-EvEnT-Id']) {
-        for (const override of [false, true]) {
-          const lagged = { status: 503, error: 'topic_lagged', message: 'topic fell behind its retention window' }
-          const { sent, fetch } = server([() => (channel === 'http' ? json(lagged, 503) : sse([{ kind: 'error', payload: lagged }])), () => rawSse(['id: 99\nevent: item\ndata: {"kind":"item","payload":"snapshot"}\n\n', done])])
-          const headers = override ? { 'LAST-EVENT-ID': '3' } : { [name]: '7' }
-          const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch, headers }), reconnect: fast }, described ? { 'orders.feed': { kind: 'subscription', stream: true } } : {})
-          assert.deepEqual(await collect(rpc.orders.feed({}, override ? { headers: { [name]: '7' } } : {})), ['snapshot'])
-          assert.deepEqual(
-            sent.map(({ init }) => ids(init.headers)),
-            [[[name, '7']], []],
-          )
-        }
+  for (const source of ['call', 'transport', 'both']) {
+    test(`topic_lagged clears all cursor spellings before a fresh subscription (described=${described}) from ${source}`, async () => {
+      const names = ['Last-Event-ID', 'last-event-id', 'LAST-EVENT-ID', 'LaSt-EvEnT-Id']
+      const lagged = { status: 503, error: 'topic_lagged', message: 'topic fell behind its retention window' }
+      for (let route = 0; route < 8; route++) {
+        const name = names[route % names.length]
+        const failures = [4, 2, 1].map((bit) => () => (route & bit ? json(lagged, 503) : sse([{ kind: 'error', payload: lagged }])))
+        const { sent, fetch } = server([...failures, () => rawSse(['id: 99\nevent: item\ndata: {"kind":"item","payload":"snapshot"}\n\n', done])])
+        const headers: Record<string, string> = source === 'call' ? {} : source === 'both' ? { 'LAST-EVENT-ID': '3' } : { [name]: '7' }
+        const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch, headers }), reconnect: fast }, described ? { 'orders.feed': { kind: 'subscription', stream: true } } : {})
+        assert.deepEqual(await collect(rpc.orders.feed({}, source === 'transport' ? {} : { headers: { [name]: '7' } })), ['snapshot'])
+        assert.deepEqual(
+          sent.map(({ init }) => ids(init.headers)),
+          [[[name, '7']], [], [], []],
+          `route=${route}`,
+        )
       }
-    }
-  })
+    })
+  }
 }
 
 test('resume carries the latest epoch and sequence across chunk boundaries and clears both after lag', async () => {
@@ -76,11 +78,16 @@ test('fetch SSE parses wire id lines and sends Last-Event-ID on reconnect', asyn
 })
 
 test('fetch SSE overwrites Last-Event-ID case-insensitively across call and transport headers', async () => {
-  const { sent, fetch } = server([() => rawSse(['id: 5\nevent: item\ndata: {"kind":"item","payload":"m5"}\n\n'], true, 'subscription'), () => rawSse(['id: 6\nevent: item\ndata: {"kind":"item","payload":"m6"}\n\n', 'event: done\ndata: {"kind":"done"}\n\n'])])
-  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch, headers: { 'LAST-EVENT-ID': '1' } }), reconnect: fast })
-  assert.deepEqual(await collect(rpc.orders.feed({}, { headers: { 'Last-Event-ID': '4' } })), ['m5', 'm6'])
-  assert.deepEqual(
-    sent.map(({ init }) => ids(init.headers)),
-    [[['Last-Event-ID', '4']], [['last-event-id', '5']]],
-  )
+  const name = (mask: number) => ['Last', 'Event', 'ID'].map((word, i) => (mask & (1 << i) ? word.toLowerCase() : word)).join('-')
+  for (let mask = 0; mask < 8; mask++) {
+    const start = 4 + mask
+    const event = (id: number) => `id: ${id}\nevent: item\ndata: {"kind":"item","payload":${id}}\n\n`
+    const { sent, fetch } = server([() => rawSse([event(start + 1)], true, 'subscription'), () => rawSse([event(start + 2)], true, 'subscription'), () => rawSse([event(start + 3), done])])
+    const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch, headers: { [mask === 0 ? 'LAST-EVENT-ID' : name(mask ^ 7)]: '1' } }), reconnect: fast })
+    assert.deepEqual(await collect(rpc.orders.feed({}, { headers: { [name(mask)]: String(start) } })), [start + 1, start + 2, start + 3])
+    assert.deepEqual(
+      sent.map(({ init }) => ids(init.headers)),
+      [[[name(mask), String(start)]], [['last-event-id', String(start + 1)]], [['last-event-id', String(start + 2)]]],
+    )
+  }
 })

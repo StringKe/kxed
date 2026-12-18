@@ -41,6 +41,12 @@ export function server(replies: (() => Response)[]) {
   return { sent, fetch }
 }
 
+export const jsonInputs = [undefined, null, false, 0, '', '示例'].flatMap((value): [unknown, unknown][] => [
+  [value, value],
+  [[value], [value === undefined ? null : value]],
+  [{ value }, value === undefined ? {} : { value }],
+])
+
 export const fast = { baseMs: 1, maxMs: 2 }
 
 export async function collect(iterable: AsyncIterable<unknown>): Promise<unknown[]> {
