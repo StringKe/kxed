@@ -356,7 +356,7 @@ test('只有中转上传的 422 拒绝消息进入控件，其他失败不写入
   const field = uploadStatus({ field: 'field:file', failedLabel: '上传失败' })
   field.init()
   const dispatch = vi.fn()
-  const requests = new KxedRequests({ capabilities: async () => ({}), dispatch }, { emit: (name, detail) => field.receive({ type: 'kxed:' + name, detail }) })
+  const requests = new KxedRequests({ capabilities: async () => ({}), currentPage: () => 'p', dispatch }, { emit: (name, detail) => field.receive({ type: 'kxed:' + name, detail }) })
   for (const status of [422, 413, 409, 500]) {
     for (const direct of [false, true]) {
       for (const message of ['文件格式不符', '', null, 17]) {

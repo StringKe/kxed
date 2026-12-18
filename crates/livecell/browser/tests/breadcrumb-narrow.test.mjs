@@ -34,7 +34,7 @@ async function within(viewport, run) {
 
 test('层级和视口跨过手机断点后，面包屑只隐藏较远的上级，当前项始终可见', async () => {
   await within({ width: 390, height: 800 }, async (page) => {
-    for (const width of [390, 640, 641, 820, 1600, 320, 639]) {
+    for (const width of [390, 575, 576, 577, 640, 820, 1600, 320]) {
       await page.setViewportSize({ width, height: 800 })
       for (let depth = 2; depth <= 5; depth++) {
         const state = await page.evaluate((depth) => {
@@ -52,7 +52,7 @@ test('层级和视口跨过手机断点后，面包屑只隐藏较远的上级�
         }, depth)
         assert.deepEqual(
           state.visible,
-          Array.from({ length: depth }, (_, i) => width > 640 || i >= depth - 2),
+          Array.from({ length: depth }, (_, i) => width >= 576 || i >= depth - 2),
         )
         assert.ok(state.width > 0 && state.width <= 24 * 16 + 1 && state.right <= width + 1 && state.clipped, JSON.stringify({ width, depth, state }))
       }

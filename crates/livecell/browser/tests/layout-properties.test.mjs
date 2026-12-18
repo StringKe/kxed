@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
-const styles = ['tokens', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-view', 'layouts', 'widget'].map((name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')).join('\n')
+const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-view', 'layouts', 'widget'].map((name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')).join('\n')
 let browser
 
 beforeAll(async () => {
@@ -37,7 +37,7 @@ test('固定列数仪表盘跨断点缩放时，卡片实际跨度不超过当�
     }
   }
   await measure(grids.join(''), async (page) => {
-    for (const width of [1280, 1024, 1023, 768, 767, 480, 479, 390, 1200]) {
+    for (const width of [1280, 1200, 1199, 1024, 992, 991, 768, 767, 390, 1200]) {
       await page.setViewportSize({ width, height: 800 })
       const boxes = await page.$$eval('.kxed-widgets', (grids) =>
         grids.map((grid) => {
@@ -46,7 +46,7 @@ test('固定列数仪表盘跨断点缩放时，卡片实际跨度不超过当�
           return { columns: grid.dataset.cols.split(',').map(Number), tracks: style.gridTemplateColumns.split(' ').length, gap: parseFloat(style.columnGap), width: grid.getBoundingClientRect().width, span: Number(item.dataset.span), item: item.getBoundingClientRect().width }
         }),
       )
-      const tier = [480, 768, 1024].filter((min) => width >= min).length
+      const tier = [768, 992, 1200].filter((min) => width >= min).length
       for (const box of boxes) {
         const count = box.columns[tier]
         const expected = ((box.width + box.gap) * Math.min(box.span, count)) / count - box.gap

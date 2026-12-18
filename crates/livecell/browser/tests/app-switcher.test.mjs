@@ -129,7 +129,7 @@ test('kxedAppSwitcher moves by grid cell with the arrow keys and closes when foc
 })
 
 test('kxedAppSwitcher flips left and right arrows in rtl', async () => {
-  await withPage(GRID.replace('<div id="panel"', '<div dir="rtl" id="panel"'), async (page) => {
+  await withPage(grid(3).replace('<div id="panel"', '<div dir="rtl" id="panel"'), async (page) => {
     const active = () => page.evaluate(() => document.activeElement?.id)
     await page.click('#trigger')
     await reaches(page, '#panel', true)

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { launchBrowser, openPage } from '../../crates/livecell/browser/tests/support/real-browser.mjs'
 
 const source = path => readFileSync(new URL('../../crates/' + path, import.meta.url), 'utf8')
-const styles = ['tokens', 'livecell', 'components', 'buttons', 'tables', 'table-view'].map(name =>
+const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'buttons', 'tables', 'table-view'].map(name =>
   source('livecell/assets/' + name + '.css'),
 )
 styles.push(source('plugins/src/settings/fly/flags/features.css'))

@@ -12,7 +12,7 @@ afterAll(async () => {
 }, 30_000)
 
 async function layout(style, body, read, viewport) {
-  const head = [...new Set(['tokens', 'livecell'].concat(style))].map((name) => `<style>${readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')}</style>`).join('')
+  const head = [...new Set(['tokens', 'tokens-components', 'livecell'].concat(style))].map((name) => `<style>${readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')}</style>`).join('')
   const { page, close, failures } = await openPage(browser, body, { head, runtime: false, viewport })
   try {
     const result = await page.evaluate(read)
