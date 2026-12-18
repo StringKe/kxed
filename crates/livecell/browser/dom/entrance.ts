@@ -1,3 +1,4 @@
+import { cssMilliseconds } from './css-time'
 import { markNavLoading } from './nav-feedback'
 import { showRouteProgress } from './route-progress'
 import { showRouteSkeleton } from './route-skeleton'
@@ -10,8 +11,8 @@ const feedback = new WeakMap<HTMLElement, { timer: number; remove: Array<(immedi
 
 // 取 CSS 时长 token 的毫秒数；取不到（没有样式引擎）返回 NaN，调用方据此不出骨架屏。
 function tokenMs(root: HTMLElement, name: string) {
-  const value = window.getComputedStyle?.(root).getPropertyValue(name).trim() ?? ''
-  return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
+  const style = window.getComputedStyle?.(root)
+  return style ? cssMilliseconds(style, name, NaN) : NaN
 }
 
 // 顶部进度条与链接加载态 0ms 立即呈现；骨架屏延迟 --kxed-delay-progress 后再出，避免快切页时主内容区闪白。

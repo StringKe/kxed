@@ -1,4 +1,4 @@
-import { cssMilliseconds } from '../components/timers'
+import { cssMilliseconds } from '../dom/css-time'
 import { ARROW_SELECTOR, attachFloating, type FloatingHandle, type FloatingOptions } from './floating'
 import type { KxedPlugin } from './hooks'
 

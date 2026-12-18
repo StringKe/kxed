@@ -1,4 +1,5 @@
 import { reportError } from '../client/errors'
+import { isRtl } from '../dom/direction'
 import { applyCopyFeedback, writeClipboardText } from './copy'
 import type { KxedPlugin } from './hooks'
 import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
@@ -58,7 +59,7 @@ function moveFocusByArrow(current: HTMLTableCellElement, key: string): boolean {
   const rowIdx = rows.indexOf(row)
   const colIdx = Array.from(row.cells).indexOf(current)
   if (rowIdx < 0 || colIdx < 0) return false
-  const rtl = window.getComputedStyle(tbody).direction === 'rtl'
+  const rtl = isRtl(tbody)
   let nextRowIdx = rowIdx
   let nextColIdx = colIdx
   if (key === 'ArrowUp') nextRowIdx = Math.max(0, rowIdx - 1)
@@ -181,7 +182,7 @@ export const tableGridPlugin: KxedPlugin = {
       event.stopPropagation()
       const startX = event.clientX
       const startWidth = th.getBoundingClientRect().width || th.offsetWidth || MIN_COL_WIDTH
-      const dir = window.getComputedStyle(table).direction === 'rtl' ? -1 : 1
+      const dir = isRtl(table) ? -1 : 1
       const colKey = handle.getAttribute('data-kxed-col-resize') || ''
       let lastWidth = Math.max(MIN_COL_WIDTH, Math.round(startWidth))
       let resizeRaf = 0

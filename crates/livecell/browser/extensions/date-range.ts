@@ -1,4 +1,4 @@
-import { carrierWasSet, needsCarrierSync } from '../dom/field-write'
+import { carrierWasSet, needsCarrierSync, setFieldValue } from '../dom/field-write'
 import { refreshHighlights, renderMonth, settleRange, shiftYearMonth } from './date-range-calendar'
 import type { KxedBrowser, KxedPlugin } from './hooks'
 
@@ -65,12 +65,7 @@ function readParts(root: HTMLElement) {
 }
 
 function writeCarrier(carrier: HTMLInputElement | null, value: string, emitChange: boolean) {
-  if (!carrier) return
-  if (carrier.value !== value) {
-    carrier.value = value
-    carrier.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-  if (emitChange) carrier.dispatchEvent(new Event('change', { bubbles: true }))
+  if (carrier) setFieldValue(carrier, value, emitChange)
 }
 
 const programmaticParts = new WeakSet<HTMLInputElement>()

@@ -1,3 +1,5 @@
+import { stepIndex } from '../dom/roving'
+import { isRtl } from '../dom/direction'
 import type { KxedPlugin } from './hooks'
 
 const STEPS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
@@ -32,11 +34,6 @@ function tabsOf(list: Element): HTMLElement[] {
 
 export function selectedTab(list: Element): HTMLElement | null {
   return tabsOf(list).find((tab) => tab.getAttribute('aria-selected') === 'true') ?? null
-}
-
-function isRtl(element: Element): boolean {
-  if (typeof getComputedStyle === 'function') return getComputedStyle(element).direction === 'rtl'
-  return typeof element.closest === 'function' && element.closest('[dir="rtl"]') !== null
 }
 
 // 偏移相对 tablist 的滚动原点，页签条横向滚动时 ink 随内容一起滚动；RTL 下按右缘与负向 scrollLeft 计算。
@@ -85,10 +82,11 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
   if (index < 0) return
   const rawStep = STEPS[key] ? STEPS[key][vertical(list) ? 1 : 0] : 0
   const step = !vertical(list) && isRtl(list) ? -rawStep : rawStep
-  const target = key === 'Home' ? tabs[0] : key === 'End' ? tabs[tabs.length - 1] : step ? tabs[(index + step + tabs.length) % tabs.length] : null
-  if (!target) return
+  // 方向键已换算成「前进/后退」，交给 stepIndex 循环取下一项。
+  const move = key === 'Home' || key === 'End' ? key : step > 0 ? 'ArrowDown' : step < 0 ? 'ArrowUp' : null
+  if (!move) return
   event.preventDefault()
-  target.focus()
+  tabs[stepIndex(index, tabs.length, move)].focus()
 }
 
 // Alpine 局部模式下 aria-selected 在点击之后才异步更新，点击路径因此直接量被点的页签。

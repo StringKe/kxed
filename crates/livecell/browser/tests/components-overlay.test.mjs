@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { cssMilliseconds } from '../components/timers.ts'
+import { cssMilliseconds } from '../dom/css-time.ts'
 import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
 
 let browser

@@ -6,6 +6,8 @@ import { KxedInteractions } from '../dom/interactions.ts'
 class FakeInput {
   constructor(model, value, checked) {
     this.dataset = { livecellModel: model, livecellValue: 'array' }
+    this.nodeType = 1
+    this.tagName = 'INPUT'
     this.type = 'checkbox'
     this.value = value
     this.checked = checked
@@ -20,6 +22,8 @@ class FakeInput {
 class FakeSelect {
   constructor(options) {
     this.dataset = { livecellModel: 'field:countries', livecellValue: 'array' }
+    this.nodeType = 1
+    this.tagName = 'SELECT'
     this.options = options
     this.value = ''
   }
@@ -349,6 +353,8 @@ class FakeElement {
 class EventInput extends FakeElement {
   constructor(dataset) {
     super(dataset)
+    this.nodeType = 1
+    this.tagName = 'INPUT'
     this.checked = false
     this.type = 'text'
     this.value = ''

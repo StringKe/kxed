@@ -8,6 +8,22 @@ function noteEdit(this: CarrierEditor) {
   this[editedAfterSet] = true
 }
 
+// 程序写控件后通知 runtime 与表单脏检测：input 总发，change 按需。
+export function dispatchFieldEvents(control: EventTarget, emitChange = true) {
+  if (typeof Event !== 'function' || typeof control.dispatchEvent !== 'function') return
+  control.dispatchEvent(new Event('input', { bubbles: true }))
+  if (emitChange) control.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+// 值没变时不发 input；change 由调用方决定，值没变也可以发（提交语义与值是否变化无关）。
+export function setFieldValue(control: HTMLInputElement, value: string, emitChange: boolean) {
+  if (control.value !== value) {
+    control.value = value
+    dispatchFieldEvents(control, false)
+  }
+  if (emitChange) control.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
 export function carrierWasSet(input: CarrierEditor): boolean {
   return input[editedAfterSet] === false
 }

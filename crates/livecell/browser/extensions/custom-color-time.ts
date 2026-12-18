@@ -1,5 +1,6 @@
+import { setFieldValue } from '../dom/field-write'
 import type { KxedPlugin } from './hooks'
-import { dateEvent, emitValue, timeEvent } from './temporal-picker'
+import { dateEvent, timeEvent } from './temporal-picker'
 
 // 自定义取色器（HSV <-> HEX 双向同步）与时间/日期时间面板交互（见 temporal-picker），替代浏览器原生 color/time/datetime-local 弹窗。
 export interface HsvColor {
@@ -109,7 +110,7 @@ function applyColorPoint(root: HTMLElement, kind: 'sat' | 'hue', target: HTMLEle
   }
   const hex = hsvToHex(hsv.h, hsv.s, hsv.v)
   paintColor(root, hsv, hex)
-  emitValue(input, hex, emitChange)
+  setFieldValue(input, hex, emitChange)
 }
 
 function colorKeydown(root: HTMLElement, input: HTMLInputElement, target: Element, ke: KeyboardEvent) {
@@ -135,7 +136,7 @@ function colorKeydown(root: HTMLElement, input: HTMLInputElement, target: Elemen
   ke.preventDefault()
   const hex = hsvToHex(hsv.h, hsv.s, hsv.v)
   paintColor(root, hsv, hex)
-  emitValue(input, hex, true)
+  setFieldValue(input, hex, true)
 }
 
 function colorEvent(root: HTMLElement, event: Event) {
@@ -161,7 +162,7 @@ function colorEvent(root: HTMLElement, event: Event) {
     const hsv = hex ? hexToHsv(hex) : null
     if (!hex || !hsv) return
     paintColor(root, hsv, hex)
-    emitValue(input, hex, true)
+    setFieldValue(input, hex, true)
     return
   }
 

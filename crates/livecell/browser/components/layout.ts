@@ -1,5 +1,6 @@
 import type { ComponentStack, StackEntry } from '../dom/stack-manager'
-import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, type AlpineMagics, type Component } from './alpine'
+import { trapTab as cycleTab } from '../dom/tab-trap'
+import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, visibleFocusables, type AlpineMagics, type Component } from './alpine'
 
 interface ScrollShadowState {
   start: boolean
@@ -232,18 +233,10 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     trap(event) {
       const panel = self.$refs.sidebar
       if (!self.narrow || !self.sidebar || !panel) return
-      const controls = Array.from(panel.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')).filter((element) => !(element as HTMLButtonElement).disabled && element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest('[inert]'))
-      const first = controls[0]
-      const last = controls[controls.length - 1]
-      if (!first) return
-      const active = document.activeElement
-      if (event.shiftKey && (active === first || !panel.contains(active))) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
-        event.preventDefault()
-        first.focus()
-      }
+      cycleTab(
+        event,
+        visibleFocusables(panel).filter((element) => !element.closest('[inert]')),
+      )
     },
   }
 }

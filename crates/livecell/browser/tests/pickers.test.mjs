@@ -1,20 +1,10 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
 import { cascaderPlugin, cascaderRequest } from '../extensions/cascader.ts'
-import { comboboxPlugin, stepIndex } from '../extensions/combobox.ts'
+import { comboboxPlugin } from '../extensions/combobox.ts'
 import { insertMention, mentionToken } from '../extensions/mentions.ts'
 import { lastRemovable, tagRemovePlugin } from '../extensions/tag-remove.ts'
 import { transferNext } from '../extensions/transfer.ts'
-
-test('combobox steps wrap around and start from the edge that matches the key', () => {
-  assert.equal(stepIndex(-1, 3, 'ArrowDown'), 0)
-  assert.equal(stepIndex(-1, 3, 'ArrowUp'), 2)
-  assert.equal(stepIndex(2, 3, 'ArrowDown'), 0)
-  assert.equal(stepIndex(0, 3, 'ArrowUp'), 2)
-  assert.equal(stepIndex(1, 3, 'Home'), 0)
-  assert.equal(stepIndex(1, 3, 'End'), 2)
-  assert.equal(stepIndex(-1, 0, 'ArrowDown'), -1)
-})
 
 test('mention token only starts at a configured prefix after whitespace', () => {
   assert.deepEqual(mentionToken('hi @al', 6, '@#'), { start: 3, query: '@al' })

@@ -1,16 +1,8 @@
+import { stepIndex } from '../dom/roving'
 import type { KxedPlugin } from './hooks'
 
 // combobox 的键盘导航。焦点始终留在 data-livecell-combobox 控件上，选项经 aria-activedescendant 指向；弹层开合由 Alpine 管，这里只移动当前项并在 Enter/Space 时替用户点击它。
 const ACTIVE = 'data-kxed-active'
-
-export function stepIndex(current: number, length: number, key: string): number {
-  if (length === 0) return -1
-  if (key === 'ArrowDown') return current < 0 ? 0 : (current + 1) % length
-  if (key === 'ArrowUp') return current <= 0 ? length - 1 : current - 1
-  if (key === 'Home') return 0
-  if (key === 'End') return length - 1
-  return current
-}
 
 export function isNavigable(option: HTMLElement): boolean {
   return option.getAttribute('aria-disabled') !== 'true' && !option.hidden && option.style.display !== 'none'

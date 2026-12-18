@@ -1,3 +1,5 @@
+import { isRtl } from '../dom/direction'
+
 const TABLE_SCROLL = '.kxed-table-scroll'
 
 interface ScrollEndState {
@@ -44,7 +46,7 @@ export function handleTableFocus(event: Event) {
   const cell = target.closest('td, th')
   const row = cell?.parentElement
   if (!scroll || !cell || !row || cell.hasAttribute('data-pin')) return
-  const sign = getComputedStyle(scroll).direction === 'rtl' ? -1 : 1
+  const sign = isRtl(scroll) ? -1 : 1
   // 换成行内方向坐标：start 小、end 大，RTL 下镜像。
   const span = (rect: DOMRect) => (sign === 1 ? [rect.left, rect.right] : [-rect.right, -rect.left])
   const [from, to] = span(target.getBoundingClientRect())

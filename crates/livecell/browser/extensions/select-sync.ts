@@ -1,5 +1,6 @@
 import { closeButton } from '../dom/close-button'
 import { FIELD_PREFIX } from '../dom/field-path'
+import { dispatchFieldEvents } from '../dom/field-write'
 
 const HIDDEN_SELECT_INPUT = 'input[type="hidden"][data-livecell-model], input[type="hidden"][data-livecell-bind], input[type="hidden"][data-kxed-select-input]'
 const REMOVE_TAG_SELECTOR = '[data-kxed-select-remove-tag]'
@@ -203,10 +204,7 @@ export function removeSelectTagValue(panel: Element, removeVal: string, triggerB
   const wasFocused = triggerButton && typeof document !== 'undefined' && document.activeElement === triggerButton
   input.value = next.join(separator)
   syncSelectPanelUi(panel, next, placeholder)
-  if (typeof Event === 'function' && typeof input.dispatchEvent === 'function') {
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    input.dispatchEvent(new Event('change', { bubbles: true }))
-  }
+  dispatchFieldEvents(input)
   if (wasFocused) {
     const remaining = Array.from(panel.querySelectorAll<HTMLElement>(REMOVE_TAG_SELECTOR)).filter((btn) => btn.closest('.kxed-select-panel') === panel && !btn.hasAttribute('disabled'))
     const focusBack = remaining[remaining.length - 1] ?? panel.querySelector<HTMLElement>('.kxed-select-trigger, [role="combobox"]')

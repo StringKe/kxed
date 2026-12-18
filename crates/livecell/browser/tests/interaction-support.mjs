@@ -23,6 +23,8 @@ export class Element {
 export class Input extends Element {
   constructor(dataset = {}, parentElement = null) {
     super(dataset, parentElement)
+    this.nodeType = 1
+    this.tagName = 'INPUT'
     this.value = ''
     this.checked = false
     this.type = 'text'

@@ -1,3 +1,4 @@
+import { cssMilliseconds } from '../dom/css-time'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import type { KxedBrowser } from '../extensions/hooks'
 import { finishLeaveIfStalled, type AlpineMagics, type Component } from './alpine'
@@ -98,14 +99,6 @@ function shown(root: Element): boolean {
   return Array.from(root.children)
     .slice(1)
     .some((panel) => panel.getClientRects().length > 0)
-}
-
-// CSS 时间值 0.1s 或 100ms 换成毫秒；变量缺失或写错时按 0 处理，即不延时。
-export function cssMilliseconds(style: CSSStyleDeclaration, name: string) {
-  const value = style.getPropertyValue(name).trim()
-  const amount = Number.parseFloat(value)
-  if (!Number.isFinite(amount)) return 0
-  return value.endsWith('ms') ? amount : amount * 1000
 }
 
 export interface NotificationOptions {

@@ -1,3 +1,5 @@
+import { isRtl } from '../dom/direction'
+import { setFieldValue } from '../dom/field-write'
 import type { KxedPlugin } from './hooks'
 
 // 自定义 Slider 与 NumberInput 步进交互：彻底替代浏览器原生 range 与 number spinner，确保 RTL 拖拽与精确十进制算术零误差。
@@ -79,17 +81,6 @@ export function sliderPercent(value: number, min: number, max: number): number {
   return Math.round(Math.max(0, Math.min(1, (value - min) / (max - min))) * 10000) / 100
 }
 
-function isRtl(element: HTMLElement): boolean {
-  if (typeof getComputedStyle === 'function') {
-    try {
-      return getComputedStyle(element).direction === 'rtl'
-    } catch {
-      // 测试替身无 getComputedStyle 时退回到元素或祖先 dir 属性。
-    }
-  }
-  return element.closest('[dir]')?.getAttribute('dir')?.toLowerCase() === 'rtl'
-}
-
 function sliderLocked(root: HTMLElement, carrier: HTMLInputElement | null): boolean {
   return root.dataset.disabled === 'true' || root.dataset.readonly === 'true' || Boolean(carrier?.disabled)
 }
@@ -108,11 +99,7 @@ function commitSlider(root: HTMLElement, carrier: HTMLInputElement, valueText: s
     const mk = Number(mark.dataset.kxedMarkValue ?? 'NaN')
     mark.dataset.kxedFilled = Number.isFinite(mk) && mk <= numeric ? 'true' : 'false'
   }
-  if (carrier.value !== valueText) {
-    carrier.value = valueText
-    carrier.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-  if (emitChange) carrier.dispatchEvent(new Event('change', { bubbles: true }))
+  setFieldValue(carrier, valueText, emitChange)
 }
 
 const sliderDrags = new WeakMap<HTMLElement, number>()
@@ -189,11 +176,7 @@ function sliderEvent(root: HTMLElement, event: Event) {
 function numberStep(root: HTMLElement, input: HTMLInputElement, delta: 1 | -1) {
   if (input.disabled || input.readOnly) return
   const next = stepDecimal(input.value, delta, root.dataset.step, root.dataset.min, root.dataset.max)
-  if (input.value !== next) {
-    input.value = next
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-  input.dispatchEvent(new Event('change', { bubbles: true }))
+  setFieldValue(input, next, true)
 }
 
 function numberEvent(root: HTMLElement, event: Event) {

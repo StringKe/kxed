@@ -1,3 +1,4 @@
+import { isRtl } from '../dom/direction'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { claimOpen, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics, type Component } from './alpine'
 
@@ -297,7 +298,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       else if (key === 'ArrowUp') next = idx < 0 ? items.length - 1 : (verticalNeighbour(items, idx, -1) ?? items.length - 1)
       else if (key === 'ArrowRight' || key === 'ArrowLeft') {
         // RTL 下网格从右向左排，右键是上一项。
-        const step = (key === 'ArrowRight') === (getComputedStyle(panel).direction !== 'rtl') ? 1 : -1
+        const step = (key === 'ArrowRight') === !isRtl(panel) ? 1 : -1
         next = Math.min(Math.max(idx + step, 0), items.length - 1)
       } else if (key === 'End') next = items.length - 1
       items[next]?.focus()

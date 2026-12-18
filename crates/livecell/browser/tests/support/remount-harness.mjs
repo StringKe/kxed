@@ -12,6 +12,8 @@ export class BrowserEvent {
 export class FakeInput {
   constructor(dataset = { livecellRestore: 'field:name' }) {
     this.dataset = dataset
+    this.nodeType = 1
+    this.tagName = 'INPUT'
     this.type = 'text'
     this.value = 'Alice'
     this.defaultValue = ''

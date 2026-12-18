@@ -1,5 +1,6 @@
 import { reportError } from '../client/errors'
 import { noticeText } from '../dom/notice-text'
+import { isFormControl } from '../dom/patch-guards'
 import { showCopyResult } from '../dom/toast'
 import type { KxedPlugin } from './hooks'
 
@@ -34,7 +35,7 @@ export function resolveCopyText(element: Element): string | null {
   const selector = element.getAttribute(COPY_TARGET_ATTR)
   if (selector) {
     const target = document.querySelector(selector)
-    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+    if (isFormControl(target)) {
       return target.value
     }
     const targetText = target?.textContent?.trim()

@@ -7,6 +7,8 @@ import { restoreLimits, setPath, captureFormState } from '../client/page-restore
 class FakeInput {
   constructor(attrs = {}) {
     this.dataset = attrs.dataset || {}
+    this.nodeType = 1
+    this.tagName = 'INPUT'
     this.type = attrs.type || 'text'
     this.value = attrs.value ?? ''
     this.defaultValue = attrs.defaultValue ?? ''
@@ -26,6 +28,8 @@ class FakeSelect {
   constructor(options, dataset = {}) {
     this.options = options
     this.dataset = dataset
+    this.nodeType = 1
+    this.tagName = 'SELECT'
     this.type = 'select-one'
     this.isConnected = true
   }

@@ -1,3 +1,4 @@
+import { dispatchFieldEvents } from '../dom/field-write'
 import type { KxedPlugin } from './hooks'
 import { removeSelectTagValue } from './select-sync'
 
@@ -32,10 +33,7 @@ function handleClick(root: HTMLElement, event: Event) {
     if (ownedBy(item, root)) item.setAttribute('aria-selected', String(item === option))
   }
   closePicker(root)
-  if (input) {
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    input.dispatchEvent(new Event('change', { bubbles: true }))
-  }
+  if (input) dispatchFieldEvents(input)
 }
 
 function handleTagRemoveClick(event: MouseEvent) {

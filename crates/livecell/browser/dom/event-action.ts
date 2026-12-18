@@ -1,5 +1,6 @@
 import { eventDelay } from './event-timing'
 import { fieldValue } from './field-value'
+import { isFormControl } from './patch-guards'
 
 export interface DomAction {
   method: string
@@ -21,8 +22,8 @@ export function readAction(element: HTMLElement, trigger: string, event: Event) 
   if (action.key != null && (!('key' in event) || event.key !== action.key)) return null
   const params = [...action.params]
   if (action.value) {
-    const target = event.target
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) throw new Error('Livecell event value requires a form control')
+    const target = event.target as Node | null
+    if (!isFormControl(target)) throw new Error('Livecell event value requires a form control')
     const value = fieldValue(target)
     if (value === undefined) throw new Error('Livecell event value requires a form control')
     params.push(value)

@@ -6,6 +6,7 @@ import type { WireUpdate } from '../protocol'
 import { clearStagedFields, stageField } from './deferred-fields'
 import { FIELD_PREFIX, fieldPathSegments, holdsReference, readFieldPath } from './field-path'
 import { fieldValue, type BindableElement } from './field-value'
+import { isFormControl } from './patch-guards'
 import { PORTAL_ATTR } from './stack-manager'
 import { writeFieldValue } from './field-write'
 
@@ -114,7 +115,7 @@ export class KxedFieldStore implements KxedFieldState {
       const elements = scope.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-bind],[data-livecell-restore]')
       for (let position = 0; position < elements.length; position += 1) {
         const element = elements[position]
-        if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
+        if (!isFormControl(element)) continue
         const marker = element.dataset.livecellModel || element.dataset.livecellBind || element.dataset.livecellRestore || ''
         if (marker.indexOf(FIELD_PREFIX) !== 0) continue
         const group = index.get(marker) || []

@@ -2,44 +2,41 @@
 // 表单态恢复（restore-capture）复用同一形状约定与脏值判定，避免两套读取逻辑分叉。
 export type BindableElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
-export function fieldValue(input: BindableElement): unknown {
-  if (input.dataset.livecellValue === 'tags') {
-    const separator = input.dataset.livecellSeparator || ','
-    const tags = input.value
-      .split(separator)
-      .map((value) => value.trim())
-      .filter(Boolean)
+function selectedValues(select: HTMLSelectElement): string[] {
+  const values: string[] = []
+  for (let index = 0; index < select.options.length; index += 1) if (select.options[index].selected) values.push(select.options[index].value)
+  return values
+}
+
+// controls 是同一绑定下已分好组的控件（radio/checkbox 组含全部成员），取值约定只在这里维护。
+// multipleAsArray：无 data-livecell-value 的 <select multiple> 是否按数组读；fieldValue 历史上读成首个选中值的字符串。
+export function controlGroupValue(controls: readonly BindableElement[], multipleAsArray = false): unknown {
+  const first = controls[0]
+  if (first.dataset.livecellValue === 'tags') {
+    const tags = splitValues(first.value, first.dataset.livecellSeparator || ',')
     // TagsInput::unique：同名 tag 只保留第一次出现，服务端另有一条规则拒绝重复值。
-    return input.dataset.livecellUnique === undefined ? tags : [...new Set(tags)]
+    return first.dataset.livecellUnique === undefined ? tags : [...new Set(tags)]
   }
-  if (input.dataset.livecellValue === 'array') {
-    if (input instanceof HTMLSelectElement) {
-      const values: string[] = []
-      for (let index = 0; index < input.options.length; index += 1) if (input.options[index].selected) values.push(input.options[index].value)
-      return values
-    }
+  if (first.dataset.livecellValue === 'array') {
+    if (first instanceof HTMLSelectElement) return selectedValues(first)
     // searchable Select 的 combobox hidden input 用逗号拼接承载多选值，必须拆分而不是整串写回。
-    if (input instanceof HTMLInputElement && input.type === 'hidden') return splitValues(input.value, input.dataset.livecellSeparator || ',')
-    const wrapper = input.closest<HTMLElement>('[data-livecell-field]')
-    const candidates = wrapper?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') || []
-    const values: string[] = []
-    for (let index = 0; index < candidates.length; index += 1) {
-      const candidate = candidates[index]
-      if (sameControlGroup(candidate, input) && candidate.checked) values.push(candidate.value)
-    }
-    return values
+    if (first instanceof HTMLInputElement && first.type === 'hidden') return splitValues(first.value, first.dataset.livecellSeparator || ',')
+    return controls.filter((control) => (control as HTMLInputElement).checked).map((control) => control.value)
   }
-  if (input instanceof HTMLInputElement && input.type === 'radio') {
-    const scope = input.closest<HTMLElement>('[data-livecell-field]') || input.form || document
-    const radios = scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')
-    for (let index = 0; index < radios.length; index += 1) {
-      const candidate = radios[index]
-      if (sameControlGroup(candidate, input) && candidate.checked) return candidate.value
-    }
-    return undefined
-  }
-  if (input instanceof HTMLInputElement && input.type === 'checkbox') return input.checked
-  return input.value
+  if (multipleAsArray && first instanceof HTMLSelectElement && first.multiple) return selectedValues(first)
+  if (first instanceof HTMLInputElement && first.type === 'radio') return controls.find((control) => (control as HTMLInputElement).checked)?.value
+  if (first instanceof HTMLInputElement && first.type === 'checkbox') return first.checked
+  return first.value
+}
+
+export function fieldValue(input: BindableElement): unknown {
+  const checkbox = input instanceof HTMLInputElement && input.type === 'checkbox' && input.dataset.livecellValue === 'array'
+  const radio = input instanceof HTMLInputElement && input.type === 'radio' && input.dataset.livecellValue !== 'tags' && input.dataset.livecellValue !== 'array'
+  if (!checkbox && !radio) return controlGroupValue([input])
+  const scope = checkbox ? input.closest<HTMLElement>('[data-livecell-field]') : input.closest<HTMLElement>('[data-livecell-field]') || (input as HTMLInputElement).form || document
+  const candidates = scope?.querySelectorAll<HTMLInputElement>(`input[type="${checkbox ? 'checkbox' : 'radio'}"]`) || []
+  const group = Array.from(candidates).filter((candidate) => sameControlGroup(candidate, input))
+  return group.length === 0 ? (checkbox ? [] : undefined) : controlGroupValue(group)
 }
 
 function sameControlGroup(left: HTMLInputElement, right: BindableElement): boolean {

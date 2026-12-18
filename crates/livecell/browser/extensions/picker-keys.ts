@@ -1,4 +1,4 @@
-import { stepIndex } from './combobox'
+import { roveFocus, stepIndex } from '../dom/roving'
 import type { KxedPlugin } from './hooks'
 
 type CalendarFocusEdge = 'first' | 'last' | { index: number }
@@ -65,12 +65,6 @@ function calendarNavButton(calendar: HTMLElement, direction: -1 | 1): HTMLButton
   if (navs.length < 2) return null
   const button = direction < 0 ? navs[0] : navs[navs.length - 1]
   return button && !button.disabled ? button : null
-}
-
-// 一组格子只有一个 Tab 停靠点（服务端按已选、今天、第一个可用给出 tabindex=0），方向键移动焦点时停靠点跟着走。
-export function roveFocus(cells: readonly HTMLElement[], target: HTMLElement) {
-  for (const cell of cells) cell.tabIndex = cell === target ? 0 : -1
-  target.focus({ preventScroll: true })
 }
 
 function focusCalendarEdge(calendar: HTMLElement, edge: CalendarFocusEdge): boolean {

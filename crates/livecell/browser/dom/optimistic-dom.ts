@@ -1,3 +1,5 @@
+import { isFormControl } from './patch-guards'
+
 const STATE_ATTRIBUTES = ['aria-selected', 'aria-checked', 'aria-pressed']
 
 type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -8,7 +10,7 @@ interface Entry {
   text?: string
 }
 
-const isControl = (element: Element): element is FormControl => element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement
+const isControl = (element: Element): element is FormControl => isFormControl(element)
 
 // 乐观写入之前的现场：每个元素的每个字段只记第一次见到的值，回滚时按它还原。
 export class Snapshot {

@@ -1,5 +1,6 @@
 import { arrow, autoUpdate, computePosition, flip, offset, shift, size, type Placement } from '@floating-ui/dom'
 import { nextFrame } from '../components/alpine'
+import { isRtl } from '../dom/direction'
 
 // 定位计算交给 @floating-ui/dom：翻转、贴边、限高与 fixed 包含块换算都由它做；这里只负责 kxed 的方向词、首帧预置、清理与 data-kxed-* 属性。
 export type FloatingPlacement = 'top' | 'bottom' | 'start' | 'end'
@@ -100,11 +101,6 @@ function shouldLockTriggerWidth(panel: HTMLElement, options: FloatingOptions): b
   if (typeof panel.closest === 'function' && panel.closest('.kxed-select-compact')) return false
   if (typeof panel.querySelector === 'function' && panel.querySelector('.kxed-cascader-columns')) return false
   return !panel.style.width || panel.getAttribute('data-kxed-width-locked') === 'true'
-}
-
-function isRtl(panel: HTMLElement): boolean {
-  if (typeof getComputedStyle === 'function') return getComputedStyle(panel).direction === 'rtl'
-  return typeof panel.closest === 'function' && panel.closest('[dir="rtl"]') !== null
 }
 
 // 触发键在顶栏内时顶栏本身就是锚点所在，不扣。

@@ -3,6 +3,7 @@ import { closeButton } from './close-button'
 import { node } from './node'
 import { noticeText } from './notice-text'
 import { modalStack, type StackEntry } from './stack-manager'
+import { trapTab } from './tab-trap'
 
 /** 对话框的一个按钮；`run` 缺省时按钮只关闭对话框并把焦点还给触发元素。 */
 export interface DialogButton {
@@ -64,10 +65,7 @@ export class ModalDialog {
         return
       }
       if (event.key !== 'Tab') return
-      event.preventDefault()
-      const index = focusable.indexOf(document.activeElement as HTMLButtonElement)
-      const next = event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : index < 0 || index === focusable.length - 1 ? 0 : index + 1
-      focusable[next].focus()
+      trapTab(event, focusable)
     })
     this.leaving?.remove()
     this.leaving = null

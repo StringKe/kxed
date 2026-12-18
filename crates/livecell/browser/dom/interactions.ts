@@ -14,6 +14,7 @@ import { ModalDialog } from './modal-dialog'
 import { noticeText } from './notice-text'
 import type { OptimisticFields, OptimisticOp } from './optimistic'
 import { OPTIMISTIC_ACTIONS } from './optimistic-value'
+import { isFormControl } from './patch-guards'
 
 export interface KxedInteractionHost {
   currentPage(): string
@@ -152,7 +153,7 @@ export class KxedInteractions {
     const pending = new Map<string, unknown>()
     for (const [element, scope] of this.pending) {
       if (!keep) this.timing.cancel(element, 'model')
-      if (!element.isConnected || scope !== this.host.currentPage() || !(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
+      if (!element.isConnected || scope !== this.host.currentPage() || !isFormControl(element)) continue
       const path = element.dataset.livecellModel || ''
       const value = fieldValue(element)
       if (path && value !== undefined) pending.set(path, value)
@@ -260,7 +261,7 @@ export class KxedInteractions {
     if (!(event.target instanceof Element) || event.defaultPrevented) return false
     const element = event.target.closest<HTMLElement>('[data-livecell-update]')
     if (!element) return false
-    const control = element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement
+    const control = isFormControl(element)
     if (control !== (trigger === 'change')) return false
     if (trigger === 'click') event.preventDefault()
     // 表单控件的勾选态已被浏览器翻转，吞掉这次 change 会让页面与服务端不一致，在途时也排队发送。
@@ -303,8 +304,8 @@ export class KxedInteractions {
   }
 
   private model(event: Event, trigger: string, queueOnly = false) {
-    const input = event.target
-    if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement) || !input.dataset.livecellModel || input.disabled) return
+    const input = event.target as Node | null
+    if (!isFormControl(input) || !input.dataset.livecellModel || input.disabled) return
     if (trigger === 'keydown' && 'key' in event && event.key === 'Enter') trigger = 'enter'
     if (!(input.dataset.livecellEvents || 'input').split(',').some((eventName) => eventName.trim() === trigger)) return
     const value = fieldValue(input)

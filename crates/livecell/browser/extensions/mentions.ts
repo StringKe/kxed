@@ -1,3 +1,4 @@
+import { dispatchFieldEvents, setFieldValue } from '../dom/field-write'
 import { attachFloating, type FloatingHandle } from './floating'
 import type { KxedPlugin } from './hooks'
 
@@ -21,9 +22,7 @@ export function insertMention(text: string, token: MentionToken, caret: number, 
 }
 
 function setQuery(hidden: HTMLInputElement | null, value: string) {
-  if (!hidden || hidden.value === value) return
-  hidden.value = value
-  hidden.dispatchEvent(new Event('input', { bubbles: true }))
+  if (hidden) setFieldValue(hidden, value, false)
 }
 
 function observeMentionPopup(root: Element): () => void {
@@ -89,7 +88,7 @@ export const mentionsPlugin: KxedPlugin = {
       textarea.value = next.text
       textarea.focus()
       textarea.setSelectionRange(next.caret, next.caret)
-      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      dispatchFieldEvents(textarea, false)
     })
     const disposeMorph = kxed.hook('morph.updated', syncPopups)
     if (typeof document !== 'undefined') {

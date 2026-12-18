@@ -1,8 +1,9 @@
+import { cssMilliseconds } from './css-time'
+
 // 毫秒；取不到 CSS 时长（没有样式引擎）时按 0 处理，进度条随即撤掉。
 function durationMs(name: string) {
-  const value = window.getComputedStyle?.(document.documentElement).getPropertyValue(name).trim() ?? ''
-  const ms = parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
-  return ms > 0 ? ms : 0
+  const style = window.getComputedStyle?.(document.documentElement)
+  return style ? Math.max(0, cssMilliseconds(style, name)) : 0
 }
 
 /** 在 body 末尾放视口顶端的进度条；返回的函数先把它冻在当前进度，再补满整行、淡出并撤掉；immediate 为真时立刻移除。 */

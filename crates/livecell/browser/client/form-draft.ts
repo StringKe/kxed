@@ -1,3 +1,4 @@
+import { dispatchFieldEvents as dispatchControlEvents } from '../dom/field-write'
 import { readCustomSelectLabel, syncCustomSelectUi } from './form-draft-select'
 import { showDraftRestoredToast, TOAST_DURATION_MS } from './form-draft-toast'
 
@@ -176,12 +177,6 @@ export function saveFormDraft(root: Document = document): boolean {
   } catch {
     return false
   }
-}
-
-function dispatchControlEvents(control: HTMLElement) {
-  if (typeof Event !== 'function' || typeof control.dispatchEvent !== 'function') return
-  control.dispatchEvent(new Event('input', { bubbles: true }))
-  control.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
 function isEditableValueControl(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {

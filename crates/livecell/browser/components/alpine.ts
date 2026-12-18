@@ -1,4 +1,7 @@
-import { cssMilliseconds } from './timers'
+import { cssMilliseconds } from '../dom/css-time'
+import { dispatchFieldEvents } from '../dom/field-write'
+import { nextFrame } from '../dom/scroll-lock'
+import { trapTab as cycleTab } from '../dom/tab-trap'
 
 // Alpine 往组件方法的 this 上注入的 magic。组件代码在 runtime 里运行，不受 CSP 表达式子集限制。
 export interface AlpineMagics {
@@ -13,26 +16,6 @@ export interface AlpineMagics {
 export type Component<State> = State & ThisType<State & AlpineMagics>
 
 export const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'
-
-// 桌面浏览器窗口被遮挡时 requestAnimationFrame 会被挂起，34ms 兜底让后台标签页与遮挡窗口照常推进状态。
-export function nextFrame(callback: () => void) {
-  if (typeof requestAnimationFrame !== 'function') {
-    setTimeout(callback, 0)
-    return
-  }
-  let done = false
-  const timer = setTimeout(() => {
-    if (done) return
-    done = true
-    callback()
-  }, 34)
-  requestAnimationFrame(() => {
-    if (done) return
-    done = true
-    clearTimeout(timer)
-    callback()
-  })
-}
 
 // 收起的嵌套浮层与 x-show 隐藏的元素没有布局盒，按 getClientRects 排除，焦点不会被送进看不见的控件。
 export function visibleFocusables(panel: Element): HTMLElement[] {
@@ -129,15 +112,9 @@ export function entryTarget(panel: HTMLElement | undefined): HTMLElement | undef
   return visibleFocusables(panel).find((item) => !item.classList.contains('kxed-close-button')) ?? panel
 }
 
-// Tab 焦点陷阱：面板内可见的可聚焦元素首尾相接；焦点已在面板外时（含 body）拉回面板首尾。
+// 只处理本面板（或焦点丢到 body）的 Tab，嵌套浮层的 Tab 交给内层。
 export function trapTab(event: KeyboardEvent, panel: HTMLElement | undefined) {
-  if (!panel || !(ownsEvent(event, panel) || focusLost(event))) return
-  event.preventDefault()
-  const items = visibleFocusables(panel)
-  if (items.length === 0) return
-  const at = items.indexOf(document.activeElement as HTMLElement)
-  const next = event.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : at < 0 || at === items.length - 1 ? 0 : at + 1
-  items[next].focus()
+  if (panel && (ownsEvent(event, panel) || focusLost(event))) cycleTab(event, visibleFocusables(panel))
 }
 
 // 同一作用域里一次只开一个下拉：后开的占位，前一个立即收起并隐藏，不播离场过渡。
@@ -170,7 +147,7 @@ export function completedFor(event: Event, target: string) {
 }
 
 export function emitInput(element: Element | undefined) {
-  element?.dispatchEvent(new Event('input', { bubbles: true }))
+  if (element) dispatchFieldEvents(element, false)
 }
 
-export { scheduleScrollLock, syncScrollLock } from '../dom/scroll-lock'
+export { nextFrame, scheduleScrollLock, syncScrollLock } from '../dom/scroll-lock'

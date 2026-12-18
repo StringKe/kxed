@@ -9,6 +9,8 @@ const camel = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperC
 class Node {
   constructor(dataset = {}, parent = null, tag = 'div') {
     this.dataset = dataset
+    this.nodeType = 1
+    this.tagName = tag.toUpperCase()
     this.parentElement = parent
     this.tag = tag
     this.children = []

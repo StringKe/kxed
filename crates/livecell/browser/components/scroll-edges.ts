@@ -1,3 +1,5 @@
+import { isRtl } from '../dom/direction'
+
 export interface EdgeState {
   start: boolean
   end: boolean
@@ -41,7 +43,7 @@ export function scrollEdges(host: HTMLElement, scroller: HTMLElement, enabled: (
     const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-kxed-scroll]') : null
     if (!button || !host.contains(button)) return
     const side = button.getAttribute('data-kxed-scroll') === 'end' ? 'end' : 'start'
-    const rtl = getComputedStyle(scroller).direction === 'rtl'
+    const rtl = isRtl(scroller)
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     scroller.scrollBy({ left: arrowStep(side, rtl, scroller.clientWidth), behavior: reduced ? 'auto' : 'smooth' })
   }

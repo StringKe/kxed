@@ -1,3 +1,5 @@
+import { setFieldValue } from '../dom/field-write'
+
 // 时间与日期时间面板的点击合成：值写进隐藏载体并派发 input/change，触发按钮里的文字同步重画，替代浏览器原生 time/datetime-local 弹窗。
 
 export function parseTimeSeconds(raw: string): number | null {
@@ -34,14 +36,6 @@ function clamp(value: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, value))
 }
 
-export function emitValue(input: HTMLInputElement, value: string, emitChange: boolean) {
-  if (input.value !== value) {
-    input.value = value
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-  if (emitChange) input.dispatchEvent(new Event('change', { bubbles: true }))
-}
-
 function readTimeParts(raw: string): { hour: number; minute: number; second: number; hasValue: boolean } {
   const part = raw.includes('T') ? raw.split('T')[1] || '' : raw
   const match = /^(\d{2}):(\d{2})(?::(\d{2}))?/.exec(part.trim())
@@ -59,7 +53,7 @@ function paintDisplay(root: HTMLElement, value: string) {
 
 function commitTemporal(root: HTMLElement, input: HTMLInputElement, value: string) {
   paintDisplay(root, value)
-  emitValue(input, value, true)
+  setFieldValue(input, value, true)
 }
 
 // 每列的 Tab 停靠点跟着已选格走，没有已选时落在第一个可用格。

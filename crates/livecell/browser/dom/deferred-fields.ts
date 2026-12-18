@@ -1,6 +1,7 @@
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue, isControlDirty, type BindableElement } from './field-value'
 import { clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, ensureFormDirtyTracking, isControlUnconfirmed, markControlDirty, snapshotDirtyFields, type DirtyFieldSnapshot } from './form-dirty'
+import { isFormControl } from './patch-guards'
 
 export type { DirtyFieldSnapshot }
 export { clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, isControlUnconfirmed, markControlDirty, snapshotDirtyFields }
@@ -72,5 +73,5 @@ export class DeferredFields {
 }
 
 function bindable(target: EventTarget | null): target is BindableElement {
-  return target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
+  return isFormControl(target as Node | null)
 }

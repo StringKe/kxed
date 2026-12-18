@@ -1,3 +1,5 @@
+import { cssMilliseconds } from './css-time'
+
 // 忙碌不设原生 disabled：disabled 会让按钮立即换成禁用灰并丢掉焦点。
 // 点击由派发层按 data-kxed-busy 拦截；视觉旋转指示与忙碌光标由 data-kxed-busy-delayed 在 150ms（或 --kxed-delay-busy）后才挂载，短往返零闪烁且保留按下触觉反馈。
 export const BUSY_DELAY_MS = 150
@@ -5,10 +7,8 @@ export const BUSY_DELAY_MS = 150
 function busyDelayMs(target: HTMLElement): number {
   if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return BUSY_DELAY_MS
   try {
-    const raw = window.getComputedStyle(target).getPropertyValue('--kxed-delay-busy').trim()
-    if (!raw) return BUSY_DELAY_MS
-    const parsed = parseFloat(raw) * (raw.endsWith('ms') ? 1 : 1000)
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : BUSY_DELAY_MS
+    const parsed = cssMilliseconds(window.getComputedStyle(target), '--kxed-delay-busy', BUSY_DELAY_MS)
+    return parsed >= 0 ? parsed : BUSY_DELAY_MS
   } catch {
     return BUSY_DELAY_MS
   }

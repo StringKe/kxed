@@ -1,3 +1,5 @@
+import { isRtl } from '../dom/direction'
+
 export const MIN_COL_WIDTH = 72
 const MAX_AUTOFIT_WIDTH = 640
 const STORAGE_PREFIX = 'kxed:table-col-widths:'
@@ -92,7 +94,7 @@ export function resizeColumnByKey(event: KeyboardEvent, resizer: HTMLElement): b
   const th = resizer.closest('th')
   const table = th?.closest('table')
   if (!th || !(table instanceof HTMLTableElement)) return false
-  const rtl = window.getComputedStyle(table).direction === 'rtl'
+  const rtl = isRtl(table)
   const step = (event.shiftKey ? 48 : 16) * ((event.key === 'ArrowRight') !== rtl ? 1 : -1)
   const width = Math.max(MIN_COL_WIDTH, Math.round(th.getBoundingClientRect().width + step))
   event.preventDefault()

@@ -1,6 +1,7 @@
 import type { KxedHooks } from '../extensions'
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue, type BindableElement } from './field-value'
+import { isFormControl } from './patch-guards'
 import { failingMessage, parseRules } from './validation-rules'
 
 const RULES = '[data-livecell-rules]'
@@ -123,7 +124,7 @@ export class ClientValidation {
   }
 
   private judge(carrier: HTMLElement): string | null {
-    if (!(carrier instanceof HTMLInputElement || carrier instanceof HTMLSelectElement || carrier instanceof HTMLTextAreaElement)) return null
+    if (!isFormControl(carrier)) return null
     return failingMessage(parseRules(carrier.dataset.livecellRules), fieldValue(carrier as BindableElement))
   }
 

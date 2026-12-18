@@ -1,4 +1,4 @@
-import { needsCarrierSync } from '../dom/field-write'
+import { needsCarrierSync, setFieldValue } from '../dom/field-write'
 import type { KxedPlugin } from './hooks'
 
 // PinInput 与 MaskInput 的编辑行为。可见输入框只是编辑面，整值写进带 data-kxed-carrier 的隐藏载体后派发 input，runtime 照常从载体回传；长度、字符集与 mask 由服务端复核，这里只负责手感。
@@ -28,9 +28,7 @@ export function distribute(values: string[], start: number, characters: readonly
 
 function writeCarrier(carrier: HTMLInputElement | null, value: string, complete: boolean) {
   if (!carrier || carrier.value === value) return
-  carrier.value = value
-  carrier.dispatchEvent(new Event('input', { bubbles: true }))
-  if (complete) carrier.dispatchEvent(new Event('change', { bubbles: true }))
+  setFieldValue(carrier, value, complete)
 }
 
 function pinEvent(root: HTMLElement, event: Event) {

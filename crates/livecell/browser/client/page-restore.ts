@@ -1,6 +1,7 @@
 import type { WireUpdate } from '../protocol'
 import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, ITEM_REF, ITEM_SEGMENT, fieldPathWithinLimits, isItemSegment, parseFieldIndex } from '../dom/field-path'
 import { restoreGroupValue, type BindableElement } from '../dom/field-value'
+import { isFormControl } from '../dom/patch-guards'
 import { PORTAL_ATTR } from '../dom/stack-manager'
 import { utf8Bytes } from '../protocol/json'
 import { DEFAULT_RESTORE_OPERATIONS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
@@ -114,7 +115,7 @@ export function captureFormState(root: HTMLElement | null, pending: { path: stri
     const portals = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function' ? Array.from(document.querySelectorAll<HTMLElement>(`body > [${PORTAL_ATTR}]`)) : []
     for (const scope of [root, ...portals]) {
       for (const element of scope.querySelectorAll<HTMLElement>('[data-livecell-restore]')) {
-        if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
+        if (!isFormControl(element)) continue
         const marker = element.dataset.livecellRestore || ''
         if (!marker.startsWith(FIELD_PREFIX)) continue
         const group = groups.get(marker) || []

@@ -8,6 +8,8 @@ import { KxedHooks } from '../extensions/hooks.ts'
 class FakeInput {
   constructor(dataset = {}, options = {}) {
     this.dataset = dataset
+    this.nodeType = 1
+    this.tagName = 'INPUT'
     this.type = options.type || 'text'
     this.value = options.value ?? ''
     this.defaultValue = this.value
@@ -24,6 +26,8 @@ class FakeInput {
 class FakeSelect {
   constructor(dataset, options) {
     this.dataset = dataset
+    this.nodeType = 1
+    this.tagName = 'SELECT'
     this.options = options
     this.value = ''
     this.isConnected = true
