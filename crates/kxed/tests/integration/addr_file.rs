@@ -65,3 +65,21 @@ async fn an_unwritable_address_file_fails_startup_and_releases_the_process() {
     running.shutdown().await.expect("shutdown");
     assert!(!path.exists(), "addr_file must be removed on shutdown");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shutdown_only_removes_the_unchanged_address_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("addr.json");
+    for replacement in [Some(&b""[..]), Some(b"{}"), Some(b"\xff\0"), None] {
+        let running = app(&path).start().await.unwrap();
+        assert_eq!(AddrFile::read(&path).unwrap().http, running.http_addr());
+        if let Some(bytes) = replacement {
+            std::fs::write(&path, bytes).unwrap();
+        }
+        running.shutdown().await.unwrap();
+        match replacement {
+            Some(bytes) => assert_eq!(std::fs::read(&path).unwrap(), bytes),
+            None => assert!(!path.exists(), "stale address file after shutdown"),
+        }
+    }
+}
