@@ -203,3 +203,64 @@ fn keybindings_land_on_the_trigger_button_as_runtime_shortcuts() {
     assert!(!without.contains("data-livecell-shortcut"));
     assert!(!without.contains("data-livecell-keybinding"));
 }
+
+#[test]
+fn action_tooltips_keep_registered_sibling_clicks_after_a_page_snapshot() {
+    use crate::sdui::{ActionChrome, AssetCollector, Closure, HtmlBuffer, RenderSink};
+    use kxed_view::render::{DispatchOutcome, Event, EventRegistry, View};
+    use std::sync::{Arc, Mutex};
+
+    for count in 1usize..=4 {
+        for mask in 1usize..(1 << count) {
+            let visible: Vec<_> = (0..count).filter(|i| mask & (1 << i) != 0).collect();
+            for tooltip in [None, Some("Inspect"), Some("查看")] {
+                let clicks = Arc::new(Mutex::new(Vec::new()));
+                let children: Vec<_> = (0..count)
+                    .map(|index| {
+                        (mask & (1 << index) != 0).then(|| {
+                            let clicks = Arc::clone(&clicks);
+                            crate::view! {
+                                <button on:click={
+                                    let clicks = Arc::clone(&clicks);
+                                    move || clicks.lock().unwrap().push(index)
+                                }>{index}</button>
+                            }
+                        })
+                    })
+                    .collect();
+                let control = crate::view! { <span>{&children}</span> };
+                let mut chrome = ActionChrome::new("Details");
+                chrome.tooltip = tooltip.map(|text| Closure::value(text.to_owned()));
+                let mut buf = HtmlBuffer::new();
+                let mut assets = AssetCollector::new();
+                let mut registry = EventRegistry::new();
+                let mut sink =
+                    RenderSink::new(&mut buf, &mut assets).with_event_registry(&mut registry);
+                chrome.wrap_tooltip(&ClosureCtx::empty(), &control, &mut sink);
+                let html = buf.into_string();
+                assert_eq!(html.contains("role=\"tooltip\""), tooltip.is_some());
+                let ids: Vec<u32> = html
+                    .split("data-kx-on-click=\"")
+                    .skip(1)
+                    .map(|tag| tag.split('"').next().unwrap().parse().unwrap())
+                    .collect();
+                assert_eq!(ids.len(), visible.len());
+                let bytes = registry.snapshot_for_page("details").unwrap();
+                let restored = EventRegistry::restore_for_page(&bytes, "details").unwrap();
+                for id in ids.iter().rev() {
+                    assert_eq!(
+                        control.dispatch_registered_event(*id, &Event::click(), &restored),
+                        DispatchOutcome::Handled,
+                        "count={count}, mask={mask}, tooltip={tooltip:?}, entries={}",
+                        restored.len(),
+                    );
+                }
+                assert_eq!(restored.len(), visible.len());
+                assert_eq!(
+                    *clicks.lock().unwrap(),
+                    visible.iter().rev().copied().collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+}

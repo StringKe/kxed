@@ -160,3 +160,76 @@ fn a_disabled_or_readonly_upload_keeps_download_but_not_delete_or_reorder() {
         );
     }
 }
+
+fn toggle_count(html: &str) -> usize {
+    html.split("<button")
+        .skip(1)
+        .filter_map(|button| button.split_once('>'))
+        .filter(|(tag, _)| tag.contains(" aria-pressed=\"false\"") && tag.contains(" aria-label="))
+        .count()
+}
+
+#[test]
+fn conditional_disabling_hides_both_kinds_of_reveal_button() {
+    use crate::sdui::SecretInput;
+
+    for disabled in [false, true] {
+        for reveal in [false, true] {
+            let state = json!({"locked": disabled});
+            let locked = |ctx: &ClosureCtx<'_>| ctx.get("locked") == Some(&Value::Bool(true));
+            let text = TextInput::make("pin")
+                .password()
+                .revealable_if(reveal)
+                .disabled_if(locked);
+            let secret = SecretInput::make("pin")
+                .revealable_if(reveal)
+                .disabled_if(locked);
+            let counts = [render(state.clone(), text), render(state, secret)].map(|html| {
+                let input = tag_with(&html, "name=\"pin\"");
+                assert_eq!(input.contains(" disabled"), disabled, "{input}");
+                toggle_count(&html)
+            });
+            assert_eq!(
+                counts,
+                [usize::from(reveal && !disabled); 2],
+                "disabled={disabled}, reveal={reveal}"
+            );
+        }
+    }
+}
+
+#[test]
+fn locked_repeater_rows_keep_no_active_reveal_buttons() {
+    use crate::sdui::SecretInput;
+
+    for rows in 1..=3 {
+        let lines: Vec<_> = (0..rows)
+            .map(|i| json!({"id": format!("row-{i}")}))
+            .collect();
+        for lock in ["editable", "disabled", "readonly"] {
+            let group = Repeater::make("lines").schema(
+                Schema::new()
+                    .component(TextInput::make("pin").password().revealable())
+                    .component(SecretInput::make("token").revealable()),
+            );
+            let group = match lock {
+                "disabled" => group.disabled(),
+                "readonly" => group.readonly(),
+                _ => group,
+            };
+            let html = render(json!({"lines": lines}), group);
+            for index in 0..rows {
+                for field in ["pin", "token"] {
+                    let input = tag_with(&html, &format!("name=\"lines.{index}.{field}\""));
+                    assert_eq!(
+                        input.contains(" disabled"),
+                        lock != "editable",
+                        "{lock}, {input}"
+                    );
+                }
+            }
+            let expected = if lock == "editable" { rows * 2 } else { 0 };
+            assert_eq!(toggle_count(&html), expected, "rows={rows}, lock={lock}");
+        }
+    }
+}

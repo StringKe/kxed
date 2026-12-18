@@ -299,3 +299,57 @@ async fn record_action_modals_compute_options_from_their_own_record() {
             .assert_dont_see("copy of First note");
     }
 }
+
+async fn check_duplicate_modal(path: &str, id: u64) {
+    let notes = Notes::seed();
+    notes.allow_action("duplicate", Some(id), true);
+    let runtime = runtime_for(&notes);
+    let mut page = runtime.test(path, Viewer::anonymous()).await.unwrap();
+    let key = format!("$resource.action.duplicate:{id}");
+    let field = format!("field:{}", modal_field(&key, "title"));
+    let titles = notes.titles();
+    let index = usize::try_from(id - 1).unwrap();
+    let own = format!("copy of {}", titles[index]);
+    let other = format!("copy of {}", titles[1 - index]);
+    for draft in ["Local draft", "另一个标题"] {
+        page.set(open_modal(&format!("duplicate:{id}")), true);
+        let reply = page.set(&field, draft).sync().await.unwrap();
+        assert!(reply.error.is_none(), "{path}, id={id}");
+        let html = page.html();
+        assert!(
+            html.contains(&format!("value=\"{draft}\"")),
+            "{path}, id={id}, draft={draft}"
+        );
+        assert!(
+            html.contains(&own),
+            "{path}, id={id}, expected={own}, other={}, draft={}, options={}",
+            html.contains(&other),
+            html.contains(&format!("copy of {draft}")),
+            html.matches("copy of ").count(),
+        );
+        assert!(!html.contains(&other));
+        assert!(!html.contains(&format!("copy of {draft}")));
+        assert_eq!(notes.titles(), titles);
+    }
+}
+
+#[tokio::test]
+async fn list_modal_options_stay_with_the_row_when_the_local_title_changes() {
+    for id in 1..=2 {
+        check_duplicate_modal("/notes", id).await;
+    }
+}
+
+#[tokio::test]
+async fn detail_modal_options_stay_with_the_record_when_the_local_title_changes() {
+    for id in 1..=2 {
+        check_duplicate_modal(&format!("/notes/{id}"), id).await;
+    }
+}
+
+#[tokio::test]
+async fn edit_modal_options_stay_with_the_record_when_the_local_title_changes() {
+    for id in 1..=2 {
+        check_duplicate_modal(&format!("/notes/{id}/edit"), id).await;
+    }
+}
