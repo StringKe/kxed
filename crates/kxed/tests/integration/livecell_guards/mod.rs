@@ -17,6 +17,12 @@ use support::{config, login, next, send, Browser, Probe};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn websocket_pages_act_as_the_identity_of_their_guard() {
+    for backend in ["memory", "cookie"] {
+        check_guard_pages(backend).await;
+    }
+}
+
+async fn check_guard_pages(backend: &str) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let plugin = LivecellPlugin::new();
     for path in ["/admin", "/desk"] {
@@ -31,10 +37,17 @@ async fn websocket_pages_act_as_the_identity_of_their_guard() {
         .with_store(MemoryAuthStore::new(16).unwrap(), accepting())
         .with_sessions();
     let running = App::new()
-        .config(config(&[(
-            "auth.guard_paths",
-            json!([{"prefix": "/admin", "guard": "admin"}]),
-        )]))
+        .config(config(&[
+            (
+                "app.key",
+                json!(kxed::crypto::AppKey::generate_base64().unwrap()),
+            ),
+            ("session.backend", json!(backend)),
+            (
+                "auth.guard_paths",
+                json!([{"prefix": "/admin", "guard": "admin"}]),
+            ),
+        ]))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .axum_router(Router::new().route("/login/{guard}/{subject}", get(login)))
         .plugin(SessionPlugin::new())

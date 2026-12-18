@@ -125,6 +125,15 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
         inner: MemorySessionStore::new(16, 16),
         slow: slow.clone(),
     };
+    check_deadline(SessionPlugin::backend(backend), Some(slow)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_timed_out_handler_delivers_the_already_saved_encrypted_cookie() {
+    check_deadline(SessionPlugin::new(), None).await;
+}
+
+async fn check_deadline(plugin: SessionPlugin, slow: Option<Arc<AtomicBool>>) {
     let admin = AuthGuard::new("admin")
         .unwrap()
         .with_store(MemoryAuthStore::new(16).unwrap(), Arc::new(Anyone))
@@ -133,6 +142,7 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
         .with_store(MemoryAuthStore::new(16).unwrap(), Arc::new(Anyone))
         .with_sessions()
         .guard(admin);
+    let cookie = slow.is_none();
     let routes = kxed::axum::Router::new()
         .route(
             "/login/user",
@@ -140,16 +150,30 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
         )
         .route(
             "/login/admin",
-            get(|c: RequestContext, s: Session| login(c, s, "admin", "root")),
+            get(move |c: RequestContext, s: Session| async move {
+                let response = login(c, s, "admin", "root").await;
+                if cookie && response == "ok" {
+                    std::future::pending::<()>().await;
+                }
+                response
+            }),
         )
         .route("/who", get(who));
+    let mut config = transport_config(&[
+        ("server.http.handler_timeout", json!("1s")),
+        ("audit.actor_id_type", json!("varchar")),
+        ("auth.anonymous_paths", json!(["/login", "/who"])),
+    ]);
+    if cookie {
+        config = config
+            .with_override("session.backend", "cookie")
+            .unwrap()
+            .with_override("app.key", kxed::crypto::AppKey::generate_base64().unwrap())
+            .unwrap();
+    }
     let running = App::new()
-        .config(transport_config(&[
-            ("server.http.handler_timeout", json!("1s")),
-            ("audit.actor_id_type", json!("varchar")),
-            ("auth.anonymous_paths", json!(["/login", "/who"])),
-        ]))
-        .plugin(SessionPlugin::backend(backend))
+        .config(config)
+        .plugin(plugin)
         .plugin(auth)
         .axum_router(routes)
         .start()
@@ -161,7 +185,9 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
     let user = first.cookie.expect("login sets the session cookie");
     assert_eq!(send(addr, "/who", Some(&user)).await.body, "user");
 
-    slow.store(true, Ordering::SeqCst);
+    if let Some(slow) = &slow {
+        slow.store(true, Ordering::SeqCst);
+    }
     let timed_out = send(addr, "/login/admin", Some(&user)).await;
     assert_eq!(timed_out.status, 504);
     let rotated = timed_out
@@ -169,8 +195,13 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
         .expect("the deadline 504 must carry the rotated session cookie");
     assert_ne!(rotated, user);
 
-    slow.store(false, Ordering::SeqCst);
-    assert_eq!(send(addr, "/who", Some(&rotated)).await.body, "user");
+    let expected = if let Some(slow) = slow {
+        slow.store(false, Ordering::SeqCst);
+        "user"
+    } else {
+        "admin,user"
+    };
+    assert_eq!(send(addr, "/who", Some(&rotated)).await.body, expected);
     assert_eq!(send(addr, "/who", Some(&user)).await.body, "");
     running.shutdown().await.expect("shutdown");
 }
