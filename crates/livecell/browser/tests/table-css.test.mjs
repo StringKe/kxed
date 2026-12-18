@@ -104,6 +104,38 @@ test('表头全选与行复选框在可选和禁用时分别同色', async () =>
   })
 })
 
+test('树表父行在半选时显示表头同款横杠，切换后恢复勾号和空框', async () => {
+  const body = '<button class="kxed-table-select-all" aria-checked="mixed"></button><input type="checkbox" class="kxed-checkbox">'
+  await within(body, ['table-view'], async (page) => {
+    for (const size of ['xs', 'sm', 'md', 'lg']) {
+      const states = await page.evaluate((size) => {
+        const row = document.querySelector('input')
+        const head = document.querySelector('button')
+        row.dataset.kxedSize = size
+        head.style.setProperty('--kxed-check-size', getComputedStyle(row).getPropertyValue('--kxed-check-size'))
+        const mark = (el) => {
+          const style = getComputedStyle(el, '::before')
+          return [getComputedStyle(el).backgroundColor, style.width, style.height, style.borderBottomWidth, style.transform]
+        }
+        return [false, 'mixed', true, 'mixed', false]
+          .map((state) => {
+            row.checked = state === true
+            row.indeterminate = state === 'mixed'
+            for (const animation of row.getAnimations({ subtree: true })) animation.finish()
+            return mark(row)
+          })
+          .concat([mark(head)])
+      }, size)
+      const [empty, mixed, checked, again, reset, header] = states
+      assert.deepEqual(mixed, header)
+      assert.deepEqual(mixed, again)
+      assert.deepEqual(empty, reset)
+      assert.notDeepEqual(empty, mixed)
+      assert.notDeepEqual(checked, mixed)
+    }
+  })
+})
+
 async function checkIcon(icon, container, width) {
   const box = await icon.boundingBox()
   assert.equal(box.width, width)

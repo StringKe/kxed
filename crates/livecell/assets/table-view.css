@@ -219,9 +219,11 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   border-width: 0 2px 2px 0;
   transform: rotate(45deg) scale(0);
 }
-.kxed-table-select-all:is([aria-checked="true"], [aria-checked="mixed"]) { border-color: var(--kxed-primary); background: var(--kxed-primary); }
+.kxed-table-select-all:is([aria-checked="true"], [aria-checked="mixed"]),
+input.kxed-checkbox:indeterminate { border-color: var(--kxed-primary); background: var(--kxed-primary); }
 .kxed-table-select-all[aria-checked="true"]::before { transform: rotate(45deg) scale(1); }
-.kxed-table-select-all[aria-checked="mixed"]::before {
+.kxed-table-select-all[aria-checked="mixed"]::before,
+input.kxed-checkbox:indeterminate::before {
   width: calc(var(--kxed-check-size) / 2);
   height: 0;
   margin-top: 0;

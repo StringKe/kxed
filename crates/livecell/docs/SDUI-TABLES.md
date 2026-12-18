@@ -436,7 +436,7 @@ Table::make(state)
 - **树形行**
   - 记录带 `Record::with_children`/`with_lazy_children`（`tree_records` 组装），查询调 `TableQuery::with_tree`。
   - 首列按 `tree_indent` 缩进，写 `$table.<表>.expanded` 调 `RecordSource::children`（深度上限 `MAX_DEPTH` = 32）。
-- **树形勾选** `aria-checked="mixed"` 与 `data-livecell-indeterminate` 表达半选，`TableState::check_strictly()` 关联动，`check_state` 返回 `RowCheckState`。
+- **树形勾选** 只选部分子行时，父行和表头都显示横杠。半选框带有 `aria-checked="mixed"` 与 `data-livecell-indeterminate`。`TableState::check_strictly()` 关闭父子联动，`check_state` 返回 `RowCheckState`。
 - **展开行** `expandable(|row| ...)` 接收 `ExpandedRow { ctx, record, detail }`，经 `$table.<表>.details` 调 `RecordSource::detail` 预取详情。
 ### 数值和日期
 
