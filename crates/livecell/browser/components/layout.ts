@@ -170,7 +170,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     ready: false,
     init() {
       self = this
-      const root = this.$el
+      const root: HTMLElement = this.$el
       media = window.matchMedia(NARROW_QUERY)
       self.narrow = media.matches
       self.desktop = (readPreference(storageKey(root)) || root.dataset.kxedSidebar) !== 'collapsed'
