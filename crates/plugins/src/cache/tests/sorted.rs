@@ -1,4 +1,7 @@
 use super::primitives::{cache_with, until};
+use crate::cache::CacheError;
+use crate::proptest_support::Rng;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[tokio::test]
@@ -54,4 +57,131 @@ async fn groups_and_names_are_separate_sets() {
         cache.sorted_in("g2", "a").score("x").await.unwrap(),
         Some(2)
     );
+}
+
+#[tokio::test]
+async fn proptest_ranks_follow_a_stable_sort_after_each_operation() {
+    const MEMBERS: [&str; 8] = ["b", "a", "aa", "A", "é", "e\u{301}", "九", "🍵"];
+    let board = cache_with(&[]).sorted("scores");
+    for seed in 0..32 {
+        let mut rng = Rng::new(seed);
+        let mut model = BTreeMap::<&str, i64>::new();
+        board.clear().await.unwrap();
+        for step in 0..96 {
+            let member = *rng.choose(&MEMBERS);
+            let value = *rng.choose(&[i64::MIN, -1, 0, 1, i64::MAX]);
+            match rng.usize(24) {
+                0 => {
+                    board.clear().await.unwrap();
+                    model.clear();
+                }
+                1 => {
+                    assert_eq!(
+                        board.expire(Duration::ZERO).await.unwrap(),
+                        !model.is_empty()
+                    );
+                    model.clear();
+                }
+                2..=5 => assert_eq!(
+                    board.remove(member).await.unwrap(),
+                    model.remove(member).is_some()
+                ),
+                6..=12 => {
+                    let old = model.get(member).copied().unwrap_or_default();
+                    let result = board.incr(member, value).await;
+                    match old.checked_add(value) {
+                        Some(score) => {
+                            assert_eq!(result, Ok(score));
+                            model.insert(member, score);
+                        }
+                        None => assert_eq!(result, Err(CacheError::NotACounter)),
+                    }
+                }
+                _ => {
+                    board.add(member, value).await.unwrap();
+                    model.insert(member, value);
+                }
+            }
+            let mut expected: Vec<_> = model.iter().map(|(&k, &v)| (k.to_owned(), v)).collect();
+            expected.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
+            let n = rng.range(0, MEMBERS.len());
+            assert_eq!(
+                board.top(n).await.unwrap(),
+                expected[..n.min(expected.len())]
+            );
+            for name in MEMBERS.into_iter().chain(MEMBERS.into_iter().rev()) {
+                let rank = expected.iter().position(|(k, _)| k == name);
+                assert_eq!(
+                    board.rank(name).await.unwrap(),
+                    rank,
+                    "seed={seed} step={step} member={name}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn creating_a_board_charges_its_name_once_for_both_write_operations() {
+    for name in ["x", "board", "茶🍵"] {
+        for increment in [false, true] {
+            let weight = (name.len() + "名".len() + 9) as u64;
+            for capacity in [weight - 1, weight] {
+                let cache = cache_with(&[("cache.max_capacity_bytes", &capacity.to_string())]);
+                let board = cache.sorted(name);
+                let write = if increment {
+                    board.incr("名", 1).await.map(drop)
+                } else {
+                    board.add("名", 1).await
+                };
+                if capacity == weight {
+                    write.unwrap();
+                    assert_eq!(board.incr("名", 2).await.unwrap(), 3);
+                    assert_eq!(cache.memory_usage().await.unwrap().weighted_bytes, weight);
+                } else {
+                    assert_eq!(write, Err(CacheError::ValueTooLarge));
+                    assert_eq!(cache.memory_usage().await.unwrap().entries, 0);
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn clearing_the_board_releases_only_its_own_weight() {
+    for capacity in [16, 64, 256] {
+        let cache = cache_with(&[("cache.max_capacity_bytes", &capacity.to_string())]);
+        cache.insert("k", vec![0_u8; capacity - 1]).await.unwrap();
+        let before = cache.memory_usage().await.unwrap();
+        assert_eq!(before.weighted_bytes, capacity as u64);
+        let board = cache.sorted("s");
+        board.add("a", 1).await.unwrap();
+        assert_eq!(
+            cache.memory_usage().await.unwrap().weighted_bytes,
+            before.weighted_bytes + 11
+        );
+        board.clear().await.unwrap();
+        assert_eq!(cache.memory_usage().await.unwrap(), before);
+        assert!(cache.get("k").await.unwrap().is_some());
+    }
+}
+
+#[tokio::test]
+async fn rank_reads_preserve_capacity_and_failed_writes_preserve_ranks() {
+    let cache = cache_with(&[("cache.max_capacity_bytes", "21")]);
+    let board = cache.sorted("s");
+    board.add("b", 1).await.unwrap();
+    board.add("a", 1).await.unwrap();
+    let usage = cache.memory_usage().await.unwrap();
+    assert_eq!(usage.weighted_bytes, 21);
+    for _ in 0..2 {
+        assert_eq!(board.rank("b").await.unwrap(), Some(1));
+        assert_eq!(board.rank("a").await.unwrap(), Some(0));
+        assert_eq!(board.add("c", 3).await, Err(CacheError::ValueTooLarge));
+        assert_eq!(board.rank("c").await.unwrap(), None);
+        assert_eq!(cache.memory_usage().await.unwrap(), usage);
+    }
+    board.incr("b", 1).await.unwrap();
+    assert_eq!(board.rank("b").await.unwrap(), Some(0));
+    assert_eq!(board.rank("a").await.unwrap(), Some(1));
 }

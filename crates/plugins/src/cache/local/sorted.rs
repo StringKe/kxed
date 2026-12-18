@@ -1,4 +1,4 @@
-//! 进程内有序集合：每个 key 维护 `member -> score` 索引与按 `(Reverse(score), member)` 排好序的 `BTreeSet`。
+//! 进程内有序集合：每个 key 维护成员的分数与名次，按 `(Reverse(score), member)` 排序。
 //! 集合级 `expire` 设一个绝对期限，读写前清掉已到期的集合；容量按 key、成员与分数增量维护，计入 `memory_usage`。
 
 use super::LocalBackend;
@@ -23,16 +23,50 @@ pub(crate) struct SortedState {
     with_deadline: usize,
 }
 
+struct Standing {
+    score: i64,
+    rank: usize,
+}
+
 #[derive(Default)]
 pub(crate) struct SortedData {
-    scores: HashMap<Arc<str>, i64>,
+    scores: HashMap<Arc<str>, Standing>,
     ordered: BTreeSet<(Reverse<i64>, Arc<str>)>,
+    /// None 表示名次有效。写后累计扫描一轮才重建，避免读写交替时每次都更新全榜。
+    scanned: Option<usize>,
     members_bytes: u64,
     deadline: Option<Instant>,
 }
 
+impl SortedData {
+    fn score(&self, member: &str) -> Option<i64> {
+        self.scores.get(member).map(|entry| entry.score)
+    }
+
+    fn rank(&mut self, member: &str) -> Option<usize> {
+        if let Some(scanned) = &mut self.scanned {
+            let entry = self.scores.get(member)?;
+            if *scanned < self.scores.len() {
+                let rank = self.ordered.iter().position(|(Reverse(score), name)| {
+                    *score == entry.score && name.as_ref() == member
+                })?;
+                *scanned += rank + 1;
+                return Some(rank);
+            }
+            for (rank, (_, name)) in self.ordered.iter().enumerate() {
+                self.scores.get_mut(name).expect("missing member").rank = rank;
+            }
+            self.scanned = None;
+        }
+        self.scores.get(member).map(|entry| entry.rank)
+    }
+}
+
 impl SortedState {
     fn purge_if_expired(&mut self, key: &str) {
+        if self.with_deadline == 0 {
+            return;
+        }
         let expired = self
             .sets
             .get(key)
@@ -74,47 +108,72 @@ impl SortedState {
         }
     }
 
-    fn fits(&mut self, extra: u64, max_bytes: u64) -> bool {
-        if self.total_bytes.saturating_add(extra) <= max_bytes {
-            return true;
-        }
-        self.purge_all_expired();
-        self.total_bytes.saturating_add(extra) <= max_bytes
-    }
-
-    fn entry_mut(&mut self, key: &str) -> &mut SortedData {
+    fn get_live(&mut self, key: &str) -> Option<&mut SortedData> {
         self.purge_if_expired(key);
-        if !self.sets.contains_key(key) {
-            self.total_bytes += key.len() as u64;
-            self.sets.insert(key.to_owned(), SortedData::default());
-        }
-        self.sets.get_mut(key).expect("key was just inserted")
+        self.sets.get_mut(key)
     }
 
-    fn get_live(&mut self, key: &str) -> Option<&SortedData> {
+    fn update(
+        &mut self,
+        key: &str,
+        member: &str,
+        limit: u64,
+        next: impl FnOnce(i64) -> Option<i64>,
+    ) -> Result<i64, CacheError> {
         self.purge_if_expired(key);
-        self.sets.get(key)
-    }
-
-    fn upsert(&mut self, key: &str, member: &str, score: i64) {
-        let data = self.entry_mut(key);
-        if let Some((arc_key, old_score)) = data.scores.get_key_value(member) {
-            let old_score = *old_score;
-            if old_score == score {
-                return;
-            }
-            let arc_key = arc_key.clone();
-            data.ordered.remove(&(Reverse(old_score), arc_key.clone()));
-            data.scores.insert(arc_key.clone(), score);
-            data.ordered.insert((Reverse(score), arc_key));
-            return;
+        let current = self.sets.get_mut(key);
+        let previous = current
+            .as_ref()
+            .and_then(|data| data.scores.get_key_value(member));
+        let score =
+            next(previous.map_or(0, |(_, old)| old.score)).ok_or(CacheError::NotACounter)?;
+        let (name, delta, old_score) = match previous {
+            Some((_, old)) if old.score == score => return Ok(score),
+            Some((name, old)) => (Some(name.clone()), 0, Some(old.score)),
+            None => (None, member.len() as u64 + MEMBER_OVERHEAD, None),
+        };
+        let data = match current {
+            Some(data) if self.total_bytes.saturating_add(delta) <= limit => data,
+            _ => self.reserve(key, delta, limit)?,
+        };
+        let name = name.unwrap_or_else(|| Arc::from(member));
+        if let Some(old) = old_score {
+            data.ordered.remove(&(Reverse(old), name.clone()));
         }
-        let arc_key: Arc<str> = Arc::from(member);
-        let delta = member.len() as u64 + MEMBER_OVERHEAD;
-        data.scores.insert(arc_key.clone(), score);
-        data.ordered.insert((Reverse(score), arc_key));
+        data.scanned = Some(0);
+        data.scores
+            .insert(name.clone(), Standing { score, rank: 0 });
+        data.ordered.insert((Reverse(score), name));
         data.members_bytes += delta;
         self.total_bytes += delta;
+        Ok(score)
+    }
+
+    fn reserve(
+        &mut self,
+        key: &str,
+        delta: u64,
+        limit: u64,
+    ) -> Result<&mut SortedData, CacheError> {
+        let key_size = key.len() as u64;
+        if self
+            .total_bytes
+            .saturating_add(delta)
+            .saturating_add(key_size)
+            > limit
+        {
+            self.purge_all_expired();
+        }
+        let fresh = !self.sets.contains_key(key);
+        let extra = delta.saturating_add(if fresh { key_size } else { 0 });
+        if self.total_bytes.saturating_add(extra) > limit {
+            return Err(CacheError::ValueTooLarge);
+        }
+        if fresh {
+            self.total_bytes += key_size;
+            self.sets.insert(key.to_owned(), SortedData::default());
+        }
+        Ok(self.sets.get_mut(key).expect("key was just inserted"))
     }
 }
 
@@ -147,21 +206,10 @@ impl LocalSorted {
 
 impl LocalBackend {
     pub(crate) fn sorted_add(&self, key: &str, member: &str, score: i64) -> Result<(), CacheError> {
-        let mut state = self.sorted.state();
-        state.purge_if_expired(key);
-        let extra = match state
-            .sets
-            .get(key)
-            .is_some_and(|data| data.scores.contains_key(member))
-        {
-            true => 0,
-            false => member.len() as u64 + MEMBER_OVERHEAD,
-        };
-        if !state.fits(extra, self.max_bytes) {
-            return Err(CacheError::ValueTooLarge);
-        }
-        state.upsert(key, member, score);
-        Ok(())
+        self.sorted
+            .state()
+            .update(key, member, self.max_bytes, |_| Some(score))
+            .map(drop)
     }
 
     pub(crate) fn sorted_incr(
@@ -170,25 +218,11 @@ impl LocalBackend {
         member: &str,
         delta: i64,
     ) -> Result<i64, CacheError> {
-        let mut state = self.sorted.state();
-        state.purge_if_expired(key);
-        let existing = state
-            .sets
-            .get(key)
-            .and_then(|data| data.scores.get(member).copied());
-        let extra = match existing {
-            Some(_) => 0,
-            None => member.len() as u64 + MEMBER_OVERHEAD,
-        };
-        if !state.fits(extra, self.max_bytes) {
-            return Err(CacheError::ValueTooLarge);
-        }
-        let next = existing
-            .unwrap_or_default()
-            .checked_add(delta)
-            .ok_or(CacheError::NotACounter)?;
-        state.upsert(key, member, next);
-        Ok(next)
+        self.sorted
+            .state()
+            .update(key, member, self.max_bytes, |score| {
+                score.checked_add(delta)
+            })
     }
 
     pub(crate) fn sorted_top(&self, key: &str, n: usize) -> Result<Vec<(String, i64)>, CacheError> {
@@ -205,28 +239,19 @@ impl LocalBackend {
     }
 
     pub(crate) fn sorted_rank(&self, key: &str, member: &str) -> Result<Option<usize>, CacheError> {
-        let mut state = self.sorted.state();
-        let Some(data) = state.get_live(key) else {
-            return Ok(None);
-        };
-        let Some(&score) = data.scores.get(member) else {
-            return Ok(None);
-        };
-        let rank = data
-            .ordered
-            .iter()
-            .take_while(|(Reverse(cand_score), cand_member)| {
-                *cand_score > score || (*cand_score == score && cand_member.as_ref() < member)
-            })
-            .count();
-        Ok(Some(rank))
+        Ok(self
+            .sorted
+            .state()
+            .get_live(key)
+            .and_then(|data| data.rank(member)))
     }
 
     pub(crate) fn sorted_score(&self, key: &str, member: &str) -> Result<Option<i64>, CacheError> {
-        let mut state = self.sorted.state();
-        Ok(state
+        Ok(self
+            .sorted
+            .state()
             .get_live(key)
-            .and_then(|data| data.scores.get(member).copied()))
+            .and_then(|data| data.score(member)))
     }
 
     pub(crate) fn sorted_remove(&self, key: &str, member: &str) -> Result<bool, CacheError> {
@@ -235,11 +260,12 @@ impl LocalBackend {
         let Some(data) = state.sets.get_mut(key) else {
             return Ok(false);
         };
-        let Some((arc_key, old_score)) = data.scores.remove_entry(member) else {
+        let Some((arc_key, old)) = data.scores.remove_entry(member) else {
             return Ok(false);
         };
         let delta = arc_key.len() as u64 + MEMBER_OVERHEAD;
-        data.ordered.remove(&(Reverse(old_score), arc_key));
+        data.scanned = Some(0);
+        data.ordered.remove(&(Reverse(old.score), arc_key));
         data.members_bytes = data.members_bytes.saturating_sub(delta);
         let empty = data.scores.is_empty();
         state.total_bytes = state.total_bytes.saturating_sub(delta);

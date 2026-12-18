@@ -620,7 +620,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `auth.sync.require_manifest_registered` | `KXED__AUTH__SYNC__REQUIRE_MANIFEST_REGISTERED` | 默认 `false`。开启后，子站在总台接受清单之前保持未就绪 |
 | `audit.actor_id_type` | `KXED__AUDIT__ACTOR_ID_TYPE` | `bigint`，可选 `uuid`、`varchar`；全应用 `#[audit]` 表的操作者 ID 列类型，须与用户表主键匹配（见 [审计字段](AUDIT.md)），集群内必须一致 |
 | `audit.actor_id_length` | `KXED__AUDIT__ACTOR_ID_LENGTH` | `64`，范围 `1..=255`；`actor_id_type = "varchar"` 时的列长度上限，集群内必须一致 |
-| `cache.max_capacity_bytes`、`cache.max_entries` | `KXED__CACHE__MAX_CAPACITY_BYTES`、`KXED__CACHE__MAX_ENTRIES` | 内存缓存默认容量 64 MiB，最多 65536 项 |
+| `cache.max_capacity_bytes`、`cache.max_entries` | `KXED__CACHE__MAX_CAPACITY_BYTES`、`KXED__CACHE__MAX_ENTRIES` | 普通缓存与进程内排行榜默认各有 64 MiB 权重额度，普通缓存最多 65536 项 |
 | `cache.backend` | `KXED__CACHE__BACKEND` | `memory`，可选 `redis`（选 `redis` 需开启 `cache-redis` 或 `cluster-backends` 并配置 `redis.url`） |
 | `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>`；1..=64 个可打印 ASCII，不含空白与 `:`）；Redis 缓存键前缀，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`（1MiB），范围 `1..=16777216`；单条缓存值上限，超限返回 `ValueTooLarge` 并淘汰旧值 |

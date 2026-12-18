@@ -127,6 +127,8 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 - **支持方法**：`add`、`incr`、`top`、`rank`、`score`、`remove`、`expire` 与 `clear`（排行榜键不带代次号，不受 `Cache::invalidate_all` 清理影响，清空榜单请显式调用 `SortedSet::clear`）。
 
+内存榜第一次写入会把榜名计入容量，后续只为新增成员计费。查询名次时，写入后先按排序结果查找。累计扫描达到全榜长度后，下次查询会重建名次，后续查询直接复用到分数或成员变化为止。每个成员额外保存一个 `usize`，属于索引开销。
+
 ### 缓存匿名 HTTP 响应
 
 开启 `cache-http`。读路由挂 `response_cache(cache, config)`。需要主动失效时，先构造 `ResponseCache::new(cache, config)`，挂载它的 `layer()` 后保留控制句柄。
@@ -190,7 +192,7 @@ fn routes(cache: Cache) -> Router {
 | 配置键 | 默认值 | 约束 |
 |---|---:|---|
 | `cache.backend` | `memory` | `memory`（进程内 Moka）、`database` / `sql`（需开启 `cache-sql` 并注册 `SeaOrmPlugin`）或 `redis` / `valkey`（需开启 `cache-redis` 并注册配置了 `redis.url` 的 `RedisPlugin`） |
-| `cache.max_capacity_bytes` | `67108864` | 内存后端总字节权重上限（默认 64 MiB），范围 `1..=1073741824` |
+| `cache.max_capacity_bytes` | `67108864` | 普通缓存与进程内排行榜各有此权重上限，默认各 64 MiB，范围 `1..=1073741824`。`memory_usage` 统计两者的权重之和，实际内存还包括索引等开销 |
 | `cache.max_entries` | `65536` | 内存后端最大条目数上限，范围 `1..=1048576` |
 | `cache.time_to_live` | `5m` | 默认绝对过期时间，`null` 或 `1s..=31536000000s`（Redis 后端下与 `time_to_idle` 至少配一项） |
 | `cache.time_to_idle` | `null` | 空闲未访问过期时间，`null` 或 `1s..=31536000000s`（命中续期但不越过绝对 `time_to_live`） |
