@@ -11,6 +11,8 @@ mod filter_bar;
 mod filter_custom;
 mod filter_keys;
 mod filter_layout;
+#[cfg(feature = "fly")]
+mod filter_locale;
 mod filter_ref;
 mod filter_standalone;
 mod grid;
