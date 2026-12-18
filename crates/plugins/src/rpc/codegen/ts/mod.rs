@@ -238,15 +238,6 @@ mod tests {
             assert!(err.contains("clashes"), "{name}: {err}");
         }
     }
-}
-
-#[cfg(doctest)]
-mod readme_examples {}
-
-#[cfg(test)]
-mod tests {
-    use super::{generate, RpcTarget};
-    use serde_json::{json, Value};
 
     fn document(kind: &str, stream: bool, retry: Option<bool>) -> Value {
         let unit = json!({"root":{"type":"null"}, "types":{}});
@@ -295,3 +286,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(doctest)]
+mod readme_examples {}
