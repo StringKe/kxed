@@ -31,7 +31,7 @@ pub struct NotesData {
     pub action_access: BTreeMap<(String, Option<u64>), bool>,
     pub action_failure: Option<ResourceError>,
     pub remove_before_bulk_failure: Option<u64>,
-    pub action_authorization_failure: bool,
+    pub action_authorization_failure: Option<ResourceError>,
     pub load_failures: u32,
     pub load_denied: bool,
     pub create_failure: Option<ResourceError>,
@@ -113,8 +113,8 @@ impl Notes {
         self.data().access_failures = count;
     }
 
-    pub fn fail_action_authorization(&self) {
-        self.data().action_authorization_failure = true;
+    pub fn fail_next_action_authorization(&self, error: ResourceError) {
+        self.data().action_authorization_failure = Some(error);
     }
 
     fn check_viewer(&self, viewer: &Viewer) -> Result<(), ResourceError> {
@@ -312,8 +312,8 @@ impl ResourceContract for Notes {
     ) -> Result<bool, ResourceError> {
         self.check_viewer(viewer)?;
         self.track(|data| &mut data.action_load).await;
-        if self.data().action_authorization_failure {
-            return Err(ResourceError::denied("Action permissions unavailable"));
+        if let Some(error) = self.data().action_authorization_failure.take() {
+            return Err(error);
         }
         self.data().check_present(id)?;
         Ok(self

@@ -48,28 +48,34 @@ impl ActionState {
             .actions
             .iter()
             .find(|action| event.target == self.method_for(&action.name))?;
+        let modal_key = action.effective_modal().map(|_| {
+            let record = params
+                .first()
+                .and_then(Value::as_str)
+                .filter(|_| action.scope == ActionScope::Record);
+            self.action_key(&action.name, record)
+        });
         let outcome = match self.execute(resource, action, params, ctx, selection).await {
             Ok((ActionOutcome::Succeeded, message)) => {
                 let completed = message.unwrap_or_else(|| action.success_text(&ctx));
-                if action.effective_modal().is_some() {
-                    let record = params
-                        .first()
-                        .and_then(Value::as_str)
-                        .filter(|_| action.scope == ActionScope::Record);
-                    let key = self.action_key(&action.name, record);
+                if let Some(key) = modal_key {
                     let scope = modal_scope(&key);
                     if let Some(form) = self.forms.get_mut(&key) {
                         *form = FormState::scoped(scope.clone());
                     }
                     ctx.write_field(modal_open_field(&key), Value::Bool(false));
-                    ctx.write_field(scope, Value::Null);
+                    ctx.write_field(scope, Value::Object(Default::default()));
                 }
                 ctx.notify("success", completed);
                 ActionOutcome::Succeeded
             }
             Ok((outcome, _)) => outcome,
             Err(error) => {
-                notify_error(ctx, &error);
+                if let Some(key) = modal_key {
+                    super::apply_action_call_error(action, &key, &error, ctx, true);
+                } else {
+                    notify_error(ctx, &error);
+                }
                 let ids = params
                     .iter()
                     .filter_map(Value::as_str)

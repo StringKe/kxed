@@ -31,7 +31,9 @@ impl crate::sdui::LiveComponent for InspectEdit {
 #[tokio::test]
 async fn action_permission_failure_clears_a_loaded_record_and_form_state() {
     let notes = Notes::seed();
-    notes.fail_action_authorization();
+    notes.fail_next_action_authorization(crate::fly::ResourceError::denied(
+        "Action permissions unavailable",
+    ));
     let runtime = crate::sdui::LivecellRuntime::default();
     runtime
         .page("/notes/{id}/edit", move || {

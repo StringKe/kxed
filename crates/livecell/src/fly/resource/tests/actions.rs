@@ -42,6 +42,43 @@ async fn ungranted_custom_actions_are_hidden_and_direct_calls_are_denied() {
 }
 
 #[tokio::test]
+async fn failed_modal_permission_check_keeps_the_draft_and_can_retry() {
+    let notes = Notes::seed();
+    notes.allow_action("rename", Some(1), true);
+    let runtime = runtime_for(&notes);
+    let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    page.set(open_modal("rename:1"), true)
+        .set(rename_field("1"), "Retry once")
+        .sync()
+        .await
+        .unwrap();
+    notes.fail_next_action_authorization(ResourceError::failed("Temporarily unavailable"));
+    let rejected = page
+        .call("$resource.action.rename", [json!("1")])
+        .await
+        .unwrap();
+    assert!(rejected
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Validation { .. })));
+    page.assert_has_errors().assert_see("Retry once");
+    assert_eq!(notes.titles(), ["First note", "Second note"]);
+    page.call("$resource.action.rename", [json!("1")])
+        .await
+        .unwrap();
+    assert_eq!(notes.titles(), ["Retry once", "Second note"]);
+
+    notes.allow_action("rename", Some(1), false);
+    page.set(open_modal("rename:1"), true)
+        .set(rename_field("1"), "No permission")
+        .call("$resource.action.rename", [json!("1")])
+        .await
+        .unwrap();
+    page.assert_has_errors().assert_dont_see("No permission");
+    assert_eq!(notes.titles(), ["Retry once", "Second note"]);
+}
+
+#[tokio::test]
 async fn row_action_validates_its_modal_and_preserves_other_action_values() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);
